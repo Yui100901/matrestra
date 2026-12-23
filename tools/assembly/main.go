@@ -24,9 +24,10 @@ func must(err error) {
 }
 func main() {
 	for _, p := range []preset{
-		{"core", "!lab_notes && !lab_full", nil},
-		{"notes", "lab_notes && !lab_full", []string{"notes"}},
-		{"full", "lab_full && !lab_notes", []string{"notes", "reports"}},
+		{"resources", "resources && !lab_notes && !lab_full", []string{"vault"}},
+		{"core", "!lab_notes && !lab_full && !resources", nil},
+		{"notes", "lab_notes && !lab_full && !resources", []string{"notes"}},
+		{"full", "lab_full && !lab_notes && !resources", []string{"notes", "reports"}},
 	} {
 		generate(p)
 	}

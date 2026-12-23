@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/Yui100901/matrestra/internal/modules/iam/app"
 	"github.com/Yui100901/matrestra/internal/platform/config"
+	"github.com/Yui100901/matrestra/internal/platform/module"
 	"github.com/Yui100901/matrestra/internal/platform/store"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
@@ -24,6 +26,22 @@ func worker(b *work.Bus) *work.Worker {
 	}
 	w.OnError = func(err error) { log.Print("background operation failed; check offline work report") }
 	return w
+}
+
+func expireRestored(bundles []module.Bundle) work.Command {
+	return func(ctx context.Context, tx *sql.Tx) error {
+		if err := app.ExpireRestored(ctx, tx); err != nil {
+			return err
+		}
+		for _, b := range bundles {
+			if b.BeforeResume != nil {
+				if err := b.BeforeResume(ctx, tx); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
 }
 
 // Reconcile requires local access to the stopped instance and its key.
@@ -56,7 +74,7 @@ func Reconcile(ctx context.Context, args []string, out io.Writer) error {
 		}
 		return json.NewEncoder(out).Encode(report)
 	case "resume":
-		b.BeforeResume = app.ExpireRestored
+		b.BeforeResume = expireRestored(installed())
 		if b.Resume(ctx, args[1]) != nil {
 			return work.ErrReview
 		}

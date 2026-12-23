@@ -27,7 +27,7 @@ func (s *Service) Check(ctx context.Context, tx *sql.Tx, point string) error {
 }
 
 func (a identity) subject() access.Subject {
-	return access.Subject{Space: a.space.ID, Member: a.member.ID, Principal: a.principal}
+	return access.Subject{Space: a.space.ID, Member: a.member.ID, Principal: a.principal, MemberRevision: a.member.Revision}
 }
 
 func (s *Service) Run(ctx context.Context, action, permission string, do access.Command) error {

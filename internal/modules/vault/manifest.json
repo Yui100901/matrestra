@@ -1,0 +1,14 @@
+{
+  "id": "vault",
+  "requires": ["iam"],
+  "provides": ["credential_references"],
+  "tables": ["vault_credentials", "vault_versions", "vault_references"],
+  "permissions": [
+    {"id":"vault.manage","label":"管理凭据与引用","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"vault.use","label":"使用获准的凭据引用","version":1,"risk":"normal","scope":"space","policy":"ordinary","duties":[],"requires":[]}
+  ],
+  "entries": [
+    {"kind":"menu","name":"vault","permission":"vault.manage"},
+    {"kind":"route","name":"use","permission":"vault.use"}
+  ]
+}

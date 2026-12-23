@@ -15,6 +15,9 @@ import (
 )
 
 func run(ctx context.Context, args []string, out io.Writer) error {
+	if len(args) > 0 && args[0] == "adopt-permission" {
+		return host.Adopt(ctx, args[1:])
+	}
 	if len(args) > 0 && args[0] == "reconcile" {
 		return host.Reconcile(ctx, args[1:], out)
 	}

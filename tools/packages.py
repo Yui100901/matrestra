@@ -1,4 +1,4 @@
-"""Inspect the real contents of the three P1 artifacts, including fresh databases."""
+"""Inspect the real contents of the selected artifacts, including fresh databases."""
 import hashlib
 import json
 import os
@@ -42,13 +42,17 @@ def check(package, tag, expected):
                    for name in item["migrations"]}
         if migrations != planned:
             raise RuntimeError(f"{package}: migration inventory mismatch")
-        for module in ("notes", "reports"):
+        for folder in sorted((ROOT / "internal/modules").iterdir()):
+            module = folder.name
+            if not folder.is_dir() or module == "iam":
+                continue
+            owned = json.loads((folder / "manifest.json").read_text())["tables"]
             page = (ROOT / f"internal/modules/{module}/page.json").read_bytes()
             present = module in expected
             checks = {
                 "implementation": any(dep.endswith("/internal/modules/" + module) for dep in linked),
                 "page": page in image,
-                "DDL": ("sample_" + module) in tables,
+                **{"table/" + table: table in tables for table in owned},
                 "version table": ("goose_" + module) in tables,
             }
             if module == "notes":
@@ -64,6 +68,7 @@ def check(package, tag, expected):
 
 if __name__ == "__main__":
     check("core", "", ["platform", "iam"])
+    check("resources", "resources", ["platform", "iam", "vault"])
     slim = check("notes", "lab_notes", ["platform", "iam", "notes"])
     full = check("full", "lab_full", ["platform", "iam", "notes", "reports"])
     if not slim or slim != full:

@@ -18,6 +18,14 @@ type Endpoint struct {
 }
 
 var Endpoints = []Endpoint{
+	{"vaultList", "GET", "/api/v1/vault", []Credential{}, nil},
+	{"vaultUsers", "GET", "/api/v1/vault/recipients", []Recipient{}, nil},
+	{"vaultPreview", "POST", "/api/v1/vault/preview", VaultImpact{}, VaultChange{}},
+	{"vaultReview", "POST", "/api/v1/vault/review", Ticket{}, VaultReview{}},
+	{"vaultApply", "POST", "/api/v1/vault/apply", Credential{}, VaultApply{}},
+	{"vaultReferences", "GET", "/api/v1/vault/references", []VaultReference{}, nil},
+	{"vaultProbe", "POST", "/api/v1/vault/probe", Done{}, VaultUse{}},
+
 	{"health", "GET", "/healthz", Health{}, nil},
 	{"ready", "GET", "/readyz", Health{}, nil},
 	{"modules", "GET", "/api/v1/modules", []ModuleStatus{}, nil},

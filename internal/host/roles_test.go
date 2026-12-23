@@ -358,6 +358,22 @@ func TestR7NoImplicitUpgrade(t *testing.T) {
 	if _, err := upgraded.CreateRole(h.admin, api.RoleCreate{Name: "委派新增项", Permissions: []string{"notes.new_danger"}}); !errors.Is(err, app.ErrDenied) {
 		t.Fatal("silently extended issuer", err)
 	}
+	if err := upgraded.AdoptPermission(t.Context(), "east", "admin", "notes.new_danger", 2); !errors.Is(err, app.ErrInvalid) {
+		t.Fatal("wrong capability version", err)
+	}
+	if err := upgraded.AdoptPermission(t.Context(), "east", "admin", "notes.new_danger", 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := upgraded.AdoptPermission(t.Context(), "east", "admin", "notes.new_danger", 1); !errors.Is(err, app.ErrConflict) {
+		t.Fatal("duplicate adoption", err)
+	}
+	if _, err := upgraded.CreateRole(h.admin, api.RoleCreate{Name: "委派新增项", Permissions: []string{"notes.new_danger"}}); err != nil {
+		t.Fatal("explicit installation failed", err)
+	}
+	caps, err := upgraded.Capabilities(h.admin)
+	if err != nil || len(caps.Objects) > 0 || slices.Contains(caps.Permissions, "notes.new_danger") {
+		t.Fatal("delegation granted execution", err)
+	}
 }
 
 func TestAuthorizationAuditRollback(t *testing.T) {
