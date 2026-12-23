@@ -65,3 +65,14 @@
 - `POST /api/v1/iam/changes/apply` 提交同一变更、到期时间与确认令牌。令牌限当前会话和当前进程，两分钟有效。服务端重算影响、核对人员和审批修订，并在事务内再次检查权限。冲突返回 409，取消后可重新核对，不能复用旧确认。原有单项接口保留同一套写入约束。
 
 运行 `bash tools/check-web.sh` 检查真实身份与权限控制台。`web/tests/authorization.mjs` 使用独立浏览器会话、真实 API、临时数据库和合成对象，覆盖搜索半选、依赖核对、键盘焦点、并发变更、跨范围拒绝和撤回。角色管理不依赖业务样板，许可和画布样板仍由各自里程碑复验。
+
+## 升级后的新权限点
+
+新增模块时原空间管理员的委派上限保持不变。升级前备份并保存配对密钥。由具备本机安装权限的人员在停机状态用新程序运行 `matrestra modules` 核对清单，为明确指定的在职长期空间管理员按需逐项追加**新**业务权限点的委派上限。以空间 east、管理员 admin 为例。
+
+```sh
+out/matrestra adopt-permission east admin vault.manage 1 --data ./data --key-file ./master.key
+out/matrestra adopt-permission east admin vault.use 1 --data ./data --key-file ./master.key
+```
+
+命令要求本地实例锁、匹配的主密钥、已安装的权限点和确切版本。重复追加、修改已有上限、临时或停用管理员、平台与 IAM 权限均被拒绝。只为该绑定新增委派上限并写审计，原角色和业务执行权保持不变。重新启动后，启用模块再给所需人员分配具体权限。没有远程追加入口。
