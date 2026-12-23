@@ -6,3 +6,4 @@
 - [工程决定与新旧差异](docs/decisions.md)
 - [合成样例与分阶段验收](docs/acceptance.md)
 - [构建、运行与开发约束](docs/host.md)
+- [存储、升级和隔离恢复](docs/storage.md)
