@@ -15,8 +15,9 @@
     "build:complete": "vite build --mode complete",
     "build:license": "vite build --mode license",
     "build:lab": "vite build --mode lab-core && vite build --mode lab-full",
+    "test:license-client": "node tests/license-client.mjs",
     "test:device-policy": "node tests/device-policy.mjs",
-    "test": "npm run test:device-policy && node tests/console.mjs && node tests/accounts.mjs && node tests/authorization.mjs && node tests/vault.mjs && node tests/inventory.mjs && node tests/devices.mjs && node tests/products.mjs && node tests/licenses.mjs && node tests/seats.mjs && node tests/live-lab.mjs && node tests/layout.mjs"
+    "test": "npm run test:device-policy && npm run test:license-client && node tests/console.mjs && node tests/accounts.mjs && node tests/authorization.mjs && node tests/vault.mjs && node tests/inventory.mjs && node tests/devices.mjs && node tests/products.mjs && node tests/licenses.mjs && node tests/seats.mjs && node tests/live-lab.mjs && node tests/layout.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "6.3.4",

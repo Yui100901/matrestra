@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { request } from 'playwright-core'
+import { withHost } from './runtime.mjs'
+import { secret } from './live.mjs'
+import { center } from './center-fixture.mjs'
+import { edit, register, withTerminals } from './client-process.mjs'
+
+const owner = { request: await request.newContext() }
+const editor = { request: await request.newContext() }
+let temporary
+try {
+  await withHost('', async (url, code, runtime) => {
+    temporary = runtime.root
+    const fixture = await center(owner, editor, url, code)
+    const { product } = await fixture.read()
+    await fixture.change('policy', { features: product.features, grace: true })
+    const issued = await fixture.issue(3600)
+    await withTerminals(runtime, async start => {
+      const { call } = await register(start, fixture, 'Go 接入示例', true)
+      const claim = { key: issued.key, requestId: secret() }
+      const active = await call('activate', claim)
+      const first = await call('heartbeat')
+      assert.equal(first.bindingId, active.bindingId)
+      assert.equal(first.seatUntil - first.refreshedAt, 120000)
+      assert.equal(first.graceUntil, first.seatUntil)
+      assert.equal(first.licenseUntil, active.licenseUntil)
+      await call('authorize', { feature: edit })
+      const local = async expected => assert.equal((await call('offline', { feature: edit })).allowed, expected)
+      await local(false)
+      await runtime.restart(async () => {
+        await call('heartbeat', {}, 'unreachable')
+        await local(true)
+        await call('authorize', { feature: edit }, 'unreachable')
+        assert.equal((await call('offline', { feature: { key: 'control', capability: 1 } })).allowed, false)
+      })
+      await call('renew')
+      await local(false)
+      const persisted = await fixture.detail(issued.id)
+      assert.equal(persisted.occupied, 1)
+      assert.equal(persisted.bindings[0].seatUntil, first.seatUntil)
+      assert.equal(persisted.license.expiresAt, active.licenseUntil)
+      assert.equal((await call('heartbeat')).startedAt, first.startedAt)
+      await call('disconnect')
+      await call('heartbeat', {}, 'session_required')
+      assert.equal((await fixture.detail(issued.id)).occupied, 0)
+      await call('connect')
+      assert.equal((await call('activate', claim)).bindingId, active.bindingId)
+      assert.equal((await call('heartbeat')).licenseUntil, active.licenseUntil)
+      await call('disconnect')
+    })
+    console.log('Go example passed registration, activation, real outage, restart, session renewal and reauthentication')
+  }, run => run('setup-code'), 'license', { devices: true })
+  assert.ok(temporary && !existsSync(temporary), 'example did not clean up')
+} finally {
+  await owner.request.dispose()
+  await editor.request.dispose()
+}
