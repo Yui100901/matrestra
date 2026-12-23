@@ -1,0 +1,41 @@
+repo	path	anchor	kind	entry	rule
+veyops	internal/control/node_action_submit.go	func confirmNodeAction	command	预检确认与投递	actions
+veyops	internal/control/release_approval.go	releaseApprovalRoutes(	command	审批与执行分离	approval
+veyops	apps/web/src/styles.css	:root	style	全局外壳与令牌	style
+veyops	apps/web/src/App.tsx	user.role ===	policy	页面固定角色分流	policy
+veyops	apps/agent/src/worker.ts	function handle(	protocol	独立进程模型请求	ai
+veyops	apps/api/package.json	"name"	runtime	Nest API 与迁移桥	legacy
+nexus-core	production.go	--init-production	cli	初始化与接流量分离	core
+nexus-core	cmd/demo-product/main.go	func main()	cli	登记与首跳	client
+nexus-core	cmd/protocol-demo-product/main.go	func main()	cli	协议切换	wss
+nexus-core	cmd/shell-demo-product/main.go	func main()	cli	旧命令示例	legacy
+nexus-core	api/admin_users.go	allows(route	policy	路由名单与固定角色	policy
+nexus-core	api/authorization.go	func bearerToken	policy	静态管理令牌	legacy
+nexus-core	api/access_frame.go	case "register", "activate"	protocol	登记与激活	https
+nexus-core	api/access_frame.go	case "heartbeat"	protocol	业务心跳	seats
+nexus-core	api/access_secure.go	func (c *AccessController) runSecure	protocol	旧接入封包	legacy
+nexus-core	api/access_mqtt.go	func mqttAccessChannel	protocol	消息主题解析	mqtt
+nexus-core	domain/service/control_websocket.go	registerPending(	protocol	命令关联回执	actions
+nexus-core	domain/service/license_control_scope.go	allows(identifier	policy	功能范围缺省值	licenses
+nexus-core	domain/service/license_renewal.go	RenewLicense(ctx	command	续期与重复请求	licenses
+nexus-core	domain/service/heartbeat_admission.go	func readSignedHeartbeat	command	查询授权与席位检查	seats
+nexus-core	application.go	StartSeatMonitor()	timer	检查席位过期	seats
+nexus-core	application.go	RunScheduledReleaseWorker(	timer	定时发布产品版本	products
+nexus-core	application.go	StartMQTTAccess(	subscription	设备消息接入	mqtt
+nexus-core	scripts/backup.py	def main(	cli	备份与还原	backup
+nexus-core	scripts/retention.py	def select_batch(	cli	清理预览和归档	task
+nexus-core	scripts/watch.py	def observe(	cli	运行指标采集	monitor
+nexus-core	scripts/deploy.py	def main(	cli	旧产品部署脚本	legacy
+nexus-core	scripts/security-benchmark/soak.py	def measurements(	tool	隔离长稳验证	soak
+nexus-core	web/src/styles.css	:root	style	全局样式重名	style
+nexus-core	web/src/router.ts	name: 'dashboard'	ui	总览	core
+nexus-core	web/src/router.ts	name: 'products'	ui	产品页	products
+nexus-core	web/src/router.ts	name: 'licenses'	ui	许可页	licenses
+nexus-core	web/src/router.ts	name: 'nodes'	ui	节点页	nodes
+nexus-core	web/src/router.ts	name: 'control'	ui	远控页	actions
+nexus-core	web/src/router.ts	name: 'access-lab'	ui	接入演示	client
+nexus-core	web/src/router.ts	name: 'audit'	ui	审计页	task
+veyops	internal/bootstrap/device_listener.go	func listenDevices	protocol	设备独立监听	https
+veyops	internal/control/node_action_receipts.go	func receiveNodeReceipt	protocol	异步设备回执	actions
+nexus-core	domain/service/control_mqtt.go	func marshalControlDispatchMessage	protocol	MQTT 控制消息	mqtt
+nexus-core	domain/service/grace.go	func heartbeatGrace	protocol	断网宽限裁决	seats
