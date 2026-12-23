@@ -11,6 +11,7 @@ import { LoadState, PageHeader } from '../../ui'
 import type { Context } from '../account/Workspace'
 import Editor from './Editor'
 import Listing from './Listing'
+import { useSeats } from './useSeats'
 import LicenseRecord, { Issued } from './Record'
 import { summary, titles, warnings } from './policy'
 import s from '../../patterns/Fields.module.css'
@@ -29,7 +30,7 @@ export default function Licenses({ account, client }: Context) {
   const rows = new Map(products.data?.map(p => [p.id, p]))
   const target = selected ? allowed?.find(o => o.id === selected) : allowed?.[0]
   return <div className={s.stack}>
-    <PageHeader title="商业许可" description="按产品核对许可期限、安装绑定和最近变更。" />
+    <PageHeader title="商业许可" description="按产品核对许可期限、设备连接、实际占位和最近变更。" />
     {caps.error && <LoadState state="error" retry={() => void caps.reload()} />}
     {products.error && <Alert type="warning" showIcon title={products.error} />}
     {!allowed ? !caps.error && <LoadState state="loading" /> : !allowed.length ? <LoadState state="empty" /> :
@@ -68,6 +69,7 @@ function ProductLicenses({ client, productId, product, rights, options, select, 
   const [keys, reveal] = useState<IssuedKey[]>([])
   const [notice, announce] = useState('')
   const { run, busy, error, clear } = useAction()
+  useSeats(client, draft || busy ? undefined : detail, display, fail)
   useDraft(!!draft || !!plan || keys.length > 0)
 
   useEffect(() => {

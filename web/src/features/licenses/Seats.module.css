@@ -1,0 +1,9 @@
+.totals, .cells { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
+.totals { padding: 14px; border-radius: 8px; background: var(--subtle); color: var(--muted); }
+.totals strong { display: block; color: var(--ink); font-size: 18px; font-variant-numeric: tabular-nums; margin-top: 4px; }
+.binding { display: grid; gap: 12px; border-top: 1px solid var(--line); padding: 16px 0; overflow-wrap: anywhere; }
+.cells { line-height: 1.65; grid-template-columns: minmax(130px, 2fr) minmax(86px, 1fr) minmax(145px, 2fr) minmax(128px, 1.5fr); }
+.cells > div { min-width: 0; }
+@media (max-width: 1060px) {
+  .cells { grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr)); }
+}
