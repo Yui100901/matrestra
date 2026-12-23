@@ -18,11 +18,15 @@ func openDeviceHTTPS(ctx context.Context, c config.Config, rt access.Runtime, ma
 	if err != nil {
 		return nil, nil, err
 	}
+	effect, err := deviceOperations(ctx, rt, master, identities)
+	if err != nil {
+		return nil, nil, err
+	}
 	ln, err := channel.Listen(c)
 	if err != nil {
 		return nil, nil, err
 	}
 	return ln, channel.New(func(ctx context.Context, packet []byte) (device.Response, error) {
-		return identities.ExchangeHTTPS(ctx, packet, nil)
+		return identities.ExchangeHTTPS(ctx, packet, effect)
 	}), nil
 }

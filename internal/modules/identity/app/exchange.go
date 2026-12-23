@@ -146,13 +146,23 @@ func (s *Service) exchange(ctx context.Context, packet []byte, effect Effect, ch
 		// or arbitrary payloads in the audit stream.
 		action := "identity.exchange"
 		switch req.Operation {
-		case "enroll", "probe", "connect", "renew", "disconnect":
+		case "enroll", "probe", "connect", "renew", "disconnect", "activate":
 			action = "identity.device." + req.Operation
 		}
 		trace := work.Trace{Space: r.space, Actor: r.ID, Subject: r.ID, Target: r.node, Cause: out.ID}
 		outcome := "ok"
 		if code != device.OK {
 			outcome = "denied"
+			// Only known codes from an authenticated exchange can update
+			// the operator view. Invalid signatures never reach this point.
+			if !out.Valid() {
+				return device.ErrInvalid
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO device_last_denials(device_id,key_version,code,at)
+ VALUES(?,?,?,?) ON CONFLICT(device_id) DO UPDATE SET key_version=excluded.key_version,
+ code=excluded.code,at=excluded.at`, r.ID, r.KeyVersion, code, now.UnixMilli()); err != nil {
+				return err
+			}
 		}
 		return s.Bus.Audit(ctx, tx, trace, action, outcome)
 	})

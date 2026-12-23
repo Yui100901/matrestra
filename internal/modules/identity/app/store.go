@@ -16,14 +16,16 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/identity/contract"
 	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/protocol/device"
 )
 
 const KeyPurpose = "device-enrollment-v1"
 
 type Providers struct {
-	Inventory    func(context.Context, *sql.Tx, string) ([]api.Node, error)
-	Resolve      func(context.Context, *sql.Tx, string, string) (api.NodeDetail, error)
-	Link, Unlink func(context.Context, *sql.Tx, catalog.Link) error
+	EnrollSoftware func(context.Context, *sql.Tx, contract.Subject, device.SoftwareRef) (device.Code, error)
+	Inventory      func(context.Context, *sql.Tx, string) ([]api.Node, error)
+	Resolve        func(context.Context, *sql.Tx, string, string) (api.NodeDetail, error)
+	Link, Unlink   func(context.Context, *sql.Tx, catalog.Link) error
 	// Invalidate runs inside the same transaction. Transport close is notified
 	// only after commit. All effects recheck the durable generation.
 	Invalidate func(context.Context, *sql.Tx, contract.Invalidation) error
@@ -67,16 +69,17 @@ type record struct {
 }
 
 const projection = `SELECT d.space_id,d.node_id,d.type_id,d.id,d.revision,d.state,d.key_version,d.generation,d.reason,
- k.public_key,k.capability,c.manual,c.expires_at,c.issuer,coalesce(s.last_seen,0),coalesce(s.idle_until,0)
+ k.public_key,k.capability,c.manual,c.expires_at,c.issuer,coalesce(s.last_seen,0),coalesce(s.idle_until,0),coalesce(e.code,''),coalesce(e.at,0)
  FROM device_identities d JOIN device_keys k ON k.device_id=d.id AND k.version=d.key_version
  JOIN device_codes c ON c.device_id=d.id AND c.key_version=d.key_version
+ LEFT JOIN device_last_denials e ON e.device_id=d.id AND e.key_version=d.key_version
  LEFT JOIN device_sessions s ON s.device_id=d.id AND s.generation=d.generation AND s.ended_at IS NULL
  WHERE d.space_id=? AND (?='' OR d.node_id=?)`
 
 func scan(row interface{ Scan(...any) error }, now int64) (record, error) {
 	var v record
 	err := row.Scan(&v.space, &v.node, &v.typeID, &v.ID, &v.Revision, &v.State, &v.KeyVersion, &v.Generation, &v.Reason,
-		&v.public, &v.capability, &v.Manual, &v.ExpiresAt, &v.issuer, &v.LastSeen, &v.IdleUntil)
+		&v.public, &v.capability, &v.Manual, &v.ExpiresAt, &v.issuer, &v.LastSeen, &v.IdleUntil, &v.LastDenial, &v.DeniedAt)
 	if err != nil {
 		return record{}, err
 	}

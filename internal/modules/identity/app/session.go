@@ -120,6 +120,19 @@ func (o *operation) enroll(kid string) (device.Code, error) {
 	if !hmac.Equal(digest, o.s.digest(input.Code)) {
 		return device.Denied, nil
 	}
+	if ref := input.Software; ref != nil {
+		if ref.InstallationID == "" || ref.ReleaseID == "" {
+			return device.Invalid, nil
+		}
+		if o.s.EnrollSoftware == nil {
+			return device.Unsupported, nil
+		}
+		d := contract.Subject{Space: r.space, DeviceID: r.ID, NodeID: r.node, TypeID: r.typeID,
+			Generation: r.Generation, KeyVersion: r.KeyVersion, Capability: r.capability}
+		if code, err := o.s.EnrollSoftware(o.ctx, o.tx, d, *ref); code != device.OK || err != nil {
+			return code, err
+		}
+	}
 	if _, err := o.tx.ExecContext(o.ctx, "UPDATE device_codes SET consumed_at=? WHERE id=?", o.now, kid); err != nil {
 		return "", err
 	}
