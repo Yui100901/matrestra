@@ -18,6 +18,16 @@ type Endpoint struct {
 }
 
 var Endpoints = []Endpoint{
+	{"nodeTypes", "GET", "/api/v1/nodes/types", []NodeType{}, nil},
+	{"nodeVersion", "POST", "/api/v1/nodes/types/version", NodeType{}, TypeRef{}},
+	{"nodeCompare", "POST", "/api/v1/nodes/types/compare", TypeImpact{}, NodeType{}},
+	{"nodePublish", "POST", "/api/v1/nodes/types/publish", NodeType{}, PublishNodeType{}},
+	{"nodeList", "GET", "/api/v1/nodes", []Node{}, nil},
+	{"nodeDetail", "POST", "/api/v1/nodes/detail", NodeDetail{}, NodeRef{}},
+	{"nodePreview", "POST", "/api/v1/nodes/preview", NodeImpact{}, NodeChange{}},
+	{"nodeReview", "POST", "/api/v1/nodes/review", Ticket{}, NodeReview{}},
+	{"nodeSave", "POST", "/api/v1/nodes/save", Node{}, SaveNode{}},
+
 	{"catalogSearch", "POST", "/api/v1/catalog/search", CatalogPage{}, CatalogQuery{}},
 	{"catalogSuggest", "POST", "/api/v1/catalog/suggest", CatalogPage{}, CatalogQuery{}},
 	{"catalogExport", "POST", "/api/v1/catalog/export", CatalogPage{}, CatalogQuery{}},

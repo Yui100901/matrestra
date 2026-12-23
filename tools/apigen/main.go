@@ -49,7 +49,7 @@ func (g *generator) describe(t reflect.Type) string {
 		return t.Name()
 	case reflect.String:
 		return "string"
-	case reflect.Int, reflect.Int64:
+	case reflect.Int, reflect.Int64, reflect.Float64:
 		return "number"
 	case reflect.Bool:
 		return "boolean"

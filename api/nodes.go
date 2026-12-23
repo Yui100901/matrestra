@@ -1,0 +1,97 @@
+package api
+
+// Field constraints are explicit on the wire. A zero bound differs from
+// an absent bound. Only string fields can declare an enumeration.
+type FieldSpec struct {
+	Key       string   `json:"key"`
+	Type      string   `json:"type"`
+	Required  bool     `json:"required"`
+	Unit      string   `json:"unit"`
+	Minimum   *float64 `json:"minimum,omitempty"`
+	Maximum   *float64 `json:"maximum,omitempty"`
+	MaxLength int      `json:"maxLength"`
+	Choices   []string `json:"choices,omitempty"`
+}
+type EventSpec struct {
+	Key    string      `json:"key"`
+	Fields []FieldSpec `json:"fields"`
+}
+type ActionSpec struct {
+	Key     string      `json:"key"`
+	Risk    string      `json:"risk"`
+	Access  string      `json:"access"`
+	Inputs  []FieldSpec `json:"inputs"`
+	Outputs []FieldSpec `json:"outputs"`
+}
+type NodeSchema struct {
+	Properties []FieldSpec  `json:"properties"`
+	Events     []EventSpec  `json:"events"`
+	Actions    []ActionSpec `json:"actions"`
+}
+type NodeType struct {
+	ID      string     `json:"id"`
+	Name    string     `json:"name"`
+	Kind    string     `json:"kind"`
+	Version int64      `json:"version"`
+	Schema  NodeSchema `json:"schema"`
+}
+type TypeRef struct {
+	ID      string `json:"id"`
+	Version int64  `json:"version"`
+}
+type TypeImpact struct {
+	Breaking    []string `json:"breaking"`
+	NextVersion int64    `json:"nextVersion"`
+}
+type PublishNodeType struct {
+	Definition NodeType `json:"definition"`
+	Reviewed   []string `json:"reviewed"`
+}
+type NodeEndpoint struct {
+	ID           string   `json:"id"`
+	Label        string   `json:"label"`
+	Transport    string   `json:"transport"`
+	Host         string   `json:"host"`
+	Port         int      `json:"port"`
+	Capabilities []string `json:"capabilities"`
+}
+type NodeRef struct {
+	ID string `json:"id"`
+}
+type Node struct {
+	ID       string `json:"id"`
+	Revision int64  `json:"revision"`
+	Name     string `json:"name"`
+	Kind     string `json:"kind"`
+	TypeID   string `json:"typeId"`
+	Version  int64  `json:"version"`
+	Retired  bool   `json:"retired"`
+}
+type NodeDetail struct {
+	Node
+	Endpoints []NodeEndpoint `json:"endpoints"`
+	Schema    NodeSchema     `json:"schema"`
+}
+type NodeChange struct {
+	Action    string         `json:"action"`
+	ID        string         `json:"id"`
+	Revision  int64          `json:"revision"`
+	Name      string         `json:"name"`
+	TypeID    string         `json:"typeId"`
+	Version   int64          `json:"version"`
+	Endpoints []NodeEndpoint `json:"endpoints"`
+}
+type NodeImpact struct {
+	Current       *NodeDetail `json:"current"`
+	Breaking      []string    `json:"breaking"`
+	Referenced    bool        `json:"referenced"`
+	RequiresProof bool        `json:"requiresProof"`
+}
+type NodeReview struct {
+	Change NodeChange `json:"change"`
+	Proof  Proof      `json:"proof"`
+}
+type SaveNode struct {
+	Change NodeChange `json:"change"`
+	Token  string     `json:"token"`
+}

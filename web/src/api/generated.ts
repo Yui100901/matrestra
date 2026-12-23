@@ -41,6 +41,113 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface FieldSpec {
+  key: string;
+  type: string;
+  required: boolean;
+  unit: string;
+  minimum?: number | null;
+  maximum?: number | null;
+  maxLength: number;
+  choices?: Array<string>;
+}
+export interface EventSpec {
+  key: string;
+  fields: Array<FieldSpec>;
+}
+export interface ActionSpec {
+  key: string;
+  risk: string;
+  access: string;
+  inputs: Array<FieldSpec>;
+  outputs: Array<FieldSpec>;
+}
+export interface NodeSchema {
+  properties: Array<FieldSpec>;
+  events: Array<EventSpec>;
+  actions: Array<ActionSpec>;
+}
+export interface NodeType {
+  id: string;
+  name: string;
+  kind: string;
+  version: number;
+  schema: NodeSchema;
+}
+export interface TypeRef {
+  id: string;
+  version: number;
+}
+export interface TypeImpact {
+  breaking: Array<string>;
+  nextVersion: number;
+}
+export interface PublishNodeType {
+  definition: NodeType;
+  reviewed: Array<string>;
+}
+export interface Node {
+  id: string;
+  revision: number;
+  name: string;
+  kind: string;
+  typeId: string;
+  version: number;
+  retired: boolean;
+}
+export interface NodeEndpoint {
+  id: string;
+  label: string;
+  transport: string;
+  host: string;
+  port: number;
+  capabilities: Array<string>;
+}
+export interface NodeDetail {
+  id: string;
+  revision: number;
+  name: string;
+  kind: string;
+  typeId: string;
+  version: number;
+  retired: boolean;
+  endpoints: Array<NodeEndpoint>;
+  schema: NodeSchema;
+}
+export interface NodeRef {
+  id: string;
+}
+export interface NodeImpact {
+  current: NodeDetail | null;
+  breaking: Array<string>;
+  referenced: boolean;
+  requiresProof: boolean;
+}
+export interface NodeChange {
+  action: string;
+  id: string;
+  revision: number;
+  name: string;
+  typeId: string;
+  version: number;
+  endpoints: Array<NodeEndpoint>;
+}
+export interface Ticket {
+  token: string;
+  expiresAt: number;
+}
+export interface Proof {
+  code?: string;
+  password: string;
+}
+export interface NodeReview {
+  change: NodeChange;
+  proof: Proof;
+}
+export interface SaveNode {
+  change: NodeChange;
+  token: string;
+}
 export interface Scope {
   project: string;
   environment: string;
@@ -109,14 +216,6 @@ export interface VaultChange {
   target: string;
   memberId: string;
   referenceId: string;
-}
-export interface Ticket {
-  token: string;
-  expiresAt: number;
-}
-export interface Proof {
-  code?: string;
-  password: string;
 }
 export interface VaultReview {
   change: VaultChange;
@@ -484,6 +583,15 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  nodeTypes: undefined;
+  nodeVersion: TypeRef;
+  nodeCompare: NodeType;
+  nodePublish: PublishNodeType;
+  nodeList: undefined;
+  nodeDetail: NodeRef;
+  nodePreview: NodeChange;
+  nodeReview: NodeReview;
+  nodeSave: SaveNode;
   catalogSearch: CatalogQuery;
   catalogSuggest: CatalogQuery;
   catalogExport: CatalogQuery;
@@ -544,6 +652,15 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  nodeTypes: Array<NodeType>;
+  nodeVersion: NodeType;
+  nodeCompare: TypeImpact;
+  nodePublish: NodeType;
+  nodeList: Array<Node>;
+  nodeDetail: NodeDetail;
+  nodePreview: NodeImpact;
+  nodeReview: Ticket;
+  nodeSave: Node;
   catalogSearch: CatalogPage;
   catalogSuggest: CatalogPage;
   catalogExport: CatalogPage;
@@ -604,6 +721,15 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  nodeTypes: { method: "GET", path: "/api/v1/nodes/types" }, // Array<NodeType>
+  nodeVersion: { method: "POST", path: "/api/v1/nodes/types/version" }, // NodeType
+  nodeCompare: { method: "POST", path: "/api/v1/nodes/types/compare" }, // TypeImpact
+  nodePublish: { method: "POST", path: "/api/v1/nodes/types/publish" }, // NodeType
+  nodeList: { method: "GET", path: "/api/v1/nodes" }, // Array<Node>
+  nodeDetail: { method: "POST", path: "/api/v1/nodes/detail" }, // NodeDetail
+  nodePreview: { method: "POST", path: "/api/v1/nodes/preview" }, // NodeImpact
+  nodeReview: { method: "POST", path: "/api/v1/nodes/review" }, // Ticket
+  nodeSave: { method: "POST", path: "/api/v1/nodes/save" }, // Node
   catalogSearch: { method: "POST", path: "/api/v1/catalog/search" }, // CatalogPage
   catalogSuggest: { method: "POST", path: "/api/v1/catalog/suggest" }, // CatalogPage
   catalogExport: { method: "POST", path: "/api/v1/catalog/export" }, // CatalogPage

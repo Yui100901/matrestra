@@ -32,6 +32,17 @@ def check_access(executable, root, package):
             api("catalog/search", {"limit": 1}, status=403)
         if "vault" not in state:
             api("vault", status=404)
+        if "nodes" not in state:
+            api("nodes", status=404)
+        else:
+            api("nodes", status=403)
+        if package == "inventory":
+            for name in ("catalog", "nodes"):
+                plan = api("modules/" + name + "/preview", {"enable": True})
+                api("modules/apply", {"token": plan["token"]})
+            api("nodes", status=403)
+            api("objects/list", module, status=404)
+            return None
         if package == "directory":
             plan = api("modules/catalog/preview", {"enable": True})
             api("modules/apply", {"token": plan["token"]})
