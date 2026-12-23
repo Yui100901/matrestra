@@ -51,6 +51,22 @@ matrestra serve --data ./data --key-file ./secrets/instance \
 
 成功响应正文含 `bindingId`、`generation` 和 `expiresAt`。此处正文内的代次标识安装绑定，外层代次标识设备会话。登记、会话连接、激活和会话续签都不会取得席位。会话续签不会延长商业许可。设备接入详情显示当前密钥版本最近一次通过签名检查后被拒绝的原因、时间，与最近身份变更分列。未认证流量无法改写该记录。
 
+## 首跳、占位和功能核验
+
+首次登记的安装完成认证和激活后，立即用 `heartbeat` 申请席位。已绑定的安装重新认证后也要主动发送首跳。请求使用 `Activated.Binding` 构造的安装、发布版本、绑定和绑定代次。每 60 秒发送一次新签名请求。
+
+```json
+{"installationId":"<安装标识>","releaseId":"<发布版本标识>","bindingId":"<绑定标识>","bindingGeneration":1,"grace":false}
+```
+
+[心跳结果](../protocol/device/heartbeat.go)指明绑定、连续占位开始 `startedAt`、本次确认 `refreshedAt`、租约截止 `expiresAt`、商业许可截止 `licenseUntil`。时间均为 Unix 毫秒。租期最长 120 秒，达到任一截止时停止使用。租期内刷新保留连续起点。设备连接、会话更新与业务授权检查均不续租。只有双方明确开启并存在可本地使用的权益时，结果才给出 `graceUntil` 和对应的 `local` 功能清单。执行高风险操作前始终在线复核。
+
+`authorize` 使用同一组绑定字段并带 `feature`，成功正文为 `{}`。无绑定时可将绑定标识留空、代次置零，仅核验免费功能。平台逐次校验产品、安装、发布版本、功能名与能力版本。需要许可的功能依产品配置核对权益、有效绑定和所需席位。客户端不能提交自称的权益、风险级别或席位。协议只返回本次核验结论。
+
+```json
+{"installationId":"<安装标识>","releaseId":"<发布版本标识>","bindingId":"<绑定标识>","bindingGeneration":1,"feature":{"key":"edit","capability":2}}
+```
+
 ## 响应与重试
 
 响应是 TLS 保护的 JSON，包含固定版本、服务端独立消息号、`serverTime`、`code`，已识别请求的 `correlation` 指向请求 `id`。成功时另有设备标识、状态、密钥版本与代次，有会话时返回会话引用和空闲截止。失败响应禁止携带会话或业务正文。操作失败时不记录原始消息。
@@ -64,6 +80,7 @@ matrestra serve --data ./data --key-file ./secrets/instance \
 | already_consumed | 原报文不能再用。查询原结果或使用新消息号与原业务幂等键 |
 | business_denied | 核对当前安装、版本、设备和许可。单项拒绝不会授权其他产品 |
 | binding_quota | 绑定名额已满。联系具有相应权限的管理人员处理 |
+| seat_quota | 没有可用并发席位。保持设备身份，停止需要席位的功能，待释放后重新心跳 |
 | request_conflict | 业务请求号对应的内容不同或安装已有有效主许可，核对后再操作 |
 | unsupported_operation | 核对安装范围和操作定义，避免反复重试 |
 | unavailable | 存储或服务不可用。暂停并退避，重试须保留业务幂等键 |
@@ -78,7 +95,7 @@ matrestra serve --data ./data --key-file ./secrets/instance \
 node tools/device-vectors.mjs
 go test -race -count=1 ./protocol/device ./sdk/terminal
 go test -count=1 -tags resources ./internal/host -run '^TestHTTPS'
-go test -count=1 -tags license ./internal/host -run '^TestHTTPSSoftware'
+go test -count=1 -tags license ./internal/host -run '^TestHTTPSSoftware|^TestHTTPSHeartbeat'
 go test -count=1 -v ./internal/host -run 'TestDeviceEncodedBoundary|TestIndependentDeviceDemo|TestDeviceReceiptSurvivesRestart'
 ```
 

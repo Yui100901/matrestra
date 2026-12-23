@@ -24,7 +24,7 @@ const reasons: Record<string, string> = {
 }
 const denials: Record<string, string> = {
   invalid_message: '报文内容无效', authentication_denied: '身份或会话不符', unsupported_operation: '未提供该操作',
-  business_denied: '业务校验未通过', request_conflict: '请求内容冲突', binding_quota: '绑定名额已满', unavailable: '服务暂不可用',
+  business_denied: '业务校验未通过', request_conflict: '请求内容冲突', binding_quota: '绑定名额已满', seat_quota: '并发席位已满', unavailable: '服务暂不可用',
 }
 const warnings: Record<string, string> = {
   enroll: '新码仅显示一次。已有注册码将立即失效，重新登记需使用新密钥。',
