@@ -65,15 +65,17 @@ export async function assign(admin, url, memberId, name, permissions, scope = wh
   return api(admin, url, 'iam/bindings', { memberId, roleId: role.id, roleRevision: role.revision, scopes: [scope] })
 }
 
-// A modal can be visible while still moving from the last pointer position.
-// Wait for its finite transitions before entering a proof or resizing it.
+// Ant can prepare a zoom before the animation exists, or replace it after a
+// frame. A one-time getAnimations() snapshot can therefore resolve too early.
+// Wait for the open panel itself, including keyboard focus, before resizing.
 export async function settledDialog(page) {
   const dialog = page.getByRole('dialog')
   await dialog.waitFor()
-  await dialog.evaluate(async el => {
-    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
-    const animations = el.getAnimations({ subtree: true }).filter(a => a.effect?.getTiming().iterations !== Infinity)
-    await Promise.allSettled(animations.map(a => a.finished))
+  await page.waitForFunction(() => {
+    const el = document.querySelector('[role=dialog]:focus-within')
+    if (!el || el.matches('.ant-zoom-appear, .ant-zoom-enter')) return false
+    return getComputedStyle(el).transform === 'none' && !el.getAnimations({ subtree: true }).some(a =>
+      a.effect?.getTiming().iterations !== Infinity && (a.pending || a.playState === 'running'))
   })
   return dialog
 }

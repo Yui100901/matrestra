@@ -11,8 +11,9 @@ async function visibleControls(page, zoom, width, stage) {
   await page.setViewportSize({ width, height: 920 })
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   await noOverflow(page)
-  const result = await page.evaluate(() => {
-    const root = document.querySelector('[role=dialog]') ?? document.querySelector('main')
+  const result = await page.evaluate(review => {
+    const root = document.querySelector(review ? '[role=dialog]' : 'main')
+    if (!root) throw new Error('Layout target missing')
     const clipped = []
     for (const el of root.querySelectorAll('button, .ant-select, .ant-input-number, input:not([type=hidden])')) {
       const rect = el.getBoundingClientRect()
@@ -21,9 +22,10 @@ async function visibleControls(page, zoom, width, stage) {
         clipped.push(el.getAttribute('aria-label') || el.textContent || el.tagName)
       }
     }
-    return { width: innerWidth, zoom: devicePixelRatio, clipped }
-  })
+    return { width: innerWidth, zoom: devicePixelRatio, clipped, transform: getComputedStyle(root).transform }
+  }, stage === 'review')
   const label = [stage, zoom, width].join(' ')
+  if (stage === 'review') assert.equal(result.transform, 'none', label + ' review in motion')
   assert.equal(result.zoom, zoom, label)
   assert.ok(Math.abs(result.width - width / zoom) < 1, label)
   assert.deepEqual(result.clipped, [], label + ' controls ' + JSON.stringify(result.clipped))
