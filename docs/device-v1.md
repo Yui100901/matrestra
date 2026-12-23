@@ -67,6 +67,16 @@ matrestra serve --data ./data --key-file ./secrets/instance \
 {"installationId":"<安装标识>","releaseId":"<发布版本标识>","bindingId":"<绑定标识>","bindingGeneration":1,"feature":{"key":"edit","capability":2}}
 ```
 
+## Go 客户端断线处理
+
+应用可在激活后直接调用 `client.RunHeartbeat(ctx, binding)`。首跳立即发送，此后每分钟发送一次。单次请求最多 10 秒，失联后等下一个节拍再试。明确拒绝会结束循环，调用方按错误表处理。需要逐次取得租约结果时自行定时调用 `client.Heartbeat`，不要同时为同一绑定启动多个循环。停止循环清除本地窗口，正常退出还应调用 `Disconnect`。
+
+默认禁用本地宽限。业务确认可本地使用时，先在管理端为产品开启宽限，将相应的受限功能标记为本地并授予权益，再在当前进程调用 `client.SetOfflineGrace(true)`。离线使用前逐次调用 `client.OfflineAllowed(binding, feature)`。远程操作与高风险功能都调用 `client.Authorize`，失败即停止。
+
+- 客户端只在实际失联且已收到有效心跳的前提下，允许上次确认的同安装、同版本、同绑定代次、同功能和能力版本。心跳失败始终以错误返回，离线许可不会伪造一次成功。
+- 以请求开始时间保守计算剩余时长，同时核对服务端绝对截止、本地时钟和已用时长。最迟在 120 秒、租约、许可或会话任一截止时失效。网络延迟不会延长窗口。设备断网后无法立即知道远端提前回收，故只能用于允许这段延迟的本地功能。
+- 明确拒绝、协议或证书错误、取消、时钟回拨、关闭开关、重新认证和进程重启都会清除本地资格。恢复通信后必须再次成功心跳，单独续签会话不会恢复窗口。SDK 仅在内存中保留窗口，不提供持久化或导入接口。
+
 ## 响应与重试
 
 响应是 TLS 保护的 JSON，包含固定版本、服务端独立消息号、`serverTime`、`code`，已识别请求的 `correlation` 指向请求 `id`。成功时另有设备标识、状态、密钥版本与代次，有会话时返回会话引用和空闲截止。失败响应禁止携带会话或业务正文。操作失败时不记录原始消息。
@@ -85,7 +95,7 @@ matrestra serve --data ./data --key-file ./secrets/instance \
 | unsupported_operation | 核对安装范围和操作定义，避免反复重试 |
 | unavailable | 存储或服务不可用。暂停并退避，重试须保留业务幂等键 |
 
-成功和常规应用拒绝使用 HTTP 200。传输层可以用 413 返回超长、503 返回不可用。对重定向、证书错误、未知错误码、关联不符、响应损坏或超时，客户端不能推定业务成功。没有自动重试。已认证且通过时效检查的一次性消息随业务事务提交。业务拒绝撤销业务写入，保留消息消费记录。存储失败两者一起回滚。响应丢失时仍可能已经提交。
+成功和常规应用拒绝使用 HTTP 200。传输层可以用 413 返回超长、503 返回不可用。对重定向、证书错误、未知错误码、关联不符、响应损坏或超时，客户端不能推定业务成功。单次调用没有自动重试。已认证且通过时效检查的一次性消息随业务事务提交。业务拒绝撤销业务写入，保留消息消费记录。存储失败两者一起回滚。响应丢失时仍可能已经提交。
 
 ## 互通复跑
 
@@ -95,7 +105,7 @@ matrestra serve --data ./data --key-file ./secrets/instance \
 node tools/device-vectors.mjs
 go test -race -count=1 ./protocol/device ./sdk/terminal
 go test -count=1 -tags resources ./internal/host -run '^TestHTTPS'
-go test -count=1 -tags license ./internal/host -run '^TestHTTPSSoftware|^TestHTTPSHeartbeat'
+go test -count=1 -tags license ./internal/host -run '^TestHTTPSSoftware|^TestHTTPSHeartbeat|^TestHTTPSClientGrace'
 go test -count=1 -v ./internal/host -run 'TestDeviceEncodedBoundary|TestIndependentDeviceDemo|TestDeviceReceiptSurvivesRestart'
 ```
 

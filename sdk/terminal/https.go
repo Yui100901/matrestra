@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"mime"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -64,7 +65,14 @@ func NewHTTPS(origin string, roots *x509.CertPool) (Transport, error) {
 			if errors.As(err, &cert) {
 				return zero, device.ErrInvalid
 			}
-			return zero, ErrTransport
+			var op *net.OpError
+			var timeout net.Error
+			if errors.Is(err, io.EOF) || errors.As(err, &op) && (op.Op == "dial" || op.Op == "read" || op.Op == "write") ||
+				errors.As(err, &timeout) && timeout.Timeout() {
+				return zero, ErrTransport
+			}
+			// TLS alerts and malformed HTTP are not evidence of an outage.
+			return zero, device.ErrInvalid
 		}
 		defer res.Body.Close()
 		typ, _, err := mime.ParseMediaType(res.Header.Get("Content-Type"))
