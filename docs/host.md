@@ -10,7 +10,7 @@ out/matrestra migrate --data ./data --key-file ./master.key
 out/matrestra serve --data ./data --key-file ./master.key --listen 127.0.0.1:7331
 ```
 
-`keygen` 只在首次安装运行，示例使用仅限本机开发的路径。请将主密钥安全托管在数据目录及构建目录之外，避免清理产物时丢失。`serve` 会先复核迁移，`migrate` 可单独离线执行。
+首次安装的管理员引导见[身份与会话](identity.md)。`keygen` 只在首次安装运行，示例使用仅限本机开发的路径。请将主密钥安全托管在数据目录及构建目录之外，避免清理产物时丢失。`serve` 会先复核迁移，`migrate` 可单独离线执行。
 
 `GET /healthz` 返回存活状态 `ok`，`GET /readyz` 返回接流量状态 `ready`。Ctrl+C 或 SIGTERM 停止接流量，给在途请求 15 秒完成。错误响应含 `code`、`requestId`，以服务端生成的 `X-Request-ID` 关联。启动诊断只返回安全类别，不回显配置、请求或内部错误。
 
