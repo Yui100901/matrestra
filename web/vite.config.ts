@@ -3,16 +3,18 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig(({ mode }) => {
   const lab = mode === 'lab-core' || mode === 'lab-full'
+  const resources = mode === 'resources'
   return {
     resolve: {
       alias: {
+        '@features': resources ? '/src/features/packages/resources.tsx' : '/src/features/packages/core.ts',
         '@entry': lab ? '/src/features/Lab.tsx' : '/src/features/Console.tsx',
         '@assembly': mode === 'lab-full' ? '/assemblies/full.json' : '/assemblies/core.json',
       },
     },
     plugins: [react()],
     build: {
-      outDir: lab ? 'dist-' + mode : 'dist',
+      outDir: (lab || resources) ? 'dist-' + mode : 'dist',
       target: 'es2022',
       rolldownOptions: {
         output: {

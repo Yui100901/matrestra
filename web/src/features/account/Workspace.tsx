@@ -3,6 +3,7 @@ import { Alert, Button, Select } from 'antd'
 import { AuditOutlined, KeyOutlined, SearchOutlined, SolutionOutlined, ApartmentOutlined, AppstoreOutlined, LogoutOutlined, SafetyOutlined, TeamOutlined } from '@ant-design/icons'
 import type { Account } from '../../api/generated'
 import { Client, reason } from '../../api/client'
+import { features } from '@features'
 import { Shell } from '../../patterns/Shell'
 import { LoadState } from '../../ui'
 import Security from './Security'
@@ -24,6 +25,7 @@ const pages = [
   { id: 'effective', label: '权限试算', icon: <SearchOutlined />, permission: 'iam.bindings', Page: Effective },
   { id: 'spaces', label: '空间管理', icon: <ApartmentOutlined />, permission: 'platform.spaces', Page: Spaces },
   { id: 'modules', label: '模块管理', icon: <AppstoreOutlined />, permission: 'platform.modules', Page: Modules },
+  ...features,
 ].map(item => ({ ...item, href: '/console/' + item.id }))
 
 function mayLeave() {

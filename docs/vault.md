@@ -2,7 +2,7 @@
 
 ## 安装和授权
 
-从仓库根目录构建资源包。`CGO_ENABLED=0 go build -trimpath -tags resources -o out/matrestra ./cmd/matrestra`。基础包不包含凭据模块的实现、入口或数据表。按[身份与会话](identity.md)完成初始化，用平台管理员在模块管理启用 `vault`。另建自定义角色，分别分给凭据管理员和使用人。
+从仓库根目录构建资源包。`CGO_ENABLED=0 go build -trimpath -tags resources -o out/matrestra ./cmd/matrestra`。管理界面在 `web` 目录运行 `npm ci` 与 `npm run build:resources`，启动时指定 `--web-dir web/dist-resources`。基础包不包含凭据模块的实现、入口或数据表。按[身份与会话](identity.md)完成初始化，用平台管理员在模块管理启用 `vault`。另建自定义角色，分别分给凭据管理员和使用人。
 
 | 权限 | 允许的操作 |
 | --- | --- |
@@ -10,6 +10,8 @@
 | `vault.use` | 列出自己的引用并在已获准的目标执行本地可用性检查。没有读取密文、导出明文或重新指向其他使用方的入口。 |
 
 平台与空间管理员不自动获得以上操作权。首次安装的空间管理员可给其他成员分配新角色。从旧包升级请先按[显式增加委派上限](roles.md#升级后的新权限点)逐项核对新增权限。
+
+在 `/console/vault` 管理版本、查看引用与历史，在 `/console/references` 检查分给当前使用人的引用。复核弹窗在验证后清空登录密码，提交或取消后清空临时内容。关闭后再打开需要重新输入。浏览器测试 `web/tests/vault.mjs` 检查两种构建的资源、直接访问、成员隔离、取消、过期引用、窄屏与敏感内容。
 
 ## 生命周期
 
