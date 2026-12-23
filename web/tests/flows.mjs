@@ -48,8 +48,8 @@ async function roles(page, url) {
   await text(page, '交付协作员 · 修订 8').waitFor()
 }
 
-async function licenses(page, url) {
-  await page.goto(url + '/console/licenses?fault=conflict')
+export async function licenses(page, url, live = false) {
+  await page.goto(url + '/console/licenses?fault=conflict' + (live ? '&access=live' : ''))
   const search = page.getByRole('textbox', { name: '搜索许可' })
   await text(page, '共 2000 项').waitFor()
   assert.equal(await page.locator('tbody tr').count(), 10)
@@ -84,8 +84,9 @@ async function licenses(page, url) {
   await button(dialog, '取消').tap()
 }
 
-async function graph(page, url) {
-  await page.goto(url + '/console/graph')
+export async function graph(page, url, live = false) {
+  await page.goto(url + '/console/graph' + (live ? '?access=live' : ''))
+  if (live) await text(page, '已保存').waitFor()
   await button(page, '放大画布').click()
   await text(page, '110%').waitFor()
   await button(page, '还原画布').click()

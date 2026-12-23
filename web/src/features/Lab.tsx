@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { ApartmentOutlined, IdcardOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
 import { App, Radio } from 'antd'
+import { Client } from '../api/client'
+import type { Capabilities } from '../api/generated'
 import { Shell } from '../patterns/Shell'
 import { LoadState, Panel } from '../ui'
 import { samples } from './lab/data'
@@ -13,13 +15,34 @@ const pages = [
 ]
 const query = new URLSearchParams(location.search)
 const initial = query.get('state')
+const live = query.get('access') === 'live'
+function mayEdit(result: Capabilities, id: string) {
+  if (id === 'roles') return result.permissions.includes('iam.bindings')
+  const point = id === 'licenses' ? 'notes.license' : 'notes.manage'
+  return result.objects.some(o => o.module === 'notes' && o.scope.object === 'alpha' && o.actions.includes(point))
+}
 const resolve = (url: string) => pages.find(p => p.href === url.split('?')[0]) ?? pages[0]!
 
 export function Console() {
   const [page, setPage] = useState(() => resolve(location.pathname))
   const [data, setData] = useState(samples)
   const [dirty, setDirty] = useState(false)
-  const [editable, setEditable] = useState(query.get('role') !== 'viewer')
+  const [local, setEditable] = useState(query.get('role') !== 'viewer')
+  const [capabilities, update] = useState<Capabilities>()
+  const editable = live ? !!capabilities && mayEdit(capabilities, page.id) : local
+  useEffect(() => {
+    if (!live) return
+    const client = new Client()
+    const events = new EventSource('/api/v1/me/events')
+    const recheck = () => {
+      void client.call('capabilities', undefined).then(update).catch(() => update(undefined))
+    }
+    events.addEventListener('revoked', () => update(undefined))
+    events.addEventListener('changed', recheck)
+    events.addEventListener('ready', recheck)
+    events.onerror = recheck
+    return () => { client.dispose(); events.close() }
+  }, [])
   const [conflict, setConflict] = useState(query.get('fault') === 'conflict')
   const [attempt, setAttempt] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -73,7 +96,7 @@ export function Console() {
     : initial === 'disabled' || initial === 'empty' || initial === 'forbidden' ? initial : undefined
 
   return <Shell context="星海空间" links={pages} active={page.id} navigate={navigate}
-    actions={<Radio.Group optionType="button" aria-label="样板权限" value={editable ? 'edit' : 'view'}
+    actions={live ? <span>实时授权 · 合成资源</span> : <Radio.Group optionType="button" aria-label="样板权限" value={editable ? 'edit' : 'view'}
       options={[{ value: 'edit', label: '编辑' }, { value: 'view', label: '只读' }]}
       onChange={e => {
         const next = e.target.value === 'edit'
@@ -82,8 +105,15 @@ export function Console() {
     footer={`布局样板 · ${assembly.some(m => m.id === 'reports') ? '全量' : '精简'}`}>
     {state ? <Panel><LoadState state={state} retry={() => { setLoading(true); setAttempt(v => v + 1) }} /></Panel>
       : <Suspense fallback={<LoadState state="loading" />}>
-        <page.Page key={page.id + String(editable)} data={data} editable={editable} dirty={setDirty} save={next => {
+        <page.Page key={page.id + String(editable)} data={data} editable={editable} dirty={setDirty} save={async next => {
           if (!editable) return false
+          if (live) {
+            const result = await new Client().call('capabilities', undefined).catch(() => undefined)
+            if (!result || result.memberId !== capabilities?.memberId || !mayEdit(result, page.id)) {
+              update(undefined)
+              return false
+            }
+          }
           if (conflict) { setConflict(false); return false }
           setData(next)
           setDirty(false)

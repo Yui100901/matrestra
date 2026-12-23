@@ -38,11 +38,11 @@ export default function Licenses({ data, editable, save, dirty }: LabProps) {
     dirty(false)
     setTarget(undefined)
   }
-  function renew() {
+  async function renew() {
     if (!target || error || !editable) return
     const idx = data.licenses.findIndex(item => item.id === target.id && item.revision === target.revision)
     const next = { ...target, expires: until, revision: target.revision + 1 }
-    if (idx < 0 || !save({ ...data, licenses: data.licenses.with(idx, next) })) {
+    if (idx < 0 || !await save({ ...data, licenses: data.licenses.with(idx, next) })) {
       setFailure('修订已变化，本次未续期，请核对后重试')
       return
     }

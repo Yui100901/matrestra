@@ -1,0 +1,59 @@
+// Isolated browser contexts use actual HttpOnly cookies. The fixture never
+// returns secrets through the page DOM or logs raw responses on failure.
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+
+export const secret = () => randomBytes(24).toString('base64url')
+export const button = (page, name) => page.getByRole('button', { name, exact: true })
+export const text = (page, value) => page.getByText(value, { exact: true })
+export const check = (page, name) => page.getByRole('checkbox', { name, exact: true })
+export const box = (page, name) => page.getByRole('combobox', { name, exact: true })
+export const field = (page, name) => page.getByLabel(name, { exact: true })
+
+export async function choose(page, name, value) {
+  const select = box(page, name)
+  await select.press('Enter')
+  if (await select.evaluate(el => el.tagName === 'INPUT' && !el.readOnly)) await select.fill(value)
+  await page.locator('.ant-select-dropdown:visible').getByText(value, { exact: true }).last().click()
+}
+
+export async function noOverflow(page) {
+  const issues = await page.evaluate(() => {
+    const problems = []
+    if (document.documentElement.scrollWidth > innerWidth) problems.push('page')
+    for (const el of document.querySelectorAll('section, [role=dialog], main, header')) {
+      if (el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1) problems.push(el.tagName)
+    }
+    return problems
+  })
+  assert.deepEqual(issues, [])
+}
+
+export async function api(page, url, path, data, status = 200) {
+  const route = url + '/api/v1/' + path
+  const response = data === undefined ? await page.request.get(route) : await page.request.post(route, { data })
+  assert.equal(response.status(), status, 'unexpected HTTP status on ' + path)
+  return response.json()
+}
+export async function bootstrap(page, url, code) {
+  const login = { space: 'east', handle: 'owner', password: secret() }
+  await api(page, url, 'setup', { ...login, code, displayName: '东区管理员', name: '东区', business: [] })
+  await api(page, url, 'login', login)
+  return login
+}
+export async function member(admin, page, url, handle = 'reader', displayName = '协作成员') {
+  const initialPassword = secret()
+  const row = await api(admin, url, 'iam/members', { handle, displayName, kind: 'person', initialPassword })
+  await api(page, url, 'login', { space: 'east', handle, password: initialPassword })
+  const password = secret()
+  await api(page, url, 'me/password', { current: initialPassword, next: password })
+  await api(page, url, 'login', { space: 'east', handle, password })
+  return { ...row, password }
+}
+export async function enable(admin, url, ...modules) {
+  for (const id of modules) {
+    const { token } = await api(admin, url, 'modules/' + id + '/preview', { enable: true })
+    assert.ok(token, 'blocked module ' + id)
+    await api(admin, url, 'modules/apply', { token })
+  }
+}
