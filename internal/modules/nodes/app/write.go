@@ -47,6 +47,11 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 		if err != nil {
 			return x, err
 		}
+		if !x.Impact.Referenced {
+			if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM node_members WHERE space_id=? AND node_id=?)", a.Space, c.ID).Scan(&x.Impact.Referenced); err != nil {
+				return x, err
+			}
+		}
 		if c.Action == "retire" {
 			if c.Name != "" || c.TypeID != "" || c.Version != 0 || len(c.Endpoints) > 0 {
 				return x, access.ErrInvalid

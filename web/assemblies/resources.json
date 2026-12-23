@@ -33,7 +33,8 @@
   {
     "id": "nodes",
     "migrations": [
-      "001_nodes.sql"
+      "001_nodes.sql",
+      "002_groups.sql"
     ],
     "page": {
       "title": "节点与类型",

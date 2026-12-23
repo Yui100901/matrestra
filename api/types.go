@@ -18,6 +18,16 @@ type Endpoint struct {
 }
 
 var Endpoints = []Endpoint{
+	{"nodeGroups", "GET", "/api/v1/nodes/groups", []NodeGroup{}, nil},
+	{"nodeGroupPreview", "POST", "/api/v1/nodes/groups/preview", NodeGroupImpact{}, NodeGroup{}},
+	{"nodeGroupReview", "POST", "/api/v1/nodes/groups/review", Ticket{}, NodeGroupReview{}},
+	{"nodeGroupSave", "POST", "/api/v1/nodes/groups/save", NodeGroup{}, SaveNodeGroup{}},
+	{"nodeFreeze", "POST", "/api/v1/nodes/groups/freeze", FrozenGroup{}, NodeGroup{}},
+	{"nodeSnapshots", "POST", "/api/v1/nodes/groups/snapshots", []FrozenGroup{}, NodeRef{}},
+	{"nodeApprovalReview", "POST", "/api/v1/nodes/groups/approval/review", Ticket{}, FreezeReview{}},
+	{"nodeApproval", "POST", "/api/v1/nodes/groups/approval", Done{}, ApproveGroup{}},
+	{"nodeValidate", "POST", "/api/v1/nodes/groups/validate", FrozenGroup{}, FreezeRef{}},
+
 	{"nodeTypes", "GET", "/api/v1/nodes/types", []NodeType{}, nil},
 	{"nodeVersion", "POST", "/api/v1/nodes/types/version", NodeType{}, TypeRef{}},
 	{"nodeCompare", "POST", "/api/v1/nodes/types/compare", TypeImpact{}, NodeType{}},

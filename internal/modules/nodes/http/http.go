@@ -8,6 +8,16 @@ import (
 )
 
 func Mount(r chi.Router, s *nodesapp.Service) {
+	r.Get(api.Path("nodeGroups"), httpx.Get(s.Groups))
+	r.Post(api.Path("nodeGroupPreview"), httpx.Post(s.GroupPreview))
+	r.Post(api.Path("nodeGroupReview"), httpx.Post(s.GroupReview))
+	r.Post(api.Path("nodeGroupSave"), httpx.Post(s.GroupSave))
+	r.Post(api.Path("nodeFreeze"), httpx.Post(s.Freeze))
+	r.Post(api.Path("nodeSnapshots"), httpx.Post(s.Snapshots))
+	r.Post(api.Path("nodeApprovalReview"), httpx.Post(s.ApprovalReview))
+	r.Post(api.Path("nodeApproval"), httpx.Change(s.Approve))
+	r.Post(api.Path("nodeValidate"), httpx.Post(s.Validate))
+
 	r.Get(api.Path("nodeTypes"), httpx.Get(s.Types))
 	r.Post(api.Path("nodeVersion"), httpx.Post(s.Version))
 	r.Post(api.Path("nodeCompare"), httpx.Post(s.Compare))

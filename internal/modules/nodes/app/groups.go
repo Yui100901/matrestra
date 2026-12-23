@@ -1,0 +1,226 @@
+package app
+
+import (
+	"cmp"
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"slices"
+
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/nodes/contract"
+	"github.com/Yui100901/matrestra/internal/modules/nodes/domain"
+	"github.com/Yui100901/matrestra/internal/platform/access"
+)
+
+// A group is a single target. Never present a filtered subset as the whole
+// group or let an editor overwrite memberships they cannot manage.
+func groups(ctx context.Context, tx *sql.Tx, space, id string, allow access.Filter) ([]api.NodeGroup, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT g.id,g.name,g.revision,
+ coalesce(m.node_id,''),coalesce(m.scene_role,''),coalesce(n.revision,0),coalesce(t.kind,'')
+ FROM node_groups g LEFT JOIN node_members m ON m.space_id=g.space_id AND m.group_id=g.id
+ LEFT JOIN node_instances n ON n.space_id=m.space_id AND n.id=m.node_id AND n.retired=0
+ LEFT JOIN node_types t ON t.space_id=n.space_id AND t.id=n.type_id
+ WHERE g.space_id=? AND g.retired=0 AND (?='' OR g.id=?) ORDER BY g.name,g.id,m.node_id`, space, id, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []api.NodeGroup{}
+	var prev api.NodeGroup
+	visible := false
+	for rows.Next() {
+		var g api.NodeGroup
+		var m api.NodePlacement
+		var kind string
+		if err := rows.Scan(&g.ID, &g.Name, &g.Revision, &m.ID, &m.SceneRole, &m.Revision, &kind); err != nil {
+			return nil, err
+		}
+		if g.ID != prev.ID {
+			if visible {
+				out = append(out, prev)
+			}
+			prev = g
+			prev.Members = []api.NodePlacement{}
+			visible = true
+		}
+		if m.ID != "" {
+			if kind == "" || !allow(contract.Scope(api.Node{ID: m.ID, Kind: kind})) {
+				visible = false
+			}
+			prev.Members = append(prev.Members, m)
+		}
+	}
+	if visible {
+		out = append(out, prev)
+	}
+	return out, rows.Err()
+}
+
+func (s *Service) Groups(ctx context.Context) ([]api.NodeGroup, error) {
+	var out []api.NodeGroup
+	err := s.Run(ctx, "nodes.groups.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		if err := s.Check(ctx, tx, "nodes.groups"); err != nil {
+			if err != access.ErrDenied {
+				return err
+			}
+			if err := s.Check(ctx, tx, "nodes.approve"); err != nil {
+				return err
+			}
+		}
+		allow, err := s.ScopeFilter(ctx, tx, "nodes.read")
+		if err != nil {
+			return err
+		}
+		out, err = groups(ctx, tx, a.Space, "", allow)
+		return err
+	})
+	return out, err
+}
+
+func group(ctx context.Context, tx *sql.Tx, space, id string, allow access.Filter) (api.NodeGroup, error) {
+	if id == "" {
+		return api.NodeGroup{}, access.ErrInvalid
+	}
+	list, err := groups(ctx, tx, space, id, allow)
+	if err != nil {
+		return api.NodeGroup{}, err
+	}
+	if len(list) != 1 {
+		return api.NodeGroup{}, access.ErrDenied
+	}
+	return list[0], nil
+}
+
+func canonical(g api.NodeGroup) api.NodeGroup {
+	g.Members = slices.Clone(g.Members)
+	slices.SortFunc(g.Members, func(a, b api.NodePlacement) int { return cmp.Compare(a.ID, b.ID) })
+	return g
+}
+func sameGroup(a, b api.NodeGroup) bool {
+	return a.ID == b.ID && a.Revision == b.Revision && a.Name == b.Name && a.Retired == b.Retired && slices.Equal(a.Members, b.Members)
+}
+
+func targets(ctx context.Context, tx *sql.Tx, space string, g api.NodeGroup, allow access.Filter) ([]string, error) {
+	high := []string{}
+	for i, m := range g.Members {
+		if m.ID == "" || i > 0 && m.ID == g.Members[i-1].ID || m.SceneRole != "" && !domain.Name(m.SceneRole) {
+			return nil, access.ErrInvalid
+		}
+		v, err := Resolve(ctx, tx, space, m.ID)
+		if err != nil {
+			return nil, err
+		}
+		if !allow(contract.Scope(v.Node)) {
+			return nil, access.ErrDenied
+		}
+		if m.Revision != v.Revision {
+			return nil, access.ErrConflict
+		}
+		if slices.ContainsFunc(v.Schema.Actions, func(a api.ActionSpec) bool { return a.Risk == "high" }) {
+			high = append(high, m.ID)
+		}
+	}
+	return high, nil
+}
+
+func (s *Service) impact(ctx context.Context, tx *sql.Tx, a access.Subject, g api.NodeGroup) (api.NodeGroupImpact, error) {
+	v := api.NodeGroupImpact{Added: []string{}, Removed: []string{}, Reassigned: []string{}, Next: canonical(g)}
+	if !domain.Name(g.Name) || g.Members == nil || len(g.Members) > 500 || g.Retired && len(g.Members) > 0 {
+		return v, access.ErrInvalid
+	}
+	allow, err := s.ScopeFilter(ctx, tx, "nodes.manage")
+	if err != nil {
+		return v, err
+	}
+	previous := map[string]string{}
+	if g.ID == "" {
+		if g.Revision != 0 || g.Retired {
+			return v, access.ErrInvalid
+		}
+	} else {
+		current, err := group(ctx, tx, a.Space, g.ID, allow)
+		if err != nil {
+			return v, err
+		}
+		if current.Revision != g.Revision || g.Retired && current.Name != g.Name || sameGroup(current, v.Next) {
+			return v, access.ErrConflict
+		}
+		v.Current = &current
+		for _, m := range current.Members {
+			previous[m.ID] = m.SceneRole
+		}
+	}
+	v.HighRisk, err = targets(ctx, tx, a.Space, v.Next, allow)
+	if err != nil {
+		return v, err
+	}
+	for _, m := range v.Next.Members {
+		if role, ok := previous[m.ID]; !ok {
+			v.Added = append(v.Added, m.ID)
+		} else if role != m.SceneRole {
+			v.Reassigned = append(v.Reassigned, m.ID)
+		}
+		delete(previous, m.ID)
+	}
+	for id := range previous {
+		v.Removed = append(v.Removed, id)
+	}
+	slices.Sort(v.Removed)
+	v.Next.Revision++
+	return v, nil
+}
+
+func (s *Service) GroupPreview(ctx context.Context, g api.NodeGroup) (api.NodeGroupImpact, error) {
+	var out api.NodeGroupImpact
+	err := s.Run(ctx, "nodes.groups.preview", "nodes.groups", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		x, err := s.impact(ctx, tx, a, g)
+		if err == nil {
+			out = x
+		}
+		return err
+	})
+	return out, err
+}
+
+func (s *Service) GroupReview(ctx context.Context, in api.NodeGroupReview) (api.Ticket, error) {
+	return s.Confirm(ctx, in.Proof, "nodes.groups.save", "nodes.groups", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+		return s.impact(ctx, tx, a, in.Group)
+	})
+}
+func (s *Service) GroupSave(ctx context.Context, in api.SaveNodeGroup) (api.NodeGroup, error) {
+	var out api.NodeGroup
+	err := s.Run(ctx, "nodes.groups.save", "nodes.groups", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		x, err := s.impact(ctx, tx, a, in.Group)
+		if err != nil {
+			return err
+		}
+		if err := s.Consume(ctx, tx, in.Token, "nodes.groups.save", x); err != nil {
+			return err
+		}
+		g := x.Next
+		if g.ID == "" {
+			g.ID = rand.Text()
+			_, err = tx.ExecContext(ctx, "INSERT INTO node_groups(space_id,id,name,revision,retired) VALUES(?,?,?,1,0)", a.Space, g.ID, g.Name)
+		} else {
+			_, err = tx.ExecContext(ctx, "UPDATE node_groups SET name=?,revision=?,retired=? WHERE space_id=? AND id=?", g.Name, g.Revision, g.Retired, a.Space, g.ID)
+			if err == nil {
+				_, err = tx.ExecContext(ctx, "DELETE FROM node_members WHERE space_id=? AND group_id=?", a.Space, g.ID)
+			}
+		}
+		if err != nil {
+			return err
+		}
+		for _, m := range g.Members {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO node_members(space_id,group_id,node_id,scene_role) VALUES(?,?,?,?)", a.Space, g.ID, m.ID, m.SceneRole); err != nil {
+				return err
+			}
+		}
+		out = g
+		return s.Audit(ctx, tx, a, "nodes.groups.save", g.ID)
+	})
+	if err != nil {
+		return api.NodeGroup{}, err
+	}
+	return out, nil
+}

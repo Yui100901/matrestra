@@ -41,6 +41,67 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface NodePlacement {
+  id: string;
+  revision: number;
+  sceneRole: string;
+}
+export interface NodeGroup {
+  id: string;
+  revision: number;
+  name: string;
+  members: Array<NodePlacement>;
+  retired: boolean;
+}
+export interface NodeGroupImpact {
+  current: NodeGroup | null;
+  next: NodeGroup;
+  added: Array<string>;
+  removed: Array<string>;
+  reassigned: Array<string>;
+  highRisk: Array<string>;
+}
+export interface Ticket {
+  token: string;
+  expiresAt: number;
+}
+export interface Proof {
+  code?: string;
+  password: string;
+}
+export interface NodeGroupReview {
+  group: NodeGroup;
+  proof: Proof;
+}
+export interface SaveNodeGroup {
+  group: NodeGroup;
+  token: string;
+}
+export interface FrozenGroup {
+  id: string;
+  group: NodeGroup;
+  highRisk: Array<string>;
+  createdAt: number;
+  mine: boolean;
+  approvedAt: number;
+}
+export interface NodeRef {
+  id: string;
+}
+export interface FreezeReview {
+  id: string;
+  proof: Proof;
+}
+export interface Done {
+  ok: boolean;
+}
+export interface ApproveGroup {
+  id: string;
+  token: string;
+}
+export interface FreezeRef {
+  id: string;
+}
 export interface FieldSpec {
   key: string;
   type: string;
@@ -114,9 +175,6 @@ export interface NodeDetail {
   endpoints: Array<NodeEndpoint>;
   schema: NodeSchema;
 }
-export interface NodeRef {
-  id: string;
-}
 export interface NodeImpact {
   current: NodeDetail | null;
   breaking: Array<string>;
@@ -131,14 +189,6 @@ export interface NodeChange {
   typeId: string;
   version: number;
   endpoints: Array<NodeEndpoint>;
-}
-export interface Ticket {
-  token: string;
-  expiresAt: number;
-}
-export interface Proof {
-  code?: string;
-  password: string;
 }
 export interface NodeReview {
   change: NodeChange;
@@ -226,9 +276,6 @@ export interface VaultApply {
   change: VaultChange;
   value: string;
   token: string;
-}
-export interface Done {
-  ok: boolean;
 }
 export interface VaultUse {
   referenceId: string;
@@ -583,6 +630,15 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  nodeGroups: undefined;
+  nodeGroupPreview: NodeGroup;
+  nodeGroupReview: NodeGroupReview;
+  nodeGroupSave: SaveNodeGroup;
+  nodeFreeze: NodeGroup;
+  nodeSnapshots: NodeRef;
+  nodeApprovalReview: FreezeReview;
+  nodeApproval: ApproveGroup;
+  nodeValidate: FreezeRef;
   nodeTypes: undefined;
   nodeVersion: TypeRef;
   nodeCompare: NodeType;
@@ -652,6 +708,15 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  nodeGroups: Array<NodeGroup>;
+  nodeGroupPreview: NodeGroupImpact;
+  nodeGroupReview: Ticket;
+  nodeGroupSave: NodeGroup;
+  nodeFreeze: FrozenGroup;
+  nodeSnapshots: Array<FrozenGroup>;
+  nodeApprovalReview: Ticket;
+  nodeApproval: Done;
+  nodeValidate: FrozenGroup;
   nodeTypes: Array<NodeType>;
   nodeVersion: NodeType;
   nodeCompare: TypeImpact;
@@ -721,6 +786,15 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  nodeGroups: { method: "GET", path: "/api/v1/nodes/groups" }, // Array<NodeGroup>
+  nodeGroupPreview: { method: "POST", path: "/api/v1/nodes/groups/preview" }, // NodeGroupImpact
+  nodeGroupReview: { method: "POST", path: "/api/v1/nodes/groups/review" }, // Ticket
+  nodeGroupSave: { method: "POST", path: "/api/v1/nodes/groups/save" }, // NodeGroup
+  nodeFreeze: { method: "POST", path: "/api/v1/nodes/groups/freeze" }, // FrozenGroup
+  nodeSnapshots: { method: "POST", path: "/api/v1/nodes/groups/snapshots" }, // Array<FrozenGroup>
+  nodeApprovalReview: { method: "POST", path: "/api/v1/nodes/groups/approval/review" }, // Ticket
+  nodeApproval: { method: "POST", path: "/api/v1/nodes/groups/approval" }, // Done
+  nodeValidate: { method: "POST", path: "/api/v1/nodes/groups/validate" }, // FrozenGroup
   nodeTypes: { method: "GET", path: "/api/v1/nodes/types" }, // Array<NodeType>
   nodeVersion: { method: "POST", path: "/api/v1/nodes/types/version" }, // NodeType
   nodeCompare: { method: "POST", path: "/api/v1/nodes/types/compare" }, // TypeImpact
