@@ -11,7 +11,8 @@
     "id": "iam",
     "migrations": [
       "001_identity.sql",
-      "002_grants.sql"
+      "002_grants.sql",
+      "003_delegation.sql"
     ]
   }
 ]

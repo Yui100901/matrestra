@@ -1,5 +1,9 @@
 {
   "id": "reports",
+  "permissions": [
+    {"id":"reports.read","label":"查看示例报表","version":1,"risk":"normal","scope":"space","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"reports.write","label":"提交示例报表","version":1,"risk":"normal","scope":"space","policy":"ordinary","duties":[],"requires":["reports.read"]}
+  ],
   "requires": ["notes"],
   "provides": ["sample_reports"],
   "tables": ["sample_reports"],

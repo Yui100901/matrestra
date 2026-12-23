@@ -22,7 +22,11 @@ func SetupCode(ctx context.Context, c config.Config, out io.Writer) error {
 		return err
 	}
 	defer db.Close()
-	code, err := app.New(work.New(db)).IssueCode(ctx)
+	accounts, err := app.New(work.New(db), installed())
+	if err != nil {
+		return err
+	}
+	code, err := accounts.IssueCode(ctx)
 	if err != nil {
 		return errors.New("setup unavailable, check initialization and recovery state")
 	}

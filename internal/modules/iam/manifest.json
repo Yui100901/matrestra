@@ -1,7 +1,13 @@
 {
   "id": "iam",
+  "permissions": [
+    {"id":"iam.members","label":"管理成员","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":["space_admin"],"requires":[]},
+    {"id":"iam.roles","label":"管理角色","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":["space_admin"],"requires":[]},
+    {"id":"iam.bindings","label":"管理授权","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":["space_admin"],"requires":["iam.roles"]},
+    {"id":"iam.delegation","label":"设置委派上限","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":["space_admin"],"requires":["iam.bindings"]}
+  ],
   "requires": ["platform"],
   "provides": ["identity", "authorize"],
   "tables": ["iam_setup", "spaces", "principals", "memberships", "sessions", "sign_in_limits",
-    "roles", "role_versions", "role_permissions", "role_bindings", "binding_scopes"]
+    "roles", "role_versions", "role_permissions", "role_bindings", "binding_scopes", "delegation_limits", "iam_initial_limits"]
 }

@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/platform/module"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 	"golang.org/x/crypto/argon2"
 )
@@ -37,13 +38,28 @@ const (
 )
 
 type Service struct {
+	catalog catalog
 	bus     *work.Bus
 	hashing chan struct{}
 }
 
 // Limit memory consumed by password verification independently of the DB
 // writer. Hashing must never run inside a transaction.
-func New(b *work.Bus) *Service { return &Service{bus: b, hashing: make(chan struct{}, 2)} }
+func New(b *work.Bus, bundles []module.Bundle) (*Service, error) {
+	var defs []module.Definition
+	for _, bundle := range bundles {
+		def, err := module.Parse(bundle.Manifest)
+		if err != nil {
+			return nil, err
+		}
+		defs = append(defs, def)
+	}
+	c, err := compile(defs)
+	if err != nil {
+		return nil, err
+	}
+	return &Service{bus: b, catalog: c, hashing: make(chan struct{}, 2)}, nil
+}
 
 type spaceKey struct{}
 
@@ -140,7 +156,16 @@ func (s *Service) SessionState(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return a.version(), nil
+	// Include the last crossed boundary, even when there has been no
+	// mutation since the previous probe.
+	var start, end int64
+	now := s.bus.Now().UnixMilli()
+	if err := s.bus.DB.Read().QueryRowContext(ctx, `SELECT coalesce(max(CASE WHEN starts_at<=? THEN starts_at ELSE 0 END),0),
+  coalesce(max(CASE WHEN ends_at<=? THEN ends_at ELSE 0 END),0)
+  FROM role_bindings WHERE space_id=? AND member_id=? AND revoked_at IS NULL`, now, now, a.space.ID, a.member.ID).Scan(&start, &end); err != nil {
+		return "", err
+	}
+	return a.version() + "." + strconv.FormatInt(start, 10) + "." + strconv.FormatInt(end, 10), nil
 }
 
 func (a identity) version() string {
