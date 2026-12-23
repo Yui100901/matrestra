@@ -240,6 +240,9 @@ func (s *Service) notify(drop contract.Invalidation) {
 // A restored copy cannot revive old sessions, keys or registration codes.
 // Human re-enrollment is required after reconciliation.
 func BeforeResume(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM device_challenges"); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, "UPDATE device_sessions SET ended_at=0,reason='restore' WHERE ended_at IS NULL"); err != nil {
 		return err
 	}
