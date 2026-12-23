@@ -9,7 +9,9 @@ const widths = [390, 568, 1280, 1440, 1920]
 const builds = ['dist-lab-core', 'dist-lab-full']
 const styles = new Map()
 for (const dir of ['dist', ...builds]) {
-  const files = readdirSync(dir + '/assets').filter(path => /\.(js|css)$/.test(path))
+  const assets = readdirSync(dir + '/assets')
+  for (const name of assets) assert.match(name, /^[a-zA-Z0-9_-]+\.(css|js|svg|woff2)$/, 'servable asset ' + name)
+  const files = assets.filter(path => /\.(js|css)$/.test(path))
     .map(path => readFileSync(dir + '/assets/' + path))
   assert.equal(files.some(bytes => bytes.includes('LAB-LIC-')), dir !== 'dist')
   console.log(dir, 'bytes JS+CSS', files.reduce((n, b) => n + b.length, 0),

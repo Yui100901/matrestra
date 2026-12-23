@@ -16,6 +16,10 @@ export default defineConfig(({ mode }) => {
       target: 'es2022',
       rolldownOptions: {
         output: {
+          // Match the host's flat asset allowlist even when shared CSS
+          // Modules would otherwise produce a name like access.module-*.js.
+          chunkFileNames: 'assets/chunk-[hash].js',
+          assetFileNames: 'assets/resource-[hash][extname]',
           codeSplitting: {
             groups: [{ name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ }],
           },
