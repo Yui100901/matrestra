@@ -71,6 +71,13 @@ func Serve(ctx context.Context, c config.Config) error {
 	var stopping atomic.Bool
 	r := router(func() bool { return !stopping.Load() && db.Read().PingContext(ctx) == nil })
 	mountModules(r, manager)
+	if c.WebDir != "" {
+		root, err := mountConsole(r, c.WebDir)
+		if err != nil {
+			return err
+		}
+		defer root.Close()
+	}
 	ln, err := net.Listen("tcp", c.Listen)
 	if err != nil {
 		return errors.New("HTTP listener unavailable")
