@@ -13,7 +13,8 @@
     "device_codes",
     "device_sessions",
     "device_receipts",
-    "device_challenges"
+    "device_challenges",
+    "device_last_denials"
   ],
   "permissions": [
     {"id":"identity.read","label":"查看设备接入状态","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},

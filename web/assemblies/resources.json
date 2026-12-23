@@ -46,7 +46,8 @@
     "id": "identity",
     "migrations": [
       "001_devices.sql",
-      "002_challenges.sql"
+      "002_challenges.sql",
+      "003_denials.sql"
     ],
     "page": {
       "title": "设备接入",

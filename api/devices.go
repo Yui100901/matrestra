@@ -16,6 +16,8 @@ type Device struct {
 	IdleUntil  int64  `json:"idleUntil"`
 	Online     bool   `json:"online"`
 	Reason     string `json:"reason"`
+	LastDenial string `json:"lastDenial"`
+	DeniedAt   int64  `json:"deniedAt"`
 }
 type DeviceChange struct {
 	NodeID       string `json:"nodeId"`

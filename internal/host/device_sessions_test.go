@@ -245,8 +245,11 @@ func TestDeviceReceiptIsAtomicWithEffect(t *testing.T) {
 	if reply, err := h.device.Exchange(t.Context(), packet, effect); err != nil || reply.Code != device.Denied {
 		t.Fatal(err, reply.Code)
 	}
+	// Only the authenticated denial projection can change. All business
+	// effects, including the attempted revocation, must have rolled back.
+	before.LastDenial, before.DeniedAt = string(device.Denied), h.now.UnixMilli()
 	if h.currentDevice(t) != before {
-		t.Fatal("partial effect")
+		t.Fatal("partial effect or missing denial projection")
 	}
 	if reply, err := h.device.Exchange(t.Context(), packet, effect); err != nil || reply.Code != device.Replayed || calls != 1 {
 		t.Fatal("denied replay", err)

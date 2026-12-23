@@ -22,6 +22,10 @@ const actions: Record<string, string> = {
 const reasons: Record<string, string> = {
   ...actions, proof: '已验证私钥持有', connect: '设备认证', disconnect: '设备断开', restore: '备份恢复',
 }
+const denials: Record<string, string> = {
+  invalid_message: '报文内容无效', authentication_denied: '身份或会话不符', unsupported_operation: '未提供该操作',
+  business_denied: '业务校验未通过', request_conflict: '请求内容冲突', binding_quota: '绑定名额已满', unavailable: '服务暂不可用',
+}
 const warnings: Record<string, string> = {
   enroll: '新码仅显示一次。已有注册码将立即失效，重新登记需使用新密钥。',
   approve: '只批准已核对的固定节点和公钥。签发人不能自行批准。',
@@ -132,7 +136,8 @@ export default function Devices({ client, account }: Context) {
           {detail === v.node.id && <div className={s.stack} style={{ flexBasis: '100%' }}>
             <Details values={[['设备标识', v.id || '未签发'], ['能力版本', String(v.node.version)], ['密钥版本', String(v.keyVersion)],
               ['公钥指纹前缀', v.keyHint || '—'], ['会话代次', String(v.generation)], ['最近通信', date(v.lastSeen)],
-              ['空闲截止', date(v.idleUntil)], ['登记截止', date(v.expiresAt)], ['最近变更', reasons[v.reason] ?? '—']]} />
+              ['空闲截止', date(v.idleUntil)], ['登记截止', date(v.expiresAt)], ['最近变更', reasons[v.reason] ?? '—'],
+              ['最近拒绝', denials[v.lastDenial] ?? '—'], ['拒绝时间', date(v.deniedAt)]]} />
             <div className={s.actions}>{possible(v.state).filter(op => rights.get(v.node.id)?.includes('identity.' + (op === 'unban' ? 'ban' : op))).map(op =>
               <Button key={op} danger={['ban', 'revoke', 'offline'].includes(op)} disabled={busy || op === 'approve' && now >= v.expiresAt}
                 onClick={() => start(v, op)}>{actions[op]}</Button>)}</div>

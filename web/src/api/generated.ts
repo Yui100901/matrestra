@@ -246,6 +246,8 @@ export interface Device {
   idleUntil: number;
   online: boolean;
   reason: string;
+  lastDenial: string;
+  deniedAt: number;
 }
 export interface DeviceImpact {
   current: Device;
