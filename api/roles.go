@@ -59,6 +59,7 @@ type Grant struct {
 	Scopes       []Scope `json:"scopes"`
 }
 type Binding struct {
+	GroupID  string `json:"groupId"`
 	ID       string `json:"id"`
 	Revision int64  `json:"revision"`
 	Grant
@@ -83,6 +84,7 @@ type Limit struct {
 	Revoked   bool `json:"revoked"`
 }
 type Authorization struct {
+	Groups      []GrantGroup          `json:"groups"`
 	Revision    int64                 `json:"revision"`
 	Permissions []AvailablePermission `json:"permissions"`
 	Roles       []Role                `json:"roles"`

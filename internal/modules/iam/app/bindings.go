@@ -48,7 +48,7 @@ func (s *Service) Grant(ctx context.Context, in api.Grant) (api.Binding, error) 
 	var out api.Binding
 	err := s.run(ctx, "binding.create", "iam.bindings", func(ctx context.Context, tx *sql.Tx, a identity) error {
 		var err error
-		out, err = s.grant(ctx, tx, a, in)
+		out, err = s.grant(ctx, tx, a, in, "")
 		if err != nil {
 			return err
 		}
@@ -60,7 +60,7 @@ func (s *Service) Grant(ctx context.Context, in api.Grant) (api.Binding, error) 
 	return out, nil
 }
 
-func (s *Service) grant(ctx context.Context, tx *sql.Tx, a identity, in api.Grant) (api.Binding, error) {
+func (s *Service) grant(ctx context.Context, tx *sql.Tx, a identity, in api.Grant, group string) (api.Binding, error) {
 	var zero api.Binding
 	target, err := targetMember(ctx, tx, a, in.MemberID)
 	if err != nil {
@@ -95,9 +95,9 @@ func (s *Service) grant(ctx context.Context, tx *sql.Tx, a identity, in api.Gran
 	if err := s.coversGrant(ctx, tx, a, r, in); err != nil {
 		return zero, err
 	}
-	out := api.Binding{ID: rand.Text(), Revision: 1, Grant: in}
-	_, err = tx.ExecContext(ctx, `INSERT INTO role_bindings(id,space_id,member_id,role_id,starts_at,ends_at,granted_by)
-  VALUES(?,?,?,?,?,?,?)`, out.ID, a.space.ID, in.MemberID, in.RoleID, in.StartsAt, in.EndsAt, a.principal)
+	out := api.Binding{ID: rand.Text(), Revision: 1, Grant: in, GroupID: group}
+	_, err = tx.ExecContext(ctx, `INSERT INTO role_bindings(id,space_id,member_id,role_id,starts_at,ends_at,granted_by,group_id)
+  VALUES(?,?,?,?,?,?,?,nullif(?,''))`, out.ID, a.space.ID, in.MemberID, in.RoleID, in.StartsAt, in.EndsAt, a.principal, group)
 	if err != nil {
 		return zero, err
 	}
@@ -144,6 +144,12 @@ func (s *Service) Withdraw(ctx context.Context, in api.Withdrawal) error {
 			}
 			if err := s.retire(ctx, tx, a, b.ID); err != nil {
 				return err
+			}
+			// A targeted withdrawal invalidates stale group edits too.
+			if b.GroupID != "" {
+				if _, err := tx.ExecContext(ctx, "UPDATE iam_grant_groups SET revision=revision+1 WHERE id=? AND space_id=?", b.GroupID, a.space.ID); err != nil {
+					return err
+				}
 			}
 			if isAdmin(r.Builtin) {
 				if err := s.administrators(ctx, tx, a.space.ID); err != nil {

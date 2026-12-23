@@ -153,6 +153,7 @@ export interface Scope {
   object: string;
 }
 export interface Source {
+  groupId: string;
   permission: string;
   version: number;
   bindingId: string;
@@ -188,6 +189,18 @@ export interface Operation {
   id: string;
   sources: Array<Source>;
 }
+export interface GrantGroup {
+  id: string;
+  revision: number;
+  ownerId: string;
+  name: string;
+  roleId: string;
+  startsAt: number;
+  endsAt: number;
+  roleRevision: number;
+  memberIds: Array<string>;
+  scopes: Array<Scope>;
+}
 export interface AvailablePermission {
   id: string;
   label: string;
@@ -208,6 +221,7 @@ export interface Role {
   permissions: Array<string>;
 }
 export interface Binding {
+  groupId: string;
   id: string;
   revision: number;
   memberId: string;
@@ -230,6 +244,7 @@ export interface Limit {
   revoked: boolean;
 }
 export interface Authorization {
+  groups: Array<GrantGroup>;
   revision: number;
   permissions: Array<AvailablePermission>;
   roles: Array<Role>;
@@ -251,6 +266,22 @@ export interface RoleUpdate {
   name: string;
   state: string;
   permissions: Array<string>;
+}
+export interface GroupCreate {
+  name: string;
+  roleId: string;
+  startsAt: number;
+  endsAt: number;
+  roleRevision: number;
+  memberIds: Array<string>;
+  scopes: Array<Scope>;
+}
+export interface GroupUpdate {
+  id: string;
+  revision: number;
+  roleRevision: number;
+  memberIds: Array<string>;
+  scopes: Array<Scope>;
 }
 export interface Grant {
   memberId: string;
@@ -309,6 +340,8 @@ export interface Requests {
   createRole: RoleCreate;
   copyRole: RoleCopy;
   updateRole: RoleUpdate;
+  createGroup: GroupCreate;
+  updateGroup: GroupUpdate;
   grant: Grant;
   withdraw: Withdrawal;
   delegate: Delegate;
@@ -344,6 +377,8 @@ export interface Responses {
   createRole: Role;
   copyRole: Role;
   updateRole: Role;
+  createGroup: GrantGroup;
+  updateGroup: GrantGroup;
   grant: Binding;
   withdraw: Done;
   delegate: Limit;
@@ -379,6 +414,8 @@ export const endpoints = {
   createRole: { method: "POST", path: "/api/v1/iam/roles" }, // Role
   copyRole: { method: "POST", path: "/api/v1/iam/roles/copy" }, // Role
   updateRole: { method: "POST", path: "/api/v1/iam/roles/update" }, // Role
+  createGroup: { method: "POST", path: "/api/v1/iam/groups" }, // GrantGroup
+  updateGroup: { method: "POST", path: "/api/v1/iam/groups/update" }, // GrantGroup
   grant: { method: "POST", path: "/api/v1/iam/bindings" }, // Binding
   withdraw: { method: "POST", path: "/api/v1/iam/bindings/revoke" }, // Done
   delegate: { method: "POST", path: "/api/v1/iam/delegation" }, // Limit
