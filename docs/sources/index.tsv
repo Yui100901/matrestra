@@ -1,0 +1,1162 @@
+来源	位置	类别	旧入口	业务用途	目标	处置	复验
+veyops	internal/modules/manifest.go:30	module	core hard=- optional=-	平台生命周期	platform	合并重写	5
+veyops	internal/modules/manifest.go:31	module	access hard=core optional=-	账号和会话	iam	合并重写	10
+veyops	internal/modules/manifest.go:32	module	credentials hard=access optional=-	凭据引用	credentials	提取	13
+veyops	internal/modules/manifest.go:33	module	resources hard=access optional=nodes projects delivery containers monitor	索引和分组	catalog	合并重写	14
+veyops	internal/modules/manifest.go:34	module	nodes hard=resources optional=-	节点和能力	nodes	合并重写	14
+veyops	internal/modules/manifest.go:35	module	servers hard=nodes credentials optional=-	SSH 接入	servers	提取	34
+veyops	internal/modules/manifest.go:36	module	https hard=nodes credentials optional=-	安全接入	gateway	合并重写	18
+veyops	internal/modules/manifest.go:37	module	wss hard=nodes credentials optional=actions telemetry events	WSS 通道	wss	合并重写	23
+veyops	internal/modules/manifest.go:38	module	mqtt hard=nodes credentials optional=actions telemetry events	MQTT 通道	mqtt	合并重写	23
+veyops	internal/modules/manifest.go:39	module	telemetry hard=nodes optional=https mqtt wss events projects	属性与历史	telemetry	提取	21
+veyops	internal/modules/manifest.go:40	module	events hard=resources optional=nodes mqtt wss https monitor projects flows delivery notifications	事件与消费	events	提取	21
+veyops	internal/modules/manifest.go:41	module	actions hard=nodes optional=https mqtt wss servers	指令与回执	actions	合并重写	22
+veyops	internal/modules/manifest.go:42	module	operations hard=servers optional=actions notifications	命令与文件操作	operations	提取	37
+veyops	internal/modules/manifest.go:43	module	projects hard=resources optional=nodes	项目与资源用途	projects	提取	25
+veyops	internal/modules/manifest.go:44	module	flows hard=projects optional=delivery operations actions events telemetry logs notifications	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/manifest.go:45	module	containers hard=servers optional=-	镜像与应用包	containers	提取	42
+veyops	internal/modules/manifest.go:46	module	delivery hard=flows servers optional=containers	产物与部署	delivery	提取	40
+veyops	internal/modules/manifest.go:47	module	monitor hard=servers optional=notifications projects delivery logs operations containers	探测与告警	monitor	合并重写	35
+veyops	internal/modules/manifest.go:48	module	logs hard=resources optional=monitor nodes https mqtt wss events telemetry	日志采集	logs	提取	36
+veyops	internal/modules/manifest.go:49	module	notifications hard=access optional=credentials	站内通知	notifications	提取	21
+veyops	internal/modules/manifest.go:50	module	ai hard=credentials optional=operations flows delivery containers	独立 Agent	ai	提取	44
+veyops	internal/modules/routes.tsv:1	http	GET /api/v1/access/catalog	角色和委派	iam	合并重写	11
+veyops	internal/modules/routes.tsv:2	http	GET /api/v1/access/history	角色和委派	iam	合并重写	11
+veyops	internal/modules/routes.tsv:3	http	GET /api/v1/access/history/{id}	角色和委派	iam	合并重写	11
+veyops	internal/modules/routes.tsv:4	http	GET /api/v1/access/workspace	角色和委派	iam	合并重写	11
+veyops	internal/modules/routes.tsv:5	http	GET /api/v1/audit	审计与任务	platform	合并重写	7
+veyops	internal/modules/routes.tsv:6	http	GET /api/v1/audit/records	审计与任务	platform	合并重写	7
+veyops	internal/modules/routes.tsv:7	http	GET /api/v1/auth/me	账号和会话	iam	合并重写	10
+veyops	internal/modules/routes.tsv:8	http	GET /api/v1/auth/status	账号和会话	iam	合并重写	10
+veyops	internal/modules/routes.tsv:9	http	GET /api/v1/projects/{projectId}/resources/grants	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:10	http	GET /api/v1/projects/{projectId}/resources/grants/{grantId}/data	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:11	http	GET /api/v1/projects/{projectId}/resources/grants/{grantId}/tasks/{id}	审计与任务	platform	合并重写	7
+veyops	internal/modules/routes.tsv:12	http	GET /api/v1/projects/{projectId}/resources/search	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:13	http	GET /api/v1/users	账号和会话	iam	合并重写	10
+veyops	internal/modules/routes.tsv:14	http	GET /api/v1/users/{id}/access	角色和委派	iam	合并重写	11
+veyops	internal/modules/routes.tsv:15	http	PATCH /api/v1/users/{id}	账号和会话	iam	合并重写	10
+veyops	internal/modules/routes.tsv:16	http	POST /api/v1/auth/change-password	账号和会话	iam	合并重写	10
+veyops	internal/modules/routes.tsv:17	http	POST /api/v1/auth/dismiss-password-reminder	账号和会话	iam	合并重写	10
+veyops	internal/modules/routes.tsv:18	http	POST /api/v1/auth/login	账号和会话	iam	合并重写	10
+veyops	internal/modules/routes.tsv:19	http	POST /api/v1/auth/logout	账号和会话	iam	合并重写	10
+veyops	internal/modules/routes.tsv:20	http	POST /api/v1/projects/{projectId}/resources/grants	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:21	http	POST /api/v1/projects/{projectId}/resources/grants/preview	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:22	http	POST /api/v1/projects/{projectId}/resources/grants/{grantId}/actions/confirmation	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:23	http	POST /api/v1/projects/{projectId}/resources/grants/{grantId}/actions/execute	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:24	http	POST /api/v1/projects/{projectId}/resources/grants/{grantId}/actions/preview	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:25	http	POST /api/v1/projects/{projectId}/resources/grants/{grantId}/actions/retry-preview	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:26	http	POST /api/v1/projects/{projectId}/resources/grants/{grantId}/approve	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:27	http	POST /api/v1/projects/{projectId}/resources/grants/{grantId}/revoke	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:28	http	POST /api/v1/projects/{projectId}/resources/resolve	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:29	http	POST /api/v1/users	账号和会话	iam	合并重写	10
+veyops	internal/modules/routes.tsv:30	http	POST /api/v1/users/{id}/reset-password	账号和会话	iam	合并重写	10
+veyops	internal/modules/routes.tsv:31	http	PUT /api/v1/users/{id}/access	角色和委派	iam	合并重写	11
+veyops	internal/modules/routes.tsv:32	http	POST /api/v1/node-actions/confirmation	指令与回执	actions	合并重写	22
+veyops	internal/modules/routes.tsv:33	http	POST /api/v1/node-actions/execute	指令与回执	actions	合并重写	22
+veyops	internal/modules/routes.tsv:34	http	POST /api/v1/node-actions/preview	指令与回执	actions	合并重写	22
+veyops	internal/modules/routes.tsv:35	http	POST /api/v1/node-actions/retry-preview	指令与回执	actions	合并重写	22
+veyops	internal/modules/routes.tsv:36	http	POST /api/v1/node-actions/{operation}/receipt	指令与回执	actions	合并重写	22
+veyops	internal/modules/routes.tsv:37	http	POST /api/v1/node-actions/{operation}/resolve	指令与回执	actions	合并重写	22
+veyops	internal/modules/routes.tsv:38	http	DELETE /api/v1/ai/conversations/{id}	独立 Agent	ai	提取	44
+veyops	internal/modules/routes.tsv:39	http	DELETE /api/v1/ai/policies/projects/{project}	独立 Agent	ai	提取	44
+veyops	internal/modules/routes.tsv:40	http	DELETE /api/v1/ai/providers/{id}	独立 Agent	ai	提取	44
+veyops	internal/modules/routes.tsv:41	http	GET /api/v1/ai/conversations	独立 Agent	ai	提取	44
+veyops	internal/modules/routes.tsv:42	http	GET /api/v1/ai/conversations/{id}/messages	独立 Agent	ai	提取	44
+veyops	internal/modules/routes.tsv:43	http	GET /api/v1/ai/conversations/{id}/proposals	独立 Agent	ai	提取	44
+veyops	internal/modules/routes.tsv:44	http	GET /api/v1/ai/policies	独立 Agent	ai	提取	44
+veyops	internal/modules/routes.tsv:45	http	GET /api/v1/ai/proposals	独立 Agent	ai	提取	44
+veyops	internal/modules/routes.tsv:46	http	GET /api/v1/ai/providers	独立 Agent	ai	提取	44
+veyops	internal/modules/routes.tsv:47	http	GET /api/v1/ai/services/{serviceId}/environments/{environmentId}/failure-handling	独立 Agent	ai	提取	44
+veyops	internal/modules/routes.tsv:48	http	PATCH /api/v1/ai/conversations/{id}	独立 Agent	ai	提取	44
+veyops	internal/modules/routes.tsv:49	http	PATCH /api/v1/ai/policies	独立 Agent	ai	提取	44
+veyops	internal/modules/routes.tsv:50	http	PATCH /api/v1/ai/providers/{id}	独立 Agent	ai	提取	44
+veyops	internal/modules/routes.tsv:51	http	PATCH /api/v1/ai/services/{serviceId}/environments/{environmentId}/failure-handling	独立 Agent	ai	提取	44
+veyops	internal/modules/routes.tsv:52	http	POST /api/v1/ai/chat	独立 Agent	ai	提取	44
+veyops	internal/modules/routes.tsv:53	http	POST /api/v1/ai/conversations	独立 Agent	ai	提取	44
+veyops	internal/modules/routes.tsv:54	http	POST /api/v1/ai/proposals/{id}/confirm	独立 Agent	ai	提取	44
+veyops	internal/modules/routes.tsv:55	http	POST /api/v1/ai/proposals/{id}/reject	独立 Agent	ai	提取	44
+veyops	internal/modules/routes.tsv:56	http	POST /api/v1/ai/providers	独立 Agent	ai	提取	44
+veyops	internal/modules/routes.tsv:57	http	POST /api/v1/ai/providers/{id}/test	独立 Agent	ai	提取	44
+veyops	internal/modules/routes.tsv:58	http	POST /api/v1/projects/{project}/execution-graph/ai-draft/apply	独立 Agent	ai	提取	44
+veyops	internal/modules/routes.tsv:59	http	PUT /api/v1/ai/providers/order	独立 Agent	ai	提取	44
+veyops	internal/modules/routes.tsv:60	http	DELETE /api/v1/registries/{id}	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:61	http	GET /api/v1/app-transfers/packages	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:62	http	GET /api/v1/app-transfers/packages/{id}	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:63	http	GET /api/v1/app-transfers/packages/{id}/compose	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:64	http	GET /api/v1/app-transfers/packages/{id}/download/{ticket}	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:65	http	GET /api/v1/app-transfers/servers/{id}/containers	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:66	http	GET /api/v1/app-transfers/tasks	审计与任务	platform	合并重写	7
+veyops	internal/modules/routes.tsv:67	http	GET /api/v1/app-transfers/tasks/{id}/items	审计与任务	platform	合并重写	7
+veyops	internal/modules/routes.tsv:68	http	GET /api/v1/docker-fleet	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:69	http	GET /api/v1/docker-fleet/items/{id}/download	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:70	http	GET /api/v1/docker-fleet/{id}	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:71	http	GET /api/v1/images/exports/{taskId}/{serverId}	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:72	http	GET /api/v1/images/registries/{id}	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:73	http	GET /api/v1/images/registries/{id}/tags	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:74	http	GET /api/v1/images/servers/{id}	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:75	http	GET /api/v1/images/servers/{id}/images/{imageId}	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:76	http	GET /api/v1/projects/{project}/image-rebuilds/artifacts/{artifact}	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:77	http	GET /api/v1/projects/{project}/image-rebuilds/servers/{server}/images/{image}	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:78	http	GET /api/v1/registries	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:79	http	GET /api/v1/servers/{id}/container-recreations	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:80	http	GET /api/v1/servers/{id}/docker-mount-reports	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:81	http	GET /api/v1/servers/{id}/docker-mount-reports/{report}	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:82	http	GET /api/v1/servers/{id}/runtime-services	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:83	http	GET /api/v1/servers/{id}/runtime-services/actions	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:84	http	GET /api/v1/servers/{id}/runtime-services/actions/{operation}	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:85	http	GET /api/v1/servers/{id}/runtime-services/container-config	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:86	http	GET /api/v1/servers/{id}/runtime-services/logs	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:87	http	PATCH /api/v1/registries/{id}	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:88	http	POST /api/v1/app-transfers/packages/import	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:89	http	POST /api/v1/app-transfers/packages/media-import	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:90	http	POST /api/v1/app-transfers/packages/media-preview	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:91	http	POST /api/v1/app-transfers/packages/{id}/export	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:92	http	POST /api/v1/app-transfers/plans/{id}/confirm	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:93	http	POST /api/v1/app-transfers/servers/{id}/backup-preview	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:94	http	POST /api/v1/app-transfers/servers/{id}/media-target-check	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:95	http	POST /api/v1/app-transfers/servers/{id}/restore-preview	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:96	http	POST /api/v1/app-transfers/tasks/{id}/cleanup	审计与任务	platform	合并重写	7
+veyops	internal/modules/routes.tsv:97	http	POST /api/v1/app-transfers/tasks/{id}/retry-preview	审计与任务	platform	合并重写	7
+veyops	internal/modules/routes.tsv:98	http	POST /api/v1/docker-evidence	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:99	http	POST /api/v1/docker-fleet/items/{id}/protect	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:100	http	POST /api/v1/docker-fleet/items/{id}/recheck	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:101	http	POST /api/v1/docker-fleet/preview	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:102	http	POST /api/v1/docker-fleet/{id}/confirm	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:103	http	POST /api/v1/images/diagnostics	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:104	http	POST /api/v1/images/operations	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:105	http	POST /api/v1/images/operations/delete-preview	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:106	http	POST /api/v1/images/registries/{id}/archive	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:107	http	POST /api/v1/images/servers/{id}/imports/preview	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:108	http	POST /api/v1/images/servers/{id}/imports/{upload}/confirm	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:109	http	POST /api/v1/registries	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:110	http	POST /api/v1/registries/{id}/test	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:111	http	POST /api/v1/servers/{id}/container-recreations/preview	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:112	http	POST /api/v1/servers/{id}/container-recreations/{receipt}/execute	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:113	http	POST /api/v1/servers/{id}/container-recreations/{receipt}/recover	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:114	http	POST /api/v1/servers/{id}/docker-mount-reports	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:115	http	POST /api/v1/servers/{id}/runtime-services/actions	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:116	http	POST /api/v1/servers/{id}/runtime-services/actions/{operation}/check	镜像与应用包	containers	提取	42
+veyops	internal/modules/routes.tsv:117	http	DELETE /api/v1/tasks/{id}	审计与任务	platform	合并重写	7
+veyops	internal/modules/routes.tsv:118	http	GET /api/v1/backups	快照与恢复	platform	合并重写	6
+veyops	internal/modules/routes.tsv:119	http	GET /api/v1/backups/{id}/download	快照与恢复	platform	合并重写	6
+veyops	internal/modules/routes.tsv:120	http	GET /api/v1/dashboard	平台生命周期	platform	合并重写	5
+veyops	internal/modules/routes.tsv:121	http	GET /api/v1/health	平台生命周期	platform	合并重写	5
+veyops	internal/modules/routes.tsv:122	http	GET /api/v1/modules	组件安装与停用	platform	提取	8
+veyops	internal/modules/routes.tsv:123	http	GET /api/v1/modules/changes/{revision}	组件安装与停用	platform	提取	8
+veyops	internal/modules/routes.tsv:124	http	GET /api/v1/modules/manage	组件安装与停用	platform	提取	8
+veyops	internal/modules/routes.tsv:125	http	GET /api/v1/system	平台生命周期	platform	合并重写	5
+veyops	internal/modules/routes.tsv:126	http	GET /api/v1/tasks	审计与任务	platform	合并重写	7
+veyops	internal/modules/routes.tsv:127	http	GET /api/v1/tasks/center	审计与任务	platform	合并重写	7
+veyops	internal/modules/routes.tsv:128	http	GET /api/v1/tasks/{id}	审计与任务	platform	合并重写	7
+veyops	internal/modules/routes.tsv:129	http	GET /api/v1/tasks/{id}/logs	审计与任务	platform	合并重写	7
+veyops	internal/modules/routes.tsv:130	http	GET /api/v1/tasks/{id}/logs/stream	审计与任务	platform	合并重写	7
+veyops	internal/modules/routes.tsv:131	http	GET /api/v1/tasks/{id}/steps	审计与任务	platform	合并重写	7
+veyops	internal/modules/routes.tsv:132	http	GET /api/v1/tasks/{id}/targets	审计与任务	platform	合并重写	7
+veyops	internal/modules/routes.tsv:133	http	GET /api/v1/tasks/{id}/targets/{targetId}/logs	审计与任务	platform	合并重写	7
+veyops	internal/modules/routes.tsv:134	http	PATCH /api/v1/system	平台生命周期	platform	合并重写	5
+veyops	internal/modules/routes.tsv:135	http	POST /api/v1/backups	快照与恢复	platform	合并重写	6
+veyops	internal/modules/routes.tsv:136	http	POST /api/v1/backups/{id}/verify	快照与恢复	platform	合并重写	6
+veyops	internal/modules/routes.tsv:137	http	POST /api/v1/modules/apply	组件安装与停用	platform	提取	8
+veyops	internal/modules/routes.tsv:138	http	POST /api/v1/modules/preflight	组件安装与停用	platform	提取	8
+veyops	internal/modules/routes.tsv:139	http	POST /api/v1/tasks/{id}/cancel	审计与任务	platform	合并重写	7
+veyops	internal/modules/routes.tsv:140	http	DELETE /api/v1/credentials/{id}	凭据引用	credentials	提取	13
+veyops	internal/modules/routes.tsv:141	http	GET /api/v1/credentials	凭据引用	credentials	提取	13
+veyops	internal/modules/routes.tsv:142	http	GET /api/v1/credentials/usage-summary	凭据引用	credentials	提取	13
+veyops	internal/modules/routes.tsv:143	http	GET /api/v1/credentials/{id}/usage	凭据引用	credentials	提取	13
+veyops	internal/modules/routes.tsv:144	http	PATCH /api/v1/credentials/{id}	凭据引用	credentials	提取	13
+veyops	internal/modules/routes.tsv:145	http	POST /api/v1/credentials	凭据引用	credentials	提取	13
+veyops	internal/modules/routes.tsv:146	http	POST /api/v1/credentials/{id}/usage/check	凭据引用	credentials	提取	13
+veyops	internal/modules/routes.tsv:147	http	DELETE /api/v1/access/environments/{id}	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:148	http	DELETE /api/v1/artifact-retention/policy	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:149	http	DELETE /api/v1/projects/{project}/environment-sets/{id}	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:150	http	DELETE /api/v1/projects/{project}/repositories/{resource}	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:151	http	DELETE /api/v1/projects/{project}/services/{resource}	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:152	http	DELETE /api/v1/service-portal/favorites/{id}	服务目录	services	提取	35
+veyops	internal/modules/routes.tsv:153	http	GET /api/v1/access/approvals	独立审批与回滚	delivery	合并重写	41
+veyops	internal/modules/routes.tsv:154	http	GET /api/v1/access/artifact-sources/{id}	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:155	http	GET /api/v1/access/artifacts	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:156	http	GET /api/v1/access/deployments/unknown	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:157	http	GET /api/v1/access/protections	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:158	http	GET /api/v1/artifact-retention/jobs/{id}	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:159	http	GET /api/v1/artifact-retention/policy	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:160	http	GET /api/v1/artifact-retention/preview	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:161	http	GET /api/v1/artifacts	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:162	http	GET /api/v1/artifacts/builds	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:163	http	GET /api/v1/artifacts/builds/{runId}/versions	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:164	http	GET /api/v1/artifacts/choices	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:165	http	GET /api/v1/artifacts/{id}	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:166	http	GET /api/v1/artifacts/{id}/download	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:167	http	GET /api/v1/deployment-targets	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:168	http	GET /api/v1/deployment-targets/{id}	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:169	http	GET /api/v1/deployments	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:170	http	GET /api/v1/deployments/approvals	独立审批与回滚	delivery	合并重写	41
+veyops	internal/modules/routes.tsv:171	http	GET /api/v1/environments/{env}/variables	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:172	http	GET /api/v1/environments/{env}/variables/inherited	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:173	http	GET /api/v1/git-sources	源码与变更	delivery	提取	38
+veyops	internal/modules/routes.tsv:174	http	GET /api/v1/projects/{id}/git-sources/{source}/repositories	源码与变更	delivery	提取	38
+veyops	internal/modules/routes.tsv:175	http	GET /api/v1/projects/{project}/artifact-definitions	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:176	http	GET /api/v1/projects/{project}/artifact-definitions/{definition}	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:177	http	GET /api/v1/projects/{project}/delivery-context	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:178	http	GET /api/v1/projects/{project}/environment-sets	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:179	http	GET /api/v1/projects/{project}/environment-sets/credential-options	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:180	http	GET /api/v1/projects/{project}/environment-sets/{id}	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:181	http	GET /api/v1/projects/{project}/recent-service-graph-runs	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:182	http	GET /api/v1/projects/{project}/repositories/{repo}/branch-cache	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:183	http	GET /api/v1/projects/{project}/repositories/{repo}/branches	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:184	http	GET /api/v1/projects/{project}/repositories/{repo}/commits	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:185	http	GET /api/v1/projects/{project}/repositories/{repo}/connection	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:186	http	GET /api/v1/projects/{project}/repositories/{repo}/environment-files	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:187	http	GET /api/v1/projects/{project}/services	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:188	http	GET /api/v1/projects/{project}/services/{service}	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:189	http	GET /api/v1/projects/{project}/services/{service}/data-protection	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:190	http	GET /api/v1/projects/{project}/services/{service}/data-protection/copies	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:191	http	GET /api/v1/projects/{project}/services/{service}/data-protection/jobs	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:192	http	GET /api/v1/projects/{project}/services/{service}/delivery-status	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:193	http	GET /api/v1/projects/{project}/services/{service}/environments/{environment}/source-reviews	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:194	http	GET /api/v1/projects/{project}/services/{service}/recent-deployments	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:195	http	GET /api/v1/projects/{project}/services/{service}/recent-graph-runs	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:196	http	GET /api/v1/projects/{project}/services/{service}/version-checks	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:197	http	GET /api/v1/projects/{project}/services/{service}/version-checks/{report}	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:198	http	GET /api/v1/server-groups/{id}/project-references	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:199	http	GET /api/v1/servers/{id}/project-references	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:200	http	GET /api/v1/service-portal	服务目录	services	提取	35
+veyops	internal/modules/routes.tsv:201	http	GET /api/v1/service-portal/options	服务目录	services	提取	35
+veyops	internal/modules/routes.tsv:202	http	GET /api/v1/services/{service}/environments/{env}/compose-templates	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:203	http	GET /api/v1/services/{service}/environments/{env}/compose-templates/{id}	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:204	http	GET /api/v1/services/{service}/environments/{env}/config	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:205	http	GET /api/v1/services/{service}/environments/{env}/variables	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:206	http	GET /api/v1/services/{service}/repositories	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:207	http	PATCH /api/v1/git-sources/{id}	源码与变更	delivery	提取	38
+veyops	internal/modules/routes.tsv:208	http	PATCH /api/v1/projects/{project}/artifact-definitions/{definition}	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:209	http	PATCH /api/v1/projects/{project}/environment-sets/{id}	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:210	http	PATCH /api/v1/projects/{project}/repositories/{repo}	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:211	http	PATCH /api/v1/projects/{project}/services/{service}	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:212	http	PATCH /api/v1/projects/{project}/services/{service}/data-protection/copies/{copy}/pin	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:213	http	POST /api/v1/access/approvals	独立审批与回滚	delivery	合并重写	41
+veyops	internal/modules/routes.tsv:214	http	POST /api/v1/access/approvals/{id}/decision	独立审批与回滚	delivery	合并重写	41
+veyops	internal/modules/routes.tsv:215	http	POST /api/v1/access/approvals/{id}/execute	独立审批与回滚	delivery	合并重写	41
+veyops	internal/modules/routes.tsv:216	http	POST /api/v1/access/approvals/{id}/withdraw	独立审批与回滚	delivery	合并重写	41
+veyops	internal/modules/routes.tsv:217	http	POST /api/v1/access/deployments/{run}/reconcile	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:218	http	POST /api/v1/access/preview	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:219	http	POST /api/v1/access/run	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:220	http	POST /api/v1/artifact-retention/jobs/{id}/retry	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:221	http	POST /api/v1/artifact-retention/preview	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:222	http	POST /api/v1/artifact-retention/prune	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:223	http	POST /api/v1/artifacts/{id}/check-selection	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:224	http	POST /api/v1/artifacts/{id}/verify	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:225	http	POST /api/v1/environments/{env}/variables/{key}/reveal	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:226	http	POST /api/v1/git-sources	源码与变更	delivery	提取	38
+veyops	internal/modules/routes.tsv:227	http	POST /api/v1/git-sources/{id}/refresh	源码与变更	delivery	提取	38
+veyops	internal/modules/routes.tsv:228	http	POST /api/v1/projects/{id}/git-sources/{source}/repositories	源码与变更	delivery	提取	38
+veyops	internal/modules/routes.tsv:229	http	POST /api/v1/projects/{project}/artifact-definitions	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:230	http	POST /api/v1/projects/{project}/environment-sets	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:231	http	POST /api/v1/projects/{project}/environment-sets/{id}/variables/{key}/reveal	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:232	http	POST /api/v1/projects/{project}/execution-graph/draft/first-release	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:233	http	POST /api/v1/projects/{project}/execution-graph/runs/{run}/nodes/{node}/targets/{server}/inspect-release	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:234	http	POST /api/v1/projects/{project}/image-rebuilds/preview	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:235	http	POST /api/v1/projects/{project}/image-rebuilds/{preview}/execute	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:236	http	POST /api/v1/projects/{project}/repositories	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:237	http	POST /api/v1/projects/{project}/repositories/{repo}/branch-cache/refresh	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:238	http	POST /api/v1/projects/{project}/services	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:239	http	POST /api/v1/projects/{project}/services/generate-addresses	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:240	http	POST /api/v1/projects/{project}/services/{service}/data-protection/backups	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:241	http	POST /api/v1/projects/{project}/services/{service}/data-protection/cleanup	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:242	http	POST /api/v1/projects/{project}/services/{service}/data-protection/copies/{copy}/verify	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:243	http	POST /api/v1/projects/{project}/services/{service}/version-checks	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:244	http	POST /api/v1/services/{service}/environments/{env}/variables/{key}/reveal	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:245	http	PUT /api/v1/access/artifact-sources/{id}	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:246	http	PUT /api/v1/access/environments	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:247	http	PUT /api/v1/access/environments/{id}/protection	独立审批与回滚	delivery	合并重写	41
+veyops	internal/modules/routes.tsv:248	http	PUT /api/v1/artifact-retention/artifacts/{id}/pin	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:249	http	PUT /api/v1/artifact-retention/policy	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:250	http	PUT /api/v1/projects/{project}/services/{service}/artifact-definitions	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:251	http	PUT /api/v1/projects/{project}/services/{service}/data-protection	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:252	http	PUT /api/v1/service-portal/favorites/{id}	服务目录	services	提取	35
+veyops	internal/modules/routes.tsv:253	http	PUT /api/v1/services/{service}/repositories	产物与部署	delivery	提取	40
+veyops	internal/modules/routes.tsv:254	http	DELETE /api/v1/projects/{projectId}/resources/grants/{grantId}/event-subscriptions/{consumer}	事件与消费	events	提取	21
+veyops	internal/modules/routes.tsv:255	http	GET /api/v1/nodes/{id}/events	事件与消费	events	提取	21
+veyops	internal/modules/routes.tsv:256	http	GET /api/v1/nodes/{id}/events/{eventId}	事件与消费	events	提取	21
+veyops	internal/modules/routes.tsv:257	http	GET /api/v1/projects/{projectId}/events	事件与消费	events	提取	21
+veyops	internal/modules/routes.tsv:258	http	GET /api/v1/projects/{projectId}/events/{eventId}	事件与消费	events	提取	21
+veyops	internal/modules/routes.tsv:259	http	GET /api/v1/projects/{projectId}/resources/grants/{grantId}/event-subscriptions	事件与消费	events	提取	21
+veyops	internal/modules/routes.tsv:260	http	GET /api/v1/projects/{projectId}/resources/grants/{grantId}/event-subscriptions/{consumer}/deliveries	事件与消费	events	提取	21
+veyops	internal/modules/routes.tsv:261	http	GET /api/v1/projects/{projectId}/resources/grants/{grantId}/events	事件与消费	events	提取	21
+veyops	internal/modules/routes.tsv:262	http	GET /api/v1/projects/{projectId}/resources/grants/{grantId}/events/{eventId}	事件与消费	events	提取	21
+veyops	internal/modules/routes.tsv:263	http	GET /api/v1/service-monitors/{monitorId}/timeline	事件与消费	events	提取	21
+veyops	internal/modules/routes.tsv:264	http	GET /api/v1/service-monitors/{monitorId}/timeline/{eventId}	事件与消费	events	提取	21
+veyops	internal/modules/routes.tsv:265	http	POST /api/v1/nodes/{id}/events	事件与消费	events	提取	21
+veyops	internal/modules/routes.tsv:266	http	POST /api/v1/projects/{projectId}/resources/grants/{grantId}/event-subscriptions	事件与消费	events	提取	21
+veyops	internal/modules/routes.tsv:267	http	DELETE /api/v1/projects/{project}/execution-graph/custom-templates/{template}	图编辑与版本	engine	提取	29
+veyops	internal/modules/routes.tsv:268	http	DELETE /api/v1/projects/{project}/execution-graph/runs/{run}	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:269	http	GET /api/v1/delivery-flows	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:270	http	GET /api/v1/projects/{id}/execution-settings	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:271	http	GET /api/v1/projects/{project}/execution-graph	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:272	http	GET /api/v1/projects/{project}/execution-graph/batches/{batch}	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:273	http	GET /api/v1/projects/{project}/execution-graph/catalog	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:274	http	GET /api/v1/projects/{project}/execution-graph/custom-templates	图编辑与版本	engine	提取	29
+veyops	internal/modules/routes.tsv:275	http	GET /api/v1/projects/{project}/execution-graph/custom-templates/{template}	图编辑与版本	engine	提取	29
+veyops	internal/modules/routes.tsv:276	http	GET /api/v1/projects/{project}/execution-graph/draft/templates/catalog	图编辑与版本	engine	提取	29
+veyops	internal/modules/routes.tsv:277	http	GET /api/v1/projects/{project}/execution-graph/event-triggers	触发准入	engine	合并重写	28
+veyops	internal/modules/routes.tsv:278	http	GET /api/v1/projects/{project}/execution-graph/event-triggers/{trigger}/history	触发准入	engine	合并重写	28
+veyops	internal/modules/routes.tsv:279	http	GET /api/v1/projects/{project}/execution-graph/legacy-pipelines/{pipeline}/trigger-history	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/routes.tsv:280	http	GET /api/v1/projects/{project}/execution-graph/runs	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:281	http	GET /api/v1/projects/{project}/execution-graph/runs/{run}	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:282	http	GET /api/v1/projects/{project}/execution-graph/runs/{run}/nodes/{node}/logs	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:283	http	GET /api/v1/projects/{project}/execution-graph/triggers	触发准入	engine	合并重写	28
+veyops	internal/modules/routes.tsv:284	http	GET /api/v1/projects/{project}/execution-graph/triggers/{trigger}/events	触发准入	engine	合并重写	28
+veyops	internal/modules/routes.tsv:285	http	GET /api/v1/projects/{project}/execution-graph/versions	图编辑与版本	engine	提取	29
+veyops	internal/modules/routes.tsv:286	http	GET /api/v1/projects/{project}/execution-graph/versions/{version}	图编辑与版本	engine	提取	29
+veyops	internal/modules/routes.tsv:287	http	GET /api/v1/projects/{project}/workspace/operations	实例操作	scenes	合并重写	30
+veyops	internal/modules/routes.tsv:288	http	GET /api/v1/run-retention	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:289	http	PATCH /api/v1/projects/{id}/execution-settings	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:290	http	PATCH /api/v1/projects/{project}/execution-graph/triggers/{trigger}	触发准入	engine	合并重写	28
+veyops	internal/modules/routes.tsv:291	http	POST /api/v1/graph-webhooks/{trigger}	触发准入	engine	合并重写	28
+veyops	internal/modules/routes.tsv:292	http	POST /api/v1/graph-webhooks/{trigger}/test	触发准入	engine	合并重写	28
+veyops	internal/modules/routes.tsv:293	http	POST /api/v1/projects/{project}/execution-graph/_draft-fields	图编辑与版本	engine	提取	29
+veyops	internal/modules/routes.tsv:294	http	POST /api/v1/projects/{project}/execution-graph/_publication-fields	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:295	http	POST /api/v1/projects/{project}/execution-graph/batches/{batch}/members/{run}/preview-retry	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:296	http	POST /api/v1/projects/{project}/execution-graph/batches/{batch}/members/{run}/retry	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:297	http	POST /api/v1/projects/{project}/execution-graph/custom-templates/{template}/apply	图编辑与版本	engine	提取	29
+veyops	internal/modules/routes.tsv:298	http	POST /api/v1/projects/{project}/execution-graph/custom-templates/{template}/preview	图编辑与版本	engine	提取	29
+veyops	internal/modules/routes.tsv:299	http	POST /api/v1/projects/{project}/execution-graph/draft/templates/append	图编辑与版本	engine	提取	29
+veyops	internal/modules/routes.tsv:300	http	POST /api/v1/projects/{project}/execution-graph/draft/templates/expand	图编辑与版本	engine	提取	29
+veyops	internal/modules/routes.tsv:301	http	POST /api/v1/projects/{project}/execution-graph/draft/templates/preview	图编辑与版本	engine	提取	29
+veyops	internal/modules/routes.tsv:302	http	POST /api/v1/projects/{project}/execution-graph/event-triggers	触发准入	engine	合并重写	28
+veyops	internal/modules/routes.tsv:303	http	POST /api/v1/projects/{project}/execution-graph/event-triggers/preflight	触发准入	engine	合并重写	28
+veyops	internal/modules/routes.tsv:304	http	POST /api/v1/projects/{project}/execution-graph/event-triggers/{trigger}/pause	触发准入	engine	合并重写	28
+veyops	internal/modules/routes.tsv:305	http	POST /api/v1/projects/{project}/execution-graph/flows/{flow}/_preview-targets	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:306	http	POST /api/v1/projects/{project}/execution-graph/flows/{flow}/_preview-targets/{batch}/{server}	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:307	http	POST /api/v1/projects/{project}/execution-graph/flows/{flow}/preview	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:308	http	POST /api/v1/projects/{project}/execution-graph/flows/{flow}/preview-targets	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:309	http	POST /api/v1/projects/{project}/execution-graph/flows/{flow}/preview-targets/stream	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:310	http	POST /api/v1/projects/{project}/execution-graph/flows/{flow}/run	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:311	http	POST /api/v1/projects/{project}/execution-graph/flows/{flow}/run-defaults	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:312	http	POST /api/v1/projects/{project}/execution-graph/flows/{flow}/run-targets	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:313	http	POST /api/v1/projects/{project}/execution-graph/flows/{flow}/simulate	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:314	http	POST /api/v1/projects/{project}/execution-graph/publication-impact	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:315	http	POST /api/v1/projects/{project}/execution-graph/publish	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:316	http	POST /api/v1/projects/{project}/execution-graph/runs/{run}/cancel	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:317	http	POST /api/v1/projects/{project}/execution-graph/runs/{run}/nodes/{node}/confirm	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:318	http	POST /api/v1/projects/{project}/execution-graph/runs/{run}/nodes/{node}/decision	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:319	http	POST /api/v1/projects/{project}/execution-graph/triggers	触发准入	engine	合并重写	28
+veyops	internal/modules/routes.tsv:320	http	POST /api/v1/projects/{project}/execution-graph/triggers/preflight	触发准入	engine	合并重写	28
+veyops	internal/modules/routes.tsv:321	http	POST /api/v1/projects/{project}/execution-graph/triggers/{trigger}/invoke	触发准入	engine	合并重写	28
+veyops	internal/modules/routes.tsv:322	http	POST /api/v1/projects/{project}/execution-graph/triggers/{trigger}/rotate-secret	触发准入	engine	合并重写	28
+veyops	internal/modules/routes.tsv:323	http	POST /api/v1/projects/{project}/execution-graph/validate	图编译	engine	提取	26
+veyops	internal/modules/routes.tsv:324	http	POST /api/v1/projects/{project}/execution-graph/versions/{version}/_restore-fields	图编辑与版本	engine	提取	29
+veyops	internal/modules/routes.tsv:325	http	POST /api/v1/projects/{project}/execution-graph/versions/{version}/restore	图编辑与版本	engine	提取	29
+veyops	internal/modules/routes.tsv:326	http	POST /api/v1/projects/{project}/execution-graph/versions/{version}/retire	图编辑与版本	engine	提取	29
+veyops	internal/modules/routes.tsv:327	http	POST /api/v1/projects/{project}/workspace/operations/check	实例操作	scenes	合并重写	30
+veyops	internal/modules/routes.tsv:328	http	POST /api/v1/projects/{project}/workspace/operations/{operation}/disable	实例操作	scenes	合并重写	30
+veyops	internal/modules/routes.tsv:329	http	POST /api/v1/projects/{project}/workspace/operations/{operation}/preview	实例操作	scenes	合并重写	30
+veyops	internal/modules/routes.tsv:330	http	POST /api/v1/projects/{project}/workspace/operations/{operation}/run	实例操作	scenes	合并重写	30
+veyops	internal/modules/routes.tsv:331	http	POST /api/v1/run-retention/execute	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:332	http	POST /api/v1/run-retention/preview	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:333	http	PUT /api/v1/projects/{project}/execution-graph/custom-templates/{template}	图编辑与版本	engine	提取	29
+veyops	internal/modules/routes.tsv:334	http	PUT /api/v1/projects/{project}/execution-graph/draft	图编辑与版本	engine	提取	29
+veyops	internal/modules/routes.tsv:335	http	PUT /api/v1/projects/{project}/workspace/operations	实例操作	scenes	合并重写	30
+veyops	internal/modules/routes.tsv:336	http	PUT /api/v1/run-retention	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/routes.tsv:337	http	GET /api/v1/node-gateways	安全接入	gateway	合并重写	18
+veyops	internal/modules/routes.tsv:338	http	GET /api/v1/nodes/{id}/access	登记和撤销	identity	合并重写	15
+veyops	internal/modules/routes.tsv:339	http	PATCH /api/v1/node-gateways/{id}	安全接入	gateway	合并重写	18
+veyops	internal/modules/routes.tsv:340	http	POST /api/v1/node-gateways	安全接入	gateway	合并重写	18
+veyops	internal/modules/routes.tsv:341	http	POST /api/v1/node-gateways/{id}/test	安全接入	gateway	合并重写	18
+veyops	internal/modules/routes.tsv:342	http	POST /api/v1/nodes/{id}/gateway	安全接入	gateway	合并重写	18
+veyops	internal/modules/routes.tsv:343	http	POST /api/v1/nodes/{id}/identities	登记和撤销	identity	合并重写	15
+veyops	internal/modules/routes.tsv:344	http	DELETE /api/v1/nodes/{id}/logs/rules/{rule}	日志采集	logs	提取	36
+veyops	internal/modules/routes.tsv:345	http	DELETE /api/v1/service-monitors/{monitorId}/logs/observations/rules/{rule}	日志采集	logs	提取	36
+veyops	internal/modules/routes.tsv:346	http	GET /api/v1/nodes/{id}/logs	日志采集	logs	提取	36
+veyops	internal/modules/routes.tsv:347	http	GET /api/v1/nodes/{id}/logs/rules	日志采集	logs	提取	36
+veyops	internal/modules/routes.tsv:348	http	GET /api/v1/projects/{projectId}/resources/grants/{grantId}/logs	日志采集	logs	提取	36
+veyops	internal/modules/routes.tsv:349	http	GET /api/v1/projects/{project}/services/{service}/logs/entries	日志采集	logs	提取	36
+veyops	internal/modules/routes.tsv:350	http	GET /api/v1/projects/{project}/services/{service}/logs/sources	日志采集	logs	提取	36
+veyops	internal/modules/routes.tsv:351	http	GET /api/v1/projects/{project}/services/{service}/logs/stream	日志采集	logs	提取	36
+veyops	internal/modules/routes.tsv:352	http	GET /api/v1/service-monitors/{monitorId}/logs/observations	日志采集	logs	提取	36
+veyops	internal/modules/routes.tsv:353	http	GET /api/v1/service-monitors/{monitorId}/logs/observations/rules	日志采集	logs	提取	36
+veyops	internal/modules/routes.tsv:354	http	GET /api/v1/service-monitors/{service}/logs/entries	日志采集	logs	提取	36
+veyops	internal/modules/routes.tsv:355	http	GET /api/v1/service-monitors/{service}/logs/sources	日志采集	logs	提取	36
+veyops	internal/modules/routes.tsv:356	http	GET /api/v1/service-monitors/{service}/logs/stream	日志采集	logs	提取	36
+veyops	internal/modules/routes.tsv:357	http	POST /api/v1/nodes/{id}/logs	日志采集	logs	提取	36
+veyops	internal/modules/routes.tsv:358	http	POST /api/v1/nodes/{id}/logs/rules	日志采集	logs	提取	36
+veyops	internal/modules/routes.tsv:359	http	POST /api/v1/nodes/{id}/logs/rules/preview	日志采集	logs	提取	36
+veyops	internal/modules/routes.tsv:360	http	POST /api/v1/nodes/{id}/logs/rules/{rule}/replay	日志采集	logs	提取	36
+veyops	internal/modules/routes.tsv:361	http	POST /api/v1/projects/{project}/services/{service}/logs/refresh	日志采集	logs	提取	36
+veyops	internal/modules/routes.tsv:362	http	POST /api/v1/service-monitors/{monitorId}/logs/observations/rules	日志采集	logs	提取	36
+veyops	internal/modules/routes.tsv:363	http	POST /api/v1/service-monitors/{monitorId}/logs/observations/rules/preview	日志采集	logs	提取	36
+veyops	internal/modules/routes.tsv:364	http	POST /api/v1/service-monitors/{monitorId}/logs/observations/rules/{rule}/replay	日志采集	logs	提取	36
+veyops	internal/modules/routes.tsv:365	http	POST /api/v1/service-monitors/{service}/logs/refresh	日志采集	logs	提取	36
+veyops	internal/modules/routes.tsv:366	http	DELETE /api/v1/service-monitors/{id}	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:367	http	GET /api/v1/external-jobs/{id}/history	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:368	http	GET /api/v1/incident-members	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:369	http	GET /api/v1/maintenance-windows	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:370	http	GET /api/v1/monitoring/servers	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:371	http	GET /api/v1/monitoring/servers/{host}/snapshots	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:372	http	GET /api/v1/monitoring/servers/{host}/snapshots/{id}	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:373	http	GET /api/v1/monitoring/servers/{id}	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:374	http	GET /api/v1/monitoring/servers/{id}/capacity	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:375	http	GET /api/v1/monitoring/settings	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:376	http	GET /api/v1/projects/{id}/external-jobs	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:377	http	GET /api/v1/projects/{project}/workspace/monitors	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:378	http	GET /api/v1/service-addresses/{id}/probe	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:379	http	GET /api/v1/service-addresses/{id}/probe/diagnostics	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:380	http	GET /api/v1/service-addresses/{id}/probe/history	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:381	http	GET /api/v1/service-monitor-activity	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:382	http	GET /api/v1/service-monitor-events/{id}/changes	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:383	http	GET /api/v1/service-monitor-events/{id}/collaboration	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:384	http	GET /api/v1/service-monitor-events/{id}/context	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:385	http	GET /api/v1/service-monitor-queues	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:386	http	GET /api/v1/service-monitor-responses/{id}/context	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:387	http	GET /api/v1/service-monitors	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:388	http	GET /api/v1/service-monitors/{id}	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:389	http	GET /api/v1/service-monitors/{id}/discovery	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:390	http	GET /api/v1/service-monitors/{id}/events	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:391	http	GET /api/v1/tasks/{id}/incidents	审计与任务	platform	合并重写	7
+veyops	internal/modules/routes.tsv:392	http	PATCH /api/v1/monitoring/servers/{id}	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:393	http	PATCH /api/v1/monitoring/servers/{id}/capacity	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:394	http	PATCH /api/v1/monitoring/settings	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:395	http	PATCH /api/v1/service-addresses/{id}/probe	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:396	http	PATCH /api/v1/service-monitors/{id}	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:397	http	POST /api/v1/external-jobs/preview	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:398	http	POST /api/v1/external-jobs/{id}/control	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:399	http	POST /api/v1/external-jobs/{id}/receipts/{receipt}/assign	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:400	http	POST /api/v1/external-jobs/{id}/report	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:401	http	POST /api/v1/external-jobs/{id}/subscription	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:402	http	POST /api/v1/maintenance-windows	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:403	http	POST /api/v1/maintenance-windows/impact	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:404	http	POST /api/v1/maintenance-windows/preview	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:405	http	POST /api/v1/maintenance-windows/{id}/end	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:406	http	POST /api/v1/monitoring/servers/{host}/snapshots	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:407	http	POST /api/v1/monitoring/servers/{id}/capacity/attribution	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:408	http	POST /api/v1/monitoring/servers/{id}/capacity/directories	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:409	http	POST /api/v1/monitoring/servers/{id}/capacity/reclaim-check	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:410	http	POST /api/v1/monitoring/servers/{id}/refresh	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:411	http	POST /api/v1/service-addresses/{id}/probe/diagnostics	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:412	http	POST /api/v1/service-monitor-events/{id}/collaboration	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:413	http	POST /api/v1/service-monitors	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:414	http	POST /api/v1/service-monitors/{id}/discovery/{serverId}/retry	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:415	http	POST /api/v1/service-monitors/{id}/refresh	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:416	http	POST /api/v1/services/{id}/external-jobs	探测与告警	monitor	合并重写	35
+veyops	internal/modules/routes.tsv:417	http	GET /api/v1/node-mqtt	MQTT 通道	mqtt	合并重写	23
+veyops	internal/modules/routes.tsv:418	http	PATCH /api/v1/node-mqtt/{id}	MQTT 通道	mqtt	合并重写	23
+veyops	internal/modules/routes.tsv:419	http	POST /api/v1/node-mqtt	MQTT 通道	mqtt	合并重写	23
+veyops	internal/modules/routes.tsv:420	http	POST /api/v1/node-mqtt/{id}/test	MQTT 通道	mqtt	合并重写	23
+veyops	internal/modules/routes.tsv:421	http	DELETE /api/v1/node-capabilities/{id}/{version}	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:422	http	DELETE /api/v1/node-categories/{id}	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:423	http	DELETE /api/v1/node-groups/{id}	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:424	http	DELETE /api/v1/node-types/{id}/{version}	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:425	http	DELETE /api/v1/nodes/{id}	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:426	http	GET /api/v1/node-capabilities	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:427	http	GET /api/v1/node-capabilities/{id}/{version}	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:428	http	GET /api/v1/node-capabilities/{id}/{version}/references	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:429	http	GET /api/v1/node-categories	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:430	http	GET /api/v1/node-categories/{id}/references	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:431	http	GET /api/v1/node-groups	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:432	http	GET /api/v1/node-groups/{id}	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:433	http	GET /api/v1/node-types	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:434	http	GET /api/v1/node-types/{id}/{version}	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:435	http	GET /api/v1/node-types/{id}/{version}/references	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:436	http	GET /api/v1/nodes	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:437	http	GET /api/v1/nodes/{id}	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:438	http	GET /api/v1/nodes/{id}/routes	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:439	http	PATCH /api/v1/node-capabilities/{id}/{version}	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:440	http	PATCH /api/v1/node-categories/{id}	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:441	http	PATCH /api/v1/node-groups/{id}	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:442	http	PATCH /api/v1/node-types/{id}	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:443	http	PATCH /api/v1/node-types/{id}/{version}	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:444	http	PATCH /api/v1/nodes/{id}	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:445	http	POST /api/v1/node-capabilities	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:446	http	POST /api/v1/node-categories	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:447	http	POST /api/v1/node-groups	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:448	http	POST /api/v1/node-groups/{id}/impact	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:449	http	POST /api/v1/node-types	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:450	http	POST /api/v1/nodes	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:451	http	POST /api/v1/nodes/{id}/impact	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:452	http	POST /api/v1/nodes/{id}/remove-preview	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:453	http	POST /api/v1/nodes/{id}/routes/preview	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:454	http	POST /api/v1/nodes/{id}/upgrade-preview	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:455	http	PUT /api/v1/nodes/{id}/routes	节点和能力	nodes	合并重写	14
+veyops	internal/modules/routes.tsv:456	http	GET /api/v1/notifications	站内通知	notifications	提取	21
+veyops	internal/modules/routes.tsv:457	http	GET /api/v1/notifications/flows	站内通知	notifications	提取	21
+veyops	internal/modules/routes.tsv:458	http	GET /api/v1/notifications/preferences	站内通知	notifications	提取	21
+veyops	internal/modules/routes.tsv:459	http	GET /api/v1/notifications/smtp	第三方通知	notifications	延期	21
+veyops	internal/modules/routes.tsv:460	http	GET /api/v1/notifications/subscriptions	站内通知	notifications	提取	21
+veyops	internal/modules/routes.tsv:461	http	GET /api/v1/notifications/unread-count	站内通知	notifications	提取	21
+veyops	internal/modules/routes.tsv:462	http	PATCH /api/v1/notifications/read-all	站内通知	notifications	提取	21
+veyops	internal/modules/routes.tsv:463	http	PATCH /api/v1/notifications/{id}/read	站内通知	notifications	提取	21
+veyops	internal/modules/routes.tsv:464	http	POST /api/v1/notifications/email/verify-confirm	第三方通知	notifications	延期	21
+veyops	internal/modules/routes.tsv:465	http	POST /api/v1/notifications/email/verify-request	第三方通知	notifications	延期	21
+veyops	internal/modules/routes.tsv:466	http	POST /api/v1/notifications/smtp/test	第三方通知	notifications	延期	21
+veyops	internal/modules/routes.tsv:467	http	PUT /api/v1/notifications/flows	站内通知	notifications	提取	21
+veyops	internal/modules/routes.tsv:468	http	PUT /api/v1/notifications/preferences	站内通知	notifications	提取	21
+veyops	internal/modules/routes.tsv:469	http	PUT /api/v1/notifications/smtp	第三方通知	notifications	延期	21
+veyops	internal/modules/routes.tsv:470	http	PUT /api/v1/notifications/subscriptions	站内通知	notifications	提取	21
+veyops	internal/modules/routes.tsv:471	http	DELETE /api/v1/operation-plans/{id}	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:472	http	DELETE /api/v1/operation-schedules/{id}	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:473	http	DELETE /api/v1/saved-targets/{id}	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:474	http	GET /api/v1/commands/executions	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:475	http	GET /api/v1/config-files/tasks/{id}	审计与任务	platform	合并重写	7
+veyops	internal/modules/routes.tsv:476	http	GET /api/v1/configuration-inspections	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:477	http	GET /api/v1/configuration-inspections/baselines	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:478	http	GET /api/v1/configuration-inspections/{id}	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:479	http	GET /api/v1/configuration-inspections/{id}/export	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:480	http	GET /api/v1/operation-plans	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:481	http	GET /api/v1/operation-plans/{id}/versions	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:482	http	GET /api/v1/operation-schedules	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:483	http	GET /api/v1/operation-schedules/time-zone	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:484	http	GET /api/v1/operation-schedules/{id}/runs	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:485	http	GET /api/v1/saved-targets	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:486	http	GET /api/v1/tasks/{id}/command-reuse	审计与任务	platform	合并重写	7
+veyops	internal/modules/routes.tsv:487	http	PATCH /api/v1/configuration-inspections/baselines/{group}/schedule	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:488	http	PATCH /api/v1/operation-plans/{id}	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:489	http	PATCH /api/v1/operation-schedules/{id}	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:490	http	PATCH /api/v1/saved-targets/{id}	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:491	http	POST /api/v1/commands/execute	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:492	http	POST /api/v1/commands/preview	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:493	http	POST /api/v1/commands/{taskId}/input	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:494	http	POST /api/v1/config-files/previews	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:495	http	POST /api/v1/config-files/previews/{id}/confirm	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:496	http	POST /api/v1/config-files/tasks/{id}/restore	审计与任务	platform	合并重写	7
+veyops	internal/modules/routes.tsv:497	http	POST /api/v1/config-files/tasks/{id}/retry-preview	审计与任务	platform	合并重写	7
+veyops	internal/modules/routes.tsv:498	http	POST /api/v1/configuration-inspections	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:499	http	POST /api/v1/configuration-inspections/baselines/{group}	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:500	http	POST /api/v1/configuration-inspections/baselines/{group}/schedule/preview	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:501	http	POST /api/v1/operation-plans	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:502	http	POST /api/v1/operation-plans/_compile	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:503	http	POST /api/v1/operation-plans/{id}/preview	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:504	http	POST /api/v1/operation-plans/{id}/run	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:505	http	POST /api/v1/operation-schedules	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:506	http	POST /api/v1/operation-schedules/preview	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:507	http	POST /api/v1/operation-schedules/{id}/canvas-slots/{revision}/{due}	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:508	http	POST /api/v1/operation-schedules/{id}/disable	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:509	http	POST /api/v1/operation-schedules/{id}/enable	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:510	http	POST /api/v1/operation-schedules/{id}/preview	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:511	http	POST /api/v1/operation-schedules/{id}/runs/{runId}/approve	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:512	http	POST /api/v1/saved-targets	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:513	http	POST /api/v1/servers/configuration/compare	命令与文件操作	operations	提取	37
+veyops	internal/modules/routes.tsv:514	http	POST /api/v1/tasks/{id}/targets/{targetId}/retry	审计与任务	platform	合并重写	7
+veyops	internal/modules/routes.tsv:515	http	DELETE /api/v1/projects/{project}	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:516	http	GET /api/v1/portal	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:517	http	GET /api/v1/project-catalog	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:518	http	GET /api/v1/projects	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:519	http	GET /api/v1/projects/archived	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:520	http	GET /api/v1/projects/{project}	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:521	http	GET /api/v1/projects/{project}/resource-references	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:522	http	GET /api/v1/projects/{project}/variables	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:523	http	GET /api/v1/projects/{project}/workspace	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:524	http	GET /api/v1/projects/{project}/workspace/resources	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:525	http	GET /api/v1/projects/{project}/workspace/scenes	实例操作	scenes	合并重写	30
+veyops	internal/modules/routes.tsv:526	http	GET /api/v1/projects/{project}/workspace/scenes/available	实例操作	scenes	合并重写	30
+veyops	internal/modules/routes.tsv:527	http	PATCH /api/v1/projects/{project}	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:528	http	POST /api/v1/projects	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:529	http	POST /api/v1/projects/{project}/restore	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:530	http	POST /api/v1/projects/{project}/variables/{key}/reveal	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:531	http	POST /api/v1/projects/{project}/workspace/resources	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:532	http	POST /api/v1/projects/{project}/workspace/resources/{link}/preview-unlink	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:533	http	POST /api/v1/projects/{project}/workspace/resources/{link}/unlink	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:534	http	POST /api/v1/projects/{project}/workspace/scenes/preview	实例操作	scenes	合并重写	30
+veyops	internal/modules/routes.tsv:535	http	PUT /api/v1/projects/{project}/variables	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:536	http	PUT /api/v1/projects/{project}/workspace	项目与资源用途	projects	提取	25
+veyops	internal/modules/routes.tsv:537	http	PUT /api/v1/projects/{project}/workspace/scenes	实例操作	scenes	合并重写	30
+veyops	internal/modules/routes.tsv:538	http	GET /api/v1/resources/search	索引和分组	catalog	合并重写	14
+veyops	internal/modules/routes.tsv:539	http	GET /api/v1/search	索引和分组	catalog	合并重写	14
+veyops	internal/modules/routes.tsv:540	http	POST /api/v1/resources/resolve	索引和分组	catalog	合并重写	14
+veyops	internal/modules/routes.tsv:541	http	DELETE /api/v1/server-groups/{id}	SSH 接入	servers	提取	34
+veyops	internal/modules/routes.tsv:542	http	DELETE /api/v1/servers/{id}	SSH 接入	servers	提取	34
+veyops	internal/modules/routes.tsv:543	http	GET /api/v1/server-groups	SSH 接入	servers	提取	34
+veyops	internal/modules/routes.tsv:544	http	GET /api/v1/server-groups/{id}	SSH 接入	servers	提取	34
+veyops	internal/modules/routes.tsv:545	http	GET /api/v1/servers	SSH 接入	servers	提取	34
+veyops	internal/modules/routes.tsv:546	http	GET /api/v1/servers/{id}	SSH 接入	servers	提取	34
+veyops	internal/modules/routes.tsv:547	http	PATCH /api/v1/server-groups/{id}	SSH 接入	servers	提取	34
+veyops	internal/modules/routes.tsv:548	http	PATCH /api/v1/servers/{id}	SSH 接入	servers	提取	34
+veyops	internal/modules/routes.tsv:549	http	PATCH /api/v1/servers/{id}/automatic-execution	SSH 接入	servers	提取	34
+veyops	internal/modules/routes.tsv:550	http	POST /api/v1/server-groups	SSH 接入	servers	提取	34
+veyops	internal/modules/routes.tsv:551	http	POST /api/v1/server-groups/{id}/impact	SSH 接入	servers	提取	34
+veyops	internal/modules/routes.tsv:552	http	POST /api/v1/server-groups/{id}/resolve	SSH 接入	servers	提取	34
+veyops	internal/modules/routes.tsv:553	http	POST /api/v1/servers	SSH 接入	servers	提取	34
+veyops	internal/modules/routes.tsv:554	http	POST /api/v1/servers/host-key/probe	SSH 接入	servers	提取	34
+veyops	internal/modules/routes.tsv:555	http	POST /api/v1/servers/{id}/host-key/accept	SSH 接入	servers	提取	34
+veyops	internal/modules/routes.tsv:556	http	POST /api/v1/servers/{id}/test	SSH 接入	servers	提取	34
+veyops	internal/modules/routes.tsv:557	http	DELETE /api/v1/projects/{projectId}/resources/grants/{grantId}/property-rules/{ruleId}	属性与历史	telemetry	提取	21
+veyops	internal/modules/routes.tsv:558	http	GET /api/v1/nodes/{id}/reports	属性与历史	telemetry	提取	21
+veyops	internal/modules/routes.tsv:559	http	GET /api/v1/projects/{projectId}/resources/grants/{grantId}/property-rules	属性与历史	telemetry	提取	21
+veyops	internal/modules/routes.tsv:560	http	POST /api/v1/nodes/{id}/reports	属性与历史	telemetry	提取	21
+veyops	internal/modules/routes.tsv:561	http	POST /api/v1/projects/{projectId}/resources/grants/{grantId}/property-rules	属性与历史	telemetry	提取	21
+veyops	internal/modules/routes.tsv:562	http	PUT /api/v1/projects/{projectId}/resources/grants/{grantId}/property-rules/{ruleId}	属性与历史	telemetry	提取	21
+veyops	internal/modules/routes.tsv:563	http	GET /api/v1/node-wss	WSS 通道	wss	合并重写	23
+veyops	internal/modules/routes.tsv:564	http	GET /api/v1/node-wss/{id}/connect	WSS 通道	wss	合并重写	23
+veyops	internal/modules/routes.tsv:565	http	PATCH /api/v1/node-wss/{id}	WSS 通道	wss	合并重写	23
+veyops	internal/modules/routes.tsv:566	http	POST /api/v1/node-wss	WSS 通道	wss	合并重写	23
+veyops	internal/modules/entries.txt:3	legacy	settings	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:3	legacy	backups	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:3	legacy	task-logs	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:3	legacy	always	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:4	legacy	auth	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:5	legacy	credentials	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:6	legacy	search	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:6	legacy	resource-directory	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:7	legacy	servers	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:8	legacy	project-catalog	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:8	legacy	portal	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:9	legacy	deployment-config	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:9	legacy	git-catalog	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:9	legacy	environment-sets	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:9	legacy	image-rebuilds	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:9	legacy	service-protection	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:9	legacy	service-protection-jobs	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:9	legacy	service-protection-scheduler	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:9	legacy	favorites	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:9	legacy	service-portal	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:9	legacy	service-portal/options	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:10	legacy	command-input	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:10	legacy	config-file-results	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:10	legacy	inspection-history	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:10	legacy	operation-plans	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:10	legacy	operation-schedules	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:11	legacy	application-packages	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:11	legacy	container-recovery	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:11	legacy	container-recreation	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:11	legacy	docker-inventory	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:11	legacy	fleet-submissions	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:11	legacy	image-downloads	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:11	legacy	image-operations	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:11	legacy	registries	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:12	legacy	address-sampling	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:12	legacy	external-jobs	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:12	legacy	maintenance-windows	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:12	legacy	monitor-capture	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:12	legacy	monitor-sampling	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:12	legacy	monitor-snapshots	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:12	legacy	mount-directories	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:12	legacy	runtime-discovery	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:12	legacy	service-sampling	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:13	legacy	service-log-collector	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:13	legacy	service-log-views	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:14	legacy	execution-graphs	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:15	legacy	notification-inbox	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:15	legacy	notification-mail	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:16	legacy	agent-chat	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:16	legacy	agent-policies	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:16	legacy	agent-providers	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:19	migration	auth	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:19	migration	audit	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:20	migration	credentials	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:21	migration	tasks	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:21	migration	system	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:22	migration	servers	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:23	migration	command-center	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:23	migration	config-files	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:23	migration	operation-plans	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:23	migration	operation-schedules	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:24	migration	monitoring	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:24	migration	address-probes	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:24	migration	external-jobs	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:25	migration	service-logs	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:26	migration	portal	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:26	migration	projects	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:27	migration	artifacts	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:27	migration	builds	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:27	migration	deployment-targets	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:27	migration	deployments	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:27	migration	git-sources	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:27	migration	image-rebuilds	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:27	migration	pipeline-hooks	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:27	migration	pipeline-triggers	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:27	migration	pipelines	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:27	migration	service-configs	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:27	migration	service-protection	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:28	migration	app-transfers	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:28	migration	container-recreations	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:28	migration	docker-fleet	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:28	migration	images	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:28	migration	registries	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:29	migration	search	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:30	migration	notifications	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:31	migration	execution-graphs	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:32	migration	ai	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:34	task	COMMAND	命令与文件操作	operations	提取	37
+veyops	internal/modules/entries.txt:34	task	OPERATION_PLAN	命令与文件操作	operations	提取	37
+veyops	internal/modules/entries.txt:34	task	CONFIG_FILE	命令与文件操作	operations	提取	37
+veyops	internal/modules/entries.txt:35	task	NODE_ACTION	指令与回执	actions	合并重写	22
+veyops	internal/modules/entries.txt:36	task	GRAPH_MODULE	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/entries.txt:37	task	APP_TRANSFER	镜像与应用包	containers	提取	42
+veyops	internal/modules/entries.txt:37	task	DOCKER_FLEET	镜像与应用包	containers	提取	42
+veyops	internal/modules/entries.txt:37	task	IMAGE_OPERATION	镜像与应用包	containers	提取	42
+veyops	internal/modules/entries.txt:38	task	IMAGE_REBUILD	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:38	task	SERVICE_PROTECTION	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:40	timer	SampleDueConfigurations	命令与文件操作	operations	提取	37
+veyops	internal/modules/entries.txt:40	timer	AdvanceOperationSchedules	命令与文件操作	operations	提取	37
+veyops	internal/modules/entries.txt:41	timer	SampleServices	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:41	timer	SampleDueAddresses	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:41	timer	DiscoverRuntimes	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:41	timer	SampleDueHosts	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:41	timer	PruneMonitorSamples	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:41	timer	AdvanceExternalJobs	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:42	timer	GraphTick	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/entries.txt:42	timer	GraphTriggerSweep	触发准入	engine	合并重写	28
+veyops	internal/modules/entries.txt:42	timer	RunRetentionSweep	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/entries.txt:43	timer	AdvanceProtection	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:43	timer	ArtifactCleanupSweep	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:43	timer	RetiredArchiveSweep	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:43	timer	DependencyCacheSweep	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:44	timer	CollectDueServiceLogs	日志采集	logs	提取	36
+veyops	internal/modules/entries.txt:44	timer	PruneServiceLogs	日志采集	logs	提取	36
+veyops	internal/modules/entries.txt:45	timer	FlowNoticeSweep	站内通知	notifications	提取	21
+veyops	internal/modules/entries.txt:45	timer	AdvanceNotificationMail	第三方通知	notifications	延期	21
+veyops	internal/modules/entries.txt:46	timer	AgentFailureSweep	独立 Agent	ai	提取	44
+veyops	internal/modules/entries.txt:47	timer	SweepImagePreviews	镜像与应用包	containers	提取	42
+veyops	internal/modules/entries.txt:48	timer	NodeReportSweep	属性与历史	telemetry	提取	21
+veyops	internal/modules/entries.txt:49	timer	NodePreviewSweep	指令与回执	actions	合并重写	22
+veyops	internal/modules/entries.txt:50	subscription	graph.webhook	触发准入	engine	合并重写	28
+veyops	internal/modules/entries.txt:50	subscription	graph.upstream	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/entries.txt:50	subscription	graph.cron	触发准入	engine	合并重写	28
+veyops	internal/modules/entries.txt:51	subscription	task.failure	独立 Agent	ai	提取	44
+veyops	internal/modules/entries.txt:52	subscription	notification.inbox	站内通知	notifications	提取	21
+veyops	internal/modules/entries.txt:52	subscription	flow.notice	站内通知	notifications	提取	21
+veyops	internal/modules/entries.txt:53	subscription	wss.devices	WSS 通道	wss	合并重写	23
+veyops	internal/modules/entries.txt:54	subscription	mqtt.broker	MQTT 通道	mqtt	合并重写	23
+veyops	internal/modules/entries.txt:55	subscription	node.report	属性与历史	telemetry	提取	21
+veyops	internal/modules/entries.txt:56	subscription	node.receipt	指令与回执	actions	合并重写	22
+veyops	internal/modules/entries.txt:57	subscription	external.receipt	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:59	ui	/modules	组件安装与停用	platform	提取	8
+veyops	internal/modules/entries.txt:59	ui	/overview	平台生命周期	platform	合并重写	5
+veyops	internal/modules/entries.txt:59	ui	/platform	平台生命周期	platform	合并重写	5
+veyops	internal/modules/entries.txt:59	ui	/settings	平台生命周期	platform	合并重写	5
+veyops	internal/modules/entries.txt:59	ui	/settings/backups	快照与恢复	platform	合并重写	6
+veyops	internal/modules/entries.txt:59	ui	/tasks	审计与任务	platform	合并重写	7
+veyops	internal/modules/entries.txt:60	ui	/account/password	账号和会话	iam	合并重写	10
+veyops	internal/modules/entries.txt:60	ui	/audit	审计与任务	platform	合并重写	7
+veyops	internal/modules/entries.txt:60	ui	/settings/users	账号和会话	iam	合并重写	10
+veyops	internal/modules/entries.txt:61	ui	/credentials	凭据引用	credentials	提取	13
+veyops	internal/modules/entries.txt:62	ui	/nodes	节点和能力	nodes	合并重写	14
+veyops	internal/modules/entries.txt:63	ui	/servers	SSH 接入	servers	提取	34
+veyops	internal/modules/entries.txt:63	ui	/targets	SSH 接入	servers	提取	34
+veyops	internal/modules/entries.txt:64	ui	/operations	命令与文件操作	operations	提取	37
+veyops	internal/modules/entries.txt:65	ui	/service-management	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:66	ui	/projects	项目与资源用途	projects	提取	25
+veyops	internal/modules/entries.txt:66	ui	/projects/new	项目与资源用途	projects	提取	25
+veyops	internal/modules/entries.txt:67	ui	/approvals	独立审批与回滚	delivery	合并重写	41
+veyops	internal/modules/entries.txt:67	ui	/artifacts	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:67	ui	/deployments	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:67	ui	/settings/git-sources	源码与变更	delivery	提取	38
+veyops	internal/modules/entries.txt:68	ui	/images	镜像与应用包	containers	提取	42
+veyops	internal/modules/entries.txt:68	ui	/images/registries	镜像与应用包	containers	提取	42
+veyops	internal/modules/entries.txt:69	ui	/account/notifications	站内通知	notifications	提取	21
+veyops	internal/modules/entries.txt:69	ui	/notifications	站内通知	notifications	提取	21
+veyops	internal/modules/entries.txt:69	ui	/settings/smtp	第三方通知	notifications	延期	21
+veyops	internal/modules/entries.txt:70	ui	/ai	独立 Agent	ai	提取	44
+veyops	internal/modules/entries.txt:71	tool	list_tasks	诊断与草稿	ai	提取	45
+veyops	internal/modules/entries.txt:71	tool	get_task	诊断与草稿	ai	提取	45
+veyops	internal/modules/entries.txt:72	tool	respond_to_operator	诊断与草稿	ai	提取	45
+veyops	internal/modules/entries.txt:73	tool	list_servers	诊断与草稿	ai	提取	45
+veyops	internal/modules/entries.txt:74	tool	execute_command	高风险写工具	ai	延期	46
+veyops	internal/modules/entries.txt:74	tool	get_operation_plan	诊断与草稿	ai	提取	45
+veyops	internal/modules/entries.txt:74	tool	list_operation_plans	诊断与草稿	ai	提取	45
+veyops	internal/modules/entries.txt:74	tool	suggest_operation_plan	诊断与草稿	ai	提取	45
+veyops	internal/modules/entries.txt:74	tool	inspect_servers	高风险写工具	ai	延期	46
+veyops	internal/modules/entries.txt:74	tool	initialize_component	高风险写工具	ai	延期	46
+veyops	internal/modules/entries.txt:74	tool	draft_operation_plan	诊断与草稿	ai	提取	45
+veyops	internal/modules/entries.txt:75	tool	list_projects	诊断与草稿	ai	提取	45
+veyops	internal/modules/entries.txt:76	tool	list_execution_flows	诊断与草稿	ai	提取	45
+veyops	internal/modules/entries.txt:76	tool	draft_execution_graph	诊断与草稿	ai	提取	45
+veyops	internal/modules/entries.txt:76	tool	run_execution_flow	高风险写工具	ai	延期	46
+veyops	internal/modules/entries.txt:77	tool	get_project	诊断与草稿	ai	提取	45
+veyops	internal/modules/entries.txt:77	tool	list_project_resources	诊断与草稿	ai	提取	45
+veyops	internal/modules/entries.txt:77	tool	advise_project	诊断与草稿	ai	提取	45
+veyops	internal/modules/entries.txt:77	tool	diagnose_deployment	诊断与草稿	ai	提取	45
+veyops	internal/modules/entries.txt:77	tool	draft_source_change	诊断与草稿	ai	提取	45
+veyops	internal/modules/entries.txt:77	tool	publish_source_branch	高风险写工具	ai	延期	46
+veyops	internal/modules/entries.txt:77	tool	open_pull_request	高风险写工具	ai	延期	46
+veyops	internal/modules/entries.txt:77	tool	query_pipeline	诊断与草稿	ai	提取	45
+veyops	internal/modules/entries.txt:77	tool	draft_pipeline	诊断与草稿	ai	提取	45
+veyops	internal/modules/entries.txt:77	tool	analyze_repository_deployment	诊断与草稿	ai	提取	45
+veyops	internal/modules/entries.txt:78	tool	list_server_images	诊断与草稿	ai	提取	45
+veyops	internal/modules/entries.txt:78	tool	browse_image_registry	诊断与草稿	ai	提取	45
+veyops	internal/modules/entries.txt:78	tool	manage_image	高风险写工具	ai	延期	46
+veyops	internal/modules/entries.txt:80	table	auth_sessions	账号和会话	iam	合并重写	10
+veyops	internal/modules/entries.txt:80	table	users	账号和会话	iam	合并重写	10
+veyops	internal/modules/entries.txt:81	table	node_action_previews	指令与回执	actions	合并重写	22
+veyops	internal/modules/entries.txt:81	table	node_action_targets	指令与回执	actions	合并重写	22
+veyops	internal/modules/entries.txt:81	table	node_receipt_evidence	指令与回执	actions	合并重写	22
+veyops	internal/modules/entries.txt:82	table	ai_action_proposals	独立 Agent	ai	提取	44
+veyops	internal/modules/entries.txt:82	table	ai_conversations	独立 Agent	ai	提取	44
+veyops	internal/modules/entries.txt:82	table	ai_failure_incidents	独立 Agent	ai	提取	44
+veyops	internal/modules/entries.txt:82	table	ai_failure_settings	独立 Agent	ai	提取	44
+veyops	internal/modules/entries.txt:82	table	ai_messages	独立 Agent	ai	提取	44
+veyops	internal/modules/entries.txt:82	table	ai_permission_policies	独立 Agent	ai	提取	44
+veyops	internal/modules/entries.txt:82	table	ai_policy_rules	独立 Agent	ai	提取	44
+veyops	internal/modules/entries.txt:82	table	ai_providers	独立 Agent	ai	提取	44
+veyops	internal/modules/entries.txt:83	table	container_recreations	镜像与应用包	containers	提取	42
+veyops	internal/modules/entries.txt:83	table	docker_app_packages	镜像与应用包	containers	提取	42
+veyops	internal/modules/entries.txt:83	table	docker_app_transfer_items	镜像与应用包	containers	提取	42
+veyops	internal/modules/entries.txt:83	table	docker_app_transfers	镜像与应用包	containers	提取	42
+veyops	internal/modules/entries.txt:83	table	docker_fleet_batches	镜像与应用包	containers	提取	42
+veyops	internal/modules/entries.txt:83	table	docker_fleet_items	镜像与应用包	containers	提取	42
+veyops	internal/modules/entries.txt:83	table	docker_fleet_pins	镜像与应用包	containers	提取	42
+veyops	internal/modules/entries.txt:83	table	registries	镜像与应用包	containers	提取	42
+veyops	internal/modules/entries.txt:83	table	registry_repositories	镜像与应用包	containers	提取	42
+veyops	internal/modules/entries.txt:83	table	registry_tags	镜像与应用包	containers	提取	42
+veyops	internal/modules/entries.txt:83	table	server_image_inventories	镜像与应用包	containers	提取	42
+veyops	internal/modules/entries.txt:84	table	audit_logs	审计与任务	platform	合并重写	7
+veyops	internal/modules/entries.txt:84	table	goose_db_version	平台生命周期	platform	合并重写	5
+veyops	internal/modules/entries.txt:84	table	kysely_migration	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:84	table	kysely_migration_lock	旧专用接口或存储	无	淘汰	47
+veyops	internal/modules/entries.txt:84	table	system_settings	平台生命周期	platform	合并重写	5
+veyops	internal/modules/entries.txt:84	table	task_steps	审计与任务	platform	合并重写	7
+veyops	internal/modules/entries.txt:84	table	task_targets	审计与任务	platform	合并重写	7
+veyops	internal/modules/entries.txt:84	table	tasks	审计与任务	platform	合并重写	7
+veyops	internal/modules/entries.txt:85	table	credential_usage_checks	凭据引用	credentials	提取	13
+veyops	internal/modules/entries.txt:85	table	credentials	凭据引用	credentials	提取	13
+veyops	internal/modules/entries.txt:86	table	artifact_cleanup_items	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	artifact_cleanup_jobs	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	artifact_sources	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	artifacts	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	deployment_records	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	deployment_target_servers	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	deployment_targets	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	environment_variables	项目与资源用途	projects	提取	25
+veyops	internal/modules/entries.txt:86	table	environments	项目与资源用途	projects	提取	25
+veyops	internal/modules/entries.txt:86	table	git_source_repos	源码与变更	delivery	提取	38
+veyops	internal/modules/entries.txt:86	table	git_sources	源码与变更	delivery	提取	38
+veyops	internal/modules/entries.txt:86	table	image_rebuild_previews	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	pipeline_runs	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	pipeline_trigger_history	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	pipeline_triggers	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	pipeline_versions	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	pipeline_webhooks	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	pipelines	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	project_artifact_definition_services	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	project_artifact_definitions	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	release_batch_members	独立审批与回滚	delivery	合并重写	41
+veyops	internal/modules/entries.txt:86	table	release_batches	独立审批与回滚	delivery	合并重写	41
+veyops	internal/modules/entries.txt:86	table	repositories	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	repository_source_reviews	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	service_addresses	服务目录	services	提取	35
+veyops	internal/modules/entries.txt:86	table	service_compose_templates	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	service_environment_configs	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	service_environment_variables	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	service_portal_favorites	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	service_protection_configs	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	service_protection_copies	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	service_protection_jobs	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	service_repositories	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	service_source_reviews	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	service_version_observations	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	service_version_reports	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:86	table	services	服务目录	services	提取	35
+veyops	internal/modules/entries.txt:87	table	execution_flow_runs	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/entries.txt:87	table	execution_graph_source_observations	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/entries.txt:87	table	execution_graph_trigger_event_runs	触发准入	engine	合并重写	28
+veyops	internal/modules/entries.txt:87	table	execution_graph_trigger_events	触发准入	engine	合并重写	28
+veyops	internal/modules/entries.txt:87	table	execution_graph_triggers	触发准入	engine	合并重写	28
+veyops	internal/modules/entries.txt:87	table	execution_graph_versions	图编辑与版本	engine	提取	29
+veyops	internal/modules/entries.txt:87	table	execution_graphs	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/entries.txt:87	table	execution_node_runs	图运行与恢复	engine	合并重写	27
+veyops	internal/modules/entries.txt:88	table	node_gateway_devices	安全接入	gateway	合并重写	18
+veyops	internal/modules/entries.txt:88	table	node_gateway_operations	安全接入	gateway	合并重写	18
+veyops	internal/modules/entries.txt:88	table	node_gateways	安全接入	gateway	合并重写	18
+veyops	internal/modules/entries.txt:88	table	node_identities	登记和撤销	identity	合并重写	15
+veyops	internal/modules/entries.txt:88	table	node_ingress_limits	安全接入	gateway	合并重写	18
+veyops	internal/modules/entries.txt:89	table	service_log_entries	日志采集	logs	提取	36
+veyops	internal/modules/entries.txt:89	table	service_log_sources	日志采集	logs	提取	36
+veyops	internal/modules/entries.txt:89	table	service_log_streams	日志采集	logs	提取	36
+veyops	internal/modules/entries.txt:90	table	address_diagnostic_rows	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	address_probe_alert_events	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	address_probe_alert_receipts	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	address_probe_alert_state	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	address_probe_guard	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	address_probe_samples	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	address_probe_slots	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	address_probes	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	docker_mount_reports	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	external_cycles	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	external_jobs	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	external_receipts	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	external_subscriptions	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	incident_cases	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	incident_history	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	incident_snapshots	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	maintenance_window_servers	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	maintenance_windows	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	monitor_hosts	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	monitor_samples	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	monitor_settings	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	mount_capacity_events	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	mount_capacity_hosts	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	mount_capacity_notices	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	runtime_change_links	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	runtime_operations	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	service_monitor_deferred	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	service_monitor_events	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	service_monitor_host_outages	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	service_monitor_notices	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	service_monitor_observations	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	service_monitor_responses	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	service_monitors	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:90	table	service_runtime_discovery	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:91	table	node_bindings	节点和能力	nodes	合并重写	14
+veyops	internal/modules/entries.txt:91	table	node_capabilities	节点和能力	nodes	合并重写	14
+veyops	internal/modules/entries.txt:91	table	node_categories	节点和能力	nodes	合并重写	14
+veyops	internal/modules/entries.txt:91	table	node_credential_refs	节点和能力	nodes	合并重写	14
+veyops	internal/modules/entries.txt:91	table	node_group_members	节点和能力	nodes	合并重写	14
+veyops	internal/modules/entries.txt:91	table	node_type_capabilities	节点和能力	nodes	合并重写	14
+veyops	internal/modules/entries.txt:91	table	node_type_versions	节点和能力	nodes	合并重写	14
+veyops	internal/modules/entries.txt:91	table	node_types	节点和能力	nodes	合并重写	14
+veyops	internal/modules/entries.txt:91	table	nodes	节点和能力	nodes	合并重写	14
+veyops	internal/modules/entries.txt:91	table	server_group_members	节点和能力	nodes	合并重写	14
+veyops	internal/modules/entries.txt:91	table	server_groups	节点和能力	nodes	合并重写	14
+veyops	internal/modules/entries.txt:92	table	notification_events	站内通知	notifications	提取	21
+veyops	internal/modules/entries.txt:92	table	notification_mail	第三方通知	notifications	延期	21
+veyops	internal/modules/entries.txt:92	table	notification_preferences	站内通知	notifications	提取	21
+veyops	internal/modules/entries.txt:92	table	notification_subscriptions	站内通知	notifications	提取	21
+veyops	internal/modules/entries.txt:92	table	operations_notices	站内通知	notifications	提取	21
+veyops	internal/modules/entries.txt:92	table	user_notifications	站内通知	notifications	提取	21
+veyops	internal/modules/entries.txt:93	table	command_template_versions	命令与文件操作	operations	提取	37
+veyops	internal/modules/entries.txt:93	table	command_templates	命令与文件操作	operations	提取	37
+veyops	internal/modules/entries.txt:93	table	config_file_changes	命令与文件操作	operations	提取	37
+veyops	internal/modules/entries.txt:93	table	config_file_previews	命令与文件操作	operations	提取	37
+veyops	internal/modules/entries.txt:93	table	configuration_baselines	命令与文件操作	operations	提取	37
+veyops	internal/modules/entries.txt:93	table	configuration_field_comparisons	命令与文件操作	operations	提取	37
+veyops	internal/modules/entries.txt:93	table	configuration_host_readings	命令与文件操作	operations	提取	37
+veyops	internal/modules/entries.txt:93	table	configuration_inspections	命令与文件操作	operations	提取	37
+veyops	internal/modules/entries.txt:93	table	configuration_probe_guard	命令与文件操作	operations	提取	37
+veyops	internal/modules/entries.txt:93	table	configuration_probe_hosts	命令与文件操作	operations	提取	37
+veyops	internal/modules/entries.txt:93	table	configuration_schedule_guard	命令与文件操作	operations	提取	37
+veyops	internal/modules/entries.txt:93	table	interactive_command_inputs	命令与文件操作	operations	提取	37
+veyops	internal/modules/entries.txt:93	table	operation_plan_versions	命令与文件操作	operations	提取	37
+veyops	internal/modules/entries.txt:93	table	operation_plans	命令与文件操作	operations	提取	37
+veyops	internal/modules/entries.txt:93	table	operation_schedule_runs	命令与文件操作	operations	提取	37
+veyops	internal/modules/entries.txt:93	table	operation_schedules	命令与文件操作	operations	提取	37
+veyops	internal/modules/entries.txt:93	table	saved_targets	命令与文件操作	operations	提取	37
+veyops	internal/modules/entries.txt:94	table	project_addresses	项目与资源用途	projects	提取	25
+veyops	internal/modules/entries.txt:94	table	project_environment_set_variables	项目与资源用途	projects	提取	25
+veyops	internal/modules/entries.txt:94	table	project_environment_sets	项目与资源用途	projects	提取	25
+veyops	internal/modules/entries.txt:94	table	project_variables	项目与资源用途	projects	提取	25
+veyops	internal/modules/entries.txt:94	table	projects	项目与资源用途	projects	提取	25
+veyops	internal/modules/entries.txt:95	table	servers	SSH 接入	servers	提取	34
+veyops	internal/modules/entries.txt:96	table	node_report_latest	属性与历史	telemetry	提取	21
+veyops	internal/modules/entries.txt:96	table	node_reports	属性与历史	telemetry	提取	21
+veyops	internal/modules/entries.txt:98	resource	PROJECT	项目与资源用途	projects	提取	25
+veyops	internal/modules/entries.txt:99	resource	ENVIRONMENT_SET	项目与资源用途	projects	提取	25
+veyops	internal/modules/entries.txt:99	resource	SERVICE	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:99	resource	ARTIFACT_DEFINITION	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:99	resource	ARTIFACT_VERSION	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:99	resource	REPOSITORY	产物与部署	delivery	提取	40
+veyops	internal/modules/entries.txt:100	resource	SERVER	SSH 接入	servers	提取	34
+veyops	internal/modules/entries.txt:100	resource	SERVER_GROUP	SSH 接入	servers	提取	34
+veyops	internal/modules/entries.txt:101	resource	NODE	节点和能力	nodes	合并重写	14
+veyops	internal/modules/entries.txt:101	resource	NODE_GROUP	节点和能力	nodes	合并重写	14
+veyops	internal/modules/entries.txt:102	resource	GATEWAY	安全接入	gateway	合并重写	18
+veyops	internal/modules/entries.txt:103	resource	CONTAINER	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:103	resource	MONITOR	探测与告警	monitor	合并重写	35
+veyops	internal/modules/entries.txt:104	resource	DOCKER_IMAGE	镜像与应用包	containers	提取	42
+veyops	internal/modules/entries.txt:105	resource	OPERATION_PLAN	命令与文件操作	operations	提取	37
+veyops	internal/modules/entries.txt:106	resource	TASK	平台生命周期	platform	合并重写	5
+veyops	internal/modules/entries.txt:107	table	node_endpoints	节点和能力	nodes	合并重写	14
+veyops	internal/modules/entries.txt:107	table	node_channel_routes	节点和能力	nodes	合并重写	14
+veyops	internal/modules/entries.txt:108	table	project_resource_grants	项目与资源用途	projects	提取	25
+veyops	internal/modules/entries.txt:108	table	project_grant_usage	项目与资源用途	projects	提取	25
+veyops	internal/modules/entries.txt:109	table	node_operation_routes	指令与回执	actions	合并重写	22
+veyops	internal/modules/entries.txt:110	table	node_message_records	节点和能力	nodes	合并重写	14
+veyops	internal/modules/entries.txt:111	table	node_property_checks	属性与历史	telemetry	提取	21
+veyops	internal/modules/entries.txt:112	table	resource_events	事件与消费	events	提取	21
+veyops	internal/modules/entries.txt:112	table	resource_event_consumers	事件与消费	events	提取	21
+veyops	internal/modules/entries.txt:112	table	resource_event_targets	事件与消费	events	提取	21
+veyops	internal/modules/entries.txt:112	table	resource_event_deliveries	事件与消费	events	提取	21
+veyops	internal/modules/entries.txt:112	table	node_presence	事件与消费	events	提取	21
+veyops	internal/modules/entries.txt:113	timer	EventSweep	事件与消费	events	提取	21
+veyops	internal/modules/entries.txt:114	subscription	resource.event	事件与消费	events	提取	21
+veyops	internal/modules/entries.txt:115	table	resource_log_offsets	日志采集	logs	提取	36
+veyops	internal/modules/entries.txt:115	table	resource_log_entries	日志采集	logs	提取	36
+veyops	internal/modules/entries.txt:115	table	resource_log_rules	日志采集	logs	提取	36
+veyops	internal/modules/entries.txt:115	table	resource_log_matches	日志采集	logs	提取	36
+veyops	internal/modules/entries.txt:116	timer	ExtractLogs	日志采集	logs	提取	36
+veyops	internal/modules/entries.txt:117	subscription	device.log	日志采集	logs	提取	36
+veyops	internal/modules/entries.txt:118	table	node_action_batches	群体调度	actions	提取	24
+veyops	internal/modules/entries.txt:119	table	resource_alert_cycles	站内通知	notifications	提取	21
+veyops	internal/modules/entries.txt:119	table	resource_signal_receipts	站内通知	notifications	提取	21
+veyops	internal/modules/entries.txt:120	table	property_rules	属性与历史	telemetry	提取	21
+veyops	internal/modules/entries.txt:120	table	property_rule_states	属性与历史	telemetry	提取	21
+veyops	internal/modules/entries.txt:121	table	flow_event_starts	触发准入	engine	合并重写	28
+veyops	internal/modules/entries.txt:122	table	project_workspaces	项目与资源用途	projects	提取	25
+veyops	internal/modules/entries.txt:122	table	project_resource_links	项目与资源用途	projects	提取	25
+veyops	internal/modules/entries.txt:123	table	project_scene_sets	实例操作	scenes	合并重写	30
+veyops	internal/modules/entries.txt:123	table	project_scene_instances	实例操作	scenes	合并重写	30
+veyops	internal/modules/entries.txt:123	table	project_scene_sources	实例操作	scenes	合并重写	30
+veyops	internal/modules/entries.txt:124	table	project_operations	实例操作	scenes	合并重写	30
+veyops	internal/modules/entries.txt:124	table	project_operation_calls	实例操作	scenes	合并重写	30
+veyops	internal/modules/entries.txt:125	table	module_changes	组件安装与停用	platform	提取	8
+veyops	internal/modules/entries.txt:125	table	module_drain_work	组件安装与停用	platform	提取	8
+veyops	cmd/veyops/main.go:28	cli	modules	组件安装与停用	platform	提取	8
+veyops	cmd/veyops/main.go:31	cli	activate-release	产物与部署	delivery	提取	40
+veyops	cmd/veyops/main.go:31	cli	verify-release	产物与部署	delivery	提取	40
+veyops	cmd/veyops/main.go:38	cli	import-dm-media	镜像与应用包	containers	提取	42
+veyops	cmd/veyops/main.go:45	cli	graph-cron	触发准入	engine	合并重写	28
+veyops	cmd/veyops/main.go:48	cli	verify-graph-webhook	触发准入	engine	合并重写	28
+veyops	cmd/veyops/main.go:51	cli	release-worker	独立审批与回滚	delivery	合并重写	41
+veyops	cmd/veyops/main.go:54	cli	directory-digest	产物与部署	delivery	提取	40
+veyops	cmd/veyops/main.go:61	cli	checkout	源码与变更	delivery	提取	38
+veyops	cmd/veyops/main.go:64	cli	backup	快照与恢复	platform	合并重写	6
+veyops	cmd/veyops/main.go:71	cli	create	快照与恢复	platform	合并重写	6
+veyops	cmd/veyops/main.go:73	cli	verify	快照与恢复	platform	合并重写	6
+veyops	cmd/veyops/main.go:75	cli	restore	快照与恢复	platform	合并重写	6
+veyops	cmd/veyops/main.go:85	cli	serve	平台生命周期	platform	合并重写	5
+veyops	cmd/veyops/main.go:93	cli	workspace-command	构建输入	delivery	提取	39
+veyops	cmd/veyops/main.go:95	cli	build-image	镜像与应用包	containers	提取	42
+veyops	cmd/veyops/main.go:99	cli	graph-runtime	图运行与恢复	engine	合并重写	27
+veyops	cmd/veyops/main.go:101	cli	graph-join	图运行与恢复	engine	合并重写	27
+veyops	cmd/veyops/main.go:103	cli	check-standalone	平台生命周期	platform	合并重写	5
+veyops	cmd/veyops/main.go:105	cli	migrate	快照与恢复	platform	合并重写	6
+veyops	cmd/veyops/main.go:107	cli	release-journal	独立审批与回滚	delivery	合并重写	41
+veyops	cmd/veyops/main.go:109	cli	artifact-retention	产物与部署	delivery	提取	40
+veyops	cmd/veyops/main.go:111	cli	apply-decision	独立审批与回滚	delivery	合并重写	41
+veyops	cmd/veyops/main.go:113	cli	resolve-build-args	构建输入	delivery	提取	39
+veyops	cmd/veyops/main.go:115	cli	tool-receipt	独立 Agent	ai	提取	44
+veyops	cmd/veyops/main.go:117	cli	app-volume-copy	镜像与应用包	containers	提取	42
+veyops	cmd/veyops/main.go:119	cli	pg-archive-transfer	旧专用接口或存储	无	淘汰	47
+veyops	cmd/veyops/main.go:121	cli	target-git	源码与变更	delivery	提取	38
+veyops	cmd/veyops/main.go:123	cli	address-probe	探测与告警	monitor	合并重写	35
+veyops	cmd/veyops/main.go:125	cli	routes	平台生命周期	platform	合并重写	5
+veyops	cmd/veyops/main.go:127	cli	version	平台生命周期	platform	合并重写	5
+veyops	cmd/veyops/modules.go:14	cli	modules presets	组件安装与停用	platform	提取	8
+veyops	cmd/veyops/modules.go:14	cli	modules plan	组件安装与停用	platform	提取	8
+veyops	cmd/veyops/modules.go:14	cli	modules install	组件安装与停用	platform	提取	8
+veyops	cmd/veyops/modules.go:14	cli	modules check	组件安装与停用	platform	提取	8
+veyops	internal/control/node_action_submit.go:81	command	预检确认与投递	指令与回执	actions	合并重写	22
+veyops	internal/control/release_approval.go:74	command	审批与执行分离	独立审批与回滚	delivery	合并重写	41
+veyops	apps/web/src/styles.css:1	style	全局外壳与令牌	页面交互与布局	web	合并重写	9
+veyops	apps/web/src/App.tsx:696	policy	页面固定角色分流	角色和委派	iam	合并重写	11
+veyops	apps/agent/src/worker.ts:6	protocol	独立进程模型请求	独立 Agent	ai	提取	44
+veyops	apps/api/package.json:2	runtime	Nest API 与迁移桥	旧专用接口或存储	无	淘汰	47
+veyops	internal/bootstrap/device_listener.go:50	protocol	设备独立监听	安全接入	gateway	合并重写	18
+veyops	internal/control/node_action_receipts.go:79	protocol	异步设备回执	指令与回执	actions	合并重写	22
+nexus-core	api/engine.go:72	http	GET /health	平台生命周期	platform	合并重写	5
+nexus-core	api/engine.go:73	http	GET /admin/session	账号和会话	iam	合并重写	10
+nexus-core	api/engine.go:74	http	GET /readyz	平台生命周期	platform	合并重写	5
+nexus-core	api/engine.go:75	http	GET /metrics	平台生命周期	platform	合并重写	5
+nexus-core	api/engine.go:85	http	GET /swagger/*any	平台生命周期	platform	合并重写	5
+nexus-core	api/monitor_controller.go:24	http	GET /monitor/online	心跳和并发席位	licenses	合并重写	19
+nexus-core	api/monitor_controller.go:25	http	GET /monitor/nodes/heartbeats	心跳和并发席位	licenses	合并重写	19
+nexus-core	api/monitor_controller.go:27	http	GET /audit-logs	审计与任务	platform	合并重写	7
+nexus-core	api/product_controller.go:28	http	POST /products	产品及版本	products	提取	16
+nexus-core	api/product_controller.go:29	http	GET /products	产品及版本	products	提取	16
+nexus-core	api/product_controller.go:30	http	GET /products/:id	产品及版本	products	提取	16
+nexus-core	api/product_controller.go:31	http	PATCH /products/:id	产品及版本	products	提取	16
+nexus-core	api/product_controller.go:32	http	DELETE /products/:id	产品及版本	products	提取	16
+nexus-core	api/product_controller.go:33	http	POST /products/versions	产品及版本	products	提取	16
+nexus-core	api/product_controller.go:34	http	POST /products/versions/release	产品及版本	products	提取	16
+nexus-core	api/product_controller.go:35	http	POST /products/versions/deprecate	产品及版本	products	提取	16
+nexus-core	api/product_controller.go:36	http	POST /products/versions/delete	产品及版本	products	提取	16
+nexus-core	api/product_controller.go:37	http	POST /products/min-supported-version	产品及版本	products	提取	16
+nexus-core	api/product_controller.go:42	http	POST /product/createProduct	旧专用接口或存储	无	淘汰	47
+nexus-core	api/product_controller.go:43	http	POST /product/createProductVersion	旧专用接口或存储	无	淘汰	47
+nexus-core	api/product_controller.go:44	http	POST /product/releaseNewVersion	旧专用接口或存储	无	淘汰	47
+nexus-core	api/product_controller.go:45	http	GET /product/getByID	旧专用接口或存储	无	淘汰	47
+nexus-core	api/product_controller.go:46	http	POST /product/setMinVersion	旧专用接口或存储	无	淘汰	47
+nexus-core	api/product_controller.go:47	http	POST /product/deprecateVersion	旧专用接口或存储	无	淘汰	47
+nexus-core	api/product_controller.go:48	http	POST /product/deleteVersion	旧专用接口或存储	无	淘汰	47
+nexus-core	api/product_controller.go:49	http	POST /product/deleteProduct	旧专用接口或存储	无	淘汰	47
+nexus-core	api/node_controller.go:26	http	POST /nodes	节点和能力	nodes	合并重写	14
+nexus-core	api/node_controller.go:27	http	GET /nodes	节点和能力	nodes	合并重写	14
+nexus-core	api/node_controller.go:28	http	GET /nodes/:id	节点和能力	nodes	合并重写	14
+nexus-core	api/node_controller.go:29	http	PATCH /nodes/:id	节点和能力	nodes	合并重写	14
+nexus-core	api/node_controller.go:30	http	DELETE /nodes/:id	节点和能力	nodes	合并重写	14
+nexus-core	api/node_controller.go:31	http	POST /nodes/:id/ban	节点和能力	nodes	合并重写	14
+nexus-core	api/node_controller.go:32	http	POST /nodes/:id/unban	节点和能力	nodes	合并重写	14
+nexus-core	api/node_controller.go:33	http	POST /nodes/:id/force-offline	节点和能力	nodes	合并重写	14
+nexus-core	api/node_controller.go:34	http	POST /nodes/:id/restore-online	节点和能力	nodes	合并重写	14
+nexus-core	api/node_controller.go:36	http	GET /node-devices/:device_code	节点和能力	nodes	合并重写	14
+nexus-core	api/node_controller.go:37	http	POST /node-bindings	许可生命周期	licenses	合并重写	17
+nexus-core	api/node_controller.go:38	http	DELETE /node-bindings	许可生命周期	licenses	合并重写	17
+nexus-core	api/node_controller.go:39	http	DELETE /node-cleanups/unbound	节点和能力	nodes	合并重写	14
+nexus-core	api/node_controller.go:43	http	POST /node/createNode	旧专用接口或存储	无	淘汰	47
+nexus-core	api/node_controller.go:44	http	GET /node/getByID	旧专用接口或存储	无	淘汰	47
+nexus-core	api/node_controller.go:45	http	GET /node/getByDevice	旧专用接口或存储	无	淘汰	47
+nexus-core	api/node_controller.go:46	http	POST /node/addBinding	旧专用接口或存储	无	淘汰	47
+nexus-core	api/node_controller.go:47	http	POST /node/unbind	旧专用接口或存储	无	淘汰	47
+nexus-core	api/node_controller.go:48	http	POST /node/delete	旧专用接口或存储	无	淘汰	47
+nexus-core	api/node_controller.go:49	http	POST /node/ban	旧专用接口或存储	无	淘汰	47
+nexus-core	api/node_controller.go:50	http	POST /node/unban	旧专用接口或存储	无	淘汰	47
+nexus-core	api/node_controller.go:51	http	POST /node/forceOffline	旧专用接口或存储	无	淘汰	47
+nexus-core	api/node_controller.go:52	http	POST /node/restoreOnline	旧专用接口或存储	无	淘汰	47
+nexus-core	api/node_controller.go:53	http	POST /node/cleanUnboundNode	旧专用接口或存储	无	淘汰	47
+nexus-core	api/access_controller.go:51	http	GET /access/ws	WSS 通道	wss	合并重写	23
+nexus-core	api/access_controller.go:52	http	POST /access/secure	安全接入	gateway	合并重写	18
+nexus-core	api/access_controller.go:53	http	POST /access/register	安全接入	gateway	合并重写	18
+nexus-core	api/access_controller.go:54	http	POST /access/heartbeat	心跳和并发席位	licenses	合并重写	19
+nexus-core	api/access_controller.go:56	http	DELETE /node-bindings/session	登记和撤销	identity	合并重写	15
+nexus-core	api/access_controller.go:57	http	GET /products/:id/access-security	安全接入	gateway	合并重写	18
+nexus-core	api/access_controller.go:58	http	POST /products/:id/access-security	安全接入	gateway	合并重写	18
+nexus-core	api/access_controller.go:59	http	POST /licenses/:id/device-grants	许可生命周期	licenses	合并重写	17
+nexus-core	api/control_controller.go:22	http	POST /control-services	指令与回执	actions	合并重写	22
+nexus-core	api/control_controller.go:23	http	GET /control-services	指令与回执	actions	合并重写	22
+nexus-core	api/control_controller.go:24	http	GET /control-services/:id	指令与回执	actions	合并重写	22
+nexus-core	api/control_controller.go:25	http	PATCH /control-services/:id	指令与回执	actions	合并重写	22
+nexus-core	api/control_controller.go:26	http	DELETE /control-services/:id	指令与回执	actions	合并重写	22
+nexus-core	api/control_controller.go:27	http	POST /control-services/:id/status	指令与回执	actions	合并重写	22
+nexus-core	api/control_controller.go:32	http	POST /node-capabilities	节点和能力	nodes	合并重写	14
+nexus-core	api/control_controller.go:33	http	GET /node-capabilities	节点和能力	nodes	合并重写	14
+nexus-core	api/control_controller.go:38	http	POST /control-commands	指令与回执	actions	合并重写	22
+nexus-core	api/control_controller.go:39	http	GET /control-commands	指令与回执	actions	合并重写	22
+nexus-core	api/control_controller.go:40	http	GET /control-commands/:id	指令与回执	actions	合并重写	22
+nexus-core	api/control_controller.go:41	http	POST /control-commands/:id/complete	指令与回执	actions	合并重写	22
+nexus-core	api/control_controller.go:46	http	GET /node-control/ws	WSS 通道	wss	合并重写	23
+nexus-core	api/license_controller.go:31	http	POST /licenses	许可生命周期	licenses	合并重写	17
+nexus-core	api/license_controller.go:32	http	POST /licenses/batch	许可生命周期	licenses	合并重写	17
+nexus-core	api/license_controller.go:33	http	POST /licenses/lookup	许可生命周期	licenses	合并重写	17
+nexus-core	api/license_controller.go:34	http	GET /licenses	许可生命周期	licenses	合并重写	17
+nexus-core	api/license_controller.go:35	http	GET /licenses/:id	许可生命周期	licenses	合并重写	17
+nexus-core	api/license_controller.go:36	http	GET /licenses/:id/service-scope	许可生命周期	licenses	合并重写	17
+nexus-core	api/license_controller.go:37	http	PUT /licenses/:id/service-scope	许可生命周期	licenses	合并重写	17
+nexus-core	api/license_controller.go:38	http	PATCH /licenses/:id	许可生命周期	licenses	合并重写	17
+nexus-core	api/license_controller.go:39	http	DELETE /licenses/:id	许可生命周期	licenses	合并重写	17
+nexus-core	api/license_controller.go:40	http	POST /licenses/:id/force-offline	许可生命周期	licenses	合并重写	17
+nexus-core	api/license_controller.go:41	http	POST /licenses/:id/revoke	许可生命周期	licenses	合并重写	17
+nexus-core	api/license_controller.go:42	http	POST /licenses/:id/restore	许可生命周期	licenses	合并重写	17
+nexus-core	api/license_controller.go:43	http	POST /licenses/:id/renew	许可生命周期	licenses	合并重写	17
+nexus-core	api/license_controller.go:44	http	DELETE /licenses/:id/bindings	许可生命周期	licenses	合并重写	17
+nexus-core	api/license_controller.go:46	http	GET /license-keys/:key	旧专用接口或存储	无	淘汰	47
+nexus-core	api/license_controller.go:47	http	POST /license-cleanups/preview	许可生命周期	licenses	合并重写	17
+nexus-core	api/license_controller.go:48	http	DELETE /license-cleanups/invalid	许可生命周期	licenses	合并重写	17
+nexus-core	api/license_controller.go:49	http	GET /license-cleanups/archived	许可生命周期	licenses	合并重写	17
+nexus-core	api/license_controller.go:50	http	GET /license-cleanups/archived/:id/renewals	许可生命周期	licenses	合并重写	17
+nexus-core	api/license_controller.go:54	http	POST /license/createLicense	旧专用接口或存储	无	淘汰	47
+nexus-core	api/license_controller.go:55	http	GET /license/getByID	旧专用接口或存储	无	淘汰	47
+nexus-core	api/license_controller.go:56	http	GET /license/getByKey	旧专用接口或存储	无	淘汰	47
+nexus-core	api/license_controller.go:57	http	POST /license/revokeLicense	旧专用接口或存储	无	淘汰	47
+nexus-core	api/license_controller.go:58	http	POST /license/renewLicense	旧专用接口或存储	无	淘汰	47
+nexus-core	api/license_controller.go:59	http	POST /license/deleteLicense	旧专用接口或存储	无	淘汰	47
+nexus-core	api/license_controller.go:60	http	POST /license/cleanLicenseBindings	旧专用接口或存储	无	淘汰	47
+nexus-core	api/license_controller.go:61	http	POST /license/update	旧专用接口或存储	无	淘汰	47
+nexus-core	api/license_controller.go:62	http	POST /license/cleanInvalidLicense	旧专用接口或存储	无	淘汰	47
+nexus-core	production.go:35	cli	初始化与接流量分离	平台生命周期	platform	合并重写	5
+nexus-core	cmd/demo-product/main.go:68	cli	登记与首跳	客户端验收	gateway	合并重写	20
+nexus-core	cmd/protocol-demo-product/main.go:73	cli	协议切换	WSS 通道	wss	合并重写	23
+nexus-core	cmd/shell-demo-product/main.go:78	cli	旧命令示例	旧专用接口或存储	无	淘汰	47
+nexus-core	api/admin_users.go:144	policy	路由名单与固定角色	角色和委派	iam	合并重写	11
+nexus-core	api/authorization.go:88	policy	静态管理令牌	旧专用接口或存储	无	淘汰	47
+nexus-core	api/access_frame.go:82	protocol	登记与激活	安全接入	gateway	合并重写	18
+nexus-core	api/access_frame.go:108	protocol	业务心跳	心跳和并发席位	licenses	合并重写	19
+nexus-core	api/access_secure.go:172	protocol	旧接入封包	旧专用接口或存储	无	淘汰	47
+nexus-core	api/access_mqtt.go:118	protocol	消息主题解析	MQTT 通道	mqtt	合并重写	23
+nexus-core	domain/service/control_websocket.go:174	protocol	命令关联回执	指令与回执	actions	合并重写	22
+nexus-core	domain/service/license_control_scope.go:75	policy	功能范围缺省值	许可生命周期	licenses	合并重写	17
+nexus-core	domain/service/license_renewal.go:22	command	续期与重复请求	许可生命周期	licenses	合并重写	17
+nexus-core	domain/service/heartbeat_admission.go:63	command	查询授权与席位检查	心跳和并发席位	licenses	合并重写	19
+nexus-core	application.go:100	timer	检查席位过期	心跳和并发席位	licenses	合并重写	19
+nexus-core	application.go:110	timer	定时发布产品版本	产品及版本	products	提取	16
+nexus-core	application.go:105	subscription	设备消息接入	MQTT 通道	mqtt	合并重写	23
+nexus-core	scripts/backup.py:219	cli	备份与还原	快照与恢复	platform	合并重写	6
+nexus-core	scripts/retention.py:57	cli	清理预览和归档	审计与任务	platform	合并重写	7
+nexus-core	scripts/watch.py:50	cli	运行指标采集	探测与告警	monitor	合并重写	35
+nexus-core	scripts/deploy.py:294	cli	旧产品部署脚本	旧专用接口或存储	无	淘汰	47
+nexus-core	scripts/security-benchmark/soak.py:25	tool	隔离长稳验证	隔离负载基线	platform	合并重写	49
+nexus-core	web/src/styles.css:1	style	全局样式重名	页面交互与布局	web	合并重写	9
+nexus-core	web/src/router.ts:13	ui	总览	平台生命周期	platform	合并重写	5
+nexus-core	web/src/router.ts:14	ui	产品页	产品及版本	products	提取	16
+nexus-core	web/src/router.ts:15	ui	许可页	许可生命周期	licenses	合并重写	17
+nexus-core	web/src/router.ts:16	ui	节点页	节点和能力	nodes	合并重写	14
+nexus-core	web/src/router.ts:17	ui	远控页	指令与回执	actions	合并重写	22
+nexus-core	web/src/router.ts:18	ui	接入演示	客户端验收	gateway	合并重写	20
+nexus-core	web/src/router.ts:19	ui	审计页	审计与任务	platform	合并重写	7
+nexus-core	domain/service/control_mqtt.go:111	protocol	MQTT 控制消息	MQTT 通道	mqtt	合并重写	23
+nexus-core	domain/service/grace.go:27	protocol	断网宽限裁决	心跳和并发席位	licenses	合并重写	19
