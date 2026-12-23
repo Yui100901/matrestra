@@ -25,6 +25,7 @@ import (
 )
 
 type lab struct {
+	bundles []module.Bundle
 	*lifecycle.Manager
 	actor  lifecycle.Identity
 	bus    *work.Bus
@@ -46,7 +47,7 @@ func newLab(t *testing.T, extras ...module.Bundle) *lab {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &lab{actor: lifecycle.Identity{Actor: "operator", Subject: "person", Space: "east", Revision: "1"}, now: time.Now()}
+	h := &lab{bundles: bundles, actor: lifecycle.Identity{Actor: "operator", Subject: "person", Space: "east", Revision: "1"}, now: time.Now()}
 	h.reopen = func() {
 		if h.db != nil {
 			h.db.Close()

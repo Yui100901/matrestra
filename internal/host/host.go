@@ -61,7 +61,13 @@ func Serve(ctx context.Context, c config.Config) error {
 		return errors.New("database isolated: reconciliation required")
 	}
 	bus := work.New(db)
-	accounts := app.New(bus)
+	accounts, err := app.New(bus, installed())
+	if err != nil {
+		return err
+	}
+	if err := accounts.Prepare(ctx); err != nil {
+		return err
+	}
 	manager, err := lifecycle.New(ctx, bus, installed(), accounts.Authorize)
 	if err != nil {
 		return err

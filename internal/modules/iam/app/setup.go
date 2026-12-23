@@ -111,11 +111,15 @@ func (s *Service) initializeSpace(ctx context.Context, tx *sql.Tx, a identity, g
 			return err
 		}
 		id := rand.Text()
+		start := s.bus.Now().UnixMilli()
 		if _, err := tx.ExecContext(ctx, `INSERT INTO role_bindings(id,space_id,member_id,role_id,starts_at,granted_by)
-   VALUES(?,?,?,?,?,?)`, id, a.space.ID, a.member.ID, role, s.bus.Now().UnixMilli(), a.principal); err != nil {
+   VALUES(?,?,?,?,?,?)`, id, a.space.ID, a.member.ID, role, start, a.principal); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, "INSERT INTO binding_scopes VALUES(?,'*','*','*','*')", id); err != nil {
+			return err
+		}
+		if err := s.adminLimits(ctx, tx, a, api.Binding{ID: id, Grant: api.Grant{MemberID: a.member.ID, StartsAt: start}}, code); err != nil {
 			return err
 		}
 		if err := s.bus.Audit(ctx, tx, a.trace(id), "binding.initial", "ok"); err != nil {

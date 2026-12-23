@@ -28,10 +28,22 @@ func mustLogin(t *testing.T, s *app.Service, space, handle, password string) con
 	}
 	return app.WithSession(t.Context(), token)
 }
+func newAccounts(t *testing.T, h *lab) *app.Service {
+	t.Helper()
+	s, err := app.New(h.bus, h.bundles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Prepare(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
 func withOwner(t *testing.T) (*lab, *app.Service, context.Context) {
 	t.Helper()
 	h := newLab(t)
-	s := app.New(h.bus)
+	s := newAccounts(t, h)
 	code, err := s.IssueCode(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -45,7 +57,7 @@ func withOwner(t *testing.T) (*lab, *app.Service, context.Context) {
 func TestOneTimeBootstrap(t *testing.T) {
 	ctx := t.Context()
 	h := newLab(t)
-	s := app.New(h.bus)
+	s := newAccounts(t, h)
 	old, err := s.IssueCode(ctx)
 	if err != nil {
 		t.Fatal(err)

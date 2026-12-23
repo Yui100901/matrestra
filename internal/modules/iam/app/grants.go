@@ -2,45 +2,21 @@ package app
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
 	"errors"
+	"slices"
 
 	"github.com/Yui100901/matrestra/internal/platform/lifecycle"
 )
 
-type template struct {
-	code, name  string
-	permissions []string
-}
-
-func (s *Service) seed(ctx context.Context, tx *sql.Tx, a identity) error {
-	list := []template{
-		{"platform_admin", "平台管理员", []string{"platform.modules", "platform.spaces"}},
-		{"space_admin", "空间管理员", []string{"iam.members", "iam.roles", "iam.bindings", "iam.delegation"}},
-		{"audit_viewer", "审计查看员", []string{"platform.audit"}},
-	}
-	for _, t := range list {
-		id := rand.Text()
-		if _, err := tx.ExecContext(ctx, "INSERT INTO roles(id,space_id,builtin,name,state,revision) VALUES(?,?,?,?,'active',1)", id, a.space.ID, t.code, t.name); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO role_versions VALUES(?,1,?,'active',?,?)", id, t.name, a.principal, s.bus.Now().UnixMilli()); err != nil {
-			return err
-		}
-		for _, permission := range t.permissions {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO role_permissions(role_id,revision,permission) VALUES(?,1,?)", id, permission); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
 // Only unrestricted bindings can authorize actions on a whole space.
 func (s *Service) permissions(ctx context.Context, tx *sql.Tx, a identity) ([]string, error) {
+	return s.whole(ctx, tx, a, "")
+}
+
+func (s *Service) whole(ctx context.Context, tx *sql.Tx, a identity, admitted string) ([]string, error) {
 	now := s.bus.Now().UnixMilli()
-	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT p.permission
+	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT p.permission,p.capability_version
  FROM role_bindings b JOIN roles r ON r.id=b.role_id AND r.space_id=b.space_id
  JOIN role_permissions p ON p.role_id=r.id AND p.revision=r.revision
  JOIN binding_scopes scope ON scope.binding_id=b.id
@@ -55,8 +31,20 @@ func (s *Service) permissions(ctx context.Context, tx *sql.Tx, a identity) ([]st
 	out := []string{}
 	for rows.Next() {
 		var value string
-		if err := rows.Scan(&value); err != nil {
+		var version int64
+		if err := rows.Scan(&value, &version); err != nil {
 			return nil, err
+		}
+		p, ok := s.catalog.byID[value]
+		if !ok || p.Scope != "space" || p.Version != version || p.Policy != "ordinary" {
+			continue
+		}
+		if owner(value) != admitted {
+			if enabled, err := s.enabled(ctx, tx, value); err != nil {
+				return nil, err
+			} else if !enabled {
+				continue
+			}
 		}
 		out = append(out, value)
 	}
@@ -86,8 +74,14 @@ func (s *Service) Authorize(ctx context.Context, tx *sql.Tx, permission, module 
 	if err != nil {
 		return lifecycle.Identity{}, err
 	}
-	if err := s.authorize(ctx, tx, a, permission); err != nil {
+	// The lifecycle manager already gated this specific module and entry,
+	// including receipt-only admission during drain.
+	points, err := s.whole(ctx, tx, a, module)
+	if err != nil {
 		return lifecycle.Identity{}, err
+	}
+	if a.mustChange || !slices.Contains(points, permission) {
+		return lifecycle.Identity{}, ErrDenied
 	}
 	return lifecycle.Identity{Space: a.space.ID, Actor: a.principal, Subject: a.member.ID, Revision: a.version()}, nil
 }

@@ -14,7 +14,6 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/iam"
-	"github.com/Yui100901/matrestra/internal/modules/iam/app"
 	iamhttp "github.com/Yui100901/matrestra/internal/modules/iam/http"
 	"github.com/Yui100901/matrestra/internal/modules/notes"
 	"github.com/Yui100901/matrestra/internal/platform"
@@ -79,7 +78,7 @@ func (c *client) send(path string, in any, token string, want int, headers ...st
 func TestHTTPAccountSecurity(t *testing.T) {
 	ctx := t.Context()
 	h := newLab(t, notes.Bundle)
-	s := app.New(h.bus)
+	s := newAccounts(t, h)
 	manager, err := lifecycle.New(ctx, h.bus, []module.Bundle{platform.Bundle, iam.Bundle, notes.Bundle}, s.Authorize)
 	if err != nil {
 		t.Fatal(err)
@@ -152,7 +151,7 @@ func TestHTTPAccountSecurity(t *testing.T) {
 
 func TestIdentityTransport(t *testing.T) {
 	h := newLab(t)
-	s := app.New(h.bus)
+	s := newAccounts(t, h)
 	handler := iamhttp.Protect(s)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { t.Error("insecure transport was accepted") }))
 	r := httptest.NewRequest("POST", "http://example.test/api/v1/login", nil)
 	w := httptest.NewRecorder()
