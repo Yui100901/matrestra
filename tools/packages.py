@@ -77,7 +77,7 @@ if __name__ == "__main__":
         check("directory", "directory", ["platform", "iam", "catalog"], saved)
         check("inventory", "inventory", ["platform", "iam", "catalog", "nodes"], saved)
         check_retention(saved / "inventory", saved / "directory")
-    check("resources", "resources", ["platform", "iam", "catalog", "nodes", "vault"])
+    check("resources", "resources", ["platform", "iam", "catalog", "nodes", "identity", "vault"])
     slim = check("notes", "lab_notes", ["platform", "iam", "notes"])
     full = check("full", "lab_full", ["platform", "iam", "notes", "reports"])
     if not slim or slim != full:
