@@ -41,6 +41,86 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface ProductFeature {
+  key: string;
+  label: string;
+  capability: number;
+  access: string;
+  entitlement: string;
+  seatMode: string;
+  local: boolean;
+  highRisk: boolean;
+}
+export interface Product {
+  id: string;
+  revision: number;
+  name: string;
+  state: string;
+  minimum: string;
+  grace: boolean;
+  features: Array<ProductFeature>;
+}
+export interface Release {
+  id: string;
+  productId: string;
+  label: string;
+  state: string;
+  scheduledAt: number;
+  publishedAt: number;
+  order: number;
+}
+export interface Installation {
+  id: string;
+  productId: string;
+  releaseId: string;
+  deviceId: string;
+  nodeId: string;
+  revision: number;
+  state: string;
+}
+export interface ProductDetail {
+  product: Product;
+  releases: Array<Release>;
+  installations: Array<Installation>;
+}
+export interface ProductRef {
+  id: string;
+}
+export interface ProductImpact {
+  current: Product | null;
+  affected: Array<string>;
+  deviceRevision: number;
+  nextRevision: number;
+}
+export interface ProductChange {
+  id: string;
+  revision: number;
+  action: string;
+  name?: string;
+  releaseId?: string;
+  label?: string;
+  scheduledAt?: number;
+  features: Array<ProductFeature>;
+  grace?: boolean;
+  deviceId?: string;
+  installationId?: string;
+}
+export interface Ticket {
+  token: string;
+  expiresAt: number;
+}
+export interface Proof {
+  code?: string;
+  password: string;
+}
+export interface ProductReview {
+  change: ProductChange;
+  proof: Proof;
+}
+export interface ApplyProduct {
+  change: ProductChange;
+  token: string;
+}
 export interface Node {
   id: string;
   revision: number;
@@ -79,14 +159,6 @@ export interface DeviceChange {
   publicKey: string;
   minutes: number;
   manual: boolean;
-}
-export interface Ticket {
-  token: string;
-  expiresAt: number;
-}
-export interface Proof {
-  code?: string;
-  password: string;
 }
 export interface DeviceReview {
   change: DeviceChange;
@@ -673,6 +745,11 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  productList: undefined;
+  productDetail: ProductRef;
+  productPreview: ProductChange;
+  productReview: ProductReview;
+  productApply: ApplyProduct;
   deviceList: undefined;
   devicePreview: DeviceChange;
   deviceReview: DeviceReview;
@@ -755,6 +832,11 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  productList: Array<Product>;
+  productDetail: ProductDetail;
+  productPreview: ProductImpact;
+  productReview: Ticket;
+  productApply: Product;
   deviceList: Array<Device>;
   devicePreview: DeviceImpact;
   deviceReview: Ticket;
@@ -837,6 +919,11 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  productList: { method: "GET", path: "/api/v1/products" }, // Array<Product>
+  productDetail: { method: "POST", path: "/api/v1/products/detail" }, // ProductDetail
+  productPreview: { method: "POST", path: "/api/v1/products/preview" }, // ProductImpact
+  productReview: { method: "POST", path: "/api/v1/products/review" }, // Ticket
+  productApply: { method: "POST", path: "/api/v1/products/apply" }, // Product
   deviceList: { method: "GET", path: "/api/v1/devices" }, // Array<Device>
   devicePreview: { method: "POST", path: "/api/v1/devices/preview" }, // DeviceImpact
   deviceReview: { method: "POST", path: "/api/v1/devices/review" }, // Ticket

@@ -12,6 +12,15 @@ import (
 )
 
 // The generated assembly names the adapters that exist in this executable.
+type featureWorker func(*work.Worker, access.Runtime)
+
+func registerWorkers(w *work.Worker, accounts *app.Service) {
+	rt := access.Runtime{Bus: w.Bus, Authority: accounts}
+	for _, register := range featureWorkers {
+		register(w, rt)
+	}
+}
+
 // All management groups use the same origin, space and session checks.
 type featureMount func(context.Context, chi.Router, access.Runtime, []byte) error
 

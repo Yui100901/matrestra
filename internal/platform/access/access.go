@@ -39,6 +39,8 @@ type Filter func(api.Scope) bool
 type Authority interface {
 	// Recheck evaluates a recorded actor without assuming their past grants still apply.
 	Recheck(context.Context, *sql.Tx, Subject, string, string) (Filter, error)
+	// Background checks a queued command against the original member's current grants.
+	Background(context.Context, *sql.Tx, Subject, string, api.Scope) error
 	ScopeFilter(context.Context, *sql.Tx, string) (Filter, error)
 	Run(ctx context.Context, action, permission string, do Command) error
 	Holders(ctx context.Context, tx *sql.Tx, point string) ([]api.Recipient, error)

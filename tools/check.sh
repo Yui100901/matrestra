@@ -13,6 +13,7 @@ git diff --exit-code HEAD -- web/src/api/generated.ts
 test -z "$(gofmt -l cmd internal tools api protocol sdk)"
 export CGO_ENABLED=0
 go vet ./...
+go vet -tags license ./cmd/matrestra ./internal/host
 go vet -tags resources ./cmd/matrestra ./internal/host
 go test -count=1 ./...
 GOOS=linux GOARCH=amd64 go build -trimpath -o "$tmp/matrestra" ./cmd/matrestra

@@ -18,6 +18,12 @@ type Endpoint struct {
 }
 
 var Endpoints = []Endpoint{
+	{"productList", "GET", "/api/v1/products", []Product{}, nil},
+	{"productDetail", "POST", "/api/v1/products/detail", ProductDetail{}, ProductRef{}},
+	{"productPreview", "POST", "/api/v1/products/preview", ProductImpact{}, ProductChange{}},
+	{"productReview", "POST", "/api/v1/products/review", Ticket{}, ProductReview{}},
+	{"productApply", "POST", "/api/v1/products/apply", Product{}, ApplyProduct{}},
+
 	{"deviceList", "GET", "/api/v1/devices", []Device{}, nil},
 	{"devicePreview", "POST", "/api/v1/devices/preview", DeviceImpact{}, DeviceChange{}},
 	{"deviceReview", "POST", "/api/v1/devices/review", Ticket{}, DeviceReview{}},

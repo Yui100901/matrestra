@@ -8,6 +8,7 @@ import (
 	"go/format"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Yui100901/matrestra/internal/platform/module"
@@ -31,6 +32,7 @@ func main() {
 		{"full", "lab_full", []string{"notes", "reports"}, nil},
 		{"directory", "directory", []string{"catalog"}, []string{"mountCatalog"}},
 		{"inventory", "inventory", []string{"catalog", "nodes"}, []string{"mountCatalog", "mountNodes"}},
+		{"license", "license", []string{"catalog", "nodes", "identity", "products"}, []string{"mountCatalog", "mountNodes", "mountDevices", "mountProducts"}},
 		{"resources", "resources", []string{"catalog", "nodes", "identity", "vault"}, []string{"mountCatalog", "mountNodes", "mountDevices", "mountVault"}},
 	}
 	for _, p := range presets {
@@ -102,6 +104,11 @@ func generate(p preset) {
 	}
 	fmt.Fprintln(&code, "}}")
 	fmt.Fprintf(&code, "var featureMounts=[]featureMount{%s}\n", strings.Join(p.Mounts, ","))
+	var workers []string
+	if slices.Contains(p.Extras, "products") {
+		workers = append(workers, "registerProducts")
+	}
+	fmt.Fprintf(&code, "var featureWorkers=[]featureWorker{%s}\n", strings.Join(workers, ","))
 	src, err := format.Source(code.Bytes())
 	must(err)
 	must(os.WriteFile("assembly_"+p.Name+"_gen.go", src, 0644))
