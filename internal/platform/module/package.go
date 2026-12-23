@@ -13,8 +13,10 @@ type Bundle struct {
 	Migrations fs.FS
 	Page       []byte
 	Objects    *ObjectProvider
-	Start      func(context.Context, *sql.Tx, string, string) error
-	Settle     func(context.Context, *sql.Tx, string, string) error
+	// BeforeResume invalidates restored authority in the reconciliation transaction.
+	BeforeResume func(context.Context, *sql.Tx) error
+	Start        func(context.Context, *sql.Tx, string, string) error
+	Settle       func(context.Context, *sql.Tx, string, string) error
 }
 
 type Entry struct {
