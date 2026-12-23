@@ -146,6 +146,44 @@ func TestSpaceLocalSourcesAndAudit(t *testing.T) {
 	}
 }
 
+func TestR7PrerequisiteChangesFailClosed(t *testing.T) {
+	h := rolesFixture(t)
+	member, ctx := h.account(t, "writer")
+	r := h.create(t, "写入数据", "notes.read", "notes.write", "notes.logs")
+	h.bind(t, member, r, domain.Whole)
+	def, err := module.Parse(notes.Bundle.Manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, p := range def.Permissions {
+		switch p.ID {
+		case "notes.read":
+			def.Permissions[i].Version++
+		case "notes.logs":
+			def.Permissions[i].Requires = []string{"notes.monitor"}
+			// A new dependency must not be satisfied by another role.
+			def.Permissions[i].Duties = nil
+		}
+	}
+	h.bind(t, member, h.builtin(t, "monitor"), domain.Whole)
+	bundles := slices.Clone(h.bundles)
+	bundles[2].Manifest, err = json.Marshal(def)
+	if err != nil {
+		t.Fatal(err)
+	}
+	upgraded, err := app.New(h.bus, bundles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	me, err := upgraded.Me(ctx)
+	if err != nil || slices.Contains(me.Permissions, "notes.write") || slices.Contains(me.Permissions, "notes.read") {
+		t.Fatal("stale prerequisite authorized write", err)
+	}
+	if _, err := upgraded.Object(ctx, h.ref(t, "alpha")); !errors.Is(err, app.ErrDenied) {
+		t.Fatal("stitched dependency", err)
+	}
+}
+
 func TestProviderIsolationAndVersionChecks(t *testing.T) {
 	h := rolesFixture(t)
 	m, ctx := h.account(t, "viewer")

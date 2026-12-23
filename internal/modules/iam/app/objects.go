@@ -54,11 +54,26 @@ func (s *Service) grantsForObject(ctx context.Context, tx *sql.Tx, a identity, p
 	}
 	defer rows.Close()
 	var grants []api.Source
+	checked := map[string]bool{}
 	for rows.Next() {
 		g := api.Source{Permission: point, Version: p.Version}
 		if err := rows.Scan(&g.BindingID, &g.BindingRevision, &g.RoleID, &g.RoleRevision, &g.StartsAt, &g.EndsAt,
 			&g.Scope.Project, &g.Scope.Environment, &g.Scope.Node, &g.Scope.Object); err != nil {
 			return nil, err
+		}
+		if len(p.Requires) > 0 {
+			active, known := checked[g.RoleID]
+			if !known {
+				versions, err := storedPoints(ctx, tx, g.RoleID, g.RoleRevision)
+				if err != nil {
+					return nil, err
+				}
+				active = s.catalog.currentPoint(versions, point)
+				checked[g.RoleID] = active
+			}
+			if !active {
+				continue
+			}
 		}
 		grants = append(grants, g)
 	}

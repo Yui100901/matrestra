@@ -41,23 +41,35 @@ func (s *Service) validatePoints(ctx context.Context, tx *sql.Tx, a identity, po
 	return nil
 }
 
-func (s *Service) compatible(ctx context.Context, tx *sql.Tx, r api.Role) error {
-	rows, err := tx.QueryContext(ctx, "SELECT permission,capability_version FROM role_permissions WHERE role_id=? AND revision=?", r.ID, r.Revision)
+func storedPoints(ctx context.Context, tx *sql.Tx, role string, revision int64) (map[string]int64, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT permission,capability_version FROM role_permissions WHERE role_id=? AND revision=?", role, revision)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer rows.Close()
+	versions := map[string]int64{}
 	for rows.Next() {
 		var id string
 		var version int64
 		if err := rows.Scan(&id, &version); err != nil {
-			return err
+			return nil, err
 		}
-		if s.catalog.byID[id].Version != version {
+		versions[id] = version
+	}
+	return versions, rows.Err()
+}
+
+func (s *Service) compatible(ctx context.Context, tx *sql.Tx, r api.Role) error {
+	versions, err := storedPoints(ctx, tx, r.ID, r.Revision)
+	if err != nil {
+		return err
+	}
+	for id := range versions {
+		if !s.catalog.currentPoint(versions, id) {
 			return ErrConflict
 		}
 	}
-	return rows.Err()
+	return nil
 }
 
 func (s *Service) create(ctx context.Context, in api.RoleCreate, source *api.RoleCopy) (api.Role, error) {
