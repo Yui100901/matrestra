@@ -26,7 +26,7 @@ func (s *Service) Check(ctx context.Context, tx *sql.Tx, point string) error {
 }
 
 func (a identity) subject() access.Subject {
-	return access.Subject{Space: a.space.ID, Member: a.member.ID, Principal: a.principal, MemberRevision: a.member.Revision}
+	return access.Subject{Space: a.space.ID, Member: a.member.ID, Principal: a.principal, Person: a.person, MemberRevision: a.member.Revision}
 }
 
 func (s *Service) Run(ctx context.Context, action, permission string, do access.Command) error {
@@ -40,6 +40,40 @@ func (s *Service) ScopeFilter(ctx context.Context, tx *sql.Tx, point string) (ac
 	if err != nil {
 		return nil, err
 	}
+	return s.scopeFilterFor(ctx, tx, a, point)
+}
+
+// Recheck is restricted to a recorded person in the caller's own space.
+// It cannot create a session or delegate any of that person's permissions.
+func (s *Service) Recheck(ctx context.Context, tx *sql.Tx, record access.Subject, permission, point string) (access.Filter, error) {
+	caller, err := s.current(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	if caller.mustChange || caller.space.ID != record.Space || record.Person == "" {
+		return nil, ErrDenied
+	}
+	actor, err := liveMember(ctx, tx, record.Space, record.Member)
+	if err != nil {
+		return nil, err
+	}
+	if actor.person != record.Person || actor.principal != record.Principal || actor.member.Kind != "person" {
+		return nil, ErrDenied
+	}
+	var revision int64
+	if err := tx.QueryRowContext(ctx, "SELECT revision FROM memberships WHERE space_id=? AND id=?", record.Space, record.Member).Scan(&revision); err != nil {
+		return nil, err
+	}
+	if record.MemberRevision != revision {
+		return nil, ErrDenied
+	}
+	if err := s.authorize(ctx, tx, actor, permission); err != nil {
+		return nil, err
+	}
+	return s.scopeFilterFor(ctx, tx, actor, point)
+}
+
+func (s *Service) scopeFilterFor(ctx context.Context, tx *sql.Tx, a identity, point string) (access.Filter, error) {
 	p := s.catalog.byID[point]
 	if p.Policy != "ordinary" || p.Scope != "object" {
 		return nil, ErrDenied

@@ -23,8 +23,8 @@ var (
 )
 
 type Subject struct {
-	Space, Member, Principal string
-	MemberRevision           int64
+	Space, Member, Principal, Person string
+	MemberRevision                   int64
 }
 
 type Command func(context.Context, *sql.Tx, Subject) error
@@ -37,6 +37,8 @@ type Inspect func(context.Context, *sql.Tx, Subject) (any, error)
 type Filter func(api.Scope) bool
 
 type Authority interface {
+	// Recheck evaluates a recorded actor without assuming their past grants still apply.
+	Recheck(context.Context, *sql.Tx, Subject, string, string) (Filter, error)
 	ScopeFilter(context.Context, *sql.Tx, string) (Filter, error)
 	Run(ctx context.Context, action, permission string, do Command) error
 	Holders(ctx context.Context, tx *sql.Tx, point string) ([]api.Recipient, error)
