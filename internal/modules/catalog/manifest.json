@@ -1,0 +1,17 @@
+{
+  "id": "catalog",
+  "requires": [
+    "iam"
+  ],
+  "provides": [
+    "resource_index"
+  ],
+  "tables": [
+    "catalog_entries",
+    "catalog_links"
+  ],
+  "permissions": [
+    {"id":"catalog.read","label":"查看获准的资源摘要","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"catalog.export","label":"导出获准的资源摘要","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["catalog.read"]}
+  ]
+}

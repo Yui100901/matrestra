@@ -18,6 +18,10 @@ type Endpoint struct {
 }
 
 var Endpoints = []Endpoint{
+	{"catalogSearch", "POST", "/api/v1/catalog/search", CatalogPage{}, CatalogQuery{}},
+	{"catalogSuggest", "POST", "/api/v1/catalog/suggest", CatalogPage{}, CatalogQuery{}},
+	{"catalogExport", "POST", "/api/v1/catalog/export", CatalogPage{}, CatalogQuery{}},
+
 	{"vaultList", "GET", "/api/v1/vault", []Credential{}, nil},
 	{"vaultUsers", "GET", "/api/v1/vault/recipients", []Recipient{}, nil},
 	{"vaultPreview", "POST", "/api/v1/vault/preview", VaultImpact{}, VaultChange{}},

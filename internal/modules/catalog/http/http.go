@@ -1,0 +1,14 @@
+package cataloghttp
+
+import (
+	"github.com/Yui100901/matrestra/api"
+	catalogapp "github.com/Yui100901/matrestra/internal/modules/catalog/app"
+	"github.com/Yui100901/matrestra/internal/platform/httpx"
+	"github.com/go-chi/chi/v5"
+)
+
+func Mount(r chi.Router, s *catalogapp.Service) {
+	r.Post(api.Path("catalogSearch"), httpx.Post(s.Search))
+	r.Post(api.Path("catalogSuggest"), httpx.Post(s.Suggest))
+	r.Post(api.Path("catalogExport"), httpx.Post(s.Export))
+}
