@@ -39,6 +39,18 @@ matrestra serve --data ./data --key-file ./secrets/instance \
 
 上限按完整编码后的应用消息计。紧凑 JWS 的两个点、头、载荷、签名均计入，HTTP 头和 TLS 记录不计。认证、许可和其他控制消息 16 KiB，`property`、`event`、`action` 32 KiB。大小约定跨传输通用。定义容量不授予操作权限。当前业务接入能力以安装并启用的模块为准。
 
+## 安装和商业激活
+
+普通节点的 `enroll` 正文包含 `space`、`typeId`、`code`，由服务端固定的身份记录校验。软件可在同一正文中携带 `software` 对象，指定 `installationId` 与 `releaseId`。服务端验证持有证明后、消费注册码前，检查同空间安装、当前设备、产品状态、发布版本和最低版本。未编入产品能力时此扩展请求会被拒绝。省略扩展仅完成设备登记。
+
+启动会话后调用 `terminal.Client.Activate`，使用当前安装、发布版本、许可密钥与业务请求号。中断后用同一业务输入重试，客户端会另签新报文。以下为结构示意，尖括号内容不可直接提交。
+
+```json
+{"installationId":"<安装标识>","releaseId":"<发布版本标识>","requestId":"<随机业务请求号>","key":"<仅安全交付>"}
+```
+
+成功响应正文含 `bindingId`、`generation` 和 `expiresAt`。此处正文内的代次标识安装绑定，外层代次标识设备会话。登记、会话连接、激活和会话续签都不会取得席位。会话续签不会延长商业许可。设备接入详情显示当前密钥版本最近一次通过签名检查后被拒绝的原因、时间，与最近身份变更分列。未认证流量无法改写该记录。
+
 ## 响应与重试
 
 响应是 TLS 保护的 JSON，包含固定版本、服务端独立消息号、`serverTime`、`code`，已识别请求的 `correlation` 指向请求 `id`。成功时另有设备标识、状态、密钥版本与代次，有会话时返回会话引用和空闲截止。失败响应禁止携带会话或业务正文。操作失败时不记录原始消息。
@@ -50,6 +62,9 @@ matrestra serve --data ./data --key-file ./secrets/instance \
 | authentication_denied | 清除会话，检查准入、密钥或重新认证 |
 | message_expired | 核对时钟，重新构造消息 |
 | already_consumed | 原报文不能再用。查询原结果或使用新消息号与原业务幂等键 |
+| business_denied | 核对当前安装、版本、设备和许可。单项拒绝不会授权其他产品 |
+| binding_quota | 绑定名额已满。联系具有相应权限的管理人员处理 |
+| request_conflict | 业务请求号对应的内容不同或安装已有有效主许可，核对后再操作 |
 | unsupported_operation | 核对安装范围和操作定义，避免反复重试 |
 | unavailable | 存储或服务不可用。暂停并退避，重试须保留业务幂等键 |
 
@@ -63,6 +78,7 @@ matrestra serve --data ./data --key-file ./secrets/instance \
 node tools/device-vectors.mjs
 go test -race -count=1 ./protocol/device ./sdk/terminal
 go test -count=1 -tags resources ./internal/host -run '^TestHTTPS'
+go test -count=1 -tags license ./internal/host -run '^TestHTTPSSoftware'
 go test -count=1 -v ./internal/host -run 'TestDeviceEncodedBoundary|TestIndependentDeviceDemo|TestDeviceReceiptSurvivesRestart'
 ```
 
