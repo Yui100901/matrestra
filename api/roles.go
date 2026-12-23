@@ -84,6 +84,7 @@ type Limit struct {
 	Revoked   bool `json:"revoked"`
 }
 type Authorization struct {
+	Targets     []PermissionTarget    `json:"targets"`
 	Groups      []GrantGroup          `json:"groups"`
 	Revision    int64                 `json:"revision"`
 	Permissions []AvailablePermission `json:"permissions"`

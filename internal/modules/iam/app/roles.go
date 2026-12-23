@@ -72,13 +72,13 @@ func (s *Service) compatible(ctx context.Context, tx *sql.Tx, r api.Role) error 
 	return nil
 }
 
-func (s *Service) create(ctx context.Context, in api.RoleCreate, source *api.RoleCopy) (api.Role, error) {
+func (s *Service) create(ctx context.Context, in api.RoleCreate, source *api.RoleCopy, plan *changePlan) (api.Role, error) {
 	action := "role.create"
 	if source != nil {
 		action = "role.copy"
 	}
 	var r api.Role
-	err := s.run(ctx, action, "iam.roles", func(ctx context.Context, tx *sql.Tx, a identity) error {
+	err := s.mutate(ctx, plan, action, "iam.roles", func(ctx context.Context, tx *sql.Tx, a identity) error {
 		if !customName(in.Name) {
 			return ErrInvalid
 		}
@@ -123,15 +123,19 @@ func (s *Service) create(ctx context.Context, in api.RoleCreate, source *api.Rol
 }
 
 func (s *Service) CreateRole(ctx context.Context, in api.RoleCreate) (api.Role, error) {
-	return s.create(ctx, in, nil)
+	return s.create(ctx, in, nil, nil)
 }
 func (s *Service) CopyRole(ctx context.Context, in api.RoleCopy) (api.Role, error) {
-	return s.create(ctx, api.RoleCreate{Name: in.Name}, &in)
+	return s.create(ctx, api.RoleCreate{Name: in.Name}, &in, nil)
 }
 
 func (s *Service) UpdateRole(ctx context.Context, in api.RoleUpdate) (api.Role, error) {
+	return s.updateRole(ctx, in, nil)
+}
+
+func (s *Service) updateRole(ctx context.Context, in api.RoleUpdate, plan *changePlan) (api.Role, error) {
 	var r api.Role
-	err := s.run(ctx, "role.update", "iam.roles", func(ctx context.Context, tx *sql.Tx, a identity) error {
+	err := s.mutate(ctx, plan, "role.update", "iam.roles", func(ctx context.Context, tx *sql.Tx, a identity) error {
 		old, err := readRole(ctx, tx, a.space.ID, in.ID)
 		if err != nil {
 			return err

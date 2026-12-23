@@ -120,6 +120,22 @@ func resolveObjects(ctx context.Context, tx *sql.Tx, p module.ObjectProvider, sp
 	return list, nil
 }
 
+// Both read-only capability queries and real actions use this policy.
+// Independent approval is an additional check on an individual review.
+func allowsTarget(policy string, p module.ObjectProvider, t module.Target) bool {
+	switch policy {
+	case "ordinary":
+		return true
+	case "test":
+		return t.TriggerAllowed && t.Scope.Environment == "test"
+	case "request", "approve", "execute":
+		return t.Scope.Environment == "production" && t.TriggerAllowed && p.Reviews != nil && (!p.Reviews.RequiresLicense || t.Licensed)
+	case "licensed":
+		return t.TriggerAllowed && t.Licensed
+	}
+	return false
+}
+
 // target checks the permission selected by the server-side adapter. It never
 // accepts a client-provided scope, capability, license or trigger decision.
 func (s *Service) target(ctx context.Context, tx *sql.Tx, a identity, ref api.ObjectRef, point string) (module.Target, []api.Source, error) {
@@ -140,21 +156,7 @@ func (s *Service) target(ctx context.Context, tx *sql.Tx, a identity, ref api.Ob
 		if t.ID != ref.ID {
 			continue
 		}
-		switch s.catalog.byID[point].Policy {
-		case "ordinary":
-		case "test":
-			if !t.TriggerAllowed || t.Scope.Environment != "test" {
-				return zero, nil, ErrDenied
-			}
-		case "request", "approve", "execute":
-			if t.Scope.Environment != "production" || !t.TriggerAllowed || p.Reviews == nil || p.Reviews.RequiresLicense && !t.Licensed {
-				return zero, nil, ErrDenied
-			}
-		case "licensed":
-			if !t.TriggerAllowed || !t.Licensed {
-				return zero, nil, ErrDenied
-			}
-		default:
+		if !allowsTarget(s.catalog.byID[point].Policy, p, t) {
 			return zero, nil, ErrDenied
 		}
 		if sources := s.match(grants, t); len(sources) > 0 {

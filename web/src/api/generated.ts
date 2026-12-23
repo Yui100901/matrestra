@@ -204,6 +204,31 @@ export interface Operation {
   id: string;
   sources: Array<Source>;
 }
+export interface ObjectActions {
+  id: string;
+  scope: Scope;
+  revision: number;
+  module: string;
+  actions: Array<string>;
+  conditional: Array<string>;
+  sources: Array<Source>;
+}
+export interface Capabilities {
+  memberId: string;
+  revision: number;
+  permissions: Array<string>;
+  objects: Array<ObjectActions>;
+}
+export interface PermissionQuery {
+  memberId: string;
+  target?: ObjectRef | null;
+}
+export interface PermissionTarget {
+  id: string;
+  scope: Scope;
+  revision: number;
+  module: string;
+}
 export interface GrantGroup {
   id: string;
   revision: number;
@@ -259,12 +284,23 @@ export interface Limit {
   revoked: boolean;
 }
 export interface Authorization {
+  targets: Array<PermissionTarget>;
   groups: Array<GrantGroup>;
   revision: number;
   permissions: Array<AvailablePermission>;
   roles: Array<Role>;
   bindings: Array<Binding>;
   limits: Array<Limit>;
+}
+export interface ChangeImpact {
+  added: Array<string>;
+  removed: Array<string>;
+  members: Array<string>;
+  affected: Array<string>;
+  remaining: Array<string>;
+  reviews: Array<ReviewRef>;
+  expiresAt: number;
+  token: string;
 }
 export interface RoleCreate {
   name: string;
@@ -282,6 +318,35 @@ export interface RoleUpdate {
   state: string;
   permissions: Array<string>;
 }
+export interface Grant {
+  memberId: string;
+  roleId: string;
+  roleRevision: number;
+  startsAt: number;
+  endsAt: number;
+  scopes: Array<Scope>;
+}
+export interface Withdrawal {
+  id: string;
+  revision: number;
+}
+export interface RoleChange {
+  revision: number;
+  create?: RoleCreate | null;
+  copy?: RoleCopy | null;
+  update?: RoleUpdate | null;
+  grant?: Grant | null;
+  withdraw?: Withdrawal | null;
+}
+export interface ChangeReceipt {
+  roleId: string;
+  bindingId: string;
+}
+export interface ConfirmChange {
+  change: RoleChange;
+  expiresAt: number;
+  token: string;
+}
 export interface GroupCreate {
   name: string;
   roleId: string;
@@ -297,18 +362,6 @@ export interface GroupUpdate {
   roleRevision: number;
   memberIds: Array<string>;
   scopes: Array<Scope>;
-}
-export interface Grant {
-  memberId: string;
-  roleId: string;
-  roleRevision: number;
-  startsAt: number;
-  endsAt: number;
-  scopes: Array<Scope>;
-}
-export interface Withdrawal {
-  id: string;
-  revision: number;
 }
 export interface Delegate {
   memberId: string;
@@ -354,7 +407,11 @@ export interface Requests {
   executeReview: ReviewRef;
   deploy: ObjectRef;
   operate: ObjectRef;
+  capabilities: undefined;
+  effectivePermissions: PermissionQuery;
   authorization: undefined;
+  previewChange: RoleChange;
+  applyChange: ConfirmChange;
   createRole: RoleCreate;
   copyRole: RoleCopy;
   updateRole: RoleUpdate;
@@ -394,7 +451,11 @@ export interface Responses {
   executeReview: Review;
   deploy: Operation;
   operate: Operation;
+  capabilities: Capabilities;
+  effectivePermissions: Array<Capabilities>;
   authorization: Authorization;
+  previewChange: ChangeImpact;
+  applyChange: ChangeReceipt;
   createRole: Role;
   copyRole: Role;
   updateRole: Role;
@@ -434,7 +495,11 @@ export const endpoints = {
   executeReview: { method: "POST", path: "/api/v1/objects/reviews/execute" }, // Review
   deploy: { method: "POST", path: "/api/v1/objects/deploy" }, // Operation
   operate: { method: "POST", path: "/api/v1/objects/operate" }, // Operation
+  capabilities: { method: "GET", path: "/api/v1/me/capabilities" }, // Capabilities
+  effectivePermissions: { method: "POST", path: "/api/v1/iam/effective-permissions/preview" }, // Array<Capabilities>
   authorization: { method: "GET", path: "/api/v1/iam/authorization" }, // Authorization
+  previewChange: { method: "POST", path: "/api/v1/iam/changes/preview" }, // ChangeImpact
+  applyChange: { method: "POST", path: "/api/v1/iam/changes/apply" }, // ChangeReceipt
   createRole: { method: "POST", path: "/api/v1/iam/roles" }, // Role
   copyRole: { method: "POST", path: "/api/v1/iam/roles/copy" }, // Role
   updateRole: { method: "POST", path: "/api/v1/iam/roles/update" }, // Role
