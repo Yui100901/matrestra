@@ -31,6 +31,9 @@ type Client struct {
 	now                   func() time.Time
 	session               string
 	generation, idleUntil int64
+	grace, offline        bool
+	lastClock             int64
+	windows               map[string]graceWindow
 }
 
 type Rejection struct{ Code device.Code }
@@ -57,7 +60,11 @@ func (c *Client) PublicKey() string {
 }
 func (c *Client) Identity() Identity     { c.mu.Lock(); defer c.mu.Unlock(); return c.identity }
 func (c *Client) SessionDeadline() int64 { c.mu.Lock(); defer c.mu.Unlock(); return c.idleUntil }
-func (c *Client) clear()                 { c.session = ""; c.generation = 0; c.idleUntil = 0 }
+func (c *Client) clear() {
+	c.session = ""
+	c.generation, c.idleUntil = 0, 0
+	c.forget()
+}
 
 func (c *Client) call(ctx context.Context, kid, op string, body any, generation int64, session string) (device.Response, error) {
 	q := device.NewRequest(c.now(), op, c.identity.Capability, c.identity.KeyVersion)
@@ -99,6 +106,7 @@ func (c *Client) call(ctx context.Context, kid, op string, body any, generation 
 func (c *Client) Enroll(ctx context.Context, input device.Enrollment) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.forget()
 	kid, err := device.KeyID(input.Code)
 	if err != nil {
 		return "", err
@@ -160,7 +168,34 @@ func (c *Client) Invoke(ctx context.Context, op string, in, out any) error {
 func (c *Client) invoke(ctx context.Context, op string, in, out any) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.session == "" || c.now().UnixMilli() >= c.idleUntil {
+	// Only the typed heartbeat may grant local capability. A generic
+	// activation or heartbeat can replace the caller's current grant.
+	if op == "activate" || op == "heartbeat" {
+		c.forget()
+	}
+	return c.invokeLocked(ctx, op, in, out)
+}
+
+func (c *Client) invokeLocked(ctx context.Context, op string, in, out any) (result error) {
+	defer func() {
+		c.observe(c.now())
+		if ctx.Err() == nil && errors.Is(result, context.DeadlineExceeded) {
+			// The SDK's own request limit elapsed, not a caller cancellation.
+			result = ErrTransport
+		}
+		switch {
+		case ctx.Err() == nil && errors.Is(result, ErrTransport):
+			c.offline = true
+		case result != nil || c.offline:
+			// A rejection fails closed. Recovery ends all old allowances,
+			// even when the first successful message was a session renewal.
+			c.forget()
+		}
+	}()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if c.session == "" || c.observe(c.now()) >= c.idleUntil {
 		c.clear()
 		return ErrSession
 	}
