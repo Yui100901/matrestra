@@ -74,6 +74,13 @@ export interface LicenseQuery {
   offset: number;
   limit: number;
 }
+export interface LicenseBinding {
+  id: string;
+  installationId: string;
+  generation: number;
+  boundAt: number;
+  online: boolean;
+}
 export interface LicenseEvent {
   action: string;
   subject: string;
@@ -83,6 +90,7 @@ export interface LicenseEvent {
   durationSeconds: number;
 }
 export interface LicenseDetail {
+  bindings: Array<LicenseBinding>;
   license: License;
   events: Array<LicenseEvent>;
 }
@@ -91,13 +99,22 @@ export interface LicenseRef {
   productId: string;
 }
 export interface LicenseImpact {
+  affected: Array<string>;
+  overLimit: Array<string>;
   current: License | null;
   next: License | null;
   productRevision: number;
   asOf: number;
   repeated: boolean;
 }
+export interface LicenseLimits {
+  bindingLimit: number;
+  seatLimit: number;
+}
 export interface LicenseChange {
+  limits?: LicenseLimits | null;
+  bindingId?: string;
+  destination?: string;
   id: string;
   productId: string;
   requestId: string;

@@ -48,22 +48,39 @@ type LicensePage struct {
 	Total int       `json:"total"`
 	Items []License `json:"items"`
 }
+type LicenseLimits struct {
+	BindingLimit int `json:"bindingLimit"`
+	SeatLimit    int `json:"seatLimit"`
+}
+type LicenseBinding struct {
+	ID             string `json:"id"`
+	InstallationID string `json:"installationId"`
+	Generation     int64  `json:"generation"`
+	BoundAt        int64  `json:"boundAt"`
+	Online         bool   `json:"online"`
+}
 type LicenseDetail struct {
-	License License        `json:"license"`
-	Events  []LicenseEvent `json:"events"`
+	Bindings []LicenseBinding `json:"bindings"`
+	License  License          `json:"license"`
+	Events   []LicenseEvent   `json:"events"`
 }
 type LicenseChange struct {
-	ID        string        `json:"id"`
-	ProductID string        `json:"productId"`
-	RequestID string        `json:"requestId"`
-	Revision  int64         `json:"revision"`
-	Action    string        `json:"action"`
-	Count     int           `json:"count,omitempty"`
-	Terms     *LicenseTerms `json:"terms,omitempty"`
-	Seconds   int64         `json:"seconds,omitempty"`
-	Before    int64         `json:"before,omitempty"`
+	Limits      *LicenseLimits `json:"limits,omitempty"`
+	BindingID   string         `json:"bindingId,omitempty"`
+	Destination string         `json:"destination,omitempty"`
+	ID          string         `json:"id"`
+	ProductID   string         `json:"productId"`
+	RequestID   string         `json:"requestId"`
+	Revision    int64          `json:"revision"`
+	Action      string         `json:"action"`
+	Count       int            `json:"count,omitempty"`
+	Terms       *LicenseTerms  `json:"terms,omitempty"`
+	Seconds     int64          `json:"seconds,omitempty"`
+	Before      int64          `json:"before,omitempty"`
 }
 type LicenseImpact struct {
+	Affected        []string `json:"affected"`
+	OverLimit       []string `json:"overLimit"`
 	Current         *License `json:"current"`
 	Next            *License `json:"next"`
 	ProductRevision int64    `json:"productRevision"`

@@ -122,6 +122,22 @@ func Change(v api.License, c api.LicenseChange, now int64) (api.License, bool) {
 					v.ExpiresAt = max(now, v.ExpiresAt-c.Seconds*1000)
 				}
 			}
+		case "unbind":
+			if v.State != "active" && v.State != "expired" {
+				return v, false
+			}
+		case "transfer":
+			if !Active(v, now) {
+				return v, false
+			}
+		case "limits":
+			if c.Limits == nil || v.State == "revoked" || v.State == "banned" || c.Limits.BindingLimit < 0 || c.Limits.SeatLimit < 0 ||
+				c.Limits.BindingLimit > 2147483647 || c.Limits.SeatLimit > 2147483647 ||
+				c.Limits.BindingLimit == v.Terms.BindingLimit && c.Limits.SeatLimit == v.Terms.SeatLimit {
+				return v, false
+			}
+			v.Terms.BindingLimit = c.Limits.BindingLimit
+			v.Terms.SeatLimit = c.Limits.SeatLimit
 		case "revoke":
 			if v.State == "revoked" || v.State == "banned" {
 				return v, false
