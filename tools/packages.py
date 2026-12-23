@@ -55,8 +55,11 @@ def check(package, tag, expected, archive=None):
                 "implementation": any(dep.endswith("/internal/modules/" + module) for dep in linked),
                 "page": page in image,
                 **{"table/" + table: table in tables for table in owned},
-                "version table": ("goose_" + module) in tables,
             }
+            # Stateless transports have no schema or migration history.
+            versioned = any((folder / "migrations").glob("*.sql"))
+            if (("goose_" + module) in tables) != (present and versioned):
+                raise RuntimeError(f"{package}/{module}: unexpected version table")
             if module == "notes":
                 checks["object operations"] = "sample_actions" in tables
                 checks["approval records"] = "sample_reviews" in tables
@@ -77,8 +80,8 @@ if __name__ == "__main__":
         check("directory", "directory", ["platform", "iam", "catalog"], saved)
         check("inventory", "inventory", ["platform", "iam", "catalog", "nodes"], saved)
         check_retention(saved / "inventory", saved / "directory")
-    check("license", "license", ["platform", "iam", "catalog", "nodes", "identity", "products", "licenses"])
-    check("resources", "resources", ["platform", "iam", "catalog", "nodes", "identity", "vault"])
+    check("license", "license", ["platform", "iam", "catalog", "nodes", "identity", "https", "products", "licenses"])
+    check("resources", "resources", ["platform", "iam", "catalog", "nodes", "identity", "https", "vault"])
     slim = check("notes", "lab_notes", ["platform", "iam", "notes"])
     full = check("full", "lab_full", ["platform", "iam", "notes", "reports"])
     if not slim or slim != full:
