@@ -1,0 +1,6 @@
+{
+  "id": "iam",
+  "requires": ["platform"],
+  "provides": ["identity", "authorize"],
+  "tables": []
+}

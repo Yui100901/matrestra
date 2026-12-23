@@ -1,0 +1,13 @@
+/out/
+/data/
+/.env
+*.local.json
+*.sqlite*
+*.test
+*.exe
+coverage.*
+__pycache__/
+node_modules/
+web/dist/
+web/test-results/
+*.tsbuildinfo

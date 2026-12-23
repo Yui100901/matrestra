@@ -1,0 +1,8 @@
+{
+  "id": "platform",
+  "requires": [],
+  "provides": ["health", "lifecycle"],
+  "tables": [],
+  "ports": ["http"],
+  "settings": ["data", "listen"]
+}

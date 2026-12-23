@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Run from the repository root. All executable artifacts are disposable.
+set -euo pipefail
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+python3 -B -m unittest discover -s tools
+go mod verify
+go generate ./api
+git diff --exit-code HEAD -- web/src/api/generated.ts
+test -z "$(gofmt -l cmd internal tools api protocol)"
+export CGO_ENABLED=0
+go vet ./...
+go test -count=1 ./...
+GOOS=linux GOARCH=amd64 go build -trimpath -o "$tmp/matrestra" ./cmd/matrestra
+GOOS=windows GOARCH=amd64 go build -trimpath -o "$tmp/matrestra.exe" ./cmd/matrestra
+if [[ "$(go env GOHOSTOS)/$(go env GOHOSTARCH)" == linux/amd64 ]]; then
+  python3 tools/smoke.py "$tmp/matrestra"
+fi
