@@ -128,6 +128,10 @@ func ExpireRestored(ctx context.Context, tx *sql.Tx) error {
 	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions"); err != nil {
 		return err
 	}
+	// A recent snapshot can predate the consumption of the current code.
+	if _, err := tx.ExecContext(ctx, "UPDATE iam_authenticators SET last_step=max(last_step,?)", time.Now().Unix()/30); err != nil {
+		return err
+	}
 	_, err := tx.ExecContext(ctx, "UPDATE iam_setup SET token_hash=NULL,valid_until=0 WHERE singleton=1")
 	return err
 }

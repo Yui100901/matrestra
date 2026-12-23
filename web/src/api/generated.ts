@@ -89,6 +89,7 @@ export interface Ticket {
   expiresAt: number;
 }
 export interface Proof {
+  code?: string;
   password: string;
 }
 export interface VaultReview {
@@ -405,6 +406,16 @@ export interface RoleChange {
   grant?: Grant | null;
   withdraw?: Withdrawal | null;
 }
+export interface Authenticator {
+  enabled: boolean;
+}
+export interface Enrollment {
+  secret: string;
+  expiresAt: number;
+}
+export interface ActivateAuthenticator {
+  code: string;
+}
 export interface CancelTicket {
   token: string;
 }
@@ -488,6 +499,11 @@ export interface Requests {
   effectivePermissions: PermissionQuery;
   authorization: undefined;
   previewChange: RoleChange;
+  authenticator: undefined;
+  beginAuthenticator: Proof;
+  enableAuthenticator: ActivateAuthenticator;
+  cancelAuthenticator: Done;
+  disableAuthenticator: Proof;
   cancelConfirmation: CancelTicket;
   applyChange: ConfirmChange;
   createRole: RoleCreate;
@@ -540,6 +556,11 @@ export interface Responses {
   effectivePermissions: Array<Capabilities>;
   authorization: Authorization;
   previewChange: ChangeImpact;
+  authenticator: Authenticator;
+  beginAuthenticator: Enrollment;
+  enableAuthenticator: Done;
+  cancelAuthenticator: Done;
+  disableAuthenticator: Done;
   cancelConfirmation: Done;
   applyChange: ChangeReceipt;
   createRole: Role;
@@ -592,6 +613,11 @@ export const endpoints = {
   effectivePermissions: { method: "POST", path: "/api/v1/iam/effective-permissions/preview" }, // Array<Capabilities>
   authorization: { method: "GET", path: "/api/v1/iam/authorization" }, // Authorization
   previewChange: { method: "POST", path: "/api/v1/iam/changes/preview" }, // ChangeImpact
+  authenticator: { method: "GET", path: "/api/v1/me/authenticator" }, // Authenticator
+  beginAuthenticator: { method: "POST", path: "/api/v1/me/authenticator/begin" }, // Enrollment
+  enableAuthenticator: { method: "POST", path: "/api/v1/me/authenticator/enable" }, // Done
+  cancelAuthenticator: { method: "POST", path: "/api/v1/me/authenticator/cancel" }, // Done
+  disableAuthenticator: { method: "POST", path: "/api/v1/me/authenticator/disable" }, // Done
   cancelConfirmation: { method: "POST", path: "/api/v1/me/confirmations/cancel" }, // Done
   applyChange: { method: "POST", path: "/api/v1/iam/changes/apply" }, // ChangeReceipt
   createRole: { method: "POST", path: "/api/v1/iam/roles" }, // Role

@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"crypto/cipher"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -39,11 +40,12 @@ const (
 )
 
 type Service struct {
-	impactKey []byte
-	catalog   catalog
-	objects   map[string]module.ObjectProvider
-	bus       *work.Bus
-	hashing   chan struct{}
+	authenticator cipher.AEAD
+	impactKey     []byte
+	catalog       catalog
+	objects       map[string]module.ObjectProvider
+	bus           *work.Bus
+	hashing       chan struct{}
 }
 
 // Limit memory consumed by password verification independently of the DB
