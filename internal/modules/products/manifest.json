@@ -1,0 +1,24 @@
+{
+  "id": "products",
+  "requires": [
+    "identity",
+    "nodes",
+    "catalog"
+  ],
+  "provides": [
+    "software_products",
+    "installations"
+  ],
+  "tables": [
+    "product_registry",
+    "product_releases",
+    "product_installations"
+  ],
+  "permissions": [
+    {"id":"products.create","label":"新建产品","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"products.read","label":"查看产品和版本","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":["license_operator"],"requires":[]},
+    {"id":"products.publish","label":"发布、定时和停用版本","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["products.read"]},
+    {"id":"products.policy","label":"设置产品功能和最低版本","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["products.read"]},
+    {"id":"products.install","label":"登记和调整软件安装","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["products.read"]}
+  ]
+}
