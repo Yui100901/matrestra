@@ -1,0 +1,157 @@
+package app
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/iam/domain"
+	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/module"
+)
+
+var _ access.Authority = (*Service)(nil)
+
+func (s *Service) Check(ctx context.Context, tx *sql.Tx, point string) error {
+	a, err := s.current(ctx, tx)
+	if err != nil {
+		return err
+	}
+	return s.authorize(ctx, tx, a, point)
+}
+
+func (a identity) subject() access.Subject {
+	return access.Subject{Space: a.space.ID, Member: a.member.ID, Principal: a.principal}
+}
+
+func (s *Service) Run(ctx context.Context, action, permission string, do access.Command) error {
+	return s.run(ctx, action, permission, func(ctx context.Context, tx *sql.Tx, a identity) error { return do(ctx, tx, a.subject()) })
+}
+
+// The owning service resolves concrete object scope. Only ordinary resource
+// permissions are eligible; approvals and licensed actions have their own gates.
+func (s *Service) Demand(ctx context.Context, tx *sql.Tx, point string, target api.Scope) error {
+	a, err := s.current(ctx, tx)
+	if err != nil {
+		return err
+	}
+	p := s.catalog.byID[point]
+	if !domain.Valid(target, false) || p.Policy != "ordinary" || p.Scope != "object" {
+		return ErrDenied
+	}
+	grants, err := s.grantsForObject(ctx, tx, a, point)
+	if err != nil {
+		return err
+	}
+	if len(s.match(grants, module.Target{Object: api.Object{Scope: target}})) == 0 {
+		return ErrDenied
+	}
+	return nil
+}
+
+func (s *Service) commandMAC(a identity, action string, command any) ([]byte, error) {
+	h := hmac.New(sha256.New, s.impactKey)
+	if err := json.NewEncoder(h).Encode([]any{"sensitive-v1", a.version(), a.subject(), action, command}); err != nil {
+		return nil, err
+	}
+	return h.Sum(nil), nil
+}
+
+// Confirm verifies the password outside the writer. The original session,
+// authority and typed command are checked again under the single writer.
+func (s *Service) Confirm(ctx context.Context, proof api.Proof, action, permission string, inspect access.Inspect) (api.Ticket, error) {
+	var out api.Ticket
+	if action == "" || inspect == nil {
+		return out, ErrInvalid
+	}
+	if err := s.Verify(ctx, proof.Password); err != nil {
+		return out, err
+	}
+	err := s.run(ctx, "confirmation.issue", permission, func(ctx context.Context, tx *sql.Tx, a identity) error {
+		body, err := inspect(ctx, tx, a.subject())
+		if err != nil {
+			return err
+		}
+		mac, err := s.commandMAC(a, action, body)
+		if err != nil {
+			return err
+		}
+		now := s.bus.Now()
+		if _, err := tx.ExecContext(ctx, "DELETE FROM iam_confirmations WHERE expires_at<=?", now.UnixMilli()); err != nil {
+			return err
+		}
+		var count int
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM iam_confirmations WHERE session_id=?", a.session).Scan(&count); err != nil {
+			return err
+		}
+		if count >= 16 {
+			return ErrLimit
+		}
+		out = api.Ticket{Token: rand.Text(), ExpiresAt: min(a.expiry, now.Add(2*time.Minute).UnixMilli())}
+		key := sha256.Sum256([]byte(out.Token))
+		if _, err := tx.ExecContext(ctx, "INSERT INTO iam_confirmations VALUES(?,?,?,?,?,?)", key[:], a.session, action, permission, mac, out.ExpiresAt); err != nil {
+			return err
+		}
+		return s.bus.Audit(ctx, tx, a.trace(action), "confirmation.issue", "ok")
+	})
+	if err != nil {
+		return api.Ticket{}, err
+	}
+	return out, nil
+}
+
+func (s *Service) Consume(ctx context.Context, tx *sql.Tx, token, action string, command any) error {
+	if token == "" || len(token) > 128 {
+		return ErrDenied
+	}
+	a, err := s.current(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if a.mustChange {
+		return ErrDenied
+	}
+	mac, err := s.commandMAC(a, action, command)
+	if err != nil {
+		return err
+	}
+	var stored []byte
+	var point string
+	key := sha256.Sum256([]byte(token))
+	err = tx.QueryRowContext(ctx, `SELECT command_mac,permission FROM iam_confirmations
+ WHERE token_hash=? AND session_id=? AND operation=? AND expires_at>?`, key[:], a.session, action, s.bus.Now().UnixMilli()).Scan(&stored, &point)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrDenied
+	}
+	if err != nil {
+		return err
+	}
+	if point != "" {
+		if err := s.authorize(ctx, tx, a, point); err != nil {
+			return err
+		}
+	}
+	if !hmac.Equal(mac, stored) {
+		return ErrConflict
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM iam_confirmations WHERE token_hash=?", key[:]); err != nil {
+		return err
+	}
+	return s.bus.Audit(ctx, tx, a.trace(action), "confirmation.consume", "ok")
+}
+
+func (s *Service) CancelConfirmation(ctx context.Context, in api.CancelTicket) error {
+	return s.run(ctx, "confirmation.cancel", "", func(ctx context.Context, tx *sql.Tx, a identity) error {
+		key := sha256.Sum256([]byte(in.Token))
+		if _, err := tx.ExecContext(ctx, "DELETE FROM iam_confirmations WHERE session_id=? AND token_hash=?", a.session, key[:]); err != nil {
+			return err
+		}
+		return s.bus.Audit(ctx, tx, a.trace("iam"), "confirmation.cancel", "ok")
+	})
+}
