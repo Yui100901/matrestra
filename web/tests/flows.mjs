@@ -59,7 +59,7 @@ async function licenses(page, url) {
   console.log('Filtered 2,000 rows to the last item in', Math.round(performance.now() - start), 'ms')
   await search.fill('LAB-LIC-10001')
   await text(page, 'LAB-LIC-10001').waitFor()
-  await button(page, '续期').click()
+  await button(page, '续期').tap()
   const dialog = page.getByRole('dialog')
   await text(dialog, '2026-09-18').waitFor()
   const date = dialog.locator('#until')
@@ -70,18 +70,18 @@ async function licenses(page, url) {
     assert.ok(await submit.isDisabled())
   }
   await date.fill('2027-04-11')
-  await submit.click()
+  await submit.tap()
   await text(dialog, '修订已变化，本次未续期，请核对后重试').waitFor()
   assert.equal(await date.inputValue(), '2027-04-11')
   await text(page.locator('tbody'), '2026-09-18').waitFor()
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
-  await submit.click()
+  await submit.tap()
   await dialog.waitFor({ state: 'hidden' })
   await text(page.locator('tbody'), '2027-04-11').waitFor()
   await text(page.locator('tbody'), '有效').waitFor()
-  await button(page, '续期').click()
+  await button(page, '续期').tap()
   await text(dialog, '2027-04-11').waitFor()
-  await button(dialog, '取消').click()
+  await button(dialog, '取消').tap()
 }
 
 async function graph(page, url) {
@@ -110,7 +110,19 @@ export async function flows(page, url) {
   await page.setViewportSize({ width: 320, height: 740 })
   await roles(page, url)
   console.log('U1 keyboard grant, scope cascade, stale revision and focus passed')
-  await licenses(page, url)
+  const touch = await page.context().browser().newPage({
+    hasTouch: true, viewport: { width: 320, height: 740 }, reducedMotion: 'reduce',
+  })
+  try {
+    const errors = []
+    touch.on('pageerror', error => errors.push(error.message))
+    touch.on('response', response => { if (response.status() >= 400) errors.push(response.status()) })
+    await licenses(touch, url)
+    assert.ok(await touch.evaluate(() => navigator.maxTouchPoints > 0))
+    assert.deepEqual(errors, [])
+  } finally {
+    await touch.close()
+  }
   console.log('U2 touch renewal, invalid dates and revision conflict passed')
   await page.setViewportSize({ width: 1280, height: 820 })
   await graph(page, url)
