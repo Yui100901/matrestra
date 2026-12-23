@@ -189,8 +189,8 @@ func (s *Service) describeChange(ctx context.Context, tx *sql.Tx, a identity, c 
 			out.Affected = append(out.Affected, b.ID)
 		}
 	}
-	out.Members = slices.Sorted(maps.Keys(members))
-	if len(out.Members) > 0 {
+	if len(members) > 0 {
+		out.Members = slices.Sorted(maps.Keys(members))
 		if err := s.authorize(ctx, tx, a, "iam.bindings"); err != nil {
 			return out, err
 		}
