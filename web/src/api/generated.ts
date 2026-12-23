@@ -41,6 +41,76 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface Credential {
+  id: string;
+  name: string;
+  purpose: string;
+  version: number;
+  revision: number;
+  state: string;
+}
+export interface Recipient {
+  id: string;
+  displayName: string;
+  revision: number;
+}
+export interface VaultReference {
+  referenceId: string;
+  purpose: string;
+  version: number;
+  kind: string;
+  target: string;
+  credentialId: string;
+  memberId: string;
+  state: string;
+}
+export interface VaultVersion {
+  version: number;
+  createdAt: number;
+}
+export interface VaultImpact {
+  credential: Credential;
+  consumers: Array<VaultReference>;
+  versions: Array<VaultVersion>;
+}
+export interface VaultChange {
+  action: string;
+  id: string;
+  revision: number;
+  name: string;
+  purpose: string;
+  kind: string;
+  target: string;
+  memberId: string;
+  referenceId: string;
+}
+export interface Ticket {
+  token: string;
+  expiresAt: number;
+}
+export interface Proof {
+  password: string;
+}
+export interface VaultReview {
+  change: VaultChange;
+  value: string;
+  proof: Proof;
+}
+export interface VaultApply {
+  change: VaultChange;
+  value: string;
+  token: string;
+}
+export interface Done {
+  ok: boolean;
+}
+export interface VaultUse {
+  referenceId: string;
+  purpose: string;
+  version: number;
+  kind: string;
+  target: string;
+}
 export interface Health {
   status: string;
 }
@@ -79,9 +149,6 @@ export interface SetupStatus {
   initialized: boolean;
   ready: boolean;
   choices: Array<string>;
-}
-export interface Done {
-  ok: boolean;
 }
 export interface Bootstrap {
   code: string;
@@ -385,6 +452,13 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  vaultList: undefined;
+  vaultUsers: undefined;
+  vaultPreview: VaultChange;
+  vaultReview: VaultReview;
+  vaultApply: VaultApply;
+  vaultReferences: undefined;
+  vaultProbe: VaultUse;
   health: undefined;
   ready: undefined;
   modules: undefined;
@@ -430,6 +504,13 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  vaultList: Array<Credential>;
+  vaultUsers: Array<Recipient>;
+  vaultPreview: VaultImpact;
+  vaultReview: Ticket;
+  vaultApply: Credential;
+  vaultReferences: Array<VaultReference>;
+  vaultProbe: Done;
   health: Health;
   ready: Health;
   modules: Array<ModuleStatus>;
@@ -475,6 +556,13 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  vaultList: { method: "GET", path: "/api/v1/vault" }, // Array<Credential>
+  vaultUsers: { method: "GET", path: "/api/v1/vault/recipients" }, // Array<Recipient>
+  vaultPreview: { method: "POST", path: "/api/v1/vault/preview" }, // VaultImpact
+  vaultReview: { method: "POST", path: "/api/v1/vault/review" }, // Ticket
+  vaultApply: { method: "POST", path: "/api/v1/vault/apply" }, // Credential
+  vaultReferences: { method: "GET", path: "/api/v1/vault/references" }, // Array<VaultReference>
+  vaultProbe: { method: "POST", path: "/api/v1/vault/probe" }, // Done
   health: { method: "GET", path: "/healthz" }, // Health
   ready: { method: "GET", path: "/readyz" }, // Health
   modules: { method: "GET", path: "/api/v1/modules" }, // Array<ModuleStatus>

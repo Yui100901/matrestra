@@ -24,6 +24,7 @@ var (
 
 type Subject struct {
 	Space, Member, Principal string
+	MemberRevision           int64
 }
 
 type Command func(context.Context, *sql.Tx, Subject) error
@@ -34,6 +35,7 @@ type Inspect func(context.Context, *sql.Tx, Subject) (any, error)
 
 type Authority interface {
 	Run(ctx context.Context, action, permission string, do Command) error
+	Holders(ctx context.Context, tx *sql.Tx, point string) ([]api.Recipient, error)
 	Check(ctx context.Context, tx *sql.Tx, point string) error
 	Demand(ctx context.Context, tx *sql.Tx, point string, target api.Scope) error
 	Confirm(ctx context.Context, proof api.Proof, action, permission string, inspect Inspect) (api.Ticket, error)
