@@ -1,0 +1,159 @@
+import { useEffect, useState } from 'react'
+import { Alert, Button, Checkbox, Input, InputNumber, Modal, Select } from 'antd'
+import type { Device, DeviceChange, DeviceImpact, DeviceResult } from '../../api/generated'
+import { useAction } from '../../patterns/useAction'
+import { useDraft } from '../../patterns/useDraft'
+import { useRead } from '../../patterns/useRead'
+import { Details } from '../../patterns/Review'
+import Sensitive from '../../patterns/Sensitive'
+import { LoadState, PageHeader, Panel, Status } from '../../ui'
+import type { Context } from '../account/Workspace'
+import { options } from '../inventory/labels'
+import s from '../../patterns/Fields.module.css'
+
+const states: Record<string, string> = {
+  new: '未登记', invited: '待设备证明', pending: '待人工准入', active: '已准入',
+  revoked: '已撤销', banned: '已封禁', paused: '恢复后暂停',
+}
+const actions: Record<string, string> = {
+  enroll: '签发注册码', approve: '批准准入', rotate: '轮换密钥', offline: '强制下线',
+  revoke: '撤销身份', ban: '封禁设备', unban: '解除封禁',
+}
+const reasons: Record<string, string> = {
+  ...actions, proof: '已验证私钥持有', connect: '设备认证', disconnect: '设备断开', restore: '备份恢复',
+}
+const warnings: Record<string, string> = {
+  enroll: '新码仅显示一次。已有注册码将立即失效，重新登记需使用新密钥。',
+  approve: '只批准已核对的固定节点和公钥。签发人不能自行批准。',
+  rotate: '旧密钥和会话立即失效。设备需使用新私钥和新码完成持有证明。',
+  offline: '旧会话将失效。设备可使用当前密钥重新认证。',
+  revoke: '终止所有当前连接，重新接入需要新密钥和注册码。',
+  ban: '关闭连接并阻止重新登记，即使旧设备持有密钥也不能重连。',
+  unban: '解封后身份保持撤销，须另行登记。',
+}
+
+type Draft = { device: Device; change: DeviceChange }
+type Plan = { change: DeviceChange; impact: DeviceImpact }
+const date = (t: number) => t ? new Date(t).toLocaleString('zh-CN') : '—'
+function possible(state: string) {
+  if (state === 'banned') return ['unban']
+  if (state === 'new' || state === 'revoked') return ['enroll']
+  return [...(state === 'active' ? ['rotate', 'offline'] : ['enroll']),
+    ...(state === 'pending' ? ['approve'] : []), 'revoke', 'ban']
+}
+
+function Receipt({ result, space, close }: { result: DeviceResult; space: string; close: () => void }) {
+  const v = result.device
+  useEffect(() => {
+    const timer = window.setTimeout(close, Math.max(0, v.expiresAt - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [v.expiresAt, close])
+  return <Modal open title="一次性注册码" closable={false} keyboard={false} mask={{ closable: false }}
+    footer={<Button type="primary" onClick={close}>已保存并关闭</Button>}>
+    <div className={s.stack}>
+      <Alert type="warning" showIcon title="仅本次显示。请通过安全渠道交付给持有对应私钥的设备。" />
+      <code className={s.note} aria-label="注册码内容">{result.code}</code>
+      <Details values={[['空间标识', space], ['节点', v.node.name], ['类型标识', v.node.typeId], ['能力版本', String(v.node.version)],
+        ['密钥版本', String(v.keyVersion)], ['准入', v.manual ? '设备证明后人工批准' : '证明后自动准入'], ['有效至', date(v.expiresAt)]]} />
+    </div>
+  </Modal>
+}
+
+export default function Devices({ client, account }: Context) {
+  const list = useRead(client, 'deviceList')
+  const caps = useRead(client, 'capabilities')
+  const [keyword, search] = useState('')
+  const [filter, select] = useState('')
+  const [detail, show] = useState('')
+  const [draft, edit] = useState<Draft>()
+  const [plan, review] = useState<Plan>()
+  const [receipt, reveal] = useState<DeviceResult>()
+  const [notice, announce] = useState('')
+  const [now, tick] = useState(Date.now)
+  const { run, busy, error, clear } = useAction()
+  useDraft(!!draft || !!receipt)
+  useEffect(() => {
+    const id = window.setInterval(() => tick(Date.now()), 1000)
+    return () => window.clearInterval(id)
+  }, [])
+  const rights = new Map(caps.data?.objects.filter(o => o.module === 'identity').map(o => [o.id, o.actions]))
+  const visible = list.data?.filter(v => (!filter || v.state === filter) &&
+    [v.node.name, v.node.id, v.id].join(' ').toLowerCase().includes(keyword.trim().toLowerCase()))
+  async function refresh() {
+    clear()
+    await Promise.all([list.reload(), caps.reload()])
+    tick(Date.now())
+  }
+  function preview(change: DeviceChange) {
+    void run(async () => review({ change, impact: await client.call('devicePreview', change) }))
+  }
+  function start(device: Device, action: string) {
+    clear()
+    announce('')
+    const change = { nodeId: device.node.id, nodeRevision: device.node.revision, revision: device.revision,
+      action, publicKey: '', minutes: 0, manual: false }
+    if (action === 'enroll' || action === 'rotate') edit({ device, change: { ...change, minutes: 10 } })
+    else preview(change)
+  }
+  const c = draft?.change
+  return <div className={s.stack}>
+    <PageHeader title="设备接入" description="身份、当前连接和商业席位分别判断。登记后仍需设备认证。"
+      actions={!draft && <Button disabled={busy} onClick={() => void refresh()}>刷新状态</Button>} />
+    {notice && <Alert type="success" title={notice} showIcon />}
+    {(error || list.error || caps.error) && <Alert showIcon type="error" title={error || list.error || caps.error} />}
+    {draft && c ? <Panel title={actions[c.action] + ' · ' + draft.device.node.name}>
+      <div className={s.stack}>
+        <Details values={[['固定节点', c.nodeId], ['类型', draft.device.node.typeId], ['版本', String(draft.device.node.version)]]} />
+        <label className={s.field}>设备公钥<Input aria-label="设备公钥" value={c.publicKey} autoComplete="off"
+          placeholder="Ed25519 公钥，base64url 编码" maxLength={43} onChange={e => edit({ ...draft, change: { ...c, publicKey: e.target.value.trim() } })} /></label>
+        <div className={s.muted}>只填设备生成的 32 字节公钥，勿填写私钥。已使用的公钥不可复用。</div>
+        <div className={s.fields}>
+          <label className={s.field}>有效分钟<InputNumber aria-label="有效分钟" min={1} max={60} precision={0} value={c.minutes}
+            onChange={n => edit({ ...draft, change: { ...c, minutes: n ?? 0 } })} /></label>
+          <Checkbox checked={c.manual} onChange={e => edit({ ...draft, change: { ...c, manual: e.target.checked } })}>持有证明后由另一人批准</Checkbox>
+        </div>
+        <div className={s.actions}>
+          <Button type="primary" disabled={!/^[A-Za-z0-9_-]{43}$/.test(c.publicKey) || c.minutes < 1} loading={busy}
+            onClick={() => preview(c)}>预览接入影响</Button>
+          <Button disabled={busy} onClick={() => { clear(); edit(undefined) }}>取消</Button>
+        </div>
+      </div>
+    </Panel> : <Panel title="接入状态">
+      <div className={s.fields}>
+        <Input value={keyword} onChange={e => search(e.target.value)} allowClear aria-label="搜索设备" placeholder="节点名、节点或设备标识" />
+        <Select aria-label="身份状态" value={filter} options={[{ label: '全部身份', value: '' }, ...options(states)]} onChange={select} />
+      </div>
+      {!visible ? !list.error && <LoadState state="loading" /> : !visible.length ? <LoadState state="empty" /> :
+        visible.map(v => <div className={s.row} key={v.node.id}>
+          <div className={s.grow}><strong>{v.node.name}</strong><div className={s.code}>{v.node.id}</div></div>
+          <Status>{v.expiresAt && v.expiresAt <= now ? '登记已过期' : states[v.state]}</Status>
+          {v.online && v.idleUntil > now ? <Status tone="success">在线</Status> : <Status>离线</Status>}
+          <Button onClick={() => show(detail === v.node.id ? '' : v.node.id)}>{detail === v.node.id ? '收起详情' : '接入详情'}</Button>
+          {detail === v.node.id && <div className={s.stack} style={{ flexBasis: '100%' }}>
+            <Details values={[['设备标识', v.id || '未签发'], ['能力版本', String(v.node.version)], ['密钥版本', String(v.keyVersion)],
+              ['公钥指纹前缀', v.keyHint || '—'], ['会话代次', String(v.generation)], ['最近通信', date(v.lastSeen)],
+              ['空闲截止', date(v.idleUntil)], ['登记截止', date(v.expiresAt)], ['最近变更', reasons[v.reason] ?? '—']]} />
+            <div className={s.actions}>{possible(v.state).filter(op => rights.get(v.node.id)?.includes('identity.' + (op === 'unban' ? 'ban' : op))).map(op =>
+              <Button key={op} danger={['ban', 'revoke', 'offline'].includes(op)} disabled={busy || op === 'approve' && now >= v.expiresAt}
+                onClick={() => start(v, op)}>{actions[op]}</Button>)}</div>
+          </div>}
+        </div>)}
+    </Panel>}
+    {plan && <Sensitive client={client} title={actions[plan.change.action]!} danger={warnings[plan.change.action]!}
+      close={() => review(undefined)}
+      verify={proof => client.call('deviceReview', { change: plan.change, proof })}
+      submit={async token => {
+        const result = await client.call('deviceApply', { change: plan.change, token })
+        edit(undefined)
+        if (result.code) reveal(result)
+        announce('已执行' + actions[plan.change.action] + ' · ' + result.device.node.name)
+        await refresh()
+      }}>
+      <Details values={[['节点', plan.impact.current.node.name], ['固定标识', plan.change.nodeId],
+        ['状态', states[plan.impact.current.state] + ' → ' + states[plan.impact.state]],
+        ['公钥指纹前缀', plan.impact.keyHint], ['连接影响', plan.impact.dropsSession ? '当前会话失效' : '没有活动会话'],
+        ['登记期限', plan.change.minutes ? plan.change.minutes + ' 分钟' : '不适用']]} />
+    </Sensitive>}
+    {receipt && <Receipt result={receipt} space={account.space.id} close={() => reveal(undefined)} />}
+  </div>
+}

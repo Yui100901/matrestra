@@ -264,3 +264,48 @@ func TestDeviceReceiptIsAtomicWithEffect(t *testing.T) {
 	c.send(t, failed, device.Unsupported)
 	c.send(t, failed, device.Replayed)
 }
+
+// Shares the label, both host addresses, the type and a synthetic topic.
+// None of these routing facts can replace a verified key or session.
+func TestDeviceIdenticalRoutesAreNotIdentity(t *testing.T) {
+	h := deviceFixture(t)
+	ctx := t.Context()
+	a := h.issue(t, false)
+	a.enroll(t)
+	one := a.connect(t)
+	inv := nodeService(h.roleLab)
+	ty, err := inv.Version(h.manager, api.TypeRef{ID: h.node.TypeID, Version: h.node.Version})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := addNode(t, inv, h.manager, ty, h.node.Name)
+	peer := makeDeviceLab(t, h.roleLab, h.manager, other)
+	b := peer.issue(t, false)
+	b.enroll(t)
+	two := b.connect(t)
+	if one.DeviceID == two.DeviceID || one.Session == two.Session {
+		t.Fatal("identity collision")
+	}
+	// The signed key ID is only a hint. Even a known valid session for the
+	// target device requires the corresponding private key.
+	swapped := a
+	swapped.invite = b.invite
+	swapped.send(t, swapped.use(two, "renew"), device.Denied)
+	a.send(t, a.use(two, "renew"), device.Denied)
+	for _, client := range []struct {
+		d       simulatedDevice
+		session device.Response
+		node    string
+	}{{a, one, h.node.ID}, {b, two, other.ID}} {
+		q := client.d.use(client.session, "sample")
+		q.Body, _ = json.Marshal(map[string]string{"topic": "shared/room", "node": other.ID})
+		var actual string
+		response, err := h.device.Exchange(ctx, client.d.sign(t, q), func(_ context.Context, _ *sql.Tx, who contract.Subject, _ device.Request) (json.RawMessage, device.Code, error) {
+			actual = who.NodeID
+			return nil, device.Unsupported, nil
+		})
+		if err != nil || actual != client.node || response.Code != device.Unsupported {
+			t.Fatal("untrusted routing metadata", err)
+		}
+	}
+}

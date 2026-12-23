@@ -1,6 +1,6 @@
 # Matrestra
 
-Matrestra 的 P1 包含单机 Go 服务、SQLite 存储与恢复、模块启停、管理员控制台和按资源范围授权的接口。角色管理、分配和权限试算已接入真实服务。许可续期和执行图样板使用合成数据。真实业务模块的交付顺序见 [规划总览 #1](https://github.com/Yui100901/matrestra/issues/1)。
+Matrestra 是单机 Go 与 SQLite 服务，配套按模块裁剪的管理端。可按资源范围分配角色、试算授权、托管凭据、登记节点和独立验证设备身份。许可续期和执行图样板使用合成数据。交付顺序见 [规划总览 #1](https://github.com/Yui100901/matrestra/issues/1)。
 
 - [P1 验收结果和未测范围](docs/p1-verification.md)
 - [来源核查与迁移去向](docs/sources/README.md)
@@ -13,3 +13,6 @@ Matrestra 的 P1 包含单机 Go 服务、SQLite 存储与恢复、模块启停�
 - [控制台构建和浏览器验证](docs/web.md)
 - [首位管理员与会话管理](docs/identity.md)
 - [角色、范围、委派与独立审批](docs/roles.md)
+- [凭据、用途与轮换](docs/vault.md)
+- [资源目录、节点类型、分组与快照](docs/resources.md)
+- [独立设备接入与临时客户端](docs/devices.md)

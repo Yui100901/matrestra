@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict'
+import { generateKeyPairSync } from 'node:crypto'
+import { launch, withHost } from './runtime.mjs'
+import { api, apply, assign, bootstrap, button, check, enable, field, member, noOverflow, text, verify } from './live.mjs'
+
+const browser = await launch()
+try {
+  await withHost('dist-resources', async (url, code) => {
+    const admin = await browser.newPage()
+    const editor = await browser.newPage({ viewport: { width: 320, height: 850 } })
+    const viewer = await browser.newPage()
+    await bootstrap(admin, url, code)
+    await enable(admin, url, 'catalog', 'nodes', 'identity')
+    const writer = await member(admin, editor, url, 'registrar', '登记人员')
+    const reader = await member(admin, viewer, url, 'observer', '值班人员')
+    await assign(admin, url, writer.id, '接入管理', ['identity.read', 'identity.enroll', 'identity.ban', 'identity.revoke',
+      'nodes.types', 'nodes.define', 'nodes.create'])
+    await assign(admin, url, reader.id, '接入只读', ['identity.read'])
+    const definition = await api(editor, url, 'nodes/types/publish', {
+      definition: { name: '设备甲', kind: 'device', schema: { properties: [], events: [], actions: [] } },
+    })
+    const node = await api(editor, url, 'nodes/save', {
+      change: { action: 'create', name: '温控设备', typeId: definition.id, version: 1, endpoints: [] },
+    })
+    const errors = []
+    for (const page of [editor, viewer]) {
+      page.on('pageerror', e => errors.push(e.name))
+      await page.goto(url + '/console/devices')
+      await button(page, '接入详情').click()
+    }
+    assert.equal(await button(viewer, '签发注册码').count(), 0)
+    const pub = generateKeyPairSync('ed25519').publicKey.export({ format: 'jwk' }).x
+    const change = { nodeId: node.id, nodeRevision: 1, revision: 0, action: 'enroll', publicKey: pub, minutes: 10, manual: true }
+    await api(viewer, url, 'devices/preview', change, 403)
+    await button(editor, '签发注册码').click()
+    await field(editor, '设备公钥').fill(pub)
+    await check(editor, '持有证明后由另一人批准').check()
+    await noOverflow(editor)
+    await button(editor, '预览接入影响').click()
+    const dialog = await verify(editor, writer.password)
+    await button(dialog, '确认执行').click()
+    const receipt = editor.getByLabel('注册码内容')
+    await receipt.waitFor()
+    await noOverflow(editor)
+    const secret = await receipt.innerText()
+    assert.ok(secret.length >= 50, 'expected one-time credential')
+    await button(editor, '已保存并关闭').click()
+    await receipt.waitFor({ state: 'detached' })
+    await text(editor, '待设备证明').waitFor()
+    const after = await api(viewer, url, 'devices')
+    assert.equal(after[0].manual, true)
+    assert.equal(after[0].online, false)
+    assert.ok(!JSON.stringify(after).includes(secret))
+    for (const page of [editor, viewer]) {
+      const retained = await page.evaluate(() => JSON.stringify([location.href, localStorage, sessionStorage, document.documentElement.outerHTML]))
+      assert.ok(!retained.includes(secret) && !retained.includes(pub), 'credential retained')
+    }
+    await button(editor, '封禁设备').click()
+    await apply(editor, writer.password)
+    await text(editor, '已封禁').waitFor()
+    assert.equal(await button(editor, '签发注册码').count(), 0)
+    await button(editor, '解除封禁').click()
+    await apply(editor, writer.password)
+    await text(editor, '已撤销').waitFor()
+    await noOverflow(editor)
+    assert.deepEqual(errors, [])
+    console.log('Device admission, restricted viewer, single display, ban, unban and 320 px management passed')
+  }, run => run('setup-code'), 'resources')
+} finally {
+  await browser.close()
+}
