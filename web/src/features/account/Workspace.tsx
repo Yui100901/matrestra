@@ -15,6 +15,7 @@ const Modules = lazy(() => import('./Modules'))
 const Roles = lazy(() => import('../authorization/Roles'))
 const Grants = lazy(() => import('../authorization/Grants'))
 const Effective = lazy(() => import('../authorization/Effective'))
+const Audit = lazy(() => import('../authorization/Audit'))
 const Capabilities = lazy(() => import('../authorization/Capabilities'))
 const pages = [
   { id: 'security', label: '个人安全', icon: <SafetyOutlined />, permission: '', Page: Security },
@@ -23,6 +24,7 @@ const pages = [
   { id: 'roles', label: '角色管理', icon: <KeyOutlined />, permission: 'iam.roles', Page: Roles },
   { id: 'grants', label: '授权记录', icon: <AuditOutlined />, permission: 'iam.bindings', Page: Grants },
   { id: 'effective', label: '权限试算', icon: <SearchOutlined />, permission: 'iam.bindings', Page: Effective },
+  { id: 'audit', label: '空间审计', icon: <AuditOutlined />, permission: 'platform.audit', Page: Audit },
   { id: 'spaces', label: '空间管理', icon: <ApartmentOutlined />, permission: 'platform.spaces', Page: Spaces },
   { id: 'modules', label: '模块管理', icon: <AppstoreOutlined />, permission: 'platform.modules', Page: Modules },
   ...features,

@@ -4,7 +4,8 @@ import type { NodeChange, NodeDetail, NodeEndpoint, NodeImpact } from '../../api
 import { useAction } from '../../patterns/useAction'
 import { useRead } from '../../patterns/useRead'
 import { useDraft } from '../../patterns/useDraft'
-import { Details, Review } from '../../patterns/Review'
+import { Addresses, NodeProfile } from './NodeProfile'
+import { Review } from '../../patterns/Review'
 import Sensitive from '../../patterns/Sensitive'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
@@ -14,16 +15,6 @@ import s from '../../patterns/Fields.module.css'
 
 const blank: NodeChange = { action: 'create', id: '', revision: 0, name: '', typeId: '', version: 0, endpoints: [] }
 const endpoint = (): NodeEndpoint => ({ id: '', label: '', transport: 'https', host: '', port: 443, capabilities: [] })
-
-function Addresses({ endpoints }: { endpoints: NodeEndpoint[] }) {
-  if (!endpoints.length) return <span className={s.muted}>未配置端点</span>
-  return <>{endpoints.map((e, i) => <div className={s.row} key={e.id || i}>
-    <div className={s.grow}><strong>{e.label}</strong> · {e.transport.toUpperCase()} · {e.host} · 端口 {e.port}
-      {e.id && <div className={s.code}>{e.id}</div>}
-      {!!e.capabilities.length && <div>{e.capabilities.join('、')}</div>}
-    </div>
-  </div>)}</>
-}
 
 type Plan = { change: NodeChange; impact: NodeImpact }
 function Impact({ change: c, impact: v }: Plan) {
@@ -129,9 +120,7 @@ export default function Nodes({ client, account }: Context) {
       </Panel>
       {detail && <Panel title={detail.name}>
         <div className={s.stack}>
-          <Details values={[['固定标识', detail.id], ['类型标识', detail.typeId], ['类型版本', String(detail.version)]]} />
-          <Contract value={detail.schema} />
-          <Addresses endpoints={detail.endpoints} />
+          <NodeProfile detail={detail} />
           {manage && <div className={s.actions}>
             <Button type="primary" disabled={busy} onClick={() => begin({ action: 'update', id: detail.id, revision: detail.revision, name: detail.name,
               typeId: detail.typeId, version: detail.version, endpoints: detail.endpoints })}>编辑节点</Button>

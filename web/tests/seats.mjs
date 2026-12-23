@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { generateKeyPairSync } from 'node:crypto'
 import { launch, withHost } from './runtime.mjs'
-import { button, field, noOverflow, secret, text, verify } from './live.mjs'
+import { api, assign, button, field, member, noOverflow, secret, text, verify } from './live.mjs'
 import { center } from './center-fixture.mjs'
 import { envelope, exchange } from './device-wire.mjs'
 
@@ -81,6 +81,32 @@ try {
     await text(row(c), '占位中').waitFor()
     await noOverflow(page)
     assert.equal((await fixture.detail(key.id)).occupied, 2)
+    await page.goto(url + '/console/products?product=' + fixture.productId)
+    await button(page, '节点详情').first().tap()
+    const profile = page.getByRole('dialog')
+    await text(profile, '固定标识').waitFor()
+    const selected = await profile.innerText()
+    assert.ok([a, b, c].some(v => selected.includes(v.target.node.id)))
+    await noOverflow(page)
+    await button(profile, '关闭详情').tap()
+
+    await api(page, url, 'iam/audit', undefined, 403)
+    await page.goto(url + '/console/audit')
+    await text(page, '没有访问权限').waitFor()
+    const auditor = await browser.newPage({ viewport: { width: 320, height: 800 } })
+    auditor.on('pageerror', e => errors.push(e.name))
+    const viewer = await member(admin, auditor, url, 'reviewer', '核对记录')
+    await assign(admin, url, viewer.id, '只读审计', ['platform.audit'])
+    await auditor.goto(url + '/console/audit')
+    await field(auditor, '查找记录').fill('identity.device.heartbeat')
+    await text(auditor, '拒绝').first().waitFor()
+    await text(auditor, '成功').first().waitFor()
+    await text(auditor, '目标 ' + c.target.node.id).first().waitFor()
+    assert.ok(!(await auditor.locator('body').innerText()).includes(key.key))
+    await field(auditor, '查找记录').fill(key.id)
+    await text(auditor, 'licenses.limits').first().waitFor()
+    await noOverflow(auditor)
+    console.log('Shared node detail and separately authorized, redacted audit at 320 px passed')
     assert.deepEqual(errors, [])
     console.log('Seat order, grace, live connection and committed occupancy at 320 px passed')
   }, run => run('setup-code'), 'license', { devices: true })

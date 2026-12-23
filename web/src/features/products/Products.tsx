@@ -91,7 +91,8 @@ export default function Products({ account, client }: Context) {
     {draft ? <Editor data={detail} draft={draft} busy={busy} devices={devices.data}
       edit={value => { clear(); edit(value) }} submit={() => preview(draft)}
       latest={() => void run(() => refresh(draft.id))} /> : detail ?
-      <Overview data={detail} deviceRead={deviceRead} rights={rights} busy={busy} start={start} /> :
+      <Overview data={detail} deviceRead={deviceRead} rights={rights} busy={busy} start={start}
+        nodeClient={account.scoped.includes('nodes.read') ? client : undefined} /> :
       canRead ? <Panel title="产品清单">
         <Input allowClear value={query} aria-label="搜索产品" placeholder="按名称或产品标识搜索" onChange={e => search(e.target.value)} />
         {!visible ? !list.error && <LoadState state="loading" /> : !visible.length ? <LoadState state="empty" /> : visible.map(p =>

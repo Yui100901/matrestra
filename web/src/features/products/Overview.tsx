@@ -1,3 +1,6 @@
+import { useState } from 'react'
+import type { Client } from '../../api/client'
+import { NodeDialog } from '../inventory/NodeProfile'
 import { Button } from 'antd'
 import type { ProductChange, ProductDetail, Release } from '../../api/generated'
 import { Details } from '../../patterns/Review'
@@ -14,11 +17,13 @@ type Props = {
   data: ProductDetail
   rights: string[]
   deviceRead: boolean
+  nodeClient?: Client
   busy: boolean
   start: (action: string, values?: Partial<ProductChange>) => void
 }
 
-export default function Overview({ data, rights, deviceRead, busy, start }: Props) {
+export default function Overview({ data, rights, deviceRead, nodeClient, busy, start }: Props) {
+  const [node, show] = useState('')
   const p = data.product
   const policy = rights.includes('products.policy')
   const publish = rights.includes('products.publish')
@@ -69,6 +74,7 @@ export default function Overview({ data, rights, deviceRead, busy, start }: Prop
             {i.deviceId && <div className={s.code}>设备 {i.deviceId}</div>}
           </div>
           <Status>{i.state === 'active' ? '已安装' : '已卸载'}</Status>
+          {nodeClient && i.nodeId && <Button disabled={busy} onClick={() => show(i.nodeId)}>节点详情</Button>}
           {install && (i.deviceId || i.state === 'disabled') && <>
             <Button disabled={busy || p.state !== 'active'} onClick={() => start('upgrade', { installationId: i.id })}>
               {i.state === 'active' ? '设置安装版本' : '重新安装'}</Button>
@@ -76,5 +82,6 @@ export default function Overview({ data, rights, deviceRead, busy, start }: Prop
           </>}
         </div>)}
     </Panel>
+    {node && nodeClient && <NodeDialog key={node} client={nodeClient} id={node} close={() => show('')} />}
   </>
 }
