@@ -14,10 +14,23 @@ type Health struct {
 
 type Endpoint struct {
 	Name, Method, Path string
-	Result             any
+	Result, Input      any
 }
 
 var Endpoints = []Endpoint{
-	{"health", "GET", "/healthz", Health{}},
-	{"ready", "GET", "/readyz", Health{}},
+	{"health", "GET", "/healthz", Health{}, nil},
+	{"ready", "GET", "/readyz", Health{}, nil},
+	{"setup", "GET", "/api/v1/setup", SetupStatus{}, nil},
+	{"bootstrap", "POST", "/api/v1/setup", Done{}, Bootstrap{}},
+	{"login", "POST", "/api/v1/login", Done{}, Login{}},
+	{"me", "GET", "/api/v1/me", Account{}, nil},
+	{"logout", "POST", "/api/v1/logout", Done{}, nil},
+	{"password", "POST", "/api/v1/me/password", Done{}, PasswordChange{}},
+	{"sessions", "GET", "/api/v1/me/sessions", []ActiveSession{}, nil},
+	{"revoke", "POST", "/api/v1/me/sessions/revoke", Done{}, RevokeSession{}},
+	{"switchSpace", "POST", "/api/v1/me/switch", Done{}, SwitchSpace{}},
+	{"createSpace", "POST", "/api/v1/spaces", Space{}, CreateSpace{}},
+	{"members", "GET", "/api/v1/iam/members", []Member{}, nil},
+	{"addMember", "POST", "/api/v1/iam/members", Member{}, AddMember{}},
+	{"updateMember", "POST", "/api/v1/iam/members/status", Done{}, UpdateMember{}},
 }

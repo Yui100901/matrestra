@@ -9,6 +9,9 @@
   },
   {
     "id": "iam",
-    "migrations": []
+    "migrations": [
+      "001_identity.sql",
+      "002_grants.sql"
+    ]
   }
 ]

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/Yui100901/matrestra/internal/modules/iam/app"
 	"github.com/Yui100901/matrestra/internal/platform/config"
 	"github.com/Yui100901/matrestra/internal/platform/store"
 	"github.com/Yui100901/matrestra/internal/platform/work"
@@ -55,6 +56,7 @@ func Reconcile(ctx context.Context, args []string, out io.Writer) error {
 		}
 		return json.NewEncoder(out).Encode(report)
 	case "resume":
+		b.BeforeResume = app.ExpireRestored
 		if b.Resume(ctx, args[1]) != nil {
 			return work.ErrReview
 		}

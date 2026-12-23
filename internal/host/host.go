@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/iam/app"
 
 	"github.com/Yui100901/matrestra/internal/platform/config"
 	"github.com/Yui100901/matrestra/internal/platform/httpx"
@@ -60,8 +61,8 @@ func Serve(ctx context.Context, c config.Config) error {
 		return errors.New("database isolated: reconciliation required")
 	}
 	bus := work.New(db)
-	// No module API may grant access until the IAM adapter is installed.
-	manager, err := lifecycle.New(ctx, bus, installed(), nil)
+	accounts := app.New(bus)
+	manager, err := lifecycle.New(ctx, bus, installed(), accounts.Authorize)
 	if err != nil {
 		return err
 	}
@@ -70,7 +71,7 @@ func Serve(ctx context.Context, c config.Config) error {
 	}
 	var stopping atomic.Bool
 	r := router(func() bool { return !stopping.Load() && db.Read().PingContext(ctx) == nil })
-	mountModules(r, manager)
+	mountIdentity(ctx, r, accounts, manager)
 	if c.WebDir != "" {
 		root, err := mountConsole(r, c.WebDir)
 		if err != nil {

@@ -44,7 +44,129 @@ export interface SampleWorkspace {
 export interface Health {
   status: string;
 }
+export interface SetupStatus {
+  initialized: boolean;
+  ready: boolean;
+  choices: Array<string>;
+}
+export interface Done {
+  ok: boolean;
+}
+export interface Bootstrap {
+  code: string;
+  space: string;
+  name: string;
+  handle: string;
+  displayName: string;
+  password: string;
+  business: Array<string>;
+}
+export interface Login {
+  space: string;
+  handle: string;
+  password: string;
+}
+export interface Member {
+  id: string;
+  handle: string;
+  displayName: string;
+  kind: string;
+  enabled: boolean;
+  revision: number;
+}
+export interface Space {
+  id: string;
+  slug: string;
+  name: string;
+}
+export interface Account {
+  member: Member;
+  space: Space;
+  spaces: Array<Space>;
+  mustChange: boolean;
+  expiresAt: number;
+  permissions: Array<string>;
+  revision: number;
+}
+export interface PasswordChange {
+  current: string;
+  next: string;
+}
+export interface ActiveSession {
+  id: string;
+  createdAt: number;
+  expiresAt: number;
+  current: boolean;
+}
+export interface RevokeSession {
+  id: string;
+}
+export interface SwitchSpace {
+  id: string;
+}
+export interface CreateSpace {
+  slug: string;
+  name: string;
+}
+export interface AddMember {
+  handle: string;
+  displayName: string;
+  kind: string;
+  initialPassword: string;
+}
+export interface UpdateMember {
+  id: string;
+  revision: number;
+  enabled: boolean;
+}
+export interface Requests {
+  health: undefined;
+  ready: undefined;
+  setup: undefined;
+  bootstrap: Bootstrap;
+  login: Login;
+  me: undefined;
+  logout: undefined;
+  password: PasswordChange;
+  sessions: undefined;
+  revoke: RevokeSession;
+  switchSpace: SwitchSpace;
+  createSpace: CreateSpace;
+  members: undefined;
+  addMember: AddMember;
+  updateMember: UpdateMember;
+}
+export interface Responses {
+  health: Health;
+  ready: Health;
+  setup: SetupStatus;
+  bootstrap: Done;
+  login: Done;
+  me: Account;
+  logout: Done;
+  password: Done;
+  sessions: Array<ActiveSession>;
+  revoke: Done;
+  switchSpace: Done;
+  createSpace: Space;
+  members: Array<Member>;
+  addMember: Member;
+  updateMember: Done;
+}
 export const endpoints = {
   health: { method: "GET", path: "/healthz" }, // Health
   ready: { method: "GET", path: "/readyz" }, // Health
+  setup: { method: "GET", path: "/api/v1/setup" }, // SetupStatus
+  bootstrap: { method: "POST", path: "/api/v1/setup" }, // Done
+  login: { method: "POST", path: "/api/v1/login" }, // Done
+  me: { method: "GET", path: "/api/v1/me" }, // Account
+  logout: { method: "POST", path: "/api/v1/logout" }, // Done
+  password: { method: "POST", path: "/api/v1/me/password" }, // Done
+  sessions: { method: "GET", path: "/api/v1/me/sessions" }, // Array<ActiveSession>
+  revoke: { method: "POST", path: "/api/v1/me/sessions/revoke" }, // Done
+  switchSpace: { method: "POST", path: "/api/v1/me/switch" }, // Done
+  createSpace: { method: "POST", path: "/api/v1/spaces" }, // Space
+  members: { method: "GET", path: "/api/v1/iam/members" }, // Array<Member>
+  addMember: { method: "POST", path: "/api/v1/iam/members" }, // Member
+  updateMember: { method: "POST", path: "/api/v1/iam/members/status" }, // Done
 } as const;

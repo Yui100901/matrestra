@@ -1,0 +1,133 @@
+package app
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"database/sql"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/Yui100901/matrestra/api"
+)
+
+func (s *Service) limited(ctx context.Context, q queryer, key []byte) error {
+	var failures int
+	err := q.QueryRowContext(ctx, "SELECT failures FROM sign_in_limits WHERE key_hash=? AND retry_at>?", key, s.bus.Now().UnixMilli()).Scan(&failures)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if failures >= 5 {
+		return ErrLimit
+	}
+	return nil
+}
+
+// Login verifies the password outside SQLite, then rechecks both revision
+// counters before issuing a session. A failed lookup still runs Argon2id.
+func (s *Service) Login(ctx context.Context, in api.Login) (string, error) {
+	if !handle.MatchString(in.Space) || !handle.MatchString(in.Handle) || len(in.Password) > 256 {
+		return "", ErrSession
+	}
+	key := sha256.Sum256([]byte(strings.ToLower(in.Space + "/" + in.Handle)))
+	if err := s.limited(ctx, s.bus.DB.Read(), key[:]); err != nil {
+		return "", err
+	}
+	var a identity
+	var salt, want []byte
+	err := s.bus.DB.Read().QueryRowContext(ctx, `SELECT z.id,m.id,m.revision,p.id,p.epoch,p.password_salt,p.password_hash
+   FROM spaces z JOIN memberships m ON z.id=m.space_id JOIN principals p ON p.id=m.principal_id
+   WHERE z.slug=? AND m.handle=? AND m.enabled=1 AND p.enabled=1 AND p.kind='person'`, in.Space, in.Handle).Scan(
+		&a.space.ID, &a.member.ID, &a.member.Revision, &a.principal, &a.epoch, &salt, &want)
+	if errors.Is(err, sql.ErrNoRows) {
+		salt = make([]byte, 16)
+		want = make([]byte, 32)
+	} else if err != nil {
+		return "", err
+	}
+	got, err := s.hash(ctx, in.Password, salt)
+	if err != nil {
+		return "", err
+	}
+	match := subtle.ConstantTimeCompare(got, want) == 1 && a.member.ID != ""
+	var token string
+	err = s.bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		if err := s.limited(ctx, tx, key[:]); err != nil {
+			return err
+		}
+		now := s.bus.Now()
+		if _, err := tx.ExecContext(ctx, "DELETE FROM sign_in_limits WHERE retry_at<=?", now.UnixMilli()); err != nil {
+			return err
+		}
+		if !match {
+			_, err := tx.ExecContext(ctx, `INSERT INTO sign_in_limits VALUES(?,1,?)
+    ON CONFLICT(key_hash) DO UPDATE SET failures=failures+1`, key[:], now.Add(time.Minute).UnixMilli())
+			if err != nil {
+				return err
+			}
+			return s.bus.Audit(ctx, tx, a.trace("iam"), "account.login", "denied")
+		}
+		var one int
+		err := tx.QueryRowContext(ctx, `SELECT 1 FROM principals p JOIN memberships m ON m.principal_id=p.id
+   WHERE m.id=? AND m.enabled=1 AND m.revision=? AND p.enabled=1 AND p.epoch=?`, a.member.ID, a.member.Revision, a.epoch).Scan(&one)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrSession
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM sign_in_limits WHERE key_hash=?", key[:]); err != nil {
+			return err
+		}
+		token, err = s.issue(ctx, tx, a.member.ID, a.epoch, now.Add(SessionLifetime).UnixMilli())
+		if err != nil {
+			return err
+		}
+		return s.bus.Audit(ctx, tx, a.trace(a.member.ID), "account.login", "ok")
+	})
+	if err != nil {
+		return "", err
+	}
+	if !match {
+		return "", ErrSession
+	}
+	return token, nil
+}
+
+func (s *Service) ChangePassword(ctx context.Context, in api.PasswordChange) error {
+	if in.Current == in.Next {
+		return ErrInvalid
+	}
+	if err := s.Verify(ctx, in.Current); err != nil {
+		return err
+	}
+	salt, hash, err := s.password(ctx, in.Next)
+	if err != nil {
+		return err
+	}
+	const action = "account.password"
+	return s.run(ctx, action, "", func(ctx context.Context, tx *sql.Tx, a identity) error {
+		_, err := tx.ExecContext(ctx, `UPDATE principals SET password_salt=?,password_hash=?,epoch=epoch+1,must_change=0 WHERE id=?`, salt, hash, a.principal)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE member_id IN (SELECT id FROM memberships WHERE principal_id=?)", a.principal); err != nil {
+			return err
+		}
+		return s.bus.Audit(ctx, tx, a.trace(a.member.ID), action, "ok")
+	})
+}
+
+// ExpireRestored removes all previously issued credentials before a restored
+// instance can be resumed. Principals remain, active sessions never return.
+func ExpireRestored(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions"); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "UPDATE iam_setup SET token_hash=NULL,valid_until=0 WHERE singleton=1")
+	return err
+}
