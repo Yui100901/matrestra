@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CheckCircleOutlined, CloudServerOutlined } from '@ant-design/icons'
-import { endpoints, type Health } from '../api/generated'
+import type { Health } from '../api/generated'
+import { endpoints } from '../api/routes'
 import { Shell } from '../patterns/Shell'
 import { LoadState, PageHeader, Panel, Status } from '../ui'
 

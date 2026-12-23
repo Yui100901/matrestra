@@ -1,10 +1,12 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { packages, routesFor } from './package-routes.ts'
 
 export default defineConfig(({ mode }) => {
   const lab = mode === 'lab-core' || mode === 'lab-full'
-  const features = ['directory', 'inventory', 'resources', 'license', 'complete'].includes(mode)
+  const features = packages.has(mode)
   return {
+    define: { __MATRESTRA_ENDPOINTS__: JSON.stringify(routesFor(mode)) },
     resolve: {
       alias: {
         '@features': features ? '/src/features/packages/' + mode + '.tsx' : '/src/features/packages/core.ts',
