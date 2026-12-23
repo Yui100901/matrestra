@@ -32,9 +32,9 @@ type licenseLab struct {
 	releaseA  string
 }
 
-func licenseFixture(t *testing.T) *licenseLab {
+func licenseFixture(t *testing.T, extra ...module.Bundle) *licenseLab {
 	t.Helper()
-	h := softwareFixture(t, licenses.Bundle)
+	h := softwareFixture(t, append([]module.Bundle{licenses.Bundle}, extra...)...)
 	_, seller, _ := h.operator(t, "issuer", "licenses.read", "licenses.issue", "licenses.renew", "licenses.shorten", "licenses.revoke", "licenses.ban", "licenses.archive", "licenses.cleanup", "licenses.transfer", "licenses.limits")
 	p, v := h.release(t, h.product(t, "授权产品"), "2.0")
 	p = h.submit(t, p, api.ProductChange{Action: "policy", Features: sampleFeatures()})
