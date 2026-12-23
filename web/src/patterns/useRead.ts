@@ -4,12 +4,13 @@ import { Client, reason } from '../api/client'
 
 type Query = { [K in keyof Requests]: Requests[K] extends undefined ? K : never }[keyof Requests]
 
-export function useRead<K extends Query>(client: Client, key: K) {
+export function useRead<K extends Query>(client: Client, key: K, enabled = true) {
   const [data, set] = useState<Responses[K]>()
   const [error, fail] = useState('')
   const version = useRef(0)
   const reload = useCallback(async () => {
     const request = ++version.current
+    if (!enabled) { set(undefined); fail(''); return }
     try {
       const result = await client.call(key, undefined)
       if (request !== version.current || client.signal.aborted) return
@@ -21,10 +22,10 @@ export function useRead<K extends Query>(client: Client, key: K) {
         set(undefined)
       }
     }
-  }, [client, key])
+  }, [client, key, enabled])
   useEffect(() => {
     void reload()
     return () => { version.current++ }
   }, [reload])
-  return { data, error, reload }
+  return { data: enabled ? data : undefined, error: enabled ? error : '', reload }
 }

@@ -5,7 +5,7 @@ export type Entry = {
   id: string
   label: string
   icon: ReactNode
-  permission: string
+  permission: string | string[]
   Page: ComponentType<Context>
 }
 export const features: Entry[] = []

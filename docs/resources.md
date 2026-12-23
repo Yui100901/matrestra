@@ -27,3 +27,16 @@
 - `/api/v1/nodes/groups/preview` 给出新增、移除、场景角色变更和高风险目标。提交前在 `/review` 确认，再带票据调用 `/save`。每次变化递增修订，删除使用原名称、空成员和 retired 标志。移除组成员前，节点删除会被引用检查拦截。
 - `/freeze` 必须提交刚查看的整组。冻结后，组修订、成员列表、角色和每个节点修订都被锁定。保守处理任何带高风险动作的节点，均要求另一人具备 `nodes.approve` 与全部读取范围，在 `/snapshots` 查看当前组最近 100 次请求内可见、仍匹配的快照，再用 `/approval/review` 和 `/approval` 确认。申请人不可自批。
 - 申请人用 `/validate` 复验目标。复验同时检查实时人员状态、成员修订、有效期及双方授权，旧批准记录仅作历史证据。变更节点、成员或角色后重新冻结。该接口只检查目标，不能发出命令。后续执行器必须在执行事务内重新调用 RequireTargets，另行检查动作权限、许可与设备身份。
+
+## 管理端
+
+在 web 目录运行 `npm run check` 和 `npm run build:inventory`，依次生成 dist-directory 和 dist-inventory。使用 `npm run build:resources` 的 dist-resources 还可管理凭据。用与后端相同组合的目录作为 `--web-dir`。成员直接访问时仍需完整授权。
+
+| 路径 | 用途 |
+| --- | --- |
+| /console/catalog | 搜索、历史状态、引用建议及当前页 JSON 导出。导出权限单独校验 |
+| /console/node-types | 编辑属性、事件、动作与参数，预览兼容性，查看旧版本 |
+| /console/nodes | 登记、多端点能力绑定、详情、更新与删除影响 |
+| /console/node-groups | 增删成员、分配场景角色、冻结、独立审批和复验 |
+
+`node tests/inventory.mjs` 在独立浏览器上下文与真实临时服务中发布两次，登记并更新双端点实例，完成一轮双人审批，验证改动使旧快照失效、引用阻止删除、导出不包含地址，并核查 320 像素视口。
