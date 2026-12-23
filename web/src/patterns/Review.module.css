@@ -1,0 +1,5 @@
+.review { display: grid; gap: var(--gap); margin-block: 20px; overflow-wrap: anywhere; }
+.details { margin: 0; }
+.details div { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.details dt { color: var(--muted); }
+.details dd { margin: 0; font-weight: 500; text-align: end; min-width: 0; overflow-wrap: anywhere; }
