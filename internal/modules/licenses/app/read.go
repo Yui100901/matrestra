@@ -1,0 +1,130 @@
+// Package app owns license terms, one-time issuance and the binding ledger.
+package app
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/licenses/domain"
+	products "github.com/Yui100901/matrestra/internal/modules/products/contract"
+	"github.com/Yui100901/matrestra/internal/platform/access"
+)
+
+const KeyPurpose = "license-key-v1"
+
+type Providers struct {
+	Product func(context.Context, *sql.Tx, string, string) (api.Product, error)
+}
+type Service struct {
+	access.Runtime
+	Providers
+	key [32]byte
+}
+
+func New(rt access.Runtime, p Providers, key []byte) (*Service, error) {
+	if len(key) != 32 || rt.Bus == nil || rt.Authority == nil || p.Product == nil {
+		return nil, access.ErrInvalid
+	}
+	return &Service{rt, p, [32]byte(key)}, nil
+}
+
+func read(row interface{ Scan(...any) error }, now int64) (api.License, error) {
+	var v api.License
+	var terms []byte
+	err := row.Scan(&v.ID, &v.ProductID, &v.Revision, &v.Generation, &v.State, &v.KeyVersion, &v.Hint, &v.IssuedAt, &v.ChangedAt, &v.ActivatedAt,
+		&v.ExpiresAt, &v.ArchivedAt, &v.Terms.DurationSeconds, &v.Terms.BindingLimit, &v.Terms.SeatLimit, &terms)
+	if errors.Is(err, sql.ErrNoRows) {
+		return api.License{}, access.ErrDenied
+	}
+	if err != nil {
+		return api.License{}, err
+	}
+	if err := json.Unmarshal(terms, &v.Terms.Entitlements); err != nil {
+		return api.License{}, err
+	}
+	v.State = domain.State(v, now)
+	return v, nil
+}
+func load(ctx context.Context, tx *sql.Tx, space string, ref api.LicenseRef, now int64) (api.License, error) {
+	return read(tx.QueryRowContext(ctx, `SELECT id,product_id,revision,generation,status,key_version,hint,issued_at,changed_at,activated_at,
+ expires_at,archived_at,duration_seconds,binding_limit,seat_limit,entitlements
+ FROM license_registry WHERE space_id=? AND product_id=? AND id=? AND status!='cleaned'`, space, ref.ProductID, ref.ID), now)
+}
+
+func (s *Service) Search(ctx context.Context, q api.LicenseQuery) (api.LicensePage, error) {
+	out := api.LicensePage{Items: []api.License{}}
+	q.Match = strings.TrimSpace(q.Match)
+	if q.ProductID == "" || len(q.Match) > 64 || q.Limit < 1 || q.Limit > 100 || q.Offset < 0 ||
+		!slices.Contains([]string{"", "inactive", "active", "expired", "revoked", "banned"}, q.State) {
+		return out, access.ErrInvalid
+	}
+	err := s.Run(ctx, "licenses.search", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		if err := s.Demand(ctx, tx, "licenses.read", products.Scope(q.ProductID)); err != nil {
+			return err
+		}
+		now := s.Bus.Now().UnixMilli()
+		rows, err := tx.QueryContext(ctx, `SELECT id,product_id,revision,generation,status,key_version,hint,issued_at,changed_at,activated_at,
+ expires_at,archived_at,duration_seconds,binding_limit,seat_limit,entitlements
+ FROM license_registry WHERE space_id=? AND product_id=? AND status!='cleaned' AND (archived_at>0)=?
+ AND (instr(id,?)>0 OR instr(hint,?)>0) ORDER BY issued_at DESC,id`, a.Space, q.ProductID, q.Archived, q.Match, q.Match)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			v, err := read(rows, now)
+			if err != nil {
+				return err
+			}
+			if q.State != "" && v.State != q.State {
+				continue
+			}
+			if out.Total >= q.Offset && len(out.Items) < q.Limit {
+				out.Items = append(out.Items, v)
+			}
+			out.Total++
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return api.LicensePage{}, err
+	}
+	return out, nil
+}
+func (s *Service) Detail(ctx context.Context, ref api.LicenseRef) (api.LicenseDetail, error) {
+	var out api.LicenseDetail
+	err := s.Run(ctx, "licenses.detail", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		if err := s.Demand(ctx, tx, "licenses.read", products.Scope(ref.ProductID)); err != nil {
+			return err
+		}
+		v, err := load(ctx, tx, a.Space, ref, s.Bus.Now().UnixMilli())
+		if err != nil {
+			return err
+		}
+		out.License = v
+		out.Events = []api.LicenseEvent{}
+		rows, err := tx.QueryContext(ctx, `SELECT action,subject,revision,at,expires_at,duration_seconds FROM license_events
+ WHERE space_id=? AND license_id=? ORDER BY revision DESC LIMIT 100`, a.Space, v.ID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var e api.LicenseEvent
+			if err := rows.Scan(&e.Action, &e.Subject, &e.Revision, &e.At, &e.ExpiresAt, &e.DurationSeconds); err != nil {
+				return err
+			}
+			out.Events = append(out.Events, e)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return api.LicenseDetail{}, err
+	}
+	return out, nil
+}

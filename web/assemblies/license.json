@@ -62,5 +62,15 @@
       "title": "产品与版本",
       "path": "/console/products"
     }
+  },
+  {
+    "id": "licenses",
+    "migrations": [
+      "001_licenses.sql"
+    ],
+    "page": {
+      "title": "商业许可",
+      "path": "/console/licenses"
+    }
   }
 ]

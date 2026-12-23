@@ -41,6 +41,99 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface LicenseTerms {
+  durationSeconds: number;
+  bindingLimit: number;
+  seatLimit: number;
+  entitlements: Array<string>;
+}
+export interface License {
+  id: string;
+  productId: string;
+  revision: number;
+  generation: number;
+  state: string;
+  hint: string;
+  keyVersion: number;
+  issuedAt: number;
+  changedAt: number;
+  activatedAt: number;
+  expiresAt: number;
+  archivedAt: number;
+  terms: LicenseTerms;
+}
+export interface LicensePage {
+  total: number;
+  items: Array<License>;
+}
+export interface LicenseQuery {
+  productId: string;
+  archived: boolean;
+  match: string;
+  state: string;
+  offset: number;
+  limit: number;
+}
+export interface LicenseEvent {
+  action: string;
+  subject: string;
+  revision: number;
+  at: number;
+  expiresAt: number;
+  durationSeconds: number;
+}
+export interface LicenseDetail {
+  license: License;
+  events: Array<LicenseEvent>;
+}
+export interface LicenseRef {
+  id: string;
+  productId: string;
+}
+export interface LicenseImpact {
+  current: License | null;
+  next: License | null;
+  productRevision: number;
+  asOf: number;
+  repeated: boolean;
+}
+export interface LicenseChange {
+  id: string;
+  productId: string;
+  requestId: string;
+  revision: number;
+  action: string;
+  count?: number;
+  terms?: LicenseTerms | null;
+  seconds?: number;
+  before?: number;
+}
+export interface Ticket {
+  token: string;
+  expiresAt: number;
+}
+export interface Proof {
+  code?: string;
+  password: string;
+}
+export interface LicenseReview {
+  change: LicenseChange;
+  proof: Proof;
+}
+export interface IssuedKey {
+  id: string;
+  key: string;
+}
+export interface LicenseResult {
+  ids: Array<string>;
+  revision: number;
+  repeated: boolean;
+  keys?: Array<IssuedKey>;
+}
+export interface ApplyLicense {
+  change: LicenseChange;
+  token: string;
+}
 export interface ProductFeature {
   key: string;
   label: string;
@@ -104,14 +197,6 @@ export interface ProductChange {
   grace?: boolean;
   deviceId?: string;
   installationId?: string;
-}
-export interface Ticket {
-  token: string;
-  expiresAt: number;
-}
-export interface Proof {
-  code?: string;
-  password: string;
 }
 export interface ProductReview {
   change: ProductChange;
@@ -745,6 +830,11 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  licenseSearch: LicenseQuery;
+  licenseDetail: LicenseRef;
+  licensePreview: LicenseChange;
+  licenseReview: LicenseReview;
+  licenseApply: ApplyLicense;
   productList: undefined;
   productDetail: ProductRef;
   productPreview: ProductChange;
@@ -832,6 +922,11 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  licenseSearch: LicensePage;
+  licenseDetail: LicenseDetail;
+  licensePreview: LicenseImpact;
+  licenseReview: Ticket;
+  licenseApply: LicenseResult;
   productList: Array<Product>;
   productDetail: ProductDetail;
   productPreview: ProductImpact;
@@ -919,6 +1014,11 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  licenseSearch: { method: "POST", path: "/api/v1/licenses/search" }, // LicensePage
+  licenseDetail: { method: "POST", path: "/api/v1/licenses/detail" }, // LicenseDetail
+  licensePreview: { method: "POST", path: "/api/v1/licenses/preview" }, // LicenseImpact
+  licenseReview: { method: "POST", path: "/api/v1/licenses/review" }, // Ticket
+  licenseApply: { method: "POST", path: "/api/v1/licenses/apply" }, // LicenseResult
   productList: { method: "GET", path: "/api/v1/products" }, // Array<Product>
   productDetail: { method: "POST", path: "/api/v1/products/detail" }, // ProductDetail
   productPreview: { method: "POST", path: "/api/v1/products/preview" }, // ProductImpact
