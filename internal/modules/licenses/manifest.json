@@ -1,0 +1,25 @@
+{
+  "id": "licenses",
+  "requires": [
+    "products",
+    "identity"
+  ],
+  "provides": [
+    "license_registry"
+  ],
+  "tables": [
+    "license_registry",
+    "license_operations",
+    "license_events"
+  ],
+  "permissions": [
+    {"id":"licenses.read","label":"查看许可与绑定","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":["license_operator"],"requires":[]},
+    {"id":"licenses.issue","label":"签发许可","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["licenses.read"]},
+    {"id":"licenses.renew","label":"增加许可期限","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":["license_operator"],"requires":["licenses.read"]},
+    {"id":"licenses.shorten","label":"缩短许可期限","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["licenses.read"]},
+    {"id":"licenses.revoke","label":"吊销与恢复许可","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["licenses.read"]},
+    {"id":"licenses.ban","label":"封禁与解除封禁","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["licenses.read"]},
+    {"id":"licenses.archive","label":"归档与恢复归档","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["licenses.read"]},
+    {"id":"licenses.cleanup","label":"清理已归档许可","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["licenses.read","licenses.archive"]}
+  ]
+}
