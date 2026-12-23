@@ -58,11 +58,18 @@ type LicenseBinding struct {
 	Generation     int64  `json:"generation"`
 	BoundAt        int64  `json:"boundAt"`
 	Online         bool   `json:"online"`
+	SeatSince      int64  `json:"seatSince"`
+	LastHeartbeat  int64  `json:"lastHeartbeat"`
+	SeatUntil      int64  `json:"seatUntil"`
+	GraceUntil     int64  `json:"graceUntil"`
 }
 type LicenseDetail struct {
-	Bindings []LicenseBinding `json:"bindings"`
-	License  License          `json:"license"`
-	Events   []LicenseEvent   `json:"events"`
+	AsOf         int64            `json:"asOf"`
+	Occupied     int              `json:"occupied"`
+	GraceEnabled bool             `json:"graceEnabled"`
+	Bindings     []LicenseBinding `json:"bindings"`
+	License      License          `json:"license"`
+	Events       []LicenseEvent   `json:"events"`
 }
 type LicenseChange struct {
 	Limits      *LicenseLimits `json:"limits,omitempty"`
@@ -81,6 +88,7 @@ type LicenseChange struct {
 type LicenseImpact struct {
 	Affected        []string `json:"affected"`
 	OverLimit       []string `json:"overLimit"`
+	Displaced       []string `json:"displaced"`
 	Current         *License `json:"current"`
 	Next            *License `json:"next"`
 	ProductRevision int64    `json:"productRevision"`

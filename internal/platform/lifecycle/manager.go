@@ -248,6 +248,11 @@ func (m *Manager) Apply(ctx context.Context, token string) (string, error) {
 		if len(view.BlockedBy) > 0 {
 			return ErrBlocked
 		}
+		if stop := m.compiled[id].OnDisable; !enable && stop != nil {
+			if err := stop(ctx, tx); err != nil {
+				return err
+			}
+		}
 		state = Disabled
 		if enable {
 			state = Enabled

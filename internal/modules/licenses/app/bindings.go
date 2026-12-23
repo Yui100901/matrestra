@@ -52,6 +52,14 @@ func (s *Service) bindingView(ctx context.Context, tx *sql.Tx, space, id string,
 	if err != nil {
 		return nil, err
 	}
+	active, err := holders(ctx, tx, space, id, now)
+	if err != nil {
+		return nil, err
+	}
+	seats := make(map[string]occupied, len(active))
+	for _, l := range active {
+		seats[l.binding] = l
+	}
 	out := make([]api.LicenseBinding, 0, len(list))
 	for _, b := range list {
 		d, err := s.Device(ctx, tx, space, b.Device)
@@ -59,6 +67,12 @@ func (s *Service) bindingView(ctx context.Context, tx *sql.Tx, space, id string,
 			return nil, err
 		}
 		b.Online = d.State == "active" && d.SessionID != "" && d.IdleUntil > now
+		if l, ok := seats[b.ID]; ok && b.Online && d.Generation == l.session && d.KeyVersion == l.version {
+			b.SeatSince, b.LastHeartbeat, b.SeatUntil = l.since, l.last, l.until
+			if l.grace > now {
+				b.GraceUntil = l.grace
+			}
+		}
 		out = append(out, b.LicenseBinding)
 	}
 	return out, nil
@@ -88,9 +102,9 @@ func end(ctx context.Context, tx *sql.Tx, space, id, reason string, now int64) e
 // Record the exact current targets for confirmation. A limit below the
 // existing bound count is previewable, but must be resolved explicitly.
 type bindingPlan struct {
-	Affected, OverLimit []string
-	Destination         *api.Installation
-	DeviceRevision      int64
+	Affected, OverLimit, Displaced []string
+	Destination                    *api.Installation
+	DeviceRevision                 int64
 }
 
 func (s *Service) planBindings(ctx context.Context, tx *sql.Tx, space string, o *operation) error {
@@ -148,6 +162,9 @@ func (s *Service) planBindings(ctx context.Context, tx *sql.Tx, space string, o 
 }
 
 func (s *Service) recall(ctx context.Context, tx *sql.Tx, r contract.Recall) error {
+	if err := reconcileSeats(ctx, tx, r); err != nil {
+		return err
+	}
 	if s.Recall == nil {
 		return nil
 	}

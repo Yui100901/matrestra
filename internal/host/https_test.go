@@ -118,7 +118,7 @@ func TestHTTPSAdmissionAndReplay(t *testing.T) {
 		}
 		b, err := io.ReadAll(res.Body)
 		res.Body.Close()
-		if err != nil || res.StatusCode != tc.status || bytes.Contains(b, []byte("CANARY")) || res.Header.Get("Cache-Control") != "no-store" {
+		if err != nil || res.StatusCode != tc.status || !res.Close || bytes.Contains(b, []byte("CANARY")) || res.Header.Get("Cache-Control") != "no-store" {
 			t.Fatal("listener separation", tc, res.StatusCode, err)
 		}
 	}

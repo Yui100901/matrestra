@@ -4,6 +4,7 @@ package host
 
 import (
 	"context"
+
 	"github.com/go-chi/chi/v5"
 
 	catalog "github.com/Yui100901/matrestra/internal/modules/catalog/app"
@@ -19,7 +20,9 @@ func deviceService(ctx context.Context, rt access.Runtime, master []byte) (*devi
 		return nil, err
 	}
 	defer clear(key)
-	return devices.New(rt, devices.Providers{Inventory: nodes.Inventory, Resolve: nodes.Resolve, Link: catalog.Link, Unlink: catalog.Unlink}, key)
+	p := devices.Providers{Inventory: nodes.Inventory, Resolve: nodes.Resolve, Link: catalog.Link, Unlink: catalog.Unlink}
+	deviceInvalidation(rt, &p)
+	return devices.New(rt, p, key)
 }
 func mountDevices(ctx context.Context, r chi.Router, rt access.Runtime, master []byte) error {
 	service, err := deviceService(ctx, rt, master)

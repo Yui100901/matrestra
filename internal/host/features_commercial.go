@@ -10,11 +10,26 @@ import (
 
 	devices "github.com/Yui100901/matrestra/internal/modules/identity/app"
 	identity "github.com/Yui100901/matrestra/internal/modules/identity/contract"
+	licenses "github.com/Yui100901/matrestra/internal/modules/licenses/app"
 	"github.com/Yui100901/matrestra/internal/modules/licenses/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 	"github.com/Yui100901/matrestra/protocol/device"
 )
+
+// Disabling the optional provider clears its seats atomically. Its absence
+// cannot prevent ordinary device use. Actual storage errors still abort.
+func deviceInvalidation(rt access.Runtime, p *devices.Providers) {
+	p.Invalidate = func(ctx context.Context, tx *sql.Tx, d identity.Invalidation) error {
+		if err := rt.Bus.Require(ctx, tx, "licenses"); err != nil {
+			if errors.Is(err, work.ErrUnavailable) {
+				return nil
+			}
+			return err
+		}
+		return licenses.DropDevice(ctx, tx, d)
+	}
+}
 
 func decision(err error) (device.Code, error) {
 	switch {

@@ -26,6 +26,9 @@ func New(exchange Exchange) http.Handler {
 }
 
 func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// A request owns its stream only through the committed reply. There is
+	// no persistent transport path around subsequent generation checks.
+	w.Header().Set("Connection", "close")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if r.TLS == nil || r.TLS.Version < tls.VersionTLS13 || r.RequestURI != device.HTTPSPath {
@@ -47,7 +50,6 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case h.slots <- struct{}{}:
 		defer func() { <-h.slots }()
 	default:
-		w.Header().Set("Connection", "close")
 		respond(w, device.Reply(time.Now(), device.Request{}, device.Unavailable))
 		return
 	}

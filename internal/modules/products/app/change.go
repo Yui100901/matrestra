@@ -169,7 +169,13 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 			continue
 		}
 		switch c.Action {
-		case "pause", "resume", "policy", "minimum":
+		case "pause", "resume", "policy":
+		case "minimum":
+			after := p
+			after.Minimum = c.ReleaseID
+			if domain.Supported(after, version(d, i.ReleaseID), v) {
+				continue
+			}
 		case "disable", "restore", "deprecate":
 			if i.ReleaseID != v.ID {
 				continue
@@ -270,6 +276,14 @@ func (s *Service) Apply(ctx context.Context, in api.ApplyProduct) (api.Product, 
 		id, target, err := s.apply(ctx, tx, a, x)
 		if err != nil {
 			return err
+		}
+		if s.InvalidateInstallations != nil && len(x.Impact.Affected) > 0 {
+			switch in.Change.Action {
+			case "pause", "minimum", "deprecate", "disable", "upgrade", "uninstall":
+				if err := s.InvalidateInstallations(ctx, tx, a.Space, x.Impact.Affected); err != nil {
+					return err
+				}
+			}
 		}
 		if err := s.Audit(ctx, tx, a, op, target); err != nil {
 			return err
