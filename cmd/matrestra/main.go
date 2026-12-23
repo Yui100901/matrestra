@@ -15,6 +15,9 @@ import (
 )
 
 func run(ctx context.Context, args []string, out io.Writer) error {
+	if len(args) > 0 && args[0] == "reconcile" {
+		return host.Reconcile(ctx, args[1:], out)
+	}
 	if len(args) == 2 && args[0] == "keygen" {
 		return config.Keygen(args[1])
 	}

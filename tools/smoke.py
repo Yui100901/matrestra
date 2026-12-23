@@ -57,6 +57,16 @@ def smoke(executable):
                                 cwd=temp, env=env, timeout=10, capture_output=True)
         if not frozen.returncode or b"reconciliation required" not in frozen.stderr:
             raise RuntimeError("restored database did not fail closed")
+        reconcile = [executable, "reconcile"]
+        restored = ["--data", "restored", "--key-file", "master"]
+        report = json.loads(subprocess.check_output([*reconcile, "list", *restored], cwd=temp, env=env))
+        if not report["Frozen"] or report["Pending"]:
+            raise RuntimeError("unexpected recovery report")
+        subprocess.run([*reconcile, "resume", report["Instance"], *restored],
+                       cwd=temp, env=env, timeout=10, check=True)
+        checked = json.loads(subprocess.check_output([*reconcile, "list", *restored], cwd=temp, env=env))
+        if checked["Frozen"]:
+            raise RuntimeError("database remained frozen")
     print("Isolated startup, readiness and SIGTERM passed")
 
 

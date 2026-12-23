@@ -23,7 +23,7 @@ CREATE TABLE outbox (
     created_at INTEGER NOT NULL,
     available_at INTEGER NOT NULL,
     attempts INTEGER NOT NULL DEFAULT 0,
-    state TEXT NOT NULL CHECK(state IN ('pending','delivered','review')),
+    state TEXT NOT NULL CHECK(state IN ('pending','delivered','review','dismissed')),
     PRIMARY KEY(consumer,id)
 );
 CREATE INDEX outbox_due ON outbox(state,available_at);
