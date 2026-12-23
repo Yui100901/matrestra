@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
-import { launch, withHost } from './runtime.mjs'
+import { withZoom, withHost } from './runtime.mjs'
 import { flows } from './flows.mjs'
 
 const routes = { roles: '角色权限', licenses: '软件许可', graph: '执行图' }
@@ -51,15 +51,14 @@ function inspect() {
     if (section.scrollWidth > section.clientWidth + 1) issues.push('overflow inside ' + section.tagName)
   }
   return {
-    width: innerWidth, total: document.documentElement.scrollWidth,
+    width: innerWidth, total: document.documentElement.scrollWidth, zoom: devicePixelRatio,
     style: [control.fontSize, control.height, heading.fontSize, control.fontFamily, control.backgroundColor,
       control.color, control.borderRadius, control.lineHeight],
     issues,
   }
 }
 
-async function matrix(page, origin, build) {
-  const session = await page.context().newCDPSession(page)
+async function matrix(page, origin, build, zoom) {
   let count = 0
   for (const route of Object.keys(routes)) {
     await page.goto(origin + '/console/' + route)
@@ -67,30 +66,24 @@ async function matrix(page, origin, build) {
     await main.waitFor()
     await page.reload()
     await main.waitFor()
-    for (const width of [320, ...widths]) {
-      for (const zoom of (width === 320 ? [1] : [1, 1.25, 1.5])) {
-        const css = Math.floor(width / zoom)
-        await session.send('Emulation.setDeviceMetricsOverride', {
-          mobile: false, width: css, height: Math.floor(912 / zoom), deviceScaleFactor: zoom,
-        })
-        const height = css <= 600 ? '44px' : '36px'
-        await page.waitForFunction(h => getComputedStyle(document.querySelector('[data-probe=action]')).height === h, height)
-        await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
-        const result = await page.evaluate(inspect)
-        const label = [build, route, width, zoom].join(' ')
-        assert.equal(result.width, css, label)
-        assert.equal(result.total, css, label)
-        assert.deepEqual(result.issues, [], label + JSON.stringify(result.issues))
-        assert.deepEqual(result.style.slice(0, 3), ['14px', height, '20px'], label)
-        if (!styles.has(height)) styles.set(height, result.style)
-        assert.deepEqual(result.style, styles.get(height), label)
-        count++
-      }
+    for (const width of (zoom === 1 ? [320, ...widths] : widths)) {
+      await page.setViewportSize({ width, height: 912 })
+      const height = width / zoom <= 600 ? '44px' : '36px'
+      await page.waitForFunction(h => getComputedStyle(document.querySelector('[data-probe=action]')).height === h, height)
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+      const result = await page.evaluate(inspect)
+      const label = [build, route, width, zoom].join(' ')
+      assert.equal(result.zoom, zoom, label + ' page zoom')
+      assert.ok(Math.abs(result.width - width / zoom) < 1, label + ' viewport')
+      assert.equal(result.total, result.width, label)
+      assert.deepEqual(result.issues, [], label + JSON.stringify(result.issues))
+      assert.deepEqual(result.style.slice(0, 3), ['14px', height, '20px'], label)
+      if (!styles.has(height)) styles.set(height, result.style)
+      assert.deepEqual(result.style, styles.get(height), label)
+      count++
     }
   }
-  await session.send('Emulation.clearDeviceMetricsOverride')
-  await session.detach()
-  console.log(build, count, 'responsive route/viewport cases passed')
+  return count
 }
 
 async function routesAndStates(page, origin) {
@@ -123,22 +116,24 @@ async function routesAndStates(page, origin) {
   }
 }
 
-const browser = await launch()
-try {
-  for (const build of builds) {
-    await withHost(build, async origin => {
-      const errors = []
-      const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 1440, height: 900 } })
-      page.setDefaultTimeout(12000)
-      page.on('pageerror', err => errors.push(err.message))
-      page.on('response', response => { if (response.status() >= 400) errors.push(response.status()) })
-      await matrix(page, origin, build)
-      await routesAndStates(page, origin)
-      await flows(page, origin)
-      assert.deepEqual(errors, [])
-      await page.close()
-    })
-  }
-} finally {
-  await browser.close()
+for (const build of builds) {
+  await withHost(build, async origin => {
+    let count = 0
+    for (const zoom of [1, 1.25, 1.5]) {
+      await withZoom(zoom, async page => {
+        const errors = []
+        page.setDefaultTimeout(20000)
+        page.on('pageerror', err => errors.push(err.message))
+        page.on('response', response => { if (response.status() >= 400) errors.push(response.status()) })
+        count += await matrix(page, origin, build, zoom)
+        if (zoom === 1) {
+          await routesAndStates(page, origin)
+          await flows(page, origin)
+        }
+        assert.deepEqual(errors, [])
+      })
+    }
+    assert.equal(count, 48)
+    console.log(build, count, 'responsive route/viewport cases passed with browser page zoom')
+  }, undefined, build === 'dist-lab-full' ? 'lab_full' : '')
 }

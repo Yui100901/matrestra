@@ -1,10 +1,13 @@
 """Inspect the real contents of the three P1 artifacts, including fresh databases."""
+import hashlib
 import json
 import os
 from pathlib import Path
 import sqlite3
 import subprocess
 import tempfile
+
+from package_access import check_access
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -53,10 +56,16 @@ def check(package, tag, expected):
                 checks["approval records"] = "sample_reviews" in tables
             if any(value != present for value in checks.values()):
                 raise RuntimeError(f"{package}/{module}: {checks}")
-        print(package, len(image), "bytes", expected, len(tables), "tables")
+        result = check_access(bin_path, root, package)
+        print(package, len(image), "bytes", expected, len(tables), "tables",
+              "sha256", hashlib.sha256(image).hexdigest())
+        return result
 
 
 if __name__ == "__main__":
     check("core", "", ["platform", "iam"])
-    check("notes", "lab_notes", ["platform", "iam", "notes"])
-    check("full", "lab_full", ["platform", "iam", "notes", "reports"])
+    slim = check("notes", "lab_notes", ["platform", "iam", "notes"])
+    full = check("full", "lab_full", ["platform", "iam", "notes", "reports"])
+    if not slim or slim != full:
+        raise RuntimeError("Enabled subset differed from reduced package")
+    print("Packaged module admission, scoped access, job execution and disable passed")

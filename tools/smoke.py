@@ -1,4 +1,5 @@
 """Exercise the packaged service, independent of the checkout and PATH."""
+from contextlib import contextmanager
 import http.client
 import json
 from pathlib import Path
@@ -23,6 +24,37 @@ def request(port, path, body=None, cookie=None, status=200):
         return json.load(response), response.getheader("Set-Cookie", "").split(";")[0]
     finally:
         conn.close()
+
+
+@contextmanager
+def serve(executable, root, env, options):
+    """Run one isolated packaged host and require a clean shutdown."""
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    command = [executable, "serve", *options, "--listen", f"127.0.0.1:{port}"]
+    process = subprocess.Popen(command, cwd=root, env=env)
+    try:
+        deadline = time.monotonic() + 20
+        while True:
+            try:
+                request(port, "/readyz")
+                break
+            except ConnectionRefusedError:
+                if process.poll() is not None or time.monotonic() >= deadline:
+                    raise RuntimeError("Isolated host failed to start")
+                time.sleep(.05)
+        yield port
+    finally:
+        if process.poll() is None:
+            process.terminate()
+        try:
+            if process.wait(timeout=20) != 0:
+                raise RuntimeError("Host failed on shutdown")
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+            raise
 
 
 def smoke(executable):
