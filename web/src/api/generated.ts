@@ -153,6 +153,7 @@ export interface Scope {
   object: string;
 }
 export interface Source {
+  memberRevision: number;
   groupId: string;
   permission: string;
   version: number;
@@ -184,6 +185,20 @@ export interface Object {
 export interface ObjectRef {
   module: string;
   id: string;
+}
+export interface Review {
+  module: string;
+  id: string;
+  revision: number;
+  targetId: string;
+  targetRevision: number;
+  state: string;
+  expiresAt: number;
+}
+export interface ReviewRef {
+  module: string;
+  id: string;
+  revision: number;
 }
 export interface Operation {
   id: string;
@@ -334,6 +349,9 @@ export interface Requests {
   objectCount: ObjectQuery;
   exportObjects: ObjectQuery;
   object: ObjectRef;
+  requestReview: ObjectRef;
+  approveReview: ReviewRef;
+  executeReview: ReviewRef;
   deploy: ObjectRef;
   operate: ObjectRef;
   authorization: undefined;
@@ -371,6 +389,9 @@ export interface Responses {
   objectCount: ObjectCount;
   exportObjects: Array<Object>;
   object: VisibleObject;
+  requestReview: Review;
+  approveReview: Review;
+  executeReview: Review;
   deploy: Operation;
   operate: Operation;
   authorization: Authorization;
@@ -408,6 +429,9 @@ export const endpoints = {
   objectCount: { method: "POST", path: "/api/v1/objects/count" }, // ObjectCount
   exportObjects: { method: "POST", path: "/api/v1/objects/export" }, // Array<Object>
   object: { method: "POST", path: "/api/v1/objects/detail" }, // VisibleObject
+  requestReview: { method: "POST", path: "/api/v1/objects/reviews" }, // Review
+  approveReview: { method: "POST", path: "/api/v1/objects/reviews/approve" }, // Review
+  executeReview: { method: "POST", path: "/api/v1/objects/reviews/execute" }, // Review
   deploy: { method: "POST", path: "/api/v1/objects/deploy" }, // Operation
   operate: { method: "POST", path: "/api/v1/objects/operate" }, // Operation
   authorization: { method: "GET", path: "/api/v1/iam/authorization" }, // Authorization

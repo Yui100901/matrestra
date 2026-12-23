@@ -12,6 +12,7 @@ import (
 // local SQL only, in the same transaction as the final authorization check.
 type ObjectProvider struct {
 	Read, Deploy, Operate string
+	Reviews               *Reviews
 	List                  func(ctx context.Context, tx *sql.Tx, space string) ([]Target, error)
 	Apply                 func(ctx context.Context, tx *sql.Tx, space, id, permission, operation string) error
 }

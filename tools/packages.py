@@ -50,6 +50,7 @@ def check(package, tag, expected):
             }
             if module == "notes":
                 checks["object operations"] = "sample_actions" in tables
+                checks["approval records"] = "sample_reviews" in tables
             if any(value != present for value in checks.values()):
                 raise RuntimeError(f"{package}/{module}: {checks}")
         print(package, len(image), "bytes", expected, len(tables), "tables")
