@@ -1,6 +1,8 @@
-import { endpoints, type Requests, type Responses, type Problem } from './generated'
+import type { Requests, Responses, Problem } from './generated'
+import { endpoints } from './routes'
 
 const descriptions: Record<string, string> = {
+  not_installed: '本安装包未提供该功能',
   invalid_input: '请检查输入内容和长度',
   invalid_request: '请检查请求字段',
   authentication_required: '登录已失效，请重新登录',
@@ -33,6 +35,7 @@ export class Client {
 
   async call<K extends keyof Requests>(key: K, input: Requests[K], id?: string): Promise<Responses[K]> {
     const endpoint = endpoints[key]
+    if (!endpoint) throw new Failure(404, { code: 'not_installed', requestId: '' })
     const path = endpoint.path.replace('{id}', encodeURIComponent(id ?? ''))
     const headers = new Headers()
     if (this.space) headers.set('X-Matrestra-Space', this.space)

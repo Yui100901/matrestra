@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import { endpoints } from '../src/api/generated.ts'
+
+// Verify deployable chunks, including lazy pages. The independent backend
+// checks inspect the binary, registered routes, schema and migration history.
+const builds = new Map([
+  ['dist', 'core'], ['dist-directory', 'directory'], ['dist-inventory', 'inventory'],
+  ['dist-license', 'license'], ['dist-complete', 'complete'], ['dist-resources', 'resources'],
+  ['dist-lab-core', 'core'], ['dist-lab-full', 'full'],
+])
+const paths = new Set(Object.values(endpoints).map(e => e.path))
+// Independent of the bundler's route selection. Only match complete quoted
+// strings so that e.g. /modules/entries cannot hide a missing /modules.
+const optional = new Map([
+  ['catalog', 'catalog'], ['nodes', 'nodes'], ['devices', 'identity'], ['vault', 'vault'],
+  ['products', 'products'], ['licenses', 'licenses'], ['objects', 'notes'],
+])
+const markers = {
+  catalog: ['/api/v1/catalog/search'], nodes: ['/api/v1/nodes/detail'],
+  identity: ['/api/v1/devices/review'], vault: ['/api/v1/vault', '我的引用', '新建凭据'],
+  products: ['/api/v1/products/detail', '设置最低版本'],
+  licenses: ['/api/v1/licenses/review', '实际占位'],
+  notes: ['/api/v1/objects/list'],
+}
+for (const [folder, name] of builds) {
+  const installed = new Set(JSON.parse(readFileSync('assemblies/' + name + '.json')).map(m => m.id))
+  const chunks = readdirSync(folder + '/assets').filter(f => f.endsWith('.js'))
+    .map(file => readFileSync(folder + '/assets/' + file, 'utf8'))
+  for (const path of paths) {
+    const owner = optional.get(path.split('/')[3])
+    const shipped = chunks.some(code => ['"', "'", '`'].some(q => code.includes(q + path + q)))
+    assert.equal(shipped, !owner || installed.has(owner), folder + ' path ' + path)
+  }
+  for (const [owner, values] of Object.entries(markers)) {
+    for (const value of values) {
+      assert.equal(chunks.some(code => code.includes(value)), installed.has(owner), folder + ' includes ' + value)
+    }
+  }
+  console.log(folder, 'browser API and feature inventory matches', name, 'checked', paths.size, 'paths')
+}

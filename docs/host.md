@@ -16,6 +16,8 @@ out/matrestra serve --data ./data --key-file ./master.key --listen 127.0.0.1:733
 
 配置按命令行、环境、JSON、默认值依次取优先项。`--config FILE` 接收 `data`、`listen`、`keyFile`、`webDir`。对应 `MATRESTRA_DATA`、`MATRESTRA_LISTEN`、`MATRESTRA_KEY_FILE`、`MATRESTRA_WEB_DIR` 与 `--data`、`--listen`、`--key-file`、`--web-dir`。数据目录必填，监听默认 `127.0.0.1:7331`。检查目录权限、IP 和端口占用。未知字段、重复参数、无效端口在监听前失败。禁止将私密配置提交到仓库。
 
+设备端另有一组需同时提供的可选参数 `deviceListen`、`deviceCert` 和 `deviceKey`，对应的命令行参数和环境变量见[独立设备入口](device-v1.md)。安装授权中心时请使用[对应的主程序和网页组合](license-center.md)。
+
 ## 变更与回归
 
 - `api` 描述端点与 JSON 类型，`go generate ./api` 更新 `web/src/api/generated.ts`，提交生成物。管理端静态资源和可选 Agent 分别构建，服务端无需 Node、旧仓库、旧网关或外部模型。
