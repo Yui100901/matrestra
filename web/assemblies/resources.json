@@ -31,6 +31,16 @@
     }
   },
   {
+    "id": "nodes",
+    "migrations": [
+      "001_nodes.sql"
+    ],
+    "page": {
+      "title": "节点与类型",
+      "path": "/console/nodes"
+    }
+  },
+  {
     "id": "vault",
     "migrations": [
       "001_credentials.sql"

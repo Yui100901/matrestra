@@ -30,7 +30,8 @@ func main() {
 		{"notes", "lab_notes", []string{"notes"}, nil},
 		{"full", "lab_full", []string{"notes", "reports"}, nil},
 		{"directory", "directory", []string{"catalog"}, []string{"mountCatalog"}},
-		{"resources", "resources", []string{"catalog", "vault"}, []string{"mountCatalog", "mountVault"}},
+		{"inventory", "inventory", []string{"catalog", "nodes"}, []string{"mountCatalog", "mountNodes"}},
+		{"resources", "resources", []string{"catalog", "nodes", "vault"}, []string{"mountCatalog", "mountNodes", "mountVault"}},
 	}
 	for _, p := range presets {
 		// A package is selected by one tag. Incompatible tag combinations fail

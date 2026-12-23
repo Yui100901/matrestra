@@ -1,4 +1,4 @@
-//go:build directory || resources
+//go:build directory || inventory || resources
 
 package host
 
