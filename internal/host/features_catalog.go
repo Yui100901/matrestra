@@ -1,4 +1,4 @@
-//go:build directory || inventory || resources
+//go:build directory || inventory || resources || license
 
 package host
 
