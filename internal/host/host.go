@@ -6,6 +6,8 @@ package host
 import (
 	"context"
 	"errors"
+	"io"
+	"log"
 	"net"
 	"net/http"
 	"sync/atomic"
@@ -16,6 +18,7 @@ import (
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/iam/app"
 
+	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/config"
 	"github.com/Yui100901/matrestra/internal/platform/httpx"
 	"github.com/Yui100901/matrestra/internal/platform/lifecycle"
@@ -95,7 +98,6 @@ func Serve(ctx context.Context, c config.Config) error {
 	if err := mountFeatures(ctx, r, accounts, bus, master); err != nil {
 		return err
 	}
-	clear(master)
 	if c.WebDir != "" {
 		root, err := mountConsole(r, c.WebDir)
 		if err != nil {
@@ -103,6 +105,19 @@ func Serve(ctx context.Context, c config.Config) error {
 		}
 		defer root.Close()
 	}
+	var devicePort net.Listener
+	var deviceAPI http.Handler
+	if c.DeviceListen != "" || c.DeviceCert != "" || c.DeviceKey != "" {
+		if deviceGateway == nil || c.DeviceListen == "" || c.DeviceCert == "" || c.DeviceKey == "" {
+			return errors.New("device HTTPS not installed or not configured")
+		}
+		devicePort, deviceAPI, err = deviceGateway(ctx, c, access.Runtime{Bus: bus, Authority: accounts}, master)
+		if err != nil {
+			return err
+		}
+		defer devicePort.Close()
+	}
+	clear(master)
 	ln, err := net.Listen("tcp", c.Listen)
 	if err != nil {
 		return errors.New("HTTP listener unavailable")
@@ -114,16 +129,46 @@ func Serve(ctx context.Context, c config.Config) error {
 	registerWorkers(w, accounts)
 	w.AfterCycle = manager.Recover
 	go func() { defer close(stopped); w.Run(jobs) }()
-	err = run(ctx, ln, r, func() { stopping.Store(true) })
+	err = runListeners(ctx, ln, r, devicePort, deviceAPI, func() { stopping.Store(true) })
 	cancel()
 	<-stopped
 	return err
 }
 
 func run(ctx context.Context, ln net.Listener, h http.Handler, drain func()) error {
+	return serveListener(ctx, ln, h, drain, false)
+}
+
+type featureGateway func(context.Context, config.Config, access.Runtime, []byte) (net.Listener, http.Handler, error)
+
+// Both listeners are bound before either accepts connections. A failure on
+// either side drains its peer before the database or workers are stopped.
+func runListeners(ctx context.Context, management net.Listener, console http.Handler, port net.Listener, channel http.Handler, drain func()) error {
+	if port == nil {
+		return run(ctx, management, console, drain)
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	result := make(chan error, 2)
+	go func() { result <- run(ctx, management, console, drain) }()
+	go func() { result <- serveListener(ctx, port, channel, func() {}, true) }()
+	first := <-result
+	cancel()
+	return errors.Join(first, <-result)
+}
+
+func serveListener(ctx context.Context, ln net.Listener, h http.Handler, drain func(), device bool) error {
 	s := http.Server{
 		Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 20 * time.Second,
 		WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 << 10,
+	}
+	if device {
+		s.ReadTimeout = 10 * time.Second
+		s.WriteTimeout = 10 * time.Second
+		s.IdleTimeout = 15 * time.Second
+		s.MaxHeaderBytes = 8 << 10
+		// Standard TLS diagnostics can contain peer-supplied data.
+		s.ErrorLog = log.New(io.Discard, "", 0)
 	}
 	done := make(chan error, 1)
 	go func() { done <- s.Serve(ln) }()

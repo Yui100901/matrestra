@@ -5,6 +5,7 @@ package host
 
 import (
 	"github.com/Yui100901/matrestra/internal/modules/catalog"
+	"github.com/Yui100901/matrestra/internal/modules/https"
 	"github.com/Yui100901/matrestra/internal/modules/iam"
 	"github.com/Yui100901/matrestra/internal/modules/identity"
 	"github.com/Yui100901/matrestra/internal/modules/licenses"
@@ -15,8 +16,9 @@ import (
 )
 
 func installed() []module.Bundle {
-	return []module.Bundle{platform.Bundle, iam.Bundle, catalog.Bundle, nodes.Bundle, identity.Bundle, products.Bundle, licenses.Bundle}
+	return []module.Bundle{platform.Bundle, iam.Bundle, catalog.Bundle, nodes.Bundle, identity.Bundle, https.Bundle, products.Bundle, licenses.Bundle}
 }
 
 var featureMounts = []featureMount{mountCatalog, mountNodes, mountDevices, mountProducts, mountLicenses}
 var featureWorkers = []featureWorker{registerProducts}
+var deviceGateway featureGateway = openDeviceHTTPS

@@ -1,0 +1,8 @@
+{
+  "id": "https",
+  "requires": ["identity"],
+  "provides": ["device_https"],
+  "ports": ["device_https"],
+  "settings": ["deviceListen", "deviceCert", "deviceKey"],
+  "tables": []
+}

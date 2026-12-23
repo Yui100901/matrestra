@@ -54,6 +54,14 @@
     }
   },
   {
+    "id": "https",
+    "migrations": [],
+    "page": {
+      "title": "HTTPS 设备通道",
+      "path": "/console/devices"
+    }
+  },
+  {
     "id": "products",
     "migrations": [
       "001_products.sql"

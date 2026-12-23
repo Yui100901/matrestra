@@ -14,10 +14,13 @@ import (
 )
 
 type Config struct {
-	Listen  string `json:"listen"`
-	Data    string `json:"data"`
-	KeyFile string `json:"keyFile"`
-	WebDir  string `json:"webDir"`
+	Listen       string `json:"listen"`
+	Data         string `json:"data"`
+	KeyFile      string `json:"keyFile"`
+	WebDir       string `json:"webDir"`
+	DeviceListen string `json:"deviceListen"`
+	DeviceCert   string `json:"deviceCert"`
+	DeviceKey    string `json:"deviceKey"`
 }
 
 // Load resolves defaults < JSON < environment < command line. Unknown flags
@@ -28,7 +31,7 @@ func Load(args []string, lookup func(string) (string, bool)) (Config, error) {
 	fs.SetOutput(io.Discard)
 	seen := map[string]bool{}
 	values := map[string]string{}
-	for _, name := range []string{"config", "listen", "data", "key-file", "web-dir"} {
+	for _, name := range []string{"config", "listen", "data", "key-file", "web-dir", "device-listen", "device-cert", "device-key"} {
 		fs.Func(name, "", func(value string) error {
 			if seen[name] || strings.TrimSpace(value) == "" {
 				return errors.New("duplicate or empty flag")
@@ -65,9 +68,7 @@ func Load(args []string, lookup func(string) (string, bool)) (Config, error) {
 			return Config{}, fmt.Errorf("%s is required", name)
 		}
 	}
-	host, port, err := net.SplitHostPort(c.Listen)
-	n, errPort := strconv.ParseUint(port, 10, 16)
-	if err != nil || errPort != nil || n == 0 || net.ParseIP(host) == nil {
+	if !validListen(c.Listen) {
 		return Config{}, errors.New("listen must be an IP address and nonzero port")
 	}
 	data, err := filepath.Abs(c.Data)
@@ -86,6 +87,25 @@ func Load(args []string, lookup func(string) (string, bool)) (Config, error) {
 	if seen["web-dir"] {
 		c.WebDir = values["web-dir"]
 	}
+	for name, p := range map[string]*string{"device-listen": &c.DeviceListen, "device-cert": &c.DeviceCert, "device-key": &c.DeviceKey} {
+		if val, ok := lookup("MATRESTRA_" + strings.ReplaceAll(strings.ToUpper(name), "-", "_")); ok {
+			*p = val
+		}
+		if seen[name] {
+			*p = values[name]
+		}
+	}
+	if c.DeviceListen != "" || c.DeviceCert != "" || c.DeviceKey != "" {
+		if !validListen(c.DeviceListen) || c.Listen == c.DeviceListen || strings.TrimSpace(c.DeviceCert) == "" || strings.TrimSpace(c.DeviceKey) == "" {
+			return Config{}, errors.New("device HTTPS requires a separate IP:port, certificate and private key")
+		}
+	}
 	c.Data = data
 	return c, nil
+}
+
+func validListen(addr string) bool {
+	host, port, err := net.SplitHostPort(addr)
+	n, errPort := strconv.ParseUint(port, 10, 16)
+	return err == nil && errPort == nil && n > 0 && net.ParseIP(host) != nil
 }

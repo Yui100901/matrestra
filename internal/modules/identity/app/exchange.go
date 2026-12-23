@@ -45,6 +45,16 @@ func (s *Service) lookup(ctx context.Context, tx *sql.Tx, signed device.Signed, 
 // back the effect savepoint only. A database error aborts the entire writer,
 // including the receipt. No successful response precedes a durable commit.
 func (s *Service) Exchange(ctx context.Context, packet []byte, effect Effect) (device.Response, error) {
+	return s.exchange(ctx, packet, effect, "")
+}
+
+// ExchangeHTTPS additionally enforces channel admission inside the same
+// writer as identity and message consumption. No wire field selects a gate.
+func (s *Service) ExchangeHTTPS(ctx context.Context, packet []byte, effect Effect) (device.Response, error) {
+	return s.exchange(ctx, packet, effect, "https")
+}
+
+func (s *Service) exchange(ctx context.Context, packet []byte, effect Effect, channel string) (device.Response, error) {
 	reject := func(code device.Code) device.Response { return device.Reply(s.Bus.Now(), device.Request{}, code) }
 	if len(packet) > device.DataLimit {
 		return reject(device.TooLarge), nil
@@ -56,7 +66,11 @@ func (s *Service) Exchange(ctx context.Context, packet []byte, effect Effect) (d
 	out := reject(device.Denied)
 	var notify contract.Invalidation
 	err = s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
-		if err := s.Bus.Require(ctx, tx, "identity"); err != nil {
+		err := s.Bus.Require(ctx, tx, "identity")
+		if err == nil && channel != "" {
+			err = s.Bus.Require(ctx, tx, channel)
+		}
+		if err != nil {
 			if errors.Is(err, work.ErrUnavailable) || errors.Is(err, work.ErrFrozen) {
 				out.Code = device.Unavailable
 				return nil

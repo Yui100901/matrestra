@@ -17,3 +17,4 @@ func installed() []module.Bundle {
 
 var featureMounts = []featureMount{mountCatalog, mountNodes}
 var featureWorkers = []featureWorker{}
+var deviceGateway featureGateway = nil

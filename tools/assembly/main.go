@@ -32,8 +32,8 @@ func main() {
 		{"full", "lab_full", []string{"notes", "reports"}, nil},
 		{"directory", "directory", []string{"catalog"}, []string{"mountCatalog"}},
 		{"inventory", "inventory", []string{"catalog", "nodes"}, []string{"mountCatalog", "mountNodes"}},
-		{"license", "license", []string{"catalog", "nodes", "identity", "products", "licenses"}, []string{"mountCatalog", "mountNodes", "mountDevices", "mountProducts", "mountLicenses"}},
-		{"resources", "resources", []string{"catalog", "nodes", "identity", "vault"}, []string{"mountCatalog", "mountNodes", "mountDevices", "mountVault"}},
+		{"license", "license", []string{"catalog", "nodes", "identity", "https", "products", "licenses"}, []string{"mountCatalog", "mountNodes", "mountDevices", "mountProducts", "mountLicenses"}},
+		{"resources", "resources", []string{"catalog", "nodes", "identity", "https", "vault"}, []string{"mountCatalog", "mountNodes", "mountDevices", "mountVault"}},
 	}
 	for _, p := range presets {
 		// A package is selected by one tag. Incompatible tag combinations fail
@@ -109,6 +109,11 @@ func generate(p preset) {
 		workers = append(workers, "registerProducts")
 	}
 	fmt.Fprintf(&code, "var featureWorkers=[]featureWorker{%s}\n", strings.Join(workers, ","))
+	gateway := "nil"
+	if slices.Contains(p.Extras, "https") {
+		gateway = "openDeviceHTTPS"
+	}
+	fmt.Fprintf(&code, "var deviceGateway featureGateway = %s\n", gateway)
 	src, err := format.Source(code.Bytes())
 	must(err)
 	must(os.WriteFile("assembly_"+p.Name+"_gen.go", src, 0644))
