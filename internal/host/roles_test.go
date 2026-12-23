@@ -165,6 +165,24 @@ func TestR1RoleVersions(t *testing.T) {
 			t.Fatal("copied member")
 		}
 	}
+	// Rename the copied role itself. Its new grant and the source role's
+	// independent grant must each preserve their own scope and identity.
+	copiedBinding := h.bind(t, member, copy, scopeB)
+	renamed := revision(copy)
+	renamed.Name = "开发协作二组"
+	newCopy, err := s.UpdateRole(ctx, renamed)
+	if err != nil || newCopy.ID != copy.ID || !slices.Equal(newCopy.Permissions, developer.Permissions) {
+		t.Fatal("copied role rename", err)
+	}
+	for _, check := range []struct{ object, role string }{{"alpha", developer.ID}, {"beta", copy.ID}} {
+		item, err := s.Object(memberCtx, h.ref(t, check.object))
+		if err != nil || len(item.Sources) != 1 || item.Sources[0].RoleID != check.role {
+			t.Fatal("role or scope changed on rename", check.object, err)
+		}
+		if check.role == copy.ID && item.Sources[0].BindingID != copiedBinding.ID {
+			t.Fatal("copied binding replaced")
+		}
+	}
 	editor := h.create(t, "处理组", "notes.read", "notes.write")
 	binding := h.bind(t, member, editor, domain.Whole)
 	stale := revision(editor)
