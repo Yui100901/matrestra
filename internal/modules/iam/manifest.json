@@ -9,5 +9,5 @@
   "requires": ["platform"],
   "provides": ["identity", "authorize"],
   "tables": ["iam_setup", "spaces", "principals", "memberships", "sessions", "sign_in_limits",
-    "roles", "role_versions", "role_permissions", "role_bindings", "binding_scopes", "delegation_limits", "iam_initial_limits", "iam_operation_sources"]
+    "roles", "role_versions", "role_permissions", "role_bindings", "binding_scopes", "delegation_limits", "iam_initial_limits", "iam_operation_sources", "iam_grant_groups", "iam_group_scopes"]
 }

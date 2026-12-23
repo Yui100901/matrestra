@@ -41,7 +41,7 @@ func (s *Service) grantsForObject(ctx context.Context, tx *sql.Tx, a identity, p
 		return nil, ErrDenied
 	}
 	now := s.bus.Now().UnixMilli()
-	rows, err := tx.QueryContext(ctx, `SELECT b.id,b.revision,r.id,r.revision,b.starts_at,b.ends_at,
+	rows, err := tx.QueryContext(ctx, `SELECT b.id,coalesce(b.group_id,''),b.revision,r.id,r.revision,b.starts_at,b.ends_at,
  sc.project,sc.environment,sc.node,sc.object_id
  FROM role_bindings b JOIN roles r ON r.id=b.role_id AND r.space_id=b.space_id
  JOIN role_permissions p ON p.role_id=r.id AND p.revision=r.revision
@@ -57,7 +57,7 @@ func (s *Service) grantsForObject(ctx context.Context, tx *sql.Tx, a identity, p
 	checked := map[string]bool{}
 	for rows.Next() {
 		g := api.Source{Permission: point, Version: p.Version}
-		if err := rows.Scan(&g.BindingID, &g.BindingRevision, &g.RoleID, &g.RoleRevision, &g.StartsAt, &g.EndsAt,
+		if err := rows.Scan(&g.BindingID, &g.GroupID, &g.BindingRevision, &g.RoleID, &g.RoleRevision, &g.StartsAt, &g.EndsAt,
 			&g.Scope.Project, &g.Scope.Environment, &g.Scope.Node, &g.Scope.Object); err != nil {
 			return nil, err
 		}

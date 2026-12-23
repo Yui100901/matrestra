@@ -13,7 +13,8 @@
       "001_identity.sql",
       "002_grants.sql",
       "003_delegation.sql",
-      "004_sources.sql"
+      "004_sources.sql",
+      "005_groups.sql"
     ]
   }
 ]

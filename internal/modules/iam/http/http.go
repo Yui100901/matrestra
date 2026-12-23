@@ -162,6 +162,8 @@ func Mount(ctx context.Context, r chi.Router, s *app.Service) {
 	r.Post(paths["createRole"], post(s.CreateRole))
 	r.Post(paths["copyRole"], post(s.CopyRole))
 	r.Post(paths["updateRole"], post(s.UpdateRole))
+	r.Post(paths["createGroup"], post(s.CreateGroup))
+	r.Post(paths["updateGroup"], post(s.UpdateGroup))
 	r.Post(paths["grant"], post(s.Grant))
 	r.Post(paths["withdraw"], change(s.Withdraw))
 	r.Post(paths["delegate"], post(s.Delegate))

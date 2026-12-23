@@ -204,6 +204,11 @@ func (s *Service) checkRevision(ctx context.Context, tx *sql.Tx, a identity, old
 		if target.self(a) {
 			return ErrDenied
 		}
+		if b.GroupID != "" && expands(old, next) {
+			if err := s.checkGroupRevision(ctx, tx, a, b, next); err != nil {
+				return err
+			}
+		}
 		for _, r := range []api.Role{old, next} {
 			if err := s.coversGrant(ctx, tx, a, r, b.Grant); err != nil {
 				return err
