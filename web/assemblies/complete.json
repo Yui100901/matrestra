@@ -1,0 +1,97 @@
+[
+  {
+    "id": "platform",
+    "migrations": [
+      "001_modules.sql",
+      "002_work.sql",
+      "003_lifecycle.sql",
+      "004_archives.sql"
+    ]
+  },
+  {
+    "id": "iam",
+    "migrations": [
+      "001_identity.sql",
+      "002_grants.sql",
+      "003_delegation.sql",
+      "004_sources.sql",
+      "005_groups.sql",
+      "006_membership_fence.sql",
+      "007_confirmations.sql",
+      "008_authenticator.sql"
+    ]
+  },
+  {
+    "id": "catalog",
+    "migrations": [
+      "001_index.sql"
+    ],
+    "page": {
+      "title": "资源目录",
+      "path": "/console/catalog"
+    }
+  },
+  {
+    "id": "nodes",
+    "migrations": [
+      "001_nodes.sql",
+      "002_groups.sql"
+    ],
+    "page": {
+      "title": "节点与类型",
+      "path": "/console/nodes"
+    }
+  },
+  {
+    "id": "identity",
+    "migrations": [
+      "001_devices.sql",
+      "002_challenges.sql",
+      "003_denials.sql"
+    ],
+    "page": {
+      "title": "设备接入",
+      "path": "/console/devices"
+    }
+  },
+  {
+    "id": "https",
+    "migrations": [],
+    "page": {
+      "title": "HTTPS 设备通道",
+      "path": "/console/devices"
+    }
+  },
+  {
+    "id": "products",
+    "migrations": [
+      "001_products.sql"
+    ],
+    "page": {
+      "title": "产品与版本",
+      "path": "/console/products"
+    }
+  },
+  {
+    "id": "licenses",
+    "migrations": [
+      "001_licenses.sql",
+      "002_bindings.sql",
+      "003_leases.sql"
+    ],
+    "page": {
+      "title": "商业许可",
+      "path": "/console/licenses"
+    }
+  },
+  {
+    "id": "vault",
+    "migrations": [
+      "001_credentials.sql"
+    ],
+    "page": {
+      "title": "凭据管理",
+      "path": "/console/vault"
+    }
+  }
+]

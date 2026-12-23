@@ -1,4 +1,4 @@
-//go:build resources
+//go:build resources || complete
 
 package host
 
