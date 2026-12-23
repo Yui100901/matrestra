@@ -1,5 +1,18 @@
 {
   "id": "notes",
+  "permissions": [
+    {"id":"notes.read","label":"查看示例笔记","version":1,"risk":"normal","scope":"space","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"notes.write","label":"提交示例笔记","version":1,"risk":"normal","scope":"space","policy":"ordinary","duties":[],"requires":["notes.read"]},
+    {"id":"notes.manage","label":"管理示例项目","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":["project_admin"],"requires":[]},
+    {"id":"notes.logs","label":"查看项目日志","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":["developer"],"requires":[]},
+    {"id":"notes.deploy","label":"部署到测试环境","version":1,"risk":"high","scope":"object","policy":"test","duties":["test_deployer"],"requires":[]},
+    {"id":"notes.request","label":"申请生产发布","version":1,"risk":"high","scope":"object","policy":"request","duties":["publisher"],"requires":[]},
+    {"id":"notes.release","label":"执行生产发布","version":1,"risk":"high","scope":"object","policy":"execute","duties":["publisher"],"requires":["notes.request"]},
+    {"id":"notes.approve","label":"独立审批发布","version":1,"risk":"high","scope":"object","policy":"approve","duties":["approver"],"requires":[]},
+    {"id":"notes.monitor","label":"确认监控告警","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":["monitor"],"requires":[]},
+    {"id":"notes.operate","label":"操作示例设备","version":1,"risk":"high","scope":"object","policy":"licensed","duties":["device_operator"],"requires":[]},
+    {"id":"notes.license","label":"管理示例许可","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":["license_operator"],"requires":[]}
+  ],
   "requires": ["iam"],
   "provides": ["sample_notes"],
   "tables": ["sample_notes"],

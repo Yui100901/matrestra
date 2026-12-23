@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Yui100901/matrestra/api"
 	"io"
 	"regexp"
 	"slices"
@@ -14,14 +15,15 @@ import (
 )
 
 type Definition struct {
-	ID       string   `json:"id"`
-	Entries  []Entry  `json:"entries,omitempty"`
-	Requires []string `json:"requires"`
-	Optional []string `json:"optional"`
-	Provides []string `json:"provides"`
-	Tables   []string `json:"tables"`
-	Ports    []string `json:"ports,omitempty"`
-	Settings []string `json:"settings,omitempty"`
+	Permissions []api.Permission `json:"permissions,omitempty"`
+	ID          string           `json:"id"`
+	Entries     []Entry          `json:"entries,omitempty"`
+	Requires    []string         `json:"requires"`
+	Optional    []string         `json:"optional"`
+	Provides    []string         `json:"provides"`
+	Tables      []string         `json:"tables"`
+	Ports       []string         `json:"ports,omitempty"`
+	Settings    []string         `json:"settings,omitempty"`
 }
 
 var identifier = regexp.MustCompile("^[a-z][a-z0-9_]*$")
@@ -59,7 +61,7 @@ func Parse(raw []byte) (Definition, error) {
 	if slices.Contains(def.Optional, def.ID) {
 		return def, errors.New("self dependency")
 	}
-	return def, nil
+	return def, validatePermissions(def)
 }
 
 // Resolve validates the complete selection before any provider runs. The

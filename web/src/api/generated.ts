@@ -139,6 +139,95 @@ export interface CreateSpace {
   slug: string;
   name: string;
 }
+export interface AvailablePermission {
+  id: string;
+  label: string;
+  version: number;
+  risk: string;
+  scope: string;
+  policy: string;
+  requires: Array<string>;
+  duties: Array<string>;
+  enabled: boolean;
+}
+export interface Role {
+  id: string;
+  name: string;
+  builtin: string;
+  state: string;
+  revision: number;
+  permissions: Array<string>;
+}
+export interface Scope {
+  project: string;
+  environment: string;
+  node: string;
+  object: string;
+}
+export interface Binding {
+  id: string;
+  revision: number;
+  memberId: string;
+  roleId: string;
+  roleRevision: number;
+  startsAt: number;
+  endsAt: number;
+  scopes: Array<Scope>;
+  revoked: boolean;
+}
+export interface Limit {
+  id: string;
+  revision: number;
+  memberId: string;
+  permission: string;
+  scope: Scope;
+  startsAt: number;
+  endsAt: number;
+  automatic: boolean;
+  revoked: boolean;
+}
+export interface Authorization {
+  revision: number;
+  permissions: Array<AvailablePermission>;
+  roles: Array<Role>;
+  bindings: Array<Binding>;
+  limits: Array<Limit>;
+}
+export interface RoleCreate {
+  name: string;
+  permissions: Array<string>;
+}
+export interface RoleCopy {
+  id: string;
+  revision: number;
+  name: string;
+}
+export interface RoleUpdate {
+  id: string;
+  revision: number;
+  name: string;
+  state: string;
+  permissions: Array<string>;
+}
+export interface Grant {
+  memberId: string;
+  roleId: string;
+  roleRevision: number;
+  startsAt: number;
+  endsAt: number;
+  scopes: Array<Scope>;
+}
+export interface Withdrawal {
+  id: string;
+  revision: number;
+}
+export interface Delegate {
+  memberId: string;
+  permission: string;
+  scope: Scope;
+  startsAt: number;
+  endsAt: number;
+}
 export interface AddMember {
   handle: string;
   displayName: string;
@@ -166,6 +255,14 @@ export interface Requests {
   revoke: RevokeSession;
   switchSpace: SwitchSpace;
   createSpace: CreateSpace;
+  authorization: undefined;
+  createRole: RoleCreate;
+  copyRole: RoleCopy;
+  updateRole: RoleUpdate;
+  grant: Grant;
+  withdraw: Withdrawal;
+  delegate: Delegate;
+  withdrawLimit: Withdrawal;
   members: undefined;
   addMember: AddMember;
   updateMember: UpdateMember;
@@ -186,6 +283,14 @@ export interface Responses {
   revoke: Done;
   switchSpace: Done;
   createSpace: Space;
+  authorization: Authorization;
+  createRole: Role;
+  copyRole: Role;
+  updateRole: Role;
+  grant: Binding;
+  withdraw: Done;
+  delegate: Limit;
+  withdrawLimit: Done;
   members: Array<Member>;
   addMember: Member;
   updateMember: Done;
@@ -206,6 +311,14 @@ export const endpoints = {
   revoke: { method: "POST", path: "/api/v1/me/sessions/revoke" }, // Done
   switchSpace: { method: "POST", path: "/api/v1/me/switch" }, // Done
   createSpace: { method: "POST", path: "/api/v1/spaces" }, // Space
+  authorization: { method: "GET", path: "/api/v1/iam/authorization" }, // Authorization
+  createRole: { method: "POST", path: "/api/v1/iam/roles" }, // Role
+  copyRole: { method: "POST", path: "/api/v1/iam/roles/copy" }, // Role
+  updateRole: { method: "POST", path: "/api/v1/iam/roles/update" }, // Role
+  grant: { method: "POST", path: "/api/v1/iam/bindings" }, // Binding
+  withdraw: { method: "POST", path: "/api/v1/iam/bindings/revoke" }, // Done
+  delegate: { method: "POST", path: "/api/v1/iam/delegation" }, // Limit
+  withdrawLimit: { method: "POST", path: "/api/v1/iam/delegation/revoke" }, // Done
   members: { method: "GET", path: "/api/v1/iam/members" }, // Array<Member>
   addMember: { method: "POST", path: "/api/v1/iam/members" }, // Member
   updateMember: { method: "POST", path: "/api/v1/iam/members/status" }, // Done
