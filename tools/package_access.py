@@ -26,8 +26,18 @@ def check_access(executable, root, package):
         state = {entry["id"]: entry["state"] for entry in api("modules")}
         if {m for m, value in state.items() if value == "enabled"} != {"platform", "iam"}:
             raise RuntimeError("Unexpected initial module selection")
+        if "catalog" not in state:
+            api("catalog/search", {"limit": 1}, status=404)
+        else:
+            api("catalog/search", {"limit": 1}, status=403)
         if "vault" not in state:
             api("vault", status=404)
+        if package == "directory":
+            plan = api("modules/catalog/preview", {"enable": True})
+            api("modules/apply", {"token": plan["token"]})
+            api("catalog/search", {"limit": 1}, status=403)
+            api("objects/list", module, status=404)
+            return None
         if package == "resources":
             api("vault", status=403)
             plan = api("modules/vault/preview", {"enable": True})
