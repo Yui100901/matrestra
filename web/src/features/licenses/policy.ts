@@ -1,0 +1,62 @@
+import type { License, LicenseChange, LicenseImpact } from '../../api/generated'
+
+export const states: Record<string, string> = {
+  inactive: '未激活', active: '有效', expired: '已到期', revoked: '已吊销', banned: '已封禁', cleaned: '已清理',
+}
+export const titles: Record<string, string> = {
+  issue: '签发许可', renew: '续期', shorten: '缩期', revoke: '吊销许可', restore: '恢复许可',
+  ban: '封禁许可', unban: '解除封禁', archive: '归档', unarchive: '取回归档', cleanup: '清理归档',
+  transfer: '换机', unbind: '解绑', limits: '调整上限', activate: '激活绑定', replace: '到期替换',
+}
+export const warnings: Record<string, string> = {
+  issue: '成功后仅显示一次密钥。请单独保管，丢失后须吊销并重新签发。',
+  renew: '未激活时增加时长。已到期的许可从提交时起算，旧席位不会恢复。',
+  shorten: '缩期可能导致立即到期，关联席位也会缩短。',
+  revoke: '将使许可与对应绑定失效。恢复许可后须重新激活。',
+  restore: '恢复不会延长原有期限。',
+  ban: '封禁将解除绑定并停止授权。',
+  unban: '解除封禁后仍处于吊销状态。',
+  cleanup: '永久清除许可摘要、提示和权益，保留审计。此操作无法撤销。',
+  transfer: '旧绑定立即失效，新安装需使用自己的身份与绑定。',
+  unbind: '旧绑定立即失效。该设备不能凭保留的密钥直接重新绑定。',
+  limits: '上限为零表示不限。超出新绑定上限时须先逐一解绑。',
+}
+export const point = (action: string) => 'licenses.' +
+  (({ unbind: 'transfer', restore: 'revoke', unban: 'ban', unarchive: 'archive' } as Record<string, string>)[action] || action)
+export const limit = (n: number) => n === 0 ? '不限' : String(n)
+export const at = (v?: number) => v ? new Date(v).toLocaleString('zh-CN', { hour12: false }) : '未开始'
+export const duration = (seconds: number) => seconds === 0 ? '0 秒' : seconds % 86400 === 0 ?
+  seconds / 86400 + ' 天' : seconds % 3600 === 0 ? seconds / 3600 + ' 小时' :
+    seconds % 60 === 0 ? seconds / 60 + ' 分钟' : seconds + ' 秒'
+
+export function actions(v: License) {
+  if (v.archivedAt) return ['unarchive', 'cleanup']
+  if (v.state === 'banned') return ['unban', 'archive']
+  if (v.state === 'revoked') return ['restore', 'archive', 'ban']
+  return ['renew', ...(v.state !== 'expired' && v.terms.durationSeconds ? ['shorten'] : []),
+    'limits', 'revoke', 'ban', ...(v.state === 'expired' ? ['archive'] : [])]
+}
+
+export function summary(c: LicenseChange, impact: LicenseImpact): [string, string][] {
+  const rows: [string, string][] = [['产品标识', c.productId]]
+  const { current, next } = impact
+  if (c.terms) {
+    const t = c.terms
+    rows.push(['签发份数', String(c.count)], ['每份时长', duration(t.durationSeconds)], ['授予权益', t.entitlements.join('、')],
+      ['绑定上限', limit(t.bindingLimit)], ['并发上限', limit(t.seatLimit)])
+  }
+  if (current && next) {
+    rows.push(['许可标识', c.id], ['许可修订', current.revision + ' → ' + next.revision],
+      ['许可状态', states[current.state] + ' → ' + states[next.state]])
+    if (c.seconds) rows.push(['本次调整', titles[c.action] + ' ' + duration(c.seconds)],
+      ['总时长', duration(current.terms.durationSeconds) + ' → ' + duration(next.terms.durationSeconds)],
+      ['原截止时间', at(current.expiresAt)], ['预计截止时间', at(next.expiresAt)])
+    if (c.limits) rows.push(['绑定上限', limit(current.terms.bindingLimit) + ' → ' + limit(c.limits.bindingLimit)],
+      ['并发上限', limit(current.terms.seatLimit) + ' → ' + limit(c.limits.seatLimit)])
+    if (c.before) rows.push(['归档早于', at(c.before)])
+    if (c.bindingId) rows.push(['原绑定', c.bindingId])
+    if (c.destination) rows.push(['目标安装', c.destination])
+    rows.push(['影响安装', impact.affected.join('、') || '无'])
+  }
+  return rows
+}
