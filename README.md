@@ -9,3 +9,5 @@
 - [存储、升级和隔离恢复](docs/storage.md)
 - [事务、作业与离线对账](docs/work.md)
 - [安装包与模块边界](docs/modules.md)
+- [控制台构建和浏览器验证](docs/web.md)
+- [首位管理员与会话管理](docs/identity.md)
