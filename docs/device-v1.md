@@ -1,5 +1,25 @@
 # Matrestra 设备协议 v1
 
+## 独立入口
+
+用 `resources` 或 `license` 构建。只有配置下列三项才绑定独立设备端口。管理端依次启用 catalog、nodes、identity、https。未配置监听时可继续本地管理，未启用模块时不会执行设备请求。设备可独立登记和连接。商业许可需要另行安装并启用。
+
+```sh
+matrestra serve --data ./data --key-file ./secrets/instance \
+  --listen 127.0.0.1:7331 --web-dir ./dist-resources \
+  --device-listen 127.0.0.1:7443 --device-cert ./tls/chain.pem --device-key ./secrets/device-tls.pem
+```
+
+| 命令行 | JSON | 环境变量 |
+| --- | --- | --- |
+| --device-listen | deviceListen | MATRESTRA_DEVICE_LISTEN |
+| --device-cert | deviceCert | MATRESTRA_DEVICE_CERT |
+| --device-key | deviceKey | MATRESTRA_DEVICE_KEY |
+
+示例只监听回环地址。服务证书须在有效期内并覆盖客户端连接的主机名或 IP。TLS 私钥应与实例密钥、设备私钥分开。放在数据目录和网页目录之外，Unix 上只允许属主访问。更新证书后有序重启服务。两侧监听均成功后才开始收请求。配置不完整、未编入设备通道、端口冲突或密钥不匹配会中止启动。
+
+管理与设备入口相互隔离。设备端点不挂载登录、控制台或管理 API。设备端拒绝人员令牌和浏览器来源头，不从转发头、IP 或路径确定设备身份。每个入口限制同时处理的设备请求为 128 个，超过时返回不可用。设备会话不与底层 HTTP 连接的复用绑定。停用通道后保留端口，合法封包在事务内被拒绝，不会消费注册码或消息号。
+
 ## 传输
 
 设备端用 `terminal.NewHTTPS(origin, roots)` 创建传输，传入 HTTPS 源和受信任 CA 池。池为空指针时使用操作系统信任根。客户端验证服务证书链和主机名，只使用 TLS 1.3 或更高版本。固定路径 `POST /device/v1/exchange`，类型为 `application/jose`。不使用环境代理、跳转、Cookie、登录令牌或压缩。每次调用总时限 10 秒，调用者可以指定更早的截止点。
@@ -42,6 +62,7 @@
 ```sh
 node tools/device-vectors.mjs
 go test -race -count=1 ./protocol/device ./sdk/terminal
+go test -count=1 -tags resources ./internal/host -run '^TestHTTPS'
 go test -count=1 -v ./internal/host -run 'TestDeviceEncodedBoundary|TestIndependentDeviceDemo|TestDeviceReceiptSurvivesRestart'
 ```
 
