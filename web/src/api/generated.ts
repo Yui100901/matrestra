@@ -338,6 +338,9 @@ export interface RoleChange {
   grant?: Grant | null;
   withdraw?: Withdrawal | null;
 }
+export interface CancelTicket {
+  token: string;
+}
 export interface ChangeReceipt {
   roleId: string;
   bindingId: string;
@@ -411,6 +414,7 @@ export interface Requests {
   effectivePermissions: PermissionQuery;
   authorization: undefined;
   previewChange: RoleChange;
+  cancelConfirmation: CancelTicket;
   applyChange: ConfirmChange;
   createRole: RoleCreate;
   copyRole: RoleCopy;
@@ -455,6 +459,7 @@ export interface Responses {
   effectivePermissions: Array<Capabilities>;
   authorization: Authorization;
   previewChange: ChangeImpact;
+  cancelConfirmation: Done;
   applyChange: ChangeReceipt;
   createRole: Role;
   copyRole: Role;
@@ -499,6 +504,7 @@ export const endpoints = {
   effectivePermissions: { method: "POST", path: "/api/v1/iam/effective-permissions/preview" }, // Array<Capabilities>
   authorization: { method: "GET", path: "/api/v1/iam/authorization" }, // Authorization
   previewChange: { method: "POST", path: "/api/v1/iam/changes/preview" }, // ChangeImpact
+  cancelConfirmation: { method: "POST", path: "/api/v1/me/confirmations/cancel" }, // Done
   applyChange: { method: "POST", path: "/api/v1/iam/changes/apply" }, // ChangeReceipt
   createRole: { method: "POST", path: "/api/v1/iam/roles" }, // Role
   copyRole: { method: "POST", path: "/api/v1/iam/roles/copy" }, // Role

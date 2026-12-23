@@ -1,0 +1,54 @@
+// Package access defines the in-process contract for authenticated commands.
+// Feature modules retain ownership of policy facts and persistence.
+package access
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"errors"
+
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/platform/work"
+)
+
+var (
+	ErrClosed    = errors.New("setup unavailable")
+	ErrLastAdmin = errors.New("last administrator")
+	ErrDenied    = errors.New("permission denied")
+	ErrConflict  = errors.New("stale revision or conflict")
+	ErrInvalid   = errors.New("invalid input")
+	ErrSession   = errors.New("authentication required")
+	ErrLimit     = errors.New("too many attempts")
+)
+
+type Subject struct {
+	Space, Member, Principal string
+}
+
+type Command func(context.Context, *sql.Tx, Subject) error
+
+// Inspect returns the typed command and its current impact, never a digest
+// supplied by the client. Confirmations are consumed in the effect transaction.
+type Inspect func(context.Context, *sql.Tx, Subject) (any, error)
+
+type Authority interface {
+	Run(ctx context.Context, action, permission string, do Command) error
+	Check(ctx context.Context, tx *sql.Tx, point string) error
+	Demand(ctx context.Context, tx *sql.Tx, point string, target api.Scope) error
+	Confirm(ctx context.Context, proof api.Proof, action, permission string, inspect Inspect) (api.Ticket, error)
+	Consume(ctx context.Context, tx *sql.Tx, token, action string, command any) error
+}
+
+type Runtime struct {
+	Bus *work.Bus
+	Authority
+}
+
+func (a Subject) Trace(target string) work.Trace {
+	return work.Trace{Space: a.Space, Actor: a.Principal, Subject: a.Member, Target: target, Cause: rand.Text()}
+}
+
+func (r Runtime) Audit(ctx context.Context, tx *sql.Tx, a Subject, action, target string) error {
+	return r.Bus.Audit(ctx, tx, a.Trace(target), action, "ok")
+}
