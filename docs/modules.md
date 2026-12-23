@@ -2,15 +2,33 @@
 
 在项目根运行 `go generate ./internal/host`。生成器同时生成互斥的 Go 装配文件和 `web/assemblies` 下的前端、迁移索引。每个模块独立嵌入迁移和可选页面描述。仅选入的包进入主程序，服务器只从当前装配获取模块。`matrestra modules` 供离线查看依赖、提供能力、设置和端口，不代表当前使用者的授权。
 
-| 开发样包 | 编译标记 | 实际内容 |
+| 组合 | 编译标记 | 实际内容 |
 | --- | --- | --- |
 | core | 无 | platform、iam |
+| directory | `-tags directory` | 基础包和 catalog |
+| inventory | `-tags inventory` | directory 加 nodes |
+| resources | `-tags resources` | inventory 加 identity、https 和 vault |
+| license | `-tags license` | inventory 加 identity、https、products 和 licenses |
+| complete | `-tags complete` | 当前全部业务模块，即 license 加 vault |
 | notes | `-tags lab_notes` | 基础包和 notes |
 | full | `-tags lab_full` | 基础包、notes 和依赖它的 reports |
 
-P1 只交付机制和合成样例。五组实际业务预设在对应模块实现后接入，在 #47 独立复验。换包重启才能增加未编译模块；首次安装只为已编入的模块迁移。停用不卸载，不删除业务数据，不接受借换小包清表。
+P1 的 notes 和 full 用于合成样例。P3 的全量包使用 complete，包含截至授权中心阶段已交付的业务模块。后续模块在各自阶段加入，最终组合在 #47 独立复验。编译时只选一个标记。换包重启才能增加未编译模块，首次安装只为已编入的模块迁移。停用不卸载，不删除业务数据，不接受借换小包清表。
 
-在 Linux 上运行 `python3 -B tools/packages.py`，检查三个实际二进制的 SHA-256、Go 依赖、页面描述字节、命令行清单、全新 SQLite 表和迁移台账。每个程序在独立临时目录启动，子进程使用空 PATH。基础包检查样例路由缺失，另两个包各自只启用 notes，创建管理员与普通成员，改密后复制角色并分配不同目标。对比可见对象、部署范围、实际作业效果和停用后的拒绝。样例只写本地测试库，结束后关闭服务并回收目录。
+在 Linux 上运行 `python3 -B tools/packages.py`，检查上表各实际二进制的 SHA-256、Go 依赖、页面描述字节、命令行清单、全新 SQLite 表和迁移台账。每个程序在独立临时目录启动，子进程使用空 PATH。基础包检查样例路由缺失，两个合成样包各自只启用 notes，创建管理员与普通成员，改密后复制角色并分配不同目标。对比可见对象、部署范围、实际作业效果和停用后的拒绝。样例只写本地测试库，结束后关闭服务并回收目录。
+
+## 只安装授权中心
+
+在项目根运行以下命令。构建环境使用 Go 1.27.5 和 Node.js 24，另需 npm。将 `license` 同时替换为 `complete` 可生成全量版。
+
+```sh
+mkdir -p out
+CGO_ENABLED=0 go build -trimpath -tags license -o out/matrestra-license ./cmd/matrestra
+(cd web && npm ci && npm run check && npm run build:license)
+out/matrestra-license modules
+```
+
+把主程序和对应的 `web/dist-license` 或 `web/dist-complete` 分开部署。按[首次启动](host.md)创建实例密钥和初始化码，按[设备接入](device-v1.md)配置独立 HTTPS 监听。依次启用 catalog、nodes、identity、https、products、licenses。两种安装只开启相同的八个模块，含基础平台和 IAM。complete 中的 vault 保持停用。license 的主程序、迁移和前端均不含 vault 或实验样包，授权中心运行时不连接旧系统。
 
 ## 在线生命周期
 

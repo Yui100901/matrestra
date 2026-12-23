@@ -1,4 +1,4 @@
-//go:build resources || license
+//go:build resources || license || complete
 
 package host
 

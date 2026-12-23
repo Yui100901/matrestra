@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig(({ mode }) => {
   const lab = mode === 'lab-core' || mode === 'lab-full'
-  const features = ['directory', 'inventory', 'resources', 'license'].includes(mode)
+  const features = ['directory', 'inventory', 'resources', 'license', 'complete'].includes(mode)
   return {
     resolve: {
       alias: {

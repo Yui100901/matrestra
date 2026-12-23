@@ -42,10 +42,16 @@ def check_access(executable, root, package):
             api("nodes", status=403)
         api("products", status=403 if "products" in state else 404)
         api("licenses/search", {"productId": "outside", "limit": 10}, status=403 if "licenses" in state else 404)
-        if package == "license":
-            for name in ("catalog", "nodes", "identity", "https", "products", "licenses"):
+        if package in ("license", "complete"):
+            commercial = ("catalog", "nodes", "identity", "https", "products", "licenses")
+            for name in commercial:
                 plan = api("modules/" + name + "/preview", {"enable": True})
                 api("modules/apply", {"token": plan["token"]})
+            enabled = {m["id"] for m in api("modules") if m["state"] == "enabled"}
+            if enabled != {"platform", "iam", *commercial}:
+                raise RuntimeError("Unexpected license center activation")
+            if package == "complete":
+                api("vault", status=403)
             api("products", status=403)
             api("licenses/search", {"productId": "outside", "limit": 10}, status=403)
             api("products/preview", {"action": "create", "name": "denied"}, status=403)
