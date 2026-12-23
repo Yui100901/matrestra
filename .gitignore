@@ -12,6 +12,7 @@ node_modules/
 web/dist/
 web/dist-resources/
 web/dist-license/
+web/dist-complete/
 web/dist-inventory/
 web/dist-directory/
 web/dist-lab-*/

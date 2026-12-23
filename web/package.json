@@ -12,6 +12,7 @@
     "build": "npm run check && vite build",
     "build:inventory": "vite build --mode directory && vite build --mode inventory",
     "build:resources": "vite build --mode resources",
+    "build:complete": "vite build --mode complete",
     "build:license": "vite build --mode license",
     "build:lab": "vite build --mode lab-core && vite build --mode lab-full",
     "test:device-policy": "node tests/device-policy.mjs",
