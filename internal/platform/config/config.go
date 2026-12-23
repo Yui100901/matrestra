@@ -17,6 +17,7 @@ type Config struct {
 	Listen  string `json:"listen"`
 	Data    string `json:"data"`
 	KeyFile string `json:"keyFile"`
+	WebDir  string `json:"webDir"`
 }
 
 // Load resolves defaults < JSON < environment < command line. Unknown flags
@@ -27,7 +28,7 @@ func Load(args []string, lookup func(string) (string, bool)) (Config, error) {
 	fs.SetOutput(io.Discard)
 	seen := map[string]bool{}
 	values := map[string]string{}
-	for _, name := range []string{"config", "listen", "data", "key-file"} {
+	for _, name := range []string{"config", "listen", "data", "key-file", "web-dir"} {
 		fs.Func(name, "", func(value string) error {
 			if seen[name] || strings.TrimSpace(value) == "" {
 				return errors.New("duplicate or empty flag")
@@ -78,6 +79,12 @@ func Load(args []string, lookup func(string) (string, bool)) (Config, error) {
 	}
 	if seen["key-file"] {
 		c.KeyFile = values["key-file"]
+	}
+	if val, ok := lookup("MATRESTRA_WEB_DIR"); ok {
+		c.WebDir = val
+	}
+	if seen["web-dir"] {
+		c.WebDir = values["web-dir"]
 	}
 	c.Data = data
 	return c, nil

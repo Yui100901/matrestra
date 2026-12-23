@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd web
+npm ci --no-audit --no-fund
+npm run build
+npm test

@@ -1,0 +1,42 @@
+import { type PropsWithChildren, useSyncExternalStore } from 'react'
+import { App, ConfigProvider, type ThemeConfig } from 'antd'
+import zhCN from 'antd/locale/zh_CN'
+import './theme.css'
+
+const touch = matchMedia('(any-pointer: coarse), (max-width: 600px)')
+const subscribe = (fn: () => void) => {
+  touch.addEventListener('change', fn)
+  return () => touch.removeEventListener('change', fn)
+}
+
+export function Design({ children }: PropsWithChildren) {
+  const largeTargets = useSyncExternalStore(subscribe, () => touch.matches)
+  const theme: ThemeConfig = {
+    token: {
+      colorPrimary: '#08685e',
+      colorInfo: '#08685e',
+      colorLink: '#08685e',
+      colorText: '#192736',
+      colorTextSecondary: '#506173',
+      colorTextPlaceholder: '#627286',
+      colorSuccess: '#0a6b50',
+      colorWarning: '#884400',
+      colorError: '#b02632',
+      colorBorder: '#bdc8d2',
+      colorBgLayout: '#f5f7fa',
+      fontFamily: 'var(--font)',
+      fontSize: 14,
+      controlHeight: largeTargets ? 44 : 36,
+      borderRadius: 7,
+    },
+    components: {
+      Button: { primaryShadow: 'none', defaultShadow: 'none' },
+      Modal: { titleFontSize: 18 },
+    },
+  }
+  return (
+    <ConfigProvider locale={zhCN} theme={theme} button={{ autoInsertSpace: false }}>
+      <App>{children}</App>
+    </ConfigProvider>
+  )
+}
