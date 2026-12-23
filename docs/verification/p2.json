@@ -1,0 +1,438 @@
+[
+  {
+    "case": "R1",
+    "issues": "11,12",
+    "commit": "37dbb029fde186343b9065c88c25d111e43856f8",
+    "build": {
+      "host.test": "64dc32679dffeec7e3844c3bb01559794371860007a39618f81f6f47f3f3a2ea"
+    },
+    "environment": "Linux 6.18.64 x86_64，Go 1.27.5，Node 24.22.3",
+    "configuration": "CGO_ENABLED=0，-trimpath，测试夹具按用例加载独立模块，使用真实 SQLite 和受控时间",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "vault",
+      "notes",
+      "reports"
+    ],
+    "enabled": "platform、iam 与样例模块，按场景启停",
+    "role": "空间管理员、开发人员",
+    "inputs": "复制开发角色为开发二组再改名",
+    "steps": [
+      "从空白角色起步，复制并绑定两个独立目标",
+      "改名后分别核对两条来源，提交过期修订"
+    ],
+    "expected": "权限点不变，原绑定保留",
+    "actual": "复制、改名保留权限边界。引用与委派关系没有随复制转移，陈旧修订被拒。",
+    "trace": [
+      "TestR1RoleVersions"
+    ],
+    "cleanup": "回收隔离数据库与临时进程，不保留身份材料。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "R2",
+    "issues": "11,12",
+    "commit": "37dbb029fde186343b9065c88c25d111e43856f8",
+    "build": {
+      "host.test": "64dc32679dffeec7e3844c3bb01559794371860007a39618f81f6f47f3f3a2ea"
+    },
+    "environment": "Linux 6.18.64 x86_64，Go 1.27.5，Node 24.22.3",
+    "configuration": "CGO_ENABLED=0，-trimpath，测试夹具按用例加载独立模块，使用真实 SQLite 和受控时间",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "vault",
+      "notes",
+      "reports"
+    ],
+    "enabled": "platform、iam 与样例模块，按场景启停",
+    "role": "测试部署员、开发人员",
+    "inputs": "同一人可 A/test/A1 部署、B/test/B1 读日志",
+    "steps": [
+      "为同一成员分配 A 测试部署及 B 日志",
+      "比较按成员、按对象和本人试算，核对 HTTP 与后台命令"
+    ],
+    "expected": "两个独立动作均允许",
+    "actual": "A1 部署与 B1 日志分别来自各自绑定，交换操作或混用范围均失败。",
+    "trace": [
+      "TestPermissionPreviewUsesExecutionScope",
+      "TestR2WholeTupleAcrossHTTPAndWorker"
+    ],
+    "cleanup": "回收隔离数据库与临时进程，不保留身份材料。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "R3",
+    "issues": "11,12",
+    "commit": "37dbb029fde186343b9065c88c25d111e43856f8",
+    "build": {
+      "host.test": "64dc32679dffeec7e3844c3bb01559794371860007a39618f81f6f47f3f3a2ea"
+    },
+    "environment": "Linux 6.18.64 x86_64，Go 1.27.5，Node 24.22.3",
+    "configuration": "CGO_ENABLED=0，-trimpath，测试夹具按用例加载独立模块，使用真实 SQLite 和受控时间",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "vault",
+      "notes",
+      "reports"
+    ],
+    "enabled": "platform、iam 与样例模块，按场景启停",
+    "role": "受限授权管理员、普通成员",
+    "inputs": "受限管理员在委派上限内分配",
+    "steps": [
+      "测试独立委派上限",
+      "调整授权组，复查成员范围并撤回直接绑定"
+    ],
+    "expected": "权限来源与范围可见",
+    "actual": "授权来源可查，不能靠组扩容、间接自授或角色变更越过上限。",
+    "trace": [
+      "TestR3SeparateDelegation",
+      "TestR3DynamicMembershipAndTargetLimits",
+      "TestR3ReviewedScopeChangeAndDirectWithdrawal"
+    ],
+    "cleanup": "回收隔离数据库与临时进程，不保留身份材料。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "R5",
+    "issues": "10,11",
+    "commit": "37dbb029fde186343b9065c88c25d111e43856f8",
+    "build": {
+      "host.test": "64dc32679dffeec7e3844c3bb01559794371860007a39618f81f6f47f3f3a2ea"
+    },
+    "environment": "Linux 6.18.64 x86_64，Go 1.27.5，Node 24.22.3",
+    "configuration": "CGO_ENABLED=0，-trimpath，测试夹具按用例加载独立模块，使用真实 SQLite 和受控时间",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "vault",
+      "notes",
+      "reports"
+    ],
+    "enabled": "platform、iam 与样例模块，按场景启停",
+    "role": "平台管理员、空间管理员",
+    "inputs": "两个管理员并发停用对方",
+    "steps": [
+      "并发停用管理员",
+      "验证永久绑定约束"
+    ],
+    "expected": "至少保留一个长期有效管理员",
+    "actual": "竞争后仍保留合格的永久管理员，限时授权不能顶替。",
+    "trace": [
+      "TestR5LastAdministrator"
+    ],
+    "cleanup": "回收隔离数据库与临时进程，不保留身份材料。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "R6",
+    "issues": "10,11",
+    "commit": "37dbb029fde186343b9065c88c25d111e43856f8",
+    "build": {
+      "host.test": "64dc32679dffeec7e3844c3bb01559794371860007a39618f81f6f47f3f3a2ea"
+    },
+    "environment": "Linux 6.18.64 x86_64，Go 1.27.5，Node 24.22.3",
+    "configuration": "CGO_ENABLED=0，-trimpath，测试夹具按用例加载独立模块，使用真实 SQLite 和受控时间",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "vault",
+      "notes",
+      "reports"
+    ],
+    "enabled": "platform、iam 与样例模块，按场景启停",
+    "role": "拥有两条授权的成员",
+    "inputs": "同人两条独立授权，撤回其中一条",
+    "steps": [
+      "撤回一条来源并检查剩余绑定",
+      "在作业执行前修改授权，检查最终效果"
+    ],
+    "expected": "另一来源仍可追溯",
+    "actual": "未撤回的来源继续可用，失效绑定不能支持后台执行。",
+    "trace": [
+      "TestR6LiveBindingsAndReceipts",
+      "TestR6ObjectGrantsRecheckedAtExecution"
+    ],
+    "cleanup": "回收隔离数据库与临时进程，不保留身份材料。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "R7",
+    "issues": "11,12",
+    "commit": "37dbb029fde186343b9065c88c25d111e43856f8",
+    "build": {
+      "host.test": "64dc32679dffeec7e3844c3bb01559794371860007a39618f81f6f47f3f3a2ea"
+    },
+    "environment": "Linux 6.18.64 x86_64，Go 1.27.5，Node 24.22.3",
+    "configuration": "CGO_ENABLED=0，-trimpath，测试夹具按用例加载独立模块，使用真实 SQLite 和受控时间",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "vault",
+      "notes",
+      "reports"
+    ],
+    "enabled": "platform、iam 与样例模块，按场景启停",
+    "role": "权限设计者和存量成员",
+    "inputs": "新模块增加高危点",
+    "steps": [
+      "追加新权限并重放旧角色",
+      "修改前置条件后查旧授权"
+    ],
+    "expected": "旧角色保留原集合",
+    "actual": "既有角色未自动获得新能力，条件不满足时拒绝原操作。",
+    "trace": [
+      "TestR7NoImplicitUpgrade",
+      "TestR7PrerequisiteChangesFailClosed"
+    ],
+    "cleanup": "回收隔离数据库与临时进程，不保留身份材料。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "U1",
+    "issues": "9,12",
+    "commit": "37dbb029fde186343b9065c88c25d111e43856f8",
+    "build": {
+      "lab_full": "40ec559cd68e882acf9b85d601a5f1152143a78939482f50f2324d71472e40c6",
+      "dist-lab-full": "cc941e317ac2903350c1301f10865b05f26575290219935312869c98290271df"
+    },
+    "environment": "Linux 6.18.64 x86_64，Go 1.27.5，Node 24.22.3",
+    "configuration": "临时程序和空库，Chromium 156.0.8078.79，浏览器会话使用本机回环和独立 Cookie",
+    "compiled": [
+      "platform",
+      "iam",
+      "notes",
+      "reports"
+    ],
+    "enabled": "platform、iam 与样例模块，按场景启停",
+    "role": "授权管理员",
+    "inputs": "角色树键盘选择、搜索半选、范围修改后确认",
+    "steps": [
+      "使用键盘搜索半选权限树并检查范围级联",
+      "真实接口核对试算、撤权和陈旧修改"
+    ],
+    "expected": "焦点恢复、范围与预览一致",
+    "actual": "键盘选择、范围清除、焦点及冲突保留均通过，320 像素直接访问按授权拒绝。",
+    "trace": [
+      "U1 keyboard grant, scope cascade, stale revision and focus passed",
+      "Live grants, scope cascade, bidirectional preview, direct denial and selective revocation at 320px passed"
+    ],
+    "cleanup": "回收隔离数据库与临时进程，不保留身份材料。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "U2",
+    "issues": "9,20",
+    "commit": "37dbb029fde186343b9065c88c25d111e43856f8",
+    "build": {
+      "lab_full": "40ec559cd68e882acf9b85d601a5f1152143a78939482f50f2324d71472e40c6",
+      "dist-lab-full": "cc941e317ac2903350c1301f10865b05f26575290219935312869c98290271df"
+    },
+    "environment": "Linux 6.18.64 x86_64，Go 1.27.5，Node 24.22.3",
+    "configuration": "临时程序和空库，Chromium 156.0.8078.79，浏览器会话使用本机回环和独立 Cookie",
+    "compiled": [
+      "platform",
+      "iam",
+      "notes",
+      "reports"
+    ],
+    "enabled": "platform、iam 与样例模块，按场景启停",
+    "role": "合成续期操作者",
+    "inputs": "深链直达许可、续期并复核截止",
+    "steps": [
+      "直达样板并使用触控交互",
+      "输入非法日期，重现修订冲突"
+    ],
+    "expected": "窄屏仍可逐字段确认，状态有文字",
+    "actual": "真实 IAM 下样板的无效日期与冲突均有反馈。此结果限于 P2 样板，真实许可验收归 #20。",
+    "trace": [
+      "U2 touch renewal, invalid dates and revision conflict passed",
+      "U2 and U3 with live IAM, wrong resource denial and active revocation passed"
+    ],
+    "cleanup": "回收隔离数据库与临时进程，不保留身份材料。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "U3",
+    "issues": "9,29",
+    "commit": "37dbb029fde186343b9065c88c25d111e43856f8",
+    "build": {
+      "lab_full": "40ec559cd68e882acf9b85d601a5f1152143a78939482f50f2324d71472e40c6",
+      "dist-lab-full": "cc941e317ac2903350c1301f10865b05f26575290219935312869c98290271df",
+      "dist-lab-core": "eead30402c7dce57cd467f365bd010982401eb37268ec6743e8535c7a68d3b2b"
+    },
+    "environment": "Linux 6.18.64 x86_64，Go 1.27.5，Node 24.22.3",
+    "configuration": "临时程序和空库，Chromium 156.0.8078.79，浏览器会话使用本机回环和独立 Cookie。另测 core 精简样板",
+    "compiled": [
+      "platform",
+      "iam",
+      "notes",
+      "reports"
+    ],
+    "enabled": "platform、iam 与样例模块，按场景启停",
+    "role": "合成图编辑操作者",
+    "inputs": "画布选中节点并编辑属性，交换路由访问顺序",
+    "steps": [
+      "交叉访问并放大",
+      "修改节点属性后离开、保存和重新加载"
+    ],
+    "expected": "缩放与首访样式一致，面板可操作",
+    "actual": "图样板缩放、草稿拦截与重新加载通过，执行图业务归 #29。",
+    "trace": [
+      "U3 graph properties, zoom, dirty navigation and persistence passed",
+      "dist-lab-full 48 responsive route/viewport cases passed with browser page zoom",
+      "dist-lab-core 48 responsive route/viewport cases passed with browser page zoom"
+    ],
+    "cleanup": "回收隔离数据库与临时进程，不保留身份材料。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "credentials",
+    "issues": "13",
+    "commit": "37dbb029fde186343b9065c88c25d111e43856f8",
+    "build": {
+      "host.test": "64dc32679dffeec7e3844c3bb01559794371860007a39618f81f6f47f3f3a2ea"
+    },
+    "environment": "Linux 6.18.64 x86_64，Go 1.27.5，Node 24.22.3",
+    "configuration": "CGO_ENABLED=0，-trimpath，测试夹具按用例加载独立模块，使用真实 SQLite 和受控时间",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "vault",
+      "notes",
+      "reports"
+    ],
+    "enabled": "platform、iam，凭据用例增加 vault",
+    "role": "保管人、获准使用者",
+    "inputs": "合成密钥、动态码、两会话和固定版本引用",
+    "steps": [
+      "创建受控引用，轮换后用旧引用重试",
+      "复用票据、撤权、切换会话并尝试重复动态码"
+    ],
+    "expected": "凭据不外泄，过期票据、撤权与旧版本使用被拒",
+    "actual": "固定引用失效，复核按主体和影响绑定，旧票据和动态码不能重复消费。",
+    "trace": [
+      "TestSensitiveConfirmationFences",
+      "TestSensitiveConfirmationRevalidatesRights",
+      "TestAuthenticatorBindingAndReplay",
+      "TestVaultVersionAndConsumerIsolation"
+    ],
+    "cleanup": "回收隔离数据库与临时进程，不保留身份材料。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "inventory",
+    "issues": "14",
+    "commit": "37dbb029fde186343b9065c88c25d111e43856f8",
+    "build": {
+      "host.test": "64dc32679dffeec7e3844c3bb01559794371860007a39618f81f6f47f3f3a2ea"
+    },
+    "environment": "Linux 6.18.64 x86_64，Go 1.27.5，Node 24.22.3",
+    "configuration": "CGO_ENABLED=0，-trimpath，测试夹具按用例加载独立模块，使用真实 SQLite 和受控时间",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "vault",
+      "notes",
+      "reports"
+    ],
+    "enabled": "platform、iam、catalog，节点用例另启 nodes",
+    "role": "节点维护人、受限读者、独立审批人",
+    "inputs": "受限成员、双端点与高风险动作",
+    "steps": [
+      "发布两个版本，改名、换址并注入目录错误",
+      "检查跨空间、引用、分页和审批后撤权"
+    ],
+    "expected": "先过滤后计数，变更修订使旧快照失效",
+    "actual": "身份稳定，失败写入回滚，隐藏对象没有计数或建议泄露，审批不能跨修订使用。",
+    "trace": [
+      "TestCatalogFilterBeforeSearchPageAndExport",
+      "TestCatalogReferencesRespectSpaceAndRevision",
+      "TestInventoryVersionPinningAndStableTargets",
+      "TestInventoryGroupsFreezeAndRecheck",
+      "TestInventoryNormalTargetsStaleOnNodeChange"
+    ],
+    "cleanup": "回收隔离数据库与临时进程，不保留身份材料。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "device-admission",
+    "issues": "15",
+    "commit": "37dbb029fde186343b9065c88c25d111e43856f8",
+    "build": {
+      "host.test": "64dc32679dffeec7e3844c3bb01559794371860007a39618f81f6f47f3f3a2ea"
+    },
+    "environment": "Linux 6.18.64 x86_64，Go 1.27.5，Node 24.22.3",
+    "configuration": "CGO_ENABLED=0，-trimpath，测试夹具按用例加载独立模块，使用真实 SQLite 和受控时间",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "vault",
+      "notes",
+      "reports"
+    ],
+    "enabled": "platform、iam、catalog、nodes、identity，不安装产品或许可",
+    "role": "登记人、审批人、设备客户端",
+    "inputs": "八份并发持有证明、两个相同地址设备、可控时钟",
+    "steps": [
+      "签发、证明、人工准入、挑战连接和续签",
+      "轮换、强制下线、重连、撤销和封禁",
+      "重开数据库后重发旧消息，验证失败写入和已拒绝消息"
+    ],
+    "expected": "只有一次登记成功，错误空间、类型、会话和密钥均拒绝",
+    "actual": "仅一个并发请求成功。旧会话、旧密钥、冒用身份和过期均拒绝。已认证拒绝保留消费，故障回滚。进程内传输未获得动作权限或商业权益。",
+    "trace": [
+      "TestDeviceManagementBoundPreviewAndHistory",
+      "TestDeviceRegistrationScopedPossessionAndRace",
+      "TestDeviceIdenticalRoutesAreNotIdentity",
+      "TestDeviceRegistrationExpiryAndManualAdmission",
+      "TestDeviceSessionsRotateKickBanAndExpiry",
+      "TestDeviceReceiptIsAtomicWithEffect",
+      "TestIndependentDeviceDemo",
+      "TestDeviceReceiptSurvivesRestart"
+    ],
+    "cleanup": "回收隔离数据库与临时进程，不保留身份材料。",
+    "status": "pass",
+    "reason": null
+  }
+]

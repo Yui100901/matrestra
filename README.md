@@ -3,6 +3,7 @@
 Matrestra 是单机 Go 与 SQLite 服务，配套按模块裁剪的管理端。可按资源范围分配角色、试算授权、托管凭据、登记节点和独立验证设备身份。许可续期和执行图样板使用合成数据。交付顺序见 [规划总览 #1](https://github.com/Yui100901/matrestra/issues/1)。
 
 - [P1 验收结果和未测范围](docs/p1-verification.md)
+- [P2 验收结果和未测范围](docs/p2-verification.md)
 - [来源核查与迁移去向](docs/sources/README.md)
 - [工程决定与新旧差异](docs/decisions.md)
 - [合成样例与分阶段验收](docs/acceptance.md)
