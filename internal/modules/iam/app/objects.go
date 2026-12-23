@@ -22,6 +22,11 @@ func (s *Service) registerObjects(id string, p module.ObjectProvider) error {
 	if !valid(p.Read, "ordinary") || !valid(p.Deploy, "test") || !valid(p.Operate, "licensed") {
 		return ErrInvalid
 	}
+	if v := p.Reviews; v != nil {
+		if !valid(v.Request, "request") || !valid(v.Approve, "approve") || !valid(v.Execute, "execute") || v.Create == nil || v.Load == nil || v.Advance == nil {
+			return ErrInvalid
+		}
+	}
 	s.objects[id] = p
 	return nil
 }
@@ -139,6 +144,10 @@ func (s *Service) target(ctx context.Context, tx *sql.Tx, a identity, ref api.Ob
 		case "ordinary":
 		case "test":
 			if !t.TriggerAllowed || t.Scope.Environment != "test" {
+				return zero, nil, ErrDenied
+			}
+		case "request", "approve", "execute":
+			if t.Scope.Environment != "production" || !t.TriggerAllowed || p.Reviews == nil || p.Reviews.RequiresLicense && !t.Licensed {
 				return zero, nil, ErrDenied
 			}
 		case "licensed":

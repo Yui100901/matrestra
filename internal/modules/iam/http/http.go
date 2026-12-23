@@ -155,6 +155,9 @@ func Mount(ctx context.Context, r chi.Router, s *app.Service) {
 		r.Post(paths["objectCount"], post(s.ObjectCount))
 		r.Post(paths["exportObjects"], post(s.ExportObjects))
 		r.Post(paths["object"], post(s.Object))
+		r.Post(paths["requestReview"], post(s.RequestReview))
+		r.Post(paths["approveReview"], post(s.ApproveReview))
+		r.Post(paths["executeReview"], post(s.ExecuteReview))
 		r.Post(paths["deploy"], post(s.Deploy))
 		r.Post(paths["operate"], post(s.Operate))
 	}

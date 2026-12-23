@@ -22,7 +22,8 @@
     "id": "notes",
     "migrations": [
       "001_notes.sql",
-      "002_actions.sql"
+      "002_actions.sql",
+      "003_reviews.sql"
     ],
     "page": {
       "title": "示例笔记",

@@ -10,7 +10,7 @@ import (
 
 var objects = module.ObjectProvider{
 	Read: "notes.logs", Deploy: "notes.deploy", Operate: "notes.operate",
-	List: fixtures, Apply: record,
+	List: fixtures, Apply: record, Reviews: &reviews,
 }
 
 // These records exist only in the optional lab module. IDs are space-local
@@ -25,6 +25,8 @@ func fixtures(_ context.Context, _ *sql.Tx, space string) ([]module.Target, erro
 		target("B", "test", "B1", "beta", true, false),
 		target("A", "production", "P1", "gamma", true, true),
 		target("A", "test", "A2", "blocked", false, true),
+		target("B", "production", "P2", "unlicensed", true, false),
+		target("B", "production", "P3", "frozen", false, true),
 	}, nil
 }
 
