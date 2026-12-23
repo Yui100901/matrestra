@@ -204,6 +204,31 @@ export interface Operation {
   id: string;
   sources: Array<Source>;
 }
+export interface ObjectActions {
+  id: string;
+  scope: Scope;
+  revision: number;
+  module: string;
+  actions: Array<string>;
+  conditional: Array<string>;
+  sources: Array<Source>;
+}
+export interface Capabilities {
+  memberId: string;
+  revision: number;
+  permissions: Array<string>;
+  objects: Array<ObjectActions>;
+}
+export interface PermissionQuery {
+  memberId: string;
+  target?: ObjectRef | null;
+}
+export interface PermissionTarget {
+  id: string;
+  scope: Scope;
+  revision: number;
+  module: string;
+}
 export interface GrantGroup {
   id: string;
   revision: number;
@@ -259,6 +284,7 @@ export interface Limit {
   revoked: boolean;
 }
 export interface Authorization {
+  targets: Array<PermissionTarget>;
   groups: Array<GrantGroup>;
   revision: number;
   permissions: Array<AvailablePermission>;
@@ -354,6 +380,8 @@ export interface Requests {
   executeReview: ReviewRef;
   deploy: ObjectRef;
   operate: ObjectRef;
+  capabilities: undefined;
+  effectivePermissions: PermissionQuery;
   authorization: undefined;
   createRole: RoleCreate;
   copyRole: RoleCopy;
@@ -394,6 +422,8 @@ export interface Responses {
   executeReview: Review;
   deploy: Operation;
   operate: Operation;
+  capabilities: Capabilities;
+  effectivePermissions: Array<Capabilities>;
   authorization: Authorization;
   createRole: Role;
   copyRole: Role;
@@ -434,6 +464,8 @@ export const endpoints = {
   executeReview: { method: "POST", path: "/api/v1/objects/reviews/execute" }, // Review
   deploy: { method: "POST", path: "/api/v1/objects/deploy" }, // Operation
   operate: { method: "POST", path: "/api/v1/objects/operate" }, // Operation
+  capabilities: { method: "GET", path: "/api/v1/me/capabilities" }, // Capabilities
+  effectivePermissions: { method: "POST", path: "/api/v1/iam/effective-permissions/preview" }, // Array<Capabilities>
   authorization: { method: "GET", path: "/api/v1/iam/authorization" }, // Authorization
   createRole: { method: "POST", path: "/api/v1/iam/roles" }, // Role
   copyRole: { method: "POST", path: "/api/v1/iam/roles/copy" }, // Role

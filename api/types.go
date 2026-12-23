@@ -43,6 +43,8 @@ var Endpoints = []Endpoint{
 	{"executeReview", "POST", "/api/v1/objects/reviews/execute", Review{}, ReviewRef{}},
 	{"deploy", "POST", "/api/v1/objects/deploy", Operation{}, ObjectRef{}},
 	{"operate", "POST", "/api/v1/objects/operate", Operation{}, ObjectRef{}},
+	{"capabilities", "GET", "/api/v1/me/capabilities", Capabilities{}, nil},
+	{"effectivePermissions", "POST", "/api/v1/iam/effective-permissions/preview", []Capabilities{}, PermissionQuery{}},
 	{"authorization", "GET", "/api/v1/iam/authorization", Authorization{}, nil},
 	{"createRole", "POST", "/api/v1/iam/roles", Role{}, RoleCreate{}},
 	{"copyRole", "POST", "/api/v1/iam/roles/copy", Role{}, RoleCopy{}},

@@ -1,0 +1,209 @@
+package app
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"maps"
+	"slices"
+
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/platform/module"
+)
+
+// grantTargets is a list of candidates for the scope picker. A suggestion
+// is not a grant: the actual mutation verifies every point and the entire
+// interval, including when multiple dimensions are selected.
+func (s *Service) grantTargets(ctx context.Context, tx *sql.Tx, a identity) ([]api.PermissionTarget, error) {
+	out := []api.PermissionTarget{}
+	now := s.bus.Now().UnixMilli()
+	for _, id := range slices.Sorted(maps.Keys(s.objects)) {
+		p := s.objects[id]
+		on, err := s.enabled(ctx, tx, p.Read)
+		if err != nil {
+			return nil, err
+		}
+		if !on {
+			continue
+		}
+		list, err := resolveObjects(ctx, tx, p, a.space.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range list {
+			for _, point := range s.catalog.ids {
+				if owner(point) != id || s.catalog.byID[point].Scope != "object" {
+					continue
+				}
+				err := s.within(ctx, tx, a, point, &t.Scope, now, now+1)
+				if errors.Is(err, ErrDenied) {
+					continue
+				}
+				if err != nil {
+					return nil, err
+				}
+				out = append(out, api.PermissionTarget{Module: id, Object: t.Object})
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+func (s *Service) Capabilities(ctx context.Context) (api.Capabilities, error) {
+	var out api.Capabilities
+	err := s.run(ctx, "capabilities.read", "", func(ctx context.Context, tx *sql.Tx, a identity) error {
+		var err error
+		out, err = s.capabilities(ctx, tx, a, nil, false)
+		return err
+	})
+	if err != nil {
+		return api.Capabilities{}, err
+	}
+	return out, nil
+}
+
+// A resource lookup never projects unrelated permissions or the identity of
+// someone with no matching authorization. Only managers who can see both
+// members and bindings can query another member. Preview never executes an
+// action, submits a job or changes an approval.
+func (s *Service) EffectivePermissions(ctx context.Context, in api.PermissionQuery) ([]api.Capabilities, error) {
+	out := []api.Capabilities{}
+	err := s.run(ctx, "permissions.preview", "iam.bindings", func(ctx context.Context, tx *sql.Tx, a identity) error {
+		if err := s.authorize(ctx, tx, a, "iam.members"); err != nil {
+			return err
+		}
+		if in.MemberID == "" && in.Target == nil {
+			return ErrInvalid
+		}
+		targets, err := s.grantTargets(ctx, tx, a)
+		if err != nil {
+			return err
+		}
+		filter := map[api.ObjectRef]bool{}
+		for _, t := range targets {
+			ref := api.ObjectRef{Module: t.Module, ID: t.ID}
+			if in.Target == nil || ref == *in.Target {
+				filter[ref] = true
+			}
+		}
+		if in.Target != nil && len(filter) == 0 {
+			return ErrDenied
+		}
+		members := []string{in.MemberID}
+		if in.MemberID == "" {
+			members = nil
+			rows, err := tx.QueryContext(ctx, `SELECT m.id FROM memberships m JOIN principals p ON p.id=m.principal_id
+    WHERE m.space_id=? AND m.enabled=1 AND p.enabled=1 AND p.must_change=0 ORDER BY m.id`, a.space.ID)
+			if err != nil {
+				return err
+			}
+			defer rows.Close()
+			for rows.Next() {
+				var id string
+				if err := rows.Scan(&id); err != nil {
+					return err
+				}
+				members = append(members, id)
+			}
+			if err := rows.Err(); err != nil {
+				return err
+			}
+		}
+		for _, member := range members {
+			actor, err := liveMember(ctx, tx, a.space.ID, member)
+			if err != nil {
+				return err
+			}
+			actor.revision = a.revision
+			c, err := s.capabilities(ctx, tx, actor, filter, in.Target != nil)
+			if err != nil {
+				return err
+			}
+			if in.MemberID != "" || len(c.Objects) > 0 {
+				out = append(out, c)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (s *Service) capabilities(ctx context.Context, tx *sql.Tx, a identity, filter map[api.ObjectRef]bool, objectOnly bool) (api.Capabilities, error) {
+	out := api.Capabilities{MemberID: a.member.ID, Revision: a.revision, Permissions: []string{}, Objects: []api.ObjectActions{}}
+	if !objectOnly {
+		points, err := s.permissions(ctx, tx, a)
+		if err != nil {
+			return out, err
+		}
+		out.Permissions = points
+	}
+	for _, id := range slices.Sorted(maps.Keys(s.objects)) {
+		p := s.objects[id]
+		grants := map[string][]api.Source{}
+		for _, point := range s.catalog.ids {
+			if owner(point) != id || s.catalog.byID[point].Scope != "object" {
+				continue
+			}
+			sources, err := s.grantsForObject(ctx, tx, a, point)
+			if errors.Is(err, ErrDenied) {
+				continue
+			}
+			if err != nil {
+				return out, err
+			}
+			grants[point] = sources
+		}
+		if len(grants) == 0 {
+			continue
+		}
+		list, err := resolveObjects(ctx, tx, p, a.space.ID)
+		if err != nil {
+			return out, err
+		}
+		for _, t := range list {
+			if filter != nil && !filter[api.ObjectRef{Module: id, ID: t.ID}] {
+				continue
+			}
+			actions := s.objectActions(id, p, t, grants, a)
+			if len(actions.Sources) > 0 {
+				out.Objects = append(out.Objects, actions)
+			}
+		}
+	}
+	return out, nil
+}
+
+func (s *Service) objectActions(id string, p module.ObjectProvider, t module.Target, grants map[string][]api.Source, a identity) api.ObjectActions {
+	item := api.ObjectActions{PermissionTarget: api.PermissionTarget{Module: id, Object: t.Object}, Actions: []string{}, Conditional: []string{}}
+	for _, point := range s.catalog.ids {
+		policy := s.catalog.byID[point].Policy
+		sources := s.match(grants[point], t)
+		if len(sources) == 0 || !allowsTarget(policy, p, t) {
+			continue
+		}
+		switch policy {
+		case "request", "approve", "execute":
+			if a.person == "" || a.member.Kind != "person" {
+				continue
+			}
+			if policy == "request" && len(s.match(grants[p.Reviews.Execute], t)) == 0 {
+				continue
+			}
+			// A particular request still needs independent approval and a
+			// one-time live review. Never advertise it as executable outright.
+			if policy == "request" {
+				item.Actions = append(item.Actions, point)
+			} else {
+				item.Conditional = append(item.Conditional, point)
+			}
+		default:
+			item.Actions = append(item.Actions, point)
+		}
+		item.Sources = append(item.Sources, sources...)
+	}
+	return item
+}

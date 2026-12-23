@@ -109,9 +109,14 @@ func (s *Service) Authorization(ctx context.Context) (api.Authorization, error) 
 		if err := rows.Err(); err != nil {
 			return err
 		}
+		out.Targets = []api.PermissionTarget{}
 		out.Groups = []api.GrantGroup{}
 		out.Bindings = []api.Binding{}
 		if err := s.authorize(ctx, tx, a, "iam.bindings"); err == nil {
+			out.Targets, err = s.grantTargets(ctx, tx, a)
+			if err != nil {
+				return err
+			}
 			out.Groups, err = readGroups(ctx, tx, a.space.ID)
 			if err != nil {
 				return err
