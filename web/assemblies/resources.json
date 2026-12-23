@@ -43,6 +43,16 @@
     }
   },
   {
+    "id": "identity",
+    "migrations": [
+      "001_devices.sql"
+    ],
+    "page": {
+      "title": "设备接入",
+      "path": "/console/devices"
+    }
+  },
+  {
     "id": "vault",
     "migrations": [
       "001_credentials.sql"

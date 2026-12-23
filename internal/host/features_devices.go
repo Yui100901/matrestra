@@ -1,0 +1,31 @@
+//go:build resources
+
+package host
+
+import (
+	"context"
+	"github.com/go-chi/chi/v5"
+
+	catalog "github.com/Yui100901/matrestra/internal/modules/catalog/app"
+	devices "github.com/Yui100901/matrestra/internal/modules/identity/app"
+	devicehttp "github.com/Yui100901/matrestra/internal/modules/identity/http"
+	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/app"
+	"github.com/Yui100901/matrestra/internal/platform/access"
+)
+
+func deviceService(ctx context.Context, rt access.Runtime, master []byte) (*devices.Service, error) {
+	key, err := rt.Bus.DB.Subkey(ctx, master, devices.KeyPurpose)
+	if err != nil {
+		return nil, err
+	}
+	defer clear(key)
+	return devices.New(rt, devices.Providers{Inventory: nodes.Inventory, Resolve: nodes.Resolve, Link: catalog.Link, Unlink: catalog.Unlink}, key)
+}
+func mountDevices(ctx context.Context, r chi.Router, rt access.Runtime, master []byte) error {
+	service, err := deviceService(ctx, rt, master)
+	if err != nil {
+		return err
+	}
+	devicehttp.Mount(r, service)
+	return nil
+}
