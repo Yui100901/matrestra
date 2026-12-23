@@ -3,3 +3,4 @@
 开发计划及验收进度见 [规划总览 #1](https://github.com/Yui100901/matrestra/issues/1)。
 
 - [来源核查与迁移去向](docs/sources/README.md)
+- [工程决定与新旧差异](docs/decisions.md)
