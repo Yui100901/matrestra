@@ -18,3 +18,4 @@ Matrestra 是单机 Go 与 SQLite 服务，配套按模块裁剪的管理端。�
 - [资源目录、节点类型、分组与快照](docs/resources.md)
 - [独立设备接入与临时客户端](docs/devices.md)
 - [产品版本、功能与安装](docs/products.md)
+- [商业许可、续期和换机](docs/licenses.md)
