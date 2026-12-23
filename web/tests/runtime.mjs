@@ -107,7 +107,10 @@ export async function withHost(build, test, init = () => undefined, tags = '', {
     }
     await start()
     const runtime = { root, bin, ca, origin: devices ? 'https://' + device : undefined,
-      restart: async () => { await stop(); await start() } }
+      restart: async duringOutage => {
+        await stop()
+        try { await duringOutage?.() } finally { await start() }
+      } }
     return await test(url, setup, runtime)
   } finally {
     try { await stop() } finally { rmSync(root, { recursive: true, force: true }) }
