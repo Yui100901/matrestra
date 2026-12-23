@@ -53,6 +53,29 @@ func (s *Service) Recheck(ctx context.Context, tx *sql.Tx, record access.Subject
 	if caller.mustChange || caller.space.ID != record.Space || record.Person == "" {
 		return nil, ErrDenied
 	}
+	if permission == "" {
+		return nil, ErrDenied
+	}
+	return s.recorded(ctx, tx, record, permission, point)
+}
+
+// Background has no browser session. The actor comes from the job's durable
+// record, never from an HTTP request or a saved permission result.
+func (s *Service) Background(ctx context.Context, tx *sql.Tx, record access.Subject, point string, target api.Scope) error {
+	allow, err := s.recorded(ctx, tx, record, "", point)
+	if err != nil {
+		return err
+	}
+	if !allow(target) {
+		return ErrDenied
+	}
+	return nil
+}
+
+func (s *Service) recorded(ctx context.Context, tx *sql.Tx, record access.Subject, permission, point string) (access.Filter, error) {
+	if record.Person == "" || record.MemberRevision < 1 {
+		return nil, ErrDenied
+	}
 	actor, err := liveMember(ctx, tx, record.Space, record.Member)
 	if err != nil {
 		return nil, err
@@ -67,8 +90,10 @@ func (s *Service) Recheck(ctx context.Context, tx *sql.Tx, record access.Subject
 	if record.MemberRevision != revision {
 		return nil, ErrDenied
 	}
-	if err := s.authorize(ctx, tx, actor, permission); err != nil {
-		return nil, err
+	if permission != "" {
+		if err := s.authorize(ctx, tx, actor, permission); err != nil {
+			return nil, err
+		}
 	}
 	return s.scopeFilterFor(ctx, tx, actor, point)
 }

@@ -6,6 +6,13 @@ type Subject struct {
 	Space, NodeID, TypeID, DeviceID, SessionID    string
 	KeyVersion, Generation, Capability, IdleUntil int64
 }
+
+// Record is resolved by the device authority inside a business transaction.
+type Record struct {
+	Subject
+	State                 string
+	Revision, InviteUntil int64
+}
 type Invalidation struct {
 	Space, DeviceID, NodeID, Reason string
 	Generation, At                  int64
