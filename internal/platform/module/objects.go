@@ -13,6 +13,9 @@ import (
 type ObjectProvider struct {
 	// ScopeOnly supplies targets to IAM for scoped grants and capability
 	// queries. Business endpoints remain exclusively with their owner.
+	// Source reuses only the target enumerator of a required provider.
+	// Permissions and business handlers are always resolved for this module.
+	Source                string
 	ScopeOnly             bool
 	Read, Deploy, Operate string
 	Reviews               *Reviews

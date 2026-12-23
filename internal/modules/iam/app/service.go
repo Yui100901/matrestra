@@ -11,6 +11,7 @@ import (
 	"database/sql"
 	"errors"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -66,7 +67,18 @@ func New(b *work.Bus, bundles []module.Bundle) (*Service, error) {
 	s := &Service{impactKey: []byte(rand.Text()), bus: b, catalog: c, hashing: make(chan struct{}, 2), objects: map[string]module.ObjectProvider{}}
 	for i, b := range bundles {
 		if b.Objects != nil {
-			if err := s.registerObjects(defs[i].ID, *b.Objects); err != nil {
+			provider := *b.Objects
+			if provider.Source != "" {
+				if !provider.ScopeOnly || provider.List != nil || !slices.Contains(defs[i].Requires, provider.Source) {
+					return nil, ErrInvalid
+				}
+				for j, dep := range defs {
+					if dep.ID == provider.Source && bundles[j].Objects != nil && bundles[j].Objects.ScopeOnly {
+						provider.List = bundles[j].Objects.List
+					}
+				}
+			}
+			if err := s.registerObjects(defs[i].ID, provider); err != nil {
 				return nil, err
 			}
 		}

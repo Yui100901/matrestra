@@ -30,6 +30,14 @@ func each(ctx context.Context, tx *sql.Tx, space string, visit func(api.Node)) e
 	return rows.Err()
 }
 
+// Inventory is a trusted host adapter. Consumers must check their own
+// permission against the canonical node scope before returning any fields.
+func Inventory(ctx context.Context, tx *sql.Tx, space string) ([]api.Node, error) {
+	out := []api.Node{}
+	err := each(ctx, tx, space, func(n api.Node) { out = append(out, n) })
+	return out, err
+}
+
 func Targets(ctx context.Context, tx *sql.Tx, space string) ([]module.Target, error) {
 	list := []module.Target{}
 	err := each(ctx, tx, space, func(v api.Node) {
