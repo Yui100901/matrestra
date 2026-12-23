@@ -14,7 +14,7 @@ out/matrestra serve --data ./data --key-file ./master.key --listen 127.0.0.1:733
 
 `GET /healthz` 返回存活状态 `ok`，`GET /readyz` 返回接流量状态 `ready`。Ctrl+C 或 SIGTERM 停止接流量，给在途请求 15 秒完成。错误响应含 `code`、`requestId`，以服务端生成的 `X-Request-ID` 关联。启动诊断只返回安全类别，不回显配置、请求或内部错误。
 
-配置按命令行、环境、JSON、默认值依次取优先项。`--config FILE` 接收 `data`、`listen`、`keyFile`。对应 `MATRESTRA_DATA`、`MATRESTRA_LISTEN`、`MATRESTRA_KEY_FILE` 与 `--data`、`--listen`、`--key-file`。数据目录必填，监听默认 `127.0.0.1:7331`。检查目录权限、IP 和端口占用。未知字段、重复参数、无效端口在监听前失败。禁止将私密配置提交到仓库。
+配置按命令行、环境、JSON、默认值依次取优先项。`--config FILE` 接收 `data`、`listen`、`keyFile`、`webDir`。对应 `MATRESTRA_DATA`、`MATRESTRA_LISTEN`、`MATRESTRA_KEY_FILE`、`MATRESTRA_WEB_DIR` 与 `--data`、`--listen`、`--key-file`、`--web-dir`。数据目录必填，监听默认 `127.0.0.1:7331`。检查目录权限、IP 和端口占用。未知字段、重复参数、无效端口在监听前失败。禁止将私密配置提交到仓库。
 
 ## 变更与回归
 

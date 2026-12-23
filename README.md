@@ -1,7 +1,8 @@
 # Matrestra
 
-开发计划及验收进度见 [规划总览 #1](https://github.com/Yui100901/matrestra/issues/1)。
+Matrestra 的 P1 包含单机 Go 服务、SQLite 存储与恢复、模块启停、管理员控制台和按资源范围授权的接口。许可续期、角色编辑和执行图页面使用合成数据。真实业务模块的交付顺序见 [规划总览 #1](https://github.com/Yui100901/matrestra/issues/1)。
 
+- [P1 验收结果和未测范围](docs/p1-verification.md)
 - [来源核查与迁移去向](docs/sources/README.md)
 - [工程决定与新旧差异](docs/decisions.md)
 - [合成样例与分阶段验收](docs/acceptance.md)

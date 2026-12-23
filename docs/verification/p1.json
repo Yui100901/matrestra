@@ -1,0 +1,342 @@
+[
+  {
+    "case": "R1",
+    "issues": "11,12",
+    "commit": "694cebab52b121f440c515d38edc045925e3ec02",
+    "build": {
+      "host.test": "8c412e1f4fcd63a2325504e6f8d199cddd7abf9fb2a1768da717ac7c63eea02f"
+    },
+    "environment": "Linux x86_64，Go 1.27.5",
+    "configuration": "CGO_ENABLED=0，lab_full 测试程序，隔离 SQLite，合成目标，受控时钟",
+    "compiled": [
+      "platform",
+      "iam",
+      "notes",
+      "reports"
+    ],
+    "enabled": "platform、iam、notes，按用例切换 notes，另对照仅含 platform、iam 的内置职责",
+    "role": "空间管理员、开发人员",
+    "inputs": "复制开发角色为开发二组再改名",
+    "steps": [
+      "从空白创建角色并复制开发人员角色，核验副本初始引用和上限",
+      "为原角色和副本绑定不同对象，改名副本后查两边来源",
+      "撤回、重复撤回并尝试恢复归档角色"
+    ],
+    "expected": "权限点不变，原绑定保留",
+    "actual": "复制只带权限。改名后 A 和 B 的角色、绑定与范围各自保留，旧修订和归档恢复被拒。",
+    "trace": [
+      "TestR1RoleVersions",
+      "TestAuthorizationAuditRollback"
+    ],
+    "cleanup": "测试框架关闭服务及数据库并回收独立目录",
+    "status": "pass",
+    "reason": null,
+    "counterexample": "副本无成员、委派与范围"
+  },
+  {
+    "case": "R2",
+    "issues": "11,12",
+    "commit": "694cebab52b121f440c515d38edc045925e3ec02",
+    "build": {
+      "host.test": "8c412e1f4fcd63a2325504e6f8d199cddd7abf9fb2a1768da717ac7c63eea02f"
+    },
+    "environment": "Linux x86_64，Go 1.27.5",
+    "configuration": "CGO_ENABLED=0，lab_full 测试程序，隔离 SQLite，合成目标，受控时钟",
+    "compiled": [
+      "platform",
+      "iam",
+      "notes",
+      "reports"
+    ],
+    "enabled": "platform、iam、notes，按用例切换 notes",
+    "role": "测试部署员、开发人员",
+    "inputs": "同一人可 A/test/A1 部署、B/test/B1 读日志",
+    "steps": [
+      "同一成员只在 A/test/A1 获部署权、B/test/B1 获日志权",
+      "对比列表、计数、导出和详情，提交两地部署请求",
+      "尝试拼接两条残缺范围、伪造范围以及越过停用或无许可条件"
+    ],
+    "expected": "两个独立动作均允许",
+    "actual": "只可见 B 日志。只执行 A 的测试部署。拼接、越权和跨空间直达均被拒，满队列返回 429。",
+    "trace": [
+      "TestR2WholeTupleAcrossHTTPAndWorker",
+      "TestObjectPolicyPrecedence",
+      "TestSpaceLocalSourcesAndAudit"
+    ],
+    "cleanup": "测试框架关闭服务及数据库并回收独立目录",
+    "status": "pass",
+    "reason": null,
+    "counterexample": "B 部署及 A 读 B 日志拒绝，猜测异空间 ID 不可见"
+  },
+  {
+    "case": "R3",
+    "issues": "11,12",
+    "commit": "694cebab52b121f440c515d38edc045925e3ec02",
+    "build": {
+      "host.test": "8c412e1f4fcd63a2325504e6f8d199cddd7abf9fb2a1768da717ac7c63eea02f"
+    },
+    "environment": "Linux x86_64，Go 1.27.5",
+    "configuration": "CGO_ENABLED=0，lab_full 测试程序，隔离 SQLite，合成目标，受控时钟",
+    "compiled": [
+      "platform",
+      "iam",
+      "notes",
+      "reports"
+    ],
+    "enabled": "platform、iam、notes，按用例切换 notes",
+    "role": "空间管理员、受限授权管理员、普通成员、关联应用",
+    "inputs": "受限管理员在委派上限内分配",
+    "steps": [
+      "授予项目 A 的限时委派上限并在范围内分配",
+      "尝试自授、关联应用、修改被引用角色和增加 B 目标",
+      "并发修改组，随后直接撤回，再提交旧修订"
+    ],
+    "expected": "权限来源与范围可见",
+    "actual": "授权、本人执行权和委派独立。越界扩容无部分写入，同一组修订只有一次成功，直接撤回后旧编辑无效。",
+    "trace": [
+      "TestR3SeparateDelegation",
+      "TestR3DynamicMembershipAndTargetLimits",
+      "TestR3ReviewedScopeChangeAndDirectWithdrawal"
+    ],
+    "cleanup": "测试框架关闭服务及数据库并回收独立目录",
+    "status": "pass",
+    "reason": null,
+    "counterexample": "借改角色、组扩容、自授或旧修订提交均拒绝"
+  },
+  {
+    "case": "R4",
+    "issues": "11,41",
+    "commit": "694cebab52b121f440c515d38edc045925e3ec02",
+    "build": {
+      "host.test": "8c412e1f4fcd63a2325504e6f8d199cddd7abf9fb2a1768da717ac7c63eea02f",
+      "app.test": "d6e3ce8324f45f0f3383d5ae4ce364bd21b450763c970979702d344671778d40"
+    },
+    "environment": "Linux x86_64，Go 1.27.5",
+    "configuration": "CGO_ENABLED=0，lab_full 测试程序，隔离 SQLite，合成目标，受控时钟。另用默认构建的 IAM 测试程序核对人员标识",
+    "compiled": [
+      "platform",
+      "iam",
+      "notes",
+      "reports"
+    ],
+    "enabled": "platform、iam、notes，按用例切换 notes",
+    "role": "申请人、独立审批人、同人第二会话",
+    "inputs": "申请、独立批准、申请人执行",
+    "steps": [
+      "申请合成生产对象 gamma，尝试同人自批与审批人代执行",
+      "独立审批后并发消费 8 次，另测撤权、过期、目标与触发变化",
+      "注入审计失败，检查原批准可在故障解除后正常使用"
+    ],
+    "expected": "批准仅消费一次",
+    "actual": "仅申请人执行成功一次。同人、机器身份、失效授权和变化的目标均拒绝。审计故障时消费与样例写入均回滚。",
+    "trace": [
+      "TestR4DistinctEntryPointsDoNotImplyIndependentPeople",
+      "TestR4IndependentPeopleAndSingleConsumption",
+      "TestR4RecheckAuthorizationBeforeEffect",
+      "TestR4ConsumptionAndAuditAreAtomic"
+    ],
+    "cleanup": "测试框架关闭服务及数据库并回收独立目录",
+    "status": "pass",
+    "reason": null,
+    "counterexample": "同人换身份自批、批准后撤权及并发重试不得产生额外写入"
+  },
+  {
+    "case": "R5",
+    "issues": "10,11",
+    "commit": "694cebab52b121f440c515d38edc045925e3ec02",
+    "build": {
+      "host.test": "8c412e1f4fcd63a2325504e6f8d199cddd7abf9fb2a1768da717ac7c63eea02f"
+    },
+    "environment": "Linux x86_64，Go 1.27.5",
+    "configuration": "CGO_ENABLED=0，lab_full 测试程序，隔离 SQLite，合成目标，受控时钟",
+    "compiled": [
+      "platform",
+      "iam",
+      "notes",
+      "reports"
+    ],
+    "enabled": "platform、iam、notes，按用例切换 notes",
+    "role": "平台管理员、空间管理员、限时管理员",
+    "inputs": "两个管理员并发停用对方",
+    "steps": [
+      "仅余一位长期管理员时尝试将其禁用",
+      "补齐第二位长期管理员后并发互相禁用"
+    ],
+    "expected": "至少保留一个长期有效管理员",
+    "actual": "限时授权不能保住管理员席位。并发互停只有一次成功，剩余一位有效的长期管理员。",
+    "trace": [
+      "TestR5LastAdministrator"
+    ],
+    "cleanup": "测试框架关闭服务及数据库并回收独立目录",
+    "status": "pass",
+    "reason": null,
+    "counterexample": "仅剩限时管理员时不得移除长期管理员"
+  },
+  {
+    "case": "R6",
+    "issues": "10,11",
+    "commit": "694cebab52b121f440c515d38edc045925e3ec02",
+    "build": {
+      "host.test": "8c412e1f4fcd63a2325504e6f8d199cddd7abf9fb2a1768da717ac7c63eea02f"
+    },
+    "environment": "Linux x86_64，Go 1.27.5",
+    "configuration": "CGO_ENABLED=0，lab_full 测试程序，隔离 SQLite，合成目标，受控时钟",
+    "compiled": [
+      "platform",
+      "iam",
+      "notes",
+      "reports"
+    ],
+    "enabled": "platform、iam、notes，按用例切换 notes",
+    "role": "双重授权成员、测试部署员、审计查看员",
+    "inputs": "同人两条独立授权，撤回其中一条",
+    "steps": [
+      "建立两个独立来源，撤回其一再导出和执行",
+      "排队后停用、撤回、到期或禁用再启用成员",
+      "核对拒绝审计，使用外空间对象 ID 查询"
+    ],
+    "expected": "另一来源仍可追溯",
+    "actual": "独立授权继续可查。失效授权和事后新授不能让原作业落库。排空期间只接纳原在途回执，外空间目标和审计不可见。",
+    "trace": [
+      "TestR6LiveBindingsAndReceipts",
+      "TestR6ObjectGrantsRecheckedAtExecution",
+      "TestRoleSpaceIsolation",
+      "TestSpaceLocalSourcesAndAudit"
+    ],
+    "cleanup": "测试框架关闭服务及数据库并回收独立目录",
+    "status": "pass",
+    "reason": null,
+    "counterexample": "过期、停用或撤回的绑定不能再用于后台或导出"
+  },
+  {
+    "case": "R7",
+    "issues": "11,12",
+    "commit": "694cebab52b121f440c515d38edc045925e3ec02",
+    "build": {
+      "host.test": "8c412e1f4fcd63a2325504e6f8d199cddd7abf9fb2a1768da717ac7c63eea02f"
+    },
+    "environment": "Linux x86_64，Go 1.27.5",
+    "configuration": "CGO_ENABLED=0，lab_full 测试程序，隔离 SQLite，合成目标，受控时钟",
+    "compiled": [
+      "platform",
+      "iam",
+      "notes",
+      "reports"
+    ],
+    "enabled": "platform、iam、notes，按用例切换 notes",
+    "role": "现有角色持有人、权限设计者",
+    "inputs": "新模块增加高危点",
+    "steps": [
+      "向安装清单增加高风险点，刷新内置定义",
+      "调整已有能力版本和前置依赖，核对旧成员及委派上限",
+      "尝试注册弱化权限策略的模块和越空间目标"
+    ],
+    "expected": "旧角色保留原集合",
+    "actual": "原角色集合和上限未自动扩张。陈旧能力、跨角色拼接依赖、跨空间结果和弱化策略的适配器均被拒。",
+    "trace": [
+      "TestR7NoImplicitUpgrade",
+      "TestR7PrerequisiteChangesFailClosed",
+      "TestProviderIsolationAndVersionChecks"
+    ],
+    "cleanup": "测试框架关闭服务及数据库并回收独立目录",
+    "status": "pass",
+    "reason": null,
+    "counterexample": "新点未显式分配时拒绝，停用模块不得直达"
+  },
+  {
+    "case": "U1",
+    "issues": "9,12",
+    "commit": "694cebab52b121f440c515d38edc045925e3ec02",
+    "build": {
+      "dist-lab-core": "757263bb915b079144d85381fdb0c6a54c0228578ad710637fd5f9ea47a731c7",
+      "dist-lab-full": "6ec14598e87644666bdeb33f8bff1bf637816cb69c570aeaf3817e4fdd49c3e1"
+    },
+    "environment": "Linux x86_64，Node 24.22.3，Chromium 156.0.8078.79",
+    "configuration": "每种样板 3 页，各测 5 个宽度与 3 种原生页面缩放，另测 320 宽。交互使用合成页面状态",
+    "compiled": [
+      "dist-lab-core",
+      "dist-lab-full"
+    ],
+    "enabled": "平台与 IAM，独立开发样板",
+    "role": "交付协作员样板",
+    "inputs": "角色树键盘选择、搜索半选、范围修改后确认",
+    "steps": [
+      "320 宽使用键盘勾选权限，按搜索结果检查半选状态",
+      "更改项目，重选环境与节点，预览并取消",
+      "重新确认并模拟修订冲突，再次提交"
+    ],
+    "expected": "焦点恢复、范围与预览一致",
+    "actual": "未误选隐藏权限。旧范围清空、焦点恢复，冲突保留输入，重试后修订由 7 变为 8。",
+    "trace": [
+      "U1 keyboard grant, scope cascade, stale revision and focus passed"
+    ],
+    "cleanup": "关闭无头浏览器、进程与测试数据库，回收临时配置目录",
+    "status": "pass",
+    "reason": null,
+    "counterexample": "上级变更清空失效子项，冲突保留输入"
+  },
+  {
+    "case": "U2",
+    "issues": "9,20",
+    "commit": "694cebab52b121f440c515d38edc045925e3ec02",
+    "build": {
+      "dist-lab-core": "757263bb915b079144d85381fdb0c6a54c0228578ad710637fd5f9ea47a731c7",
+      "dist-lab-full": "6ec14598e87644666bdeb33f8bff1bf637816cb69c570aeaf3817e4fdd49c3e1"
+    },
+    "environment": "Linux x86_64，Node 24.22.3，Chromium 156.0.8078.79",
+    "configuration": "每种样板 3 页，各测 5 个宽度与 3 种原生页面缩放，另测 320 宽。交互使用合成页面状态",
+    "compiled": [
+      "dist-lab-core",
+      "dist-lab-full"
+    ],
+    "enabled": "平台与 IAM，独立开发样板",
+    "role": "许可运营员样板",
+    "inputs": "深链直达许可、续期并复核截止",
+    "steps": [
+      "在 320 像素宽度搜索 2,000 项中的最后一项，再通过触控模拟点击续期",
+      "尝试缩期、非法日期及过期修订，再次确认",
+      "重开对话框核对截止日"
+    ],
+    "expected": "窄屏仍可逐字段确认，状态有文字",
+    "actual": "非法和旧修订提交不改截止日。重试后从 2026-09-18 更新为 2027-04-11，重开可复核。",
+    "trace": [
+      "U2 touch renewal, invalid dates and revision conflict passed"
+    ],
+    "cleanup": "关闭无头浏览器、进程与测试数据库，回收临时配置目录",
+    "status": "pass",
+    "reason": null,
+    "counterexample": "缩期、无权、过期修订或加载失败不修改"
+  },
+  {
+    "case": "U3",
+    "issues": "9,29",
+    "commit": "694cebab52b121f440c515d38edc045925e3ec02",
+    "build": {
+      "dist-lab-core": "757263bb915b079144d85381fdb0c6a54c0228578ad710637fd5f9ea47a731c7",
+      "dist-lab-full": "6ec14598e87644666bdeb33f8bff1bf637816cb69c570aeaf3817e4fdd49c3e1"
+    },
+    "environment": "Linux x86_64，Node 24.22.3，Chromium 156.0.8078.79",
+    "configuration": "每种样板 3 页，各测 5 个宽度与 3 种原生页面缩放，另测 320 宽。交互使用合成页面状态",
+    "compiled": [
+      "dist-lab-core",
+      "dist-lab-full"
+    ],
+    "enabled": "平台与 IAM，独立开发样板",
+    "role": "图编辑者与只读样板",
+    "inputs": "画布选中节点并编辑属性，交换路由访问顺序",
+    "steps": [
+      "交换三页访问顺序并强刷，检查只读、空图和错误重试",
+      "缩放画布、编辑节点并触发未保存离开提醒",
+      "继续编辑后保存，切换页面再返回"
+    ],
+    "expected": "缩放与首访样式一致，面板可操作",
+    "actual": "两包共享样式一致。空状态有反馈，清空名称不能保存，未保存离开有确认，切页后仍可见已保存内容。",
+    "trace": [
+      "U3 graph properties, zoom, dirty navigation and persistence passed"
+    ],
+    "cleanup": "关闭无头浏览器、进程与测试数据库，回收临时配置目录",
+    "status": "pass",
+    "reason": null,
+    "counterexample": "空图、加载失败及未保存退出均有反馈"
+  }
+]
