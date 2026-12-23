@@ -104,9 +104,9 @@ export default function Roles({ data, dirty, editable, save }: LabProps) {
     </div>
     <Review open={review} title="确认授权范围" action="确认授权" close={() => setReview(false)}
       danger={risk ? '高风险授权，请复核权限和目标节点' : undefined}
-      confirm={() => {
+      confirm={async () => {
         const next = { ...draft, revision: role.revision + 1 }
-        if (editable && complete && save({ ...data, role: next })) {
+        if (editable && complete && await save({ ...data, role: next })) {
           setDraft(next)
           setConflict(false)
         } else setConflict(true)

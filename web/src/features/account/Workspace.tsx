@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Alert, Button, Select } from 'antd'
-import { ApartmentOutlined, AppstoreOutlined, LogoutOutlined, SafetyOutlined, TeamOutlined } from '@ant-design/icons'
+import { AuditOutlined, KeyOutlined, SearchOutlined, SolutionOutlined, ApartmentOutlined, AppstoreOutlined, LogoutOutlined, SafetyOutlined, TeamOutlined } from '@ant-design/icons'
 import type { Account } from '../../api/generated'
 import { Client, reason } from '../../api/client'
 import { Shell } from '../../patterns/Shell'
@@ -11,18 +11,32 @@ import s from './account.module.css'
 const Members = lazy(() => import('./Members'))
 const Spaces = lazy(() => import('./Spaces'))
 const Modules = lazy(() => import('./Modules'))
+const Roles = lazy(() => import('../authorization/Roles'))
+const Grants = lazy(() => import('../authorization/Grants'))
+const Effective = lazy(() => import('../authorization/Effective'))
+const Capabilities = lazy(() => import('../authorization/Capabilities'))
 const pages = [
   { id: 'security', label: '个人安全', icon: <SafetyOutlined />, permission: '', Page: Security },
   { id: 'members', label: '成员管理', icon: <TeamOutlined />, permission: 'iam.members', Page: Members },
+  { id: 'capabilities', label: '我的权限', icon: <SolutionOutlined />, permission: '', Page: Capabilities },
+  { id: 'roles', label: '角色管理', icon: <KeyOutlined />, permission: 'iam.roles', Page: Roles },
+  { id: 'grants', label: '授权记录', icon: <AuditOutlined />, permission: 'iam.bindings', Page: Grants },
+  { id: 'effective', label: '权限试算', icon: <SearchOutlined />, permission: 'iam.bindings', Page: Effective },
   { id: 'spaces', label: '空间管理', icon: <ApartmentOutlined />, permission: 'platform.spaces', Page: Spaces },
   { id: 'modules', label: '模块管理', icon: <AppstoreOutlined />, permission: 'platform.modules', Page: Modules },
 ].map(item => ({ ...item, href: '/console/' + item.id }))
 
-export type Context = { client: Client; account: Account; refresh: (notice?: string) => void }
+function mayLeave() {
+  return window.dispatchEvent(new Event('matrestra-leave', { cancelable: true }))
+}
+
+export type Context = { generation: number; client: Client; account: Account; refresh: (notice?: string) => void }
 
 export default function Workspace(props: Context) {
   const { client, account, refresh } = props
-  const links = pages.filter(p => !p.permission || account.permissions.includes(p.permission))
+  const links = pages.filter(p => (!p.permission || account.permissions.includes(p.permission))
+    && (p.id !== 'effective' || account.permissions.includes('iam.members'))
+    && (!account.mustChange || p.id === 'security'))
   const [path, setPath] = useState(location.pathname)
   const [transition, setTransition] = useState(false)
   const [error, setError] = useState('')
@@ -30,10 +44,13 @@ export default function Workspace(props: Context) {
     ? pages[0] : links.find(item => item.href === path)
 
   useEffect(() => {
-    const back = () => setPath(location.pathname)
+    const back = () => {
+      if (mayLeave()) setPath(location.pathname)
+      else history.pushState(null, '', path)
+    }
     window.addEventListener('popstate', back)
     return () => window.removeEventListener('popstate', back)
-  }, [])
+  }, [path])
   useEffect(() => {
     document.title = (page?.label ?? '无访问权限') + ' · Matrestra'
   }, [page])
@@ -41,7 +58,7 @@ export default function Workspace(props: Context) {
   // Dispose before switching. No old reads or subscriptions may repopulate
   // the new view, even when the response arrives after the cookie rotates.
   async function leave(space?: string) {
-    if (transition) return
+    if (transition || !mayLeave()) return
     const op = new Client(account.space.id)
     setTransition(true)
     setError('')
@@ -63,6 +80,7 @@ export default function Workspace(props: Context) {
     : <LoadState state="loading" />
 
   return <Shell links={links} active={page?.id ?? ''} navigate={href => {
+    if (href !== path && !mayLeave()) return
     if (href !== path) history.pushState(null, '', href)
     setPath(href)
     window.scrollTo(0, 0)
@@ -76,7 +94,7 @@ export default function Workspace(props: Context) {
       <Button icon={<LogoutOutlined aria-hidden="true" />} onClick={() => void leave()}>退出</Button>
     </>} footer={account.space.slug}>
     <Suspense fallback={<LoadState state="loading" />}>
-      {page ? <page.Page {...props} /> : <LoadState state="forbidden" />}
+      {page ? <page.Page key={['roles', 'grants'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation} {...props} /> : <LoadState state="forbidden" />}
     </Suspense>
   </Shell>
 }

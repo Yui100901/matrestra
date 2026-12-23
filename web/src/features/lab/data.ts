@@ -42,7 +42,7 @@ export function samples(): SampleWorkspace {
 export type LabProps = {
   data: SampleWorkspace
   editable: boolean
-  save: (next: SampleWorkspace) => boolean
+  save: (next: SampleWorkspace) => Promise<boolean>
   dirty: (value: boolean) => void
 }
 

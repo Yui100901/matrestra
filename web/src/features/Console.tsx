@@ -10,7 +10,7 @@ const Readiness = lazy(() => import('./Readiness'))
 type View =
   | { state: 'loading' | 'error' }
   | { state: 'login'; client: Client; setup: SetupStatus }
-  | { state: 'active'; client: Client; account: Account }
+  | { state: 'active'; client: Client; account: Account; generation: number }
 
 function Session() {
   const [view, setView] = useState<View>({ state: 'loading' })
@@ -32,21 +32,30 @@ function Session() {
           if (start.signal.aborted) return
           const expire = () => { if (!session?.signal.aborted) refresh('会话已失效，请重新登录') }
           session = new Client(account.space.id, expire)
-          setView({ state: 'active', account, client: session })
+          let generation = 0
+          let ticket = 0
+          setView({ state: 'active', account, client: session, generation })
           events = new EventSource('/api/v1/me/events')
           events.addEventListener('revoked', expire)
-          events.addEventListener('changed', () => {
-            if (!session?.signal.aborted) refresh()
-          })
           session.signal.addEventListener('abort', () => events?.close(), { once: true })
-          const recheck = () => {
+          const recheck = (event: Event) => {
+            const request = ++ticket
+            if (event.type === 'changed') generation++
             if (session?.signal.aborted) return
             // A connection may expire between reading /me and opening SSE.
             // Retry transport failures via EventSource, and recheck identity.
             void session?.call('me', undefined).then(current => {
-              if (account.revision !== current.revision) refresh()
-            }).catch(() => {})
+              if (request !== ticket || !session || session.signal.aborted) return
+              if (account.member.id !== current.member.id || account.space.id !== current.space.id) {
+                refresh()
+                return
+              }
+              // Update access immediately. An editor still entitled to its page
+              // keeps its own draft and compares the freshly observed revision.
+              setView({ state: 'active', account: current, client: session, generation })
+            }).catch(() => { if (request === ticket && !session?.signal.aborted) refresh() })
           }
+          events.addEventListener('changed', recheck)
           events.addEventListener('ready', recheck)
           events.onerror = recheck
           return
@@ -64,7 +73,7 @@ function Session() {
     }
   }, [attempt, refresh])
 
-  if (view.state === 'active') return <Workspace account={view.account} client={view.client} refresh={refresh} />
+  if (view.state === 'active') return <Workspace generation={view.generation} account={view.account} client={view.client} refresh={refresh} />
   if (view.state === 'login') return <Access client={view.client} setup={view.setup} refresh={refresh} notice={attempt.notice} />
   return <LoadState state={view.state} retry={() => refresh()} />
 }

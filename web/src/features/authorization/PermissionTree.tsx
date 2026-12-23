@@ -1,0 +1,88 @@
+import { useState } from 'react'
+import { Alert, Button, Checkbox, Input, Select } from 'antd'
+import { SearchOutlined } from '@ant-design/icons'
+import type { AvailablePermission } from '../../api/generated'
+import { Review } from '../../patterns/Review'
+import { LoadState, Status } from '../../ui'
+import { pointName, type Directory } from './shared'
+import s from './access.module.css'
+
+type Props = { data: Directory; selected: string[]; edit?: (points: string[]) => void }
+
+function dependencies(ids: string[], points: AvailablePermission[]) {
+  const seen = new Set(ids)
+  for (const id of seen) for (const dep of points.find(p => p.id === id)?.requires ?? []) seen.add(dep)
+  return [...seen].filter(id => !ids.includes(id))
+}
+
+export default function PermissionTree({ data, selected, edit }: Props) {
+  const [query, search] = useState('')
+  const [risk, high] = useState(false)
+  const [only, filter] = useState(false)
+  const [duty, choose] = useState<string>()
+  const [pending, set] = useState<string[]>()
+  const points = data.permissions
+  const visible = points.filter(p => (!risk || p.risk === 'high') && (!only || selected.includes(p.id)) &&
+    (!duty || p.duties.includes(duty)) && (p.id + ' ' + p.label).toLowerCase().includes(query.trim().toLowerCase()))
+  const modules = [...new Set(visible.map(p => p.id.split('.')[0]!))]
+  const missing = dependencies(selected, points)
+  const risky = pending?.filter(id => points.some(p => p.id === id && p.risk === 'high')) ?? []
+  const names = (ids: string[]) => ids.map(id => pointName(data, id)).join('、')
+  const add = (ids: string[]) => edit?.([...new Set([...selected, ...ids])])
+  function toggle(ids: string[], check: boolean) {
+    if (!edit) return
+    if (!check) return edit(selected.filter(id => !ids.includes(id)))
+    const extra = ids.filter(id => !selected.includes(id))
+    if (points.some(p => extra.includes(p.id) && p.risk === 'high')) set(extra)
+    else add(extra)
+  }
+
+  return <div className={s.tree}>
+    <div className={s.head}>
+      <strong>权限点 · 已选 {selected.length} / {points.length}</strong>
+      <span className={s.muted}>勾选模块只影响当前筛选结果</span>
+    </div>
+    <div className={s.fields}>
+      <Input allowClear aria-label="搜索权限" prefix={<SearchOutlined />} placeholder="搜索权限名称或标识" value={query} onChange={e => search(e.target.value)} />
+      <Select allowClear aria-label="按职责筛选" placeholder="全部职责" value={duty} onChange={choose}
+        options={data.roles.filter(r => r.builtin).map(r => ({ label: r.name, value: r.builtin }))} />
+    </div>
+    <div className={s.bar}>
+      <Checkbox checked={risk} onChange={e => high(e.target.checked)}>仅高风险</Checkbox>
+      <Checkbox checked={only} onChange={e => filter(e.target.checked)}>仅已选</Checkbox>
+    </div>
+    {edit && missing.length > 0 && <Alert type="warning" showIcon title={'缺少前置权限 · ' + names(missing)}
+      action={<Button disabled={missing.some(id => !points.some(p => p.id === id && p.enabled))} onClick={() => set(missing)}>核对依赖</Button>} />}
+    {!modules.length && <LoadState state="empty" />}
+    {modules.map(module => {
+      const rows = visible.filter(p => p.id.startsWith(module + '.'))
+      const enabled = rows.filter(p => p.enabled).map(p => p.id)
+      const count = enabled.filter(id => selected.includes(id)).length
+      return <div key={module} className={s.group} role="group" aria-label={module}>
+        <div className={s.branch}>
+          <Checkbox disabled={!edit || !enabled.length} checked={!!count && count === enabled.length}
+            aria-label={'选择当前筛选的 ' + module} indeterminate={count > 0 && count < enabled.length}
+            onChange={e => toggle(enabled, e.target.checked)}>
+            <strong>{module}</strong> · {count} / {enabled.length} 项可选
+          </Checkbox>
+        </div>
+        {rows.map(p => <div className={s.point} key={p.id}>
+          <Checkbox aria-label={p.label} disabled={!edit || !p.enabled} checked={selected.includes(p.id)}
+            onChange={e => toggle([p.id], e.target.checked)}>
+            {p.label}<div className={s.id}>{p.id} · v{p.version}</div>
+          </Checkbox>
+          <div className={s.bar}>
+            {!p.enabled && <Status>已停用</Status>}
+            {p.risk === 'high' && <Status tone="danger">高风险</Status>}
+            <span className={s.muted}>{p.scope === 'space' ? '全空间' : '按资源'}</span>
+          </div>
+        </div>)}
+      </div>
+    })}
+    <Review open={!!pending} title={pending?.some(id => missing.includes(id)) ? '核对前置权限' : '核对所选权限'}
+      action="确认加入" danger={risky.length ? '高风险权限 · ' + names(risky) : undefined}
+      close={() => set(undefined)} confirm={() => { if (pending) add(pending); set(undefined) }}>
+      {pending && <div>本次加入 {pending.length} 项 · {names(pending)}</div>}
+    </Review>
+  </div>
+}

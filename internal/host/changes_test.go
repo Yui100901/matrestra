@@ -25,6 +25,16 @@ func (h *roleLab) plan(t *testing.T, c api.RoleChange) (api.ChangeImpact, api.Co
 	return impact, api.ConfirmChange{Change: c, Token: impact.Token, ExpiresAt: impact.ExpiresAt}
 }
 
+func TestUnassignedRoleImpactHasEmptyCollections(t *testing.T) {
+	h := rolesFixture(t)
+	update := revision(h.create(t, "待分配", "notes.logs"))
+	update.Name = "改名"
+	impact, _ := h.plan(t, api.RoleChange{Update: &update})
+	if impact.Members == nil || impact.Affected == nil || impact.Remaining == nil || impact.Added == nil || impact.Removed == nil || impact.Reviews == nil {
+		t.Fatal("empty impact fields must be arrays")
+	}
+}
+
 func TestChangePreviewFencesAndReplay(t *testing.T) {
 	h := rolesFixture(t)
 	create := api.RoleCreate{Name: "查看 A", Permissions: []string{"notes.logs"}}
