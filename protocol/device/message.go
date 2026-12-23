@@ -36,6 +36,7 @@ const (
 	BusinessDenied Code = "business_denied"
 	Conflict       Code = "request_conflict"
 	BindingQuota   Code = "binding_quota"
+	SeatQuota      Code = "seat_quota"
 )
 
 var ErrInvalid = errors.New("invalid device message")
@@ -98,7 +99,7 @@ func (r Response) Valid() bool {
 			(r.State == "active" || r.State == "pending") &&
 			(r.Session == "" && r.IdleUntil == 0 || identifier.MatchString(r.Session) && r.IdleUntil > r.ServerTime &&
 				r.IdleUntil <= r.ServerTime+SessionIdle.Milliseconds())
-	case Invalid, Denied, Expired, Replayed, Unavailable, Unsupported, TooLarge, BusinessDenied, Conflict, BindingQuota:
+	case Invalid, Denied, Expired, Replayed, Unavailable, Unsupported, TooLarge, BusinessDenied, Conflict, BindingQuota, SeatQuota:
 		return r.DeviceID == "" && r.State == "" && r.KeyVersion == 0 && r.Generation == 0 && r.Session == "" && r.IdleUntil == 0 && len(r.Body) == 0
 	default:
 		return false
