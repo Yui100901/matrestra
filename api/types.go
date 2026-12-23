@@ -46,6 +46,8 @@ var Endpoints = []Endpoint{
 	{"capabilities", "GET", "/api/v1/me/capabilities", Capabilities{}, nil},
 	{"effectivePermissions", "POST", "/api/v1/iam/effective-permissions/preview", []Capabilities{}, PermissionQuery{}},
 	{"authorization", "GET", "/api/v1/iam/authorization", Authorization{}, nil},
+	{"previewChange", "POST", "/api/v1/iam/changes/preview", ChangeImpact{}, RoleChange{}},
+	{"applyChange", "POST", "/api/v1/iam/changes/apply", ChangeReceipt{}, ConfirmChange{}},
 	{"createRole", "POST", "/api/v1/iam/roles", Role{}, RoleCreate{}},
 	{"copyRole", "POST", "/api/v1/iam/roles/copy", Role{}, RoleCopy{}},
 	{"updateRole", "POST", "/api/v1/iam/roles/update", Role{}, RoleUpdate{}},

@@ -45,8 +45,12 @@ func (s *Service) coversGrant(ctx context.Context, tx *sql.Tx, a identity, r api
 }
 
 func (s *Service) Grant(ctx context.Context, in api.Grant) (api.Binding, error) {
+	return s.assign(ctx, in, nil)
+}
+
+func (s *Service) assign(ctx context.Context, in api.Grant, plan *changePlan) (api.Binding, error) {
 	var out api.Binding
-	err := s.run(ctx, "binding.create", "iam.bindings", func(ctx context.Context, tx *sql.Tx, a identity) error {
+	err := s.mutate(ctx, plan, "binding.create", "iam.bindings", func(ctx context.Context, tx *sql.Tx, a identity) error {
 		var err error
 		out, err = s.grant(ctx, tx, a, in, "")
 		if err != nil {
@@ -113,7 +117,11 @@ func (s *Service) grant(ctx context.Context, tx *sql.Tx, a identity, in api.Gran
 }
 
 func (s *Service) Withdraw(ctx context.Context, in api.Withdrawal) error {
-	return s.run(ctx, "binding.revoke", "iam.bindings", func(ctx context.Context, tx *sql.Tx, a identity) error {
+	return s.withdraw(ctx, in, nil)
+}
+
+func (s *Service) withdraw(ctx context.Context, in api.Withdrawal, plan *changePlan) error {
+	return s.mutate(ctx, plan, "binding.revoke", "iam.bindings", func(ctx context.Context, tx *sql.Tx, a identity) error {
 		var role, issuer string
 		err := tx.QueryRowContext(ctx, "SELECT role_id,granted_by FROM role_bindings WHERE space_id=? AND id=?", a.space.ID, in.ID).Scan(&role, &issuer)
 		if errors.Is(err, sql.ErrNoRows) {

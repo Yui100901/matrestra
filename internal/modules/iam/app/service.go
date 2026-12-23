@@ -38,10 +38,11 @@ const (
 )
 
 type Service struct {
-	catalog catalog
-	objects map[string]module.ObjectProvider
-	bus     *work.Bus
-	hashing chan struct{}
+	impactKey []byte
+	catalog   catalog
+	objects   map[string]module.ObjectProvider
+	bus       *work.Bus
+	hashing   chan struct{}
 }
 
 // Limit memory consumed by password verification independently of the DB
@@ -59,7 +60,7 @@ func New(b *work.Bus, bundles []module.Bundle) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Service{bus: b, catalog: c, hashing: make(chan struct{}, 2), objects: map[string]module.ObjectProvider{}}
+	s := &Service{impactKey: []byte(rand.Text()), bus: b, catalog: c, hashing: make(chan struct{}, 2), objects: map[string]module.ObjectProvider{}}
 	for i, b := range bundles {
 		if b.Objects != nil {
 			if err := s.registerObjects(defs[i].ID, *b.Objects); err != nil {
