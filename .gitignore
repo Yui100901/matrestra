@@ -1,6 +1,7 @@
 /out/
 /data/
 /.env
+/master.key
 *.local.json
 *.sqlite*
 *.test

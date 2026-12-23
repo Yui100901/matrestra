@@ -19,7 +19,11 @@ def smoke(executable):
         bad = subprocess.run(cmd, cwd=temp, env=env, capture_output=True, timeout=10)
         if not bad.returncode or b"data is required" not in bad.stderr:
             raise RuntimeError("missing configuration was accepted")
-        process = subprocess.Popen([*cmd, "--data", "db"], env=env, cwd=temp)
+        subprocess.run([executable, "keygen", "master"], check=True, env=env, cwd=temp)
+        options = ["--data", "db", "--key-file", "master"]
+        for _ in range(2):
+            subprocess.run([executable, "migrate", *options], check=True, env=env, cwd=temp)
+        process = subprocess.Popen([*cmd, *options], env=env, cwd=temp)
         try:
             end = time.monotonic() + 20
             for path, value in (("/readyz", "ready"), ("/healthz", "ok")):
