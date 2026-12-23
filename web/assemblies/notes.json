@@ -3,7 +3,8 @@
     "id": "platform",
     "migrations": [
       "001_modules.sql",
-      "002_work.sql"
+      "002_work.sql",
+      "003_lifecycle.sql"
     ]
   },
   {
