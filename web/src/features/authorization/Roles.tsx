@@ -1,0 +1,106 @@
+import { useRef, useState } from 'react'
+import { Alert, Button, Input, Select } from 'antd'
+import { CopyOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons'
+import type { Role, RoleChange } from '../../api/generated'
+import { useDraft } from '../../patterns/useDraft'
+import { LoadState, PageHeader, Panel, Status } from '../../ui'
+import type { Context } from '../account/Workspace'
+import { ErrorPanel, scopeName, statusName, useChange, useDirectory } from './shared'
+import PermissionTree from './PermissionTree'
+import s from './access.module.css'
+
+type Draft = { mode: 'create' | 'copy' | 'update'; name: string; permissions: string[]; state: string; original?: Role }
+
+export default function Roles(props: Context) {
+  const { data, error, reload } = useDirectory(props)
+  const [id, choose] = useState('')
+  const [query, search] = useState('')
+  const [draft, edit] = useState<Draft>()
+  const editor = useRef<HTMLDivElement>(null)
+  useDraft(!!draft)
+  const action = useChange(props, data, reload, id => { choose(id); edit(undefined); search('') })
+  if (!data) return error ? <ErrorPanel error={error} reload={reload} /> : <LoadState state="loading" />
+  const role = data.roles.find(r => r.id === id) ?? data.roles[0]
+  const visible = data.roles.filter(r => (r.name + r.builtin).toLowerCase().includes(query.trim().toLowerCase()))
+  const bindings = (id: string) => data.bindings.filter(b => b.roleId === id && !b.revoked && (!b.endsAt || b.endsAt > Date.now()))
+  const hasRefs = props.account.permissions.includes('iam.bindings')
+  const labels = { create: '新建角色', copy: '复制角色', update: '编辑角色' }
+  const original = draft?.original
+  const current = data.roles.find(r => r.id === original?.id)
+  const stale = original && original.revision !== current?.revision
+  const blocked = draft?.permissions.some(id => !data.permissions.some(p => p.id === id && p.enabled && p.requires.every(dep => draft.permissions.includes(dep))))
+  const active = draft?.permissions ?? role?.permissions ?? []
+
+  function start(mode: Draft['mode'], source?: Role) {
+    action.reset()
+    edit({ mode, name: mode === 'update' ? source!.name : '', state: mode === 'update' ? source!.state : 'active',
+      permissions: source?.permissions ?? [], original: source })
+    requestAnimationFrame(() => editor.current?.querySelector('input')?.focus())
+  }
+  function prepare() {
+    if (!data || !draft || stale) return
+    const { mode, name, permissions, state } = draft
+    const change: RoleChange = { revision: data.revision }
+    if (mode === 'create') change.create = { name: name.trim(), permissions }
+    if (mode === 'copy' && original) change.copy = { id: original.id, revision: original.revision, name: name.trim() }
+    if (mode === 'update' && original) change.update = { id: original.id, revision: original.revision, name: name.trim(), permissions, state }
+    void action.preview(change, labels[mode])
+  }
+
+  return <div className={s.stack}>
+    <PageHeader title="角色管理" description="按已安装的模块配置权限。复制角色只复制权限点。"
+      actions={<Button type="primary" icon={<PlusOutlined aria-hidden="true" />} disabled={!!draft} onClick={() => start('create')}>新建角色</Button>} />
+    <ErrorPanel error={error} reload={reload} />
+    {action.feedback}
+    <div className={s.columns}>
+      <Panel title={'角色 · ' + visible.length}>
+        <div className={s.stack}>
+          <Input allowClear aria-label="搜索角色" placeholder="搜索名称或标识" value={query} onChange={e => search(e.target.value)} />
+          <div className={s.stack + ' ' + s.list}>
+            {!visible.length && <LoadState state="empty" />}
+            {visible.map(r => {
+              const refs = bindings(r.id)
+              const scopes = [...new Set(refs.flatMap(b => b.scopes.map(scopeName)))]
+              return <button key={r.id} type="button" aria-label={r.name} className={s.choice} aria-pressed={role?.id === r.id}
+                onClick={() => { if (!draft || window.confirm('放弃当前草稿并查看其他角色吗？')) { action.reset(); edit(undefined); choose(r.id) } }}>
+                <span className={s.head}><strong>{r.name}</strong><Status tone={r.state === 'active' ? 'success' : 'neutral'}>{statusName[r.state]}</Status></span>
+                <span className={s.muted}>{r.builtin ? '内置' : '自定义'} · {r.permissions.length} 项权限
+                  {hasRefs && ' · ' + new Set(refs.map(b => b.memberId)).size + ' 位成员'}</span>
+                {hasRefs && <span className={s.muted}>{scopes[0] ?? '未分配范围'}{scopes.length > 1 && ' 等 ' + scopes.length + ' 个范围'}</span>}
+              </button>
+            })}
+          </div>
+        </div>
+      </Panel>
+      <div ref={editor} className={s.stack}>
+        <Panel title={draft ? labels[draft.mode] : role?.name} extra={!draft && role && role.state !== 'archived' && <div className={s.controls}>
+          <Button icon={<CopyOutlined aria-hidden="true" />} onClick={() => start('copy', role)}>复制</Button>
+          {!role.builtin && <Button icon={<EditOutlined aria-hidden="true" />} onClick={() => start('update', role)}>编辑</Button>}
+        </div>}>
+          <div className={s.stack}>
+            {draft && <>
+              <label className={s.label}>角色名称<Input aria-label="角色名称" maxLength={64} value={draft.name} onChange={e => edit({ ...draft, name: e.target.value })} /></label>
+              {draft.mode === 'copy' && <Alert type="info" showIcon title={'复制自 ' + original?.name + '，保存后可单独编辑'} />}
+              {draft.mode === 'update' && <label className={s.label}>角色状态
+                <Select aria-label="角色状态" value={draft.state} onChange={state => edit({ ...draft, state })}
+                  options={Object.entries(statusName).map(([value, label]) => ({ label, value }))} />
+              </label>}
+              {draft.state === 'archived' && <Alert type="warning" title="归档后无法重新启用" showIcon />}
+              {stale && <Alert type="warning" showIcon title="原角色已更新，草稿已保留"
+                description={current && <div>现有权限 · {current.permissions.join('、') || '无'}</div>}
+                action={current && current.state !== 'archived' && <Button onClick={() => edit({ ...draft, original: current,
+                  permissions: draft.mode === 'copy' ? current.permissions : draft.permissions })}>按新修订核对</Button>} />}
+            </>}
+            <PermissionTree key={draft?.mode ?? role?.id} data={data} selected={active}
+              edit={draft && draft.mode !== 'copy' ? permissions => edit({ ...draft, permissions }) : undefined} />
+            {draft && <div className={s.controls}>
+              <Button type="primary" aria-busy={action.busy} disabled={action.busy || !draft.name.trim() || stale || !!blocked && draft.state === 'active'} onClick={prepare}>预览变更</Button>
+              <Button disabled={action.busy} onClick={() => { edit(undefined); action.reset() }}>取消编辑</Button>
+            </div>}
+          </div>
+        </Panel>
+      </div>
+    </div>
+    {action.review}
+  </div>
+}

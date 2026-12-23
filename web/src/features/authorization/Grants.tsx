@@ -1,0 +1,107 @@
+import { useState } from 'react'
+import { Alert, Button, Checkbox, Input, Select } from 'antd'
+import { PlusOutlined, SearchOutlined } from '@ant-design/icons'
+import type { Role, Scope } from '../../api/generated'
+import { useDraft } from '../../patterns/useDraft'
+import { LoadState, PageHeader, Panel, Status } from '../../ui'
+import type { Context } from '../account/Workspace'
+import { deadline, ErrorPanel, roleName, scopeName, useChange, useDirectory, who, whole } from './shared'
+import ScopePicker, { emptyScope } from './ScopePicker'
+import s from './access.module.css'
+
+type Selection = { member: string; role?: Role; scope: Scope; all: boolean; start: string; end: string }
+const initial: Selection = { member: '', scope: emptyScope, all: false, start: '', end: '' }
+
+export default function Grants(props: Context) {
+  const { data, error, reload } = useDirectory(props)
+  const [query, search] = useState('')
+  const [draft, edit] = useState<Selection>()
+  const action = useChange(props, data, reload, () => edit(undefined))
+  useDraft(!!draft)
+  if (!data) return error ? <ErrorPanel error={error} reload={reload} /> : <LoadState state="loading" />
+  const members = data.members.filter(m => m.enabled && m.id !== props.account.member.id)
+  const usable = data.roles.filter(r => r.state === 'active' && r.permissions.length &&
+    r.permissions.every(id => data.permissions.some(p => p.enabled && p.id === id)))
+  const role = draft?.role
+  const stale = !!role && !usable.some(r => r.id === role.id && r.revision === role.revision)
+  const points = data.permissions.filter(p => role?.permissions.includes(p.id))
+  const space = points.some(p => p.scope === 'space')
+  const targets = data.targets.filter(t => points.some(p => p.id.startsWith(t.module + '.')))
+  const validScope = draft && (draft.all || targets.some(t => scopeName(t.scope) === scopeName(draft.scope)))
+  const start = draft?.start ? Date.parse(draft.start) : 0
+  const end = draft?.end ? Date.parse(draft.end) : 0
+  const badTime = !Number.isFinite(start) || !Number.isFinite(end) || (end !== 0 && end <= Math.max(Date.now(), start))
+  const filtered = data.bindings.filter(b => [roleName(data, b.roleId), who(data, b.memberId), ...b.scopes.map(scopeName)]
+    .join(' ').toLowerCase().includes(query.trim().toLowerCase())).sort((a, b) => b.startsAt - a.startsAt)
+
+  return <div className={s.stack}>
+    <PageHeader title="授权记录" description="每条授权都独立记录角色、完整资源范围和有效期。"
+      actions={props.account.permissions.includes('iam.members') && <Button type="primary" icon={<PlusOutlined aria-hidden="true" />}
+        disabled={!!draft} onClick={() => { action.reset(); edit(initial) }}>分配角色</Button>} />
+    <ErrorPanel error={error} reload={reload} />
+    {action.feedback}
+    {draft && <Panel title="分配角色">
+      <div className={s.stack}>
+        <div className={s.fields}>
+          <label className={s.label}>成员
+            <Select aria-label="成员" placeholder="选择其他成员" showSearch={{ optionFilterProp: 'label' }}
+              value={draft.member || undefined} onChange={member => edit({ ...draft, member })}
+              options={members.map(m => ({ value: m.id, label: m.displayName + ' · ' + m.handle }))} />
+          </label>
+          <label className={s.label}>角色
+            <Select aria-label="角色" placeholder="选择已启用的角色" showSearch={{ optionFilterProp: 'label' }} value={role?.id}
+              onChange={id => edit({ ...draft, role: usable.find(r => r.id === id), all: false, scope: emptyScope })}
+              options={usable.map(r => ({ value: r.id, label: r.name }))} />
+          </label>
+        </div>
+        {stale && <Alert type="warning" showIcon title="角色已变化，请重新选择并核对范围" />}
+        {role && <>
+          <div className={s.summary}>{points.map(p => p.label).join('、')}</div>
+          <Checkbox checked={draft.all} onChange={e => edit({ ...draft, all: e.target.checked, scope: emptyScope })}>
+            授予全空间范围（包括未来资源）
+          </Checkbox>
+          {!draft.all && (space ? <Alert showIcon type="info" title="当前角色包含空间级权限，需明确确认全空间范围" />
+            : <ScopePicker value={draft.scope} targets={targets} change={scope => edit({ ...draft, scope })} />)}
+        </>}
+        <div className={s.fields}>
+          <label className={s.label}>开始时间（留空立即生效）
+            <Input aria-label="开始时间" type="datetime-local" value={draft.start} onChange={e => edit({ ...draft, start: e.target.value })} />
+          </label>
+          <label className={s.label}>结束时间（留空长期有效）
+            <Input aria-label="结束时间" type="datetime-local" value={draft.end} onChange={e => edit({ ...draft, end: e.target.value })} />
+          </label>
+        </div>
+        {badTime && <Alert type="error" showIcon title="结束时间须晚于当前和开始时间" />}
+        <div className={s.controls}>
+          <Button type="primary" disabled={!role || stale || !members.some(m => m.id === draft.member) || !validScope || badTime}
+            loading={action.busy} onClick={() => role && void action.preview({ revision: data.revision,
+              grant: { memberId: draft.member, roleId: role.id, roleRevision: role.revision, startsAt: start,
+                endsAt: end, scopes: [draft.all ? whole : draft.scope] } }, '分配角色')}>预览授权</Button>
+          <Button disabled={action.busy} onClick={() => { action.reset(); edit(undefined) }}>取消分配</Button>
+        </div>
+      </div>
+    </Panel>}
+    <Panel title={'授权明细 · ' + filtered.length} extra={<Input allowClear style={{ maxWidth: '100%', width: 260 }}
+      aria-label="搜索授权" placeholder="搜索成员、角色或范围" prefix={<SearchOutlined />} value={query} onChange={e => search(e.target.value)} />}>
+      {!filtered.length && <LoadState state="empty" />}
+      {filtered.map(b => {
+        const member = who(data, b.memberId)
+        const label = roleName(data, b.roleId)
+        const state = b.revoked ? '已撤回' : b.endsAt && b.endsAt <= Date.now() ? '已过期' :
+          b.startsAt > Date.now() ? '待生效' : data.roles.find(r => r.id === b.roleId)?.state !== 'active' ? '角色停用' :
+          data.members.find(m => m.id === b.memberId)?.enabled === false ? '成员禁用' : '授权中'
+        return <div key={b.id} role="group" aria-label={member + ' · ' + label} className={s.line}>
+          <div className={s.grow}>
+            <strong>{member} · {label}</strong>
+            <div>{b.scopes.map(scopeName).join('、')}</div>
+            <span className={s.muted}>{b.groupId ? '组授权' : '直接授权'} · {deadline(b.startsAt)} 至 {deadline(b.endsAt)}</span>
+          </div>
+          <Status tone={state === '授权中' ? 'success' : 'neutral'}>{state}</Status>
+          {!b.revoked && <Button danger disabled={!!draft || action.busy}
+            onClick={() => void action.preview({ revision: data.revision, withdraw: { id: b.id, revision: b.revision } }, '撤回授权')}>撤回</Button>}
+        </div>
+      })}
+    </Panel>
+    {action.review}
+  </div>
+}
