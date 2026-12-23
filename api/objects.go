@@ -1,0 +1,45 @@
+package api
+
+// Callers identify a provider and an object. Scope and policy facts are
+// resolved by that provider inside the authorization transaction.
+type ObjectQuery struct {
+	Module string `json:"module"`
+}
+type ObjectRef struct {
+	Module string `json:"module"`
+	ID     string `json:"id"`
+}
+type Object struct {
+	ID       string `json:"id"`
+	Scope    Scope  `json:"scope"`
+	Revision int64  `json:"revision"`
+}
+type Source struct {
+	Permission      string `json:"permission"`
+	Version         int64  `json:"version"`
+	BindingID       string `json:"bindingId"`
+	BindingRevision int64  `json:"bindingRevision"`
+	RoleID          string `json:"roleId"`
+	RoleRevision    int64  `json:"roleRevision"`
+	Scope           Scope  `json:"scope"`
+	StartsAt        int64  `json:"startsAt"`
+	EndsAt          int64  `json:"endsAt"`
+}
+type VisibleObject struct {
+	Object
+	Sources []Source `json:"sources"`
+}
+type ObjectCount struct {
+	Count int `json:"count"`
+}
+type Operation struct {
+	ID      string   `json:"id"`
+	Sources []Source `json:"sources"`
+}
+type AuditEntry struct {
+	Subject string `json:"subject"`
+	Target  string `json:"target"`
+	Action  string `json:"action"`
+	Outcome string `json:"outcome"`
+	At      int64  `json:"at"`
+}

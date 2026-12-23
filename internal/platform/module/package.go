@@ -12,6 +12,7 @@ type Bundle struct {
 	Manifest   []byte
 	Migrations fs.FS
 	Page       []byte
+	Objects    *ObjectProvider
 	Start      func(context.Context, *sql.Tx, string, string) error
 	Settle     func(context.Context, *sql.Tx, string, string) error
 }

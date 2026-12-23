@@ -9,6 +9,21 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/lifecycle"
 )
 
+// A dependency must exist at its current capability version in the very
+// same role revision. Another role cannot make a stale point usable.
+func (c catalog) currentPoint(versions map[string]int64, id string) bool {
+	p, ok := c.byID[id]
+	if !ok || versions[id] != p.Version {
+		return false
+	}
+	for _, dep := range p.Requires {
+		if !c.currentPoint(versions, dep) {
+			return false
+		}
+	}
+	return true
+}
+
 // Only unrestricted bindings can authorize actions on a whole space.
 func (s *Service) permissions(ctx context.Context, tx *sql.Tx, a identity) ([]string, error) {
 	return s.whole(ctx, tx, a, "")
@@ -16,7 +31,7 @@ func (s *Service) permissions(ctx context.Context, tx *sql.Tx, a identity) ([]st
 
 func (s *Service) whole(ctx context.Context, tx *sql.Tx, a identity, admitted string) ([]string, error) {
 	now := s.bus.Now().UnixMilli()
-	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT p.permission,p.capability_version
+	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT r.id,p.permission,p.capability_version
  FROM role_bindings b JOIN roles r ON r.id=b.role_id AND r.space_id=b.space_id
  JOIN role_permissions p ON p.role_id=r.id AND p.revision=r.revision
  JOIN binding_scopes scope ON scope.binding_id=b.id
@@ -28,15 +43,33 @@ func (s *Service) whole(ctx context.Context, tx *sql.Tx, a identity, admitted st
 		return nil, err
 	}
 	defer rows.Close()
-	out := []string{}
+	byRole := map[string]map[string]int64{}
 	for rows.Next() {
-		var value string
+		var role, value string
 		var version int64
-		if err := rows.Scan(&value, &version); err != nil {
+		if err := rows.Scan(&role, &value, &version); err != nil {
 			return nil, err
 		}
-		p, ok := s.catalog.byID[value]
-		if !ok || p.Scope != "space" || p.Version != version || p.Policy != "ordinary" {
+		if byRole[role] == nil {
+			byRole[role] = map[string]int64{}
+		}
+		byRole[role][value] = version
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	eligible := map[string]bool{}
+	for _, versions := range byRole {
+		for value := range versions {
+			p := s.catalog.byID[value]
+			if p.Scope == "space" && p.Policy == "ordinary" && s.catalog.currentPoint(versions, value) {
+				eligible[value] = true
+			}
+		}
+	}
+	out := []string{}
+	for _, value := range s.catalog.ids {
+		if !eligible[value] {
 			continue
 		}
 		if owner(value) != admitted {
@@ -48,7 +81,7 @@ func (s *Service) whole(ctx context.Context, tx *sql.Tx, a identity, admitted st
 		}
 		out = append(out, value)
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 func (s *Service) authorize(ctx context.Context, tx *sql.Tx, a identity, permission string) error {

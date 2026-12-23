@@ -16,7 +16,7 @@ var files embed.FS
 
 //go:embed page.json
 var page []byte
-var Bundle = module.Bundle{Manifest: manifest, Migrations: files, Page: page, Start: start, Settle: settle}
+var Bundle = module.Bundle{Manifest: manifest, Migrations: files, Page: page, Objects: &objects, Start: start, Settle: settle}
 
 func start(ctx context.Context, tx *sql.Tx, space, id string) error {
 	_, err := tx.ExecContext(ctx, "INSERT INTO sample_notes(space_id,id) VALUES(?,?)", space, id)

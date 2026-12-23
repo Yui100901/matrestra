@@ -48,6 +48,8 @@ def check(package, tag, expected):
                 "DDL": ("sample_" + module) in tables,
                 "version table": ("goose_" + module) in tables,
             }
+            if module == "notes":
+                checks["object operations"] = "sample_actions" in tables
             if any(value != present for value in checks.values()):
                 raise RuntimeError(f"{package}/{module}: {checks}")
         print(package, len(image), "bytes", expected, len(tables), "tables")

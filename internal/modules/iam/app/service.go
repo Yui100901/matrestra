@@ -39,6 +39,7 @@ const (
 
 type Service struct {
 	catalog catalog
+	objects map[string]module.ObjectProvider
 	bus     *work.Bus
 	hashing chan struct{}
 }
@@ -58,7 +59,15 @@ func New(b *work.Bus, bundles []module.Bundle) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Service{bus: b, catalog: c, hashing: make(chan struct{}, 2)}, nil
+	s := &Service{bus: b, catalog: c, hashing: make(chan struct{}, 2), objects: map[string]module.ObjectProvider{}}
+	for i, b := range bundles {
+		if b.Objects != nil {
+			if err := s.registerObjects(defs[i].ID, *b.Objects); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return s, nil
 }
 
 type spaceKey struct{}

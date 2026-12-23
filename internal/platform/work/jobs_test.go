@@ -62,6 +62,33 @@ func TestGenerationFence(t *testing.T) {
 	count(t, b, "audit_records WHERE action='job.lost'", 2)
 }
 
+func TestLocalRejectionRollsBackAndTerminates(t *testing.T) {
+	b, _ := fresh(t)
+	ctx := t.Context()
+	if _, err := b.Submit(ctx, trace, Spec{"platform", "local", Retry, Normal}); err != nil {
+		t.Fatal(err)
+	}
+	j, err := b.Claim(ctx, "worker", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Finish(ctx, j, func(ctx context.Context, tx *sql.Tx) error {
+		if err := exec("INSERT INTO effects VALUES('partial')")(ctx, tx); err != nil {
+			return err
+		}
+		return ErrRejected
+	}); err != nil {
+		t.Fatal(err)
+	}
+	count(t, b, "effects", 0)
+	count(t, b, "jobs WHERE state='failed' AND holder='' AND lease_until=0", 1)
+	count(t, b, "audit_records WHERE action='job.reject' AND outcome='denied'", 1)
+	count(t, b, "audit_records WHERE action='job.done'", 0)
+	if _, err := b.Claim(ctx, "other", time.Minute); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("denied job was replayed", err)
+	}
+}
+
 func TestUnknownIsNotResent(t *testing.T) {
 	b, reopen := fresh(t)
 	ctx := t.Context()

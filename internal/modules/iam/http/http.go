@@ -149,6 +149,15 @@ func Mount(ctx context.Context, r chi.Router, s *app.Service) {
 	r.Get(paths["sessions"], get(s.Sessions))
 	r.Post(paths["revoke"], change(s.Revoke))
 	r.Post(paths["createSpace"], post(s.CreateSpace))
+	r.Get(paths["audit"], get(s.Audit))
+	if s.HasObjects() {
+		r.Post(paths["objects"], post(s.Objects))
+		r.Post(paths["objectCount"], post(s.ObjectCount))
+		r.Post(paths["exportObjects"], post(s.ExportObjects))
+		r.Post(paths["object"], post(s.Object))
+		r.Post(paths["deploy"], post(s.Deploy))
+		r.Post(paths["operate"], post(s.Operate))
+	}
 	r.Get(paths["authorization"], get(s.Authorization))
 	r.Post(paths["createRole"], post(s.CreateRole))
 	r.Post(paths["copyRole"], post(s.CopyRole))

@@ -38,7 +38,12 @@ func validatePermissions(d Definition) error {
 			return fmt.Errorf("%s: missing or cyclic permission %s", d.ID, id)
 		}
 		visiting[id] = true
+		deps := map[string]bool{}
 		for _, dep := range seen[id].Requires {
+			if deps[dep] || seen[id].Scope == "space" && seen[dep].Scope == "object" {
+				return fmt.Errorf("%s: invalid dependency %s on %s", d.ID, id, dep)
+			}
+			deps[dep] = true
 			if err := visit(dep); err != nil {
 				return err
 			}

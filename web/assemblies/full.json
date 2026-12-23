@@ -12,13 +12,15 @@
     "migrations": [
       "001_identity.sql",
       "002_grants.sql",
-      "003_delegation.sql"
+      "003_delegation.sql",
+      "004_sources.sql"
     ]
   },
   {
     "id": "notes",
     "migrations": [
-      "001_notes.sql"
+      "001_notes.sql",
+      "002_actions.sql"
     ],
     "page": {
       "title": "示例笔记",

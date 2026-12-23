@@ -92,6 +92,7 @@ func Serve(ctx context.Context, c config.Config) error {
 	jobs, cancel := context.WithCancel(ctx)
 	stopped := make(chan struct{})
 	w := worker(bus)
+	accounts.RegisterObjectJobs(w)
 	w.AfterCycle = manager.Recover
 	go func() { defer close(stopped); w.Run(jobs) }()
 	err = run(ctx, ln, r, func() { stopping.Store(true) })

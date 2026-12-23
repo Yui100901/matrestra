@@ -21,6 +21,10 @@ const (
 
 var ErrLease = errors.New("lease expired or superseded")
 
+// ErrRejected is for local commands whose authorization definitively failed
+// before any external effect. A denial cannot be retried as a lost receipt.
+var ErrRejected = errors.New("local command rejected")
+
 type Spec struct {
 	Module, Kind, Recovery string
 	Priority               int
@@ -229,17 +233,29 @@ func (b *Bus) Renew(ctx context.Context, j Job, ttl time.Duration) error {
 // while applying a result, the entire transaction, including that result, rolls back.
 func (b *Bus) Finish(ctx context.Context, j Job, apply Command) error {
 	return b.withLease(ctx, j, func(ctx context.Context, tx *sql.Tx, current Job) error {
+		state, action, outcome := "done", "job.done", "ok"
 		if apply != nil {
-			if err := apply(ctx, tx); err != nil {
+			if _, err := tx.ExecContext(ctx, "SAVEPOINT local_result"); err != nil {
+				return err
+			}
+			if err := apply(ctx, tx); errors.Is(err, ErrRejected) {
+				if _, err := tx.ExecContext(ctx, "ROLLBACK TO local_result"); err != nil {
+					return err
+				}
+				state, action, outcome = "failed", "job.reject", "denied"
+			} else if err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "RELEASE local_result"); err != nil {
 				return err
 			}
 		}
-		if err := b.Audit(ctx, tx, current.Trace, "job.done", "ok"); err != nil {
+		if err := b.Audit(ctx, tx, current.Trace, action, outcome); err != nil {
 			return err
 		}
-		return updated(tx.ExecContext(ctx, `UPDATE jobs SET state='done',holder='',lease_until=0 WHERE id=?
+		return updated(tx.ExecContext(ctx, `UPDATE jobs SET state=?,holder='',lease_until=0 WHERE id=?
     AND state='leased' AND holder=? AND generation=? AND lease_until>?`,
-			current.ID, current.Holder, current.Generation, b.Now().UnixMilli()))
+			state, current.ID, current.Holder, current.Generation, b.Now().UnixMilli()))
 	})
 }
 
