@@ -10,7 +10,9 @@
   "tables": [
     "license_registry",
     "license_operations",
-    "license_events"
+    "license_events",
+    "license_bindings",
+    "license_activations"
   ],
   "permissions": [
     {"id":"licenses.read","label":"查看许可与绑定","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":["license_operator"],"requires":[]},
@@ -19,6 +21,8 @@
     {"id":"licenses.shorten","label":"缩短许可期限","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["licenses.read"]},
     {"id":"licenses.revoke","label":"吊销与恢复许可","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["licenses.read"]},
     {"id":"licenses.ban","label":"封禁与解除封禁","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["licenses.read"]},
+    {"id":"licenses.transfer","label":"换机和解绑","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["licenses.read"]},
+    {"id":"licenses.limits","label":"调整绑定和席位上限","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["licenses.read"]},
     {"id":"licenses.archive","label":"归档与恢复归档","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["licenses.read"]},
     {"id":"licenses.cleanup","label":"清理已归档许可","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["licenses.read","licenses.archive"]}
   ]
