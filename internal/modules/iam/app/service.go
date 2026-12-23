@@ -17,19 +17,20 @@ import (
 	"unicode/utf8"
 
 	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/module"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 	"golang.org/x/crypto/argon2"
 )
 
 var (
-	ErrDenied    = errors.New("permission denied")
-	ErrSession   = errors.New("authentication required")
-	ErrInvalid   = errors.New("invalid input")
-	ErrConflict  = errors.New("stale revision or conflict")
-	ErrClosed    = errors.New("setup unavailable")
-	ErrLimit     = errors.New("too many attempts")
-	ErrLastAdmin = errors.New("last administrator")
+	ErrDenied    = access.ErrDenied
+	ErrSession   = access.ErrSession
+	ErrInvalid   = access.ErrInvalid
+	ErrConflict  = access.ErrConflict
+	ErrClosed    = access.ErrClosed
+	ErrLimit     = access.ErrLimit
+	ErrLastAdmin = access.ErrLastAdmin
 )
 
 const (
@@ -252,6 +253,10 @@ func (s *Service) Verify(ctx context.Context, password string) error {
 	if len(password) > 256 {
 		return ErrInvalid
 	}
+	key := sha256.Sum256([]byte("reauth\x00" + a.principal))
+	if err := s.limited(ctx, s.bus.DB.Read(), key[:]); err != nil {
+		return err
+	}
 	var salt, want []byte
 	if err := s.bus.DB.Read().QueryRowContext(ctx, "SELECT password_salt,password_hash FROM principals WHERE id=? AND epoch=?", a.principal, a.epoch).Scan(&salt, &want); err != nil {
 		return ErrSession
@@ -260,8 +265,37 @@ func (s *Service) Verify(ctx context.Context, password string) error {
 	if err != nil {
 		return err
 	}
-	if subtle.ConstantTimeCompare(want, got) != 1 {
-		return s.reject(ctx, a, "account.verify", ErrDenied)
+	match := subtle.ConstantTimeCompare(want, got) == 1
+	err = s.bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		current, err := s.current(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if current.session != a.session || current.epoch != a.epoch {
+			return ErrSession
+		}
+		if err := s.limited(ctx, tx, key[:]); err != nil {
+			return err
+		}
+		if match {
+			_, err := tx.ExecContext(ctx, "DELETE FROM sign_in_limits WHERE key_hash=?", key[:])
+			return err
+		}
+		now := s.bus.Now()
+		if _, err := tx.ExecContext(ctx, "DELETE FROM sign_in_limits WHERE retry_at<=?", now.UnixMilli()); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO sign_in_limits VALUES(?,1,?)
+   ON CONFLICT(key_hash) DO UPDATE SET failures=failures+1`, key[:], now.Add(time.Minute).UnixMilli()); err != nil {
+			return err
+		}
+		return s.bus.Audit(ctx, tx, a.trace("iam"), "account.verify", "denied")
+	})
+	if err != nil {
+		return err
+	}
+	if !match {
+		return ErrDenied
 	}
 	return nil
 }

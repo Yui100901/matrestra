@@ -3,7 +3,6 @@ package iamhttp
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -59,51 +58,6 @@ func Protect(s *app.Service) func(http.Handler) http.Handler {
 	}
 }
 
-func reply(w http.ResponseWriter, result any, err error) {
-	switch {
-	case err == nil:
-		httpx.JSON(w, http.StatusOK, result)
-	case errors.Is(err, app.ErrInvalid):
-		httpx.Fail(w, 400, "invalid_input")
-	case errors.Is(err, app.ErrSession):
-		httpx.Fail(w, 401, "authentication_required")
-	case errors.Is(err, app.ErrDenied):
-		httpx.Fail(w, 403, "permission_denied")
-	case errors.Is(err, app.ErrClosed):
-		httpx.Fail(w, 404, "setup_unavailable")
-	case errors.Is(err, app.ErrConflict):
-		httpx.Fail(w, 409, "conflict")
-	case errors.Is(err, app.ErrLastAdmin):
-		httpx.Fail(w, 409, "last_administrator")
-	case errors.Is(err, app.ErrLimit):
-		httpx.Fail(w, 429, "retry_later")
-	default:
-		httpx.Fail(w, 500, "internal_error")
-	}
-}
-
-func get[T any](fn func(context.Context) (T, error)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) { out, err := fn(r.Context()); reply(w, out, err) }
-}
-
-func post[I, O any](fn func(context.Context, I) (O, error)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		var in I
-		if !httpx.Decode(w, r, &in) {
-			return
-		}
-		out, err := fn(r.Context(), in)
-		reply(w, out, err)
-	}
-}
-
-func change[I any](fn func(context.Context, I) error) http.HandlerFunc {
-	return post(func(ctx context.Context, in I) (api.Done, error) {
-		err := fn(ctx, in)
-		return api.Done{OK: err == nil}, err
-	})
-}
-
 func issue[I any](fn func(context.Context, I) (string, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var in I
@@ -114,7 +68,7 @@ func issue[I any](fn func(context.Context, I) (string, error)) http.HandlerFunc 
 		if err == nil {
 			cookie(w, r, token)
 		}
-		reply(w, api.Done{OK: err == nil}, err)
+		httpx.Reply(w, api.Done{OK: err == nil}, err)
 	}
 }
 
@@ -123,16 +77,16 @@ func Mount(ctx context.Context, r chi.Router, s *app.Service) {
 	for _, e := range api.Endpoints {
 		paths[e.Name] = e.Path
 	}
-	r.Get(paths["setup"], get(s.Setup))
-	r.Post(paths["bootstrap"], change(s.Bootstrap))
+	r.Get(paths["setup"], httpx.Get(s.Setup))
+	r.Post(paths["bootstrap"], httpx.Change(s.Bootstrap))
 	r.Post(paths["login"], issue(s.Login))
-	r.Get(paths["me"], get(s.Me))
+	r.Get(paths["me"], httpx.Get(s.Me))
 	r.Post(paths["logout"], func(w http.ResponseWriter, r *http.Request) {
 		err := s.Logout(r.Context())
 		if err == nil {
 			cookie(w, r, "")
 		}
-		reply(w, api.Done{OK: err == nil}, err)
+		httpx.Reply(w, api.Done{OK: err == nil}, err)
 	})
 	r.Post(paths["password"], func(w http.ResponseWriter, r *http.Request) {
 		var in api.PasswordChange
@@ -143,41 +97,41 @@ func Mount(ctx context.Context, r chi.Router, s *app.Service) {
 		if err == nil {
 			cookie(w, r, "")
 		}
-		reply(w, api.Done{OK: err == nil}, err)
+		httpx.Reply(w, api.Done{OK: err == nil}, err)
 	})
 	r.Post(paths["switchSpace"], issue(s.Switch))
-	r.Get(paths["sessions"], get(s.Sessions))
-	r.Post(paths["revoke"], change(s.Revoke))
-	r.Post(paths["createSpace"], post(s.CreateSpace))
-	r.Get(paths["audit"], get(s.Audit))
+	r.Get(paths["sessions"], httpx.Get(s.Sessions))
+	r.Post(paths["revoke"], httpx.Change(s.Revoke))
+	r.Post(paths["createSpace"], httpx.Post(s.CreateSpace))
+	r.Get(paths["audit"], httpx.Get(s.Audit))
 	if s.HasObjects() {
-		r.Post(paths["objects"], post(s.Objects))
-		r.Post(paths["objectCount"], post(s.ObjectCount))
-		r.Post(paths["exportObjects"], post(s.ExportObjects))
-		r.Post(paths["object"], post(s.Object))
-		r.Post(paths["requestReview"], post(s.RequestReview))
-		r.Post(paths["approveReview"], post(s.ApproveReview))
-		r.Post(paths["executeReview"], post(s.ExecuteReview))
-		r.Post(paths["deploy"], post(s.Deploy))
-		r.Post(paths["operate"], post(s.Operate))
+		r.Post(paths["objects"], httpx.Post(s.Objects))
+		r.Post(paths["objectCount"], httpx.Post(s.ObjectCount))
+		r.Post(paths["exportObjects"], httpx.Post(s.ExportObjects))
+		r.Post(paths["object"], httpx.Post(s.Object))
+		r.Post(paths["requestReview"], httpx.Post(s.RequestReview))
+		r.Post(paths["approveReview"], httpx.Post(s.ApproveReview))
+		r.Post(paths["executeReview"], httpx.Post(s.ExecuteReview))
+		r.Post(paths["deploy"], httpx.Post(s.Deploy))
+		r.Post(paths["operate"], httpx.Post(s.Operate))
 	}
-	r.Get(paths["capabilities"], get(s.Capabilities))
-	r.Post(paths["effectivePermissions"], post(s.EffectivePermissions))
-	r.Get(paths["authorization"], get(s.Authorization))
-	r.Post(paths["previewChange"], post(s.PreviewChange))
-	r.Post(paths["applyChange"], post(s.ApplyChange))
-	r.Post(paths["createRole"], post(s.CreateRole))
-	r.Post(paths["copyRole"], post(s.CopyRole))
-	r.Post(paths["updateRole"], post(s.UpdateRole))
-	r.Post(paths["createGroup"], post(s.CreateGroup))
-	r.Post(paths["updateGroup"], post(s.UpdateGroup))
-	r.Post(paths["grant"], post(s.Grant))
-	r.Post(paths["withdraw"], change(s.Withdraw))
-	r.Post(paths["delegate"], post(s.Delegate))
-	r.Post(paths["withdrawLimit"], change(s.WithdrawLimit))
-	r.Get(paths["members"], get(s.Members))
-	r.Post(paths["addMember"], post(s.AddMember))
-	r.Post(paths["updateMember"], change(s.UpdateMember))
+	r.Get(paths["capabilities"], httpx.Get(s.Capabilities))
+	r.Post(paths["effectivePermissions"], httpx.Post(s.EffectivePermissions))
+	r.Get(paths["authorization"], httpx.Get(s.Authorization))
+	r.Post(paths["previewChange"], httpx.Post(s.PreviewChange))
+	r.Post(paths["applyChange"], httpx.Post(s.ApplyChange))
+	r.Post(paths["createRole"], httpx.Post(s.CreateRole))
+	r.Post(paths["copyRole"], httpx.Post(s.CopyRole))
+	r.Post(paths["updateRole"], httpx.Post(s.UpdateRole))
+	r.Post(paths["createGroup"], httpx.Post(s.CreateGroup))
+	r.Post(paths["updateGroup"], httpx.Post(s.UpdateGroup))
+	r.Post(paths["grant"], httpx.Post(s.Grant))
+	r.Post(paths["withdraw"], httpx.Change(s.Withdraw))
+	r.Post(paths["delegate"], httpx.Post(s.Delegate))
+	r.Post(paths["withdrawLimit"], httpx.Change(s.WithdrawLimit))
+	r.Get(paths["members"], httpx.Get(s.Members))
+	r.Post(paths["addMember"], httpx.Post(s.AddMember))
+	r.Post(paths["updateMember"], httpx.Change(s.UpdateMember))
 	r.Get("/api/v1/me/events", events(ctx, s))
 }
 
@@ -188,7 +142,7 @@ func events(shutdown context.Context, s *app.Service) http.HandlerFunc {
 		ctx := r.Context()
 		version, err := s.SessionState(ctx)
 		if err != nil {
-			reply(w, nil, err)
+			httpx.Reply(w, nil, err)
 			return
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
