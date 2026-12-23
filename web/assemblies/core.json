@@ -16,7 +16,8 @@
       "004_sources.sql",
       "005_groups.sql",
       "006_membership_fence.sql",
-      "007_confirmations.sql"
+      "007_confirmations.sql",
+      "008_authenticator.sql"
     ]
   }
 ]

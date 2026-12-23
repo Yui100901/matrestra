@@ -6,6 +6,7 @@ import type { ActiveSession, PasswordChange } from '../../api/generated'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import { Review } from '../../patterns/Review'
 import type { Context } from './Workspace'
+import Authenticator from './Authenticator'
 import { secretRules } from './rules'
 import s from './account.module.css'
 
@@ -105,6 +106,7 @@ export default function Security(props: Context) {
         </div>
       </Panel>
       {!first && <Sessions {...props} />}
+      {!first && <Authenticator {...props} />}
     </div>
   </>
 }

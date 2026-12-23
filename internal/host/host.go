@@ -65,6 +65,20 @@ func Serve(ctx context.Context, c config.Config) error {
 	if err != nil {
 		return err
 	}
+	master, err := c.Key()
+	if err != nil {
+		return err
+	}
+	key, err := db.Subkey(ctx, master, app.AuthenticatorKey)
+	clear(master)
+	if err != nil {
+		return err
+	}
+	err = accounts.ConfigureAuthenticator(key)
+	clear(key)
+	if err != nil {
+		return err
+	}
 	if err := accounts.Prepare(ctx); err != nil {
 		return err
 	}

@@ -74,6 +74,10 @@ func (s *Service) Confirm(ctx context.Context, proof api.Proof, action, permissi
 		return out, err
 	}
 	err := s.run(ctx, "confirmation.issue", permission, func(ctx context.Context, tx *sql.Tx, a identity) error {
+		ok, err := s.claimFactor(ctx, tx, a, proof.Code, false)
+		if err != nil || !ok {
+			return err
+		}
 		body, err := inspect(ctx, tx, a.subject())
 		if err != nil {
 			return err
@@ -102,6 +106,9 @@ func (s *Service) Confirm(ctx context.Context, proof api.Proof, action, permissi
 	})
 	if err != nil {
 		return api.Ticket{}, err
+	}
+	if out.Token == "" {
+		return api.Ticket{}, ErrDenied
 	}
 	return out, nil
 }
