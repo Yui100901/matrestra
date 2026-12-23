@@ -19,7 +19,7 @@ export const warnings: Record<string, string> = {
   cleanup: '永久清除许可摘要、提示和权益，保留审计。此操作无法撤销。',
   transfer: '旧绑定立即失效，新安装需使用自己的身份与绑定。',
   unbind: '旧绑定立即失效。该设备不能凭保留的密钥直接重新绑定。',
-  limits: '上限为零表示不限。超出新绑定上限时须先逐一解绑。',
+  limits: '上限为零表示不限。超出新绑定上限时须先逐一解绑。并发降档按连续占位起点和绑定标识保留最早的安装。',
 }
 export const point = (action: string) => 'licenses.' +
   (({ unbind: 'transfer', restore: 'revoke', unban: 'ban', unarchive: 'archive' } as Record<string, string>)[action] || action)
@@ -57,6 +57,8 @@ export function summary(c: LicenseChange, impact: LicenseImpact): [string, strin
     if (c.bindingId) rows.push(['原绑定', c.bindingId])
     if (c.destination) rows.push(['目标安装', c.destination])
     rows.push(['影响安装', impact.affected.join('、') || '无'])
+    if (c.limits || impact.displaced.length) rows.push(['将释放席位', impact.displaced.length + ' 席'],
+      ['释放席位的安装', impact.displaced.join('、') || '无'])
   }
   return rows
 }
