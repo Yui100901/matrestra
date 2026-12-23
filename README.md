@@ -4,3 +4,4 @@
 
 - [来源核查与迁移去向](docs/sources/README.md)
 - [工程决定与新旧差异](docs/decisions.md)
+- [合成样例与分阶段验收](docs/acceptance.md)
