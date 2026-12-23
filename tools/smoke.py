@@ -1,7 +1,6 @@
 """Exercise the packaged service, independent of the checkout and PATH."""
 import http.client
 import json
-import os
 from pathlib import Path
 import socket
 import subprocess
@@ -25,10 +24,10 @@ def smoke(executable):
             end = time.monotonic() + 20
             for path, value in (("/readyz", "ready"), ("/healthz", "ok")):
                 while True:
-                    http = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+                    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
                     try:
-                        http.request("GET", path)
-                        result = http.getresponse()
+                        conn.request("GET", path)
+                        result = conn.getresponse()
                         if result.status != 200 or json.load(result) != {"status": value}:
                             raise RuntimeError(path)
                         break
@@ -37,7 +36,7 @@ def smoke(executable):
                             raise RuntimeError("server did not start")
                         time.sleep(.05)
                     finally:
-                        http.close()
+                        conn.close()
             process.terminate()
             if process.wait(timeout=20) != 0:
                 raise RuntimeError("unclean shutdown")
