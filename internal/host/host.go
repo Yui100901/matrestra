@@ -17,6 +17,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/config"
 	"github.com/Yui100901/matrestra/internal/platform/httpx"
 	"github.com/Yui100901/matrestra/internal/platform/module"
+	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
 func Definitions() ([]module.Definition, error) {
@@ -62,7 +63,14 @@ func Serve(ctx context.Context, c config.Config) error {
 	if err != nil {
 		return errors.New("HTTP listener unavailable")
 	}
-	return run(ctx, ln, r, func() { stopping.Store(true) })
+	jobs, cancel := context.WithCancel(ctx)
+	stopped := make(chan struct{})
+	w := worker(work.New(db))
+	go func() { defer close(stopped); w.Run(jobs) }()
+	err = run(ctx, ln, r, func() { stopping.Store(true) })
+	cancel()
+	<-stopped
+	return err
 }
 
 func run(ctx context.Context, ln net.Listener, h http.Handler, drain func()) error {
