@@ -1,0 +1,568 @@
+[
+  {
+    "case": "L1",
+    "issues": "15,16,17,18,19,20",
+    "commit": "b2a5521fb2d47e8f19307aa0b2e9760a0437b243",
+    "build": {
+      "license": "99a4cf9db540cec9ebfa1945b29abe76b2ce07208276983fa5615077c613c3f8",
+      "license-client": "cf379165f8b2ce81e9636fc7bd508eff61c5b6f980e4b1222f04808afb43bd78",
+      "dist-license": "24aa9c175a44e802730cc0b740b172a120f5f6a0fa2e683e6f92df6edd41e9ca"
+    },
+    "environment": "Linux 6.18.64 x86_64，Go 1.27.5，Node.js 24.22.3，Chromium 156.0.8078.79",
+    "configuration": "CGO_ENABLED=0，-trimpath。独立空库、管理端与 TLS 1.3 设备入口，本机回环。每个安装为独立 Go 进程。",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "https",
+      "products",
+      "licenses"
+    ],
+    "enabled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "https",
+      "products",
+      "licenses"
+    ],
+    "role": "管理员、登记及签发人、审计员、三台终端",
+    "inputs": "空库登记、激活、立即首跳，三实例争两席",
+    "steps": [
+      "启用授权子集，创建类型、产品、发布版本和三个安装",
+      "各自完成登记、挑战、连接及激活，同时首跳",
+      "停机并从同库重启，续签会话，强制下线后重新认证",
+      "扩至三席，刷新早先席位再降为两席，缩期至截止"
+    ],
+    "expected": "两席有效，正常重启仍可查，降档保留最早连续占位者",
+    "actual": "三台中两台首跳成功，另一台收到 seat_quota 且受限功能被拒。重启后两席和商业截止保持不变。重新认证后需重新占位。降档仅移出最后取得席位者。到期归零。客户端、API、浏览器、审计及只读 SQLite 一致。",
+    "trace": [
+      "web/tests/license-center.mjs",
+      "web/tests/center-check.mjs",
+      "license three competing for two browser, audit, SQLite and terminal agree, seats 2",
+      "license restart and renewal of device session browser, audit, SQLite and terminal agree, seats 2",
+      "license forced sign-out browser, audit, SQLite and terminal agree, seats 1",
+      "license fresh proof and heartbeat browser, audit, SQLite and terminal agree, seats 2",
+      "license three seats and continuous refresh browser, audit, SQLite and terminal agree, seats 3",
+      "license three down to two browser, audit, SQLite and terminal agree, seats 2",
+      "license commercial deadline browser, audit, SQLite and terminal agree, seats 0"
+    ],
+    "cleanup": "客户端和主程序正常退出，关闭浏览器和数据库，断言临时目录已删除。复跑使用新库与新密钥。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "L2",
+    "issues": "17,19,20",
+    "commit": "b2a5521fb2d47e8f19307aa0b2e9760a0437b243",
+    "build": {
+      "license": "99a4cf9db540cec9ebfa1945b29abe76b2ce07208276983fa5615077c613c3f8",
+      "license-client": "cf379165f8b2ce81e9636fc7bd508eff61c5b6f980e4b1222f04808afb43bd78",
+      "dist-license": "24aa9c175a44e802730cc0b740b172a120f5f6a0fa2e683e6f92df6edd41e9ca"
+    },
+    "environment": "Linux 6.18.64 x86_64，Go 1.27.5，Node.js 24.22.3，Chromium 156.0.8078.79",
+    "configuration": "CGO_ENABLED=0，-trimpath。独立空库、管理端与 TLS 1.3 设备入口，本机回环。每个安装为独立 Go 进程。",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "https",
+      "products",
+      "licenses"
+    ],
+    "enabled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "https",
+      "products",
+      "licenses"
+    ],
+    "role": "运营员、登记及签发人、审计员、原机与替换终端",
+    "inputs": "续期、换机、撤销、重新登记",
+    "steps": [
+      "实际停机后核查本地受限能力，恢复后重新核验",
+      "许可到期后续两小时，复用原业务号和参数，再次首跳",
+      "登记替换终端，换机后分别验证新旧身份，封禁再吊销"
+    ],
+    "expected": "一次续期，旧机失效，过期后重新申请",
+    "actual": "停机仅可使用已确认的本地授权。重复续期仅一条事件和一条成功审计，未恢复原席位。旧机重试失败，替换安装首跳成功，封禁后不可重连。最终无有效席位。",
+    "trace": [
+      "web/tests/license-center.mjs",
+      "license restart and renewal of device session browser, audit, SQLite and terminal agree, seats 2",
+      "license renewal and exact replay browser, audit, SQLite and terminal agree, seats 0",
+      "license first heartbeat after renewal browser, audit, SQLite and terminal agree, seats 1",
+      "license transfer removes old seat browser, audit, SQLite and terminal agree, seats 0",
+      "license new installation browser, audit, SQLite and terminal agree, seats 1",
+      "license ban and failed reconnect browser, audit, SQLite and terminal agree, seats 0",
+      "license revocation browser, audit, SQLite and terminal agree, seats 0"
+    ],
+    "cleanup": "客户端和主程序正常退出，关闭浏览器和数据库，断言临时目录已删除。复跑使用新库与新密钥。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "U2",
+    "issues": "9,20",
+    "commit": "b2a5521fb2d47e8f19307aa0b2e9760a0437b243",
+    "build": {
+      "license": "99a4cf9db540cec9ebfa1945b29abe76b2ce07208276983fa5615077c613c3f8",
+      "license-client": "cf379165f8b2ce81e9636fc7bd508eff61c5b6f980e4b1222f04808afb43bd78",
+      "dist-license": "24aa9c175a44e802730cc0b740b172a120f5f6a0fa2e683e6f92df6edd41e9ca"
+    },
+    "environment": "Linux 6.18.64 x86_64，Go 1.27.5，Node.js 24.22.3，Chromium 156.0.8078.79",
+    "configuration": "CGO_ENABLED=0，-trimpath。独立空库、管理端与 TLS 1.3 设备入口，本机回环。每个安装为独立 Go 进程。",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "https",
+      "products",
+      "licenses"
+    ],
+    "enabled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "https",
+      "products",
+      "licenses"
+    ],
+    "role": "仅指定产品的续期运营员、完整许可管理员、只读审计员",
+    "inputs": "深链直达许可、续期并复核截止",
+    "steps": [
+      "全新浏览器在 1.25 倍缩放下登录直达 320 CSS 像素的目标许可",
+      "并发更改修订，保留草稿并核对截止时间，提交后复发原请求",
+      "跨产品直达、缩期和吊销分别比对界面与接口",
+      "16 种视口与缩放组合检查详情、编辑、复核，另测取消、加载错误及空列表"
+    ],
+    "expected": "窄屏仍可逐字段确认，状态有文字",
+    "actual": "受限操作与跨产品查询均拒绝，冲突刷新保留两小时输入。确认后只续期一次。控件未发生水平裁切，取消与失败不改变修订。",
+    "trace": [
+      "web/tests/center-check.mjs",
+      "web/tests/center-layout.mjs",
+      "license fresh login, scoped renewal, preserved draft, replay and denial at 320 CSS px with page zoom 1.25",
+      "license 16 real renewal layouts passed for detail, editor and review, keyboard, failed load and empty state"
+    ],
+    "cleanup": "客户端和主程序正常退出，关闭浏览器和数据库，断言临时目录已删除。复跑使用新库与新密钥。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "L1",
+    "issues": "15,16,17,18,19,20",
+    "commit": "b2a5521fb2d47e8f19307aa0b2e9760a0437b243",
+    "build": {
+      "complete": "4db049724cdb4deb5371fb1735e04f6c135a9acb43e294178601fdc45a194ad7",
+      "license-client": "cf379165f8b2ce81e9636fc7bd508eff61c5b6f980e4b1222f04808afb43bd78",
+      "dist-complete": "dacf6cf51d1fb30c4a4d9d0d485fd5b0eb6cc0602d823ea4a033b863ebcca375"
+    },
+    "environment": "Linux 6.18.64 x86_64，Go 1.27.5，Node.js 24.22.3，Chromium 156.0.8078.79",
+    "configuration": "CGO_ENABLED=0，-trimpath。独立空库、管理端与 TLS 1.3 设备入口，本机回环。每个安装为独立 Go 进程。",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "https",
+      "products",
+      "licenses",
+      "vault"
+    ],
+    "enabled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "https",
+      "products",
+      "licenses"
+    ],
+    "role": "管理员、登记及签发人、审计员、三台终端",
+    "inputs": "空库登记、激活、立即首跳，三实例争两席",
+    "steps": [
+      "启用授权子集，创建类型、产品、发布版本和三个安装",
+      "各自完成登记、挑战、连接及激活，同时首跳",
+      "停机并从同库重启，续签会话，强制下线后重新认证",
+      "扩至三席，刷新早先席位再降为两席，缩期至截止"
+    ],
+    "expected": "两席有效，正常重启仍可查，降档保留最早连续占位者",
+    "actual": "三台中两台首跳成功，另一台收到 seat_quota 且受限功能被拒。重启后两席和商业截止保持不变。重新认证后需重新占位。降档仅移出最后取得席位者。到期归零。客户端、API、浏览器、审计及只读 SQLite 一致。",
+    "trace": [
+      "web/tests/license-center.mjs",
+      "web/tests/center-check.mjs",
+      "complete three competing for two browser, audit, SQLite and terminal agree, seats 2",
+      "complete restart and renewal of device session browser, audit, SQLite and terminal agree, seats 2",
+      "complete forced sign-out browser, audit, SQLite and terminal agree, seats 1",
+      "complete fresh proof and heartbeat browser, audit, SQLite and terminal agree, seats 2",
+      "complete three seats and continuous refresh browser, audit, SQLite and terminal agree, seats 3",
+      "complete three down to two browser, audit, SQLite and terminal agree, seats 2",
+      "complete commercial deadline browser, audit, SQLite and terminal agree, seats 0"
+    ],
+    "cleanup": "客户端和主程序正常退出，关闭浏览器和数据库，断言临时目录已删除。复跑使用新库与新密钥。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "L2",
+    "issues": "17,19,20",
+    "commit": "b2a5521fb2d47e8f19307aa0b2e9760a0437b243",
+    "build": {
+      "complete": "4db049724cdb4deb5371fb1735e04f6c135a9acb43e294178601fdc45a194ad7",
+      "license-client": "cf379165f8b2ce81e9636fc7bd508eff61c5b6f980e4b1222f04808afb43bd78",
+      "dist-complete": "dacf6cf51d1fb30c4a4d9d0d485fd5b0eb6cc0602d823ea4a033b863ebcca375"
+    },
+    "environment": "Linux 6.18.64 x86_64，Go 1.27.5，Node.js 24.22.3，Chromium 156.0.8078.79",
+    "configuration": "CGO_ENABLED=0，-trimpath。独立空库、管理端与 TLS 1.3 设备入口，本机回环。每个安装为独立 Go 进程。",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "https",
+      "products",
+      "licenses",
+      "vault"
+    ],
+    "enabled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "https",
+      "products",
+      "licenses"
+    ],
+    "role": "运营员、登记及签发人、审计员、原机与替换终端",
+    "inputs": "续期、换机、撤销、重新登记",
+    "steps": [
+      "实际停机后核查本地受限能力，恢复后重新核验",
+      "许可到期后续两小时，复用原业务号和参数，再次首跳",
+      "登记替换终端，换机后分别验证新旧身份，封禁再吊销"
+    ],
+    "expected": "一次续期，旧机失效，过期后重新申请",
+    "actual": "停机仅可使用已确认的本地授权。重复续期仅一条事件和一条成功审计，未恢复原席位。旧机重试失败，替换安装首跳成功，封禁后不可重连。最终无有效席位。",
+    "trace": [
+      "web/tests/license-center.mjs",
+      "complete restart and renewal of device session browser, audit, SQLite and terminal agree, seats 2",
+      "complete renewal and exact replay browser, audit, SQLite and terminal agree, seats 0",
+      "complete first heartbeat after renewal browser, audit, SQLite and terminal agree, seats 1",
+      "complete transfer removes old seat browser, audit, SQLite and terminal agree, seats 0",
+      "complete new installation browser, audit, SQLite and terminal agree, seats 1",
+      "complete ban and failed reconnect browser, audit, SQLite and terminal agree, seats 0",
+      "complete revocation browser, audit, SQLite and terminal agree, seats 0"
+    ],
+    "cleanup": "客户端和主程序正常退出，关闭浏览器和数据库，断言临时目录已删除。复跑使用新库与新密钥。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "U2",
+    "issues": "9,20",
+    "commit": "b2a5521fb2d47e8f19307aa0b2e9760a0437b243",
+    "build": {
+      "complete": "4db049724cdb4deb5371fb1735e04f6c135a9acb43e294178601fdc45a194ad7",
+      "license-client": "cf379165f8b2ce81e9636fc7bd508eff61c5b6f980e4b1222f04808afb43bd78",
+      "dist-complete": "dacf6cf51d1fb30c4a4d9d0d485fd5b0eb6cc0602d823ea4a033b863ebcca375"
+    },
+    "environment": "Linux 6.18.64 x86_64，Go 1.27.5，Node.js 24.22.3，Chromium 156.0.8078.79",
+    "configuration": "CGO_ENABLED=0，-trimpath。独立空库、管理端与 TLS 1.3 设备入口，本机回环。每个安装为独立 Go 进程。",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "https",
+      "products",
+      "licenses",
+      "vault"
+    ],
+    "enabled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "https",
+      "products",
+      "licenses"
+    ],
+    "role": "仅指定产品的续期运营员、完整许可管理员、只读审计员",
+    "inputs": "深链直达许可、续期并复核截止",
+    "steps": [
+      "全新浏览器在 1.5 倍缩放下登录直达 320 CSS 像素的目标许可",
+      "并发更改修订，保留草稿并核对截止时间，提交后复发原请求",
+      "跨产品直达、缩期和吊销分别比对界面与接口",
+      "16 种视口与缩放组合检查详情、编辑、复核，另测取消、加载错误及空列表"
+    ],
+    "expected": "窄屏仍可逐字段确认，状态有文字",
+    "actual": "受限操作与跨产品查询均拒绝，冲突刷新保留两小时输入。确认后只续期一次。控件未发生水平裁切，取消与失败不改变修订。",
+    "trace": [
+      "web/tests/center-check.mjs",
+      "web/tests/center-layout.mjs",
+      "complete fresh login, scoped renewal, preserved draft, replay and denial at 320 CSS px with page zoom 1.5",
+      "complete 16 real renewal layouts passed for detail, editor and review, keyboard, failed load and empty state"
+    ],
+    "cleanup": "客户端和主程序正常退出，关闭浏览器和数据库，断言临时目录已删除。复跑使用新库与新密钥。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "products",
+    "issues": "16,20",
+    "commit": "b2a5521fb2d47e8f19307aa0b2e9760a0437b243",
+    "build": {
+      "host.test": "77d65b97d54bb3dfc62e29c7fc960aba2d76fe1bdd89067133cd91f36152170e"
+    },
+    "environment": "Linux 6.18.64 x86_64，Go 1.27.5，Node.js 24.22.3，Chromium 156.0.8078.79",
+    "configuration": "CGO_ENABLED=0，go test -c -tags complete -trimpath。SQLite 隔离库，按用例使用受控时钟或回环 HTTPS。",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "https",
+      "products",
+      "licenses",
+      "vault",
+      "notes",
+      "reports"
+    ],
+    "enabled": "按测试显式注册和启停所需子集，notes 与 reports 仅作测试夹具",
+    "role": "发布人与产品读者、设备",
+    "inputs": "同一节点的两个安装，共用功能名及权益名的不同产品、定时版本与过期修订",
+    "steps": [
+      "发布 2.0 后发布 1.9，重开定时任务库，竞争同一修订。"
+    ],
+    "expected": "最低版本按发布顺序判断，定时发布至多一次，跨产品授权失败。",
+    "actual": "按顺序比较发布，取消及重复调度无多次审计。访问未授权产品、借用另一产品的绑定、使用废弃版本均被拒绝。关闭许可后普通功能可用。",
+    "trace": [
+      "TestHTTPSIndependentProductsOnOneDevice",
+      "TestProductReleaseAdmissionAndIsolation",
+      "TestProductScheduleRestartAndRevoke",
+      "TestProductCancellationBeforeDisable",
+      "TestProductConcurrentRevisionAndAtomicAudit"
+    ],
+    "cleanup": "关闭进程内服务和数据库，回收各用例临时目录。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "licenses",
+    "issues": "17",
+    "commit": "b2a5521fb2d47e8f19307aa0b2e9760a0437b243",
+    "build": {
+      "host.test": "77d65b97d54bb3dfc62e29c7fc960aba2d76fe1bdd89067133cd91f36152170e"
+    },
+    "environment": "Linux 6.18.64 x86_64，Go 1.27.5，Node.js 24.22.3，Chromium 156.0.8078.79",
+    "configuration": "CGO_ENABLED=0，go test -c -tags complete -trimpath。SQLite 隔离库，按用例使用受控时钟或回环 HTTPS。",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "https",
+      "products",
+      "licenses",
+      "vault",
+      "notes",
+      "reports"
+    ],
+    "enabled": "按测试显式注册和启停所需子集，notes 与 reports 仅作测试夹具",
+    "role": "许可运营员、签发人与安装实例",
+    "inputs": "一次性密钥、存量许可、重复业务号、最后一个绑定名额与替换安装",
+    "steps": [
+      "批量签发并重启，更新期限，归档与恢复。并发绑定、换机并下调绑定上限。"
+    ],
+    "expected": "密钥仅交付一次，修订冲突不能写入，安装最多一个有效主许可。",
+    "actual": "签发失败整批回滚，重试不重复加时。最后一个名额只有一次成功。换机使原机失效，超限不会静默移除。",
+    "trace": [
+      "TestBindingFinalSlotAndSinglePrimary",
+      "TestBindingTransferRecallAndLowerLimits",
+      "TestBindingExpiryRenewalAndSupersededLicense",
+      "TestLicenseBatchOneDisplayAndArchive",
+      "TestLicenseTermRetriesAndOperatorScope",
+      "TestLicenseBatchBoundaryAndRestartReceipt",
+      "TestLicenseNoPartialIssuance"
+    ],
+    "cleanup": "关闭进程内服务和数据库，回收各用例临时目录。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "identity",
+    "issues": "15,18",
+    "commit": "b2a5521fb2d47e8f19307aa0b2e9760a0437b243",
+    "build": {
+      "host.test": "77d65b97d54bb3dfc62e29c7fc960aba2d76fe1bdd89067133cd91f36152170e"
+    },
+    "environment": "Linux 6.18.64 x86_64，Go 1.27.5，Node.js 24.22.3，Chromium 156.0.8078.79",
+    "configuration": "CGO_ENABLED=0，go test -c -tags complete -trimpath。SQLite 隔离库，按用例使用受控时钟或回环 HTTPS。",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "https",
+      "products",
+      "licenses",
+      "vault",
+      "notes",
+      "reports"
+    ],
+    "enabled": "按测试显式注册和启停所需子集，notes 与 reports 仅作测试夹具",
+    "role": "登记人、准入人与普通设备",
+    "inputs": "合成节点、一次性码、挑战、密钥轮换、大小边界以及已消费消息",
+    "steps": [
+      "在独立数据库并发登记并换密钥。核对边界、拒绝、存储失败、启动后重试和封禁。"
+    ],
+    "expected": "登记与认证按空间、类型及身份隔离，重启后保持消费状态，故障不放行。",
+    "actual": "并发只通过一次，错类型、错空间、旧凭证和重放失败。限制按完整应用消息计，超一字节失败。",
+    "trace": [
+      "TestDeviceEncodedBoundary",
+      "TestIndependentDeviceDemo",
+      "TestDeviceReceiptSurvivesRestart",
+      "TestDeviceManagementBoundPreviewAndHistory",
+      "TestDeviceScopeRequiresItsOwnAuthority",
+      "TestDeviceRegistrationScopedPossessionAndRace",
+      "TestDeviceRegistrationExpiryAndManualAdmission",
+      "TestDeviceSessionsRotateKickBanAndExpiry",
+      "TestDeviceReceiptIsAtomicWithEffect",
+      "TestDeviceIdenticalRoutesAreNotIdentity"
+    ],
+    "cleanup": "关闭进程内服务和数据库，回收各用例临时目录。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "https",
+    "issues": "18",
+    "commit": "b2a5521fb2d47e8f19307aa0b2e9760a0437b243",
+    "build": {
+      "host.test": "77d65b97d54bb3dfc62e29c7fc960aba2d76fe1bdd89067133cd91f36152170e"
+    },
+    "environment": "Linux 6.18.64 x86_64，Go 1.27.5，Node.js 24.22.3，Chromium 156.0.8078.79",
+    "configuration": "CGO_ENABLED=0，go test -c -tags complete -trimpath。SQLite 隔离库，按用例使用受控时钟或回环 HTTPS。",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "https",
+      "products",
+      "licenses",
+      "vault",
+      "notes",
+      "reports"
+    ],
+    "enabled": "按测试显式注册和启停所需子集，notes 与 reports 仅作测试夹具",
+    "role": "受限软件实例和普通节点",
+    "inputs": "本地短期证书、受限软件和激活配额",
+    "steps": [
+      "以 TLS 1.3 连接设备端口，比较正常与不合格安装、重复消息和服务停止后状态。"
+    ],
+    "expected": "真实设备入口检验连接、版本、主体与激活资格。重试遵循幂等规则。",
+    "actual": "真实 TLS 连接与密钥隔离通过。无效安装和配额不足不会获得绑定，许可业务重试不会重复产生效果。",
+    "trace": [
+      "TestHTTPSSoftwareAdmissionAndActivation",
+      "TestHTTPSAdmissionAndReplay",
+      "TestHTTPSPrivateKeySeparation",
+      "TestHTTPSPairedShutdown"
+    ],
+    "cleanup": "关闭进程内服务和数据库，回收各用例临时目录。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "seats",
+    "issues": "19",
+    "commit": "b2a5521fb2d47e8f19307aa0b2e9760a0437b243",
+    "build": {
+      "host.test": "77d65b97d54bb3dfc62e29c7fc960aba2d76fe1bdd89067133cd91f36152170e"
+    },
+    "environment": "Linux 6.18.64 x86_64，Go 1.27.5，Node.js 24.22.3，Chromium 156.0.8078.79",
+    "configuration": "CGO_ENABLED=0，go test -c -tags complete -trimpath。SQLite 隔离库，按用例使用受控时钟或回环 HTTPS。",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "https",
+      "products",
+      "licenses",
+      "vault",
+      "notes",
+      "reports"
+    ],
+    "enabled": "按测试显式注册和启停所需子集，notes 与 reports 仅作测试夹具",
+    "role": "三台设备及许可管理员",
+    "inputs": "席位配额、连续心跳、存储异常、会话与商业截止、受限本地功能",
+    "steps": [
+      "并发首跳，刷新、降档、重启并模拟入库失败。改变商业截止，验证受限本地能力的双方开关、断线和恢复。"
+    ],
+    "expected": "截止时清零，重启和降档按持久记录核对，拒绝不能开通宽限。",
+    "actual": "竞争与降档遵守连续占位顺序。失败写入没有新增或刷新租约，过期后续费不恢复原席位。明确拒绝、重新启动客户端和高风险功能不能利用宽限。",
+    "trace": [
+      "TestHTTPSClientGraceAndRecovery",
+      "TestHTTPSHeartbeatCompetitionAndInvalidation",
+      "TestHTTPSHeartbeatFailureAndLocalProjection",
+      "TestSeatsLiveHooksAndStaleReview",
+      "TestSeatsSimultaneousAndRestart",
+      "TestSeatsDowngradeByContinuousStart",
+      "TestSeatsCommitAndCommercialDeadline"
+    ],
+    "cleanup": "关闭进程内服务和数据库，回收各用例临时目录。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "independent-human-review",
+    "issues": "18",
+    "commit": "b2a5521fb2d47e8f19307aa0b2e9760a0437b243",
+    "status": "untested",
+    "reason": "已完成独立进程和不同工具的自动化策略复核。尚无独立人员审阅或第三方签字。"
+  },
+  {
+    "case": "windows-runtime",
+    "issues": "20",
+    "commit": "b2a5521fb2d47e8f19307aa0b2e9760a0437b243",
+    "status": "untested",
+    "reason": "仅交叉编译两个 Windows amd64 主程序和示例客户端。运行测试使用 Linux amd64。"
+  },
+  {
+    "case": "production",
+    "issues": "18,19,20",
+    "commit": "b2a5521fb2d47e8f19307aa0b2e9760a0437b243",
+    "status": "untested",
+    "reason": "仅测试回环地址和临时证书。未测试公网、客户硬件、生产代理与证书轮换，未切换生产流量。"
+  },
+  {
+    "case": "other-channels-and-load",
+    "issues": "23,49,50",
+    "commit": "b2a5521fb2d47e8f19307aa0b2e9760a0437b243",
+    "status": "untested",
+    "reason": "WSS、MQTT 与两档长稳测试归后续工单。"
+  }
+]

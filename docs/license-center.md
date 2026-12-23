@@ -2,6 +2,8 @@
 
 本组合使用一个 Matrestra 主程序、一套静态管理页面和本机 SQLite。设备请求走独立的 TLS 1.3 入口。授权中心的精简包和当前全量包共享同一套业务 API。两套验收分别创建新库，不复用身份、设备、实例密钥或许可证。运行时不需要 Node.js、Nexus Core 或 Veyops 服务。
 
+本次执行结果、构建摘要和未测范围见 [P3 验收报告](p3-verification.md)。
+
 ## 安装与首次使用
 
 1. 按[组合清单](modules.md)构建 `license` 和 `dist-license`。完整组合对应 `complete` 与 `dist-complete`。选定同一套主程序与页面，部署时使用其绝对路径。不要在原有数据库上用更小的包覆盖已安装模块。
