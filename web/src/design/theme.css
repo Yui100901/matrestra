@@ -1,0 +1,28 @@
+:root {
+  --font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --ink: #192736;
+  --muted: #506173;
+  --accent: #08685e;
+  --accent-soft: #e6f5f1;
+  --line: #dce3ea;
+  --subtle: #f5f7fa;
+  --danger: #b02632;
+  --warning: #884400;
+  --success: #0a6b50;
+  --unit: 4px;
+  --gap: 16px;
+  --pad: 24px;
+  --radius: 12px;
+  --control: 36px;
+  font: 14px/1.55 var(--font);
+  color: var(--ink);
+  background: var(--subtle);
+}
+body { margin: 0; }
+:focus-visible { outline: 3px solid #087b72; outline-offset: 3px; }
+@media (any-pointer: coarse), (max-width: 600px) {
+  :root { --control: 44px; }
+}
+@media (max-width: 600px) {
+  :root { --pad: 16px; --gap: 12px; }
+}
