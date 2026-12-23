@@ -1,4 +1,7 @@
+import json
 import unittest
+from pathlib import Path
+
 from acceptance import evidence, fixtures, isolated, scenarios, valid
 
 
@@ -21,6 +24,28 @@ class BaselineTest(unittest.TestCase):
         done = {k: v or "example" for k, v in row.items()}
         self.assertTrue(valid(dict(done, status="pass", steps=["compare"])))
         self.assertFalse(valid(dict(done, status="pass", trace=None)))
+
+    def test_published_records(self):
+        # Check structure only. Never infer business success from a populated report.
+        directory = Path(__file__).resolve().parents[1] / "docs" / "verification"
+        reports = sorted(directory.glob("p[0-9]*.json"))
+        self.assertTrue(reports, "missing published evidence")
+        for report in reports:
+            rows = json.loads(report.read_text(encoding="utf-8"))
+            self.assertIsInstance(rows, list)
+            self.assertTrue(rows, report.name)
+            for row in rows:
+                self.assertIsInstance(row, dict)
+                with self.subTest(report=report.name, case=row.get("case")):
+                    self.assertTrue(row.get("case"))
+                    self.assertTrue(row.get("issues"))
+                    self.assertTrue(valid(row))
+                    if row["status"] in ("pass", "fail"):
+                        self.assertRegex(row["commit"], r"^[0-9a-f]{40}\Z")
+                        self.assertIsInstance(row["build"], dict)
+                        for artifact, digest in row["build"].items():
+                            self.assertTrue(artifact)
+                            self.assertRegex(digest, r"^[0-9a-f]{64}\Z")
 
     def test_isolation(self):
         f = fixtures()
