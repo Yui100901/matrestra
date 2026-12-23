@@ -5,12 +5,12 @@ Go 1.27.5，使用与 `go.mod` 一致的补丁版本，避免自动漂移可设 
 ```sh
 CGO_ENABLED=0 go build -trimpath -o out/matrestra ./cmd/matrestra
 out/matrestra modules
-out/matrestra keygen ./out/master.key
-out/matrestra migrate --data ./data --key-file ./out/master.key
-out/matrestra serve --data ./data --key-file ./out/master.key --listen 127.0.0.1:7331
+out/matrestra keygen ./master.key
+out/matrestra migrate --data ./data --key-file ./master.key
+out/matrestra serve --data ./data --key-file ./master.key --listen 127.0.0.1:7331
 ```
 
-`keygen` 只在首次安装运行，示例使用临时开发路径。请将主密钥安全托管在数据目录及构建目录之外，避免清理产物时丢失。`serve` 会先复核迁移，`migrate` 可单独离线执行。
+`keygen` 只在首次安装运行，示例使用仅限本机开发的路径。请将主密钥安全托管在数据目录及构建目录之外，避免清理产物时丢失。`serve` 会先复核迁移，`migrate` 可单独离线执行。
 
 `GET /healthz` 返回存活状态 `ok`，`GET /readyz` 返回接流量状态 `ready`。Ctrl+C 或 SIGTERM 停止接流量，给在途请求 15 秒完成。错误响应含 `code`、`requestId`，以服务端生成的 `X-Request-ID` 关联。启动诊断只返回安全类别，不回显配置、请求或内部错误。
 
@@ -21,4 +21,4 @@ out/matrestra serve --data ./data --key-file ./out/master.key --listen 127.0.0.1
 - `api` 描述端点与 JSON 类型，`go generate ./api` 更新 `web/src/api/generated.ts`，提交生成物。管理端静态资源和可选 Agent 分别构建，服务端无需 Node、旧仓库、旧网关或外部模型。
 - `internal/platform` 不导入业务实现。`internal/modules/<id>` 声明 manifest、domain、app、store、http、contract，按需要创建各层。领域和应用不依赖 HTTP，跨模块只能引入契约，通过 `internal/host` 装配。更换可选清单后先运行依赖检查。必需依赖决定顺序，可选依赖不主动安装。新增实现须重新编译。
 - `internal/architecture` 检查各构建标签下的 Go 源、模块 SQL 文件和 SQL 字面量。表名在 manifest 中声明，跨模块只容许指向直接硬依赖的外键。使用静态参数化 SQL，禁止动态拼接标识符。SQL 解析器只用于检查，不随主程序运行。静态检查不能证明所有运行时行为，需同时审阅新契约和反例。
-- Linux x86_64 上运行 `bash tools/check.sh` 需要 Python 3.11+、Bash、Go、Git。它执行来源与夹具测试、格式、生成物比对、架构反例、Go 回归、Linux 和 Windows amd64 无 CGO 构建，并在 PATH 为空的临时目录验证 Linux 进程。交叉编译不代表实际 Windows 启动测试。
+- Linux x86_64 上运行 `bash tools/check.sh` 需要 Python 3.11+、Bash、Go、Git 和 sqlc 1.31.1。数据库迁移按模块分目录，`sqlc generate` 生成 `dbgen`，验证时一同检查。它执行来源与夹具测试、格式、生成物比对、架构反例、Go 回归、Linux 和 Windows amd64 无 CGO 构建，并在 PATH 为空的临时目录验证 Linux 进程。交叉编译不代表实际 Windows 启动测试。
