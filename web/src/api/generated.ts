@@ -41,6 +41,65 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface Node {
+  id: string;
+  revision: number;
+  name: string;
+  kind: string;
+  typeId: string;
+  version: number;
+  retired: boolean;
+}
+export interface Device {
+  node: Node;
+  id: string;
+  revision: number;
+  keyVersion: number;
+  generation: number;
+  state: string;
+  keyHint: string;
+  manual: boolean;
+  expiresAt: number;
+  lastSeen: number;
+  idleUntil: number;
+  online: boolean;
+  reason: string;
+}
+export interface DeviceImpact {
+  current: Device;
+  state: string;
+  keyHint: string;
+  dropsSession: boolean;
+}
+export interface DeviceChange {
+  nodeId: string;
+  nodeRevision: number;
+  revision: number;
+  action: string;
+  publicKey: string;
+  minutes: number;
+  manual: boolean;
+}
+export interface Ticket {
+  token: string;
+  expiresAt: number;
+}
+export interface Proof {
+  code?: string;
+  password: string;
+}
+export interface DeviceReview {
+  change: DeviceChange;
+  proof: Proof;
+}
+export interface DeviceResult {
+  device: Device;
+  code?: string;
+}
+export interface ApplyDevice {
+  change: DeviceChange;
+  token: string;
+}
 export interface NodePlacement {
   id: string;
   revision: number;
@@ -60,14 +119,6 @@ export interface NodeGroupImpact {
   removed: Array<string>;
   reassigned: Array<string>;
   highRisk: Array<string>;
-}
-export interface Ticket {
-  token: string;
-  expiresAt: number;
-}
-export interface Proof {
-  code?: string;
-  password: string;
 }
 export interface NodeGroupReview {
   group: NodeGroup;
@@ -146,15 +197,6 @@ export interface TypeImpact {
 export interface PublishNodeType {
   definition: NodeType;
   reviewed: Array<string>;
-}
-export interface Node {
-  id: string;
-  revision: number;
-  name: string;
-  kind: string;
-  typeId: string;
-  version: number;
-  retired: boolean;
 }
 export interface NodeEndpoint {
   id: string;
@@ -631,6 +673,10 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  deviceList: undefined;
+  devicePreview: DeviceChange;
+  deviceReview: DeviceReview;
+  deviceApply: ApplyDevice;
   nodeGroups: undefined;
   nodeGroupPreview: NodeGroup;
   nodeGroupReview: NodeGroupReview;
@@ -709,6 +755,10 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  deviceList: Array<Device>;
+  devicePreview: DeviceImpact;
+  deviceReview: Ticket;
+  deviceApply: DeviceResult;
   nodeGroups: Array<NodeGroup>;
   nodeGroupPreview: NodeGroupImpact;
   nodeGroupReview: Ticket;
@@ -787,6 +837,10 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  deviceList: { method: "GET", path: "/api/v1/devices" }, // Array<Device>
+  devicePreview: { method: "POST", path: "/api/v1/devices/preview" }, // DeviceImpact
+  deviceReview: { method: "POST", path: "/api/v1/devices/review" }, // Ticket
+  deviceApply: { method: "POST", path: "/api/v1/devices/apply" }, // DeviceResult
   nodeGroups: { method: "GET", path: "/api/v1/nodes/groups" }, // Array<NodeGroup>
   nodeGroupPreview: { method: "POST", path: "/api/v1/nodes/groups/preview" }, // NodeGroupImpact
   nodeGroupReview: { method: "POST", path: "/api/v1/nodes/groups/review" }, // Ticket

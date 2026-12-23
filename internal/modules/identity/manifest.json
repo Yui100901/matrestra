@@ -1,0 +1,26 @@
+{
+  "id": "identity",
+  "requires": [
+    "nodes",
+    "catalog"
+  ],
+  "provides": [
+    "device_identity"
+  ],
+  "tables": [
+    "device_identities",
+    "device_keys",
+    "device_codes",
+    "device_sessions",
+    "device_receipts"
+  ],
+  "permissions": [
+    {"id":"identity.read","label":"查看设备接入状态","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"identity.enroll","label":"签发或重发设备注册码","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["identity.read"]},
+    {"id":"identity.approve","label":"人工准入设备","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["identity.read"]},
+    {"id":"identity.rotate","label":"轮换设备密钥","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["identity.read"]},
+    {"id":"identity.offline","label":"强制设备下线","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["identity.read"]},
+    {"id":"identity.revoke","label":"撤销设备身份","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["identity.read"]},
+    {"id":"identity.ban","label":"封禁或解封设备","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["identity.read"]}
+  ]
+}
