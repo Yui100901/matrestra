@@ -19,8 +19,10 @@ var requestID = regexp.MustCompile(`^[a-zA-Z0-9_-]{12,96}$`)
 
 func permission(action string) string {
 	switch action {
-	case "issue", "renew", "shorten", "revoke", "ban", "archive", "cleanup":
+	case "issue", "renew", "shorten", "revoke", "ban", "archive", "cleanup", "transfer", "limits":
 		return "licenses." + action
+	case "unbind":
+		return "licenses.transfer"
 	case "restore":
 		return "licenses.revoke"
 	case "unban":
@@ -32,6 +34,9 @@ func permission(action string) string {
 }
 func valid(c api.LicenseChange) bool {
 	if permission(c.Action) == "" || !requestID.MatchString(c.RequestID) || c.ProductID == "" {
+		return false
+	}
+	if (c.Action == "limits") != (c.Limits != nil) || (c.Action == "transfer" || c.Action == "unbind") != (c.BindingID != "") || (c.Action == "transfer") != (c.Destination != "") {
 		return false
 	}
 	if c.Action == "issue" {
@@ -54,6 +59,7 @@ func valid(c api.LicenseChange) bool {
 // state (including expiry class), revisions and affected references are stable
 // across review and apply. The actual deadline uses the commit transaction.
 type decision struct {
+	bindingPlan
 	Change          api.LicenseChange
 	Current         *api.License
 	ProductRevision int64
@@ -67,7 +73,7 @@ type operation struct {
 }
 
 func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c api.LicenseChange) (operation, error) {
-	o := operation{decision: decision{Change: c}}
+	o := operation{decision: decision{Change: c, bindingPlan: bindingPlan{Affected: []string{}, OverLimit: []string{}}}}
 	if !valid(c) {
 		return o, access.ErrInvalid
 	}
@@ -124,6 +130,9 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 	}
 	o.Current = &v
 	o.next = &next
+	if err := s.planBindings(ctx, tx, a.Space, &o); err != nil {
+		return o, err
+	}
 	return o, nil
 }
 
@@ -134,7 +143,7 @@ func (s *Service) Preview(ctx context.Context, c api.LicenseChange) (api.License
 		if err != nil {
 			return err
 		}
-		out = api.LicenseImpact{Current: o.Current, Next: o.next, ProductRevision: o.ProductRevision, AsOf: o.now, Repeated: o.receipt != nil}
+		out = api.LicenseImpact{Affected: o.Affected, OverLimit: o.OverLimit, Current: o.Current, Next: o.next, ProductRevision: o.ProductRevision, AsOf: o.now, Repeated: o.receipt != nil}
 		return nil
 	})
 	return out, err
@@ -149,7 +158,7 @@ func (s *Service) Review(ctx context.Context, in api.LicenseReview) (api.Ticket,
 		if err != nil {
 			return nil, err
 		}
-		if o.receipt != nil {
+		if o.receipt != nil || len(o.OverLimit) > 0 {
 			return nil, access.ErrConflict
 		}
 		return o.decision, nil
@@ -169,6 +178,9 @@ func (s *Service) Apply(ctx context.Context, in api.ApplyLicense) (api.LicenseRe
 			out = *o.receipt
 			return nil
 		}
+		if len(o.OverLimit) > 0 {
+			return access.ErrConflict
+		}
 		op := "licenses." + in.Change.Action
 		if err := s.Consume(ctx, tx, in.Token, op, o.decision); err != nil {
 			return err
@@ -176,6 +188,9 @@ func (s *Service) Apply(ctx context.Context, in api.ApplyLicense) (api.LicenseRe
 		if in.Change.Action == "issue" {
 			out, err = s.issue(ctx, tx, a, o)
 		} else {
+			if err := s.applyBindings(ctx, tx, a.Space, o); err != nil {
+				return err
+			}
 			v := *o.next
 			err = s.update(ctx, tx, a, op, v)
 			out = api.LicenseResult{IDs: []string{v.ID}, Revision: v.Revision}

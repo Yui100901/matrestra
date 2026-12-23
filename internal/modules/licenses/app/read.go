@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/Yui100901/matrestra/api"
+	identity "github.com/Yui100901/matrestra/internal/modules/identity/contract"
+	"github.com/Yui100901/matrestra/internal/modules/licenses/contract"
 	"github.com/Yui100901/matrestra/internal/modules/licenses/domain"
 	products "github.com/Yui100901/matrestra/internal/modules/products/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
@@ -18,7 +20,12 @@ import (
 const KeyPurpose = "license-key-v1"
 
 type Providers struct {
-	Product func(context.Context, *sql.Tx, string, string) (api.Product, error)
+	Device          func(context.Context, *sql.Tx, string, string) (identity.Record, error)
+	Installation    func(context.Context, *sql.Tx, string, string) (api.Installation, error)
+	Supported       func(context.Context, *sql.Tx, string, string, string) (products.Software, error)
+	ResolveSoftware func(context.Context, *sql.Tx, identity.Subject, string, string, bool) (products.Software, error)
+	Recall          func(context.Context, *sql.Tx, contract.Recall) error
+	Product         func(context.Context, *sql.Tx, string, string) (api.Product, error)
 }
 type Service struct {
 	access.Runtime
@@ -27,7 +34,7 @@ type Service struct {
 }
 
 func New(rt access.Runtime, p Providers, key []byte) (*Service, error) {
-	if len(key) != 32 || rt.Bus == nil || rt.Authority == nil || p.Product == nil {
+	if len(key) != 32 || rt.Bus == nil || rt.Authority == nil || p.Product == nil || p.Installation == nil || p.Device == nil || p.ResolveSoftware == nil || p.Supported == nil {
 		return nil, access.ErrInvalid
 	}
 	return &Service{rt, p, [32]byte(key)}, nil
@@ -107,6 +114,10 @@ func (s *Service) Detail(ctx context.Context, ref api.LicenseRef) (api.LicenseDe
 			return err
 		}
 		out.License = v
+		out.Bindings, err = s.bindingView(ctx, tx, a.Space, v.ID, s.Bus.Now().UnixMilli())
+		if err != nil {
+			return err
+		}
 		out.Events = []api.LicenseEvent{}
 		rows, err := tx.QueryContext(ctx, `SELECT action,subject,revision,at,expires_at,duration_seconds FROM license_events
  WHERE space_id=? AND license_id=? ORDER BY revision DESC LIMIT 100`, a.Space, v.ID)

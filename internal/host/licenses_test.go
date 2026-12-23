@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Yui100901/matrestra/api"
+	devices "github.com/Yui100901/matrestra/internal/modules/identity/app"
 	"github.com/Yui100901/matrestra/internal/modules/licenses"
 	commercial "github.com/Yui100901/matrestra/internal/modules/licenses/app"
 	products "github.com/Yui100901/matrestra/internal/modules/products/app"
@@ -34,7 +35,7 @@ type licenseLab struct {
 func licenseFixture(t *testing.T) *licenseLab {
 	t.Helper()
 	h := softwareFixture(t, licenses.Bundle)
-	_, seller, _ := h.operator(t, "issuer", "licenses.read", "licenses.issue", "licenses.renew", "licenses.shorten", "licenses.revoke", "licenses.ban", "licenses.archive", "licenses.cleanup")
+	_, seller, _ := h.operator(t, "issuer", "licenses.read", "licenses.issue", "licenses.renew", "licenses.shorten", "licenses.revoke", "licenses.ban", "licenses.archive", "licenses.cleanup", "licenses.transfer", "licenses.limits")
 	p, v := h.release(t, h.product(t, "授权产品"), "2.0")
 	p = h.submit(t, p, api.ProductChange{Action: "policy", Features: sampleFeatures()})
 	lab := &licenseLab{h, nil, seller, p, v}
@@ -44,7 +45,7 @@ func licenseFixture(t *testing.T) *licenseLab {
 func (h *licenseLab) attachLicense(t *testing.T) {
 	t.Helper()
 	var err error
-	h.licensing, err = commercial.New(h.runtime(), commercial.Providers{Product: products.Product}, h.keyFor(t, commercial.KeyPurpose))
+	h.licensing, err = commercial.New(h.runtime(), commercial.Providers{Product: products.Product, Installation: products.Installation, Device: devices.Record, Supported: h.products.Supported, ResolveSoftware: h.products.ResolveSoftware}, h.keyFor(t, commercial.KeyPurpose))
 	if err != nil {
 		t.Fatal(err)
 	}

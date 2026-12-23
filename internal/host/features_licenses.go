@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	devices "github.com/Yui100901/matrestra/internal/modules/identity/app"
 	licenses "github.com/Yui100901/matrestra/internal/modules/licenses/app"
 	licensehttp "github.com/Yui100901/matrestra/internal/modules/licenses/http"
 	products "github.com/Yui100901/matrestra/internal/modules/products/app"
@@ -19,7 +20,8 @@ func licenseService(ctx context.Context, rt access.Runtime, master []byte) (*lic
 		return nil, err
 	}
 	defer clear(key)
-	return licenses.New(rt, licenses.Providers{Product: products.Product}, key)
+	p := productService(rt)
+	return licenses.New(rt, licenses.Providers{Product: products.Product, Installation: products.Installation, Device: devices.Record, Supported: p.Supported, ResolveSoftware: p.ResolveSoftware}, key)
 }
 func mountLicenses(ctx context.Context, r chi.Router, rt access.Runtime, master []byte) error {
 	service, err := licenseService(ctx, rt, master)
