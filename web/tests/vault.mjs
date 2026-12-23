@@ -1,7 +1,20 @@
 import assert from 'node:assert/strict'
+import { createHmac } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { launch, withHost } from './runtime.mjs'
 import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, secret, text, verify } from './live.mjs'
+
+// Independent RFC 6238 test client for the temporary account only.
+function authenticatorCode(seed) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
+  assert.ok(/^[A-Z2-7]{32}$/.test(seed), 'unexpected enrollment format')
+  const bits = Array.from(seed, char => alphabet.indexOf(char).toString(2).padStart(5, '0')).join('')
+  const key = Buffer.from(bits.match(/.{8}/g).map(group => parseInt(group, 2)))
+  const timestamp = Buffer.alloc(8)
+  timestamp.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)))
+  const mac = createHmac('sha1', key).update(timestamp).digest()
+  return String((mac.readUInt32BE(mac[19] & 15) & 0x7fffffff) % 1000000).padStart(6, '0')
+}
 
 for (const dir of ['dist', 'dist-resources']) {
   const path = dir + '/assets/'
@@ -78,14 +91,38 @@ try {
     await text(row, '已暂停').waitFor()
     await button(row, '查看影响').click()
     await text(editor, '已轮换').waitFor()
+    await editor.goto(url + '/console/security')
+    await button(editor, '绑定验证器').click()
+    await field(dialog, '验证登录密码').fill(manager.password)
+    await button(dialog, '获取配对密钥').click()
+    await dialog.locator('code').waitFor()
+    await button(dialog, '取消').click()
+    await dialog.waitFor({ state: 'hidden' })
+    await button(editor, '绑定验证器').click()
+    await field(dialog, '验证登录密码').fill(manager.password)
+    await button(dialog, '获取配对密钥').click()
+    const seed = await dialog.locator('code').innerText()
+    await field(dialog, '动态码').fill(authenticatorCode(seed))
+    await button(dialog, '确认绑定').click()
+    await dialog.waitFor({ state: 'hidden' })
+    await button(editor, '停用验证器').waitFor()
+    await noOverflow(editor)
+    await editor.goto(url + '/console/vault')
+    await button(row, '轮换').click()
+    await field(dialog, '动态码').waitFor()
+    await field(dialog, '新凭据内容').fill(value)
+    await field(dialog, '当前登录密码').fill(manager.password)
+    assert.ok(await button(dialog, '验证身份').isDisabled())
+    await button(dialog, '取消').click()
+    await dialog.waitFor({ state: 'hidden' })
     const evidence = await Promise.all(responses)
     for (const page of [caller, editor]) evidence.push(await page.evaluate(() =>
       JSON.stringify([document.documentElement.outerHTML, location.href, localStorage, sessionStorage])))
-    for (const item of [value, rotated, manager.password, user.password]) {
+    for (const item of [value, rotated, manager.password, user.password, seed]) {
       assert.ok(!evidence.some(body => body.includes(item)), 'sensitive data escaped its input')
     }
     assert.deepEqual(problems, [])
-    console.log('Vault cancellation, role isolation, pinned use, rotation and safe browser projections passed')
+    console.log('Authenticator setup, vault cancellation, role isolation, pinned use, rotation and safe browser projections passed')
   }, run => run('setup-code'), 'resources')
 } finally {
   await browser.close()
