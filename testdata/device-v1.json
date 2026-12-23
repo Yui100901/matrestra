@@ -1,0 +1,21 @@
+{
+  "publicKey": "dPRf1SKgMkCD1NDo6Ts_NPHGyy8lfkFa_R5AR-bObuU",
+  "header": {
+    "alg": "EdDSA",
+    "kid": "device.synthetic-node-000000001",
+    "typ": "matrestra-device-v1+jws"
+  },
+  "payload": {
+    "version": 1,
+    "id": "message-00000000001",
+    "correlation": "correlate-000000001",
+    "issuedAt": 1780000000000,
+    "expiresAt": 1780000060000,
+    "operation": "probe",
+    "capability": 1,
+    "keyVersion": 1,
+    "generation": 0,
+    "body": {}
+  },
+  "packet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRldmljZS5zeW50aGV0aWMtbm9kZS0wMDAwMDAwMDEiLCJ0eXAiOiJtYXRyZXN0cmEtZGV2aWNlLXYxK2p3cyJ9.eyJ2ZXJzaW9uIjoxLCJpZCI6Im1lc3NhZ2UtMDAwMDAwMDAwMDEiLCJjb3JyZWxhdGlvbiI6ImNvcnJlbGF0ZS0wMDAwMDAwMDEiLCJpc3N1ZWRBdCI6MTc4MDAwMDAwMDAwMCwiZXhwaXJlc0F0IjoxNzgwMDAwMDYwMDAwLCJvcGVyYXRpb24iOiJwcm9iZSIsImNhcGFiaWxpdHkiOjEsImtleVZlcnNpb24iOjEsImdlbmVyYXRpb24iOjAsImJvZHkiOnt9fQ.1B5F7YnHL-7gI0ZYCrNd0YWbJ3wr5zEb2Ra-AB2ov1FzS5eGGR2svCXVAqSySpa2V8qLz7xPve-TcGpQiYzXAw"
+}

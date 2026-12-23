@@ -11,12 +11,15 @@ import (
 )
 
 const (
-	Version      = 1
-	ControlLimit = 16 << 10
-	DataLimit    = 32 << 10
-	Lifetime     = time.Minute
-	FutureSkew   = 5 * time.Second
-	SessionIdle  = 15 * time.Minute
+	HTTPSPath      = "/device/v1/exchange"
+	ContentType    = "application/jose"
+	RequestTimeout = 10 * time.Second
+	Version        = 1
+	ControlLimit   = 16 << 10
+	DataLimit      = 32 << 10
+	Lifetime       = time.Minute
+	FutureSkew     = 5 * time.Second
+	SessionIdle    = 15 * time.Minute
 )
 
 type Code string
@@ -76,6 +79,26 @@ type Response struct {
 	Session     string          `json:"session,omitempty"`
 	IdleUntil   int64           `json:"idleUntil,omitempty"`
 	Body        json.RawMessage `json:"body,omitempty"`
+}
+
+// Valid requires a closed error vocabulary and public-only rejections. The
+// caller also verifies correlation, session and operation-specific values.
+func (r Response) Valid() bool {
+	if r.Version != Version || !identifier.MatchString(r.ID) || r.ServerTime <= 0 ||
+		r.Correlation != "" && !identifier.MatchString(r.Correlation) {
+		return false
+	}
+	switch r.Code {
+	case OK:
+		return r.Correlation != "" && identifier.MatchString(r.DeviceID) && r.Generation > 0 && r.KeyVersion > 0 &&
+			(r.State == "active" || r.State == "pending") &&
+			(r.Session == "" && r.IdleUntil == 0 || identifier.MatchString(r.Session) && r.IdleUntil > r.ServerTime &&
+				r.IdleUntil <= r.ServerTime+SessionIdle.Milliseconds())
+	case Invalid, Denied, Expired, Replayed, Unavailable, Unsupported, TooLarge:
+		return r.DeviceID == "" && r.State == "" && r.KeyVersion == 0 && r.Generation == 0 && r.Session == "" && r.IdleUntil == 0 && len(r.Body) == 0
+	default:
+		return false
+	}
 }
 
 func NewRequest(now time.Time, op string, capability, keyVersion int64) Request {
