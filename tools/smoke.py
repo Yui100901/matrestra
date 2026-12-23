@@ -1,0 +1,52 @@
+"""Exercise the packaged service, independent of the checkout and PATH."""
+import http.client
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+
+def smoke(executable):
+    with tempfile.TemporaryDirectory() as temp:
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        env = {"PATH": "", "HOME": temp, "TMPDIR": temp}
+        cmd = [executable, "serve", "--listen", f"127.0.0.1:{port}"]
+        bad = subprocess.run(cmd, cwd=temp, env=env, capture_output=True, timeout=10)
+        if not bad.returncode or b"data is required" not in bad.stderr:
+            raise RuntimeError("missing configuration was accepted")
+        process = subprocess.Popen([*cmd, "--data", "db"], env=env, cwd=temp)
+        try:
+            end = time.monotonic() + 20
+            for path, value in (("/readyz", "ready"), ("/healthz", "ok")):
+                while True:
+                    http = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+                    try:
+                        http.request("GET", path)
+                        result = http.getresponse()
+                        if result.status != 200 or json.load(result) != {"status": value}:
+                            raise RuntimeError(path)
+                        break
+                    except ConnectionRefusedError:
+                        if process.poll() is not None or time.monotonic() >= end:
+                            raise RuntimeError("server did not start")
+                        time.sleep(.05)
+                    finally:
+                        http.close()
+            process.terminate()
+            if process.wait(timeout=20) != 0:
+                raise RuntimeError("unclean shutdown")
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+    print("Isolated startup, readiness and SIGTERM passed")
+
+
+if __name__ == "__main__":
+    smoke(str(Path(sys.argv[1]).resolve()))
