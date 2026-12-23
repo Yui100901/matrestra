@@ -1,0 +1,80 @@
+import { Button } from 'antd'
+import type { ProductChange, ProductDetail, Release } from '../../api/generated'
+import { Details } from '../../patterns/Review'
+import { LoadState, Panel, Status } from '../../ui'
+import { actions, available, date, feature, label, states } from './policy'
+import s from '../../patterns/Fields.module.css'
+
+const releaseActions: Record<string, string[]> = {
+  draft: ['publish', 'schedule'], scheduled: ['publish', 'cancel'],
+  published: ['disable', 'deprecate'], disabled: ['restore', 'deprecate'],
+}
+
+type Props = {
+  data: ProductDetail
+  rights: string[]
+  deviceRead: boolean
+  busy: boolean
+  start: (action: string, values?: Partial<ProductChange>) => void
+}
+
+export default function Overview({ data, rights, deviceRead, busy, start }: Props) {
+  const p = data.product
+  const policy = rights.includes('products.policy')
+  const publish = rights.includes('products.publish')
+  const install = rights.includes('products.install') && deviceRead
+  function releaseButton(v: Release, action: string) {
+    const ready = p.state === 'active' || !['schedule', 'publish'].includes(action)
+    return <Button key={action} disabled={busy || !ready} danger={['disable', 'deprecate'].includes(action)}
+      onClick={() => start(action, { releaseId: v.id })}>{actions[action]}</Button>
+  }
+  return <>
+    <Panel title={p.name} extra={<Status tone={p.state === 'active' ? 'success' : 'warning'}>{states[p.state]}</Status>}>
+      <Details values={[['产品标识', p.id], ['当前修订', String(p.revision)], ['最低版本', label(data, p.minimum)],
+        ['本地宽限', p.grace ? '还需客户端开启' : '关闭']]} />
+      {policy && <div className={s.row}>
+        <Button disabled={busy} onClick={() => start('rename', { name: p.name })}>修改名称</Button>
+        <Button disabled={busy} onClick={() => start('minimum', { releaseId: p.minimum })}>设置最低版本</Button>
+        {p.state === 'active' ? <Button danger disabled={busy} onClick={() => start('pause')}>暂停产品</Button>
+          : <Button disabled={busy} onClick={() => start('resume')}>恢复产品</Button>}
+      </div>}
+    </Panel>
+    <Panel title="版本发布" extra={publish && <Button type="primary" disabled={busy} onClick={() => start('draft')}>新建版本</Button>}>
+      <div className={s.muted}>按实际发布时间判断最低版本。同一毫秒内按发布顺序排列。</div>
+      {!data.releases.length ? <LoadState state="empty" /> : data.releases.map(v =>
+        <div className={s.row} key={v.id}>
+          <div className={s.grow}>
+            <strong>{v.label}</strong>
+            <div className={s.code}>{v.id}</div>
+            {v.publishedAt > 0 && <div className={s.muted}>第 {v.order} 次发布 · {date(v.publishedAt)}</div>}
+            {v.scheduledAt > 0 && <div className={s.muted}>计划发布 · {date(v.scheduledAt)}</div>}
+          </div>
+          <Status tone={available(data, v) ? 'success' : 'neutral'}>{states[v.state]}</Status>
+          {v.state === 'published' && <span>{available(data, v) ? '准入可用' : '当前不支持'}</span>}
+          {publish && releaseActions[v.state]?.map(action => releaseButton(v, action))}
+        </div>)}
+    </Panel>
+    <Panel title="功能权益" extra={policy && <Button disabled={busy}
+      onClick={() => start('policy', { features: p.features, grace: p.grace })}>设置功能权益</Button>}>
+      {!p.features.length ? <div className={s.note}>尚未声明功能，默认拒绝。</div> :
+        p.features.map(f => <div key={f.key} className={s.row}>{feature(f)}</div>)}
+    </Panel>
+    <Panel title="安装实例" extra={install && <Button disabled={busy || p.state !== 'active'} onClick={() => start('install')}>登记安装</Button>}>
+      {!data.installations.length ? <LoadState state="empty" /> : data.installations.map(i =>
+        <div className={s.row} key={i.id}>
+          <div className={s.grow}>
+            <strong>版本 {label(data, i.releaseId)}</strong>
+            <div className={s.code}>安装 {i.id}</div>
+            {i.nodeId && <div className={s.code}>节点 {i.nodeId}</div>}
+            {i.deviceId && <div className={s.code}>设备 {i.deviceId}</div>}
+          </div>
+          <Status>{i.state === 'active' ? '已安装' : '已卸载'}</Status>
+          {install && (i.deviceId || i.state === 'disabled') && <>
+            <Button disabled={busy || p.state !== 'active'} onClick={() => start('upgrade', { installationId: i.id })}>
+              {i.state === 'active' ? '设置安装版本' : '重新安装'}</Button>
+            {i.state === 'active' && <Button danger disabled={busy} onClick={() => start('uninstall', { installationId: i.id })}>卸载实例</Button>}
+          </>}
+        </div>)}
+    </Panel>
+  </>
+}

@@ -2,6 +2,8 @@
 
 `license` 组合在 catalog、nodes、identity 之上启用 products。产品管理及单独的设备接入均可在未开启商业许可时使用。软件发布只改变准入版本，不触发部署、远程操作或商业授权。
 
+管理端在 web 目录执行 `npm run build:license`，将 `dist-license` 交给主程序的 `--web-dir`。从 `/console/products` 进入产品清单，详情链接只携带产品 ID。强刷和授权变化后重新查询范围。编辑时若服务提示修订冲突，点“核对最新修订”，查看当前值与输入，再选择是否用新修订预览。
+
 ## 管理权限
 
 | 操作 | 所需权限 | 目标 |

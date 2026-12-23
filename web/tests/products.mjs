@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict'
+import { setTimeout as delay } from 'node:timers/promises'
+import { generateKeyPairSync } from 'node:crypto'
+import { launch, withHost } from './runtime.mjs'
+import { api, apply, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, text } from './live.mjs'
+
+const browser = await launch()
+try {
+  await withHost('dist-license', async (url, code) => {
+    const admin = await browser.newPage()
+    const editor = await browser.newPage({ viewport: { width: 320, height: 830 } })
+    const reader = await browser.newPage()
+    const errors = []
+    for (const page of [reader, editor]) page.on('pageerror', e => errors.push(e.name))
+    await bootstrap(admin, url, code)
+    await enable(admin, url, 'catalog', 'nodes', 'identity', 'products')
+    const author = await member(admin, editor, url, 'publisher', '产品运营')
+    const observer = await member(admin, reader, url, 'viewer', '单产品读者')
+    await assign(admin, url, author.id, '产品发布', ['products.create', 'products.read', 'products.install',
+      'products.publish', 'products.policy', 'identity.read', 'identity.enroll', 'nodes.types', 'nodes.define', 'nodes.create'])
+    async function save(path, change) {
+      const { token } = await api(editor, url, path + '/review', { change, proof: { password: author.password } })
+      return api(editor, url, path + '/apply', { change, token })
+    }
+    const definition = await api(editor, url, 'nodes/types/publish', {
+      definition: { name: '桌面端', kind: 'software', schema: { properties: [], events: [], actions: [] } },
+    })
+    const node = await api(editor, url, 'nodes/save', {
+      change: { action: 'create', name: '工作站甲', typeId: definition.id, version: 1, endpoints: [] },
+    })
+    const pub = generateKeyPairSync('ed25519').publicKey.export({ format: 'jwk' }).x
+    const { device } = await save('devices', { action: 'enroll', nodeId: node.id, nodeRevision: node.revision,
+      publicKey: pub, minutes: 10 })
+    const hidden = await save('products', { action: 'create', name: '隐藏产品' })
+    const confirm = async () => {
+      await button(editor, '预览变更').click()
+      await apply(editor, author.password)
+    }
+    await editor.goto(url + '/console/products')
+    await button(editor, '新建产品').click()
+    await field(editor, '产品名称').fill('绘图套件')
+    await confirm()
+    await button(editor, '新建版本').click()
+    await field(editor, '版本名称').fill('2.0')
+    await confirm()
+    await button(editor, '立即发布').click()
+    await apply(editor, author.password)
+    await text(editor, '准入可用').waitFor()
+    await button(editor, '设置最低版本').click()
+    await choose(editor, '目标版本', '2.0')
+    await confirm()
+    await button(editor, '设置功能权益').click()
+    await button(editor, '添加功能').click()
+    await field(editor, '功能名称').fill('绘制')
+    await field(editor, '功能标识').fill('edit')
+    assert.ok(await button(editor, '预览变更').isDisabled())
+    await field(editor, '权益标识').fill('pro')
+    await check(editor, '高风险，在线复核').check()
+    assert.ok(await check(editor, '本地功能').isDisabled())
+    await check(editor, '高风险，在线复核').uncheck()
+    await check(editor, '本地功能').check()
+    await noOverflow(editor)
+    await confirm()
+    await button(editor, '登记安装').click()
+    await choose(editor, '接入设备', '工作站甲 · ' + device.id)
+    await noOverflow(editor)
+    await choose(editor, '目标版本', '2.0')
+    await confirm()
+    await text(editor, '已安装').waitFor()
+    await noOverflow(editor)
+    const p = (await api(editor, url, 'products')).find(item => item.name === '绘图套件')
+    assert.equal(p.features[0].seatMode, 'seat')
+    assert.equal(p.grace, false)
+    await assign(admin, url, observer.id, '单产品只读', ['products.read'],
+      { project: 'software', environment: 'product', node: p.id, object: p.id })
+    await reader.goto(url + '/console/products')
+    await button(reader, '产品详情').click()
+    await text(reader, '已安装').waitFor()
+    assert.equal(await button(reader, '新建版本').count(), 0)
+    const shown = await reader.locator('body').innerText()
+    for (const privateValue of [device.id, node.id, hidden.name]) assert.ok(!shown.includes(privateValue))
+    await reader.goto(url + '/console/products?product=' + hidden.id)
+    await reader.getByText(/当前账号无权执行此操作/).waitFor()
+    assert.ok(!(await reader.locator('body').innerText()).includes(hidden.name))
+    await api(reader, url, 'products/detail', { id: hidden.id }, 403)
+    await api(reader, url, 'products/preview', { action: 'draft', id: p.id, revision: p.revision, label: '3.0' }, 403)
+    assert.equal(new URL(editor.url()).searchParams.get('product'), p.id)
+    await editor.reload()
+    await button(editor, '新建版本').click()
+    await field(editor, '版本名称').fill('1.9')
+    await save('products', { action: 'rename', id: p.id, revision: p.revision, name: '绘图套件新版' })
+    await button(editor, '预览变更').click()
+    await editor.getByText(/标识已占用或内容已被修改/).waitFor()
+    await button(editor, '核对最新修订').click()
+    await button(editor, '核对后使用新修订').click()
+    assert.equal(await field(editor, '版本名称').inputValue(), '1.9')
+    await confirm()
+    await button(editor, '立即发布').click()
+    await apply(editor, author.password)
+    await text(editor, '准入可用').nth(1).waitFor()
+    await button(editor, '设置安装版本').click()
+    await choose(editor, '目标版本', '1.9')
+    await confirm()
+    await text(editor, '版本 1.9').waitFor()
+    await noOverflow(editor)
+    // Exercise the compiled worker registration, including a real due time.
+    const detail = () => api(editor, url, 'products/detail', { id: p.id })
+    const current = (await detail()).product
+    const next = await save('products', { id: p.id, action: 'draft', label: '2.1', revision: current.revision })
+    const v = (await detail()).releases.find(row => row.label === '2.1')
+    const scheduledAt = Date.now() + 5000
+    await save('products', { id: p.id, action: 'schedule', revision: next.revision, releaseId: v.id, scheduledAt })
+    let release
+    while (Date.now() < scheduledAt + 15000) {
+      release = (await detail()).releases.find(row => row.id === v.id)
+      if (release.state === 'published') break
+      await delay(200)
+    }
+    assert.equal(release?.state, 'published')
+    assert.ok(release.publishedAt >= scheduledAt && release.order === 3)
+    assert.deepEqual(errors, [])
+    console.log('Product policy, scheduled publication, installation, scoped denial and 320 px conflict recovery passed')
+  }, run => run('setup-code'), 'license')
+} finally {
+  await browser.close()
+}
