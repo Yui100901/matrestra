@@ -134,6 +134,9 @@ func TestBindingTransferRecallAndLowerLimits(t *testing.T) {
 	if len(d.Bindings) != 2 || !d.Bindings[0].Online || d.License.Revision != 3 || d.License.ExpiresAt != first.ExpiresAt {
 		t.Fatal("binding count or term")
 	}
+	oldSeat := bidder{a, contract.Claim{InstallationID: a.installation.ID, ReleaseID: a.installation.ReleaseID, BindingID: first.BindingID, BindingGeneration: first.Generation}}
+	h.occupy(t, oldSeat)
+	h.seats(t, key.ID, 1)
 	lower := changeLicense(d.License, "limits", 0)
 	lower.Limits = &api.LicenseLimits{BindingLimit: 1, SeatLimit: 0}
 	impact, err := h.licensing.Preview(h.seller, lower)
@@ -159,9 +162,14 @@ func TestBindingTransferRecallAndLowerLimits(t *testing.T) {
 	if got := h.commercialDetail(t, key.ID); got.License.Revision != 3 || got.Bindings[0].ID != first.BindingID {
 		t.Fatal("partial transfer")
 	}
+	h.seats(t, key.ID, 1)
 	h.licensing.Recall = nil
 	if _, err := h.licensing.Apply(h.seller, cmd); err != nil {
 		t.Fatal("transfer retry", err)
+	}
+	h.seats(t, key.ID, 0)
+	if _, err = h.heartbeat(ctx, oldSeat, false); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("old seat after transfer", err)
 	}
 	for _, retry := range []contract.Activation{req, a.claim(key.Key)} {
 		if _, err := h.activateKey(ctx, a.subject, retry); !errors.Is(err, access.ErrDenied) {

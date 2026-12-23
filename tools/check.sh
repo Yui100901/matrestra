@@ -17,7 +17,7 @@ go vet -tags license ./cmd/matrestra ./internal/host
 go vet -tags resources ./cmd/matrestra ./internal/host
 go test -count=1 ./...
 for tag in resources license; do
-  go test -count=1 -tags "$tag" ./internal/host -run '^TestHTTPS'
+  go test -count=1 -tags "$tag" ./internal/host -run '^TestHTTPS|^TestSeatsLiveHooks'
 done
 GOOS=linux GOARCH=amd64 go build -trimpath -o "$tmp/matrestra" ./cmd/matrestra
 GOOS=windows GOARCH=amd64 go build -trimpath -o "$tmp/matrestra.exe" ./cmd/matrestra
