@@ -57,6 +57,7 @@ func TestR2WholeTupleAcrossHTTPAndWorker(t *testing.T) {
 	deploy := h.builtin(t, "test_deployer")
 	bA := h.bind(t, m, deploy, scopeA)
 	bB := h.bind(t, m, h.builtin(t, "developer"), scopeB)
+	h.bus.Limit = 2 // one normal slot and one reserved for receipts
 	c := h.server(t)
 	_, token := c.send("/api/v1/login", api.Login{Space: "east", Handle: m.Handle, Password: testSecret + "-rotated"}, "", 200)
 	const root = "/api/v1/objects/"
@@ -87,6 +88,14 @@ func TestR2WholeTupleAcrossHTTPAndWorker(t *testing.T) {
 	var op api.Operation
 	if err := json.Unmarshal(raw, &op); err != nil || len(op.Sources) != 1 || op.Sources[0].BindingID != bA.ID {
 		t.Fatal("wrong job grant", err)
+	}
+	full, _ := c.send(root+"deploy", alpha, token, 429)
+	var records int
+	if !bytes.Contains(full, []byte("retry_later")) {
+		t.Fatal("missing retry guidance")
+	}
+	if err := h.db.Read().QueryRow("SELECT (SELECT count(*) FROM jobs)+(SELECT count(*) FROM iam_operation_sources)").Scan(&records); err != nil || records != 2 {
+		t.Fatal("rejected job left records", records, err)
 	}
 	h.runJob(t, op.ID, "done")
 	h.effectCount(t, "notes.deploy", 1)

@@ -79,6 +79,9 @@ func (s *Service) Deploy(ctx context.Context, in api.ObjectRef) (api.Operation, 
 		}
 		spec := work.Spec{Module: in.Module, Kind: deployJob, Recovery: work.Retry}
 		id, err := s.bus.Enqueue(ctx, tx, a.trace(t.ID), spec, s.bus.Now())
+		if errors.Is(err, work.ErrFull) {
+			return ErrLimit
+		}
 		if err != nil {
 			return err
 		}
