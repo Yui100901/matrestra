@@ -78,6 +78,9 @@ func Serve(ctx context.Context, c config.Config) error {
 	var stopping atomic.Bool
 	r := router(func() bool { return !stopping.Load() && db.Read().PingContext(ctx) == nil })
 	mountIdentity(ctx, r, accounts, manager)
+	if err := mountFeatures(ctx, r, accounts, bus, c); err != nil {
+		return err
+	}
 	if c.WebDir != "" {
 		root, err := mountConsole(r, c.WebDir)
 		if err != nil {

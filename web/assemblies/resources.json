@@ -1,0 +1,32 @@
+[
+  {
+    "id": "platform",
+    "migrations": [
+      "001_modules.sql",
+      "002_work.sql",
+      "003_lifecycle.sql"
+    ]
+  },
+  {
+    "id": "iam",
+    "migrations": [
+      "001_identity.sql",
+      "002_grants.sql",
+      "003_delegation.sql",
+      "004_sources.sql",
+      "005_groups.sql",
+      "006_membership_fence.sql",
+      "007_confirmations.sql"
+    ]
+  },
+  {
+    "id": "vault",
+    "migrations": [
+      "001_credentials.sql"
+    ],
+    "page": {
+      "title": "凭据管理",
+      "path": "/console/vault"
+    }
+  }
+]

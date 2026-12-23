@@ -26,6 +26,16 @@ def check_access(executable, root, package):
         state = {entry["id"]: entry["state"] for entry in api("modules")}
         if {m for m, value in state.items() if value == "enabled"} != {"platform", "iam"}:
             raise RuntimeError("Unexpected initial module selection")
+        if "vault" not in state:
+            api("vault", status=404)
+        if package == "resources":
+            api("vault", status=403)
+            plan = api("modules/vault/preview", {"enable": True})
+            api("modules/apply", {"token": plan["token"]})
+            api("vault", status=403)
+            api("vault/probe", {"value": "unauthorized"}, status=400)
+            check_vault(api, port, request)
+            return None
         if package == "core":
             api("objects/list", module, status=404)
             api("modules/notes/preview", {"enable": True}, status=404)
@@ -94,3 +104,29 @@ def check_access(executable, root, package):
         api("objects/export", module, user, 403)
         api("objects/deploy", alpha, user, 403)
         return sorted(roles), listed[0]["scope"], job["sources"][0]["scope"]
+
+
+def check_vault(api, port, request):
+    # Only the installer assigns the duties. The operator has no route for
+    # reading an original secret or sending arbitrary commands.
+    first_password, password, value = (secrets.token_urlsafe(24) for _ in range(3))
+    member = api("iam/members", dict(kind="person", handle="operator", displayName="OP",
+                                     initialPassword=first_password))
+    initial = dict(space="east", handle="operator", password=first_password)
+    _, first = request(port, "/api/v1/login", initial)
+    api("me/password", {"current": first_password, "next": password}, first)
+    _, user = request(port, "/api/v1/login", dict(initial, password=password))
+    role = api("iam/roles", dict(name="store", permissions=["vault.manage"]))
+    api("iam/bindings", dict(memberId=member["id"], roleId=role["id"], roleRevision=role["revision"],
+                             scopes=[dict(project="*", environment="*", node="*", object="*")]))
+    change = dict(action="create", name="test", purpose="delivery")
+    preview = api("vault/preview", change, user)
+    review = api("vault/review", dict(change=change, value=value, proof=dict(password=password)), user)
+    data = dict(change=change, value=value, token=review["token"])
+    api("vault/apply", data, status=403)
+    created = api("vault/apply", data, user)
+    listed = api("vault", cookie=user)
+    if [created] != listed or value in repr((preview, review, listed)):
+        raise RuntimeError("Unexpected vault projection")
+    api("vault/references", cookie=user, status=403)
+    api("vault/apply", data, user, 409)
