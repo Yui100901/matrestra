@@ -32,7 +32,7 @@ func main() {
 		{"full", "lab_full", []string{"notes", "reports"}, nil},
 		{"directory", "directory", []string{"catalog"}, []string{"mountCatalog"}},
 		{"inventory", "inventory", []string{"catalog", "nodes"}, []string{"mountCatalog", "mountNodes"}},
-		{"license", "license", []string{"catalog", "nodes", "identity", "products"}, []string{"mountCatalog", "mountNodes", "mountDevices", "mountProducts"}},
+		{"license", "license", []string{"catalog", "nodes", "identity", "products", "licenses"}, []string{"mountCatalog", "mountNodes", "mountDevices", "mountProducts", "mountLicenses"}},
 		{"resources", "resources", []string{"catalog", "nodes", "identity", "vault"}, []string{"mountCatalog", "mountNodes", "mountDevices", "mountVault"}},
 	}
 	for _, p := range presets {
