@@ -17,6 +17,7 @@
     "isolatedModules": true,
     "resolveJsonModule": true,
     "paths": {
+      "@features": ["./src/features/packages/core.ts"],
       "@entry": ["./src/features/Console.tsx"],
       "@assembly": ["./assemblies/full.json"]
     },

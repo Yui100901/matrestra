@@ -1,0 +1,14 @@
+.stack, .field, .fields, .columns { display: grid; min-width: 0; gap: var(--gap); grid-template-columns: minmax(0, 1fr); }
+.fields { gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
+.columns { grid-template-columns: minmax(240px, 2fr) minmax(0, 3fr); align-items: start; }
+.field { gap: 6px; font-weight: 550; }
+.field > :last-child { min-width: 0; max-width: 100%; font-weight: 400; }
+.field > input { box-sizing: border-box; }
+.row, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; }
+.row { border-bottom: 1px solid var(--line); padding: 14px 0; overflow-wrap: anywhere; }
+.row:last-child { border-bottom: 0; }
+.grow { min-width: 0; flex: 1 1 195px; }
+.muted, .code { color: var(--muted); font-weight: 400; }
+.code { font: 13px/1.6 ui-monospace, monospace; overflow-wrap: anywhere; }
+.note { background: var(--subtle); padding: 12px 14px; border-radius: 8px; border-inline-start: 3px solid var(--accent); overflow-wrap: anywhere; }
+@media (max-width: 900px) { .columns { grid-template-columns: minmax(0, 1fr); } }

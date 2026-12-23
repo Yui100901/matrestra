@@ -10,8 +10,9 @@
     "dev": "vite --host 127.0.0.1",
     "check": "tsc --noEmit",
     "build": "npm run check && vite build",
+    "build:resources": "vite build --mode resources",
     "build:lab": "vite build --mode lab-core && vite build --mode lab-full",
-    "test": "node tests/console.mjs && node tests/accounts.mjs && node tests/authorization.mjs && node tests/live-lab.mjs && node tests/layout.mjs"
+    "test": "node tests/console.mjs && node tests/accounts.mjs && node tests/authorization.mjs && node tests/vault.mjs && node tests/live-lab.mjs && node tests/layout.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "6.3.4",
