@@ -1,0 +1,87 @@
+import { useState } from 'react'
+import { Alert, Button, Input, InputNumber, Select } from 'antd'
+import type { NodeType, TypeImpact } from '../../api/generated'
+import { reason } from '../../api/client'
+import { useRead } from '../../patterns/useRead'
+import { useDraft } from '../../patterns/useDraft'
+import { Review } from '../../patterns/Review'
+import { LoadState, PageHeader, Panel } from '../../ui'
+import type { Context } from '../account/Workspace'
+import { has, kinds, options, summary } from './labels'
+import Schema, { Contract } from './Schema'
+import s from '../../patterns/Fields.module.css'
+
+const blank: NodeType = { id: '', name: '', kind: 'device', version: 0, schema: { properties: [], events: [], actions: [] } }
+
+export default function Definitions({ client, account }: Context) {
+  const list = useRead(client, 'nodeTypes')
+  const [draft, edit] = useState<NodeType>()
+  const [detail, view] = useState<NodeType>()
+  const [preview, show] = useState<{ definition: NodeType; impact: TypeImpact }>()
+  const [error, fail] = useState('')
+  const [busy, pending] = useState(false)
+  const canEdit = has(account, 'nodes.define')
+  useDraft(!!draft)
+  async function run(fn: () => Promise<void>) {
+    if (busy) return
+    pending(true)
+    fail('')
+    try { await fn() } catch (err) { fail(reason(err)) } finally { pending(false) }
+  }
+  const latest = list.data?.find(t => t.id === detail?.id)
+  return <div className={s.stack}>
+    <PageHeader title="节点类型" description="发布后保留每个版本。已有节点继续使用登记时的版本。"
+      actions={canEdit && !draft && <Button type="primary" onClick={() => { edit(blank); view(undefined); fail('') }}>新建类型</Button>} />
+    {error && !preview && <Alert type="error" showIcon title={error} />}
+    {draft ? <Panel title={draft.id ? '从版本 ' + draft.version + ' 起草' : '定义新类型'}>
+      <div className={s.stack}>
+        <div className={s.fields}>
+          <label className={s.field}>类型名称<Input aria-label="类型名称" maxLength={80} value={draft.name}
+            onChange={e => edit({ ...draft, name: e.target.value })} /></label>
+          <label className={s.field}>节点类别<Select aria-label="节点类别" options={options(kinds)} disabled={!!draft.id}
+            value={draft.kind} onChange={kind => edit({ ...draft, kind })} /></label>
+        </div>
+        <Schema value={draft.schema} change={schema => edit({ ...draft, schema })} />
+        <div className={s.actions}>
+          <Button type="primary" loading={busy} disabled={!draft.name.trim()} onClick={() => void run(async () =>
+            show({ definition: draft, impact: await client.call('nodeCompare', draft) }))}>比较并预览</Button>
+          <Button disabled={busy} onClick={() => { edit(undefined); fail('') }}>取消</Button>
+        </div>
+      </div>
+    </Panel> : <>
+      {list.error ? <LoadState state="error" retry={list.reload} /> : !list.data ? <LoadState state="loading" /> :
+        <Panel title="已发布类型" extra={<Button onClick={list.reload}>刷新</Button>}>
+          {!list.data.length && <LoadState state="empty" />}
+          {list.data.map(t => <div key={t.id} className={s.row}>
+            <div className={s.grow}><strong>{t.name}</strong> · {kinds[t.kind]} · 版本 {t.version}<div className={s.muted}>{summary(t.schema)}</div></div>
+            <Button disabled={busy} onClick={() => { view(t); fail('') }}>查看版本</Button>
+            {canEdit && <Button disabled={busy} onClick={() => { edit(t); view(undefined); fail('') }}>起草新版本</Button>}
+          </div>)}
+        </Panel>}
+      {detail && latest && <Panel title={detail.name + ' · 版本 ' + detail.version}>
+        <div className={s.stack}>
+          <span className={s.code}>{detail.id}</span>
+          <Contract value={detail.schema} />
+          <div className={s.actions}>查看版本
+            <InputNumber aria-label="查看版本号" min={1} max={latest.version} value={detail.version} precision={0} disabled={busy}
+              onChange={version => { if (version) void run(async () => view(await client.call('nodeVersion', { id: detail.id, version }))) }} />
+          </div>
+        </div>
+      </Panel>}
+    </>}
+    {preview && <Review open title={'发布版本 ' + preview.impact.nextVersion} action="确认发布"
+      danger={preview.impact.breaking.length ? '存在兼容性变化，请逐项核对。' : undefined} disabled={busy} error={error}
+      close={() => { if (!busy) { show(undefined); fail('') } }}
+      confirm={() => void run(async () => {
+        const next = await client.call('nodePublish', { definition: preview.definition, reviewed: preview.impact.breaking })
+        show(undefined)
+        edit(undefined)
+        view(next)
+        await list.reload()
+      })}>
+      <strong>{preview.definition.name} · {kinds[preview.definition.kind]}</strong>
+      {preview.impact.breaking.length ? <ul>{preview.impact.breaking.map(item => <li key={item}>{item}</li>)}</ul> : '未发现不兼容变化'}
+      <Contract value={preview.definition.schema} />
+    </Review>}
+  </div>
+}
