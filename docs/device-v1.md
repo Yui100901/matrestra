@@ -1,0 +1,48 @@
+# Matrestra 设备协议 v1
+
+## 传输
+
+设备端用 `terminal.NewHTTPS(origin, roots)` 创建传输，传入 HTTPS 源和受信任 CA 池。池为空指针时使用操作系统信任根。客户端验证服务证书链和主机名，只使用 TLS 1.3 或更高版本。固定路径 `POST /device/v1/exchange`，类型为 `application/jose`。不使用环境代理、跳转、Cookie、登录令牌或压缩。每次调用总时限 10 秒，调用者可以指定更早的截止点。
+
+请求采用紧凑 JWS，受保护头只有 `alg=EdDSA`、`typ=matrestra-device-v1+jws` 和 `kid`。登记时 `kid=enroll.<码标识>`，其他消息用 `device.<设备标识>`。客户端保有 Ed25519 私钥，登记前由管理端固定公钥。服务端只把头部作为查询提示，按已存的公钥验签。身份、空间、会话和权限都在服务端重验。JWS 不隐藏正文，禁止把原包放入日志或重定向到其他服务。
+
+| 请求成员 | 约定 |
+| --- | --- |
+| version | 固定为整数 1，禁止协商旧格式 |
+| id、correlation | 每次发送独立产生随机消息号和关联号。标识为 16 至 80 位英文字母、数字、短横线或下划线 |
+| issuedAt、expiresAt | UTC Unix 毫秒，有效区间左闭右开，时长不超过 60 秒，允许签发时钟最多快 5 秒 |
+| capability、keyVersion | 节点当前能力版本与已固定密钥版本，均为正整数 |
+| generation、session | 登记和挑战申请使用 0 并省略会话。证明携带挑战对应的代次，之后必须同时匹配当前代次和会话 |
+| operation、body | 操作名与单个 JSON 对象。重复、未知字段、非 ASCII 字段名、过深嵌套和尾随第二个文档拒绝 |
+
+`enroll`、`probe`、`connect`、`renew`、`disconnect` 顺序与载荷见[设备接入](devices.md)和 [Go 类型](../protocol/device/message.go)。会话空闲 15 分钟。每次重新连接都要取得新的随机挑战。重启客户端只恢复身份引用和妥善保管的设备私钥。
+
+上限按完整编码后的应用消息计。紧凑 JWS 的两个点、头、载荷、签名均计入，HTTP 头和 TLS 记录不计。认证、许可和其他控制消息 16 KiB，`property`、`event`、`action` 32 KiB。大小约定跨传输通用。定义容量不授予操作权限。当前业务接入能力以安装并启用的模块为准。
+
+## 响应与重试
+
+响应是 TLS 保护的 JSON，包含固定版本、服务端独立消息号、`serverTime`、`code`，已识别请求的 `correlation` 指向请求 `id`。成功时另有设备标识、状态、密钥版本与代次，有会话时返回会话引用和空闲截止。失败响应禁止携带会话或业务正文。操作失败时不记录原始消息。
+
+| code | 客户端动作 |
+| --- | --- |
+| ok | 校验版本、关联、身份、代次和操作结果，按返回值更新状态 |
+| invalid_message、message_too_large | 修正数据后新签名。超长不执行业务 |
+| authentication_denied | 清除会话，检查准入、密钥或重新认证 |
+| message_expired | 核对时钟，重新构造消息 |
+| already_consumed | 原报文不能再用。查询原结果或使用新消息号与原业务幂等键 |
+| unsupported_operation | 核对安装范围和操作定义，避免反复重试 |
+| unavailable | 存储或服务不可用。暂停并退避，重试须保留业务幂等键 |
+
+成功和常规应用拒绝使用 HTTP 200。传输层可以用 413 返回超长、503 返回不可用。对重定向、证书错误、未知错误码、关联不符、响应损坏或超时，客户端不能推定业务成功。没有自动重试。已认证且通过时效检查的一次性消息随业务事务提交。业务拒绝撤销业务写入，保留消息消费记录。存储失败两者一起回滚。响应丢失时仍可能已经提交。
+
+## 互通复跑
+
+[公开向量](../testdata/device-v1.json)为合成的挑战申请，含公钥、头、明文载荷和签名包。Node.js 标准库生成并验签，Go 使用 go-jose 独立读取同一包，验证原始载荷和截止边界。固定时间仅用于测试。没有真实身份、私钥或可用会话。
+
+```sh
+node tools/device-vectors.mjs
+go test -race -count=1 ./protocol/device ./sdk/terminal
+go test -count=1 -v ./internal/host -run 'TestDeviceEncodedBoundary|TestIndependentDeviceDemo|TestDeviceReceiptSurvivesRestart'
+```
+
+边界测试为六个操作分别生成刚好达到上限与多 1 字节的完整签名包，通过合成业务回调计数。先送超限包，核对消费表未写，再送同消息号的合规包并重放。验收业务处理是否启用另有专门用例。互通结果和独立安全复核分开记录。
