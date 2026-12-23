@@ -17,6 +17,7 @@ import (
 
 	"github.com/Yui100901/matrestra/internal/platform/config"
 	"github.com/Yui100901/matrestra/internal/platform/httpx"
+	"github.com/Yui100901/matrestra/internal/platform/lifecycle"
 	"github.com/Yui100901/matrestra/internal/platform/module"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
@@ -58,15 +59,26 @@ func Serve(ctx context.Context, c config.Config) error {
 	if frozen, err := db.Frozen(ctx); err != nil || frozen {
 		return errors.New("database isolated: reconciliation required")
 	}
+	bus := work.New(db)
+	// No module API may grant access until the IAM adapter is installed.
+	manager, err := lifecycle.New(ctx, bus, installed(), nil)
+	if err != nil {
+		return err
+	}
+	if err := manager.Recover(ctx); err != nil {
+		return err
+	}
 	var stopping atomic.Bool
 	r := router(func() bool { return !stopping.Load() && db.Read().PingContext(ctx) == nil })
+	mountModules(r, manager)
 	ln, err := net.Listen("tcp", c.Listen)
 	if err != nil {
 		return errors.New("HTTP listener unavailable")
 	}
 	jobs, cancel := context.WithCancel(ctx)
 	stopped := make(chan struct{})
-	w := worker(work.New(db))
+	w := worker(bus)
+	w.AfterCycle = manager.Recover
 	go func() { defer close(stopped); w.Run(jobs) }()
 	err = run(ctx, ln, r, func() { stopping.Store(true) })
 	cancel()

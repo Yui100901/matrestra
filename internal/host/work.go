@@ -30,7 +30,7 @@ func Reconcile(ctx context.Context, args []string, out io.Writer) error {
 	if len(args) == 0 {
 		return work.ErrReview
 	}
-	n := map[string]int{"list": 1, "resume": 2, "job": 3, "event": 4}[args[0]]
+	n := map[string]int{"list": 1, "resume": 2, "job": 3, "event": 4, "request": 3}[args[0]]
 	if n == 0 || len(args) < n {
 		return work.ErrReview
 	}

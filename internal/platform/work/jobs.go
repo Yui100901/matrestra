@@ -118,7 +118,12 @@ func (b *Bus) fail(ctx context.Context, tx *sql.Tx, j Job, now time.Time, lost b
 		next = "verify"
 	}
 	if j.Recovery == Retry && j.Attempts < b.MaxAttempts {
-		next = "queued"
+		// Losing an in-flight lease during drain cannot open a new admission.
+		if err := b.gate(ctx, tx, j.Module); err == nil {
+			next = "queued"
+		} else if !errors.Is(err, ErrUnavailable) {
+			return err
+		}
 		if !lost {
 			due = now.Add(time.Second << min(j.Attempts-1, 6))
 		}

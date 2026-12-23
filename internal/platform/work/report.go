@@ -50,6 +50,7 @@ func (b *Bus) Report(ctx context.Context) (Report, error) {
 	rows, err := b.DB.Read().QueryContext(ctx, `SELECT 'job',id,'',module,state,cause FROM jobs
  WHERE state IN ('queued','leased','verify','review')
  UNION ALL SELECT 'event',id,consumer,module,state,cause FROM outbox WHERE state IN ('pending','review')
+ UNION ALL SELECT 'request',id,'',module,'awaiting',cause FROM module_requests WHERE received_at IS NULL AND abandoned_at IS NULL
  ORDER BY 1,2,3`)
 	if err != nil {
 		return Report{}, err
@@ -93,6 +94,21 @@ func (b *Bus) Reconcile(ctx context.Context, item Pending, confirmed bool) error
 			}
 			_, err = tx.ExecContext(ctx, "UPDATE jobs SET state=?,holder='',lease_until=0,generation=generation+1 WHERE id=?", result, item.ID)
 			if err != nil {
+				return err
+			}
+		case "request":
+			// A lost receipt can only be abandoned explicitly. Acknowledging a
+			// successful operation must go through its owning module's adapter.
+			if confirmed {
+				return ErrReview
+			}
+			err := tx.QueryRowContext(ctx, `SELECT space_id,id,cause FROM module_requests r
+    JOIN module_states s ON r.module=s.module WHERE r.id=? AND s.state='draining'
+     AND r.received_at IS NULL AND r.abandoned_at IS NULL`, item.ID).Scan(&t.Space, &t.Target, &t.Cause)
+			if err != nil {
+				return ErrReview
+			}
+			if _, err := tx.ExecContext(ctx, "UPDATE module_requests SET abandoned_at=? WHERE id=?", b.Now().UnixMilli(), item.ID); err != nil {
 				return err
 			}
 		case "event":

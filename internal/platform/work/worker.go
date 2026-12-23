@@ -29,6 +29,7 @@ type Worker struct {
 	Consumers   map[Route]Consumer
 	Timers      []Schedule
 	OnError     func(error)
+	AfterCycle  func(context.Context) error
 }
 
 func NewWorker(b *Bus) *Worker {
@@ -142,6 +143,9 @@ func (w *Worker) Cycle(ctx context.Context) {
 		w.report(w.execute(ctx, j))
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		w.report(err)
+	}
+	if w.AfterCycle != nil {
+		w.report(w.AfterCycle(ctx))
 	}
 }
 
