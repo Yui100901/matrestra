@@ -15,6 +15,9 @@ import (
 )
 
 func run(ctx context.Context, args []string, out io.Writer) error {
+	if len(args) == 2 && args[0] == "keygen" {
+		return config.Keygen(args[1])
+	}
 	if len(args) == 1 && args[0] == "modules" {
 		modules, err := host.Definitions()
 		if err != nil {
@@ -22,12 +25,19 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		}
 		return json.NewEncoder(out).Encode(modules)
 	}
-	if len(args) < 1 || args[0] != "serve" {
-		return errors.New("usage: matrestra modules | serve --data DIR [--listen IP:PORT] [--config FILE]")
+	if len(args) < 1 || args[0] != "serve" && args[0] != "migrate" {
+		return errors.New("usage: matrestra modules | keygen FILE | migrate|serve --data DIR --key-file FILE [--listen IP:PORT] [--config FILE]")
 	}
 	c, err := config.Load(args[1:], os.LookupEnv)
 	if err != nil {
 		return err
+	}
+	if args[0] == "migrate" {
+		db, err := host.Open(ctx, c)
+		if err != nil {
+			return err
+		}
+		return db.Close()
 	}
 	return host.Serve(ctx, c)
 }

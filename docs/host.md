@@ -5,12 +5,16 @@ Go 1.27.5，使用与 `go.mod` 一致的补丁版本，避免自动漂移可设 
 ```sh
 CGO_ENABLED=0 go build -trimpath -o out/matrestra ./cmd/matrestra
 out/matrestra modules
-out/matrestra serve --data ./data --listen 127.0.0.1:7331
+out/matrestra keygen ./out/master.key
+out/matrestra migrate --data ./data --key-file ./out/master.key
+out/matrestra serve --data ./data --key-file ./out/master.key --listen 127.0.0.1:7331
 ```
+
+`keygen` 只在首次安装运行，示例使用临时开发路径。请将主密钥安全托管在数据目录及构建目录之外，避免清理产物时丢失。`serve` 会先复核迁移，`migrate` 可单独离线执行。
 
 `GET /healthz` 返回存活状态 `ok`，`GET /readyz` 返回接流量状态 `ready`。Ctrl+C 或 SIGTERM 停止接流量，给在途请求 15 秒完成。错误响应含 `code`、`requestId`，以服务端生成的 `X-Request-ID` 关联。启动诊断只返回安全类别，不回显配置、请求或内部错误。
 
-配置按命令行、环境、JSON、默认值依次取优先项。`--config FILE` 只接收 `data` 和 `listen`。对应 `MATRESTRA_DATA`、`MATRESTRA_LISTEN` 和同名小写长选项。数据目录必填，监听默认 `127.0.0.1:7331`。检查目录权限、IP 和端口占用。未知字段、重复参数、无效端口在监听前失败。禁止将私密配置提交到仓库。
+配置按命令行、环境、JSON、默认值依次取优先项。`--config FILE` 接收 `data`、`listen`、`keyFile`。对应 `MATRESTRA_DATA`、`MATRESTRA_LISTEN`、`MATRESTRA_KEY_FILE` 与 `--data`、`--listen`、`--key-file`。数据目录必填，监听默认 `127.0.0.1:7331`。检查目录权限、IP 和端口占用。未知字段、重复参数、无效端口在监听前失败。禁止将私密配置提交到仓库。
 
 ## 变更与回归
 

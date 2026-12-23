@@ -6,6 +6,8 @@ trap 'rm -rf -- "$tmp"' EXIT
 python3 -B -m unittest discover -s tools
 go mod verify
 go generate ./api
+sqlc generate
+git diff --exit-code HEAD -- ':(glob)internal/**/dbgen/*.go'
 git diff --exit-code HEAD -- web/src/api/generated.ts
 test -z "$(gofmt -l cmd internal tools api protocol)"
 export CGO_ENABLED=0

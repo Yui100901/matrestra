@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net"
 	"net/http"
-	"os"
 	"sync/atomic"
 	"time"
 
@@ -49,14 +48,13 @@ func router(ready func() bool) *chi.Mux {
 }
 
 func Serve(ctx context.Context, c config.Config) error {
-	if _, err := Definitions(); err != nil {
+	db, err := Open(ctx, c)
+	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(c.Data, 0700); err != nil {
-		return errors.New("data directory unavailable")
-	}
+	defer db.Close()
 	var stopping atomic.Bool
-	r := router(func() bool { return !stopping.Load() })
+	r := router(func() bool { return !stopping.Load() && db.Read().PingContext(ctx) == nil })
 	ln, err := net.Listen("tcp", c.Listen)
 	if err != nil {
 		return errors.New("HTTP listener unavailable")
