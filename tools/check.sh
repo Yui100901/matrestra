@@ -10,7 +10,7 @@ git diff --exit-code HEAD -- internal/host/assembly_*_gen.go web/assemblies
 sqlc generate
 git diff --exit-code HEAD -- ':(glob)internal/**/dbgen/*.go'
 git diff --exit-code HEAD -- web/src/api/generated.ts
-test -z "$(gofmt -l cmd internal tools api protocol)"
+test -z "$(gofmt -l cmd internal tools api protocol sdk)"
 export CGO_ENABLED=0
 go vet ./...
 go vet -tags resources ./cmd/matrestra ./internal/host
