@@ -4,7 +4,8 @@
     "migrations": [
       "001_modules.sql",
       "002_work.sql",
-      "003_lifecycle.sql"
+      "003_lifecycle.sql",
+      "004_archives.sql"
     ]
   },
   {

@@ -7,7 +7,7 @@
   ],
   "requires": [],
   "provides": ["health", "lifecycle"],
-  "tables": ["platform_instance", "platform_migrations", "module_states", "jobs", "outbox", "inbox", "audit_records", "schedules", "module_plans", "module_requests"],
+  "tables": ["platform_instance", "platform_migrations", "module_states", "jobs", "outbox", "inbox", "audit_records", "schedules", "module_plans", "module_requests", "module_archives"],
   "ports": ["http"],
   "settings": ["data", "listen", "key_file"]
 }
