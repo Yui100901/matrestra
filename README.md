@@ -8,3 +8,4 @@
 - [构建、运行与开发约束](docs/host.md)
 - [存储、升级和隔离恢复](docs/storage.md)
 - [事务、作业与离线对账](docs/work.md)
+- [安装包与模块边界](docs/modules.md)

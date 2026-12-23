@@ -15,6 +15,7 @@ import (
 
 type Definition struct {
 	ID       string   `json:"id"`
+	Entries  []Entry  `json:"entries,omitempty"`
 	Requires []string `json:"requires"`
 	Optional []string `json:"optional"`
 	Provides []string `json:"provides"`
@@ -46,6 +47,14 @@ func Parse(raw []byte) (Definition, error) {
 			}
 			seen[id] = true
 		}
+	}
+	bindings := map[string]bool{}
+	for _, e := range def.Entries {
+		key := e.Kind + "/" + e.Name
+		if !slices.Contains([]string{"route", "menu", "listener", "timer", "queue", "subscription", "tool", "permission"}, e.Kind) || !identifier.MatchString(e.Name) || !strings.HasPrefix(e.Permission, def.ID+".") || !identifier.MatchString(strings.TrimPrefix(e.Permission, def.ID+".")) || bindings[key] {
+			return def, fmt.Errorf("%s: invalid entry %s", def.ID, key)
+		}
+		bindings[key] = true
 	}
 	if slices.Contains(def.Optional, def.ID) {
 		return def, errors.New("self dependency")

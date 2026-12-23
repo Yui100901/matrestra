@@ -1,0 +1,23 @@
+package module
+
+import (
+	"context"
+	"database/sql"
+	"io/fs"
+)
+
+// Bundle holds only the resources linked into this executable. The host
+// installs an implementation through this seam, never via dynamic imports.
+type Bundle struct {
+	Manifest   []byte
+	Migrations fs.FS
+	Page       []byte
+	Start      func(context.Context, *sql.Tx, string, string) error
+	Settle     func(context.Context, *sql.Tx, string, string) error
+}
+
+type Entry struct {
+	Kind       string `json:"kind"`
+	Name       string `json:"name"`
+	Permission string `json:"permission"`
+}

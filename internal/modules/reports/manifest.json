@@ -1,0 +1,14 @@
+{
+  "id": "reports",
+  "requires": ["notes"],
+  "provides": ["sample_reports"],
+  "tables": ["sample_reports"],
+  "ports": ["http"],
+  "entries": [
+    {"kind":"menu","name":"reports","permission":"reports.read"},
+    {"kind":"route","name":"submit","permission":"reports.write"},
+    {"kind":"route","name":"receipt","permission":"reports.write"},
+    {"kind":"permission","name":"read","permission":"reports.read"},
+    {"kind":"permission","name":"write","permission":"reports.write"}
+  ]
+}

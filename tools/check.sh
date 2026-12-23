@@ -5,7 +5,8 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 python3 -B -m unittest discover -s tools
 go mod verify
-go generate ./api
+go generate ./api ./internal/host
+git diff --exit-code HEAD -- internal/host/assembly_*_gen.go web/assemblies
 sqlc generate
 git diff --exit-code HEAD -- ':(glob)internal/**/dbgen/*.go'
 git diff --exit-code HEAD -- web/src/api/generated.ts
@@ -18,3 +19,4 @@ GOOS=windows GOARCH=amd64 go build -trimpath -o "$tmp/matrestra.exe" ./cmd/matre
 if [[ "$(go env GOHOSTOS)/$(go env GOHOSTARCH)" == linux/amd64 ]]; then
   python3 tools/smoke.py "$tmp/matrestra"
 fi
+python3 tools/packages.py

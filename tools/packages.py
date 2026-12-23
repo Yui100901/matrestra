@@ -1,0 +1,59 @@
+"""Inspect the real contents of the three P1 artifacts, including fresh databases."""
+import json
+import os
+from pathlib import Path
+import sqlite3
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def check(package, tag, expected):
+    env = dict(os.environ, CGO_ENABLED="0")
+    flags = ["-tags", tag] if tag else []
+    linked = subprocess.check_output(["go", "list", *flags, "-deps", "./cmd/matrestra"],
+                                     env=env, text=True).splitlines()
+    index = json.loads((ROOT / f"web/assemblies/{package}.json").read_text())
+    if [item["id"] for item in index] != expected:
+        raise RuntimeError(f"{package}: wrong web assembly")
+    with tempfile.TemporaryDirectory(prefix="matrestra-pack-") as d:
+        root = Path(d)
+        bin_path = root / "matrestra"
+        subprocess.run(["go", "build", "-trimpath", *flags, "-o", bin_path, "./cmd/matrestra"],
+                       env=env, check=True)
+        image = bin_path.read_bytes()
+        entries = json.loads(subprocess.check_output([bin_path, "modules"], cwd=root))
+        if [entry["id"] for entry in entries] != expected:
+            raise RuntimeError(f"{package}: manifest mismatch")
+        subprocess.run([bin_path, "keygen", "key"], cwd=root, check=True)
+        subprocess.run([bin_path, "migrate", "--data", "db", "--key-file", "key"],
+                       cwd=root, check=True)
+        db = sqlite3.connect(f"file:{root}/db/matrestra.sqlite?mode=ro", uri=True)
+        try:
+            tables = {row[0] for row in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
+            migrations = set(db.execute("SELECT module,version FROM platform_migrations"))
+        finally:
+            db.close()
+        planned = {(item["id"], int(name.split("_")[0])) for item in index
+                   for name in item["migrations"]}
+        if migrations != planned:
+            raise RuntimeError(f"{package}: migration inventory mismatch")
+        for module in ("notes", "reports"):
+            page = (ROOT / f"internal/modules/{module}/page.json").read_bytes()
+            present = module in expected
+            checks = {
+                "implementation": any(dep.endswith("/internal/modules/" + module) for dep in linked),
+                "page": page in image,
+                "DDL": ("sample_" + module) in tables,
+                "version table": ("goose_" + module) in tables,
+            }
+            if any(value != present for value in checks.values()):
+                raise RuntimeError(f"{package}/{module}: {checks}")
+        print(package, len(image), "bytes", expected, len(tables), "tables")
+
+
+if __name__ == "__main__":
+    check("core", "", ["platform", "iam"])
+    check("notes", "lab_notes", ["platform", "iam", "notes"])
+    check("full", "lab_full", ["platform", "iam", "notes", "reports"])

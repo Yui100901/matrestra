@@ -3,8 +3,8 @@ package host
 import (
 	"context"
 	"errors"
-	"github.com/Yui100901/matrestra/internal/platform"
 	"github.com/Yui100901/matrestra/internal/platform/config"
+	"github.com/Yui100901/matrestra/internal/platform/module"
 	"github.com/Yui100901/matrestra/internal/platform/store"
 	"io/fs"
 )
@@ -14,7 +14,14 @@ func Schemas() ([]store.Schema, error) {
 	if err != nil {
 		return nil, err
 	}
-	migrations := map[string]fs.FS{"platform": platform.Migrations}
+	migrations := map[string]fs.FS{}
+	for _, bundle := range installed() {
+		def, err := module.Parse(bundle.Manifest)
+		if err != nil {
+			return nil, err
+		}
+		migrations[def.ID] = bundle.Migrations
+	}
 	var result []store.Schema
 	for _, def := range defs {
 		result = append(result, store.Schema{Definition: def, Files: migrations[def.ID]})

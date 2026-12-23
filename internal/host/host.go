@@ -1,6 +1,8 @@
 // Package host is the composition root. Business adapters are assembled here.
 package host
 
+//go:generate go run ../../tools/assembly
+
 import (
 	"context"
 	"errors"
@@ -12,8 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Yui100901/matrestra/api"
-	"github.com/Yui100901/matrestra/internal/modules/iam"
-	"github.com/Yui100901/matrestra/internal/platform"
+
 	"github.com/Yui100901/matrestra/internal/platform/config"
 	"github.com/Yui100901/matrestra/internal/platform/httpx"
 	"github.com/Yui100901/matrestra/internal/platform/module"
@@ -22,8 +23,8 @@ import (
 
 func Definitions() ([]module.Definition, error) {
 	defs := []module.Definition{}
-	for _, raw := range [][]byte{platform.Manifest, iam.Manifest} {
-		def, err := module.Parse(raw)
+	for _, bundle := range installed() {
+		def, err := module.Parse(bundle.Manifest)
 		if err != nil {
 			return nil, err
 		}

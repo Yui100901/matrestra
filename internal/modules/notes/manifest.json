@@ -1,0 +1,20 @@
+{
+  "id": "notes",
+  "requires": ["iam"],
+  "provides": ["sample_notes"],
+  "tables": ["sample_notes"],
+  "ports": ["http"],
+  "settings": ["data"],
+  "entries": [
+    {"kind":"menu","name":"notes","permission":"notes.read"},
+    {"kind":"route","name":"submit","permission":"notes.write"},
+    {"kind":"route","name":"receipt","permission":"notes.write"},
+    {"kind":"listener","name":"listen","permission":"notes.write"},
+    {"kind":"timer","name":"tick","permission":"notes.write"},
+    {"kind":"queue","name":"collect","permission":"notes.write"},
+    {"kind":"subscription","name":"updates","permission":"notes.read"},
+    {"kind":"tool","name":"search","permission":"notes.read"},
+    {"kind":"permission","name":"read","permission":"notes.read"},
+    {"kind":"permission","name":"write","permission":"notes.write"}
+  ]
+}
