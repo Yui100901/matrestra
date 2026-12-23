@@ -10,7 +10,8 @@
     "dev": "vite --host 127.0.0.1",
     "check": "tsc --noEmit",
     "build": "npm run check && vite build",
-    "test": "node tests/console.mjs"
+    "build:lab": "vite build --mode lab-core && vite build --mode lab-full",
+    "test": "node tests/console.mjs && node tests/layout.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "6.3.4",

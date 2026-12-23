@@ -16,6 +16,10 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
     "resolveJsonModule": true,
+    "paths": {
+      "@entry": ["./src/features/Console.tsx"],
+      "@assembly": ["./assemblies/full.json"]
+    },
     "types": ["vite/client"]
   },
   "include": ["src", "vite.config.ts"]

@@ -18,6 +18,8 @@ export function Design({ children }: PropsWithChildren) {
       colorLink: '#08685e',
       colorText: '#192736',
       colorTextSecondary: '#506173',
+      colorTextDescription: '#506173',
+      colorTextTertiary: '#506173',
       colorTextPlaceholder: '#627286',
       colorSuccess: '#0a6b50',
       colorWarning: '#884400',

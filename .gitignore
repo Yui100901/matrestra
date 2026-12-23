@@ -10,5 +10,6 @@ coverage.*
 __pycache__/
 node_modules/
 web/dist/
+web/dist-lab-*/
 web/test-results/
 *.tsbuildinfo

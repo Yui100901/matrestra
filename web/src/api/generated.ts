@@ -3,6 +3,44 @@ export interface Problem {
   code: string;
   requestId: string;
 }
+export interface SamplePermission {
+  id: string;
+  group: string;
+  label: string;
+  risk: boolean;
+}
+export interface SampleScope {
+  project: string;
+  environment: string;
+  node: string;
+}
+export interface SampleRole {
+  name: string;
+  revision: number;
+  permissions: Array<string>;
+  scope: SampleScope;
+}
+export interface SampleLicense {
+  id: string;
+  product: string;
+  owner: string;
+  seats: number;
+  revision: number;
+  expires: string;
+}
+export interface SampleNode {
+  id: string;
+  kind: string;
+  name: string;
+  timeout: number;
+}
+export interface SampleWorkspace {
+  permissions: Array<SamplePermission>;
+  scopes: Array<SampleScope>;
+  role: SampleRole;
+  licenses: Array<SampleLicense>;
+  nodes: Array<SampleNode>;
+}
 export interface Health {
   status: string;
 }
