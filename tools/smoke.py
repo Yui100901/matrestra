@@ -3,10 +3,26 @@ import http.client
 import json
 from pathlib import Path
 import socket
+import secrets
 import subprocess
 import sys
 import tempfile
 import time
+
+
+def request(port, path, body=None, cookie=None, status=200):
+    headers = {"Content-Type": "application/json"}
+    if cookie:
+        headers["Cookie"] = cookie
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    try:
+        conn.request("POST" if body is not None else "GET", path, json.dumps(body) if body else None, headers)
+        response = conn.getresponse()
+        if response.status != status:
+            raise RuntimeError(f"{path} expected {status}, got {response.status}")
+        return json.load(response), response.getheader("Set-Cookie", "").split(";")[0]
+    finally:
+        conn.close()
 
 
 def smoke(executable):
@@ -23,6 +39,8 @@ def smoke(executable):
         options = ["--data", "db", "--key-file", "master"]
         for _ in range(2):
             subprocess.run([executable, "migrate", *options], check=True, env=env, cwd=temp)
+        setup = [executable, "setup-code", *options]
+        code = subprocess.check_output(setup, cwd=temp, env=env, timeout=10).decode().strip()
         process = subprocess.Popen([*cmd, *options], env=env, cwd=temp)
         try:
             end = time.monotonic() + 20
@@ -41,6 +59,13 @@ def smoke(executable):
                         time.sleep(.05)
                     finally:
                         conn.close()
+            creds = {"space": "alpha", "handle": "operator", "password": secrets.token_urlsafe(24)}
+            request(port, "/api/v1/setup", dict(creds, code=code, name="sample",
+                                                displayName="operator", business=[]))
+            _, session = request(port, "/api/v1/login", creds)
+            profile, _ = request(port, "/api/v1/me", cookie=session)
+            if profile["space"]["slug"] != "alpha":
+                raise RuntimeError("unexpected login space")
             process.terminate()
             if process.wait(timeout=20) != 0:
                 raise RuntimeError("unclean shutdown")
@@ -48,6 +73,8 @@ def smoke(executable):
             if process.poll() is None:
                 process.kill()
                 process.wait()
+        if subprocess.run(setup, cwd=temp, env=env, timeout=10, capture_output=True).returncode == 0:
+            raise RuntimeError("setup remained open")
         backup = [executable, "backup"]
         for action in ("create", "verify", "restore"):
             target = "restored" if action == "restore" else "db"
@@ -67,7 +94,23 @@ def smoke(executable):
         checked = json.loads(subprocess.check_output([*reconcile, "list", *restored], cwd=temp, env=env))
         if checked["Frozen"]:
             raise RuntimeError("database remained frozen")
-    print("Isolated startup, readiness and SIGTERM passed")
+        process = subprocess.Popen([*cmd, *restored], env=env, cwd=temp)
+        try:
+            end = time.monotonic() + 20
+            while True:
+                try:
+                    request(port, "/api/v1/me", cookie=session, status=401)
+                    break
+                except ConnectionRefusedError:
+                    if process.poll() is not None or time.monotonic() >= end:
+                        raise RuntimeError("restored service did not start")
+                    time.sleep(.05)
+            request(port, "/api/v1/login", creds)
+        finally:
+            if process.poll() is None:
+                process.terminate()
+            process.wait(timeout=20)
+    print("Isolated startup, bootstrap, login, shutdown and restored session invalidation passed")
 
 
 if __name__ == "__main__":
