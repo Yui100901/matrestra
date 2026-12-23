@@ -65,10 +65,27 @@ export async function assign(admin, url, memberId, name, permissions, scope = wh
   return api(admin, url, 'iam/bindings', { memberId, roleId: role.id, roleRevision: role.revision, scopes: [scope] })
 }
 
-export async function verify(page, password) {
+// A modal can be visible while still moving from the last pointer position.
+// Wait for its finite transitions before entering a proof or resizing it.
+export async function settledDialog(page) {
   const dialog = page.getByRole('dialog')
+  await dialog.waitFor()
+  await dialog.evaluate(async el => {
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+    const animations = el.getAnimations({ subtree: true }).filter(a => a.effect?.getTiming().iterations !== Infinity)
+    await Promise.allSettled(animations.map(a => a.finished))
+  })
+  return dialog
+}
+
+export async function verify(page, password) {
+  const dialog = await settledDialog(page)
   await field(dialog, '当前登录密码').fill(password)
-  await button(dialog, '验证身份').click()
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/review')),
+    button(dialog, '验证身份').click(),
+  ])
+  assert.equal(response.status(), 200, 'sensitive operation review')
   await button(dialog, '确认执行').waitFor()
   return dialog
 }
