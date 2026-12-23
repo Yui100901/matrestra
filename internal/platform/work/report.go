@@ -150,6 +150,14 @@ func (b *Bus) Resume(ctx context.Context, instance string) error {
 		if n != 0 {
 			return ErrReview
 		}
+		if b.BeforeResume != nil {
+			if err := b.BeforeResume(ctx, tx); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM module_plans"); err != nil {
+			return err
+		}
 		if err := q.SetFrozen(ctx, 0); err != nil {
 			return err
 		}

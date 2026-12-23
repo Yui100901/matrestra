@@ -40,6 +40,8 @@ type Bus struct {
 	Limit, MaxAttempts int
 	// Gate rechecks module availability inside the same writer transaction.
 	Gate func(context.Context, *sql.Tx, string) error
+	// BeforeResume invalidates module credentials in the unfreeze transaction.
+	BeforeResume Command
 }
 
 func New(db *store.DB) *Bus { return &Bus{DB: db, Now: time.Now, Limit: 1024, MaxAttempts: 4} }

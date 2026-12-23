@@ -1,0 +1,232 @@
+// Package app owns authentication and authorization. Public callers pass an
+// opaque session via WithSession, never a client-selected principal or tenant.
+package app
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"database/sql"
+	"errors"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/platform/work"
+	"golang.org/x/crypto/argon2"
+)
+
+var (
+	ErrDenied    = errors.New("permission denied")
+	ErrSession   = errors.New("authentication required")
+	ErrInvalid   = errors.New("invalid input")
+	ErrConflict  = errors.New("stale revision or conflict")
+	ErrClosed    = errors.New("setup unavailable")
+	ErrLimit     = errors.New("too many attempts")
+	ErrLastAdmin = errors.New("last administrator")
+)
+
+const (
+	SessionLifetime = 12 * time.Hour
+	CodeLifetime    = 10 * time.Minute
+)
+
+type Service struct {
+	bus     *work.Bus
+	hashing chan struct{}
+}
+
+// Limit memory consumed by password verification independently of the DB
+// writer. Hashing must never run inside a transaction.
+func New(b *work.Bus) *Service { return &Service{bus: b, hashing: make(chan struct{}, 2)} }
+
+type spaceKey struct{}
+
+// WithExpectedSpace is an additional stale-tab fence. The session alone
+// selects the space. A supplied ID may restrict that selection, never change it.
+func WithExpectedSpace(ctx context.Context, space string) context.Context {
+	if space == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, spaceKey{}, space)
+}
+
+type sessionKey struct{}
+type digest [sha256.Size]byte
+
+func WithSession(ctx context.Context, token string) context.Context {
+	if token == "" || len(token) > 128 {
+		return ctx
+	}
+	return context.WithValue(ctx, sessionKey{}, digest(sha256.Sum256([]byte(token))))
+}
+
+func (s *Service) hash(ctx context.Context, password string, salt []byte) ([]byte, error) {
+	select {
+	case s.hashing <- struct{}{}:
+		defer func() { <-s.hashing }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	default:
+		return nil, ErrLimit
+	}
+	return argon2.IDKey([]byte(password), salt, 2, 64*1024, 2, 32), nil
+}
+
+func (s *Service) password(ctx context.Context, password string) ([]byte, []byte, error) {
+	if len(password) > 256 || !utf8.ValidString(password) || utf8.RuneCountInString(strings.TrimSpace(password)) < 12 {
+		return nil, nil, ErrInvalid
+	}
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	value, err := s.hash(ctx, password, salt)
+	return salt, value, err
+}
+
+var handle = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{1,47}$`)
+
+func name(value string) bool {
+	return value != "" && strings.TrimSpace(value) == value && utf8.ValidString(value) && utf8.RuneCountInString(value) <= 64 && strings.IndexFunc(value, unicode.IsControl) < 0
+}
+
+type identity struct {
+	member                     api.Member
+	space                      api.Space
+	principal, person, session string
+	expiry, epoch, revision    int64
+	mustChange                 bool
+}
+
+type queryer interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+func (s *Service) current(ctx context.Context, q queryer) (identity, error) {
+	var a identity
+	key, ok := ctx.Value(sessionKey{}).(digest)
+	if !ok {
+		return a, ErrSession
+	}
+	err := q.QueryRowContext(ctx, `SELECT m.id,m.handle,m.display_name,p.kind,m.enabled,m.revision,
+  z.id,z.slug,z.name,z.revision,p.id,coalesce(p.person_id,''),p.must_change,p.epoch,t.id,t.expires_at
+ FROM sessions t JOIN memberships m ON m.id=t.member_id JOIN principals p ON p.id=m.principal_id
+ JOIN spaces z ON z.id=m.space_id WHERE t.token_hash=? AND t.epoch=p.epoch AND t.expires_at>?
+ AND m.enabled=1 AND p.enabled=1 AND p.kind='person'`, key[:], s.bus.Now().UnixMilli()).Scan(
+		&a.member.ID, &a.member.Handle, &a.member.DisplayName, &a.member.Kind, &a.member.Enabled, &a.member.Revision,
+		&a.space.ID, &a.space.Slug, &a.space.Name, &a.revision, &a.principal, &a.person, &a.mustChange, &a.epoch, &a.session, &a.expiry)
+	if errors.Is(err, sql.ErrNoRows) {
+		return identity{}, ErrSession
+	}
+	if expected, _ := ctx.Value(spaceKey{}).(string); err == nil && expected != "" && expected != a.space.ID {
+		return identity{}, ErrSession
+	}
+	return a, err
+}
+
+func (s *Service) RecordRejection(ctx context.Context, action string) {
+	a, _ := s.current(ctx, s.bus.DB.Read())
+	_ = s.reject(ctx, a, action, ErrDenied)
+}
+
+// SessionState is used for liveness checks on long-lived connections. A
+// revision change forces the client to discard capabilities and re-read.
+func (s *Service) SessionState(ctx context.Context) (string, error) {
+	a, err := s.current(ctx, s.bus.DB.Read())
+	if err != nil {
+		return "", err
+	}
+	return a.version(), nil
+}
+
+func (a identity) version() string {
+	return a.session + "." + strconv.FormatInt(a.epoch, 10) + "." + strconv.FormatInt(a.revision, 10) + "." + strconv.FormatInt(a.member.Revision, 10)
+}
+
+func (a identity) trace(target string) work.Trace {
+	if a.space.ID == "" {
+		return work.Trace{Space: "platform", Actor: "anonymous", Subject: "anonymous", Target: target, Cause: rand.Text()}
+	}
+	return work.Trace{Space: a.space.ID, Actor: a.principal, Subject: a.member.ID, Target: target, Cause: rand.Text()}
+}
+
+// A denied transaction must not commit its partial mutation. Record the
+// rejection separately, using only trusted identifiers.
+func (s *Service) reject(ctx context.Context, a identity, action string, reason error) error {
+	if reason == nil {
+		return nil
+	}
+	if !errors.Is(reason, ErrSession) && !errors.Is(reason, ErrDenied) && !errors.Is(reason, ErrLastAdmin) && !errors.Is(reason, ErrConflict) && !errors.Is(reason, ErrClosed) {
+		return reason
+	}
+	if err := s.bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		return s.bus.Audit(ctx, tx, a.trace("iam"), action, "denied")
+	}); err != nil {
+		return err
+	}
+	return reason
+}
+
+type operation func(context.Context, *sql.Tx, identity) error
+
+func (s *Service) run(ctx context.Context, action, permission string, do operation) error {
+	var a identity
+	err := s.bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		var err error
+		a, err = s.current(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if a.mustChange && action != "account.read" && action != "account.password" && action != "account.logout" {
+			return ErrDenied
+		}
+		if permission != "" {
+			if err := s.authorize(ctx, tx, a, permission); err != nil {
+				return err
+			}
+		}
+		return do(ctx, tx, a)
+	})
+	return s.reject(ctx, a, action, err)
+}
+
+func (s *Service) issue(ctx context.Context, tx *sql.Tx, member string, epoch int64, expires int64) (string, error) {
+	token := rand.Text()
+	key := sha256.Sum256([]byte(token))
+	now := s.bus.Now().UnixMilli()
+	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at<=?", now); err != nil {
+		return "", err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO sessions(token_hash,id,member_id,epoch,created_at,expires_at) VALUES(?,?,?,?,?,?)`, key[:], rand.Text(), member, epoch, now, expires); err != nil {
+		return "", err
+	}
+	return token, nil
+}
+
+// Verify compares against the current password outside the writer. The
+// caller must also check the session and epoch again in its write transaction.
+func (s *Service) Verify(ctx context.Context, password string) error {
+	a, err := s.current(ctx, s.bus.DB.Read())
+	if err != nil {
+		return err
+	}
+	if len(password) > 256 {
+		return ErrInvalid
+	}
+	var salt, want []byte
+	if err := s.bus.DB.Read().QueryRowContext(ctx, "SELECT password_salt,password_hash FROM principals WHERE id=? AND epoch=?", a.principal, a.epoch).Scan(&salt, &want); err != nil {
+		return ErrSession
+	}
+	got, err := s.hash(ctx, password, salt)
+	if err != nil {
+		return err
+	}
+	if subtle.ConstantTimeCompare(want, got) != 1 {
+		return s.reject(ctx, a, "account.verify", ErrDenied)
+	}
+	return nil
+}
