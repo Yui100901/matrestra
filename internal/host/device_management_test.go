@@ -33,7 +33,11 @@ type deviceLab struct {
 
 func deviceFixture(t *testing.T) *deviceLab {
 	t.Helper()
-	h := featureFixture(t, catalog.Bundle, nodes.Bundle, identity.Bundle)
+	return deviceOn(t, featureFixture(t, catalog.Bundle, nodes.Bundle, identity.Bundle))
+}
+
+func deviceOn(t *testing.T, h *roleLab) *deviceLab {
+	t.Helper()
 	_, manager, _ := h.operator(t, "registrar", "nodes.types", "nodes.define", "nodes.create", "nodes.read", "nodes.manage",
 		"identity.read", "identity.enroll", "identity.rotate", "identity.approve", "identity.revoke", "identity.offline", "identity.ban")
 	inv := nodeService(h)
