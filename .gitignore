@@ -11,6 +11,8 @@ __pycache__/
 node_modules/
 web/dist/
 web/dist-resources/
+web/dist-inventory/
+web/dist-directory/
 web/dist-lab-*/
 web/test-results/
 *.tsbuildinfo
