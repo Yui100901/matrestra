@@ -82,4 +82,4 @@ go test -count=1 -tags license ./internal/host -run '^TestHTTPSSoftware'
 go test -count=1 -v ./internal/host -run 'TestDeviceEncodedBoundary|TestIndependentDeviceDemo|TestDeviceReceiptSurvivesRestart'
 ```
 
-边界测试为六个操作分别生成刚好达到上限与多 1 字节的完整签名包，通过合成业务回调计数。先送超限包，核对消费表未写，再送同消息号的合规包并重放。验收业务处理是否启用另有专门用例。互通结果和独立安全复核分开记录。
+边界测试为六个操作分别生成刚好达到上限与多 1 字节的完整签名包，通过合成业务回调计数。先送超限包，核对消费表未写，再送同消息号的合规包并重放。验收业务处理是否启用另有专门用例。互通结果和[安全策略复核](verification/device-security.md)分开记录。
