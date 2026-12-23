@@ -27,6 +27,10 @@ func (g *generator) describe(t reflect.Type) string {
 			var b bytes.Buffer
 			fmt.Fprintf(&b, "export interface %s {\n", t.Name())
 			for _, f := range reflect.VisibleFields(t) {
+				// VisibleFields already includes promoted members of wire structs.
+				if f.Anonymous && f.Type.Kind() == reflect.Struct && f.Tag.Get("json") == "" {
+					continue
+				}
 				key, options, _ := strings.Cut(f.Tag.Get("json"), ",")
 				if key == "" {
 					panic("missing json tag on " + f.Name)
