@@ -21,8 +21,8 @@ func remember(ctx context.Context, tx *sql.Tx, id string, t module.Target, grant
 		}
 		seen[g.BindingID] = true
 		if _, err := tx.ExecContext(ctx, `INSERT INTO iam_operation_sources
- (space_id,operation_id,target_id,target_revision,permission,capability_version,binding_id,binding_revision,role_revision)
- VALUES(?,?,?,?,?,?,?,?,?)`, t.Space, id, t.ID, t.Revision, g.Permission, g.Version, g.BindingID, g.BindingRevision, g.RoleRevision); err != nil {
+ (space_id,operation_id,target_id,target_revision,permission,capability_version,binding_id,binding_revision,role_revision,member_revision)
+ VALUES(?,?,?,?,?,?,?,?,?,?)`, t.Space, id, t.ID, t.Revision, g.Permission, g.Version, g.BindingID, g.BindingRevision, g.RoleRevision, g.MemberRevision); err != nil {
 			return err
 		}
 	}
@@ -36,8 +36,8 @@ func original(ctx context.Context, tx *sql.Tx, id string, t module.Target, grant
 		var one int
 		err := tx.QueryRowContext(ctx, `SELECT 1 FROM iam_operation_sources
  WHERE space_id=? AND operation_id=? AND target_id=? AND target_revision=? AND permission=?
- AND capability_version=? AND binding_id=? AND binding_revision=? AND role_revision=?`,
-			t.Space, id, t.ID, t.Revision, g.Permission, g.Version, g.BindingID, g.BindingRevision, g.RoleRevision).Scan(&one)
+ AND capability_version=? AND binding_id=? AND binding_revision=? AND role_revision=? AND member_revision=?`,
+			t.Space, id, t.ID, t.Revision, g.Permission, g.Version, g.BindingID, g.BindingRevision, g.RoleRevision, g.MemberRevision).Scan(&one)
 		if err == nil {
 			return nil
 		}

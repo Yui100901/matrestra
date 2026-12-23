@@ -15,6 +15,7 @@ type Object struct {
 	Revision int64  `json:"revision"`
 }
 type Source struct {
+	MemberRevision  int64  `json:"memberRevision"`
 	GroupID         string `json:"groupId"`
 	Permission      string `json:"permission"`
 	Version         int64  `json:"version"`

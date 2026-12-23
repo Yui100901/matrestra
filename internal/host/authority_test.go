@@ -90,13 +90,20 @@ func TestR6ObjectGrantsRecheckedAtExecution(t *testing.T) {
 	h.runJob(t, op.ID, "failed")
 	h.bind(t, m, r, scopeA)
 	op = deploy()
+	h.now = h.now.Add(time.Millisecond)
+	afterEnable := deploy()
 	if err := h.s.UpdateMember(h.admin, api.UpdateMember{ID: m.ID, Revision: m.Revision, Enabled: false}); err != nil {
 		t.Fatal(err)
 	}
 	h.runJob(t, op.ID, "failed")
+	if err := h.s.UpdateMember(h.admin, api.UpdateMember{ID: m.ID, Revision: m.Revision + 1, Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	// Re-enabling a member does not revive previously scheduled work.
+	h.runJob(t, afterEnable.ID, "failed")
 	h.effectCount(t, "notes.deploy", 1)
 	var n int
-	if err := h.db.Read().QueryRow("SELECT count(*) FROM audit_records WHERE action='job.reject' AND outcome='denied'").Scan(&n); err != nil || n != 4 {
+	if err := h.db.Read().QueryRow("SELECT count(*) FROM audit_records WHERE action='job.reject' AND outcome='denied'").Scan(&n); err != nil || n != 5 {
 		t.Fatal("missing denial evidence", n, err)
 	}
 }

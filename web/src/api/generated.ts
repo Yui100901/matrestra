@@ -153,6 +153,7 @@ export interface Scope {
   object: string;
 }
 export interface Source {
+  memberRevision: number;
   groupId: string;
   permission: string;
   version: number;

@@ -14,7 +14,8 @@
       "002_grants.sql",
       "003_delegation.sql",
       "004_sources.sql",
-      "005_groups.sql"
+      "005_groups.sql",
+      "006_membership_fence.sql"
     ]
   },
   {
