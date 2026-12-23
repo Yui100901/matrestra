@@ -25,14 +25,17 @@ const (
 type Code string
 
 const (
-	OK          Code = "ok"
-	Invalid     Code = "invalid_message"
-	Denied      Code = "authentication_denied"
-	Expired     Code = "message_expired"
-	Replayed    Code = "already_consumed"
-	Unavailable Code = "unavailable"
-	Unsupported Code = "unsupported_operation"
-	TooLarge    Code = "message_too_large"
+	OK             Code = "ok"
+	Invalid        Code = "invalid_message"
+	Denied         Code = "authentication_denied"
+	Expired        Code = "message_expired"
+	Replayed       Code = "already_consumed"
+	Unavailable    Code = "unavailable"
+	Unsupported    Code = "unsupported_operation"
+	TooLarge       Code = "message_too_large"
+	BusinessDenied Code = "business_denied"
+	Conflict       Code = "request_conflict"
+	BindingQuota   Code = "binding_quota"
 )
 
 var ErrInvalid = errors.New("invalid device message")
@@ -53,9 +56,10 @@ type Request struct {
 }
 
 type Enrollment struct {
-	Space  string `json:"space"`
-	TypeID string `json:"typeId"`
-	Code   string `json:"code"`
+	Space    string       `json:"space"`
+	TypeID   string       `json:"typeId"`
+	Code     string       `json:"code"`
+	Software *SoftwareRef `json:"software,omitempty"`
 }
 
 type Challenge struct {
@@ -94,7 +98,7 @@ func (r Response) Valid() bool {
 			(r.State == "active" || r.State == "pending") &&
 			(r.Session == "" && r.IdleUntil == 0 || identifier.MatchString(r.Session) && r.IdleUntil > r.ServerTime &&
 				r.IdleUntil <= r.ServerTime+SessionIdle.Milliseconds())
-	case Invalid, Denied, Expired, Replayed, Unavailable, Unsupported, TooLarge:
+	case Invalid, Denied, Expired, Replayed, Unavailable, Unsupported, TooLarge, BusinessDenied, Conflict, BindingQuota:
 		return r.DeviceID == "" && r.State == "" && r.KeyVersion == 0 && r.Generation == 0 && r.Session == "" && r.IdleUntil == 0 && len(r.Body) == 0
 	default:
 		return false
