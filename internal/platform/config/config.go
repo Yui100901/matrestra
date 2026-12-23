@@ -1,0 +1,77 @@
+package config
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+type Config struct {
+	Listen string `json:"listen"`
+	Data   string `json:"data"`
+}
+
+// Load resolves defaults < JSON < environment < command line. Unknown flags
+// and parsing errors are intentionally not echoed (they may contain secrets).
+func Load(args []string, lookup func(string) (string, bool)) (Config, error) {
+	c := Config{Listen: "127.0.0.1:7331"}
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	seen := map[string]bool{}
+	values := map[string]string{}
+	for _, name := range []string{"config", "listen", "data"} {
+		fs.Func(name, "", func(value string) error {
+			if seen[name] || strings.TrimSpace(value) == "" {
+				return errors.New("duplicate or empty flag")
+			}
+			values[name] = value
+			seen[name] = true
+			return nil
+		})
+	}
+	if fs.Parse(args) != nil || fs.NArg() != 0 {
+		return Config{}, errors.New("invalid or duplicate option")
+	}
+	if path := values["config"]; path != "" {
+		f, err := os.Open(path)
+		if err != nil {
+			return Config{}, errors.New("cannot open configuration")
+		}
+		defer f.Close()
+		dec := json.NewDecoder(io.LimitReader(f, 65537))
+		dec.DisallowUnknownFields()
+		info, err := f.Stat()
+		if err != nil || !info.Mode().IsRegular() || info.Size() > 65536 || dec.Decode(&c) != nil || dec.Decode(new(any)) != io.EOF {
+			return Config{}, errors.New("invalid configuration file")
+		}
+	}
+	for name, p := range map[string]*string{"data": &c.Data, "listen": &c.Listen} {
+		if value, ok := lookup("MATRESTRA_" + strings.ToUpper(name)); ok {
+			*p = value
+		}
+		if seen[name] {
+			*p = values[name]
+		}
+		if strings.TrimSpace(*p) == "" {
+			return Config{}, fmt.Errorf("%s is required", name)
+		}
+	}
+	host, port, err := net.SplitHostPort(c.Listen)
+	n, errPort := strconv.ParseUint(port, 10, 16)
+	if err != nil || errPort != nil || n == 0 || net.ParseIP(host) == nil {
+		return Config{}, errors.New("listen must be an IP address and nonzero port")
+	}
+	data, err := filepath.Abs(c.Data)
+	if err != nil || data == filepath.Dir(data) {
+		return Config{}, errors.New("invalid data directory")
+	}
+	c.Data = data
+	return c, nil
+}

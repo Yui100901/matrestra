@@ -1,0 +1,90 @@
+// Package host is the composition root. Business adapters are assembled here.
+package host
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+	"os"
+	"sync/atomic"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/iam"
+	"github.com/Yui100901/matrestra/internal/platform"
+	"github.com/Yui100901/matrestra/internal/platform/config"
+	"github.com/Yui100901/matrestra/internal/platform/httpx"
+	"github.com/Yui100901/matrestra/internal/platform/module"
+)
+
+func Definitions() ([]module.Definition, error) {
+	defs := []module.Definition{}
+	for _, raw := range [][]byte{platform.Manifest, iam.Manifest} {
+		def, err := module.Parse(raw)
+		if err != nil {
+			return nil, err
+		}
+		defs = append(defs, def)
+	}
+	return module.Resolve(defs)
+}
+
+func router(ready func() bool) *chi.Mux {
+	r := chi.NewRouter()
+	r.Use(httpx.Secure)
+	r.NotFound(func(w http.ResponseWriter, _ *http.Request) { httpx.Fail(w, 404, "not_found") })
+	r.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) { httpx.Fail(w, 405, "method_not_allowed") })
+	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { httpx.JSON(w, 200, api.Health{Status: "ok"}) })
+	r.Get("/readyz", func(w http.ResponseWriter, _ *http.Request) {
+		if !ready() {
+			httpx.Fail(w, 503, "unavailable")
+			return
+		}
+		httpx.JSON(w, 200, api.Health{Status: "ready"})
+	})
+	return r
+}
+
+func Serve(ctx context.Context, c config.Config) error {
+	if _, err := Definitions(); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(c.Data, 0700); err != nil {
+		return errors.New("data directory unavailable")
+	}
+	var stopping atomic.Bool
+	r := router(func() bool { return !stopping.Load() })
+	ln, err := net.Listen("tcp", c.Listen)
+	if err != nil {
+		return errors.New("HTTP listener unavailable")
+	}
+	return run(ctx, ln, r, func() { stopping.Store(true) })
+}
+
+func run(ctx context.Context, ln net.Listener, h http.Handler, drain func()) error {
+	s := http.Server{
+		Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 20 * time.Second,
+		WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 << 10,
+	}
+	done := make(chan error, 1)
+	go func() { done <- s.Serve(ln) }()
+	select {
+	case <-ctx.Done():
+	case <-done:
+		return errors.New("HTTP serving stopped unexpectedly")
+	}
+	drain()
+	shutdown, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := s.Shutdown(shutdown); err != nil {
+		_ = s.Close()
+		return errors.New("HTTP shutdown deadline exceeded")
+	}
+	if err := <-done; !errors.Is(err, http.ErrServerClosed) {
+		return errors.New("HTTP shutdown failed")
+	}
+	return nil
+}
