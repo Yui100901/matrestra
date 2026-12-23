@@ -75,6 +75,18 @@ func (b *Bus) gate(ctx context.Context, tx *sql.Tx, module string) error {
 	return nil
 }
 
+// Require is the in-transaction admission check for requests which have
+// no human session (devices, internal dispatchers and timed work).
+func (b *Bus) Require(ctx context.Context, tx *sql.Tx, id string) error {
+	if b.Gate == nil {
+		return ErrUnavailable
+	}
+	if err := b.running(ctx, tx); err != nil {
+		return err
+	}
+	return b.Gate(ctx, tx, id)
+}
+
 func (b *Bus) Audit(ctx context.Context, tx *sql.Tx, t Trace, action, outcome string) error {
 	if !valid(t.Space, t.Actor, t.Subject, t.Target, t.Cause, action) {
 		return ErrInvalid
