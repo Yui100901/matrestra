@@ -212,6 +212,7 @@ export interface Resource {
   kind: string;
   owner: string;
   retired: boolean;
+  historical: boolean;
 }
 export interface CatalogPage {
   items: Array<Resource>;

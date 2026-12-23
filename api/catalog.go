@@ -4,10 +4,11 @@ package api
 // credential references and raw capability payloads stay with their owner.
 type Resource struct {
 	Object
-	Name    string `json:"name"`
-	Kind    string `json:"kind"`
-	Owner   string `json:"owner"`
-	Retired bool   `json:"retired"`
+	Name       string `json:"name"`
+	Kind       string `json:"kind"`
+	Owner      string `json:"owner"`
+	Retired    bool   `json:"retired"`
+	Historical bool   `json:"historical"`
 }
 type CatalogQuery struct {
 	Keyword        string `json:"keyword"`

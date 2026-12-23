@@ -81,6 +81,21 @@ func (db *DB) plan(ctx context.Context, schemas []Schema, exact bool) ([]*goose.
 		}
 		all[s.Definition.ID] = list
 	}
+	// A retained schema cannot fulfill a runtime dependency. Validate the
+	// installed selection independently before considering offline records.
+	if _, err := module.Resolve(defs); err != nil {
+		return nil, err
+	}
+	retained, err := db.archives(ctx, all)
+	if err != nil {
+		return nil, err
+	}
+	for id, record := range retained {
+		defs = append(defs, record.Definition)
+		for i, digest := range record.Checksums {
+			all[id] = append(all[id], step{version: int64(i + 1), owner: id, dependencies: strings.Join(record.Definition.Requires, ","), checksum: digest})
+		}
+	}
 	ordered, err := module.Resolve(defs)
 	if err != nil {
 		return nil, err
@@ -105,10 +120,11 @@ func (db *DB) plan(ctx context.Context, schemas []Schema, exact bool) ([]*goose.
 	for _, def := range ordered {
 		list := all[def.ID]
 		count := applied[def.ID]
-		if exact && count != int64(len(list)) {
+		_, offline := retained[def.ID]
+		if (exact || offline) && count != int64(len(list)) {
 			return nil, ErrMigration
 		}
-		if exact {
+		if exact || offline {
 			for _, table := range def.Tables {
 				var present int
 				if err := db.writer.QueryRowContext(ctx, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", table).Scan(&present); err != nil {
@@ -152,7 +168,9 @@ func (db *DB) plan(ctx context.Context, schemas []Schema, exact bool) ([]*goose.
 		if err != nil || current != count {
 			return nil, ErrMigration
 		}
-		providers = append(providers, provider)
+		if !offline {
+			providers = append(providers, provider)
+		}
 	}
 	return providers, nil
 }

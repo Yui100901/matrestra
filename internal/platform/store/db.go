@@ -40,11 +40,12 @@ var (
 var bootstrap string
 
 type DB struct {
-	writer *sql.DB
-	reader *sql.DB
-	dir    string
-	failed atomic.Uint64
-	lock   *flock.Flock
+	writer     *sql.DB
+	reader     *sql.DB
+	dir        string
+	archiveKey []byte
+	failed     atomic.Uint64
+	lock       *flock.Flock
 }
 
 type Stats struct {
@@ -130,6 +131,11 @@ func Open(ctx context.Context, dir string, key []byte) (*DB, error) {
 	db := &DB{writer: writer, reader: reader, dir: dir, lock: lock}
 	opened = true
 	if err := db.initialize(ctx, key); err != nil {
+		db.Close()
+		return nil, err
+	}
+	db.archiveKey, err = db.Subkey(ctx, key, "module-archives")
+	if err != nil {
 		db.Close()
 		return nil, err
 	}

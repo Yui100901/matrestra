@@ -9,6 +9,8 @@ import (
 // Bundle holds only the resources linked into this executable. The host
 // installs an implementation through this seam, never via dynamic imports.
 type Bundle struct {
+	// Retainable permits offline removal of the implementation after draining.
+	Retainable bool
 	Manifest   []byte
 	Migrations fs.FS
 	Page       []byte
