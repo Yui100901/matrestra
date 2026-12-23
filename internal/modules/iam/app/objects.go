@@ -10,7 +10,7 @@ import (
 )
 
 func (s *Service) registerObjects(id string, p module.ObjectProvider) error {
-	if _, ok := s.objects[id]; ok || p.List == nil || p.Apply == nil {
+	if _, ok := s.objects[id]; ok || p.List == nil {
 		return ErrInvalid
 	}
 	// A module cannot register a route under a weaker point, a point of
@@ -19,7 +19,17 @@ func (s *Service) registerObjects(id string, p module.ObjectProvider) error {
 		permission, ok := s.catalog.byID[point]
 		return ok && owner(point) == id && permission.Scope == "object" && permission.Policy == policy
 	}
-	if !valid(p.Read, "ordinary") || !valid(p.Deploy, "test") || !valid(p.Operate, "licensed") {
+	if !valid(p.Read, "ordinary") {
+		return ErrInvalid
+	}
+	if p.ScopeOnly {
+		if p.Apply != nil || p.Deploy != "" || p.Operate != "" || p.Reviews != nil {
+			return ErrInvalid
+		}
+		s.objects[id] = p
+		return nil
+	}
+	if p.Apply == nil || !valid(p.Deploy, "test") || !valid(p.Operate, "licensed") {
 		return ErrInvalid
 	}
 	if v := p.Reviews; v != nil {
@@ -31,7 +41,14 @@ func (s *Service) registerObjects(id string, p module.ObjectProvider) error {
 	return nil
 }
 
-func (s *Service) HasObjects() bool { return len(s.objects) != 0 }
+func (s *Service) HasObjects() bool {
+	for _, p := range s.objects {
+		if !p.ScopeOnly {
+			return true
+		}
+	}
+	return false
+}
 
 // grantsForObject obtains candidates in a single transaction, never cached
 // between calls. Each row is one permission at one revision of one binding.
@@ -141,7 +158,7 @@ func allowsTarget(policy string, p module.ObjectProvider, t module.Target) bool 
 func (s *Service) target(ctx context.Context, tx *sql.Tx, a identity, ref api.ObjectRef, point string) (module.Target, []api.Source, error) {
 	var zero module.Target
 	p, ok := s.objects[ref.Module]
-	if !ok || owner(point) != ref.Module {
+	if !ok || p.ScopeOnly || owner(point) != ref.Module {
 		return zero, nil, ErrDenied
 	}
 	grants, err := s.grantsForObject(ctx, tx, a, point)
@@ -171,7 +188,7 @@ func (s *Service) visible(ctx context.Context, in api.ObjectQuery, action string
 	out := []api.VisibleObject{}
 	err := s.run(ctx, action, "", func(ctx context.Context, tx *sql.Tx, a identity) error {
 		p, ok := s.objects[in.Module]
-		if !ok {
+		if !ok || p.ScopeOnly {
 			return ErrDenied
 		}
 		grants, err := s.grantsForObject(ctx, tx, a, p.Read)

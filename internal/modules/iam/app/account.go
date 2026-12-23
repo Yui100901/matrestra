@@ -11,7 +11,7 @@ import (
 func (s *Service) Me(ctx context.Context) (api.Account, error) {
 	var out api.Account
 	err := s.run(ctx, "account.read", "", func(ctx context.Context, tx *sql.Tx, a identity) error {
-		out = api.Account{Member: a.member, Space: a.space, MustChange: a.mustChange, ExpiresAt: a.expiry, Revision: a.revision, Spaces: []api.Space{}, Permissions: []string{}}
+		out = api.Account{Scoped: []string{}, Member: a.member, Space: a.space, MustChange: a.mustChange, ExpiresAt: a.expiry, Revision: a.revision, Spaces: []api.Space{}, Permissions: []string{}}
 		if a.mustChange {
 			return nil
 		}
@@ -20,6 +20,18 @@ func (s *Service) Me(ctx context.Context) (api.Account, error) {
 			return err
 		}
 		out.Permissions = permissions
+		// Navigation hints for object-only duties. Never interpret these as
+		// whole-space rights, and never replace a concrete target check.
+		for _, id := range s.catalog.ids {
+			if s.catalog.byID[id].Scope != "object" || !s.objects[owner(id)].ScopeOnly {
+				continue
+			}
+			if _, err := s.grantsForObject(ctx, tx, a, id); err == nil {
+				out.Scoped = append(out.Scoped, id)
+			} else if !errors.Is(err, ErrDenied) {
+				return err
+			}
+		}
 		rows, err := tx.QueryContext(ctx, `SELECT z.id,z.slug,z.name FROM spaces z JOIN memberships m ON m.space_id=z.id
     WHERE m.principal_id=? AND m.enabled=1 ORDER BY z.slug`, a.principal)
 		if err != nil {

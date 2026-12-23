@@ -95,7 +95,10 @@ func (s *Service) Deploy(ctx context.Context, in api.ObjectRef) (api.Operation, 
 }
 
 func (s *Service) RegisterObjectJobs(w *work.Worker) {
-	for id := range s.objects {
+	for id, provider := range s.objects {
+		if provider.ScopeOnly {
+			continue
+		}
 		w.Handlers[work.Route{Module: id, Name: deployJob}] = func(_ context.Context, j work.Job) (work.Command, error) {
 			return func(ctx context.Context, tx *sql.Tx) error {
 				err := s.applyJob(ctx, tx, j)

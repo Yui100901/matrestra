@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/iam/domain"
 	"github.com/Yui100901/matrestra/internal/platform/module"
 )
 
@@ -16,14 +17,46 @@ import (
 // interval, including when multiple dimensions are selected.
 func (s *Service) grantTargets(ctx context.Context, tx *sql.Tx, a identity) ([]api.PermissionTarget, error) {
 	out := []api.PermissionTarget{}
+	// Load a consistent set of delegation envelopes once. Do not query
+	// SQLite again per resource and permission while holding the writer.
 	now := s.bus.Now().UnixMilli()
+	rows, err := tx.QueryContext(ctx, `SELECT l.permission,l.capability_version,l.project,l.environment,l.node,l.object_id
+ FROM delegation_limits l LEFT JOIN role_bindings b ON b.id=l.admin_binding
+ WHERE l.space_id=? AND l.member_id=? AND l.revoked_at IS NULL
+ AND (l.admin_binding IS NULL OR (b.member_id=l.member_id AND b.revoked_at IS NULL))
+ AND l.starts_at<=? AND (l.ends_at=0 OR l.ends_at>?)`, a.space.ID, a.member.ID, now, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	limits := map[string]map[api.Scope]bool{}
+	for rows.Next() {
+		var id string
+		var version int64
+		var sc api.Scope
+		if err := rows.Scan(&id, &version, &sc.Project, &sc.Environment, &sc.Node, &sc.Object); err != nil {
+			return nil, err
+		}
+		point := s.catalog.byID[id]
+		if point.Scope != "object" || point.Version != version {
+			continue
+		}
+		mod := owner(id)
+		if limits[mod] == nil {
+			limits[mod] = map[api.Scope]bool{}
+		}
+		limits[mod][sc] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	for _, id := range slices.Sorted(maps.Keys(s.objects)) {
 		p := s.objects[id]
 		on, err := s.enabled(ctx, tx, p.Read)
 		if err != nil {
 			return nil, err
 		}
-		if !on {
+		if !on || len(limits[id]) == 0 {
 			continue
 		}
 		list, err := resolveObjects(ctx, tx, p, a.space.ID)
@@ -31,16 +64,9 @@ func (s *Service) grantTargets(ctx context.Context, tx *sql.Tx, a identity) ([]a
 			return nil, err
 		}
 		for _, t := range list {
-			for _, point := range s.catalog.ids {
-				if owner(point) != id || s.catalog.byID[point].Scope != "object" {
+			for limit := range limits[id] {
+				if !domain.Covers(limit, t.Scope) {
 					continue
-				}
-				err := s.within(ctx, tx, a, point, &t.Scope, now, now+1)
-				if errors.Is(err, ErrDenied) {
-					continue
-				}
-				if err != nil {
-					return nil, err
 				}
 				out = append(out, api.PermissionTarget{Module: id, Object: t.Object})
 				break

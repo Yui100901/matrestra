@@ -13,7 +13,6 @@ import (
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/iam/domain"
 	"github.com/Yui100901/matrestra/internal/platform/access"
-	"github.com/Yui100901/matrestra/internal/platform/module"
 )
 
 var _ access.Authority = (*Service)(nil)
@@ -36,20 +35,39 @@ func (s *Service) Run(ctx context.Context, action, permission string, do access.
 
 // The owning service resolves concrete object scope. Only ordinary resource
 // permissions are eligible; approvals and licensed actions have their own gates.
-func (s *Service) Demand(ctx context.Context, tx *sql.Tx, point string, target api.Scope) error {
+func (s *Service) ScopeFilter(ctx context.Context, tx *sql.Tx, point string) (access.Filter, error) {
 	a, err := s.current(ctx, tx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	p := s.catalog.byID[point]
-	if !domain.Valid(target, false) || p.Policy != "ordinary" || p.Scope != "object" {
-		return ErrDenied
+	if p.Policy != "ordinary" || p.Scope != "object" {
+		return nil, ErrDenied
 	}
 	grants, err := s.grantsForObject(ctx, tx, a, point)
 	if err != nil {
+		return nil, err
+	}
+	return func(sc api.Scope) bool {
+		if !domain.Valid(sc, false) {
+			return false
+		}
+		now := s.bus.Now().UnixMilli()
+		for _, g := range grants {
+			if domain.Active(now, g.StartsAt, g.EndsAt) && domain.Covers(g.Scope, sc) {
+				return true
+			}
+		}
+		return false
+	}, nil
+}
+
+func (s *Service) Demand(ctx context.Context, tx *sql.Tx, point string, target api.Scope) error {
+	allow, err := s.ScopeFilter(ctx, tx, point)
+	if err != nil {
 		return err
 	}
-	if len(s.match(grants, module.Target{Object: api.Object{Scope: target}})) == 0 {
+	if !allow(target) {
 		return ErrDenied
 	}
 	return nil
