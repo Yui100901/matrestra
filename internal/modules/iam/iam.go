@@ -2,11 +2,14 @@
 package iam
 
 import (
-	_ "embed"
+	"embed"
 	"github.com/Yui100901/matrestra/internal/platform/module"
 )
 
 //go:embed manifest.json
 var Manifest []byte
 
-var Bundle = module.Bundle{Manifest: Manifest}
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+var Bundle = module.Bundle{Manifest: Manifest, Migrations: migrations}

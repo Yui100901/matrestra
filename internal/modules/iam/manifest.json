@@ -2,5 +2,6 @@
   "id": "iam",
   "requires": ["platform"],
   "provides": ["identity", "authorize"],
-  "tables": []
+  "tables": ["iam_setup", "spaces", "principals", "memberships", "sessions", "sign_in_limits",
+    "roles", "role_versions", "role_permissions", "role_bindings", "binding_scopes"]
 }
