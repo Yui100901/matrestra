@@ -49,6 +49,13 @@ func unique(d *json.Decoder, depth int) bool {
 		for d.More() {
 			key, err := d.Token()
 			k, ok := key.(string)
+			// Protocol field names are ASCII. Unicode case folds must not
+			// introduce an alias for a trusted member during struct decoding.
+			for _, r := range k {
+				if r > 127 {
+					return false
+				}
+			}
 			k = strings.ToLower(k)
 			if err != nil || !ok || seen[k] || !unique(d, depth+1) {
 				return false

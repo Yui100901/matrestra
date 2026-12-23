@@ -74,11 +74,13 @@ func (c *Client) call(ctx context.Context, kid, op string, body any, generation 
 		return device.Response{}, err
 	}
 	defer clear(packet)
-	res, err := c.send(ctx, packet)
+	ctx, cancel := context.WithTimeout(ctx, device.RequestTimeout)
+	defer cancel()
+	res, err := c.send(context.WithValue(ctx, responseLimit{}, device.Limit(op)), packet)
 	if err != nil {
 		return device.Response{}, err
 	}
-	if res.Version != device.Version || res.ID == "" || res.Correlation != "" && res.Correlation != q.ID {
+	if !res.Valid() || res.Correlation != "" && res.Correlation != q.ID {
 		return device.Response{}, device.ErrInvalid
 	}
 	if res.Code != device.OK {
@@ -87,7 +89,7 @@ func (c *Client) call(ctx context.Context, kid, op string, body any, generation 
 		}
 		return device.Response{}, Rejection{res.Code}
 	}
-	if res.Correlation != q.ID || res.DeviceID == "" || res.KeyVersion != q.KeyVersion || res.Generation < 1 ||
+	if res.Correlation != q.ID || res.KeyVersion != q.KeyVersion ||
 		c.identity.ID != "" && res.DeviceID != c.identity.ID {
 		return device.Response{}, device.ErrInvalid
 	}
@@ -105,7 +107,7 @@ func (c *Client) Enroll(ctx context.Context, input device.Enrollment) (string, e
 	if err != nil {
 		return "", err
 	}
-	if r.State != "pending" && r.State != "active" {
+	if r.Session != "" || len(r.Body) != 0 {
 		return "", device.ErrInvalid
 	}
 	c.clear()
@@ -128,14 +130,14 @@ func (c *Client) Connect(ctx context.Context) error {
 		return err
 	}
 	var challenge device.Challenge
-	if device.Decode(probe.Body, &challenge) != nil || challenge.Nonce == "" || challenge.ExpiresAt <= c.now().UnixMilli() {
+	if probe.Session != "" || probe.State != "active" || device.Decode(probe.Body, &challenge) != nil || challenge.Nonce == "" || challenge.ExpiresAt <= c.now().UnixMilli() {
 		return device.ErrInvalid
 	}
 	res, err := c.call(ctx, kid, "connect", device.Connect{Nonce: challenge.Nonce}, probe.Generation, "")
 	if err != nil {
 		return err
 	}
-	if res.Generation != probe.Generation+1 || res.Session == "" || res.IdleUntil <= c.now().UnixMilli() {
+	if res.State != "active" || len(res.Body) != 0 || res.Generation != probe.Generation+1 || res.Session == "" || res.IdleUntil <= c.now().UnixMilli() {
 		return device.ErrInvalid
 	}
 	c.generation, c.session, c.idleUntil = res.Generation, res.Session, res.IdleUntil
@@ -168,6 +170,9 @@ func (c *Client) invoke(ctx context.Context, op string, in, out any) error {
 	res, err := c.call(ctx, "device."+c.identity.ID, op, in, c.generation, c.session)
 	if err != nil {
 		return err
+	}
+	if res.State != "active" {
+		return device.ErrInvalid
 	}
 	if op == "disconnect" {
 		if res.Session != "" || res.Generation <= c.generation {
