@@ -18,7 +18,8 @@
   {
     "id": "notes",
     "migrations": [
-      "001_notes.sql"
+      "001_notes.sql",
+      "002_actions.sql"
     ],
     "page": {
       "title": "示例笔记",

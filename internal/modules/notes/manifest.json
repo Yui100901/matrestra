@@ -15,7 +15,7 @@
   ],
   "requires": ["iam"],
   "provides": ["sample_notes"],
-  "tables": ["sample_notes"],
+  "tables": ["sample_notes", "sample_actions"],
   "ports": ["http"],
   "settings": ["data"],
   "entries": [

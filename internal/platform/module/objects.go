@@ -1,0 +1,24 @@
+package module
+
+import (
+	"context"
+	"database/sql"
+
+	"github.com/Yui100901/matrestra/api"
+)
+
+// ObjectProvider is an optional, in-process contract for bounded object sets.
+// Implementations resolve trusted facts in the given space. Apply performs
+// local SQL only, in the same transaction as the final authorization check.
+type ObjectProvider struct {
+	Read, Deploy, Operate string
+	List                  func(ctx context.Context, tx *sql.Tx, space string) ([]Target, error)
+	Apply                 func(ctx context.Context, tx *sql.Tx, space, id, permission, operation string) error
+}
+
+type Target struct {
+	api.Object
+	Space          string
+	TriggerAllowed bool
+	Licensed       bool
+}
