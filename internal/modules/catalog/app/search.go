@@ -3,12 +3,14 @@ package app
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/module"
+	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
 type Service struct{ access.Runtime }
@@ -68,8 +70,29 @@ func (s *Service) page(ctx context.Context, q api.CatalogQuery, action, point st
 		if err != nil {
 			return err
 		}
+		offline := map[string]bool{}
+		var gateErr error
 		if err := walk(ctx, tx, a.Space, func(v api.Resource) {
 			if !allow(v.Scope) || v.Retired && !q.IncludeRetired || q.Kind != "" && q.Kind != v.Kind {
+				return
+			}
+			if gateErr != nil {
+				return
+			}
+			if _, checked := offline[v.Owner]; !checked {
+				if s.Bus.Gate == nil {
+					offline[v.Owner] = true
+				} else {
+					err := s.Bus.Gate(ctx, tx, v.Owner)
+					if err != nil && !errors.Is(err, work.ErrUnavailable) {
+						gateErr = err
+						return
+					}
+					offline[v.Owner] = err != nil
+				}
+			}
+			v.Historical = offline[v.Owner] || v.Retired
+			if action == "catalog.suggest" && v.Historical {
 				return
 			}
 			haystack := strings.ToLower(strings.Join([]string{v.ID, v.Name, v.Kind, v.Owner}, " "))
@@ -84,6 +107,9 @@ func (s *Service) page(ctx context.Context, q api.CatalogQuery, action, point st
 			out.Total++
 		}); err != nil {
 			return err
+		}
+		if gateErr != nil {
+			return gateErr
 		}
 		if point == "catalog.export" {
 			return s.Audit(ctx, tx, a, action, "catalog")

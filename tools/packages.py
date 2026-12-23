@@ -3,16 +3,18 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import sqlite3
 import subprocess
 import tempfile
 
 from package_access import check_access
+from retention import check_retention
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def check(package, tag, expected):
+def check(package, tag, expected, archive=None):
     env = dict(os.environ, CGO_ENABLED="0")
     flags = ["-tags", tag] if tag else []
     linked = subprocess.check_output(["go", "list", *flags, "-deps", "./cmd/matrestra"],
@@ -60,6 +62,8 @@ def check(package, tag, expected):
                 checks["approval records"] = "sample_reviews" in tables
             if any(value != present for value in checks.values()):
                 raise RuntimeError(f"{package}/{module}: {checks}")
+        if archive is not None:
+            shutil.copy2(bin_path, archive / package)
         result = check_access(bin_path, root, package)
         print(package, len(image), "bytes", expected, len(tables), "tables",
               "sha256", hashlib.sha256(image).hexdigest())
@@ -68,8 +72,11 @@ def check(package, tag, expected):
 
 if __name__ == "__main__":
     check("core", "", ["platform", "iam"])
-    check("directory", "directory", ["platform", "iam", "catalog"])
-    check("inventory", "inventory", ["platform", "iam", "catalog", "nodes"])
+    with tempfile.TemporaryDirectory(prefix="matrestra-swap-") as d:
+        saved = Path(d)
+        check("directory", "directory", ["platform", "iam", "catalog"], saved)
+        check("inventory", "inventory", ["platform", "iam", "catalog", "nodes"], saved)
+        check_retention(saved / "inventory", saved / "directory")
     check("resources", "resources", ["platform", "iam", "catalog", "nodes", "vault"])
     slim = check("notes", "lab_notes", ["platform", "iam", "notes"])
     full = check("full", "lab_full", ["platform", "iam", "notes", "reports"])

@@ -17,7 +17,7 @@ import (
 )
 
 func resource(id, name string) api.Resource {
-	return api.Resource{Object: api.Object{ID: id, Revision: 1, Scope: api.Scope{Project: "inventory", Environment: "device", Node: id, Object: id}}, Name: name, Kind: "device", Owner: "nodes"}
+	return api.Resource{Object: api.Object{ID: id, Revision: 1, Scope: api.Scope{Project: "inventory", Environment: "device", Node: id, Object: id}}, Name: name, Kind: "device", Owner: "catalog"}
 }
 
 func TestCatalogFilterBeforeSearchPageAndExport(t *testing.T) {
