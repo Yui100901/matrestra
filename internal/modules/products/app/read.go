@@ -18,9 +18,10 @@ import (
 )
 
 type Providers struct {
-	Device       func(context.Context, *sql.Tx, string, string) (identity.Record, error)
-	Resolve      func(context.Context, *sql.Tx, string, string) (api.NodeDetail, error)
-	Link, Unlink func(context.Context, *sql.Tx, catalog.Link) error
+	InvalidateInstallations func(context.Context, *sql.Tx, string, []string) error
+	Device                  func(context.Context, *sql.Tx, string, string) (identity.Record, error)
+	Resolve                 func(context.Context, *sql.Tx, string, string) (api.NodeDetail, error)
+	Link, Unlink            func(context.Context, *sql.Tx, catalog.Link) error
 }
 type Service struct {
 	access.Runtime
