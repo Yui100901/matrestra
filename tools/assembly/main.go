@@ -8,6 +8,7 @@ import (
 	"go/format"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/Yui100901/matrestra/internal/platform/module"
 )
@@ -15,6 +16,7 @@ import (
 type preset struct {
 	Name, Tag string
 	Extras    []string
+	Mounts    []string
 }
 
 func must(err error) {
@@ -23,12 +25,28 @@ func must(err error) {
 	}
 }
 func main() {
-	for _, p := range []preset{
-		{"resources", "resources && !lab_notes && !lab_full", []string{"vault"}},
-		{"core", "!lab_notes && !lab_full && !resources", nil},
-		{"notes", "lab_notes && !lab_full && !resources", []string{"notes"}},
-		{"full", "lab_full && !lab_notes && !resources", []string{"notes", "reports"}},
-	} {
+	presets := []preset{
+		{"core", "", nil, nil},
+		{"notes", "lab_notes", []string{"notes"}, nil},
+		{"full", "lab_full", []string{"notes", "reports"}, nil},
+		{"directory", "directory", []string{"catalog"}, []string{"mountCatalog"}},
+		{"resources", "resources", []string{"catalog", "vault"}, []string{"mountCatalog", "mountVault"}},
+	}
+	for _, p := range presets {
+		// A package is selected by one tag. Incompatible tag combinations fail
+		// to compile instead of silently widening a deployment.
+		var constraints []string
+		for _, other := range presets {
+			if other.Tag == "" {
+				continue
+			}
+			term := other.Tag
+			if p.Tag != term {
+				term = "!" + term
+			}
+			constraints = append(constraints, term)
+		}
+		p.Tag = strings.Join(constraints, " && ")
 		generate(p)
 	}
 }
@@ -82,6 +100,7 @@ func generate(p preset) {
 		fmt.Fprintf(&code, "%s.Bundle,", id)
 	}
 	fmt.Fprintln(&code, "}}")
+	fmt.Fprintf(&code, "var featureMounts=[]featureMount{%s}\n", strings.Join(p.Mounts, ","))
 	src, err := format.Source(code.Bytes())
 	must(err)
 	must(os.WriteFile("assembly_"+p.Name+"_gen.go", src, 0644))

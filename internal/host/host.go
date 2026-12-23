@@ -70,7 +70,7 @@ func Serve(ctx context.Context, c config.Config) error {
 		return err
 	}
 	key, err := db.Subkey(ctx, master, app.AuthenticatorKey)
-	clear(master)
+	defer clear(master)
 	if err != nil {
 		return err
 	}
@@ -92,9 +92,10 @@ func Serve(ctx context.Context, c config.Config) error {
 	var stopping atomic.Bool
 	r := router(func() bool { return !stopping.Load() && db.Read().PingContext(ctx) == nil })
 	mountIdentity(ctx, r, accounts, manager)
-	if err := mountFeatures(ctx, r, accounts, bus, c); err != nil {
+	if err := mountFeatures(ctx, r, accounts, bus, master); err != nil {
 		return err
 	}
+	clear(master)
 	if c.WebDir != "" {
 		root, err := mountConsole(r, c.WebDir)
 		if err != nil {

@@ -41,6 +41,32 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface Scope {
+  project: string;
+  environment: string;
+  node: string;
+  object: string;
+}
+export interface Resource {
+  id: string;
+  scope: Scope;
+  revision: number;
+  name: string;
+  kind: string;
+  owner: string;
+  retired: boolean;
+}
+export interface CatalogPage {
+  items: Array<Resource>;
+  total: number;
+}
+export interface CatalogQuery {
+  keyword: string;
+  kind: string;
+  includeRetired: boolean;
+  offset: number;
+  limit: number;
+}
 export interface Credential {
   id: string;
   name: string;
@@ -179,6 +205,7 @@ export interface Space {
   name: string;
 }
 export interface Account {
+  scoped: Array<string>;
   member: Member;
   space: Space;
   spaces: Array<Space>;
@@ -213,12 +240,6 @@ export interface AuditEntry {
   action: string;
   outcome: string;
   at: number;
-}
-export interface Scope {
-  project: string;
-  environment: string;
-  node: string;
-  object: string;
 }
 export interface Source {
   memberRevision: number;
@@ -463,6 +484,9 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  catalogSearch: CatalogQuery;
+  catalogSuggest: CatalogQuery;
+  catalogExport: CatalogQuery;
   vaultList: undefined;
   vaultUsers: undefined;
   vaultPreview: VaultChange;
@@ -520,6 +544,9 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  catalogSearch: CatalogPage;
+  catalogSuggest: CatalogPage;
+  catalogExport: CatalogPage;
   vaultList: Array<Credential>;
   vaultUsers: Array<Recipient>;
   vaultPreview: VaultImpact;
@@ -577,6 +604,9 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  catalogSearch: { method: "POST", path: "/api/v1/catalog/search" }, // CatalogPage
+  catalogSuggest: { method: "POST", path: "/api/v1/catalog/suggest" }, // CatalogPage
+  catalogExport: { method: "POST", path: "/api/v1/catalog/export" }, // CatalogPage
   vaultList: { method: "GET", path: "/api/v1/vault" }, // Array<Credential>
   vaultUsers: { method: "GET", path: "/api/v1/vault/recipients" }, // Array<Recipient>
   vaultPreview: { method: "POST", path: "/api/v1/vault/preview" }, // VaultImpact

@@ -33,7 +33,11 @@ type Command func(context.Context, *sql.Tx, Subject) error
 // supplied by the client. Confirmations are consumed in the effect transaction.
 type Inspect func(context.Context, *sql.Tx, Subject) (any, error)
 
+// Filter may only be used in the transaction which resolved the grants.
+type Filter func(api.Scope) bool
+
 type Authority interface {
+	ScopeFilter(context.Context, *sql.Tx, string) (Filter, error)
 	Run(ctx context.Context, action, permission string, do Command) error
 	Holders(ctx context.Context, tx *sql.Tx, point string) ([]api.Recipient, error)
 	Check(ctx context.Context, tx *sql.Tx, point string) error

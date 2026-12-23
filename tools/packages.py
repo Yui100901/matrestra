@@ -68,7 +68,8 @@ def check(package, tag, expected):
 
 if __name__ == "__main__":
     check("core", "", ["platform", "iam"])
-    check("resources", "resources", ["platform", "iam", "vault"])
+    check("directory", "directory", ["platform", "iam", "catalog"])
+    check("resources", "resources", ["platform", "iam", "catalog", "vault"])
     slim = check("notes", "lab_notes", ["platform", "iam", "notes"])
     full = check("full", "lab_full", ["platform", "iam", "notes", "reports"])
     if not slim or slim != full:

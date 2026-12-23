@@ -1,0 +1,17 @@
+//go:build directory || resources
+
+package host
+
+import (
+	"context"
+	"github.com/go-chi/chi/v5"
+
+	catalog "github.com/Yui100901/matrestra/internal/modules/catalog/app"
+	cataloghttp "github.com/Yui100901/matrestra/internal/modules/catalog/http"
+	"github.com/Yui100901/matrestra/internal/platform/access"
+)
+
+func mountCatalog(_ context.Context, r chi.Router, rt access.Runtime, _ []byte) error {
+	cataloghttp.Mount(r, &catalog.Service{Runtime: rt})
+	return nil
+}

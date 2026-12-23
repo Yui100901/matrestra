@@ -36,7 +36,7 @@ export type Context = { generation: number; client: Client; account: Account; re
 
 export default function Workspace(props: Context) {
   const { client, account, refresh } = props
-  const links = pages.filter(p => (!p.permission || account.permissions.includes(p.permission))
+  const links = pages.filter(p => (!p.permission || account.permissions.includes(p.permission) || account.scoped.includes(p.permission))
     && (p.id !== 'effective' || account.permissions.includes('iam.members'))
     && (!account.mustChange || p.id === 'security'))
   const [path, setPath] = useState(location.pathname)

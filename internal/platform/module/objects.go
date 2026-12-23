@@ -11,6 +11,9 @@ import (
 // Implementations resolve trusted facts in the given space. Apply performs
 // local SQL only, in the same transaction as the final authorization check.
 type ObjectProvider struct {
+	// ScopeOnly supplies targets to IAM for scoped grants and capability
+	// queries. Business endpoints remain exclusively with their owner.
+	ScopeOnly             bool
 	Read, Deploy, Operate string
 	Reviews               *Reviews
 	List                  func(ctx context.Context, tx *sql.Tx, space string) ([]Target, error)

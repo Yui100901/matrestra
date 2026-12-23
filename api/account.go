@@ -41,6 +41,7 @@ type Space struct {
 	Name string `json:"name"`
 }
 type Account struct {
+	Scoped      []string `json:"scoped"`
 	Member      Member   `json:"member"`
 	Space       Space    `json:"space"`
 	Spaces      []Space  `json:"spaces"`
