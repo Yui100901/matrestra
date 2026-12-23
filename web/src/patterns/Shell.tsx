@@ -26,7 +26,7 @@ export function Shell({ context, active, links, actions, children, footer, navig
   const [open, setOpen] = useState(false)
   const nav = <nav aria-label="功能导航" className={s.nav}>
     {links.map(({ id, href, icon, label }) =>
-      <a key={id} href={href} aria-current={active === id ? 'page' : undefined} onClick={event => {
+      <a key={id} aria-label={label} href={href} aria-current={active === id ? 'page' : undefined} onClick={event => {
         if (!navigate || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
         event.preventDefault()
         setOpen(false)

@@ -13,6 +13,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/platform/module"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
@@ -38,23 +39,8 @@ type Manager struct {
 	compiled  map[string]module.Bundle
 	authorize Authorize
 }
-type Status struct {
-	ID       string   `json:"id"`
-	State    string   `json:"state"`
-	Revision int64    `json:"revision"`
-	Requires []string `json:"requires"`
-	Ports    []string `json:"ports"`
-	Settings []string `json:"settings"`
-}
-type Impact struct {
-	Status
-	Enable      bool     `json:"enable"`
-	BlockedBy   []string `json:"blockedBy"`
-	Outstanding int      `json:"outstanding"`
-	Waiting     int      `json:"waiting"`
-	Token       string   `json:"token,omitempty"`
-	ExpiresAt   int64    `json:"expiresAt,omitempty"`
-}
+type Status = api.ModuleStatus
+type Impact = api.ModuleImpact
 
 func New(ctx context.Context, b *work.Bus, installed []module.Bundle, auth Authorize) (*Manager, error) {
 	m := &Manager{bus: b, compiled: map[string]module.Bundle{}, authorize: auth}
@@ -124,7 +110,7 @@ func (m *Manager) identity(ctx context.Context, tx *sql.Tx, permission, id strin
 func (m *Manager) statuses(ctx context.Context, tx *sql.Tx) (map[string]Status, error) {
 	out := map[string]Status{}
 	for _, d := range m.defs {
-		status := Status{ID: d.ID, Requires: d.Requires, Ports: d.Ports, Settings: d.Settings}
+		status := Status{ID: d.ID, Requires: append([]string{}, d.Requires...), Ports: append([]string{}, d.Ports...), Settings: append([]string{}, d.Settings...)}
 		if err := tx.QueryRowContext(ctx, "SELECT state,revision FROM module_states WHERE module=?", d.ID).Scan(&status.State, &status.Revision); err != nil {
 			return nil, err
 		}
@@ -175,7 +161,7 @@ func (m *Manager) impact(ctx context.Context, tx *sql.Tx, who Identity, id strin
 	if !ok {
 		return Impact{}, "", ErrNotInstalled
 	}
-	result := Impact{Status: status, Enable: enable, BlockedBy: []string{}}
+	result := Impact{ModuleStatus: status, Enable: enable, BlockedBy: []string{}}
 	result.Outstanding, result.Waiting, err = counts(ctx, tx, id)
 	if err != nil {
 		return result, "", err

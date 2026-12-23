@@ -14,7 +14,7 @@ export function launch() {
   return chromium.launch({ executablePath, headless: true })
 }
 
-export async function withHost(build, test, init = () => undefined) {
+export async function withHost(build, test, init = () => undefined, tags = '') {
   const root = mkdtempSync(join(tmpdir(), 'matrestra-web-'))
   const bin = process.env.MATRESTRA_BIN ? resolve(process.env.MATRESTRA_BIN) : join(root, 'matrestra')
   const env = { PATH: '', HOME: root, TMPDIR: root }
@@ -23,7 +23,7 @@ export async function withHost(build, test, init = () => undefined) {
   let child
   try {
     if (!process.env.MATRESTRA_BIN) {
-      execFileSync('go', ['build', '-trimpath', '-o', bin, './cmd/matrestra'], {
+      execFileSync('go', ['build', '-trimpath', ...(tags ? ['-tags', tags] : []), '-o', bin, './cmd/matrestra'], {
         cwd: '..', env: { ...process.env, CGO_ENABLED: '0' },
       })
     }

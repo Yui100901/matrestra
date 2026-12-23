@@ -1,0 +1,52 @@
+import { endpoints, type Requests, type Responses, type Problem } from './generated'
+
+const descriptions: Record<string, string> = {
+  invalid_input: '请检查输入内容和长度',
+  invalid_request: '请检查请求字段',
+  authentication_required: '登录已失效，请重新登录',
+  permission_denied: '当前账号无权执行此操作',
+  setup_unavailable: '引导码无效、已过期或初始化已经完成',
+  secure_transport_required: '请通过 HTTPS 安全连接访问',
+  conflict: '标识已占用或内容已被修改，请重新核对',
+  last_administrator: '须保留至少一位长期有效的管理员',
+  retry_later: '请求过于频繁，请稍后重试',
+  refresh_impact: '预检已过期或影响发生变化，请重新预览',
+}
+
+export class Failure extends Error {
+  constructor(readonly status: number, issue: Problem) {
+    super((descriptions[issue.code] ?? '请求失败，请稍后重试') + (issue.requestId ? ' · ' + issue.requestId : ''))
+  }
+}
+
+export function reason(err: unknown) {
+  return err instanceof Failure ? err.message : '连接失败，请检查网络后重试'
+}
+
+// Every request belongs to one view of one space. Aborting invalidates even
+// responses that arrived just before the old view was discarded.
+export class Client {
+  private readonly controller = new AbortController()
+  get signal() { return this.controller.signal }
+  constructor(private readonly space?: string, private readonly expire?: () => void) {}
+  dispose() { this.controller.abort() }
+
+  async call<K extends keyof Requests>(key: K, input: Requests[K], id?: string): Promise<Responses[K]> {
+    const endpoint = endpoints[key]
+    const path = endpoint.path.replace('{id}', encodeURIComponent(id ?? ''))
+    const headers = new Headers()
+    if (this.space) headers.set('X-Matrestra-Space', this.space)
+    if (input !== undefined) headers.set('Content-Type', 'application/json')
+    const response = await fetch(path, {
+      method: endpoint.method, credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+      signal: this.signal, headers, body: input === undefined ? undefined : JSON.stringify(input),
+    })
+    const result = await response.json()
+    this.signal.throwIfAborted()
+    if (!response.ok) {
+      if (response.status === 401) this.expire?.()
+      throw new Failure(response.status, result as Problem)
+    }
+    return result as Responses[K]
+  }
+}

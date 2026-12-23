@@ -44,6 +44,37 @@ export interface SampleWorkspace {
 export interface Health {
   status: string;
 }
+export interface ModuleStatus {
+  id: string;
+  state: string;
+  revision: number;
+  requires: Array<string>;
+  ports: Array<string>;
+  settings: Array<string>;
+}
+export interface ModuleImpact {
+  id: string;
+  state: string;
+  revision: number;
+  requires: Array<string>;
+  ports: Array<string>;
+  settings: Array<string>;
+  enable: boolean;
+  blockedBy: Array<string>;
+  outstanding: number;
+  waiting: number;
+  token?: string;
+  expiresAt?: number;
+}
+export interface ModulePreview {
+  enable: boolean | null;
+}
+export interface ModuleState {
+  state: string;
+}
+export interface ModuleConfirm {
+  token: string;
+}
 export interface SetupStatus {
   initialized: boolean;
   ready: boolean;
@@ -122,6 +153,9 @@ export interface UpdateMember {
 export interface Requests {
   health: undefined;
   ready: undefined;
+  modules: undefined;
+  previewModule: ModulePreview;
+  applyModule: ModuleConfirm;
   setup: undefined;
   bootstrap: Bootstrap;
   login: Login;
@@ -139,6 +173,9 @@ export interface Requests {
 export interface Responses {
   health: Health;
   ready: Health;
+  modules: Array<ModuleStatus>;
+  previewModule: ModuleImpact;
+  applyModule: ModuleState;
   setup: SetupStatus;
   bootstrap: Done;
   login: Done;
@@ -156,6 +193,9 @@ export interface Responses {
 export const endpoints = {
   health: { method: "GET", path: "/healthz" }, // Health
   ready: { method: "GET", path: "/readyz" }, // Health
+  modules: { method: "GET", path: "/api/v1/modules" }, // Array<ModuleStatus>
+  previewModule: { method: "POST", path: "/api/v1/modules/{id}/preview" }, // ModuleImpact
+  applyModule: { method: "POST", path: "/api/v1/modules/apply" }, // ModuleState
   setup: { method: "GET", path: "/api/v1/setup" }, // SetupStatus
   bootstrap: { method: "POST", path: "/api/v1/setup" }, // Done
   login: { method: "POST", path: "/api/v1/login" }, // Done

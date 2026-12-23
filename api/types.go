@@ -20,6 +20,9 @@ type Endpoint struct {
 var Endpoints = []Endpoint{
 	{"health", "GET", "/healthz", Health{}, nil},
 	{"ready", "GET", "/readyz", Health{}, nil},
+	{"modules", "GET", "/api/v1/modules", []ModuleStatus{}, nil},
+	{"previewModule", "POST", "/api/v1/modules/{id}/preview", ModuleImpact{}, ModulePreview{}},
+	{"applyModule", "POST", "/api/v1/modules/apply", ModuleState{}, ModuleConfirm{}},
 	{"setup", "GET", "/api/v1/setup", SetupStatus{}, nil},
 	{"bootstrap", "POST", "/api/v1/setup", Done{}, Bootstrap{}},
 	{"login", "POST", "/api/v1/login", Done{}, Login{}},

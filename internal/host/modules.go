@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/platform/httpx"
 	"github.com/Yui100901/matrestra/internal/platform/lifecycle"
 	"github.com/Yui100901/matrestra/internal/platform/work"
@@ -36,9 +37,7 @@ func mountModules(r chi.Router, m *lifecycle.Manager) {
 			moduleReply(w, data, err)
 		})
 		r.Post("/{id}/preview", func(w http.ResponseWriter, r *http.Request) {
-			var input struct {
-				Enable *bool `json:"enable"`
-			}
+			var input api.ModulePreview
 			if !httpx.Decode(w, r, &input) {
 				return
 			}
@@ -50,14 +49,12 @@ func mountModules(r chi.Router, m *lifecycle.Manager) {
 			moduleReply(w, data, err)
 		})
 		r.Post("/apply", func(w http.ResponseWriter, r *http.Request) {
-			var input struct {
-				Token string `json:"token"`
-			}
+			var input api.ModuleConfirm
 			if !httpx.Decode(w, r, &input) {
 				return
 			}
 			state, err := m.Apply(r.Context(), input.Token)
-			moduleReply(w, map[string]string{"state": state}, err)
+			moduleReply(w, api.ModuleState{State: state}, err)
 		})
 		r.Get("/{id}/page", func(w http.ResponseWriter, r *http.Request) {
 			data, err := m.Page(r.Context(), chi.URLParam(r, "id"))
