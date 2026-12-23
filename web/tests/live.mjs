@@ -57,3 +57,24 @@ export async function enable(admin, url, ...modules) {
     await api(admin, url, 'modules/apply', { token })
   }
 }
+
+export const whole = { project: '*', environment: '*', node: '*', object: '*' }
+
+export async function assign(admin, url, memberId, name, permissions, scope = whole) {
+  const role = await api(admin, url, 'iam/roles', { name, permissions })
+  return api(admin, url, 'iam/bindings', { memberId, roleId: role.id, roleRevision: role.revision, scopes: [scope] })
+}
+
+export async function verify(page, password) {
+  const dialog = page.getByRole('dialog')
+  await field(dialog, '当前登录密码').fill(password)
+  await button(dialog, '验证身份').click()
+  await button(dialog, '确认执行').waitFor()
+  return dialog
+}
+
+export async function apply(page, password) {
+  const dialog = await verify(page, password)
+  await button(dialog, '确认执行').click()
+  await dialog.waitFor({ state: 'hidden' })
+}
