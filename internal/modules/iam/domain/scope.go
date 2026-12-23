@@ -11,6 +11,8 @@ import (
 var stable = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,128}$`)
 var Whole = api.Scope{Project: "*", Environment: "*", Node: "*", Object: "*"}
 
+func Identifier(value string) bool { return stable.MatchString(value) }
+
 func Valid(sc api.Scope, wildcard bool) bool {
 	for _, v := range []string{sc.Project, sc.Environment, sc.Node, sc.Object} {
 		if !(wildcard && v == "*") && !stable.MatchString(v) {

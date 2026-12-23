@@ -139,6 +139,55 @@ export interface CreateSpace {
   slug: string;
   name: string;
 }
+export interface AuditEntry {
+  subject: string;
+  target: string;
+  action: string;
+  outcome: string;
+  at: number;
+}
+export interface Scope {
+  project: string;
+  environment: string;
+  node: string;
+  object: string;
+}
+export interface Source {
+  permission: string;
+  version: number;
+  bindingId: string;
+  bindingRevision: number;
+  roleId: string;
+  roleRevision: number;
+  scope: Scope;
+  startsAt: number;
+  endsAt: number;
+}
+export interface VisibleObject {
+  id: string;
+  scope: Scope;
+  revision: number;
+  sources: Array<Source>;
+}
+export interface ObjectQuery {
+  module: string;
+}
+export interface ObjectCount {
+  count: number;
+}
+export interface Object {
+  id: string;
+  scope: Scope;
+  revision: number;
+}
+export interface ObjectRef {
+  module: string;
+  id: string;
+}
+export interface Operation {
+  id: string;
+  sources: Array<Source>;
+}
 export interface AvailablePermission {
   id: string;
   label: string;
@@ -157,12 +206,6 @@ export interface Role {
   state: string;
   revision: number;
   permissions: Array<string>;
-}
-export interface Scope {
-  project: string;
-  environment: string;
-  node: string;
-  object: string;
 }
 export interface Binding {
   id: string;
@@ -255,6 +298,13 @@ export interface Requests {
   revoke: RevokeSession;
   switchSpace: SwitchSpace;
   createSpace: CreateSpace;
+  audit: undefined;
+  objects: ObjectQuery;
+  objectCount: ObjectQuery;
+  exportObjects: ObjectQuery;
+  object: ObjectRef;
+  deploy: ObjectRef;
+  operate: ObjectRef;
   authorization: undefined;
   createRole: RoleCreate;
   copyRole: RoleCopy;
@@ -283,6 +333,13 @@ export interface Responses {
   revoke: Done;
   switchSpace: Done;
   createSpace: Space;
+  audit: Array<AuditEntry>;
+  objects: Array<VisibleObject>;
+  objectCount: ObjectCount;
+  exportObjects: Array<Object>;
+  object: VisibleObject;
+  deploy: Operation;
+  operate: Operation;
   authorization: Authorization;
   createRole: Role;
   copyRole: Role;
@@ -311,6 +368,13 @@ export const endpoints = {
   revoke: { method: "POST", path: "/api/v1/me/sessions/revoke" }, // Done
   switchSpace: { method: "POST", path: "/api/v1/me/switch" }, // Done
   createSpace: { method: "POST", path: "/api/v1/spaces" }, // Space
+  audit: { method: "GET", path: "/api/v1/iam/audit" }, // Array<AuditEntry>
+  objects: { method: "POST", path: "/api/v1/objects/list" }, // Array<VisibleObject>
+  objectCount: { method: "POST", path: "/api/v1/objects/count" }, // ObjectCount
+  exportObjects: { method: "POST", path: "/api/v1/objects/export" }, // Array<Object>
+  object: { method: "POST", path: "/api/v1/objects/detail" }, // VisibleObject
+  deploy: { method: "POST", path: "/api/v1/objects/deploy" }, // Operation
+  operate: { method: "POST", path: "/api/v1/objects/operate" }, // Operation
   authorization: { method: "GET", path: "/api/v1/iam/authorization" }, // Authorization
   createRole: { method: "POST", path: "/api/v1/iam/roles" }, // Role
   copyRole: { method: "POST", path: "/api/v1/iam/roles/copy" }, // Role
