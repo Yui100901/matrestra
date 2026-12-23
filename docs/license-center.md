@@ -54,6 +54,7 @@ npm run build:license
 npm run build:complete
 npm run test:license-client
 npm run test:license-center
+npm run test:license-layout
 ```
 
 [主场景](../web/tests/license-center.mjs)按以下顺序运行，也可用 `npm run test:license-center -- license` 或 `npm run test:license-center -- complete` 单独复验。客户端是各自持有临时私钥的 Go 进程。管理页面和设备入口对接当前组合的同一实例，使用独立回环端口。[逐步核对](../web/tests/center-check.mjs)将管理 API、真实页面、空间审计和只读 SQLite 记录同客户端结果比较。
@@ -67,6 +68,8 @@ npm run test:license-center
 | 缩期至截止和到期续费 | 席位归零。新浏览器登录后直达许可，冲突保留时长。核对新修订后只续一次，重试返回回执，须再心跳 |
 | 换机、封禁、吊销 | 旧机无法重新激活。替换安装能重新核验。封禁阻止重连，吊销使绑定与租约失效 |
 | 受限运营员 | 仅授权产品可见。页面和直连 API 均不能缩期或吊销，无空间审计权限 |
+
+[真实页面矩阵](../web/tests/center-layout.mjs)另为两套组合分别创建空库、激活安装并心跳。用 Chromium 新配置分别检查 100%、125%、150% 的页面缩放，每档测试 390、568、1280、1440、1920 像素，另在 100% 下测试 320 像素。按每包 16 种配置，逐一检查详情、编辑器和复核窗。测试还覆盖键盘操作、取消后保留输入、网络加载失败、恢复读取和空产品。验证只读与取消路径没有改变许可修订。
 
 每包打印一行 `sha256`。依次为服务端程序、Go 客户端和网页摘要。网页摘要覆盖 `index.html` 与 `assets` 目录中的全部文件。按相对路径排序，把每个文件的小写 SHA-256 十六进制值、两个空格、相对路径和换行拼为 UTF-8 文本，再取 SHA-256。
 
