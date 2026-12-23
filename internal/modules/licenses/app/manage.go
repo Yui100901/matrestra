@@ -73,7 +73,7 @@ type operation struct {
 }
 
 func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c api.LicenseChange) (operation, error) {
-	o := operation{decision: decision{Change: c, bindingPlan: bindingPlan{Affected: []string{}, OverLimit: []string{}}}}
+	o := operation{decision: decision{Change: c, bindingPlan: bindingPlan{Affected: []string{}, OverLimit: []string{}, Displaced: []string{}}}}
 	if !valid(c) {
 		return o, access.ErrInvalid
 	}
@@ -130,6 +130,9 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 	}
 	o.Current = &v
 	o.next = &next
+	if err := planDisplacement(ctx, tx, a.Space, &o); err != nil {
+		return o, err
+	}
 	if err := s.planBindings(ctx, tx, a.Space, &o); err != nil {
 		return o, err
 	}
@@ -143,7 +146,7 @@ func (s *Service) Preview(ctx context.Context, c api.LicenseChange) (api.License
 		if err != nil {
 			return err
 		}
-		out = api.LicenseImpact{Affected: o.Affected, OverLimit: o.OverLimit, Current: o.Current, Next: o.next, ProductRevision: o.ProductRevision, AsOf: o.now, Repeated: o.receipt != nil}
+		out = api.LicenseImpact{Affected: o.Affected, OverLimit: o.OverLimit, Displaced: o.Displaced, Current: o.Current, Next: o.next, ProductRevision: o.ProductRevision, AsOf: o.now, Repeated: o.receipt != nil}
 		return nil
 	})
 	return out, err

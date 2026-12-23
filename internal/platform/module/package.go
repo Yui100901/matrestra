@@ -17,8 +17,10 @@ type Bundle struct {
 	Objects    *ObjectProvider
 	// BeforeResume invalidates restored authority in the reconciliation transaction.
 	BeforeResume func(context.Context, *sql.Tx) error
-	Start        func(context.Context, *sql.Tx, string, string) error
-	Settle       func(context.Context, *sql.Tx, string, string) error
+	// OnDisable drops transient authority when a module stops accepting work.
+	OnDisable func(context.Context, *sql.Tx) error
+	Start     func(context.Context, *sql.Tx, string, string) error
+	Settle    func(context.Context, *sql.Tx, string, string) error
 }
 
 type Entry struct {

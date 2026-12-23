@@ -109,15 +109,26 @@ func (s *Service) Detail(ctx context.Context, ref api.LicenseRef) (api.LicenseDe
 		if err := s.Demand(ctx, tx, "licenses.read", products.Scope(ref.ProductID)); err != nil {
 			return err
 		}
-		v, err := load(ctx, tx, a.Space, ref, s.Bus.Now().UnixMilli())
+		out.AsOf = s.Bus.Now().UnixMilli()
+		v, err := load(ctx, tx, a.Space, ref, out.AsOf)
 		if err != nil {
 			return err
 		}
 		out.License = v
-		out.Bindings, err = s.bindingView(ctx, tx, a.Space, v.ID, s.Bus.Now().UnixMilli())
+		out.Bindings, err = s.bindingView(ctx, tx, a.Space, v.ID, out.AsOf)
 		if err != nil {
 			return err
 		}
+		for _, b := range out.Bindings {
+			if b.SeatUntil > out.AsOf {
+				out.Occupied++
+			}
+		}
+		product, err := s.Product(ctx, tx, a.Space, v.ProductID)
+		if err != nil {
+			return err
+		}
+		out.GraceEnabled = product.Grace
 		out.Events = []api.LicenseEvent{}
 		rows, err := tx.QueryContext(ctx, `SELECT action,subject,revision,at,expires_at,duration_seconds FROM license_events
  WHERE space_id=? AND license_id=? ORDER BY revision DESC LIMIT 100`, a.Space, v.ID)

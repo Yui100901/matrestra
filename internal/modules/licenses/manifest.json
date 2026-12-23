@@ -5,14 +5,16 @@
     "identity"
   ],
   "provides": [
-    "license_registry"
+    "license_registry",
+    "commercial_seats"
   ],
   "tables": [
     "license_registry",
     "license_operations",
     "license_events",
     "license_bindings",
-    "license_activations"
+    "license_activations",
+    "license_leases"
   ],
   "permissions": [
     {"id":"licenses.read","label":"查看许可与绑定","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":["license_operator"],"requires":[]},

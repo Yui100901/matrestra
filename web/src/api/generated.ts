@@ -80,6 +80,10 @@ export interface LicenseBinding {
   generation: number;
   boundAt: number;
   online: boolean;
+  seatSince: number;
+  lastHeartbeat: number;
+  seatUntil: number;
+  graceUntil: number;
 }
 export interface LicenseEvent {
   action: string;
@@ -90,6 +94,9 @@ export interface LicenseEvent {
   durationSeconds: number;
 }
 export interface LicenseDetail {
+  asOf: number;
+  occupied: number;
+  graceEnabled: boolean;
   bindings: Array<LicenseBinding>;
   license: License;
   events: Array<LicenseEvent>;
@@ -101,6 +108,7 @@ export interface LicenseRef {
 export interface LicenseImpact {
   affected: Array<string>;
   overLimit: Array<string>;
+  displaced: Array<string>;
   current: License | null;
   next: License | null;
   productRevision: number;

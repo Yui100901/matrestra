@@ -76,7 +76,8 @@
     "id": "licenses",
     "migrations": [
       "001_licenses.sql",
-      "002_bindings.sql"
+      "002_bindings.sql",
+      "003_leases.sql"
     ],
     "page": {
       "title": "商业许可",
