@@ -1,7 +1,7 @@
 import { chromium } from 'playwright-core'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -44,13 +44,42 @@ export async function withZoom(zoom, test) {
   }
 }
 
-export async function withHost(build, test, init = () => undefined, tags = '') {
+async function addresses(n) {
+  const listeners = []
+  try {
+    for (let i = 0; i < n; i++) {
+      const server = createServer()
+      server.listen(0, '127.0.0.1')
+      await once(server, 'listening')
+      listeners.push(server)
+    }
+    return listeners.map(s => '127.0.0.1:' + s.address().port)
+  } finally {
+    await Promise.all(listeners.map(s => new Promise(resolve => s.close(resolve))))
+  }
+}
+
+function certificate(root) {
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'ed25519', '-nodes', '-days', '1', '-subj', '/CN=localhost',
+    '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', 'server.key', '-out', 'server.pem'], { cwd: root, stdio: 'pipe' })
+  chmodSync(join(root, 'server.key'), 0o600)
+  return readFileSync(join(root, 'server.pem'))
+}
+
+export async function withHost(build, test, init = () => undefined, tags = '', { devices = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'matrestra-web-'))
   const bin = process.env.MATRESTRA_BIN ? resolve(process.env.MATRESTRA_BIN) : join(root, 'matrestra')
   const env = { PATH: '', HOME: root, TMPDIR: root }
   const options = ['--data', 'db', '--key-file', 'key']
   const run = (...args) => execFileSync(bin, args, { cwd: root, env, encoding: 'utf8' }).trim()
   let child
+  async function stop() {
+    if (!child || child.exitCode !== null || child.signalCode !== null) return
+    const stopped = once(child, 'exit')
+    child.kill('SIGTERM')
+    const [code] = await stopped
+    if (code !== 0) throw new Error('Host did not exit cleanly')
+  }
   try {
     if (!process.env.MATRESTRA_BIN) {
       execFileSync('go', ['build', '-trimpath', ...(tags ? ['-tags', tags] : []), '-o', bin, './cmd/matrestra'], {
@@ -59,29 +88,28 @@ export async function withHost(build, test, init = () => undefined, tags = '') {
     }
     run('keygen', 'key')
     const setup = init((...args) => run(...args, ...options))
-    const listener = createServer()
-    listener.listen(0, '127.0.0.1')
-    await once(listener, 'listening')
-    const address = '127.0.0.1:' + listener.address().port
-    listener.close()
-    await once(listener, 'close')
+    const [address, device] = await addresses(devices ? 2 : 1)
     const url = 'http://' + address
-    child = spawn(bin, ['serve', ...options, '--listen', address, '--web-dir', resolve(build)], {
-      cwd: root, env, stdio: ['ignore', 'ignore', 'inherit'],
-    })
-    for (let i = 0; i < 200; i++) {
-      if (child.exitCode !== null) throw new Error('Host stopped during startup')
-      const response = await fetch(url + '/readyz').catch(() => null)
-      if (response?.ok) return await test(url, setup)
-      await delay(50)
+    const ca = devices ? certificate(root) : undefined
+    const gateway = devices ? ['--device-listen', device, '--device-cert', 'server.pem', '--device-key', 'server.key'] : []
+    async function start() {
+      const web = build ? ['--web-dir', resolve(build)] : []
+      child = spawn(bin, ['serve', ...options, '--listen', address, ...web, ...gateway], {
+        cwd: root, env, stdio: ['ignore', 'ignore', 'inherit'],
+      })
+      for (let i = 0; i < 200; i++) {
+        if (child.exitCode !== null || child.signalCode !== null) throw new Error('Host stopped during startup')
+        const response = await fetch(url + '/readyz').catch(() => null)
+        if (response?.ok) return
+        await delay(50)
+      }
+      throw new Error('Host did not become ready')
     }
-    throw new Error('Host did not become ready')
+    await start()
+    const runtime = { root, bin, ca, origin: devices ? 'https://' + device : undefined,
+      restart: async () => { await stop(); await start() } }
+    return await test(url, setup, runtime)
   } finally {
-    if (child && child.exitCode === null) {
-      const stopped = once(child, 'exit')
-      child.kill('SIGTERM')
-      await stopped
-    }
-    rmSync(root, { recursive: true, force: true })
+    try { await stop() } finally { rmSync(root, { recursive: true, force: true }) }
   }
 }
