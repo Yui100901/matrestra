@@ -1,0 +1,10 @@
+version: '2'
+sql:
+  - engine: sqlite
+    schema: internal/platform/store/bootstrap.sql
+    queries: internal/platform/store/queries.sql
+    gen:
+      go:
+        package: dbgen
+        out: internal/platform/store/dbgen
+        emit_empty_slices: true
