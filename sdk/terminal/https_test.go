@@ -71,8 +71,8 @@ func TestDedicatedDeviceHTTPS(t *testing.T) {
 	}
 	url, roots = tlsTest(t, func(http.ResponseWriter, *http.Request) { t.Error("TLS downgrade") }, tls.VersionTLS12)
 	send, _ = NewHTTPS(url, roots)
-	if _, err := send(t.Context(), packet); err == nil {
-		t.Fatal("legacy TLS")
+	if _, err := send(t.Context(), packet); !errors.Is(err, device.ErrInvalid) {
+		t.Fatal("legacy TLS must not enable offline use", err)
 	}
 }
 
