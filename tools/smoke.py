@@ -48,6 +48,15 @@ def smoke(executable):
             if process.poll() is None:
                 process.kill()
                 process.wait()
+        backup = [executable, "backup"]
+        for action in ("create", "verify", "restore"):
+            target = "restored" if action == "restore" else "db"
+            subprocess.run([*backup, action, "snap", "--data", target, "--key-file", "master"],
+                           cwd=temp, env=env, timeout=20, check=True)
+        frozen = subprocess.run([*cmd, "--data", "restored", "--key-file", "master"],
+                                cwd=temp, env=env, timeout=10, capture_output=True)
+        if not frozen.returncode or b"reconciliation required" not in frozen.stderr:
+            raise RuntimeError("restored database did not fail closed")
     print("Isolated startup, readiness and SIGTERM passed")
 
 
