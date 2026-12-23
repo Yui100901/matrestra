@@ -19,4 +19,4 @@ GOOS=windows GOARCH=amd64 go build -trimpath -o "$tmp/matrestra.exe" ./cmd/matre
 if [[ "$(go env GOHOSTOS)/$(go env GOHOSTARCH)" == linux/amd64 ]]; then
   python3 tools/smoke.py "$tmp/matrestra"
 fi
-python3 tools/packages.py
+python3 -B tools/packages.py

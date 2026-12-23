@@ -1,0 +1,96 @@
+"""Compare public behavior of the installed packages in disposable processes."""
+from contextlib import closing
+import secrets
+import sqlite3
+import subprocess
+import time
+
+from smoke import request, serve
+
+
+def check_access(executable, root, package):
+    env = {"PATH": "", "HOME": str(root), "TMPDIR": str(root)}
+    options = ["--data", "db", "--key-file", "key"]
+    setup = subprocess.check_output([executable, "setup-code", *options],
+                                    cwd=root, env=env, text=True).strip()
+    operator = dict(space="east", handle="owner", password=secrets.token_urlsafe(24))
+    with serve(executable, root, env, options) as port:
+        request(port, "/api/v1/setup", dict(operator, code=setup, name="east",
+                                            displayName="Owner", business=[]))
+        _, admin = request(port, "/api/v1/login", operator)
+
+        def api(path, body=None, cookie=admin, status=200):
+            return request(port, "/api/v1/" + path, body, cookie, status)[0]
+
+        module = {"module": "notes"}
+        state = {entry["id"]: entry["state"] for entry in api("modules")}
+        if {m for m, value in state.items() if value == "enabled"} != {"platform", "iam"}:
+            raise RuntimeError("Unexpected initial module selection")
+        if package == "core":
+            api("objects/list", module, status=404)
+            api("modules/notes/preview", {"enable": True}, status=404)
+            if len(api("iam/authorization")["roles"]) != 3:
+                raise RuntimeError("Business duty present in core package")
+            return None
+
+        def enable(value):
+            plan = api("modules/notes/preview", {"enable": value})
+            expected = "enabled" if value else "disabled"
+            if api("modules/apply", {"token": plan["token"]})["state"] != expected:
+                raise RuntimeError("Unexpected module transition")
+
+        api("objects/list", module, status=403)
+        enable(True)
+        if {m["id"] for m in api("modules") if m["state"] == "enabled"} != {"platform", "iam", "notes"}:
+            raise RuntimeError("Unexpected enabled subset")
+        api("objects/list", module, status=403)  # management does not imply execution
+        roles = {r["builtin"]: r for r in api("iam/authorization")["roles"]}
+        if len(roles) != 11:
+            raise RuntimeError("Missing sample roles")
+        password = secrets.token_urlsafe(24)
+        temp = secrets.token_urlsafe(24)
+        member = api("iam/members", dict(kind="person", handle="member",
+                                         displayName="Member", initialPassword=temp))
+        creds = dict(space="east", handle="member", password=temp)
+        _, first = request(port, "/api/v1/login", creds)
+        api("me/password", {"current": temp, "next": password}, first)
+        _, user = request(port, "/api/v1/login", dict(creds, password=password))
+        space = api("me", cookie=user)["space"]["id"]
+        api("objects/list", module, user, 403)
+        a = dict(project="A", environment="test", node="A1", object="alpha")
+        b = dict(project="B", environment="test", node="B1", object="beta")
+        custom = api("iam/roles/copy", dict(id=roles["developer"]["id"],
+                                            revision=roles["developer"]["revision"], name="Readers"))
+        for role, scope in ((roles["test_deployer"], a), (custom, b)):
+            api("iam/bindings", dict(memberId=member["id"], roleId=role["id"],
+                                     roleRevision=role["revision"], scopes=[scope]))
+        alpha = dict(module, id=space + ".alpha")
+        beta = dict(module, id=space + ".beta")
+        listed = api("objects/list", module, user)
+        count = api("objects/count", module, user)
+        exported = api("objects/export", module, user)
+        if (count["count"] != 1 or [item["scope"] for item in listed] != [b]
+                or [item["scope"] for item in exported] != [b]
+                or api("objects/detail", beta, user) != listed[0]):
+            raise RuntimeError("Object projections differ")
+        api("objects/detail", alpha, user, 403)
+        api("objects/deploy", beta, user, 403)
+        job = api("objects/deploy", alpha, user)
+        # Observe the real worker without modifying the database or relying on
+        # a fixed polling delay. Never print a raw identifier or credential.
+        uri = f"file:{root}/db/matrestra.sqlite?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True)) as db:
+            deadline = time.monotonic() + 20
+            while True:
+                effects = db.execute("SELECT operation,object_id,permission FROM sample_actions").fetchall()
+                if effects:
+                    if effects != [(job["id"], alpha["id"], "notes.deploy")]:
+                        raise RuntimeError("Unexpected worker result")
+                    break
+                if time.monotonic() >= deadline:
+                    raise RuntimeError("No worker result")
+                time.sleep(.1)
+        enable(False)
+        api("objects/export", module, user, 403)
+        api("objects/deploy", alpha, user, 403)
+        return sorted(roles), listed[0]["scope"], job["sources"][0]["scope"]

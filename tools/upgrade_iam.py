@@ -1,14 +1,11 @@
 """Exercise an existing #62 lab_full database against a newer lab_full host."""
-from contextlib import contextmanager
 from pathlib import Path
 import secrets
-import socket
 import subprocess
 import sys
 import tempfile
-import time
 
-from smoke import request
+from smoke import request, serve
 
 
 def upgrade(previous, current):
@@ -21,37 +18,13 @@ def upgrade(previous, current):
                                        cwd=root, env=env, text=True).strip()
         login = {"space": "east", "handle": "creator", "password": secrets.token_urlsafe(24)}
 
-        @contextmanager
-        def serve(executable):
-            with socket.socket() as sock:
-                sock.bind(("127.0.0.1", 0))
-                port = sock.getsockname()[1]
-            cmd = [executable, "serve", *options, "--listen", f"127.0.0.1:{port}"]
-            process = subprocess.Popen(cmd, cwd=root, env=env)
-            try:
-                end = time.monotonic() + 20
-                while True:
-                    try:
-                        request(port, "/readyz")
-                        break
-                    except ConnectionRefusedError:
-                        if process.poll() is not None or time.monotonic() >= end:
-                            raise RuntimeError("isolated host failed to start")
-                        time.sleep(.05)
-                yield port
-            finally:
-                if process.poll() is None:
-                    process.terminate()
-                if process.wait(timeout=20) != 0:
-                    raise RuntimeError("isolated host failed on shutdown")
-
-        with serve(previous) as port:
+        with serve(previous, root, env, options) as port:
             request(port, "/api/v1/setup", dict(login, code=code, displayName="creator", name="east", business=[]))
             _, cookie = request(port, "/api/v1/login", login)
             old, _ = request(port, "/api/v1/me", cookie=cookie)
         saved = None
         for _ in range(2):
-            with serve(current) as port:
+            with serve(current, root, env, options) as port:
                 _, cookie = request(port, "/api/v1/login", login)
                 new, _ = request(port, "/api/v1/me", cookie=cookie)
                 if (old["member"] != new["member"] or old["space"] != new["space"] or
