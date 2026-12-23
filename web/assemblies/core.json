@@ -1,0 +1,13 @@
+[
+  {
+    "id": "platform",
+    "migrations": [
+      "001_modules.sql",
+      "002_work.sql"
+    ]
+  },
+  {
+    "id": "iam",
+    "migrations": []
+  }
+]

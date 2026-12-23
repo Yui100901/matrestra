@@ -1,0 +1,33 @@
+[
+  {
+    "id": "platform",
+    "migrations": [
+      "001_modules.sql",
+      "002_work.sql"
+    ]
+  },
+  {
+    "id": "iam",
+    "migrations": []
+  },
+  {
+    "id": "notes",
+    "migrations": [
+      "001_notes.sql"
+    ],
+    "page": {
+      "title": "示例笔记",
+      "path": "/lab/notes"
+    }
+  },
+  {
+    "id": "reports",
+    "migrations": [
+      "001_reports.sql"
+    ],
+    "page": {
+      "title": "示例报表",
+      "path": "/lab/reports"
+    }
+  }
+]
