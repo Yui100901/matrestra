@@ -9,6 +9,7 @@ import { useListPosition } from '../../patterns/visits'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { has, kinds, options } from './labels'
+import { FieldEditor, labeledValues, Labels, ProfileEditor } from './CatalogFields'
 import s from '../../patterns/Fields.module.css'
 
 const initial: CatalogQuery = { keyword: '', kind: '', includeRetired: false, offset: 0, limit: 20 }
@@ -38,11 +39,25 @@ export default function Catalog({ client, account }: Context) {
   const [page, show] = useState<CatalogPage>()
   const [error, fail] = useState('')
   const [saving, save] = useState(false)
+  const [defining, define] = useState(false)
+  const [selected, select] = useState<string[]>([])
+  const [targets, change] = useState<string[]>([])
+  const [notice, notify] = useState('')
+  const schema = page?.schema
+  const profiles = new Map(page?.profiles?.map(p => [p.id, p]))
+  const editable = page?.profiles?.filter(p => p.editable) ?? []
+  function saved(message: string) {
+    notify(message)
+    search({ ...q })
+  }
   useListPosition(memory, !!page, { keyword: q.keyword, kind: q.kind, includeRetired: q.includeRetired, offset: q.offset, suggest })
   useEffect(() => {
     let active = true
     show(undefined)
     fail('')
+    define(false)
+    select([])
+    change([])
     void client.call(suggest ? 'catalogSuggest' : 'catalogSearch', q).then(v => {
       if (!active) return
       if (!v.items.length && q.offset > 0 && q.offset >= v.total) {
@@ -58,7 +73,11 @@ export default function Catalog({ client, account }: Context) {
     save(true)
     try {
       const result = await client.call('catalogExport', q)
-      const href = URL.createObjectURL(new Blob([JSON.stringify(result.items, null, 2)], { type: 'application/json' }))
+      const rows = result.items.map(v => {
+        const profile = result.profiles?.find(p => p.id === v.id)
+        return result.schema && profile ? { ...v, management: labeledValues(result.schema, profile.values) } : v
+      })
+      const href = URL.createObjectURL(new Blob([JSON.stringify(rows, null, 2)], { type: 'application/json' }))
       const link = document.createElement('a')
       link.href = href
       link.download = 'catalog-' + (1 + q.offset / q.limit) + '.json'
@@ -69,14 +88,19 @@ export default function Catalog({ client, account }: Context) {
 
   return <div className={s.stack}>
     <PageHeader title="资源目录" description="按名称或标识搜索。历史记录只保留摘要，不能作为新引用目标。"
-      actions={has(account, 'catalog.export') && !suggest && <Button icon={<DownloadOutlined aria-hidden="true" />} disabled={!page?.items.length}
-        loading={saving} onClick={() => void download()}>导出本页 JSON</Button>} />
+      actions={<>
+        {schema && account.permissions.includes('catalog.define') &&
+          <Button onClick={() => define(true)}>管理字段和标签</Button>}
+        {has(account, 'catalog.export') && !suggest && <Button icon={<DownloadOutlined aria-hidden="true" />} disabled={!page?.items.length}
+          loading={saving} onClick={() => void download()}>导出本页 JSON</Button>}
+      </>} />
+    {notice && <Alert type="success" title={notice} closable={{ onClose: () => notify('') }} />}
     <Panel title="筛选资源">
       <div className={s.stack}>
         <div className={s.fields}>
           <label className={s.field}>关键词<Input aria-label="关键词" allowClear maxLength={128} value={keyword}
             onChange={e => edit(e.target.value)} onPressEnter={() => submit()} /></label>
-          <label className={s.field}>资源类别<Select aria-label="资源类别" value={q.kind} options={[{ value: '', label: '全部类别' }, ...options(kinds)]}
+          <label className={s.field}>资源类别<Select aria-label="资源类别" value={q.kind} options={[{ value: '', label: '全部类别' }, ...options({ ...kinds, service: '服务' })]}
             onChange={kind => submit({ kind })} /></label>
         </div>
         <div className={s.actions}>
@@ -89,20 +113,35 @@ export default function Catalog({ client, account }: Context) {
     </Panel>
     {error && <Alert type="error" title={error} showIcon />}
     {!page ? !error && <LoadState state="loading" /> : <Panel title={'匹配 ' + page.total + ' 项'}>
+      {schema && !schema.fields.length && account.permissions.includes('catalog.define') &&
+        <div className={s.note}>可在“管理字段和标签”定义楼层、团队等本空间共用资料。</div>}
+      {editable.length > 1 && <div className={s.actions}>
+        <Checkbox checked={selected.length === editable.length} indeterminate={!!selected.length && selected.length < editable.length}
+          onChange={e => select(e.target.checked ? editable.map(p => p.id) : [])}>选择本页可编辑项</Checkbox>
+        <Button disabled={!selected.length} onClick={() => change(selected)}>批量设置资料（{selected.length}）</Button>
+      </div>}
       {!page.items.length && <LoadState state="empty" />}
       {page.items.map(item => <article className={s.row} key={item.id} data-list-row={item.id} aria-label={item.name}>
-        <div className={s.grow}><strong>{item.name}</strong><div className={s.code}>{item.id}</div></div>
-        <span>{kinds[item.kind] ?? item.kind} · {item.owner} · 修订 {item.revision}</span>
+        {editable.length > 1 && profiles.get(item.id)?.editable && <Checkbox aria-label={'选择' + item.name} checked={selected.includes(item.id)}
+          onChange={e => select(e.target.checked ? [...selected, item.id] : selected.filter(id => id !== item.id))} />}
+        <div className={s.grow}><strong>{item.name}</strong><div className={s.code}>{item.id}</div>
+          {schema && <Labels schema={schema} values={profiles.get(item.id)?.values ?? []} />}
+        </div>
+        <span>{item.kind === 'service' ? '服务' : kinds[item.kind] ?? item.kind} · {item.owner} · 修订 {item.revision}</span>
         <Status>{item.retired ? '已删除' : item.historical ? '历史摘要' : '在册'}</Status>
         <Button onClick={() => {
           if (navigator.clipboard) void navigator.clipboard.writeText(item.id).catch(() => fail('复制失败，请手动选择标识'))
           else fail('当前连接不支持剪贴板，请手动选择标识')
         }}>复制标识</Button>
+        {profiles.get(item.id)?.editable && <Button onClick={() => change([item.id])}>设置资料</Button>}
         {item.historical || item.retired ? <span className={s.muted}>历史记录不能打开当前详情</span> :
           item.owner === 'nodes' && related(item.id)}
       </article>)}
       <Pagination simple hideOnSinglePage total={page.total} pageSize={q.limit} current={q.offset / q.limit + 1}
         onChange={n => search({ ...q, offset: (n - 1) * q.limit })} />
     </Panel>}
+    {schema && defining && <FieldEditor client={client} schema={schema} close={() => define(false)} saved={saved} />}
+    {schema && page && targets.length > 0 && <ProfileEditor client={client} page={page} schema={schema}
+      items={page.items.filter(v => targets.includes(v.id))} close={() => change([])} saved={saved} />}
   </div>
 }
