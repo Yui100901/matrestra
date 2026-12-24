@@ -18,6 +18,13 @@ type Endpoint struct {
 }
 
 var Endpoints = []Endpoint{
+	{"projectSearch", "POST", "/api/v1/projects/search", ProjectPage{}, ProjectQuery{}},
+	{"projectDetail", "POST", "/api/v1/projects/detail", ProjectDetail{}, ProjectRef{}},
+	{"projectPreview", "POST", "/api/v1/projects/preview", ProjectImpact{}, ProjectChange{}},
+	{"projectReview", "POST", "/api/v1/projects/review", Ticket{}, ProjectReview{}},
+	{"projectApply", "POST", "/api/v1/projects/apply", Project{}, ApplyProject{}},
+	{"projectCheck", "POST", "/api/v1/projects/check", Done{}, ProjectUse{}},
+
 	{"graphStart", "POST", "/api/v1/engine/start", GraphRun{}, StartGraph{}},
 	{"graphHistory", "POST", "/api/v1/engine/history", []GraphRun{}, GraphRef{}},
 	{"graphProgress", "POST", "/api/v1/engine/progress", RunDetail{}, RunRef{}},

@@ -96,6 +96,16 @@
     }
   },
   {
+    "id": "projects",
+    "migrations": [
+      "001_projects.sql"
+    ],
+    "page": {
+      "title": "项目工作台",
+      "path": "/console/projects"
+    }
+  },
+  {
     "id": "vault",
     "migrations": [
       "001_credentials.sql"

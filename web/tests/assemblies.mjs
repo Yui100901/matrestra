@@ -13,7 +13,7 @@ const paths = new Set(Object.values(endpoints).map(e => e.path))
 // Independent of the bundler's route selection. Only match complete quoted
 // strings so that e.g. /modules/entries cannot hide a missing /modules.
 const optional = new Map([
-  ['engine', 'engine'], ['catalog', 'catalog'], ['nodes', 'nodes'], ['devices', 'identity'], ['vault', 'vault'],
+  ['projects', 'projects'], ['engine', 'engine'], ['catalog', 'catalog'], ['nodes', 'nodes'], ['devices', 'identity'], ['vault', 'vault'],
   ['products', 'products'], ['licenses', 'licenses'], ['objects', 'notes'],
 ])
 const markers = {

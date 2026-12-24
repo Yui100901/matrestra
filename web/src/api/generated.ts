@@ -41,6 +41,113 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface Project {
+  id: string;
+  name: string;
+  revision: number;
+  retired: boolean;
+}
+export interface ProjectPage {
+  items: Array<Project>;
+  total: number;
+}
+export interface ProjectQuery {
+  keyword: string;
+  offset: number;
+  limit: number;
+}
+export interface ProjectEnvironment {
+  id: string;
+  name: string;
+  revision: number;
+}
+export interface Scope {
+  project: string;
+  environment: string;
+  node: string;
+  object: string;
+}
+export interface Resource {
+  id: string;
+  scope: Scope;
+  revision: number;
+  name: string;
+  kind: string;
+  owner: string;
+  retired: boolean;
+  historical: boolean;
+}
+export interface ProjectLink {
+  id: string;
+  environment: string;
+  resource: Resource;
+  revision: number;
+  capability: number;
+  entry: string;
+  fields: Array<string>;
+  purposes: Array<string>;
+}
+export interface ProjectDetail {
+  project: Project;
+  environments: Array<ProjectEnvironment>;
+  references: Array<ProjectLink>;
+}
+export interface ProjectRef {
+  id: string;
+}
+export interface ProjectImpact {
+  nextRevision: number;
+  references: Array<string>;
+  environments: Array<string>;
+  grants: number;
+  scenes: Array<string>;
+  resource: Resource | null;
+  capability: number;
+  requiresProof: boolean;
+}
+export interface ProjectChange {
+  action: string;
+  projectId: string;
+  revision: number;
+  name?: string;
+  environment?: string;
+  environmentRevision?: number;
+  reference?: string;
+  target?: string;
+  targetRevision?: number;
+  entry?: string;
+  fields?: Array<string>;
+}
+export interface Ticket {
+  token: string;
+  expiresAt: number;
+}
+export interface Proof {
+  code?: string;
+  password: string;
+}
+export interface ProjectReview {
+  change: ProjectChange;
+  proof: Proof;
+}
+export interface ApplyProject {
+  change: ProjectChange;
+  token: string;
+}
+export interface Done {
+  ok: boolean;
+}
+export interface ProjectUse {
+  projectId: string;
+  environment: string;
+  reference: string;
+  purpose: string;
+  target: string;
+  targetRevision: number;
+  capability: number;
+  entry: string;
+  field: string;
+}
 export interface GraphRun {
   id: string;
   graphId: string;
@@ -97,9 +204,6 @@ export interface RunDetail {
 }
 export interface RunRef {
   id: string;
-}
-export interface Done {
-  ok: boolean;
 }
 export interface GraphPort {
   name: string;
@@ -294,14 +398,6 @@ export interface LicenseChange {
   terms?: LicenseTerms | null;
   seconds?: number;
   before?: number;
-}
-export interface Ticket {
-  token: string;
-  expiresAt: number;
-}
-export interface Proof {
-  code?: string;
-  password: string;
 }
 export interface LicenseReview {
   change: LicenseChange;
@@ -582,22 +678,6 @@ export interface NodeReview {
 export interface SaveNode {
   change: NodeChange;
   token: string;
-}
-export interface Scope {
-  project: string;
-  environment: string;
-  node: string;
-  object: string;
-}
-export interface Resource {
-  id: string;
-  scope: Scope;
-  revision: number;
-  name: string;
-  kind: string;
-  owner: string;
-  retired: boolean;
-  historical: boolean;
 }
 export interface CatalogPage {
   items: Array<Resource>;
@@ -1016,6 +1096,12 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  projectSearch: ProjectQuery;
+  projectDetail: ProjectRef;
+  projectPreview: ProjectChange;
+  projectReview: ProjectReview;
+  projectApply: ApplyProject;
+  projectCheck: ProjectUse;
   graphStart: StartGraph;
   graphHistory: GraphRef;
   graphProgress: RunRef;
@@ -1119,6 +1205,12 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  projectSearch: ProjectPage;
+  projectDetail: ProjectDetail;
+  projectPreview: ProjectImpact;
+  projectReview: Ticket;
+  projectApply: Project;
+  projectCheck: Done;
   graphStart: GraphRun;
   graphHistory: Array<GraphRun>;
   graphProgress: RunDetail;
@@ -1222,6 +1314,12 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  projectSearch: { method: "POST", path: "/api/v1/projects/search" }, // ProjectPage
+  projectDetail: { method: "POST", path: "/api/v1/projects/detail" }, // ProjectDetail
+  projectPreview: { method: "POST", path: "/api/v1/projects/preview" }, // ProjectImpact
+  projectReview: { method: "POST", path: "/api/v1/projects/review" }, // Ticket
+  projectApply: { method: "POST", path: "/api/v1/projects/apply" }, // Project
+  projectCheck: { method: "POST", path: "/api/v1/projects/check" }, // Done
   graphStart: { method: "POST", path: "/api/v1/engine/start" }, // GraphRun
   graphHistory: { method: "POST", path: "/api/v1/engine/history" }, // Array<GraphRun>
   graphProgress: { method: "POST", path: "/api/v1/engine/progress" }, // RunDetail

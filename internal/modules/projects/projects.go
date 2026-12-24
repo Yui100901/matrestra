@@ -1,4 +1,4 @@
-// Package projects owns the installation artifacts of the projects module.
+// Package projects owns project workspace installation artifacts.
 package projects
 
 import (

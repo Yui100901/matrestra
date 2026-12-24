@@ -1,0 +1,23 @@
+//go:build projects || complete
+
+package host
+
+import (
+	"context"
+	"github.com/go-chi/chi/v5"
+
+	catalog "github.com/Yui100901/matrestra/internal/modules/catalog/app"
+	projects "github.com/Yui100901/matrestra/internal/modules/projects/app"
+	projectshttp "github.com/Yui100901/matrestra/internal/modules/projects/http"
+	"github.com/Yui100901/matrestra/internal/platform/access"
+)
+
+func projectService(rt access.Runtime) *projects.Service {
+	return &projects.Service{Runtime: rt, Providers: projects.Providers{
+		Link: catalog.Link, Unlink: catalog.Unlink, Summaries: catalog.Summaries, Facts: projectFacts,
+	}}
+}
+func mountProjects(_ context.Context, r chi.Router, rt access.Runtime, _ []byte) error {
+	projectshttp.Mount(r, projectService(rt))
+	return nil
+}
