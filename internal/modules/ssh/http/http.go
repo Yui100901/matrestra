@@ -1,0 +1,17 @@
+package sshhttp
+
+import (
+	"github.com/go-chi/chi/v5"
+
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/ssh/app"
+	"github.com/Yui100901/matrestra/internal/platform/httpx"
+)
+
+func Mount(r chi.Router, s *app.Service) {
+	r.Post(api.Path("sshDetail"), httpx.Post(s.Detail))
+	r.Post(api.Path("sshObserve"), httpx.Post(s.Observe))
+	r.Post(api.Path("sshReview"), httpx.Post(s.Review))
+	r.Post(api.Path("sshApply"), httpx.Post(s.Apply))
+	r.Post(api.Path("sshProbe"), httpx.Post(s.Probe))
+}

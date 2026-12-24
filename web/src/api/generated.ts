@@ -41,6 +41,80 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface SSHIdentity {
+  algorithm: string;
+  fingerprint: string;
+}
+export interface SSHBinding {
+  nodeId: string;
+  nodeRevision: number;
+  revision: number;
+  endpointId: string;
+  user: string;
+  method: string;
+  credentialId: string;
+  version: number;
+  address: string;
+  observed: SSHIdentity;
+  trusted: SSHIdentity;
+  state: string;
+}
+export interface SSHVerification {
+  at: number;
+  actor: string;
+  event: string;
+  identity: SSHIdentity;
+  prior: SSHIdentity;
+  revision: number;
+}
+export interface SSHDetail {
+  actions: Array<string>;
+  binding: SSHBinding;
+  history: Array<SSHVerification>;
+}
+export interface NodeRef {
+  id: string;
+}
+export interface SSHResult {
+  status: string;
+  binding: SSHBinding;
+}
+export interface SSHRef {
+  nodeId: string;
+  nodeRevision: number;
+  revision: number;
+}
+export interface Ticket {
+  token: string;
+  expiresAt: number;
+}
+export interface SSHConfig {
+  endpointId: string;
+  user: string;
+  method: string;
+  credentialId: string;
+  version: number;
+}
+export interface SSHChange {
+  nodeId: string;
+  nodeRevision: number;
+  revision: number;
+  action: string;
+  config: SSHConfig;
+  identity: SSHIdentity;
+}
+export interface Proof {
+  code?: string;
+  password: string;
+}
+export interface SSHReview {
+  change: SSHChange;
+  proof: Proof;
+}
+export interface SSHApply {
+  change: SSHChange;
+  token: string;
+}
 export interface Project {
   id: string;
   name: string;
@@ -117,14 +191,6 @@ export interface ProjectChange {
   targetRevision?: number;
   entry?: string;
   fields?: Array<string>;
-}
-export interface Ticket {
-  token: string;
-  expiresAt: number;
-}
-export interface Proof {
-  code?: string;
-  password: string;
 }
 export interface ProjectReview {
   change: ProjectChange;
@@ -577,9 +643,6 @@ export interface FrozenGroup {
   createdAt: number;
   mine: boolean;
   approvedAt: number;
-}
-export interface NodeRef {
-  id: string;
 }
 export interface FreezeReview {
   id: string;
@@ -1096,6 +1159,11 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  sshDetail: NodeRef;
+  sshObserve: SSHRef;
+  sshReview: SSHReview;
+  sshApply: SSHApply;
+  sshProbe: SSHRef;
   projectSearch: ProjectQuery;
   projectDetail: ProjectRef;
   projectPreview: ProjectChange;
@@ -1205,6 +1273,11 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  sshDetail: SSHDetail;
+  sshObserve: SSHResult;
+  sshReview: Ticket;
+  sshApply: SSHBinding;
+  sshProbe: SSHResult;
   projectSearch: ProjectPage;
   projectDetail: ProjectDetail;
   projectPreview: ProjectImpact;
@@ -1314,6 +1387,11 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  sshDetail: { method: "POST", path: "/api/v1/ssh/detail" }, // SSHDetail
+  sshObserve: { method: "POST", path: "/api/v1/ssh/observe" }, // SSHResult
+  sshReview: { method: "POST", path: "/api/v1/ssh/review" }, // Ticket
+  sshApply: { method: "POST", path: "/api/v1/ssh/apply" }, // SSHBinding
+  sshProbe: { method: "POST", path: "/api/v1/ssh/probe" }, // SSHResult
   projectSearch: { method: "POST", path: "/api/v1/projects/search" }, // ProjectPage
   projectDetail: { method: "POST", path: "/api/v1/projects/detail" }, // ProjectDetail
   projectPreview: { method: "POST", path: "/api/v1/projects/preview" }, // ProjectImpact

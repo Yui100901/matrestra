@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ComponentType } from 'react'
 import { Alert, Button, Input, InputNumber, Select } from 'antd'
 import type { NodeChange, NodeDetail, NodeEndpoint, NodeImpact } from '../../api/generated'
 import { useAction } from '../../patterns/useAction'
@@ -32,7 +32,8 @@ function Impact({ change: c, impact: v }: Plan) {
   </>
 }
 
-export default function Nodes({ client, account }: Context) {
+export default function Nodes({ nodePanel: Extension, ...context }: Context & { nodePanel?: ComponentType<Context & { node: NodeDetail }> }) {
+  const { client, account } = context
   const canRead = has(account, 'nodes.read')
   const canCreate = has(account, 'nodes.create')
   const list = useRead(client, 'nodeList', canRead)
@@ -67,7 +68,7 @@ export default function Nodes({ client, account }: Context) {
     announce('')
   }
   return <div className={s.stack}>
-    <PageHeader title="节点清单" description="登记固定身份和多端点地址。此处不会连接设备。"
+    <PageHeader title="节点清单" description="登记固定身份和多端点地址。保存节点时不会连接设备。"
       actions={canCreate && !draft && <Button type="primary" onClick={() => begin(blank)}>登记节点</Button>} />
     {notice && <Alert type="success" showIcon title={notice} />}
     {(error && !plan || list.error || types.error || access.error) && <Alert type="error" showIcon title={error || list.error || types.error || access.error} />}
@@ -121,6 +122,7 @@ export default function Nodes({ client, account }: Context) {
       {detail && <Panel title={detail.name}>
         <div className={s.stack}>
           <NodeProfile detail={detail} />
+          {Extension && <Extension key={detail.id + ':' + detail.revision} {...context} node={detail} />}
           {manage && <div className={s.actions}>
             <Button type="primary" disabled={busy} onClick={() => begin({ action: 'update', id: detail.id, revision: detail.revision, name: detail.name,
               typeId: detail.typeId, version: detail.version, endpoints: detail.endpoints })}>编辑节点</Button>

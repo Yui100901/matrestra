@@ -72,6 +72,17 @@ func (s *Service) Background(ctx context.Context, tx *sql.Tx, record access.Subj
 	return nil
 }
 
+// BackgroundSpace accepts only space permissions for a live, recorded member.
+// An empty object filter here never grants an object permission.
+func (s *Service) BackgroundSpace(ctx context.Context, tx *sql.Tx, record access.Subject, permission string) error {
+	p := s.catalog.byID[permission]
+	if p.Policy != "ordinary" || p.Scope != "space" {
+		return ErrDenied
+	}
+	_, err := s.recorded(ctx, tx, record, permission, "")
+	return err
+}
+
 func (s *Service) recorded(ctx context.Context, tx *sql.Tx, record access.Subject, permission, point string) (access.Filter, error) {
 	if record.Person == "" || record.MemberRevision < 1 {
 		return nil, ErrDenied
@@ -94,6 +105,9 @@ func (s *Service) recorded(ctx context.Context, tx *sql.Tx, record access.Subjec
 		if err := s.authorize(ctx, tx, actor, permission); err != nil {
 			return nil, err
 		}
+	}
+	if point == "" && permission != "" {
+		return func(api.Scope) bool { return false }, nil
 	}
 	return s.scopeFilterFor(ctx, tx, actor, point)
 }

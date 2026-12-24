@@ -114,5 +114,15 @@
       "title": "凭据管理",
       "path": "/console/vault"
     }
+  },
+  {
+    "id": "ssh",
+    "migrations": [
+      "001_ssh.sql"
+    ],
+    "page": {
+      "title": "SSH 接入",
+      "path": "/console/ssh"
+    }
   }
 ]
