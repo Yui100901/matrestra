@@ -17,7 +17,7 @@ func projectService(rt access.Runtime) *projects.Service {
 		Link: catalog.Link, Unlink: catalog.Unlink, Summaries: catalog.Summaries, Facts: projectFacts,
 	}}
 }
-func mountProjects(_ context.Context, r chi.Router, rt access.Runtime, _ []byte) error {
+func mountProjects(_ context.Context, r chi.Router, rt access.Runtime, _ startup) error {
 	projectshttp.Mount(r, projectService(rt))
 	return nil
 }

@@ -32,8 +32,9 @@ func productService(rt access.Runtime) *products.Service {
 	return &products.Service{Runtime: rt, Providers: products.Providers{InvalidateInstallations: drop,
 		Device: devices.Record, Resolve: nodes.Resolve, Link: catalog.Link, Unlink: catalog.Unlink}}
 }
-func mountProducts(_ context.Context, r chi.Router, rt access.Runtime, _ []byte) error {
-	productshttp.Mount(r, productService(rt))
+func mountProducts(_ context.Context, r chi.Router, rt access.Runtime, init startup) error {
+	s := productService(rt)
+	s.Register(init.worker)
+	productshttp.Mount(r, s)
 	return nil
 }
-func registerProducts(w *work.Worker, rt access.Runtime) { productService(rt).Register(w) }

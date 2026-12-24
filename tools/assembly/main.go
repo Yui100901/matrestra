@@ -114,14 +114,6 @@ func generate(p preset) {
 	}
 	fmt.Fprintln(&code, "}}")
 	fmt.Fprintf(&code, "var featureMounts=[]featureMount{%s}\n", strings.Join(p.Mounts, ","))
-	var workers []string
-	if slices.Contains(p.Extras, "engine") {
-		workers = append(workers, "registerEngine")
-	}
-	if slices.Contains(p.Extras, "products") {
-		workers = append(workers, "registerProducts")
-	}
-	fmt.Fprintf(&code, "var featureWorkers=[]featureWorker{%s}\n", strings.Join(workers, ","))
 	gateway := "nil"
 	if slices.Contains(p.Extras, "https") {
 		gateway = "openDeviceHTTPS"

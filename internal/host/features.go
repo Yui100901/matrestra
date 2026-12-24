@@ -11,23 +11,20 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
-// The generated assembly names the adapters that exist in this executable.
-type featureWorker func(*work.Worker, access.Runtime)
-
-func registerWorkers(w *work.Worker, accounts *app.Service) {
-	rt := access.Runtime{Bus: w.Bus, Authority: accounts}
-	for _, register := range featureWorkers {
-		register(w, rt)
-	}
+// startup is valid only during registration. Services keep derived keys,
+// never the installer key, and share one instance with their job handlers.
+type startup struct {
+	master []byte
+	worker *work.Worker
 }
 
 // All management groups use the same origin, space and session checks.
-type featureMount func(context.Context, chi.Router, access.Runtime, []byte) error
+type featureMount func(context.Context, chi.Router, access.Runtime, startup) error
 
-func mountFeatures(ctx context.Context, r chi.Router, accounts *app.Service, bus *work.Bus, master []byte) error {
-	rt := access.Runtime{Bus: bus, Authority: accounts}
+func mountFeatures(ctx context.Context, r chi.Router, accounts *app.Service, init startup) error {
+	rt := access.Runtime{Bus: init.worker.Bus, Authority: accounts}
 	for _, mount := range featureMounts {
-		if err := mount(ctx, r.With(iamhttp.Protect(accounts)), rt, master); err != nil {
+		if err := mount(ctx, r.With(iamhttp.Protect(accounts)), rt, init); err != nil {
 			return err
 		}
 	}

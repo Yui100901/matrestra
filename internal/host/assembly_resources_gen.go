@@ -19,5 +19,4 @@ func installed() []module.Bundle {
 }
 
 var featureMounts = []featureMount{mountCatalog, mountNodes, mountDevices, mountVault}
-var featureWorkers = []featureWorker{}
 var deviceGateway featureGateway = openDeviceHTTPS

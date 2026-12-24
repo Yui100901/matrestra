@@ -11,7 +11,8 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
-func mountVault(ctx context.Context, r chi.Router, rt access.Runtime, master []byte) error {
+func mountVault(ctx context.Context, r chi.Router, rt access.Runtime, init startup) error {
+	master := init.master
 	vault, err := vaultService(ctx, rt, master)
 	if err != nil {
 		return err
