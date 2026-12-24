@@ -50,7 +50,15 @@ class BaselineTest(unittest.TestCase):
     def test_isolation(self):
         f = fixtures()
         self.assertEqual([len(f[k]) for k in ("spaces", "team", "applications", "rooms")], [2, 5, 2, 10])
-        self.assertEqual(len(set(sum(f["rooms"].values(), []))), 30)
+        self.assertEqual(len(set(sum(f["rooms"].values(), []))), 50)
+        self.assertEqual(f["rooms"]["room-01"],
+                         ["probe-01", "light-01", "side-a-01", "side-b-01", "fan-01"])
+        self.assertEqual(f["lighting"]["offline"], ["side-b-01"])
+        self.assertEqual(f["applications"], {"tablet": ["room-01"], "wall": ["room-02"]})
+        self.assertEqual(f["lighting"]["max_brightness"], {"tablet": 70, "wall": 40})
+        temperatures = f["thermal"]["first_c"]
+        self.assertEqual(len(temperatures), len(f["rooms"]))
+        self.assertEqual([n for n in temperatures if n > f["thermal"]["above_c"]], [31])
         self.assertEqual((len(f["license"]["instances"]), f["license"]["seats"]), (3, 2))
         with isolated() as (root, databases, ids):
             self.assertEqual(len(set(ids.values())), 5)

@@ -24,8 +24,13 @@ def fixtures():
         "applications": {"tablet": ["room-01"], "wall": ["room-02"]},
         "license": {"products": ["editor", "viewer"], "seats": 2,
                     "instances": ["alpha", "beta", "gamma"]},
-        "rooms": {f"room-{i:02}": [f"{kind}-{i:02}" for kind in ("probe", "light", "fan")]
+        "rooms": {f"room-{i:02}": [f"{kind}-{i:02}" for kind in
+                                  ("probe", "light", "side-a", "side-b", "fan")]
                   for i in range(1, 11)},
+        "lighting": {"offline": ["side-b-01"], "meeting": {"front": 65, "side": 30},
+                     "max_brightness": {"tablet": 70, "wall": 40}},
+        "thermal": {"above_c": 30, "seconds": 60, "below_c": 28, "fresh_seconds": 120,
+                    "first_c": [31, 30] + [27] * 8},
         "network": "loopback",
     }
 
