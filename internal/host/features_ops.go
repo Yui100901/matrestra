@@ -4,6 +4,10 @@ package host
 
 import (
 	"context"
+	"database/sql"
+
+	"github.com/Yui100901/matrestra/internal/modules/ssh/contract"
+	"github.com/Yui100901/matrestra/internal/platform/hostpolicy"
 	"os"
 
 	"github.com/Yui100901/matrestra/api"
@@ -24,6 +28,16 @@ func opsService(ctx context.Context, rt access.Runtime, init startup, c opsrunne
 	}
 	monitor := &services.Service{Runtime: rt}
 	s := &ops.Service{Runtime: rt, Freeze: remote.Freeze, Resolve: nodes.Resolve, Impact: monitor.Impact, Commands: c.Names(), Lifecycle: c.Lifecycle, ConfigVersion: c.Version()}
+	hosts, err := hostpolicy.Hosts(os.Getenv("MATRESTRA_DEPLOY_HOSTS"), nil)
+	if err != nil {
+		return nil, err
+	}
+	s.Protect = func(_ context.Context, _ *sql.Tx, t contract.Target, kind string) error {
+		if !hostpolicy.AllowsOperation(hosts, t.Binding.Trusted.Fingerprint, kind) {
+			return access.ErrDenied
+		}
+		return nil
+	}
 	s.Invoke = func(ctx context.Context, v ops.Call, guard ops.Guard) (api.OpsResult, error) {
 		var result api.OpsResult
 		err := remote.Connect(ctx, v.Actor, v.Target, guard, func(client *ssh.Client) error {
