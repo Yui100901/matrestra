@@ -200,6 +200,19 @@ func (s *Service) capabilities(ctx context.Context, tx *sql.Tx, a identity, filt
 			}
 		}
 	}
+	visible := make(map[string]bool)
+	for _, id := range out.Permissions {
+		visible[id] = true
+	}
+	for _, obj := range out.Objects {
+		for _, source := range obj.Sources {
+			visible[source.Permission] = true
+		}
+	}
+	out.Labels = make([]api.PermissionLabel, 0, len(visible))
+	for _, id := range slices.Sorted(maps.Keys(visible)) {
+		out.Labels = append(out.Labels, api.PermissionLabel{ID: id, Label: s.catalog.byID[id].Label})
+	}
 	return out, nil
 }
 

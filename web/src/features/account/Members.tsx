@@ -5,6 +5,8 @@ import type { AddMember, Member } from '../../api/generated'
 import { reason } from '../../api/client'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import { Details, Review } from '../../patterns/Review'
+import { PageLink } from '../../patterns/Navigation'
+import { matchesMember } from './member'
 import type { Context } from './Workspace'
 import { accountRule, secretRules } from './rules'
 import s from './account.module.css'
@@ -48,7 +50,7 @@ export default function Members({ client, account, refresh }: Context) {
     }
   }
 
-  const filtered = members?.filter(m => (m.displayName + m.handle).toLowerCase().includes(input.trim().toLowerCase()))
+  const filtered = members?.filter(m => matchesMember(m, input))
   return <>
     <PageHeader title="成员管理" description={account.space.name + ' · 仅显示当前空间的成员'}
       actions={<Button type="primary" icon={<PlusOutlined aria-hidden="true" />} onClick={() => setCreate(true)}>添加成员</Button>} />
@@ -66,6 +68,10 @@ export default function Members({ client, account, refresh }: Context) {
               <div>
                 <strong>{m.displayName}</strong>{m.id === account.member.id && <span className={s.muted}>（我）</span>}
                 <div className={s.muted}>{m.handle}</div>
+                {account.permissions.includes('iam.bindings') && <div className={s.memberLinks}>
+                  <PageLink to="grants" params={{ member: m.id }} label="查看授权" />
+                  {m.enabled && <PageLink to="effective" params={{ member: m.id }} label="试算此成员" />}
+                </div>}
               </div>
             </div>
             <span className={s.muted}>{kinds[m.kind]}</span>

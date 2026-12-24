@@ -117,6 +117,28 @@ func TestSpaceLocalSourcesAndAudit(t *testing.T) {
 	local := h.ref(t, "beta")
 	h.bind(t, m, h.builtin(t, "audit_viewer"), domain.Whole)
 	b := h.bind(t, m, h.builtin(t, "developer"), domain.Whole)
+	caps, err := h.s.Capabilities(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	points := map[string]bool{}
+	for _, id := range caps.Permissions {
+		points[id] = true
+	}
+	for _, obj := range caps.Objects {
+		for _, id := range append(slices.Clone(obj.Actions), obj.Conditional...) {
+			points[id] = true
+		}
+	}
+	if len(points) == 0 || len(points) != len(caps.Labels) {
+		t.Fatal("permission names must match visible actions")
+	}
+	for _, item := range caps.Labels {
+		if !points[item.ID] || item.Label == "" {
+			t.Fatal("unexpected permission name", item.ID)
+		}
+		delete(points, item.ID)
+	}
 	other, err := h.s.CreateSpace(h.admin, api.CreateSpace{Slug: "other", Name: "另一个空间"})
 	if err != nil {
 		t.Fatal(err)

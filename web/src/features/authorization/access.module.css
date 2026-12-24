@@ -18,6 +18,10 @@
 .tree { gap: 12px; }
 .group { border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
 .branch { background: var(--subtle); border-radius: 10px 10px 0 0; padding: 10px 14px; }
+.group summary { cursor: pointer; overflow-wrap: anywhere; }
+.resource { padding-block: 6px; min-width: 0; }
+.resource + .resource { border-top: 1px solid var(--line); }
+.resource summary { padding: 6px 14px; }
 .point { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; margin-inline: 14px;
   padding-block: 10px; border-top: 1px solid var(--line); }
 .point label, .branch label { min-height: var(--control); align-items: center; }

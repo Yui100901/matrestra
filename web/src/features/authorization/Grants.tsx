@@ -3,6 +3,8 @@ import { Alert, Button, Checkbox, Input, Select } from 'antd'
 import { PlusOutlined, SearchOutlined } from '@ant-design/icons'
 import type { Role, Scope } from '../../api/generated'
 import { useDraft } from '../../patterns/useDraft'
+import { useNavigation, PageLink } from '../../patterns/Navigation'
+import { matchesMember, memberName } from '../account/member'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { deadline, ErrorPanel, roleName, scopeName, useChange, useDirectory, who, whole } from './shared'
@@ -13,6 +15,8 @@ type Selection = { member: string; role?: Role; scope: Scope; all: boolean; star
 const initial: Selection = { member: '', scope: emptyScope, all: false, start: '', end: '' }
 
 export default function Grants(props: Context) {
+  const { params } = useNavigation()
+  const focus = props.account.permissions.includes('iam.members') ? params.get('member') : null
   const { data, error, reload } = useDirectory(props)
   const [query, search] = useState('')
   const [draft, edit] = useState<Selection>()
@@ -31,22 +35,34 @@ export default function Grants(props: Context) {
   const start = draft?.start ? Date.parse(draft.start) : 0
   const end = draft?.end ? Date.parse(draft.end) : 0
   const badTime = !Number.isFinite(start) || !Number.isFinite(end) || (end !== 0 && end <= Math.max(Date.now(), start))
-  const filtered = data.bindings.filter(b => [roleName(data, b.roleId), who(data, b.memberId), ...b.scopes.map(scopeName)]
-    .join(' ').toLowerCase().includes(query.trim().toLowerCase())).sort((a, b) => b.startsAt - a.startsAt)
+  const byId = new Map(data.members.map(m => [m.id, m]))
+  const person = focus ? byId.get(focus) : undefined
+  const filtered = data.bindings.filter(b => {
+    if (focus && b.memberId !== person?.id) return false
+    const member = byId.get(b.memberId)
+    return (member && matchesMember(member, query)) || [roleName(data, b.roleId), b.memberId, ...b.scopes.map(scopeName)]
+      .some(v => v.toLowerCase().includes(query.trim().toLowerCase()))
+  }).sort((a, b) => b.startsAt - a.startsAt)
 
   return <div className={s.stack}>
     <PageHeader title="授权记录" description="每条授权都独立记录角色、完整资源范围和有效期。"
       actions={props.account.permissions.includes('iam.members') && <Button type="primary" icon={<PlusOutlined aria-hidden="true" />}
-        disabled={!!draft} onClick={() => { action.reset(); edit(initial) }}>分配角色</Button>} />
+        disabled={!!draft || !!focus && !members.some(m => m.id === focus)}
+        onClick={() => { action.reset(); edit({ ...initial, member: person?.id ?? '' }) }}>分配角色</Button>} />
+    {focus && <div className={s.bar}>
+      <strong>{person ? memberName(person) : '该成员不可用，请重新选择'}</strong>
+      {person?.enabled && <PageLink to="effective" params={{ member: person.id }} label="试算此成员" />}
+      <PageLink to="grants" label="查看全部授权" />
+    </div>}
     <ErrorPanel error={error} reload={reload} />
     {action.feedback}
     {draft && <Panel title="分配角色">
       <div className={s.stack}>
         <div className={s.fields}>
           <label className={s.label}>成员
-            <Select aria-label="成员" placeholder="选择其他成员" showSearch={{ optionFilterProp: 'label' }}
+            <Select aria-label="成员" disabled={!!focus} placeholder="选择其他成员" showSearch={{ optionFilterProp: 'label' }}
               value={draft.member || undefined} onChange={member => edit({ ...draft, member })}
-              options={members.map(m => ({ value: m.id, label: m.displayName + ' · ' + m.handle }))} />
+              options={members.map(m => ({ value: m.id, label: memberName(m) }))} />
           </label>
           <label className={s.label}>角色
             <Select aria-label="角色" placeholder="选择已启用的角色" showSearch={{ optionFilterProp: 'label' }} value={role?.id}
@@ -82,7 +98,7 @@ export default function Grants(props: Context) {
       </div>
     </Panel>}
     <Panel title={'授权明细 · ' + filtered.length} extra={<Input allowClear style={{ maxWidth: '100%', width: 260 }}
-      aria-label="搜索授权" placeholder="搜索成员、角色或范围" prefix={<SearchOutlined />} value={query} onChange={e => search(e.target.value)} />}>
+      aria-label="搜索授权" placeholder="账号、姓名、角色或范围" prefix={<SearchOutlined />} value={query} onChange={e => search(e.target.value)} />}>
       {!filtered.length && <LoadState state="empty" />}
       {filtered.map(b => {
         const member = who(data, b.memberId)
@@ -93,6 +109,7 @@ export default function Grants(props: Context) {
         return <div key={b.id} role="group" aria-label={member + ' · ' + label} className={s.line}>
           <div className={s.grow}>
             <strong>{member} · {label}</strong>
+            {byId.has(b.memberId) && <div className={s.muted}>账号 {byId.get(b.memberId)?.handle}</div>}
             <div>{b.scopes.map(scopeName).join('、')}</div>
             <span className={s.muted}>{b.groupId ? '组授权' : '直接授权'} · {deadline(b.startsAt)} 至 {deadline(b.endsAt)}</span>
           </div>

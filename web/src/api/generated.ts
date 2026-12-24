@@ -2797,11 +2797,16 @@ export interface ObjectActions {
   conditional: Array<string>;
   sources: Array<Source>;
 }
+export interface PermissionLabel {
+  id: string;
+  label: string;
+}
 export interface Capabilities {
   memberId: string;
   revision: number;
   permissions: Array<string>;
   objects: Array<ObjectActions>;
+  labels: Array<PermissionLabel>;
 }
 export interface PermissionQuery {
   memberId: string;
