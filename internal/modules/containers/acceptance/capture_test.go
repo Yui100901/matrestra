@@ -12,9 +12,9 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/containers/engine"
 )
 
-func service(t *testing.T) []byte {
+func executable(t *testing.T, fixture string) []byte {
 	path := t.TempDir() + "/app"
-	cmd := exec.CommandContext(t.Context(), "go", "build", "-trimpath", "-ldflags=-s -w", "-o", path, "./testdata/service")
+	cmd := exec.CommandContext(t.Context(), "go", "build", "-trimpath", "-ldflags=-s -w", "-o", path, "./testdata/"+fixture)
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("fixture: %s", out)
@@ -36,7 +36,7 @@ func waitHealth(t *testing.T, id string) {
 func source(t *testing.T, c *engine.Client) domain.Bundle {
 	t.Helper()
 	ctx := t.Context()
-	app := service(t)
+	app := executable(t, "service")
 	id := build(t, c, app, domain.Sum(app))
 	volume := name()
 	docker(t, "volume", "create", volume)
