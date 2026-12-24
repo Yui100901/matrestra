@@ -36,7 +36,13 @@ func ActionValues(v json.RawMessage) bool {
 		return false
 	}
 	var obj map[string]json.RawMessage
-	return bytes.TrimSpace(v)[0] == '{' && Decode(v, &obj) == nil
+	if bytes.TrimSpace(v)[0] != '{' || Decode(v, &obj) != nil {
+		return false
+	}
+	// encoding/json escapes HTML-sensitive characters when embedding a raw
+	// value. Reserve room for that representation before a send is recorded.
+	encoded, err := json.Marshal(v)
+	return err == nil && len(encoded) <= MaxActionValues
 }
 
 func (v Command) Valid() bool {
@@ -100,7 +106,7 @@ func (v ActionState) Valid(id string) bool {
 	case "queued", "sent", "received", "failed", "blocked", "unknown", "cancelled":
 		return v.Confirmation == "pending" || v.Confirmation == "none"
 	case "succeeded":
-		return v.Confirmation == "pending" || v.Confirmation == "confirmed" || v.Confirmation == "none"
+		return v.Confirmation == "pending" || v.Confirmation == "confirmed" || v.Confirmation == "superseded" || v.Confirmation == "none"
 	}
 	return false
 }
