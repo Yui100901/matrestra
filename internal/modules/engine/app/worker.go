@@ -1,0 +1,233 @@
+package app
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/engine/contract"
+	"github.com/Yui100901/matrestra/internal/modules/engine/domain"
+	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/work"
+)
+
+// Operation.ID is stable across lease generations. An adapter must recheck
+// actual targets and its declared permissions in Authorize, and never put
+// credentials in outputs. Execute and Lookup run outside SQL transactions.
+type Operation struct {
+	ID, RunID, Cause string
+	Actor            access.Subject
+	Dispatch         domain.Dispatch
+}
+type Adapter interface {
+	Authorize(context.Context, *sql.Tx, Operation) error
+	Execute(context.Context, Operation) (domain.Result, error)
+	Lookup(context.Context, Operation) (domain.Result, error)
+}
+type Provider struct {
+	Spec    api.StepSpec
+	Handler Adapter
+}
+type versionKey struct {
+	kind    string
+	version int64
+}
+
+func WithProviders(rt access.Runtime, providers ...Provider) (*Service, error) {
+	specs := make([]api.StepSpec, 0, len(providers))
+	handlers := map[versionKey]Adapter{}
+	for _, v := range providers {
+		if v.Handler == nil {
+			return nil, access.ErrInvalid
+		}
+		specs = append(specs, v.Spec)
+		handlers[versionKey{v.Spec.Type, v.Spec.Version}] = v.Handler
+	}
+	s, err := New(rt, specs...)
+	if err != nil {
+		return nil, err
+	}
+	s.handlers = handlers
+	return s, nil
+}
+
+func (s *Service) Register(w *work.Worker) {
+	w.Handlers[stepRoute] = s.step
+	w.Parallelism = max(w.Parallelism, 4)
+}
+
+type pending struct {
+	op      Operation
+	adapter Adapter
+	mode    string
+}
+
+func (s *Service) prepare(ctx context.Context, tx *sql.Tx, j work.Job, p *pending) error {
+	x, err := load(ctx, tx, j.Space, j.Target)
+	if err != nil {
+		return err
+	}
+	if x.Status != "running" && x.Status != "review" {
+		return nil
+	}
+	if x.ActorRecord.Space != j.Space || x.Actor != j.Subject || x.ActorRecord.Principal != j.Actor || x.Cause != j.Cause {
+		return work.ErrLease
+	}
+	plan, err := s.version(ctx, tx, j.Space, api.GraphRef{ID: x.GraphID, Version: x.Version})
+	if err != nil {
+		return err
+	}
+	if !plan.Available {
+		return s.stop(ctx, tx, &x, "unavailable")
+	}
+	if err := s.Background(ctx, tx, x.ActorRecord, "engine.run", contract.Scope(x.GraphID)); err != nil {
+		if errors.Is(err, access.ErrDenied) {
+			return s.stop(ctx, tx, &x, "denied")
+		}
+		return err
+	}
+	var node, digest, state string
+	var generation int64
+	var iter int
+	err = tx.QueryRowContext(ctx, `SELECT node,iteration,input_digest,generation,status FROM engine_attempts
+  WHERE space_id=? AND run_id=? AND job=? ORDER BY generation DESC LIMIT 1`, j.Space, j.Target, j.ID).Scan(&node, &iter, &digest, &generation, &state)
+	if err != nil {
+		return err
+	}
+	if generation >= j.Generation || !slices.Contains([]string{"queued", "running", "query", "verify"}, state) {
+		return work.ErrLease
+	}
+	d, err := x.State.Dispatch(plan.Plan, node)
+	if err != nil || d.Iteration != iter || domain.ValueDigest(d.Inputs) != digest || d.DueAt > s.Bus.Now().UnixMilli() {
+		return work.ErrLease
+	}
+	op := Operation{ID: j.ID, RunID: j.Target, Cause: j.Cause, Actor: x.ActorRecord, Dispatch: d}
+	handler := s.handlers[versionKey{d.Step.Type, d.Step.Version}]
+	if d.Step.Provider != "engine" {
+		if handler == nil {
+			return s.stop(ctx, tx, &x, "unavailable")
+		}
+		if err := handler.Authorize(ctx, tx, op); err != nil {
+			if errors.Is(err, access.ErrDenied) || errors.Is(err, access.ErrConflict) || errors.Is(err, work.ErrUnavailable) {
+				return s.stop(ctx, tx, &x, "denied")
+			}
+			return err
+		}
+	}
+	mode := "running"
+	if generation > 0 {
+		// A persisted attempt may already have reached its target.
+		if d.Step.Recovery == "query" {
+			mode = "query"
+		} else if d.Step.Recovery == "manual" {
+			mode = "verify"
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE engine_attempts SET status='lost',finished_at=? WHERE space_id=? AND job=? AND generation=?", s.Bus.Now().UnixMilli(), j.Space, j.ID, generation); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO engine_attempts(space_id,run_id,node,iteration,job,recovery,status,input_digest,generation,started_at)
+   VALUES(?,?,?,?,?,?,?,?,?,?)`, j.Space, j.Target, node, iter, j.ID, d.Step.Recovery, mode, digest, j.Generation, s.Bus.Now().UnixMilli())
+	} else {
+		_, err = tx.ExecContext(ctx, `UPDATE engine_attempts SET generation=?,status=?,started_at=?
+   WHERE space_id=? AND job=? AND generation=0`, j.Generation, mode, s.Bus.Now().UnixMilli(), j.Space, j.ID)
+	}
+	if err != nil {
+		return err
+	}
+	*p = pending{op: op, adapter: handler, mode: mode}
+	return nil
+}
+
+func (p pending) perform(ctx context.Context) domain.Result {
+	if p.op.Dispatch.Step.Provider == "engine" {
+		return domain.Result{Status: "success"}
+	}
+	unknown := domain.Result{Status: "review", Reason: "unconfirmed"}
+	if p.mode == "verify" {
+		return unknown
+	}
+	timeout := time.Duration(p.op.Dispatch.Step.Timeout) * time.Second
+	call, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	var res domain.Result
+	var err error
+	if p.mode == "query" {
+		res, err = p.adapter.Lookup(call, p.op)
+	} else {
+		res, err = p.adapter.Execute(call, p.op)
+	}
+	if err != nil || call.Err() != nil {
+		if p.mode == "running" && p.op.Dispatch.Step.Recovery == "query" && ctx.Err() == nil {
+			check, stop := context.WithTimeout(ctx, timeout)
+			defer stop()
+			res, err = p.adapter.Lookup(check, p.op)
+			if err != nil || check.Err() != nil {
+				return unknown
+			}
+		} else if p.op.Dispatch.Step.Recovery == "recompute" {
+			if call.Err() != nil {
+				return domain.Result{Status: "timeout", Reason: "deadline"}
+			}
+			return domain.Result{Status: "failed", Reason: "provider_failed"}
+		} else {
+			return unknown
+		}
+	}
+	// Never persist free-form adapter errors, remote output or unknown status.
+	if !slices.Contains([]string{"success", "failed", "partial", "timeout"}, res.Status) {
+		return unknown
+	}
+	res.Reason = ""
+	return res
+}
+func (s *Service) step(ctx context.Context, j work.Job) (work.Command, error) {
+	var p pending
+	if err := s.Bus.Admit(ctx, j, func(ctx context.Context, tx *sql.Tx) error { return s.prepare(ctx, tx, j, &p) }); err != nil {
+		return nil, err
+	}
+	if p.mode == "" {
+		return nil, nil
+	}
+	result := p.perform(ctx)
+	return func(ctx context.Context, tx *sql.Tx) error {
+		x, err := load(ctx, tx, j.Space, j.Target)
+		if err != nil {
+			return err
+		}
+		if x.Status != "running" && x.Status != "review" {
+			return nil
+		}
+		plan, err := s.version(ctx, tx, j.Space, api.GraphRef{ID: x.GraphID, Version: x.Version})
+		if err != nil {
+			return err
+		}
+		if !plan.Available {
+			return s.stop(ctx, tx, &x, "unavailable")
+		}
+		if err := s.Background(ctx, tx, x.ActorRecord, "engine.run", contract.Scope(x.GraphID)); err != nil {
+			if errors.Is(err, access.ErrDenied) {
+				return s.stop(ctx, tx, &x, "denied")
+			}
+			return err
+		}
+		if err := x.State.Accept(plan.Plan, p.op.Dispatch, result); err != nil {
+			return work.ErrLease
+		}
+		status := x.State.Step(p.op.Dispatch.Node.ID).Status
+		if status == "pending" {
+			status = "success"
+		}
+		update, err := tx.ExecContext(ctx, `UPDATE engine_attempts SET status=?,finished_at=?
+   WHERE space_id=? AND run_id=? AND job=? AND generation=? AND status=?`, status, s.Bus.Now().UnixMilli(), j.Space, j.Target, j.ID, j.Generation, p.mode)
+		if err != nil {
+			return err
+		}
+		if n, err := update.RowsAffected(); err != nil || n != 1 {
+			return work.ErrLease
+		}
+		return s.advance(ctx, tx, &x, plan.Plan)
+	}, nil
+}

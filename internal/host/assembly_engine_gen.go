@@ -13,5 +13,5 @@ import (
 func installed() []module.Bundle { return []module.Bundle{platform.Bundle, iam.Bundle, engine.Bundle} }
 
 var featureMounts = []featureMount{mountEngine}
-var featureWorkers = []featureWorker{}
+var featureWorkers = []featureWorker{registerEngine}
 var deviceGateway featureGateway = nil

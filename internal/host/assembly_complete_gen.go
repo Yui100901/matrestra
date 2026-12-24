@@ -22,5 +22,5 @@ func installed() []module.Bundle {
 }
 
 var featureMounts = []featureMount{mountCatalog, mountNodes, mountDevices, mountProducts, mountLicenses, mountVault, mountEngine}
-var featureWorkers = []featureWorker{registerProducts}
+var featureWorkers = []featureWorker{registerEngine, registerProducts}
 var deviceGateway featureGateway = openDeviceHTTPS

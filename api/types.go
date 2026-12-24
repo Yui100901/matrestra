@@ -18,6 +18,10 @@ type Endpoint struct {
 }
 
 var Endpoints = []Endpoint{
+	{"graphStart", "POST", "/api/v1/engine/start", GraphRun{}, StartGraph{}},
+	{"graphHistory", "POST", "/api/v1/engine/history", []GraphRun{}, GraphRef{}},
+	{"graphProgress", "POST", "/api/v1/engine/progress", RunDetail{}, RunRef{}},
+	{"graphCancel", "POST", "/api/v1/engine/cancel", Done{}, RunRef{}},
 	{"graphSteps", "GET", "/api/v1/engine/steps", []StepSpec{}, nil},
 	{"graphList", "GET", "/api/v1/engine", []GraphSummary{}, nil},
 	{"graphDetail", "POST", "/api/v1/engine/detail", GraphRecord{}, GraphRef{}},
