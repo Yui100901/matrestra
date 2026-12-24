@@ -14,6 +14,7 @@ import (
 	"github.com/Yui100901/matrestra/protocol/device"
 	"github.com/Yui100901/matrestra/protocol/mqtt5"
 	"github.com/Yui100901/matrestra/sdk/terminal"
+	mqttclient "github.com/Yui100901/matrestra/sdk/terminal/mqtt"
 
 	"github.com/Yui100901/matrestra/internal/modules/actions"
 	"github.com/Yui100901/matrestra/internal/modules/mqtt"
@@ -57,6 +58,31 @@ func TestMQTTOnlyRoundtrip(t *testing.T) {
 		t.Fatal("duplicate")
 	}
 	poll(t, h, "")
+}
+
+func TestMQTTShutdownDuringSessionTeardown(t *testing.T) {
+	b := new(brokerLab)
+	b.listen(t, api.DeviceResult{Code: rand.Text() + "." + rand.Text(), Device: api.Device{ID: rand.Text()}})
+	var clients []*mqttclient.Conn
+	for i := range 8 {
+		clients = append(clients, b.dial(t, i%2 == 0))
+	}
+	done := make(chan struct{}, len(clients))
+	for _, c := range clients {
+		go func() {
+			c.Close()
+			done <- struct{}{}
+		}()
+	}
+	b.stop()
+	timeout := time.After(10 * time.Second)
+	for range cap(done) {
+		select {
+		case <-done:
+		case <-timeout:
+			t.Fatal("shutdown stalled while clients were disconnecting")
+		}
+	}
 }
 
 func TestMQTTBrokerRestartAndPause(t *testing.T) {
