@@ -1,0 +1,271 @@
+package app
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/containers/domain"
+	"github.com/Yui100901/matrestra/internal/modules/containers/registry"
+	"github.com/Yui100901/matrestra/internal/modules/engine/contract"
+	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/work"
+)
+
+type step struct {
+	op, source operation
+	policy     Policy
+	artifact   api.Artifact
+	data       []byte
+}
+
+func (s *Service) planStep(ctx context.Context, tx *sql.Tx, t contract.Task, kind string) (step, error) {
+	var d step
+	args := map[string]string{}
+	for _, input := range t.Inputs {
+		args[input.Name] = input.Value
+	}
+	ref, ok := domain.Location(args["project"], args["target"])
+	if !ok || t.Run.GraphID == "" || t.Run.Version < 1 {
+		return d, access.ErrDenied
+	}
+	g := api.GraphRef{ID: t.Run.GraphID, Version: t.Run.Version}
+	b, p, err := s.bind(ctx, tx, t.Actor, ref, "containers.image", g, kind == "pull" || kind == "push")
+	if err != nil {
+		return d, err
+	}
+	if b.Host.Stage != "test" || b.Host.Platform != args["platform"] {
+		return d, access.ErrDenied
+	}
+	d.policy = p
+	o := newOperation(b, t.Job.ID, kind, s.Bus.Now())
+	o.Job, o.RunID, o.State = t.Job.ID, t.Run.ID, "running"
+	switch kind {
+	case "build":
+		id := args["artifact"]
+		if s.Graph.GuardArtifact(ctx, tx, t, id) != nil {
+			return d, access.ErrDenied
+		}
+		d.artifact, d.data, err = s.Delivery.VerifiedExecutable(ctx, tx, t.Actor, api.ArtifactRef{ID: id, ProjectID: ref.ProjectID})
+		if err != nil || d.artifact.Platform != b.Host.Platform || t.Run.Source == "UPSTREAM" && d.artifact.RunID != t.Run.Parent {
+			return d, access.ErrDenied
+		}
+		o.Digest = "sha256:" + d.artifact.Digest
+	case "push", "export", "deploy":
+		o.Image = args["image"]
+		if !domain.Digest(o.Image) {
+			return d, access.ErrDenied
+		}
+		if kind == "push" {
+			o.RegistryTag = args["tag"]
+			if !registry.ValidTag(o.RegistryTag) {
+				return d, access.ErrDenied
+			}
+		}
+		if kind == "deploy" {
+			o.Name, o.Digest = args["name"], o.Image
+			if !domain.Name.MatchString(o.Name) || domain.ContainerID.MatchString(o.Name) {
+				return d, access.ErrDenied
+			}
+		}
+	case "pull":
+		o.Manifest = args["manifest"]
+		if !domain.Digest(o.Manifest) {
+			return d, access.ErrDenied
+		}
+	case "import":
+		o.PackageID = args["package"]
+		d.source, d.data, err = readPackage(ctx, tx, b, o.PackageID, "export")
+		if err != nil {
+			return d, err
+		}
+		o.Digest, o.Bytes, o.Manifest = d.source.Digest, d.source.Bytes, d.source.Manifest
+	default:
+		return d, access.ErrDenied
+	}
+	d.op = o
+	return d, nil
+}
+
+func (s *Service) AuthorizeStep(ctx context.Context, tx *sql.Tx, t contract.Task, kind string) error {
+	d, err := s.planStep(ctx, tx, t, kind)
+	clear(d.data)
+	return err
+}
+
+// GuardTask fences the actual graph attempt, including the graph revision,
+// lease generation, upstream rule and input digest. A handler cannot be
+// invoked independently with a recycled task or a different image.
+func (s *Service) stepGuard(t contract.Task, o operation) Guard {
+	return func(ctx context.Context, tx *sql.Tx) error {
+		if err := s.Graph.GuardTask(ctx, tx, t); err != nil {
+			return err
+		}
+		live, err := load(ctx, tx, t.Actor.Space, o.ID)
+		if err != nil || live.Revision != o.Revision || live.State != "running" || live.Job != t.Job.ID {
+			return work.ErrLease
+		}
+		if err = owns(ctx, tx, live); err != nil {
+			return err
+		}
+		if _, err = s.authorized(ctx, tx, live, true); err != nil {
+			return err
+		}
+		if o.Kind == "build" {
+			for _, in := range t.Inputs {
+				if in.Name == "artifact" {
+					return s.Graph.GuardArtifact(ctx, tx, t, in.Value)
+				}
+			}
+			return access.ErrDenied
+		}
+		return nil
+	}
+}
+
+func (s *Service) executeImage(ctx context.Context, c Engine, d *step, guard Guard) ([]byte, error) {
+	o := &d.op
+	b, p := o.Binding, d.policy
+	platform := o.Host.Platform
+	var err error
+	switch o.Kind {
+	case "build":
+		o.Image, err = c.Build(ctx, d.data, o.Digest, platform)
+	case "deploy":
+		result, e := c.Deploy(ctx, o.target(), false)
+		if e != nil {
+			return nil, e
+		}
+		if result.Image != o.Image || result.Health != "healthy" || !domain.ContainerID.MatchString(result.Container) {
+			return nil, access.ErrConflict
+		}
+		o.ContainerID, o.Health, o.Configuration = result.Container, result.Health, result.Configuration
+	case "export", "push":
+		image, e := c.Export(ctx, o.Image)
+		if e != nil {
+			return nil, e
+		}
+		pin := image.Pin(platform)
+		if o.Image != pin.ID && o.Image != pin.Manifest {
+			return nil, access.ErrConflict
+		}
+		o.Manifest = pin.Manifest
+		if o.Kind == "push" {
+			err = s.private(ctx, b, p, guard, func(r *registry.Client, secret []byte) error { return r.Push(ctx, secret, o.RegistryTag, image, pin) })
+		} else {
+			raw, e := image.Archive(pin)
+			if e != nil {
+				return nil, e
+			}
+			defer clear(raw)
+			return s.seal(o, raw)
+		}
+	case "import", "pull":
+		var image domain.Image
+		if o.Kind == "import" {
+			raw, e := s.open(d.source, d.data)
+			if e != nil {
+				return nil, e
+			}
+			defer clear(raw)
+			image, err = domain.ReadArchive(raw, d.source.Image, platform)
+		} else {
+			err = s.private(ctx, b, p, guard, func(r *registry.Client, secret []byte) error {
+				var e error
+				image, e = r.Pull(ctx, secret, o.Manifest, platform)
+				return e
+			})
+		}
+		if err != nil {
+			return nil, err
+		}
+		pin := image.Pin(platform)
+		if pin.Manifest != o.Manifest {
+			return nil, access.ErrConflict
+		}
+		if err = c.Import(ctx, image, pin); err == nil {
+			o.Image, err = c.LocalID(ctx, pin)
+		}
+	default:
+		return nil, access.ErrDenied
+	}
+	return nil, err
+}
+
+func (s *Service) RunStep(ctx context.Context, t contract.Task, kind string) (api.ContainerOperation, error) {
+	var d step
+	err := s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		if err := s.Graph.GuardTask(ctx, tx, t); err != nil {
+			return err
+		}
+		var err error
+		d, err = s.planStep(ctx, tx, t, kind)
+		if err != nil {
+			return err
+		}
+		if err = reserve(ctx, tx, d.op); err != nil {
+			return err
+		}
+		return s.save(ctx, tx, t.Actor, &d.op)
+	})
+	defer clear(d.data)
+	if err != nil {
+		return api.ContainerOperation{State: "failed"}, nil
+	}
+	guard := s.stepGuard(t, d.op)
+	var ciphertext []byte
+	callErr := s.Connect(ctx, t.Actor, d.op.Binding.Machine, d.policy, guard, func(c Engine) error {
+		var e error
+		ciphertext, e = s.executeImage(ctx, c, &d, guard)
+		return e
+	})
+	err = s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		if err := s.Bus.CheckLease(ctx, tx, t.Job); err != nil {
+			return err
+		}
+		if callErr != nil || guard(ctx, tx) != nil {
+			live, err := load(ctx, tx, t.Actor.Space, d.op.ID)
+			if err != nil {
+				return err
+			}
+			d.op = live
+			if kind == "export" {
+				return s.finish(ctx, tx, t.Actor, &d.op, "failed", "export_failed", nil)
+			}
+			return s.finish(ctx, tx, t.Actor, &d.op, "review", "lost_receipt", nil)
+		}
+		return s.finish(ctx, tx, t.Actor, &d.op, "success", "verified", ciphertext)
+	})
+	return d.op.ContainerOperation, err
+}
+
+// Lost graph receipts may query durable results, never reissue a push,
+// import, build or deployment. Operators inspect ambiguous effects separately.
+func (s *Service) LookupStep(ctx context.Context, t contract.Task, kind string) (api.ContainerOperation, error) {
+	var result api.ContainerOperation
+	err := s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		if err := s.Bus.CheckLease(ctx, tx, t.Job); err != nil {
+			return err
+		}
+		o, err := load(ctx, tx, t.Actor.Space, t.Job.ID)
+		if errors.Is(err, access.ErrConflict) {
+			result.State = "failed"
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if o.Kind != kind || o.Binding.Actor != t.Actor || o.RunID != t.Run.ID {
+			return access.ErrDenied
+		}
+		if o.State == "running" {
+			if err = s.finish(ctx, tx, t.Actor, &o, "review", "lost_receipt", nil); err != nil {
+				return err
+			}
+		}
+		result = o.ContainerOperation
+		return nil
+	})
+	return result, err
+}

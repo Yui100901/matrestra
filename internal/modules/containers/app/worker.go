@@ -174,7 +174,7 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 				if err != nil {
 					return err
 				}
-				if bundle.Pin.ID != o.Image || bundle.Source != o.Host.Engine || bundle.Container != o.ContainerID {
+				if (bundle.Pin.ID != o.Image && bundle.Pin.Manifest != o.Image) || bundle.Source != o.Host.Engine || bundle.Container != o.ContainerID {
 					return access.ErrConflict
 				}
 				raw, err := bundle.Encode()
@@ -182,7 +182,7 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 					return err
 				}
 				defer clear(raw)
-				o.Manifest = bundle.Pin.Manifest
+				o.Image, o.Manifest = bundle.Pin.ID, bundle.Pin.Manifest
 				ciphertext, err = s.seal(&o, raw)
 				return err
 			case "restore":

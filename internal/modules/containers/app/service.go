@@ -46,6 +46,7 @@ type Engine interface {
 	Build(context.Context, []byte, string, string) (string, error)
 	Export(context.Context, string) (domain.Image, error)
 	Import(context.Context, domain.Image, domain.Pin) error
+	LocalID(context.Context, domain.Pin) (string, error)
 	Deploy(context.Context, engine.Target, bool) (engine.Receipt, error)
 }
 type Guard = func(context.Context, *sql.Tx) error

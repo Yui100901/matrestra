@@ -90,7 +90,7 @@ func Policies(raw string) ([]Policy, error) {
 		if r == nil {
 			continue
 		}
-		if !domain.Name.MatchString(r.ID) || !object.MatchString(r.Credential) || r.Version < 1 {
+		if !domain.Name.MatchString(r.ID) || len("registry."+r.ID) > 128 || !object.MatchString(r.Credential) || r.Version < 1 {
 			return nil, fail
 		}
 		if r.CAFile != "" {
