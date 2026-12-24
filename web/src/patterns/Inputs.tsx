@@ -1,6 +1,6 @@
 import { Input, Select } from 'antd'
-import type { FieldSpec } from '../../api/generated'
-import s from '../../patterns/Fields.module.css'
+import type { FieldSpec } from '../api/generated'
+import s from './Fields.module.css'
 
 export type Values = Record<string, string>
 

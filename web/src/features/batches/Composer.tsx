@@ -9,7 +9,7 @@ import { useDraft } from '../../patterns/useDraft'
 import Sensitive from '../../patterns/Sensitive'
 import { LoadState, Panel } from '../../ui'
 import { ErrorLine, time } from '../telemetry/common'
-import Inputs, { encode, type Values } from '../actions/Inputs'
+import Inputs, { encode, type Values } from '../../patterns/Inputs'
 import Results from './Results'
 import s from '../../patterns/Fields.module.css'
 
