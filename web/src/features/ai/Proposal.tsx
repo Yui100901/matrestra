@@ -59,6 +59,10 @@ export default function Proposal({ client, detail, busy, recover }: {
         <Alert showIcon type="info" title="保存命令未发出"
           description={live && '保存将完整替换原草稿，不合并已有改动。不会发布、启动运行、改权限或启用触发器。'} />
         : <Alert showIcon type="warning" title="结果不明，已阻止重复提交" description="请按操作编号核对原始回执和执行图修订，切勿另发相同操作。" />}
+    {receipt.state === 'committed' && <div className={s.stack}>
+      <div className={s.muted}>有编辑权的成员可在下一次保存或发布之前，取回此次替换前的草稿。</div>
+      <div><Button href={'/console/engine?graph=' + encodeURIComponent(item.target.id)}>打开目标执行图</Button></div>
+    </div>}
     <DraftReport data={report} reviewing />
     {live && <div className={s.actions}>
       {item.actions.map(action => labels[action] && <Button key={action} disabled={busy}
