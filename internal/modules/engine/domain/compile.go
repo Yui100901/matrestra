@@ -255,7 +255,7 @@ func (c *compiler) inputs(order []string) {
 				outputs = producer.Parameters
 			}
 			source, ok := port(outputs, in.Port)
-			if !ok || source.Kind != target.Kind || source.Kind == "select" && !slices.Equal(source.Options, target.Options) {
+			if !ok || source.Kind != target.Kind || source.Limit != target.Limit || (source.Kind == "select" || source.Kind == "multi") && !slices.Equal(source.Options, target.Options) {
 				c.issue(id, field, "引用的输出不存在或类型不匹配")
 			} else if target.Required && (producer.Continue || producer.Type == "engine.start" && !source.Required && source.Default == nil) {
 				c.issue(id, field, "该变量可能缺失，不能用作必填值")

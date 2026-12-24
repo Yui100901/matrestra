@@ -82,7 +82,7 @@ func (s *Service) ready(ctx context.Context, tx *sql.Tx, h hook) error {
 			return err
 		}
 	}
-	return s.Graph.CheckWebhook(ctx, tx, a, h.signal("check", "preview", s.Bus.Now().UnixMilli()))
+	return s.Graph.CheckWebhook(ctx, tx, a, h.signal("check", "AAAAAAAAAAAAAAAAAAAAAAAAAA", s.Bus.Now().UnixMilli()))
 }
 func (s *Service) liveHook(ctx context.Context, tx *sql.Tx, h hook) error {
 	current, err := loadHook(ctx, tx, h.Config.ID)

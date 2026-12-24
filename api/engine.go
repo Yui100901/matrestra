@@ -16,6 +16,7 @@ type GraphPort struct {
 	Required  bool     `json:"required"`
 	Default   *string  `json:"default,omitempty"`
 	Options   []string `json:"options,omitempty"`
+	Limit     int      `json:"limit,omitempty"`
 	Overrides []string `json:"overrides,omitempty"`
 }
 

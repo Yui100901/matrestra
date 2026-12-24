@@ -15,6 +15,16 @@ assert.equal(valid({ kind: 'number' }, ''), false)
 assert.equal(valid({ kind: 'credential' }, 'plaintext'), false)
 assert.equal(acceptable([{ name: 'v', required: true, kind: 'number' }], [], 'MANUAL'), false)
 
+for (const value of ['1.1', '-0', '9223372036854775808']) assert.equal(valid({ kind: 'integer' }, value), false)
+assert.ok(valid({ kind: 'integer' }, '0'))
+assert.ok(valid({ kind: 'repository' }, 'A'.repeat(26)))
+assert.equal(valid({ kind: 'artifact' }, '../a'), false)
+assert.equal(valid({ kind: 'text', name: 'maTreStra_task' }, 'a'), false)
+assert.equal(valid({ kind: 'text', name: 'jobToken' }, 'a'), false)
+const multi = { kind: 'multi', required: true, options: ['js', 'go', 'py'], limit: 2 }
+assert.ok(valid(multi, '["go","js"]'))
+for (const v of ['[]', '["go","go"]', '["go","py","js"]', 'null', '["other"]']) assert.equal(valid(multi, v), false)
+
 const area = page => page.getByRole('region', { name: '执行图画布' })
 const dialog = page => page.getByRole('dialog')
 const click = (page, name) => button(page, name).click()

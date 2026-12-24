@@ -105,10 +105,25 @@ export function arrange(d: GraphDraft): GraphDraft {
   }) }
 }
 
+export function selected(value: string): string[] | null {
+  try {
+    const items: unknown = JSON.parse(value)
+    return Array.isArray(items) && items.every(v => typeof v === 'string') ? items : null
+  } catch { return null }
+}
+export function safePort(p: GraphPort) {
+  return !/^matrestra_/i.test(p.name) && (p.kind === 'credential' || !/(?:password|passwd|token|secret|authorization|api[_-]?key|credential|private[_-]?key)$/i.test(p.name))
+}
 export function valid(p: GraphPort, value: string) {
-  if (p.required && !value.trim()) return false
+  if (!safePort(p) || (p.required && !value.trim())) return false
   if (Array.from(value).length > 1024 || /[\x00\r\n]|-----BEGIN .*PRIVATE KEY|(?:password|token|passwd|secret|authorization|api[_-]?key)\s*[:=]\s*\S|:\/\/[^/\s]+:[^/\s]+@/i.test(value)) return false
   if (p.kind === 'credential') return /^[a-zA-Z0-9_-]{1,80}@[1-9][0-9]{0,15}$/.test(value)
+  if (p.kind === 'repository' || p.kind === 'artifact') return /^[A-Z2-7]{26}$/.test(value)
+  if (p.kind === 'integer') return /^(?:0|-?[1-9][0-9]{0,18})$/.test(value) && BigInt.asIntN(64, BigInt(value)) === BigInt(value)
+  if (p.kind === 'multi') {
+    const items = selected(value)
+    return !!items && (!p.required || items.length > 0) && items.length <= (p.limit ?? 0) && new Set(items).size === items.length && items.every(v => p.options?.includes(v))
+  }
   if (p.kind === 'number') return /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?$/.test(value) && Number.isFinite(Number(value))
   if (p.kind === 'boolean') return value === 'true' || value === 'false'
   if (p.kind === 'select') return p.options?.includes(value) ?? false
