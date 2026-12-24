@@ -199,6 +199,9 @@ func (s *Service) ApplyPolicy(ctx context.Context, in api.AssistantPolicyApply) 
 		if err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, `UPDATE ai_proposals SET state='revoked',revision=revision+1 WHERE space_id=? AND tool=? AND member_id=? AND graph_id=? AND state IN ('pending','approved')`, a.Space, out.Tool, out.MemberID, out.GraphID); err != nil {
+			return err
+		}
 		return s.Audit(ctx, tx, a, policyAction, out.MemberID+"."+out.GraphID)
 	})
 	if err != nil {
