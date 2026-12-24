@@ -9,6 +9,7 @@ export type Filters = {
   includeRetired?: boolean
   offset?: number
   suggest?: boolean
+  conditions?: { field: string; value: string }[]
 }
 export type ListMemory = { filters?: Filters; y?: number; row?: string }
 type Visit = { id: string; path: string; from?: string; memory: ListMemory }

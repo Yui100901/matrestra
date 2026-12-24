@@ -2594,6 +2594,7 @@ export interface CatalogPage {
   profiles?: Array<CatalogProfile>;
 }
 export interface CatalogQuery {
+  conditions?: Array<CatalogValue>;
   keyword: string;
   kind: string;
   includeRetired: boolean;
@@ -2627,6 +2628,16 @@ export interface CatalogReview {
 export interface CatalogApply {
   change: CatalogEdit;
   token: string;
+}
+export interface CatalogView {
+  id: string;
+  revision: number;
+  name: string;
+  query: CatalogQuery;
+}
+export interface CatalogViewRef {
+  id: string;
+  revision: number;
 }
 export interface Credential {
   id: string;
@@ -3226,6 +3237,9 @@ export interface Requests {
   catalogPreview: CatalogEdit;
   catalogReview: CatalogReview;
   catalogApply: CatalogApply;
+  catalogViews: undefined;
+  catalogSaveView: CatalogView;
+  catalogRemoveView: CatalogViewRef;
   vaultList: undefined;
   vaultUsers: undefined;
   vaultPreview: VaultChange;
@@ -3464,6 +3478,9 @@ export interface Responses {
   catalogPreview: Array<CatalogDelta>;
   catalogReview: Ticket;
   catalogApply: Array<CatalogDelta>;
+  catalogViews: Array<CatalogView>;
+  catalogSaveView: CatalogView;
+  catalogRemoveView: Done;
   vaultList: Array<Credential>;
   vaultUsers: Array<Recipient>;
   vaultPreview: VaultImpact;
@@ -3702,6 +3719,9 @@ export const endpoints = {
   catalogPreview: { method: "POST", path: "/api/v1/catalog/preview" }, // Array<CatalogDelta>
   catalogReview: { method: "POST", path: "/api/v1/catalog/review" }, // Ticket
   catalogApply: { method: "POST", path: "/api/v1/catalog/apply" }, // Array<CatalogDelta>
+  catalogViews: { method: "GET", path: "/api/v1/catalog/views" }, // Array<CatalogView>
+  catalogSaveView: { method: "POST", path: "/api/v1/catalog/views/save" }, // CatalogView
+  catalogRemoveView: { method: "POST", path: "/api/v1/catalog/views/remove" }, // Done
   vaultList: { method: "GET", path: "/api/v1/vault" }, // Array<Credential>
   vaultUsers: { method: "GET", path: "/api/v1/vault/recipients" }, // Array<Recipient>
   vaultPreview: { method: "POST", path: "/api/v1/vault/preview" }, // VaultImpact

@@ -11,11 +11,24 @@ type Resource struct {
 	Historical bool   `json:"historical"`
 }
 type CatalogQuery struct {
-	Keyword        string `json:"keyword"`
-	Kind           string `json:"kind"`
-	IncludeRetired bool   `json:"includeRetired"`
-	Offset         int    `json:"offset"`
-	Limit          int    `json:"limit"`
+	Conditions     []CatalogValue `json:"conditions,omitempty"`
+	Keyword        string         `json:"keyword"`
+	Kind           string         `json:"kind"`
+	IncludeRetired bool           `json:"includeRetired"`
+	Offset         int            `json:"offset"`
+	Limit          int            `json:"limit"`
+}
+
+// A view contains query criteria, never results, selection or pagination.
+type CatalogView struct {
+	ID       string       `json:"id"`
+	Revision int64        `json:"revision"`
+	Name     string       `json:"name"`
+	Query    CatalogQuery `json:"query"`
+}
+type CatalogViewRef struct {
+	ID       string `json:"id"`
+	Revision int64  `json:"revision"`
 }
 type CatalogPage struct {
 	Items    []Resource       `json:"items"`

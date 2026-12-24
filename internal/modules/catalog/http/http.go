@@ -15,4 +15,7 @@ func Mount(r chi.Router, s *catalogapp.Service) {
 	r.Post(api.Path("catalogPreview"), httpx.Post(s.Preview))
 	r.Post(api.Path("catalogReview"), httpx.Post(s.Review))
 	r.Post(api.Path("catalogApply"), httpx.Post(s.Apply))
+	r.Get(api.Path("catalogViews"), httpx.Get(s.Views))
+	r.Post(api.Path("catalogSaveView"), httpx.Post(s.SaveView))
+	r.Post(api.Path("catalogRemoveView"), httpx.Change(s.RemoveView))
 }

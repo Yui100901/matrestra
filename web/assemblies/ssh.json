@@ -26,7 +26,8 @@
     "id": "catalog",
     "migrations": [
       "001_index.sql",
-      "002_fields.sql"
+      "002_fields.sql",
+      "003_views.sql"
     ],
     "page": {
       "title": "资源目录",
