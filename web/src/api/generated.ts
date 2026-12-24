@@ -41,6 +41,103 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface BuildProduct {
+  name: string;
+  kind: string;
+  path: string;
+}
+export interface RepoPin {
+  alias: string;
+  directory: string;
+  origin: string;
+  ref: string;
+  commit: string;
+  credentialVersion: number;
+}
+export interface Artifact {
+  id: string;
+  projectId: string;
+  buildId: string;
+  product: BuildProduct;
+  nodeId: string;
+  graphId: string;
+  version: number;
+  runId: string;
+  step: string;
+  repository: string;
+  pins: Array<RepoPin>;
+  inputDigest: string;
+  platform: string;
+  location: string;
+  digest: string;
+  bytes: number;
+  entries: number;
+  createdAt: number;
+  executable: boolean;
+}
+export interface ArtifactPage {
+  items: Array<Artifact>;
+  canPrune: boolean;
+  more: boolean;
+}
+export interface ArtifactQuery {
+  projectId: string;
+  offset: number;
+}
+export interface ArtifactCheck {
+  id: string;
+  at: number;
+  actor: string;
+  action: string;
+  valid: boolean;
+}
+export interface ArtifactEntry {
+  valid: boolean;
+  id: string;
+  projectId: string;
+  buildId: string;
+  product: BuildProduct;
+  nodeId: string;
+  graphId: string;
+  version: number;
+  runId: string;
+  step: string;
+  repository: string;
+  pins: Array<RepoPin>;
+  inputDigest: string;
+  platform: string;
+  location: string;
+  digest: string;
+  bytes: number;
+  entries: number;
+  createdAt: number;
+  executable: boolean;
+  checks: Array<ArtifactCheck>;
+  retained: boolean;
+}
+export interface ArtifactRef {
+  projectId: string;
+  id: string;
+}
+export interface Ticket {
+  token: string;
+  expiresAt: number;
+}
+export interface Proof {
+  code?: string;
+  password: string;
+}
+export interface ArtifactReview {
+  ref: ArtifactRef;
+  proof: Proof;
+}
+export interface Done {
+  ok: boolean;
+}
+export interface ArtifactApply {
+  ref: ArtifactRef;
+  token: string;
+}
 export interface ProjectUse {
   projectId: string;
   environment: string;
@@ -53,6 +150,7 @@ export interface ProjectUse {
   field: string;
 }
 export interface BuildProfile {
+  products?: Array<BuildProduct>;
   id: string;
   revision: number;
   projectId: string;
@@ -62,6 +160,7 @@ export interface BuildProfile {
   machine: ProjectUse;
 }
 export interface BuildResult {
+  artifacts?: Array<string>;
   id: string;
   projectId: string;
   profileId: string;
@@ -91,14 +190,6 @@ export interface BuildPage {
 }
 export interface ProjectRef {
   id: string;
-}
-export interface Ticket {
-  token: string;
-  expiresAt: number;
-}
-export interface Proof {
-  code?: string;
-  password: string;
 }
 export interface BuildReview {
   profile: BuildProfile;
@@ -182,14 +273,6 @@ export interface RepoOrigin {
   name: string;
   repository: string;
   private: boolean;
-}
-export interface RepoPin {
-  alias: string;
-  directory: string;
-  origin: string;
-  ref: string;
-  commit: string;
-  credentialVersion: number;
 }
 export interface RepoLock {
   id: string;
@@ -332,9 +415,6 @@ export interface OpsDetail {
   targets: Array<OpsTarget>;
   results: Array<OpsResult>;
   history: Array<OpsResult>;
-}
-export interface Done {
-  ok: boolean;
 }
 export interface LogCursor {
   token: string;
@@ -1644,6 +1724,10 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  deliveryArtifacts: ArtifactQuery;
+  deliveryVerify: ArtifactRef;
+  deliveryPruneReview: ArtifactReview;
+  deliveryPrune: ArtifactApply;
   deliveryBuilds: ProjectRef;
   deliveryBuildReview: BuildReview;
   deliveryBuildApply: BuildApply;
@@ -1792,6 +1876,10 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  deliveryArtifacts: ArtifactPage;
+  deliveryVerify: ArtifactEntry;
+  deliveryPruneReview: Ticket;
+  deliveryPrune: Done;
   deliveryBuilds: BuildPage;
   deliveryBuildReview: Ticket;
   deliveryBuildApply: BuildProfile;
@@ -1940,6 +2028,10 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  deliveryArtifacts: { method: "POST", path: "/api/v1/delivery/artifacts" }, // ArtifactPage
+  deliveryVerify: { method: "POST", path: "/api/v1/delivery/artifacts/verify" }, // ArtifactEntry
+  deliveryPruneReview: { method: "POST", path: "/api/v1/delivery/artifacts/review" }, // Ticket
+  deliveryPrune: { method: "POST", path: "/api/v1/delivery/artifacts/prune" }, // Done
   deliveryBuilds: { method: "POST", path: "/api/v1/delivery/builds" }, // BuildPage
   deliveryBuildReview: { method: "POST", path: "/api/v1/delivery/builds/review" }, // Ticket
   deliveryBuildApply: { method: "POST", path: "/api/v1/delivery/builds/apply" }, // BuildProfile

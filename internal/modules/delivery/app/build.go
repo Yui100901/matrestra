@@ -68,6 +68,9 @@ func (s *Service) prepareBuild(ctx context.Context, tx *sql.Tx, t contract.Task)
 		}
 	}
 	if ref := argument(t, "credential"); ref != "" {
+		if len(p.Definition.Products) > 0 {
+			return b, access.ErrDenied
+		}
 		credential, v, ok := domain.Version(ref)
 		if !ok {
 			return b, access.ErrDenied
@@ -202,7 +205,20 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 	if r.Status == "review" {
 		return r, nil
 	}
+	var items []original
+	if r.Status == "success" {
+		var ok bool
+		if items, ok = intake(b, r, reply); !ok {
+			r.Status = "failed"
+		}
+	}
 	err = s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		for _, item := range items {
+			if err := s.register(ctx, tx, t.Actor, item); err != nil {
+				return err
+			}
+			r.Artifacts = append(r.Artifacts, item.Meta.ID)
+		}
 		r.FinishedAt = s.Bus.Now().UnixMilli()
 		raw, err := json.Marshal(r)
 		if err != nil {
@@ -224,5 +240,11 @@ func BuildOutputs(r api.BuildResult) []api.GraphValue {
 	if r.Status != "success" {
 		return nil
 	}
-	return []api.GraphValue{{Name: "build", Value: r.ID}, {Name: "exit", Value: strconv.Itoa(r.Exit)}, {Name: "value", Value: r.Output}}
+	out := []api.GraphValue{{Name: "build", Value: r.ID}, {Name: "exit", Value: strconv.Itoa(r.Exit)}, {Name: "value", Value: r.Output}}
+	for i, key := range []string{"artifact", "secondary"} {
+		if i < len(r.Artifacts) {
+			out = append(out, api.GraphValue{Name: key, Value: r.Artifacts[i]})
+		}
+	}
+	return out
 }

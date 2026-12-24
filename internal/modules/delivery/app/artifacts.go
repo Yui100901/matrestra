@@ -1,0 +1,224 @@
+package app
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/delivery/domain"
+	"github.com/Yui100901/matrestra/internal/modules/delivery/runner"
+	projects "github.com/Yui100901/matrestra/internal/modules/projects/contract"
+	"github.com/Yui100901/matrestra/internal/platform/access"
+)
+
+type original struct {
+	Meta    api.Artifact
+	Content domain.Content
+}
+
+func intake(b build, r api.BuildResult, reply runner.Reply) ([]original, bool) {
+	if len(reply.Products) != len(b.Definition.Products) {
+		return nil, false
+	}
+	var out []original
+	var total int64
+	for i, c := range reply.Products {
+		p := b.Definition.Products[i]
+		n, ok := c.Verify(p.Kind)
+		total += n
+		if !ok || total > domain.MaxProductBytes || !domain.Platform(reply.Platform) {
+			return nil, false
+		}
+		v := api.Artifact{ID: rand.Text(), ProjectID: r.ProjectID, BuildID: r.ID, Product: p, NodeID: r.NodeID, GraphID: r.GraphID, Version: r.Version, RunID: r.RunID, Step: r.Step,
+			Repository: r.Repository, Pins: b.Sources.Meta.Pins, InputDigest: r.InputDigest, Platform: reply.Platform, Digest: c.Digest, Bytes: n, Entries: len(c.Files), Executable: p.Kind == "file" && c.Files[0].Executable}
+		if v.Pins == nil {
+			v.Pins = []api.RepoPin{}
+		}
+		v.Location = "delivery/" + v.ID
+		out = append(out, original{Meta: v, Content: c})
+	}
+	return out, true
+}
+
+func (s *Service) recordCheck(ctx context.Context, tx *sql.Tx, a access.Subject, id, action string, ok bool) error {
+	_, err := tx.ExecContext(ctx, "INSERT INTO delivery_checks(space_id,artifact_id,id,at,actor,action,valid) VALUES(?,?,?,?,?,?,?)", a.Space, id, rand.Text(), s.Bus.Now().UnixMilli(), a.Member, action, ok)
+	return err
+}
+
+func (s *Service) register(ctx context.Context, tx *sql.Tx, a access.Subject, v original) error {
+	v.Meta.CreatedAt = s.Bus.Now().UnixMilli()
+	raw, err := json.Marshal(v.Meta)
+	if err != nil {
+		return err
+	}
+	data, err := json.Marshal(v.Content)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "INSERT INTO delivery_artifacts(space_id,project_id,id,build_id,created_at,digest,metadata,content) VALUES(?,?,?,?,?,?,?,?)", a.Space, v.Meta.ProjectID, v.Meta.ID, v.Meta.BuildID, v.Meta.CreatedAt, v.Meta.Digest, raw, data)
+	if err != nil {
+		return err
+	}
+	return s.recordCheck(ctx, tx, a, v.Meta.ID, "receive", true)
+}
+
+func readOriginal(ctx context.Context, tx *sql.Tx, space string, ref api.ArtifactRef) (original, error) {
+	var v original
+	var raw, data []byte
+	var digest, buildID string
+	var at int64
+	err := tx.QueryRowContext(ctx, "SELECT digest,build_id,created_at,metadata,content FROM delivery_artifacts WHERE space_id=? AND project_id=? AND id=?", space, ref.ProjectID, ref.ID).Scan(&digest, &buildID, &at, &raw, &data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return v, access.ErrConflict
+	}
+	if err != nil {
+		return v, err
+	}
+	if json.Unmarshal(raw, &v.Meta) != nil || v.Meta.ID != ref.ID || v.Meta.ProjectID != ref.ProjectID || v.Meta.Digest != digest || v.Meta.BuildID != buildID ||
+		v.Meta.CreatedAt != at || v.Meta.Location != "delivery/"+ref.ID || !domain.Products([]api.BuildProduct{v.Meta.Product}) {
+		return original{}, access.ErrConflict
+	}
+	if json.Unmarshal(data, &v.Content) != nil || !v.Content.Matches(v.Meta) {
+		return original{Meta: v.Meta}, access.ErrConflict
+	}
+	return v, nil
+}
+
+func (s *Service) Artifacts(ctx context.Context, in api.ArtifactQuery) (api.ArtifactPage, error) {
+	out := api.ArtifactPage{Items: []api.Artifact{}}
+	err := s.Run(ctx, "delivery.artifacts", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		if in.Offset < 0 {
+			return access.ErrInvalid
+		}
+		if _, err := s.authorize(ctx, tx, a, in.ProjectID, "delivery.artifacts"); err != nil {
+			return err
+		}
+		out.CanPrune = s.Demand(ctx, tx, "delivery.prune", projects.Scope(in.ProjectID)) == nil
+		rows, err := tx.QueryContext(ctx, "SELECT metadata FROM delivery_artifacts WHERE space_id=? AND project_id=? ORDER BY created_at DESC,id LIMIT 51 OFFSET ?", a.Space, in.ProjectID, in.Offset)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			if len(out.Items) == 50 {
+				out.More = true
+				break
+			}
+			var raw []byte
+			var v api.Artifact
+			if err := rows.Scan(&raw); err != nil {
+				return err
+			}
+			if err := json.Unmarshal(raw, &v); err != nil || v.ProjectID != in.ProjectID {
+				return access.ErrConflict
+			}
+			out.Items = append(out.Items, v)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return api.ArtifactPage{}, err
+	}
+	return out, nil
+}
+
+func (s *Service) retained(ctx context.Context, tx *sql.Tx, space string, v api.Artifact) (bool, error) {
+	if v.CreatedAt > s.Bus.Now().Add(-30*24*time.Hour).UnixMilli() {
+		return true, nil
+	}
+	var held bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM delivery_holds WHERE space_id=? AND artifact_id=?)", space, v.ID).Scan(&held); err != nil {
+		return true, err
+	}
+	if held {
+		return true, nil
+	}
+	if s.Graph == nil {
+		return true, access.ErrDenied
+	}
+	return s.Graph.ArtifactReferenced(ctx, tx, space, v.ID, v.RunID)
+}
+
+func (s *Service) Verify(ctx context.Context, in api.ArtifactRef) (api.ArtifactEntry, error) {
+	var out api.ArtifactEntry
+	err := s.Run(ctx, "delivery.verify", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		if _, err := s.authorize(ctx, tx, a, in.ProjectID, "delivery.artifacts"); err != nil {
+			return err
+		}
+		v, err := readOriginal(ctx, tx, a.Space, in)
+		if err != nil && (v.Meta.ID == "" || !errors.Is(err, access.ErrConflict)) {
+			return err
+		}
+		out.Valid = err == nil
+		out.Artifact = v.Meta
+		if err := s.recordCheck(ctx, tx, a, v.Meta.ID, "verify", out.Valid); err != nil {
+			return err
+		}
+		out.Retained, err = s.retained(ctx, tx, a.Space, v.Meta)
+		if err != nil {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, "SELECT id,at,actor,action,valid FROM delivery_checks WHERE space_id=? AND artifact_id=? ORDER BY at DESC,rowid DESC LIMIT 20", a.Space, v.Meta.ID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var item api.ArtifactCheck
+			if err := rows.Scan(&item.ID, &item.At, &item.Actor, &item.Action, &item.Valid); err != nil {
+				return err
+			}
+			out.Checks = append(out.Checks, item)
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		return s.Audit(ctx, tx, a, "delivery.verify", in.ID)
+	})
+	if err != nil {
+		return api.ArtifactEntry{}, err
+	}
+	return out, nil
+}
+
+func (s *Service) inspectPrune(ctx context.Context, tx *sql.Tx, a access.Subject, ref api.ArtifactRef) (api.Artifact, error) {
+	if _, err := s.authorize(ctx, tx, a, ref.ProjectID, "delivery.prune"); err != nil {
+		return api.Artifact{}, err
+	}
+	v, err := readOriginal(ctx, tx, a.Space, ref)
+	if err != nil {
+		return api.Artifact{}, err
+	}
+	protected, err := s.retained(ctx, tx, a.Space, v.Meta)
+	if err != nil {
+		return api.Artifact{}, err
+	}
+	if protected {
+		return api.Artifact{}, access.ErrConflict
+	}
+	return v.Meta, nil
+}
+func (s *Service) ReviewPrune(ctx context.Context, in api.ArtifactReview) (api.Ticket, error) {
+	return s.Confirm(ctx, in.Proof, "delivery.prune", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+		return s.inspectPrune(ctx, tx, a, in.Ref)
+	})
+}
+func (s *Service) Prune(ctx context.Context, in api.ArtifactApply) error {
+	return s.Run(ctx, "delivery.prune", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		v, err := s.inspectPrune(ctx, tx, a, in.Ref)
+		if err != nil {
+			return err
+		}
+		if err = s.Consume(ctx, tx, in.Token, "delivery.prune", v); err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, "DELETE FROM delivery_artifacts WHERE space_id=? AND project_id=? AND id=? AND digest=?", a.Space, v.ProjectID, v.ID, v.Digest); err != nil {
+			return err
+		}
+		return s.Audit(ctx, tx, a, "delivery.prune", v.ID)
+	})
+}

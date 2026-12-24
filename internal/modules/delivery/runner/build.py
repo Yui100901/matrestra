@@ -120,6 +120,14 @@ def build(request, base):
         if reply["Status"] == "success" and not private:
             try:
                 reply["Output"] = read_value(output)
+                reply["Platform"] = platform_id()
+                budget = [16 << 20]
+                fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+                try:
+                    reply["Products"] = [read_content(fd, v["path"], v["kind"], budget)
+                                         for v in (request.get("Products") or [])]
+                finally:
+                    os.close(fd)
             except (ValueError, OSError):
                 reply["Status"] = "failed"
         return reply
