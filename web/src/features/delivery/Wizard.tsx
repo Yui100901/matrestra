@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Alert, Button, Checkbox, Input, Select } from 'antd'
-import type { BuildProfile, GraphRecord, GraphSummary, Project, SaveGraph } from '../../api/generated'
+import type { BuildProfile, DeployTarget, GraphRecord, GraphSummary, Project, SaveGraph } from '../../api/generated'
 import { Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { append, blank, title } from '../engine/model'
@@ -23,6 +23,7 @@ export default function Wizard({ client, account, project }: Context & { project
   const [open, show] = useState(false)
   const [selection, select] = useState(initial)
   const [name, rename] = useState('')
+  const [targets, setTargets] = useState<DeployTarget[]>([])
   const [profiles, setProfiles] = useState<BuildProfile[]>([])
   const [base, load] = useState<GraphRecord>()
   const [review, preview] = useState<SaveGraph>()
@@ -38,6 +39,10 @@ export default function Wizard({ client, account, project }: Context & { project
   ]
   const start = () => run(async () => {
     const page = await client.call('deliveryBuilds', { id: project.id })
+    if (account.scoped.includes('delivery.artifacts')) {
+      const p = await client.call('deployTargets', { id: project.id })
+      setTargets(p.targets.filter(t => t.stage === 'test'))
+    }
     setProfiles(page.profiles)
     saved(undefined)
     load(create ? blank() : undefined)
@@ -52,6 +57,7 @@ export default function Wizard({ client, account, project }: Context & { project
   const next = fragment(selection)
   const issues = [
     build && !selection.profile && '尚未绑定构建配置，请在执行图中补充。',
+    deploy && build && selection.profile && !profiles.find(v => version(v) === selection.profile)?.products?.[selection.product === 'artifact' ? 0 : 1] && '这份构建配置没有登记所选产物，部署前请更换或修订配置。',
     deploy && !selection.target && '尚未绑定部署目标，请先完成目标配置。',
   ].filter(Boolean)
   const save = () => run(async () => {
@@ -81,6 +87,8 @@ export default function Wizard({ client, account, project }: Context & { project
           {base?.id === '' && <label className={s.field}>执行图名称<Input aria-label="草稿名称" value={name} maxLength={100} onChange={e => rename(e.target.value)} /></label>}
           {build && <div className={s.field}>构建配置<Select aria-label="选择构建配置" value={selection.profile} onChange={profile => change({ profile })}
             options={[{ value: '', label: '稍后绑定' }, ...profiles.map(p => ({ value: version(p), label: p.name + ' · 修订 ' + p.revision }))]} /></div>}
+          {deploy && <div className={s.field}>部署目标<Select aria-label="向导测试目标" value={selection.target} onChange={target => change({ target })}
+            options={[{ value: '', label: '稍后绑定' }, ...targets.map(t => ({ value: version(t), label: t.name + ' · ' + t.path }))]} /></div>}
           {build && <div className={s.field}>输出产物<Select aria-label="输出产物" value={selection.product} options={[{ value: 'artifact', label: '主产物（可选）' }, { value: 'secondary', label: '次产物（可选）' }]}
             onChange={product => change({ product })} /></div>}
         </div>
