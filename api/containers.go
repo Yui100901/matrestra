@@ -20,6 +20,7 @@ type ContainerHost struct {
 }
 
 type ContainerMount struct {
+	SourceName  string `json:"sourceName"`
 	Type        string `json:"type"`
 	Name        string `json:"name"`
 	Destination string `json:"destination"`
@@ -71,6 +72,9 @@ type ContainerRef struct {
 
 type ContainerOperation struct {
 	ContainerRef
+	OriginHost    string           `json:"originHost"`
+	OriginEngine  string           `json:"originEngine"`
+	OriginName    string           `json:"originName"`
 	Host          ContainerHost    `json:"host"`
 	Kind          string           `json:"kind"`
 	State         string           `json:"state"`
@@ -99,6 +103,7 @@ type ContainerOperation struct {
 }
 
 type ContainerQuery struct {
+	ID        string `json:"id"`
 	ProjectID string `json:"projectId"`
 	Offset    int    `json:"offset"`
 }

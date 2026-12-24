@@ -80,6 +80,7 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 			}
 			o.Name, o.PackageID, o.Digest, o.Bytes = in.Name, src.ID, src.Digest, src.Bytes
 			o.Manifest = src.Manifest
+			o.OriginHost, o.OriginEngine, o.OriginName = src.Host.Name, src.Host.Engine, src.Name
 		}
 		return s.Audit(ctx, tx, a, "containers.plan", o.ID)
 	})
@@ -110,6 +111,15 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 				return err
 			}
 			o.Image, o.Configuration, o.Mounts = result.Image, result.Configuration, mounts(result.Mounts)
+			if len(o.Mounts) != len(src.Mounts) || o.Image != src.Image || o.Configuration != src.Configuration {
+				return access.ErrConflict
+			}
+			for i, m := range src.Mounts {
+				if m.Destination != o.Mounts[i].Destination || m.Access != o.Mounts[i].Access {
+					return access.ErrConflict
+				}
+				o.Mounts[i].SourceName = m.Name
+			}
 		}
 		return nil
 	})

@@ -16,7 +16,7 @@ import (
 
 func (s *Service) List(ctx context.Context, in api.ContainerQuery) (api.ContainerPage, error) {
 	out := api.ContainerPage{Targets: []api.ContainerHost{}, Items: []api.ContainerOperation{}}
-	if in.Offset < 0 {
+	if in.Offset < 0 || in.ID != "" && in.Offset != 0 {
 		return out, access.ErrInvalid
 	}
 	targets, err := s.Delivery.Targets(ctx, api.ProjectRef{ID: in.ProjectID})
@@ -37,8 +37,8 @@ func (s *Service) List(ctx context.Context, in api.ContainerQuery) (api.Containe
 			}
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT snapshot FROM containers_operations
- WHERE space_id=? AND project_id=? AND (state!='preview' OR applicant=?)
- ORDER BY created_at DESC,id DESC LIMIT 51 OFFSET ?`, a.Space, in.ProjectID, a.Member, in.Offset)
+ WHERE space_id=? AND project_id=? AND (state!='preview' OR applicant=?) AND (?='' OR id=?)
+ ORDER BY created_at DESC,id DESC LIMIT 51 OFFSET ?`, a.Space, in.ProjectID, a.Member, in.ID, in.ID, in.Offset)
 		if err != nil {
 			return err
 		}

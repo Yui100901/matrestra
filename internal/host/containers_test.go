@@ -173,7 +173,8 @@ func (h *containerLab) capture(t *testing.T) api.ContainerOperation {
 func (h *containerLab) restore(t *testing.T, id string) api.ContainerOperation {
 	t.Helper()
 	out, err := h.service.Preview(h.actor, api.ContainerPreview{Target: h.destination, Kind: "restore", PackageID: id, Name: "new-app", Reason: "验证隔离恢复"})
-	if err != nil || out.Digest == "" || len(out.Mounts) != 1 || out.Mounts[0].Name != "new" {
+	if err != nil || out.Digest == "" || len(out.Mounts) != 1 || out.Mounts[0].Name != "new" ||
+		out.Mounts[0].SourceName != "old" || out.OriginEngine != h.runtime.source || out.OriginName != "app" {
 		t.Fatal("preview restore", err)
 	}
 	return out
@@ -203,8 +204,8 @@ func (h *containerLab) apply(t *testing.T, v api.ContainerOperation, who context
 }
 func (h *containerLab) get(t *testing.T, id string) api.ContainerOperation {
 	t.Helper()
-	list, err := h.service.List(h.actor, api.ContainerQuery{ProjectID: h.source.ProjectID})
-	if err != nil || len(list.Targets) != 2 {
+	list, err := h.service.List(h.actor, api.ContainerQuery{ProjectID: h.source.ProjectID, ID: id})
+	if err != nil || len(list.Targets) != 2 || len(list.Items) != 1 {
 		t.Fatal("list", err)
 	}
 	for _, v := range list.Items {
