@@ -1,6 +1,6 @@
 # 控制台开发
 
-使用 Node.js 24.13 及以上的 24.x 和 npm。根目录运行 `bash tools/check-web.sh`，会按锁文件执行 `npm ci`、严格类型检查、Vite 构建和无头浏览器测试。需要 Go、支持 Ed25519 的 OpenSSL、Python 3 和本地 Chromium 或 Google Chrome，可通过 `CHROME` 指定浏览器可执行文件。测试在临时目录生成密钥并启动独立服务，子进程 PATH 为空。
+使用 Node.js 24.13 及以上的 24.x 和 npm。根目录运行 `bash tools/check-web.sh`，会按锁文件执行 `npm ci`、严格类型检查、Vite 构建和无头浏览器测试。需要 Go、支持 Ed25519 的 OpenSSL、Python 3 和本地 Chromium 或 Google Chrome，可通过 `CHROME` 指定浏览器可执行文件。测试在临时目录生成密钥并启动独立服务。常规测试清空子进程 PATH，仓库检出用例保留 Git 所需的可执行路径。
 
 `web` 目录运行 `npm run dev` 可热更新，浏览器同源访问的 API 转发至回环地址 7331。基础包构建用 `npm run build`，部署 `web/dist`。授权中心用 `npm run build:license` 生成 `web/dist-license`，全量包用 `npm run build:complete` 生成 `web/dist-complete`。各组合要与[对应主程序](modules.md)一起使用。使用 [主服务启动命令](host.md) 增加 `--web-dir web/dist`，也支持配置项 `webDir` 与 `MATRESTRA_WEB_DIR`。服务只提供首页、`/console` 下的深链和 Vite 资源，不开放目录列表或任意文件。运行时不需要 Node。未配置目录时只提供 API 和探针。
 
@@ -9,6 +9,14 @@
 - `design/theme` 定义字体、配色、留白和控件高度。正文 14 px、标题 20 px，默认控件 36 px。粗指针或窄屏主要控件 44 px。应用全局只设置根变量、外边距和键盘焦点。
 - `ui` 管页头、面板、文字状态与缺省状态，`patterns` 管复用布局和交互。`features` 装配页面。Ant Design 6 是唯一通用组件库。业务样式使用 CSS Modules。禁止全局覆盖组件库类名或依赖其他页面先挂载。
 - `src/api/generated.ts` 从 Go 生成，升级接口运行 `go generate ./api`。生产入口不得引入合成数据。浏览器用 `tests/accounts.mjs` 驱动真实空库和全量示例主服务，以两个独立上下文验证管理员、成员及跨空间边界。浏览器测试断开就绪探针后重试，同时检查手机导航、深链和 API 404 边界。
+
+## 项目与交付控制台
+
+在 `web` 中执行 `npm run build:delivery` 可生成 `web/dist-delivery`，搭配同名 Go 编译标记。将两处 `delivery` 换成 `projects`、`engine`、`ssh`、`services`、`logs` 或 `ops` 即可选择其他组合。
+
+- `node tests/engine.mjs` 在 engine 和 complete 上核对热键、模板、草稿冲突、入口、执行与预检。在首次进入、路由切换后返回和深链刷新后比较画布样式。每种装配以 100%、125%、150% 页面缩放核对 16 组视口下的属性与预检控件。
+- `node tests/delivery.mjs` 在 delivery 和 complete 上使用本地测试仓库验证构建向导、审批权限和迁移草稿。`tools/check-web.sh` 另用两次 `TestReleaseConsole` 验证双浏览器会话的审批与回滚。真实 SSH 和 Jenkins 场景须另跑[隔离演练](jenkins-migration.md)。
+- `tests/runtime.mjs` 的 `recordBuild` 记录被测程序和页面摘要。对 `index.html` 和 `assets` 文件按相对路径排序，每行写入文件 SHA-256、两个空格、路径和换行，再对整体取 SHA-256。
 
 ## 合成设计样板
 

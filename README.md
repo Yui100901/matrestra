@@ -1,10 +1,15 @@
 # Matrestra
 
-Matrestra 是单机 Go 与 SQLite 服务，配套按模块裁剪的管理端。支持按资源范围授权、托管凭据、登记节点和独立验证设备身份。授权中心可独立安装，提供产品发布、激活、心跳席位、续期和换机。执行图支持独立编译与版本发布。交付顺序见 [规划总览 #1](https://github.com/Yui100901/matrestra/issues/1)。
+Matrestra 是单机 Go 与 SQLite 服务，配套按模块裁剪的管理端。支持按资源范围授权、托管凭据、登记节点和独立验证设备身份。授权中心可独立安装，提供产品发布、激活、心跳席位、续期和换机。执行图可独立编译、发布和运行。项目可按锁定的仓库提交构建文件，跨机部署，经独立审批发布和回滚。交付顺序见 [规划总览 #1](https://github.com/Yui100901/matrestra/issues/1)。
 
 - [项目、环境与资源授权](docs/projects.md)
 - [执行图编译、草稿与版本发布](docs/graph-compiler.md)
 - [执行图运行与失租恢复](docs/graph-runtime.md)
+- [画布与模板](docs/graph-editor.md) · [入口与自动化规则](docs/graph-rules.md)
+- [SSH 接入](docs/ssh.md) · [服务监控](docs/services.md) · [日志订阅](docs/logs.md) · [分批运维](docs/operations.md)
+- [项目仓库](docs/repositories.md) · [Gitea 推送与轮询](docs/gitea.md) · [自由构建](docs/builds.md)
+- [产物台账](docs/artifacts.md) · [跨机部署](docs/deployment.md) · [生产审批与回滚](docs/production-releases.md)
+- [Jenkins 迁移与隔离演练](docs/jenkins-migration.md)
 - [独立授权中心安装与验收](docs/license-center.md)
 - [P1 验收结果和未测范围](docs/p1-verification.md)
 - [P2 验收结果和未测范围](docs/p2-verification.md)
