@@ -2,9 +2,12 @@ import assert from 'node:assert/strict'
 import { copyFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { launch, recordBuild, withHost } from './runtime.mjs'
-import { api, assign, bootstrap, button, enable, member, noOverflow, text } from './live.mjs'
+import { api, assign, bootstrap, button, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
 
 const installed = resolve(process.env.MATRESTRA_TEST_AGENT || '../agent/dist/worker.js')
+const models = ['east', 'west'].map(id => ({
+  id, model: 'local-' + id, endpoint: 'https://' + id + '.example/chat', timeoutMs: 3000,
+}))
 const browser = await launch()
 try {
   for (const tag of ['ai', 'complete']) {
@@ -22,7 +25,7 @@ try {
       await api(page, url, 'ai/status', undefined, 403)
       await enable(admin, url, 'ai')
       await api(page, url, 'ai/check', { protocol: 1 }, 403)
-      await assign(admin, url, user.id, '助手与手工图', ['ai.use', 'engine.read', 'engine.create'])
+      await assign(admin, url, user.id, '助手与手工图', ['ai.use', 'ai.manage', 'engine.read', 'engine.create'])
       await page.goto(url + '/console/ai')
       await text(page, '未安装适配器').waitFor()
       await noOverflow(page)
@@ -40,6 +43,22 @@ try {
       await page.reload()
       await text(page, '等待检查').waitFor()
       await check('适配器可用')
+      await button(page, '调整顺序').click()
+      await button(page, '选用 east').click()
+      await button(page, '选用 west').click()
+      await button(page, '上移 west').click()
+      await noOverflow(page)
+      await button(page, '复核模型顺序').click()
+      await settledDialog(page)
+      const dialog = page.getByRole('dialog')
+      await text(dialog, '1. west · west.example').waitFor()
+      await field(dialog, '当前登录密码').fill(user.password)
+      await button(dialog, '验证身份').click()
+      await button(dialog, '确认执行').click()
+      await dialog.waitFor({ state: 'hidden' })
+      await text(page, '模型顺序已保存 · 修订 1').waitFor()
+      assert.deepEqual((await api(page, url, 'ai/models')).order.ids, ['west', 'east'])
+      await noOverflow(page)
       await page.setViewportSize({ width: 1280, height: 850 })
       await noOverflow(page)
       await api(page, url, 'ai/check', { protocol: 0 }, 400)
@@ -55,7 +74,7 @@ try {
       await page.close()
       await admin.close()
       console.log(tag, 'uninstalled, incompatible, crashed, recovered and disabled adapter checks passed')
-    }, run => run('setup-code'), tag, { agent: { node: process.execPath } })
+    }, run => run('setup-code'), tag, { agent: { node: process.execPath, models } })
   }
 
   await withHost('dist-ai', async (url, code) => {
@@ -67,6 +86,8 @@ try {
     await assign(admin, url, user.id, '助手', ['ai.use'])
     await page.goto(url + '/console/ai')
     await text(page, 'Node.js 不可用').waitFor({ timeout: 10000 })
+    await text(page, '未配置外部模型，可继续在手工工作台操作。').waitFor()
+    assert.equal(await button(page, '调整顺序').count(), 0)
     assert.equal((await api(page, url, 'ai/check', { protocol: 1 })).state, 'node_unavailable')
     console.log('Node absence isolated from the main service')
   }, run => run('setup-code'), 'ai', { agent: { node: resolve('missing-node') } })

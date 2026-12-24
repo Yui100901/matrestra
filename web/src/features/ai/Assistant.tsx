@@ -1,3 +1,4 @@
+import Models from './Models'
 import { useState } from 'react'
 import { Alert, Button } from 'antd'
 import type { AssistantStatus } from '../../api/generated'
@@ -19,7 +20,8 @@ const states: Record<string, [string, string]> = {
   agent_failed: ['适配器暂时故障', '请核对运行账号权限和程序版本。可以继续使用手工工作台。'],
 }
 
-export default function Assistant({ client }: Context) {
+export default function Assistant(props: Context) {
+  const { client } = props
   const status = useRead(client, 'assistantStatus')
   const [probe, setProbe] = useState<AssistantStatus>()
   const { run, busy, error, clear } = useAction()
@@ -41,5 +43,6 @@ export default function Assistant({ client }: Context) {
           })}>检查适配器</Button>
         </div>}
     </Panel>
+    <Models {...props} />
   </div>
 }

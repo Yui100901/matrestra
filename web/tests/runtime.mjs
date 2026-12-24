@@ -85,6 +85,7 @@ export async function withHost(build, test, init = () => undefined, tags = '', {
   if (agent) {
     env.MATRESTRA_AGENT_NODE = agent.node
     env.MATRESTRA_AGENT_PATH = join(root, 'worker.mjs')
+    if (agent.models) env.MATRESTRA_AI_MODELS = JSON.stringify(agent.models)
   }
   if (gitSources) {
     env.PATH = process.env.PATH
