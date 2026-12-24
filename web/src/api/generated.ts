@@ -41,6 +41,145 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface ContainerHost {
+  projectId: string;
+  targetId: string;
+  revision: number;
+  name: string;
+  stage: string;
+  fingerprint: string;
+  platform: string;
+  engine: string;
+  policyRevision: number;
+  credentialVersion: number;
+  registry: string;
+  registryVersion: number;
+}
+export interface ContainerMount {
+  type: string;
+  name: string;
+  destination: string;
+  access: string;
+}
+export interface ContainerOperation {
+  projectId: string;
+  id: string;
+  revision: number;
+  host: ContainerHost;
+  kind: string;
+  state: string;
+  reason: string;
+  comment: string;
+  applicant: string;
+  approver: string;
+  containerId: string;
+  name: string;
+  image: string;
+  manifest: string;
+  registryTag: string;
+  stop: boolean;
+  configuration: string;
+  health: string;
+  mounts: Array<ContainerMount>;
+  packageId: string;
+  digest: string;
+  bytes: number;
+  runId: string;
+  createdAt: number;
+  expiresAt: number;
+  finishedAt: number;
+  outcome: string;
+  actions: Array<string>;
+}
+export interface ContainerPage {
+  targets: Array<ContainerHost>;
+  items: Array<ContainerOperation>;
+  more: boolean;
+  canCapture: boolean;
+  canRestore: boolean;
+  canImage: boolean;
+}
+export interface ContainerQuery {
+  projectId: string;
+  offset: number;
+}
+export interface ContainerItem {
+  id: string;
+  name: string;
+  image: string;
+  state: string;
+  health: string;
+  user: string;
+  workingDir: string;
+  network: string;
+  restart: string;
+  readOnly: boolean;
+  privileged: boolean;
+  arguments: number;
+  environment: number;
+  mounts: Array<ContainerMount>;
+}
+export interface ContainerImage {
+  id: string;
+  platform: string;
+  tags: Array<string>;
+  digests: Array<string>;
+}
+export interface ContainerVolume {
+  name: string;
+  driver: string;
+  local: boolean;
+}
+export interface ContainerInventory {
+  host: ContainerHost;
+  containers: Array<ContainerItem>;
+  images: Array<ContainerImage>;
+  volumes: Array<ContainerVolume>;
+}
+export interface ContainerTarget {
+  projectId: string;
+  targetId: string;
+  revision: number;
+}
+export interface ContainerPreview {
+  target: ContainerTarget;
+  kind: string;
+  containerId: string;
+  packageId: string;
+  name: string;
+  reason: string;
+}
+export interface Ticket {
+  token: string;
+  expiresAt: number;
+}
+export interface ContainerDecision {
+  projectId: string;
+  id: string;
+  revision: number;
+  action: string;
+  comment: string;
+}
+export interface Proof {
+  code?: string;
+  password: string;
+}
+export interface ContainerReview {
+  change: ContainerDecision;
+  proof: Proof;
+}
+export interface ContainerApply {
+  change: ContainerDecision;
+  token: string;
+}
+export interface RegistryPin {
+  digest: string;
+  platform: string;
+}
+export interface RegistryQuery {
+  target: ContainerTarget;
+  tag: string;
+}
 export interface AssistantTool {
   id: string;
   label: string;
@@ -165,18 +304,10 @@ export interface AssistantNominate {
   tool: string;
   turnId: string;
 }
-export interface Ticket {
-  token: string;
-  expiresAt: number;
-}
 export interface AssistantDecision {
   id: string;
   action: string;
   revision: number;
-}
-export interface Proof {
-  code?: string;
-  password: string;
 }
 export interface AssistantDecisionReview {
   decision: AssistantDecision;
@@ -2843,6 +2974,12 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  containerList: ContainerQuery;
+  containerInventory: ContainerTarget;
+  containerPreview: ContainerPreview;
+  containerReview: ContainerReview;
+  containerApply: ContainerApply;
+  containerResolve: RegistryQuery;
   assistantProposals: undefined;
   assistantProposal: AssistantOperation;
   assistantNominate: AssistantNominate;
@@ -3070,6 +3207,12 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  containerList: ContainerPage;
+  containerInventory: ContainerInventory;
+  containerPreview: ContainerOperation;
+  containerReview: Ticket;
+  containerApply: ContainerOperation;
+  containerResolve: RegistryPin;
   assistantProposals: AssistantProposals;
   assistantProposal: AssistantProposalDetail;
   assistantNominate: AssistantProposal;
@@ -3297,6 +3440,12 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  containerList: { method: "POST", path: "/api/v1/containers" }, // ContainerPage
+  containerInventory: { method: "POST", path: "/api/v1/containers/inventory" }, // ContainerInventory
+  containerPreview: { method: "POST", path: "/api/v1/containers/preview" }, // ContainerOperation
+  containerReview: { method: "POST", path: "/api/v1/containers/review" }, // Ticket
+  containerApply: { method: "POST", path: "/api/v1/containers/apply" }, // ContainerOperation
+  containerResolve: { method: "POST", path: "/api/v1/containers/resolve" }, // RegistryPin
   assistantProposals: { method: "GET", path: "/api/v1/ai/proposals" }, // AssistantProposals
   assistantProposal: { method: "POST", path: "/api/v1/ai/proposals/detail" }, // AssistantProposalDetail
   assistantNominate: { method: "POST", path: "/api/v1/ai/proposals/submit" }, // AssistantProposal

@@ -1,0 +1,18 @@
+package containershttp
+
+import (
+	"github.com/go-chi/chi/v5"
+
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/containers/app"
+	"github.com/Yui100901/matrestra/internal/platform/httpx"
+)
+
+func Mount(r chi.Router, s *app.Service) {
+	r.Post(api.Path("containerList"), httpx.Post(s.List))
+	r.Post(api.Path("containerInventory"), httpx.Post(s.Inventory))
+	r.Post(api.Path("containerPreview"), httpx.Post(s.Preview))
+	r.Post(api.Path("containerReview"), httpx.Post(s.Review))
+	r.Post(api.Path("containerApply"), httpx.Post(s.Apply))
+	r.Post(api.Path("containerResolve"), httpx.Post(s.Resolve))
+}

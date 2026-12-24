@@ -1,0 +1,137 @@
+package app
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/containers/domain"
+	"github.com/Yui100901/matrestra/internal/modules/containers/engine"
+	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/sanitize"
+)
+
+func explanation(s string) bool {
+	return strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= 500 && sanitize.Redact(s) == s
+}
+
+func newOperation(b binding, id, kind string, now time.Time) operation {
+	return operation{Binding: b, ContainerOperation: api.ContainerOperation{
+		ContainerRef: api.ContainerRef{ID: id, ProjectID: b.Host.ProjectID}, Host: b.Host, Kind: kind, Applicant: b.Actor.Member,
+		State: "preview", CreatedAt: now.UnixMilli(), ExpiresAt: now.Add(30 * time.Minute).UnixMilli(),
+		Mounts: []api.ContainerMount{}, Actions: []string{},
+	}}
+}
+
+func (o operation) target() engine.Target {
+	return engine.Target{Operation: o.ID, Name: o.Name, Digest: o.Digest}
+}
+func mounts(all []domain.Mount) []api.ContainerMount {
+	result := []api.ContainerMount{}
+	for _, v := range all {
+		mode := "ro"
+		if v.Writable {
+			mode = "rw"
+		}
+		result = append(result, api.ContainerMount{Type: "volume", Name: v.Name, Destination: v.Destination, Access: mode})
+	}
+	return result
+}
+func validPreview(in api.ContainerPreview) bool {
+	if !explanation(in.Reason) {
+		return false
+	}
+	switch in.Kind {
+	case "capture":
+		return domain.ContainerID.MatchString(in.ContainerID) && in.PackageID == "" && in.Name == ""
+	case "restore":
+		return in.ContainerID == "" && object.MatchString(in.PackageID) && domain.Name.MatchString(in.Name)
+	default:
+		return false
+	}
+}
+
+func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.ContainerOperation, error) {
+	if !validPreview(in) {
+		return api.ContainerOperation{}, access.ErrInvalid
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	var o, src operation
+	var p Policy
+	var sealed []byte
+	err := s.Run(ctx, "containers.preview", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		var b binding
+		var err error
+		b, p, err = s.bind(ctx, tx, a, in.Target, "containers."+in.Kind, api.GraphRef{}, false)
+		if err != nil {
+			return err
+		}
+		o = newOperation(b, rand.Text(), in.Kind, s.Bus.Now())
+		o.Reason = in.Reason
+		if in.Kind == "restore" {
+			src, sealed, err = readPackage(ctx, tx, b, in.PackageID, "capture")
+			if err != nil {
+				return err
+			}
+			o.Name, o.PackageID, o.Digest, o.Bytes = in.Name, src.ID, src.Digest, src.Bytes
+			o.Manifest = src.Manifest
+		}
+		return s.Audit(ctx, tx, a, "containers.plan", o.ID)
+	})
+	if err != nil {
+		return api.ContainerOperation{}, err
+	}
+	var data []byte
+	if in.Kind == "restore" {
+		data, err = s.open(src, sealed)
+		if err != nil {
+			return api.ContainerOperation{}, err
+		}
+		defer clear(data)
+	}
+	b := o.Binding
+	err = s.Connect(ctx, b.Actor, b.Machine, p, s.guard(b), func(c Engine) error {
+		if in.Kind == "capture" {
+			plan, err := c.Preview(ctx, in.ContainerID)
+			if err != nil {
+				return err
+			}
+			o.Source = plan
+			o.ContainerID, o.Name, o.Image = plan.ID, plan.Name, plan.Image
+			o.Configuration, o.Stop, o.Mounts = plan.Configuration, plan.Running, mounts(plan.Mounts)
+		} else {
+			result, err := c.PreviewRestore(ctx, o.target(), data)
+			if err != nil {
+				return err
+			}
+			o.Image, o.Configuration, o.Mounts = result.Image, result.Configuration, mounts(result.Mounts)
+		}
+		return nil
+	})
+	if err != nil {
+		return api.ContainerOperation{}, access.ErrConflict
+	}
+	var out api.ContainerOperation
+	err = s.Run(ctx, "containers.preview_result", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		if a != b.Actor {
+			return access.ErrDenied
+		}
+		if _, err := s.recheck(ctx, tx, b); err != nil {
+			return err
+		}
+		if err := s.save(ctx, tx, a, &o); err != nil {
+			return err
+		}
+		out = s.display(ctx, tx, a, o)
+		return nil
+	})
+	if err != nil {
+		return api.ContainerOperation{}, err
+	}
+	return out, nil
+}

@@ -1,0 +1,148 @@
+package api
+
+type ContainerTarget struct {
+	ProjectID string `json:"projectId"`
+	TargetID  string `json:"targetId"`
+	Revision  int64  `json:"revision"`
+}
+
+type ContainerHost struct {
+	ContainerTarget
+	Name              string `json:"name"`
+	Stage             string `json:"stage"`
+	Fingerprint       string `json:"fingerprint"`
+	Platform          string `json:"platform"`
+	Engine            string `json:"engine"`
+	PolicyRevision    int64  `json:"policyRevision"`
+	CredentialVersion int64  `json:"credentialVersion"`
+	Registry          string `json:"registry"`
+	RegistryVersion   int64  `json:"registryVersion"`
+}
+
+type ContainerMount struct {
+	Type        string `json:"type"`
+	Name        string `json:"name"`
+	Destination string `json:"destination"`
+	Access      string `json:"access"`
+}
+
+type ContainerItem struct {
+	ID          string           `json:"id"`
+	Name        string           `json:"name"`
+	Image       string           `json:"image"`
+	State       string           `json:"state"`
+	Health      string           `json:"health"`
+	User        string           `json:"user"`
+	WorkingDir  string           `json:"workingDir"`
+	Network     string           `json:"network"`
+	Restart     string           `json:"restart"`
+	ReadOnly    bool             `json:"readOnly"`
+	Privileged  bool             `json:"privileged"`
+	Arguments   int              `json:"arguments"`
+	Environment int              `json:"environment"`
+	Mounts      []ContainerMount `json:"mounts"`
+}
+
+type ContainerImage struct {
+	ID       string   `json:"id"`
+	Platform string   `json:"platform"`
+	Tags     []string `json:"tags"`
+	Digests  []string `json:"digests"`
+}
+
+type ContainerVolume struct {
+	Name   string `json:"name"`
+	Driver string `json:"driver"`
+	Local  bool   `json:"local"`
+}
+
+type ContainerInventory struct {
+	Host       ContainerHost     `json:"host"`
+	Containers []ContainerItem   `json:"containers"`
+	Images     []ContainerImage  `json:"images"`
+	Volumes    []ContainerVolume `json:"volumes"`
+}
+
+type ContainerRef struct {
+	ProjectID string `json:"projectId"`
+	ID        string `json:"id"`
+	Revision  int64  `json:"revision"`
+}
+
+type ContainerOperation struct {
+	ContainerRef
+	Host          ContainerHost    `json:"host"`
+	Kind          string           `json:"kind"`
+	State         string           `json:"state"`
+	Reason        string           `json:"reason"`
+	Comment       string           `json:"comment"`
+	Applicant     string           `json:"applicant"`
+	Approver      string           `json:"approver"`
+	ContainerID   string           `json:"containerId"`
+	Name          string           `json:"name"`
+	Image         string           `json:"image"`
+	Manifest      string           `json:"manifest"`
+	RegistryTag   string           `json:"registryTag"`
+	Stop          bool             `json:"stop"`
+	Configuration string           `json:"configuration"`
+	Health        string           `json:"health"`
+	Mounts        []ContainerMount `json:"mounts"`
+	PackageID     string           `json:"packageId"`
+	Digest        string           `json:"digest"`
+	Bytes         int64            `json:"bytes"`
+	RunID         string           `json:"runId"`
+	CreatedAt     int64            `json:"createdAt"`
+	ExpiresAt     int64            `json:"expiresAt"`
+	FinishedAt    int64            `json:"finishedAt"`
+	Outcome       string           `json:"outcome"`
+	Actions       []string         `json:"actions"`
+}
+
+type ContainerQuery struct {
+	ProjectID string `json:"projectId"`
+	Offset    int    `json:"offset"`
+}
+
+type ContainerPage struct {
+	Targets    []ContainerHost      `json:"targets"`
+	Items      []ContainerOperation `json:"items"`
+	More       bool                 `json:"more"`
+	CanCapture bool                 `json:"canCapture"`
+	CanRestore bool                 `json:"canRestore"`
+	CanImage   bool                 `json:"canImage"`
+}
+
+type ContainerPreview struct {
+	Target      ContainerTarget `json:"target"`
+	Kind        string          `json:"kind"`
+	ContainerID string          `json:"containerId"`
+	PackageID   string          `json:"packageId"`
+	Name        string          `json:"name"`
+	Reason      string          `json:"reason"`
+}
+
+type ContainerDecision struct {
+	ContainerRef
+	Action  string `json:"action"`
+	Comment string `json:"comment"`
+}
+
+type ContainerReview struct {
+	Change ContainerDecision `json:"change"`
+	Proof  Proof             `json:"proof"`
+}
+
+type ContainerApply struct {
+	Change ContainerDecision `json:"change"`
+	Token  string            `json:"token"`
+}
+
+type RegistryQuery struct {
+	Target ContainerTarget `json:"target"`
+	Tag    string          `json:"tag"`
+}
+
+type RegistryPin struct {
+	Digest   string `json:"digest"`
+	Platform string `json:"platform"`
+}

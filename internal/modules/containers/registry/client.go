@@ -99,7 +99,7 @@ func (c *Client) Login(ctx context.Context, password []byte) error {
 
 // Resolution is only for preview. Execution always GETs by immutable digest.
 func (c *Client) Resolve(ctx context.Context, password []byte, ref string) (string, error) {
-	if !tag.MatchString(ref) {
+	if !ValidTag(ref) {
 		return "", ErrRegistry
 	}
 	h, data, err := c.request(ctx, password, "GET", c.prefix+"manifests/"+ref, "", nil, http.StatusOK, domain.MaxMeta)
@@ -178,7 +178,7 @@ func (c *Client) pushBlob(ctx context.Context, password, b []byte) error {
 }
 
 func (c *Client) Push(ctx context.Context, password []byte, ref string, img domain.Image, p domain.Pin) error {
-	if !tag.MatchString(ref) || img.Verify(p) != nil {
+	if !ValidTag(ref) || img.Verify(p) != nil {
 		return ErrRegistry
 	}
 	for _, b := range append([][]byte{img.Config}, img.Layers...) {
@@ -200,3 +200,5 @@ func (c *Client) Push(ctx context.Context, password []byte, ref string, img doma
 	}
 	return nil
 }
+
+func ValidTag(s string) bool { return tag.MatchString(s) }

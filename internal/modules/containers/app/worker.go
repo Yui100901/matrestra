@@ -1,0 +1,240 @@
+package app
+
+import (
+	"context"
+	"database/sql"
+	"time"
+
+	"github.com/Yui100901/matrestra/internal/modules/containers/engine"
+	projects "github.com/Yui100901/matrestra/internal/modules/projects/contract"
+	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/work"
+)
+
+func (s *Service) Register(w *work.Worker) {
+	w.Handlers[work.Route{Module: "containers", Name: "transfer"}] = s.transfer
+}
+
+func (o operation) current() binding {
+	if o.State == "inspecting" {
+		return o.Inspector
+	}
+	return o.Binding
+}
+
+func (s *Service) workerAccess(ctx context.Context, tx *sql.Tx, o operation) (Policy, error) {
+	if o.State == "inspecting" {
+		b := o.Inspector
+		if err := s.Background(ctx, tx, b.Actor, "delivery.reconcile", projects.Scope(o.ProjectID)); err != nil {
+			return Policy{}, err
+		}
+		return s.recheck(ctx, tx, b)
+	}
+	return s.authorized(ctx, tx, o, true)
+}
+
+func (s *Service) leased(ctx context.Context, tx *sql.Tx, j work.Job) (operation, error) {
+	if err := s.Bus.CheckLease(ctx, tx, j); err != nil {
+		return operation{}, err
+	}
+	o, err := load(ctx, tx, j.Space, j.Target)
+	if err != nil {
+		return operation{}, err
+	}
+	a := o.current().Actor
+	if o.Job != j.ID || a.Member != j.Subject || a.Principal != j.Actor {
+		return operation{}, work.ErrLease
+	}
+	return o, nil
+}
+
+func (s *Service) finish(ctx context.Context, tx *sql.Tx, a access.Subject, o *operation, status, reason string, ciphertext []byte) error {
+	if err := owns(ctx, tx, *o); err != nil {
+		return err
+	}
+	if status == "success" && ciphertext != nil {
+		if err := storePackage(ctx, tx, *o, ciphertext); err != nil {
+			return err
+		}
+	}
+	if status != "review" {
+		if err := release(ctx, tx, *o); err != nil {
+			return err
+		}
+		o.FinishedAt = s.Bus.Now().UnixMilli()
+	}
+	o.State, o.Outcome = status, reason
+	return s.save(ctx, tx, a, o)
+}
+
+type dispatch struct {
+	op, source operation
+	policy     Policy
+	sealed     []byte
+	lookup     bool
+}
+
+// The first worker commits a write intent before opening SSH. After lease
+// loss a running operation is only observable, never dispatched again.
+func (s *Service) begin(ctx context.Context, tx *sql.Tx, j work.Job) (dispatch, error) {
+	var d dispatch
+	o, err := s.leased(ctx, tx, j)
+	if err != nil {
+		return d, err
+	}
+	if o.State != "queued" && o.State != "running" && o.State != "inspecting" {
+		return d, nil
+	}
+	if err = owns(ctx, tx, o); err != nil {
+		return d, err
+	}
+	d.lookup = o.State != "queued"
+	a := o.current().Actor
+	blocked := func(reason string) (dispatch, error) {
+		status := "failed"
+		if d.lookup {
+			status = "review"
+		}
+		return dispatch{}, s.finish(ctx, tx, a, &o, status, reason, nil)
+	}
+	if d.lookup && o.Kind != "restore" && o.Kind != "deploy" {
+		return blocked("lost_receipt")
+	}
+	if d.policy, err = s.workerAccess(ctx, tx, o); err != nil {
+		return blocked("stale_or_denied")
+	}
+	if o.Kind == "restore" {
+		d.source, d.sealed, err = readPackage(ctx, tx, o.Binding, o.PackageID, "capture")
+		if err != nil || d.source.Digest != o.Digest || d.source.Image != o.Image {
+			return blocked("invalid_package")
+		}
+	}
+	if !d.lookup {
+		o.State = "running"
+		if err = s.save(ctx, tx, a, &o); err != nil {
+			return dispatch{}, err
+		}
+	}
+	d.op = o
+	return d, nil
+}
+
+func (s *Service) workerGuard(j work.Job, o operation) Guard {
+	return func(ctx context.Context, tx *sql.Tx) error {
+		live, err := s.leased(ctx, tx, j)
+		if err != nil {
+			return err
+		}
+		if o.Revision != live.Revision || live.State != o.State || live.ID != o.ID {
+			return work.ErrLease
+		}
+		if err = owns(ctx, tx, live); err != nil {
+			return err
+		}
+		_, err = s.workerAccess(ctx, tx, live)
+		return err
+	}
+}
+
+func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error) {
+	var d dispatch
+	err := s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		var err error
+		d, err = s.begin(ctx, tx, j)
+		return err
+	})
+	if err != nil || d.op.ID == "" {
+		return nil, err
+	}
+	o := d.op
+	b := o.current()
+	guard := s.workerGuard(j, o)
+	var ciphertext, data []byte
+	var receipt engine.Receipt
+	if o.Kind == "restore" {
+		data, err = s.open(d.source, d.sealed)
+		defer clear(data)
+	}
+	status, reason := "review", "lost_receipt"
+	if err != nil {
+		reason = "invalid_package"
+		if !d.lookup {
+			status = "failed"
+		}
+	} else {
+		call, cancel := context.WithTimeout(ctx, 5*time.Minute)
+		defer cancel()
+		err = s.Connect(call, b.Actor, b.Machine, d.policy, guard, func(c Engine) error {
+			switch o.Kind {
+			case "capture":
+				if d.lookup {
+					return access.ErrDenied
+				}
+				bundle, err := c.Capture(call, o.Source)
+				if err != nil {
+					return err
+				}
+				if (bundle.Pin.ID != o.Image && bundle.Pin.Manifest != o.Image) || bundle.Source != o.Host.Engine || bundle.Container != o.ContainerID {
+					return access.ErrConflict
+				}
+				raw, err := bundle.Encode()
+				if err != nil {
+					return err
+				}
+				defer clear(raw)
+				o.Image, o.Manifest = bundle.Pin.ID, bundle.Pin.Manifest
+				ciphertext, err = s.seal(&o, raw)
+				return err
+			case "restore":
+				var err error
+				if d.lookup {
+					receipt, err = c.Reconcile(call, o.target(), data)
+				} else {
+					receipt, err = c.Restore(call, o.target(), data)
+				}
+				if err != nil {
+					return err
+				}
+				if receipt.Configuration != o.Configuration {
+					return access.ErrConflict
+				}
+			case "deploy":
+				if !d.lookup || b.Host.Stage != "test" {
+					return access.ErrDenied
+				}
+				var err error
+				receipt, err = c.Deploy(call, o.target(), true)
+				if err != nil {
+					return err
+				}
+			default:
+				return access.ErrInvalid
+			}
+			if receipt.Image != o.Image || receipt.Health != "healthy" || receipt.Container == "" {
+				return access.ErrConflict
+			}
+			o.ContainerID, o.Health, o.Configuration = receipt.Container, receipt.Health, receipt.Configuration
+			return nil
+		})
+		if err == nil {
+			status, reason = "success", "verified"
+		}
+	}
+	err = s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		live, err := s.leased(ctx, tx, j)
+		if err != nil {
+			return err
+		}
+		if live.Revision != o.Revision || live.State != o.State {
+			return work.ErrLease
+		}
+		if _, err = s.workerAccess(ctx, tx, live); err != nil {
+			status, reason = "review", "postcheck_failed"
+		}
+		if status != "success" {
+			o = live
+		}
+		return s.finish(ctx, tx, b.Actor, &o, status, reason, ciphertext)
+	})
+	return nil, err
+}

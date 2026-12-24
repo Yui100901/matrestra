@@ -18,6 +18,13 @@ type Endpoint struct {
 }
 
 var Endpoints = []Endpoint{
+	{"containerList", "POST", "/api/v1/containers", ContainerPage{}, ContainerQuery{}},
+	{"containerInventory", "POST", "/api/v1/containers/inventory", ContainerInventory{}, ContainerTarget{}},
+	{"containerPreview", "POST", "/api/v1/containers/preview", ContainerOperation{}, ContainerPreview{}},
+	{"containerReview", "POST", "/api/v1/containers/review", Ticket{}, ContainerReview{}},
+	{"containerApply", "POST", "/api/v1/containers/apply", ContainerOperation{}, ContainerApply{}},
+	{"containerResolve", "POST", "/api/v1/containers/resolve", RegistryPin{}, RegistryQuery{}},
+
 	{"assistantProposals", "GET", "/api/v1/ai/proposals", AssistantProposals{}, nil},
 	{"assistantProposal", "POST", "/api/v1/ai/proposals/detail", AssistantProposalDetail{}, AssistantOperation{}},
 	{"assistantNominate", "POST", "/api/v1/ai/proposals/submit", AssistantProposal{}, AssistantNominate{}},

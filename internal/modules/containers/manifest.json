@@ -2,7 +2,7 @@
   "id": "containers",
   "requires": ["projects", "engine", "ssh", "nodes", "vault", "delivery"],
   "provides": ["container_delivery", "application_transfer"],
-  "tables": [],
+  "tables": ["containers_operations", "containers_packages", "containers_locks"],
   "permissions": [
     {"id":"containers.read","label":"查看项目容器与镜像清单","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
     {"id":"containers.image","label":"构建、传输和部署测试镜像","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["containers.read"]},
