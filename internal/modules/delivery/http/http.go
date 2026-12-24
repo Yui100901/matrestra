@@ -9,6 +9,10 @@ import (
 )
 
 func Mount(r chi.Router, s *app.Service) {
+	r.Post(api.Path("repoHooks"), httpx.Post(s.Hooks))
+	r.Post(api.Path("repoHookReview"), httpx.Post(s.HookReview))
+	r.Post(api.Path("repoHookApply"), httpx.Post(s.HookApply))
+	r.Post(api.Path("repoPoll"), httpx.Post(s.Poll))
 	r.Post(api.Path("repositories"), httpx.Post(s.Repositories))
 	r.Post(api.Path("repoReview"), httpx.Post(s.Review))
 	r.Post(api.Path("repoApply"), httpx.Post(s.Apply))

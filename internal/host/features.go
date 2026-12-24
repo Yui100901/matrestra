@@ -16,12 +16,16 @@ import (
 type startup struct {
 	master []byte
 	worker *work.Worker
+	public chi.Router
+	ports  *featurePorts
 }
 
 // All management groups use the same origin, space and session checks.
 type featureMount func(context.Context, chi.Router, access.Runtime, startup) error
 
 func mountFeatures(ctx context.Context, r chi.Router, accounts *app.Service, init startup) error {
+	init.public = r
+	init.ports = &featurePorts{}
 	rt := access.Runtime{Bus: init.worker.Bus, Authority: accounts}
 	for _, mount := range featureMounts {
 		if err := mount(ctx, r.With(iamhttp.Protect(accounts)), rt, init); err != nil {

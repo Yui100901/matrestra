@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, Input, Select, Tabs } from 'antd'
+import { Alert, Input, Select, Tabs, Tag } from 'antd'
 import type { Project } from '../../api/generated'
 import { reason } from '../../api/client'
 import { PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
+import Hooks from './Hooks'
 import Repositories from './Repositories'
 import s from '../../patterns/Fields.module.css'
 
@@ -34,12 +35,18 @@ export default function Delivery(props: Context) {
         <Input aria-label="查找项目" value={filter} placeholder="输入项目名称" allowClear onChange={e => search(e.target.value)} />
         <Select aria-label="选择项目" value={project?.id} placeholder="请选择已授权的项目"
           options={projects.map(v => ({ label: v.name, value: v.id }))} onChange={id => choose(projects.find(v => v.id === id))} />
-        {project && <Button type="text" disabled>项目修订 {project.revision}</Button>}
+        {project && <span><Tag>项目修订 {project.revision}</Tag></span>}
       </div>
     </Panel>
     {error && <Alert type="error" title={error} />}
-    {project && <Tabs key={project.id} items={[
+    {project && <Tabs destroyOnHidden key={project.id} defaultActiveKey={new URLSearchParams(location.search).get('panel') || 'repos'}
+      onChange={key => {
+        const url = new URL(location.href)
+        url.searchParams.set('panel', key)
+        history.replaceState(history.state, '', url)
+      }} items={[
       { key: 'repos', label: '项目仓库', children: <Repositories client={client} project={project} /> },
+      { key: 'hooks', label: '变更触发', children: <Hooks client={client} project={project} /> },
     ]} />}
   </div>
 }

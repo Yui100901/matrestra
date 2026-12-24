@@ -41,6 +41,64 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface RuleRef {
+  id: string;
+  revision: number;
+}
+export interface RepoTrigger {
+  id: string;
+  revision: number;
+  projectId: string;
+  alias: string;
+  method: string;
+  rule: RuleRef;
+  input: string;
+  credentialId: string;
+  version: number;
+  seconds: number;
+  enabled: boolean;
+}
+export interface RepoReceipt {
+  tracking: string;
+  delivery: string;
+  alias: string;
+  at: number;
+  method: string;
+  decision: string;
+  result: string;
+  commit: string;
+  lockId: string;
+  runId: string;
+}
+export interface RepoHooks {
+  triggers: Array<RepoTrigger>;
+  receipts: Array<RepoReceipt>;
+  canManage: boolean;
+}
+export interface RepoLookup {
+  projectId: string;
+  delivery: string;
+}
+export interface Ticket {
+  token: string;
+  expiresAt: number;
+}
+export interface Proof {
+  code?: string;
+  password: string;
+}
+export interface RepoHookReview {
+  trigger: RepoTrigger;
+  proof: Proof;
+}
+export interface RepoHookApply {
+  trigger: RepoTrigger;
+  token: string;
+}
+export interface RepoHookRef {
+  id: string;
+  revision: number;
+}
 export interface RepoModule {
   path: string;
   origin: string;
@@ -92,14 +150,6 @@ export interface RepoPage {
 }
 export interface ProjectRef {
   id: string;
-}
-export interface Ticket {
-  token: string;
-  expiresAt: number;
-}
-export interface Proof {
-  code?: string;
-  password: string;
 }
 export interface RepoReview {
   set: RepoSet;
@@ -1548,6 +1598,10 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  repoHooks: RepoLookup;
+  repoHookReview: RepoHookReview;
+  repoHookApply: RepoHookApply;
+  repoPoll: RepoHookRef;
   repositories: ProjectRef;
   repoReview: RepoReview;
   repoApply: RepoApply;
@@ -1689,6 +1743,10 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  repoHooks: RepoHooks;
+  repoHookReview: Ticket;
+  repoHookApply: RepoTrigger;
+  repoPoll: RepoReceipt;
   repositories: RepoPage;
   repoReview: Ticket;
   repoApply: RepoSet;
@@ -1830,6 +1888,10 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  repoHooks: { method: "POST", path: "/api/v1/delivery/hooks" }, // RepoHooks
+  repoHookReview: { method: "POST", path: "/api/v1/delivery/hooks/review" }, // Ticket
+  repoHookApply: { method: "POST", path: "/api/v1/delivery/hooks/apply" }, // RepoTrigger
+  repoPoll: { method: "POST", path: "/api/v1/delivery/hooks/poll" }, // RepoReceipt
   repositories: { method: "POST", path: "/api/v1/delivery/repositories" }, // RepoPage
   repoReview: { method: "POST", path: "/api/v1/delivery/repositories/review" }, // Ticket
   repoApply: { method: "POST", path: "/api/v1/delivery/repositories/apply" }, // RepoSet

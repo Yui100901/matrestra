@@ -4,8 +4,9 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { createHmac } from 'node:crypto'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, text } from './live.mjs'
+import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, secret, text } from './live.mjs'
 
 const browser = await launch()
 const root = mkdtempSync(join(tmpdir(), 'matrestra-refs-'))
@@ -18,7 +19,7 @@ function repo(name) {
   git('add', 'app.txt')
   git('commit', '-qm', 'fixture')
   git('tag', 'v1')
-  return { source: { url: pathToFileURL(cwd).href, repository: 'fixture/' + name }, sha: git('rev-parse', 'HEAD') }
+  return { source: { url: pathToFileURL(cwd).href, repository: 'fixture/' + name, id: name === 'app' ? 9 : 10 }, sha: git('rev-parse', 'HEAD') }
 }
 try {
   const a = repo('app')
@@ -36,7 +37,7 @@ try {
       await enable(admin, url, 'catalog', 'nodes', 'vault', 'ssh', 'projects', 'engine', 'delivery')
       const user = await member(admin, page, url, 'integrator', '集成员')
       const viewer = await member(admin, view, url, 'auditor', '核对员')
-      await assign(admin, url, user.id, '登记来源', ['projects.create', 'projects.read', 'delivery.read', 'delivery.sources', 'delivery.checkout'])
+      await assign(admin, url, user.id, '登记来源', ['projects.create', 'projects.read', 'delivery.read', 'delivery.sources', 'delivery.checkout', 'delivery.trigger', 'engine.create', 'engine.edit', 'engine.read', 'engine.publish', 'engine.rules', 'engine.run', 'vault.manage', 'vault.use'])
       await assign(admin, url, viewer.id, '读取仓库', ['projects.read', 'delivery.read'])
       const project = await api(page, url, 'projects/apply', { change: { action: 'create', name: '临时交付' } })
       await page.goto(url + '/console/delivery')
@@ -64,6 +65,44 @@ try {
       await text(view, a.sha).waitFor()
       for (const label of ['配置仓库', '锁定提交']) assert.equal(await button(view, label).count(), 0)
       await api(view, url, 'delivery/repositories/lock', { projectId: project.id, revision: 1 }, 403)
+      if (tag === 'delivery') {
+        const proof = { password: user.password }
+        const sensitive = async (base, change, value) => {
+          const { token } = await api(page, url, base + '/review', { change, value, proof })
+          return api(page, url, base + '/apply', { change, value, token })
+        }
+        const key = secret()
+        const cred = await sensitive('vault', { action: 'create', name: '投递凭据', purpose: 'integration' }, key)
+        await sensitive('vault', { action: 'attach', id: cred.id, revision: cred.revision, kind: 'job', memberId: user.id, target: 'hook.' + project.id + '.app' }, '')
+        const draft = { nodes: [{ id: 'start', type: 'engine.start', version: 1, sources: ['WEBHOOK'] },
+          { id: 'end', type: 'engine.end', version: 1 }], edges: [{ from: 'start', to: 'end' }] }
+        const graph = await api(page, url, 'engine/save', { name: '签名入口', draft })
+        const { plan } = await api(page, url, 'engine/preview', { id: graph.id, revision: graph.revision, name: graph.name, draft })
+        await api(page, url, 'engine/publish', { id: graph.id, revision: graph.revision, digest: plan.digest })
+        const rule = await sensitive('engine/rules', { action: 'publish', spec: { graphId: graph.id, version: 1, source: 'WEBHOOK', entry: 'start', issuer: 'git.' + project.id + '.app', maxAgeSeconds: 300 } })
+        await sensitive('engine/rules', { action: 'enable', id: rule.id, revision: rule.revision })
+        await page.getByRole('tab', { name: '变更触发' }).click()
+        await button(page, '新建绑定').click()
+        await choose(page, '目标执行图', '签名入口')
+        await choose(page, '匹配规则', 'start · v1 · ' + rule.id)
+        await field(page, '签名凭据标识').fill(cred.id)
+        await noOverflow(page)
+        await button(page, '复核启用').click()
+        await apply(page, user.password)
+        const hook = await page.getByText(/^\/hooks\/gitea\//).textContent()
+        const raw = JSON.stringify({ repository: { id: 9, full_name: 'fixture/app' }, after: a.sha, ref: 'refs/heads/main' })
+        const send = () => fetch(url + hook, { method: 'POST', body: raw, headers: { 'Content-Type': 'application/json', 'X-Gitea-Delivery': 'fixture-event', 'X-Gitea-Event': 'push',
+          'X-Gitea-Signature': createHmac('sha256', key).update(raw).digest('hex') } })
+        assert.equal((await send()).status, 202)
+        assert.equal((await send()).status, 200)
+        await field(page, '投递号或跟踪号').fill('fixture-event')
+        await button(page, '查询投递').click()
+        await page.getByText(/受理成功/).waitFor()
+        await noOverflow(page)
+        await button(page, '暂停').click()
+        await apply(page, user.password)
+        assert.equal((await send()).status, 409)
+      }
       assert.deepEqual(errors, [])
       console.log(tag + ' project repositories, locked branch/tag, narrow view and read-only access passed')
     }, run => run('setup-code'), tag, { gitSources })
