@@ -55,13 +55,17 @@ export async function sensor(page, password, runtime, url, definition, name) {
   await send(envelope(privateKey, 'enroll.' + invite.code.split('.')[0], 'enroll',
     { space: space.id, code: invite.code, typeId: definition.id }))
   const sign = (op, body, fields) => envelope(privateKey, 'device.' + invite.device.id, op, body, fields)
-  const probe = await send(sign('probe', {}))
-  const live = await send(sign('connect', { nonce: probe.body.nonce }, { generation: probe.generation }))
+  let live
+  async function reconnect() {
+    const probe = await send(sign('probe', {}))
+    live = await send(sign('connect', { nonce: probe.body.nonce }, { generation: probe.generation }))
+  }
+  await reconnect()
   const call = async (op, body, expected) => (await send(sign(op, body, { session: live.session, generation: live.generation }), expected)).body
   let sequence = 0
   const report = (key, value, fields = {}, op = 'property') =>
     call(op, { id: secret(), key, value, sequence: ++sequence, quality: 'good', sampledAt: Date.now(), ...fields })
-  return { node, call, report }
+  return { node, call, report, reconnect, deviceId: invite.device.id, generation: () => live.generation }
 }
 
 export async function eventually(read, matches, message) {
