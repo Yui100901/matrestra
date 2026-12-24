@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Yui100901/matrestra/api"
 	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/contract"
 	projects "github.com/Yui100901/matrestra/internal/modules/projects/contract"
 	"github.com/Yui100901/matrestra/internal/modules/scenes/contract"
@@ -81,7 +82,13 @@ func (s *Service) Exposure(ctx context.Context, tx *sql.Tx, a access.Subject, in
 				continue
 			}
 			index++
-			target := nodes.Scope(f.Resources[b.Target].Node)
+			n := f.Resources[b.Target]
+			if item.Subscribe && !event && !slices.ContainsFunc(n.Schema.Properties, func(field api.FieldSpec) bool {
+				return "property."+field.Key == item.Name && (field.Type == "integer" || field.Type == "number")
+			}) {
+				return out, access.ErrDenied
+			}
+			target := nodes.Scope(n.Node)
 			data := "telemetry.read"
 			if event {
 				data = "telemetry.events"
@@ -95,7 +102,7 @@ func (s *Service) Exposure(ctx context.Context, tx *sql.Tx, a access.Subject, in
 			if err := s.Use(ctx, tx, a, use(v, b, role, purpose, item.Name)); err != nil {
 				return out, exposed(err)
 			}
-			out.Sources = append(out.Sources, contract.Source{Field: item, Index: index, Node: b.Target})
+			out.Sources = append(out.Sources, contract.Source{Field: item, Index: index, Node: n.Node})
 		}
 	}
 	out.Stamp, err = s.GrantStamp(ctx, tx, a, checks...)

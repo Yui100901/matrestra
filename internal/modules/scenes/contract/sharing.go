@@ -22,7 +22,7 @@ type Field struct {
 type Source struct {
 	Field
 	Index int
-	Node  string
+	Node  api.Node
 }
 
 type Exposure struct {
