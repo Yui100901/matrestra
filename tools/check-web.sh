@@ -12,6 +12,7 @@ npm run build:ssh
 npm run build:services
 npm run build:engine
 npm run build:logs
+npm run build:ops
 npm run build:complete
 npm run build:lab
 npm test

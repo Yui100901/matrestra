@@ -1,0 +1,183 @@
+package app
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"slices"
+	"time"
+
+	"golang.org/x/sync/errgroup"
+
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/ops/domain"
+	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/work"
+)
+
+func (s *Service) Register(w *work.Worker) {
+	w.Handlers[work.Route{Module: "ops", Name: "batch"}] = s.execute
+	w.Handlers[work.Route{Module: "ops", Name: "sweep"}] = s.schedule
+	w.Timers = append(w.Timers, work.Schedule{ID: "ops.clock", Spec: sweep, Every: 5 * time.Second, Due: func(ctx context.Context, tx *sql.Tx, now time.Time) (bool, error) {
+		var found int
+		err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM ops_plans WHERE next_at>0 AND next_at<=?)", now.UnixMilli()).Scan(&found)
+		return found != 0, err
+	}})
+}
+func next(r *run) []int {
+	start := 0
+	for start < len(r.Results) && r.Results[start].Batch <= r.AfterBatch {
+		start++
+	}
+	ids := domain.Next(r.Results[start:], r.Retry)
+	for i := range ids {
+		ids[i] += start
+	}
+	return ids
+}
+func current(ctx context.Context, tx *sql.Tx, j work.Job) (run, error) {
+	r, err := load(ctx, tx, j.Space, j.Target)
+	if err != nil {
+		return r, err
+	}
+	if r.Job != j.ID || r.Cause != j.Cause || r.Frozen.Actor.Member != j.Subject || r.Frozen.Actor.Principal != j.Actor || r.Summary.Status != "running" {
+		return r, work.ErrLease
+	}
+	return r, nil
+}
+func (s *Service) perform(ctx context.Context, j work.Job, r run, i int) (api.OpsResult, error) {
+	result := r.Results[i]
+	// A recovered coordinator can only reconcile a dispatched operation.
+	if result.Status == "inflight" {
+		result.Status = "unknown"
+		return result, nil
+	}
+	err := s.Bus.Admit(ctx, j, func(ctx context.Context, tx *sql.Tx) error {
+		live, err := current(ctx, tx, j)
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(live.Active, i) || live.Results[i] != result {
+			return work.ErrLease
+		}
+		if err = s.validate(ctx, tx, r.Frozen); err != nil {
+			return access.ErrDenied
+		}
+		result.Status, result.Retryable, result.Exit = "inflight", false, -1
+		result.Attempt++
+		result.Output = ""
+		live.Results[i] = result
+		if err = s.Audit(ctx, tx, r.Frozen.Actor, "ops.dispatch", result.Node); err != nil {
+			return err
+		}
+		return s.save(ctx, tx, &live)
+	})
+	if errors.Is(err, access.ErrDenied) {
+		result.Status, result.Retryable = "blocked", false
+		return result, nil
+	}
+	if err != nil {
+		return result, err
+	}
+	guard := func(ctx context.Context, tx *sql.Tx) error {
+		if err := s.Bus.CheckLease(ctx, tx, j); err != nil {
+			return err
+		}
+		return s.validate(ctx, tx, r.Frozen)
+	}
+	call, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+	out, err := s.Invoke(call, Call{Actor: r.Frozen.Actor, Target: r.Frozen.Hosts[i], Definition: r.Frozen.Change.Definition, Before: r.Frozen.Targets[i].Before}, guard)
+	switch {
+	case err != nil || call.Err() != nil:
+		result.Status = "unknown"
+	case out.Status == "blocked":
+		result.Status = "blocked"
+	case out.Status == "success" && out.Exit == 0 || out.Status == "failed" && out.Exit > 0:
+		result.Status, result.Exit, result.After, result.Changed = out.Status, out.Exit, out.After, out.Changed
+		result.Retryable = out.Status == "failed" && out.Retryable
+		result.Output = domain.SafeOutput(out.Output)
+	default:
+		result.Status = "unknown"
+	}
+	return result, nil
+}
+
+func (s *Service) execute(ctx context.Context, j work.Job) (work.Command, error) {
+	var r run
+	var stop bool
+	err := s.Bus.Admit(ctx, j, func(ctx context.Context, tx *sql.Tx) error {
+		var err error
+		r, err = current(ctx, tx, j)
+		if err != nil {
+			return err
+		}
+		if r.Prepared {
+			return nil
+		}
+		if err = s.validate(ctx, tx, r.Frozen); err != nil {
+			r.Summary.Status = "blocked"
+			stop = true
+			return s.save(ctx, tx, &r)
+		}
+		r.Prepared = true
+		r.Active = next(&r)
+		if len(r.Active) == 0 {
+			return work.ErrRejected
+		}
+		return s.save(ctx, tx, &r)
+	})
+	if err != nil || stop {
+		return nil, err
+	}
+	group, gctx := errgroup.WithContext(ctx)
+	group.SetLimit(4)
+	for _, i := range r.Active {
+		group.Go(func() error {
+			v, err := s.perform(gctx, j, r, i)
+			if err != nil {
+				return err
+			}
+			return s.Bus.Admit(gctx, j, func(ctx context.Context, tx *sql.Tx) error {
+				live, err := current(ctx, tx, j)
+				if err != nil {
+					return err
+				}
+				if !slices.Contains(live.Active, i) {
+					return work.ErrLease
+				}
+				live.Results[i] = v
+				live.Active = slices.DeleteFunc(live.Active, func(n int) bool { return n == i })
+				live.AfterBatch = v.Batch
+				if v.Status != "success" {
+					live.Failures++
+				}
+				if err = s.event(ctx, tx, &live, v); err != nil {
+					return err
+				}
+				return s.save(ctx, tx, &live)
+			})
+		})
+	}
+	if err := group.Wait(); err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, tx *sql.Tx) error {
+		live, err := current(ctx, tx, j)
+		if err != nil {
+			return err
+		}
+		if len(live.Active) > 0 {
+			return work.ErrLease
+		}
+		domain.Count(&live.Summary, live.Results)
+		if live.Summary.Unconfirmed == 0 && live.Failures < live.Frozen.Change.Definition.Threshold && len(next(&live)) > 0 {
+			return s.enqueue(ctx, tx, &live)
+		}
+		live.Summary.Status = terminal(live.Summary)
+		if err = s.save(ctx, tx, &live); err != nil {
+			return err
+		}
+		return s.Audit(ctx, tx, live.Frozen.Actor, "ops."+live.Summary.Status, j.Target)
+	}, nil
+}

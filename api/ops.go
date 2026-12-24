@@ -1,0 +1,114 @@
+package api
+
+type OpsRef struct {
+	ID       string `json:"id"`
+	Revision int64  `json:"revision"`
+}
+type OpsDefinition struct {
+	OpsRef
+	Name      string   `json:"name"`
+	Nodes     []string `json:"nodes"`
+	Batches   []int    `json:"batches"`
+	Threshold int      `json:"threshold"`
+	Kind      string   `json:"kind"`
+	Command   string   `json:"command"`
+	Path      string   `json:"path"`
+	Content   string   `json:"content"`
+	Baseline  string   `json:"baseline"`
+	Cron      string   `json:"cron"`
+	Zone      string   `json:"zone"`
+	Missed    string   `json:"missed"`
+}
+type OpsChange struct {
+	Action     string        `json:"action"`
+	Definition OpsDefinition `json:"definition"`
+	Run        OpsRef        `json:"run"`
+	Node       string        `json:"node"`
+	Outcome    string        `json:"outcome"`
+	Evidence   string        `json:"evidence"`
+}
+type OpsTarget struct {
+	Node              string   `json:"node"`
+	Name              string   `json:"name"`
+	NodeRevision      int64    `json:"nodeRevision"`
+	BindingRevision   int64    `json:"bindingRevision"`
+	CredentialVersion int64    `json:"credentialVersion"`
+	Batch             int      `json:"batch"`
+	Services          []string `json:"services"`
+	Plans             []string `json:"plans"`
+	Before            string   `json:"before"`
+	Changed           bool     `json:"changed"`
+}
+type OpsPreview struct {
+	ID         string        `json:"id"`
+	Action     string        `json:"action"`
+	Definition OpsDefinition `json:"definition"`
+	Targets    []OpsTarget   `json:"targets"`
+	ExpiresAt  int64         `json:"expiresAt"`
+}
+type OpsReview struct {
+	ID    string `json:"id"`
+	Proof Proof  `json:"proof"`
+}
+type OpsApply struct {
+	ID    string `json:"id"`
+	Token string `json:"token"`
+}
+type OpsReceipt struct {
+	PlanID string `json:"planId"`
+	RunID  string `json:"runId"`
+}
+type OpsPlan struct {
+	Definition OpsDefinition `json:"definition"`
+	Member     string        `json:"member"`
+	NextAt     int64         `json:"nextAt"`
+}
+type OpsResult struct {
+	Node      string `json:"node"`
+	Batch     int    `json:"batch"`
+	Status    string `json:"status"`
+	Attempt   int    `json:"attempt"`
+	Exit      int    `json:"exit"`
+	Retryable bool   `json:"retryable"`
+	Output    string `json:"output"`
+	Before    string `json:"before"`
+	After     string `json:"after"`
+	Changed   bool   `json:"changed"`
+	Evidence  string `json:"evidence"`
+}
+type OpsSummary struct {
+	OpsRef
+	Name        string `json:"name"`
+	Kind        string `json:"kind"`
+	Status      string `json:"status"`
+	StartedAt   int64  `json:"startedAt"`
+	UpdatedAt   int64  `json:"updatedAt"`
+	Member      string `json:"member"`
+	Failed      int    `json:"failed"`
+	Unconfirmed int    `json:"unconfirmed"`
+	Pending     int    `json:"pending"`
+	PlanID      string `json:"planId"`
+	Due         int64  `json:"due"`
+}
+type OpsDetail struct {
+	Summary    OpsSummary    `json:"summary"`
+	Definition OpsDefinition `json:"definition"`
+	Targets    []OpsTarget   `json:"targets"`
+	Results    []OpsResult   `json:"results"`
+	History    []OpsResult   `json:"history"`
+}
+type OpsTick struct {
+	PlanID string `json:"planId"`
+	Name   string `json:"name"`
+	Due    int64  `json:"due"`
+	At     int64  `json:"at"`
+	Status string `json:"status"`
+	RunID  string `json:"runId"`
+}
+type OpsPage struct {
+	Plans     []OpsPlan    `json:"plans"`
+	Runs      []OpsSummary `json:"runs"`
+	Ticks     []OpsTick    `json:"ticks"`
+	Commands  []string     `json:"commands"`
+	Lifecycle bool         `json:"lifecycle"`
+}

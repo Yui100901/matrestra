@@ -3,32 +3,18 @@ package domain
 import (
 	"github.com/Yui100901/matrestra/api"
 	"slices"
-	"strings"
-	"time"
-	_ "time/tzdata"
 
-	"github.com/robfig/cron/v3"
+	"time"
+
+	"github.com/Yui100901/matrestra/internal/platform/calendar"
 )
 
-// NextTick handles IANA daylight transitions and advances from the present.
-// Dates missed while the module is stopped do not accrue a backlog.
 func NextTick(spec, zone string, after time.Time) (int64, error) {
-	if zone == "" || zone == "Local" || len(zone) > 80 || len(spec) > 128 || len(strings.Fields(spec)) != 5 || strings.Contains(spec, "=") {
-		return 0, ErrInput
-	}
-	loc, err := time.LoadLocation(zone)
+	n, err := calendar.NextTick(spec, zone, after)
 	if err != nil {
 		return 0, ErrInput
 	}
-	schedule, err := cron.ParseStandard(spec)
-	if err != nil {
-		return 0, ErrInput
-	}
-	next := schedule.Next(after.In(loc))
-	if next.IsZero() || !next.After(after) {
-		return 0, ErrInput
-	}
-	return next.UnixMilli(), nil
+	return n, nil
 }
 
 // Static inputs are checked when publishing. Channels carrying authenticated

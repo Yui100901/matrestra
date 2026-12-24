@@ -118,16 +118,6 @@
     }
   },
   {
-    "id": "projects",
-    "migrations": [
-      "001_projects.sql"
-    ],
-    "page": {
-      "title": "项目工作台",
-      "path": "/console/projects"
-    }
-  },
-  {
     "id": "vault",
     "migrations": [
       "001_credentials.sql"
@@ -145,6 +135,26 @@
     "page": {
       "title": "SSH 接入",
       "path": "/console/ssh"
+    }
+  },
+  {
+    "id": "ops",
+    "migrations": [
+      "001_ops.sql"
+    ],
+    "page": {
+      "title": "分批运维",
+      "path": "/console/ops"
+    }
+  },
+  {
+    "id": "projects",
+    "migrations": [
+      "001_projects.sql"
+    ],
+    "page": {
+      "title": "项目工作台",
+      "path": "/console/projects"
     }
   }
 ]

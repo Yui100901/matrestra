@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict'
+import { launch, withHost } from './runtime.mjs'
+import { api, assign, bootstrap, button, choose, enable, field, member, noOverflow, text } from './live.mjs'
+
+const browser = await launch()
+try {
+  await withHost('dist-ops', async (url, code) => {
+    const admin = await browser.newPage()
+    const page = await browser.newPage({ viewport: { width: 320, height: 820 } })
+    const read = await browser.newPage()
+    const errors = []
+    page.setDefaultTimeout(15000)
+    page.on('pageerror', e => errors.push(e.name))
+    await bootstrap(admin, url, code)
+    await enable(admin, url, 'catalog', 'nodes', 'vault', 'ssh', 'services', 'logs', 'ops')
+    const user = await member(admin, page, url, 'opsuser', '维护员')
+    const viewer = await member(admin, read, url, 'opsread', '文件查看员')
+    await assign(admin, url, user.id, '分批变更', ['nodes.types', 'nodes.define', 'nodes.create', 'nodes.read', 'ops.read', 'ops.command', 'ops.file_write', 'ops.schedule'])
+    await assign(admin, url, viewer.id, '只读文件', ['nodes.read', 'ops.read', 'ops.file_read'])
+    const definition = await api(page, url, 'nodes/types/publish', {
+      definition: { name: '计算资源', kind: 'server', schema: { properties: [], events: [], actions: [] } },
+    })
+    const host = await api(page, url, 'nodes/save', { change: { action: 'create', name: '待核验', typeId: definition.id, version: 1,
+      endpoints: [{ label: '主连接', host: '127.0.0.1', port: 22, transport: 'ssh', capabilities: [] }] } })
+    await page.goto(url + '/console/ops')
+    await button(page, '新建方案').click()
+    await field(page, '方案名称').fill('首台验证')
+    await choose(page, '运维主机', '待核验 · ' + host.id.slice(0, 6))
+    await page.keyboard.press('Escape')
+    await field(page, '各批数量').fill('1,2,2')
+    assert.ok(await button(page, '预检执行').isDisabled())
+    await field(page, '各批数量').fill('1')
+    await choose(page, '操作类型', '写入文件')
+    await field(page, '相对文件路径').fill('app/demo.conf')
+    await field(page, '新文件内容').fill('value=2')
+    await page.getByRole('switch', { name: '启用定时计划' }).click()
+    await choose(page, '漏跑策略', '合并补跑一次')
+    await noOverflow(page)
+    const [blocked] = await Promise.all([page.waitForResponse(r => r.url().endsWith('/ops/preview')), button(page, '预检执行').click()])
+    assert.equal(blocked.status(), 403)
+    await page.getByText(/当前账号无权/).waitFor()
+    assert.equal(await field(page, '新文件内容').inputValue(), 'value=2')
+    await read.goto(url + '/console/ops')
+    await button(read, '新建方案').click()
+    await text(read, '读取文件').waitFor()
+    assert.equal(await field(read, '新文件内容').count(), 0)
+    assert.equal(await field(read, '命令名称').count(), 0)
+    assert.equal(await read.getByRole('switch', { name: '启用定时计划' }).count(), 0)
+    assert.deepEqual(errors, [])
+    console.log('Ops target selection, permissions, batch validation, denied preflight and narrow layout passed')
+  }, run => run('setup-code'), 'ops')
+} finally {
+  await browser.close()
+}

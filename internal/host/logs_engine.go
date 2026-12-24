@@ -10,5 +10,5 @@ import (
 
 func attachLogs(ctx context.Context, s *logs.Service, init startup) error {
 	s.Providers["task"] = logs.Stored(s.Runtime, "engine", engine.LogResource, engine.Output)
-	return attachHostLogs(ctx, s, init)
+	return attachOpsLogs(ctx, s, init)
 }

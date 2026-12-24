@@ -1,0 +1,92 @@
+package app
+
+import (
+	"context"
+	"database/sql"
+	"time"
+
+	"github.com/Yui100901/matrestra/internal/platform/calendar"
+	"github.com/Yui100901/matrestra/internal/platform/work"
+)
+
+// One record per plan and due instant. A long outage is coalesced into one
+// recorded miss. Never replay a backlog of potentially disruptive commands.
+func (s *Service) schedule(ctx context.Context, j work.Job) (work.Command, error) {
+	return func(ctx context.Context, tx *sql.Tx) error {
+		now := s.Bus.Now()
+		rows, err := tx.QueryContext(ctx, "SELECT space_id,id,next_at FROM ops_plans WHERE next_at>0 AND next_at<=? ORDER BY next_at,id LIMIT 24", now.UnixMilli())
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		type tick struct {
+			space, id string
+			due       int64
+		}
+		var items []tick
+		for rows.Next() {
+			var v tick
+			if err := rows.Scan(&v.space, &v.id, &v.due); err != nil {
+				return err
+			}
+			items = append(items, v)
+		}
+		if err = rows.Err(); err != nil {
+			return err
+		}
+		for _, v := range items {
+			f, err := read[snapshot](tx.QueryRowContext(ctx, "SELECT snapshot FROM ops_plans WHERE space_id=? AND id=?", v.space, v.id))
+			if err != nil {
+				return err
+			}
+			d := f.Change.Definition
+			next, err := calendar.NextTick(d.Cron, d.Zone, now)
+			if err != nil {
+				return err
+			}
+			if _, err = tx.ExecContext(ctx, "UPDATE ops_plans SET next_at=? WHERE space_id=? AND id=? AND next_at=?", next, v.space, v.id, v.due); err != nil {
+				return err
+			}
+			res, err := tx.ExecContext(ctx, "INSERT INTO ops_ticks(space_id,plan_id,member,name,due,at,status,run_id) VALUES(?,?,?,?,?,?,'pending','') ON CONFLICT(space_id,plan_id,due) DO NOTHING", v.space, v.id, f.Actor.Member, d.Name, v.due, now.UnixMilli())
+			if err != nil {
+				return err
+			}
+			n, err := res.RowsAffected()
+			if err != nil {
+				return err
+			}
+			if n == 0 {
+				continue
+			}
+			var active int
+			if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM ops_runs WHERE space_id=? AND plan_id=? AND status IN ('running','review','paused')", v.space, v.id).Scan(&active); err != nil {
+				return err
+			}
+			missed := now.Sub(time.UnixMilli(v.due)) >= time.Minute
+			status, id := "scheduled", ""
+			switch {
+			case missed && d.Missed == "skip":
+				status = "missed"
+			case active > 0:
+				status = "overlap"
+			case f.Actor.Space != v.space || d.ID != v.id || s.validate(ctx, tx, f) != nil:
+				status = "blocked"
+			default:
+				if missed {
+					status = "catchup"
+				}
+				id, err = s.start(ctx, tx, f, v.due)
+				if err != nil {
+					return err
+				}
+			}
+			if _, err = tx.ExecContext(ctx, "UPDATE ops_ticks SET status=?,run_id=? WHERE space_id=? AND plan_id=? AND due=?", status, id, v.space, v.id, v.due); err != nil {
+				return err
+			}
+			if err = s.Audit(ctx, tx, f.Actor, "ops."+status, v.id); err != nil {
+				return err
+			}
+		}
+		return nil
+	}, nil
+}
