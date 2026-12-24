@@ -26,6 +26,18 @@ const denials: Record<string, string> = {
   invalid_message: '报文内容无效', authentication_denied: '身份或会话不符', unsupported_operation: '未提供该操作',
   business_denied: '业务校验未通过', request_conflict: '请求内容冲突', binding_quota: '绑定名额已满', seat_quota: '并发席位已满', unavailable: '服务暂不可用',
 }
+const milestones: Record<string, string> = {
+  issued: '指令已发出 · 待设备确认', received: '设备已接收 · 等待结果', returned: '已收到结果回执',
+}
+function health(v: Device, now: number) {
+  if (!v.channel) return '无活动会话'
+  if (!v.channelReady) return '通道已暂停'
+  if (v.detachedAt) return '连接已断开 · 需要重新认证'
+  if (v.idleUntil <= now) return '会话已过期'
+  if (v.channel === 'wss') return '原生长连接可用'
+  if (v.channel === 'mqtt') return '桥接可用 · 终端以最近通信为准'
+  return '会话有效 · 按请求连接'
+}
 const warnings: Record<string, string> = {
   enroll: '新码仅显示一次。已有注册码将立即失效，重新登记需使用新密钥。',
   approve: '只批准已核对的固定节点和公钥。签发人不能自行批准。',
@@ -131,11 +143,15 @@ export default function Devices({ client, account }: Context) {
         visible.map(v => <div className={s.row} key={v.node.id}>
           <div className={s.grow}><strong>{v.node.name}</strong><div className={s.code}>{v.node.id}</div></div>
           <Status>{v.expiresAt && v.expiresAt <= now ? '登记已过期' : states[v.state]}</Status>
-          {v.online && v.idleUntil > now ? <Status tone="success">在线</Status> : <Status>离线</Status>}
+          {v.channel && <Status>{v.channel.toUpperCase()}</Status>}
+          {v.channel && !v.channelReady ? <Status>已暂停</Status>
+            : v.online && v.idleUntil > now ? <Status tone="success">在线</Status> : <Status>离线</Status>}
           <Button onClick={() => show(detail === v.node.id ? '' : v.node.id)}>{detail === v.node.id ? '收起详情' : '接入详情'}</Button>
           {detail === v.node.id && <div className={s.stack} style={{ flexBasis: '100%' }}>
             <Details values={[['设备标识', v.id || '未签发'], ['能力版本', String(v.node.version)], ['密钥版本', String(v.keyVersion)],
-              ['公钥指纹前缀', v.keyHint || '—'], ['会话代次', String(v.generation)], ['最近通信', date(v.lastSeen)],
+              ['公钥指纹前缀', v.keyHint || '—'], ['会话代次', String(v.generation)], ['通道健康', health(v, now)],
+              ['最近通信', date(v.lastSeen)], ['断开时间', date(v.detachedAt)],
+              ['本次会话投递', milestones[v.delivery] ?? '暂无投递记录'], ['投递状态时间', date(v.deliveryAt)],
               ['空闲截止', date(v.idleUntil)], ['登记截止', date(v.expiresAt)], ['最近变更', reasons[v.reason] ?? '—'],
               ['最近拒绝', denials[v.lastDenial] ?? '—'], ['拒绝时间', date(v.deniedAt)]]} />
             <div className={s.actions}>{possible(v.state).filter(op => rights.get(v.node.id)?.includes('identity.' + (op === 'unban' ? 'ban' : op))).map(op =>

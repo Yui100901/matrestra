@@ -16,6 +16,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/identity/contract"
 	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/work"
 	"github.com/Yui100901/matrestra/protocol/device"
 )
 
@@ -69,7 +70,7 @@ type record struct {
 }
 
 const projection = `SELECT d.space_id,d.node_id,d.type_id,d.id,d.revision,d.state,d.key_version,d.generation,d.reason,
- k.public_key,k.capability,c.manual,c.expires_at,c.issuer,coalesce(s.last_seen,0),coalesce(s.idle_until,0),coalesce(e.code,''),coalesce(e.at,0),coalesce(s.channel,''),coalesce(s.detached_at,0),coalesce(s.link,'')
+ k.public_key,k.capability,c.manual,c.expires_at,c.issuer,coalesce(s.last_seen,0),coalesce(s.idle_until,0),coalesce(e.code,''),coalesce(e.at,0),coalesce(s.channel,''),coalesce(s.detached_at,0),coalesce(s.link,''),coalesce(s.delivery,''),coalesce(s.delivery_at,0)
  FROM device_identities d JOIN device_keys k ON k.device_id=d.id AND k.version=d.key_version
  JOIN device_codes c ON c.device_id=d.id AND c.key_version=d.key_version
  LEFT JOIN device_last_denials e ON e.device_id=d.id AND e.key_version=d.key_version
@@ -79,7 +80,7 @@ const projection = `SELECT d.space_id,d.node_id,d.type_id,d.id,d.revision,d.stat
 func scan(row interface{ Scan(...any) error }, now int64) (record, error) {
 	var v record
 	err := row.Scan(&v.space, &v.node, &v.typeID, &v.ID, &v.Revision, &v.State, &v.KeyVersion, &v.Generation, &v.Reason,
-		&v.public, &v.capability, &v.Manual, &v.ExpiresAt, &v.issuer, &v.LastSeen, &v.IdleUntil, &v.LastDenial, &v.DeniedAt, &v.Channel, &v.DetachedAt, &v.link)
+		&v.public, &v.capability, &v.Manual, &v.ExpiresAt, &v.issuer, &v.LastSeen, &v.IdleUntil, &v.LastDenial, &v.DeniedAt, &v.Channel, &v.DetachedAt, &v.link, &v.Delivery, &v.DeliveryAt)
 	if err != nil {
 		return record{}, err
 	}
@@ -133,6 +134,7 @@ func (s *Service) List(ctx context.Context) ([]api.Device, error) {
 		if err := rows.Err(); err != nil {
 			return err
 		}
+		ready := map[string]bool{}
 		for _, n := range all {
 			if !allow(nodes.Scope(n)) {
 				continue
@@ -142,6 +144,16 @@ func (s *Service) List(ctx context.Context) ([]api.Device, error) {
 				v.State = "new"
 			}
 			v.Node = n
+			if v.Channel != "" {
+				if _, ok := ready[v.Channel]; !ok {
+					err := s.Bus.Require(ctx, tx, v.Channel)
+					if err != nil && !errors.Is(err, work.ErrUnavailable) {
+						return err
+					}
+					ready[v.Channel] = err == nil
+				}
+				v.ChannelReady = ready[v.Channel]
+			}
 			out = append(out, v)
 		}
 		return nil

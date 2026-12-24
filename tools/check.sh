@@ -12,7 +12,7 @@ git diff --exit-code HEAD -- ':(glob)internal/**/dbgen/*.go'
 git diff --exit-code HEAD -- web/src/api/generated.ts
 test -z "$(gofmt -l cmd internal tools api protocol sdk examples)"
 export CGO_ENABLED=0
-go list -deps ./examples/license-client > "$tmp/client-deps"
+go list -deps ./examples/... > "$tmp/client-deps"
 if grep -q '^github.com/Yui100901/matrestra/internal/' "$tmp/client-deps"; then
   echo "The public example depends on server internals" >&2
   exit 1
