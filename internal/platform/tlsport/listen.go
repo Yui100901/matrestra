@@ -1,4 +1,5 @@
-package http
+// Package tlsport binds a dedicated TLS listener for device transports.
+package tlsport
 
 import (
 	"crypto/tls"
@@ -42,8 +43,9 @@ func resolve(path string) (string, error) {
 	return filepath.EvalSymlinks(path)
 }
 
-func Listen(c config.Config) (net.Listener, error) {
-	path, err := resolve(c.DeviceKey)
+// Secret loads a protected regular file outside data and console assets.
+func Secret(c config.Config, file string) ([]byte, error) {
+	path, err := resolve(file)
 	if err != nil {
 		return nil, errTLS
 	}
@@ -60,7 +62,11 @@ func Listen(c config.Config) (net.Listener, error) {
 			return nil, errTLS
 		}
 	}
-	key, err := readPEM(path, true)
+	return readPEM(path, true)
+}
+
+func Listen(c config.Config) (net.Listener, error) {
+	key, err := Secret(c, c.DeviceKey)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +86,7 @@ func Listen(c config.Config) (net.Listener, error) {
 	}
 	ln, err := net.Listen("tcp", c.DeviceListen)
 	if err != nil {
-		return nil, errors.New("device HTTPS listener unavailable")
+		return nil, errors.New("device TLS listener unavailable")
 	}
 	return tls.NewListener(ln, &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{pair}}), nil
 }

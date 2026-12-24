@@ -111,13 +111,23 @@ func Serve(ctx context.Context, c config.Config) error {
 	var deviceAPI http.Handler
 	if c.DeviceListen != "" || c.DeviceCert != "" || c.DeviceKey != "" {
 		if deviceGateway == nil || c.DeviceListen == "" || c.DeviceCert == "" || c.DeviceKey == "" {
-			return errors.New("device HTTPS not installed or not configured")
+			return errors.New("device TLS listener not installed or not configured")
 		}
 		devicePort, deviceAPI, err = deviceGateway(ctx, c, access.Runtime{Bus: bus, Authority: accounts}, master)
 		if err != nil {
 			return err
 		}
 		defer devicePort.Close()
+	}
+	var serveBroker func(context.Context)
+	if c.MQTTURL != "" {
+		if brokerGateway == nil {
+			return errors.New("broker adapter not installed")
+		}
+		serveBroker, err = brokerGateway(ctx, c, access.Runtime{Bus: bus, Authority: accounts}, master)
+		if err != nil {
+			return err
+		}
 	}
 	clear(master)
 	ln, err := net.Listen("tcp", c.Listen)
@@ -128,15 +138,24 @@ func Serve(ctx context.Context, c config.Config) error {
 	stopped := make(chan struct{})
 	w.AfterCycle = manager.Recover
 	go func() { defer close(stopped); w.Run(jobs) }()
+	brokerStopped := make(chan struct{})
+	if serveBroker != nil {
+		go func() { defer close(brokerStopped); serveBroker(jobs) }()
+	} else {
+		close(brokerStopped)
+	}
 	err = runListeners(ctx, ln, r, devicePort, deviceAPI, func() { stopping.Store(true) })
 	cancel()
 	<-stopped
+	<-brokerStopped
 	return err
 }
 
 func run(ctx context.Context, ln net.Listener, h http.Handler, drain func()) error {
 	return serveListener(ctx, ln, h, drain, false)
 }
+
+type featureBroker func(context.Context, config.Config, access.Runtime, []byte) (func(context.Context), error)
 
 type featureGateway func(context.Context, config.Config, access.Runtime, []byte) (net.Listener, http.Handler, error)
 
@@ -168,6 +187,9 @@ func serveListener(ctx context.Context, ln net.Listener, h http.Handler, drain f
 		s.MaxHeaderBytes = 8 << 10
 		// Standard TLS diagnostics can contain peer-supplied data.
 		s.ErrorLog = log.New(io.Discard, "", 0)
+		if closer, ok := h.(io.Closer); ok {
+			defer closer.Close()
+		}
 	}
 	done := make(chan error, 1)
 	go func() { done <- s.Serve(ln) }()

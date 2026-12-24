@@ -18,6 +18,15 @@ import (
 
 type Transport func(context.Context, []byte) (device.Response, error)
 
+type outboundKey struct{}
+
+// Outbound exposes the current request to a terminal's trusted transport for
+// topic selection and correlation. The receiver still authenticates the JWS.
+func Outbound(ctx context.Context) (device.Request, bool) {
+	q, ok := ctx.Value(outboundKey{}).(device.Request)
+	return q, ok
+}
+
 type Identity struct {
 	ID                     string
 	KeyVersion, Capability int64
@@ -83,6 +92,7 @@ func (c *Client) call(ctx context.Context, kid, op string, body any, generation 
 	defer clear(packet)
 	ctx, cancel := context.WithTimeout(ctx, device.RequestTimeout)
 	defer cancel()
+	ctx = context.WithValue(ctx, outboundKey{}, q)
 	res, err := c.send(context.WithValue(ctx, responseLimit{}, device.Limit(op)), packet)
 	if err != nil {
 		return device.Response{}, err

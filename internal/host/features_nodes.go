@@ -1,4 +1,4 @@
-//go:build sensors || delivery || ops || ssh || inventory || resources || license || complete
+//go:build mqtt || wss || sensors || delivery || ops || ssh || inventory || resources || license || complete
 
 package host
 

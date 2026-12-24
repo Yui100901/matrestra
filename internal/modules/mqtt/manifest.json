@@ -1,0 +1,8 @@
+{
+  "id": "mqtt",
+  "requires": ["identity"],
+  "provides": ["device_mqtt"],
+  "ports": ["device_mqtt"],
+  "settings": ["mqttUrl", "mqttUser", "mqttPasswordFile", "mqttCa"],
+  "tables": []
+}

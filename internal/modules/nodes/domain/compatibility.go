@@ -104,6 +104,9 @@ func Breaking(old, next api.NodeSchema) []string {
 			out = append(out, path+" 已移除")
 			continue
 		}
+		if a.Confirm != b.Confirm {
+			out = append(out, path+" 状态确认字段变化")
+		}
 		if a.Risk != b.Risk || a.Access != b.Access {
 			out = append(out, path+" 风险或许可条件变化")
 		}

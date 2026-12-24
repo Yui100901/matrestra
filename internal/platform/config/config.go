@@ -14,13 +14,17 @@ import (
 )
 
 type Config struct {
-	Listen       string `json:"listen"`
-	Data         string `json:"data"`
-	KeyFile      string `json:"keyFile"`
-	WebDir       string `json:"webDir"`
-	DeviceListen string `json:"deviceListen"`
-	DeviceCert   string `json:"deviceCert"`
-	DeviceKey    string `json:"deviceKey"`
+	MQTTURL          string `json:"mqttUrl"`
+	MQTTUser         string `json:"mqttUser"`
+	MQTTPasswordFile string `json:"mqttPasswordFile"`
+	MQTTCA           string `json:"mqttCa"`
+	Listen           string `json:"listen"`
+	Data             string `json:"data"`
+	KeyFile          string `json:"keyFile"`
+	WebDir           string `json:"webDir"`
+	DeviceListen     string `json:"deviceListen"`
+	DeviceCert       string `json:"deviceCert"`
+	DeviceKey        string `json:"deviceKey"`
 }
 
 // Load resolves defaults < JSON < environment < command line. Unknown flags
@@ -31,7 +35,7 @@ func Load(args []string, lookup func(string) (string, bool)) (Config, error) {
 	fs.SetOutput(io.Discard)
 	seen := map[string]bool{}
 	values := map[string]string{}
-	for _, name := range []string{"config", "listen", "data", "key-file", "web-dir", "device-listen", "device-cert", "device-key"} {
+	for _, name := range []string{"config", "listen", "data", "key-file", "web-dir", "device-listen", "device-cert", "device-key", "mqtt-url", "mqtt-user", "mqtt-password-file", "mqtt-ca"} {
 		fs.Func(name, "", func(value string) error {
 			if seen[name] || strings.TrimSpace(value) == "" {
 				return errors.New("duplicate or empty flag")
@@ -87,7 +91,7 @@ func Load(args []string, lookup func(string) (string, bool)) (Config, error) {
 	if seen["web-dir"] {
 		c.WebDir = values["web-dir"]
 	}
-	for name, p := range map[string]*string{"device-listen": &c.DeviceListen, "device-cert": &c.DeviceCert, "device-key": &c.DeviceKey} {
+	for name, p := range map[string]*string{"device-listen": &c.DeviceListen, "device-cert": &c.DeviceCert, "device-key": &c.DeviceKey, "mqtt-url": &c.MQTTURL, "mqtt-user": &c.MQTTUser, "mqtt-password-file": &c.MQTTPasswordFile, "mqtt-ca": &c.MQTTCA} {
 		if val, ok := lookup("MATRESTRA_" + strings.ReplaceAll(strings.ToUpper(name), "-", "_")); ok {
 			*p = val
 		}
@@ -97,7 +101,12 @@ func Load(args []string, lookup func(string) (string, bool)) (Config, error) {
 	}
 	if c.DeviceListen != "" || c.DeviceCert != "" || c.DeviceKey != "" {
 		if !validListen(c.DeviceListen) || c.Listen == c.DeviceListen || strings.TrimSpace(c.DeviceCert) == "" || strings.TrimSpace(c.DeviceKey) == "" {
-			return Config{}, errors.New("device HTTPS requires a separate IP:port, certificate and private key")
+			return Config{}, errors.New("device TLS requires a separate IP:port, certificate and private key")
+		}
+	}
+	if c.MQTTURL != "" || c.MQTTUser != "" || c.MQTTPasswordFile != "" || c.MQTTCA != "" {
+		if c.MQTTURL == "" || c.MQTTUser == "" || c.MQTTPasswordFile == "" {
+			return Config{}, errors.New("incomplete broker configuration")
 		}
 	}
 	c.Data = data

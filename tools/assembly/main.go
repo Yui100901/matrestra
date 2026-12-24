@@ -41,8 +41,10 @@ func main() {
 		{"ops", "ops", []string{"catalog", "nodes", "vault", "ssh", "services", "logs", "ops"}, []string{"mountCatalog", "mountNodes", "mountVault", "mountSSH", "mountServices", "mountLogs", "mountOps"}},
 		{"delivery", "delivery", []string{"catalog", "nodes", "vault", "ssh", "projects", "engine", "delivery"}, []string{"mountCatalog", "mountNodes", "mountVault", "mountSSH", "mountProjects", "mountEngine", "mountDelivery"}},
 		{"ai", "ai", []string{"vault", "engine", "ai"}, []string{"mountVault", "mountEngine", "mountAI"}},
-		{"sensors", "sensors", []string{"catalog", "nodes", "identity", "https", "telemetry", "events", "notices"}, []string{"mountCatalog", "mountNodes", "mountDevices", "mountTelemetry", "mountEvents", "mountNotices"}},
-		{"complete", "complete", []string{"catalog", "nodes", "identity", "https", "telemetry", "events", "notices", "products", "licenses", "vault", "engine", "projects", "ssh", "services", "logs", "ops", "delivery", "ai"}, []string{"mountCatalog", "mountNodes", "mountDevices", "mountTelemetry", "mountEvents", "mountNotices", "mountProducts", "mountLicenses", "mountVault", "mountEngine", "mountProjects", "mountSSH", "mountServices", "mountLogs", "mountOps", "mountDelivery", "mountAI"}},
+		{"sensors", "sensors", []string{"catalog", "nodes", "identity", "https", "telemetry", "events", "notices", "actions"}, []string{"mountCatalog", "mountNodes", "mountDevices", "mountTelemetry", "mountEvents", "mountNotices", "mountActions"}},
+		{"wss", "wss", []string{"catalog", "nodes", "identity", "wss", "telemetry", "events", "notices", "actions"}, []string{"mountCatalog", "mountNodes", "mountDevices", "mountTelemetry", "mountEvents", "mountNotices", "mountActions"}},
+		{"mqtt", "mqtt", []string{"catalog", "nodes", "identity", "mqtt", "telemetry", "events", "notices", "actions"}, []string{"mountCatalog", "mountNodes", "mountDevices", "mountTelemetry", "mountEvents", "mountNotices", "mountActions"}},
+		{"complete", "complete", []string{"catalog", "nodes", "identity", "https", "wss", "mqtt", "telemetry", "events", "notices", "actions", "products", "licenses", "vault", "engine", "projects", "ssh", "services", "logs", "ops", "delivery", "ai"}, []string{"mountCatalog", "mountNodes", "mountDevices", "mountTelemetry", "mountEvents", "mountNotices", "mountActions", "mountProducts", "mountLicenses", "mountVault", "mountEngine", "mountProjects", "mountSSH", "mountServices", "mountLogs", "mountOps", "mountDelivery", "mountAI"}},
 		{"resources", "resources", []string{"catalog", "nodes", "identity", "https", "vault"}, []string{"mountCatalog", "mountNodes", "mountDevices", "mountVault"}},
 	}
 	for _, p := range presets {
@@ -121,10 +123,21 @@ func generate(p preset) {
 	fmt.Fprintln(&code, "}}")
 	fmt.Fprintf(&code, "var featureMounts=[]featureMount{%s}\n", strings.Join(p.Mounts, ","))
 	gateway := "nil"
-	if slices.Contains(p.Extras, "https") {
-		gateway = "openDeviceHTTPS"
+	var bind []string
+	for _, name := range []string{"https", "wss"} {
+		if slices.Contains(p.Extras, name) {
+			bind = append(bind, "bind"+strings.ToUpper(name))
+		}
+	}
+	if len(bind) > 0 {
+		gateway = "openDeviceTLS(" + strings.Join(bind, ",") + ")"
 	}
 	fmt.Fprintf(&code, "var deviceGateway featureGateway = %s\n", gateway)
+	broker := "nil"
+	if slices.Contains(p.Extras, "mqtt") {
+		broker = "openBroker"
+	}
+	fmt.Fprintf(&code, "var brokerGateway featureBroker = %s\n", broker)
 	src, err := format.Source(code.Bytes())
 	must(err)
 	must(os.WriteFile("assembly_"+p.Name+"_gen.go", src, 0644))

@@ -3,6 +3,8 @@ package api
 // Device is a safe operational projection. Public keys, session references
 // and one-time registration credentials have no place in the list.
 type Device struct {
+	Channel    string `json:"channel"`
+	DetachedAt int64  `json:"detachedAt"`
 	Node       Node   `json:"node"`
 	ID         string `json:"id"`
 	Revision   int64  `json:"revision"`

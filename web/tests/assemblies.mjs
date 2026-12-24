@@ -5,7 +5,7 @@ import { endpoints } from '../src/api/generated.ts'
 // Verify deployable chunks, including lazy pages. The independent backend
 // checks inspect the binary, registered routes, schema and migration history.
 const builds = new Map([
-  ['dist', 'core'], ['dist-sensors', 'sensors'], ['dist-directory', 'directory'], ['dist-inventory', 'inventory'],
+  ['dist', 'core'], ['dist-mqtt', 'mqtt'], ['dist-wss', 'wss'], ['dist-sensors', 'sensors'], ['dist-directory', 'directory'], ['dist-inventory', 'inventory'],
   ['dist-license', 'license'], ['dist-projects', 'projects'], ['dist-ssh', 'ssh'], ['dist-services', 'services'], ['dist-engine', 'engine'], ['dist-logs', 'logs'], ['dist-ops', 'ops'], ['dist-delivery', 'delivery'], ['dist-ai', 'ai'], ['dist-complete', 'complete'], ['dist-resources', 'resources'],
   ['dist-lab-core', 'core'], ['dist-lab-full', 'full'],
 ])
@@ -14,10 +14,11 @@ const paths = new Set(Object.values(endpoints).map(e => e.path))
 // strings so that e.g. /modules/entries cannot hide a missing /modules.
 const optional = new Map([
   ['ai', 'ai'],
-  ['projects', 'projects'], ['ssh', 'ssh'], ['services', 'services'], ['logs', 'logs'], ['ops', 'ops'], ['delivery', 'delivery'], ['engine', 'engine'], ['catalog', 'catalog'], ['nodes', 'nodes'], ['devices', 'identity'], ['telemetry', 'telemetry'], ['events', 'events'], ['notices', 'notices'], ['vault', 'vault'],
+  ['projects', 'projects'], ['ssh', 'ssh'], ['services', 'services'], ['logs', 'logs'], ['ops', 'ops'], ['delivery', 'delivery'], ['engine', 'engine'], ['catalog', 'catalog'], ['nodes', 'nodes'], ['devices', 'identity'], ['telemetry', 'telemetry'], ['events', 'events'], ['notices', 'notices'], ['actions', 'actions'], ['vault', 'vault'],
   ['products', 'products'], ['licenses', 'licenses'], ['objects', 'notes'],
 ])
 const markers = {
+  actions: ['预检单台动作','投递与回执详情'],
   ai: ['检查适配器', '等待检查', '/api/v1/ai/status'],
   telemetry: ['设备观测','记录期望值'], events: ['告警窗口','我的订阅'], notices: ['本节点通知'],
   delivery: ['锁定提交','项目仓库'],

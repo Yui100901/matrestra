@@ -1,0 +1,12 @@
+{
+  "id":"actions",
+  "requires":["nodes","identity"],
+  "provides":["device_actions"],
+  "tables":["action_previews","action_operations","action_targets","action_dispatch","action_attempts"],
+  "permissions":[
+    {"id":"actions.read","label":"查看设备动作与业务回执","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"actions.run","label":"向单台设备发送动作","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["actions.read"]},
+    {"id":"actions.high","label":"确认高风险设备动作","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["actions.read","actions.run"]},
+    {"id":"actions.reconcile","label":"人工核对设备动作","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["actions.read"]}
+  ]
+}

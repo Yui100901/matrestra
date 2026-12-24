@@ -47,11 +47,22 @@
     "migrations": [
       "001_devices.sql",
       "002_challenges.sql",
-      "003_denials.sql"
+      "003_denials.sql",
+      "004_channels.sql"
     ],
     "page": {
       "title": "设备接入",
       "path": "/console/devices"
+    }
+  },
+  {
+    "id": "actions",
+    "migrations": [
+      "001_actions.sql"
+    ],
+    "page": {
+      "title": "设备动作",
+      "path": "/console/actions"
     }
   },
   {
