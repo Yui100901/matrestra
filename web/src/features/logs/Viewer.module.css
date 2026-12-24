@@ -1,0 +1,16 @@
+.window {
+  max-height: min(54vh, 36rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+  min-width: 0;
+  background: var(--subtle);
+  font: 13px/1.75 ui-monospace, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.window time { color: var(--muted); margin-inline-end: 12px; font-variant-numeric: tabular-nums; }
+.window strong { color: var(--accent); }
