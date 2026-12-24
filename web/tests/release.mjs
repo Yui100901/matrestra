@@ -18,7 +18,13 @@ async function session(handle, width) {
 async function first(page, name) {
   const input = box(page, name)
   await input.press('Enter')
-  const dropdown = page.locator('.ant-select-dropdown:visible')
+  // The previous popup can still be animating while the next one opens.
+  // Follow the current combobox's own list, including its closing transition.
+  const list = await input.getAttribute('aria-controls')
+  assert.ok(list)
+  const dropdown = page.locator('.ant-select-dropdown').filter({
+    has: page.locator('[id=' + JSON.stringify(list) + ']'),
+  })
   await dropdown.locator('.ant-select-item-option').first().waitFor()
   await input.press('Enter')
   await input.press('Escape')
