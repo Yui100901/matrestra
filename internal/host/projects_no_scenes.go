@@ -1,4 +1,4 @@
-//go:build delivery || projects
+//go:build delivery || containers || projects
 
 package host
 

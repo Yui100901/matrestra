@@ -22,6 +22,11 @@ def check(package, tag, expected, archive=None):
     flags = ["-tags", tag] if tag else []
     linked = subprocess.check_output(["go", "list", *flags, "-deps", "./cmd/matrestra"],
                                      env=env, text=True).splitlines()
+    # A binary that omits the bundle must also omit its adapters and graph handlers.
+    contains_engine = any("/internal/modules/containers/" in dep or
+                          dep.endswith("/internal/host/containersteps") for dep in linked)
+    if contains_engine != ("containers" in expected):
+        raise RuntimeError(f"{package}: unexpected container adapter selection")
     index = json.loads((ROOT / f"web/assemblies/{package}.json").read_text(encoding="utf-8"))
     if [item["id"] for item in index] != expected:
         raise RuntimeError(f"{package}: wrong web assembly")
@@ -87,7 +92,7 @@ def check_p5():
     check("mqtt", "mqtt", ["platform", "iam", "catalog", "nodes", "identity", "actions", "telemetry", "events", "mqtt", "notices"])
     check("wss", "wss", ["platform", "iam", "catalog", "nodes", "identity", "actions", "telemetry", "events", "notices", "wss"])
     check("sensors", "sensors", ["platform", "iam", "catalog", "nodes", "identity", "actions", "telemetry", "events", "https", "notices"])
-    check("complete", "complete", ["platform", "iam", "catalog", "nodes", "identity", "actions", "vault", "ai", "batches", "projects", "scenes", "clients", "engine", "ssh", "delivery", "telemetry", "events", "https", "products", "licenses", "services", "logs", "mqtt", "notices", "ops", "wss"])
+    check("complete", "complete", ["platform", "iam", "catalog", "nodes", "identity", "actions", "vault", "ai", "batches", "projects", "scenes", "clients", "engine", "ssh", "delivery", "containers", "telemetry", "events", "https", "products", "licenses", "services", "logs", "mqtt", "notices", "ops", "wss"])
 
 
 def check_all():
@@ -105,6 +110,7 @@ def check_all():
     check("logs", "logs", ["platform", "iam", "catalog", "services", "logs"])
     check("ops", "ops", ["platform", "iam", "catalog", "services", "logs", "nodes", "vault", "ssh", "ops"])
     check("delivery", "delivery", ["platform", "iam", "catalog", "projects", "engine", "nodes", "vault", "ssh", "delivery"])
+    check("containers", "containers", ["platform", "iam", "catalog", "projects", "engine", "nodes", "vault", "ssh", "delivery", "containers"])
     check("ai", "ai", ["platform", "iam", "vault", "ai", "engine"])
     check_p5()
     check("resources", "resources", ["platform", "iam", "catalog", "nodes", "identity", "https", "vault"])

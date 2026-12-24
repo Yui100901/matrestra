@@ -1,4 +1,4 @@
-//go:build rooms || flows || delivery || complete
+//go:build rooms || flows || delivery || containers || complete
 
 package host
 

@@ -176,6 +176,16 @@
     }
   },
   {
+    "id": "containers",
+    "migrations": [
+      "001_transfers.sql"
+    ],
+    "page": {
+      "title": "容器与应用迁移",
+      "path": "/console/containers"
+    }
+  },
+  {
     "id": "telemetry",
     "migrations": [
       "001_readings.sql"

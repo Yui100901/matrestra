@@ -40,6 +40,7 @@ def check_access(executable, root, package):
             api("nodes", status=404)
         else:
             api("nodes", status=403)
+        api("containers", {"projectId": "absent", "offset": 0}, status=403 if "containers" in state else 404)
         api("events/board", {"id": "absent"}, status=403 if "events" in state else 404)
         api("notices/list", {"nodeId":"absent"}, status=403 if "notices" in state else 404)
         api("actions/nodes", status=403 if "actions" in state else 404)
@@ -114,11 +115,18 @@ def check_access(executable, root, package):
             api("ops/detail", {}, status=403)
             return None
         api("delivery/repositories", {}, status=403 if "delivery" in state else 404)
-        if package == "delivery":
+        if package in ("delivery", "containers"):
             for name in ("catalog", "nodes", "vault", "ssh", "projects", "engine", "delivery",):
                 plan = api("modules/" + name + "/preview", {"enable": True})
                 api("modules/apply", {"token": plan["token"]})
             api("delivery/repositories", {}, status=403)
+            if package == "containers":
+                for enable in (True, False):
+                    plan = api("modules/containers/preview", {"enable": enable})
+                    api("modules/apply", {"token": plan["token"]})
+                    api("containers/inventory", {"projectId": "absent"}, status=403)
+                if "delivery" not in {m["id"] for m in api("modules") if m["state"] == "enabled"}:
+                    raise RuntimeError("Stopping containers affected ordinary delivery")
             return None
         if package == "projects":
             for name in ("catalog", "projects"):

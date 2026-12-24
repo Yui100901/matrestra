@@ -1,4 +1,4 @@
-//go:build delivery || complete
+//go:build delivery || containers || complete
 
 package host
 
@@ -27,6 +27,7 @@ func mountDelivery(ctx context.Context, r chi.Router, rt access.Runtime, init st
 	if err := attachDelivery(ctx, s, init); err != nil {
 		return err
 	}
+	init.ports.delivery = s
 	s.Register(init.worker)
 	deliveryhttp.Mount(r, s)
 	deliveryhttp.Hooks(init.public, s)
