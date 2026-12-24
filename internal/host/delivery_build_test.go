@@ -3,6 +3,7 @@
 package host
 
 import (
+	"context"
 	"crypto/rand"
 	"errors"
 	"os"
@@ -56,6 +57,14 @@ func newBuildLab(t *testing.T, hosts []string, extra ...string) *buildLab {
 	h.service = projectService(h.runtime())
 	points := []string{"nodes.types", "nodes.define", "nodes.create", "nodes.read", "nodes.manage", "ssh.read", "ssh.probe", "ssh.manage", "ssh.observe", "ssh.trust", "ssh.use", "vault.manage", "vault.use", "catalog.read", "projects.read", "projects.automate", "delivery.read", "delivery.sources", "delivery.checkout", "delivery.configure", "delivery.build", "engine.create", "engine.read", "engine.edit", "engine.publish", "engine.run"}
 	member, actor, role := h.operator(t, "builder", append(points, extra...)...)
+	b, p := registerBuildHosts(t, h, member, actor, hosts)
+	b.deliveryLab = localRepository(t, h, p.ID, member, actor, role)
+	b.installProviders(t)
+	return b
+}
+
+func registerBuildHosts(t *testing.T, h *projectLab, member api.Member, actor context.Context, hosts []string) (*buildLab, api.Project) {
+	t.Helper()
 	me, err := h.s.Me(actor)
 	if err != nil {
 		t.Fatal(err)
@@ -89,7 +98,12 @@ func newBuildLab(t *testing.T, hosts []string, extra ...string) *buildLab {
 			}
 		}
 	}
-	b.deliveryLab = localRepository(t, h, p.ID, member, actor, role)
+	return b, p
+}
+
+func (b *buildLab) installProviders(t *testing.T) {
+	t.Helper()
+	h := b.projectLab
 	b.graph = graphService(t, h.roleLab)
 	r := b.machines["build"]
 	b.svc.Builders = []spec.Builder{{Space: b.space, Fingerprint: r.binding.Trusted.Fingerprint, User: "ci"}}
@@ -104,7 +118,6 @@ func newBuildLab(t *testing.T, hosts []string, extra ...string) *buildLab {
 	b.graph.Register(b.worker)
 	b.svc.Register(b.worker)
 	b.worker.OnError = func(err error) { t.Error(err) }
-	return b
 }
 
 func (b *buildLab) profile(t *testing.T, p api.BuildProfile) api.BuildProfile {

@@ -3,45 +3,18 @@
 package host
 
 import (
-	"context"
-	"database/sql"
 	"os"
 	"strings"
 	"testing"
-	"time"
-
-	"golang.org/x/crypto/ssh"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/logs"
 	"github.com/Yui100901/matrestra/internal/modules/ops"
 	opsrunner "github.com/Yui100901/matrestra/internal/modules/ops/runner"
 	"github.com/Yui100901/matrestra/internal/modules/services"
-	"github.com/Yui100901/matrestra/internal/modules/ssh/contract"
-	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/module"
-	"github.com/Yui100901/matrestra/internal/platform/remote"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
-
-func (r *sshLab) helper(program string, request, result any) error {
-	var actor access.Subject
-	var target contract.Target
-	err := r.svc.Run(r.actor, "ssh.fixture", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		actor = a
-		var err error
-		target, err = r.svc.Freeze(ctx, tx, a, r.binding.NodeID)
-		return err
-	})
-	if err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(r.actor, 10*time.Second)
-	defer cancel()
-	return r.svc.Connect(ctx, actor, target, func(ctx context.Context, tx *sql.Tx) error {
-		return r.svc.Background(ctx, tx, actor, "ssh.use", api.Scope{Project: "inventory", Environment: "server", Node: r.binding.NodeID, Object: r.binding.NodeID})
-	}, func(client *ssh.Client) error { return remote.Python(client, program, request, result) })
-}
 
 func TestOptInHostOps(t *testing.T) {
 	addr := os.Getenv("MATRESTRA_TEST_SSH_ADDRESS")
