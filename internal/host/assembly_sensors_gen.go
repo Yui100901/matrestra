@@ -5,18 +5,20 @@ package host
 
 import (
 	"github.com/Yui100901/matrestra/internal/modules/catalog"
+	"github.com/Yui100901/matrestra/internal/modules/events"
 	"github.com/Yui100901/matrestra/internal/modules/https"
 	"github.com/Yui100901/matrestra/internal/modules/iam"
 	"github.com/Yui100901/matrestra/internal/modules/identity"
 	"github.com/Yui100901/matrestra/internal/modules/nodes"
+	"github.com/Yui100901/matrestra/internal/modules/notices"
 	"github.com/Yui100901/matrestra/internal/modules/telemetry"
 	"github.com/Yui100901/matrestra/internal/platform"
 	"github.com/Yui100901/matrestra/internal/platform/module"
 )
 
 func installed() []module.Bundle {
-	return []module.Bundle{platform.Bundle, iam.Bundle, catalog.Bundle, nodes.Bundle, identity.Bundle, https.Bundle, telemetry.Bundle}
+	return []module.Bundle{platform.Bundle, iam.Bundle, catalog.Bundle, nodes.Bundle, identity.Bundle, https.Bundle, telemetry.Bundle, events.Bundle, notices.Bundle}
 }
 
-var featureMounts = []featureMount{mountCatalog, mountNodes, mountDevices, mountTelemetry}
+var featureMounts = []featureMount{mountCatalog, mountNodes, mountDevices, mountTelemetry, mountEvents, mountNotices}
 var deviceGateway featureGateway = openDeviceHTTPS
