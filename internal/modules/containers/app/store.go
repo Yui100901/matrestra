@@ -15,6 +15,7 @@ import (
 type operation struct {
 	api.ContainerOperation
 	Binding       binding
+	Inspector     binding
 	Reviewer      access.Subject
 	Approval, Job string
 	Source        engine.Preview

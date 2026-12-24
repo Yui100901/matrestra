@@ -79,7 +79,7 @@ func (s *Service) List(ctx context.Context, in api.ContainerQuery) (api.Containe
 func (s *Service) display(ctx context.Context, tx *sql.Tx, a access.Subject, o operation) api.ContainerOperation {
 	v := o.ContainerOperation
 	v.Actions = []string{}
-	if v.State == "review" || v.State == "running" || v.State == "queued" {
+	if v.State == "review" || v.State == "running" || v.State == "queued" || v.State == "inspecting" {
 		if active, err := s.Bus.ActiveJob(ctx, tx, a.Space, o.Job); err == nil && !active && s.Demand(ctx, tx, "delivery.reconcile", projects.Scope(v.ProjectID)) == nil {
 			if v.Kind == "restore" || v.Kind == "deploy" {
 				v.Actions = append(v.Actions, "inspect")
