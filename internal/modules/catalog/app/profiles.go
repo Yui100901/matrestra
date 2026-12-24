@@ -54,6 +54,18 @@ func (s *Service) profiles(ctx context.Context, tx *sql.Tx, space string, page *
 		return err
 	}
 	page.Schema = &d
+	if !export {
+		canRead, err := s.ScopeFilter(ctx, tx, "catalog.docs")
+		if err == nil {
+			for _, item := range page.Items {
+				if !item.Historical && !item.Retired && canRead(item.Scope) {
+					page.DocumentTargets = append(page.DocumentTargets, item.ID)
+				}
+			}
+		} else if !errors.Is(err, access.ErrDenied) {
+			return err
+		}
+	}
 	if len(d.Fields) == 0 {
 		return nil
 	}

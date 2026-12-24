@@ -232,6 +232,12 @@ var Endpoints = []Endpoint{
 	{"catalogReview", "POST", "/api/v1/catalog/review", Ticket{}, CatalogReview{}},
 	{"catalogApply", "POST", "/api/v1/catalog/apply", []CatalogDelta{}, CatalogApply{}},
 	{"catalogViews", "GET", "/api/v1/catalog/views", []CatalogView{}, nil},
+	{"resourceDocuments", "POST", "/api/v1/catalog/documents", ResourceDocuments{}, ResourceDocumentQuery{}},
+	{"resourceSaveDocument", "POST", "/api/v1/catalog/documents/save", ResourceDocument{}, ResourceDocumentSave{}},
+	{"resourceArchiveDocument", "POST", "/api/v1/catalog/documents/archive", Done{}, ResourceDocumentRef{}},
+	{"resourceFile", "POST", "/api/v1/catalog/documents/download", ResourceFile{}, ResourceFileQuery{}},
+	{"resourcePin", "POST", "/api/v1/catalog/documents/pin", Done{}, ResourcePinChange{}},
+	{"resourceUnpin", "POST", "/api/v1/catalog/documents/unpin", Done{}, ResourceUnpin{}},
 	{"catalogSaveView", "POST", "/api/v1/catalog/views/save", CatalogView{}, CatalogView{}},
 	{"catalogRemoveView", "POST", "/api/v1/catalog/views/remove", Done{}, CatalogViewRef{}},
 

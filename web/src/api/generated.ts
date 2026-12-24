@@ -2631,6 +2631,7 @@ export interface CatalogPage {
   total: number;
   schema?: CatalogSchema | null;
   profiles?: Array<CatalogProfile>;
+  documentTargets?: Array<string>;
 }
 export interface CatalogQuery {
   conditions?: Array<CatalogValue>;
@@ -2673,6 +2674,72 @@ export interface CatalogView {
   revision: number;
   name: string;
   query: CatalogQuery;
+}
+export interface ResourceDocument {
+  resource: string;
+  id: string;
+  version: number;
+  title: string;
+  note: string;
+  change: string;
+  file: string;
+  media: string;
+  size: number;
+  memberId: string;
+  at: number;
+  archived: boolean;
+}
+export interface ResourcePin {
+  id: string;
+  from: string;
+  document?: ResourceDocument | null;
+}
+export interface ResourceDocuments {
+  item: Resource;
+  editable: boolean;
+  versions: Array<ResourceDocument>;
+  pins: Array<ResourcePin>;
+}
+export interface ResourceDocumentQuery {
+  resource: string;
+}
+export interface ResourceDocumentSave {
+  resource: string;
+  id: string;
+  version: number;
+  revision: number;
+  title: string;
+  note: string;
+  change: string;
+  file: string;
+  content: string;
+}
+export interface ResourceDocumentRef {
+  resource: string;
+  id: string;
+  version: number;
+}
+export interface ResourceFile {
+  file: string;
+  content: string;
+}
+export interface ResourceFileQuery {
+  resource: string;
+  id: string;
+  version: number;
+  pin: string;
+}
+export interface ResourcePinChange {
+  resource: string;
+  id: string;
+  version: number;
+  destination: string;
+  revision: number;
+}
+export interface ResourceUnpin {
+  id: string;
+  destination: string;
+  revision: number;
 }
 export interface CatalogViewRef {
   id: string;
@@ -3282,6 +3349,12 @@ export interface Requests {
   catalogReview: CatalogReview;
   catalogApply: CatalogApply;
   catalogViews: undefined;
+  resourceDocuments: ResourceDocumentQuery;
+  resourceSaveDocument: ResourceDocumentSave;
+  resourceArchiveDocument: ResourceDocumentRef;
+  resourceFile: ResourceFileQuery;
+  resourcePin: ResourcePinChange;
+  resourceUnpin: ResourceUnpin;
   catalogSaveView: CatalogView;
   catalogRemoveView: CatalogViewRef;
   vaultList: undefined;
@@ -3528,6 +3601,12 @@ export interface Responses {
   catalogReview: Ticket;
   catalogApply: Array<CatalogDelta>;
   catalogViews: Array<CatalogView>;
+  resourceDocuments: ResourceDocuments;
+  resourceSaveDocument: ResourceDocument;
+  resourceArchiveDocument: Done;
+  resourceFile: ResourceFile;
+  resourcePin: Done;
+  resourceUnpin: Done;
   catalogSaveView: CatalogView;
   catalogRemoveView: Done;
   vaultList: Array<Credential>;
@@ -3774,6 +3853,12 @@ export const endpoints = {
   catalogReview: { method: "POST", path: "/api/v1/catalog/review" }, // Ticket
   catalogApply: { method: "POST", path: "/api/v1/catalog/apply" }, // Array<CatalogDelta>
   catalogViews: { method: "GET", path: "/api/v1/catalog/views" }, // Array<CatalogView>
+  resourceDocuments: { method: "POST", path: "/api/v1/catalog/documents" }, // ResourceDocuments
+  resourceSaveDocument: { method: "POST", path: "/api/v1/catalog/documents/save" }, // ResourceDocument
+  resourceArchiveDocument: { method: "POST", path: "/api/v1/catalog/documents/archive" }, // Done
+  resourceFile: { method: "POST", path: "/api/v1/catalog/documents/download" }, // ResourceFile
+  resourcePin: { method: "POST", path: "/api/v1/catalog/documents/pin" }, // Done
+  resourceUnpin: { method: "POST", path: "/api/v1/catalog/documents/unpin" }, // Done
   catalogSaveView: { method: "POST", path: "/api/v1/catalog/views/save" }, // CatalogView
   catalogRemoveView: { method: "POST", path: "/api/v1/catalog/views/remove" }, // Done
   vaultList: { method: "GET", path: "/api/v1/vault" }, // Array<Credential>
