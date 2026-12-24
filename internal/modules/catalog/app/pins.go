@@ -16,7 +16,8 @@ func (s *Service) resolvePin(ctx context.Context, tx *sql.Tx, space string, ref 
 	if err != nil {
 		return api.ResourcePin{}, err
 	}
-	v, err := readVersion(tx.QueryRowContext(ctx, versionSQL+" AND v.id=? AND v.version=? AND d.archived=0", space, ref.Resource, ref.ID, ref.Version))
+	const exact = versionSQL + " AND v.id=? AND v.version=? AND d.archived=0"
+	v, err := readVersion(tx.QueryRowContext(ctx, exact, space, ref.Resource, ref.ID, ref.Version))
 	if err != nil {
 		return api.ResourcePin{}, err
 	}

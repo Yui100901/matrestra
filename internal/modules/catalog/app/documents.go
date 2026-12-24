@@ -83,7 +83,8 @@ func (s *Service) Documents(ctx context.Context, in api.ResourceDocumentQuery) (
 			return err
 		}
 		out.Editable = grants.edit(out.Item.Scope)
-		rows, err := tx.QueryContext(ctx, versionSQL+" ORDER BY d.archived,v.id,v.version DESC", a.Space, in.Resource)
+		const history = versionSQL + " ORDER BY d.archived,v.id,v.version DESC"
+		rows, err := tx.QueryContext(ctx, history, a.Space, in.Resource)
 		if err != nil {
 			return err
 		}
