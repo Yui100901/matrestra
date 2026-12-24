@@ -33,7 +33,8 @@ func main() {
 		{"directory", "directory", []string{"catalog"}, []string{"mountCatalog"}},
 		{"inventory", "inventory", []string{"catalog", "nodes"}, []string{"mountCatalog", "mountNodes"}},
 		{"license", "license", []string{"catalog", "nodes", "identity", "https", "products", "licenses"}, []string{"mountCatalog", "mountNodes", "mountDevices", "mountProducts", "mountLicenses"}},
-		{"complete", "complete", []string{"catalog", "nodes", "identity", "https", "products", "licenses", "vault"}, []string{"mountCatalog", "mountNodes", "mountDevices", "mountProducts", "mountLicenses", "mountVault"}},
+		{"engine", "engine", []string{"engine"}, []string{"mountEngine"}},
+		{"complete", "complete", []string{"catalog", "nodes", "identity", "https", "products", "licenses", "vault", "engine"}, []string{"mountCatalog", "mountNodes", "mountDevices", "mountProducts", "mountLicenses", "mountVault", "mountEngine"}},
 		{"resources", "resources", []string{"catalog", "nodes", "identity", "https", "vault"}, []string{"mountCatalog", "mountNodes", "mountDevices", "mountVault"}},
 	}
 	for _, p := range presets {
@@ -93,8 +94,14 @@ func generate(p preset) {
 		}
 		items = append(items, entry)
 	}
-	_, err := module.Resolve(defs)
+	order, err := module.Resolve(defs)
 	must(err)
+	// Keep the migration index in the same topological order as the CLI.
+	index := make(map[string]int, len(order))
+	for i, def := range order {
+		index[def.ID] = i
+	}
+	slices.SortFunc(items, func(a, b item) int { return index[a.ID] - index[b.ID] })
 	raw, err := json.MarshalIndent(items, "", "  ")
 	must(err)
 	must(os.MkdirAll("../../web/assemblies", 0755))

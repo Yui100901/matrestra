@@ -1,0 +1,194 @@
+// Package app stores drafts and publishes versioned plans. Provider status is
+// resolved in the caller's transaction, independently for every operation.
+package app
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/engine/contract"
+	"github.com/Yui100901/matrestra/internal/modules/engine/domain"
+	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/module"
+	"github.com/Yui100901/matrestra/internal/platform/work"
+)
+
+type Service struct {
+	access.Runtime
+	registry *domain.Registry
+}
+
+func New(rt access.Runtime, providers ...api.StepSpec) (*Service, error) {
+	registry, err := domain.NewRegistry(providers...)
+	if err != nil {
+		return nil, err
+	}
+	return &Service{Runtime: rt, registry: registry}, nil
+}
+
+func (s *Service) current(ctx context.Context, tx *sql.Tx) (*domain.Registry, error) {
+	active := map[string]bool{}
+	var providers []api.StepSpec
+	for _, spec := range s.registry.Catalog() {
+		if spec.Provider == "engine" {
+			continue
+		}
+		ok, checked := active[spec.Provider]
+		if !checked {
+			err := s.Bus.Require(ctx, tx, spec.Provider)
+			if err != nil && !errors.Is(err, work.ErrUnavailable) {
+				return nil, err
+			}
+			ok = err == nil
+			active[spec.Provider] = ok
+		}
+		if ok {
+			providers = append(providers, spec)
+		}
+	}
+	return domain.NewRegistry(providers...)
+}
+
+func (s *Service) Catalog(ctx context.Context) ([]api.StepSpec, error) {
+	var out []api.StepSpec
+	err := s.Run(ctx, "engine.steps", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		if err := s.Check(ctx, tx, "engine.create"); err != nil {
+			if !errors.Is(err, access.ErrDenied) {
+				return err
+			}
+			if _, err := s.ScopeFilter(ctx, tx, "engine.read"); err != nil {
+				return err
+			}
+		}
+		r, err := s.current(ctx, tx)
+		if err == nil {
+			out = r.Catalog()
+		}
+		return err
+	})
+	return out, err
+}
+
+func summaries(ctx context.Context, tx *sql.Tx, space string, visit func(api.GraphSummary)) error {
+	rows, err := tx.QueryContext(ctx, "SELECT id,name,revision,latest FROM engine_graphs WHERE space_id=? ORDER BY name,id", space)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var item api.GraphSummary
+		if err := rows.Scan(&item.ID, &item.Name, &item.Revision, &item.Latest); err != nil {
+			return err
+		}
+		visit(item)
+	}
+	return rows.Err()
+}
+
+func Targets(ctx context.Context, tx *sql.Tx, space string) ([]module.Target, error) {
+	out := []module.Target{}
+	err := summaries(ctx, tx, space, func(v api.GraphSummary) {
+		out = append(out, module.Target{Space: space, Object: api.Object{ID: v.ID, Revision: v.Revision, Scope: contract.Scope(v.ID)}})
+	})
+	return out, err
+}
+
+func (s *Service) List(ctx context.Context) ([]api.GraphSummary, error) {
+	out := []api.GraphSummary{}
+	err := s.Run(ctx, "engine.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		allow, err := s.ScopeFilter(ctx, tx, "engine.read")
+		if err != nil {
+			return err
+		}
+		return summaries(ctx, tx, a.Space, func(v api.GraphSummary) {
+			if allow(contract.Scope(v.ID)) {
+				out = append(out, v)
+			}
+		})
+	})
+	return out, err
+}
+
+func checked(err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return access.ErrDenied
+	}
+	return err
+}
+
+func draft(ctx context.Context, tx *sql.Tx, space, id string) (api.GraphRecord, error) {
+	var d api.GraphRecord
+	var raw []byte
+	err := tx.QueryRowContext(ctx, "SELECT id,name,revision,latest,draft FROM engine_graphs WHERE space_id=? AND id=?", space, id).Scan(&d.ID, &d.Name, &d.Revision, &d.Latest, &raw)
+	if err != nil {
+		return d, checked(err)
+	}
+	err = json.Unmarshal(raw, &d.Draft)
+	return d, err
+}
+
+func (s *Service) Detail(ctx context.Context, in api.GraphRef) (api.GraphRecord, error) {
+	var d api.GraphRecord
+	err := s.Run(ctx, "engine.detail", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		if err := s.Demand(ctx, tx, "engine.read", contract.Scope(in.ID)); err != nil {
+			return err
+		}
+		var err error
+		d, err = draft(ctx, tx, a.Space, in.ID)
+		if err != nil {
+			return err
+		}
+		d.Versions = []api.GraphVersion{}
+		rows, err := tx.QueryContext(ctx, `SELECT version,name,revision,digest,author,published_at FROM engine_versions
+   WHERE space_id=? AND graph_id=? ORDER BY version DESC`, a.Space, in.ID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var v api.GraphVersion
+			if err := rows.Scan(&v.Version, &v.Name, &v.Revision, &v.Digest, &v.Author, &v.PublishedAt); err != nil {
+				return err
+			}
+			d.Versions = append(d.Versions, v)
+		}
+		return rows.Err()
+	})
+	return d, err
+}
+
+func (s *Service) version(ctx context.Context, tx *sql.Tx, space string, in api.GraphRef) (api.PublishedGraph, error) {
+	var p api.PublishedGraph
+	v := &p.Release
+	var raw []byte
+	err := tx.QueryRowContext(ctx, `SELECT version,name,revision,digest,author,published_at,plan FROM engine_versions
+  WHERE space_id=? AND graph_id=? AND version=?`, space, in.ID, in.Version).Scan(&v.Version, &v.Name, &v.Revision, &v.Digest, &v.Author, &v.PublishedAt, &raw)
+	if err != nil {
+		return p, checked(err)
+	}
+	if err := json.Unmarshal(raw, &p.Plan); err != nil {
+		return p, err
+	}
+	r, err := s.current(ctx, tx)
+	if err != nil {
+		return p, err
+	}
+	p.Available = p.Plan.Digest == v.Digest && r.Available(p.Plan)
+	return p, nil
+}
+
+func (s *Service) Version(ctx context.Context, in api.GraphRef) (api.PublishedGraph, error) {
+	var p api.PublishedGraph
+	err := s.Run(ctx, "engine.version", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		if err := s.Demand(ctx, tx, "engine.read", contract.Scope(in.ID)); err != nil {
+			return err
+		}
+		var err error
+		p, err = s.version(ctx, tx, a.Space, in)
+		return err
+	})
+	return p, err
+}

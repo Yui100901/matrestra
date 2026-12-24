@@ -41,6 +41,112 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface GraphPort {
+  name: string;
+  kind: string;
+  label: string;
+  required: boolean;
+  default?: string | null;
+  options?: Array<string>;
+  overrides?: Array<string>;
+}
+export interface StepSpec {
+  provider: string;
+  type: string;
+  version: number;
+  title: string;
+  inputs: Array<GraphPort>;
+  outputs: Array<GraphPort>;
+  permissions: Array<string>;
+  timeout: number;
+  recovery: string;
+}
+export interface GraphSummary {
+  id: string;
+  name: string;
+  revision: number;
+  latest: number;
+}
+export interface GraphInput {
+  name: string;
+  value?: string | null;
+  from?: string;
+  port?: string;
+}
+export interface GraphNode {
+  id: string;
+  type: string;
+  version: number;
+  label?: string;
+  x: number;
+  y: number;
+  sources: Array<string>;
+  parameters?: Array<GraphPort>;
+  inputs?: Array<GraphInput>;
+  outputs?: Array<GraphPort>;
+  repeat?: number;
+  continue?: boolean;
+}
+export interface GraphEdge {
+  from: string;
+  to: string;
+  when?: string;
+}
+export interface GraphDraft {
+  nodes: Array<GraphNode>;
+  edges: Array<GraphEdge>;
+}
+export interface GraphVersion {
+  version: number;
+  revision: number;
+  publishedAt: number;
+  author: string;
+  digest: string;
+  name: string;
+}
+export interface GraphRecord {
+  id: string;
+  name: string;
+  revision: number;
+  latest: number;
+  draft: GraphDraft;
+  versions: Array<GraphVersion>;
+}
+export interface GraphRef {
+  id: string;
+  version: number;
+}
+export interface SaveGraph {
+  id: string;
+  name: string;
+  revision: number;
+  draft: GraphDraft;
+}
+export interface GraphIssue {
+  node: string;
+  field: string;
+  reason: string;
+}
+export interface GraphPlan {
+  draft: GraphDraft;
+  steps: Array<StepSpec>;
+  order: Array<string>;
+  digest: string;
+}
+export interface GraphPreview {
+  issues: Array<GraphIssue>;
+  plan: GraphPlan | null;
+}
+export interface PublishGraph {
+  id: string;
+  revision: number;
+  digest: string;
+}
+export interface PublishedGraph {
+  release: GraphVersion;
+  plan: GraphPlan;
+  available: boolean;
+}
 export interface LicenseTerms {
   durationSeconds: number;
   bindingLimit: number;
@@ -857,6 +963,13 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  graphSteps: undefined;
+  graphList: undefined;
+  graphDetail: GraphRef;
+  graphSave: SaveGraph;
+  graphPreview: SaveGraph;
+  graphPublish: PublishGraph;
+  graphVersion: GraphRef;
   licenseSearch: LicenseQuery;
   licenseDetail: LicenseRef;
   licensePreview: LicenseChange;
@@ -949,6 +1062,13 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  graphSteps: Array<StepSpec>;
+  graphList: Array<GraphSummary>;
+  graphDetail: GraphRecord;
+  graphSave: GraphSummary;
+  graphPreview: GraphPreview;
+  graphPublish: GraphVersion;
+  graphVersion: PublishedGraph;
   licenseSearch: LicensePage;
   licenseDetail: LicenseDetail;
   licensePreview: LicenseImpact;
@@ -1041,6 +1161,13 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  graphSteps: { method: "GET", path: "/api/v1/engine/steps" }, // Array<StepSpec>
+  graphList: { method: "GET", path: "/api/v1/engine" }, // Array<GraphSummary>
+  graphDetail: { method: "POST", path: "/api/v1/engine/detail" }, // GraphRecord
+  graphSave: { method: "POST", path: "/api/v1/engine/save" }, // GraphSummary
+  graphPreview: { method: "POST", path: "/api/v1/engine/preview" }, // GraphPreview
+  graphPublish: { method: "POST", path: "/api/v1/engine/publish" }, // GraphVersion
+  graphVersion: { method: "POST", path: "/api/v1/engine/version" }, // PublishedGraph
   licenseSearch: { method: "POST", path: "/api/v1/licenses/search" }, // LicensePage
   licenseDetail: { method: "POST", path: "/api/v1/licenses/detail" }, // LicenseDetail
   licensePreview: { method: "POST", path: "/api/v1/licenses/preview" }, // LicenseImpact

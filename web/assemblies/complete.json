@@ -32,6 +32,16 @@
     }
   },
   {
+    "id": "engine",
+    "migrations": [
+      "001_graphs.sql"
+    ],
+    "page": {
+      "title": "执行图",
+      "path": "/console/engine"
+    }
+  },
+  {
     "id": "nodes",
     "migrations": [
       "001_nodes.sql",
