@@ -10,7 +10,8 @@
     "client_apps",
     "client_grants",
     "client_consents",
-    "client_sessions"
+    "client_sessions",
+    "client_charges"
   ],
   "permissions": [
     {
