@@ -11,3 +11,9 @@
 .target details[open] summary::after { content: ' ▴'; }
 .head { display: flex; align-items: baseline; gap: 6px 10px; flex-wrap: wrap; overflow-wrap: anywhere; }
 .head strong { font-size: 17px; }
+@media (max-width: 600px) {
+  .totals { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+  .totals div { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 6px 9px; }
+  .totals strong { font-size: 17px; }
+  .target { padding: 10px; }
+}

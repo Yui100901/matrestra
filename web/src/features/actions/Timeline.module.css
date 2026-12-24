@@ -4,4 +4,5 @@
 .stages small { color: var(--muted); }
 .timeline summary { cursor: pointer; color: var(--accent); margin-bottom: 6px; }
 @media (max-width: 1040px) { .stages { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 430px) { .stages { grid-template-columns: 1fr; } }
+@media (max-width: 430px) { .stages > div { padding: 9px; gap: 3px; } }
+@media (max-width: 350px) { .stages { grid-template-columns: 1fr; } }

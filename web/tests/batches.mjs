@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { launch, recordBuild, withHost } from './runtime.mjs'
 import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, text } from './live.mjs'
-import { checkDeviceModules, deviceAssembly, eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
+import { checkDeviceModules, checkPreflight, deviceAssembly, eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
 const tag = deviceAssembly('iot')
 const browser = await launch()
@@ -43,13 +43,22 @@ try {
     await request('nodes/groups/save', { group, token })
     await page.goto(url + '/console/batches')
     await button(page, '冻结当前成员').click()
-    await field(page, 'brightness').fill('110')
+    for (const value of ['0', '100']) {
+      await field(page, 'brightness').fill(value)
+      assert.ok(await button(page, '预检群组动作').isEnabled())
+    }
+    await field(page, 'brightness').fill('101')
+    await text(page, '亮度不能超过 100%').first().waitFor()
     assert.ok(await button(page, '预检群组动作').isDisabled())
     await field(page, 'brightness').fill('55')
+    await checkPreflight(page, '预检群组动作', group.name + ' · 3 台')
+    const advanced = () => page.locator('summary').filter({ hasText: '分批设置' }).press('Enter')
+    await advanced()
     await field(page, '每批台数').fill('1')
     await field(page, '单台超时秒数').fill('90')
-    await button(page, '预检群组动作').click()
+    await button(page, '预检群组动作').press('Enter')
     await text(page, '设备离线').waitFor()
+    await text(page, '亮度 55%').waitFor()
     const commit = () => button(page, '复核并下发')
     assert.ok(await commit().isDisabled())
     const exclude = page.getByRole('checkbox', { name: /我已核对并同意排除/ })
@@ -157,6 +166,7 @@ try {
     await choose(page, '目标设备组', room.name + ' · ' + room.id)
     await button(page, '冻结当前成员').click()
     await field(page, 'brightness').fill('55')
+    await advanced()
     await field(page, '每批台数').fill('2')
     await button(page, '预检群组动作').click()
     await commit().click()

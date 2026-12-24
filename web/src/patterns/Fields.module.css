@@ -9,6 +9,7 @@
 .row:last-child { border-bottom: 0; }
 .grow { min-width: 0; flex: 1 1 195px; }
 .muted, .code { color: var(--muted); font-weight: 400; }
+.problem { color: var(--danger); overflow-wrap: anywhere; }
 .code { font: 13px/1.6 ui-monospace, monospace; overflow-wrap: anywhere; }
 .wrap { margin: 0; max-width: 100%; white-space: pre-wrap; font: 13px/1.6 ui-monospace, monospace; overflow-wrap: anywhere; }
 .note { background: var(--subtle); padding: 12px 14px; border-radius: 8px; border-inline-start: 3px solid var(--accent); overflow-wrap: anywhere; }

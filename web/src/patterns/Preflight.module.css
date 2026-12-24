@@ -1,0 +1,10 @@
+.group { border: 1px solid var(--line); border-radius: 10px; overflow-wrap: anywhere; min-width: 0; }
+.check { background: var(--accent-soft); display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+  justify-content: space-between; padding: 12px; border-radius: 9px 9px 0 0; }
+.check > div { flex: 1 1 160px; min-width: 0; }
+.options { padding-inline: 12px; }
+.options > summary { cursor: pointer; color: var(--accent); padding-block: 11px; }
+.options[open] > div { padding-block: 4px 14px; }
+@media (max-width: 480px) {
+  .check button { width: 100%; }
+}

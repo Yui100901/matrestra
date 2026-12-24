@@ -1,5 +1,7 @@
 import { Input, Select } from 'antd'
+import { useId } from 'react'
 import type { FieldSpec } from '../api/generated'
+import { fieldName, problem } from './deviceFields'
 import s from './Fields.module.css'
 
 export type Values = Record<string, string>
@@ -16,27 +18,17 @@ function hint(f: FieldSpec) {
     f.maximum != null && '≤ ' + f.maximum, f.unit].filter(Boolean).join(' ')
 }
 
+export function inputError(spec: FieldSpec[], values: Values) {
+  return spec.map(f => problem(f, values[f.key])).find(Boolean)
+}
+
 export function encode(spec: FieldSpec[], values: Values) {
+  if (inputError(spec, values)) return
   const entries: [string, unknown][] = []
   for (const f of spec) {
     const v = values[f.key]
-    if (v == null || v === '') {
-      if (f.required) return
-      continue
-    }
-    if (f.type === 'string') {
-      if ([...v].length > f.maxLength || f.choices?.length && !f.choices.includes(v)) return
-      entries.push([f.key, v])
-    } else if (f.type === 'boolean') {
-      if (!['true', 'false'].includes(v)) return
-      entries.push([f.key, v === 'true'])
-    } else {
-      if (!/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(v)) return
-      const number = Number(v)
-      if (!Number.isFinite(number) || f.type === 'integer' && !Number.isSafeInteger(number) ||
-        f.minimum != null && number < f.minimum || f.maximum != null && number > f.maximum) return
-      entries.push([f.key, number])
-    }
+    if (v == null || v === '') continue
+    entries.push([f.key, f.type === 'string' ? v : f.type === 'boolean' ? v === 'true' : Number(v)])
   }
   return JSON.stringify(Object.fromEntries(entries))
 }
@@ -44,17 +36,21 @@ export function encode(spec: FieldSpec[], values: Values) {
 export default function Inputs({ spec, values, change }: {
   spec: FieldSpec[]; values: Values; change: (v: Values) => void
 }) {
+  const prefix = useId()
   return <div className={s.fields}>
     {spec.map(f => {
       const list = choices(f)
+      const message = values[f.key] !== undefined && problem(f, values[f.key])
+      const help = prefix + f.key
       const set = (v?: string) => change({ ...values, [f.key]: v ?? '' })
       return <label className={s.field} key={f.key}>
-        <span>{f.key} · {f.required ? '必填' : '选填'}</span>
-        {list?.length ? <Select allowClear aria-label={f.key} placeholder="选择值"
+        <span>{fieldName(f.key)} · {f.required ? '必填' : '选填'}</span>
+        {list?.length ? <Select allowClear aria-label={f.key} aria-describedby={help} aria-invalid={!!message} placeholder="选择值"
           options={list} onChange={set} value={values[f.key] || undefined} /> :
-          <Input aria-label={f.key} value={values[f.key] ?? ''} onChange={e => set(e.target.value)}
+          <Input aria-label={f.key} aria-describedby={help} aria-invalid={!!message} status={message ? 'error' : undefined}
+            value={values[f.key] ?? ''} onChange={e => set(e.target.value)}
             autoComplete="off" placeholder={hint(f)} />}
-        <span className={s.muted}>{hint(f)}</span>
+        <span id={help} aria-live="polite" className={message ? s.problem : s.muted}>{message || hint(f)}</span>
       </label>
     })}
   </div>
