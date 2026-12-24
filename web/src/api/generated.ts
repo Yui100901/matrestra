@@ -68,6 +68,7 @@ export interface SSHVerification {
   revision: number;
 }
 export interface SSHDetail {
+  actions: Array<string>;
   binding: SSHBinding;
   history: Array<SSHVerification>;
 }

@@ -67,11 +67,19 @@ func (s *Service) load(ctx context.Context, tx *sql.Tx, a access.Subject, id, po
 func (s *Service) Detail(ctx context.Context, in api.NodeRef) (api.SSHDetail, error) {
 	out := api.SSHDetail{History: []api.SSHVerification{}}
 	err := s.Run(ctx, "ssh.detail", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		_, b, err := s.load(ctx, tx, a, in.ID, "ssh.read")
+		n, b, err := s.load(ctx, tx, a, in.ID, "ssh.read")
 		if err != nil {
 			return err
 		}
 		out.Binding = b
+		out.Actions = []string{}
+		for _, point := range []string{"ssh.observe", "ssh.probe", "ssh.trust", "ssh.manage"} {
+			if err := s.Background(ctx, tx, a, point, nodes.Scope(n.Node)); err == nil {
+				out.Actions = append(out.Actions, point)
+			} else if !errors.Is(err, access.ErrDenied) {
+				return err
+			}
+		}
 		rows, err := tx.QueryContext(ctx, "SELECT record FROM ssh_verifications WHERE space_id=? AND node_id=? ORDER BY revision DESC LIMIT 50", a.Space, in.ID)
 		if err != nil {
 			return err

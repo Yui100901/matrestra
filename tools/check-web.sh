@@ -8,6 +8,7 @@ npm run build:inventory
 npm run build:resources
 npm run build:license
 npm run build:projects
+npm run build:ssh
 npm run build:complete
 npm run build:lab
 npm test
