@@ -1,3 +1,7 @@
+.filters { align-items: start; }
+.option { display: block; white-space: normal; overflow-wrap: anywhere; }
+.device { grid-template-rows: 1fr auto; }
+.heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; overflow-wrap: anywhere; }
 .cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(225px, 100%), 1fr)); }
 .card { min-width: 0; overflow-wrap: anywhere; padding: 13px; border: 1px solid var(--line); border-block-start: 3px solid var(--series); border-radius: 9px; }
 .value { font-size: 1.55rem; line-height: 1.45; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
