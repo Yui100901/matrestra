@@ -21,15 +21,16 @@ type Graphs interface {
 }
 type Service struct {
 	access.Runtime
-	Workspace   func(context.Context, *sql.Tx, string, string) (api.Project, error)
-	Environment func(context.Context, *sql.Tx, string, string, string) error
-	Use         func(context.Context, *sql.Tx, access.Subject, api.ProjectUse) error
-	Type        func(context.Context, *sql.Tx, string, api.TypeRef) (api.NodeType, error)
-	Node        func(context.Context, *sql.Tx, string, string) (api.NodeDetail, error)
-	Graphs      Graphs
-	Actions     Actions
-	EventCursor func(context.Context, *sql.Tx, string, string) (int64, error)
-	CheckClient func(context.Context, *sql.Tx, scenes.Client, api.SceneOperation) error
+	Workspace    func(context.Context, *sql.Tx, string, string) (api.Project, error)
+	Environment  func(context.Context, *sql.Tx, string, string, string) error
+	Use          func(context.Context, *sql.Tx, access.Subject, api.ProjectUse) error
+	Type         func(context.Context, *sql.Tx, string, api.TypeRef) (api.NodeType, error)
+	Node         func(context.Context, *sql.Tx, string, string) (api.NodeDetail, error)
+	Graphs       Graphs
+	Actions      Actions
+	EventCursor  func(context.Context, *sql.Tx, string, string) (int64, error)
+	CheckClient  func(context.Context, *sql.Tx, scenes.Client, api.SceneOperation) error
+	ChargeClient func(context.Context, *sql.Tx, scenes.Client) error
 }
 
 type instance struct {

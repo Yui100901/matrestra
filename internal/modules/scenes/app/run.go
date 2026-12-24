@@ -97,8 +97,15 @@ func previous(ctx context.Context, tx *sql.Tx, r *invocation, in api.SceneInvoke
 	if stored != digest {
 		return false, access.ErrConflict
 	}
-	*r, err = loadRun(ctx, tx, r.Space, id)
-	return true, err
+	prior, err := loadRun(ctx, tx, r.Space, id)
+	if err != nil {
+		return false, err
+	}
+	if v.Source == "APP" && !prior.belongs(r.Caller.Client) {
+		return false, access.ErrDenied
+	}
+	*r = prior
+	return true, nil
 }
 
 func reserve(ctx context.Context, tx *sql.Tx, r *invocation, in api.SceneInvoke, digest string, live []bound) error {

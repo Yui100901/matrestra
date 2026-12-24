@@ -100,7 +100,14 @@ func (s *Service) expand(ctx context.Context, tx *sql.Tx, x *expansion, b bound,
 	c := api.SceneCall{ID: rand.Text(), Operation: o.Ref, ProjectID: v.ProjectID, Environment: v.Environment, BindingRevision: v.Revision, Source: o.Source, Kind: o.Kind, State: "pending", Targets: []api.SceneTarget{}}
 	if parent < 0 {
 		c.ID = x.r.View.ID
-		c.Deadline = x.r.View.AcceptedAt + o.TimeoutSeconds*1000
+		timeout := o.TimeoutSeconds
+		if o.Source == "APP" {
+			timeout = min(timeout, x.r.Caller.Client.TimeoutSeconds)
+			if timeout < 1 {
+				return 0, access.ErrDenied
+			}
+		}
+		c.Deadline = x.r.View.AcceptedAt + timeout*1000
 		if o.Trigger != nil {
 			c.Deadline = min(c.Deadline, x.r.Caller.FreshUntil)
 		}
@@ -190,6 +197,16 @@ func (s *Service) accept(ctx context.Context, tx *sql.Tx, in api.SceneInvoke, r 
 	digest := sum(raw)
 	if ok, err := previous(ctx, tx, r, in, digest); ok || err != nil {
 		return false, err
+	}
+	// Only new invocations spend quota. Billing, reservation and the first
+	// durable action share a transaction. Failed reservations roll back all three.
+	if r.View.Source == "APP" {
+		if s.ChargeClient == nil {
+			return false, access.ErrDenied
+		}
+		if err := s.ChargeClient(ctx, tx, r.Caller.Client); err != nil {
+			return false, err
+		}
 	}
 	r.View.ID = rand.Text()
 	r.View.State = "running"

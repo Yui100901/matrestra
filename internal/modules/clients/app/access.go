@@ -66,6 +66,7 @@ func (s *Service) session(ctx context.Context, tx *sql.Tx, id string, hash []byt
 		return Access{}, err
 	}
 	c.Stamp = g.Stamp
+	c.TimeoutSeconds = g.Scope.TimeoutSeconds
 	v.Scope = g.Scope
 	return v, nil
 }
