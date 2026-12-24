@@ -19,6 +19,7 @@ import (
 )
 
 type Providers struct {
+	SettingUsers func(context.Context, *sql.Tx, access.Subject, string) ([]api.SettingUse, error)
 	Summaries    func(context.Context, *sql.Tx, string, []string, access.Filter) (map[string]api.Resource, error)
 	Link, Unlink func(context.Context, *sql.Tx, catalog.Link) error
 	Facts        func(context.Context, *sql.Tx, string, api.Resource) (contract.Facts, error)
