@@ -2,7 +2,7 @@
 
 ## 安装和能力
 
-使用 `sensors` 或 `complete` 构建。启用 catalog、nodes、identity、https 和 actions。普通动作可在不启用遥测、执行图和商业模块的情况下运行。要核对回报，启用 [telemetry](telemetry.md)。受限动作还要在产品中登记同一版本的 `action.<键>` 受限功能，在有效安装上激活并通过心跳取得席位。预检和发出瞬间都按会话查找实际有效的席位，不会代替终端申请或续期。
+使用 `sensors`、`wss`、`mqtt`、`iot` 或 `complete` 构建。启用 catalog、nodes、identity、actions 和已装配的[接入通道](channels.md)。批量执行见[群组控制](batches.md)。普通动作可在不启用遥测、执行图和商业模块的情况下运行。要核对回报，启用 [telemetry](telemetry.md)。受限动作还要在产品中登记同一版本的 `action.<键>` 受限功能，在有效安装上激活并通过心跳取得席位。预检和发出瞬间都按会话查找实际有效的席位，不会代替终端申请或续期。
 
 在「节点类型」定义动作、输入、输出、风险和许可。调光可声明整数属性 `brightness`，单位 %，范围 0 到 100，给动作 `dim` 添加同键、同单位、同类型的必填输入，选择 `brightness` 为确认属性。保存期望值与发送指令是独立操作。
 
