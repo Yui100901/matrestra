@@ -52,6 +52,27 @@ func (x container) isolated() bool {
 		len(x.Config.Volumes) == 0 && len(x.Mounts) == len(h.Mounts)
 }
 
+// Docker CLI 28 initializes DriverConfig to {} even when the user only
+// requests volume-nocopy. Check its meaning and the actual volume driver.
+func (o *volumeOptions) local() bool {
+	if o == nil {
+		return true
+	}
+	if o.Subpath != "" {
+		return false
+	}
+	if len(o.DriverConfig) == 0 {
+		return true
+	}
+	var d struct {
+		Name    string
+		Options map[string]string
+	}
+	dec := json.NewDecoder(bytes.NewReader(o.DriverConfig))
+	dec.DisallowUnknownFields()
+	return dec.Decode(&d) == nil && (d.Name == "" || d.Name == "local") && len(d.Options) == 0
+}
+
 func (x container) mounts() ([]domain.Mount, error) {
 	var mounts []domain.Mount
 	for _, m := range x.Mounts {
@@ -60,7 +81,7 @@ func (x container) mounts() ([]domain.Mount, error) {
 		}
 		found := slices.ContainsFunc(x.HostConfig.Mounts, func(r mountRequest) bool {
 			return r.Type == "volume" && r.Source == m.Name && r.Target == m.Destination && r.ReadOnly != *m.RW &&
-				(r.VolumeOptions == nil || r.VolumeOptions.Subpath == "" && len(r.VolumeOptions.DriverConfig) == 0)
+				r.VolumeOptions.local()
 		})
 		if !found {
 			return nil, ErrUnsafe

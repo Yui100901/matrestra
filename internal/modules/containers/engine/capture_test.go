@@ -67,3 +67,17 @@ func TestActivityBetweenSnapshots(t *testing.T) {
 type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestCLIVolumeNoCopy(t *testing.T) {
+	for in, want := range map[string]bool{"": true, "{}": true, "null": true, `{"Name":"local"}`: true,
+		`{"Name":"other"}`: false, `{"Name":"local","Options":{"type":"nfs"}}`: false, `{"unknown":1}`: false} {
+		v := &volumeOptions{NoCopy: true, DriverConfig: []byte(in)}
+		if v.local() != want {
+			t.Fatal(in)
+		}
+		v.Subpath = "partial"
+		if v.local() {
+			t.Fatal("subpath")
+		}
+	}
+}
