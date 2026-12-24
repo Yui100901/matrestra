@@ -42,6 +42,8 @@ type ObjectCheck struct {
 }
 
 type Authority interface {
+	// GrantStamp binds a recorded person to the live sources of specific grants.
+	GrantStamp(context.Context, *sql.Tx, Subject, ...ObjectCheck) (string, error)
 	StreamStamp(context.Context, *sql.Tx, ...ObjectCheck) (string, error)
 	// Recheck evaluates a recorded actor without assuming their past grants still apply.
 	Recheck(context.Context, *sql.Tx, Subject, string, string) (Filter, error)
