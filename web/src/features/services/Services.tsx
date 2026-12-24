@@ -1,0 +1,99 @@
+import { useState } from 'react'
+import { Alert, Button, Input, Tag } from 'antd'
+import type { ServiceDetail, ServicePolicy, ServiceRef } from '../../api/generated'
+import { LoadState, PageHeader, Panel } from '../../ui'
+import { useRead } from '../../patterns/useRead'
+import { useAction } from '../../patterns/useAction'
+import { useDraft } from '../../patterns/useDraft'
+import Sensitive from '../../patterns/Sensitive'
+import type { Context } from '../account/Workspace'
+import Health, { date } from './Health'
+import { Policy, createPolicy } from './Policy'
+import s from '../../patterns/Fields.module.css'
+
+export default function Services({ account, client }: Context) {
+  const canRead = account.scoped.includes('services.read')
+  const list = useRead(client, 'serviceList', canRead)
+  const { run, busy, error, clear } = useAction()
+  const [filter, search] = useState('')
+  const [detail, show] = useState<ServiceDetail>()
+  const [draft, edit] = useState<ServicePolicy>()
+  const [review, confirm] = useState<ServicePolicy>()
+  const [notice, report] = useState('')
+  useDraft(!!draft)
+  const items = list.data?.items.filter(v => (v.owner + ' ' + v.name).toLowerCase().includes(filter.trim().toLowerCase()))
+  function load(v: ServiceRef, probe = false) {
+    void run(async () => {
+      report('')
+      show(await client.call(probe ? 'serviceProbe' : 'serviceDetail', { id: v.id, revision: v.revision }))
+      if (probe) await list.reload()
+    })
+  }
+  function start(p?: ServicePolicy) {
+    clear()
+    report('')
+    if (!p?.id) show(undefined)
+    edit(p)
+  }
+  const valid = draft && draft.name.trim() && draft.owner.trim() && draft.addresses.length > 0 &&
+    draft.addresses.every(a => a.label.trim() && a.target.trim() && a.latencyMs <= a.timeoutMs) &&
+    ((!draft.windowStart && !draft.windowEnd) || (draft.windowStart > 0 && draft.windowEnd > draft.windowStart))
+  return <div className={s.stack}>
+    <PageHeader title="服务监控" description="逐个地址核对健康条件、证书和响应耗时。维护期间保留观测记录。"
+      actions={!draft && account.permissions.includes('services.create') && <Button type="primary" onClick={() => start(createPolicy())}>登记服务</Button>} />
+    {(error || list.error) && <Alert showIcon type="error" title={error || list.error} />}
+    {notice && <Alert showIcon type="success" title={notice} />}
+    {draft ? <Panel title="服务探测策略">
+      <div className={s.stack}>
+        <Policy value={draft} change={edit} sources={list.data?.sources || ['http', 'https']} canProbe={detail?.canProbe ?? account.scoped.includes('services.probe')} />
+        <div className={s.actions}>
+          <Button type="primary" disabled={!valid} onClick={() => confirm(draft)}>预览策略</Button>
+          <Button onClick={() => start(undefined)}>取消</Button>
+        </div>
+      </div>
+    </Panel> : canRead && <div className={s.columns}>
+      <Panel title="服务目录" extra={<Button disabled={busy} onClick={() => { show(undefined); void list.reload() }}>刷新</Button>}>
+        <Input allowClear aria-label="筛选服务" placeholder="名称或负责人" value={filter} onChange={e => search(e.target.value)} />
+        {items ? !items.length ? <LoadState state="empty" /> : items.map(v => <div className={s.row} key={v.id}>
+          <div className={s.grow}>
+            <strong>{v.name}</strong> · {v.owner}
+            <div>{v.addresses} 个地址 · {v.enabled ? '定时' : '手动'} {v.alerts > 0 && <Tag color="orange">{v.alerts} 条告警</Tag>}</div>
+            <div className={s.muted}>{date(v.lastAt)}</div>
+          </div>
+          <Button disabled={busy} onClick={() => load(v)}>服务详情</Button>
+        </div>) : !list.error && <LoadState state="loading" />}
+      </Panel>
+      {detail && <Panel title={detail.policy.name}>
+        <div className={s.stack}>
+          <div className={s.actions}>
+            <Button disabled={busy} onClick={() => load(detail.policy)}>刷新观测</Button>
+            {detail.canProbe && <Button type="primary" disabled={busy} onClick={() => load(detail.policy, true)}>立即探测</Button>}
+            {detail.canManage && <Button disabled={busy} onClick={() => start(detail.policy)}>编辑策略</Button>}
+          </div>
+          <Health detail={detail} />
+        </div>
+      </Panel>}
+    </div>}
+    {review && <Sensitive client={client} title="复核服务策略"
+      danger={review.enabled ? '后台将按当前成员的授权定时访问以下目标。' : '保存后仅手动访问目标，已有定时任务将失效。'}
+      verify={proof => client.call('serviceReview', { proof, policy: review })}
+      submit={async token => {
+        const p = await client.call('serviceApply', { token, policy: review })
+        edit(undefined)
+        show(undefined)
+        report('已保存 ' + p.name + ' · 修订 ' + p.revision)
+        await list.reload()
+        if (canRead) load(p)
+      }} close={() => confirm(undefined)}>
+      <div className={s.stack}>
+        <div>{review.name} · {review.owner} · 周期 {review.intervalSeconds} 秒 · 连续 {review.failures} 次异常</div>
+        {review.addresses.map(a => <div className={s.note} key={a.label + a.target}>
+          <strong>{a.label} · {a.source.toUpperCase()}</strong><div className={s.code}>{a.target}</div>
+          超时 {a.timeoutMs} ms · 耗时阈值 {a.latencyMs} ms{a.expectedStatus > 0 && ' · 期望 ' + a.expectedStatus}
+          {a.warnDays > 0 && ' · 证书提前 ' + a.warnDays + ' 天预警'}
+        </div>)}
+        {review.windowStart > 0 && <div>静默　{date(review.windowStart)} 至 {date(review.windowEnd)}</div>}
+      </div>
+    </Sensitive>}
+  </div>
+}
