@@ -1,0 +1,18 @@
+.outer { min-height: 100dvh; display: grid; place-items: center; padding: clamp(12px, 4vw, 40px); }
+.prompt { display: grid; width: min(600px, 100%); min-width: 0; grid-template-columns: minmax(0, 1fr); box-sizing: border-box; gap: 16px;
+  padding: clamp(18px, 5vw, 36px); background: white; border: 1px solid var(--line); border-radius: 18px; overflow-wrap: anywhere; line-height: 1.65; }
+.prompt h1 { font-size: 23px; margin: 4px 0 -8px; }
+.prompt p, .scope dl, .scope dd { margin: 0; }
+.prompt code { display: block; padding: 10px 12px; border-radius: 8px; background: #f5f7f9; }
+.app { display: flex; gap: 14px; align-items: center; background: #e4f4ef; color: #0d403e; border-radius: 12px; padding: 16px; }
+.app > span { font-size: 24px; }
+.hint, .scope dt { color: var(--muted); }
+.scope { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; line-height: 1.65; }
+.scope dl { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 8px; }
+.operation { border-left: 3px solid #61b4a1; padding-left: 12px; margin-top: 6px; }
+.decisions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+@media (max-width: 480px) {
+  .decisions { display: grid; grid-template-columns: 1fr; }
+  .scope dl { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .scope dd { margin-bottom: 6px; }
+}
