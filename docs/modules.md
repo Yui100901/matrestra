@@ -9,8 +9,9 @@
 | inventory | `-tags inventory` | directory 加 nodes |
 | resources | `-tags resources` | inventory 加 identity、https 和 vault |
 | license | `-tags license` | inventory 加 identity、https、products 和 licenses |
+| projects | `-tags projects` | 基础包、目录与项目 |
 | engine | `-tags engine` | 基础包和纯计算执行图，无项目、设备或主机依赖 |
-| complete | `-tags complete` | license 加 vault、engine |
+| complete | `-tags complete` | license 加 vault、engine、projects |
 | notes | `-tags lab_notes` | 基础包和 notes |
 | full | `-tags lab_full` | 基础包、notes 和依赖它的 reports |
 
