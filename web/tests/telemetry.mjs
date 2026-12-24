@@ -143,11 +143,34 @@ try {
     await operator.getByText(/最近有效值参与对比 3 \/ 3/).waitFor()
     await text(operator, '最大差值 0 个百分点').waitFor()
     assert.equal(await cursor.getAttribute('aria-valuetext'), chosen)
+    // Headless Chrome keeps test tabs visible. Exercise both visibility
+    // events explicitly and require a fresh, authorized set of readings.
+    const visibility = hidden => operator.evaluate(hidden => {
+      if (hidden) Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+      else delete document.hidden
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, hidden)
+    await visibility(true)
+    await cursor.waitFor({ state: 'detached' })
+    await visibility(false)
+    await cursor.waitFor()
+    assert.equal(await cursor.getAttribute('aria-valuetext'), chosen, 'return to the same comparison must retain the selected sample')
+    const [reloaded] = await Promise.all([
+      operator.waitForResponse('**/api/v1/telemetry/compare'),
+      button(operator, '刷新观测').click(),
+    ])
+    assert.equal(reloaded.status(), 200)
+    await cursor.waitFor()
+    assert.equal(await cursor.getAttribute('aria-valuetext'), chosen, 'page refresh must retain the selected sample')
     await button(operator, '跟随最新采样').click()
     assert.notEqual(await cursor.getAttribute('aria-valuetext'), chosen)
     assert.equal(await cursor.inputValue(), await cursor.getAttribute('max'))
+    await cursor.press('Home')
+    await button(operator, '跟随最新采样').waitFor()
     await choose(operator, '采样时段', '最近 1 小时')
     await text(operator, '最大差值 0 个百分点').waitFor()
+    assert.equal(await cursor.inputValue(), await cursor.getAttribute('max'))
+    assert.equal(await button(operator, '跟随最新采样').count(), 0)
     await noOverflow(operator)
     await api(admin, url, 'iam/bindings/revoke', { id: grant.id, revision: grant.revision })
     const [revoked] = await Promise.all([

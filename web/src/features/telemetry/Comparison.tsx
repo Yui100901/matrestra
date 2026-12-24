@@ -41,6 +41,13 @@ export default function Comparison({ client, peers, initial, actions, epoch, blo
   })
   const sources = rows.map(({ node, choice }) => ({ nodeId: node.nodeId, revision: node.revision, key: choice?.key ?? '' }))
   const enabled = sources.length > 1 && sources.every(v => !!v.key)
+  // Hiding the tab unmounts Results and discards its readings. Keep only
+  // the inspected timestamp for an identical selection after revalidation.
+  const scope = JSON.stringify([sources, minutes])
+  const [pin, inspect] = useState<{ scope: string; at: number }>()
+  useEffect(() => {
+    if (pin && (fields.data || !ids.length) && pin.scope !== scope) inspect(undefined)
+  }, [fields.data, ids.length, pin, scope])
   return <div className={s.stack}>
     <Panel title="同单位读数对比">
       <div className={s.stack}>
@@ -71,25 +78,24 @@ export default function Comparison({ client, peers, initial, actions, epoch, blo
           <Alert type="warning" title="属性名称不同，请先核对读数含义。平台只校验单位一致，不换算单位。" />}
       </div>
     </Panel>
-    {enabled && <Results key={epoch + JSON.stringify(sources) + minutes} client={client} sources={sources}
+    {enabled && <Results key={epoch + scope} client={client} sources={sources}
+      cursor={pin?.scope === scope ? pin.at : undefined} move={at => inspect(at == null ? undefined : { scope, at })}
       minutes={minutes} actions={actions} update={fields.reload} block={block} />}
   </div>
 }
 
 type ResultProps = {
   client: Client; sources: ObservationSource[]; minutes: number; actions: Set<string>; update: () => void
+  cursor: number | undefined; move: (at: number | undefined) => void
   block: (v: boolean) => void
 }
 type Related = { nodeId: string; readingId: string }
 
-function Results({ client, sources, minutes, actions, update, block }: ResultProps) {
+function Results({ client, sources, minutes, actions, update, block, cursor, move }: ResultProps) {
   const { data, error, reload, denied } = useQuery(client, 'telemetryCompare', { sources, minutes })
   useEffect(() => { if (denied) block(true) }, [denied, block])
   const [expanded, expand] = useState('')
   const [related, show] = useState<Related>()
-  // Results stays mounted during refresh. Retain a timestamp only, never
-  // the old readings, and discard it when the selected sources or period change.
-  const [cursor, move] = useState<number>()
   useEffect(() => {
     if (!data) return
     const next = data.series.flatMap(v => !v.excluded && v.current ? [v.current.freshUntil - data.to] : [])
