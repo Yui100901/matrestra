@@ -1,4 +1,4 @@
-//go:build ssh || projects || directory || inventory || resources || license || complete
+//go:build services || ssh || projects || directory || inventory || resources || license || complete
 
 package host
 
@@ -11,7 +11,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
-func mountCatalog(_ context.Context, r chi.Router, rt access.Runtime, _ []byte) error {
+func mountCatalog(_ context.Context, r chi.Router, rt access.Runtime, _ startup) error {
 	cataloghttp.Mount(r, &catalog.Service{Runtime: rt})
 	return nil
 }

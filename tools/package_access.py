@@ -51,6 +51,13 @@ def check_access(executable, root, package):
                 api("modules/apply", {"token": plan["token"]})
             api("ssh/probe", {}, status=403)
             return None
+        api("services/detail", {}, status=403 if "services" in state else 404)
+        if package == "services":
+            for name in ("catalog", "services",):
+                plan = api("modules/" + name + "/preview", {"enable": True})
+                api("modules/apply", {"token": plan["token"]})
+            api("services/detail", {}, status=403)
+            return None
         if package == "projects":
             for name in ("catalog", "projects"):
                 plan = api("modules/" + name + "/preview", {"enable": True})

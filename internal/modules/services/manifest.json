@@ -1,0 +1,21 @@
+{
+  "id": "services",
+  "requires": [
+    "catalog"
+  ],
+  "provides": [
+    "service_monitoring"
+  ],
+  "tables": [
+    "service_records",
+    "service_observations",
+    "service_incidents",
+    "service_events"
+  ],
+  "permissions": [
+    {"id":"services.read","label":"查看服务与告警","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"services.create","label":"登记服务","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"services.manage","label":"维护服务探测策略","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["services.read"]},
+    {"id":"services.probe","label":"执行服务探测","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":["services.read"]}
+  ]
+}

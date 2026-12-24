@@ -18,6 +18,12 @@ type Endpoint struct {
 }
 
 var Endpoints = []Endpoint{
+	{"serviceList", "GET", "/api/v1/services", ServicesPage{}, nil},
+	{"serviceDetail", "POST", "/api/v1/services/detail", ServiceDetail{}, ServiceRef{}},
+	{"serviceReview", "POST", "/api/v1/services/review", Ticket{}, ServiceReview{}},
+	{"serviceApply", "POST", "/api/v1/services/apply", ServicePolicy{}, ServiceApply{}},
+	{"serviceProbe", "POST", "/api/v1/services/probe", ServiceDetail{}, ServiceRef{}},
+
 	{"sshDetail", "POST", "/api/v1/ssh/detail", SSHDetail{}, NodeRef{}},
 	{"sshObserve", "POST", "/api/v1/ssh/observe", SSHResult{}, SSHRef{}},
 	{"sshReview", "POST", "/api/v1/ssh/review", Ticket{}, SSHReview{}},

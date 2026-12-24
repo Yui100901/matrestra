@@ -24,7 +24,8 @@ func deviceService(ctx context.Context, rt access.Runtime, master []byte) (*devi
 	deviceInvalidation(rt, &p)
 	return devices.New(rt, p, key)
 }
-func mountDevices(ctx context.Context, r chi.Router, rt access.Runtime, master []byte) error {
+func mountDevices(ctx context.Context, r chi.Router, rt access.Runtime, init startup) error {
+	master := init.master
 	service, err := deviceService(ctx, rt, master)
 	if err != nil {
 		return err

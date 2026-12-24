@@ -66,10 +66,11 @@ function certificate(root) {
   return readFileSync(join(root, 'server.pem'))
 }
 
-export async function withHost(build, test, init = () => undefined, tags = '', { devices = false } = {}) {
+export async function withHost(build, test, init = () => undefined, tags = '', { devices = false, monitorLoopback = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'matrestra-web-'))
   const bin = process.env.MATRESTRA_BIN ? resolve(process.env.MATRESTRA_BIN) : join(root, process.platform === 'win32' ? 'matrestra.exe' : 'matrestra')
   const env = { PATH: '', HOME: root, TMPDIR: root }
+  if (monitorLoopback) env.MATRESTRA_MONITOR_CIDRS = '127.0.0.1/32'
   const options = ['--data', 'db', '--key-file', 'key']
   const run = (...args) => execFileSync(bin, args, { cwd: root, env, encoding: 'utf8' }).trim()
   let child

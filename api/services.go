@@ -1,0 +1,92 @@
+package api
+
+type ServiceAddress struct {
+	SourceRevision int64  `json:"sourceRevision"`
+	ID             string `json:"id"`
+	Label          string `json:"label"`
+	Source         string `json:"source"`
+	Target         string `json:"target"`
+	TimeoutMS      int    `json:"timeoutMs"`
+	ExpectedStatus int    `json:"expectedStatus"`
+	LatencyMS      int    `json:"latencyMs"`
+	WarnDays       int    `json:"warnDays"`
+}
+type ServicePolicy struct {
+	ID              string           `json:"id"`
+	Revision        int64            `json:"revision"`
+	Name            string           `json:"name"`
+	Owner           string           `json:"owner"`
+	Enabled         bool             `json:"enabled"`
+	IntervalSeconds int              `json:"intervalSeconds"`
+	Failures        int              `json:"failures"`
+	WindowStart     int64            `json:"windowStart"`
+	WindowEnd       int64            `json:"windowEnd"`
+	Addresses       []ServiceAddress `json:"addresses"`
+}
+type ServiceRef struct {
+	ID       string `json:"id"`
+	Revision int64  `json:"revision"`
+}
+type ServiceReview struct {
+	Policy ServicePolicy `json:"policy"`
+	Proof  Proof         `json:"proof"`
+}
+type ServiceApply struct {
+	Policy ServicePolicy `json:"policy"`
+	Token  string        `json:"token"`
+}
+type ServiceObservation struct {
+	ID          string `json:"id"`
+	Source      string `json:"source"`
+	Target      string `json:"target"`
+	At          int64  `json:"at"`
+	Unit        string `json:"unit"`
+	Value       int64  `json:"value"`
+	Quality     string `json:"quality"`
+	Stage       string `json:"stage"`
+	Cause       string `json:"cause"`
+	Status      int    `json:"status"`
+	Certificate string `json:"certificate"`
+	ExpiresAt   int64  `json:"expiresAt"`
+}
+type ServiceIncident struct {
+	ID       string `json:"id"`
+	Target   string `json:"target"`
+	Cause    string `json:"cause"`
+	OpenedAt int64  `json:"openedAt"`
+	ClosedAt int64  `json:"closedAt"`
+	Count    int    `json:"count"`
+	State    string `json:"state"`
+	Notified bool   `json:"notified"`
+}
+type ServiceEvent struct {
+	IncidentID string `json:"incidentId"`
+	Target     string `json:"target"`
+	At         int64  `json:"at"`
+	Kind       string `json:"kind"`
+	Cause      string `json:"cause"`
+	Muted      bool   `json:"muted"`
+}
+type ServiceSummary struct {
+	ID        string `json:"id"`
+	Revision  int64  `json:"revision"`
+	Name      string `json:"name"`
+	Owner     string `json:"owner"`
+	Enabled   bool   `json:"enabled"`
+	Addresses int    `json:"addresses"`
+	Alerts    int    `json:"alerts"`
+	LastAt    int64  `json:"lastAt"`
+}
+type ServicesPage struct {
+	Items   []ServiceSummary `json:"items"`
+	Sources []string         `json:"sources"`
+}
+type ServiceDetail struct {
+	Policy    ServicePolicy        `json:"policy"`
+	Latest    []ServiceObservation `json:"latest"`
+	History   []ServiceObservation `json:"history"`
+	Incidents []ServiceIncident    `json:"incidents"`
+	Events    []ServiceEvent       `json:"events"`
+	CanManage bool                 `json:"canManage"`
+	CanProbe  bool                 `json:"canProbe"`
+}

@@ -6,17 +6,18 @@ import { endpoints } from '../src/api/generated.ts'
 // checks inspect the binary, registered routes, schema and migration history.
 const builds = new Map([
   ['dist', 'core'], ['dist-directory', 'directory'], ['dist-inventory', 'inventory'],
-  ['dist-license', 'license'], ['dist-projects', 'projects'], ['dist-ssh', 'ssh'], ['dist-complete', 'complete'], ['dist-resources', 'resources'],
+  ['dist-license', 'license'], ['dist-projects', 'projects'], ['dist-ssh', 'ssh'], ['dist-services', 'services'], ['dist-complete', 'complete'], ['dist-resources', 'resources'],
   ['dist-lab-core', 'core'], ['dist-lab-full', 'full'],
 ])
 const paths = new Set(Object.values(endpoints).map(e => e.path))
 // Independent of the bundler's route selection. Only match complete quoted
 // strings so that e.g. /modules/entries cannot hide a missing /modules.
 const optional = new Map([
-  ['projects', 'projects'], ['ssh', 'ssh'], ['engine', 'engine'], ['catalog', 'catalog'], ['nodes', 'nodes'], ['devices', 'identity'], ['vault', 'vault'],
+  ['projects', 'projects'], ['ssh', 'ssh'], ['services', 'services'], ['engine', 'engine'], ['catalog', 'catalog'], ['nodes', 'nodes'], ['devices', 'identity'], ['vault', 'vault'],
   ['products', 'products'], ['licenses', 'licenses'], ['objects', 'notes'],
 ])
 const markers = {
+  services: ['登记服务','服务探测策略'],
   ssh: ['核验主机指纹','只读连通测试'],
   projects: ['项目工作台','新增环境'],
   catalog: ['/api/v1/catalog/search'], nodes: ['/api/v1/nodes/detail'],

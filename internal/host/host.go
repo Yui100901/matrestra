@@ -95,7 +95,9 @@ func Serve(ctx context.Context, c config.Config) error {
 	var stopping atomic.Bool
 	r := router(func() bool { return !stopping.Load() && db.Read().PingContext(ctx) == nil })
 	mountIdentity(ctx, r, accounts, manager)
-	if err := mountFeatures(ctx, r, accounts, bus, master); err != nil {
+	w := worker(bus)
+	accounts.RegisterObjectJobs(w)
+	if err := mountFeatures(ctx, r, accounts, startup{master: master, worker: w}); err != nil {
 		return err
 	}
 	if c.WebDir != "" {
@@ -124,9 +126,6 @@ func Serve(ctx context.Context, c config.Config) error {
 	}
 	jobs, cancel := context.WithCancel(ctx)
 	stopped := make(chan struct{})
-	w := worker(bus)
-	accounts.RegisterObjectJobs(w)
-	registerWorkers(w, accounts)
 	w.AfterCycle = manager.Recover
 	go func() { defer close(stopped); w.Run(jobs) }()
 	err = runListeners(ctx, ln, r, devicePort, deviceAPI, func() { stopping.Store(true) })

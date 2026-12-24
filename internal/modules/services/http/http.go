@@ -1,0 +1,17 @@
+package serviceshttp
+
+import (
+	"github.com/go-chi/chi/v5"
+
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/services/app"
+	"github.com/Yui100901/matrestra/internal/platform/httpx"
+)
+
+func Mount(r chi.Router, s *app.Service) {
+	r.Get(api.Path("serviceList"), httpx.Get(s.List))
+	r.Post(api.Path("serviceDetail"), httpx.Post(s.Detail))
+	r.Post(api.Path("serviceReview"), httpx.Post(s.Review))
+	r.Post(api.Path("serviceApply"), httpx.Post(s.Apply))
+	r.Post(api.Path("serviceProbe"), httpx.Post(s.Probe))
+}

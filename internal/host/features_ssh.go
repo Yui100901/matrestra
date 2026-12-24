@@ -20,7 +20,8 @@ func sshService(ctx context.Context, rt access.Runtime, master []byte) (*sshapp.
 	}
 	return &sshapp.Service{Runtime: rt, Resolve: nodes.Resolve, Vault: vault}, nil
 }
-func mountSSH(ctx context.Context, r chi.Router, rt access.Runtime, master []byte) error {
+func mountSSH(ctx context.Context, r chi.Router, rt access.Runtime, init startup) error {
+	master := init.master
 	svc, err := sshService(ctx, rt, master)
 	if err != nil {
 		return err

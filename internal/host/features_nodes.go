@@ -13,7 +13,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
-func mountNodes(_ context.Context, r chi.Router, rt access.Runtime, _ []byte) error {
+func mountNodes(_ context.Context, r chi.Router, rt access.Runtime, _ startup) error {
 	nodeshttp.Mount(r, &nodes.Service{Runtime: rt, Index: nodes.Index{Put: catalog.Index, Referenced: catalog.Referenced}})
 	return nil
 }

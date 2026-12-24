@@ -23,7 +23,8 @@ func licenseService(ctx context.Context, rt access.Runtime, master []byte) (*lic
 	p := productService(rt)
 	return licenses.New(rt, licenses.Providers{Product: products.Product, Installation: products.Installation, Device: devices.Record, Supported: p.Supported, ResolveSoftware: p.ResolveSoftware}, key)
 }
-func mountLicenses(ctx context.Context, r chi.Router, rt access.Runtime, master []byte) error {
+func mountLicenses(ctx context.Context, r chi.Router, rt access.Runtime, init startup) error {
+	master := init.master
 	service, err := licenseService(ctx, rt, master)
 	if err != nil {
 		return err
