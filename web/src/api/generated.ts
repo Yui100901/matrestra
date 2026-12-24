@@ -231,6 +231,10 @@ export interface AssistantPlan {
   graphId: string;
   graphRevision: number;
 }
+export interface SettingRef {
+  id: string;
+  version: number;
+}
 export interface GraphPort {
   name: string;
   kind: string;
@@ -240,6 +244,7 @@ export interface GraphPort {
   options?: Array<string>;
   limit?: number;
   overrides?: Array<string>;
+  setting?: SettingRef | null;
 }
 export interface GraphInput {
   name: string;
@@ -1492,10 +1497,6 @@ export interface ProjectDetail {
   project: Project;
   environments: Array<ProjectEnvironment>;
   references: Array<ProjectLink>;
-}
-export interface SettingRef {
-  id: string;
-  version: number;
 }
 export interface Setting {
   projectId: string;

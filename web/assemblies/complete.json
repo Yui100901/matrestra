@@ -150,7 +150,8 @@
       "003_rules.sql",
       "004_output.sql",
       "005_reviewed.sql",
-      "006_tasks.sql"
+      "006_tasks.sql",
+      "007_settings.sql"
     ],
     "page": {
       "title": "执行图",

@@ -139,9 +139,15 @@ func (s *Service) deliver(ctx context.Context, tx *sql.Tx, d delivery) (api.Rule
 		}
 	}
 	input := append(slices.Clone(v.Inputs), d.Inputs...)
-	normalized, err := domain.Entry(p, v.Entry, d.source, input)
+	normalized, err := s.entryValues(ctx, tx, a, p, v.Entry, d.source, input)
 	if err != nil {
-		return finish("input", "")
+		if errors.Is(err, access.ErrInvalid) {
+			return finish("input", "")
+		}
+		if why := rejection(err); why != "" {
+			return finish(why, "")
+		}
+		return empty, err
 	}
 	var prior string
 	err = tx.QueryRowContext(ctx, "SELECT run_id FROM engine_triggers WHERE space_id=? AND rule_id=? AND event_key=? AND reason='started'", d.Space, r.ID, key).Scan(&prior)

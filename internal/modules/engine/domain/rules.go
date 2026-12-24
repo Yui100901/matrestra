@@ -25,6 +25,11 @@ func ValidateBinding(plan api.GraphPlan, r api.RuleSpec) error {
 			continue
 		}
 		ports := slices.Clone(n.Parameters)
+		for i := range ports {
+			if ports[i].Setting != nil {
+				ports[i].Required = false // supplied by the resolver, never by a rule
+			}
+		}
 		if r.Source != "CRON" && r.Source != "UPSTREAM" && r.Source != "FLOW_CALL" {
 			for i := range ports {
 				ports[i].Required = false

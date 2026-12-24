@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { Alert, Button, Checkbox, Input, InputNumber, Select } from 'antd'
 import type { GraphDraft, GraphNode, StepSpec } from '../../api/generated'
+import type { Context } from '../account/Workspace'
 import { Bindings, identifier, Ports } from './Ports'
 import { channels, named, remove, replace, specFor, title } from './model'
 import s from '../../patterns/Fields.module.css'
 import c from './Editor.module.css'
 
-export default function Inspector({ draft, node: n, catalog, edit, choose, readOnly }: {
+export default function Inspector({ context, draft, node: n, catalog, edit, choose, readOnly }: {
+  context: Context
   draft: GraphDraft; node: GraphNode; catalog: StepSpec[]; edit: (next: GraphDraft) => void; choose: (id: string) => void; readOnly: boolean
 }) {
   const [name, rename] = useState(n.id)
@@ -35,7 +37,7 @@ export default function Inspector({ draft, node: n, catalog, edit, choose, readO
           <label className={s.field}>允许的入口来源<Select aria-label="入口来源" mode="multiple" options={named(channels)} value={n.sources ?? []}
             placeholder="空选即暂停" onChange={sources => change({ sources })} /></label>
           {!Array.isArray(n.sources) && <Button onClick={() => change({ sources: [] })}>明确暂停此入口</Button>}
-          <Ports label="入口参数" ports={n.parameters ?? []} set={parameters => change({ parameters })} entry />
+          <Ports label="入口参数" ports={n.parameters ?? []} set={parameters => change({ parameters })} entry={context} />
         </>}
         {end && <Ports label="命名输出" ports={n.outputs ?? []} set={outputs => change({ outputs })} />}
         {!start && <Bindings n={n} nodes={draft.nodes} catalog={catalog} ports={end ? n.outputs ?? [] : spec.inputs}

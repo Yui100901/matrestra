@@ -55,7 +55,7 @@ func (r *Registry) Compile(d api.GraphDraft) (api.GraphPlan, []api.GraphIssue) {
 			if !Sources(n.Sources) {
 				c.issue(n.ID, "sources", "请明确声明入口来源，暂停时传空数组")
 			}
-			if !validPorts(n.Parameters) {
+			if !checkPorts(n.Parameters, true) {
 				c.issue(n.ID, "parameters", "参数名、类型、默认值或覆盖来源无效")
 			}
 		} else if len(n.Sources) != 0 || len(n.Parameters) > 0 {
@@ -257,7 +257,7 @@ func (c *compiler) inputs(order []string) {
 			source, ok := port(outputs, in.Port)
 			if !ok || source.Kind != target.Kind || source.Limit != target.Limit || (source.Kind == "select" || source.Kind == "multi") && !slices.Equal(source.Options, target.Options) {
 				c.issue(id, field, "引用的输出不存在或类型不匹配")
-			} else if target.Required && (producer.Continue || producer.Type == "engine.start" && !source.Required && source.Default == nil) {
+			} else if target.Required && (producer.Continue || producer.Type == "engine.start" && !source.Required && source.Default == nil && source.Setting == nil) {
 				c.issue(id, field, "该变量可能缺失，不能用作必填值")
 			}
 		}

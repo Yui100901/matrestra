@@ -295,6 +295,112 @@ try {
         assert.equal(copy.draft.nodes[1].type, 'missing.preview')
       }
       for (const zoom of [1, 1.25, 1.5]) await zoomLayout(zoom, url, user, id)
+      if (tag === 'complete') {
+        await enable(admin, url, 'catalog', 'projects')
+        await assign(admin, url, user.id, '空间配置发布', ['projects.defaults', 'projects.defaults_edit'])
+        const setting = async (name, kind, value, base = { id: '', version: 0 }, scope = {}) => {
+          const change = { name, kind, value, base, projectId: '', environment: '', ...scope, change: '测试入口取值' }
+          const { stamp } = await api(page, url, 'projects/settings/preview', change)
+          const { token } = await api(page, url, 'projects/settings/review', { change, stamp, proof: { password: user.password } })
+          return api(page, url, 'projects/settings/apply', { change, token })
+        }
+        const one = await setting('interval', 'number', '5')
+        await setting('label', 'text', '不可选择')
+        const draft = addition()
+        draft.nodes[0].sources = ['MANUAL']
+        const saved = await api(page, url, 'engine/save', { name: '读取固定配置', draft })
+        await page.goto(url + '/console/engine?graph=' + saved.id)
+        await click(page, '节点 start')
+        await click(page, '固定配置版本')
+        const selector = await settledDialog(page)
+        await button(selector, '固定 interval v1').waitFor()
+        assert.equal(await button(selector, '固定 label v1').count(), 0)
+        await noOverflow(page)
+        await click(selector, '固定 interval v1')
+        await click(page, '保存草稿')
+        await text(page, '草稿已保存 · 修订 2').waitFor()
+        const after = await api(page, url, 'engine/detail', { id: saved.id })
+        const param = after.draft.nodes[0].parameters[0]
+        assert.deepEqual(param.setting, { id: one.id, version: 1 })
+        assert.equal(param.default, undefined)
+        await publish(page)
+        const uses = await api(page, url, 'projects/settings/history', param.setting)
+        assert.equal(uses.users[0].id, saved.id)
+        await setting('interval', 'number', '9', param.setting)
+        await click(page, '节点 start')
+        await click(page, '查看或切换配置')
+        await dialog(page).getByText(/此配置已有 v2/).waitFor()
+        await button(dialog(page), '固定 interval v2').waitFor()
+        await page.keyboard.press('Escape')
+        await dialog(page).waitFor({ state: 'hidden' })
+        await click(page, '运行与规则')
+        await text(page, '固定配置 v1 · ' + one.id).waitFor()
+        assert.equal(await check(page, '填写 n').count(), 0)
+        await click(page, '手动启动')
+        await text(page, 'total = "6"').waitFor()
+        await click(page, '关闭面板')
+
+        // The same name and version can mean different values in two scopes.
+        // Reopening an environment pin must not even query the space defaults.
+        const grant = await assign(admin, url, user.id, '项目配置设计', ['projects.create', 'projects.manage', 'projects.read',
+          'projects.settings', 'projects.settings_edit'])
+        const project = await api(page, url, 'projects/apply', { change: { action: 'create', name: '灯光试验' } })
+        await api(page, url, 'projects/apply', { change: { action: 'environment', name: '试用区',
+          projectId: project.id, revision: project.revision } })
+        const { environments } = await api(page, url, 'projects/detail', { id: project.id })
+        const scope = { projectId: project.id, environment: environments[0].id }
+        const base = await setting('period', 'number', '30')
+        const local = await setting('period', 'number', '5', { id: base.id, version: base.version }, scope)
+        const scoped = addition()
+        scoped.nodes[0].sources = ['MANUAL']
+        const input = scoped.nodes[0].parameters[0]
+        delete input.default
+        input.setting = { id: local.id, version: local.version }
+        const graph = await api(page, url, 'engine/save', { name: '试用区固定版本', draft: scoped })
+        await page.goto(url + '/console/engine?graph=' + graph.id)
+        await click(page, '节点 start')
+        const lookups = []
+        const record = req => {
+          if (new URL(req.url()).pathname === '/api/v1/projects/settings') lookups.push(req.postDataJSON())
+        }
+        page.on('request', record)
+        await click(page, '查看或切换配置')
+        const picker = await settledDialog(page)
+        await text(picker, 'period · 环境 v1 · 5').waitFor()
+        assert.deepEqual(lookups, [scope])
+        await chooseOption(page, '配置范围', '空间默认', false)
+        await text(picker, 'period · 空间 v1 · 30').waitFor()
+        // The outgoing select portal owns Escape until its animation ends.
+        await page.locator('.ant-select-dropdown:visible').waitFor({ state: 'hidden' })
+        await click(picker, '回到已固定范围')
+        await text(picker, 'period · 环境 v1 · 5').waitFor()
+        assert.deepEqual(lookups, [scope, { projectId: '', environment: '' }, scope])
+        assert.ok(await picker.evaluate(el => el.contains(document.activeElement)))
+        await settledDialog(page)
+        await page.keyboard.press('Escape')
+        await picker.waitFor({ state: 'hidden' })
+        await click(page, '查看或切换配置')
+        await text(picker, 'period · 环境 v1 · 5').waitFor()
+        lookups.length = 0
+        // The account event invalidates the open sheet. Reopen the graph
+        // node after that update to test the separate server-side denial.
+        await api(admin, url, 'iam/bindings/revoke', { id: grant.id, revision: grant.revision })
+        await picker.waitFor({ state: 'hidden' })
+        await page.getByText('选择节点查看属性', { exact: true }).first().waitFor()
+        await click(page, '节点 start')
+        const [denied] = await Promise.all([page.waitForResponse('**/api/v1/projects/settings/history'),
+          click(page, '查看或切换配置')])
+        assert.equal(denied.status(), 403)
+        await settledDialog(page)
+        await picker.getByText(/当前引用不可读/).waitFor()
+        assert.equal(await picker.getByText(/空间默认|环境 v1|项目 v1/).count(), 0)
+        assert.equal(await button(picker, '固定 period v1').count(), 0)
+        assert.deepEqual(lookups, [])
+        assert.deepEqual(errors.splice(0), ['/api/v1/projects/settings/history'])
+        page.off('request', record)
+        await page.keyboard.press('Escape')
+        await picker.waitFor({ state: 'hidden' })
+      }
       const empty = await api(page, url, 'engine/save', { name: '空白草稿', draft: { nodes: [], edges: [] } })
       const viewer = await browser.newPage({ viewport: { width: 320, height: 844 } })
       const reader = await member(admin, viewer, url, 'observer', '只读成员')

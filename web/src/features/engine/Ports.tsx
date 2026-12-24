@@ -1,4 +1,6 @@
 import { Button, Checkbox, Input, InputNumber, Select } from 'antd'
+import { features } from '@features'
+import type { Context } from '../account/Workspace'
 import type { GraphInput, GraphNode, GraphPort, GraphValue, StepSpec } from '../../api/generated'
 import { Series } from '../../patterns/Series'
 import { channels, named, safePort, selected, specFor, valid } from './model'
@@ -24,8 +26,9 @@ function Value({ port: p, label, value, set }: { port: GraphPort; label: string;
 }
 
 export function Ports({ label, ports, set, entry }: {
-  label: string; ports: GraphPort[]; set: (values: GraphPort[]) => void; entry?: boolean
+  label: string; ports: GraphPort[]; set: (values: GraphPort[]) => void; entry?: Context
 }) {
+  const SettingBinding = features.find(v => v.id === 'engine')?.SettingBinding
   return <Series label={label} items={ports} limit={32} template={port} change={set}>
     {(p, change, i) => <>
       <label className={s.field}>标识<Input aria-label={label + i + '标识'} maxLength={64} value={p.name} onChange={e => change({ ...p, name: e.target.value })} /></label>
@@ -33,12 +36,15 @@ export function Ports({ label, ports, set, entry }: {
       {!safePort(p) && <span className={c.issue}>MATRESTRA_ 前缀为系统保留，敏感参数须使用凭据引用。</span>}
       <label className={s.field}>显示名<Input aria-label={label + i + '显示名'} maxLength={100} value={p.label} onChange={e => change({ ...p, label: e.target.value })} /></label>
       <label className={s.field}>类型<Select aria-label={label + i + '类型'} options={named(kinds)} value={p.kind}
-        onChange={kind => change({ ...p, kind, limit: kind === 'multi' ? 1 : undefined, options: undefined, default: undefined })} /></label>
+        disabled={!!p.setting} onChange={kind => change({ ...p, kind, limit: kind === 'multi' ? 1 : undefined, options: undefined, default: undefined })} /></label>
       {(p.kind === 'select' || p.kind === 'multi') && <label className={s.field}>备选项（按回车添加）<Select aria-label={label + i + '备选项'} mode="tags" maxCount={32} value={p.options ?? []} onChange={options => change({ ...p, options })} /></label>}
       {p.kind === 'multi' && <label className={s.field}>最多可选<InputNumber aria-label={label + i + '多选上限'} min={1} max={p.options?.length || 1}
         precision={0} value={p.limit} onChange={limit => change({ ...p, limit: limit ?? 1 })} /></label>}
       <Checkbox checked={p.required} onChange={e => change({ ...p, required: e.target.checked })}>必填</Checkbox>
-      {entry && <>
+      {entry && SettingBinding && ['text', 'number', 'boolean'].includes(p.kind) &&
+        <SettingBinding context={entry} port={p} change={change} />}
+      {entry && !SettingBinding && p.setting && <span>配置引用不可用，无法发布此参数。</span>}
+      {entry && !p.setting && <>
         <Checkbox checked={p.default != null} onChange={e => change({ ...p, default: e.target.checked ? first(p) : undefined })}>设置默认值</Checkbox>
         {p.default != null && <Value port={p} label={label + i + '默认值'} value={p.default} set={v => change({ ...p, default: v })} />}
         <label className={s.field}>可覆盖来源<Select aria-label={label + i + '覆盖来源'} mode="multiple" options={named(channels)}
@@ -85,6 +91,11 @@ export function Parameters({ ports, source, inputs, set }: {
   ports: GraphPort[]; source: string; inputs: GraphValue[]; set: (v: GraphValue[]) => void
 }) {
   return <>{ports.map(p => {
+    if (p.setting) return <div className={s.note} key={p.name}>
+      <strong>{p.label || p.name} · {kinds[p.kind]}</strong>
+      <div className={s.code}>固定配置 v{p.setting.version} · {p.setting.id}</div>
+      由执行人权限读取，不可覆盖。
+    </div>
     const value = inputs.find(v => v.name === p.name)
     const change = (v?: string) => set([...inputs.filter(i => i.name !== p.name), ...(v != null ? [{ name: p.name, value: v }] : [])])
     const allowed = !p.overrides?.length || p.overrides.includes(source)

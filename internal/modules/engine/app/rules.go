@@ -187,6 +187,9 @@ func (s *Service) validateRule(ctx context.Context, tx *sql.Tx, a access.Subject
 	if err := domain.ValidateBinding(plan, v); err != nil {
 		return empty, access.ErrInvalid
 	}
+	if _, err := s.settings(ctx, tx, a, plan.Draft, v.Entry); err != nil {
+		return empty, err
+	}
 	return plan, nil
 }
 
@@ -216,7 +219,7 @@ func (s *Service) Trial(ctx context.Context, v api.RuleSpec) (api.RuleTrial, err
 		}
 		p, err := s.validateRule(ctx, tx, a, v)
 		if err == nil {
-			_, err = domain.Entry(p, v.Entry, v.Source, domain.TrialInputs(v))
+			_, err = s.entryValues(ctx, tx, a, p, v.Entry, v.Source, domain.TrialInputs(v))
 		}
 		if err != nil {
 			out.Reason = rejection(err)

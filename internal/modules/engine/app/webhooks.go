@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/Yui100901/matrestra/internal/modules/engine/contract"
-	"github.com/Yui100901/matrestra/internal/modules/engine/domain"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
@@ -24,10 +23,8 @@ func (s *Service) CheckWebhook(ctx context.Context, tx *sql.Tx, a access.Subject
 	if err != nil {
 		return err
 	}
-	if _, err = domain.Entry(p, r.Spec.Entry, "WEBHOOK", append(slices.Clone(r.Spec.Inputs), signal.Inputs...)); err != nil {
-		return access.ErrInvalid
-	}
-	return nil
+	_, err = s.entryValues(ctx, tx, a, p, r.Spec.Entry, "WEBHOOK", append(slices.Clone(r.Spec.Inputs), signal.Inputs...))
+	return err
 }
 func (s *Service) RunStatus(ctx context.Context, tx *sql.Tx, a access.Subject, id string) (string, error) {
 	var graph, status string

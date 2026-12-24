@@ -82,7 +82,7 @@ func (s *Service) prepare(ctx context.Context, tx *sql.Tx, j work.Job, p *pendin
 		}
 		return err
 	}
-	if err := s.guardRule(ctx, tx, x); err != nil {
+	if err := s.guardRule(ctx, tx, x, plan.Plan); err != nil {
 		if rejection(err) != "" {
 			return s.stop(ctx, tx, &x, "rule_revoked")
 		}
@@ -216,7 +216,7 @@ func (s *Service) step(ctx context.Context, j work.Job) (work.Command, error) {
 			}
 			return err
 		}
-		if err := s.guardRule(ctx, tx, x); err != nil {
+		if err := s.guardRule(ctx, tx, x, plan.Plan); err != nil {
 			if rejection(err) != "" {
 				return s.stop(ctx, tx, &x, "rule_revoked")
 			}

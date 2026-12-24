@@ -63,9 +63,7 @@ func (s *Service) Start(ctx context.Context, in api.StartGraph) (api.GraphRun, e
 			err = access.ErrConflict
 		}
 		if err == nil {
-			if _, e := domain.Entry(plan, in.Entry, "MANUAL", in.Inputs); e != nil {
-				err = access.ErrInvalid
-			}
+			_, err = s.entryValues(ctx, tx, a, plan, in.Entry, "MANUAL", in.Inputs)
 		}
 		if err != nil {
 			l.Reason = rejection(err)
@@ -118,9 +116,9 @@ func (s *Service) launch(ctx context.Context, tx *sql.Tx, a access.Subject, in a
 	if invocation == "" && in.Version != latest {
 		return empty, access.ErrConflict
 	}
-	inputs, err := domain.Entry(p.Plan, in.Entry, source, in.Inputs)
+	inputs, err := s.entryValues(ctx, tx, a, p.Plan, in.Entry, source, in.Inputs)
 	if err != nil {
-		return empty, access.ErrInvalid
+		return empty, err
 	}
 	digest := domain.ValueDigest(inputs)
 	var previous string
@@ -255,12 +253,15 @@ func (s *Service) Progress(ctx context.Context, ref api.RunRef) (api.RunDetail, 
 		if err := s.Demand(ctx, tx, "engine.read", contract.Scope(x.GraphID)); err != nil {
 			return err
 		}
-		out = api.RunDetail{Run: x.GraphRun, Steps: x.State.Steps, Attempts: []api.StepAttempt{}}
 		// Do not return original entry inputs or intermediate provider data.
 		p, err := s.version(ctx, tx, a.Space, api.GraphRef{ID: x.GraphID, Version: x.Version})
 		if err != nil {
 			return err
 		}
+		if _, err := s.settings(ctx, tx, a, p.Plan.Draft, x.Entry); err != nil {
+			return err
+		}
+		out = api.RunDetail{Run: x.GraphRun, Steps: x.State.Steps, Attempts: []api.StepAttempt{}}
 		for i, st := range out.Steps {
 			if !slices.ContainsFunc(p.Plan.Draft.Nodes, func(n api.GraphNode) bool { return n.ID == st.Node && n.Type == "engine.end" }) {
 				out.Steps[i].Outputs = []api.GraphValue{}

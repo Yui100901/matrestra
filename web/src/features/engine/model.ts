@@ -132,6 +132,7 @@ export function valid(p: GraphPort, value: string) {
 export function acceptable(ports: GraphPort[], values: GraphValue[], source: string) {
   return ports.every(p => {
     const supplied = values.find(v => v.name === p.name)
+    if (p.setting) return !supplied
     if (!supplied) return !p.required || p.default != null
     return valid(p, supplied.value) && (!p.overrides?.length || p.overrides.includes(source))
   })

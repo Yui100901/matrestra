@@ -1,5 +1,5 @@
 import { features as projects } from './projects'
-import { engine } from './engine'
+import { engine } from './engine-projects'
 import { scenes } from './scenes'
 import type { Entry } from './core'
 

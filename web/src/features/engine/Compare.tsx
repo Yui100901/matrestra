@@ -14,7 +14,11 @@ export default function Compare({ before, draft }: { before?: GraphDraft; draft:
   return <div className={s.stack}>
     <strong>{draft.nodes.length} 个节点 · {draft.edges.length} 条连线</strong>
     {draft.nodes.filter(n => n.type === 'engine.start').map(n =>
-      <div className={s.note} key={n.id}>入口 {n.id}　{n.sources?.map(v => channels[v] ?? v).join('、') || '暂停'}</div>)}
+      <div className={s.note} key={n.id}>入口 {n.id}　{n.sources?.map(v => channels[v] ?? v).join('、') || '暂停'}
+        {n.parameters?.map(p => p.setting && <div key={p.name} className={s.code}>
+          {p.name} 固定配置 v{p.setting.version} · {p.setting.id}
+        </div>)}
+      </div>)}
     {changed.map(n => <details key={n.id}>
       <summary>{previous.has(n.id) ? '修改' : '新增'}　{n.id} · {n.type}</summary>
       {previous.has(n.id) && <>原配置{node(previous.get(n.id)!)}</>}

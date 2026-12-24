@@ -162,7 +162,7 @@ func (s *Service) settingUsers(ctx context.Context, tx *sql.Tx, a access.Subject
 		}
 		out = append(out, extra...)
 	}
-	slices.SortFunc(out, func(a, b api.SettingUse) int { return strings.Compare(a.ID, b.ID) })
+	slices.SortStableFunc(out, func(a, b api.SettingUse) int { return strings.Compare(a.ID, b.ID) })
 	return out, nil
 }
 

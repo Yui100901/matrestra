@@ -40,7 +40,7 @@ func signature(d api.GraphDraft) ([]string, bool) {
 		roles[r] = true
 		parts = append(parts, fmt.Sprintf("node %s %d", r, n.Version))
 		for _, p := range n.Parameters {
-			if p.Default != nil || len(p.Options) > 0 || len(p.Overrides) > 0 || p.Limit != 0 {
+			if p.Default != nil || p.Setting != nil || len(p.Options) > 0 || len(p.Overrides) > 0 || p.Limit != 0 {
 				return nil, false
 			}
 			parts = append(parts, fmt.Sprintf("port %s %s %s %t", r, p.Name, p.Kind, p.Required))
