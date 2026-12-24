@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Alert, Button, Input, Tag } from 'antd'
-import type { AssistantAsk, AssistantSession, AssistantTurn } from '../../api/generated'
+import { Alert, Button, Checkbox, Input, Tag } from 'antd'
+import type { AssistantAsk, AssistantCitation, AssistantContext, AssistantSession, AssistantSource, AssistantTurn } from '../../api/generated'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import { Panel } from '../../ui'
@@ -12,9 +12,20 @@ const attempts: Record<string, string> = {
   denied: '访问被拒绝', stopped: '已停止', invalid: '响应无效', interrupted: '已中断',
 }
 const states: Record<string, string> = {
-  answered: '已回答', running: '问答进行中，请稍后刷新会话', interrupted: '本轮已中断，未采纳答复',
+  restricted: '来源已变化或失去权限，历史内容已隐藏', answered: '已回答', running: '问答进行中，请稍后刷新会话', interrupted: '本轮已中断，未采纳答复',
   timeout: '本轮预算已用完', exhausted: '所有候选模型均不可用', model_denied: '模型拒绝访问，请核对授权',
   model_invalid: '模型响应无效，已停止切换', unconfigured: '请先配置并启用模型',
+}
+
+const names: Record<string, string> = { project: '项目', node: '设备', run: '运行', log: '日志源' }
+
+function Citations({ entries }: { entries: AssistantCitation[] }) {
+  return entries.map(c => <div className={s.row} key={c.number}>
+    <div className={s.grow}>
+      <strong>[{c.number}] {names[c.source.kind]}</strong> · <span className={s.code}>{c.source.id}</span>
+      <div>{c.state === 'ready' ? c.summary : '该来源未安装、未启用或不支持本地摘要，无法作为诊断依据。'}</div>
+    </div>
+  </div>)
 }
 
 function Turn({ turn }: { turn: AssistantTurn }) {
@@ -22,6 +33,7 @@ function Turn({ turn }: { turn: AssistantTurn }) {
     <strong>第 {turn.revision} 轮 · {states[turn.state] ?? '适配器不可用，请检查配置'}</strong>
     <p>{turn.question}</p>
     {turn.text && <pre className={s.wrap}>{turn.text}</pre>}
+    <Citations entries={turn.citations} />
     {turn.attempts.map(a => <Tag key={a.id}>{a.id} · {attempts[a.state]} · {a.durationMs} 毫秒</Tag>)}
   </article>
 }
@@ -32,6 +44,13 @@ const requestId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b
 export default function Conversation({ client, account }: Context) {
   const [session, setSession] = useState(empty)
   const [question, edit] = useState('')
+  const [diagnose, setDiagnose] = useState(false)
+  const [ids, setIds] = useState<Record<string, string>>({})
+  const [preview, setPreview] = useState<AssistantContext>()
+  const sources: AssistantSource[] = Object.keys(names).flatMap(kind => {
+    const id = ids[kind]?.trim()
+    return id ? [{ kind, id }] : []
+  })
   const [pending, remember] = useState<AssistantAsk>()
   const [notice, report] = useState('')
   const { busy, error, run, clear } = useAction()
@@ -48,13 +67,15 @@ export default function Conversation({ client, account }: Context) {
   async function send() {
     report('')
     const input = pending ?? {
-      mode: 'chat', question, sessionId: session.id, revision: session.revision, requestId: requestId(),
+      mode: diagnose ? 'diagnosis' : 'chat', sources: diagnose ? sources : [],
+      contextRevision: diagnose ? preview?.revision ?? '' : '', question, sessionId: session.id, revision: session.revision, requestId: requestId(),
     }
     remember(input)
     const turn = await client.call('assistantAsk', input)
     remember(undefined)
     if (!turn.id) { report(states[turn.state] ?? '未获取答复'); return }
     edit('')
+    setPreview(undefined)
     await read(turn.sessionId)
   }
   return <Panel title="只读问答" extra={manual && <Button href="/console/engine">打开手工工作台</Button>}>
@@ -71,7 +92,27 @@ export default function Conversation({ client, account }: Context) {
       <div role="log" className={s.stack} aria-label="会话记录">
         {session.turns.map(turn => <Turn key={turn.id} turn={turn} />)}
       </div>
-      <div className={s.muted}>每次仅发送本轮问题，不发送历史。请勿输入凭据、敏感日志或个人信息。模型建议需要人工核对。</div>
+      <Checkbox checked={diagnose} disabled={busy} onChange={e => {
+        setDiagnose(e.target.checked); setPreview(undefined); remember(undefined); clear(); report('')
+      }}>引用授权摘要进行诊断</Checkbox>
+      {diagnose && <>
+        <div className={s.muted}>从相应工作台复制标识。每类可选一条。预览只在本地读取，不会调用模型。</div>
+        <div className={s.fields}>
+          {Object.entries(names).map(([kind, name]) => <label className={s.field} key={kind}>{name}标识
+            <Input aria-label={name + '标识'} value={ids[kind] ?? ''} maxLength={80} disabled={busy}
+              onChange={e => { setIds({ ...ids, [kind]: e.target.value }); setPreview(undefined); remember(undefined); clear() }} />
+          </label>)}
+        </div>
+        <div><Button disabled={busy || !sources.length} onClick={() => void run(async () => {
+          setPreview(undefined)
+          remember(undefined)
+          setPreview(await client.call('assistantContext', { sources }))
+        })}>预览诊断依据</Button></div>
+        {preview && <div className={s.note}><Citations entries={preview.citations} />
+          <div className={s.muted}>{preview.revision ? '仅发送上列编号、类型和摘要，不含对象标识。' : '移除不可用的来源后请重新预览。'}</div>
+        </div>}
+      </>}
+      <div className={s.muted}>仅发送本轮问题和已预览的摘要，不发送历史。请勿输入凭据、敏感日志或个人信息。模型建议需要人工核对。</div>
       {!canUse ? <Alert type="info" showIcon title="提问需要凭据使用权和本人获准的模型连接。" /> :
         <label className={s.field}>本轮问题
           <Input.TextArea aria-label="本轮问题" rows={3} maxLength={2048} disabled={busy}
@@ -81,7 +122,7 @@ export default function Conversation({ client, account }: Context) {
       {error && <Alert type="error" showIcon title={error} description="可读取会话核对结果。如未发出，请检查问题是否含敏感字段、模型连接或权限是否已变更。" />}
       {notice && <Alert type="info" showIcon title={notice} />}
       {canUse && <div className={s.actions}>
-        <Button type="primary" loading={busy} disabled={!question.trim() || running} onClick={() => void run(send)}>
+        <Button type="primary" loading={busy} disabled={!question.trim() || running || (diagnose && !preview?.revision)} onClick={() => void run(send)}>
           {pending ? '核对原请求' : '发送问题'}
         </Button>
         {question && <Button disabled={busy} onClick={() => { edit(''); remember(undefined); clear(); report('') }}>清空问题</Button>}

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { copyFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { launch, recordBuild, withHost } from './runtime.mjs'
-import { api, assign, bootstrap, button, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
+import { api, assign, bootstrap, button, check as checkbox, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
 
 const installed = resolve(process.env.MATRESTRA_TEST_AGENT || '../agent/dist/worker.js')
 const models = ['east', 'west'].map(id => ({
@@ -22,6 +22,7 @@ try {
       page.on('pageerror', error => errors.push(error.name))
       await bootstrap(admin, url, code)
       await enable(admin, url, 'vault', 'engine')
+      if (tag === 'complete') await enable(admin, url, 'catalog', 'nodes')
       const user = await member(admin, page, url, 'operator', '操作员')
       await api(page, url, 'ai/status', undefined, 403)
       await enable(admin, url, 'ai')
@@ -50,6 +51,13 @@ try {
       await check('适配器可用')
       await text(page, '提问需要凭据使用权和本人获准的模型连接。').waitFor()
       assert.equal(await button(page, '发送问题').count(), 0)
+      await checkbox(page, '引用授权摘要进行诊断').check()
+      await field(page, '设备标识').fill('foreign0000000000000')
+      await button(page, '预览诊断依据').click()
+      if (tag === 'ai') await text(page, '移除不可用的来源后请重新预览。').waitFor()
+      else await page.getByText('当前账号无权执行此操作', { exact: false }).waitFor()
+      await noOverflow(page)
+      await checkbox(page, '引用授权摘要进行诊断').uncheck()
       await button(page, '调整顺序').click()
       await button(page, '选用 east').click()
       await button(page, '选用 west').click()
