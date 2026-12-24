@@ -4,7 +4,7 @@
 
 ## 启动与结束
 
-需要项目 `go.mod` 指定的 Go、Node.js 24.13 或更新的 24.x、支持 Ed25519 的 OpenSSL，以及已安装的 Chrome 或 Chromium。Windows 也查找常用 Edge 安装位置。找不到浏览器时把 `CHROME` 指向本机浏览器程序。在仓库根目录执行以下命令。
+需要项目 `go.mod` 指定的 Go、Node.js 24.13 或更新的 24.x、支持 Ed25519 的 OpenSSL，以及已安装的 Chrome 或 Chromium。Windows 会查找常用 Edge 安装位置。如果命令行找不到 OpenSSL，还会检查 Git for Windows 的默认安装位置。找不到浏览器时把 `CHROME` 指向本机浏览器程序。在仓库根目录执行以下命令。
 
 ```shell
 cd web
