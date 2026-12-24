@@ -24,6 +24,15 @@ func TestEveryPossibleWriterMustBeKnown(t *testing.T) {
 		}
 	}
 	check(idle, mount, true)
+	before := inventory{all: []container{{ID: "source", State: idle}}}
+	if !stableExits(before, before)["source"] {
+		t.Fatal("late notification")
+	}
+	other := idle
+	other.FinishedAt = "2026-01-01T00:00:02Z"
+	if stableExits(before, inventory{all: []container{{ID: "source", State: other}}})["source"] {
+		t.Fatal("different exit")
+	}
 	running := idle
 	running.Running = new(true)
 	running.Status = "running"
@@ -42,6 +51,8 @@ func TestEveryPossibleWriterMustBeKnown(t *testing.T) {
 
 func TestActivityBetweenSnapshots(t *testing.T) {
 	for _, events := range []string{
+		`{"Type":"container","Action":"die","Actor":{"ID":"different"}}`,
+		`{"Type":"container","Action":"start","Actor":{"ID":"source"}}`,
 		`{"Type":"container","Action":"start"}{"Type":"container","Action":"die"}`,
 		`{"Type":"volume","Action":"destroy"}`,
 		strings.Repeat(`{"Type":"volume","Action":"mount"}`, 256), `{}`, `{`,
@@ -57,7 +68,7 @@ func TestActivityBetweenSnapshots(t *testing.T) {
 			r.URL.Host = server.Listener.Addr().String()
 			return http.DefaultTransport.RoundTrip(r)
 		})}}
-		if client.quiet(context.Background(), time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)) == nil {
+		if client.quiet(context.Background(), time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), map[string]bool{"source": true}) == nil {
 			t.Fatal("missing or unsafe activity")
 		}
 		server.Close()

@@ -199,9 +199,28 @@ func (c *Client) clock(ctx context.Context) (time.Time, error) {
 	return t, nil
 }
 
+// Engine 28 may publish a die notification after stop returned. It is
+// attributable only if both complete inventories agree on the exact
+// stopped instance, including its start and finish time.
+func stableExits(before, after inventory) map[string]bool {
+	exited := map[string]state{}
+	for _, x := range before.all {
+		if x.State.Status == "exited" && x.State.known() {
+			exited[x.ID] = x.State
+		}
+	}
+	stable := map[string]bool{}
+	for _, x := range after.all {
+		if old, ok := exited[x.ID]; ok && x.State.Status == "exited" && x.State.known() && old.StartedAt == x.State.StartedAt && old.FinishedAt == x.State.FinishedAt {
+			stable[x.ID] = true
+		}
+	}
+	return stable
+}
+
 // A transient writer could start and exit between two identical snapshots.
 // Use daemon time and fail closed if the event ring could have wrapped.
-func (c *Client) quiet(ctx context.Context, begin time.Time) error {
+func (c *Client) quiet(ctx context.Context, begin time.Time, exited map[string]bool) error {
 	end, err := c.clock(ctx)
 	if err != nil || !end.After(begin) {
 		return ErrUnsafe
@@ -216,13 +235,19 @@ func (c *Client) quiet(ctx context.Context, begin time.Time) error {
 		if i >= 256 {
 			return ErrUnsafe
 		}
-		var e struct{ Type, Action string }
+		var e struct {
+			Type, Action string
+			Actor        struct{ ID string }
+		}
 		err := dec.Decode(&e)
 		if err == io.EOF {
 			return nil
 		}
 		if err != nil || e.Type == "" || e.Action == "" {
 			return ErrUnsafe
+		}
+		if e.Type == "container" && e.Action == "die" && exited[e.Actor.ID] {
+			continue
 		}
 		if e.Type == "container" && slices.Contains([]string{"start", "unpause", "restart", "die", "kill"}, e.Action) ||
 			e.Type == "volume" && slices.Contains([]string{"create", "destroy"}, e.Action) {
@@ -290,14 +315,18 @@ func (c *Client) Capture(ctx context.Context, expected Preview) (domain.Bundle, 
 		}
 		out.Volumes = append(out.Volumes, domain.Volume{Mount: m, Tree: tree, Digest: tree.Digest()})
 	}
-	after, err := c.Preview(ctx, now.ID)
+	final, err := c.scan(ctx)
+	if err != nil {
+		return domain.Bundle{}, err
+	}
+	after, _, err := final.preview(now.ID, c.host.Platform)
 	if err != nil {
 		return domain.Bundle{}, fmt.Errorf("final inventory: %w", err)
 	}
 	if !reflect.DeepEqual(stopped, after) {
 		return domain.Bundle{}, fmt.Errorf("%w: source changed during copy", ErrUnsafe)
 	}
-	if err = c.quiet(ctx, begin); err != nil {
+	if err = c.quiet(ctx, begin, stableExits(v, final)); err != nil {
 		return domain.Bundle{}, fmt.Errorf("event history: %w", err)
 	}
 	if err = out.Validate(); err != nil {
