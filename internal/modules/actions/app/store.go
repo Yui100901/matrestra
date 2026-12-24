@@ -93,7 +93,7 @@ func (s *Service) Apply(ctx context.Context, in api.ApplyAction) (api.DeviceActi
 		} else if in.Token != "" {
 			return access.ErrInvalid
 		}
-		out, err = s.enqueue(ctx, tx, p, contract.Origin{Source: "manual"}, in.PreviewID)
+		out, err = s.enqueue(ctx, tx, p, contract.Origin{Source: "manual"}, in.PreviewID, rand.Text())
 		if err != nil {
 			return public(err)
 		}
@@ -109,31 +109,35 @@ func (s *Service) Apply(ctx context.Context, in api.ApplyAction) (api.DeviceActi
 // Submit is reserved for trusted parent services. Each parent owns its
 // idempotency record and checks additional policy inside this transaction.
 func (s *Service) Submit(ctx context.Context, tx *sql.Tx, p contract.Plan, origin contract.Origin, key string) (api.DeviceAction, error) {
-	if origin.Source == "" || origin.Source == "manual" || origin.Parent == "" || key == "" || s.CheckOrigin == nil {
+	return s.SubmitReserved(ctx, tx, p, origin, key, rand.Text())
+}
+
+// SubmitReserved accepts an internal operation ID frozen by a parent service.
+// The parent must verify that exact ID against its own record in CheckOrigin.
+func (s *Service) SubmitReserved(ctx context.Context, tx *sql.Tx, p contract.Plan, origin contract.Origin, key, id string) (api.DeviceAction, error) {
+	if origin.Source == "" || origin.Source == "manual" || origin.Parent == "" || key == "" || id == "" || s.CheckOrigin == nil {
 		return api.DeviceAction{}, access.ErrDenied
 	}
 	if err := s.recheck(ctx, tx, p); err != nil {
 		return api.DeviceAction{}, public(err)
 	}
-	return s.enqueue(ctx, tx, p, origin, key)
+	return s.enqueue(ctx, tx, p, origin, key, id)
 }
 
-func (s *Service) enqueue(ctx context.Context, tx *sql.Tx, p contract.Plan, origin contract.Origin, key string) (api.DeviceAction, error) {
+func (s *Service) enqueue(ctx context.Context, tx *sql.Tx, p contract.Plan, origin contract.Origin, key, id string) (api.DeviceAction, error) {
 	var out api.DeviceAction
 	a, in := p.Actor, p.View.Intent
-	id := rand.Text()
 	dispatch := contract.Dispatch{Plan: p, OperationID: id, Origin: origin}
 	if origin.Source != "manual" {
 		if err := s.CheckOrigin(ctx, tx, dispatch); err != nil {
 			return out, err
 		}
 	}
-	var busy bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM action_targets WHERE space_id=? AND node_id=? AND
- (state IN ('queued','sent','received') OR (state='unknown' AND finding='')))`, a.Space, in.NodeID).Scan(&busy); err != nil {
+	free, err := s.Available(ctx, tx, a.Space, in.NodeID)
+	if err != nil {
 		return out, err
 	}
-	if busy {
+	if !free {
 		return out, access.ErrConflict
 	}
 	raw, err := json.Marshal(p)

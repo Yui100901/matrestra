@@ -1613,6 +1613,7 @@ export interface FieldSpec {
   access?: string;
 }
 export interface ActionSpec {
+  retrySafe?: boolean;
   confirm?: string;
   key: string;
   risk: string;
