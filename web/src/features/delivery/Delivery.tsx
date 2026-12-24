@@ -7,6 +7,7 @@ import type { Context } from '../account/Workspace'
 import Artifacts from './Artifacts'
 import Deployments from './Deployments'
 import Builds from './Builds'
+import Releases from './Releases'
 import Wizard from './Wizard'
 import Hooks from './Hooks'
 import Repositories from './Repositories'
@@ -54,6 +55,8 @@ export default function Delivery(props: Context) {
       { key: 'wizard', label: '项目向导', children: <Wizard {...props} project={project} /> },
       ...(props.account.scoped.includes('delivery.artifacts') ? [{ key: 'artifacts', label: '产物台账', children: <Artifacts client={client} project={project} /> }] : []),
       ...(props.account.scoped.includes('delivery.artifacts') ? [{ key: 'deploy', label: '跨机部署', children: <Deployments client={client} project={project} /> }] : []),
+      ...(props.account.scoped.some(p => ['delivery.request', 'delivery.execute', 'delivery.approve'].includes(p)) ?
+        [{ key: 'releases', label: '生产审批', children: <Releases client={client} project={project} /> }] : []),
       { key: 'hooks', label: '变更触发', children: <Hooks client={client} project={project} /> },
     ]} />}
   </div>
