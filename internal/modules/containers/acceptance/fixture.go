@@ -8,18 +8,19 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
 	"os/exec"
-
 	"runtime"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/Yui100901/matrestra/internal/modules/containers/engine"
+	"github.com/Yui100901/matrestra/internal/modules/containers/registry"
+	"golang.org/x/crypto/bcrypt"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -154,36 +155,86 @@ func forward(ch ssh.NewChannel) {
 	_, _ = io.Copy(src, dst)
 }
 
-func connect(t *testing.T) *engine.Client {
+func name() string { return "matrestra-" + strings.ToLower(rand.Text()) }
+
+const distribution = "registry:3@sha256:b16f50434f3fc0f545c4b340b166b0d80f229c027859729bff1407396d006586"
+
+func private(t *testing.T, users []string, passwords [][]byte) registry.Server {
+	dir := t.TempDir()
+	run(t, "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=loopback",
+		"-addext", "subjectAltName=IP:127.0.0.1", "-keyout", dir+"/tls.key", "-out", dir+"/tls.crt")
+	var ht bytes.Buffer
+	for i, u := range users {
+		hash, err := bcrypt.GenerateFromPassword(passwords[i], bcrypt.MinCost)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(&ht, "%s:%s\n", u, hash)
+	}
+	write(t, dir+"/htpasswd", ht.Bytes())
+	ref := distribution
+	if os.Getenv("MATRESTRA_TEST_REGISTRY_LOCAL") == "1" {
+		ref = docker(t, "image", "inspect", "--format", "{{.Id}}", distribution)
+	}
+	id := docker(t, "create", "--name", name(), "--cap-drop=ALL", "--security-opt=no-new-privileges:true", "-p", "127.0.0.1::5000",
+		"-e", "REGISTRY_HTTP_TLS_CERTIFICATE=/tls.crt", "-e", "REGISTRY_HTTP_TLS_KEY=/tls.key",
+		"-e", "REGISTRY_AUTH=htpasswd", "-e", "REGISTRY_AUTH_HTPASSWD_REALM=lab", "-e", "REGISTRY_AUTH_HTPASSWD_PATH=/htpasswd", ref)
+	t.Cleanup(func() { docker(t, "rm", "-f", "-v", id) })
+	for _, f := range []string{"tls.key", "tls.crt", "htpasswd"} {
+		// Rootless daemons may translate the copied file owner. The private
+		// parent remains 0700, only this disposable fixture reads these files.
+		if err := os.Chmod(dir+"/"+f, 0444); err != nil {
+			t.Fatal(err)
+		}
+		docker(t, "cp", dir+"/"+f, id+":/"+f)
+	}
+	docker(t, "start", id)
+	host := docker(t, "port", id, "5000/tcp")
+	if !strings.HasPrefix(host, "127.0.0.1:") {
+		t.Fatal("non-local registry")
+	}
+	return registry.Server{Host: host, Repository: "lab/image", CA: file(t, dir+"/tls.crt")}
+}
+
+// GraphFixture exposes only test inputs to the host acceptance test. No
+// executable, registry key, credential or daemon comes from user settings.
+type GraphFixture struct {
+	Client               *ssh.Client
+	Socket, Engine, Name string
+	Server               registry.Server
+	CAFile, Password     string
+	Probe                []byte
+	Images               []string
+}
+
+func Graph(t *testing.T) *GraphFixture {
 	t.Helper()
 	requireLab(t)
-	sshClient := sshSocket(t)
-	host := engine.Identity{ID: docker(t, "info", "--format", "{{.ID}}"), Platform: "linux/" + runtime.GOARCH}
-	client, err := engine.Open(t.Context(), socket, sshClient.DialContext, host, func(context.Context) error { return nil })
-	if err != nil {
-		t.Fatal(err)
+	if runtime.GOARCH != "amd64" {
+		t.Skip("the host graph fixture uses a Linux amd64 artifact")
 	}
-	t.Cleanup(client.Close)
-	t.Log("Docker", docker(t, "version", "--format", "{{.Server.Version}}"), host.Platform, "via restricted SSH")
-	return client
-}
-
-func build(t *testing.T, c *engine.Client, data []byte, sha string) string {
-	t.Helper()
-	before := strings.Fields(docker(t, "image", "ls", "--all", "--no-trunc", "--quiet"))
-	id, err := c.Build(t.Context(), data, sha, c.Identity().Platform)
-	if err != nil {
-		t.Fatal(err)
+	path := t.TempDir() + "/probe"
+	cmd := exec.CommandContext(t.Context(), "go", "build", "-trimpath", "-ldflags=-s -w -buildid="+rand.Text(), "-o", path, "../modules/containers/acceptance/testdata/probe")
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if err := cmd.Run(); err != nil {
+		t.Fatal("compile isolated probe", err)
 	}
-	if !slices.Contains(before, id) {
-		t.Cleanup(func() {
-			images := strings.Fields(docker(t, "image", "ls", "--all", "--no-trunc", "--quiet"))
-			if slices.Contains(images, id) {
+	f := &GraphFixture{Client: sshSocket(t), Socket: socket, Engine: docker(t, "info", "--format", "{{.ID}}"), Name: name(), Password: rand.Text(), Probe: file(t, path)}
+	f.Server = private(t, []string{"publisher"}, [][]byte{[]byte(f.Password)})
+	f.Server.Username = "publisher"
+	f.CAFile = t.TempDir() + "/trust.crt"
+	write(t, f.CAFile, f.Server.CA)
+	list := func() []string { return strings.Fields(docker(t, "image", "ls", "--all", "--no-trunc", "--quiet")) }
+	before := list()
+	t.Cleanup(func() {
+		for _, id := range strings.Fields(docker(t, "ps", "-aq", "--no-trunc", "--filter", "name=^/"+f.Name+"$")) {
+			docker(t, "rm", "-f", id)
+		}
+		for _, id := range f.Images {
+			if !slices.Contains(before, id) && slices.Contains(list(), id) {
 				docker(t, "image", "rm", id)
 			}
-		})
-	}
-	return id
+		}
+	})
+	return f
 }
-
-func name() string { return "matrestra-" + strings.ToLower(rand.Text()) }

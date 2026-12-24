@@ -1,0 +1,111 @@
+package host
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"slices"
+	"testing"
+
+	"golang.org/x/crypto/ssh"
+
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/containers/acceptance"
+	control "github.com/Yui100901/matrestra/internal/modules/containers/app"
+	"github.com/Yui100901/matrestra/internal/modules/containers/domain"
+	remote "github.com/Yui100901/matrestra/internal/modules/ssh/contract"
+	"github.com/Yui100901/matrestra/internal/platform/access"
+)
+
+// With explicit lab opt-in, exercise the six installed handlers in one
+// published graph. Only provisioning of the SSH identity and file original
+// is synthetic. Network traffic uses the restricted socket and TLS registry.
+func TestContainerGraphOnEngine(t *testing.T) {
+	f := acceptance.Graph(t)
+	h := newContainerLab(t, "test")
+	h.executable(t, f.Probe)
+	_, owner, _ := h.operator(t, "registryadmin", "vault.manage")
+	change := func(v api.VaultChange, value string) api.Credential {
+		t.Helper()
+		ticket, err := h.secrets.Review(owner, api.VaultReview{Change: v, Proof: operatorProof(), Value: value})
+		if err != nil {
+			t.Fatal(v.Action, err)
+		}
+		c, err := h.secrets.Apply(owner, api.VaultApply{Change: v, Token: ticket.Token, Value: value})
+		if err != nil {
+			t.Fatal(v.Action, err)
+		}
+		return c
+	}
+	c := change(api.VaultChange{Action: "create", Name: "registry", Purpose: "delivery"}, f.Password)
+	c = change(api.VaultChange{Action: "attach", ID: c.ID, Revision: c.Revision, Kind: "connection", Target: "registry.lab", MemberID: h.user.ID}, "")
+	p := h.service.Policies[0]
+	p.Engine, p.Socket = f.Engine, f.Socket
+	p.Registry = &control.Registry{ID: "lab", Host: f.Server.Host, Repository: f.Server.Repository, Username: f.Server.Username, CAFile: f.CAFile, Credential: c.ID, Version: c.Version}
+	raw, err := json.Marshal([]control.Policy{p})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := control.Policies(string(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	connect := func(ctx context.Context, a access.Subject, machine remote.Target, guard control.Guard, use func(*ssh.Client) error) error {
+		if a.Space != h.space || machine.Binding.Trusted.Fingerprint != p.Fingerprint || h.db.Write(ctx, guard) != nil {
+			return access.ErrDenied
+		}
+		return use(f.Client)
+	}
+	live, err := control.New(h.roleLab.runtime(), h.keyFor(t, control.KeyPurpose), list, connect)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.service.Policies, h.service.Connect = live.Policies, live.Connect
+	from := func(name, step string) api.GraphInput { return api.GraphInput{Name: name, From: step, Port: name} }
+	run := h.runContainers(t,
+		containerNode(h.source, "build", literalInput("artifact", h.file.ID)),
+		containerNode(h.source, "export", from("image", "build")),
+		containerNode(h.source, "import", from("package", "export")),
+		containerNode(h.source, "push", from("image", "import"), literalInput("tag", "candidate")),
+		containerNode(h.source, "pull", from("manifest", "push")),
+		containerNode(h.source, "deploy", from("image", "pull"), literalInput("name", f.Name)))
+	page, err := h.service.List(h.actor, api.ContainerQuery{ProjectID: h.source.ProjectID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	results := map[string]api.ContainerOperation{}
+	for _, o := range page.Items {
+		if domain.Digest(o.Image) && !slices.Contains(f.Images, o.Image) {
+			f.Images = append(f.Images, o.Image)
+		}
+		if o.State != "success" || o.RunID != run.Run.ID {
+			t.Errorf("unexpected %s result %s", o.Kind, o.State)
+		}
+		results[o.Kind] = o
+	}
+	if run.Run.Status != "success" || len(results) != 6 {
+		t.Fatal("graph", run.Run.Status, len(results))
+	}
+	if !domain.Digest(results["build"].Image) || results["deploy"].Health != "healthy" ||
+		results["deploy"].Image != results["pull"].Image || results["push"].Manifest != results["pull"].Manifest ||
+		results["export"].PackageID != results["import"].PackageID {
+		t.Fatal("image or package binding")
+	}
+	query := api.RegistryQuery{Target: h.source, Tag: "candidate"}
+	pin, err := h.service.Resolve(h.actor, query)
+	if err != nil || pin.Digest != results["push"].Manifest || pin.Platform != p.Platform {
+		t.Fatal("registry pin", err)
+	}
+	report, err := json.Marshal([]any{page, run, pin})
+	if err != nil || bytes.Contains(report, []byte(f.Password)) || bytes.Contains(report, []byte(base64.StdEncoding.EncodeToString([]byte(f.Server.Username+":"+f.Password)))) {
+		t.Fatal("unexpected credential disclosure")
+	}
+	change(api.VaultChange{Action: "rotate", ID: c.ID, Revision: c.Revision}, rand.Text())
+	if _, err := h.service.Resolve(h.actor, query); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("rotated credential still in use")
+	}
+	t.Log("six graph steps, vault, private TLS registry, healthy deployment and rotation verified")
+}

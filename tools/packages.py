@@ -23,6 +23,8 @@ def check(package, tag, expected, archive=None):
     linked = subprocess.check_output(["go", "list", *flags, "-deps", "./cmd/matrestra"],
                                      env=env, text=True).splitlines()
     # A binary that omits the bundle must also omit its adapters and graph handlers.
+    if any("/internal/modules/containers/acceptance" in dep for dep in linked):
+        raise RuntimeError(f"{package}: linked the disposable Docker test fixture")
     contains_engine = any("/internal/modules/containers/" in dep or
                           dep.endswith("/internal/host/containersteps") for dep in linked)
     if contains_engine != ("containers" in expected):

@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-
 	"strings"
 	"testing"
 	"time"
@@ -48,7 +47,7 @@ func (f *dockerFixture) Deploy(_ context.Context, t docker.Target, lookup bool) 
 	return docker.Receipt{Image: t.Digest, Container: strings.Repeat("a", 64), Health: "healthy"}, nil
 }
 
-func (h *containerLab) executable(t *testing.T) {
+func (h *containerLab) executable(t *testing.T, data []byte) {
 	t.Helper()
 	err := h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
 		var meta, content []byte
@@ -61,9 +60,11 @@ func (h *containerLab) executable(t *testing.T) {
 			return access.ErrInvalid
 		}
 		v.Executable, c.Files[0].Executable = true, true
+		v.Digest, v.Bytes = strings.TrimPrefix(domain.Sum(data), "sha256:"), int64(len(data))
+		c.Digest, c.Files[0].Data = v.Digest, data
 		meta, _ = json.Marshal(v)
 		content, _ = json.Marshal(c)
-		_, err := tx.ExecContext(ctx, "UPDATE delivery_artifacts SET metadata=?,content=? WHERE id=?", meta, content, h.file.ID)
+		_, err := tx.ExecContext(ctx, "UPDATE delivery_artifacts SET digest=?,metadata=?,content=? WHERE id=?", v.Digest, meta, content, h.file.ID)
 		return err
 	})
 	if err != nil {
@@ -141,7 +142,7 @@ func TestContainerGraphScopeAndPins(t *testing.T) {
 	if inv, err := h.service.Inventory(h.actor, h.source); err != nil || len(inv.Containers) != 1 {
 		t.Fatal("inventory", err)
 	}
-	h.executable(t)
+	h.executable(t, []byte("abc"))
 	from := func(name, step string) api.GraphInput { return api.GraphInput{Name: name, From: step, Port: name} }
 	run := h.runContainers(t,
 		containerNode(h.source, "build", literalInput("artifact", h.file.ID)),

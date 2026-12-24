@@ -1,59 +1,15 @@
 package acceptance
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
-	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/Yui100901/matrestra/internal/modules/containers/domain"
 	"github.com/Yui100901/matrestra/internal/modules/containers/registry"
-	"golang.org/x/crypto/bcrypt"
 )
-
-const distribution = "registry:3@sha256:b16f50434f3fc0f545c4b340b166b0d80f229c027859729bff1407396d006586"
-
-func private(t *testing.T, users []string, passwords [][]byte) registry.Server {
-	dir := t.TempDir()
-	run(t, "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=loopback",
-		"-addext", "subjectAltName=IP:127.0.0.1", "-keyout", dir+"/tls.key", "-out", dir+"/tls.crt")
-	var ht bytes.Buffer
-	for i, u := range users {
-		hash, err := bcrypt.GenerateFromPassword(passwords[i], bcrypt.MinCost)
-		if err != nil {
-			t.Fatal(err)
-		}
-		fmt.Fprintf(&ht, "%s:%s\n", u, hash)
-	}
-	write(t, dir+"/htpasswd", ht.Bytes())
-	ref := distribution
-	if os.Getenv("MATRESTRA_TEST_REGISTRY_LOCAL") == "1" {
-		ref = docker(t, "image", "inspect", "--format", "{{.Id}}", distribution)
-	}
-	id := docker(t, "create", "--name", name(), "--cap-drop=ALL", "--security-opt=no-new-privileges:true", "-p", "127.0.0.1::5000",
-		"-e", "REGISTRY_HTTP_TLS_CERTIFICATE=/tls.crt", "-e", "REGISTRY_HTTP_TLS_KEY=/tls.key",
-		"-e", "REGISTRY_AUTH=htpasswd", "-e", "REGISTRY_AUTH_HTPASSWD_REALM=lab", "-e", "REGISTRY_AUTH_HTPASSWD_PATH=/htpasswd", ref)
-	t.Cleanup(func() { docker(t, "rm", "-f", "-v", id) })
-	for _, f := range []string{"tls.key", "tls.crt", "htpasswd"} {
-		// Rootless daemons may translate the copied file owner. The private
-		// parent remains 0700, only this disposable fixture reads these files.
-		if err := os.Chmod(dir+"/"+f, 0444); err != nil {
-			t.Fatal(err)
-		}
-		docker(t, "cp", dir+"/"+f, id+":/"+f)
-	}
-	docker(t, "start", id)
-	host := docker(t, "port", id, "5000/tcp")
-	if !strings.HasPrefix(host, "127.0.0.1:") {
-		t.Fatal("non-local registry")
-	}
-	return registry.Server{Host: host, Repository: "lab/image", CA: file(t, dir+"/tls.crt")}
-}
 
 func TestPrivate(t *testing.T) {
 	c := connect(t)
