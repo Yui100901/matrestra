@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { launch, withHost } from './runtime.mjs'
 import { api, assign, member, secret } from './live.mjs'
 import { center, centerModules } from './center-fixture.mjs'
@@ -141,7 +141,11 @@ async function run(tag) {
       const auditor = await page(800)
       const fixture = await center(admin, editor, url, code)
       const list = await api(admin, url, 'modules')
-      const expected = ['platform', 'iam', ...centerModules, ...(tag === 'complete' ? ['vault', 'engine', 'projects', 'ssh', 'services', 'logs', 'ops', 'delivery'] : [])]
+      // Match the linked package, then check the enabled subset independently.
+      // tools/packages.py separately pins the full installation inventory.
+      const expected = tag === 'license'
+        ? ['platform', 'iam', ...centerModules]
+        : JSON.parse(readFileSync(new URL('../assemblies/complete.json', import.meta.url), 'utf8')).map(m => m.id)
       assert.deepEqual(list.map(m => m.id).sort(), expected.sort())
       assert.ok(list.every(m => (m.state === 'enabled') === (['platform', 'iam', ...centerModules].includes(m.id))))
       const { product: p } = await fixture.read()
