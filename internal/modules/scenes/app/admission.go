@@ -168,6 +168,7 @@ func (s *Service) expand(ctx context.Context, tx *sql.Tx, x *expansion, b bound,
 var requestKey = regexp.MustCompile(`^[A-Za-z0-9_:.~-]{1,128}$`)
 
 func (s *Service) accept(ctx context.Context, tx *sql.Tx, in api.SceneInvoke, r *invocation) (bool, error) {
+	s = s.checking(tx)
 	if !requestKey.MatchString(in.Key) || len(in.InputsJSON) > 16384 {
 		return false, access.ErrInvalid
 	}

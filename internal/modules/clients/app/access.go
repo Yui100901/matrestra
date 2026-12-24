@@ -71,18 +71,38 @@ func (s *Service) session(ctx context.Context, tx *sql.Tx, id string, hash []byt
 	return v, nil
 }
 
+type accessKey struct{}
+type admission struct {
+	tx     *sql.Tx
+	access Access
+}
+
+// Only Submit and Result pass this proof across a synchronous call made
+// directly after Access. It cannot survive a new transaction or a wake.
+func verified(ctx context.Context, tx *sql.Tx, v Access) context.Context {
+	return context.WithValue(ctx, accessKey{}, admission{tx: tx, access: v})
+}
+
 // CheckClient re-evaluates a saved caller, including at the transport's final
 // delivery gate. It cannot be used to mint a new client or authenticate HTTP.
 func (s *Service) CheckClient(ctx context.Context, tx *sql.Tx, c contract.Client, op api.SceneOperation) error {
 	if c.SessionID == "" || op.Source != "APP" {
 		return access.ErrDenied
 	}
-	v, err := s.session(ctx, tx, c.SessionID, nil)
-	if errors.Is(err, access.ErrSession) {
-		return access.ErrDenied
+	proof, ok := ctx.Value(accessKey{}).(admission)
+	v := proof.access
+	if !ok || tx == nil || proof.tx != tx || v.Client != c {
+		var err error
+		v, err = s.session(ctx, tx, c.SessionID, nil)
+		if errors.Is(err, access.ErrSession) {
+			return access.ErrDenied
+		}
+		if err != nil {
+			return err
+		}
 	}
-	if err != nil {
-		return err
+	if v.ExpiresAt <= s.Bus.Now().UnixMilli() {
+		return access.ErrDenied
 	}
 	if v.Client != c || v.Scope.InstanceID != op.Ref.InstanceID || v.Scope.BindingRevision != op.BindingRevision || !slices.ContainsFunc(v.Scope.Operations, func(o api.ClientOperation) bool { return o.Key == op.Ref.Key && o.Version == op.Ref.Version }) {
 		return access.ErrDenied
