@@ -25,6 +25,15 @@ func fields(n api.NodeDetail) []string {
 	}
 	return list
 }
+
+// Cursor fences new subscriptions against events already recorded, even
+// when those events have not reached their delivery worker yet.
+func Cursor(ctx context.Context, tx *sql.Tx, space, node string) (int64, error) {
+	var n int64
+	err := tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq),0) FROM event_feed WHERE space_id=? AND node_id=?", space, node).Scan(&n)
+	return n, err
+}
+
 func (s *Service) Follow(ctx context.Context, v api.Follow) (api.Follow, error) {
 	err := s.Run(ctx, "events.follow", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		n, err := s.Resolve(ctx, tx, a.Space, v.NodeID)
@@ -55,7 +64,7 @@ func (s *Service) Follow(ctx context.Context, v api.Follow) (api.Follow, error) 
 			return err
 		}
 		var after int64
-		if err = tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq),0) FROM event_feed WHERE space_id=? AND node_id=?", a.Space, n.ID).Scan(&after); err != nil {
+		if after, err = Cursor(ctx, tx, a.Space, n.ID); err != nil {
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO event_subscriptions(space_id,node_id,field,member_id,revision,enabled,after_seq,payload) VALUES(?,?,?,?,?,?,?,?)

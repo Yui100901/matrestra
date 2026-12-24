@@ -97,6 +97,9 @@ func (s *Service) expand(ctx context.Context, tx *sql.Tx, x *expansion, b bound,
 	if parent < 0 {
 		c.ID = x.r.View.ID
 		c.Deadline = x.r.View.AcceptedAt + o.TimeoutSeconds*1000
+		if o.Trigger != nil {
+			c.Deadline = min(c.Deadline, x.r.Caller.FreshUntil)
+		}
 	} else {
 		p := x.r.View.Calls[parent]
 		if o.Source != "FLOW_CALL" || o.CallerProject != p.ProjectID {

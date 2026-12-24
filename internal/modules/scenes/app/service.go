@@ -28,6 +28,7 @@ type Service struct {
 	Node        func(context.Context, *sql.Tx, string, string) (api.NodeDetail, error)
 	Graphs      Graphs
 	Actions     Actions
+	EventCursor func(context.Context, *sql.Tx, string, string) (int64, error)
 	CheckClient func(context.Context, *sql.Tx, scenes.Client, api.SceneOperation) error
 }
 
@@ -37,6 +38,7 @@ type instance struct {
 	Stamp string
 }
 type operation struct {
+	After int64
 	View  api.SceneOperation
 	Actor access.Subject
 	Stamp string

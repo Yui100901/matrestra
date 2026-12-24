@@ -15,6 +15,11 @@ import (
 
 func attachEventRules(s *events.Service, init startup) {
 	s.Automate = func(ctx context.Context, tx *sql.Tx, space string, n api.Node, e api.DeviceEvent) error {
+		if init.ports.scenes != nil {
+			if err := init.ports.scenes.Dispatch(ctx, tx, space, n, e); err != nil {
+				return err
+			}
+		}
 		eng := init.ports.engine
 		if eng == nil {
 			return nil

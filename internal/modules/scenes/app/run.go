@@ -25,10 +25,11 @@ type Actions interface {
 }
 
 type caller struct {
-	Member access.Subject
-	Client contract.Client
-	Grant  string
-	Event  string
+	FreshUntil int64
+	Member     access.Subject
+	Client     contract.Client
+	Grant      string
+	Event      string
 }
 
 type step struct {
