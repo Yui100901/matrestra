@@ -36,7 +36,13 @@ type Inspect func(context.Context, *sql.Tx, Subject) (any, error)
 // Filter may only be used in the transaction which resolved the grants.
 type Filter func(api.Scope) bool
 
+type ObjectCheck struct {
+	Point  string
+	Target api.Scope
+}
+
 type Authority interface {
+	StreamStamp(context.Context, *sql.Tx, ...ObjectCheck) (string, error)
 	// Recheck evaluates a recorded actor without assuming their past grants still apply.
 	Recheck(context.Context, *sql.Tx, Subject, string, string) (Filter, error)
 	BackgroundSpace(context.Context, *sql.Tx, Subject, string) error
