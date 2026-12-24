@@ -2736,6 +2736,18 @@ export interface AuditEntry {
   outcome: string;
   at: number;
 }
+export interface AuditPage {
+  items: Array<AuditEntry>;
+  next: string;
+}
+export interface AuditQuery {
+  before: string;
+  field: string;
+  query: string;
+  outcome: string;
+  start: number;
+  end: number;
+}
 export interface Source {
   memberRevision: number;
   groupId: string;
@@ -2797,11 +2809,16 @@ export interface ObjectActions {
   conditional: Array<string>;
   sources: Array<Source>;
 }
+export interface PermissionLabel {
+  id: string;
+  label: string;
+}
 export interface Capabilities {
   memberId: string;
   revision: number;
   permissions: Array<string>;
   objects: Array<ObjectActions>;
+  labels: Array<PermissionLabel>;
 }
 export interface PermissionQuery {
   memberId: string;
@@ -3178,6 +3195,7 @@ export interface Requests {
   switchSpace: SwitchSpace;
   createSpace: CreateSpace;
   audit: undefined;
+  auditSearch: AuditQuery;
   objects: ObjectQuery;
   objectCount: ObjectQuery;
   exportObjects: ObjectQuery;
@@ -3411,6 +3429,7 @@ export interface Responses {
   switchSpace: Done;
   createSpace: Space;
   audit: Array<AuditEntry>;
+  auditSearch: AuditPage;
   objects: Array<VisibleObject>;
   objectCount: ObjectCount;
   exportObjects: Array<Object>;
@@ -3644,6 +3663,7 @@ export const endpoints = {
   switchSpace: { method: "POST", path: "/api/v1/me/switch" }, // Done
   createSpace: { method: "POST", path: "/api/v1/spaces" }, // Space
   audit: { method: "GET", path: "/api/v1/iam/audit" }, // Array<AuditEntry>
+  auditSearch: { method: "POST", path: "/api/v1/iam/audit/search" }, // AuditPage
   objects: { method: "POST", path: "/api/v1/objects/list" }, // Array<VisibleObject>
   objectCount: { method: "POST", path: "/api/v1/objects/count" }, // ObjectCount
   exportObjects: { method: "POST", path: "/api/v1/objects/export" }, // Array<Object>

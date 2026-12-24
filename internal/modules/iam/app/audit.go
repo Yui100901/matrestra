@@ -3,24 +3,49 @@ package app
 import (
 	"context"
 	"database/sql"
+	"strings"
 
 	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
 func (s *Service) Audit(ctx context.Context) ([]api.AuditEntry, error) {
-	out := []api.AuditEntry{}
+	page, err := s.SearchAudit(ctx, api.AuditQuery{})
+	return page.Items, err
+}
+
+func (s *Service) SearchAudit(ctx context.Context, in api.AuditQuery) (api.AuditPage, error) {
+	out := api.AuditPage{Items: []api.AuditEntry{}}
 	err := s.run(ctx, "audit.read", "platform.audit", func(ctx context.Context, tx *sql.Tx, a identity) error {
-		list, err := s.bus.Recent(ctx, tx, a.space.ID)
+		if len(in.Before) > 64 || len(in.Query) > 640 || strings.ContainsRune(in.Query, 0) ||
+			in.Start < 0 || in.End < 0 || in.End > 0 && in.Start >= in.End {
+			return ErrInvalid
+		}
+		switch in.Field {
+		case "", "action", "subject", "target":
+		default:
+			return ErrInvalid
+		}
+		switch in.Outcome {
+		case "", "ok", "denied", "failed", "unknown":
+		default:
+			return ErrInvalid
+		}
+		list, next, err := s.bus.AuditPage(ctx, tx, a.space.ID, work.AuditFilter{
+			Before: in.Before, Field: in.Field, Query: strings.TrimSpace(in.Query),
+			Outcome: in.Outcome, Start: in.Start, End: in.End,
+		})
 		if err != nil {
 			return err
 		}
 		for _, r := range list {
-			out = append(out, api.AuditEntry{Subject: r.Subject, Target: r.Target, Action: r.Action, Outcome: r.Outcome, At: r.At})
+			out.Items = append(out.Items, api.AuditEntry{Subject: r.Subject, Target: r.Target, Action: r.Action, Outcome: r.Outcome, At: r.At})
 		}
+		out.Next = next
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return api.AuditPage{}, err
 	}
 	return out, nil
 }

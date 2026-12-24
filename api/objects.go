@@ -45,3 +45,19 @@ type AuditEntry struct {
 	Outcome string `json:"outcome"`
 	At      int64  `json:"at"`
 }
+
+// AuditQuery uses a space-local opaque cursor. Times are Unix milliseconds,
+// with an inclusive start and an exclusive end. Zero means unbounded.
+type AuditQuery struct {
+	Before  string `json:"before"`
+	Field   string `json:"field"`
+	Query   string `json:"query"`
+	Outcome string `json:"outcome"`
+	Start   int64  `json:"start"`
+	End     int64  `json:"end"`
+}
+
+type AuditPage struct {
+	Items []AuditEntry `json:"items"`
+	Next  string       `json:"next"`
+}

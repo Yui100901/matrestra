@@ -104,6 +104,7 @@ func Mount(ctx context.Context, r chi.Router, s *app.Service) {
 	r.Post(paths["revoke"], httpx.Change(s.Revoke))
 	r.Post(paths["createSpace"], httpx.Post(s.CreateSpace))
 	r.Get(paths["audit"], httpx.Get(s.Audit))
+	r.Post(paths["auditSearch"], httpx.Post(s.SearchAudit))
 	if s.HasObjects() {
 		r.Post(paths["objects"], httpx.Post(s.Objects))
 		r.Post(paths["objectCount"], httpx.Post(s.ObjectCount))

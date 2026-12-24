@@ -51,7 +51,9 @@ export default function Workspace(props: Context) {
   const direct = account.mustChange ? undefined : features.find(entry => entry.standalone && path === '/console/' + entry.id)
   const page = account.mustChange || ['/', '/console', '/console/'].includes(path)
     ? pages[0] : links.find(item => item.href === path)
-  const node = page?.nodeTarget ? new URLSearchParams(query).get('node') ?? '' : ''
+  const params = new URLSearchParams(query)
+  const node = page?.nodeTarget ? params.get('node') ?? '' : ''
+  const pageKey = page && (['roles', 'grants'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation)
   const destinations = links.map(p => p.nodeTarget ? { ...p, href: nodeHref(p.href, node) } : p)
 
   function navigate(href: string) {
@@ -117,9 +119,9 @@ export default function Workspace(props: Context) {
       <span className={s.username}>{account.member.displayName}</span>
       <Button icon={<LogoutOutlined aria-hidden="true" />} onClick={() => void leave()}>退出</Button>
     </>} footer={account.space.slug}>
-    <NavigationContext.Provider value={{ links, navigate, node, selectNode }}>
+    <NavigationContext.Provider value={{ links, navigate, params, node, selectNode }}>
       <Suspense fallback={<LoadState state="loading" />}>
-        {page ? <page.Page key={['roles', 'grants'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation} {...props} /> : <LoadState state="forbidden" />}
+        {page ? <page.Page key={pageKey + '/' + (params.get('member') ?? '')} {...props} /> : <LoadState state="forbidden" />}
       </Suspense>
     </NavigationContext.Provider>
   </Shell>

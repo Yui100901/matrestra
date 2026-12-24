@@ -16,9 +16,18 @@ type ObjectActions struct {
 	Conditional []string `json:"conditional"`
 	Sources     []Source `json:"sources"`
 }
+
+// PermissionLabel is restricted to decisions in this response. Looking up
+// human-readable action names must not require access to the role directory.
+type PermissionLabel struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
 type Capabilities struct {
-	MemberID    string          `json:"memberId"`
-	Revision    int64           `json:"revision"`
-	Permissions []string        `json:"permissions"`
-	Objects     []ObjectActions `json:"objects"`
+	MemberID    string            `json:"memberId"`
+	Revision    int64             `json:"revision"`
+	Permissions []string          `json:"permissions"`
+	Objects     []ObjectActions   `json:"objects"`
+	Labels      []PermissionLabel `json:"labels"`
 }

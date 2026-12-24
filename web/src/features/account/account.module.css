@@ -7,6 +7,7 @@
 .item, .member { padding: 16px 0; border-bottom: 1px solid var(--line); }
 .item { justify-content: space-between; flex-wrap: wrap; }
 .member { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(85px, .5fr) minmax(80px, .5fr) auto; }
+.memberLinks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .item:last-child, .member:last-child { border-bottom: none; padding-bottom: 0; }
 .muted { color: var(--muted); font-weight: 400; }
 .info > :last-child { min-width: 0; }

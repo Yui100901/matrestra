@@ -1,47 +1,74 @@
-import { useEffect, useState } from 'react'
-import { Alert, Button } from 'antd'
+import { useState } from 'react'
+import { Alert, Button, Input } from 'antd'
 import type { Capabilities } from '../../api/generated'
-import { reason } from '../../api/client'
+import { useRead } from '../../patterns/useRead'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { deadline, pointName, roleName, scopeName, type Directory } from './shared'
 import s from './access.module.css'
 
 export function Decisions({ result, data }: { result: Capabilities; data?: Directory }) {
-  const name = (id: string) => data ? pointName(data, id) : id
+  const [query, search] = useState('')
+  const q = query.trim().toLowerCase()
+  const labels = new Map(result.labels?.map(p => [p.id, p.label]))
+  const name = (id: string) => labels.get(id) || (data ? pointName(data, id) : id)
+  const matches = (...values: string[]) => values.some(v => v.toLowerCase().includes(q))
+  const space = result.permissions.filter(id => matches(id, name(id)))
+  const objects = result.objects.flatMap(o => {
+    const sources = matches(o.id, o.module, scopeName(o.scope)) ? o.sources : o.sources.filter(v =>
+      matches(v.permission, name(v.permission), v.bindingId, v.roleId, data ? roleName(data, v.roleId) : ''))
+    return sources.length ? [{ ...o, sources }] : []
+  })
+  const groups = new Map<string, typeof objects>()
+  for (const o of objects) {
+    const group = groups.get(o.module)
+    if (group) group.push(o)
+    else groups.set(o.module, [o])
+  }
+  const modules = [...new Set(space.map(id => id.split('.')[0]))]
+  const few = objects.length <= 3
   return <div className={s.stack}>
-    {result.permissions.length > 0 && <div className={s.summary}>空间权限 · {result.permissions.map(name).join('、')}</div>}
-    {result.objects.map(o => <div className={s.group} key={o.module + '/' + o.id}>
-      <div className={s.branch}><strong>{scopeName(o.scope)}</strong> · {o.module}</div>
-      {o.sources.map((source, i) =>
-        <div className={s.point} key={i}>
-          <div>
-            <strong>{name(source.permission)}</strong>
-            <div className={s.muted}>{data ? roleName(data, source.roleId) : source.permission} · {source.groupId ? '组授权' : '直接授权'} · {deadline(source.endsAt)}</div>
-            <div className={s.id}>来源 {source.bindingId}</div>
-          </div>
-          {o.conditional.includes(source.permission) ? <Status tone="warning">需核对审批</Status> : <Status tone="success">可用</Status>}
-        </div>)}
-    </div>)}
-    {!result.permissions.length && !result.objects.length && <Alert type="info" showIcon title="当前没有匹配的授权" />}
+    <Input allowClear aria-label="筛选有效权限" placeholder="中文动作、权限键、资源或授权编号"
+      value={query} onChange={e => search(e.target.value)} />
+    <div className={s.summary}>空间权限 {space.length} 项 · 资源授权 {objects.length} 项
+      <div className={s.muted}>空间权限适用于当前空间。资源授权只适用于列出的对象，标为需审批的动作还要单独核对。</div>
+    </div>
+    {modules.map(module => {
+      const points = space.filter(id => id.split('.')[0] === module)
+      return <details key={module} className={s.group} open={!!q || space.length <= 8}>
+        <summary className={s.branch}>{module} · 空间权限 {points.length} 项</summary>
+        {points.map(id => <div key={id} className={s.point}><strong>{name(id)}</strong><span className={s.id}>{id}</span></div>)}
+      </details>
+    })}
+    {[...groups].map(([module, list]) =>
+      <details key={'object/' + module} open={!!q || few} className={s.group}>
+        <summary className={s.branch}>{module} · {list.length} 个对象</summary>
+        {list.map(o => <details key={o.id} className={s.resource} open={!!q || few}>
+          <summary>
+            <strong>{scopeName(o.scope)}</strong> · {new Set(o.sources.map(v => v.permission)).size} 项动作
+            <div className={s.id}>{o.id}</div>
+          </summary>
+          {o.sources.map((source, i) =>
+            <div className={s.point} key={i}>
+              <div>
+                <strong>{name(source.permission)}</strong>
+                <div className={s.id}>{source.permission}</div>
+                <div className={s.muted}>{data && roleName(data, source.roleId) + ' · '}{source.groupId ? '组授权' : '直接授权'} · {deadline(source.endsAt)}</div>
+                <div className={s.id}>来源 {source.bindingId}</div>
+              </div>
+              {o.conditional.includes(source.permission) ? <Status tone="warning">需核对审批</Status> : <Status tone="success">可用</Status>}
+            </div>)}
+        </details>)}
+      </details>)}
+    {!space.length && !objects.length && <Alert type="info" showIcon title="当前没有匹配的授权" />}
   </div>
 }
 
 export default function Mine({ client }: Context) {
-  const [data, set] = useState<Capabilities>()
-  const [error, fail] = useState('')
-  const [version, retry] = useState(0)
-  useEffect(() => {
-    let open = true
-    fail('')
-    set(undefined)
-    void client.call('capabilities', undefined).then(v => { if (open) set(v) })
-      .catch(err => { if (open && !client.signal.aborted) fail(reason(err)) })
-    return () => { open = false }
-  }, [client, version])
+  const { data, error, reload } = useRead(client, 'capabilities')
   return <>
     <PageHeader title="我的权限" description="仅列出当前空间允许的动作。操作时会再次核对授权和审批状态。"
-      actions={<Button onClick={() => retry(v => v + 1)}>刷新权限</Button>} />
+      actions={<Button onClick={() => void reload()}>刷新权限</Button>} />
     <Panel title="当前有效权限">
       {error ? <Alert showIcon type="error" title={error} /> : data ? <Decisions result={data} /> : <LoadState state="loading" />}
     </Panel>

@@ -4,6 +4,7 @@ import { Button } from 'antd'
 type Destination = { id: string; label: string; href: string; nodeTarget?: boolean }
 type Navigation = {
   links: Destination[]
+  params: URLSearchParams
   navigate: (href: string) => void
   node: string
   selectNode: (id: string) => void
@@ -24,10 +25,16 @@ export function nodeHref(href: string, node: string) {
 }
 
 export function NodeLink({ to, node, label }: { to: string; node: string; label?: string }) {
-  const { links, navigate } = useNavigation()
+  const { links } = useNavigation()
   const page = links.find(v => v.id === to && v.nodeTarget)
+  return page ? <PageLink to={to} params={{ node }} label={label} /> : null
+}
+
+export function PageLink({ to, params, label }: { to: string; params?: Record<string, string>; label?: string }) {
+  const { links, navigate } = useNavigation()
+  const page = links.find(v => v.id === to)
   if (!page) return null
-  const href = nodeHref(page.href, node)
+  const href = page.href + (params ? '?' + new URLSearchParams(params) : '')
   return <Button href={href} onClick={e => {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
     e.preventDefault()

@@ -1,46 +1,92 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert, Button, Input, Select } from 'antd'
-import { useRead } from '../../patterns/useRead'
+import { useQuery } from '../../patterns/useQuery'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
 import s from '../../patterns/Fields.module.css'
 
-const labels: Record<string, string> = { ok: '成功', denied: '拒绝', failed: '失败', error: '错误' }
+const labels: Record<string, string> = { ok: '成功', denied: '拒绝', failed: '失败', unknown: '结果不明' }
+const names = new Map([
+  ['account.login', '登录'], ['account.logout', '退出登录'], ['account.password', '修改密码'],
+  ['account.revoke', '撤销会话'], ['account.switch', '切换空间'], ['account.verify', '身份验证'],
+  ['members.add', '添加成员'], ['members.status', '变更成员状态'], ['role.create', '创建角色'],
+  ['role.update', '修改角色'], ['binding.create', '分配角色'], ['binding.revoke', '撤回授权'],
+  ['confirmation.issue', '签发确认'], ['confirmation.consume', '使用确认'], ['limit.adopt', '追加委派上限'],
+  ['identity.device.heartbeat', '设备心跳'], ['actions.result.succeeded', '动作成功'], ['actions.result.failed', '动作失败'],
+  ['job.failed', '任务失败'], ['job.done', '任务完成'], ['job.reject', '拒绝任务'], ['job.lost', '任务失联'],
+])
+
+const initial = { query: '', field: '', start: '', end: '', outcome: '' }
+const time = (v: number) => new Date(v).toLocaleString('zh-CN', { hour12: false })
 
 export default function Audit({ client }: Context) {
-  const { data, error, reload } = useRead(client, 'audit')
-  const [query, search] = useState('')
-  const [outcome, select] = useState('')
-  const word = query.trim().toLowerCase()
-  const results = data?.filter(r => (!outcome || r.outcome === outcome) &&
-    [r.subject, r.target, r.action].some(v => v.toLowerCase().includes(word)))
-  const choices = [...new Set(data?.map(r => r.outcome))]
+  const [filter, set] = useState(initial)
+  const [pages, jump] = useState<string[]>([])
+  const [term, debounce] = useState('')
+  function change(patch: Partial<typeof initial>) {
+    set(old => ({ ...old, ...patch }))
+    jump([])
+  }
+  useEffect(() => {
+    const timer = window.setTimeout(() => debounce(filter.query), 200)
+    return () => window.clearTimeout(timer)
+  }, [filter.query])
+  const { start, end, field, outcome } = filter
+  const from = start ? Date.parse(start) : 0
+  const until = end ? Date.parse(end) : 0
+  const invalid = from < 0 || until < 0 || !Number.isFinite(from + until) || !!end && from >= until
+  const word = term.trim()
+  const alias = (!field || field === 'action') && [...names].find(([, label]) => word === label)
+  const { data, error, reload } = useQuery(client, 'auditSearch', {
+    before: pages.at(-1) ?? '', field, query: alias ? alias[0] === 'account.login' ? 'login' : alias[0] : word,
+    outcome, start: from, end: until,
+  }, !invalid && filter.query === term)
+  const results = data?.items
   return <div className={s.stack}>
-    <PageHeader title="空间审计" description="按写入顺序查看本空间最近 100 条记录。筛选仅作用于本次读取的记录。"
-      actions={<Button onClick={() => void reload()}>刷新记录</Button>} />
+    <PageHeader title="空间审计" description="在当前空间的全部留存记录中查询，按写入顺序倒排，每页最多 100 条。时间按本地时区。"
+      actions={<Button onClick={() => { jump([]); reload() }}>刷新记录</Button>} />
     <div className={s.fields}>
-      <label className={s.field}>查找记录<Input aria-label="查找记录" value={query} allowClear maxLength={160}
-        placeholder="操作、主体或目标标识" onChange={e => search(e.target.value)} /></label>
-      <label className={s.field}>执行结果<Select aria-label="执行结果" value={outcome} onChange={select}
-        options={['', ...choices].map(v => ({ value: v, label: !v ? '全部结果' : labels[v] || v }))} /></label>
+      <label className={s.field}>查找记录<Input aria-label="查找记录" value={filter.query} allowClear maxLength={160}
+        placeholder="如登录、login 或目标编号" onChange={e => change({ query: e.target.value })} /></label>
+      <label className={s.field}>查找范围<Select aria-label="查找范围" value={field} onChange={field => change({ field })}
+        options={[{ value: '', label: '操作、主体和目标' }, { value: 'action', label: '仅操作' },
+          { value: 'subject', label: '仅主体' }, { value: 'target', label: '仅目标' }]} /></label>
+      <label className={s.field}>执行结果<Select aria-label="执行结果" value={outcome} onChange={outcome => change({ outcome })}
+        options={['', ...Object.keys(labels)].map(v => ({ value: v, label: !v ? '全部结果' : labels[v] }))} /></label>
+      <label className={s.field}>开始时间（含）<Input aria-label="开始时间" type="datetime-local" value={start}
+        onChange={e => change({ start: e.target.value })} /></label>
+      <label className={s.field}>结束时间（不含）<Input aria-label="结束时间" type="datetime-local" value={end}
+        onChange={e => change({ end: e.target.value })} /></label>
     </div>
-    {error ? <Alert type="error" showIcon title={error} action={<Button onClick={() => void reload()}>重试</Button>} /> :
-      !results ? <LoadState state="loading" /> :
-        <Panel title={'匹配记录 · ' + results.length}>
-          {!results.length && <LoadState state="empty" />}
+    <div className={s.actions}>
+      <Button onClick={() => change(initial)}>清除筛选</Button>
+      {alias && <span>操作键 {alias[0]}</span>}
+    </div>
+    {invalid ? <Alert type="warning" title="请选择有效的时间范围，结束时间须晚于开始时间" /> :
+      error ? <Alert type="error" showIcon title={error} action={<Button onClick={reload}>重试</Button>} /> :
+      !data || !results ? <LoadState state="loading" /> :
+        <Panel title={'第 ' + (pages.length + 1) + ' 页 · 本页 ' + results.length + ' 条'}>
+          {!results.length ? <LoadState state="empty" /> : <div className={s.muted}>
+            本页写入顺序从 {time(results[0]!.at)} 到 {time(results.at(-1)!.at)}
+          </div>}
           {results.map((row, i) => <article key={i} className={s.row} aria-label={row.action}>
             <div className={s.grow}>
-              <strong>{row.action}</strong>
+              {names.has(row.action) && <strong>{names.get(row.action)} </strong>}
+              <span className={s.code}>{row.action}</span>
               <div className={s.code}>主体 {row.subject}</div>
               <div className={s.code}>目标 {row.target}</div>
               <time className={s.muted} dateTime={new Date(row.at).toISOString()}>
-                {new Date(row.at).toLocaleString('zh-CN', { hour12: false })}
+                {time(row.at)}
               </time>
             </div>
             <Status tone={row.outcome === 'ok' ? 'success' : row.outcome === 'denied' ? 'warning' : 'neutral'}>
               {labels[row.outcome] || row.outcome}
             </Status>
           </article>)}
+          {(pages.length > 0 || data.next) && <div className={s.actions}>
+            <Button disabled={!pages.length} onClick={() => jump(pages.slice(0, -1))}>上一页</Button>
+            <Button disabled={!data.next} onClick={() => jump([...pages, data.next])}>更早记录</Button>
+          </div>}
         </Panel>}
   </div>
 }
