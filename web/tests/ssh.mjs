@@ -44,7 +44,11 @@ try {
       const open = async page => {
         await page.goto(url + '/console/nodes')
         await button(page, '节点详情').click()
-        await button(page, '查看 SSH 接入').click()
+        const [detail] = await Promise.all([
+          page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/ssh/detail'),
+          button(page, '查看 SSH 接入').click(),
+        ])
+        assert.equal(detail.status(), 200, 'load scoped SSH detail')
         await button(page, '刷新 SSH 接入').waitFor()
       }
       await open(owner)

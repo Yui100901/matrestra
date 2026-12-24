@@ -50,7 +50,7 @@ function Connection({ account, client, node }: Props) {
   if (node.kind !== 'server' || !has(account, 'ssh.read')) return null
   return <div className={s.stack}>
     <div className={s.actions}>
-      <Button loading={busy} onClick={() => void run(async () => { report(''); await load(); await refs.reload() })}>{detail ? '刷新 SSH 接入' : '查看 SSH 接入'}</Button>
+      <Button aria-label={detail ? '刷新 SSH 接入' : '查看 SSH 接入'} loading={busy} onClick={() => void run(async () => { report(''); await load(); await refs.reload() })}>{detail ? '刷新 SSH 接入' : '查看 SSH 接入'}</Button>
       {b && <Tag color={b.state === 'trusted' ? 'green' : 'orange'}>{states[b.state]}</Tag>}
     </div>
     {(error || refs.error) && <Alert showIcon type="error" title={error || refs.error} />}
