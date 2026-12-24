@@ -1,0 +1,18 @@
+package projectshttp
+
+import (
+	"github.com/go-chi/chi/v5"
+
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/projects/app"
+	"github.com/Yui100901/matrestra/internal/platform/httpx"
+)
+
+func Mount(r chi.Router, s *app.Service) {
+	r.Post(api.Path("projectSearch"), httpx.Post(s.Search))
+	r.Post(api.Path("projectDetail"), httpx.Post(s.Detail))
+	r.Post(api.Path("projectPreview"), httpx.Post(s.Preview))
+	r.Post(api.Path("projectReview"), httpx.Post(s.Review))
+	r.Post(api.Path("projectApply"), httpx.Post(s.Apply))
+	r.Post(api.Path("projectCheck"), httpx.Change(s.CheckUse))
+}

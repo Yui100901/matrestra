@@ -1,0 +1,18 @@
+// Package contract defines stable project and resource permission tuples.
+package contract
+
+import "github.com/Yui100901/matrestra/api"
+
+func Scope(id string) api.Scope {
+	return api.Scope{Project: id, Environment: "workspace", Node: "workspace", Object: id}
+}
+func Reference(project, environment, target, id string) api.Scope {
+	return api.Scope{Project: project, Environment: environment, Node: target, Object: id}
+}
+
+// Facts is supplied by the resource owner, never by the browser.
+type Facts struct {
+	Capability   int64
+	Fields       []string
+	GroupsDigest string
+}

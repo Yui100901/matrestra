@@ -1,0 +1,25 @@
+{
+  "id": "projects",
+  "requires": [
+    "catalog"
+  ],
+  "provides": [
+    "project_workspaces"
+  ],
+  "tables": [
+    "project_workspaces",
+    "project_environments",
+    "project_references"
+  ],
+  "permissions": [
+    {"id":"projects.create","label":"创建项目","version":1,"risk":"normal","scope":"space","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"projects.read","label":"查看项目与环境","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"projects.manage","label":"维护项目与环境","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["projects.read"]},
+    {"id":"projects.link","label":"管理资源引用","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["projects.read"]},
+    {"id":"projects.inspect","label":"读取引用属性","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"projects.log","label":"读取引用日志","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"projects.subscribe","label":"订阅引用事件","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"projects.control","label":"控制引用目标","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"projects.automate","label":"自动化使用引用","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":[]}
+  ]
+}
