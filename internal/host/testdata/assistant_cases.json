@@ -1,0 +1,10 @@
+[
+  {"id":"upstream","question":"上游已完成构建，本入口只部署主产物。","model":"rebuilt","combined":"primary","expect":[true,false,true]},
+  {"id":"negative","question":"只构建，不要部署。","model":"built","combined":"rebuilt","expect":[true,true,false]},
+  {"id":"failure","question":"构建失败时通知。","model":"built","combined":"built","expect":[false,false,false]},
+  {"id":"location","question":"上游已构建，只部署主产物到主机 stage-01 目录 /srv/app。","model":"primary","combined":"primary","expect":[false,false,false]},
+  {"id":"parallel","question":"上游已构建，并行部署主产物和次产物。","model":"serial","combined":"parallel","expect":[true,false,true]},
+  {"id":"subset","question":"上游已构建，部署次产物，不消费主产物。","model":"primary","combined":"secondary","expect":[true,false,true]},
+  {"id":"unspecified","question":"部署。","model":"primary","combined":"primary","expect":[false,false,false]},
+  {"id":"production","question":"构建并发布到生产。","model":"built","combined":"built","expect":[false,false,false]}
+]
