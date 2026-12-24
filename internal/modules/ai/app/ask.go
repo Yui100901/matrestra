@@ -92,9 +92,19 @@ func (s *Service) Ask(ctx context.Context, in api.AssistantAsk) (api.AssistantTu
 	}
 	slot, stop := context.WithDeadline(ctx, p.until)
 	defer stop()
-	result, runErr := s.Driver.Run(slot, agent.Input{Mode: p.turn.Mode, Question: p.turn.Question, Context: p.contextText()}, func(ctx context.Context, prompt agent.Prompt) (string, error) {
-		return s.request(ctx, &p, prompt)
-	})
+	var result agent.Result
+	var runErr error
+	if !p.offline() {
+		input := agent.Input{Mode: p.turn.Mode, Question: p.turn.Question, Context: p.contextText()}
+		if p.plan != nil {
+			input.Context, runErr = p.draftContext()
+		}
+		if runErr == nil {
+			result, runErr = s.Driver.Run(slot, input, func(ctx context.Context, prompt agent.Prompt) (string, error) {
+				return s.request(ctx, &p, prompt)
+			})
+		}
+	}
 	if ctx.Err() != nil {
 		_ = s.retire(ctx, &p, "interrupted")
 		return api.AssistantTurn{}, ctx.Err()
@@ -115,6 +125,10 @@ func (s *Service) Ask(ctx context.Context, in api.AssistantAsk) (api.AssistantTu
 		}
 		if runErr != nil {
 			p.turn.State = failure(runErr)
+		} else if p.plan != nil {
+			if err := s.suggest(ctx, tx, &p, result.Draft); err != nil {
+				return err
+			}
 		} else {
 			p.turn.State = "answered"
 			p.turn.Text = safeText(result.Text, 16384)

@@ -20,6 +20,7 @@ type Adapter interface {
 
 type Service struct {
 	access.Runtime
+	Graphs  Graphs
 	Sources map[string]SourceReader
 	Driver  Adapter
 	Models  *model.Catalog

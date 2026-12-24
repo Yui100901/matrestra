@@ -25,7 +25,7 @@ func mountAI(ctx context.Context, r chi.Router, rt access.Runtime, init startup)
 	driver := agent.New(os.Getenv("MATRESTRA_AGENT_NODE"), os.Getenv("MATRESTRA_AGENT_PATH"))
 	// Invalid optional model configuration must not prevent host startup.
 	models, _ := model.New(os.Getenv("MATRESTRA_AI_MODELS"), nil)
-	aihttp.Mount(r, &assistant.Service{Runtime: rt, Driver: driver, Models: models, Vault: keyring, Sources: assistantSources(init.ports)})
+	aihttp.Mount(r, &assistant.Service{Runtime: rt, Driver: driver, Models: models, Vault: keyring, Sources: assistantSources(init.ports), Graphs: init.ports.engine})
 	return nil
 }
 

@@ -22,6 +22,9 @@ type Vault interface {
 }
 
 type lease struct {
+	plan            *api.AssistantPlan
+	basis           string
+	specs           []api.StepSpec
 	refs            []api.AssistantSource
 	contextRevision string
 	actor           access.Subject
@@ -33,9 +36,17 @@ type lease struct {
 	until           time.Time
 }
 
-func (s *Service) snapshot(ctx context.Context, tx *sql.Tx, a access.Subject) (lease, error) {
-	p := lease{actor: a, bindings: map[string]api.VaultReference{}}
+func (s *Service) snapshot(ctx context.Context, tx *sql.Tx, a access.Subject, plan *api.AssistantPlan) (lease, error) {
+	p := lease{actor: a, plan: plan, bindings: map[string]api.VaultReference{}}
 	var err error
+	if p.offline() {
+		p.order.BudgetMS = 5000
+		p.stamp, err = s.GrantStamp(ctx, tx, a, access.ObjectCheck{Point: "ai.use"})
+		if err != nil {
+			return p, err
+		}
+		return s.withDraftBasis(ctx, tx, p)
+	}
 	p.order, err = s.order(ctx, tx, a.Space)
 	if err != nil {
 		return p, err
@@ -58,15 +69,17 @@ func (s *Service) snapshot(ctx context.Context, tx *sql.Tx, a access.Subject) (l
 		}
 		p.bindings[m.ID] = ref
 	}
-	return p, nil
+	return s.withDraftBasis(ctx, tx, p)
 }
 
 func (s *Service) validate(ctx context.Context, tx *sql.Tx, p *lease) error {
 	if err := s.Authority.Check(ctx, tx, "ai.use"); err != nil {
 		return err
 	}
-	if err := s.Authority.Check(ctx, tx, "vault.use"); err != nil {
-		return err
+	if !p.offline() {
+		if err := s.Authority.Check(ctx, tx, "vault.use"); err != nil {
+			return err
+		}
 	}
 	a, t := p.actor, p.turn
 	var one int
@@ -78,11 +91,11 @@ func (s *Service) validate(ctx context.Context, tx *sql.Tx, p *lease) error {
 	if err != nil {
 		return err
 	}
-	current, err := s.snapshot(ctx, tx, a)
+	current, err := s.snapshot(ctx, tx, a, p.plan)
 	if err != nil {
 		return err
 	}
-	if current.stamp != p.stamp || current.order.Revision != p.order.Revision || !slices.Equal(current.models, p.models) {
+	if current.basis != p.basis || current.stamp != p.stamp || current.order.Revision != p.order.Revision || !slices.Equal(current.models, p.models) {
 		return access.ErrConflict
 	}
 	for id, ref := range p.bindings {
@@ -127,7 +140,7 @@ func (s *Service) begin(ctx context.Context, in api.AssistantAsk) (lease, error)
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		p, err = s.snapshot(ctx, tx, a)
+		p, err = s.snapshot(ctx, tx, a, in.Plan)
 		if errors.Is(err, model.ErrConfiguration) {
 			p.turn = api.AssistantTurn{State: "unconfigured", Mode: in.Mode, Citations: []api.AssistantCitation{}, Attempts: []api.AssistantAttempt{}}
 			return nil

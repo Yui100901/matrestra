@@ -131,6 +131,9 @@ func (p *lease) saveSources(ctx context.Context, tx *sql.Tx) error {
 // grant, replacing a resource, or uninstalling an optional reader.
 func (s *Service) presentTurn(ctx context.Context, tx *sql.Tx, a access.Subject, t *api.AssistantTurn) error {
 	t.Citations = []api.AssistantCitation{}
+	if t.Mode == "draft" && (t.State == "draft_ready" || t.State == "draft_blocked") {
+		return s.presentDraft(ctx, tx, a, t)
+	}
 	if t.Mode != "diagnosis" {
 		return nil
 	}
