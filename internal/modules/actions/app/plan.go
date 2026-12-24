@@ -143,11 +143,14 @@ func (s *Service) plan(ctx context.Context, tx *sql.Tx, a access.Subject, in api
 		d.SessionID == "" || d.IdleUntil <= s.Bus.Now().UnixMilli() {
 		return p, ErrOffline
 	}
-	p.View = api.ActionPreview{Intent: in, NodeName: n.Name, Generation: d.Generation, Risk: spec.Risk, Licensed: spec.Access == "licensed", Confirm: spec.Confirm, Channel: "https", Route: "pull"}
+	p.View = api.ActionPreview{Intent: in, NodeName: n.Name, Generation: d.Generation, Risk: spec.Risk, Licensed: spec.Access == "licensed", Confirm: spec.Confirm, Channel: d.Channel, Route: "pull"}
 	if err := s.Bus.Require(ctx, tx, p.View.Channel); err != nil {
 		return p, err
 	}
 	if in.EndpointID != "" {
+		if d.Channel != "https" {
+			return p, ErrRoute
+		}
 		for _, e := range n.Endpoints {
 			if e.ID == in.EndpointID && e.Transport == "https" && slices.Contains(e.Capabilities, "action."+spec.Key) {
 				p.View.Route = e.Label
@@ -278,10 +281,10 @@ func (s *Service) Nodes(ctx context.Context) ([]api.ActionNode, error) {
 			if err != nil && !errors.Is(err, access.ErrDenied) {
 				return err
 			}
-			item := api.ActionNode{Node: node, Actions: n.Schema.Actions, Routes: []api.ActionRoute{}, Channel: "https", Generation: d.Generation,
+			item := api.ActionNode{Node: node, Actions: n.Schema.Actions, Routes: []api.ActionRoute{}, Channel: d.Channel, Generation: d.Generation,
 				Online: d.State == "active" && d.Capability == node.Version && d.TypeID == node.TypeID && d.SessionID != "" && d.IdleUntil > s.Bus.Now().UnixMilli()}
 			for _, e := range n.Endpoints {
-				if e.Transport != "https" || s.Gateway == nil || !s.Gateway.Allowed(e) {
+				if d.Channel != "https" || e.Transport != "https" || s.Gateway == nil || !s.Gateway.Allowed(e) {
 					continue
 				}
 				route := api.ActionRoute{ID: e.ID, Label: e.Label, Actions: []string{}}

@@ -45,16 +45,16 @@ func (s *Service) lookup(ctx context.Context, tx *sql.Tx, signed device.Signed, 
 // back the effect savepoint only. A database error aborts the entire writer,
 // including the receipt. No successful response precedes a durable commit.
 func (s *Service) Exchange(ctx context.Context, packet []byte, effect Effect) (device.Response, error) {
-	return s.exchange(ctx, packet, effect, "")
+	return s.exchange(ctx, packet, effect, Link{})
 }
 
 // ExchangeHTTPS additionally enforces channel admission inside the same
 // writer as identity and message consumption. No wire field selects a gate.
 func (s *Service) ExchangeHTTPS(ctx context.Context, packet []byte, effect Effect) (device.Response, error) {
-	return s.exchange(ctx, packet, effect, "https")
+	return s.exchange(ctx, packet, effect, Link{Channel: "https"})
 }
 
-func (s *Service) exchange(ctx context.Context, packet []byte, effect Effect, channel string) (device.Response, error) {
+func (s *Service) exchange(ctx context.Context, packet []byte, effect Effect, link Link) (device.Response, error) {
 	reject := func(code device.Code) device.Response { return device.Reply(s.Bus.Now(), device.Request{}, code) }
 	if len(packet) > device.DataLimit {
 		return reject(device.TooLarge), nil
@@ -67,8 +67,8 @@ func (s *Service) exchange(ctx context.Context, packet []byte, effect Effect, ch
 	var notify contract.Invalidation
 	err = s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
 		err := s.Bus.Require(ctx, tx, "identity")
-		if err == nil && channel != "" {
-			err = s.Bus.Require(ctx, tx, channel)
+		if err == nil && link.Channel != "" {
+			err = s.Bus.Require(ctx, tx, link.Channel)
 		}
 		if err != nil {
 			if errors.Is(err, work.ErrUnavailable) || errors.Is(err, work.ErrFrozen) {
@@ -95,6 +95,9 @@ func (s *Service) exchange(ctx context.Context, packet []byte, effect Effect, ch
 		}
 		if code := req.Check(now); code != device.OK {
 			out.Code = code
+			return nil
+		}
+		if link.Peer != "" && link.Peer != r.ID || link.Match != nil && !link.Match(req) {
 			return nil
 		}
 		kind, kid := envelope.Lookup()
@@ -124,7 +127,7 @@ func (s *Service) exchange(ctx context.Context, packet []byte, effect Effect, ch
 		if _, err := tx.ExecContext(ctx, "SAVEPOINT device_effect"); err != nil {
 			return err
 		}
-		op := operation{s: s, ctx: ctx, tx: tx, r: r, now: now.UnixMilli(), req: req}
+		op := operation{link: link, s: s, ctx: ctx, tx: tx, r: r, now: now.UnixMilli(), req: req}
 		code, err := op.run(kid, effect)
 		if err != nil {
 			return err
@@ -158,10 +161,12 @@ func (s *Service) exchange(ctx context.Context, packet []byte, effect Effect, ch
 			if !out.Valid() {
 				return device.ErrInvalid
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO device_last_denials(device_id,key_version,code,at)
+			if req.Generation == 0 || req.Generation == r.Generation {
+				if _, err := tx.ExecContext(ctx, `INSERT INTO device_last_denials(device_id,key_version,code,at)
  VALUES(?,?,?,?) ON CONFLICT(device_id) DO UPDATE SET key_version=excluded.key_version,
  code=excluded.code,at=excluded.at`, r.ID, r.KeyVersion, code, now.UnixMilli()); err != nil {
-				return err
+					return err
+				}
 			}
 		}
 		return s.Bus.Audit(ctx, tx, trace, action, outcome)

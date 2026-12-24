@@ -3,6 +3,7 @@
 package contract
 
 type Subject struct {
+	Channel                                       string
 	Space, NodeID, TypeID, DeviceID, SessionID    string
 	KeyVersion, Generation, Capability, IdleUntil int64
 }

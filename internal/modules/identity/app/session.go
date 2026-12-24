@@ -15,6 +15,7 @@ import (
 )
 
 type operation struct {
+	link    Link
 	s       *Service
 	ctx     context.Context
 	tx      *sql.Tx
@@ -29,6 +30,9 @@ type operation struct {
 
 func (o *operation) run(kid string, effect Effect) (device.Code, error) {
 	q, r := o.req, o.r
+	if o.link.Channel == "" {
+		o.link.Channel = "https"
+	}
 	if q.Capability != r.Node.Version {
 		return device.Denied, nil
 	}
@@ -55,7 +59,7 @@ func (o *operation) run(kid string, effect Effect) (device.Code, error) {
 	}
 	var ref string
 	err := o.tx.QueryRowContext(o.ctx, `SELECT id FROM device_sessions WHERE device_id=? AND generation=? AND key_version=?
- AND ended_at IS NULL AND idle_until>?`, r.ID, r.Generation, r.KeyVersion, o.now).Scan(&ref)
+ AND ended_at IS NULL AND idle_until>? AND channel=? AND link=? AND detached_at=0`, r.ID, r.Generation, r.KeyVersion, o.now, o.link.Channel, o.link.ID).Scan(&ref)
 	if errors.Is(err, sql.ErrNoRows) {
 		return device.Denied, nil
 	}
@@ -77,7 +81,7 @@ func (o *operation) run(kid string, effect Effect) (device.Code, error) {
 		if effect == nil {
 			return device.Unsupported, nil
 		}
-		subject := contract.Subject{Space: r.space, NodeID: r.node, TypeID: r.typeID, DeviceID: r.ID, SessionID: ref,
+		subject := contract.Subject{Channel: o.link.Channel, Space: r.space, NodeID: r.node, TypeID: r.typeID, DeviceID: r.ID, SessionID: ref,
 			KeyVersion: r.KeyVersion, Generation: r.Generation, Capability: r.Node.Version, IdleUntil: r.IdleUntil}
 		body, code, err := effect(o.ctx, o.tx, subject, q)
 		if err != nil || code != device.OK {
@@ -127,7 +131,7 @@ func (o *operation) enroll(kid string) (device.Code, error) {
 		if o.s.EnrollSoftware == nil {
 			return device.Unsupported, nil
 		}
-		d := contract.Subject{Space: r.space, DeviceID: r.ID, NodeID: r.node, TypeID: r.typeID,
+		d := contract.Subject{Channel: o.link.Channel, Space: r.space, DeviceID: r.ID, NodeID: r.node, TypeID: r.typeID,
 			Generation: r.Generation, KeyVersion: r.KeyVersion, Capability: r.capability}
 		if code, err := o.s.EnrollSoftware(o.ctx, o.tx, d, *ref); code != device.OK || err != nil {
 			return code, err
@@ -149,7 +153,7 @@ func (o *operation) enroll(kid string) (device.Code, error) {
 // generation prevents a delayed, pre-signed connect from undoing a kick.
 func (o *operation) probe() (device.Code, error) {
 	challenge := device.Challenge{Nonce: rand.Text(), ExpiresAt: o.now + device.Lifetime.Milliseconds()}
-	digest := sha256.Sum256([]byte(challenge.Nonce))
+	digest := o.proof(challenge.Nonce)
 	_, err := o.tx.ExecContext(o.ctx, `INSERT INTO device_challenges(device_id,generation,digest,expires_at) VALUES(?,?,?,?)
  ON CONFLICT(device_id) DO UPDATE SET generation=excluded.generation,digest=excluded.digest,expires_at=excluded.expires_at`,
 		o.r.ID, o.r.Generation, digest[:], challenge.ExpiresAt)
@@ -158,6 +162,9 @@ func (o *operation) probe() (device.Code, error) {
 	}
 	o.body, err = json.Marshal(challenge)
 	return device.OK, err
+}
+func (o *operation) proof(nonce string) [32]byte {
+	return sha256.Sum256([]byte(o.link.Channel + "\x00" + o.link.ID + "\x00" + nonce))
 }
 func (o *operation) connect() (device.Code, error) {
 	var input device.Connect
@@ -172,7 +179,7 @@ func (o *operation) connect() (device.Code, error) {
 	if err != nil {
 		return "", err
 	}
-	actual := sha256.Sum256([]byte(input.Nonce))
+	actual := o.proof(input.Nonce)
 	if !hmac.Equal(expected, actual[:]) {
 		return device.Denied, nil
 	}
@@ -181,8 +188,8 @@ func (o *operation) connect() (device.Code, error) {
 	}
 	o.session = rand.Text()
 	o.idle = o.now + device.SessionIdle.Milliseconds()
-	_, err = o.tx.ExecContext(o.ctx, `INSERT INTO device_sessions(id,device_id,key_version,generation,issued_at,last_seen,idle_until)
- VALUES(?,?,?,?,?,?,?)`, o.session, o.r.ID, o.r.KeyVersion, o.r.Generation, o.now, o.now, o.idle)
+	_, err = o.tx.ExecContext(o.ctx, `INSERT INTO device_sessions(id,device_id,key_version,generation,issued_at,last_seen,idle_until,channel,link)
+ VALUES(?,?,?,?,?,?,?,?,?)`, o.session, o.r.ID, o.r.KeyVersion, o.r.Generation, o.now, o.now, o.idle, o.link.Channel, o.link.ID)
 	return device.OK, err
 }
 func (o *operation) advance(reason string) error {
