@@ -9,6 +9,7 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/engine/contract"
+	scenes "github.com/Yui100901/matrestra/internal/modules/scenes/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
@@ -26,6 +27,8 @@ type Service struct {
 	Type        func(context.Context, *sql.Tx, string, api.TypeRef) (api.NodeType, error)
 	Node        func(context.Context, *sql.Tx, string, string) (api.NodeDetail, error)
 	Graphs      Graphs
+	Actions     Actions
+	CheckClient func(context.Context, *sql.Tx, scenes.Client, api.SceneOperation) error
 }
 
 type instance struct {

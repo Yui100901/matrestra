@@ -37,7 +37,8 @@ type Service struct {
 	License   func(context.Context, *sql.Tx, identity.Subject, string) (string, error)
 	Gateway   Gateway
 	// Optional trusted providers recheck their own authorization at send time.
-	CheckOrigin func(context.Context, *sql.Tx, contract.Dispatch) error
+	CheckReservation func(context.Context, *sql.Tx, string, string, contract.Origin) error
+	CheckOrigin      func(context.Context, *sql.Tx, contract.Dispatch) error
 }
 
 func decision(err error) string {

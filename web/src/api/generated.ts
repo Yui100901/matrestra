@@ -1714,6 +1714,70 @@ export interface MarkNotice {
   nodeId: string;
   id: string;
 }
+export interface OperationRef {
+  instanceId: string;
+  key: string;
+  version: number;
+}
+export interface SceneTarget {
+  id: string;
+  nodeId: string;
+  name: string;
+  role: string;
+  ordinal: number;
+  action: string;
+  state: string;
+  reason: string;
+  sentAt: number;
+  receivedAt: number;
+  finishedAt: number;
+  confirmation: string;
+  confirmedAt: number;
+  lateOutcome: string;
+  finding: string;
+}
+export interface SceneCall {
+  id: string;
+  parent: string;
+  operation: OperationRef;
+  projectId: string;
+  environment: string;
+  bindingRevision: number;
+  source: string;
+  kind: string;
+  runId: string;
+  state: string;
+  reason: string;
+  deadline: number;
+  outputsJson: string;
+  targets: Array<SceneTarget>;
+}
+export interface SceneInvocation {
+  id: string;
+  source: string;
+  appId: string;
+  subject: string;
+  eventId: string;
+  state: string;
+  reason: string;
+  acceptedAt: number;
+  finishedAt: number;
+  calls: Array<SceneCall>;
+}
+export interface SceneInvoke {
+  operation: OperationRef;
+  bindingRevision: number;
+  inputsJson: string;
+  key: string;
+}
+export interface ScenePage {
+  items: Array<SceneInvocation>;
+  next: number;
+}
+export interface SceneHistory {
+  instanceId: string;
+  before: number;
+}
 export interface SceneRole {
   key: string;
   typeId: string;
@@ -1759,11 +1823,6 @@ export interface SceneInstance {
   revision: number;
   bindings: Array<SceneBinding>;
   disabled: boolean;
-}
-export interface OperationRef {
-  instanceId: string;
-  key: string;
-  version: number;
 }
 export interface SceneTrigger {
   role: string;
@@ -2788,6 +2847,9 @@ export interface Requests {
   eventFollow: Follow;
   noticesList: NoticeQuery;
   noticesRead: MarkNotice;
+  sceneInvoke: SceneInvoke;
+  sceneGet: RunRef;
+  sceneHistory: SceneHistory;
   sceneCatalog: ProjectRef;
   scenePreview: SceneChange;
   sceneReview: SceneReview;
@@ -3005,6 +3067,9 @@ export interface Responses {
   eventFollow: Follow;
   noticesList: NoticeList;
   noticesRead: Notice;
+  sceneInvoke: SceneInvocation;
+  sceneGet: SceneInvocation;
+  sceneHistory: ScenePage;
   sceneCatalog: SceneCatalog;
   scenePreview: SceneImpact;
   sceneReview: Ticket;
@@ -3222,6 +3287,9 @@ export const endpoints = {
   eventFollow: { method: "POST", path: "/api/v1/events/follow" }, // Follow
   noticesList: { method: "POST", path: "/api/v1/notices/list" }, // NoticeList
   noticesRead: { method: "POST", path: "/api/v1/notices/read" }, // Notice
+  sceneInvoke: { method: "POST", path: "/api/v1/scenes/invoke" }, // SceneInvocation
+  sceneGet: { method: "POST", path: "/api/v1/scenes/get" }, // SceneInvocation
+  sceneHistory: { method: "POST", path: "/api/v1/scenes/history" }, // ScenePage
   sceneCatalog: { method: "POST", path: "/api/v1/scenes/catalog" }, // SceneCatalog
   scenePreview: { method: "POST", path: "/api/v1/scenes/preview" }, // SceneImpact
   sceneReview: { method: "POST", path: "/api/v1/scenes/review" }, // Ticket

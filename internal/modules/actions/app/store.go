@@ -133,6 +133,11 @@ func (s *Service) enqueue(ctx context.Context, tx *sql.Tx, p contract.Plan, orig
 			return out, err
 		}
 	}
+	if s.CheckReservation != nil {
+		if err := s.CheckReservation(ctx, tx, a.Space, in.NodeID, origin); err != nil {
+			return out, err
+		}
+	}
 	free, err := s.Available(ctx, tx, a.Space, in.NodeID)
 	if err != nil {
 		return out, err
