@@ -35,7 +35,8 @@ func main() {
 		{"license", "license", []string{"catalog", "nodes", "identity", "https", "products", "licenses"}, []string{"mountCatalog", "mountNodes", "mountDevices", "mountProducts", "mountLicenses"}},
 		{"engine", "engine", []string{"engine"}, []string{"mountEngine"}},
 		{"projects", "projects", []string{"catalog", "projects"}, []string{"mountCatalog", "mountProjects"}},
-		{"complete", "complete", []string{"catalog", "nodes", "identity", "https", "products", "licenses", "vault", "engine", "projects"}, []string{"mountCatalog", "mountNodes", "mountDevices", "mountProducts", "mountLicenses", "mountVault", "mountEngine", "mountProjects"}},
+		{"ssh", "ssh", []string{"catalog", "nodes", "vault", "ssh"}, []string{"mountCatalog", "mountNodes", "mountVault", "mountSSH"}},
+		{"complete", "complete", []string{"catalog", "nodes", "identity", "https", "products", "licenses", "vault", "engine", "projects", "ssh"}, []string{"mountCatalog", "mountNodes", "mountDevices", "mountProducts", "mountLicenses", "mountVault", "mountEngine", "mountProjects", "mountSSH"}},
 		{"resources", "resources", []string{"catalog", "nodes", "identity", "https", "vault"}, []string{"mountCatalog", "mountNodes", "mountDevices", "mountVault"}},
 	}
 	for _, p := range presets {

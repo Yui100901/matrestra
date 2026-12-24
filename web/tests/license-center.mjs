@@ -141,7 +141,7 @@ async function run(tag) {
       const auditor = await page(800)
       const fixture = await center(admin, editor, url, code)
       const list = await api(admin, url, 'modules')
-      const expected = ['platform', 'iam', ...centerModules, ...(tag === 'complete' ? ['vault', 'engine', 'projects'] : [])]
+      const expected = ['platform', 'iam', ...centerModules, ...(tag === 'complete' ? ['vault', 'engine', 'projects', 'ssh'] : [])]
       assert.deepEqual(list.map(m => m.id).sort(), expected.sort())
       assert.ok(list.every(m => (m.state === 'enabled') === (['platform', 'iam', ...centerModules].includes(m.id))))
       const { product: p } = await fixture.read()

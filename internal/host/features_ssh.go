@@ -1,0 +1,30 @@
+//go:build ssh || complete
+
+package host
+
+import (
+	"context"
+
+	"github.com/go-chi/chi/v5"
+
+	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/app"
+	sshapp "github.com/Yui100901/matrestra/internal/modules/ssh/app"
+	sshhttp "github.com/Yui100901/matrestra/internal/modules/ssh/http"
+	"github.com/Yui100901/matrestra/internal/platform/access"
+)
+
+func sshService(ctx context.Context, rt access.Runtime, master []byte) (*sshapp.Service, error) {
+	vault, err := vaultService(ctx, rt, master)
+	if err != nil {
+		return nil, err
+	}
+	return &sshapp.Service{Runtime: rt, Resolve: nodes.Resolve, Vault: vault}, nil
+}
+func mountSSH(ctx context.Context, r chi.Router, rt access.Runtime, master []byte) error {
+	svc, err := sshService(ctx, rt, master)
+	if err != nil {
+		return err
+	}
+	sshhttp.Mount(r, svc)
+	return nil
+}

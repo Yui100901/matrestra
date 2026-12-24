@@ -18,6 +18,12 @@ type Endpoint struct {
 }
 
 var Endpoints = []Endpoint{
+	{"sshDetail", "POST", "/api/v1/ssh/detail", SSHDetail{}, NodeRef{}},
+	{"sshObserve", "POST", "/api/v1/ssh/observe", SSHResult{}, SSHRef{}},
+	{"sshReview", "POST", "/api/v1/ssh/review", Ticket{}, SSHReview{}},
+	{"sshApply", "POST", "/api/v1/ssh/apply", SSHBinding{}, SSHApply{}},
+	{"sshProbe", "POST", "/api/v1/ssh/probe", SSHResult{}, SSHRef{}},
+
 	{"projectSearch", "POST", "/api/v1/projects/search", ProjectPage{}, ProjectQuery{}},
 	{"projectDetail", "POST", "/api/v1/projects/detail", ProjectDetail{}, ProjectRef{}},
 	{"projectPreview", "POST", "/api/v1/projects/preview", ProjectImpact{}, ProjectChange{}},

@@ -44,6 +44,13 @@ def check_access(executable, root, package):
         api("licenses/search", {"productId": "outside", "limit": 10}, status=403 if "licenses" in state else 404)
         api("engine", status=403 if "engine" in state else 404)
         api("projects/search", {}, status=403 if "projects" in state else 404)
+        api("ssh/detail", {"id": "absent"}, status=403 if "ssh" in state else 404)
+        if package == "ssh":
+            for name in ("catalog", "nodes", "vault", "ssh"):
+                plan = api("modules/" + name + "/preview", {"enable": True})
+                api("modules/apply", {"token": plan["token"]})
+            api("ssh/probe", {}, status=403)
+            return None
         if package == "projects":
             for name in ("catalog", "projects"):
                 plan = api("modules/" + name + "/preview", {"enable": True})

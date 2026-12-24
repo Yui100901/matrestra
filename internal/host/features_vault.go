@@ -1,4 +1,4 @@
-//go:build resources || complete
+//go:build ssh || resources || complete
 
 package host
 
@@ -12,15 +12,18 @@ import (
 )
 
 func mountVault(ctx context.Context, r chi.Router, rt access.Runtime, master []byte) error {
-	key, err := rt.Bus.DB.Subkey(ctx, master, vaultapp.KeyPurpose)
-	if err != nil {
-		return err
-	}
-	defer clear(key)
-	vault, err := vaultapp.New(rt, key)
+	vault, err := vaultService(ctx, rt, master)
 	if err != nil {
 		return err
 	}
 	vaulthttp.Mount(r, vault)
 	return nil
+}
+func vaultService(ctx context.Context, rt access.Runtime, master []byte) (*vaultapp.Service, error) {
+	key, err := rt.Bus.DB.Subkey(ctx, master, vaultapp.KeyPurpose)
+	if err != nil {
+		return nil, err
+	}
+	defer clear(key)
+	return vaultapp.New(rt, key)
 }

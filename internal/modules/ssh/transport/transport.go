@@ -145,13 +145,14 @@ func Connect(ctx context.Context, target Target, secret []byte, do func(*ssh.Cli
 func Probe(ctx context.Context, target Target, secret []byte) (Identity, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	return Connect(ctx, target, secret, func(c *ssh.Client) error {
-		// A negative reply also proves the authenticated transport responded.
-		// Do not request a session, exec, subsystem, forwarding or PTY.
-		_, _, err := c.SendRequest("keepalive@openssh.com", true, nil)
-		if err != nil {
-			return ErrNetwork
-		}
-		return nil
-	})
+	return Connect(ctx, target, secret, KeepAlive)
+}
+func KeepAlive(c *ssh.Client) error {
+	// A negative reply also proves the authenticated transport responded.
+	// Do not request a session, exec, subsystem, forwarding or PTY.
+	_, _, err := c.SendRequest("keepalive@openssh.com", true, nil)
+	if err != nil {
+		return ErrNetwork
+	}
+	return nil
 }
