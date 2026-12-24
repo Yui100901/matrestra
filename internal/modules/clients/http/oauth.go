@@ -17,6 +17,7 @@ import (
 func Open(r chi.Router, s *app.Service) {
 	r.Route("/open/v1", func(r chi.Router) {
 		r.Use(secure)
+		resources(r, s)
 		r.Get("/oauth/authorize", authorize(s))
 		r.Post("/oauth/token", token(s))
 		r.Post("/oauth/revoke", revoke(s))
