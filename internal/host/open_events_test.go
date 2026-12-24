@@ -13,6 +13,7 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/events"
+	journalapi "github.com/Yui100901/matrestra/internal/modules/events/contract"
 	"github.com/Yui100901/matrestra/internal/platform/module"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 	"github.com/Yui100901/matrestra/protocol/control"
@@ -107,6 +108,39 @@ func eventSample(t *testing.T, h *roomLab, c *terminal.Client, seq int64) device
 	return e
 }
 
+// The journal sees A1, B1, A2. An A-only subscription must skip B1,
+// while a subscriber to both topics must get the global sequence even
+// when the first topic in the selection has the newest event.
+func checkEventOrder(t *testing.T, w *clientWeb, space, a, b string) {
+	t.Helper()
+	ctx := t.Context()
+	tx, err := w.db.Read().BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	feed := eventService(w.runtime())
+	topics := []journalapi.Topic{{NodeID: a, Field: "event.alert"}, {NodeID: b, Field: "event.alert"}}
+	tail, err := feed.Tail(ctx, tx, space, topics)
+	if err != nil || tail <= 0 {
+		t.Fatal("tail", err)
+	}
+	var after int64
+	for _, want := range []string{a, b, a} {
+		e, err := feed.Next(ctx, tx, space, topics, after)
+		if err != nil || e == nil || e.NodeID != want || e.Cursor <= after {
+			t.Fatal("out of order", err)
+		}
+		after = e.Cursor
+	}
+	if e, err := feed.Next(ctx, tx, space, topics, after); err != nil || e != nil || after != tail {
+		t.Fatal("end", err)
+	}
+	if last, err := feed.Tail(ctx, tx, space, topics[1:]); err != nil || last <= 0 || last >= tail {
+		t.Fatal("wrong topic tail", err)
+	}
+}
+
 func TestOpenPropertiesAndStreamResumption(t *testing.T) {
 	h := withClients(roomDevices(t, []module.Bundle{events.Bundle}, append(clientRights(), "events.read", "events.subscribe", "telemetry.read", "telemetry.events", "events.manage")...))
 	advance := h.wireClock()
@@ -128,7 +162,7 @@ func TestOpenPropertiesAndStreamResumption(t *testing.T) {
 		return n, c, *h.edit(t, clientGrant(app, g)).Grant
 	}
 	n, c, g := setup("甲")
-	_, c2, g2 := setup("乙")
+	n2, c2, g2 := setup("乙")
 	token := w.exchange(t, cookie, app, g)
 	other := w.exchange(t, cookie, app, g2)
 	base := "/open/v1/instances/" + g.Scope.InstanceID
@@ -181,6 +215,7 @@ func TestOpenPropertiesAndStreamResumption(t *testing.T) {
 		}
 	}
 	read(s, a)
+	checkEventOrder(t, w, w.bearer(t, token, true).Client.Space, n.ID, n2.ID)
 	mark := s.cursor
 	if first == mark {
 		t.Fatal("position unchanged")
