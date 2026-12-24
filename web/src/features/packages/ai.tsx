@@ -1,0 +1,10 @@
+import { lazy } from 'react'
+import { RobotOutlined } from '@ant-design/icons'
+import { engine } from './engine'
+import { vault } from './resources'
+import type { Entry } from './core'
+
+export const assistant: Entry[] = [
+  { id: 'ai', label: 'AI 助手', icon: <RobotOutlined />, permission: 'ai.use', Page: lazy(() => import('../ai/Assistant')) },
+]
+export const features: Entry[] = [...assistant, ...engine, ...vault]

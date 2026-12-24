@@ -12,17 +12,19 @@ import engine from './assemblies/engine.json' with { type: 'json' }
 import logs from './assemblies/logs.json' with { type: 'json' }
 import ops from './assemblies/ops.json' with { type: 'json' }
 import delivery from './assemblies/delivery.json' with { type: 'json' }
+import ai from './assemblies/ai.json' with { type: 'json' }
 import complete from './assemblies/complete.json' with { type: 'json' }
 import full from './assemblies/full.json' with { type: 'json' }
 
 export const packages = new Map<string, ReadonlyArray<{ id: string }>>([
   ['sensors', sensors], ['directory', directory], ['inventory', inventory], ['resources', resources],
-  ['license', license], ['projects', projects], ['ssh', ssh], ['services', services], ['engine', engine], ['logs', logs], ['ops', ops], ['delivery', delivery], ['complete', complete],
+  ['license', license], ['projects', projects], ['ssh', ssh], ['services', services], ['engine', engine], ['logs', logs], ['ops', ops], ['delivery', delivery], ['ai', ai], ['complete', complete],
 ])
 
 // This table runs at build time. Require each new API family to declare
 // its owner before including any of its paths in a deployed browser bundle.
 const owners = new Map<string, string>([
+  ['ai', 'ai'],
   ['projects', 'projects'], ['ssh', 'ssh'], ['services', 'services'], ['logs', 'logs'], ['ops', 'ops'], ['delivery', 'delivery'], ['engine', 'engine'], ['catalog', 'catalog'], ['nodes', 'nodes'], ['devices', 'identity'], ['telemetry', 'telemetry'], ['events', 'events'], ['notices', 'notices'], ['vault', 'vault'],
   ['products', 'products'], ['licenses', 'licenses'], ['objects', 'notes'],
   ['iam', 'iam'], ['login', 'iam'], ['logout', 'iam'], ['me', 'iam'],
