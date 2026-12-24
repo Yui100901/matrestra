@@ -17,7 +17,7 @@ function visit(href: string, from?: string): Visit {
   return { id: crypto.getRandomValues(new Uint32Array(4)).join('-'), path: href.split('?')[0]!, from, memory: {} }
 }
 
-export function useVisits(mayLeave: () => boolean) {
+export function useVisits(mayLeave: (proceed?: () => void) => boolean) {
   const [historyMap] = useState(() => new Map<string, Visit>())
   const [current, set] = useState(() => {
     const route = location.pathname + location.search
@@ -50,7 +50,10 @@ export function useVisits(mayLeave: () => boolean) {
   }, [historyMap, entry, route, mayLeave])
 
   function navigate(href: string, replace = false) {
-    if (href === route || !mayLeave()) return
+    if (href === route || !mayLeave(() => go(href, replace))) return
+    go(href, replace)
+  }
+  function go(href: string, replace: boolean) {
     if (replace) {
       history.replaceState({ visit: entry.id }, '', href)
       set({ route: href, entry })

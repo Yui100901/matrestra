@@ -2,8 +2,12 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { launch, withHost } from './runtime.mjs'
+import { policyDraft } from '../src/features/services/policyDraft.ts'
 import { api, apply, assign, bootstrap, box, button, enable, field, member, noOverflow, text } from './live.mjs'
 
+const safe = policyDraft({ password: 'never-park', token: 'never-park', session: 'never-park',
+  addresses: [{ target: 'https://test.example/?key=never-park', credential: 'never-park', proof: 'never-park' }] })
+assert.ok(!JSON.stringify(safe).includes('never-park'))
 const browser = await launch()
 let broken = true
 const servers = [0, 1].map(i => createServer((req, res) => {
@@ -29,12 +33,20 @@ try {
     await enable(admin, url, 'catalog', 'services')
     const editor = await member(admin, user, url, 'observer', '探测员')
     const reader = await member(admin, viewer, url, 'viewer', '值班员')
-    await assign(admin, url, editor.id, '维护服务', ['services.read', 'services.create', 'services.manage', 'services.probe'])
+    const grant = await assign(admin, url, editor.id, '维护服务', ['services.read', 'services.create', 'services.manage', 'services.probe'])
+    await assign(admin, url, editor.id, '浏览服务', ['services.read'])
     await assign(admin, url, reader.id, '只读状态', ['services.read'])
     await user.goto(url + '/console/services')
     await button(user, '登记服务').click()
     await field(user, '服务名称').fill('双地址入口')
     await field(user, '负责人').fill('东区')
+    await field(user, '地址1目标').fill('https://example.invalid/?sample=never-park')
+    await button(user, '暂存并返回列表').click()
+    await button(user, '核对并继续编辑').click()
+    assert.equal(await field(user, '服务名称').inputValue(), '双地址入口')
+    assert.equal(await field(user, '负责人').inputValue(), '东区')
+    assert.equal(await field(user, '地址1目标').inputValue(), '')
+    assert.ok(await button(user, '预览策略').isDisabled())
     for (const [i, server] of servers.entries()) {
       if (i) await button(user, '添加地址').click()
       const prefix = '地址' + (i + 1)
@@ -70,11 +82,32 @@ try {
     assert.equal(recovered.incidents.length, 1)
     assert.equal(first.incidents[0].id, recovered.incidents[0].id)
     await text(user, '已恢复').waitFor()
+    await button(user, '编辑策略').click()
+    await field(user, '负责人').fill('暂存负责人')
+    await button(user, '暂存并返回列表').click()
+    await button(user, '核对并继续编辑').click()
+    assert.equal(await field(user, '负责人').inputValue(), '暂存负责人')
+    assert.equal(await field(user, '地址1目标').inputValue(), 'http://127.0.0.1:' + servers[0].address().port + '/health')
+    await button(user, '暂存并返回列表').click()
+    await user.reload()
+    await button(user, '登记服务').waitFor()
+    assert.equal(await button(user, '核对并继续编辑').count(), 0)
     await viewer.goto(url + '/console/services')
     await button(viewer, '服务详情').click()
     await text(viewer, '已恢复').waitFor()
     for (const name of ['登记服务', '编辑策略', '立即探测']) assert.equal(await button(viewer, name).count(), 0)
     assert.deepEqual((await api(viewer, url, 'services')).sources, ['http', 'https'])
+    await button(user, '登记服务').click()
+    await field(user, '服务名称').fill('撤权后不可恢复')
+    await button(user, '暂存并返回列表').click()
+    await Promise.all([
+      user.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/services' && r.request().method() === 'GET'),
+      api(admin, url, 'iam/bindings/revoke', { id: grant.id, revision: grant.revision }),
+    ])
+    await button(user, '核对并继续编辑').click()
+    await text(user, '账号、授权或对象已变化，暂存内容已清除。').waitFor()
+    assert.equal(await field(user, '服务名称').count(), 0)
+    assert.equal(await button(user, '核对并继续编辑').count(), 0)
     assert.deepEqual(errors, [])
     console.log('Direct checks, threshold, incident continuity, read-only view and narrow layout passed')
   }, run => run('setup-code'), 'services', { monitorLoopback: true })
