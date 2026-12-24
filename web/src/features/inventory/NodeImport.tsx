@@ -42,6 +42,9 @@ function Line({ row: r, types }: { row: NodeImportRow; types: NodeType[] }) {
 export default function NodeImport({ account, client, types, matches, refresh, close }: Props) {
   const history = useRead(client, 'nodeTableHistory')
   const { busy, error, run, clear } = useAction()
+  const [operation, begin] = useState<'export' | 'preview'>()
+  const exporting = busy && operation === 'export'
+  const previewing = busy && operation === 'preview'
   const [pasted, paste] = useState('')
   const [file, upload] = useState<File>()
   const [source, label] = useState('')
@@ -74,6 +77,7 @@ export default function NodeImport({ account, client, types, matches, refresh, c
     if (!source.trim() || !dirty) return
     reset()
     void run(async () => {
+      begin('preview')
       const format = file ? file.name.split('.').pop()?.toLowerCase() ?? '' : pasted.includes('\t') ? 'tsv' : 'csv'
       if (!['csv', 'tsv', 'xlsx'].includes(format)) { explain('请选择 CSV、TSV 或 XLSX 文件。'); return }
       if ((file?.size ?? pasted.length) > limit) { explain('文件或表格不能超过 512 KiB。'); return }
@@ -85,6 +89,7 @@ export default function NodeImport({ account, client, types, matches, refresh, c
   }
   function exportList() {
     void run(async () => {
+      begin('export')
       const items = await client.call('nodeTableExport', { ids: matches.slice(0, 200).map(n => n.id) })
       if (!items.length) { explain('当前范围没有同时允许改名和导出的节点。'); return }
       download('节点改名清单', exportRows(items))
@@ -100,7 +105,8 @@ export default function NodeImport({ account, client, types, matches, refresh, c
       <div className={s.stack}>
         <div className={s.actions}>
           <Button onClick={() => download('节点导入模板', [header])}>下载中文模板</Button>
-          {canExport && <Button disabled={busy || !matches.length} onClick={exportList}>导出可改名清单</Button>}
+          {canExport && <Button disabled={busy || !matches.length} loading={exporting}
+            aria-busy={exporting} onClick={exportList}>导出可改名清单</Button>}
         </div>
         {canExport && <span className={s.muted}>按节点清单当前筛选的前 200 项重新核对，仅导出有权改名的节点。</span>}
         <div>新增请填唯一外部编号、节点名称、类型标识和版本。已有节点只改名称，保留节点标识和当前修订，外部编号留空。</div>
@@ -125,7 +131,8 @@ export default function NodeImport({ account, client, types, matches, refresh, c
             placeholder={header.join('\t')} onChange={e => { reset(); paste(e.target.value) }} />
         </label>}
         <div className={s.muted}>请包含表头，最多 200 行、512 KiB。支持 UTF-8 CSV、制表符或单个工作表的 XLSX。编号列请用文本格式。不要上传公式、地址或凭据。</div>
-        <div><Button loading={busy} type="primary" disabled={!source.trim() || !dirty} onClick={preview}>预览导入</Button></div>
+        <div><Button loading={previewing} aria-busy={previewing} type="primary"
+          disabled={busy || !source.trim() || !dirty} onClick={preview}>预览导入</Button></div>
       </div>
     </Panel>
     {(message || error) && <Alert type="error" title={message || error} />}
