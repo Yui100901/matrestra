@@ -19,10 +19,11 @@ try {
     await bootstrap(admin, url, code)
     await enable(admin, url, ...sensorModules, 'actions', 'batches')
     await checkDeviceModules(admin, url, tag, 'actions', 'batches')
+    if (tag === 'complete') await enable(admin, url, 'engine')
     const actor = await member(admin, page, url, 'runner', '值班员')
     const viewer = await member(admin, reader, url, 'viewer', '只读员')
     await assign(admin, url, actor.id, '群控值班', [...registrarPoints, 'nodes.manage', 'nodes.groups',
-      'actions.read', 'actions.run', 'batches.read', 'batches.run'])
+      'actions.read', 'actions.run', 'batches.read', 'batches.run', ...(tag === 'complete' ? ['engine.read'] : [])])
     await assign(admin, url, viewer.id, '群控记录', ['nodes.read', 'batches.read', 'actions.read'])
     const request = (name, data, status) => api(page, url, name, data, status)
     const schema = { ...sensorSchema, actions: [
@@ -93,9 +94,23 @@ try {
     assert.equal(paused.summary.reason, 'threshold')
     assert.deepEqual(await pull(b), {})
     // A lost /me/events connection invalidates the current console view.
-    // Reopen the durable history after the service comes back.
-    await page.goto(url + '/console/batches')
-    await button(page, '查看群控记录').click()
+    // A failing second source must not hide or advance the paused batch.
+    if (tag === 'complete') await page.route('**/engine/tasks', r =>
+      r.fulfill({ status: 503, json: { code: 'unavailable', requestId: 'task-source' } }))
+    await page.goto(url + '/console/home')
+    await text(page.locator('main'), '任务中心').click()
+    if (tag === 'complete') {
+      await page.getByText(/执行图.*task-source/).waitFor()
+      await page.unroute('**/engine/tasks')
+      await button(page, '重试读取').click()
+      await button(page, '重试读取').waitFor({ state: 'hidden' })
+    } else await text(page, '执行图 · 未安装').waitFor()
+    await choose(page, '任务状态', '待处理')
+    await text(page, paused.summary.id).waitFor()
+    await noOverflow(page)
+    assert.equal(await button(page, '继续下一批').count(), 0)
+    await page.getByRole('link', { name: '查看原任务' }).click()
+    assert.equal(new URL(page.url()).searchParams.get('batch'), paused.summary.id)
     const progress = async status => {
       await text(page, status).waitFor()
       await page.locator('main .ant-select').filter({ hasText: ' · ' + status }).waitFor()

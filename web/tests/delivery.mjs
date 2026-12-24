@@ -225,6 +225,23 @@ try {
         await apply(page, user.password)
         assert.equal((await send()).status, 409)
       }
+      // A stale summary may point to a build that can no longer be read.
+      // Only the listing is simulated. The project's detail gate is real.
+      assert.deepEqual(await api(page, url, 'delivery/tasks', {}), { items: [], more: false })
+      await page.route('**/delivery/tasks', route => route.fulfill({ json: { more: false, items: [
+        { id: 'expired-build', object: project.id, name: '临时交付 · 旧任务', actor: user.id,
+          status: 'review', state: 'pending', updatedAt: Date.now() },
+      ] } }))
+      await page.goto(url + '/console/tasks')
+      const stale = page.getByRole('article', { name: '临时交付 · 旧任务' })
+      const detail = page.waitForResponse('**/delivery/builds/detail')
+      await stale.getByRole('link', { name: '查看原任务' }).click()
+      const response = await detail
+      assert.deepEqual(response.request().postDataJSON(), { projectId: project.id, id: 'expired-build' })
+      assert.equal(response.status(), 403)
+      await text(page, '指定构建').waitFor()
+      await page.getByText(/当前账号无权执行此操作/).waitFor()
+      await noOverflow(page)
       assert.deepEqual(errors, [])
       console.log(tag + ' repository locks, wizard, approval, migration drafts, narrow layout and read-only access passed')
     }, run => run('setup-code'), tag, { gitSources })

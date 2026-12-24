@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input, InputNumber, Select, Tag } from 'antd'
-import type { BuildProduct, BuildPage, BuildProfile, Project, ProjectDetail, ProjectUse } from '../../api/generated'
+import type { BuildProduct, BuildPage, BuildProfile, BuildResult, Project, ProjectDetail, ProjectUse } from '../../api/generated'
 import { Client, reason } from '../../api/client'
 import { LoadState, Panel } from '../../ui'
 import Sensitive from '../../patterns/Sensitive'
 import { useDraft } from '../../patterns/useDraft'
+import { useQuery } from '../../patterns/useQuery'
 import { machines, version } from './machines'
 import s from '../../patterns/Fields.module.css'
 
@@ -13,7 +14,23 @@ const blank = (machine: ProjectUse): BuildProfile => ({
   id: '', revision: 0, name: '', script: '', timeout: 300, projectId: machine.projectId, machine,
 })
 
-export default function Builds({ client, project }: { client: Client, project: Project }) {
+function BuildRecord({ v }: { v: BuildResult }) {
+  return <div className={s.row}>
+    <div className={s.grow}>
+      <Tag>{labels[v.status] ?? v.status}</Tag><strong>{v.step} · 第 {v.iteration} 次</strong>　{new Date(v.startedAt).toLocaleString()}
+      <div className={s.code}>运行 {v.runId} · 任务 {v.id}</div>
+      <div className={s.code}>配置 {v.profileId}@{v.profileRevision} · {v.source} · 退出码 {v.exit}</div>
+      {v.artifacts?.map((id, i) => <div className={s.code} key={id}>{i ? '次产物' : '主产物'} {id}</div>)}
+      {v.repository && <div className={s.code}>仓库锁 {v.repository}</div>}
+      {v.status === 'review' && <span>执行中或回执未确认，核对实际副作用后再操作。</span>}
+      {v.output && <div className={s.code}>输出 {v.output}</div>}
+      {v.log && <details><summary>构建日志</summary><pre className={s.wrap}>{v.log}</pre></details>}
+    </div>
+  </div>
+}
+
+export default function Builds({ client, project, task = '' }: { client: Client, project: Project, task?: string }) {
+  const exact = useQuery(client, 'deliveryBuildDetail', { projectId: project.id, id: task }, !!task)
   const [page, set] = useState<BuildPage>()
   const [detail, inspect] = useState<ProjectDetail>()
   const [draft, edit] = useState<BuildProfile>()
@@ -37,9 +54,13 @@ export default function Builds({ client, project }: { client: Client, project: P
   const first = options[0]
   const machine = options.find(o => o.value === draft?.machine.reference)
   return <div className={s.stack}>
+    {task && <Panel title="指定构建" extra={<Button onClick={exact.reload}>重新读取</Button>}>
+      {exact.error ? <Alert type="error" title={exact.error} /> :
+        exact.data ? <BuildRecord v={exact.data} /> : <LoadState state="loading" />}
+    </Panel>}
     <Panel title="Shell 构建" extra={<div className={s.actions}>
       {!draft && page.canConfigure && first && <Button onClick={() => edit(blank(first.use))}>新建构建配置</Button>}
-      <Button disabled={!!draft} onClick={() => refresh(revision + 1)}>刷新构建</Button>
+      <Button disabled={!!draft} onClick={() => { refresh(revision + 1); if (task) exact.reload() }}>刷新构建</Button>
     </div>}>
       <div className={s.stack}>
         {!page.canConfigure && !page.canBuild && <Alert title="需要项目构建权限才能查看配置与任务。" type="info" />}
@@ -86,18 +107,7 @@ export default function Builds({ client, project }: { client: Client, project: P
     </Panel>
     {page.canBuild && <Panel title="最近构建">
       {!page.recent.length && <span className={s.muted}>暂无构建记录</span>}
-      {page.recent.map(v => <div className={s.row} key={v.id}>
-        <div className={s.grow}>
-          <Tag>{labels[v.status] ?? v.status}</Tag><strong>{v.step} · 第 {v.iteration} 次</strong>　{new Date(v.startedAt).toLocaleString()}
-          <div className={s.code}>运行 {v.runId} · 任务 {v.id}</div>
-          <div className={s.code}>配置 {v.profileId}@{v.profileRevision} · {v.source} · 退出码 {v.exit}</div>
-          {v.artifacts?.map((id, i) => <div className={s.code} key={id}>{i ? '次产物' : '主产物'} {id}</div>)}
-          {v.repository && <div className={s.code}>仓库锁 {v.repository}</div>}
-          {v.status === 'review' && <span>执行中或回执未确认，核对实际副作用后再操作。</span>}
-          {v.output && <div className={s.code}>输出 {v.output}</div>}
-          {v.log && <details><summary>构建日志</summary><pre className={s.wrap}>{v.log}</pre></details>}
-        </div>
-      </div>)}
+      {page.recent.map(v => <BuildRecord key={v.id} v={v} />)}
     </Panel>}
     {review && <Sensitive client={client} title="确认构建配置" danger="配置变更会使原修订失效。再次发布执行图前请检查目标和脚本。"
       verify={proof => client.call('deliveryBuildReview', { proof, profile: review })}

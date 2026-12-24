@@ -18,6 +18,7 @@ import c from './Editor.module.css'
 
 function link(id: string) {
   const url = new URL(location.href)
+  url.searchParams.delete('run')
   if (id) url.searchParams.set('graph', id)
   else url.searchParams.delete('graph')
   history.replaceState(history.state, '', url)
@@ -78,7 +79,7 @@ function Editor({ context, initialRecord, catalog, create, close }: Props) {
   const [issues, report] = useState<GraphIssue[]>([])
   const [conflict, stale] = useState<GraphRecord>()
   const [review, preview] = useState<Review>()
-  const [runs, activity] = useState(false)
+  const [runs, activity] = useState(() => !!base.latest && !!new URLSearchParams(location.search).get('run'))
   const [notice, announce] = useState('')
   const { run, busy, error, clear } = useAction()
   const { name, draft } = h.current
@@ -259,6 +260,6 @@ function Editor({ context, initialRecord, catalog, create, close }: Props) {
         <div className={s.code}>计划摘要　{review.plan.digest}</div>
       </div>
     </Modal>}
-    {runs && <Runs context={context} base={base} close={() => activity(false)} />}
+    {runs && <Runs context={context} base={base} close={() => { link(base.id); activity(false) }} />}
   </div>
 }
