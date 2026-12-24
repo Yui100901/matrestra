@@ -885,6 +885,28 @@ export interface BuildPage {
   canConfigure: boolean;
   canBuild: boolean;
 }
+export interface TaskSummary {
+  id: string;
+  object: string;
+  name: string;
+  actor: string;
+  status: string;
+  state: string;
+  updatedAt: number;
+}
+export interface TaskPage {
+  items: Array<TaskSummary>;
+  more: boolean;
+}
+export interface TaskQuery {
+  state: string;
+  before: number;
+  id: string;
+}
+export interface ProjectBuildRef {
+  projectId: string;
+  id: string;
+}
 export interface BuildReview {
   profile: BuildProfile;
   proof: Proof;
@@ -3209,6 +3231,8 @@ export interface Requests {
   deliveryPruneReview: ArtifactReview;
   deliveryPrune: ArtifactApply;
   deliveryBuilds: ProjectRef;
+  deliveryTasks: TaskQuery;
+  deliveryBuildDetail: ProjectBuildRef;
   deliveryBuildReview: BuildReview;
   deliveryBuildApply: BuildApply;
   repoHooks: RepoLookup;
@@ -3255,6 +3279,7 @@ export interface Requests {
   projectCheck: ProjectUse;
   graphStart: StartGraph;
   graphHistory: GraphRef;
+  graphTasks: TaskQuery;
   graphProgress: RunRef;
   graphCancel: RunRef;
   graphSteps: undefined;
@@ -3300,6 +3325,7 @@ export interface Requests {
   batchApply: BatchApply;
   batchGet: BatchRef;
   batchList: BatchQuery;
+  batchTasks: TaskQuery;
   batchControl: BatchControl;
   actionNodes: undefined;
   actionPreview: ActionIntent;
@@ -3461,6 +3487,8 @@ export interface Responses {
   deliveryPruneReview: Ticket;
   deliveryPrune: Done;
   deliveryBuilds: BuildPage;
+  deliveryTasks: TaskPage;
+  deliveryBuildDetail: BuildResult;
   deliveryBuildReview: Ticket;
   deliveryBuildApply: BuildProfile;
   repoHooks: RepoHooks;
@@ -3507,6 +3535,7 @@ export interface Responses {
   projectCheck: Done;
   graphStart: GraphRun;
   graphHistory: Array<GraphRun>;
+  graphTasks: TaskPage;
   graphProgress: RunDetail;
   graphCancel: Done;
   graphSteps: Array<StepSpec>;
@@ -3552,6 +3581,7 @@ export interface Responses {
   batchApply: Batch;
   batchGet: Batch;
   batchList: BatchPage;
+  batchTasks: TaskPage;
   batchControl: Batch;
   actionNodes: Array<ActionNode>;
   actionPreview: ActionPreview;
@@ -3713,6 +3743,8 @@ export const endpoints = {
   deliveryPruneReview: { method: "POST", path: "/api/v1/delivery/artifacts/review" }, // Ticket
   deliveryPrune: { method: "POST", path: "/api/v1/delivery/artifacts/prune" }, // Done
   deliveryBuilds: { method: "POST", path: "/api/v1/delivery/builds" }, // BuildPage
+  deliveryTasks: { method: "POST", path: "/api/v1/delivery/tasks" }, // TaskPage
+  deliveryBuildDetail: { method: "POST", path: "/api/v1/delivery/builds/detail" }, // BuildResult
   deliveryBuildReview: { method: "POST", path: "/api/v1/delivery/builds/review" }, // Ticket
   deliveryBuildApply: { method: "POST", path: "/api/v1/delivery/builds/apply" }, // BuildProfile
   repoHooks: { method: "POST", path: "/api/v1/delivery/hooks" }, // RepoHooks
@@ -3759,6 +3791,7 @@ export const endpoints = {
   projectCheck: { method: "POST", path: "/api/v1/projects/check" }, // Done
   graphStart: { method: "POST", path: "/api/v1/engine/start" }, // GraphRun
   graphHistory: { method: "POST", path: "/api/v1/engine/history" }, // Array<GraphRun>
+  graphTasks: { method: "POST", path: "/api/v1/engine/tasks" }, // TaskPage
   graphProgress: { method: "POST", path: "/api/v1/engine/progress" }, // RunDetail
   graphCancel: { method: "POST", path: "/api/v1/engine/cancel" }, // Done
   graphSteps: { method: "GET", path: "/api/v1/engine/steps" }, // Array<StepSpec>
@@ -3804,6 +3837,7 @@ export const endpoints = {
   batchApply: { method: "POST", path: "/api/v1/batches/apply" }, // Batch
   batchGet: { method: "POST", path: "/api/v1/batches/get" }, // Batch
   batchList: { method: "POST", path: "/api/v1/batches/list" }, // BatchPage
+  batchTasks: { method: "POST", path: "/api/v1/batches/tasks" }, // TaskPage
   batchControl: { method: "POST", path: "/api/v1/batches/control" }, // Batch
   actionNodes: { method: "GET", path: "/api/v1/actions/nodes" }, // Array<ActionNode>
   actionPreview: { method: "POST", path: "/api/v1/actions/preview" }, // ActionPreview

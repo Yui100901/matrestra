@@ -70,6 +70,8 @@ var Endpoints = []Endpoint{
 	{"deliveryPrune", "POST", "/api/v1/delivery/artifacts/prune", Done{}, ArtifactApply{}},
 
 	{"deliveryBuilds", "POST", "/api/v1/delivery/builds", BuildPage{}, ProjectRef{}},
+	{"deliveryTasks", "POST", "/api/v1/delivery/tasks", TaskPage{}, TaskQuery{}},
+	{"deliveryBuildDetail", "POST", "/api/v1/delivery/builds/detail", BuildResult{}, ProjectBuildRef{}},
 	{"deliveryBuildReview", "POST", "/api/v1/delivery/builds/review", Ticket{}, BuildReview{}},
 	{"deliveryBuildApply", "POST", "/api/v1/delivery/builds/apply", BuildProfile{}, BuildApply{}},
 
@@ -126,6 +128,7 @@ var Endpoints = []Endpoint{
 
 	{"graphStart", "POST", "/api/v1/engine/start", GraphRun{}, StartGraph{}},
 	{"graphHistory", "POST", "/api/v1/engine/history", []GraphRun{}, GraphRef{}},
+	{"graphTasks", "POST", "/api/v1/engine/tasks", TaskPage{}, TaskQuery{}},
 	{"graphProgress", "POST", "/api/v1/engine/progress", RunDetail{}, RunRef{}},
 	{"graphCancel", "POST", "/api/v1/engine/cancel", Done{}, RunRef{}},
 	{"graphSteps", "GET", "/api/v1/engine/steps", []StepSpec{}, nil},
@@ -178,6 +181,7 @@ var Endpoints = []Endpoint{
 	{"batchApply", "POST", "/api/v1/batches/apply", Batch{}, BatchApply{}},
 	{"batchGet", "POST", "/api/v1/batches/get", Batch{}, BatchRef{}},
 	{"batchList", "POST", "/api/v1/batches/list", BatchPage{}, BatchQuery{}},
+	{"batchTasks", "POST", "/api/v1/batches/tasks", TaskPage{}, TaskQuery{}},
 	{"batchControl", "POST", "/api/v1/batches/control", Batch{}, BatchControl{}},
 
 	{"actionNodes", "GET", "/api/v1/actions/nodes", []ActionNode{}, nil},

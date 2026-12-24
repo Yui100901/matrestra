@@ -16,6 +16,7 @@ func Mount(r chi.Router, s *app.Service) {
 	r.Post(api.Path("graphInvoke"), httpx.Post(s.Invoke))
 	r.Post(api.Path("graphStart"), httpx.Post(s.Start))
 	r.Post(api.Path("graphHistory"), httpx.Post(s.History))
+	r.Post(api.Path("graphTasks"), httpx.Post(s.Tasks))
 	r.Post(api.Path("graphProgress"), httpx.Post(s.Progress))
 	r.Post(api.Path("graphCancel"), httpx.Change(s.Cancel))
 	r.Get(api.Path("graphSteps"), httpx.Get(s.Catalog))

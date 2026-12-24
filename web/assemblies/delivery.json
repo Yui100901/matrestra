@@ -52,7 +52,8 @@
       "002_runs.sql",
       "003_rules.sql",
       "004_output.sql",
-      "005_reviewed.sql"
+      "005_reviewed.sql",
+      "006_tasks.sql"
     ],
     "page": {
       "title": "执行图",
@@ -100,7 +101,8 @@
       "004_artifacts.sql",
       "005_deployments.sql",
       "006_releases.sql",
-      "007_migrations.sql"
+      "007_migrations.sql",
+      "008_tasks.sql"
     ],
     "page": {
       "title": "项目交付",

@@ -114,7 +114,7 @@ func (s *Service) release(ctx context.Context, tx *sql.Tx, r *run, start bool) e
 	if start {
 		h.Summary.CurrentWave++
 		h.Summary.Revision++
-		if err := saveHeader(ctx, tx, r, now); err != nil {
+		if err := saveHeader(ctx, tx, r, now, now); err != nil {
 			return err
 		}
 	}
@@ -193,7 +193,7 @@ func (s *Service) progress(ctx context.Context, tx *sql.Tx, r *run, release bool
 	}
 	if v.State == "finished" {
 		if r.view().Summary.Counts != v.Counts {
-			return saveHeader(ctx, tx, r, 0)
+			return saveHeader(ctx, tx, r, 0, now.UnixMilli())
 		}
 		return nil
 	}
@@ -241,7 +241,7 @@ func (s *Service) progress(ctx context.Context, tx *sql.Tx, r *run, release bool
 	if release {
 		due = now.Add(time.Second).UnixMilli()
 	}
-	return saveHeader(ctx, tx, r, due)
+	return saveHeader(ctx, tx, r, due, now.UnixMilli())
 }
 
 func (s *Service) Tick(ctx context.Context, tx *sql.Tx) error {

@@ -200,7 +200,7 @@ func (s *Service) persist(ctx context.Context, tx *sql.Tx, x *execution) error {
 	if x.Status != "running" && x.Status != "review" {
 		x.FinishedAt = s.Bus.Now().UnixMilli()
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE engine_runs SET status=?,finished_at=?,snapshot=? WHERE space_id=? AND id=?`, x.Status, x.FinishedAt, snapshot, x.ActorRecord.Space, x.ID); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE engine_runs SET updated_at=?,status=?,finished_at=?,snapshot=? WHERE space_id=? AND id=?`, s.Bus.Now().UnixMilli(), x.Status, x.FinishedAt, snapshot, x.ActorRecord.Space, x.ID); err != nil {
 		return err
 	}
 	if x.Status == "running" {
