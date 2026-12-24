@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/clients/app"
@@ -14,6 +15,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/fields"
 	"github.com/Yui100901/matrestra/internal/platform/httpx"
+	"github.com/Yui100901/matrestra/protocol/control"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -94,6 +96,11 @@ func resources(r chi.Router, s *app.Service) {
 }
 
 func submit(s *app.Service) authenticated {
+	// SQLite has one writer. A burst of identical retries must not spend its
+	// transaction budget waiting for earlier submissions. Bound the queue,
+	// admit one writer at a time, and still authorize each request afresh.
+	queue := make(chan struct{}, 32)
+	writer := make(chan struct{}, 1)
 	return func(w http.ResponseWriter, r *http.Request, token string) error {
 		if len(r.Header.Values("Idempotency-Key")) != 1 || r.Header.Get("Idempotency-Key") == "" || len(r.Header.Values("Content-Encoding")) != 0 {
 			return access.ErrInvalid
@@ -112,7 +119,23 @@ func submit(s *app.Service) authenticated {
 		if err != nil {
 			return access.ErrInvalid
 		}
-		out, err := s.Submit(r.Context(), token, ref, r.Header.Get("Idempotency-Key"), body)
+		select {
+		case queue <- struct{}{}:
+		default:
+			return access.ErrLimit
+		}
+		defer func() { <-queue }()
+		select {
+		case writer <- struct{}{}:
+		case <-r.Context().Done():
+			return r.Context().Err()
+		case <-time.After(8 * time.Second):
+			return access.ErrLimit
+		}
+		out, err := func() (control.Accepted, error) {
+			defer func() { <-writer }()
+			return s.Submit(r.Context(), token, ref, r.Header.Get("Idempotency-Key"), body)
+		}()
 		if err != nil {
 			return err
 		}

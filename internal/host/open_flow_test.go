@@ -59,30 +59,43 @@ func TestOpenGrantBoundResultsAndRollingLimit(t *testing.T) {
 	const body = `{"n":2}`
 	// Four independent TLS submissions race over the same key. Only one
 	// admission and one charge are allowed, even with a rate limit of one.
-	ch := make(chan control.Accepted, 4)
+	type attempt struct {
+		value   control.Accepted
+		status  int
+		elapsed time.Duration
+	}
+	ch := make(chan attempt, 4)
 	for range 4 {
 		req := w.openRequest(t, token, path, "shared", body)
 		go func() {
 			var v control.Accepted
-			defer func() { ch <- v }()
+			var status int
+			started := time.Now()
+			defer func() { ch <- attempt{v, status, time.Since(started)} }()
 			resp, err := w.http.Do(req)
 			if err != nil {
 				return
 			}
 			defer resp.Body.Close()
+			status = resp.StatusCode
 			if resp.StatusCode != 202 || json.NewDecoder(resp.Body).Decode(&v) != nil {
 				v = control.Accepted{}
 			}
 		}()
 	}
-	a := <-ch
-	if a.ID == "" {
-		t.Fatal("admission")
-	}
-	for range 3 {
-		if other := <-ch; other != a {
-			t.Fatal("concurrent retry failed or created another operation")
+	var a control.Accepted
+	for i := range 4 {
+		got := <-ch
+		t.Logf("submission %d HTTP %d in %v", i+1, got.status, got.elapsed)
+		if i == 0 {
+			a = got.value
 		}
+		if got.value.ID == "" || got.value != a {
+			t.Error("concurrent retry failed or created another operation")
+		}
+	}
+	if t.Failed() {
+		t.FailNow()
 	}
 	if again := w.accepted(t, token, path, "shared", ` { "n" : 2.0 } `); a != again {
 		t.Fatal("changed invocation")
