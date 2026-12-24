@@ -16,7 +16,7 @@ import (
 )
 
 type Actions interface {
-	Inspect(context.Context, *sql.Tx, access.Subject, api.ActionIntent) (contract.Plan, string, error)
+	PreflightActions(context.Context, *sql.Tx, access.Subject) (func(api.NodeDetail, api.ActionIntent) (contract.Plan, string, error), error)
 	Available(context.Context, *sql.Tx, string, string) (bool, error)
 	SubmitReserved(context.Context, *sql.Tx, contract.Plan, contract.Origin, string, string) (api.DeviceAction, error)
 	Status(context.Context, *sql.Tx, string, string, contract.Origin) (api.DeviceAction, error)
@@ -24,7 +24,7 @@ type Actions interface {
 	Withdraw(context.Context, *sql.Tx, string, string, contract.Origin) error
 }
 type Groups interface {
-	RequireTargets(context.Context, *sql.Tx, access.Subject, string) (api.FrozenGroup, error)
+	PreflightTargets(context.Context, *sql.Tx, access.Subject, string) (api.FrozenGroup, func(api.Node) (string, error), error)
 	HeldTarget(context.Context, *sql.Tx, access.Subject, string, api.Node) (string, error)
 }
 type Service struct {
