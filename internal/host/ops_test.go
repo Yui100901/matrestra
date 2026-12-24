@@ -15,6 +15,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/ssh/contract"
 	"github.com/Yui100901/matrestra/internal/modules/vault"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/hostpolicy"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 	"slices"
 	"sync"
@@ -219,5 +220,35 @@ func TestOpsLostReceiptDoesNotRepeat(t *testing.T) {
 	d := r.cycle(t, id)
 	if len(r.calls) != 1 || d.Summary.Pending != 4 || d.Summary.Status != "paused" {
 		t.Fatal("replayed", r.calls, d.Summary)
+	}
+}
+
+func TestOpsProductionBlockAtPreviewAndDispatch(t *testing.T) {
+	r := operations(t)
+	applyOps(t, r.svc, r.actor, api.OpsChange{Action: "run", Definition: sampleOps()})
+	hosts := []hostpolicy.Host{{Space: "different", Fingerprint: "host-a", Stage: "production"}}
+	r.svc.Protect = func(_ context.Context, _ *sql.Tx, target contract.Target, kind string) error {
+		if !hostpolicy.AllowsOperation(hosts, target.Binding.Trusted.Fingerprint, kind) {
+			return access.ErrDenied
+		}
+		return nil
+	}
+	r.worker.Cycle(t.Context())
+	if len(r.calls) != 0 {
+		t.Fatal("queued writes", r.calls)
+	}
+	for _, kind := range []string{"read", "command", "write", "restart", "offline"} {
+		d := sampleOps()
+		d.Kind = kind
+		if kind != "command" {
+			d.Command = ""
+		}
+		if kind == "write" || kind == "read" {
+			d.Path = "app.conf"
+		}
+		_, err := r.svc.Preview(r.actor, api.OpsChange{Action: "run", Definition: d})
+		if kind == "read" && err != nil || kind != "read" && !errors.Is(err, access.ErrDenied) {
+			t.Fatal(kind, err)
+		}
 	}
 }

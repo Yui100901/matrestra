@@ -24,7 +24,7 @@ func (s *Service) StreamStamp(ctx context.Context, tx *sql.Tx, checks ...access.
 	if a.mustChange || len(checks) == 0 {
 		return "", ErrDenied
 	}
-	scope, err := s.grantState(ctx, tx, a, checks)
+	scope, err := s.grantState(ctx, tx, a, checks, false)
 	if err != nil {
 		return "", err
 	}
@@ -54,7 +54,7 @@ func (s *Service) GrantStamp(ctx context.Context, tx *sql.Tx, record access.Subj
 			return "", ErrDenied
 		}
 	}
-	scope, err := s.grantState(ctx, tx, a, checks)
+	scope, err := s.grantState(ctx, tx, a, checks, true)
 	if err != nil {
 		return "", err
 	}
@@ -68,18 +68,21 @@ func (s *Service) GrantStamp(ctx context.Context, tx *sql.Tx, record access.Subj
 	return hex.EncodeToString(hash[:]), nil
 }
 
-func (s *Service) grantState(ctx context.Context, tx *sql.Tx, a identity, checks []access.ObjectCheck) (any, error) {
+func (s *Service) grantState(ctx context.Context, tx *sql.Tx, a identity, checks []access.ObjectCheck, allowSpace bool) (any, error) {
 	type authorization struct {
 		Check      access.ObjectCheck
 		Generation int64
 		Grants     []api.Source
 	}
-	var scope []authorization
+	var authorizations []authorization
 	for _, check := range checks {
-		if !domain.Valid(check.Target, false) {
+		scope := "object"
+		if allowSpace && check.Target == (api.Scope{}) {
+			scope = "space"
+		} else if !domain.Valid(check.Target, false) {
 			return nil, ErrDenied
 		}
-		grants, err := s.grantsForObject(ctx, tx, a, check.Point)
+		grants, err := s.grantCandidates(ctx, tx, a, check.Point, scope)
 		if err != nil {
 			return nil, err
 		}
@@ -90,14 +93,15 @@ func (s *Service) grantState(ctx context.Context, tx *sql.Tx, a identity, checks
 		}
 		v := authorization{Check: check, Generation: rev}
 		for _, g := range grants {
-			if g.MemberRevision == a.member.Revision && domain.Covers(g.Scope, check.Target) {
+			matches := scope == "space" && g.Scope == domain.Whole || scope == "object" && domain.Covers(g.Scope, check.Target)
+			if g.MemberRevision == a.member.Revision && matches {
 				v.Grants = append(v.Grants, g)
 			}
 		}
 		if len(v.Grants) == 0 {
 			return nil, ErrDenied
 		}
-		scope = append(scope, v)
+		authorizations = append(authorizations, v)
 	}
-	return scope, nil
+	return authorizations, nil
 }
