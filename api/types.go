@@ -18,6 +18,11 @@ type Endpoint struct {
 }
 
 var Endpoints = []Endpoint{
+	{"repoHooks", "POST", "/api/v1/delivery/hooks", RepoHooks{}, RepoLookup{}},
+	{"repoHookReview", "POST", "/api/v1/delivery/hooks/review", Ticket{}, RepoHookReview{}},
+	{"repoHookApply", "POST", "/api/v1/delivery/hooks/apply", RepoTrigger{}, RepoHookApply{}},
+	{"repoPoll", "POST", "/api/v1/delivery/hooks/poll", RepoReceipt{}, RepoHookRef{}},
+
 	{"repositories", "POST", "/api/v1/delivery/repositories", RepoPage{}, ProjectRef{}},
 	{"repoReview", "POST", "/api/v1/delivery/repositories/review", Ticket{}, RepoReview{}},
 	{"repoApply", "POST", "/api/v1/delivery/repositories/apply", RepoSet{}, RepoApply{}},

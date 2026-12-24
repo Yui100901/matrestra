@@ -12,10 +12,11 @@
   ],
   "tables": [
     "delivery_sources",
-    "delivery_locks"
+    "delivery_locks", "delivery_hooks", "delivery_receipts", "delivery_replies", "delivery_aliases"
   ],
   "permissions": [
     {"id":"delivery.read","label":"查看项目交付与代码版本","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"delivery.trigger","label":"配置投递和变更轮询","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["delivery.checkout"]},
     {"id":"delivery.sources","label":"登记项目仓库","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["delivery.read"]},
     {"id":"delivery.checkout","label":"冻结并使用检出版本","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["delivery.read"]}
   ]

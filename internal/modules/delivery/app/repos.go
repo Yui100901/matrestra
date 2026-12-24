@@ -23,6 +23,7 @@ type Vault interface {
 	WithConsumer(context.Context, access.Subject, string, api.VaultUse, func(context.Context, *sql.Tx) error, func([]byte) error) error
 }
 type Service struct {
+	Graph Graphs
 	access.Runtime
 	Vault   Vault
 	Origins gitstore.Registry
