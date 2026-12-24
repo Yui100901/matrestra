@@ -2567,6 +2567,45 @@ export interface SaveNode {
   change: NodeChange;
   token: string;
 }
+export interface NodeImportRow {
+  line: number;
+  action: string;
+  column: string;
+  problem: string;
+  key: string;
+  id: string;
+  name: string;
+  prior: string;
+  revision: number;
+  typeId: string;
+  version: number;
+}
+export interface NodeTable {
+  source: string;
+  format: string;
+  content: string;
+}
+export interface NodeSelection {
+  table: NodeTable;
+  lines: Array<number>;
+}
+export interface NodeImportReview {
+  selection: NodeSelection;
+  proof: Proof;
+}
+export interface NodeImportReport {
+  id: string;
+  source: string;
+  at: number;
+  rows: Array<NodeImportRow>;
+}
+export interface NodeImportApply {
+  selection: NodeSelection;
+  token: string;
+}
+export interface NodeTableExport {
+  ids: Array<string>;
+}
 export interface CatalogField {
   id: string;
   name: string;
@@ -3230,6 +3269,11 @@ export interface Requests {
   nodePreview: NodeChange;
   nodeReview: NodeReview;
   nodeSave: SaveNode;
+  nodeTablePreview: NodeTable;
+  nodeTableReview: NodeImportReview;
+  nodeTableApply: NodeImportApply;
+  nodeTableHistory: undefined;
+  nodeTableExport: NodeTableExport;
   catalogSearch: CatalogQuery;
   catalogSuggest: CatalogQuery;
   catalogExport: CatalogQuery;
@@ -3471,6 +3515,11 @@ export interface Responses {
   nodePreview: NodeImpact;
   nodeReview: Ticket;
   nodeSave: Node;
+  nodeTablePreview: Array<NodeImportRow>;
+  nodeTableReview: Ticket;
+  nodeTableApply: NodeImportReport;
+  nodeTableHistory: Array<NodeImportReport>;
+  nodeTableExport: Array<Node>;
   catalogSearch: CatalogPage;
   catalogSuggest: CatalogPage;
   catalogExport: CatalogPage;
@@ -3712,6 +3761,11 @@ export const endpoints = {
   nodePreview: { method: "POST", path: "/api/v1/nodes/preview" }, // NodeImpact
   nodeReview: { method: "POST", path: "/api/v1/nodes/review" }, // Ticket
   nodeSave: { method: "POST", path: "/api/v1/nodes/save" }, // Node
+  nodeTablePreview: { method: "POST", path: "/api/v1/nodes/import/preview" }, // Array<NodeImportRow>
+  nodeTableReview: { method: "POST", path: "/api/v1/nodes/import/review" }, // Ticket
+  nodeTableApply: { method: "POST", path: "/api/v1/nodes/import/apply" }, // NodeImportReport
+  nodeTableHistory: { method: "GET", path: "/api/v1/nodes/import/history" }, // Array<NodeImportReport>
+  nodeTableExport: { method: "POST", path: "/api/v1/nodes/import/export" }, // Array<Node>
   catalogSearch: { method: "POST", path: "/api/v1/catalog/search" }, // CatalogPage
   catalogSuggest: { method: "POST", path: "/api/v1/catalog/suggest" }, // CatalogPage
   catalogExport: { method: "POST", path: "/api/v1/catalog/export" }, // CatalogPage

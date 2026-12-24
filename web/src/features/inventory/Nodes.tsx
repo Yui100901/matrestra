@@ -15,6 +15,7 @@ import type { Context } from '../account/Workspace'
 import { capabilities, has, kinds } from './labels'
 import { Contract, Series } from './Schema'
 import Onboarding from './Onboarding'
+import NodeImport from './NodeImport'
 import s from '../../patterns/Fields.module.css'
 
 const blank: NodeChange = { action: 'create', id: '', revision: 0, name: '', typeId: '', version: 0, endpoints: [] }
@@ -50,6 +51,7 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
   const profile = useQuery(client, 'nodeDetail', { id: node }, !!selected)
   const detail = profile.data
   const [draft, edit] = useState<NodeChange>()
+  const [importing, setImporting] = useState(false)
   const [plan, preview] = useState<Plan>()
   const [notice, announce] = useState('')
   const { run, error, busy, clear } = useAction()
@@ -74,9 +76,15 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
     clear()
     announce('')
   }
+  if (importing) return <NodeImport client={client} account={account} types={types.data ?? []}
+    matches={matches ?? []} refresh={list.reload} close={() => setImporting(false)} />
   return <div className={s.stack}>
     <PageHeader title="节点清单" description="登记固定身份和多端点地址。保存节点时不会连接设备。"
-      actions={canCreate && !node && !draft && <Button type="primary" onClick={() => begin(blank)}>登记节点</Button>} />
+      actions={!node && !draft && <>
+        {account.permissions.includes('nodes.import') &&
+          <Button onClick={() => setImporting(true)}>导入节点清单</Button>}
+        {canCreate && <Button type="primary" onClick={() => begin(blank)}>登记节点</Button>}
+      </>} />
     {notice && <Alert type="success" showIcon title={notice} />}
     {(error && !plan || list.error || types.error || access.error) && <Alert type="error" showIcon title={error || list.error || types.error || access.error} />}
     {draft ? <Panel title={draft.id ? '编辑节点' : '新节点'}>

@@ -218,6 +218,11 @@ var Endpoints = []Endpoint{
 	{"nodePreview", "POST", "/api/v1/nodes/preview", NodeImpact{}, NodeChange{}},
 	{"nodeReview", "POST", "/api/v1/nodes/review", Ticket{}, NodeReview{}},
 	{"nodeSave", "POST", "/api/v1/nodes/save", Node{}, SaveNode{}},
+	{"nodeTablePreview", "POST", "/api/v1/nodes/import/preview", []NodeImportRow{}, NodeTable{}},
+	{"nodeTableReview", "POST", "/api/v1/nodes/import/review", Ticket{}, NodeImportReview{}},
+	{"nodeTableApply", "POST", "/api/v1/nodes/import/apply", NodeImportReport{}, NodeImportApply{}},
+	{"nodeTableHistory", "GET", "/api/v1/nodes/import/history", []NodeImportReport{}, nil},
+	{"nodeTableExport", "POST", "/api/v1/nodes/import/export", []Node{}, NodeTableExport{}},
 
 	{"catalogSearch", "POST", "/api/v1/catalog/search", CatalogPage{}, CatalogQuery{}},
 	{"catalogSuggest", "POST", "/api/v1/catalog/suggest", CatalogPage{}, CatalogQuery{}},
