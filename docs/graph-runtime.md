@@ -1,5 +1,7 @@
 # 执行图运行与恢复
 
+宿主只在启动装配阶段用 `Install` 挂载业务步骤。`contract.Task` 传递当前作业、登录主体、封存的运行信息、入口参数与本次迭代输入。执行器在实际发送前调用 `GuardTask`，复核租约与步骤代次、输入摘要、运行状态、发布版本、规则与主体授权，再校验自身目标。仅查结果的代次不能发出写操作。`TestGraphLostLeaseNoSecondSend` 覆盖丢失回执、过期租约和输入不一致。
+
 按[独立安装](graph-compiler.md)启用 engine。运行账号需要覆盖该图的 `engine.read` 和 `engine.run`。下列管理接口均使用当前会话和空间，POST JSON。
 
 | 路径 | 请求与结果 |

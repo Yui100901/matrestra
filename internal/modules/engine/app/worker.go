@@ -14,13 +14,12 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
-// Operation.ID is stable across lease generations. An adapter must recheck
+// Operation.Job.ID is stable across lease generations. An adapter must recheck
 // actual targets and its declared permissions in Authorize, and never put
 // credentials in outputs. Execute and Lookup run outside SQL transactions.
 type Operation struct {
-	ID, RunID, Cause string
-	Actor            access.Subject
-	Dispatch         domain.Dispatch
+	contract.Task
+	Dispatch domain.Dispatch
 }
 type Adapter interface {
 	Authorize(context.Context, *sql.Tx, Operation) error
@@ -37,20 +36,13 @@ type versionKey struct {
 }
 
 func WithProviders(rt access.Runtime, providers ...Provider) (*Service, error) {
-	specs := make([]api.StepSpec, 0, len(providers))
-	handlers := map[versionKey]Adapter{}
-	for _, v := range providers {
-		if v.Handler == nil {
-			return nil, access.ErrInvalid
-		}
-		specs = append(specs, v.Spec)
-		handlers[versionKey{v.Spec.Type, v.Spec.Version}] = v.Handler
-	}
-	s, err := New(rt, specs...)
+	s, err := New(rt)
 	if err != nil {
 		return nil, err
 	}
-	s.handlers = handlers
+	if err := s.Install(providers...); err != nil {
+		return nil, err
+	}
 	return s, nil
 }
 
@@ -111,7 +103,11 @@ func (s *Service) prepare(ctx context.Context, tx *sql.Tx, j work.Job, p *pendin
 	if err != nil || d.Iteration != iter || domain.ValueDigest(d.Inputs) != digest || d.DueAt > s.Bus.Now().UnixMilli() {
 		return work.ErrLease
 	}
-	op := Operation{ID: j.ID, RunID: j.Target, Cause: j.Cause, Actor: x.ActorRecord, Dispatch: d}
+	task, err := snapshot(j, &x, plan.Plan, d)
+	if err != nil {
+		return err
+	}
+	op := Operation{Task: task, Dispatch: d}
 	handler := s.handlers[versionKey{d.Step.Type, d.Step.Version}]
 	if d.Step.Provider != "engine" {
 		if handler == nil {

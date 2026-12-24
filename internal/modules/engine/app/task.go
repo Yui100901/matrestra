@@ -1,0 +1,86 @@
+package app
+
+import (
+	"context"
+	"database/sql"
+	"slices"
+
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/engine/contract"
+	"github.com/Yui100901/matrestra/internal/modules/engine/domain"
+	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/work"
+)
+
+func snapshot(j work.Job, x *execution, plan api.GraphPlan, d domain.Dispatch) (contract.Task, error) {
+	entry := x.State.Step(x.Entry)
+	if entry == nil || entry.Status != "success" || domain.ValueDigest(entry.Outputs) != x.InputDigest {
+		return contract.Task{}, work.ErrLease
+	}
+	for _, n := range plan.Draft.Nodes {
+		if n.ID == x.Entry && n.Type == "engine.start" {
+			return contract.Task{Job: j, Actor: x.ActorRecord, Run: x.GraphRun, Step: d.Node.ID, Iteration: d.Iteration, Ports: n.Parameters, Parameters: slices.Clone(entry.Outputs), Inputs: slices.Clone(d.Inputs)}, nil
+		}
+	}
+	return contract.Task{}, work.ErrLease
+}
+
+// GuardTask is for providers making their last check immediately before a
+// remote effect. A lookup attempt must never re-enter this write path.
+func (s *Service) GuardTask(ctx context.Context, tx *sql.Tx, t contract.Task) error {
+	j := t.Job
+	if err := s.Bus.CheckLease(ctx, tx, j); err != nil {
+		return err
+	}
+	x, err := load(ctx, tx, j.Space, j.Target)
+	if err != nil {
+		return err
+	}
+	if x.Status != "running" || x.ActorRecord != t.Actor || x.ID != t.Run.ID || x.GraphID != t.Run.GraphID || x.Version != t.Run.Version || x.Cause != j.Cause || x.InputDigest != domain.ValueDigest(t.Parameters) {
+		return work.ErrLease
+	}
+	var digest string
+	err = tx.QueryRowContext(ctx, `SELECT input_digest FROM engine_attempts WHERE space_id=? AND run_id=? AND job=? AND generation=? AND node=? AND iteration=? AND status='running'`, j.Space, j.Target, j.ID, j.Generation, t.Step, t.Iteration).Scan(&digest)
+	if err == sql.ErrNoRows || err == nil && digest != domain.ValueDigest(t.Inputs) {
+		return work.ErrLease
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := s.activePlan(ctx, tx, j.Space, api.GraphRef{ID: x.GraphID, Version: x.Version}); err != nil {
+		return err
+	}
+	if err := s.Background(ctx, tx, x.ActorRecord, "engine.run", contract.Scope(x.GraphID)); err != nil {
+		return err
+	}
+	return s.guardRule(ctx, tx, x)
+}
+
+// Install is only called by the host during assembly, before handlers or
+// workers can run. Reject duplicates atomically, preserving prior providers.
+func (s *Service) Install(providers ...Provider) error {
+	var specs []api.StepSpec
+	for _, v := range s.registry.Catalog() {
+		if v.Provider != "engine" {
+			specs = append(specs, v)
+		}
+	}
+	for _, p := range providers {
+		if p.Handler == nil {
+			return access.ErrInvalid
+		}
+		specs = append(specs, p.Spec)
+	}
+	r, err := domain.NewRegistry(specs...)
+	if err != nil {
+		return err
+	}
+	if s.handlers == nil {
+		s.handlers = make(map[versionKey]Adapter)
+	}
+	for _, p := range providers {
+		s.handlers[versionKey{p.Spec.Type, p.Spec.Version}] = p.Handler
+	}
+	s.registry = r
+	return nil
+}

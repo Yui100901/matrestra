@@ -49,7 +49,7 @@ func (s *Service) bindCall(ctx context.Context, tx *sql.Tx, x execution, d domai
 func (s *Service) commitCall(ctx context.Context, tx *sql.Tx, op Operation) (domain.Result, error) {
 	failed := domain.Result{Status: "failed", Reason: "call_rejected"}
 	var ref api.RuleRef
-	err := tx.QueryRowContext(ctx, "SELECT rule_id,revision FROM engine_dispatch WHERE space_id=? AND job=?", op.Actor.Space, op.ID).Scan(&ref.ID, &ref.Revision)
+	err := tx.QueryRowContext(ctx, "SELECT rule_id,revision FROM engine_dispatch WHERE space_id=? AND job=?", op.Actor.Space, op.Job.ID).Scan(&ref.ID, &ref.Revision)
 	if errors.Is(err, sql.ErrNoRows) {
 		return failed, nil
 	}
@@ -60,7 +60,7 @@ func (s *Service) commitCall(ctx context.Context, tx *sql.Tx, op Operation) (dom
 	if err != nil {
 		return failed, err
 	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM engine_dispatch WHERE space_id=? AND job=?", op.Actor.Space, op.ID); err != nil {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM engine_dispatch WHERE space_id=? AND job=?", op.Actor.Space, op.Job.ID); err != nil {
 		return failed, err
 	}
 	if out.Reason != "started" && out.Reason != "duplicate" {
