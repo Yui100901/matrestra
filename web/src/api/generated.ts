@@ -1561,6 +1561,103 @@ export interface FieldSpec {
   freshSeconds?: number;
   access?: string;
 }
+export interface ActionSpec {
+  confirm?: string;
+  key: string;
+  risk: string;
+  access: string;
+  inputs: Array<FieldSpec>;
+  outputs: Array<FieldSpec>;
+}
+export interface ActionRoute {
+  id: string;
+  label: string;
+  actions: Array<string>;
+}
+export interface ActionNode {
+  node: Node;
+  actions: Array<ActionSpec>;
+  routes: Array<ActionRoute>;
+  online: boolean;
+  generation: number;
+  channel: string;
+}
+export interface ActionIntent {
+  nodeId: string;
+  nodeRevision: number;
+  capability: number;
+  action: string;
+  inputsJson: string;
+  endpointId: string;
+  timeoutSeconds: number;
+}
+export interface ActionPreview {
+  id: string;
+  intent: ActionIntent;
+  nodeName: string;
+  channel: string;
+  route: string;
+  generation: number;
+  confirm: string;
+  risk: string;
+  licensed: boolean;
+  expiresAt: number;
+}
+export interface ActionReview {
+  previewId: string;
+  proof: Proof;
+}
+export interface DeviceAction {
+  id: string;
+  cursor: number;
+  preview: ActionPreview;
+  source: string;
+  parent: string;
+  actor: string;
+  state: string;
+  reason: string;
+  acceptedAt: number;
+  deadline: number;
+  attempt: string;
+  attempts: number;
+  sentAt: number;
+  receivedAt: number;
+  finishedAt: number;
+  outputsJson: string;
+  confirmation: string;
+  confirmedAt: number;
+  readingId: string;
+  lateOutcome: string;
+  lateAt: number;
+  checkedBy: string;
+  checkedAt: number;
+  finding: string;
+}
+export interface ApplyAction {
+  previewId: string;
+  token: string;
+}
+export interface ActionRef {
+  id: string;
+}
+export interface ActionPage {
+  items: Array<DeviceAction>;
+  next: number;
+}
+export interface ActionQuery {
+  nodeId: string;
+  before: number;
+}
+export interface ActionCheck {
+  id: string;
+  finding: string;
+  proof: Proof;
+}
+export interface ApplyCheck {
+  id: string;
+  finding: string;
+  token: string;
+}
 export interface Reading {
   id: string;
   cursor: number;
@@ -1706,14 +1803,6 @@ export interface EventSpec {
   fields: Array<FieldSpec>;
   freshSeconds?: number;
   access?: string;
-}
-export interface ActionSpec {
-  confirm?: string;
-  key: string;
-  risk: string;
-  access: string;
-  inputs: Array<FieldSpec>;
-  outputs: Array<FieldSpec>;
 }
 export interface NodeSchema {
   properties: Array<FieldSpec>;
@@ -2298,6 +2387,14 @@ export interface Requests {
   eventFollow: Follow;
   noticesList: NoticeQuery;
   noticesRead: MarkNotice;
+  actionNodes: undefined;
+  actionPreview: ActionIntent;
+  actionReview: ActionReview;
+  actionApply: ApplyAction;
+  actionGet: ActionRef;
+  actionList: ActionQuery;
+  actionReviewCheck: ActionCheck;
+  actionCheck: ApplyCheck;
   telemetryNodes: undefined;
   telemetryRead: NodeRef;
   telemetryEvents: ObservationsQuery;
@@ -2485,6 +2582,14 @@ export interface Responses {
   eventFollow: Follow;
   noticesList: NoticeList;
   noticesRead: Notice;
+  actionNodes: Array<ActionNode>;
+  actionPreview: ActionPreview;
+  actionReview: Ticket;
+  actionApply: DeviceAction;
+  actionGet: DeviceAction;
+  actionList: ActionPage;
+  actionReviewCheck: Ticket;
+  actionCheck: DeviceAction;
   telemetryNodes: Array<Node>;
   telemetryRead: PropertyView;
   telemetryEvents: ObservationPage;
@@ -2672,6 +2777,14 @@ export const endpoints = {
   eventFollow: { method: "POST", path: "/api/v1/events/follow" }, // Follow
   noticesList: { method: "POST", path: "/api/v1/notices/list" }, // NoticeList
   noticesRead: { method: "POST", path: "/api/v1/notices/read" }, // Notice
+  actionNodes: { method: "GET", path: "/api/v1/actions/nodes" }, // Array<ActionNode>
+  actionPreview: { method: "POST", path: "/api/v1/actions/preview" }, // ActionPreview
+  actionReview: { method: "POST", path: "/api/v1/actions/review" }, // Ticket
+  actionApply: { method: "POST", path: "/api/v1/actions/apply" }, // DeviceAction
+  actionGet: { method: "POST", path: "/api/v1/actions/get" }, // DeviceAction
+  actionList: { method: "POST", path: "/api/v1/actions/list" }, // ActionPage
+  actionReviewCheck: { method: "POST", path: "/api/v1/actions/check/review" }, // Ticket
+  actionCheck: { method: "POST", path: "/api/v1/actions/check" }, // DeviceAction
   telemetryNodes: { method: "GET", path: "/api/v1/telemetry/nodes" }, // Array<Node>
   telemetryRead: { method: "POST", path: "/api/v1/telemetry/read" }, // PropertyView
   telemetryEvents: { method: "POST", path: "/api/v1/telemetry/events" }, // ObservationPage

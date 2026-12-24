@@ -25,7 +25,7 @@ export const packages = new Map<string, ReadonlyArray<{ id: string }>>([
 // its owner before including any of its paths in a deployed browser bundle.
 const owners = new Map<string, string>([
   ['ai', 'ai'],
-  ['projects', 'projects'], ['ssh', 'ssh'], ['services', 'services'], ['logs', 'logs'], ['ops', 'ops'], ['delivery', 'delivery'], ['engine', 'engine'], ['catalog', 'catalog'], ['nodes', 'nodes'], ['devices', 'identity'], ['telemetry', 'telemetry'], ['events', 'events'], ['notices', 'notices'], ['vault', 'vault'],
+  ['projects', 'projects'], ['ssh', 'ssh'], ['services', 'services'], ['logs', 'logs'], ['ops', 'ops'], ['delivery', 'delivery'], ['engine', 'engine'], ['catalog', 'catalog'], ['nodes', 'nodes'], ['devices', 'identity'], ['telemetry', 'telemetry'], ['events', 'events'], ['notices', 'notices'], ['actions', 'actions'], ['vault', 'vault'],
   ['products', 'products'], ['licenses', 'licenses'], ['objects', 'notes'],
   ['iam', 'iam'], ['login', 'iam'], ['logout', 'iam'], ['me', 'iam'],
   ['setup', 'iam'], ['spaces', 'iam'], ['modules', 'platform'],

@@ -4,6 +4,7 @@
 package host
 
 import (
+	"github.com/Yui100901/matrestra/internal/modules/actions"
 	"github.com/Yui100901/matrestra/internal/modules/ai"
 	"github.com/Yui100901/matrestra/internal/modules/catalog"
 	"github.com/Yui100901/matrestra/internal/modules/delivery"
@@ -28,8 +29,8 @@ import (
 )
 
 func installed() []module.Bundle {
-	return []module.Bundle{platform.Bundle, iam.Bundle, catalog.Bundle, nodes.Bundle, identity.Bundle, https.Bundle, telemetry.Bundle, events.Bundle, notices.Bundle, products.Bundle, licenses.Bundle, vault.Bundle, engine.Bundle, projects.Bundle, ssh.Bundle, services.Bundle, logs.Bundle, ops.Bundle, delivery.Bundle, ai.Bundle}
+	return []module.Bundle{platform.Bundle, iam.Bundle, catalog.Bundle, nodes.Bundle, identity.Bundle, https.Bundle, telemetry.Bundle, events.Bundle, notices.Bundle, actions.Bundle, products.Bundle, licenses.Bundle, vault.Bundle, engine.Bundle, projects.Bundle, ssh.Bundle, services.Bundle, logs.Bundle, ops.Bundle, delivery.Bundle, ai.Bundle}
 }
 
-var featureMounts = []featureMount{mountCatalog, mountNodes, mountDevices, mountTelemetry, mountEvents, mountNotices, mountProducts, mountLicenses, mountVault, mountEngine, mountProjects, mountSSH, mountServices, mountLogs, mountOps, mountDelivery, mountAI}
+var featureMounts = []featureMount{mountCatalog, mountNodes, mountDevices, mountTelemetry, mountEvents, mountNotices, mountActions, mountProducts, mountLicenses, mountVault, mountEngine, mountProjects, mountSSH, mountServices, mountLogs, mountOps, mountDelivery, mountAI}
 var deviceGateway featureGateway = openDeviceHTTPS

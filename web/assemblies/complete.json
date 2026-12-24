@@ -22,6 +22,49 @@
     ]
   },
   {
+    "id": "catalog",
+    "migrations": [
+      "001_index.sql"
+    ],
+    "page": {
+      "title": "资源目录",
+      "path": "/console/catalog"
+    }
+  },
+  {
+    "id": "nodes",
+    "migrations": [
+      "001_nodes.sql",
+      "002_groups.sql"
+    ],
+    "page": {
+      "title": "节点与类型",
+      "path": "/console/nodes"
+    }
+  },
+  {
+    "id": "identity",
+    "migrations": [
+      "001_devices.sql",
+      "002_challenges.sql",
+      "003_denials.sql"
+    ],
+    "page": {
+      "title": "设备接入",
+      "path": "/console/devices"
+    }
+  },
+  {
+    "id": "actions",
+    "migrations": [
+      "001_actions.sql"
+    ],
+    "page": {
+      "title": "设备动作",
+      "path": "/console/actions"
+    }
+  },
+  {
     "id": "vault",
     "migrations": [
       "001_credentials.sql"
@@ -39,16 +82,6 @@
     "page": {
       "title": "AI 助手",
       "path": "/console/ai"
-    }
-  },
-  {
-    "id": "catalog",
-    "migrations": [
-      "001_index.sql"
-    ],
-    "page": {
-      "title": "资源目录",
-      "path": "/console/catalog"
     }
   },
   {
@@ -75,17 +108,6 @@
     }
   },
   {
-    "id": "nodes",
-    "migrations": [
-      "001_nodes.sql",
-      "002_groups.sql"
-    ],
-    "page": {
-      "title": "节点与类型",
-      "path": "/console/nodes"
-    }
-  },
-  {
     "id": "ssh",
     "migrations": [
       "001_ssh.sql"
@@ -109,18 +131,6 @@
     "page": {
       "title": "项目交付",
       "path": "/console/delivery"
-    }
-  },
-  {
-    "id": "identity",
-    "migrations": [
-      "001_devices.sql",
-      "002_challenges.sql",
-      "003_denials.sql"
-    ],
-    "page": {
-      "title": "设备接入",
-      "path": "/console/devices"
     }
   },
   {

@@ -1,0 +1,305 @@
+// Package app owns device action admission, delivery and reconciliation.
+package app
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"reflect"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/actions/contract"
+	identity "github.com/Yui100901/matrestra/internal/modules/identity/contract"
+	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/contract"
+	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/work"
+	"github.com/Yui100901/matrestra/protocol/device"
+)
+
+var (
+	ErrOffline = errors.New("device offline")
+	ErrLicense = errors.New("action grant unavailable")
+	ErrRoute   = errors.New("route unavailable")
+)
+
+type Service struct {
+	Reading func(context.Context, *sql.Tx, string, string, string) (*api.Reading, error)
+	access.Runtime
+	Inventory func(context.Context, *sql.Tx, string) ([]api.Node, error)
+	Resolve   func(context.Context, *sql.Tx, string, string) (api.NodeDetail, error)
+	Identity  func(context.Context, *sql.Tx, string, string) (identity.Record, error)
+	Values    func([]api.FieldSpec, []byte) bool
+	License   func(context.Context, *sql.Tx, identity.Subject, string) (string, error)
+	Gateway   Gateway
+	// Optional trusted providers recheck their own authorization at send time.
+	CheckOrigin func(context.Context, *sql.Tx, contract.Dispatch) error
+}
+
+func decision(err error) string {
+	switch {
+	case errors.Is(err, ErrOffline):
+		return "offline"
+	case errors.Is(err, ErrRoute):
+		return "route"
+	case errors.Is(err, ErrLicense):
+		return "license"
+	case errors.Is(err, access.ErrDenied):
+		return "denied"
+	case errors.Is(err, access.ErrInvalid):
+		return "invalid"
+	case errors.Is(err, access.ErrConflict):
+		return "changed"
+	case errors.Is(err, work.ErrUnavailable):
+		return "disabled"
+	}
+	return ""
+}
+
+func public(err error) error {
+	switch {
+	case errors.Is(err, ErrOffline), errors.Is(err, ErrRoute):
+		return access.ErrConflict
+	case errors.Is(err, ErrLicense):
+		return access.ErrDenied
+	}
+	return err
+}
+
+func findAction(schema api.NodeSchema, key string) (api.ActionSpec, bool) {
+	for _, spec := range schema.Actions {
+		if spec.Key == key {
+			return spec, true
+		}
+	}
+	return api.ActionSpec{}, false
+}
+
+func (s *Service) authorize(ctx context.Context, tx *sql.Tx, a access.Subject, n api.Node, risk string) (string, error) {
+	sc := nodes.Scope(n)
+	checks := []access.ObjectCheck{{Point: "actions.read", Target: sc}, {Point: "actions.run", Target: sc}}
+	if risk == "high" {
+		checks = append(checks, access.ObjectCheck{Point: "actions.high", Target: sc})
+	}
+	for _, v := range checks {
+		if err := s.Background(ctx, tx, a, v.Point, v.Target); err != nil {
+			return "", err
+		}
+	}
+	return s.GrantStamp(ctx, tx, a, checks...)
+}
+
+func (s *Service) plan(ctx context.Context, tx *sql.Tx, a access.Subject, in api.ActionIntent) (contract.Plan, error) {
+	var p contract.Plan
+	if err := s.Bus.Require(ctx, tx, "actions"); err != nil {
+		return p, err
+	}
+	n, err := s.Resolve(ctx, tx, a.Space, in.NodeID)
+	if err != nil {
+		return p, err
+	}
+	spec, ok := findAction(n.Schema, in.Action)
+	stamp, err := s.authorize(ctx, tx, a, n.Node, spec.Risk)
+	if err != nil {
+		return p, err
+	}
+	if n.Revision != in.NodeRevision || n.Version != in.Capability || n.Retired {
+		return p, access.ErrConflict
+	}
+	data := []byte(in.InputsJSON)
+	if !ok || in.TimeoutSeconds < 1 || in.TimeoutSeconds > 3600 || !device.ActionValues(data) || !s.Values(spec.Inputs, data) {
+		return p, access.ErrInvalid
+	}
+	if spec.Confirm != "" {
+		var values map[string]json.RawMessage
+		if err := device.Decode(data, &values); err != nil {
+			return p, access.ErrInvalid
+		}
+		p.Expected = string(values[spec.Confirm])
+		var valid bool
+		for _, f := range n.Schema.Properties {
+			if f.Key == spec.Confirm {
+				f.Required = true
+				single, _ := json.Marshal(map[string]json.RawMessage{f.Key: values[f.Key]})
+				valid = s.Values([]api.FieldSpec{f}, single)
+			}
+		}
+		if !valid {
+			return p, access.ErrInvalid
+		}
+	}
+	d, err := s.Identity(ctx, tx, a.Space, n.ID)
+	if errors.Is(err, access.ErrDenied) {
+		return p, ErrOffline
+	}
+	if err != nil {
+		return p, err
+	}
+	if d.Space != a.Space || d.NodeID != n.ID || d.TypeID != n.TypeID || d.Capability != n.Version || d.State != "active" ||
+		d.SessionID == "" || d.IdleUntil <= s.Bus.Now().UnixMilli() {
+		return p, ErrOffline
+	}
+	p.View = api.ActionPreview{Intent: in, NodeName: n.Name, Generation: d.Generation, Risk: spec.Risk, Licensed: spec.Access == "licensed", Confirm: spec.Confirm, Channel: "https", Route: "pull"}
+	if err := s.Bus.Require(ctx, tx, p.View.Channel); err != nil {
+		return p, err
+	}
+	if in.EndpointID != "" {
+		for _, e := range n.Endpoints {
+			if e.ID == in.EndpointID && e.Transport == "https" && slices.Contains(e.Capabilities, "action."+spec.Key) {
+				p.View.Route = e.Label
+				p.Endpoint = &e
+				break
+			}
+		}
+		if p.Endpoint == nil || s.Gateway == nil || !s.Gateway.Allowed(*p.Endpoint) {
+			return p, ErrRoute
+		}
+	}
+	if p.View.Licensed {
+		if s.License == nil {
+			return p, ErrLicense
+		}
+		p.License, err = s.License(ctx, tx, d.Subject, "action."+spec.Key)
+		if err != nil {
+			return p, err
+		}
+		if p.License == "" {
+			return p, ErrLicense
+		}
+	}
+	p.Actor, p.Stamp, p.DeviceID, p.TypeID, p.KeyVersion, p.Spec = a, stamp, d.DeviceID, n.TypeID, d.KeyVersion, spec
+	return p, nil
+}
+
+// Inspect returns an exclusion reason only for expected policy outcomes.
+// I/O and storage failures must abort the whole caller transaction.
+func (s *Service) Inspect(ctx context.Context, tx *sql.Tx, a access.Subject, in api.ActionIntent) (contract.Plan, string, error) {
+	p, err := s.plan(ctx, tx, a, in)
+	if reason := decision(err); reason != "" {
+		return contract.Plan{}, reason, nil
+	}
+	return p, "", err
+}
+
+func (s *Service) recheck(ctx context.Context, tx *sql.Tx, p contract.Plan) error {
+	live, err := s.plan(ctx, tx, p.Actor, p.View.Intent)
+	if err != nil {
+		return err
+	}
+	live.View.ID, live.View.ExpiresAt = p.View.ID, p.View.ExpiresAt
+	if !reflect.DeepEqual(live, p) {
+		return access.ErrConflict
+	}
+	return nil
+}
+
+func (s *Service) Preview(ctx context.Context, in api.ActionIntent) (api.ActionPreview, error) {
+	var out api.ActionPreview
+	err := s.Run(ctx, "actions.preview", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		p, err := s.plan(ctx, tx, a, in)
+		if err != nil {
+			return public(err)
+		}
+		now := s.Bus.Now()
+		p.View.ID, p.View.ExpiresAt = rand.Text(), now.Add(3*time.Minute).UnixMilli()
+		out = p.View
+		raw, err := json.Marshal(p)
+		if err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, "DELETE FROM action_previews WHERE id IN (SELECT id FROM action_previews WHERE expires_at<=? LIMIT 64)", now.UnixMilli()); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "INSERT INTO action_previews(id,space_id,member_id,expires_at,plan) VALUES(?,?,?,?,?)", out.ID, a.Space, a.Member, out.ExpiresAt, raw)
+		return err
+	})
+	if err != nil {
+		return api.ActionPreview{}, err
+	}
+	return out, nil
+}
+
+func (s *Service) preview(ctx context.Context, tx *sql.Tx, a access.Subject, id string) (contract.Plan, error) {
+	var p contract.Plan
+	var raw []byte
+	err := tx.QueryRowContext(ctx, "SELECT plan FROM action_previews WHERE space_id=? AND member_id=? AND id=? AND expires_at>?", a.Space, a.Member, id, s.Bus.Now().UnixMilli()).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return p, access.ErrConflict
+	}
+	if err != nil {
+		return p, err
+	}
+	if err = json.Unmarshal(raw, &p); err != nil {
+		return p, err
+	}
+	if p.Actor != a || p.View.ID != id {
+		return p, access.ErrDenied
+	}
+	return p, public(s.recheck(ctx, tx, p))
+}
+
+func (s *Service) Review(ctx context.Context, in api.ActionReview) (api.Ticket, error) {
+	return s.Confirm(ctx, in.Proof, "actions.high", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+		p, err := s.preview(ctx, tx, a, in.PreviewID)
+		if err != nil {
+			return nil, err
+		}
+		if p.View.Risk != "high" {
+			return nil, access.ErrInvalid
+		}
+		return p, nil
+	})
+}
+
+func (s *Service) Nodes(ctx context.Context) ([]api.ActionNode, error) {
+	out := []api.ActionNode{}
+	err := s.Run(ctx, "actions.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		allowed, err := s.ScopeFilter(ctx, tx, "actions.read")
+		if err != nil {
+			return err
+		}
+		list, err := s.Inventory(ctx, tx, a.Space)
+		if err != nil {
+			return err
+		}
+		for _, node := range list {
+			if node.Retired || !allowed(nodes.Scope(node)) {
+				continue
+			}
+			n, err := s.Resolve(ctx, tx, a.Space, node.ID)
+			if err != nil {
+				return err
+			}
+			d, err := s.Identity(ctx, tx, a.Space, node.ID)
+			if err != nil && !errors.Is(err, access.ErrDenied) {
+				return err
+			}
+			item := api.ActionNode{Node: node, Actions: n.Schema.Actions, Routes: []api.ActionRoute{}, Channel: "https", Generation: d.Generation,
+				Online: d.State == "active" && d.Capability == node.Version && d.TypeID == node.TypeID && d.SessionID != "" && d.IdleUntil > s.Bus.Now().UnixMilli()}
+			for _, e := range n.Endpoints {
+				if e.Transport != "https" || s.Gateway == nil || !s.Gateway.Allowed(e) {
+					continue
+				}
+				route := api.ActionRoute{ID: e.ID, Label: e.Label, Actions: []string{}}
+				for _, cap := range e.Capabilities {
+					if key, ok := strings.CutPrefix(cap, "action."); ok {
+						route.Actions = append(route.Actions, key)
+					}
+				}
+				if len(route.Actions) > 0 {
+					item.Routes = append(item.Routes, route)
+				}
+			}
+			out = append(out, item)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}

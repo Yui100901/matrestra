@@ -28,7 +28,7 @@ func TestActionWireShape(t *testing.T) {
 			t.Fatal(q)
 		}
 	}
-	for _, bad := range []string{"", "null", "[]", `{"out":1,"out":2}`, `{"out":"` + strings.Repeat("x", MaxActionValues) + `"}`} {
+	for _, bad := range []string{"", "null", "[]", `{"out":1,"out":2}`, `{"out":"` + strings.Repeat("<", MaxActionValues/2) + `"}`, `{"out":"` + strings.Repeat("x", MaxActionValues) + `"}`} {
 		if ActionValues([]byte(bad)) {
 			t.Fatal("invalid action values")
 		}

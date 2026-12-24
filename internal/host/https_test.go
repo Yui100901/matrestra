@@ -45,13 +45,16 @@ func (h *roleLab) wireClock() func(time.Duration) {
 }
 
 func tlsFixture(t *testing.T) (config.Config, *x509.CertPool) {
+	return tlsFixtureFor(t, x509.ExtKeyUsageServerAuth)
+}
+func tlsFixtureFor(t *testing.T, use x509.ExtKeyUsage) (config.Config, *x509.CertPool) {
 	t.Helper()
 	_, k, err := ed25519.GenerateKey(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cert := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
-		IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}, KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+		IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}, KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{use}}
 	der, err := x509.CreateCertificate(rand.Reader, cert, cert, k.Public(), k)
 	if err != nil {
 		t.Fatal(err)
@@ -228,5 +231,12 @@ func TestHTTPSPairedShutdown(t *testing.T) {
 	if c, err := net.DialTimeout("tcp", manage.Addr().String(), time.Second); err == nil {
 		c.Close()
 		t.Fatal("management listener stayed open")
+	}
+}
+
+func expectRejection(t *testing.T, err error, code device.Code) {
+	t.Helper()
+	if !errors.Is(err, terminal.Rejection{Code: code}) {
+		t.Fatal("expected", code, "got", err)
 	}
 }

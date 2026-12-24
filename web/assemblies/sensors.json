@@ -55,6 +55,16 @@
     }
   },
   {
+    "id": "actions",
+    "migrations": [
+      "001_actions.sql"
+    ],
+    "page": {
+      "title": "设备动作",
+      "path": "/console/actions"
+    }
+  },
+  {
     "id": "telemetry",
     "migrations": [
       "001_readings.sql"
