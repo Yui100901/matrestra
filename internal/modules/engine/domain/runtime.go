@@ -282,7 +282,7 @@ func (x *Execution) Advance(plan api.GraphPlan, now time.Time) ([]Dispatch, stri
 				st.DueAt = now.Add(time.Duration(sec) * time.Second).UnixMilli()
 				d.DueAt = st.DueAt
 				jobs = append(jobs, d)
-			} else if d.Step.Provider != "engine" {
+			} else if d.Step.Provider != "engine" || d.Node.Type == "engine.call" {
 				jobs = append(jobs, d)
 			} else if err := x.Accept(plan, d, calculate(d)); err != nil {
 				st.Status = "failed"

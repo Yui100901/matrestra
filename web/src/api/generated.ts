@@ -41,6 +41,100 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface GraphValue {
+  name: string;
+  value: string;
+}
+export interface ProjectUse {
+  projectId: string;
+  environment: string;
+  reference: string;
+  purpose: string;
+  target: string;
+  targetRevision: number;
+  capability: number;
+  entry: string;
+  field: string;
+}
+export interface GraphRef {
+  id: string;
+  version: number;
+}
+export interface RuleSpec {
+  graphId: string;
+  version: number;
+  entry: string;
+  source: string;
+  inputs: Array<GraphValue>;
+  project: ProjectUse;
+  issuer: string;
+  event: string;
+  maxAgeSeconds: number;
+  cron: string;
+  zone: string;
+  cooldownSeconds: number;
+  upstream: GraphRef;
+}
+export interface GraphRule {
+  id: string;
+  revision: number;
+  spec: RuleSpec;
+  enabled: boolean;
+  member: string;
+  nextAt: number;
+  lastAt: number;
+}
+export interface RuleLog {
+  ruleId: string;
+  revision: number;
+  entry: string;
+  source: string;
+  actor: string;
+  at: number;
+  reason: string;
+  runId: string;
+}
+export interface GraphRules {
+  rules: Array<GraphRule>;
+  history: Array<RuleLog>;
+}
+export interface RuleTrial {
+  allowed: boolean;
+  reason: string;
+  nextAt: number;
+}
+export interface Ticket {
+  token: string;
+  expiresAt: number;
+}
+export interface RuleChange {
+  id: string;
+  revision: number;
+  action: string;
+  spec: RuleSpec;
+}
+export interface Proof {
+  code?: string;
+  password: string;
+}
+export interface RuleReview {
+  change: RuleChange;
+  proof: Proof;
+}
+export interface RuleApply {
+  change: RuleChange;
+  token: string;
+}
+export interface RuleOutcome {
+  reason: string;
+  runId: string;
+}
+export interface RuleInvoke {
+  id: string;
+  revision: number;
+  key: string;
+  inputs: Array<GraphValue>;
+}
 export interface ServiceSummary {
   id: string;
   revision: number;
@@ -122,14 +216,6 @@ export interface ServiceDetail {
 export interface ServiceRef {
   id: string;
   revision: number;
-}
-export interface Ticket {
-  token: string;
-  expiresAt: number;
-}
-export interface Proof {
-  code?: string;
-  password: string;
 }
 export interface ServiceReview {
   policy: ServicePolicy;
@@ -293,17 +379,6 @@ export interface ApplyProject {
 export interface Done {
   ok: boolean;
 }
-export interface ProjectUse {
-  projectId: string;
-  environment: string;
-  reference: string;
-  purpose: string;
-  target: string;
-  targetRevision: number;
-  capability: number;
-  entry: string;
-  field: string;
-}
 export interface GraphRun {
   id: string;
   graphId: string;
@@ -318,20 +393,12 @@ export interface GraphRun {
   startedAt: number;
   finishedAt: number;
 }
-export interface GraphValue {
-  name: string;
-  value: string;
-}
 export interface StartGraph {
   id: string;
   version: number;
   entry: string;
   inputs: Array<GraphValue>;
   key: string;
-}
-export interface GraphRef {
-  id: string;
-  version: number;
 }
 export interface RunStep {
   node: string;
@@ -1249,6 +1316,11 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  graphRules: GraphRef;
+  graphTrial: RuleSpec;
+  graphRuleReview: RuleReview;
+  graphRuleApply: RuleApply;
+  graphInvoke: RuleInvoke;
   serviceList: undefined;
   serviceDetail: ServiceRef;
   serviceReview: ServiceReview;
@@ -1368,6 +1440,11 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  graphRules: GraphRules;
+  graphTrial: RuleTrial;
+  graphRuleReview: Ticket;
+  graphRuleApply: GraphRule;
+  graphInvoke: RuleOutcome;
   serviceList: ServicesPage;
   serviceDetail: ServiceDetail;
   serviceReview: Ticket;
@@ -1487,6 +1564,11 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  graphRules: { method: "POST", path: "/api/v1/engine/rules" }, // GraphRules
+  graphTrial: { method: "POST", path: "/api/v1/engine/rules/trial" }, // RuleTrial
+  graphRuleReview: { method: "POST", path: "/api/v1/engine/rules/review" }, // Ticket
+  graphRuleApply: { method: "POST", path: "/api/v1/engine/rules/apply" }, // GraphRule
+  graphInvoke: { method: "POST", path: "/api/v1/engine/invoke" }, // RuleOutcome
   serviceList: { method: "GET", path: "/api/v1/services" }, // ServicesPage
   serviceDetail: { method: "POST", path: "/api/v1/services/detail" }, // ServiceDetail
   serviceReview: { method: "POST", path: "/api/v1/services/review" }, // Ticket

@@ -18,8 +18,9 @@ import (
 
 type Service struct {
 	access.Runtime
-	registry *domain.Registry
-	handlers map[versionKey]Adapter
+	Automation func(context.Context, *sql.Tx, access.Subject, api.ProjectUse) error
+	registry   *domain.Registry
+	handlers   map[versionKey]Adapter
 }
 
 func New(rt access.Runtime, providers ...api.StepSpec) (*Service, error) {

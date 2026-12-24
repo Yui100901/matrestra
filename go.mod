@@ -8,6 +8,7 @@ require (
 	github.com/gofrs/flock v0.13.2
 	github.com/pquerna/otp v1.5.0
 	github.com/pressly/goose/v3 v3.30.2
+	github.com/robfig/cron/v3 v3.0.1
 	github.com/rqlite/sql v0.0.0-20261016220845-5c0832fea6e1
 	golang.org/x/crypto v0.62.0
 	golang.org/x/sync v0.25.0

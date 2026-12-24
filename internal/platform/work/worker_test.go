@@ -13,7 +13,7 @@ func TestScheduledTick(t *testing.T) {
 	ctx := t.Context()
 	now := b.Now()
 	b.Now = func() time.Time { return now }
-	s := Schedule{"check", Spec{"platform", "check", Retry, Normal}, time.Minute}
+	s := Schedule{ID: "check", Spec: Spec{"platform", "check", Retry, Normal}, Every: time.Minute}
 	w := NewWorker(b)
 	w.Timers = []Schedule{s}
 	w.Handlers[Route{"platform", "check"}] = func(ctx context.Context, j Job) (Command, error) {

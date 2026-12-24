@@ -13,6 +13,7 @@ import (
 	projectapp "github.com/Yui100901/matrestra/internal/modules/projects/app"
 	"github.com/Yui100901/matrestra/internal/modules/projects/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/module"
 )
 
 type projectLab struct {
@@ -23,8 +24,8 @@ type projectLab struct {
 	facts   contract.Facts
 }
 
-func newProjectLab(t *testing.T) *projectLab {
-	h := featureFixture(t, catalog.Bundle, projects.Bundle)
+func newProjectLab(t *testing.T, extras ...module.Bundle) *projectLab {
+	h := featureFixture(t, append([]module.Bundle{catalog.Bundle, projects.Bundle}, extras...)...)
 	_, ctx, b := h.operator(t, "projectmanager", "projects.read", "projects.manage", "projects.create", "projects.link", "catalog.read")
 	lab := &projectLab{roleLab: h, ctx: ctx, binding: b, facts: contract.Facts{Capability: 1, Fields: []string{"summary", "property.a", "action.reset"}, GroupsDigest: "alpha"}}
 	lab.service = &projectapp.Service{Runtime: h.runtime(), Providers: projectapp.Providers{Link: index.Link, Unlink: index.Unlink, Summaries: index.Summaries, Facts: func(context.Context, *sql.Tx, string, api.Resource) (contract.Facts, error) { return lab.facts, nil }}}
