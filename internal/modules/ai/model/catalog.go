@@ -92,7 +92,7 @@ func (c *Catalog) Models() []api.AssistantModel {
 }
 
 func (c *Catalog) Select(order api.AssistantOrder) ([]api.AssistantModel, error) {
-	if c == nil || order.Catalog != c.revision || order.IDs == nil || len(order.IDs) > len(c.models) || order.BudgetMS < 500 || order.BudgetMS > 55000 {
+	if c == nil || order.Catalog != c.revision || order.IDs == nil || len(order.IDs) > len(c.models) || order.BudgetMS < 500 || order.BudgetMS > 25000 {
 		return nil, ErrConfiguration
 	}
 	out := make([]api.AssistantModel, 0, len(order.IDs))

@@ -53,6 +53,7 @@ func TestHostCatalog(t *testing.T) {
 		{IDs: []string{"b", "b"}, BudgetMS: 1000, Catalog: c.Revision()},
 		{IDs: []string{"c"}, BudgetMS: 1000, Catalog: c.Revision()},
 		{IDs: []string{"a"}, BudgetMS: 0, Catalog: c.Revision()},
+		{IDs: []string{"a"}, BudgetMS: 25001, Catalog: c.Revision()},
 	} {
 		if _, err := c.Select(order); err == nil {
 			t.Fatal("bad priority")
