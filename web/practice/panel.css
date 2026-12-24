@@ -1,0 +1,43 @@
+* { box-sizing: border-box }
+body { margin: 0; background: #f1f5f7; color: #142e3c; font: 16px/1.55 system-ui, sans-serif }
+main { margin: auto; max-width: 1060px; padding: clamp(14px, 3vw, 40px) }
+header, nav, .proof, .controls, form { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+header { justify-content: space-between }
+h1, h2 { margin: 0; line-height: 1.35 }
+h1 { font-size: 2rem; letter-spacing: .04em }
+h2 { font-size: 1.18rem }
+p, small, dt, summary { color: #4a6271 }
+.tag { font-size: .78rem; letter-spacing: .16em; font-weight: 700; color: #126658 }
+nav, #lights { margin: 20px 0 }
+a, button, input { display: inline-block; text-align: center; font: inherit; font-size: .92rem; padding: 9px 12px;
+  border: 1px solid #bbcad0; border-radius: 8px; color: #143e51; background: white; text-decoration: none }
+button, a, summary { cursor: pointer }
+button:hover:enabled, a:hover { background: #e5f4f2; color: #045b47 }
+button:disabled { cursor: wait; color: #536674; background: #eef1f3 }
+button[aria-pressed=true] { color: #88470d; background: #fff2ca; border-color: #b77827 }
+:focus-visible { outline: 3px solid #1d60c4; outline-offset: 2px }
+#lights { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr)); gap: 14px; align-items: start }
+article, .guide, dialog { background: #fff; border: 1px solid #d3dee3; border-radius: 14px; padding: clamp(14px, 2vw, 24px); min-width: 0 }
+article { border-top: 4px solid #187660 }
+article strong { display: block; margin-top: 12px; font-size: 2.4rem; font-weight: 600; font-variant-numeric: tabular-nums }
+meter { display: block; height: 18px; width: 100% }
+meter::-webkit-meter-optimum-value { background: #d9981e }
+article p { font-size: .92rem; margin: 5px 0; line-height: 1.5 }
+.event { margin-top: 14px; color: #293f4c; min-height: 3em }
+.status { color: #126658; font-weight: 600; font-size: .9rem }
+[data-online=false] { border-top-color: #ad5c10 }
+[data-online=false] .status { color: #924a0a }
+.controls { margin-top: 14px; gap: 6px }
+.controls button { flex: 1 1 auto; font-size: .88rem; padding-inline: 6px }
+.action, #confirm { background: #095f54; color: white; border-color: #095f54 }
+.action { display: block; margin: 10px 0 16px }
+details { font-size: .88rem; overflow-wrap: anywhere }
+dd { margin: 0 0 6px; font-family: monospace }
+[role=alert] { color: #aa2c19 }
+ol { padding-left: 1.6rem }
+li { padding: 4px 0 }
+.proof { padding-top: 14px; border-top: 1px solid #d5e3e8 }
+input { width: 33ch; max-width: 100%; font-family: monospace }
+[hidden] { display: none }
+dialog { width: min(90%, 420px); color: inherit }
+dialog::backdrop { background: #142e3c77 }

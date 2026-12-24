@@ -56,13 +56,13 @@ export async function bootstrap(page, url, code) {
   await api(page, url, 'login', login)
   return login
 }
-export async function member(admin, page, url, handle = 'reader', displayName = '协作成员') {
+export async function member(admin, page, url, handle = 'reader', displayName = '协作成员', space = 'east') {
   const initialPassword = secret()
   const row = await api(admin, url, 'iam/members', { handle, displayName, kind: 'person', initialPassword })
-  await api(page, url, 'login', { space: 'east', handle, password: initialPassword })
+  await api(page, url, 'login', { space, handle, password: initialPassword })
   const password = secret()
   await api(page, url, 'me/password', { current: initialPassword, next: password })
-  await api(page, url, 'login', { space: 'east', handle, password })
+  await api(page, url, 'login', { space, handle, password })
   return { ...row, password }
 }
 export async function enable(admin, url, ...modules) {

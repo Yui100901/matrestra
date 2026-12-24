@@ -57,8 +57,12 @@ export async function sensor(page, password, runtime, url, definition, name) {
   await send(envelope(privateKey, 'enroll.' + invite.code.split('.')[0], 'enroll',
     { space: space.id, code: invite.code, typeId: definition.id }))
   const sign = (op, body, fields) => envelope(privateKey, 'device.' + invite.device.id, op, body, fields)
-  const probe = await send(sign('probe', {}))
-  const live = await send(sign('connect', { nonce: probe.body.nonce }, { generation: probe.generation }))
+  let live
+  async function reconnect() {
+    const probe = await send(sign('probe', {}))
+    live = await send(sign('connect', { nonce: probe.body.nonce }, { generation: probe.generation }))
+  }
+  await reconnect()
   const call = async (op, body, expected) => {
     const request = sign(op, body, { session: live.session, generation: live.generation })
     return (await send(request, expected, op === 'action' ? 'action/' + body?.mode : op, body?.sampledAt)).body
@@ -71,7 +75,7 @@ export async function sensor(page, password, runtime, url, definition, name) {
     if (process.platform === 'win32') await delay(20)
     return call(op, sample)
   }
-  return { node, call, report }
+  return { node, call, report, reconnect, deviceId: invite.device.id, generation: () => live.generation }
 }
 
 export async function eventually(read, matches, message) {

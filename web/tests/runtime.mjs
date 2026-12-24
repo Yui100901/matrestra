@@ -22,13 +22,18 @@ export function recordBuild(tag, runtime, ...companions) {
 
 function browserPath() {
   const executablePath = [process.env.CHROME, '/usr/bin/google-chrome', '/usr/bin/chromium',
-    '/usr/bin/chromium-browser'].find(path => path && existsSync(path))
+    '/usr/bin/chromium-browser', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    ...[process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA].filter(Boolean)
+      .flatMap(root => ['Google/Chrome/Application/chrome.exe', 'Microsoft/Edge/Application/msedge.exe']
+        .map(path => join(root, path))),
+  ].find(path => path && existsSync(path))
   if (!executablePath) throw new Error('Set CHROME to a Chromium binary')
   return executablePath
 }
 
-export function launch() {
-  return chromium.launch({ executablePath: browserPath(), headless: true })
+export function launch({ headless = true, handleSignals = true } = {}) {
+  return chromium.launch({ executablePath: browserPath(), headless,
+    handleSIGINT: handleSignals, handleSIGTERM: handleSignals, handleSIGHUP: handleSignals })
 }
 
 // Chromium stores page zoom as log base 1.2. Only write a new temporary
@@ -73,8 +78,19 @@ export async function addresses(n) {
 }
 
 export function certificate(root) {
-  execFileSync('openssl', ['req', '-x509', '-newkey', 'ed25519', '-nodes', '-days', '1', '-subj', '/CN=localhost',
+  const create = tool => execFileSync(tool, ['req', '-x509', '-newkey', 'ed25519', '-nodes', '-days', '1', '-subj', '/CN=localhost',
     '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', 'server.key', '-out', 'server.pem'], { cwd: root, stdio: 'pipe' })
+  try {
+    create('openssl')
+  } catch (err) {
+    if (err.code !== 'ENOENT' || process.platform !== 'win32') throw err
+    // Git for Windows normally adds only its cmd directory to PATH.
+    const bundled = [process.env.ProgramFiles, process.env['ProgramFiles(x86)'],
+      process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, 'Programs')].filter(Boolean)
+      .map(base => join(base, 'Git', 'usr', 'bin', 'openssl.exe')).find(file => existsSync(file))
+    if (!bundled) throw err
+    create(bundled)
+  }
   chmodSync(join(root, 'server.key'), 0o600)
   return readFileSync(join(root, 'server.pem'))
 }

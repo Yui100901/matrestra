@@ -44,6 +44,10 @@ for (const [folder, name] of builds) {
   const installed = new Set(JSON.parse(readFileSync('assemblies/' + name + '.json')).map(m => m.id))
   const chunks = checkedAssets(folder).filter(f => f.endsWith('.js'))
     .map(file => readFileSync(folder + '/assets/' + file, 'utf8'))
+  const entry = readFileSync(folder + '/index.html', 'utf8')
+  for (const sample of ['本机灯光练习室', '练习室照明', '下次回执迟到', 'lamp-lab', '/practice.js']) {
+    assert.ok(![entry, ...chunks].some(code => code.includes(sample)), folder + ' must not contain the local practice room')
+  }
   assert.equal(chunks.some(code => code.includes('查看或切换配置')), installed.has('projects') && installed.has('engine'),
     folder + ' project setting picker')
   for (const path of paths) {
