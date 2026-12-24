@@ -50,6 +50,8 @@ go run ./examples/tablet -origin https://control.example.org -app '<应用ID>' -
 
 两类 POST 均使用 `application/x-www-form-urlencoded`。成功响应含 `access_token`、`token_type=Bearer`、`scope`、`expires_in`。有效期最多 900 秒，且不超过授权截止时间。没有刷新令牌。失败请核对回调、授权版本和当前权限。授权码兑换失败后重新发起授权，429 按 `Retry-After` 延迟重试。不要转发 OAuth 请求至其他主机。
 
+令牌签发后，按[控制端业务接口](open.md)查询允许的操作、提交调用并接收事件通知。
+
 ## 撤销和核查
 
 - 撤销实例授权会终止其会话。机器密钥轮换立即终止该应用的旧会话，保留范围。新密钥部署完毕后重新取令牌。停用应用还会撤销所有授权并清除机器密钥，重新启用不会恢复旧授权。
