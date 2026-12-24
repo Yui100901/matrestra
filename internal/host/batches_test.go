@@ -469,3 +469,44 @@ func TestBatchRetryRechecksLatestBeforeNextWave(t *testing.T) {
 		t.Fatal("superseded", v)
 	}
 }
+
+// Exercise a release that cannot fit into one bounded transaction.
+func TestBatchLargeWaveStaysTogether(t *testing.T) {
+	if testing.Short() {
+		t.Skip("multi-device HTTPS fixture")
+	}
+	b := batchFixture(t, 34, false, false)
+	b.request.BatchSize = 33
+	b.request.TimeoutSeconds = 120
+	b.request.PauseBetween = true
+	r := b.apply(t, b.preview(t))
+	if r.Summary.CurrentWave != 1 || r.Summary.Waves != 2 || r.Summary.Counts.InFlight != 32 || r.Summary.Counts.Waiting != 2 {
+		t.Fatal(r.Summary)
+	}
+	first := r.Items[0]
+	b.result(t, b.pull(t, first, true), "succeeded")
+	b.pull(t, r.Items[32], false)
+	if v := b.get(t, r.Summary.ID); v.Summary.Counts.Waiting != 2 {
+		t.Fatal("read caused delivery", v.Summary)
+	}
+	b.tick(t)
+	r = b.get(t, r.Summary.ID)
+	if r.Summary.CurrentWave != 1 || r.Summary.Counts.Waiting != 1 || r.Summary.Counts.InFlight != 32 {
+		t.Fatal(r.Summary)
+	}
+	b.pull(t, r.Items[33], false)
+	for _, e := range r.Items[1:33] {
+		b.result(t, b.pull(t, e, true), "succeeded")
+	}
+	b.tick(t)
+	r = b.get(t, r.Summary.ID)
+	if r.Summary.State != "paused" || r.Summary.Reason != "between" || r.Summary.Counts.Succeeded != 33 {
+		t.Fatal(r.Summary)
+	}
+	b.pull(t, r.Items[33], false)
+	r = b.change(t, r, "continue")
+	b.result(t, b.pull(t, r.Items[33], true), "succeeded")
+	if v := b.get(t, r.Summary.ID); v.Summary.Counts.Succeeded != 34 || v.Summary.Reason != "success" {
+		t.Fatal(v.Summary)
+	}
+}

@@ -157,7 +157,18 @@ func (b *brokerLab) listen(t *testing.T, admission api.DeviceResult) {
 }
 func (b *brokerLab) stop() {
 	if b.server != nil {
-		b.server.Close()
+		// Mochi v2.7.9's default listener closer calls Clients.Len under
+		// Clients.RLock. A concurrent session deletion can then block both.
+		// Stop this fixture's listener first, using a single-lock snapshot.
+		s := b.server
+		s.Listeners.Close("loopback", func(id string) {
+			for _, c := range s.Clients.GetAll() {
+				if c.Net.Listener == id && !c.Closed() {
+					_ = s.DisconnectClient(c, packets.ErrServerShuttingDown)
+				}
+			}
+		})
+		s.Close()
 		b.server = nil
 		b.ws.Close()
 	}

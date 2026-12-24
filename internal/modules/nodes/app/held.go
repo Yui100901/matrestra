@@ -39,23 +39,64 @@ func (s *Service) HeldTarget(ctx context.Context, tx *sql.Tx, a access.Subject, 
 	if role != f.Group.Members[i].SceneRole {
 		return "", access.ErrConflict
 	}
-	sc := contract.Scope(n)
-	stamp, err := s.GrantStamp(ctx, tx, a, access.ObjectCheck{Point: "nodes.groups"}, access.ObjectCheck{Point: "nodes.read", Target: sc}, access.ObjectCheck{Point: "nodes.manage", Target: sc})
+	owner, reviewer, err := s.lookups(ctx, tx, x)
 	if err != nil {
 		return "", err
 	}
-	if len(f.HighRisk) == 0 {
-		return stamp, nil
+	return stamp(tx, owner, reviewer, n)
+}
+
+// PreflightTargets validates the full snapshot once in this writer. Unlike
+// HeldTarget it is only for preflight and cannot authorize a delayed send.
+func (s *Service) PreflightTargets(ctx context.Context, tx *sql.Tx, a access.Subject, id string) (api.FrozenGroup, func(api.Node) (string, error), error) {
+	x, err := s.inspectSnapshot(ctx, tx, a, id, false)
+	if err != nil {
+		return api.FrozenGroup{}, nil, err
+	}
+	owner, reviewer, err := s.lookups(ctx, tx, x)
+	if err != nil {
+		return api.FrozenGroup{}, nil, err
+	}
+	revisions := make(map[string]int64, len(x.Frozen.Group.Members))
+	for _, m := range x.Frozen.Group.Members {
+		revisions[m.ID] = m.Revision
+	}
+	return x.Frozen, func(n api.Node) (string, error) {
+		if rev, ok := revisions[n.ID]; !ok || n.Retired || rev != n.Revision {
+			return "", access.ErrConflict
+		}
+		return stamp(tx, owner, reviewer, n)
+	}, nil
+}
+
+func (s *Service) lookups(ctx context.Context, tx *sql.Tx, x snapshot) (access.GrantLookup, access.GrantLookup, error) {
+	a := x.Owner
+	owner, err := s.GrantLookup(ctx, tx, a)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(x.Frozen.HighRisk) == 0 {
+		return owner, nil, nil
 	}
 	if x.Reviewer == nil || x.Reviewer.Person == a.Person || x.Reviewer.Principal == a.Principal || x.Reviewer.Space != a.Space {
-		return "", access.ErrDenied
+		return nil, nil, access.ErrDenied
 	}
 	if err := s.BackgroundSpace(ctx, tx, *x.Reviewer, "nodes.approve"); err != nil {
-		return "", err
+		return nil, nil, err
 	}
-	approve, err := s.GrantStamp(ctx, tx, *x.Reviewer, access.ObjectCheck{Point: "nodes.approve"}, access.ObjectCheck{Point: "nodes.read", Target: sc})
+	reviewer, err := s.GrantLookup(ctx, tx, *x.Reviewer)
+	return owner, reviewer, err
+}
+
+func stamp(tx *sql.Tx, owner, reviewer access.GrantLookup, n api.Node) (string, error) {
+	sc := contract.Scope(n)
+	value, err := owner(tx, access.ObjectCheck{Point: "nodes.groups"}, access.ObjectCheck{Point: "nodes.read", Target: sc}, access.ObjectCheck{Point: "nodes.manage", Target: sc})
+	if err != nil || reviewer == nil {
+		return value, err
+	}
+	approval, err := reviewer(tx, access.ObjectCheck{Point: "nodes.approve"}, access.ObjectCheck{Point: "nodes.read", Target: sc})
 	if err != nil {
 		return "", err
 	}
-	return stamp + "." + approve, nil
+	return value + "." + approval, nil
 }

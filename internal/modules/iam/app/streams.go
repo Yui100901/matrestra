@@ -24,7 +24,7 @@ func (s *Service) StreamStamp(ctx context.Context, tx *sql.Tx, checks ...access.
 	if a.mustChange || len(checks) == 0 {
 		return "", ErrDenied
 	}
-	scope, err := s.grantState(ctx, tx, a, checks, false)
+	scope, err := s.grantState(ctx, tx, a, checks, nil)
 	if err != nil {
 		return "", err
 	}
@@ -38,37 +38,63 @@ func (s *Service) StreamStamp(ctx context.Context, tx *sql.Tx, checks ...access.
 // GrantStamp is session independent. Revoking and restoring an equivalent
 // permission cannot resurrect a decision made against an older binding.
 func (s *Service) GrantStamp(ctx context.Context, tx *sql.Tx, record access.Subject, checks ...access.ObjectCheck) (string, error) {
-	if len(checks) == 0 || record.Person == "" || record.MemberRevision < 1 {
-		return "", ErrDenied
+	lookup, err := s.GrantLookup(ctx, tx, record)
+	if err != nil {
+		return "", err
+	}
+	return lookup(tx, checks...)
+}
+
+type pointKey struct{ point, scope string }
+type sources struct {
+	grants     []api.Source
+	generation int64
+}
+
+// GrantLookup amortizes binding and module reads across a single preflight.
+// Callers must not mutate policy in this transaction. Dispatch obtains a fresh
+// lookup, including when a command was admitted in an earlier transaction.
+func (s *Service) GrantLookup(ctx context.Context, tx *sql.Tx, record access.Subject) (access.GrantLookup, error) {
+	if tx == nil || record.Person == "" || record.MemberRevision < 1 {
+		return nil, ErrDenied
 	}
 	a, err := liveMember(ctx, tx, record.Space, record.Member)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if a.member.Kind != "person" || a.person != record.Person || a.principal != record.Principal {
-		return "", ErrDenied
+		return nil, ErrDenied
 	}
 	a.member.Revision = record.MemberRevision
-	for _, c := range checks {
-		if s.catalog.byID[c.Point].Policy != "ordinary" {
+	cache := make(map[pointKey]sources)
+	return func(current *sql.Tx, checks ...access.ObjectCheck) (string, error) {
+		if current != tx || len(checks) == 0 {
 			return "", ErrDenied
 		}
-	}
-	scope, err := s.grantState(ctx, tx, a, checks, true)
-	if err != nil {
-		return "", err
-	}
-	// The stored value is an internal comparison digest, never an
-	// authorization token. It must survive a controller restart.
-	raw, err := json.Marshal([]any{"grants-v1", record, scope})
-	if err != nil {
-		return "", err
-	}
-	hash := sha256.Sum256(raw)
-	return hex.EncodeToString(hash[:]), nil
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		for _, c := range checks {
+			if s.catalog.byID[c.Point].Policy != "ordinary" {
+				return "", ErrDenied
+			}
+		}
+		scope, err := s.grantState(ctx, tx, a, checks, cache)
+		if err != nil {
+			return "", err
+		}
+		// The stored value is an internal comparison digest, never an
+		// authorization token. It must survive a controller restart.
+		raw, err := json.Marshal([]any{"grants-v1", record, scope})
+		if err != nil {
+			return "", err
+		}
+		hash := sha256.Sum256(raw)
+		return hex.EncodeToString(hash[:]), nil
+	}, nil
 }
 
-func (s *Service) grantState(ctx context.Context, tx *sql.Tx, a identity, checks []access.ObjectCheck, allowSpace bool) (any, error) {
+func (s *Service) grantState(ctx context.Context, tx *sql.Tx, a identity, checks []access.ObjectCheck, cache map[pointKey]sources) (any, error) {
 	type authorization struct {
 		Check      access.ObjectCheck
 		Generation int64
@@ -77,22 +103,34 @@ func (s *Service) grantState(ctx context.Context, tx *sql.Tx, a identity, checks
 	var authorizations []authorization
 	for _, check := range checks {
 		scope := "object"
-		if allowSpace && check.Target == (api.Scope{}) {
+		if cache != nil && check.Target == (api.Scope{}) {
 			scope = "space"
 		} else if !domain.Valid(check.Target, false) {
 			return nil, ErrDenied
 		}
-		grants, err := s.grantCandidates(ctx, tx, a, check.Point, scope)
-		if err != nil {
-			return nil, err
+		key := pointKey{check.Point, scope}
+		source, ok := cache[key]
+		if !ok {
+			grants, err := s.grantCandidates(ctx, tx, a, check.Point, scope)
+			if err != nil {
+				return nil, err
+			}
+			module, _, _ := strings.Cut(check.Point, ".")
+			rev, err := s.bus.Generation(ctx, tx, module)
+			if err != nil {
+				return nil, ErrDenied
+			}
+			source = sources{grants: grants, generation: rev}
+			if cache != nil {
+				cache[key] = source
+			}
 		}
-		module, _, _ := strings.Cut(check.Point, ".")
-		rev, err := s.bus.Generation(ctx, tx, module)
-		if err != nil {
-			return nil, ErrDenied
-		}
-		v := authorization{Check: check, Generation: rev}
-		for _, g := range grants {
+		v := authorization{Check: check, Generation: source.generation}
+		now := s.bus.Now().UnixMilli()
+		for _, g := range source.grants {
+			if !domain.Active(now, g.StartsAt, g.EndsAt) {
+				continue
+			}
 			matches := scope == "space" && g.Scope == domain.Whole || scope == "object" && domain.Covers(g.Scope, check.Target)
 			if g.MemberRevision == a.member.Revision && matches {
 				v.Grants = append(v.Grants, g)

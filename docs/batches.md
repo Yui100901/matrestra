@@ -30,3 +30,9 @@
 ## 隔离复验
 
 从仓库根目录运行 `go test -tags iot -count=1 ./internal/host -run ^TestBatch`。切换为 `complete` 验证商业权益。浏览器复验在 `web` 目录运行 `npm run build:iot`、`npm run test:batches`。需要测试浏览器及 OpenSSL。脚本在临时目录创建数据库和本机证书，强制终止同一测试宿主两次，检查发送前恢复和发送后去重，退出时清理测试目录。
+
+### 分组上限复验
+
+同一组可含 500 个成员。受理时冻结整个清单并分配全部操作号，调度器每次最多追加 32 个投递任务，单台超时从该任务入队时开始。后续调度只填充当前批次，批次边界和失败暂停规则不变。每次实际发送仍重新核实授权。
+
+运行 `go test -tags iot,capacity -count=1 -timeout 10m -run ^TestBatchCapacity$ -v ./internal/host` 即可用 500 台独立注册的本机 TLS 终端，分别预检每批 5 台和单批 500 台的计划，再检查停止未发送项的效果。此测试衡量调度和撤回，不代表真实网络吞吐量。

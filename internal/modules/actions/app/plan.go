@@ -79,18 +79,13 @@ func findAction(schema api.NodeSchema, key string) (api.ActionSpec, bool) {
 	return api.ActionSpec{}, false
 }
 
-func (s *Service) authorize(ctx context.Context, tx *sql.Tx, a access.Subject, n api.Node, risk string) (string, error) {
+func authorize(tx *sql.Tx, grants access.GrantLookup, n api.Node, risk string) (string, error) {
 	sc := nodes.Scope(n)
 	checks := []access.ObjectCheck{{Point: "actions.read", Target: sc}, {Point: "actions.run", Target: sc}}
 	if risk == "high" {
 		checks = append(checks, access.ObjectCheck{Point: "actions.high", Target: sc})
 	}
-	for _, v := range checks {
-		if err := s.Background(ctx, tx, a, v.Point, v.Target); err != nil {
-			return "", err
-		}
-	}
-	return s.GrantStamp(ctx, tx, a, checks...)
+	return grants(tx, checks...)
 }
 
 func (s *Service) plan(ctx context.Context, tx *sql.Tx, a access.Subject, in api.ActionIntent) (contract.Plan, error) {
@@ -102,8 +97,39 @@ func (s *Service) plan(ctx context.Context, tx *sql.Tx, a access.Subject, in api
 	if err != nil {
 		return p, err
 	}
+	grants, err := s.GrantLookup(ctx, tx, a)
+	if err != nil {
+		return p, err
+	}
+	return s.prepare(ctx, tx, a, grants, n, in)
+}
+
+// PreflightActions resolves the actor once for this inventory transaction.
+// Admission and extraction still resolve all facts again before each effect.
+func (s *Service) PreflightActions(ctx context.Context, tx *sql.Tx, a access.Subject) (func(api.NodeDetail, api.ActionIntent) (contract.Plan, string, error), error) {
+	if err := s.Bus.Require(ctx, tx, "actions"); err != nil {
+		return nil, err
+	}
+	grants, err := s.GrantLookup(ctx, tx, a)
+	if err != nil {
+		return nil, err
+	}
+	return func(n api.NodeDetail, in api.ActionIntent) (contract.Plan, string, error) {
+		p, err := s.prepare(ctx, tx, a, grants, n, in)
+		if why := decision(err); why != "" {
+			return contract.Plan{}, why, nil
+		}
+		return p, "", err
+	}, nil
+}
+
+func (s *Service) prepare(ctx context.Context, tx *sql.Tx, a access.Subject, grants access.GrantLookup, n api.NodeDetail, in api.ActionIntent) (contract.Plan, error) {
+	var p contract.Plan
+	if n.ID != in.NodeID {
+		return p, access.ErrDenied
+	}
 	spec, ok := findAction(n.Schema, in.Action)
-	stamp, err := s.authorize(ctx, tx, a, n.Node, spec.Risk)
+	stamp, err := authorize(tx, grants, n.Node, spec.Risk)
 	if err != nil {
 		return p, err
 	}

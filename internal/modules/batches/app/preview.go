@@ -25,7 +25,11 @@ func (s *Service) build(ctx context.Context, tx *sql.Tx, a access.Subject, in ap
 	if err != nil {
 		return r, err
 	}
-	frozen, err := s.Groups.RequireTargets(ctx, tx, a, in.SnapshotID)
+	frozen, authorize, err := s.Groups.PreflightTargets(ctx, tx, a, in.SnapshotID)
+	if err != nil {
+		return r, err
+	}
+	inspect, err := s.Actions.PreflightActions(ctx, tx, a)
 	if err != nil {
 		return r, err
 	}
@@ -75,12 +79,12 @@ func (s *Service) build(ctx context.Context, tx *sql.Tx, a access.Subject, in ap
 			return r, err
 		}
 		e := entry{Item: api.BatchItem{NodeID: m.ID, NodeName: n.Name, Kind: n.Kind, SceneRole: m.SceneRole, NodeRevision: m.Revision, Capability: n.Version, State: "waiting", RetryOf: retry[m.ID]}}
-		e.Authority, err = s.Groups.HeldTarget(ctx, tx, a, frozen.ID, n.Node)
+		e.Authority, err = authorize(n.Node)
 		if err != nil {
 			return r, err
 		}
 		intent := api.ActionIntent{NodeID: m.ID, NodeRevision: m.Revision, Capability: n.Version, Action: in.Action, EndpointID: endpoint, InputsJSON: in.InputsJSON, TimeoutSeconds: in.TimeoutSeconds}
-		p, why, err := s.Actions.Inspect(ctx, tx, a, intent)
+		p, why, err := inspect(n, intent)
 		if err != nil {
 			return r, err
 		}
