@@ -67,6 +67,9 @@ func (s *Service) downstream(ctx context.Context, tx *sql.Tx, x *execution) erro
 // External operations must pass their original rule and live actor checks
 // again. A revoked rule cannot authorize a queued side effect.
 func (s *Service) guardRule(ctx context.Context, tx *sql.Tx, x execution) error {
+	if x.State.Invocation != "" {
+		return s.guardPinned(ctx, tx, x.ActorRecord, binding(x))
+	}
 	if x.Source == "MANUAL" {
 		return nil
 	}
