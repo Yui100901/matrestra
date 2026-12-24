@@ -120,7 +120,13 @@ func fixtureImage() domain.Image {
 }
 
 func (f *dockerFixture) Inventory(context.Context) (docker.Inventory, error) {
-	return docker.Inventory{Containers: []docker.Item{{Name: "app", ID: strings.Repeat("c", 64), WorkingDir: "/app", State: "running", Environment: 1}}}, nil
+	image := fixtureImage().Pin("linux/amd64")
+	return docker.Inventory{
+		Containers: []docker.Item{{Name: "app", ID: strings.Repeat("c", 64), WorkingDir: "/app", State: "running", Health: "healthy",
+			Image: image.ID, Network: "none", ReadOnly: true, Environment: 1, Mounts: []docker.Attachment{{Type: "volume", Name: "old", Destination: "/data", Access: "rw"}}}},
+		Images:  []docker.ImageItem{{ID: image.ID, Platform: image.Platform, Tags: []string{"registry.example/project/app:stable"}, Digests: []string{"registry.example/project/app@" + image.Manifest}}},
+		Volumes: []docker.VolumeItem{{Name: "old", Driver: "local", Local: true}},
+	}, nil
 }
 func (f *dockerFixture) Preview(_ context.Context, id string) (docker.Preview, error) {
 	return docker.Preview{ID: id, Name: "app", Running: true, Image: fixtureImage().Pin("linux/amd64").ID, Configuration: domain.Sum([]byte("runtime")),
