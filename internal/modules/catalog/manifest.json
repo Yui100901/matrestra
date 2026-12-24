@@ -10,7 +10,8 @@
     "catalog_entries",
     "catalog_links",
     "catalog_schemas",
-    "catalog_profiles"
+    "catalog_profiles",
+    "catalog_views"
   ],
   "permissions": [
     {"id":"catalog.read","label":"查看获准的资源摘要","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},

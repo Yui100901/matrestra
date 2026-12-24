@@ -226,6 +226,9 @@ var Endpoints = []Endpoint{
 	{"catalogPreview", "POST", "/api/v1/catalog/preview", []CatalogDelta{}, CatalogEdit{}},
 	{"catalogReview", "POST", "/api/v1/catalog/review", Ticket{}, CatalogReview{}},
 	{"catalogApply", "POST", "/api/v1/catalog/apply", []CatalogDelta{}, CatalogApply{}},
+	{"catalogViews", "GET", "/api/v1/catalog/views", []CatalogView{}, nil},
+	{"catalogSaveView", "POST", "/api/v1/catalog/views/save", CatalogView{}, CatalogView{}},
+	{"catalogRemoveView", "POST", "/api/v1/catalog/views/remove", Done{}, CatalogViewRef{}},
 
 	{"vaultList", "GET", "/api/v1/vault", []Credential{}, nil},
 	{"vaultUsers", "GET", "/api/v1/vault/recipients", []Recipient{}, nil},

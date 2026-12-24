@@ -16,19 +16,28 @@ import (
 type Service struct{ access.Runtime }
 
 func walk(ctx context.Context, tx *sql.Tx, space string, visit func(api.Resource)) error {
-	rows, err := tx.QueryContext(ctx, `SELECT id,name,kind,owner,project,environment,node,object_id,revision,retired
- FROM catalog_entries WHERE space_id=? ORDER BY name,id`, space)
+	return walkPage(ctx, tx, space, false, func(v api.Resource, _ string) { visit(v) })
+}
+
+func walkPage(ctx context.Context, tx *sql.Tx, space string, fields bool, visit func(api.Resource, string)) error {
+	extra := "''"
+	if fields {
+		extra = "COALESCE((SELECT properties FROM catalog_profiles p WHERE p.space_id=e.space_id AND p.id=e.id),'')"
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id,name,kind,owner,project,environment,node,object_id,revision,retired,`+extra+`
+ FROM catalog_entries e WHERE space_id=? ORDER BY name,id`, space)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var v api.Resource
+		var data string
 		sc := &v.Scope
-		if err := rows.Scan(&v.ID, &v.Name, &v.Kind, &v.Owner, &sc.Project, &sc.Environment, &sc.Node, &sc.Object, &v.Revision, &v.Retired); err != nil {
+		if err := rows.Scan(&v.ID, &v.Name, &v.Kind, &v.Owner, &sc.Project, &sc.Environment, &sc.Node, &sc.Object, &v.Revision, &v.Retired, &data); err != nil {
 			return err
 		}
-		visit(v)
+		visit(v, data)
 	}
 	return rows.Err()
 }
@@ -70,9 +79,13 @@ func (s *Service) page(ctx context.Context, q api.CatalogQuery, action, point st
 		if err != nil {
 			return err
 		}
+		conditions, err := criteria(ctx, tx, a.Space, q.Conditions)
+		if err != nil {
+			return err
+		}
 		offline := map[string]bool{}
 		var gateErr error
-		if err := walk(ctx, tx, a.Space, func(v api.Resource) {
+		if err := walkPage(ctx, tx, a.Space, len(conditions) > 0, func(v api.Resource, data string) {
 			if !allow(v.Scope) || v.Retired && !q.IncludeRetired || q.Kind != "" && q.Kind != v.Kind {
 				return
 			}
@@ -98,6 +111,16 @@ func (s *Service) page(ctx context.Context, q api.CatalogQuery, action, point st
 			haystack := strings.ToLower(strings.Join([]string{v.ID, v.Name, v.Kind, v.Owner}, " "))
 			for _, p := range parts {
 				if !strings.Contains(haystack, p) {
+					return
+				}
+			}
+			if len(conditions) > 0 {
+				ok, err := matches(data, conditions)
+				if err != nil {
+					gateErr = err
+					return
+				}
+				if !ok {
 					return
 				}
 			}
