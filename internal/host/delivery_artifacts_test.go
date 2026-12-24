@@ -73,7 +73,7 @@ func (h *deliveryLab) seedArtifact(t *testing.T, space string, days int) api.Art
 	t.Helper()
 	data := []byte("abc")
 	at := h.bus.Now().Add(-time.Duration(days) * 24 * time.Hour).UnixMilli()
-	v := api.Artifact{ProjectID: h.set.ProjectID, BuildID: rand.Text(), ID: rand.Text(), RunID: rand.Text(), Product: api.BuildProduct{Kind: "file", Name: "app", Path: "app"}, Digest: gitstore.Digest(data), Bytes: 3, Entries: 1, Platform: "linux/amd64", CreatedAt: at}
+	v := api.Artifact{Pins: []api.RepoPin{}, ProjectID: h.set.ProjectID, BuildID: rand.Text(), ID: rand.Text(), RunID: rand.Text(), Product: api.BuildProduct{Kind: "file", Name: "app", Path: "app"}, Digest: gitstore.Digest(data), Bytes: 3, Entries: 1, Platform: "linux/amd64", CreatedAt: at}
 	v.Location = "delivery/" + v.ID
 	raw, _ := json.Marshal(v)
 	blob, _ := json.Marshal(domain.Content{Digest: v.Digest, Files: []domain.File{{Data: data}}})

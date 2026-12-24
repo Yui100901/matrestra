@@ -1,0 +1,64 @@
+// Invoked by TestReleaseConsole with an isolated loopback host.
+import assert from 'node:assert/strict'
+import { launch } from './runtime.mjs'
+import { api, apply, box, button, field, noOverflow, text } from './live.mjs'
+
+const { TEST_RELEASE_URL: url, TEST_RELEASE_LOGIN: password } = process.env
+assert.ok(url && new URL(url).hostname === '127.0.0.1' && password)
+const browser = await launch()
+const errors = []
+const home = url + '/console/delivery?panel=releases'
+async function session(handle, width) {
+  const page = await browser.newPage({ viewport: { width, height: 880 } })
+  page.setDefaultTimeout(15000)
+  page.on('pageerror', err => errors.push(err.name))
+  await api(page, url, 'login', { space: 'east', handle, password })
+  return page
+}
+async function first(page, name) {
+  const input = box(page, name)
+  await input.press('Enter')
+  const dropdown = page.locator('.ant-select-dropdown:visible')
+  await dropdown.locator('.ant-select-item-option').first().waitFor()
+  await input.press('Enter')
+  await input.press('Escape')
+  await dropdown.waitFor({ state: 'hidden' })
+}
+
+try {
+  const applicant = await session('integrator', 320)
+  const reviewer = await session('approver', 1024)
+  await applicant.goto(home)
+  await button(applicant, '新建发布申请').click()
+  await first(applicant, '选择历史产物')
+  await first(applicant, '选择生产目标')
+  await field(applicant, '申请理由').fill('隔离目标首次发布')
+  await field(applicant, '风险与处置').fill('逐台检查，异常暂停')
+  await button(applicant, '预览生产变更').click()
+  await button(applicant, '提交申请').waitFor()
+  await noOverflow(applicant)
+  await button(applicant, '提交申请').click()
+  await apply(applicant, password)
+  await text(applicant, '待独立审批').waitFor()
+  assert.equal(await button(applicant, '批准').count(), 0)
+  await reviewer.goto(home)
+  await button(reviewer, '查看变更').click()
+  await field(reviewer, '审批意见').waitFor()
+  assert.ok(await button(reviewer, '批准').isDisabled())
+  await field(reviewer, '审批意见').fill('已核对原件和目标')
+  await button(reviewer, '批准').click()
+  await apply(reviewer, password)
+  await text(reviewer, '待本人执行').waitFor()
+  assert.equal(await button(reviewer, '执行已批准变更').count(), 0)
+  await noOverflow(reviewer)
+  await button(applicant, '刷新状态').click()
+  await button(applicant, '执行已批准变更').click()
+  await apply(applicant, password)
+  await text(applicant, '检查通过').waitFor()
+  await noOverflow(applicant)
+  await button(applicant, '用此原件申请回滚').click()
+  await text(applicant, '只使用该次发布已验证的原件').waitFor()
+  assert.equal(await box(applicant, '选择历史产物').count(), 0)
+  await noOverflow(applicant)
+  assert.deepEqual(errors, [])
+} finally { await browser.close() }

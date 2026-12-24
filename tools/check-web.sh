@@ -17,3 +17,6 @@ npm run build:delivery
 npm run build:complete
 npm run build:lab
 npm test
+for tag in delivery complete; do
+  MATRESTRA_TEST_RELEASE_WEB="$tag" go test -count=1 -run '^TestReleaseConsole$' ../internal/host
+done
