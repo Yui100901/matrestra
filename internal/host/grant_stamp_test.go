@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/engine"
@@ -90,5 +91,52 @@ func TestGrantStampScopeSeparation(t *testing.T) {
 	h.bind(t, m, r, domain.Whole)
 	if after, err := stamp("vault.use", api.Scope{}); err != nil || after == first {
 		t.Fatal("regrant", err)
+	}
+}
+
+func TestGrantLookupScopesTimeAndTransaction(t *testing.T) {
+	h := featureFixture(t, engine.Bundle)
+	m, ctx := h.account(t, "preflight")
+	role := h.create(t, "limited", "engine.read")
+	sc := contract.Scope("only")
+	req := grant(m, role, sc)
+	req.EndsAt = h.now.Add(time.Minute).UnixMilli()
+	if _, err := h.s.Grant(h.admin, req); err != nil {
+		t.Fatal(err)
+	}
+	var saved access.GrantLookup
+	check := access.ObjectCheck{Point: "engine.read", Target: sc}
+	err := h.s.Run(ctx, "engine.sample", "", func(ctx context.Context, tx *sql.Tx, actor access.Subject) error {
+		lookup, err := h.s.GrantLookup(ctx, tx, actor)
+		if err != nil {
+			return err
+		}
+		saved = lookup
+		digest, err := lookup(tx, check)
+		if err != nil {
+			return err
+		}
+		if same, err := h.s.GrantStamp(ctx, tx, actor, check); err != nil || same != digest {
+			t.Fatal("stamp mismatch", err)
+		}
+		for _, scope := range []api.Scope{contract.Scope("outside"), {}} {
+			if _, err := lookup(tx, access.ObjectCheck{Point: check.Point, Target: scope}); !errors.Is(err, access.ErrDenied) {
+				t.Fatal("scope reuse", err)
+			}
+		}
+		h.now = h.now.Add(time.Minute)
+		if _, err = lookup(tx, check); !errors.Is(err, access.ErrDenied) {
+			t.Fatal("expired within preflight", err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		_, err := saved(tx, check)
+		return err
+	}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("foreign transaction", err)
 	}
 }

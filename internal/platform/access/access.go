@@ -41,7 +41,12 @@ type ObjectCheck struct {
 	Target api.Scope
 }
 
+// GrantLookup is limited to one recorded member in one policy-stable
+// transaction. It filters every target and time window separately.
+type GrantLookup func(*sql.Tx, ...ObjectCheck) (string, error)
+
 type Authority interface {
+	GrantLookup(context.Context, *sql.Tx, Subject) (GrantLookup, error)
 	// GrantStamp binds a recorded person to the live sources of specific grants.
 	GrantStamp(context.Context, *sql.Tx, Subject, ...ObjectCheck) (string, error)
 	StreamStamp(context.Context, *sql.Tx, ...ObjectCheck) (string, error)
