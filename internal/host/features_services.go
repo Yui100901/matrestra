@@ -1,4 +1,4 @@
-//go:build services || complete
+//go:build logs || services || complete
 
 package host
 

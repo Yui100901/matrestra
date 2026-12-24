@@ -26,7 +26,8 @@
     "migrations": [
       "001_graphs.sql",
       "002_runs.sql",
-      "003_rules.sql"
+      "003_rules.sql",
+      "004_output.sql"
     ],
     "page": {
       "title": "执行图",

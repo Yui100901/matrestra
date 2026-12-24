@@ -26,6 +26,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/vault"
 	vaultapp "github.com/Yui100901/matrestra/internal/modules/vault/app"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/module"
 )
 
 type sshLab struct {
@@ -41,8 +42,13 @@ type sshLab struct {
 
 func setupSSH(t *testing.T, addr, user, password string) *sshLab {
 	t.Helper()
-	h := featureFixture(t, catalog.Bundle, nodes.Bundle, vault.Bundle, remote.Bundle)
-	member, actor, _ := h.operator(t, "operator", "nodes.types", "nodes.define", "nodes.create", "nodes.read", "nodes.manage", "ssh.read", "ssh.probe", "ssh.manage", "ssh.observe", "ssh.trust", "vault.manage", "vault.use")
+	return setupSSHFeatures(t, addr, user, password, nil)
+}
+
+func setupSSHFeatures(t *testing.T, addr, user, password string, extra []module.Bundle, points ...string) *sshLab {
+	t.Helper()
+	h := featureFixture(t, append([]module.Bundle{catalog.Bundle, nodes.Bundle, vault.Bundle, remote.Bundle}, extra...)...)
+	member, actor, _ := h.operator(t, "operator", append([]string{"nodes.types", "nodes.define", "nodes.create", "nodes.read", "nodes.manage", "ssh.read", "ssh.probe", "ssh.manage", "ssh.observe", "ssh.trust", "vault.manage", "vault.use"}, points...)...)
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		t.Fatal(err)

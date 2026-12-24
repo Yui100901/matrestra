@@ -247,6 +247,9 @@ func (s *Service) step(ctx context.Context, j work.Job) (work.Command, error) {
 		if n, err := update.RowsAffected(); err != nil || n != 1 {
 			return work.ErrLease
 		}
+		if err := s.recordOutput(ctx, tx, x, *x.State.Step(p.op.Dispatch.Node.ID)); err != nil {
+			return err
+		}
 		return s.advance(ctx, tx, &x, plan.Plan)
 	}, nil
 }
