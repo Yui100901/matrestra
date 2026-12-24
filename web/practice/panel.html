@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>本机灯光练习室 · Matrestra</title>
+  <link rel="stylesheet" href="/practice.css">
+  <script defer src="/practice.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <div><span class="tag">MATRESTRA　/　仅限本机</span><h1>灯光练习室</h1></div>
+    <button id="end">结束练习</button>
+  </header>
+  <p>这是一个新建的临时空间。操作在真实控制台完成，本页显示模拟灯的物理状态。关闭本页会停止实例，删除本轮记录。</p>
+  <nav aria-label="练习入口">
+    <a href="/console/devices" target="_blank" rel="noopener">核对接入</a>
+    <a href="/console/telemetry" target="_blank" rel="noopener">设备观测</a>
+    <a href="/console/batches" target="_blank" rel="noopener">群组控制</a>
+    <a href="/console/tasks" target="_blank" rel="noopener">任务中心</a>
+  </nav>
+  <section aria-label="三盏模拟灯" id="lights"></section>
+  <p role="alert"></p>
+  <section class="guide">
+    <h2>试一次完整操作</h2>
+    <ol>
+      <li><b>单台调光</b>　在灯卡上点「设备动作」，填入 60，预检并确认下发。查询进度，比较灯卡和平台确认的亮度。</li>
+      <li><b>分两批下发</b>　在「群组控制」冻结练习室照明的三盏灯，亮度填 40。在分批设置里把每批台数改成 2，预检、复核并下发。第一批完成后再发给最后一盏。</li>
+      <li><b>短时离线</b>　让一盏灯离线，在「核对接入」查看连接状态。15 秒后自动重连，也可立即接入。核对设备标识和会话代次。</li>
+      <li><b>回执迟到</b>　选「下次回执迟到」，在单台动作的投递设置将超时改成 4 秒，再下发新亮度。出现「结果不明」后等迟到回执，对照实际亮度，确认执行情况后再记录现场核对结论。</li>
+    </ol>
+    <div class="proof">
+      <button id="reveal" aria-controls="proof" aria-expanded="false">显示练习员复核口令</button>
+      <input id="proof" readonly hidden aria-label="本轮复核口令" autocomplete="off" spellcheck="false">
+      <small>当前账号 operator，仅用于本轮练习。显示 30 秒后自动隐藏。</small>
+    </div>
+  </section>
+  <dialog>
+    <h2>结束本轮练习？</h2>
+    <p>将关闭此临时浏览器，移除三盏灯、账号和本轮记录。</p>
+    <form method="dialog"><button>继续练习</button><button type="button" id="confirm">结束并清理</button></form>
+  </dialog>
+</main>
+<template id="card">
+  <article>
+    <header><h2></h2><span class="status"></span></header>
+    <strong></strong>
+    <meter min="0" max="100" aria-label="模拟灯亮度"></meter>
+    <p class="event"></p>
+    <p class="time"></p>
+    <div class="controls"><button class="power"></button><button class="late"></button></div>
+    <a class="action" target="_blank" rel="noopener">设备动作</a>
+    <details><summary>核对设备归属</summary>
+      <dl><dt>节点标识</dt><dd class="node"></dd><dt>设备标识</dt><dd class="device"></dd><dt>最近接入的会话代次</dt><dd class="generation"></dd></dl>
+      <a class="details" target="_blank" rel="noopener">查看接入详情</a>
+    </details>
+  </article>
+</template>
+</body>
+</html>

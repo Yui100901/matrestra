@@ -2,6 +2,7 @@
 
 Matrestra 是单机 Go 与 SQLite 服务，配套按模块裁剪的管理端。支持按资源范围授权、托管凭据、登记节点和独立验证设备身份。授权中心可独立安装，提供产品发布、激活、心跳席位、续期和换机。执行图可独立编译、发布和运行。项目可按锁定的仓库提交构建文件，跨机部署，经独立审批发布和回滚。交付顺序见 [规划总览 #1](https://github.com/Yui100901/matrestra/issues/1)。
 
+- [在本机用三盏模拟灯练习设备接入和群控](docs/lamp-practice.md)
 - [项目、环境与资源授权](docs/projects.md)
 - [执行图编译、草稿与版本发布](docs/graph-compiler.md)
 - [执行图运行与失租恢复](docs/graph-runtime.md)

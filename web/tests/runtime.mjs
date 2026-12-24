@@ -22,13 +22,18 @@ export function recordBuild(tag, runtime, ...companions) {
 
 function browserPath() {
   const executablePath = [process.env.CHROME, '/usr/bin/google-chrome', '/usr/bin/chromium',
-    '/usr/bin/chromium-browser'].find(path => path && existsSync(path))
+    '/usr/bin/chromium-browser', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    ...[process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA].filter(Boolean)
+      .flatMap(root => ['Google/Chrome/Application/chrome.exe', 'Microsoft/Edge/Application/msedge.exe']
+        .map(path => join(root, path))),
+  ].find(path => path && existsSync(path))
   if (!executablePath) throw new Error('Set CHROME to a Chromium binary')
   return executablePath
 }
 
-export function launch() {
-  return chromium.launch({ executablePath: browserPath(), headless: true })
+export function launch({ headless = true, handleSignals = true } = {}) {
+  return chromium.launch({ executablePath: browserPath(), headless,
+    handleSIGINT: handleSignals, handleSIGTERM: handleSignals, handleSIGHUP: handleSignals })
 }
 
 // Chromium stores page zoom as log base 1.2. Only write a new temporary
