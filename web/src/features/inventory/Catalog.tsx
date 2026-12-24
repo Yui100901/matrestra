@@ -10,6 +10,7 @@ import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { has, kinds, options } from './labels'
 import { FieldEditor, labeledValues, Labels, ProfileEditor } from './CatalogFields'
+import { Conditions, SavedViews } from './CatalogViews'
 import s from '../../patterns/Fields.module.css'
 
 const initial: CatalogQuery = { keyword: '', kind: '', includeRetired: false, offset: 0, limit: 20 }
@@ -33,7 +34,7 @@ export default function Catalog({ client, account }: Context) {
   }
   const prior = memory.filters
   const [keyword, edit] = useState(prior?.keyword ?? '')
-  const [q, search] = useState({ ...initial, keyword, kind: prior?.kind ?? '',
+  const [q, search] = useState<CatalogQuery>({ ...initial, keyword, kind: prior?.kind ?? '', conditions: prior?.conditions,
     offset: prior?.offset ?? 0, includeRetired: prior?.includeRetired ?? false })
   const [suggest, toggle] = useState(prior?.suggest ?? false)
   const [page, show] = useState<CatalogPage>()
@@ -50,7 +51,7 @@ export default function Catalog({ client, account }: Context) {
     notify(message)
     search({ ...q })
   }
-  useListPosition(memory, !!page, { keyword: q.keyword, kind: q.kind, includeRetired: q.includeRetired, offset: q.offset, suggest })
+  useListPosition(memory, !!page, { keyword: q.keyword, kind: q.kind, conditions: q.conditions, includeRetired: q.includeRetired, offset: q.offset, suggest })
   useEffect(() => {
     let active = true
     show(undefined)
@@ -68,6 +69,11 @@ export default function Catalog({ client, account }: Context) {
   }, [client, q, suggest])
   function submit(patch: Partial<CatalogQuery> = {}) {
     search({ ...q, keyword: keyword.trim(), offset: 0, ...patch })
+  }
+  function openView(criteria: CatalogQuery) {
+    edit(criteria.keyword)
+    toggle(false)
+    search({ ...criteria, offset: 0, limit: initial.limit })
   }
   async function download() {
     save(true)
@@ -103,12 +109,15 @@ export default function Catalog({ client, account }: Context) {
           <label className={s.field}>资源类别<Select aria-label="资源类别" value={q.kind} options={[{ value: '', label: '全部类别' }, ...options({ ...kinds, service: '服务' })]}
             onChange={kind => submit({ kind })} /></label>
         </div>
+        {schema && schema.fields.length > 0 &&
+          <Conditions schema={schema} values={q.conditions ?? []} change={conditions => submit({ conditions })} />}
         <div className={s.actions}>
           <Checkbox checked={q.includeRetired} disabled={suggest} onChange={e => submit({ includeRetired: e.target.checked })}>包含已删除</Checkbox>
-          <Checkbox checked={suggest} onChange={e => { toggle(e.target.checked); submit({ includeRetired: false }) }}>仅看引用建议</Checkbox>
+          <Checkbox checked={suggest} onChange={e => { toggle(e.target.checked); submit({ includeRetired: false, conditions: [] }) }}>仅看引用建议</Checkbox>
           <Button type="primary" icon={<SearchOutlined aria-hidden="true" />} onClick={() => submit()}>搜索</Button>
-          <Button onClick={() => { edit(''); toggle(false); search(initial) }}>清除筛选</Button>
+          <Button onClick={() => openView(initial)}>清除筛选</Button>
         </div>
+        {!suggest && <SavedViews client={client} schema={schema} query={{ ...q, keyword: keyword.trim() }} open={openView} notify={notify} />}
       </div>
     </Panel>
     {error && <Alert type="error" title={error} showIcon />}
