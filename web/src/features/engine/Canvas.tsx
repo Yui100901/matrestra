@@ -113,7 +113,7 @@ export default function Canvas({ draft, catalog, selected, choose, update, inval
     <div ref={root} tabIndex={0} role="region" aria-label="执行图画布" className={c.surface}
       style={{ backgroundSize: 20 * view.zoom + 'px ' + 20 * view.zoom + 'px', backgroundPosition: view.x + 'px ' + view.y + 'px' }}
       onPointerDown={e => down(e)} onPointerMove={e => move(e)} onPointerUp={e => move(e, true)} onPointerCancel={cancel} onKeyDown={e => keys(e)}>
-      {!nodes.size && <div className={c.placeholder}><strong>从开始节点出发</strong>选择步骤并添加到画布，或先预览一个模板。</div>}
+      {!nodes.size && <div className={c.placeholder}>{update ? '添加的节点会显示在这里。' : '此执行图暂无节点。'}</div>}
       <div className={c.layer} style={{ transform: 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.zoom + ')' }}>
         <svg className={c.wires} aria-hidden="true">
           <defs><marker id={marker} markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="currentColor" /></marker></defs>

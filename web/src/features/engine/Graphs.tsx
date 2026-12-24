@@ -20,7 +20,7 @@ function link(id: string) {
   const url = new URL(location.href)
   if (id) url.searchParams.set('graph', id)
   else url.searchParams.delete('graph')
-  history.replaceState(null, '', url)
+  history.replaceState(history.state, '', url)
 }
 function normalized(record: GraphRecord) {
   return { ...record, draft: { nodes: record.draft.nodes ?? [], edges: record.draft.edges ?? [] } }
@@ -88,6 +88,9 @@ function Editor({ context, initialRecord, catalog, create, close }: Props) {
   const publishable = base.id && !dirty && base.actions.includes('engine.publish') && base.versions[0]?.revision !== base.revision
   const candidate = template != null ? templates[template] : undefined
   const fragment = candidate?.create()
+  const empty = !draft.nodes.length
+  const start = catalog.find(step => step.type === 'engine.start')
+  const choices = empty && start ? [start, ...catalog.filter(spec => spec !== start)] : catalog
   const invalid = new Set(issues.map(v => v.node))
   useDraft(dirty)
   function change(value: Parameters<typeof transition>[1]) {
@@ -144,9 +147,8 @@ function Editor({ context, initialRecord, catalog, create, close }: Props) {
       announce('已发布 v' + result.version + '，自动化规则需单独启用。')
     })
   }
-  function insert() {
-    const spec = catalog.find(v => v.type + '@' + v.version === step)
-    if (!spec) return
+  function insert(spec = catalog.find(v => v.type + '@' + v.version === step)) {
+    if (!spec || !canEdit || busy || draft.nodes.length >= 256) return
     const id = freeId(draft, spec.type.split('.')[1] ?? 'step')
     const last = draft.nodes.at(-1)
     const added = nodeOf(id, spec.type, last ? last.x + 240 : 0, last?.y ?? 0, spec.version)
@@ -206,12 +208,21 @@ function Editor({ context, initialRecord, catalog, create, close }: Props) {
         </div>}
         <div className={c.editor}>
           <div className={c.workspace}>
+            {empty && canEdit && <div className={s.note} role="group" aria-label="开始编排">
+              <strong>从开始节点出发</strong>
+              <p>先设置入口，再连接处理步骤和结束节点。也可以用示例看看 0 加 1 如何输出 1。</p>
+              <div className={s.actions}>
+                <Button type="primary" disabled={!start || busy} onClick={() => insert(start)}>添加开始节点</Button>
+                <Button disabled={busy} onClick={() => pick(0)}>预览数值加一</Button>
+              </div>
+              {!start && <p>缺少开始步骤，请检查模块是否已启用。</p>}
+            </div>}
             {canEdit && <div className={s.actions}>
               <div className={s.grow}><label className={s.field}>
                 <Select aria-label="步骤目录" showSearch={{ optionFilterProp: 'label' }} value={step} onChange={select}
-                  placeholder="选择已安装步骤" options={catalog.map(v => ({ value: v.type + '@' + v.version, label: v.title + ' · v' + v.version + ' · ' + v.provider }))} />
+                  placeholder="选择已安装步骤" options={choices.map(v => ({ value: v.type + '@' + v.version, label: v.title + ' · v' + v.version + ' · ' + v.provider }))} />
               </label></div>
-              <Button aria-label="添加步骤" icon={<PlusOutlined />} disabled={!step || busy || draft.nodes.length >= 256} onClick={insert}>添加步骤</Button>
+              <Button aria-label="添加步骤" icon={<PlusOutlined />} disabled={!step || busy || draft.nodes.length >= 256} onClick={() => insert()}>添加步骤</Button>
               <Button disabled={!draft.nodes.length || busy} onClick={() => edit(arrange(draft), true)}>自动排布</Button>
             </div>}
             <Canvas draft={draft} catalog={catalog} selected={selected} choose={choose} invalid={invalid} fitKey={fit}
@@ -227,11 +238,12 @@ function Editor({ context, initialRecord, catalog, create, close }: Props) {
       </div>
     </Panel>
     {candidate && fragment && <Modal open title="预览模板" width={850} okText="追加到画布" cancelText="取消" onCancel={() => pick(undefined)}
-      okButtonProps={{ disabled: draft.nodes.length + fragment.nodes.length > 256 || fragment.nodes.some(n => !specFor(n, catalog)) }}
+      okButtonProps={{ disabled: busy || !canEdit || draft.nodes.length + fragment.nodes.length > 256 || fragment.nodes.some(n => !specFor(n, catalog)) }}
       onOk={() => { const next = append(draft, fragment); edit(next, true); choose(next.nodes[draft.nodes.length]?.id ?? ''); pick(undefined) }}>
       <div className={s.stack}>
         <label className={s.field}>模板<Select aria-label="模板" value={template} options={templates.map((t, value) => ({ value, label: t.name }))} onChange={pick} /></label>
-        {candidate.description} 追加后保留原图，新增入口默认暂停。
+        {candidate.description} 追加后保留原图，新增入口默认暂停。可撤销，不会自动保存或发布。
+        {fragment.nodes.some(n => !specFor(n, catalog)) && <Alert type="warning" title="模板需要的步骤版本不可用，无法追加。" />}
         <Canvas key={template} draft={fragment} catalog={catalog} />
       </div>
     </Modal>}
