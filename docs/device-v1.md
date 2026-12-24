@@ -110,3 +110,18 @@ go test -count=1 -v ./internal/host -run 'TestDeviceEncodedBoundary|TestIndepend
 ```
 
 边界测试为六个操作分别生成刚好达到上限与多 1 字节的完整签名包，通过合成业务回调计数。先送超限包，核对消费表未写，再送同消息号的合规包并重放。验收业务处理是否启用另有专门用例。互通结果和[安全策略复核](verification/device-security.md)分开记录。
+
+## 属性和事件的终端约定
+
+按 #21 定义 `property` 与 `event`。两者使用同一版会话和 32 KiB 的完整报文限制。服务器只有在装配并启用对应业务处理时才接受它们。旧包对未实现的操作返回 `unsupported_operation`。公开 Go 客户端提供 `ReportProperty`、`ReportEvent`，定义见[消息结构](../protocol/device/observation.go)。
+
+- 外层每次请求重新签名并分配新消息号。业务正文的 `id` 是设备生成的稳定观测号，按空间和设备唯一，使用 16–80 位字母、数字、下划线或连字符。换通道或确认丢失时复用同一份观测，避免再次触发。
+- `key` 必须在当前能力版本中声明。`sequence` 按会话代次、操作和键分别从正整数递增，`sampledAt` 为采样时的 Unix 毫秒。`quality` 取 `good`、`uncertain` 或 `bad`。`history` 和 `retained` 标记历史补报及保留消息，不能作为新的动作确认。
+- `value` 在属性上是单个标量，在事件上是按声明校验的完整字段对象。上报温度无需附带其他必填属性。新鲜期由定义的 `freshSeconds` 决定，省略或零为 120 秒，上限为 86400 秒。`access` 可省略或为 `free`、`licensed`。受限项还需要有效的 `binding`，仅提供身份不能获得商业授权。
+- 业务回执的 `id` 对应提交的观测，`recordId` 指向持久化记录。`disposition` 为 `current`、`event` 或 `history`，`duplicate` 表示重取原记录。传输错误不代表服务器未受理，客户端不会自动重发。
+
+下例仅展示属性正文。设备每次新采样时填入新的观测号和实际采样时间。
+
+```json
+{"id":"reading_00000001","key":"temperature","sequence":1,"sampledAt":1798099200000,"quality":"good","value":31.5}
+```
