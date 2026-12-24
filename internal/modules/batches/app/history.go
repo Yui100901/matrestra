@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"errors"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/platform/access"
@@ -37,6 +38,13 @@ func (s *Service) List(ctx context.Context, in api.BatchQuery) (api.BatchPage, e
 		if in.Before < 0 {
 			return access.ErrInvalid
 		}
+		allow, err := s.reader(ctx, tx)
+		if errors.Is(err, access.ErrDenied) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
 		rows, err := tx.QueryContext(ctx, `SELECT id,seq FROM batch_runs WHERE space_id=? AND (?='' OR group_id=?) AND (?=0 OR seq<?) ORDER BY seq DESC LIMIT 21`, a.Space, in.GroupID, in.GroupID, in.Before, in.Before)
 		if err != nil {
 			return err
@@ -59,13 +67,6 @@ func (s *Service) List(ctx context.Context, in api.BatchQuery) (api.BatchPage, e
 		}
 		rows.Close()
 		if err = rows.Err(); err != nil {
-			return err
-		}
-		if len(ids) == 0 {
-			return nil
-		}
-		allow, err := s.reader(ctx, tx)
-		if err != nil {
 			return err
 		}
 		for _, id := range ids {
