@@ -1,4 +1,4 @@
-//go:build wss || sensors
+//go:build mqtt || wss || sensors
 
 package host
 

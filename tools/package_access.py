@@ -44,7 +44,7 @@ def check_access(executable, root, package):
         api("notices/list", {"nodeId":"absent"}, status=403 if "notices" in state else 404)
         api("actions/nodes", status=403 if "actions" in state else 404)
         api("telemetry/nodes", status=403 if "telemetry" in state else 404)
-        if package in ("sensors", "wss"):
+        if package in ("sensors", "wss", "mqtt"):
             for name in ("catalog", "nodes", "identity", "https" if package == "sensors" else package, "telemetry"):
                 plan = api("modules/" + name + "/preview", {"enable": True})
                 api("modules/apply", {"token": plan["token"]})

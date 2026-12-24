@@ -203,6 +203,14 @@
     }
   },
   {
+    "id": "mqtt",
+    "migrations": [],
+    "page": {
+      "title": "MQTT 5 设备通道",
+      "path": "/console/devices"
+    }
+  },
+  {
     "id": "notices",
     "migrations": [
       "001_notices.sql"

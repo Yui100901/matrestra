@@ -43,8 +43,9 @@ func resolve(path string) (string, error) {
 	return filepath.EvalSymlinks(path)
 }
 
-func Listen(c config.Config) (net.Listener, error) {
-	path, err := resolve(c.DeviceKey)
+// Secret loads a protected regular file outside data and console assets.
+func Secret(c config.Config, file string) ([]byte, error) {
+	path, err := resolve(file)
 	if err != nil {
 		return nil, errTLS
 	}
@@ -61,7 +62,11 @@ func Listen(c config.Config) (net.Listener, error) {
 			return nil, errTLS
 		}
 	}
-	key, err := readPEM(path, true)
+	return readPEM(path, true)
+}
+
+func Listen(c config.Config) (net.Listener, error) {
+	key, err := Secret(c, c.DeviceKey)
 	if err != nil {
 		return nil, err
 	}
