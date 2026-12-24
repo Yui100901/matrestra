@@ -95,6 +95,18 @@ try {
     await text(single, '回报已确认').waitFor()
     await single.close()
 
+    const compare = await open(page.getByRole('link', { name: '设备观测' }))
+    await button(compare, '多设备对比').click()
+    const picker = compare.getByRole('combobox', { name: '对比设备' })
+    for (const lamp of lamps) {
+      await picker.fill(lamp.name)
+      await compare.locator('.ant-select-dropdown:visible').getByText(lamp.name + ' · ' + lamp.id, { exact: true }).click()
+      await picker.press('Escape')
+    }
+    await text(compare, '最大差值 25 个百分点').waitFor()
+    assert.deepEqual(list().map(l => l.level), [60, 50, 75])
+    await noOverflow(compare)
+
     const group = await open(page.getByRole('link', { name: '群组控制' }))
     await button(group, '冻结当前成员').click()
     await field(group, 'brightness').fill('40')
@@ -111,6 +123,16 @@ try {
     assert.equal(batch.counts.succeeded, 3)
     assert.deepEqual(list().map(l => l.level), [40, 40, 40])
     await group.close()
+    await compare.bringToFront()
+    await button(compare, '刷新对比').click()
+    await text(compare, '最大差值 0 个百分点').waitFor()
+    await compare.getByText(/最近有效值参与对比 3 \/ 3/).waitFor()
+    await compare.close()
+    const tasks = await open(page.getByRole('link', { name: '任务中心' }))
+    await tasks.getByRole('link', { name: '查看原任务' }).click()
+    await text(tasks, '已结束 · 全部执行成功').waitFor()
+    assert.equal(new URL(tasks.url()).searchParams.get('batch'), batch.id)
+    await tasks.close()
 
     await button(card, '下次回执迟到').click()
     await button(card, '取消迟到').waitFor()
