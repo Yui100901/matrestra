@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Button } from 'antd'
 import type { Reading, ReadingComparison } from '../../api/generated'
 import { time } from './common'
 import s from '../../patterns/Fields.module.css'
@@ -12,10 +13,13 @@ const points = (items: Reading[]) => items.filter(v => v.disposition === 'curren
 
 // Positions use actual sample time, never array indexes. The keyboard slider
 // visits distinct timestamps without interpolating a missing device value.
-export default function Trend({ data }: { data: ReadingComparison }) {
+export default function Trend({ data, cursor, move }: {
+  data: ReadingComparison
+  cursor: number | undefined
+  move: (value: number | undefined) => void
+}) {
   const svg = useRef<SVGSVGElement>(null)
   const [size, resize] = useState({ width: 640, height: 220 })
-  const [cursor, move] = useState<number>()
   const series = data.series.map(v => points(v.samples))
   const all = series.flat()
   const times = [...new Set(all.map(v => v.sampledAt))].sort((a, b) => a - b)
@@ -29,10 +33,12 @@ export default function Trend({ data }: { data: ReadingComparison }) {
     watcher.observe(svg.current)
     return () => watcher.disconnect()
   }, [!!all.length])
-  if (!all.length) return <div className={s.note}>时段内暂无可信采样点。可展开原始读数查看仅存档的样本。</div>
+  const follow = cursor != null && <Button size="small" onClick={() => move(undefined)}>跟随最新采样</Button>
+  if (!all.length) return <div className={s.note}>时段内暂无可信采样点。可展开原始读数查看仅存档的样本。{follow}</div>
   const lo = Math.min(...values), hi = Math.max(...values)
   const start = times[0]!, end = times.at(-1)!
-  const current = cursor != null && times.includes(cursor) ? cursor : end
+  const missing = cursor != null && !times.includes(cursor)
+  const current = missing || cursor == null ? end : cursor
   const { width, height } = size
   const x = (t: number) => start === end ? width / 2 : 8 + (t - start) / (end - start) * (width - 16)
   const scale = Math.max(Math.abs(lo), Math.abs(hi)) || 1
@@ -61,7 +67,11 @@ export default function Trend({ data }: { data: ReadingComparison }) {
     <div className={c.axis}><span>{stamp(start)}</span>{end !== start && <span>{stamp(end)}</span>}</div>
     {times.length > 1 && <input type="range" className={c.range} aria-label="核对采样时刻" min={0} max={times.length - 1}
       value={times.indexOf(current)} aria-valuetext={stamp(current)} onChange={e => move(times[Number(e.target.value)])} />}
-    <div className={c.time}>选中时刻 {stamp(current)}，仅显示该时刻的采样值。</div>
+    {missing && <div className={s.note}>原选时刻已移出本次采样范围，图中显示最新时刻。</div>}
+    <div className={s.actions}>
+      <span className={c.time}>{cursor == null || missing ? '最新时刻' : '选中时刻'} {stamp(current)}，仅显示该时刻的采样值。</span>
+      {follow}
+    </div>
     <div className={s.actions}>
       {series.map((rows, i) => {
         const sample = rows.find(v => v.sampledAt === current)

@@ -87,6 +87,9 @@ function Results({ client, sources, minutes, actions, update, block }: ResultPro
   useEffect(() => { if (denied) block(true) }, [denied, block])
   const [expanded, expand] = useState('')
   const [related, show] = useState<Related>()
+  // Results stays mounted during refresh. Retain a timestamp only, never
+  // the old readings, and discard it when the selected sources or period change.
+  const [cursor, move] = useState<number>()
   useEffect(() => {
     if (!data) return
     const next = data.series.flatMap(v => !v.excluded && v.current ? [v.current.freshUntil - data.to] : [])
@@ -121,7 +124,7 @@ function Results({ client, sources, minutes, actions, update, block }: ResultPro
             </div>
           </div>)}
         </div>
-        <Trend data={data} />
+        <Trend data={data} cursor={cursor} move={move} />
         {raw && <Samples line={raw} unit={data.unit} show={actions.has(raw.nodeId) ? show : undefined} />}
       </div>
     </Panel>
