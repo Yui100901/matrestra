@@ -1,0 +1,23 @@
+.grid {
+  display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(316px, 100%), 1fr));
+}
+.card {
+  display: grid; align-content: start; padding: 16px;
+  border: 1px solid var(--line); border-radius: 10px; gap: 14px;
+  min-width: 0; overflow-wrap: anywhere;
+}
+.values {
+  display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+}
+.values dt { color: var(--muted); font-size: 13px; }
+.values dd { margin: 6px 0 0; font: 550 24px/1.2 ui-monospace, monospace; }
+.values small { font-size: 13px; font-weight: 400; margin-inline-start: 5px; }
+.active { color: var(--accent); }
+.card footer { display: flex; flex-wrap: wrap; gap: 8px; }
+@media(max-width: 460px) {
+  .card { padding: 12px; }
+  .values { gap: 8px; }
+  .values dd { font-size: 19px; }
+}
