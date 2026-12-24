@@ -105,6 +105,9 @@ export default function Calendar(props: Context) {
         {waiting && <LoadState state="loading" />}
         <div className={c.week}>
           {groups.map((items, i) => {
+            if (bounds[i] === bounds[i + 1]) return <div className={c.day} key={'skipped' + i}>
+              周{'一二三四五六日'[i]} · 当地跳过此日
+            </div>
             const date = dateIn(zone, bounds[i]!)
             const count = items.filter(v => v.conflict).length
             return <button type="button" className={c.day} key={date} aria-pressed={day === date} aria-label={date}
@@ -118,7 +121,8 @@ export default function Calendar(props: Context) {
       </div>
     </Panel>
     {!!groups.length && <Panel title={day + ' · ' + rows.length + ' 项'}>
-      {!rows.length && !waiting && <span>{conflicts ? '当天可见计划中没有发现重叠。' : '这一天没有可见的计划或维护窗口。'}</span>}
+      {!rows.length && !waiting && <span>{index < 0 ? '在当前时区找不到所选日期，请选择其他日期。'
+        : conflicts ? '当天可见计划中没有发现重叠。' : '这一天没有可见的计划或维护窗口。'}</span>}
       {rows.slice((current - 1) * size, current * size).map(v => <Detail item={v} clock={clock} key={v.source + v.plan.id + v.at} />)}
       <Pagination simple hideOnSinglePage current={current} pageSize={size} total={rows.length} onChange={paginate} />
     </Panel>}

@@ -17,14 +17,25 @@ const display = (kind: string, value: string) => kind === 'boolean' ? (value ===
 const described = (v: Setting) => layer(v) + ' · v' + v.version + ' · ' + display(v.kind, v.value)
 
 export default function Settings({ client, account }: Context) {
-  const { params } = useNavigation()
+  const { params, navigate } = useNavigation()
+  const scope = { projectId: params.get('project') ?? '', environment: params.get('environment') ?? '' }
+  const invalid = ['project', 'environment'].some(key => params.has(key) &&
+    (!params.get(key) || params.getAll(key).length !== 1))
+  function change(next: SettingScope) {
+    const q = new URLSearchParams()
+    if (next.projectId) q.set('project', next.projectId)
+    if (next.environment) q.set('environment', next.environment)
+    navigate('/console/settings' + (q.size ? '?' + q : ''), true)
+  }
   return <div className={s.stack}>
     <PageHeader title="分层配置" description="同名配置优先使用环境值，其次为项目值，最后为可读的空间默认值。" />
     <div className={s.note}>仅用于普通配置。请将密码、令牌和密钥存入凭据库，在需要时选择凭据引用。
       <PageLink to="vault" label="管理凭据" /></div>
-    <SettingScopePicker client={client} account={account} initial={params.get('project') ?? ''}>
-      {(scope, label) => <Values client={client} scope={scope} label={label} />}
-    </SettingScopePicker>
+    {invalid ? <Alert type="warning" title="链接中的配置范围不明确，请重新选择。"
+      action={<Button onClick={() => change({ projectId: '', environment: '' })}>重新选择范围</Button>} /> :
+      <SettingScopePicker client={client} account={account} route={{ scope, change }}>
+        {(scope, label) => <Values client={client} scope={scope} label={label} />}
+      </SettingScopePicker>}
   </div>
 }
 

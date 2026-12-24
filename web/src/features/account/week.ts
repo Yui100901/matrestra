@@ -44,7 +44,7 @@ export function calendarDays(series: Series[], includeDisabled: boolean) {
       for (const at of plan.starts) {
         for (const [index, list] of days.entries()) {
           const begin = bounds[index]!, end = bounds[index + 1]!
-          if (at < end && (plan.end ? plan.end > begin : at >= begin)) list.push({ source, plan, at })
+          if (begin < end && at < end && (plan.end ? plan.end > begin : at >= begin)) list.push({ source, plan, at })
         }
       }
     }

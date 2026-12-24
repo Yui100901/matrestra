@@ -116,13 +116,31 @@ try {
     await button(operator, '多设备对比').click()
     await text(operator, '1 · 东会议室（基准）').waitFor()
     const selectPeers = operator.getByRole('combobox', { name: '对比设备' })
-    for (const peer of [center, west]) {
-      await selectPeers.fill(peer.node.name)
+    const addPeer = async (peer, query = peer.node.name) => {
+      await selectPeers.fill(query)
       await operator.locator('.ant-select-dropdown:visible').getByText(peer.node.name + ' · ' + peer.node.id, { exact: true }).click()
       await selectPeers.press('Escape')
     }
+    await addPeer(center)
+    await addPeer(west)
     await operator.getByRole('combobox', { name: '对比属性 3' }).waitFor()
+    await text(operator, '已选 3 台').waitFor()
+    const selection = operator.locator('main')
+    await text(selection, west.node.id).waitFor()
     await choose(operator, '对比属性 1', '亮度 · brightness (%)')
+    await text(operator, '最大差值 8 个百分点').waitFor()
+    await button(operator, '移除第 3 台 西会议室').click()
+    await operator.getByText(/最近有效值参与对比 2 \/ 2/).waitFor()
+    assert.ok(await selectPeers.evaluate(el => document.activeElement === el))
+    assert.equal(await text(selection, west.node.id).count(), 0)
+    await text(selection, center.node.id).waitFor()
+    await addPeer(west, west.node.id)
+    await button(operator, '收起设备和属性').click()
+    await text(operator, '最大差值 8 个百分点').waitFor()
+    assert.equal(await operator.getByRole('combobox', { name: '对比属性 3' }).count(), 0)
+    await noOverflow(operator)
+    await button(operator, '展开设备和属性').click()
+    await operator.getByRole('combobox', { name: '对比属性 3' }).waitFor()
     await text(operator, '最大差值 8 个百分点').waitFor()
     await operator.getByRole('img', { name: '同单位采样趋势' }).waitFor()
     const cursor = operator.getByRole('slider', { name: '核对采样时刻' })
@@ -172,17 +190,30 @@ try {
     assert.equal(await cursor.inputValue(), await cursor.getAttribute('max'))
     assert.equal(await button(operator, '跟随最新采样').count(), 0)
     await noOverflow(operator)
-    await api(admin, url, 'iam/bindings/revoke', { id: grant.id, revision: grant.revision })
-    const [revoked] = await Promise.all([
-      operator.waitForResponse('**/api/v1/telemetry/compare'),
-      button(operator, '刷新对比').click(),
-    ])
-    assert.equal(revoked.status(), 403)
-    await operator.getByText(/请检查所选设备的历史权限/).waitFor()
-    assert.equal(await text(operator, '最大差值 0 个百分点').count(), 0)
-    assert.equal(await operator.getByRole('combobox', { name: '对比设备' }).count(), 0)
+    // Exercise a direct 403 before the separate /me recheck remounts the
+    // workspace. Delay only that account read, letting both requests reach
+    // the real server, then also verify the live loss of the entire page.
+    const account = Promise.withResolvers()
+    const pause = async route => { await account.promise; await route.continue() }
+    await operator.route('**/api/v1/me', pause)
+    try {
+      await api(admin, url, 'iam/bindings/revoke', { id: grant.id, revision: grant.revision })
+      const [revoked] = await Promise.all([
+        operator.waitForResponse('**/api/v1/telemetry/compare'),
+        button(operator, '刷新对比').click(),
+      ])
+      assert.equal(revoked.status(), 403)
+      await operator.getByText(/请检查所选设备的历史权限/).waitFor()
+      assert.equal(await text(operator, '最大差值 0 个百分点').count(), 0)
+      assert.equal(await operator.getByRole('combobox', { name: '对比设备' }).count(), 0)
+      assert.equal(await operator.locator('main').getByText(/东会议室/).count(), 0)
+      assert.equal(await operator.getByRole('img', { name: '同单位采样趋势' }).count(), 0)
+    } finally {
+      account.resolve()
+    }
+    await text(operator, '没有访问权限').waitFor()
+    await operator.unroute('**/api/v1/me', pause)
     assert.equal(await operator.locator('main').getByText(/东会议室/).count(), 0)
-    assert.equal(await operator.getByRole('img', { name: '同单位采样趋势' }).count(), 0)
     assert.deepEqual(errors, [])
     console.log(tag, 'event', notice.eventId, 'notice', notice.id)
     console.log('Sensor HTTPS, actual 35 and target 60, event-only role, expiry, threshold, retry, inbox, confirmation and 320px passed')

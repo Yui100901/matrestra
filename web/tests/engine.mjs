@@ -298,8 +298,8 @@ try {
       if (tag === 'complete') {
         await enable(admin, url, 'catalog', 'projects')
         await assign(admin, url, user.id, '空间配置发布', ['projects.defaults', 'projects.defaults_edit'])
-        const setting = async (name, kind, value, base = { id: '', version: 0 }) => {
-          const change = { name, kind, value, base, projectId: '', environment: '', change: '测试入口取值' }
+        const setting = async (name, kind, value, base = { id: '', version: 0 }, scope = {}) => {
+          const change = { name, kind, value, base, projectId: '', environment: '', ...scope, change: '测试入口取值' }
           const { stamp } = await api(page, url, 'projects/settings/preview', change)
           const { token } = await api(page, url, 'projects/settings/review', { change, stamp, proof: { password: user.password } })
           return api(page, url, 'projects/settings/apply', { change, token })
@@ -339,6 +339,67 @@ try {
         await click(page, '手动启动')
         await text(page, 'total = "6"').waitFor()
         await click(page, '关闭面板')
+
+        // The same name and version can mean different values in two scopes.
+        // Reopening an environment pin must not even query the space defaults.
+        const grant = await assign(admin, url, user.id, '项目配置设计', ['projects.create', 'projects.manage', 'projects.read',
+          'projects.settings', 'projects.settings_edit'])
+        const project = await api(page, url, 'projects/apply', { change: { action: 'create', name: '灯光试验' } })
+        await api(page, url, 'projects/apply', { change: { action: 'environment', name: '试用区',
+          projectId: project.id, revision: project.revision } })
+        const { environments } = await api(page, url, 'projects/detail', { id: project.id })
+        const scope = { projectId: project.id, environment: environments[0].id }
+        const base = await setting('period', 'number', '30')
+        const local = await setting('period', 'number', '5', { id: base.id, version: base.version }, scope)
+        const scoped = addition()
+        scoped.nodes[0].sources = ['MANUAL']
+        const input = scoped.nodes[0].parameters[0]
+        delete input.default
+        input.setting = { id: local.id, version: local.version }
+        const graph = await api(page, url, 'engine/save', { name: '试用区固定版本', draft: scoped })
+        await page.goto(url + '/console/engine?graph=' + graph.id)
+        await click(page, '节点 start')
+        const lookups = []
+        const record = req => {
+          if (new URL(req.url()).pathname === '/api/v1/projects/settings') lookups.push(req.postDataJSON())
+        }
+        page.on('request', record)
+        await click(page, '查看或切换配置')
+        const picker = await settledDialog(page)
+        await text(picker, 'period · 环境 v1 · 5').waitFor()
+        assert.deepEqual(lookups, [scope])
+        await chooseOption(page, '配置范围', '空间默认', false)
+        await text(picker, 'period · 空间 v1 · 30').waitFor()
+        // The outgoing select portal owns Escape until its animation ends.
+        await page.locator('.ant-select-dropdown:visible').waitFor({ state: 'hidden' })
+        await click(picker, '回到已固定范围')
+        await text(picker, 'period · 环境 v1 · 5').waitFor()
+        assert.deepEqual(lookups, [scope, { projectId: '', environment: '' }, scope])
+        assert.ok(await picker.evaluate(el => el.contains(document.activeElement)))
+        await settledDialog(page)
+        await page.keyboard.press('Escape')
+        await picker.waitFor({ state: 'hidden' })
+        await click(page, '查看或切换配置')
+        await text(picker, 'period · 环境 v1 · 5').waitFor()
+        lookups.length = 0
+        // The account event invalidates the open sheet. Reopen the graph
+        // node after that update to test the separate server-side denial.
+        await api(admin, url, 'iam/bindings/revoke', { id: grant.id, revision: grant.revision })
+        await picker.waitFor({ state: 'hidden' })
+        await page.getByText('选择节点查看属性', { exact: true }).first().waitFor()
+        await click(page, '节点 start')
+        const [denied] = await Promise.all([page.waitForResponse('**/api/v1/projects/settings/history'),
+          click(page, '查看或切换配置')])
+        assert.equal(denied.status(), 403)
+        await settledDialog(page)
+        await picker.getByText(/当前引用不可读/).waitFor()
+        assert.equal(await picker.getByText(/空间默认|环境 v1|项目 v1/).count(), 0)
+        assert.equal(await button(picker, '固定 period v1').count(), 0)
+        assert.deepEqual(lookups, [])
+        assert.deepEqual(errors.splice(0), ['/api/v1/projects/settings/history'])
+        page.off('request', record)
+        await page.keyboard.press('Escape')
+        await picker.waitFor({ state: 'hidden' })
       }
       const empty = await api(page, url, 'engine/save', { name: '空白草稿', draft: { nodes: [], edges: [] } })
       const viewer = await browser.newPage({ viewport: { width: 320, height: 844 } })

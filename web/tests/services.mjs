@@ -18,6 +18,9 @@ const [today, next] = calendarDays([
 assert.deepEqual(today.filter(v => v.conflict).map(v => v.plan.id), ['main', 'a', 'f'])
 assert.deepEqual(next.map(v => v.plan.id), ['main', 'b'])
 assert.equal(next.filter(v => v.conflict).length, 0)
+const skipped = sample('services', slot('across', 45, 160, ['srv1']))
+skipped.page.days[2] = 100
+assert.deepEqual(calendarDays([skipped], false).slice(0, 3).map(day => day.length), [1, 0, 1])
 
 const safe = policyDraft({ password: 'never-park', token: 'never-park', session: 'never-park',
   addresses: [{ target: 'https://test.example/?key=never-park', credential: 'never-park', proof: 'never-park' }] })
@@ -36,7 +39,7 @@ try {
   await withHost('dist-services', async (url, code) => {
     const admin = await browser.newPage()
     const user = await browser.newPage({ viewport: { width: 320, height: 800 } })
-    const viewer = await browser.newPage()
+    const viewer = await browser.newPage({ timezoneId: 'Pacific/Apia' })
     const errors = []
     for (const p of [user, viewer]) {
       p.setDefaultTimeout(15000)
@@ -117,6 +120,11 @@ try {
     await viewer.setViewportSize({ width: 320, height: 850 })
     await viewer.goto(url + '/console/home')
     await text(viewer.locator('main'), '计划周历').click()
+    await field(viewer, '选择日期').fill('2011-12-30')
+    await text(viewer, '周五 · 当地跳过此日').waitFor()
+    await text(viewer, '在当前时区找不到所选日期，请选择其他日期。').waitFor()
+    await button(viewer, '2011-12-31').click()
+    await text(viewer, '2011-12-31 · 0 项').waitFor()
     await choose(viewer, '显示时区', 'UTC')
     await field(viewer, '选择日期').fill('2026-12-22')
     await text(viewer, '2026-12-22 · 1 项').waitFor()

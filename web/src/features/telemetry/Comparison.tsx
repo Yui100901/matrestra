@@ -1,5 +1,5 @@
-import { useEffect, useState, type CSSProperties } from 'react'
-import { Alert, Button, Modal, Select } from 'antd'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { Alert, Button, Modal, Select, type GetRef } from 'antd'
 import type { Client } from '../../api/client'
 import type { ComparisonField, ObservationSource, Reading, ReadingSeries } from '../../api/generated'
 import { actionName, fieldName } from '../../patterns/deviceFields'
@@ -20,6 +20,8 @@ const option = (v: ComparisonField) => ({ value: v.key, label: fieldName(v.key) 
 type Props = { client: Client; peers: { id: string; name: string }[]; initial?: string; actions: Set<string>; epoch: number; block: (v: boolean) => void }
 
 export default function Comparison({ client, peers, initial, actions, epoch, block }: Props) {
+  const picker = useRef<GetRef<typeof Select>>(null)
+  const [collapsed, collapse] = useState(false)
   const [selected, select] = useState(initial && peers.some(p => p.id === initial) ? [initial] : [])
   const [keys, set] = useState<Record<string, string>>({})
   const [minutes, period] = useState(15)
@@ -30,6 +32,11 @@ export default function Comparison({ client, peers, initial, actions, epoch, blo
     return () => document.removeEventListener('visibilitychange', update)
   }, [])
   const ids = selected.filter(id => peers.some(p => p.id === id))
+  function changeDevices(next: string[]) {
+    select(next)
+    collapse(false)
+    set(prev => Object.fromEntries(Object.entries(prev).filter(([id]) => next.includes(id))))
+  }
   const fields = useQuery(client, 'telemetryFields', { nodeIds: ids }, visible && ids.length > 0)
   useEffect(() => { if (fields.denied) block(true) }, [fields.denied, block])
   const first = fields.data?.[0]
@@ -49,13 +56,17 @@ export default function Comparison({ client, peers, initial, actions, epoch, blo
     if (pin && (fields.data || !ids.length) && pin.scope !== scope) inspect(undefined)
   }, [fields.data, ids.length, pin, scope])
   return <div className={s.stack}>
-    <Panel title="同单位读数对比">
+    <Panel title="同单位读数对比" extra={enabled &&
+      <Button aria-expanded={!collapsed} onClick={() => collapse(!collapsed)}>
+        {collapsed ? '展开设备和属性' : '收起设备和属性'}
+      </Button>}>
       <div className={s.stack}>
-        <div className={s.fields}>
+        <div className={s.fields + ' ' + c.filters}>
           <div className={s.field}>设备（2 至 8 台）
-            <Select aria-label="对比设备" showSearch={{ optionFilterProp: 'label' }} mode="multiple" maxCount={8}
-              placeholder="按名称选取设备" value={ids} allowClear options={peers.map(v => ({ value: v.id, label: v.name + ' · ' + v.id }))}
-              onChange={v => { select(v); set(prev => Object.fromEntries(Object.entries(prev).filter(([id]) => v.includes(id)))) }} />
+            <Select ref={picker} aria-label="对比设备" showSearch={{ optionFilterProp: 'label' }} mode="multiple" maxCount={8}
+              maxTagCount={0} maxTagPlaceholder={items => '已选 ' + items.length + ' 台'}
+              placeholder="按名称或编号选取设备" value={ids} allowClear options={peers.map(v => ({ value: v.id, label: v.name + ' · ' + v.id }))}
+              optionRender={item => <span className={c.option}>{item.label}</span>} onChange={changeDevices} />
           </div>
           <div className={s.field}>采样时段
             <Select aria-label="采样时段" value={minutes} onChange={period} options={[
@@ -66,9 +77,16 @@ export default function Comparison({ client, peers, initial, actions, epoch, blo
         {ids.length < 2 && <div className={s.note}>请选择至少两台有历史查看权限的设备。以第一台的属性为准，其余设备可选择单位一致的数值属性。</div>}
         {ids.length !== selected.length && <Alert type="warning" title="已移除不可见设备，请重新核对选择。" />}
         {fields.error ? <ErrorLine error={fields.error} retry={fields.reload} /> : ids.length > 0 && !fields.data ? <LoadState state="loading" /> :
-          <div className={c.cards}>
-            {rows.map(({ node, choice, choices }, i) => <div key={node.nodeId} className={s.field}>
-              <span className={s.wrap}>{i + 1} · {node.name}{!i && '（基准）'}</span>
+          !(enabled && collapsed) && <div className={c.cards}>
+            {rows.map(({ node, choice, choices }, i) => <div key={node.nodeId} className={s.field + ' ' + c.device}>
+              <div>
+                <div className={c.heading}>
+                  <span>{i + 1} · {node.name}{!i && '（基准）'}</span>
+                  <Button type="link" size="small" aria-label={'移除第 ' + (i + 1) + ' 台 ' + node.name}
+                    onClick={() => { changeDevices(ids.filter(id => id !== node.nodeId)); picker.current?.focus() }}>移除</Button>
+                </div>
+                <div className={s.code}>{node.nodeId}</div>
+              </div>
               {choices.length ? <Select aria-label={'对比属性 ' + (i + 1)} options={choices.map(option)} value={choice?.key}
                 placeholder="请选择同单位属性" onChange={key => set(i ? { ...keys, [node.nodeId]: key } : { [node.nodeId]: key })} />
                 : <span className={s.problem}>{i ? '找不到同单位属性，请移除此设备或切换基准。' : '无已标明单位的数值属性，请更换基准。'}</span>}

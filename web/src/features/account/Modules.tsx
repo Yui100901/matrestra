@@ -5,7 +5,7 @@ import type { ModuleImpact, ModuleStatus } from '../../api/generated'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import { Details, Review } from '../../patterns/Review'
 import type { Context } from './Workspace'
-import { describe, knownModules, matches, moduleName } from './moduleGuide'
+import { describe, knownModules, matches, moduleName, relatedMenus } from './moduleGuide'
 import ModuleDetails from './ModuleDetails'
 import s from '../../patterns/Fields.module.css'
 
@@ -72,7 +72,7 @@ export default function Modules({ client, account }: Context) {
       actions={<Button onClick={load}>刷新</Button>} />
     <Panel title="查找模块">
       <div className={s.fields}>
-        <Input aria-label="查找模块" allowClear placeholder="中文名、模块标识或用途，如上报" value={query}
+        <Input aria-label="查找模块" allowClear placeholder="菜单名、标识或用途，如群控" value={query}
           onChange={e => { search(e.target.value); select('') }} />
         <Select aria-label="筛选模块状态" value={state} onChange={v => { filter(v); select('') }}
           options={[{ value: '', label: '所有已安装状态' }, ...Object.entries(states).map(([value, label]) => ({ value, label })),
@@ -90,6 +90,8 @@ export default function Modules({ client, account }: Context) {
           <div className={s.grow}>
             <strong>{describe(m.id).title}</strong> <span className={s.code}>{m.id}</span>
             <div>{describe(m.id).purpose}</div>
+            {query.trim() && relatedMenus(m.id).length > 0 &&
+              <div className={s.muted}>相关菜单 · {relatedMenus(m.id).map(page => page.label).join('、')}</div>}
             <div className={s.muted}>修订 {m.revision} · 依赖 {m.requires.map(id => describe(id).title).join('、') || '无'}</div>
           </div>
           <div className={s.actions}>

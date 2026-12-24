@@ -1,3 +1,6 @@
+import { features } from '@features'
+import { matchesSearch } from '../../patterns/search'
+
 type Guide = { title: string; purpose: string; entries: string[] }
 
 const guide = (title: string, purpose: string, ...entries: string[]): Guide => ({ title, purpose, entries })
@@ -5,7 +8,7 @@ const guide = (title: string, purpose: string, ...entries: string[]): Guide => (
 // Descriptions are public product vocabulary. Installation, runtime state,
 // dependency edges and the user's destinations all come from the host.
 const guides = new Map<string, Guide>([
-  ['platform', guide('平台内核', '空间、审计、模块启停和运行队列', 'spaces', 'audit', 'modules')],
+  ['platform', guide('平台内核', '空间管理、空间审计、模块管理和运行队列', 'spaces', 'audit', 'modules')],
   ['iam', guide('身份与访问', '成员登录、角色、权限授予和安全验证', 'members', 'roles', 'grants', 'capabilities', 'security')],
   ['catalog', guide('资源目录', '统一查找资源、标签、管理字段、文档和筛选视图', 'catalog')],
   ['nodes', guide('节点管理', '登记主机和设备，定义类型、属性、动作及分组', 'nodes', 'node-types', 'node-groups')],
@@ -15,7 +18,7 @@ const guides = new Map<string, Guide>([
   ['mqtt', guide('MQTT 设备通道', '通过消息代理与主题收发设备消息', 'devices')],
   ['telemetry', guide('遥测与读数', '属性上报、采样历史、期望值、设备事件和多设备对比', 'telemetry')],
   ['actions', guide('单台设备动作', '预检、下发控制、回执与状态确认', 'actions')],
-  ['batches', guide('批量设备动作', '分批控制群组、暂停、重试和跟踪进度', 'batches', 'tasks')],
+  ['batches', guide('批量设备动作', '群组控制（群控）、分批下发、暂停、重试和跟踪进度', 'batches', 'tasks')],
   ['events', guide('事件与告警', '设备告警阈值、持续时间和订阅', 'telemetry')],
   ['notices', guide('通知收件箱', '接收并标记本人订阅的设备消息', 'telemetry')],
   ['projects', guide('项目与环境', '共享资源引用、分层配置及范围授权', 'projects', 'settings')],
@@ -39,8 +42,16 @@ const guides = new Map<string, Guide>([
 export const knownModules = Array.from(guides.keys()).filter(id => id !== 'notes' && id !== 'reports')
 export const describe = (id: string) => guides.get(id) ?? guide(id, '已由当前安装包提供')
 export const moduleName = (id: string) => describe(id).title + ' · ' + id
+// Use names from the installed assembly. A match never creates a destination.
+const menus = new Map(features.filter(v => !v.standalone).map(v => [v.id, v]))
+export function relatedMenus(id: string) {
+  return describe(id).entries.flatMap(key => {
+    const page = menus.get(key)
+    return page ? [page] : []
+  })
+}
 export function matches(id: string, query: string) {
   const v = describe(id)
-  const text = [id, v.title, v.purpose].join(' ').toLowerCase()
-  return query.trim().toLowerCase().split(/\s+/).every(word => text.includes(word))
+  const terms = relatedMenus(id).flatMap(page => [page.label, ...(page.keywords ?? [])])
+  return matchesSearch(query, id, v.title, v.purpose, ...terms)
 }

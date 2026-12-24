@@ -2,9 +2,10 @@ import { useState, type ReactNode } from 'react'
 import { Button, Drawer, Input } from 'antd'
 import { MenuOutlined, SearchOutlined } from '@ant-design/icons'
 import mark from '../design/mark.svg'
+import { matchesSearch } from './search'
 import s from './Shell.module.css'
 
-type Link = { id: string; label: string; icon: ReactNode; href: string; section?: string }
+type Link = { id: string; label: string; icon: ReactNode; href: string; section?: string; keywords?: string[] }
 type Props = {
   context: ReactNode
   active: string
@@ -29,7 +30,7 @@ export function Shell({ context, active, links, actions, children, footer, navig
   const grouped = new Map<string, Link[]>()
   for (const link of links) {
     const section = link.section ?? ''
-    if (![section, link.id, link.label].some(v => v.toLowerCase().includes(term))) continue
+    if (!matchesSearch(term, section, link.id, link.label, ...(link.keywords ?? []))) continue
     const group = grouped.get(section)
     if (group) group.push(link)
     else grouped.set(section, [link])

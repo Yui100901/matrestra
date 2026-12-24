@@ -3,6 +3,7 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { launch, withHost } from './runtime.mjs'
 import { api, assign, bootstrap, button, choose, enable, field, member, noOverflow, text } from './live.mjs'
+import { sensorModules } from './sensor-fixture.mjs'
 
 const browser = await launch()
 try {
@@ -54,7 +55,22 @@ try {
       await choose(admin, '筛选模块状态', '已停用')
       assert.equal(await group(admin, 'platform').count(), 0)
       await button(admin, '清空筛选').click()
+      for (const [word, id] of [['设备观测', 'telemetry'], ['设备 上报', 'telemetry'], ['设备认证', 'identity'],
+        ['节点清单', 'nodes'], ['单控', 'actions']]) {
+        await query.fill(word)
+        const module = group(admin, id)
+        await module.waitFor()
+        assert.equal(await module.getByRole('link').count(), 0)
+      }
+      await query.fill('群控')
       if (full) {
+        await group(admin, 'batches').getByText(/相关菜单 · 群组控制/).waitFor()
+        await query.fill('群组控制')
+        await group(admin, 'batches').waitFor()
+        await query.fill('计划周历')
+        for (const id of ['ops', 'engine', 'services']) await group(admin, id).waitFor()
+        await query.fill('项目交付')
+        await group(admin, 'delivery').waitFor()
         const ai = await diagnostic(admin, '模型对话', 'ai')
         await ai.getByText(/已找到适配器文件/).waitFor()
         await ai.getByText(/已加载模型目录/).waitFor()
@@ -64,6 +80,9 @@ try {
         await mqtt.getByText(/未配置 MQTT/).waitFor()
         await noOverflow(admin)
       } else {
+        await text(admin.locator('#workspace'), '未安装').waitFor()
+        assert.equal(await group(admin, 'batches').count(), 0)
+        assert.equal(await button(admin, '预检启用').count(), 0)
         await query.fill('模型对话')
         await text(admin.locator('#workspace'), '未安装').waitFor()
         assert.equal(await button(admin, '预检启用').count(), 0)
@@ -91,6 +110,26 @@ try {
         assert.ok(await button(dialog, '确认停用').isDisabled())
         await button(dialog, '取消').click()
         assert.ok(!existsSync(invoked), 'checking local readiness must not launch the adapter')
+        await enable(admin, url, ...sensorModules.filter(id => id !== 'catalog'), 'actions', 'batches')
+        await viewer.setViewportSize({ width: 1280, height: 844 })
+        await viewer.goto(url + '/console/home')
+        const nav = viewer.getByRole('navigation', { name: '功能导航' })
+        const menu = field(nav, '查找菜单')
+        await menu.fill('群控')
+        await text(nav, '没有匹配的功能').waitFor()
+        assert.equal(await nav.getByRole('link').count(), 0)
+        await assign(admin, url, observer.id, '查看设备记录', ['identity.read', 'telemetry.read', 'actions.read', 'batches.read'])
+        await viewer.reload()
+        for (const [word, label] of [['设备认证', '设备接入'], ['单控', '设备动作'], ['遥测', '设备观测'],
+          ['设备 上报', '设备观测'], ['群控', '群组控制']]) {
+          await menu.fill(word)
+          await nav.getByRole('link', { name: label, exact: true }).waitFor()
+          assert.equal(await nav.getByRole('link').count(), 1)
+        }
+        await menu.press('Enter')
+        await viewer.waitForURL(url + '/console/batches')
+        assert.equal(await menu.inputValue(), '')
+        await noOverflow(viewer)
       }
       assert.deepEqual(errors, [])
       console.log(tag, 'read-only diagnostics, search, dependency navigation and narrow layout passed')

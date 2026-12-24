@@ -38,6 +38,31 @@ func TestWeekAcrossDST(t *testing.T) {
 	}
 }
 
+func TestLocalMidnightTransitions(t *testing.T) {
+	for _, v := range []struct {
+		zone, date, first string
+		index, hours      int
+	}{
+		{"America/Santiago", "2025-09-07", "2025-09-07T01:00:00-03:00", 6, 23},
+		{"Africa/Cairo", "2025-04-25", "2025-04-25T01:00:00+03:00", 4, 23},
+		{"America/Havana", "2024-11-03", "2024-11-03T00:00:00-04:00", 6, 25},
+		{"Pacific/Apia", "2011-12-30", "2011-12-31T00:00:00+14:00", 4, 0},
+	} {
+		days, err := Bounds(api.WeekQuery{Day: v.date, Zone: v.zone})
+		start, _ := time.Parse(time.RFC3339, v.first)
+		if err != nil || days[v.index] != start.UnixMilli() ||
+			days[v.index+1]-days[v.index] != int64(v.hours)*3600000 {
+			t.Fatal(v, days, err)
+		}
+		if v.zone == "America/Santiago" {
+			monday, err := Bounds(api.WeekQuery{Day: "2025-09-01", Zone: v.zone})
+			if err != nil || !slices.Equal(monday, days) {
+				t.Fatal("a week must not depend on which day is selected")
+			}
+		}
+	}
+}
+
 func TestWeekBoundsWindowsAndLimits(t *testing.T) {
 	for _, q := range []api.WeekQuery{{Day: "2026-02-30", Zone: "UTC"}, {Day: "2026-02-03", Zone: "Local"}, {Day: "2026-02-03", Zone: "not/a/zone"}} {
 		if _, err := Bounds(q); !errors.Is(err, access.ErrInvalid) {

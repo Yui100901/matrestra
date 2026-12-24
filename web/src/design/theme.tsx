@@ -1,5 +1,6 @@
 import { type PropsWithChildren, useSyncExternalStore } from 'react'
 import { App, ConfigProvider, type ThemeConfig } from 'antd'
+import { LoadingOutlined } from '@ant-design/icons'
 import zhCN from 'antd/locale/zh_CN'
 import './theme.css'
 
@@ -45,7 +46,7 @@ export function Design({ children }: PropsWithChildren) {
     },
   }
   return (
-    <ConfigProvider locale={zhCN} theme={theme} button={{ autoInsertSpace: false }}>
+    <ConfigProvider locale={zhCN} theme={theme} button={{ autoInsertSpace: false, loadingIcon: <LoadingOutlined aria-hidden="true" /> }}>
       <App>{children}</App>
     </ConfigProvider>
   )
