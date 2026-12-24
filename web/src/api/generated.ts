@@ -1405,6 +1405,11 @@ export interface StepSpec {
   timeout: number;
   recovery: string;
 }
+export interface ReplacedDraft {
+  operationId: string;
+  revision: number;
+  draft: GraphDraft;
+}
 export interface GraphVersion {
   version: number;
   revision: number;
@@ -1414,6 +1419,7 @@ export interface GraphVersion {
   name: string;
 }
 export interface GraphRecord {
+  replaced?: ReplacedDraft | null;
   actions: Array<string>;
   id: string;
   name: string;
