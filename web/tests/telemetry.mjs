@@ -28,7 +28,9 @@ try {
       definition: { name: '会议室探头', kind: 'device', schema: { ...sensorSchema,
         properties: [...sensorSchema.properties, { key: 'lux', type: 'integer', unit: 'lx' }] } },
     })
-    const { node, report } = await sensor(operator, writer.password, runtime, url, type, '东会议室')
+    const { node, report, call } = await sensor(operator, writer.password, runtime, url, type, '东会议室')
+    await call('property', { id: secret(), key: 'brightness', value: 80, sequence: 1,
+      quality: 'good', sampledAt: Date.now() + 60_000 }, 'invalid_message')
     assert.equal((await report('brightness', 35)).disposition, 'current')
     assert.equal((await report('brightness', 90, { retained: true })).disposition, 'history')
     assert.equal((await report('humidity', 55, { sampledAt: Date.now() - 2000 })).disposition, 'history')
