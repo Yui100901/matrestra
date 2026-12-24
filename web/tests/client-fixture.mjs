@@ -1,21 +1,21 @@
 import { api, assign, bootstrap, enable, member } from './live.mjs'
 import { commands } from './commerce.mjs'
 
-export async function clientFixture(browser, url, code) {
+export async function clientProject(browser, url, code, { modules = [], issuer = [], viewer = [] } = {}) {
   const admin = await browser.newPage()
   const owner = await browser.newPage({ viewport: { width: 320, height: 850 } })
   const visitor = await browser.newPage({ viewport: { width: 320, height: 850 } })
   owner.setDefaultTimeout(15000)
   visitor.setDefaultTimeout(15000)
   await bootstrap(admin, url, code)
-  await enable(admin, url, 'catalog', 'projects', 'engine', 'scenes', 'clients')
+  await enable(admin, url, 'catalog', ...modules, 'projects', 'engine', 'scenes', 'clients')
   const designer = await member(admin, owner, url, 'manager', '项目管理员')
   const person = await member(admin, visitor, url, 'visitor', '会议访客')
   await assign(admin, url, designer.id, '应用授权人', ['projects.read','projects.create','projects.manage',
     'engine.read','engine.create','engine.edit','engine.publish','engine.run','engine.rules','scenes.read','scenes.define',
     'scenes.bind','scenes.publish','scenes.run','scenes.automate','scenes.share','clients.read','clients.create',
-    'clients.grant','clients.manage','clients.keys'])
-  await assign(admin, url, person.id, '会议室访客', ['projects.read','scenes.read','scenes.run'])
+    'clients.grant','clients.manage','clients.keys',...issuer])
+  await assign(admin, url, person.id, '会议室访客', ['projects.read','scenes.read','scenes.run',...viewer])
   const post = (path, body) => api(owner, url, path, body)
   const save = commands(owner, url, designer.password)
   const create = change => post('projects/apply',{change})
@@ -26,6 +26,11 @@ export async function clientFixture(browser, url, code) {
   const graph = await post('engine/save', { name: '入场', draft })
   const { plan } = await post('engine/preview', { id:graph.id, revision:graph.revision, name:graph.name, draft })
   await post('engine/publish', { id:graph.id, revision:graph.revision, digest:plan.digest })
+  return { admin, owner, visitor, designer, person, post, save, project, environment, graph }
+}
+
+export async function clientFixture(browser, url, code) {
+  const { admin, owner, visitor, designer, person, post, save, project, environment, graph } = await clientProject(browser, url, code)
   const { template } = await save('scenes', { action:'template',template:{ name:'小会议室',projectId:project.id,roles:[],inputs:[],outputs:[] } })
   const { instance } = await save('scenes',{ action:'bind', instance:{ name:'西侧一室',projectId:project.id,environment,
     templateId:template.id,templateVersion:template.version,bindings:[] } })

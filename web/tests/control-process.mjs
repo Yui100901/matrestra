@@ -18,8 +18,11 @@ export function machineExample(root, config) {
   assert.ok(out.includes('已撤销机器会话') && !out.includes(config.secret) && !out.includes('ctrl_'))
 }
 
-export async function withTablet(root, { origin, appId, grantId, port }, test) {
-  const child = spawn(build(root,'tablet'), ['-origin', origin, '-app', appId, '-grant', grantId, '-port', String(port)],
+export async function withTablet(root, { origin, appId, grantId, port, instance, room }, test) {
+  const bin = build(root,'tablet')
+  const args = ['-origin', origin, '-app', appId, '-grant', grantId, '-port', String(port)]
+  if (instance) args.push('-instance', instance, '-room', room)
+  const child = spawn(bin, args,
     { cwd: root, stdio:['ignore','pipe','inherit'] })
   const exit = once(child,'exit')
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
@@ -28,7 +31,7 @@ export async function withTablet(root, { origin, appId, grantId, port }, test) {
     const { done, value } = await lines.next()
     assert.ok(!done && value.startsWith('http://127.0.0.1:'+port+'/tablet/start/'))
     clearTimeout(timeout)
-    await test(value)
+    await test(value, bin)
   } finally {
     clearTimeout(timeout)
     if (child.exitCode === null && child.signalCode === null) child.kill('SIGINT')
