@@ -1,0 +1,69 @@
+import { useEffect, useState } from 'react'
+import { Alert, Button, Select, Tag } from 'antd'
+import type { Artifact, ArtifactPage, DeployPlan, Deployment } from '../../api/generated'
+import { Client, reason } from '../../api/client'
+import s from '../../patterns/Fields.module.css'
+
+export const stageName = (s: string) => s === 'production' ? '生产' : '测试'
+const phases: Record<string, string> = { queued: '排队中', sending: '传输中', staged: '传输完成', switching: '切换中', confirmed: '已确认', aborted: '已作废', blocked: '已阻止' }
+const statuses: Record<string, string> = { running: '处理中', success: '成功', failed: '失败', review: '待核对' }
+const reasons: Record<string, string> = {
+  health_failed: '未通过健康检查', postcheck_failed: '发送后复核失败', lost_receipt: '回执不明',
+  drift_or_mismatch: '基线或内容不一致', stale_or_denied: '版本、时效或授权已变更', not_active: '未生效',
+}
+
+export function ArtifactPicker({ client, projectId, selected, choose }: {
+  client: Client, projectId: string, selected?: Artifact, choose: (v?: Artifact) => void
+}) {
+  const [page, set] = useState<ArtifactPage>()
+  const [error, fail] = useState('')
+  const [offset, move] = useState(0)
+  useEffect(() => {
+    let active = true
+    set(undefined)
+    void client.call('deliveryArtifacts', { projectId, offset }).then(p => {
+      if (active) { set(p); fail('') }
+    }, err => { if (active) fail(reason(err)) })
+    return () => { active = false }
+  }, [client, projectId, offset])
+  return <div className={s.stack}>
+    {error && <Alert type="error" title={error} />}
+    <div className={s.field}>历史版本<Select aria-label="选择历史产物" placeholder="按名称或标识查找本页版本" showSearch={{ optionFilterProp: 'label' }}
+      value={selected?.id} loading={!page && !error} options={page?.items.map(v => ({
+        value: v.id, label: v.product.name + ' · ' + new Date(v.createdAt).toLocaleString() + ' · ' + v.id,
+      }))} onChange={id => choose(page?.items.find(v => v.id === id))} /></div>
+    {(!!offset || page?.more) && <div className={s.actions}>
+      <Button disabled={!offset} onClick={() => { choose(); move(offset - 50) }}>上一批版本</Button>
+      <Button disabled={!page?.more} onClick={() => { choose(); move(offset + 50) }}>下一批版本</Button>
+    </div>}
+    {selected && <div className={s.code}>{selected.platform} · {selected.bytes} 字节 · {selected.digest}</div>}
+  </div>
+}
+
+export function PlanFacts({ plan: p }: { plan: DeployPlan }) {
+  return <div className={s.note}>
+    <strong>{p.target.name}</strong> · {stageName(p.target.stage)} · {p.artifact.platform} · {p.target.path}
+    <div className={s.code}>主机 {p.target.fingerprint}</div>
+    <div>目标修订 {p.target.revision} · 策略 {p.target.policyRevision} · 连接凭据 v{p.target.credentialVersion}</div>
+    <div className={s.code}>基线 {p.before.slot || '首次部署'} {p.before.digest}</div>
+    <div className={s.code}>新原件 {p.artifact.product.name} · {p.artifact.id} · {p.artifact.digest}</div>
+    <div className={s.code}>图 {p.artifact.graphId} v{p.artifact.version} · 运行 {p.artifact.runId}</div>
+    <div className={s.code}>封存输入 {p.artifact.inputDigest}</div>
+    {p.artifact.pins.map(pin => <div className={s.code} key={pin.alias}>{pin.alias} · {pin.commit}</div>)}
+    <div>{p.target.probe ? '切换后执行健康检查' : '仅核验完整性'}</div>
+  </div>
+}
+
+export function Progress({ item: v }: { item: Deployment }) {
+  return <div className={s.grow}>
+    <span><Tag>{statuses[v.status] ?? v.status}</Tag>{v.target.name} · {phases[v.phase] ?? v.phase} · {new Date(v.createdAt).toLocaleString()}</span>
+    {v.reason && <div>{reasons[v.reason] ?? v.reason}</div>}
+    <div className={s.code}>部署 {v.id} · 作业 {v.jobId}</div>
+    {v.runId && <div className={s.code}>触发运行 {v.runId}</div>}
+    {v.releaseId && <div className={s.code}>生产申请 {v.releaseId}</div>}
+    <details><summary>查看版本与核验结果</summary>
+      <PlanFacts plan={v} />
+      <div className={s.code}>实际版本 {v.after.slot || '尚未确认'} {v.after.digest}</div>
+    </details>
+  </div>
+}

@@ -1,0 +1,122 @@
+import { useEffect, useState } from 'react'
+import { Alert, Button, Input, Select, Tag } from 'antd'
+import type { Artifact, DeployConfig, DeployPlan, Deployment, DeploymentPage, Project, ProjectDetail, TargetPage } from '../../api/generated'
+import { Client, reason } from '../../api/client'
+import { LoadState, Panel } from '../../ui'
+import Sensitive from '../../patterns/Sensitive'
+import { useDraft } from '../../patterns/useDraft'
+import { useAction } from '../../patterns/useAction'
+import { machines, version } from './machines'
+import { ArtifactPicker, PlanFacts, Progress, stageName } from './Plans'
+import s from '../../patterns/Fields.module.css'
+
+type TargetProps = { client: Client, detail: ProjectDetail, data: TargetPage, reload: () => void }
+
+function Targets({ client, detail, data, reload }: TargetProps) {
+  const [draft, edit] = useState<DeployConfig>()
+  const [review, confirm] = useState<DeployConfig>()
+  useDraft(!!draft)
+  const options = machines(detail)
+  const first = options[0]
+  const selected = options.find(v => v.value === draft?.machine.reference)
+  return <Panel title="部署目标" extra={!draft && data.canConfigure && first &&
+    <Button onClick={() => edit({ projectId: detail.project.id, name: '', service: '', id: '', revision: 0, machine: first.use })}>新建部署目标</Button>}>
+    {!draft && !data.targets.length && <span className={s.muted}>暂无可用目标。请先关联可自动化的服务器并核对主机策略。</span>}
+    {!draft && data.targets.map(v => <div key={v.id} className={s.row}>
+      <div className={s.grow}>
+        <Tag>{stageName(v.stage)}</Tag><strong>{v.name}</strong> · {v.probe ? '健康检查' : '完整性核验'}
+        <div className={s.code}>{v.path} · {version(v)}</div>
+        <div className={s.code}>主机 {v.fingerprint} · 策略 {v.policyRevision}</div>
+      </div>
+      {data.canConfigure && <Button onClick={() => edit({
+        id: v.id, revision: v.revision, name: v.name, machine: v.machine, projectId: v.projectId, service: v.service,
+      })}>编辑目标</Button>}
+    </div>)}
+    {draft && <div className={s.stack}>
+      <div className={s.fields}>
+        <label className={s.field}>目标名称<Input aria-label="目标名称" maxLength={100} value={draft.name} onChange={e => edit({ ...draft, name: e.target.value })} /></label>
+        <div className={s.field}>环境与服务器<Select aria-label="部署服务器" value={selected?.value} options={options} onChange={id => {
+          const option = options.find(v => v.value === id)
+          if (option) edit({ ...draft, machine: option.use })
+        }} /></div>
+        <label className={s.field}>服务目录<Input aria-label="服务目录" maxLength={40} value={draft.service} placeholder="web_app" onChange={e => edit({ ...draft, service: e.target.value })} /></label>
+      </div>
+      <div className={s.note}>服务目录使用小写字母开头，可含数字与下划线。根路径、生产保护和健康检查由主机策略决定。</div>
+      <div className={s.actions}>
+        <Button disabled={!selected || !draft.name.trim() || !/^[a-z][a-z0-9_]{0,39}$/.test(draft.service)} onClick={() => selected && confirm({ ...draft, machine: selected.use })}>复核目标</Button>
+        <Button onClick={() => edit(undefined)}>取消</Button>
+      </div>
+    </div>}
+    {review && <Sensitive client={client} title="复核部署目标" danger="目标修订变更后旧计划无法继续。请核对项目、服务器和服务目录。"
+      verify={proof => client.call('targetReview', { proof, config: review })}
+      submit={async token => { await client.call('targetApply', { token, config: review }); edit(undefined); reload() }} close={() => confirm(undefined)}>
+      <div className={s.note}>{detail.project.name} · {selected?.label} · {review.service}</div>
+      <div className={s.code}>节点 {review.machine.target} · 目标 {review.name} · 修订 {review.revision + 1}</div>
+    </Sensitive>}
+  </Panel>
+}
+
+export default function Deployments({ client, project }: { client: Client, project: Project }) {
+  const [page, set] = useState<{ detail: ProjectDetail, targets: TargetPage, history: DeploymentPage }>()
+  const [offset, move] = useState(0)
+  const [revision, refresh] = useState(0)
+  const [error, fail] = useState('')
+  const [artifact, choose] = useState<Artifact>()
+  const [targetId, target] = useState<string>()
+  const [plan, preview] = useState<DeployPlan>()
+  const [review, inspect] = useState<Deployment>()
+  const { run, busy, error: actionError } = useAction()
+  const projectId = project.id
+  const reload = () => { refresh(v => v + 1); move(0) }
+  useEffect(() => {
+    let active = true
+    const ref = { id: projectId }
+    void Promise.all([client.call('projectDetail', ref), client.call('deployTargets', ref), client.call('deployHistory', { projectId, offset })])
+      .then(([detail, targets, history]) => {
+        if (active) { set({ detail, targets, history }); fail('') }
+      }, err => { if (active) { set(undefined); fail(reason(err)) } })
+    return () => { active = false }
+  }, [client, projectId, offset, revision])
+  if (error) return <Alert type="error" title={error} />
+  if (!page) return <LoadState state="loading" />
+  const { detail, targets, history } = page
+  const test = targets.targets.filter(v => v.stage === 'test')
+  const dst = test.find(v => v.id === targetId)
+  const toRef = (p: DeployPlan) => ({ projectId, id: p.id })
+  return <div className={s.stack}>
+    <Targets client={client} detail={detail} data={targets} reload={reload} />
+    {targets.canDeploy && <Panel title="部署历史版本">
+      <div className={s.stack}>
+        <ArtifactPicker client={client} projectId={projectId} selected={artifact} choose={choose} />
+        <div className={s.field}>测试目标<Select aria-label="选择测试目标" value={dst?.id} placeholder="选择已登记的测试目标"
+          options={test.map(v => ({ label: v.name + ' · ' + v.path, value: v.id }))} onChange={target} /></div>
+        <span className={s.muted}>仅发送一个已核验的原件。不重新检出或构建。生产目标需独立申请。</span>
+        {actionError && <Alert type="error" title={actionError} />}
+        <Button type="primary" disabled={busy || !dst || !artifact} onClick={() => dst && artifact && void run(async () => {
+          preview(await client.call('deployPreview', { projectId, targetId: dst.id, revision: dst.revision, artifactId: artifact.id }))
+        })}>预览跨机计划</Button>
+      </div>
+    </Panel>}
+    <Panel title="部署记录" extra={<Button onClick={reload}>刷新部署</Button>}>
+      {!history.items.length && <span className={s.muted}>暂无部署记录</span>}
+      {history.items.map(v => <div key={v.id} className={s.row}>
+        <Progress item={v} />
+        {targets.canReconcile && ['running', 'review'].includes(v.status) && <Button onClick={() => inspect(v)}>核对目标</Button>}
+      </div>)}
+      {(!!offset || history.more) && <div className={s.actions}>
+        <Button disabled={!offset} onClick={() => move(offset - 50)}>上一页</Button>
+        <Button disabled={!history.more} onClick={() => move(offset + 50)}>下一页</Button>
+      </div>}
+    </Panel>
+    {plan && <Sensitive client={client} title="确认跨机部署" danger="传输核验后切换目标生效版本。若回执不明，请先核对目标。"
+      verify={proof => client.call('deployReview', { ref: toRef(plan), proof })}
+      submit={async token => { await client.call('deployApply', { ref: toRef(plan), token }); reload() }} close={() => preview(undefined)}>
+      <PlanFacts plan={plan} /><span>有效期至 {new Date(plan.expiresAt).toLocaleString()}</span>
+    </Sensitive>}
+    {review && <Sensitive client={client} title="核对部署回执" danger="需要先等待工作进程退出。未切换的版本会作废，已切换的版本将核对摘要与健康记录。"
+      verify={proof => client.call('deployCheckReview', { ref: toRef(review), proof })}
+      submit={async token => { await client.call('deployCheck', { ref: toRef(review), token }); reload() }} close={() => inspect(undefined)}>
+      <PlanFacts plan={review} />
+    </Sensitive>}
+  </div>
+}
