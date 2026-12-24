@@ -95,13 +95,13 @@ func Graph(o api.SceneOperation, plan api.GraphPlan) bool {
 		valid = true
 		for _, p := range n.Parameters {
 			f, ok := Field(o.Inputs, p.Name)
-			if p.Required && p.Default == nil && (!ok || !f.Required) {
+			if p.Required && p.Default == nil && p.Setting == nil && (!ok || !f.Required) {
 				return false
 			}
 		}
 		for _, f := range o.Inputs {
 			if !slices.ContainsFunc(n.Parameters, func(p api.GraphPort) bool {
-				return compatible(p, f) && (len(p.Overrides) == 0 || slices.Contains(p.Overrides, o.Source))
+				return p.Setting == nil && compatible(p, f) && (len(p.Overrides) == 0 || slices.Contains(p.Overrides, o.Source))
 			}) {
 				return false
 			}

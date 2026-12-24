@@ -34,6 +34,9 @@ func (s *Service) PinnedPlan(ctx context.Context, tx *sql.Tx, a access.Subject, 
 	if !p.Available {
 		return empty, "", work.ErrUnavailable
 	}
+	if _, err := s.settings(ctx, tx, a, p.Plan.Draft, ""); err != nil {
+		return empty, "", err
+	}
 	for _, v := range p.Plan.Draft.Nodes {
 		switch v.Type {
 		case "engine.start", "engine.end", "engine.parallel", "engine.join", "engine.branch", "engine.switch", "engine.wait", "engine.add", "engine.greater", "engine.concat":
@@ -96,6 +99,9 @@ func (s *Service) PinnedStatus(ctx context.Context, tx *sql.Tx, a access.Subject
 	p, err := s.version(ctx, tx, a.Space, b.Graph)
 	if err != nil {
 		return out, err
+	}
+	if _, err := s.settings(ctx, tx, a, p.Plan.Draft, b.Entry); err != nil {
+		return contract.PinnedResult{}, err
 	}
 	for _, node := range p.Plan.Draft.Nodes {
 		if node.Type != "engine.end" {

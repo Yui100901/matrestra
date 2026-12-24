@@ -17,6 +17,7 @@ func projectService(rt access.Runtime) *projects.Service {
 		Link: catalog.Link, Unlink: catalog.Unlink, Summaries: catalog.Summaries, Facts: projectFacts,
 	}}
 	attachProjectScenes(s)
+	attachSettingUsers(s)
 	return s
 }
 func mountProjects(_ context.Context, r chi.Router, rt access.Runtime, _ startup) error {

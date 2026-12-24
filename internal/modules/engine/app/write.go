@@ -87,6 +87,10 @@ func (s *Service) saveGraph(ctx context.Context, tx *sql.Tx, a access.Subject, i
 	if err != nil {
 		return err
 	}
+	if _, err := s.settings(ctx, tx, a, in.Draft, ""); err != nil {
+		*out = api.GraphSummary{}
+		return err
+	}
 	trace := a.Trace(out.ID + "." + strconv.FormatInt(out.Revision, 10))
 	if cause != "" {
 		trace.Cause = cause
@@ -153,6 +157,9 @@ func (s *Service) PreviewDraft(ctx context.Context, tx *sql.Tx, a access.Subject
 	plan, issues := r.Compile(in.Draft)
 	out.Issues = issues
 	if len(issues) == 0 {
+		if _, err := s.settings(ctx, tx, a, plan.Draft, ""); err != nil {
+			return api.GraphPreview{}, err
+		}
 		out.Plan = &plan
 	}
 	return out, nil
@@ -184,6 +191,9 @@ func (s *Service) Publish(ctx context.Context, in api.PublishGraph) (api.GraphVe
 		if plan.Digest != in.Digest {
 			return access.ErrConflict
 		}
+		if _, err := s.settings(ctx, tx, a, plan.Draft, ""); err != nil {
+			return err
+		}
 		if d.Latest > 0 {
 			var last int64
 			if err := tx.QueryRowContext(ctx, "SELECT revision FROM engine_versions WHERE space_id=? AND graph_id=? AND version=?", a.Space, in.ID, d.Latest).Scan(&last); err != nil {
@@ -203,6 +213,9 @@ func (s *Service) Publish(ctx context.Context, in api.PublishGraph) (api.GraphVe
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE engine_graphs SET before_review=NULL,review_operation='',latest=? WHERE space_id=? AND id=?", v.Version, a.Space, d.ID); err != nil {
+			return err
+		}
+		if err := indexSettings(ctx, tx, a.Space, d.ID, v.Version, plan.Draft); err != nil {
 			return err
 		}
 		return s.Audit(ctx, tx, a, "engine.publish", d.ID+"."+strconv.FormatInt(v.Version, 10))

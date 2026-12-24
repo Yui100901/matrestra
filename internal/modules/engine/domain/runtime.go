@@ -44,7 +44,7 @@ func values(ports []api.GraphPort, given []api.GraphValue, source string) ([]api
 	supplied := map[string]string{}
 	for _, in := range given {
 		p, ok := port(ports, in.Name)
-		if _, dup := supplied[in.Name]; dup || !ok || !ValidValue(p, in.Value) || source != "" && len(p.Overrides) > 0 && !slices.Contains(p.Overrides, source) {
+		if _, dup := supplied[in.Name]; dup || !ok || p.Setting != nil || !ValidValue(p, in.Value) || source != "" && len(p.Overrides) > 0 && !slices.Contains(p.Overrides, source) {
 			return nil, ErrInput
 		}
 		supplied[in.Name] = in.Value
@@ -67,9 +67,26 @@ func values(ports []api.GraphPort, given []api.GraphValue, source string) ([]api
 }
 
 func Entry(plan api.GraphPlan, id, source string, input []api.GraphValue) ([]api.GraphValue, error) {
+	return BoundEntry(plan, id, source, input, nil)
+}
+
+// BoundEntry resolves pins on a private copy. The plan, its digest and the
+// public graph contract only contain opaque references, never their values.
+func BoundEntry(plan api.GraphPlan, id, source string, input []api.GraphValue, fixed map[api.SettingRef]string) ([]api.GraphValue, error) {
 	for _, n := range plan.Draft.Nodes {
 		if n.ID == id && n.Type == "engine.start" && slices.Contains(n.Sources, source) {
-			return values(n.Parameters, input, source)
+			ports := slices.Clone(n.Parameters)
+			for i, p := range ports {
+				if p.Setting == nil {
+					continue
+				}
+				value, ok := fixed[*p.Setting]
+				if !ok || !ValidSetting(p) || !ValidValue(p, value) {
+					return nil, ErrInput
+				}
+				ports[i].Default = &value
+			}
+			return values(ports, input, source)
 		}
 	}
 	return nil, ErrInput

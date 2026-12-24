@@ -47,13 +47,14 @@ func (s *Service) GuardTask(ctx context.Context, tx *sql.Tx, t contract.Task) er
 	if err != nil {
 		return err
 	}
-	if _, err := s.activePlan(ctx, tx, j.Space, api.GraphRef{ID: x.GraphID, Version: x.Version}); err != nil {
+	plan, err := s.activePlan(ctx, tx, j.Space, api.GraphRef{ID: x.GraphID, Version: x.Version})
+	if err != nil {
 		return err
 	}
 	if err := s.Background(ctx, tx, x.ActorRecord, "engine.run", contract.Scope(x.GraphID)); err != nil {
 		return err
 	}
-	return s.guardRule(ctx, tx, x)
+	return s.guardRule(ctx, tx, x, plan)
 }
 
 // Install is only called by the host during assembly, before handlers or

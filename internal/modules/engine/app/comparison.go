@@ -23,14 +23,17 @@ func (s *Service) Evidence(ctx context.Context, tx *sql.Tx, a access.Subject, c 
 		return out, access.ErrConflict
 	}
 	out.Graph = api.GraphRef{ID: x.GraphID, Version: x.Version}
+	p, err := s.version(ctx, tx, a.Space, out.Graph)
+	if err != nil {
+		return out, err
+	}
+	if _, err := s.settings(ctx, tx, a, p.Plan.Draft, x.Entry); err != nil {
+		return contract.Observation{}, err
+	}
 	out.InputDigest = x.InputDigest
 	if c.Parent != "" {
 		out.Matched = x.Parent == c.Parent && x.Source == "UPSTREAM"
 		return out, nil
-	}
-	p, err := s.version(ctx, tx, a.Space, out.Graph)
-	if err != nil {
-		return out, err
 	}
 	for _, n := range p.Plan.Draft.Nodes {
 		if n.ID != x.Entry || n.Type != "engine.start" {

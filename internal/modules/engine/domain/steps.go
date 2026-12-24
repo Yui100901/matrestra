@@ -77,12 +77,27 @@ func ValidValue(p api.GraphPort, v string) bool {
 	return false
 }
 
+// A fixed setting is a server-supplied start input. Never accept a fallback,
+// caller override, or a binding to a credential or other opaque object.
+func ValidSetting(p api.GraphPort) bool {
+	return p.Setting != nil && opaqueID.MatchString(p.Setting.ID) && p.Setting.Version > 0 &&
+		p.Default == nil && len(p.Overrides) == 0 && SafePort(p) &&
+		(p.Kind == "number" || p.Kind == "boolean" || p.Kind == "text")
+}
+
 func validPorts(ports []api.GraphPort) bool {
+	return checkPorts(ports, false)
+}
+
+func checkPorts(ports []api.GraphPort, entry bool) bool {
 	if len(ports) > 32 {
 		return false
 	}
 	seen := map[string]bool{}
 	for _, p := range ports {
+		if p.Setting != nil && (!entry || !ValidSetting(p)) {
+			return false
+		}
 		if !SafePort(p) || !name.MatchString(p.Name) || seen[p.Name] || !Text(p.Label, 100) || !slices.Contains([]string{"text", "number", "boolean", "select", "credential", "integer", "multi", "repository", "artifact"}, p.Kind) {
 			return false
 		}

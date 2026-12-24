@@ -10,14 +10,15 @@ type GraphInput struct {
 }
 
 type GraphPort struct {
-	Name      string   `json:"name"`
-	Kind      string   `json:"kind"`
-	Label     string   `json:"label"`
-	Required  bool     `json:"required"`
-	Default   *string  `json:"default,omitempty"`
-	Options   []string `json:"options,omitempty"`
-	Limit     int      `json:"limit,omitempty"`
-	Overrides []string `json:"overrides,omitempty"`
+	Name      string      `json:"name"`
+	Kind      string      `json:"kind"`
+	Label     string      `json:"label"`
+	Required  bool        `json:"required"`
+	Default   *string     `json:"default,omitempty"`
+	Options   []string    `json:"options,omitempty"`
+	Limit     int         `json:"limit,omitempty"`
+	Overrides []string    `json:"overrides,omitempty"`
+	Setting   *SettingRef `json:"setting,omitempty"`
 }
 
 type StepSpec struct {
