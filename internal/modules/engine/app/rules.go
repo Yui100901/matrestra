@@ -134,8 +134,15 @@ func (s *Service) validateRule(ctx context.Context, tx *sql.Tx, a access.Subject
 		if err := s.Background(ctx, tx, a, "engine.read", contract.Scope(v.Upstream.ID)); err != nil {
 			return empty, err
 		}
-		if _, err := s.activePlan(ctx, tx, a.Space, v.Upstream); err != nil {
+		parent, err := s.activePlan(ctx, tx, a.Space, v.Upstream)
+		if err != nil {
 			return empty, err
+		}
+		if v.Source == "UPSTREAM" && v.Artifact != nil {
+			if !domain.ArtifactPort(parent, *v.Artifact) {
+				return empty, access.ErrInvalid
+			}
+			expected.Artifact = v.Artifact
 		}
 		expected.Upstream = v.Upstream
 	case "RESOURCE_EVENT", "APP", "WEBHOOK":
@@ -209,7 +216,7 @@ func (s *Service) Trial(ctx context.Context, v api.RuleSpec) (api.RuleTrial, err
 		}
 		p, err := s.validateRule(ctx, tx, a, v)
 		if err == nil {
-			_, err = domain.Entry(p, v.Entry, v.Source, v.Inputs)
+			_, err = domain.Entry(p, v.Entry, v.Source, domain.TrialInputs(v))
 		}
 		if err != nil {
 			out.Reason = rejection(err)

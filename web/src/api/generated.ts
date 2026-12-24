@@ -472,6 +472,11 @@ export interface LogPage {
   more: boolean;
   gap: boolean;
 }
+export interface ArtifactBinding {
+  end: string;
+  output: string;
+  parameter: string;
+}
 export interface GraphValue {
   name: string;
   value: string;
@@ -481,6 +486,7 @@ export interface GraphRef {
   version: number;
 }
 export interface RuleSpec {
+  artifact?: ArtifactBinding | null;
   graphId: string;
   version: number;
   entry: string;

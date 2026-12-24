@@ -4,20 +4,26 @@ type RuleRef struct {
 	ID       string `json:"id"`
 	Revision int64  `json:"revision"`
 }
+type ArtifactBinding struct {
+	End       string `json:"end"`
+	Output    string `json:"output"`
+	Parameter string `json:"parameter"`
+}
 type RuleSpec struct {
-	GraphID         string       `json:"graphId"`
-	Version         int64        `json:"version"`
-	Entry           string       `json:"entry"`
-	Source          string       `json:"source"`
-	Inputs          []GraphValue `json:"inputs"`
-	Project         ProjectUse   `json:"project"`
-	Issuer          string       `json:"issuer"`
-	Event           string       `json:"event"`
-	MaxAgeSeconds   int          `json:"maxAgeSeconds"`
-	Cron            string       `json:"cron"`
-	Zone            string       `json:"zone"`
-	CooldownSeconds int          `json:"cooldownSeconds"`
-	Upstream        GraphRef     `json:"upstream"`
+	Artifact        *ArtifactBinding `json:"artifact,omitempty"`
+	GraphID         string           `json:"graphId"`
+	Version         int64            `json:"version"`
+	Entry           string           `json:"entry"`
+	Source          string           `json:"source"`
+	Inputs          []GraphValue     `json:"inputs"`
+	Project         ProjectUse       `json:"project"`
+	Issuer          string           `json:"issuer"`
+	Event           string           `json:"event"`
+	MaxAgeSeconds   int              `json:"maxAgeSeconds"`
+	Cron            string           `json:"cron"`
+	Zone            string           `json:"zone"`
+	CooldownSeconds int              `json:"cooldownSeconds"`
+	Upstream        GraphRef         `json:"upstream"`
 }
 type GraphRule struct {
 	RuleRef
