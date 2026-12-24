@@ -18,16 +18,36 @@ func Bounds(q api.WeekQuery) ([]int64, error) {
 	if err != nil {
 		return nil, access.ErrInvalid
 	}
-	at, err := time.ParseInLocation(time.DateOnly, q.Day, loc)
+	at, err := time.Parse(time.DateOnly, q.Day)
 	if err != nil || at.Year() < 1971 || at.Year() > 9998 || at.Format(time.DateOnly) != q.Day {
 		return nil, access.ErrInvalid
 	}
 	monday := at.AddDate(0, 0, -(int(at.Weekday())+6)%7)
 	days := make([]int64, 8)
 	for i := range days {
-		days[i] = monday.AddDate(0, 0, i).UnixMilli()
+		days[i] = startOfDate(monday.AddDate(0, 0, i), loc).UnixMilli()
 	}
 	return days, nil
+}
+
+// The input is a civil date represented at UTC midnight. Find the first
+// instant of that date in loc, considering each offset in chronological order.
+// A midnight gap starts at the transition, a repeated midnight uses the first
+// occurrence, and a skipped date has the same boundary as the following date.
+func startOfDate(date time.Time, loc *time.Location) time.Time {
+	cursor := date.Add(-24 * time.Hour).In(loc)
+	for {
+		_, offset := cursor.Zone()
+		midnight := date.Add(-time.Duration(offset) * time.Second)
+		if !midnight.After(cursor) {
+			return cursor
+		}
+		_, next := cursor.ZoneBounds()
+		if !next.After(cursor) || midnight.Before(next) {
+			return midnight
+		}
+		cursor = next
+	}
 }
 
 // Expand runs after the authorized read transaction. Window end points are
