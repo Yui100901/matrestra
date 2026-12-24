@@ -111,6 +111,11 @@ func (s *Service) page(ctx context.Context, q api.CatalogQuery, action, point st
 		if gateErr != nil {
 			return gateErr
 		}
+		if action != "catalog.suggest" {
+			if err := s.profiles(ctx, tx, a.Space, &out, point == "catalog.export"); err != nil {
+				return err
+			}
+		}
 		if point == "catalog.export" {
 			return s.Audit(ctx, tx, a, action, "catalog")
 		}
