@@ -41,11 +41,23 @@ try {
     await text(controller, '请选择要控制的节点').waitFor()
     assert.equal(await button(controller, '预检单台动作').count(), 0)
     await choose(controller, '控制节点', node.name + ' · v1 · ' + node.id)
+    await text(controller, '亮度 · brightness · 必填').waitFor()
+    for (const value of ['0', '100']) {
+      await field(controller, 'brightness').fill(value)
+      assert.ok(await button(controller, '预检单台动作').isEnabled())
+    }
+    for (const [value, message] of [['', '请填写亮度'], ['a', '亮度应为有效数字'], ['5.5', '亮度应为有效整数'], ['-1', '亮度不能低于 0%']]) {
+      await field(controller, 'brightness').fill(value)
+      await text(controller, message).first().waitFor()
+      assert.ok(await button(controller, '预检单台动作').isDisabled())
+    }
     await field(controller, 'brightness').fill('101')
+    await text(controller, '亮度不能超过 100%').first().waitFor()
     assert.ok(await button(controller, '预检单台动作').isDisabled())
     await field(controller, 'brightness').fill('60')
     await button(controller, '预检单台动作').click()
     const review = await settledDialog(controller)
+    await text(review, '亮度 60%').waitFor()
     await text(review, '{"brightness":60}').waitFor()
     await noOverflow(controller)
     await button(review, '确认下发').click()
@@ -76,7 +88,7 @@ try {
     await reader.goto(url + '/console/actions?node=' + node.id)
     await text(reader, '回报已确认').waitFor()
     assert.equal(await button(reader, '预检单台动作').count(), 0)
-    await choose(controller, '动作能力', 'reset · 高风险')
+    await choose(controller, '动作能力', '重置 · reset · 高风险')
     await field(controller, '超时秒数').fill('4')
     await button(controller, '预检单台动作').click()
     await apply(controller, operator.password)

@@ -5,6 +5,7 @@ import type { Batch, BatchSummary } from '../../api/generated'
 import { type Client, reason } from '../../api/client'
 import { useAction } from '../../patterns/useAction'
 import { useQuery } from '../../patterns/useQuery'
+import { actionName } from '../../patterns/deviceFields'
 import { Review } from '../../patterns/Review'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
@@ -28,7 +29,7 @@ function Records({ items, select, ...props }: RunProps & { items: BatchSummary[]
   for (const [id, value] of updates) rows.set(id, value)
   if (!rows.has(props.id)) rows.set(props.id, undefined)
   const options = Array.from(rows, ([value, v]) => ({ value,
-    label: v ? v.groupName + ' · ' + v.action + ' · ' + time(v.acceptedAt) + ' · ' + phase(v) : value }))
+    label: v ? v.groupName + ' · ' + actionName(v.action) + ' · ' + time(v.acceptedAt) + ' · ' + phase(v) : value }))
   return <>
     <Select aria-label="选择群控记录" value={props.id} options={options} onChange={select} />
     <LiveRun key={props.id} {...props} update={update} />
@@ -98,7 +99,7 @@ function LiveRun({ client, owner, id, saved, update }: RunProps & { update: Upda
     {stopping && <Review open title="停止未发送项" action="确认停止" disabled={busy} error={error}
       danger="停止尚未发送的任务。已经发送的动作仍会执行并接收回执。"
       close={() => { confirm(undefined); clear() }} confirm={() => control('stop', stopping.summary.revision)}>
-      <div>{stopping.summary.groupName} · {stopping.summary.action}</div>
+      <div>{stopping.summary.groupName} · {actionName(stopping.summary.action)}</div>
       <div className={s.code}>{id}</div>
     </Review>}
   </div>

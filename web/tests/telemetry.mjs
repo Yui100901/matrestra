@@ -25,18 +25,23 @@ try {
       'telemetry.history', 'telemetry.events', 'events.read', 'events.manage', 'events.subscribe', 'notices.read'])
     await assign(admin, url, limited.id, '事件查看', ['telemetry.events'])
     const type = await api(operator, url, 'nodes/types/publish', {
-      definition: { name: '会议室探头', kind: 'device', schema: sensorSchema },
+      definition: { name: '会议室探头', kind: 'device', schema: { ...sensorSchema,
+        properties: [...sensorSchema.properties, { key: 'lux', type: 'integer', unit: 'lx' }] } },
     })
     const { node, report } = await sensor(operator, writer.password, runtime, url, type, '东会议室')
     assert.equal((await report('brightness', 35)).disposition, 'current')
     assert.equal((await report('brightness', 90, { retained: true })).disposition, 'history')
     assert.equal((await report('humidity', 55, { sampledAt: Date.now() - 2000 })).disposition, 'history')
     assert.equal((await report('humidity', 50)).disposition, 'current')
+    await report('lux', 177)
     assert.equal((await report('alert', { hot: true }, {}, 'event')).disposition, 'event')
     await operator.goto(url + '/console/telemetry')
     const card = key => operator.getByRole('article', { name: key })
     await button(card('brightness'), '记录期望值').click()
     const dialog = await settledDialog(operator)
+    await field(dialog, '期望值').fill('101')
+    await text(dialog, '亮度不能超过 100%').waitFor()
+    assert.ok(await button(dialog, '保存期望值').isDisabled())
     await field(dialog, '期望值').fill('60')
     await noOverflow(operator)
     await button(dialog, '保存期望值').click()
@@ -47,6 +52,17 @@ try {
     await noOverflow(operator)
     await button(operator, '历史样本').click()
     await text(operator, '仅存档 · 保留消息').waitFor()
+    for (const name of ['亮度', 'brightness', 'lux']) {
+      await field(operator, '筛选字段键').fill(name)
+      const response = operator.waitForResponse('**/api/v1/telemetry/history')
+      await button(operator, '查询记录').click()
+      const result = await response
+      const key = name === '亮度' ? 'brightness' : name
+      assert.equal(result.request().postDataJSON().key, key)
+      const { items } = await result.json()
+      assert.deepEqual(items.map(v => v.key), key === 'lux' ? ['lux'] : ['brightness', 'brightness'])
+      await text(operator, key === 'lux' ? '177lx' : '35%').waitFor()
+    }
     await noOverflow(operator)
     await reader.goto(url + '/console/telemetry')
     await text(reader, '{"hot":true}').waitFor()

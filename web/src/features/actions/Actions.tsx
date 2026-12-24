@@ -14,17 +14,19 @@ import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { ErrorLine, Pager } from '../telemetry/common'
 import Inputs, { encode, type Values } from '../../patterns/Inputs'
+import { actionName, describeInputs, fieldName } from '../../patterns/deviceFields'
 import Timeline, { time } from './Timeline'
 import s from '../../patterns/Fields.module.css'
 
-function Summary({ plan: p }: { plan: ActionPreview }) {
+function Summary({ plan: p, spec }: { plan: ActionPreview; spec: ActionSpec }) {
   const v = p.intent
   return <Details values={[
     ['目标节点', p.nodeName + ' · ' + v.nodeId], ['固定版本', '节点修订 ' + v.nodeRevision + ' · 能力 v' + v.capability],
-    ['动作', v.action], ['输入', v.inputsJson], ['会话', p.channel.toUpperCase() + ' · 代次 ' + p.generation],
+    ['动作', actionName(v.action)], ['输入', describeInputs(v.inputsJson, spec.inputs)], ['原始输入', v.inputsJson],
+    ['会话', p.channel.toUpperCase() + ' · 代次 ' + p.generation],
     ['路由', v.endpointId ? p.route + ' · ' + v.endpointId : '终端拉取'],
     ['许可与席位', p.licensed ? '当前校验通过，发出前复核' : '无需商业许可'],
-    ['状态确认', p.confirm || '以业务回执为准'], ['超时', v.timeoutSeconds + ' 秒'], ['预览有效至', time(p.expiresAt)],
+    ['状态确认', fieldName(p.confirm) || '以业务回执为准'], ['超时', v.timeoutSeconds + ' 秒'], ['预览有效至', time(p.expiresAt)],
   ]} />
 }
 
@@ -65,16 +67,16 @@ function Form({ client, item, spec, saved }: Target & { spec: ActionSpec; saved:
     <div className={s.actions}>
       <Button type="primary" onClick={preview} loading={busy && !plan} disabled={!item.online || !inputsJson || seconds < 1 || seconds > 3600}>
         预检单台动作</Button>
-      {!item.online ? <span>设备当前离线，请先刷新连接状态。</span> : !inputsJson && <span>请按范围填写必填参数。</span>}
+      {!item.online && <span>设备当前离线，请先刷新连接状态。</span>}
     </div>
     {error && !plan && <Alert type="error" title={error} />}
     {plan && (plan.risk === 'high' ?
       <Sensitive client={client} title="高风险动作确认" danger="请核对目标与输入。设备可能立即执行，收到送达确认后仍需核对结果。"
         verify={proof => client.call('actionReview', { previewId: plan.id, proof })}
-        submit={token => submit(plan, token)} close={close}><Summary plan={plan} /></Sensitive> :
+        submit={token => submit(plan, token)} close={close}><Summary plan={plan} spec={spec} /></Sensitive> :
       <Review open title="确认设备动作" action="确认下发" disabled={busy} error={error}
         close={close} confirm={() => void run(async () => { await submit(plan, ''); close() })}>
-        <Summary plan={plan} />
+        <Summary plan={plan} spec={spec} />
       </Review>)}
   </div>
 }
@@ -90,7 +92,7 @@ function Reconcile({ client, item, saved }: { client: Client; item: DeviceAction
     {review && <Sensitive client={client} title="人工核对" danger="只在有现场证据时登记。结论将保留在审计中，不能覆盖设备结果，也不会重发。"
       close={() => open(false)} verify={proof => client.call('actionReviewCheck', { id: item.id, finding, proof })}
       submit={async token => { await client.call('actionCheck', { id: item.id, finding, token }); saved() }}>
-      <Details values={[[ '原操作号', item.id ], ['设备', item.preview.nodeName], ['动作', item.preview.intent.action],
+      <Details values={[[ '原操作号', item.id ], ['设备', item.preview.nodeName], ['动作', actionName(item.preview.intent.action)],
         ['迟到回执', item.lateOutcome || '无'], ['核对结论', label]]} />
     </Sensitive>}
   </div>
@@ -120,7 +122,7 @@ function ConsoleView({ client, item, rights }: Target) {
       {item.online ? '在线' : '离线'} · 代次 {item.generation}</Status>}>
       <div className={s.stack}>
         <label className={s.field}>动作能力<Select aria-label="动作能力" value={spec.key} onChange={select}
-          options={actions.map(v => ({ value: v.key, label: v.key + (v.risk === 'high' ? ' · 高风险' : ' · 普通') +
+          options={actions.map(v => ({ value: v.key, label: actionName(v.key) + (v.risk === 'high' ? ' · 高风险' : ' · 普通') +
             (v.access === 'licensed' ? ' · 需许可' : '') }))} /></label>
         <Form key={spec.key} client={client} item={item} rights={rights} spec={spec} saved={saved} />
       </div>
@@ -131,7 +133,9 @@ function ConsoleView({ client, item, rights }: Target) {
         !history.data ? <LoadState state="loading" /> : <div className={s.stack}>
           {!history.data.items.length && <LoadState state="empty" />}
           {history.data.items.map(v => <article aria-label={v.id} key={v.id} className={s.stack}>
-            <div className={s.actions}><strong>{v.preview.intent.action}</strong><span className={s.code}>操作号 {v.id}</span></div>
+            <div className={s.actions}><strong>{actionName(v.preview.intent.action)}</strong><span className={s.code}>操作号 {v.id}</span></div>
+            <div className={s.wrap}>{describeInputs(v.preview.intent.inputsJson,
+              item.node.version === v.preview.intent.capability ? item.actions.find(a => a.key === v.preview.intent.action)?.inputs : undefined)}</div>
             <Timeline item={v} />
             {v.state === 'unknown' && !v.finding && rights.includes('actions.reconcile') &&
               <Reconcile client={client} item={v} saved={history.reload} />}

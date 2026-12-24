@@ -1,4 +1,5 @@
-import type { Batch, BatchCounts, BatchItem, BatchSummary } from '../../api/generated'
+import type { ActionNode, Batch, BatchCounts, BatchItem, BatchSummary } from '../../api/generated'
+import { actionName, describeInputs } from '../../patterns/deviceFields'
 import { Details } from '../../patterns/Review'
 import { Status } from '../../ui'
 import { time } from '../telemetry/common'
@@ -57,18 +58,26 @@ function Target({ item: v, preview, route }: { item: BatchItem; preview: boolean
   </article>
 }
 
-export default function Results({ item }: { item: Batch }) {
+export default function Results({ item, nodes }: { item: Batch; nodes?: ActionNode[] }) {
   const { summary: v, intent: i } = item
   const preview = v.state === 'preview'
   const routes = new Map(i.routes?.map(r => [r.nodeId, r.endpointId]))
+  // Never apply a single device's unit to an incompatible group or an old capability.
+  const available = new Map(nodes?.map(n => [n.node.id, n]))
+  const schemas = item.items.filter(row => row.wave).map(row => {
+    const node = available.get(row.nodeId)
+    return node?.node.version === row.capability ? node.actions.find(a => a.key === v.action)?.inputs : undefined
+  })
+  const fields = schemas[0]?.filter(f => schemas.every(spec => spec?.some(v => v.key === f.key && v.unit === f.unit)))
   return <div className={s.stack}>
-    <div className={css.head}><strong>{v.groupName} · {v.action}</strong><span>组修订 {v.groupRevision}</span>
+    <div className={css.head}><strong>{v.groupName} · {actionName(v.action)}</strong><span>组修订 {v.groupRevision}</span>
       <span>{phase(v)}</span></div>
     <Totals counts={v.counts} />
     <div className={s.note}>
       <div>{!preview && '当前第 ' + v.currentWave + ' 批 · '}共 {v.waves} 批 · 每批最多 {i.batchSize} 台 · 单台超时 {i.timeoutSeconds} 秒</div>
       <div>累计 {i.failureLimit} 台失败、待核对或发送前被拦截即暂停{i.pauseBetween && ' · 每批结束后暂停'}</div>
-      <div className={s.code}>输入 {i.inputsJson}</div>
+      <div>{describeInputs(i.inputsJson, fields)}</div>
+      <div className={s.code}>原始输入 {i.inputsJson}</div>
       <div className={s.code}>快照 {v.snapshotId}</div>
       {v.retryOf && <div className={s.code}>原群控 {v.retryOf}</div>}
       {preview ? <div>预检有效至 {time(item.expiresAt)}</div> : <div className={s.code}>群控号 {v.id}</div>}

@@ -4,6 +4,7 @@ import type { PropertyState } from '../../api/generated'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import { useQuery } from '../../patterns/useQuery'
+import { fieldName, problem } from '../../patterns/deviceFields'
 import { LoadState, Panel, Status } from '../../ui'
 import { ErrorLine, time, type Selection } from './common'
 import s from '../../patterns/Fields.module.css'
@@ -22,8 +23,8 @@ function Edit({ node, item, close, saved }: {
   const { busy, run, error } = useAction()
   useDraft(true)
   const text = field.type === 'string'
-  const valid = text || (field.type === 'boolean' ? ['true', 'false'].includes(input) :
-    /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(input) && Number.isFinite(Number(input)))
+  const message = problem({ ...field, required: !text }, input)
+  const valid = !message
   function save() {
     if (!valid) return
     void run(async () => {
@@ -32,7 +33,7 @@ function Edit({ node, item, close, saved }: {
       saved()
     })
   }
-  return <Modal open title={'记录期望值 · ' + field.key} okText="保存期望值" cancelText="取消"
+  return <Modal open title={'记录期望值 · ' + fieldName(field.key)} okText="保存期望值" cancelText="取消"
     onOk={save} okButtonProps={{ disabled: !valid }} onCancel={close} confirmLoading={busy}>
     <div className={s.stack}>
       <p>仅记录目标，设备不会收到控制指令。收到一致且新鲜的实际回报后显示已确认。</p>
@@ -42,6 +43,7 @@ function Edit({ node, item, close, saved }: {
           : <Input aria-label="期望值" value={input} onChange={e => change(e.target.value)}
             placeholder={text ? '输入文本' : field.type === 'integer' ? '输入整数' : '输入数值'} />}
       </label>
+      {message && <span className={s.problem} aria-live="polite">{message}</span>}
       {error && <Alert type="error" showIcon title={error} />}
     </div>
   </Modal>
@@ -63,7 +65,7 @@ export default function Properties(node: Selection) {
         const { field, actual, desired } = item
         const stale = actual && (actual.stale || actual.freshUntil <= now)
         return <article aria-label={field.key} className={styles.card} key={field.key}>
-          <div className={s.actions}><strong className={s.grow}>{field.key}</strong>
+          <div className={s.actions}><strong className={s.grow}>{fieldName(field.key)}</strong>
             {!actual ? <Status>暂无回报</Status> : stale ? <Status tone="danger">已过期</Status> :
               <Status tone="success">可信回报</Status>}
           </div>
