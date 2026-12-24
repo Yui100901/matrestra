@@ -25,6 +25,8 @@ r, err := domain.NewRegistry(api.StepSpec{
 
 恢复方式 `recompute` 只适合可安全重算的步骤。`query` 应先按原操作标识核查结果，`manual` 等待人工核对。版本与完整声明冻结在计划中，缺失提供者、同版本变更声明或摘要损坏都会使 `Available` 拒绝使用。描述本身不授予任何权限，也不会加载外部代码。
 
+安装 `containers` 或 `complete` 并启用容器模块后，可在测试目标使用[六个固定摘要镜像步骤](containers.md#镜像步骤)。普通交付版的执行图不装配这些处理器。
+
 ## 独立安装和发布
 
 用 `go build -tags engine ./cmd/matrestra` 构建，按[首次启动](host.md)初始化并[显式启用](modules.md) engine。完整包也可只启用此模块。创建人须具备空间级 `engine.create`。读取、编辑、发布、启动分别检查 `engine.read`、`engine.edit`、`engine.publish`、`engine.run`，对象范围按 engine、graph、图 ID、图 ID 匹配。管理员不会自动获得业务权限。

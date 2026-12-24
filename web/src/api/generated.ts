@@ -56,6 +56,7 @@ export interface ContainerHost {
   registryVersion: number;
 }
 export interface ContainerMount {
+  sourceName: string;
   type: string;
   name: string;
   destination: string;
@@ -65,6 +66,9 @@ export interface ContainerOperation {
   projectId: string;
   id: string;
   revision: number;
+  originHost: string;
+  originEngine: string;
+  originName: string;
   host: ContainerHost;
   kind: string;
   state: string;
@@ -100,6 +104,7 @@ export interface ContainerPage {
   canImage: boolean;
 }
 export interface ContainerQuery {
+  id: string;
   projectId: string;
   offset: number;
 }

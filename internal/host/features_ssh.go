@@ -1,4 +1,4 @@
-//go:build delivery || ops || ssh || complete
+//go:build delivery || containers || ops || ssh || complete
 
 package host
 

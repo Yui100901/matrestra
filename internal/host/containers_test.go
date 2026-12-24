@@ -26,6 +26,7 @@ import (
 	sshmod "github.com/Yui100901/matrestra/internal/modules/ssh"
 	remote "github.com/Yui100901/matrestra/internal/modules/ssh/contract"
 	"github.com/Yui100901/matrestra/internal/modules/vault"
+	vaultapp "github.com/Yui100901/matrestra/internal/modules/vault/app"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
@@ -120,7 +121,13 @@ func fixtureImage() domain.Image {
 }
 
 func (f *dockerFixture) Inventory(context.Context) (docker.Inventory, error) {
-	return docker.Inventory{Containers: []docker.Item{{Name: "app", ID: strings.Repeat("c", 64), WorkingDir: "/app", State: "running", Environment: 1}}}, nil
+	image := fixtureImage().Pin("linux/amd64")
+	return docker.Inventory{
+		Containers: []docker.Item{{Name: "app", ID: strings.Repeat("c", 64), WorkingDir: "/app", State: "running", Health: "healthy",
+			Image: image.ID, Network: "none", ReadOnly: true, Environment: 1, Mounts: []docker.Attachment{{Type: "volume", Name: "old", Destination: "/data", Access: "rw"}}}},
+		Images:  []docker.ImageItem{{ID: image.ID, Platform: image.Platform, Tags: []string{"registry.example/project/app:stable"}, Digests: []string{"registry.example/project/app@" + image.Manifest}}},
+		Volumes: []docker.VolumeItem{{Name: "old", Driver: "local", Local: true}},
+	}, nil
 }
 func (f *dockerFixture) Preview(_ context.Context, id string) (docker.Preview, error) {
 	return docker.Preview{ID: id, Name: "app", Running: true, Image: fixtureImage().Pin("linux/amd64").ID, Configuration: domain.Sum([]byte("runtime")),
@@ -173,7 +180,8 @@ func (h *containerLab) capture(t *testing.T) api.ContainerOperation {
 func (h *containerLab) restore(t *testing.T, id string) api.ContainerOperation {
 	t.Helper()
 	out, err := h.service.Preview(h.actor, api.ContainerPreview{Target: h.destination, Kind: "restore", PackageID: id, Name: "new-app", Reason: "验证隔离恢复"})
-	if err != nil || out.Digest == "" || len(out.Mounts) != 1 || out.Mounts[0].Name != "new" {
+	if err != nil || out.Digest == "" || len(out.Mounts) != 1 || out.Mounts[0].Name != "new" ||
+		out.Mounts[0].SourceName != "old" || out.OriginEngine != h.runtime.source || out.OriginName != "app" {
 		t.Fatal("preview restore", err)
 	}
 	return out
@@ -203,8 +211,8 @@ func (h *containerLab) apply(t *testing.T, v api.ContainerOperation, who context
 }
 func (h *containerLab) get(t *testing.T, id string) api.ContainerOperation {
 	t.Helper()
-	list, err := h.service.List(h.actor, api.ContainerQuery{ProjectID: h.source.ProjectID})
-	if err != nil || len(list.Targets) != 2 {
+	list, err := h.service.List(h.actor, api.ContainerQuery{ProjectID: h.source.ProjectID, ID: id})
+	if err != nil || len(list.Targets) != 2 || len(list.Items) != 1 {
 		t.Fatal("list", err)
 	}
 	for _, v := range list.Items {
@@ -290,6 +298,22 @@ func TestContainerLostReceipt(t *testing.T) {
 	if _, err = execute(t.Context(), job); !errors.Is(err, work.ErrLease) {
 		t.Fatal("expired receipt", err)
 	}
+	// Drop the entire SQL connection pool, in-memory service, instance
+	// subkey and worker. The replacement must rely on the persisted intent.
+	h.reopen()
+	h.s = newAccounts(t, h.lab)
+	rt := h.roleLab.runtime()
+	h.secrets, err = vaultapp.New(rt, h.keyFor(t, vaultapp.KeyPurpose))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.svc.Runtime, h.svc.Vault = rt, h.secrets
+	again, err := control.New(rt, h.keyFor(t, control.KeyPurpose), h.service.Policies, h.svc.Connect)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again.Delivery, again.Vault, again.Project, again.Connect = h.svc, h.secrets, h.svc.Project, h.service.Connect
+	h.service = again
 	restart := work.NewWorker(h.bus)
 	h.service.Register(restart)
 	restart.OnError = func(err error) { t.Error(err) }

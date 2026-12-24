@@ -19,6 +19,7 @@ if grep -q '^github.com/Yui100901/matrestra/internal/' "$tmp/client-deps"; then
 fi
 go vet ./...
 go vet -tags license ./cmd/matrestra ./internal/host
+go vet -tags containers ./cmd/matrestra ./internal/host
 go vet -tags complete ./cmd/matrestra ./internal/host
 go vet -tags resources ./cmd/matrestra ./internal/host
 go test -count=1 ./...

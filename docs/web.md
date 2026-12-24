@@ -2,7 +2,7 @@
 
 使用 Node.js 24.13 及以上的 24.x 和 npm。根目录运行 `bash tools/check-web.sh`，会按锁文件执行 `npm ci`、严格类型检查、Vite 构建和无头浏览器测试。需要 Go、支持 Ed25519 的 OpenSSL、Python 3 和本地 Chromium 或 Google Chrome，可通过 `CHROME` 指定浏览器可执行文件。测试在临时目录生成密钥并启动独立服务。常规测试清空子进程 PATH，仓库检出用例保留 Git 所需的可执行路径。
 
-`web` 目录运行 `npm run dev` 可热更新，浏览器同源访问的 API 转发至回环地址 7331。基础包构建用 `npm run build`，部署 `web/dist`。授权中心用 `npm run build:license` 生成 `web/dist-license`，全量包用 `npm run build:complete` 生成 `web/dist-complete`。各组合要与[对应主程序](modules.md)一起使用。使用 [主服务启动命令](host.md) 增加 `--web-dir web/dist`，也支持配置项 `webDir` 与 `MATRESTRA_WEB_DIR`。服务只提供首页、`/console` 下的深链和 Vite 资源，不开放目录列表或任意文件。运行时不需要 Node。未配置目录时只提供 API 和探针。
+`web` 目录运行 `npm run dev` 可热更新，浏览器同源访问的 API 转发至回环地址 7331。基础包构建用 `npm run build`，部署 `web/dist`。授权中心用 `npm run build:license` 生成 `web/dist-license`，容器版用 `npm run build:containers` 生成 `web/dist-containers`，全量包用 `npm run build:complete` 生成 `web/dist-complete`。各组合要与[对应主程序](modules.md)一起使用。使用 [主服务启动命令](host.md) 增加 `--web-dir web/dist`，也支持配置项 `webDir` 与 `MATRESTRA_WEB_DIR`。服务只提供首页、`/console` 下的深链和 Vite 资源，不开放目录列表或任意文件。运行时不需要 Node。未配置目录时只提供 API 和探针。
 
 验收时使用空的输出目录。若同一组合多次构建，先确认生成目录里没有上一版资源。[资源核对](../web/tests/asset-files.mjs)从首页开始解析动态导入、CSS 和静态资源引用，再与 `assets` 实际内容核对。缺少文件或包含旧构建残留时，装配测试和 P5 摘要记录会报错。可在干净的工作目录复跑对应的 `npm run build:*`，勿把两次构建的资源合并到一起。
 

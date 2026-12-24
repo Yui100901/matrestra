@@ -1,5 +1,5 @@
-// Package domain defines the portable data formats. An Engine image ID is
-// the digest of the config. Registry references identify a manifest instead.
+// Package domain defines the portable data formats. Both config and
+// manifest digests are pinned across different Engine image stores.
 package domain
 
 import (
