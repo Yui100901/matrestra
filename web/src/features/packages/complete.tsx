@@ -1,5 +1,6 @@
 import { assistant } from './ai'
 import { features as commercial } from './license'
+import { batches } from './iot'
 import { telemetry, actions } from './sensors'
 import { vault } from './resources'
 import { projects } from './projects'
@@ -11,4 +12,4 @@ import { ops } from './ops'
 import { delivery } from './delivery'
 import type { Entry } from './core'
 
-export const features: Entry[] = withSSH([...commercial, ...telemetry, ...actions, ...assistant, ...delivery, ...ops, ...logs, ...engine, ...services, ...projects, ...vault])
+export const features: Entry[] = withSSH([...commercial, ...telemetry, ...actions, ...batches, ...assistant, ...delivery, ...ops, ...logs, ...engine, ...services, ...projects, ...vault])

@@ -134,6 +134,14 @@ export async function withHost(build, test, init = () => undefined, tags = '', {
     }
     await start()
     const runtime = { root, bin, ca, origin: devices ? 'https://' + device : undefined,
+      // Only the disposable child owned by this fixture is terminated.
+      crash: async () => {
+        const stopped = once(child, 'exit')
+        if (!child.kill('SIGKILL')) throw new Error('Failed to terminate test host')
+        const [, signal] = await stopped
+        if (signal !== 'SIGKILL') throw new Error('Expected unclean test host exit')
+        await start()
+      },
       restart: async duringOutage => {
         await stop()
         try { await duringOutage?.() } finally { await start() }

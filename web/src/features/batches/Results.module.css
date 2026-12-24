@@ -1,0 +1,13 @@
+.totals { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 82px), 1fr)); }
+.totals div { background: var(--subtle); border-radius: 7px; padding: 9px 11px; }
+.totals span { color: var(--muted); font-size: 13px; }
+.totals strong { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+.targets { display: grid; gap: 10px; min-width: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 315px), 1fr)); }
+.target { border: 1px solid var(--line); border-radius: 9px; padding: 14px; min-width: 0; overflow-wrap: anywhere; }
+.target > div:first-child { justify-content: space-between; }
+.target > div + div, .target summary, .target small { display: block; margin-top: 6px; }
+.target summary { color: var(--accent); cursor: pointer; }
+.target summary::after { content: ' ▾'; }
+.target details[open] summary::after { content: ' ▴'; }
+.head { display: flex; align-items: baseline; gap: 6px 10px; flex-wrap: wrap; overflow-wrap: anywhere; }
+.head strong { font-size: 17px; }
