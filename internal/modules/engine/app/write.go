@@ -82,37 +82,68 @@ func (s *Service) Save(ctx context.Context, in api.SaveGraph) (api.GraphSummary,
 	return out, err
 }
 
+// DraftContext resolves the same read permissions and optimistic revision
+// as Preview for host adapters working in an existing transaction.
+func (s *Service) DraftContext(ctx context.Context, tx *sql.Tx, a access.Subject, id string, revision int64) (api.GraphRecord, []api.StepSpec, error) {
+	d, err := s.previewBase(ctx, tx, a, id, revision)
+	if err != nil {
+		return api.GraphRecord{}, nil, err
+	}
+	r, err := s.current(ctx, tx)
+	if err != nil {
+		return api.GraphRecord{}, nil, err
+	}
+	return d, r.Catalog(), nil
+}
+
+func (s *Service) previewBase(ctx context.Context, tx *sql.Tx, a access.Subject, id string, revision int64) (api.GraphRecord, error) {
+	var d api.GraphRecord
+	if id == "" {
+		if err := s.Check(ctx, tx, "engine.create"); err != nil {
+			return d, err
+		}
+	} else {
+		if err := s.Demand(ctx, tx, "engine.read", contract.Scope(id)); err != nil {
+			return d, err
+		}
+		var err error
+		d, err = draft(ctx, tx, a.Space, id)
+		if err != nil {
+			return api.GraphRecord{}, err
+		}
+		if d.Revision != revision {
+			return api.GraphRecord{}, access.ErrConflict
+		}
+	}
+	return d, nil
+}
+
 func (s *Service) Preview(ctx context.Context, in api.SaveGraph) (api.GraphPreview, error) {
 	var out api.GraphPreview
 	err := s.Run(ctx, "engine.preview", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if in.ID == "" {
-			if err := s.Check(ctx, tx, "engine.create"); err != nil {
-				return err
-			}
-		} else {
-			if err := s.Demand(ctx, tx, "engine.read", contract.Scope(in.ID)); err != nil {
-				return err
-			}
-			d, err := draft(ctx, tx, a.Space, in.ID)
-			if err != nil {
-				return err
-			}
-			if d.Revision != in.Revision {
-				return access.ErrConflict
-			}
-		}
-		r, err := s.current(ctx, tx)
-		if err != nil {
-			return err
-		}
-		plan, issues := r.Compile(in.Draft)
-		out.Issues = issues
-		if len(issues) == 0 {
-			out.Plan = &plan
-		}
-		return nil
+		var err error
+		out, err = s.PreviewDraft(ctx, tx, a, in)
+		return err
 	})
 	return out, err
+}
+
+// PreviewDraft is read-only and does not persist a candidate graph.
+func (s *Service) PreviewDraft(ctx context.Context, tx *sql.Tx, a access.Subject, in api.SaveGraph) (api.GraphPreview, error) {
+	var out api.GraphPreview
+	if _, err := s.previewBase(ctx, tx, a, in.ID, in.Revision); err != nil {
+		return out, err
+	}
+	r, err := s.current(ctx, tx)
+	if err != nil {
+		return out, err
+	}
+	plan, issues := r.Compile(in.Draft)
+	out.Issues = issues
+	if len(issues) == 0 {
+		out.Plan = &plan
+	}
+	return out, nil
 }
 
 // Publish never accepts a client plan. A preview of an edited but unsaved

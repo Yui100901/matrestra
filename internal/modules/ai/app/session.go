@@ -52,8 +52,7 @@ func safeText(text string, limit int) string {
 
 func validAsk(in api.AssistantAsk) bool {
 	return nonce.MatchString(in.RequestID) && ((in.SessionID == "" && in.Revision == 0) || (nonce.MatchString(in.SessionID) && in.Revision > 0)) &&
-		((in.Mode == "chat" && len(in.Sources) == 0 && in.ContextRevision == "") ||
-			(in.Mode == "diagnosis" && len(in.Sources) > 0 && len(in.ContextRevision) == 64)) && len(in.Question) <= 8192 && utf8.ValidString(in.Question) && in.Question != "" && safeText(in.Question, 8192) == in.Question
+		validMode(in) && len(in.Question) <= 8192 && utf8.ValidString(in.Question) && in.Question != "" && safeText(in.Question, 8192) == in.Question
 }
 
 type scanner interface{ Scan(...any) error }
