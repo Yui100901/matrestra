@@ -220,6 +220,7 @@ func TestBatchMixedSettlementAndSafeRetry(t *testing.T) {
 		t.Fatal(r.Summary)
 	}
 	for _, e := range r.Items {
+		t.Logf("batch=%s route=%s operation=%s state=%s late=%s", r.Summary.ID, e.Channel, e.OperationID, e.State, e.LateOutcome)
 		if e.State == "unknown" && e.LateOutcome != "succeeded" {
 			t.Fatal("lost late result")
 		}
@@ -243,6 +244,7 @@ func TestBatchMixedSettlementAndSafeRetry(t *testing.T) {
 		t.Fatal("retry target")
 	}
 	b.result(t, retry, "succeeded")
+	t.Logf("batch=%s retry=%s original=%s", rr.Summary.ID, retry.OperationID, commands[1].OperationID)
 	if b.get(t, rr.Summary.ID).Summary.Reason != "success" {
 		t.Fatal("retry")
 	}

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
+import { checkedAssets } from './asset-files.mjs'
 import { endpoints } from '../src/api/generated.ts'
 
 // Verify deployable chunks, including lazy pages. The independent backend
@@ -39,7 +40,7 @@ const markers = {
 }
 for (const [folder, name] of builds) {
   const installed = new Set(JSON.parse(readFileSync('assemblies/' + name + '.json')).map(m => m.id))
-  const chunks = readdirSync(folder + '/assets').filter(f => f.endsWith('.js'))
+  const chunks = checkedAssets(folder).filter(f => f.endsWith('.js'))
     .map(file => readFileSync(folder + '/assets/' + file, 'utf8'))
   for (const path of paths) {
     const owner = optional.get(path.split('/')[3])

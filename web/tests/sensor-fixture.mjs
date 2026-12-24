@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { generateKeyPairSync } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { api, secret } from './live.mjs'
@@ -6,6 +7,24 @@ import { commands } from './commerce.mjs'
 import { envelope, exchange } from './device-wire.mjs'
 
 export const sensorModules = ['catalog', 'nodes', 'identity', 'https', 'telemetry', 'events', 'notices']
+// A second invocation with the complete build must exercise exactly the
+// same enabled subset. Compare the actual installation before each run.
+export function deviceAssembly(slim) {
+  const tag = process.argv[2] ?? slim
+  assert.ok(tag === slim || tag === 'complete', 'unsupported device test build')
+  return tag
+}
+
+export async function checkDeviceModules(admin, url, tag, ...extra) {
+  const actual = await api(admin, url, 'modules')
+  const expected = JSON.parse(readFileSync(new URL('../assemblies/'+tag+'.json',import.meta.url),'utf8'))
+  const names = list => list.map(m => m.id).sort()
+  assert.deepEqual(names(actual), names(expected), 'installed modules')
+  const enabled = names(actual.filter(m => m.state === 'enabled'))
+  assert.deepEqual(enabled, ['platform','iam',...sensorModules,...extra].sort(), 'enabled modules')
+  console.log(tag, 'installed', actual.length, 'enabled', enabled.join(','))
+}
+
 export const registrarPoints = ['identity.read', 'identity.enroll', 'nodes.types', 'nodes.define', 'nodes.create', 'nodes.read']
 export const sensorSchema = {
   properties: [{ key: 'temperature', type: 'number', unit: '℃', freshSeconds: 120 },

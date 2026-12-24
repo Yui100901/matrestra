@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
-import { launch, withHost } from './runtime.mjs'
+import { launch, recordBuild, withHost } from './runtime.mjs'
 import { api, apply, assign, bootstrap, button, enable, field, member, noOverflow, text } from './live.mjs'
-import { eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
+import { checkDeviceModules, deviceAssembly, eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
+const tag = deviceAssembly('iot')
 const browser = await launch()
 try {
-  await withHost('dist-iot', async (url, code, runtime) => {
+  await withHost('dist-' + tag, async (url, code, runtime) => {
+    recordBuild(tag, runtime)
     const admin = await browser.newPage()
     const page = await browser.newPage({ viewport: { width: 320, height: 850 } })
     const reader = await browser.newPage()
@@ -16,6 +18,7 @@ try {
     }
     await bootstrap(admin, url, code)
     await enable(admin, url, ...sensorModules, 'actions', 'batches')
+    await checkDeviceModules(admin, url, tag, 'actions', 'batches')
     const actor = await member(admin, page, url, 'runner', '值班员')
     const viewer = await member(admin, reader, url, 'viewer', '只读员')
     await assign(admin, url, actor.id, '群控值班', [...registrarPoints, 'nodes.manage', 'nodes.groups',
@@ -116,8 +119,9 @@ try {
     assert.equal((await read()).items.find(v => v.nodeId === a.nodeId).retriedBy, (await history()).items[0].id)
     await noOverflow(page)
     assert.deepEqual(errors, [])
+    console.log(tag, 'batch', first.id, 'targets', a.operationId, b.operationId, 'retry', retry.operationId)
     console.log('Frozen batch exclusions, SIGKILL before and after dispatch, no redelivery, threshold, read access and one safe retry passed')
-  }, run => run('setup-code'), 'iot', { devices: true })
+  }, run => run('setup-code'), tag, { devices: true })
 } finally {
   await browser.close()
 }

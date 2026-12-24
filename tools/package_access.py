@@ -5,11 +5,11 @@ import sqlite3
 import subprocess
 import time
 
-from smoke import request, serve
+from smoke import isolated_env, request, serve
 
 
 def check_access(executable, root, package):
-    env = {"PATH": "", "HOME": str(root), "TMPDIR": str(root)}
+    env = isolated_env(root)
     options = ["--data", "db", "--key-file", "key"]
     setup = subprocess.check_output([executable, "setup-code", *options],
                                     cwd=root, env=env, text=True).strip()

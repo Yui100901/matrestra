@@ -2,13 +2,43 @@
 from contextlib import contextmanager
 import http.client
 import json
+import os
 from pathlib import Path
 import socket
 import secrets
+import signal
 import subprocess
 import sys
 import tempfile
 import time
+
+
+def isolated_env(root):
+    env = {"PATH": "", "HOME": str(root), "TMPDIR": str(root)}
+    if os.name == "nt":
+        env.update(SystemRoot=os.environ["SystemRoot"], TEMP=str(root), TMP=str(root))
+    return env
+
+
+def start_host(command, root, env):
+    # Target only this host when sending a Windows console break.
+    flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
+    return subprocess.Popen(command, cwd=root, env=env, creationflags=flags)
+
+
+def stop_host(process):
+    try:
+        if process.poll() is None:
+            if os.name == "nt":
+                process.send_signal(signal.CTRL_BREAK_EVENT)
+            else:
+                process.terminate()
+        if process.wait(timeout=20) != 0:
+            raise RuntimeError("Host failed on shutdown")
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
 
 
 def request(port, path, body=None, cookie=None, status=200):
@@ -33,7 +63,7 @@ def serve(executable, root, env, options):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     command = [executable, "serve", *options, "--listen", f"127.0.0.1:{port}"]
-    process = subprocess.Popen(command, cwd=root, env=env)
+    process = start_host(command, root, env)
     try:
         deadline = time.monotonic() + 20
         while True:
@@ -46,15 +76,7 @@ def serve(executable, root, env, options):
                 time.sleep(.05)
         yield port
     finally:
-        if process.poll() is None:
-            process.terminate()
-        try:
-            if process.wait(timeout=20) != 0:
-                raise RuntimeError("Host failed on shutdown")
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
-            raise
+        stop_host(process)
 
 
 def smoke(executable):
@@ -62,7 +84,7 @@ def smoke(executable):
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
-        env = {"PATH": "", "HOME": temp, "TMPDIR": temp}
+        env = isolated_env(temp)
         cmd = [executable, "serve", "--listen", f"127.0.0.1:{port}"]
         bad = subprocess.run(cmd, cwd=temp, env=env, capture_output=True, timeout=10)
         if not bad.returncode or b"data is required" not in bad.stderr:
@@ -73,7 +95,7 @@ def smoke(executable):
             subprocess.run([executable, "migrate", *options], check=True, env=env, cwd=temp)
         setup = [executable, "setup-code", *options]
         code = subprocess.check_output(setup, cwd=temp, env=env, timeout=10).decode().strip()
-        process = subprocess.Popen([*cmd, *options], env=env, cwd=temp)
+        process = start_host([*cmd, *options], temp, env)
         try:
             end = time.monotonic() + 20
             for path, value in (("/readyz", "ready"), ("/healthz", "ok")):
@@ -98,13 +120,8 @@ def smoke(executable):
             profile, _ = request(port, "/api/v1/me", cookie=session)
             if profile["space"]["slug"] != "alpha":
                 raise RuntimeError("unexpected login space")
-            process.terminate()
-            if process.wait(timeout=20) != 0:
-                raise RuntimeError("unclean shutdown")
         finally:
-            if process.poll() is None:
-                process.kill()
-                process.wait()
+            stop_host(process)
         if subprocess.run(setup, cwd=temp, env=env, timeout=10, capture_output=True).returncode == 0:
             raise RuntimeError("setup remained open")
         backup = [executable, "backup"]
@@ -126,7 +143,7 @@ def smoke(executable):
         checked = json.loads(subprocess.check_output([*reconcile, "list", *restored], cwd=temp, env=env))
         if checked["Frozen"]:
             raise RuntimeError("database remained frozen")
-        process = subprocess.Popen([*cmd, *restored], env=env, cwd=temp)
+        process = start_host([*cmd, *restored], temp, env)
         try:
             end = time.monotonic() + 20
             while True:
@@ -139,9 +156,7 @@ def smoke(executable):
                     time.sleep(.05)
             request(port, "/api/v1/login", creds)
         finally:
-            if process.poll() is None:
-                process.terminate()
-            process.wait(timeout=20)
+            stop_host(process)
     print("Isolated startup, bootstrap, login, shutdown and restored session invalidation passed")
 
 

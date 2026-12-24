@@ -4,6 +4,8 @@
 
 `web` 目录运行 `npm run dev` 可热更新，浏览器同源访问的 API 转发至回环地址 7331。基础包构建用 `npm run build`，部署 `web/dist`。授权中心用 `npm run build:license` 生成 `web/dist-license`，全量包用 `npm run build:complete` 生成 `web/dist-complete`。各组合要与[对应主程序](modules.md)一起使用。使用 [主服务启动命令](host.md) 增加 `--web-dir web/dist`，也支持配置项 `webDir` 与 `MATRESTRA_WEB_DIR`。服务只提供首页、`/console` 下的深链和 Vite 资源，不开放目录列表或任意文件。运行时不需要 Node。未配置目录时只提供 API 和探针。
 
+验收时使用空的输出目录。若同一组合多次构建，先确认生成目录里没有上一版资源。[资源核对](../web/tests/asset-files.mjs)从首页开始解析动态导入、CSS 和静态资源引用，再与 `assets` 实际内容核对。缺少文件或包含旧构建残留时，装配测试和 P5 摘要记录会报错。可在干净的工作目录复跑对应的 `npm run build:*`，勿把两次构建的资源合并到一起。
+
 构建时按后端生成的装配清单选取接口路径，完整协议只参与类型检查。新接口族须在 [package-routes.ts](../web/package-routes.ts) 标明所属模块。[构建检查](../web/tests/assemblies.mjs)会对每个生成的接口路径检查是否符合装配清单，检索所有实际部署的 JavaScript 文件，包含延迟加载的业务页面。接口路径裁剪不替代后端权限检查。
 
 - `design/theme` 定义字体、配色、留白和控件高度。正文 14 px、标题 20 px，默认控件 36 px。粗指针或窄屏主要控件 44 px。应用全局只设置根变量、外边距和键盘焦点。
