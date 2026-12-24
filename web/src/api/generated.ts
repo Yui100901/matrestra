@@ -41,6 +41,73 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface Done {
+  ok: boolean;
+}
+export interface LogCursor {
+  token: string;
+  after: number;
+}
+export interface LogSummary {
+  id: string;
+  revision: number;
+  name: string;
+  kind: string;
+  target: string;
+  selector: string;
+  enabled: boolean;
+  canFilter: boolean;
+  canExport: boolean;
+  canManage: boolean;
+  available: boolean;
+}
+export interface LogSources {
+  items: Array<LogSummary>;
+  kinds: Array<string>;
+}
+export interface Ticket {
+  token: string;
+  expiresAt: number;
+}
+export interface LogSource {
+  id: string;
+  revision: number;
+  name: string;
+  kind: string;
+  target: string;
+  selector: string;
+  enabled: boolean;
+}
+export interface Proof {
+  code?: string;
+  password: string;
+}
+export interface LogReview {
+  source: LogSource;
+  proof: Proof;
+}
+export interface LogApply {
+  source: LogSource;
+  token: string;
+}
+export interface LogRequest {
+  id: string;
+  revision: number;
+  filter: string;
+  position: string;
+}
+export interface LogLine {
+  sequence: number;
+  at: number;
+  text: string;
+  notice: string;
+}
+export interface LogPage {
+  cursor: LogCursor;
+  lines: Array<LogLine>;
+  more: boolean;
+  gap: boolean;
+}
 export interface GraphValue {
   name: string;
   value: string;
@@ -103,19 +170,11 @@ export interface RuleTrial {
   reason: string;
   nextAt: number;
 }
-export interface Ticket {
-  token: string;
-  expiresAt: number;
-}
 export interface RuleChange {
   id: string;
   revision: number;
   action: string;
   spec: RuleSpec;
-}
-export interface Proof {
-  code?: string;
-  password: string;
 }
 export interface RuleReview {
   change: RuleChange;
@@ -375,9 +434,6 @@ export interface ProjectReview {
 export interface ApplyProject {
   change: ProjectChange;
   token: string;
-}
-export interface Done {
-  ok: boolean;
 }
 export interface GraphRun {
   id: string;
@@ -1317,6 +1373,14 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  logRenew: LogCursor;
+  logSources: undefined;
+  logReview: LogReview;
+  logApply: LogApply;
+  logOpen: LogRequest;
+  logPoll: LogCursor;
+  logExport: LogCursor;
+  logClose: LogCursor;
   graphRules: GraphRef;
   graphTrial: RuleSpec;
   graphRuleReview: RuleReview;
@@ -1441,6 +1505,14 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  logRenew: Done;
+  logSources: LogSources;
+  logReview: Ticket;
+  logApply: LogSource;
+  logOpen: LogCursor;
+  logPoll: LogPage;
+  logExport: LogPage;
+  logClose: Done;
   graphRules: GraphRules;
   graphTrial: RuleTrial;
   graphRuleReview: Ticket;
@@ -1565,6 +1637,14 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  logRenew: { method: "POST", path: "/api/v1/logs/renew" }, // Done
+  logSources: { method: "GET", path: "/api/v1/logs" }, // LogSources
+  logReview: { method: "POST", path: "/api/v1/logs/review" }, // Ticket
+  logApply: { method: "POST", path: "/api/v1/logs/apply" }, // LogSource
+  logOpen: { method: "POST", path: "/api/v1/logs/open" }, // LogCursor
+  logPoll: { method: "POST", path: "/api/v1/logs/poll" }, // LogPage
+  logExport: { method: "POST", path: "/api/v1/logs/export" }, // LogPage
+  logClose: { method: "POST", path: "/api/v1/logs/close" }, // Done
   graphRules: { method: "POST", path: "/api/v1/engine/rules" }, // GraphRules
   graphTrial: { method: "POST", path: "/api/v1/engine/rules/trial" }, // RuleTrial
   graphRuleReview: { method: "POST", path: "/api/v1/engine/rules/review" }, // Ticket

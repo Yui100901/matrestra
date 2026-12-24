@@ -2,7 +2,10 @@ package app
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/json"
 	"strings"
 
 	"github.com/Yui100901/matrestra/api"
@@ -50,6 +53,9 @@ func (s *Service) StreamStamp(ctx context.Context, tx *sql.Tx, checks ...access.
 		}
 		scope = append(scope, v)
 	}
-	mac, err := s.commandMAC(a, "streams.read", scope)
-	return string(mac), err
+	// Unrelated membership edits change the space revision. A peer losing
+	// access must not interrupt a still-authorized reader.
+	mac := hmac.New(sha256.New, s.impactKey)
+	err = json.NewEncoder(mac).Encode([]any{"streams-v1", a.session, a.epoch, a.subject(), scope})
+	return string(mac.Sum(nil)), err
 }
