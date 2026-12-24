@@ -16,7 +16,7 @@ async function update() {
   try {
     const response = await fetch('/tablet/progress', { mode:'same-origin', redirect:'error', cache:'no-store' })
     if (response.status === 204) {
-      location.replace('/tablet/')
+      location.reload()
       return
     }
     if (response.status !== 200) throw new Error()

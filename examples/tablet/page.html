@@ -77,7 +77,7 @@
             {{end}}
             {{if not (or .Meeting .Dim)}}<section><h2>暂无可用操作</h2><p>请核对所选会议室和应用的操作授权。</p></section>{{end}}
           </div>
-          <section class="activity">
+          <section class="activity" id="activity" tabindex="-1">
             <div class="between"><h2>操作进度</h2>{{if $.Poll}}<small id="auto">自动更新中</small>{{end}}</div>
             <div id="progress" aria-live="polite" aria-atomic="false">
               {{if .Latest}}{{template "receipt.html" .Latest}}{{else}}

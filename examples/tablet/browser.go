@@ -98,8 +98,10 @@ func (t *tablet) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		t.notice = ""
 		if err := t.panel.submit(ctx, t.session, t.instance, in); err != nil {
 			t.failed(err)
+			back()
+			return
 		}
-		back()
+		http.Redirect(w, r, "/tablet/#activity", http.StatusSeeOther)
 	case "POST /tablet/login":
 		if t.session != nil {
 			back()

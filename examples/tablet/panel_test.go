@@ -159,3 +159,23 @@ func TestLocalRoomBoundary(t *testing.T) {
 		t.Fatal("retained expired session")
 	}
 }
+
+func TestDimDefaultOnlyUsesFreshAllowedValues(t *testing.T) {
+	p, _ := panelFor(t)
+	for _, tc := range []struct {
+		sample string
+		stale  bool
+		want   int
+	}{
+		{"62", false, 62}, {"30", true, 50}, {"81", false, 50}, {"35.5", false, 50}, {"null", false, 50},
+	} {
+		view := *p
+		view.readings(wire.Properties{Properties: []wire.Property{{
+			Role: "front", Field: "property.brightness", Index: 1, Quality: "good", SampledAt: 1,
+			Value: json.RawMessage(tc.sample), Stale: tc.stale,
+		}}})
+		if view.Level != tc.want || p.Level != 50 {
+			t.Fatal("wrong default", view.Level, tc.want)
+		}
+	}
+}

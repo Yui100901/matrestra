@@ -40,7 +40,7 @@ var labels = template.FuncMap{
 
 type reading struct{ Name, Value, Note string }
 
-func readings(v wire.Properties) []reading {
+func (p *panel) readings(v wire.Properties) []reading {
 	var out []reading
 	for _, field := range v.Properties {
 		var item reading
@@ -64,6 +64,8 @@ func readings(v wire.Properties) []reading {
 			item.Note = time.UnixMilli(field.SampledAt).Local().Format("15:04:05") + " 采样"
 			if field.Stale {
 				item.Note = "已过期 · " + item.Note
+			} else if field.Role == "front" && p.Dim > 0 && *value >= float64(p.Min) && *value <= float64(p.Max) && float64(int(*value)) == *value {
+				p.Level = int(*value)
 			}
 		}
 		out = append(out, item)
@@ -84,13 +86,14 @@ type display struct {
 
 func (t *tablet) show(ctx context.Context, w http.ResponseWriter) {
 	v := display{Label: t.label}
+	var snapshot wire.Properties
 	if t.session != nil && t.instance != "" && !t.denied {
 		if err := t.panel.load(ctx, t.session, t.instance); err != nil {
 			t.failed(err)
 		} else {
 			// Read permission is independent of operation permission.
 			if values, err := t.session.Properties(ctx, t.instance); err == nil {
-				v.Readings = readings(values)
+				snapshot = values
 			} else {
 				var status *control.HTTPError
 				if errors.As(err, &status) && status.Status == http.StatusUnauthorized {
@@ -99,7 +102,11 @@ func (t *tablet) show(ctx context.Context, w http.ResponseWriter) {
 			}
 		}
 		if t.session != nil && !t.denied {
-			v.Panel, v.Poll = &t.panel, t.panel.poll()
+			// Use the fresh reading only as the displayed default. A refresh
+			// must not rotate the current form or widen its allowed range.
+			view := t.panel
+			v.Readings = view.readings(snapshot)
+			v.Panel, v.Poll = &view, view.poll()
 		}
 	}
 	if t.session != nil {
