@@ -1,4 +1,4 @@
-//go:build complete
+//go:build rooms || complete
 
 package host
 

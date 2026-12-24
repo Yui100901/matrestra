@@ -1,4 +1,4 @@
-//go:build projects
+//go:build flows || projects
 
 package host
 

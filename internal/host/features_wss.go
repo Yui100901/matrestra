@@ -1,4 +1,4 @@
-//go:build iot || wss || complete
+//go:build iot || rooms || wss || complete
 
 package host
 

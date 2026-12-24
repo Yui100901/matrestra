@@ -148,6 +148,11 @@ var Endpoints = []Endpoint{
 	{"noticesList", "POST", "/api/v1/notices/list", NoticeList{}, NoticeQuery{}},
 	{"noticesRead", "POST", "/api/v1/notices/read", Notice{}, MarkNotice{}},
 
+	{"sceneCatalog", "POST", "/api/v1/scenes/catalog", SceneCatalog{}, ProjectRef{}},
+	{"scenePreview", "POST", "/api/v1/scenes/preview", SceneImpact{}, SceneChange{}},
+	{"sceneReview", "POST", "/api/v1/scenes/review", Ticket{}, SceneReview{}},
+	{"sceneApply", "POST", "/api/v1/scenes/apply", SceneChange{}, SceneApply{}},
+
 	{"batchPreview", "POST", "/api/v1/batches/preview", Batch{}, BatchIntent{}},
 	{"batchRetry", "POST", "/api/v1/batches/retry", Batch{}, BatchRef{}},
 	{"batchReview", "POST", "/api/v1/batches/review", Ticket{}, BatchReview{}},

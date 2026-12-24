@@ -1714,6 +1714,127 @@ export interface MarkNotice {
   nodeId: string;
   id: string;
 }
+export interface SceneRole {
+  key: string;
+  typeId: string;
+  capability: number;
+  count: number;
+  fields: Array<string>;
+}
+export interface FieldSpec {
+  key: string;
+  type: string;
+  required: boolean;
+  unit: string;
+  minimum?: number | null;
+  maximum?: number | null;
+  maxLength: number;
+  choices?: Array<string>;
+  freshSeconds?: number;
+  access?: string;
+}
+export interface SceneTemplate {
+  id: string;
+  projectId: string;
+  name: string;
+  version: number;
+  roles: Array<SceneRole>;
+  inputs: Array<FieldSpec>;
+  outputs: Array<FieldSpec>;
+}
+export interface SceneBinding {
+  role: string;
+  reference: string;
+  target: string;
+  targetRevision: number;
+  entry: string;
+}
+export interface SceneInstance {
+  id: string;
+  projectId: string;
+  environment: string;
+  name: string;
+  templateId: string;
+  templateVersion: number;
+  revision: number;
+  bindings: Array<SceneBinding>;
+  disabled: boolean;
+}
+export interface OperationRef {
+  instanceId: string;
+  key: string;
+  version: number;
+}
+export interface SceneTrigger {
+  role: string;
+  field: string;
+  kind: string;
+}
+export interface SceneArgument {
+  key: string;
+  from: string;
+  literalJson: string;
+}
+export interface SceneEffect {
+  end: string;
+  role: string;
+  action: string;
+  inputs: Array<SceneArgument>;
+}
+export interface SceneChild {
+  end: string;
+  operation: OperationRef;
+  inputs: Array<SceneArgument>;
+}
+export interface SceneOperation {
+  ref: OperationRef;
+  name: string;
+  bindingRevision: number;
+  source: string;
+  callerProject: string;
+  kind: string;
+  entry: string;
+  graphId: string;
+  graphVersion: number;
+  trigger: SceneTrigger | null;
+  inputs: Array<FieldSpec>;
+  outputs: Array<FieldSpec>;
+  effects: Array<SceneEffect>;
+  children: Array<SceneChild>;
+  timeoutSeconds: number;
+  concurrency: number;
+  maxExpanded: number;
+  disabled: boolean;
+}
+export interface SceneCatalog {
+  templates: Array<SceneTemplate>;
+  instances: Array<SceneInstance>;
+  operations: Array<SceneOperation>;
+  devices: boolean;
+  flows: boolean;
+}
+export interface SceneChange {
+  action: string;
+  template: SceneTemplate | null;
+  instance: SceneInstance | null;
+  operation: SceneOperation | null;
+  ref: OperationRef | null;
+}
+export interface SceneImpact {
+  next: SceneChange;
+  previous: SceneChange | null;
+  added: Array<SceneBinding>;
+  removed: Array<SceneBinding>;
+  affected: Array<OperationRef>;
+}
+export interface SceneReview {
+  change: SceneChange;
+  proof: Proof;
+}
+export interface SceneApply {
+  change: SceneChange;
+  token: string;
+}
 export interface BatchCounts {
   total: number;
   waiting: number;
@@ -1828,18 +1949,6 @@ export interface Node {
   typeId: string;
   version: number;
   retired: boolean;
-}
-export interface FieldSpec {
-  key: string;
-  type: string;
-  required: boolean;
-  unit: string;
-  minimum?: number | null;
-  maximum?: number | null;
-  maxLength: number;
-  choices?: Array<string>;
-  freshSeconds?: number;
-  access?: string;
 }
 export interface ActionSpec {
   retrySafe?: boolean;
@@ -2679,6 +2788,10 @@ export interface Requests {
   eventFollow: Follow;
   noticesList: NoticeQuery;
   noticesRead: MarkNotice;
+  sceneCatalog: ProjectRef;
+  scenePreview: SceneChange;
+  sceneReview: SceneReview;
+  sceneApply: SceneApply;
   batchPreview: BatchIntent;
   batchRetry: BatchRef;
   batchReview: BatchReview;
@@ -2892,6 +3005,10 @@ export interface Responses {
   eventFollow: Follow;
   noticesList: NoticeList;
   noticesRead: Notice;
+  sceneCatalog: SceneCatalog;
+  scenePreview: SceneImpact;
+  sceneReview: Ticket;
+  sceneApply: SceneChange;
   batchPreview: Batch;
   batchRetry: Batch;
   batchReview: Ticket;
@@ -3105,6 +3222,10 @@ export const endpoints = {
   eventFollow: { method: "POST", path: "/api/v1/events/follow" }, // Follow
   noticesList: { method: "POST", path: "/api/v1/notices/list" }, // NoticeList
   noticesRead: { method: "POST", path: "/api/v1/notices/read" }, // Notice
+  sceneCatalog: { method: "POST", path: "/api/v1/scenes/catalog" }, // SceneCatalog
+  scenePreview: { method: "POST", path: "/api/v1/scenes/preview" }, // SceneImpact
+  sceneReview: { method: "POST", path: "/api/v1/scenes/review" }, // Ticket
+  sceneApply: { method: "POST", path: "/api/v1/scenes/apply" }, // SceneChange
   batchPreview: { method: "POST", path: "/api/v1/batches/preview" }, // Batch
   batchRetry: { method: "POST", path: "/api/v1/batches/retry" }, // Batch
   batchReview: { method: "POST", path: "/api/v1/batches/review" }, // Ticket

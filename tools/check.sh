@@ -25,6 +25,9 @@ go test -count=1 ./...
 for tag in resources license sensors wss mqtt iot complete; do
   go test -count=1 -tags "$tag" ./internal/host -run '^TestHTTPS|^TestWSS|^TestMQTT|^TestBatch|^TestSeatsLiveHooks'
 done
+for tag in flows iot rooms complete; do
+  go test -count=1 -tags "$tag" ./internal/host -run '^TestScene'
+done
 go test -tags complete -count=1 -run '^TestAssistantDiagnostics$' ./internal/host
 GOOS=linux GOARCH=amd64 go build -trimpath -o "$tmp/matrestra" ./cmd/matrestra
 GOOS=windows GOARCH=amd64 go build -trimpath -o "$tmp/matrestra.exe" ./cmd/matrestra

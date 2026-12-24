@@ -1,4 +1,4 @@
-//go:build delivery || projects || complete
+//go:build iot || rooms || flows || delivery || projects || complete
 
 package host
 
@@ -13,9 +13,11 @@ import (
 )
 
 func projectService(rt access.Runtime) *projects.Service {
-	return &projects.Service{Runtime: rt, Providers: projects.Providers{
+	s := &projects.Service{Runtime: rt, Providers: projects.Providers{
 		Link: catalog.Link, Unlink: catalog.Unlink, Summaries: catalog.Summaries, Facts: projectFacts,
 	}}
+	attachProjectScenes(s)
+	return s
 }
 func mountProjects(_ context.Context, r chi.Router, rt access.Runtime, _ startup) error {
 	projectshttp.Mount(r, projectService(rt))

@@ -1,0 +1,87 @@
+{
+  "id": "scenes",
+  "requires": [
+    "projects"
+  ],
+  "provides": [
+    "scene_operations"
+  ],
+  "tables": [
+    "scene_templates",
+    "scene_instances",
+    "scene_references",
+    "scene_operations"
+  ],
+  "permissions": [
+    {
+      "id": "scenes.read",
+      "label": "查看场景定义、实例与调用记录",
+      "version": 1,
+      "risk": "normal",
+      "scope": "object",
+      "policy": "ordinary",
+      "duties": [],
+      "requires": []
+    },
+    {
+      "id": "scenes.define",
+      "label": "定义场景模板",
+      "version": 1,
+      "risk": "normal",
+      "scope": "object",
+      "policy": "ordinary",
+      "duties": [],
+      "requires": [
+        "scenes.read"
+      ]
+    },
+    {
+      "id": "scenes.bind",
+      "label": "绑定或替换场景设备",
+      "version": 1,
+      "risk": "high",
+      "scope": "object",
+      "policy": "ordinary",
+      "duties": [],
+      "requires": [
+        "scenes.read"
+      ]
+    },
+    {
+      "id": "scenes.publish",
+      "label": "发布或停用项目操作",
+      "version": 1,
+      "risk": "high",
+      "scope": "object",
+      "policy": "ordinary",
+      "duties": [],
+      "requires": [
+        "scenes.read"
+      ]
+    },
+    {
+      "id": "scenes.run",
+      "label": "调用已发布的项目操作",
+      "version": 1,
+      "risk": "high",
+      "scope": "object",
+      "policy": "ordinary",
+      "duties": [],
+      "requires": [
+        "scenes.read"
+      ]
+    },
+    {
+      "id": "scenes.automate",
+      "label": "授权项目操作自动执行",
+      "version": 1,
+      "risk": "high",
+      "scope": "object",
+      "policy": "ordinary",
+      "duties": [],
+      "requires": [
+        "scenes.read"
+      ]
+    }
+  ]
+}
