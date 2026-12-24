@@ -23,12 +23,13 @@ type EventSpec struct {
 	Access       string      `json:"access,omitempty"`
 }
 type ActionSpec struct {
-	Confirm string      `json:"confirm,omitempty"`
-	Key     string      `json:"key"`
-	Risk    string      `json:"risk"`
-	Access  string      `json:"access"`
-	Inputs  []FieldSpec `json:"inputs"`
-	Outputs []FieldSpec `json:"outputs"`
+	RetrySafe bool        `json:"retrySafe,omitempty"`
+	Confirm   string      `json:"confirm,omitempty"`
+	Key       string      `json:"key"`
+	Risk      string      `json:"risk"`
+	Access    string      `json:"access"`
+	Inputs    []FieldSpec `json:"inputs"`
+	Outputs   []FieldSpec `json:"outputs"`
 }
 type NodeSchema struct {
 	Properties []FieldSpec  `json:"properties"`

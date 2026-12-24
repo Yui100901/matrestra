@@ -92,6 +92,16 @@
     }
   },
   {
+    "id": "batches",
+    "migrations": [
+      "001_batches.sql"
+    ],
+    "page": {
+      "title": "群组控制",
+      "path": "/console/batches"
+    }
+  },
+  {
     "id": "projects",
     "migrations": [
       "001_projects.sql"

@@ -1714,6 +1714,112 @@ export interface MarkNotice {
   nodeId: string;
   id: string;
 }
+export interface BatchCounts {
+  total: number;
+  waiting: number;
+  inFlight: number;
+  succeeded: number;
+  failed: number;
+  skipped: number;
+  unknown: number;
+  retryable: number;
+}
+export interface BatchSummary {
+  id: string;
+  cursor: number;
+  revision: number;
+  groupId: string;
+  groupName: string;
+  groupRevision: number;
+  snapshotId: string;
+  action: string;
+  state: string;
+  reason: string;
+  owner: string;
+  currentWave: number;
+  waves: number;
+  retryOf: string;
+  acceptedAt: number;
+  finishedAt: number;
+  counts: BatchCounts;
+}
+export interface BatchRoute {
+  nodeId: string;
+  endpointId: string;
+}
+export interface BatchIntent {
+  snapshotId: string;
+  action: string;
+  inputsJson: string;
+  timeoutSeconds: number;
+  batchSize: number;
+  failureLimit: number;
+  pauseBetween: boolean;
+  routes: Array<BatchRoute>;
+}
+export interface BatchItem {
+  nodeId: string;
+  nodeName: string;
+  kind: string;
+  sceneRole: string;
+  nodeRevision: number;
+  capability: number;
+  generation: number;
+  channel: string;
+  route: string;
+  risk: string;
+  licensed: boolean;
+  retrySafe: boolean;
+  wave: number;
+  operationId: string;
+  state: string;
+  reason: string;
+  deadline: number;
+  attempts: number;
+  sentAt: number;
+  receivedAt: number;
+  finishedAt: number;
+  confirmation: string;
+  lateOutcome: string;
+  finding: string;
+  retryOf: string;
+  retriedBy: string;
+  retryable: boolean;
+}
+export interface Batch {
+  summary: BatchSummary;
+  intent: BatchIntent;
+  items: Array<BatchItem>;
+  expiresAt: number;
+}
+export interface BatchRef {
+  id: string;
+}
+export interface BatchChoice {
+  previewId: string;
+  exclude: Array<string>;
+}
+export interface BatchReview {
+  choice: BatchChoice;
+  proof: Proof;
+}
+export interface BatchApply {
+  choice: BatchChoice;
+  token: string;
+}
+export interface BatchPage {
+  items: Array<BatchSummary>;
+  next: number;
+}
+export interface BatchQuery {
+  before: number;
+  groupId: string;
+}
+export interface BatchControl {
+  id: string;
+  revision: number;
+  action: string;
+}
 export interface Node {
   id: string;
   revision: number;
@@ -1736,6 +1842,7 @@ export interface FieldSpec {
   access?: string;
 }
 export interface ActionSpec {
+  retrySafe?: boolean;
   confirm?: string;
   key: string;
   risk: string;
@@ -2572,6 +2679,13 @@ export interface Requests {
   eventFollow: Follow;
   noticesList: NoticeQuery;
   noticesRead: MarkNotice;
+  batchPreview: BatchIntent;
+  batchRetry: BatchRef;
+  batchReview: BatchReview;
+  batchApply: BatchApply;
+  batchGet: BatchRef;
+  batchList: BatchQuery;
+  batchControl: BatchControl;
   actionNodes: undefined;
   actionPreview: ActionIntent;
   actionReview: ActionReview;
@@ -2778,6 +2892,13 @@ export interface Responses {
   eventFollow: Follow;
   noticesList: NoticeList;
   noticesRead: Notice;
+  batchPreview: Batch;
+  batchRetry: Batch;
+  batchReview: Ticket;
+  batchApply: Batch;
+  batchGet: Batch;
+  batchList: BatchPage;
+  batchControl: Batch;
   actionNodes: Array<ActionNode>;
   actionPreview: ActionPreview;
   actionReview: Ticket;
@@ -2984,6 +3105,13 @@ export const endpoints = {
   eventFollow: { method: "POST", path: "/api/v1/events/follow" }, // Follow
   noticesList: { method: "POST", path: "/api/v1/notices/list" }, // NoticeList
   noticesRead: { method: "POST", path: "/api/v1/notices/read" }, // Notice
+  batchPreview: { method: "POST", path: "/api/v1/batches/preview" }, // Batch
+  batchRetry: { method: "POST", path: "/api/v1/batches/retry" }, // Batch
+  batchReview: { method: "POST", path: "/api/v1/batches/review" }, // Ticket
+  batchApply: { method: "POST", path: "/api/v1/batches/apply" }, // Batch
+  batchGet: { method: "POST", path: "/api/v1/batches/get" }, // Batch
+  batchList: { method: "POST", path: "/api/v1/batches/list" }, // BatchPage
+  batchControl: { method: "POST", path: "/api/v1/batches/control" }, // Batch
   actionNodes: { method: "GET", path: "/api/v1/actions/nodes" }, // Array<ActionNode>
   actionPreview: { method: "POST", path: "/api/v1/actions/preview" }, // ActionPreview
   actionReview: { method: "POST", path: "/api/v1/actions/review" }, // Ticket

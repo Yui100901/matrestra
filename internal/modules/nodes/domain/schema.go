@@ -99,7 +99,7 @@ func Definition(t api.NodeType) bool {
 		events[e.Key] = true
 	}
 	for _, a := range schema.Actions {
-		if !key.MatchString(a.Key) || actions[a.Key] || !slices.Contains([]string{"normal", "high"}, a.Risk) ||
+		if a.RetrySafe && a.Risk != "normal" || !key.MatchString(a.Key) || actions[a.Key] || !slices.Contains([]string{"normal", "high"}, a.Risk) ||
 			!slices.Contains([]string{"free", "licensed"}, a.Access) || a.Inputs == nil || a.Outputs == nil || !payload(a.Inputs) || !payload(a.Outputs) {
 			return false
 		}

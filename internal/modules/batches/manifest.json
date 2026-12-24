@@ -1,0 +1,10 @@
+{
+  "id":"batches",
+  "requires":["actions","nodes"],
+  "provides":["group_control"],
+  "tables":["batch_previews","batch_runs","batch_targets","batch_retries"],
+  "permissions":[
+    {"id":"batches.read","label":"查看群组控制和逐台进度","version":1,"risk":"normal","scope":"space","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"batches.run","label":"确认并执行群组控制","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":[],"requires":["batches.read"]}
+  ]
+}

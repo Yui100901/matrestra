@@ -71,7 +71,9 @@ export default function Schema({ value: v, change }: { value: NodeSchema; change
               p.key === f.key && p.type === f.type && p.unit === f.unit)).map(f => ({ value: f.key, label: f.key }))}
             onChange={confirm => set({ ...action, confirm })} /></label>
           <label className={s.field}>风险<Select aria-label={'动作' + n + '风险'} value={action.risk}
-            options={options({ normal: '普通', high: '高风险' })} onChange={risk => set({ ...action, risk })} /></label>
+            options={options({ normal: '普通', high: '高风险' })} onChange={risk => set({ ...action, risk, retrySafe: risk === 'high' ? undefined : action.retrySafe })} /></label>
+          <Checkbox disabled={action.risk !== 'normal'} checked={!!action.retrySafe}
+            onChange={e => set({ ...action, retrySafe: e.target.checked || undefined })}>明确失败后允许重新预检并重试</Checkbox>
           <label className={s.field}>许可<Select aria-label={'动作' + n + '许可'} value={action.access}
             options={options({ free: '无需商业许可', licensed: '需要有效许可' })} onChange={access => set({ ...action, access })} /></label>
         </div>
@@ -98,6 +100,7 @@ export function Contract({ value: v }: { value: NodeSchema }) {
     {v.events.map(e => <div key={e.key}>事件 {e.key} · {policy(e)} · {describe(e.fields)}</div>)}
     {v.actions.map(a => <div key={a.key}>
       <strong>动作 {a.key}</strong> · {a.risk === 'high' ? '高风险' : '普通'} · {a.access === 'licensed' ? '需许可' : '无需商业许可'}
+      {a.retrySafe && <div>明确失败后允许重新预检并重试</div>}
       {a.confirm && <div>状态确认属性 · {a.confirm}</div>}
       <div>输入 · {describe(a.inputs)}</div><div>输出 · {describe(a.outputs)}</div>
     </div>)}

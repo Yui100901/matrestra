@@ -1,0 +1,133 @@
+[
+  {
+    "id": "platform",
+    "migrations": [
+      "001_modules.sql",
+      "002_work.sql",
+      "003_lifecycle.sql",
+      "004_archives.sql"
+    ]
+  },
+  {
+    "id": "iam",
+    "migrations": [
+      "001_identity.sql",
+      "002_grants.sql",
+      "003_delegation.sql",
+      "004_sources.sql",
+      "005_groups.sql",
+      "006_membership_fence.sql",
+      "007_confirmations.sql",
+      "008_authenticator.sql"
+    ]
+  },
+  {
+    "id": "catalog",
+    "migrations": [
+      "001_index.sql"
+    ],
+    "page": {
+      "title": "资源目录",
+      "path": "/console/catalog"
+    }
+  },
+  {
+    "id": "nodes",
+    "migrations": [
+      "001_nodes.sql",
+      "002_groups.sql"
+    ],
+    "page": {
+      "title": "节点与类型",
+      "path": "/console/nodes"
+    }
+  },
+  {
+    "id": "identity",
+    "migrations": [
+      "001_devices.sql",
+      "002_challenges.sql",
+      "003_denials.sql",
+      "004_channels.sql",
+      "005_delivery.sql"
+    ],
+    "page": {
+      "title": "设备接入",
+      "path": "/console/devices"
+    }
+  },
+  {
+    "id": "actions",
+    "migrations": [
+      "001_actions.sql"
+    ],
+    "page": {
+      "title": "设备动作",
+      "path": "/console/actions"
+    }
+  },
+  {
+    "id": "batches",
+    "migrations": [
+      "001_batches.sql"
+    ],
+    "page": {
+      "title": "群组控制",
+      "path": "/console/batches"
+    }
+  },
+  {
+    "id": "telemetry",
+    "migrations": [
+      "001_readings.sql"
+    ],
+    "page": {
+      "title": "设备观测",
+      "path": "/console/telemetry"
+    }
+  },
+  {
+    "id": "events",
+    "migrations": [
+      "001_feed.sql"
+    ],
+    "page": {
+      "title": "设备事件与告警",
+      "path": "/console/telemetry"
+    }
+  },
+  {
+    "id": "https",
+    "migrations": [],
+    "page": {
+      "title": "HTTPS 设备通道",
+      "path": "/console/devices"
+    }
+  },
+  {
+    "id": "mqtt",
+    "migrations": [],
+    "page": {
+      "title": "MQTT 5 设备通道",
+      "path": "/console/devices"
+    }
+  },
+  {
+    "id": "notices",
+    "migrations": [
+      "001_notices.sql"
+    ],
+    "page": {
+      "title": "站内通知",
+      "path": "/console/telemetry"
+    }
+  },
+  {
+    "id": "wss",
+    "migrations": [],
+    "page": {
+      "title": "WSS 设备通道",
+      "path": "/console/devices"
+    }
+  }
+]

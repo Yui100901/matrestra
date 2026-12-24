@@ -1,4 +1,4 @@
-//go:build mqtt || wss || sensors || complete
+//go:build iot || mqtt || wss || sensors || complete
 
 package host
 
@@ -46,6 +46,7 @@ func actionService(ctx context.Context, rt access.Runtime, master []byte) (*acti
 	if err := attachActionLicense(ctx, s, master); err != nil {
 		return nil, err
 	}
+	wireActionParents(rt, s)
 	return s, nil
 }
 
