@@ -50,6 +50,9 @@ func (s *Service) HeldTarget(ctx context.Context, tx *sql.Tx, a access.Subject, 
 	if x.Reviewer == nil || x.Reviewer.Person == a.Person || x.Reviewer.Principal == a.Principal || x.Reviewer.Space != a.Space {
 		return "", access.ErrDenied
 	}
+	if err := s.BackgroundSpace(ctx, tx, *x.Reviewer, "nodes.approve"); err != nil {
+		return "", err
+	}
 	approve, err := s.GrantStamp(ctx, tx, *x.Reviewer, access.ObjectCheck{Point: "nodes.approve"}, access.ObjectCheck{Point: "nodes.read", Target: sc})
 	if err != nil {
 		return "", err
