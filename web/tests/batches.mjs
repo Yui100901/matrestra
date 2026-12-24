@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, recordBuild, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, enable, field, member, noOverflow, text } from './live.mjs'
+import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, text } from './live.mjs'
 import { checkDeviceModules, deviceAssembly, eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
 const tag = deviceAssembly('iot')
@@ -87,8 +87,14 @@ try {
     // Reopen the durable history after the service comes back.
     await page.goto(url + '/console/batches')
     await button(page, '查看群控记录').click()
+    const progress = async status => {
+      await text(page, status).waitFor()
+      await page.locator('main .ant-select').filter({ hasText: ' · ' + status }).waitFor()
+    }
+    await progress('已暂停 · 已达失败阈值')
     await button(page, '查询群控进度').click()
     await button(page, '继续下一批').click()
+    await progress('执行中')
     const next = (await pull(b)).command
     assert.equal(next.operationId, b.operationId)
     await finish(next, 'succeeded')
@@ -97,6 +103,7 @@ try {
     assert.deepEqual(result.summary.counts, { total: 3, waiting: 0, inFlight: 0, succeeded: 1, failed: 1, skipped: 1, unknown: 0, retryable: 1 })
     await button(page, '查询群控进度').click()
     await text(page, '回报已确认').waitFor()
+    await progress('已结束 · 部分执行成功')
     await noOverflow(page)
     await reader.goto(url + '/console/batches')
     await text(reader, '执行失败').waitFor()
@@ -114,9 +121,60 @@ try {
     await finish(retry, 'succeeded')
     assert.deepEqual(await pull(b), {})
     assert.deepEqual(await pull(a), {})
+    // The retry finishes without a manual refresh. The picker must move
+    // with the poll, even if a previous record's read is still in flight.
+    await progress('已结束 · 全部执行成功')
+    let release
+    const held = new Promise(resolve => { release = resolve })
+    const pending = page.waitForRequest('**/api/v1/batches/get')
+    await page.route('**/api/v1/batches/get', async route => {
+      const response = await route.fetch()
+      await held
+      await route.fulfill({ response })
+    }, { times: 1 })
     await button(page, '查询群控进度').click()
-    await page.getByText(/已结束 · 全部执行成功/).first().waitFor()
+    const delayed = await pending
+    await page.getByRole('combobox', { name: '选择群控记录' }).press('Enter')
+    await page.locator('.ant-select-dropdown:visible').getByText(/已结束 · 部分执行成功/).last().click()
+    await progress('已结束 · 部分执行成功')
+    release()
+    await (await delayed.response()).finished()
+    await text(page, '群控号 ' + first.id).waitFor()
+    await page.route('**/api/v1/batches/get', route => route.fulfill({ status: 403, json: { code: 'forbidden' } }), { times: 1 })
+    await button(page, '查询群控进度').click()
+    await text(page, '群控号 ' + first.id).waitFor({ state: 'hidden' })
+    assert.equal(await page.locator('main').getByText(/已结束 · 部分执行成功/).count(), 0)
+    await button(page, '查询群控进度').click()
+    await progress('已结束 · 部分执行成功')
     assert.equal((await read()).items.find(v => v.nodeId === a.nodeId).retriedBy, (await history()).items[0].id)
+    // Original incident: three connected lamps, two waves, no manual refresh.
+    const side = await sensor(page, actor.password, runtime, url, type, '侧灯')
+    lamps.set(side.node.id, side)
+    const all = { name: '全厅', members: [...lamps.keys()].map(id => ({ id, revision: 1, sceneRole: '照明' })) }
+    const proof = await request('nodes/groups/review', { group: all, proof: { password: actor.password } })
+    const room = await request('nodes/groups/save', { group: all, token: proof.token })
+    await page.goto(url + '/console/batches')
+    await choose(page, '目标设备组', room.name + ' · ' + room.id)
+    await button(page, '冻结当前成员').click()
+    await field(page, 'brightness').fill('55')
+    await field(page, '每批台数').fill('2')
+    await button(page, '预检群组动作').click()
+    await commit().click()
+    await apply(page, actor.password)
+    await progress('执行中')
+    const final = (await history()).items[0]
+    const { items } = await request('batches/get', { id: final.id })
+    assert.equal(final.waves, 2)
+    assert.equal(items.length, 3)
+    for (const row of items.sort((x, y) => x.wave - y.wave)) {
+      const { command: delivery } = await eventually(() => pull(row), v => !!v.command, 'missing wave ' + row.wave)
+      assert.equal(delivery.inputs.brightness, 55)
+      await finish(delivery, 'succeeded')
+      await lamps.get(row.nodeId).report('brightness', 55)
+    }
+    await progress('已结束 · 全部执行成功')
+    await text(page, '群控号 ' + final.id).waitFor()
+    assert.equal((await history()).items[0].counts.succeeded, 3)
     await noOverflow(page)
     assert.deepEqual(errors, [])
     console.log(tag, 'batch', first.id, 'targets', a.operationId, b.operationId, 'retry', retry.operationId)

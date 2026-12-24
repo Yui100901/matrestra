@@ -7,6 +7,7 @@ import { useAction } from '../../patterns/useAction'
 import { useRead } from '../../patterns/useRead'
 import { useQuery } from '../../patterns/useQuery'
 import { useDraft } from '../../patterns/useDraft'
+import { NodeLink, useNavigation } from '../../patterns/Navigation'
 import { Details, Review } from '../../patterns/Review'
 import Sensitive from '../../patterns/Sensitive'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
@@ -144,20 +145,26 @@ function ConsoleView({ client, item, rights }: Target) {
 export default function Actions({ client }: Context) {
   const caps = useRead(client, 'capabilities')
   const list = useRead(client, 'actionNodes')
-  const [id, select] = useState('')
+  const { node: id, selectNode } = useNavigation()
   const error = list.error || caps.error
-  const item = id ? list.data?.find(v => v.node.id === id) : list.data?.[0]
+  const item = list.data?.find(v => v.node.id === id)
+  const canObserve = item && caps.data?.objects.some(v => v.id === id && (v.module === 'telemetry' || v.module === 'notices'))
   const rights = caps.data?.objects.find(v => v.module === 'actions' && v.id === item?.node.id)?.actions
   const reload = () => void Promise.all([caps.reload(), list.reload()])
   return <div className={s.stack}>
     <PageHeader title="设备动作" description="预检固定版本的单台动作，按操作号跟踪送达、回执与状态确认。"
       actions={<Button icon={<ReloadOutlined />} onClick={reload}>刷新连接状态</Button>} />
     {error ? <ErrorLine error={error} retry={reload} /> : !caps.data || !list.data ? <LoadState state="loading" /> :
-      !list.data.length ? <LoadState state="empty" /> : <>
+      !list.data.length && !id ? <LoadState state="empty" /> : <>
         <Panel>
-          <label className={s.field}>控制节点<Select aria-label="控制节点" showSearch={{ optionFilterProp: 'label' }}
-            value={item?.node.id} onChange={select} options={list.data.map(v => ({ value: v.node.id,
-              label: v.node.name + ' · v' + v.node.version + ' · ' + v.node.id }))} /></label>
+          <div className={s.stack}>
+            <label className={s.field}>控制节点<Select aria-label="控制节点" showSearch={{ optionFilterProp: 'label' }}
+              value={item?.node.id} placeholder="请选择要控制的节点" onChange={selectNode}
+              options={list.data.map(v => ({ value: v.node.id,
+                label: v.node.name + ' · v' + v.node.version + ' · ' + v.node.id }))} /></label>
+            {id && (!item || !rights) && <Alert type="warning" showIcon title="原节点不可用或无操作记录查看权限，请重新选择" />}
+            {canObserve && <div className={s.actions}><NodeLink to="telemetry" node={id} label="查看此设备的状态" /></div>}
+          </div>
         </Panel>
         {item && rights && <ConsoleView key={item.node.id + ':' + item.node.revision} client={client} item={item} rights={rights} />}
       </>}

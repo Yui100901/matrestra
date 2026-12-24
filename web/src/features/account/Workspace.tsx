@@ -4,7 +4,9 @@ import { AuditOutlined, KeyOutlined, SearchOutlined, SolutionOutlined, Apartment
 import type { Account } from '../../api/generated'
 import { Client, reason } from '../../api/client'
 import { features } from '@features'
+import type { Entry } from '../packages/core'
 import { Shell } from '../../patterns/Shell'
+import { NavigationContext, nodeHref } from '../../patterns/Navigation'
 import { LoadState } from '../../ui'
 import Security from './Security'
 import s from './account.module.css'
@@ -17,7 +19,7 @@ const Grants = lazy(() => import('../authorization/Grants'))
 const Effective = lazy(() => import('../authorization/Effective'))
 const Audit = lazy(() => import('../authorization/Audit'))
 const Capabilities = lazy(() => import('../authorization/Capabilities'))
-const pages = [
+const pages: (Entry & { href: string })[] = [
   { id: 'security', label: '个人安全', icon: <SafetyOutlined />, permission: '', Page: Security },
   { id: 'members', label: '成员管理', icon: <TeamOutlined />, permission: 'iam.members', Page: Members },
   { id: 'capabilities', label: '我的权限', icon: <SolutionOutlined />, permission: '', Page: Capabilities },
@@ -42,21 +44,38 @@ export default function Workspace(props: Context) {
   const links = pages.filter(p => (Array.isArray(p.permission) ? p.permission.some(visible) : visible(p.permission))
     && (p.id !== 'effective' || account.permissions.includes('iam.members'))
     && (!account.mustChange || p.id === 'security'))
-  const [path, setPath] = useState(location.pathname)
+  const [route, setRoute] = useState(() => location.pathname + location.search)
+  const [path = '', query] = route.split('?')
   const [transition, setTransition] = useState(false)
   const [error, setError] = useState('')
   const direct = account.mustChange ? undefined : features.find(entry => entry.standalone && path === '/console/' + entry.id)
   const page = account.mustChange || ['/', '/console', '/console/'].includes(path)
     ? pages[0] : links.find(item => item.href === path)
+  const node = page?.nodeTarget ? new URLSearchParams(query).get('node') ?? '' : ''
+  const destinations = links.map(p => p.nodeTarget ? { ...p, href: nodeHref(p.href, node) } : p)
+
+  function navigate(href: string) {
+    if (href === route || !mayLeave()) return
+    history.pushState(null, '', href)
+    setRoute(href)
+    window.scrollTo(0, 0)
+  }
+
+  function selectNode(id: string) {
+    if (!page || id === node || !mayLeave()) return
+    const href = nodeHref(page.href, id)
+    history.replaceState(history.state, '', href)
+    setRoute(href)
+  }
 
   useEffect(() => {
     const back = () => {
-      if (mayLeave()) setPath(location.pathname)
-      else history.pushState(null, '', path)
+      if (mayLeave()) setRoute(location.pathname + location.search)
+      else history.pushState(null, '', route)
     }
     window.addEventListener('popstate', back)
     return () => window.removeEventListener('popstate', back)
-  }, [path])
+  }, [route])
   useEffect(() => {
     document.title = (direct?.label ?? page?.label ?? '无访问权限') + ' · Matrestra'
   }, [page, direct])
@@ -89,12 +108,7 @@ export default function Workspace(props: Context) {
     <direct.Page key={direct.id + '-' + account.revision + '-' + props.generation} {...props} />
   </Suspense>
 
-  return <Shell links={links} active={page?.id ?? ''} navigate={href => {
-    if (href !== path && !mayLeave()) return
-    if (href !== path) history.pushState(null, '', href)
-    setPath(href)
-    window.scrollTo(0, 0)
-  }} context={account.spaces.length > 1
+  return <Shell links={destinations} active={page?.id ?? ''} navigate={navigate} context={account.spaces.length > 1
     ? <Select aria-label="切换空间" value={account.space.id} className={s.spaceSelect}
       options={account.spaces.map(space => ({ value: space.id, label: space.name + ' · ' + space.slug }))}
       onChange={value => void leave(value)} />
@@ -103,8 +117,10 @@ export default function Workspace(props: Context) {
       <span className={s.username}>{account.member.displayName}</span>
       <Button icon={<LogoutOutlined aria-hidden="true" />} onClick={() => void leave()}>退出</Button>
     </>} footer={account.space.slug}>
-    <Suspense fallback={<LoadState state="loading" />}>
-      {page ? <page.Page key={['roles', 'grants'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation} {...props} /> : <LoadState state="forbidden" />}
-    </Suspense>
+    <NavigationContext.Provider value={{ links, navigate, node, selectNode }}>
+      <Suspense fallback={<LoadState state="loading" />}>
+        {page ? <page.Page key={['roles', 'grants'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation} {...props} /> : <LoadState state="forbidden" />}
+      </Suspense>
+    </NavigationContext.Provider>
   </Shell>
 }

@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Alert, Button, Select } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
-import type { Batch } from '../../api/generated'
+import type { Batch, BatchSummary } from '../../api/generated'
 import { type Client, reason } from '../../api/client'
 import { useAction } from '../../patterns/useAction'
 import { useQuery } from '../../patterns/useQuery'
@@ -15,7 +15,27 @@ import Results, { phase } from './Results'
 import s from '../../patterns/Fields.module.css'
 
 type RunProps = { client: Client; owner: string; id: string; saved: (v: Batch) => void }
-function LiveRun({ client, owner, id, saved }: RunProps) {
+type Update = (id: string, summary?: BatchSummary) => void
+
+// Limit the cache to this authorized page. Replacing the list, changing
+// pages and leaving the record view all discard the cached summaries.
+function Records({ items, select, ...props }: RunProps & { items: BatchSummary[]; select: (id: string) => void }) {
+  const [updates, set] = useState(() => new Map<string, BatchSummary | undefined>())
+  const update: Update = useCallback((id, summary) => {
+    set(old => new Map(old).set(id, summary))
+  }, [])
+  const rows = new Map<string, BatchSummary | undefined>(items.map(v => [v.id, v]))
+  for (const [id, value] of updates) rows.set(id, value)
+  if (!rows.has(props.id)) rows.set(props.id, undefined)
+  const options = Array.from(rows, ([value, v]) => ({ value,
+    label: v ? v.groupName + ' · ' + v.action + ' · ' + time(v.acceptedAt) + ' · ' + phase(v) : value }))
+  return <>
+    <Select aria-label="选择群控记录" value={props.id} options={options} onChange={select} />
+    <LiveRun key={props.id} {...props} update={update} />
+  </>
+}
+
+function LiveRun({ client, owner, id, saved, update }: RunProps & { update: Update }) {
   const [version, refresh] = useState(0)
   const [batch, show] = useState<Batch>()
   const [problem, fail] = useState('')
@@ -33,25 +53,28 @@ function LiveRun({ client, owner, id, saved }: RunProps) {
         const latest = await client.call('batchGet', { id })
         if (!active || client.signal.aborted) return
         show(latest)
+        update(id, latest.summary)
         fail('')
         if (['running', 'draining', 'stopping'].includes(latest.summary.state)) timer = window.setTimeout(read, 2000)
       } catch (err) {
         if (active && !client.signal.aborted) {
+          update(id)
           show(undefined); confirm(undefined); preview(undefined); fail(reason(err))
         }
       }
     }
     void read()
     return () => { active = false; window.clearTimeout(timer) }
-  }, [client, id, version])
+  }, [client, id, version, update])
   if (problem) return <Alert type="error" title={problem} action={<Button onClick={reload}>查询群控进度</Button>} />
   if (!batch) return <LoadState state="loading" />
   const v = batch.summary
   const mine = v.owner === owner
   function control(action: string, revision = v.revision) {
     void run(async () => {
-      const next = await client.call('batchControl', { id, revision, action })
-      show(next)
+      // Only the active read updates both views. A late control response
+      // from a previous selection must never replace a newer snapshot.
+      await client.call('batchControl', { id, revision, action })
       confirm(undefined)
       reload()
     })
@@ -92,9 +115,6 @@ export default function Batches({ client, account }: Context) {
   function accepted(v: Batch) {
     edit(false); jump(0); select(v.summary.id); history.reload()
   }
-  const options = history.data?.items.map(v => ({ value: v.id,
-    label: v.groupName + ' · ' + v.action + ' · ' + time(v.acceptedAt) + ' · ' + phase(v) })) ?? []
-  if (id && !options.some(v => v.value === id)) options.unshift({ value: id, label: id })
   return <div className={s.stack}>
     <PageHeader title="群组控制" description="按冻结的设备清单分批执行，逐台核对投递、结果和状态。"
       actions={canPlan && <Button onClick={() => {
@@ -104,11 +124,10 @@ export default function Batches({ client, account }: Context) {
       <Panel title="群控记录" extra={<Button onClick={history.reload}>刷新记录</Button>}>
         <div className={s.stack}>
           {history.error ? <ErrorLine error={history.error} retry={history.reload} /> : !history.data ?
-            <LoadState state="loading" /> : !options.length ? <LoadState state="empty" /> :
-            <Select aria-label="选择群控记录" value={current} options={options} onChange={select} />}
+            <LoadState state="loading" /> : !current ? <LoadState state="empty" /> :
+            <Records client={client} owner={canRun ? account.member.id : ''} id={current} saved={accepted}
+              items={history.data.items} select={select} />}
           <Pager before={before} next={history.data?.next ?? 0} jump={n => { jump(n); select('') }} />
-          {current && !history.error && <LiveRun key={current} client={client} owner={canRun ? account.member.id : ''}
-            id={current} saved={accepted} />}
         </div>
       </Panel>}
   </div>
