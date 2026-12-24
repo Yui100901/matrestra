@@ -14,6 +14,7 @@ import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { capabilities, has, kinds } from './labels'
 import { Contract, Series } from './Schema'
+import Onboarding from './Onboarding'
 import s from '../../patterns/Fields.module.css'
 
 const blank: NodeChange = { action: 'create', id: '', revision: 0, name: '', typeId: '', version: 0, endpoints: [] }
@@ -41,8 +42,8 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
   const canCreate = has(account, 'nodes.create')
   const list = useRead(client, 'nodeList', canRead)
   const types = useRead(client, 'nodeTypes', has(account, 'nodes.types'))
-  const access = useRead(client, 'capabilities', has(account, 'nodes.manage'))
   const { node, navigate, memory } = useNavigation()
+  const access = useRead(client, 'capabilities', canRead && !!node)
   const [keyword, search] = useState(memory.filters?.keyword ?? '')
   useListPosition(memory, !!list.data, node ? undefined : { keyword })
   const selected = node && list.data?.find(n => n.id === node)
@@ -130,6 +131,8 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
       </Panel>}
       {detail && <Panel title={detail.name}>
         <div className={s.stack}>
+          <Onboarding key={detail.id} client={client} account={account} node={detail} caps={access.data}
+            properties={detail.schema.properties.length} refresh={() => { void access.reload(); void list.reload() }} />
           <NodeProfile detail={detail} />
           {Extension && <Extension key={detail.id + ':' + detail.revision} {...context} node={detail} />}
           {manage && <div className={s.actions}>

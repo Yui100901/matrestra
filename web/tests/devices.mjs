@@ -29,6 +29,9 @@ try {
       await button(page, '接入详情').click()
     }
     assert.equal(await button(viewer, '签发注册码').count(), 0)
+    await text(editor, '待签发注册码').waitFor()
+    await text(viewer, '待登记，请联系具备签发权限的成员').waitFor()
+    await text(editor, '安装包未提供属性观测').waitFor()
     await viewer.goBack()
     await field(viewer, '搜索设备').fill('温控')
     await choose(viewer, '身份状态', '未登记')
@@ -54,6 +57,7 @@ try {
     const secret = await receipt.innerText()
     assert.ok(secret.length >= 50, 'expected one-time credential')
     await button(editor, '已保存并关闭').click()
+    await text(editor, '等待设备使用注册码证明身份').waitFor()
     await receipt.waitFor({ state: 'detached' })
     await text(editor, '待设备证明').waitFor()
     const after = await api(viewer, url, 'devices')

@@ -21,9 +21,11 @@ try {
     await checkDeviceModules(admin, url, tag, 'actions')
     const operator = await member(admin, controller, url, 'controller', '设备控制员')
     const viewer = await member(admin, reader, url, 'reader', '核对只读')
-    await assign(admin, url, operator.id, '现场控制', [...registrarPoints, 'catalog.read', 'telemetry.read', 'actions.read', 'actions.run', 'actions.high', 'actions.reconcile'])
+    await assign(admin, url, operator.id, '现场控制', [...registrarPoints, 'catalog.read', 'identity.offline', 'telemetry.read', 'actions.read', 'actions.run', 'actions.high', 'actions.reconcile'])
     const fullView = await assign(admin, url, viewer.id, '动作记录', ['actions.read'])
-    const schema = { ...sensorSchema, actions: [
+    const schema = { ...sensorSchema,
+      properties: sensorSchema.properties.map(p => p.key === 'humidity' ? { ...p, freshSeconds: 3 } : p),
+      actions: [
       { key: 'dim', confirm: 'brightness', risk: 'normal', access: 'free', outputs: [],
         inputs: [{ key: 'brightness', required: true, type: 'integer', minimum: 0, maximum: 100, unit: '%' }] },
       { key: 'reset', risk: 'high', access: 'free', inputs: [], outputs: [] },
@@ -175,6 +177,27 @@ try {
       if (route === 'telemetry') await text(controller, left.node.name + ' · ' + left.node.id).waitFor()
       if (route === 'actions') await checkLeft()
     }
+    await controller.goto(url + '/console/nodes?node=' + left.node.id)
+    const steps = controller.getByRole('region', { name: '接入进度' })
+    await text(steps, '已登记 · 版本 1').waitFor()
+    await text(steps, '已核验并准入').waitFor()
+    await text(steps, '已联网 · HTTPS').waitFor()
+    await text(steps, '尚未收到首条属性回报').waitFor()
+    await left.report('humidity', 42)
+    await button(steps, '更新进度').click()
+    await text(steps, '已有可信读数 · 1 项').waitFor()
+    await text(steps, '读数已过期或质量不达标').waitFor()
+    await left.report('brightness', 55)
+    await steps.getByRole('link', { name: '核对接入' }).click()
+    await text(steps, '已有可信读数 · 1 项').waitFor()
+    await button(controller, '强制下线').click()
+    await apply(controller, operator.password)
+    await text(steps, '已断开，请重新连接').waitFor()
+    await text(steps, '已核验并准入').waitFor()
+    await assign(admin, url, viewer.id, '只看接入', ['identity.read'])
+    await reader.goto(url + '/console/devices?node=' + left.node.id)
+    await text(reader, '无属性读取权限').waitFor()
+    assert.equal(await reader.getByRole('link', { name: '查看读数' }).count(), 0)
     assert.deepEqual(errors, [])
     console.log(tag, 'confirmed', current.id, 'unknown', lost.operationId)
     console.log('Device action preflight, brightness confirmation, HTTPS delivery, read-only view, high-risk proof, timeout and manual reconciliation passed')

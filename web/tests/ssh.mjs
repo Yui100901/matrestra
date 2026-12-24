@@ -44,6 +44,7 @@ try {
       const open = async page => {
         await page.goto(url + '/console/nodes')
         await button(page, '节点详情').click()
+        await text(page, '此类节点可作为静态资源使用，无需完成联网接入。').waitFor()
         const [detail] = await Promise.all([
           page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/ssh/detail'),
           button(page, '查看 SSH 接入').click(),
