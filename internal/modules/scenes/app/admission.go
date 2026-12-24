@@ -23,6 +23,9 @@ type bound struct {
 }
 
 func (s *Service) resolve(ctx context.Context, tx *sql.Tx, space string, ref api.OperationRef) (bound, error) {
+	if v := selected(ctx, tx, ref); v != nil && v.space == space && v.resolved.Op.View.Source == "APP" && v.resolved.Op.View.Ref == ref {
+		return v.resolved, nil
+	}
 	o, err := loadOperation(ctx, tx, space, ref)
 	if err != nil {
 		return bound{}, err
