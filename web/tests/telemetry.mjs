@@ -172,17 +172,30 @@ try {
     assert.equal(await cursor.inputValue(), await cursor.getAttribute('max'))
     assert.equal(await button(operator, '跟随最新采样').count(), 0)
     await noOverflow(operator)
-    await api(admin, url, 'iam/bindings/revoke', { id: grant.id, revision: grant.revision })
-    const [revoked] = await Promise.all([
-      operator.waitForResponse('**/api/v1/telemetry/compare'),
-      button(operator, '刷新对比').click(),
-    ])
-    assert.equal(revoked.status(), 403)
-    await operator.getByText(/请检查所选设备的历史权限/).waitFor()
-    assert.equal(await text(operator, '最大差值 0 个百分点').count(), 0)
-    assert.equal(await operator.getByRole('combobox', { name: '对比设备' }).count(), 0)
+    // Exercise a direct 403 before the separate /me recheck remounts the
+    // workspace. Delay only that account read, letting both requests reach
+    // the real server, then also verify the live loss of the entire page.
+    const account = Promise.withResolvers()
+    const pause = async route => { await account.promise; await route.continue() }
+    await operator.route('**/api/v1/me', pause)
+    try {
+      await api(admin, url, 'iam/bindings/revoke', { id: grant.id, revision: grant.revision })
+      const [revoked] = await Promise.all([
+        operator.waitForResponse('**/api/v1/telemetry/compare'),
+        button(operator, '刷新对比').click(),
+      ])
+      assert.equal(revoked.status(), 403)
+      await operator.getByText(/请检查所选设备的历史权限/).waitFor()
+      assert.equal(await text(operator, '最大差值 0 个百分点').count(), 0)
+      assert.equal(await operator.getByRole('combobox', { name: '对比设备' }).count(), 0)
+      assert.equal(await operator.locator('main').getByText(/东会议室/).count(), 0)
+      assert.equal(await operator.getByRole('img', { name: '同单位采样趋势' }).count(), 0)
+    } finally {
+      account.resolve()
+    }
+    await text(operator, '没有访问权限').waitFor()
+    await operator.unroute('**/api/v1/me', pause)
     assert.equal(await operator.locator('main').getByText(/东会议室/).count(), 0)
-    assert.equal(await operator.getByRole('img', { name: '同单位采样趋势' }).count(), 0)
     assert.deepEqual(errors, [])
     console.log(tag, 'event', notice.eventId, 'notice', notice.id)
     console.log('Sensor HTTPS, actual 35 and target 60, event-only role, expiry, threshold, retry, inbox, confirmation and 320px passed')
