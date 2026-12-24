@@ -12,6 +12,7 @@
     "build": "npm run check && vite build",
     "build:inventory": "vite build --mode directory && vite build --mode inventory",
     "build:resources": "vite build --mode resources",
+    "build:projects": "vite build --mode projects",
     "build:complete": "vite build --mode complete",
     "build:license": "vite build --mode license",
     "build:lab": "vite build --mode lab-core && vite build --mode lab-full",
@@ -19,7 +20,7 @@
     "test:license-center": "node tests/license-center.mjs",
     "test:license-client": "node tests/license-client.mjs",
     "test:device-policy": "node tests/device-policy.mjs",
-    "test": "node tests/assemblies.mjs && npm run test:device-policy && npm run test:license-client && node tests/console.mjs && node tests/accounts.mjs && node tests/authorization.mjs && node tests/vault.mjs && node tests/inventory.mjs && node tests/devices.mjs && node tests/products.mjs && node tests/licenses.mjs && node tests/seats.mjs && npm run test:license-center && npm run test:license-layout && node tests/live-lab.mjs && node tests/layout.mjs"
+    "test": "node tests/assemblies.mjs && node tests/projects.mjs && npm run test:device-policy && npm run test:license-client && node tests/console.mjs && node tests/accounts.mjs && node tests/authorization.mjs && node tests/vault.mjs && node tests/inventory.mjs && node tests/devices.mjs && node tests/products.mjs && node tests/licenses.mjs && node tests/seats.mjs && npm run test:license-center && npm run test:license-layout && node tests/live-lab.mjs && node tests/layout.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "6.3.4",
