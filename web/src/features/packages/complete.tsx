@@ -3,6 +3,7 @@ import { vault } from './resources'
 import { projects } from './projects'
 import { withSSH } from './ssh'
 import { services } from './services'
+import { engine } from './engine'
 import type { Entry } from './core'
 
-export const features: Entry[] = withSSH([...commercial, ...services, ...projects, ...vault])
+export const features: Entry[] = withSSH([...commercial, ...engine, ...services, ...projects, ...vault])

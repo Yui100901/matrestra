@@ -1,0 +1,96 @@
+import { Button, Checkbox, Input, Select } from 'antd'
+import type { GraphInput, GraphNode, GraphPort, GraphValue, StepSpec } from '../../api/generated'
+import { Series } from '../../patterns/Series'
+import { channels, named, specFor, valid } from './model'
+import s from '../../patterns/Fields.module.css'
+import c from './Editor.module.css'
+
+const kinds: Record<string, string> = { text: '文本', number: '数值', boolean: '布尔', select: '选项', credential: '凭据引用' }
+export const identifier = /^[a-zA-Z_][a-zA-Z0-9_-]{0,63}$/
+const port = (): GraphPort => ({ name: '', label: '', kind: 'text', required: false })
+const first = (p: GraphPort) => p.kind === 'boolean' ? 'false' : p.kind === 'select' ? p.options?.[0] ?? '' : ''
+const explain = (v?: string | null) => v == null ? '未填写' : v === '' ? '空字符串' : v
+
+function Value({ port: p, label, value, set }: { port: GraphPort; label: string; value: string; set: (value: string) => void }) {
+  const options = p.kind === 'boolean' ? ['true', 'false'] : p.kind === 'select' ? p.options ?? [] : null
+  return <div className={s.field}>
+    {options ? <Select aria-label={label} options={options.map(value => ({ value, label: value }))} value={value || undefined} onChange={set} /> :
+      <Input aria-label={label} autoComplete="off" value={value} maxLength={1024} onChange={e => set(e.target.value)}
+        placeholder={p.kind === 'credential' ? '引用标识@版本' : p.kind === 'number' ? '例如 0' : '空字符串'} />}
+    {p.kind === 'credential' && <span className={s.muted}>仅使用受控引用标识和版本，请勿输入秘密。</span>}
+    {!valid(p, value) && <span className={c.issue}>请检查{kinds[p.kind]}的取值、长度与必填要求。</span>}
+  </div>
+}
+
+export function Ports({ label, ports, set, entry }: {
+  label: string; ports: GraphPort[]; set: (values: GraphPort[]) => void; entry?: boolean
+}) {
+  return <Series label={label} items={ports} limit={32} template={port} change={set}>
+    {(p, change, i) => <>
+      <label className={s.field}>标识<Input aria-label={label + i + '标识'} maxLength={64} value={p.name} onChange={e => change({ ...p, name: e.target.value })} /></label>
+      {(!identifier.test(p.name) || ports.some((q, j) => i !== j + 1 && p.name === q.name)) && <span className={c.issue}>请输入唯一的英文标识，首字符使用字母或下划线。</span>}
+      <label className={s.field}>显示名<Input aria-label={label + i + '显示名'} maxLength={100} value={p.label} onChange={e => change({ ...p, label: e.target.value })} /></label>
+      <label className={s.field}>类型<Select aria-label={label + i + '类型'} options={named(kinds)} value={p.kind}
+        onChange={kind => change({ ...p, kind, options: undefined, default: undefined })} /></label>
+      {p.kind === 'select' && <label className={s.field}>备选项（按回车添加）<Select aria-label={label + i + '备选项'} mode="tags" maxCount={32} value={p.options ?? []} onChange={options => change({ ...p, options })} /></label>}
+      <Checkbox checked={p.required} onChange={e => change({ ...p, required: e.target.checked })}>必填</Checkbox>
+      {entry && <>
+        <Checkbox checked={p.default != null} onChange={e => change({ ...p, default: e.target.checked ? first(p) : undefined })}>设置默认值</Checkbox>
+        {p.default != null && <Value port={p} label={label + i + '默认值'} value={p.default} set={v => change({ ...p, default: v })} />}
+        <label className={s.field}>可覆盖来源<Select aria-label={label + i + '覆盖来源'} mode="multiple" options={named(channels)}
+          placeholder="沿用入口允许来源" value={p.overrides ?? []} onChange={overrides => change({ ...p, overrides })} /></label>
+      </>}
+    </>}
+  </Series>
+}
+
+export function Bindings({ n, ports, nodes, catalog, update }: {
+  n: GraphNode; ports: GraphPort[]; nodes: GraphNode[]; catalog: StepSpec[]; update: (inputs: GraphInput[]) => void
+}) {
+  const inputs = n.inputs ?? []
+  return <>
+    {ports.map((p, i) => {
+      const binding = inputs.find(v => v.name === p.name)
+      const set = (v?: GraphInput) => update([...inputs.filter(x => x.name !== p.name), ...(v ? [v] : [])])
+      const references = nodes.filter(v => v.id !== n.id).flatMap(v => {
+        const produced = v.type === 'engine.start' ? v.parameters : specFor(v, catalog)?.outputs
+        return (produced ?? []).filter(q => q.kind === p.kind && (q.kind !== 'select' || JSON.stringify(p.options) === JSON.stringify(q.options)))
+          .map(q => ({ value: v.id + '.' + q.name, label: v.id + ' → ' + q.name, from: v.id, port: q.name }))
+      })
+      const mode = binding ? binding.value != null ? 'literal' : binding.from + '.' + binding.port : 'absent'
+      return <div className={s.field} key={i}>
+        <span>{p.label || p.name} · {kinds[p.kind]}{p.required && ' · 必填'}</span>
+        <Select aria-label={'绑定 ' + p.name} value={mode} options={[
+          { value: 'absent', label: p.default == null ? '未填写' : '默认 · ' + explain(p.default) },
+          { value: 'literal', label: '固定值' }, ...references,
+        ]} onChange={key => {
+          if (key === 'absent') set()
+          else if (key === 'literal') set({ name: p.name, value: first(p) })
+          else { const ref = references.find(v => v.value === key); if (ref) set({ name: p.name, from: ref.from, port: ref.port }) }
+        }} />
+        {binding?.value != null && <Value port={p} label={'固定值 ' + p.name} value={binding.value} set={value => set({ name: p.name, value })} />}
+      </div>
+    })}
+    {inputs.map((v, i) => !ports.some(p => p.name === v.name) && <div className={s.row} key={i}>
+      <span>已失效的输入 · {v.name}</span><Button onClick={() => update(inputs.filter((_, j) => j !== i))}>移除绑定</Button>
+    </div>)}
+  </>
+}
+
+export function Parameters({ ports, source, inputs, set }: {
+  ports: GraphPort[]; source: string; inputs: GraphValue[]; set: (v: GraphValue[]) => void
+}) {
+  return <>{ports.map(p => {
+    const value = inputs.find(v => v.name === p.name)
+    const change = (v?: string) => set([...inputs.filter(i => i.name !== p.name), ...(v != null ? [{ name: p.name, value: v }] : [])])
+    const allowed = !p.overrides?.length || p.overrides.includes(source)
+    return <div key={p.name} className={s.note}>
+      <div className={s.field}>
+        <strong>{p.label || p.name} · {kinds[p.kind]} · {p.required ? '必填' : '可选'}</strong>
+        <span>默认值　{explain(p.default)}</span>
+        {allowed ? <Checkbox checked={!!value} onChange={e => change(e.target.checked ? first(p) : undefined)}>填写 {p.name}</Checkbox> : <span>此来源不可覆盖</span>}
+        {value && allowed && <Value port={p} label={'参数 ' + p.name} value={value.value} set={change} />}
+      </div>
+    </div>
+  })}</>
+}

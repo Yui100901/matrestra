@@ -1,0 +1,146 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import type { KeyboardEvent, PointerEvent } from 'react'
+import { Button } from 'antd'
+import { ApartmentOutlined, BranchesOutlined, CheckOutlined, ClockCircleOutlined, ExclamationCircleOutlined, MinusOutlined, PlusOutlined, PlayCircleOutlined } from '@ant-design/icons'
+import type { GraphDraft, GraphNode, StepSpec } from '../../api/generated'
+import { coord, specFor, title } from './model'
+import s from '../../patterns/Fields.module.css'
+import c from './Editor.module.css'
+
+type View = { x: number; y: number; zoom: number }
+type Drag = { pointer: number; x: number; y: number; view: View; node?: GraphNode }
+const defaultView = { x: 32, y: 48, zoom: 1 }
+const zoomAt = (view: View, x: number, y: number, by: number) => {
+  const zoom = Math.max(0.2, Math.min(2, view.zoom * by))
+  return { x: x - (x - view.x) * zoom / view.zoom, y: y - (y - view.y) * zoom / view.zoom, zoom }
+}
+function icon(type: string) {
+  switch (type) {
+    case 'engine.start': return <PlayCircleOutlined />
+    case 'engine.end': return <CheckOutlined />
+    case 'engine.branch': case 'engine.switch': return <BranchesOutlined />
+    case 'engine.wait': return <ClockCircleOutlined />
+    default: return <ApartmentOutlined />
+  }
+}
+type Props = {
+  draft: GraphDraft; catalog: StepSpec[]; selected?: string; choose?: (id: string) => void
+  update?: (node: GraphNode) => void; invalid?: Set<string>; fitKey?: number
+}
+export default function Canvas({ draft, catalog, selected, choose, update, invalid, fitKey }: Props) {
+  const root = useRef<HTMLDivElement>(null)
+  const drag = useRef<Drag | null>(null)
+  const [view, pan] = useState<View>(defaultView)
+  const [moving, position] = useState<GraphNode>()
+  const marker = useId()
+  const nodes = new Map(draft.nodes.map(n => [n.id, moving?.id === n.id ? moving : n]))
+  function fit() {
+    const el = root.current
+    if (!el || !draft.nodes.length) { pan(defaultView); return }
+    const xs = draft.nodes.map(n => n.x), ys = draft.nodes.map(n => n.y)
+    const left = Math.min(...xs), top = Math.min(...ys)
+    const width = Math.max(...xs) - left + 184, height = Math.max(...ys) - top + 84
+    const zoom = Math.max(.2, Math.min(1, (el.clientWidth - 44) / width, (el.clientHeight - 44) / height))
+    pan({ x: (el.clientWidth - width * zoom) / 2 - left * zoom, y: (el.clientHeight - height * zoom) / 2 - top * zoom, zoom })
+  }
+  useLayoutEffect(fit, [fitKey])
+  useEffect(() => {
+    const el = root.current
+    if (!el) return
+    function wheel(e: WheelEvent) {
+      e.preventDefault()
+      const rect = el!.getBoundingClientRect()
+      const d = e.deltaMode === 1 ? 18 : 1
+      pan(v => e.ctrlKey || e.metaKey ? zoomAt(v, e.clientX - rect.left, e.clientY - rect.top, Math.exp(-e.deltaY * .003)) :
+        { ...v, x: v.x - d * (e.shiftKey ? e.deltaY : e.deltaX), y: v.y - (e.shiftKey ? 0 : d * e.deltaY) })
+    }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => el.removeEventListener('wheel', wheel)
+  }, [])
+  function zoom(by: number) {
+    const el = root.current
+    if (el) pan(v => zoomAt(v, el.clientWidth / 2, el.clientHeight / 2, by))
+  }
+  function down(e: PointerEvent, node?: GraphNode) {
+    if (!e.isPrimary || e.button !== 0) return
+    e.stopPropagation()
+    if (node) choose?.(node.id)
+    e.currentTarget.setPointerCapture(e.pointerId)
+    drag.current = { x: e.clientX, y: e.clientY, view, pointer: e.pointerId, node: update ? node : undefined }
+  }
+  function move(e: PointerEvent, done = false) {
+    const d = drag.current
+    if (!d || d.pointer !== e.pointerId) return
+    const dx = e.clientX - d.x, dy = e.clientY - d.y
+    if (d.node) {
+      const n = { ...d.node, x: coord(d.node.x + dx / d.view.zoom), y: coord(d.node.y + dy / d.view.zoom) }
+      if (!done) position(n)
+      else if (n.x !== d.node.x || n.y !== d.node.y) update?.(n)
+    } else pan({ ...d.view, x: d.view.x + dx, y: d.view.y + dy })
+    if (done) cancel()
+  }
+  function cancel() { drag.current = null; position(undefined) }
+  function keys(e: KeyboardEvent, n?: GraphNode) {
+    if (!e.key.startsWith('Arrow')) return
+    e.stopPropagation()
+    e.preventDefault()
+    const step = e.shiftKey ? 40 : 10
+    const dx = e.key === 'ArrowRight' ? step : e.key === 'ArrowLeft' ? -step : 0
+    const dy = e.key === 'ArrowDown' ? step : e.key === 'ArrowUp' ? -step : 0
+    if (n && update) { choose?.(n.id); update({ ...n, x: coord(n.x + dx), y: coord(n.y + dy) }) }
+    else pan(v => ({ ...v, x: v.x - dx, y: v.y - dy }))
+  }
+  function reveal(n: GraphNode) {
+    const el = root.current
+    if (!el || drag.current) return
+    const x = n.x * view.zoom + view.x, y = n.y * view.zoom + view.y
+    if (x < 8 || x + 184 * view.zoom > el.clientWidth - 8 || y < 8 || y + 84 * view.zoom > el.clientHeight - 8) {
+      pan({ ...view, x: el.clientWidth / 2 - (n.x + 92) * view.zoom, y: el.clientHeight / 2 - (n.y + 42) * view.zoom })
+    }
+  }
+  useLayoutEffect(() => {
+    const n = selected && nodes.get(selected)
+    if (n) reveal(n)
+  }, [selected])
+  return <div className={c.workspace}>
+    <div className={s.actions}>
+      <Button aria-label="缩小画布" icon={<MinusOutlined />} disabled={view.zoom <= .2} onClick={() => zoom(1 / 1.2)} />
+      <span className={c.ratio}>{Math.round(view.zoom * 100)}%</span>
+      <Button aria-label="放大画布" icon={<PlusOutlined />} disabled={view.zoom >= 2} onClick={() => zoom(1.2)} />
+      <Button onClick={fit}>适应画布</Button>
+      <span className={s.muted}>{nodes.size} 个节点 · {draft.edges.length} 条连线</span>
+    </div>
+    <div ref={root} tabIndex={0} role="region" aria-label="执行图画布" className={c.surface}
+      style={{ backgroundSize: 20 * view.zoom + 'px ' + 20 * view.zoom + 'px', backgroundPosition: view.x + 'px ' + view.y + 'px' }}
+      onPointerDown={e => down(e)} onPointerMove={e => move(e)} onPointerUp={e => move(e, true)} onPointerCancel={cancel} onKeyDown={e => keys(e)}>
+      {!nodes.size && <div className={c.placeholder}><strong>从开始节点出发</strong>选择步骤并添加到画布，或先预览一个模板。</div>}
+      <div className={c.layer} style={{ transform: 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.zoom + ')' }}>
+        <svg className={c.wires} aria-hidden="true">
+          <defs><marker id={marker} markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="currentColor" /></marker></defs>
+          {draft.edges.map((edge, i) => {
+            const a = nodes.get(edge.from), b = nodes.get(edge.to)
+            if (!a || !b) return null
+            const x = a.x + 189, y = a.y + 42, u = b.x - 6, v = b.y + 42
+            const t = Math.max(30, Math.abs(u - x) / 2)
+            const close = Math.abs(u - x) < 22 && Math.abs(y - v) > 14
+            const path = close ? 'M' + x + ' ' + y + ' L' + u + ' ' + v : u >= x ? 'M' + x + ' ' + y + ' C' + (x + t) + ' ' + y + ' ' + (u - t) + ' ' + v + ' ' + u + ' ' + v :
+              'M' + x + ' ' + y + ' h24 V' + (Math.max(y, v) + 72) + ' H' + (u - 26) + ' V' + v + ' H' + u
+            return <g key={i}><path d={path} stroke={edge.from === selected ? 'var(--accent)' : 'currentColor'} strokeWidth="1.7" fill="none" markerEnd={'url(#' + marker + ')'} />
+              {edge.when && <text x={(x + u) / 2} y={close || u >= x ? (y + v) / 2 - 8 : Math.max(y, v) + 65} textAnchor="middle">{edge.when}</text>}
+            </g>
+          })}
+        </svg>
+        {Array.from(nodes.values()).map(n => {
+          const error = invalid?.has(n.id) || !specFor(n, catalog)
+          return <button type="button" className={c.node} key={n.id} style={{ left: n.x, top: n.y }}
+            aria-label={'节点 ' + n.id} aria-pressed={n.id === selected} data-kind={n.type} data-error={!!error}
+            onPointerDown={e => down(e, n)} onClick={() => choose?.(n.id)} onFocus={() => reveal(n)} onKeyDown={e => keys(e, n)}>
+            <span className={c.icon}>{error ? <ExclamationCircleOutlined /> : icon(n.type)}</span>
+            <strong>{title(n, catalog)}</strong><small>{n.id} · v{n.version}{n.type === 'engine.start' && !n.sources?.length ? ' · 暂停' : ''}</small>
+          </button>
+        })}
+      </div>
+    </div>
+    <div className={s.muted}>滚轮或拖动空白处平移，Ctrl + 滚轮缩放。{update && '选中节点可拖动或用方向键移动，按住 Shift 加快。'}</div>
+  </div>
+}
