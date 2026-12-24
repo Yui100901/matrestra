@@ -40,6 +40,15 @@ def check_access(executable, root, package):
             api("nodes", status=404)
         else:
             api("nodes", status=403)
+        api("telemetry/nodes", status=403 if "telemetry" in state else 404)
+        if package == "sensors":
+            for name in ("catalog", "nodes", "identity", "https", "telemetry"):
+                plan = api("modules/" + name + "/preview", {"enable": True})
+                api("modules/apply", {"token": plan["token"]})
+            api("telemetry/read", {"id": "missing"}, status=403)
+            api("licenses/search", {}, status=404)
+            api("engine", status=404)
+            return None
         api("products", status=403 if "products" in state else 404)
         api("licenses/search", {"productId": "outside", "limit": 10}, status=403 if "licenses" in state else 404)
         api("engine", status=403 if "engine" in state else 404)

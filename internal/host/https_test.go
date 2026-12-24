@@ -1,4 +1,4 @@
-//go:build resources || license || complete
+//go:build sensors || resources || license || complete
 
 package host
 
