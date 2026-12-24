@@ -51,7 +51,7 @@ func newTransfers(t *testing.T, stage string, extra ...string) *transferLab {
 		return send(nil)
 	}
 	s.Transfer = lab.remote
-	c := api.DeployConfig{ProjectID: h.set.ProjectID, Name: "服务", Service: "app", Machine: api.ProjectUse{ProjectID: h.set.ProjectID, Target: "remote", Purpose: "AUTOMATE", Field: "summary"}}
+	c := api.DeployConfig{ProjectID: h.set.ProjectID, Name: "服务", Service: "app", Machine: api.ProjectUse{ProjectID: h.set.ProjectID, Environment: "prod", Reference: "host", Target: "remote", Purpose: "AUTOMATE", Field: "summary"}}
 	ticket, err := s.ReviewTarget(h.actor, api.TargetReview{Config: c, Proof: operatorProof()})
 	if err != nil {
 		t.Fatal(err)
