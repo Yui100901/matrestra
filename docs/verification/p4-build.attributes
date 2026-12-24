@@ -1,0 +1,46 @@
+# Only for reconstructing the Go inputs of P4 receipts 2278d59 and a9b6288.
+# Pass as core.attributesFile when checking out a disposable worktree.
+# Normal checkouts and the migration ledger keep their existing settings.
+*.go text eol=crlf
+go.mod text eol=lf
+go.sum text eol=lf
+internal/**/*.sql text eol=crlf
+internal/**/*.json text eol=crlf
+internal/**/*.py text eol=lf
+
+api/*.go text eol=lf
+api/graph_runs.go text eol=crlf
+api/projects.go text eol=crlf
+internal/host/*.go text eol=lf
+internal/host/delivery_build_test.go text eol=crlf
+internal/host/delivery_deploy_test.go text eol=crlf
+internal/host/host_ops_test.go text eol=crlf
+internal/host/pilot_team_test.go text eol=crlf
+internal/host/ssh_helper_test.go text eol=crlf
+
+internal/modules/delivery/** text eol=lf
+internal/modules/engine/** text eol=lf
+internal/modules/engine/migrations/001_graphs.sql text eol=crlf
+internal/modules/engine/migrations/002_runs.sql text eol=crlf
+internal/modules/engine/page.json text eol=crlf
+internal/modules/iam/app/confirmations.go text eol=lf
+internal/modules/iam/app/objects.go text eol=lf
+internal/modules/iam/app/streams.go text eol=lf
+internal/modules/logs/** text eol=lf
+internal/modules/ops/** text eol=lf
+internal/modules/projects/app/read.go text eol=lf
+internal/modules/services/** text eol=lf
+internal/modules/services/*.json text eol=crlf
+internal/modules/ssh/** text eol=lf
+internal/modules/ssh/app/monitor.go text eol=crlf
+internal/modules/vault/app/network.go text eol=lf
+
+internal/platform/access/*.go text eol=lf
+internal/platform/calendar/*.go text eol=lf
+internal/platform/hostpolicy/*.go text eol=lf
+internal/platform/remote/*.go text eol=lf
+internal/platform/sanitize/*.go text eol=lf
+internal/platform/work/availability.go text eol=lf
+internal/platform/work/guard.go text eol=lf
+internal/platform/work/worker*.go text eol=lf
+tools/assembly/main.go text eol=lf

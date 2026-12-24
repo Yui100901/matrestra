@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createHmac } from 'node:crypto'
-import { launch, withHost } from './runtime.mjs'
+import { launch, recordBuild, withHost } from './runtime.mjs'
 import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, secret, text } from './live.mjs'
 
 import { areas, emptyInventory, jobDraft } from '../src/features/delivery/job.ts'
@@ -137,7 +137,8 @@ try {
   const b = repo('shared')
   const gitSources = { app: a.source, shared: b.source }
   for (const tag of ['delivery', 'complete']) {
-    await withHost('dist-' + tag, async (url, code) => {
+    await withHost('dist-' + tag, async (url, code, runtime) => {
+      recordBuild(tag, runtime)
       const admin = await browser.newPage()
       const page = await browser.newPage({ viewport: { width: 320, height: 840 } })
       const view = await browser.newPage()

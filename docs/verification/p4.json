@@ -1,0 +1,1466 @@
+[
+  {
+    "case": "U3",
+    "issues": "9,29",
+    "commit": "a9b6288883764fc81c72f155c2c11b69905ab96f",
+    "build": {
+      "engine-windows-amd64": "5b7d8f223467c097dc51c86674f0fa04ee09ce153f1a78464ae3bfb1ca13e6cc",
+      "dist-engine": "76ddc855af25b6a0bb4253b4b5ddd4b53a043fdc3e45ae601b05740e6b01cd2d"
+    },
+    "environment": "Windows 10 x64 19045，Go 1.27.5，Node.js 24.13.0，npm 11.6.2，Chrome 159.0.8154.59",
+    "configuration": "engine 主程序及同名网页。CGO_ENABLED=0，-trimpath，随机回环地址，独立 SQLite 和浏览器会话。",
+    "compiled": [
+      "platform",
+      "iam",
+      "engine"
+    ],
+    "enabled": [
+      "platform",
+      "iam",
+      "engine"
+    ],
+    "role": "管理员、仅有执行图授权的设计员",
+    "inputs": "画布选中节点并编辑属性，交换路由访问顺序",
+    "steps": [
+      "从空目录新建，编辑名称后取消离开，取消模板、连续追加并撤销",
+      "用键盘和拖动移动节点、修改入口，核对画布滚动、保存、切走再返回和深链刷新",
+      "发布并手动运行两次，试算、发布、启停定时规则。另从深链模拟加载失败后刷新恢复",
+      "100%、125%、150% 原生缩放，窗口宽 390、568、1280、1440、1920，各检查属性和预检，100% 另测 320。每档再验证 320 CSS 像素下缩放操作"
+    ],
+    "expected": "缩放与首访样式一致，面板可操作",
+    "actual": "取消离开后保留名称，撤销后仅一份模板，方向键和拖动均移动节点。路由返回及刷新后画布样式与初访一致。默认值与输入 4 分别得到 1 和 5，试算后仍为两次。请求失败提示可见，刷新恢复。16 组视口的属性面板和预检共 32 次核验通过。另核对纯事件入口无手动按钮、缺失步骤原配置及冲突后另存。",
+    "trace": [
+      "web/tests/engine.mjs",
+      "web/tests/runtime.mjs recordBuild",
+      "engine canvas, templates, publication, real run, rules and editor checks passed"
+    ],
+    "cleanup": "关闭临时浏览器、主服务及数据库，回收临时实例目录与缩放配置。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "U3",
+    "issues": "9,29",
+    "commit": "a9b6288883764fc81c72f155c2c11b69905ab96f",
+    "build": {
+      "complete-windows-amd64": "3822b014ee17d5c7788df8a4973f6c72f6085696e1eabcb5d95fe36be41cd2ec",
+      "dist-complete": "b1b326ac02c80767ac9f44ae7a863ebebe83385f3e7324ec46e7e6b4145aad6f"
+    },
+    "environment": "Windows 10 x64 19045，Go 1.27.5，Node.js 24.13.0，npm 11.6.2，Chrome 159.0.8154.59",
+    "configuration": "complete 主程序及同名网页。CGO_ENABLED=0，-trimpath，随机回环地址，独立 SQLite 和浏览器会话。",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "https",
+      "products",
+      "licenses",
+      "vault",
+      "engine",
+      "projects",
+      "ssh",
+      "services",
+      "logs",
+      "ops",
+      "delivery"
+    ],
+    "enabled": [
+      "platform",
+      "iam",
+      "engine"
+    ],
+    "role": "管理员、仅有执行图授权的设计员",
+    "inputs": "画布选中节点并编辑属性，交换路由访问顺序",
+    "steps": [
+      "从空目录新建，编辑名称后取消离开，取消模板、连续追加并撤销",
+      "用键盘和拖动移动节点、修改入口，核对画布滚动、保存、切走再返回和深链刷新",
+      "发布并手动运行两次，试算、发布、启停定时规则。另从深链模拟加载失败后刷新恢复",
+      "100%、125%、150% 原生缩放，窗口宽 390、568、1280、1440、1920，各检查属性和预检，100% 另测 320。每档再验证 320 CSS 像素下缩放操作"
+    ],
+    "expected": "缩放与首访样式一致，面板可操作",
+    "actual": "取消离开后保留名称，撤销后仅一份模板，方向键和拖动均移动节点。路由返回及刷新后画布样式与初访一致。默认值与输入 4 分别得到 1 和 5，试算后仍为两次。请求失败提示可见，刷新恢复。16 组视口的属性面板和预检共 32 次核验通过。",
+    "trace": [
+      "web/tests/engine.mjs",
+      "web/tests/runtime.mjs recordBuild",
+      "complete canvas, templates, publication, real run, rules and editor checks passed"
+    ],
+    "cleanup": "关闭临时浏览器、主服务及数据库，回收临时实例目录与缩放配置。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "B1",
+    "issues": "38,39,40,41,43",
+    "commit": "2278d593ce93fded39efb618a4a6b52b1dc99dec",
+    "build": {
+      "delivery-host.test-linux-amd64": "eb5c883d3bed8a72660fd5eb58cb8fabd6b963154bffe391b8f45ea60cdbc862"
+    },
+    "environment": "Ubuntu 22.04.5 LTS，Linux 6.8.0-138-generic amd64，Go 1.27.5，Git 2.34.1，Git LFS 3.7.0，Jenkins 2.510，Gitea 1.22.3，Docker 28.1.1 内部网络，SSH 端 Python 3.12.13",
+    "configuration": "delivery 标签的主机测试程序，CGO_ENABLED=0，-trimpath，-ldflags=\"-s -w\"。空库中按 delivery 子集装配服务。两个独立仓库、四个独立 SSH 端点和互斥写入账号。Jenkins 检出内部 Gitea，阵序读取与远端核对的发布克隆。未选装 AI。",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "vault",
+      "ssh",
+      "projects",
+      "engine",
+      "delivery"
+    ],
+    "enabled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "vault",
+      "ssh",
+      "projects",
+      "engine",
+      "delivery"
+    ],
+    "role": "管理、开发、测试、发布、审批五个独立账号。登记完成后收回测试账号临时权限。发布人与审批人不共用身份。",
+    "inputs": "无参数和有参数作业，B 健康失败，独立审批回滚 A",
+    "steps": [
+      "空白 Jenkins 实例各运行一次 site-check 和 catalog-package。后者使用 FLAVOR=canary 和 VERBOSE=true，实际跨机传送文件。确认作业停用、排空和撤权。",
+      "开发人员在相同提交和公开参数下手动构建。测试人员核对两个作业的内容、测试、检查和服务端见证，后者额外验证上游输入和测试机实际文件。",
+      "双方均冻结后放行已验证版本。分别推送 site A、catalog A 和 catalog B，向同一路径再次投递每次收到的签名原文。",
+      "发布 A。B 首台失败后仅对已变更的目标申请回滚，重新独立审批，读取两台机器上的实际文件。",
+      "冻结新入口，停用自动化，重试构建与手动部署，检查没有新增写入。核对最后提交与测试机 B，撤权，恢复固定旧提交的两项 Jenkins 作业并读取旧 A。关闭两个入口。"
+    ],
+    "expected": "原件与摘要一致，交接无双写",
+    "actual": "同提交两次双跑均一致。三次真实推送首次 202，原文重放 200，每次一条新运行。A/A → B/A → A/A。三次自批和三次代执行均被拒，回滚复用 A 的构建 2T3E65JFUIB4U64RUSTSKTIOAB 和原件 LNCY2RHEFJWRVAZ7EN7SBYVOTG。冻结前后主构建均为五次。两个作业各七次修订，未发现同时写入。关联反例覆盖原件缺失、内容异常、审批输入改变、过期、撤权与重放。",
+    "trace": [
+      "--- PASS: TestOptInP4Pilot (64.60s)",
+      "--- PASS: TestOptInP4Build (6.73s)",
+      "--- PASS: TestOptInP4Artifacts (4.51s)",
+      "cross-host DGDUWKOCZHOWT6KZLYTYJFP2JY 16367aacb67a4a017c8da8ab95682ccb390863780f7114dda0a0e0c55644c7c4",
+      "--- PASS: TestOptInP4Deploy (14.77s)",
+      "upstream MTK6BVWYQOHJJHCNECGDDCASUB child EVKD7EGPYMADJYEIJIRCOTSL22 deployment RU3MAPHCJP2Y5CB7REKL6E4OST",
+      "--- PASS: TestOptInP4Upstream (5.69s)",
+      "commits d29ca94fef99beeb1056e26e0aa6dbdec1aded09 818d75705cd9bbea3f4dcac47460dd485563955b builds FS2CI5OSJWK7OAQV25KF6HSPKY BHFLT7QMKTX5XS75T22DHAGQOD rollback build FS2CI5OSJWK7OAQV25KF6HSPKY",
+      "--- PASS: TestOptInP4Release (19.43s)",
+      "internal/host/pilot_test.go",
+      "internal/host/pilot_hook_test.go",
+      "TestProductionReleaseIndependentAndSingleUse",
+      "TestProductionReleaseInvalidation",
+      "TestJobHandoverUsesSealedRun",
+      "TestJobFreezeBlocksAliasAndLateReservation"
+    ],
+    "cleanup": "Jenkins 作业停用，排队与执行数为零，两方均无目标写权。清理本轮六个容器及匿名卷、内部网络、临时 SSH 镜像、凭据和目录。复查无遗留演练资源。",
+    "status": "pass",
+    "reason": null,
+    "browser": {
+      "commit": "a9b6288883764fc81c72f155c2c11b69905ab96f",
+      "environment": "Windows 10 x64 19045，Go 1.27.5，Node.js 24.13.0，npm 11.6.2，Chrome 159.0.8154.59",
+      "build": {
+        "delivery-windows-amd64": "7837ab4755f0318fcc4ff5385f0f42076e160405f2d7ea6245d9b8889faff24c",
+        "dist-delivery": "487067cf10bd603c7dec9bcb2da8ba92f344d421499e0c75aa4930c8fe2c01f6"
+      },
+      "result": "同名控制台通过仓库、向导、迁移阻断、草稿脱敏、只读与窄屏测试。独立双会话审批及回滚另用 TestReleaseConsole，SSH 边界为测试替身。"
+    },
+    "evidence": {
+      "ids": {
+        "project": "V3WCYYV3L5CVA2SKBTC3NVWUJP",
+        "management": "QNPRIGDJPQTPW6NQEGHE4DSWVZ",
+        "development": "UHCVKW64Q45F3KVBDIRXM4XXW7",
+        "test": "7DUTHQQ4LSWC4NLW6V6A5GOA3B",
+        "publication": "FIDOVNE77XBR26HENPRAYFOFLS",
+        "approval": "E23RRBGULZXYJJL6Y4XFAGMTHD"
+      },
+      "targets": {
+        "service": "pilotc935acbe6c50",
+        "test": "BW6JZYYNVS6QQ4G3GFMVHD4MOX",
+        "prod1": "56L2QPMZM6E7WSAKAZD72YA75G",
+        "prod2": "FNOCUHA3ON2AML3NAFZF3P5HXR"
+      },
+      "jobs": [
+        {
+          "name": "site-check",
+          "id": "TX52X5BMBCPCZL7DDDA4REPZJG",
+          "history": [
+            {
+              "id": "TX52X5BMBCPCZL7DDDA4REPZJG",
+              "revision": 1,
+              "at": "2026-12-24T05:49:13.861Z",
+              "actor": "7DUTHQQ4LSWC4NLW6V6A5GOA3B",
+              "action": "save",
+              "state": "inventory"
+            },
+            {
+              "id": "TX52X5BMBCPCZL7DDDA4REPZJG",
+              "revision": 2,
+              "at": "2026-12-24T05:49:14.599Z",
+              "actor": "7DUTHQQ4LSWC4NLW6V6A5GOA3B",
+              "action": "compare",
+              "state": "ready",
+              "version": "f7ba4a60e9bd6e8975f40a398f0741e66ac1c56a"
+            },
+            {
+              "id": "TX52X5BMBCPCZL7DDDA4REPZJG",
+              "revision": 3,
+              "at": "2026-12-24T05:49:19.635Z",
+              "actor": "7DUTHQQ4LSWC4NLW6V6A5GOA3B",
+              "action": "freeze_old",
+              "state": "isolated",
+              "version": "f7ba4a60e9bd6e8975f40a398f0741e66ac1c56a"
+            },
+            {
+              "id": "TX52X5BMBCPCZL7DDDA4REPZJG",
+              "revision": 4,
+              "at": "2026-12-24T05:49:19.963Z",
+              "actor": "7DUTHQQ4LSWC4NLW6V6A5GOA3B",
+              "action": "enable_new",
+              "state": "active",
+              "version": "f7ba4a60e9bd6e8975f40a398f0741e66ac1c56a"
+            },
+            {
+              "id": "TX52X5BMBCPCZL7DDDA4REPZJG",
+              "revision": 5,
+              "at": "2026-12-24T05:49:49.606Z",
+              "actor": "7DUTHQQ4LSWC4NLW6V6A5GOA3B",
+              "action": "freeze_new",
+              "state": "withdrawing"
+            },
+            {
+              "id": "TX52X5BMBCPCZL7DDDA4REPZJG",
+              "revision": 6,
+              "at": "2026-12-24T05:49:52.622Z",
+              "actor": "7DUTHQQ4LSWC4NLW6V6A5GOA3B",
+              "action": "restore_old",
+              "state": "restored",
+              "version": "4ea3df2410d4314e6ef8714f0823b08b98e45167"
+            },
+            {
+              "id": "TX52X5BMBCPCZL7DDDA4REPZJG",
+              "revision": 7,
+              "at": "2026-12-24T05:49:58.189Z",
+              "actor": "7DUTHQQ4LSWC4NLW6V6A5GOA3B",
+              "action": "finish",
+              "state": "finished",
+              "version": "f7ba4a60e9bd6e8975f40a398f0741e66ac1c56a"
+            }
+          ],
+          "jenkins": [
+            {
+              "utc": "2026-12-24T05:49:01.889+00:00",
+              "action": "jenkins",
+              "job": "site-check",
+              "number": 1,
+              "commit": "f7ba4a60e9bd6e8975f40a398f0741e66ac1c56a",
+              "digest": "745c208e52b3b11d2479cabd00da82f7a086273963926e683a52999a566c2365",
+              "params": {},
+              "duration": 251,
+              "result": "SUCCESS"
+            },
+            {
+              "utc": "2026-12-24T05:49:55.020+00:00",
+              "action": "jenkins",
+              "job": "site-check",
+              "number": 2,
+              "commit": "f7ba4a60e9bd6e8975f40a398f0741e66ac1c56a",
+              "digest": "745c208e52b3b11d2479cabd00da82f7a086273963926e683a52999a566c2365",
+              "params": {},
+              "duration": 225,
+              "result": "SUCCESS"
+            }
+          ]
+        },
+        {
+          "name": "catalog-package",
+          "id": "23QKLUDZFPU4A2OEQZYZR4UQ23",
+          "history": [
+            {
+              "id": "23QKLUDZFPU4A2OEQZYZR4UQ23",
+              "revision": 1,
+              "at": "2026-12-24T05:49:14.909Z",
+              "actor": "7DUTHQQ4LSWC4NLW6V6A5GOA3B",
+              "action": "save",
+              "state": "inventory"
+            },
+            {
+              "id": "23QKLUDZFPU4A2OEQZYZR4UQ23",
+              "revision": 2,
+              "at": "2026-12-24T05:49:17.527Z",
+              "actor": "7DUTHQQ4LSWC4NLW6V6A5GOA3B",
+              "action": "compare",
+              "state": "ready",
+              "version": "4e9844aa6c1700f4cad4bc02b6a5b5078c37ef58"
+            },
+            {
+              "id": "23QKLUDZFPU4A2OEQZYZR4UQ23",
+              "revision": 3,
+              "at": "2026-12-24T05:49:19.806Z",
+              "actor": "7DUTHQQ4LSWC4NLW6V6A5GOA3B",
+              "action": "freeze_old",
+              "state": "isolated",
+              "version": "4e9844aa6c1700f4cad4bc02b6a5b5078c37ef58"
+            },
+            {
+              "id": "23QKLUDZFPU4A2OEQZYZR4UQ23",
+              "revision": 4,
+              "at": "2026-12-24T05:49:20.130Z",
+              "actor": "7DUTHQQ4LSWC4NLW6V6A5GOA3B",
+              "action": "enable_new",
+              "state": "active",
+              "version": "4e9844aa6c1700f4cad4bc02b6a5b5078c37ef58"
+            },
+            {
+              "id": "23QKLUDZFPU4A2OEQZYZR4UQ23",
+              "revision": 5,
+              "at": "2026-12-24T05:49:49.747Z",
+              "actor": "7DUTHQQ4LSWC4NLW6V6A5GOA3B",
+              "action": "freeze_new",
+              "state": "withdrawing"
+            },
+            {
+              "id": "23QKLUDZFPU4A2OEQZYZR4UQ23",
+              "revision": 6,
+              "at": "2026-12-24T05:49:52.765Z",
+              "actor": "7DUTHQQ4LSWC4NLW6V6A5GOA3B",
+              "action": "restore_old",
+              "state": "restored",
+              "version": "812d5e058ab6fdffb67af274132db1e17f66621f"
+            },
+            {
+              "id": "23QKLUDZFPU4A2OEQZYZR4UQ23",
+              "revision": 7,
+              "at": "2026-12-24T05:49:58.322Z",
+              "actor": "7DUTHQQ4LSWC4NLW6V6A5GOA3B",
+              "action": "finish",
+              "state": "finished",
+              "version": "4e9844aa6c1700f4cad4bc02b6a5b5078c37ef58"
+            }
+          ],
+          "jenkins": [
+            {
+              "utc": "2026-12-24T05:49:03.139+00:00",
+              "action": "jenkins",
+              "job": "catalog-package",
+              "number": 1,
+              "commit": "4e9844aa6c1700f4cad4bc02b6a5b5078c37ef58",
+              "digest": "96598256bee6ef0211bc18b66ce3b1212cae6171529f78694b2ac842f9bfc21d",
+              "params": {
+                "FLAVOR": "canary",
+                "VERBOSE": "true"
+              },
+              "duration": 412,
+              "result": "SUCCESS"
+            },
+            {
+              "utc": "2026-12-24T05:49:56.359+00:00",
+              "action": "jenkins",
+              "job": "catalog-package",
+              "number": 2,
+              "commit": "4e9844aa6c1700f4cad4bc02b6a5b5078c37ef58",
+              "digest": "96598256bee6ef0211bc18b66ce3b1212cae6171529f78694b2ac842f9bfc21d",
+              "params": {
+                "FLAVOR": "canary",
+                "VERBOSE": "true"
+              },
+              "duration": 431,
+              "result": "SUCCESS"
+            }
+          ]
+        }
+      ],
+      "builds": [
+        {
+          "name": "site-check",
+          "graph": "RMGYDJOHBKBRJHMWLJWU23UJA5",
+          "version": "1",
+          "run": "MRMGPQU2SEJJTZHTMVREW2RTNA",
+          "build": "NNPIJHYP4WHTGQCUEGCSUH2EGR",
+          "artifact": "O42GSBZIIACRQBL3FPBD6XHQ46",
+          "sha256": "745c208e52b3b11d2479cabd00da82f7a086273963926e683a52999a566c2365"
+        },
+        {
+          "name": "catalog-package",
+          "graph": "YJSGFWY43UCHUS67GIM7WSPIHI",
+          "version": "1",
+          "run": "QIDBPZUVSWUEQ6RNTLL6WKT2R6",
+          "build": "KUA4PHQUTUVPPUDW6XIVL3GAMU",
+          "artifact": "ZNZ5LOZLBDURYE73DX6IH2UNK3",
+          "sha256": "96598256bee6ef0211bc18b66ce3b1212cae6171529f78694b2ac842f9bfc21d"
+        },
+        {
+          "name": "site-check",
+          "graph": "RMGYDJOHBKBRJHMWLJWU23UJA5",
+          "version": "1",
+          "run": "OYZER2RIFSB2PEUH5G5NIUZBGO",
+          "build": "DH3DOXPJHV5SDA7ACS7YD2KSMV",
+          "artifact": "MZBE6JPH5AMWVBLZO4TWLU5X74",
+          "sha256": "745c208e52b3b11d2479cabd00da82f7a086273963926e683a52999a566c2365"
+        },
+        {
+          "name": "catalog-package",
+          "graph": "YJSGFWY43UCHUS67GIM7WSPIHI",
+          "version": "1",
+          "run": "VDYCWWKMITEAQ6BRW75UQFITKG",
+          "build": "2T3E65JFUIB4U64RUSTSKTIOAB",
+          "artifact": "LNCY2RHEFJWRVAZ7EN7SBYVOTG",
+          "sha256": "96598256bee6ef0211bc18b66ce3b1212cae6171529f78694b2ac842f9bfc21d"
+        },
+        {
+          "name": "catalog-package",
+          "graph": "YJSGFWY43UCHUS67GIM7WSPIHI",
+          "version": "1",
+          "run": "GQBTDQJTZ3EIPDNCSF4VUNZQ37",
+          "build": "N7Y7PEDVVPZRDSWY2TXKLKL72P",
+          "artifact": "R3TGFZL2SVHZZWTADIPJ5UM6HG",
+          "sha256": "5fb2290ccc88246dcd477fb4ea5c6a5b31ec8e38ef4f32eabbe4f6ee08e4e2ca"
+        }
+      ],
+      "flows": [
+        {
+          "upstream": "QIDBPZUVSWUEQ6RNTLL6WKT2R6",
+          "child": "75LBRP55LS5SAT52ZC7D4LIHWP",
+          "test": "LSNGDFR3PJ7BCEZ5NDLYXJKA5Q"
+        },
+        {
+          "upstream": "VDYCWWKMITEAQ6BRW75UQFITKG",
+          "child": "ELCEJHUWTUHHGKGFAIPAU5KSZB",
+          "test": "XEPSYYKDM3XX6TYS2BNL75ESJP"
+        },
+        {
+          "upstream": "GQBTDQJTZ3EIPDNCSF4VUNZQ37",
+          "child": "XEW5EEEGISOII22YWB4MOQXTSW",
+          "test": "YZWQTR2XTPQFL5H3BBKF4EGLJY"
+        }
+      ],
+      "kicks": [
+        {
+          "job": "site-check",
+          "version": "A",
+          "delivery": "1d706169-7ad9-4650-bcb2-78b1daf78d87",
+          "tracking": "TDLS5ESUOFMEJVHCZLWTWC4G4Y",
+          "lock": "IHRIKQ3MLUE63QKPCB4CMFMLWK",
+          "run": "OYZER2RIFSB2PEUH5G5NIUZBGO",
+          "commit": "4ea3df2410d4314e6ef8714f0823b08b98e45167",
+          "reply": "accepted 202 duplicate 200"
+        },
+        {
+          "job": "catalog-package",
+          "version": "A",
+          "delivery": "5a4c0e24-5128-48f4-99e2-c253985d4848",
+          "tracking": "UPICWQY3LZ4H6KVUW5ZE3WCIML",
+          "lock": "NSIQ6IQ6CVLE7GL33GJWE3OPES",
+          "run": "VDYCWWKMITEAQ6BRW75UQFITKG",
+          "commit": "d3157152cca5bcd78e4be60fb5eb8c12fdf70861",
+          "reply": "accepted 202 duplicate 200"
+        },
+        {
+          "job": "catalog-package",
+          "version": "B",
+          "delivery": "5c5dceb0-0a49-48a9-88e5-965636e95812",
+          "tracking": "UTKXG75NY66NTR7SXRFO3XTTMA",
+          "lock": "MQ44TK7ZANF3U62K7XGT37YQLD",
+          "run": "GQBTDQJTZ3EIPDNCSF4VUNZQ37",
+          "commit": "812d5e058ab6fdffb67af274132db1e17f66621f",
+          "reply": "accepted 202 duplicate 200"
+        }
+      ],
+      "approvals": [
+        {
+          "release": "K6SMRVOMWR5JOQK7OONPXLBDCG",
+          "applicant": "FIDOVNE77XBR26HENPRAYFOFLS",
+          "approver": "E23RRBGULZXYJJL6Y4XFAGMTHD",
+          "job": "DCGUDXRIO5W5UB6FEH4BLL73AN",
+          "artifact": "LNCY2RHEFJWRVAZ7EN7SBYVOTG",
+          "history": [
+            {
+              "key": "K6SMRVOMWR5JOQK7OONPXLBDCG.KYQTNTSH6EETG2BQKJPBXEL2A4",
+              "at": "2026-12-24T05:49:34.425Z",
+              "action": "request"
+            },
+            {
+              "key": "K6SMRVOMWR5JOQK7OONPXLBDCG.FOFXKDXC5FCMYVVJZ3TZ422R2C",
+              "at": "2026-12-24T05:49:34.785Z",
+              "action": "approve"
+            },
+            {
+              "key": "K6SMRVOMWR5JOQK7OONPXLBDCG.A3ZPVOIFWGNBT7Y24RAX3N4NUD",
+              "at": "2026-12-24T05:49:35.778Z",
+              "action": "execute"
+            },
+            {
+              "key": "K6SMRVOMWR5JOQK7OONPXLBDCG.6QX25UU3HFGTTGFEGMTUPI7LTN",
+              "at": "2026-12-24T05:49:36.656Z",
+              "action": "target"
+            },
+            {
+              "key": "K6SMRVOMWR5JOQK7OONPXLBDCG.E5J6SSAIVQGI7A5OQZQL3KLDFQ",
+              "at": "2026-12-24T05:49:37.485Z",
+              "action": "target"
+            },
+            {
+              "key": "K6SMRVOMWR5JOQK7OONPXLBDCG.Z4R3IWVZGZLYMAJ7D7BFDCXMN7",
+              "at": "2026-12-24T05:49:37.487Z",
+              "action": "success"
+            }
+          ],
+          "targets": [
+            {
+              "machine": "prod1",
+              "receipt": "V5Q5WWWVRGDJ5GCXTYYSMILZJM",
+              "status": "success",
+              "phase": "confirmed",
+              "before": "",
+              "after": "V5Q5WWWVRGDJ5GCXTYYSMILZJM",
+              "digest": "96598256bee6ef0211bc18b66ce3b1212cae6171529f78694b2ac842f9bfc21d"
+            },
+            {
+              "machine": "prod2",
+              "receipt": "BKWSQZR5PDPOFFW3ER35LKNM5Z",
+              "status": "success",
+              "phase": "confirmed",
+              "before": "",
+              "after": "BKWSQZR5PDPOFFW3ER35LKNM5Z",
+              "digest": "96598256bee6ef0211bc18b66ce3b1212cae6171529f78694b2ac842f9bfc21d"
+            }
+          ]
+        },
+        {
+          "release": "OURUETKJ3A6U6ORNYPEEMODOFU",
+          "applicant": "FIDOVNE77XBR26HENPRAYFOFLS",
+          "approver": "E23RRBGULZXYJJL6Y4XFAGMTHD",
+          "job": "LJIFVWKA4BO4LPAL476XGNEGDL",
+          "artifact": "R3TGFZL2SVHZZWTADIPJ5UM6HG",
+          "history": [
+            {
+              "key": "OURUETKJ3A6U6ORNYPEEMODOFU.5FXLRN3VHXFG6DMO2AK7YNPTPJ",
+              "at": "2026-12-24T05:49:43.827Z",
+              "action": "request"
+            },
+            {
+              "key": "OURUETKJ3A6U6ORNYPEEMODOFU.5KHNNTMGV66GTLH22ZJOY5SCRU",
+              "at": "2026-12-24T05:49:44.189Z",
+              "action": "approve"
+            },
+            {
+              "key": "OURUETKJ3A6U6ORNYPEEMODOFU.LHEF3NOKX4YSG35DCG3V6W2HTR",
+              "at": "2026-12-24T05:49:45.193Z",
+              "action": "execute"
+            },
+            {
+              "key": "OURUETKJ3A6U6ORNYPEEMODOFU.7H4H5UPM3BNY2JSIEXATHTDSU3",
+              "at": "2026-12-24T05:49:46.106Z",
+              "action": "target"
+            },
+            {
+              "key": "OURUETKJ3A6U6ORNYPEEMODOFU.432YQPNHFMSTX7OATBS7NW7ZZR",
+              "at": "2026-12-24T05:49:46.108Z",
+              "action": "target"
+            },
+            {
+              "key": "OURUETKJ3A6U6ORNYPEEMODOFU.3YVJLQBIKYX757ZRBAQH7DXO3M",
+              "at": "2026-12-24T05:49:46.109Z",
+              "action": "paused"
+            }
+          ],
+          "targets": [
+            {
+              "machine": "prod1",
+              "receipt": "DLFTHMCRQBSVDG5QGZGIATRYLC",
+              "status": "failed",
+              "phase": "confirmed",
+              "before": "V5Q5WWWVRGDJ5GCXTYYSMILZJM",
+              "after": "DLFTHMCRQBSVDG5QGZGIATRYLC",
+              "digest": "5fb2290ccc88246dcd477fb4ea5c6a5b31ec8e38ef4f32eabbe4f6ee08e4e2ca"
+            },
+            {
+              "machine": "prod2",
+              "receipt": "VITAR2HHRAKZG3PCPSFYSUJ6XQ",
+              "status": "failed",
+              "phase": "skipped",
+              "before": "BKWSQZR5PDPOFFW3ER35LKNM5Z",
+              "after": "",
+              "digest": ""
+            }
+          ]
+        },
+        {
+          "release": "IVRHEICODRZPB2AIUFNFGULKRQ",
+          "applicant": "FIDOVNE77XBR26HENPRAYFOFLS",
+          "approver": "E23RRBGULZXYJJL6Y4XFAGMTHD",
+          "job": "ELQUWD7Y4BNDOX4GLJUERQGA5J",
+          "artifact": "LNCY2RHEFJWRVAZ7EN7SBYVOTG",
+          "restores": "K6SMRVOMWR5JOQK7OONPXLBDCG",
+          "history": [
+            {
+              "key": "IVRHEICODRZPB2AIUFNFGULKRQ.23474DCHVXOILVABEZS7QRJSV4",
+              "at": "2026-12-24T05:49:47.174Z",
+              "action": "request"
+            },
+            {
+              "key": "IVRHEICODRZPB2AIUFNFGULKRQ.R5HU7IKKAAIJIONQLR75WSZO6H",
+              "at": "2026-12-24T05:49:47.485Z",
+              "action": "approve"
+            },
+            {
+              "key": "IVRHEICODRZPB2AIUFNFGULKRQ.SIMNCNYWIISIWYMTYMCTUX4TGU",
+              "at": "2026-12-24T05:49:48.124Z",
+              "action": "execute"
+            },
+            {
+              "key": "IVRHEICODRZPB2AIUFNFGULKRQ.LRK2FC52SBVXEO5QTHBPXHDZZT",
+              "at": "2026-12-24T05:49:48.942Z",
+              "action": "target"
+            },
+            {
+              "key": "IVRHEICODRZPB2AIUFNFGULKRQ.666X4IEEIQUEIBNKS2E4KGDZJ7",
+              "at": "2026-12-24T05:49:48.943Z",
+              "action": "success"
+            }
+          ],
+          "targets": [
+            {
+              "machine": "prod1",
+              "receipt": "J7LDE5MEUUDS64GXTMS3A5SN6B",
+              "status": "success",
+              "phase": "confirmed",
+              "before": "DLFTHMCRQBSVDG5QGZGIATRYLC",
+              "after": "J7LDE5MEUUDS64GXTMS3A5SN6B",
+              "digest": "96598256bee6ef0211bc18b66ce3b1212cae6171529f78694b2ac842f9bfc21d"
+            }
+          ]
+        }
+      ],
+      "writerChecks": [
+        {
+          "utc": "2026-12-24T05:48:56.926+00:00",
+          "writer": "none"
+        },
+        {
+          "utc": "2026-12-24T05:49:00.671+00:00",
+          "writer": "legacy"
+        },
+        {
+          "utc": "2026-12-24T05:49:04.090+00:00",
+          "writer": "none"
+        },
+        {
+          "utc": "2026-12-24T05:49:13.551+00:00",
+          "writer": "ci"
+        },
+        {
+          "utc": "2026-12-24T05:49:18.500+00:00",
+          "writer": "none"
+        },
+        {
+          "utc": "2026-12-24T05:49:22.340+00:00",
+          "writer": "ci"
+        },
+        {
+          "utc": "2026-12-24T05:49:51.343+00:00",
+          "writer": "none"
+        },
+        {
+          "utc": "2026-12-24T05:49:53.891+00:00",
+          "writer": "legacy"
+        },
+        {
+          "utc": "2026-12-24T05:49:57.410+00:00",
+          "writer": "none"
+        },
+        {
+          "utc": "2026-12-24T05:49:59.092+00:00",
+          "writer": "none"
+        }
+      ],
+      "readerChecks": [
+        {
+          "utc": "2026-12-24T05:49:04.647+00:00",
+          "source": "legacy",
+          "version": "A",
+          "digest": "96598256bee6ef0211bc18b66ce3b1212cae6171529f78694b2ac842f9bfc21d"
+        },
+        {
+          "utc": "2026-12-24T05:49:19.474+00:00",
+          "source": "legacy",
+          "version": "A",
+          "digest": "96598256bee6ef0211bc18b66ce3b1212cae6171529f78694b2ac842f9bfc21d"
+        },
+        {
+          "utc": "2026-12-24T05:49:21.188+00:00",
+          "source": "current",
+          "version": "A",
+          "digest": "96598256bee6ef0211bc18b66ce3b1212cae6171529f78694b2ac842f9bfc21d"
+        },
+        {
+          "utc": "2026-12-24T05:49:33.506+00:00",
+          "source": "current",
+          "version": "A",
+          "digest": "96598256bee6ef0211bc18b66ce3b1212cae6171529f78694b2ac842f9bfc21d"
+        },
+        {
+          "utc": "2026-12-24T05:49:42.926+00:00",
+          "source": "current",
+          "version": "B",
+          "digest": "5fb2290ccc88246dcd477fb4ea5c6a5b31ec8e38ef4f32eabbe4f6ee08e4e2ca"
+        },
+        {
+          "utc": "2026-12-24T05:49:52.478+00:00",
+          "source": "current",
+          "version": "B",
+          "digest": "5fb2290ccc88246dcd477fb4ea5c6a5b31ec8e38ef4f32eabbe4f6ee08e4e2ca"
+        },
+        {
+          "utc": "2026-12-24T05:49:58.032+00:00",
+          "source": "legacy",
+          "version": "A",
+          "digest": "96598256bee6ef0211bc18b66ce3b1212cae6171529f78694b2ac842f9bfc21d"
+        }
+      ],
+      "queueChecks": [
+        {
+          "utc": "2026-12-24T05:48:56.290+00:00",
+          "queued": 0,
+          "running": 0
+        },
+        {
+          "utc": "2026-12-24T05:49:00.265+00:00",
+          "queued": 0,
+          "running": 0
+        },
+        {
+          "utc": "2026-12-24T05:49:03.568+00:00",
+          "queued": 0,
+          "running": 0
+        },
+        {
+          "utc": "2026-12-24T05:49:13.083+00:00",
+          "queued": 0,
+          "running": 0
+        },
+        {
+          "utc": "2026-12-24T05:49:19.029+00:00",
+          "queued": 0,
+          "running": 0
+        },
+        {
+          "utc": "2026-12-24T05:49:20.798+00:00",
+          "queued": 0,
+          "running": 0
+        },
+        {
+          "utc": "2026-12-24T05:49:21.877+00:00",
+          "queued": 0,
+          "running": 0
+        },
+        {
+          "utc": "2026-12-24T05:49:52.048+00:00",
+          "queued": 0,
+          "running": 0
+        },
+        {
+          "utc": "2026-12-24T05:49:53.434+00:00",
+          "queued": 0,
+          "running": 0
+        },
+        {
+          "utc": "2026-12-24T05:49:56.867+00:00",
+          "queued": 0,
+          "running": 0
+        },
+        {
+          "utc": "2026-12-24T05:50:00.053+00:00",
+          "queued": 0,
+          "running": 0
+        }
+      ]
+    }
+  },
+  {
+    "case": "B1",
+    "issues": "38,39,40,41,43",
+    "commit": "2278d593ce93fded39efb618a4a6b52b1dc99dec",
+    "build": {
+      "complete-host.test-linux-amd64": "b3c5b242bb059f029f28a2ccfa9fead9d245b8d6380ca2ad8f9a562f70cda4fd"
+    },
+    "environment": "Ubuntu 22.04.5 LTS，Linux 6.8.0-138-generic amd64，Go 1.27.5，Git 2.34.1，Git LFS 3.7.0，Jenkins 2.510，Gitea 1.22.3，Docker 28.1.1 内部网络，SSH 端 Python 3.12.13",
+    "configuration": "complete 标签的主机测试程序，CGO_ENABLED=0，-trimpath，-ldflags=\"-s -w\"。空库中按 delivery 子集装配服务。两个独立仓库、四个独立 SSH 端点和互斥写入账号。Jenkins 检出内部 Gitea，阵序读取与远端核对的发布克隆。未选装 AI。",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "https",
+      "products",
+      "licenses",
+      "vault",
+      "engine",
+      "projects",
+      "ssh",
+      "services",
+      "logs",
+      "ops",
+      "delivery"
+    ],
+    "enabled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "vault",
+      "ssh",
+      "projects",
+      "engine",
+      "delivery"
+    ],
+    "role": "管理、开发、测试、发布、审批五个独立账号。登记完成后收回测试账号临时权限。发布人与审批人不共用身份。",
+    "inputs": "无参数和有参数作业，B 健康失败，独立审批回滚 A",
+    "steps": [
+      "空白 Jenkins 实例各运行一次 site-check 和 catalog-package。后者使用 FLAVOR=canary 和 VERBOSE=true，实际跨机传送文件。确认作业停用、排空和撤权。",
+      "开发人员在相同提交和公开参数下手动构建。测试人员核对两个作业的内容、测试、检查和服务端见证，后者额外验证上游输入和测试机实际文件。",
+      "双方均冻结后放行已验证版本。分别推送 site A、catalog A 和 catalog B，向同一路径再次投递每次收到的签名原文。",
+      "发布 A。B 首台失败后仅对已变更的目标申请回滚，重新独立审批，读取两台机器上的实际文件。",
+      "冻结新入口，停用自动化，重试构建与手动部署，检查没有新增写入。核对最后提交与测试机 B，撤权，恢复固定旧提交的两项 Jenkins 作业并读取旧 A。关闭两个入口。"
+    ],
+    "expected": "原件与摘要一致，交接无双写",
+    "actual": "同提交两次双跑均一致。三次真实推送首次 202，原文重放 200，每次一条新运行。A/A → B/A → A/A。三次自批和三次代执行均被拒，回滚复用 A 的构建 34OCI3UA337KDIANNQDHPC4T4W 和原件 XB5K5ZRQ4S5NDRMAYGE5JZCMYT。冻结前后主构建均为五次。两个作业各七次修订，未发现同时写入。关联反例覆盖原件缺失、内容异常、审批输入改变、过期、撤权与重放。",
+    "trace": [
+      "--- PASS: TestOptInP4Pilot (70.92s)",
+      "--- PASS: TestOptInP4Build (7.10s)",
+      "--- PASS: TestOptInP4Artifacts (4.43s)",
+      "cross-host DKG2RRYRVPP3ZW2XRA3WI4EVNV 16367aacb67a4a017c8da8ab95682ccb390863780f7114dda0a0e0c55644c7c4",
+      "--- PASS: TestOptInP4Deploy (14.70s)",
+      "upstream LUNRGZNQOFG4HH5W3RWQYYKEHL child 6MUIXAWLXH6AINUPOWHFCLBMNS deployment DUYQX4KLG7ABPHRKHMP3WYYZ6J",
+      "--- PASS: TestOptInP4Upstream (5.60s)",
+      "commits 97d43dfbf401db45e922e136e7c1fff2a39dd712 3e4ad027fb585041b3e6184b6854992041264c2f builds 6D75I25ZVT7K6HWLG5KW2EMG3V KMRA5SOGXXZ4S6BHS5KKFKP3ZD rollback build 6D75I25ZVT7K6HWLG5KW2EMG3V",
+      "--- PASS: TestOptInP4Release (18.58s)",
+      "internal/host/pilot_test.go",
+      "internal/host/pilot_hook_test.go",
+      "TestProductionReleaseIndependentAndSingleUse",
+      "TestProductionReleaseInvalidation",
+      "TestJobHandoverUsesSealedRun",
+      "TestJobFreezeBlocksAliasAndLateReservation"
+    ],
+    "cleanup": "Jenkins 作业停用，排队与执行数为零，两方均无目标写权。清理本轮六个容器及匿名卷、内部网络、临时 SSH 镜像、凭据和目录。复查无遗留演练资源。",
+    "status": "pass",
+    "reason": null,
+    "browser": {
+      "commit": "a9b6288883764fc81c72f155c2c11b69905ab96f",
+      "environment": "Windows 10 x64 19045，Go 1.27.5，Node.js 24.13.0，npm 11.6.2，Chrome 159.0.8154.59",
+      "build": {
+        "complete-windows-amd64": "3822b014ee17d5c7788df8a4973f6c72f6085696e1eabcb5d95fe36be41cd2ec",
+        "dist-complete": "b1b326ac02c80767ac9f44ae7a863ebebe83385f3e7324ec46e7e6b4145aad6f"
+      },
+      "result": "同名控制台通过仓库、向导、迁移阻断、草稿脱敏、只读与窄屏测试。独立双会话审批及回滚另用 TestReleaseConsole，SSH 边界为测试替身。"
+    },
+    "evidence": {
+      "ids": {
+        "project": "GP6ZIHPSKNVCC5M4AEB33M5X7G",
+        "management": "I5EUNLDEEFIFCMPJUGCNFMEBZ3",
+        "development": "UP6RZSJRU4S3BUOWURQMLITSDE",
+        "test": "Y5ZPXYIHLN3VQANT6PQXL5BLJV",
+        "publication": "IRJE6GLSVXCFNRMQN2DDOVGBCB",
+        "approval": "QKGLWIONYK67DSY362JDK2E4S3"
+      },
+      "targets": {
+        "service": "pilot814c87e72dff",
+        "test": "SSNFVVASRQZ2AG74EG7U3DOCMT",
+        "prod1": "5ZF4AYH5OD4HDX3XYDF3AXUQ2W",
+        "prod2": "CF3AV7SEPFOXUMTOIBWS4MNZ7K"
+      },
+      "jobs": [
+        {
+          "name": "site-check",
+          "id": "RFM3MVA6GEH77DET4MKXIX5UM3",
+          "history": [
+            {
+              "id": "RFM3MVA6GEH77DET4MKXIX5UM3",
+              "revision": 1,
+              "at": "2026-12-24T05:51:28.684Z",
+              "actor": "Y5ZPXYIHLN3VQANT6PQXL5BLJV",
+              "action": "save",
+              "state": "inventory"
+            },
+            {
+              "id": "RFM3MVA6GEH77DET4MKXIX5UM3",
+              "revision": 2,
+              "at": "2026-12-24T05:51:29.401Z",
+              "actor": "Y5ZPXYIHLN3VQANT6PQXL5BLJV",
+              "action": "compare",
+              "state": "ready",
+              "version": "8b5f1558c1f831f2dbf0c3245a41983684b9cd21"
+            },
+            {
+              "id": "RFM3MVA6GEH77DET4MKXIX5UM3",
+              "revision": 3,
+              "at": "2026-12-24T05:51:36.464Z",
+              "actor": "Y5ZPXYIHLN3VQANT6PQXL5BLJV",
+              "action": "freeze_old",
+              "state": "isolated",
+              "version": "8b5f1558c1f831f2dbf0c3245a41983684b9cd21"
+            },
+            {
+              "id": "RFM3MVA6GEH77DET4MKXIX5UM3",
+              "revision": 4,
+              "at": "2026-12-24T05:51:36.803Z",
+              "actor": "Y5ZPXYIHLN3VQANT6PQXL5BLJV",
+              "action": "enable_new",
+              "state": "active",
+              "version": "8b5f1558c1f831f2dbf0c3245a41983684b9cd21"
+            },
+            {
+              "id": "RFM3MVA6GEH77DET4MKXIX5UM3",
+              "revision": 5,
+              "at": "2026-12-24T05:52:07.423Z",
+              "actor": "Y5ZPXYIHLN3VQANT6PQXL5BLJV",
+              "action": "freeze_new",
+              "state": "withdrawing"
+            },
+            {
+              "id": "RFM3MVA6GEH77DET4MKXIX5UM3",
+              "revision": 6,
+              "at": "2026-12-24T05:52:10.534Z",
+              "actor": "Y5ZPXYIHLN3VQANT6PQXL5BLJV",
+              "action": "restore_old",
+              "state": "restored",
+              "version": "fa81d17c69ceead020c4cdeff47990892dadb8ff"
+            },
+            {
+              "id": "RFM3MVA6GEH77DET4MKXIX5UM3",
+              "revision": 7,
+              "at": "2026-12-24T05:52:17.382Z",
+              "actor": "Y5ZPXYIHLN3VQANT6PQXL5BLJV",
+              "action": "finish",
+              "state": "finished",
+              "version": "8b5f1558c1f831f2dbf0c3245a41983684b9cd21"
+            }
+          ],
+          "jenkins": [
+            {
+              "utc": "2026-12-24T05:51:16.769+00:00",
+              "action": "jenkins",
+              "job": "site-check",
+              "number": 1,
+              "commit": "8b5f1558c1f831f2dbf0c3245a41983684b9cd21",
+              "digest": "745c208e52b3b11d2479cabd00da82f7a086273963926e683a52999a566c2365",
+              "params": {},
+              "duration": 318,
+              "result": "SUCCESS"
+            },
+            {
+              "utc": "2026-12-24T05:52:14.510+00:00",
+              "action": "jenkins",
+              "job": "site-check",
+              "number": 2,
+              "commit": "8b5f1558c1f831f2dbf0c3245a41983684b9cd21",
+              "digest": "745c208e52b3b11d2479cabd00da82f7a086273963926e683a52999a566c2365",
+              "params": {},
+              "duration": 1840,
+              "result": "SUCCESS"
+            }
+          ]
+        },
+        {
+          "name": "catalog-package",
+          "id": "LUM5JAXYWN5DGWU2HW42VIKOKR",
+          "history": [
+            {
+              "id": "LUM5JAXYWN5DGWU2HW42VIKOKR",
+              "revision": 1,
+              "at": "2026-12-24T05:51:29.643Z",
+              "actor": "Y5ZPXYIHLN3VQANT6PQXL5BLJV",
+              "action": "save",
+              "state": "inventory"
+            },
+            {
+              "id": "LUM5JAXYWN5DGWU2HW42VIKOKR",
+              "revision": 2,
+              "at": "2026-12-24T05:51:34.392Z",
+              "actor": "Y5ZPXYIHLN3VQANT6PQXL5BLJV",
+              "action": "compare",
+              "state": "ready",
+              "version": "66bd5af82b6e96d87b531eded11f493dc21a7160"
+            },
+            {
+              "id": "LUM5JAXYWN5DGWU2HW42VIKOKR",
+              "revision": 3,
+              "at": "2026-12-24T05:51:36.623Z",
+              "actor": "Y5ZPXYIHLN3VQANT6PQXL5BLJV",
+              "action": "freeze_old",
+              "state": "isolated",
+              "version": "66bd5af82b6e96d87b531eded11f493dc21a7160"
+            },
+            {
+              "id": "LUM5JAXYWN5DGWU2HW42VIKOKR",
+              "revision": 4,
+              "at": "2026-12-24T05:51:37.044Z",
+              "actor": "Y5ZPXYIHLN3VQANT6PQXL5BLJV",
+              "action": "enable_new",
+              "state": "active",
+              "version": "66bd5af82b6e96d87b531eded11f493dc21a7160"
+            },
+            {
+              "id": "LUM5JAXYWN5DGWU2HW42VIKOKR",
+              "revision": 5,
+              "at": "2026-12-24T05:52:07.538Z",
+              "actor": "Y5ZPXYIHLN3VQANT6PQXL5BLJV",
+              "action": "freeze_new",
+              "state": "withdrawing"
+            },
+            {
+              "id": "LUM5JAXYWN5DGWU2HW42VIKOKR",
+              "revision": 6,
+              "at": "2026-12-24T05:52:10.678Z",
+              "actor": "Y5ZPXYIHLN3VQANT6PQXL5BLJV",
+              "action": "restore_old",
+              "state": "restored",
+              "version": "6cea5f0a265c548ca9cab16d98e915b1a4d5c49f"
+            },
+            {
+              "id": "LUM5JAXYWN5DGWU2HW42VIKOKR",
+              "revision": 7,
+              "at": "2026-12-24T05:52:17.506Z",
+              "actor": "Y5ZPXYIHLN3VQANT6PQXL5BLJV",
+              "action": "finish",
+              "state": "finished",
+              "version": "66bd5af82b6e96d87b531eded11f493dc21a7160"
+            }
+          ],
+          "jenkins": [
+            {
+              "utc": "2026-12-24T05:51:18.152+00:00",
+              "action": "jenkins",
+              "job": "catalog-package",
+              "number": 1,
+              "commit": "66bd5af82b6e96d87b531eded11f493dc21a7160",
+              "digest": "96598256bee6ef0211bc18b66ce3b1212cae6171529f78694b2ac842f9bfc21d",
+              "params": {
+                "FLAVOR": "canary",
+                "VERBOSE": "true"
+              },
+              "duration": 446,
+              "result": "SUCCESS"
+            },
+            {
+              "utc": "2026-12-24T05:52:15.897+00:00",
+              "action": "jenkins",
+              "job": "catalog-package",
+              "number": 2,
+              "commit": "66bd5af82b6e96d87b531eded11f493dc21a7160",
+              "digest": "96598256bee6ef0211bc18b66ce3b1212cae6171529f78694b2ac842f9bfc21d",
+              "params": {
+                "FLAVOR": "canary",
+                "VERBOSE": "true"
+              },
+              "duration": 421,
+              "result": "SUCCESS"
+            }
+          ]
+        }
+      ],
+      "builds": [
+        {
+          "name": "site-check",
+          "graph": "XVQ5NPVTQDNZTWJG4TJV5UYSKN",
+          "version": "1",
+          "run": "X7RVVK6TU7OWSWS7HNY3YGA3IZ",
+          "build": "R4S4N557RNBSBEIQALVM24RKSH",
+          "artifact": "M6XHSZPZDJ3QRFSNURED7Z5PPC",
+          "sha256": "745c208e52b3b11d2479cabd00da82f7a086273963926e683a52999a566c2365"
+        },
+        {
+          "name": "catalog-package",
+          "graph": "EC6XTQBFWX3BYKXFQF4TYIPBMS",
+          "version": "1",
+          "run": "XYZIJTHMBNOKTXDFSSHU7OW33J",
+          "build": "POWBSGRJGV4DRTO6USQKV2I6BW",
+          "artifact": "ALI75XUBI37SFFZFHNWTSSUTCM",
+          "sha256": "96598256bee6ef0211bc18b66ce3b1212cae6171529f78694b2ac842f9bfc21d"
+        },
+        {
+          "name": "site-check",
+          "graph": "XVQ5NPVTQDNZTWJG4TJV5UYSKN",
+          "version": "1",
+          "run": "LAL6KKU625FWR4FAISSIUOHRS3",
+          "build": "IRL5ECQRBOAYRMJ3ILNFRESPXU",
+          "artifact": "A2RUTXMHPLSVAKWGJLXACR7SGD",
+          "sha256": "745c208e52b3b11d2479cabd00da82f7a086273963926e683a52999a566c2365"
+        },
+        {
+          "name": "catalog-package",
+          "graph": "EC6XTQBFWX3BYKXFQF4TYIPBMS",
+          "version": "1",
+          "run": "JUGDEG4DHAIYOGBXGCA2PXGZ6P",
+          "build": "34OCI3UA337KDIANNQDHPC4T4W",
+          "artifact": "XB5K5ZRQ4S5NDRMAYGE5JZCMYT",
+          "sha256": "96598256bee6ef0211bc18b66ce3b1212cae6171529f78694b2ac842f9bfc21d"
+        },
+        {
+          "name": "catalog-package",
+          "graph": "EC6XTQBFWX3BYKXFQF4TYIPBMS",
+          "version": "1",
+          "run": "5LQAOYHM7EO3HF52PBPDMHENUQ",
+          "build": "4GWK4FBORSLNQ7NE3QATFJYXUZ",
+          "artifact": "MC4UHJHTGOQ67VTKUQDR3NXSZ3",
+          "sha256": "5fb2290ccc88246dcd477fb4ea5c6a5b31ec8e38ef4f32eabbe4f6ee08e4e2ca"
+        }
+      ],
+      "flows": [
+        {
+          "upstream": "XYZIJTHMBNOKTXDFSSHU7OW33J",
+          "child": "BEUCXFZN6W4M7NWLALL53SY32K",
+          "test": "JHQ6WIEYJTHHVFABAL73Q2RGZA"
+        },
+        {
+          "upstream": "JUGDEG4DHAIYOGBXGCA2PXGZ6P",
+          "child": "DQXNUAQD67SEV4IXMVHWQJRX5S",
+          "test": "TZQYNURMA2UBDIMPJZ7BQWRLPI"
+        },
+        {
+          "upstream": "5LQAOYHM7EO3HF52PBPDMHENUQ",
+          "child": "GN225YIT2FPCHUBWYVLHMVHOAP",
+          "test": "TCKPQR6PXI4WGGS3IVTY2FFHES"
+        }
+      ],
+      "kicks": [
+        {
+          "job": "site-check",
+          "version": "A",
+          "delivery": "105e33a2-ae29-4a92-a0ca-f54b6a89c919",
+          "tracking": "VLXD3K2HCZMA5X46CLKC5XXGN7",
+          "lock": "W3AFZVEM2A7IYAN44PACUEW4T7",
+          "run": "LAL6KKU625FWR4FAISSIUOHRS3",
+          "commit": "fa81d17c69ceead020c4cdeff47990892dadb8ff",
+          "reply": "accepted 202 duplicate 200"
+        },
+        {
+          "job": "catalog-package",
+          "version": "A",
+          "delivery": "4125d8b4-dcfd-4ac8-9f6f-fce5eae4686e",
+          "tracking": "LX4TZ2WGRQM5IEVDXSBWCLYHZQ",
+          "lock": "U64LJSLTF576ZUPUEX4DQBUS3U",
+          "run": "JUGDEG4DHAIYOGBXGCA2PXGZ6P",
+          "commit": "afc0c3c63775f8f3e711f4c580056379590058a8",
+          "reply": "accepted 202 duplicate 200"
+        },
+        {
+          "job": "catalog-package",
+          "version": "B",
+          "delivery": "310bc9ac-88a4-4a97-b0a3-f9b74f7da319",
+          "tracking": "TSSNJI7Z33MRVL2UUZMWBNNTP4",
+          "lock": "TUWLN3XIRPYSXN3ZTCGSURYPZB",
+          "run": "5LQAOYHM7EO3HF52PBPDMHENUQ",
+          "commit": "6cea5f0a265c548ca9cab16d98e915b1a4d5c49f",
+          "reply": "accepted 202 duplicate 200"
+        }
+      ],
+      "approvals": [
+        {
+          "release": "XJLERYAIO2YXQQNIOPH36TSLXW",
+          "applicant": "IRJE6GLSVXCFNRMQN2DDOVGBCB",
+          "approver": "QKGLWIONYK67DSY362JDK2E4S3",
+          "job": "NYM6WGCIXWFCXRENI43KL3JLAP",
+          "artifact": "XB5K5ZRQ4S5NDRMAYGE5JZCMYT",
+          "history": [
+            {
+              "key": "XJLERYAIO2YXQQNIOPH36TSLXW.XB67DER4PEUNKWB362YQ777PWQ",
+              "at": "2026-12-24T05:51:50.490Z",
+              "action": "request"
+            },
+            {
+              "key": "XJLERYAIO2YXQQNIOPH36TSLXW.SR425KS7ZMY6HARUNH3ZETULXX",
+              "at": "2026-12-24T05:51:50.807Z",
+              "action": "approve"
+            },
+            {
+              "key": "XJLERYAIO2YXQQNIOPH36TSLXW.MEBA62Q4YUIKWMRFFHWL3G6Z4T",
+              "at": "2026-12-24T05:51:51.791Z",
+              "action": "execute"
+            },
+            {
+              "key": "XJLERYAIO2YXQQNIOPH36TSLXW.25LZDIK2PBEMSRSUNZL5KPJYMU",
+              "at": "2026-12-24T05:51:53.904Z",
+              "action": "target"
+            },
+            {
+              "key": "XJLERYAIO2YXQQNIOPH36TSLXW.FIJZGUK5JBEUO23FKDORZZAJBG",
+              "at": "2026-12-24T05:51:55.477Z",
+              "action": "target"
+            },
+            {
+              "key": "XJLERYAIO2YXQQNIOPH36TSLXW.SLKXKX2VSKHJ432YK6X2KVZ5VM",
+              "at": "2026-12-24T05:51:55.479Z",
+              "action": "success"
+            }
+          ],
+          "targets": [
+            {
+              "machine": "prod1",
+              "receipt": "H6NUBSNIUR2CW3Z7YCHAZAE47T",
+              "status": "success",
+              "phase": "confirmed",
+              "before": "",
+              "after": "H6NUBSNIUR2CW3Z7YCHAZAE47T",
+              "digest": "96598256bee6ef0211bc18b66ce3b1212cae6171529f78694b2ac842f9bfc21d"
+            },
+            {
+              "machine": "prod2",
+              "receipt": "CYDGHNZMDAIO7J7ZNMVV6UJVAL",
+              "status": "success",
+              "phase": "confirmed",
+              "before": "",
+              "after": "CYDGHNZMDAIO7J7ZNMVV6UJVAL",
+              "digest": "96598256bee6ef0211bc18b66ce3b1212cae6171529f78694b2ac842f9bfc21d"
+            }
+          ]
+        },
+        {
+          "release": "XXLKH4BOZ4SHGRFQOV66RWNXNS",
+          "applicant": "IRJE6GLSVXCFNRMQN2DDOVGBCB",
+          "approver": "QKGLWIONYK67DSY362JDK2E4S3",
+          "job": "LHIN3ZHQQQOMB3TBXUT24L4Q22",
+          "artifact": "MC4UHJHTGOQ67VTKUQDR3NXSZ3",
+          "history": [
+            {
+              "key": "XXLKH4BOZ4SHGRFQOV66RWNXNS.HIC3T7XLD44FZGVAIHO3GBSBAU",
+              "at": "2026-12-24T05:52:01.724Z",
+              "action": "request"
+            },
+            {
+              "key": "XXLKH4BOZ4SHGRFQOV66RWNXNS.KOARZW4TO3Q6G2RE6E2PE2KG2X",
+              "at": "2026-12-24T05:52:02.039Z",
+              "action": "approve"
+            },
+            {
+              "key": "XXLKH4BOZ4SHGRFQOV66RWNXNS.POGVY25VDMKOULXYYRMTTEFDWR",
+              "at": "2026-12-24T05:52:03.049Z",
+              "action": "execute"
+            },
+            {
+              "key": "XXLKH4BOZ4SHGRFQOV66RWNXNS.Z6623B2R5CQR4P7J2YUGQRFWAU",
+              "at": "2026-12-24T05:52:03.833Z",
+              "action": "target"
+            },
+            {
+              "key": "XXLKH4BOZ4SHGRFQOV66RWNXNS.ZW6MS4EAWUVOKDOFAL7SS2BRJO",
+              "at": "2026-12-24T05:52:03.834Z",
+              "action": "target"
+            },
+            {
+              "key": "XXLKH4BOZ4SHGRFQOV66RWNXNS.SW4UPI6BKE2WOMMCT3BUADISXO",
+              "at": "2026-12-24T05:52:03.834Z",
+              "action": "paused"
+            }
+          ],
+          "targets": [
+            {
+              "machine": "prod1",
+              "receipt": "WZN7CVJ4Z62EDEELT56RHTGEIE",
+              "status": "failed",
+              "phase": "confirmed",
+              "before": "H6NUBSNIUR2CW3Z7YCHAZAE47T",
+              "after": "WZN7CVJ4Z62EDEELT56RHTGEIE",
+              "digest": "5fb2290ccc88246dcd477fb4ea5c6a5b31ec8e38ef4f32eabbe4f6ee08e4e2ca"
+            },
+            {
+              "machine": "prod2",
+              "receipt": "POA5CIUECXXE6CDVJYMMHCO5XH",
+              "status": "failed",
+              "phase": "skipped",
+              "before": "CYDGHNZMDAIO7J7ZNMVV6UJVAL",
+              "after": "",
+              "digest": ""
+            }
+          ]
+        },
+        {
+          "release": "FPLQBYQI3JGKZWHKUCYNICZGKP",
+          "applicant": "IRJE6GLSVXCFNRMQN2DDOVGBCB",
+          "approver": "QKGLWIONYK67DSY362JDK2E4S3",
+          "job": "H7WX524GA37ORNBDRDGZTKVWXD",
+          "artifact": "XB5K5ZRQ4S5NDRMAYGE5JZCMYT",
+          "restores": "XJLERYAIO2YXQQNIOPH36TSLXW",
+          "history": [
+            {
+              "key": "FPLQBYQI3JGKZWHKUCYNICZGKP.2CUS43FXKX6SLVEO74WEY3WW6T",
+              "at": "2026-12-24T05:52:04.930Z",
+              "action": "request"
+            },
+            {
+              "key": "FPLQBYQI3JGKZWHKUCYNICZGKP.64PV7XGW4G4AZTNTA5IB7QSHOB",
+              "at": "2026-12-24T05:52:05.183Z",
+              "action": "approve"
+            },
+            {
+              "key": "FPLQBYQI3JGKZWHKUCYNICZGKP.PPTCSNDL6J75FRVTNYHGAM7LTW",
+              "at": "2026-12-24T05:52:05.892Z",
+              "action": "execute"
+            },
+            {
+              "key": "FPLQBYQI3JGKZWHKUCYNICZGKP.ILZY27KF7BDYKPBSZNKL5HQUQ3",
+              "at": "2026-12-24T05:52:06.761Z",
+              "action": "target"
+            },
+            {
+              "key": "FPLQBYQI3JGKZWHKUCYNICZGKP.FU2JILQ2BDAMANMLQ5RYOB2F4T",
+              "at": "2026-12-24T05:52:06.763Z",
+              "action": "success"
+            }
+          ],
+          "targets": [
+            {
+              "machine": "prod1",
+              "receipt": "7R2DELQ5NI273Q3KAIAIUXLUVB",
+              "status": "success",
+              "phase": "confirmed",
+              "before": "WZN7CVJ4Z62EDEELT56RHTGEIE",
+              "after": "7R2DELQ5NI273Q3KAIAIUXLUVB",
+              "digest": "96598256bee6ef0211bc18b66ce3b1212cae6171529f78694b2ac842f9bfc21d"
+            }
+          ]
+        }
+      ],
+      "writerChecks": [
+        {
+          "utc": "2026-12-24T05:51:09.619+00:00",
+          "writer": "none"
+        },
+        {
+          "utc": "2026-12-24T05:51:14.823+00:00",
+          "writer": "legacy"
+        },
+        {
+          "utc": "2026-12-24T05:51:19.077+00:00",
+          "writer": "none"
+        },
+        {
+          "utc": "2026-12-24T05:51:28.422+00:00",
+          "writer": "ci"
+        },
+        {
+          "utc": "2026-12-24T05:51:35.313+00:00",
+          "writer": "none"
+        },
+        {
+          "utc": "2026-12-24T05:51:39.210+00:00",
+          "writer": "ci"
+        },
+        {
+          "utc": "2026-12-24T05:52:09.198+00:00",
+          "writer": "none"
+        },
+        {
+          "utc": "2026-12-24T05:52:11.782+00:00",
+          "writer": "legacy"
+        },
+        {
+          "utc": "2026-12-24T05:52:16.856+00:00",
+          "writer": "none"
+        },
+        {
+          "utc": "2026-12-24T05:52:18.287+00:00",
+          "writer": "none"
+        }
+      ],
+      "readerChecks": [
+        {
+          "utc": "2026-12-24T05:51:19.470+00:00",
+          "source": "legacy",
+          "version": "A",
+          "digest": "96598256bee6ef0211bc18b66ce3b1212cae6171529f78694b2ac842f9bfc21d"
+        },
+        {
+          "utc": "2026-12-24T05:51:36.301+00:00",
+          "source": "legacy",
+          "version": "A",
+          "digest": "96598256bee6ef0211bc18b66ce3b1212cae6171529f78694b2ac842f9bfc21d"
+        },
+        {
+          "utc": "2026-12-24T05:51:38.110+00:00",
+          "source": "current",
+          "version": "A",
+          "digest": "96598256bee6ef0211bc18b66ce3b1212cae6171529f78694b2ac842f9bfc21d"
+        },
+        {
+          "utc": "2026-12-24T05:51:49.611+00:00",
+          "source": "current",
+          "version": "A",
+          "digest": "96598256bee6ef0211bc18b66ce3b1212cae6171529f78694b2ac842f9bfc21d"
+        },
+        {
+          "utc": "2026-12-24T05:52:00.787+00:00",
+          "source": "current",
+          "version": "B",
+          "digest": "5fb2290ccc88246dcd477fb4ea5c6a5b31ec8e38ef4f32eabbe4f6ee08e4e2ca"
+        },
+        {
+          "utc": "2026-12-24T05:52:10.371+00:00",
+          "source": "current",
+          "version": "B",
+          "digest": "5fb2290ccc88246dcd477fb4ea5c6a5b31ec8e38ef4f32eabbe4f6ee08e4e2ca"
+        },
+        {
+          "utc": "2026-12-24T05:52:17.238+00:00",
+          "source": "legacy",
+          "version": "A",
+          "digest": "96598256bee6ef0211bc18b66ce3b1212cae6171529f78694b2ac842f9bfc21d"
+        }
+      ],
+      "queueChecks": [
+        {
+          "utc": "2026-12-24T05:51:08.920+00:00",
+          "queued": 0,
+          "running": 0
+        },
+        {
+          "utc": "2026-12-24T05:51:14.340+00:00",
+          "queued": 0,
+          "running": 0
+        },
+        {
+          "utc": "2026-12-24T05:51:18.553+00:00",
+          "queued": 0,
+          "running": 0
+        },
+        {
+          "utc": "2026-12-24T05:51:27.933+00:00",
+          "queued": 0,
+          "running": 0
+        },
+        {
+          "utc": "2026-12-24T05:51:35.890+00:00",
+          "queued": 0,
+          "running": 0
+        },
+        {
+          "utc": "2026-12-24T05:51:37.728+00:00",
+          "queued": 0,
+          "running": 0
+        },
+        {
+          "utc": "2026-12-24T05:51:38.758+00:00",
+          "queued": 0,
+          "running": 0
+        },
+        {
+          "utc": "2026-12-24T05:52:09.927+00:00",
+          "queued": 0,
+          "running": 0
+        },
+        {
+          "utc": "2026-12-24T05:52:11.320+00:00",
+          "queued": 0,
+          "running": 0
+        },
+        {
+          "utc": "2026-12-24T05:52:16.308+00:00",
+          "queued": 0,
+          "running": 0
+        },
+        {
+          "utc": "2026-12-24T05:52:18.956+00:00",
+          "queued": 0,
+          "running": 0
+        }
+      ]
+    }
+  }
+]
