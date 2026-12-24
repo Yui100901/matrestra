@@ -18,6 +18,9 @@ type Endpoint struct {
 }
 
 var Endpoints = []Endpoint{
+	{"assistantTools", "GET", "/api/v1/ai/tools", AssistantTools{}, nil},
+	{"assistantPolicyReview", "POST", "/api/v1/ai/tools/review", Ticket{}, AssistantPolicyReview{}},
+	{"assistantPolicyApply", "POST", "/api/v1/ai/tools/apply", AssistantPolicy{}, AssistantPolicyApply{}},
 	{"assistantContext", "POST", "/api/v1/ai/context", AssistantContext{}, AssistantSources{}},
 	{"assistantAsk", "POST", "/api/v1/ai/ask", AssistantTurn{}, AssistantAsk{}},
 	{"assistantSession", "POST", "/api/v1/ai/session", AssistantSession{}, AssistantSessionRef{}},

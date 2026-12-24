@@ -37,7 +37,8 @@
       "001_models.sql",
       "002_sessions.sql",
       "003_sources.sql",
-      "004_suggestions.sql"
+      "004_suggestions.sql",
+      "005_tools.sql"
     ],
     "page": {
       "title": "AI 助手",
@@ -50,7 +51,8 @@
       "001_graphs.sql",
       "002_runs.sql",
       "003_rules.sql",
-      "004_output.sql"
+      "004_output.sql",
+      "005_reviewed.sql"
     ],
     "page": {
       "title": "执行图",

@@ -18,6 +18,9 @@ import (
 // Disable and restore cannot carry a live adapter or provider call over to a
 // new generation. A request id remains consumed even after interruption.
 func Interrupt(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE ai_tool_policies SET enabled=0,revision=revision+1 WHERE enabled=1`); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE ai_turns SET state='interrupted' WHERE state='running'`); err != nil {
 		return err
 	}

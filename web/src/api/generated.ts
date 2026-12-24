@@ -41,6 +41,51 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface AssistantTool {
+  id: string;
+  label: string;
+  risk: string;
+  permission: string;
+  source: string;
+  recovery: string;
+  version: number;
+}
+export interface AssistantPolicy {
+  tool: string;
+  memberId: string;
+  memberRevision: number;
+  graphId: string;
+  revision: number;
+  enabled: boolean;
+}
+export interface Recipient {
+  id: string;
+  displayName: string;
+  revision: number;
+}
+export interface AssistantTools {
+  installed: Array<AssistantTool>;
+  policies: Array<AssistantPolicy>;
+  members: Array<Recipient>;
+}
+export interface Ticket {
+  token: string;
+  expiresAt: number;
+}
+export interface Proof {
+  code?: string;
+  password: string;
+}
+export interface AssistantPolicyReview {
+  policy: AssistantPolicy;
+  targetRevision: number;
+  proof: Proof;
+}
+export interface AssistantPolicyApply {
+  policy: AssistantPolicy;
+  targetRevision: number;
+  token: string;
+}
 export interface AssistantSource {
   kind: string;
   id: string;
@@ -184,14 +229,6 @@ export interface AssistantModels {
   catalog: string;
   state: string;
   order: AssistantOrder;
-}
-export interface Ticket {
-  token: string;
-  expiresAt: number;
-}
-export interface Proof {
-  code?: string;
-  password: string;
 }
 export interface AssistantOrderReview {
   order: AssistantOrder;
@@ -1318,6 +1355,11 @@ export interface GraphSummary {
   revision: number;
   latest: number;
 }
+export interface ReplacedDraft {
+  operationId: string;
+  revision: number;
+  draft: GraphDraft;
+}
 export interface GraphVersion {
   version: number;
   revision: number;
@@ -1327,6 +1369,7 @@ export interface GraphVersion {
   name: string;
 }
 export interface GraphRecord {
+  replaced?: ReplacedDraft | null;
   actions: Array<string>;
   id: string;
   name: string;
@@ -1975,11 +2018,6 @@ export interface Credential {
   revision: number;
   state: string;
 }
-export interface Recipient {
-  id: string;
-  displayName: string;
-  revision: number;
-}
 export interface VaultReference {
   referenceId: string;
   purpose: string;
@@ -2373,6 +2411,9 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  assistantTools: undefined;
+  assistantPolicyReview: AssistantPolicyReview;
+  assistantPolicyApply: AssistantPolicyApply;
   assistantContext: AssistantSources;
   assistantAsk: AssistantAsk;
   assistantSession: AssistantSessionRef;
@@ -2571,6 +2612,9 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  assistantTools: AssistantTools;
+  assistantPolicyReview: Ticket;
+  assistantPolicyApply: AssistantPolicy;
   assistantContext: AssistantContext;
   assistantAsk: AssistantTurn;
   assistantSession: AssistantSession;
@@ -2769,6 +2813,9 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  assistantTools: { method: "GET", path: "/api/v1/ai/tools" }, // AssistantTools
+  assistantPolicyReview: { method: "POST", path: "/api/v1/ai/tools/review" }, // Ticket
+  assistantPolicyApply: { method: "POST", path: "/api/v1/ai/tools/apply" }, // AssistantPolicy
   assistantContext: { method: "POST", path: "/api/v1/ai/context" }, // AssistantContext
   assistantAsk: { method: "POST", path: "/api/v1/ai/ask" }, // AssistantTurn
   assistantSession: { method: "POST", path: "/api/v1/ai/session" }, // AssistantSession
