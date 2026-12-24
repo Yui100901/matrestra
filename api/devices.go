@@ -3,23 +3,26 @@ package api
 // Device is a safe operational projection. Public keys, session references
 // and one-time registration credentials have no place in the list.
 type Device struct {
-	Channel    string `json:"channel"`
-	DetachedAt int64  `json:"detachedAt"`
-	Node       Node   `json:"node"`
-	ID         string `json:"id"`
-	Revision   int64  `json:"revision"`
-	KeyVersion int64  `json:"keyVersion"`
-	Generation int64  `json:"generation"`
-	State      string `json:"state"`
-	KeyHint    string `json:"keyHint"`
-	Manual     bool   `json:"manual"`
-	ExpiresAt  int64  `json:"expiresAt"`
-	LastSeen   int64  `json:"lastSeen"`
-	IdleUntil  int64  `json:"idleUntil"`
-	Online     bool   `json:"online"`
-	Reason     string `json:"reason"`
-	LastDenial string `json:"lastDenial"`
-	DeniedAt   int64  `json:"deniedAt"`
+	ChannelReady bool   `json:"channelReady"`
+	Delivery     string `json:"delivery"`
+	DeliveryAt   int64  `json:"deliveryAt"`
+	Channel      string `json:"channel"`
+	DetachedAt   int64  `json:"detachedAt"`
+	Node         Node   `json:"node"`
+	ID           string `json:"id"`
+	Revision     int64  `json:"revision"`
+	KeyVersion   int64  `json:"keyVersion"`
+	Generation   int64  `json:"generation"`
+	State        string `json:"state"`
+	KeyHint      string `json:"keyHint"`
+	Manual       bool   `json:"manual"`
+	ExpiresAt    int64  `json:"expiresAt"`
+	LastSeen     int64  `json:"lastSeen"`
+	IdleUntil    int64  `json:"idleUntil"`
+	Online       bool   `json:"online"`
+	Reason       string `json:"reason"`
+	LastDenial   string `json:"lastDenial"`
+	DeniedAt     int64  `json:"deniedAt"`
 }
 type DeviceChange struct {
 	NodeID       string `json:"nodeId"`

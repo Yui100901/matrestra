@@ -283,6 +283,13 @@ func (s *Service) Nodes(ctx context.Context) ([]api.ActionNode, error) {
 			}
 			item := api.ActionNode{Node: node, Actions: n.Schema.Actions, Routes: []api.ActionRoute{}, Channel: d.Channel, Generation: d.Generation,
 				Online: d.State == "active" && d.Capability == node.Version && d.TypeID == node.TypeID && d.SessionID != "" && d.IdleUntil > s.Bus.Now().UnixMilli()}
+			if item.Online {
+				if err := s.Bus.Require(ctx, tx, d.Channel); errors.Is(err, work.ErrUnavailable) {
+					item.Online = false
+				} else if err != nil {
+					return err
+				}
+			}
 			for _, e := range n.Endpoints {
 				if d.Channel != "https" || e.Transport != "https" || s.Gateway == nil || !s.Gateway.Allowed(e) {
 					continue

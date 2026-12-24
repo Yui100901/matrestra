@@ -48,7 +48,8 @@
       "001_devices.sql",
       "002_challenges.sql",
       "003_denials.sql",
-      "004_channels.sql"
+      "004_channels.sql",
+      "005_delivery.sql"
     ],
     "page": {
       "title": "设备接入",

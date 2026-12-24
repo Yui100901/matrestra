@@ -1759,6 +1759,9 @@ export interface Desire {
   valueJson: string;
 }
 export interface Device {
+  channelReady: boolean;
+  delivery: string;
+  deliveryAt: number;
   channel: string;
   detachedAt: number;
   node: Node;

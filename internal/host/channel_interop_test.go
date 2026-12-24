@@ -123,10 +123,24 @@ func TestMQTTThreeChannelsSharedObservationsAndActions(t *testing.T) {
 			t.Fatal("dispatch route")
 		}
 		before = poll(t, h, op.ID)
+		view := currentConnection(t, h, route.name)
+		if view.Delivery != "issued" || view.DeliveryAt == 0 || !view.ChannelReady {
+			t.Fatal("missing dispatch diagnostic")
+		}
+		if _, err := h.client.ReceiveAction(ctx, before.ActionRef); err != nil {
+			t.Fatal(err)
+		}
+		if view := currentConnection(t, h, route.name); view.Delivery != "received" {
+			t.Fatal("missing device receipt")
+		}
 		for range 2 {
 			if v, err := h.client.ReportResult(ctx, success(before)); err != nil || v.State != "succeeded" {
 				t.Fatal("settlement", v, err)
 			}
+		}
+		poll(t, h, "")
+		if view := currentConnection(t, h, route.name); view.Delivery != "returned" {
+			t.Fatal("empty poll replaced result")
 		}
 		var count int
 		if err := h.db.Read().QueryRowContext(ctx, "SELECT count(*) FROM audit_records WHERE cause=? AND action='actions.result.succeeded'", op.ID).Scan(&count); err != nil || count != 1 {
