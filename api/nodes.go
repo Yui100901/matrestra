@@ -23,6 +23,7 @@ type EventSpec struct {
 	Access       string      `json:"access,omitempty"`
 }
 type ActionSpec struct {
+	Confirm string      `json:"confirm,omitempty"`
 	Key     string      `json:"key"`
 	Risk    string      `json:"risk"`
 	Access  string      `json:"access"`
