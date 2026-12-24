@@ -13,6 +13,12 @@
 | `actions.high` | 另行验证身份后确认高风险动作 |
 | `actions.reconcile` | 另行验证身份后记录人工核对结果 |
 
+## 控制台操作
+
+在「设备动作」选择节点和动作能力。表单显示必填项、范围和单位。预检时核对节点、会话代次、通道、路由、许可、超时和确认属性。普通动作确认后受理，高风险动作还需要当次身份验证。
+
+「操作记录」分列受理、投递、执行和状态确认。展开「投递与回执详情」可查看操作号、上级调用、版本、尝试号、输入、输出和确认样本。最近的在途操作可自动查询进度，也可手动刷新。若出现结果不明，自动刷新暂停。先核对现场证据，再登记结论。只读成员不能提交命令或记录核对结果。
+
 ## 管理会话
 
 以下路径以前缀 `/api/v1/actions` 提供给已登录的管理会话。见 [请求定义](../api/actions.go) 及 [设备端约定](device-v1.md)。
@@ -56,6 +62,7 @@
 go test -count=1 ./protocol/device ./sdk/terminal ./internal/modules/nodes/domain
 go test -count=1 -tags sensors ./internal/host -run '^TestHTTPSActions'
 go test -count=1 -tags complete ./internal/host -run '^TestHTTPSActions'
+(cd web && npm ci && npm run build:sensors && npm run test:actions)
 ```
 
 用例使用独立临时数据库、临时证书、真实 HTTPS 设备和双向 TLS 网关。预连接失败与发出后失联通过受控适配器注入。两次关闭并重开数据库及 HTTPS 监听，分别检查原队列可恢复和已送达命令不重发。
