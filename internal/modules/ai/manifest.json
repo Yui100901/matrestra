@@ -3,7 +3,7 @@
   "requires": ["iam", "vault"],
   "optional": ["engine", "projects", "nodes", "logs"],
   "provides": ["assistant"],
-  "tables": ["ai_model_order", "ai_sessions", "ai_turns"],
+  "tables": ["ai_model_order", "ai_sessions", "ai_turns", "ai_sources"],
   "permissions": [
     {"id":"ai.use","label":"使用 AI 助手与检查适配器","version":1,"risk":"normal","scope":"space","policy":"ordinary","duties":[],"requires":[]},
     {"id":"ai.manage","label":"配置模型顺序与时间预算","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":[],"requires":["ai.use"]}

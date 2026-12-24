@@ -22,13 +22,15 @@ type Vault interface {
 }
 
 type lease struct {
-	actor    access.Subject
-	stamp    string
-	order    api.AssistantOrder
-	models   []api.AssistantModel
-	bindings map[string]api.VaultReference
-	turn     api.AssistantTurn
-	until    time.Time
+	refs            []api.AssistantSource
+	contextRevision string
+	actor           access.Subject
+	stamp           string
+	order           api.AssistantOrder
+	models          []api.AssistantModel
+	bindings        map[string]api.VaultReference
+	turn            api.AssistantTurn
+	until           time.Time
 }
 
 func (s *Service) snapshot(ctx context.Context, tx *sql.Tx, a access.Subject) (lease, error) {
@@ -88,7 +90,7 @@ func (s *Service) validate(ctx context.Context, tx *sql.Tx, p *lease) error {
 			return access.ErrConflict
 		}
 	}
-	return nil
+	return s.recheckSources(ctx, tx, p)
 }
 
 func askHash(in api.AssistantAsk) string {
@@ -117,14 +119,17 @@ func (s *Service) begin(ctx context.Context, in api.AssistantAsk) (lease, error)
 				return err
 			}
 			p.turn, err = scanTurn(tx.QueryRowContext(ctx, `SELECT id,session_id,revision,mode,question,state,reply,attempts,created_at FROM ai_turns WHERE space_id=? AND member_id=? AND request_id=?`, a.Space, a.Member, in.RequestID))
-			return err
+			if err != nil {
+				return err
+			}
+			return s.presentTurn(ctx, tx, a, &p.turn)
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
 		p, err = s.snapshot(ctx, tx, a)
 		if errors.Is(err, model.ErrConfiguration) {
-			p.turn = api.AssistantTurn{State: "unconfigured", Mode: in.Mode, Attempts: []api.AssistantAttempt{}}
+			p.turn = api.AssistantTurn{State: "unconfigured", Mode: in.Mode, Citations: []api.AssistantCitation{}, Attempts: []api.AssistantAttempt{}}
 			return nil
 		}
 		if err != nil {
@@ -152,7 +157,15 @@ func (s *Service) begin(ctx context.Context, in api.AssistantAsk) (lease, error)
 		if _, err = tx.ExecContext(ctx, `INSERT INTO ai_turns(space_id,id,member_id,session_id,revision,request_id,input_hash,mode,question,state,model_revision,created_at) VALUES(?,?,?,?,?,?,?,?,?,'running',?,?)`, a.Space, t.ID, a.Member, t.SessionID, t.Revision, in.RequestID, hash, t.Mode, t.Question, p.order.Revision, t.CreatedAt); err != nil {
 			return err
 		}
+		t.Citations = []api.AssistantCitation{}
 		p.turn = t
+		p.refs, p.contextRevision = in.Sources, in.ContextRevision
+		if err = s.recheckSources(ctx, tx, &p); err != nil {
+			return err
+		}
+		if err = p.saveSources(ctx, tx); err != nil {
+			return err
+		}
 		return s.Audit(ctx, tx, a, "ai.ask", t.ID)
 	})
 	return p, err

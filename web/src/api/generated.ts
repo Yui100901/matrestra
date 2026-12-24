@@ -41,12 +41,30 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface AssistantSource {
+  kind: string;
+  id: string;
+}
+export interface AssistantCitation {
+  source: AssistantSource;
+  number: number;
+  state: string;
+  summary: string;
+}
+export interface AssistantContext {
+  revision: string;
+  citations: Array<AssistantCitation>;
+}
+export interface AssistantSources {
+  sources: Array<AssistantSource>;
+}
 export interface AssistantAttempt {
   id: string;
   state: string;
   durationMs: number;
 }
 export interface AssistantTurn {
+  citations: Array<AssistantCitation>;
   id: string;
   sessionId: string;
   revision: number;
@@ -58,6 +76,8 @@ export interface AssistantTurn {
   createdAt: number;
 }
 export interface AssistantAsk {
+  sources: Array<AssistantSource>;
+  contextRevision: string;
   sessionId: string;
   revision: number;
   requestId: string;
@@ -2318,6 +2338,7 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  assistantContext: AssistantSources;
   assistantAsk: AssistantAsk;
   assistantSession: AssistantSessionRef;
   assistantModels: undefined;
@@ -2515,6 +2536,7 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  assistantContext: AssistantContext;
   assistantAsk: AssistantTurn;
   assistantSession: AssistantSession;
   assistantModels: AssistantModels;
@@ -2712,6 +2734,7 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  assistantContext: { method: "POST", path: "/api/v1/ai/context" }, // AssistantContext
   assistantAsk: { method: "POST", path: "/api/v1/ai/ask" }, // AssistantTurn
   assistantSession: { method: "POST", path: "/api/v1/ai/session" }, // AssistantSession
   assistantModels: { method: "GET", path: "/api/v1/ai/models" }, // AssistantModels

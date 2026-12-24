@@ -13,7 +13,7 @@ import (
 func Stored(rt access.Runtime, module string,
 	resource func(context.Context, *sql.Tx, string, api.LogSource) (access.ObjectCheck, error),
 	read func(context.Context, *sql.Tx, string, string, contract.Cursor) (contract.Batch, error)) Adapter {
-	return Adapter{Module: module, Resource: resource,
+	return Adapter{Module: module, Resource: resource, local: read,
 		Freeze: func(ctx context.Context, tx *sql.Tx, a access.Subject, v api.LogSource) (string, error) {
 			check, err := resource(ctx, tx, a.Space, v)
 			if err != nil {

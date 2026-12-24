@@ -20,9 +20,10 @@ type Adapter interface {
 
 type Service struct {
 	access.Runtime
-	Driver Adapter
-	Models *model.Catalog
-	Vault  Vault
+	Sources map[string]SourceReader
+	Driver  Adapter
+	Models  *model.Catalog
+	Vault   Vault
 }
 
 func agentState(err error) string {

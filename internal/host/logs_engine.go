@@ -9,6 +9,7 @@ import (
 )
 
 func attachLogs(ctx context.Context, s *logs.Service, init startup) error {
+	init.ports.logs = s
 	s.Providers["task"] = logs.Stored(s.Runtime, "engine", engine.LogResource, engine.Output)
 	return attachOpsLogs(ctx, s, init)
 }

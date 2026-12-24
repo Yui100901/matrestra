@@ -92,7 +92,7 @@ func (s *Service) Ask(ctx context.Context, in api.AssistantAsk) (api.AssistantTu
 	}
 	slot, stop := context.WithDeadline(ctx, p.until)
 	defer stop()
-	result, runErr := s.Driver.Run(slot, agent.Input{Mode: p.turn.Mode, Question: p.turn.Question}, func(ctx context.Context, prompt agent.Prompt) (string, error) {
+	result, runErr := s.Driver.Run(slot, agent.Input{Mode: p.turn.Mode, Question: p.turn.Question, Context: p.contextText()}, func(ctx context.Context, prompt agent.Prompt) (string, error) {
 		return s.request(ctx, &p, prompt)
 	})
 	if ctx.Err() != nil {
@@ -133,7 +133,7 @@ func (s *Service) readTimeout(ctx context.Context, p lease) (api.AssistantTurn, 
 		if a != p.actor {
 			return access.ErrDenied
 		}
-		return nil
+		return s.presentTurn(ctx, tx, a, &p.turn)
 	})
 	if err != nil {
 		return api.AssistantTurn{}, err
