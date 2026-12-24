@@ -11,10 +11,16 @@ type FieldSpec struct {
 	Maximum   *float64 `json:"maximum,omitempty"`
 	MaxLength int      `json:"maxLength"`
 	Choices   []string `json:"choices,omitempty"`
+	// Report policies are valid only on top-level properties. Older schemas
+	// omit them and retain the free, 120 second defaults.
+	FreshSeconds int64  `json:"freshSeconds,omitempty"`
+	Access       string `json:"access,omitempty"`
 }
 type EventSpec struct {
-	Key    string      `json:"key"`
-	Fields []FieldSpec `json:"fields"`
+	Key          string      `json:"key"`
+	Fields       []FieldSpec `json:"fields"`
+	FreshSeconds int64       `json:"freshSeconds,omitempty"`
+	Access       string      `json:"access,omitempty"`
 }
 type ActionSpec struct {
 	Key     string      `json:"key"`

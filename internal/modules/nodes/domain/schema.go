@@ -25,13 +25,26 @@ func numeric(v float64, integer bool) bool {
 	return !math.IsInf(v, 0) && !math.IsNaN(v) && (!integer || (math.Trunc(v) == v && math.Abs(v) <= 9007199254740991))
 }
 
+func policy(fresh int64, access string) bool {
+	return fresh >= 0 && fresh <= 86400 && (access == "" || access == "free" || access == "licensed")
+}
+
+func payload(specs []api.FieldSpec) bool {
+	for _, f := range specs {
+		if f.Access != "" || f.FreshSeconds != 0 {
+			return false
+		}
+	}
+	return fields(specs)
+}
+
 func fields(specs []api.FieldSpec) bool {
 	if len(specs) > 100 {
 		return false
 	}
 	used := map[string]bool{}
 	for _, f := range specs {
-		if !key.MatchString(f.Key) || used[f.Key] || f.Unit != "" && (!Name(f.Unit) || len(f.Unit) > 32) {
+		if !policy(f.FreshSeconds, f.Access) || !key.MatchString(f.Key) || used[f.Key] || f.Unit != "" && (!Name(f.Unit) || len(f.Unit) > 32) {
 			return false
 		}
 		used[f.Key] = true
@@ -80,14 +93,14 @@ func Definition(t api.NodeType) bool {
 	}
 	events, actions := map[string]bool{}, map[string]bool{}
 	for _, e := range schema.Events {
-		if !key.MatchString(e.Key) || events[e.Key] || e.Fields == nil || !fields(e.Fields) {
+		if !key.MatchString(e.Key) || events[e.Key] || e.Fields == nil || !policy(e.FreshSeconds, e.Access) || !payload(e.Fields) {
 			return false
 		}
 		events[e.Key] = true
 	}
 	for _, a := range schema.Actions {
 		if !key.MatchString(a.Key) || actions[a.Key] || !slices.Contains([]string{"normal", "high"}, a.Risk) ||
-			!slices.Contains([]string{"free", "licensed"}, a.Access) || a.Inputs == nil || a.Outputs == nil || !fields(a.Inputs) || !fields(a.Outputs) {
+			!slices.Contains([]string{"free", "licensed"}, a.Access) || a.Inputs == nil || a.Outputs == nil || !payload(a.Inputs) || !payload(a.Outputs) {
 			return false
 		}
 		actions[a.Key] = true
@@ -167,4 +180,43 @@ func Values(specs []api.FieldSpec, data []byte) bool {
 		}
 	}
 	return len(v) == 0
+}
+
+// ReportPolicy binds a single observation to its published schema. A property
+// update is a scalar, not a replacement of unrelated required properties.
+type ReportPolicy struct {
+	FreshSeconds int64
+	Licensed     bool
+}
+
+func Report(schema api.NodeSchema, kind, name string, raw json.RawMessage) (ReportPolicy, bool) {
+	resolve := func(seconds int64, access string, valid bool) (ReportPolicy, bool) {
+		if !valid || !policy(seconds, access) {
+			return ReportPolicy{}, false
+		}
+		if seconds == 0 {
+			seconds = 120
+		}
+		return ReportPolicy{FreshSeconds: seconds, Licensed: access == "licensed"}, true
+	}
+	if !json.Valid(raw) || !key.MatchString(name) {
+		return ReportPolicy{}, false
+	}
+	switch kind {
+	case "property":
+		for _, f := range schema.Properties {
+			if f.Key == name {
+				f.Required = true
+				value, err := json.Marshal(map[string]json.RawMessage{name: raw})
+				return resolve(f.FreshSeconds, f.Access, err == nil && utf8.Valid(raw) && Values([]api.FieldSpec{f}, value))
+			}
+		}
+	case "event":
+		for _, e := range schema.Events {
+			if e.Key == name {
+				return resolve(e.FreshSeconds, e.Access, Values(e.Fields, raw))
+			}
+		}
+	}
+	return ReportPolicy{}, false
 }
