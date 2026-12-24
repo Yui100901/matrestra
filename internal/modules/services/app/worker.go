@@ -130,7 +130,11 @@ func (s *Service) Probe(ctx context.Context, in api.ServiceRef) (api.ServiceDeta
 }
 
 func (s *Service) Register(w *work.Worker) {
-	w.Timers = append(w.Timers, work.Schedule{ID: "services.tick", Spec: work.Spec{Module: "services", Kind: "tick", Recovery: work.Retry}, Every: 5 * time.Second})
+	w.Timers = append(w.Timers, work.Schedule{ID: "services.tick", Spec: work.Spec{Module: "services", Kind: "tick", Recovery: work.Retry}, Every: 5 * time.Second, Due: func(ctx context.Context, tx *sql.Tx, now time.Time) (bool, error) {
+		var due bool
+		err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM service_records WHERE next_at BETWEEN 1 AND ? OR boundary BETWEEN 1 AND ?)", now.UnixMilli(), now.UnixMilli()).Scan(&due)
+		return due, err
+	}})
 	w.Handlers[work.Route{Module: "services", Name: "tick"}] = func(context.Context, work.Job) (work.Command, error) { return s.sweep, nil }
 	w.Handlers[work.Route{Module: "services", Name: "probe"}] = s.handle
 	w.Parallelism = max(w.Parallelism, 3)

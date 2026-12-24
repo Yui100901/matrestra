@@ -20,6 +20,8 @@ type Schedule struct {
 	ID    string
 	Spec  Spec
 	Every time.Duration
+	// Due avoids consuming queue capacity when a module has no eligible work.
+	Due func(context.Context, *sql.Tx, time.Time) (bool, error)
 }
 
 type Worker struct {
@@ -72,9 +74,24 @@ func (b *Bus) Tick(ctx context.Context, s Schedule) error {
 			if deadline > now.UnixMilli() {
 				return nil
 			}
-			_, err := b.Enqueue(ctx, tx, Trace{"platform", "scheduler", "scheduler", s.ID, rand.Text()}, s.Spec, now)
-			if err != nil && !errors.Is(err, ErrUnavailable) {
-				return err
+			due := true
+			if s.Due != nil {
+				if err = b.gate(ctx, tx, s.Spec.Module); errors.Is(err, ErrUnavailable) {
+					due = false
+				} else if err != nil {
+					return err
+				} else {
+					due, err = s.Due(ctx, tx, now)
+					if err != nil {
+						return err
+					}
+				}
+			}
+			if due {
+				_, err := b.Enqueue(ctx, tx, Trace{"platform", "scheduler", "scheduler", s.ID, rand.Text()}, s.Spec, now)
+				if err != nil && !errors.Is(err, ErrUnavailable) {
+					return err
+				}
 			}
 		}
 		_, err = tx.ExecContext(ctx, "UPDATE schedules SET next_at=?,interval_ms=? WHERE id=?", next, s.Every.Milliseconds(), s.ID)
