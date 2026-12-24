@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 
-from smoke import request, serve
+from smoke import isolated_env, request, serve
 
 TOOL = "graph.save_draft"
 OPTIONS = ["--data", "db", "--key-file", "key"]
@@ -53,7 +53,7 @@ def module_state(admin, name, enabled):
 def fresh(program):
     with tempfile.TemporaryDirectory(prefix="matrestra-ai-") as temp:
         root = Path(temp)
-        env = {"PATH": "", "HOME": temp, "TMPDIR": temp}
+        env = isolated_env(root)
         subprocess.run([program, "keygen", "key"], cwd=root, env=env, check=True, timeout=20)
         code = subprocess.check_output([program, "setup-code", *OPTIONS], cwd=root, env=env,
                                        text=True, timeout=20).strip()

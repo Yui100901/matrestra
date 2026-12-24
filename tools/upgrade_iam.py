@@ -5,14 +5,14 @@ import subprocess
 import sys
 import tempfile
 
-from smoke import request, serve
+from smoke import isolated_env, request, serve
 
 
 def upgrade(previous, current):
     with tempfile.TemporaryDirectory(prefix="matrestra-iam-upgrade-") as temp:
         root = Path(temp)
         options = ["--data", "db", "--key-file", "key"]
-        env = {"PATH": "", "HOME": temp, "TMPDIR": temp}
+        env = isolated_env(root)
         subprocess.run([previous, "keygen", "key"], cwd=root, env=env, check=True)
         code = subprocess.check_output([previous, "setup-code", *options],
                                        cwd=root, env=env, text=True).strip()

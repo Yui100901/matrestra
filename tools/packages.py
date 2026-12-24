@@ -1,4 +1,5 @@
 """Inspect the real contents of the selected artifacts, including fresh databases."""
+import argparse
 import hashlib
 import json
 import os
@@ -13,6 +14,7 @@ from retention import check_retention
 from upgrade_ai import check_isolation, check_restore
 
 ROOT = Path(__file__).resolve().parents[1]
+EXE = ".exe" if os.name == "nt" else ""
 
 
 def check(package, tag, expected, archive=None):
@@ -20,12 +22,12 @@ def check(package, tag, expected, archive=None):
     flags = ["-tags", tag] if tag else []
     linked = subprocess.check_output(["go", "list", *flags, "-deps", "./cmd/matrestra"],
                                      env=env, text=True).splitlines()
-    index = json.loads((ROOT / f"web/assemblies/{package}.json").read_text())
+    index = json.loads((ROOT / f"web/assemblies/{package}.json").read_text(encoding="utf-8"))
     if [item["id"] for item in index] != expected:
         raise RuntimeError(f"{package}: wrong web assembly")
     with tempfile.TemporaryDirectory(prefix="matrestra-pack-") as d:
         root = Path(d)
-        bin_path = root / "matrestra"
+        bin_path = root / f"matrestra{EXE}"
         subprocess.run(["go", "build", "-trimpath", *flags, "-o", bin_path, "./cmd/matrestra"],
                        env=env, check=True)
         image = bin_path.read_bytes()
@@ -49,7 +51,7 @@ def check(package, tag, expected, archive=None):
             module = folder.name
             if not folder.is_dir() or module == "iam":
                 continue
-            owned = json.loads((folder / "manifest.json").read_text())["tables"]
+            owned = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))["tables"]
             page = (ROOT / f"internal/modules/{module}/page.json").read_bytes()
             present = module in expected
             checks = {
@@ -67,7 +69,7 @@ def check(package, tag, expected, archive=None):
             if any(value != present for value in checks.values()):
                 raise RuntimeError(f"{package}/{module}: {checks}")
         if archive is not None:
-            shutil.copy2(bin_path, archive / package)
+            shutil.copy2(bin_path, archive / f"{package}{EXE}")
         result = check_access(bin_path, root, package)
         if package == "ai":
             check_restore(bin_path)
@@ -78,13 +80,23 @@ def check(package, tag, expected, archive=None):
         return result
 
 
-if __name__ == "__main__":
+def check_p5():
+    check("rooms", "rooms", ["platform", "iam", "catalog", "nodes", "identity", "actions", "batches", "projects", "scenes", "clients", "engine", "telemetry", "events", "https", "mqtt", "notices", "wss"])
+    check("flows", "flows", ["platform", "iam", "catalog", "projects", "scenes", "clients", "engine"])
+    check("iot", "iot", ["platform", "iam", "catalog", "nodes", "identity", "actions", "batches", "projects", "scenes", "clients", "telemetry", "events", "https", "mqtt", "notices", "wss"])
+    check("mqtt", "mqtt", ["platform", "iam", "catalog", "nodes", "identity", "actions", "telemetry", "events", "mqtt", "notices"])
+    check("wss", "wss", ["platform", "iam", "catalog", "nodes", "identity", "actions", "telemetry", "events", "notices", "wss"])
+    check("sensors", "sensors", ["platform", "iam", "catalog", "nodes", "identity", "actions", "telemetry", "events", "https", "notices"])
+    check("complete", "complete", ["platform", "iam", "catalog", "nodes", "identity", "actions", "vault", "ai", "batches", "projects", "scenes", "clients", "engine", "ssh", "delivery", "telemetry", "events", "https", "products", "licenses", "services", "logs", "mqtt", "notices", "ops", "wss"])
+
+
+def check_all():
     check("core", "", ["platform", "iam"])
     with tempfile.TemporaryDirectory(prefix="matrestra-swap-") as d:
         saved = Path(d)
         check("directory", "directory", ["platform", "iam", "catalog"], saved)
         check("inventory", "inventory", ["platform", "iam", "catalog", "nodes"], saved)
-        check_retention(saved / "inventory", saved / "directory")
+        check_retention(saved / f"inventory{EXE}", saved / f"directory{EXE}")
     check("license", "license", ["platform", "iam", "catalog", "nodes", "identity", "https", "products", "licenses"])
     check("engine", "engine", ["platform", "iam", "engine"])
     check("projects", "projects", ["platform", "iam", "catalog", "projects"])
@@ -94,16 +106,19 @@ if __name__ == "__main__":
     check("ops", "ops", ["platform", "iam", "catalog", "services", "logs", "nodes", "vault", "ssh", "ops"])
     check("delivery", "delivery", ["platform", "iam", "catalog", "projects", "engine", "nodes", "vault", "ssh", "delivery"])
     check("ai", "ai", ["platform", "iam", "vault", "ai", "engine"])
-    check("rooms", "rooms", ["platform", "iam", "catalog", "nodes", "identity", "actions", "batches", "projects", "scenes", "clients", "engine", "telemetry", "events", "https", "mqtt", "notices", "wss"])
-    check("flows", "flows", ["platform", "iam", "catalog", "projects", "scenes", "clients", "engine"])
-    check("iot", "iot", ["platform", "iam", "catalog", "nodes", "identity", "actions", "batches", "projects", "scenes", "clients", "telemetry", "events", "https", "mqtt", "notices", "wss"])
-    check("mqtt", "mqtt", ["platform", "iam", "catalog", "nodes", "identity", "actions", "telemetry", "events", "mqtt", "notices"])
-    check("wss", "wss", ["platform", "iam", "catalog", "nodes", "identity", "actions", "telemetry", "events", "notices", "wss"])
-    check("sensors", "sensors", ["platform", "iam", "catalog", "nodes", "identity", "actions", "telemetry", "events", "https", "notices"])
-    check("complete", "complete", ["platform", "iam", "catalog", "nodes", "identity", "actions", "vault", "ai", "batches", "projects", "scenes", "clients", "engine", "ssh", "delivery", "telemetry", "events", "https", "products", "licenses", "services", "logs", "mqtt", "notices", "ops", "wss"])
+    check_p5()
     check("resources", "resources", ["platform", "iam", "catalog", "nodes", "identity", "https", "vault"])
     slim = check("notes", "lab_notes", ["platform", "iam", "notes"])
     full = check("full", "lab_full", ["platform", "iam", "notes", "reports"])
     if not slim or slim != full:
         raise RuntimeError("Enabled subset differed from reduced package")
     print("Packaged module admission, scoped access, job execution and disable passed")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--p5", action="store_true", help="only check the seven device and scene packages")
+    if parser.parse_args().p5:
+        check_p5()
+    else:
+        check_all()

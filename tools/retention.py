@@ -6,13 +6,13 @@ import sqlite3
 import subprocess
 import tempfile
 
-from smoke import request, serve
+from smoke import isolated_env, request, serve
 
 
 def check_retention(inventory, directory):
     with tempfile.TemporaryDirectory(prefix="matrestra-retain-") as temp:
         root = Path(temp)
-        env = {"PATH": "", "HOME": temp, "TMPDIR": temp}
+        env = isolated_env(root)
         options = ["--data", "db", "--key-file", "key"]
 
         def command(exe, *args, ok=True):
