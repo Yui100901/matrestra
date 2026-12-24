@@ -3,7 +3,21 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { launch, withHost } from './runtime.mjs'
 import { policyDraft } from '../src/features/services/policyDraft.ts'
-import { api, apply, assign, bootstrap, box, button, enable, field, member, noOverflow, text } from './live.mjs'
+import { api, apply, assign, bootstrap, box, button, choose, enable, field, member, noOverflow, text } from './live.mjs'
+import { calendarDays, dateIn, moveDate } from '../src/features/account/week.ts'
+
+assert.equal(moveDate('2026-12-28', 7), '2027-01-04')
+assert.equal(dateIn('Asia/Shanghai', Date.parse('2026-12-22T16:30Z')), '2026-12-23')
+const slot = (id, at, end, targets, enabled = true) => ({ id, name: '同名', enabled, targets, starts: [at], end })
+const sample = (source, ...items) => ({ source, page: { days: [0, 100, 200, 300, 400, 500, 600, 700], items } })
+const [today, next] = calendarDays([
+  sample('services', slot('main', 40, 110, ['srv1']), slot('other', 50, 75, ['srv2'])),
+  sample('ops', slot('a', 45, 0, ['srv1']), slot('b', 110, 0, ['srv1']), slot('c', 90, 0, ['srv3'])),
+  sample('engine', slot('d', 90, 0, []), slot('e', 90, 0, ['srv3'], false), slot('f', 65, 0, ['srv1'])),
+], true)
+assert.deepEqual(today.filter(v => v.conflict).map(v => v.plan.id), ['main', 'a', 'f'])
+assert.deepEqual(next.map(v => v.plan.id), ['main', 'b'])
+assert.equal(next.filter(v => v.conflict).length, 0)
 
 const safe = policyDraft({ password: 'never-park', token: 'never-park', session: 'never-park',
   addresses: [{ target: 'https://test.example/?key=never-park', credential: 'never-park', proof: 'never-park' }] })
@@ -97,6 +111,26 @@ try {
     await text(viewer, '已恢复').waitFor()
     for (const name of ['登记服务', '编辑策略', '立即探测']) assert.equal(await button(viewer, name).count(), 0)
     assert.deepEqual((await api(viewer, url, 'services')).sources, ['http', 'https'])
+    const policy = { ...recovered.policy, enabled: false, windowStart: Date.parse('2026-12-22T23:15Z'), windowEnd: Date.parse('2026-12-23T01:30Z') }
+    const windowReview = await api(user, url, 'services/review', { policy, proof: { password: editor.password } })
+    await api(user, url, 'services/apply', { policy, token: windowReview.token })
+    await viewer.setViewportSize({ width: 320, height: 850 })
+    await viewer.goto(url + '/console/home')
+    await text(viewer.locator('main'), '计划周历').click()
+    await choose(viewer, '显示时区', 'UTC')
+    await field(viewer, '选择日期').fill('2026-12-22')
+    await text(viewer, '2026-12-22 · 1 项').waitFor()
+    await button(viewer, '2026-12-23').click()
+    await text(viewer, '2026-12-23 · 1 项').waitFor()
+    assert.ok(!(await viewer.locator('main').innerText()).includes('127.0.0.1'))
+    await noOverflow(viewer)
+    await viewer.getByRole('link', { name: '查看来源' }).click()
+    await text(viewer, '服务 ID　' + policy.id).waitFor()
+    assert.equal(await button(viewer, '立即探测').count(), 0)
+    await button(viewer, '返回计划周历').click()
+    await text(viewer, '2026-12-23 · 1 项').waitFor()
+    await button(viewer, '下周').click()
+    await text(viewer, '2026-12-30 · 0 项').waitFor()
     await button(user, '登记服务').click()
     await field(user, '服务名称').fill('撤权后不可恢复')
     await button(user, '暂存并返回列表').click()

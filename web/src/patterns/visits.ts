@@ -11,6 +11,7 @@ export type Filters = {
   suggest?: boolean
   conditions?: { field: string; value: string }[]
   cursors?: { before: number; id: string }[]
+  calendar?: { day: string; zone: string; inactive: boolean; conflicts: boolean; page: number }
 }
 export type ListMemory = { filters?: Filters; y?: number; row?: string }
 type Visit = { id: string; path: string; from?: string; memory: ListMemory }

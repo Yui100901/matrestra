@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Alert, Button, Input, Select, Tag } from 'antd'
 import type { OpsChange, OpsDefinition, OpsDetail, OpsPreview, OpsResult } from '../../api/generated'
 import NextStep from '../../patterns/NextStep'
-import { PageLink } from '../../patterns/Navigation'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { PageHeader, Panel } from '../../ui'
 import { useRead } from '../../patterns/useRead'
 import { useAction } from '../../patterns/useAction'
@@ -17,6 +17,8 @@ const statuses: Record<string, string> = { pending: '未开始', inflight: '已�
 const verbs: Record<string, string> = { save: '保存方案', run: '立即执行', retry: '重试明确失败项', resume: '继续未开始项', resolve: '登记核对结果' }
 
 export default function Ops({ account, client }: Context) {
+  const { params } = useNavigation()
+  const [selected, selectPlan] = useState(params.get('plan'))
   const list = useRead(client, 'opsList')
   const nodes = useRead(client, 'nodeList', account.scoped.includes('nodes.read'))
   const { busy, run, error, clear } = useAction()
@@ -93,7 +95,11 @@ export default function Ops({ account, client }: Context) {
               action={<PageLink to="nodes" label="查看节点" />} /> :
             hosts && <NextStep kind="empty" message="选择主机和操作，先预检一台，再按批执行。"
               action={<Button onClick={create}>配置首个方案</Button>} />)}
-          {list.data?.plans.map(v => <div key={v.definition.id} className={s.row}>
+          {selected && list.data && <div className={s.actions}>
+            <strong>{list.data.plans.some(v => v.definition.id === selected) ? '周历中的方案' : '指定方案当前不可见'}</strong>
+            <Button onClick={() => selectPlan(null)}>显示全部方案</Button>
+          </div>}
+          {list.data?.plans.filter(v => !selected || selected === v.definition.id).map(v => <div key={v.definition.id} className={s.row}>
             <div className={s.grow}><strong>{v.definition.name}</strong> · {v.definition.nodes.length} 台
               <div className={s.muted}>{time(v.nextAt)} {v.definition.zone}</div>
             </div>
