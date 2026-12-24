@@ -1,4 +1,4 @@
-//go:build sensors || resources || license || complete
+//go:build iot || sensors || resources || license || complete
 
 package host
 

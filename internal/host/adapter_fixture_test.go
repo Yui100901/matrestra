@@ -1,4 +1,4 @@
-//go:build mqtt || wss || sensors || complete
+//go:build iot || mqtt || wss || sensors || complete
 
 package host
 

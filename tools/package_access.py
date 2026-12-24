@@ -44,13 +44,19 @@ def check_access(executable, root, package):
         api("notices/list", {"nodeId":"absent"}, status=403 if "notices" in state else 404)
         api("actions/nodes", status=403 if "actions" in state else 404)
         api("telemetry/nodes", status=403 if "telemetry" in state else 404)
-        if package in ("sensors", "wss", "mqtt"):
-            for name in ("catalog", "nodes", "identity", "https" if package == "sensors" else package, "telemetry"):
+        api("batches/list", {"before": 0}, status=403 if "batches" in state else 404)
+        if package in ("sensors", "wss", "mqtt", "iot"):
+            channels = ("https", "mqtt", "wss") if package == "iot" else ("https" if package == "sensors" else package,)
+            for name in ("catalog", "nodes", "identity", *channels, "telemetry"):
                 plan = api("modules/" + name + "/preview", {"enable": True})
                 api("modules/apply", {"token": plan["token"]})
             for name in ("events", "notices", "actions"):
                 plan = api("modules/" + name + "/preview", {"enable": True})
                 api("modules/apply", {"token": plan["token"]})
+            if package == "iot":
+                plan = api("modules/batches/preview", {"enable": True})
+                api("modules/apply", {"token": plan["token"]})
+                api("batches/list", {"before": 0}, status=403)
             api("events/board", {"id": "missing"}, status=403)
             api("notices/list", {"nodeId":"missing"}, status=403)
             api("telemetry/read", {"id": "missing"}, status=403)
