@@ -23,6 +23,7 @@ import (
 // Only the public Deployment field ever crosses an HTTP boundary.
 type deployment struct {
 	api.Deployment
+	Graph           api.GraphRef
 	Actor           access.Subject
 	Machine         remote.Target
 	Policy          domain.Host
@@ -140,7 +141,10 @@ func (s *Service) PreviewDeploy(ctx context.Context, in api.DeployInput) (api.De
 	err := s.Run(ctx, "delivery.preview", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		var err error
 		d, _, err = s.resolvePlan(ctx, tx, a, in, "delivery.deploy")
-		return err
+		if err != nil {
+			return err
+		}
+		return gateAllows(ctx, tx, targetResource(d.Target), a.Space, in.ProjectID, d.Graph)
 	})
 	if err != nil {
 		return api.DeployPlan{}, err

@@ -196,6 +196,13 @@ func (s *Service) graphPlan(ctx context.Context, tx *sql.Tx, t contract.Task) (d
 	if err != nil {
 		return deployment{}, err
 	}
+	d.Graph = api.GraphRef{ID: t.Run.GraphID, Version: t.Run.Version}
+	if err = gateAllows(ctx, tx, graphResource(t.Actor.Space, t.Run.GraphID), t.Actor.Space, d.Input.ProjectID, d.Graph); err != nil {
+		return deployment{}, err
+	}
+	if err = gateAllows(ctx, tx, targetResource(d.Target), t.Actor.Space, d.Input.ProjectID, d.Graph); err != nil {
+		return deployment{}, err
+	}
 	if t.Run.Source == "UPSTREAM" && d.Artifact.RunID != t.Run.Parent {
 		return deployment{}, access.ErrDenied
 	}

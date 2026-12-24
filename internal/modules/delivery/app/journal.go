@@ -33,6 +33,11 @@ func owned(ctx context.Context, tx *sql.Tx, d deployment) error {
 	return nil
 }
 func (s *Service) reserve(ctx context.Context, tx *sql.Tx, d *deployment) error {
+	if d.Target.Stage == "test" {
+		if err := gateAllows(ctx, tx, targetResource(d.Target), d.Actor.Space, d.Input.ProjectID, d.Graph); err != nil {
+			return err
+		}
+	}
 	if err := baseline(ctx, tx, *d); err != nil {
 		return err
 	}

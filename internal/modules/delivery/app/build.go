@@ -50,6 +50,9 @@ func (s *Service) prepareBuild(ctx context.Context, tx *sql.Tx, t contract.Task)
 	if p.Definition.Revision != rev {
 		return b, access.ErrConflict
 	}
+	if err = gateAllows(ctx, tx, graphResource(t.Actor.Space, t.Run.GraphID), t.Actor.Space, p.Definition.ProjectID, api.GraphRef{ID: t.Run.GraphID, Version: t.Run.Version}); err != nil {
+		return b, err
+	}
 	b.Definition = p.Definition
 	if _, err := s.authorize(ctx, tx, t.Actor, p.Definition.ProjectID, "delivery.build"); err != nil {
 		return b, err

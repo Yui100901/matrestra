@@ -41,6 +41,120 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface JobParameter {
+  name: string;
+  kind: string;
+}
+export interface JobFact {
+  area: string;
+  note: string;
+  mapping: string;
+  resolved: boolean;
+}
+export interface JobInventory {
+  name: string;
+  owner: string;
+  recipe: string;
+  parameters: Array<JobParameter>;
+  facts: Array<JobFact>;
+}
+export interface GraphValue {
+  name: string;
+  value: string;
+}
+export interface JobComparison {
+  jenkinsBuild: number;
+  commit: string;
+  alias: string;
+  parameters: Array<GraphValue>;
+  digest: string;
+  artifactId: string;
+  deploymentId: string;
+  testsPassed: boolean;
+  businessPassed: boolean;
+  report: string;
+}
+export interface MigrationWitness {
+  runId: string;
+  graphId: string;
+  version: number;
+  inputDigest: string;
+  commit: string;
+  digest: string;
+  deploymentId: string;
+  targetId: string;
+  deployRunId: string;
+  deployGraphId: string;
+  deployVersion: number;
+}
+export interface MigrationEvent {
+  revision: number;
+  at: number;
+  actor: string;
+  action: string;
+  state: string;
+  evidence: string;
+  version: string;
+}
+export interface JobMigration {
+  projectId: string;
+  id: string;
+  revision: number;
+  inventory: JobInventory;
+  state: string;
+  blockers: Array<string>;
+  comparison?: JobComparison | null;
+  witness?: MigrationWitness | null;
+  history: Array<MigrationEvent>;
+}
+export interface MigrationPage {
+  items: Array<JobMigration>;
+  more: boolean;
+  canEdit: boolean;
+  canHandover: boolean;
+}
+export interface MigrationQuery {
+  projectId: string;
+  offset: number;
+}
+export interface MigrationRef {
+  projectId: string;
+  id: string;
+  revision: number;
+}
+export interface Ticket {
+  token: string;
+  expiresAt: number;
+}
+export interface HandoverCheck {
+  stopped: boolean;
+  drained: boolean;
+  revoked: boolean;
+  verified: boolean;
+  version: string;
+  evidence: string;
+}
+export interface MigrationChange {
+  projectId: string;
+  id: string;
+  revision: number;
+  action: string;
+  inventory?: JobInventory | null;
+  comparison?: JobComparison | null;
+  check?: HandoverCheck | null;
+}
+export interface Proof {
+  code?: string;
+  password: string;
+}
+export interface MigrationReview {
+  change: MigrationChange;
+  proof: Proof;
+}
+export interface MigrationApply {
+  change: MigrationChange;
+  token: string;
+}
 export interface DeployInput {
   projectId: string;
   targetId: string;
@@ -186,20 +300,12 @@ export interface ReleaseInput {
   dataChange: boolean;
   restoreId: string;
 }
-export interface Ticket {
-  token: string;
-  expiresAt: number;
-}
 export interface ReleaseCommand {
   id: string;
   projectId: string;
   revision: number;
   action: string;
   comment: string;
-}
-export interface Proof {
-  code?: string;
-  password: string;
 }
 export interface ReleaseReview {
   change: ReleaseCommand;
@@ -676,10 +782,6 @@ export interface ArtifactBinding {
   end: string;
   output: string;
   parameter: string;
-}
-export interface GraphValue {
-  name: string;
-  value: string;
 }
 export interface GraphRef {
   id: string;
@@ -1930,6 +2032,10 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  migrationList: MigrationQuery;
+  migrationDetail: MigrationRef;
+  migrationReview: MigrationReview;
+  migrationApply: MigrationApply;
   releasePreview: ReleaseInput;
   releaseReview: ReleaseReview;
   releaseApply: ReleaseApply;
@@ -2097,6 +2203,10 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  migrationList: MigrationPage;
+  migrationDetail: JobMigration;
+  migrationReview: Ticket;
+  migrationApply: JobMigration;
   releasePreview: ReleaseDetail;
   releaseReview: Ticket;
   releaseApply: ProductionRelease;
@@ -2264,6 +2374,10 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  migrationList: { method: "POST", path: "/api/v1/delivery/migrations" }, // MigrationPage
+  migrationDetail: { method: "POST", path: "/api/v1/delivery/migrations/detail" }, // JobMigration
+  migrationReview: { method: "POST", path: "/api/v1/delivery/migrations/review" }, // Ticket
+  migrationApply: { method: "POST", path: "/api/v1/delivery/migrations/apply" }, // JobMigration
   releasePreview: { method: "POST", path: "/api/v1/delivery/releases/preview" }, // ReleaseDetail
   releaseReview: { method: "POST", path: "/api/v1/delivery/releases/review" }, // Ticket
   releaseApply: { method: "POST", path: "/api/v1/delivery/releases/apply" }, // ProductionRelease
