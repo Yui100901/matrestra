@@ -4,6 +4,8 @@ import type { Project } from '../../api/generated'
 import { reason } from '../../api/client'
 import { PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
+import Builds from './Builds'
+import Wizard from './Wizard'
 import Hooks from './Hooks'
 import Repositories from './Repositories'
 import s from '../../patterns/Fields.module.css'
@@ -46,6 +48,8 @@ export default function Delivery(props: Context) {
         history.replaceState(history.state, '', url)
       }} items={[
       { key: 'repos', label: '项目仓库', children: <Repositories client={client} project={project} /> },
+      { key: 'builds', label: '构建配置', children: <Builds client={client} project={project} /> },
+      { key: 'wizard', label: '项目向导', children: <Wizard {...props} project={project} /> },
       { key: 'hooks', label: '变更触发', children: <Hooks client={client} project={project} /> },
     ]} />}
   </div>

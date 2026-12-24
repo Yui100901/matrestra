@@ -1,0 +1,100 @@
+import { useEffect, useState } from 'react'
+import { Alert, Button, Input, InputNumber, Select, Tag } from 'antd'
+import type { BuildPage, BuildProfile, Project, ProjectDetail, ProjectUse } from '../../api/generated'
+import { Client, reason } from '../../api/client'
+import { LoadState, Panel } from '../../ui'
+import Sensitive from '../../patterns/Sensitive'
+import { useDraft } from '../../patterns/useDraft'
+import { machines, version } from './machines'
+import s from '../../patterns/Fields.module.css'
+
+const labels: Record<string, string> = { success: '成功', failed: '失败', timeout: '超时', review: '尚未确认' }
+const blank = (machine: ProjectUse): BuildProfile => ({
+  id: '', revision: 0, name: '', script: '', timeout: 300, projectId: machine.projectId, machine,
+})
+
+export default function Builds({ client, project }: { client: Client, project: Project }) {
+  const [page, set] = useState<BuildPage>()
+  const [detail, inspect] = useState<ProjectDetail>()
+  const [draft, edit] = useState<BuildProfile>()
+  const [review, confirm] = useState<BuildProfile>()
+  const [failure, fail] = useState('')
+  const [revision, refresh] = useState(0)
+  useDraft(!!draft)
+  useEffect(() => {
+    let active = true
+    const ref = { id: project.id }
+    void Promise.all([client.call('deliveryBuilds', ref), client.call('projectDetail', ref)]).then(([p, d]) => {
+      if (active) { set(p); inspect(d); fail('') }
+    }, err => { if (active) { set(undefined); fail(reason(err)) } })
+    return () => { active = false }
+  }, [client, project.id, revision])
+  if (failure) return <Alert type="error" title={failure} />
+  if (!page || !detail) return <LoadState state="loading" />
+  const options = machines(detail)
+  const first = options[0]
+  const machine = options.find(o => o.value === draft?.machine.reference)
+  return <div className={s.stack}>
+    <Panel title="Shell 构建" extra={<div className={s.actions}>
+      {!draft && page.canConfigure && first && <Button onClick={() => edit(blank(first.use))}>新建构建配置</Button>}
+      <Button disabled={!!draft} onClick={() => refresh(revision + 1)}>刷新构建</Button>
+    </div>}>
+      <div className={s.stack}>
+        {!page.canConfigure && !page.canBuild && <Alert title="需要项目构建权限才能查看配置与任务。" type="info" />}
+        {page.canConfigure && !first && <Alert type="info" title="先在项目环境关联可自动化的服务器，并保留目录摘要字段。" />}
+        {!draft && page.profiles.map(v => <div key={v.id} className={s.row}>
+          <div className={s.grow}><strong>{v.name}</strong> · {v.timeout} 秒
+            <div>{options.find(o => o.value === v.machine.reference)?.label ?? '引用需复核'}</div>
+            <div className={s.code}>{version(v)}</div>
+          </div>
+          {page.canConfigure && <Button onClick={() => edit(v)}>编辑配置</Button>}
+        </div>)}
+        {draft && <div className={s.stack}>
+          <div className={s.fields}>
+            <label className={s.field}>配置名<Input aria-label="构建配置名" maxLength={100} value={draft.name} onChange={e => edit({ ...draft, name: e.target.value })} /></label>
+            <div className={s.field}>项目服务器<Select aria-label="构建机" options={options} value={machine?.value} onChange={id => {
+              const option = options.find(v => v.value === id)
+              if (option) edit({ ...draft, machine: option.use })
+            }} /></div>
+            <div className={s.field}>超时秒数<InputNumber aria-label="构建超时" precision={0} min={1} max={1800} value={draft.timeout} onChange={timeout => edit({ ...draft, timeout: timeout ?? 300 })} /></div>
+          </div>
+          <label className={s.field}>构建脚本
+            <Input.TextArea rows={8} aria-label="构建脚本" spellCheck={false} value={draft.script} maxLength={32768}
+              placeholder={'./test.sh\nprintf "%s" "$MATRESTRA_TASK_ID" >"$MATRESTRA_OUTPUT"'} onChange={e => edit({ ...draft, script: e.target.value })} />
+          </label>
+          <div className={s.note}>仅在登记的非 root 隔离机执行受信任脚本。工作目录为 MATRESTRA_WORKSPACE，复杂参数见只读 MATRESTRA_MANIFEST。请勿写入明文凭据。</div>
+          <div className={s.actions}>
+            <Button type="primary" disabled={!draft.name.trim() || !draft.script.trim() || !machine}
+              onClick={() => machine && confirm({ ...draft, machine: machine.use })}>复核构建配置</Button>
+            <Button onClick={() => edit(undefined)}>取消</Button>
+          </div>
+        </div>}
+      </div>
+    </Panel>
+    {page.canBuild && <Panel title="最近构建">
+      {!page.recent.length && <span className={s.muted}>暂无构建记录</span>}
+      {page.recent.map(v => <div className={s.row} key={v.id}>
+        <div className={s.grow}>
+          <Tag>{labels[v.status] ?? v.status}</Tag><strong>{v.step} · 第 {v.iteration} 次</strong>　{new Date(v.startedAt).toLocaleString()}
+          <div className={s.code}>运行 {v.runId} · 任务 {v.id}</div>
+          <div className={s.code}>配置 {v.profileId}@{v.profileRevision} · {v.source} · 退出码 {v.exit}</div>
+          {v.repository && <div className={s.code}>仓库锁 {v.repository}</div>}
+          {v.status === 'review' && <span>执行中或回执未确认，核对实际副作用后再操作。</span>}
+          {v.output && <div className={s.code}>输出 {v.output}</div>}
+          {v.log && <details><summary>构建日志</summary><pre className={s.wrap}>{v.log}</pre></details>}
+        </div>
+      </div>)}
+    </Panel>}
+    {review && <Sensitive client={client} title="确认构建配置" danger="配置变更会使原修订失效。再次发布执行图前请检查目标和脚本。"
+      verify={proof => client.call('deliveryBuildReview', { proof, profile: review })}
+      submit={async token => {
+        await client.call('deliveryBuildApply', { profile: review, token })
+        edit(undefined)
+        refresh(v => v + 1)
+      }} close={() => confirm(undefined)}>
+      <strong>{review.name} · {machine?.label} · {review.timeout} 秒</strong>
+      <div className={s.code}>项目 {project.name} · 节点 {review.machine.target} · 修订 {review.revision + 1}</div>
+      <pre className={s.wrap}>{review.script}</pre>
+    </Sensitive>}
+  </div>
+}

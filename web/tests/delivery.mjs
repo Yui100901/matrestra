@@ -8,6 +8,52 @@ import { createHmac } from 'node:crypto'
 import { launch, withHost } from './runtime.mjs'
 import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, secret, text } from './live.mjs'
 
+import { fragment, supported } from '../src/features/delivery/templates.ts'
+import { append } from '../src/features/engine/model.ts'
+
+const binding = { profile: 'selected@1', target: 'named@2', repository: true, product: 'secondary' }
+const chain = fragment({ recipe: 'BUILD_DISTRIBUTE', ...binding })
+assert.deepEqual(supported([{ type: 'delivery.shell', version: 1 }]), { BUILD_ONLY: true, BUILD_DISTRIBUTE: false, HISTORY_DEPLOY: false })
+assert.ok(supported([{ type: 'delivery.deploy', version: 1 }]).HISTORY_DEPLOY)
+assert.equal(append(chain, chain).nodes[6].inputs[0].from, 'build_2')
+assert.equal(chain.nodes[2].inputs[0].port, 'secondary')
+const history = fragment({ recipe: 'HISTORY_DEPLOY', ...binding })
+assert.deepEqual(history.nodes.map(n => n.type), ['engine.start', 'delivery.deploy', 'engine.end'])
+assert.equal(history.nodes[0].parameters[0].kind, 'artifact')
+
+async function wizard(page, url, project) {
+  await page.goto(url + '/console/delivery?panel=builds')
+  await text(page, '暂无构建记录').waitFor()
+  await page.goto(url + '/console/delivery?panel=wizard')
+  await button(page, '生成交付草稿').click()
+  await button(page, '取消向导').click()
+  assert.deepEqual(await api(page, url, 'engine'), [])
+  await button(page, '生成交付草稿').click()
+  await field(page, '草稿名称').fill('两次构建')
+  await page.getByRole('checkbox', { name: '启动时指定仓库锁定版本' }).check()
+  await button(page, '预览交付草稿').click()
+  await button(page, '仅保存草稿').waitFor()
+  await noOverflow(page)
+  await button(page, '仅保存草稿').click()
+  await text(page, '继续编辑执行图').waitFor()
+  await noOverflow(page)
+  const [graph] = await api(page, url, 'engine')
+  assert.equal(graph.latest, 0)
+  await page.reload()
+  await button(page, '生成交付草稿').click()
+  await choose(page, '草稿保存位置', '追加到 两次构建')
+  await button(page, '预览交付草稿').click()
+  await page.getByText(/追加到修订 1/).waitFor()
+  await button(page, '仅保存草稿').click()
+  await text(page, '继续编辑执行图').waitFor()
+  const result = await api(page, url, 'engine/detail', { id: graph.id, version: 0 })
+  assert.equal(result.revision, 2)
+  assert.equal(result.latest, 0)
+  assert.equal(result.draft.nodes.length, 6)
+  assert.equal(result.draft.nodes[0].parameters[0].kind, 'repository')
+  assert.ok(result.draft.nodes.every(n => !n.sources?.length))
+  assert.equal((await api(page, url, 'delivery/builds', { id: project.id })).recent.length, 0)
+}
 const browser = await launch()
 const root = mkdtempSync(join(tmpdir(), 'matrestra-refs-'))
 function repo(name) {
@@ -37,7 +83,7 @@ try {
       await enable(admin, url, 'catalog', 'nodes', 'vault', 'ssh', 'projects', 'engine', 'delivery')
       const user = await member(admin, page, url, 'integrator', '集成员')
       const viewer = await member(admin, view, url, 'auditor', '核对员')
-      await assign(admin, url, user.id, '登记来源', ['projects.create', 'projects.read', 'delivery.read', 'delivery.sources', 'delivery.checkout', 'delivery.trigger', 'engine.create', 'engine.edit', 'engine.read', 'engine.publish', 'engine.rules', 'engine.run', 'vault.manage', 'vault.use'])
+      await assign(admin, url, user.id, '登记来源', ['projects.create', 'projects.read', 'delivery.read', 'delivery.sources', 'delivery.checkout', 'delivery.trigger', 'delivery.configure', 'delivery.build', 'engine.create', 'engine.edit', 'engine.read', 'engine.publish', 'engine.rules', 'engine.run', 'vault.manage', 'vault.use'])
       await assign(admin, url, viewer.id, '读取仓库', ['projects.read', 'delivery.read'])
       const project = await api(page, url, 'projects/apply', { change: { action: 'create', name: '临时交付' } })
       await page.goto(url + '/console/delivery')
@@ -65,6 +111,8 @@ try {
       await text(view, a.sha).waitFor()
       for (const label of ['配置仓库', '锁定提交']) assert.equal(await button(view, label).count(), 0)
       await api(view, url, 'delivery/repositories/lock', { projectId: project.id, revision: 1 }, 403)
+      await wizard(page, url, project)
+      await page.goto(url + '/console/delivery?panel=hooks')
       if (tag === 'delivery') {
         const proof = { password: user.password }
         const sensitive = async (base, change, value) => {
@@ -81,7 +129,7 @@ try {
         await api(page, url, 'engine/publish', { id: graph.id, revision: graph.revision, digest: plan.digest })
         const rule = await sensitive('engine/rules', { action: 'publish', spec: { graphId: graph.id, version: 1, source: 'WEBHOOK', entry: 'start', issuer: 'git.' + project.id + '.app', maxAgeSeconds: 300 } })
         await sensitive('engine/rules', { action: 'enable', id: rule.id, revision: rule.revision })
-        await page.getByRole('tab', { name: '变更触发' }).click()
+        await text(page, '变更触发').first().waitFor()
         await button(page, '新建绑定').click()
         await choose(page, '目标执行图', '签名入口')
         await choose(page, '匹配规则', 'start · v1 · ' + rule.id)
@@ -104,7 +152,7 @@ try {
         assert.equal((await send()).status, 409)
       }
       assert.deepEqual(errors, [])
-      console.log(tag + ' project repositories, locked branch/tag, narrow view and read-only access passed')
+      console.log(tag + ' repository locks, build wizard cancel/save/append, narrow layout and read-only access passed')
     }, run => run('setup-code'), tag, { gitSources })
   }
 } finally {
