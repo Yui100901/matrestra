@@ -222,7 +222,22 @@ func (s *Service) Apply(ctx context.Context, in api.SceneApply) (api.SceneChange
 		case "publish":
 			v := out.Operation
 			target = label(v.Ref)
-			raw, err := json.Marshal(operation{View: *v, Actor: a, Stamp: d.Stamp})
+			op := operation{View: *v, Actor: a, Stamp: d.Stamp}
+			if v.Trigger != nil {
+				inst, err := loadInstance(ctx, tx, a.Space, v.Ref.InstanceID)
+				if err != nil {
+					return err
+				}
+				for _, b := range inst.View.Bindings {
+					if b.Role == v.Trigger.Role {
+						op.After, err = s.EventCursor(ctx, tx, a.Space, b.Target)
+						if err != nil {
+							return err
+						}
+					}
+				}
+			}
+			raw, err := json.Marshal(op)
 			if err != nil {
 				return err
 			}

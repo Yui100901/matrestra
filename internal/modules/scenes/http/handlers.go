@@ -8,6 +8,9 @@ import (
 )
 
 func Mount(r chi.Router, s *app.Service) {
+	r.Post(api.Path("sceneInvoke"), httpx.Post(s.Invoke))
+	r.Post(api.Path("sceneGet"), httpx.Post(s.Get))
+	r.Post(api.Path("sceneHistory"), httpx.Post(s.History))
 	r.Post(api.Path("sceneCatalog"), httpx.Post(s.Catalog))
 	r.Post(api.Path("scenePreview"), httpx.Post(s.Preview))
 	r.Post(api.Path("sceneReview"), httpx.Post(s.Review))

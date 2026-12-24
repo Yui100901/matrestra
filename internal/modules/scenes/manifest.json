@@ -10,7 +10,10 @@
     "scene_templates",
     "scene_instances",
     "scene_references",
-    "scene_operations"
+    "scene_operations",
+    "scene_invocations",
+    "scene_slots",
+    "scene_locks"
   ],
   "permissions": [
     {

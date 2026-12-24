@@ -19,7 +19,12 @@ func sceneService(rt access.Runtime, init startup) *scenes.Service {
 	sceneGraphs(s, init)
 	return s
 }
-func mountScenes(_ context.Context, r chi.Router, rt access.Runtime, init startup) error {
-	sceneshttp.Mount(r, sceneService(rt, init))
+func mountScenes(ctx context.Context, r chi.Router, rt access.Runtime, init startup) error {
+	s := sceneService(rt, init)
+	if err := sceneActions(ctx, s, init); err != nil {
+		return err
+	}
+	s.Register(init.worker)
+	sceneshttp.Mount(r, s)
 	return nil
 }

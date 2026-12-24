@@ -4,8 +4,10 @@ package host
 
 import (
 	"context"
+	"database/sql"
 
 	actions "github.com/Yui100901/matrestra/internal/modules/actions/app"
+	"github.com/Yui100901/matrestra/internal/modules/actions/contract"
 	batches "github.com/Yui100901/matrestra/internal/modules/batches/app"
 	batcheshttp "github.com/Yui100901/matrestra/internal/modules/batches/http"
 	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/app"
@@ -18,7 +20,15 @@ func batchService(rt access.Runtime, s *actions.Service) *batches.Service {
 }
 
 func wireActionParents(rt access.Runtime, s *actions.Service) {
-	s.CheckOrigin = batchService(rt, s).Check
+	batch := batchService(rt, s)
+	scenes := sceneService(rt, startup{})
+	s.CheckOrigin = func(ctx context.Context, tx *sql.Tx, d contract.Dispatch) error {
+		if d.Origin.Source == "scene" {
+			return scenes.CheckAction(ctx, tx, d)
+		}
+		return batch.Check(ctx, tx, d)
+	}
+	s.CheckReservation = scenes.CheckReservation
 }
 func mountBatches(ctx context.Context, r chi.Router, rt access.Runtime, init startup) error {
 	acts, err := actionService(ctx, rt, init.master)

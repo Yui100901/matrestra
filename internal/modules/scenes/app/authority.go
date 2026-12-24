@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"strings"
 
 	"github.com/Yui100901/matrestra/api"
 	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/contract"
@@ -227,6 +228,9 @@ func (s *Service) publish(ctx context.Context, tx *sql.Tx, a access.Subject, f f
 		return empty, access.ErrInvalid
 	}
 	if o.Trigger != nil {
+		if s.EventCursor == nil {
+			return empty, work.ErrUnavailable
+		}
 		role, _ := domain.Role(f.Template, o.Trigger.Role)
 		for _, b := range v.Bindings {
 			if b.Role != role.Key {
@@ -238,7 +242,12 @@ func (s *Service) publish(ctx context.Context, tx *sql.Tx, a access.Subject, f f
 				}
 			}
 			ref := reference(v, b)
-			checks = append(checks, check("projects.subscribe", ref), check("projects.automate", ref), check("catalog.read", nodes.Scope(f.Resources[b.Target].Node)))
+			sc := nodes.Scope(f.Resources[b.Target].Node)
+			data := "telemetry.read"
+			if strings.HasPrefix(o.Trigger.Field, "event.") {
+				data = "telemetry.events"
+			}
+			checks = append(checks, check("projects.subscribe", ref), check("projects.automate", ref), check("catalog.read", sc), check("events.read", sc), check("events.subscribe", sc), check(data, sc))
 		}
 	}
 	for _, c := range o.Children {
