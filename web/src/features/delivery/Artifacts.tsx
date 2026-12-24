@@ -1,0 +1,79 @@
+import { useEffect, useState } from 'react'
+import { Alert, Button, Tag } from 'antd'
+import type { ArtifactEntry, ArtifactPage, Project } from '../../api/generated'
+import { Client, reason } from '../../api/client'
+import { LoadState, Panel } from '../../ui'
+import Sensitive from '../../patterns/Sensitive'
+import { useAction } from '../../patterns/useAction'
+import s from '../../patterns/Fields.module.css'
+
+const stamp = (n: number) => new Date(n).toLocaleString()
+const labels: Record<string, string> = { file: '文件', directory: '目录', receive: '登记', verify: '复核', send: '发送前', deployed: '部署后' }
+
+export default function Artifacts({ client, project }: { client: Client, project: Project }) {
+  const [page, set] = useState<ArtifactPage>()
+  const [offset, move] = useState(0)
+  const [selected, choose] = useState<ArtifactEntry>()
+  const [review, confirm] = useState<ArtifactEntry>()
+  const [failure, fail] = useState('')
+  const [revision, refresh] = useState(0)
+  const { busy, run, error } = useAction()
+  const projectId = project.id
+  useEffect(() => {
+    let active = true
+    set(undefined); choose(undefined)
+    void client.call('deliveryArtifacts', { projectId, offset }).then(p => {
+      if (active) { set(p); fail('') }
+    }, err => { if (active) fail(reason(err)) })
+    return () => { active = false }
+  }, [client, projectId, offset, revision])
+  const reload = () => { move(0); refresh(v => v + 1) }
+  const ref = review && { projectId, id: review.id }
+  return <div className={s.stack}>
+    <Panel title="历史产物" extra={<Button disabled={busy} onClick={reload}>刷新台账</Button>}>
+      {(failure || error) && <Alert type="error" title={failure || error} />}
+      {!page && !failure && <LoadState state="loading" />}
+      {page && <>
+        {!page.items.length && <span className={s.muted}>暂无已登记的产物</span>}
+        {page.items.map(v => <div key={v.id} className={s.row}>
+          <div className={s.grow}>
+            <strong>{v.product.name}</strong>　<Tag>{labels[v.product.kind]}</Tag>{v.platform}
+            <div>{v.bytes} 字节 · {stamp(v.createdAt)}</div>
+            <div className={s.code}>产物 {v.id}</div>
+            <div className={s.code}>SHA-256　{v.digest}</div>
+          </div>
+          <Button disabled={busy} onClick={() => void run(async () => {
+            choose(undefined)
+            choose(await client.call('deliveryVerify', { projectId, id: v.id }))
+          })}>核验原件</Button>
+        </div>)}
+        {(offset > 0 || page.more) && <div className={s.actions}>
+          <Button disabled={!offset || busy} onClick={() => move(offset - 50)}>上一页</Button>
+          <Button disabled={!page.more || busy} onClick={() => move(offset + 50)}>下一页</Button>
+        </div>}
+      </>}
+    </Panel>
+    {selected && <Panel title={selected.product.name + ' · 验证记录'}>
+      <div className={s.stack}>
+        <Alert type={selected.valid ? 'success' : 'error'} title={selected.valid ? '原件与登记摘要一致' : '原件异常，已阻止部署和清理'} />
+        <div className={s.note}>
+          <div className={s.code}>位置 {selected.location} · {selected.product.path} · {selected.entries} 项</div>
+          <div className={s.code}>运行 {selected.runId} · 构建 {selected.buildId}</div>
+          <div className={s.code}>图 {selected.graphId} v{selected.version} · 步骤 {selected.step}</div>
+          <div className={s.code}>输入摘要 {selected.inputDigest}</div>
+          {selected.pins.map(p => <div className={s.code} key={p.alias}>{p.alias} · {p.ref} · {p.commit}</div>)}
+        </div>
+        {selected.checks.map(c => <div className={s.row} key={c.id}>
+          <Tag>{c.valid ? '通过' : '异常'}</Tag>{labels[c.action] ?? c.action} · {stamp(c.at)} · {c.actor}
+        </div>)}
+        {selected.retained && <span>处于 30 天保留期或仍有引用，禁止清理。</span>}
+        {page?.canPrune && !selected.retained && selected.valid && <Button danger onClick={() => confirm(selected)}>清理原件</Button>}
+      </div>
+    </Panel>}
+    {review && ref && <Sensitive client={client} title="复核清理" danger="此操作会删除指定原件。请确认不再需要该历史版本。"
+      verify={proof => client.call('deliveryPruneReview', { proof, ref })}
+      submit={async token => { await client.call('deliveryPrune', { ref, token }); reload() }} close={() => confirm(undefined)}>
+      <div className={s.note}>{review.product.name} · {review.id}<div className={s.code}>{review.digest}</div></div>
+    </Sensitive>}
+  </div>
+}

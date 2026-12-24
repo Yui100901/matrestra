@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input, InputNumber, Select, Tag } from 'antd'
-import type { BuildPage, BuildProfile, Project, ProjectDetail, ProjectUse } from '../../api/generated'
+import type { BuildProduct, BuildPage, BuildProfile, Project, ProjectDetail, ProjectUse } from '../../api/generated'
 import { Client, reason } from '../../api/client'
 import { LoadState, Panel } from '../../ui'
 import Sensitive from '../../patterns/Sensitive'
@@ -32,6 +32,8 @@ export default function Builds({ client, project }: { client: Client, project: P
   if (failure) return <Alert type="error" title={failure} />
   if (!page || !detail) return <LoadState state="loading" />
   const options = machines(detail)
+  const products = draft?.products ?? []
+  const update = (i: number, item: BuildProduct) => { if (draft) edit({ ...draft, products: products.with(i, item) }) }
   const first = options[0]
   const machine = options.find(o => o.value === draft?.machine.reference)
   return <div className={s.stack}>
@@ -62,9 +64,20 @@ export default function Builds({ client, project }: { client: Client, project: P
             <Input.TextArea rows={8} aria-label="构建脚本" spellCheck={false} value={draft.script} maxLength={32768}
               placeholder={'./test.sh\nprintf "%s" "$MATRESTRA_TASK_ID" >"$MATRESTRA_OUTPUT"'} onChange={e => edit({ ...draft, script: e.target.value })} />
           </label>
+          {products.map((p, i) => <div key={i} className={s.fields}>
+            <label className={s.field}>{i ? '次产物' : '主产物'}别名<Input aria-label={'产物别名' + i} placeholder="app" value={p.name} maxLength={40} onChange={e => update(i, { ...p, name: e.target.value })} /></label>
+            <div className={s.field}>类型<Select aria-label={'产物类型' + i} options={[{ value: 'file', label: '文件' }, { value: 'directory', label: '目录' }]}
+              value={p.kind} onChange={kind => update(i, { ...p, kind })} /></div>
+            <label className={s.field}>工作区相对路径<Input aria-label={'产物路径' + i} value={p.path} placeholder="out/app" onChange={e => update(i, { ...p, path: e.target.value })} /></label>
+            <Button onClick={() => edit({ ...draft, products: products.filter((_, j) => i !== j) })}>移除产物</Button>
+          </div>)}
+          <div className={s.actions}>
+            <Button disabled={products.length >= 2} onClick={() => edit({ ...draft, products: [...products, { kind: 'file', path: '', name: '' }] })}>登记构建产物</Button>
+            <span className={s.muted}>可选，最多两项，合计 16 MiB。使用构建凭据的步骤不能导出产物。</span>
+          </div>
           <div className={s.note}>仅在登记的非 root 隔离机执行受信任脚本。工作目录为 MATRESTRA_WORKSPACE，复杂参数见只读 MATRESTRA_MANIFEST。请勿写入明文凭据。</div>
           <div className={s.actions}>
-            <Button type="primary" disabled={!draft.name.trim() || !draft.script.trim() || !machine}
+            <Button type="primary" disabled={!draft.name.trim() || !draft.script.trim() || !machine || products.some(v => !/^[a-z][a-z0-9_]{0,39}$/.test(v.name) || !v.path)}
               onClick={() => machine && confirm({ ...draft, machine: machine.use })}>复核构建配置</Button>
             <Button onClick={() => edit(undefined)}>取消</Button>
           </div>
@@ -78,6 +91,7 @@ export default function Builds({ client, project }: { client: Client, project: P
           <Tag>{labels[v.status] ?? v.status}</Tag><strong>{v.step} · 第 {v.iteration} 次</strong>　{new Date(v.startedAt).toLocaleString()}
           <div className={s.code}>运行 {v.runId} · 任务 {v.id}</div>
           <div className={s.code}>配置 {v.profileId}@{v.profileRevision} · {v.source} · 退出码 {v.exit}</div>
+          {v.artifacts?.map((id, i) => <div className={s.code} key={id}>{i ? '次产物' : '主产物'} {id}</div>)}
           {v.repository && <div className={s.code}>仓库锁 {v.repository}</div>}
           {v.status === 'review' && <span>执行中或回执未确认，核对实际副作用后再操作。</span>}
           {v.output && <div className={s.code}>输出 {v.output}</div>}
@@ -94,6 +108,7 @@ export default function Builds({ client, project }: { client: Client, project: P
       }} close={() => confirm(undefined)}>
       <strong>{review.name} · {machine?.label} · {review.timeout} 秒</strong>
       <div className={s.code}>项目 {project.name} · 节点 {review.machine.target} · 修订 {review.revision + 1}</div>
+      {review.products?.map(p => <div className={s.code} key={p.name}>{p.name} · {p.kind} · {p.path}</div>)}
       <pre className={s.wrap}>{review.script}</pre>
     </Sensitive>}
   </div>
