@@ -11,6 +11,7 @@ import type { Context } from '../account/Workspace'
 import { has, kinds, options } from './labels'
 import { FieldEditor, labeledValues, Labels, ProfileEditor } from './CatalogFields'
 import { Conditions, SavedViews } from './CatalogViews'
+import Documents from './Documents'
 import s from '../../patterns/Fields.module.css'
 
 const initial: CatalogQuery = { keyword: '', kind: '', includeRetired: false, offset: 0, limit: 20 }
@@ -44,6 +45,7 @@ export default function Catalog({ client, account }: Context) {
   const [selected, select] = useState<string[]>([])
   const [targets, change] = useState<string[]>([])
   const [notice, notify] = useState('')
+  const [resource, open] = useState('')
   const schema = page?.schema
   const profiles = new Map(page?.profiles?.map(p => [p.id, p]))
   const editable = page?.profiles?.filter(p => p.editable) ?? []
@@ -143,6 +145,7 @@ export default function Catalog({ client, account }: Context) {
           else fail('当前连接不支持剪贴板，请手动选择标识')
         }}>复制标识</Button>
         {profiles.get(item.id)?.editable && <Button onClick={() => change([item.id])}>设置资料</Button>}
+        {page.documentTargets?.includes(item.id) && <Button onClick={() => open(item.id)}>说明与附件</Button>}
         {item.historical || item.retired ? <span className={s.muted}>历史记录不能打开当前详情</span> :
           item.owner === 'nodes' && related(item.id)}
       </article>)}
@@ -150,6 +153,7 @@ export default function Catalog({ client, account }: Context) {
         onChange={n => search({ ...q, offset: (n - 1) * q.limit })} />
     </Panel>}
     {schema && defining && <FieldEditor client={client} schema={schema} close={() => define(false)} saved={saved} />}
+    {resource && <Documents client={client} account={account} resource={resource} close={() => open('')} />}
     {schema && page && targets.length > 0 && <ProfileEditor client={client} page={page} schema={schema}
       items={page.items.filter(v => targets.includes(v.id))} close={() => change([])} saved={saved} />}
   </div>
