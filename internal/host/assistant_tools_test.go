@@ -123,6 +123,14 @@ func TestAssistantPolicy(t *testing.T) {
 	if _, err := h.ApplyPolicy(h.manager, on); err == nil {
 		t.Fatal("replayed")
 	}
+	// Reading another person's suggestion must not invalidate any policy.
+	turn, err := h.Ask(h.reviewer, draftQuestion(h.target, "template"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = h.Session(h.reviewer, api.AssistantSessionRef{ID: turn.SessionID}); err != nil {
+		t.Fatal(err)
+	}
 	if list, err := h.Tools(h.editor); err != nil || len(list.Installed) != 1 || len(list.Policies) != 1 || len(list.Members) != 0 {
 		t.Fatal(list, err)
 	}
