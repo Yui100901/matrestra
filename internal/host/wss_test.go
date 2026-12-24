@@ -32,7 +32,7 @@ func (n *nativeTest) dial(t *testing.T) *stream.Conn {
 	t.Cleanup(func() { c.Close() })
 	return c
 }
-func (n *nativeTest) start(t *testing.T, h *roleLab) (terminal.Transport, func()) {
+func (n *nativeTest) start(t *testing.T, h *roleLab, _ api.DeviceResult) (terminal.Transport, func()) {
 	t.Helper()
 	cfg, roots := tlsFixture(t)
 	ln, handler, err := deviceGateway(t.Context(), cfg, h.runtime(), h.key)
@@ -61,15 +61,6 @@ func (n *nativeTest) start(t *testing.T, h *roleLab) (terminal.Transport, func()
 	t.Cleanup(stop)
 	n.first = n.dial(t)
 	return n.first.Exchange, stop
-}
-
-func currentConnection(t *testing.T, h *sensorLab, channel string) api.Device {
-	t.Helper()
-	all, err := h.device.List(h.manager)
-	if err != nil || len(all) != 1 || !all[0].Online || all[0].Channel != channel || all[0].DetachedAt != 0 {
-		t.Fatal("connection", all, err)
-	}
-	return all[0]
 }
 
 func TestWSSOnlyAdmissionDeliveryAndReconnection(t *testing.T) {

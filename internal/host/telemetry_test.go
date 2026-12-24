@@ -18,7 +18,7 @@ import (
 )
 
 func sensorFixture(t *testing.T, extra ...module.Bundle) *sensorLab {
-	return transportFixture(t, https.Bundle, func(t *testing.T, h *roleLab) (terminal.Transport, func()) {
+	return transportFixture(t, https.Bundle, func(t *testing.T, h *roleLab, _ api.DeviceResult) (terminal.Transport, func()) {
 		send, _, _, stop := startChannel(t, h)
 		return send, stop
 	}, extra...)

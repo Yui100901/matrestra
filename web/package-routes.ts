@@ -2,6 +2,7 @@ import { endpoints } from './src/api/generated.ts'
 import core from './assemblies/core.json' with { type: 'json' }
 import directory from './assemblies/directory.json' with { type: 'json' }
 import inventory from './assemblies/inventory.json' with { type: 'json' }
+import mqtt from './assemblies/mqtt.json' with { type: 'json' }
 import wss from './assemblies/wss.json' with { type: 'json' }
 import sensors from './assemblies/sensors.json' with { type: 'json' }
 import resources from './assemblies/resources.json' with { type: 'json' }
@@ -18,7 +19,7 @@ import complete from './assemblies/complete.json' with { type: 'json' }
 import full from './assemblies/full.json' with { type: 'json' }
 
 export const packages = new Map<string, ReadonlyArray<{ id: string }>>([
-  ['wss', wss], ['sensors', sensors], ['directory', directory], ['inventory', inventory], ['resources', resources],
+  ['mqtt', mqtt], ['wss', wss], ['sensors', sensors], ['directory', directory], ['inventory', inventory], ['resources', resources],
   ['license', license], ['projects', projects], ['ssh', ssh], ['services', services], ['engine', engine], ['logs', logs], ['ops', ops], ['delivery', delivery], ['ai', ai], ['complete', complete],
 ])
 
