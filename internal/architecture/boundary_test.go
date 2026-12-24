@@ -274,6 +274,11 @@ func TestCounterexamples(t *testing.T) {
 		ok        bool
 	}{
 		{file, project + "internal/modules/delivery/store", false},
+		{file, project + "internal/modules/projects/app", false},
+		{file, project + "internal/modules/actions/store", false},
+		{file, project + "internal/modules/nodes/app", false},
+		{file, project + "internal/modules/ssh/app", false},
+		{"internal/modules/engine/domain/compile.go", project + "internal/modules/projects/contract", false},
 		{file, project + "internal/modules/delivery/app", false},
 		{file, project + "internal/modules/delivery/contract", true},
 		{file, "net/http", false},
