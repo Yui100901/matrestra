@@ -9,6 +9,7 @@ npm run build:resources
 npm run build:sensors
 npm run build:wss
 npm run build:mqtt
+npm run build:iot
 npm run build:license
 npm run build:projects
 npm run build:ssh

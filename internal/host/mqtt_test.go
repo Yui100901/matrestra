@@ -1,4 +1,4 @@
-//go:build mqtt || complete
+//go:build iot || mqtt || complete
 
 package host
 
