@@ -58,12 +58,85 @@ export interface AssistantContext {
 export interface AssistantSources {
   sources: Array<AssistantSource>;
 }
+export interface AssistantPlan {
+  method: string;
+  graphId: string;
+  graphRevision: number;
+}
+export interface GraphPort {
+  name: string;
+  kind: string;
+  label: string;
+  required: boolean;
+  default?: string | null;
+  options?: Array<string>;
+  limit?: number;
+  overrides?: Array<string>;
+}
+export interface GraphInput {
+  name: string;
+  value?: string | null;
+  from?: string;
+  port?: string;
+}
+export interface GraphNode {
+  id: string;
+  type: string;
+  version: number;
+  label?: string;
+  x: number;
+  y: number;
+  sources: Array<string>;
+  parameters?: Array<GraphPort>;
+  inputs?: Array<GraphInput>;
+  outputs?: Array<GraphPort>;
+  repeat?: number;
+  continue?: boolean;
+}
+export interface GraphEdge {
+  from: string;
+  to: string;
+  when?: string;
+}
+export interface GraphDraft {
+  nodes: Array<GraphNode>;
+  edges: Array<GraphEdge>;
+}
+export interface AssistantRequirement {
+  key: string;
+  rule: string;
+  observed: boolean;
+}
+export interface AssistantGrant {
+  permission: string;
+  state: string;
+}
+export interface GraphIssue {
+  node: string;
+  field: string;
+  reason: string;
+}
+export interface AssistantDraft {
+  plan: AssistantPlan;
+  draft: GraphDraft;
+  requirements: Array<AssistantRequirement>;
+  inputs: Array<string>;
+  targets: Array<string>;
+  branches: Array<string>;
+  flows: Array<string>;
+  grants: Array<AssistantGrant>;
+  problems: Array<string>;
+  issues: Array<GraphIssue>;
+  digest: string;
+  valid: boolean;
+}
 export interface AssistantAttempt {
   id: string;
   state: string;
   durationMs: number;
 }
 export interface AssistantTurn {
+  suggestion?: AssistantDraft | null;
   citations: Array<AssistantCitation>;
   id: string;
   sessionId: string;
@@ -76,6 +149,7 @@ export interface AssistantTurn {
   createdAt: number;
 }
 export interface AssistantAsk {
+  plan?: AssistantPlan | null;
   sources: Array<AssistantSource>;
   contextRevision: string;
   sessionId: string;
@@ -1227,16 +1301,6 @@ export interface RunDetail {
 export interface RunRef {
   id: string;
 }
-export interface GraphPort {
-  name: string;
-  kind: string;
-  label: string;
-  required: boolean;
-  default?: string | null;
-  options?: Array<string>;
-  limit?: number;
-  overrides?: Array<string>;
-}
 export interface StepSpec {
   provider: string;
   type: string;
@@ -1253,35 +1317,6 @@ export interface GraphSummary {
   name: string;
   revision: number;
   latest: number;
-}
-export interface GraphInput {
-  name: string;
-  value?: string | null;
-  from?: string;
-  port?: string;
-}
-export interface GraphNode {
-  id: string;
-  type: string;
-  version: number;
-  label?: string;
-  x: number;
-  y: number;
-  sources: Array<string>;
-  parameters?: Array<GraphPort>;
-  inputs?: Array<GraphInput>;
-  outputs?: Array<GraphPort>;
-  repeat?: number;
-  continue?: boolean;
-}
-export interface GraphEdge {
-  from: string;
-  to: string;
-  when?: string;
-}
-export interface GraphDraft {
-  nodes: Array<GraphNode>;
-  edges: Array<GraphEdge>;
 }
 export interface GraphVersion {
   version: number;
@@ -1305,11 +1340,6 @@ export interface SaveGraph {
   name: string;
   revision: number;
   draft: GraphDraft;
-}
-export interface GraphIssue {
-  node: string;
-  field: string;
-  reason: string;
 }
 export interface GraphPlan {
   draft: GraphDraft;

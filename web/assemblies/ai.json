@@ -36,7 +36,8 @@
     "migrations": [
       "001_models.sql",
       "002_sessions.sql",
-      "003_sources.sql"
+      "003_sources.sql",
+      "004_suggestions.sql"
     ],
     "page": {
       "title": "AI 助手",
