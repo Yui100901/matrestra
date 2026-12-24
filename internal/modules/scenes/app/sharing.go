@@ -17,6 +17,7 @@ import (
 // Exposure re-resolves the original binder, publisher and delegator. A caller
 // still needs its own live project and instance rights in Required.
 func (s *Service) Exposure(ctx context.Context, tx *sql.Tx, a access.Subject, in contract.Selection) (contract.Exposure, error) {
+	s = s.checking(tx)
 	var out contract.Exposure
 	project := check("projects.read", projects.Scope(in.Project))
 	if _, err := s.GrantStamp(ctx, tx, a, project); err != nil {
