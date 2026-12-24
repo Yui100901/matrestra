@@ -1,0 +1,144 @@
+// Package engine talks to one server-selected Docker Unix socket through a
+// caller-owned connection. It never consults the local Docker environment.
+package engine
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"path"
+	"strings"
+	"time"
+
+	"github.com/Yui100901/matrestra/internal/modules/containers/domain"
+)
+
+var (
+	ErrEndpoint = errors.New("engine unavailable or unexpected identity")
+	ErrMissing  = errors.New("engine object absent")
+	ErrReply    = errors.New("engine operation unconfirmed")
+)
+
+const base = "http://docker/v1.48"
+
+type Dial func(context.Context, string, string) (net.Conn, error)
+type Guard func(context.Context) error
+
+type Identity struct{ ID, Platform string }
+
+type Client struct {
+	host  Identity
+	http  *http.Client
+	guard Guard
+}
+
+func ValidSocket(socket string) bool {
+	return path.IsAbs(socket) && path.Clean(socket) == socket && strings.HasSuffix(socket, ".sock") && len(socket) <= 107 && !strings.ContainsAny(socket, "?#\x00\r\n")
+}
+
+func Open(ctx context.Context, socket string, dial Dial, expected Identity, guard Guard) (*Client, error) {
+	if !ValidSocket(socket) || dial == nil || expected.ID == "" || !domain.Platform(expected.Platform) || guard == nil {
+		return nil, ErrEndpoint
+	}
+	tr := &http.Transport{
+		DialContext:        func(ctx context.Context, _, _ string) (net.Conn, error) { return dial(ctx, "unix", socket) },
+		DisableCompression: true, MaxIdleConnsPerHost: 1, IdleConnTimeout: 15 * time.Second,
+	}
+	c := &Client{host: expected, guard: guard, http: &http.Client{
+		Transport: tr, Timeout: 2 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}}
+	if err := c.check(ctx); err != nil {
+		c.Close()
+		return nil, err
+	}
+	return c, nil
+}
+
+func (c *Client) Close()             { c.http.CloseIdleConnections() }
+func (c *Client) Identity() Identity { return c.host }
+
+func (c *Client) check(ctx context.Context) error {
+	var info struct{ ID, OSType, Architecture string }
+	if c.read(ctx, "/info", &info) != nil {
+		return ErrEndpoint
+	}
+	switch info.Architecture {
+	case "x86_64":
+		info.Architecture = "amd64"
+	case "aarch64":
+		info.Architecture = "arm64"
+	}
+	if info.ID != c.host.ID || info.OSType+"/"+info.Architecture != c.host.Platform {
+		return ErrEndpoint
+	}
+	return nil
+}
+
+// All mutating requests check both the live daemon and caller's admission.
+// Neither raw response bodies nor transport errors cross this boundary.
+func (c *Client) request(ctx context.Context, method, route, mime string, body []byte, limit int64) ([]byte, error) {
+	if method != "GET" {
+		if err := c.check(ctx); err != nil {
+			return nil, err
+		}
+		if err := c.guard(ctx); err != nil {
+			return nil, err
+		}
+	}
+	req, err := http.NewRequestWithContext(ctx, method, base+route, bytes.NewReader(body))
+	if err != nil {
+		return nil, ErrReply
+	}
+	if mime != "" {
+		req.Header.Set("Content-Type", mime)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, ErrReply
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, ErrMissing
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 || resp.ContentLength > limit {
+		return nil, ErrReply
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil || int64(len(b)) > limit {
+		return nil, ErrReply
+	}
+	return b, nil
+}
+func (c *Client) read(ctx context.Context, route string, out any) error {
+	b, err := c.request(ctx, "GET", route, "", nil, 4*domain.MaxMeta)
+	if err != nil {
+		return err
+	}
+	if json.Unmarshal(b, out) != nil {
+		return ErrReply
+	}
+	return nil
+}
+
+func (c *Client) change(ctx context.Context, method, route string, in, out any) error {
+	var b []byte
+	var err error
+	if in != nil {
+		b, err = json.Marshal(in)
+		if err != nil {
+			return ErrReply
+		}
+	}
+	reply, err := c.request(ctx, method, route, "application/json", b, domain.MaxMeta)
+	if err != nil {
+		return err
+	}
+	if out != nil && json.Unmarshal(reply, out) != nil {
+		return ErrReply
+	}
+	return nil
+}
