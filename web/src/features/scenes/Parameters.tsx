@@ -1,0 +1,76 @@
+import { Button, Checkbox, Input, InputNumber, Select } from 'antd'
+import type { FieldSpec, SceneArgument } from '../../api/generated'
+import { option, replaceAt, schema } from './common'
+import s from '../../patterns/Fields.module.css'
+
+type Props = { label: string; specs: FieldSpec[]; change: (fields: FieldSpec[]) => void }
+const types = [option('integer', '整数'), option('number', '数值'), option('boolean', '布尔'), option('string', '文本')]
+function field(type: string, key = '', required = true): FieldSpec {
+  return { key, type, required, unit: '', maxLength: type === 'string' ? 128 : 0 }
+}
+
+export function Parameters({ label, specs, change }: Props) {
+  return <div className={s.stack}>
+    <div className={s.actions}><strong>{label}</strong>
+      <Button size="small" disabled={specs.length >= 32} onClick={() => change([...specs, field('integer')])}>添加{label}</Button>
+    </div>
+    {specs.map((f, i) => {
+      const edit = (patch: Partial<FieldSpec>) => change(replaceAt(specs, i, { ...f, ...patch }))
+      const name = label + (i + 1)
+      return <div key={i} className={s.row}>
+        <div className={s.grow}>
+          <div className={s.fields}>
+            <label className={s.field}>{name}名称<Input aria-label={name + '名称'} placeholder="小写字母开头" value={f.key} onChange={e => edit({ key: e.target.value })} /></label>
+            <label className={s.field}>类型<Select aria-label={name + '类型'} options={types} value={f.type} onChange={type => change(replaceAt(specs, i, field(type, f.key, f.required)))} /></label>
+            {['number', 'integer'].includes(f.type) && <>
+              <label className={s.field}>下限<InputNumber aria-label={name + '下限'} value={f.minimum} onChange={minimum => edit({ minimum })} /></label>
+              <label className={s.field}>上限<InputNumber aria-label={name + '上限'} value={f.maximum} onChange={maximum => edit({ maximum })} /></label>
+              <label className={s.field}>单位<Input aria-label={name + '单位'} value={f.unit} onChange={e => edit({ unit: e.target.value })} /></label>
+            </>}
+            {f.type === 'string' && <>
+              <label className={s.field}>最长字符数<InputNumber aria-label={name + '长度'} min={1} max={4096} value={f.maxLength} onChange={v => edit({ maxLength: v ?? 1 })} /></label>
+              <label className={s.field}>允许值<Select mode="tags" aria-label={name + '允许值'} placeholder="留空允许任意文本" value={f.choices ?? []} onChange={choices => edit({ choices })} /></label>
+            </>}
+          </div>
+          <Checkbox checked={f.required} onChange={e => edit({ required: e.target.checked })}>必填</Checkbox>
+        </div>
+        <Button size="small" onClick={() => change(specs.filter((_, j) => i !== j))}>移除{name}</Button>
+      </div>
+    })}
+  </div>
+}
+
+export function Projection({ label, specs, change, all }: Props & { all: FieldSpec[] }) {
+  if (!all.length) return null
+  return <label className={s.field}>{label}
+    <Select aria-label={label} mode="multiple" value={specs.map(f => f.key)}
+      options={all.map(v => option(v.key, schema(v)))}
+      onChange={keys => change(all.filter(v => keys.includes(v.key)))} />
+  </label>
+}
+
+export function Arguments({ from, to, values, change }: {
+  from: FieldSpec[]; to: FieldSpec[]; values: SceneArgument[]; change: (items: SceneArgument[]) => void
+}) {
+  return to.map(f => {
+    const value = values.find(v => v.key === f.key)
+    const others = values.filter(v => v.key !== f.key)
+    const sources = from.filter(v => v.type === f.type && v.unit === f.unit && (!f.required || v.required))
+    const mode = value ? value.from || '$literal' : ''
+    const set = (source: string, literal = '') => change(source ? [...others, { key: f.key, from: source === '$literal' ? '' : source,
+      literalJson: source !== '$literal' ? '' : f.type === 'string' ? JSON.stringify(literal) : literal }] : others)
+    const literal: string = value?.literalJson && f.type === 'string' && value.literalJson.startsWith('"') ? JSON.parse(value.literalJson) : value?.literalJson ?? ''
+    return <div key={f.key} className={s.fields}>
+      <label className={s.field}>{schema(f)}
+        <Select aria-label={f.key + '取值方式'} value={mode || undefined} allowClear placeholder={f.required ? '选择取值方式' : '留空省略'}
+          options={[...sources.map(v => option(v.key, '引用 ' + v.key)), option('$literal', '固定值')]}
+          onChange={v => set(v)} />
+      </label>
+      {mode === '$literal' && <label className={s.field}>固定值
+        {f.type === 'boolean' || f.choices?.length ? <Select aria-label={f.key + '固定值'} value={literal || undefined}
+          options={(f.type === 'boolean' ? ['true','false'] : f.choices ?? []).map(v => option(v))} onChange={v => set(mode, v)} /> :
+          <Input aria-label={f.key + '固定值'} autoComplete="off" value={literal} onChange={e => set(mode, e.target.value)} />}
+      </label>}
+    </div>
+  })
+}

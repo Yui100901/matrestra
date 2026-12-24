@@ -1,0 +1,168 @@
+import assert from 'node:assert/strict'
+import { launch, withHost } from './runtime.mjs'
+import { api, apply, assign, bootstrap, box, button, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
+import { commands } from './commerce.mjs'
+import { registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
+
+const rights = ['projects.read','projects.manage','projects.create','projects.link','projects.inspect','projects.control',
+  'projects.subscribe','projects.automate','catalog.read','scenes.read','scenes.define','scenes.bind',
+  'scenes.publish','scenes.run','scenes.automate']
+
+async function fixture(browser, url, code, tag) {
+  const admin = await browser.newPage()
+  const page = await browser.newPage({ viewport: { width: 320, height: 840 } })
+  page.setDefaultTimeout(12000)
+  const errors = []
+  page.on('pageerror', e => errors.push(e.name))
+  page.on('response', r => {
+    const path = new URL(r.url()).pathname
+    const absent = tag === 'iot' ? /^\/api\/v1\/engine/ : /^\/api\/v1\/(nodes|devices|actions|telemetry)/
+    if (absent.test(path) || r.status() >= 400) errors.push([r.status(),path])
+  })
+  await bootstrap(admin,url,code)
+  const devices = tag === 'iot'
+  const modules = devices ? [...sensorModules,'actions','batches'] : ['catalog','engine']
+  await enable(admin,url,...modules,'projects','scenes')
+  const owner = await member(admin,page,url,'designer','设计员')
+  const extra = devices ? [...registrarPoints, 'nodes.manage','actions.read','actions.run','batches.read','batches.run'] :
+    ['engine.read','engine.create','engine.edit','engine.publish','engine.run','engine.rules']
+  await assign(admin,url,owner.id,'项目操作发布人',[...rights,...extra])
+  const request = (route,data) => api(page,url,route,data)
+  const save = commands(page,url,owner.password)
+  const create = change => request('projects/apply',{ change })
+  let project = await create({ action: 'create', name: '办公区' })
+  project = await create({ action: 'environment', name:'测试', projectId:project.id, revision:project.revision })
+  const environment = (await request('projects/detail',{ id:project.id })).environments[0]
+  const link = async node => {
+    project = await save('projects',{ action:'link', projectId:project.id, revision:project.revision,
+      environment:environment.id,environmentRevision:environment.revision,target:node.id,targetRevision:node.revision,
+      fields:['action.dim'],entry:'panel' })
+  }
+  async function select(name, value) {
+    const el = box(page,name)
+    if (await el.getAttribute('aria-expanded') !== 'true') await el.press('Enter')
+    await page.locator('.ant-select-dropdown:visible').getByText(value,{ exact:true }).last().click()
+    if (await el.getAttribute('aria-expanded') === 'true') await el.press('Escape')
+  }
+  const click = name => button(page,name).click()
+  const edit = async name => {
+    await click(name)
+    await settledDialog(page)
+  }
+  const preview = async (inspect = async () => {}) => {
+    const [r] = await Promise.all([
+      page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/scenes/preview')),
+      click('预览变更'),
+    ])
+    assert.equal(r.status(),200,'scene preview')
+    await field(page,'当前登录密码').waitFor()
+    await inspect()
+    await noOverflow(page)
+    await apply(page,owner.password)
+  }
+  const enter = async () => {
+    await page.goto(url + '/console/scenes')
+    await select('所属项目','办公区')
+    await edit('新建模板')
+    await field(page,'模板名称').fill('会议室')
+  }
+  const instance = async () => {
+    await preview()
+    await text(page,'已保存模板 v1').waitFor()
+    await edit('新建实例')
+    await field(page,'实例名称').fill('甲室')
+    if (devices) await select('绑定 lamp','一号灯 · panel')
+    await preview()
+    await text(page,'已保存绑定修订 1').waitFor()
+    await edit('新建操作')
+    await field(page,'操作标识').fill('meeting')
+    await field(page,'操作名称').fill('会议模式')
+  }
+  async function publish() {
+    await preview()
+    await text(page,'已发布 meeting · v1').waitFor()
+    await noOverflow(page)
+    await edit('调用操作')
+  }
+  async function finish(){
+    await noOverflow(page)
+    await edit('停用操作')
+    await preview()
+    await text(page,'操作已停用').waitFor()
+    await button(page,'查询调用进度').waitFor()
+    assert.equal(await button(page,'调用操作').count(),0)
+    assert.deepEqual(errors,[])
+    await page.close()
+    await admin.close()
+  }
+  return { page,request,owner,link,select,click,edit,preview,enter,instance,publish,finish }
+}
+
+const browser = await launch()
+try {
+  await withHost('dist-iot',async (url,code,runtime) => {
+    const {page,request,owner,link,select,click,edit,enter,instance,publish,preview,finish} = await fixture(browser,url,code,'iot')
+    const schema = { ...sensorSchema, actions:[{ key:'dim',risk:'normal',access:'free',confirm:'brightness',outputs:[],
+      inputs:[{ key:'brightness',type:'integer',required:true,unit:'%',minimum:0,maximum:100 }] }] }
+    const def = await request('nodes/types/publish',{definition:{name:'灯具',kind:'device',schema}})
+    const c = await sensor(page,owner.password,runtime,url,def,'一号灯')
+    await link(c.node)
+    await link(await request('nodes/save',{change:{action:'create',name:'二号灯',typeId:def.id,version:1,endpoints:[]}}))
+    await enter()
+    await click('添加设备角色')
+    await field(page,'角色1标识').fill('lamp')
+    await select('角色1类型','灯具 · v1')
+    await select('角色1能力','动作 · dim')
+    await click('导入 dim 的参数和输出')
+    await instance()
+    await select('动作角色','lamp · 1 台')
+    await select('设备动作','dim')
+    await publish()
+    await field(page,'brightness').fill('110')
+    assert.ok(await button(page,'确认调用').isDisabled())
+    await field(page,'brightness').fill('55')
+    await click('确认调用')
+    await text(page,'排队中').waitFor()
+    const {command} = await c.call('action',{mode:'pull'})
+    const {operationId,attempt,generation,target} = command
+    assert.equal(command.inputs.brightness,55)
+    await c.call('action',{mode:'result', result:{operationId,attempt,generation,target,outcome:'succeeded',outputs:{}}})
+    await c.report('brightness',55)
+    await click('查询调用进度')
+    await text(page,'状态已确认').waitFor()
+    await edit('编辑绑定')
+    const binding = box(page,'绑定 lamp')
+    await binding.press('Backspace')
+    await select('绑定 lamp','二号灯 · panel')
+    await preview(async () => {
+      await page.getByText(/移除 · lamp · 一号灯/).waitFor()
+      await page.getByText(/新增 · lamp · 二号灯/).waitFor()
+      await text(page,'受影响操作').waitFor()
+    })
+    await text(page,'绑定已变化').waitFor()
+    assert.equal(await button(page,'调用操作').count(),0)
+    await finish()
+    console.log('iot scene editor, TLS command, reported confirmation, replacement, scoped history and narrow layout passed')
+  },run => run('setup-code'),'iot',{devices:true})
+
+  await withHost('dist-flows',async (url,code) => {
+    const {page,request,click,enter,select,instance,publish,finish} = await fixture(browser,url,code,'flows')
+    const draft = {nodes:[{id:'start',type:'engine.start',version:1,sources:['API']},{id:'end',type:'engine.end',version:1}],edges:[{from:'start',to:'end'}]}
+    const saved = await request('engine/save',{name:'本地计算',draft})
+    const input = {id:saved.id,revision:saved.revision,name:saved.name,draft}
+    const {plan} = await request('engine/preview',input)
+    assert.ok(plan)
+    await request('engine/publish',{id:saved.id,revision:saved.revision,digest:plan.digest})
+    await enter()
+    assert.equal(await button(page,'添加设备角色').count(),0)
+    await instance()
+    await select('固定流程','本地计算 · 最新 v1')
+    await select('固定入口','start')
+    await publish()
+    await click('确认调用')
+    await text(page,'执行成功').first().waitFor()
+    await page.getByText(/^流程运行 /).waitFor()
+    await finish()
+    console.log('flows scene editor, pinned entry, graph result, disabled history and no device requests passed')
+  },run => run('setup-code'),'flows')
+} finally { await browser.close() }

@@ -12,7 +12,7 @@ import Sensitive from '../../patterns/Sensitive'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { ErrorLine, Pager } from '../telemetry/common'
-import Inputs, { encode, type Values } from './Inputs'
+import Inputs, { encode, type Values } from '../../patterns/Inputs'
 import Timeline, { time } from './Timeline'
 import s from '../../patterns/Fields.module.css'
 
