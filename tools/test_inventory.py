@@ -8,7 +8,8 @@ from pathlib import Path
 class InventoryTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        with (Path(__file__).resolve().parents[1] / "docs/sources/index.tsv").open() as data:
+        index = Path(__file__).resolve().parents[1] / "docs/sources/index.tsv"
+        with index.open(encoding="utf-8", newline="") as data:
             cls.rows = list(csv.DictReader(data, delimiter="\t"))
 
     def test_complete(self):

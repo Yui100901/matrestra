@@ -46,11 +46,19 @@ func TestAssistantProductionApprovalIsolation(t *testing.T) {
 	if err != nil || state.State != "pending" || state.Approver != "" {
 		t.Fatal("production decision leaked", err)
 	}
+	// Stopping the assistant revokes the draft approval, but cannot cancel
+	// or consume a separate release confirmation held by the same reviewer.
+	h.activate(t, "ai", false)
 	if approved, err := release.svc.ApplyRelease(both, approveRelease); err != nil || approved.State != "approved" {
 		t.Fatal("valid production fixture", err)
 	}
 	if release.sends != 0 || release.switches != 0 {
 		t.Fatal("approval dispatched an operation")
+	}
+	h.activate(t, "ai", true)
+	after, err := h.Proposal(both, api.AssistantOperation{ID: p.ID})
+	if err != nil || after.Proposal.State != "revoked" || after.Proposal.Receipt.State != "not_sent" {
+		t.Fatal("draft decision survived disable", err)
 	}
 	h.verifyDraft(t, 1)
 }

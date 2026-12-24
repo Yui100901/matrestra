@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Alert, Button, Checkbox, Input, Tag } from 'antd'
 import type { AssistantAsk, AssistantCitation, AssistantContext, AssistantSession, AssistantSource, AssistantTurn } from '../../api/generated'
 import { blankPlan, DraftOptions, DraftReport } from './Drafts'
@@ -30,21 +30,22 @@ function Citations({ entries }: { entries: AssistantCitation[] }) {
   </div>)
 }
 
-function Turn({ turn }: { turn: AssistantTurn }) {
+function Turn({ turn, submitted, children }: { turn: AssistantTurn; submitted: boolean; children: ReactNode }) {
   return <article className={s.note}>
     <strong>第 {turn.revision} 轮 · {states[turn.state] ?? '适配器不可用，请检查配置'}</strong>
     <p>{turn.question}</p>
     {turn.text && <pre className={s.wrap}>{turn.text}</pre>}
     <Citations entries={turn.citations} />
-    {turn.suggestion && <DraftReport data={turn.suggestion} />}
+    {turn.suggestion && <DraftReport data={turn.suggestion} reviewing={submitted} />}
     {turn.attempts.map(a => <Tag key={a.id}>{a.id} · {attempts[a.state]} · {a.durationMs} 毫秒</Tag>)}
+    {children}
   </article>
 }
 
 const empty: AssistantSession = { id: '', revision: 0, turns: [] }
 const requestId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
 
-export default function Conversation({ client, account }: Context) {
+export default function Conversation({ client, account, proposal, submitted }: Context & { submitted: string[]; proposal: (turn: AssistantTurn, working: boolean) => ReactNode }) {
   const [session, setSession] = useState(empty)
   const [question, edit] = useState('')
   const [diagnose, setDiagnose] = useState(false)
@@ -98,7 +99,7 @@ export default function Conversation({ client, account }: Context) {
         </>}
       </div>
       <div role="log" className={s.stack} aria-label="会话记录">
-        {session.turns.map(turn => <Turn key={turn.id} turn={turn} />)}
+        {session.turns.map(turn => <Turn key={turn.id} turn={turn} submitted={submitted.includes(turn.id)}>{turn.revision === session.revision && proposal(turn, busy)}</Turn>)}
       </div>
       {(manual || create) && <Checkbox checked={drafting} disabled={busy} onChange={e => {
         setDrafting(e.target.checked); setDiagnose(false); setPreview(undefined); setPlan(blankPlan); remember(undefined); clear(); report('')
