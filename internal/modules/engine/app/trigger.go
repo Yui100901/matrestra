@@ -117,6 +117,13 @@ func (s *Service) deliver(ctx context.Context, tx *sql.Tx, d delivery) (api.Rule
 			d.source == "FLOW_CALL" && (previous.Status != "running" || previous.ActorRecord != a) {
 			return finish("parent", "")
 		}
+		if v.Artifact != nil {
+			item, ok := previous.State.Artifact(*v.Artifact)
+			if !ok {
+				return finish("missing_output", "")
+			}
+			d.Inputs = append(d.Inputs, item)
+		}
 		parent, cause = previous.ID, previous.Cause
 		for depth := 0; ; depth++ {
 			if depth >= 12 || previous.GraphID == v.GraphID {

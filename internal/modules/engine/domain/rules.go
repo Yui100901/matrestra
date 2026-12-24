@@ -30,7 +30,13 @@ func ValidateBinding(plan api.GraphPlan, r api.RuleSpec) error {
 				ports[i].Required = false
 			}
 		}
-		_, err := values(ports, r.Inputs, r.Source)
+		if b := r.Artifact; b != nil {
+			p, ok := port(ports, b.Parameter)
+			if r.Source != "UPSTREAM" || !ok || p.Kind != "artifact" {
+				return ErrInput
+			}
+		}
+		_, err := values(ports, TrialInputs(r), r.Source)
 		return err
 	}
 	return ErrInput
