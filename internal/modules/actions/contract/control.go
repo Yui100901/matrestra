@@ -10,6 +10,8 @@ import (
 // Plan is produced by the server inside its writer transaction. No session
 // token, key, seat credential or client-supplied URL is persisted.
 type Plan struct {
+	// A trusted parent can shorten, never extend, an action's timeout.
+	NotAfter         int64 `json:"notAfter,omitempty"`
 	View             api.ActionPreview
 	Actor            access.Subject
 	Stamp            string

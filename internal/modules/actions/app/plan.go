@@ -220,6 +220,7 @@ func (s *Service) recheck(ctx context.Context, tx *sql.Tx, p contract.Plan) erro
 	if err != nil {
 		return err
 	}
+	live.NotAfter = p.NotAfter
 	live.View.ID, live.View.ExpiresAt = p.View.ID, p.View.ExpiresAt
 	if !reflect.DeepEqual(live, p) {
 		return access.ErrConflict

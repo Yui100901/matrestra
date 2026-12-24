@@ -81,6 +81,7 @@ func (s *Service) prepare(ctx context.Context, tx *sql.Tx, r *invocation, i int,
 		if !free {
 			return access.ErrConflict
 		}
+		p.NotAfter = c.Deadline
 		p.View.ID = t.ID
 		plans[t.ID] = p
 		st.Plans[t.ID], err = fingerprint(p)
@@ -102,6 +103,10 @@ func (s *Service) release(ctx context.Context, tx *sql.Tx, r *invocation, live [
 	if err := save(ctx, tx, r, s.Bus.Now().UnixMilli()+1000); err != nil {
 		return err
 	}
+	// All bindings were checked in this writer transaction. Share that
+	// decision only while queueing its frozen plans. Device extraction
+	// occurs in another transaction and always resolves live policy.
+	ctx = context.WithValue(ctx, queueKey{}, admission{tx: tx, run: r})
 	for i := range r.View.Calls {
 		c := &r.View.Calls[i]
 		for j := range c.Targets {

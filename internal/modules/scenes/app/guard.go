@@ -100,15 +100,27 @@ func fingerprint(p actions.Plan) (string, error) {
 	return sum(data), nil
 }
 
+type queueKey struct{}
+type admission struct {
+	tx  *sql.Tx
+	run *invocation
+}
+
 // CheckAction is called on enqueue AND immediately before handing a device
 // its command. Require the entire plan, including inputs and connection identity.
 func (s *Service) CheckAction(ctx context.Context, tx *sql.Tx, d actions.Dispatch) error {
 	if d.Origin.Source != "scene" || d.OperationID == "" {
 		return access.ErrDenied
 	}
-	r, err := loadRun(ctx, tx, d.Plan.Actor.Space, d.Origin.Parent)
-	if err != nil {
-		return err
+	queued, ok := ctx.Value(queueKey{}).(admission)
+	inAdmission := ok && queued.tx == tx && queued.run.Space == d.Plan.Actor.Space && queued.run.View.ID == d.Origin.Parent
+	r := queued.run
+	if !inAdmission {
+		stored, err := loadRun(ctx, tx, d.Plan.Actor.Space, d.Origin.Parent)
+		if err != nil {
+			return err
+		}
+		r = &stored
 	}
 	for i, c := range r.View.Calls {
 		if c.State != "running" || r.Steps[i].Actor != d.Plan.Actor {
@@ -125,7 +137,13 @@ func (s *Service) CheckAction(ctx context.Context, tx *sql.Tx, d actions.Dispatc
 			if r.Steps[i].Plans[t.ID] != digest {
 				return access.ErrDenied
 			}
-			_, err = s.path(ctx, tx, &r, i)
+			if d.Plan.NotAfter != c.Deadline || c.Deadline <= s.Bus.Now().UnixMilli() {
+				return access.ErrDenied
+			}
+			if inAdmission {
+				return nil
+			}
+			_, err = s.path(ctx, tx, r, i)
 			return err
 		}
 	}

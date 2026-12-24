@@ -69,7 +69,7 @@ func TestSceneFlowActionTreeReservationAndWait(t *testing.T) {
 	noCommand(t, client)
 	h.cycle(t)
 	cmd, err := client.PullAction(t.Context())
-	if err != nil || cmd == nil || cmd.OperationID != v.Calls[1].Targets[0].ID || string(cmd.Inputs) != `{"brightness":75}` {
+	if err != nil || cmd == nil || cmd.OperationID != v.Calls[1].Targets[0].ID || cmd.Deadline > v.Calls[0].Deadline || cmd.Deadline > h.now.Add(time.Minute).UnixMilli() || string(cmd.Inputs) != `{"brightness":75}` {
 		t.Fatal("child command", err, cmd)
 	}
 	if _, err := client.ReportResult(t.Context(), success(cmd)); err != nil {

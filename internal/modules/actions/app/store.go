@@ -151,6 +151,12 @@ func (s *Service) enqueue(ctx context.Context, tx *sql.Tx, p contract.Plan, orig
 	}
 	now := s.Bus.Now()
 	deadline := now.Add(time.Duration(in.TimeoutSeconds) * time.Second).UnixMilli()
+	if p.NotAfter != 0 {
+		deadline = min(deadline, p.NotAfter)
+		if deadline <= now.UnixMilli() {
+			return out, access.ErrConflict
+		}
+	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO action_operations(id,space_id,member_id,request_id,source,parent,accepted_at,deadline,plan)
  VALUES(?,?,?,?,?,?,?,?,?)`, id, a.Space, a.Member, key, origin.Source, origin.Parent, now.UnixMilli(), deadline, raw); err != nil {
 		return out, err
