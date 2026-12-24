@@ -1,4 +1,4 @@
-//go:build wss || sensors || complete
+//go:build mqtt || wss || sensors || complete
 
 package host
 
@@ -41,7 +41,7 @@ func sensorDefinition() api.NodeType {
 	return v
 }
 
-func transportFixture(t *testing.T, adapter module.Bundle, start func(*testing.T, *roleLab) (terminal.Transport, func()), extra ...module.Bundle) *sensorLab {
+func transportFixture(t *testing.T, adapter module.Bundle, start func(*testing.T, *roleLab, api.DeviceResult) (terminal.Transport, func()), extra ...module.Bundle) *sensorLab {
 	t.Helper()
 	h := featureFixture(t, append([]module.Bundle{catalog.Bundle, nodes.Bundle, identity.Bundle, adapter, telemetry.Bundle}, extra...)...)
 	_, manager, _ := h.operator(t, "registrar", "nodes.types", "nodes.define", "nodes.create", "nodes.read", "nodes.manage", "identity.read", "identity.enroll", "identity.revoke")
@@ -54,13 +54,14 @@ func transportFixture(t *testing.T, adapter module.Bundle, start func(*testing.T
 	fixture := makeDeviceLab(t, h, manager, n)
 	_, viewer, _ := h.operator(t, "observer", "telemetry.read", "telemetry.desire", "telemetry.history", "telemetry.events")
 	advance := h.wireClock()
-	send, stop := start(t, h)
+	var send terminal.Transport
 	key, _ := keyPair(t)
 	client, err := terminal.New(terminal.Identity{KeyVersion: 1, Capability: n.Version}, key, func(ctx context.Context, packet []byte) (device.Response, error) { return send(ctx, packet) }, func() time.Time { return h.bus.Now() })
 	if err != nil {
 		t.Fatal(err)
 	}
 	admission := applyDevice(t, fixture.device, manager, invite(n, 0, client.PublicKey(), false))
+	send, stop := start(t, h, admission)
 	if _, err = client.Enroll(t.Context(), device.Enrollment{Space: fixture.space, TypeID: n.TypeID, Code: admission.Code}); err != nil {
 		t.Fatal(err)
 	}
@@ -143,4 +144,13 @@ func poll(t *testing.T, h *sensorLab, want string) *device.Command {
 }
 func success(cmd *device.Command) device.ActionResult {
 	return device.ActionResult{ActionRef: cmd.ActionRef, Execution: device.Execution{Outcome: "succeeded", Outputs: json.RawMessage("{}")}}
+}
+
+func currentConnection(t *testing.T, h *sensorLab, channel string) api.Device {
+	t.Helper()
+	all, err := h.device.List(h.manager)
+	if err != nil || len(all) != 1 || !all[0].Online || all[0].Channel != channel || all[0].DetachedAt != 0 {
+		t.Fatal("connection", all, err)
+	}
+	return all[0]
 }

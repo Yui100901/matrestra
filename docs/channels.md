@@ -8,9 +8,10 @@
 | --- | --- | --- |
 | `sensors` | `npm run build:sensors` | `terminal.NewHTTPS` |
 | `wss` | `npm run build:wss` | `wss.Dial` |
+| `mqtt` | `npm run build:mqtt` | `mqtt.Dial` |
 | `complete` | `npm run build:complete` | 可单独启用各通道 |
 
-这两个入站适配器共享独立的设备 TLS 监听地址和证书。按 [HTTPS 说明](device-v1.md) 设置 `--device-listen`、`--device-cert`、`--device-key` 并完成迁移。在模块页启用目录、节点、身份和所需通道。普通观测与动作分别启用 telemetry 与 actions。单装 WSS 时没有 HTTPS 交换路径。管理登录凭据不应出现在设备端口。
+HTTPS 与原生 WSS 两个入站适配器共享独立的设备 TLS 监听地址和证书。按 [HTTPS 说明](device-v1.md) 设置 `--device-listen`、`--device-cert`、`--device-key` 并完成迁移。在模块页启用目录、节点、身份和所需通道。普通观测与动作分别启用 telemetry 与 actions。单装 WSS 时没有 HTTPS 交换路径。管理登录凭据不应出现在设备端口。
 
 原生 WSS 使用 TLS 1.3、路径 `/device/v1/stream` 和唯一子协议 `matrestra.device.v1`。完整紧凑 JWS 用一条二进制消息承载，响应为一条 UTF-8 JSON 二进制消息。逐条请求应答，拒绝 Origin、Cookie、Authorization、附加参数、文本帧和超长消息。[WebSocket 库](https://pkg.go.dev/github.com/coder/websocket)负责分帧和控制帧。握手不能替代设备的持有证明。
 
@@ -26,6 +27,40 @@ return client.Renew(ctx)
 
 首次使用时在 Connect 前调用 Enroll，保存 client.Identity() 返回的非秘密引用。上面的客户端来自 `sdk/terminal/wss` 和 `sdk/terminal`。服务端每 10 秒发 Ping，连续 30 秒无响应即断开。保持一个读循环以便应答 Pong。未认证连接也有 30 秒上限。控制帧不会消费消息号、延长 15 分钟的设备会话或续商业席位。
 
+## MQTT 5 及 MQTT over WSS
+
+主机与终端分别作为客户端连接外部 Broker。`mqtt` 包不需要设备入站端口。使用 `--mqtt-url mqtts://broker.example.test:8883` 或 `--mqtt-url wss://broker.example.test/mqtt`，同时传入 `--mqtt-user` 和 `--mqtt-password-file`。私有 CA 通过 `--mqtt-ca` 提供。对应环境变量为 `MATRESTRA_MQTT_URL`、`MATRESTRA_MQTT_USER`、`MATRESTRA_MQTT_PASSWORD_FILE`、`MATRESTRA_MQTT_CA`。密码文件置于数据和静态资源目录之外，在 Unix 下仅允许属主访问。禁止在 URL 中携带账号、密码、查询串或片段。两种承载均验证 TLS 1.3 证书，后者必须协商 `mqtt` 子协议。
+
+在控制台启用 mqtt。停用模块会拒绝新请求并断开桥接。连接异常时主机按最长 10 秒间隔重新建立干净会话。设备仍需重新认证。Broker 是可信的消息中转方，能看到登记材料和许可数据。需独立管控其运维权限、日志、持久化与备份，关闭匿名访问、离线队列、跨租户共享和保留发布。使用[MQTT 5 标准](https://docs.oasis-open.org/mqtt/mqtt/v5.0/os/mqtt-v5.0-os.html)与 [Paho Go 客户端](https://pkg.go.dev/github.com/eclipse/paho.golang/paho)。[Mochi](https://pkg.go.dev/github.com/mochi-mqtt/server/v2) 仅供回环联调。
+
+### 主题和 Broker 授权
+
+主题格式为 `matrestra/v1/{kid}/{clientId}/{lane}/{direction}`。kid 取 JWS 公开索引，登记时为 `enroll.<注册码第一段>`，后续为 `device.<设备编号>`。不得放入完整注册码、短期会话、商业密钥或口令。clientId 必须与终端此次连接的随机 MQTT Client ID 相同。桥接按请求主题构造唯一应答地址，忽略客户端指定的响应地址。
+
+| lane | 请求 | reply |
+| --- | --- | --- |
+| session | 登记、挑战、认证、续签、断开、激活、商业心跳和授权 | 会话与业务决定 |
+| reports | 属性和事件 | 入库及去重结果 |
+| commands | action 的 pull | 最多一条当代指令 |
+| results | action 的 received、result、query | 动作状态 |
+
+- 默认拒绝。为每台设备单独配置 Broker 凭据，绑定由管理端签发的登记索引和该设备编号。登记索引只能访问 session。设备只可向自身 kid 和 clientId 的 `request` 主题发布，只可订阅对应的 `reply`。禁止终端使用通配符、跨设备 Client ID、向 reply 发布或订阅 request。不要把终端自报的名称直接作为授权依据。
+- 主机使用独立服务账号，按上表四个 lane 分别订阅 `matrestra/v1/+/+/{lane}/request`，只允许向对应 reply 发布。确保 Broker 对通配订阅和实际交付都校验权限。平台另行验证 kid、签名、操作所属 lane、连接、会话与代次。
+- 收发统一使用 QoS 1，retain 关闭。订阅设置 Retain Handling 2、Retain As Published 和 No Local，拒收低 QoS 或保留消息。只在匹配的业务响应到达后更新客户端状态。PUBACK 不能证明设备执行成功。MQTT over WSS 遵守相同限制，不连接原生 `/device/v1/stream`。
+
+```go
+conn, err := mqtt.Dial(ctx, mqtt5.Config{
+    URL: brokerURL, Username: deviceUser, Password: password, Roots: roots,
+})
+if err != nil { return err }
+defer conn.Close()
+client, err := terminal.New(savedIdentity, privateKey, conn.Exchange, nil)
+if err != nil { return err }
+return client.Connect(ctx)
+```
+
+示例使用 `sdk/terminal/mqtt` 和 `protocol/mqtt5`。一次连接只服务一个终端。Broker 重启后创建新的 Dial 与 Client，切勿从持久化消息队列重新执行旧动作。
+
 ## 断线之后
 
 1. 关闭旧传输。按有上限的退避间隔建立新连接，使用同一密钥调用 Connect。新的挑战同时绑定传输连接与当前代次。成功后代次递增。旧连接不能接走新指令，迟到的关闭只影响原连接。
@@ -38,5 +73,6 @@ return client.Renew(ctx)
 ```sh
 go test -count=1 ./internal/modules/wss/http
 go test -count=1 -tags wss ./internal/host -run '^TestWSS'
-go test -count=1 -tags complete ./internal/host -run '^TestHTTPS|^TestWSS'
+go test -count=1 -tags mqtt ./internal/host -run '^TestMQTT'
+go test -count=1 -tags complete ./internal/host -run '^TestHTTPS|^TestWSS|^TestMQTT'
 ```
