@@ -1,0 +1,9 @@
+{
+  "id":"notices",
+  "requires":["nodes"],
+  "provides":["member_notices"],
+  "tables":["member_notices"],
+  "permissions":[
+    {"id":"notices.read","label":"查看本人的节点通知","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]}
+  ]
+}

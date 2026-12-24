@@ -8,12 +8,14 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/catalog"
 	"github.com/Yui100901/matrestra/internal/modules/delivery"
 	"github.com/Yui100901/matrestra/internal/modules/engine"
+	"github.com/Yui100901/matrestra/internal/modules/events"
 	"github.com/Yui100901/matrestra/internal/modules/https"
 	"github.com/Yui100901/matrestra/internal/modules/iam"
 	"github.com/Yui100901/matrestra/internal/modules/identity"
 	"github.com/Yui100901/matrestra/internal/modules/licenses"
 	"github.com/Yui100901/matrestra/internal/modules/logs"
 	"github.com/Yui100901/matrestra/internal/modules/nodes"
+	"github.com/Yui100901/matrestra/internal/modules/notices"
 	"github.com/Yui100901/matrestra/internal/modules/ops"
 	"github.com/Yui100901/matrestra/internal/modules/products"
 	"github.com/Yui100901/matrestra/internal/modules/projects"
@@ -26,8 +28,8 @@ import (
 )
 
 func installed() []module.Bundle {
-	return []module.Bundle{platform.Bundle, iam.Bundle, catalog.Bundle, nodes.Bundle, identity.Bundle, https.Bundle, telemetry.Bundle, products.Bundle, licenses.Bundle, vault.Bundle, engine.Bundle, projects.Bundle, ssh.Bundle, services.Bundle, logs.Bundle, ops.Bundle, delivery.Bundle, ai.Bundle}
+	return []module.Bundle{platform.Bundle, iam.Bundle, catalog.Bundle, nodes.Bundle, identity.Bundle, https.Bundle, telemetry.Bundle, events.Bundle, notices.Bundle, products.Bundle, licenses.Bundle, vault.Bundle, engine.Bundle, projects.Bundle, ssh.Bundle, services.Bundle, logs.Bundle, ops.Bundle, delivery.Bundle, ai.Bundle}
 }
 
-var featureMounts = []featureMount{mountCatalog, mountNodes, mountDevices, mountTelemetry, mountProducts, mountLicenses, mountVault, mountEngine, mountProjects, mountSSH, mountServices, mountLogs, mountOps, mountDelivery, mountAI}
+var featureMounts = []featureMount{mountCatalog, mountNodes, mountDevices, mountTelemetry, mountEvents, mountNotices, mountProducts, mountLicenses, mountVault, mountEngine, mountProjects, mountSSH, mountServices, mountLogs, mountOps, mountDelivery, mountAI}
 var deviceGateway featureGateway = openDeviceHTTPS

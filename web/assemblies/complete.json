@@ -125,6 +125,26 @@
     }
   },
   {
+    "id": "telemetry",
+    "migrations": [
+      "001_readings.sql"
+    ],
+    "page": {
+      "title": "设备观测",
+      "path": "/console/devices"
+    }
+  },
+  {
+    "id": "events",
+    "migrations": [
+      "001_feed.sql"
+    ],
+    "page": {
+      "title": "设备事件与告警",
+      "path": "/console/devices"
+    }
+  },
+  {
     "id": "https",
     "migrations": [],
     "page": {
@@ -175,6 +195,16 @@
     }
   },
   {
+    "id": "notices",
+    "migrations": [
+      "001_notices.sql"
+    ],
+    "page": {
+      "title": "站内通知",
+      "path": "/console/devices"
+    }
+  },
+  {
     "id": "ops",
     "migrations": [
       "001_ops.sql"
@@ -182,16 +212,6 @@
     "page": {
       "title": "分批运维",
       "path": "/console/ops"
-    }
-  },
-  {
-    "id": "telemetry",
-    "migrations": [
-      "001_readings.sql"
-    ],
-    "page": {
-      "title": "设备观测",
-      "path": "/console/devices"
     }
   }
 ]
