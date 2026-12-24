@@ -46,6 +46,9 @@ type ObjectCheck struct {
 type GrantLookup func(*sql.Tx, ...ObjectCheck) (string, error)
 
 type Authority interface {
+	// ObjectStamp checks an exact member kind and a set of ordinary object rights.
+	// Empty checks establish membership only. It never creates a login or a Subject.
+	ObjectStamp(ctx context.Context, tx *sql.Tx, space, member, kind string, checks ...ObjectCheck) (string, error)
 	GrantLookup(context.Context, *sql.Tx, Subject) (GrantLookup, error)
 	// GrantStamp binds a recorded person to the live sources of specific grants.
 	GrantStamp(context.Context, *sql.Tx, Subject, ...ObjectCheck) (string, error)

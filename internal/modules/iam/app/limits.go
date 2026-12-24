@@ -80,13 +80,14 @@ func (s *Service) within(ctx context.Context, tx *sql.Tx, a identity, id string,
 type memberTarget struct {
 	principal, person, kind string
 	enabled, mustChange     bool
+	revision, epoch         int64
 }
 
 func targetMember(ctx context.Context, tx *sql.Tx, a identity, id string) (memberTarget, error) {
 	var m memberTarget
-	err := tx.QueryRowContext(ctx, `SELECT p.id,coalesce(p.person_id,''),p.kind,m.enabled AND p.enabled,p.must_change
+	err := tx.QueryRowContext(ctx, `SELECT p.id,coalesce(p.person_id,''),p.kind,m.enabled AND p.enabled,p.must_change,m.revision,p.epoch
   FROM memberships m JOIN principals p ON m.principal_id=p.id WHERE m.space_id=? AND m.id=?`, a.space.ID, id).Scan(
-		&m.principal, &m.person, &m.kind, &m.enabled, &m.mustChange)
+		&m.principal, &m.person, &m.kind, &m.enabled, &m.mustChange, &m.revision, &m.epoch)
 	if errors.Is(err, sql.ErrNoRows) {
 		return m, ErrDenied
 	}

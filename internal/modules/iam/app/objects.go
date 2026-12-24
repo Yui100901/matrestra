@@ -267,5 +267,6 @@ func liveMember(ctx context.Context, tx *sql.Tx, space, member string) (identity
 		return identity{}, ErrDenied
 	}
 	a.principal, a.person, a.member.Kind = m.principal, m.person, m.kind
+	a.member.Revision, a.epoch = m.revision, m.epoch
 	return a, nil
 }

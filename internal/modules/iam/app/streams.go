@@ -45,6 +45,38 @@ func (s *Service) GrantStamp(ctx context.Context, tx *sql.Tx, record access.Subj
 	return lookup(tx, checks...)
 }
 
+// ObjectStamp identifies the principal itself. The person who registered a
+// machine does not become its actor. Approval, execution under review and
+// space-wide management rights are deliberately outside this contract.
+func (s *Service) ObjectStamp(ctx context.Context, tx *sql.Tx, space, member, kind string, checks ...access.ObjectCheck) (string, error) {
+	if tx == nil || (kind != "person" && kind != "application") {
+		return "", ErrDenied
+	}
+	a, err := liveMember(ctx, tx, space, member)
+	if err != nil {
+		return "", err
+	}
+	if kind != a.member.Kind {
+		return "", ErrDenied
+	}
+	for _, check := range checks {
+		p := s.catalog.byID[check.Point]
+		if p.Policy != "ordinary" || p.Scope != "object" {
+			return "", ErrDenied
+		}
+	}
+	scope, err := s.grantState(ctx, tx, a, checks, make(map[pointKey]sources))
+	if err != nil {
+		return "", err
+	}
+	raw, err := json.Marshal([]any{"objects-v1", space, member, kind, a.principal, a.member.Revision, a.epoch, scope})
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:]), nil
+}
+
 type pointKey struct{ point, scope string }
 type sources struct {
 	grants     []api.Source
