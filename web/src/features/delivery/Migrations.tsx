@@ -1,0 +1,139 @@
+import { useEffect, useState } from 'react'
+import { Alert, Button, Input, Tag } from 'antd'
+import type { GraphSummary, JobMigration, MigrationChange, MigrationPage, Project } from '../../api/generated'
+import { Client, reason } from '../../api/client'
+import { LoadState, Panel } from '../../ui'
+import { useAction } from '../../patterns/useAction'
+import { Review } from '../../patterns/Review'
+import Sensitive from '../../patterns/Sensitive'
+import type { Context } from '../account/Workspace'
+import InventoryForm, { InventorySummary } from './JobInventory'
+import { ComparisonFacts, ComparisonForm, HandoverForm, notices } from './JobComparison'
+import { blocker, jobDraft, labels, next, recipes, refOf } from './job'
+import s from '../../patterns/Fields.module.css'
+
+function Draft({ client, item, canRead }: { client: Client, item: JobMigration, canRead: boolean }) {
+  const [open, show] = useState(false)
+  const [name, rename] = useState(item.inventory.name)
+  const [graph, saved] = useState<GraphSummary>()
+  const { busy, run, error, clear } = useAction()
+  const draft = jobDraft(item.inventory)
+  return <>
+    <Button onClick={() => show(true)}>预览迁移草稿</Button>
+    {graph && <div className={s.note}>已保存草稿 · {graph.name}
+      {canRead && <div><a href={'/console/engine?graph=' + encodeURIComponent(graph.id)}>继续编辑执行图</a></div>}</div>}
+    {open && <Review open title="核对作业映射" action="仅保存草稿" disabled={busy || !name.trim()} error={error}
+      close={() => { if (!busy) { clear(); show(false) } }} confirm={() => void run(async () => {
+        saved(await client.call('graphSave', { id: '', revision: 0, name: name.trim(), draft }))
+        show(false)
+      })}>
+      <label className={s.field}>草稿名称<Input aria-label="迁移草稿名称" maxLength={100} value={name} onChange={e => rename(e.target.value)} /></label>
+      <div>仅生成节点和公开输入，触发来源保持为空。请另行绑定经过复核的构建配置和测试目标。保存不会启动、发布或授权。</div>
+      {draft.nodes.map(n => <div key={n.id} className={s.note}>
+        <strong>{n.id} · {n.type}</strong>
+        {n.parameters?.map(p => <div className={s.code} key={p.name}>{p.name} · {p.kind}</div>)}
+        {n.inputs?.map(i => <div className={s.code} key={i.name}>{i.name} ← {i.from}.{i.port}</div>)}
+      </div>)}
+    </Review>}
+  </>
+}
+
+function Risks({ item }: { item: JobMigration }) {
+  return item.blockers.length ? <Alert type="warning" title="交接受阻" description={item.blockers.map(blocker).join('、')} /> : null
+}
+type Mode = 'list' | 'view' | 'edit' | 'compare' | 'check'
+
+export default function Migrations({ client, account, project }: Context & { project: Project }) {
+  const projectId = project.id
+  const [page, list] = useState<MigrationPage>()
+  const [offset, move] = useState(0)
+  const [mode, screen] = useState<Mode>('list')
+  const [action, step] = useState('')
+  const [item, select] = useState<JobMigration>()
+  const [change, review] = useState<MigrationChange>()
+  const [revision, refresh] = useState(0)
+  const [failure, fail] = useState('')
+  const { busy, error, run, clear } = useAction()
+  useEffect(() => {
+    let active = true
+    list(undefined)
+    void client.call('migrationList', { projectId, offset }).then(v => {
+      if (active) { list(v); fail('') }
+    }, e => { if (active) fail(reason(e)) })
+    return () => { active = false }
+  }, [client, offset, projectId, revision])
+  const reload = () => { clear(); select(undefined); screen('list'); refresh(v => v + 1) }
+  const back = () => screen(item ? 'view' : 'list')
+  const view = (id: string) => run(async () => {
+    select(await client.call('migrationDetail', { projectId, id, revision: 0 }))
+    screen('view')
+  })
+  const editable = page?.canEdit && item && ['inventory', 'blocked', 'ready'].includes(item.state)
+  return <div className={s.stack}>
+    {(failure || error) && <Alert type="error" title={failure || error} action={<Button onClick={reload}>刷新盘点</Button>} />}
+    {mode === 'list' && <Panel title="Jenkins 作业迁移" extra={<Button disabled={busy} onClick={reload}>刷新盘点</Button>}>
+      <div className={s.stack}>
+        <div className={s.note}>逐作业盘点、生成草稿、核对双跑，再进行隔离交接演练。旧入口与外部写权由作业负责人操作，系统不会登录 Jenkins。</div>
+        {page?.canEdit && <div className={s.actions}><Button type="primary" onClick={() => { select(undefined); screen('edit') }}>登记作业</Button></div>}
+        {!page && !failure && <LoadState state="loading" />}
+        {page && !page.items.length && <span className={s.muted}>暂无作业盘点</span>}
+        {page?.items.map(v => <div key={v.id} className={s.row}>
+          <div className={s.grow}>
+            <strong>{v.inventory.name}</strong>　<Tag color={v.blockers.length ? 'warning' : 'default'}>{labels[v.state]}</Tag>
+            <div>{recipes[v.inventory.recipe]} · {v.inventory.owner} · 修订 {v.revision}</div>
+            {!!v.blockers.length && <span className={s.muted}>{v.blockers.length} 项待解决</span>}
+          </div>
+          <Button disabled={busy} onClick={() => void view(v.id)}>查看盘点</Button>
+        </div>)}
+        {page && (!!offset || page.more) && <div className={s.actions}>
+          <Button disabled={busy || !offset} onClick={() => move(offset - 20)}>上一批作业</Button>
+          <Button disabled={busy || !page.more} onClick={() => move(offset + 20)}>下一批作业</Button>
+        </div>}
+      </div>
+    </Panel>}
+    {mode === 'edit' && <InventoryForm initial={item?.inventory} current={item ?? { projectId, id: '', revision: 0 }} close={back} review={review} />}
+    {mode === 'compare' && item && <ComparisonForm client={client} item={item} close={back} review={review} />}
+    {mode === 'check' && item && <HandoverForm item={item} action={action} close={back} review={review} />}
+    {mode === 'view' && item && <Panel title={item.inventory.name} extra={<Button onClick={reload}>返回作业列表</Button>}>
+      <div className={s.stack}>
+        <div className={s.row}>
+          <span className={s.grow}><Tag>{labels[item.state]}</Tag>修订 {item.revision}</span>
+          {editable && <Button onClick={() => screen('edit')}>修订盘点</Button>}
+          {account.permissions.includes('engine.create') && <Draft client={client} item={item} canRead={account.scoped.includes('engine.read')} />}
+          {editable && <Button onClick={() => screen('compare')}>登记双跑结果</Button>}
+        </div>
+        <Risks item={item} />
+        {item.comparison && <ComparisonFacts value={item.comparison} witness={item.witness} />}
+        {page?.canHandover && !!next[item.state]?.length && <div className={s.actions}>
+          {next[item.state]?.map(k => <Button danger={k !== 'freeze_old'} key={k} onClick={() => {
+            if (k === 'freeze_new') review({ ...refOf(item), action: k })
+            else { step(k); screen('check') }
+          }}>{labels[k]}</Button>)}
+        </div>}
+        <InventorySummary value={item.inventory} />
+        <div><strong>交接历史与审计索引</strong>
+          {item.history.map(e => <div className={s.row} key={e.revision}>
+            <div className={s.grow}>
+              {new Date(e.at).toLocaleString()} · {labels[e.action]} · {labels[e.state]} · {e.actor}
+              {e.evidence && <div>{e.version} · {e.evidence}</div>}
+              <div className={s.code}>{item.id}.{e.revision}</div>
+            </div>
+          </div>)}
+        </div>
+      </div>
+    </Panel>}
+    {change && <Sensitive client={client} title={labels[change.action] ?? '复核作业'} danger={notices[change.action] ?? '核对操作范围。'}
+      verify={proof => client.call('migrationReview', { change, proof })}
+      submit={async token => {
+        await client.call('migrationApply', { change, token })
+        move(0)
+        reload()
+      }} close={() => review(undefined)}>
+      <strong>{project.name} · {change.inventory?.name ?? item?.inventory.name} · 修订 {change.revision + 1}</strong>
+      {change.inventory && <InventorySummary value={change.inventory} />}
+      {change.comparison && <ComparisonFacts value={change.comparison} />}
+      {change.check && <div className={s.note}>实际版本 {change.check.version} · 证据 {change.check.evidence}</div>}
+      {item?.witness && !change.comparison && !change.inventory && item.comparison && <ComparisonFacts value={item.comparison} witness={item.witness} />}
+    </Sensitive>}
+  </div>
+}

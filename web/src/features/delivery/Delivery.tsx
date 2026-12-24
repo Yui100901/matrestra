@@ -10,6 +10,7 @@ import Builds from './Builds'
 import Releases from './Releases'
 import Wizard from './Wizard'
 import Hooks from './Hooks'
+import Migrations from './Migrations'
 import Repositories from './Repositories'
 import s from '../../patterns/Fields.module.css'
 
@@ -57,6 +58,7 @@ export default function Delivery(props: Context) {
       ...(props.account.scoped.includes('delivery.artifacts') ? [{ key: 'deploy', label: '跨机部署', children: <Deployments client={client} project={project} /> }] : []),
       ...(props.account.scoped.some(p => ['delivery.request', 'delivery.execute', 'delivery.approve'].includes(p)) ?
         [{ key: 'releases', label: '生产审批', children: <Releases client={client} project={project} /> }] : []),
+      ...(props.account.scoped.includes('delivery.artifacts') ? [{ key: 'migrations', label: '作业迁移', children: <Migrations {...props} project={project} /> }] : []),
       { key: 'hooks', label: '变更触发', children: <Hooks client={client} project={project} /> },
     ]} />}
   </div>
