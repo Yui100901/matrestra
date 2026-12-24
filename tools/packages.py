@@ -10,7 +10,7 @@ import tempfile
 
 from package_access import check_access
 from retention import check_retention
-from upgrade_ai import check_restore
+from upgrade_ai import check_isolation, check_restore
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -71,6 +71,8 @@ def check(package, tag, expected, archive=None):
         result = check_access(bin_path, root, package)
         if package == "ai":
             check_restore(bin_path)
+        if package == "complete":
+            check_isolation(bin_path)
         print(package, len(image), "bytes", expected, len(tables), "tables",
               "sha256", hashlib.sha256(image).hexdigest())
         return result

@@ -1,4 +1,4 @@
-"""Check the isolated AI package across a schema upgrade and backup restore."""
+"""Check optional AI isolation, schema upgrades, and backup recovery."""
 from contextlib import contextmanager
 import json
 from pathlib import Path
@@ -44,6 +44,11 @@ def operator(admin, port, handle, *permissions):
     return new
 
 
+def module_state(admin, name, enabled):
+    ticket = admin("modules/" + name + "/preview", dict(enable=enabled))
+    admin("modules/apply", dict(token=ticket["token"]))
+
+
 @contextmanager
 def fresh(program):
     with tempfile.TemporaryDirectory(prefix="matrestra-ai-") as temp:
@@ -58,8 +63,7 @@ def fresh(program):
                                                 displayName="owner", business=[]))
             admin = login(port, owner)
             for name in ("vault", "engine", "ai"):
-                ticket = admin("modules/" + name + "/preview", dict(enable=True))
-                admin("modules/apply", dict(token=ticket["token"]))
+                module_state(admin, name, True)
         yield root, env, owner
 
 
@@ -116,6 +120,43 @@ def confirmed(call, person, path, **change):
 def decision(call, person, proposal, action):
     change = dict(id=proposal["id"], action=action, revision=proposal["revision"])
     return confirmed(call, person, "ai/proposals", decision=change)
+
+
+def check_isolation(current):
+    """Exercise the complete package with no Node, then with AI disabled."""
+    with fresh(current) as (root, env, owner):
+        env["MATRESTRA_MONITOR_CIDRS"] = "127.0.0.1/32"
+        with serve(current, root, env, OPTIONS) as port:
+            admin = login(port, owner)
+            for name in ("catalog", "services"):
+                module_state(admin, name, True)
+            user = operator(admin, port, "watcher", "engine.create", "engine.edit",
+                            "services.read", "services.create", "services.manage", "services.probe")
+            call = login(port, user)
+            require(call("ai/check", dict(protocol=1))["state"] == "node_unavailable",
+                    "missing Node was not reported")
+            graph = create(call)
+            draft = call("engine/detail", dict(id=graph))
+            address = dict(source="http", label="local", target=f"http://127.0.0.1:{port}/healthz",
+                           expectedStatus=200, timeoutMs=3000)
+            # Manual probes only, so a timer cannot race the history check.
+            config = dict(name="host", owner="watcher", intervalSeconds=60, failures=2,
+                          enabled=False, addresses=[address])
+            policy = confirmed(call, user, "services", policy=config)
+            ref = dict(id=policy["id"], revision=policy["revision"])
+            first = call("services/probe", ref)
+            require(first["latest"][0]["status"] == 200, "probe failed without Node")
+
+            module_state(admin, "ai", False)
+            call("ai/check", dict(protocol=1), status=403)
+            call("ai/tools", status=403)
+            second = call("services/probe", ref)
+            require(second["latest"][0]["status"] == 200 and len(second["history"]) == 2,
+                    "monitor history interrupted by AI disable")
+            saved = call("engine/save", dict(id=graph, name="manual", revision=1, draft=draft["draft"]))
+            require(saved["revision"] == 2 and not call("engine/history", dict(id=graph)),
+                    "manual editing interrupted by AI disable")
+    print("Complete package retained manual editing and loopback monitoring without Node and after AI disable")
 
 
 def check_restore(current):
