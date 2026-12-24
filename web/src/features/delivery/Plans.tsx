@@ -5,10 +5,10 @@ import { Client, reason } from '../../api/client'
 import s from '../../patterns/Fields.module.css'
 
 export const stageName = (s: string) => s === 'production' ? '生产' : '测试'
-const phases: Record<string, string> = { queued: '排队中', sending: '传输中', staged: '传输完成', switching: '切换中', confirmed: '已确认', aborted: '已作废', blocked: '已阻止' }
-const statuses: Record<string, string> = { running: '处理中', success: '成功', failed: '失败', review: '待核对' }
+const phases: Record<string, string> = { skipped: '已跳过', planned: '计划中', queued: '排队中', sending: '传输中', staged: '传输完成', switching: '切换中', confirmed: '已确认', aborted: '已作废', blocked: '已阻止' }
+const statuses: Record<string, string> = { pending: '等待审批', running: '处理中', success: '成功', failed: '失败', review: '待核对' }
 const reasons: Record<string, string> = {
-  health_failed: '未通过健康检查', postcheck_failed: '发送后复核失败', lost_receipt: '回执不明',
+  previous_batch_failed: '前一批未通过检查，本批未执行', health_failed: '未通过健康检查', postcheck_failed: '发送后复核失败', lost_receipt: '回执不明',
   drift_or_mismatch: '基线或内容不一致', stale_or_denied: '版本、时效或授权已变更', not_active: '未生效',
 }
 

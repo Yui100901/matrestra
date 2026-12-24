@@ -1,0 +1,70 @@
+import { useEffect, useState } from 'react'
+import { Alert, Button } from 'antd'
+import type { ProductionRelease, Project, ReleaseDetail, ReleasePage, ReleaseRef } from '../../api/generated'
+import { Client, reason } from '../../api/client'
+import { LoadState, Panel } from '../../ui'
+import ReleaseForm from './ReleaseForm'
+import ReleaseRecord, { ReleaseSummary } from './ReleaseRecord'
+import s from '../../patterns/Fields.module.css'
+
+type Screen = { kind: 'list' } | { kind: 'new', restore?: ReleaseDetail } | { kind: 'detail', ref: ReleaseRef }
+
+export default function Releases({ client, project }: { client: Client, project: Project }) {
+  const projectId = project.id
+  const [screen, show] = useState<Screen>({ kind: 'list' })
+  const [page, set] = useState<ReleasePage>()
+  const [offset, move] = useState(0)
+  const [current, select] = useState<ReleaseDetail>()
+  const [error, fail] = useState('')
+  const back = () => show({ kind: 'list' })
+  const open = ({ id, revision }: ProductionRelease) => {
+    select(undefined)
+    show({ kind: 'detail', ref: { projectId, id, revision } })
+  }
+  useEffect(() => {
+    let active = true
+    let timer: number | undefined
+    fail('')
+    if (screen.kind === 'list') {
+      set(undefined)
+      void client.call('releaseList', { projectId, offset }).then(v => {
+        if (active) set(v)
+      }, e => { if (active) fail(reason(e)) })
+    } else if (screen.kind === 'detail') {
+      const ref = screen.ref
+      const load = async () => {
+        try {
+          const result = await client.call('releaseDetail', ref)
+          if (!active) return
+          select(result)
+          if (result.state === 'running') timer = window.setTimeout(load, 2500)
+        } catch (e) {
+          if (active) { select(undefined); fail(reason(e)) }
+        }
+      }
+      void load()
+    }
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [client, projectId, screen, offset])
+  if (error) return <div className={s.stack}><Alert type="error" title={error} /><Button onClick={back}>重新加载发布列表</Button></div>
+  if (screen.kind === 'new') return <ReleaseForm client={client} projectId={projectId} restore={screen.restore} cancel={back} preview={open} />
+  if (screen.kind === 'detail') return current ? <ReleaseRecord client={client} item={current} key={current.id}
+    canRollback={!!page?.canRollback} restore={() => show({ kind: 'new', restore: current })} refresh={open} close={back} />
+    : <LoadState state="loading" />
+  return <Panel title="生产发布与回滚" extra={<Button onClick={back}>刷新发布列表</Button>}>
+    <div className={s.stack}>
+      <div className={s.note}>申请人提交，另一人审批，原申请人执行。回滚请在历史记录中选择已验证的原件。</div>
+      {page?.canRequest && <div className={s.actions}><Button type="primary" onClick={() => show({ kind: 'new' })}>新建发布申请</Button></div>}
+      {!page && <LoadState state="loading" />}
+      {page && !page.items.length && <span className={s.muted}>暂无生产发布记录</span>}
+      {page?.items.map(v => <div key={v.id} className={s.row}>
+        <ReleaseSummary item={v} />
+        <Button onClick={() => open(v)}>查看变更</Button>
+      </div>)}
+      {page && (!!offset || page.more) && <div className={s.actions}>
+        <Button disabled={!offset} onClick={() => move(offset - 50)}>上一批申请</Button>
+        <Button disabled={!page.more} onClick={() => move(offset + 50)}>下一批申请</Button>
+      </div>}
+    </div>
+  </Panel>
+}
