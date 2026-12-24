@@ -31,7 +31,7 @@ INPUT
 MATRESTRA_TEST_AGENT="$tmp/run/package/dist/worker.js" \
   go test -timeout 90s -count=1 ./internal/modules/ai/agent
 MATRESTRA_TEST_AGENT="$tmp/run/package/dist/worker.js" \
-  go test -timeout 90s -count=1 -run '^TestAssistant(Turns|DraftProposals)$' ./internal/host
+  go test -timeout 90s -count=1 -run '^TestAssistant(Turns|DraftProposals|ProposalCredentialChange)$' ./internal/host
 if [[ ${1:-} == --console ]]; then
   (cd web && MATRESTRA_TEST_AGENT="$tmp/run/package/dist/worker.js" node tests/ai.mjs)
 fi

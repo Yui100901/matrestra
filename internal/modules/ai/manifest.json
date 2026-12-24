@@ -3,9 +3,12 @@
   "requires": ["iam", "vault"],
   "optional": ["engine", "projects", "nodes", "logs"],
   "provides": ["assistant"],
-  "tables": ["ai_model_order", "ai_sessions", "ai_turns", "ai_sources", "ai_suggestions"],
+  "tables": ["ai_model_order", "ai_sessions", "ai_turns", "ai_sources", "ai_suggestions", "ai_tool_policies", "ai_proposals", "ai_tool_receipts"],
   "permissions": [
     {"id":"ai.use","label":"使用 AI 助手与检查适配器","version":1,"risk":"normal","scope":"space","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"ai.tools","label":"配置助手草稿工具","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":[],"requires":["ai.use"]},
+    {"id":"ai.propose","label":"发起并提交已批准的草稿","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":[],"requires":["ai.use"]},
+    {"id":"ai.approve","label":"独立审批助手草稿","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":[],"requires":["ai.use"]},
     {"id":"ai.manage","label":"配置模型顺序与时间预算","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":[],"requires":["ai.use"]}
   ],
   "entries": [

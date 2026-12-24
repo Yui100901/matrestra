@@ -24,8 +24,14 @@ type GraphVersion struct {
 	Digest      string `json:"digest"`
 	Name        string `json:"name"`
 }
+type ReplacedDraft struct {
+	OperationID string     `json:"operationId"`
+	Revision    int64      `json:"revision"`
+	Draft       GraphDraft `json:"draft"`
+}
 type GraphRecord struct {
-	Actions []string `json:"actions"`
+	Replaced *ReplacedDraft `json:"replaced,omitempty"`
+	Actions  []string       `json:"actions"`
 	GraphSummary
 	Draft    GraphDraft     `json:"draft"`
 	Versions []GraphVersion `json:"versions"`
