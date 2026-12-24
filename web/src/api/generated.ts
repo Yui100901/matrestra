@@ -1462,6 +1462,84 @@ export interface ApplyProduct {
   change: ProductChange;
   token: string;
 }
+export interface Window {
+  nodeId: string;
+  nodeRevision: number;
+  key: string;
+  revision: number;
+  above: number;
+  below: number;
+  seconds: number;
+  enabled: boolean;
+}
+export interface WindowStatus {
+  policy: Window;
+  state: string;
+  since: number;
+  nextAt: number;
+  active: boolean;
+  cycle: string;
+}
+export interface Follow {
+  nodeId: string;
+  nodeRevision: number;
+  field: string;
+  revision: number;
+  enabled: boolean;
+}
+export interface EventBoard {
+  windows: Array<WindowStatus>;
+  follows: Array<Follow>;
+  fields: Array<string>;
+}
+export interface DeviceEvent {
+  id: string;
+  cursor: number;
+  nodeId: string;
+  nodeRevision: number;
+  capability: number;
+  field: string;
+  kind: string;
+  at: number;
+  sampledAt: number;
+  freshUntil: number;
+  recordId: string;
+  valueJson: string;
+  cycle: string;
+  policyRevision: number;
+}
+export interface EventPage {
+  items: Array<DeviceEvent>;
+  next: number;
+}
+export interface FeedQuery {
+  nodeId: string;
+  field: string;
+  before: number;
+  mine: boolean;
+}
+export interface Notice {
+  id: string;
+  cursor: number;
+  nodeId: string;
+  eventId: string;
+  field: string;
+  kind: string;
+  at: number;
+  readAt: number;
+}
+export interface NoticeList {
+  items: Array<Notice>;
+  next: number;
+}
+export interface NoticeQuery {
+  nodeId: string;
+  before: number;
+}
+export interface MarkNotice {
+  nodeId: string;
+  id: string;
+}
 export interface Node {
   id: string;
   revision: number;
@@ -2213,6 +2291,12 @@ export interface Requests {
   productPreview: ProductChange;
   productReview: ProductReview;
   productApply: ApplyProduct;
+  eventBoard: NodeRef;
+  eventFeed: FeedQuery;
+  eventWindow: Window;
+  eventFollow: Follow;
+  noticesList: NoticeQuery;
+  noticesRead: MarkNotice;
   telemetryNodes: undefined;
   telemetryRead: NodeRef;
   telemetryEvents: ObservationsQuery;
@@ -2394,6 +2478,12 @@ export interface Responses {
   productPreview: ProductImpact;
   productReview: Ticket;
   productApply: Product;
+  eventBoard: EventBoard;
+  eventFeed: EventPage;
+  eventWindow: WindowStatus;
+  eventFollow: Follow;
+  noticesList: NoticeList;
+  noticesRead: Notice;
   telemetryNodes: Array<Node>;
   telemetryRead: PropertyView;
   telemetryEvents: ObservationPage;
@@ -2575,6 +2665,12 @@ export const endpoints = {
   productPreview: { method: "POST", path: "/api/v1/products/preview" }, // ProductImpact
   productReview: { method: "POST", path: "/api/v1/products/review" }, // Ticket
   productApply: { method: "POST", path: "/api/v1/products/apply" }, // Product
+  eventBoard: { method: "POST", path: "/api/v1/events/board" }, // EventBoard
+  eventFeed: { method: "POST", path: "/api/v1/events/feed" }, // EventPage
+  eventWindow: { method: "POST", path: "/api/v1/events/window" }, // WindowStatus
+  eventFollow: { method: "POST", path: "/api/v1/events/follow" }, // Follow
+  noticesList: { method: "POST", path: "/api/v1/notices/list" }, // NoticeList
+  noticesRead: { method: "POST", path: "/api/v1/notices/read" }, // Notice
   telemetryNodes: { method: "GET", path: "/api/v1/telemetry/nodes" }, // Array<Node>
   telemetryRead: { method: "POST", path: "/api/v1/telemetry/read" }, // PropertyView
   telemetryEvents: { method: "POST", path: "/api/v1/telemetry/events" }, // ObservationPage

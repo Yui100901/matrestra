@@ -1,0 +1,11 @@
+{
+  "id":"events",
+  "requires":["nodes","telemetry"],
+  "provides":["device_events"],
+  "tables":["event_windows","event_feed","event_subscriptions","event_deliveries"],
+  "permissions":[
+    {"id":"events.read","label":"查看设备告警与事件","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"events.manage","label":"设置设备告警窗口","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["events.read"]},
+    {"id":"events.subscribe","label":"订阅设备事件","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":["events.read"]}
+  ]
+}

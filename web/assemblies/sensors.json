@@ -55,6 +55,26 @@
     }
   },
   {
+    "id": "telemetry",
+    "migrations": [
+      "001_readings.sql"
+    ],
+    "page": {
+      "title": "设备观测",
+      "path": "/console/devices"
+    }
+  },
+  {
+    "id": "events",
+    "migrations": [
+      "001_feed.sql"
+    ],
+    "page": {
+      "title": "设备事件与告警",
+      "path": "/console/devices"
+    }
+  },
+  {
     "id": "https",
     "migrations": [],
     "page": {
@@ -63,12 +83,12 @@
     }
   },
   {
-    "id": "telemetry",
+    "id": "notices",
     "migrations": [
-      "001_readings.sql"
+      "001_notices.sql"
     ],
     "page": {
-      "title": "设备观测",
+      "title": "站内通知",
       "path": "/console/devices"
     }
   }
