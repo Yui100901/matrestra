@@ -56,7 +56,7 @@ export async function withZoom(zoom, test) {
   }
 }
 
-async function addresses(n) {
+export async function addresses(n) {
   const listeners = []
   try {
     for (let i = 0; i < n; i++) {

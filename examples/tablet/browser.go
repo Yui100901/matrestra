@@ -1,7 +1,8 @@
 package main
 
 import (
-	_ "embed"
+	"context"
+	"embed"
 	"errors"
 	"html/template"
 	"net/http"
@@ -11,9 +12,10 @@ import (
 	"github.com/Yui100901/matrestra/sdk/control"
 )
 
-//go:embed page.html
-var content string
-var page = template.Must(template.New("tablet").Parse(content))
+//go:embed page.html receipt.html panel.css panel.js
+var assets embed.FS
+
+var page = template.Must(template.New("tablet").Funcs(labels).ParseFS(assets, "*.html"))
 
 type tablet struct {
 	mu                         sync.Mutex
@@ -23,14 +25,21 @@ type tablet struct {
 	session                    *control.Session
 	notice                     string
 	started                    bool
+	instance, label            string
+	panel                      panel
+	denied                     bool
+}
+
+func (t *tablet) clear(message string) {
+	t.session, t.notice, t.panel, t.denied = nil, message, panel{}, false
 }
 
 func (t *tablet) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if r.Host != t.host || r.URL.RawPath != "" || r.Method == "POST" && r.Header.Get("Origin") != "http://"+t.host {
+	if r.Host != t.host || r.URL.RawPath != "" || r.Method == "POST" && (r.Header.Get("Origin") != "http://"+t.host || r.URL.RawQuery != "") {
 		http.Error(w, "拒绝请求", 403)
 		return
 	}
@@ -48,10 +57,13 @@ func (t *tablet) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if t.session != nil && !time.Now().Before(t.session.ExpiresAt) {
-		t.session = nil
-		t.notice = "会话已到期，请重新授权。"
+		t.clear("会话已到期，请重新授权。")
 	}
+	ctx, cancel := context.WithTimeout(r.Context(), 18*time.Second)
+	defer cancel()
 	switch r.Method + " " + r.URL.Path {
+	case "GET /tablet/panel.css", "GET /tablet/panel.js":
+		http.ServeFileFS(w, r, assets, r.URL.Path[len("/tablet/"):])
 	case "GET /tablet/":
 		// Same-origin form navigation needs an Origin. All callbacks, launch
 		// links and redirects retain the stricter no-referrer policy.
@@ -60,12 +72,36 @@ func (t *tablet) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("Referrer-Policy", "same-origin")
-		v := struct{ Notice, Expiry string }{Notice: t.notice}
-		if t.session != nil {
-			v.Expiry = t.session.ExpiresAt.Local().Format("2006-01-02 15:04:05 MST")
+		t.show(ctx, w)
+	case "GET /tablet/progress":
+		if t.session != nil && !t.denied && t.instance != "" && t.panel.poll() {
+			if err := t.panel.refresh(ctx, t.session, t.instance); err != nil {
+				t.failed(err)
+			} else if t.panel.poll() {
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				_ = page.ExecuteTemplate(w, "receipt.html", t.panel.Latest)
+				return
+			}
 		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_ = page.Execute(w, v)
+		w.WriteHeader(http.StatusNoContent)
+	case "POST /tablet/invoke":
+		r.Body = http.MaxBytesReader(w, r.Body, 1024)
+		if t.session == nil || t.denied || t.instance == "" || r.ParseForm() != nil {
+			http.Error(w, "无法提交，请返回控制台刷新。", http.StatusBadRequest)
+			return
+		}
+		in := t.panel.form(r.PostForm)
+		if in == nil {
+			http.Error(w, "操作或参数无效，或该表单已提交。请返回控制台刷新。", http.StatusConflict)
+			return
+		}
+		t.notice = ""
+		if err := t.panel.submit(ctx, t.session, t.instance, in); err != nil {
+			t.failed(err)
+			back()
+			return
+		}
+		http.Redirect(w, r, "/tablet/#activity", http.StatusSeeOther)
 	case "POST /tablet/login":
 		if t.session != nil {
 			back()
@@ -97,8 +133,7 @@ func (t *tablet) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if err := t.session.Revoke(r.Context(), ""); err != nil {
 				t.notice = "未能确认撤销，请重试或在控制台核查。"
 			} else {
-				t.notice = "已撤销本次会话"
-				t.session = nil
+				t.clear("已撤销本次会话")
 			}
 		}
 		back()

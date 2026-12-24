@@ -1,0 +1,29 @@
+<article class="receipt" data-state="{{.State}}">
+  <div class="between">
+    <h3>{{op .Key}} <small>v{{.Version}}</small></h3>
+    <strong class="badge" data-tone="{{.State}}">{{state .State}}</strong>
+  </div>
+  <p class="meta">已受理 · {{clock .AcceptedAt}}{{if .FinishedAt}}　完成于 {{clock .FinishedAt}}{{end}}</p>
+  <p class="id">调用 ID <code>{{.ID}}</code></p>
+  {{if .Reason}}<p class="warning">{{reason .Reason}}</p>{{end}}
+  {{if eq .State "unknown"}}<p class="warning">动作可能已执行。请按调用 ID 复核，勿重复控制。</p>{{end}}
+  <ul>
+    {{range .Targets}}
+      <li data-target="{{.Role}}-{{.Index}}">
+        <div class="between">
+          <span class="device">{{role .Role}} {{.Index}}</span>
+          <strong data-tone="{{.State}}">{{state .State}}</strong>
+        </div>
+        {{if .Reason}}<div class="warning">{{reason .Reason}}</div>{{end}}
+        {{if .SentAt}}<div class="meta">发出 {{clock .SentAt}}{{if .ReceivedAt}} · 接收 {{clock .ReceivedAt}}{{end}}</div>{{end}}
+        {{if .FinishedAt}}<div class="meta">结束 {{clock .FinishedAt}}</div>{{end}}
+        {{if eq .Confirmation "confirmed"}}<div class="confirmed">属性已确认 · {{clock .ConfirmedAt}}</div>
+        {{else if eq .Confirmation "superseded"}}<div class="meta">后续指令已替代</div>
+        {{else if and (eq .Confirmation "pending") .SentAt}}<div class="meta">等待属性确认</div>{{end}}
+        {{if .LateOutcome}}<div class="warning">迟到回执 · {{state .LateOutcome}}</div>{{end}}
+      </li>
+    {{else}}
+      <li class="meta">等待逐台进度</li>
+    {{end}}
+  </ul>
+</article>

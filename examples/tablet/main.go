@@ -23,10 +23,12 @@ func run() error {
 	flag.StringVar(&cfg.Origin, "origin", "", "trusted Matrestra origin")
 	flag.StringVar(&cfg.AppID, "app", "", "public client ID")
 	flag.StringVar(&cfg.GrantID, "grant", "", "one grant ID")
+	instance := flag.String("instance", "", "provisioned room instance ID (optional)")
+	label := flag.String("room", "会议室", "local display name for this room")
 	port := flag.Int("port", 7357, "registered loopback port")
 	flag.Parse()
 	host := fmt.Sprintf("127.0.0.1:%d", *port)
-	t := &tablet{host: host, root: "http://" + host + "/tablet/", config: cfg, launch: rand.Text(), cookie: "tablet-" + rand.Text()}
+	t := &tablet{instance: *instance, label: *label, host: host, root: "http://" + host + "/tablet/", config: cfg, launch: rand.Text(), cookie: "tablet-" + rand.Text()}
 	if _, err := cfg.Begin(t.root + "callback"); err != nil {
 		return err
 	}
