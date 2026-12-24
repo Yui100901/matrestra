@@ -43,6 +43,7 @@ type Authority interface {
 	Background(context.Context, *sql.Tx, Subject, string, api.Scope) error
 	ScopeFilter(context.Context, *sql.Tx, string) (Filter, error)
 	Run(ctx context.Context, action, permission string, do Command) error
+	AffectedBindings(context.Context, *sql.Tx, string, string, []api.Scope) ([]string, error)
 	Holders(ctx context.Context, tx *sql.Tx, point string) ([]api.Recipient, error)
 	Check(ctx context.Context, tx *sql.Tx, point string) error
 	Demand(ctx context.Context, tx *sql.Tx, point string, target api.Scope) error
