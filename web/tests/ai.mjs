@@ -1,3 +1,4 @@
+import { checkProvider } from './ai-provider.mjs'
 import assert from 'node:assert/strict'
 import { copyFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -47,6 +48,8 @@ try {
       await page.reload()
       await text(page, '等待检查').waitFor()
       await check('适配器可用')
+      await text(page, '提问需要凭据使用权和本人获准的模型连接。').waitFor()
+      assert.equal(await button(page, '发送问题').count(), 0)
       await button(page, '调整顺序').click()
       await button(page, '选用 east').click()
       await button(page, '选用 west').click()
@@ -71,7 +74,7 @@ try {
       await api(page, url, 'ai/check', { protocol: 1 }, 403)
       await api(page, url, 'ai/status', undefined, 403)
       await page.goto(url + '/console/engine')
-      await text(page, '执行图').first().waitFor()
+      await page.getByRole('heading', { name: '执行图', exact: true }).waitFor()
       assert.equal(await text(page, 'AI 助手').count(), 0)
       await api(page, url, 'engine')
       assert.deepEqual(errors, [])
@@ -81,6 +84,7 @@ try {
     }, run => run('setup-code'), tag, { agent: { node: process.execPath, models } })
   }
 
+  await checkProvider(browser, installed)
   await withHost('dist-ai', async (url, code) => {
     const admin = await browser.newPage()
     const page = await browser.newPage()
