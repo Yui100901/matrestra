@@ -184,6 +184,14 @@ function Editor({ context, initialRecord, catalog, create, close }: Props) {
             <Button icon={<UndoOutlined />} aria-label="撤销" disabled={!h.past.length || busy} onClick={() => change('undo')}>撤销</Button>
             <Button icon={<RedoOutlined />} aria-label="重做" disabled={!h.future.length || busy} onClick={() => change('redo')}>重做</Button>
             <Button disabled={busy} onClick={() => pick(0)}>追加模板</Button>
+            {base.replaced && <Button disabled={dirty || busy || !!conflict}
+              title={'操作编号 ' + base.replaced.operationId} onClick={() => {
+                if (!base.replaced) return
+                const prior = base.replaced.draft
+                choose('')
+                edit({ nodes: prior.nodes ?? [], edges: prior.edges ?? [] }, true)
+                announce('已取回修订 ' + base.replaced.revision + ' 到当前画布。核对后保存草稿才会写入新修订。')
+              }}>取回替换前草稿</Button>}
             <Button type="primary" disabled={!name.trim() || busy || !dirty || !!conflict} onClick={() => save()}>保存草稿</Button>
           </>}
           <Button disabled={!name.trim() || busy || !!conflict} onClick={preflight}>发布预检</Button>

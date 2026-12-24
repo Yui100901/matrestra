@@ -76,8 +76,10 @@ func (s *Service) saveGraph(ctx context.Context, tx *sql.Tx, a access.Subject, i
 		if err := s.Demand(ctx, tx, "engine.edit", contract.Scope(in.ID)); err != nil {
 			return err
 		}
-		err = tx.QueryRowContext(ctx, `UPDATE engine_graphs SET name=?,draft=?,revision=revision+1
-    WHERE space_id=? AND id=? AND revision=? RETURNING latest`, out.Name, raw, a.Space, in.ID, in.Revision).Scan(&out.Latest)
+		err = tx.QueryRowContext(ctx, `UPDATE engine_graphs SET
+    before_review=CASE WHEN ?='' THEN NULL ELSE draft END,review_operation=?,
+    name=?,draft=?,revision=revision+1
+    WHERE space_id=? AND id=? AND revision=? RETURNING latest`, cause, cause, out.Name, raw, a.Space, in.ID, in.Revision).Scan(&out.Latest)
 		if err == sql.ErrNoRows {
 			return access.ErrConflict
 		}
@@ -200,7 +202,7 @@ func (s *Service) Publish(ctx context.Context, in api.PublishGraph) (api.GraphVe
    VALUES(?,?,?,?,?,?,?,?,?)`, a.Space, d.ID, v.Version, v.Name, v.Revision, v.Digest, raw, v.Author, v.PublishedAt); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE engine_graphs SET latest=? WHERE space_id=? AND id=?", v.Version, a.Space, d.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE engine_graphs SET before_review=NULL,review_operation='',latest=? WHERE space_id=? AND id=?", v.Version, a.Space, d.ID); err != nil {
 			return err
 		}
 		return s.Audit(ctx, tx, a, "engine.publish", d.ID+"."+strconv.FormatInt(v.Version, 10))

@@ -147,6 +147,13 @@ func (s *Service) Detail(ctx context.Context, in api.GraphRef) (api.GraphRecord,
 		for _, point := range []string{"engine.edit", "engine.publish", "engine.run", "engine.rules"} {
 			if err := s.Demand(ctx, tx, point, contract.Scope(d.ID)); err == nil {
 				d.Actions = append(d.Actions, point)
+				if point == "engine.edit" {
+					previous, err := replacedDraft(ctx, tx, a.Space, d.GraphSummary)
+					if err != nil {
+						return err
+					}
+					d.Replaced = previous
+				}
 			} else if !errors.Is(err, access.ErrDenied) {
 				return err
 			}
