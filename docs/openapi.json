@@ -1,0 +1,1427 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "阵序控制端 API",
+    "version": "1.0.0",
+    "description": "每个令牌绑定单一实例授权。时间均使用 Unix 毫秒，时长按字段标明。生产请使用 TLS。"
+  },
+  "servers": [
+    {
+      "url": "/open/v1"
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "paths": {
+    "/oauth/authorize": {
+      "get": {
+        "operationId": "authorize",
+        "summary": "发起系统浏览器授权码流程",
+        "description": "固定回调与 S256。scope 只接受一个已授予的授权 ID。用户须在平台浏览器会话内核对并明确同意。",
+        "security": [],
+        "parameters": [
+          {
+            "name": "response_type",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "code"
+              ]
+            }
+          },
+          {
+            "name": "client_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,96}$"
+            }
+          },
+          {
+            "name": "redirect_uri",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,96}$"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9._~-]{16,256}$"
+            }
+          },
+          {
+            "name": "code_challenge_method",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "S256"
+              ]
+            }
+          },
+          {
+            "name": "code_challenge",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{43}$"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "平台确认页，成功确认后回调带 code 与 state，拒绝带 error 与 state",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                },
+                "required": true
+              }
+            }
+          },
+          "400": {
+            "description": "表单、回调、授权或校验值不符合要求",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "客户端身份无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求频率过高，请按 Retry-After 等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "签发服务异常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/oauth/token": {
+      "post": {
+        "operationId": "issueToken",
+        "summary": "兑换短期令牌",
+        "description": "公共客户端使用 CodeForm 和 PKCE，不发送 Basic。机器身份使用 MachineForm 和 Basic。两种表单互斥。",
+        "security": [
+          {},
+          {
+            "machine": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CodeForm"
+                  },
+                  {
+                    "$ref": "#/components/schemas/MachineForm"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "单个实例授权，最长 900 秒，无刷新令牌",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Token"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "表单、回调、授权或校验值不符合要求",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "客户端身份无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求频率过高，请按 Retry-After 等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "签发服务异常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/oauth/revoke": {
+      "post": {
+        "operationId": "revokeToken",
+        "summary": "注销一次会话",
+        "description": "公共客户端提交 client_id，机器客户端只用 Basic 标识自己。",
+        "security": [
+          {},
+          {
+            "machine": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PublicRevoke"
+                  },
+                  {
+                    "$ref": "#/components/schemas/MachineRevoke"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "撤销请求已处理。响应不披露令牌是否存在。"
+          },
+          "400": {
+            "description": "表单、回调、授权或校验值不符合要求",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "客户端身份无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求频率过高，请按 Retry-After 等待",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "签发服务异常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instances/{id}/operations": {
+      "get": {
+        "operationId": "operations",
+        "summary": "列出当前授权可调用的操作版本与约束",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,96}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "列出当前授权可调用的操作版本与约束",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Catalog"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求格式、参数范围或重复字段无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "访问令牌缺失、过期或已撤销",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无当前授权或目标不可见",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "内部错误。记录关联 ID，不推断设备状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instances/{id}/properties": {
+      "get": {
+        "operationId": "properties",
+        "summary": "读取允许的角色属性及采样质量",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,96}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "读取允许的角色属性及采样质量",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Properties"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求格式、参数范围或重复字段无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "访问令牌缺失、过期或已撤销",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无当前授权或目标不可见",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "内部错误。记录关联 ID，不推断设备状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instances/{id}/operations/{key}/versions/{version}/invocations": {
+      "post": {
+        "operationId": "invoke",
+        "summary": "提交一次受限操作",
+        "description": "来源固定为 APP。同一主体、应用、实例、操作版本及键的同参重试返回原调用。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,96}$"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,47}$"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_:.~-]{1,128}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Inputs"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "已受理。送达与最终结果请独立查询。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Accepted"
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": "同源相对状态路径"
+              }
+            }
+          },
+          "400": {
+            "description": "请求格式、参数范围或重复字段无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "访问令牌缺失、过期或已撤销",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无当前授权或目标不可见",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "幂等键对应不同参数，或冲突的执行占用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited 可在延时后重试。quota_exhausted 需核对授权。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "限速时返回秒数。配额耗尽时不返回。",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "内部错误。记录关联 ID，不推断设备状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/invocations/{id}": {
+      "get": {
+        "operationId": "result",
+        "summary": "按调用 ID 返回本授权的根操作状态和逐台进度",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,96}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "按调用 ID 返回本授权的根操作状态和逐台进度",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invocation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求格式、参数范围或重复字段无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "访问令牌缺失、过期或已撤销",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无当前授权或目标不可见",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "内部错误。记录关联 ID，不推断设备状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/events": {
+      "get": {
+        "operationId": "subscribe",
+        "summary": "订阅本实例的事件流",
+        "description": "首次从当前末尾开始。ready 给出起始游标。change 的 data 使用 Event 架构，处理完再保存 id。keepalive 不推进游标，resync_required 表示需要重新建立订阅并同步当前属性。",
+        "parameters": [
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,96}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SSE 通知，撤权断开。无原始设备载荷。",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                },
+                "x-change-data": {
+                  "$ref": "#/components/schemas/Event"
+                },
+                "example": "id: cursor_00000000000000001\nevent: change\ndata: {\"role\":\"probe\",\"index\":1,\"field\":\"property.temperature\",\"kind\":\"sustained\",\"at\":1780000060000,\"sampledAt\":1780000000000,\"stale\":false}\n\n"
+              }
+            }
+          },
+          "400": {
+            "description": "请求格式、参数范围或重复字段无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "访问令牌缺失、过期或已撤销",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无当前授权或目标不可见",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "游标已过期或不再可用，重新同步",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited 可在延时后重试。quota_exhausted 需核对授权。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "限速时返回秒数。配额耗尽时不返回。",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "内部错误。记录关联 ID，不推断设备状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "由本服务的令牌端点签发。不要放入 URL。"
+      },
+      "machine": {
+        "type": "http",
+        "scheme": "basic",
+        "description": "只供服务端使用，应用 ID 与独立机器密钥。"
+      }
+    },
+    "schemas": {
+      "Field": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "integer",
+              "number",
+              "boolean",
+              "string"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "minimum": {
+            "type": "number"
+          },
+          "maximum": {
+            "type": "number"
+          },
+          "maxLength": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "type",
+          "required"
+        ]
+      },
+      "Operation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "name": {
+            "type": "string"
+          },
+          "timeoutSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Field"
+            }
+          },
+          "outputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Field"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "version",
+          "name",
+          "timeoutSeconds",
+          "inputs",
+          "outputs"
+        ]
+      },
+      "Catalog": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "instanceId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{16,96}$"
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Operation"
+            }
+          }
+        },
+        "required": [
+          "instanceId",
+          "operations"
+        ]
+      },
+      "Inputs": {
+        "type": "object",
+        "additionalProperties": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        "maxProperties": 32,
+        "description": "仅包含该授权目录列出的输入。空参数提交 {}。拒绝重复键、嵌套值和未声明的参数。请求体上限 16384 字节。",
+        "example": {
+          "brightness": 62
+        }
+      },
+      "Accepted": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{16,96}$"
+          },
+          "statusUrl": {
+            "type": "string",
+            "pattern": "^/open/v1/invocations/[a-zA-Z0-9_-]{16,96}$"
+          },
+          "acceptedAt": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Unix 毫秒"
+          }
+        },
+        "required": [
+          "id",
+          "statusUrl",
+          "acceptedAt"
+        ]
+      },
+      "Target": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "index": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "skipped",
+              "queued",
+              "sent",
+              "received",
+              "blocked",
+              "cancelled",
+              "succeeded",
+              "failed",
+              "unknown"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "offline",
+              "revoked",
+              "timeout",
+              "output",
+              "target",
+              "unsent",
+              "transport",
+              "branch",
+              "parent",
+              "route",
+              "changed",
+              "invalid",
+              "denied",
+              "blocked",
+              "unavailable"
+            ]
+          },
+          "sentAt": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Unix 毫秒"
+          },
+          "receivedAt": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Unix 毫秒"
+          },
+          "finishedAt": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Unix 毫秒"
+          },
+          "confirmation": {
+            "type": "string",
+            "enum": [
+              "none",
+              "pending",
+              "confirmed",
+              "superseded"
+            ]
+          },
+          "confirmedAt": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Unix 毫秒"
+          },
+          "lateOutcome": {
+            "type": "string",
+            "enum": [
+              "succeeded",
+              "failed"
+            ]
+          }
+        },
+        "required": [
+          "role",
+          "index",
+          "state"
+        ]
+      },
+      "Invocation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{16,96}$"
+          },
+          "instanceId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{16,96}$"
+          },
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "running",
+              "success",
+              "partial",
+              "failed",
+              "unknown"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "offline",
+              "revoked",
+              "timeout",
+              "output",
+              "target",
+              "unsent",
+              "transport",
+              "branch",
+              "parent",
+              "route",
+              "changed",
+              "invalid",
+              "denied",
+              "blocked",
+              "unavailable"
+            ]
+          },
+          "acceptedAt": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Unix 毫秒"
+          },
+          "deadline": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Unix 毫秒"
+          },
+          "finishedAt": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Unix 毫秒"
+          },
+          "outputs": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            },
+            "maxProperties": 32
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Target"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "instanceId",
+          "key",
+          "version",
+          "state",
+          "acceptedAt",
+          "deadline",
+          "outputs",
+          "targets"
+        ]
+      },
+      "Property": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "index": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "field": {
+            "type": "string",
+            "pattern": "^property\\.[a-z][a-z0-9_]{0,47}$"
+          },
+          "value": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "missing",
+              "good",
+              "uncertain",
+              "bad"
+            ]
+          },
+          "sampledAt": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Unix 毫秒"
+          },
+          "stale": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "role",
+          "index",
+          "field",
+          "quality",
+          "sampledAt",
+          "stale"
+        ]
+      },
+      "Properties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "instanceId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{16,96}$"
+          },
+          "properties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Property"
+            }
+          }
+        },
+        "required": [
+          "instanceId",
+          "properties"
+        ]
+      },
+      "Event": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "index": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "field": {
+            "type": "string",
+            "pattern": "^(property|event)\\.[a-z][a-z0-9_]{0,47}$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "event",
+              "sustained",
+              "recovery",
+              "expired",
+              "fresh"
+            ]
+          },
+          "at": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Unix 毫秒"
+          },
+          "sampledAt": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Unix 毫秒"
+          },
+          "stale": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "role",
+          "index",
+          "field",
+          "kind",
+          "at",
+          "sampledAt",
+          "stale"
+        ]
+      },
+      "Problem": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "invalid_request",
+              "invalid_token",
+              "permission_denied",
+              "conflict",
+              "quota_exhausted",
+              "rate_limited",
+              "resync_required",
+              "internal_error"
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "requestId"
+        ]
+      },
+      "Token": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{16,96}$"
+          },
+          "token_type": {
+            "type": "string",
+            "enum": [
+              "Bearer"
+            ]
+          },
+          "expires_in": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 900
+          },
+          "scope": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{16,96}$"
+          }
+        },
+        "required": [
+          "access_token",
+          "token_type",
+          "expires_in",
+          "scope"
+        ]
+      },
+      "OAuthError": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string",
+            "enum": [
+              "invalid_client",
+              "invalid_grant",
+              "invalid_request",
+              "server_error",
+              "temporarily_unavailable"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "CodeForm": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "grant_type": {
+            "type": "string",
+            "enum": [
+              "authorization_code"
+            ]
+          },
+          "client_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{16,96}$"
+          },
+          "redirect_uri": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{16,96}$",
+            "writeOnly": true
+          },
+          "code_verifier": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9._~-]{43,128}$",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "grant_type",
+          "client_id",
+          "redirect_uri",
+          "code",
+          "code_verifier"
+        ]
+      },
+      "MachineForm": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "grant_type": {
+            "type": "string",
+            "enum": [
+              "client_credentials"
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{16,96}$"
+          }
+        },
+        "required": [
+          "grant_type",
+          "scope"
+        ]
+      },
+      "PublicRevoke": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{16,96}$",
+            "writeOnly": true
+          },
+          "client_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{16,96}$"
+          },
+          "token_type_hint": {
+            "type": "string",
+            "enum": [
+              "access_token"
+            ]
+          }
+        },
+        "required": [
+          "token",
+          "client_id"
+        ]
+      },
+      "MachineRevoke": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{16,96}$",
+            "writeOnly": true
+          },
+          "token_type_hint": {
+            "type": "string",
+            "enum": [
+              "access_token"
+            ]
+          }
+        },
+        "required": [
+          "token"
+        ]
+      }
+    }
+  }
+}
