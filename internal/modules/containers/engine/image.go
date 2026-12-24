@@ -16,8 +16,8 @@ type ImageInfo struct {
 	ID, OS, Architecture, Variant string
 	RepoTags, RepoDigests         []string
 	Config                        struct {
-		Volumes     map[string]struct{}
-		Healthcheck *struct{ Test []string }
+		domain.Runtime
+		Volumes map[string]struct{}
 	}
 }
 
