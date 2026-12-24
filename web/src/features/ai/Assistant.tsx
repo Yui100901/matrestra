@@ -1,4 +1,4 @@
-import Conversation from './Conversation'
+import DraftWorkspace from './DraftWorkspace'
 import Models from './Models'
 import { useState } from 'react'
 import { Alert, Button } from 'antd'
@@ -44,7 +44,7 @@ export default function Assistant(props: Context) {
           })}>{busy ? '检查中…' : '检查适配器'}</Button>
         </div>}
     </Panel>
-    <Conversation {...props} />
+    <DraftWorkspace {...props} />
     <Models {...props} />
   </div>
 }
