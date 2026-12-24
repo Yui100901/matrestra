@@ -2,6 +2,7 @@ CREATE TABLE ai_proposals (
     space_id TEXT NOT NULL,
     id TEXT NOT NULL,
     tool TEXT NOT NULL CHECK(tool='graph.save_draft'),
+    tool_spec TEXT NOT NULL,
     turn_id TEXT NOT NULL,
     member_id TEXT NOT NULL,
     actor TEXT NOT NULL,
@@ -22,6 +23,8 @@ CREATE TABLE ai_proposals (
     UNIQUE(space_id,turn_id),
     FOREIGN KEY(space_id,turn_id) REFERENCES ai_suggestions(space_id,turn_id)
 );
+CREATE INDEX ai_proposal_revision ON ai_proposals(space_id,graph_id,graph_revision);
+CREATE INDEX ai_proposal_recent ON ai_proposals(space_id,created_at DESC,id DESC);
 CREATE INDEX ai_proposal_owner ON ai_proposals(space_id,member_id,created_at DESC);
 CREATE INDEX ai_proposal_policy ON ai_proposals(space_id,tool,member_id,graph_id,state);
 

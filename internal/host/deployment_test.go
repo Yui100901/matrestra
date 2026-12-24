@@ -31,6 +31,11 @@ type transferLab struct {
 func newTransfers(t *testing.T, stage string, extra ...string) *transferLab {
 	t.Helper()
 	h := newDelivery(t, append([]string{"delivery.artifacts", "delivery.targets", "delivery.deploy", "delivery.reconcile"}, extra...)...)
+	return prepareTransfers(t, h, stage)
+}
+
+func prepareTransfers(t *testing.T, h *deliveryLab, stage string) *transferLab {
+	t.Helper()
 	me, err := h.s.Me(h.actor)
 	if err != nil {
 		t.Fatal(err)

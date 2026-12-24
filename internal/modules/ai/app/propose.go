@@ -89,6 +89,20 @@ func (s *Service) inspectTurn(ctx context.Context, tx *sql.Tx, a access.Subject,
 	if err != nil {
 		return p, err
 	}
+	// A new turn, actor or provider cannot evade an unresolved operation on
+	// this exact revision. A committed save would already have advanced it.
+	var blocked bool
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM ai_proposals p
+ LEFT JOIN ai_tool_receipts r ON r.space_id=p.space_id AND r.operation_id=p.id
+ WHERE p.space_id=? AND p.graph_id=? AND p.graph_revision=?
+ AND (p.state IN ('claimed','unknown','saved') OR r.operation_id IS NOT NULL))`,
+		a.Space, target.ID, target.Revision).Scan(&blocked)
+	if err != nil {
+		return p, err
+	}
+	if blocked {
+		return p, access.ErrConflict
+	}
 	raw, err := json.Marshal(report.Draft)
 	if err != nil {
 		return p, err
@@ -145,8 +159,12 @@ func (s *Service) Nominate(ctx context.Context, in api.AssistantNominate) (api.A
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO ai_proposals(space_id,id,tool,turn_id,member_id,actor,graph_id,graph_revision,graph_name,latest,policy_revision,actor_session,snapshot,revision,state,created_at,expires_at)
-   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,1,'pending',?,?)`, a.Space, p.ID, saveDraft, p.TurnID, a.Member, string(actor), p.Target.ID, p.Target.Revision, p.Target.Name, p.Target.Latest, p.PolicyRevision, p.session, p.snapshot, now.UnixMilli(), now.Add(15*time.Minute).UnixMilli())
+		spec, err := json.Marshal(p.Tool)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO ai_proposals(space_id,id,tool,tool_spec,turn_id,member_id,actor,graph_id,graph_revision,graph_name,latest,policy_revision,actor_session,snapshot,revision,state,created_at,expires_at)
+   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,'pending',?,?)`, a.Space, p.ID, saveDraft, string(spec), p.TurnID, a.Member, string(actor), p.Target.ID, p.Target.Revision, p.Target.Name, p.Target.Latest, p.PolicyRevision, p.session, p.snapshot, now.UnixMilli(), now.Add(15*time.Minute).UnixMilli())
 		if err != nil {
 			return err
 		}

@@ -177,6 +177,12 @@ func (b badDraftWriter) SaveReviewedDraft(ctx context.Context, tx *sql.Tx, a acc
 	return out, err
 }
 
+type phantomDraftWriter struct{ assistant.DraftWriter }
+
+func (w phantomDraftWriter) SaveReviewedDraft(_ context.Context, _ *sql.Tx, _ access.Subject, in api.SaveGraph, _, _ string) (api.GraphSummary, error) {
+	return api.GraphSummary{ID: in.ID, Name: in.Name, Revision: in.Revision + 1}, nil
+}
+
 func TestAssistantProposalUncertainReceipt(t *testing.T) {
 	h := assistantToolsLab(t)
 	h.configure(t, true)
@@ -184,6 +190,10 @@ func TestAssistantProposalUncertainReceipt(t *testing.T) {
 	apply := h.ticket(t, h.editor, p, "execute")
 	h.Writer = nil
 	h.refuse(t, apply)
+	h.Writer = phantomDraftWriter{h.graphs}
+	if _, err := h.ApplyDecision(h.editor, apply); err == nil {
+		t.Fatal("receipt without a graph mutation")
+	}
 	h.Writer = badDraftWriter{h.graphs}
 	if _, err := h.ApplyDecision(h.editor, apply); err == nil {
 		t.Fatal("accepted mismatched command result")
@@ -205,6 +215,13 @@ func TestAssistantProposalUncertainReceipt(t *testing.T) {
 		return err
 	}); err != nil {
 		t.Fatal(err)
+	}
+	another, err := h.Ask(h.editor, draftQuestion(h.target, "template"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = h.Nominate(h.editor, api.AssistantNominate{Tool: h.policy.Tool, TurnID: another.ID}); err == nil {
+		t.Fatal("new turn bypassed unresolved outcome")
 	}
 	h.refuse(t, apply)
 	after, err := h.Proposal(h.reviewer, ref)

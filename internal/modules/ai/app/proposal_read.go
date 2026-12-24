@@ -13,14 +13,14 @@ import (
 
 func (s *Service) loadProposal(ctx context.Context, tx *sql.Tx, a access.Subject, id string) (proposal, error) {
 	var p proposal
-	var owner, reviewer, tool string
+	var owner, reviewer, tool, spec string
 	if !nonce.MatchString(id) {
 		return p, access.ErrInvalid
 	}
-	err := tx.QueryRowContext(ctx, `SELECT p.id,p.tool,p.turn_id,p.member_id,p.actor,p.graph_id,p.graph_revision,p.graph_name,p.latest,
+	err := tx.QueryRowContext(ctx, `SELECT p.id,p.tool,p.tool_spec,p.turn_id,p.member_id,p.actor,p.graph_id,p.graph_revision,p.graph_name,p.latest,
  p.policy_revision,p.actor_session,p.snapshot,p.reviewer,p.approval,p.revision,p.state,p.created_at,p.expires_at,t.question
  FROM ai_proposals p JOIN ai_turns t ON t.space_id=p.space_id AND t.id=p.turn_id AND t.member_id=p.member_id
- WHERE p.space_id=? AND p.id=?`, a.Space, id).Scan(&p.ID, &tool, &p.TurnID, &p.MemberID, &owner, &p.Target.ID, &p.Target.Revision, &p.Target.Name, &p.Target.Latest,
+ WHERE p.space_id=? AND p.id=?`, a.Space, id).Scan(&p.ID, &tool, &spec, &p.TurnID, &p.MemberID, &owner, &p.Target.ID, &p.Target.Revision, &p.Target.Name, &p.Target.Latest,
 		&p.PolicyRevision, &p.session, &p.snapshot, &reviewer, &p.approval, &p.Revision, &p.State, &p.CreatedAt, &p.ExpiresAt, &p.Question)
 	if errors.Is(err, sql.ErrNoRows) {
 		return proposal{}, access.ErrDenied
@@ -43,7 +43,12 @@ func (s *Service) loadProposal(ctx context.Context, tx *sql.Tx, a access.Subject
 		}
 		p.ApprovedBy = p.reviewer.Member
 	}
-	p.Tool = specification()
+	if err = json.Unmarshal([]byte(spec), &p.Tool); err != nil {
+		return proposal{}, err
+	}
+	if p.Tool.ID != tool {
+		return proposal{}, access.ErrConflict
+	}
 	p.Actions = []string{}
 	if err = s.receipt(ctx, tx, a.Space, &p); err != nil {
 		return proposal{}, err
