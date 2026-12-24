@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { generateKeyPairSync } from 'node:crypto'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, text, verify } from './live.mjs'
+import { api, apply, assign, bootstrap, box, button, check, enable, field, member, noOverflow, text, verify } from './live.mjs'
 
 const browser = await launch()
 try {
@@ -29,13 +29,30 @@ try {
       await button(page, '接入详情').click()
     }
     assert.equal(await button(viewer, '签发注册码').count(), 0)
+    // The list may arrive after the user has started editing the filters.
+    // Hold the real response until the combobox has keyboard focus.
+    const gate = Promise.withResolvers()
+    await viewer.route('**/api/v1/devices', async route => {
+      const response = await route.fetch()
+      await gate.promise
+      await route.fulfill({ response })
+    }, { times: 1 })
     await viewer.goBack()
     await field(viewer, '搜索设备').fill('温控')
-    await choose(viewer, '身份状态', '未登记')
+    const status = box(viewer, '身份状态')
+    await status.press('Enter')
+    const option = viewer.locator('.ant-select-dropdown:visible').getByText('未登记', { exact: true })
+    await option.waitFor()
+    gate.resolve()
+    await button(viewer, '接入详情').waitFor()
+    await viewer.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    assert.equal(await status.getAttribute('aria-expanded'), 'true', 'late rows stole focus from the filter')
+    await option.click()
     await button(viewer, '接入详情').click()
     await text(viewer, '会话代次').waitFor()
     await button(viewer, '返回设备接入').click()
     await button(viewer, '接入详情').waitFor()
+    await viewer.locator('[data-list-row]:focus').waitFor()
     assert.equal(await field(viewer, '搜索设备').inputValue(), '温控')
     await viewer.getByTitle('未登记', { exact: true }).waitFor()
     const pub = generateKeyPairSync('ed25519').publicKey.export({ format: 'jwk' }).x
