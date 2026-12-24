@@ -8,6 +8,7 @@ import { createHmac } from 'node:crypto'
 import { launch, withHost } from './runtime.mjs'
 import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, secret, text } from './live.mjs'
 
+import { areas, emptyInventory, jobDraft } from '../src/features/delivery/job.ts'
 import { fragment, supported } from '../src/features/delivery/templates.ts'
 import { append } from '../src/features/engine/model.ts'
 
@@ -20,6 +21,52 @@ assert.equal(chain.nodes[2].inputs[0].port, 'secondary')
 const history = fragment({ recipe: 'HISTORY_DEPLOY', ...binding })
 assert.deepEqual(history.nodes.map(n => n.type), ['engine.start', 'delivery.deploy', 'engine.end'])
 assert.equal(history.nodes[0].parameters[0].kind, 'artifact')
+
+const planned = emptyInventory()
+planned.recipe = 'BUILD_DISTRIBUTE'
+planned.parameters.push({ name: 'FLAVOR', kind: 'text' })
+planned.facts[0].note = 'private old path'
+const dormant = jobDraft(planned)
+assert.equal(dormant.nodes[0].parameters[1].name, 'FLAVOR')
+assert.ok(dormant.nodes.every(n => !n.sources.length && !n.inputs?.some(i => i.value)))
+assert.ok(!JSON.stringify(dormant).includes('private old path'))
+
+async function migration(page, url, password) {
+  await page.goto(url + '/console/delivery?panel=migrations')
+  await text(page, '暂无作业盘点').waitFor()
+  await button(page, '登记作业').click()
+  await field(page, '作业名称').fill('catalog-package')
+  await field(page, '作业负责人').fill('example team')
+  await choose(page, '交付类型', '构建并跨机分发')
+  await button(page, '添加公开参数').click()
+  await field(page, '参数名 1').fill('FLAVOR')
+  for (const [id, label] of Object.entries(areas)) {
+    if (id !== 'credentials') await field(page, label).fill('sample ' + id)
+  }
+  await choose(page, '插件处理方式', '未支持')
+  await noOverflow(page)
+  await button(page, '复核盘点').click()
+  await apply(page, password)
+  await button(page, '查看盘点').click()
+  await text(page, '交接受阻').waitFor()
+  assert.equal(await button(page, '确认旧入口已停用').count(), 0)
+  await button(page, '预览迁移草稿').click()
+  await button(page, '仅保存草稿').waitFor()
+  await noOverflow(page)
+  await button(page, '仅保存草稿').click()
+  await text(page, '继续编辑执行图').waitFor()
+  const graph = (await api(page, url, 'engine')).find(v => v.name === 'catalog-package')
+  assert.equal(graph.latest, 0)
+  const { draft } = await api(page, url, 'engine/detail', { id: graph.id, version: 0 })
+  assert.deepEqual(draft.nodes.map(n => n.type), ['engine.start', 'delivery.shell', 'delivery.deploy', 'engine.end'])
+  assert.deepEqual(draft.nodes[0].parameters.map(p => p.name), ['repository', 'FLAVOR'])
+  assert.ok(draft.nodes.every(n => !n.sources?.length && !n.inputs?.some(i => i.value)))
+  assert.ok(!JSON.stringify(draft).includes('sample workspace'))
+  await button(page, '登记双跑结果').click()
+  assert.ok(await button(page, '复核对照').isDisabled())
+  await noOverflow(page)
+  await button(page, '取消对照').click()
+}
 
 async function wizard(page, url, project) {
   await page.goto(url + '/console/delivery?panel=artifacts')
@@ -101,7 +148,7 @@ try {
       await enable(admin, url, 'catalog', 'nodes', 'vault', 'ssh', 'projects', 'engine', 'delivery')
       const user = await member(admin, page, url, 'integrator', '集成员')
       const viewer = await member(admin, view, url, 'auditor', '核对员')
-      await assign(admin, url, user.id, '登记来源', ['projects.create', 'projects.read', 'delivery.read', 'delivery.sources', 'delivery.checkout', 'delivery.trigger', 'delivery.configure', 'delivery.build', 'delivery.artifacts', 'delivery.deploy', 'delivery.targets', 'delivery.execute', 'delivery.approve', 'delivery.request', 'delivery.rollback', 'engine.create', 'engine.edit', 'engine.read', 'engine.publish', 'engine.rules', 'engine.run', 'vault.manage', 'vault.use'])
+      await assign(admin, url, user.id, '登记来源', ['projects.create', 'projects.read', 'delivery.read', 'delivery.sources', 'delivery.checkout', 'delivery.trigger', 'delivery.configure', 'delivery.build', 'delivery.artifacts', 'delivery.deploy', 'delivery.targets', 'delivery.migrate', 'delivery.handover', 'delivery.execute', 'delivery.approve', 'delivery.request', 'delivery.rollback', 'engine.create', 'engine.edit', 'engine.read', 'engine.publish', 'engine.rules', 'engine.run', 'vault.manage', 'vault.use'])
       await assign(admin, url, viewer.id, '读取仓库', ['projects.read', 'delivery.read'])
       const project = await api(page, url, 'projects/apply', { change: { action: 'create', name: '临时交付' } })
       await page.goto(url + '/console/delivery')
@@ -131,6 +178,7 @@ try {
       await api(view, url, 'delivery/releases', { projectId: project.id, offset: 0 }, 403)
       await api(view, url, 'delivery/repositories/lock', { projectId: project.id, revision: 1 }, 403)
       await wizard(page, url, project)
+      await migration(page, url, user.password)
       await page.goto(url + '/console/delivery?panel=hooks')
       if (tag === 'delivery') {
         const proof = { password: user.password }
@@ -171,7 +219,7 @@ try {
         assert.equal((await send()).status, 409)
       }
       assert.deepEqual(errors, [])
-      console.log(tag + ' repository locks, build wizard cancel/save/append, narrow layout and read-only access passed')
+      console.log(tag + ' repository locks, wizard, approval, migration drafts, narrow layout and read-only access passed')
     }, run => run('setup-code'), tag, { gitSources })
   }
 } finally {

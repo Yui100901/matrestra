@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, enable, field, member, noOverflow, text } from './live.mjs'
+import { api, apply, assign, bootstrap, button, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
 
 for (const tag of ['projects', 'complete']) {
   const browser = await launch()
@@ -23,9 +23,14 @@ for (const tag of ['projects', 'complete']) {
       const dialog = editor.getByRole('dialog')
       const enter = async (action, label, name) => {
         await button(editor, action).click()
-        await field(dialog, label).fill(name)
-        await button(dialog, '保存').click()
-        await dialog.waitFor({ state: 'hidden' })
+        const form = await settledDialog(editor)
+        await field(form, label).fill(name)
+        const [response] = await Promise.all([
+          editor.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/projects/apply'),
+          button(form, '保存').click(),
+        ])
+        assert.equal(response.status(), 200, action)
+        await form.waitFor({ state: 'hidden' })
       }
       await enter('新建项目', '项目名称', '研发一组')
       await enter('新增环境', '环境名称', '测试环境')
@@ -46,6 +51,11 @@ for (const tag of ['projects', 'complete']) {
           definition: { name: '项目主机', kind: 'server', schema: { properties: [], events: [], actions: [] } },
         })
         await api(registrar, url, 'nodes/save', { change: { action: 'create', name: '共用主机', typeId: definition.id, version: 1, endpoints: [] } })
+        await registrar.close()
+        // Enabling nodes and assigning its registrar invalidate the open
+        // account snapshot. Re-enter with the new grants before previewing.
+        await editor.reload()
+        await text(editor, '隔离验证').first().waitFor()
         await field(editor, '查找资源').fill('共用主机')
         await field(editor, '查找资源').press('Enter')
         await button(editor, '预览引用').click()
