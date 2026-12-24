@@ -11,6 +11,7 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/delivery/domain"
+	"github.com/Yui100901/matrestra/internal/modules/delivery/runner"
 	projects "github.com/Yui100901/matrestra/internal/modules/projects/contract"
 	remote "github.com/Yui100901/matrestra/internal/modules/ssh/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
@@ -18,10 +19,12 @@ import (
 )
 
 type Machines struct {
+	Transfer func(*ssh.Client, runner.Transfer) (runner.Receipt, error)
 	Use      func(context.Context, *sql.Tx, access.Subject, api.ProjectUse) error
 	Freeze   func(context.Context, *sql.Tx, access.Subject, string) (remote.Target, error)
 	Connect  func(context.Context, access.Subject, remote.Target, func(context.Context, *sql.Tx) error, func(*ssh.Client) error) error
 	Builders []domain.Builder
+	Hosts    []domain.Host
 }
 
 type profile struct {

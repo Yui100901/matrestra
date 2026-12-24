@@ -17,6 +17,7 @@ import (
 )
 
 type Graphs interface {
+	GuardArtifact(context.Context, *sql.Tx, contract.Task, string) error
 	ArtifactReferenced(context.Context, *sql.Tx, string, string, string) (bool, error)
 	GuardTask(context.Context, *sql.Tx, contract.Task) error
 	CheckWebhook(context.Context, *sql.Tx, access.Subject, contract.Signal) error
