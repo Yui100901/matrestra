@@ -17,6 +17,7 @@ func pureFlow(t *testing.T) (*roomLab, api.SceneOperation) {
 	h := roomFixture(t, []module.Bundle{engine.Bundle}, "engine.create", "engine.read", "engine.edit", "engine.publish", "engine.run", "engine.rules")
 	graphs := graphService(t, h.roleLab)
 	h.ops.Graphs = graphs
+	graphs.CheckPinned = h.ops.CheckPinned
 	d := graphExample()
 	d.Nodes[0].Sources = []string{"API", "APP", "FLOW_CALL"}
 	g := publishGraph(t, graphs, h.ctx, d)
