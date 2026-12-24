@@ -21,7 +21,37 @@
 | B1 页面 | `delivery-windows-amd64` | `7837ab4755f0318fcc4ff5385f0f42076e160405f2d7ea6245d9b8889faff24c` |
 | B1 页面 | `dist-delivery` | `487067cf10bd603c7dec9bcb2da8ba92f344d421499e0c75aa4930c8fe2c01f6` |
 
-两份 Linux 测试程序在本机计算的摘要均与服务器上的上传件一致。网页按相对路径排序，对 `index.html` 和 `assets` 下每个文件的 SHA-256、两个空格、相对路径及换行组成的清单再取 SHA-256。Windows 的 `complete` 主程序和页面在两套测试中的摘要相同。
+两份 Linux 测试程序在本机计算的摘要均与服务器上的上传件一致。网页按区分大小写、使用正斜杠的相对路径排序，对 `index.html` 和 `assets` 下每个文件的 SHA-256、两个空格、相对路径及换行组成的清单再取 SHA-256。Windows 的 `complete` 主程序和页面在两套测试中的摘要相同。
+
+### 复核原始构建
+
+本次在 Windows 上交叉编译。实测普通检出统一改为 CRLF 后，五个程序的摘要都发生了变化。源文件和嵌入的 SQL、JSON、Python 脚本在验收时有不同的换行格式。用[当时的换行清单](verification/p4-build.attributes)在两个独立工作树中重新检出，逐项比较 511 份构建输入，分别重建两份 Linux 测试程序和三份 Windows 主程序，五个摘要均与上表一致。
+
+以下命令在仓库根目录的 PowerShell 7.4 及以上版本的新会话中运行，使用 Go 1.27.5 和尚未占用的 `out/p4-receipts` 路径。仅在复核这两次历史构建时传入清单，不会改动常规检出配置。请保持原有安装的迁移文件字节不变，平台会核对历史 SQL 摘要。
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+$attr = (Resolve-Path docs/verification/p4-build.attributes).Path.Replace('\', '/')
+$base = (New-Item -ItemType Directory -Path 'out/p4-receipts').FullName
+$env:CGO_ENABLED = '0'
+$env:GOARCH = 'amd64'
+$env:GOOS = 'linux'
+git -c "core.attributesFile=$attr" worktree add --detach "$base/b1" 2278d593ce93fded39efb618a4a6b52b1dc99dec
+foreach ($tag in 'delivery', 'complete') {
+    go -C "$base/b1" test -c -trimpath -tags $tag '-ldflags=-s -w' -o "$base/$tag.test" ./internal/host
+}
+$env:GOOS = 'windows'
+git -c "core.attributesFile=$attr" worktree add --detach "$base/ui" a9b6288883764fc81c72f155c2c11b69905ab96f
+foreach ($tag in 'engine', 'complete', 'delivery') {
+    go -C "$base/ui" build -trimpath -tags $tag -o "$base/$tag.exe" ./cmd/matrestra
+}
+Get-ChildItem -LiteralPath $base -File | Get-FileHash -Algorithm SHA256 | Format-List Hash, Path
+git worktree remove out/p4-receipts/b1
+git worktree remove out/p4-receipts/ui
+```
+
+核对后回收 `out/p4-receipts` 中的五个文件和临时目录。脚本仅构建程序，不会启动服务或连接演练主机。网页摘要由 [recordBuild](../web/tests/runtime.mjs) 对实际加载的构建目录单独计算。
 
 ## 两份自由风格作业
 
