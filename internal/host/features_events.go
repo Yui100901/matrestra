@@ -1,0 +1,35 @@
+//go:build sensors || complete
+
+package host
+
+import (
+	"context"
+
+	events "github.com/Yui100901/matrestra/internal/modules/events/app"
+	eventhttp "github.com/Yui100901/matrestra/internal/modules/events/http"
+	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/app"
+	notices "github.com/Yui100901/matrestra/internal/modules/notices/app"
+	noticehttp "github.com/Yui100901/matrestra/internal/modules/notices/http"
+	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/go-chi/chi/v5"
+)
+
+func noticeService(rt access.Runtime) *notices.Service {
+	return &notices.Service{Runtime: rt, Resolve: nodes.Resolve}
+}
+func eventService(rt access.Runtime) *events.Service {
+	return &events.Service{Runtime: rt, Resolve: nodes.Resolve, Notify: noticeService(rt).Notify}
+}
+
+func mountEvents(_ context.Context, r chi.Router, rt access.Runtime, init startup) error {
+	s := eventService(rt)
+	attachEventRules(s, init)
+	s.Register(init.worker)
+	eventhttp.Mount(r, s)
+	return nil
+}
+
+func mountNotices(_ context.Context, r chi.Router, rt access.Runtime, _ startup) error {
+	noticehttp.Mount(r, noticeService(rt))
+	return nil
+}

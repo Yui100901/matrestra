@@ -127,6 +127,13 @@ var Endpoints = []Endpoint{
 	{"productReview", "POST", "/api/v1/products/review", Ticket{}, ProductReview{}},
 	{"productApply", "POST", "/api/v1/products/apply", Product{}, ApplyProduct{}},
 
+	{"eventBoard", "POST", "/api/v1/events/board", EventBoard{}, NodeRef{}},
+	{"eventFeed", "POST", "/api/v1/events/feed", EventPage{}, FeedQuery{}},
+	{"eventWindow", "POST", "/api/v1/events/window", WindowStatus{}, Window{}},
+	{"eventFollow", "POST", "/api/v1/events/follow", Follow{}, Follow{}},
+	{"noticesList", "POST", "/api/v1/notices/list", NoticeList{}, NoticeQuery{}},
+	{"noticesRead", "POST", "/api/v1/notices/read", Notice{}, MarkNotice{}},
+
 	{"telemetryNodes", "GET", "/api/v1/telemetry/nodes", []Node{}, nil},
 	{"telemetryRead", "POST", "/api/v1/telemetry/read", PropertyView{}, NodeRef{}},
 	{"telemetryEvents", "POST", "/api/v1/telemetry/events", ObservationPage{}, ObservationsQuery{}},
