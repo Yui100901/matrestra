@@ -168,6 +168,10 @@ func TestClientRegistrationCredentialsAndDuties(t *testing.T) {
 		if err != nil || len(list.Apps) != 2 {
 			t.Fatal(err)
 		}
+		match, err := h.registry.List(ctx, api.ClientQuery{AppID: app.ID})
+		if err != nil || len(match.Apps) != 1 || match.Apps[0] != second.Application {
+			t.Fatal("single application query", err)
+		}
 		data, _ := json.Marshal(list)
 		if strings.Contains(string(data), first.Secret) || strings.Contains(string(data), second.Secret) {
 			t.Fatal("credential in inventory")

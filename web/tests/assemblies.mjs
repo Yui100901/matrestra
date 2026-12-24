@@ -18,7 +18,7 @@ const optional = new Map([
   ['products', 'products'], ['licenses', 'licenses'], ['objects', 'notes'],
 ])
 const markers = {
-  clients: ['确认应用授权', '同意并返回应用'],
+  clients: ['授予实例范围', '登记控制端应用', '确认应用授权', '同意并返回应用'],
   scenes: ['查询调用进度', '新建模板', '场景与操作'],
   batches: ['预检群组动作','查询群控进度'],
   actions: ['预检单台动作','投递与回执详情'],
