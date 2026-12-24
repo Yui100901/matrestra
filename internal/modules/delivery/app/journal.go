@@ -78,6 +78,11 @@ func (s *Service) journal(ctx context.Context, tx *sql.Tx, d *deployment, actor 
 	}
 	if d.Status != "review" && d.Status != "running" {
 		d.FinishedAt = s.Bus.Now().UnixMilli()
+		if d.ReleaseID != "" && d.Status == "success" && d.Healthy {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO delivery_verified(physical,space_id,project_id,release_id,slot,artifact_id,digest) VALUES(?,?,?,?,?,?,?)", domain.Physical(d.Target), d.Actor.Space, d.Input.ProjectID, d.ReleaseID, d.ID, d.Artifact.ID, d.Artifact.Digest); err != nil {
+				return err
+			}
+		}
 		if d.After.Slot == d.ID {
 			if d.After != domain.Expected(d.ID, d.Artifact) {
 				return access.ErrConflict
@@ -105,6 +110,11 @@ func (s *Service) journal(ctx context.Context, tx *sql.Tx, d *deployment, actor 
 	}
 	if n, err := r.RowsAffected(); err != nil || n != 1 {
 		return work.ErrLease
+	}
+	if d.ReleaseID != "" && d.Status != "running" {
+		if err := s.event(ctx, tx, actor, d.ReleaseID, "target", d.ID+" "+d.Status+" "+d.Phase+" "+d.Reason); err != nil {
+			return err
+		}
 	}
 	return s.Audit(ctx, tx, actor, "delivery."+d.Phase, d.ID+"."+d.Status)
 }

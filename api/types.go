@@ -18,6 +18,12 @@ type Endpoint struct {
 }
 
 var Endpoints = []Endpoint{
+	{"releasePreview", "POST", "/api/v1/delivery/releases/preview", ReleaseDetail{}, ReleaseInput{}},
+	{"releaseReview", "POST", "/api/v1/delivery/releases/review", Ticket{}, ReleaseReview{}},
+	{"releaseApply", "POST", "/api/v1/delivery/releases/apply", ProductionRelease{}, ReleaseApply{}},
+	{"releaseDetail", "POST", "/api/v1/delivery/releases/detail", ReleaseDetail{}, ReleaseRef{}},
+	{"releaseList", "POST", "/api/v1/delivery/releases", ReleasePage{}, ReleaseQuery{}},
+
 	{"deployTargets", "POST", "/api/v1/delivery/targets", TargetPage{}, ProjectRef{}},
 	{"targetReview", "POST", "/api/v1/delivery/targets/review", Ticket{}, TargetReview{}},
 	{"targetApply", "POST", "/api/v1/delivery/targets/apply", DeployTarget{}, TargetApply{}},

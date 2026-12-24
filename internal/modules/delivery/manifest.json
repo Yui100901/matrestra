@@ -14,9 +14,14 @@
     "delivery_sources",
     "delivery_locks", "delivery_hooks", "delivery_receipts", "delivery_replies", "delivery_aliases",
     "delivery_profiles", "delivery_builds", "delivery_artifacts", "delivery_checks", "delivery_holds",
-    "delivery_targets", "delivery_plans", "delivery_deployments", "delivery_mutex", "delivery_live"
+    "delivery_targets", "delivery_plans", "delivery_deployments", "delivery_mutex", "delivery_live",
+    "delivery_releases", "delivery_decisions", "delivery_release_log", "delivery_verified"
   ],
   "permissions": [
+    {"id":"delivery.request","label":"申请生产发布","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["delivery.artifacts"]},
+    {"id":"delivery.approve","label":"独立审批生产发布与回滚","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["delivery.artifacts"]},
+    {"id":"delivery.execute","label":"执行本人已获批的生产发布","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["delivery.artifacts"]},
+    {"id":"delivery.rollback","label":"申请并执行原件回滚","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["delivery.request","delivery.execute"]},
     {"id":"delivery.targets","label":"维护项目部署目标","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["delivery.artifacts"]},
     {"id":"delivery.deploy","label":"部署到测试目标","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["delivery.artifacts"]},
     {"id":"delivery.reconcile","label":"核对未确认的部署","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["delivery.artifacts"]},

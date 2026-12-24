@@ -53,8 +53,14 @@ func (s *Service) HasObjects() bool {
 // grantsForObject obtains candidates in a single transaction, never cached
 // between calls. Each row is one permission at one revision of one binding.
 func (s *Service) grantsForObject(ctx context.Context, tx *sql.Tx, a identity, point string) ([]api.Source, error) {
+	return s.grantCandidates(ctx, tx, a, point, "object")
+}
+
+// Match the declared scope before loading binding revisions. Space grants
+// must also be filtered to domain.Whole by the caller.
+func (s *Service) grantCandidates(ctx context.Context, tx *sql.Tx, a identity, point, scope string) ([]api.Source, error) {
 	p, ok := s.catalog.byID[point]
-	if !ok || p.Scope != "object" || a.mustChange {
+	if !ok || p.Scope != scope || a.mustChange {
 		return nil, ErrDenied
 	}
 	if enabled, err := s.enabled(ctx, tx, point); err != nil {
