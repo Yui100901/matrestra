@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { launch, withHost } from './runtime.mjs'
+import { typeDraft } from '../src/features/inventory/typeDraft.ts'
 import { api, apply, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, text } from './live.mjs'
+
+const descriptor = typeDraft({ name: '属性', token: 'do-not-keep', schema: {
+  properties: [{ key: 'x', value: 'do-not-keep' }], events: [],
+  actions: [{ key: 'power', inputs: [{ key: 'level', payload: 'do-not-keep' }], outputs: [], proof: 'do-not-keep' }],
+} })
+assert.ok(!JSON.stringify(descriptor).includes('do-not-keep'))
 
 for (const build of ['dist-directory', 'dist-inventory']) {
   const assets = build + '/assets/'
@@ -48,6 +55,20 @@ try {
     await choose(editor, '动作1风险', '高风险')
     await button(editor, '添加输入').click()
     await field(editor, '输入1字段键').fill('delay')
+    async function leaveDraft(choice) {
+      await button(editor, '打开导航').click()
+      await editor.getByRole('link', { name: '工作台', exact: true }).filter({ visible: true }).click()
+      await button(dialog, choice).click()
+      await dialog.waitFor({ state: 'hidden' })
+    }
+    await leaveDraft('继续编辑')
+    assert.equal(await field(editor, '类型名称').inputValue(), '温控')
+    await leaveDraft('暂存后离开')
+    await editor.waitForURL(url + '/console/home')
+    await editor.goBack()
+    await button(editor, '核对并继续编辑').click()
+    assert.equal(await field(editor, '输入1字段键').inputValue(), 'delay')
+    assert.equal(await field(editor, '属性1最小值').inputValue(), '-10')
     await noOverflow(editor)
     await button(editor, '比较并预览').click()
     await button(dialog, '确认发布').click()
@@ -61,6 +82,7 @@ try {
     await button(dialog, '确认发布').click()
     await dialog.waitFor({ state: 'hidden' })
     await text(editor, '温控 · 版本 2').waitFor()
+    assert.equal(await button(editor, '核对并继续编辑').count(), 0)
 
     await editor.goto(url + '/console/nodes')
     await button(editor, '登记节点').click()
@@ -209,6 +231,22 @@ try {
     await button(editor, '清除筛选').click()
     await text(editor, '匹配 21 项').waitFor()
     assert.equal(await field(editor, '关键词').inputValue(), '')
+    await editor.goto(url + '/console/node-types')
+    await button(editor, '起草新版本').click()
+    await field(editor, '类型名称').fill('本地草稿')
+    await button(editor, '暂存并返回列表').click()
+    const [latest] = await api(editor, url, 'nodes/types')
+    await api(editor, url, 'nodes/types/publish', { definition: { ...latest, name: '另一个版本' } })
+    await button(editor, '核对并继续编辑').click()
+    await text(editor, '服务器版本已更新，不能直接恢复').waitFor()
+    await text(editor, '名称从「本地草稿」变为「另一个版本」').waitFor()
+    assert.equal(await button(editor, '比较并预览').count(), 0)
+    await button(editor, '放弃暂存').click()
+    await button(editor, '新建类型').click()
+    await leaveDraft('放弃并离开')
+    await editor.goBack()
+    await button(editor, '新建类型').waitFor()
+    assert.equal(await button(editor, '核对并继续编辑').count(), 0)
     assert.deepEqual(errors, [])
     console.log('Typed publication, endpoint editing, independent review, stale snapshots, scoped export and 320 px UI passed')
   }, run => run('setup-code'), 'inventory')

@@ -35,8 +35,8 @@ const pages: (Entry & { href: string })[] = [
   ...features.filter(entry => !entry.standalone),
 ].map(item => ({ ...item, href: '/console/' + item.id }))
 
-function mayLeave() {
-  return window.dispatchEvent(new Event('matrestra-leave', { cancelable: true }))
+function mayLeave(proceed?: () => void) {
+  return window.dispatchEvent(new CustomEvent('matrestra-leave', { cancelable: true, detail: proceed }))
 }
 
 export type Context = { generation: number; client: Client; account: Account; refresh: (notice?: string) => void }

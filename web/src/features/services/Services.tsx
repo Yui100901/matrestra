@@ -4,12 +4,15 @@ import type { ServiceDetail, ServicePolicy, ServiceRef } from '../../api/generat
 import { LoadState, PageHeader, Panel } from '../../ui'
 import { useRead } from '../../patterns/useRead'
 import { useAction } from '../../patterns/useAction'
-import { useDraft } from '../../patterns/useDraft'
+import { parkedForm } from '../../patterns/parked'
+import { policyChanges, policyDraft } from './policyDraft'
 import Sensitive from '../../patterns/Sensitive'
 import type { Context } from '../account/Workspace'
 import Health, { date } from './Health'
 import { Policy, createPolicy } from './Policy'
 import s from '../../patterns/Fields.module.css'
+
+const usePolicyDraft = parkedForm(policyDraft, '不暂存目标、口令或审批信息。新增和改过的目标需要重新填写。')
 
 export default function Services({ account, client }: Context) {
   const canRead = account.scoped.includes('services.read')
@@ -20,7 +23,29 @@ export default function Services({ account, client }: Context) {
   const [draft, edit] = useState<ServicePolicy>()
   const [review, confirm] = useState<ServicePolicy>()
   const [notice, report] = useState('')
-  useDraft(!!draft)
+  const parked = usePolicyDraft({ account, client, draft, locked: busy || !!review,
+    close: () => start(undefined),
+    check: async (me, saved) => {
+      if (!saved.id) {
+        if (!me.permissions.includes('services.create')) return
+        return { resume: () => start({ ...saved, enabled: saved.enabled && me.scoped.includes('services.probe') }) }
+      }
+      if (!me.scoped.includes('services.read') || !me.scoped.includes('services.manage')) return
+      const current = (await client.call('serviceList', undefined)).items.find(v => v.id === saved.id)
+      if (!current) return
+      const live = await client.call('serviceDetail', { id: current.id, revision: current.revision })
+      if (!live.canManage) return
+      if (live.policy.revision !== saved.revision) return { changes: policyChanges(saved, live.policy) }
+      const addresses = saved.addresses.map(a => {
+        const prior = a.id && live.policy.addresses.find(v => v.id === a.id && v.source === a.source && v.sourceRevision === a.sourceRevision)
+        return prior ? { ...a, target: prior.target } : { ...a, id: '', sourceRevision: 0 }
+      })
+      return { resume: () => {
+        show(live)
+        start({ ...saved, addresses, enabled: live.canProbe && saved.enabled })
+      } }
+    },
+  })
   const items = list.data?.items.filter(v => (v.owner + ' ' + v.name).toLowerCase().includes(filter.trim().toLowerCase()))
   function load(v: ServiceRef, probe = false) {
     void run(async () => {
@@ -40,14 +65,18 @@ export default function Services({ account, client }: Context) {
     ((!draft.windowStart && !draft.windowEnd) || (draft.windowStart > 0 && draft.windowEnd > draft.windowStart))
   return <div className={s.stack}>
     <PageHeader title="服务监控" description="逐个地址核对健康条件、证书和响应耗时。维护期间保留观测记录。"
-      actions={!draft && account.permissions.includes('services.create') && <Button type="primary" onClick={() => start(createPolicy())}>登记服务</Button>} />
+      actions={!draft && !parked.pending && account.permissions.includes('services.create') && <Button type="primary" onClick={() => start(createPolicy())}>登记服务</Button>} />
+    {parked.prompt}
+    {parked.panel}
     {(error || list.error) && <Alert showIcon type="error" title={error || list.error} />}
     {notice && <Alert showIcon type="success" title={notice} />}
     {draft ? <Panel title="服务探测策略">
       <div className={s.stack}>
         <Policy value={draft} change={edit} sources={list.data?.sources || ['http', 'https']} canProbe={detail?.canProbe ?? account.scoped.includes('services.probe')} />
+        <div className={s.muted}>暂存不会保存地址。已有目标按权限重新读取，新增和修改过的目标须重新填写。</div>
         <div className={s.actions}>
           <Button type="primary" disabled={!valid} onClick={() => confirm(draft)}>预览策略</Button>
+          {parked.button}
           <Button onClick={() => start(undefined)}>取消</Button>
         </div>
       </div>
@@ -68,7 +97,7 @@ export default function Services({ account, client }: Context) {
           <div className={s.actions}>
             <Button disabled={busy} onClick={() => load(detail.policy)}>刷新观测</Button>
             {detail.canProbe && <Button type="primary" disabled={busy} onClick={() => load(detail.policy, true)}>立即探测</Button>}
-            {detail.canManage && <Button disabled={busy} onClick={() => start(detail.policy)}>编辑策略</Button>}
+            {detail.canManage && !parked.pending && <Button disabled={busy} onClick={() => start(detail.policy)}>编辑策略</Button>}
           </div>
           <div className={s.code}>服务 ID　{detail.policy.id}</div>
           <Health detail={detail} />

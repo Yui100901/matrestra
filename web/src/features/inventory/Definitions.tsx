@@ -3,7 +3,8 @@ import { Alert, Button, Input, InputNumber, Select } from 'antd'
 import type { NodeType, TypeImpact } from '../../api/generated'
 import { reason } from '../../api/client'
 import { useRead } from '../../patterns/useRead'
-import { useDraft } from '../../patterns/useDraft'
+import { parkedForm } from '../../patterns/parked'
+import { typeChanges, typeDraft } from './typeDraft'
 import { Review } from '../../patterns/Review'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
@@ -12,6 +13,7 @@ import Schema, { Contract } from './Schema'
 import s from '../../patterns/Fields.module.css'
 
 const blank: NodeType = { id: '', name: '', kind: 'device', version: 0, schema: { properties: [], events: [], actions: [] } }
+const useTypeDraft = parkedForm(typeDraft, '只暂存类型名称、类别和字段定义，不保留预览结果。')
 
 export default function Definitions({ client, account }: Context) {
   const list = useRead(client, 'nodeTypes')
@@ -21,7 +23,19 @@ export default function Definitions({ client, account }: Context) {
   const [error, fail] = useState('')
   const [busy, pending] = useState(false)
   const canEdit = has(account, 'nodes.define')
-  useDraft(!!draft)
+  const parked = useTypeDraft({ account, client, draft, locked: busy || !!preview,
+    close: () => { edit(undefined); fail('') },
+    check: async (me, saved) => {
+      if (!has(me, 'nodes.types') || !has(me, 'nodes.define')) return
+      const types = await client.call('nodeTypes', undefined)
+      if (saved.id) {
+        const current = types.find(t => t.id === saved.id)
+        if (!current) return
+        if (current.version !== saved.version) return { changes: typeChanges(saved, current) }
+      }
+      return { resume: () => { edit(saved); view(undefined); fail('') } }
+    },
+  })
   async function run(fn: () => Promise<void>) {
     if (busy) return
     pending(true)
@@ -31,7 +45,9 @@ export default function Definitions({ client, account }: Context) {
   const latest = list.data?.find(t => t.id === detail?.id)
   return <div className={s.stack}>
     <PageHeader title="节点类型" description="发布后保留每个版本。已有节点继续使用登记时的版本。"
-      actions={canEdit && !draft && <Button type="primary" onClick={() => { edit(blank); view(undefined); fail('') }}>新建类型</Button>} />
+      actions={canEdit && !draft && !parked.pending && <Button type="primary" onClick={() => { edit(blank); view(undefined); fail('') }}>新建类型</Button>} />
+    {parked.prompt}
+    {parked.panel}
     {error && !preview && <Alert type="error" showIcon title={error} />}
     {draft ? <Panel title={draft.id ? '从版本 ' + draft.version + ' 起草' : '定义新类型'}>
       <div className={s.stack}>
@@ -45,6 +61,7 @@ export default function Definitions({ client, account }: Context) {
         <div className={s.actions}>
           <Button type="primary" loading={busy} disabled={!draft.name.trim()} onClick={() => void run(async () =>
             show({ definition: draft, impact: await client.call('nodeCompare', draft) }))}>比较并预览</Button>
+          {parked.button}
           <Button disabled={busy} onClick={() => { edit(undefined); fail('') }}>取消</Button>
         </div>
       </div>
@@ -55,7 +72,7 @@ export default function Definitions({ client, account }: Context) {
           {list.data.map(t => <div key={t.id} className={s.row}>
             <div className={s.grow}><strong>{t.name}</strong> · {kinds[t.kind]} · 版本 {t.version}<div className={s.muted}>{summary(t.schema)}</div></div>
             <Button disabled={busy} onClick={() => { view(t); fail('') }}>查看版本</Button>
-            {canEdit && <Button disabled={busy} onClick={() => { edit(t); view(undefined); fail('') }}>起草新版本</Button>}
+            {canEdit && !parked.pending && <Button disabled={busy} onClick={() => { edit(t); view(undefined); fail('') }}>起草新版本</Button>}
           </div>)}
         </Panel>}
       {detail && latest && <Panel title={detail.name + ' · 版本 ' + detail.version}>
