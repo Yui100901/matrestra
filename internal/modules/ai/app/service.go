@@ -22,6 +22,7 @@ type Service struct {
 	access.Runtime
 	Driver Adapter
 	Models *model.Catalog
+	Vault  Vault
 }
 
 func agentState(err error) string {

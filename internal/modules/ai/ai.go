@@ -4,6 +4,8 @@ package ai
 import (
 	"embed"
 
+	"github.com/Yui100901/matrestra/internal/modules/ai/app"
+
 	"github.com/Yui100901/matrestra/internal/platform/module"
 )
 
@@ -16,4 +18,4 @@ var page []byte
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-var Bundle = module.Bundle{Manifest: manifest, Page: page, Migrations: migrations}
+var Bundle = module.Bundle{Manifest: manifest, Page: page, Migrations: migrations, OnDisable: app.Interrupt, BeforeResume: app.Interrupt}

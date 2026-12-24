@@ -34,7 +34,8 @@
   {
     "id": "ai",
     "migrations": [
-      "001_models.sql"
+      "001_models.sql",
+      "002_sessions.sql"
     ],
     "page": {
       "title": "AI 助手",

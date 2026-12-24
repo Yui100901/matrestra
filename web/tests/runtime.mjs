@@ -71,7 +71,7 @@ async function addresses(n) {
   }
 }
 
-function certificate(root) {
+export function certificate(root) {
   execFileSync('openssl', ['req', '-x509', '-newkey', 'ed25519', '-nodes', '-days', '1', '-subj', '/CN=localhost',
     '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', 'server.key', '-out', 'server.pem'], { cwd: root, stdio: 'pipe' })
   chmodSync(join(root, 'server.key'), 0o600)
@@ -86,6 +86,7 @@ export async function withHost(build, test, init = () => undefined, tags = '', {
     env.MATRESTRA_AGENT_NODE = agent.node
     env.MATRESTRA_AGENT_PATH = join(root, 'worker.mjs')
     if (agent.models) env.MATRESTRA_AI_MODELS = JSON.stringify(agent.models)
+    if (agent.ca) env.SSL_CERT_FILE = agent.ca
   }
   if (gitSources) {
     env.PATH = process.env.PATH
