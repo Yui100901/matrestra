@@ -45,6 +45,9 @@ func changes(path string, old, next []api.FieldSpec, input bool) []string {
 	for _, a := range old {
 		name := path + "." + a.Key
 		b, ok := right[a.Key]
+		if ok && (a.Access != b.Access || a.FreshSeconds != b.FreshSeconds) {
+			warnings = append(warnings, name+" 新鲜度或许可条件变化")
+		}
 		switch {
 		case !ok:
 			warnings = append(warnings, name+" 已移除")
@@ -84,6 +87,9 @@ func Breaking(old, next api.NodeSchema) []string {
 		if !ok {
 			out = append(out, path+" 已移除")
 			continue
+		}
+		if e.Access != n.Access || e.FreshSeconds != n.FreshSeconds {
+			out = append(out, path+" 新鲜度或许可条件变化")
 		}
 		out = append(out, reports(path, e.Fields, n.Fields)...)
 	}

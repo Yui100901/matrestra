@@ -1537,10 +1537,14 @@ export interface FieldSpec {
   maximum?: number | null;
   maxLength: number;
   choices?: Array<string>;
+  freshSeconds?: number;
+  access?: string;
 }
 export interface EventSpec {
   key: string;
   fields: Array<FieldSpec>;
+  freshSeconds?: number;
+  access?: string;
 }
 export interface ActionSpec {
   key: string;

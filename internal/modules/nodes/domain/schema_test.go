@@ -78,3 +78,51 @@ func TestVersionRulesAndEndpointValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestObservationPolicies(t *testing.T) {
+	level := api.FieldSpec{Key: "level", Type: "integer", Unit: "%", Minimum: number(0), Maximum: number(100), FreshSeconds: 15, Access: "licensed"}
+	temp := api.FieldSpec{Key: "temp", Type: "number", Required: true, Unit: "℃"}
+	schema := api.NodeSchema{Properties: []api.FieldSpec{level, temp}, Events: []api.EventSpec{{Key: "open", Fields: []api.FieldSpec{temp}}}, Actions: []api.ActionSpec{}}
+	v := api.NodeType{Name: "探头", Kind: "device", Schema: schema}
+	if !Definition(v) {
+		t.Fatal("schema")
+	}
+	if p, ok := Report(schema, "property", "level", []byte("35")); !ok || p.FreshSeconds != 15 || !p.Licensed {
+		t.Fatal(p)
+	}
+	if p, ok := Report(schema, "event", "open", []byte(`{"temp":2.5}`)); !ok || p.FreshSeconds != 120 || p.Licensed {
+		t.Fatal(p)
+	}
+	for _, row := range [][3]string{
+		{"property", "level", "101"}, {"property", "level", "35.1"}, {"property", "temp", "null"}, {"property", "other", "1"},
+		{"property", "level", `1,"temp":32`}, {"event", "open", "{}"}, {"event", "open", `{"temp":2,"temp":4}`}, {"action", "open", "{}"},
+	} {
+		if _, ok := Report(schema, row[0], row[1], []byte(row[2])); ok {
+			t.Fatal(row)
+		}
+	}
+	old := schema
+	old.Properties = []api.FieldSpec{level, temp}
+	old.Events = []api.EventSpec{{Key: "open", Fields: []api.FieldSpec{temp}}}
+	v.Schema.Properties[0].Access = "free"
+	v.Schema.Events[0].FreshSeconds = 15
+	if n := Breaking(old, v.Schema); len(n) != 2 {
+		t.Fatal(n)
+	}
+	for _, n := range []int64{-1, 86401} {
+		v.Schema.Events[0].FreshSeconds = n
+		if Definition(v) {
+			t.Fatal(n)
+		}
+	}
+	v.Schema.Events[0].FreshSeconds = 0
+	v.Schema.Events[0].Access = "system"
+	if Definition(v) {
+		t.Fatal("unknown policy")
+	}
+	v.Schema.Events[0].Access = ""
+	v.Schema.Events[0].Fields[0].FreshSeconds = 10
+	if Definition(v) {
+		t.Fatal("nested policy")
+	}
+}
