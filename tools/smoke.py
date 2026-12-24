@@ -17,7 +17,7 @@ def request(port, path, body=None, cookie=None, status=200):
         headers["Cookie"] = cookie
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
     try:
-        conn.request("POST" if body is not None else "GET", path, json.dumps(body) if body else None, headers)
+        conn.request("POST" if body is not None else "GET", path, json.dumps(body) if body is not None else None, headers)
         response = conn.getresponse()
         if response.status != status:
             raise RuntimeError(f"{path} expected {status}, got {response.status}")
