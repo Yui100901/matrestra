@@ -5,7 +5,8 @@
       "001_modules.sql",
       "002_work.sql",
       "003_lifecycle.sql",
-      "004_archives.sql"
+      "004_archives.sql",
+      "005_audit_page.sql"
     ]
   },
   {

@@ -247,6 +247,7 @@ var Endpoints = []Endpoint{
 	{"switchSpace", "POST", "/api/v1/me/switch", Done{}, SwitchSpace{}},
 	{"createSpace", "POST", "/api/v1/spaces", Space{}, CreateSpace{}},
 	{"audit", "GET", "/api/v1/iam/audit", []AuditEntry{}, nil},
+	{"auditSearch", "POST", "/api/v1/iam/audit/search", AuditPage{}, AuditQuery{}},
 	{"objects", "POST", "/api/v1/objects/list", []VisibleObject{}, ObjectQuery{}},
 	{"objectCount", "POST", "/api/v1/objects/count", ObjectCount{}, ObjectQuery{}},
 	{"exportObjects", "POST", "/api/v1/objects/export", []Object{}, ObjectQuery{}},

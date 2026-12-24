@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
-import { api, bootstrap, member, enable, button, box, text, check, field, choose, noOverflow } from './live.mjs'
+import { api, assign, bootstrap, member, enable, button, box, text, check, field, choose, noOverflow } from './live.mjs'
 
 const browser = await launch()
 try {
@@ -171,6 +171,33 @@ try {
     await text(person, alpha).waitFor({ state: 'detached' })
     await text(person, beta).waitFor()
     assert.equal(await text(person, alpha).count(), 0)
+    await api(person, url, 'iam/audit/search', {}, 403)
+    const audit = await assign(admin, url, user.id, '审计只读', ['platform.audit'])
+    await person.goto(url + '/console/audit')
+    const find = async q => {
+      const pending = person.waitForResponse(r => r.url().endsWith('/iam/audit/search') && r.request().postDataJSON().query !== '')
+      await field(person, '查找记录').fill(q)
+      const result = await (await pending).json()
+      return result.items
+    }
+    const byLabel = await find('登录')
+    assert.ok(byLabel.length >= 2 && byLabel.every(v => v.action === 'account.login'))
+    assert.deepEqual(await find('login'), byLabel)
+    await person.getByRole('article', { name: 'account.login' }).first().waitFor()
+    await choose(person, '查找范围', '仅主体')
+    await text(person, '第 1 页 · 本页 0 条').waitFor()
+    const mine = await find(user.id)
+    assert.ok(mine.length && mine.every(v => v.subject === user.id))
+    await field(person, '开始时间').fill('2025-01-02T09:00')
+    await field(person, '结束时间').fill('2025-01-01T09:00')
+    await text(person, '请选择有效的时间范围，结束时间须晚于开始时间').waitFor()
+    await noOverflow(person)
+    await button(person, '清除筛选').click()
+    await person.getByRole('article', { name: 'account.login' }).first().waitFor()
+    await noOverflow(person)
+    await api(admin, url, 'iam/bindings/revoke', { id: audit.id, revision: audit.revision })
+    await text(person, '没有访问权限').waitFor()
+    assert.equal(await person.getByRole('article').count(), 0)
     assert.deepEqual(errors, [])
     console.log('Live grants, scope cascade, bidirectional preview, direct denial and selective revocation at 320px passed')
   }, run => run('setup-code'), 'lab_full')
