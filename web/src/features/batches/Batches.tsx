@@ -1,0 +1,115 @@
+import { useEffect, useState } from 'react'
+import { Alert, Button, Select } from 'antd'
+import { ReloadOutlined } from '@ant-design/icons'
+import type { Batch } from '../../api/generated'
+import { type Client, reason } from '../../api/client'
+import { useAction } from '../../patterns/useAction'
+import { useQuery } from '../../patterns/useQuery'
+import { Review } from '../../patterns/Review'
+import { LoadState, PageHeader, Panel } from '../../ui'
+import type { Context } from '../account/Workspace'
+import { ErrorLine, Pager, time } from '../telemetry/common'
+import { has } from '../inventory/labels'
+import Composer, { CheckBatch } from './Composer'
+import Results, { phase } from './Results'
+import s from '../../patterns/Fields.module.css'
+
+type RunProps = { client: Client; owner: string; id: string; saved: (v: Batch) => void }
+function LiveRun({ client, owner, id, saved }: RunProps) {
+  const [version, refresh] = useState(0)
+  const [batch, show] = useState<Batch>()
+  const [problem, fail] = useState('')
+  const [retry, preview] = useState<Batch>()
+  const [stopping, confirm] = useState<Batch>()
+  const { busy, run, error, clear } = useAction()
+  const reload = () => refresh(v => v + 1)
+  // Poll the current run only. A failed read clears stale results and
+  // requires an explicit refresh. Never repeat a write after a disconnect.
+  useEffect(() => {
+    let active = true
+    let timer: number | undefined
+    async function read() {
+      try {
+        const latest = await client.call('batchGet', { id })
+        if (!active || client.signal.aborted) return
+        show(latest)
+        fail('')
+        if (['running', 'draining', 'stopping'].includes(latest.summary.state)) timer = window.setTimeout(read, 2000)
+      } catch (err) {
+        if (active && !client.signal.aborted) {
+          show(undefined); confirm(undefined); preview(undefined); fail(reason(err))
+        }
+      }
+    }
+    void read()
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [client, id, version])
+  if (problem) return <Alert type="error" title={problem} action={<Button onClick={reload}>查询群控进度</Button>} />
+  if (!batch) return <LoadState state="loading" />
+  const v = batch.summary
+  const mine = v.owner === owner
+  function control(action: string, revision = v.revision) {
+    void run(async () => {
+      const next = await client.call('batchControl', { id, revision, action })
+      show(next)
+      confirm(undefined)
+      reload()
+    })
+  }
+  return <div className={s.stack}>
+    <div className={s.actions}>
+      <Button aria-label="查询群控进度" icon={<ReloadOutlined />} onClick={reload}>查询群控进度</Button>
+      {mine && v.state === 'running' && v.counts.waiting > 0 &&
+        <Button disabled={busy} onClick={() => control('pause')}>本批结束后暂停</Button>}
+      {mine && v.state === 'paused' && <Button disabled={busy} onClick={() => control('continue')}>继续下一批</Button>}
+      {mine && ['running', 'paused', 'draining'].includes(v.state) &&
+        <Button danger disabled={busy} onClick={() => { clear(); confirm(batch) }}>停止未发送项</Button>}
+      {mine && v.state === 'finished' && v.counts.retryable > 0 &&
+        <Button loading={busy} disabled={!!retry}
+          onClick={() => void run(async () => preview(await client.call('batchRetry', { id })))}>
+          重新预检失败项（{v.counts.retryable}）</Button>}
+    </div>
+    {error && !stopping && <Alert type="error" title={error} />}
+    {retry ? <CheckBatch batch={retry} client={client} close={() => preview(undefined)} saved={saved} /> :
+      <Results item={batch} />}
+    {stopping && <Review open title="停止未发送项" action="确认停止" disabled={busy} error={error}
+      danger="停止尚未发送的任务。已经发送的动作仍会执行并接收回执。"
+      close={() => { confirm(undefined); clear() }} confirm={() => control('stop', stopping.summary.revision)}>
+      <div>{stopping.summary.groupName} · {stopping.summary.action}</div>
+      <div className={s.code}>{id}</div>
+    </Review>}
+  </div>
+}
+
+export default function Batches({ client, account }: Context) {
+  const [before, jump] = useState(0)
+  const [id, select] = useState('')
+  const canRun = has(account, 'batches.run')
+  const canPlan = canRun && has(account, 'nodes.groups') && has(account, 'actions.run')
+  const [editing, edit] = useState(canPlan)
+  const history = useQuery(client, 'batchList', { groupId: '', before }, !editing)
+  const current = id || history.data?.items[0]?.id
+  function accepted(v: Batch) {
+    edit(false); jump(0); select(v.summary.id); history.reload()
+  }
+  const options = history.data?.items.map(v => ({ value: v.id,
+    label: v.groupName + ' · ' + v.action + ' · ' + time(v.acceptedAt) + ' · ' + phase(v) })) ?? []
+  if (id && !options.some(v => v.value === id)) options.unshift({ value: id, label: id })
+  return <div className={s.stack}>
+    <PageHeader title="群组控制" description="按冻结的设备清单分批执行，逐台核对投递、结果和状态。"
+      actions={canPlan && <Button onClick={() => {
+        if (!editing || window.dispatchEvent(new Event('matrestra-leave', { cancelable: true }))) edit(!editing)
+      }}>{editing ? '查看群控记录' : '新建群控'}</Button>} />
+    {editing ? <Composer client={client} saved={accepted} /> :
+      <Panel title="群控记录" extra={<Button onClick={history.reload}>刷新记录</Button>}>
+        <div className={s.stack}>
+          {history.error ? <ErrorLine error={history.error} retry={history.reload} /> : !history.data ?
+            <LoadState state="loading" /> : !options.length ? <LoadState state="empty" /> :
+            <Select aria-label="选择群控记录" value={current} options={options} onChange={select} />}
+          <Pager before={before} next={history.data?.next ?? 0} jump={n => { jump(n); select('') }} />
+          {current && !history.error && <LiveRun key={current} client={client} owner={canRun ? account.member.id : ''}
+            id={current} saved={accepted} />}
+        </div>
+      </Panel>}
+  </div>
+}
