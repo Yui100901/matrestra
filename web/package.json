@@ -26,9 +26,10 @@
     "test:license-layout": "node tests/center-layout.mjs",
     "test:license-center": "node tests/license-center.mjs",
     "test:license-client": "node tests/license-client.mjs",
+    "test:actions": "node tests/actions.mjs",
     "test:telemetry": "node tests/telemetry.mjs",
     "test:device-policy": "node tests/device-policy.mjs",
-    "test": "node tests/assemblies.mjs && node tests/delivery.mjs && node tests/ops.mjs && node tests/logs.mjs && node tests/engine.mjs && node tests/services.mjs && node tests/ssh.mjs && node tests/projects.mjs && npm run test:device-policy && npm run test:license-client && node tests/console.mjs && node tests/accounts.mjs && node tests/authorization.mjs && node tests/vault.mjs && node tests/inventory.mjs && node tests/devices.mjs && npm run test:telemetry && node tests/products.mjs && node tests/licenses.mjs && node tests/seats.mjs && npm run test:license-center && npm run test:license-layout && node tests/live-lab.mjs && node tests/layout.mjs"
+    "test": "node tests/assemblies.mjs && node tests/delivery.mjs && node tests/ops.mjs && node tests/logs.mjs && node tests/engine.mjs && node tests/services.mjs && node tests/ssh.mjs && node tests/projects.mjs && npm run test:device-policy && npm run test:license-client && node tests/console.mjs && node tests/accounts.mjs && node tests/authorization.mjs && node tests/vault.mjs && node tests/inventory.mjs && node tests/devices.mjs && npm run test:telemetry && npm run test:actions && node tests/products.mjs && node tests/licenses.mjs && node tests/seats.mjs && npm run test:license-center && npm run test:license-layout && node tests/live-lab.mjs && node tests/layout.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "6.3.4",
