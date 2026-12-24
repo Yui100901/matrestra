@@ -81,8 +81,8 @@ export default function Conversation({ client, account }: Context) {
       {error && <Alert type="error" showIcon title={error} description="可读取会话核对结果。如未发出，请检查问题是否含敏感字段、模型连接或权限是否已变更。" />}
       {notice && <Alert type="info" showIcon title={notice} />}
       {canUse && <div className={s.actions}>
-        <Button type="primary" loading={busy} disabled={!question.trim() || running} onClick={() => void run(send)}>
-          {pending ? '核对原请求' : '发送问题'}
+        <Button type="primary" aria-busy={busy} disabled={busy || !question.trim() || running} onClick={() => void run(send)}>
+          {busy ? '处理中…' : pending ? '核对原请求' : '发送问题'}
         </Button>
         {question && <Button disabled={busy} onClick={() => { edit(''); remember(undefined); clear(); report('') }}>清空问题</Button>}
       </div>}
