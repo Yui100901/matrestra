@@ -71,6 +71,9 @@ func TestHTTPSObservationAlarmCycles(t *testing.T) {
 		if err != nil || len(inbox.Items) != count || count > 0 && inbox.Items[0].EventID != page.Items[0].ID {
 			t.Fatal("notices", inbox, err)
 		}
+		if count > 0 {
+			t.Logf("transition=%s count=%d event=%s notice=%s", kind, count, page.Items[0].ID, inbox.Items[0].ID)
+		}
 	}
 	high := h.value("temperature", "31", 1)
 	h.report(t, high, "current")
