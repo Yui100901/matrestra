@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Alert, Input, Select, Tabs, Tag } from 'antd'
+import { Input, Select, Tabs, Tag } from 'antd'
 import type { Project } from '../../api/generated'
+import { useNavigation } from '../../patterns/Navigation'
+import { useQuery } from '../../patterns/useQuery'
+import NextStep from '../../patterns/NextStep'
+import ProjectStart from '../projects/ProjectStart'
 import { reason } from '../../api/client'
 import { PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
@@ -15,36 +19,56 @@ import Repositories from './Repositories'
 import s from '../../patterns/Fields.module.css'
 
 export default function Delivery(props: Context) {
-  const { client } = props
+  const { client, account } = props
+  const { params } = useNavigation()
+  const canRead = account.scoped.includes('projects.read')
+  const [target, setTarget] = useState(() => params.get('project') ?? '')
+  const exact = useQuery(client, 'projectDetail', { id: target }, canRead && !!target)
   const [projects, list] = useState<Project[]>([])
-  const [project, choose] = useState<Project>()
+  const [selected, choose] = useState<Project>()
+  const [loaded, setLoaded] = useState(false)
+  const [revision, update] = useState(0)
+  const project = target ? exact.data?.project : selected
   const [filter, search] = useState('')
   const [error, fail] = useState('')
   useEffect(() => {
+    if (!canRead) return
     let active = true
+    setLoaded(false)
+    fail('')
     const timer = window.setTimeout(async () => {
       try {
         const v = await client.call('projectSearch', { keyword: filter, offset: 0, limit: 100 })
         if (active) {
           list(v.items)
-          fail('')
-          if (!filter) choose(old => old || v.items[0])
+          setLoaded(true)
+          if (!filter && !target) choose(old => old || v.items[0])
         }
       } catch (err) { if (active) fail(reason(err)) }
     }, 200)
     return () => { active = false; window.clearTimeout(timer) }
-  }, [client, filter])
+  }, [client, canRead, filter, target, revision])
   return <div className={s.stack}>
     <PageHeader title="项目交付" description="核对项目、代码来源和实际提交。锁定版本后，后续步骤使用同一份检出内容。" />
     <Panel title="项目范围">
-      <div className={s.fields}>
+      {canRead && <div className={s.fields}>
         <Input aria-label="查找项目" value={filter} placeholder="输入项目名称" allowClear onChange={e => search(e.target.value)} />
         <Select aria-label="选择项目" value={project?.id} placeholder="请选择已授权的项目"
-          options={projects.map(v => ({ label: v.name, value: v.id }))} onChange={id => choose(projects.find(v => v.id === id))} />
+          options={projects.map(v => ({ label: v.name, value: v.id }))} labelRender={v => v.label ?? project?.name}
+          onChange={id => {
+            setTarget('')
+            choose(projects.find(v => v.id === id))
+            const url = new URL(location.href)
+            url.searchParams.set('project', id)
+            history.replaceState(history.state, '', url)
+          }} />
         {project && <span><Tag>项目修订 {project.revision}</Tag></span>}
-      </div>
+      </div>}
     </Panel>
-    {error && <Alert type="error" title={error} />}
+    {(error || exact.error) && <NextStep kind="error" message={error || exact.error || '项目不可用'}
+      retry={() => { update(n => n + 1); exact.reload() }} />}
+    {(!canRead || (loaded && !projects.length && !target && !filter)) && <ProjectStart account={account} from="delivery" />}
+    {loaded && !projects.length && filter && <NextStep kind="filtered" clear={() => search('')} />}
     {project && <Tabs destroyOnHidden key={project.id} defaultActiveKey={new URLSearchParams(location.search).get('panel') || 'repos'}
       onChange={key => {
         const url = new URL(location.href)

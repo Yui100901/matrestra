@@ -36,7 +36,12 @@ try {
       await preview(expected)
       await apply(page,designer.password)
     }
+    await visitor.goto(url+'/console/clients')
+    await text(visitor,'登记控制端应用需要应用登记权限，请联系管理员申请或分配可见范围。').waitFor()
+    assert.equal(await button(visitor, '开始登记').count(), 0)
+    assert.equal(await visitor.getByText(/先登记应用/).count(), 0)
     await page.goto(url+'/console/clients')
+    await button(page,'开始登记').waitFor()
     await modal('登记控制端应用')
     await field(page,'应用名称').fill('访客平板')
     await field(page,'固定回调地址').fill('com.example.meeting:/callback')

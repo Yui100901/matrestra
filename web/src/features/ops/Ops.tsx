@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { Alert, Button, Input, Select, Tag } from 'antd'
 import type { OpsChange, OpsDefinition, OpsDetail, OpsPreview, OpsResult } from '../../api/generated'
-import { LoadState, PageHeader, Panel } from '../../ui'
+import NextStep from '../../patterns/NextStep'
+import { PageLink } from '../../patterns/Navigation'
+import { PageHeader, Panel } from '../../ui'
 import { useRead } from '../../patterns/useRead'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
@@ -26,6 +28,9 @@ export default function Ops({ account, client }: Context) {
   const [proof, record] = useState({ node: '', outcome: 'success', evidence: '' })
   useDraft(!!draft)
   const kinds = Object.keys(point).filter(k => account.scoped.includes(point[k] || '') && (point[k] !== 'ops.lifecycle' || list.data?.lifecycle))
+  const canSelect = account.scoped.includes('nodes.read')
+  const hosts = nodes.data?.some(v => v.kind === 'server' && !v.retired)
+  const create = () => start(fresh(kinds[0]))
   function start(v: OpsDefinition) {
     clear()
     report('')
@@ -64,8 +69,10 @@ export default function Ops({ account, client }: Context) {
   }
   return <div className={s.stack}>
     <PageHeader title="分批运维" description="先验证一台，再按批推进。每次执行固定主机顺序、凭据修订与暂停阈值。"
-      actions={!draft && kinds.length > 0 && <Button type="primary" onClick={() => start(fresh(kinds[0]))}>新建方案</Button>} />
-    {(list.error || nodes.error || error) && <Alert type="error" showIcon title={list.error || nodes.error || error} />}
+      actions={!draft && kinds.length > 0 && hosts && <Button type="primary" onClick={create}>新建方案</Button>} />
+    {(list.error || nodes.error) && <NextStep kind="error" message={list.error || nodes.error}
+      retry={() => { void list.reload(); void nodes.reload() }} />}
+    {error && <Alert type="error" showIcon title={error} />}
     {notice && <Alert type="success" showIcon title={notice} />}
     {draft && list.data ? <Panel title="目标与批次">
       <div className={s.stack}>
@@ -79,7 +86,13 @@ export default function Ops({ account, client }: Context) {
     </Panel> : <div className={s.columns}>
       <div className={s.stack}>
         <Panel title="常用方案" extra={<Button onClick={() => void list.reload()}>刷新</Button>}>
-          {list.data?.plans.length === 0 && <LoadState state="empty" />}
+          {list.data?.plans.length === 0 && (!kinds.length || !canSelect ?
+            <NextStep kind="readonly" message="创建方案需要节点读取和对应的运维操作权限，请联系管理员申请。" /> :
+            hosts === false ? <NextStep kind="required" message={account.permissions.includes('nodes.create') ?
+              '先在节点列表登记可管理的主机，再配置运维方案。' : '请联系管理员分配可见的主机节点。'}
+              action={<PageLink to="nodes" label="查看节点" />} /> :
+            hosts && <NextStep kind="empty" message="选择主机和操作，先预检一台，再按批执行。"
+              action={<Button onClick={create}>配置首个方案</Button>} />)}
           {list.data?.plans.map(v => <div key={v.definition.id} className={s.row}>
             <div className={s.grow}><strong>{v.definition.name}</strong> · {v.definition.nodes.length} 台
               <div className={s.muted}>{time(v.nextAt)} {v.definition.zone}</div>
@@ -88,7 +101,7 @@ export default function Ops({ account, client }: Context) {
           </div>)}
         </Panel>
         <Panel title="计划记录">
-          {list.data?.ticks.length === 0 && <LoadState state="empty" />}
+          {list.data?.ticks.length === 0 && <NextStep kind="empty" message="定时计划触发后，会在此记录执行时间和漏跑处理结果。" />}
           {list.data?.ticks.map(v => <div key={v.planId + v.due} className={s.row}>
             <div className={s.grow}>{v.name} · {statuses[v.status]}<div className={s.muted}>应执行 {time(v.due)} · 记录 {time(v.at)}</div></div>
             {v.runId && <Button onClick={() => load(v.runId)}>查看运行</Button>}
@@ -115,7 +128,7 @@ export default function Ops({ account, client }: Context) {
           </div>
         </Panel>}
         <Panel title="执行历史">
-          {list.data?.runs.length === 0 && <LoadState state="empty" />}
+          {list.data?.runs.length === 0 && <NextStep kind="empty" message="执行过的批次会在这里显示进度和核对结果。" />}
           {list.data?.runs.map(v => <div key={v.id} className={s.row}>
             <div className={s.grow}><strong>{v.name}</strong> · {statuses[v.status]} · 失败 {v.failed}
               <div className={s.muted}>{time(v.startedAt)} · {actions[v.kind]}</div>

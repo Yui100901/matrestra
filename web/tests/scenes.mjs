@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, box, button, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
+import { api, apply, assign, bootstrap, box, button, enable, field, member, newProjectFrom, noOverflow, settledDialog, text } from './live.mjs'
 import { commands } from './commerce.mjs'
 import { registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
@@ -29,9 +29,22 @@ async function fixture(browser, url, code, tag) {
   await assign(admin,url,owner.id,'项目操作发布人',[...rights,...extra])
   const request = (route,data) => api(page,url,route,data)
   const save = commands(page,url,owner.password)
-  const create = change => request('projects/apply',{ change })
-  let project = await create({ action: 'create', name: '办公区' })
-  project = await create({ action: 'environment', name:'测试', projectId:project.id, revision:project.revision })
+  let project = await newProjectFrom(page, url, 'scenes', '场景与操作', '办公区')
+  await page.getByRole('link', { name: '前往设置环境' }).waitFor()
+  await page.goBack()
+  await text(page, '已选择「办公区」').waitFor()
+  assert.equal(await page.getByRole('dialog').count(), 0)
+  await page.goForward()
+  await page.getByRole('link', { name: '前往设置环境' }).click()
+  await button(page, '新增环境').click()
+  const form = await settledDialog(page)
+  await field(form, '环境名称').fill('测试')
+  await button(form, '保存').click()
+  await text(page, '测试').first().waitFor()
+  await page.getByRole('link', { name: '返回场景与操作并选中' }).click()
+  await button(page, '新建模板').waitFor()
+  assert.equal(new URL(page.url()).searchParams.get('project'), project.id)
+  project = (await request('projects/detail', { id: project.id })).project
   const environment = (await request('projects/detail',{ id:project.id })).environments[0]
   const link = async node => {
     project = await save('projects',{ action:'link', projectId:project.id, revision:project.revision,

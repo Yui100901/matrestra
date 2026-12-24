@@ -5,6 +5,9 @@ import type { SceneChange, SceneInstance, SceneInvocation, SceneOperation } from
 import type { Context } from '../account/Workspace'
 import { has } from '../inventory/labels'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
+import NextStep from '../../patterns/NextStep'
+import { useRead } from '../../patterns/useRead'
 import { useQuery } from '../../patterns/useQuery'
 import { current, empty, keyOf, option, ProjectChoice, sources, templateFor, version, type Data } from './common'
 import { Calls, Invoke } from './Calls'
@@ -21,6 +24,8 @@ function Area({ client, detail, catalog, account, selected, select, saved }: Are
   const publish = has(account,'scenes.publish'), run = has(account,'scenes.run')
   const { templates, instances, operations } = catalog
   const projectId = detail.project.id
+  const grants = useRead(client, 'capabilities', !detail.environments.length && has(account, 'projects.manage'))
+  const manage = grants.data?.objects.some(v => v.module === 'projects' && v.id === projectId && v.actions.includes('projects.manage'))
   const v = instances.find(r => r.id === selected) ?? instances[0]
   const t = v && templateFor(templates,v)
   const items = operations.filter(o => o.ref.instanceId === v?.id)
@@ -45,7 +50,10 @@ function Area({ client, detail, catalog, account, selected, select, saved }: Are
       </div>)}
     </Panel>
     <Panel title="场景实例" extra={bind && <Button disabled={!templates.length || !detail.environments.length} onClick={begin}>新建实例</Button>}>
-      {!detail.environments.length && <Alert type="info" title="请先到项目工作台新增环境。" />}
+      {!detail.environments.length && (grants.error ? <NextStep kind="error" message={grants.error} retry={grants.reload} /> :
+        manage ? <NextStep kind="required" message="绑定场景实例需要先为项目添加环境。"
+          action={<PageLink to="projects" params={{ from: 'scenes', project: projectId }} label="前往设置环境" />} /> :
+          <NextStep kind="required" message="绑定场景实例需要环境，请联系有项目管理权限的成员添加。" />)}
       {v ? <div className={s.stack}>
         <Select aria-label="选择场景实例" value={v.id} options={instances.map(i => option(i.id, i.name + ' · 修订 ' + i.revision + (i.disabled ? ' · 已停用' : '')))}
           onChange={id => { select(id); record(undefined) }} />
@@ -95,7 +103,8 @@ function Area({ client, detail, catalog, account, selected, select, saved }: Are
 }
 
 export default function Scenes({ client, account }: Context) {
-  const [id, choose] = useState('')
+  const { params } = useNavigation()
+  const [id, choose] = useState(() => account.scoped.includes('projects.read') ? params.get('project') ?? '' : '')
   const [selected, select] = useState('')
   const [message, notify] = useState('')
   const data = useQuery(client,'sceneCatalog',{ id }, !!id)
@@ -112,11 +121,16 @@ export default function Scenes({ client, account }: Context) {
     <PageHeader title="场景与操作" description="按项目复用模板，核对实例绑定、发布范围和每次调用的结果。"
       actions={id && <Button icon={<ReloadOutlined aria-hidden="true" />} onClick={refresh}>刷新场景</Button>} />
     <Panel>
-      <ProjectChoice label="所属项目" client={client} value={id} choose={value => { choose(value); select(''); notify('') }} />
+      <ProjectChoice account={account} name={info.data?.project.name} label="所属项目" client={client} value={id} choose={value => {
+        choose(value); select(''); notify('')
+        const url = new URL(location.href)
+        url.searchParams.set('project', value)
+        history.replaceState(history.state, '', url)
+      }} />
     </Panel>
     {message && <Alert type="success" title={message} showIcon />}
-    {!id ? <Alert type="info" title="选择项目以查看模板、场景和调用记录。" /> :
-      data.error || info.error ? <Alert type="error" title={data.error || info.error} /> :
+    {!id ? null :
+      data.error || info.error ? <NextStep kind="error" message={data.error || info.error || '项目不可用'} retry={refresh} /> :
         !data.data || !info.data ? <LoadState state="loading" /> :
         <Area key={id} client={client} detail={info.data} catalog={data.data} account={account} selected={selected} select={select} saved={changed} />}
   </div>

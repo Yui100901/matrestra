@@ -3,12 +3,14 @@ import { Alert, Button } from 'antd'
 import type { VaultUse } from '../../api/generated'
 import { reason } from '../../api/client'
 import { useRead } from '../../patterns/useRead'
+import NextStep from '../../patterns/NextStep'
+import { PageLink } from '../../patterns/Navigation'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { kinds, purposes, states } from './labels'
 import s from '../../patterns/Fields.module.css'
 
-export default function References({ client }: Context) {
+export default function References({ client, account }: Context) {
   const { data, error, reload } = useRead(client, 'vaultReferences')
   const [notice, report] = useState('')
   const [problem, fail] = useState('')
@@ -31,7 +33,10 @@ export default function References({ client }: Context) {
     {(error || problem) && <Alert showIcon type="error" title={error || problem} />}
     {notice && <Alert type="success" showIcon title={notice} />}
     <Panel title="已分配的引用">
-      {data ? !data.length ? <LoadState state="empty" /> : data.map(r => <div className={s.row} key={r.referenceId}>
+      {data ? !data.length ? (account.permissions.includes('vault.manage') ?
+        <NextStep kind="required" message="在凭据管理中为具体目标和用途分配引用。"
+          action={<PageLink to="vault" label="前往凭据管理" />} /> :
+        <NextStep kind="readonly" message="请联系凭据管理员为你的账号分配目标和用途，再刷新引用。无需传递凭据原文。" />) : data.map(r => <div className={s.row} key={r.referenceId}>
         <div className={s.grow}>
           <strong>{kinds[r.kind]} · {r.target}</strong>
           <div className={s.muted}>{purposes[r.purpose]} · v{r.version}</div>

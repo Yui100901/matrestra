@@ -11,6 +11,7 @@ import Sensitive from '../../patterns/Sensitive'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { options } from '../inventory/labels'
+import Onboarding from '../inventory/Onboarding'
 import s from '../../patterns/Fields.module.css'
 
 const states: Record<string, string> = {
@@ -152,6 +153,7 @@ export default function Devices({ client, account }: Context) {
             : v.online && v.idleUntil > now ? <Status tone="success">在线</Status> : <Status>离线</Status>}
           {!detail && <Button onClick={() => navigate(nodeHref('/console/devices', v.node.id))}>接入详情</Button>}
           {detail === v.node.id && <div className={s.stack} style={{ flexBasis: '100%' }}>
+            <Onboarding client={client} account={account} node={v.node} device={v} caps={caps.data} refresh={() => void refresh()} />
             <Details values={[['设备标识', v.id || '未签发'], ['能力版本', String(v.node.version)], ['密钥版本', String(v.keyVersion)],
               ['公钥指纹前缀', v.keyHint || '—'], ['会话代次', String(v.generation)], ['通道健康', health(v, now)],
               ['最近通信', date(v.lastSeen)], ['断开时间', date(v.detachedAt)],
