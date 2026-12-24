@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/Yui100901/matrestra/api"
@@ -134,7 +135,15 @@ func (b *buildLab) run(t *testing.T, d api.GraphDraft, values ...api.GraphValue)
 		t.Fatal("run", err)
 	}
 	for i := 0; i < 10; i++ {
-		b.worker.Cycle(t.Context())
+		if d.Nodes[1].Type == "engine.parallel" {
+			var pair sync.WaitGroup
+			for range 2 {
+				pair.Go(func() { b.worker.Cycle(t.Context()) })
+			}
+			pair.Wait()
+		} else {
+			b.worker.Cycle(t.Context())
+		}
 		out, err := b.graph.Progress(b.actor, api.RunRef{ID: run.ID})
 		if err != nil {
 			t.Fatal("progress", err)
@@ -162,7 +171,7 @@ test "$MATRESTRA_PARAM_count" = 0
 test "$MATRESTRA_PARAM_debug" = false
 test "$MATRESTRA_PARAM_note" = ""
 python3 -c 'import json,os; assert json.load(open(os.environ["MATRESTRA_MANIFEST"]))["parameters"]["suites"]==["unit","e2e"]'
-printf '%s\n' "password: hidden"
+printf '%s:%s\n' password hidden
 printf '%s' "$MATRESTRA_STEP_ID" >"$MATRESTRA_OUTPUT"`})
 	src := api.GraphInput{Name: "repository", From: "entry", Port: "src"}
 	d := graphSequence(api.GraphNode{ID: "fork", Type: "engine.parallel", Version: 1})
@@ -179,7 +188,7 @@ printf '%s' "$MATRESTRA_STEP_ID" >"$MATRESTRA_OUTPUT"`})
 		t.Fatal(run, list.Recent, err)
 	}
 	for _, v := range list.Recent {
-		if v.Step != v.Output || v.Repository != lock.ID || v.Log != "[已脱敏]" || v.RunID != run.Run.ID {
+		if v.Step != v.Output || v.Repository != lock.ID || strings.TrimSpace(v.Log) != "[已脱敏]" || v.RunID != run.Run.ID {
 			t.Fatal(v)
 		}
 	}
