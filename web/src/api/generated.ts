@@ -1674,6 +1674,7 @@ export interface EventSpec {
   access?: string;
 }
 export interface ActionSpec {
+  confirm?: string;
   key: string;
   risk: string;
   access: string;

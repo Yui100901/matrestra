@@ -126,3 +126,25 @@ func TestObservationPolicies(t *testing.T) {
 		t.Fatal("nested policy")
 	}
 }
+
+func TestExplicitActionConfirmation(t *testing.T) {
+	field := api.FieldSpec{Key: "brightness", Type: "integer", Unit: "%", Required: true}
+	action := api.ActionSpec{Key: "dim", Access: "free", Risk: "normal", Confirm: "brightness", Inputs: []api.FieldSpec{field}, Outputs: []api.FieldSpec{}}
+	n := api.NodeType{Kind: "device", Name: "照明", Schema: api.NodeSchema{Properties: []api.FieldSpec{field}, Events: []api.EventSpec{}, Actions: []api.ActionSpec{action}}}
+	if !Definition(n) {
+		t.Fatal("matching field")
+	}
+	before := n.Schema
+	action.Confirm = ""
+	n.Schema.Actions = []api.ActionSpec{action}
+	if len(Breaking(before, n.Schema)) != 1 {
+		t.Fatal("missing breaking change")
+	}
+	n.Schema = before
+	for _, bad := range []api.FieldSpec{{Key: "other", Type: "integer", Unit: "%", Required: true}, {Key: "brightness", Type: "integer", Unit: "%"}, {Key: "brightness", Type: "integer", Required: true}, {Key: "brightness", Type: "number", Unit: "%", Required: true}} {
+		n.Schema.Actions[0].Inputs = []api.FieldSpec{bad}
+		if Definition(n) {
+			t.Fatal(bad)
+		}
+	}
+}

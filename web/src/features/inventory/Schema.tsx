@@ -65,12 +65,18 @@ export default function Schema({ value: v, change }: { value: NodeSchema; change
         <div className={s.fields}>
           <label className={s.field}>动作键<Input aria-label={'动作' + n + '键'} maxLength={48} value={action.key}
             onChange={e => set({ ...action, key: e.target.value })} /></label>
+          <label className={s.field}>状态确认属性<Select aria-label={'动作' + n + '状态确认属性'}
+            allowClear placeholder="仅以业务回执为准" value={action.confirm || undefined}
+            options={action.inputs.filter(f => f.key && f.required && v.properties.some(p =>
+              p.key === f.key && p.type === f.type && p.unit === f.unit)).map(f => ({ value: f.key, label: f.key }))}
+            onChange={confirm => set({ ...action, confirm })} /></label>
           <label className={s.field}>风险<Select aria-label={'动作' + n + '风险'} value={action.risk}
             options={options({ normal: '普通', high: '高风险' })} onChange={risk => set({ ...action, risk })} /></label>
           <label className={s.field}>许可<Select aria-label={'动作' + n + '许可'} value={action.access}
             options={options({ free: '无需商业许可', licensed: '需要有效许可' })} onChange={access => set({ ...action, access })} /></label>
         </div>
         <Fields label="输入" values={action.inputs} change={inputs => set({ ...action, inputs })} />
+        <div className={s.muted}>如需核对实际回报，请先添加与属性同键、同类型、同单位的必填输入，再选择状态确认属性。</div>
         <Fields label="输出" values={action.outputs} change={outputs => set({ ...action, outputs })} />
       </>}
     </Series>
@@ -92,6 +98,7 @@ export function Contract({ value: v }: { value: NodeSchema }) {
     {v.events.map(e => <div key={e.key}>事件 {e.key} · {policy(e)} · {describe(e.fields)}</div>)}
     {v.actions.map(a => <div key={a.key}>
       <strong>动作 {a.key}</strong> · {a.risk === 'high' ? '高风险' : '普通'} · {a.access === 'licensed' ? '需许可' : '无需商业许可'}
+      {a.confirm && <div>状态确认属性 · {a.confirm}</div>}
       <div>输入 · {describe(a.inputs)}</div><div>输出 · {describe(a.outputs)}</div>
     </div>)}
   </div>

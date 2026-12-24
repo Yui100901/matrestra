@@ -125,3 +125,20 @@ go test -count=1 -v ./internal/host -run 'TestDeviceEncodedBoundary|TestIndepend
 ```json
 {"id":"reading_00000001","key":"temperature","sequence":1,"sampledAt":1798099200000,"quality":"good","value":31.5}
 ```
+
+## 设备动作
+
+终端使用已认证会话的 `action` 操作。完整报文仍受 32 KiB 上限约束。输入和成功输出各为最多 12 KiB 的 JSON 对象，按相应已发布动作的字段逐项验证。动作请求使用 [ActionRequest](../protocol/device/action.go)，四种模式的字段不可混用。
+
+| mode | 正文中的其他字段 | 含义 |
+| --- | --- | --- |
+| `pull` | 无 | 取一个分配给本设备的动作。没有待办时返回空对象 |
+| `received` | `received` | 用收到的 `operationId`、`target`、`attempt`、`generation` 确认送达 |
+| `result` | `result` | 原样带上述四个字段和 `outcome`。`succeeded` 必须带 `outputs`，无输出时为 `{}`。`failed` 或 `unknown` 不带输出 |
+| `query` | `operationId` | 查询业务终态和确认状态，响应没有可执行指令 |
+
+拉取成功时 `command` 带有设备、目标、尝试、会话代次、能力版本、动作键、输入和绝对截止时间。操作号标识一次业务意图。每次外层请求的消息号仍须更新。收到动作不代表设备已执行，执行成功也不能代替新鲜属性回报。接收者必须检查实际响应，不能将 HTTP 成功、通道心跳或传输确认当作业务成功。
+
+Go 终端可调用 `OpenJournal` 在本安装独占的持久目录中创建去重记录，依次使用 `HandleNext` 取件、确认送达、执行、记录结果并回报。处理函数只分派本地已实现的动作，遵守上下文的剩余时间。组件在调用前独占创建并刷写占位文件，完整结果另存文件。并发收到同一操作不会再次运行，操作号复用但输入或尝试号变化会被拒绝。目录内容包括业务输出，需和本地应用数据同等保护。
+
+若结果回报连接中断，先用 `QueryAction` 查原操作，再用 `Journal.Result` 读取本地已存的结果，必要时以 `ReportResult` 提交相同结果。`ErrUncertain` 表示不能从本地记录确证结果。此时须核对硬件和平台记录，不应删除占位文件或重跑开关。服务端保留状态时不能清空终端目录。低层的 `PullAction`、`ReceiveAction` 接口留给已有持久化去重机制的终端使用。

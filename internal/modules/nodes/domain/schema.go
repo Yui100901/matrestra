@@ -103,6 +103,23 @@ func Definition(t api.NodeType) bool {
 			!slices.Contains([]string{"free", "licensed"}, a.Access) || a.Inputs == nil || a.Outputs == nil || !payload(a.Inputs) || !payload(a.Outputs) {
 			return false
 		}
+		if a.Confirm != "" {
+			// Only an explicit, required scalar input can be matched against a
+			// reported property. A similar name alone does not imply confirmation.
+			confirmed := false
+			for _, f := range a.Inputs {
+				if f.Key == a.Confirm && f.Required {
+					for _, prop := range schema.Properties {
+						if prop.Key == a.Confirm && prop.Type == f.Type && prop.Unit == f.Unit {
+							confirmed = true
+						}
+					}
+				}
+			}
+			if !confirmed {
+				return false
+			}
+		}
 		actions[a.Key] = true
 	}
 	return true
