@@ -47,12 +47,12 @@ export function DraftOptions({ client, create, read, models, plan, change, busy 
   </div>
 }
 
-export function DraftReport({ data }: { data: AssistantDraft }) {
+export function DraftReport({ data, reviewing = false }: { data: AssistantDraft; reviewing?: boolean }) {
   const { plan, draft } = data
   return <div className={s.stack}>
     <div>{methods[plan.method as keyof typeof methods]} · {plan.graphId ? '目标 ' + plan.graphId + ' · 修订 ' + plan.graphRevision : '独立预览'}</div>
     <Alert type={data.valid ? 'success' : 'warning'} showIcon
-      title={data.valid ? '编译与要求检查通过，尚未保存' : '草稿仍有缺项，不能提交保存'}
+      title={!data.valid ? '草稿仍有缺项，不能提交保存' : reviewing ? '提案生成时已通过编译与要求检查' : '编译与要求检查通过，尚未保存'}
       description={[...data.problems, ...data.issues.map(i => [i.node, i.field, i.reason].filter(Boolean).join(' · '))]
         .map((message, index) => <div key={index}>{message}</div>)} />
     {Object.entries(rules).map(([key, label]) => {
@@ -72,7 +72,7 @@ export function DraftReport({ data }: { data: AssistantDraft }) {
     <div>
       <strong>授权差异</strong>
       {data.grants.map(g => <div key={g.permission} className={s.code}>{g.permission} · {grants[g.state]}</div>)}
-      <div className={s.muted}>仅核对当前成员。步骤所需资源在实际操作时仍需逐项授权。</div>
+      <div className={s.muted}>以上为生成建议时发起成员的授权快照。步骤所需资源在实际操作时仍需逐项授权。</div>
     </div>
     <details>
       <summary>查看 {draft.nodes.length} 个步骤和 {draft.edges.length} 条连线</summary>
