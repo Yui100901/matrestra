@@ -41,6 +41,104 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface ServiceSummary {
+  id: string;
+  revision: number;
+  name: string;
+  owner: string;
+  enabled: boolean;
+  addresses: number;
+  alerts: number;
+  lastAt: number;
+}
+export interface ServicesPage {
+  items: Array<ServiceSummary>;
+  sources: Array<string>;
+}
+export interface ServiceAddress {
+  sourceRevision: number;
+  id: string;
+  label: string;
+  source: string;
+  target: string;
+  timeoutMs: number;
+  expectedStatus: number;
+  latencyMs: number;
+  warnDays: number;
+}
+export interface ServicePolicy {
+  id: string;
+  revision: number;
+  name: string;
+  owner: string;
+  enabled: boolean;
+  intervalSeconds: number;
+  failures: number;
+  windowStart: number;
+  windowEnd: number;
+  addresses: Array<ServiceAddress>;
+}
+export interface ServiceObservation {
+  id: string;
+  source: string;
+  target: string;
+  at: number;
+  unit: string;
+  value: number;
+  quality: string;
+  stage: string;
+  cause: string;
+  status: number;
+  certificate: string;
+  expiresAt: number;
+}
+export interface ServiceIncident {
+  id: string;
+  target: string;
+  cause: string;
+  openedAt: number;
+  closedAt: number;
+  count: number;
+  state: string;
+  notified: boolean;
+}
+export interface ServiceEvent {
+  incidentId: string;
+  target: string;
+  at: number;
+  kind: string;
+  cause: string;
+  muted: boolean;
+}
+export interface ServiceDetail {
+  policy: ServicePolicy;
+  latest: Array<ServiceObservation>;
+  history: Array<ServiceObservation>;
+  incidents: Array<ServiceIncident>;
+  events: Array<ServiceEvent>;
+  canManage: boolean;
+  canProbe: boolean;
+}
+export interface ServiceRef {
+  id: string;
+  revision: number;
+}
+export interface Ticket {
+  token: string;
+  expiresAt: number;
+}
+export interface Proof {
+  code?: string;
+  password: string;
+}
+export interface ServiceReview {
+  policy: ServicePolicy;
+  proof: Proof;
+}
+export interface ServiceApply {
+  policy: ServicePolicy;
+  token: string;
+}
 export interface SSHIdentity {
   algorithm: string;
   fingerprint: string;
@@ -84,10 +182,6 @@ export interface SSHRef {
   nodeRevision: number;
   revision: number;
 }
-export interface Ticket {
-  token: string;
-  expiresAt: number;
-}
 export interface SSHConfig {
   endpointId: string;
   user: string;
@@ -102,10 +196,6 @@ export interface SSHChange {
   action: string;
   config: SSHConfig;
   identity: SSHIdentity;
-}
-export interface Proof {
-  code?: string;
-  password: string;
 }
 export interface SSHReview {
   change: SSHChange;
@@ -1159,6 +1249,11 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  serviceList: undefined;
+  serviceDetail: ServiceRef;
+  serviceReview: ServiceReview;
+  serviceApply: ServiceApply;
+  serviceProbe: ServiceRef;
   sshDetail: NodeRef;
   sshObserve: SSHRef;
   sshReview: SSHReview;
@@ -1273,6 +1368,11 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  serviceList: ServicesPage;
+  serviceDetail: ServiceDetail;
+  serviceReview: Ticket;
+  serviceApply: ServicePolicy;
+  serviceProbe: ServiceDetail;
   sshDetail: SSHDetail;
   sshObserve: SSHResult;
   sshReview: Ticket;
@@ -1387,6 +1487,11 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  serviceList: { method: "GET", path: "/api/v1/services" }, // ServicesPage
+  serviceDetail: { method: "POST", path: "/api/v1/services/detail" }, // ServiceDetail
+  serviceReview: { method: "POST", path: "/api/v1/services/review" }, // Ticket
+  serviceApply: { method: "POST", path: "/api/v1/services/apply" }, // ServicePolicy
+  serviceProbe: { method: "POST", path: "/api/v1/services/probe" }, // ServiceDetail
   sshDetail: { method: "POST", path: "/api/v1/ssh/detail" }, // SSHDetail
   sshObserve: { method: "POST", path: "/api/v1/ssh/observe" }, // SSHResult
   sshReview: { method: "POST", path: "/api/v1/ssh/review" }, // Ticket

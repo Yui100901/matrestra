@@ -1,6 +1,7 @@
 package api
 
 type ServiceAddress struct {
+	SourceRevision int64  `json:"sourceRevision"`
 	ID             string `json:"id"`
 	Label          string `json:"label"`
 	Source         string `json:"source"`

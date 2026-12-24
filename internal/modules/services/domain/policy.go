@@ -61,7 +61,7 @@ func Valid(p, old api.ServicePolicy, installed func(string) bool) bool {
 		seen[v.Source+"\x00"+v.Target] = true
 		switch v.Source {
 		case "http", "https":
-			if !ValidURL(v.Target, v.Source) || v.ExpectedStatus < 100 || v.ExpectedStatus > 599 || v.WarnDays < 0 || v.WarnDays > 365 || v.Source == "http" && v.WarnDays != 0 {
+			if v.SourceRevision != 0 || !ValidURL(v.Target, v.Source) || v.ExpectedStatus < 100 || v.ExpectedStatus > 599 || v.WarnDays < 0 || v.WarnDays > 365 || v.Source == "http" && v.WarnDays != 0 {
 				return false
 			}
 		case "ssh", "container", "device":

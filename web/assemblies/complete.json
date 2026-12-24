@@ -106,6 +106,16 @@
     }
   },
   {
+    "id": "services",
+    "migrations": [
+      "001_services.sql"
+    ],
+    "page": {
+      "title": "服务监控",
+      "path": "/console/services"
+    }
+  },
+  {
     "id": "vault",
     "migrations": [
       "001_credentials.sql"
