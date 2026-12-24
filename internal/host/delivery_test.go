@@ -60,6 +60,10 @@ func newDelivery(t *testing.T, extra ...string) *deliveryLab {
 	h := newProjectLab(t, nodes.Bundle, vault.Bundle, sshmod.Bundle, engine.Bundle, delivery.Bundle)
 	id := h.changeProject(t, api.ProjectChange{Action: "create", Name: "demo"}).ID
 	user, actor, binding := h.operator(t, "integrator", append([]string{"delivery.read", "delivery.sources", "delivery.checkout", "projects.read"}, extra...)...)
+	return localRepository(t, h, id, user, actor, binding)
+}
+func localRepository(t *testing.T, h *projectLab, id string, user api.Member, actor context.Context, binding api.Binding) *deliveryLab {
+	t.Helper()
 	dir := t.TempDir()
 	fixtureGit(t, dir, "init", "--initial-branch=main", "-q")
 	commitSource(t, dir, "first")
