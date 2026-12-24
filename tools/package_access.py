@@ -42,6 +42,13 @@ def check_access(executable, root, package):
             api("nodes", status=403)
         api("products", status=403 if "products" in state else 404)
         api("licenses/search", {"productId": "outside", "limit": 10}, status=403 if "licenses" in state else 404)
+        api("engine", status=403 if "engine" in state else 404)
+        if package == "engine":
+            plan = api("modules/engine/preview", {"enable": True})
+            api("modules/apply", {"token": plan["token"]})
+            api("engine/steps", status=403)
+            api("engine/save", {"name": "denied"}, status=403)
+            return None
         if package in ("license", "complete"):
             commercial = ("catalog", "nodes", "identity", "https", "products", "licenses")
             for name in commercial:

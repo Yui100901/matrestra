@@ -93,5 +93,15 @@
       "title": "凭据管理",
       "path": "/console/vault"
     }
+  },
+  {
+    "id": "engine",
+    "migrations": [
+      "001_graphs.sql"
+    ],
+    "page": {
+      "title": "执行图",
+      "path": "/console/engine"
+    }
   }
 ]
