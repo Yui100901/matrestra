@@ -20,3 +20,18 @@ r, err := domain.NewRegistry(api.StepSpec{
 ```
 
 恢复方式 `recompute` 只适合可安全重算的步骤。`query` 应先按原操作标识核查结果，`manual` 等待人工核对。版本与完整声明冻结在计划中，缺失提供者、同版本变更声明或摘要损坏都会使 `Available` 拒绝使用。描述本身不授予任何权限，也不会加载外部代码。
+
+## 独立安装和发布
+
+用 `go build -tags engine ./cmd/matrestra` 构建，按[首次启动](host.md)初始化并[显式启用](modules.md) engine。完整包也可只启用此模块。创建人须具备空间级 `engine.create`。读取、编辑、发布、启动分别检查 `engine.read`、`engine.edit`、`engine.publish`、`engine.run`，对象范围按 engine、graph、图 ID、图 ID 匹配。管理员不会自动获得业务权限。
+
+| 操作 | 管理端路径 | 约束 |
+| --- | --- | --- |
+| 步骤目录和可见图 | GET `/api/v1/engine/steps`、GET `/api/v1/engine` | 目录只返回可用提供者，列表按当前授权过滤 |
+| 草稿与版本目录 | POST `/api/v1/engine/detail` | 输入 id |
+| 保存草稿 | POST `/api/v1/engine/save` | 新建时空 id、revision 为 0，更新传当前修订。可保存未连完或缺少步骤的草稿 |
+| 校验和预览 | POST `/api/v1/engine/preview` | 同保存输入。返回 issues 或 plan，不修改数据库中的草稿 |
+| 发布版本 | POST `/api/v1/engine/publish` | 输入 id、revision、digest，服务端在写事务内重新编译已保存内容 |
+| 查看历史 | POST `/api/v1/engine/version` | 输入 id 和从 1 开始的 version，available 表示此计划所需的步骤仍可用 |
+
+每个修订只发布一次。修改冲突、未保存的差异和过期预览返回 409，重新读取后对照本地修改。无效图返回 400，先预览以获取具体节点与字段。停用提供模块保留历史，重新启用后仍须核对原版本声明。发布不会自动运行或开启规则。
