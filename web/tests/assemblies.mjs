@@ -6,17 +6,18 @@ import { endpoints } from '../src/api/generated.ts'
 // checks inspect the binary, registered routes, schema and migration history.
 const builds = new Map([
   ['dist', 'core'], ['dist-directory', 'directory'], ['dist-inventory', 'inventory'],
-  ['dist-license', 'license'], ['dist-projects', 'projects'], ['dist-ssh', 'ssh'], ['dist-services', 'services'], ['dist-engine', 'engine'], ['dist-logs', 'logs'], ['dist-ops', 'ops'], ['dist-delivery', 'delivery'], ['dist-complete', 'complete'], ['dist-resources', 'resources'],
+  ['dist-license', 'license'], ['dist-projects', 'projects'], ['dist-ssh', 'ssh'], ['dist-services', 'services'], ['dist-engine', 'engine'], ['dist-logs', 'logs'], ['dist-ops', 'ops'], ['dist-delivery', 'delivery'], ['dist-ai', 'ai'], ['dist-complete', 'complete'], ['dist-resources', 'resources'],
   ['dist-lab-core', 'core'], ['dist-lab-full', 'full'],
 ])
 const paths = new Set(Object.values(endpoints).map(e => e.path))
 // Independent of the bundler's route selection. Only match complete quoted
 // strings so that e.g. /modules/entries cannot hide a missing /modules.
 const optional = new Map([
-  ['projects', 'projects'], ['ssh', 'ssh'], ['services', 'services'], ['logs', 'logs'], ['ops', 'ops'], ['delivery', 'delivery'], ['engine', 'engine'], ['catalog', 'catalog'], ['nodes', 'nodes'], ['devices', 'identity'], ['vault', 'vault'],
+  ['projects', 'projects'], ['ssh', 'ssh'], ['services', 'services'], ['logs', 'logs'], ['ops', 'ops'], ['delivery', 'delivery'], ['engine', 'engine'], ['catalog', 'catalog'], ['nodes', 'nodes'], ['devices', 'identity'], ['vault', 'vault'], ['ai', 'ai'],
   ['products', 'products'], ['licenses', 'licenses'], ['objects', 'notes'],
 ])
 const markers = {
+  ai: ['检查适配器', '等待检查', '/api/v1/ai/status'],
   delivery: ['锁定提交','项目仓库'],
   ops: ['分批运维','暂停阈值'],
   logs: ['日志来源','跟随日志'],

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 node tools/device-vectors.mjs
-bash tools/check-agent.sh
 cd web
 npm ci --no-audit --no-fund
 npm run build
@@ -15,8 +14,10 @@ npm run build:engine
 npm run build:logs
 npm run build:ops
 npm run build:delivery
+npm run build:ai
 npm run build:complete
 npm run build:lab
+(cd .. && bash tools/check-agent.sh --console)
 npm test
 for tag in delivery complete; do
   MATRESTRA_TEST_RELEASE_WEB="$tag" go test -count=1 -run '^TestReleaseConsole$' ../internal/host
