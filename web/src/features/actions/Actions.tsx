@@ -13,7 +13,8 @@ import Sensitive from '../../patterns/Sensitive'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { ErrorLine, Pager } from '../telemetry/common'
-import Inputs, { encode, type Values } from '../../patterns/Inputs'
+import Inputs, { encode, inputError, type Values } from '../../patterns/Inputs'
+import Preflight from '../../patterns/Preflight'
 import { actionName, describeInputs, fieldName } from '../../patterns/deviceFields'
 import Timeline, { time } from './Timeline'
 import s from '../../patterns/Fields.module.css'
@@ -40,7 +41,9 @@ function Form({ client, item, spec, saved }: Target & { spec: ActionSpec; saved:
   const { node } = item
   const inputsJson = encode(spec.inputs, values)
   const routes = item.routes.filter(v => v.actions.includes(spec.key))
-  useDraft(!!plan || Object.keys(values).length > 0)
+  const disabled = !item.online ? '设备当前离线，请先刷新连接状态。' :
+    seconds < 1 || seconds > 3600 ? '超时应在 1 至 3600 秒之间' : inputError(spec.inputs, values)
+  useDraft(!!plan || !!route || seconds !== 30 || Object.keys(values).length > 0)
   function preview() {
     if (!inputsJson) return
     void run(async () => review(await client.call('actionPreview', {
@@ -56,19 +59,18 @@ function Form({ client, item, spec, saved }: Target & { spec: ActionSpec; saved:
   }
   return <div className={s.stack}>
     <Inputs spec={spec.inputs} values={values} change={change} />
-    <div className={s.fields}>
-      <label className={s.field}>投递方式<Select aria-label="投递方式" value={route} onChange={target} options={[
-        { label: item.channel.toUpperCase() + ' · 终端拉取', value: '' },
-        ...routes.map(v => ({ label: '网关 · ' + v.label, value: v.id })),
-      ]} /></label>
-      <label className={s.field}>超时秒数<InputNumber aria-label="超时秒数" min={1} max={3600} precision={0}
-        value={seconds} onChange={v => timeout(v ?? 0)} /></label>
-    </div>
-    <div className={s.actions}>
-      <Button type="primary" onClick={preview} loading={busy && !plan} disabled={!item.online || !inputsJson || seconds < 1 || seconds > 3600}>
-        预检单台动作</Button>
-      {!item.online && <span>设备当前离线，请先刷新连接状态。</span>}
-    </div>
+    <Preflight label="预检单台动作" preview={preview} busy={busy && !plan} reason={disabled} risk={spec.risk === 'high'}
+      target={node.name + ' · ' + actionName(spec.key)}
+      settings={'投递设置 · ' + (route ? '网关 ' + routes.find(v => v.id === route)?.label : '终端拉取') + ' · 超时 ' + seconds + ' 秒'}>
+      <div className={s.fields}>
+        <label className={s.field}>投递方式<Select aria-label="投递方式" value={route} onChange={target} options={[
+          { label: item.channel.toUpperCase() + ' · 终端拉取', value: '' },
+          ...routes.map(v => ({ label: '网关 · ' + v.label, value: v.id })),
+        ]} /></label>
+        <label className={s.field}>超时秒数<InputNumber aria-label="超时秒数" min={1} max={3600} precision={0}
+          value={seconds} onChange={v => timeout(v ?? 0)} /></label>
+      </div>
+    </Preflight>
     {error && !plan && <Alert type="error" title={error} />}
     {plan && (plan.risk === 'high' ?
       <Sensitive client={client} title="高风险动作确认" danger="请核对目标与输入。设备可能立即执行，收到送达确认后仍需核对结果。"

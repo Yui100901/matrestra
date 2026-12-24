@@ -9,7 +9,8 @@ import { useDraft } from '../../patterns/useDraft'
 import Sensitive from '../../patterns/Sensitive'
 import { LoadState, Panel } from '../../ui'
 import { ErrorLine, time } from '../telemetry/common'
-import Inputs, { encode, type Values } from '../../patterns/Inputs'
+import Inputs, { encode, inputError, type Values } from '../../patterns/Inputs'
+import Preflight from '../../patterns/Preflight'
 import { actionName } from '../../patterns/deviceFields'
 import Results from './Results'
 import s from '../../patterns/Fields.module.css'
@@ -56,7 +57,11 @@ function Form({ client, nodes, spec, snapshot, preview }: Plan & { client: Clien
   const { busy, run, error } = useAction()
   const inputsJson = encode(spec.inputs, values)
   const gateways = nodes.map(v => ({ ...v, routes: v.routes.filter(r => r.actions.includes(spec.key)) })).filter(v => v.routes.length)
-  useDraft(Object.keys(values).length > 0)
+  const disabled = seconds < 1 || seconds > 3600 ? '单台超时应在 1 至 3600 秒之间' :
+    size < 1 || size > 500 ? '每批台数应在 1 至 500 之间' :
+      failures < 1 || failures > 500 ? '累计失败上限应在 1 至 500 之间' : inputError(spec.inputs, values)
+  const highRisk = nodes.some(n => n.actions.some(a => a.key === spec.key && a.risk === 'high'))
+  useDraft(Object.keys(values).length > 0 || size !== 5 || seconds !== 30 || failures !== 1 || pause || Object.values(routes).some(Boolean))
   function inspect() {
     if (!inputsJson) return
     void run(async () => preview(await client.call('batchPreview', {
@@ -70,21 +75,21 @@ function Form({ client, nodes, spec, snapshot, preview }: Plan & { client: Clien
   }
   return <div className={s.stack}>
     <Inputs spec={spec.inputs} values={values} change={change} />
-    {!!gateways.length && <div className={s.fields}>{gateways.map(v => <label className={s.field} key={v.node.id}>{v.node.name} · 路由
-      <Select aria-label={v.node.name + ' 路由'} value={routes[v.node.id] ?? ''}
-        onChange={id => route({ ...routes, [v.node.id]: id })} options={[{ value: '', label: '终端拉取' },
-          ...v.routes.map(r => ({ value: r.id, label: r.label + ' · ' + r.id }))]} /></label>)}</div>}
-    <div className={s.fields}>
-      {number('每批台数', size, setSize)}
-      {number('累计失败上限', failures, threshold)}
-      {number('单台超时秒数', seconds, timeout, 3600)}
-    </div>
-    <Checkbox checked={pause} onChange={e => step(e.target.checked)}>每批结束后暂停，手动继续</Checkbox>
-    <div className={s.actions}>
-      <Button type="primary" loading={busy} onClick={inspect} disabled={!inputsJson || seconds < 1 || seconds > 3600 ||
-        size < 1 || size > 500 || failures < 1 || failures > 500}>预检群组动作</Button>
-      <span className={s.muted}>默认要求全部通过。每台设备独立校验参数、授权、连接及许可。</span>
-    </div>
+    <Preflight label="预检群组动作" busy={busy} preview={inspect} reason={disabled} risk={highRisk}
+      target={snapshot.group.name + ' · ' + snapshot.group.members.length + ' 台 · ' + actionName(spec.key)}
+      settings={'分批设置 · 每批 ' + size + ' 台 · 失败上限 ' + failures + ' 台 · 超时 ' + seconds + ' 秒' + (pause ? ' · 批间暂停' : '')}>
+      <div className={s.fields}>
+        {number('每批台数', size, setSize)}
+        {number('累计失败上限', failures, threshold)}
+        {number('单台超时秒数', seconds, timeout, 3600)}
+      </div>
+      <Checkbox checked={pause} onChange={e => step(e.target.checked)}>每批结束后暂停，手动继续</Checkbox>
+      {!!gateways.length && <div className={s.fields}>{gateways.map(v => <label className={s.field} key={v.node.id}>{v.node.name} · 路由
+        <Select aria-label={v.node.name + ' 路由'} value={routes[v.node.id] ?? ''}
+          onChange={id => route({ ...routes, [v.node.id]: id })} options={[{ value: '', label: '终端拉取' },
+            ...v.routes.map(r => ({ value: r.id, label: r.label + ' · ' + r.id }))]} /></label>)}</div>}
+    </Preflight>
+    <span className={s.muted}>默认要求全部通过。每台设备独立校验参数、授权、连接及许可。</span>
     {error && <Alert type="error" title={error} />}
   </div>
 }
@@ -118,7 +123,7 @@ function Snapshots({ client, group, nodes, preview }: Omit<Plan, 'snapshot'> & {
   return <>
     <div className={s.actions}>
       <Button loading={busy} onClick={freeze}>冻结当前成员</Button>
-      <Button onClick={snapshots.reload}>刷新审批状态</Button>
+      {(snapshots.error || current?.highRisk?.length) ? <Button onClick={snapshots.reload}>刷新审批状态</Button> : null}
       <span>修订 {group.revision} · {group.members.length} 台</span>
     </div>
     {(error || snapshots.error) && <Alert type="error" title={error || snapshots.error} />}

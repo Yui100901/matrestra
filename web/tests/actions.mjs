@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { launch, recordBuild, withHost } from './runtime.mjs'
 import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
-import { checkDeviceModules, deviceAssembly, eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
+import { checkDeviceModules, checkPreflight, deviceAssembly, eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
 const tag = deviceAssembly('sensors')
 const browser = await launch()
@@ -55,7 +55,8 @@ try {
     await text(controller, '亮度不能超过 100%').first().waitFor()
     assert.ok(await button(controller, '预检单台动作').isDisabled())
     await field(controller, 'brightness').fill('60')
-    await button(controller, '预检单台动作').click()
+    await checkPreflight(controller, '预检单台动作', node.name)
+    await button(controller, '预检单台动作').press('Enter')
     const review = await settledDialog(controller)
     await text(review, '亮度 60%').waitFor()
     await text(review, '{"brightness":60}').waitFor()
@@ -89,6 +90,8 @@ try {
     await text(reader, '回报已确认').waitFor()
     assert.equal(await button(reader, '预检单台动作').count(), 0)
     await choose(controller, '动作能力', '重置 · reset · 高风险')
+    await text(controller, '· 含高风险动作').waitFor()
+    await controller.locator('summary').filter({ hasText: '投递设置' }).press('Enter')
     await field(controller, '超时秒数').fill('4')
     await button(controller, '预检单台动作').click()
     await apply(controller, operator.password)

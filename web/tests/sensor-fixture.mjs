@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { generateKeyPairSync } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { api, secret } from './live.mjs'
+import { api, noOverflow, secret } from './live.mjs'
 import { commands } from './commerce.mjs'
 import { envelope, exchange } from './device-wire.mjs'
 
@@ -71,4 +71,31 @@ export async function eventually(read, matches, message) {
     await delay(100)
   }
   assert.fail(message)
+}
+
+export async function checkPreflight(page, name, target) {
+  const old = page.viewportSize()
+  const trigger = page.getByRole('button', { name, exact: true })
+  const bounds = []
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await noOverflow(page)
+    const metrics = await trigger.evaluate(el => {
+      const box = el.getBoundingClientRect()
+      const label = document.getElementById(el.getAttribute('aria-describedby'))
+      return { top: box.top, bottom: box.bottom, label: label?.innerText }
+    })
+    assert.ok(metrics.label.includes(target), 'preflight must identify its target')
+    bounds.push([width, Math.round(metrics.top), Math.round(metrics.bottom)])
+    await trigger.focus()
+    const visible = await trigger.evaluate(el => {
+      const box = el.getBoundingClientRect()
+      return document.activeElement === el && el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+    })
+    assert.equal(visible, true, 'focused preflight button is covered')
+  }
+  console.log(name, 'width/top/bottom', bounds)
+  assert.ok(bounds.every(([, , bottom]) => bottom <= 844), 'preflight should fit on the first screen')
+  await page.setViewportSize(old)
 }
