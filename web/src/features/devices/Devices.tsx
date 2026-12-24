@@ -4,6 +4,8 @@ import type { Device, DeviceChange, DeviceImpact, DeviceResult } from '../../api
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import { useRead } from '../../patterns/useRead'
+import { nodeHref, useNavigation } from '../../patterns/Navigation'
+import { useListPosition } from '../../patterns/visits'
 import { Details } from '../../patterns/Review'
 import Sensitive from '../../patterns/Sensitive'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
@@ -78,9 +80,10 @@ function Receipt({ result, space, close }: { result: DeviceResult; space: string
 export default function Devices({ client, account }: Context) {
   const list = useRead(client, 'deviceList')
   const caps = useRead(client, 'capabilities')
-  const [keyword, search] = useState('')
-  const [filter, select] = useState('')
-  const [detail, show] = useState('')
+  const { node: detail, navigate, memory } = useNavigation()
+  const [keyword, search] = useState(memory.filters?.keyword ?? '')
+  const [filter, select] = useState(memory.filters?.filter ?? '')
+  useListPosition(memory, !!list.data && !!caps.data, detail ? undefined : { keyword, filter })
   const [draft, edit] = useState<Draft>()
   const [plan, review] = useState<Plan>()
   const [receipt, reveal] = useState<DeviceResult>()
@@ -93,7 +96,7 @@ export default function Devices({ client, account }: Context) {
     return () => window.clearInterval(id)
   }, [])
   const rights = new Map(caps.data?.objects.filter(o => o.module === 'identity').map(o => [o.id, o.actions]))
-  const visible = list.data?.filter(v => (!filter || v.state === filter) &&
+  const visible = list.data?.filter(v => detail ? detail === v.node.id : (!filter || v.state === filter) &&
     [v.node.name, v.node.id, v.id].join(' ').toLowerCase().includes(keyword.trim().toLowerCase()))
   async function refresh() {
     clear()
@@ -135,18 +138,19 @@ export default function Devices({ client, account }: Context) {
         </div>
       </div>
     </Panel> : <Panel title="接入状态">
-      <div className={s.fields}>
+      {detail ? <Button onClick={() => navigate('/console/devices')}>全部设备</Button> : <div className={s.fields}>
         <Input value={keyword} onChange={e => search(e.target.value)} allowClear aria-label="搜索设备" placeholder="节点名、节点或设备标识" />
         <Select aria-label="身份状态" value={filter} options={[{ label: '全部身份', value: '' }, ...options(states)]} onChange={select} />
-      </div>
-      {!visible ? !list.error && <LoadState state="loading" /> : !visible.length ? <LoadState state="empty" /> :
-        visible.map(v => <div className={s.row} key={v.node.id}>
+      </div>}
+      {!visible ? !list.error && <LoadState state="loading" /> : !visible.length ?
+        detail ? <Alert type="warning" title="原节点不可用或无接入权限" /> : <LoadState state="empty" /> :
+        visible.map(v => <div className={s.row} data-list-row={v.node.id} key={v.node.id}>
           <div className={s.grow}><strong>{v.node.name}</strong><div className={s.code}>{v.node.id}</div></div>
           <Status>{v.expiresAt && v.expiresAt <= now ? '登记已过期' : states[v.state]}</Status>
           {v.channel && <Status>{v.channel.toUpperCase()}</Status>}
           {v.channel && !v.channelReady ? <Status>已暂停</Status>
             : v.online && v.idleUntil > now ? <Status tone="success">在线</Status> : <Status>离线</Status>}
-          <Button onClick={() => show(detail === v.node.id ? '' : v.node.id)}>{detail === v.node.id ? '收起详情' : '接入详情'}</Button>
+          {!detail && <Button onClick={() => navigate(nodeHref('/console/devices', v.node.id))}>接入详情</Button>}
           {detail === v.node.id && <div className={s.stack} style={{ flexBasis: '100%' }}>
             <Details values={[['设备标识', v.id || '未签发'], ['能力版本', String(v.node.version)], ['密钥版本', String(v.keyVersion)],
               ['公钥指纹前缀', v.keyHint || '—'], ['会话代次', String(v.generation)], ['通道健康', health(v, now)],

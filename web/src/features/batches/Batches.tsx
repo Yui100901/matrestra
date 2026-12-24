@@ -6,6 +6,7 @@ import { type Client, reason } from '../../api/client'
 import { useAction } from '../../patterns/useAction'
 import { useQuery } from '../../patterns/useQuery'
 import { actionName } from '../../patterns/deviceFields'
+import { useNavigation } from '../../patterns/Navigation'
 import { Review } from '../../patterns/Review'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
@@ -106,11 +107,12 @@ function LiveRun({ client, owner, id, saved, update }: RunProps & { update: Upda
 }
 
 export default function Batches({ client, account }: Context) {
+  const { params } = useNavigation()
   const [before, jump] = useState(0)
-  const [id, select] = useState('')
+  const [id, select] = useState(params.get('batch') ?? '')
   const canRun = has(account, 'batches.run')
   const canPlan = canRun && has(account, 'nodes.groups') && has(account, 'actions.run')
-  const [editing, edit] = useState(canPlan)
+  const [editing, edit] = useState(canPlan && !id && params.get('view') !== 'history')
   const history = useQuery(client, 'batchList', { groupId: '', before }, !editing)
   const current = id || history.data?.items[0]?.id
   function accepted(v: Batch) {

@@ -7,6 +7,6 @@ import type { Entry } from './core'
 
 export const batches: Entry[] = [
   { id: 'batches', label: '群组控制', icon: <ClusterOutlined />, permission: 'batches.read',
-    Page: lazy(() => import('../batches/Batches')) },
+    Page: lazy(() => import('../batches/Batches')), Overview: lazy(() => import('../batches/Overview')) },
 ]
 export const features: Entry[] = [...sensors, ...batches, ...projects, ...scenes]

@@ -1,0 +1,103 @@
+import { useLayoutEffect, useState } from 'react'
+
+// Store only list controls in this mounted workspace. Browser history gets
+// a random key, never the user's search text, API responses or form values.
+export type Filters = {
+  keyword: string
+  filter?: string
+  kind?: string
+  includeRetired?: boolean
+  offset?: number
+  suggest?: boolean
+}
+export type ListMemory = { filters?: Filters; y?: number; row?: string }
+type Visit = { id: string; path: string; from?: string; memory: ListMemory }
+
+function visit(href: string, from?: string): Visit {
+  return { id: crypto.getRandomValues(new Uint32Array(4)).join('-'), path: href.split('?')[0]!, from, memory: {} }
+}
+
+export function useVisits(mayLeave: () => boolean) {
+  const [historyMap] = useState(() => new Map<string, Visit>())
+  const [current, set] = useState(() => {
+    const route = location.pathname + location.search
+    return { route, entry: visit(route) }
+  })
+  const { route, entry } = current
+  const previous = entry.from ? historyMap.get(entry.from) : undefined
+  useLayoutEffect(() => {
+    const mode = history.scrollRestoration
+    history.scrollRestoration = 'manual'
+    history.replaceState({ visit: entry.id }, '')
+    historyMap.set(entry.id, entry)
+    if (historyMap.size > 60) historyMap.delete(historyMap.keys().next().value!)
+    function back(e: PopStateEvent) {
+      if (!mayLeave()) {
+        history.pushState({ visit: entry.id }, '', route)
+        return
+      }
+      capture(entry.memory)
+      const href = location.pathname + location.search
+      const found = historyMap.get(e.state?.visit)
+      set({ route: href, entry: found ?? visit(href) })
+      window.scrollTo(0, 0)
+    }
+    window.addEventListener('popstate', back)
+    return () => {
+      window.removeEventListener('popstate', back)
+      history.scrollRestoration = mode
+    }
+  }, [historyMap, entry, route, mayLeave])
+
+  function navigate(href: string, replace = false) {
+    if (href === route || !mayLeave()) return
+    if (replace) {
+      history.replaceState({ visit: entry.id }, '', href)
+      set({ route: href, entry })
+      return
+    }
+    capture(entry.memory)
+    const next = visit(href, entry.id)
+    history.pushState({ visit: next.id }, '', href)
+    set({ route: href, entry: next })
+    window.scrollTo(0, 0)
+  }
+  return { route, entry, navigate, returnPath: previous?.memory.filters ? previous.path : undefined }
+}
+
+function capture(memory: ListMemory) {
+  if (!memory.filters) return
+  memory.y = window.scrollY
+  memory.row = document.activeElement?.closest<HTMLElement>('[data-list-row]')?.dataset.listRow
+}
+
+export function useListPosition(memory: ListMemory, ready: boolean, filters?: Filters) {
+  useLayoutEffect(() => {
+    memory.filters = filters
+  }, [memory, filters])
+  useLayoutEffect(() => {
+    if (memory.y == null) return
+    function stop() {
+      memory.y = undefined
+      memory.row = undefined
+    }
+    // Filters are usable while the authorized list is still loading. A new
+    // interaction always takes precedence over the previous visit's focus.
+    if (!ready) {
+      const events = ['focusin', 'pointerdown', 'keydown', 'wheel']
+      for (const event of events) window.addEventListener(event, stop, { capture: true, passive: true })
+      return () => { for (const event of events) window.removeEventListener(event, stop, true) }
+    }
+    // Restore in the same layout pass that mounts the rows, never in a later
+    // frame that could interrupt an already open menu.
+    window.scrollTo(0, memory.y)
+    const row = memory.row && Array.from(document.querySelectorAll<HTMLElement>('[data-list-row]'))
+      .find(v => v.dataset.listRow === memory.row)
+    stop()
+    if (row) {
+      row.tabIndex = -1
+      row.focus({ preventScroll: true })
+      row.scrollIntoView({ block: 'nearest' })
+    }
+  }, [memory, ready])
+}

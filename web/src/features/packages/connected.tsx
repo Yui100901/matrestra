@@ -5,5 +5,5 @@ import type { Entry } from './core'
 
 export const features: Entry[] = [
   ...inventory,
-  { id: 'devices', label: '设备接入', icon: <ApiOutlined />, permission: 'identity.read', Page: lazy(() => import('../devices/Devices')) },
+  { id: 'devices', nodeTarget: ['identity.read'], label: '设备接入', icon: <ApiOutlined />, permission: 'identity.read', Page: lazy(() => import('../devices/Devices')) },
 ]

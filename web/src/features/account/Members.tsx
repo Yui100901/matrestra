@@ -5,7 +5,8 @@ import type { AddMember, Member } from '../../api/generated'
 import { reason } from '../../api/client'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import { Details, Review } from '../../patterns/Review'
-import { PageLink } from '../../patterns/Navigation'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
+import { useListPosition } from '../../patterns/visits'
 import { matchesMember } from './member'
 import type { Context } from './Workspace'
 import { accountRule, secretRules } from './rules'
@@ -18,7 +19,9 @@ export default function Members({ client, account, refresh }: Context) {
   const kind = Form.useWatch('kind', form)
   const [members, setMembers] = useState<Member[]>()
   const [failed, setFailed] = useState(false)
-  const [input, setInput] = useState('')
+  const { memory } = useNavigation()
+  const [input, setInput] = useState(memory.filters?.keyword ?? '')
+  useListPosition(memory, !!members, { keyword: input })
   const [create, setCreate] = useState(false)
   const [target, setTarget] = useState<Member>()
   const [busy, setBusy] = useState(false)
@@ -60,7 +63,7 @@ export default function Members({ client, account, refresh }: Context) {
     }>
       {failed ? <LoadState state="error" retry={load} /> : !filtered ? <LoadState state="loading" />
         : !filtered.length ? <LoadState state="empty" /> : filtered.map(m =>
-          <div key={m.id} className={s.member}>
+          <div key={m.id} data-list-row={m.id} className={s.member}>
             <div className={s.info}>
               <Avatar shape="square" size={40} style={{ color: '#08685e', background: '#e6f5f1', flexShrink: 0 }}>
                 {Array.from(m.displayName)[0]}

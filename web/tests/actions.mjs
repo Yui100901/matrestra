@@ -21,7 +21,7 @@ try {
     await checkDeviceModules(admin, url, tag, 'actions')
     const operator = await member(admin, controller, url, 'controller', '设备控制员')
     const viewer = await member(admin, reader, url, 'reader', '核对只读')
-    await assign(admin, url, operator.id, '现场控制', [...registrarPoints, 'telemetry.read', 'actions.read', 'actions.run', 'actions.high', 'actions.reconcile'])
+    await assign(admin, url, operator.id, '现场控制', [...registrarPoints, 'catalog.read', 'telemetry.read', 'actions.read', 'actions.run', 'actions.high', 'actions.reconcile'])
     const fullView = await assign(admin, url, viewer.id, '动作记录', ['actions.read'])
     const schema = { ...sensorSchema, actions: [
       { key: 'dim', confirm: 'brightness', risk: 'normal', access: 'free', outputs: [],
@@ -160,6 +160,21 @@ try {
     assert.equal(await text(reader, '回报已确认').count(), 0)
     assert.deepEqual(await right.call('action', { mode: 'pull' }), {})
     assert.deepEqual(await left.call('action', { mode: 'pull' }), {})
+    for (const [name, route] of [['节点详情', 'nodes'], ['打开设备接入', 'devices'], ['打开设备观测', 'telemetry'], ['打开设备动作', 'actions']]) {
+      await controller.goto(url + '/console/catalog')
+      const row = controller.getByRole('article', { name: left.node.name })
+      await row.getByRole('link', { name, exact: true }).click()
+      const location = new URL(controller.url())
+      assert.equal(location.pathname, '/console/' + route)
+      assert.equal(location.searchParams.get('node'), left.node.id)
+      if (route === 'nodes') await text(controller, left.node.id).waitFor()
+      if (route === 'devices') {
+        await text(controller, '会话代次').waitFor()
+        assert.equal(await text(controller, right.node.name).count(), 0)
+      }
+      if (route === 'telemetry') await text(controller, left.node.name + ' · ' + left.node.id).waitFor()
+      if (route === 'actions') await checkLeft()
+    }
     assert.deepEqual(errors, [])
     console.log(tag, 'confirmed', current.id, 'unknown', lost.operationId)
     console.log('Device action preflight, brightness confirmation, HTTPS delivery, read-only view, high-risk proof, timeout and manual reconciliation passed')
