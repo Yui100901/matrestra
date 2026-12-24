@@ -70,6 +70,7 @@ export default function Services({ account, client }: Context) {
             {detail.canProbe && <Button type="primary" disabled={busy} onClick={() => load(detail.policy, true)}>立即探测</Button>}
             {detail.canManage && <Button disabled={busy} onClick={() => start(detail.policy)}>编辑策略</Button>}
           </div>
+          <div className={s.code}>服务 ID　{detail.policy.id}</div>
           <Health detail={detail} />
         </div>
       </Panel>}

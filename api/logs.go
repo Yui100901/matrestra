@@ -1,0 +1,54 @@
+package api
+
+type LogRef struct {
+	ID       string `json:"id"`
+	Revision int64  `json:"revision"`
+}
+type LogSource struct {
+	LogRef
+	Name     string `json:"name"`
+	Kind     string `json:"kind"`
+	Target   string `json:"target"`
+	Selector string `json:"selector"`
+	Enabled  bool   `json:"enabled"`
+}
+type LogSummary struct {
+	LogSource
+	CanFilter bool `json:"canFilter"`
+	CanExport bool `json:"canExport"`
+	CanManage bool `json:"canManage"`
+	Available bool `json:"available"`
+}
+type LogSources struct {
+	Items []LogSummary `json:"items"`
+	Kinds []string     `json:"kinds"`
+}
+type LogReview struct {
+	Source LogSource `json:"source"`
+	Proof  Proof     `json:"proof"`
+}
+type LogApply struct {
+	Source LogSource `json:"source"`
+	Token  string    `json:"token"`
+}
+type LogRequest struct {
+	LogRef
+	Filter   string `json:"filter"`
+	Position string `json:"position"`
+}
+type LogCursor struct {
+	Token string `json:"token"`
+	After int64  `json:"after"`
+}
+type LogLine struct {
+	Sequence int64  `json:"sequence"`
+	At       int64  `json:"at"`
+	Text     string `json:"text"`
+	Notice   string `json:"notice"`
+}
+type LogPage struct {
+	Cursor LogCursor `json:"cursor"`
+	Lines  []LogLine `json:"lines"`
+	More   bool      `json:"more"`
+	Gap    bool      `json:"gap"`
+}

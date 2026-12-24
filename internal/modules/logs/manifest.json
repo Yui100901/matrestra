@@ -1,0 +1,20 @@
+{
+  "id": "logs",
+  "requires": [
+    "services"
+  ],
+  "provides": [
+    "log_subscriptions"
+  ],
+  "tables": [
+    "log_sources"
+  ],
+  "permissions": [
+    {"id":"logs.read","label":"查看脱敏日志","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"logs.create","label":"登记采集源","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"logs.collect","label":"授权后台采集","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["logs.read"]},
+    {"id":"logs.manage","label":"更新采集身份和状态","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["logs.read"]},
+    {"id":"logs.filter","label":"筛选日志","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":["logs.read"]},
+    {"id":"logs.export","label":"导出脱敏日志","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["logs.read"]}
+  ]
+}

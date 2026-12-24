@@ -1,0 +1,54 @@
+[
+  {
+    "id": "platform",
+    "migrations": [
+      "001_modules.sql",
+      "002_work.sql",
+      "003_lifecycle.sql",
+      "004_archives.sql"
+    ]
+  },
+  {
+    "id": "iam",
+    "migrations": [
+      "001_identity.sql",
+      "002_grants.sql",
+      "003_delegation.sql",
+      "004_sources.sql",
+      "005_groups.sql",
+      "006_membership_fence.sql",
+      "007_confirmations.sql",
+      "008_authenticator.sql"
+    ]
+  },
+  {
+    "id": "catalog",
+    "migrations": [
+      "001_index.sql"
+    ],
+    "page": {
+      "title": "资源目录",
+      "path": "/console/catalog"
+    }
+  },
+  {
+    "id": "services",
+    "migrations": [
+      "001_services.sql"
+    ],
+    "page": {
+      "title": "服务监控",
+      "path": "/console/services"
+    }
+  },
+  {
+    "id": "logs",
+    "migrations": [
+      "001_logs.sql"
+    ],
+    "page": {
+      "title": "统一日志",
+      "path": "/console/logs"
+    }
+  }
+]

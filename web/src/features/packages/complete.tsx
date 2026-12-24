@@ -4,6 +4,7 @@ import { projects } from './projects'
 import { withSSH } from './ssh'
 import { services } from './services'
 import { engine } from './engine'
+import { logs } from './logs'
 import type { Entry } from './core'
 
-export const features: Entry[] = withSSH([...commercial, ...engine, ...services, ...projects, ...vault])
+export const features: Entry[] = withSSH([...commercial, ...logs, ...engine, ...services, ...projects, ...vault])
