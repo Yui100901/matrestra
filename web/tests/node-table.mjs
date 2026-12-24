@@ -32,23 +32,47 @@ try {
     assert.equal(await button(viewer, '导入节点清单').count(), 0)
     await page.goto(url + '/console/nodes')
     await button(page, '导入节点清单').click()
-    async function csv(name) {
-      const download = page.waitForEvent('download')
-      await button(page, name).click()
-      return readFileSync(await (await download).path(), 'utf8')
+    const exportList = button(page, '导出可改名清单')
+    const preview = button(page, '预览导入')
+    // Keep the real request pending so the loading state is observable even
+    // when SQLite and the browser run on the same machine.
+    async function pending(path, current, other) {
+      const gate = Promise.withResolvers()
+      const pattern = '**/api/v1/nodes/import/' + path
+      await page.route(pattern, async route => {
+        await gate.promise
+        await route.continue()
+      }, { times: 1 })
+      try {
+        await Promise.all([page.waitForRequest(pattern), current.click()])
+        assert.equal(await current.getAttribute('aria-busy'), 'true')
+        assert.equal(await other.getAttribute('aria-busy'), 'false')
+        assert.ok(await current.isDisabled() && await other.isDisabled())
+        await current.locator('.anticon-loading[aria-hidden="true"]').waitFor()
+        assert.equal(await other.locator('.anticon-loading').count(), 0)
+      } finally {
+        gate.resolve()
+      }
     }
-    assert.ok((await csv('下载中文模板')).includes('节点标识'))
-    const exported = await csv('导出可改名清单')
+    async function csv(click) {
+      const [download] = await Promise.all([page.waitForEvent('download'), click()])
+      return readFileSync(await download.path(), 'utf8')
+    }
+    assert.ok((await csv(() => button(page, '下载中文模板').click())).includes('节点标识'))
+    const exported = await csv(() => pending('export', exportList, preview))
     assert.ok(exported.includes(first.id) && !exported.includes('private.test'))
+    assert.equal(await exportList.getAttribute('aria-busy'), 'false')
     const pasted = [header, ['A01', '', '', '大厅灯', def.id, 1], ['A02', '', '', '备用灯', def.id, 1],
       ['', first.id, 1, '走廊改名', def.id, 1], ['A03', '', '', '=1+1', def.id, 1]].map(r => r.join('\t')).join('\n')
     await field(page, '来源说明').fill('现场清单')
     await field(page, '粘贴表格').fill(pasted)
-    await button(page, '预览导入').click()
+    await pending('preview', preview, exportList)
     await text(page, '新增 2 · 改名 1 · 不变 0 · 错误 1').waitFor()
+    assert.equal(await preview.getAttribute('aria-busy'), 'false')
+    assert.ok(await preview.isEnabled() && await exportList.isEnabled())
     assert.ok(await button(page, '核对选中行（0）').isDisabled())
     await noOverflow(page)
-    const errorsCSV = await csv('下载错误清单')
+    const errorsCSV = await csv(() => button(page, '下载错误清单').click())
     assert.ok(errorsCSV.includes('节点名称') && !errorsCSV.includes('=1+1'))
     await check(page, '选择第2行').check()
     await check(page, '选择第4行').check()
