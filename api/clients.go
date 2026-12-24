@@ -80,9 +80,10 @@ type ClientChange struct {
 }
 
 type ClientImpact struct {
-	Application    ClientApp    `json:"application"`
-	Grant          *ClientGrant `json:"grant"`
-	AffectedGrants int64        `json:"affectedGrants"`
+	AffectedSessions int64        `json:"affectedSessions"`
+	Application      ClientApp    `json:"application"`
+	Grant            *ClientGrant `json:"grant"`
+	AffectedGrants   int64        `json:"affectedGrants"`
 }
 
 type ClientReview struct {

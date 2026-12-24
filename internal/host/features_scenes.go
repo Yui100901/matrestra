@@ -17,6 +17,7 @@ func sceneService(rt access.Runtime, init startup) *scenes.Service {
 	s := &scenes.Service{Runtime: rt, Workspace: projects.Workspace, Environment: projects.Environment, Use: projectService(rt).RequireUse}
 	sceneNodes(s)
 	sceneGraphs(s, init)
+	s.CheckClient = clientService(s).CheckClient
 	return s
 }
 func mountScenes(ctx context.Context, r chi.Router, rt access.Runtime, init startup) error {

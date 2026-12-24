@@ -149,6 +149,11 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 		v.State = "revoked"
 		out.Grant = &v
 	}
+	if c.Action == "rotate" || c.Action == "disable" || c.Action == "revoke" {
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM client_sessions WHERE space_id=? AND app_id=? AND (?='' OR grant_id=?) AND kind='access' AND expires_at>?`, a.Space, app.ID, c.GrantID, c.GrantID, now).Scan(&out.AffectedSessions); err != nil {
+			return d, out, err
+		}
+	}
 	out.Application = app
 	out.AffectedGrants = int64(len(d.Affected))
 	return d, out, nil
