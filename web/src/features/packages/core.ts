@@ -3,6 +3,7 @@ import type { Context } from '../account/Workspace'
 
 export type Entry = {
   standalone?: boolean
+  nodeTarget?: boolean
   id: string
   label: string
   icon: ReactNode

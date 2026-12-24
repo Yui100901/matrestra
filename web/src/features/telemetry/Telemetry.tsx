@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Button, Select } from 'antd'
+import { Alert, Button, Select } from 'antd'
+import { NodeLink, useNavigation } from '../../patterns/Navigation'
 import { ReloadOutlined } from '@ant-design/icons'
 import type { Context } from '../account/Workspace'
 import { useRead } from '../../patterns/useRead'
@@ -37,7 +38,7 @@ export default function Telemetry({ client, account }: Context) {
   const canList = account.scoped.some(v => v === 'telemetry.read' || v === 'telemetry.events')
   const caps = useRead(client, 'capabilities')
   const list = useRead(client, 'telemetryNodes', canList)
-  const [selected, select] = useState('')
+  const { node: selected, selectNode } = useNavigation()
   const [epoch, reset] = useState(0)
   const choices = new Map<string, Selection & { name: string }>()
   const names = new Map(list.data?.map(n => [n.id, n]))
@@ -50,7 +51,8 @@ export default function Telemetry({ client, account }: Context) {
   }
   const available = [...choices.values()].filter(v => v.rights.includes('notices.read') ||
     names.has(v.id) && (v.rights.includes('telemetry.read') || v.rights.includes('telemetry.events')))
-  const chosen = selected ? available.find(v => v.id === selected) : available[0]
+  const chosen = selected ? available.find(v => v.id === selected) : available.length === 1 ? available[0] : undefined
+  const canAct = chosen && caps.data?.objects.some(v => v.module === 'actions' && v.id === chosen.id && v.actions.includes('actions.read'))
   async function refresh() {
     await Promise.all([caps.reload(), list.reload()])
     reset(n => n + 1)
@@ -60,11 +62,15 @@ export default function Telemetry({ client, account }: Context) {
     <PageHeader title="设备观测" description="按节点核对设备回报、期望值和告警。"
       actions={<Button icon={<ReloadOutlined />} onClick={() => void refresh()}>刷新观测</Button>} />
     {error ? <ErrorLine error={error} retry={refresh} /> : !caps.data || canList && !list.data ? <LoadState state="loading" />
-      : !available.length ? <LoadState state="empty" /> : <>
+      : !available.length && !selected ? <LoadState state="empty" /> : <>
         <Panel>
-          <label className={s.field}>观测节点<Select aria-label="观测节点" showSearch={{ optionFilterProp: 'label' }}
-            value={chosen?.id} placeholder="选择节点" onChange={select}
-            options={available.map(v => ({ value: v.id, label: v.name === v.id ? v.id : v.name + ' · ' + v.id }))} /></label>
+          <div className={s.stack}>
+            <label className={s.field}>观测节点<Select aria-label="观测节点" showSearch={{ optionFilterProp: 'label' }}
+              value={chosen?.id} placeholder="选择节点" onChange={selectNode}
+              options={available.map(v => ({ value: v.id, label: v.name === v.id ? v.id : v.name + ' · ' + v.id }))} /></label>
+            {selected && !chosen && <Alert type="warning" showIcon title="原节点不可用或无观测权限，请重新选择" />}
+            {chosen && canAct && <div className={s.actions}><NodeLink to="actions" node={chosen.id} label="查看此设备的动作" /></div>}
+          </div>
         </Panel>
         {chosen && <Views key={chosen.id} epoch={epoch} {...chosen} />}
       </>}
