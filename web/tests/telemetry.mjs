@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, recordBuild, withHost } from './runtime.mjs'
-import { api, assign, bootstrap, button, check, enable, field, member, noOverflow, secret, settledDialog, text } from './live.mjs'
+import { api, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, secret, settledDialog, text } from './live.mjs'
 import { checkDeviceModules, deviceAssembly, eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
 const tag = deviceAssembly('sensors')
@@ -21,7 +21,7 @@ try {
     await checkDeviceModules(admin, url, tag)
     const writer = await member(admin, operator, url, 'observer', '值班人员')
     const limited = await member(admin, reader, url, 'reporter', '事件只读')
-    await assign(admin, url, writer.id, '设备观测', [...registrarPoints, 'telemetry.read', 'telemetry.desire',
+    const grant = await assign(admin, url, writer.id, '设备观测', [...registrarPoints, 'telemetry.read', 'telemetry.desire',
       'telemetry.history', 'telemetry.events', 'events.read', 'events.manage', 'events.subscribe', 'notices.read'])
     await assign(admin, url, limited.id, '事件查看', ['telemetry.events'])
     const type = await api(operator, url, 'nodes/types/publish', {
@@ -70,6 +70,7 @@ try {
     assert.equal(await button(reader, '告警与订阅').count(), 0)
     await api(reader, url, 'telemetry/read', { id: node.id }, 403)
     await api(reader, url, 'telemetry/history', { nodeId: node.id }, 403)
+    assert.equal(await button(reader, '多设备对比').count(), 0)
     await api(reader, url, 'notices/list', { nodeId: node.id }, 403)
     await button(operator, '告警与订阅').click()
     await button(operator, '设置告警窗口').click()
@@ -103,6 +104,53 @@ try {
     assert.deepEqual(errors, [])
     const notice = (await notices()).items[0]
     assert.ok(notice.id && notice.eventId && notice.kind === 'sustained')
+    const center = await sensor(operator, writer.password, runtime, url, type, '中会议室')
+    const west = await sensor(operator, writer.password, runtime, url, type, '西会议室')
+    await report('brightness', 55)
+    await center.report('brightness', 63)
+    await west.report('brightness', 55)
+    await operator.setViewportSize({ width: 320, height: 850 })
+    await operator.goto(url + '/console/telemetry?node=' + node.id)
+    await button(operator, '多设备对比').click()
+    await text(operator, '1 · 东会议室（基准）').waitFor()
+    const selectPeers = operator.getByRole('combobox', { name: '对比设备' })
+    for (const peer of [center, west]) {
+      await selectPeers.fill(peer.node.name)
+      await operator.locator('.ant-select-dropdown:visible').getByText(peer.node.name + ' · ' + peer.node.id, { exact: true }).click()
+      await selectPeers.press('Escape')
+    }
+    await operator.getByRole('combobox', { name: '对比属性 3' }).waitFor()
+    await choose(operator, '对比属性 1', '亮度 · brightness (%)')
+    await text(operator, '最大差值 8 个百分点').waitFor()
+    await operator.getByRole('img', { name: '同单位采样趋势' }).waitFor()
+    await operator.getByRole('slider', { name: '核对采样时刻' }).press('Home')
+    assert.equal(await button(operator, '关联动作').count(), 0)
+    await button(operator, '查看原始读数 1').click()
+    await text(operator, '仅存档 · 保留消息').waitFor()
+    await noOverflow(operator)
+    await center.report('brightness', 0, { quality: 'bad' })
+    await button(operator, '刷新对比').click()
+    await text(operator, '质量未达标 · 不参与').waitFor()
+    await text(operator, '最大差值 0 个百分点').waitFor()
+    await center.report('brightness', 55)
+    await button(operator, '刷新对比').click()
+    await operator.getByText(/最近有效值参与对比 3 \/ 3/).waitFor()
+    await text(operator, '最大差值 0 个百分点').waitFor()
+    await choose(operator, '采样时段', '最近 1 小时')
+    await text(operator, '最大差值 0 个百分点').waitFor()
+    await noOverflow(operator)
+    await api(admin, url, 'iam/bindings/revoke', { id: grant.id, revision: grant.revision })
+    const [revoked] = await Promise.all([
+      operator.waitForResponse('**/api/v1/telemetry/compare'),
+      button(operator, '刷新对比').click(),
+    ])
+    assert.equal(revoked.status(), 403)
+    await operator.getByText(/请检查所选设备的历史权限/).waitFor()
+    assert.equal(await text(operator, '最大差值 0 个百分点').count(), 0)
+    assert.equal(await operator.getByRole('combobox', { name: '对比设备' }).count(), 0)
+    assert.equal(await operator.locator('main').getByText(/东会议室/).count(), 0)
+    assert.equal(await operator.getByRole('img', { name: '同单位采样趋势' }).count(), 0)
+    assert.deepEqual(errors, [])
     console.log(tag, 'event', notice.eventId, 'notice', notice.id)
     console.log('Sensor HTTPS, actual 35 and target 60, event-only role, expiry, threshold, retry, inbox, confirmation and 320px passed')
   }, run => run('setup-code'), tag, { devices: true })
