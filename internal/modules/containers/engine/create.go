@@ -24,10 +24,10 @@ type createRequest struct {
 	domain.Runtime
 	Image      string
 	HostConfig struct {
-		ReadonlyRootfs       bool
-		NetworkMode          string
-		CapDrop, SecurityOpt []string
-		Mounts               []mountRequest
+		ReadonlyRootfs                     bool
+		NetworkMode, CgroupnsMode, IpcMode string
+		CapDrop, SecurityOpt               []string
+		Mounts                             []mountRequest
 	}
 }
 
@@ -43,9 +43,11 @@ func (c *Client) create(ctx context.Context, name, image, owner, digest string, 
 	in.Labels[ownerKey] = owner
 	in.Labels[digestKey] = digest
 	in.HostConfig.NetworkMode = "none"
+	in.HostConfig.CgroupnsMode = "private"
+	in.HostConfig.IpcMode = "private"
 	in.HostConfig.ReadonlyRootfs = true
 	in.HostConfig.CapDrop = []string{"ALL"}
-	in.HostConfig.SecurityOpt = []string{"no-new-privileges=true"}
+	in.HostConfig.SecurityOpt = []string{"no-new-privileges"}
 	for _, m := range mounts {
 		in.HostConfig.Mounts = append(in.HostConfig.Mounts, mountRequest{Type: "volume", Source: m.Name, Target: m.Destination,
 			ReadOnly: !m.Writable, VolumeOptions: &volumeOptions{NoCopy: true}})

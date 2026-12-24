@@ -42,7 +42,7 @@ func source(t *testing.T, c *engine.Client) domain.Bundle {
 	docker(t, "volume", "create", volume)
 	t.Cleanup(func() { docker(t, "volume", "rm", volume) })
 	create := func(command ...string) string {
-		args := []string{"create", "--name", name(), "--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges=true",
+		args := []string{"create", "--name", name(), "--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--cgroupns=private", "--ipc=private",
 			"--env", "FIXTURE=42", "--workdir", "/", "--mount", "type=volume,source=" + volume + ",target=/data,volume-nocopy", id}
 		object := docker(t, append(args, command...)...)
 		t.Cleanup(func() { docker(t, "rm", "-f", "-v", object) })
@@ -53,6 +53,7 @@ func source(t *testing.T, c *engine.Client) domain.Bundle {
 	waitHealth(t, src)
 	preview, err := c.Preview(ctx, src)
 	if err != nil || !preview.Running || len(preview.Mounts) != 1 || preview.Mounts[0].Name != volume {
+		t.Log("synthetic source profile", docker(t, "inspect", "--format", "{{with .HostConfig}}{{.NetworkMode}} {{.IpcMode}} {{.CgroupnsMode}} {{.UsernsMode}} {{.SecurityOpt}} {{.CapDrop}} {{.PidsLimit}} {{.RestartPolicy.Name}} {{len .Mounts}}{{end}}", src))
 		t.Fatal("running preview", err)
 	}
 	peer := create("wait")

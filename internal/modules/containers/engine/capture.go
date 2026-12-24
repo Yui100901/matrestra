@@ -45,7 +45,7 @@ func (x container) isolated() bool {
 	return h.NetworkMode == "none" && h.PidMode == "" && h.UTSMode == "" && h.UsernsMode == "" &&
 		(h.IpcMode == "private" || h.IpcMode == "") && h.CgroupnsMode != "host" && !h.Privileged && !h.AutoRemove &&
 		h.ReadonlyRootfs && len(h.CapAdd) == 0 && len(h.CapDrop) == 1 && strings.EqualFold(h.CapDrop[0], "ALL") &&
-		len(h.SecurityOpt) == 1 && (h.SecurityOpt[0] == "no-new-privileges" || h.SecurityOpt[0] == "no-new-privileges=true") &&
+		len(h.SecurityOpt) == 1 && (h.SecurityOpt[0] == "no-new-privileges" || h.SecurityOpt[0] == "no-new-privileges=true" || h.SecurityOpt[0] == "no-new-privileges:true") &&
 		len(h.VolumesFrom)+len(h.GroupAdd)+len(h.Devices)+len(h.DeviceRequests)+len(h.DeviceCgroupRules)+len(h.Tmpfs) == 0 &&
 		h.Memory == 0 && h.NanoCpus == 0 && h.CPUQuota == 0 && h.CPUShares == 0 && h.CpusetCpus == "" && h.PidsLimit == nil &&
 		(h.RestartPolicy.Name == "no" || h.RestartPolicy.Name == "") && !x.Config.Tty && !x.Config.OpenStdin &&
@@ -118,19 +118,29 @@ func (v inventory) preview(id, platform string) (Preview, domain.Runtime, error)
 		r := x.runtime()
 		mounts, err := x.mounts()
 		s := x.State
-		if err != nil || !x.isolated() || !r.Valid() || !s.known() || s.Status == "created" ||
-			(s.Status == "exited" && (*s.ExitCode != 0 || *s.OOMKilled)) {
-			return Preview{}, domain.Runtime{}, ErrUnsafe
+		switch {
+		case err != nil:
+			return Preview{}, domain.Runtime{}, fmt.Errorf("%w: mount configuration", ErrUnsafe)
+		case !x.isolated():
+			return Preview{}, domain.Runtime{}, fmt.Errorf("%w: isolation profile", ErrUnsafe)
+		case !r.Valid():
+			return Preview{}, domain.Runtime{}, fmt.Errorf("%w: runtime configuration", ErrUnsafe)
+		case !s.known() || s.Status == "created" ||
+			(s.Status == "exited" && (*s.ExitCode != 0 || *s.OOMKilled)):
+			return Preview{}, domain.Runtime{}, fmt.Errorf("%w: source state", ErrUnsafe)
 		}
 		p := Preview{ID: id, Name: x.Name, Image: x.Image, Platform: platform, Configuration: fingerprint(r), Running: s.Status == "running", Started: s.StartedAt, Finished: s.FinishedAt, Mounts: mounts}
 		for _, m := range mounts {
 			vol := v.volumes[m.Name]
-			if !vol.local() || !v.exclusive(vol, x.ID) {
+			if !vol.local() {
+				return Preview{}, domain.Runtime{}, fmt.Errorf("%w: volume type", ErrUnsafe)
+			}
+			if !v.exclusive(vol, x.ID) {
 				return Preview{}, domain.Runtime{}, ErrUnsafe
 			}
 			for _, a := range x.Mounts {
 				if a.Name == vol.Name && a.Source != vol.Mountpoint {
-					return Preview{}, domain.Runtime{}, ErrUnsafe
+					return Preview{}, domain.Runtime{}, fmt.Errorf("%w: mount origin", ErrUnsafe)
 				}
 			}
 			p.VolumeIdentity = append(p.VolumeIdentity, fingerprint(vol))
