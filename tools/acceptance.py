@@ -12,7 +12,7 @@ CASES = ROOT / "testdata/acceptance/scenarios.tsv"
 
 
 def scenarios():
-    with CASES.open() as data:
+    with CASES.open(encoding="utf-8", newline="") as data:
         return list(csv.DictReader(data, delimiter="\t"))
 
 
