@@ -57,7 +57,8 @@
     "migrations": [
       "001_clients.sql",
       "002_oauth.sql",
-      "003_usage.sql"
+      "003_usage.sql",
+      "004_bookmarks.sql"
     ],
     "page": {
       "title": "控制端应用",
