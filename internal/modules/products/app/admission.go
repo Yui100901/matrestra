@@ -99,3 +99,21 @@ func (s *Service) Allow(ctx context.Context, tx *sql.Tx, d identity.Subject, id,
 	}
 	return nil
 }
+
+// AllowRestricted additionally requires an exact licensed feature even if
+// the product offers another, free capability of similar purpose.
+func (s *Service) AllowRestricted(ctx context.Context, tx *sql.Tx, d identity.Subject, id, releaseID, key string, version int64, grant contract.Grant) error {
+	if err := s.Bus.Require(ctx, tx, "licenses"); err != nil {
+		return err
+	}
+	x, err := s.ResolveSoftware(ctx, tx, d, id, releaseID, false)
+	if err != nil {
+		return err
+	}
+	for _, f := range x.Product.Features {
+		if f.Key == key && f.Capability == version && f.Access == "licensed" && allows(d, x, key, version, s.Bus.Now().UnixMilli(), &grant) {
+			return nil
+		}
+	}
+	return access.ErrDenied
+}
