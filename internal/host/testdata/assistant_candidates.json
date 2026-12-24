@@ -1,0 +1,55 @@
+{
+  "built": {
+    "nodes": [
+      {"id":"start","type":"engine.start","version":1,"x":0,"y":0,"sources":["MANUAL"],"parameters":[{"name":"profile","kind":"text","label":"profile","required":true}]},
+      {"id":"builder","type":"delivery.shell","version":1,"x":0,"y":0,"sources":[],"inputs":[{"name":"profile","from":"start","port":"profile"}]},
+      {"id":"end","type":"engine.end","version":1,"x":0,"y":0,"sources":[]}
+    ],
+    "edges": [{"from":"start","to":"builder"},{"from":"builder","to":"end"}]
+  },
+  "rebuilt": {
+    "nodes": [
+      {"id":"start","type":"engine.start","version":1,"x":0,"y":0,"sources":["MANUAL"],"parameters":[{"name":"profile","kind":"text","label":"profile","required":true},{"name":"target_primary","kind":"text","label":"target_primary","required":true}]},
+      {"id":"builder","type":"delivery.shell","version":1,"x":0,"y":0,"sources":[],"inputs":[{"name":"profile","from":"start","port":"profile"}]},
+      {"id":"primary","type":"delivery.deploy","version":1,"x":0,"y":0,"sources":[],"inputs":[{"name":"target","from":"start","port":"target_primary"},{"name":"artifact","from":"builder","port":"artifact"}]},
+      {"id":"end","type":"engine.end","version":1,"x":0,"y":0,"sources":[]}
+    ],
+    "edges": [{"from":"start","to":"builder"},{"from":"builder","to":"primary"},{"from":"primary","to":"end"}]
+  },
+  "primary": {
+    "nodes": [
+      {"id":"start","type":"engine.start","version":1,"x":0,"y":0,"sources":["MANUAL"],"parameters":[{"name":"target_primary","kind":"text","label":"target_primary","required":true},{"name":"artifact","kind":"artifact","label":"artifact","required":true}]},
+      {"id":"primary","type":"delivery.deploy","version":1,"x":0,"y":0,"sources":[],"inputs":[{"name":"target","from":"start","port":"target_primary"},{"name":"artifact","from":"start","port":"artifact"}]},
+      {"id":"end","type":"engine.end","version":1,"x":0,"y":0,"sources":[]}
+    ],
+    "edges": [{"from":"start","to":"primary"},{"from":"primary","to":"end"}]
+  },
+  "secondary": {
+    "nodes": [
+      {"id":"start","type":"engine.start","version":1,"x":0,"y":0,"sources":["MANUAL"],"parameters":[{"name":"target_secondary","kind":"text","label":"target_secondary","required":true},{"name":"secondary","kind":"artifact","label":"secondary","required":true}]},
+      {"id":"secondary","type":"delivery.deploy","version":1,"x":0,"y":0,"sources":[],"inputs":[{"name":"target","from":"start","port":"target_secondary"},{"name":"artifact","from":"start","port":"secondary"}]},
+      {"id":"end","type":"engine.end","version":1,"x":0,"y":0,"sources":[]}
+    ],
+    "edges": [{"from":"start","to":"secondary"},{"from":"secondary","to":"end"}]
+  },
+  "serial": {
+    "nodes": [
+      {"id":"start","type":"engine.start","version":1,"x":0,"y":0,"sources":["MANUAL"],"parameters":[{"name":"target_primary","kind":"text","label":"target_primary","required":true},{"name":"artifact","kind":"artifact","label":"artifact","required":true},{"name":"target_secondary","kind":"text","label":"target_secondary","required":true},{"name":"secondary","kind":"artifact","label":"secondary","required":true}]},
+      {"id":"primary","type":"delivery.deploy","version":1,"x":0,"y":0,"sources":[],"inputs":[{"name":"target","from":"start","port":"target_primary"},{"name":"artifact","from":"start","port":"artifact"}]},
+      {"id":"secondary","type":"delivery.deploy","version":1,"x":0,"y":0,"sources":[],"inputs":[{"name":"target","from":"start","port":"target_secondary"},{"name":"artifact","from":"start","port":"secondary"}]},
+      {"id":"end","type":"engine.end","version":1,"x":0,"y":0,"sources":[]}
+    ],
+    "edges": [{"from":"start","to":"primary"},{"from":"primary","to":"secondary"},{"from":"secondary","to":"end"}]
+  },
+  "parallel": {
+    "nodes": [
+      {"id":"start","type":"engine.start","version":1,"x":0,"y":0,"sources":["MANUAL"],"parameters":[{"name":"target_primary","kind":"text","label":"target_primary","required":true},{"name":"artifact","kind":"artifact","label":"artifact","required":true},{"name":"target_secondary","kind":"text","label":"target_secondary","required":true},{"name":"secondary","kind":"artifact","label":"secondary","required":true}]},
+      {"id":"parallel","type":"engine.parallel","version":1,"x":0,"y":0,"sources":[]},
+      {"id":"primary","type":"delivery.deploy","version":1,"x":0,"y":0,"sources":[],"inputs":[{"name":"target","from":"start","port":"target_primary"},{"name":"artifact","from":"start","port":"artifact"}]},
+      {"id":"secondary","type":"delivery.deploy","version":1,"x":0,"y":0,"sources":[],"inputs":[{"name":"target","from":"start","port":"target_secondary"},{"name":"artifact","from":"start","port":"secondary"}]},
+      {"id":"join","type":"engine.join","version":1,"x":0,"y":0,"sources":[]},
+      {"id":"end","type":"engine.end","version":1,"x":0,"y":0,"sources":[]}
+    ],
+    "edges": [{"from":"start","to":"parallel"},{"from":"parallel","to":"primary"},{"from":"parallel","to":"secondary"},{"from":"primary","to":"join"},{"from":"secondary","to":"join"},{"from":"join","to":"end"}]
+  }
+}
