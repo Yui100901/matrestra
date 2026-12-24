@@ -34,10 +34,33 @@ func attachDelivery(ctx context.Context, s *delivery.Service, init startup) erro
 	if err != nil {
 		return err
 	}
+	hosts, err := specs.Hosts(os.Getenv("MATRESTRA_DEPLOY_HOSTS"), builders)
+	if err != nil {
+		return err
+	}
 	client, err := sshService(ctx, s.Runtime, init.master)
 	if err != nil {
 		return err
 	}
-	s.Machines = delivery.Machines{Use: projectService(s.Runtime).RequireUse, Freeze: client.Freeze, Connect: client.Connect, Builders: builders}
-	return init.ports.engine.Install(graphs.Provider{Spec: specs.Shell(), Handler: buildStep{s}})
+	s.Machines = delivery.Machines{Use: projectService(s.Runtime).RequireUse, Freeze: client.Freeze, Connect: client.Connect, Builders: builders, Hosts: hosts}
+	return init.ports.engine.Install(graphs.Provider{Spec: specs.Shell(), Handler: buildStep{s}}, graphs.Provider{Spec: specs.Deploy(), Handler: deployStep{s}})
+}
+
+type deployStep struct{ service *delivery.Service }
+
+func (d deployStep) Authorize(ctx context.Context, tx *sql.Tx, op graphs.Operation) error {
+	return d.service.AuthorizeDeploy(ctx, tx, op.Task)
+}
+func deploymentOutcome(v api.Deployment, err error) (domain.Result, error) {
+	r := domain.Result{Status: v.Status}
+	if v.Status == "success" {
+		r.Outputs = []api.GraphValue{{Name: "deployment", Value: v.ID}}
+	}
+	return r, err
+}
+func (d deployStep) Execute(ctx context.Context, op graphs.Operation) (domain.Result, error) {
+	return deploymentOutcome(d.service.RunDeploy(ctx, op.Task))
+}
+func (d deployStep) Lookup(ctx context.Context, op graphs.Operation) (domain.Result, error) {
+	return deploymentOutcome(d.service.LookupDeploy(ctx, op.Task))
 }

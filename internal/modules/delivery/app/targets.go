@@ -1,0 +1,150 @@
+package app
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"strconv"
+
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/delivery/domain"
+	projects "github.com/Yui100901/matrestra/internal/modules/projects/contract"
+	remote "github.com/Yui100901/matrestra/internal/modules/ssh/contract"
+	"github.com/Yui100901/matrestra/internal/platform/access"
+)
+
+type destination struct {
+	Target  api.DeployTarget
+	Binding api.SSHBinding
+	Policy  domain.Host
+}
+type targetChange struct {
+	Actor           access.Subject
+	Destination     destination
+	ProjectRevision int64
+	Reference       api.VaultUse
+}
+
+func (s *Service) destination(ctx context.Context, tx *sql.Tx, a access.Subject, c api.DeployConfig) (destination, remote.Target, error) {
+	t, err := s.machine(ctx, tx, a, c.Machine)
+	if err != nil {
+		return destination{}, t, err
+	}
+	for _, p := range s.Hosts {
+		if p.Space == a.Space && p.User == t.Binding.User && p.Fingerprint == t.Binding.Trusted.Fingerprint {
+			return destination{Target: p.Target(c, t.Binding), Binding: t.Binding, Policy: p}, t, nil
+		}
+	}
+	return destination{}, t, access.ErrDenied
+}
+func loadDestination(ctx context.Context, tx *sql.Tx, space, id string) (destination, error) {
+	var dst destination
+	var raw []byte
+	err := tx.QueryRowContext(ctx, "SELECT snapshot FROM delivery_targets WHERE space_id=? AND id=? ORDER BY revision DESC LIMIT 1", space, id).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return dst, access.ErrConflict
+	}
+	if err != nil {
+		return dst, err
+	}
+	if json.Unmarshal(raw, &dst) != nil || dst.Target.ID != id || !domain.ValidTarget(dst.Target.DeployConfig) {
+		return destination{}, access.ErrConflict
+	}
+	return dst, nil
+}
+func (s *Service) inspectTarget(ctx context.Context, tx *sql.Tx, a access.Subject, c api.DeployConfig) (targetChange, error) {
+	var out targetChange
+	if !domain.ValidTarget(c) {
+		return out, access.ErrInvalid
+	}
+	p, err := s.authorize(ctx, tx, a, c.ProjectID, "delivery.targets")
+	if err != nil {
+		return out, err
+	}
+	if c.ID != "" {
+		old, err := loadDestination(ctx, tx, a.Space, c.ID)
+		if err != nil {
+			return out, err
+		}
+		if old.Target.ProjectID != c.ProjectID || old.Target.Revision != c.Revision {
+			return out, access.ErrConflict
+		}
+	}
+	d, t, err := s.destination(ctx, tx, a, c)
+	if err != nil {
+		return out, err
+	}
+	return targetChange{Actor: a, Destination: d, ProjectRevision: p.Revision, Reference: t.Reference}, nil
+}
+func (s *Service) ReviewTarget(ctx context.Context, in api.TargetReview) (api.Ticket, error) {
+	return s.Confirm(ctx, in.Proof, "delivery.targets", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+		return s.inspectTarget(ctx, tx, a, in.Config)
+	})
+}
+func (s *Service) ApplyTarget(ctx context.Context, in api.TargetApply) (api.DeployTarget, error) {
+	var out api.DeployTarget
+	err := s.Run(ctx, "delivery.targets", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		c, err := s.inspectTarget(ctx, tx, a, in.Config)
+		if err != nil {
+			return err
+		}
+		if err = s.Consume(ctx, tx, in.Token, "delivery.targets", c); err != nil {
+			return err
+		}
+		out = c.Destination.Target
+		if out.ID == "" {
+			out.ID = rand.Text()
+		}
+		out.Revision++
+		c.Destination.Target = out
+		raw, err := json.Marshal(c.Destination)
+		if err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, "INSERT INTO delivery_targets(space_id,project_id,id,revision,snapshot) VALUES(?,?,?,?,?)", a.Space, out.ProjectID, out.ID, out.Revision, raw); err != nil {
+			return err
+		}
+		return s.Audit(ctx, tx, a, "delivery.targets", out.ID+"."+strconv.FormatInt(out.Revision, 10))
+	})
+	if err != nil {
+		return api.DeployTarget{}, err
+	}
+	return out, nil
+}
+func (s *Service) Targets(ctx context.Context, in api.ProjectRef) (api.TargetPage, error) {
+	out := api.TargetPage{Targets: []api.DeployTarget{}}
+	err := s.Run(ctx, "delivery.targets", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		if _, err := s.authorize(ctx, tx, a, in.ID, "delivery.artifacts"); err != nil {
+			return err
+		}
+		sc := projects.Scope(in.ID)
+		out.CanConfigure = s.Demand(ctx, tx, "delivery.targets", sc) == nil
+		out.CanDeploy = s.Demand(ctx, tx, "delivery.deploy", sc) == nil
+		out.CanReconcile = s.Demand(ctx, tx, "delivery.reconcile", sc) == nil
+		rows, err := tx.QueryContext(ctx, `SELECT snapshot FROM delivery_targets p WHERE space_id=? AND project_id=? AND revision=(SELECT MAX(revision) FROM delivery_targets WHERE space_id=p.space_id AND id=p.id) ORDER BY id`, a.Space, in.ID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var raw []byte
+			var v destination
+			if err := rows.Scan(&raw); err != nil {
+				return err
+			}
+			if err := json.Unmarshal(raw, &v); err != nil {
+				return err
+			}
+			if s.Use != nil && s.Use(ctx, tx, a, v.Target.Machine) == nil {
+				out.Targets = append(out.Targets, v.Target)
+			}
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return api.TargetPage{}, err
+	}
+	return out, nil
+}

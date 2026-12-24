@@ -18,6 +18,17 @@ type Endpoint struct {
 }
 
 var Endpoints = []Endpoint{
+	{"deployTargets", "POST", "/api/v1/delivery/targets", TargetPage{}, ProjectRef{}},
+	{"targetReview", "POST", "/api/v1/delivery/targets/review", Ticket{}, TargetReview{}},
+	{"targetApply", "POST", "/api/v1/delivery/targets/apply", DeployTarget{}, TargetApply{}},
+	{"deployPreview", "POST", "/api/v1/delivery/deployments/preview", DeployPlan{}, DeployInput{}},
+	{"deployReview", "POST", "/api/v1/delivery/deployments/review", Ticket{}, DeployReview{}},
+	{"deployApply", "POST", "/api/v1/delivery/deployments/apply", Deployment{}, DeployApply{}},
+	{"deployHistory", "POST", "/api/v1/delivery/deployments", DeploymentPage{}, DeploymentQuery{}},
+	{"deployInspect", "POST", "/api/v1/delivery/deployments/inspect", Deployment{}, DeployRef{}},
+	{"deployCheckReview", "POST", "/api/v1/delivery/deployments/reconcile-review", Ticket{}, DeployReview{}},
+	{"deployCheck", "POST", "/api/v1/delivery/deployments/reconcile", Deployment{}, DeployApply{}},
+
 	{"deliveryArtifacts", "POST", "/api/v1/delivery/artifacts", ArtifactPage{}, ArtifactQuery{}},
 	{"deliveryVerify", "POST", "/api/v1/delivery/artifacts/verify", ArtifactEntry{}, ArtifactRef{}},
 	{"deliveryPruneReview", "POST", "/api/v1/delivery/artifacts/review", Ticket{}, ArtifactReview{}},

@@ -14,6 +14,7 @@ import (
 )
 
 func (s *Service) Register(w *work.Worker) {
+	w.Handlers[work.Route{Module: "delivery", Name: "deploy"}] = s.deployJob
 	w.Handlers[work.Route{Module: "delivery", Name: "dispatch"}] = s.fire
 	w.Handlers[work.Route{Module: "delivery", Name: "poll"}] = s.scheduled
 	w.Timers = append(w.Timers, work.Schedule{ID: "delivery.poll", Spec: work.Spec{Module: "delivery", Kind: "poll", Recovery: work.Retry}, Every: 5 * time.Second, Due: func(ctx context.Context, tx *sql.Tx, now time.Time) (bool, error) {

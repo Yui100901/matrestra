@@ -131,7 +131,7 @@ func (s *Service) retained(ctx context.Context, tx *sql.Tx, space string, v api.
 		return true, nil
 	}
 	var held bool
-	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM delivery_holds WHERE space_id=? AND artifact_id=?)", space, v.ID).Scan(&held); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM delivery_holds WHERE space_id=? AND artifact_id=?) OR EXISTS(SELECT 1 FROM delivery_plans WHERE space_id=? AND artifact_id=? AND expires_at>?)", space, v.ID, space, v.ID, s.Bus.Now().UnixMilli()).Scan(&held); err != nil {
 		return true, err
 	}
 	if held {

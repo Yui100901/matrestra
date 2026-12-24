@@ -41,6 +41,70 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface ProjectUse {
+  projectId: string;
+  environment: string;
+  reference: string;
+  purpose: string;
+  target: string;
+  targetRevision: number;
+  capability: number;
+  entry: string;
+  field: string;
+}
+export interface DeployTarget {
+  id: string;
+  revision: number;
+  projectId: string;
+  name: string;
+  machine: ProjectUse;
+  service: string;
+  stage: string;
+  path: string;
+  fingerprint: string;
+  policyRevision: number;
+  credentialVersion: number;
+  probe: boolean;
+}
+export interface TargetPage {
+  targets: Array<DeployTarget>;
+  canConfigure: boolean;
+  canDeploy: boolean;
+  canReconcile: boolean;
+}
+export interface ProjectRef {
+  id: string;
+}
+export interface Ticket {
+  token: string;
+  expiresAt: number;
+}
+export interface DeployConfig {
+  id: string;
+  revision: number;
+  projectId: string;
+  name: string;
+  machine: ProjectUse;
+  service: string;
+}
+export interface Proof {
+  code?: string;
+  password: string;
+}
+export interface TargetReview {
+  config: DeployConfig;
+  proof: Proof;
+}
+export interface TargetApply {
+  config: DeployConfig;
+  token: string;
+}
+export interface DeployInput {
+  projectId: string;
+  targetId: string;
+  revision: number;
+  artifactId: string;
+}
 export interface BuildProduct {
   name: string;
   kind: string;
@@ -74,6 +138,62 @@ export interface Artifact {
   entries: number;
   createdAt: number;
   executable: boolean;
+}
+export interface DeployBaseline {
+  platform: string;
+  slot: string;
+  kind: string;
+  digest: string;
+  executable: boolean;
+}
+export interface DeployPlan {
+  id: string;
+  input: DeployInput;
+  target: DeployTarget;
+  artifact: Artifact;
+  before: DeployBaseline;
+  member: string;
+  createdAt: number;
+  expiresAt: number;
+}
+export interface DeployRef {
+  projectId: string;
+  id: string;
+}
+export interface DeployReview {
+  ref: DeployRef;
+  proof: Proof;
+}
+export interface Deployment {
+  id: string;
+  input: DeployInput;
+  target: DeployTarget;
+  artifact: Artifact;
+  before: DeployBaseline;
+  member: string;
+  createdAt: number;
+  expiresAt: number;
+  jobId: string;
+  releaseId: string;
+  runId: string;
+  phase: string;
+  status: string;
+  reason: string;
+  after: DeployBaseline;
+  healthy: boolean;
+  finishedAt: number;
+}
+export interface DeployApply {
+  ref: DeployRef;
+  token: string;
+}
+export interface DeploymentPage {
+  items: Array<Deployment>;
+  more: boolean;
+}
+export interface DeploymentQuery {
+  projectId: string;
+  offset: number;
 }
 export interface ArtifactPage {
   items: Array<Artifact>;
@@ -119,14 +239,6 @@ export interface ArtifactRef {
   projectId: string;
   id: string;
 }
-export interface Ticket {
-  token: string;
-  expiresAt: number;
-}
-export interface Proof {
-  code?: string;
-  password: string;
-}
 export interface ArtifactReview {
   ref: ArtifactRef;
   proof: Proof;
@@ -137,17 +249,6 @@ export interface Done {
 export interface ArtifactApply {
   ref: ArtifactRef;
   token: string;
-}
-export interface ProjectUse {
-  projectId: string;
-  environment: string;
-  reference: string;
-  purpose: string;
-  target: string;
-  targetRevision: number;
-  capability: number;
-  entry: string;
-  field: string;
 }
 export interface BuildProfile {
   products?: Array<BuildProduct>;
@@ -187,9 +288,6 @@ export interface BuildPage {
   recent: Array<BuildResult>;
   canConfigure: boolean;
   canBuild: boolean;
-}
-export interface ProjectRef {
-  id: string;
 }
 export interface BuildReview {
   profile: BuildProfile;
@@ -1730,6 +1828,16 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  deployTargets: ProjectRef;
+  targetReview: TargetReview;
+  targetApply: TargetApply;
+  deployPreview: DeployInput;
+  deployReview: DeployReview;
+  deployApply: DeployApply;
+  deployHistory: DeploymentQuery;
+  deployInspect: DeployRef;
+  deployCheckReview: DeployReview;
+  deployCheck: DeployApply;
   deliveryArtifacts: ArtifactQuery;
   deliveryVerify: ArtifactRef;
   deliveryPruneReview: ArtifactReview;
@@ -1882,6 +1990,16 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  deployTargets: TargetPage;
+  targetReview: Ticket;
+  targetApply: DeployTarget;
+  deployPreview: DeployPlan;
+  deployReview: Ticket;
+  deployApply: Deployment;
+  deployHistory: DeploymentPage;
+  deployInspect: Deployment;
+  deployCheckReview: Ticket;
+  deployCheck: Deployment;
   deliveryArtifacts: ArtifactPage;
   deliveryVerify: ArtifactEntry;
   deliveryPruneReview: Ticket;
@@ -2034,6 +2152,16 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  deployTargets: { method: "POST", path: "/api/v1/delivery/targets" }, // TargetPage
+  targetReview: { method: "POST", path: "/api/v1/delivery/targets/review" }, // Ticket
+  targetApply: { method: "POST", path: "/api/v1/delivery/targets/apply" }, // DeployTarget
+  deployPreview: { method: "POST", path: "/api/v1/delivery/deployments/preview" }, // DeployPlan
+  deployReview: { method: "POST", path: "/api/v1/delivery/deployments/review" }, // Ticket
+  deployApply: { method: "POST", path: "/api/v1/delivery/deployments/apply" }, // Deployment
+  deployHistory: { method: "POST", path: "/api/v1/delivery/deployments" }, // DeploymentPage
+  deployInspect: { method: "POST", path: "/api/v1/delivery/deployments/inspect" }, // Deployment
+  deployCheckReview: { method: "POST", path: "/api/v1/delivery/deployments/reconcile-review" }, // Ticket
+  deployCheck: { method: "POST", path: "/api/v1/delivery/deployments/reconcile" }, // Deployment
   deliveryArtifacts: { method: "POST", path: "/api/v1/delivery/artifacts" }, // ArtifactPage
   deliveryVerify: { method: "POST", path: "/api/v1/delivery/artifacts/verify" }, // ArtifactEntry
   deliveryPruneReview: { method: "POST", path: "/api/v1/delivery/artifacts/review" }, // Ticket
