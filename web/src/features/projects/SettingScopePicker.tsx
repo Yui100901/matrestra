@@ -8,18 +8,20 @@ import { LoadState } from '../../ui'
 import s from '../../patterns/Fields.module.css'
 
 type Props = Pick<Context, 'client' | 'account'> & {
-  initial?: string
+  route?: { scope: SettingScope; change: (scope: SettingScope) => void }
   children: (scope: SettingScope, label: string) => ReactNode
 }
 
 export const layer = (v: SettingScope) => v.environment ? '环境' : v.projectId ? '项目' : '空间'
 export const sameScope = (a: SettingScope, b: SettingScope) => a.projectId === b.projectId && a.environment === b.environment
 
-export default function SettingScopePicker({ client, account, initial, children }: Props) {
+export default function SettingScopePicker({ client, account, route, children }: Props) {
   const defaults = account.permissions.includes('projects.defaults')
   const projects = account.scoped.includes('projects.settings') && account.scoped.includes('projects.read')
-  const [selected, select] = useState(projects && initial || '')
-  const [env, environment] = useState('')
+  const [local, setLocal] = useState<SettingScope>({ projectId: '', environment: '' })
+  const scope = route?.scope ?? local
+  const change = route?.change ?? setLocal
+  const { projectId: selected, environment: env } = scope
   const [query, search] = useState({ keyword: '', offset: 0, limit: 50 })
   const grants = useRead(client, 'capabilities', projects)
   const list = useQuery(client, 'projectSearch', query, projects)
@@ -30,17 +32,19 @@ export default function SettingScopePicker({ client, account, initial, children 
   if (project && !options.some(v => v.value === project.id)) options.unshift({ value: project.id, label: project.name })
   if (defaults) options.unshift({ value: '', label: '空间默认' })
   const name = detail.data?.environments.find(v => v.id === env)?.name
-  const scope = { projectId: selected, environment: env }
-  const ready = selected ? !!project && (!env || !!name) : defaults
+  const missing = selected ? !projects || (grants.data && !allowed(selected)) || (project && env && !name) : !!env
+  const ready = selected ? !!project && (!env || !!name) : defaults && !env
   const label = project ? project.name + (name ? ' / ' + name : ' / 项目默认') : '空间默认'
   return <div className={s.stack}>
     {projects && <div className={s.fields}>
       <div className={s.field}>选择范围
         <Select aria-label="配置范围" placeholder="请选择可读项目" loading={!list.data && !list.error}
-          value={selected || (defaults ? '' : undefined)} options={options} onChange={v => { select(v); environment('') }} />
+          value={missing && !project ? undefined : selected || (defaults ? '' : undefined)} options={options}
+          onChange={projectId => change({ projectId, environment: '' })} />
       </div>
       {project && <div className={s.field}>选择环境
-        <Select aria-label="配置环境" value={env} onChange={environment} options={[{ value: '', label: '项目默认' },
+        <Select aria-label="配置环境" value={missing ? undefined : env} onChange={environment => change({ projectId: selected, environment })}
+          options={[{ value: '', label: '项目默认' },
           ...detail.data!.environments.map(v => ({ value: v.id, label: v.name }))]} />
       </div>}
     </div>}
@@ -51,9 +55,9 @@ export default function SettingScopePicker({ client, account, initial, children 
           pageSize={query.limit} onChange={n => search({ ...query, offset: (n - 1) * query.limit })} />
       </div>}
     {(list.error || grants.error || detail.error) && <LoadState state="error" retry={() => { list.reload(); void grants.reload(); detail.reload() }} />}
-    {selected && grants.data && !allowed(selected) && <div className={s.note}>此项目已不可用或未授予配置读取权限。
-      <Button onClick={() => { select(''); environment('') }}>重新选择</Button></div>}
-    {!selected && !defaults && <div className={s.note}>请选择项目。仅显示获准读取的项目及环境配置。</div>}
+    {missing && <div className={s.note}>此项目或环境已不可用或未授予配置读取权限。
+      <Button onClick={() => change({ projectId: '', environment: '' })}>{defaults ? '转到空间默认' : '重新选择项目'}</Button></div>}
+    {!missing && !selected && !defaults && <div className={s.note}>请选择项目。仅显示获准读取的项目及环境配置。</div>}
     {ready && <div key={JSON.stringify(scope)} className={s.stack}>{children(scope, label)}</div>}
   </div>
 }

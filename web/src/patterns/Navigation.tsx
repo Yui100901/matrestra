@@ -8,7 +8,7 @@ type Navigation = {
   links: Destination[]
   recent: string[]
   params: URLSearchParams
-  navigate: (href: string) => void
+  navigate: (href: string, replace?: boolean) => void
   node: string
   selectNode: (id: string) => void
 }
