@@ -4,12 +4,13 @@ import directory from './assemblies/directory.json' with { type: 'json' }
 import inventory from './assemblies/inventory.json' with { type: 'json' }
 import resources from './assemblies/resources.json' with { type: 'json' }
 import license from './assemblies/license.json' with { type: 'json' }
+import projects from './assemblies/projects.json' with { type: 'json' }
 import complete from './assemblies/complete.json' with { type: 'json' }
 import full from './assemblies/full.json' with { type: 'json' }
 
 export const packages = new Map<string, ReadonlyArray<{ id: string }>>([
   ['directory', directory], ['inventory', inventory], ['resources', resources],
-  ['license', license], ['complete', complete],
+  ['license', license], ['projects', projects], ['complete', complete],
 ])
 
 // This table runs at build time. Require each new API family to declare

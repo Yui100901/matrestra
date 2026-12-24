@@ -2,6 +2,10 @@
 
 在仓库根执行 `go build -tags projects -o out/matrestra ./cmd/matrestra`，按[初次启动](identity.md)建立空间，依次启用 catalog 和 projects。空目录也可以建项目和环境。添加节点等提供方时改用 complete，先启用目录和项目，再选择需要的提供方。无需授权中心、SSH 或设备协议。资源摘要与原值的边界见[资源目录](resources.md)。
 
+在 web 目录运行 `npm ci` 与 `npm run build:projects`。服务启动时指定 `--web-dir web/dist-projects`。访问 `/console/projects`，新建项目后添加环境。选择环境并搜索目录，填写入口和字段，预览并验证身份后建立引用。在角色管理中配置用途和引用范围。具备成员与绑定查看权限的管理员可以从引用反查授权。工作台不会自动启用其他模块。
+
+`node tests/projects.mjs` 在精简包和全量包分别创建临时实例，验证窄屏编辑、深链刷新与删除确认。全量包额外启用节点，另一个账号登记共享主机，再由项目维护人建立和解除引用。
+
 项目只保存引用，不接管共享资源。在授权界面选择 projects，项目范围为项目 ID、workspace、workspace、项目 ID。引用范围为项目 ID、环境 ID、目标 ID、引用 ID。复制角色时不要用不必要的全范围授权。仅授予必要的用途和目录摘要读取权。
 
 | 操作 | 所需权限 |

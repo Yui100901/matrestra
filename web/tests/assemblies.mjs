@@ -6,7 +6,7 @@ import { endpoints } from '../src/api/generated.ts'
 // checks inspect the binary, registered routes, schema and migration history.
 const builds = new Map([
   ['dist', 'core'], ['dist-directory', 'directory'], ['dist-inventory', 'inventory'],
-  ['dist-license', 'license'], ['dist-complete', 'complete'], ['dist-resources', 'resources'],
+  ['dist-license', 'license'], ['dist-projects', 'projects'], ['dist-complete', 'complete'], ['dist-resources', 'resources'],
   ['dist-lab-core', 'core'], ['dist-lab-full', 'full'],
 ])
 const paths = new Set(Object.values(endpoints).map(e => e.path))
@@ -17,6 +17,7 @@ const optional = new Map([
   ['products', 'products'], ['licenses', 'licenses'], ['objects', 'notes'],
 ])
 const markers = {
+  projects: ['项目工作台','新增环境'],
   catalog: ['/api/v1/catalog/search'], nodes: ['/api/v1/nodes/detail'],
   identity: ['/api/v1/devices/review'], vault: ['/api/v1/vault', '我的引用', '新建凭据'],
   products: ['/api/v1/products/detail', '设置最低版本'],
