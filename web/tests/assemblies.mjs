@@ -19,6 +19,7 @@ const optional = new Map([
 ])
 const markers = {
   ai: ['检查适配器', '等待检查', '/api/v1/ai/status'],
+  telemetry: ['设备观测','记录期望值'], events: ['告警窗口','我的订阅'], notices: ['本节点通知'],
   delivery: ['锁定提交','项目仓库'],
   ops: ['分批运维','暂停阈值'],
   logs: ['日志来源','跟随日志'],
