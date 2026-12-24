@@ -96,6 +96,18 @@ def check_access(executable, root, package):
                 api("modules/apply", {"token": plan["token"]})
             api("projects/search", {}, status=403)
             return None
+        if package == "ai":
+            for name in ("vault", "engine", "ai"):
+                plan = api("modules/" + name + "/preview", {"enable": True})
+                api("modules/apply", {"token": plan["token"]})
+            api("ai/status", status=403)
+            api("ai/check", {"protocol": 1}, status=403)
+            plan = api("modules/ai/preview", {"enable": False})
+            api("modules/apply", {"token": plan["token"]})
+            api("ai/status", status=403)
+            if {m["id"] for m in api("modules") if m["state"] == "enabled"} != {"platform", "iam", "vault", "engine"}:
+                raise RuntimeError("Stopping the assistant affected another module")
+            return None
         if package == "engine":
             plan = api("modules/engine/preview", {"enable": True})
             api("modules/apply", {"token": plan["token"]})
