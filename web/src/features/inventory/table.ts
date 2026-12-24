@@ -24,9 +24,3 @@ export function download(name: string, rows: (string | number)[][]) {
 export function exportRows(rows: Node[]) {
   return [header, ...rows.map(n => ['', n.id, n.revision, n.name, n.typeId, n.version])]
 }
-
-export function encodeTable(bytes: Uint8Array) {
-  let raw = ''
-  for (let i = 0; i < bytes.length; i += 8192) raw += String.fromCharCode(...bytes.subarray(i, i + 8192))
-  return btoa(raw)
-}

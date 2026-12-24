@@ -11,12 +11,15 @@
     "catalog_links",
     "catalog_schemas",
     "catalog_profiles",
-    "catalog_views"
+    "catalog_views",
+    "catalog_documents", "catalog_versions", "catalog_pins"
   ],
   "permissions": [
     {"id":"catalog.read","label":"查看获准的资源摘要","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
     {"id":"catalog.export","label":"导出获准的资源摘要","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["catalog.read"]},
     {"id":"catalog.define","label":"管理空间资源字段和标签","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":[],"requires":[]},
-    {"id":"catalog.edit","label":"维护资源字段和标签","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["catalog.read"]}
+    {"id":"catalog.edit","label":"维护资源字段和标签","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["catalog.read"]},
+    {"id":"catalog.docs","label":"查看资源资料及下载附件","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":["catalog.read"]},
+    {"id":"catalog.docs_edit","label":"维护资源资料及版本引用","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["catalog.docs"]}
   ]
 }

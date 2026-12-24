@@ -8,7 +8,8 @@ import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import NextStep from '../../patterns/NextStep'
 import Sensitive from '../../patterns/Sensitive'
-import { actions, download, encodeTable, exportRows, header, limit, writable } from './table'
+import { actions, download, exportRows, header, limit, writable } from './table'
+import { encodeFile } from '../../patterns/file'
 import { has, options } from './labels'
 import s from '../../patterns/Fields.module.css'
 
@@ -78,7 +79,7 @@ export default function NodeImport({ account, client, types, matches, refresh, c
       if ((file?.size ?? pasted.length) > limit) { explain('文件或表格不能超过 512 KiB。'); return }
       const data = file ? new Uint8Array(await file.arrayBuffer()) : new TextEncoder().encode(pasted)
       if (!data.length || data.length > limit) { explain('清单不能为空或超过 512 KiB。'); return }
-      const table = { source: source.trim(), format, content: encodeTable(data) }
+      const table = { source: source.trim(), format, content: encodeFile(data) }
       show({ table, rows: await client.call('nodeTablePreview', table) })
     })
   }

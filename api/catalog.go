@@ -31,8 +31,9 @@ type CatalogViewRef struct {
 	Revision int64  `json:"revision"`
 }
 type CatalogPage struct {
-	Items    []Resource       `json:"items"`
-	Total    int              `json:"total"`
-	Schema   *CatalogSchema   `json:"schema,omitempty"`
-	Profiles []CatalogProfile `json:"profiles,omitempty"`
+	Items           []Resource       `json:"items"`
+	Total           int              `json:"total"`
+	Schema          *CatalogSchema   `json:"schema,omitempty"`
+	Profiles        []CatalogProfile `json:"profiles,omitempty"`
+	DocumentTargets []string         `json:"documentTargets,omitempty"`
 }
