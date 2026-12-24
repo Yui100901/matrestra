@@ -1,0 +1,21 @@
+{
+  "id": "ssh",
+  "requires": [
+    "nodes",
+    "vault"
+  ],
+  "provides": [
+    "ssh_connections"
+  ],
+  "tables": [
+    "ssh_bindings",
+    "ssh_verifications"
+  ],
+  "permissions": [
+    {"id":"ssh.read","label":"查看 SSH 接入","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"ssh.manage","label":"配置 SSH 接入","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["ssh.read"]},
+    {"id":"ssh.observe","label":"观测主机指纹","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":["ssh.read"]},
+    {"id":"ssh.trust","label":"核验主机身份","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["ssh.read"]},
+    {"id":"ssh.probe","label":"只读 SSH 连通测试","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":["ssh.read"]}
+  ]
+}
