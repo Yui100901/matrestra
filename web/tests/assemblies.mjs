@@ -33,7 +33,7 @@ const markers = {
   engine: ['执行图画布','追加模板'],
   services: ['登记服务','服务探测策略'],
   ssh: ['核验主机指纹','只读连通测试'],
-  projects: ['项目工作台','新增环境'],
+  projects: ['项目工作台','新增环境','在本层覆盖'],
   catalog: ['/api/v1/catalog/search'], nodes: ['/api/v1/nodes/detail'],
   identity: ['/api/v1/devices/review'], vault: ['/api/v1/vault', '我的引用', '新建凭据'],
   products: ['/api/v1/products/detail', '设置最低版本'],
@@ -44,6 +44,8 @@ for (const [folder, name] of builds) {
   const installed = new Set(JSON.parse(readFileSync('assemblies/' + name + '.json')).map(m => m.id))
   const chunks = checkedAssets(folder).filter(f => f.endsWith('.js'))
     .map(file => readFileSync(folder + '/assets/' + file, 'utf8'))
+  assert.equal(chunks.some(code => code.includes('查看或切换配置')), installed.has('projects') && installed.has('engine'),
+    folder + ' project setting picker')
   for (const path of paths) {
     const owner = optional.get(path.split('/')[3])
     const shipped = chunks.some(code => ['"', "'", '`'].some(q => code.includes(q + path + q)))

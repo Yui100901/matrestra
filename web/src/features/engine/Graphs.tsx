@@ -236,7 +236,7 @@ function Editor({ context, initialRecord, catalog, create, close }: Props) {
           <div className={c.workspace}>
             <label className={s.field}>节点导航<Select aria-label="节点导航" value={n?.id} placeholder="选择节点查看属性"
               options={draft.nodes.map(v => ({ label: title(v, catalog) + ' · ' + v.id, value: v.id }))} onChange={choose} /></label>
-            {n ? <Inspector key={n.id} draft={draft} node={n} catalog={catalog} edit={edit} choose={choose} readOnly={!canEdit || busy} /> :
+            {n ? <Inspector key={n.id} context={context} draft={draft} node={n} catalog={catalog} edit={edit} choose={choose} readOnly={!canEdit || busy} /> :
               <div className={s.note}>选择节点后可查看端口、参数和连线。新入口默认为暂停。</div>}
           </div>
         </div>
