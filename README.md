@@ -14,6 +14,7 @@ Matrestra 是单机 Go 与 SQLite 服务，配套按模块裁剪的管理端。�
 - [P1 验收结果和未测范围](docs/p1-verification.md)
 - [P2 验收结果和未测范围](docs/p2-verification.md)
 - [P3 验收结果和未测范围](docs/p3-verification.md)
+- [P4 文件交付验收、审计索引和未测范围](docs/p4-verification.md)
 - [来源核查与迁移去向](docs/sources/README.md)
 - [工程决定与新旧差异](docs/decisions.md)
 - [合成样例与分阶段验收](docs/acceptance.md)
