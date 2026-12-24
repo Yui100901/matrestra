@@ -16,8 +16,8 @@ type ImageInfo struct {
 	ID, OS, Architecture, Variant string
 	RepoTags, RepoDigests         []string
 	Config                        struct {
-		Volumes     map[string]struct{}
-		Healthcheck *struct{ Test []string }
+		domain.Runtime
+		Volumes map[string]struct{}
 	}
 }
 
@@ -91,7 +91,7 @@ func (c *Client) Import(ctx context.Context, img domain.Image, p domain.Pin) err
 	if _, err = progress(b); err != nil {
 		return err
 	}
-	_, err = c.InspectImage(ctx, p.ID)
+	_, err = c.LocalID(ctx, p)
 	return err
 }
 
@@ -124,4 +124,20 @@ func (c *Client) Build(ctx context.Context, artifact []byte, sha, platform strin
 		return "", err
 	}
 	return id, nil
+}
+
+// LocalID only accepts the two cryptographically bound identities from a
+// verified image. Containerd uses the manifest, classic storage the config.
+func (c *Client) LocalID(ctx context.Context, p domain.Pin) (string, error) {
+	if !domain.Digest(p.ID) || !domain.Digest(p.Manifest) || p.Platform != c.host.Platform {
+		return "", domain.ErrImage
+	}
+	for _, id := range []string{p.ID, p.Manifest} {
+		if _, err := c.InspectImage(ctx, id); err == nil {
+			return id, nil
+		} else if err != ErrMissing {
+			return "", err
+		}
+	}
+	return "", ErrMissing
 }

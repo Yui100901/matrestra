@@ -1,0 +1,66 @@
+name: Container transfer
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'internal/modules/containers/**'
+      - 'internal/host/*containers*'
+      - '.github/workflows/containers.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  MATRESTRA_TEST_DOCKER: isolated
+
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    outputs:
+      digest: ${{ steps.capture.outputs.digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - name: Test a private registry and capture a synthetic application
+        id: capture
+        run: |
+          set -euo pipefail
+          export MATRESTRA_TEST_EXPORT="$RUNNER_TEMP/transfer"
+          mkdir -m 700 "$MATRESTRA_TEST_EXPORT"
+          go test -count=1 -race -v -run '^Test(Capture|Private)$' ./internal/modules/containers/acceptance
+          digest=$(cat "$MATRESTRA_TEST_EXPORT/digest")
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: synthetic-application
+          path: ${{ runner.temp }}/transfer/fixture.json
+          retention-days: 1
+          if-no-files-found: error
+
+  restore:
+    needs: capture
+    # Jobs cloned from the same runner image can share a Docker engine ID.
+    # Use a different OS image and still require distinct engine identities.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: synthetic-application
+          path: ${{ runner.temp }}/transfer
+      - name: Verify a different engine, empty target and read-only recovery
+        env:
+          MATRESTRA_TEST_IMPORT: ${{ runner.temp }}/transfer
+          MATRESTRA_TEST_DIGEST: ${{ needs.capture.outputs.digest }}
+        run: go test -count=1 -race -v -run '^TestRestore$' ./internal/modules/containers/acceptance

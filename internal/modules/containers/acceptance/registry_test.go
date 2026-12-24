@@ -122,7 +122,11 @@ func TestPrivate(t *testing.T) {
 			if err = c.Import(ctx, got, pin); err != nil {
 				t.Fatal("import", err)
 			}
-			docker(t, "image", "rm", pin.ID)
+			id, err := c.LocalID(ctx, pin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			docker(t, "image", "rm", id)
 		})
 	}
 }
