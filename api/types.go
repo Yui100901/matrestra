@@ -86,6 +86,7 @@ var Endpoints = []Endpoint{
 	{"repoLock", "POST", "/api/v1/delivery/repositories/lock", RepoLock{}, RepoRef{}},
 
 	{"opsList", "GET", "/api/v1/ops", OpsPage{}, nil},
+	{"opsWeek", "POST", "/api/v1/ops/week", ScheduleWeek{}, WeekQuery{}},
 	{"opsPreview", "POST", "/api/v1/ops/preview", OpsPreview{}, OpsChange{}},
 	{"opsReview", "POST", "/api/v1/ops/review", Ticket{}, OpsReview{}},
 	{"opsApply", "POST", "/api/v1/ops/apply", OpsReceipt{}, OpsApply{}},
@@ -102,12 +103,14 @@ var Endpoints = []Endpoint{
 	{"logClose", "POST", "/api/v1/logs/close", Done{}, LogCursor{}},
 
 	{"graphRules", "POST", "/api/v1/engine/rules", GraphRules{}, GraphRef{}},
+	{"graphWeek", "POST", "/api/v1/engine/week", ScheduleWeek{}, WeekQuery{}},
 	{"graphTrial", "POST", "/api/v1/engine/rules/trial", RuleTrial{}, RuleSpec{}},
 	{"graphRuleReview", "POST", "/api/v1/engine/rules/review", Ticket{}, RuleReview{}},
 	{"graphRuleApply", "POST", "/api/v1/engine/rules/apply", GraphRule{}, RuleApply{}},
 	{"graphInvoke", "POST", "/api/v1/engine/invoke", RuleOutcome{}, RuleInvoke{}},
 
 	{"serviceList", "GET", "/api/v1/services", ServicesPage{}, nil},
+	{"serviceWeek", "POST", "/api/v1/services/week", ScheduleWeek{}, WeekQuery{}},
 	{"serviceDetail", "POST", "/api/v1/services/detail", ServiceDetail{}, ServiceRef{}},
 	{"serviceReview", "POST", "/api/v1/services/review", Ticket{}, ServiceReview{}},
 	{"serviceApply", "POST", "/api/v1/services/apply", ServicePolicy{}, ServiceApply{}},

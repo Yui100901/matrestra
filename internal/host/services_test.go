@@ -60,6 +60,15 @@ func TestServiceMonitoringLifecycle(t *testing.T) {
 	}
 	save()
 	ref := func() api.ServiceRef { return api.ServiceRef{ID: policy.ID, Revision: policy.Revision} }
+	q := api.WeekQuery{Day: h.now.UTC().Format(time.DateOnly), Zone: "UTC"}
+	week, err := s.Week(reader, q)
+	if err != nil || len(week.Items) != 1 || len(week.Items[0].Targets) != 1 || week.Items[0].Targets[0] != policy.ID ||
+		week.Items[0].Starts[0] != policy.WindowStart || week.Items[0].End != policy.WindowEnd || hits.Load() != 0 {
+		t.Fatal("quiet window", week, err)
+	}
+	if other, err := s.Week(h.admin, q); !errors.Is(err, access.ErrDenied) || len(other.Items) != 0 {
+		t.Fatal("window leaked", err)
+	}
 	if _, err := s.Probe(reader, ref()); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("reader probed", err)
 	}
