@@ -78,10 +78,14 @@ function certificate(root) {
   return readFileSync(join(root, 'server.pem'))
 }
 
-export async function withHost(build, test, init = () => undefined, tags = '', { devices = false, monitorLoopback = false, gitSources } = {}) {
+export async function withHost(build, test, init = () => undefined, tags = '', { devices = false, monitorLoopback = false, gitSources, agent } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'matrestra-web-'))
   const bin = process.env.MATRESTRA_BIN ? resolve(process.env.MATRESTRA_BIN) : join(root, process.platform === 'win32' ? 'matrestra.exe' : 'matrestra')
   const env = { PATH: '', HOME: root, TMPDIR: root }
+  if (agent) {
+    env.MATRESTRA_AGENT_NODE = agent.node
+    env.MATRESTRA_AGENT_PATH = join(root, 'worker.mjs')
+  }
   if (gitSources) {
     env.PATH = process.env.PATH
     env.MATRESTRA_GIT_SOURCES = JSON.stringify(gitSources)

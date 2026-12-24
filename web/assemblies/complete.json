@@ -65,6 +65,24 @@
     }
   },
   {
+    "id": "vault",
+    "migrations": [
+      "001_credentials.sql"
+    ],
+    "page": {
+      "title": "凭据管理",
+      "path": "/console/vault"
+    }
+  },
+  {
+    "id": "ai",
+    "migrations": [],
+    "page": {
+      "title": "AI 助手",
+      "path": "/console/ai"
+    }
+  },
+  {
     "id": "projects",
     "migrations": [
       "001_projects.sql"
@@ -85,16 +103,6 @@
     "page": {
       "title": "执行图",
       "path": "/console/engine"
-    }
-  },
-  {
-    "id": "vault",
-    "migrations": [
-      "001_credentials.sql"
-    ],
-    "page": {
-      "title": "凭据管理",
-      "path": "/console/vault"
     }
   },
   {

@@ -16,11 +16,12 @@
 | logs | `-tags logs` | services 加共享日志，不含 SSH 采集器 |
 | ops | `-tags ops` | ssh 与 logs 的全部模块，加分批运维 |
 | delivery | `-tags delivery` | ssh 加 projects、engine、delivery |
-| complete | `-tags complete` | 包含 license、ops 和 delivery 的全部模块 |
+| ai | `-tags ai` | 基础包、vault、engine 与[选装 AI 助手](assistant.md) |
+| complete | `-tags complete` | 包含 license、ops、delivery 和 ai 的全部模块 |
 | notes | `-tags lab_notes` | 基础包和 notes |
 | full | `-tags lab_full` | 基础包、notes 和依赖它的 reports |
 
-P1 的 notes 和 full 用于合成样例。complete 随交付阶段扩展，表中为 P4 组合，最终组合在 #47 独立复验。编译时只选一个标记。换包重启才能增加未编译模块，首次安装只为已编入的模块迁移。停用不卸载，不删除业务数据，不接受借换小包清表。
+P1 的 notes 和 full 用于合成样例。complete 随交付阶段扩展，最终组合在 #47 独立复验。编译时只选一个标记。换包重启才能增加未编译模块，首次安装只为已编入的模块迁移。停用不卸载，不删除业务数据，不接受借换小包清表。
 
 在 Linux 上运行 `python3 -B tools/packages.py`，检查上表各实际二进制的 SHA-256、Go 依赖、页面描述字节、命令行清单、全新 SQLite 表和迁移台账。每个程序在独立临时目录启动，子进程使用空 PATH。基础包检查样例路由缺失，两个合成样包各自只启用 notes，创建管理员与普通成员，改密后复制角色并分配不同目标。对比可见对象、部署范围、实际作业效果和停用后的拒绝。样例只写本地测试库，结束后关闭服务并回收目录。
 
