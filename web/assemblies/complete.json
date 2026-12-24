@@ -92,7 +92,8 @@
       "002_hooks.sql",
       "003_builds.sql",
       "004_artifacts.sql",
-      "005_deployments.sql"
+      "005_deployments.sql",
+      "006_releases.sql"
     ],
     "page": {
       "title": "项目交付",

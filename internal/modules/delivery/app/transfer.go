@@ -42,7 +42,14 @@ func (s *Service) routeGuard(ctx context.Context, tx *sql.Tx, d deployment, t *c
 			return original{}, err
 		}
 	}
-	if d.ReleaseID != "" || d.Target.Stage != "test" || s.Bus.Now().UnixMilli() >= d.ExpiresAt {
+	if d.ReleaseID != "" {
+		if t != nil {
+			return original{}, access.ErrDenied
+		}
+		if err := s.guardRelease(ctx, tx, d); err != nil {
+			return original{}, err
+		}
+	} else if d.Target.Stage != "test" || d.Permission != "delivery.deploy" || s.Bus.Now().UnixMilli() >= d.ExpiresAt {
 		return original{}, access.ErrDenied
 	}
 	if err := baseline(ctx, tx, d); err != nil {

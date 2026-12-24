@@ -131,7 +131,7 @@ func (s *Service) retained(ctx context.Context, tx *sql.Tx, space string, v api.
 		return true, nil
 	}
 	var held bool
-	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM delivery_holds WHERE space_id=? AND artifact_id=?) OR EXISTS(SELECT 1 FROM delivery_plans WHERE space_id=? AND artifact_id=? AND expires_at>?)", space, v.ID, space, v.ID, s.Bus.Now().UnixMilli()).Scan(&held); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM delivery_holds WHERE space_id=? AND artifact_id=?) OR EXISTS(SELECT 1 FROM delivery_plans WHERE space_id=? AND artifact_id=? AND expires_at>?) OR EXISTS(SELECT 1 FROM delivery_releases WHERE space_id=? AND artifact_id=? AND state='preview' AND expires_at>?)", space, v.ID, space, v.ID, s.Bus.Now().UnixMilli(), space, v.ID, s.Bus.Now().UnixMilli()).Scan(&held); err != nil {
 		return true, err
 	}
 	if held {
@@ -162,19 +162,8 @@ func (s *Service) Verify(ctx context.Context, in api.ArtifactRef) (api.ArtifactE
 		if err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, "SELECT id,at,actor,action,valid FROM delivery_checks WHERE space_id=? AND artifact_id=? ORDER BY at DESC,rowid DESC LIMIT 20", a.Space, v.Meta.ID)
+		out.Checks, err = artifactChecks(ctx, tx, a.Space, v.Meta.ID)
 		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var item api.ArtifactCheck
-			if err := rows.Scan(&item.ID, &item.At, &item.Actor, &item.Action, &item.Valid); err != nil {
-				return err
-			}
-			out.Checks = append(out.Checks, item)
-		}
-		if err := rows.Err(); err != nil {
 			return err
 		}
 		return s.Audit(ctx, tx, a, "delivery.verify", in.ID)
@@ -221,4 +210,24 @@ func (s *Service) Prune(ctx context.Context, in api.ArtifactApply) error {
 		}
 		return s.Audit(ctx, tx, a, "delivery.prune", v.ID)
 	})
+}
+
+func artifactChecks(ctx context.Context, tx *sql.Tx, space, id string) ([]api.ArtifactCheck, error) {
+	items := []api.ArtifactCheck{}
+	rows, err := tx.QueryContext(ctx, "SELECT id,at,actor,action,valid FROM delivery_checks WHERE space_id=? AND artifact_id=? ORDER BY at DESC,rowid DESC LIMIT 20", space, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var item api.ArtifactCheck
+		if err := rows.Scan(&item.ID, &item.At, &item.Actor, &item.Action, &item.Valid); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

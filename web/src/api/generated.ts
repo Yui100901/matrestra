@@ -41,6 +41,12 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface DeployInput {
+  projectId: string;
+  targetId: string;
+  revision: number;
+  artifactId: string;
+}
 export interface ProjectUse {
   projectId: string;
   environment: string;
@@ -65,45 +71,6 @@ export interface DeployTarget {
   policyRevision: number;
   credentialVersion: number;
   probe: boolean;
-}
-export interface TargetPage {
-  targets: Array<DeployTarget>;
-  canConfigure: boolean;
-  canDeploy: boolean;
-  canReconcile: boolean;
-}
-export interface ProjectRef {
-  id: string;
-}
-export interface Ticket {
-  token: string;
-  expiresAt: number;
-}
-export interface DeployConfig {
-  id: string;
-  revision: number;
-  projectId: string;
-  name: string;
-  machine: ProjectUse;
-  service: string;
-}
-export interface Proof {
-  code?: string;
-  password: string;
-}
-export interface TargetReview {
-  config: DeployConfig;
-  proof: Proof;
-}
-export interface TargetApply {
-  config: DeployConfig;
-  token: string;
-}
-export interface DeployInput {
-  projectId: string;
-  targetId: string;
-  revision: number;
-  artifactId: string;
 }
 export interface BuildProduct {
   name: string;
@@ -146,24 +113,6 @@ export interface DeployBaseline {
   digest: string;
   executable: boolean;
 }
-export interface DeployPlan {
-  id: string;
-  input: DeployInput;
-  target: DeployTarget;
-  artifact: Artifact;
-  before: DeployBaseline;
-  member: string;
-  createdAt: number;
-  expiresAt: number;
-}
-export interface DeployRef {
-  projectId: string;
-  id: string;
-}
-export interface DeployReview {
-  ref: DeployRef;
-  proof: Proof;
-}
 export interface Deployment {
   id: string;
   input: DeployInput;
@@ -182,6 +131,166 @@ export interface Deployment {
   after: DeployBaseline;
   healthy: boolean;
   finishedAt: number;
+}
+export interface ReleaseEvent {
+  id: string;
+  action: string;
+  at: number;
+  actor: string;
+  detail: string;
+}
+export interface ArtifactCheck {
+  id: string;
+  at: number;
+  actor: string;
+  action: string;
+  valid: boolean;
+}
+export interface ReleaseDetail {
+  id: string;
+  projectId: string;
+  revision: number;
+  artifactId: string;
+  state: string;
+  reason: string;
+  risk: string;
+  dataChange: boolean;
+  restoreId: string;
+  applicant: string;
+  approver: string;
+  executor: string;
+  decision: string;
+  comment: string;
+  jobId: string;
+  createdAt: number;
+  expiresAt: number;
+  requestedAt: number;
+  decidedAt: number;
+  startedAt: number;
+  finishedAt: number;
+  targets: Array<Deployment>;
+  events: Array<ReleaseEvent>;
+  checks: Array<ArtifactCheck>;
+  actions: Array<string>;
+}
+export interface ReleaseTarget {
+  id: string;
+  revision: number;
+}
+export interface ReleaseInput {
+  projectId: string;
+  artifactId: string;
+  targets: Array<ReleaseTarget>;
+  reason: string;
+  risk: string;
+  dataChange: boolean;
+  restoreId: string;
+}
+export interface Ticket {
+  token: string;
+  expiresAt: number;
+}
+export interface ReleaseCommand {
+  id: string;
+  projectId: string;
+  revision: number;
+  action: string;
+  comment: string;
+}
+export interface Proof {
+  code?: string;
+  password: string;
+}
+export interface ReleaseReview {
+  change: ReleaseCommand;
+  proof: Proof;
+}
+export interface ProductionRelease {
+  id: string;
+  projectId: string;
+  revision: number;
+  artifactId: string;
+  state: string;
+  reason: string;
+  risk: string;
+  dataChange: boolean;
+  restoreId: string;
+  applicant: string;
+  approver: string;
+  executor: string;
+  decision: string;
+  comment: string;
+  jobId: string;
+  createdAt: number;
+  expiresAt: number;
+  requestedAt: number;
+  decidedAt: number;
+  startedAt: number;
+  finishedAt: number;
+}
+export interface ReleaseApply {
+  change: ReleaseCommand;
+  token: string;
+}
+export interface ReleaseRef {
+  id: string;
+  projectId: string;
+  revision: number;
+}
+export interface ReleasePage {
+  items: Array<ProductionRelease>;
+  canRequest: boolean;
+  canRollback: boolean;
+  canDecide: boolean;
+  canExecute: boolean;
+  more: boolean;
+}
+export interface ReleaseQuery {
+  projectId: string;
+  offset: number;
+}
+export interface TargetPage {
+  targets: Array<DeployTarget>;
+  canConfigure: boolean;
+  canDeploy: boolean;
+  canReconcile: boolean;
+}
+export interface ProjectRef {
+  id: string;
+}
+export interface DeployConfig {
+  id: string;
+  revision: number;
+  projectId: string;
+  name: string;
+  machine: ProjectUse;
+  service: string;
+}
+export interface TargetReview {
+  config: DeployConfig;
+  proof: Proof;
+}
+export interface TargetApply {
+  config: DeployConfig;
+  token: string;
+}
+export interface DeployPlan {
+  id: string;
+  input: DeployInput;
+  target: DeployTarget;
+  artifact: Artifact;
+  before: DeployBaseline;
+  member: string;
+  createdAt: number;
+  expiresAt: number;
+}
+export interface DeployRef {
+  projectId: string;
+  id: string;
+}
+export interface DeployReview {
+  ref: DeployRef;
+  proof: Proof;
 }
 export interface DeployApply {
   ref: DeployRef;
@@ -203,13 +312,6 @@ export interface ArtifactPage {
 export interface ArtifactQuery {
   projectId: string;
   offset: number;
-}
-export interface ArtifactCheck {
-  id: string;
-  at: number;
-  actor: string;
-  action: string;
-  valid: boolean;
 }
 export interface ArtifactEntry {
   valid: boolean;
@@ -1828,6 +1930,11 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  releasePreview: ReleaseInput;
+  releaseReview: ReleaseReview;
+  releaseApply: ReleaseApply;
+  releaseDetail: ReleaseRef;
+  releaseList: ReleaseQuery;
   deployTargets: ProjectRef;
   targetReview: TargetReview;
   targetApply: TargetApply;
@@ -1990,6 +2097,11 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  releasePreview: ReleaseDetail;
+  releaseReview: Ticket;
+  releaseApply: ProductionRelease;
+  releaseDetail: ReleaseDetail;
+  releaseList: ReleasePage;
   deployTargets: TargetPage;
   targetReview: Ticket;
   targetApply: DeployTarget;
@@ -2152,6 +2264,11 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  releasePreview: { method: "POST", path: "/api/v1/delivery/releases/preview" }, // ReleaseDetail
+  releaseReview: { method: "POST", path: "/api/v1/delivery/releases/review" }, // Ticket
+  releaseApply: { method: "POST", path: "/api/v1/delivery/releases/apply" }, // ProductionRelease
+  releaseDetail: { method: "POST", path: "/api/v1/delivery/releases/detail" }, // ReleaseDetail
+  releaseList: { method: "POST", path: "/api/v1/delivery/releases" }, // ReleasePage
   deployTargets: { method: "POST", path: "/api/v1/delivery/targets" }, // TargetPage
   targetReview: { method: "POST", path: "/api/v1/delivery/targets/review" }, // Ticket
   targetApply: { method: "POST", path: "/api/v1/delivery/targets/apply" }, // DeployTarget

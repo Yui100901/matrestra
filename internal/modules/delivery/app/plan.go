@@ -47,7 +47,9 @@ func (s *Service) resolvePlan(ctx context.Context, tx *sql.Tx, a access.Subject,
 	if dst.Target.ProjectID != in.ProjectID || dst.Target.Revision != in.Revision {
 		return d, v, access.ErrConflict
 	}
-	if point != "delivery.deploy" || dst.Policy.Stage != "test" {
+	test := point == "delivery.deploy" && dst.Policy.Stage == "test"
+	production := point == "delivery.request" && dst.Policy.Stage == "production" && dst.Policy.Probe != ""
+	if !test && !production {
 		return d, v, access.ErrDenied
 	}
 	live, t, err := s.destination(ctx, tx, a, dst.Target.DeployConfig)
