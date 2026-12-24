@@ -50,58 +50,37 @@ export interface AssistantTool {
   recovery: string;
   version: number;
 }
-export interface AssistantPolicy {
-  tool: string;
-  memberId: string;
-  memberRevision: number;
+export interface GraphSummary {
+  id: string;
+  name: string;
+  revision: number;
+  latest: number;
+}
+export interface AssistantReceipt {
+  operationId: string;
+  state: string;
   graphId: string;
   revision: number;
-  enabled: boolean;
+  at: number;
 }
-export interface Recipient {
+export interface AssistantProposal {
   id: string;
-  displayName: string;
+  turnId: string;
+  tool: AssistantTool;
+  target: GraphSummary;
+  question: string;
+  memberId: string;
+  approvedBy: string;
   revision: number;
-}
-export interface AssistantTools {
-  installed: Array<AssistantTool>;
-  policies: Array<AssistantPolicy>;
-  members: Array<Recipient>;
-}
-export interface Ticket {
-  token: string;
+  policyRevision: number;
+  createdAt: number;
   expiresAt: number;
-}
-export interface Proof {
-  code?: string;
-  password: string;
-}
-export interface AssistantPolicyReview {
-  policy: AssistantPolicy;
-  targetRevision: number;
-  proof: Proof;
-}
-export interface AssistantPolicyApply {
-  policy: AssistantPolicy;
-  targetRevision: number;
-  token: string;
-}
-export interface AssistantSource {
-  kind: string;
-  id: string;
-}
-export interface AssistantCitation {
-  source: AssistantSource;
-  number: number;
   state: string;
-  summary: string;
+  actions: Array<string>;
+  receipt: AssistantReceipt;
 }
-export interface AssistantContext {
-  revision: string;
-  citations: Array<AssistantCitation>;
-}
-export interface AssistantSources {
-  sources: Array<AssistantSource>;
+export interface AssistantProposals {
+  items: Array<AssistantProposal>;
 }
 export interface AssistantPlan {
   method: string;
@@ -174,6 +153,83 @@ export interface AssistantDraft {
   issues: Array<GraphIssue>;
   digest: string;
   valid: boolean;
+}
+export interface AssistantProposalDetail {
+  proposal: AssistantProposal;
+  report: AssistantDraft;
+}
+export interface AssistantOperation {
+  id: string;
+}
+export interface AssistantNominate {
+  tool: string;
+  turnId: string;
+}
+export interface Ticket {
+  token: string;
+  expiresAt: number;
+}
+export interface AssistantDecision {
+  id: string;
+  action: string;
+  revision: number;
+}
+export interface Proof {
+  code?: string;
+  password: string;
+}
+export interface AssistantDecisionReview {
+  decision: AssistantDecision;
+  proof: Proof;
+}
+export interface AssistantDecisionApply {
+  decision: AssistantDecision;
+  token: string;
+}
+export interface AssistantPolicy {
+  tool: string;
+  memberId: string;
+  memberRevision: number;
+  graphId: string;
+  revision: number;
+  enabled: boolean;
+}
+export interface Recipient {
+  id: string;
+  displayName: string;
+  revision: number;
+}
+export interface AssistantTools {
+  installed: Array<AssistantTool>;
+  policies: Array<AssistantPolicy>;
+  members: Array<Recipient>;
+}
+export interface AssistantPolicyReview {
+  policy: AssistantPolicy;
+  targetRevision: number;
+  proof: Proof;
+}
+export interface AssistantPolicyApply {
+  policy: AssistantPolicy;
+  targetRevision: number;
+  token: string;
+}
+export interface AssistantSource {
+  kind: string;
+  id: string;
+}
+export interface AssistantCitation {
+  source: AssistantSource;
+  number: number;
+  state: string;
+  summary: string;
+}
+export interface AssistantContext {
+  revision: string;
+  citations: Array<AssistantCitation>;
+}
+export interface AssistantSources {
+  sources: Array<AssistantSource>;
 }
 export interface AssistantAttempt {
   id: string;
@@ -1349,12 +1405,6 @@ export interface StepSpec {
   timeout: number;
   recovery: string;
 }
-export interface GraphSummary {
-  id: string;
-  name: string;
-  revision: number;
-  latest: number;
-}
 export interface ReplacedDraft {
   operationId: string;
   revision: number;
@@ -2411,6 +2461,11 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  assistantProposals: undefined;
+  assistantProposal: AssistantOperation;
+  assistantNominate: AssistantNominate;
+  assistantDecisionReview: AssistantDecisionReview;
+  assistantDecisionApply: AssistantDecisionApply;
   assistantTools: undefined;
   assistantPolicyReview: AssistantPolicyReview;
   assistantPolicyApply: AssistantPolicyApply;
@@ -2612,6 +2667,11 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  assistantProposals: AssistantProposals;
+  assistantProposal: AssistantProposalDetail;
+  assistantNominate: AssistantProposal;
+  assistantDecisionReview: Ticket;
+  assistantDecisionApply: AssistantProposal;
   assistantTools: AssistantTools;
   assistantPolicyReview: Ticket;
   assistantPolicyApply: AssistantPolicy;
@@ -2813,6 +2873,11 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  assistantProposals: { method: "GET", path: "/api/v1/ai/proposals" }, // AssistantProposals
+  assistantProposal: { method: "POST", path: "/api/v1/ai/proposals/detail" }, // AssistantProposalDetail
+  assistantNominate: { method: "POST", path: "/api/v1/ai/proposals/submit" }, // AssistantProposal
+  assistantDecisionReview: { method: "POST", path: "/api/v1/ai/proposals/review" }, // Ticket
+  assistantDecisionApply: { method: "POST", path: "/api/v1/ai/proposals/apply" }, // AssistantProposal
   assistantTools: { method: "GET", path: "/api/v1/ai/tools" }, // AssistantTools
   assistantPolicyReview: { method: "POST", path: "/api/v1/ai/tools/review" }, // Ticket
   assistantPolicyApply: { method: "POST", path: "/api/v1/ai/tools/apply" }, // AssistantPolicy
