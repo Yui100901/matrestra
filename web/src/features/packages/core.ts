@@ -13,6 +13,7 @@ export type Entry = {
   nodeTarget?: string[]
   id: string
   label: string
+  keywords?: string[]
   icon: ReactNode
   permission: string | string[]
   Page: ComponentType<Context>

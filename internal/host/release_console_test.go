@@ -28,7 +28,7 @@ func TestReleaseConsole(t *testing.T) {
 	defer cancel()
 	h := newApproval(t)
 	r := router(func() bool { return true })
-	mountIdentity(ctx, r, h.s, h.Manager)
+	mountIdentity(ctx, r, h.s, h.Manager, nil)
 	api := r.With(iamhttp.Protect(h.s))
 	projectshttp.Mount(api, h.service)
 	deliveryhttp.Mount(api, h.svc)

@@ -18,6 +18,7 @@ type startup struct {
 	worker *work.Worker
 	public chi.Router
 	ports  *featurePorts
+	checks moduleChecks
 }
 
 // All management groups use the same origin, space and session checks.

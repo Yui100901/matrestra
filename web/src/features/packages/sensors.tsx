@@ -5,10 +5,12 @@ import type { Entry } from './core'
 
 export const telemetry: Entry[] = [
   { id: 'telemetry', nodeTarget: ['telemetry.read', 'telemetry.events', 'notices.read'], label: '设备观测', icon: <DashboardOutlined />,
+    keywords: ['遥测', '读数', '属性上报', '采样历史', '多设备对比'],
     permission: ['telemetry.read', 'telemetry.events', 'notices.read'], Page: lazy(() => import('../telemetry/Telemetry')) },
 ]
 export const actions: Entry[] = [
   { id: 'actions', nodeTarget: ['actions.read'], label: '设备动作', icon: <ControlOutlined />, permission: 'actions.read',
+    keywords: ['单控', '单台控制', '单台设备动作', '下发指令', '动作回执'],
     Page: lazy(() => import('../actions/Actions')) },
 ]
 export const features: Entry[] = [...connected, ...telemetry, ...actions]
