@@ -70,6 +70,7 @@ func allowed(g api.ClientScope, op api.OperationRef) (api.ClientOperation, error
 func (s *Service) Submit(ctx context.Context, bearer string, ref api.OperationRef, key string, body []byte) (control.Accepted, error) {
 	var out control.Accepted
 	err := s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		ctx = s.Scenes.AppPreflight(ctx, tx, ref)
 		v, err := s.Access(ctx, tx, bearer)
 		if err != nil {
 			return err

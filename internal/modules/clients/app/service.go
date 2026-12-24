@@ -17,6 +17,7 @@ import (
 )
 
 type Scenes interface {
+	AppPreflight(context.Context, *sql.Tx, api.OperationRef) context.Context
 	Exposure(context.Context, *sql.Tx, access.Subject, contract.Selection) (contract.Exposure, error)
 	InvokeApp(context.Context, *sql.Tx, contract.Client, api.SceneInvoke) (api.SceneInvocation, bool, error)
 	AppResult(context.Context, *sql.Tx, contract.Client, string) (api.SceneInvocation, error)
