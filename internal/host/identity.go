@@ -36,7 +36,7 @@ func SetupCode(ctx context.Context, c config.Config, out io.Writer) error {
 	return nil
 }
 
-func mountIdentity(ctx context.Context, r chi.Router, s *app.Service, m *lifecycle.Manager) {
+func mountIdentity(ctx context.Context, r chi.Router, s *app.Service, m *lifecycle.Manager, checks moduleChecks) {
 	r.Group(func(r chi.Router) {
 		r.Use(iamhttp.Protect(s))
 		iamhttp.Mount(ctx, r, s)
@@ -50,7 +50,7 @@ func mountIdentity(ctx context.Context, r chi.Router, s *app.Service, m *lifecyc
 					}
 				})
 			})
-			mountModules(r, m)
+			mountModules(r, m, checks)
 		})
 	})
 }

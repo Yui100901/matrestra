@@ -26,7 +26,7 @@ func (h *roleLab) ref(t *testing.T, name string) api.ObjectRef {
 func (h *roleLab) server(t *testing.T) *client {
 	t.Helper()
 	r := router(func() bool { return true })
-	mountIdentity(t.Context(), r, h.s, h.Manager)
+	mountIdentity(t.Context(), r, h.s, h.Manager, nil)
 	c := &client{t: t, server: httptest.NewTLSServer(r)}
 	t.Cleanup(c.server.Close)
 	return c

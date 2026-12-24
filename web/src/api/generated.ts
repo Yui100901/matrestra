@@ -2952,6 +2952,10 @@ export interface VaultUse {
 export interface Health {
   status: string;
 }
+export interface ModuleCheck {
+  code: string;
+  ready: boolean;
+}
 export interface ModuleStatus {
   id: string;
   state: string;
@@ -2959,6 +2963,7 @@ export interface ModuleStatus {
   requires: Array<string>;
   ports: Array<string>;
   settings: Array<string>;
+  checks?: Array<ModuleCheck>;
 }
 export interface ModuleImpact {
   id: string;
@@ -2967,6 +2972,7 @@ export interface ModuleImpact {
   requires: Array<string>;
   ports: Array<string>;
   settings: Array<string>;
+  checks?: Array<ModuleCheck>;
   enable: boolean;
   blockedBy: Array<string>;
   outstanding: number;

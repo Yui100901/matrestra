@@ -1,12 +1,20 @@
 package api
 
+// ModuleCheck describes a local prerequisite only. Addresses, paths,
+// credentials and adapter errors are never part of the response.
+type ModuleCheck struct {
+	Code  string `json:"code"`
+	Ready bool   `json:"ready"`
+}
+
 type ModuleStatus struct {
-	ID       string   `json:"id"`
-	State    string   `json:"state"`
-	Revision int64    `json:"revision"`
-	Requires []string `json:"requires"`
-	Ports    []string `json:"ports"`
-	Settings []string `json:"settings"`
+	ID       string        `json:"id"`
+	State    string        `json:"state"`
+	Revision int64         `json:"revision"`
+	Requires []string      `json:"requires"`
+	Ports    []string      `json:"ports"`
+	Settings []string      `json:"settings"`
+	Checks   []ModuleCheck `json:"checks,omitempty"`
 }
 type ModuleImpact struct {
 	ModuleStatus

@@ -215,7 +215,7 @@ func TestHTTPInstallParity(t *testing.T) {
 	var previous []module.Entry
 	for _, h := range []*lab{minimal, full} {
 		r := router(func() bool { return true })
-		mountModules(r, h.Manager)
+		mountModules(r, h.Manager, nil)
 		send := func(method, path, body string, status int) string {
 			t.Helper()
 			req := httptest.NewRequest(method, "/api/v1/modules/"+path, strings.NewReader(body))

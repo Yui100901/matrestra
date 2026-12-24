@@ -26,7 +26,18 @@ func moduleReply(w http.ResponseWriter, data any, err error) {
 	}
 }
 
-func mountModules(r chi.Router, m *lifecycle.Manager) {
+// Filled at assembly time and never changed while serving requests. Only
+// installed module ids from an authorized list may dispatch a local check.
+type moduleChecks map[string]func() []api.ModuleCheck
+
+func (c moduleChecks) devices(listener, broker bool) {
+	for _, id := range []string{"https", "wss"} {
+		c[id] = func() []api.ModuleCheck { return []api.ModuleCheck{{Code: "device_listener", Ready: listener}} }
+	}
+	c["mqtt"] = func() []api.ModuleCheck { return []api.ModuleCheck{{Code: "broker_config", Ready: broker}} }
+}
+
+func mountModules(r chi.Router, m *lifecycle.Manager, checks moduleChecks) {
 	r.Route("/api/v1/modules", func(r chi.Router) {
 		r.Get("/entries", func(w http.ResponseWriter, r *http.Request) {
 			data, err := m.Entries(r.Context())
@@ -34,6 +45,13 @@ func mountModules(r chi.Router, m *lifecycle.Manager) {
 		})
 		r.Get("/", func(w http.ResponseWriter, r *http.Request) {
 			data, err := m.List(r.Context())
+			if err == nil {
+				for i, item := range data {
+					if check := checks[item.ID]; check != nil {
+						data[i].Checks = check()
+					}
+				}
+			}
 			moduleReply(w, data, err)
 		})
 		r.Post("/{id}/preview", func(w http.ResponseWriter, r *http.Request) {

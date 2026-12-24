@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/Yui100901/matrestra/api"
 	catalog "github.com/Yui100901/matrestra/internal/modules/catalog/app"
 	services "github.com/Yui100901/matrestra/internal/modules/services/app"
 	serviceshttp "github.com/Yui100901/matrestra/internal/modules/services/http"
@@ -23,6 +24,12 @@ func mountServices(ctx context.Context, r chi.Router, rt access.Runtime, init st
 	s := &services.Service{Runtime: rt, Direct: direct, Index: catalog.Index, Optional: map[string]services.Collector{}}
 	if err := attachCollectors(ctx, s, init); err != nil {
 		return err
+	}
+	if init.checks != nil {
+		custom := len(direct.Allowed) > 0
+		init.checks["services"] = func() []api.ModuleCheck {
+			return []api.ModuleCheck{{Code: "direct_http", Ready: true}, {Code: "extra_networks", Ready: custom}}
+		}
 	}
 	s.Register(init.worker)
 	serviceshttp.Mount(r, s)

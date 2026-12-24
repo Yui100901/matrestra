@@ -84,7 +84,7 @@ func TestHTTPAccountSecurity(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := router(func() bool { return true })
-	mountIdentity(ctx, r, s, manager)
+	mountIdentity(ctx, r, s, manager, nil)
 	server := httptest.NewTLSServer(r)
 	defer server.Close()
 	code, err := s.IssueCode(ctx)

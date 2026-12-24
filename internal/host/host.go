@@ -94,10 +94,11 @@ func Serve(ctx context.Context, c config.Config) error {
 	}
 	var stopping atomic.Bool
 	r := router(func() bool { return !stopping.Load() && db.Read().PingContext(ctx) == nil })
-	mountIdentity(ctx, r, accounts, manager)
+	checks := moduleChecks{}
+	mountIdentity(ctx, r, accounts, manager, checks)
 	w := worker(bus)
 	accounts.RegisterObjectJobs(w)
-	if err := mountFeatures(ctx, r, accounts, startup{master: master, worker: w}); err != nil {
+	if err := mountFeatures(ctx, r, accounts, startup{master: master, worker: w, checks: checks}); err != nil {
 		return err
 	}
 	if c.WebDir != "" {
@@ -129,6 +130,7 @@ func Serve(ctx context.Context, c config.Config) error {
 			return err
 		}
 	}
+	checks.devices(devicePort != nil, serveBroker != nil)
 	clear(master)
 	ln, err := net.Listen("tcp", c.Listen)
 	if err != nil {

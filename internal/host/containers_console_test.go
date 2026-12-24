@@ -28,7 +28,7 @@ func TestContainerConsole(t *testing.T) {
 	defer cancel()
 	h := newContainerLab(t, "production")
 	r := router(func() bool { return true })
-	mountIdentity(ctx, r, h.s, h.Manager)
+	mountIdentity(ctx, r, h.s, h.Manager, nil)
 	api := r.With(iamhttp.Protect(h.s))
 	projectshttp.Mount(api, h.projectLab.service)
 	containershttp.Mount(api, h.service)
