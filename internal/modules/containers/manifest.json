@@ -1,0 +1,13 @@
+{
+  "id": "containers",
+  "requires": ["projects", "engine", "ssh", "nodes", "vault", "delivery"],
+  "provides": ["container_delivery", "application_transfer"],
+  "tables": [],
+  "permissions": [
+    {"id":"containers.read","label":"查看项目容器与镜像清单","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"containers.image","label":"构建、传输和部署测试镜像","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["containers.read"]},
+    {"id":"containers.capture","label":"停止应用并备份命名卷","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["containers.read"]},
+    {"id":"containers.restore","label":"在隔离目标恢复应用","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["containers.read"]},
+    {"id":"containers.approve","label":"独立审批生产容器操作","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["containers.read"]}
+  ]
+}
