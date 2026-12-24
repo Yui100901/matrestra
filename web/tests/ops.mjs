@@ -17,6 +17,10 @@ try {
     const viewer = await member(admin, read, url, 'opsread', '文件查看员')
     await assign(admin, url, user.id, '分批变更', ['nodes.types', 'nodes.define', 'nodes.create', 'nodes.read', 'ops.read', 'ops.command', 'ops.file_write', 'ops.schedule'])
     await assign(admin, url, viewer.id, '只读文件', ['nodes.read', 'ops.read', 'ops.file_read'])
+    await page.goto(url + '/console/ops')
+    await text(page, '先在节点列表登记可管理的主机，再配置运维方案。').waitFor()
+    assert.equal(await button(page, '新建方案').count(), 0)
+    await noOverflow(page)
     const definition = await api(page, url, 'nodes/types/publish', {
       definition: { name: '计算资源', kind: 'server', schema: { properties: [], events: [], actions: [] } },
     })

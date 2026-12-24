@@ -29,6 +29,21 @@ export async function noOverflow(page) {
   assert.deepEqual(issues, [])
 }
 
+export async function newProjectFrom(page, url, from, label, name) {
+  await page.goto(url + '/console/' + from)
+  await page.getByRole('link', { name: '前往创建项目' }).click()
+  const form = await settledDialog(page)
+  await field(form, '项目名称').fill(name)
+  await button(form, '保存').click()
+  await text(page, '已选择「' + name + '」').waitFor()
+  await noOverflow(page)
+  await page.getByRole('link', { name: '返回' + label + '并选中' }).click()
+  await page.waitForURL(u => u.pathname === '/console/' + from && u.searchParams.has('project'))
+  const { project } = await api(page, url, 'projects/detail', { id: new URL(page.url()).searchParams.get('project') })
+  assert.equal(project.name, name)
+  return project
+}
+
 export async function api(page, url, path, data, status = 200) {
   const route = url + '/api/v1/' + path
   const response = data === undefined ? await page.request.get(route) : await page.request.post(route, { data })

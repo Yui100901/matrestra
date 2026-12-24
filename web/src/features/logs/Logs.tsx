@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Alert, Button, Input, Select, Switch, Tag } from 'antd'
 import type { LogSource, LogSummary } from '../../api/generated'
+import NextStep from '../../patterns/NextStep'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import { useRead } from '../../patterns/useRead'
 import { useDraft } from '../../patterns/useDraft'
@@ -14,6 +15,7 @@ const picks: Record<string, string> = { file: '/var/log/app/main.log', journal: 
 const fresh = (): LogSource => ({ id: '', revision: 0, name: '', kind: 'service', target: '', selector: '', enabled: true })
 
 export default function Logs({ account, client }: Context) {
+  const create = account.permissions.includes('logs.create')
   const list = useRead(client, 'logSources')
   const [draft, edit] = useState<LogSource>()
   const [source, watch] = useState<LogSummary>()
@@ -29,8 +31,8 @@ export default function Logs({ account, client }: Context) {
   const valid = draft?.name.trim() && draft.target.trim() && (!picks[draft.kind] || draft.selector.trim())
   return <div className={s.stack}>
     <PageHeader title="统一日志" description="多人共享同一采集源，按当前账号权限显示脱敏记录。"
-      actions={!draft && account.permissions.includes('logs.create') && <Button type="primary" onClick={() => start(fresh())}>登记日志源</Button>} />
-    {list.error && <Alert showIcon type="error" title={list.error} />}
+      actions={!draft && create && <Button type="primary" onClick={() => start(fresh())}>登记日志源</Button>} />
+    {list.error && <NextStep kind="error" message={list.error} retry={list.reload} />}
     {status && <Alert showIcon type="success" title={status} />}
     {draft ? <Panel title="采集设置">
       <div className={s.stack}>
@@ -61,7 +63,10 @@ export default function Logs({ account, client }: Context) {
           </div>
           {v.available && <Button onClick={() => watch(v)}>查看日志</Button>}
           {v.canManage && <Button onClick={() => start(v)}>设置</Button>}
-        </div>) : <LoadState state="empty" /> : !list.error && <LoadState state="loading" />}
+        </div>) : create ?
+          <NextStep kind="empty" message="准备要采集的目标标识，选择来源类型并复核采集范围。"
+            action={<Button onClick={() => start(fresh())}>设置第一个来源</Button>} /> :
+          <NextStep kind="readonly" message="请联系管理员分配日志读取范围，登记来源还需要日志源登记权限。" /> : !list.error && <LoadState state="loading" />}
       </Panel>
       {source && <Viewer key={source.id} client={client} source={source} close={() => watch(undefined)} />}
     </div>}

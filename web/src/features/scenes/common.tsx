@@ -1,7 +1,9 @@
 import { useState } from 'react'
-import { Alert, Select } from 'antd'
+import { Select } from 'antd'
 import type { Client } from '../../api/client'
-import type { FieldSpec, OperationRef, ProjectDetail, SceneCatalog, SceneChange, SceneInstance, SceneOperation, SceneTemplate } from '../../api/generated'
+import type { Account, FieldSpec, OperationRef, ProjectDetail, SceneCatalog, SceneChange, SceneInstance, SceneOperation, SceneTemplate } from '../../api/generated'
+import ProjectStart from '../projects/ProjectStart'
+import NextStep from '../../patterns/NextStep'
 import { useQuery } from '../../patterns/useQuery'
 import s from '../../patterns/Fields.module.css'
 
@@ -22,17 +24,25 @@ export const templateFor = (items: SceneTemplate[], instance: SceneInstance) => 
   t.id === instance.templateId && t.version === instance.templateVersion)
 export const current = (v: SceneInstance, o: SceneOperation) => !v.disabled && !o.disabled && o.bindingRevision === v.revision
 
-export function ProjectChoice({ client, label, value, choose }: {
+export function ProjectChoice({ client, label, value, choose, account, name }: {
+  account?: Account; name?: string
   client: Client; label: string; value: string; choose: (id: string) => void
 }) {
   const [keyword, find] = useState('')
-  const rows = useQuery(client, 'projectSearch', { keyword, offset: 0, limit: 30 })
+  const canRead = !account || account.scoped.includes('projects.read')
+  const rows = useQuery(client, 'projectSearch', { keyword, offset: 0, limit: 30 }, canRead)
+  if (!canRead && account) return <ProjectStart account={account} from="scenes" />
+  const items = rows.data?.items.filter(v => !v.retired) ?? []
+  if (account && rows.data && !items.length && !keyword && !value) return <ProjectStart account={account} from="scenes" />
   return <div className={s.field}>
     {label}
-    <Select aria-label={label} showSearch={{ filterOption: false, onSearch: find }}
+    <Select aria-label={label} showSearch={{ filterOption: false, searchValue: keyword, onSearch: find }}
+      labelRender={v => v.label ?? name ?? '请重新选择项目'}
       loading={!rows.data && !rows.error} placeholder="输入项目名称搜索" value={value || undefined}
-      options={rows.data?.items.filter(v => !v.retired).map(v => option(v.id, v.name))} onChange={choose} />
-    {rows.error && <Alert type="error" title={rows.error} />}
+      options={items.map(v => option(v.id, v.name))} onChange={id => { find(''); choose(id) }} />
+    {rows.error && <NextStep kind="error" message={rows.error} retry={rows.reload} />}
+    {rows.data && !items.length && keyword && <NextStep kind="filtered" clear={() => find('')} />}
+    {account && !value && !!items.length && <span className={s.muted}>选择项目以查看模板、场景和调用记录。</span>}
   </div>
 }
 

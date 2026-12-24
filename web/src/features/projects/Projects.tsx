@@ -4,6 +4,8 @@ import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import type { Capabilities, Project, ProjectChange, ProjectDetail, ProjectEnvironment, ProjectImpact, ProjectLink, ProjectPage, Resource } from '../../api/generated'
 import { reason } from '../../api/client'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
+import NextStep from '../../patterns/NextStep'
 import { useAction } from '../../patterns/useAction'
 import { useRead } from '../../patterns/useRead'
 import Sensitive from '../../patterns/Sensitive'
@@ -20,15 +22,22 @@ type Edit = { action: 'create' | 'rename' | 'environment'; title: string; name: 
 export default function Projects({ client, account }: Context) {
   const canRead = account.scoped.includes('projects.read')
   const has = (point: string) => account.permissions.includes(point)
+  const { params, links } = useNavigation()
+  const source = params.get('from')
+  const back = links.find(v => (source === 'scenes' || source === 'delivery') && v.id === source)
+  const starting = has('projects.create') && !!back && params.get('create') === '1'
+  const [pinned, pin] = useState(() => canRead && back ? params.get('project') ?? '' : '')
+  const [keyword, type] = useState('')
+  const create: Edit = { action: 'create', title: '新建项目', name: '' }
   const grants = useRead(client, 'capabilities', canRead)
   const action = useAction()
   const [query, search] = useState({ keyword: '', offset: 0, limit: 12 })
   const [list, setList] = useState<ProjectPage>()
-  const [selected, select] = useState('')
+  const [selected, select] = useState(pinned)
   const [detail, show] = useState<ProjectDetail>()
   const [revision, update] = useState(0)
   const [error, fail] = useState('')
-  const [edit, setEdit] = useState<Edit>()
+  const [edit, setEdit] = useState<Edit | undefined>(() => starting ? create : undefined)
   const [review, setReview] = useState<Review>()
   const [lookup, setLookup] = useState<Capabilities[]>()
   const [options, setOptions] = useState<Resource[]>([])
@@ -37,7 +46,20 @@ export default function Projects({ client, account }: Context) {
   const [entry, setEntry] = useState('panel')
   const [fields, setFields] = useState<string[]>(['summary'])
   const [notice, notify] = useState('')
-  const current = detail?.project
+  const current = detail?.project.id === selected ? detail.project : undefined
+  useEffect(() => {
+    if (!starting) return
+    // Back navigation after a successful save should not reopen a blank form.
+    const url = new URL(location.href)
+    url.searchParams.delete('create')
+    history.replaceState(history.state, '', url)
+  }, [starting])
+  function refresh() { action.clear(); update(n => n + 1); void grants.reload() }
+  function filter(keyword: string) {
+    type(keyword)
+    pin('')
+    search({ ...query, keyword, offset: 0 })
+  }
   const allowed = (point: string) => grants.data?.objects.some(v => v.module === 'projects' && v.id === current?.id && v.actions.includes(point))
 
   useEffect(() => {
@@ -47,10 +69,10 @@ export default function Projects({ client, account }: Context) {
     void client.call('projectSearch', query).then(result => {
       if (!active) return
       setList(result)
-      select(id => result.items.some(p => p.id === id) ? id : result.items[0]?.id ?? '')
+      select(id => pinned || (result.items.some(p => p.id === id) ? id : result.items[0]?.id ?? ''))
     }).catch(err => { if (active) { setList(undefined); select(''); fail(reason(err)) } })
     return () => { active = false }
-  }, [client, canRead, query, revision])
+  }, [client, canRead, query, revision, pinned])
   useEffect(() => {
     let active = true
     show(undefined)
@@ -67,8 +89,20 @@ export default function Projects({ client, account }: Context) {
 
   function changed(p: Project) {
     setEdit(undefined)
-    if (p.retired) select('')
-    else select(p.id)
+    if (p.retired) { select(''); pin('') }
+    else {
+      if (edit?.action === 'create' && canRead) {
+        type('')
+        search({ keyword: '', offset: 0, limit: query.limit })
+        pin(p.id)
+        if (back) {
+          const url = new URL(location.href)
+          url.searchParams.set('project', p.id)
+          history.replaceState(history.state, '', url)
+        }
+      }
+      select(canRead ? p.id : '')
+    }
     notify(p.retired ? '已删除项目，共享资源已保留' : p.name + ' 已保存 · 修订 ' + p.revision)
     update(v => v + 1)
     void grants.reload()
@@ -96,23 +130,34 @@ export default function Projects({ client, account }: Context) {
   return <div className={s.stack}>
     <PageHeader title="项目工作台" description="按项目维护环境和资源引用，每种使用权限单独授予。"
       actions={<>
-        <Button icon={<ReloadOutlined />} onClick={() => { action.clear(); update(n => n + 1); void grants.reload() }}>刷新</Button>
-        {has('projects.create') && <Button aria-label="新建项目" type="primary" icon={<PlusOutlined />} onClick={() => setEdit({ action: 'create', title: '新建项目', name: '' })}>新建项目</Button>}
+        <Button icon={<ReloadOutlined />} onClick={refresh}>刷新</Button>
+        {has('projects.create') && <Button aria-label="新建项目" type="primary" icon={<PlusOutlined />} onClick={() => setEdit(create)}>新建项目</Button>}
       </>} />
     {notice && <Alert type="success" title={notice} closable={{ onClose: () => notify('') }} />}
-    {(error || grants.error || (action.error && !edit)) && <Alert type="error" title={error || grants.error || action.error} />}
+    {back && <div className={s.actions}>
+      {current && <span className={s.wrap}>已选择「{current.name}」</span>}
+      <PageLink to={back.id} params={current ? { project: current.id } : undefined}
+        label={current ? '返回' + back.label + '并选中' : '返回' + back.label} />
+    </div>}
+    {(error || grants.error) && <NextStep kind="error" message={error || grants.error} retry={refresh} />}
+    {action.error && !edit && <Alert type="error" title={action.error} />}
+    {!canRead && <NextStep kind="readonly" message="查看和管理已建项目需要项目读取权限。请联系管理员分配。" />}
     {canRead && <div className={s.columns}>
       <Panel title="可见项目">
-        <Input.Search aria-label="搜索项目" placeholder="按名称搜索" allowClear onSearch={keyword => search({ ...query, keyword, offset: 0 })} />
+        <Input.Search aria-label="搜索项目" placeholder="按名称搜索" allowClear value={keyword} onChange={e => type(e.target.value)} onSearch={filter} />
         {list?.items.map(p => <div className={s.row} key={p.id}>
           <Button type={selected === p.id ? 'primary' : 'text'} aria-pressed={selected === p.id}
             style={{ whiteSpace: 'normal', height: 'auto', maxWidth: '100%' }}
-            onClick={() => { select(p.id); action.clear(); fail('') }}>{p.name}</Button>
+            onClick={() => { pin(''); select(p.id); action.clear(); fail('') }}>{p.name}</Button>
           <span className={s.muted}>修订 {p.revision}</span>
         </div>)}
-        {list && !list.items.length && <LoadState state="empty" />}
+        {list && !list.items.length && (query.keyword || query.offset ?
+          <NextStep kind="filtered" clear={() => filter('')} /> : has('projects.create') ?
+            <NextStep kind="empty" message="创建项目后可添加环境和引用资源。"
+              action={<Button onClick={() => setEdit(create)}>创建第一个项目</Button>} /> :
+            <NextStep kind="readonly" message="请联系管理员分配可读项目，或申请创建项目权限。" />)}
         {list && <Pagination simple hideOnSinglePage total={list.total} current={query.offset / query.limit + 1}
-          pageSize={query.limit} onChange={n => search({ ...query, offset: (n - 1) * query.limit })} />}
+          pageSize={query.limit} onChange={n => { pin(''); search({ ...query, offset: (n - 1) * query.limit }) }} />}
       </Panel>
       {current && detail && <div className={s.stack}>
         <Panel title={current.name} extra={allowed('projects.manage') && <div className={s.actions}>

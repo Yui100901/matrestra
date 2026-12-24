@@ -3,6 +3,7 @@ import { Alert, Button, Input, Modal, Select } from 'antd'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import type { ClientApp, ClientChange, ClientResult } from '../../api/generated'
 import { useQuery } from '../../patterns/useQuery'
+import NextStep from '../../patterns/NextStep'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { has } from '../inventory/labels'
@@ -90,6 +91,8 @@ export default function Clients({ client, account }: Context) {
   const local = list.data?.apps.find(v => v.id === selected)
   const exact = useQuery(client, 'clientList', { appId:selected, after:'' }, !!selected && !!list.data && !local)
   const app = selected ? local ?? exact.data?.apps[0] : list.data?.apps[0]
+  const canCreate = has(account, 'clients.create')
+  const register = () => edit(change('register'))
   const controls = { client, account, edit }
   const error = list.error || exact.error
   function reload() { list.reload(); exact.reload(); update(n => n + 1) }
@@ -103,15 +106,19 @@ export default function Clients({ client, account }: Context) {
     reload()
   }
   return <div className={s.stack}>
-    <PageHeader title="控制端应用" description="先登记应用，再为指定主体授予实例范围。可用操作由项目在场景与操作中发布。"
+    <PageHeader title="控制端应用" description={canCreate ? '先登记应用，再为指定主体授予实例范围。可用操作由项目在场景与操作中发布。' :
+      '核对获准查看的控制端应用及其授权范围。'}
       actions={<>
         <Button icon={<ReloadOutlined aria-hidden="true" />} onClick={reload}>刷新列表</Button>
-        {has(account,'clients.create') && <Button type="primary" icon={<PlusOutlined aria-hidden="true" />}
-          onClick={() => edit(change('register'))}>登记控制端应用</Button>}
+        {canCreate && <Button type="primary" icon={<PlusOutlined aria-hidden="true" />}
+          onClick={register}>登记控制端应用</Button>}
       </>} />
     {message && <Alert type="success" showIcon title={message} />}
-    {error ? <Alert type="error" title={error} /> : !list.data ? <LoadState state="loading" /> :
-      !list.data.apps.length && !after && !selected ? <LoadState state="empty" /> :
+    {error ? <NextStep kind="error" message={error} retry={reload} /> : !list.data ? <LoadState state="loading" /> :
+      !list.data.apps.length && !after && !selected ? (canCreate ?
+        <NextStep kind="empty" message="选择交互应用或机器应用，登记后再单独启用。"
+          action={<Button onClick={register}>开始登记</Button>} /> :
+        <NextStep kind="readonly" message="登记控制端应用需要应用登记权限，请联系管理员申请或分配可见范围。" />) :
       <div className={s.columns}>
         <div className={s.stack}>
           <Panel>

@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createHmac } from 'node:crypto'
 import { launch, recordBuild, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, secret, text } from './live.mjs'
+import { api, apply, assign, bootstrap, button, choose, enable, field, member, newProjectFrom, noOverflow, secret, text } from './live.mjs'
 
 import { areas, emptyInventory, jobDraft } from '../src/features/delivery/job.ts'
 import { fragment, supported } from '../src/features/delivery/templates.ts'
@@ -151,8 +151,14 @@ try {
       const viewer = await member(admin, view, url, 'auditor', '核对员')
       await assign(admin, url, user.id, '登记来源', ['projects.create', 'projects.read', 'delivery.read', 'delivery.sources', 'delivery.checkout', 'delivery.trigger', 'delivery.configure', 'delivery.build', 'delivery.artifacts', 'delivery.deploy', 'delivery.targets', 'delivery.migrate', 'delivery.handover', 'delivery.execute', 'delivery.approve', 'delivery.request', 'delivery.rollback', 'engine.create', 'engine.edit', 'engine.read', 'engine.publish', 'engine.rules', 'engine.run', 'vault.manage', 'vault.use'])
       await assign(admin, url, viewer.id, '读取仓库', ['projects.read', 'delivery.read'])
-      const project = await api(page, url, 'projects/apply', { change: { action: 'create', name: '临时交付' } })
-      await page.goto(url + '/console/delivery')
+      await view.goto(url + '/console/delivery')
+      await text(view, '请联系管理员分配可读项目，或申请创建项目权限。').waitFor()
+      assert.equal(await view.getByRole('link', { name: '前往创建项目' }).count(), 0)
+      const project = await newProjectFrom(page, url, 'delivery', '项目交付', '临时交付')
+      await button(page, '配置仓库').waitFor()
+      await field(page, '查找项目').fill('no-match')
+      await button(page, '清空条件').click()
+      assert.equal(await field(page, '查找项目').inputValue(), '')
       await button(page, '配置仓库').click()
       for (const [i, name] of ['app', 'shared'].entries()) {
         await button(page, '添加仓库').click()

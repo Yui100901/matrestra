@@ -45,6 +45,9 @@ try {
         if (r.url().includes('/api/v1/vault')) responses.push(r.text().catch(() => { problems.push('response interrupted'); return '' }))
       })
     }
+    await caller.goto(url + '/console/references')
+    await text(caller, '请联系凭据管理员为你的账号分配目标和用途，再刷新引用。无需传递凭据原文。').waitFor()
+    assert.equal(await caller.getByRole('link', { name: '前往凭据管理' }).count(), 0)
     await caller.goto(url + '/console/vault')
     await text(caller, '没有访问权限').waitFor()
     await api(caller, url, 'vault', undefined, 403)
