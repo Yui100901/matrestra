@@ -25,6 +25,7 @@ go test -count=1 ./...
 for tag in resources license sensors wss mqtt complete; do
   go test -count=1 -tags "$tag" ./internal/host -run '^TestHTTPS|^TestWSS|^TestMQTT|^TestSeatsLiveHooks'
 done
+go test -tags complete -count=1 -run '^TestAssistantDiagnostics$' ./internal/host
 GOOS=linux GOARCH=amd64 go build -trimpath -o "$tmp/matrestra" ./cmd/matrestra
 GOOS=windows GOARCH=amd64 go build -trimpath -o "$tmp/matrestra.exe" ./cmd/matrestra
 if [[ "$(go env GOHOSTOS)/$(go env GOHOSTARCH)" == linux/amd64 ]]; then

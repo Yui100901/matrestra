@@ -41,6 +41,92 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface AssistantSource {
+  kind: string;
+  id: string;
+}
+export interface AssistantCitation {
+  source: AssistantSource;
+  number: number;
+  state: string;
+  summary: string;
+}
+export interface AssistantContext {
+  revision: string;
+  citations: Array<AssistantCitation>;
+}
+export interface AssistantSources {
+  sources: Array<AssistantSource>;
+}
+export interface AssistantAttempt {
+  id: string;
+  state: string;
+  durationMs: number;
+}
+export interface AssistantTurn {
+  citations: Array<AssistantCitation>;
+  id: string;
+  sessionId: string;
+  revision: number;
+  mode: string;
+  question: string;
+  state: string;
+  text: string;
+  attempts: Array<AssistantAttempt>;
+  createdAt: number;
+}
+export interface AssistantAsk {
+  sources: Array<AssistantSource>;
+  contextRevision: string;
+  sessionId: string;
+  revision: number;
+  requestId: string;
+  mode: string;
+  question: string;
+}
+export interface AssistantSession {
+  id: string;
+  revision: number;
+  turns: Array<AssistantTurn>;
+}
+export interface AssistantSessionRef {
+  id: string;
+}
+export interface AssistantModel {
+  id: string;
+  model: string;
+  host: string;
+  target: string;
+  timeoutMs: number;
+}
+export interface AssistantOrder {
+  revision: number;
+  catalog: string;
+  ids: Array<string>;
+  budgetMs: number;
+}
+export interface AssistantModels {
+  available: Array<AssistantModel>;
+  catalog: string;
+  state: string;
+  order: AssistantOrder;
+}
+export interface Ticket {
+  token: string;
+  expiresAt: number;
+}
+export interface Proof {
+  code?: string;
+  password: string;
+}
+export interface AssistantOrderReview {
+  order: AssistantOrder;
+  proof: Proof;
+}
+export interface AssistantOrderApply {
+  order: AssistantOrder;
+  token: string;
+}
 export interface AssistantStatus {
   state: string;
   protocol: number;
@@ -129,10 +215,6 @@ export interface MigrationRef {
   id: string;
   revision: number;
 }
-export interface Ticket {
-  token: string;
-  expiresAt: number;
-}
 export interface HandoverCheck {
   stopped: boolean;
   drained: boolean;
@@ -149,10 +231,6 @@ export interface MigrationChange {
   inventory?: JobInventory | null;
   comparison?: JobComparison | null;
   check?: HandoverCheck | null;
-}
-export interface Proof {
-  code?: string;
-  password: string;
 }
 export interface MigrationReview {
   change: MigrationChange;
@@ -2262,6 +2340,12 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  assistantContext: AssistantSources;
+  assistantAsk: AssistantAsk;
+  assistantSession: AssistantSessionRef;
+  assistantModels: undefined;
+  assistantOrderReview: AssistantOrderReview;
+  assistantOrderApply: AssistantOrderApply;
   assistantStatus: undefined;
   assistantCheck: AssistantCheck;
   migrationList: MigrationQuery;
@@ -2454,6 +2538,12 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  assistantContext: AssistantContext;
+  assistantAsk: AssistantTurn;
+  assistantSession: AssistantSession;
+  assistantModels: AssistantModels;
+  assistantOrderReview: Ticket;
+  assistantOrderApply: AssistantOrder;
   assistantStatus: AssistantStatus;
   assistantCheck: AssistantStatus;
   migrationList: MigrationPage;
@@ -2646,6 +2736,12 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  assistantContext: { method: "POST", path: "/api/v1/ai/context" }, // AssistantContext
+  assistantAsk: { method: "POST", path: "/api/v1/ai/ask" }, // AssistantTurn
+  assistantSession: { method: "POST", path: "/api/v1/ai/session" }, // AssistantSession
+  assistantModels: { method: "GET", path: "/api/v1/ai/models" }, // AssistantModels
+  assistantOrderReview: { method: "POST", path: "/api/v1/ai/models/review" }, // Ticket
+  assistantOrderApply: { method: "POST", path: "/api/v1/ai/models/apply" }, // AssistantOrder
   assistantStatus: { method: "GET", path: "/api/v1/ai/status" }, // AssistantStatus
   assistantCheck: { method: "POST", path: "/api/v1/ai/check" }, // AssistantStatus
   migrationList: { method: "POST", path: "/api/v1/delivery/migrations" }, // MigrationPage

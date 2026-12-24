@@ -1,4 +1,4 @@
-//go:build !delivery && !complete
+//go:build !ai && !engine && !delivery && !complete
 
 package host
 

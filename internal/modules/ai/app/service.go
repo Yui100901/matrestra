@@ -7,6 +7,7 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/ai/agent"
+	"github.com/Yui100901/matrestra/internal/modules/ai/model"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/protocol"
 )
@@ -19,7 +20,10 @@ type Adapter interface {
 
 type Service struct {
 	access.Runtime
-	Driver Adapter
+	Sources map[string]SourceReader
+	Driver  Adapter
+	Models  *model.Catalog
+	Vault   Vault
 }
 
 func agentState(err error) string {

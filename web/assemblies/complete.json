@@ -77,7 +77,11 @@
   },
   {
     "id": "ai",
-    "migrations": [],
+    "migrations": [
+      "001_models.sql",
+      "002_sessions.sql",
+      "003_sources.sql"
+    ],
     "page": {
       "title": "AI 助手",
       "path": "/console/ai"

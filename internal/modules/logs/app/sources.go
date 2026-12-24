@@ -18,6 +18,7 @@ import (
 // Adapter separates a viewer's permission to see the underlying resource
 // from the reviewed collector's permission to read it on their behalf.
 type Adapter struct {
+	local    func(context.Context, *sql.Tx, string, string, contract.Cursor) (contract.Batch, error)
 	Module   string
 	Resource func(context.Context, *sql.Tx, string, api.LogSource) (access.ObjectCheck, error)
 	Freeze   func(context.Context, *sql.Tx, access.Subject, api.LogSource) (string, error)
