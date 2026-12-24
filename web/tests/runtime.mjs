@@ -2,18 +2,19 @@ import { chromium } from 'playwright-core'
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { checkedAssets } from './asset-files.mjs'
 
 // Record the programs actually exercised. The web digest covers the entry
 // document and all emitted assets, with stable names relative to dist.
 export function recordBuild(tag, runtime, ...companions) {
   const sum = path => createHash('sha256').update(readFileSync(path)).digest('hex')
   const base = 'dist-' + tag
-  const paths = ['index.html', ...readdirSync(join(base, 'assets')).map(name => 'assets/' + name)]
+  const paths = ['index.html', ...checkedAssets(base).map(name => 'assets/' + name)]
   const files = paths.sort().map(path => sum(join(base, path)) + '  ' + path + '\n').join('')
   const web = createHash('sha256').update(files).digest('hex')
   console.log(tag, 'sha256', sum(runtime.bin), ...companions.map(sum), web)
