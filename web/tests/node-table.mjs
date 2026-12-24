@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { launch, withHost } from './runtime.mjs'
+import { api, apply, assign, bootstrap, button, check, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
+import { csvCell, header } from '../src/features/inventory/table.ts'
+
+assert.equal(csvCell('=3-1'), '"\'=3-1"')
+assert.equal(csvCell('a,"b"'), '"a,""b"""')
+const browser = await launch()
+try {
+  await withHost('dist-inventory', async (url, code) => {
+    const admin = await browser.newPage()
+    const page = await browser.newPage({ viewport: { width: 320, height: 844 } })
+    const viewer = await browser.newPage()
+    page.setDefaultTimeout(16000)
+    const errors = []
+    page.on('pageerror', e => errors.push(e.name))
+    page.on('response', r => { if (r.status() >= 400) errors.push([new URL(r.url()).pathname, r.status()]) })
+    await bootstrap(admin, url, code)
+    await enable(admin, url, 'catalog', 'nodes')
+    const editor = await member(admin, page, url, 'registrar', '清单维护')
+    const reader = await member(admin, viewer, url, 'viewer', '只读人员')
+    await assign(admin, url, editor.id, '批量登记', ['catalog.read', 'catalog.export', 'nodes.import',
+      'nodes.types', 'nodes.define', 'nodes.read', 'nodes.create', 'nodes.manage'])
+    await assign(admin, url, reader.id, '节点只读', ['nodes.read'])
+    const def = await api(page, url, 'nodes/types/publish', { definition: { kind: 'device', name: '灯光',
+      schema: { properties: [], actions: [], events: [] } } })
+    const first = await api(page, url, 'nodes/save', { change: { action: 'create', name: '走廊灯', typeId: def.id,
+      version: 1, endpoints: [{ label: '主地址', transport: 'https', host: 'private.test', port: 443, capabilities: [] }] } })
+    await viewer.goto(url + '/console/nodes')
+    await button(viewer, '节点详情').waitFor()
+    assert.equal(await button(viewer, '导入节点清单').count(), 0)
+    await page.goto(url + '/console/nodes')
+    await button(page, '导入节点清单').click()
+    async function csv(name) {
+      const download = page.waitForEvent('download')
+      await button(page, name).click()
+      return readFileSync(await (await download).path(), 'utf8')
+    }
+    assert.ok((await csv('下载中文模板')).includes('节点标识'))
+    const exported = await csv('导出可改名清单')
+    assert.ok(exported.includes(first.id) && !exported.includes('private.test'))
+    const pasted = [header, ['A01', '', '', '大厅灯', def.id, 1], ['A02', '', '', '备用灯', def.id, 1],
+      ['', first.id, 1, '走廊改名', def.id, 1], ['A03', '', '', '=1+1', def.id, 1]].map(r => r.join('\t')).join('\n')
+    await field(page, '来源说明').fill('现场清单')
+    await field(page, '粘贴表格').fill(pasted)
+    await button(page, '预览导入').click()
+    await text(page, '新增 2 · 改名 1 · 不变 0 · 错误 1').waitFor()
+    assert.ok(await button(page, '核对选中行（0）').isDisabled())
+    await noOverflow(page)
+    const errorsCSV = await csv('下载错误清单')
+    assert.ok(errorsCSV.includes('节点名称') && !errorsCSV.includes('=1+1'))
+    await check(page, '选择第2行').check()
+    await check(page, '选择第4行').check()
+    await button(page, '核对选中行（2）').click()
+    await button(await settledDialog(page), '取消').click()
+    await page.getByRole('dialog').waitFor({ state: 'hidden' })
+    assert.equal((await api(page, url, 'nodes')).length, 1)
+    await button(page, '核对选中行（2）').click()
+    await noOverflow(page)
+    await apply(page, editor.password)
+    await text(page, '导入完成 · 已写入 2 行').waitFor()
+    await noOverflow(page)
+    assert.deepEqual((await api(page, url, 'nodes')).map(v => v.name).sort(), ['大厅灯', '走廊改名'].sort())
+    await page.reload()
+    await button(page, '导入节点清单').click()
+    await page.getByText(/现场清单.*可见 2 行/).waitFor()
+    await field(page, '来源说明').fill('第二次核对')
+    await field(page, '选择清单文件').setInputFiles({ name: '灯光.csv', mimeType: 'text/csv',
+      buffer: Buffer.from('\uFEFF' + pasted.replaceAll('\t', ',')) })
+    await button(page, '预览导入').click()
+    await text(page, '新增 1 · 改名 0 · 不变 2 · 错误 1').waitFor()
+    assert.deepEqual(errors, [])
+    console.log('Node table paste, CSV, formula rejection, scoped export, selection, cancel, history and narrow layout passed')
+  }, run => run('setup-code'), 'inventory')
+} finally { await browser.close() }

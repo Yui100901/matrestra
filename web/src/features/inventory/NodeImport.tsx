@@ -1,0 +1,173 @@
+import { useState } from 'react'
+import { Alert, Button, Checkbox, Input, Pagination, Select } from 'antd'
+import type { Node, NodeImportReport, NodeImportRow, NodeSelection, NodeTable, NodeType } from '../../api/generated'
+import type { Context } from '../account/Workspace'
+import { PageHeader, Panel, Status } from '../../ui'
+import { useRead } from '../../patterns/useRead'
+import { useAction } from '../../patterns/useAction'
+import { useDraft } from '../../patterns/useDraft'
+import NextStep from '../../patterns/NextStep'
+import Sensitive from '../../patterns/Sensitive'
+import { actions, download, encodeTable, exportRows, header, limit, writable } from './table'
+import { has, options } from './labels'
+import s from '../../patterns/Fields.module.css'
+
+type Props = Pick<Context, 'client' | 'account'> & { close: () => void; refresh: () => Promise<void>; types: NodeType[]; matches: Node[] }
+
+function Result({ report }: { report: NodeImportReport }) {
+  return <details className={s.note}>
+    <summary>{report.source} · {new Date(report.at).toLocaleString()} · 可见 {report.rows.length} 行</summary>
+    <p className={s.code}>批次 {report.id}</p>
+    {report.rows.map(r => <div className={s.row} key={r.line}>
+      第 {r.line} 行 · {actions[r.action]} · {r.name} · 写入修订 {r.revision}
+      <span className={s.code}>{r.id}</span>
+    </div>)}
+  </details>
+}
+
+function Line({ row: r, types }: { row: NodeImportRow; types: NodeType[] }) {
+  const type = types.find(t => t.id === r.typeId)
+  return <div className={s.grow}>
+    <span>{r.line ? '第 ' + r.line + ' 行' : '文件'}　</span>
+    <Status tone={r.problem ? 'danger' : writable(r) ? 'success' : 'neutral'}>{actions[r.action]}</Status>
+    {r.problem ? <div className={s.problem}>{r.column} · {r.problem}</div> : <>
+      <div>{r.action === 'update' && r.prior + ' → '}<strong>{r.name}</strong></div>
+      <div className={s.code}>{r.id || r.key}{!!r.revision && ' · 修订 ' + r.revision}</div>
+      <span className={s.muted}>{type?.name ?? r.typeId} · 类型版本 {r.version}</span>
+    </>}
+  </div>
+}
+
+export default function NodeImport({ account, client, types, matches, refresh, close }: Props) {
+  const history = useRead(client, 'nodeTableHistory')
+  const { busy, error, run, clear } = useAction()
+  const [pasted, paste] = useState('')
+  const [file, upload] = useState<File>()
+  const [source, label] = useState('')
+  const [message, explain] = useState('')
+  const [plan, show] = useState<{ table: NodeTable; rows: NodeImportRow[] }>()
+  const [receipt, saved] = useState<NodeImportReport>()
+  const [selection, review] = useState<NodeSelection>()
+  const [selected, select] = useState<number[]>([])
+  const [filter, change] = useState('')
+  const [page, to] = useState(1)
+  const canExport = has(account, 'catalog.export') && has(account, 'nodes.manage')
+  const dirty = !!(file || pasted)
+  useDraft(dirty)
+  const rows = plan?.rows ?? []
+  const valid = rows.filter(writable)
+  const errors = rows.filter(r => r.problem)
+  const filtered = rows.filter(v => !filter || v.action === filter)
+  const picked = valid.filter(v => selected.includes(v.line))
+  const counts = Object.keys(actions).map(k => actions[k] + ' ' + rows.filter(r => r.action === k).length).join(' · ')
+  function reset() {
+    clear()
+    explain('')
+    show(undefined)
+    saved(undefined)
+    select([])
+    change('')
+    to(1)
+  }
+  function preview() {
+    if (!source.trim() || !dirty) return
+    reset()
+    void run(async () => {
+      const format = file ? file.name.split('.').pop()?.toLowerCase() ?? '' : pasted.includes('\t') ? 'tsv' : 'csv'
+      if (!['csv', 'tsv', 'xlsx'].includes(format)) { explain('请选择 CSV、TSV 或 XLSX 文件。'); return }
+      if ((file?.size ?? pasted.length) > limit) { explain('文件或表格不能超过 512 KiB。'); return }
+      const data = file ? new Uint8Array(await file.arrayBuffer()) : new TextEncoder().encode(pasted)
+      if (!data.length || data.length > limit) { explain('清单不能为空或超过 512 KiB。'); return }
+      const table = { source: source.trim(), format, content: encodeTable(data) }
+      show({ table, rows: await client.call('nodeTablePreview', table) })
+    })
+  }
+  function exportList() {
+    void run(async () => {
+      const items = await client.call('nodeTableExport', { ids: matches.slice(0, 200).map(n => n.id) })
+      if (!items.length) { explain('当前范围没有同时允许改名和导出的节点。'); return }
+      download('节点改名清单', exportRows(items))
+    })
+  }
+  return <div className={s.stack}>
+    <PageHeader title="导入节点清单" description="先看逐行差异，再勾选要提交的行。不会签发设备身份、授予权限或连接设备。"
+      actions={<Button disabled={busy} onClick={() => {
+        if (!dirty || window.confirm('返回会丢弃本次清单和预览，确定返回吗？')) close()
+      }}>返回节点清单</Button>} />
+    {receipt && <><Alert type="success" title={'导入完成 · 已写入 ' + receipt.rows.length + ' 行'} /><Result report={receipt} /></>}
+    <Panel title="1. 准备清单">
+      <div className={s.stack}>
+        <div className={s.actions}>
+          <Button onClick={() => download('节点导入模板', [header])}>下载中文模板</Button>
+          {canExport && <Button disabled={busy || !matches.length} onClick={exportList}>导出可改名清单</Button>}
+        </div>
+        {canExport && <span className={s.muted}>按节点清单当前筛选的前 200 项重新核对，仅导出有权改名的节点。</span>}
+        <div>新增请填唯一外部编号、节点名称、类型标识和版本。已有节点只改名称，保留节点标识和当前修订，外部编号留空。</div>
+        <details>
+          <summary>查看六列表头和可用类型</summary>
+          <p>{header.join('、')}</p>
+          {types.map(t => <div className={s.row} key={t.id}>{t.name} · 版本 {t.version}<span className={s.code}>{t.id}</span></div>)}
+        </details>
+        <label className={s.field}>来源说明<Input value={source} disabled={busy} maxLength={80} placeholder="例如东区十二月盘点"
+          onChange={e => { reset(); label(e.target.value) }} /></label>
+        <label className={s.field}>选择清单文件
+          <input type="file" accept=".csv,.tsv,.xlsx" disabled={busy} onChange={e => {
+            const next = e.target.files?.[0]
+            if (next) { reset(); paste(''); upload(next) }
+            e.target.value = ''
+          }} />
+        </label>
+        {file && <div className={s.actions}><span className={s.wrap}>{file.name}</span>
+          <Button disabled={busy} onClick={() => { reset(); upload(undefined) }}>移除文件</Button></div>}
+        {!file && <label className={s.field}>或粘贴表格
+          <Input.TextArea rows={5} disabled={busy} aria-label="粘贴表格" value={pasted}
+            placeholder={header.join('\t')} onChange={e => { reset(); paste(e.target.value) }} />
+        </label>}
+        <div className={s.muted}>请包含表头，最多 200 行、512 KiB。支持 UTF-8 CSV、制表符或单个工作表的 XLSX。编号列请用文本格式。不要上传公式、地址或凭据。</div>
+        <div><Button loading={busy} type="primary" disabled={!source.trim() || !dirty} onClick={preview}>预览导入</Button></div>
+      </div>
+    </Panel>
+    {(message || error) && <Alert type="error" title={message || error} />}
+    {plan && <Panel title="2. 逐行核对">
+      <div className={s.stack}>
+        <strong>{counts}</strong>
+        <div className={s.actions}>
+          <Select aria-label="筛选差异" value={filter} options={options({ '': '全部差异', ...actions })}
+            onChange={v => { change(v); to(1) }} />
+          {!!errors.length && <Button onClick={() => download('导入错误', [['原行号', '列名', '修正提示'],
+            ...errors.map(r => [r.line, r.column, r.problem])])}>下载错误清单</Button>}
+        </div>
+        {!!valid.length && <div className={s.actions}>
+          <Checkbox checked={selected.length === valid.length} indeterminate={!!selected.length && selected.length < valid.length}
+            onChange={e => select(e.target.checked ? valid.map(v => v.line) : [])}>选择全部可写入行（跨页）</Checkbox>
+          <Button type="primary" disabled={!picked.length} onClick={() => review({ table: plan.table, lines: picked.map(v => v.line) })}>
+            核对选中行（{picked.length}）</Button>
+        </div>}
+        {filtered.slice((page - 1) * 15, page * 15).map(r => <div className={s.row} key={r.line}>
+          {writable(r) && <Checkbox aria-label={'选择第' + r.line + '行'} checked={selected.includes(r.line)}
+            onChange={e => select(e.target.checked ? [...selected, r.line] : selected.filter(n => n !== r.line))} />}
+          <Line row={r} types={types} />
+        </div>)}
+        {!filtered.length && <NextStep kind="filtered" clear={() => { change(''); to(1) }} />}
+        <Pagination simple hideOnSinglePage total={filtered.length} pageSize={15} current={page} onChange={to} />
+      </div>
+    </Panel>}
+    <Panel title="我的近期导入">
+      <div className={s.stack}>
+        {history.error && <NextStep kind="error" message={history.error} retry={history.reload} />}
+        {history.data?.length === 0 && <span>提交后可在这里按来源核对仍有权读取的节点。</span>}
+        {history.data?.filter(v => v.id !== receipt?.id).map(v => <Result report={v} key={v.id} />)}
+      </div>
+    </Panel>
+    {selection && <Sensitive client={client} title="确认写入节点" danger="任何一行的修订、授权或外部编号发生变化，本次提交都会停止。"
+      verify={proof => client.call('nodeTableReview', { selection, proof })}
+      submit={async token => {
+        const result = await client.call('nodeTableApply', { selection, token })
+        reset(); paste(''); upload(undefined); label(''); saved(result)
+        await Promise.all([history.reload(), refresh()])
+      }} close={() => review(undefined)}>
+      <strong>{selection.table.source} · 将写入 {picked.length} 行</strong>
+      {picked.map(row => <div className={s.row} key={row.line}><Line row={row} types={types} /></div>)}
+    </Sensitive>}
+  </div>
+}
