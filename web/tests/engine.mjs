@@ -27,6 +27,10 @@ for (const v of ['[]', '["go","go"]', '["go","py","js"]', 'null', '["other"]']) 
 
 const area = page => page.getByRole('region', { name: '执行图画布' })
 const dialog = page => page.getByRole('dialog')
+const canvasTheme = page => area(page).evaluate(el => {
+  const style = getComputedStyle(el)
+  return [style.backgroundColor, style.backgroundImage, style.color, style.fontFamily, style.borderRadius]
+})
 const click = (page, name) => button(page, name).click()
 const nextPaint = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
 
@@ -52,17 +56,53 @@ async function publish(page) {
   await page.getByText(/已发布 v1，自动化规则需单独启用/).waitFor()
 }
 
+async function controls(page, zoom, width, review) {
+  await page.setViewportSize({ width, height: 920 })
+  await nextPaint(page)
+  await noOverflow(page)
+  const result = await page.evaluate(review => {
+    const root = document.querySelector(review ? '[role=dialog]' : 'main')
+    if (!root) throw new Error('Missing graph editor')
+    const clipped = []
+    for (const el of root.querySelectorAll('button, .ant-select, input:not([type=hidden])')) {
+      // Nodes pan within a separately clipped drawing plane.
+      if (el.closest('[aria-hidden=true], [role=region][aria-label="执行图画布"]')) continue
+      const rect = el.getBoundingClientRect()
+      if (rect.width <= 1 || !rect.height) continue
+      if (rect.left < -1 || rect.right > innerWidth + 1 || (el.tagName === 'BUTTON' && el.scrollWidth > el.clientWidth + 1)) {
+        clipped.push(el.getAttribute('aria-label') || el.textContent || el.tagName)
+      }
+    }
+    return { width: innerWidth, zoom: devicePixelRatio, clipped, transform: getComputedStyle(root).transform }
+  }, review)
+  const label = [review ? 'preview' : 'inspector', zoom, width].join(' ')
+  if (review) assert.equal(result.transform, 'none', label)
+  assert.equal(result.zoom, zoom, label)
+  assert.ok(Math.abs(result.width - width / zoom) < 1, label)
+  assert.deepEqual(result.clipped, [], label)
+}
+
 async function zoomLayout(zoom, url, user, id) {
   await withZoom(zoom, async page => {
+    page.setDefaultTimeout(15000)
     await api(page, url, 'login', { space: 'east', handle: 'designer', password: user.password })
-    await page.goto(url + '/console/engine?graph=' + id)
+    const link = url + '/console/engine?graph=' + id
+    if (zoom === 1) {
+      await page.route('**/api/v1/engine/detail', route => route.abort(), { times: 1 })
+      await page.goto(link)
+      await text(page, '连接失败，请检查网络后重试').waitFor()
+      await page.reload()
+    } else {
+      await page.goto(link)
+    }
     await click(page, '节点 start')
     await box(page, '入口来源').waitFor()
-    assert.equal(await page.evaluate(() => devicePixelRatio), zoom)
-    await noOverflow(page)
+    const widths = [390, 568, 1280, 1440, 1920]
+    if (zoom === 1) widths.unshift(320)
+    for (const width of widths) await controls(page, zoom, width, false)
     await click(page, '发布预检')
     await settledDialog(page)
-    await noOverflow(page)
+    for (const width of widths) await controls(page, zoom, width, true)
     await click(page, '关闭预检')
     await dialog(page).waitFor({ state: 'hidden' })
     await page.setViewportSize({ width: Math.round(320 * zoom), height: 900 })
@@ -91,8 +131,16 @@ try {
       const user = await member(admin, page, url, 'designer', '图设计员')
       await assign(admin, url, user.id, '图设计权限', ['engine.create', 'engine.read', 'engine.edit', 'engine.publish', 'engine.run', 'engine.rules'])
       await page.goto(url + '/console/engine')
+      await text(page, '暂无数据').and(page.locator('.ant-empty-description')).waitFor()
       await click(page, '新建执行图')
+      await text(page, '从开始节点出发').waitFor()
       await field(page, '执行图名称').fill('计算样例')
+      const [prompt] = await Promise.all([
+        page.waitForEvent('dialog').then(async d => { await d.dismiss(); return d.message() }),
+        click(page, '返回目录'),
+      ])
+      assert.match(prompt, /未保存/)
+      assert.equal(await field(page, '执行图名称').inputValue(), '计算样例')
       await click(page, '追加模板')
       await settledDialog(page)
       await click(dialog(page), '取消')
@@ -135,8 +183,16 @@ try {
       const path = page.url()
       const id = new URL(path).searchParams.get('graph')
       assert.ok(id)
+      const theme = await canvasTheme(page)
+      await page.getByRole('link', { name: '个人安全', exact: true }).click()
+      await area(page).waitFor({ state: 'hidden' })
+      await page.goBack()
+      await area(page).waitFor()
+      assert.equal(page.url(), path)
+      assert.deepEqual(await canvasTheme(page), theme)
       await page.reload()
       await area(page).waitFor()
+      assert.deepEqual(await canvasTheme(page), theme)
       await publish(page)
       await click(page, '运行与规则')
       await click(page, '手动启动')
@@ -184,8 +240,8 @@ try {
         await text(page, '草稿已保存 · 修订 1').waitFor()
         const copy = await api(page, url, 'engine/detail', { id: new URL(page.url()).searchParams.get('graph') })
         assert.equal(copy.draft.nodes[1].type, 'missing.preview')
-        for (const zoom of [1.25, 1.5]) await zoomLayout(zoom, url, user, id)
       }
+      for (const zoom of [1, 1.25, 1.5]) await zoomLayout(zoom, url, user, id)
       assert.deepEqual(errors, [])
       console.log(tag, 'canvas, templates, publication, real run, rules and editor checks passed')
     }, run => run('setup-code'), tag)
