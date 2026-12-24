@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Alert, Button, Select } from 'antd'
-import { AuditOutlined, KeyOutlined, SearchOutlined, SolutionOutlined, ApartmentOutlined, AppstoreOutlined, LogoutOutlined, SafetyOutlined, TeamOutlined } from '@ant-design/icons'
+import { AuditOutlined, HomeOutlined, KeyOutlined, SearchOutlined, SolutionOutlined, ApartmentOutlined, AppstoreOutlined, LogoutOutlined, SafetyOutlined, TeamOutlined } from '@ant-design/icons'
 import type { Account } from '../../api/generated'
 import { Client, reason } from '../../api/client'
 import { features } from '@features'
@@ -9,6 +9,7 @@ import { Shell } from '../../patterns/Shell'
 import { NavigationContext, nodeHref } from '../../patterns/Navigation'
 import { LoadState } from '../../ui'
 import Security from './Security'
+import Home, { section } from './Home'
 import s from './account.module.css'
 
 const Members = lazy(() => import('./Members'))
@@ -20,6 +21,7 @@ const Effective = lazy(() => import('../authorization/Effective'))
 const Audit = lazy(() => import('../authorization/Audit'))
 const Capabilities = lazy(() => import('../authorization/Capabilities'))
 const pages: (Entry & { href: string })[] = [
+  { id: 'home', label: '工作台', icon: <HomeOutlined />, permission: '', Page: Home },
   { id: 'security', label: '个人安全', icon: <SafetyOutlined />, permission: '', Page: Security },
   { id: 'members', label: '成员管理', icon: <TeamOutlined />, permission: 'iam.members', Page: Members },
   { id: 'capabilities', label: '我的权限', icon: <SolutionOutlined />, permission: '', Page: Capabilities },
@@ -43,14 +45,21 @@ export default function Workspace(props: Context) {
   const visible = (point: string) => !point || account.permissions.includes(point) || account.scoped.includes(point)
   const links = pages.filter(p => (Array.isArray(p.permission) ? p.permission.some(visible) : visible(p.permission))
     && (p.id !== 'effective' || account.permissions.includes('iam.members'))
-    && (!account.mustChange || p.id === 'security'))
+    && (!account.mustChange || p.id === 'security')).map(p => ({ ...p, section: section(p.id) }))
+  const [recent, remember] = useState<string[]>([])
   const [route, setRoute] = useState(() => location.pathname + location.search)
   const [path = '', query] = route.split('?')
   const [transition, setTransition] = useState(false)
   const [error, setError] = useState('')
   const direct = account.mustChange ? undefined : features.find(entry => entry.standalone && path === '/console/' + entry.id)
-  const page = account.mustChange || ['/', '/console', '/console/'].includes(path)
-    ? pages[0] : links.find(item => item.href === path)
+  const page = account.mustChange ? links.find(item => item.id === 'security') :
+    links.find(item => item.href === (['/', '/console', '/console/'].includes(path) ? '/console/home' : path))
+  const pageId = page?.id
+  useEffect(() => {
+    if (pageId && pageId !== 'home' && !account.mustChange) {
+      remember(prev => [pageId, ...prev.filter(id => id !== pageId)].slice(0, 5))
+    }
+  }, [pageId, account.mustChange])
   const params = new URLSearchParams(query)
   const node = page?.nodeTarget ? params.get('node') ?? '' : ''
   const pageKey = page && (['roles', 'grants'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation)
@@ -93,7 +102,7 @@ export default function Workspace(props: Context) {
     try {
       if (space) await op.call('switchSpace', { id: space })
       else await op.call('logout', undefined)
-      history.replaceState(null, '', '/console/security')
+      history.replaceState(null, '', '/console/home')
       refresh(space ? '' : '已退出登录')
     } catch (err) {
       setError(reason(err))
@@ -119,7 +128,7 @@ export default function Workspace(props: Context) {
       <span className={s.username}>{account.member.displayName}</span>
       <Button icon={<LogoutOutlined aria-hidden="true" />} onClick={() => void leave()}>退出</Button>
     </>} footer={account.space.slug}>
-    <NavigationContext.Provider value={{ links, navigate, params, node, selectNode }}>
+    <NavigationContext.Provider value={{ links, recent, navigate, params, node, selectNode }}>
       <Suspense fallback={<LoadState state="loading" />}>
         {page ? <page.Page key={pageKey + '/' + (params.get('member') ?? '')} {...props} /> : <LoadState state="forbidden" />}
       </Suspense>

@@ -1,9 +1,10 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 import { Button } from 'antd'
 
-type Destination = { id: string; label: string; href: string; nodeTarget?: boolean }
+export type Destination = { id: string; label: string; href: string; icon: ReactNode; section?: string; nodeTarget?: boolean }
 type Navigation = {
   links: Destination[]
+  recent: string[]
   params: URLSearchParams
   navigate: (href: string) => void
   node: string

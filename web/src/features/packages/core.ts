@@ -9,5 +9,6 @@ export type Entry = {
   icon: ReactNode
   permission: string | string[]
   Page: ComponentType<Context>
+  Overview?: ComponentType<Context>
 }
 export const features: Entry[] = []

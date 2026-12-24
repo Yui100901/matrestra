@@ -5,7 +5,11 @@
 .rail { position: sticky; top: 0; height: 100dvh; overflow: auto; display: flex; flex-direction: column;
   border-right: 1px solid var(--line); padding: 0 14px; background: white; min-width: 0; }
 .rail .brand { margin: 0 10px 24px; min-height: 68px; }
-.nav { display: grid; gap: 6px; }
+.nav { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
+.section { display: grid; gap: 2px; }
+.section > strong { font-size: 12px; padding: 13px 14px 3px; color: var(--muted); }
+.search { position: sticky; top: 0; background: white; padding: 6px 2px; z-index: 1; }
+.section a { scroll-margin-top: 68px; }
 .nav a { display: flex; align-items: center; gap: 12px; min-height: 44px; border-radius: 8px;
   padding: 0 14px; color: #435365; font-weight: 500; text-decoration: none; }
 .nav a svg { font-size: 18px; }

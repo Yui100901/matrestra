@@ -1,0 +1,18 @@
+.stack { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr); }
+.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); }
+.item { background: white; border: 1px solid var(--line); border-radius: 10px; display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; padding: 16px; gap: 14px;
+  color: var(--ink); font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.item:hover { background: var(--subtle); border-color: var(--accent); }
+.item strong { font-size: 16px; }
+.item small { display: block; color: var(--muted); margin-top: 3px; font-size: 13px; }
+.icon { display: grid; place-items: center; border-radius: 10px; width: 42px; height: 42px; font-size: 21px;
+  color: var(--accent); background: var(--accent-soft); }
+.recent, .tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.recent, .hint { color: var(--muted); }
+.hint { margin-bottom: 12px; }
+@media (max-width: 600px) {
+  .item { padding: 10px; gap: 10px; }
+  .grid { gap: 8px; }
+  .recent button { min-height: 36px; }
+}
