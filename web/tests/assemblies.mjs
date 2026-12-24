@@ -18,6 +18,7 @@ const optional = new Map([
   ['products', 'products'], ['licenses', 'licenses'], ['objects', 'notes'],
 ])
 const markers = {
+  batches: ['预检群组动作','查询群控进度'],
   actions: ['预检单台动作','投递与回执详情'],
   ai: ['检查适配器', '等待检查', '/api/v1/ai/status'],
   telemetry: ['设备观测','记录期望值'], events: ['告警窗口','我的订阅'], notices: ['本节点通知'],

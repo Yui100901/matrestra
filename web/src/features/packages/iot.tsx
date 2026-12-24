@@ -1,1 +1,10 @@
-export { features } from './sensors'
+import { lazy } from 'react'
+import { ClusterOutlined } from '@ant-design/icons'
+import { features as sensors } from './sensors'
+import type { Entry } from './core'
+
+export const batches: Entry[] = [
+  { id: 'batches', label: '群组控制', icon: <ClusterOutlined />, permission: 'batches.read',
+    Page: lazy(() => import('../batches/Batches')) },
+]
+export const features: Entry[] = [...sensors, ...batches]

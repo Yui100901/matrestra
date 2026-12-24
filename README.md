@@ -32,6 +32,7 @@ Matrestra 是单机 Go 与 SQLite 服务，配套按模块裁剪的管理端。�
 - [设备 HTTPS 入口、错误表与互通向量](docs/device-v1.md)
 - [普通设备上报、观测、告警与站内通知](docs/telemetry.md)
 - [单设备动作、网关与结果核对](docs/actions.md)
+- [群组控制、逐台结果与恢复](docs/batches.md)
 - [产品版本、功能与安装](docs/products.md)
 - [商业许可、续期和换机](docs/licenses.md)
 - [最小 Go 客户端与真实断网复跑](examples/license-client/README.md)
