@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"errors"
 	"slices"
 
 	"github.com/Yui100901/matrestra/api"
@@ -70,4 +72,23 @@ func (s *Service) SaveReviewedDraft(ctx context.Context, tx *sql.Tx, a access.Su
 		return api.GraphSummary{}, err
 	}
 	return out, nil
+}
+
+// Only the editor detail projection carries a checkpoint. Never include the
+// prior canvas in adapter context, read-only responses or the approval queue.
+func replacedDraft(ctx context.Context, tx *sql.Tx, space string, g api.GraphSummary) (*api.ReplacedDraft, error) {
+	previous := &api.ReplacedDraft{Revision: g.Revision - 1}
+	var raw []byte
+	err := tx.QueryRowContext(ctx, `SELECT before_review,review_operation FROM engine_graphs
+ WHERE space_id=? AND id=? AND revision=? AND before_review IS NOT NULL AND review_operation<>''`, space, g.ID, g.Revision).Scan(&raw, &previous.OperationID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err = json.Unmarshal(raw, &previous.Draft); err != nil {
+		return nil, err
+	}
+	return previous, nil
 }

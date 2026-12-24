@@ -22,7 +22,7 @@ type DraftWriter interface {
 }
 
 func specification() api.AssistantTool {
-	return api.AssistantTool{ID: saveDraft, Label: "保存未发布草稿", Version: 1, Risk: "high", Permission: "engine.edit", Source: "MANUAL", Recovery: "local_receipt"}
+	return api.AssistantTool{ID: saveDraft, Label: "保存未发布草稿", Version: 1, Risk: "low", Permission: "engine.edit", Source: "MANUAL", Recovery: "local_receipt"}
 }
 
 type installedTool struct {

@@ -1355,6 +1355,11 @@ export interface GraphSummary {
   revision: number;
   latest: number;
 }
+export interface ReplacedDraft {
+  operationId: string;
+  revision: number;
+  draft: GraphDraft;
+}
 export interface GraphVersion {
   version: number;
   revision: number;
@@ -1364,6 +1369,7 @@ export interface GraphVersion {
   name: string;
 }
 export interface GraphRecord {
+  replaced?: ReplacedDraft | null;
   actions: Array<string>;
   id: string;
   name: string;

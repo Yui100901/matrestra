@@ -82,7 +82,7 @@ func TestAssistantPolicy(t *testing.T) {
 	if list, err := h.Tools(h.editor); err != nil || len(list.Installed) != 0 || len(list.Policies) != 0 {
 		t.Fatal("default", err)
 	}
-	if list, err := h.Tools(h.manager); err != nil || len(list.Installed) != 1 || len(list.Policies) != 0 || len(list.Members) != 1 {
+	if list, err := h.Tools(h.manager); err != nil || len(list.Installed) != 1 || list.Installed[0].Risk != "low" || list.Installed[0].Permission != "engine.edit" || list.Installed[0].Recovery != "local_receipt" || len(list.Policies) != 0 || len(list.Members) != 1 {
 		t.Fatal("manager", list, err)
 	}
 	on := h.policyTicket(t, true)
