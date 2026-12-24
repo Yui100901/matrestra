@@ -9,9 +9,15 @@
   "tables": [
     "project_workspaces",
     "project_environments",
-    "project_references"
+    "project_references",
+    "project_settings",
+    "project_setting_versions"
   ],
   "permissions": [
+    {"id":"projects.defaults","label":"查看空间默认配置","version":1,"risk":"normal","scope":"space","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"projects.defaults_edit","label":"发布空间默认配置","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":[],"requires":["projects.defaults"]},
+    {"id":"projects.settings","label":"查看项目及环境配置","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":["projects.read"]},
+    {"id":"projects.settings_edit","label":"发布项目及环境配置","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["projects.settings"]},
     {"id":"projects.create","label":"创建项目","version":1,"risk":"normal","scope":"space","policy":"ordinary","duties":[],"requires":[]},
     {"id":"projects.read","label":"查看项目与环境","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
     {"id":"projects.manage","label":"维护项目与环境","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["projects.read"]},

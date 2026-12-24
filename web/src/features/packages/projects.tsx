@@ -1,9 +1,10 @@
 import { lazy } from 'react'
-import { FolderOpenOutlined } from '@ant-design/icons'
+import { FolderOpenOutlined, ControlOutlined } from '@ant-design/icons'
 import type { Entry } from './core'
 import { features as base } from './directory'
 
 export const projects: Entry[] = [
   { id: 'projects', label: '项目工作台', icon: <FolderOpenOutlined />, permission: ['projects.read','projects.create'], Page: lazy(() => import('../projects/Projects')) },
+  { id: 'settings', label: '分层配置', icon: <ControlOutlined />, permission: ['projects.defaults', 'projects.settings'], Page: lazy(() => import('../projects/Settings')) },
 ]
 export const features: Entry[] = [...base, ...projects]

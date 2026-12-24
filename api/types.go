@@ -124,6 +124,11 @@ var Endpoints = []Endpoint{
 
 	{"projectSearch", "POST", "/api/v1/projects/search", ProjectPage{}, ProjectQuery{}},
 	{"projectDetail", "POST", "/api/v1/projects/detail", ProjectDetail{}, ProjectRef{}},
+	{"projectSettings", "POST", "/api/v1/projects/settings", SettingsPage{}, SettingScope{}},
+	{"settingHistory", "POST", "/api/v1/projects/settings/history", SettingHistory{}, SettingRef{}},
+	{"settingPreview", "POST", "/api/v1/projects/settings/preview", SettingImpact{}, SettingChange{}},
+	{"settingReview", "POST", "/api/v1/projects/settings/review", Ticket{}, SettingReview{}},
+	{"settingApply", "POST", "/api/v1/projects/settings/apply", Setting{}, SettingApply{}},
 	{"projectPreview", "POST", "/api/v1/projects/preview", ProjectImpact{}, ProjectChange{}},
 	{"projectReview", "POST", "/api/v1/projects/review", Ticket{}, ProjectReview{}},
 	{"projectApply", "POST", "/api/v1/projects/apply", Project{}, ApplyProject{}},

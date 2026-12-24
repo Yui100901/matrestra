@@ -165,6 +165,7 @@ export default function Projects({ client, account }: Context) {
           <Button danger onClick={() => preview('delete', {})}>预览删除</Button>
         </div>}>
           <p className={s.code}>{current.id}</p>
+          {allowed('projects.settings') && <PageLink to="settings" params={{ project: current.id }} label="查看配置" />}
           {detail.environments.map(e => <div className={s.row} key={e.id}>
             <div className={s.grow}><strong>{e.name}</strong><div className={s.muted}>环境修订 {e.revision}</div></div>
             {allowed('projects.manage') && <Button onClick={() => setEdit({ action: 'environment', title: '编辑环境', name: e.name, env: e })}>编辑环境</Button>}

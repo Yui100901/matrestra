@@ -85,7 +85,8 @@
   {
     "id": "projects",
     "migrations": [
-      "001_projects.sql"
+      "001_projects.sql",
+      "002_settings.sql"
     ],
     "page": {
       "title": "项目工作台",

@@ -1493,6 +1493,70 @@ export interface ProjectDetail {
   environments: Array<ProjectEnvironment>;
   references: Array<ProjectLink>;
 }
+export interface SettingRef {
+  id: string;
+  version: number;
+}
+export interface Setting {
+  projectId: string;
+  environment: string;
+  id: string;
+  version: number;
+  name: string;
+  kind: string;
+  value: string;
+  source?: SettingRef | null;
+  change: string;
+  member: string;
+  at: number;
+}
+export interface SettingsPage {
+  values: Array<Setting>;
+  editable: boolean;
+}
+export interface SettingScope {
+  projectId: string;
+  environment: string;
+}
+export interface SettingUse {
+  id: string;
+  name: string;
+  kind: string;
+  version: number;
+  pinned: number;
+}
+export interface SettingHistory {
+  versions: Array<Setting>;
+  users: Array<SettingUse>;
+}
+export interface SettingImpact {
+  before?: Setting | null;
+  value: string;
+  version: number;
+  inheriting: Array<string>;
+  more: boolean;
+  users: Array<SettingUse>;
+  stamp: string;
+}
+export interface SettingChange {
+  projectId: string;
+  environment: string;
+  base: SettingRef;
+  name: string;
+  kind: string;
+  value: string;
+  source?: SettingRef | null;
+  change: string;
+}
+export interface SettingReview {
+  change: SettingChange;
+  stamp: string;
+  proof: Proof;
+}
+export interface SettingApply {
+  change: SettingChange;
+  token: string;
+}
 export interface ProjectImpact {
   nextRevision: number;
   references: Array<string>;
@@ -3297,6 +3361,11 @@ export interface Requests {
   sshProbe: SSHRef;
   projectSearch: ProjectQuery;
   projectDetail: ProjectRef;
+  projectSettings: SettingScope;
+  settingHistory: SettingRef;
+  settingPreview: SettingChange;
+  settingReview: SettingReview;
+  settingApply: SettingApply;
   projectPreview: ProjectChange;
   projectReview: ProjectReview;
   projectApply: ApplyProject;
@@ -3556,6 +3625,11 @@ export interface Responses {
   sshProbe: SSHResult;
   projectSearch: ProjectPage;
   projectDetail: ProjectDetail;
+  projectSettings: SettingsPage;
+  settingHistory: SettingHistory;
+  settingPreview: SettingImpact;
+  settingReview: Ticket;
+  settingApply: Setting;
   projectPreview: ProjectImpact;
   projectReview: Ticket;
   projectApply: Project;
@@ -3815,6 +3889,11 @@ export const endpoints = {
   sshProbe: { method: "POST", path: "/api/v1/ssh/probe" }, // SSHResult
   projectSearch: { method: "POST", path: "/api/v1/projects/search" }, // ProjectPage
   projectDetail: { method: "POST", path: "/api/v1/projects/detail" }, // ProjectDetail
+  projectSettings: { method: "POST", path: "/api/v1/projects/settings" }, // SettingsPage
+  settingHistory: { method: "POST", path: "/api/v1/projects/settings/history" }, // SettingHistory
+  settingPreview: { method: "POST", path: "/api/v1/projects/settings/preview" }, // SettingImpact
+  settingReview: { method: "POST", path: "/api/v1/projects/settings/review" }, // Ticket
+  settingApply: { method: "POST", path: "/api/v1/projects/settings/apply" }, // Setting
   projectPreview: { method: "POST", path: "/api/v1/projects/preview" }, // ProjectImpact
   projectReview: { method: "POST", path: "/api/v1/projects/review" }, // Ticket
   projectApply: { method: "POST", path: "/api/v1/projects/apply" }, // Project
