@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { addresses, launch, recordBuild, withHost } from './runtime.mjs'
 import { button, noOverflow, text } from './live.mjs'
 import { withTablet } from './control-process.mjs'
+import { checkDeviceModules } from './sensor-fixture.mjs'
 import { lightingRoom } from './room-fixture.mjs'
 
 async function receive(lamp, brightness) {
@@ -22,6 +23,7 @@ async function exercise(browser,tag,url,code,runtime) {
   const [address] = await addresses(1)
   const port = Number(address.split(':').at(-1))
   const {visitor:page,owner,admin,config,front,side,history,revoke,person} = await lightingRoom(browser,url,code,runtime,port)
+  await checkDeviceModules(admin,url,tag,'actions','batches','projects','engine','scenes','clients')
   const errors = []
   page.on('pageerror',err => errors.push(err.name))
   await withTablet(runtime.root,config,async (launch,bin) => {

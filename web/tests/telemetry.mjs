@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
-import { launch, withHost } from './runtime.mjs'
+import { launch, recordBuild, withHost } from './runtime.mjs'
 import { api, assign, bootstrap, button, check, enable, field, member, noOverflow, secret, settledDialog, text } from './live.mjs'
-import { eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
+import { checkDeviceModules, deviceAssembly, eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
+const tag = deviceAssembly('sensors')
 const browser = await launch()
 try {
-  await withHost('dist-sensors', async (url, code, runtime) => {
+  await withHost('dist-' + tag, async (url, code, runtime) => {
+    recordBuild(tag, runtime)
     const admin = await browser.newPage()
     const operator = await browser.newPage({ viewport: { width: 320, height: 840 } })
     const reader = await browser.newPage()
@@ -16,6 +18,7 @@ try {
     }
     await bootstrap(admin, url, code)
     await enable(admin, url, ...sensorModules)
+    await checkDeviceModules(admin, url, tag)
     const writer = await member(admin, operator, url, 'observer', '值班人员')
     const limited = await member(admin, reader, url, 'reporter', '事件只读')
     await assign(admin, url, writer.id, '设备观测', [...registrarPoints, 'telemetry.read', 'telemetry.desire',
@@ -82,8 +85,11 @@ try {
     await text(card('brightness'), '回报已确认').waitFor()
     await noOverflow(operator)
     assert.deepEqual(errors, [])
+    const notice = (await notices()).items[0]
+    assert.ok(notice.id && notice.eventId && notice.kind === 'sustained')
+    console.log(tag, 'event', notice.eventId, 'notice', notice.id)
     console.log('Sensor HTTPS, actual 35 and target 60, event-only role, expiry, threshold, retry, inbox, confirmation and 320px passed')
-  }, run => run('setup-code'), 'sensors', { devices: true })
+  }, run => run('setup-code'), tag, { devices: true })
 } finally {
   await browser.close()
 }

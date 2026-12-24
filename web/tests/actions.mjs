@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
-import { launch, withHost } from './runtime.mjs'
+import { launch, recordBuild, withHost } from './runtime.mjs'
 import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
-import { eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
+import { checkDeviceModules, deviceAssembly, eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
+const tag = deviceAssembly('sensors')
 const browser = await launch()
 try {
-  await withHost('dist-sensors', async (url, code, runtime) => {
+  await withHost('dist-' + tag, async (url, code, runtime) => {
+    recordBuild(tag, runtime)
     const admin = await browser.newPage()
     const controller = await browser.newPage({ viewport: { width: 320, height: 850 } })
     const reader = await browser.newPage()
@@ -16,6 +18,7 @@ try {
     }
     await bootstrap(admin, url, code)
     await enable(admin, url, ...sensorModules, 'actions')
+    await checkDeviceModules(admin, url, tag, 'actions')
     const operator = await member(admin, controller, url, 'controller', '设备控制员')
     const viewer = await member(admin, reader, url, 'reader', '核对只读')
     await assign(admin, url, operator.id, '现场控制', [...registrarPoints, 'actions.read', 'actions.run', 'actions.high', 'actions.reconcile'])
@@ -100,8 +103,9 @@ try {
     assert.ok(!details.includes(lost.attempt) && !details.includes(lost.operationId))
     await noOverflow(controller)
     assert.deepEqual(errors, [])
+    console.log(tag, 'confirmed', current.id, 'unknown', lost.operationId)
     console.log('Device action preflight, brightness confirmation, HTTPS delivery, read-only view, high-risk proof, timeout and manual reconciliation passed')
-  }, run => run('setup-code'), 'sensors', { devices: true })
+  }, run => run('setup-code'), tag, { devices: true })
 } finally {
   await browser.close()
 }
