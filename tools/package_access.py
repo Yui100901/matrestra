@@ -42,6 +42,8 @@ def check_access(executable, root, package):
             api("nodes", status=403)
         api("products", status=403 if "products" in state else 404)
         api("licenses/search", {"productId": "outside", "limit": 10}, status=403 if "licenses" in state else 404)
+        api("ai/status", status=403 if "ai" in state else 404)
+        api("ai/check", {"protocol": 1}, status=403 if "ai" in state else 404)
         api("engine", status=403 if "engine" in state else 404)
         api("projects/search", {}, status=403 if "projects" in state else 404)
         api("ssh/detail", {"id": "absent"}, status=403 if "ssh" in state else 404)

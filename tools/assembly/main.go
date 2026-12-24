@@ -40,7 +40,8 @@ func main() {
 		{"logs", "logs", []string{"catalog", "services", "logs"}, []string{"mountCatalog", "mountServices", "mountLogs"}},
 		{"ops", "ops", []string{"catalog", "nodes", "vault", "ssh", "services", "logs", "ops"}, []string{"mountCatalog", "mountNodes", "mountVault", "mountSSH", "mountServices", "mountLogs", "mountOps"}},
 		{"delivery", "delivery", []string{"catalog", "nodes", "vault", "ssh", "projects", "engine", "delivery"}, []string{"mountCatalog", "mountNodes", "mountVault", "mountSSH", "mountProjects", "mountEngine", "mountDelivery"}},
-		{"complete", "complete", []string{"catalog", "nodes", "identity", "https", "products", "licenses", "vault", "engine", "projects", "ssh", "services", "logs", "ops", "delivery"}, []string{"mountCatalog", "mountNodes", "mountDevices", "mountProducts", "mountLicenses", "mountVault", "mountEngine", "mountProjects", "mountSSH", "mountServices", "mountLogs", "mountOps", "mountDelivery"}},
+		{"ai", "ai", []string{"vault", "engine", "ai"}, []string{"mountVault", "mountEngine", "mountAI"}},
+		{"complete", "complete", []string{"catalog", "nodes", "identity", "https", "products", "licenses", "vault", "engine", "projects", "ssh", "services", "logs", "ops", "delivery", "ai"}, []string{"mountCatalog", "mountNodes", "mountDevices", "mountProducts", "mountLicenses", "mountVault", "mountEngine", "mountProjects", "mountSSH", "mountServices", "mountLogs", "mountOps", "mountDelivery", "mountAI"}},
 		{"resources", "resources", []string{"catalog", "nodes", "identity", "https", "vault"}, []string{"mountCatalog", "mountNodes", "mountDevices", "mountVault"}},
 	}
 	for _, p := range presets {
