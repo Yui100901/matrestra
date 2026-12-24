@@ -140,6 +140,14 @@ var Endpoints = []Endpoint{
 	{"noticesList", "POST", "/api/v1/notices/list", NoticeList{}, NoticeQuery{}},
 	{"noticesRead", "POST", "/api/v1/notices/read", Notice{}, MarkNotice{}},
 
+	{"batchPreview", "POST", "/api/v1/batches/preview", Batch{}, BatchIntent{}},
+	{"batchRetry", "POST", "/api/v1/batches/retry", Batch{}, BatchRef{}},
+	{"batchReview", "POST", "/api/v1/batches/review", Ticket{}, BatchReview{}},
+	{"batchApply", "POST", "/api/v1/batches/apply", Batch{}, BatchApply{}},
+	{"batchGet", "POST", "/api/v1/batches/get", Batch{}, BatchRef{}},
+	{"batchList", "POST", "/api/v1/batches/list", BatchPage{}, BatchQuery{}},
+	{"batchControl", "POST", "/api/v1/batches/control", Batch{}, BatchControl{}},
+
 	{"actionNodes", "GET", "/api/v1/actions/nodes", []ActionNode{}, nil},
 	{"actionPreview", "POST", "/api/v1/actions/preview", ActionPreview{}, ActionIntent{}},
 	{"actionReview", "POST", "/api/v1/actions/review", Ticket{}, ActionReview{}},
