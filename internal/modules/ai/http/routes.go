@@ -9,6 +9,9 @@ import (
 )
 
 func Mount(r chi.Router, s *app.Service) {
+	r.Get(api.Path("assistantModels"), httpx.Get(s.ModelSettings))
+	r.Post(api.Path("assistantOrderReview"), httpx.Post(s.ReviewOrder))
+	r.Post(api.Path("assistantOrderApply"), httpx.Post(s.ApplyOrder))
 	r.Get(api.Path("assistantStatus"), httpx.Get(s.Status))
 	r.Post(api.Path("assistantCheck"), httpx.Post(s.Check))
 }

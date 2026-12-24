@@ -2,7 +2,7 @@
 package ai
 
 import (
-	_ "embed"
+	"embed"
 
 	"github.com/Yui100901/matrestra/internal/platform/module"
 )
@@ -13,4 +13,7 @@ var manifest []byte
 //go:embed page.json
 var page []byte
 
-var Bundle = module.Bundle{Manifest: manifest, Page: page}
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+var Bundle = module.Bundle{Manifest: manifest, Page: page, Migrations: migrations}
