@@ -33,8 +33,9 @@ type ActionRef struct {
 	ID string `json:"id"`
 }
 type ActionQuery struct {
-	NodeID string `json:"nodeId"`
-	Before int64  `json:"before"`
+	NodeID    string `json:"nodeId"`
+	Before    int64  `json:"before"`
+	ReadingID string `json:"readingId,omitempty"`
 }
 type ActionPage struct {
 	Items []DeviceAction `json:"items"`

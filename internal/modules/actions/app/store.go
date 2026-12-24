@@ -237,14 +237,22 @@ func (s *Service) Get(ctx context.Context, in api.ActionRef) (api.DeviceAction, 
 func (s *Service) List(ctx context.Context, q api.ActionQuery) (api.ActionPage, error) {
 	out := api.ActionPage{Items: []api.DeviceAction{}}
 	err := s.Run(ctx, "actions.history", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if q.Before < 0 {
+		if q.Before < 0 || len(q.ReadingID) > 128 {
 			return access.ErrInvalid
 		}
 		if err := s.access(ctx, tx, a, q.NodeID, "actions.read"); err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT a.id FROM action_operations a JOIN action_targets t ON a.id=t.operation_id
+		var rows *sql.Rows
+		var err error
+		if q.ReadingID != "" {
+			rows, err = tx.QueryContext(ctx, `SELECT a.id FROM action_targets t JOIN action_operations a ON a.id=t.operation_id AND a.space_id=t.space_id
+ WHERE t.space_id=? AND t.node_id=? AND t.reading_id<>'' AND t.reading_id=? AND t.confirmation='confirmed'
+ AND (?=0 OR a.seq<?) ORDER BY a.seq DESC LIMIT 51`, a.Space, q.NodeID, q.ReadingID, q.Before, q.Before)
+		} else {
+			rows, err = tx.QueryContext(ctx, `SELECT a.id FROM action_operations a JOIN action_targets t ON a.id=t.operation_id
  WHERE a.space_id=? AND t.node_id=? AND (?=0 OR a.seq<?) ORDER BY a.seq DESC LIMIT 51`, a.Space, q.NodeID, q.Before, q.Before)
+		}
 		if err != nil {
 			return err
 		}

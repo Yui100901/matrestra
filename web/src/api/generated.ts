@@ -2447,6 +2447,7 @@ export interface ActionPage {
 export interface ActionQuery {
   nodeId: string;
   before: number;
+  readingId?: string;
 }
 export interface ActionCheck {
   id: string;
@@ -2499,6 +2500,46 @@ export interface ObservationsQuery {
   nodeId: string;
   key: string;
   before: number;
+}
+export interface ReadingSeries {
+  revision: number;
+  nodeId: string;
+  key: string;
+  name: string;
+  samples: Array<Reading>;
+  more: boolean;
+  current?: Reading | null;
+  excluded: string;
+}
+export interface ReadingComparison {
+  from: number;
+  to: number;
+  unit: string;
+  series: Array<ReadingSeries>;
+  count: number;
+  difference: string;
+}
+export interface ObservationSource {
+  revision: number;
+  nodeId: string;
+  key: string;
+}
+export interface CompareReadings {
+  sources: Array<ObservationSource>;
+  minutes: number;
+}
+export interface ComparisonField {
+  key: string;
+  unit: string;
+}
+export interface ComparisonOptions {
+  nodeId: string;
+  revision: number;
+  name: string;
+  fields: Array<ComparisonField>;
+}
+export interface ComparisonNodes {
+  nodeIds: Array<string>;
 }
 export interface Desire {
   nodeId: string;
@@ -3433,6 +3474,8 @@ export interface Requests {
   telemetryRead: NodeRef;
   telemetryEvents: ObservationsQuery;
   telemetryHistory: ObservationsQuery;
+  telemetryCompare: CompareReadings;
+  telemetryFields: ComparisonNodes;
   telemetryDesire: Desire;
   deviceList: undefined;
   devicePreview: DeviceChange;
@@ -3697,6 +3740,8 @@ export interface Responses {
   telemetryRead: PropertyView;
   telemetryEvents: ObservationPage;
   telemetryHistory: ObservationPage;
+  telemetryCompare: ReadingComparison;
+  telemetryFields: Array<ComparisonOptions>;
   telemetryDesire: DesiredValue;
   deviceList: Array<Device>;
   devicePreview: DeviceImpact;
@@ -3961,6 +4006,8 @@ export const endpoints = {
   telemetryRead: { method: "POST", path: "/api/v1/telemetry/read" }, // PropertyView
   telemetryEvents: { method: "POST", path: "/api/v1/telemetry/events" }, // ObservationPage
   telemetryHistory: { method: "POST", path: "/api/v1/telemetry/history" }, // ObservationPage
+  telemetryCompare: { method: "POST", path: "/api/v1/telemetry/compare" }, // ReadingComparison
+  telemetryFields: { method: "POST", path: "/api/v1/telemetry/fields" }, // Array<ComparisonOptions>
   telemetryDesire: { method: "POST", path: "/api/v1/telemetry/desire" }, // DesiredValue
   deviceList: { method: "GET", path: "/api/v1/devices" }, // Array<Device>
   devicePreview: { method: "POST", path: "/api/v1/devices/preview" }, // DeviceImpact
