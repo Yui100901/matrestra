@@ -1,5 +1,7 @@
 # 选装 AI 助手
 
+[独立 Agent](../agent/README.md) · [同题核查](assistant-cases.md) · [验收结果与未测范围](p6-verification.md)
+
 ## 安装与停用
 
 1. 在仓库根运行 `CGO_ENABLED=0 go build -trimpath -tags ai -o out/matrestra ./cmd/matrestra`，在 `web` 目录执行 `npm ci` 和 `npm run build:ai`，启动时传入 `--web-dir web/dist-ai`。也可把两处标记与页面目录一同换成 `complete`。其他组合不编入 AI，缺少 Node 不妨碍主服务构建和运行。

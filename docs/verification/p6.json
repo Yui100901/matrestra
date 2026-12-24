@@ -1,0 +1,576 @@
+[
+  {
+    "case": "AI1",
+    "issues": "44",
+    "commit": "cd832e449fa74b5d4ee3dca852c3de465c40e05e",
+    "build": {
+      "ai": "952f6df2669447232c05eb6811e9ffcc142827153e2b9e83dcdb6c368a935507",
+      "dist-ai": "3030080a0a89400c9f5977451313834475ad6a9a1631d322c62bfc8229f9564a",
+      "worker.js": "c6fdc62fec2fb6151bd13b5977e030ae5640b8ca29148d13142f17a498547c2d"
+    },
+    "environment": "Ubuntu 22.04.5 x86_64，Go 1.27.5，Node.js 24.22.3，npm 11.19.1，Chrome for Testing 161.0.8219.4",
+    "configuration": "ai 组合。独立 SQLite，手动启用助手，受限 Node 子进程。用固定路径替换模拟故障脚本。",
+    "compiled": [
+      "platform",
+      "iam",
+      "vault",
+      "ai",
+      "engine"
+    ],
+    "enabled": [
+      "platform",
+      "iam",
+      "vault",
+      "engine",
+      "ai"
+    ],
+    "role": "初始化管理员、助手操作员",
+    "inputs": "独立安装、故障替换和停用适配器",
+    "steps": [
+      "空目录安装并测试 TypeScript Agent，解包后进行握手和取消。",
+      "以无脚本、版本错误、进程退出和实际安装包依次探测。",
+      "关闭助手并访问手工图目录。"
+    ],
+    "expected": "握手正确，资源有界，手工图和探测仍可用",
+    "actual": "5 项 Node 测试通过。缺失、不兼容和进程异常均有对应状态。换回安装包后检查成功，停用后检查与状态接口均返回 403，手工图目录可读。",
+    "trace": [
+      "tools/check-agent.sh",
+      "web/tests/ai.mjs",
+      "ai uninstalled, incompatible, crashed, recovered and disabled adapter checks passed"
+    ],
+    "cleanup": "关闭各登录会话、浏览器和临时主机，删除独立数据库、临时脚本和密钥。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "AI1",
+    "issues": "44",
+    "commit": "cd832e449fa74b5d4ee3dca852c3de465c40e05e",
+    "build": {
+      "complete": "215583ff12baf42d9dcef27489a0392772b41a0d0953c932cb39a74b4311cdb4",
+      "dist-complete": "25f846f88504fb25be55b7025060d88496111203b0cc8514a66a57809300fdb3",
+      "worker.js": "c6fdc62fec2fb6151bd13b5977e030ae5640b8ca29148d13142f17a498547c2d"
+    },
+    "environment": "Ubuntu 22.04.5 x86_64，Go 1.27.5，Node.js 24.22.3，npm 11.19.1，Chrome for Testing 161.0.8219.4",
+    "configuration": "complete 组合。独立 SQLite，手动启用助手，受限 Node 子进程。用固定路径替换模拟故障脚本。",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "actions",
+      "vault",
+      "ai",
+      "projects",
+      "engine",
+      "ssh",
+      "delivery",
+      "telemetry",
+      "events",
+      "https",
+      "products",
+      "licenses",
+      "services",
+      "logs",
+      "mqtt",
+      "notices",
+      "ops",
+      "wss"
+    ],
+    "enabled": [
+      "platform",
+      "iam",
+      "vault",
+      "engine",
+      "ai",
+      "catalog",
+      "nodes"
+    ],
+    "role": "初始化管理员、助手操作员",
+    "inputs": "独立安装、故障替换和停用适配器",
+    "steps": [
+      "空目录安装并测试 TypeScript Agent，解包后进行握手和取消。",
+      "以无脚本、版本错误、进程退出和实际安装包依次探测。",
+      "关闭助手并访问手工图目录。"
+    ],
+    "expected": "握手正确，资源有界，手工图和探测仍可用",
+    "actual": "5 项 Node 测试通过。缺失、不兼容和进程异常均有对应状态。换回安装包后检查成功，停用后检查与状态接口均返回 403，手工图目录可读。",
+    "trace": [
+      "tools/check-agent.sh",
+      "web/tests/ai.mjs",
+      "complete uninstalled, incompatible, crashed, recovered and disabled adapter checks passed"
+    ],
+    "cleanup": "关闭各登录会话、浏览器和临时主机，删除独立数据库、临时脚本和密钥。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "AI1",
+    "issues": "44",
+    "commit": "cd832e449fa74b5d4ee3dca852c3de465c40e05e",
+    "build": {
+      "complete": "215583ff12baf42d9dcef27489a0392772b41a0d0953c932cb39a74b4311cdb4",
+      "upgrade_ai.py": "e4ee3e87f968826fd7fcdb151c5ab961419b776fe8b695eae1c67135faaeb819"
+    },
+    "environment": "Ubuntu 22.04.5 x86_64，Go 1.27.5，Python 3.10.12",
+    "configuration": "完整包的 PATH 为空。只允许当前进程探测本机健康接口，禁用定时探测。",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "actions",
+      "vault",
+      "ai",
+      "projects",
+      "engine",
+      "ssh",
+      "delivery",
+      "telemetry",
+      "events",
+      "https",
+      "products",
+      "licenses",
+      "services",
+      "logs",
+      "mqtt",
+      "notices",
+      "ops",
+      "wss"
+    ],
+    "enabled": [
+      "platform",
+      "iam",
+      "vault",
+      "engine",
+      "ai",
+      "catalog",
+      "services"
+    ],
+    "role": "初始化管理员、手工图编辑员兼探测员",
+    "inputs": "独立安装、故障替换和停用适配器",
+    "steps": [
+      "确认缺少 Node，创建手工图和服务策略。",
+      "停用助手前后各手动探测一次，再次保存手工图。"
+    ],
+    "expected": "握手正确，资源有界，手工图和探测仍可用",
+    "actual": "探测均为 200，历史有 2 条。助手调用和工具查询均为 403，手工草稿从修订 1 到 2，没有运行记录。",
+    "trace": [
+      "tools/upgrade_ai.py check_isolation",
+      "graph MME57TZICRNNG7FYIXV7BAYOU7",
+      "observations 5HCAKOHA6KERICAWFBP7UG7LGK / KJKKMNSRYPAB74CWTUFG4GTBHU"
+    ],
+    "cleanup": "停止临时主机并回收数据库、服务策略与密钥。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "AI2",
+    "issues": "45",
+    "commit": "cd832e449fa74b5d4ee3dca852c3de465c40e05e",
+    "build": {
+      "ai": "952f6df2669447232c05eb6811e9ffcc142827153e2b9e83dcdb6c368a935507",
+      "dist-ai": "3030080a0a89400c9f5977451313834475ad6a9a1631d322c62bfc8229f9564a",
+      "worker.js": "c6fdc62fec2fb6151bd13b5977e030ae5640b8ca29148d13142f17a498547c2d"
+    },
+    "environment": "Ubuntu 22.04.5 x86_64，Go 1.27.5，Node.js 24.22.3，npm 11.19.1，Chrome for Testing 161.0.8219.4",
+    "configuration": "使用临时证书和回环 HTTPS 模型服务。每个候选通过实际凭据库绑定个人连接。",
+    "compiled": [
+      "platform",
+      "iam",
+      "vault",
+      "ai",
+      "engine"
+    ],
+    "enabled": [
+      "platform",
+      "iam",
+      "vault",
+      "engine",
+      "ai"
+    ],
+    "role": "管理员、具备模型设置和凭据使用权的提问者",
+    "inputs": "主用额度不足后切换，另一次拒绝授权，复核两个空间的诊断来源",
+    "steps": [
+      "主用返回 429，备用成功并返回含敏感行的合成回复。",
+      "再提问时主用返回 403。",
+      "重启后读取本人会话并进入手工执行图。"
+    ],
+    "expected": "同轮共享预算，按授权展示来源，重启可查会话",
+    "actual": "请求顺序 first → backup → first，授权失败后没有第 4 个请求。敏感行已替换，凭据和原文标记未进入历史，重启后可回看。",
+    "trace": [
+      "web/tests/ai-provider.mjs",
+      "quota → ok / model_denied",
+      "Model authorization, session recovery and manual fallback passed"
+    ],
+    "cleanup": "关闭回环服务、主机与浏览器，回收临时库、密钥、测试证书和凭据。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "AI2",
+    "issues": "45",
+    "commit": "2364d0da95585826ad792e0bf49787c642e342d1",
+    "build": {
+      "host-complete.test": "181427d4a567db5e39b8aeea694aa418627e966aacc961c10d3d5312de65bfe3",
+      "worker.js": "c6fdc62fec2fb6151bd13b5977e030ae5640b8ca29148d13142f17a498547c2d"
+    },
+    "environment": "Ubuntu 22.04.5 x86_64，Go 1.27.5，Node.js 24.22.3，解包后的独立 Agent",
+    "configuration": "complete 测试程序。两个临时空间，按用例单独启用依赖。模型回复与日志条目使用合成数据。",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "actions",
+      "vault",
+      "ai",
+      "batches",
+      "projects",
+      "engine",
+      "ssh",
+      "delivery",
+      "telemetry",
+      "events",
+      "https",
+      "products",
+      "licenses",
+      "services",
+      "logs",
+      "mqtt",
+      "notices",
+      "ops",
+      "wss"
+    ],
+    "enabled": [
+      "platform",
+      "iam",
+      "vault",
+      "engine",
+      "ai",
+      "catalog",
+      "projects",
+      "nodes",
+      "services",
+      "logs"
+    ],
+    "role": "项目管理者、凭据管理者、诊断调用者、资料维护者、受限读者及异空间成员",
+    "inputs": "主用额度不足后切换，另一次拒绝授权，复核两个空间的诊断来源",
+    "steps": [
+      "按编号发送获准的项目、设备、运行及日志摘要。",
+      "撤销日志授权、停用与重新启用来源，并在另一空间引用同一组标识。",
+      "模拟租约、凭据与候选变动以及迟到回复。"
+    ],
+    "expected": "同轮共享预算，按授权展示来源，重启可查会话",
+    "actual": "4 条摘要未泄露名称、地址、原始日志或密钥。停用来源后旧答复隐藏，过期引用不再发给模型。异空间拒绝，过期轮次不能写回。",
+    "trace": [
+      "TestAssistantDiagnostics",
+      "TestAssistantTurns",
+      "TestAssistantFences",
+      "TestAssistantInvalidation",
+      "TestAssistantDoesNotRetryDenial"
+    ],
+    "cleanup": "用例关闭测试服务并回收临时数据库、账号、密钥和工作目录。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "AI3",
+    "issues": "45",
+    "commit": "2364d0da95585826ad792e0bf49787c642e342d1",
+    "build": {
+      "host-complete.test": "181427d4a567db5e39b8aeea694aa418627e966aacc961c10d3d5312de65bfe3",
+      "worker.js": "c6fdc62fec2fb6151bd13b5977e030ae5640b8ca29148d13142f17a498547c2d"
+    },
+    "environment": "Ubuntu 22.04.5 x86_64，Go 1.27.5，Node.js 24.22.3，解包后的独立 Agent",
+    "configuration": "complete 测试程序。语料直接使用编译器和交付步骤契约，独立预览用例只启用图与助手依赖。",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "actions",
+      "vault",
+      "ai",
+      "batches",
+      "projects",
+      "engine",
+      "ssh",
+      "delivery",
+      "telemetry",
+      "events",
+      "https",
+      "products",
+      "licenses",
+      "services",
+      "logs",
+      "mqtt",
+      "notices",
+      "ops",
+      "wss"
+    ],
+    "enabled": [
+      "platform",
+      "iam",
+      "vault",
+      "engine",
+      "ai"
+    ],
+    "role": "编译器离线夹具、具有图创建或读取权的助手使用人",
+    "inputs": "八道合成问题分别核对模板、模型夹具与组合夹具",
+    "steps": [
+      "逐题编译三份候选，分别核对上游复用、分支、目标与否定意图。",
+      "另用模板和本地模型夹具走草稿预览，核验图、发布版与运行历史。"
+    ],
+    "expected": "编译与意图分别检查，保留上游产物选择",
+    "actual": "24 个合成候选均通过编译。意图核查接受 8 个、拒绝 16 个，逐项符合预设结果。未写入草稿或启动运行。此比例不代表模型准确率。",
+    "trace": [
+      "TestAssistantOfflineCorpus",
+      "internal/host/testdata/assistant_cases.json",
+      "internal/host/testdata/assistant_candidates.json",
+      "TestAssistantDraftBoundaries",
+      "TestAssistantTemplate",
+      "TestAssistantDraftProposals"
+    ],
+    "cleanup": "用例关闭测试服务并回收临时数据库、账号、密钥和工作目录。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "AI4",
+    "issues": "46",
+    "commit": "cd832e449fa74b5d4ee3dca852c3de465c40e05e",
+    "build": {
+      "ai": "952f6df2669447232c05eb6811e9ffcc142827153e2b9e83dcdb6c368a935507",
+      "dist-ai": "3030080a0a89400c9f5977451313834475ad6a9a1631d322c62bfc8229f9564a"
+    },
+    "environment": "Ubuntu 22.04.5 x86_64，Go 1.27.5，Node.js 24.22.3，npm 11.19.1，Chrome for Testing 161.0.8219.4",
+    "configuration": "ai 主机与静态页面，3 份独立操作会话，离线模板。测试拦截保存成功的响应，未拦截服务端写入。",
+    "compiled": [
+      "platform",
+      "iam",
+      "vault",
+      "ai",
+      "engine"
+    ],
+    "enabled": [
+      "platform",
+      "iam",
+      "vault",
+      "engine",
+      "ai"
+    ],
+    "role": "工具管理员、图编辑者、独立审批人",
+    "inputs": "单图提案经独立审批后并发确认或丢弃成功响应",
+    "steps": [
+      "只为一名编辑者和一张修订 1 的图开通工具。验证提交、审批和越权拒绝。",
+      "批准后由原编辑者保存，丢弃响应，核对操作编号。",
+      "关闭策略并重启，再查原回执。停用助手后从手工画布取回旧稿。"
+    ],
+    "expected": "一次保存，通过原操作编号对账，可手工取回旧稿",
+    "actual": "保存请求仅 1 次。重启后回执仍指向修订 2，旧稿只有编辑者可读。取回不落库，人工保存才产生修订 3。无发布版及运行记录。",
+    "trace": [
+      "web/tests/ai-approval.mjs",
+      "ai independent approval, lost response, restart receipt and manual recovery passed"
+    ],
+    "cleanup": "关闭各登录会话、浏览器和临时主机，删除独立数据库、临时脚本和密钥。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "AI4",
+    "issues": "46",
+    "commit": "cd832e449fa74b5d4ee3dca852c3de465c40e05e",
+    "build": {
+      "complete": "215583ff12baf42d9dcef27489a0392772b41a0d0953c932cb39a74b4311cdb4",
+      "dist-complete": "25f846f88504fb25be55b7025060d88496111203b0cc8514a66a57809300fdb3"
+    },
+    "environment": "Ubuntu 22.04.5 x86_64，Go 1.27.5，Node.js 24.22.3，npm 11.19.1，Chrome for Testing 161.0.8219.4",
+    "configuration": "complete 主机与静态页面，3 份独立操作会话，离线模板。测试拦截保存成功的响应，未拦截服务端写入。",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "actions",
+      "vault",
+      "ai",
+      "projects",
+      "engine",
+      "ssh",
+      "delivery",
+      "telemetry",
+      "events",
+      "https",
+      "products",
+      "licenses",
+      "services",
+      "logs",
+      "mqtt",
+      "notices",
+      "ops",
+      "wss"
+    ],
+    "enabled": [
+      "platform",
+      "iam",
+      "vault",
+      "engine",
+      "ai"
+    ],
+    "role": "工具管理员、图编辑者、独立审批人",
+    "inputs": "单图提案经独立审批后并发确认或丢弃成功响应",
+    "steps": [
+      "只为一名编辑者和一张修订 1 的图开通工具。验证提交、审批和越权拒绝。",
+      "批准后由原编辑者保存，丢弃响应，核对操作编号。",
+      "关闭策略并重启，再查原回执。停用助手后从手工画布取回旧稿。"
+    ],
+    "expected": "一次保存，通过原操作编号对账，可手工取回旧稿",
+    "actual": "保存请求仅 1 次。重启后回执仍指向修订 2，旧稿只有编辑者可读。取回不落库，人工保存才产生修订 3。无发布版及运行记录。",
+    "trace": [
+      "web/tests/ai-approval.mjs",
+      "complete independent approval, lost response, restart receipt and manual recovery passed"
+    ],
+    "cleanup": "关闭各登录会话、浏览器和临时主机，删除独立数据库、临时脚本和密钥。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "AI4",
+    "issues": "46",
+    "commit": "2364d0da95585826ad792e0bf49787c642e342d1",
+    "build": {
+      "host-complete.test": "181427d4a567db5e39b8aeea694aa418627e966aacc961c10d3d5312de65bfe3",
+      "worker.js": "c6fdc62fec2fb6151bd13b5977e030ae5640b8ca29148d13142f17a498547c2d"
+    },
+    "environment": "Ubuntu 22.04.5 x86_64，Go 1.27.5，Node.js 24.22.3，解包后的独立 Agent",
+    "configuration": "complete 测试程序。每项使用独立库，生产审批隔离用例另启用项目和交付依赖。生产传输为替身。",
+    "compiled": [
+      "platform",
+      "iam",
+      "catalog",
+      "nodes",
+      "identity",
+      "actions",
+      "vault",
+      "ai",
+      "batches",
+      "projects",
+      "engine",
+      "ssh",
+      "delivery",
+      "telemetry",
+      "events",
+      "https",
+      "products",
+      "licenses",
+      "services",
+      "logs",
+      "mqtt",
+      "notices",
+      "ops",
+      "wss"
+    ],
+    "enabled": [
+      "platform",
+      "iam",
+      "vault",
+      "engine",
+      "ai",
+      "catalog",
+      "projects",
+      "nodes",
+      "ssh",
+      "delivery"
+    ],
+    "role": "工具管理员、编辑者、独立审批人、模拟发布申请人与审批人",
+    "inputs": "单图提案经独立审批后并发确认或丢弃成功响应",
+    "steps": [
+      "同一编辑者用同一份凭证并发提交 8 次。",
+      "撤回授权、替换目标与模型绑定，注入虚报成功及未定回执。",
+      "同一审批人调换正式发布与草稿审批的确认凭证，然后分别用正确凭证批准。两次批准之间停用助手。"
+    ],
+    "expected": "一次保存，通过原操作编号对账，可手工取回旧稿",
+    "actual": "8 次确认得到相同操作编号及修订 2，审计中只有一次 engine.save。撤权、版本漂移、结果不明及交叉授权均被拒绝。助手停用只撤销待执行草稿，原发布凭证仍有效，发送与切换计数为 0。",
+    "trace": [
+      "TestAssistantProposal",
+      "TestAssistantProposalChanges",
+      "TestAssistantProposalWithdrawal",
+      "TestAssistantProposalCredentialChange",
+      "TestAssistantProposalUncertainReceipt",
+      "TestAssistantProductionApprovalIsolation",
+      "TestAssistantRecoverDraft"
+    ],
+    "cleanup": "用例关闭测试服务并回收临时数据库、账号、密钥和工作目录。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "AI5",
+    "issues": "44,46",
+    "commit": "cd832e449fa74b5d4ee3dca852c3de465c40e05e",
+    "build": {
+      "ai": "952f6df2669447232c05eb6811e9ffcc142827153e2b9e83dcdb6c368a935507",
+      "ai-d3559fde": "d9620658f06aed6359ced3d4a2514138b623e4660655d80d2a681708caede8d3",
+      "upgrade_ai.py": "e4ee3e87f968826fd7fcdb151c5ab961419b776fe8b695eae1c67135faaeb819"
+    },
+    "environment": "Ubuntu 22.04.5 x86_64，Go 1.27.5，Python 3.10.12",
+    "configuration": "ai 包和独立 SQLite 库。旧程序为 d3559fde7f52c97843f5d7e2a35db8309a4d26a7，测试脚本取自 2364d0da95585826ad792e0bf49787c642e342d1。",
+    "compiled": [
+      "platform",
+      "iam",
+      "vault",
+      "ai",
+      "engine"
+    ],
+    "enabled": [
+      "platform",
+      "iam",
+      "vault",
+      "engine",
+      "ai"
+    ],
+    "role": "旧版图编辑者、新库工具管理员、发起编辑者、独立审批人",
+    "inputs": "旧库升级两次启动，另恢复含已保存和未执行提案的备份",
+    "steps": [
+      "旧版创建图与离线建议，新版在原路径连续启动两次。",
+      "另建库保存一次，再批准第二份草稿并取得执行凭证。备份、核验后恢复到空目录。",
+      "核对冻结和待处理记录，恢复运行并重新登录，分别验证两份回执和旧凭证。"
+    ],
+    "expected": "旧权限不变，恢复保留已提交回执并关闭写工具",
+    "actual": "升级保留成员、原有权限、草稿与旧建议，越权提交为 403。恢复后首份操作已保存且回执未变，第二份已撤销。写策略关闭，原执行凭证与再次申请均为 409，图仍为修订 2，未运行。",
+    "trace": [
+      "tools/upgrade_ai.py",
+      "upgrade graph NXE4KAYRRI7JMOEUPGHSIRGREQ / turn IWROIEGDF2DIOUGNAL5OH5B24W",
+      "restore graph TXV2EHOLBV5WQTSRPV4RTOJSJH",
+      "MH63BAHVQQPFO2NRC3YGXRXCQ7 committed / 2",
+      "22HLVFP5TE3Q6SGKW4SKSQXZZN revoked / not_sent"
+    ],
+    "cleanup": "关闭全部服务进程，回收临时数据库、密钥和备份。",
+    "status": "pass",
+    "reason": null
+  },
+  {
+    "case": "AI2",
+    "issues": "45",
+    "status": "untested",
+    "reason": "未接入第三方模型，未测真实服务延迟和费用。"
+  },
+  {
+    "case": "AI3",
+    "issues": "45",
+    "status": "untested",
+    "reason": "未取得真实同题样本，未测真实模型表现与准确率。"
+  },
+  {
+    "case": "AI4",
+    "issues": "46",
+    "status": "untested",
+    "reason": "本阶段只验证拒绝路径与审批隔离，未向真实生产目标写入。"
+  }
+]
