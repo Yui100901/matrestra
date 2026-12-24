@@ -52,15 +52,40 @@ func load(ctx context.Context, tx *sql.Tx, space, id string) (execution, error) 
 
 func (s *Service) Start(ctx context.Context, in api.StartGraph) (api.GraphRun, error) {
 	var out api.GraphRun
+	var refused error
 	err := s.Run(ctx, "engine.start", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if err := s.Demand(ctx, tx, "engine.run", contract.Scope(in.ID)); err != nil {
 			return err
 		}
-		var err error
+		l := api.RuleLog{Entry: in.Entry, Source: "MANUAL", Actor: a.Member}
+		plan, err := s.activePlan(ctx, tx, a.Space, in.GraphRef)
+		if errors.Is(err, work.ErrUnavailable) {
+			err = access.ErrConflict
+		}
+		if err == nil {
+			if _, e := domain.Entry(plan, in.Entry, "MANUAL", in.Inputs); e != nil {
+				err = access.ErrInvalid
+			}
+		}
+		if err != nil {
+			l.Reason = rejection(err)
+			if l.Reason == "" || !runKey.MatchString(in.ID) {
+				return err
+			}
+			refused = err
+			return s.logTrigger(ctx, tx, a.Space, in.ID, "", l)
+		}
 		out, err = s.start(ctx, tx, a, in, "MANUAL", "", "")
-		return err
+		if err != nil {
+			return err
+		}
+		l.Reason, l.RunID = "started", out.ID
+		return s.logTrigger(ctx, tx, a.Space, in.ID, "", l)
 	})
-	return out, err
+	if err != nil {
+		return api.GraphRun{}, err
+	}
+	return out, refused
 }
 
 // Source, parent and cause come from the receiving channel, never a
@@ -149,6 +174,11 @@ func (s *Service) advance(ctx context.Context, tx *sql.Tx, x *execution, plan ap
 		if err != nil {
 			return err
 		}
+		if d.Node.Type == "engine.call" {
+			if err := s.bindCall(ctx, tx, *x, d, job); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO engine_attempts(space_id,run_id,node,iteration,job,recovery,status,input_digest)
    VALUES(?,?,?,?,?,?,'queued',?)`, x.ActorRecord.Space, x.ID, d.Node.ID, d.Iteration, job, d.Step.Recovery, domain.ValueDigest(d.Inputs)); err != nil {
 			return err
@@ -173,6 +203,9 @@ func (s *Service) persist(ctx context.Context, tx *sql.Tx, x *execution) error {
 	}
 	outcome := "failed"
 	if x.Status == "success" {
+		if err := s.downstream(ctx, tx, x); err != nil {
+			return err
+		}
 		outcome = "ok"
 	} else if x.Status == "review" {
 		outcome = "unknown"

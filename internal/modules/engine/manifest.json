@@ -2,12 +2,14 @@
   "id": "engine",
   "requires": ["iam"],
   "provides": ["execution_graphs"],
-  "tables": ["engine_graphs","engine_versions","engine_runs","engine_attempts"],
+  "tables": ["engine_graphs","engine_versions","engine_runs","engine_attempts","engine_rules","engine_triggers","engine_dispatch"],
   "permissions": [
     {"id":"engine.create","label":"创建执行图","version":1,"risk":"normal","scope":"space","policy":"ordinary","duties":[],"requires":[]},
     {"id":"engine.read","label":"查看执行图与运行","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
     {"id":"engine.edit","label":"修改执行图草稿","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":["engine.read"]},
     {"id":"engine.publish","label":"发布执行图版本","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["engine.read"]},
+    {"id":"engine.rules","label":"发布和启停入口规则","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["engine.read"]},
+    {"id":"engine.invoke","label":"通过 API 调用入口","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["engine.run"]},
     {"id":"engine.run","label":"启动与取消执行","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["engine.read"]}
   ]
 }

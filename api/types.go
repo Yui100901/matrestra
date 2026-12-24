@@ -18,6 +18,12 @@ type Endpoint struct {
 }
 
 var Endpoints = []Endpoint{
+	{"graphRules", "POST", "/api/v1/engine/rules", GraphRules{}, GraphRef{}},
+	{"graphTrial", "POST", "/api/v1/engine/rules/trial", RuleTrial{}, RuleSpec{}},
+	{"graphRuleReview", "POST", "/api/v1/engine/rules/review", Ticket{}, RuleReview{}},
+	{"graphRuleApply", "POST", "/api/v1/engine/rules/apply", GraphRule{}, RuleApply{}},
+	{"graphInvoke", "POST", "/api/v1/engine/invoke", RuleOutcome{}, RuleInvoke{}},
+
 	{"serviceList", "GET", "/api/v1/services", ServicesPage{}, nil},
 	{"serviceDetail", "POST", "/api/v1/services/detail", ServiceDetail{}, ServiceRef{}},
 	{"serviceReview", "POST", "/api/v1/services/review", Ticket{}, ServiceReview{}},

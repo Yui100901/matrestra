@@ -55,6 +55,7 @@ func WithProviders(rt access.Runtime, providers ...Provider) (*Service, error) {
 }
 
 func (s *Service) Register(w *work.Worker) {
+	s.registerRules(w)
 	w.Handlers[stepRoute] = s.step
 	w.Parallelism = max(w.Parallelism, 4)
 }
@@ -86,6 +87,12 @@ func (s *Service) prepare(ctx context.Context, tx *sql.Tx, j work.Job, p *pendin
 	if err := s.Background(ctx, tx, x.ActorRecord, "engine.run", contract.Scope(x.GraphID)); err != nil {
 		if errors.Is(err, access.ErrDenied) {
 			return s.stop(ctx, tx, &x, "denied")
+		}
+		return err
+	}
+	if err := s.guardRule(ctx, tx, x); err != nil {
+		if rejection(err) != "" {
+			return s.stop(ctx, tx, &x, "rule_revoked")
 		}
 		return err
 	}
@@ -212,6 +219,18 @@ func (s *Service) step(ctx context.Context, j work.Job) (work.Command, error) {
 				return s.stop(ctx, tx, &x, "denied")
 			}
 			return err
+		}
+		if err := s.guardRule(ctx, tx, x); err != nil {
+			if rejection(err) != "" {
+				return s.stop(ctx, tx, &x, "rule_revoked")
+			}
+			return err
+		}
+		if p.op.Dispatch.Node.Type == "engine.call" {
+			result, err = s.commitCall(ctx, tx, p.op)
+			if err != nil {
+				return err
+			}
 		}
 		if err := x.State.Accept(plan.Plan, p.op.Dispatch, result); err != nil {
 			return work.ErrLease

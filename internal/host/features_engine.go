@@ -16,6 +16,7 @@ func mountEngine(_ context.Context, r chi.Router, rt access.Runtime, init startu
 	if err != nil {
 		return err
 	}
+	attachRules(s)
 	s.Register(init.worker)
 	enginehttp.Mount(r, s)
 	return nil

@@ -9,6 +9,11 @@ import (
 )
 
 func Mount(r chi.Router, s *app.Service) {
+	r.Post(api.Path("graphRules"), httpx.Post(s.Rules))
+	r.Post(api.Path("graphTrial"), httpx.Post(s.Trial))
+	r.Post(api.Path("graphRuleReview"), httpx.Post(s.RuleReview))
+	r.Post(api.Path("graphRuleApply"), httpx.Post(s.RuleApply))
+	r.Post(api.Path("graphInvoke"), httpx.Post(s.Invoke))
 	r.Post(api.Path("graphStart"), httpx.Post(s.Start))
 	r.Post(api.Path("graphHistory"), httpx.Post(s.History))
 	r.Post(api.Path("graphProgress"), httpx.Post(s.Progress))

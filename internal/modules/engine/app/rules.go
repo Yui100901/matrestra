@@ -1,0 +1,332 @@
+package app
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"reflect"
+	"slices"
+
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/engine/contract"
+	"github.com/Yui100901/matrestra/internal/modules/engine/domain"
+	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/work"
+)
+
+type rule struct {
+	api.GraphRule
+	actor     access.Subject
+	enabledAt int64
+}
+
+func readRule(ctx context.Context, tx *sql.Tx, space, id string) (rule, error) {
+	r := rule{}
+	var spec, actor []byte
+	err := tx.QueryRowContext(ctx, `SELECT id,revision,spec,enabled,actor,next_at,last_at,enabled_at FROM engine_rules
+ WHERE space_id=? AND id=?`, space, id).Scan(&r.ID, &r.Revision, &spec, &r.Enabled, &actor, &r.NextAt, &r.LastAt, &r.enabledAt)
+	if err != nil {
+		return r, checked(err)
+	}
+	if err = json.Unmarshal(spec, &r.Spec); err != nil {
+		return r, err
+	}
+	if err = json.Unmarshal(actor, &r.actor); err != nil {
+		return r, err
+	}
+	if r.actor.Space != space {
+		return r, access.ErrDenied
+	}
+	r.Member = r.actor.Member
+	return r, nil
+}
+
+func (s *Service) Rules(ctx context.Context, ref api.GraphRef) (api.GraphRules, error) {
+	out := api.GraphRules{Rules: []api.GraphRule{}, History: []api.RuleLog{}}
+	err := s.Run(ctx, "engine.rules", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		if err := s.Demand(ctx, tx, "engine.read", contract.Scope(ref.ID)); err != nil {
+			return err
+		}
+		manage := s.Demand(ctx, tx, "engine.rules", contract.Scope(ref.ID)) == nil
+		rows, err := tx.QueryContext(ctx, "SELECT id FROM engine_rules WHERE space_id=? AND graph_id=? ORDER BY id", a.Space, ref.ID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			r, err := readRule(ctx, tx, a.Space, id)
+			if err != nil {
+				return err
+			}
+			if !manage {
+				r.Spec.Inputs = []api.GraphValue{}
+				r.Spec.Project = api.ProjectUse{}
+				r.Spec.Issuer = ""
+			}
+			out.Rules = append(out.Rules, r.GraphRule)
+		}
+		if err = rows.Err(); err != nil {
+			return err
+		}
+		logs, err := tx.QueryContext(ctx, `SELECT rule_id,revision,entry,source,actor,at,reason,run_id FROM engine_triggers
+   WHERE space_id=? AND graph_id=? ORDER BY seq DESC LIMIT 100`, a.Space, ref.ID)
+		if err != nil {
+			return err
+		}
+		defer logs.Close()
+		for logs.Next() {
+			var l api.RuleLog
+			if err := logs.Scan(&l.RuleID, &l.Revision, &l.Entry, &l.Source, &l.Actor, &l.At, &l.Reason, &l.RunID); err != nil {
+				return err
+			}
+			out.History = append(out.History, l)
+		}
+		return logs.Err()
+	})
+	if err != nil {
+		return api.GraphRules{}, err
+	}
+	return out, nil
+}
+
+func rejection(err error) string {
+	switch {
+	case errors.Is(err, access.ErrDenied):
+		return "denied"
+	case errors.Is(err, access.ErrConflict):
+		return "stale"
+	case errors.Is(err, access.ErrInvalid), errors.Is(err, domain.ErrInput):
+		return "invalid"
+	case errors.Is(err, work.ErrUnavailable):
+		return "unavailable"
+	}
+	return ""
+}
+
+func (s *Service) validateRule(ctx context.Context, tx *sql.Tx, a access.Subject, v api.RuleSpec) (api.GraphPlan, error) {
+	var empty api.GraphPlan
+	if !runKey.MatchString(v.GraphID) || !runKey.MatchString(v.Entry) || v.Version < 1 || v.CooldownSeconds < 0 || v.CooldownSeconds > 604800 {
+		return empty, access.ErrInvalid
+	}
+	for _, point := range []string{"engine.rules", "engine.run"} {
+		if err := s.Background(ctx, tx, a, point, contract.Scope(v.GraphID)); err != nil {
+			return empty, err
+		}
+	}
+	expected := api.RuleSpec{GraphID: v.GraphID, Version: v.Version, Entry: v.Entry, Source: v.Source, CooldownSeconds: v.CooldownSeconds, Inputs: v.Inputs, Project: v.Project}
+	switch v.Source {
+	case "API":
+	case "CRON":
+		if _, err := domain.NextTick(v.Cron, v.Zone, s.Bus.Now()); err != nil {
+			return empty, access.ErrInvalid
+		}
+		expected.Zone, expected.Cron = v.Zone, v.Cron
+	case "UPSTREAM", "FLOW_CALL":
+		if v.Upstream.ID == v.GraphID || v.Upstream.Version < 1 || !runKey.MatchString(v.Upstream.ID) {
+			return empty, access.ErrInvalid
+		}
+		if err := s.Background(ctx, tx, a, "engine.read", contract.Scope(v.Upstream.ID)); err != nil {
+			return empty, err
+		}
+		if _, err := s.activePlan(ctx, tx, a.Space, v.Upstream); err != nil {
+			return empty, err
+		}
+		expected.Upstream = v.Upstream
+	case "RESOURCE_EVENT", "APP", "WEBHOOK":
+		if !runKey.MatchString(v.Issuer) || v.MaxAgeSeconds < 1 || v.MaxAgeSeconds > 3600 {
+			return empty, access.ErrInvalid
+		}
+		expected.Issuer, expected.MaxAgeSeconds = v.Issuer, v.MaxAgeSeconds
+		if v.Source == "RESOURCE_EVENT" {
+			if !slices.Contains([]string{"event", "sustained", "recovery"}, v.Event) || v.Project.Reference == "" {
+				return empty, access.ErrInvalid
+			}
+			expected.Event = v.Event
+		}
+	default:
+		return empty, access.ErrInvalid
+	}
+	if !reflect.DeepEqual(expected, v) {
+		return empty, access.ErrInvalid
+	}
+	if v.Project != (api.ProjectUse{}) {
+		if v.Project.Purpose != "AUTOMATE" || v.Project.Entry != v.Entry || v.Project.Reference == "" {
+			return empty, access.ErrInvalid
+		}
+		if s.Automation == nil {
+			return empty, work.ErrUnavailable
+		}
+		if err := s.Automation(ctx, tx, a, v.Project); err != nil {
+			return empty, err
+		}
+		if v.Source == "RESOURCE_EVENT" {
+			sub := v.Project
+			sub.Purpose = "SUBSCRIBE"
+			if err := s.Automation(ctx, tx, a, sub); err != nil {
+				return empty, err
+			}
+		}
+	}
+	plan, err := s.activePlan(ctx, tx, a.Space, api.GraphRef{ID: v.GraphID, Version: v.Version})
+	if err != nil {
+		return empty, err
+	}
+	if err := domain.ValidateBinding(plan, v); err != nil {
+		return empty, access.ErrInvalid
+	}
+	return plan, nil
+}
+
+func (s *Service) activePlan(ctx context.Context, tx *sql.Tx, space string, ref api.GraphRef) (api.GraphPlan, error) {
+	p, err := s.version(ctx, tx, space, ref)
+	if err != nil {
+		return api.GraphPlan{}, err
+	}
+	if !p.Available {
+		return api.GraphPlan{}, work.ErrUnavailable
+	}
+	var latest int64
+	if err := tx.QueryRowContext(ctx, "SELECT latest FROM engine_graphs WHERE space_id=? AND id=?", space, ref.ID).Scan(&latest); err != nil {
+		return api.GraphPlan{}, err
+	}
+	if latest != ref.Version {
+		return api.GraphPlan{}, access.ErrConflict
+	}
+	return p.Plan, nil
+}
+
+func (s *Service) Trial(ctx context.Context, v api.RuleSpec) (api.RuleTrial, error) {
+	var out api.RuleTrial
+	err := s.Run(ctx, "engine.trial", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		if err := s.Demand(ctx, tx, "engine.rules", contract.Scope(v.GraphID)); err != nil {
+			return err
+		}
+		p, err := s.validateRule(ctx, tx, a, v)
+		if err == nil {
+			_, err = domain.Entry(p, v.Entry, v.Source, v.Inputs)
+		}
+		if err != nil {
+			out.Reason = rejection(err)
+			if out.Reason != "" {
+				return nil
+			}
+			return err
+		}
+		out.Allowed, out.Reason = true, "allowed"
+		if v.Source == "CRON" {
+			out.NextAt, err = domain.NextTick(v.Cron, v.Zone, s.Bus.Now())
+		}
+		return err
+	})
+	return out, err
+}
+
+type ruleDecision struct {
+	Command     api.RuleChange
+	Spec        api.RuleSpec
+	PriorMember string
+}
+
+func (s *Service) inspectRule(ctx context.Context, tx *sql.Tx, a access.Subject, c api.RuleChange) (ruleDecision, error) {
+	d := ruleDecision{Command: c, Spec: c.Spec}
+	if c.ID == "" {
+		if c.Action != "publish" || c.Revision != 0 {
+			return d, access.ErrInvalid
+		}
+	} else {
+		r, err := readRule(ctx, tx, a.Space, c.ID)
+		if err != nil {
+			return d, err
+		}
+		if err := s.Demand(ctx, tx, "engine.rules", contract.Scope(r.Spec.GraphID)); err != nil {
+			return d, err
+		}
+		if c.Revision != r.Revision {
+			return d, access.ErrConflict
+		}
+		d.PriorMember = r.Member
+		switch c.Action {
+		case "publish":
+			if c.Spec.GraphID != r.Spec.GraphID {
+				return d, access.ErrInvalid
+			}
+		case "enable", "disable":
+			if len(c.Spec.Inputs) == 0 {
+				c.Spec.Inputs = nil
+			}
+			if !reflect.DeepEqual(c.Spec, api.RuleSpec{}) || r.Enabled == (c.Action == "enable") {
+				return d, access.ErrConflict
+			}
+			d.Spec = r.Spec
+			if c.Action == "disable" {
+				return d, nil
+			}
+		default:
+			return d, access.ErrInvalid
+		}
+	}
+	_, err := s.validateRule(ctx, tx, a, d.Spec)
+	return d, err
+}
+
+func (s *Service) RuleReview(ctx context.Context, in api.RuleReview) (api.Ticket, error) {
+	return s.Confirm(ctx, in.Proof, "engine.rule", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+		return s.inspectRule(ctx, tx, a, in.Change)
+	})
+}
+func (s *Service) RuleApply(ctx context.Context, in api.RuleApply) (api.GraphRule, error) {
+	var out api.GraphRule
+	err := s.Run(ctx, "engine.rule", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		c := in.Change
+		d, err := s.inspectRule(ctx, tx, a, c)
+		if err != nil {
+			return err
+		}
+		if err := s.Consume(ctx, tx, in.Token, "engine.rule", d); err != nil {
+			return err
+		}
+		out = api.GraphRule{RuleRef: api.RuleRef{ID: c.ID, Revision: c.Revision + 1}, Member: a.Member, Spec: d.Spec, Enabled: c.Action == "enable"}
+		if out.ID == "" {
+			out.ID = rand.Text()
+		}
+		now := s.Bus.Now()
+		if out.Enabled && d.Spec.Source == "CRON" {
+			out.NextAt, err = domain.NextTick(d.Spec.Cron, d.Spec.Zone, now)
+			if err != nil {
+				return err
+			}
+		}
+		spec, err := json.Marshal(d.Spec)
+		if err != nil {
+			return err
+		}
+		actor, err := json.Marshal(a)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO engine_rules(space_id,id,graph_id,version,revision,source,upstream,upstream_version,spec,enabled,actor,next_at,last_at,enabled_at)
+   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0,?) ON CONFLICT(space_id,id) DO UPDATE SET version=excluded.version,revision=excluded.revision,
+   source=excluded.source,upstream=excluded.upstream,upstream_version=excluded.upstream_version,spec=excluded.spec,
+   enabled=excluded.enabled,actor=excluded.actor,next_at=excluded.next_at,enabled_at=excluded.enabled_at`,
+			a.Space, out.ID, d.Spec.GraphID, d.Spec.Version, out.Revision, d.Spec.Source, d.Spec.Upstream.ID, d.Spec.Upstream.Version, spec, out.Enabled, actor, out.NextAt, now.UnixMilli())
+		if err != nil {
+			return err
+		}
+		live, err := readRule(ctx, tx, a.Space, out.ID)
+		if err != nil {
+			return err
+		}
+		out = live.GraphRule
+		return s.Audit(ctx, tx, a, "engine.rule_"+c.Action, out.ID)
+	})
+	if err != nil {
+		return api.GraphRule{}, err
+	}
+	return out, nil
+}

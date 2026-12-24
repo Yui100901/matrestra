@@ -150,6 +150,7 @@ func builtins() []api.StepSpec {
 	add("join", "汇合", nil, nil)
 	add("branch", "条件分支", []api.GraphPort{port("condition", "boolean", "条件")}, nil)
 	add("switch", "多路选择", []api.GraphPort{port("case", "text", "选项")}, nil)
+	add("call", "调用执行图", []api.GraphPort{port("graph", "text", "执行图标识"), port("entry", "text", "入口")}, []api.GraphPort{port("run", "text", "子运行标识")})
 	add("wait", "等待", []api.GraphPort{port("seconds", "number", "等待秒数")}, nil)
 	for _, op := range []struct{ kind, title, typ, result string }{
 		{"add", "相加", "number", "number"}, {"greater", "大于", "number", "boolean"}, {"concat", "拼接", "text", "text"},
