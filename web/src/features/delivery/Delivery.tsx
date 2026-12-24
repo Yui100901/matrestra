@@ -4,6 +4,7 @@ import type { Project } from '../../api/generated'
 import { reason } from '../../api/client'
 import { PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
+import Artifacts from './Artifacts'
 import Builds from './Builds'
 import Wizard from './Wizard'
 import Hooks from './Hooks'
@@ -50,6 +51,7 @@ export default function Delivery(props: Context) {
       { key: 'repos', label: '项目仓库', children: <Repositories client={client} project={project} /> },
       { key: 'builds', label: '构建配置', children: <Builds client={client} project={project} /> },
       { key: 'wizard', label: '项目向导', children: <Wizard {...props} project={project} /> },
+      ...(props.account.scoped.includes('delivery.artifacts') ? [{ key: 'artifacts', label: '产物台账', children: <Artifacts client={client} project={project} /> }] : []),
       { key: 'hooks', label: '变更触发', children: <Hooks client={client} project={project} /> },
     ]} />}
   </div>

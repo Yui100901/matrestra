@@ -46,7 +46,7 @@ func Version(ref string) (string, int64, bool) {
 }
 
 func ValidProfile(p api.BuildProfile) bool {
-	return (p.ID == "" && p.Revision == 0 || objectID.MatchString(p.ID) && p.Revision > 0) && p.ProjectID != "" && p.ProjectID == p.Machine.ProjectID &&
+	return Products(p.Products) && (p.ID == "" && p.Revision == 0 || objectID.MatchString(p.ID) && p.Revision > 0) && p.ProjectID != "" && p.ProjectID == p.Machine.ProjectID &&
 		p.Machine.Purpose == "AUTOMATE" && p.Machine.Field == "summary" &&
 		p.Timeout >= 1 && p.Timeout <= 1800 && strings.TrimSpace(p.Name) != "" && utf8.RuneCountInString(p.Name) <= 100 && !strings.ContainsAny(p.Name, "\x00\n\r") &&
 		strings.TrimSpace(p.Script) != "" && len(p.Script) <= 32768 && !strings.ContainsAny(p.Script, "\x00\r") && !secret.MatchString(p.Name) && !secret.MatchString(p.Script)

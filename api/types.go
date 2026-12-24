@@ -18,6 +18,11 @@ type Endpoint struct {
 }
 
 var Endpoints = []Endpoint{
+	{"deliveryArtifacts", "POST", "/api/v1/delivery/artifacts", ArtifactPage{}, ArtifactQuery{}},
+	{"deliveryVerify", "POST", "/api/v1/delivery/artifacts/verify", ArtifactEntry{}, ArtifactRef{}},
+	{"deliveryPruneReview", "POST", "/api/v1/delivery/artifacts/review", Ticket{}, ArtifactReview{}},
+	{"deliveryPrune", "POST", "/api/v1/delivery/artifacts/prune", Done{}, ArtifactApply{}},
+
 	{"deliveryBuilds", "POST", "/api/v1/delivery/builds", BuildPage{}, ProjectRef{}},
 	{"deliveryBuildReview", "POST", "/api/v1/delivery/builds/review", Ticket{}, BuildReview{}},
 	{"deliveryBuildApply", "POST", "/api/v1/delivery/builds/apply", BuildProfile{}, BuildApply{}},

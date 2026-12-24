@@ -28,6 +28,14 @@ func (w *limited) Write(p []byte) (int, error) {
 }
 
 func Python(c *ssh.Client, program string, request, response any) error {
+	return PythonLimit(c, program, request, response, 1<<20)
+}
+
+// PythonLimit permits a larger response only for bounded file transfers.
+func PythonLimit(c *ssh.Client, program string, request, response any, limit int) error {
+	if limit < 1 || limit > 32<<20 {
+		return ErrRemote
+	}
 	raw, err := json.Marshal(request)
 	if err != nil {
 		return err
@@ -37,7 +45,7 @@ func Python(c *ssh.Client, program string, request, response any) error {
 		return ErrRemote
 	}
 	defer session.Close()
-	out := &limited{remaining: 1 << 20}
+	out := &limited{remaining: limit}
 	session.Stdin = bytes.NewReader(raw)
 	session.Stdout = out
 	session.Stderr = io.Discard

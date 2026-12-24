@@ -13,9 +13,11 @@
   "tables": [
     "delivery_sources",
     "delivery_locks", "delivery_hooks", "delivery_receipts", "delivery_replies", "delivery_aliases",
-    "delivery_profiles", "delivery_builds"
+    "delivery_profiles", "delivery_builds", "delivery_artifacts", "delivery_checks", "delivery_holds"
   ],
   "permissions": [
+    {"id":"delivery.artifacts","label":"查看与核验项目产物","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":["delivery.read"]},
+    {"id":"delivery.prune","label":"清理过期且未被引用的产物","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["delivery.artifacts"]},
     {"id":"delivery.configure","label":"维护构建脚本与目标","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["delivery.read"]},
     {"id":"delivery.build","label":"运行已确认的构建脚本","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["delivery.read"]},
     {"id":"delivery.read","label":"查看项目交付与代码版本","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},

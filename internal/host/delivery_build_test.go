@@ -15,6 +15,7 @@ import (
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/delivery"
 	spec "github.com/Yui100901/matrestra/internal/modules/delivery/domain"
+	"github.com/Yui100901/matrestra/internal/modules/delivery/gitstore"
 	"github.com/Yui100901/matrestra/internal/modules/engine"
 	graphs "github.com/Yui100901/matrestra/internal/modules/engine/app"
 	"github.com/Yui100901/matrestra/internal/modules/nodes"
@@ -223,5 +224,62 @@ cat "$MATRESTRA_SECRET_FILE" >"$MATRESTRA_OUTPUT"`
 	p.Script = "password=placeholder"
 	if _, err := b.svc.ReviewBuild(b.actor, api.BuildReview{Profile: p, Proof: operatorProof()}); !errors.Is(err, access.ErrInvalid) {
 		t.Fatal("plaintext", err)
+	}
+}
+
+func (b *buildLab) products(t *testing.T, p api.BuildProfile) []api.Artifact {
+	t.Helper()
+	lock, err := b.svc.Lock(b.actor, api.RepoRef{ProjectID: b.set.ProjectID, Revision: b.set.Revision})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := graphSequence(buildNode(p, "make", api.GraphInput{Name: "repository", Value: &lock.ID}))
+	for i, key := range []string{"artifact", "secondary"} {
+		if i >= len(p.Products) {
+			break
+		}
+		d.Nodes[2].Outputs = append(d.Nodes[2].Outputs, api.GraphPort{Name: key, Kind: "artifact", Required: true})
+		d.Nodes[2].Inputs = append(d.Nodes[2].Inputs, api.GraphInput{Name: key, From: "make", Port: key})
+	}
+	run := b.run(t, d)
+	if run.Run.Status != "success" || len(run.Steps[2].Outputs) != len(p.Products) {
+		t.Fatal(run)
+	}
+	var items []api.Artifact
+	for _, v := range run.Steps[2].Outputs {
+		ref := api.ArtifactRef{ProjectID: p.ProjectID, ID: v.Value}
+		entry, err := b.svc.Verify(b.actor, ref)
+		if err != nil || !entry.Valid || !entry.Retained || len(entry.Checks) != 2 || entry.Pins[0].Commit != lock.Pins[0].Commit || entry.InputDigest != run.Run.InputDigest {
+			t.Fatal(entry, err)
+		}
+		items = append(items, entry.Artifact)
+	}
+	return items
+}
+func TestOptInP4Artifacts(t *testing.T) {
+	b := newBuildLab(t, []string{"build"}, "delivery.artifacts")
+	products := []api.BuildProduct{{Name: "app", Path: "app.bin", Kind: "file"}, {Name: "info", Path: "info.txt", Kind: "file"}}
+	p := b.profile(t, api.BuildProfile{Name: "文件产物", Products: products, Script: `cp src/demo.txt app.bin
+printf '%s' info >info.txt`})
+	files := b.products(t, p)
+	if files[0].Digest != gitstore.Digest([]byte("first")) || files[1].Digest != gitstore.Digest([]byte("info")) {
+		t.Fatal(files)
+	}
+	t.Log("two originals", files[0].RunID, files[0].Digest, files[1].Digest)
+	p.Products = []api.BuildProduct{{Name: "site", Path: "dist", Kind: "directory"}}
+	p.Script = `mkdir -p dist/empty
+cp src/demo.txt dist/index
+chmod +x dist/index`
+	tree := b.products(t, b.profile(t, p))
+	if tree[0].Entries != 2 || tree[0].Bytes != 5 {
+		t.Fatal(tree)
+	}
+	bad := b.profile(t, api.BuildProfile{Name: "拒绝链接", Products: products, Script: "touch app.bin; ln -s /etc/hosts info.txt"})
+	if r := b.run(t, graphSequence(buildNode(bad, "links"))); r.Run.Status == "success" {
+		t.Fatal(r.Run)
+	}
+	page, err := b.svc.Artifacts(b.actor, api.ArtifactQuery{ProjectID: b.set.ProjectID})
+	if err != nil || len(page.Items) != 3 {
+		t.Fatal("partial registration", err, len(page.Items))
 	}
 }

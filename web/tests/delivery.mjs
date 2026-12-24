@@ -22,6 +22,9 @@ assert.deepEqual(history.nodes.map(n => n.type), ['engine.start', 'delivery.depl
 assert.equal(history.nodes[0].parameters[0].kind, 'artifact')
 
 async function wizard(page, url, project) {
+  await page.goto(url + '/console/delivery?panel=artifacts')
+  await text(page, '暂无已登记的产物').waitFor()
+  await noOverflow(page)
   await page.goto(url + '/console/delivery?panel=builds')
   await text(page, '暂无构建记录').waitFor()
   await page.goto(url + '/console/delivery?panel=wizard')
@@ -83,7 +86,7 @@ try {
       await enable(admin, url, 'catalog', 'nodes', 'vault', 'ssh', 'projects', 'engine', 'delivery')
       const user = await member(admin, page, url, 'integrator', '集成员')
       const viewer = await member(admin, view, url, 'auditor', '核对员')
-      await assign(admin, url, user.id, '登记来源', ['projects.create', 'projects.read', 'delivery.read', 'delivery.sources', 'delivery.checkout', 'delivery.trigger', 'delivery.configure', 'delivery.build', 'engine.create', 'engine.edit', 'engine.read', 'engine.publish', 'engine.rules', 'engine.run', 'vault.manage', 'vault.use'])
+      await assign(admin, url, user.id, '登记来源', ['projects.create', 'projects.read', 'delivery.read', 'delivery.sources', 'delivery.checkout', 'delivery.trigger', 'delivery.configure', 'delivery.build', 'delivery.artifacts', 'engine.create', 'engine.edit', 'engine.read', 'engine.publish', 'engine.rules', 'engine.run', 'vault.manage', 'vault.use'])
       await assign(admin, url, viewer.id, '读取仓库', ['projects.read', 'delivery.read'])
       const project = await api(page, url, 'projects/apply', { change: { action: 'create', name: '临时交付' } })
       await page.goto(url + '/console/delivery')

@@ -10,15 +10,22 @@ import (
 	"strings"
 
 	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/delivery/domain"
 	"github.com/Yui100901/matrestra/internal/modules/engine/contract"
 	"github.com/Yui100901/matrestra/internal/platform/remote"
 	"golang.org/x/crypto/ssh"
 )
 
 //go:embed build.py
-var program string
+var shell string
+
+//go:embed tree.py
+var tree string
+
+var program = tree + "\n" + shell
 
 type Request struct {
+	Products        []api.BuildProduct
 	Env             map[string]string
 	Parameters      map[string]any
 	Pins            []api.RepoPin
@@ -27,6 +34,8 @@ type Request struct {
 	Archive, Secret []byte
 }
 type Reply struct {
+	Platform    string
+	Products    []domain.Content
 	Status      string
 	Exit        int
 	Output, Log string
@@ -35,7 +44,7 @@ type Reply struct {
 var envName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
 
 func New(t contract.Task, v api.BuildProfile, snapshot api.RepoLock, archive []byte) Request {
-	r := Request{Env: map[string]string{
+	r := Request{Products: v.Products, Env: map[string]string{
 		"MATRESTRA_TASK_ID": t.Job.ID, "MATRESTRA_RUN_ID": t.Run.ID, "MATRESTRA_STEP_ID": t.Step,
 		"MATRESTRA_ITERATION": strconv.Itoa(t.Iteration), "MATRESTRA_UPSTREAM_RUN_ID": t.Run.Parent,
 		"MATRESTRA_GRAPH_ID": t.Run.GraphID, "MATRESTRA_GRAPH_VERSION": strconv.FormatInt(t.Run.Version, 10),
@@ -72,6 +81,6 @@ func New(t contract.Task, v api.BuildProfile, snapshot api.RepoLock, archive []b
 }
 func Build(c *ssh.Client, r Request) (Reply, error) {
 	var reply Reply
-	err := remote.Python(c, program, r, &reply)
+	err := remote.PythonLimit(c, program, r, &reply, 32<<20)
 	return reply, err
 }
