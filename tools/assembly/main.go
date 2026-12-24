@@ -94,8 +94,14 @@ func generate(p preset) {
 		}
 		items = append(items, entry)
 	}
-	_, err := module.Resolve(defs)
+	order, err := module.Resolve(defs)
 	must(err)
+	// Keep the migration index in the same topological order as the CLI.
+	index := make(map[string]int, len(order))
+	for i, def := range order {
+		index[def.ID] = i
+	}
+	slices.SortFunc(items, func(a, b item) int { return index[a.ID] - index[b.ID] })
 	raw, err := json.MarshalIndent(items, "", "  ")
 	must(err)
 	must(os.MkdirAll("../../web/assemblies", 0755))
