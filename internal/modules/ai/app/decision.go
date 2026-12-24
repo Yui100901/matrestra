@@ -84,7 +84,7 @@ func (s *Service) inspectDecision(ctx context.Context, tx *sql.Tx, a access.Subj
 	if err != nil {
 		return proof, err
 	}
-	if current.snapshot != p.snapshot || current.PolicyRevision != p.PolicyRevision || current.Target != p.Target {
+	if current.snapshot != p.snapshot || current.PolicyRevision != p.PolicyRevision || current.Target != p.Target || current.Tool != p.Tool {
 		return proof, access.ErrConflict
 	}
 	p.report = current.report
@@ -182,6 +182,10 @@ func (s *Service) ApplyDecision(ctx context.Context, in api.AssistantDecisionApp
 // receipt commit together. A future external tool would need its own protocol.
 func (s *Service) saveAndRecord(ctx context.Context, tx *sql.Tx, a access.Subject, p *proposal) error {
 	in := api.SaveGraph{ID: p.Target.ID, Revision: p.Target.Revision, Name: p.Target.Name, Draft: p.report.Draft}
+	before, err := fingerprint(in.Draft)
+	if err != nil {
+		return err
+	}
 	saved, err := s.Writer.SaveReviewedDraft(ctx, tx, a, in, p.report.Digest, p.ID)
 	if err != nil {
 		return err
@@ -189,6 +193,18 @@ func (s *Service) saveAndRecord(ctx context.Context, tx *sql.Tx, a access.Subjec
 	expected := p.Target
 	expected.Revision++
 	if saved != expected {
+		return access.ErrConflict
+	}
+	// Do not let a successful return value stand in for the actual mutation.
+	stored, _, err := s.Graphs.DraftContext(ctx, tx, a, saved.ID, saved.Revision)
+	if err != nil {
+		return err
+	}
+	after, err := fingerprint(stored.Draft)
+	if err != nil {
+		return err
+	}
+	if stored.GraphSummary != expected || before != after {
 		return access.ErrConflict
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO ai_tool_receipts(space_id,operation_id,state,graph_id,graph_revision,recorded_at)
