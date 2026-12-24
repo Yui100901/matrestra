@@ -13,11 +13,11 @@ const emptyProject = (): ProjectUse => ({
 })
 const blank = (): RuleSpec => ({
   graphId: '', version: 0, entry: '', source: '', inputs: [], project: emptyProject(), issuer: '', event: '',
-  maxAgeSeconds: 0, cron: '', zone: '', cooldownSeconds: 0, upstream: { id: '', version: 0 },
+  artifact: undefined, maxAgeSeconds: 0, cron: '', zone: '', cooldownSeconds: 0, upstream: { id: '', version: 0 },
 })
 const reasons: Record<string, string> = {
   allowed: '试算通过，未产生运行', invalid: '入口、参数或规则配置无效', denied: '授权未通过', stale: '版本已变更', unavailable: '提供模块不可用',
-  started: '已启动', source: '来源不匹配', disabled: '已停用', age: '事件超出有效期', quality: '质量不合格、保留或回放',
+  missing_output: '上游未产生指定的产物', started: '已启动', source: '来源不匹配', disabled: '已停用', age: '事件超出有效期', quality: '质量不合格、保留或回放',
   duplicate: '重复投递', revision: '规则修订不符', missed: '错过定时时刻', cooldown: '冷却中', resource: '资源或事件不匹配',
   key_conflict: '请求标识冲突', input: '输入校验失败', cycle: '调用循环或过深', parent: '父运行无效',
 }
@@ -42,6 +42,7 @@ export default function Rules({ client, base, entries, data, reload }: RulesProp
   const { run, busy, error, clear } = useAction()
   const v = draft?.spec
   const chosen = entries.find(n => n.id === v?.entry)
+  const artifacts = (chosen?.parameters ?? []).filter(p => p.kind === 'artifact' && (!p.overrides?.length || p.overrides.includes('UPSTREAM')))
   const manage = base.actions.includes('engine.rules')
   const allowed = entries.flatMap(n => (n.sources ?? []).filter(source => source !== 'MANUAL').map(source => ({
     label: n.id + ' · ' + channels[source], value: n.id + '.' + source, entry: n.id, source,
@@ -101,7 +102,17 @@ export default function Rules({ client, base, entries, data, reload }: RulesProp
           const value = v.project[key]
           return <div key={key}>{typeof value === 'number' ? formNumber(label, value, change) : formText(label, value, change)}</div>
         })}</div>}
-        <Parameters ports={chosen?.parameters ?? []} source={v.source} inputs={v.inputs} set={inputs => patch({ inputs })} />
+        {v.source === 'UPSTREAM' && !!artifacts.length && <div className={s.fields}>
+          <div className={s.field}>接收上游产物<Select aria-label="接收上游产物" value={v.artifact?.parameter ?? ''}
+            options={[{ value: '', label: '不传递' }, ...artifacts.map(p => ({ value: p.name, label: p.label || p.name }))]}
+            onChange={parameter => patch({ artifact: parameter ? { end: 'end', output: 'artifact', parameter } : undefined,
+              inputs: v.inputs.filter(i => i.name !== parameter) })} /></div>
+          {v.artifact && <>
+            {formText('上游结束节点', v.artifact.end, end => patch({ artifact: { ...v.artifact!, end } }))}
+            {formText('上游产物输出名', v.artifact.output, output => patch({ artifact: { ...v.artifact!, output } }))}
+          </>}
+        </div>}
+        <Parameters ports={(chosen?.parameters ?? []).filter(p => p.name !== v.artifact?.parameter)} source={v.source} inputs={v.inputs} set={inputs => patch({ inputs })} />
         <span className={s.muted}>规则中填写的是固定输入。试算校验完整输入，不创建运行。规则发布后默认停用。</span>
       </>}
       {trial && <Alert showIcon type={trial.allowed ? 'success' : 'warning'} title={(reasons[trial.reason] ?? trial.reason) + (trial.nextAt ? ' · 下次 ' + time(trial.nextAt) : '')} />}
@@ -137,6 +148,7 @@ export default function Rules({ client, base, entries, data, reload }: RulesProp
       submit={async token => { await client.call('graphRuleApply', { change: plan, token }); edit(undefined); await reload() }}
       close={() => review(undefined)}>
       <strong>{effective.entry} · {channels[effective.source]} · v{effective.version}</strong>
+      {effective.artifact && <div className={s.note}>上游产物 {effective.artifact.end}.{effective.artifact.output} → {effective.artifact.parameter}</div>}
       <div className={s.note}>{effective.cron} {effective.zone} {effective.issuer} {effective.upstream.id} · 冷却 {effective.cooldownSeconds} 秒
         {effective.project.reference && <div>资源引用　{effective.project.reference} · {effective.project.field}</div>}
         {effective.inputs?.map(v => <div key={v.name}>{v.name} = {JSON.stringify(v.value)}</div>)}
