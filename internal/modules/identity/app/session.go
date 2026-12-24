@@ -131,7 +131,9 @@ func (o *operation) enroll(kid string) (device.Code, error) {
 		if o.s.EnrollSoftware == nil {
 			return device.Unsupported, nil
 		}
-		d := contract.Subject{Channel: o.link.Channel, Space: r.space, DeviceID: r.ID, NodeID: r.node, TypeID: r.typeID,
+		// Enrollment precedes any live session. Its authority record has
+		// neither a session ID nor a selected delivery channel yet.
+		d := contract.Subject{Space: r.space, DeviceID: r.ID, NodeID: r.node, TypeID: r.typeID,
 			Generation: r.Generation, KeyVersion: r.KeyVersion, Capability: r.capability}
 		if code, err := o.s.EnrollSoftware(o.ctx, o.tx, d, *ref); code != device.OK || err != nil {
 			return code, err

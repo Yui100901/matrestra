@@ -18,10 +18,13 @@ import (
 type deviceMux struct{ routes map[string]http.Handler }
 
 func (m *deviceMux) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if h := m.routes[r.RequestURI]; h != nil {
 		h.ServeHTTP(w, r)
 		return
 	}
+	w.Header().Set("Connection", "close")
 	w.WriteHeader(http.StatusNotFound)
 }
 func (m *deviceMux) Close() error {
