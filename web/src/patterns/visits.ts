@@ -76,19 +76,28 @@ export function useListPosition(memory: ListMemory, ready: boolean, filters?: Fi
     memory.filters = filters
   }, [memory, filters])
   useLayoutEffect(() => {
-    if (!ready || memory.y == null) return
-    const frame = requestAnimationFrame(() => {
-      window.scrollTo(0, memory.y ?? 0)
-      const row = memory.row && Array.from(document.querySelectorAll<HTMLElement>('[data-list-row]'))
-        .find(v => v.dataset.listRow === memory.row)
-      if (row) {
-        row.tabIndex = -1
-        row.focus({ preventScroll: true })
-        row.scrollIntoView({ block: 'nearest' })
-      }
+    if (memory.y == null) return
+    function stop() {
       memory.y = undefined
       memory.row = undefined
-    })
-    return () => cancelAnimationFrame(frame)
+    }
+    // Filters are usable while the authorized list is still loading. A new
+    // interaction always takes precedence over the previous visit's focus.
+    if (!ready) {
+      const events = ['focusin', 'pointerdown', 'keydown', 'wheel']
+      for (const event of events) window.addEventListener(event, stop, { capture: true, passive: true })
+      return () => { for (const event of events) window.removeEventListener(event, stop, true) }
+    }
+    // Restore in the same layout pass that mounts the rows, never in a later
+    // frame that could interrupt an already open menu.
+    window.scrollTo(0, memory.y)
+    const row = memory.row && Array.from(document.querySelectorAll<HTMLElement>('[data-list-row]'))
+      .find(v => v.dataset.listRow === memory.row)
+    stop()
+    if (row) {
+      row.tabIndex = -1
+      row.focus({ preventScroll: true })
+      row.scrollIntoView({ block: 'nearest' })
+    }
   }, [memory, ready])
 }
