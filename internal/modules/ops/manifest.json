@@ -1,0 +1,28 @@
+{
+  "id": "ops",
+  "requires": [
+    "nodes",
+    "ssh",
+    "services",
+    "logs"
+  ],
+  "provides": [
+    "batch_operations"
+  ],
+  "tables": [
+    "ops_previews",
+    "ops_plans",
+    "ops_runs",
+    "ops_events",
+    "ops_ticks"
+  ],
+  "permissions": [
+    {"id":"ops.read","label":"查看运维方案与历史","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"ops.command","label":"执行已登记命令","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["ops.read"]},
+    {"id":"ops.file_read","label":"读取限定目录文件","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["ops.read"]},
+    {"id":"ops.file_write","label":"写入限定目录文件","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["ops.read"]},
+    {"id":"ops.lifecycle","label":"重启或下线主机","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["ops.read"]},
+    {"id":"ops.schedule","label":"维护定时运维方案","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["ops.read"]},
+    {"id":"ops.reconcile","label":"核对失联结果","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["ops.read"]}
+  ]
+}

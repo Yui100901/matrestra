@@ -1,0 +1,254 @@
+package app
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/Yui100901/matrestra/api"
+	logs "github.com/Yui100901/matrestra/internal/modules/logs/contract"
+	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/contract"
+	"github.com/Yui100901/matrestra/internal/modules/ops/domain"
+	"github.com/Yui100901/matrestra/internal/modules/ssh/contract"
+	"github.com/Yui100901/matrestra/internal/platform/access"
+)
+
+type Guard func(context.Context, *sql.Tx) error
+type Call struct {
+	Actor      access.Subject
+	Target     contract.Target
+	Definition api.OpsDefinition
+	Before     string
+	Check      bool
+}
+type Service struct {
+	access.Runtime
+	Commands      []string
+	Lifecycle     bool
+	ConfigVersion string
+	Freeze        func(context.Context, *sql.Tx, access.Subject, string) (contract.Target, error)
+	Resolve       func(context.Context, *sql.Tx, string, string) (api.NodeDetail, error)
+	Impact        func(context.Context, *sql.Tx, access.Subject, string) ([]string, error)
+	Protect       func(context.Context, *sql.Tx, contract.Target, string) error
+	Invoke        func(context.Context, Call, Guard) (api.OpsResult, error)
+}
+type snapshot struct {
+	Actor   access.Subject
+	Change  api.OpsChange
+	Targets []api.OpsTarget
+	Hosts   []contract.Target
+	Config  string
+}
+type confirmation struct {
+	ID, Stamp string
+	Expires   int64
+	Frozen    snapshot
+}
+type run struct {
+	Frozen               snapshot
+	Summary              api.OpsSummary
+	Results              []api.OpsResult
+	Job, Cause           string
+	Active               []int
+	Failures, AfterBatch int
+	Retry, Prepared      bool
+}
+
+func read[T any](row *sql.Row) (T, error) {
+	var item T
+	var raw []byte
+	err := row.Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return item, access.ErrDenied
+	}
+	if err != nil {
+		return item, err
+	}
+	err = json.Unmarshal(raw, &item)
+	return item, err
+}
+func load(ctx context.Context, tx *sql.Tx, space, id string) (run, error) {
+	return read[run](tx.QueryRowContext(ctx, "SELECT snapshot FROM ops_runs WHERE space_id=? AND id=?", space, id))
+}
+func (s *Service) save(ctx context.Context, tx *sql.Tx, r *run) error {
+	v := &r.Summary
+	domain.Count(v, r.Results)
+	v.UpdatedAt = s.Bus.Now().UnixMilli()
+	v.Revision++
+	raw, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO ops_runs(space_id,id,member,plan_id,due,status,started_at,snapshot) VALUES(?,?,?,?,?,?,?,?)
+ ON CONFLICT(space_id,id) DO UPDATE SET status=excluded.status,snapshot=excluded.snapshot`, r.Frozen.Actor.Space, v.ID, v.Member, v.PlanID, v.Due, v.Status, v.StartedAt, raw)
+	return err
+}
+func (s *Service) event(ctx context.Context, tx *sql.Tx, r *run, v api.OpsResult) error {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "INSERT INTO ops_events(space_id,run_id,node_id,at,result) VALUES(?,?,?,?,?)", r.Frozen.Actor.Space, r.Summary.ID, v.Node, s.Bus.Now().UnixMilli(), raw)
+	return err
+}
+func scope(id string) api.Scope { return nodes.Scope(api.Node{Kind: "server", ID: id}) }
+func visible(allow access.Filter, d api.OpsDefinition) bool {
+	for _, id := range d.Nodes {
+		if !allow(scope(id)) {
+			return false
+		}
+	}
+	return true
+}
+func (s *Service) List(ctx context.Context) (api.OpsPage, error) {
+	out := api.OpsPage{Plans: []api.OpsPlan{}, Runs: []api.OpsSummary{}, Ticks: []api.OpsTick{}, Commands: s.Commands, Lifecycle: s.Lifecycle}
+	err := s.Run(ctx, "ops.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		allow, err := s.ScopeFilter(ctx, tx, "ops.read")
+		if err != nil {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, "SELECT snapshot,next_at FROM ops_plans WHERE space_id=? AND member=? ORDER BY id", a.Space, a.Member)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		plans := map[string]bool{}
+		for rows.Next() {
+			var raw []byte
+			var f snapshot
+			var at int64
+			if err := rows.Scan(&raw, &at); err != nil {
+				return err
+			}
+			if err = json.Unmarshal(raw, &f); err != nil {
+				return err
+			}
+			if visible(allow, f.Change.Definition) {
+				out.Plans = append(out.Plans, api.OpsPlan{Definition: f.Change.Definition, Member: a.Member, NextAt: at})
+				plans[f.Change.Definition.ID] = true
+			}
+		}
+		if err = rows.Err(); err != nil {
+			return err
+		}
+		rows, err = tx.QueryContext(ctx, "SELECT snapshot FROM ops_runs WHERE space_id=? AND member=? ORDER BY started_at DESC,id LIMIT 100", a.Space, a.Member)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var raw []byte
+			var r run
+			if err := rows.Scan(&raw); err != nil {
+				return err
+			}
+			if err = json.Unmarshal(raw, &r); err != nil {
+				return err
+			}
+			if visible(allow, r.Frozen.Change.Definition) {
+				out.Runs = append(out.Runs, r.Summary)
+			}
+		}
+		if err = rows.Err(); err != nil {
+			return err
+		}
+		rows, err = tx.QueryContext(ctx, "SELECT plan_id,name,due,at,status,run_id FROM ops_ticks WHERE space_id=? AND member=? ORDER BY at DESC LIMIT 100", a.Space, a.Member)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var v api.OpsTick
+			if err := rows.Scan(&v.PlanID, &v.Name, &v.Due, &v.At, &v.Status, &v.RunID); err != nil {
+				return err
+			}
+			if plans[v.PlanID] {
+				out.Ticks = append(out.Ticks, v)
+			}
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return api.OpsPage{}, err
+	}
+	return out, nil
+}
+func (s *Service) Detail(ctx context.Context, in api.OpsRef) (api.OpsDetail, error) {
+	out := api.OpsDetail{History: []api.OpsResult{}}
+	err := s.Run(ctx, "ops.detail", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		r, err := load(ctx, tx, a.Space, in.ID)
+		if err != nil {
+			return err
+		}
+		allow, err := s.ScopeFilter(ctx, tx, "ops.read")
+		if err != nil {
+			return err
+		}
+		if r.Summary.Member != a.Member || !visible(allow, r.Frozen.Change.Definition) {
+			return access.ErrDenied
+		}
+		out.Summary, out.Definition, out.Results, out.Targets = r.Summary, r.Frozen.Change.Definition, r.Results, r.Frozen.Targets
+		if out.Definition.Kind == "read" {
+			canRead, err := s.ScopeFilter(ctx, tx, "ops.file_read")
+			if err != nil || !visible(canRead, out.Definition) {
+				return access.ErrDenied
+			}
+		}
+		rows, err := tx.QueryContext(ctx, "SELECT result FROM ops_events WHERE space_id=? AND run_id=? ORDER BY seq DESC LIMIT 200", a.Space, in.ID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var raw []byte
+			var v api.OpsResult
+			if err := rows.Scan(&raw); err != nil {
+				return err
+			}
+			if err = json.Unmarshal(raw, &v); err != nil {
+				return err
+			}
+			out.History = append(out.History, v)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return api.OpsDetail{}, err
+	}
+	return out, nil
+}
+
+func LogResource(ctx context.Context, tx *sql.Tx, space string, v api.LogSource) (access.ObjectCheck, error) {
+	var found int
+	err := tx.QueryRowContext(ctx, "SELECT 1 FROM ops_events WHERE space_id=? AND node_id=? LIMIT 1", space, v.Target).Scan(&found)
+	return access.ObjectCheck{Point: "ops.read", Target: scope(v.Target)}, err
+}
+func Output(ctx context.Context, tx *sql.Tx, space, id string, cur logs.Cursor) (logs.Batch, error) {
+	b := logs.Batch{Next: cur}
+	rows, err := tx.QueryContext(ctx, "SELECT seq,at,run_id,result FROM ops_events WHERE space_id=? AND node_id=? AND seq>? ORDER BY seq LIMIT 129", space, id, cur.Offset)
+	if err != nil {
+		return b, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		if len(b.Lines) == 128 {
+			b.More = true
+			break
+		}
+		var v logs.Entry
+		var raw []byte
+		var result api.OpsResult
+		var runID string
+		if err := rows.Scan(&b.Next.Offset, &v.At, &runID, &raw); err != nil {
+			return b, err
+		}
+		if err = json.Unmarshal(raw, &result); err != nil {
+			return b, err
+		}
+		v.Text = fmt.Sprintf("%s batch=%d attempt=%d %s exit=%d", runID, result.Batch, result.Attempt, result.Status, result.Exit)
+		b.Lines = append(b.Lines, v)
+	}
+	return b, rows.Err()
+}

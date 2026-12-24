@@ -1,0 +1,151 @@
+package domain
+
+import (
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/platform/calendar"
+	"github.com/Yui100901/matrestra/internal/platform/sanitize"
+)
+
+var ID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$`)
+var digest = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+func Relative(p string) bool {
+	if len(p) > 200 || path.IsAbs(p) || path.Clean(p) != p {
+		return false
+	}
+	for _, part := range strings.Split(p, "/") {
+		if !ID.MatchString(part) {
+			return false
+		}
+	}
+	return true
+}
+func clean(body string) bool {
+	if len(body) > 16384 || !utf8.ValidString(body) {
+		return false
+	}
+	for _, line := range strings.Split(body, "\n") {
+		if sanitize.Redact(line) != line {
+			return false
+		}
+	}
+	return true
+}
+func Valid(v api.OpsDefinition, commands []string, lifecycle bool, now time.Time) bool {
+	if strings.TrimSpace(v.Name) != v.Name || len(v.Name) == 0 || len(v.Name) > 160 || strings.IndexFunc(v.Name, unicode.IsControl) >= 0 || len(v.Nodes) == 0 || len(v.Nodes) > 32 || v.Threshold < 1 || v.Threshold > len(v.Nodes) {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, id := range v.Nodes {
+		if !ID.MatchString(id) || seen[id] {
+			return false
+		}
+		seen[id] = true
+	}
+	total := 0
+	for _, n := range v.Batches {
+		if n < 1 || n > 8 {
+			return false
+		}
+		total += n
+	}
+	if total != len(v.Nodes) {
+		return false
+	}
+	if v.Baseline != "" && !digest.MatchString(v.Baseline) {
+		return false
+	}
+	switch v.Kind {
+	case "command":
+		if !slices.Contains(commands, v.Command) || !ID.MatchString(v.Command) {
+			return false
+		}
+	case "read", "write":
+		if !Relative(v.Path) || !clean(v.Content) {
+			return false
+		}
+	case "restart", "offline":
+		if !lifecycle || v.Cron != "" {
+			return false
+		}
+	default:
+		return false
+	}
+	if v.Kind != "command" && v.Command != "" || v.Kind != "read" && v.Kind != "write" && (v.Path != "" || v.Baseline != "") || v.Kind != "write" && v.Content != "" {
+		return false
+	}
+	if v.Cron == "" {
+		return v.Zone == "" && v.Missed == ""
+	}
+	_, err := calendar.NextTick(v.Cron, v.Zone, now)
+	return err == nil && (v.Missed == "skip" || v.Missed == "once")
+}
+func Point(kind string) string {
+	switch kind {
+	case "read":
+		return "ops.file_read"
+	case "write":
+		return "ops.file_write"
+	case "command":
+		return "ops.command"
+	case "restart", "offline":
+		return "ops.lifecycle"
+	}
+	return ""
+}
+func Batch(sizes []int, index int) int {
+	for i, n := range sizes {
+		if index < n {
+			return i + 1
+		}
+		index -= n
+	}
+	return 0
+}
+
+// Next considers only the requested class. A retry never implicitly resumes
+// previously untouched hosts.
+func Next(items []api.OpsResult, retry bool) []int {
+	var out []int
+	for i, v := range items {
+		if retry && (v.Status != "failed" || !v.Retryable) || !retry && v.Status != "pending" {
+			continue
+		}
+		if len(out) > 0 && items[out[0]].Batch != v.Batch {
+			break
+		}
+		out = append(out, i)
+	}
+	return out
+}
+func Count(p *api.OpsSummary, results []api.OpsResult) {
+	p.Failed, p.Unconfirmed, p.Pending = 0, 0, 0
+	for _, v := range results {
+		switch v.Status {
+		case "pending":
+			p.Pending++
+		case "unknown":
+			p.Unconfirmed++
+		case "failed", "blocked":
+			p.Failed++
+		}
+	}
+}
+func SafeOutput(raw string) string {
+	if len(raw) > 16384 {
+		return "[输出超限]"
+	}
+	rows := strings.Split(raw, "\n")
+	for i, line := range rows {
+		rows[i] = sanitize.Redact(line)
+	}
+	return strings.Join(rows, "\n")
+}

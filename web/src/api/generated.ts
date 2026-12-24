@@ -41,6 +41,128 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface OpsDefinition {
+  id: string;
+  revision: number;
+  name: string;
+  nodes: Array<string>;
+  batches: Array<number>;
+  threshold: number;
+  kind: string;
+  command: string;
+  path: string;
+  content: string;
+  baseline: string;
+  cron: string;
+  zone: string;
+  missed: string;
+}
+export interface OpsPlan {
+  definition: OpsDefinition;
+  member: string;
+  nextAt: number;
+}
+export interface OpsSummary {
+  id: string;
+  revision: number;
+  name: string;
+  kind: string;
+  status: string;
+  startedAt: number;
+  updatedAt: number;
+  member: string;
+  failed: number;
+  unconfirmed: number;
+  pending: number;
+  planId: string;
+  due: number;
+}
+export interface OpsTick {
+  planId: string;
+  name: string;
+  due: number;
+  at: number;
+  status: string;
+  runId: string;
+}
+export interface OpsPage {
+  plans: Array<OpsPlan>;
+  runs: Array<OpsSummary>;
+  ticks: Array<OpsTick>;
+  commands: Array<string>;
+  lifecycle: boolean;
+}
+export interface OpsTarget {
+  node: string;
+  name: string;
+  nodeRevision: number;
+  bindingRevision: number;
+  credentialVersion: number;
+  batch: number;
+  services: Array<string>;
+  plans: Array<string>;
+  before: string;
+  changed: boolean;
+}
+export interface OpsPreview {
+  id: string;
+  action: string;
+  definition: OpsDefinition;
+  targets: Array<OpsTarget>;
+  expiresAt: number;
+}
+export interface OpsRef {
+  id: string;
+  revision: number;
+}
+export interface OpsChange {
+  action: string;
+  definition: OpsDefinition;
+  run: OpsRef;
+  node: string;
+  outcome: string;
+  evidence: string;
+}
+export interface Ticket {
+  token: string;
+  expiresAt: number;
+}
+export interface Proof {
+  code?: string;
+  password: string;
+}
+export interface OpsReview {
+  id: string;
+  proof: Proof;
+}
+export interface OpsReceipt {
+  planId: string;
+  runId: string;
+}
+export interface OpsApply {
+  id: string;
+  token: string;
+}
+export interface OpsResult {
+  node: string;
+  batch: number;
+  status: string;
+  attempt: number;
+  exit: number;
+  retryable: boolean;
+  output: string;
+  before: string;
+  after: string;
+  changed: boolean;
+  evidence: string;
+}
+export interface OpsDetail {
+  summary: OpsSummary;
+  definition: OpsDefinition;
+  targets: Array<OpsTarget>;
+  results: Array<OpsResult>;
+  history: Array<OpsResult>;
+}
 export interface Done {
   ok: boolean;
 }
@@ -65,10 +187,6 @@ export interface LogSources {
   items: Array<LogSummary>;
   kinds: Array<string>;
 }
-export interface Ticket {
-  token: string;
-  expiresAt: number;
-}
 export interface LogSource {
   id: string;
   revision: number;
@@ -77,10 +195,6 @@ export interface LogSource {
   target: string;
   selector: string;
   enabled: boolean;
-}
-export interface Proof {
-  code?: string;
-  password: string;
 }
 export interface LogReview {
   source: LogSource;
@@ -1373,6 +1487,11 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  opsList: undefined;
+  opsPreview: OpsChange;
+  opsReview: OpsReview;
+  opsApply: OpsApply;
+  opsDetail: OpsRef;
   logRenew: LogCursor;
   logSources: undefined;
   logReview: LogReview;
@@ -1505,6 +1624,11 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  opsList: OpsPage;
+  opsPreview: OpsPreview;
+  opsReview: Ticket;
+  opsApply: OpsReceipt;
+  opsDetail: OpsDetail;
   logRenew: Done;
   logSources: LogSources;
   logReview: Ticket;
@@ -1637,6 +1761,11 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  opsList: { method: "GET", path: "/api/v1/ops" }, // OpsPage
+  opsPreview: { method: "POST", path: "/api/v1/ops/preview" }, // OpsPreview
+  opsReview: { method: "POST", path: "/api/v1/ops/review" }, // Ticket
+  opsApply: { method: "POST", path: "/api/v1/ops/apply" }, // OpsReceipt
+  opsDetail: { method: "POST", path: "/api/v1/ops/detail" }, // OpsDetail
   logRenew: { method: "POST", path: "/api/v1/logs/renew" }, // Done
   logSources: { method: "GET", path: "/api/v1/logs" }, // LogSources
   logReview: { method: "POST", path: "/api/v1/logs/review" }, // Ticket

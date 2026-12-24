@@ -1,4 +1,4 @@
-//go:build logs || complete
+//go:build ops || logs || complete
 
 package host
 
