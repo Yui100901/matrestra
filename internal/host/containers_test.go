@@ -299,3 +299,19 @@ func TestContainerLostReceipt(t *testing.T) {
 		t.Fatal(result.State, result.Outcome, h.runtime.restores, h.runtime.inspections)
 	}
 }
+
+func TestContainerInventoryRequiresProjectAccessBeforeLookup(t *testing.T) {
+	h := newContainerLab(t, "test")
+	_, who, _ := h.operator(t, "reader", "projects.read", "delivery.read", "delivery.artifacts")
+	missing := h.source
+	missing.TargetID = "absent"
+	for _, ref := range []api.ContainerTarget{missing, h.source} {
+		if _, err := h.service.Inventory(who, ref); !errors.Is(err, access.ErrDenied) {
+			t.Fatal("unauthorized target lookup", err)
+		}
+	}
+	got, err := h.service.Inventory(h.actor, h.source)
+	if err != nil || len(got.Containers) != 1 || got.Containers[0].Environment != 1 {
+		t.Fatal("authorized inventory", err)
+	}
+}

@@ -21,7 +21,7 @@ import (
 const KeyPurpose = "containers/packages/aes-256-gcm"
 
 type Delivery interface {
-	VerifiedTarget(context.Context, *sql.Tx, access.Subject, string, int64, api.GraphRef) (api.DeployTarget, remote.Target, error)
+	VerifiedTarget(context.Context, *sql.Tx, access.Subject, string, string, int64, api.GraphRef) (api.DeployTarget, remote.Target, error)
 	VerifiedExecutable(context.Context, *sql.Tx, access.Subject, api.ArtifactRef) (api.Artifact, []byte, error)
 	Targets(context.Context, api.ProjectRef) (api.TargetPage, error)
 }

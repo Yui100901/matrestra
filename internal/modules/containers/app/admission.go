@@ -43,7 +43,12 @@ func projectChecks(id string, points ...string) []access.ObjectCheck {
 
 func (s *Service) bind(ctx context.Context, tx *sql.Tx, a access.Subject, ref api.ContainerTarget, point string, g api.GraphRef, registry bool) (binding, Policy, error) {
 	var b binding
-	v, machine, err := s.Delivery.VerifiedTarget(ctx, tx, a, ref.TargetID, ref.Revision, g)
+	// Do not reveal whether an inaccessible target or revision exists.
+	project, err := s.read(ctx, tx, a, ref.ProjectID)
+	if err != nil {
+		return b, Policy{}, err
+	}
+	v, machine, err := s.Delivery.VerifiedTarget(ctx, tx, a, ref.ProjectID, ref.TargetID, ref.Revision, g)
 	if err != nil {
 		return b, Policy{}, err
 	}
@@ -51,10 +56,6 @@ func (s *Service) bind(ctx context.Context, tx *sql.Tx, a access.Subject, ref ap
 		machine.Binding.User == "root" || machine.Binding.Trusted.Fingerprint != v.Fingerprint ||
 		machine.Binding.NodeID != v.Machine.Target || v.Machine.ProjectID != v.ProjectID {
 		return b, Policy{}, access.ErrDenied
-	}
-	project, err := s.read(ctx, tx, a, v.ProjectID)
-	if err != nil {
-		return b, Policy{}, err
 	}
 	host, p, err := s.host(a.Space, v)
 	if err != nil {

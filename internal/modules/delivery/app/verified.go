@@ -12,10 +12,10 @@ import (
 // VerifiedTarget is for trusted host adapters. Resolve an existing target
 // under the same handover, project, SSH identity and credential gates as a
 // file deployment. The consumer must also enforce its own stage policy.
-func (s *Service) VerifiedTarget(ctx context.Context, tx *sql.Tx, a access.Subject, id string, revision int64, g api.GraphRef) (api.DeployTarget, remote.Target, error) {
+func (s *Service) VerifiedTarget(ctx context.Context, tx *sql.Tx, a access.Subject, project, id string, revision int64, g api.GraphRef) (api.DeployTarget, remote.Target, error) {
 	dst, err := loadDestination(ctx, tx, a.Space, id)
 	v := dst.Target
-	if err != nil || v.Revision != revision {
+	if err != nil || v.ProjectID != project || v.Revision != revision {
 		return api.DeployTarget{}, remote.Target{}, access.ErrConflict
 	}
 	if _, err = s.authorize(ctx, tx, a, v.ProjectID, "delivery.artifacts"); err != nil {
