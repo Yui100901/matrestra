@@ -1,0 +1,16 @@
+package deliveryhttp
+
+import (
+	"github.com/go-chi/chi/v5"
+
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/delivery/app"
+	"github.com/Yui100901/matrestra/internal/platform/httpx"
+)
+
+func Mount(r chi.Router, s *app.Service) {
+	r.Post(api.Path("repositories"), httpx.Post(s.Repositories))
+	r.Post(api.Path("repoReview"), httpx.Post(s.Review))
+	r.Post(api.Path("repoApply"), httpx.Post(s.Apply))
+	r.Post(api.Path("repoLock"), httpx.Post(s.Lock))
+}

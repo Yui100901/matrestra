@@ -1,0 +1,42 @@
+# 项目仓库与提交锁定
+
+使用 Go 标签 `delivery` 和 `npm run build:delivery`，或在完整装配中仅启用 catalog、nodes、vault、ssh、projects、engine、delivery。主机上须有 Git。开启大文件下载时还需要 Git LFS。项目仓库不需要提交状态写权限。
+
+## 配置可信来源
+
+管理进程读取 `MATRESTRA_GIT_SOURCES`。示例仅使用保留域名和示例标识。
+
+```json
+{
+  "frontend": {
+    "url": "https://git.example.test/team/frontend.git",
+    "repository": "team/frontend",
+    "id": 101,
+    "space": "SPACE_ID",
+    "username": "build-reader"
+  },
+  "tools": {
+    "url": "https://git.example.test/team/tools.git",
+    "repository": "team/tools",
+    "id": 102,
+    "space": "SPACE_ID"
+  }
+}
+```
+
+- 来源别名使用小写英文字母开头的字母、数字和下划线。指定空间 ID 可限定可见范围。留空表示对所有空间登记为候选。管理员应使用只读仓库，核对 Gitea 上的仓库数字 ID 和完整名称。隔离验证也支持管理员预先登记的绝对 `file:///` 仓库。不要把任意用户可改写的位置登记为受信来源。
+- URL 只允许 HTTPS 和已登记的本地文件地址，不含用户信息、查询或片段。禁用自动重定向和交互提示。私有 HTTPS 仓库设置用户名，凭据在库中选择用途 `delivery`、引用类型 `job`、目标 `git.frontend`（按来源别名替换），分配给实际使用者。仓库配置仅填凭据标识及版本。Git 认证在受控子进程内传递，不放入 URL 或参数。
+- 读取要求 `projects.read` 和 `delivery.read`，登记要求 `delivery.sources`，锁定和使用检出版本要求 `delivery.checkout`。均按项目工作区坐标检查。私有仓库还需要 `vault.use` 和本人有效引用。凭据版本、项目修订、授权或管理员登记的地址变化时旧上下文不再放行。
+- 运行 Git 的系统用户只需访问专用暂存目录和受信源。源码归档随业务库保存，数据目录及其备份应与代码库采取同等级别的访问控制。暂存目录会在本次检出返回时释放。
+
+## 操作与接口
+
+在项目交付选择项目，进入项目仓库。最多登记八个稳定别名，指定分支、Tag 或完整提交，检出目录不能重叠。已登记子模块必须逐个指定相对目录和来源，核对 Git 树中的提交与 `.gitmodules` 地址一致后才检出。只允许一层无独立凭据的已批准子模块。含未授权子模块、符号链接、越界路径或自定义 LFS 配置的树会被拒绝。
+
+确认登记后点击锁定提交。平台拉取精确引用并解析到提交，展开已选的 LFS 内容时核对长度与 SHA-256。每个版本最多 4096 个文件，归档总大小含文件头不超过 16 MiB。归档保存相对路径、可执行位和文件内容，不包含 Git 元数据目录。页面显示每个别名和子模块的完整提交、凭据版本、检出目录、版本标识和归档摘要。分支或 Tag 移动不会覆盖旧内容。重新登记时旧来源修订失效。
+
+管理接口均为 POST。通过 `/api/v1/delivery/repositories` 按项目 ID 查询配置、可用来源和最近 50 条锁定记录。子路径 `/review` 复核密码和仓库配置，`/apply` 一次性消费确认，`/lock` 使用项目 ID 与仓库配置修订生成新锁定版本。凭据、外部 Git 输出和源码不会出现在这些响应中。
+
+## 验证
+
+`go test ./internal/modules/delivery/gitstore ./internal/host -run 'TestLockedTrees|TestLocalLFS|TestSourceBoundary|TestDeliveryRepositoryLocks'` 使用临时 Git 仓库验证分支移动、带注释的 Tag、SHA、子模块拒绝与允许、LFS 内容核验、配置漂移及撤权。没有 git-lfs 时单列跳过对应测试。构建前端后执行 `node tests/delivery.mjs`，在独立和完整装配中复验双仓库与只读账号，退出时回收临时库和源码。

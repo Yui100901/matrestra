@@ -1,0 +1,63 @@
+package api
+
+type RepoOrigin struct {
+	Name       string `json:"name"`
+	Repository string `json:"repository"`
+	Private    bool   `json:"private"`
+}
+type RepoModule struct {
+	Path   string `json:"path"`
+	Origin string `json:"origin"`
+}
+type RepoSpec struct {
+	Alias        string       `json:"alias"`
+	Origin       string       `json:"origin"`
+	Kind         string       `json:"kind"`
+	Ref          string       `json:"ref"`
+	Directory    string       `json:"directory"`
+	LFS          bool         `json:"lfs"`
+	Submodules   []RepoModule `json:"submodules"`
+	CredentialID string       `json:"credentialId"`
+	Version      int64        `json:"version"`
+}
+type RepoSet struct {
+	ProjectID string     `json:"projectId"`
+	Revision  int64      `json:"revision"`
+	Items     []RepoSpec `json:"items"`
+}
+type RepoReview struct {
+	Set   RepoSet `json:"set"`
+	Proof Proof   `json:"proof"`
+}
+type RepoApply struct {
+	Set   RepoSet `json:"set"`
+	Token string  `json:"token"`
+}
+type RepoRef struct {
+	ProjectID string `json:"projectId"`
+	Revision  int64  `json:"revision"`
+}
+type RepoPin struct {
+	Alias             string `json:"alias"`
+	Directory         string `json:"directory"`
+	Origin            string `json:"origin"`
+	Ref               string `json:"ref"`
+	Commit            string `json:"commit"`
+	CredentialVersion int64  `json:"credentialVersion"`
+}
+type RepoLock struct {
+	ID        string    `json:"id"`
+	ProjectID string    `json:"projectId"`
+	Revision  int64     `json:"revision"`
+	CreatedAt int64     `json:"createdAt"`
+	Digest    string    `json:"digest"`
+	Bytes     int64     `json:"bytes"`
+	Pins      []RepoPin `json:"pins"`
+}
+type RepoPage struct {
+	Set         RepoSet      `json:"set"`
+	Origins     []RepoOrigin `json:"origins"`
+	Locks       []RepoLock   `json:"locks"`
+	CanManage   bool         `json:"canManage"`
+	CanCheckout bool         `json:"canCheckout"`
+}

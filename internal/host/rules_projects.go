@@ -1,4 +1,4 @@
-//go:build complete
+//go:build delivery || complete
 
 package host
 

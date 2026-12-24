@@ -41,6 +41,78 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface RepoModule {
+  path: string;
+  origin: string;
+}
+export interface RepoSpec {
+  alias: string;
+  origin: string;
+  kind: string;
+  ref: string;
+  directory: string;
+  lfs: boolean;
+  submodules: Array<RepoModule>;
+  credentialId: string;
+  version: number;
+}
+export interface RepoSet {
+  projectId: string;
+  revision: number;
+  items: Array<RepoSpec>;
+}
+export interface RepoOrigin {
+  name: string;
+  repository: string;
+  private: boolean;
+}
+export interface RepoPin {
+  alias: string;
+  directory: string;
+  origin: string;
+  ref: string;
+  commit: string;
+  credentialVersion: number;
+}
+export interface RepoLock {
+  id: string;
+  projectId: string;
+  revision: number;
+  createdAt: number;
+  digest: string;
+  bytes: number;
+  pins: Array<RepoPin>;
+}
+export interface RepoPage {
+  set: RepoSet;
+  origins: Array<RepoOrigin>;
+  locks: Array<RepoLock>;
+  canManage: boolean;
+  canCheckout: boolean;
+}
+export interface ProjectRef {
+  id: string;
+}
+export interface Ticket {
+  token: string;
+  expiresAt: number;
+}
+export interface Proof {
+  code?: string;
+  password: string;
+}
+export interface RepoReview {
+  set: RepoSet;
+  proof: Proof;
+}
+export interface RepoApply {
+  set: RepoSet;
+  token: string;
+}
+export interface RepoRef {
+  projectId: string;
+  revision: number;
+}
 export interface OpsDefinition {
   id: string;
   revision: number;
@@ -122,14 +194,6 @@ export interface OpsChange {
   node: string;
   outcome: string;
   evidence: string;
-}
-export interface Ticket {
-  token: string;
-  expiresAt: number;
-}
-export interface Proof {
-  code?: string;
-  password: string;
 }
 export interface OpsReview {
   id: string;
@@ -514,9 +578,6 @@ export interface ProjectDetail {
   project: Project;
   environments: Array<ProjectEnvironment>;
   references: Array<ProjectLink>;
-}
-export interface ProjectRef {
-  id: string;
 }
 export interface ProjectImpact {
   nextRevision: number;
@@ -1487,6 +1548,10 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  repositories: ProjectRef;
+  repoReview: RepoReview;
+  repoApply: RepoApply;
+  repoLock: RepoRef;
   opsList: undefined;
   opsPreview: OpsChange;
   opsReview: OpsReview;
@@ -1624,6 +1689,10 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  repositories: RepoPage;
+  repoReview: Ticket;
+  repoApply: RepoSet;
+  repoLock: RepoLock;
   opsList: OpsPage;
   opsPreview: OpsPreview;
   opsReview: Ticket;
@@ -1761,6 +1830,10 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  repositories: { method: "POST", path: "/api/v1/delivery/repositories" }, // RepoPage
+  repoReview: { method: "POST", path: "/api/v1/delivery/repositories/review" }, // Ticket
+  repoApply: { method: "POST", path: "/api/v1/delivery/repositories/apply" }, // RepoSet
+  repoLock: { method: "POST", path: "/api/v1/delivery/repositories/lock" }, // RepoLock
   opsList: { method: "GET", path: "/api/v1/ops" }, // OpsPage
   opsPreview: { method: "POST", path: "/api/v1/ops/preview" }, // OpsPreview
   opsReview: { method: "POST", path: "/api/v1/ops/review" }, // Ticket

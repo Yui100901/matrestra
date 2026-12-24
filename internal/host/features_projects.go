@@ -1,4 +1,4 @@
-//go:build projects || complete
+//go:build delivery || projects || complete
 
 package host
 

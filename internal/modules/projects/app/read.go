@@ -278,3 +278,8 @@ func (s *Service) RequireUse(ctx context.Context, tx *sql.Tx, a access.Subject, 
 	}
 	return nil
 }
+
+// Workspace resolves only an active workspace in the caller's transaction.
+func Workspace(ctx context.Context, tx *sql.Tx, space, id string) (api.Project, error) {
+	return workspace(ctx, tx, space, id)
+}
