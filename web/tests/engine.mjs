@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { launch, withHost, withZoom } from './runtime.mjs'
+import { launch, recordBuild, withHost, withZoom } from './runtime.mjs'
 import { api, assign, bootstrap, box, button, check, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
 import { acceptable, addition, append, valid } from '../src/features/engine/model.ts'
 
@@ -76,7 +76,8 @@ async function zoomLayout(zoom, url, user, id) {
 const browser = await launch()
 try {
   for (const tag of ['engine', 'complete']) {
-    await withHost('dist-' + tag, async (url, code) => {
+    await withHost('dist-' + tag, async (url, code, runtime) => {
+      recordBuild(tag, runtime)
       const admin = await browser.newPage()
       const page = await browser.newPage({ viewport: { width: 1440, height: 960 } })
       page.setDefaultTimeout(15000)
