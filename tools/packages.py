@@ -82,7 +82,7 @@ if __name__ == "__main__":
         check_retention(saved / "inventory", saved / "directory")
     check("license", "license", ["platform", "iam", "catalog", "nodes", "identity", "https", "products", "licenses"])
     check("engine", "engine", ["platform", "iam", "engine"])
-    check("complete", "complete", ["platform", "iam", "catalog", "nodes", "identity", "https", "products", "licenses", "vault", "engine"])
+    check("complete", "complete", ["platform", "iam", "catalog", "engine", "nodes", "identity", "https", "products", "licenses", "vault"])
     check("resources", "resources", ["platform", "iam", "catalog", "nodes", "identity", "https", "vault"])
     slim = check("notes", "lab_notes", ["platform", "iam", "notes"])
     full = check("full", "lab_full", ["platform", "iam", "notes", "reports"])
