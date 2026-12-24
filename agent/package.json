@@ -1,0 +1,19 @@
+{
+  "name": "matrestra-agent",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "bin": { "matrestra-agent": "dist/worker.js" },
+  "files": ["dist/worker.js"],
+  "engines": { "node": ">=24.13 <25" },
+  "packageManager": "npm@11.6.2",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test --test-timeout=15000 tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "typescript": "5.9.3"
+  }
+}

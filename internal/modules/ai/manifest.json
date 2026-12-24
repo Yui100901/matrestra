@@ -1,0 +1,8 @@
+{
+  "id": "ai",
+  "requires": ["iam", "vault"],
+  "optional": ["engine", "projects", "nodes", "logs"],
+  "provides": ["assistant"],
+  "tables": [],
+  "permissions": []
+}
