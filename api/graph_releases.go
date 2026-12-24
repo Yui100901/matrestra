@@ -25,6 +25,7 @@ type GraphVersion struct {
 	Name        string `json:"name"`
 }
 type GraphRecord struct {
+	Actions []string `json:"actions"`
 	GraphSummary
 	Draft    GraphDraft     `json:"draft"`
 	Versions []GraphVersion `json:"versions"`
