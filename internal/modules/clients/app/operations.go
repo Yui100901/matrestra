@@ -99,7 +99,7 @@ func (s *Service) Submit(ctx context.Context, bearer string, ref api.OperationRe
 			return err
 		}
 		in := api.SceneInvoke{Operation: ref, BindingRevision: v.Scope.BindingRevision, InputsJSON: string(normalized), Key: key}
-		r, _, err := s.Scenes.InvokeApp(ctx, tx, v.Client, in)
+		r, _, err := s.Scenes.InvokeApp(verified(ctx, tx, v), tx, v.Client, in)
 		if err != nil {
 			return exposed(err)
 		}
@@ -151,7 +151,7 @@ func (s *Service) Result(ctx context.Context, bearer, id string) (control.Invoca
 		if err != nil {
 			return err
 		}
-		r, err := s.Scenes.AppResult(ctx, tx, v.Client, id)
+		r, err := s.Scenes.AppResult(verified(ctx, tx, v), tx, v.Client, id)
 		if err != nil {
 			return exposed(err)
 		}
