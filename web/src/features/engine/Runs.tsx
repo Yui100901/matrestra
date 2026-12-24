@@ -92,7 +92,7 @@ export default function Runs({ context: { client }, base, close }: { context: Co
   return <Modal open title={base.name + ' · 发布版 v' + base.latest} width={760} onCancel={close}
     footer={<Button disabled={busy} onClick={close}>关闭面板</Button>}>
     {error && <Alert type="error" title={error} showIcon />}
-    <Tabs items={[
+    <Tabs defaultActiveKey={new URLSearchParams(location.search).get('rule') ? 'rules' : 'runs'} items={[
       { key: 'runs', label: '运行记录', children: summary },
       { key: 'rules', label: '触发规则', children: data && <Rules client={client} base={base} entries={entries} data={data} reload={reload} /> },
       { key: 'versions', label: '发布历史', children: base.versions.map(v => <div className={s.row} key={v.version}>

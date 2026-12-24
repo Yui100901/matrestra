@@ -158,6 +158,13 @@ func TestCronAndUpstreamAreBoundToVersion(t *testing.T) {
 		t.Fatal("cron", out, err)
 	}
 	scheduled := h.enable(t, cron)
+	week, err := s.Week(ctx, api.WeekQuery{Day: "2026-11-01", Zone: "UTC"})
+	if err != nil || len(week.Items) != 1 || week.Items[0].ID != scheduled.ID || week.Items[0].Parent != parent.ID || len(week.Items[0].Starts) != 7*24*60 || len(week.Items[0].Targets) != 0 {
+		t.Fatal("cron week", len(week.Items), err)
+	}
+	if records, err := s.History(ctx, parent); err != nil || len(records) != 0 {
+		t.Fatal("calendar started a run", err)
+	}
 	child, upstream := h.draft(t, "UPSTREAM")
 	upstream.Upstream = parent
 	r := h.enable(t, upstream)

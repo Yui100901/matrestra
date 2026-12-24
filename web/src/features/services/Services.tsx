@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert, Button, Input, Tag } from 'antd'
 import type { ServiceDetail, ServicePolicy, ServiceRef } from '../../api/generated'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import { useRead } from '../../patterns/useRead'
 import { useAction } from '../../patterns/useAction'
+import { useNavigation } from '../../patterns/Navigation'
 import { parkedForm } from '../../patterns/parked'
 import { policyChanges, policyDraft } from './policyDraft'
 import Sensitive from '../../patterns/Sensitive'
@@ -23,6 +24,11 @@ export default function Services({ account, client }: Context) {
   const [draft, edit] = useState<ServicePolicy>()
   const [review, confirm] = useState<ServicePolicy>()
   const [notice, report] = useState('')
+  const { params } = useNavigation()
+  const [selected, select] = useState(params.get('service'))
+  useEffect(() => {
+    if (selected && canRead) load({ id: selected, revision: 0 })
+  }, [selected, canRead])
   const parked = usePolicyDraft({ account, client, draft, locked: busy || !!review,
     close: () => start(undefined),
     check: async (me, saved) => {
@@ -82,8 +88,9 @@ export default function Services({ account, client }: Context) {
       </div>
     </Panel> : canRead && <div className={s.columns}>
       <Panel title="服务目录" extra={<Button disabled={busy} onClick={() => { show(undefined); void list.reload() }}>刷新</Button>}>
-        <Input allowClear aria-label="筛选服务" placeholder="名称或负责人" value={filter} onChange={e => search(e.target.value)} />
-        {items ? !items.length ? <LoadState state="empty" /> : items.map(v => <div className={s.row} key={v.id}>
+        {selected ? <Button onClick={() => select(null)}>显示全部服务</Button> :
+          <Input allowClear aria-label="筛选服务" placeholder="名称或负责人" value={filter} onChange={e => search(e.target.value)} />}
+        {items ? !items.length ? <LoadState state="empty" /> : items.filter(v => !selected || selected === v.id).map(v => <div className={s.row} key={v.id}>
           <div className={s.grow}>
             <strong>{v.name}</strong> · {v.owner}
             <div>{v.addresses} 个地址 · {v.enabled ? '定时' : '手动'} {v.alerts > 0 && <Tag color="orange">{v.alerts} 条告警</Tag>}</div>

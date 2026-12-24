@@ -19,6 +19,7 @@ import c from './Editor.module.css'
 function link(id: string) {
   const url = new URL(location.href)
   url.searchParams.delete('run')
+  url.searchParams.delete('rule')
   if (id) url.searchParams.set('graph', id)
   else url.searchParams.delete('graph')
   history.replaceState(history.state, '', url)
@@ -79,7 +80,10 @@ function Editor({ context, initialRecord, catalog, create, close }: Props) {
   const [issues, report] = useState<GraphIssue[]>([])
   const [conflict, stale] = useState<GraphRecord>()
   const [review, preview] = useState<Review>()
-  const [runs, activity] = useState(() => !!base.latest && !!new URLSearchParams(location.search).get('run'))
+  const [runs, activity] = useState(() => {
+    const params = new URLSearchParams(location.search)
+    return !!base.latest && !!(params.get('run') || params.get('rule'))
+  })
   const [notice, announce] = useState('')
   const { run, busy, error, clear } = useAction()
   const { name, draft } = h.current

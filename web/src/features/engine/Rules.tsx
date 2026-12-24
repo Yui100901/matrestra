@@ -36,6 +36,7 @@ type RulesProps = {
   client: Client; base: GraphRecord; entries: GraphNode[]; data: GraphRules; reload: () => Promise<void>
 }
 export default function Rules({ client, base, entries, data, reload }: RulesProps) {
+  const [selected, selectRule] = useState(() => new URLSearchParams(location.search).get('rule'))
   const [draft, edit] = useState<RuleChange>()
   const [plan, review] = useState<RuleChange>()
   const [trial, result] = useState<RuleTrial>()
@@ -122,7 +123,11 @@ export default function Rules({ client, base, entries, data, reload }: RulesProp
         <Button onClick={() => { edit(undefined); clear() }}>取消编辑</Button>
       </div>
     </div></div>}
-    {data.rules.map(r => <div className={s.row} key={r.id}>
+    {selected && <div className={s.actions}>
+      <strong>{data.rules.some(v => v.id === selected) ? '周历中的规则' : '指定规则当前不可见'}</strong>
+      <Button onClick={() => selectRule(null)}>显示全部规则</Button>
+    </div>}
+    {data.rules.filter(r => !selected || r.id === selected).map(r => <div className={s.row} key={r.id}>
       <div className={s.grow}>
         <strong>{r.spec.entry} · {channels[r.spec.source]} · v{r.spec.version}</strong>
         <Tag color={r.enabled && r.spec.version === base.latest ? 'green' : 'default'}>{r.spec.version !== base.latest ? '版本过期' : r.enabled ? '启用中' : '已停用'}</Tag>

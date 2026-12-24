@@ -56,7 +56,7 @@ type run struct {
 	Retry, Prepared      bool
 }
 
-func read[T any](row *sql.Row) (T, error) {
+func read[T any](row interface{ Scan(...any) error }) (T, error) {
 	var item T
 	var raw []byte
 	err := row.Scan(&raw)

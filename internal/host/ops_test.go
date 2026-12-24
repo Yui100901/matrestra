@@ -170,6 +170,14 @@ func TestOpsFreezePermissionsAndSchedule(t *testing.T) {
 	}
 	d.Cron, d.Zone, d.Missed = "* * * * *", "Asia/Shanghai", "skip"
 	plan := applyOps(t, r.svc, r.actor, api.OpsChange{Action: "save", Definition: d}).PlanID
+	q := api.WeekQuery{Day: "2026-12-23", Zone: "Asia/Shanghai"}
+	week, err := r.svc.Week(r.actor, q)
+	if err != nil || len(week.Items) != 1 || week.Items[0].ID != plan || !slices.Equal(week.Items[0].Targets, d.Nodes) || len(week.Items[0].Starts) != 7*24*60 {
+		t.Fatal("plan week", err)
+	}
+	if other, err := r.svc.Week(reader, q); err != nil || len(other.Items) != 0 {
+		t.Fatal("plan owner", err)
+	}
 	d.Missed = "once"
 	applyOps(t, r.svc, r.actor, api.OpsChange{Action: "save", Definition: d})
 	lifecycle := sampleOps()

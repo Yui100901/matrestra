@@ -1069,6 +1069,27 @@ export interface OpsPage {
   commands: Array<string>;
   lifecycle: boolean;
 }
+export interface Schedule {
+  id: string;
+  parent: string;
+  revision: number;
+  name: string;
+  targets: Array<string>;
+  enabled: boolean;
+  cron: string;
+  zone: string;
+  starts: Array<number>;
+  end: number;
+}
+export interface ScheduleWeek {
+  days: Array<number>;
+  items: Array<Schedule>;
+  limited: boolean;
+}
+export interface WeekQuery {
+  day: string;
+  zone: string;
+}
 export interface OpsTarget {
   node: string;
   name: string;
@@ -3244,6 +3265,7 @@ export interface Requests {
   repoApply: RepoApply;
   repoLock: RepoRef;
   opsList: undefined;
+  opsWeek: WeekQuery;
   opsPreview: OpsChange;
   opsReview: OpsReview;
   opsApply: OpsApply;
@@ -3257,11 +3279,13 @@ export interface Requests {
   logExport: LogCursor;
   logClose: LogCursor;
   graphRules: GraphRef;
+  graphWeek: WeekQuery;
   graphTrial: RuleSpec;
   graphRuleReview: RuleReview;
   graphRuleApply: RuleApply;
   graphInvoke: RuleInvoke;
   serviceList: undefined;
+  serviceWeek: WeekQuery;
   serviceDetail: ServiceRef;
   serviceReview: ServiceReview;
   serviceApply: ServiceApply;
@@ -3500,6 +3524,7 @@ export interface Responses {
   repoApply: RepoSet;
   repoLock: RepoLock;
   opsList: OpsPage;
+  opsWeek: ScheduleWeek;
   opsPreview: OpsPreview;
   opsReview: Ticket;
   opsApply: OpsReceipt;
@@ -3513,11 +3538,13 @@ export interface Responses {
   logExport: LogPage;
   logClose: Done;
   graphRules: GraphRules;
+  graphWeek: ScheduleWeek;
   graphTrial: RuleTrial;
   graphRuleReview: Ticket;
   graphRuleApply: GraphRule;
   graphInvoke: RuleOutcome;
   serviceList: ServicesPage;
+  serviceWeek: ScheduleWeek;
   serviceDetail: ServiceDetail;
   serviceReview: Ticket;
   serviceApply: ServicePolicy;
@@ -3756,6 +3783,7 @@ export const endpoints = {
   repoApply: { method: "POST", path: "/api/v1/delivery/repositories/apply" }, // RepoSet
   repoLock: { method: "POST", path: "/api/v1/delivery/repositories/lock" }, // RepoLock
   opsList: { method: "GET", path: "/api/v1/ops" }, // OpsPage
+  opsWeek: { method: "POST", path: "/api/v1/ops/week" }, // ScheduleWeek
   opsPreview: { method: "POST", path: "/api/v1/ops/preview" }, // OpsPreview
   opsReview: { method: "POST", path: "/api/v1/ops/review" }, // Ticket
   opsApply: { method: "POST", path: "/api/v1/ops/apply" }, // OpsReceipt
@@ -3769,11 +3797,13 @@ export const endpoints = {
   logExport: { method: "POST", path: "/api/v1/logs/export" }, // LogPage
   logClose: { method: "POST", path: "/api/v1/logs/close" }, // Done
   graphRules: { method: "POST", path: "/api/v1/engine/rules" }, // GraphRules
+  graphWeek: { method: "POST", path: "/api/v1/engine/week" }, // ScheduleWeek
   graphTrial: { method: "POST", path: "/api/v1/engine/rules/trial" }, // RuleTrial
   graphRuleReview: { method: "POST", path: "/api/v1/engine/rules/review" }, // Ticket
   graphRuleApply: { method: "POST", path: "/api/v1/engine/rules/apply" }, // GraphRule
   graphInvoke: { method: "POST", path: "/api/v1/engine/invoke" }, // RuleOutcome
   serviceList: { method: "GET", path: "/api/v1/services" }, // ServicesPage
+  serviceWeek: { method: "POST", path: "/api/v1/services/week" }, // ScheduleWeek
   serviceDetail: { method: "POST", path: "/api/v1/services/detail" }, // ServiceDetail
   serviceReview: { method: "POST", path: "/api/v1/services/review" }, // Ticket
   serviceApply: { method: "POST", path: "/api/v1/services/apply" }, // ServicePolicy
