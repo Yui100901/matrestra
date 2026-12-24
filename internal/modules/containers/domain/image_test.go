@@ -34,6 +34,13 @@ func TestImageIdentity(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		manifest, err := ReadArchive(archive, p.Manifest, p.Platform)
+		if err != nil || manifest.Pin(p.Platform) != p {
+			t.Fatal("containerd manifest", err)
+		}
+		if _, err = ReadArchive(archive, Sum(nil), p.Platform); err == nil {
+			t.Fatal("foreign descriptor")
+		}
 		got, err := ReadArchive(archive, p.ID, p.Platform)
 		if err != nil || got.Pin(p.Platform) != p || got.Verify(p) != nil {
 			t.Fatal("round trip", err)

@@ -57,7 +57,7 @@ func TestRestore(t *testing.T) {
 	} else if b.Source == c.Identity().ID || b.Source == "simulated-origin" {
 		t.Fatal("target must be a fresh daemon")
 	}
-	if _, err = c.InspectImage(ctx, b.Pin.ID); err != engine.ErrMissing {
+	if _, err = c.LocalID(ctx, b.Pin); err != engine.ErrMissing {
 		t.Fatal("test target already has source image")
 	}
 	preview, err := c.PreviewRestore(ctx, target, data)
@@ -72,7 +72,7 @@ func TestRestore(t *testing.T) {
 	if _, err = c.Restore(ctx, target, bad); err != domain.ErrPackage {
 		t.Fatal("corrupt package accepted")
 	}
-	if _, err = c.InspectImage(ctx, b.Pin.ID); err != engine.ErrMissing {
+	if _, err = c.LocalID(ctx, b.Pin); err != engine.ErrMissing {
 		t.Fatal("side effect before validation")
 	}
 	if _, err = c.PreviewRestore(ctx, target, data); err != nil {
@@ -85,14 +85,21 @@ func TestRestore(t *testing.T) {
 		for _, v := range strings.Fields(docker(t, "volume", "ls", "--filter", "label=io.matrestra.operation="+target.Operation, "--quiet")) {
 			docker(t, "volume", "rm", v)
 		}
-		if slices.Contains(strings.Fields(docker(t, "image", "ls", "--all", "--no-trunc", "--quiet")), b.Pin.ID) {
-			docker(t, "image", "rm", b.Pin.ID)
+		for _, id := range []string{b.Pin.ID, b.Pin.Manifest} {
+			if slices.Contains(strings.Fields(docker(t, "image", "ls", "--all", "--no-trunc", "--quiet")), id) {
+				docker(t, "image", "rm", id)
+			}
 		}
 	})
 	receipt, err := c.Restore(ctx, target, data)
 	if err != nil {
 		t.Fatal("restore", err)
 	}
+	id, err := c.LocalID(ctx, b.Pin)
+	if err != nil || docker(t, "inspect", "--format", "{{.Image}}", receipt.Container) != id {
+		t.Fatal("unbound engine identifier")
+	}
+	t.Log("verified local image ID uses manifest", id == b.Pin.Manifest)
 	if receipt.Image != b.Pin.ID || receipt.Health != "healthy" || receipt.Configuration != preview.Configuration ||
 		!reflect.DeepEqual(receipt.Mounts, preview.Mounts) || marker(t, receipt.Container) != "fixture-v1" {
 		t.Fatal("live result mismatch")
