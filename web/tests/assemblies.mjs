@@ -18,6 +18,7 @@ const optional = new Map([
   ['products', 'products'], ['licenses', 'licenses'], ['objects', 'notes'],
 ])
 const markers = {
+  scenes: ['查询调用进度', '新建模板', '场景与操作'],
   batches: ['预检群组动作','查询群控进度'],
   actions: ['预检单台动作','投递与回执详情'],
   ai: ['检查适配器', '等待检查', '/api/v1/ai/status'],

@@ -1,0 +1,116 @@
+import { useEffect, useState } from 'react'
+import { Alert, Button, Modal, Select } from 'antd'
+import { type Client, reason } from '../../api/client'
+import type { SceneInvocation, SceneOperation } from '../../api/generated'
+import Inputs, { encode, type Values } from '../../patterns/Inputs'
+import { useAction } from '../../patterns/useAction'
+import { useQuery } from '../../patterns/useQuery'
+import { LoadState, Panel, Status } from '../../ui'
+import { Pager, time } from '../telemetry/common'
+import { sources, version, option } from './common'
+import { Description } from './Editor'
+import s from '../../patterns/Fields.module.css'
+
+const labels: Record<string,string> = {
+  pending: '等待执行', computing: '流程运行中', ready: '等待子操作', running: '执行中', queued: '排队中',
+  sent: '已发送', received: '已送达', success: '执行成功', succeeded: '执行成功', partial: '部分执行成功',
+  failed: '执行失败', blocked: '已阻止', cancelled: '已撤回', unknown: '结果待核实', skipped: '已跳过',
+  target: '目标执行失败', timeout: '超过时限', revoked: '授权已失效', offline: '设备离线', branch: '未选择此分支',
+  denied: '无权下发', disabled: '模块停用', changed: '目标已变化', unsent: '未能送达', parent: '上游操作已停止',
+  output: '返回值不符合范围', none: '无需确认', confirmed: '状态已确认', superseded: '已被后续操作替代',
+  executed: '已核实执行', not_executed: '已核实未执行', license: '许可失效', transport: '连接中断',
+}
+const label = (key: string) => labels[key] ?? key
+function Phase({ state }: { state: string }) {
+  return <Status tone={['success','succeeded'].includes(state) ? 'success' : state === 'failed' ? 'danger' :
+    ['skipped','partial','unknown','blocked'].includes(state) ? 'warning' : 'neutral'}>{label(state)}</Status>
+}
+
+export function Invoke({ client, item, name, close, accepted }: {
+  client: Client; item: SceneOperation; name: string; close: () => void; accepted: (v: SceneInvocation) => void
+}) {
+  const [values, edit] = useState<Values>({})
+  const fields = item.inputs ?? []
+  const inputsJson = encode(fields, values)
+  const [key, reset] = useState(() => crypto.randomUUID())
+  const { run, busy, error, clear } = useAction()
+  return <Modal open title={'调用 ' + name} okText="确认调用" cancelText="取消" onCancel={() => { if (!busy) close() }}
+    confirmLoading={busy} okButtonProps={{ disabled: !inputsJson }}
+    onOk={() => inputsJson && run(async () => accepted(await client.call('sceneInvoke', {
+      operation: item.ref, bindingRevision: item.bindingRevision, inputsJson, key,
+    })))}>
+    <div className={s.stack}>
+      <Description item={item} />
+      <Inputs spec={fields} values={values} change={v => { if (!busy) { clear(); reset(crypto.randomUUID()); edit(v) } }} />
+      {error && <Alert type="error" title={error} description="如连接中断，请先查调用记录。参数不变时重试会使用原请求标识。" />}
+    </div>
+  </Modal>
+}
+
+function Trace({ client, id }: { client: Client; id: string }) {
+  const [list, show] = useState<SceneInvocation>()
+  const [error, fail] = useState('')
+  const [generation, reload] = useState(0)
+  useEffect(() => {
+    let active = true
+    let timer: number | undefined
+    async function read() {
+      try {
+        const v = await client.call('sceneGet',{ id })
+        if (!active || client.signal.aborted) return
+        show(v); fail('')
+        if (v.state === 'running') timer = window.setTimeout(read, 1800)
+      } catch (e) {
+        if (active && !client.signal.aborted) { show(undefined); fail(reason(e)) }
+      }
+    }
+    void read()
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [client,id,generation])
+  return <div className={s.stack}>
+    <div className={s.actions}>
+      <Button onClick={() => reload(v => v + 1)}>查询调用进度</Button>
+      {list && <Phase state={list.state} />}
+      {list?.reason && <span>{label(list.reason)}</span>}
+    </div>
+    {error ? <Alert type="error" title={error} /> : !list ? <LoadState state="loading" /> : <>
+      <div className={s.code}>调用 {id} · {sources[list.source]} · 主体 {list.subject}
+        {list.appId && ' · 应用 ' + list.appId}{list.eventId && ' · 事件 ' + list.eventId}</div>
+      <div>受理 {time(list.acceptedAt)}{list.finishedAt > 0 && ' · 结束 ' + time(list.finishedAt)}</div>
+      {list.calls.map(c => <div className={s.note} key={c.id}>
+        <div className={s.actions}><strong>{version(c.operation)}</strong><Phase state={c.state} />{label(c.reason)}</div>
+        <div className={s.code}>实例 {c.operation.instanceId} · 修订 {c.bindingRevision}</div>
+        {c.parent && <div className={s.code}>父调用 {c.parent} → 子调用 {c.id}</div>}
+        {c.runId && <div className={s.code}>流程运行 {c.runId}</div>}
+        {c.outputsJson && c.outputsJson !== '{}' && <div className={s.wrap}>输出 {c.outputsJson}</div>}
+        {c.targets.map(t => <div key={t.id} className={s.row}>
+          <div className={s.grow}>
+            <div className={s.actions}><strong>{t.name}</strong>{t.role} #{t.ordinal} · {t.action}<Phase state={t.state} /></div>
+            <div>{[label(t.reason), t.confirmation === 'pending' ? '状态待确认' : label(t.confirmation), label(t.finding)].filter(Boolean).join(' · ')}</div>
+            {t.lateOutcome && <div>迟到回执 · {label(t.lateOutcome)}</div>}
+            <div className={s.muted}>发送 {time(t.sentAt)} · 送达 {time(t.receivedAt)} · 结束 {time(t.finishedAt)}</div>
+            <div className={s.code}>动作 {t.id}</div>
+          </div>
+        </div>)}
+      </div>)}
+    </>}
+  </div>
+}
+
+export function Calls({ client, instanceId, accepted }: { client: Client; instanceId: string; accepted?: SceneInvocation }) {
+  const [before, jump] = useState(0)
+  const [id, select] = useState(accepted?.id ?? '')
+  const page = useQuery(client,'sceneHistory',{ instanceId, before })
+  const options = page.data?.items.map(v => option(v.id, (v.calls[0] ? version(v.calls[0].operation) : '') + ' · ' + time(v.acceptedAt) + ' · ' + label(v.state))) ?? []
+  const selected = id || options[0]?.value
+  return <Panel title="调用追踪" extra={<Button size="small" onClick={page.reload}>刷新记录</Button>}>
+    <div className={s.stack}>
+      {page.error ? <Alert type="error" title={page.error} /> : !page.data ? <LoadState state="loading" /> :
+        !selected ? <LoadState state="empty" /> : <>
+          <Select aria-label="选择调用记录" value={selected} options={options} onChange={select} />
+          <Pager before={before} next={page.data.next} jump={v => { jump(v); select('') }} />
+          <Trace key={selected} client={client} id={selected} />
+        </>}
+    </div>
+  </Panel>
+}

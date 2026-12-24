@@ -1,0 +1,85 @@
+import { useState } from 'react'
+import { Alert, Modal } from 'antd'
+import type { SceneBinding, SceneChange, SceneImpact, SceneOperation } from '../../api/generated'
+import { useDraft } from '../../patterns/useDraft'
+import { useAction } from '../../patterns/useAction'
+import Sensitive from '../../patterns/Sensitive'
+import { Bindings, Template } from './Bindings'
+import Operation from './Operation'
+import { keyOf, schema, sources, titles, version, type Data } from './common'
+import s from '../../patterns/Fields.module.css'
+
+export function Description({ item: o }: { item: SceneOperation }) {
+  return <div className={s.note}>
+    <strong>{o.name} · {version(o.ref)}</strong>
+    <div>{sources[o.source]} · 绑定修订 {o.bindingRevision} · {o.kind === 'action' ? '单台动作' : '流程 v' + o.graphVersion} · 入口 {o.entry}</div>
+    {o.graphId && <div className={s.code}>流程 {o.graphId}</div>}
+    {o.callerProject && <div className={s.code}>允许的上游项目 {o.callerProject}</div>}
+    {o.trigger && <div>触发条件 · {o.trigger.role} / {o.trigger.field} / {o.trigger.kind}</div>}
+    <div>{o.timeoutSeconds} 秒 · 最多并发 {o.concurrency} · 累计展开 {o.maxExpanded}</div>
+    {o.inputs?.map(f => <div key={f.key}>输入 · {schema(f)}</div>)}
+    {o.outputs?.map(f => <div key={f.key}>输出 · {schema(f)}</div>)}
+    {[...o.effects ?? [], ...o.children ?? []].map((v,i) => <div key={i}>
+      {v.end && v.end + ' → '}{'role' in v ? v.role + ' / ' + v.action : v.operation.instanceId + ' / ' + version(v.operation)}
+      {v.inputs?.map(a => <div key={a.key}>{a.key} ← {a.from || a.literalJson}</div>)}
+    </div>)}
+  </div>
+}
+
+function Summary({ change }: { change: SceneChange }) {
+  const { template: t, instance: v, operation: o } = change
+  if (t) return <div className={s.note}>
+    <strong>{t.name} · 模板 v{t.version}</strong>
+    {t.roles?.map(r => <div key={r.key}>{r.key} × {r.count} · {r.typeId} v{r.capability} · {r.fields.join('、')}</div>)}
+    {t.inputs?.map(f => <div key={f.key}>输入 · {schema(f)}</div>)}
+    {t.outputs?.map(f => <div key={f.key}>输出 · {schema(f)}</div>)}
+  </div>
+  if (v) return <div className={s.note}>{v.name} · 模板 {v.templateId} v{v.templateVersion} · 绑定修订 {v.revision}{v.disabled ? ' · 停用' : ''}</div>
+  if (o) return <Description item={o} />
+  return null
+}
+
+export default function Editor({ data, initial, saved, close }: {
+  data: Data; initial: SceneChange; saved: (next: SceneChange) => void; close: () => void
+}) {
+  const [draft, update] = useState(initial)
+  const [impact, show] = useState<SceneImpact>()
+  const { busy, run, error, clear } = useAction()
+  const { client, detail } = data
+  const params = { ...data, draft, update }
+  const stop = ['disable', 'retire'].includes(draft.action)
+  useDraft(draft !== initial || !!impact)
+  function binding(b: SceneBinding) {
+    const name = detail.references.find(link => link.id === b.reference)?.resource.name
+    return b.role + ' · ' + (name ?? b.target) + ' · 修订 ' + b.targetRevision + ' · ' + b.entry
+  }
+  function cancel() {
+    if (!busy && (draft === initial || window.confirm('放弃未保存的修改？'))) close()
+  }
+  return <>
+    {!impact && <Modal title={titles[draft.action]} open width={820} onCancel={cancel} mask={{ closable: false }}
+      okText="预览变更" cancelText="取消" confirmLoading={busy}
+      onOk={() => void run(async () => show(await client.call('scenePreview', draft)))}>
+      <div className={s.stack}>
+        {stop ? <Alert type="warning" title={draft.ref ? '停用 ' + version(draft.ref) : '停用实例 ' + draft.instance?.name} /> :
+          draft.template ? <Template {...params} /> : draft.instance ? <Bindings {...params} /> : <Operation {...params} />}
+        {error && <Alert type="error" title={error} />}
+      </div>
+    </Modal>}
+    {impact && <Sensitive client={client} title={titles[draft.action] ?? '复核变更'}
+      danger={stop ? '停用后停止新的调用和未下发的动作，已发出的命令仍需核实。' :
+        draft.action === 'bind' ? '旧绑定的操作将失效。请复核设备及需要重新发布的操作。' : '请核对本次发布的范围和版本。'}
+      verify={proof => client.call('sceneReview',{ change: draft, proof })}
+      submit={async token => saved(await client.call('sceneApply',{ change: draft, token }))}
+      close={() => { show(undefined); clear() }}>
+      {impact.previous && <><strong>变更前</strong><Summary change={impact.previous} /></>}
+      <strong>变更后</strong>
+      {impact.next.ref ? <div>停用 {version(impact.next.ref)}</div> : <Summary change={impact.next} />}
+      {impact.removed.map(b => <div key={b.reference}>移除 · {binding(b)}</div>)}
+      {impact.added.map(b => <div key={b.reference}>新增 · {binding(b)}</div>)}
+      {!!impact.affected.length && <div className={s.note}><strong>受影响操作</strong>
+        {impact.affected.map(r => <div key={keyOf(r)}>{version(r)}</div>)}
+      </div>}
+    </Sensitive>}
+  </>
+}
