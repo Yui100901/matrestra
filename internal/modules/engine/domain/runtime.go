@@ -18,7 +18,8 @@ var ErrInput = errors.New("invalid graph input")
 // Execution stores just the mutable state. The execution plan is read from
 // the immutable version, never from the draft or a caller's projection.
 type Execution struct {
-	Steps []api.RunStep
+	Invocation string `json:"invocation,omitempty"`
+	Steps      []api.RunStep
 }
 type Dispatch struct {
 	Node      api.GraphNode

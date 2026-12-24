@@ -91,6 +91,10 @@ func (s *Service) Start(ctx context.Context, in api.StartGraph) (api.GraphRun, e
 // Source, parent and cause come from the receiving channel, never a
 // field on a manual request. Every new start uses the active publication.
 func (s *Service) start(ctx context.Context, tx *sql.Tx, a access.Subject, in api.StartGraph, source, parent, cause string) (api.GraphRun, error) {
+	return s.launch(ctx, tx, a, in, source, parent, cause, "")
+}
+
+func (s *Service) launch(ctx context.Context, tx *sql.Tx, a access.Subject, in api.StartGraph, source, parent, cause, invocation string) (api.GraphRun, error) {
 	var empty api.GraphRun
 	if !runKey.MatchString(in.Key) || in.Version < 1 {
 		return empty, access.ErrInvalid
@@ -111,7 +115,7 @@ func (s *Service) start(ctx context.Context, tx *sql.Tx, a access.Subject, in ap
 	if err := tx.QueryRowContext(ctx, "SELECT latest FROM engine_graphs WHERE space_id=? AND id=?", a.Space, in.ID).Scan(&latest); err != nil {
 		return empty, err
 	}
-	if in.Version != latest {
+	if invocation == "" && in.Version != latest {
 		return empty, access.ErrConflict
 	}
 	inputs, err := domain.Entry(p.Plan, in.Entry, source, in.Inputs)
@@ -126,7 +130,7 @@ func (s *Service) start(ctx context.Context, tx *sql.Tx, a access.Subject, in ap
 		if err != nil {
 			return empty, err
 		}
-		if x.GraphID != in.ID || x.Version != in.Version || x.Entry != in.Entry || x.InputDigest != digest || x.Parent != parent {
+		if x.GraphID != in.ID || x.Version != in.Version || x.Entry != in.Entry || x.InputDigest != digest || x.Parent != parent || x.State.Invocation != invocation || (invocation != "" && x.Cause != cause) {
 			return empty, access.ErrConflict
 		}
 		return x.GraphRun, nil
@@ -141,6 +145,7 @@ func (s *Service) start(ctx context.Context, tx *sql.Tx, a access.Subject, in ap
 	x := execution{ActorRecord: a, State: domain.Begin(p.Plan, in.Entry, inputs), GraphRun: api.GraphRun{
 		ID: rand.Text(), GraphID: in.ID, Version: in.Version, Entry: in.Entry, Source: source, Parent: parent, Cause: cause, Actor: a.Member, InputDigest: digest, Status: "running", StartedAt: now.UnixMilli(),
 	}}
+	x.State.Invocation = invocation
 	actor, err := json.Marshal(a)
 	if err != nil {
 		return empty, err
@@ -203,8 +208,11 @@ func (s *Service) persist(ctx context.Context, tx *sql.Tx, x *execution) error {
 	}
 	outcome := "failed"
 	if x.Status == "success" {
-		if err := s.downstream(ctx, tx, x); err != nil {
-			return err
+		// Pinned computations cannot fan out through unrelated upstream rules.
+		if x.State.Invocation == "" {
+			if err := s.downstream(ctx, tx, x); err != nil {
+				return err
+			}
 		}
 		outcome = "ok"
 	} else if x.Status == "review" {
