@@ -15,10 +15,14 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
-func mountAI(_ context.Context, r chi.Router, rt access.Runtime, _ startup) error {
+func mountAI(ctx context.Context, r chi.Router, rt access.Runtime, init startup) error {
+	keyring, err := vaultService(ctx, rt, init.master)
+	if err != nil {
+		return err
+	}
 	driver := agent.New(os.Getenv("MATRESTRA_AGENT_NODE"), os.Getenv("MATRESTRA_AGENT_PATH"))
 	// Invalid optional model configuration must not prevent host startup.
 	models, _ := model.New(os.Getenv("MATRESTRA_AI_MODELS"), nil)
-	aihttp.Mount(r, &assistant.Service{Runtime: rt, Driver: driver, Models: models})
+	aihttp.Mount(r, &assistant.Service{Runtime: rt, Driver: driver, Models: models, Vault: keyring})
 	return nil
 }

@@ -61,3 +61,35 @@ func (s *Service) WithConsumer(ctx context.Context, a access.Subject, credential
 	}
 	return do(secret)
 }
+
+// ModelReference resolves the current person's single active binding. Reject
+// ambiguity instead of selecting a credential by insertion order.
+func (s *Service) ModelReference(ctx context.Context, tx *sql.Tx, a access.Subject, target string) (api.VaultReference, error) {
+	if err := s.BackgroundSpace(ctx, tx, a, use); err != nil {
+		return api.VaultReference{}, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT r.id,r.credential_id,r.version FROM vault_references r
+ JOIN vault_credentials c ON c.space_id=r.space_id AND c.id=r.credential_id AND c.version=r.version
+ WHERE r.space_id=? AND r.member_id=? AND r.member_revision=? AND r.revoked_at IS NULL
+ AND r.kind='connection' AND r.target=? AND c.purpose='model' AND c.state='active' LIMIT 2`, a.Space, a.Member, a.MemberRevision, target)
+	if err != nil {
+		return api.VaultReference{}, err
+	}
+	defer rows.Close()
+	ref := api.VaultReference{VaultUse: api.VaultUse{Target: target, Kind: "connection", Purpose: "model"}, MemberID: a.Member, State: "active"}
+	for rows.Next() {
+		if ref.ReferenceID != "" {
+			return api.VaultReference{}, access.ErrDenied
+		}
+		if err = rows.Scan(&ref.ReferenceID, &ref.CredentialID, &ref.Version); err != nil {
+			return api.VaultReference{}, err
+		}
+	}
+	if err = rows.Err(); err != nil {
+		return api.VaultReference{}, err
+	}
+	if ref.ReferenceID == "" {
+		return api.VaultReference{}, access.ErrDenied
+	}
+	return ref, nil
+}
