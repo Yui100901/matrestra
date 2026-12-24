@@ -58,7 +58,7 @@ func (r *Registry) Compile(d api.GraphDraft) (api.GraphPlan, []api.GraphIssue) {
 			if !validPorts(n.Parameters) {
 				c.issue(n.ID, "parameters", "参数名、类型、默认值或覆盖来源无效")
 			}
-		} else if n.Sources != nil || len(n.Parameters) > 0 {
+		} else if len(n.Sources) != 0 || len(n.Parameters) > 0 {
 			c.issue(n.ID, "parameters", "仅开始节点可声明来源和入口参数")
 		}
 		if n.Type == "engine.end" {
