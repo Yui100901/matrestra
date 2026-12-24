@@ -1,4 +1,4 @@
-//go:build iot || sensors || complete
+//go:build iot || rooms || sensors || complete
 
 package host
 

@@ -1,4 +1,4 @@
-//go:build ai || delivery || engine || complete
+//go:build rooms || flows || ai || delivery || engine || complete
 
 package host
 

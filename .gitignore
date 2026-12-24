@@ -10,6 +10,8 @@ coverage.*
 __pycache__/
 node_modules/
 web/dist/
+web/dist-rooms/
+web/dist-flows/
 web/dist-iot/
 web/dist-mqtt/
 web/dist-wss/

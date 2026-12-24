@@ -123,6 +123,26 @@
     }
   },
   {
+    "id": "projects",
+    "migrations": [
+      "001_projects.sql"
+    ],
+    "page": {
+      "title": "项目工作台",
+      "path": "/console/projects"
+    }
+  },
+  {
+    "id": "scenes",
+    "migrations": [
+      "001_scenes.sql"
+    ],
+    "page": {
+      "title": "场景与操作",
+      "path": "/console/scenes"
+    }
+  },
+  {
     "id": "wss",
     "migrations": [],
     "page": {

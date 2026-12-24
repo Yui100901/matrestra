@@ -250,6 +250,16 @@
     }
   },
   {
+    "id": "scenes",
+    "migrations": [
+      "001_scenes.sql"
+    ],
+    "page": {
+      "title": "场景与操作",
+      "path": "/console/scenes"
+    }
+  },
+  {
     "id": "wss",
     "migrations": [],
     "page": {

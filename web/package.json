@@ -11,6 +11,8 @@
     "check": "tsc --noEmit",
     "build": "npm run check && vite build",
     "build:inventory": "vite build --mode directory && vite build --mode inventory",
+    "build:rooms": "vite build --mode rooms",
+    "build:flows": "vite build --mode flows",
     "build:iot": "vite build --mode iot",
     "build:mqtt": "vite build --mode mqtt",
     "build:wss": "vite build --mode wss",

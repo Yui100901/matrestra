@@ -1,4 +1,4 @@
-//go:build (iot || complete) && capacity
+//go:build (iot || rooms || complete) && capacity
 
 package host
 
