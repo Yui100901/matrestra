@@ -67,11 +67,11 @@ export default function Models({ client, account }: Context) {
         })}
         {draft ? <div className={s.actions}>
           <label className={s.field}>整轮预算（毫秒）
-            <InputNumber min={500} max={55000} step={500} precision={0} value={draft.budgetMs}
+            <InputNumber min={500} max={25000} step={500} precision={0} value={draft.budgetMs}
               onChange={v => edit({ ...draft, budgetMs: v ?? 0 })} />
           </label>
           <Button onClick={() => edit(undefined)}>取消</Button>
-          <Button type="primary" disabled={draft.budgetMs < 500 || draft.budgetMs > 55000}
+          <Button type="primary" disabled={draft.budgetMs < 500 || draft.budgetMs > 25000}
             onClick={() => confirm(draft)}>复核模型顺序</Button>
         </div> : <div className={s.muted}>整轮预算 {order.budgetMs} 毫秒 · 修订 {order.revision}</div>}
       </>}
