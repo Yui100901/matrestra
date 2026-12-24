@@ -1,0 +1,63 @@
+package api
+
+// Window is pinned to one node revision and a numeric property.
+type Window struct {
+	NodeID       string  `json:"nodeId"`
+	NodeRevision int64   `json:"nodeRevision"`
+	Key          string  `json:"key"`
+	Revision     int64   `json:"revision"`
+	Above        float64 `json:"above"`
+	Below        float64 `json:"below"`
+	Seconds      int64   `json:"seconds"`
+	Enabled      bool    `json:"enabled"`
+}
+
+type WindowStatus struct {
+	Policy Window `json:"policy"`
+	State  string `json:"state"`
+	Since  int64  `json:"since"`
+	NextAt int64  `json:"nextAt"`
+	Active bool   `json:"active"`
+	Cycle  string `json:"cycle"`
+}
+
+type DeviceEvent struct {
+	ID             string `json:"id"`
+	Cursor         int64  `json:"cursor"`
+	NodeID         string `json:"nodeId"`
+	NodeRevision   int64  `json:"nodeRevision"`
+	Capability     int64  `json:"capability"`
+	Field          string `json:"field"`
+	Kind           string `json:"kind"`
+	At             int64  `json:"at"`
+	SampledAt      int64  `json:"sampledAt"`
+	FreshUntil     int64  `json:"freshUntil"`
+	RecordID       string `json:"recordId"`
+	ValueJSON      string `json:"valueJson"`
+	Cycle          string `json:"cycle"`
+	PolicyRevision int64  `json:"policyRevision"`
+}
+
+type Follow struct {
+	NodeID       string `json:"nodeId"`
+	NodeRevision int64  `json:"nodeRevision"`
+	Field        string `json:"field"`
+	Revision     int64  `json:"revision"`
+	Enabled      bool   `json:"enabled"`
+}
+
+type EventBoard struct {
+	Windows []WindowStatus `json:"windows"`
+	Follows []Follow       `json:"follows"`
+	Fields  []string       `json:"fields"`
+}
+type FeedQuery struct {
+	NodeID string `json:"nodeId"`
+	Field  string `json:"field"`
+	Before int64  `json:"before"`
+	Mine   bool   `json:"mine"`
+}
+type EventPage struct {
+	Items []DeviceEvent `json:"items"`
+	Next  int64         `json:"next"`
+}
