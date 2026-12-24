@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 node tools/device-vectors.mjs
+bash tools/check-agent.sh
 cd web
 npm ci --no-audit --no-fund
 npm run build
