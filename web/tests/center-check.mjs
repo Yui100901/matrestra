@@ -1,21 +1,12 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
-import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { api, button, field, noOverflow, text, verify } from './live.mjs'
 import { licenseCommand } from './commerce.mjs'
-import { withZoom } from './runtime.mjs'
+import { recordBuild, withZoom } from './runtime.mjs'
 
-// Record the programs actually exercised. The web digest covers the entry
-// document and all emitted assets, with stable names relative to dist.
 export function buildRecord({ tag, runtime }) {
-  const sum = path => createHash('sha256').update(readFileSync(path)).digest('hex')
-  const base = 'dist-' + tag
-  const paths = ['index.html', ...readdirSync(join(base, 'assets')).map(name => 'assets/' + name)]
-  const files = paths.sort().map(path => sum(join(base, path)) + '  ' + path + '\n').join('')
-  const web = createHash('sha256').update(files).digest('hex')
-  console.log(tag, 'sha256', sum(runtime.bin), sum(join(runtime.root, 'license-client')), web)
+  recordBuild(tag, runtime, join(runtime.root, 'license-client'))
 }
 
 export const licenseLink = (url, productId, id) => url + '/console/licenses?product=' + productId + '&license=' + id

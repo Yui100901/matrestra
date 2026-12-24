@@ -11,11 +11,16 @@
 | license | `-tags license` | inventory 加 identity、https、products 和 licenses |
 | projects | `-tags projects` | 基础包、目录与项目 |
 | engine | `-tags engine` | 基础包和纯计算执行图，无项目、设备或主机依赖 |
-| complete | `-tags complete` | license 加 vault、engine、projects |
+| ssh | `-tags ssh` | inventory 加 vault、ssh |
+| services | `-tags services` | directory 加服务目录与地址探测 |
+| logs | `-tags logs` | services 加共享日志，不含 SSH 采集器 |
+| ops | `-tags ops` | ssh 与 logs 的全部模块，加分批运维 |
+| delivery | `-tags delivery` | ssh 加 projects、engine、delivery |
+| complete | `-tags complete` | 包含 license、ops 和 delivery 的全部模块 |
 | notes | `-tags lab_notes` | 基础包和 notes |
 | full | `-tags lab_full` | 基础包、notes 和依赖它的 reports |
 
-P1 的 notes 和 full 用于合成样例。P3 的全量包使用 complete，包含截至授权中心阶段已交付的业务模块。后续模块在各自阶段加入，最终组合在 #47 独立复验。编译时只选一个标记。换包重启才能增加未编译模块，首次安装只为已编入的模块迁移。停用不卸载，不删除业务数据，不接受借换小包清表。
+P1 的 notes 和 full 用于合成样例。complete 随交付阶段扩展，表中为 P4 组合，最终组合在 #47 独立复验。编译时只选一个标记。换包重启才能增加未编译模块，首次安装只为已编入的模块迁移。停用不卸载，不删除业务数据，不接受借换小包清表。
 
 在 Linux 上运行 `python3 -B tools/packages.py`，检查上表各实际二进制的 SHA-256、Go 依赖、页面描述字节、命令行清单、全新 SQLite 表和迁移台账。每个程序在独立临时目录启动，子进程使用空 PATH。基础包检查样例路由缺失，两个合成样包各自只启用 notes，创建管理员与普通成员，改密后复制角色并分配不同目标。对比可见对象、部署范围、实际作业效果和停用后的拒绝。样例只写本地测试库，结束后关闭服务并回收目录。
 
@@ -30,7 +35,23 @@ CGO_ENABLED=0 go build -trimpath -tags license -o out/matrestra-license ./cmd/ma
 out/matrestra-license modules
 ```
 
-把主程序和对应的 `web/dist-license` 或 `web/dist-complete` 分开部署。按[首次启动](host.md)创建实例密钥和初始化码，按[设备接入](device-v1.md)配置独立 HTTPS 监听。依次启用 catalog、nodes、identity、https、products、licenses。两种安装只开启相同的八个模块，含基础平台和 IAM。complete 中的 vault 保持停用。license 的主程序、迁移和前端均不含 vault 或实验样包，授权中心运行时不连接旧系统。
+把主程序和对应的 `web/dist-license` 或 `web/dist-complete` 分开部署。按[首次启动](host.md)创建实例密钥和初始化码，按[设备接入](device-v1.md)配置独立 HTTPS 监听。依次启用 catalog、nodes、identity、https、products、licenses。两种安装只开启相同的八个模块，含基础平台和 IAM。complete 中的其他模块均保持停用。license 的主程序、迁移和前端均不含 vault 或实验样包，授权中心运行时不连接旧系统。
+
+## 项目构建与文件发布
+
+从仓库根目录构建 `delivery`。也可将下列组合名和输出名中的 `delivery` 一并替换为 `complete`。构建完成后，运行环境无需 Node.js。
+
+```sh
+mkdir -p out
+CGO_ENABLED=0 go build -trimpath -tags delivery -o out/matrestra-delivery ./cmd/matrestra
+(cd web && npm ci && npm run check && npm run build:delivery)
+out/matrestra-delivery modules
+```
+
+1. 按[首次启动](host.md)准备实例密钥、数据目录和引导码。用刚构建的主程序启动，增加 `--web-dir web/dist-delivery`。新实例先启用 catalog、nodes、vault、ssh、projects、engine，再启用 delivery。使用 complete 验证同一子集时保持其他可选模块停用。
+2. 为主服务准备 Git，需要大文件时加 Git LFS。用 `MATRESTRA_GIT_SOURCES` 指定[可信来源](repositories.md)。管理员在进程环境中按空间、指纹和非 root 用户分别声明 `MATRESTRA_BUILD_HOSTS` 与 `MATRESTRA_DEPLOY_HOSTS`。配置变更后重启并复核绑定，连接秘密只通过[凭据模块](vault.md)管理。
+3. [核实主机指纹](ssh.md)，在[项目](projects.md)内建立环境和主机引用。先用[手动构建](builds.md)和[测试部署](deployment.md)核实原件、实际路径和回执，再显式启用[仓库触发](gitea.md)。受保护目标走[独立审批](production-releases.md)。隔离复跑见[逐作业清单](jenkins-migration.md)。
+4. 独立监控与运维场景按需选择 [services](services.md)、[logs](logs.md) 或 [ops](operations.md)。文件交付不依赖商业许可、设备协议、容器或 AI 模块。
 
 ## 在线生命周期
 
