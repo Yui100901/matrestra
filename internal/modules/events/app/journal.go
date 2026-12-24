@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"strings"
 
@@ -22,14 +21,16 @@ func (s *Service) Tail(ctx context.Context, tx *sql.Tx, space string, topics []c
 	if err := s.Bus.Require(ctx, tx, "events"); err != nil {
 		return 0, err
 	}
-	raw, err := json.Marshal(topics)
-	if err != nil {
-		return 0, err
+	var tail int64
+	for _, topic := range topics {
+		var pos int64
+		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(max(seq),0) FROM event_feed
+ WHERE space_id=? AND node_id=? AND field=?`, space, topic.NodeID, topic.Field).Scan(&pos); err != nil {
+			return 0, err
+		}
+		tail = max(tail, pos)
 	}
-	var seq int64
-	err = tx.QueryRowContext(ctx, `SELECT COALESCE(max((SELECT max(seq) FROM event_feed
- WHERE space_id=? AND node_id=json_extract(t.value,'$.node') AND field=json_extract(t.value,'$.field'))),0) FROM json_each(?) AS t`, space, string(raw)).Scan(&seq)
-	return seq, err
+	return tail, nil
 }
 
 func (s *Service) Next(ctx context.Context, tx *sql.Tx, space string, topics []contract.Topic, after int64) (*api.DeviceEvent, error) {
@@ -39,13 +40,23 @@ func (s *Service) Next(ctx context.Context, tx *sql.Tx, space string, topics []c
 	if err := s.Bus.Require(ctx, tx, "events"); err != nil {
 		return nil, err
 	}
-	raw, err := json.Marshal(topics)
-	if err != nil {
-		return nil, err
+	// Merge the next position from each authorized index range. Keep the
+	// lookups and the final payload read on one snapshot.
+	var next int64
+	for _, topic := range topics {
+		var pos int64
+		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(min(seq),0) FROM event_feed
+ WHERE space_id=? AND node_id=? AND field=? AND seq>?`, space, topic.NodeID, topic.Field, after).Scan(&pos); err != nil {
+			return nil, err
+		}
+		if pos > after && (next == 0 || pos < next) {
+			next = pos
+		}
 	}
-	e, err := scanEvent(tx.QueryRowContext(ctx, `SELECT seq,body FROM event_feed WHERE space_id=? AND seq=(
- SELECT min((SELECT min(seq) FROM event_feed WHERE space_id=? AND node_id=json_extract(t.value,'$.node')
- AND field=json_extract(t.value,'$.field') AND seq>?)) FROM json_each(?) AS t)`, space, space, after, string(raw)))
+	if next == 0 {
+		return nil, nil
+	}
+	e, err := scanEvent(tx.QueryRowContext(ctx, "SELECT seq,body FROM event_feed WHERE space_id=? AND seq=?", space, next))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
