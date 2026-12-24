@@ -107,6 +107,7 @@ func (p *pilotTeam) push(t *testing.T, j *pilotJob, version string) api.Artifact
 	if v.Commit != commit || v.LockID == "" || v.RunID == "" {
 		t.Fatal("missing source receipt")
 	}
+	j.lastCommit = commit
 	t.Log("webhook", j.name, version, id, c.reply.Tracking, v.LockID, v.RunID, v.Commit, "accepted 202 duplicate 200")
 	a, _ := p.collect(t, j, v.RunID, version)
 	if a.Repository != v.LockID {

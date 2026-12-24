@@ -15,8 +15,19 @@ import (
 
 func (b *buildLab) runRelease(t *testing.T, reviewer context.Context, in api.ReleaseInput, want string) api.ReleaseDetail {
 	t.Helper()
-	approved := b.approvedRelease(t, reviewer, in)
+	draft := b.previewRelease(t, in)
+	requested := b.transitionRelease(t, b.actor, draft, "request")
+	self := api.ReleaseCommand{ReleaseRef: requested.ReleaseRef, Action: "approve", Comment: "尝试自批"}
+	if _, err := b.svc.ReviewRelease(b.actor, api.ReleaseReview{Change: self, Proof: operatorProof()}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("applicant could approve", err)
+	}
+	approved := b.transitionRelease(t, reviewer, requested, "approve")
+	execute := api.ReleaseCommand{ReleaseRef: approved.ReleaseRef, Action: "execute"}
+	if _, err := b.svc.ReviewRelease(reviewer, api.ReleaseReview{Change: execute, Proof: operatorProof()}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("approver could execute", err)
+	}
 	start := b.transitionRelease(t, b.actor, approved, "execute")
+	t.Log("denied self-approval and substitute execution", start.ID)
 	if start.JobID == "" || start.Executor != start.Applicant || start.Executor == start.Approver {
 		t.Fatal("unverified release", start.State)
 	}

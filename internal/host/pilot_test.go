@@ -18,6 +18,7 @@ import (
 
 type pilotJob struct {
 	name, alias, script string
+	lastCommit          string
 	params              []api.GraphValue
 	parent              api.GraphRef
 	upstream            api.GraphRule
@@ -211,7 +212,11 @@ func (p *pilotTeam) compare(t *testing.T, j *pilotJob, r jenkinsReceipt) {
 func (p *pilotTeam) checkpoint(t *testing.T, jobs []*pilotJob, action, evidence string) {
 	t.Helper()
 	for _, j := range jobs {
-		j.migration = p.migrate(t, p.qa, jobCheck(j.migration, action, j.migration.Comparison.Commit, evidence))
+		version := j.migration.Comparison.Commit
+		if action == "restore_old" {
+			version = j.lastCommit
+		}
+		j.migration = p.migrate(t, p.qa, jobCheck(j.migration, action, version, evidence))
 		t.Log(j.name, "migration", j.migration.ID, "revision", j.migration.Revision, action, j.migration.State)
 	}
 }
@@ -262,7 +267,10 @@ func TestOptInP4Pilot(t *testing.T) {
 			if e.Revision != int64(expected) || e.Action != actions[expected-1] || e.Actor != p.testerID {
 				t.Fatal("wrong handover sequence", i)
 			}
-			t.Log("audit", j.migration.ID, e.Revision, e.At, e.Actor, e.Action, e.State)
+			if e.Action == "restore_old" && (j.lastCommit == "" || e.Version != j.lastCommit) {
+				t.Fatal("wrong version at withdrawal")
+			}
+			t.Log("audit", j.migration.ID, e.Revision, e.At, e.Actor, e.Action, e.State, e.Version)
 		}
 	}
 }
