@@ -47,39 +47,49 @@ func safeDraft(d api.GraphDraft) bool {
 func (s *Service) Save(ctx context.Context, in api.SaveGraph) (api.GraphSummary, error) {
 	var out api.GraphSummary
 	err := s.Run(ctx, "engine.save", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if !domain.Text(in.Name, 100) || strings.TrimSpace(in.Name) == "" || !safeDraft(in.Draft) {
-			return access.ErrInvalid
-		}
-		raw, err := json.Marshal(in.Draft)
-		if err != nil || len(raw) > 512*1024 {
-			return access.ErrInvalid
-		}
-		out = api.GraphSummary{Name: strings.TrimSpace(in.Name), ID: in.ID, Revision: in.Revision + 1}
-		if in.ID == "" {
-			if in.Revision != 0 {
-				return access.ErrInvalid
-			}
-			if err := s.Check(ctx, tx, "engine.create"); err != nil {
-				return err
-			}
-			out.ID = rand.Text()
-			_, err = tx.ExecContext(ctx, "INSERT INTO engine_graphs(space_id,id,name,revision,draft) VALUES(?,?,?,1,?)", a.Space, out.ID, out.Name, raw)
-		} else {
-			if err := s.Demand(ctx, tx, "engine.edit", contract.Scope(in.ID)); err != nil {
-				return err
-			}
-			err = tx.QueryRowContext(ctx, `UPDATE engine_graphs SET name=?,draft=?,revision=revision+1
-    WHERE space_id=? AND id=? AND revision=? RETURNING latest`, out.Name, raw, a.Space, in.ID, in.Revision).Scan(&out.Latest)
-			if err == sql.ErrNoRows {
-				return access.ErrConflict
-			}
-		}
-		if err != nil {
-			return err
-		}
-		return s.Audit(ctx, tx, a, "engine.save", out.ID+"."+strconv.FormatInt(out.Revision, 10))
+		return s.saveGraph(ctx, tx, a, in, "", &out)
 	})
 	return out, err
+}
+
+// saveGraph is the only graph draft writer. Host commands sharing a transaction
+// use the same validation, object demand and compare-and-swap as manual edits.
+func (s *Service) saveGraph(ctx context.Context, tx *sql.Tx, a access.Subject, in api.SaveGraph, cause string, out *api.GraphSummary) error {
+	if !domain.Text(in.Name, 100) || strings.TrimSpace(in.Name) == "" || !safeDraft(in.Draft) {
+		return access.ErrInvalid
+	}
+	raw, err := json.Marshal(in.Draft)
+	if err != nil || len(raw) > 512*1024 {
+		return access.ErrInvalid
+	}
+	*out = api.GraphSummary{Name: strings.TrimSpace(in.Name), ID: in.ID, Revision: in.Revision + 1}
+	if in.ID == "" {
+		if in.Revision != 0 {
+			return access.ErrInvalid
+		}
+		if err := s.Check(ctx, tx, "engine.create"); err != nil {
+			return err
+		}
+		out.ID = rand.Text()
+		_, err = tx.ExecContext(ctx, "INSERT INTO engine_graphs(space_id,id,name,revision,draft) VALUES(?,?,?,1,?)", a.Space, out.ID, out.Name, raw)
+	} else {
+		if err := s.Demand(ctx, tx, "engine.edit", contract.Scope(in.ID)); err != nil {
+			return err
+		}
+		err = tx.QueryRowContext(ctx, `UPDATE engine_graphs SET name=?,draft=?,revision=revision+1
+    WHERE space_id=? AND id=? AND revision=? RETURNING latest`, out.Name, raw, a.Space, in.ID, in.Revision).Scan(&out.Latest)
+		if err == sql.ErrNoRows {
+			return access.ErrConflict
+		}
+	}
+	if err != nil {
+		return err
+	}
+	trace := a.Trace(out.ID + "." + strconv.FormatInt(out.Revision, 10))
+	if cause != "" {
+		trace.Cause = cause
+	}
+	return s.Bus.Audit(ctx, tx, trace, "engine.save", "ok")
 }
 
 // DraftContext resolves the same read permissions and optimistic revision
