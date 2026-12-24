@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
-	"strings"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/platform/access"
@@ -18,34 +17,44 @@ func loadProfiles(ctx context.Context, tx *sql.Tx, space string, items []api.Res
 	if len(items) == 0 {
 		return out, nil
 	}
-	args := []any{space}
-	pos := map[string]int{}
+	positions := make(map[string]int, len(items))
 	for i, item := range items {
-		pos[item.ID] = i
-		args = append(args, item.ID)
+		positions[item.ID] = i
 		out[i] = api.CatalogProfile{ID: item.ID, Values: []api.CatalogValue{}, Editable: edit != nil && !item.Historical && !item.Retired && edit(item.Scope)}
 	}
-	// Query exactly the already-authorized page. Only the parameter count,
-	// bounded by the page limit, participates in SQL construction.
-	marks := strings.Repeat("?,", len(items)-1) + "?"
-	rows, err := tx.QueryContext(ctx, "SELECT id,revision,properties FROM catalog_profiles WHERE space_id=? AND id IN ("+marks+")", args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id, data string
-		var rev int64
-		if err := rows.Scan(&id, &rev, &data); err != nil {
+	// Fixed, indexed batches over this authorized page. Unused parameters
+	// are NULL, which cannot select another resource id.
+	for chunk := range slices.Chunk(items, 16) {
+		args := make([]any, 17)
+		args[0] = space
+		for i, item := range chunk {
+			args[i+1] = item.ID
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT id,revision,properties FROM catalog_profiles
+ WHERE space_id=? AND id IN (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, args...)
+		if err != nil {
 			return nil, err
 		}
-		i := pos[id]
-		out[i].Revision = rev
-		if err := json.Unmarshal([]byte(data), &out[i].Values); err != nil {
+		for rows.Next() {
+			var id, data string
+			var revision int64
+			if err := rows.Scan(&id, &revision, &data); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			item := &out[positions[id]]
+			item.Revision = revision
+			if err := json.Unmarshal([]byte(data), &item.Values); err != nil {
+				rows.Close()
+				return nil, err
+			}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
 			return nil, err
 		}
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 func (s *Service) profiles(ctx context.Context, tx *sql.Tx, space string, page *api.CatalogPage, export bool) error {

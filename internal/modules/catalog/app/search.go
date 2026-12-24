@@ -20,12 +20,16 @@ func walk(ctx context.Context, tx *sql.Tx, space string, visit func(api.Resource
 }
 
 func walkPage(ctx context.Context, tx *sql.Tx, space string, fields bool, visit func(api.Resource, string)) error {
-	extra := "''"
+	var rows *sql.Rows
+	var err error
 	if fields {
-		extra = "COALESCE((SELECT properties FROM catalog_profiles p WHERE p.space_id=e.space_id AND p.id=e.id),'')"
-	}
-	rows, err := tx.QueryContext(ctx, `SELECT id,name,kind,owner,project,environment,node,object_id,revision,retired,`+extra+`
+		rows, err = tx.QueryContext(ctx, `SELECT id,name,kind,owner,project,environment,node,object_id,revision,retired,
+ COALESCE((SELECT properties FROM catalog_profiles p WHERE p.space_id=e.space_id AND p.id=e.id),'')
  FROM catalog_entries e WHERE space_id=? ORDER BY name,id`, space)
+	} else {
+		rows, err = tx.QueryContext(ctx, `SELECT id,name,kind,owner,project,environment,node,object_id,revision,retired,''
+ FROM catalog_entries WHERE space_id=? ORDER BY name,id`, space)
+	}
 	if err != nil {
 		return err
 	}
