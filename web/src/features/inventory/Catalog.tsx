@@ -5,6 +5,7 @@ import type { CatalogPage, CatalogQuery } from '../../api/generated'
 import { reason } from '../../api/client'
 import { NodeLink, useNavigation } from '../../patterns/Navigation'
 import { useRead } from '../../patterns/useRead'
+import { useListPosition } from '../../patterns/visits'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { has, kinds, options } from './labels'
@@ -13,7 +14,7 @@ import s from '../../patterns/Fields.module.css'
 const initial: CatalogQuery = { keyword: '', kind: '', includeRetired: false, offset: 0, limit: 20 }
 
 export default function Catalog({ client, account }: Context) {
-  const { links } = useNavigation()
+  const { links, memory } = useNavigation()
   const destinations = links.filter(v => v.nodeTarget)
   const caps = useRead(client, 'capabilities', destinations.length > 0)
   const authorized = new Map<string, Set<string>>()
@@ -29,18 +30,24 @@ export default function Catalog({ client, account }: Context) {
     return eligible.length ? eligible.map(v => <NodeLink key={v.id} node={id} to={v.id}
       label={v.id === 'nodes' ? '节点详情' : '打开' + v.label} />) : <span className={s.muted}>仅可查看摘要</span>
   }
-  const [keyword, edit] = useState('')
-  const [q, search] = useState(initial)
-  const [suggest, toggle] = useState(false)
+  const prior = memory.filters
+  const [keyword, edit] = useState(prior?.keyword ?? '')
+  const [q, search] = useState({ ...initial, keyword, kind: prior?.kind ?? '',
+    offset: prior?.offset ?? 0, includeRetired: prior?.includeRetired ?? false })
+  const [suggest, toggle] = useState(prior?.suggest ?? false)
   const [page, show] = useState<CatalogPage>()
   const [error, fail] = useState('')
   const [saving, save] = useState(false)
+  useListPosition(memory, !!page, { keyword: q.keyword, kind: q.kind, includeRetired: q.includeRetired, offset: q.offset, suggest })
   useEffect(() => {
     let active = true
     show(undefined)
     fail('')
     void client.call(suggest ? 'catalogSuggest' : 'catalogSearch', q).then(v => {
-      if (active) show(v)
+      if (!active) return
+      if (!v.items.length && q.offset > 0 && q.offset >= v.total) {
+        search({ ...q, offset: Math.max(0, Math.ceil(v.total / q.limit) - 1) * q.limit })
+      } else show(v)
     }).catch(err => { if (active) fail(reason(err)) })
     return () => { active = false }
   }, [client, q, suggest])
@@ -76,13 +83,14 @@ export default function Catalog({ client, account }: Context) {
           <Checkbox checked={q.includeRetired} disabled={suggest} onChange={e => submit({ includeRetired: e.target.checked })}>包含已删除</Checkbox>
           <Checkbox checked={suggest} onChange={e => { toggle(e.target.checked); submit({ includeRetired: false }) }}>仅看引用建议</Checkbox>
           <Button type="primary" icon={<SearchOutlined aria-hidden="true" />} onClick={() => submit()}>搜索</Button>
+          <Button onClick={() => { edit(''); toggle(false); search(initial) }}>清除筛选</Button>
         </div>
       </div>
     </Panel>
     {error && <Alert type="error" title={error} showIcon />}
     {!page ? !error && <LoadState state="loading" /> : <Panel title={'匹配 ' + page.total + ' 项'}>
       {!page.items.length && <LoadState state="empty" />}
-      {page.items.map(item => <article className={s.row} key={item.id} aria-label={item.name}>
+      {page.items.map(item => <article className={s.row} key={item.id} data-list-row={item.id} aria-label={item.name}>
         <div className={s.grow}><strong>{item.name}</strong><div className={s.code}>{item.id}</div></div>
         <span>{kinds[item.kind] ?? item.kind} · {item.owner} · 修订 {item.revision}</span>
         <Status>{item.retired ? '已删除' : item.historical ? '历史摘要' : '在册'}</Status>

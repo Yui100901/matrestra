@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { generateKeyPairSync } from 'node:crypto'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, check, enable, field, member, noOverflow, text, verify } from './live.mjs'
+import { api, apply, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, text, verify } from './live.mjs'
 
 const browser = await launch()
 try {
@@ -29,6 +29,15 @@ try {
       await button(page, '接入详情').click()
     }
     assert.equal(await button(viewer, '签发注册码').count(), 0)
+    await viewer.goBack()
+    await field(viewer, '搜索设备').fill('温控')
+    await choose(viewer, '身份状态', '未登记')
+    await button(viewer, '接入详情').click()
+    await text(viewer, '会话代次').waitFor()
+    await button(viewer, '返回设备接入').click()
+    await button(viewer, '接入详情').waitFor()
+    assert.equal(await field(viewer, '搜索设备').inputValue(), '温控')
+    await viewer.getByTitle('未登记', { exact: true }).waitFor()
     const pub = generateKeyPairSync('ed25519').publicKey.export({ format: 'jwk' }).x
     const change = { nodeId: node.id, nodeRevision: 1, revision: 0, action: 'enroll', publicKey: pub, minutes: 10, manual: true }
     await api(viewer, url, 'devices/preview', change, 403)

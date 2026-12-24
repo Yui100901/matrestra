@@ -5,6 +5,7 @@ import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import { useRead } from '../../patterns/useRead'
 import { nodeHref, useNavigation } from '../../patterns/Navigation'
+import { useListPosition } from '../../patterns/visits'
 import { Details } from '../../patterns/Review'
 import Sensitive from '../../patterns/Sensitive'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
@@ -79,9 +80,10 @@ function Receipt({ result, space, close }: { result: DeviceResult; space: string
 export default function Devices({ client, account }: Context) {
   const list = useRead(client, 'deviceList')
   const caps = useRead(client, 'capabilities')
-  const [keyword, search] = useState('')
-  const [filter, select] = useState('')
-  const { node: detail, navigate } = useNavigation()
+  const { node: detail, navigate, memory } = useNavigation()
+  const [keyword, search] = useState(memory.filters?.keyword ?? '')
+  const [filter, select] = useState(memory.filters?.filter ?? '')
+  useListPosition(memory, !!list.data && !!caps.data, detail ? undefined : { keyword, filter })
   const [draft, edit] = useState<Draft>()
   const [plan, review] = useState<Plan>()
   const [receipt, reveal] = useState<DeviceResult>()
@@ -142,7 +144,7 @@ export default function Devices({ client, account }: Context) {
       </div>}
       {!visible ? !list.error && <LoadState state="loading" /> : !visible.length ?
         detail ? <Alert type="warning" title="原节点不可用或无接入权限" /> : <LoadState state="empty" /> :
-        visible.map(v => <div className={s.row} key={v.node.id}>
+        visible.map(v => <div className={s.row} data-list-row={v.node.id} key={v.node.id}>
           <div className={s.grow}><strong>{v.node.name}</strong><div className={s.code}>{v.node.id}</div></div>
           <Status>{v.expiresAt && v.expiresAt <= now ? '登记已过期' : states[v.state]}</Status>
           {v.channel && <Status>{v.channel.toUpperCase()}</Status>}

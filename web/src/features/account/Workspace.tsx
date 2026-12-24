@@ -7,6 +7,7 @@ import { features } from '@features'
 import type { Entry } from '../packages/core'
 import { Shell } from '../../patterns/Shell'
 import { NavigationContext, nodeHref } from '../../patterns/Navigation'
+import { useVisits } from '../../patterns/visits'
 import { LoadState } from '../../ui'
 import Security from './Security'
 import Home, { section } from './Home'
@@ -47,7 +48,8 @@ export default function Workspace(props: Context) {
     && (p.id !== 'effective' || account.permissions.includes('iam.members'))
     && (!account.mustChange || p.id === 'security')).map(p => ({ ...p, section: section(p.id) }))
   const [recent, remember] = useState<string[]>([])
-  const [route, setRoute] = useState(() => location.pathname + location.search)
+  const { entry, route, navigate, returnPath } = useVisits(mayLeave)
+  const previous = links.find(v => v.href === returnPath)
   const [path = '', query] = route.split('?')
   const [transition, setTransition] = useState(false)
   const [error, setError] = useState('')
@@ -65,28 +67,9 @@ export default function Workspace(props: Context) {
   const pageKey = page && (['roles', 'grants'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation)
   const destinations = links.map(p => p.nodeTarget ? { ...p, href: nodeHref(p.href, node) } : p)
 
-  function navigate(href: string) {
-    if (href === route || !mayLeave()) return
-    history.pushState(null, '', href)
-    setRoute(href)
-    window.scrollTo(0, 0)
-  }
-
   function selectNode(id: string) {
-    if (!page || id === node || !mayLeave()) return
-    const href = nodeHref(page.href, id)
-    history.replaceState(history.state, '', href)
-    setRoute(href)
+    if (page?.nodeTarget && node !== id) navigate(nodeHref(page.href, id), true)
   }
-
-  useEffect(() => {
-    const back = () => {
-      if (mayLeave()) setRoute(location.pathname + location.search)
-      else history.pushState(null, '', route)
-    }
-    window.addEventListener('popstate', back)
-    return () => window.removeEventListener('popstate', back)
-  }, [route])
   useEffect(() => {
     document.title = (direct?.label ?? page?.label ?? '无访问权限') + ' · Matrestra'
   }, [page, direct])
@@ -128,9 +111,12 @@ export default function Workspace(props: Context) {
       <span className={s.username}>{account.member.displayName}</span>
       <Button icon={<LogoutOutlined aria-hidden="true" />} onClick={() => void leave()}>退出</Button>
     </>} footer={account.space.slug}>
-    <NavigationContext.Provider value={{ links, recent, navigate, params, node, selectNode }}>
+    <NavigationContext.Provider value={{ links, recent, navigate, params, node, selectNode, memory: entry.memory }}>
+      {previous && page && !account.mustChange && <div className={s.back}>
+        <Button type="link" onClick={() => history.back()}>返回{previous.label}</Button>
+      </div>}
       <Suspense fallback={<LoadState state="loading" />}>
-        {page ? <page.Page key={pageKey + '/' + (params.get('member') ?? '')} {...props} /> : <LoadState state="forbidden" />}
+        {page ? <page.Page key={pageKey + '/' + entry.id} {...props} /> : <LoadState state="forbidden" />}
       </Suspense>
     </NavigationContext.Provider>
   </Shell>

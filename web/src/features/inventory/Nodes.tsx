@@ -5,6 +5,7 @@ import { useAction } from '../../patterns/useAction'
 import { useRead } from '../../patterns/useRead'
 import { nodeHref, useNavigation } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
+import { useListPosition } from '../../patterns/visits'
 import { useDraft } from '../../patterns/useDraft'
 import { Addresses, NodeProfile } from './NodeProfile'
 import { Review } from '../../patterns/Review'
@@ -41,8 +42,9 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
   const list = useRead(client, 'nodeList', canRead)
   const types = useRead(client, 'nodeTypes', has(account, 'nodes.types'))
   const access = useRead(client, 'capabilities', has(account, 'nodes.manage'))
-  const [keyword, search] = useState('')
-  const { node, navigate } = useNavigation()
+  const { node, navigate, memory } = useNavigation()
+  const [keyword, search] = useState(memory.filters?.keyword ?? '')
+  useListPosition(memory, !!list.data, node ? undefined : { keyword })
   const selected = node && list.data?.find(n => n.id === node)
   const profile = useQuery(client, 'nodeDetail', { id: node }, !!selected)
   const detail = profile.data
@@ -121,7 +123,7 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
       </div> : <Panel title="已登记节点" extra={<Button disabled={busy} onClick={() => { void list.reload(); void types.reload(); void access.reload() }}>刷新</Button>}>
         <Input aria-label="搜索节点" placeholder="名称或标识" allowClear value={keyword} onChange={e => search(e.target.value)} />
         {!matches ? !list.error && <LoadState state="loading" /> : !matches.length ? <LoadState state="empty" /> :
-          matches.map(n => <div key={n.id} className={s.row}>
+          matches.map(n => <div key={n.id} data-list-row={n.id} className={s.row}>
             <div className={s.grow}><strong>{n.name}</strong> · {kinds[n.kind]} · 修订 {n.revision}<div className={s.code}>{n.id}</div></div>
             <Button disabled={busy} onClick={() => navigate(nodeHref('/console/nodes', n.id))}>节点详情</Button>
           </div>)}

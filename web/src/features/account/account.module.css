@@ -1,4 +1,6 @@
 .spaceSelect { width: min(280px, 100%); }
+.back { margin-bottom: 10px; }
+.back button { padding-inline: 0; }
 .username { display: block; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .single { max-width: 520px; }
 .columns { display: grid; grid-template-columns: minmax(300px, 4fr) minmax(0, 5fr); gap: var(--gap); align-items: start; }
