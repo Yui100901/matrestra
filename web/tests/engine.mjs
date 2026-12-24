@@ -379,8 +379,15 @@ try {
         await settledDialog(page)
         await page.keyboard.press('Escape')
         await picker.waitFor({ state: 'hidden' })
+        await click(page, '查看或切换配置')
+        await text(picker, 'period · 环境 v1 · 5').waitFor()
         lookups.length = 0
+        // The account event invalidates the open sheet. Reopen the graph
+        // node after that update to test the separate server-side denial.
         await api(admin, url, 'iam/bindings/revoke', { id: grant.id, revision: grant.revision })
+        await picker.waitFor({ state: 'hidden' })
+        await page.getByText('选择节点查看属性', { exact: true }).first().waitFor()
+        await click(page, '节点 start')
         const [denied] = await Promise.all([page.waitForResponse('**/api/v1/projects/settings/history'),
           click(page, '查看或切换配置')])
         assert.equal(denied.status(), 403)
