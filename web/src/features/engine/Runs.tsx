@@ -18,6 +18,7 @@ export default function Runs({ context: { client }, base, close }: { context: Co
   const [data, rules] = useState<GraphRules>()
   const [history, list] = useState<GraphRun[]>([])
   const [detail, show] = useState<RunDetail>()
+  const [invalid, mismatch] = useState(false)
   const [entry, select] = useState('')
   const [inputs, change] = useState<GraphValue[]>([])
   const [key, reset] = useState(requestKey)
@@ -32,10 +33,19 @@ export default function Runs({ context: { client }, base, close }: { context: Co
     rules(config); list(runs)
   }
   useEffect(() => {
-    void run(async () => { publish(await client.call('graphVersion', graph)); await reload() })
+    void run(async () => {
+      const id = new URLSearchParams(location.search).get('run')
+      if (id) await progress(id)
+      publish(await client.call('graphVersion', graph))
+      await reload()
+    })
   }, [base.id, base.latest])
   async function progress(id: string) {
-    show(await client.call('graphProgress', { id }))
+    show(undefined)
+    const result = await client.call('graphProgress', { id })
+    if (result.run.graphId !== base.id) { mismatch(true); return }
+    mismatch(false)
+    show(result)
   }
   function start() {
     if (!current) return
@@ -46,6 +56,7 @@ export default function Runs({ context: { client }, base, close }: { context: Co
     })
   }
   const summary = <div className={s.stack}>
+    {invalid && <Alert type="warning" title="指定的运行不属于当前执行图。" />}
     {canRun && current && version?.available ? <>
       <label className={s.field}>手动入口<Select aria-label="手动入口" options={manual.map(n => ({ value: n.id, label: n.label || n.id }))}
         value={current.id} onChange={id => { select(id); change([]); reset(requestKey()) }} /></label>

@@ -305,6 +305,12 @@ func TestBatchFrozenRevisionWavesAndRevocation(t *testing.T) {
 	if r.Summary.State != "paused" || r.Summary.Reason != "threshold" || len(r.Items) != 2 {
 		t.Fatal(r.Summary)
 	}
+	if tasks, err := b.svc.Tasks(b.actor, api.TaskQuery{State: "pending"}); err != nil || len(tasks.Items) != 1 || tasks.Items[0].ID != r.Summary.ID || tasks.Items[0].Status != "paused" {
+		t.Fatal("pending tasks", tasks, err)
+	}
+	if now := b.get(t, r.Summary.ID); now.Summary != r.Summary {
+		t.Fatal("task list modified batch", now.Summary)
+	}
 	b.pull(t, r.Items[1], false)
 	r = b.change(t, r, "continue")
 	if r.Summary.CurrentWave != 2 || r.Items[1].State != "queued" {
@@ -432,6 +438,9 @@ func TestBatchPartialObjectAuthorityAndAudit(t *testing.T) {
 		t.Fatal("totals")
 	}
 	_, limited, _ := b.operator(t, "limited", "nodes.read", "batches.read")
+	if page, err := b.svc.Tasks(limited, api.TaskQuery{}); !errors.Is(err, access.ErrDenied) || len(page.Items) != 0 {
+		t.Fatal("limited task list", page, err)
+	}
 	if _, err := b.svc.Get(limited, api.BatchRef{ID: r.Summary.ID}); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("incomplete reader", err)
 	}

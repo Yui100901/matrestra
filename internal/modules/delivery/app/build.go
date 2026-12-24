@@ -179,7 +179,7 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 		if err != nil {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, "INSERT INTO delivery_builds(space_id,project_id,id,started_at,status,result) VALUES(?,?,?,?,?,?)", t.Actor.Space, r.ProjectID, r.ID, r.StartedAt, r.Status, raw); err != nil {
+		if _, err = tx.ExecContext(ctx, "INSERT INTO delivery_builds(space_id,project_id,id,started_at,status,result,updated_at) VALUES(?,?,?,?,?,?,?)", t.Actor.Space, r.ProjectID, r.ID, r.StartedAt, r.Status, raw, r.StartedAt); err != nil {
 			return err
 		}
 		return s.Audit(ctx, tx, t.Actor, "delivery.start", r.ID)
@@ -227,7 +227,7 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 		if err != nil {
 			return err
 		}
-		result, err := tx.ExecContext(ctx, "UPDATE delivery_builds SET status=?,result=? WHERE space_id=? AND id=? AND status='review'", r.Status, raw, t.Actor.Space, r.ID)
+		result, err := tx.ExecContext(ctx, "UPDATE delivery_builds SET status=?,result=?,updated_at=? WHERE space_id=? AND id=? AND status='review'", r.Status, raw, r.FinishedAt, t.Actor.Space, r.ID)
 		if err != nil {
 			return err
 		}

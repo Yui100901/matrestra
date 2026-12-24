@@ -14,5 +14,6 @@ func Mount(r chi.Router, s *app.Service) {
 	r.Post(api.Path("batchApply"), httpx.Post(s.Apply))
 	r.Post(api.Path("batchGet"), httpx.Post(s.Get))
 	r.Post(api.Path("batchList"), httpx.Post(s.List))
+	r.Post(api.Path("batchTasks"), httpx.Post(s.Tasks))
 	r.Post(api.Path("batchControl"), httpx.Post(s.Control))
 }

@@ -91,14 +91,14 @@ func (s *Service) load(ctx context.Context, tx *sql.Tx, space, id string) (run, 
 	return r, nil
 }
 
-func saveHeader(ctx context.Context, tx *sql.Tx, r *run, due int64) error {
+func saveHeader(ctx context.Context, tx *sql.Tx, r *run, due, now int64) error {
 	h := &r.Header
 	h.Summary.Counts = r.view().Summary.Counts
 	raw, err := json.Marshal(h)
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE batch_runs SET state=?,due_at=?,header=? WHERE space_id=? AND id=?`, h.Summary.State, due, raw, h.Actor.Space, h.Summary.ID)
+	_, err = tx.ExecContext(ctx, `UPDATE batch_runs SET updated_at=CASE WHEN header<>? THEN ? ELSE updated_at END,state=?,due_at=?,header=? WHERE space_id=? AND id=?`, raw, now, h.Summary.State, due, raw, h.Actor.Space, h.Summary.ID)
 	return err
 }
 
@@ -120,7 +120,7 @@ func (s *Service) insert(ctx context.Context, tx *sql.Tx, id string, r *run) err
 	if err != nil {
 		return err
 	}
-	if err = tx.QueryRowContext(ctx, `INSERT INTO batch_runs(id,space_id,group_id,state,due_at,header) VALUES(?,?,?,'running',?,?) RETURNING seq`, id, h.Actor.Space, h.Summary.GroupID, now, raw).Scan(&h.Summary.Cursor); err != nil {
+	if err = tx.QueryRowContext(ctx, `INSERT INTO batch_runs(id,space_id,group_id,state,due_at,header,updated_at) VALUES(?,?,?,'running',?,?,?) RETURNING seq`, id, h.Actor.Space, h.Summary.GroupID, now, raw, now).Scan(&h.Summary.Cursor); err != nil {
 		return err
 	}
 	if err := s.Bus.Audit(ctx, tx, h.trace(h.Summary.GroupID), "batches.accept", "ok"); err != nil {

@@ -232,6 +232,33 @@ try {
       await proof(page, user.password)
       await click(page, '关闭面板')
       await dialog(page).waitFor({ state: 'hidden' })
+      const steps = { name: '延时测试', draft: { nodes: [
+        { id: 'entry', type: 'engine.start', version: 1, sources: ['MANUAL'] },
+        { id: 'wait', type: 'engine.wait', version: 1, inputs: [{ name: 'seconds', value: '300' }] },
+        { id: 'end', type: 'engine.end', version: 1 },
+      ], edges: [{ from: 'entry', to: 'wait' }, { from: 'wait', to: 'end' }] } }
+      const saved = await api(page, url, 'engine/save', steps)
+      const revision = { id: saved.id, revision: saved.revision }
+      const delayedPreview = await api(page, url, 'engine/preview', { ...steps, ...revision })
+      await api(page, url, 'engine/publish', { ...revision, digest: delayedPreview.plan.digest })
+      const active = await api(page, url, 'engine/start', { id: saved.id, version: 1, entry: 'entry', key: 'from-workbench', inputs: [] })
+      await page.goto(url + '/console/home')
+      await text(page.locator('main'), '任务中心').click()
+      if (tag === 'complete') await text(page, '群组控制 · 缺少查看权限').waitFor()
+      await chooseOption(page, '任务状态', '进行中')
+      await text(page, active.id).waitFor()
+      assert.equal(await page.locator('main article').count(), 1)
+      await page.getByRole('link', { name: '查看原任务' }).click()
+      await text(page, '运行结果 · 执行中').waitFor()
+      assert.equal(new URL(page.url()).searchParams.get('run'), active.id)
+      assert.equal(new URL(page.url()).searchParams.get('graph'), saved.id)
+      await click(page, '关闭面板')
+      await click(page, '返回任务中心')
+      await text(page, active.id).waitFor()
+      await chooseOption(page, '任务状态', '完成')
+      await text(page, '任务记录 · 2').waitFor()
+      assert.equal(await text(page, active.id).count(), 0)
+      await page.goto(url + '/console/engine')
       if (tag === 'engine') {
         const event = addition()
         event.nodes[0].sources = ['RESOURCE_EVENT']

@@ -74,7 +74,8 @@
   {
     "id": "batches",
     "migrations": [
-      "001_batches.sql"
+      "001_batches.sql",
+      "002_tasks.sql"
     ],
     "page": {
       "title": "群组控制",

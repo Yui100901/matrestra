@@ -10,6 +10,7 @@ export type Filters = {
   offset?: number
   suggest?: boolean
   conditions?: { field: string; value: string }[]
+  cursors?: { before: number; id: string }[]
 }
 export type ListMemory = { filters?: Filters; y?: number; row?: string }
 type Visit = { id: string; path: string; from?: string; memory: ListMemory }

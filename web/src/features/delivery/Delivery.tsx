@@ -60,6 +60,7 @@ export default function Delivery(props: Context) {
             choose(projects.find(v => v.id === id))
             const url = new URL(location.href)
             url.searchParams.set('project', id)
+            url.searchParams.delete('build')
             history.replaceState(history.state, '', url)
           }} />
         {project && <span><Tag>项目修订 {project.revision}</Tag></span>}
@@ -76,7 +77,8 @@ export default function Delivery(props: Context) {
         history.replaceState(history.state, '', url)
       }} items={[
       { key: 'repos', label: '项目仓库', children: <Repositories client={client} project={project} /> },
-      { key: 'builds', label: '构建配置', children: <Builds client={client} project={project} /> },
+      { key: 'builds', label: '构建配置', children: <Builds client={client} project={project}
+        task={project.id === params.get('project') ? params.get('build') ?? '' : ''} /> },
       { key: 'wizard', label: '项目向导', children: <Wizard {...props} project={project} /> },
       ...(props.account.scoped.includes('delivery.artifacts') ? [{ key: 'artifacts', label: '产物台账', children: <Artifacts client={client} project={project} /> }] : []),
       ...(props.account.scoped.includes('delivery.artifacts') ? [{ key: 'deploy', label: '跨机部署', children: <Deployments client={client} project={project} /> }] : []),

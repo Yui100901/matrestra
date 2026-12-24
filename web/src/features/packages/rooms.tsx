@@ -1,4 +1,4 @@
-import { features as iot } from './iot'
+import { devices as iot } from './iot'
 import { engine } from './engine'
 import type { Entry } from './core'
 

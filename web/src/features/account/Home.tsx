@@ -8,6 +8,7 @@ import type { Context } from './Workspace'
 import s from './Home.module.css'
 
 const sections = [
+  ['工作台', ['tasks']],
   ['资源与接入', ['catalog', 'nodes', 'node-types', 'node-groups', 'devices', 'vault']],
   ['设备与控制', ['telemetry', 'actions', 'batches', 'scenes']],
   ['项目与运维', ['projects', 'engine', 'services', 'containers', 'delivery', 'ops', 'logs', 'ai']],
@@ -37,7 +38,7 @@ export default function Home(props: Context) {
   const { links, recent, navigate } = useNavigation()
   const visible = new Map(links.filter(v => v.id !== 'home').map(v => [v.id, v]))
   const picks = (ids: string[]) => ids.flatMap(id => visible.get(id) ?? [])
-  const shortcuts = picks([...new Set(['catalog', 'projects', 'telemetry', 'nodes', 'actions', 'batches',
+  const shortcuts = picks([...new Set(['tasks', 'catalog', 'projects', 'telemetry', 'nodes', 'actions', 'batches',
     'devices', 'scenes', 'members', 'audit', 'modules', 'grants',
     ...[...visible.keys()].filter(id => section(id) !== '个人'), 'capabilities', 'security'])]).slice(0, 6)
   const previous = picks(recent)
