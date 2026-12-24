@@ -18,6 +18,9 @@ type Endpoint struct {
 }
 
 var Endpoints = []Endpoint{
+	{"assistantStatus", "GET", "/api/v1/ai/status", AssistantStatus{}, nil},
+	{"assistantCheck", "POST", "/api/v1/ai/check", AssistantStatus{}, AssistantCheck{}},
+
 	{"migrationList", "POST", "/api/v1/delivery/migrations", MigrationPage{}, MigrationQuery{}},
 	{"migrationDetail", "POST", "/api/v1/delivery/migrations/detail", JobMigration{}, MigrationRef{}},
 	{"migrationReview", "POST", "/api/v1/delivery/migrations/review", Ticket{}, MigrationReview{}},

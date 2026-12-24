@@ -4,5 +4,10 @@
   "optional": ["engine", "projects", "nodes", "logs"],
   "provides": ["assistant"],
   "tables": [],
-  "permissions": []
+  "permissions": [
+    {"id":"ai.use","label":"使用 AI 助手与检查适配器","version":1,"risk":"normal","scope":"space","policy":"ordinary","duties":[],"requires":[]}
+  ],
+  "entries": [
+    {"kind":"menu","name":"ai","permission":"ai.use"}
+  ]
 }

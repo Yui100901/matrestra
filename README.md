@@ -10,6 +10,7 @@ Matrestra 是单机 Go 与 SQLite 服务，配套按模块裁剪的管理端。�
 - [项目仓库](docs/repositories.md) · [Gitea 推送与轮询](docs/gitea.md) · [自由构建](docs/builds.md)
 - [产物台账](docs/artifacts.md) · [跨机部署](docs/deployment.md) · [生产审批与回滚](docs/production-releases.md)
 - [Jenkins 迁移与隔离演练](docs/jenkins-migration.md)
+- [选装 AI 助手与适配器检查](docs/assistant.md)
 - [独立授权中心安装与验收](docs/license-center.md)
 - [P1 验收结果和未测范围](docs/p1-verification.md)
 - [P2 验收结果和未测范围](docs/p2-verification.md)

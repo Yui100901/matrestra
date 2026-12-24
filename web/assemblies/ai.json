@@ -1,0 +1,55 @@
+[
+  {
+    "id": "platform",
+    "migrations": [
+      "001_modules.sql",
+      "002_work.sql",
+      "003_lifecycle.sql",
+      "004_archives.sql"
+    ]
+  },
+  {
+    "id": "iam",
+    "migrations": [
+      "001_identity.sql",
+      "002_grants.sql",
+      "003_delegation.sql",
+      "004_sources.sql",
+      "005_groups.sql",
+      "006_membership_fence.sql",
+      "007_confirmations.sql",
+      "008_authenticator.sql"
+    ]
+  },
+  {
+    "id": "vault",
+    "migrations": [
+      "001_credentials.sql"
+    ],
+    "page": {
+      "title": "凭据管理",
+      "path": "/console/vault"
+    }
+  },
+  {
+    "id": "ai",
+    "migrations": [],
+    "page": {
+      "title": "AI 助手",
+      "path": "/console/ai"
+    }
+  },
+  {
+    "id": "engine",
+    "migrations": [
+      "001_graphs.sql",
+      "002_runs.sql",
+      "003_rules.sql",
+      "004_output.sql"
+    ],
+    "page": {
+      "title": "执行图",
+      "path": "/console/engine"
+    }
+  }
+]

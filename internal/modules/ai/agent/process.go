@@ -62,6 +62,12 @@ func (d *Driver) paths() (string, string, error) {
 	return node, path, nil
 }
 
+// Available inspects only local paths. A probe is still required to check compatibility.
+func (d *Driver) Available() error {
+	_, _, err := d.paths()
+	return err
+}
+
 // Probe uses no model endpoint, business data, or tool registry.
 func (d *Driver) Probe(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)

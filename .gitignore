@@ -15,6 +15,7 @@ web/dist-resources/
 web/dist-license/
 web/dist-complete/
 web/dist-delivery/
+web/dist-ai/
 web/dist-ops/
 web/dist-logs/
 web/dist-engine/

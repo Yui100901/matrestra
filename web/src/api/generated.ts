@@ -41,6 +41,13 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface AssistantStatus {
+  state: string;
+  protocol: number;
+}
+export interface AssistantCheck {
+  protocol: number;
+}
 export interface JobParameter {
   name: string;
   kind: string;
@@ -2253,6 +2260,8 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  assistantStatus: undefined;
+  assistantCheck: AssistantCheck;
   migrationList: MigrationQuery;
   migrationDetail: MigrationRef;
   migrationReview: MigrationReview;
@@ -2443,6 +2452,8 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  assistantStatus: AssistantStatus;
+  assistantCheck: AssistantStatus;
   migrationList: MigrationPage;
   migrationDetail: JobMigration;
   migrationReview: Ticket;
@@ -2633,6 +2644,8 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  assistantStatus: { method: "GET", path: "/api/v1/ai/status" }, // AssistantStatus
+  assistantCheck: { method: "POST", path: "/api/v1/ai/check" }, // AssistantStatus
   migrationList: { method: "POST", path: "/api/v1/delivery/migrations" }, // MigrationPage
   migrationDetail: { method: "POST", path: "/api/v1/delivery/migrations/detail" }, // JobMigration
   migrationReview: { method: "POST", path: "/api/v1/delivery/migrations/review" }, // Ticket
