@@ -13,9 +13,13 @@
   "tables": [
     "delivery_sources",
     "delivery_locks", "delivery_hooks", "delivery_receipts", "delivery_replies", "delivery_aliases",
-    "delivery_profiles", "delivery_builds", "delivery_artifacts", "delivery_checks", "delivery_holds"
+    "delivery_profiles", "delivery_builds", "delivery_artifacts", "delivery_checks", "delivery_holds",
+    "delivery_targets", "delivery_plans", "delivery_deployments", "delivery_mutex", "delivery_live"
   ],
   "permissions": [
+    {"id":"delivery.targets","label":"维护项目部署目标","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["delivery.artifacts"]},
+    {"id":"delivery.deploy","label":"部署到测试目标","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["delivery.artifacts"]},
+    {"id":"delivery.reconcile","label":"核对未确认的部署","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["delivery.artifacts"]},
     {"id":"delivery.artifacts","label":"查看与核验项目产物","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":["delivery.read"]},
     {"id":"delivery.prune","label":"清理过期且未被引用的产物","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["delivery.artifacts"]},
     {"id":"delivery.configure","label":"维护构建脚本与目标","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["delivery.read"]},
