@@ -3,6 +3,8 @@ import { Alert, Button, Input, InputNumber, Select } from 'antd'
 import type { NodeChange, NodeDetail, NodeEndpoint, NodeImpact } from '../../api/generated'
 import { useAction } from '../../patterns/useAction'
 import { useRead } from '../../patterns/useRead'
+import { nodeHref, useNavigation } from '../../patterns/Navigation'
+import { useQuery } from '../../patterns/useQuery'
 import { useDraft } from '../../patterns/useDraft'
 import { Addresses, NodeProfile } from './NodeProfile'
 import { Review } from '../../patterns/Review'
@@ -40,7 +42,10 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
   const types = useRead(client, 'nodeTypes', has(account, 'nodes.types'))
   const access = useRead(client, 'capabilities', has(account, 'nodes.manage'))
   const [keyword, search] = useState('')
-  const [detail, view] = useState<NodeDetail>()
+  const { node, navigate } = useNavigation()
+  const selected = node && list.data?.find(n => n.id === node)
+  const profile = useQuery(client, 'nodeDetail', { id: node }, !!selected)
+  const detail = profile.data
   const [draft, edit] = useState<NodeChange>()
   const [plan, preview] = useState<Plan>()
   const [notice, announce] = useState('')
@@ -56,20 +61,19 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
     if (!plan) return
     const saved = await client.call('nodeSave', { change: plan.change, token })
     edit(undefined)
-    view(undefined)
+    profile.reload()
     search('')
     announce((saved.retired ? '已删除 ' : '已保存 ') + saved.name + ' · 修订 ' + saved.revision)
     await Promise.all([list.reload(), access.reload()])
   }
   function begin(c: NodeChange) {
     edit(c)
-    if (!c.id) view(undefined)
     clear()
     announce('')
   }
   return <div className={s.stack}>
     <PageHeader title="节点清单" description="登记固定身份和多端点地址。保存节点时不会连接设备。"
-      actions={canCreate && !draft && <Button type="primary" onClick={() => begin(blank)}>登记节点</Button>} />
+      actions={canCreate && !node && !draft && <Button type="primary" onClick={() => begin(blank)}>登记节点</Button>} />
     {notice && <Alert type="success" showIcon title={notice} />}
     {(error && !plan || list.error || types.error || access.error) && <Alert type="error" showIcon title={error || list.error || types.error || access.error} />}
     {draft ? <Panel title={draft.id ? '编辑节点' : '新节点'}>
@@ -109,16 +113,19 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
         </div>
       </div>
     </Panel> : canRead ? <>
-      <Panel title="已登记节点" extra={<Button disabled={busy} onClick={() => { view(undefined); void list.reload(); void types.reload(); void access.reload() }}>刷新</Button>}>
+      {node ? <div className={s.actions}>
+        <Button onClick={() => navigate('/console/nodes')}>全部节点</Button>
+        <Button onClick={() => { void list.reload(); void access.reload(); profile.reload() }}>刷新节点详情</Button>
+        {list.data && !selected ? <Alert type="warning" title="原节点不可用或无详情权限" /> :
+          profile.error ? <Alert type="error" title={profile.error} /> : !detail && !list.error && <LoadState state="loading" />}
+      </div> : <Panel title="已登记节点" extra={<Button disabled={busy} onClick={() => { void list.reload(); void types.reload(); void access.reload() }}>刷新</Button>}>
         <Input aria-label="搜索节点" placeholder="名称或标识" allowClear value={keyword} onChange={e => search(e.target.value)} />
         {!matches ? !list.error && <LoadState state="loading" /> : !matches.length ? <LoadState state="empty" /> :
           matches.map(n => <div key={n.id} className={s.row}>
             <div className={s.grow}><strong>{n.name}</strong> · {kinds[n.kind]} · 修订 {n.revision}<div className={s.code}>{n.id}</div></div>
-            <Button disabled={busy} onClick={() => void run(async () => {
-              view(undefined); announce(''); view(await client.call('nodeDetail', { id: n.id }))
-            })}>节点详情</Button>
+            <Button disabled={busy} onClick={() => navigate(nodeHref('/console/nodes', n.id))}>节点详情</Button>
           </div>)}
-      </Panel>
+      </Panel>}
       {detail && <Panel title={detail.name}>
         <div className={s.stack}>
           <NodeProfile detail={detail} />

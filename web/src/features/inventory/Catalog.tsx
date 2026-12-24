@@ -3,6 +3,8 @@ import { Alert, Button, Checkbox, Input, Pagination, Select } from 'antd'
 import { DownloadOutlined, SearchOutlined } from '@ant-design/icons'
 import type { CatalogPage, CatalogQuery } from '../../api/generated'
 import { reason } from '../../api/client'
+import { NodeLink, useNavigation } from '../../patterns/Navigation'
+import { useRead } from '../../patterns/useRead'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { has, kinds, options } from './labels'
@@ -11,6 +13,22 @@ import s from '../../patterns/Fields.module.css'
 const initial: CatalogQuery = { keyword: '', kind: '', includeRetired: false, offset: 0, limit: 20 }
 
 export default function Catalog({ client, account }: Context) {
+  const { links } = useNavigation()
+  const destinations = links.filter(v => v.nodeTarget)
+  const caps = useRead(client, 'capabilities', destinations.length > 0)
+  const authorized = new Map<string, Set<string>>()
+  for (const o of caps.data?.objects ?? []) {
+    const rights = authorized.get(o.id) ?? new Set<string>()
+    for (const point of o.actions) rights.add(point)
+    authorized.set(o.id, rights)
+  }
+  function related(id: string) {
+    if (caps.error) return <Button onClick={() => void caps.reload()}>重新检查可用入口</Button>
+    if (destinations.length && !caps.data) return <span>检查可用入口…</span>
+    const eligible = destinations.filter(v => v.nodeTarget?.some(p => authorized.get(id)?.has(p)))
+    return eligible.length ? eligible.map(v => <NodeLink key={v.id} node={id} to={v.id}
+      label={v.id === 'nodes' ? '节点详情' : '打开' + v.label} />) : <span className={s.muted}>仅可查看摘要</span>
+  }
   const [keyword, edit] = useState('')
   const [q, search] = useState(initial)
   const [suggest, toggle] = useState(false)
@@ -64,7 +82,7 @@ export default function Catalog({ client, account }: Context) {
     {error && <Alert type="error" title={error} showIcon />}
     {!page ? !error && <LoadState state="loading" /> : <Panel title={'匹配 ' + page.total + ' 项'}>
       {!page.items.length && <LoadState state="empty" />}
-      {page.items.map(item => <div className={s.row} key={item.id}>
+      {page.items.map(item => <article className={s.row} key={item.id} aria-label={item.name}>
         <div className={s.grow}><strong>{item.name}</strong><div className={s.code}>{item.id}</div></div>
         <span>{kinds[item.kind] ?? item.kind} · {item.owner} · 修订 {item.revision}</span>
         <Status>{item.retired ? '已删除' : item.historical ? '历史摘要' : '在册'}</Status>
@@ -72,7 +90,9 @@ export default function Catalog({ client, account }: Context) {
           if (navigator.clipboard) void navigator.clipboard.writeText(item.id).catch(() => fail('复制失败，请手动选择标识'))
           else fail('当前连接不支持剪贴板，请手动选择标识')
         }}>复制标识</Button>
-      </div>)}
+        {item.historical || item.retired ? <span className={s.muted}>历史记录不能打开当前详情</span> :
+          item.owner === 'nodes' && related(item.id)}
+      </article>)}
       <Pagination simple hideOnSinglePage total={page.total} pageSize={q.limit} current={q.offset / q.limit + 1}
         onChange={n => search({ ...q, offset: (n - 1) * q.limit })} />
     </Panel>}

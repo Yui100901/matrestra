@@ -4,6 +4,8 @@
 
 ## 只安装目录
 
+在「资源目录」搜索后，每条在册节点会按当前账号对该对象的权限，显示节点详情、接入、观测和动作中可用的入口。进入目标页面后重新读取并检查该编号。只有目录权限时可以复制标识，历史摘要和已删除节点不提供当前详情。
+
 运行 `CGO_ENABLED=0 go build -tags directory -trimpath -o out/matrestra ./cmd/matrestra`，按[初始化说明](identity.md)启动并启用 `catalog`。给成员授予完整对象范围的 `catalog.read`，导出时同一角色还需 `catalog.export`。空间管理员不自动有权查看明细。未接入资源提供方的新库目录为空。
 
 在 `/api/v1/catalog/` 下使用 POST JSON。`search` 返回授权后的 `items` 和 `total`。`suggest` 永远排除历史条目。`export` 复核独立权限，使用相同的筛选和分页并写审计。三者都支持 `keyword`、`kind`、`offset`、`limit`，默认每页 50 项，最多 200 项。关键字按空白分词，忽略大小写，所有词均需匹配。名称相同时按稳定标识排序。`includeRetired` 默认关闭。无权的资源不占分页名额，不增加计数。
