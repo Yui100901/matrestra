@@ -55,6 +55,8 @@ func (s *Service) Exposure(ctx context.Context, tx *sql.Tx, a access.Subject, in
 	if _, err := s.GrantStamp(ctx, tx, a, checks...); err != nil {
 		return out, err
 	}
+	var match *selection
+	var resolved bound
 	for _, ref := range in.Operations {
 		if ref.InstanceID != v.ID {
 			return out, access.ErrDenied
@@ -66,8 +68,12 @@ func (s *Service) Exposure(ctx context.Context, tx *sql.Tx, a access.Subject, in
 		if o.View.Source != "APP" || o.View.Disabled {
 			return out, access.ErrDenied
 		}
-		if _, err := s.boundOperation(ctx, tx, o, f); err != nil {
+		b, err := s.boundOperation(ctx, tx, o, f)
+		if err != nil {
 			return out, exposed(err)
+		}
+		if v := selected(ctx, tx, ref); v != nil {
+			match, resolved = v, b
 		}
 		out.Operations = append(out.Operations, o.View)
 	}
@@ -107,5 +113,8 @@ func (s *Service) Exposure(ctx context.Context, tx *sql.Tx, a access.Subject, in
 		}
 	}
 	out.Stamp, err = s.GrantStamp(ctx, tx, a, checks...)
+	if err == nil && match != nil {
+		match.space, match.resolved = a.Space, resolved
+	}
 	return out, err
 }
