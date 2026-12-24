@@ -26,11 +26,12 @@ import (
 
 type sensorLab struct {
 	*deviceLab
-	svc     *readings.Service
-	viewer  context.Context
-	client  *terminal.Client
-	stop    func()
-	advance func(time.Duration)
+	svc      *readings.Service
+	viewer   context.Context
+	client   *terminal.Client
+	stop     func()
+	advance  func(time.Duration)
+	redirect func(terminal.Transport)
 }
 
 func sensorDefinition() api.NodeType {
@@ -39,7 +40,7 @@ func sensorDefinition() api.NodeType {
 	v.Schema.Properties = append(v.Schema.Properties,
 		api.FieldSpec{Key: "brightness", Type: "integer", Minimum: &low, Maximum: &high, Unit: "%", FreshSeconds: 15},
 		api.FieldSpec{Key: "restricted", Type: "integer", Access: "licensed"})
-	v.Schema.Actions = append(v.Schema.Actions, api.ActionSpec{Key: "dim", Risk: "normal", Access: "free", Inputs: []api.FieldSpec{{Key: "brightness", Type: "integer", Minimum: &low, Maximum: &high, Required: true}}, Outputs: []api.FieldSpec{}})
+	v.Schema.Actions = append(v.Schema.Actions, api.ActionSpec{Key: "dim", Confirm: "brightness", Risk: "normal", Access: "free", Inputs: []api.FieldSpec{{Key: "brightness", Type: "integer", Unit: "%", Minimum: &low, Maximum: &high, Required: true}}, Outputs: []api.FieldSpec{}})
 	return v
 }
 
@@ -58,7 +59,7 @@ func sensorFixture(t *testing.T, extra ...module.Bundle) *sensorLab {
 	advance := h.wireClock()
 	send, _, _, stop := startChannel(t, h)
 	key, _ := keyPair(t)
-	client, err := terminal.New(terminal.Identity{KeyVersion: 1, Capability: n.Version}, key, send, h.bus.Now)
+	client, err := terminal.New(terminal.Identity{KeyVersion: 1, Capability: n.Version}, key, func(ctx context.Context, packet []byte) (device.Response, error) { return send(ctx, packet) }, func() time.Time { return h.bus.Now() })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +70,7 @@ func sensorFixture(t *testing.T, extra ...module.Bundle) *sensorLab {
 	if err = client.Connect(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	return &sensorLab{fixture, telemetryService(h.runtime()), viewer, client, stop, advance}
+	return &sensorLab{fixture, telemetryService(h.runtime()), viewer, client, stop, advance, func(next terminal.Transport) { send = next }}
 }
 func (h *sensorLab) value(key, val string, seq int64) device.Observation {
 	return device.Observation{ID: rand.Text(), Key: key, Value: json.RawMessage(val), SampledAt: h.now.UnixMilli(), Sequence: seq, Quality: "good"}

@@ -9,7 +9,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
-	"errors"
+
 	"testing"
 	"time"
 
@@ -62,13 +62,6 @@ func (x *wireClient) login(t *testing.T) {
 
 func (x *wireClient) claim(key string) device.Activation {
 	return device.Activation{SoftwareRef: x.ref, RequestID: rand.Text(), Key: key}
-}
-
-func expectRejection(t *testing.T, err error, code device.Code) {
-	t.Helper()
-	if !errors.Is(err, terminal.Rejection{Code: code}) {
-		t.Fatal("expected", code, "got", err)
-	}
 }
 
 func (h *licenseLab) inject(t *testing.T, query string) {
