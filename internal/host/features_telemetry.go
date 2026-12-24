@@ -13,6 +13,7 @@ import (
 	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/app"
 	schema "github.com/Yui100901/matrestra/internal/modules/nodes/domain"
 	telemetry "github.com/Yui100901/matrestra/internal/modules/telemetry/app"
+	facts "github.com/Yui100901/matrestra/internal/modules/telemetry/contract"
 	telemetryhttp "github.com/Yui100901/matrestra/internal/modules/telemetry/http"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/protocol/device"
@@ -35,13 +36,26 @@ func deviceOperations(ctx context.Context, rt access.Runtime, master []byte, ids
 	if err != nil {
 		return nil, err
 	}
+	actions, err := actionService(ctx, rt, master)
+	if err != nil {
+		return nil, err
+	}
 	s := telemetryService(rt)
+	next := s.Forward
+	s.Forward = func(ctx context.Context, tx *sql.Tx, f facts.Fact) error {
+		if err := actions.Observe(ctx, tx, f.Space, f.Node, f.Reading); err != nil {
+			return err
+		}
+		return next(ctx, tx, f)
+	}
 	s.Grant, err = restrictedFeatures(ctx, rt, master)
 	if err != nil {
 		return nil, err
 	}
 	return func(ctx context.Context, tx *sql.Tx, d identity.Subject, q device.Request) (json.RawMessage, device.Code, error) {
 		switch q.Operation {
+		case "action":
+			return actions.Effect(ctx, tx, d, q)
 		case "property", "event":
 			return s.Effect(ctx, tx, d, q)
 		default:
