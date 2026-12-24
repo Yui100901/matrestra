@@ -28,7 +28,9 @@ try {
       definition: { name: '会议室探头', kind: 'device', schema: { ...sensorSchema,
         properties: [...sensorSchema.properties, { key: 'lux', type: 'integer', unit: 'lx' }] } },
     })
-    const { node, report } = await sensor(operator, writer.password, runtime, url, type, '东会议室')
+    const { node, report, call } = await sensor(operator, writer.password, runtime, url, type, '东会议室')
+    await call('property', { id: secret(), key: 'brightness', value: 80, sequence: 1,
+      quality: 'good', sampledAt: Date.now() + 60_000 }, 'invalid_message')
     assert.equal((await report('brightness', 35)).disposition, 'current')
     assert.equal((await report('brightness', 90, { retained: true })).disposition, 'history')
     assert.equal((await report('humidity', 55, { sampledAt: Date.now() - 2000 })).disposition, 'history')
@@ -123,7 +125,10 @@ try {
     await choose(operator, '对比属性 1', '亮度 · brightness (%)')
     await text(operator, '最大差值 8 个百分点').waitFor()
     await operator.getByRole('img', { name: '同单位采样趋势' }).waitFor()
-    await operator.getByRole('slider', { name: '核对采样时刻' }).press('Home')
+    const cursor = operator.getByRole('slider', { name: '核对采样时刻' })
+    await cursor.press('Home')
+    const chosen = await cursor.getAttribute('aria-valuetext')
+    assert.ok(chosen && await cursor.inputValue() === '0')
     assert.equal(await button(operator, '关联动作').count(), 0)
     await button(operator, '查看原始读数 1').click()
     await text(operator, '仅存档 · 保留消息').waitFor()
@@ -132,12 +137,40 @@ try {
     await button(operator, '刷新对比').click()
     await text(operator, '质量未达标 · 不参与').waitFor()
     await text(operator, '最大差值 0 个百分点').waitFor()
+    assert.equal(await cursor.getAttribute('aria-valuetext'), chosen, 'refresh must preserve a sample under inspection')
     await center.report('brightness', 55)
     await button(operator, '刷新对比').click()
     await operator.getByText(/最近有效值参与对比 3 \/ 3/).waitFor()
     await text(operator, '最大差值 0 个百分点').waitFor()
+    assert.equal(await cursor.getAttribute('aria-valuetext'), chosen)
+    // Headless Chrome keeps test tabs visible. Exercise both visibility
+    // events explicitly and require a fresh, authorized set of readings.
+    const visibility = hidden => operator.evaluate(hidden => {
+      if (hidden) Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+      else delete document.hidden
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, hidden)
+    await visibility(true)
+    await cursor.waitFor({ state: 'detached' })
+    await visibility(false)
+    await cursor.waitFor()
+    assert.equal(await cursor.getAttribute('aria-valuetext'), chosen, 'return to the same comparison must retain the selected sample')
+    const [reloaded] = await Promise.all([
+      operator.waitForResponse('**/api/v1/telemetry/compare'),
+      button(operator, '刷新观测').click(),
+    ])
+    assert.equal(reloaded.status(), 200)
+    await cursor.waitFor()
+    assert.equal(await cursor.getAttribute('aria-valuetext'), chosen, 'page refresh must retain the selected sample')
+    await button(operator, '跟随最新采样').click()
+    assert.notEqual(await cursor.getAttribute('aria-valuetext'), chosen)
+    assert.equal(await cursor.inputValue(), await cursor.getAttribute('max'))
+    await cursor.press('Home')
+    await button(operator, '跟随最新采样').waitFor()
     await choose(operator, '采样时段', '最近 1 小时')
     await text(operator, '最大差值 0 个百分点').waitFor()
+    assert.equal(await cursor.inputValue(), await cursor.getAttribute('max'))
+    assert.equal(await button(operator, '跟随最新采样').count(), 0)
     await noOverflow(operator)
     await api(admin, url, 'iam/bindings/revoke', { id: grant.id, revision: grant.revision })
     const [revoked] = await Promise.all([

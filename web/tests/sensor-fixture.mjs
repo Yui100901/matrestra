@@ -44,12 +44,14 @@ export async function sensor(page, password, runtime, url, definition, name) {
   const save = commands(page, url, password)
   const invite = await save('devices', { action: 'enroll', nodeId: node.id, nodeRevision: node.revision,
     publicKey: publicKey.export({ format: 'jwk' }).x, minutes: 10 })
-  async function send(q, expected = 'ok') {
+  async function send(q, expected = 'ok', operation = 'identity', sampledAt) {
     const { response, data, trusted } = await exchange(runtime, q.packet)
     assert.ok(trusted && response.statusCode === 200)
     const r = JSON.parse(data)
     assert.equal(r.correlation, q.id)
-    assert.equal(r.code, expected)
+    // Keep signed payloads, one-time codes and device sessions out of CI logs.
+    const timing = Number.isFinite(sampledAt) ? ', serverTime - sampledAt = ' + (r.serverTime - sampledAt) + ' ms' : ''
+    assert.equal(r.code, expected, operation + ' expected ' + expected + ', received ' + r.code + timing)
     return r
   }
   await send(envelope(privateKey, 'enroll.' + invite.code.split('.')[0], 'enroll',
@@ -61,10 +63,18 @@ export async function sensor(page, password, runtime, url, definition, name) {
     live = await send(sign('connect', { nonce: probe.body.nonce }, { generation: probe.generation }))
   }
   await reconnect()
-  const call = async (op, body, expected) => (await send(sign(op, body, { session: live.session, generation: live.generation }), expected)).body
+  const call = async (op, body, expected) => {
+    const request = sign(op, body, { session: live.session, generation: live.generation })
+    return (await send(request, expected, op === 'action' ? 'action/' + body?.mode : op, body?.sampledAt)).body
+  }
   let sequence = 0
-  const report = (key, value, fields = {}, op = 'property') =>
-    call(op, { id: secret(), key, value, sequence: ++sequence, quality: 'good', sampledAt: Date.now(), ...fields })
+  const report = async (key, value, fields = {}, op = 'property') => {
+    const sample = { id: secret(), key, value, sequence: ++sequence, quality: 'good', sampledAt: Date.now(), ...fields }
+    // On Windows the Node and Go wall clocks can differ by a clock tick.
+    // Keep the actual sample time and allow a tick of transit before signing.
+    if (process.platform === 'win32') await delay(20)
+    return call(op, sample)
+  }
   return { node, call, report, reconnect, deviceId: invite.device.id, generation: () => live.generation }
 }
 

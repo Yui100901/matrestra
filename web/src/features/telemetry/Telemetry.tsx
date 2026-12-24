@@ -69,7 +69,7 @@ export default function Telemetry({ client, account }: Context) {
       actions={<>
         {!denied && (peers.length > 0 || comparing) && <Button type={comparing ? 'default' : 'primary'} onClick={() => compare(!comparing)}>
           {comparing ? '返回单台观测' : '多设备对比'}</Button>}
-        <Button icon={<ReloadOutlined />} onClick={() => void refresh()}>刷新观测</Button>
+        <Button icon={<ReloadOutlined aria-hidden="true" />} onClick={() => void refresh()}>刷新观测</Button>
       </>} />
     {denied ? <ErrorLine error="已清除对比数据。请检查所选设备的历史权限，再刷新观测。" retry={refresh} /> :
       error ? <ErrorLine error={error} retry={refresh} /> : !caps.data || canList && !list.data ? <LoadState state="loading" />
