@@ -8,8 +8,9 @@ import (
 )
 
 type Window struct {
-	Status api.WindowStatus
-	Last   api.Reading
+	Status    api.WindowStatus
+	Last      api.Reading
+	Recovered string
 }
 type Change struct {
 	Kind    string
@@ -38,6 +39,7 @@ func (w *Window) Tick(now int64) []Change {
 		return nil
 	}
 	if w.Last.FreshUntil <= now {
+		w.Recovered = ""
 		s.State, s.Since, s.NextAt = "stale", 0, 0
 		return []Change{{"expired", s.Cycle, w.Last}}
 	}
@@ -72,10 +74,12 @@ func (w *Window) Observe(r api.Reading, value float64, now int64) []Change {
 	case s.Active:
 		s.State = "active"
 		if value < s.Policy.Below {
+			w.Recovered = s.Cycle
 			changes = append(changes, Change{"recovery", s.Cycle, r})
 			s.Active, s.State, s.Since, s.Cycle = false, "normal", 0, ""
 		}
 	case value > s.Policy.Above:
+		w.Recovered = ""
 		if s.State != "pending" {
 			s.Since, s.Cycle = now, r.ID
 		}

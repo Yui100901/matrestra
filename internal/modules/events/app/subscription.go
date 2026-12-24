@@ -240,12 +240,18 @@ func (s *Service) deliver(ctx context.Context, tx *sql.Tx, m work.Message) error
 	if n.Revision != e.NodeRevision || e.NodeID != m.Target {
 		return nil
 	}
+	current := e.Kind == "event"
 	if e.PolicyRevision > 0 {
 		w, err := window(ctx, tx, m.Space, n.ID, strings.TrimPrefix(e.Field, "property."))
 		if err != nil {
 			return err
 		}
-		p := w.Window.Status.Policy
+		status := w.Window.Status
+		// Keep the historical notification even if a newer observation has
+		// already superseded this alarm before the worker drains the outbox.
+		current = (e.Kind == "sustained" && status.State == "active" && status.Cycle == e.Cycle) ||
+			(e.Kind == "recovery" && status.State == "normal" && w.Window.Recovered == e.Cycle)
+		p := status.Policy
 		if !p.Enabled || p.Revision != e.PolicyRevision {
 			return nil
 		}
@@ -298,7 +304,7 @@ func (s *Service) deliver(ctx context.Context, tx *sql.Tx, m work.Message) error
 			}
 		}
 	}
-	if s.Automate != nil && s.Bus.Now().UnixMilli() < e.FreshUntil && (e.Kind == "event" || e.Kind == "sustained" || e.Kind == "recovery") {
+	if current && s.Automate != nil && s.Bus.Now().UnixMilli() < e.FreshUntil {
 		return s.Automate(ctx, tx, m.Space, n.Node, e)
 	}
 	return nil

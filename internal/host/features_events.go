@@ -23,6 +23,7 @@ func eventService(rt access.Runtime) *events.Service {
 
 func mountEvents(_ context.Context, r chi.Router, rt access.Runtime, init startup) error {
 	s := eventService(rt)
+	attachEventRules(s, init)
 	s.Register(init.worker)
 	eventhttp.Mount(r, s)
 	return nil

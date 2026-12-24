@@ -43,6 +43,16 @@ func checks(n api.Node, field, point string) []access.ObjectCheck {
 	scope := nodes.Scope(n)
 	return []access.ObjectCheck{{Point: "events.read", Target: scope}, {Point: data, Target: scope}, {Point: point, Target: scope}}
 }
+
+// RequireSubscription checks the rule owner independently of any human inbox.
+func (s *Service) RequireSubscription(ctx context.Context, tx *sql.Tx, a access.Subject, n api.Node, field string) error {
+	for _, v := range checks(n, field, "events.subscribe") {
+		if err := s.Background(ctx, tx, a, v.Point, v.Target); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 func (s *Service) bind(ctx context.Context, tx *sql.Tx, a access.Subject, n api.Node, field, point string) (authority, error) {
 	c := checks(n, field, point)
 	for _, v := range c {
