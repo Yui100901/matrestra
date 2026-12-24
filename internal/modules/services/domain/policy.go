@@ -102,7 +102,7 @@ func Advance(p api.ServicePolicy, i api.ServiceIncident, sample *api.ServiceObse
 		return i, ""
 	}
 	switch {
-	case i.Count < p.Failures && !i.Notified:
+	case i.Count < p.Failures && was != "open" && was != "muted":
 		i.State = "pending"
 	case Muted(p, now):
 		i.State = "muted"

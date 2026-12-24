@@ -123,3 +123,39 @@ func TestServiceMonitoringLifecycle(t *testing.T) {
 		t.Fatal("scheduled after revocation")
 	}
 }
+
+func TestServiceCollectorShutdown(t *testing.T) {
+	h := featureFixture(t, catalog.Bundle, services.Bundle)
+	_, actor, _ := h.operator(t, "reader", "services.read", "services.probe", "services.create")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
+	defer srv.Close()
+	direct, _ := probe.New("127.0.0.1/32")
+	s := &monitor.Service{Runtime: h.runtime(), Index: index.Index, Direct: direct, Optional: map[string]monitor.Collector{
+		"device": {Revision: func(context.Context, *sql.Tx, access.Subject, string) (int64, error) { return 1, nil },
+			Collect: func(context.Context, access.Subject, api.ServiceAddress, func(context.Context, *sql.Tx) error) api.ServiceObservation {
+				return api.ServiceObservation{Quality: "good"}
+			}},
+	}}
+	p := api.ServicePolicy{Name: "双源", Owner: "东区", IntervalSeconds: 60, Failures: 1, Addresses: []api.ServiceAddress{
+		{Source: "http", Label: "站点", Target: srv.URL, ExpectedStatus: 204, TimeoutMS: 2000},
+		{Source: "device", Label: "设备", Target: "sensor", TimeoutMS: 2000},
+	}}
+	v, err := s.Review(actor, api.ServiceReview{Policy: p, Proof: operatorProof()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := s.Apply(actor, api.ServiceApply{Policy: p, Token: v.Token})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := api.ServiceRef{ID: saved.ID, Revision: saved.Revision}
+	d, err := s.Probe(actor, ref)
+	if err != nil || d.Latest[1].Quality != "good" {
+		t.Fatal(err, d.Latest)
+	}
+	delete(s.Optional, "device")
+	d, err = s.Probe(actor, ref)
+	if err != nil || d.Latest[0].Status != 204 || d.Latest[0].Cause != "" || d.Latest[1].Quality != "unavailable" || len(d.Incidents) != 0 {
+		t.Fatal(err, d.Latest, d.Incidents)
+	}
+}

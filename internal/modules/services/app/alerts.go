@@ -44,8 +44,8 @@ func (s *Service) advance(ctx context.Context, tx *sql.Tx, space string, p api.S
 				if err = s.Notify(ctx, tx, space, p.ID, e); err != nil && !errors.Is(err, work.ErrUnavailable) {
 					return err
 				}
+				next.Notified = err == nil
 			}
-			next.Notified = true
 		}
 		data, err := json.Marshal(e)
 		if err != nil {
