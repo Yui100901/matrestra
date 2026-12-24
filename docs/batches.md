@@ -2,7 +2,7 @@
 
 ## 准备
 
-使用 `iot` 或 `complete` 装配。启用 catalog、nodes、identity、actions、batches 和实际使用的[设备通道](channels.md)。启用 telemetry 可以核对动作后的属性回报。普通群控不依赖商业模块或执行图。需要许可的动作在预检、排队和发送时都核对当前权益。
+使用 `iot`、`rooms` 或 `complete` 装配。启用 catalog、nodes、identity、actions、batches 和实际使用的[设备通道](channels.md)。启用 telemetry 可以核对动作后的属性回报。普通群控不依赖商业模块或执行图。需要许可的动作在预检、排队和发送时都核对当前权益。
 
 | 权限 | 范围与用途 |
 | --- | --- |
