@@ -3,33 +3,109 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>会议室控制台 · 阵序</title>
-  <style>
-    * { box-sizing: border-box }
-    body { margin:0; background:#edf3f3; color:#162f3b; font:1rem/1.6 system-ui,sans-serif }
-    main { max-width:46rem; margin:5vh auto; padding:1rem }
-    section { padding:clamp(1rem,5vw,2rem); border:1px solid #cbd9db; border-radius:1.3rem; background:white }
-    h1 { margin: .3rem 0 1rem; font-size:clamp(1.6rem,6vw,2.4rem); line-height:1.3 }
-    p { color:#415a65; overflow-wrap:anywhere }
-    strong { color:#09605d }
-    button { min-height:46px; padding:.6rem 1.1rem; border:none; border-radius:.65rem; font:inherit; background:#08605d; color:white; cursor:pointer }
-    :focus-visible { outline:3px solid #985311; outline-offset:3px }
-  </style>
+  <title>{{if .Panel}}{{.Label}} · {{end}}会议室控制台 · 阵序</title>
+  <link rel="stylesheet" href="/tablet/panel.css">
+  <script defer src="/tablet/panel.js"></script>
 </head>
 <body>
-  <main>
-    <section>
-      <strong>阵序 · 平板示例</strong>
-      <h1>会议室控制台</h1>
-      {{if .Notice}}<p role="status">{{.Notice}}</p>{{end}}
-      {{if .Expiry}}
-        <p>会话最晚于 {{.Expiry}} 到期。离开时请撤销授权。</p>
-        <form method="post" action="/tablet/logout"><button>撤销本次会话</button></form>
-      {{else}}
-        <p>前往阵序登录，核对会议室和操作范围后再授权。</p>
-        <form method="post" action="/tablet/login"><button>前往授权</button></form>
+  <main class="{{if not .Panel}}login{{end}}">
+    <header class="between">
+      <div class="brand">
+        <svg viewBox="0 0 34 34" width="32" height="32" aria-hidden="true">
+          <rect width="15" height="15" rx="4"/><rect x="19" width="15" height="15" rx="4"/>
+          <rect y="19" width="15" height="15" rx="4"/><circle cx="26.5" cy="26.5" r="7.5" fill="#ce7630"/>
+        </svg>
+        阵序 <span>会议室控制台</span>
+      </div>
+      {{if .Panel}}<a class="refresh" href="/tablet/">刷新状态</a>{{end}}
+    </header>
+    {{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
+    {{if .Panel}}
+      <div class="room between">
+        <h1>{{.Label}}</h1>
+        {{if .Readings}}
+          <div class="readings">
+            {{range .Readings}}<div><span>{{.Name}}</span><b>{{.Value}}</b><small>{{.Note}}</small></div>{{end}}
+          </div>
+        {{end}}
+      </div>
+      {{with .Panel}}
+        <div class="grid">
+          <div class="controls">
+            {{if .Conflict}}<section><h2>请先复核调用</h2><p>原请求与已有调用冲突，已停止再次提交。请在控制台核实后重新登录。</p></section>{{end}}
+            {{if .Retry}}
+              <section>
+                <h2>上次受理情况待核实</h2>
+                <p>只可用原参数与原幂等键重试这次请求。请勿从别处重复操作。</p>
+                <form method="post" action="/tablet/invoke">
+                  <input type="hidden" name="nonce" value="{{.Nonce}}">
+                  <button name="action" value="retry" {{if not .Ready}}disabled{{end}}>用原请求重试</button>
+                </form>
+              </section>
+            {{end}}
+            {{if .Meeting}}
+              <section class="scene">
+                <svg viewBox="0 0 144 106" width="144" height="106" aria-hidden="true">
+                  <path d="M47 34 12 106H136L101 34Z" fill="#fff3bb" opacity=".11"/>
+                  <path d="M74 0V17M49 37H99L93 18H55Z" fill="#ffedaf" stroke="#ffedaf" stroke-width="3" stroke-linejoin="round"/>
+                  <path d="M13 88V65Q13 59 19 59H23Q29 59 29 65V79H42V88ZM135 88V65Q135 59 129 59H125Q119 59 119 65V79H106V88Z" fill="#93cdc2"/>
+                  <path d="M43 71H105M51 71V96M97 71V96M20 88V96M36 88V96M112 88V96M128 88V96" fill="none" stroke="#dcf0e8" stroke-width="5" stroke-linecap="round"/>
+                </svg>
+                <small>场景 · v{{.Meeting}}</small>
+                <h2>会议模式</h2>
+                <p>按会议室预设调整灯组。</p>
+                <form method="post" action="/tablet/invoke">
+                  <input type="hidden" name="nonce" value="{{.Nonce}}">
+                  <button name="action" value="meeting" {{if .Locked}}disabled{{end}}>启动会议模式</button>
+                </form>
+              </section>
+            {{end}}
+            {{if .Dim}}
+              <section class="dimmer">
+                <div class="between"><h2>单次调光</h2><small>主灯 · v{{.Dim}}</small></div>
+                <form method="post" action="/tablet/invoke">
+                  <input type="hidden" name="nonce" value="{{.Nonce}}">
+                  <div class="between level">
+                    <label for="level">目标亮度</label>
+                    <div><input id="level" type="number" name="brightness" min="{{.Min}}" max="{{.Max}}" value="{{.Level}}" step="1" required {{if .Locked}}disabled{{end}}> %</div>
+                  </div>
+                  <input id="slider" type="range" min="{{.Min}}" max="{{.Max}}" value="{{.Level}}" aria-label="调整亮度" {{if .Locked}}disabled{{end}} hidden>
+                  <p class="meta">允许范围 {{.Min}}% 至 {{.Max}}%</p>
+                  <button name="action" value="dim" {{if .Locked}}disabled{{end}}>应用亮度</button>
+                </form>
+              </section>
+            {{end}}
+            {{if not (or .Meeting .Dim)}}<section><h2>暂无可用操作</h2><p>请核对所选会议室和应用的操作授权。</p></section>{{end}}
+          </div>
+          <section class="activity">
+            <div class="between"><h2>操作进度</h2>{{if $.Poll}}<small id="auto">自动更新中</small>{{end}}</div>
+            <div id="progress" aria-live="polite" aria-atomic="false">
+              {{if .Latest}}{{template "receipt.html" .Latest}}{{else}}
+                <div class="empty"><span aria-hidden="true">✓</span><h3>还没有操作</h3><p>提交后可在这里查看逐台回执和属性确认。</p></div>
+              {{end}}
+            </div>
+            {{range .Previous}}
+              <details><summary>{{op .Key}} · {{clock .AcceptedAt}} · {{state .State}}</summary>{{template "receipt.html" .}}</details>
+            {{end}}
+          </section>
+        </div>
       {{end}}
-    </section>
+    {{else}}
+      <section>
+        <h1>会议室控制台</h1>
+        {{if .Expiry}}<p>当前会话已连接。离开时请撤销授权。</p>
+        {{else}}
+          <p>前往阵序登录，核对会议室和操作范围后再授权。</p>
+          <form method="post" action="/tablet/login"><button>前往授权</button></form>
+        {{end}}
+      </section>
+    {{end}}
+    {{if .Expiry}}
+      <footer class="between">
+        <small>会话最晚于 {{.Expiry}} 到期</small>
+        <form method="post" action="/tablet/logout"><button>撤销本次会话</button></form>
+      </footer>
+    {{end}}
   </main>
 </body>
 </html>
