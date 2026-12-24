@@ -11,11 +11,14 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/ai/agent"
 	assistant "github.com/Yui100901/matrestra/internal/modules/ai/app"
 	aihttp "github.com/Yui100901/matrestra/internal/modules/ai/http"
+	"github.com/Yui100901/matrestra/internal/modules/ai/model"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
 func mountAI(_ context.Context, r chi.Router, rt access.Runtime, _ startup) error {
 	driver := agent.New(os.Getenv("MATRESTRA_AGENT_NODE"), os.Getenv("MATRESTRA_AGENT_PATH"))
-	aihttp.Mount(r, &assistant.Service{Runtime: rt, Driver: driver})
+	// Invalid optional model configuration must not prevent host startup.
+	models, _ := model.New(os.Getenv("MATRESTRA_AI_MODELS"), nil)
+	aihttp.Mount(r, &assistant.Service{Runtime: rt, Driver: driver, Models: models})
 	return nil
 }

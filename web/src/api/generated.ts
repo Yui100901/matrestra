@@ -41,6 +41,41 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface AssistantModel {
+  id: string;
+  model: string;
+  host: string;
+  target: string;
+  timeoutMs: number;
+}
+export interface AssistantOrder {
+  revision: number;
+  catalog: string;
+  ids: Array<string>;
+  budgetMs: number;
+}
+export interface AssistantModels {
+  available: Array<AssistantModel>;
+  catalog: string;
+  state: string;
+  order: AssistantOrder;
+}
+export interface Ticket {
+  token: string;
+  expiresAt: number;
+}
+export interface Proof {
+  code?: string;
+  password: string;
+}
+export interface AssistantOrderReview {
+  order: AssistantOrder;
+  proof: Proof;
+}
+export interface AssistantOrderApply {
+  order: AssistantOrder;
+  token: string;
+}
 export interface AssistantStatus {
   state: string;
   protocol: number;
@@ -129,10 +164,6 @@ export interface MigrationRef {
   id: string;
   revision: number;
 }
-export interface Ticket {
-  token: string;
-  expiresAt: number;
-}
 export interface HandoverCheck {
   stopped: boolean;
   drained: boolean;
@@ -149,10 +180,6 @@ export interface MigrationChange {
   inventory?: JobInventory | null;
   comparison?: JobComparison | null;
   check?: HandoverCheck | null;
-}
-export interface Proof {
-  code?: string;
-  password: string;
 }
 export interface MigrationReview {
   change: MigrationChange;
@@ -2171,6 +2198,9 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  assistantModels: undefined;
+  assistantOrderReview: AssistantOrderReview;
+  assistantOrderApply: AssistantOrderApply;
   assistantStatus: undefined;
   assistantCheck: AssistantCheck;
   migrationList: MigrationQuery;
@@ -2355,6 +2385,9 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  assistantModels: AssistantModels;
+  assistantOrderReview: Ticket;
+  assistantOrderApply: AssistantOrder;
   assistantStatus: AssistantStatus;
   assistantCheck: AssistantStatus;
   migrationList: MigrationPage;
@@ -2539,6 +2572,9 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  assistantModels: { method: "GET", path: "/api/v1/ai/models" }, // AssistantModels
+  assistantOrderReview: { method: "POST", path: "/api/v1/ai/models/review" }, // Ticket
+  assistantOrderApply: { method: "POST", path: "/api/v1/ai/models/apply" }, // AssistantOrder
   assistantStatus: { method: "GET", path: "/api/v1/ai/status" }, // AssistantStatus
   assistantCheck: { method: "POST", path: "/api/v1/ai/check" }, // AssistantStatus
   migrationList: { method: "POST", path: "/api/v1/delivery/migrations" }, // MigrationPage
