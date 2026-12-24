@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"sync"
 	"time"
 )
 
@@ -30,6 +31,7 @@ type Worker struct {
 	Timers      []Schedule
 	OnError     func(error)
 	AfterCycle  func(context.Context) error
+	Parallelism int
 }
 
 func NewWorker(b *Bus) *Worker {
@@ -138,22 +140,37 @@ func (w *Worker) Cycle(ctx context.Context) {
 			w.report(err)
 		}
 	}
+	w.one(ctx)
+	if w.AfterCycle != nil {
+		w.report(w.AfterCycle(ctx))
+	}
+}
+
+func (w *Worker) one(ctx context.Context) {
 	j, err := w.Bus.Claim(ctx, w.Holder, w.Lease)
 	if err == nil {
 		w.report(w.execute(ctx, j))
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		w.report(err)
 	}
-	if w.AfterCycle != nil {
-		w.report(w.AfterCycle(ctx))
-	}
 }
 
 func (w *Worker) Run(ctx context.Context) {
+	// There is only one scheduler and consumer loop. Additional slots
+	// claim jobs only and never start without a lease of their own.
+	var slots sync.WaitGroup
+	for i := 1; i < min(16, w.Parallelism); i++ {
+		slots.Go(func() { w.loop(ctx, w.one) })
+	}
+	w.loop(ctx, w.Cycle)
+	slots.Wait()
+}
+
+func (w *Worker) loop(ctx context.Context, cycle func(context.Context)) {
 	ticker := time.NewTicker(w.Poll)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
-		w.Cycle(ctx)
+		cycle(ctx)
 		select {
 		case <-ctx.Done():
 			return

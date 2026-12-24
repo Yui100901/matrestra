@@ -41,6 +41,66 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface GraphRun {
+  id: string;
+  graphId: string;
+  version: number;
+  entry: string;
+  source: string;
+  parent: string;
+  cause: string;
+  actor: string;
+  status: string;
+  inputDigest: string;
+  startedAt: number;
+  finishedAt: number;
+}
+export interface GraphValue {
+  name: string;
+  value: string;
+}
+export interface StartGraph {
+  id: string;
+  version: number;
+  entry: string;
+  inputs: Array<GraphValue>;
+  key: string;
+}
+export interface GraphRef {
+  id: string;
+  version: number;
+}
+export interface RunStep {
+  node: string;
+  status: string;
+  selected: Array<number>;
+  iteration: number;
+  dueAt: number;
+  outputs: Array<GraphValue>;
+  reason: string;
+}
+export interface StepAttempt {
+  operation: string;
+  node: string;
+  iteration: number;
+  generation: number;
+  recovery: string;
+  status: string;
+  inputDigest: string;
+  startedAt: number;
+  finishedAt: number;
+}
+export interface RunDetail {
+  run: GraphRun;
+  steps: Array<RunStep>;
+  attempts: Array<StepAttempt>;
+}
+export interface RunRef {
+  id: string;
+}
+export interface Done {
+  ok: boolean;
+}
 export interface GraphPort {
   name: string;
   kind: string;
@@ -111,10 +171,6 @@ export interface GraphRecord {
   latest: number;
   draft: GraphDraft;
   versions: Array<GraphVersion>;
-}
-export interface GraphRef {
-  id: string;
-  version: number;
 }
 export interface SaveGraph {
   id: string;
@@ -432,9 +488,6 @@ export interface NodeRef {
 export interface FreezeReview {
   id: string;
   proof: Proof;
-}
-export interface Done {
-  ok: boolean;
 }
 export interface ApproveGroup {
   id: string;
@@ -963,6 +1016,10 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  graphStart: StartGraph;
+  graphHistory: GraphRef;
+  graphProgress: RunRef;
+  graphCancel: RunRef;
   graphSteps: undefined;
   graphList: undefined;
   graphDetail: GraphRef;
@@ -1062,6 +1119,10 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  graphStart: GraphRun;
+  graphHistory: Array<GraphRun>;
+  graphProgress: RunDetail;
+  graphCancel: Done;
   graphSteps: Array<StepSpec>;
   graphList: Array<GraphSummary>;
   graphDetail: GraphRecord;
@@ -1161,6 +1222,10 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  graphStart: { method: "POST", path: "/api/v1/engine/start" }, // GraphRun
+  graphHistory: { method: "POST", path: "/api/v1/engine/history" }, // Array<GraphRun>
+  graphProgress: { method: "POST", path: "/api/v1/engine/progress" }, // RunDetail
+  graphCancel: { method: "POST", path: "/api/v1/engine/cancel" }, // Done
   graphSteps: { method: "GET", path: "/api/v1/engine/steps" }, // Array<StepSpec>
   graphList: { method: "GET", path: "/api/v1/engine" }, // Array<GraphSummary>
   graphDetail: { method: "POST", path: "/api/v1/engine/detail" }, // GraphRecord

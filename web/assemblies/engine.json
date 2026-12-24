@@ -24,7 +24,8 @@
   {
     "id": "engine",
     "migrations": [
-      "001_graphs.sql"
+      "001_graphs.sql",
+      "002_runs.sql"
     ],
     "page": {
       "title": "执行图",

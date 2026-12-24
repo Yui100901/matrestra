@@ -2,7 +2,7 @@
   "id": "engine",
   "requires": ["iam"],
   "provides": ["execution_graphs"],
-  "tables": ["engine_graphs","engine_versions"],
+  "tables": ["engine_graphs","engine_versions","engine_runs","engine_attempts"],
   "permissions": [
     {"id":"engine.create","label":"创建执行图","version":1,"risk":"normal","scope":"space","policy":"ordinary","duties":[],"requires":[]},
     {"id":"engine.read","label":"查看执行图与运行","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
