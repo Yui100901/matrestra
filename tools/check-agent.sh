@@ -28,3 +28,5 @@ INPUT
     assert.deepEqual(result, ["ready","cancelled"].map(kind => ({kind, version:1, requestId:"p", sessionId:"s"})))
   '
 )
+MATRESTRA_TEST_AGENT="$tmp/run/package/dist/worker.js" \
+  go test -timeout 90s -count=1 ./internal/modules/ai/agent
