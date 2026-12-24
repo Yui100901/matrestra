@@ -27,7 +27,7 @@ const pages = [
   { id: 'audit', label: '空间审计', icon: <AuditOutlined />, permission: 'platform.audit', Page: Audit },
   { id: 'spaces', label: '空间管理', icon: <ApartmentOutlined />, permission: 'platform.spaces', Page: Spaces },
   { id: 'modules', label: '模块管理', icon: <AppstoreOutlined />, permission: 'platform.modules', Page: Modules },
-  ...features,
+  ...features.filter(entry => !entry.standalone),
 ].map(item => ({ ...item, href: '/console/' + item.id }))
 
 function mayLeave() {
@@ -45,6 +45,7 @@ export default function Workspace(props: Context) {
   const [path, setPath] = useState(location.pathname)
   const [transition, setTransition] = useState(false)
   const [error, setError] = useState('')
+  const direct = account.mustChange ? undefined : features.find(entry => entry.standalone && path === '/console/' + entry.id)
   const page = account.mustChange || ['/', '/console', '/console/'].includes(path)
     ? pages[0] : links.find(item => item.href === path)
 
@@ -57,8 +58,8 @@ export default function Workspace(props: Context) {
     return () => window.removeEventListener('popstate', back)
   }, [path])
   useEffect(() => {
-    document.title = (page?.label ?? '无访问权限') + ' · Matrestra'
-  }, [page])
+    document.title = (direct?.label ?? page?.label ?? '无访问权限') + ' · Matrestra'
+  }, [page, direct])
 
   // Dispose before switching. No old reads or subscriptions may repopulate
   // the new view, even when the response arrives after the cookie rotates.
@@ -83,6 +84,10 @@ export default function Workspace(props: Context) {
   if (transition) return error
     ? <Alert type="error" showIcon title={error} action={<Button onClick={() => refresh()}>重新加载</Button>} />
     : <LoadState state="loading" />
+
+  if (direct) return <Suspense fallback={<LoadState state="loading" />}>
+    <direct.Page key={direct.id + '-' + account.revision + '-' + props.generation} {...props} />
+  </Suspense>
 
   return <Shell links={links} active={page?.id ?? ''} navigate={href => {
     if (href !== path && !mayLeave()) return

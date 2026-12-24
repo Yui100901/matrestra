@@ -17,6 +17,8 @@ func clientService(s *scenes.Service) *clients.Service {
 }
 
 func mountClients(ctx context.Context, r chi.Router, rt access.Runtime, init startup) error {
-	clientshttp.Mount(r, clientService(init.ports.scenes))
+	s := clientService(init.ports.scenes)
+	clientshttp.Mount(r, s)
+	clientshttp.Open(init.public, s)
 	return nil
 }

@@ -125,7 +125,8 @@
   {
     "id": "clients",
     "migrations": [
-      "001_clients.sql"
+      "001_clients.sql",
+      "002_oauth.sql"
     ],
     "page": {
       "title": "控制端应用",

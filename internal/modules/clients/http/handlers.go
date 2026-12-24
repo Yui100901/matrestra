@@ -8,6 +8,8 @@ import (
 )
 
 func Mount(r chi.Router, s *app.Service) {
+	r.Post(api.Path("clientConsent"), httpx.Post(s.Consent))
+	r.Post(api.Path("clientDecision"), httpx.Post(s.Decide))
 	r.Post(api.Path("clientList"), httpx.Post(s.List))
 	r.Post(api.Path("clientGrants"), httpx.Post(s.Grants))
 	r.Post(api.Path("clientPreview"), httpx.Post(s.Preview))

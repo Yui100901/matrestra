@@ -63,6 +63,14 @@ func (s *Service) Apply(ctx context.Context, in api.ClientApply) (api.ClientResu
 		if err != nil {
 			return err
 		}
+		if c := d.Change; c.Action == "rotate" || c.Action == "disable" || c.Action == "revoke" {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM client_sessions WHERE space_id=? AND app_id=? AND (?='' OR grant_id=?)`, a.Space, app.ID, c.GrantID, c.GrantID); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM client_consents WHERE space_id=? AND app_id=? AND (?='' OR grant_id=?)`, a.Space, app.ID, c.GrantID, c.GrantID); err != nil {
+				return err
+			}
+		}
 		return s.Audit(ctx, tx, a, "clients."+d.Change.Action, target)
 	})
 	if err != nil {

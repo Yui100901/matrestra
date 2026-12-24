@@ -1714,29 +1714,6 @@ export interface MarkNotice {
   nodeId: string;
   id: string;
 }
-export interface ClientRegistration {
-  name: string;
-  kind: string;
-  redirectUri: string;
-  machineId: string;
-}
-export interface ClientApp {
-  id: string;
-  registration: ClientRegistration;
-  enabled: boolean;
-  revision: number;
-  hasKey: boolean;
-  keyVersion: number;
-  createdAt: number;
-}
-export interface ClientList {
-  apps: Array<ClientApp>;
-  next: string;
-}
-export interface ClientQuery {
-  appId: string;
-  after: string;
-}
 export interface FieldSpec {
   key: string;
   type: string;
@@ -1773,6 +1750,48 @@ export interface ClientScope {
   quota: number;
   timeoutSeconds: number;
 }
+export interface ClientConsent {
+  name: string;
+  appId: string;
+  grantId: string;
+  redirectUri: string;
+  instanceName: string;
+  scope: ClientScope;
+  expiresAt: number;
+}
+export interface ClientPrompt {
+  requestId: string;
+}
+export interface ClientRedirect {
+  location: string;
+}
+export interface ClientDecision {
+  requestId: string;
+  allow: boolean;
+}
+export interface ClientRegistration {
+  name: string;
+  kind: string;
+  redirectUri: string;
+  machineId: string;
+}
+export interface ClientApp {
+  id: string;
+  registration: ClientRegistration;
+  enabled: boolean;
+  revision: number;
+  hasKey: boolean;
+  keyVersion: number;
+  createdAt: number;
+}
+export interface ClientList {
+  apps: Array<ClientApp>;
+  next: string;
+}
+export interface ClientQuery {
+  appId: string;
+  after: string;
+}
 export interface ClientGrant {
   id: string;
   appId: string;
@@ -1788,6 +1807,7 @@ export interface ClientGrants {
   next: string;
 }
 export interface ClientImpact {
+  affectedSessions: number;
   application: ClientApp;
   grant: ClientGrant | null;
   affectedGrants: number;
@@ -2934,6 +2954,8 @@ export interface Requests {
   eventFollow: Follow;
   noticesList: NoticeQuery;
   noticesRead: MarkNotice;
+  clientConsent: ClientPrompt;
+  clientDecision: ClientDecision;
   clientList: ClientQuery;
   clientGrants: ClientQuery;
   clientPreview: ClientChange;
@@ -3159,6 +3181,8 @@ export interface Responses {
   eventFollow: Follow;
   noticesList: NoticeList;
   noticesRead: Notice;
+  clientConsent: ClientConsent;
+  clientDecision: ClientRedirect;
   clientList: ClientList;
   clientGrants: ClientGrants;
   clientPreview: ClientImpact;
@@ -3384,6 +3408,8 @@ export const endpoints = {
   eventFollow: { method: "POST", path: "/api/v1/events/follow" }, // Follow
   noticesList: { method: "POST", path: "/api/v1/notices/list" }, // NoticeList
   noticesRead: { method: "POST", path: "/api/v1/notices/read" }, // Notice
+  clientConsent: { method: "POST", path: "/api/v1/clients/consent" }, // ClientConsent
+  clientDecision: { method: "POST", path: "/api/v1/clients/decision" }, // ClientRedirect
   clientList: { method: "POST", path: "/api/v1/clients/list" }, // ClientList
   clientGrants: { method: "POST", path: "/api/v1/clients/grants" }, // ClientGrants
   clientPreview: { method: "POST", path: "/api/v1/clients/preview" }, // ClientImpact

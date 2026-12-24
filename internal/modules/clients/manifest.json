@@ -8,7 +8,9 @@
   ],
   "tables": [
     "client_apps",
-    "client_grants"
+    "client_grants",
+    "client_consents",
+    "client_sessions"
   ],
   "permissions": [
     {
