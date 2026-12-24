@@ -1,4 +1,4 @@
-//go:build sensors || resources
+//go:build wss || sensors || resources
 
 package host
 

@@ -111,7 +111,7 @@ func Serve(ctx context.Context, c config.Config) error {
 	var deviceAPI http.Handler
 	if c.DeviceListen != "" || c.DeviceCert != "" || c.DeviceKey != "" {
 		if deviceGateway == nil || c.DeviceListen == "" || c.DeviceCert == "" || c.DeviceKey == "" {
-			return errors.New("device HTTPS not installed or not configured")
+			return errors.New("device TLS listener not installed or not configured")
 		}
 		devicePort, deviceAPI, err = deviceGateway(ctx, c, access.Runtime{Bus: bus, Authority: accounts}, master)
 		if err != nil {
@@ -168,6 +168,9 @@ func serveListener(ctx context.Context, ln net.Listener, h http.Handler, drain f
 		s.MaxHeaderBytes = 8 << 10
 		// Standard TLS diagnostics can contain peer-supplied data.
 		s.ErrorLog = log.New(io.Discard, "", 0)
+		if closer, ok := h.(io.Closer); ok {
+			defer closer.Close()
+		}
 	}
 	done := make(chan error, 1)
 	go func() { done <- s.Serve(ln) }()

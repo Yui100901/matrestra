@@ -47,7 +47,8 @@
     "migrations": [
       "001_devices.sql",
       "002_challenges.sql",
-      "003_denials.sql"
+      "003_denials.sql",
+      "004_channels.sql"
     ],
     "page": {
       "title": "设备接入",
@@ -219,6 +220,14 @@
     "page": {
       "title": "分批运维",
       "path": "/console/ops"
+    }
+  },
+  {
+    "id": "wss",
+    "migrations": [],
+    "page": {
+      "title": "WSS 设备通道",
+      "path": "/console/devices"
     }
   }
 ]

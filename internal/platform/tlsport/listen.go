@@ -1,4 +1,5 @@
-package http
+// Package tlsport binds a dedicated TLS listener for device transports.
+package tlsport
 
 import (
 	"crypto/tls"
@@ -80,7 +81,7 @@ func Listen(c config.Config) (net.Listener, error) {
 	}
 	ln, err := net.Listen("tcp", c.DeviceListen)
 	if err != nil {
-		return nil, errors.New("device HTTPS listener unavailable")
+		return nil, errors.New("device TLS listener unavailable")
 	}
 	return tls.NewListener(ln, &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{pair}}), nil
 }

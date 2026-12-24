@@ -63,13 +63,13 @@ func (s *Service) digest(value string) []byte {
 
 type record struct {
 	api.Device
-	space, node, typeID, issuer string
-	capability                  int64
-	public                      ed25519.PublicKey
+	space, node, typeID, issuer, link string
+	capability                        int64
+	public                            ed25519.PublicKey
 }
 
 const projection = `SELECT d.space_id,d.node_id,d.type_id,d.id,d.revision,d.state,d.key_version,d.generation,d.reason,
- k.public_key,k.capability,c.manual,c.expires_at,c.issuer,coalesce(s.last_seen,0),coalesce(s.idle_until,0),coalesce(e.code,''),coalesce(e.at,0),coalesce(s.channel,''),coalesce(s.detached_at,0)
+ k.public_key,k.capability,c.manual,c.expires_at,c.issuer,coalesce(s.last_seen,0),coalesce(s.idle_until,0),coalesce(e.code,''),coalesce(e.at,0),coalesce(s.channel,''),coalesce(s.detached_at,0),coalesce(s.link,'')
  FROM device_identities d JOIN device_keys k ON k.device_id=d.id AND k.version=d.key_version
  JOIN device_codes c ON c.device_id=d.id AND c.key_version=d.key_version
  LEFT JOIN device_last_denials e ON e.device_id=d.id AND e.key_version=d.key_version
@@ -79,7 +79,7 @@ const projection = `SELECT d.space_id,d.node_id,d.type_id,d.id,d.revision,d.stat
 func scan(row interface{ Scan(...any) error }, now int64) (record, error) {
 	var v record
 	err := row.Scan(&v.space, &v.node, &v.typeID, &v.ID, &v.Revision, &v.State, &v.KeyVersion, &v.Generation, &v.Reason,
-		&v.public, &v.capability, &v.Manual, &v.ExpiresAt, &v.issuer, &v.LastSeen, &v.IdleUntil, &v.LastDenial, &v.DeniedAt, &v.Channel, &v.DetachedAt)
+		&v.public, &v.capability, &v.Manual, &v.ExpiresAt, &v.issuer, &v.LastSeen, &v.IdleUntil, &v.LastDenial, &v.DeniedAt, &v.Channel, &v.DetachedAt, &v.link)
 	if err != nil {
 		return record{}, err
 	}

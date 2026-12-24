@@ -97,6 +97,9 @@ func (s *Service) exchange(ctx context.Context, packet []byte, effect Effect, li
 			out.Code = code
 			return nil
 		}
+		if link.Bound && (r.link != link.ID || r.Channel != link.Channel || !r.Online) {
+			return nil
+		}
 		if link.Peer != "" && link.Peer != r.ID || link.Match != nil && !link.Match(req) {
 			return nil
 		}

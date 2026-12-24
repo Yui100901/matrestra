@@ -13,6 +13,7 @@ import (
 // after signature verification, before any message can be consumed.
 type Link struct {
 	Channel, ID, Peer string
+	Bound             bool
 	Match             func(device.Request) bool
 }
 

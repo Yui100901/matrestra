@@ -5,7 +5,7 @@ import { endpoints } from '../src/api/generated.ts'
 // Verify deployable chunks, including lazy pages. The independent backend
 // checks inspect the binary, registered routes, schema and migration history.
 const builds = new Map([
-  ['dist', 'core'], ['dist-sensors', 'sensors'], ['dist-directory', 'directory'], ['dist-inventory', 'inventory'],
+  ['dist', 'core'], ['dist-wss', 'wss'], ['dist-sensors', 'sensors'], ['dist-directory', 'directory'], ['dist-inventory', 'inventory'],
   ['dist-license', 'license'], ['dist-projects', 'projects'], ['dist-ssh', 'ssh'], ['dist-services', 'services'], ['dist-engine', 'engine'], ['dist-logs', 'logs'], ['dist-ops', 'ops'], ['dist-delivery', 'delivery'], ['dist-ai', 'ai'], ['dist-complete', 'complete'], ['dist-resources', 'resources'],
   ['dist-lab-core', 'core'], ['dist-lab-full', 'full'],
 ])
