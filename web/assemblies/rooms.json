@@ -64,7 +64,8 @@
   {
     "id": "actions",
     "migrations": [
-      "001_actions.sql"
+      "001_actions.sql",
+      "002_reading.sql"
     ],
     "page": {
       "title": "设备动作",
@@ -136,7 +137,8 @@
   {
     "id": "telemetry",
     "migrations": [
-      "001_readings.sql"
+      "001_readings.sql",
+      "002_comparison.sql"
     ],
     "page": {
       "title": "设备观测",

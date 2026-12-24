@@ -83,6 +83,17 @@ func TestHTTPSActionsDeliveryAndConfirmation(t *testing.T) {
 	if err != nil || current.Attempts != 1 || current.Confirmation != "confirmed" || current.ReadingID != r.RecordID || current.ReceivedAt == 0 || current.FinishedAt == 0 {
 		t.Fatal(current, err)
 	}
+	query := api.ActionQuery{NodeID: h.node.ID, ReadingID: r.RecordID}
+	if linked, err := s.List(actor, query); err != nil || len(linked.Items) != 1 || linked.Items[0].ID != o.ID {
+		t.Fatal("missing confirmed action", linked, err)
+	}
+	if linked, err := s.List(h.viewer, query); !errors.Is(err, access.ErrDenied) || len(linked.Items) != 0 {
+		t.Fatal("action exposed", linked, err)
+	}
+	query.ReadingID = rand.Text()
+	if linked, err := s.List(actor, query); err != nil || len(linked.Items) != 0 {
+		t.Fatal("unrelated action", linked, err)
+	}
 	if _, err := s.Get(h.viewer, api.ActionRef{ID: o.ID}); !errors.Is(err, access.ErrDenied) {
 		t.Fatal(err)
 	}

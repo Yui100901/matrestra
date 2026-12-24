@@ -204,6 +204,8 @@ var Endpoints = []Endpoint{
 	{"telemetryRead", "POST", "/api/v1/telemetry/read", PropertyView{}, NodeRef{}},
 	{"telemetryEvents", "POST", "/api/v1/telemetry/events", ObservationPage{}, ObservationsQuery{}},
 	{"telemetryHistory", "POST", "/api/v1/telemetry/history", ObservationPage{}, ObservationsQuery{}},
+	{"telemetryCompare", "POST", "/api/v1/telemetry/compare", ReadingComparison{}, CompareReadings{}},
+	{"telemetryFields", "POST", "/api/v1/telemetry/fields", []ComparisonOptions{}, ComparisonNodes{}},
 	{"telemetryDesire", "POST", "/api/v1/telemetry/desire", DesiredValue{}, Desire{}},
 
 	{"deviceList", "GET", "/api/v1/devices", []Device{}, nil},
