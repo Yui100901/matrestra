@@ -127,7 +127,9 @@ try {
     await choose(controller, '观测节点', left.node.name + ' · ' + left.node.id)
     const to = name => controller.getByRole('link', { name, exact: true }).click()
     const checkLeft = async () => {
-      await text(controller, left.node.name + ' · v1 · ' + left.node.id).waitFor()
+      // Ant also announces the selected label in an aria-live span after
+      // keyboard interaction. Assert the value rendered by the field.
+      await controller.getByTitle(left.node.name + ' · v1 · ' + left.node.id, { exact: true }).waitFor()
       assert.equal(new URL(controller.url()).searchParams.get('node'), left.node.id)
       await field(controller, 'brightness').waitFor()
     }
@@ -145,7 +147,7 @@ try {
     assert.equal(await field(controller, 'brightness').inputValue(), '63')
     controller.once('dialog', d => d.accept())
     await to('查看此设备的状态')
-    await text(controller, left.node.name + ' · ' + left.node.id).waitFor()
+    await controller.getByTitle(left.node.name + ' · ' + left.node.id, { exact: true }).waitFor()
     await controller.goto(url + '/console/actions?node=missing')
     const unavailable = page => text(page, '原节点不可用或无操作记录查看权限，请重新选择').waitFor()
     await unavailable(controller)
