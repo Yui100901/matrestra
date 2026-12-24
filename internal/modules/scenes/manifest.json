@@ -85,6 +85,42 @@
       "requires": [
         "scenes.read"
       ]
+    },
+    {
+      "id": "scenes.share",
+      "label": "向控制端授予实例范围",
+      "version": 1,
+      "risk": "high",
+      "scope": "object",
+      "policy": "ordinary",
+      "duties": [],
+      "requires": [
+        "scenes.read"
+      ]
+    },
+    {
+      "id": "scenes.observe",
+      "label": "通过控制端读取实例属性",
+      "version": 1,
+      "risk": "normal",
+      "scope": "object",
+      "policy": "ordinary",
+      "duties": [],
+      "requires": [
+        "scenes.read"
+      ]
+    },
+    {
+      "id": "scenes.subscribe",
+      "label": "通过控制端订阅实例事件",
+      "version": 1,
+      "risk": "normal",
+      "scope": "object",
+      "policy": "ordinary",
+      "duties": [],
+      "requires": [
+        "scenes.read"
+      ]
     }
   ]
 }

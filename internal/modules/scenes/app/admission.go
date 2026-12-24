@@ -34,7 +34,11 @@ func (s *Service) resolve(ctx context.Context, tx *sql.Tx, space string, ref api
 	if err != nil {
 		return bound{}, err
 	}
-	if f.Instance.View.Revision != o.View.BindingRevision {
+	return s.boundOperation(ctx, tx, o, f)
+}
+
+func (s *Service) boundOperation(ctx context.Context, tx *sql.Tx, o operation, f facts) (bound, error) {
+	if o.View.Disabled || f.Instance.View.ID != o.View.Ref.InstanceID || f.Instance.View.Revision != o.View.BindingRevision {
 		return bound{}, access.ErrConflict
 	}
 	fresh, err := s.publish(ctx, tx, o.Actor, f, o.View)

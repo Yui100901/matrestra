@@ -8,6 +8,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/ai"
 	"github.com/Yui100901/matrestra/internal/modules/batches"
 	"github.com/Yui100901/matrestra/internal/modules/catalog"
+	"github.com/Yui100901/matrestra/internal/modules/clients"
 	"github.com/Yui100901/matrestra/internal/modules/delivery"
 	"github.com/Yui100901/matrestra/internal/modules/engine"
 	"github.com/Yui100901/matrestra/internal/modules/events"
@@ -33,9 +34,9 @@ import (
 )
 
 func installed() []module.Bundle {
-	return []module.Bundle{platform.Bundle, iam.Bundle, catalog.Bundle, nodes.Bundle, identity.Bundle, https.Bundle, wss.Bundle, mqtt.Bundle, telemetry.Bundle, events.Bundle, notices.Bundle, actions.Bundle, batches.Bundle, products.Bundle, licenses.Bundle, vault.Bundle, engine.Bundle, projects.Bundle, scenes.Bundle, ssh.Bundle, services.Bundle, logs.Bundle, ops.Bundle, delivery.Bundle, ai.Bundle}
+	return []module.Bundle{platform.Bundle, iam.Bundle, catalog.Bundle, nodes.Bundle, identity.Bundle, https.Bundle, wss.Bundle, mqtt.Bundle, telemetry.Bundle, events.Bundle, notices.Bundle, actions.Bundle, batches.Bundle, products.Bundle, licenses.Bundle, vault.Bundle, engine.Bundle, projects.Bundle, scenes.Bundle, clients.Bundle, ssh.Bundle, services.Bundle, logs.Bundle, ops.Bundle, delivery.Bundle, ai.Bundle}
 }
 
-var featureMounts = []featureMount{mountCatalog, mountNodes, mountDevices, mountTelemetry, mountEvents, mountNotices, mountActions, mountBatches, mountProducts, mountLicenses, mountVault, mountEngine, mountProjects, mountScenes, mountSSH, mountServices, mountLogs, mountOps, mountDelivery, mountAI}
+var featureMounts = []featureMount{mountCatalog, mountNodes, mountDevices, mountTelemetry, mountEvents, mountNotices, mountActions, mountBatches, mountProducts, mountLicenses, mountVault, mountEngine, mountProjects, mountScenes, mountClients, mountSSH, mountServices, mountLogs, mountOps, mountDelivery, mountAI}
 var deviceGateway featureGateway = openDeviceTLS(bindHTTPS, bindWSS)
 var brokerGateway featureBroker = openBroker

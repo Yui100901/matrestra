@@ -94,11 +94,7 @@ func (s *Service) recorded(ctx context.Context, tx *sql.Tx, record access.Subjec
 	if actor.person != record.Person || actor.principal != record.Principal || actor.member.Kind != "person" {
 		return nil, ErrDenied
 	}
-	var revision int64
-	if err := tx.QueryRowContext(ctx, "SELECT revision FROM memberships WHERE space_id=? AND id=?", record.Space, record.Member).Scan(&revision); err != nil {
-		return nil, err
-	}
-	if record.MemberRevision != revision {
+	if record.MemberRevision != actor.member.Revision {
 		return nil, ErrDenied
 	}
 	if permission != "" {

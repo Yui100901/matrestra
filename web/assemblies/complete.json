@@ -112,6 +112,27 @@
     }
   },
   {
+    "id": "scenes",
+    "migrations": [
+      "001_scenes.sql",
+      "002_invocations.sql"
+    ],
+    "page": {
+      "title": "场景与操作",
+      "path": "/console/scenes"
+    }
+  },
+  {
+    "id": "clients",
+    "migrations": [
+      "001_clients.sql"
+    ],
+    "page": {
+      "title": "控制端应用",
+      "path": "/console/clients"
+    }
+  },
+  {
     "id": "engine",
     "migrations": [
       "001_graphs.sql",
@@ -247,17 +268,6 @@
     "page": {
       "title": "分批运维",
       "path": "/console/ops"
-    }
-  },
-  {
-    "id": "scenes",
-    "migrations": [
-      "001_scenes.sql",
-      "002_invocations.sql"
-    ],
-    "page": {
-      "title": "场景与操作",
-      "path": "/console/scenes"
     }
   },
   {

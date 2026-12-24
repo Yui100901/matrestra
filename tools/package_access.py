@@ -46,11 +46,13 @@ def check_access(executable, root, package):
         api("telemetry/nodes", status=403 if "telemetry" in state else 404)
         api("batches/list", {"before": 0}, status=403 if "batches" in state else 404)
         api("scenes/catalog", {"id":"denied"}, status=403 if "scenes" in state else 404)
+        api("clients/list", {}, status=403 if "clients" in state else 404)
         if package == "flows":
-            for name in ("catalog", "projects", "engine", "scenes"):
+            for name in ("catalog", "projects", "engine", "scenes", "clients"):
                 plan = api("modules/" + name + "/preview", {"enable": True})
                 api("modules/apply", {"token": plan["token"]})
             api("scenes/catalog", {"id":"denied"}, status=403)
+            api("clients/list", {}, status=403)
             api("actions/nodes", status=404)
             return None
         if package in ("sensors", "wss", "mqtt", "iot", "rooms"):
@@ -70,10 +72,11 @@ def check_access(executable, root, package):
             api("telemetry/read", {"id": "missing"}, status=403)
             api("licenses/search", {}, status=404)
             if package in ("iot", "rooms"):
-                for name in (("projects", "engine", "scenes") if package == "rooms" else ("projects", "scenes")):
+                for name in (("projects", "engine", "scenes", "clients") if package == "rooms" else ("projects", "scenes", "clients")):
                     plan = api("modules/" + name + "/preview", {"enable": True})
                     api("modules/apply", {"token": plan["token"]})
                 api("scenes/catalog", {"id":"denied"}, status=403)
+                api("clients/list", {}, status=403)
             api("engine", status=403 if package == "rooms" else 404)
             return None
         api("products", status=403 if "products" in state else 404)

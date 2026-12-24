@@ -32,20 +32,6 @@
     }
   },
   {
-    "id": "engine",
-    "migrations": [
-      "001_graphs.sql",
-      "002_runs.sql",
-      "003_rules.sql",
-      "004_output.sql",
-      "005_reviewed.sql"
-    ],
-    "page": {
-      "title": "执行图",
-      "path": "/console/engine"
-    }
-  },
-  {
     "id": "projects",
     "migrations": [
       "001_projects.sql"
@@ -64,6 +50,30 @@
     "page": {
       "title": "场景与操作",
       "path": "/console/scenes"
+    }
+  },
+  {
+    "id": "clients",
+    "migrations": [
+      "001_clients.sql"
+    ],
+    "page": {
+      "title": "控制端应用",
+      "path": "/console/clients"
+    }
+  },
+  {
+    "id": "engine",
+    "migrations": [
+      "001_graphs.sql",
+      "002_runs.sql",
+      "003_rules.sql",
+      "004_output.sql",
+      "005_reviewed.sql"
+    ],
+    "page": {
+      "title": "执行图",
+      "path": "/console/engine"
     }
   }
 ]

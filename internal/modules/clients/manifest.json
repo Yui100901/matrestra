@@ -1,0 +1,73 @@
+{
+  "id": "clients",
+  "requires": [
+    "scenes"
+  ],
+  "provides": [
+    "control_clients"
+  ],
+  "tables": [
+    "client_apps",
+    "client_grants"
+  ],
+  "permissions": [
+    {
+      "id": "clients.read",
+      "label": "查看控制端应用与授权",
+      "version": 1,
+      "risk": "normal",
+      "scope": "space",
+      "policy": "ordinary",
+      "duties": [],
+      "requires": []
+    },
+    {
+      "id": "clients.create",
+      "label": "登记控制端应用",
+      "version": 1,
+      "risk": "normal",
+      "scope": "space",
+      "policy": "ordinary",
+      "duties": [],
+      "requires": [
+        "clients.read"
+      ]
+    },
+    {
+      "id": "clients.manage",
+      "label": "启停控制端应用",
+      "version": 1,
+      "risk": "high",
+      "scope": "space",
+      "policy": "ordinary",
+      "duties": [],
+      "requires": [
+        "clients.read"
+      ]
+    },
+    {
+      "id": "clients.keys",
+      "label": "轮换机器应用凭据",
+      "version": 1,
+      "risk": "high",
+      "scope": "space",
+      "policy": "ordinary",
+      "duties": [],
+      "requires": [
+        "clients.read"
+      ]
+    },
+    {
+      "id": "clients.grant",
+      "label": "授予或撤销控制端范围",
+      "version": 1,
+      "risk": "high",
+      "scope": "space",
+      "policy": "ordinary",
+      "duties": [],
+      "requires": [
+        "clients.read"
+      ]
+    }
+  ]
+}

@@ -12,9 +12,9 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/module"
 )
 
-func pureFlow(t *testing.T) (*roomLab, api.SceneOperation) {
+func pureFlow(t *testing.T, points ...string) (*roomLab, api.SceneOperation) {
 	t.Helper()
-	h := roomFixture(t, []module.Bundle{engine.Bundle}, "engine.create", "engine.read", "engine.edit", "engine.publish", "engine.run", "engine.rules")
+	h := roomFixture(t, []module.Bundle{engine.Bundle}, append(points, "engine.create", "engine.read", "engine.edit", "engine.publish", "engine.run", "engine.rules")...)
 	graphs := graphService(t, h.roleLab)
 	h.ops.Graphs = graphs
 	graphs.CheckPinned = h.ops.CheckPinned

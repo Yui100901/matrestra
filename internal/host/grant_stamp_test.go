@@ -140,3 +140,57 @@ func TestGrantLookupScopesTimeAndTransaction(t *testing.T) {
 		t.Fatal("foreign transaction", err)
 	}
 }
+
+func TestObjectStampDoesNotImpersonateOwner(t *testing.T) {
+	h := featureFixture(t, engine.Bundle)
+	_, registrar, _ := h.operator(t, "registrar", "iam.members")
+	machine, err := h.s.AddMember(registrar, api.AddMember{Kind: "application", Handle: "meter", DisplayName: "Meter"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := h.s.Me(registrar)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := access.ObjectCheck{Point: "engine.read", Target: contract.Scope("demo")}
+	stamp := func(space, kind string, checks ...access.ObjectCheck) (string, error) {
+		var stamp string
+		err := h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+			var err error
+			stamp, err = h.s.ObjectStamp(ctx, tx, space, machine.ID, kind, checks...)
+			return err
+		})
+		return stamp, err
+	}
+	space := a.Space.ID
+	denied := func(space, kind string, checks ...access.ObjectCheck) {
+		t.Helper()
+		if v, err := stamp(space, kind, checks...); v != "" || !errors.Is(err, access.ErrDenied) {
+			t.Fatal(kind, checks, err)
+		}
+	}
+	denied(space, "application", check)
+	denied("foreign", "application")
+	denied(space, "person")
+	denied(space, "automation")
+	h.bind(t, machine, h.create(t, "observer", "engine.read"), check.Target)
+	h.bind(t, machine, h.create(t, "creator", "engine.create"), domain.Whole)
+	before, err := stamp(space, "application", check)
+	if err != nil || before == "" {
+		t.Fatal(err)
+	}
+	denied(space, "application", access.ObjectCheck{Point: "engine.read", Target: contract.Scope("other")})
+	denied(space, "application", access.ObjectCheck{Point: "engine.create"})
+	denied(space, "person", check)
+	for i, enabled := range []bool{false, true} {
+		if err := h.s.UpdateMember(h.admin, api.UpdateMember{ID: machine.ID, Revision: machine.Revision + int64(i), Enabled: enabled}); err != nil {
+			t.Fatal(err)
+		}
+		if !enabled {
+			denied(space, "application", check)
+		}
+	}
+	if after, err := stamp(space, "application", check); err != nil || after == before {
+		t.Fatal("membership restored a stale decision", err)
+	}
+}

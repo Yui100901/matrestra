@@ -3,10 +3,12 @@
 package host
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/catalog"
+	"github.com/Yui100901/matrestra/internal/modules/clients"
 	"github.com/Yui100901/matrestra/internal/modules/projects"
 	"github.com/Yui100901/matrestra/internal/modules/scenes"
 	scene "github.com/Yui100901/matrestra/internal/modules/scenes/app"
@@ -22,7 +24,11 @@ type roomLab struct {
 func roomFixture(t *testing.T, extras []module.Bundle, rights ...string) *roomLab {
 	t.Helper()
 	modules := append([]module.Bundle{catalog.Bundle, projects.Bundle}, extras...)
-	h := featureFixture(t, append(modules, scenes.Bundle)...)
+	modules = append(modules, scenes.Bundle)
+	if slices.Contains(rights, "clients.read") {
+		modules = append(modules, clients.Bundle)
+	}
+	h := featureFixture(t, modules...)
 	points := []string{"projects.read", "projects.manage", "projects.create", "projects.link", "projects.inspect", "projects.control", "projects.subscribe", "projects.automate", "catalog.read", "scenes.read", "scenes.define", "scenes.bind", "scenes.publish", "scenes.run", "scenes.automate"}
 	_, ctx, b := h.operator(t, "designer", append(points, rights...)...)
 	p := &projectLab{roleLab: h, ctx: ctx, binding: b, service: projectService(h.runtime())}
