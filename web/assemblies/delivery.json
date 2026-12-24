@@ -93,7 +93,8 @@
       "003_builds.sql",
       "004_artifacts.sql",
       "005_deployments.sql",
-      "006_releases.sql"
+      "006_releases.sql",
+      "007_migrations.sql"
     ],
     "page": {
       "title": "项目交付",

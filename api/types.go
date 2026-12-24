@@ -18,6 +18,11 @@ type Endpoint struct {
 }
 
 var Endpoints = []Endpoint{
+	{"migrationList", "POST", "/api/v1/delivery/migrations", MigrationPage{}, MigrationQuery{}},
+	{"migrationDetail", "POST", "/api/v1/delivery/migrations/detail", JobMigration{}, MigrationRef{}},
+	{"migrationReview", "POST", "/api/v1/delivery/migrations/review", Ticket{}, MigrationReview{}},
+	{"migrationApply", "POST", "/api/v1/delivery/migrations/apply", JobMigration{}, MigrationApply{}},
+
 	{"releasePreview", "POST", "/api/v1/delivery/releases/preview", ReleaseDetail{}, ReleaseInput{}},
 	{"releaseReview", "POST", "/api/v1/delivery/releases/review", Ticket{}, ReleaseReview{}},
 	{"releaseApply", "POST", "/api/v1/delivery/releases/apply", ProductionRelease{}, ReleaseApply{}},

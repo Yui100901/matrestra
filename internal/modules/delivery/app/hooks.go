@@ -17,6 +17,8 @@ import (
 )
 
 type Graphs interface {
+	Evidence(context.Context, *sql.Tx, access.Subject, contract.Comparison) (contract.Observation, error)
+	Quiescent(context.Context, *sql.Tx, access.Subject, api.GraphRef, bool) error
 	GuardArtifact(context.Context, *sql.Tx, contract.Task, string) error
 	ArtifactReferenced(context.Context, *sql.Tx, string, string, string) (bool, error)
 	GuardTask(context.Context, *sql.Tx, contract.Task) error
