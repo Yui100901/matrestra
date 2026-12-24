@@ -1,0 +1,88 @@
+import { useEffect, useState } from 'react'
+import { Alert, Button, Select } from 'antd'
+import type { ContainerOperation, Project } from '../../api/generated'
+import type { Client } from '../../api/client'
+import { LoadState, PageHeader, Panel } from '../../ui'
+import { useQuery } from '../../patterns/useQuery'
+import type { Context } from '../account/Workspace'
+import { Code, Summary } from './Common'
+import Inventory from './Inventory'
+import RecordView from './Record'
+import Transfer, { type Plan } from './Transfer'
+import s from '../../patterns/Fields.module.css'
+
+function ProjectView({ client, project }: { client: Client, project: Project }) {
+  const [offset, move] = useState(0)
+  const [id, select] = useState('')
+  const [plan, prepare] = useState<Plan>()
+  const { data, error, reload } = useQuery(client, 'containerList', { projectId: project.id, offset: id ? 0 : offset, id })
+  function open(next: string) {
+    prepare(undefined)
+    select(next)
+    if (next === id) reload()
+  }
+  const back = () => open('')
+  if (error || (id && data && !data.items.length)) return <div className={s.stack}>
+    <Alert type="error" title={error || '当前记录不可用，请刷新项目记录。'} />
+    <Button onClick={back}>重新加载项目记录</Button>
+  </div>
+  if (!data) return <LoadState state="loading" />
+  function restore(v: ContainerOperation) {
+    if (data?.canRestore && v.kind === 'capture' && v.state === 'success' && v.packageId) {
+      return () => prepare({ kind: 'restore', item: v, source: v.host })
+    }
+  }
+  const item = data.items[0]
+  if (plan) return <Transfer client={client} plan={plan} hosts={data.targets} back={() => prepare(undefined)} open={open} />
+  if (id && item) return <RecordView client={client} item={item} back={back} reload={reload} restore={restore(item)} />
+  return <>
+    <Inventory client={client} page={data} capture={(source, item) => prepare({ kind: 'capture', source, item })} />
+    <Panel title="项目记录" extra={<Button onClick={reload}>刷新项目记录</Button>}>
+      {!data.items.length && <span className={s.muted}>暂无迁移或镜像记录</span>}
+      {data.items.map(v => {
+        const usePackage = restore(v)
+        return <div key={v.id} className={s.row}>
+          <Summary item={v} />
+          <Button onClick={() => open(v.id)}>查看详情</Button>
+          {usePackage && <Button onClick={usePackage}>恢复到新主机</Button>}
+        </div>
+      })}
+      {(!!offset || data.more) && <div className={s.actions}>
+        <Button disabled={!offset} onClick={() => move(offset - 50)}>上一批</Button>
+        <Button disabled={!data.more} onClick={() => move(offset + 50)}>下一批</Button>
+      </div>}
+    </Panel>
+  </>
+}
+
+export default function Containers({ client, generation }: Context) {
+  const [project, choose] = useState<Project>()
+  const [filter, search] = useState('')
+  const [keyword, find] = useState('')
+  const { data, error, reload } = useQuery(client, 'projectSearch', { keyword, offset: 0, limit: 100 })
+  useEffect(() => {
+    const timer = window.setTimeout(() => find(filter.trim()), 200)
+    return () => window.clearTimeout(timer)
+  }, [filter])
+  useEffect(() => {
+    if (!keyword && data) choose(old => old ?? data.items[0])
+  }, [keyword, data])
+  const options = data?.items ?? []
+  return <div className={s.stack}>
+    <PageHeader title="容器与应用迁移" description="查看主机清单，核对停写影响，或从项目记录中选择应用包恢复。" />
+    <Panel title="项目范围">
+      <div className={s.stack}>
+        <Select aria-label="选择项目" showSearch={{ filterOption: false, onSearch: search }}
+          loading={!data && !error} placeholder="查找已授权的项目" value={project?.id}
+          options={(project && !options.some(v => v.id === project.id) ? [project, ...options] : options)
+            .map(v => ({ label: v.name, value: v.id }))}
+          onChange={id => {
+            if (window.dispatchEvent(new Event('matrestra-leave', { cancelable: true }))) choose(options.find(v => v.id === id))
+          }} />
+        {error && <Alert type="error" title={error} action={<Button onClick={reload}>重试</Button>} />}
+        {project && <Code label="项目标识" value={project.id} />}
+      </div>
+    </Panel>
+    {project && <ProjectView key={project.id + ':' + generation} client={client} project={project} />}
+  </div>
+}

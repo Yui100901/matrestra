@@ -24,6 +24,7 @@
     "build:engine": "vite build --mode engine",
     "build:logs": "vite build --mode logs",
     "build:ops": "vite build --mode ops",
+    "build:containers": "vite build --mode containers",
     "build:delivery": "vite build --mode delivery",
     "build:ai": "vite build --mode ai",
     "build:complete": "vite build --mode complete",

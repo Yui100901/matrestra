@@ -16,6 +16,7 @@ import services from './assemblies/services.json' with { type: 'json' }
 import engine from './assemblies/engine.json' with { type: 'json' }
 import logs from './assemblies/logs.json' with { type: 'json' }
 import ops from './assemblies/ops.json' with { type: 'json' }
+import containers from './assemblies/containers.json' with { type: 'json' }
 import delivery from './assemblies/delivery.json' with { type: 'json' }
 import ai from './assemblies/ai.json' with { type: 'json' }
 import complete from './assemblies/complete.json' with { type: 'json' }
@@ -23,7 +24,7 @@ import full from './assemblies/full.json' with { type: 'json' }
 
 export const packages = new Map<string, ReadonlyArray<{ id: string }>>([
   ['rooms', rooms], ['flows', flows], ['iot', iot], ['mqtt', mqtt], ['wss', wss], ['sensors', sensors], ['directory', directory], ['inventory', inventory], ['resources', resources],
-  ['license', license], ['projects', projects], ['ssh', ssh], ['services', services], ['engine', engine], ['logs', logs], ['ops', ops], ['delivery', delivery], ['ai', ai], ['complete', complete],
+  ['license', license], ['projects', projects], ['ssh', ssh], ['services', services], ['engine', engine], ['logs', logs], ['ops', ops], ['delivery', delivery], ['containers', containers], ['ai', ai], ['complete', complete],
 ])
 
 // This table runs at build time. Require each new API family to declare
