@@ -30,7 +30,11 @@ try {
       await text(page, '未安装适配器').waitFor()
       await noOverflow(page)
       const check = async expected => {
-        await button(page, '检查适配器').click()
+        const [response] = await Promise.all([
+          page.waitForResponse(r => r.url() === url + '/api/v1/ai/check' && r.request().method() === 'POST'),
+          button(page, '检查适配器').click(),
+        ])
+        assert.equal(response.status(), 200)
         await text(page, expected).waitFor()
         await noOverflow(page)
       }
