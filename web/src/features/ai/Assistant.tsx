@@ -36,9 +36,9 @@ export default function Assistant({ client }: Context) {
             <span className={s.muted}> · 协议 v{result.protocol}</span>
             <div>{hint}</div>
           </div>
-          <Button type="primary" loading={busy} onClick={() => void run(async () => {
+          <Button type="primary" aria-label="检查适配器" aria-busy={busy} disabled={busy} onClick={() => void run(async () => {
             setProbe(await client.call('assistantCheck', { protocol: result.protocol }))
-          })}>检查适配器</Button>
+          })}>{busy ? '检查中…' : '检查适配器'}</Button>
         </div>}
     </Panel>
   </div>
