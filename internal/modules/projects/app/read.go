@@ -279,6 +279,15 @@ func (s *Service) RequireUse(ctx context.Context, tx *sql.Tx, a access.Subject, 
 	return nil
 }
 
+// Environment resolves a live environment within its owning workspace.
+func Environment(ctx context.Context, tx *sql.Tx, space, project, id string) error {
+	if _, err := workspace(ctx, tx, space, project); err != nil {
+		return err
+	}
+	var found int
+	return checked(tx.QueryRowContext(ctx, "SELECT 1 FROM project_environments WHERE space_id=? AND project_id=? AND id=?", space, project, id).Scan(&found))
+}
+
 // Workspace resolves only an active workspace in the caller's transaction.
 func Workspace(ctx context.Context, tx *sql.Tx, space, id string) (api.Project, error) {
 	return workspace(ctx, tx, space, id)

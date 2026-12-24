@@ -2,6 +2,8 @@ import { endpoints } from './src/api/generated.ts'
 import core from './assemblies/core.json' with { type: 'json' }
 import directory from './assemblies/directory.json' with { type: 'json' }
 import inventory from './assemblies/inventory.json' with { type: 'json' }
+import rooms from './assemblies/rooms.json' with { type: 'json' }
+import flows from './assemblies/flows.json' with { type: 'json' }
 import iot from './assemblies/iot.json' with { type: 'json' }
 import mqtt from './assemblies/mqtt.json' with { type: 'json' }
 import wss from './assemblies/wss.json' with { type: 'json' }
@@ -20,7 +22,7 @@ import complete from './assemblies/complete.json' with { type: 'json' }
 import full from './assemblies/full.json' with { type: 'json' }
 
 export const packages = new Map<string, ReadonlyArray<{ id: string }>>([
-  ['iot', iot], ['mqtt', mqtt], ['wss', wss], ['sensors', sensors], ['directory', directory], ['inventory', inventory], ['resources', resources],
+  ['rooms', rooms], ['flows', flows], ['iot', iot], ['mqtt', mqtt], ['wss', wss], ['sensors', sensors], ['directory', directory], ['inventory', inventory], ['resources', resources],
   ['license', license], ['projects', projects], ['ssh', ssh], ['services', services], ['engine', engine], ['logs', logs], ['ops', ops], ['delivery', delivery], ['ai', ai], ['complete', complete],
 ])
 
@@ -28,7 +30,7 @@ export const packages = new Map<string, ReadonlyArray<{ id: string }>>([
 // its owner before including any of its paths in a deployed browser bundle.
 const owners = new Map<string, string>([
   ['ai', 'ai'],
-  ['projects', 'projects'], ['ssh', 'ssh'], ['services', 'services'], ['logs', 'logs'], ['ops', 'ops'], ['delivery', 'delivery'], ['engine', 'engine'], ['catalog', 'catalog'], ['nodes', 'nodes'], ['devices', 'identity'], ['telemetry', 'telemetry'], ['events', 'events'], ['notices', 'notices'], ['actions', 'actions'], ['batches', 'batches'], ['vault', 'vault'],
+  ['projects', 'projects'], ['ssh', 'ssh'], ['services', 'services'], ['logs', 'logs'], ['ops', 'ops'], ['delivery', 'delivery'], ['engine', 'engine'], ['catalog', 'catalog'], ['nodes', 'nodes'], ['devices', 'identity'], ['telemetry', 'telemetry'], ['events', 'events'], ['notices', 'notices'], ['actions', 'actions'], ['batches', 'batches'], ['scenes', 'scenes'], ['vault', 'vault'],
   ['products', 'products'], ['licenses', 'licenses'], ['objects', 'notes'],
   ['iam', 'iam'], ['login', 'iam'], ['logout', 'iam'], ['me', 'iam'],
   ['setup', 'iam'], ['spaces', 'iam'], ['modules', 'platform'],

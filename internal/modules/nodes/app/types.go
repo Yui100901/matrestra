@@ -47,6 +47,11 @@ func definition(ctx context.Context, tx *sql.Tx, space string, ref api.TypeRef) 
  WHERE t.space_id=? AND t.id=? AND r.version=?`, space, ref.ID, ref.Version))
 }
 
+// TypeVersion resolves an immutable published schema for authorized host adapters.
+func TypeVersion(ctx context.Context, tx *sql.Tx, space string, ref api.TypeRef) (api.NodeType, error) {
+	return definition(ctx, tx, space, ref)
+}
+
 func (s *Service) Types(ctx context.Context) ([]api.NodeType, error) {
 	list := []api.NodeType{}
 	err := s.Run(ctx, "nodes.types", "nodes.types", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
