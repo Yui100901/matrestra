@@ -8,6 +8,11 @@ import (
 )
 
 func Mount(r chi.Router, s *nodesapp.Service) {
+	r.Post(api.Path("nodeTablePreview"), httpx.Post(s.PreviewTable))
+	r.Post(api.Path("nodeTableReview"), httpx.Post(s.ReviewTable))
+	r.Post(api.Path("nodeTableApply"), httpx.Post(s.ApplyTable))
+	r.Get(api.Path("nodeTableHistory"), httpx.Get(s.TableHistory))
+	r.Post(api.Path("nodeTableExport"), httpx.Post(s.ExportTable))
 	r.Get(api.Path("nodeGroups"), httpx.Get(s.Groups))
 	r.Post(api.Path("nodeGroupPreview"), httpx.Post(s.GroupPreview))
 	r.Post(api.Path("nodeGroupReview"), httpx.Post(s.GroupReview))

@@ -11,12 +11,14 @@
     "node_releases",
     "node_instances",
     "node_revisions",
-    "node_endpoints", "node_groups", "node_members", "node_snapshots"
+    "node_endpoints", "node_groups", "node_members", "node_snapshots",
+    "node_import_keys", "node_import_rows"
   ],
   "permissions": [
     {"id":"nodes.types","label":"查看节点类型","version":1,"risk":"normal","scope":"space","policy":"ordinary","duties":[],"requires":[]},
     {"id":"nodes.define","label":"发布节点能力版本","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":[],"requires":["nodes.types"]},
     {"id":"nodes.create","label":"登记节点","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":[],"requires":["nodes.types"]},
+    {"id":"nodes.import","label":"使用节点导入与改名清单","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":[],"requires":["nodes.types"]},
     {"id":"nodes.read","label":"查看节点详情","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
     {"id":"nodes.groups","label":"维护并冻结节点分组","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":[],"requires":[]},
     {"id":"nodes.approve","label":"独立审批高风险目标","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":[],"requires":[]},
