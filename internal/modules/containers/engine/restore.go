@@ -101,7 +101,7 @@ func (c *Client) newVolume(ctx context.Context, a application, i int) error {
 		return ErrConflict
 	}
 	all, err := c.scan(ctx)
-	if err != nil || !reflect.DeepEqual(all.volumes[name], v) || !all.exclusive(v, "") {
+	if err != nil || !reflect.DeepEqual(all.volumes[name], v.normalized()) || !all.exclusive(v, "") {
 		return ErrConflict
 	}
 	copy, err := c.copyVolume(ctx, a.image, v, a.volumes[i].Tree)

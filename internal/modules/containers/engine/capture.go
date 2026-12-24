@@ -226,15 +226,18 @@ func (c *Client) quiet(ctx context.Context, begin time.Time) error {
 		}
 		if e.Type == "container" && slices.Contains([]string{"start", "unpause", "restart", "die", "kill"}, e.Action) ||
 			e.Type == "volume" && slices.Contains([]string{"create", "destroy"}, e.Action) {
-			return ErrUnsafe
+			return fmt.Errorf("%w: %s", ErrUnsafe, e.Action)
 		}
 	}
 }
 
 func (c *Client) Capture(ctx context.Context, expected Preview) (domain.Bundle, error) {
 	now, err := c.Preview(ctx, expected.ID)
-	if err != nil || !reflect.DeepEqual(now, expected) {
-		return domain.Bundle{}, ErrUnsafe
+	if err != nil {
+		return domain.Bundle{}, fmt.Errorf("preflight: %w", err)
+	}
+	if !reflect.DeepEqual(now, expected) {
+		return domain.Bundle{}, fmt.Errorf("%w: source changed preflight", ErrUnsafe)
 	}
 	img, err := c.Export(ctx, now.Image)
 	if err != nil {
@@ -242,8 +245,11 @@ func (c *Client) Capture(ctx context.Context, expected Preview) (domain.Bundle, 
 	}
 	// Export the immutable image before downtime, then recheck every writer.
 	live, err := c.Preview(ctx, expected.ID)
-	if err != nil || !reflect.DeepEqual(live, expected) {
-		return domain.Bundle{}, ErrUnsafe
+	if err != nil {
+		return domain.Bundle{}, fmt.Errorf("during image export: %w", err)
+	}
+	if !reflect.DeepEqual(live, expected) {
+		return domain.Bundle{}, fmt.Errorf("%w: source changed during image export", ErrUnsafe)
 	}
 	if now.Running {
 		if err = c.change(ctx, "POST", "/containers/"+now.ID+"/stop?t=15", nil, nil); err != nil {
@@ -263,15 +269,18 @@ func (c *Client) Capture(ctx context.Context, expected Preview) (domain.Bundle, 
 		now.Running = false
 		now.Finished = stopped.Finished
 	}
-	if err != nil || !reflect.DeepEqual(stopped, now) {
-		return domain.Bundle{}, ErrUnsafe
+	if err != nil {
+		return domain.Bundle{}, fmt.Errorf("after stop: %w", err)
+	}
+	if !reflect.DeepEqual(stopped, now) {
+		return domain.Bundle{}, fmt.Errorf("%w: source changed after stop", ErrUnsafe)
 	}
 	out := domain.Bundle{Version: 1, Source: c.host.ID, Container: now.ID, Runtime: r, Pin: img.Pin(c.host.Platform), Image: img}
 	var total, count int
 	for _, m := range now.Mounts {
 		tree, err := c.copyVolume(ctx, now.Image, v.volumes[m.Name], nil)
 		if err != nil {
-			return domain.Bundle{}, err
+			return domain.Bundle{}, fmt.Errorf("volume transfer: %w", err)
 		}
 		n, err := tree.Check()
 		total += n
@@ -282,8 +291,17 @@ func (c *Client) Capture(ctx context.Context, expected Preview) (domain.Bundle, 
 		out.Volumes = append(out.Volumes, domain.Volume{Mount: m, Tree: tree, Digest: tree.Digest()})
 	}
 	after, err := c.Preview(ctx, now.ID)
-	if err != nil || !reflect.DeepEqual(stopped, after) || c.quiet(ctx, begin) != nil || out.Validate() != nil {
-		return domain.Bundle{}, ErrUnsafe
+	if err != nil {
+		return domain.Bundle{}, fmt.Errorf("final inventory: %w", err)
+	}
+	if !reflect.DeepEqual(stopped, after) {
+		return domain.Bundle{}, fmt.Errorf("%w: source changed during copy", ErrUnsafe)
+	}
+	if err = c.quiet(ctx, begin); err != nil {
+		return domain.Bundle{}, fmt.Errorf("event history: %w", err)
+	}
+	if err = out.Validate(); err != nil {
+		return domain.Bundle{}, err
 	}
 	return out, nil
 }

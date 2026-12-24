@@ -78,7 +78,7 @@ func (c *Client) copyVolume(ctx context.Context, image string, expected volume, 
 		return nil, ErrUnsafe
 	}
 	var v volume
-	if c.read(ctx, "/volumes/"+name, &v) != nil || !reflect.DeepEqual(v, expected) || !v.local() {
+	if c.read(ctx, "/volumes/"+name, &v) != nil || !reflect.DeepEqual(v.normalized(), expected.normalized()) || !v.local() {
 		return nil, ErrUnsafe
 	}
 	owner := rand.Text()
@@ -104,7 +104,8 @@ func (c *Client) copyVolume(ctx context.Context, image string, expected volume, 
 	if e != nil || x.Image != image || !x.isolated() || len(mounts) != 1 || mounts[0] != mount || x.Mounts[0].Source != v.Mountpoint {
 		return nil, ErrConflict
 	}
-	if c.read(ctx, "/volumes/"+name, &v) != nil || !reflect.DeepEqual(v, expected) {
+	v = volume{}
+	if c.read(ctx, "/volumes/"+name, &v) != nil || !reflect.DeepEqual(v.normalized(), expected.normalized()) {
 		return nil, ErrConflict
 	}
 	route := "/containers/" + id + "/archive?path=" + url.QueryEscape(domain.Payload)

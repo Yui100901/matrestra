@@ -84,6 +84,16 @@ type volume struct {
 	Options, Labels                            map[string]string
 }
 
+// List and inspect can encode empty maps as either {} or null.
+func (v volume) normalized() volume {
+	if len(v.Labels) == 0 {
+		v.Labels = nil
+	}
+	if len(v.Options) == 0 {
+		v.Options = nil
+	}
+	return v
+}
 func (v volume) local() bool {
 	return v.Driver == "local" && v.Scope == "local" && v.CreatedAt != "" && v.Mountpoint != "" && len(v.Options) == 0
 }
@@ -154,7 +164,7 @@ func (c *Client) scan(ctx context.Context) (inventory, error) {
 		if v.Name == "" || out.volumes[v.Name].Name != "" {
 			return inventory{}, ErrUnsafe
 		}
-		out.volumes[v.Name] = v
+		out.volumes[v.Name] = v.normalized()
 	}
 	after, err := c.ids(ctx)
 	if err != nil || !reflect.DeepEqual(ids, after) || c.check(ctx) != nil {
