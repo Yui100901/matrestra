@@ -30,6 +30,35 @@ type step struct {
 	owner, dependencies, checksum, sql string
 }
 
+func migrationDigest(sql string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(sql)))
+}
+
+// Windows checkouts previously embedded CRLF, including the final newline.
+// Execute and record LF on all new installs. Never trim, add a missing final
+// newline, or reinterpret a file with mixed endings or a bare CR.
+func migrationSQL(raw string) (string, error) {
+	if strings.Contains(raw, "\r") && strings.ContainsAny(strings.ReplaceAll(raw, "\r\n", ""), "\r\n") {
+		return "", ErrMigration
+	}
+	if strings.TrimSpace(raw) == "" {
+		return "", ErrMigration
+	}
+	return strings.ReplaceAll(raw, "\r\n", "\n"), nil
+}
+
+func (s step) matches(row dbgen.PlatformMigration) bool {
+	if row.Module != s.owner || row.Version != s.version || row.Dependencies != s.dependencies {
+		return false
+	}
+	if row.Checksum == s.checksum {
+		return true
+	}
+	// Retained modules have no embedded SQL. Only the exact signed value
+	// may authorize an offline record. Never derive an alternative from DB data.
+	return s.sql != "" && row.Checksum == migrationDigest(strings.ReplaceAll(s.sql, "\n", "\r\n"))
+}
+
 func steps(s Schema) ([]step, error) {
 	if s.Files == nil {
 		return nil, nil
@@ -49,10 +78,11 @@ func steps(s Schema) ([]step, error) {
 		if err != nil {
 			return nil, err
 		}
-		if strings.TrimSpace(string(raw)) == "" {
-			return nil, ErrMigration
+		ddl, err := migrationSQL(string(raw))
+		if err != nil {
+			return nil, fmt.Errorf("%w: %s migration %d format", err, s.Definition.ID, version)
 		}
-		out = append(out, step{version, s.Definition.ID, strings.Join(s.Definition.Requires, ","), fmt.Sprintf("%x", sha256.Sum256(raw)), string(raw)})
+		out = append(out, step{version, s.Definition.ID, strings.Join(s.Definition.Requires, ","), migrationDigest(ddl), ddl})
 	}
 	return out, nil
 }
@@ -111,7 +141,7 @@ func (db *DB) plan(ctx context.Context, schemas []Schema, exact bool) ([]*goose.
 			return nil, fmt.Errorf("%w: %s version %d", ErrMigration, entry.Module, entry.Version)
 		}
 		s := list[entry.Version-1]
-		if s.checksum != entry.Checksum || s.dependencies != entry.Dependencies {
+		if !s.matches(entry) {
 			return nil, fmt.Errorf("%w: %s version %d checksum or dependencies", ErrMigration, s.owner, s.version)
 		}
 		applied[entry.Module]++

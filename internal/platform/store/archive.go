@@ -50,8 +50,24 @@ func (db *DB) ArchiveSchema(ctx context.Context, tx *sql.Tx, b module.Bundle) er
 		return ErrMigration
 	}
 	record := archived{Definition: def, Revision: revision}
-	for _, s := range list {
-		record.Checksums = append(record.Checksums, s.checksum)
+	// Preserve the exact applied checksums, including legacy Windows rows.
+	// Only sign an unbroken sequence verified against the installed module.
+	history, err := dbgen.New(tx).Ledger(ctx)
+	if err != nil {
+		return err
+	}
+	for _, row := range history {
+		if row.Module != def.ID {
+			continue
+		}
+		i := len(record.Checksums)
+		if i >= len(list) || !list[i].matches(row) {
+			return ErrMigration
+		}
+		record.Checksums = append(record.Checksums, row.Checksum)
+	}
+	if len(record.Checksums) != len(list) {
+		return ErrMigration
 	}
 	raw, err := json.Marshal(record)
 	if err != nil {
