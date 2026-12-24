@@ -36,6 +36,8 @@ go test -race -count=1 -tags resources ./internal/host -run 'TestDevice|TestInde
 
 [设备 v1 传输与互通向量](device-v1.md)给出独立重跑步骤。设备应用层使用 go-jose/v4 的紧凑 JWS 和预先固定的 Ed25519 公钥。签名保护完整请求，凭据机密性和服务器身份由 TLS 保护。未签名正文、内嵌密钥、旧格式与未知字段均拒绝。业务拒绝保留消费记录并撤销业务写入，存储故障回滚整个事务。重试必须新建消息编号，原业务幂等键保持不变。
 
+使用 `sensors` 和 `complete` 时可继续配置[设备观测](telemetry.md)，接入管理与属性查看分开授权。
+
 ## 页面核对
 
 为使用者在相应节点范围分配 `identity.read` 及所需管理权限。web 中构建 `npm run build:resources` 后使用 dist-resources，进入 `/console/devices`。

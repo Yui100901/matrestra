@@ -61,7 +61,7 @@ func businessError(err error) (json.RawMessage, device.Code, error) {
 	return nil, code, err
 }
 
-func deviceOperations(ctx context.Context, rt access.Runtime, master []byte, identities *devices.Service) (devices.Effect, error) {
+func commercialOperations(ctx context.Context, rt access.Runtime, master []byte, identities *devices.Service) (devices.Effect, error) {
 	products := productService(rt)
 	identities.EnrollSoftware = func(ctx context.Context, tx *sql.Tx, d identity.Subject, ref device.SoftwareRef) (device.Code, error) {
 		_, err := products.ResolveSoftware(ctx, tx, d, ref.InstallationID, ref.ReleaseID, true)
@@ -124,5 +124,22 @@ func deviceOperations(ctx context.Context, rt access.Runtime, master []byte, ide
 		default:
 			return nil, device.Unsupported, nil
 		}
+	}, nil
+}
+
+// A device may not downgrade a protected node capability by claiming a
+// product with a free feature of the same name.
+func restrictedFeatures(ctx context.Context, rt access.Runtime, master []byte) (deviceGrant, error) {
+	products := productService(rt)
+	licenses, err := licenseService(ctx, rt, master)
+	if err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, tx *sql.Tx, d identity.Subject, claim device.Authorization) (device.Code, error) {
+		grant, err := licenses.Grant(ctx, tx, d, deviceClaim(claim.Binding))
+		if err != nil {
+			return decision(err)
+		}
+		return decision(products.AllowRestricted(ctx, tx, d, claim.InstallationID, claim.ReleaseID, claim.Feature.Key, claim.Feature.Capability, grant))
 	}, nil
 }

@@ -2,6 +2,7 @@ import { endpoints } from './src/api/generated.ts'
 import core from './assemblies/core.json' with { type: 'json' }
 import directory from './assemblies/directory.json' with { type: 'json' }
 import inventory from './assemblies/inventory.json' with { type: 'json' }
+import sensors from './assemblies/sensors.json' with { type: 'json' }
 import resources from './assemblies/resources.json' with { type: 'json' }
 import license from './assemblies/license.json' with { type: 'json' }
 import projects from './assemblies/projects.json' with { type: 'json' }
@@ -16,14 +17,14 @@ import complete from './assemblies/complete.json' with { type: 'json' }
 import full from './assemblies/full.json' with { type: 'json' }
 
 export const packages = new Map<string, ReadonlyArray<{ id: string }>>([
-  ['directory', directory], ['inventory', inventory], ['resources', resources],
+  ['sensors', sensors], ['directory', directory], ['inventory', inventory], ['resources', resources],
   ['license', license], ['projects', projects], ['ssh', ssh], ['services', services], ['engine', engine], ['logs', logs], ['ops', ops], ['delivery', delivery], ['ai', ai], ['complete', complete],
 ])
 
 // This table runs at build time. Require each new API family to declare
 // its owner before including any of its paths in a deployed browser bundle.
 const owners = new Map<string, string>([
-  ['projects', 'projects'], ['ssh', 'ssh'], ['services', 'services'], ['logs', 'logs'], ['ops', 'ops'], ['delivery', 'delivery'], ['engine', 'engine'], ['catalog', 'catalog'], ['nodes', 'nodes'], ['devices', 'identity'], ['vault', 'vault'], ['ai', 'ai'],
+  ['projects', 'projects'], ['ssh', 'ssh'], ['services', 'services'], ['logs', 'logs'], ['ops', 'ops'], ['delivery', 'delivery'], ['engine', 'engine'], ['catalog', 'catalog'], ['nodes', 'nodes'], ['devices', 'identity'], ['telemetry', 'telemetry'], ['vault', 'vault'], ['ai', 'ai'],
   ['products', 'products'], ['licenses', 'licenses'], ['objects', 'notes'],
   ['iam', 'iam'], ['login', 'iam'], ['logout', 'iam'], ['me', 'iam'],
   ['setup', 'iam'], ['spaces', 'iam'], ['modules', 'platform'],

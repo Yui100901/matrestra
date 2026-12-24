@@ -1,4 +1,4 @@
-//go:build resources || license || complete
+//go:build sensors || resources || license || complete
 
 package host
 
@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -31,6 +32,17 @@ import (
 	"github.com/Yui100901/matrestra/protocol/device"
 	"github.com/Yui100901/matrestra/sdk/terminal"
 )
+
+// The fixture clock is also read by independent net/http goroutines.
+func (h *roleLab) wireClock() func(time.Duration) {
+	var now atomic.Int64
+	now.Store(h.now.UnixMilli())
+	h.bus.Now = func() time.Time { return time.UnixMilli(now.Load()) }
+	return func(delta time.Duration) {
+		h.now = h.now.Add(delta)
+		now.Store(h.now.UnixMilli())
+	}
+}
 
 func tlsFixture(t *testing.T) (config.Config, *x509.CertPool) {
 	t.Helper()
