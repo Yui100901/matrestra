@@ -72,6 +72,13 @@ def check_access(executable, root, package):
                 api("modules/apply", {"token": plan["token"]})
             api("ops/detail", {}, status=403)
             return None
+        api("delivery/repositories", {}, status=403 if "delivery" in state else 404)
+        if package == "delivery":
+            for name in ("catalog", "nodes", "vault", "ssh", "projects", "engine", "delivery",):
+                plan = api("modules/" + name + "/preview", {"enable": True})
+                api("modules/apply", {"token": plan["token"]})
+            api("delivery/repositories", {}, status=403)
+            return None
         if package == "projects":
             for name in ("catalog", "projects"):
                 plan = api("modules/" + name + "/preview", {"enable": True})

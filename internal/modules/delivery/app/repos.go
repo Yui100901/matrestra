@@ -1,0 +1,338 @@
+// Package app owns project delivery snapshots. Network and Git operations
+// run outside SQL transactions and are revalidated before accepting a result.
+package app
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"reflect"
+	"time"
+
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/delivery/domain"
+	"github.com/Yui100901/matrestra/internal/modules/delivery/gitstore"
+	"github.com/Yui100901/matrestra/internal/modules/projects/contract"
+	"github.com/Yui100901/matrestra/internal/platform/access"
+)
+
+type Vault interface {
+	Resolve(context.Context, *sql.Tx, access.Subject, string, api.VaultUse) (api.VaultUse, error)
+	WithConsumer(context.Context, access.Subject, string, api.VaultUse, func(context.Context, *sql.Tx) error, func([]byte) error) error
+}
+type Service struct {
+	access.Runtime
+	Vault   Vault
+	Origins gitstore.Registry
+	Project func(context.Context, *sql.Tx, string, string) (api.Project, error)
+}
+type sourceContext struct {
+	Actor           access.Subject
+	ProjectRevision int64
+	Set             api.RepoSet
+	Sources         string
+	Uses            []api.VaultUse
+}
+type bundle struct {
+	Meta    api.RepoLock
+	Context sourceContext
+	Content []byte
+}
+
+func (s *Service) authorize(ctx context.Context, tx *sql.Tx, a access.Subject, project, point string) (api.Project, error) {
+	var p api.Project
+	if err := s.Bus.Require(ctx, tx, "delivery"); err != nil {
+		return p, access.ErrDenied
+	}
+	for _, permission := range []string{"projects.read", "delivery.read", point} {
+		if permission != "" {
+			if err := s.Background(ctx, tx, a, permission, contract.Scope(project)); err != nil {
+				return p, err
+			}
+		}
+	}
+	return s.Project(ctx, tx, a.Space, project)
+}
+func sources(ctx context.Context, tx *sql.Tx, space, id string) (api.RepoSet, string, error) {
+	v := api.RepoSet{ProjectID: id, Items: []api.RepoSpec{}}
+	var raw []byte
+	var stamp string
+	err := tx.QueryRowContext(ctx, "SELECT definition,sources FROM delivery_sources WHERE space_id=? AND project_id=?", space, id).Scan(&raw, &stamp)
+	if errors.Is(err, sql.ErrNoRows) {
+		return v, "", nil
+	}
+	if err != nil {
+		return v, "", err
+	}
+	err = json.Unmarshal(raw, &v)
+	if v.ProjectID != id {
+		return v, "", access.ErrDenied
+	}
+	return v, stamp, err
+}
+func (s *Service) Repositories(ctx context.Context, in api.ProjectRef) (api.RepoPage, error) {
+	out := api.RepoPage{Locks: []api.RepoLock{}}
+	err := s.Run(ctx, "delivery.repositories", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		if _, err := s.authorize(ctx, tx, a, in.ID, ""); err != nil {
+			return err
+		}
+		var err error
+		out.Set, _, err = sources(ctx, tx, a.Space, in.ID)
+		if err != nil {
+			return err
+		}
+		out.Origins = s.Origins.Options(a.Space)
+		sc := contract.Scope(in.ID)
+		out.CanCheckout = s.Demand(ctx, tx, "delivery.checkout", sc) == nil
+		out.CanManage = s.Demand(ctx, tx, "delivery.sources", sc) == nil
+		rows, err := tx.QueryContext(ctx, "SELECT metadata FROM delivery_locks WHERE space_id=? AND project_id=? ORDER BY created_at DESC,id LIMIT 50", a.Space, in.ID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var raw []byte
+			var m api.RepoLock
+			if err := rows.Scan(&raw); err != nil {
+				return err
+			}
+			if err = json.Unmarshal(raw, &m); err != nil {
+				return err
+			}
+			out.Locks = append(out.Locks, m)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return api.RepoPage{}, err
+	}
+	return out, nil
+}
+
+func (s *Service) resolve(ctx context.Context, tx *sql.Tx, a access.Subject, d api.RepoSet, permission string) (sourceContext, error) {
+	f := sourceContext{Actor: a, Set: d, Uses: []api.VaultUse{}}
+	p, err := s.authorize(ctx, tx, a, d.ProjectID, permission)
+	if err != nil {
+		return f, err
+	}
+	f.ProjectRevision = p.Revision
+	if !domain.ValidSet(d) {
+		return f, access.ErrInvalid
+	}
+	f.Sources, err = s.Origins.Version(a.Space, d)
+	if err != nil {
+		return f, access.ErrDenied
+	}
+	for _, v := range d.Items {
+		var use api.VaultUse
+		if v.CredentialID != "" {
+			use, err = s.Vault.Resolve(ctx, tx, a, v.CredentialID, api.VaultUse{Purpose: "delivery", Kind: "job", Target: "git." + v.Origin, Version: v.Version})
+			if err != nil {
+				return f, err
+			}
+		}
+		f.Uses = append(f.Uses, use)
+	}
+	return f, nil
+}
+func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, v api.RepoSet) (sourceContext, error) {
+	f, err := s.resolve(ctx, tx, a, v, "delivery.sources")
+	if err != nil {
+		return f, err
+	}
+	old, _, err := sources(ctx, tx, a.Space, v.ProjectID)
+	if err != nil {
+		return f, err
+	}
+	if old.Revision != v.Revision {
+		return f, access.ErrConflict
+	}
+	return f, nil
+}
+func (s *Service) Review(ctx context.Context, in api.RepoReview) (api.Ticket, error) {
+	return s.Confirm(ctx, in.Proof, "delivery.sources", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+		return s.inspect(ctx, tx, a, in.Set)
+	})
+}
+func (s *Service) Apply(ctx context.Context, in api.RepoApply) (api.RepoSet, error) {
+	var out api.RepoSet
+	err := s.Run(ctx, "delivery.sources", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		f, err := s.inspect(ctx, tx, a, in.Set)
+		if err != nil {
+			return err
+		}
+		if err = s.Consume(ctx, tx, in.Token, "delivery.sources", f); err != nil {
+			return err
+		}
+		out = f.Set
+		out.Revision++
+		if out.Items == nil {
+			out.Items = []api.RepoSpec{}
+		}
+		for i := range out.Items {
+			if out.Items[i].Submodules == nil {
+				out.Items[i].Submodules = []api.RepoModule{}
+			}
+		}
+		raw, err := json.Marshal(out)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO delivery_sources(space_id,project_id,revision,definition,sources) VALUES(?,?,?,?,?) ON CONFLICT(space_id,project_id)
+ DO UPDATE SET revision=excluded.revision,definition=excluded.definition,sources=excluded.sources`, a.Space, out.ProjectID, out.Revision, raw, f.Sources)
+		if err != nil {
+			return err
+		}
+		return s.Audit(ctx, tx, a, "delivery.sources", out.ProjectID)
+	})
+	if err != nil {
+		return api.RepoSet{}, err
+	}
+	return out, nil
+}
+func (s *Service) admit(ctx context.Context, tx *sql.Tx, a access.Subject, ref api.RepoRef) (sourceContext, error) {
+	var empty sourceContext
+	if _, err := s.authorize(ctx, tx, a, ref.ProjectID, "delivery.checkout"); err != nil {
+		return empty, err
+	}
+	v, stamp, err := sources(ctx, tx, a.Space, ref.ProjectID)
+	if err != nil {
+		return empty, err
+	}
+	if v.Revision != ref.Revision || len(v.Items) == 0 {
+		return empty, access.ErrConflict
+	}
+	f, err := s.resolve(ctx, tx, a, v, "delivery.checkout")
+	if err != nil {
+		return empty, err
+	}
+	if f.Sources != stamp {
+		return empty, access.ErrConflict
+	}
+	return f, nil
+}
+func (s *Service) check(ctx context.Context, tx *sql.Tx, f sourceContext) error {
+	live, err := s.admit(ctx, tx, f.Actor, api.RepoRef{ProjectID: f.Set.ProjectID, Revision: f.Set.Revision})
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(live, f) {
+		return access.ErrConflict
+	}
+	return nil
+}
+
+// override is available only to a verified push. Other sources retain their
+// independently resolved branch, tag or full commit.
+func (s *Service) collect(ctx context.Context, f sourceContext, alias, override string) (bundle, error) {
+	b := bundle{Context: f, Meta: api.RepoLock{ID: rand.Text(), ProjectID: f.Set.ProjectID, Revision: f.Set.Revision}}
+	call, cancel := context.WithTimeout(ctx, 90*time.Second)
+	defer cancel()
+	guard := func(ctx context.Context, tx *sql.Tx) error { return s.check(ctx, tx, f) }
+	var files []gitstore.File
+	total := 0
+	for i, v := range f.Set.Items {
+		spec := v
+		if spec.Alias == alias && override != "" {
+			spec.Kind, spec.Ref = "sha", override
+		}
+		fetch := func(secret []byte) error {
+			tree, err := s.Origins.Export(call, f.Actor.Space, spec, secret)
+			if err != nil {
+				return access.ErrConflict
+			}
+			for _, file := range tree.Files {
+				total += len(file.Data)
+				if total > gitstore.MaxContent {
+					return access.ErrLimit
+				}
+			}
+			b.Meta.Pins = append(b.Meta.Pins, tree.Pins...)
+			files = append(files, tree.Files...)
+			return nil
+		}
+		var err error
+		if v.CredentialID != "" {
+			err = s.Vault.WithConsumer(call, f.Actor, v.CredentialID, f.Uses[i], guard, fetch)
+		} else if err = s.Bus.DB.Write(call, guard); err == nil {
+			err = fetch(nil)
+		}
+		if err != nil {
+			return bundle{}, err
+		}
+	}
+	data, err := gitstore.Archive(files)
+	if err != nil {
+		return bundle{}, access.ErrConflict
+	}
+	b.Meta.Digest, b.Meta.Bytes, b.Content = gitstore.Digest(data), int64(len(data)), data
+	b.Meta.CreatedAt = s.Bus.Now().UnixMilli()
+	return b, nil
+}
+
+func (s *Service) store(ctx context.Context, tx *sql.Tx, b bundle) error {
+	if err := s.check(ctx, tx, b.Context); err != nil {
+		return err
+	}
+	v := b.Meta
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	f, err := json.Marshal(b.Context)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "INSERT INTO delivery_locks(space_id,project_id,id,created_at,metadata,context,content) VALUES(?,?,?,?,?,?,?)", b.Context.Actor.Space, v.ProjectID, v.ID, v.CreatedAt, raw, f, b.Content)
+	if err != nil {
+		return err
+	}
+	return s.Audit(ctx, tx, b.Context.Actor, "delivery.lock", v.ID)
+}
+
+func (s *Service) Lock(ctx context.Context, in api.RepoRef) (api.RepoLock, error) {
+	var f sourceContext
+	err := s.Run(ctx, "delivery.lock", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		var err error
+		f, err = s.admit(ctx, tx, a, in)
+		return err
+	})
+	if err != nil {
+		return api.RepoLock{}, err
+	}
+	b, err := s.collect(ctx, f, "", "")
+	if err != nil {
+		return api.RepoLock{}, err
+	}
+	err = s.Run(ctx, "delivery.lock", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		if a != f.Actor {
+			return access.ErrDenied
+		}
+		return s.store(ctx, tx, b)
+	})
+	if err != nil {
+		return api.RepoLock{}, err
+	}
+	return b.Meta, nil
+}
+
+func (s *Service) workspace(ctx context.Context, tx *sql.Tx, a access.Subject, project, id string) (bundle, error) {
+	var b bundle
+	if _, err := s.authorize(ctx, tx, a, project, "delivery.checkout"); err != nil {
+		return b, err
+	}
+	var raw, f []byte
+	err := tx.QueryRowContext(ctx, "SELECT metadata,context,content FROM delivery_locks WHERE space_id=? AND project_id=? AND id=?", a.Space, project, id).Scan(&raw, &f, &b.Content)
+	if err != nil || json.Unmarshal(raw, &b.Meta) != nil || json.Unmarshal(f, &b.Context) != nil || b.Meta.ID != id || b.Meta.ProjectID != project || b.Context.Actor != a {
+		return bundle{}, access.ErrDenied
+	}
+	if err = s.check(ctx, tx, b.Context); err != nil {
+		return bundle{}, err
+	}
+	if b.Meta.Bytes != int64(len(b.Content)) || gitstore.Digest(b.Content) != b.Meta.Digest {
+		return bundle{}, access.ErrConflict
+	}
+	return b, nil
+}

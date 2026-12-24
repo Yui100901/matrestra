@@ -1,0 +1,22 @@
+{
+  "id": "delivery",
+  "requires": [
+    "projects",
+    "engine",
+    "ssh",
+    "nodes",
+    "vault"
+  ],
+  "provides": [
+    "project_delivery"
+  ],
+  "tables": [
+    "delivery_sources",
+    "delivery_locks"
+  ],
+  "permissions": [
+    {"id":"delivery.read","label":"查看项目交付与代码版本","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"delivery.sources","label":"登记项目仓库","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["delivery.read"]},
+    {"id":"delivery.checkout","label":"冻结并使用检出版本","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["delivery.read"]}
+  ]
+}

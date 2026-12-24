@@ -1,4 +1,4 @@
-//go:build engine || complete
+//go:build delivery || engine || complete
 
 package host
 

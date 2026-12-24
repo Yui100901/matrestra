@@ -1,4 +1,4 @@
-//go:build ops || ssh || inventory || resources || license || complete
+//go:build delivery || ops || ssh || inventory || resources || license || complete
 
 package host
 
