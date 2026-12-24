@@ -4,12 +4,13 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { once } from 'node:events'
 
+export const licenseBinary = root => join(root, process.platform === 'win32' ? 'license-client.exe' : 'license-client')
 export const edit = { key: 'edit', capability: 1 }
 
 // Each installation gets a fresh process. Only the host's public certificate
 // and address cross the command line. Protocol secrets stay on private pipes.
 export async function withTerminals({ root, origin }, test) {
-  const bin = join(root, 'license-client')
+  const bin = licenseBinary(root)
   execFileSync('go', ['build', '-trimpath', '-o', bin, './examples/license-client'], {
     cwd: '..', env: { ...process.env, CGO_ENABLED: '0' },
   })

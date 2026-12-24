@@ -182,5 +182,15 @@
       "title": "分批运维",
       "path": "/console/ops"
     }
+  },
+  {
+    "id": "telemetry",
+    "migrations": [
+      "001_readings.sql"
+    ],
+    "page": {
+      "title": "设备观测",
+      "path": "/console/devices"
+    }
   }
 ]

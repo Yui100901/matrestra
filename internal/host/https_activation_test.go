@@ -10,7 +10,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -19,17 +18,6 @@ import (
 	"github.com/Yui100901/matrestra/protocol/device"
 	"github.com/Yui100901/matrestra/sdk/terminal"
 )
-
-// The fixture clock is also read by independent net/http goroutines.
-func (h *licenseLab) wireClock() func(time.Duration) {
-	var now atomic.Int64
-	now.Store(h.now.UnixMilli())
-	h.bus.Now = func() time.Time { return time.UnixMilli(now.Load()) }
-	return func(delta time.Duration) {
-		h.now = h.now.Add(delta)
-		now.Store(h.now.UnixMilli())
-	}
-}
 
 type wireClient struct {
 	*terminal.Client

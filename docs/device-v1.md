@@ -2,7 +2,7 @@
 
 ## 独立入口
 
-用 `resources`、`license` 或 `complete` 构建。只有配置下列三项才绑定独立设备端口。管理端依次启用 catalog、nodes、identity、https。未配置监听时可继续本地管理，未启用模块时不会执行设备请求。设备可独立登记和连接。商业许可需要另行安装并启用。
+用 `resources`、`sensors`、`license` 或 `complete` 构建。只有配置下列三项才绑定独立设备端口。管理端依次启用 catalog、nodes、identity、https。未配置监听时可继续本地管理，未启用模块时不会执行设备请求。设备可独立登记和连接。商业许可需要另行安装并启用。
 
 ```sh
 matrestra serve --data ./data --key-file ./secrets/instance \
