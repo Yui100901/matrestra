@@ -1,0 +1,80 @@
+import type { Client } from '../../api/client'
+import type { Account, ModuleCheck, ModuleStatus } from '../../api/generated'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
+import { useRead } from '../../patterns/useRead'
+import { LoadState } from '../../ui'
+import { describe, moduleName } from './moduleGuide'
+import s from '../../patterns/Fields.module.css'
+import { Button } from 'antd'
+
+const descriptions: Record<string, [string, string]> = {
+  device_listener: ['设备 TLS 监听已启动，终端是否在线请到设备接入核对。', '缺少设备 TLS 监听。请由部署人员配置独立监听端口、证书和私钥后重启。'],
+  broker_config: ['已加载消息代理配置，尚未验证代理连接或终端在线。', '未配置 MQTT 消息代理。请由部署人员核对代理配置和认证文件后重启。'],
+  node_runtime: ['本地 Node.js 运行环境可用。', '未找到本地 Node.js，请核对运行环境。'],
+  agent_file: ['已找到适配器文件，尚未验证协议兼容性。', '适配器尚不可用，请核对运行环境和适配器文件。'],
+  model_catalog: ['已加载模型目录，尚未验证凭据及模型响应。', '没有可用的模型目录，请核对模型配置，仍可手动编辑执行图。'],
+  direct_http: ['已装配 HTTP 与 HTTPS 采集器。', '直接采集器不可用。'],
+  extra_networks: ['已配置额外的允许网段，未验证具体目标。', '当前使用默认网络策略。访问内网服务前请核对允许网段。'],
+}
+const channels = ['https', 'wss', 'mqtt']
+function explain(check: ModuleCheck) {
+  return descriptions[check.code]?.[check.ready ? 0 : 1] ?? '此检查项请联系部署人员核对。'
+}
+function Targets({ client }: { client: Client }) {
+  const { data, error, reload } = useRead(client, 'serviceList')
+  if (error) return <div>暂时无法读取可见服务。<Button size="small" onClick={reload}>重新读取</Button></div>
+  if (!data) return <LoadState state="loading" />
+  return <div>{!data.items.length ? '当前没有可见服务，请确认已登记目标并获授权。' :
+    '可见服务 ' + data.items.length + ' 个，已启用策略 ' + data.items.filter(v => v.enabled).length + ' 个，有采样记录 ' + data.items.filter(v => v.lastAt).length + ' 个。'}</div>
+}
+
+type Props = { client: Client; account: Account; item: ModuleStatus; list: ModuleStatus[]; locate: (id: string) => void }
+
+export default function ModuleDetails({ client, account, item, list, locate }: Props) {
+  const { links } = useNavigation()
+  const guide = describe(item.id)
+  const enabled = item.state === 'enabled'
+  const active = (id: string) => list.some(m => m.id === id && m.state === 'enabled')
+  const has = (point: string) => account.permissions.includes(point) || account.scoped.includes(point)
+  const visible = (id: string) => links.some(v => v.id === id)
+  const channel = channels.includes(item.id)
+  const allowed = channel ? has('identity.read') && active('identity') :
+    [...account.permissions, ...account.scoped].some(v => v.startsWith(item.id + '.'))
+  const entries = allowed && enabled ? guide.entries.filter(visible) : []
+  const reverse = list.filter(m => m.requires.includes(item.id) && m.state !== 'disabled')
+  const link = (id: string) => <Button size="small" key={id} onClick={() => locate(id)}>
+    {describe(id).title} · {active(id) ? '已启用' : '未启用'}
+  </Button>
+  return <div className={s.note}>
+    <div className={s.stack}>
+      <div className={s.actions}>
+        <strong>直接依赖</strong>
+        {item.requires.length ? item.requires.map(link) : '无'}
+      </div>
+      {!!reverse.length && <div className={s.actions}><strong>依赖本模块的在用模块</strong>{reverse.map(v => link(v.id))}</div>}
+      <div>
+        <strong>运行条件</strong>
+        {!enabled && <div>{item.state === 'draining' ? '正在等待已有任务结束，当前不接收新操作。' : '尚未启用。配置齐备后仍需单独预检并确认启用。'}</div>}
+        {item.checks?.map(check => <div key={check.code}>{explain(check)}</div>)}
+        {item.id === 'identity' && <div className={s.actions}><span>可选接入通道</span>
+          {channels.map(id => list.some(v => v.id === id) ? link(id) : <span key={id}>{id.toUpperCase()} 未安装</span>)}
+        </div>}
+        {item.id === 'services' && enabled && (has('services.read') ?
+          <Targets client={client} /> : <div>查看目标还需服务读取权限。</div>)}
+        {!item.checks?.length && item.id !== 'identity' && <div>此模块仅核对安装、启停和依赖，未验证外部资源。</div>}
+      </div>
+      <div>
+        <strong>本人可用范围</strong>
+        <div>{!enabled ? '模块启用后再核对可用入口。' : !entries.length ? '当前没有可直接打开的业务入口，请核对本人权限。' :
+          '已获授权的入口如下，具体对象及操作以当前授权为准。'}</div>
+        <div className={s.actions}>
+          {entries.map(id => <PageLink key={id} to={id} />)}
+          <PageLink to="capabilities" label="核对本人权限" />
+          {item.id === 'ai' && active('engine') && <PageLink to="engine" label="手动编辑执行图" />}
+          {channel && !enabled && active('identity') && <PageLink to="devices" label="查看已有设备" />}
+        </div>
+      </div>
+      <span className={s.muted}>{moduleName(item.id)} · 自检只读取状态，不发起连通测试或外部调用。</span>
+    </div>
+  </div>
+}
