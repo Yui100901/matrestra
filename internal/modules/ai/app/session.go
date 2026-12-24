@@ -18,6 +18,9 @@ import (
 // Disable and restore cannot carry a live adapter or provider call over to a
 // new generation. A request id remains consumed even after interruption.
 func Interrupt(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE ai_tool_policies SET enabled=0,revision=revision+1 WHERE enabled=1`); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE ai_turns SET state='interrupted' WHERE state='running'`); err != nil {
 		return err
 	}
@@ -69,6 +72,9 @@ func scanTurn(row scanner) (api.AssistantTurn, error) {
 
 func (s *Service) expire(ctx context.Context, tx *sql.Tx, a access.Subject, id string) error {
 	now := s.Bus.Now().UnixMilli()
+	if _, err := tx.ExecContext(ctx, `UPDATE ai_tool_policies SET enabled=0,revision=revision+1 WHERE enabled=1`); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE ai_turns SET state='interrupted'
  WHERE space_id=? AND session_id=? AND state='running' AND id IN
  (SELECT lease FROM ai_sessions WHERE space_id=? AND id=? AND deadline<=? AND member_id=? AND principal_id=?)`,
