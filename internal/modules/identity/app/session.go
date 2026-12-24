@@ -87,6 +87,11 @@ func (o *operation) run(kid string, effect Effect) (device.Code, error) {
 		if err != nil || code != device.OK {
 			return code, err
 		}
+		if milestone := delivery(q, body); milestone != "" {
+			if _, err := o.tx.ExecContext(o.ctx, "UPDATE device_sessions SET delivery=?,delivery_at=? WHERE id=? AND ended_at IS NULL", milestone, o.now, ref); err != nil {
+				return "", err
+			}
+		}
 		o.body = body
 	}
 	o.session = ref
