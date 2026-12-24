@@ -17,6 +17,7 @@ import (
 )
 
 type Graphs interface {
+	GuardTask(context.Context, *sql.Tx, contract.Task) error
 	CheckWebhook(context.Context, *sql.Tx, access.Subject, contract.Signal) error
 	Webhook(context.Context, *sql.Tx, contract.Signal) (api.RuleOutcome, error)
 	RunStatus(context.Context, *sql.Tx, access.Subject, string) (string, error)

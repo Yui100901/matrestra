@@ -1,0 +1,228 @@
+package app
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/delivery/domain"
+	"github.com/Yui100901/matrestra/internal/modules/delivery/runner"
+	"github.com/Yui100901/matrestra/internal/modules/engine/contract"
+	remote "github.com/Yui100901/matrestra/internal/modules/ssh/contract"
+	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/sanitize"
+	"golang.org/x/crypto/ssh"
+)
+
+type build struct {
+	Definition api.BuildProfile
+	Target     remote.Target
+	Sources    bundle
+	Credential string
+	Secret     api.VaultUse
+}
+
+func argument(t contract.Task, name string) string {
+	for _, v := range t.Inputs {
+		if v.Name == name {
+			return v.Value
+		}
+	}
+	return ""
+}
+
+func (s *Service) prepareBuild(ctx context.Context, tx *sql.Tx, t contract.Task) (build, error) {
+	var b build
+	id, rev, ok := domain.Version(argument(t, "profile"))
+	if !ok {
+		return b, access.ErrDenied
+	}
+	p, err := currentProfile(ctx, tx, t.Actor.Space, id)
+	if err != nil {
+		return b, err
+	}
+	if p.Definition.Revision != rev {
+		return b, access.ErrConflict
+	}
+	b.Definition = p.Definition
+	if _, err := s.authorize(ctx, tx, t.Actor, p.Definition.ProjectID, "delivery.build"); err != nil {
+		return b, err
+	}
+	b.Target, err = s.builder(ctx, tx, t.Actor, p.Definition.Machine)
+	if err != nil {
+		return b, err
+	}
+	if b.Target.Binding != p.Binding {
+		return b, access.ErrConflict
+	}
+	if repo := argument(t, "repository"); repo != "" {
+		b.Sources, err = s.workspace(ctx, tx, t.Actor, p.Definition.ProjectID, repo)
+		if err != nil {
+			return b, err
+		}
+	}
+	if ref := argument(t, "credential"); ref != "" {
+		credential, v, ok := domain.Version(ref)
+		if !ok {
+			return b, access.ErrDenied
+		}
+		b.Credential = credential
+		b.Secret, err = s.Vault.Resolve(ctx, tx, t.Actor, credential, api.VaultUse{Purpose: "delivery", Kind: "job", Target: "build." + id, Version: v})
+		if err != nil {
+			return b, err
+		}
+	}
+	return b, nil
+}
+
+func (s *Service) AuthorizeBuild(ctx context.Context, tx *sql.Tx, t contract.Task) error {
+	_, err := s.prepareBuild(ctx, tx, t)
+	if errors.Is(err, access.ErrInvalid) {
+		return access.ErrDenied
+	}
+	return err
+}
+
+func (s *Service) LookupBuild(ctx context.Context, t contract.Task) (api.BuildResult, error) {
+	var out api.BuildResult
+	err := s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		var raw []byte
+		err := tx.QueryRowContext(ctx, "SELECT result FROM delivery_builds WHERE space_id=? AND id=?", t.Actor.Space, t.Job.ID).Scan(&raw)
+		if errors.Is(err, sql.ErrNoRows) {
+			out.Status = "failed"
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if err = json.Unmarshal(raw, &out); err != nil {
+			return err
+		}
+		if out.Actor != t.Actor.Member || out.RunID != t.Run.ID || out.Step != t.Step || out.Iteration != t.Iteration {
+			return access.ErrDenied
+		}
+		return nil
+	})
+	return out, err
+}
+
+func capture(r *api.BuildResult, reply runner.Reply, private bool) {
+	if !slices.Contains([]string{"success", "failed", "timeout"}, reply.Status) || reply.Status == "success" && reply.Exit != 0 {
+		return
+	}
+	r.Status = reply.Status
+	r.Exit = reply.Exit
+	if private {
+		return
+	}
+	for _, v := range strings.Split(reply.Log, "\n") {
+		if len(r.Log) > 16384 {
+			break
+		}
+		r.Log += sanitize.Redact(v) + "\n"
+	}
+	r.Log = strings.TrimSuffix(r.Log, "\n")
+	if r.Status == "success" {
+		if utf8.RuneCountInString(reply.Output) > 1024 || strings.ContainsAny(reply.Output, "\r\n\x00") || sanitize.Redact(reply.Output) != reply.Output {
+			r.Status = "failed"
+		} else {
+			r.Output = reply.Output
+		}
+	}
+}
+
+func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResult, error) {
+	var b build
+	failed := api.BuildResult{Status: "failed"}
+	if err := s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		var err error
+		b, err = s.prepareBuild(ctx, tx, t)
+		return err
+	}); err != nil {
+		return failed, nil
+	}
+	p := b.Definition
+	r := api.BuildResult{ID: t.Job.ID, ProjectID: p.ProjectID, ProfileID: p.ID, ProfileRevision: p.Revision, NodeID: p.Machine.Target, GraphID: t.Run.GraphID, Version: t.Run.Version, RunID: t.Run.ID, Step: t.Step, Iteration: t.Iteration, Actor: t.Actor.Member, Repository: b.Sources.Meta.ID, InputDigest: t.Run.InputDigest, Source: t.Run.Source, Status: "review", Exit: -1}
+	guard := func(ctx context.Context, tx *sql.Tx) error {
+		if err := s.Graph.GuardTask(ctx, tx, t); err != nil {
+			return err
+		}
+		live, err := s.prepareBuild(ctx, tx, t)
+		if err != nil {
+			return err
+		}
+		if live.Target != b.Target || live.Secret != b.Secret || live.Sources.Meta.Digest != b.Sources.Meta.Digest {
+			return access.ErrConflict
+		}
+		return nil
+	}
+	// A committed marker is deliberately inconclusive. Query recovery can
+	// report a recorded outcome but can never run the script a second time.
+	mark := func(ctx context.Context, tx *sql.Tx) error {
+		if err := guard(ctx, tx); err != nil {
+			return err
+		}
+		r.StartedAt = s.Bus.Now().UnixMilli()
+		raw, err := json.Marshal(r)
+		if err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, "INSERT INTO delivery_builds(space_id,project_id,id,started_at,status,result) VALUES(?,?,?,?,?,?)", t.Actor.Space, r.ProjectID, r.ID, r.StartedAt, r.Status, raw); err != nil {
+			return err
+		}
+		return s.Audit(ctx, tx, t.Actor, "delivery.start", r.ID)
+	}
+	var reply runner.Reply
+	err := s.Connect(ctx, t.Actor, b.Target, guard, func(client *ssh.Client) error {
+		send := func(secret []byte) error {
+			request := runner.New(t, p, b.Sources.Meta, b.Sources.Content)
+			request.Secret = secret
+			var err error
+			reply, err = runner.Build(client, request)
+			return err
+		}
+		if b.Credential != "" {
+			return s.Vault.WithConsumer(ctx, t.Actor, b.Credential, b.Secret, mark, send)
+		}
+		if err := s.Bus.DB.Write(ctx, mark); err != nil {
+			return err
+		}
+		return send(nil)
+	})
+	if err != nil {
+		return s.LookupBuild(ctx, t)
+	}
+	capture(&r, reply, b.Credential != "")
+	if r.Status == "review" {
+		return r, nil
+	}
+	err = s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		r.FinishedAt = s.Bus.Now().UnixMilli()
+		raw, err := json.Marshal(r)
+		if err != nil {
+			return err
+		}
+		result, err := tx.ExecContext(ctx, "UPDATE delivery_builds SET status=?,result=? WHERE space_id=? AND id=? AND status='review'", r.Status, raw, t.Actor.Space, r.ID)
+		if err != nil {
+			return err
+		}
+		if n, err := result.RowsAffected(); err != nil || n != 1 {
+			return access.ErrConflict
+		}
+		return s.Audit(ctx, tx, t.Actor, "delivery.build", r.ID+"."+r.Status)
+	})
+	return r, err
+}
+
+func BuildOutputs(r api.BuildResult) []api.GraphValue {
+	if r.Status != "success" {
+		return nil
+	}
+	return []api.GraphValue{{Name: "build", Value: r.ID}, {Name: "exit", Value: strconv.Itoa(r.Exit)}, {Name: "value", Value: r.Output}}
+}

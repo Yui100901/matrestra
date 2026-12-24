@@ -89,7 +89,8 @@
     "id": "delivery",
     "migrations": [
       "001_sources.sql",
-      "002_hooks.sql"
+      "002_hooks.sql",
+      "003_builds.sql"
     ],
     "page": {
       "title": "项目交付",
