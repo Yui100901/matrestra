@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/protocol/control"
 )
 
 func TestRedirectAndKind(t *testing.T) {
@@ -13,7 +14,7 @@ func TestRedirectAndKind(t *testing.T) {
 		}
 	}
 	for _, uri := range []string{"", "javascript:alert(1)", "data:text/plain,a", "file:///tmp/key", "https://*/*", "https://a@b.org/c", "https://host/%23", "https://host/b/../c", "https://evil/#", "https://example.test/?code=x", "https://a\n/c", "https://a\\b/c", "https://a:/", "https://x:88888/", "http://example.org/a", "http://localhost:1234/", "http://127.0.0.1/", "http://127.0.0.1.example.org:1234/", "app:/foo", "com.example://host/path", "com.example:///path"} {
-		if Redirect(uri) {
+		if control.Redirect(uri) {
 			t.Fatal(uri)
 		}
 	}

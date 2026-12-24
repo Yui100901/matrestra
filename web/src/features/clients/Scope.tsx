@@ -14,7 +14,7 @@ export function Scope({ value: v }: { value: ClientScope }) {
     </dl>
     <div>
       <strong>允许调用的操作</strong>
-      {v.operations?.length ? v.operations.map(o => <div className={s.operation} key={o.key + o.version}>
+      {v.operations?.length ? v.operations.map(o => <div className={s.operation} key={o.key + '.' + o.version}>
         <b>{o.key} · v{o.version}</b>
         {o.inputs?.map(f => <div key={f.key}>{schema(f)}</div>)}
         {!!o.outputs?.length && <div>返回 {o.outputs.join('、')}</div>}

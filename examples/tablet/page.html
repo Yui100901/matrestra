@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>会议室控制台 · 阵序</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin:0; background:#edf3f3; color:#162f3b; font:1rem/1.6 system-ui,sans-serif }
+    main { max-width:46rem; margin:5vh auto; padding:1rem }
+    section { padding:clamp(1rem,5vw,2rem); border:1px solid #cbd9db; border-radius:1.3rem; background:white }
+    h1 { margin: .3rem 0 1rem; font-size:clamp(1.6rem,6vw,2.4rem); line-height:1.3 }
+    p { color:#415a65; overflow-wrap:anywhere }
+    strong { color:#09605d }
+    button { min-height:46px; padding:.6rem 1.1rem; border:none; border-radius:.65rem; font:inherit; background:#08605d; color:white; cursor:pointer }
+    :focus-visible { outline:3px solid #985311; outline-offset:3px }
+  </style>
+</head>
+<body>
+  <main>
+    <section>
+      <strong>阵序 · 平板示例</strong>
+      <h1>会议室控制台</h1>
+      {{if .Notice}}<p role="status">{{.Notice}}</p>{{end}}
+      {{if .Expiry}}
+        <p>会话最晚于 {{.Expiry}} 到期。离开时请撤销授权。</p>
+        <form method="post" action="/tablet/logout"><button>撤销本次会话</button></form>
+      {{else}}
+        <p>前往阵序登录，核对会议室和操作范围后再授权。</p>
+        <form method="post" action="/tablet/login"><button>前往授权</button></form>
+      {{end}}
+    </section>
+  </main>
+</body>
+</html>

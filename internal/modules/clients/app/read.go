@@ -47,8 +47,16 @@ func load(ctx context.Context, tx *sql.Tx, space, app, id string) (record, error
 func (s *Service) List(ctx context.Context, in api.ClientQuery) (api.ClientList, error) {
 	out := api.ClientList{Apps: []api.ClientApp{}}
 	err := s.Run(ctx, "clients.list", "clients.read", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if in.AppID != "" || len(in.After) > 128 {
+		if len(in.After) > 128 || len(in.AppID) > 128 || (in.AppID != "" && in.After != "") {
 			return access.ErrInvalid
+		}
+		if in.AppID != "" {
+			v, err := application(ctx, tx, a.Space, in.AppID)
+			if err != nil {
+				return err
+			}
+			out.Apps = append(out.Apps, v)
+			return nil
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT id,name,kind,redirect_uri,coalesce(machine_id,''),enabled,revision,created_at,key_version,secret_hash IS NOT NULL
  FROM client_apps WHERE space_id=? AND id>? ORDER BY id LIMIT 51`, a.Space, in.After)
