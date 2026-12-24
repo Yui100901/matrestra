@@ -3,99 +3,25 @@
 package host
 
 import (
-	"context"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"testing"
 	"time"
 
 	"github.com/Yui100901/matrestra/api"
-	"github.com/Yui100901/matrestra/internal/modules/catalog"
 	"github.com/Yui100901/matrestra/internal/modules/https"
-	"github.com/Yui100901/matrestra/internal/modules/identity"
-	"github.com/Yui100901/matrestra/internal/modules/nodes"
 	scope "github.com/Yui100901/matrestra/internal/modules/nodes/contract"
-	"github.com/Yui100901/matrestra/internal/modules/telemetry"
-	readings "github.com/Yui100901/matrestra/internal/modules/telemetry/app"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/module"
 	"github.com/Yui100901/matrestra/protocol/device"
 	"github.com/Yui100901/matrestra/sdk/terminal"
 )
 
-type sensorLab struct {
-	*deviceLab
-	svc      *readings.Service
-	viewer   context.Context
-	client   *terminal.Client
-	stop     func()
-	advance  func(time.Duration)
-	redirect func(terminal.Transport)
-}
-
-func sensorDefinition() api.NodeType {
-	v := sampleType("房间探头")
-	low, high := 0.0, 100.0
-	v.Schema.Properties = append(v.Schema.Properties,
-		api.FieldSpec{Key: "brightness", Type: "integer", Minimum: &low, Maximum: &high, Unit: "%", FreshSeconds: 15},
-		api.FieldSpec{Key: "restricted", Type: "integer", Access: "licensed"})
-	v.Schema.Actions = append(v.Schema.Actions, api.ActionSpec{Key: "dim", Confirm: "brightness", Risk: "normal", Access: "free", Inputs: []api.FieldSpec{{Key: "brightness", Type: "integer", Unit: "%", Minimum: &low, Maximum: &high, Required: true}}, Outputs: []api.FieldSpec{}})
-	return v
-}
-
 func sensorFixture(t *testing.T, extra ...module.Bundle) *sensorLab {
-	t.Helper()
-	h := featureFixture(t, append([]module.Bundle{catalog.Bundle, nodes.Bundle, identity.Bundle, https.Bundle, telemetry.Bundle}, extra...)...)
-	_, manager, _ := h.operator(t, "registrar", "nodes.types", "nodes.define", "nodes.create", "nodes.read", "nodes.manage", "identity.read", "identity.enroll", "identity.revoke")
-	inv := nodeService(h)
-	ty, err := inv.Publish(manager, api.PublishNodeType{Definition: sensorDefinition()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	n := addNode(t, inv, manager, ty, "东侧")
-	fixture := makeDeviceLab(t, h, manager, n)
-	_, viewer, _ := h.operator(t, "observer", "telemetry.read", "telemetry.desire", "telemetry.history", "telemetry.events")
-	advance := h.wireClock()
-	send, _, _, stop := startChannel(t, h)
-	key, _ := keyPair(t)
-	client, err := terminal.New(terminal.Identity{KeyVersion: 1, Capability: n.Version}, key, func(ctx context.Context, packet []byte) (device.Response, error) { return send(ctx, packet) }, func() time.Time { return h.bus.Now() })
-	if err != nil {
-		t.Fatal(err)
-	}
-	admission := applyDevice(t, fixture.device, manager, invite(n, 0, client.PublicKey(), false))
-	if _, err = client.Enroll(t.Context(), device.Enrollment{Space: fixture.space, TypeID: n.TypeID, Code: admission.Code}); err != nil {
-		t.Fatal(err)
-	}
-	if err = client.Connect(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	return &sensorLab{fixture, telemetryService(h.runtime()), viewer, client, stop, advance, func(next terminal.Transport) { send = next }}
-}
-func (h *sensorLab) value(key, val string, seq int64) device.Observation {
-	return device.Observation{ID: rand.Text(), Key: key, Value: json.RawMessage(val), SampledAt: h.now.UnixMilli(), Sequence: seq, Quality: "good"}
-}
-func (h *sensorLab) report(t *testing.T, v device.Observation, want string) device.Stored {
-	t.Helper()
-	r, err := h.client.ReportProperty(t.Context(), v)
-	if err != nil || r.Disposition != want || r.ID != v.ID {
-		t.Fatalf("report %s %d got %+v %v", v.Key, v.Sequence, r, err)
-	}
-	return r
-}
-func (h *sensorLab) field(t *testing.T, key string) api.PropertyState {
-	t.Helper()
-	result, err := h.svc.Properties(h.viewer, api.NodeRef{ID: h.node.ID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, p := range result.Properties {
-		if p.Field.Key == key {
-			return p
-		}
-	}
-	t.Fatal("missing field", key)
-	return api.PropertyState{}
+	return transportFixture(t, https.Bundle, func(t *testing.T, h *roleLab) (terminal.Transport, func()) {
+		send, _, _, stop := startChannel(t, h)
+		return send, stop
+	}, extra...)
 }
 
 func TestHTTPSObservations(t *testing.T) {

@@ -10,6 +10,7 @@ coverage.*
 __pycache__/
 node_modules/
 web/dist/
+web/dist-wss/
 web/dist-sensors/
 web/dist-resources/
 web/dist-license/

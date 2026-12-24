@@ -1,0 +1,7 @@
+{
+  "id": "wss",
+  "requires": ["identity"],
+  "provides": ["device_wss"],
+  "ports": ["device_wss"],
+  "tables": []
+}

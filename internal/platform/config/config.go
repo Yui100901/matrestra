@@ -97,7 +97,7 @@ func Load(args []string, lookup func(string) (string, bool)) (Config, error) {
 	}
 	if c.DeviceListen != "" || c.DeviceCert != "" || c.DeviceKey != "" {
 		if !validListen(c.DeviceListen) || c.Listen == c.DeviceListen || strings.TrimSpace(c.DeviceCert) == "" || strings.TrimSpace(c.DeviceKey) == "" {
-			return Config{}, errors.New("device HTTPS requires a separate IP:port, certificate and private key")
+			return Config{}, errors.New("device TLS requires a separate IP:port, certificate and private key")
 		}
 	}
 	c.Data = data

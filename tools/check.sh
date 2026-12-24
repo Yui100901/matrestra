@@ -22,8 +22,8 @@ go vet -tags license ./cmd/matrestra ./internal/host
 go vet -tags complete ./cmd/matrestra ./internal/host
 go vet -tags resources ./cmd/matrestra ./internal/host
 go test -count=1 ./...
-for tag in resources license sensors complete; do
-  go test -count=1 -tags "$tag" ./internal/host -run '^TestHTTPS|^TestSeatsLiveHooks'
+for tag in resources license sensors wss complete; do
+  go test -count=1 -tags "$tag" ./internal/host -run '^TestHTTPS|^TestWSS|^TestSeatsLiveHooks'
 done
 go test -tags complete -count=1 -run '^TestAssistantDiagnostics$' ./internal/host
 GOOS=linux GOARCH=amd64 go build -trimpath -o "$tmp/matrestra" ./cmd/matrestra

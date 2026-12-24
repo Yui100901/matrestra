@@ -111,8 +111,8 @@ func (s *Service) issue(ctx context.Context, tx *sql.Tx, o operation) (*device.C
 
 func (s *Service) pull(ctx context.Context, tx *sql.Tx, d identity.Subject) (*device.Command, error) {
 	var id string
-	err := tx.QueryRowContext(ctx, `SELECT operation_id FROM action_dispatch WHERE space_id=? AND device_id=? AND channel='https'
- AND mode='pull' AND due_at<=? ORDER BY due_at,operation_id LIMIT 1`, d.Space, d.DeviceID, s.Bus.Now().UnixMilli()).Scan(&id)
+	err := tx.QueryRowContext(ctx, `SELECT operation_id FROM action_dispatch WHERE space_id=? AND device_id=? AND channel=?
+ AND mode='pull' AND due_at<=? ORDER BY due_at,operation_id LIMIT 1`, d.Space, d.DeviceID, d.Channel, s.Bus.Now().UnixMilli()).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

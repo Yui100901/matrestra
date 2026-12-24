@@ -12,62 +12,12 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/actions"
-	control "github.com/Yui100901/matrestra/internal/modules/actions/app"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 	"github.com/Yui100901/matrestra/protocol/device"
 	"github.com/Yui100901/matrestra/sdk/terminal"
 )
 
-func controls(t *testing.T, h *roleLab) *control.Service {
-	t.Helper()
-	s, err := actionService(t.Context(), h.runtime(), h.key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return s
-}
-func dim(n api.Node) api.ActionIntent {
-	return api.ActionIntent{NodeID: n.ID, NodeRevision: n.Revision, Capability: n.Version, Action: "dim", InputsJSON: `{"brightness":60}`, TimeoutSeconds: 30}
-}
-func submitAction(t *testing.T, s *control.Service, ctx context.Context, in api.ActionIntent) api.DeviceAction {
-	t.Helper()
-	v, err := s.Preview(ctx, in)
-	if err != nil || v.NodeName == "" || v.ID == "" || v.Intent != in {
-		t.Fatal(v, err)
-	}
-	req := api.ApplyAction{PreviewID: v.ID}
-	if v.Risk == "high" {
-		if _, err := s.Apply(ctx, req); err == nil {
-			t.Fatal("no proof")
-		}
-		ticket, err := s.Review(ctx, api.ActionReview{PreviewID: v.ID, Proof: operatorProof()})
-		if err != nil {
-			t.Fatal(err)
-		}
-		req.Token = ticket.Token
-	}
-	o, err := s.Apply(ctx, req)
-	if err != nil || o.ID == "" || o.State != "queued" || o.Attempt != "" || o.Preview != v {
-		t.Fatal(o, err)
-	}
-	again, err := s.Apply(ctx, req)
-	if err != nil || again.ID != o.ID {
-		t.Fatal(again, err)
-	}
-	return o
-}
-func poll(t *testing.T, h *sensorLab, want string) *device.Command {
-	t.Helper()
-	cmd, err := h.client.PullAction(t.Context())
-	if err != nil || want == "" && cmd != nil || want != "" && (cmd == nil || cmd.OperationID != want || cmd.Target != h.node.ID) {
-		t.Fatal("pull", want, cmd, err)
-	}
-	return cmd
-}
-func success(cmd *device.Command) device.ActionResult {
-	return device.ActionResult{ActionRef: cmd.ActionRef, Execution: device.Execution{Outcome: "succeeded", Outputs: json.RawMessage("{}")}}
-}
 func TestHTTPSActionsDeliveryAndConfirmation(t *testing.T) {
 	h := sensorFixture(t, actions.Bundle)
 	s := controls(t, h.roleLab)

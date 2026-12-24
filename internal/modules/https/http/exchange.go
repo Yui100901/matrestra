@@ -4,7 +4,6 @@ package http
 import (
 	"context"
 	"crypto/tls"
-	"encoding/json"
 	"io"
 	"net/http"
 	"time"
@@ -75,11 +74,7 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func respond(w http.ResponseWriter, reply device.Response) {
 	// All response types currently published on this endpoint are control
 	// messages. Never commit headers until the complete response is bounded.
-	data, err := json.Marshal(reply)
-	if err != nil || len(data) > device.ControlLimit {
-		reply = device.Reply(time.Now(), device.Request{}, device.Unavailable)
-		data, _ = json.Marshal(reply)
-	}
+	data := device.EncodeReply(reply)
 	defer clear(data)
 	code := http.StatusOK
 	if reply.Code == device.Unavailable {
