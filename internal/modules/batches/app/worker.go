@@ -94,22 +94,41 @@ func (s *Service) sync(ctx context.Context, tx *sql.Tx, r *run) error {
 	return nil
 }
 
-// Release reserves the action and its existing durable dispatch in the same
-// writer as the wave change. No network call is permitted here.
-func (s *Service) release(ctx context.Context, tx *sql.Tx, r *run) error {
-	h := &r.Header
-	h.Summary.CurrentWave++
-	h.Summary.Revision++
-	now := s.Bus.Now().UnixMilli()
-	if err := saveHeader(ctx, tx, r, now); err != nil {
-		return err
+// Keep large waves within the writer deadline. The entire wave and all
+// operation IDs were reserved at acceptance. Only the worker can refill
+// this wave, and a read cannot move its boundary or enqueue a command.
+const releaseLimit = 32
+
+func pendingWave(r *run) bool {
+	for _, e := range r.Entries {
+		if e.Item.State == "waiting" && e.Item.Wave == r.Header.Summary.CurrentWave {
+			return true
+		}
 	}
+	return false
+}
+
+func (s *Service) release(ctx context.Context, tx *sql.Tx, r *run, start bool) error {
+	h := &r.Header
+	now := s.Bus.Now().UnixMilli()
+	if start {
+		h.Summary.CurrentWave++
+		h.Summary.Revision++
+		if err := saveHeader(ctx, tx, r, now); err != nil {
+			return err
+		}
+	}
+	remaining := releaseLimit
 	for i := range r.Entries {
 		e := &r.Entries[i]
 		v := &e.Item
 		if v.State != "waiting" || v.Wave != h.Summary.CurrentWave {
 			continue
 		}
+		if remaining == 0 {
+			break
+		}
+		remaining--
 		if e.Plan == nil {
 			return access.ErrConflict
 		}
@@ -141,7 +160,10 @@ func (s *Service) release(ctx context.Context, tx *sql.Tx, r *run) error {
 			return err
 		}
 	}
-	return s.Bus.Audit(ctx, tx, h.trace(h.Summary.GroupID), "batches.release", "ok")
+	if start {
+		return s.Bus.Audit(ctx, tx, h.trace(h.Summary.GroupID), "batches.release", "ok")
+	}
+	return nil
 }
 
 func failures(r *run) int64 {
@@ -176,7 +198,13 @@ func (s *Service) progress(ctx context.Context, tx *sql.Tx, r *run, release bool
 		return nil
 	}
 	counts := r.view().Summary.Counts
-	if counts.InFlight == 0 {
+	if pendingWave(r) {
+		if release && (v.State == "running" || v.State == "draining") {
+			if err := s.release(ctx, tx, r, false); err != nil {
+				return err
+			}
+		}
+	} else if counts.InFlight == 0 {
 		switch {
 		case counts.Waiting == 0:
 			if v.State != "stopping" {
@@ -204,7 +232,7 @@ func (s *Service) progress(ctx context.Context, tx *sql.Tx, r *run, release bool
 			}
 		case release && v.State == "running":
 			v.Reason = ""
-			if err := s.release(ctx, tx, r); err != nil {
+			if err := s.release(ctx, tx, r, true); err != nil {
 				return err
 			}
 		}
@@ -220,7 +248,7 @@ func (s *Service) Tick(ctx context.Context, tx *sql.Tx) error {
 	if err := s.Bus.Require(ctx, tx, "batches"); err != nil {
 		return err
 	}
-	rows, err := tx.QueryContext(ctx, "SELECT space_id,id FROM batch_runs WHERE state IN ('running','draining','stopping') AND due_at<=? ORDER BY due_at,id LIMIT 4", s.Bus.Now().UnixMilli())
+	rows, err := tx.QueryContext(ctx, "SELECT space_id,id FROM batch_runs WHERE state IN ('running','draining','stopping') AND due_at<=? ORDER BY due_at,id LIMIT 2", s.Bus.Now().UnixMilli())
 	if err != nil {
 		return err
 	}
