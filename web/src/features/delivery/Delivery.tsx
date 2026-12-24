@@ -1,0 +1,45 @@
+import { useEffect, useState } from 'react'
+import { Alert, Button, Input, Select, Tabs } from 'antd'
+import type { Project } from '../../api/generated'
+import { reason } from '../../api/client'
+import { PageHeader, Panel } from '../../ui'
+import type { Context } from '../account/Workspace'
+import Repositories from './Repositories'
+import s from '../../patterns/Fields.module.css'
+
+export default function Delivery(props: Context) {
+  const { client } = props
+  const [projects, list] = useState<Project[]>([])
+  const [project, choose] = useState<Project>()
+  const [filter, search] = useState('')
+  const [error, fail] = useState('')
+  useEffect(() => {
+    let active = true
+    const timer = window.setTimeout(async () => {
+      try {
+        const v = await client.call('projectSearch', { keyword: filter, offset: 0, limit: 100 })
+        if (active) {
+          list(v.items)
+          fail('')
+          if (!filter) choose(old => old || v.items[0])
+        }
+      } catch (err) { if (active) fail(reason(err)) }
+    }, 200)
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [client, filter])
+  return <div className={s.stack}>
+    <PageHeader title="项目交付" description="核对项目、代码来源和实际提交。锁定版本后，后续步骤使用同一份检出内容。" />
+    <Panel title="项目范围">
+      <div className={s.fields}>
+        <Input aria-label="查找项目" value={filter} placeholder="输入项目名称" allowClear onChange={e => search(e.target.value)} />
+        <Select aria-label="选择项目" value={project?.id} placeholder="请选择已授权的项目"
+          options={projects.map(v => ({ label: v.name, value: v.id }))} onChange={id => choose(projects.find(v => v.id === id))} />
+        {project && <Button type="text" disabled>项目修订 {project.revision}</Button>}
+      </div>
+    </Panel>
+    {error && <Alert type="error" title={error} />}
+    {project && <Tabs key={project.id} items={[
+      { key: 'repos', label: '项目仓库', children: <Repositories client={client} project={project} /> },
+    ]} />}
+  </div>
+}

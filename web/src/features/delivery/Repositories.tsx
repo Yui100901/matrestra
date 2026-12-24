@@ -1,0 +1,123 @@
+import { useEffect, useState } from 'react'
+import { Alert, Button, Input, InputNumber, Select, Switch, Tag } from 'antd'
+import type { Project, RepoPage, RepoSet, RepoSpec } from '../../api/generated'
+import { Client, reason } from '../../api/client'
+import { LoadState, Panel } from '../../ui'
+import Sensitive from '../../patterns/Sensitive'
+import { useAction } from '../../patterns/useAction'
+import { useDraft } from '../../patterns/useDraft'
+import s from '../../patterns/Fields.module.css'
+
+const kinds: Record<string, string> = { branch: '分支', tag: 'Tag', sha: '完整 SHA' }
+function empty(origin: string): RepoSpec {
+  return { alias: '', origin, kind: 'branch', ref: 'main', directory: '', submodules: [], version: 0, credentialId: '', lfs: false }
+}
+type Row = { value: RepoSpec, index: number, page: RepoPage, edit: (v: RepoSpec) => void, remove: () => void }
+function Repository({ value: r, index, page, edit, remove }: Row) {
+  const prefix = '仓库' + (index + 1)
+  const update = (v: Partial<RepoSpec>) => edit({ ...r, ...v })
+  const origins = page.origins.map(o => ({ value: o.name, label: o.name + ' · ' + o.repository }))
+  const restricted = page.origins.find(o => o.name === r.origin)?.private
+  return <div className={s.stack}>
+    <div className={s.actions}><strong>{prefix}</strong><Button danger onClick={remove}>移除仓库</Button></div>
+    <div className={s.fields}>
+      <label className={s.field}>稳定别名<Input aria-label={prefix + '别名'} placeholder="app" maxLength={40} value={r.alias} onChange={e => update({ alias: e.target.value })} /></label>
+      <div className={s.field}>仓库来源<Select aria-label={prefix + '来源'} options={origins} value={r.origin || undefined} onChange={origin => update({ origin, credentialId: '', version: 0 })} /></div>
+      <div className={s.field}>引用类型<Select aria-label={prefix + '类型'} options={Object.entries(kinds).map(([value, label]) => ({ value, label }))} value={r.kind} onChange={kind => update({ kind })} /></div>
+      <label className={s.field}>引用值<Input aria-label={prefix + '引用'} value={r.ref} onChange={e => update({ ref: e.target.value })} /></label>
+      <label className={s.field}>检出目录<Input aria-label={prefix + '目录'} value={r.directory} placeholder="src/app" onChange={e => update({ directory: e.target.value })} /></label>
+      {restricted && <>
+        <label className={s.field}>凭据标识<Input value={r.credentialId} onChange={e => update({ credentialId: e.target.value })} /></label>
+        <div className={s.field}>凭据版本<InputNumber min={1} precision={0} aria-label={prefix + '凭据版本'} value={r.version} onChange={v => update({ version: v || 0 })} /></div>
+        <div className={s.code}>用途 delivery · 引用 job · 目标 git.{r.origin}</div>
+      </>}
+    </div>
+    <div className={s.actions}>拉取 Git LFS<Switch aria-label={prefix + '启用 LFS'} checked={r.lfs} onChange={lfs => update({ lfs })} />
+      <Button disabled={r.submodules.length >= 8} onClick={() => update({ submodules: [...r.submodules, { path: '', origin: '' }] })}>添加子模块</Button>
+    </div>
+    {r.submodules.map((m, i) => <div className={s.fields} key={i}>
+      <Input aria-label={prefix + '子模块目录' + (i + 1)} placeholder="子模块相对目录" value={m.path} onChange={e => update({ submodules: r.submodules.with(i, { ...m, path: e.target.value }) })} />
+      <Select aria-label={prefix + '子模块来源' + (i + 1)} placeholder="已核准的来源" options={origins.filter(o => !page.origins.find(v => v.name === o.value)?.private)}
+        value={m.origin || undefined} onChange={origin => update({ submodules: r.submodules.with(i, { ...m, origin }) })} />
+      <Button onClick={() => update({ submodules: r.submodules.filter((_, j) => j !== i) })}>移除子模块</Button>
+    </div>)}
+  </div>
+}
+
+export default function Repositories({ client, project }: { client: Client, project: Project }) {
+  const [page, set] = useState<RepoPage>()
+  const [draft, edit] = useState<RepoSet>()
+  const [review, confirm] = useState<RepoSet>()
+  const [failure, fail] = useState('')
+  const { busy, run, error, clear } = useAction()
+  useDraft(!!draft)
+  useEffect(() => {
+    let active = true
+    void client.call('repositories', { id: project.id }).then(v => { if (active) set(v) }, err => { if (active) fail(reason(err)) })
+    return () => { active = false }
+  }, [client, project.id])
+  const reload = async () => set(await client.call('repositories', { id: project.id }))
+  const valid = draft?.items.every(r => /^[a-z][a-z0-9_]{0,39}$/.test(r.alias) && r.origin && r.ref && r.directory &&
+    r.submodules.every(m => m.origin && m.path) && (!page?.origins.find(o => o.name === r.origin)?.private || r.credentialId && r.version > 0))
+  if (failure) return <Alert type="error" title={failure} />
+  if (!page) return <LoadState state="loading" />
+  return <div className={s.stack}>
+    {error && <Alert type="error" title={error} />}
+    <Panel title="代码来源" extra={!draft && page.canManage && <Button onClick={() => { clear(); edit(page.set) }}>配置仓库</Button>}>
+      <div className={s.stack}>
+        {!page.origins.length && <Alert type="info" title="尚未登记可用的 Git 来源，请联系管理员配置 MATRESTRA_GIT_SOURCES。" />}
+        {draft ? <>
+          {draft.items.map((v, i) => <Repository key={i} value={v} index={i} page={page} edit={r => edit({ ...draft, items: draft.items.with(i, r) })}
+            remove={() => edit({ ...draft, items: draft.items.filter((_, j) => i !== j) })} />)}
+          <div className={s.actions}>
+            <Button disabled={!page.origins.length || draft.items.length >= 8} onClick={() => edit({ ...draft, items: [...draft.items, empty(page.origins[0]?.name || '')] })}>添加仓库</Button>
+            <Button type="primary" disabled={!valid} onClick={() => confirm(draft)}>预览登记</Button>
+            <Button onClick={() => edit(undefined)}>取消</Button>
+          </div>
+        </> : <>
+          {page.set.items.map(v => <div className={s.row} key={v.alias}>
+            <strong>{v.alias}</strong><Tag>{kinds[v.kind]}</Tag>{v.origin} · {v.ref} → {v.directory} {v.lfs && ' · LFS'} · 子模块 {v.submodules.length}
+          </div>)}
+          {!page.set.items.length && <LoadState state="empty" />}
+          <div className={s.actions}>
+            <Button disabled={busy} onClick={() => void run(reload)}>刷新版本</Button>
+            {page.canCheckout && !!page.set.items.length && <Button type="primary" loading={busy} onClick={() => void run(async () => {
+              await client.call('repoLock', { projectId: project.id, revision: page.set.revision })
+              await reload()
+            })}>锁定提交</Button>}
+          </div>
+        </>}
+      </div>
+    </Panel>
+    <Panel title="锁定记录">
+      {!page.locks.length && <LoadState state="empty" />}
+      {page.locks.map(m => <div key={m.id} className={s.row}>
+        <div className={s.grow}>
+          <strong>{new Date(m.createdAt).toLocaleString()}</strong> · 仓库修订 {m.revision} · {m.bytes} 字节
+          <div className={s.code}>版本 {m.id}</div>
+          <div className={s.code}>SHA-256 {m.digest}</div>
+          {m.pins.map(p => <div className={s.note} key={p.alias}>
+            <strong>{p.alias} · {p.origin}</strong> · {p.directory} {p.credentialVersion > 0 && ' · 凭据版本 ' + p.credentialVersion}
+            <div className={s.code}>{p.commit}</div>
+          </div>)}
+        </div>
+      </div>)}
+    </Panel>
+    {review && <Sensitive client={client} title="复核仓库配置" danger="变更将使旧来源修订失效，需要重新锁定后再构建。"
+      verify={proof => client.call('repoReview', { proof, set: review })}
+      submit={async token => {
+        await client.call('repoApply', { token, set: review })
+        edit(undefined)
+        await reload()
+      }} close={() => confirm(undefined)}>
+      <div className={s.stack}>
+        <div>{project.name} · 仓库修订 {review.revision} → {review.revision + 1}</div>
+        {!review.items.length && '将清空所有仓库配置'}
+        {review.items.map((v, i) => <div className={s.note} key={i}>
+          {v.alias} · {v.origin} · {kinds[v.kind]} {v.ref} → {v.directory} {v.lfs && ' · LFS'} {v.credentialId && ' · 凭据版本 ' + v.version}
+          {v.submodules.map((m, j) => <div key={j}>子模块 {m.path} · {m.origin}</div>)}
+        </div>)}
+      </div>
+    </Sensitive>}
+  </div>
+}
