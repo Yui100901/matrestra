@@ -23,22 +23,7 @@ func TestArtifactVerificationAndRetention(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed := func(days int) api.ArtifactRef {
-		t.Helper()
-		data := []byte("abc")
-		at := h.bus.Now().Add(-time.Duration(days) * 24 * time.Hour).UnixMilli()
-		v := api.Artifact{ProjectID: h.set.ProjectID, BuildID: rand.Text(), ID: rand.Text(), RunID: rand.Text(), Product: api.BuildProduct{Kind: "file", Name: "app", Path: "app"}, Digest: gitstore.Digest(data), Bytes: 3, Entries: 1, Platform: "linux/amd64", CreatedAt: at}
-		v.Location = "delivery/" + v.ID
-		raw, _ := json.Marshal(v)
-		blob, _ := json.Marshal(domain.Content{Digest: v.Digest, Files: []domain.File{{Data: data}}})
-		if err := h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
-			_, err := tx.ExecContext(ctx, "INSERT INTO delivery_artifacts(space_id,project_id,id,build_id,created_at,digest,metadata,content) VALUES(?,?,?,?,?,?,?,?)", me.Space.ID, v.ProjectID, v.ID, v.BuildID, at, v.Digest, raw, blob)
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
-		return api.ArtifactRef{ProjectID: v.ProjectID, ID: v.ID}
-	}
+	seed := func(days int) api.ArtifactRef { return h.seedArtifact(t, me.Space.ID, days) }
 	preview := func(ref api.ArtifactRef) (api.Ticket, error) {
 		return h.svc.ReviewPrune(h.actor, api.ArtifactReview{Ref: ref, Proof: operatorProof()})
 	}
@@ -82,4 +67,21 @@ func TestArtifactVerificationAndRetention(t *testing.T) {
 	if v, err := h.svc.Verify(h.actor, ref); err != nil || v.Valid || len(v.Checks) != 2 || v.Checks[0].Valid {
 		t.Fatal("altered", v, err)
 	}
+}
+
+func (h *deliveryLab) seedArtifact(t *testing.T, space string, days int) api.ArtifactRef {
+	t.Helper()
+	data := []byte("abc")
+	at := h.bus.Now().Add(-time.Duration(days) * 24 * time.Hour).UnixMilli()
+	v := api.Artifact{ProjectID: h.set.ProjectID, BuildID: rand.Text(), ID: rand.Text(), RunID: rand.Text(), Product: api.BuildProduct{Kind: "file", Name: "app", Path: "app"}, Digest: gitstore.Digest(data), Bytes: 3, Entries: 1, Platform: "linux/amd64", CreatedAt: at}
+	v.Location = "delivery/" + v.ID
+	raw, _ := json.Marshal(v)
+	blob, _ := json.Marshal(domain.Content{Digest: v.Digest, Files: []domain.File{{Data: data}}})
+	if err := h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "INSERT INTO delivery_artifacts(space_id,project_id,id,build_id,created_at,digest,metadata,content) VALUES(?,?,?,?,?,?,?,?)", space, v.ProjectID, v.ID, v.BuildID, at, v.Digest, raw, blob)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return api.ArtifactRef{ProjectID: v.ProjectID, ID: v.ID}
 }

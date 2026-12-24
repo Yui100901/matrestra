@@ -97,11 +97,12 @@ func newBuildLab(t *testing.T, hosts []string, extra ...string) *buildLab {
 	b.svc.Connect = r.svc.Connect
 	b.svc.Use = h.service.RequireUse
 	b.svc.Graph = b.graph
-	if err := b.graph.Install(graphs.Provider{Spec: spec.Shell(), Handler: buildStep{b.svc}}); err != nil {
+	if err := b.graph.Install(graphs.Provider{Spec: spec.Shell(), Handler: buildStep{b.svc}}, graphs.Provider{Spec: spec.Deploy(), Handler: deployStep{b.svc}}); err != nil {
 		t.Fatal(err)
 	}
 	b.worker = work.NewWorker(h.bus)
 	b.graph.Register(b.worker)
+	b.svc.Register(b.worker)
 	b.worker.OnError = func(err error) { t.Error(err) }
 	return b
 }
