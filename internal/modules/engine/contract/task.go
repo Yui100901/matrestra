@@ -1,0 +1,20 @@
+package contract
+
+import (
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/work"
+)
+
+// Task is an in-process snapshot. Parameters are the resolved entry values,
+// including explicit empty values and defaults. Credentials stay references.
+// Job.ID identifies an effect, Job.Generation only identifies its current lease.
+type Task struct {
+	Job                work.Job
+	Actor              access.Subject
+	Run                api.GraphRun
+	Step               string
+	Iteration          int
+	Ports              []api.GraphPort
+	Parameters, Inputs []api.GraphValue
+}

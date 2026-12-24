@@ -716,6 +716,7 @@ export interface GraphPort {
   required: boolean;
   default?: string | null;
   options?: Array<string>;
+  limit?: number;
   overrides?: Array<string>;
 }
 export interface StepSpec {

@@ -191,14 +191,14 @@ func (s *Service) Application(ctx context.Context, tx *sql.Tx, v contract.Signal
 func (s *Service) Call(ctx context.Context, tx *sql.Tx, op Operation, ref api.RuleRef, inputs []api.GraphValue) (api.RuleOutcome, error) {
 	var active bool
 	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM engine_attempts WHERE space_id=? AND run_id=? AND job=? AND status='running')`,
-		op.Actor.Space, op.RunID, op.ID).Scan(&active)
+		op.Actor.Space, op.Run.ID, op.Job.ID).Scan(&active)
 	if err != nil {
 		return api.RuleOutcome{}, err
 	}
 	if !active {
 		return api.RuleOutcome{}, access.ErrDenied
 	}
-	return s.deliver(ctx, tx, delivery{source: "FLOW_CALL", parent: op.RunID, Signal: contract.Signal{Space: op.Actor.Space, ID: op.ID, Rule: ref, Inputs: inputs}})
+	return s.deliver(ctx, tx, delivery{source: "FLOW_CALL", parent: op.Run.ID, Signal: contract.Signal{Space: op.Actor.Space, ID: op.Job.ID, Rule: ref, Inputs: inputs}})
 }
 
 func (s *Service) clock(ctx context.Context, tx *sql.Tx) error {

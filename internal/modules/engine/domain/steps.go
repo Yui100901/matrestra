@@ -18,6 +18,8 @@ import (
 
 var name = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]{0,63}$`)
 var stepName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}\.[a-z][a-z0-9_]{0,47}$`)
+var opaqueID = regexp.MustCompile(`^[A-Z2-7]{26}$`)
+var privateName = regexp.MustCompile(`(?i)(?:password|passwd|token|secret|authorization|api[_-]?key|credential|private[_-]?key)$`)
 var reference = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,80}@[1-9][0-9]{0,15}$`)
 var sensitive = regexp.MustCompile(`(?i)(-----BEGIN .*PRIVATE KEY|(?:password|token|passwd|secret|authorization|api[_-]?key)\s*[:=]\s*\S|://[^/\s]+:[^/\s]+@)`)
 var channels = []string{"MANUAL", "API", "WEBHOOK", "CRON", "UPSTREAM", "FLOW_CALL", "RESOURCE_EVENT", "APP"}
@@ -41,13 +43,27 @@ func Text(s string, limit int) bool {
 	return utf8.ValidString(s) && utf8.RuneCountInString(s) <= limit && !strings.ContainsAny(s, "\x00\r\n") && !sensitive.MatchString(s)
 }
 
+// SafePort also applies to incomplete drafts whose step is not installed.
+func SafePort(p api.GraphPort) bool {
+	return !strings.HasPrefix(strings.ToUpper(p.Name), "MATRESTRA_") && (!privateName.MatchString(p.Name) || p.Kind == "credential")
+}
+
 func ValidValue(p api.GraphPort, v string) bool {
-	if !Text(v, 1024) || p.Required && strings.TrimSpace(v) == "" {
+	if !SafePort(p) || !Text(v, 1024) || p.Required && strings.TrimSpace(v) == "" {
 		return false
 	}
 	switch p.Kind {
 	case "text":
 		return true
+	case "integer":
+		n, err := strconv.ParseInt(v, 10, 64)
+		return err == nil && strconv.FormatInt(n, 10) == v
+	case "multi":
+		var items []string
+		return json.Unmarshal([]byte(v), &items) == nil && items != nil && len(items) <= p.Limit && (!p.Required || len(items) > 0) &&
+			unique(items, func(x string) bool { return slices.Contains(p.Options, x) })
+	case "repository", "artifact":
+		return opaqueID.MatchString(v)
 	case "number":
 		f, e := strconv.ParseFloat(v, 64)
 		return e == nil && !math.IsInf(f, 0) && !math.IsNaN(f) && json.Valid([]byte(v))
@@ -67,11 +83,14 @@ func validPorts(ports []api.GraphPort) bool {
 	}
 	seen := map[string]bool{}
 	for _, p := range ports {
-		if !name.MatchString(p.Name) || seen[p.Name] || !Text(p.Label, 100) || !slices.Contains([]string{"text", "number", "boolean", "select", "credential"}, p.Kind) {
+		if !SafePort(p) || !name.MatchString(p.Name) || seen[p.Name] || !Text(p.Label, 100) || !slices.Contains([]string{"text", "number", "boolean", "select", "credential", "integer", "multi", "repository", "artifact"}, p.Kind) {
 			return false
 		}
 		seen[p.Name] = true
-		if (p.Kind == "select") != (len(p.Options) > 0) || len(p.Options) > 32 || !unique(p.Options, func(v string) bool { return strings.TrimSpace(v) != "" && Text(v, 128) }) {
+		if p.Kind == "multi" && (p.Limit < 1 || p.Limit > len(p.Options)) || p.Kind != "multi" && p.Limit != 0 {
+			return false
+		}
+		if (p.Kind == "select" || p.Kind == "multi") != (len(p.Options) > 0) || len(p.Options) > 32 || !unique(p.Options, func(v string) bool { return strings.TrimSpace(v) != "" && Text(v, 128) }) {
 			return false
 		}
 		if p.Default != nil && !ValidValue(p, *p.Default) || p.Overrides != nil && !Sources(p.Overrides) {

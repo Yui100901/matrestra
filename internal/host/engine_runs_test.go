@@ -128,26 +128,28 @@ func TestGraphWaitRestartAndCancel(t *testing.T) {
 }
 
 type sampleAction struct {
+	snapshot                graphs.Operation
 	authorize, send, lookup int
 	original                string
 	evidence                bool
 }
 
 func (a *sampleAction) Authorize(_ context.Context, _ *sql.Tx, op graphs.Operation) error {
+	a.snapshot = op
 	a.authorize++
-	if op.Actor.Member == "" || op.Cause == "" {
+	if op.Actor.Member == "" || op.Run.Cause == "" {
 		return access.ErrDenied
 	}
 	return nil
 }
 func (a *sampleAction) Execute(_ context.Context, op graphs.Operation) (domain.Result, error) {
 	a.send++
-	a.original = op.ID
+	a.original = op.Job.ID
 	return domain.Result{}, errors.New("receipt lost")
 }
 func (a *sampleAction) Lookup(_ context.Context, op graphs.Operation) (domain.Result, error) {
 	a.lookup++
-	if op.ID != a.original || !a.evidence {
+	if op.Job.ID != a.original || !a.evidence {
 		return domain.Result{}, errors.New("result unknown")
 	}
 	return domain.Result{Status: "success"}, nil
@@ -185,7 +187,22 @@ func TestGraphLostLeaseNoSecondSend(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		guard := func(op graphs.Operation) error {
+			return h.bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error { return s.GuardTask(ctx, tx, op.Task) })
+		}
+		op := action.snapshot
+		if err := guard(op); err != nil || op.Step != "device" || op.Run.Source != "MANUAL" || op.Job.ID != one.ID {
+			t.Fatal(err, op)
+		}
+		bad := op
+		bad.Inputs = []api.GraphValue{{Name: "a", Value: "extra"}}
+		if !errors.Is(guard(bad), work.ErrLease) {
+			t.Fatal("tampered task input")
+		}
 		h.now = h.now.Add(time.Second)
+		if !errors.Is(guard(op), work.ErrLease) {
+			t.Fatal("guarded expired lease")
+		}
 		two, err := h.bus.Claim(ctx, "second", time.Second)
 		if err != nil || one.ID != two.ID || two.Generation != 2 {
 			t.Fatal(two, err)
@@ -194,6 +211,9 @@ func TestGraphLostLeaseNoSecondSend(t *testing.T) {
 		fresh, err := handler(ctx, two)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if !errors.Is(guard(action.snapshot), work.ErrLease) {
+			t.Fatal("lookup may not write")
 		}
 		if err := h.bus.Finish(ctx, two, fresh); err != nil {
 			t.Fatal(err)

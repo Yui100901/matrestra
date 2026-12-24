@@ -26,7 +26,7 @@ func safeDraft(d api.GraphDraft) bool {
 			return false
 		}
 		for _, p := range slices.Concat(n.Parameters, n.Outputs) {
-			if !domain.Text(p.Label, 100) || p.Default != nil && !domain.ValidValue(p, *p.Default) {
+			if !domain.SafePort(p) || !domain.Text(p.Label, 100) || p.Default != nil && !domain.ValidValue(p, *p.Default) {
 				return false
 			}
 			for _, v := range p.Options {
@@ -36,7 +36,8 @@ func safeDraft(d api.GraphDraft) bool {
 			}
 		}
 		for _, in := range n.Inputs {
-			if in.Value != nil && !domain.Text(*in.Value, 1024) {
+			if in.Value != nil && (!domain.Text(*in.Value, 1024) ||
+				!domain.SafePort(api.GraphPort{Name: in.Name}) && !domain.ValidValue(api.GraphPort{Name: in.Name, Kind: "credential"}, *in.Value)) {
 				return false
 			}
 		}
