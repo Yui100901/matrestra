@@ -13,12 +13,14 @@ import (
 )
 
 func clientService(s *scenes.Service) *clients.Service {
-	return &clients.Service{Runtime: s.Runtime, Scenes: s}
+	c := &clients.Service{Runtime: s.Runtime, Scenes: s}
+	clientObservations(c)
+	return c
 }
 
 func mountClients(ctx context.Context, r chi.Router, rt access.Runtime, init startup) error {
 	s := clientService(init.ports.scenes)
 	clientshttp.Mount(r, s)
-	clientshttp.Open(init.public, s)
+	clientshttp.Open(ctx, init.public, s)
 	return nil
 }

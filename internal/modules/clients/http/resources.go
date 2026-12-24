@@ -32,6 +32,8 @@ func failure(w http.ResponseWriter, err error) {
 	case errors.Is(err, access.ErrLimit):
 		status, code = 429, "rate_limited"
 		w.Header().Set("Retry-After", "60")
+	case errors.Is(err, app.ErrResync):
+		status, code = 410, "resync_required"
 	case errors.Is(err, app.ErrQuota):
 		status, code = 429, "quota_exhausted"
 	}
@@ -60,6 +62,14 @@ func resource(fn authenticated) http.HandlerFunc {
 }
 
 func resources(r chi.Router, s *app.Service) {
+	r.Get("/instances/{id}/properties", resource(func(w http.ResponseWriter, r *http.Request, token string) error {
+		out, err := s.Properties(r.Context(), token, chi.URLParam(r, "id"))
+		if err != nil {
+			return err
+		}
+		httpx.JSON(w, 200, out)
+		return nil
+	}))
 	r.Get("/instances/{id}/operations", resource(func(w http.ResponseWriter, r *http.Request, token string) error {
 		out, err := s.Catalog(r.Context(), token, chi.URLParam(r, "id"))
 		if err != nil {

@@ -20,6 +20,9 @@ var page []byte
 var files embed.FS
 
 func clear(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM client_bookmarks"); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM client_consents"); err != nil {
 		return err
 	}

@@ -36,7 +36,7 @@ func (h *clientLab) serveClient(t *testing.T) *clientWeb {
 	router.Use(httpx.Secure)
 	iamhttp.Mount(t.Context(), router.With(iamhttp.Protect(h.s)), h.s)
 	clientshttp.Mount(router.With(iamhttp.Protect(h.s)), h.registry)
-	clientshttp.Open(router, h.registry)
+	clientshttp.Open(t.Context(), router, h.registry)
 	srv := httptest.NewTLSServer(router)
 	t.Cleanup(srv.Close)
 	cli := srv.Client()

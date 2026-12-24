@@ -1,6 +1,7 @@
 package clientshttp
 
 import (
+	"context"
 	"errors"
 	"io"
 	"mime"
@@ -14,10 +15,11 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func Open(r chi.Router, s *app.Service) {
+func Open(ctx context.Context, r chi.Router, s *app.Service) {
 	r.Route("/open/v1", func(r chi.Router) {
 		r.Use(secure)
 		resources(r, s)
+		r.Get("/events", resource(events(ctx, s)))
 		r.Get("/oauth/authorize", authorize(s))
 		r.Post("/oauth/token", token(s))
 		r.Post("/oauth/revoke", revoke(s))

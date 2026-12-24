@@ -25,6 +25,7 @@ type Scenes interface {
 type Service struct {
 	access.Runtime
 	Scenes Scenes
+	Observations
 }
 
 type grant struct {

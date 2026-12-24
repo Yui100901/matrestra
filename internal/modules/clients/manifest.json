@@ -11,7 +11,8 @@
     "client_grants",
     "client_consents",
     "client_sessions",
-    "client_charges"
+    "client_charges",
+    "client_bookmarks"
   ],
   "permissions": [
     {
