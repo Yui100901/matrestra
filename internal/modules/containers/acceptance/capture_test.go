@@ -85,7 +85,7 @@ func source(t *testing.T, c *engine.Client) domain.Bundle {
 			t.Fatal("stale inventory")
 		}
 	}
-	if bundle.Pin.ID != id || len(bundle.Volumes) != 1 || len(bundle.Volumes[0].Tree) != 4 ||
+	if (bundle.Pin.ID != id && bundle.Pin.Manifest != id) || len(bundle.Volumes) != 1 || len(bundle.Volumes[0].Tree) != 4 ||
 		!bytes.Equal(bundle.Volumes[0].Tree[3].Data, []byte("fixture-v1")) || bundle.Volumes[0].Tree[3].Mode != 0640 {
 		t.Fatal("incorrect data or permissions")
 	}

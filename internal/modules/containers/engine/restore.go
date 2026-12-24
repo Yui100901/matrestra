@@ -34,10 +34,10 @@ type Receipt struct {
 
 type application struct {
 	Target
-	image   string
-	runtime domain.Runtime
-	mounts  []domain.Mount
-	volumes []domain.Volume
+	image, content string
+	runtime        domain.Runtime
+	mounts         []domain.Mount
+	volumes        []domain.Volume
 }
 
 func (c *Client) application(data []byte, t Target) (application, domain.Bundle, error) {
@@ -48,7 +48,7 @@ func (c *Client) application(data []byte, t Target) (application, domain.Bundle,
 	if err != nil || b.Source == c.host.ID || b.Pin.Platform != c.host.Platform {
 		return application{}, domain.Bundle{}, domain.ErrPackage
 	}
-	a := application{Target: t, image: b.Pin.ID, runtime: b.Runtime, volumes: b.Volumes}
+	a := application{Target: t, image: b.Pin.ID, content: b.Pin.ID, runtime: b.Runtime, volumes: b.Volumes}
 	for i, v := range b.Volumes {
 		m := v.Mount
 		m.Name = t.volume(i)
@@ -101,7 +101,7 @@ func (c *Client) newVolume(ctx context.Context, a application, i int) error {
 		return ErrConflict
 	}
 	all, err := c.scan(ctx)
-	if err != nil || !reflect.DeepEqual(all.volumes[name], v) || !all.exclusive(v, "") {
+	if err != nil || !reflect.DeepEqual(all.volumes[name], v.normalized()) || !all.exclusive(v, "") {
 		return ErrConflict
 	}
 	copy, err := c.copyVolume(ctx, a.image, v, a.volumes[i].Tree)
@@ -178,7 +178,7 @@ func (c *Client) healthy(ctx context.Context, a application, id string) (Receipt
 			if _, err = c.InspectImage(check, x.Image); err != nil {
 				return Receipt{}, err
 			}
-			return Receipt{Container: x.ID, Image: x.Image, Configuration: fingerprint(x.runtime()), Health: x.State.Health.Status, Mounts: a.mounts}, nil
+			return Receipt{Container: x.ID, Image: a.content, Configuration: fingerprint(x.runtime()), Health: x.State.Health.Status, Mounts: a.mounts}, nil
 		case "starting":
 		default:
 			return Receipt{}, ErrHealth
@@ -216,16 +216,19 @@ func (c *Client) Restore(ctx context.Context, t Target, data []byte) (Receipt, e
 	if err = c.free(ctx, a); err != nil {
 		return Receipt{}, err
 	}
-	if _, err = c.InspectImage(ctx, a.image); err == ErrMissing {
+	a.image, err = c.LocalID(ctx, b.Pin)
+	if err == ErrMissing {
 		if err = c.Import(ctx, b.Image, b.Pin); err != nil {
-			return Receipt{}, err
+			return Receipt{}, fmt.Errorf("image import: %w", err)
 		}
-	} else if err != nil {
+		a.image, err = c.LocalID(ctx, b.Pin)
+	}
+	if err != nil {
 		return Receipt{}, err
 	}
 	for i := range a.volumes {
 		if err = c.newVolume(ctx, a, i); err != nil {
-			return Receipt{}, err
+			return Receipt{}, fmt.Errorf("volume %d: %w", i, err)
 		}
 	}
 	// Re-read every volume after the final copy, before creating a writer.
@@ -245,7 +248,11 @@ func (c *Client) Restore(ctx context.Context, t Target, data []byte) (Receipt, e
 // Reconcile is strictly read-only. A healthy application may have already
 // advanced its data, so never restore a second time to verify a lost reply.
 func (c *Client) Reconcile(ctx context.Context, t Target, data []byte) (Receipt, error) {
-	a, _, err := c.application(data, t)
+	a, b, err := c.application(data, t)
+	if err != nil {
+		return Receipt{}, err
+	}
+	a.image, err = c.LocalID(ctx, b.Pin)
 	if err != nil {
 		return Receipt{}, err
 	}
@@ -267,7 +274,7 @@ func (c *Client) Deploy(ctx context.Context, t Target, lookup bool) (Receipt, er
 	if !r.Valid() || len(img.Config.Volumes) > 0 {
 		return Receipt{}, ErrUnsafe
 	}
-	a := application{Target: t, image: t.Digest, runtime: r}
+	a := application{Target: t, image: t.Digest, content: t.Digest, runtime: r}
 	if lookup {
 		return c.healthy(ctx, a, "")
 	}

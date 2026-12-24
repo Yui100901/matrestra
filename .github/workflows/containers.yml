@@ -44,7 +44,9 @@ jobs:
 
   restore:
     needs: capture
-    runs-on: ubuntu-24.04
+    # Jobs cloned from the same runner image can share a Docker engine ID.
+    # Use a different OS image and still require distinct engine identities.
+    runs-on: ubuntu-26.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

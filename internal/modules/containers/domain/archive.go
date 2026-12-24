@@ -62,7 +62,15 @@ func ReadArchive(b []byte, id, platform string) (Image, error) {
 		m.Layers = append(m.Layers, Describe(kind, data))
 	}
 	i.Manifest, _ = json.Marshal(m)
-	if i.Verify(Pin{id, Sum(i.Manifest), platform}) != nil {
+	if id != m.Config.Digest {
+		// containerd identifies an image by the selected manifest descriptor.
+		// Verify the original manifest, never infer this ID from a tag.
+		i.Manifest = files[blobName(id)]
+		if Sum(i.Manifest) != id {
+			return Image{}, ErrImage
+		}
+	}
+	if i.Verify(i.Pin(platform)) != nil {
 		return Image{}, ErrImage
 	}
 	return i, nil
@@ -80,19 +88,36 @@ func WriteFile(tw *tar.Writer, name string, b []byte, mode int64) error {
 	return err
 }
 
+func blobName(d string) string { return "blobs/sha256/" + d[7:] }
+
+// A tagless OCI layout and the compatible docker-save row share the same
+// blobs. This preserves the exact manifest across Engine storage backends.
 func (i Image) Archive(p Pin) ([]byte, error) {
 	if err := i.Verify(p); err != nil {
 		return nil, err
 	}
 	var buf bytes.Buffer
 	tw := tar.NewWriter(&buf)
-	entry := row{Config: p.ID[7:] + ".json", RepoTags: []string{}}
+	entry := row{Config: blobName(p.ID), RepoTags: []string{}}
+	m, err := ParseManifest(i.Manifest, p.Manifest)
+	if err != nil {
+		return nil, err
+	}
+	index, _ := json.Marshal(struct {
+		Version   int          `json:"schemaVersion"`
+		Manifests []Descriptor `json:"manifests"`
+	}{2, []Descriptor{Describe(m.MediaType, i.Manifest)}})
+	if WriteFile(tw, "oci-layout", []byte(`{"imageLayoutVersion":"1.0.0"}`), 0600) != nil ||
+		WriteFile(tw, "index.json", index, 0600) != nil ||
+		WriteFile(tw, blobName(p.Manifest), i.Manifest, 0600) != nil {
+		return nil, ErrImage
+	}
 	if err := WriteFile(tw, entry.Config, i.Config, 0600); err != nil {
 		return nil, err
 	}
 	written := map[string]bool{}
 	for _, b := range i.Layers {
-		name := Sum(b)[7:] + "/layer.tar"
+		name := blobName(Sum(b))
 		if !written[name] {
 			if err := WriteFile(tw, name, b, 0600); err != nil {
 				return nil, err
