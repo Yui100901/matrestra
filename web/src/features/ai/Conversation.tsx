@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Alert, Button, Checkbox, Input, Tag } from 'antd'
 import type { AssistantAsk, AssistantCitation, AssistantContext, AssistantSession, AssistantSource, AssistantTurn } from '../../api/generated'
+import { blankPlan, DraftOptions, DraftReport } from './Drafts'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import { Panel } from '../../ui'
@@ -12,6 +13,7 @@ const attempts: Record<string, string> = {
   denied: '访问被拒绝', stopped: '已停止', invalid: '响应无效', interrupted: '已中断',
 }
 const states: Record<string, string> = {
+  draft_ready: '草稿预览', draft_blocked: '草稿需核对',
   restricted: '来源已变化或失去权限，历史内容已隐藏', answered: '已回答', running: '问答进行中，请稍后刷新会话', interrupted: '本轮已中断，未采纳答复',
   timeout: '本轮预算已用完', exhausted: '所有候选模型均不可用', model_denied: '模型拒绝访问，请核对授权',
   model_invalid: '模型响应无效，已停止切换', unconfigured: '请先配置并启用模型',
@@ -34,6 +36,7 @@ function Turn({ turn }: { turn: AssistantTurn }) {
     <p>{turn.question}</p>
     {turn.text && <pre className={s.wrap}>{turn.text}</pre>}
     <Citations entries={turn.citations} />
+    {turn.suggestion && <DraftReport data={turn.suggestion} />}
     {turn.attempts.map(a => <Tag key={a.id}>{a.id} · {attempts[a.state]} · {a.durationMs} 毫秒</Tag>)}
   </article>
 }
@@ -45,6 +48,8 @@ export default function Conversation({ client, account }: Context) {
   const [session, setSession] = useState(empty)
   const [question, edit] = useState('')
   const [diagnose, setDiagnose] = useState(false)
+  const [drafting, setDrafting] = useState(false)
+  const [plan, setPlan] = useState(blankPlan)
   const [ids, setIds] = useState<Record<string, string>>({})
   const [preview, setPreview] = useState<AssistantContext>()
   const sources: AssistantSource[] = Object.keys(names).flatMap(kind => {
@@ -55,7 +60,9 @@ export default function Conversation({ client, account }: Context) {
   const [notice, report] = useState('')
   const { busy, error, run, clear } = useAction()
   useDraft(!!question || busy)
-  const canUse = account.permissions.includes('vault.use')
+  const hasKey = account.permissions.includes('vault.use')
+  const canUse = hasKey || (drafting && plan.method === 'template')
+  const create = account.permissions.includes('engine.create')
   const manual = [...account.permissions, ...account.scoped].includes('engine.read')
   const running = session.turns.at(-1)?.state === 'running'
   async function read(id: string) {
@@ -67,7 +74,8 @@ export default function Conversation({ client, account }: Context) {
   async function send() {
     report('')
     const input = pending ?? {
-      mode: diagnose ? 'diagnosis' : 'chat', sources: diagnose ? sources : [],
+      mode: drafting ? 'draft' : diagnose ? 'diagnosis' : 'chat', ...(drafting ? { plan } : {}),
+      sources: diagnose ? sources : [],
       contextRevision: diagnose ? preview?.revision ?? '' : '', question, sessionId: session.id, revision: session.revision, requestId: requestId(),
     }
     remember(input)
@@ -78,7 +86,7 @@ export default function Conversation({ client, account }: Context) {
     setPreview(undefined)
     await read(turn.sessionId)
   }
-  return <Panel title="只读问答" extra={manual && <Button href="/console/engine">打开手工工作台</Button>}>
+  return <Panel title="问答与草稿预览" extra={manual && <Button href="/console/engine">打开手工工作台</Button>}>
     <div className={s.stack}>
       <div className={s.row}>
         <Button disabled={busy} onClick={() => void run(() => read(session.id))}>
@@ -92,9 +100,14 @@ export default function Conversation({ client, account }: Context) {
       <div role="log" className={s.stack} aria-label="会话记录">
         {session.turns.map(turn => <Turn key={turn.id} turn={turn} />)}
       </div>
-      <Checkbox checked={diagnose} disabled={busy} onChange={e => {
+      {(manual || create) && <Checkbox checked={drafting} disabled={busy} onChange={e => {
+        setDrafting(e.target.checked); setDiagnose(false); setPreview(undefined); setPlan(blankPlan); remember(undefined); clear(); report('')
+      }}>生成执行图草稿</Checkbox>}
+      {drafting && <DraftOptions client={client} plan={plan} busy={busy} read={manual} create={create} models={hasKey}
+        change={p => { setPlan(p); remember(undefined); clear(); report('') }} />}
+      {!drafting && <Checkbox checked={diagnose} disabled={busy} onChange={e => {
         setDiagnose(e.target.checked); setPreview(undefined); remember(undefined); clear(); report('')
-      }}>引用授权摘要进行诊断</Checkbox>
+      }}>引用授权摘要进行诊断</Checkbox>}
       {diagnose && <>
         <div className={s.muted}>从相应工作台复制标识。每类可选一条。预览只在本地读取，不会调用模型。</div>
         <div className={s.fields}>
@@ -112,7 +125,7 @@ export default function Conversation({ client, account }: Context) {
           <div className={s.muted}>{preview.revision ? '仅发送上列编号、类型和摘要，不含对象标识。' : '移除不可用的来源后请重新预览。'}</div>
         </div>}
       </>}
-      <div className={s.muted}>仅发送本轮问题和已预览的摘要，不发送历史。请勿输入凭据、敏感日志或个人信息。模型建议需要人工核对。</div>
+      <div className={s.muted}>{!drafting && '仅发送本轮问题和已预览的摘要，不发送历史。'}请勿输入凭据、敏感日志或个人信息。模型建议需要人工核对。</div>
       {!canUse ? <Alert type="info" showIcon title="提问需要凭据使用权和本人获准的模型连接。" /> :
         <label className={s.field}>本轮问题
           <Input.TextArea aria-label="本轮问题" rows={3} maxLength={2048} disabled={busy}
@@ -122,8 +135,8 @@ export default function Conversation({ client, account }: Context) {
       {error && <Alert type="error" showIcon title={error} description="可读取会话核对结果。如未发出，请检查问题是否含敏感字段、模型连接或权限是否已变更。" />}
       {notice && <Alert type="info" showIcon title={notice} />}
       {canUse && <div className={s.actions}>
-        <Button type="primary" loading={busy} disabled={!question.trim() || running || (diagnose && !preview?.revision)} onClick={() => void run(send)}>
-          {pending ? '核对原请求' : '发送问题'}
+        <Button type="primary" aria-busy={busy} disabled={busy || !question.trim() || running || (drafting && !create && !plan.graphId) || (diagnose && !preview?.revision)} onClick={() => void run(send)}>
+          {busy ? '处理中…' : pending ? '核对原请求' : drafting ? '生成并检查' : '发送问题'}
         </Button>
         {question && <Button disabled={busy} onClick={() => { edit(''); remember(undefined); clear(); report('') }}>清空问题</Button>}
       </div>}
