@@ -7,6 +7,7 @@ npm ci --no-audit --no-fund
 npm run build
 npm run build:inventory
 npm run build:resources
+npm run build:sensors
 npm run build:license
 npm run build:projects
 npm run build:ssh

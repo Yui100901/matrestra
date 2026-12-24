@@ -1,17 +1,19 @@
-//go:build resources || license || complete
+//go:build sensors || resources || license || complete
 
 package host
 
 import (
 	"context"
-
-	"github.com/go-chi/chi/v5"
+	"database/sql"
 
 	catalog "github.com/Yui100901/matrestra/internal/modules/catalog/app"
 	devices "github.com/Yui100901/matrestra/internal/modules/identity/app"
+	identity "github.com/Yui100901/matrestra/internal/modules/identity/contract"
 	devicehttp "github.com/Yui100901/matrestra/internal/modules/identity/http"
 	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/app"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/protocol/device"
+	"github.com/go-chi/chi/v5"
 )
 
 func deviceService(ctx context.Context, rt access.Runtime, master []byte) (*devices.Service, error) {
@@ -33,3 +35,5 @@ func mountDevices(ctx context.Context, r chi.Router, rt access.Runtime, init sta
 	devicehttp.Mount(r, service)
 	return nil
 }
+
+type deviceGrant func(context.Context, *sql.Tx, identity.Subject, device.Authorization) (device.Code, error)

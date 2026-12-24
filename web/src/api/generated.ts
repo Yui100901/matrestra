@@ -1437,6 +1437,67 @@ export interface Node {
   version: number;
   retired: boolean;
 }
+export interface FieldSpec {
+  key: string;
+  type: string;
+  required: boolean;
+  unit: string;
+  minimum?: number | null;
+  maximum?: number | null;
+  maxLength: number;
+  choices?: Array<string>;
+  freshSeconds?: number;
+  access?: string;
+}
+export interface Reading {
+  id: string;
+  cursor: number;
+  typeId: string;
+  capability: number;
+  key: string;
+  kind: string;
+  valueJson: string;
+  sampledAt: number;
+  receivedAt: number;
+  freshUntil: number;
+  quality: string;
+  generation: number;
+  sequence: number;
+  disposition: string;
+  reason: string;
+  stale: boolean;
+}
+export interface DesiredValue {
+  valueJson: string;
+  revision: number;
+  requestedAt: number;
+  confirmed: boolean;
+}
+export interface PropertyState {
+  field: FieldSpec;
+  actual?: Reading | null;
+  desired?: DesiredValue | null;
+}
+export interface PropertyView {
+  node: Node;
+  properties: Array<PropertyState>;
+}
+export interface ObservationPage {
+  items: Array<Reading>;
+  next: number;
+}
+export interface ObservationsQuery {
+  nodeId: string;
+  key: string;
+  before: number;
+}
+export interface Desire {
+  nodeId: string;
+  nodeRevision: number;
+  key: string;
+  revision: number;
+  valueJson: string;
+}
 export interface Device {
   node: Node;
   id: string;
@@ -1527,18 +1588,6 @@ export interface ApproveGroup {
 }
 export interface FreezeRef {
   id: string;
-}
-export interface FieldSpec {
-  key: string;
-  type: string;
-  required: boolean;
-  unit: string;
-  minimum?: number | null;
-  maximum?: number | null;
-  maxLength: number;
-  choices?: Array<string>;
-  freshSeconds?: number;
-  access?: string;
 }
 export interface EventSpec {
   key: string;
@@ -2125,6 +2174,11 @@ export interface Requests {
   productPreview: ProductChange;
   productReview: ProductReview;
   productApply: ApplyProduct;
+  telemetryNodes: undefined;
+  telemetryRead: NodeRef;
+  telemetryEvents: ObservationsQuery;
+  telemetryHistory: ObservationsQuery;
+  telemetryDesire: Desire;
   deviceList: undefined;
   devicePreview: DeviceChange;
   deviceReview: DeviceReview;
@@ -2296,6 +2350,11 @@ export interface Responses {
   productPreview: ProductImpact;
   productReview: Ticket;
   productApply: Product;
+  telemetryNodes: Array<Node>;
+  telemetryRead: PropertyView;
+  telemetryEvents: ObservationPage;
+  telemetryHistory: ObservationPage;
+  telemetryDesire: DesiredValue;
   deviceList: Array<Device>;
   devicePreview: DeviceImpact;
   deviceReview: Ticket;
@@ -2467,6 +2526,11 @@ export const endpoints = {
   productPreview: { method: "POST", path: "/api/v1/products/preview" }, // ProductImpact
   productReview: { method: "POST", path: "/api/v1/products/review" }, // Ticket
   productApply: { method: "POST", path: "/api/v1/products/apply" }, // Product
+  telemetryNodes: { method: "GET", path: "/api/v1/telemetry/nodes" }, // Array<Node>
+  telemetryRead: { method: "POST", path: "/api/v1/telemetry/read" }, // PropertyView
+  telemetryEvents: { method: "POST", path: "/api/v1/telemetry/events" }, // ObservationPage
+  telemetryHistory: { method: "POST", path: "/api/v1/telemetry/history" }, // ObservationPage
+  telemetryDesire: { method: "POST", path: "/api/v1/telemetry/desire" }, // DesiredValue
   deviceList: { method: "GET", path: "/api/v1/devices" }, // Array<Device>
   devicePreview: { method: "POST", path: "/api/v1/devices/preview" }, // DeviceImpact
   deviceReview: { method: "POST", path: "/api/v1/devices/review" }, // Ticket

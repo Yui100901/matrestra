@@ -1,4 +1,4 @@
-//go:build delivery || ops || ssh || inventory || resources || license || complete
+//go:build sensors || delivery || ops || ssh || inventory || resources || license || complete
 
 package host
 

@@ -1,4 +1,4 @@
-//go:build resources
+//go:build sensors || resources
 
 package host
 
@@ -12,6 +12,10 @@ import (
 func deviceInvalidation(access.Runtime, *devices.Providers) {}
 
 // No product or commercial provider is linked in the ordinary node package.
-func deviceOperations(context.Context, access.Runtime, []byte, *devices.Service) (devices.Effect, error) {
+func commercialOperations(context.Context, access.Runtime, []byte, *devices.Service) (devices.Effect, error) {
+	return nil, nil
+}
+
+func restrictedFeatures(context.Context, access.Runtime, []byte) (deviceGrant, error) {
 	return nil, nil
 }

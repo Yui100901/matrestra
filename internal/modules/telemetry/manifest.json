@@ -1,0 +1,12 @@
+{
+  "id":"telemetry",
+  "requires":["nodes","identity"],
+  "provides":["device_observations"],
+  "tables":["telemetry_records","telemetry_desired"],
+  "permissions":[
+    {"id":"telemetry.read","label":"读取设备当前属性","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"telemetry.history","label":"查询设备历史样本","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":["telemetry.read"]},
+    {"id":"telemetry.events","label":"查询设备事件记录","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"telemetry.desire","label":"记录期望值（不发令）","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":["telemetry.read"]}
+  ]
+}

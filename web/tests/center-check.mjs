@@ -2,11 +2,12 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { api, button, field, noOverflow, text, verify } from './live.mjs'
+import { licenseBinary } from './client-process.mjs'
 import { licenseCommand } from './commerce.mjs'
 import { recordBuild, withZoom } from './runtime.mjs'
 
 export function buildRecord({ tag, runtime }) {
-  recordBuild(tag, runtime, join(runtime.root, 'license-client'))
+  recordBuild(tag, runtime, licenseBinary(runtime.root))
 }
 
 export const licenseLink = (url, productId, id) => url + '/console/licenses?product=' + productId + '&license=' + id
