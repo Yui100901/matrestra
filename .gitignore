@@ -13,6 +13,7 @@ web/dist/
 web/dist-resources/
 web/dist-license/
 web/dist-complete/
+web/dist-ops/
 web/dist-logs/
 web/dist-engine/
 web/dist-services/
