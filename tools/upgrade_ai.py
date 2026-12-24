@@ -139,6 +139,8 @@ def check_restore(current):
 
             saved = decision(editor, author, approve(1), "execute")
             pending = approve(2)
+            stale = dict(id=pending["id"], action="execute", revision=pending["revision"])
+            before = editor("ai/proposals/review", dict(decision=stale, proof=dict(password=author["password"])))
             require(saved["receipt"]["state"] == "committed" and pending["state"] == "approved",
                     "invalid recovery fixture")
 
@@ -166,7 +168,7 @@ def check_restore(current):
             policies = login(port, manager)("ai/tools")["policies"]
             require(len(policies) == 1 and not policies[0]["enabled"] and policies[0]["revision"] == 2,
                     "restored manager policy was not reset")
-            stale = dict(id=pending["id"], action="execute", revision=pending["revision"])
+            editor("ai/proposals/apply", dict(decision=stale, token=before["token"]), status=409)
             editor("ai/proposals/review", dict(decision=stale, proof=dict(password=author["password"])),
                    status=409)
             require(editor("engine/detail", dict(id=graph))["revision"] == 2, "restored write replayed")
