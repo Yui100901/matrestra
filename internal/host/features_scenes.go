@@ -24,6 +24,7 @@ func mountScenes(ctx context.Context, r chi.Router, rt access.Runtime, init star
 	if err := sceneActions(ctx, s, init); err != nil {
 		return err
 	}
+	init.ports.scenes = s
 	s.Register(init.worker)
 	sceneshttp.Mount(r, s)
 	return nil

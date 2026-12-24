@@ -7,6 +7,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/actions"
 	"github.com/Yui100901/matrestra/internal/modules/batches"
 	"github.com/Yui100901/matrestra/internal/modules/catalog"
+	"github.com/Yui100901/matrestra/internal/modules/clients"
 	"github.com/Yui100901/matrestra/internal/modules/engine"
 	"github.com/Yui100901/matrestra/internal/modules/events"
 	"github.com/Yui100901/matrestra/internal/modules/https"
@@ -24,9 +25,9 @@ import (
 )
 
 func installed() []module.Bundle {
-	return []module.Bundle{platform.Bundle, iam.Bundle, catalog.Bundle, nodes.Bundle, identity.Bundle, https.Bundle, wss.Bundle, mqtt.Bundle, telemetry.Bundle, events.Bundle, notices.Bundle, actions.Bundle, batches.Bundle, projects.Bundle, engine.Bundle, scenes.Bundle}
+	return []module.Bundle{platform.Bundle, iam.Bundle, catalog.Bundle, nodes.Bundle, identity.Bundle, https.Bundle, wss.Bundle, mqtt.Bundle, telemetry.Bundle, events.Bundle, notices.Bundle, actions.Bundle, batches.Bundle, projects.Bundle, engine.Bundle, scenes.Bundle, clients.Bundle}
 }
 
-var featureMounts = []featureMount{mountCatalog, mountNodes, mountDevices, mountTelemetry, mountEvents, mountNotices, mountActions, mountBatches, mountProjects, mountEngine, mountScenes}
+var featureMounts = []featureMount{mountCatalog, mountNodes, mountDevices, mountTelemetry, mountEvents, mountNotices, mountActions, mountBatches, mountProjects, mountEngine, mountScenes, mountClients}
 var deviceGateway featureGateway = openDeviceTLS(bindHTTPS, bindWSS)
 var brokerGateway featureBroker = openBroker

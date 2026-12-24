@@ -1714,6 +1714,105 @@ export interface MarkNotice {
   nodeId: string;
   id: string;
 }
+export interface ClientRegistration {
+  name: string;
+  kind: string;
+  redirectUri: string;
+  machineId: string;
+}
+export interface ClientApp {
+  id: string;
+  registration: ClientRegistration;
+  enabled: boolean;
+  revision: number;
+  hasKey: boolean;
+  keyVersion: number;
+  createdAt: number;
+}
+export interface ClientList {
+  apps: Array<ClientApp>;
+  next: string;
+}
+export interface ClientQuery {
+  appId: string;
+  after: string;
+}
+export interface FieldSpec {
+  key: string;
+  type: string;
+  required: boolean;
+  unit: string;
+  minimum?: number | null;
+  maximum?: number | null;
+  maxLength: number;
+  choices?: Array<string>;
+  freshSeconds?: number;
+  access?: string;
+}
+export interface ClientOperation {
+  key: string;
+  version: number;
+  inputs: Array<FieldSpec>;
+  outputs: Array<string>;
+}
+export interface ClientField {
+  role: string;
+  field: string;
+}
+export interface ClientScope {
+  memberId: string;
+  projectId: string;
+  instanceId: string;
+  bindingRevision: number;
+  operations: Array<ClientOperation>;
+  properties: Array<ClientField>;
+  events: Array<ClientField>;
+  startsAt: number;
+  expiresAt: number;
+  ratePerMinute: number;
+  quota: number;
+  timeoutSeconds: number;
+}
+export interface ClientGrant {
+  id: string;
+  appId: string;
+  issuer: string;
+  scope: ClientScope;
+  createdAt: number;
+  revokedAt: number;
+  used: number;
+  state: string;
+}
+export interface ClientGrants {
+  items: Array<ClientGrant>;
+  next: string;
+}
+export interface ClientImpact {
+  application: ClientApp;
+  grant: ClientGrant | null;
+  affectedGrants: number;
+}
+export interface ClientChange {
+  action: string;
+  appId: string;
+  revision: number;
+  registration: ClientRegistration | null;
+  scope: ClientScope | null;
+  grantId: string;
+}
+export interface ClientReview {
+  change: ClientChange;
+  proof: Proof;
+}
+export interface ClientResult {
+  application: ClientApp;
+  grant: ClientGrant | null;
+  secret: string;
+}
+export interface ClientApply {
+  change: ClientChange;
+  token: string;
+}
 export interface OperationRef {
   instanceId: string;
   key: string;
@@ -1784,18 +1883,6 @@ export interface SceneRole {
   capability: number;
   count: number;
   fields: Array<string>;
-}
-export interface FieldSpec {
-  key: string;
-  type: string;
-  required: boolean;
-  unit: string;
-  minimum?: number | null;
-  maximum?: number | null;
-  maxLength: number;
-  choices?: Array<string>;
-  freshSeconds?: number;
-  access?: string;
 }
 export interface SceneTemplate {
   id: string;
@@ -2847,6 +2934,11 @@ export interface Requests {
   eventFollow: Follow;
   noticesList: NoticeQuery;
   noticesRead: MarkNotice;
+  clientList: ClientQuery;
+  clientGrants: ClientQuery;
+  clientPreview: ClientChange;
+  clientReview: ClientReview;
+  clientApply: ClientApply;
   sceneInvoke: SceneInvoke;
   sceneGet: RunRef;
   sceneHistory: SceneHistory;
@@ -3067,6 +3159,11 @@ export interface Responses {
   eventFollow: Follow;
   noticesList: NoticeList;
   noticesRead: Notice;
+  clientList: ClientList;
+  clientGrants: ClientGrants;
+  clientPreview: ClientImpact;
+  clientReview: Ticket;
+  clientApply: ClientResult;
   sceneInvoke: SceneInvocation;
   sceneGet: SceneInvocation;
   sceneHistory: ScenePage;
@@ -3287,6 +3384,11 @@ export const endpoints = {
   eventFollow: { method: "POST", path: "/api/v1/events/follow" }, // Follow
   noticesList: { method: "POST", path: "/api/v1/notices/list" }, // NoticeList
   noticesRead: { method: "POST", path: "/api/v1/notices/read" }, // Notice
+  clientList: { method: "POST", path: "/api/v1/clients/list" }, // ClientList
+  clientGrants: { method: "POST", path: "/api/v1/clients/grants" }, // ClientGrants
+  clientPreview: { method: "POST", path: "/api/v1/clients/preview" }, // ClientImpact
+  clientReview: { method: "POST", path: "/api/v1/clients/review" }, // Ticket
+  clientApply: { method: "POST", path: "/api/v1/clients/apply" }, // ClientResult
   sceneInvoke: { method: "POST", path: "/api/v1/scenes/invoke" }, // SceneInvocation
   sceneGet: { method: "POST", path: "/api/v1/scenes/get" }, // SceneInvocation
   sceneHistory: { method: "POST", path: "/api/v1/scenes/history" }, // ScenePage

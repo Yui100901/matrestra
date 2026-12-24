@@ -5,6 +5,7 @@ package host
 
 import (
 	"github.com/Yui100901/matrestra/internal/modules/catalog"
+	"github.com/Yui100901/matrestra/internal/modules/clients"
 	"github.com/Yui100901/matrestra/internal/modules/engine"
 	"github.com/Yui100901/matrestra/internal/modules/iam"
 	"github.com/Yui100901/matrestra/internal/modules/projects"
@@ -14,9 +15,9 @@ import (
 )
 
 func installed() []module.Bundle {
-	return []module.Bundle{platform.Bundle, iam.Bundle, catalog.Bundle, projects.Bundle, engine.Bundle, scenes.Bundle}
+	return []module.Bundle{platform.Bundle, iam.Bundle, catalog.Bundle, projects.Bundle, engine.Bundle, scenes.Bundle, clients.Bundle}
 }
 
-var featureMounts = []featureMount{mountCatalog, mountProjects, mountEngine, mountScenes}
+var featureMounts = []featureMount{mountCatalog, mountProjects, mountEngine, mountScenes, mountClients}
 var deviceGateway featureGateway = nil
 var brokerGateway featureBroker = nil

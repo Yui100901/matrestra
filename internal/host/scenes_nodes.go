@@ -15,7 +15,6 @@ func sceneActions(ctx context.Context, s *scenes.Service, init startup) error {
 		return err
 	}
 	s.Actions = a
-	init.ports.scenes = s
 	return nil
 }
 func sceneNodes(s *scenes.Service) {
