@@ -26,6 +26,7 @@ import (
 	sshmod "github.com/Yui100901/matrestra/internal/modules/ssh"
 	remote "github.com/Yui100901/matrestra/internal/modules/ssh/contract"
 	"github.com/Yui100901/matrestra/internal/modules/vault"
+	vaultapp "github.com/Yui100901/matrestra/internal/modules/vault/app"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
@@ -297,6 +298,22 @@ func TestContainerLostReceipt(t *testing.T) {
 	if _, err = execute(t.Context(), job); !errors.Is(err, work.ErrLease) {
 		t.Fatal("expired receipt", err)
 	}
+	// Drop the entire SQL connection pool, in-memory service, instance
+	// subkey and worker. The replacement must rely on the persisted intent.
+	h.reopen()
+	h.s = newAccounts(t, h.lab)
+	rt := h.roleLab.runtime()
+	h.secrets, err = vaultapp.New(rt, h.keyFor(t, vaultapp.KeyPurpose))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.svc.Runtime, h.svc.Vault = rt, h.secrets
+	again, err := control.New(rt, h.keyFor(t, control.KeyPurpose), h.service.Policies, h.svc.Connect)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again.Delivery, again.Vault, again.Project, again.Connect = h.svc, h.secrets, h.svc.Project, h.service.Connect
+	h.service = again
 	restart := work.NewWorker(h.bus)
 	h.service.Register(restart)
 	restart.OnError = func(err error) { t.Error(err) }
