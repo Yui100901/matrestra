@@ -143,6 +143,14 @@ func (s *Service) Detail(ctx context.Context, in api.GraphRef) (api.GraphRecord,
 		if err != nil {
 			return err
 		}
+		d.Actions = []string{}
+		for _, point := range []string{"engine.edit", "engine.publish", "engine.run", "engine.rules"} {
+			if err := s.Demand(ctx, tx, point, contract.Scope(d.ID)); err == nil {
+				d.Actions = append(d.Actions, point)
+			} else if !errors.Is(err, access.ErrDenied) {
+				return err
+			}
+		}
 		d.Versions = []api.GraphVersion{}
 		rows, err := tx.QueryContext(ctx, `SELECT version,name,revision,digest,author,published_at FROM engine_versions
    WHERE space_id=? AND graph_id=? ORDER BY version DESC`, a.Space, in.ID)

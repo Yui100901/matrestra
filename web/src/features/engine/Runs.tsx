@@ -1,0 +1,98 @@
+import { useEffect, useState } from 'react'
+import { Alert, Button, Modal, Select, Tabs, Tag } from 'antd'
+import type { GraphRecord, GraphRules, GraphRun, GraphValue, PublishedGraph, RunDetail } from '../../api/generated'
+import type { Context } from '../account/Workspace'
+import { useAction } from '../../patterns/useAction'
+import { Review } from '../../patterns/Review'
+import { acceptable, channels } from './model'
+import { Parameters } from './Ports'
+import Rules from './Rules'
+import s from '../../patterns/Fields.module.css'
+
+const labels: Record<string, string> = { running: '执行中', waiting: '等待中', success: '成功', failed: '失败', review: '待核对', cancelled: '已取消', skipped: '已跳过', pending: '等待调度', partial: '部分完成', timeout: '超时' }
+const requestKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
+
+export default function Runs({ context: { client }, base, close }: { context: Context; base: GraphRecord; close: () => void }) {
+  const { run, busy, error } = useAction()
+  const [version, publish] = useState<PublishedGraph>()
+  const [data, rules] = useState<GraphRules>()
+  const [history, list] = useState<GraphRun[]>([])
+  const [detail, show] = useState<RunDetail>()
+  const [entry, select] = useState('')
+  const [inputs, change] = useState<GraphValue[]>([])
+  const [key, reset] = useState(requestKey)
+  const [cancel, stop] = useState('')
+  const graph = { id: base.id, version: base.latest }
+  const canRun = base.actions.includes('engine.run')
+  const entries = version?.plan.draft.nodes.filter(n => n.type === 'engine.start') ?? []
+  const manual = entries.filter(n => n.sources?.includes('MANUAL'))
+  const current = manual.find(n => n.id === entry) ?? manual[0]
+  async function reload() {
+    const [config, runs] = await Promise.all([client.call('graphRules', graph), client.call('graphHistory', { ...graph, version: 0 })])
+    rules(config); list(runs)
+  }
+  useEffect(() => {
+    void run(async () => { publish(await client.call('graphVersion', graph)); await reload() })
+  }, [base.id, base.latest])
+  async function progress(id: string) {
+    show(await client.call('graphProgress', { id }))
+  }
+  function start() {
+    if (!current) return
+    void run(async () => {
+      const result = await client.call('graphStart', { ...graph, key, entry: current.id, inputs })
+      reset(requestKey())
+      await Promise.all([reload(), progress(result.id)])
+    })
+  }
+  const summary = <div className={s.stack}>
+    {canRun && current && version?.available ? <>
+      <label className={s.field}>手动入口<Select aria-label="手动入口" options={manual.map(n => ({ value: n.id, label: n.label || n.id }))}
+        value={current.id} onChange={id => { select(id); change([]); reset(requestKey()) }} /></label>
+      <Parameters source="MANUAL" ports={current.parameters ?? []} inputs={inputs} set={v => { change(v); reset(requestKey()) }} />
+      <div><Button type="primary" disabled={busy || !acceptable(current.parameters ?? [], inputs, 'MANUAL')} onClick={start}>手动启动</Button></div>
+    </> : version && <Alert showIcon type="info" title={version.available ? '当前没有获准的手动入口。' : '发布版所需步骤不可用，请恢复对应模块或发布修复版本。'} />}
+    {detail && <div className={s.note}>
+      <strong>运行结果 · {labels[detail.run.status] ?? detail.run.status}</strong>
+      <div className={s.code}>{detail.run.id}</div>
+      <div className={s.code}>因果标识　{detail.run.cause}</div>
+      {detail.run.parent && <div className={s.code}>父运行　{detail.run.parent}</div>}
+      {detail.steps.map(v => <div key={v.node} className={s.row}>
+        <strong>{v.node}</strong><span>{labels[v.status] ?? v.status} {v.reason}</span>
+        {v.dueAt > 0 && <span>{new Date(v.dueAt).toLocaleString()}</span>}
+        {v.outputs?.map(o => <span className={s.code} key={o.name}>{o.name} = {JSON.stringify(o.value)}</span>)}
+      </div>)}
+      <details><summary>执行尝试 · {detail.attempts.length}</summary>
+        {detail.attempts.map(v => <div key={v.operation + v.generation} className={s.code}>{v.node} · 第 {v.generation} 代 · {v.status} · {v.operation}</div>)}
+      </details>
+      {canRun && detail.run.status === 'running' && <Button danger onClick={() => stop(detail.run.id)}>取消运行</Button>}
+    </div>}
+    <div className={s.actions}><strong className={s.grow}>运行历史 · {history.length}</strong>
+      <Button disabled={busy} onClick={() => void run(async () => { await reload(); if (detail) await progress(detail.run.id) })}>刷新运行</Button></div>
+    {history.map(v => <div className={s.row} key={v.id}>
+      <div className={s.grow}>
+        <Tag color={v.status === 'success' ? 'green' : 'default'}>{labels[v.status] ?? v.status}</Tag>
+        v{v.version} · {v.entry} · {channels[v.source]} · {new Date(v.startedAt).toLocaleString()}
+        <div className={s.code}>{v.id}</div>
+      </div>
+      <Button disabled={busy} onClick={() => void run(() => progress(v.id))}>运行详情</Button>
+    </div>)}
+  </div>
+  return <Modal open title={base.name + ' · 发布版 v' + base.latest} width={760} onCancel={close}
+    footer={<Button disabled={busy} onClick={close}>关闭面板</Button>}>
+    {error && <Alert type="error" title={error} showIcon />}
+    <Tabs items={[
+      { key: 'runs', label: '运行记录', children: summary },
+      { key: 'rules', label: '触发规则', children: data && <Rules client={client} base={base} entries={entries} data={data} reload={reload} /> },
+      { key: 'versions', label: '发布历史', children: base.versions.map(v => <div className={s.row} key={v.version}>
+        <div className={s.grow}><strong>v{v.version} · {v.name}</strong> · 草稿修订 {v.revision} · {new Date(v.publishedAt).toLocaleString()}
+          <div className={s.code}>{v.digest}</div>
+        </div>
+      </div>) },
+    ]} />
+    <Review open={!!cancel} title="取消运行" action="确认取消" close={() => stop('')} danger="已发生的外部操作不会自动撤回。" disabled={busy}
+      confirm={() => void run(async () => { await client.call('graphCancel', { id: cancel }); await progress(cancel); stop(''); await reload() })}>
+      <span className={s.code}>{cancel}</span>
+    </Review>
+  </Modal>
+}

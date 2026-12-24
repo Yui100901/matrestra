@@ -1,0 +1,146 @@
+import { useState } from 'react'
+import { Alert, Button, Checkbox, Input, InputNumber, Select, Tag } from 'antd'
+import type { Client } from '../../api/client'
+import type { GraphNode, GraphRecord, GraphRule, GraphRules, ProjectUse, RuleChange, RuleSpec, RuleTrial } from '../../api/generated'
+import { useAction } from '../../patterns/useAction'
+import Sensitive from '../../patterns/Sensitive'
+import { channels } from './model'
+import { Parameters } from './Ports'
+import s from '../../patterns/Fields.module.css'
+
+const emptyProject = (): ProjectUse => ({
+  projectId: '', environment: '', reference: '', purpose: '', target: '', targetRevision: 0, capability: 0, entry: '', field: '',
+})
+const blank = (): RuleSpec => ({
+  graphId: '', version: 0, entry: '', source: '', inputs: [], project: emptyProject(), issuer: '', event: '',
+  maxAgeSeconds: 0, cron: '', zone: '', cooldownSeconds: 0, upstream: { id: '', version: 0 },
+})
+const reasons: Record<string, string> = {
+  allowed: '试算通过，未产生运行', invalid: '入口、参数或规则配置无效', denied: '授权未通过', stale: '版本已变更', unavailable: '提供模块不可用',
+  started: '已启动', source: '来源不匹配', disabled: '已停用', age: '事件超出有效期', quality: '质量不合格、保留或回放',
+  duplicate: '重复投递', revision: '规则修订不符', missed: '错过定时时刻', cooldown: '冷却中', resource: '资源或事件不匹配',
+  key_conflict: '请求标识冲突', input: '输入校验失败', cycle: '调用循环或过深', parent: '父运行无效',
+}
+const actions: Record<string, string> = { enable: '启用规则', disable: '停用规则', publish: '发布规则' }
+const time = (v: number) => v ? new Date(v).toLocaleString() : '—'
+const fields: [keyof ProjectUse, string][] = [
+  ['projectId', '项目标识'], ['environment', '环境标识'], ['reference', '引用标识'], ['target', '资源标识'],
+  ['targetRevision', '资源修订'], ['capability', '能力版本'], ['field', '订阅字段'],
+]
+const formText = (name: string, value: string, change: (v: string) => void) =>
+  <label className={s.field}>{name}<Input aria-label={name} value={value} maxLength={128} onChange={e => change(e.target.value)} /></label>
+const formNumber = (name: string, value: number, change: (v: number) => void, min = 1, max = 2147483647) =>
+  <label className={s.field}>{name}<InputNumber aria-label={name} value={value} min={min} max={max} precision={0} onChange={v => change(v ?? min)} /></label>
+
+type RulesProps = {
+  client: Client; base: GraphRecord; entries: GraphNode[]; data: GraphRules; reload: () => Promise<void>
+}
+export default function Rules({ client, base, entries, data, reload }: RulesProps) {
+  const [draft, edit] = useState<RuleChange>()
+  const [plan, review] = useState<RuleChange>()
+  const [trial, result] = useState<RuleTrial>()
+  const { run, busy, error, clear } = useAction()
+  const v = draft?.spec
+  const chosen = entries.find(n => n.id === v?.entry)
+  const manage = base.actions.includes('engine.rules')
+  const allowed = entries.flatMap(n => (n.sources ?? []).filter(source => source !== 'MANUAL').map(source => ({
+    label: n.id + ' · ' + channels[source], value: n.id + '.' + source, entry: n.id, source,
+  })))
+  function start(rule?: GraphRule) {
+    result(undefined); clear()
+    edit({ id: rule?.id ?? '', revision: rule?.revision ?? 0, action: 'publish',
+      spec: { ...(rule?.spec ?? blank()), inputs: rule?.spec.inputs ?? [], graphId: base.id, version: base.latest } })
+  }
+  function patch(value: Partial<RuleSpec>) {
+    if (!draft) return
+    result(undefined); clear(); edit({ ...draft, spec: { ...draft.spec, ...value } })
+  }
+  function select(channel: string) {
+    const picked = allowed.find(v => v.value === channel)
+    if (!picked) return
+    const { entry, source } = picked
+    const next = { ...blank(), graphId: base.id, version: base.latest, entry, source }
+    if (source === 'CRON') { next.zone = Intl.DateTimeFormat().resolvedOptions().timeZone; next.cron = '0 9 * * 1-5' }
+    if (['APP', 'RESOURCE_EVENT', 'WEBHOOK'].includes(source)) next.maxAgeSeconds = 60
+    if (source === 'RESOURCE_EVENT') { next.event = 'event'; next.project = { ...emptyProject(), entry, purpose: 'AUTOMATE' } }
+    patch(next)
+  }
+  const effective = plan?.action === 'publish' ? plan.spec : data.rules.find(r => r.id === plan?.id)?.spec
+  return <div className={s.stack}>
+    <div className={s.actions}>
+      <strong className={s.grow}>触发规则 · {data.rules.length}</strong>
+      {manage && !!allowed.length && !draft && <Button onClick={() => start()}>新建规则</Button>}
+    </div>
+    {!allowed.length && <span className={s.muted}>当前版本没有开放自动化来源。</span>}
+    {error && <Alert type="error" showIcon title={error} />}
+    {draft && v && <div className={s.note}><div className={s.stack}>
+      <label className={s.field}>入口与来源<Select aria-label="入口与来源" options={allowed}
+        value={v.source ? v.entry + '.' + v.source : undefined} onChange={select} placeholder="选择已发布入口允许的来源" /></label>
+      {v.source && <>
+        <div className={s.fields}>
+          {formNumber('冷却时间（秒）', v.cooldownSeconds, cooldownSeconds => patch({ cooldownSeconds }), 0, 604800)}
+          {v.source === 'CRON' && <>
+            {formText('五段定时表达式', v.cron, cron => patch({ cron }))}
+            {formText('时区', v.zone, zone => patch({ zone }))}
+          </>}
+          {['FLOW_CALL', 'UPSTREAM'].includes(v.source) && <>
+            {formText('父图标识', v.upstream.id, id => patch({ upstream: { ...v.upstream, id } }))}
+            {formNumber('父图版本', v.upstream.version, version => patch({ upstream: { ...v.upstream, version } }))}
+          </>}
+          {['APP', 'WEBHOOK', 'RESOURCE_EVENT'].includes(v.source) && <>
+            {formText('提供方标识', v.issuer, issuer => patch({ issuer }))}
+            {formNumber('有效期（秒）', v.maxAgeSeconds, maxAgeSeconds => patch({ maxAgeSeconds }), 1, 3600)}
+          </>}
+          {v.source === 'RESOURCE_EVENT' && <label className={s.field}>事件类型<Select aria-label="事件类型" value={v.event}
+            options={[{ label: '资源事件', value: 'event' }, { label: '持续超限', value: 'sustained' }, { label: '恢复', value: 'recovery' }]} onChange={event => patch({ event })} /></label>}
+        </div>
+        <Checkbox checked={!!v.project.purpose} disabled={v.source === 'RESOURCE_EVENT'} onChange={e => patch({ project: e.target.checked ?
+          { ...emptyProject(), purpose: 'AUTOMATE', entry: v.entry } : emptyProject() })}>绑定项目引用与自动化授权</Checkbox>
+        {v.project.purpose && <div className={s.fields}>{fields.map(([key, label]) => {
+          const change = (field: number | string) => patch({ project: { ...v.project, [key]: field } })
+          const value = v.project[key]
+          return <div key={key}>{typeof value === 'number' ? formNumber(label, value, change) : formText(label, value, change)}</div>
+        })}</div>}
+        <Parameters ports={chosen?.parameters ?? []} source={v.source} inputs={v.inputs} set={inputs => patch({ inputs })} />
+        <span className={s.muted}>规则中填写的是固定输入。试算校验完整输入，不创建运行。规则发布后默认停用。</span>
+      </>}
+      {trial && <Alert showIcon type={trial.allowed ? 'success' : 'warning'} title={(reasons[trial.reason] ?? trial.reason) + (trial.nextAt ? ' · 下次 ' + time(trial.nextAt) : '')} />}
+      <div className={s.actions}>
+        <Button disabled={!v.source || busy} onClick={() => void run(async () => result(await client.call('graphTrial', v)))}>无副作用试算</Button>
+        <Button disabled={!v.source || busy} onClick={() => review(draft)}>发布规则</Button>
+        <Button onClick={() => { edit(undefined); clear() }}>取消编辑</Button>
+      </div>
+    </div></div>}
+    {data.rules.map(r => <div className={s.row} key={r.id}>
+      <div className={s.grow}>
+        <strong>{r.spec.entry} · {channels[r.spec.source]} · v{r.spec.version}</strong>
+        <Tag color={r.enabled && r.spec.version === base.latest ? 'green' : 'default'}>{r.spec.version !== base.latest ? '版本过期' : r.enabled ? '启用中' : '已停用'}</Tag>
+        <div className={s.code}>{r.id} · 修订 {r.revision}</div>
+        <div>最近触发 {time(r.lastAt)}{r.nextAt ? ' · 下次 ' + time(r.nextAt) : ''}</div>
+      </div>
+      {manage && !draft && <>
+        <Button onClick={() => start(r)}>编辑规则</Button>
+        <Button disabled={!r.enabled && r.spec.version !== base.latest} onClick={() => review({ id: r.id, revision: r.revision, action: r.enabled ? 'disable' : 'enable', spec: blank() })}>
+          {r.enabled ? '停用规则' : '启用规则'}
+        </Button>
+      </>}
+    </div>)}
+    <details><summary>触发历史与拒绝原因 · {data.history.length}</summary>
+      {data.history.map((v, i) => <div key={i} className={s.row}>
+        <div className={s.grow}>{time(v.at)} · {v.entry} · {channels[v.source]} · {reasons[v.reason] ?? v.reason}
+          <div className={s.code}>{v.actor} · {v.ruleId && '修订 ' + v.revision} {v.runId}</div></div>
+      </div>)}
+    </details>
+    {plan && effective && <Sensitive client={client} title={actions[plan.action] ?? '复核规则'}
+      danger={plan.action === 'enable' ? '启用后按当前成员授权接收真实投递。' : '旧修订和排队中的旧投递将失效。'}
+      verify={proof => client.call('graphRuleReview', { change: plan, proof })}
+      submit={async token => { await client.call('graphRuleApply', { change: plan, token }); edit(undefined); await reload() }}
+      close={() => review(undefined)}>
+      <strong>{effective.entry} · {channels[effective.source]} · v{effective.version}</strong>
+      <div className={s.note}>{effective.cron} {effective.zone} {effective.issuer} {effective.upstream.id} · 冷却 {effective.cooldownSeconds} 秒
+        {effective.project.reference && <div>资源引用　{effective.project.reference} · {effective.project.field}</div>}
+        {effective.inputs?.map(v => <div key={v.name}>{v.name} = {JSON.stringify(v.value)}</div>)}
+      </div>
+    </Sensitive>}
+  </div>
+}

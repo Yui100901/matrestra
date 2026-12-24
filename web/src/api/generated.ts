@@ -492,6 +492,7 @@ export interface GraphVersion {
   name: string;
 }
 export interface GraphRecord {
+  actions: Array<string>;
   id: string;
   name: string;
   revision: number;
