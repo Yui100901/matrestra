@@ -61,7 +61,7 @@
     ],
     "page": {
       "title": "设备观测",
-      "path": "/console/devices"
+      "path": "/console/telemetry"
     }
   },
   {
@@ -71,7 +71,7 @@
     ],
     "page": {
       "title": "设备事件与告警",
-      "path": "/console/devices"
+      "path": "/console/telemetry"
     }
   },
   {
@@ -89,7 +89,7 @@
     ],
     "page": {
       "title": "站内通知",
-      "path": "/console/devices"
+      "path": "/console/telemetry"
     }
   }
 ]

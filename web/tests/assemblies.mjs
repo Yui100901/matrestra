@@ -17,6 +17,7 @@ const optional = new Map([
   ['products', 'products'], ['licenses', 'licenses'], ['objects', 'notes'],
 ])
 const markers = {
+  telemetry: ['设备观测','记录期望值'], events: ['告警窗口','我的订阅'], notices: ['本节点通知'],
   delivery: ['锁定提交','项目仓库'],
   ops: ['分批运维','暂停阈值'],
   logs: ['日志来源','跟随日志'],
