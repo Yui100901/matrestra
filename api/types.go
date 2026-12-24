@@ -222,6 +222,10 @@ var Endpoints = []Endpoint{
 	{"catalogSearch", "POST", "/api/v1/catalog/search", CatalogPage{}, CatalogQuery{}},
 	{"catalogSuggest", "POST", "/api/v1/catalog/suggest", CatalogPage{}, CatalogQuery{}},
 	{"catalogExport", "POST", "/api/v1/catalog/export", CatalogPage{}, CatalogQuery{}},
+	{"catalogDefine", "POST", "/api/v1/catalog/fields", CatalogSchema{}, CatalogDefine{}},
+	{"catalogPreview", "POST", "/api/v1/catalog/preview", []CatalogDelta{}, CatalogEdit{}},
+	{"catalogReview", "POST", "/api/v1/catalog/review", Ticket{}, CatalogReview{}},
+	{"catalogApply", "POST", "/api/v1/catalog/apply", []CatalogDelta{}, CatalogApply{}},
 
 	{"vaultList", "GET", "/api/v1/vault", []Credential{}, nil},
 	{"vaultUsers", "GET", "/api/v1/vault/recipients", []Recipient{}, nil},

@@ -2567,9 +2567,31 @@ export interface SaveNode {
   change: NodeChange;
   token: string;
 }
+export interface CatalogField {
+  id: string;
+  name: string;
+  type: string;
+  options: Array<string>;
+}
+export interface CatalogSchema {
+  revision: number;
+  fields: Array<CatalogField>;
+}
+export interface CatalogValue {
+  field: string;
+  value: string;
+}
+export interface CatalogProfile {
+  id: string;
+  revision: number;
+  values: Array<CatalogValue>;
+  editable: boolean;
+}
 export interface CatalogPage {
   items: Array<Resource>;
   total: number;
+  schema?: CatalogSchema | null;
+  profiles?: Array<CatalogProfile>;
 }
 export interface CatalogQuery {
   keyword: string;
@@ -2577,6 +2599,34 @@ export interface CatalogQuery {
   includeRetired: boolean;
   offset: number;
   limit: number;
+}
+export interface CatalogDefine {
+  revision: number;
+  field: CatalogField;
+}
+export interface CatalogDelta {
+  id: string;
+  name: string;
+  before: Array<CatalogValue>;
+  after: Array<CatalogValue>;
+}
+export interface CatalogTarget {
+  id: string;
+  revision: number;
+  profileRevision: number;
+}
+export interface CatalogEdit {
+  schemaRevision: number;
+  targets: Array<CatalogTarget>;
+  patch: Array<CatalogValue>;
+}
+export interface CatalogReview {
+  change: CatalogEdit;
+  proof: Proof;
+}
+export interface CatalogApply {
+  change: CatalogEdit;
+  token: string;
 }
 export interface Credential {
   id: string;
@@ -3172,6 +3222,10 @@ export interface Requests {
   catalogSearch: CatalogQuery;
   catalogSuggest: CatalogQuery;
   catalogExport: CatalogQuery;
+  catalogDefine: CatalogDefine;
+  catalogPreview: CatalogEdit;
+  catalogReview: CatalogReview;
+  catalogApply: CatalogApply;
   vaultList: undefined;
   vaultUsers: undefined;
   vaultPreview: VaultChange;
@@ -3406,6 +3460,10 @@ export interface Responses {
   catalogSearch: CatalogPage;
   catalogSuggest: CatalogPage;
   catalogExport: CatalogPage;
+  catalogDefine: CatalogSchema;
+  catalogPreview: Array<CatalogDelta>;
+  catalogReview: Ticket;
+  catalogApply: Array<CatalogDelta>;
   vaultList: Array<Credential>;
   vaultUsers: Array<Recipient>;
   vaultPreview: VaultImpact;
@@ -3640,6 +3698,10 @@ export const endpoints = {
   catalogSearch: { method: "POST", path: "/api/v1/catalog/search" }, // CatalogPage
   catalogSuggest: { method: "POST", path: "/api/v1/catalog/suggest" }, // CatalogPage
   catalogExport: { method: "POST", path: "/api/v1/catalog/export" }, // CatalogPage
+  catalogDefine: { method: "POST", path: "/api/v1/catalog/fields" }, // CatalogSchema
+  catalogPreview: { method: "POST", path: "/api/v1/catalog/preview" }, // Array<CatalogDelta>
+  catalogReview: { method: "POST", path: "/api/v1/catalog/review" }, // Ticket
+  catalogApply: { method: "POST", path: "/api/v1/catalog/apply" }, // Array<CatalogDelta>
   vaultList: { method: "GET", path: "/api/v1/vault" }, // Array<Credential>
   vaultUsers: { method: "GET", path: "/api/v1/vault/recipients" }, // Array<Recipient>
   vaultPreview: { method: "POST", path: "/api/v1/vault/preview" }, // VaultImpact

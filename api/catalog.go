@@ -18,6 +18,8 @@ type CatalogQuery struct {
 	Limit          int    `json:"limit"`
 }
 type CatalogPage struct {
-	Items []Resource `json:"items"`
-	Total int        `json:"total"`
+	Items    []Resource       `json:"items"`
+	Total    int              `json:"total"`
+	Schema   *CatalogSchema   `json:"schema,omitempty"`
+	Profiles []CatalogProfile `json:"profiles,omitempty"`
 }
