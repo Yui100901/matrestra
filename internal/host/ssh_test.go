@@ -49,6 +49,10 @@ func setupSSHFeatures(t *testing.T, addr, user, password string, extra []module.
 	t.Helper()
 	h := featureFixture(t, append([]module.Bundle{catalog.Bundle, nodes.Bundle, vault.Bundle, remote.Bundle}, extra...)...)
 	member, actor, _ := h.operator(t, "operator", append([]string{"nodes.types", "nodes.define", "nodes.create", "nodes.read", "nodes.manage", "ssh.read", "ssh.probe", "ssh.manage", "ssh.observe", "ssh.trust", "vault.manage", "vault.use"}, points...)...)
+	return registerSSH(t, h, member, actor, addr, user, password, "构建机")
+}
+func registerSSH(t *testing.T, h *roleLab, member api.Member, actor context.Context, addr, user, password, alias string) *sshLab {
+	t.Helper()
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		t.Fatal(err)
@@ -58,13 +62,13 @@ func setupSSHFeatures(t *testing.T, addr, user, password string, extra []module.
 		t.Fatal(err)
 	}
 	s := nodeService(h)
-	def := sampleType("计算节点")
+	def := sampleType("计算节点" + alias)
 	def.Kind = "server"
 	ty, err := s.Publish(actor, api.PublishNodeType{Definition: def})
 	if err != nil {
 		t.Fatal(err)
 	}
-	n, err := s.Save(actor, api.SaveNode{Change: api.NodeChange{Action: "create", Name: "构建机", TypeID: ty.ID, Version: ty.Version, Endpoints: []api.NodeEndpoint{{Label: "SSH", Transport: "ssh", Host: host, Port: number, Capabilities: []string{}}}}})
+	n, err := s.Save(actor, api.SaveNode{Change: api.NodeChange{Action: "create", Name: alias, TypeID: ty.ID, Version: ty.Version, Endpoints: []api.NodeEndpoint{{Label: "SSH", Transport: "ssh", Host: host, Port: number, Capabilities: []string{}}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +83,7 @@ func setupSSHFeatures(t *testing.T, addr, user, password string, extra []module.
 	r := &sshLab{roleLab: h, actor: actor, user: member, svc: &sshapp.Service{Runtime: h.runtime(), Resolve: inventory.Resolve, Vault: v}, secrets: v}
 	r.config = api.SSHConfig{EndpointID: node.Endpoints[0].ID, Method: "password", User: user}
 	r.binding.SSHRef = api.SSHRef{NodeID: n.ID, NodeRevision: n.Revision}
-	r.changeSecret(t, api.VaultChange{Action: "create", Name: "受控连接", Purpose: "connection"}, password)
+	r.changeSecret(t, api.VaultChange{Action: "create", Name: "受控连接" + alias, Purpose: "connection"}, password)
 	r.attach(t)
 	return r
 }

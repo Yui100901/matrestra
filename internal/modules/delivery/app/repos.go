@@ -23,6 +23,7 @@ type Vault interface {
 	WithConsumer(context.Context, access.Subject, string, api.VaultUse, func(context.Context, *sql.Tx) error, func([]byte) error) error
 }
 type Service struct {
+	Machines
 	Graph Graphs
 	access.Runtime
 	Vault   Vault

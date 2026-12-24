@@ -41,6 +41,73 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface ProjectUse {
+  projectId: string;
+  environment: string;
+  reference: string;
+  purpose: string;
+  target: string;
+  targetRevision: number;
+  capability: number;
+  entry: string;
+  field: string;
+}
+export interface BuildProfile {
+  id: string;
+  revision: number;
+  projectId: string;
+  name: string;
+  script: string;
+  timeout: number;
+  machine: ProjectUse;
+}
+export interface BuildResult {
+  id: string;
+  projectId: string;
+  profileId: string;
+  profileRevision: number;
+  nodeId: string;
+  graphId: string;
+  version: number;
+  runId: string;
+  step: string;
+  iteration: number;
+  actor: string;
+  repository: string;
+  inputDigest: string;
+  source: string;
+  status: string;
+  startedAt: number;
+  finishedAt: number;
+  exit: number;
+  log: string;
+  output: string;
+}
+export interface BuildPage {
+  profiles: Array<BuildProfile>;
+  recent: Array<BuildResult>;
+  canConfigure: boolean;
+  canBuild: boolean;
+}
+export interface ProjectRef {
+  id: string;
+}
+export interface Ticket {
+  token: string;
+  expiresAt: number;
+}
+export interface Proof {
+  code?: string;
+  password: string;
+}
+export interface BuildReview {
+  profile: BuildProfile;
+  proof: Proof;
+}
+export interface BuildApply {
+  profile: BuildProfile;
+  token: string;
+}
 export interface RuleRef {
   id: string;
   revision: number;
@@ -78,14 +145,6 @@ export interface RepoHooks {
 export interface RepoLookup {
   projectId: string;
   delivery: string;
-}
-export interface Ticket {
-  token: string;
-  expiresAt: number;
-}
-export interface Proof {
-  code?: string;
-  password: string;
 }
 export interface RepoHookReview {
   trigger: RepoTrigger;
@@ -147,9 +206,6 @@ export interface RepoPage {
   locks: Array<RepoLock>;
   canManage: boolean;
   canCheckout: boolean;
-}
-export interface ProjectRef {
-  id: string;
 }
 export interface RepoReview {
   set: RepoSet;
@@ -339,17 +395,6 @@ export interface LogPage {
 export interface GraphValue {
   name: string;
   value: string;
-}
-export interface ProjectUse {
-  projectId: string;
-  environment: string;
-  reference: string;
-  purpose: string;
-  target: string;
-  targetRevision: number;
-  capability: number;
-  entry: string;
-  field: string;
 }
 export interface GraphRef {
   id: string;
@@ -1599,6 +1644,9 @@ export interface UpdateMember {
   enabled: boolean;
 }
 export interface Requests {
+  deliveryBuilds: ProjectRef;
+  deliveryBuildReview: BuildReview;
+  deliveryBuildApply: BuildApply;
   repoHooks: RepoLookup;
   repoHookReview: RepoHookReview;
   repoHookApply: RepoHookApply;
@@ -1744,6 +1792,9 @@ export interface Requests {
   updateMember: UpdateMember;
 }
 export interface Responses {
+  deliveryBuilds: BuildPage;
+  deliveryBuildReview: Ticket;
+  deliveryBuildApply: BuildProfile;
   repoHooks: RepoHooks;
   repoHookReview: Ticket;
   repoHookApply: RepoTrigger;
@@ -1889,6 +1940,9 @@ export interface Responses {
   updateMember: Done;
 }
 export const endpoints = {
+  deliveryBuilds: { method: "POST", path: "/api/v1/delivery/builds" }, // BuildPage
+  deliveryBuildReview: { method: "POST", path: "/api/v1/delivery/builds/review" }, // Ticket
+  deliveryBuildApply: { method: "POST", path: "/api/v1/delivery/builds/apply" }, // BuildProfile
   repoHooks: { method: "POST", path: "/api/v1/delivery/hooks" }, // RepoHooks
   repoHookReview: { method: "POST", path: "/api/v1/delivery/hooks/review" }, // Ticket
   repoHookApply: { method: "POST", path: "/api/v1/delivery/hooks/apply" }, // RepoTrigger

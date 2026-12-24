@@ -24,6 +24,9 @@ func mountDelivery(ctx context.Context, r chi.Router, rt access.Runtime, init st
 		return err
 	}
 	s := &delivery.Service{Runtime: rt, Vault: vault, Origins: sources, Project: projects.Workspace, Graph: init.ports.engine}
+	if err := attachDelivery(ctx, s, init); err != nil {
+		return err
+	}
 	s.Register(init.worker)
 	deliveryhttp.Mount(r, s)
 	deliveryhttp.Hooks(init.public, s)

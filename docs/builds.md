@@ -1,0 +1,38 @@
+# 项目 Shell 构建
+
+安装 delivery 或 complete，启用依赖。系统管理员用 `MATRESTRA_BUILD_HOSTS` 显式登记隔离的 Linux 构建机，默认没有任何机器可运行 Shell。例中的空间标识和指纹应替换为安装环境的实际值。
+
+```json
+[{"space":"space-id","fingerprint":"SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","user":"ci"}]
+```
+
+要求 Python 3.10+、/bin/sh、可用的 /proc 和 memfd 封印。拒绝 root。使用低权限独立执行账号和独立网络，按需要进一步隔离到一次性虚拟机，限制进程、CPU、磁盘与外网。只允许运行受信任代码。临时工作目录和固定命令保护控制端，无法阻止同一账号的恶意程序访问其他同账号文件或主动外传数据。不要把生产权限、容器套接字、共享 SSH 密钥交给构建机。避免从不受信任的分支执行脚本。
+
+1. 将已核对指纹的服务器以含 `summary` 的引用关联至项目环境。执行账号需要项目与资源读权、`projects.automate`、`nodes.read`、`ssh.read`、`ssh.use`、`vault.use` 和对应连接引用。授予维护人员 `delivery.configure`，授予运行人员 `delivery.build` 和图运行权限，均需要 `delivery.read`。
+2. 确认构建配置时绑定项目引用、SSH 配置、脚本和超时（1–1800 秒）。构建图使用 `delivery.shell@1` 的 `profile` 输入，值为配置标识加 `@修订号`。修订变化或连接更新后，旧图拒绝发送。重新检查配置并明确发布更新的图。
+3. 纯 Shell 可以省略 `repository` 和 `credential`。需要代码时使用[仓库锁](repositories.md)，运行主体必须具有 `delivery.checkout`，且与锁定人一致。[变更投递](gitea.md)的锁变量可绑到同名 repository 类型入口。凭据输入仅接受凭据标识加版本，必须为该成员附加 delivery 用途、job 类型、目标 `build.配置标识` 的当前引用。绝不把明文写入脚本、参数、输出或仓库。
+4. 退出码为 0 且输出有效才算成功。步骤输出 `build` 是构建标识，`exit` 是整数，`value` 是单行非敏感文本（最多 1024 字符）。在结束节点显式绑定需要的输出。无须产物。不要把任意日志当成输出。普通构建保存最多约 16 KiB 合并日志并逐行脱敏，凭据构建禁止回传日志与文本输出。脱敏规则只能防止常见误操作。
+5. 发送前先提交任务标记。断线、进程重启或回执不可确认时只查已存结果，`review` 表示需核对，请按任务标识和主机检查实际副作用。取消图只能阻止余下步骤，已发送脚本仍可能执行。确认无在途工作后才可重新发起独立运行。
+
+## 变量字典
+
+| 变量 | 值 |
+| --- | --- |
+| `MATRESTRA_RUN_ID`、`MATRESTRA_GRAPH_ID`、`MATRESTRA_GRAPH_VERSION` | 本次运行与封存的图版本 |
+| `MATRESTRA_STEP_ID`、`MATRESTRA_ITERATION`、`MATRESTRA_TASK_ID` | 图内节点名、从 1 开始的迭代序号、全局作业标识 |
+| `MATRESTRA_UPSTREAM_RUN_ID`、`MATRESTRA_SOURCE`、`MATRESTRA_PROJECT_ID` | 上游或父运行（无则空）、触发来源、构建所属项目 |
+| `MATRESTRA_WORKSPACE`、`MATRESTRA_REPOSITORY_ID` | 本次独立目录、仓库锁标识（无则空） |
+| `MATRESTRA_REPO_APP_DIR`、`MATRESTRA_REPO_APP_COMMIT` | 示例别名 app 的绝对目录和提交。每个别名独立大写 |
+| `MATRESTRA_PARAM_count` | 名为 count 的单值参数，大小写保留，缺省且无默认值时不注入 |
+| `MATRESTRA_MANIFEST` | 封印的只读 JSON 文件，含 parameters 与 repositories。保留类型、多选数组、带连字符的名称及空值。省略凭据 |
+| `MATRESTRA_SECRET_FILE` | 仅显式绑定授权凭据时提供的只读文件，仅在子进程内可用 |
+| `MATRESTRA_OUTPUT` | 供脚本写入单行非敏感结果的文件，禁止符号链接 |
+
+```sh
+cd "$MATRESTRA_REPO_APP_DIR"
+python3 -c 'import json,os; print(json.load(open(os.environ["MATRESTRA_MANIFEST"]))["parameters"]["suites"])'
+./test.sh
+printf '%s\n' "$MATRESTRA_TASK_ID" >"$MATRESTRA_OUTPUT"
+```
+
+构建脚本通过文件描述符传入，使用 `/bin/sh -eu`。对子进程仅设置受控 PATH、HOME、TMPDIR、LANG 和上述业务变量。不要依赖旧系统的全局别名，禁止用 eval 拼接参数。多条并行分支按步骤区分结果，可以分别连接结束节点。
