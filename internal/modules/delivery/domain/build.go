@@ -1,43 +1,21 @@
 package domain
 
 import (
-	"encoding/json"
-	"errors"
-	"github.com/Yui100901/matrestra/api"
 	"regexp"
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/platform/hostpolicy"
 )
 
 var objectID = regexp.MustCompile(`^[A-Z2-7]{26}$`)
-var fingerprint = regexp.MustCompile(`^SHA256:[a-zA-Z0-9+/]{43}$`)
-var unixUser = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,30}$`)
 var secret = regexp.MustCompile(`(?i)(-----BEGIN .*PRIVATE KEY|(?:password|passwd|token|secret|authorization|api[_-]?key)["']?\s*[:=]\s*\S|://[^/\s]+:[^/\s]+@|\bbearer\s+[a-z0-9._-]+)`)
 
-type Builder struct {
-	Space       string `json:"space"`
-	Fingerprint string `json:"fingerprint"`
-	User        string `json:"user"`
-}
+type Builder = hostpolicy.Builder
 
-func Builders(raw string) ([]Builder, error) {
-	var out []Builder
-	if raw == "" {
-		return nil, nil
-	}
-	dec := json.NewDecoder(strings.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if !json.Valid([]byte(raw)) || dec.Decode(&out) != nil || out == nil {
-		return nil, errors.New("invalid builder settings")
-	}
-	for _, v := range out {
-		if v.Space == "" || !fingerprint.MatchString(v.Fingerprint) || !unixUser.MatchString(v.User) || v.User == "root" {
-			return nil, errors.New("invalid builder identity")
-		}
-	}
-	return out, nil
-}
+func Builders(raw string) ([]Builder, error) { return hostpolicy.Builders(raw) }
 
 func Version(ref string) (string, int64, bool) {
 	id, v, ok := strings.Cut(ref, "@")

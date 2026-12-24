@@ -1,60 +1,26 @@
 package domain
 
 import (
-	"encoding/json"
-	"errors"
 	"path"
-	"regexp"
-	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/platform/hostpolicy"
 )
 
-// Host is server policy, never accepted as part of a project change.
-// A fingerprint has one classification and one canonical root across spaces.
-type Host struct {
-	Space       string `json:"space"`
-	Fingerprint string `json:"fingerprint"`
-	User        string `json:"user"`
-	Root        string `json:"root"`
-	Stage       string `json:"stage"`
-	Revision    int64  `json:"revision"`
-	Probe       string `json:"probe"`
-}
-
-var managedPath = regexp.MustCompile(`^/[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_][a-zA-Z0-9_.-]*)+$`)
+type Host hostpolicy.Host
 
 func Hosts(raw string, builders []Builder) ([]Host, error) {
-	if raw == "" {
-		return nil, nil
+	hosts, err := hostpolicy.Hosts(raw, builders)
+	if err != nil {
+		return nil, err
 	}
-	var hosts []Host
-	invalid := errors.New("invalid deployment host policy")
-	d := json.NewDecoder(strings.NewReader(raw))
-	d.DisallowUnknownFields()
-	if !json.Valid([]byte(raw)) || d.Decode(&hosts) != nil || hosts == nil {
-		return nil, invalid
+	out := make([]Host, len(hosts))
+	for i, h := range hosts {
+		out[i] = Host(h)
 	}
-	for i, v := range hosts {
-		if v.Space == "" || !fingerprint.MatchString(v.Fingerprint) || !unixUser.MatchString(v.User) || v.User == "root" ||
-			!managedPath.MatchString(v.Root) || len(v.Root) > 256 || !slices.Contains([]string{"test", "production"}, v.Stage) || v.Revision < 1 ||
-			(v.Probe != "" && (!managedPath.MatchString(v.Probe) || strings.HasPrefix(v.Probe, v.Root+"/"))) || v.Stage == "production" && v.Probe == "" {
-			return nil, invalid
-		}
-		for _, other := range hosts[:i] {
-			if v.Fingerprint == other.Fingerprint && (v.Space == other.Space || v.Stage != other.Stage || v.Root != other.Root || v.Probe != other.Probe || v.Revision != other.Revision || v.User != other.User) {
-				return nil, invalid
-			}
-		}
-		for _, builder := range builders {
-			if v.Fingerprint == builder.Fingerprint {
-				return nil, invalid
-			}
-		}
-	}
-	return hosts, nil
+	return out, nil
 }
 func (v Host) Target(c api.DeployConfig, b api.SSHBinding) api.DeployTarget {
 	return api.DeployTarget{DeployConfig: c, Stage: v.Stage, Path: path.Join(v.Root, c.Service), Fingerprint: v.Fingerprint, PolicyRevision: v.Revision, CredentialVersion: b.Version, Probe: v.Probe != ""}
