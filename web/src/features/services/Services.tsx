@@ -4,7 +4,9 @@ import type { ServiceDetail, ServicePolicy, ServiceRef } from '../../api/generat
 import { LoadState, PageHeader, Panel } from '../../ui'
 import { useRead } from '../../patterns/useRead'
 import { useAction } from '../../patterns/useAction'
-import { useNavigation } from '../../patterns/Navigation'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
+import NextStep from '../../patterns/NextStep'
+import { useListPosition } from '../../patterns/visits'
 import { parkedForm } from '../../patterns/parked'
 import { policyChanges, policyDraft } from './policyDraft'
 import Sensitive from '../../patterns/Sensitive'
@@ -24,19 +26,22 @@ const usePolicyDraft = parkedForm(policyDraft, '不暂存目标、口令或审�
   })
 
 export default function Services({ account, client }: Context) {
+  const { params, navigate, memory } = useNavigation()
+  const selected = params.get('service')
   const canRead = account.scoped.includes('services.read')
+  const canCreate = account.permissions.includes('services.create')
   const list = useRead(client, 'serviceList', canRead)
   const { run, busy, error, clear } = useAction()
-  const [filter, search] = useState('')
+  const [filter, search] = useState(memory.filters?.keyword ?? '')
   const [detail, show] = useState<ServiceDetail>()
   const [draft, edit] = useState<ServicePolicy>()
   const [review, confirm] = useState<ServicePolicy>()
   const [notice, report] = useState('')
-  const { params } = useNavigation()
-  const [selected, select] = useState(params.get('service'))
+  const target = selected ? list.data?.items.find(v => v.id === selected) : undefined
   useEffect(() => {
-    if (selected && canRead) load({ id: selected, revision: 0 })
-  }, [selected, canRead])
+    if (target) load(target)
+  }, [target])
+  useListPosition(memory, !canRead || !!list.data || !!list.error, draft ? undefined : { keyword: filter })
   const parked = usePolicyDraft({ account, client, draft, locked: busy || !!review,
     close: () => start(undefined),
     check: async (me, saved) => {
@@ -60,7 +65,21 @@ export default function Services({ account, client }: Context) {
       } }
     },
   })
-  const items = list.data?.items.filter(v => (v.owner + ' ' + v.name).toLowerCase().includes(filter.trim().toLowerCase()))
+  const keyword = filter.trim().toLowerCase()
+  const items = list.data?.items.filter(v => selected ? v.id === selected : (v.owner + ' ' + v.name).toLowerCase().includes(keyword))
+  const permissions = <PageLink to="capabilities" label="查看我的权限" />
+  function emptyState() {
+    if (selected) return <NextStep kind="readonly" message="当前列表中无法查看指定服务。可显示全部服务，或核对查看范围。" action={permissions} />
+    if (keyword) return <NextStep kind="filtered" clear={() => search('')} />
+    if (parked.pending) return <NextStep kind="empty" message="可先处理上方的暂存草稿。" />
+    if (canCreate) return <NextStep kind="empty" message="选择上方的“登记服务”，填写负责人和第一个地址，再预览策略。" />
+    return <NextStep kind="readonly" message="你可以浏览授权范围内的服务。登记新服务需要单独授权。" action={permissions} />
+  }
+  function refresh() {
+    clear()
+    show(undefined)
+    void list.reload()
+  }
   function load(v: ServiceRef, probe = false) {
     void run(async () => {
       report('')
@@ -72,6 +91,7 @@ export default function Services({ account, client }: Context) {
     clear()
     report('')
     if (!p?.id) show(undefined)
+    if (p && selected && p.id !== selected) navigate('/console/services', true)
     edit(p)
   }
   const valid = draft && draft.name.trim() && draft.owner.trim() && draft.addresses.length > 0 &&
@@ -79,10 +99,10 @@ export default function Services({ account, client }: Context) {
     ((!draft.windowStart && !draft.windowEnd) || (draft.windowStart > 0 && draft.windowEnd > draft.windowStart))
   return <div className={s.stack}>
     <PageHeader title="服务监控" description="逐个地址核对健康条件、证书和响应耗时。维护期间保留观测记录。"
-      actions={!draft && !parked.pending && account.permissions.includes('services.create') && <Button type="primary" onClick={() => start(createPolicy())}>登记服务</Button>} />
+      actions={!draft && !parked.pending && canCreate && <Button type="primary" disabled={busy} onClick={() => start(createPolicy())}>登记服务</Button>} />
     {parked.prompt}
     {parked.panel}
-    {(error || list.error) && <Alert showIcon type="error" title={error || list.error} />}
+    {error && <Alert showIcon type="error" title={error} />}
     {notice && <Alert showIcon type="success" title={notice} />}
     {draft ? <Panel title="服务探测策略">
       <div className={s.stack}>
@@ -95,20 +115,22 @@ export default function Services({ account, client }: Context) {
           <Button onClick={() => start(undefined)}>取消</Button>
         </div>
       </div>
-    </Panel> : canRead && <div className={s.columns}>
-      <Panel title="服务目录" extra={<Button disabled={busy} onClick={() => { show(undefined); void list.reload() }}>刷新</Button>}>
-        {selected ? <Button onClick={() => select(null)}>显示全部服务</Button> :
+    </Panel> : !canRead ? <NextStep kind="readonly" message="当前账号没有查看服务目录的权限。登记服务和查看服务需要分别授权。" action={permissions} /> :
+    <div className={s.columns}>
+      <Panel title="服务目录" extra={!list.error && <Button disabled={busy} onClick={refresh}>刷新</Button>}>
+        {selected ? <Button disabled={busy} onClick={() => { clear(); show(undefined); navigate('/console/services', true) }}>显示全部服务</Button> :
           <Input allowClear aria-label="筛选服务" placeholder="名称或负责人" value={filter} onChange={e => search(e.target.value)} />}
-        {items ? !items.length ? <LoadState state="empty" /> : items.filter(v => !selected || selected === v.id).map(v => <div className={s.row} key={v.id}>
+        {list.error ? <NextStep kind="error" message={list.error} retry={refresh} /> : !items ? <LoadState state="loading" /> :
+          !items.length ? emptyState() : items.map(v => <div className={s.row} data-list-row={v.id} key={v.id}>
           <div className={s.grow}>
             <strong>{v.name}</strong> · {v.owner}
             <div>{v.addresses} 个地址 · {v.enabled ? '定时' : '手动'} {v.alerts > 0 && <Tag color="orange">{v.alerts} 条告警</Tag>}</div>
             <div className={s.muted}>{date(v.lastAt)}</div>
           </div>
           <Button disabled={busy} onClick={() => load(v)}>服务详情</Button>
-        </div>) : !list.error && <LoadState state="loading" />}
+        </div>)}
       </Panel>
-      {detail && <Panel title={detail.policy.name}>
+      {detail && items?.some(item => item.id === detail.policy.id) && <Panel title={detail.policy.name}>
         <div className={s.stack}>
           <div className={s.actions}>
             <Button disabled={busy} onClick={() => load(detail.policy)}>刷新观测</Button>
@@ -128,8 +150,9 @@ export default function Services({ account, client }: Context) {
         edit(undefined)
         show(undefined)
         report('已保存 ' + p.name + ' · 修订 ' + p.revision)
+        if (!review.id) search('')
         await list.reload()
-        if (canRead) load(p)
+        if (canRead && !selected) load(p)
       }} close={() => confirm(undefined)}>
       <div className={s.stack}>
         <div>{review.name} · {review.owner} · 周期 {review.intervalSeconds} 秒 · 连续 {review.failures} 次异常</div>
