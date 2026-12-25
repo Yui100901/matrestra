@@ -9,6 +9,7 @@ const descriptions: Record<string, string> = {
   permission_denied: '当前账号无权执行此操作',
   setup_unavailable: '引导码无效、已过期或初始化已经完成',
   secure_transport_required: '请通过 HTTPS 安全连接访问',
+  action_pending_check: '该设备有结果不明的动作，请先到操作记录核对原操作',
   conflict: '标识已占用或内容已被修改，请重新核对',
   last_administrator: '须保留至少一位长期有效的管理员',
   retry_later: '请求过于频繁，请稍后重试',
@@ -16,8 +17,10 @@ const descriptions: Record<string, string> = {
 }
 
 export class Failure extends Error {
+  readonly code: string
   constructor(readonly status: number, issue: Problem) {
     super((descriptions[issue.code] ?? '请求失败，请稍后重试') + (issue.requestId ? ' · ' + issue.requestId : ''))
+    this.code = issue.code
   }
 }
 

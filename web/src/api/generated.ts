@@ -2440,6 +2440,11 @@ export interface ApplyAction {
 export interface ActionRef {
   id: string;
 }
+export interface ActionTaskPage {
+  items: Array<TaskSummary>;
+  more: boolean;
+  total: number;
+}
 export interface ActionPage {
   items: Array<DeviceAction>;
   next: number;
@@ -3473,6 +3478,7 @@ export interface Requests {
   actionReview: ActionReview;
   actionApply: ApplyAction;
   actionGet: ActionRef;
+  actionTasks: TaskQuery;
   actionList: ActionQuery;
   actionReviewCheck: ActionCheck;
   actionCheck: ApplyCheck;
@@ -3739,6 +3745,7 @@ export interface Responses {
   actionReview: Ticket;
   actionApply: DeviceAction;
   actionGet: DeviceAction;
+  actionTasks: ActionTaskPage;
   actionList: ActionPage;
   actionReviewCheck: Ticket;
   actionCheck: DeviceAction;
@@ -4005,6 +4012,7 @@ export const endpoints = {
   actionReview: { method: "POST", path: "/api/v1/actions/review" }, // Ticket
   actionApply: { method: "POST", path: "/api/v1/actions/apply" }, // DeviceAction
   actionGet: { method: "POST", path: "/api/v1/actions/get" }, // DeviceAction
+  actionTasks: { method: "POST", path: "/api/v1/actions/tasks" }, // ActionTaskPage
   actionList: { method: "POST", path: "/api/v1/actions/list" }, // ActionPage
   actionReviewCheck: { method: "POST", path: "/api/v1/actions/check/review" }, // Ticket
   actionCheck: { method: "POST", path: "/api/v1/actions/check" }, // DeviceAction

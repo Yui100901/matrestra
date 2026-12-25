@@ -14,16 +14,19 @@ const sources = [
   { id: 'batches', query: 'batchTasks', label: '群组控制', needs: ['batches.read', 'actions.read', 'nodes.read'] },
   { id: 'engine', query: 'graphTasks', label: '执行图', needs: ['engine.read'] },
   { id: 'delivery', query: 'deliveryTasks', label: '项目构建', needs: ['delivery.read', 'delivery.build', 'projects.read'] },
+  { id: 'actions', query: 'actionTasks', label: '单台动作核对', needs: ['actions.read'] },
 ] as const
 type Source = (typeof sources)[number]
 const states: Record<string, string> = { running: '进行中', pending: '待处理', failed: '失败', finished: '完成' }
 const colors: Record<string, string> = { running: 'processing', pending: 'warning', failed: 'error', finished: 'default' }
 const status: Record<string, string> = {
+  executed: '已核对 · 已执行', not_executed: '已核对 · 未执行',
   review: '待核对', paused: '已暂停', draining: '本批结束后暂停', stopping: '正在停止', stopped: '已停止',
   disabled: '已停用', unknown: '回执待核对', partial: '部分执行成功', revoked: '授权失效', running: '执行中',
   timeout: '超时', waiting: '等待中', success: '成功', cancelled: '已取消', failed: '执行失败', skipped: '已跳过',
 }
 function destination(source: Source, task: TaskSummary): Record<string, string> {
+  if (source.id === 'actions') return { node: task.object, operation: task.id }
   if (source.id === 'engine') return { graph: task.object, run: task.id }
   if (source.id === 'delivery') return { project: task.object, panel: 'builds', build: task.id }
   return { batch: task.id }
@@ -38,15 +41,17 @@ function useSource({ client, account }: Context, source: Source, input: TaskQuer
 }
 
 export default function Tasks(props: Context) {
-  const { memory } = useNavigation()
-  const [state, filter] = useState(memory.filters?.filter ?? '')
-  const [selected, pick] = useState(memory.filters?.kind ?? '')
+  const { memory, params } = useNavigation()
+  const follow = params.get('source') === 'actions' && params.get('state') === 'pending'
+  const [state, filter] = useState(memory.filters?.filter ?? (follow ? 'pending' : ''))
+  const [selected, pick] = useState(memory.filters?.kind ?? (follow ? 'actions' : ''))
   const [cursors, move] = useState(memory.filters?.cursors ?? [])
   const q = { state, ...(cursors.at(-1) ?? { before: 0, id: '' }) }
   const requests = [
     useSource(props, sources[0], q, selected),
     useSource(props, sources[1], q, selected),
     useSource(props, sources[2], q, selected),
+    useSource(props, sources[3], q, selected),
   ]
   const members = useRead(props.client, 'members', props.account.permissions.includes('iam.members'))
   const names = new Map(members.data?.map(v => [v.id, v.displayName]))
@@ -75,6 +80,7 @@ export default function Tasks(props: Context) {
         </div>
         <div className={s.actions}>{requests.filter(v => v.info).map(({ source, info }) =>
           <span className={s.muted} key={source.id}>{source.label} · {info}</span>)}</div>
+        {selected === 'actions' && <span className={s.muted}>仅列出需要人工核对的单台动作。已登记的结论可在「完成」中查看，群控请到群组控制查阅。</span>}
         {!selected && <span className={s.muted}>每个来源最多显示最近 30 条匹配记录。选定一个来源可以翻页。</span>}
         {problems.map(v => <Alert type="warning" key={v.source.id} title={v.source.label + ' · ' + v.error}
           action={<Button onClick={v.reload}>重试读取</Button>} />)}
