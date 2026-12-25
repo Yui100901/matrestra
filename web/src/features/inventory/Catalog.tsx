@@ -3,7 +3,8 @@ import { Alert, Button, Checkbox, Input, Pagination, Select } from 'antd'
 import { DownloadOutlined, SearchOutlined } from '@ant-design/icons'
 import type { CatalogPage, CatalogQuery } from '../../api/generated'
 import { reason } from '../../api/client'
-import { NodeLink, useNavigation } from '../../patterns/Navigation'
+import { NodeLink, PageLink, useNavigation } from '../../patterns/Navigation'
+import NextStep from '../../patterns/NextStep'
 import { useRead } from '../../patterns/useRead'
 import { type Filters, useListPosition } from '../../patterns/visits'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
@@ -62,6 +63,9 @@ function Directory({ client, account, prior, invalid, views }: Context & {
   const [targets, change] = useState<string[]>([])
   const [notice, notify] = useState('')
   const [resource, open] = useState('')
+  const filtered = !!(q.keyword || q.kind || q.conditions?.length || suggest || q.includeRetired)
+  const createLinks = links.filter(v => (v.id === 'nodes' && has(account, 'nodes.create')) ||
+    (v.id === 'services' && account.permissions.includes('services.create')))
   const schema = page?.schema
   const profiles = new Map(page?.profiles?.map(p => [p.id, p]))
   const editable = page?.profiles?.filter(p => p.editable) ?? []
@@ -143,7 +147,8 @@ function Directory({ client, account, prior, invalid, views }: Context & {
           detach={() => bind(undefined)} schema={schema} query={{ ...q, keyword: keyword.trim() }} open={openView} notify={notify} />}
       </div>
     </Panel>
-    {error && <Alert type="error" title={error} showIcon />}
+    {error && (page ? <Alert type="error" title={error} showIcon /> :
+      <NextStep kind="error" message={error} retry={() => search({ ...q })} />)}
     {!page ? !error && <LoadState state="loading" /> : <Panel title={'匹配 ' + page.total + ' 项'}>
       {schema && !schema.fields.length && account.permissions.includes('catalog.define') &&
         <div className={s.note}>可在“管理字段和标签”定义楼层、团队等本空间共用资料。</div>}
@@ -152,7 +157,13 @@ function Directory({ client, account, prior, invalid, views }: Context & {
           onChange={e => select(e.target.checked ? editable.map(p => p.id) : [])}>选择本页可编辑项</Checkbox>
         <Button disabled={!selected.length} onClick={() => change(selected)}>批量设置资料（{selected.length}）</Button>
       </div>}
-      {!page.items.length && <LoadState state="empty" />}
+      {!page.items.length && (filtered ?
+        <Alert type="info" showIcon title="当前条件没有匹配结果" description="调整关键词或类别，或用上方的“清除筛选”查看全部可见资源。" /> :
+        createLinks.length ?
+          <NextStep kind="empty" message="可在对应模块登记资源。目录只展示你有权查看的摘要。"
+            action={createLinks.map(v => <PageLink key={v.id} to={v.id} label={'前往' + v.label} />)} /> :
+          <NextStep kind="readonly" message="目录只展示你有权查看的摘要。可核对资源范围和登记权限。"
+            action={<PageLink to="capabilities" label="查看我的权限" />} />)}
       {page.items.map(item => <article className={s.row} key={item.id} data-list-row={item.id} aria-label={item.name}>
         {editable.length > 1 && profiles.get(item.id)?.editable && <Checkbox aria-label={'选择' + item.name} checked={selected.includes(item.id)}
           onChange={e => select(e.target.checked ? [...selected, item.id] : selected.filter(id => id !== item.id))} />}

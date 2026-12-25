@@ -3,6 +3,7 @@ import { Alert, Button, Select, Tag } from 'antd'
 import { endpoints } from '../../api/routes'
 import type { TaskQuery, TaskSummary } from '../../api/generated'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
+import NextStep from '../../patterns/NextStep'
 import { batchLabel } from '../../patterns/deviceFields'
 import { useRead } from '../../patterns/useRead'
 import { useQuery } from '../../patterns/useQuery'
@@ -66,9 +67,12 @@ export default function Tasks(props: Context) {
   const problems = enabled.filter(v => v.error)
   useListPosition(memory, !loading, { keyword: '', kind: selected, filter: state, cursors })
   function choose(id: string) { pick(id); move([]) }
+  function reset() { filter(''); choose('') }
+  const filtered = !!(state || selected || cursors.length)
+  const permissions = <PageLink to="capabilities" label="查看我的权限" />
   return <div className={s.stack}>
     <PageHeader title="任务中心" description="按最近更新时间查看进度。选择一条记录回到原模块，核对详情或处理。"
-      actions={<Button onClick={() => enabled.forEach(v => v.reload())}>刷新任务</Button>} />
+      actions={<Button disabled={!enabled.length || loading} onClick={() => enabled.forEach(v => v.reload())}>刷新任务</Button>} />
     <Panel title="筛选任务">
       <div className={s.stack}>
         <div className={s.fields}>
@@ -89,11 +93,15 @@ export default function Tasks(props: Context) {
     </Panel>
     <Panel title={'任务记录 · ' + rows.length}>
       {loading && <LoadState state="loading" />}
-      {!loading && !rows.length && enabled.length > problems.length && <LoadState state="empty" />}
+      {!loading && !rows.length && !problems.length && enabled.length > 0 && (filtered ?
+        <NextStep kind="filtered" clear={reset} /> :
+        <NextStep kind="empty" message="当前可读取的来源还没有可见任务。可查看我的权限，核对任务来源和对象范围。" action={permissions} />)}
       {state === 'pending' && memory.lastBatch && !loading && !rows.length &&
         enabled.some(v => v.source.id === 'batches' && v.data) &&
         <PageLink to="batches" params={{ batch: memory.lastBatch }} label="查看刚才的群控" />}
-      {!enabled.length && <Alert type="info" title="当前没有可读取的任务来源" />}
+      {!enabled.length && <NextStep kind="readonly"
+        message={selected ? '选定的任务来源当前不可用。可清空条件，查看其他可用来源。' : '当前没有可读取的任务来源，请核对已安装模块和查看权限。'}
+        action={<>{selected && <Button onClick={reset}>清空条件</Button>}{permissions}</>} />}
       {rows.map(({ source, task: v }) => <article className={s.row} key={source.id + v.id} aria-label={v.name}
         data-list-row={source.id + v.id}>
         <div className={s.grow}>

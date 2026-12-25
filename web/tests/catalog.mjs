@@ -30,6 +30,11 @@ try {
     const reader = await member(admin, viewer, url, 'reader', '目录只读')
     await assign(admin, url, actor.id, '资料管理员', ['catalog.read', 'catalog.edit', 'catalog.define', 'catalog.export',
       'catalog.docs', 'catalog.docs_edit', 'nodes.read', 'nodes.types', 'nodes.create', 'nodes.define', 'services.read', 'services.create'])
+    await page.goto(url + '/console/catalog')
+    await page.getByText(/可在对应模块登记资源/).waitFor()
+    await page.getByRole('link', { name: '前往节点清单' }).waitFor()
+    await page.getByRole('link', { name: '前往服务监控' }).waitFor()
+    await noOverflow(page)
     const post = (path, input) => api(page, url, path, input)
     async function create(kind, name) {
       const type = await post('nodes/types/publish', { definition: { name: name + '类型', kind,
@@ -47,6 +52,12 @@ try {
     await assign(admin, url, reader.id, '查看一盏灯', ['catalog.read'], initial.items.find(v => v.id === lamp.id).scope)
     const row = (p, name) => p.getByRole('article', { name, exact: true })
     await page.goto(url + '/console/catalog')
+    await text(page, '匹配 3 项').waitFor()
+    await field(page, '关键词').fill('不存在的资源')
+    await button(page, '搜索').click()
+    await text(page, '当前条件没有匹配结果').waitFor()
+    assert.equal(await button(page, '清除筛选').count(), 1)
+    await button(page, '清除筛选').click()
     await text(page, '匹配 3 项').waitFor()
     async function define(name, type, values) {
       await button(page, '管理字段和标签').click()

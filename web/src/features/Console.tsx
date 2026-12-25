@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Client, Failure } from '../api/client'
 import type { Account, SetupStatus } from '../api/generated'
 import { LoadState } from '../ui'
+import { recheckParked } from '../patterns/parkedAccess'
 
 const Access = lazy(() => import('./account/Access'))
 const Workspace = lazy(() => import('./account/Workspace'))
@@ -52,6 +53,7 @@ function Session() {
               }
               // Update access immediately. An editor still entitled to its page
               // keeps its own draft and compares the freshly observed revision.
+              recheckParked(session, current)
               setView({ state: 'active', account: current, client: session, generation })
             }).catch(() => { if (request === ticket && !session?.signal.aborted) refresh() })
           }

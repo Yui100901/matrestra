@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Alert, Button, Modal } from 'antd'
 import type { Account } from '../api/generated'
 import { Failure, reason, type Client } from '../api/client'
+import { watchAccess } from './parkedAccess'
 import { useDraft } from './useDraft'
 import s from './Fields.module.css'
 
@@ -18,20 +19,59 @@ type Params<T> = {
 
 // One slot per opted-in form and active session. Never serialize this map or
 // put its values in navigation state, storage, a URL or an API request.
-export function parkedForm<T>(project: (draft: T) => T, description: string) {
-  const slots = new WeakMap<Client, { space: string; member: string; value: T; discard: () => void }>()
-  function keep(client: Client, space: string, member: string, value: T) {
-    const discard = () => {
-      slots.delete(client)
-      client.signal.removeEventListener('abort', discard)
-    }
-    slots.set(client, { space, member, value, discard })
-    client.signal.addEventListener('abort', discard, { once: true })
+type Saved<T> = { space: string; member: string; value: T }
+type Access<T> = (me: Account, saved: T, client: Client) => boolean | Promise<boolean>
+const removed = '账号、授权或对象已变化，暂存内容已清除。'
+
+function sameAccount<T>(me: Account, saved: Saved<T>) {
+  return me.member.enabled && !me.mustChange && me.member.id === saved.member && me.space.id === saved.space
+}
+
+function createSlot<T>(client: Client, allowed: Access<T>) {
+  let current: Saved<T> | 'removed' | undefined
+  let stop: (() => void) | undefined
+  const listeners = new Set<() => void>()
+  const notify = () => listeners.forEach(fn => fn())
+  function discard(lost = false) {
+    client.signal.removeEventListener('abort', abort)
+    stop?.()
+    stop = undefined
+    current = lost ? 'removed' : undefined
+    notify()
   }
+  function abort() { discard() }
+  function keep(me: Account, value: T) {
+    client.signal.addEventListener('abort', abort, { once: true })
+    const saved = { space: me.space.id, member: me.member.id, value }
+    current = saved
+    stop = watchAccess(client, async account => {
+      try {
+        const ok = sameAccount(account, saved) && await allowed(account, saved.value, client)
+        if (!ok && current === saved) discard(true)
+      } catch (err) {
+        // A transport failure isn't proof of revocation. Restoring still
+        // requires a fresh successful access and revision check.
+        if (current === saved && err instanceof Failure && [403, 404].includes(err.status)) discard(true)
+      }
+    })
+    notify()
+  }
+  return {
+    read: () => current, keep, discard,
+    subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn) } },
+  }
+}
+
+export function parkedForm<T>(project: (draft: T) => T, description: string, allowed: Access<T>) {
+  const slots = new WeakMap<Client, ReturnType<typeof createSlot<T>>>()
   return function useParked({ account, client, draft, locked, check, close }: Params<T>) {
-    const slot = slots.get(client)
-    const [available, setAvailable] = useState(!!slot)
+    const store = slots.get(client) ?? createSlot(client, allowed)
+    slots.set(client, store)
+    const snapshot = useSyncExternalStore(store.subscribe, store.read)
+    const slot = snapshot === 'removed' ? undefined : snapshot
+    const available = !!slot
     const [checking, wait] = useState(false)
+    const [restored, markRestored] = useState(false)
     const [error, fail] = useState('')
     const [changes, conflict] = useState<string[]>()
     const [next, ask] = useState<() => void>()
@@ -41,16 +81,15 @@ export function parkedForm<T>(project: (draft: T) => T, description: string) {
       return () => { active.current = false }
     }, [])
     function clear() {
-      slots.get(client)?.discard()
-      setAvailable(false)
+      store.discard()
       conflict(undefined)
       fail('')
     }
     function stash() {
-      if (!draft || locked || client.signal.aborted || slots.has(client)) return
-      const { member, space } = account
-      keep(client, space.id, member.id, project(draft))
-      setAvailable(true)
+      if (!draft || locked || client.signal.aborted || available) return
+      conflict(undefined)
+      fail('')
+      store.keep(account, project(draft))
       close()
     }
     async function restore() {
@@ -60,27 +99,33 @@ export function parkedForm<T>(project: (draft: T) => T, description: string) {
       conflict(undefined)
       try {
         const me = await client.call('me', undefined)
-        const same = me.member.enabled && !me.mustChange && me.member.id === slot.member && me.space.id === slot.space
-        const result = same ? await check(me, slot.value) : undefined
-        if (!active.current || client.signal.aborted || slots.get(client) !== slot) return
+        const result = sameAccount(me, slot) ? await check(me, slot.value) : undefined
+        if (!active.current || client.signal.aborted || store.read() !== slot) return
         if (!result) {
           clear()
-          fail('账号、授权或对象已变化，暂存内容已清除。')
+          fail(removed)
         } else if ('changes' in result) conflict(result.changes)
         else {
           clear()
+          markRestored(true)
           result.resume()
         }
       } catch (err) {
-        if (!active.current || client.signal.aborted) return
+        if (!active.current || client.signal.aborted || store.read() !== slot) return
         if (err instanceof Failure && [403, 404].includes(err.status)) clear()
         fail(reason(err))
       } finally { if (active.current) wait(false) }
     }
     useDraft(!!draft, locked || available ? undefined : proceed => ask(() => proceed))
-    const note = '仅保留在本页签的当前工作区，刷新、退出或切换空间后清除。' + description
+    useEffect(() => {
+      if (!draft) markRestored(false)
+      if (snapshot === 'removed') { clear(); fail(removed) }
+      else if (draft) fail('')
+    }, [snapshot, !!draft])
+    const note = '仅保留在本页签的当前工作区，刷新、退出、切换空间或失去编辑权限后清除。' + description
     return {
-      pending: available || checking,
+      restored, pending: available || checking,
+      hint: <div className={s.muted}>{note}</div>,
       button: <Button disabled={locked || available} onClick={stash}>暂存并返回列表</Button>,
       prompt: next && <Modal open title="离开前处理未保存的修改" onCancel={() => ask(undefined)}
         footer={<div className={s.actions}>
