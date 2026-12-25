@@ -19,11 +19,11 @@ func isAdmin(code string) bool { return code == "platform_admin" || code == "spa
 // Administrative delegation is a snapshot, tied to the qualifying binding.
 // Copying the role or assigning an equivalent custom role never creates it.
 func (s *Service) adminLimits(ctx context.Context, tx *sql.Tx, a identity, b api.Binding, code string) error {
-	if !isAdmin(code) {
+	if !isAdmin(code) && code != rootBuiltin {
 		return nil
 	}
 	for _, id := range s.catalog.ids {
-		if isPlatform(id) != (code == "platform_admin") {
+		if code != rootBuiltin && isPlatform(id) != (code == "platform_admin") {
 			continue
 		}
 		l := api.Limit{ID: rand.Text(), Revision: 1, Automatic: true, Delegate: api.Delegate{

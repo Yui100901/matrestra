@@ -20,7 +20,7 @@ func (s *Service) IssueCode(ctx context.Context) (string, error) {
 		return "", ErrClosed
 	}
 	err := s.bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
-		r, err := tx.ExecContext(ctx, "UPDATE iam_setup SET token_hash=?,valid_until=? WHERE singleton=1 AND completed_at IS NULL", key[:], s.bus.Now().Add(CodeLifetime).UnixMilli())
+		r, err := tx.ExecContext(ctx, "UPDATE iam_setup SET token_hash=?,valid_until=?,code_mode=1 WHERE singleton=1 AND completed_at IS NULL", key[:], s.bus.Now().Add(CodeLifetime).UnixMilli())
 		if err != nil {
 			return err
 		}
@@ -110,23 +110,27 @@ func (s *Service) initializeSpace(ctx context.Context, tx *sql.Tx, a identity, g
 		if err := tx.QueryRowContext(ctx, "SELECT id FROM roles WHERE space_id=? AND builtin=?", a.space.ID, code).Scan(&role); err != nil {
 			return err
 		}
-		id := rand.Text()
-		start := s.bus.Now().UnixMilli()
-		if _, err := tx.ExecContext(ctx, `INSERT INTO role_bindings(id,space_id,member_id,role_id,starts_at,granted_by)
-   VALUES(?,?,?,?,?,?)`, id, a.space.ID, a.member.ID, role, start, a.principal); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO binding_scopes VALUES(?,'*','*','*','*')", id); err != nil {
-			return err
-		}
-		if err := s.adminLimits(ctx, tx, a, api.Binding{ID: id, Grant: api.Grant{MemberID: a.member.ID, StartsAt: start}}, code); err != nil {
-			return err
-		}
-		if err := s.bus.Audit(ctx, tx, a.trace(id), "binding.initial", "ok"); err != nil {
+		if err := s.initialBinding(ctx, tx, a, a.member.ID, role, code); err != nil {
 			return err
 		}
 	}
-	return nil
+	return s.syncRoot(ctx, tx, space.ID)
+}
+
+func (s *Service) initialBinding(ctx context.Context, tx *sql.Tx, a identity, member, role, code string) error {
+	id := rand.Text()
+	start := s.bus.Now().UnixMilli()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO role_bindings(id,space_id,member_id,role_id,starts_at,granted_by)
+   VALUES(?,?,?,?,?,?)`, id, a.space.ID, member, role, start, a.principal); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO binding_scopes VALUES(?,'*','*','*','*')", id); err != nil {
+		return err
+	}
+	if err := s.adminLimits(ctx, tx, a, api.Binding{ID: id, Grant: api.Grant{MemberID: member, StartsAt: start}}, code); err != nil {
+		return err
+	}
+	return s.bus.Audit(ctx, tx, a.trace(id), "binding.initial", "ok")
 }
 
 func (s *Service) CreateSpace(ctx context.Context, in api.CreateSpace) (api.Space, error) {
@@ -138,7 +142,11 @@ func (s *Service) CreateSpace(ctx context.Context, in api.CreateSpace) (api.Spac
 		out = api.Space{ID: rand.Text(), Slug: in.Slug, Name: in.Name}
 		a.space = out
 		a.member.ID = rand.Text()
-		if err := s.initializeSpace(ctx, tx, a, []string{"space_admin"}); err != nil {
+		var grants []string
+		if !a.member.InstallationRoot {
+			grants = []string{"space_admin"}
+		}
+		if err := s.initializeSpace(ctx, tx, a, grants); err != nil {
 			return err
 		}
 		return s.bus.Audit(ctx, tx, a.trace(out.ID), "space.create", "ok")

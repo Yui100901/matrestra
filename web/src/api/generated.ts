@@ -3056,6 +3056,7 @@ export interface Login {
   password: string;
 }
 export interface Member {
+  installationRoot: boolean;
   id: string;
   handle: string;
   displayName: string;
@@ -3069,6 +3070,7 @@ export interface Space {
   name: string;
 }
 export interface Account {
+  passwordChangeRecommended: boolean;
   scoped: Array<string>;
   member: Member;
   space: Space;
@@ -3604,6 +3606,7 @@ export interface Requests {
   me: undefined;
   logout: undefined;
   password: PasswordChange;
+  skipPasswordPrompt: undefined;
   sessions: undefined;
   revoke: RevokeSession;
   switchSpace: SwitchSpace;
@@ -3873,6 +3876,7 @@ export interface Responses {
   me: Account;
   logout: Done;
   password: Done;
+  skipPasswordPrompt: Done;
   sessions: Array<ActiveSession>;
   revoke: Done;
   switchSpace: Done;
@@ -4142,6 +4146,7 @@ export const endpoints = {
   me: { method: "GET", path: "/api/v1/me" }, // Account
   logout: { method: "POST", path: "/api/v1/logout" }, // Done
   password: { method: "POST", path: "/api/v1/me/password" }, // Done
+  skipPasswordPrompt: { method: "POST", path: "/api/v1/me/password/skip" }, // Done
   sessions: { method: "GET", path: "/api/v1/me/sessions" }, // Array<ActiveSession>
   revoke: { method: "POST", path: "/api/v1/me/sessions/revoke" }, // Done
   switchSpace: { method: "POST", path: "/api/v1/me/switch" }, // Done

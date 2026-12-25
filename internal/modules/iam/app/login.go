@@ -118,6 +118,24 @@ func (s *Service) ChangePassword(ctx context.Context, in api.PasswordChange) err
 		if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE member_id IN (SELECT id FROM memberships WHERE principal_id=?)", a.principal); err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, "UPDATE iam_setup SET root_prompt=0 WHERE root_principal=?", a.principal); err != nil {
+			return err
+		}
+		return s.bus.Audit(ctx, tx, a.trace(a.member.ID), action, "ok")
+	})
+}
+
+// SkipPasswordPrompt dismisses only the installation recommendation. The
+// mandatory temporary-password check in run still applies to every request.
+func (s *Service) SkipPasswordPrompt(ctx context.Context) error {
+	const action = "account.password_skip"
+	return s.run(ctx, action, "", func(ctx context.Context, tx *sql.Tx, a identity) error {
+		if !a.member.InstallationRoot {
+			return ErrDenied
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE iam_setup SET root_prompt=0 WHERE root_principal=?", a.principal); err != nil {
+			return err
+		}
 		return s.bus.Audit(ctx, tx, a.trace(a.member.ID), action, "ok")
 	})
 }
@@ -132,6 +150,6 @@ func ExpireRestored(ctx context.Context, tx *sql.Tx) error {
 	if _, err := tx.ExecContext(ctx, "UPDATE iam_authenticators SET last_step=max(last_step,?)", time.Now().Unix()/30); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, "UPDATE iam_setup SET token_hash=NULL,valid_until=0 WHERE singleton=1")
+	_, err := tx.ExecContext(ctx, "UPDATE iam_setup SET token_hash=NULL,valid_until=0,code_mode=1 WHERE singleton=1 AND completed_at IS NULL")
 	return err
 }

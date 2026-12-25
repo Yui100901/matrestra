@@ -277,6 +277,7 @@ var Endpoints = []Endpoint{
 	{"me", "GET", "/api/v1/me", Account{}, nil},
 	{"logout", "POST", "/api/v1/logout", Done{}, nil},
 	{"password", "POST", "/api/v1/me/password", Done{}, PasswordChange{}},
+	{"skipPasswordPrompt", "POST", "/api/v1/me/password/skip", Done{}, nil},
 	{"sessions", "GET", "/api/v1/me/sessions", []ActiveSession{}, nil},
 	{"revoke", "POST", "/api/v1/me/sessions/revoke", Done{}, RevokeSession{}},
 	{"switchSpace", "POST", "/api/v1/me/switch", Done{}, SwitchSpace{}},

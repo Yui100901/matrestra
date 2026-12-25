@@ -141,6 +141,7 @@ type identity struct {
 	principal, person, session string
 	expiry, epoch, revision    int64
 	mustChange                 bool
+	rootPrompt                 bool
 }
 
 type queryer interface {
@@ -154,12 +155,15 @@ func (s *Service) current(ctx context.Context, q queryer) (identity, error) {
 		return a, ErrSession
 	}
 	err := q.QueryRowContext(ctx, `SELECT m.id,m.handle,m.display_name,p.kind,m.enabled,m.revision,
-  z.id,z.slug,z.name,z.revision,p.id,coalesce(p.person_id,''),p.must_change,p.epoch,t.id,t.expires_at
+  z.id,z.slug,z.name,z.revision,p.id,coalesce(p.person_id,''),p.must_change,p.epoch,t.id,t.expires_at,
+  p.id IS i.root_principal,p.id IS i.root_principal AND i.root_prompt=1
  FROM sessions t JOIN memberships m ON m.id=t.member_id JOIN principals p ON p.id=m.principal_id
+ JOIN iam_setup i ON i.singleton=1
  JOIN spaces z ON z.id=m.space_id WHERE t.token_hash=? AND t.epoch=p.epoch AND t.expires_at>?
  AND m.enabled=1 AND p.enabled=1 AND p.kind='person'`, key[:], s.bus.Now().UnixMilli()).Scan(
 		&a.member.ID, &a.member.Handle, &a.member.DisplayName, &a.member.Kind, &a.member.Enabled, &a.member.Revision,
-		&a.space.ID, &a.space.Slug, &a.space.Name, &a.revision, &a.principal, &a.person, &a.mustChange, &a.epoch, &a.session, &a.expiry)
+		&a.space.ID, &a.space.Slug, &a.space.Name, &a.revision, &a.principal, &a.person, &a.mustChange, &a.epoch, &a.session, &a.expiry,
+		&a.member.InstallationRoot, &a.rootPrompt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return identity{}, ErrSession
 	}

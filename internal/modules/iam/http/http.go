@@ -99,6 +99,10 @@ func Mount(ctx context.Context, r chi.Router, s *app.Service) {
 		}
 		httpx.Reply(w, api.Done{OK: err == nil}, err)
 	})
+	r.Post(paths["skipPasswordPrompt"], func(w http.ResponseWriter, r *http.Request) {
+		err := s.SkipPasswordPrompt(r.Context())
+		httpx.Reply(w, api.Done{OK: err == nil}, err)
+	})
 	r.Post(paths["switchSpace"], issue(s.Switch))
 	r.Get(paths["sessions"], httpx.Get(s.Sessions))
 	r.Post(paths["revoke"], httpx.Change(s.Revoke))

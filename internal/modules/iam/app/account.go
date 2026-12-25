@@ -15,6 +15,7 @@ func (s *Service) Me(ctx context.Context) (api.Account, error) {
 		if a.mustChange {
 			return nil
 		}
+		out.PasswordChangeRecommended = a.rootPrompt
 		permissions, err := s.permissions(ctx, tx, a)
 		if err != nil {
 			return err

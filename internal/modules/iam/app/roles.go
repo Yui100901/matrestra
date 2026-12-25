@@ -11,7 +11,7 @@ import (
 )
 
 func customName(value string) bool {
-	if !name(value) {
+	if !name(value) || value == rootName {
 		return false
 	}
 	for _, reserved := range duties {
@@ -86,6 +86,9 @@ func (s *Service) create(ctx context.Context, in api.RoleCreate, source *api.Rol
 			original, err := readRole(ctx, tx, a.space.ID, source.ID)
 			if err != nil {
 				return err
+			}
+			if original.Builtin == rootBuiltin {
+				return ErrDenied
 			}
 			if original.Revision != source.Revision || original.State == "archived" {
 				return ErrConflict

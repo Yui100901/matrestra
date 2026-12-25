@@ -54,7 +54,7 @@ func router(ready func() bool) *chi.Mux {
 	return r
 }
 
-func Serve(ctx context.Context, c config.Config) error {
+func Serve(ctx context.Context, c config.Config, out io.Writer) error {
 	db, err := Open(ctx, c)
 	if err != nil {
 		return err
@@ -80,6 +80,9 @@ func Serve(ctx context.Context, c config.Config) error {
 	err = accounts.ConfigureAuthenticator(key)
 	clear(key)
 	if err != nil {
+		return err
+	}
+	if err := provisionRoot(ctx, accounts, c.Data, false, out); err != nil {
 		return err
 	}
 	if err := accounts.Prepare(ctx); err != nil {
