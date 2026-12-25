@@ -267,6 +267,9 @@ try {
       await text(page, '周历中的规则').waitFor()
       assert.equal(new URL(page.url()).searchParams.get('graph'), id)
       await click(page, '关闭面板')
+      await click(page, '返回计划周历')
+      await text(page, '当天共 1 项 · 重叠 0 项 · 显示全部 1 项').waitFor()
+      assert.ok(await check(page, '显示停用规则').isChecked())
       await page.goto(url + '/console/engine')
       if (tag === 'engine') {
         const event = addition()

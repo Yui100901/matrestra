@@ -6,6 +6,13 @@ export type Occurrence = {
   source: Source; plan: Schedule; at: number; conflict?: string
 }
 
+// Count occurrences, not pairs. A single maintenance window covered by
+// several schedules still contributes one row to a given day.
+export function visibleDay(items: Occurrence[], conflicts: boolean) {
+  const overlaps = items.filter(row => !!row.conflict)
+  return { total: items.length, overlap: overlaps.length, rows: conflicts ? overlaps : items }
+}
+
 export function moveDate(day: string, offset: number) {
   const d = new Date(day + 'T00:00:00Z')
   d.setUTCDate(d.getUTCDate() + offset)
