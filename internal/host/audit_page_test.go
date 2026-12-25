@@ -94,3 +94,144 @@ func TestAuditPageFiltersAndCursor(t *testing.T) {
 		t.Fatal("continued reading after revocation", err)
 	}
 }
+
+func TestAuditBusinessReferences(t *testing.T) {
+	h := rolesFixture(t)
+	m, ctx := h.account(t, "history")
+	h.bind(t, m, h.builtin(t, "audit_viewer"), domain.Whole)
+	me, err := h.s.Me(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		for _, tc := range []struct {
+			space, cause, action string
+			count                int
+		}{
+			{me.Space.ID, "group-id", "batches.accept", 15}, {me.Space.ID, "single-id", "actions.accept", 5},
+			{me.Space.ID, "group-id-2", "batches.accept", 101}, {"elsewhere", "single-id", "actions.accept", 1},
+			{"elsewhere", "session-id", "actions.accept", 1}, {me.Space.ID, "session-id", "clients.logout", 1},
+		} {
+			for i := range tc.count {
+				action := tc.action
+				if i > 0 {
+					action = "job.done"
+				}
+				_, err := tx.ExecContext(ctx, `INSERT INTO audit_records(id,space_id,actor,subject,target,cause,action,outcome,at)
+     VALUES(?,?,'internal','member','node',?,?,'ok',?)`, fmt.Sprintf("%s-%s-%03d", tc.space, tc.cause, i), tc.space, tc.cause, action, i+10)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for cause, n := range map[string]int{"group-id": 15, "single-id": 5, "group-id-2": 101, "session-id": 0, "group-": 0, "GROUP-ID": 0} {
+		q := api.AuditQuery{Field: "cause", Query: cause}
+		total := 0
+		for {
+			page, err := h.s.SearchAudit(ctx, q)
+			if err != nil || len(page.Items) != min(n-total, 100) {
+				t.Fatal(cause, total, len(page.Items), err)
+			}
+			for _, v := range page.Items {
+				if v.Cause != cause || v.At != int64(total+10) {
+					t.Fatal("unexpected trace order or leak", total, v)
+				}
+				total++
+			}
+			if page.Next == "" {
+				break
+			}
+			if total >= n {
+				t.Fatal("unexpected extra page")
+			}
+			q.Before = page.Next
+		}
+		if total != n {
+			t.Fatal(total, n)
+		}
+		if page, err := h.s.SearchAudit(ctx, api.AuditQuery{Query: cause}); err != nil || len(page.Items) != min(n, 100) {
+			t.Fatal(cause, len(page.Items), err)
+		}
+	}
+	if _, err := h.s.SearchAudit(ctx, api.AuditQuery{Field: "cause", Query: " "}); !errors.Is(err, app.ErrInvalid) {
+		t.Fatal(err)
+	}
+}
+
+func TestAuditDirectoryAndCategories(t *testing.T) {
+	h := rolesFixture(t)
+	auditor, ctx := h.account(t, "history")
+	h.bind(t, auditor, h.builtin(t, "audit_viewer"), domain.Whole)
+	one, _ := h.account(t, "worker1")
+	two, _ := h.account(t, "worker2")
+	me, err := h.s.Me(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "UPDATE memberships SET display_name='值班员' WHERE id IN (?,?)", one.ID, two.ID); err != nil {
+			return err
+		}
+		for i := range 107 {
+			subject, op := "equipment", "identity.exchange"
+			switch i {
+			case 0:
+				subject, op = one.ID, "batches.accept"
+			case 1:
+				subject, op = two.ID, "batches.finished.success"
+			case 2:
+				op = "identity.device.renew"
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO audit_records(id,space_id,actor,subject,target,cause,action,outcome,at)
+    VALUES(?,?,'internal',?,'target','case1',?,'ok',?)`, fmt.Sprintf("log%d", i), me.Space.ID, subject, op, 10+i); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := api.AuditQuery{Category: "people", Start: 10, End: 200}
+	people, err := h.s.SearchAudit(ctx, q)
+	if err != nil || len(people.Items) != 2 || people.Items[0].SubjectName != "" {
+		t.Fatal(people, err)
+	}
+	q.Query = "值班员"
+	if v, err := h.s.SearchAudit(ctx, q); err != nil || len(v.Items) != 0 {
+		t.Fatal(v, err)
+	}
+	binding := h.bind(t, auditor, h.create(t, "成员目录", "iam.members"), domain.Whole)
+	for _, word := range []string{"值班员", "群组", "群控", "batches."} {
+		q.Query = word
+		v, err := h.s.SearchAudit(ctx, q)
+		if err != nil || len(v.Items) != 2 || v.Items[0].Subject != two.ID || v.Items[1].Subject != one.ID || v.Items[1].SubjectName != "值班员" {
+			t.Fatal(word, v, err)
+		}
+	}
+	if err := h.s.Withdraw(h.admin, withdraw(binding)); err != nil {
+		t.Fatal(err)
+	}
+	q.Query = "值班员"
+	if v, err := h.s.SearchAudit(ctx, q); err != nil || len(v.Items) != 0 {
+		t.Fatal(v, err)
+	}
+	q = api.AuditQuery{Category: "devices"}
+	page, err := h.s.SearchAudit(ctx, q)
+	if err != nil || len(page.Items) != 100 || page.Next == "" {
+		t.Fatal(page.Next, err)
+	}
+	q.Before = page.Next
+	page, err = h.s.SearchAudit(ctx, q)
+	if err != nil || len(page.Items) != 5 || page.Next != "" || page.Items[4].Action != "identity.device.renew" {
+		t.Fatal(page, err)
+	}
+	if _, err := h.s.SearchAudit(ctx, api.AuditQuery{Category: "other"}); !errors.Is(err, app.ErrInvalid) {
+		t.Fatal(err)
+	}
+}

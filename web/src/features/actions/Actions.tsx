@@ -6,8 +6,9 @@ import { Failure, type Client } from '../../api/client'
 import { useAction } from '../../patterns/useAction'
 import { useRead } from '../../patterns/useRead'
 import { useQuery } from '../../patterns/useQuery'
+import { useListPosition } from '../../patterns/visits'
 import { useDraft } from '../../patterns/useDraft'
-import { NodeLink, useNavigation } from '../../patterns/Navigation'
+import { NodeLink, PageLink, useNavigation } from '../../patterns/Navigation'
 import { Details, Review } from '../../patterns/Review'
 import Sensitive from '../../patterns/Sensitive'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
@@ -133,10 +134,11 @@ type Viewer = Target & { readValues: boolean }
 function RecordRow({ client, item, rights, readValues, value: v, reload }: Viewer & { value: DeviceAction; reload: () => void }) {
   const pending = v.state === 'unknown' && !v.finding
   const fields = item.node.version === v.preview.intent.capability ? item.actions.find(a => a.key === v.preview.intent.action)?.inputs : undefined
-  return <article aria-label={v.id} id={'operation-' + v.id} tabIndex={-1} className={s.stack}>
+  return <article aria-label={v.id} id={'operation-' + v.id} data-list-row={v.id} tabIndex={-1} className={s.stack}>
     <div className={s.actions}><strong>{actionName(v.preview.intent.action)}</strong><span className={s.code}>操作号 {v.id}</span></div>
     <div className={s.wrap}>目标 · {v.preview.nodeName} · {describeInputs(v.preview.intent.inputsJson, fields)}</div>
     <Timeline item={v} />
+    <div><PageLink to="audit" params={{ cause: v.id }} label="查看相关审计" /></div>
     {pending && readValues && v.preview.confirm && <ReadingEvidence client={client} item={v} />}
     {pending && (rights.includes('actions.reconcile') ? <Reconcile client={client} item={v} saved={reload} /> :
       <Alert type="info" title="当前账号不能登记结论，请将原操作号交给有设备动作核对权限的成员。" />)}
@@ -145,6 +147,7 @@ function RecordRow({ client, item, rights, readValues, value: v, reload }: Viewe
 
 function Original(props: Viewer & { operation: string }) {
   const { data, error, reload } = useQuery(props.client, 'actionGet', { id: props.operation })
+  useListPosition(useNavigation().memory, !!data || !!error, { keyword: props.operation })
   return <Panel title="原操作核对" extra={<Button onClick={reload}>查询进度</Button>}>
     {error || data && (data.preview.intent.nodeId !== props.item.node.id || data.source !== 'manual' || data.id !== props.operation)
       ? <Alert type="warning" title="原操作不可用、与当前节点不符或已无权查看" />
@@ -154,10 +157,12 @@ function Original(props: Viewer & { operation: string }) {
 
 function ConsoleView(props: Viewer) {
   const { client, item, rights } = props
-  const [before, jump] = useState(0)
+  const { memory } = useNavigation()
+  const [before, jump] = useState(memory.filters?.kind === item.node.id ? memory.filters.offset ?? 0 : 0)
   const [selected, select] = useState('')
   const [accepted, show] = useState('')
   const history = useQuery(client, 'actionList', { nodeId: item.node.id, before })
+  useListPosition(memory, !!history.data || !!history.error, { keyword: '', kind: item.node.id, offset: before })
   const latest = useQuery(client, 'actionList', { nodeId: item.node.id, before: 0 }, before > 0)
   const pending = (before ? latest : history).data?.items.find(v => v.state === 'unknown' && !v.finding)
   function refresh() { jump(0); count(0); history.reload() }

@@ -41,7 +41,7 @@ func Inventory(ctx context.Context, tx *sql.Tx, space string) ([]api.Node, error
 func Targets(ctx context.Context, tx *sql.Tx, space string) ([]module.Target, error) {
 	list := []module.Target{}
 	err := each(ctx, tx, space, func(v api.Node) {
-		list = append(list, module.Target{Space: space, Object: object(v)})
+		list = append(list, module.Target{Space: space, Object: object(v), DisplayName: v.Name})
 	})
 	return list, err
 }

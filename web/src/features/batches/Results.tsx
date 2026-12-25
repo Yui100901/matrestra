@@ -1,3 +1,4 @@
+import { PageLink } from '../../patterns/Navigation'
 import type { ActionNode, Batch, BatchCounts, BatchItem, BatchSummary } from '../../api/generated'
 import { actionName, describeInputs } from '../../patterns/deviceFields'
 import { Details } from '../../patterns/Review'
@@ -80,7 +81,9 @@ export default function Results({ item, nodes }: { item: Batch; nodes?: ActionNo
       <div className={s.code}>原始输入 {i.inputsJson}</div>
       <div className={s.code}>快照 {v.snapshotId}</div>
       {v.retryOf && <div className={s.code}>原群控 {v.retryOf}</div>}
-      {preview ? <div>预检有效至 {time(item.expiresAt)}</div> : <div className={s.code}>群控号 {v.id}</div>}
+      {preview ? <div>预检有效至 {time(item.expiresAt)}</div> : <div><div className={s.code}>群控号 {v.id}</div>
+        <div><PageLink to="audit" params={{ cause: v.id }} label="查看相关审计" /></div>
+      </div>}
     </div>
     {v.counts.unknown > 0 && <div>结果不明的目标仅对账。请到设备动作页按操作号核对现场结果。</div>}
     <div className={css.targets}>{item.items.map(row =>

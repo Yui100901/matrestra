@@ -20,11 +20,15 @@ type ObjectProvider struct {
 	Read, Deploy, Operate string
 	Reviews               *Reviews
 	List                  func(ctx context.Context, tx *sql.Tx, space string) ([]Target, error)
-	Apply                 func(ctx context.Context, tx *sql.Tx, space, id, permission, operation string) error
+	// AuditOperations returns operation and target IDs, never instructions or
+	// values. The caller must intersect them with the viewer's read scope.
+	AuditOperations func(context.Context, *sql.Tx, string, string) (map[string]string, error)
+	Apply           func(ctx context.Context, tx *sql.Tx, space, id, permission, operation string) error
 }
 
 type Target struct {
 	api.Object
+	DisplayName    string
 	Space          string
 	TriggerAllowed bool
 	Licensed       bool

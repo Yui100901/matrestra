@@ -3057,6 +3057,9 @@ export interface CreateSpace {
   name: string;
 }
 export interface AuditEntry {
+  subjectName?: string;
+  targetName?: string;
+  cause?: string;
   subject: string;
   target: string;
   action: string;
@@ -3068,6 +3071,7 @@ export interface AuditPage {
   next: string;
 }
 export interface AuditQuery {
+  category?: string;
   before: string;
   field: string;
   query: string;

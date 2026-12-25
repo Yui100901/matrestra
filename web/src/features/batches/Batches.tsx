@@ -6,6 +6,7 @@ import { type Client, reason } from '../../api/client'
 import { useAction } from '../../patterns/useAction'
 import { useQuery } from '../../patterns/useQuery'
 import { actionName } from '../../patterns/deviceFields'
+import { useListPosition } from '../../patterns/visits'
 import { useNavigation } from '../../patterns/Navigation'
 import { Review } from '../../patterns/Review'
 import { LoadState, PageHeader, Panel } from '../../ui'
@@ -107,14 +108,15 @@ function LiveRun({ client, owner, id, saved, update }: RunProps & { update: Upda
 }
 
 export default function Batches({ client, account }: Context) {
-  const { params } = useNavigation()
-  const [before, jump] = useState(0)
-  const [id, select] = useState(params.get('batch') ?? '')
+  const { params, memory } = useNavigation()
+  const [before, jump] = useState(memory.filters?.offset ?? 0)
+  const [id, select] = useState(memory.filters?.keyword ?? params.get('batch') ?? '')
   const canRun = has(account, 'batches.run')
   const canPlan = canRun && has(account, 'nodes.groups') && has(account, 'actions.run')
   const [editing, edit] = useState(canPlan && !id && params.get('view') !== 'history')
   const history = useQuery(client, 'batchList', { groupId: '', before }, !editing)
   const current = id || history.data?.items[0]?.id
+  useListPosition(memory, !!history.data || !!history.error, editing ? undefined : { keyword: current ?? '', offset: before })
   function accepted(v: Batch) {
     edit(false); jump(0); select(v.summary.id); history.reload()
   }

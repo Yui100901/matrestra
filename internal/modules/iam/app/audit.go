@@ -22,6 +22,10 @@ func (s *Service) SearchAudit(ctx context.Context, in api.AuditQuery) (api.Audit
 			return ErrInvalid
 		}
 		switch in.Field {
+		case "cause":
+			if strings.TrimSpace(in.Query) == "" {
+				return ErrInvalid
+			}
 		case "", "action", "subject", "target":
 		default:
 			return ErrInvalid
@@ -31,15 +35,18 @@ func (s *Service) SearchAudit(ctx context.Context, in api.AuditQuery) (api.Audit
 		default:
 			return ErrInvalid
 		}
-		list, next, err := s.bus.AuditPage(ctx, tx, a.space.ID, work.AuditFilter{
-			Before: in.Before, Field: in.Field, Query: strings.TrimSpace(in.Query),
-			Outcome: in.Outcome, Start: in.Start, End: in.End,
-		})
+		filter := work.AuditFilter{Before: in.Before, Field: in.Field, Query: strings.TrimSpace(in.Query), Category: in.Category,
+			Outcome: in.Outcome, Start: in.Start, End: in.End}
+		directory, err := s.auditContext(ctx, tx, a, &filter)
+		if err != nil {
+			return err
+		}
+		list, next, err := s.bus.AuditPage(ctx, tx, a.space.ID, filter)
 		if err != nil {
 			return err
 		}
 		for _, r := range list {
-			out.Items = append(out.Items, api.AuditEntry{Subject: r.Subject, Target: r.Target, Action: r.Action, Outcome: r.Outcome, At: r.At})
+			out.Items = append(out.Items, api.AuditEntry{SubjectName: directory[r.Subject], TargetName: directory[r.Target], Cause: r.Cause, Subject: r.Subject, Target: r.Target, Action: r.Action, Outcome: r.Outcome, At: r.At})
 		}
 		out.Next = next
 		return nil
