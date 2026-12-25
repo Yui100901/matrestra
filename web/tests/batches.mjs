@@ -136,6 +136,8 @@ try {
     const next = (await pull(b)).command
     assert.equal(next.operationId, b.operationId)
     await finish(next, 'succeeded')
+    const continued = await request('iam/audit/search', { field: 'action', query: '群控继续' })
+    assert.ok(continued.items.some(v => v.action === 'batches.continue' && v.cause === first.id))
     await lamps.get(b.nodeId).report('brightness', 55)
     const result = await eventually(read, v => v.summary.state === 'finished', 'settlement')
     assert.deepEqual(result.summary.counts, { total: 3, waiting: 0, inFlight: 0, succeeded: 1, failed: 1, skipped: 1, unknown: 0, retryable: 1 })
