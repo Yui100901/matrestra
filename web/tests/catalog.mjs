@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
+import { api, apply, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, settledDialog, text, verify } from './live.mjs'
 
 import { checkChoices } from '../src/features/inventory/choices.ts'
 
@@ -260,6 +260,56 @@ try {
     await text(page, '接线说明 · 第 2 版 · 已归档').waitFor()
     await closeDocs()
     console.log('Pinned attachment, new revision, historic download and archive at 320 px passed')
+    await button(page, '清除筛选').click()
+    await text(page, '匹配 4 项').waitFor()
+    const selectTwo = async () => {
+      for (const name of ['东厅灯', '机架甲']) await check(page, '选择' + name).check()
+      await button(page, '批量设置资料（2）').click()
+      await settledDialog(page)
+    }
+    await selectTwo()
+    await choose(page, '字段值', '一楼')
+    await button(page, '再添加一个字段或标签').click()
+    assert.ok(await button(page, '预览资料变更').isDisabled())
+    await choose(page, '管理字段 2', '重点巡检')
+    await check(page, '移除标签 2').check()
+    await noOverflow(page)
+    await button(page, '预览资料变更').click()
+    await text(page, '楼层 · 变更 2 项，保持原值 0 项').waitFor()
+    await text(page, '重点巡检 · 变更 1 项，保持原值 1 项').waitFor()
+    await text(page, '重点巡检 · 已添加 → 未设置').waitFor()
+    await text(page, '重点巡检 · 未设置（保持原值）').waitFor()
+    await noOverflow(page)
+    const verified = await verify(page, actor.password)
+    await verified.getByRole('button', { name: /取\s*消/ }).click()
+    await button(page, '预览资料变更').waitFor()
+    const unchanged = (await post('catalog/search', {})).profiles.find(v => v.id === lamp.id)
+    assert.equal(unchanged.values.length, 2)
+    assert.equal(unchanged.values[0].value, '二楼')
+    assert.ok(await check(page, '移除标签 2').isChecked())
+    const commands = []
+    const record = req => {
+      const path = new URL(req.url()).pathname
+      if (/\/catalog\/(preview|review|apply)$/.test(path)) {
+        const data = req.postDataJSON()
+        commands.push([path.split('/').at(-1), data.change ?? data])
+      }
+    }
+    page.on('request', record)
+    await button(page, '预览资料变更').click()
+    await apply(page, actor.password)
+    await text(page, '资料已保存 · 变更 2 项').waitFor()
+    page.off('request', record)
+    assert.deepEqual(commands.map(v => v[0]), ['preview', 'review', 'apply'])
+    const original = commands[0][1]
+    assert.equal(original.targets.length, 2)
+    assert.deepEqual(original.patch.map(v => v.value), ['一楼', ''])
+    assert.deepEqual(commands[1][1], original)
+    assert.deepEqual(commands[2][1], original)
+    for (const name of ['东厅灯', '机架甲']) await text(row(page, name), '楼层 · 一楼').waitFor()
+    assert.equal(await text(row(page, '东厅灯'), '重点巡检').count(), 0)
+    await text(row(page, '东厅灯二'), '重点巡检').waitFor()
+    await text(row(page, '入口服务'), '楼层 · 二楼').waitFor()
     assert.deepEqual(errors, [])
     console.log('Shared metadata across a device, host and service, batch review, export scope and 320 px layout passed')
   }, run => run('setup-code'), 'complete')
