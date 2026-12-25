@@ -74,7 +74,14 @@ try {
     await noOverflow(page)
     const errorsCSV = await csv(() => button(page, '下载错误清单').click())
     assert.ok(errorsCSV.includes('节点名称') && !errorsCSV.includes('=1+1'))
-    const filter = value => choose(page, '筛选差异', value)
+    async function filter(value) {
+      // A second keyboard open during the previous popup's exit transition
+      // can target a disappearing option when the rows change height.
+      const input = page.getByRole('combobox', { name: '筛选差异' })
+      await input.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+      await choose(page, '筛选差异', value)
+      await page.locator('.ant-select-dropdown:visible').waitFor({ state: 'hidden' })
+    }
     const all = n => check(page, '全选当前筛选可写行（' + n + '）')
     await filter('新增')
     await all(2).check()
