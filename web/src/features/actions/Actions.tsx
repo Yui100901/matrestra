@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Alert, Button, InputNumber, Select } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
 import type { ActionNode, ActionPreview, ActionSpec, DeviceAction } from '../../api/generated'
-import type { Client } from '../../api/client'
+import { Failure, type Client } from '../../api/client'
 import { useAction } from '../../patterns/useAction'
 import { useRead } from '../../patterns/useRead'
 import { useQuery } from '../../patterns/useQuery'
@@ -32,7 +32,8 @@ function Summary({ plan: p, spec }: { plan: ActionPreview; spec: ActionSpec }) {
 }
 
 type Target = { client: Client; item: ActionNode; rights: string[] }
-function Form({ client, item, spec, saved }: Target & { spec: ActionSpec; saved: (v: DeviceAction) => void }) {
+type Gate = { blocked: boolean; refresh: () => void }
+function Form({ client, item, spec, saved, blocked, refresh }: Target & Gate & { spec: ActionSpec; saved: (v: DeviceAction) => void }) {
   const [values, change] = useState<Values>({})
   const [route, target] = useState('')
   const [seconds, timeout] = useState(30)
@@ -41,19 +42,26 @@ function Form({ client, item, spec, saved }: Target & { spec: ActionSpec; saved:
   const { node } = item
   const inputsJson = encode(spec.inputs, values)
   const routes = item.routes.filter(v => v.actions.includes(spec.key))
-  const disabled = !item.online ? '设备当前离线，请先刷新连接状态。' :
+  const disabled = blocked ? '请先核对原操作，再预检新动作。' : !item.online ? '设备当前离线，请先刷新连接状态。' :
     seconds < 1 || seconds > 3600 ? '超时应在 1 至 3600 秒之间' : inputError(spec.inputs, values)
   useDraft(!!plan || !!route || seconds !== 30 || Object.keys(values).length > 0)
+  function rejected(err: unknown): never {
+    if (err instanceof Failure && err.code === 'action_pending_check') {
+      review(undefined)
+      refresh()
+    }
+    throw err
+  }
   function preview() {
     if (!inputsJson) return
     void run(async () => review(await client.call('actionPreview', {
       nodeId: node.id, nodeRevision: node.revision, capability: node.version,
       action: spec.key, inputsJson, endpointId: route, timeoutSeconds: seconds,
-    })))
+    }).catch(rejected)))
   }
   function close() { review(undefined); clear() }
   async function submit(v: ActionPreview, token: string) {
-    const out = await client.call('actionApply', { previewId: v.id, token })
+    const out = await client.call('actionApply', { previewId: v.id, token }).catch(rejected)
     change({}); target(''); timeout(30)
     saved(out)
   }
@@ -74,7 +82,7 @@ function Form({ client, item, spec, saved }: Target & { spec: ActionSpec; saved:
     {error && !plan && <Alert type="error" title={error} />}
     {plan && (plan.risk === 'high' ?
       <Sensitive client={client} title="高风险动作确认" danger="请核对目标与输入。设备可能立即执行，收到送达确认后仍需核对结果。"
-        verify={proof => client.call('actionReview', { previewId: plan.id, proof })}
+        verify={proof => client.call('actionReview', { previewId: plan.id, proof }).catch(rejected)}
         submit={token => submit(plan, token)} close={close}><Summary plan={plan} spec={spec} /></Sensitive> :
       <Review open title="确认设备动作" action="确认下发" disabled={busy} error={error}
         close={close} confirm={() => void run(async () => { await submit(plan, ''); close() })}>
@@ -100,11 +108,50 @@ function Reconcile({ client, item, saved }: { client: Client; item: DeviceAction
   </div>
 }
 
-function ConsoleView({ client, item, rights }: Target) {
+function ReadingEvidence({ client, item }: { client: Client; item: DeviceAction }) {
+  const { intent, confirm, generation } = item.preview
+  const { data, error, reload } = useQuery(client, 'telemetryRead', { id: intent.nodeId })
+  const [now, tick] = useState(Date.now)
+  useEffect(() => {
+    const timer = window.setInterval(() => tick(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  const value = data?.properties.find(p => p.field.key === confirm)
+  const sample = value?.actual
+  const warning = !sample ? '暂无可核对的读数' :
+    sample.generation !== generation || sample.capability !== intent.capability ? '代次或能力版本不同' :
+    sample.stale || sample.freshUntil <= now ? '已过期' : sample.sampledAt < item.sentAt ? '采样早于发送' : ''
+  return <div className={s.wrap}>
+    {error ? <ErrorLine error={error} retry={reload} /> : !data ? '正在读取设备状态…' :
+      sample ? <>最新读数 · {fieldName(confirm)} · {sample.valueJson}{value?.field.unit} · {warning || '可信回报'}
+        <div>采样于 {time(sample.sampledAt)} · 收到于 {time(sample.receivedAt)} · 代次 {sample.generation}</div></> : warning}
+    <div>即使读数与目标一致，也需结合现场证据判断。</div>
+  </div>
+}
+
+type Viewer = Target & { readValues: boolean }
+function RecordRow({ client, item, rights, readValues, value: v, reload }: Viewer & { value: DeviceAction; reload: () => void }) {
+  const pending = v.state === 'unknown' && !v.finding
+  const fields = item.node.version === v.preview.intent.capability ? item.actions.find(a => a.key === v.preview.intent.action)?.inputs : undefined
+  return <article aria-label={v.id} id={'operation-' + v.id} tabIndex={-1} className={s.stack}>
+    <div className={s.actions}><strong>{actionName(v.preview.intent.action)}</strong><span className={s.code}>操作号 {v.id}</span></div>
+    <div className={s.wrap}>目标 · {v.preview.nodeName} · {describeInputs(v.preview.intent.inputsJson, fields)}</div>
+    <Timeline item={v} />
+    {pending && readValues && v.preview.confirm && <ReadingEvidence client={client} item={v} />}
+    {pending && (rights.includes('actions.reconcile') ? <Reconcile client={client} item={v} saved={reload} /> :
+      <Alert type="info" title="当前账号不能登记结论，请将原操作号交给有设备动作核对权限的成员。" />)}
+  </article>
+}
+
+function ConsoleView(props: Viewer) {
+  const { client, item, rights } = props
   const [before, jump] = useState(0)
   const [selected, select] = useState('')
   const [accepted, show] = useState('')
   const history = useQuery(client, 'actionList', { nodeId: item.node.id, before })
+  const latest = useQuery(client, 'actionList', { nodeId: item.node.id, before: 0 }, before > 0)
+  const pending = (before ? latest : history).data?.items.find(v => v.state === 'unknown' && !v.finding)
+  function refresh() { jump(0); count(0); history.reload() }
   const actions = item.actions.filter(v => v.risk !== 'high' || rights.includes('actions.high'))
   const spec = actions.find(v => v.key === selected) ?? actions[0]
   const outstanding = !before && !history.data?.items.some(v => v.state === 'unknown' && !v.finding) && history.data?.items.some(v =>
@@ -120,13 +167,21 @@ function ConsoleView({ client, item, rights }: Target) {
     jump(0); show(v.id); count(0); history.reload()
   }
   return <>
+    {pending && <Alert showIcon type="warning" title="此设备有待核对的原操作"
+      description={<div className={s.code}>{pending.id}</div>}
+      action={<Button onClick={() => {
+        if (before) { refresh(); return }
+        const record = document.getElementById('operation-' + pending.id)
+        record?.focus()
+        record?.scrollIntoView({ block: 'start' })
+      }}>{before ? '返回最新记录' : '查看核对证据'}</Button>} />}
     {rights.includes('actions.run') && spec && <Panel title="单设备下发" extra={<Status tone={item.online ? 'success' : 'warning'}>
       {item.online ? '在线' : '离线'} · 代次 {item.generation}</Status>}>
       <div className={s.stack}>
         <label className={s.field}>动作能力<Select aria-label="动作能力" value={spec.key} onChange={select}
           options={actions.map(v => ({ value: v.key, label: actionName(v.key) + (v.risk === 'high' ? ' · 高风险' : ' · 普通') +
             (v.access === 'licensed' ? ' · 需许可' : '') }))} /></label>
-        <Form key={spec.key} client={client} item={item} rights={rights} spec={spec} saved={saved} />
+        <Form key={spec.key} client={client} item={item} rights={rights} spec={spec} saved={saved} blocked={!!pending} refresh={refresh} />
       </div>
     </Panel>}
     {accepted && <Alert showIcon type="info" title="已受理，请跟踪执行结果" description={<span className={s.code}>{accepted}</span>} />}
@@ -134,14 +189,7 @@ function ConsoleView({ client, item, rights }: Target) {
       {history.error ? <ErrorLine error={history.error} retry={history.reload} /> :
         !history.data ? <LoadState state="loading" /> : <div className={s.stack}>
           {!history.data.items.length && <LoadState state="empty" />}
-          {history.data.items.map(v => <article aria-label={v.id} key={v.id} className={s.stack}>
-            <div className={s.actions}><strong>{actionName(v.preview.intent.action)}</strong><span className={s.code}>操作号 {v.id}</span></div>
-            <div className={s.wrap}>{describeInputs(v.preview.intent.inputsJson,
-              item.node.version === v.preview.intent.capability ? item.actions.find(a => a.key === v.preview.intent.action)?.inputs : undefined)}</div>
-            <Timeline item={v} />
-            {v.state === 'unknown' && !v.finding && rights.includes('actions.reconcile') &&
-              <Reconcile client={client} item={v} saved={history.reload} />}
-          </article>)}
+          {history.data.items.map(v => <RecordRow key={v.id} {...props} value={v} reload={history.reload} />)}
           <Pager before={before} next={history.data.next} jump={jump} />
         </div>}
     </Panel>
@@ -155,6 +203,7 @@ export default function Actions({ client }: Context) {
   const error = list.error || caps.error
   const item = list.data?.find(v => v.node.id === id)
   const canObserve = item && caps.data?.objects.some(v => v.id === id && (v.module === 'telemetry' || v.module === 'notices'))
+  const readValues = !!caps.data?.objects.some(v => v.id === id && v.module === 'telemetry' && v.actions.includes('telemetry.read'))
   const rights = caps.data?.objects.find(v => v.module === 'actions' && v.id === item?.node.id)?.actions
   const reload = () => void Promise.all([caps.reload(), list.reload()])
   return <div className={s.stack}>
@@ -172,7 +221,7 @@ export default function Actions({ client }: Context) {
             {canObserve && <div className={s.actions}><NodeLink to="telemetry" node={id} label="查看此设备的状态" /></div>}
           </div>
         </Panel>
-        {item && rights && <ConsoleView key={item.node.id + ':' + item.node.revision} client={client} item={item} rights={rights} />}
+        {item && rights && <ConsoleView readValues={readValues} key={item.node.id + ':' + item.node.revision} client={client} item={item} rights={rights} />}
       </>}
   </div>
 }
