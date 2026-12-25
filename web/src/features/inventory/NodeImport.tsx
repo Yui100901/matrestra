@@ -63,6 +63,13 @@ export default function NodeImport({ account, client, types, matches, refresh, c
   const errors = rows.filter(r => r.problem)
   const filtered = rows.filter(v => !filter || v.action === filter)
   const picked = valid.filter(v => selected.includes(v.line))
+  const eligible = filtered.filter(writable)
+  const hidden = picked.filter(v => filter && v.action !== filter)
+  const matched = picked.length - hidden.length
+  function selectMatches(checked: boolean) {
+    const keep = hidden.map(v => v.line)
+    select(checked ? [...keep, ...eligible.map(v => v.line)] : keep)
+  }
   const counts = Object.keys(actions).map(k => actions[k] + ' ' + rows.filter(r => r.action === k).length).join(' · ')
   function reset() {
     clear()
@@ -145,12 +152,29 @@ export default function NodeImport({ account, client, types, matches, refresh, c
           {!!errors.length && <Button onClick={() => download('导入错误', [['原行号', '列名', '修正提示'],
             ...errors.map(r => [r.line, r.column, r.problem])])}>下载错误清单</Button>}
         </div>
-        {!!valid.length && <div className={s.actions}>
-          <Checkbox checked={selected.length === valid.length} indeterminate={!!selected.length && selected.length < valid.length}
-            onChange={e => select(e.target.checked ? valid.map(v => v.line) : [])}>选择全部可写入行（跨页）</Checkbox>
-          <Button type="primary" disabled={!picked.length} onClick={() => review({ table: plan.table, lines: picked.map(v => v.line) })}>
-            核对选中行（{picked.length}）</Button>
-        </div>}
+        {!!valid.length && <>
+          <div className={s.actions}>
+            <Checkbox disabled={!eligible.length} checked={matched > 0 && matched === eligible.length}
+              indeterminate={matched > 0 && matched < eligible.length} onChange={e => selectMatches(e.target.checked)}>
+              全选当前筛选可写行（{eligible.length}）</Checkbox>
+            {eligible.length > 15 && <span className={s.muted}>包含当前筛选下的所有分页</span>}
+            {eligible.length > 0 && eligible.length < valid.length && <Button disabled={picked.length === valid.length}
+              onClick={() => select(valid.map(v => v.line))}>选择整份清单的可写行（{valid.length}）</Button>}
+          </div>
+          {!!hidden.length && <div className={s.note}>
+            <div className={s.actions}>
+              <strong role="status">已选 {picked.length} 行，当前筛选隐藏 {hidden.length} 行</strong>
+              <Button onClick={() => select(picked.filter(v => v.action === filter).map(v => v.line))}>移除隐藏选择</Button>
+            </div>
+            <details><summary>查看隐藏的已选行</summary>
+              {hidden.map(row => <div className={s.row} key={row.line}><Line row={row} types={types} /></div>)}
+            </details>
+          </div>}
+          <div className={s.actions}>
+            <Button type="primary" disabled={!picked.length} onClick={() => review({ table: plan.table, lines: picked.map(v => v.line) })}>
+              核对选中行（{picked.length}）</Button>
+          </div>
+        </>}
         {filtered.slice((page - 1) * 15, page * 15).map(r => <div className={s.row} key={r.line}>
           {writable(r) && <Checkbox aria-label={'选择第' + r.line + '行'} checked={selected.includes(r.line)}
             onChange={e => select(e.target.checked ? [...selected, r.line] : selected.filter(n => n !== r.line))} />}
@@ -174,8 +198,9 @@ export default function NodeImport({ account, client, types, matches, refresh, c
         reset(); paste(''); upload(undefined); label(''); saved(result)
         await Promise.all([history.reload(), refresh()])
       }} close={() => review(undefined)}>
-      <strong>{selection.table.source} · 将写入 {picked.length} 行</strong>
-      {picked.map(row => <div className={s.row} key={row.line}><Line row={row} types={types} /></div>)}
+      <strong>{selection.table.source} · 将写入 {selection.lines.length} 行</strong>
+      {!!hidden.length && <Alert type="warning" title={'包含当前筛选隐藏的 ' + hidden.length + ' 行，请逐行核对。'} />}
+      {rows.filter(row => selection.lines.includes(row.line)).map(row => <div className={s.row} key={row.line}><Line row={row} types={types} /></div>)}
     </Sensitive>}
   </div>
 }
