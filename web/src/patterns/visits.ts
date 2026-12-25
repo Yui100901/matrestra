@@ -13,7 +13,7 @@ export type Filters = {
   cursors?: { before: number; id: string }[]
   calendar?: { day: string; zone: string; inactive: boolean; conflicts: boolean; page: number }
 }
-export type ListMemory = { filters?: Filters; y?: number; row?: string }
+export type ListMemory = { filters?: Filters; lastBatch?: string; y?: number; row?: string }
 type Visit = { id: string; path: string; from?: string; memory: ListMemory }
 
 function visit(href: string, from?: string): Visit {

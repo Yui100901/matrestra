@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Alert, Button } from 'antd'
 import type { Capabilities, Device, Node } from '../../api/generated'
 import { endpoints } from '../../api/routes'
+import { connected, disconnected } from '../../patterns/deviceSession'
 import { useRead } from '../../patterns/useRead'
 import { useQuery } from '../../patterns/useQuery'
 import { NodeLink } from '../../patterns/Navigation'
@@ -16,7 +17,7 @@ type Props = Pick<Context, 'account' | 'client'> & {
   caps?: Capabilities
   device?: Device
   properties?: number
-  refresh: () => void
+  refresh?: () => void
 }
 
 function identityStep(v: Device, now: number, enroll: boolean) {
@@ -57,29 +58,31 @@ export default function Onboarding({ client, account, node, caps, device, proper
   const identity = !caps ? '正在检查授权' : !endpoints.deviceList ? '安装包未提供接入模块' :
     disabled('identity') ? '接入模块未启用' : !identify ? '无接入状态查看权限' :
       v ? identityStep(v, now, !!rights?.includes('identity.enroll')) : inventory.data || inventory.error ? '当前不可用' : '正在核对接入'
-  const online = !!v && v.state === 'active' && v.online && v.channelReady && !v.detachedAt && v.idleUntil > now
+  const online = !!v && connected(v, now)
   const connection = !v ? '无法确认连接状态' : online ? '已联网 · ' + v.channel.toUpperCase() :
     v.state !== 'active' ? '准入后再连接' : v.channel && !v.channelReady ? '通道暂停，请检查通道状态' :
-      v.detachedAt || v.reason === 'offline' ? '已断开，请重新连接' :
+      disconnected(v) ? '已断开，请重新连接' :
         v.idleUntil && v.idleUntil <= now ? '会话过期，请重新认证' : '尚未联网'
   const fields = readings.data?.properties
   const actual = fields?.flatMap(p => p.actual ?? []) ?? []
-  const fresh = actual.filter(r => r.quality === 'good' && !r.stale && r.freshUntil > now)
-  const latest = fresh.filter(r => !v?.generation || r.generation === v.generation)
+  const fresh = actual.filter(r => r.quality === 'good' && r.disposition === 'current' &&
+    r.typeId === node.typeId && r.capability === node.version && !r.stale && r.freshUntil > now)
+  const latest = fresh.filter(r => online && r.generation === v.generation)
   const reading = properties === 0 ? '未定义属性，无需上报' : !endpoints.telemetryRead ? '安装包未提供属性观测' :
     !caps ? '正在检查授权' : disabled('telemetry') ? '观测模块未启用' : !observe ? '无属性读取权限' :
       readings.error ? '暂时无法核对读数' : !fields ? '正在读取属性' : !fields.length ? '未定义属性，无需上报' :
-        latest.length ? '已有可信读数 · ' + latest.length + ' 项' : fresh.length ? '仅有旧会话的读数' :
+        !v ? '无法核对当前会话代次' : !online ? '等待有效连接和本次会话的首报' :
+        latest.length ? '已有可信读数 · ' + latest.length + ' 项' : fresh.length ? '仅有旧会话的读数，等待本次首报' :
           actual.length ? '读数已过期或质量不达标' : '尚未收到首条属性回报'
   return <section className={css.card} aria-label="接入进度">
     <div className={s.actions}>
       <strong className={s.grow}>接入进度</strong>
-      <Button onClick={() => {
+      {refresh && <Button onClick={() => {
         refresh()
         void inventory.reload()
         void modules.reload()
         readings.reload()
-      }}>更新进度</Button>
+      }}>更新进度</Button>}
     </div>
     <ol className={css.steps}>
       <Step label="节点登记" done text={'已登记 · 版本 ' + node.version} />

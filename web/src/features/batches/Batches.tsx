@@ -5,7 +5,7 @@ import type { Batch, BatchSummary } from '../../api/generated'
 import { type Client, reason } from '../../api/client'
 import { useAction } from '../../patterns/useAction'
 import { useQuery } from '../../patterns/useQuery'
-import { actionName } from '../../patterns/deviceFields'
+import { actionName, batchLabel } from '../../patterns/deviceFields'
 import { useListPosition } from '../../patterns/visits'
 import { useNavigation } from '../../patterns/Navigation'
 import { Review } from '../../patterns/Review'
@@ -31,9 +31,10 @@ function Records({ items, select, ...props }: RunProps & { items: BatchSummary[]
   for (const [id, value] of updates) rows.set(id, value)
   if (!rows.has(props.id)) rows.set(props.id, undefined)
   const options = Array.from(rows, ([value, v]) => ({ value,
-    label: v ? v.groupName + ' · ' + actionName(v.action) + ' · ' + time(v.acceptedAt) + ' · ' + phase(v) : value }))
+    label: v ? v.groupName + ' · ' + batchLabel(v) + ' · ' + time(v.acceptedAt) + ' · ' + phase(v) : value }))
   return <>
-    <Select aria-label="选择群控记录" value={props.id} options={options} onChange={select} />
+    <Select aria-label="选择群控记录" value={props.id} options={options} onChange={select} virtual={false}
+      optionRender={option => <div style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{option.label}</div>} />
     <LiveRun key={props.id} {...props} update={update} />
   </>
 }
@@ -43,6 +44,7 @@ function LiveRun({ client, owner, id, saved, update }: RunProps & { update: Upda
   const [batch, show] = useState<Batch>()
   const [problem, fail] = useState('')
   const [retry, preview] = useState<Batch>()
+  const [continuing, review] = useState<Batch>()
   const [stopping, confirm] = useState<Batch>()
   const { busy, run, error, clear } = useAction()
   const reload = () => refresh(v => v + 1)
@@ -62,7 +64,7 @@ function LiveRun({ client, owner, id, saved, update }: RunProps & { update: Upda
       } catch (err) {
         if (active && !client.signal.aborted) {
           update(id)
-          show(undefined); confirm(undefined); preview(undefined); fail(reason(err))
+          show(undefined); confirm(undefined); review(undefined); preview(undefined); fail(reason(err))
         }
       }
     }
@@ -73,12 +75,16 @@ function LiveRun({ client, owner, id, saved, update }: RunProps & { update: Upda
   if (!batch) return <LoadState state="loading" />
   const v = batch.summary
   const mine = v.owner === owner
+  const paused = mine && v.state === 'paused'
+  const next = batch.items.filter(row => row.state === 'waiting' && row.wave === v.currentWave + 1)
+  const confirmed = batch.items.filter(row => row.state === 'succeeded' && row.confirmation === 'confirmed').length
   function control(action: string, revision = v.revision) {
     void run(async () => {
       // Only the active read updates both views. A late control response
       // from a previous selection must never replace a newer snapshot.
       await client.call('batchControl', { id, revision, action })
       confirm(undefined)
+      review(undefined)
       reload()
     })
   }
@@ -87,7 +93,7 @@ function LiveRun({ client, owner, id, saved, update }: RunProps & { update: Upda
       <Button aria-label="查询群控进度" icon={<ReloadOutlined />} onClick={reload}>查询群控进度</Button>
       {mine && v.state === 'running' && v.counts.waiting > 0 &&
         <Button disabled={busy} onClick={() => control('pause')}>本批结束后暂停</Button>}
-      {mine && v.state === 'paused' && <Button disabled={busy} onClick={() => control('continue')}>继续下一批</Button>}
+      {paused && <Button disabled={busy || !next.length} onClick={() => { clear(); review(batch) }}>继续下一批</Button>}
       {mine && ['running', 'paused', 'draining'].includes(v.state) &&
         <Button danger disabled={busy} onClick={() => { clear(); confirm(batch) }}>停止未发送项</Button>}
       {mine && v.state === 'finished' && v.counts.retryable > 0 &&
@@ -95,9 +101,22 @@ function LiveRun({ client, owner, id, saved, update }: RunProps & { update: Upda
           onClick={() => void run(async () => preview(await client.call('batchRetry', { id })))}>
           重新预检失败项（{v.counts.retryable}）</Button>}
     </div>
-    {error && !stopping && <Alert type="error" title={error} />}
+    {error && !stopping && !continuing && <Alert type="error" title={error} />}
     {retry ? <CheckBatch batch={retry} client={client} close={() => preview(undefined)} saved={saved} /> :
       <Results item={batch} />}
+    {continuing && paused && <Review open title="核对下一批" action="确认继续" error={error}
+      disabled={busy || !!error || v.revision !== continuing.summary.revision || !next.length}
+      close={() => { review(undefined); clear(); reload() }}
+      confirm={() => control('continue', continuing.summary.revision)}
+      danger="确认后将按冻结清单继续下发。服务器会重新检查权限与设备状态。">
+      <strong>{v.groupName} · {batchLabel(v)}</strong>
+      <div>回报已确认 {confirmed} 台 · 失败 {v.counts.failed} 台 · 待核对 {v.counts.unknown} 台</div>
+      <div>第 {v.currentWave + 1} 批待发 {next.length} 台</div>
+      {next.map(row => <div key={row.nodeId} className={s.code}>{row.nodeName} · {row.nodeId}</div>)}
+      <div className={s.code}>快照 {v.snapshotId}</div>
+      <div className={s.code}>原始输入 {batch.intent.inputsJson}</div>
+      {(error || v.revision !== continuing.summary.revision) && <div>请取消并重新核对最新进度。</div>}
+    </Review>}
     {stopping && <Review open title="停止未发送项" action="确认停止" disabled={busy} error={error}
       danger="停止尚未发送的任务。已经发送的动作仍会执行并接收回执。"
       close={() => { confirm(undefined); clear() }} confirm={() => control('stop', stopping.summary.revision)}>

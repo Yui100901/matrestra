@@ -79,6 +79,9 @@ func (s *Service) List(ctx context.Context, in api.BatchQuery) (api.BatchPage, e
 				return err
 			}
 			if ok {
+				if err := h.readParameters(ctx, tx); err != nil {
+					return err
+				}
 				out.Items = append(out.Items, h.Summary)
 			}
 		}

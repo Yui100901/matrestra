@@ -1,4 +1,4 @@
-import type { FieldSpec } from '../api/generated'
+import type { BatchProgress, FieldSpec } from '../api/generated'
 
 // These names are for display and exact searches only. Values crossing the
 // wire, including keys we have no name for, always keep their protocol form.
@@ -42,7 +42,16 @@ export function problem(f: FieldSpec, value = '') {
   return ''
 }
 
-export function describeInputs(json: string, fieldsForAction: FieldSpec[] = []) {
+export function batchLabel(v: BatchProgress) {
+  const params = v.parameters?.map(p => {
+    const value = p.value === 'true' ? '是' : p.value === 'false' ? '否' : p.value || '见详情'
+    return (fields.get(p.key) ?? p.key) + ' ' + value + (p.mixed ? '（规格不同）' : p.unit)
+  })
+  return [actionName(v.action), ...(params ?? []), '第 ' + v.currentWave + '/' + v.waves + ' 批',
+    '成功 ' + v.counts.succeeded + '/' + v.counts.total + ' 台'].join(' · ')
+}
+
+export function describeInputs(json: string, fieldsForAction: Pick<FieldSpec, 'key' | 'unit'>[] = []) {
   const pairs = Object.entries(JSON.parse(json) as Record<string, unknown>)
   return pairs.map(([key, value]) => {
     const field = fieldsForAction.find(f => f.key === key)

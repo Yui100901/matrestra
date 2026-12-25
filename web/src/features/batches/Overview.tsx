@@ -1,7 +1,7 @@
 import { Alert, Button } from 'antd'
 import { useQuery } from '../../patterns/useQuery'
 import { PageLink } from '../../patterns/Navigation'
-import { actionName } from '../../patterns/deviceFields'
+import { batchLabel } from '../../patterns/deviceFields'
 import { Panel, LoadState } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { phase } from './Results'
@@ -15,8 +15,8 @@ export default function Overview({ client }: Context) {
       <div className={s.stack}>
         <span className={s.muted}>最近 {data.items.length} 条中，有 {pending.length} 条未结束、待核对或可重试。</span>
         {pending.slice(0, 3).map(v => <div className={s.row} key={v.id}>
-          <div className={s.grow}><strong>{v.groupName} · {actionName(v.action)}</strong>
-            <div>{phase(v)} · 成功 {v.counts.succeeded} / {v.counts.total} 台 · 待核对 {v.counts.unknown} 台</div>
+          <div className={s.grow}><strong>{v.groupName} · {batchLabel(v)}</strong>
+            <div>{phase(v)} · 待核对 {v.counts.unknown} 台</div>
           </div>
           <PageLink to="batches" params={{ batch: v.id }} label="查看进度" />
         </div>)}

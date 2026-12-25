@@ -11,6 +11,7 @@ import Sensitive from '../../patterns/Sensitive'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { options } from '../inventory/labels'
+import { afterDenial, connected, disconnected } from '../../patterns/deviceSession'
 import Onboarding from '../inventory/Onboarding'
 import s from '../../patterns/Fields.module.css'
 
@@ -33,7 +34,7 @@ const milestones: Record<string, string> = {
   issued: '指令已发出 · 待设备确认', received: '设备已接收 · 等待结果', returned: '已收到结果回执',
 }
 function health(v: Device, now: number) {
-  if (!v.channel) return '无活动会话'
+  if (!v.channel) return disconnected(v) ? '已断开 · 需要重新认证' : '无活动会话'
   if (!v.channelReady) return '通道已暂停'
   if (v.detachedAt) return '连接已断开 · 需要重新认证'
   if (v.idleUntil <= now) return '会话已过期'
@@ -90,6 +91,8 @@ export default function Devices({ client, account }: Context) {
   const [receipt, reveal] = useState<DeviceResult>()
   const [notice, announce] = useState('')
   const [now, tick] = useState(Date.now)
+  const [refreshing, wait] = useState(false)
+  const [version, renewed] = useState(0)
   const { run, busy, error, clear } = useAction()
   useDraft(!!draft || !!receipt)
   useEffect(() => {
@@ -101,8 +104,12 @@ export default function Devices({ client, account }: Context) {
     [v.node.name, v.node.id, v.id].join(' ').toLowerCase().includes(keyword.trim().toLowerCase()))
   async function refresh() {
     clear()
-    await Promise.all([list.reload(), caps.reload()])
-    tick(Date.now())
+    wait(true)
+    try {
+      await Promise.all([list.reload(), caps.reload()])
+      tick(Date.now())
+      renewed(n => n + 1)
+    } finally { wait(false) }
   }
   function preview(change: DeviceChange) {
     void run(async () => review({ change, impact: await client.call('devicePreview', change) }))
@@ -118,7 +125,7 @@ export default function Devices({ client, account }: Context) {
   const c = draft?.change
   return <div className={s.stack}>
     <PageHeader title="设备接入" description="身份、当前连接和商业席位分别判断。登记后仍需设备认证。"
-      actions={!draft && <Button disabled={busy} onClick={() => void refresh()}>刷新状态</Button>} />
+      actions={!draft && <Button loading={refreshing} disabled={busy} onClick={() => void refresh()}>刷新状态</Button>} />
     {notice && <Alert type="success" title={notice} showIcon />}
     {(error || list.error || caps.error) && <Alert showIcon type="error" title={error || list.error || caps.error} />}
     {draft && c ? <Panel title={actions[c.action] + ' · ' + draft.device.node.name}>
@@ -150,16 +157,17 @@ export default function Devices({ client, account }: Context) {
           <Status>{v.expiresAt && v.expiresAt <= now ? '登记已过期' : states[v.state]}</Status>
           {v.channel && <Status>{v.channel.toUpperCase()}</Status>}
           {v.channel && !v.channelReady ? <Status>已暂停</Status>
-            : v.online && v.idleUntil > now ? <Status tone="success">在线</Status> : <Status>离线</Status>}
+            : connected(v, now) ? <Status tone="success">在线</Status> : <Status>离线</Status>}
           {!detail && <Button onClick={() => navigate(nodeHref('/console/devices', v.node.id))}>接入详情</Button>}
           {detail === v.node.id && <div className={s.stack} style={{ flexBasis: '100%' }}>
-            <Onboarding client={client} account={account} node={v.node} device={v} caps={caps.data} refresh={() => void refresh()} />
+            {refreshing ? <LoadState state="loading" /> :
+              <Onboarding key={v.node.id + ':' + version} client={client} account={account} node={v.node} device={v} caps={caps.data} />}
             <Details values={[['设备标识', v.id || '未签发'], ['能力版本', String(v.node.version)], ['密钥版本', String(v.keyVersion)],
               ['公钥指纹前缀', v.keyHint || '—'], ['会话代次', String(v.generation)], ['通道健康', health(v, now)],
               ['最近通信', date(v.lastSeen)], ['断开时间', date(v.detachedAt)],
               ['本次会话投递', milestones[v.delivery] ?? '暂无投递记录'], ['投递状态时间', date(v.deliveryAt)],
               ['空闲截止', date(v.idleUntil)], ['登记截止', date(v.expiresAt)], ['最近变更', reasons[v.reason] ?? '—'],
-              ['最近拒绝', denials[v.lastDenial] ?? '—'], ['拒绝时间', date(v.deniedAt)]]} />
+              ['最近拒绝', denials[v.lastDenial] ?? '—'], ['拒绝时间', date(v.deniedAt)], ['拒绝后通信', afterDenial(v, now)]]} />
             <div className={s.actions}>{possible(v.state).filter(op => rights.get(v.node.id)?.includes('identity.' + (op === 'unban' ? 'ban' : op))).map(op =>
               <Button key={op} danger={['ban', 'revoke', 'offline'].includes(op)} disabled={busy || op === 'approve' && now >= v.expiresAt}
                 onClick={() => start(v, op)}>{actions[op]}</Button>)}</div>

@@ -4,8 +4,10 @@ package host
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -307,8 +309,10 @@ func TestBatchFrozenRevisionWavesAndRevocation(t *testing.T) {
 	}
 	if tasks, err := b.svc.Tasks(b.actor, api.TaskQuery{State: "pending"}); err != nil || len(tasks.Items) != 1 || tasks.Items[0].ID != r.Summary.ID || tasks.Items[0].Status != "paused" {
 		t.Fatal("pending tasks", tasks, err)
+	} else if p := tasks.Items[0].Batch; p == nil || p.Action != "dim" || p.CurrentWave != 1 || p.Waves != 2 || p.Counts != r.Summary.Counts || !slices.Equal(p.Parameters, []api.BatchParameter{{Key: "brightness", Value: "60", Unit: "%"}}) {
+		t.Fatal(p)
 	}
-	if now := b.get(t, r.Summary.ID); now.Summary != r.Summary {
+	if now := b.get(t, r.Summary.ID); !reflect.DeepEqual(now.Summary, r.Summary) {
 		t.Fatal("task list modified batch", now.Summary)
 	}
 	b.pull(t, r.Items[1], false)
@@ -326,6 +330,33 @@ func TestBatchFrozenRevisionWavesAndRevocation(t *testing.T) {
 		t.Fatal("revoked", r.Summary)
 	}
 }
+func TestBatchLegacyParameters(t *testing.T) {
+	b := batchFixture(t, 2, false, true)
+	p := b.preview(t)
+	r := b.apply(t, p)
+	want := []api.BatchParameter{{Key: "brightness", Value: "60", Unit: "%"}}
+	if !slices.Equal(p.Summary.Parameters, want) || !slices.Equal(r.Summary.Parameters, want) {
+		t.Fatal(p.Summary, r.Summary)
+	}
+	if err := b.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE batch_runs SET header=CAST(json_remove(CAST(header AS TEXT),'$.Summary.parameters') AS BLOB) WHERE id=?`, r.Summary.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := b.svc.List(b.reader, api.BatchQuery{})
+	if err != nil || len(list.Items) != 1 || !slices.Equal(list.Items[0].Parameters, want) {
+		t.Fatal(list, err)
+	}
+	page, err := b.svc.Tasks(b.reader, api.TaskQuery{})
+	if err != nil || len(page.Items) != 1 || page.Items[0].Batch == nil || !slices.Equal(page.Items[0].Batch.Parameters, want) {
+		t.Fatal(page, err)
+	}
+	if got := b.get(t, r.Summary.ID); !slices.Equal(got.Summary.Parameters, want) {
+		t.Fatal(got.Summary)
+	}
+}
+
 func TestBatchRecoveryBeforeAndAfterIssue(t *testing.T) {
 	b := batchFixture(t, 2, false, false)
 	b.request.BatchSize = 1

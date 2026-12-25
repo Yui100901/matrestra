@@ -62,24 +62,42 @@ type BatchCounts struct {
 	Retryable int64 `json:"retryable"`
 }
 
+// BatchParameter is a display hint from the frozen plans. Text values stay
+// in the authorized detail and heterogeneous units are never inferred.
+type BatchParameter struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+	Unit  string `json:"unit"`
+	Mixed bool   `json:"mixed"`
+}
+
+type BatchProgress struct {
+	Action      string           `json:"action"`
+	Parameters  []BatchParameter `json:"parameters,omitempty"`
+	CurrentWave int64            `json:"currentWave"`
+	Waves       int64            `json:"waves"`
+	Counts      BatchCounts      `json:"counts"`
+}
+
 type BatchSummary struct {
-	ID            string      `json:"id"`
-	Cursor        int64       `json:"cursor"`
-	Revision      int64       `json:"revision"`
-	GroupID       string      `json:"groupId"`
-	GroupName     string      `json:"groupName"`
-	GroupRevision int64       `json:"groupRevision"`
-	SnapshotID    string      `json:"snapshotId"`
-	Action        string      `json:"action"`
-	State         string      `json:"state"`
-	Reason        string      `json:"reason"`
-	Owner         string      `json:"owner"`
-	CurrentWave   int64       `json:"currentWave"`
-	Waves         int64       `json:"waves"`
-	RetryOf       string      `json:"retryOf"`
-	AcceptedAt    int64       `json:"acceptedAt"`
-	FinishedAt    int64       `json:"finishedAt"`
-	Counts        BatchCounts `json:"counts"`
+	Parameters    []BatchParameter `json:"parameters,omitempty"`
+	ID            string           `json:"id"`
+	Cursor        int64            `json:"cursor"`
+	Revision      int64            `json:"revision"`
+	GroupID       string           `json:"groupId"`
+	GroupName     string           `json:"groupName"`
+	GroupRevision int64            `json:"groupRevision"`
+	SnapshotID    string           `json:"snapshotId"`
+	Action        string           `json:"action"`
+	State         string           `json:"state"`
+	Reason        string           `json:"reason"`
+	Owner         string           `json:"owner"`
+	CurrentWave   int64            `json:"currentWave"`
+	Waves         int64            `json:"waves"`
+	RetryOf       string           `json:"retryOf"`
+	AcceptedAt    int64            `json:"acceptedAt"`
+	FinishedAt    int64            `json:"finishedAt"`
+	Counts        BatchCounts      `json:"counts"`
 }
 
 type BatchItem struct {

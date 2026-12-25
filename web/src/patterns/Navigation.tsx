@@ -33,7 +33,9 @@ export function NodeLink({ to, node, label }: { to: string; node: string; label?
   return page ? <PageLink to={to} params={{ node }} label={label} /> : null
 }
 
-export function PageLink({ to, params, label }: { to: string; params?: Record<string, string>; label?: string }) {
+export function PageLink({ to, params, label, onVisit }: {
+  to: string; params?: Record<string, string>; label?: string; onVisit?: () => void
+}) {
   const { links, navigate } = useNavigation()
   const page = links.find(v => v.id === to)
   if (!page) return null
@@ -41,6 +43,7 @@ export function PageLink({ to, params, label }: { to: string; params?: Record<st
   return <Button href={href} onClick={e => {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
     e.preventDefault()
+    onVisit?.()
     navigate(href)
   }}>{label ?? page.label}</Button>
 }

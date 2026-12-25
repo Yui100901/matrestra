@@ -3,6 +3,7 @@ import { Alert, Button, Select, Tag } from 'antd'
 import { endpoints } from '../../api/routes'
 import type { TaskQuery, TaskSummary } from '../../api/generated'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
+import { batchLabel } from '../../patterns/deviceFields'
 import { useRead } from '../../patterns/useRead'
 import { useQuery } from '../../patterns/useQuery'
 import { useListPosition } from '../../patterns/visits'
@@ -89,17 +90,22 @@ export default function Tasks(props: Context) {
     <Panel title={'任务记录 · ' + rows.length}>
       {loading && <LoadState state="loading" />}
       {!loading && !rows.length && enabled.length > problems.length && <LoadState state="empty" />}
+      {state === 'pending' && memory.lastBatch && !loading && !rows.length &&
+        enabled.some(v => v.source.id === 'batches' && v.data) &&
+        <PageLink to="batches" params={{ batch: memory.lastBatch }} label="查看刚才的群控" />}
       {!enabled.length && <Alert type="info" title="当前没有可读取的任务来源" />}
       {rows.map(({ source, task: v }) => <article className={s.row} key={source.id + v.id} aria-label={v.name}
         data-list-row={source.id + v.id}>
         <div className={s.grow}>
           <strong>{v.name}</strong> · {source.label}
+          {v.batch && <div>{batchLabel(v.batch)} · 待发 {v.batch.counts.waiting} 台</div>}
           <div className={s.code}>{v.id}</div>
           <div>创建人 {names.get(v.actor) || v.actor} · 更新于 {new Date(v.updatedAt).toLocaleString()}</div>
         </div>
         <span><Tag color={colors[v.state]}>{states[v.state]}</Tag>
           {source.id === 'delivery' && v.status === 'review' ? '执行中或回执未确认' : status[v.status] ?? v.status}</span>
-        <PageLink to={source.id} params={destination(source, v)} label="查看原任务" />
+        <PageLink to={source.id} params={destination(source, v)} label="查看原任务"
+          onVisit={() => { memory.lastBatch = source.id === 'batches' ? v.id : undefined }} />
       </article>)}
       {active && <div className={s.actions}>
         <Button disabled={!cursors.length || loading} onClick={() => move(cursors.slice(0, -1))}>上一页</Button>
