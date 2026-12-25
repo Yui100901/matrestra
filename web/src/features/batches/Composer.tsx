@@ -17,7 +17,7 @@ import s from '../../patterns/Fields.module.css'
 
 type Editor = { client: Client; saved: (v: Batch) => void }
 
-export function CheckBatch({ client, batch, saved, close, nodes }: Editor & { batch: Batch; close: () => void; nodes?: ActionNode[] }) {
+export function CheckBatch({ client, batch, saved, close }: Editor & { batch: Batch; close: () => void }) {
   const [partial, consent] = useState(false)
   const [checking, review] = useState(false)
   const exclude = batch.items.filter(v => v.state === 'skipped').map(v => v.nodeId)
@@ -28,11 +28,11 @@ export function CheckBatch({ client, batch, saved, close, nodes }: Editor & { ba
   if (checking) return <Sensitive client={client} title="复核群组控制" danger={message}
     verify={proof => client.call('batchReview', { choice, proof })}
     submit={async token => saved(await client.call('batchApply', { choice, token }))} close={close}>
-    <Results item={batch} nodes={nodes} />
+    <Results item={batch} />
   </Sensitive>
   return <Panel title={batch.summary.retryOf ? '失败重试预检' : '群控预检'}>
     <div className={s.stack}>
-      <Results item={batch} nodes={nodes} />
+      <Results item={batch} />
       {!batch.summary.waves ? <Alert type="warning" title="没有通过预检的设备，无法下发。" /> :
         exclude.length > 0 && <Checkbox checked={partial} onChange={e => consent(e.target.checked)}>
           我已核对并同意排除以下 {exclude.length} 台设备
@@ -160,6 +160,6 @@ export default function Composer({ client, saved }: Editor) {
           </>}
       </div>
     </Panel>
-    {plan && <CheckBatch batch={plan} nodes={devices.data} client={client} saved={saved} close={() => preview(undefined)} />}
+    {plan && <CheckBatch batch={plan} client={client} saved={saved} close={() => preview(undefined)} />}
   </div>
 }
