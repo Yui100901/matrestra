@@ -1,5 +1,6 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { Context } from '../account/Workspace'
+import type { Client } from '../../api/client'
 import type { GraphPort } from '../../api/generated'
 
 export type SettingControl = {
@@ -7,6 +8,8 @@ export type SettingControl = {
   port: GraphPort
   change: (value: GraphPort) => void
 }
+
+export type SettingPinsProps = { client: Client; pins: { entry: string; port: GraphPort }[] }
 
 export type Entry = {
   standalone?: boolean
@@ -18,6 +21,7 @@ export type Entry = {
   permission: string | string[]
   Page: ComponentType<Context>
   Overview?: ComponentType<Context>
+  SettingPins?: ComponentType<SettingPinsProps>
   SettingBinding?: ComponentType<SettingControl>
 }
 export const features: Entry[] = []
