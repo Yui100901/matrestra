@@ -5,6 +5,7 @@ package host
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -192,6 +193,50 @@ func restartSensor(t *testing.T, h *sensorLab) {
 	h.svc = telemetryService(h.runtime())
 }
 
+func TestHTTPSActionTaskVisibilityAndPaging(t *testing.T) {
+	h := sensorFixture(t, actions.Bundle)
+	s := controls(t, h.roleLab)
+	_, viewer, _ := h.operator(t, "checkreader", "actions.read")
+	err := s.Run(viewer, "actions.tasks", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		for i := range 34 {
+			space, node, source, id := a.Space, h.node.ID, "manual", rand.Text()
+			switch i {
+			case 0:
+				space = rand.Text()
+			case 1:
+				node = rand.Text()
+			case 2:
+				source = "batch"
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO action_operations(id,space_id,member_id,request_id,source,parent,accepted_at,deadline,plan) VALUES(?,?,?,?,?,'',1,2,'{}')`, id, space, a.Member, id, source); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO action_targets(operation_id,space_id,node_id,device_id,generation,state,deadline,finished_at,finding,confirm_key,confirmation) VALUES(?,?,?,'lamp',1,'unknown',2,3,'executed','','none')`, id, space, node); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := s.Tasks(viewer, api.TaskQuery{})
+	if err != nil || page.Total != 31 || !page.More || len(page.Items) != 30 {
+		t.Fatal(page, err)
+	}
+	last := page.Items[29]
+	next, err := s.Tasks(viewer, api.TaskQuery{Before: last.UpdatedAt, ID: last.ID, State: "finished"})
+	if err != nil || next.Total != 31 || next.More || len(next.Items) != 1 || next.Items[0].ID >= last.ID {
+		t.Fatal(next, err)
+	}
+	if _, err := s.Tasks(viewer, api.TaskQuery{Before: 1}); !errors.Is(err, access.ErrInvalid) {
+		t.Fatal(err)
+	}
+	if denied, err := s.Tasks(h.viewer, api.TaskQuery{}); (err != nil && !errors.Is(err, access.ErrDenied)) || denied.Total != 0 || denied.More || len(denied.Items) > 0 {
+		t.Fatal("unauthorized task", denied, err)
+	}
+}
+
 func TestHTTPSActionsRecoveryAndLateResult(t *testing.T) {
 	h := sensorFixture(t, actions.Bundle)
 	s := controls(t, h.roleLab)
@@ -237,6 +282,10 @@ func TestHTTPSActionsRecoveryAndLateResult(t *testing.T) {
 		t.Fatal("accepted stale preview", err)
 	}
 	poll(t, h, "")
+	pending, err := s.Tasks(actor, api.TaskQuery{State: "pending"})
+	if err != nil || pending.Total != 1 || len(pending.Items) != 1 || pending.Items[0].ID != o.ID || pending.Items[0].Object != h.node.ID {
+		t.Fatal(pending, err)
+	}
 	apply := api.ApplyCheck{ID: o.ID, Finding: "executed", Token: ticket.Token}
 	if _, err := s.CheckResult(actor, apply); err == nil {
 		t.Fatal("ignored new evidence")
@@ -249,6 +298,12 @@ func TestHTTPSActionsRecoveryAndLateResult(t *testing.T) {
 	v, err := s.CheckResult(actor, apply)
 	if err != nil || v.LateOutcome != "succeeded" || v.State != "unknown" || v.Finding != "executed" || v.Attempts != 1 {
 		t.Fatal(v, err)
+	}
+	if page, err := s.Tasks(actor, api.TaskQuery{State: "pending"}); err != nil || page.Total != 0 {
+		t.Fatal(page, err)
+	}
+	if page, err := s.Tasks(actor, api.TaskQuery{State: "finished"}); err != nil || page.Total != 1 || page.Items[0].Status != "executed" {
+		t.Fatal(page, err)
 	}
 	poll(t, h, "")
 	submitAction(t, s, actor, dim(h.node))

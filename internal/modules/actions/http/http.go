@@ -17,6 +17,7 @@ func Mount(r chi.Router, s *app.Service) {
 	r.Post(api.Path("actionReview"), manual(s.Review))
 	r.Post(api.Path("actionApply"), manual(s.Apply))
 	r.Post(api.Path("actionGet"), httpx.Post(s.Get))
+	r.Post(api.Path("actionTasks"), httpx.Post(s.Tasks))
 	r.Post(api.Path("actionList"), httpx.Post(s.List))
 	r.Post(api.Path("actionReviewCheck"), httpx.Post(s.ReviewCheck))
 	r.Post(api.Path("actionCheck"), httpx.Post(s.CheckResult))

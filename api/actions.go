@@ -37,6 +37,14 @@ type ActionQuery struct {
 	Before    int64  `json:"before"`
 	ReadingID string `json:"readingId,omitempty"`
 }
+
+// Total counts authorized manual cases matching the filter across all pages.
+type ActionTaskPage struct {
+	Items []TaskSummary `json:"items"`
+	More  bool          `json:"more"`
+	Total int           `json:"total"`
+}
+
 type ActionPage struct {
 	Items []DeviceAction `json:"items"`
 	Next  int64          `json:"next"`

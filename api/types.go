@@ -197,6 +197,7 @@ var Endpoints = []Endpoint{
 	{"actionReview", "POST", "/api/v1/actions/review", Ticket{}, ActionReview{}},
 	{"actionApply", "POST", "/api/v1/actions/apply", DeviceAction{}, ApplyAction{}},
 	{"actionGet", "POST", "/api/v1/actions/get", DeviceAction{}, ActionRef{}},
+	{"actionTasks", "POST", "/api/v1/actions/tasks", ActionTaskPage{}, TaskQuery{}},
 	{"actionList", "POST", "/api/v1/actions/list", ActionPage{}, ActionQuery{}},
 	{"actionReviewCheck", "POST", "/api/v1/actions/check/review", Ticket{}, ActionCheck{}},
 	{"actionCheck", "POST", "/api/v1/actions/check", DeviceAction{}, ApplyCheck{}},
