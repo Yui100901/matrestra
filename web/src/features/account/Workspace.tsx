@@ -43,10 +43,11 @@ export type Context = { generation: number; client: Client; account: Account; re
 
 export default function Workspace(props: Context) {
   const { client, account, refresh } = props
+  const passwordPrompt = account.mustChange || account.passwordChangeRecommended
   const visible = (point: string) => !point || account.permissions.includes(point) || account.scoped.includes(point)
   const links = pages.filter(p => (Array.isArray(p.permission) ? p.permission.some(visible) : visible(p.permission))
     && (p.id !== 'effective' || account.permissions.includes('iam.members'))
-    && (!account.mustChange || p.id === 'security')).map(p => ({ ...p, section: section(p.id) }))
+    && (!passwordPrompt || p.id === 'security')).map(p => ({ ...p, section: section(p.id) }))
   const workspace = useMemo<WorkspaceSelection>(() => ({}), [client, account.space.id, account.member.id])
   const [recent, remember] = useState<string[]>([])
   const { entry, route, navigate, returnPath } = useVisits(mayLeave)
@@ -54,15 +55,15 @@ export default function Workspace(props: Context) {
   const [path = '', query] = route.split('?')
   const [transition, setTransition] = useState(false)
   const [error, setError] = useState('')
-  const direct = account.mustChange ? undefined : features.find(entry => entry.standalone && path === '/console/' + entry.id)
-  const page = account.mustChange ? links.find(item => item.id === 'security') :
+  const direct = passwordPrompt ? undefined : features.find(entry => entry.standalone && path === '/console/' + entry.id)
+  const page = passwordPrompt ? links.find(item => item.id === 'security') :
     links.find(item => item.href === (['/', '/console', '/console/'].includes(path) ? '/console/home' : path))
   const pageId = page?.id
   useEffect(() => {
-    if (pageId && pageId !== 'home' && !account.mustChange) {
+    if (pageId && pageId !== 'home' && !passwordPrompt) {
       remember(prev => [pageId, ...prev.filter(id => id !== pageId)].slice(0, 5))
     }
-  }, [pageId, account.mustChange])
+  }, [pageId, passwordPrompt])
   const params = new URLSearchParams(query)
   const node = page?.nodeTarget ? params.get('node') ?? '' : ''
   const pageKey = page && (['roles', 'grants'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation)
@@ -113,7 +114,7 @@ export default function Workspace(props: Context) {
       <Button icon={<LogoutOutlined aria-hidden="true" />} onClick={() => void leave()}>退出</Button>
     </>} footer={account.space.slug}>
     <NavigationContext.Provider value={{ workspace, links, recent, navigate, params, node, selectNode, memory: entry.memory }}>
-      {previous && page && !account.mustChange && <div className={s.back}>
+      {previous && page && !passwordPrompt && <div className={s.back}>
         <Button type="link" onClick={() => history.back()}>返回{previous.label}</Button>
       </div>}
       <Suspense fallback={<LoadState state="loading" />}>

@@ -73,7 +73,7 @@ export default function Access({ client, setup, notice, refresh }: Props) {
           </Form.Item>}
           <div className={first ? s.row : undefined}>
             <Form.Item label="空间标识" name="space" rules={[accountRule]}>
-              <Input autoComplete="organization" placeholder={first ? '如 studio' : '输入空间标识'} maxLength={48} />
+              <Input autoComplete="organization" placeholder={first ? '如 studio' : '输入空间标识，默认安装为 default'} maxLength={48} />
             </Form.Item>
             {first && <Form.Item label="空间名称" name="name" rules={[{ required: true, whitespace: true, message: '请填写空间名称' }]}>
               <Input maxLength={64} />
