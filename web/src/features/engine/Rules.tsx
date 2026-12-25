@@ -5,7 +5,7 @@ import type { GraphNode, GraphRecord, GraphRule, GraphRules, ProjectUse, RuleCha
 import { useAction } from '../../patterns/useAction'
 import Sensitive from '../../patterns/Sensitive'
 import { channels } from './model'
-import { Parameters } from './Ports'
+import { Parameters, PinnedInputs } from './Ports'
 import s from '../../patterns/Fields.module.css'
 
 const emptyProject = (): ProjectUse => ({
@@ -113,6 +113,7 @@ export default function Rules({ client, base, entries, data, reload }: RulesProp
             {formText('上游产物输出名', v.artifact.output, output => patch({ artifact: { ...v.artifact!, output } }))}
           </>}
         </div>}
+        {chosen && <PinnedInputs client={client} nodes={[chosen]} />}
         <Parameters ports={(chosen?.parameters ?? []).filter(p => p.name !== v.artifact?.parameter)} source={v.source} inputs={v.inputs} set={inputs => patch({ inputs })} />
         <span className={s.muted}>规则中填写的是固定输入。试算校验完整输入，不创建运行。规则发布后默认停用。</span>
       </>}

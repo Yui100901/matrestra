@@ -1543,6 +1543,23 @@ export interface SettingScope {
   projectId: string;
   environment: string;
 }
+export interface SettingPin {
+  id: string;
+  version: number;
+  projectName: string;
+  environmentName: string;
+  name: string;
+  kind: string;
+  value: string;
+  latestVersion: number;
+  latestValue: string;
+}
+export interface SettingPins {
+  items: Array<SettingPin>;
+}
+export interface SettingPinQuery {
+  refs: Array<SettingRef>;
+}
 export interface SettingUse {
   id: string;
   name: string;
@@ -2859,6 +2876,7 @@ export interface ResourceDocument {
   archived: boolean;
 }
 export interface ResourcePin {
+  latest?: ResourceDocument | null;
   id: string;
   from: string;
   document?: ResourceDocument | null;
@@ -2904,6 +2922,15 @@ export interface ResourcePinChange {
   version: number;
   destination: string;
   revision: number;
+}
+export interface ResourceRepin {
+  resource: string;
+  id: string;
+  version: number;
+  destination: string;
+  revision: number;
+  pin: string;
+  next: number;
 }
 export interface ResourceUnpin {
   id: string;
@@ -3440,6 +3467,7 @@ export interface Requests {
   projectSearch: ProjectQuery;
   projectDetail: ProjectRef;
   projectSettings: SettingScope;
+  settingPins: SettingPinQuery;
   settingHistory: SettingRef;
   settingPreview: SettingChange;
   settingReview: SettingReview;
@@ -3554,6 +3582,7 @@ export interface Requests {
   resourceArchiveDocument: ResourceDocumentRef;
   resourceFile: ResourceFileQuery;
   resourcePin: ResourcePinChange;
+  resourceRepin: ResourceRepin;
   resourceUnpin: ResourceUnpin;
   catalogSaveView: CatalogView;
   catalogRemoveView: CatalogViewRef;
@@ -3707,6 +3736,7 @@ export interface Responses {
   projectSearch: ProjectPage;
   projectDetail: ProjectDetail;
   projectSettings: SettingsPage;
+  settingPins: SettingPins;
   settingHistory: SettingHistory;
   settingPreview: SettingImpact;
   settingReview: Ticket;
@@ -3821,6 +3851,7 @@ export interface Responses {
   resourceArchiveDocument: Done;
   resourceFile: ResourceFile;
   resourcePin: Done;
+  resourceRepin: Done;
   resourceUnpin: Done;
   catalogSaveView: CatalogView;
   catalogRemoveView: Done;
@@ -3974,6 +4005,7 @@ export const endpoints = {
   projectSearch: { method: "POST", path: "/api/v1/projects/search" }, // ProjectPage
   projectDetail: { method: "POST", path: "/api/v1/projects/detail" }, // ProjectDetail
   projectSettings: { method: "POST", path: "/api/v1/projects/settings" }, // SettingsPage
+  settingPins: { method: "POST", path: "/api/v1/projects/settings/pins" }, // SettingPins
   settingHistory: { method: "POST", path: "/api/v1/projects/settings/history" }, // SettingHistory
   settingPreview: { method: "POST", path: "/api/v1/projects/settings/preview" }, // SettingImpact
   settingReview: { method: "POST", path: "/api/v1/projects/settings/review" }, // Ticket
@@ -4088,6 +4120,7 @@ export const endpoints = {
   resourceArchiveDocument: { method: "POST", path: "/api/v1/catalog/documents/archive" }, // Done
   resourceFile: { method: "POST", path: "/api/v1/catalog/documents/download" }, // ResourceFile
   resourcePin: { method: "POST", path: "/api/v1/catalog/documents/pin" }, // Done
+  resourceRepin: { method: "POST", path: "/api/v1/catalog/documents/repin" }, // Done
   resourceUnpin: { method: "POST", path: "/api/v1/catalog/documents/unpin" }, // Done
   catalogSaveView: { method: "POST", path: "/api/v1/catalog/views/save" }, // CatalogView
   catalogRemoveView: { method: "POST", path: "/api/v1/catalog/views/remove" }, // Done

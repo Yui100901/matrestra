@@ -1,5 +1,6 @@
 import { Button, Checkbox, Input, InputNumber, Select } from 'antd'
 import { features } from '@features'
+import type { Client } from '../../api/client'
 import type { Context } from '../account/Workspace'
 import type { GraphInput, GraphNode, GraphPort, GraphValue, StepSpec } from '../../api/generated'
 import { Series } from '../../patterns/Series'
@@ -85,6 +86,18 @@ export function Bindings({ n, ports, nodes, catalog, update }: {
       <span>已失效的输入 · {v.name}</span><Button onClick={() => update(inputs.filter((_, j) => j !== i))}>移除绑定</Button>
     </div>)}
   </>
+}
+
+export function PinnedInputs({ client, nodes }: { client: Client; nodes: GraphNode[] }) {
+  const Pins = features.find(v => v.id === 'engine')?.SettingPins
+  const pins = nodes.filter(n => n.type === 'engine.start').flatMap(n => (n.parameters ?? [])
+    .filter(p => p.setting && ['text', 'number', 'boolean'].includes(p.kind) && safePort(p))
+    .map(port => ({ entry: n.id, port })))
+  if (!pins.length) return null
+  if (!Pins) return <div className={s.note}>当前安装无法读取固定配置。</div>
+  // Limit every lookup to at most one full entry's worth of references.
+  return <>{Array.from({ length: Math.ceil(pins.length / 32) }, (_, i) =>
+    <Pins key={i} client={client} pins={pins.slice(i * 32, i * 32 + 32)} />)}</>
 }
 
 export function Parameters({ ports, source, inputs, set }: {

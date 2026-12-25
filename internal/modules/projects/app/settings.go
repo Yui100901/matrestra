@@ -166,6 +166,52 @@ func (s *Service) settingUsers(ctx context.Context, tx *sql.Tx, a access.Subject
 	return out, nil
 }
 
+// SettingPins compares exact references, never other overrides of the same
+// name. Missing versions and unreadable owners both yield no matching item.
+func (s *Service) SettingPins(ctx context.Context, q api.SettingPinQuery) (api.SettingPins, error) {
+	out := api.SettingPins{Items: []api.SettingPin{}}
+	err := s.Run(ctx, "projects.setting_pins", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		if len(q.Refs) == 0 || len(q.Refs) > 32 {
+			return access.ErrInvalid
+		}
+		seen := map[api.SettingRef]bool{}
+		for _, ref := range q.Refs {
+			if len(ref.ID) > 128 || ref.ID == "" || ref.Version < 1 {
+				return access.ErrInvalid
+			}
+			if seen[ref] {
+				continue
+			}
+			seen[ref] = true
+			v, err := s.ResolveSetting(ctx, tx, a, ref)
+			if errors.Is(err, access.ErrDenied) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			p := api.SettingPin{SettingRef: ref, Name: v.Name, Kind: v.Kind, Value: v.Value}
+			err = tx.QueryRowContext(ctx, `SELECT d.version,n.value,COALESCE(w.name,''),COALESCE(e.name,'')
+ FROM project_settings d JOIN project_setting_versions n ON n.space_id=d.space_id AND n.id=d.id AND n.version=d.version
+ LEFT JOIN project_workspaces w ON w.space_id=d.space_id AND w.id=d.project_id
+ LEFT JOIN project_environments e ON e.space_id=d.space_id AND e.project_id=d.project_id AND e.id=d.environment
+ WHERE d.space_id=? AND d.id=?`, a.Space, v.ID).Scan(&p.LatestVersion, &p.LatestValue, &p.ProjectName, &p.EnvironmentName)
+			if err != nil {
+				return err
+			}
+			if !settingValue(v.Kind, v.Value) || !settingValue(v.Kind, p.LatestValue) {
+				continue
+			}
+			out.Items = append(out.Items, p)
+		}
+		return nil
+	})
+	if err != nil {
+		return api.SettingPins{}, err
+	}
+	return out, nil
+}
+
 func (s *Service) SettingHistory(ctx context.Context, ref api.SettingRef) (api.SettingHistory, error) {
 	var out api.SettingHistory
 	err := s.Run(ctx, "projects.setting_history", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {

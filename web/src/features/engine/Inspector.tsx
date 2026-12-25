@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Alert, Button, Checkbox, Input, InputNumber, Select } from 'antd'
 import type { GraphDraft, GraphNode, StepSpec } from '../../api/generated'
 import type { Context } from '../account/Workspace'
-import { Bindings, identifier, Ports } from './Ports'
+import { Bindings, identifier, PinnedInputs, Ports } from './Ports'
 import { channels, named, remove, replace, specFor, title } from './model'
 import s from '../../patterns/Fields.module.css'
 import c from './Editor.module.css'
@@ -25,6 +25,7 @@ export default function Inspector({ context, draft, node: n, catalog, edit, choo
     !draft.edges.some(e => e.from === n.id && e.to === to && (e.when ?? '') === when)
   return <div className={c.inspector}>
     <strong>节点属性 · {title(n, catalog)}</strong><span className={s.code}>{n.type} · v{n.version} · {n.id}</span>
+    {start && <PinnedInputs client={context.client} nodes={[n]} />}
     {!spec && <Alert type="warning" showIcon title="此步骤版本不可用"
       description="原配置已保留。请恢复提供模块和对应版本，或添加替代步骤、重新连接后再删除旧节点。" />}
     {(!spec || readOnly) && <pre className={c.code}>{JSON.stringify(n, null, 2)}</pre>}

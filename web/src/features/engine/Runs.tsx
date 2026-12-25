@@ -5,7 +5,7 @@ import type { Context } from '../account/Workspace'
 import { useAction } from '../../patterns/useAction'
 import { Review } from '../../patterns/Review'
 import { acceptable, channels } from './model'
-import { Parameters } from './Ports'
+import { Parameters, PinnedInputs } from './Ports'
 import Rules from './Rules'
 import s from '../../patterns/Fields.module.css'
 
@@ -60,6 +60,7 @@ export default function Runs({ context: { client }, base, close }: { context: Co
     {canRun && current && version?.available ? <>
       <label className={s.field}>手动入口<Select aria-label="手动入口" options={manual.map(n => ({ value: n.id, label: n.label || n.id }))}
         value={current.id} onChange={id => { select(id); change([]); reset(requestKey()) }} /></label>
+      <PinnedInputs client={client} nodes={[current]} />
       <Parameters source="MANUAL" ports={current.parameters ?? []} inputs={inputs} set={v => { change(v); reset(requestKey()) }} />
       <div><Button type="primary" disabled={busy || !acceptable(current.parameters ?? [], inputs, 'MANUAL')} onClick={start}>手动启动</Button></div>
     </> : version && <Alert showIcon type="info" title={version.available ? '当前没有获准的手动入口。' : '发布版所需步骤不可用，请恢复对应模块或发布修复版本。'} />}

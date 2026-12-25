@@ -112,6 +112,21 @@ func TestProjectSettingsInheritanceAndImpact(t *testing.T) {
 	if _, err := h.service.SettingHistory(viewer, global.SettingRef); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("global", err)
 	}
+	pins, err := h.service.SettingPins(viewer, api.SettingPinQuery{Refs: []api.SettingRef{
+		global.SettingRef, parent.SettingRef, special.SettingRef, {ID: parent.ID, Version: 999}, parent.SettingRef,
+	}})
+	if err != nil || len(pins.Items) != 2 {
+		t.Fatal("pins", pins, err)
+	}
+	if x := pins.Items[0]; x.SettingRef != parent.SettingRef || x.ProjectName != "北楼" || x.EnvironmentName != "" || x.Value != "20" || x.LatestVersion != 2 || x.LatestValue != "25" {
+		t.Fatal("parent pin", x)
+	}
+	if x := pins.Items[1]; x.SettingRef != special.SettingRef || x.EnvironmentName == "" || x.Value != "5" || x.LatestValue != "5" {
+		t.Fatal("environment pin", x)
+	}
+	if _, err := h.service.SettingPins(editor, api.SettingPinQuery{Refs: make([]api.SettingRef, 33)}); !errors.Is(err, access.ErrInvalid) {
+		t.Fatal("unbounded pins", err)
+	}
 	foreign := h.workspace(t, "南楼")
 	if _, err := h.service.Settings(viewer, api.SettingScope{ProjectID: foreign.ProjectID}); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("other project", err)

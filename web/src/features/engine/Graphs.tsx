@@ -11,6 +11,7 @@ import type { Context } from '../account/Workspace'
 import Canvas from './Canvas'
 import Compare from './Compare'
 import Inspector from './Inspector'
+import { PinnedInputs } from './Ports'
 import Runs from './Runs'
 import { append, arrange, blank, freeId, initial, nodeOf, replace, specFor, templates, title, transition } from './model'
 import s from '../../patterns/Fields.module.css'
@@ -260,6 +261,7 @@ function Editor({ context, initialRecord, catalog, create, close }: Props) {
         <Alert type={dirty ? 'warning' : 'info'} showIcon title={dirty ? '请先保存草稿，再重新预检。' :
           base.versions[0]?.revision === base.revision ? '此修订已经发布。' : '发布不会启用自动化规则。新版本会阻止旧规则继续启动。'} />
         <strong>{review.prior?.release.name ?? '首次发布'} → {name} · 草稿修订 {base.revision}</strong>
+        <PinnedInputs client={client} nodes={review.plan.draft.nodes} />
         <Compare before={review.prior?.plan.draft} draft={review.plan.draft} />
         <div className={s.code}>计划摘要　{review.plan.digest}</div>
       </div>

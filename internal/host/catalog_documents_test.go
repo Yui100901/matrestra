@@ -108,7 +108,7 @@ func TestCatalogDocumentVersionsAndGrants(t *testing.T) {
 	}
 	target := api.ResourceDocumentQuery{Resource: dst.ID}
 	docs, err := s.Documents(editor, target)
-	if err != nil || len(docs.Pins) != 1 || docs.Pins[0].Document == nil || *docs.Pins[0].Document != v1 || !docs.Editable {
+	if err != nil || len(docs.Pins) != 1 || docs.Pins[0].Document == nil || *docs.Pins[0].Document != v1 || docs.Pins[0].Latest == nil || *docs.Pins[0].Latest != v3 || !docs.Editable {
 		t.Fatal(docs, err)
 	}
 	q := api.ResourceFileQuery{ResourceDocumentRef: v1.ResourceDocumentRef, Pin: docs.Pins[0].ID}
@@ -125,6 +125,62 @@ func TestCatalogDocumentVersionsAndGrants(t *testing.T) {
 	if _, err := s.Download(reader, different); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("wrong version", err)
 	}
+	swap := api.ResourceRepin{ResourcePinChange: pin, Pin: q.Pin, Next: v3.Version}
+	if err := s.Repin(reader, swap); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("read-only", err)
+	}
+	stale := swap
+	stale.Next = v2.Version
+	if err := s.Repin(editor, stale); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("source advanced", err)
+	}
+	stale = swap
+	stale.Revision++
+	if err := s.Repin(editor, stale); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("destination advanced", err)
+	}
+	dup := pin
+	dup.Version = v3.Version
+	if err := s.Pin(editor, dup); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Repin(editor, swap); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("duplicate", err)
+	}
+	docs, err = s.Documents(reader, target)
+	if err != nil || len(docs.Pins) != 2 {
+		t.Fatal(docs, err)
+	}
+	for _, p := range docs.Pins {
+		if p.Document.Version == v3.Version {
+			if err := s.Unpin(editor, api.ResourceUnpin{ID: p.ID, Destination: dst.ID, Revision: 1}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := s.Repin(editor, swap); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Repin(editor, swap); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("stale retry", err)
+	}
+	if err := s.Unpin(editor, api.ResourceUnpin{ID: q.Pin, Destination: dst.ID, Revision: 1}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("stale unpin", err)
+	}
+	if _, err := s.Download(reader, q); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("old pointer", err)
+	}
+	if original, err := s.Download(reader, api.ResourceFileQuery{ResourceDocumentRef: v1.ResourceDocumentRef}); err != nil || original.Content != change.Content {
+		t.Fatal("lost history", err)
+	}
+	docs, err = s.Documents(reader, target)
+	if err != nil || len(docs.Pins) != 1 || docs.Pins[0].Latest != nil || *docs.Pins[0].Document != v3 {
+		t.Fatal(docs, err)
+	}
+	q = api.ResourceFileQuery{ResourceDocumentRef: v3.ResourceDocumentRef, Pin: docs.Pins[0].ID}
+	if got, err := s.Download(reader, q); err != nil || got.Content != base64.StdEncoding.EncodeToString([]byte("接线第二版")) {
+		t.Fatal("replacement", err)
+	}
 	if err := h.s.Withdraw(h.admin, withdraw(srcBinding)); err != nil {
 		t.Fatal(err)
 	}
@@ -140,11 +196,14 @@ func TestCatalogDocumentVersionsAndGrants(t *testing.T) {
 	}
 	h.bind(t, m, h.create(t, "管理目标", "catalog.read", "catalog.docs", "catalog.docs_edit"), dst.Scope)
 	docs, err = s.Documents(reader, target)
-	if err != nil || len(docs.Pins) != 1 || docs.Pins[0].Document != nil || docs.Pins[0].From != "" {
+	if err != nil || len(docs.Pins) != 1 || docs.Pins[0].Document != nil || docs.Pins[0].Latest != nil || docs.Pins[0].From != "" {
 		t.Fatal("pointer leak", docs, err)
 	}
 	if err := s.Pin(reader, pin); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("missing source", err)
+	}
+	if err := s.Repin(reader, swap); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("source revoked", err)
 	}
 	if err := s.Unpin(reader, api.ResourceUnpin{ID: q.Pin, Destination: dst.ID, Revision: 1}); err != nil {
 		t.Fatal(err)
