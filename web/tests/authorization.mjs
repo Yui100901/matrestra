@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
-import { api, assign, bootstrap, member, enable, button, box, text, check, field, choose, noOverflow } from './live.mjs'
+import { whole, api, assign, bootstrap, member, enable, button, box, text, check, field, choose, noOverflow } from './live.mjs'
 
 const browser = await launch()
 try {
@@ -200,6 +200,32 @@ try {
     await api(admin, url, 'iam/bindings/revoke', { id: audit.id, revision: audit.revision })
     await text(person, '没有访问权限').waitFor()
     assert.equal(await person.getByRole('article').count(), 0)
+    await assign(admin, url, user.id, '受限设计员', ['iam.roles'])
+    const delegate = permission => api(admin, url, 'iam/delegation', { memberId: user.id, permission, scope: whole })
+    await delegate('notes.write')
+    await person.goto(url + '/console/roles')
+    await button(person, '新建角色').click()
+    await field(person, '角色名称').fill('检查前置上限')
+    await field(person, '搜索权限').fill('notes.')
+    await text(person, '不可委派 · 前置权限不可委派 · notes.read').waitFor()
+    const write = check(person, '提交示例笔记')
+    assert.ok(await write.isDisabled())
+    assert.ok(await check(person, '选择当前筛选的 notes').isDisabled())
+    await person.getByText(/项当前不可委派 · 查看处理方法/).click()
+    await person.getByText(/逐项运行 adopt-permission/).waitFor()
+    await noOverflow(person)
+    const allowed = await delegate('notes.read')
+    await write.check()
+    await button(person, '核对依赖').click()
+    await button(person.getByRole('dialog'), '确认加入').click()
+    assert.ok(await check(person, '查看示例笔记').isChecked())
+    assert.ok(await button(person, '预览变更').isEnabled())
+    await api(admin, url, 'iam/delegation/revoke', { id: allowed.id, revision: allowed.revision })
+    await text(person, '当前账号无法委派角色中的部分权限').waitFor()
+    assert.ok(await button(person, '预览变更').isDisabled())
+    assert.ok(await write.isChecked())
+    await noOverflow(person)
+    await button(person, '取消编辑').click()
     assert.deepEqual(errors, [])
     console.log('Live grants, scope cascade, bidirectional preview, direct denial and selective revocation at 320px passed')
   }, run => run('setup-code'), 'lab_full')

@@ -193,6 +193,50 @@ func restartSensor(t *testing.T, h *sensorLab) {
 	h.svc = telemetryService(h.runtime())
 }
 
+func TestHTTPSPermissionTargetUsesInspectorScope(t *testing.T) {
+	h := sensorFixture(t, actions.Bundle)
+	member, viewer, _ := h.operator(t, "watch", "nodes.read", "actions.read")
+	inspector, ctx, _ := h.operator(t, "city", "iam.roles", "iam.bindings", "iam.members")
+	mine, err := h.s.Capabilities(viewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := api.ObjectRef{Module: "actions", ID: h.node.ID}
+	var scope api.Scope
+	for _, item := range mine.Objects {
+		if item.ID == ref.ID && item.Module == ref.Module {
+			if item.Name != h.node.Name {
+				t.Fatal("missing own label", item.Name)
+			}
+			scope = item.Scope
+		}
+	}
+	if scope.Node == "" {
+		t.Fatal("missing node")
+	}
+	if _, err := h.s.Delegate(h.admin, api.Delegate{MemberID: inspector.ID, Permission: "actions.read", Scope: scope}); err != nil {
+		t.Fatal(err)
+	}
+	check := func(expected string) {
+		t.Helper()
+		auth, err := h.s.Authorization(ctx)
+		if err != nil || len(auth.Targets) != 1 || auth.Targets[0].Name != expected {
+			t.Fatal("picker", auth.Targets, err)
+		}
+		preview, err := h.s.EffectivePermissions(ctx, api.PermissionQuery{MemberID: member.ID, Target: &ref})
+		if err != nil || len(preview) != 1 || len(preview[0].Objects) != 1 || preview[0].Objects[0].Name != expected {
+			t.Fatal("preview", preview, err)
+		}
+	}
+	check("")
+	binding := h.bind(t, inspector, h.create(t, "设备名", "nodes.read"), scope)
+	check(h.node.Name)
+	if err := h.s.Withdraw(h.admin, withdraw(binding)); err != nil {
+		t.Fatal(err)
+	}
+	check("")
+}
+
 func TestHTTPSActionTaskVisibilityAndPaging(t *testing.T) {
 	h := sensorFixture(t, actions.Bundle)
 	s := controls(t, h.roleLab)

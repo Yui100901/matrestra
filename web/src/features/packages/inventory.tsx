@@ -6,6 +6,6 @@ import type { Entry } from './core'
 export const features: Entry[] = [
   ...directory,
   { id: 'node-types', label: '节点类型', icon: <DeploymentUnitOutlined />, permission: 'nodes.types', Page: lazy(() => import('../inventory/Definitions')) },
-  { id: 'nodes', nodeTarget: ['nodes.read'], label: '节点清单', icon: <ClusterOutlined />, permission: ['nodes.read', 'nodes.create'], Page: lazy(() => import('../inventory/Nodes')) },
+  { id: 'nodes', nodeTarget: ['nodes.read'], label: '节点清单', keywords: ['导入', '节点表格', '批量改名'], icon: <ClusterOutlined />, permission: ['nodes.read', 'nodes.create'], Page: lazy(() => import('../inventory/Nodes')) },
   { id: 'node-groups', label: '节点分组', icon: <ApartmentOutlined />, permission: ['nodes.groups', 'nodes.approve'], Page: lazy(() => import('../inventory/Groups')) },
 ]

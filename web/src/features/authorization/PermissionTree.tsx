@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Alert, Button, Checkbox, Input, Select } from 'antd'
 import { SearchOutlined } from '@ant-design/icons'
 import type { AvailablePermission } from '../../api/generated'
+import { businessWords } from '../../patterns/businessWords'
+import { delegation } from './delegation'
 import { Review } from '../../patterns/Review'
 import { LoadState, Status } from '../../ui'
 import { pointName, type Directory } from './shared'
@@ -23,16 +25,19 @@ export default function PermissionTree({ data, selected, edit }: Props) {
   const [pending, set] = useState<string[]>()
   const points = data.permissions
   const visible = points.filter(p => (!risk || p.risk === 'high') && (!only || selected.includes(p.id)) &&
-    (!duty || p.duties.includes(duty)) && (p.id + ' ' + p.label).toLowerCase().includes(query.trim().toLowerCase()))
+    (!duty || p.duties.includes(duty)) && [p.id, p.label, ...businessWords(p.id)].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
   const modules = [...new Set(visible.map(p => p.id.split('.')[0]!))]
   const missing = dependencies(selected, points)
+  const unavailable = points.filter(p => p.enabled && !p.assignable)
+  const canAdd = (ids: string[]) => ids.every(id => points.some(p => p.id === id && p.assignable))
   const risky = pending?.filter(id => points.some(p => p.id === id && p.risk === 'high')) ?? []
   const names = (ids: string[]) => ids.map(id => pointName(data, id)).join('、')
-  const add = (ids: string[]) => edit?.([...new Set([...selected, ...ids])])
+  const add = (ids: string[]) => canAdd(ids) && edit?.([...new Set([...selected, ...ids])])
   function toggle(ids: string[], check: boolean) {
     if (!edit) return
     if (!check) return edit(selected.filter(id => !ids.includes(id)))
     const extra = ids.filter(id => !selected.includes(id))
+    if (!canAdd(extra)) return
     if (points.some(p => extra.includes(p.id) && p.risk === 'high')) set(extra)
     else add(extra)
   }
@@ -51,12 +56,16 @@ export default function PermissionTree({ data, selected, edit }: Props) {
       <Checkbox checked={risk} onChange={e => high(e.target.checked)}>仅高风险</Checkbox>
       <Checkbox checked={only} onChange={e => filter(e.target.checked)}>仅已选</Checkbox>
     </div>
+    {unavailable.length > 0 && <details className={s.id}>
+      <summary>{unavailable.length} 项当前不可委派 · 查看处理方法</summary>
+      <p>请有资格的管理员核对委派范围和有效期。若升级后缺少新业务权限的上限，需由维护人员停机后按权限标识和版本逐项运行 adopt-permission。此操作不会授予业务执行权。平台和身份权限不支持离线追加。</p>
+    </details>}
     {edit && missing.length > 0 && <Alert type="warning" showIcon title={'缺少前置权限 · ' + names(missing)}
-      action={<Button disabled={missing.some(id => !points.some(p => p.id === id && p.enabled))} onClick={() => set(missing)}>核对依赖</Button>} />}
+      action={<Button disabled={!canAdd(missing)} onClick={() => set(missing)}>核对依赖</Button>} />}
     {!modules.length && <LoadState state="empty" />}
     {modules.map(module => {
       const rows = visible.filter(p => p.id.startsWith(module + '.'))
-      const enabled = rows.filter(p => p.enabled).map(p => p.id)
+      const enabled = rows.filter(p => p.assignable).map(p => p.id)
       const count = enabled.filter(id => selected.includes(id)).length
       return <div key={module} className={s.group} role="group" aria-label={module}>
         <div className={s.branch}>
@@ -67,9 +76,11 @@ export default function PermissionTree({ data, selected, edit }: Props) {
           </Checkbox>
         </div>
         {rows.map(p => <div className={s.point} key={p.id}>
-          <Checkbox aria-label={p.label} disabled={!edit || !p.enabled} checked={selected.includes(p.id)}
+          <Checkbox aria-label={p.label} disabled={!edit || !p.assignable && !selected.includes(p.id)} checked={selected.includes(p.id)}
             onChange={e => toggle([p.id], e.target.checked)}>
             {p.label}<div className={s.id}>{p.id} · v{p.version}</div>
+            {p.enabled && (!p.assignable || p.delegation === 'limited') &&
+              <div className={s.id}>{!p.assignable && '不可委派 · '}{delegation(p)}</div>}
           </Checkbox>
           <div className={s.bar}>
             {!p.enabled && <Status>已停用</Status>}
@@ -79,9 +90,10 @@ export default function PermissionTree({ data, selected, edit }: Props) {
         </div>)}
       </div>
     })}
-    <Review open={!!pending} title={pending?.some(id => missing.includes(id)) ? '核对前置权限' : '核对所选权限'}
+    <Review open={!!pending} disabled={!!pending && !canAdd(pending)} title={pending?.some(id => missing.includes(id)) ? '核对前置权限' : '核对所选权限'}
       action="确认加入" danger={risky.length ? '高风险权限 · ' + names(risky) : undefined}
       close={() => set(undefined)} confirm={() => { if (pending) add(pending); set(undefined) }}>
+      {pending && !canAdd(pending) && <Alert type="warning" title="委派资格已变化，请取消并重新核对。" />}
       {pending && <div>本次加入 {pending.length} 项 · {names(pending)}</div>}
     </Review>
   </div>

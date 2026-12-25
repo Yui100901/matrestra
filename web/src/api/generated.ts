@@ -3132,6 +3132,7 @@ export interface Operation {
   sources: Array<Source>;
 }
 export interface ObjectActions {
+  name?: string;
   id: string;
   scope: Scope;
   revision: number;
@@ -3156,6 +3157,7 @@ export interface PermissionQuery {
   target?: ObjectRef | null;
 }
 export interface PermissionTarget {
+  name?: string;
   id: string;
   scope: Scope;
   revision: number;
@@ -3183,6 +3185,10 @@ export interface AvailablePermission {
   requires: Array<string>;
   duties: Array<string>;
   enabled: boolean;
+  delegation: string;
+  limitVersion: number;
+  assignable: boolean;
+  blockedBy?: Array<string>;
 }
 export interface Role {
   id: string;

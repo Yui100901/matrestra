@@ -7,6 +7,7 @@ type PermissionQuery struct {
 	Target   *ObjectRef `json:"target,omitempty"`
 }
 type PermissionTarget struct {
+	Name string `json:"name,omitempty"`
 	Object
 	Module string `json:"module"`
 }

@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { Alert, Button, Input } from 'antd'
 import type { Capabilities } from '../../api/generated'
+import { businessWords } from '../../patterns/businessWords'
+import { matchesSearch } from '../../patterns/search'
+import { describe } from '../account/moduleGuide'
 import { useRead } from '../../patterns/useRead'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
@@ -12,11 +15,11 @@ export function Decisions({ result, data }: { result: Capabilities; data?: Direc
   const q = query.trim().toLowerCase()
   const labels = new Map(result.labels?.map(p => [p.id, p.label]))
   const name = (id: string) => labels.get(id) || (data ? pointName(data, id) : id)
-  const matches = (...values: string[]) => values.some(v => v.toLowerCase().includes(q))
-  const space = result.permissions.filter(id => matches(id, name(id)))
+  const terms = (id: string) => [id, describe(id.split('.')[0]!).title, ...businessWords(id)]
+  const space = result.permissions.filter(id => matchesSearch(q, name(id), ...terms(id)))
   const objects = result.objects.flatMap(o => {
-    const sources = matches(o.id, o.module, scopeName(o.scope)) ? o.sources : o.sources.filter(v =>
-      matches(v.permission, name(v.permission), v.bindingId, v.roleId, data ? roleName(data, v.roleId) : ''))
+    const sources = o.sources.filter(v => matchesSearch(q, o.id, o.name ?? '', scopeName(o.scope), ...terms(v.permission),
+      name(v.permission), v.bindingId, v.roleId, data ? roleName(data, v.roleId) : ''))
     return sources.length ? [{ ...o, sources }] : []
   })
   const groups = new Map<string, typeof objects>()
@@ -25,10 +28,10 @@ export function Decisions({ result, data }: { result: Capabilities; data?: Direc
     if (group) group.push(o)
     else groups.set(o.module, [o])
   }
-  const modules = [...new Set(space.map(id => id.split('.')[0]))]
+  const modules = [...new Set(space.map(id => id.split('.')[0]!))]
   const few = objects.length <= 3
   return <div className={s.stack}>
-    <Input allowClear aria-label="筛选有效权限" placeholder="中文动作、权限键、资源或授权编号"
+    <Input allowClear aria-label="筛选有效权限" placeholder="设备名、中文动作、权限键或授权编号"
       value={query} onChange={e => search(e.target.value)} />
     <div className={s.summary}>空间权限 {space.length} 项 · 资源授权 {objects.length} 项
       <div className={s.muted}>空间权限适用于当前空间。资源授权只适用于列出的对象，标为需审批的动作还要单独核对。</div>
@@ -36,15 +39,16 @@ export function Decisions({ result, data }: { result: Capabilities; data?: Direc
     {modules.map(module => {
       const points = space.filter(id => id.split('.')[0] === module)
       return <details key={module} className={s.group} open={!!q || space.length <= 8}>
-        <summary className={s.branch}>{module} · 空间权限 {points.length} 项</summary>
+        <summary className={s.branch}>{describe(module).title} · {module} · 空间权限 {points.length} 项</summary>
         {points.map(id => <div key={id} className={s.point}><strong>{name(id)}</strong><span className={s.id}>{id}</span></div>)}
       </details>
     })}
     {[...groups].map(([module, list]) =>
       <details key={'object/' + module} open={!!q || few} className={s.group}>
-        <summary className={s.branch}>{module} · {list.length} 个对象</summary>
+        <summary className={s.branch}>{describe(module).title} · {module} · {list.length} 个对象</summary>
         {list.map(o => <details key={o.id} className={s.resource} open={!!q || few}>
           <summary>
+            {o.name && <div className={s.id}>{o.name}</div>}
             <strong>{scopeName(o.scope)}</strong> · {new Set(o.sources.map(v => v.permission)).size} 项动作
             <div className={s.id}>{o.id}</div>
           </summary>

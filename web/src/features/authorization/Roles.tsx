@@ -6,6 +6,7 @@ import { useDraft } from '../../patterns/useDraft'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { ErrorPanel, scopeName, statusName, useChange, useDirectory } from './shared'
+import { delegation, holds } from './delegation'
 import PermissionTree from './PermissionTree'
 import s from './access.module.css'
 
@@ -28,7 +29,12 @@ export default function Roles(props: Context) {
   const original = draft?.original
   const current = data.roles.find(r => r.id === original?.id)
   const stale = original && original.revision !== current?.revision
-  const blocked = draft?.permissions.some(id => !data.permissions.some(p => p.id === id && p.enabled && p.requires.every(dep => draft.permissions.includes(dep))))
+  const keepingInactive = draft?.mode === 'update' && draft.state !== 'active' &&
+    draft.permissions.length === original?.permissions.length && draft.permissions.every(id => original.permissions.includes(id))
+  const point = (id: string) => data.permissions.find(p => p.id === id)
+  const locked = new Set(draft?.permissions.filter(id => keepingInactive ? !holds(point(id)) : !point(id)?.assignable))
+  if (draft?.mode === 'update') for (const id of original?.permissions ?? []) if (!holds(point(id))) locked.add(id)
+  const blocked = locked.size > 0 || draft?.permissions.some(id => point(id)?.requires.some(dep => !draft.permissions.includes(dep)))
   const active = draft?.permissions ?? role?.permissions ?? []
 
   function start(mode: Draft['mode'], source?: Role) {
@@ -38,7 +44,7 @@ export default function Roles(props: Context) {
     requestAnimationFrame(() => editor.current?.querySelector('input')?.focus())
   }
   function prepare() {
-    if (!data || !draft || stale) return
+    if (!data || !draft || stale || blocked) return
     const { mode, name, permissions, state } = draft
     const change: RoleChange = { revision: data.revision }
     if (mode === 'create') change.create = { name: name.trim(), permissions }
@@ -91,10 +97,17 @@ export default function Roles(props: Context) {
                 action={current && current.state !== 'archived' && <Button onClick={() => edit({ ...draft, original: current,
                   permissions: draft.mode === 'copy' ? current.permissions : draft.permissions })}>按新修订核对</Button>} />}
             </>}
+            {draft && locked.size > 0 && <Alert type="warning" showIcon title="当前账号无法委派角色中的部分权限"
+              description={<div className={s.id}>{[...locked].map(id => {
+                const p = point(id)
+                return <div key={id}>{id} {p ? 'v' + p.version + ' · ' + delegation(p) : '未安装'}</div>
+              })}
+                {draft.mode === 'update' && <div>修改角色时，原权限也会复核。请由具备相应委派资格的管理员处理。</div>}
+              </div>} />}
             <PermissionTree key={draft?.mode ?? role?.id} data={data} selected={active}
               edit={draft && draft.mode !== 'copy' ? permissions => edit({ ...draft, permissions }) : undefined} />
             {draft && <div className={s.controls}>
-              <Button type="primary" aria-busy={action.busy} disabled={action.busy || !draft.name.trim() || stale || !!blocked && draft.state === 'active'} onClick={prepare}>预览变更</Button>
+              <Button type="primary" aria-busy={action.busy} disabled={action.busy || !draft.name.trim() || stale || !!blocked} onClick={prepare}>预览变更</Button>
               <Button disabled={action.busy} onClick={() => { edit(undefined); action.reset() }}>取消编辑</Button>
             </div>}
           </div>
