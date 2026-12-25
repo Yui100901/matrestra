@@ -13,7 +13,15 @@ import Health, { date } from './Health'
 import { Policy, createPolicy } from './Policy'
 import s from '../../patterns/Fields.module.css'
 
-const usePolicyDraft = parkedForm(policyDraft, '不暂存目标、口令或审批信息。新增和改过的目标需要重新填写。')
+const usePolicyDraft = parkedForm(policyDraft, '不暂存目标、口令或审批信息。未改动的目标按权限重新读取，新增和改过的目标需要重新填写。',
+  async (me, saved, client) => {
+    if (!saved.id) return me.permissions.includes('services.create')
+    if (!me.scoped.includes('services.read') || !me.scoped.includes('services.manage')) return false
+    // Recheck the exact object without fetching targets or starting probes.
+    const { objects } = await client.call('capabilities', undefined)
+    return objects.some(v => v.module === 'services' && v.id === saved.id &&
+      v.actions.includes('services.read') && v.actions.includes('services.manage'))
+  })
 
 export default function Services({ account, client }: Context) {
   const canRead = account.scoped.includes('services.read')
@@ -78,8 +86,9 @@ export default function Services({ account, client }: Context) {
     {notice && <Alert showIcon type="success" title={notice} />}
     {draft ? <Panel title="服务探测策略">
       <div className={s.stack}>
-        <Policy value={draft} change={edit} sources={list.data?.sources || ['http', 'https']} canProbe={detail?.canProbe ?? account.scoped.includes('services.probe')} />
-        <div className={s.muted}>暂存不会保存地址。已有目标按权限重新读取，新增和修改过的目标须重新填写。</div>
+        {parked.restored && <div role="status" className={s.note}>已恢复名称、负责人、周期和探测条件。请逐项核对地址后重新预览。</div>}
+        <Policy value={draft} change={edit} restored={parked.restored} sources={list.data?.sources || ['http', 'https']} canProbe={detail?.canProbe ?? account.scoped.includes('services.probe')} />
+        {parked.hint}
         <div className={s.actions}>
           <Button type="primary" disabled={!valid} onClick={() => confirm(draft)}>预览策略</Button>
           {parked.button}

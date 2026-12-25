@@ -15,8 +15,8 @@ const local = (t: number) => t ? new Date(t - new Date(t).getTimezoneOffset() * 
 const number = (label: string, value: number, min: number, max: number, set: (n: number) => void) =>
   <label className={s.field}>{label}<InputNumber aria-label={label} value={value} precision={0} min={min} max={max} onChange={n => set(n ?? min)} /></label>
 
-export function Policy({ value: p, change, sources, canProbe }: {
-  value: ServicePolicy; change: (p: ServicePolicy) => void; sources: string[]; canProbe: boolean
+export function Policy({ value: p, change, sources, canProbe, restored }: {
+  value: ServicePolicy; change: (p: ServicePolicy) => void; sources: string[]; canProbe: boolean; restored: boolean
 }) {
   return <>
     <div className={s.fields}>
@@ -37,7 +37,13 @@ export function Policy({ value: p, change, sources, canProbe }: {
         </div>
         <label className={s.field}>{v.source.startsWith('http') ? '探测地址' : '目标固定标识'}
           <Input aria-label={'地址' + n + '目标'} value={v.target} maxLength={1024}
-            onChange={e => set({ ...v, target: e.target.value, id: '', sourceRevision: 0 })} /></label>
+            aria-describedby={restored && (v.id || !v.target.trim()) ? 'target-note-' + n : undefined}
+            status={restored && !v.target.trim() ? 'warning' : undefined}
+            onChange={e => set({ ...v, target: e.target.value, id: '', sourceRevision: 0 })} />
+        </label>
+        {restored && (v.id || !v.target.trim()) && <div id={'target-note-' + n} className={v.target.trim() ? s.muted : s.problem}>
+          地址 {n} 的目标{v.target.trim() ? '已按当前权限重新读取。' : '需要重新填写。'}
+        </div>}
         <div className={s.fields}>
           {number('超时（毫秒）', v.timeoutMs, 100, 10000, timeoutMs => set({ ...v, timeoutMs }))}
           {number('耗时阈值（毫秒）', v.latencyMs, 0, v.timeoutMs, latencyMs => set({ ...v, latencyMs }))}

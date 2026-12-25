@@ -13,7 +13,8 @@ import Schema, { Contract } from './Schema'
 import s from '../../patterns/Fields.module.css'
 
 const blank: NodeType = { id: '', name: '', kind: 'device', version: 0, schema: { properties: [], events: [], actions: [] } }
-const useTypeDraft = parkedForm(typeDraft, '只暂存类型名称、类别和字段定义，不保留预览结果。')
+const mayDefine = (me: Context['account']) => has(me, 'nodes.types') && has(me, 'nodes.define')
+const useTypeDraft = parkedForm(typeDraft, '只暂存类型名称、类别和字段定义，不保留预览结果。', mayDefine)
 
 export default function Definitions({ client, account }: Context) {
   const list = useRead(client, 'nodeTypes')
@@ -26,7 +27,7 @@ export default function Definitions({ client, account }: Context) {
   const parked = useTypeDraft({ account, client, draft, locked: busy || !!preview,
     close: () => { edit(undefined); fail('') },
     check: async (me, saved) => {
-      if (!has(me, 'nodes.types') || !has(me, 'nodes.define')) return
+      if (!mayDefine(me)) return
       const types = await client.call('nodeTypes', undefined)
       if (saved.id) {
         const current = types.find(t => t.id === saved.id)
@@ -51,6 +52,7 @@ export default function Definitions({ client, account }: Context) {
     {error && !preview && <Alert type="error" showIcon title={error} />}
     {draft ? <Panel title={draft.id ? '从版本 ' + draft.version + ' 起草' : '定义新类型'}>
       <div className={s.stack}>
+        {parked.restored && <div role="status" className={s.note}>已恢复类型名称、类别和字段定义。请重新比较并预览，再确认发布。</div>}
         <div className={s.fields}>
           <label className={s.field}>类型名称<Input aria-label="类型名称" maxLength={80} value={draft.name}
             onChange={e => edit({ ...draft, name: e.target.value })} /></label>
@@ -58,6 +60,7 @@ export default function Definitions({ client, account }: Context) {
             value={draft.kind} onChange={kind => edit({ ...draft, kind })} /></label>
         </div>
         <Schema value={draft.schema} change={schema => edit({ ...draft, schema })} />
+        {parked.hint}
         <div className={s.actions}>
           <Button type="primary" loading={busy} disabled={!draft.name.trim()} onClick={() => void run(async () =>
             show({ definition: draft, impact: await client.call('nodeCompare', draft) }))}>比较并预览</Button>
