@@ -5,6 +5,8 @@ import { useRead } from '../../patterns/useRead'
 import { LoadState } from '../../ui'
 import { describe, moduleName } from './moduleGuide'
 import s from '../../patterns/Fields.module.css'
+import { checksByModule } from './readiness'
+import FeatureReadiness from './FeatureReadiness'
 import { Button } from 'antd'
 
 const descriptions: Record<string, [string, string]> = {
@@ -33,6 +35,7 @@ type Props = { client: Client; account: Account; item: ModuleStatus; list: Modul
 export default function ModuleDetails({ client, account, item, list, locate }: Props) {
   const { links } = useNavigation()
   const guide = describe(item.id)
+  const checks = checksByModule.get(item.id)
   const enabled = item.state === 'enabled'
   const active = (id: string) => list.some(m => m.id === id && m.state === 'enabled')
   const has = (point: string) => account.permissions.includes(point) || account.scoped.includes(point)
@@ -63,6 +66,7 @@ export default function ModuleDetails({ client, account, item, list, locate }: P
           <Targets client={client} /> : <div>查看目标还需服务读取权限。</div>)}
         {!item.checks?.length && item.id !== 'identity' && <div>此模块仅核对安装、启停和依赖，未验证外部资源。</div>}
       </div>
+      {checks && <FeatureReadiness client={client} account={account} list={list} item={item} checks={checks} />}
       <div>
         <strong>本人可用范围</strong>
         <div>{!enabled ? '模块启用后再核对可用入口。' : !entries.length ? '当前没有可直接打开的业务入口，请核对本人权限。' :

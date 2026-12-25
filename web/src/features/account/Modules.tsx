@@ -6,6 +6,7 @@ import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import { Details, Review } from '../../patterns/Review'
 import type { Context } from './Workspace'
 import { describe, knownModules, matches, moduleName, relatedMenus } from './moduleGuide'
+import { checksByModule } from './readiness'
 import ModuleDetails from './ModuleDetails'
 import s from '../../patterns/Fields.module.css'
 
@@ -113,7 +114,9 @@ export default function Modules({ client, account }: Context) {
       {list && !visible.length && !missing.length && <div className={s.note}>没有匹配的模块，请尝试其他关键词或清空筛选。</div>}
       {missing.length > 0 && <div className={s.note}>以下模块未安装。需要更换包含相应模块的安装包并重启。
         {missing.map(id => <div key={id} className={s.row}>
-          <div className={s.grow}><strong>{moduleName(id)}</strong><div>{describe(id).purpose}</div></div>
+          <div className={s.grow}><strong>{moduleName(id)}</strong><div>{describe(id).purpose}</div>
+            {checksByModule.get(id)?.map(v => <div key={v.name} className={s.code}>{v.name} · {[...v.points, ...v.objects].join('、')}</div>)}
+          </div>
           <Status>未安装</Status>
         </div>)}
       </div>}

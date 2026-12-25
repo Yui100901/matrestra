@@ -1,3 +1,4 @@
+import { checksByModule } from './readiness'
 import { features } from '@features'
 import { matchesSearch } from '../../patterns/search'
 
@@ -10,8 +11,8 @@ const guide = (title: string, purpose: string, ...entries: string[]): Guide => (
 const guides = new Map<string, Guide>([
   ['platform', guide('平台内核', '空间管理、空间审计、模块管理和运行队列', 'spaces', 'audit', 'modules')],
   ['iam', guide('身份与访问', '成员登录、角色、权限授予和安全验证', 'members', 'roles', 'grants', 'capabilities', 'security')],
-  ['catalog', guide('资源目录', '统一查找资源、标签、管理字段、文档和筛选视图', 'catalog')],
-  ['nodes', guide('节点管理', '登记主机和设备，定义类型、属性、动作及分组', 'nodes', 'node-types', 'node-groups')],
+  ['catalog', guide('资源目录', '统一查找资源、标签、管理字段、资料附件、文档和筛选视图', 'catalog')],
+  ['nodes', guide('节点管理', '登记主机和设备，表格导入、批量改名和清单导出，定义类型、属性、动作及分组', 'nodes', 'node-types', 'node-groups')],
   ['identity', guide('设备身份', '注册码、设备接入认证、连接状态和离线处理', 'devices')],
   ['https', guide('HTTPS 设备通道', '设备通过独立 TLS 监听地址发起短连接请求', 'devices')],
   ['wss', guide('WSS 设备通道', '设备使用 WebSocket 长连接接入，共享设备 TLS 监听', 'devices')],
@@ -53,5 +54,6 @@ export function relatedMenus(id: string) {
 export function matches(id: string, query: string) {
   const v = describe(id)
   const terms = relatedMenus(id).flatMap(page => [page.label, ...(page.keywords ?? [])])
-  return matchesSearch(query, id, v.title, v.purpose, ...terms)
+  const checks = (checksByModule.get(id) ?? []).flatMap(v => [v.name, ...v.points, ...v.objects])
+  return matchesSearch(query, id, v.title, v.purpose, ...terms, ...checks)
 }
