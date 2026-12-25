@@ -39,6 +39,7 @@ type Operation struct {
 	Sources []Source `json:"sources"`
 }
 type AuditEntry struct {
+	Cause   string `json:"cause,omitempty"`
 	Subject string `json:"subject"`
 	Target  string `json:"target"`
 	Action  string `json:"action"`

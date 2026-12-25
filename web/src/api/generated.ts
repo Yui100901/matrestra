@@ -3057,6 +3057,7 @@ export interface CreateSpace {
   name: string;
 }
 export interface AuditEntry {
+  cause?: string;
   subject: string;
   target: string;
   action: string;

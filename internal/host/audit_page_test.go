@@ -94,3 +94,71 @@ func TestAuditPageFiltersAndCursor(t *testing.T) {
 		t.Fatal("continued reading after revocation", err)
 	}
 }
+
+func TestAuditBusinessReferences(t *testing.T) {
+	h := rolesFixture(t)
+	m, ctx := h.account(t, "history")
+	h.bind(t, m, h.builtin(t, "audit_viewer"), domain.Whole)
+	me, err := h.s.Me(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		for _, tc := range []struct {
+			space, cause, action string
+			count                int
+		}{
+			{me.Space.ID, "group-id", "batches.accept", 15}, {me.Space.ID, "single-id", "actions.accept", 5},
+			{me.Space.ID, "group-id-2", "batches.accept", 101}, {"elsewhere", "single-id", "actions.accept", 1},
+			{"elsewhere", "session-id", "actions.accept", 1}, {me.Space.ID, "session-id", "clients.logout", 1},
+		} {
+			for i := range tc.count {
+				action := tc.action
+				if i > 0 {
+					action = "job.done"
+				}
+				_, err := tx.ExecContext(ctx, `INSERT INTO audit_records(id,space_id,actor,subject,target,cause,action,outcome,at)
+     VALUES(?,?,'internal','member','node',?,?,'ok',?)`, fmt.Sprintf("%s-%s-%03d", tc.space, tc.cause, i), tc.space, tc.cause, action, i+10)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for cause, n := range map[string]int{"group-id": 15, "single-id": 5, "group-id-2": 101, "session-id": 0, "group-": 0, "GROUP-ID": 0} {
+		q := api.AuditQuery{Field: "cause", Query: cause}
+		total := 0
+		for {
+			page, err := h.s.SearchAudit(ctx, q)
+			if err != nil || len(page.Items) != min(n-total, 100) {
+				t.Fatal(cause, total, len(page.Items), err)
+			}
+			for _, v := range page.Items {
+				if v.Cause != cause || v.At != int64(total+10) {
+					t.Fatal("unexpected trace order or leak", total, v)
+				}
+				total++
+			}
+			if page.Next == "" {
+				break
+			}
+			if total >= n {
+				t.Fatal("unexpected extra page")
+			}
+			q.Before = page.Next
+		}
+		if total != n {
+			t.Fatal(total, n)
+		}
+		if page, err := h.s.SearchAudit(ctx, api.AuditQuery{Query: cause}); err != nil || len(page.Items) != min(n, 100) {
+			t.Fatal(cause, len(page.Items), err)
+		}
+	}
+	if _, err := h.s.SearchAudit(ctx, api.AuditQuery{Field: "cause", Query: " "}); !errors.Is(err, app.ErrInvalid) {
+		t.Fatal(err)
+	}
+}

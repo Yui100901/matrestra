@@ -22,6 +22,10 @@ func (s *Service) SearchAudit(ctx context.Context, in api.AuditQuery) (api.Audit
 			return ErrInvalid
 		}
 		switch in.Field {
+		case "cause":
+			if strings.TrimSpace(in.Query) == "" {
+				return ErrInvalid
+			}
 		case "", "action", "subject", "target":
 		default:
 			return ErrInvalid
@@ -39,7 +43,7 @@ func (s *Service) SearchAudit(ctx context.Context, in api.AuditQuery) (api.Audit
 			return err
 		}
 		for _, r := range list {
-			out.Items = append(out.Items, api.AuditEntry{Subject: r.Subject, Target: r.Target, Action: r.Action, Outcome: r.Outcome, At: r.At})
+			out.Items = append(out.Items, api.AuditEntry{Cause: r.Cause, Subject: r.Subject, Target: r.Target, Action: r.Action, Outcome: r.Outcome, At: r.At})
 		}
 		out.Next = next
 		return nil
