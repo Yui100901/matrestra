@@ -1,8 +1,17 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
+import { api, apply, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, settledDialog, text, verify } from './live.mjs'
 
+import { checkChoices } from '../src/features/inventory/choices.ts'
+
+assert.deepEqual(checkChoices([], ' 一楼 \r\n \n一楼').problems, ['第 1 行与第 3 行重复'])
+assert.deepEqual(checkChoices(['Room'], ' \n ROOM ').problems, ['第 2 行与已有选项「Room」重复'])
+assert.deepEqual(checkChoices([], 'İ\ni\nΟΣ\nοσ').problems, ['第 1 行与第 2 行重复', '第 3 行与第 4 行重复'])
+assert.deepEqual(checkChoices([], '  A\n  \n' + '灯'.repeat(48)).options, ['A', '灯'.repeat(48)])
+assert.equal(checkChoices([], '𠮷'.repeat(48)).problems.length, 0)
+assert.match(checkChoices([], '𠮷'.repeat(49)).problems[0], /第 1 行超过 48/)
+assert.match(checkChoices([], Array.from({ length: 33 }, (_, i) => String(i)).join('\n')).problems[0], /合计 33 项/)
 const browser = await launch()
 try {
   await withHost('dist-complete', async (url, code) => {
@@ -43,7 +52,17 @@ try {
       await button(page, '管理字段和标签').click()
       const dialog = await settledDialog(page)
       await field(dialog, '字段名称').fill(name)
-      if (values) await field(dialog, '新增选项').fill(values)
+      if (values) {
+        const choices = field(dialog, '新增选项')
+        await choices.fill('一楼\n二楼\n  一楼 ')
+        await text(dialog, '第 1 行与第 3 行重复').waitFor()
+        assert.ok(await button(dialog, '保存定义').isDisabled())
+        await choices.fill('一楼\n\n' + '房'.repeat(49))
+        await dialog.getByText(/第 3 行超过 48/).waitFor()
+        await noOverflow(page)
+        await choices.fill(values)
+        assert.ok(await button(dialog, '保存定义').isEnabled())
+      }
       else await choose(page, '字段类型', type)
       await noOverflow(page)
       await button(dialog, '保存定义').click()
@@ -51,6 +70,16 @@ try {
       await dialog.waitFor({ state: 'hidden' })
     }
     await define('楼层', '下拉选项', '一楼\n二楼')
+    await button(page, '管理字段和标签').click()
+    const existing = await settledDialog(page)
+    await choose(page, '管理已有字段', '楼层')
+    await field(existing, '新增选项').fill('\n 二楼 ')
+    await text(existing, '第 2 行与已有选项「二楼」重复').waitFor()
+    assert.ok(await button(existing, '保存定义').isDisabled())
+    await field(existing, '新增选项').fill(' 三楼 ')
+    assert.ok(await button(existing, '保存定义').isEnabled())
+    await existing.getByRole('button', { name: /取\s*消/ }).click()
+    await existing.waitFor({ state: 'hidden' })
     await define('重点巡检', '标签')
     await check(page, '选择本页可编辑项').check()
     await button(page, '批量设置资料（3）').click()
@@ -231,6 +260,56 @@ try {
     await text(page, '接线说明 · 第 2 版 · 已归档').waitFor()
     await closeDocs()
     console.log('Pinned attachment, new revision, historic download and archive at 320 px passed')
+    await button(page, '清除筛选').click()
+    await text(page, '匹配 4 项').waitFor()
+    const selectTwo = async () => {
+      for (const name of ['东厅灯', '机架甲']) await check(page, '选择' + name).check()
+      await button(page, '批量设置资料（2）').click()
+      await settledDialog(page)
+    }
+    await selectTwo()
+    await choose(page, '字段值', '一楼')
+    await button(page, '再添加一个字段或标签').click()
+    assert.ok(await button(page, '预览资料变更').isDisabled())
+    await choose(page, '管理字段 2', '重点巡检')
+    await check(page, '移除标签 2').check()
+    await noOverflow(page)
+    await button(page, '预览资料变更').click()
+    await text(page, '楼层 · 变更 2 项，保持原值 0 项').waitFor()
+    await text(page, '重点巡检 · 变更 1 项，保持原值 1 项').waitFor()
+    await text(page, '重点巡检 · 已添加 → 未设置').waitFor()
+    await text(page, '重点巡检 · 未设置（保持原值）').waitFor()
+    await noOverflow(page)
+    const verified = await verify(page, actor.password)
+    await verified.getByRole('button', { name: /取\s*消/ }).click()
+    await button(page, '预览资料变更').waitFor()
+    const unchanged = (await post('catalog/search', {})).profiles.find(v => v.id === lamp.id)
+    assert.equal(unchanged.values.length, 2)
+    assert.equal(unchanged.values[0].value, '二楼')
+    assert.ok(await check(page, '移除标签 2').isChecked())
+    const commands = []
+    const record = req => {
+      const path = new URL(req.url()).pathname
+      if (/\/catalog\/(preview|review|apply)$/.test(path)) {
+        const data = req.postDataJSON()
+        commands.push([path.split('/').at(-1), data.change ?? data])
+      }
+    }
+    page.on('request', record)
+    await button(page, '预览资料变更').click()
+    await apply(page, actor.password)
+    await text(page, '资料已保存 · 变更 2 项').waitFor()
+    page.off('request', record)
+    assert.deepEqual(commands.map(v => v[0]), ['preview', 'review', 'apply'])
+    const original = commands[0][1]
+    assert.equal(original.targets.length, 2)
+    assert.deepEqual(original.patch.map(v => v.value), ['一楼', ''])
+    assert.deepEqual(commands[1][1], original)
+    assert.deepEqual(commands[2][1], original)
+    for (const name of ['东厅灯', '机架甲']) await text(row(page, name), '楼层 · 一楼').waitFor()
+    assert.equal(await text(row(page, '东厅灯'), '重点巡检').count(), 0)
+    await text(row(page, '东厅灯二'), '重点巡检').waitFor()
+    await text(row(page, '入口服务'), '楼层 · 二楼').waitFor()
     assert.deepEqual(errors, [])
     console.log('Shared metadata across a device, host and service, batch review, export scope and 320 px layout passed')
   }, run => run('setup-code'), 'complete')

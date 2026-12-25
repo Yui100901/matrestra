@@ -1,10 +1,11 @@
-import { useState } from 'react'
-import { Alert, Checkbox, Input, Modal, Select, Tag } from 'antd'
+import { useId, useState } from 'react'
+import { Alert, Button, Checkbox, Input, Modal, Select, Tag } from 'antd'
 import type { CatalogDelta, CatalogEdit, CatalogField, CatalogPage, CatalogSchema, CatalogValue, Resource } from '../../api/generated'
 import type { Client } from '../../api/client'
 import { Review } from '../../patterns/Review'
 import Sensitive from '../../patterns/Sensitive'
 import { useAction } from '../../patterns/useAction'
+import { checkChoices } from './choices'
 import { options } from './labels'
 import s from '../../patterns/Fields.module.css'
 
@@ -16,20 +17,22 @@ export function FieldEditor({ client, schema, close, saved }: Actions & { schema
   const { run, busy, error, clear } = useAction()
   const [value, edit] = useState(blank)
   const [lines, fill] = useState('')
-  const choices = lines.split('\n').map(v => v.trim()).filter(Boolean)
+  const help = useId()
   const initial = schema.fields.find(f => f.id === value.id)
-  const field = { ...value, name: value.name.trim(), options: [...(initial?.options ?? []), ...choices] }
-  const invalid = !field.name || field.options.length > 32 || field.options.some(v => v.length > 48) ||
-    (field.type === 'choice' && !field.options.length) || new Set(field.options.map(o => o.toLowerCase())).size !== field.options.length
+  const choices = checkChoices(initial?.options ?? [], lines)
+  const field = { ...value, name: value.name.trim(), options: choices.options }
+  const invalid = !field.name || (field.type === 'choice' && (!field.options.length || !!choices.problems.length)) ||
+    (!initial && schema.fields.length >= 32)
   function choose(v: CatalogField) { edit(v); fill(''); clear() }
   function submit() {
+    if (invalid) return
     void run(async () => {
       await client.call('catalogDefine', { field, revision: schema.revision })
       saved('已保存空间字段「' + field.name + '」')
     })
   }
   return <Modal open title="管理字段和标签" onCancel={close} onOk={submit} confirmLoading={busy}
-    cancelText="取消" okText="保存定义" okButtonProps={{ disabled: invalid || (!initial && schema.fields.length >= 32) }}>
+    cancelText="取消" okText="保存定义" okButtonProps={{ disabled: invalid }}>
     <div className={s.stack}>
       <p>本空间共用，已定义 {schema.fields.length} / 32 项。修改名称会同步改变所有资源的显示。不要填写秘密。</p>
       <label className={s.field}>管理已有字段
@@ -43,9 +46,14 @@ export function FieldEditor({ client, schema, close, saved }: Actions & { schema
       {field.type === 'choice' && <>
         {initial && <div>已使用的选项会保留。{initial.options.join('、')}</div>}
         <label className={s.field}>新增选项，每行一项
-          <Input.TextArea aria-label="新增选项" value={lines} rows={4} maxLength={1600}
+          <Input.TextArea aria-label="新增选项" value={lines} rows={4} aria-describedby={help}
+            aria-invalid={!!choices.problems.length} status={choices.problems.length ? 'error' : undefined}
             onChange={e => fill(e.target.value)} placeholder={'一楼\n二楼'} /></label>
-        <span className={s.muted}>最多 32 项，每项最多 48 字，不能重复。</span>
+        <div id={help} aria-live="polite">
+          <span className={s.muted}>合计 {choices.options.length} / 32 项，每项最多 48 字。忽略空行和首尾空白，行号按输入框原文计算。</span>
+          {choices.problems.slice(0, 8).map(v => <div className={s.problem} key={v}>{v}</div>)}
+          {choices.problems.length > 8 && <div className={s.problem}>另有 {choices.problems.length - 8} 处，请先修改上述选项。</div>}
+        </div>
       </>}
       {field.type === 'tag' && <span className={s.muted}>定义后可为任意获准的资源添加或移除这个标签。</span>}
       {error && <Alert type="error" title={error} />}
@@ -68,30 +76,63 @@ export function Labels({ schema, values }: { schema: CatalogSchema; values: Cata
   </div>
 }
 
-export function ValueInput({ field, value, change }: {
+export function ValueInput({ field, value, change, label = '字段值' }: {
+  label?: string
   field: CatalogField; value: string; change: (value: string) => void
 }) {
   if (field.type === 'tag') return <span>添加标签「{field.name}」</span>
-  if (field.type === 'choice') return <Select aria-label="字段值" placeholder="选择选项" value={value || undefined}
+  if (field.type === 'choice') return <Select aria-label={label} placeholder="选择选项" value={value || undefined}
     options={field.options.map(v => ({ value: v, label: v }))} onChange={change} />
-  return <Input aria-label="字段值" maxLength={120} inputMode={field.type === 'number' ? 'decimal' : 'text'}
+  return <Input aria-label={label} maxLength={120} inputMode={field.type === 'number' ? 'decimal' : 'text'}
     placeholder={field.type === 'number' ? '输入数字' : '输入普通文本'} value={value} onChange={e => change(e.target.value)} />
 }
 
 type EditProps = Actions & { schema: CatalogSchema; page: CatalogPage; items: Resource[] }
+type Row = { id: string; value: string; remove: boolean }
+const row = (id = ''): Row => ({ id, value: '', remove: false })
+
+function patchValue(field: CatalogField | undefined, input: Row) {
+  if (!field) return
+  if (input.remove) return { field: field.id, value: '' }
+  const value = field.type === 'tag' ? 'true' : input.value.trim()
+  if (!value || Array.from(value).length > 120 || /\p{Cc}/u.test(value)) return
+  if (field.type === 'number' && (!Number.isFinite(Number(value)) || Math.abs(Number(value)) > 1e15 ||
+    !/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(value))) return
+  return { field: field.id, value }
+}
+
+function Changes({ deltas, fields }: { deltas: CatalogDelta[]; fields: CatalogField[] }) {
+  const raw = (list: CatalogValue[], field: CatalogField) => list.find(v => v.field === field.id)?.value
+  function display(list: CatalogValue[], field: CatalogField) {
+    const v = raw(list, field)
+    return !v ? '未设置' : field.type === 'tag' ? '已添加' : '「' + v + '」'
+  }
+  return <div className={s.stack}>
+    {fields.map(f => {
+      const count = deltas.filter(d => raw(d.before, f) !== raw(d.after, f)).length
+      return <strong key={f.id}>{f.name} · 变更 {count} 项，保持原值 {deltas.length - count} 项</strong>
+    })}
+    {deltas.map(v => <div key={v.id} className={s.note}>
+      <strong>{v.name}</strong><div className={s.code}>{v.id}</div>
+      {fields.map(f => <div key={f.id}>{f.name} · {display(v.before, f)}
+        {raw(v.before, f) === raw(v.after, f) ? '（保持原值）' : ' → ' + display(v.after, f)}</div>)}
+    </div>)}
+    <span>未列出的字段和标签保留各自的原值。</span>
+  </div>
+}
+
 export function ProfileEditor({ client, schema, items, page, close, saved }: EditProps) {
   const { busy, run, error, clear } = useAction()
-  const [id, pick] = useState(schema.fields[0]!.id)
-  const field = schema.fields.find(f => f.id === id)!
-  const [value, set] = useState('')
-  const [remove, reset] = useState(false)
+  const [rows, set] = useState<Row[]>(() => [row(schema.fields[0]!.id)])
   const [preview, show] = useState<{ change: CatalogEdit; deltas: CatalogDelta[] }>()
-  const next = remove ? '' : field.type === 'tag' ? 'true' : value.trim()
+  const fields = new Map(schema.fields.map(f => [f.id, f]))
+  const patch = rows.flatMap(v => patchValue(fields.get(v.id), v) ?? [])
   const batch = items.length > 1
-  const invalid = !remove && (!next || (field.type === 'number' && !Number.isFinite(Number(next))))
+  const invalid = patch.length !== rows.length || new Set(rows.map(v => v.id)).size !== rows.length
   const title = batch ? '批量设置资料' : '设置资源资料'
   function inspect() {
-    const change = { schemaRevision: schema.revision, patch: [{ field: field.id, value: next }],
+    if (invalid) return
+    const change = { schemaRevision: schema.revision, patch,
       targets: items.map(item => ({ id: item.id, revision: item.revision,
         profileRevision: page.profiles!.find(p => p.id === item.id)!.revision })) }
     void run(async () => show({ change, deltas: await client.call('catalogPreview', change) }))
@@ -100,28 +141,37 @@ export function ProfileEditor({ client, schema, items, page, close, saved }: Edi
     okButtonProps={{ disabled: invalid }} cancelText="取消" onCancel={close}>
     <div className={s.stack}>
       <span className={s.wrap}>{items.map(v => v.name).join('、')} · 共 {items.length} 项</span>
-      <label className={s.field}>管理字段<Select aria-label="管理字段" value={field.id}
-        options={schema.fields.map(f => ({ value: f.id, label: f.name }))}
-        onChange={v => { pick(v); set(''); reset(false); clear() }} /></label>
-      {!remove && <div className={s.field}><ValueInput field={field} value={value} change={set} /></div>}
-      <Checkbox checked={remove} onChange={e => reset(e.target.checked)}>{field.type === 'tag' ? '移除标签' : '清除此字段'}</Checkbox>
-      <div className={s.muted}>只改变所选资料。设备属性、接入身份和权限均保持不变。</div>
+      {rows.map((v, i) => {
+        const field = fields.get(v.id)
+        const suffix = i ? ' ' + (i + 1) : ''
+        const available = schema.fields.filter(f => f.id === v.id || !rows.some(r => r.id === f.id))
+        function replace(next: Row) { clear(); set(rows.map((item, n) => i === n ? next : item)) }
+        return <div key={i} className={s.stack + ' ' + s.note}>
+          <label className={s.field}>管理字段{suffix}<Select aria-label={'管理字段' + suffix} value={v.id || undefined}
+            placeholder="选择要更改的字段或标签" options={available.map(f => ({ value: f.id, label: f.name }))}
+            onChange={id => replace(row(id))} /></label>
+          {field && <>
+            {!v.remove && <div className={s.field}><ValueInput field={field} value={v.value} label={'字段值' + suffix}
+              change={value => replace({ ...v, value })} /></div>}
+            {v.value && !patchValue(field, v) && <span className={s.problem}>{field.type === 'number'
+              ? '请输入绝对值不超过 10¹⁵ 的有效数字' : '请填写有效内容，最多 120 字'}</span>}
+            <Checkbox checked={v.remove} onChange={e => replace({ ...v, remove: e.target.checked })}>
+              {field.type === 'tag' ? '移除标签' : '清除此字段'}{suffix}</Checkbox>
+          </>}
+          {rows.length > 1 &&
+            <Button onClick={() => { clear(); set(rows.filter((_, j) => i !== j)) }}>不更改第 {i + 1} 项</Button>}
+        </div>
+      })}
+      {rows.length < schema.fields.length &&
+        <Button disabled={rows.some(r => !r.id)} onClick={() => set([...rows, row()])}>再添加一个字段或标签</Button>}
+      <div className={s.muted}>未选择的字段和标签保留原值。设备属性、接入身份和权限均保持不变。</div>
       {error && <Alert type="error" title={error} />}
     </div>
   </Modal>
-  const display = (list: CatalogValue[]) => {
-    const v = list.find(v => v.field === field.id)
-    return !v ? '未设置' : field.type === 'tag' ? '已添加' : '「' + v.value + '」'
-  }
-  const raw = (list: CatalogValue[]) => list.find(v => v.field === field.id)?.value
-  const changed = preview.deltas.filter(d => raw(d.before) !== raw(d.after)).length
-  const summary = <div className={s.stack}>
-    <strong>{field.name} · 变更 {changed} 项，保持原值 {items.length - changed} 项</strong>
-    {preview.deltas.map(v => <div key={v.id} className={s.row}>
-      <div className={s.grow}>{v.name}<div className={s.code}>{v.id}</div></div>
-      <span>{display(v.before)} → {display(v.after)}</span>
-    </div>)}
-  </div>
+  const edited = preview.change.patch.map(v => fields.get(v.field)!)
+  const changed = preview.deltas.filter(d => edited.some(f =>
+    d.before.find(v => v.field === f.id)?.value !== d.after.find(v => v.field === f.id)?.value)).length
+  const summary = <Changes deltas={preview.deltas} fields={edited} />
   const back = () => { clear(); show(undefined) }
   const submit = async (token: string) => {
     await client.call('catalogApply', { change: preview.change, token })
