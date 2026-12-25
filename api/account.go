@@ -28,12 +28,13 @@ type PasswordChange struct {
 	Next    string `json:"next"`
 }
 type Member struct {
-	ID          string `json:"id"`
-	Handle      string `json:"handle"`
-	DisplayName string `json:"displayName"`
-	Kind        string `json:"kind"`
-	Enabled     bool   `json:"enabled"`
-	Revision    int64  `json:"revision"`
+	InstallationRoot bool   `json:"installationRoot"`
+	ID               string `json:"id"`
+	Handle           string `json:"handle"`
+	DisplayName      string `json:"displayName"`
+	Kind             string `json:"kind"`
+	Enabled          bool   `json:"enabled"`
+	Revision         int64  `json:"revision"`
 }
 type Space struct {
 	ID   string `json:"id"`
@@ -41,14 +42,15 @@ type Space struct {
 	Name string `json:"name"`
 }
 type Account struct {
-	Scoped      []string `json:"scoped"`
-	Member      Member   `json:"member"`
-	Space       Space    `json:"space"`
-	Spaces      []Space  `json:"spaces"`
-	MustChange  bool     `json:"mustChange"`
-	ExpiresAt   int64    `json:"expiresAt"`
-	Permissions []string `json:"permissions"`
-	Revision    int64    `json:"revision"`
+	PasswordChangeRecommended bool     `json:"passwordChangeRecommended"`
+	Scoped                    []string `json:"scoped"`
+	Member                    Member   `json:"member"`
+	Space                     Space    `json:"space"`
+	Spaces                    []Space  `json:"spaces"`
+	MustChange                bool     `json:"mustChange"`
+	ExpiresAt                 int64    `json:"expiresAt"`
+	Permissions               []string `json:"permissions"`
+	Revision                  int64    `json:"revision"`
 }
 type SwitchSpace struct {
 	ID string `json:"id"`

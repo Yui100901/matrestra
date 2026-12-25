@@ -127,10 +127,11 @@ func (s *Service) administrators(ctx context.Context, tx *sql.Tx, space string) 
 		err := tx.QueryRowContext(ctx, `SELECT 1 FROM role_bindings b JOIN roles r ON r.id=b.role_id
    JOIN memberships m ON m.id=b.member_id JOIN principals p ON p.id=m.principal_id
    JOIN binding_scopes sc ON sc.binding_id=b.id
-   WHERE r.builtin=? AND (r.space_id=? OR r.builtin='platform_admin')
+   WHERE (r.builtin=? OR (r.builtin=? AND p.id=(SELECT root_principal FROM iam_setup WHERE singleton=1)))
+   AND (r.space_id=? OR r.builtin='platform_admin')
    AND b.revoked_at IS NULL AND b.starts_at<=? AND b.ends_at=0 AND r.state='active'
    AND sc.project='*' AND sc.environment='*' AND sc.node='*' AND sc.object_id='*'
-   AND p.kind='person' AND p.enabled=1 AND p.must_change=0 AND m.enabled=1 LIMIT 1`, kind, space, s.bus.Now().UnixMilli()).Scan(&one)
+   AND p.kind='person' AND p.enabled=1 AND p.must_change=0 AND m.enabled=1 LIMIT 1`, kind, rootBuiltin, space, s.bus.Now().UnixMilli()).Scan(&one)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrLastAdmin
 		}

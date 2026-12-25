@@ -80,7 +80,8 @@ export default function Roles(props: Context) {
       </Panel>
       <div ref={editor} className={s.stack}>
         <Panel title={draft ? labels[draft.mode] : role?.name} extra={!draft && role && role.state !== 'archived' && <div className={s.controls}>
-          <Button icon={<CopyOutlined aria-hidden="true" />} onClick={() => start('copy', role)}>复制</Button>
+          {role.builtin === 'installation_root' ? <span className={s.muted}>root 专属，随安装包更新</span> :
+            <Button icon={<CopyOutlined aria-hidden="true" />} onClick={() => start('copy', role)}>复制</Button>}
           {!role.builtin && <Button icon={<EditOutlined aria-hidden="true" />} onClick={() => start('update', role)}>编辑</Button>}
         </div>}>
           <div className={s.stack}>

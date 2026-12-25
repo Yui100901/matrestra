@@ -79,7 +79,8 @@ export default function Members({ client, account, refresh }: Context) {
             </div>
             <span className={s.muted}>{kinds[m.kind]}</span>
             <Status tone={m.enabled ? 'success' : 'danger'}>{m.enabled ? '已启用' : '已禁用'}</Status>
-            <Button danger={m.enabled} onClick={() => setTarget(m)}>{m.enabled ? '禁用' : '启用'}</Button>
+            {m.installationRoot ? <span className={s.muted}>安装账号</span> :
+              <Button danger={m.enabled} onClick={() => setTarget(m)}>{m.enabled ? '禁用' : '启用'}</Button>}
           </div>)}
     </Panel>
     <Modal open={create} destroyOnHidden title="添加成员" okText="添加" cancelText="取消" onCancel={close}

@@ -25,7 +25,8 @@ func insertMember(ctx context.Context, tx *sql.Tx, space, principal string, m ap
 func (s *Service) Members(ctx context.Context) ([]api.Member, error) {
 	list := []api.Member{}
 	err := s.run(ctx, "members.read", "iam.members", func(ctx context.Context, tx *sql.Tx, a identity) error {
-		rows, err := tx.QueryContext(ctx, `SELECT m.id,m.handle,m.display_name,p.kind,m.enabled,m.revision
+		rows, err := tx.QueryContext(ctx, `SELECT m.id,m.handle,m.display_name,p.kind,m.enabled,m.revision,
+   p.id IS (SELECT root_principal FROM iam_setup WHERE singleton=1)
    FROM memberships m JOIN principals p ON p.id=m.principal_id WHERE m.space_id=? ORDER BY m.handle`, a.space.ID)
 		if err != nil {
 			return err
@@ -33,7 +34,7 @@ func (s *Service) Members(ctx context.Context) ([]api.Member, error) {
 		defer rows.Close()
 		for rows.Next() {
 			var m api.Member
-			if err := rows.Scan(&m.ID, &m.Handle, &m.DisplayName, &m.Kind, &m.Enabled, &m.Revision); err != nil {
+			if err := rows.Scan(&m.ID, &m.Handle, &m.DisplayName, &m.Kind, &m.Enabled, &m.Revision, &m.InstallationRoot); err != nil {
 				return err
 			}
 			list = append(list, m)
@@ -97,7 +98,8 @@ func (s *Service) UpdateMember(ctx context.Context, in api.UpdateMember) error {
 		var principal string
 		var revision int64
 		var active bool
-		err := tx.QueryRowContext(ctx, `SELECT principal_id,revision,enabled FROM memberships WHERE space_id=? AND id=?`, a.space.ID, in.ID).Scan(&principal, &revision, &active)
+		err := tx.QueryRowContext(ctx, `SELECT principal_id,revision,enabled FROM memberships WHERE space_id=? AND id=?
+   AND principal_id IS NOT (SELECT root_principal FROM iam_setup WHERE singleton=1)`, a.space.ID, in.ID).Scan(&principal, &revision, &active)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrDenied
 		}

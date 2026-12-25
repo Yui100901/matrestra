@@ -24,7 +24,7 @@ export default function Grants(props: Context) {
   useDraft(!!draft)
   if (!data) return error ? <ErrorPanel error={error} reload={reload} /> : <LoadState state="loading" />
   const members = data.members.filter(m => m.enabled && m.id !== props.account.member.id)
-  const usable = data.roles.filter(r => r.state === 'active' && r.permissions.length &&
+  const usable = data.roles.filter(r => r.builtin !== 'installation_root' && r.state === 'active' && r.permissions.length &&
     r.permissions.every(id => data.permissions.some(p => p.enabled && p.id === id)))
   const role = draft?.role
   const stale = !!role && !usable.some(r => r.id === role.id && r.revision === role.revision)
@@ -102,6 +102,7 @@ export default function Grants(props: Context) {
       {!filtered.length && <LoadState state="empty" />}
       {filtered.map(b => {
         const member = who(data, b.memberId)
+        const installation = data.roles.some(r => r.id === b.roleId && r.builtin === 'installation_root')
         const label = roleName(data, b.roleId)
         const state = b.revoked ? '已撤回' : b.endsAt && b.endsAt <= Date.now() ? '已过期' :
           b.startsAt > Date.now() ? '待生效' : data.roles.find(r => r.id === b.roleId)?.state !== 'active' ? '角色停用' :
@@ -111,10 +112,10 @@ export default function Grants(props: Context) {
             <strong>{member} · {label}</strong>
             {byId.has(b.memberId) && <div className={s.muted}>账号 {byId.get(b.memberId)?.handle}</div>}
             <div>{b.scopes.map(scopeName).join('、')}</div>
-            <span className={s.muted}>{b.groupId ? '组授权' : '直接授权'} · {deadline(b.startsAt)} 至 {deadline(b.endsAt)}</span>
+            <span className={s.muted}>{installation ? '安装账号专属' : b.groupId ? '组授权' : '直接授权'} · {deadline(b.startsAt)} 至 {deadline(b.endsAt)}</span>
           </div>
           <Status tone={state === '授权中' ? 'success' : 'neutral'}>{state}</Status>
-          {!b.revoked && <Button danger disabled={!!draft || action.busy}
+          {!b.revoked && !installation && <Button danger disabled={!!draft || action.busy}
             onClick={() => void action.preview({ revision: data.revision, withdraw: { id: b.id, revision: b.revision } }, '撤回授权')}>撤回</Button>}
         </div>
       })}

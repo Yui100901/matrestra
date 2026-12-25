@@ -105,8 +105,8 @@ func (s *Service) persistVersion(ctx context.Context, tx *sql.Tx, a identity, r 
 	return nil
 }
 
-// Seed new definitions only. Existing roles keep exactly the same permission
-// versions after a package upgrade, including built-in roles.
+// Seed new definitions only. Ordinary roles, including built-in duties,
+// keep exactly the same permission versions after a package upgrade.
 func (s *Service) seed(ctx context.Context, tx *sql.Tx, a identity) error {
 	for code, ids := range s.catalog.defaults {
 		var n int
@@ -134,25 +134,16 @@ func (s *Service) seed(ctx context.Context, tx *sql.Tx, a identity) error {
 // queues existing administrators exactly once for explicit delegation limits.
 func (s *Service) Prepare(ctx context.Context) error {
 	return s.bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT id FROM spaces")
+		spaces, err := spaceIDs(ctx, tx)
 		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		var spaces []string
-		for rows.Next() {
-			var id string
-			if err := rows.Scan(&id); err != nil {
-				return err
-			}
-			spaces = append(spaces, id)
-		}
-		if err := rows.Err(); err != nil {
 			return err
 		}
 		for _, id := range spaces {
 			a := identity{principal: "installer", space: api.Space{ID: id}, member: api.Member{ID: "installer"}}
 			if err := s.seed(ctx, tx, a); err != nil {
+				return err
+			}
+			if err := s.syncRoot(ctx, tx, id); err != nil {
 				return err
 			}
 		}

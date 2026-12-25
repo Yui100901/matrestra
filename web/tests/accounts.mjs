@@ -97,6 +97,7 @@ try {
     await person.goto(url)
     await login(person, 'reader', temporary)
     await heading(person, '首次登录，请修改密码')
+    assert.equal(await button(person, '跳过并进入工作台').count(), 0)
     assert.equal(await link(person, '工作台').count(), 0)
     await noOverflow(person)
     await fill(person, '当前密码', temporary)

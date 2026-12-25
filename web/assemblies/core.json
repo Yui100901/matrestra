@@ -19,7 +19,8 @@
       "005_groups.sql",
       "006_membership_fence.sql",
       "007_confirmations.sql",
-      "008_authenticator.sql"
+      "008_authenticator.sql",
+      "009_installation.sql"
     ]
   }
 ]

@@ -77,6 +77,9 @@ func (s *Service) grant(ctx context.Context, tx *sql.Tx, a identity, in api.Gran
 	if err != nil {
 		return zero, err
 	}
+	if r.Builtin == rootBuiltin {
+		return zero, ErrDenied
+	}
 	if r.Revision != in.RoleRevision || r.State != "active" {
 		return zero, ErrConflict
 	}
@@ -133,6 +136,9 @@ func (s *Service) withdraw(ctx context.Context, in api.Withdrawal, plan *changeP
 		r, err := readRole(ctx, tx, a.space.ID, role)
 		if err != nil {
 			return err
+		}
+		if r.Builtin == rootBuiltin {
+			return ErrDenied
 		}
 		bindings, err := readBindings(ctx, tx, a.space.ID, role)
 		if err != nil {

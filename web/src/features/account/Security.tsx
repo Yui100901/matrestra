@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, App, Button, Form, Input } from 'antd'
+import { Alert, App, Button, Form, Input, Space } from 'antd'
 import { DesktopOutlined } from '@ant-design/icons'
 import { Failure, reason } from '../../api/client'
 import type { ActiveSession, PasswordChange } from '../../api/generated'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import { Review } from '../../patterns/Review'
+import { useNavigation } from '../../patterns/Navigation'
 import type { Context } from './Workspace'
 import Authenticator from './Authenticator'
 import { secretRules } from './rules'
@@ -63,8 +64,28 @@ export default function Security(props: Context) {
   const { client, account, refresh } = props
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const first = account.mustChange
+  const { navigate } = useNavigation()
+  const suggested = account.passwordChangeRecommended && !account.mustChange
+  const first = account.mustChange || suggested
+  const [skipping, setSkipping] = useState(false)
+  async function skip() {
+    if (!suggested || skipping || saving) return
+    setSkipping(true)
+    setError('')
+    try {
+      await client.call('skipPasswordPrompt', undefined)
+      if (client.signal.aborted) return
+      navigate('/console/home', true)
+      refresh()
+    } catch (err) {
+      if (!client.signal.aborted) {
+        setError(reason(err))
+        setSkipping(false)
+      }
+    }
+  }
   async function submit({ current, next }: PasswordChange) {
+    if (skipping || saving) return
     setError('')
     if (current === next) { setError('新密码不能与原密码相同'); return }
     setSaving(true)
@@ -79,13 +100,14 @@ export default function Security(props: Context) {
     }
   }
   return <>
-    <PageHeader title={first ? '首次登录，请修改密码' : '个人安全'}
+    <PageHeader title={suggested ? '首次登录，建议修改初始密码' : first ? '首次登录，请修改密码' : '个人安全'}
       description={account.member.displayName + ' · ' + account.member.handle + ' / ' + account.space.slug} />
     <div className={first ? s.single : s.columns}>
       <Panel title="修改密码">
         <div className={s.stack}>
           <Alert type={first ? 'warning' : 'info'} showIcon
-            title={first ? '修改临时密码后才能继续访问' : '更新后将退出所有空间的登录会话'} />
+            title={suggested ? 'root 可管理所有空间和已安装功能' : first ? '修改临时密码后才能继续访问' : '更新后将退出所有空间的登录会话'}
+            description={suggested ? '可跳过此次提醒，稍后在「个人安全」修改。修改密码后，所有空间的登录会话都会失效。' : undefined} />
           {error && <Alert showIcon type="error" title={error} />}
           <Form<PasswordChange> requiredMark={false} layout="vertical" onFinish={submit}>
             <Form.Item label="当前密码" name="current" rules={[{ required: true, message: '请输入当前密码' }]}>
@@ -101,7 +123,10 @@ export default function Security(props: Context) {
             ]}>
               <Input.Password autoComplete="new-password" />
             </Form.Item>
-            <Button type="primary" loading={saving} htmlType="submit">更新密码并退出</Button>
+            <Space wrap>
+              <Button type="primary" loading={saving} disabled={skipping} htmlType="submit">更新密码并退出</Button>
+              {suggested && <Button htmlType="button" loading={skipping} disabled={saving} onClick={() => void skip()}>跳过并进入工作台</Button>}
+            </Space>
           </Form>
         </div>
       </Panel>

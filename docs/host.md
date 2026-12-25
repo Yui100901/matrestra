@@ -10,7 +10,9 @@ out/matrestra migrate --data ./data --key-file ./master.key
 out/matrestra serve --data ./data --key-file ./master.key --listen 127.0.0.1:7331
 ```
 
-首次安装的管理员引导见[身份与会话](identity.md)。`keygen` 只在首次安装运行，示例使用仅限本机开发的路径。请将主密钥安全托管在数据目录及构建目录之外，避免清理产物时丢失。`serve` 会先复核迁移，`migrate` 可单独离线执行。
+`keygen` 只在首次安装运行。请将主密钥安全托管在数据目录及构建目录之外。`migrate` 仅执行迁移。首次 `serve` 默认创建空间 `default` 和安装超级管理员 `root`。可由部署工具向首次启动进程注入 `MATRESTRA_ROOT_PASSWORD`，兼容 `ADMIN_PASSWORD`。未提供时从本机 `./data/initial-root-password.txt` 领取随机密码。要在网页操作，请构建配套控制台并在启动命令中增加 `--web-dir web/dist`。完整包和许可包请使用各自的前端构建目录。
+
+如需用引导码创建普通管理员，在首次 `serve` 前运行 `setup-code`。已初始化的实例需要停机执行 `install-root` 才会增加安装账号。具体操作与恢复限制见[身份与会话](identity.md)。
 
 `GET /healthz` 返回存活状态 `ok`，`GET /readyz` 返回接流量状态 `ready`。Ctrl+C 或 SIGTERM 停止接流量，给在途请求 15 秒完成。错误响应含 `code`、`requestId`，以服务端生成的 `X-Request-ID` 关联。启动诊断只返回安全类别，不回显配置、请求或内部错误。
 

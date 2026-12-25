@@ -10,6 +10,7 @@ import s from '../../patterns/Fields.module.css'
 const labels: Record<string, string> = { ok: '成功', denied: '拒绝', failed: '失败', unknown: '结果不明' }
 const names = new Map([
   ['account.login', '登录'], ['account.logout', '退出登录'], ['account.password', '修改密码'],
+  ['account.password_skip', '跳过初始改密提醒'], ['root.install', '添加安装超级管理员'], ['root.refresh', '更新安装账号权限'],
   ['account.revoke', '撤销会话'], ['account.switch', '切换空间'], ['account.verify', '身份验证'],
   ['members.add', '添加成员'], ['members.status', '变更成员状态'], ['role.create', '创建角色'],
   ['role.update', '修改角色'], ['binding.create', '分配角色'], ['binding.revoke', '撤回授权'],

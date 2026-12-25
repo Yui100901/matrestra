@@ -23,6 +23,9 @@ go vet -tags containers ./cmd/matrestra ./internal/host
 go vet -tags complete ./cmd/matrestra ./internal/host
 go vet -tags resources ./cmd/matrestra ./internal/host
 go test -count=1 ./...
+for tag in license complete; do
+  go test -count=1 -tags "$tag" ./internal/host -run '^TestInstallationRootPackage$'
+done
 for tag in resources license sensors wss mqtt iot complete; do
   go test -count=1 -tags "$tag" ./internal/host -run '^TestHTTPS|^TestWSS|^TestMQTT|^TestBatch|^TestSeatsLiveHooks'
 done
