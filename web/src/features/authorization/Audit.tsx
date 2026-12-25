@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input, Select } from 'antd'
+import { actionWords, batchWords } from '../../patterns/businessWords'
 import { useNavigation } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
@@ -14,10 +15,15 @@ const names = new Map([
   ['role.update', '修改角色'], ['binding.create', '分配角色'], ['binding.revoke', '撤回授权'],
   ['confirmation.issue', '签发确认'], ['confirmation.consume', '使用确认'], ['limit.adopt', '追加委派上限'],
   ['identity.device.heartbeat', '设备心跳'], ['actions.result.succeeded', '动作成功'], ['actions.result.failed', '动作失败'],
+  ['batches.accept', '群控受理'], ['batches.pause.threshold', '群控达到暂停阈值'], ['batches.resume', '群控继续'],
+  ['batches.finished.success', '群控全部成功'], ['actions.accept', '受理动作'], ['actions.dispatch', '发送动作'],
+  ['actions.received', '设备收到动作'], ['actions.confirm', '状态已确认'], ['actions.late.succeeded', '成功回执迟到'],
+  ['actions.reconcile.executed', '人工核对已执行'], ['actions.reconcile.not_executed', '人工核对未执行'],
+  ['identity.exchange', '设备交换'], ['identity.device.renew', '设备续期'], ['identity.device.connect', '设备连接'],
   ['job.failed', '任务失败'], ['job.done', '任务完成'], ['job.reject', '拒绝任务'], ['job.lost', '任务失联'],
 ])
 
-const initial = { query: '', field: '', start: '', end: '', outcome: '' }
+const initial = { category: '', query: '', field: '', start: '', end: '', outcome: '' }
 const time = (v: number) => new Date(v).toLocaleString('zh-CN', { hour12: false })
 
 export default function Audit({ client }: Context) {
@@ -34,7 +40,7 @@ export default function Audit({ client }: Context) {
     const timer = window.setTimeout(() => debounce(filter.query), 200)
     return () => window.clearTimeout(timer)
   }, [filter.query])
-  const { start, end, field, outcome } = filter
+  const { start, end, field, outcome, category } = filter
   const from = start ? Date.parse(start) : 0
   const until = end ? Date.parse(end) : 0
   const invalid = from < 0 || until < 0 || !Number.isFinite(from + until) || !!end && from >= until
@@ -43,15 +49,20 @@ export default function Audit({ client }: Context) {
   const alias = (!field || field === 'action') && [...names].find(([, label]) => word === label)
   const { data, error, reload } = useQuery(client, 'auditSearch', {
     before: pages.at(-1) ?? '', field, query: alias ? alias[0] === 'account.login' ? 'login' : alias[0] : word,
-    outcome, start: from, end: until,
+    outcome, category, start: from, end: until,
   }, !invalid && !missing && filter.query === term)
   const results = data?.items
   return <div className={s.stack}>
     <PageHeader title="空间审计" description="在当前空间的全部留存记录中查询，按业务关联号精确查找时从受理开始，其他查询从最新开始。每页最多 100 条。时间按本地时区。"
       actions={<Button onClick={() => { jump([]); reload() }}>刷新记录</Button>} />
+    <div role="group" aria-label="记录来源" className={s.actions}>
+      {Object.entries({ '': '全部', people: '人员操作', devices: '设备通讯' }).map(([value, label]) =>
+        <Button key={value} type={category === value ? 'primary' : 'default'} aria-pressed={category === value}
+          onClick={() => change({ category: value })}>{label}</Button>)}
+    </div>
     <div className={s.fields}>
       <label className={s.field}>查找记录<Input aria-label="查找记录" value={filter.query} allowClear maxLength={160}
-        placeholder={field === 'cause' ? '粘贴完整的群控号或操作号' : '登录、目标编号或业务关联号'} onChange={e => change({ query: e.target.value })} /></label>
+        placeholder={field === 'cause' ? '粘贴完整的群控号或操作号' : '群控、登录、设备名或业务关联号'} onChange={e => change({ query: e.target.value })} /></label>
       <label className={s.field}>查找范围<Select aria-label="查找范围" value={field} onChange={field => change({ field })}
         options={[{ value: '', label: '操作、主体、目标和关联号' }, { value: 'cause', label: '关联编号（精确）' }, { value: 'action', label: '仅操作' },
           { value: 'subject', label: '仅主体' }, { value: 'target', label: '仅目标' }]} /></label>
@@ -65,6 +76,8 @@ export default function Audit({ client }: Context) {
     <div className={s.actions}>
       <Button onClick={() => change(initial)}>清除筛选</Button>
       {field === 'cause' && <span>按写入先后查看全过程，仅匹配完整的群控号或操作号。</span>}
+      {(!field || field === 'action') && batchWords.includes(word) && <span>包含群控事件 · batches</span>}
+      {(!field || field === 'action') && actionWords.includes(word) && <span>动作名只匹配有权查看的操作记录</span>}
       {alias && <span>操作键 {alias[0]}</span>}
     </div>
     {missing ? <Alert type="info" title="请填写完整的业务关联号" /> :
@@ -79,7 +92,9 @@ export default function Audit({ client }: Context) {
             <div className={s.grow}>
               {names.has(row.action) && <strong>{names.get(row.action)} </strong>}
               <span className={s.code}>{row.action}</span>
+              {row.subjectName && <div>操作主体 · {row.subjectName}</div>}
               <div className={s.code}>主体 {row.subject}</div>
+              {row.targetName && <div>当前目标 · {row.targetName}</div>}
               <div className={s.code}>目标 {row.target}</div>
               {row.cause && <div className={s.code}>关联号 {row.cause}
                 {field !== 'cause' && <Button type="link" onClick={() => change({ query: row.cause!, field: 'cause' })}>查看全过程</Button>}
