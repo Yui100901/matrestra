@@ -22,6 +22,7 @@ try {
     if (tag === 'complete') await enable(admin, url, 'engine')
     const actor = await member(admin, page, url, 'runner', '值班员')
     const viewer = await member(admin, reader, url, 'viewer', '只读员')
+    await assign(admin, url, actor.id, '群控审计', ['platform.audit'])
     await assign(admin, url, actor.id, '群控值班', [...registrarPoints, 'nodes.manage', 'nodes.groups',
       'actions.read', 'actions.run', 'batches.read', 'batches.run', ...(tag === 'complete' ? ['engine.read'] : [])])
     await assign(admin, url, viewer.id, '群控记录', ['nodes.read', 'batches.read', 'actions.read'])
@@ -115,6 +116,14 @@ try {
       await text(page, status).waitFor()
       await page.locator('main .ant-select').filter({ hasText: ' · ' + status }).waitFor()
     }
+    await progress('已暂停 · 已达失败阈值')
+    await page.getByRole('link', { name: '查看相关审计' }).click()
+    await page.getByRole('article', { name: 'batches.accept' }).waitFor()
+    const trace = await request('iam/audit/search', { field: 'cause', query: first.id })
+    assert.equal(trace.items[0].action, 'batches.accept')
+    assert.ok(trace.items.every(v => v.cause === first.id) && trace.items.some(v => v.action.includes('pause')))
+    assert.equal(await page.getByRole('article').count(), trace.items.length)
+    await button(page, '返回群组控制').click()
     await progress('已暂停 · 已达失败阈值')
     await button(page, '查询群控进度').click()
     await button(page, '继续下一批').click()

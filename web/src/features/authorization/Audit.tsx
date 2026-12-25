@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input, Select } from 'antd'
+import { useNavigation } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
@@ -20,9 +21,11 @@ const initial = { query: '', field: '', start: '', end: '', outcome: '' }
 const time = (v: number) => new Date(v).toLocaleString('zh-CN', { hour12: false })
 
 export default function Audit({ client }: Context) {
-  const [filter, set] = useState(initial)
+  const { params } = useNavigation()
+  const cause = params.get('cause')
+  const [filter, set] = useState(() => cause === null ? initial : { ...initial, field: 'cause', query: cause })
   const [pages, jump] = useState<string[]>([])
-  const [term, debounce] = useState('')
+  const [term, debounce] = useState(cause ?? '')
   function change(patch: Partial<typeof initial>) {
     set(old => ({ ...old, ...patch }))
     jump([])
@@ -36,20 +39,21 @@ export default function Audit({ client }: Context) {
   const until = end ? Date.parse(end) : 0
   const invalid = from < 0 || until < 0 || !Number.isFinite(from + until) || !!end && from >= until
   const word = term.trim()
+  const missing = field === 'cause' && !filter.query.trim()
   const alias = (!field || field === 'action') && [...names].find(([, label]) => word === label)
   const { data, error, reload } = useQuery(client, 'auditSearch', {
     before: pages.at(-1) ?? '', field, query: alias ? alias[0] === 'account.login' ? 'login' : alias[0] : word,
     outcome, start: from, end: until,
-  }, !invalid && filter.query === term)
+  }, !invalid && !missing && filter.query === term)
   const results = data?.items
   return <div className={s.stack}>
-    <PageHeader title="空间审计" description="在当前空间的全部留存记录中查询，按写入顺序倒排，每页最多 100 条。时间按本地时区。"
+    <PageHeader title="空间审计" description="在当前空间的全部留存记录中查询，按业务关联号精确查找时从受理开始，其他查询从最新开始。每页最多 100 条。时间按本地时区。"
       actions={<Button onClick={() => { jump([]); reload() }}>刷新记录</Button>} />
     <div className={s.fields}>
       <label className={s.field}>查找记录<Input aria-label="查找记录" value={filter.query} allowClear maxLength={160}
-        placeholder="如登录、login 或目标编号" onChange={e => change({ query: e.target.value })} /></label>
+        placeholder={field === 'cause' ? '粘贴完整的群控号或操作号' : '登录、目标编号或业务关联号'} onChange={e => change({ query: e.target.value })} /></label>
       <label className={s.field}>查找范围<Select aria-label="查找范围" value={field} onChange={field => change({ field })}
-        options={[{ value: '', label: '操作、主体和目标' }, { value: 'action', label: '仅操作' },
+        options={[{ value: '', label: '操作、主体、目标和关联号' }, { value: 'cause', label: '关联编号（精确）' }, { value: 'action', label: '仅操作' },
           { value: 'subject', label: '仅主体' }, { value: 'target', label: '仅目标' }]} /></label>
       <label className={s.field}>执行结果<Select aria-label="执行结果" value={outcome} onChange={outcome => change({ outcome })}
         options={['', ...Object.keys(labels)].map(v => ({ value: v, label: !v ? '全部结果' : labels[v] }))} /></label>
@@ -60,9 +64,11 @@ export default function Audit({ client }: Context) {
     </div>
     <div className={s.actions}>
       <Button onClick={() => change(initial)}>清除筛选</Button>
+      {field === 'cause' && <span>按写入先后查看全过程，仅匹配完整的群控号或操作号。</span>}
       {alias && <span>操作键 {alias[0]}</span>}
     </div>
-    {invalid ? <Alert type="warning" title="请选择有效的时间范围，结束时间须晚于开始时间" /> :
+    {missing ? <Alert type="info" title="请填写完整的业务关联号" /> :
+      invalid ? <Alert type="warning" title="请选择有效的时间范围，结束时间须晚于开始时间" /> :
       error ? <Alert type="error" showIcon title={error} action={<Button onClick={reload}>重试</Button>} /> :
       !data || !results ? <LoadState state="loading" /> :
         <Panel title={'第 ' + (pages.length + 1) + ' 页 · 本页 ' + results.length + ' 条'}>
@@ -75,6 +81,9 @@ export default function Audit({ client }: Context) {
               <span className={s.code}>{row.action}</span>
               <div className={s.code}>主体 {row.subject}</div>
               <div className={s.code}>目标 {row.target}</div>
+              {row.cause && <div className={s.code}>关联号 {row.cause}
+                {field !== 'cause' && <Button type="link" onClick={() => change({ query: row.cause!, field: 'cause' })}>查看全过程</Button>}
+              </div>}
               <time className={s.muted} dateTime={new Date(row.at).toISOString()}>
                 {time(row.at)}
               </time>
@@ -85,7 +94,7 @@ export default function Audit({ client }: Context) {
           </article>)}
           {(pages.length > 0 || data.next) && <div className={s.actions}>
             <Button disabled={!pages.length} onClick={() => jump(pages.slice(0, -1))}>上一页</Button>
-            <Button disabled={!data.next} onClick={() => jump([...pages, data.next])}>更早记录</Button>
+            <Button disabled={!data.next} onClick={() => jump([...pages, data.next])}>{field === 'cause' ? '后续记录' : '更早记录'}</Button>
           </div>}
         </Panel>}
   </div>
