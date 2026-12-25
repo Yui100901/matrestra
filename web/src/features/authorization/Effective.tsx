@@ -2,29 +2,40 @@ import { useState } from 'react'
 import { Alert, Button, Select } from 'antd'
 import { SearchOutlined } from '@ant-design/icons'
 import { reason } from '../../api/client'
-import type { Capabilities } from '../../api/generated'
+import type { Capabilities, PermissionTarget } from '../../api/generated'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
+import { businessWords } from '../../patterns/businessWords'
+import { matchesSearch } from '../../patterns/search'
+import { describe } from '../account/moduleGuide'
 import { useNavigation } from '../../patterns/Navigation'
 import { memberName } from '../account/member'
 import { Decisions } from './Capabilities'
 import { ErrorPanel, scopeName, useDirectory } from './shared'
 import s from './access.module.css'
 
+const key = (t: PermissionTarget) => JSON.stringify([t.module, t.id])
+function option(t: PermissionTarget) {
+  const label = t.name ? t.name + ' · ' + describe(t.module).title + ' · ' + t.module + ' · ' + scopeName(t.scope) :
+    t.module + ' · ' + scopeName(t.scope)
+  return { value: key(t), label, words: [label, t.id, describe(t.module).title, ...businessWords(t.module)] }
+}
+
 export default function Effective(props: Context) {
   const { data, error, reload } = useDirectory(props)
   const { params } = useNavigation()
   const [member, select] = useState<string | undefined>(params.get('member') || undefined)
-  const [object, pick] = useState<number>()
+  const [object, pick] = useState<string>()
   const [rows, show] = useState<Capabilities[]>()
   const [busy, pending] = useState(false)
   const [problem, fail] = useState('')
   if (!data) return error ? <ErrorPanel error={error} reload={reload} /> : <LoadState state="loading" />
   const members = data.members.filter(m => m.enabled)
+  const target = data.targets.find(t => key(t) === object)
+  const missing = object !== undefined && !target
   const unavailable = !!member && !members.some(m => m.id === member)
   async function preview() {
-    if (!data || busy || unavailable) return
-    const target = object === undefined ? undefined : data.targets[object]
+    if (!data || busy || unavailable || missing) return
     pending(true)
     show(undefined)
     fail('')
@@ -45,14 +56,15 @@ export default function Effective(props: Context) {
                 .map(m => ({ value: m.id, label: memberName(m) }))} />
           </label>
           <label className={s.label}>资源
-            <Select allowClear disabled={busy} aria-label="查询资源" placeholder="全部可查资源" showSearch={{ optionFilterProp: 'label' }}
-              value={object} onChange={v => { pick(v); show(undefined) }}
-              options={data.targets.map((t, value) => ({ value, label: t.module + ' · ' + scopeName(t.scope) }))} />
+            <Select allowClear disabled={busy} aria-label="查询资源" placeholder="设备名、模块或完整范围" showSearch={{ filterOption: (q, v) => matchesSearch(q, ...(v?.words ?? [])) }}
+              value={missing ? undefined : object} onChange={v => { pick(v); show(undefined) }}
+              options={data.targets.map(option)} />
           </label>
         </div>
+        {missing && <Alert type="warning" title="原资源不可用，请重新选择" />}
         {unavailable && <Alert type="warning" title="该成员不可用，请重新选择" />}
         <div><Button type="primary" loading={busy} icon={<SearchOutlined aria-hidden="true" />}
-          disabled={unavailable || !member && object === undefined} onClick={() => void preview()}>试算权限</Button></div>
+          disabled={unavailable || missing || !member && object === undefined} onClick={() => void preview()}>试算权限</Button></div>
       </div>
     </Panel>
     {problem && <Alert showIcon type="error" title={problem} />}
