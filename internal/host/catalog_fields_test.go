@@ -9,6 +9,7 @@ import (
 	"slices"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/catalog"
@@ -183,5 +184,107 @@ func TestCatalogFieldsSharedAcrossKindsAndIsolated(t *testing.T) {
 	single.Patch = []api.CatalogValue{{Field: f.ID}}
 	if v, err := s.Apply(editor, api.CatalogApply{Change: single}); err != nil || len(v) != 1 || len(v[0].After) != 3 {
 		t.Fatal("remove one", v, err)
+	}
+}
+
+func TestCatalogMixedPatchRechecksEntireSelection(t *testing.T) {
+	h := featureFixture(t, catalog.Bundle)
+	_, admin, _ := h.operator(t, "ownerfields", "catalog.read", "catalog.edit", "catalog.define")
+	me, err := h.s.Me(admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := index.Service{Runtime: h.runtime()}
+	var schema api.CatalogSchema
+	for _, f := range []api.CatalogField{{Name: "房间", Type: "text"}, {Name: "淘汰", Type: "tag"}, {Name: "负责人", Type: "text"}, {Name: "巡检", Type: "tag"}} {
+		schema, err = service.Define(admin, api.CatalogDefine{Revision: schema.Revision, Field: f})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	value := func(i int, v string) api.CatalogValue { return api.CatalogValue{Field: schema.Fields[i].ID, Value: v} }
+	change := api.CatalogEdit{SchemaRevision: schema.Revision, Patch: []api.CatalogValue{value(0, "东厅"), value(1, ""), value(3, "true")}}
+	m, operator := h.account(t, "localeditor")
+	role := h.create(t, "分区资料维护", "catalog.read", "catalog.edit")
+	var last api.Binding
+	var old [][]api.CatalogValue
+	for _, id := range []string{"left", "right"} {
+		r := resource(id, id)
+		if err := h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error { return index.Index(ctx, tx, me.Space.ID, r) }); err != nil {
+			t.Fatal(err)
+		}
+		last = h.bind(t, m, role, r.Scope)
+		target := api.CatalogTarget{ID: id, Revision: 1}
+		before := []api.CatalogValue{value(0, "西厅"), value(1, "true"), value(2, id)}
+		original := api.CatalogEdit{SchemaRevision: schema.Revision, Targets: []api.CatalogTarget{target}, Patch: before}
+		if _, err := service.Apply(admin, api.CatalogApply{Change: original}); err != nil {
+			t.Fatal(err)
+		}
+		target.ProfileRevision = 1
+		change.Targets = append(change.Targets, target)
+		old = append(old, before)
+	}
+	untouched := func() {
+		t.Helper()
+		// A successful preview rechecks both old profile revisions as well.
+		rows, err := service.Preview(admin, change)
+		if err != nil || len(rows) != 2 {
+			t.Fatal("partial batch", err, rows)
+		}
+		for i, row := range rows {
+			if !slices.Equal(row.Before, old[i]) {
+				t.Fatal("mutation", i, row)
+			}
+		}
+	}
+	issue := func() api.CatalogApply {
+		t.Helper()
+		ticket, err := service.Review(operator, api.CatalogReview{Change: change, Proof: operatorProof()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return api.CatalogApply{Change: change, Token: ticket.Token}
+	}
+	cancelled := issue()
+	if err := h.s.CancelConfirmation(operator, api.CancelTicket{Token: cancelled.Token}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Apply(operator, cancelled); err == nil {
+		t.Fatal("cancelled ticket")
+	}
+	untouched()
+	expired := issue()
+	h.now = h.now.Add(3 * time.Minute)
+	if _, err := service.Apply(operator, expired); err == nil {
+		t.Fatal("expired ticket")
+	}
+	untouched()
+	altered := issue()
+	altered.Change.Patch = slices.Clone(change.Patch)
+	altered.Change.Patch[1] = value(2, "")
+	if _, err := service.Apply(operator, altered); err == nil {
+		t.Fatal("substituted field")
+	}
+	untouched()
+	revoked := issue()
+	if err := h.s.Withdraw(h.admin, withdraw(last)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Apply(operator, revoked); err == nil {
+		t.Fatal("revoked last target")
+	}
+	untouched()
+	ticket, err := service.Review(admin, api.CatalogReview{Change: change, Proof: operatorProof()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := service.Apply(admin, api.CatalogApply{Change: change, Token: ticket.Token})
+	if err != nil || len(rows) != 2 {
+		t.Fatal(err, rows)
+	}
+	for _, row := range rows {
+		if !slices.Equal(row.After, []api.CatalogValue{value(0, "东厅"), value(2, row.ID), value(3, "true")}) {
+			t.Fatal("target values merged", row)
+		}
 	}
 }
