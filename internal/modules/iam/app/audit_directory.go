@@ -1,0 +1,129 @@
+package app
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strings"
+
+	"github.com/Yui100901/matrestra/internal/platform/work"
+)
+
+// Resolve names in the viewer's current scope. Never infer read permission
+// from the right to inspect an audit, role or delegation envelope.
+func (s *Service) visibleNodeNames(ctx context.Context, tx *sql.Tx, a identity, source string) (map[string]string, error) {
+	names := map[string]string{}
+	p, ok := s.objects[source]
+	if !ok || source != "nodes" && p.Source != "nodes" {
+		return names, nil
+	}
+	allow, err := s.scopeFilterFor(ctx, tx, a, p.Read)
+	if errors.Is(err, ErrDenied) {
+		return names, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	targets, err := resolveObjects(ctx, tx, p, a.space.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range targets {
+		if v.DisplayName != "" && allow(v.Scope) {
+			names[v.ID] = v.DisplayName
+		}
+	}
+	return names, nil
+}
+
+var auditAliases = map[string]string{
+	"群控": "batches.", "群组": "batches.", "群组控制": "batches.", "群体控制": "batches.", "批量控制": "batches.", "批量设备动作": "batches.",
+	"单控": "actions.", "单台控制": "actions.", "设备动作": "actions.", "单台设备动作": "actions.", "动作回执": "actions.result.",
+	"群控完成": "batches.finished.", "群控暂停": "batches.pause", "群控继续": "batches.resume", "人工核对": "actions.reconcile.", "迟到回执": "actions.late.",
+	"设备交换": "identity.exchange", "设备续期": "identity.device.renew", "登录": "account.login", "退出登录": "account.logout",
+}
+
+var deviceActions = map[string]string{"调光": "dim", "重置": "reset", "重启": "restart", "开关": "switch", "开启": "turn_on", "关闭": "turn_off", "设置温度": "set_temperature"}
+
+func (s *Service) auditContext(ctx context.Context, tx *sql.Tx, a identity, f *work.AuditFilter) (map[string]string, error) {
+	switch f.Category {
+	case "", "people", "devices":
+	default:
+		return nil, ErrInvalid
+	}
+	directory, err := s.visibleNodeNames(ctx, tx, a, "nodes")
+	if err != nil {
+		return nil, err
+	}
+	directory[a.member.ID] = a.member.DisplayName
+	err = s.authorize(ctx, tx, a, "iam.members")
+	if err != nil && !errors.Is(err, ErrDenied) {
+		return nil, err
+	}
+	members := err == nil
+	if members || f.Category == "people" {
+		rows, err := tx.QueryContext(ctx, `SELECT m.id,p.kind,CASE WHEN ? AND m.enabled=1 AND p.enabled=1 THEN m.display_name ELSE '' END
+ FROM memberships m JOIN principals p ON m.principal_id=p.id WHERE m.space_id=?`, members, a.space.ID)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, kind, name string
+			if err := rows.Scan(&id, &kind, &name); err != nil {
+				return nil, err
+			}
+			if name != "" {
+				directory[id] = name
+			}
+			if kind == "person" && f.Category == "people" {
+				f.People = append(f.People, id)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	if f.Query == "" || f.Field == "cause" {
+		return directory, nil
+	}
+	q := strings.ToLower(f.Query)
+	for id, name := range directory {
+		if strings.Contains(strings.ToLower(name), q) {
+			f.Subjects = append(f.Subjects, id)
+		}
+	}
+	f.Targets = f.Subjects
+	if f.Field != "" && f.Field != "action" {
+		return directory, nil
+	}
+	f.ActionAlias = auditAliases[q]
+	key := deviceActions[q]
+	if key == "" {
+		for _, v := range deviceActions {
+			if q == v {
+				key = v
+				break
+			}
+		}
+	}
+	lookup := s.objects["actions"].AuditOperations
+	if key != "" && lookup != nil {
+		readable, err := s.visibleNodeNames(ctx, tx, a, "actions")
+		if err != nil {
+			return nil, err
+		}
+		if len(readable) > 0 {
+			refs, err := lookup(ctx, tx, a.space.ID, key)
+			if err != nil {
+				return nil, err
+			}
+			for id, node := range refs {
+				if _, ok := readable[node]; ok {
+					f.Operations = append(f.Operations, id)
+				}
+			}
+		}
+	}
+	return directory, nil
+}

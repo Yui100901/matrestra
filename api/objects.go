@@ -39,23 +39,26 @@ type Operation struct {
 	Sources []Source `json:"sources"`
 }
 type AuditEntry struct {
-	Cause   string `json:"cause,omitempty"`
-	Subject string `json:"subject"`
-	Target  string `json:"target"`
-	Action  string `json:"action"`
-	Outcome string `json:"outcome"`
-	At      int64  `json:"at"`
+	SubjectName string `json:"subjectName,omitempty"`
+	TargetName  string `json:"targetName,omitempty"`
+	Cause       string `json:"cause,omitempty"`
+	Subject     string `json:"subject"`
+	Target      string `json:"target"`
+	Action      string `json:"action"`
+	Outcome     string `json:"outcome"`
+	At          int64  `json:"at"`
 }
 
 // AuditQuery uses a space-local opaque cursor. Times are Unix milliseconds,
 // with an inclusive start and an exclusive end. Zero means unbounded.
 type AuditQuery struct {
-	Before  string `json:"before"`
-	Field   string `json:"field"`
-	Query   string `json:"query"`
-	Outcome string `json:"outcome"`
-	Start   int64  `json:"start"`
-	End     int64  `json:"end"`
+	Category string `json:"category,omitempty"`
+	Before   string `json:"before"`
+	Field    string `json:"field"`
+	Query    string `json:"query"`
+	Outcome  string `json:"outcome"`
+	Start    int64  `json:"start"`
+	End      int64  `json:"end"`
 }
 
 type AuditPage struct {

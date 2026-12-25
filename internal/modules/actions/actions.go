@@ -5,6 +5,8 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+
+	"github.com/Yui100901/matrestra/internal/modules/actions/app"
 	"github.com/Yui100901/matrestra/internal/platform/module"
 )
 
@@ -37,4 +39,4 @@ func restore(ctx context.Context, tx *sql.Tx) error {
 }
 
 var Bundle = module.Bundle{Manifest: manifest, Migrations: files, Page: page, OnDisable: disable, BeforeResume: restore,
-	Objects: &module.ObjectProvider{ScopeOnly: true, Read: "actions.read", Source: "nodes"}}
+	Objects: &module.ObjectProvider{ScopeOnly: true, Read: "actions.read", Source: "nodes", AuditOperations: app.AuditOperations}}
