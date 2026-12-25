@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Alert, Checkbox, Input, Modal, Select, Tag } from 'antd'
 import type { CatalogDelta, CatalogEdit, CatalogField, CatalogPage, CatalogSchema, CatalogValue, Resource } from '../../api/generated'
 import type { Client } from '../../api/client'
 import { Review } from '../../patterns/Review'
 import Sensitive from '../../patterns/Sensitive'
 import { useAction } from '../../patterns/useAction'
+import { checkChoices } from './choices'
 import { options } from './labels'
 import s from '../../patterns/Fields.module.css'
 
@@ -16,20 +17,22 @@ export function FieldEditor({ client, schema, close, saved }: Actions & { schema
   const { run, busy, error, clear } = useAction()
   const [value, edit] = useState(blank)
   const [lines, fill] = useState('')
-  const choices = lines.split('\n').map(v => v.trim()).filter(Boolean)
+  const help = useId()
   const initial = schema.fields.find(f => f.id === value.id)
-  const field = { ...value, name: value.name.trim(), options: [...(initial?.options ?? []), ...choices] }
-  const invalid = !field.name || field.options.length > 32 || field.options.some(v => v.length > 48) ||
-    (field.type === 'choice' && !field.options.length) || new Set(field.options.map(o => o.toLowerCase())).size !== field.options.length
+  const choices = checkChoices(initial?.options ?? [], lines)
+  const field = { ...value, name: value.name.trim(), options: choices.options }
+  const invalid = !field.name || (field.type === 'choice' && (!field.options.length || !!choices.problems.length)) ||
+    (!initial && schema.fields.length >= 32)
   function choose(v: CatalogField) { edit(v); fill(''); clear() }
   function submit() {
+    if (invalid) return
     void run(async () => {
       await client.call('catalogDefine', { field, revision: schema.revision })
       saved('已保存空间字段「' + field.name + '」')
     })
   }
   return <Modal open title="管理字段和标签" onCancel={close} onOk={submit} confirmLoading={busy}
-    cancelText="取消" okText="保存定义" okButtonProps={{ disabled: invalid || (!initial && schema.fields.length >= 32) }}>
+    cancelText="取消" okText="保存定义" okButtonProps={{ disabled: invalid }}>
     <div className={s.stack}>
       <p>本空间共用，已定义 {schema.fields.length} / 32 项。修改名称会同步改变所有资源的显示。不要填写秘密。</p>
       <label className={s.field}>管理已有字段
@@ -43,9 +46,14 @@ export function FieldEditor({ client, schema, close, saved }: Actions & { schema
       {field.type === 'choice' && <>
         {initial && <div>已使用的选项会保留。{initial.options.join('、')}</div>}
         <label className={s.field}>新增选项，每行一项
-          <Input.TextArea aria-label="新增选项" value={lines} rows={4} maxLength={1600}
+          <Input.TextArea aria-label="新增选项" value={lines} rows={4} aria-describedby={help}
+            aria-invalid={!!choices.problems.length} status={choices.problems.length ? 'error' : undefined}
             onChange={e => fill(e.target.value)} placeholder={'一楼\n二楼'} /></label>
-        <span className={s.muted}>最多 32 项，每项最多 48 字，不能重复。</span>
+        <div id={help} aria-live="polite">
+          <span className={s.muted}>合计 {choices.options.length} / 32 项，每项最多 48 字。忽略空行和首尾空白，行号按输入框原文计算。</span>
+          {choices.problems.slice(0, 8).map(v => <div className={s.problem} key={v}>{v}</div>)}
+          {choices.problems.length > 8 && <div className={s.problem}>另有 {choices.problems.length - 8} 处，请先修改上述选项。</div>}
+        </div>
       </>}
       {field.type === 'tag' && <span className={s.muted}>定义后可为任意获准的资源添加或移除这个标签。</span>}
       {error && <Alert type="error" title={error} />}

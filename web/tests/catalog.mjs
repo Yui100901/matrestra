@@ -3,6 +3,15 @@ import { readFileSync } from 'node:fs'
 import { launch, withHost } from './runtime.mjs'
 import { api, apply, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
 
+import { checkChoices } from '../src/features/inventory/choices.ts'
+
+assert.deepEqual(checkChoices([], ' 一楼 \r\n \n一楼').problems, ['第 1 行与第 3 行重复'])
+assert.deepEqual(checkChoices(['Room'], ' \n ROOM ').problems, ['第 2 行与已有选项「Room」重复'])
+assert.deepEqual(checkChoices([], 'İ\ni\nΟΣ\nοσ').problems, ['第 1 行与第 2 行重复', '第 3 行与第 4 行重复'])
+assert.deepEqual(checkChoices([], '  A\n  \n' + '灯'.repeat(48)).options, ['A', '灯'.repeat(48)])
+assert.equal(checkChoices([], '𠮷'.repeat(48)).problems.length, 0)
+assert.match(checkChoices([], '𠮷'.repeat(49)).problems[0], /第 1 行超过 48/)
+assert.match(checkChoices([], Array.from({ length: 33 }, (_, i) => String(i)).join('\n')).problems[0], /合计 33 项/)
 const browser = await launch()
 try {
   await withHost('dist-complete', async (url, code) => {
@@ -43,7 +52,17 @@ try {
       await button(page, '管理字段和标签').click()
       const dialog = await settledDialog(page)
       await field(dialog, '字段名称').fill(name)
-      if (values) await field(dialog, '新增选项').fill(values)
+      if (values) {
+        const choices = field(dialog, '新增选项')
+        await choices.fill('一楼\n二楼\n  一楼 ')
+        await text(dialog, '第 1 行与第 3 行重复').waitFor()
+        assert.ok(await button(dialog, '保存定义').isDisabled())
+        await choices.fill('一楼\n\n' + '房'.repeat(49))
+        await dialog.getByText(/第 3 行超过 48/).waitFor()
+        await noOverflow(page)
+        await choices.fill(values)
+        assert.ok(await button(dialog, '保存定义').isEnabled())
+      }
       else await choose(page, '字段类型', type)
       await noOverflow(page)
       await button(dialog, '保存定义').click()
@@ -51,6 +70,16 @@ try {
       await dialog.waitFor({ state: 'hidden' })
     }
     await define('楼层', '下拉选项', '一楼\n二楼')
+    await button(page, '管理字段和标签').click()
+    const existing = await settledDialog(page)
+    await choose(page, '管理已有字段', '楼层')
+    await field(existing, '新增选项').fill('\n 二楼 ')
+    await text(existing, '第 2 行与已有选项「二楼」重复').waitFor()
+    assert.ok(await button(existing, '保存定义').isDisabled())
+    await field(existing, '新增选项').fill(' 三楼 ')
+    assert.ok(await button(existing, '保存定义').isEnabled())
+    await existing.getByRole('button', { name: /取\s*消/ }).click()
+    await existing.waitFor({ state: 'hidden' })
     await define('重点巡检', '标签')
     await check(page, '选择本页可编辑项').check()
     await button(page, '批量设置资料（3）').click()
