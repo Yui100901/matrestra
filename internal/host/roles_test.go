@@ -248,6 +248,16 @@ func TestR3SeparateDelegation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	directory, err := s.Authorization(limited)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := offered(t, directory, "notes.deploy"); !p.Assignable || p.Delegation != "limited" {
+		t.Fatal(p)
+	}
+	if p := offered(t, directory, "iam.roles"); p.Assignable {
+		t.Fatal("execution became delegation", p)
+	}
 	if _, err := s.Grant(limited, req); err != nil {
 		t.Fatal("within limit", err)
 	}
@@ -279,6 +289,70 @@ func TestR3SeparateDelegation(t *testing.T) {
 	}
 	if _, err := s.Grant(limited, req); !errors.Is(err, app.ErrDenied) {
 		t.Fatal("used revoked limit")
+	}
+	directory, err = s.Authorization(limited)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := offered(t, directory, "notes.deploy"); p.Assignable || p.Delegation != "revoked" {
+		t.Fatal(p)
+	}
+}
+
+func TestDelegationWindowAndDependencies(t *testing.T) {
+	h := rolesFixture(t)
+	manager, limited := h.account(t, "designer")
+	h.bind(t, manager, h.create(t, "角色设计", "iam.roles"), domain.Whole)
+	until := h.now.Add(3 * time.Minute).UnixMilli()
+	grantPoint := func(point string, start int64) api.Limit {
+		v, err := h.s.Delegate(h.admin, api.Delegate{MemberID: manager.ID, Permission: point, Scope: domain.Whole, StartsAt: start, EndsAt: until})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	get := func(point string) api.AvailablePermission {
+		page, err := h.s.Authorization(limited)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return offered(t, page, point)
+	}
+	grantPoint("notes.write", 0)
+	read := grantPoint("notes.read", h.now.Add(time.Minute).UnixMilli())
+	if p := get("notes.read"); p.Delegation != "future" || p.Assignable {
+		t.Fatal(p)
+	}
+	if p := get("notes.write"); p.Assignable || !slices.Equal(p.BlockedBy, []string{"notes.read"}) {
+		t.Fatal(p)
+	}
+	h.now = h.now.Add(time.Minute)
+	if p := get("notes.write"); !p.Assignable || p.Delegation != "limited" {
+		t.Fatal(p)
+	}
+	change := api.RoleCreate{Name: "临时笔记", Permissions: []string{"notes.read", "notes.write"}}
+	if _, err := h.s.CreateRole(limited, change); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "UPDATE delegation_limits SET capability_version=2 WHERE id=?", read.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if p := get("notes.read"); p.Delegation != "version" || p.LimitVersion != 2 || p.Assignable {
+		t.Fatal(p)
+	}
+	if p := get("notes.write"); p.Assignable {
+		t.Fatal("outdated prerequisite", p)
+	}
+	change.Name = "委派已更新"
+	if _, err := h.s.CreateRole(limited, change); !errors.Is(err, app.ErrDenied) {
+		t.Fatal(err)
+	}
+	h.now = h.now.Add(2 * time.Minute)
+	if p := get("notes.write"); p.Delegation != "expired" || p.Assignable {
+		t.Fatal(p)
 	}
 }
 
@@ -323,6 +397,17 @@ func TestR5LastAdministrator(t *testing.T) {
 	}
 }
 
+func offered(t *testing.T, snapshot api.Authorization, id string) api.AvailablePermission {
+	t.Helper()
+	for _, p := range snapshot.Permissions {
+		if p.ID == id {
+			return p
+		}
+	}
+	t.Fatal("unknown permission", id)
+	return api.AvailablePermission{}
+}
+
 func TestR7NoImplicitUpgrade(t *testing.T) {
 	h := rolesFixture(t)
 	before := h.snapshot(t)
@@ -350,6 +435,12 @@ func TestR7NoImplicitUpgrade(t *testing.T) {
 	if err != nil || len(after.Limits) != len(before.Limits) || len(after.Permissions) != len(before.Permissions)+1 {
 		t.Fatal("silent delegation", err)
 	}
+	if p := offered(t, after, "notes.new_danger"); p.Assignable || p.Delegation != "missing" || p.Version != 1 || p.LimitVersion != 0 {
+		t.Fatal("upgrade appeared assignable", p)
+	}
+	if !offered(t, after, "notes.deploy").Assignable {
+		t.Fatal("old point lost")
+	}
 	for _, r := range after.Roles {
 		if r.ID == old.ID && !slices.Equal(old.Permissions, r.Permissions) {
 			t.Fatal("existing role expanded")
@@ -369,6 +460,13 @@ func TestR7NoImplicitUpgrade(t *testing.T) {
 	}
 	if _, err := upgraded.CreateRole(h.admin, api.RoleCreate{Name: "委派新增项", Permissions: []string{"notes.new_danger"}}); err != nil {
 		t.Fatal("explicit installation failed", err)
+	}
+	after, err = upgraded.Authorization(h.admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := offered(t, after, "notes.new_danger"); !p.Assignable || p.Delegation != "current" || p.LimitVersion != 1 {
+		t.Fatal("missing adopted point", p)
 	}
 	caps, err := upgraded.Capabilities(h.admin)
 	if err != nil || len(caps.Objects) > 0 || slices.Contains(caps.Permissions, "notes.new_danger") {

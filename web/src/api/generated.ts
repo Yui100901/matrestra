@@ -3183,6 +3183,10 @@ export interface AvailablePermission {
   requires: Array<string>;
   duties: Array<string>;
   enabled: boolean;
+  delegation: string;
+  limitVersion: number;
+  assignable: boolean;
+  blockedBy?: Array<string>;
 }
 export interface Role {
   id: string;

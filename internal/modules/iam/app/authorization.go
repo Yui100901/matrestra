@@ -83,12 +83,10 @@ func (s *Service) Authorization(ctx context.Context) (api.Authorization, error) 
 	var out api.Authorization
 	err := s.run(ctx, "authorization.read", "iam.roles", func(ctx context.Context, tx *sql.Tx, a identity) error {
 		out.Revision = a.revision
-		for _, id := range s.catalog.ids {
-			on, err := s.enabled(ctx, tx, id)
-			if err != nil {
-				return err
-			}
-			out.Permissions = append(out.Permissions, api.AvailablePermission{Permission: s.catalog.byID[id], Enabled: on})
+		var err error
+		out.Permissions, err = s.availablePermissions(ctx, tx, a)
+		if err != nil {
+			return err
 		}
 		rows, err := tx.QueryContext(ctx, "SELECT id FROM roles WHERE space_id=? ORDER BY builtin IS NULL,name", a.space.ID)
 		if err != nil {

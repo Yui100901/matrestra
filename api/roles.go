@@ -15,7 +15,11 @@ type Permission struct {
 
 type AvailablePermission struct {
 	Permission
-	Enabled bool `json:"enabled"`
+	Enabled      bool     `json:"enabled"`
+	Delegation   string   `json:"delegation"`
+	LimitVersion int64    `json:"limitVersion"`
+	Assignable   bool     `json:"assignable"`
+	BlockedBy    []string `json:"blockedBy,omitempty"`
 }
 type Role struct {
 	ID          string   `json:"id"`
