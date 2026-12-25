@@ -3,13 +3,14 @@ package api
 // TaskSummary contains only a pointer and progress. A source module must
 // resolve the viewer's own current scope again before opening the detail.
 type TaskSummary struct {
-	ID        string `json:"id"`
-	Object    string `json:"object"`
-	Name      string `json:"name"`
-	Actor     string `json:"actor"`
-	Status    string `json:"status"`
-	State     string `json:"state"`
-	UpdatedAt int64  `json:"updatedAt"`
+	Batch     *BatchProgress `json:"batch,omitempty"`
+	ID        string         `json:"id"`
+	Object    string         `json:"object"`
+	Name      string         `json:"name"`
+	Actor     string         `json:"actor"`
+	Status    string         `json:"status"`
+	State     string         `json:"state"`
+	UpdatedAt int64          `json:"updatedAt"`
 }
 
 type TaskQuery struct {

@@ -115,7 +115,7 @@ func (s *Service) insert(ctx context.Context, tx *sql.Tx, id string, r *run) err
 	h := &r.Header
 	now := s.Bus.Now().UnixMilli()
 	h.Summary.ID, h.Summary.State, h.Summary.AcceptedAt, h.Summary.Revision = id, "running", now, 1
-	h.Summary.Counts = r.view().Summary.Counts
+	h.Summary = r.view().Summary
 	raw, err := json.Marshal(h)
 	if err != nil {
 		return err

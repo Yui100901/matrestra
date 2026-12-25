@@ -57,6 +57,15 @@ func (r *run) view() api.Batch {
 	for i, e := range r.Entries {
 		v.Items[i] = e.Item
 	}
+	if v.Summary.Parameters == nil {
+		var schemas [][]api.FieldSpec
+		for _, e := range r.Entries {
+			if e.Plan != nil {
+				schemas = append(schemas, e.Plan.Spec.Inputs)
+			}
+		}
+		v.Summary.Parameters = parameters(v.Intent.InputsJSON, schemas)
+	}
 	v.Summary.Counts = domain.Counts(v.Items)
 	return v
 }

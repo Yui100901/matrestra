@@ -64,6 +64,10 @@ func (s *Service) Tasks(ctx context.Context, q api.TaskQuery) (api.TaskPage, err
 			if ok, err := visible(ctx, tx, r, allow); err != nil || !ok {
 				return api.TaskSummary{}, err
 			}
+			if err := h.readParameters(ctx, tx); err != nil {
+				return api.TaskSummary{}, err
+			}
+			v.Batch = &api.BatchProgress{Action: r.Action, Parameters: h.Summary.Parameters, CurrentWave: r.CurrentWave, Waves: r.Waves, Counts: r.Counts}
 			v.Object, v.Name, v.Actor = r.GroupID, r.GroupName, r.Owner
 			return v, nil
 		})

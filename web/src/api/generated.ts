@@ -890,7 +890,31 @@ export interface BuildPage {
   canConfigure: boolean;
   canBuild: boolean;
 }
+export interface BatchParameter {
+  key: string;
+  value: string;
+  unit: string;
+  mixed: boolean;
+}
+export interface BatchCounts {
+  total: number;
+  waiting: number;
+  inFlight: number;
+  succeeded: number;
+  failed: number;
+  skipped: number;
+  unknown: number;
+  retryable: number;
+}
+export interface BatchProgress {
+  action: string;
+  parameters?: Array<BatchParameter>;
+  currentWave: number;
+  waves: number;
+  counts: BatchCounts;
+}
 export interface TaskSummary {
+  batch?: BatchProgress | null;
   id: string;
   object: string;
   name: string;
@@ -2245,17 +2269,8 @@ export interface SceneApply {
   change: SceneChange;
   token: string;
 }
-export interface BatchCounts {
-  total: number;
-  waiting: number;
-  inFlight: number;
-  succeeded: number;
-  failed: number;
-  skipped: number;
-  unknown: number;
-  retryable: number;
-}
 export interface BatchSummary {
+  parameters?: Array<BatchParameter>;
   id: string;
   cursor: number;
   revision: number;
