@@ -3,8 +3,8 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { launch, withHost } from './runtime.mjs'
 import { policyDraft } from '../src/features/services/policyDraft.ts'
-import { api, apply, assign, bootstrap, box, button, choose, enable, field, member, noOverflow, text } from './live.mjs'
-import { calendarDays, dateIn, moveDate } from '../src/features/account/week.ts'
+import { api, apply, assign, bootstrap, box, button, check, choose, enable, field, member, noOverflow, text } from './live.mjs'
+import { calendarDays, dateIn, moveDate, visibleDay } from '../src/features/account/week.ts'
 
 assert.equal(moveDate('2026-12-28', 7), '2027-01-04')
 assert.equal(dateIn('Asia/Shanghai', Date.parse('2026-12-22T16:30Z')), '2026-12-23')
@@ -16,6 +16,9 @@ const [today, next] = calendarDays([
   sample('engine', slot('d', 90, 0, []), slot('e', 90, 0, ['srv3'], false), slot('f', 65, 0, ['srv1'])),
 ], true)
 assert.deepEqual(today.filter(v => v.conflict).map(v => v.plan.id), ['main', 'a', 'f'])
+assert.deepEqual(visibleDay(today, true), { total: 7, overlap: 3, rows: today.filter(v => v.conflict) })
+assert.equal(visibleDay(next, true).rows.length, 0)
+assert.equal(visibleDay(next, false).total, 2)
 assert.deepEqual(next.map(v => v.plan.id), ['main', 'b'])
 assert.equal(next.filter(v => v.conflict).length, 0)
 const skipped = sample('services', slot('across', 45, 160, ['srv1']))
@@ -139,6 +142,35 @@ try {
     await text(viewer, '2026-12-23 · 1 项').waitFor()
     await button(viewer, '下周').click()
     await text(viewer, '2026-12-30 · 0 项').waitFor()
+    // Same hours, separate HTTP services. Shanghai crosses midnight, UTC does not.
+    for (const name of ['甲区检修', '乙区检修']) {
+      const another = { ...policy, id: '', revision: 0, name, windowStart: Date.parse('2026-12-28T15:15Z'),
+        windowEnd: Date.parse('2026-12-28T17:30Z'), addresses: policy.addresses.map(v => ({ ...v, id: '' })) }
+      const proof = await api(user, url, 'services/review', { policy: another, proof: { password: editor.password } })
+      await api(user, url, 'services/apply', { policy: another, token: proof.token })
+    }
+    await button(viewer, '刷新周历').click()
+    await text(button(viewer, '2026-12-28'), '共 2 项').waitFor()
+    await text(button(viewer, '2026-12-29'), '共 0 项').waitFor()
+    await choose(viewer, '显示时区', 'Asia/Shanghai')
+    await text(button(viewer, '2026-12-28'), '共 2 项').waitFor()
+    await text(button(viewer, '2026-12-29'), '共 2 项').waitFor()
+    await button(viewer, '2026-12-29').click()
+    await check(viewer, '只看时间重叠').check()
+    const hidden = text(viewer, '当天共 2 项 · 重叠 0 项 · 只看重叠 0 项')
+    await hidden.waitFor()
+    await text(button(viewer, '2026-12-29'), '重叠 0 项').waitFor()
+    assert.equal(await viewer.getByRole('article').count(), 0)
+    await noOverflow(viewer)
+    await viewer.setViewportSize({ width: 1440, height: 900 })
+    await viewer.getByRole('link', { name: '工作台', exact: true }).click()
+    await viewer.getByRole('link', { name: '计划周历', exact: true }).first().click()
+    await hidden.waitFor()
+    assert.ok(await check(viewer, '只看时间重叠').isChecked())
+    assert.equal(await field(viewer, '选择日期').inputValue(), '2026-12-29')
+    await button(viewer, '查看当天全部').click()
+    await text(viewer, '当天共 2 项 · 重叠 0 项 · 显示全部 2 项').waitFor()
+    assert.equal(await viewer.getByRole('article').count(), 2)
     await button(user, '登记服务').click()
     await field(user, '服务名称').fill('撤权后不可恢复')
     await button(user, '暂存并返回列表').click()
