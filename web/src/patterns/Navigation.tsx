@@ -3,7 +3,10 @@ import { Button } from 'antd'
 import type { ListMemory } from './visits'
 
 export type Destination = { id: string; label: string; href: string; icon: ReactNode; section?: string; nodeTarget?: string[] }
+export type WorkspaceSelection = { project?: string | null }
+
 type Navigation = {
+  workspace: WorkspaceSelection
   memory: ListMemory
   links: Destination[]
   recent: string[]

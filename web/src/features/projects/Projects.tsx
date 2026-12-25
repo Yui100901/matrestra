@@ -5,6 +5,7 @@ import type { Capabilities, Project, ProjectChange, ProjectDetail, ProjectEnviro
 import { reason } from '../../api/client'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
+import { useProjectTarget } from '../../patterns/projectTarget'
 import NextStep from '../../patterns/NextStep'
 import { useAction } from '../../patterns/useAction'
 import { useRead } from '../../patterns/useRead'
@@ -26,14 +27,14 @@ export default function Projects({ client, account }: Context) {
   const source = params.get('from')
   const back = links.find(v => (source === 'scenes' || source === 'delivery') && v.id === source)
   const starting = has('projects.create') && !!back && params.get('create') === '1'
-  const [pinned, pin] = useState(() => canRead && back ? params.get('project') ?? '' : '')
+  const [pinned, pin] = useProjectTarget()
   const [keyword, type] = useState('')
   const create: Edit = { action: 'create', title: '新建项目', name: '' }
   const grants = useRead(client, 'capabilities', canRead)
   const action = useAction()
   const [query, search] = useState({ keyword: '', offset: 0, limit: 12 })
   const [list, setList] = useState<ProjectPage>()
-  const [selected, select] = useState(pinned)
+  const [selected, select] = useState(canRead ? pinned ?? '' : '')
   const [detail, show] = useState<ProjectDetail>()
   const [revision, update] = useState(0)
   const [error, fail] = useState('')
@@ -57,7 +58,6 @@ export default function Projects({ client, account }: Context) {
   function refresh() { action.clear(); update(n => n + 1); void grants.reload() }
   function filter(keyword: string) {
     type(keyword)
-    pin('')
     search({ ...query, keyword, offset: 0 })
   }
   const allowed = (point: string) => grants.data?.objects.some(v => v.module === 'projects' && v.id === current?.id && v.actions.includes(point))
@@ -69,7 +69,7 @@ export default function Projects({ client, account }: Context) {
     void client.call('projectSearch', query).then(result => {
       if (!active) return
       setList(result)
-      select(id => pinned || (result.items.some(p => p.id === id) ? id : result.items[0]?.id ?? ''))
+      select(id => pinned === undefined ? (result.items.some(p => p.id === id) ? id : result.items[0]?.id ?? '') : pinned ?? '')
     }).catch(err => { if (active) { setList(undefined); select(''); fail(reason(err)) } })
     return () => { active = false }
   }, [client, canRead, query, revision, pinned])
@@ -89,17 +89,12 @@ export default function Projects({ client, account }: Context) {
 
   function changed(p: Project) {
     setEdit(undefined)
-    if (p.retired) { select(''); pin('') }
+    if (p.retired) { select(''); pin(null) }
     else {
       if (edit?.action === 'create' && canRead) {
         type('')
         search({ keyword: '', offset: 0, limit: query.limit })
         pin(p.id)
-        if (back) {
-          const url = new URL(location.href)
-          url.searchParams.set('project', p.id)
-          history.replaceState(history.state, '', url)
-        }
       }
       select(canRead ? p.id : '')
     }
@@ -139,6 +134,7 @@ export default function Projects({ client, account }: Context) {
       <PageLink to={back.id} params={current ? { project: current.id } : undefined}
         label={current ? '返回' + back.label + '并选中' : '返回' + back.label} />
     </div>}
+    {canRead && (pinned === null || (pinned && error)) && <Alert type="warning" title="当前项目不可用或链接不明确，请重新选择项目。" />}
     {(error || grants.error) && <NextStep kind="error" message={error || grants.error} retry={refresh} />}
     {action.error && !edit && <Alert type="error" title={action.error} />}
     {!canRead && <NextStep kind="readonly" message="查看和管理已建项目需要项目读取权限。请联系管理员分配。" />}
@@ -148,7 +144,7 @@ export default function Projects({ client, account }: Context) {
         {list?.items.map(p => <div className={s.row} key={p.id}>
           <Button type={selected === p.id ? 'primary' : 'text'} aria-pressed={selected === p.id}
             style={{ whiteSpace: 'normal', height: 'auto', maxWidth: '100%' }}
-            onClick={() => { pin(''); select(p.id); action.clear(); fail('') }}>{p.name}</Button>
+            onClick={() => { pin(p.id); select(p.id); action.clear(); fail(''); setLookup(undefined); setReview(undefined) }}>{p.name}</Button>
           <span className={s.muted}>修订 {p.revision}</span>
         </div>)}
         {list && !list.items.length && (query.keyword || query.offset ?
@@ -157,7 +153,7 @@ export default function Projects({ client, account }: Context) {
               action={<Button onClick={() => setEdit(create)}>创建第一个项目</Button>} /> :
             <NextStep kind="readonly" message="请联系管理员分配可读项目，或申请创建项目权限。" />)}
         {list && <Pagination simple hideOnSinglePage total={list.total} current={query.offset / query.limit + 1}
-          pageSize={query.limit} onChange={n => { pin(''); search({ ...query, offset: (n - 1) * query.limit }) }} />}
+          pageSize={query.limit} onChange={n => search({ ...query, offset: (n - 1) * query.limit })} />}
       </Panel>
       {current && detail && <div className={s.stack}>
         <Panel title={current.name} extra={allowed('projects.manage') && <div className={s.actions}>

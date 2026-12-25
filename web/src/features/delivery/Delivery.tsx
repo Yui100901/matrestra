@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Input, Select, Tabs, Tag } from 'antd'
+import { Alert, Input, Select, Tabs, Tag } from 'antd'
 import type { Project } from '../../api/generated'
-import { useNavigation } from '../../patterns/Navigation'
+import { useProjectTarget } from '../../patterns/projectTarget'
 import { useQuery } from '../../patterns/useQuery'
 import NextStep from '../../patterns/NextStep'
 import ProjectStart from '../projects/ProjectStart'
@@ -20,15 +20,15 @@ import s from '../../patterns/Fields.module.css'
 
 export default function Delivery(props: Context) {
   const { client, account } = props
-  const { params } = useNavigation()
+  const params = new URLSearchParams(location.search)
   const canRead = account.scoped.includes('projects.read')
-  const [target, setTarget] = useState(() => params.get('project') ?? '')
-  const exact = useQuery(client, 'projectDetail', { id: target }, canRead && !!target)
+  const [target, setTarget] = useProjectTarget()
+  const exact = useQuery(client, 'projectDetail', { id: target ?? '' }, canRead && !!target)
   const [projects, list] = useState<Project[]>([])
   const [selected, choose] = useState<Project>()
   const [loaded, setLoaded] = useState(false)
   const [revision, update] = useState(0)
-  const project = target ? exact.data?.project : selected
+  const project = target === undefined ? selected : exact.data?.project
   const [filter, search] = useState('')
   const [error, fail] = useState('')
   useEffect(() => {
@@ -42,7 +42,7 @@ export default function Delivery(props: Context) {
         if (active) {
           list(v.items)
           setLoaded(true)
-          if (!filter && !target) choose(old => old || v.items[0])
+          if (!filter && target === undefined) choose(old => old || v.items[0])
         }
       } catch (err) { if (active) fail(reason(err)) }
     }, 200)
@@ -56,16 +56,12 @@ export default function Delivery(props: Context) {
         <Select aria-label="选择项目" value={project?.id} placeholder="请选择已授权的项目"
           options={projects.map(v => ({ label: v.name, value: v.id }))} labelRender={v => v.label ?? project?.name}
           onChange={id => {
-            setTarget('')
-            choose(projects.find(v => v.id === id))
-            const url = new URL(location.href)
-            url.searchParams.set('project', id)
-            url.searchParams.delete('build')
-            history.replaceState(history.state, '', url)
+            if (window.dispatchEvent(new Event('matrestra-leave', { cancelable: true }))) setTarget(id)
           }} />
-        {project && <span><Tag>项目修订 {project.revision}</Tag></span>}
+        {project && <div><Tag>项目修订 {project.revision}</Tag><span className={s.code}>{project.id}</span></div>}
       </div>}
     </Panel>
+    {canRead && (target === null || exact.error) && <Alert type="warning" title="当前项目不可用或链接不明确，请重新选择项目。" />}
     {(error || exact.error) && <NextStep kind="error" message={error || exact.error || '项目不可用'}
       retry={() => { update(n => n + 1); exact.reload() }} />}
     {(!canRead || (loaded && !projects.length && !target && !filter)) && <ProjectStart account={account} from="delivery" />}
