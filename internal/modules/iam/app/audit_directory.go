@@ -39,7 +39,7 @@ func (s *Service) visibleNodeNames(ctx context.Context, tx *sql.Tx, a identity, 
 var auditAliases = map[string]string{
 	"群控": "batches.", "群组": "batches.", "群组控制": "batches.", "群体控制": "batches.", "批量控制": "batches.", "批量设备动作": "batches.",
 	"单控": "actions.", "单台控制": "actions.", "设备动作": "actions.", "单台设备动作": "actions.", "动作回执": "actions.result.",
-	"群控完成": "batches.finished.", "群控暂停": "batches.pause", "群控继续": "batches.resume", "人工核对": "actions.reconcile.", "迟到回执": "actions.late.",
+	"群控完成": "batches.finished.", "群控暂停": "batches.pause", "群控继续": "batches.continue", "人工核对": "actions.reconcile.", "迟到回执": "actions.late.",
 	"设备交换": "identity.exchange", "设备续期": "identity.device.renew", "登录": "account.login", "退出登录": "account.logout",
 }
 
