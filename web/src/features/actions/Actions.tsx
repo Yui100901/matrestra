@@ -143,6 +143,15 @@ function RecordRow({ client, item, rights, readValues, value: v, reload }: Viewe
   </article>
 }
 
+function Original(props: Viewer & { operation: string }) {
+  const { data, error, reload } = useQuery(props.client, 'actionGet', { id: props.operation })
+  return <Panel title="原操作核对" extra={<Button onClick={reload}>查询进度</Button>}>
+    {error || data && (data.preview.intent.nodeId !== props.item.node.id || data.source !== 'manual' || data.id !== props.operation)
+      ? <Alert type="warning" title="原操作不可用、与当前节点不符或已无权查看" />
+      : !data ? <LoadState state="loading" /> : <RecordRow {...props} value={data} reload={reload} />}
+  </Panel>
+}
+
 function ConsoleView(props: Viewer) {
   const { client, item, rights } = props
   const [before, jump] = useState(0)
@@ -199,13 +208,20 @@ function ConsoleView(props: Viewer) {
 export default function Actions({ client }: Context) {
   const caps = useRead(client, 'capabilities')
   const list = useRead(client, 'actionNodes')
-  const { node: id, selectNode } = useNavigation()
+  const { node: id, selectNode, params } = useNavigation()
+  const operation = params.get('operation')
   const error = list.error || caps.error
   const item = list.data?.find(v => v.node.id === id)
   const canObserve = item && caps.data?.objects.some(v => v.id === id && (v.module === 'telemetry' || v.module === 'notices'))
   const readValues = !!caps.data?.objects.some(v => v.id === id && v.module === 'telemetry' && v.actions.includes('telemetry.read'))
   const rights = caps.data?.objects.find(v => v.module === 'actions' && v.id === item?.node.id)?.actions
   const reload = () => void Promise.all([caps.reload(), list.reload()])
+  if (operation !== null) return <div className={s.stack}>
+    <PageHeader title="设备动作" description="核对任务指向的单条操作。" />
+    {error ? <ErrorLine error={error} retry={reload} /> : !list.data || !caps.data ? <LoadState state="loading" /> :
+      !item || !rights || !operation || operation.length > 128 ? <Alert type="warning" title="原节点或操作不可用，请返回任务列表刷新" /> :
+        <Original operation={operation} readValues={readValues} client={client} item={item} rights={rights} />}
+  </div>
   return <div className={s.stack}>
     <PageHeader title="设备动作" description="预检固定版本的单台动作，按操作号跟踪送达、回执与状态确认。"
       actions={<Button icon={<ReloadOutlined />} onClick={reload}>刷新连接状态</Button>} />

@@ -1,6 +1,7 @@
 import { lazy } from 'react'
 import { DashboardOutlined, ControlOutlined } from '@ant-design/icons'
 import { features as connected } from './connected'
+import { tasks } from './tasks'
 import type { Entry } from './core'
 
 export const telemetry: Entry[] = [
@@ -11,6 +12,7 @@ export const telemetry: Entry[] = [
 export const actions: Entry[] = [
   { id: 'actions', nodeTarget: ['actions.read'], label: '设备动作', icon: <ControlOutlined />, permission: 'actions.read',
     keywords: ['单控', '单台控制', '单台设备动作', '下发指令', '动作回执'],
-    Page: lazy(() => import('../actions/Actions')) },
+    Page: lazy(() => import('../actions/Actions')), Overview: lazy(() => import('../actions/Overview')) },
 ]
-export const features: Entry[] = [...connected, ...telemetry, ...actions]
+export const sensors: Entry[] = [...connected, ...telemetry, ...actions]
+export const features: Entry[] = [...sensors, tasks]

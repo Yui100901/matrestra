@@ -1,7 +1,7 @@
 import { lazy } from 'react'
 import { ClusterOutlined } from '@ant-design/icons'
 import { projects } from './projects'
-import { features as sensors } from './sensors'
+import { sensors } from './sensors'
 import { scenes } from './scenes'
 import type { Entry } from './core'
 import { tasks } from './tasks'
