@@ -12,6 +12,7 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/actions"
+	actionapp "github.com/Yui100901/matrestra/internal/modules/actions/app"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 	"github.com/Yui100901/matrestra/protocol/device"
@@ -196,6 +197,10 @@ func TestHTTPSActionsRecoveryAndLateResult(t *testing.T) {
 	s := controls(t, h.roleLab)
 	_, actor, _ := h.operator(t, "operator", "actions.read", "actions.run", "actions.reconcile", "actions.high")
 	in := dim(h.node)
+	stale, err := s.Preview(actor, in)
+	if err != nil {
+		t.Fatal(err)
+	}
 	in.Action, in.InputsJSON = "reset", "{}"
 	o := submitAction(t, s, actor, in)
 	restartSensor(t, h)
@@ -222,6 +227,16 @@ func TestHTTPSActionsRecoveryAndLateResult(t *testing.T) {
 	if err != nil || result.State != "unknown" {
 		t.Fatal(result, err)
 	}
+	if _, err = s.Preview(h.viewer, dim(h.node)); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("leaked blocker", err)
+	}
+	if _, err = s.Preview(actor, dim(h.node)); !errors.Is(err, actionapp.ErrReconcile) {
+		t.Fatal("accepted new preview", err)
+	}
+	if _, err = s.Apply(actor, api.ApplyAction{PreviewID: stale.ID}); !errors.Is(err, actionapp.ErrReconcile) {
+		t.Fatal("accepted stale preview", err)
+	}
+	poll(t, h, "")
 	apply := api.ApplyCheck{ID: o.ID, Finding: "executed", Token: ticket.Token}
 	if _, err := s.CheckResult(actor, apply); err == nil {
 		t.Fatal("ignored new evidence")

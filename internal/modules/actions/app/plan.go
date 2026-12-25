@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -22,9 +23,10 @@ import (
 )
 
 var (
-	ErrOffline = errors.New("device offline")
-	ErrLicense = errors.New("action grant unavailable")
-	ErrRoute   = errors.New("route unavailable")
+	ErrReconcile = fmt.Errorf("prior operation requires reconciliation: %w", access.ErrConflict)
+	ErrOffline   = errors.New("device offline")
+	ErrLicense   = errors.New("action grant unavailable")
+	ErrRoute     = errors.New("route unavailable")
 )
 
 type Service struct {
@@ -228,12 +230,32 @@ func (s *Service) recheck(ctx context.Context, tx *sql.Tx, p contract.Plan) erro
 	return nil
 }
 
+// Check only after resolving the node and the viewer's grants. Include a
+// delivered action whose deadline passed before the expiry worker ran.
+// Reading this flag never advances a delivery or treats evidence as a finding.
+func (s *Service) checkPending(ctx context.Context, tx *sql.Tx, space, node string) error {
+	var pending bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM action_targets
+ WHERE space_id=? AND node_id=? AND finding='' AND
+ (state='unknown' OR (state IN ('sent','received') AND deadline<=?)))`, space, node, s.Bus.Now().UnixMilli()).Scan(&pending)
+	if err != nil {
+		return err
+	}
+	if pending {
+		return ErrReconcile
+	}
+	return nil
+}
+
 func (s *Service) Preview(ctx context.Context, in api.ActionIntent) (api.ActionPreview, error) {
 	var out api.ActionPreview
 	err := s.Run(ctx, "actions.preview", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		p, err := s.plan(ctx, tx, a, in)
 		if err != nil {
 			return public(err)
+		}
+		if err = s.checkPending(ctx, tx, a.Space, in.NodeID); err != nil {
+			return err
 		}
 		now := s.Bus.Now()
 		p.View.ID, p.View.ExpiresAt = rand.Text(), now.Add(3*time.Minute).UnixMilli()
@@ -270,7 +292,10 @@ func (s *Service) preview(ctx context.Context, tx *sql.Tx, a access.Subject, id 
 	if p.Actor != a || p.View.ID != id {
 		return p, access.ErrDenied
 	}
-	return p, public(s.recheck(ctx, tx, p))
+	if err = s.recheck(ctx, tx, p); err != nil {
+		return p, public(err)
+	}
+	return p, s.checkPending(ctx, tx, a.Space, p.View.Intent.NodeID)
 }
 
 func (s *Service) Review(ctx context.Context, in api.ActionReview) (api.Ticket, error) {
