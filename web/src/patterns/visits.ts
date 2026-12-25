@@ -9,6 +9,7 @@ export type Filters = {
   includeRetired?: boolean
   offset?: number
   suggest?: boolean
+  catalogView?: { id: string; revision: number; access: number }
   conditions?: { field: string; value: string }[]
   cursors?: { before: number; id: string }[]
   calendar?: { day: string; zone: string; inactive: boolean; conflicts: boolean; page: number }
