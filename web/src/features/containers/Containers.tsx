@@ -3,6 +3,7 @@ import { Alert, Button, Select } from 'antd'
 import type { ContainerOperation, Project } from '../../api/generated'
 import type { Client } from '../../api/client'
 import { LoadState, PageHeader, Panel } from '../../ui'
+import { useProjectTarget } from '../../patterns/projectTarget'
 import { useQuery } from '../../patterns/useQuery'
 import type { Context } from '../account/Workspace'
 import { Code, Summary } from './Common'
@@ -55,18 +56,22 @@ function ProjectView({ client, project }: { client: Client, project: Project }) 
   </>
 }
 
-export default function Containers({ client, generation }: Context) {
-  const [project, choose] = useState<Project>()
+export default function Containers({ client, generation, account }: Context) {
+  const canRead = account.scoped.includes('projects.read')
+  const [target, selectProject] = useProjectTarget()
+  const detail = useQuery(client, 'projectDetail', { id: target ?? '' }, !!target && canRead)
+  const [initial, choose] = useState<Project>()
+  const project = target === undefined ? initial : detail.data?.project
   const [filter, search] = useState('')
   const [keyword, find] = useState('')
-  const { data, error, reload } = useQuery(client, 'projectSearch', { keyword, offset: 0, limit: 100 })
+  const { data, error, reload } = useQuery(client, 'projectSearch', { keyword, offset: 0, limit: 100 }, canRead)
   useEffect(() => {
     const timer = window.setTimeout(() => find(filter.trim()), 200)
     return () => window.clearTimeout(timer)
   }, [filter])
   useEffect(() => {
-    if (!keyword && data) choose(old => old ?? data.items[0])
-  }, [keyword, data])
+    if (!keyword && data && target === undefined) choose(old => old ?? data.items[0])
+  }, [keyword, data, target])
   const options = data?.items ?? []
   return <div className={s.stack}>
     <PageHeader title="容器与应用迁移" description="查看主机清单，核对停写影响，或从项目记录中选择应用包恢复。" />
@@ -77,9 +82,10 @@ export default function Containers({ client, generation }: Context) {
           options={(project && !options.some(v => v.id === project.id) ? [project, ...options] : options)
             .map(v => ({ label: v.name, value: v.id }))}
           onChange={id => {
-            if (window.dispatchEvent(new Event('matrestra-leave', { cancelable: true }))) choose(options.find(v => v.id === id))
+            if (window.dispatchEvent(new Event('matrestra-leave', { cancelable: true }))) selectProject(id)
           }} />
         {error && <Alert type="error" title={error} action={<Button onClick={reload}>重试</Button>} />}
+        {(!canRead || target === null || detail.error) && <Alert type="warning" title="当前项目不可用或链接不明确，请重新选择项目。" />}
         {project && <Code label="项目标识" value={project.id} />}
       </div>
     </Panel>

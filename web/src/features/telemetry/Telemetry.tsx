@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { Alert, Button, Select } from 'antd'
 import { NodeLink, useNavigation } from '../../patterns/Navigation'
 import { ReloadOutlined } from '@ant-design/icons'
@@ -39,10 +39,14 @@ export default function Telemetry({ client, account }: Context) {
   const canList = account.scoped.some(v => v === 'telemetry.read' || v === 'telemetry.events')
   const caps = useRead(client, 'capabilities')
   const list = useRead(client, 'telemetryNodes', canList)
-  const { node: selected, selectNode } = useNavigation()
+  const { node: selected, selectNode, workspace } = useNavigation()
   const [epoch, reset] = useState(0)
-  const [comparing, compare] = useState(false)
+  const [comparing, compare] = useState(() => !selected && !!workspace.comparison?.open)
   const [denied, block] = useState(false)
+  useLayoutEffect(() => {
+    if (denied) delete workspace.comparison
+    else if (workspace.comparison) workspace.comparison.open = comparing
+  }, [workspace, comparing, denied])
   const choices = new Map<string, Selection & { name: string }>()
   const names = new Map(list.data?.map(n => [n.id, n]))
   for (const v of caps.data?.objects ?? []) {

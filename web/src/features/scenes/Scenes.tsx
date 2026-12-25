@@ -5,7 +5,8 @@ import type { SceneChange, SceneInstance, SceneInvocation, SceneOperation } from
 import type { Context } from '../account/Workspace'
 import { has } from '../inventory/labels'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
-import { PageLink, useNavigation } from '../../patterns/Navigation'
+import { PageLink } from '../../patterns/Navigation'
+import { useProjectTarget } from '../../patterns/projectTarget'
 import NextStep from '../../patterns/NextStep'
 import { useRead } from '../../patterns/useRead'
 import { useQuery } from '../../patterns/useQuery'
@@ -103,8 +104,8 @@ function Area({ client, detail, catalog, account, selected, select, saved }: Are
 }
 
 export default function Scenes({ client, account }: Context) {
-  const { params } = useNavigation()
-  const [id, choose] = useState(() => account.scoped.includes('projects.read') ? params.get('project') ?? '' : '')
+  const [target, choose] = useProjectTarget()
+  const id = account.scoped.includes('projects.read') ? target ?? '' : ''
   const [selected, select] = useState('')
   const [message, notify] = useState('')
   const data = useQuery(client,'sceneCatalog',{ id }, !!id)
@@ -122,11 +123,11 @@ export default function Scenes({ client, account }: Context) {
       actions={id && <Button icon={<ReloadOutlined aria-hidden="true" />} onClick={refresh}>刷新场景</Button>} />
     <Panel>
       <ProjectChoice account={account} name={info.data?.project.name} label="所属项目" client={client} value={id} choose={value => {
+        if (!window.dispatchEvent(new Event('matrestra-leave', { cancelable: true }))) return
         choose(value); select(''); notify('')
-        const url = new URL(location.href)
-        url.searchParams.set('project', value)
-        history.replaceState(history.state, '', url)
       }} />
+      {info.data && <div className={s.code}>{info.data.project.id}</div>}
+      {(target === null || info.error || data.error) && <Alert type="warning" title="当前项目不可用或链接不明确，请重新选择项目。" />}
     </Panel>
     {message && <Alert type="success" title={message} showIcon />}
     {!id ? null :

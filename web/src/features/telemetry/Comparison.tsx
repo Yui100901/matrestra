@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { Alert, Button, Modal, Select, type GetRef } from 'antd'
 import type { Client } from '../../api/client'
 import type { ComparisonField, ObservationSource, Reading, ReadingSeries } from '../../api/generated'
 import { actionName, fieldName } from '../../patterns/deviceFields'
+import { useNavigation } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import { LoadState, Panel, Status } from '../../ui'
 import Timeline from '../actions/Timeline'
@@ -20,11 +21,13 @@ const option = (v: ComparisonField) => ({ value: v.key, label: fieldName(v.key) 
 type Props = { client: Client; peers: { id: string; name: string }[]; initial?: string; actions: Set<string>; epoch: number; block: (v: boolean) => void }
 
 export default function Comparison({ client, peers, initial, actions, epoch, block }: Props) {
+  const { workspace } = useNavigation()
   const picker = useRef<GetRef<typeof Select>>(null)
   const [collapsed, collapse] = useState(false)
-  const [selected, select] = useState(initial && peers.some(p => p.id === initial) ? [initial] : [])
-  const [keys, set] = useState<Record<string, string>>({})
-  const [minutes, period] = useState(15)
+  const [selected, select] = useState(() => workspace.comparison?.ids ??
+    (initial && peers.some(p => p.id === initial) ? [initial] : []))
+  const [keys, set] = useState<Record<string, string>>(() => workspace.comparison?.keys ?? {})
+  const [minutes, period] = useState(() => workspace.comparison?.minutes ?? 15)
   const [visible, display] = useState(!document.hidden)
   useEffect(() => {
     const update = () => display(!document.hidden)
@@ -32,6 +35,13 @@ export default function Comparison({ client, peers, initial, actions, epoch, blo
     return () => document.removeEventListener('visibilitychange', update)
   }, [])
   const ids = selected.filter(id => peers.some(p => p.id === id))
+  // Rebuild names, available fields and readings from current authorization.
+  // Remember only the selection, never samples or action details.
+  useLayoutEffect(() => {
+    if (!ids.length) { delete workspace.comparison; return }
+    workspace.comparison = { ids, minutes, open: true,
+      keys: Object.fromEntries(Object.entries(keys).filter(([id]) => ids.includes(id))) }
+  }, [workspace, peers, selected, keys, minutes])
   function changeDevices(next: string[]) {
     select(next)
     collapse(false)
@@ -113,6 +123,22 @@ function Results({ client, sources, minutes, actions, update, block, cursor, mov
   const { data, error, reload, denied } = useQuery(client, 'telemetryCompare', { sources, minutes })
   useEffect(() => { if (denied) block(true) }, [denied, block])
   const [expanded, expand] = useState('')
+  const uid = useId()
+  const reveal = useRef(false)
+  const samples = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    if (reveal.current && samples.current) {
+      reveal.current = false
+      samples.current.focus({ preventScroll: true })
+      samples.current.scrollIntoView({ block: 'start' })
+    }
+  }, [expanded, data])
+  function collapse() {
+    expand('')
+    const trigger = document.getElementById(uid + expanded)
+    trigger?.focus({ preventScroll: true })
+    trigger?.scrollIntoView({ block: 'nearest' })
+  }
   const [related, show] = useState<Related>()
   useEffect(() => {
     if (!data) return
@@ -131,6 +157,7 @@ function Results({ client, sources, minutes, actions, update, block, cursor, mov
     <Panel title={title} extra={<Button onClick={reload}>刷新对比</Button>}>
       <div className={s.stack}>
         <div className={s.muted}>截至 {time(data.to)}，最近有效值参与对比 {data.count} / {sources.length}。每 30 秒及读数过期时复核。</div>
+        <div className={s.muted}>差值按各台最近有效读数计算，采样时间可能不同。逐个时刻请看下方趋势。</div>
         <div className={c.cards}>
           {data.series.map((line, i) => <div key={line.nodeId} className={c.card} style={{ '--series': color(i) } as CSSProperties}>
             <div className={s.field}>
@@ -140,16 +167,25 @@ function Results({ client, sources, minutes, actions, update, block, cursor, mov
               {line.excluded ? <Status tone="warning">{reasons[line.excluded]} · 不参与</Status> : <Status tone="success">质量良好 · 有效</Status>}
               {line.current && <span className={c.time}>采样 {stamp(line.current.sampledAt)}</span>}
               <div className={s.actions}>
-                <Button aria-label={'查看原始读数 ' + (i + 1)} disabled={!line.samples.length} aria-pressed={expanded === line.nodeId}
-                  onClick={() => expand(expanded === line.nodeId ? '' : line.nodeId)}>{expanded === line.nodeId ? '收起读数' : '原始读数'}</Button>
+                <Button id={uid + line.nodeId} aria-label={'查看原始读数 ' + (i + 1)} disabled={!line.samples.length}
+                  aria-expanded={expanded === line.nodeId} aria-controls={expanded === line.nodeId ? uid : undefined}
+                  onClick={() => {
+                    if (expanded === line.nodeId) collapse()
+                    else { reveal.current = true; expand(line.nodeId) }
+                  }}>{expanded === line.nodeId ? '收起读数' : '原始读数'}</Button>
                 {actions.has(line.nodeId) && line.current?.disposition === 'current' &&
                   <Button onClick={() => show({ nodeId: line.nodeId, readingId: line.current!.id })}>关联动作</Button>}
               </div>
             </div>
           </div>)}
         </div>
+        {raw && <section ref={samples} id={uid} className={c.expanded} aria-label="原始读数记录" tabIndex={-1}
+          onKeyDown={e => { if (e.key === 'Escape' && !related) collapse() }}>
+          <div className={s.actions}><strong className={s.wrap}>{raw.name} · {fieldName(raw.key)} · {raw.more ? '最近 60 个样本' : raw.samples.length + ' 个样本'}</strong>
+            <Button onClick={collapse}>收起并返回设备</Button></div>
+          <Samples line={raw} unit={data.unit} show={actions.has(raw.nodeId) ? show : undefined} />
+        </section>}
         <Trend data={data} cursor={cursor} move={move} />
-        {raw && <Samples line={raw} unit={data.unit} show={actions.has(raw.nodeId) ? show : undefined} />}
       </div>
     </Panel>
     {related && actions.has(related.nodeId) && <Actions client={client} target={related} close={() => show(undefined)} />}
@@ -158,8 +194,7 @@ function Results({ client, sources, minutes, actions, update, block, cursor, mov
 
 function Samples({ line, unit, show }: { line: ReadingSeries; unit: string; show?: (v: Related) => void }) {
   const explain = (v: Reading) => v.reason === 'history' ? '历史补报' : reasons[v.reason] ?? v.reason
-  return <section className={c.expanded} aria-label="原始读数记录">
-    <strong className={s.wrap}>{line.name} · {fieldName(line.key)} · {line.more ? '最近 60 个样本' : line.samples.length + ' 个样本'}</strong>
+  return <>
     {line.samples.map(v => <div className={s.row} key={v.id}>
       <div className={s.grow}>
         <strong>{v.valueJson}{unit}</strong> · 质量{quality[v.quality]}{v.stale ? ' · 已过期' : ''}
@@ -169,7 +204,7 @@ function Samples({ line, unit, show }: { line: ReadingSeries; unit: string; show
       </div>
       {show && v.disposition === 'current' && <Button onClick={() => show({ nodeId: line.nodeId, readingId: v.id })}>查看关联动作</Button>}
     </div>)}
-  </section>
+  </>
 }
 
 function Actions({ client, target, close }: { client: Client; target: Related; close: () => void }) {

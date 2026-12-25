@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Alert, Button, Select } from 'antd'
 import { AuditOutlined, HomeOutlined, KeyOutlined, SearchOutlined, SolutionOutlined, ApartmentOutlined, AppstoreOutlined, LogoutOutlined, SafetyOutlined, TeamOutlined } from '@ant-design/icons'
 import type { Account } from '../../api/generated'
@@ -6,7 +6,7 @@ import { Client, reason } from '../../api/client'
 import { features } from '@features'
 import type { Entry } from '../packages/core'
 import { Shell } from '../../patterns/Shell'
-import { NavigationContext, nodeHref } from '../../patterns/Navigation'
+import { NavigationContext, nodeHref, type WorkspaceSelection } from '../../patterns/Navigation'
 import { useVisits } from '../../patterns/visits'
 import { LoadState } from '../../ui'
 import Security from './Security'
@@ -47,6 +47,7 @@ export default function Workspace(props: Context) {
   const links = pages.filter(p => (Array.isArray(p.permission) ? p.permission.some(visible) : visible(p.permission))
     && (p.id !== 'effective' || account.permissions.includes('iam.members'))
     && (!account.mustChange || p.id === 'security')).map(p => ({ ...p, section: section(p.id) }))
+  const workspace = useMemo<WorkspaceSelection>(() => ({}), [client, account.space.id, account.member.id])
   const [recent, remember] = useState<string[]>([])
   const { entry, route, navigate, returnPath } = useVisits(mayLeave)
   const previous = links.find(v => v.href === returnPath)
@@ -111,7 +112,7 @@ export default function Workspace(props: Context) {
       <span className={s.username}>{account.member.displayName}</span>
       <Button icon={<LogoutOutlined aria-hidden="true" />} onClick={() => void leave()}>退出</Button>
     </>} footer={account.space.slug}>
-    <NavigationContext.Provider value={{ links, recent, navigate, params, node, selectNode, memory: entry.memory }}>
+    <NavigationContext.Provider value={{ workspace, links, recent, navigate, params, node, selectNode, memory: entry.memory }}>
       {previous && page && !account.mustChange && <div className={s.back}>
         <Button type="link" onClick={() => history.back()}>返回{previous.label}</Button>
       </div>}

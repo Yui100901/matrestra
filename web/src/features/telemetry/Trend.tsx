@@ -69,15 +69,18 @@ export default function Trend({ data, cursor, move }: {
       value={times.indexOf(current)} aria-valuetext={stamp(current)} onChange={e => move(times[Number(e.target.value)])} />}
     {missing && <div className={s.note}>原选时刻已移出本次采样范围，图中显示最新时刻。</div>}
     <div className={s.actions}>
-      <span className={c.time}>{cursor == null || missing ? '最新时刻' : '选中时刻'} {stamp(current)}，仅显示该时刻的采样值。</span>
+      <span className={c.time}>{cursor == null || missing ? '最新时刻' : '选中时刻'} {stamp(current)}，仅显示该毫秒的实际采样，不用相邻时刻补值。</span>
       {follow}
     </div>
     <div className={s.actions}>
       {series.map((rows, i) => {
         const sample = rows.find(v => v.sampledAt === current)
+        const actual = data.series[i]?.samples.find(v => v.sampledAt === current)
+        const status = sample ? sample.valueJson + data.unit + (sample.stale ? '（已过期）' : '') :
+          !actual ? '此刻无采样' : actual.quality !== 'good' ? '此刻质量未达标' : '此刻仅有存档样本'
         return <span className={c.legend} key={i}>
           <i className={c.dot} style={{ background: color(i) }} />
-          <span>{i + 1} · {data.series[i]?.name}　{sample ? sample.valueJson + data.unit : '—'}</span>
+          <span>{i + 1} · {data.series[i]?.name}　{status}</span>
         </span>
       })}
     </div>

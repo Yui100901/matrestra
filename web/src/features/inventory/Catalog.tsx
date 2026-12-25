@@ -5,18 +5,33 @@ import type { CatalogPage, CatalogQuery } from '../../api/generated'
 import { reason } from '../../api/client'
 import { NodeLink, useNavigation } from '../../patterns/Navigation'
 import { useRead } from '../../patterns/useRead'
-import { useListPosition } from '../../patterns/visits'
+import { type Filters, useListPosition } from '../../patterns/visits'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { has, kinds, options } from './labels'
 import { FieldEditor, labeledValues, Labels, ProfileEditor } from './CatalogFields'
-import { Conditions, SavedViews } from './CatalogViews'
+import { Conditions, SavedViews, useViews } from './CatalogViews'
 import Documents from './Documents'
 import s from '../../patterns/Fields.module.css'
 
 const initial: CatalogQuery = { keyword: '', kind: '', includeRetired: false, offset: 0, limit: 20 }
 
-export default function Catalog({ client, account }: Context) {
+export default function Catalog(props: Context) {
+  const { memory } = useNavigation()
+  const [prior] = useState(memory.filters)
+  const views = useViews(props.client)
+  const ref = prior?.catalogView
+  // Check the owner list before restoring criteria from a saved view. A
+  // changed revision must not silently load, overwrite or query the old one.
+  if (ref && !views.data && !views.error) return <LoadState state="loading" />
+  const stale = ref && (ref.access !== props.account.revision ||
+    !views.data?.some(v => v.id === ref.id && v.revision === ref.revision))
+  return <Directory {...props} prior={stale ? undefined : prior} invalid={!!stale} views={views} />
+}
+
+function Directory({ client, account, prior, invalid, views }: Context & {
+  prior?: Filters; invalid: boolean; views: ReturnType<typeof useViews>
+}) {
   const { links, memory } = useNavigation()
   const destinations = links.filter(v => v.nodeTarget)
   const caps = useRead(client, 'capabilities', destinations.length > 0)
@@ -33,7 +48,8 @@ export default function Catalog({ client, account }: Context) {
     return eligible.length ? eligible.map(v => <NodeLink key={v.id} node={id} to={v.id}
       label={v.id === 'nodes' ? '节点详情' : '打开' + v.label} />) : <span className={s.muted}>仅可查看摘要</span>
   }
-  const prior = memory.filters
+  const [view, bind] = useState(prior?.catalogView)
+  const [discarded, setDiscarded] = useState(invalid)
   const [keyword, edit] = useState(prior?.keyword ?? '')
   const [q, search] = useState<CatalogQuery>({ ...initial, keyword, kind: prior?.kind ?? '', conditions: prior?.conditions,
     offset: prior?.offset ?? 0, includeRetired: prior?.includeRetired ?? false })
@@ -53,7 +69,7 @@ export default function Catalog({ client, account }: Context) {
     notify(message)
     search({ ...q })
   }
-  useListPosition(memory, !!page, { keyword: q.keyword, kind: q.kind, conditions: q.conditions, includeRetired: q.includeRetired, offset: q.offset, suggest })
+  useListPosition(memory, !!page, { keyword: q.keyword, kind: q.kind, conditions: q.conditions, includeRetired: q.includeRetired, offset: q.offset, suggest, catalogView: view })
   useEffect(() => {
     let active = true
     show(undefined)
@@ -72,7 +88,9 @@ export default function Catalog({ client, account }: Context) {
   function submit(patch: Partial<CatalogQuery> = {}) {
     search({ ...q, keyword: keyword.trim(), offset: 0, ...patch })
   }
-  function openView(criteria: CatalogQuery) {
+  function openView(criteria: CatalogQuery, ref?: { id: string; revision: number }) {
+    bind(ref && { id: ref.id, revision: ref.revision, access: account.revision })
+    setDiscarded(false)
     edit(criteria.keyword)
     toggle(false)
     search({ ...criteria, offset: 0, limit: initial.limit })
@@ -103,6 +121,8 @@ export default function Catalog({ client, account }: Context) {
           loading={saving} onClick={() => void download()}>导出本页 JSON</Button>}
       </>} />
     {notice && <Alert type="success" title={notice} closable={{ onClose: () => notify('') }} />}
+    {discarded && <Alert type="warning" title="原视图或权限已变化，未恢复旧条件。请重新选择可用视图。"
+      closable={{ onClose: () => setDiscarded(false) }} />}
     <Panel title="筛选资源">
       <div className={s.stack}>
         <div className={s.fields}>
@@ -115,11 +135,12 @@ export default function Catalog({ client, account }: Context) {
           <Conditions schema={schema} values={q.conditions ?? []} change={conditions => submit({ conditions })} />}
         <div className={s.actions}>
           <Checkbox checked={q.includeRetired} disabled={suggest} onChange={e => submit({ includeRetired: e.target.checked })}>包含已删除</Checkbox>
-          <Checkbox checked={suggest} onChange={e => { toggle(e.target.checked); submit({ includeRetired: false, conditions: [] }) }}>仅看引用建议</Checkbox>
+          <Checkbox checked={suggest} onChange={e => { bind(undefined); toggle(e.target.checked); submit({ includeRetired: false, conditions: [] }) }}>仅看引用建议</Checkbox>
           <Button type="primary" icon={<SearchOutlined aria-hidden="true" />} onClick={() => submit()}>搜索</Button>
-          <Button onClick={() => openView(initial)}>清除筛选</Button>
+          <Button onClick={() => { notify(''); openView(initial) }}>清除筛选</Button>
         </div>
-        {!suggest && <SavedViews client={client} schema={schema} query={{ ...q, keyword: keyword.trim() }} open={openView} notify={notify} />}
+        {!suggest && <SavedViews key={view?.id ?? ''} client={client} views={views} applied={view}
+          detach={() => bind(undefined)} schema={schema} query={{ ...q, keyword: keyword.trim() }} open={openView} notify={notify} />}
       </div>
     </Panel>
     {error && <Alert type="error" title={error} showIcon />}
