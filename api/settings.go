@@ -45,6 +45,25 @@ type SettingHistory struct {
 	Versions []Setting    `json:"versions"`
 	Users    []SettingUse `json:"users"`
 }
+
+// The graph inspector asks for only the two values it can compare. Do not
+// include change notes, editor identities, aliases or lists of dependent graphs.
+type SettingPinQuery struct {
+	Refs []SettingRef `json:"refs"`
+}
+type SettingPin struct {
+	SettingRef
+	ProjectName     string `json:"projectName"`
+	EnvironmentName string `json:"environmentName"`
+	Name            string `json:"name"`
+	Kind            string `json:"kind"`
+	Value           string `json:"value"`
+	LatestVersion   int64  `json:"latestVersion"`
+	LatestValue     string `json:"latestValue"`
+}
+type SettingPins struct {
+	Items []SettingPin `json:"items"`
+}
 type SettingImpact struct {
 	Before     *Setting     `json:"before,omitempty"`
 	Value      string       `json:"value"`

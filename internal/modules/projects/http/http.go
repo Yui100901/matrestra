@@ -12,6 +12,7 @@ func Mount(r chi.Router, s *app.Service) {
 	r.Post(api.Path("projectSearch"), httpx.Post(s.Search))
 	r.Post(api.Path("projectDetail"), httpx.Post(s.Detail))
 	r.Post(api.Path("projectSettings"), httpx.Post(s.Settings))
+	r.Post(api.Path("settingPins"), httpx.Post(s.SettingPins))
 	r.Post(api.Path("settingHistory"), httpx.Post(s.SettingHistory))
 	r.Post(api.Path("settingPreview"), httpx.Post(s.PreviewSetting))
 	r.Post(api.Path("settingReview"), httpx.Post(s.ReviewSetting))

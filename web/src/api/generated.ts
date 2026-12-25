@@ -1543,6 +1543,23 @@ export interface SettingScope {
   projectId: string;
   environment: string;
 }
+export interface SettingPin {
+  id: string;
+  version: number;
+  projectName: string;
+  environmentName: string;
+  name: string;
+  kind: string;
+  value: string;
+  latestVersion: number;
+  latestValue: string;
+}
+export interface SettingPins {
+  items: Array<SettingPin>;
+}
+export interface SettingPinQuery {
+  refs: Array<SettingRef>;
+}
 export interface SettingUse {
   id: string;
   name: string;
@@ -3440,6 +3457,7 @@ export interface Requests {
   projectSearch: ProjectQuery;
   projectDetail: ProjectRef;
   projectSettings: SettingScope;
+  settingPins: SettingPinQuery;
   settingHistory: SettingRef;
   settingPreview: SettingChange;
   settingReview: SettingReview;
@@ -3707,6 +3725,7 @@ export interface Responses {
   projectSearch: ProjectPage;
   projectDetail: ProjectDetail;
   projectSettings: SettingsPage;
+  settingPins: SettingPins;
   settingHistory: SettingHistory;
   settingPreview: SettingImpact;
   settingReview: Ticket;
@@ -3974,6 +3993,7 @@ export const endpoints = {
   projectSearch: { method: "POST", path: "/api/v1/projects/search" }, // ProjectPage
   projectDetail: { method: "POST", path: "/api/v1/projects/detail" }, // ProjectDetail
   projectSettings: { method: "POST", path: "/api/v1/projects/settings" }, // SettingsPage
+  settingPins: { method: "POST", path: "/api/v1/projects/settings/pins" }, // SettingPins
   settingHistory: { method: "POST", path: "/api/v1/projects/settings/history" }, // SettingHistory
   settingPreview: { method: "POST", path: "/api/v1/projects/settings/preview" }, // SettingImpact
   settingReview: { method: "POST", path: "/api/v1/projects/settings/review" }, // Ticket
