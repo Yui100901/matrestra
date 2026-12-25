@@ -2876,6 +2876,7 @@ export interface ResourceDocument {
   archived: boolean;
 }
 export interface ResourcePin {
+  latest?: ResourceDocument | null;
   id: string;
   from: string;
   document?: ResourceDocument | null;
@@ -2921,6 +2922,15 @@ export interface ResourcePinChange {
   version: number;
   destination: string;
   revision: number;
+}
+export interface ResourceRepin {
+  resource: string;
+  id: string;
+  version: number;
+  destination: string;
+  revision: number;
+  pin: string;
+  next: number;
 }
 export interface ResourceUnpin {
   id: string;
@@ -3572,6 +3582,7 @@ export interface Requests {
   resourceArchiveDocument: ResourceDocumentRef;
   resourceFile: ResourceFileQuery;
   resourcePin: ResourcePinChange;
+  resourceRepin: ResourceRepin;
   resourceUnpin: ResourceUnpin;
   catalogSaveView: CatalogView;
   catalogRemoveView: CatalogViewRef;
@@ -3840,6 +3851,7 @@ export interface Responses {
   resourceArchiveDocument: Done;
   resourceFile: ResourceFile;
   resourcePin: Done;
+  resourceRepin: Done;
   resourceUnpin: Done;
   catalogSaveView: CatalogView;
   catalogRemoveView: Done;
@@ -4108,6 +4120,7 @@ export const endpoints = {
   resourceArchiveDocument: { method: "POST", path: "/api/v1/catalog/documents/archive" }, // Done
   resourceFile: { method: "POST", path: "/api/v1/catalog/documents/download" }, // ResourceFile
   resourcePin: { method: "POST", path: "/api/v1/catalog/documents/pin" }, // Done
+  resourceRepin: { method: "POST", path: "/api/v1/catalog/documents/repin" }, // Done
   resourceUnpin: { method: "POST", path: "/api/v1/catalog/documents/unpin" }, // Done
   catalogSaveView: { method: "POST", path: "/api/v1/catalog/views/save" }, // CatalogView
   catalogRemoveView: { method: "POST", path: "/api/v1/catalog/views/remove" }, // Done

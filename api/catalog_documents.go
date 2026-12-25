@@ -21,6 +21,7 @@ type ResourceDocument struct {
 	Archived bool   `json:"archived"`
 }
 type ResourcePin struct {
+	Latest   *ResourceDocument `json:"latest,omitempty"`
 	ID       string            `json:"id"`
 	From     string            `json:"from"`
 	Document *ResourceDocument `json:"document,omitempty"`
@@ -55,6 +56,11 @@ type ResourcePinChange struct {
 	ResourceDocumentRef
 	Destination string `json:"destination"`
 	Revision    int64  `json:"revision"`
+}
+type ResourceRepin struct {
+	ResourcePinChange
+	Pin  string `json:"pin"`
+	Next int64  `json:"next"`
 }
 type ResourceUnpin struct {
 	ID          string `json:"id"`

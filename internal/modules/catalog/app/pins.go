@@ -21,7 +21,16 @@ func (s *Service) resolvePin(ctx context.Context, tx *sql.Tx, space string, ref 
 	if err != nil {
 		return api.ResourcePin{}, err
 	}
-	return api.ResourcePin{From: origin.Name, Document: &v}, nil
+	pin := api.ResourcePin{From: origin.Name, Document: &v}
+	const current = versionSQL + " AND v.id=? AND v.version=d.version AND d.archived=0"
+	latest, err := readVersion(tx.QueryRowContext(ctx, current, space, ref.Resource, ref.ID))
+	if err != nil {
+		return api.ResourcePin{}, err
+	}
+	if latest.Version > v.Version {
+		pin.Latest = &latest
+	}
+	return pin, nil
 }
 
 func (s *Service) pins(ctx context.Context, tx *sql.Tx, space, destination string, grants docAccess, editable bool) ([]api.ResourcePin, error) {
@@ -117,6 +126,48 @@ func (s *Service) Pin(ctx context.Context, in api.ResourcePinChange) error {
 			}
 		}
 		return s.Audit(ctx, tx, a, "catalog.pin", id)
+	})
+}
+
+// Repin replaces exactly the reviewed version in a single transaction. Give
+// the replacement a fresh identity so a concurrent Unpin from an older view
+// cannot remove the new pointer. The version rows are never modified.
+func (s *Service) Repin(ctx context.Context, in api.ResourceRepin) error {
+	if in.Destination == in.Resource || in.Version < 1 || in.Next <= in.Version || !valid(in.Pin, in.ID) {
+		return access.ErrInvalid
+	}
+	return s.Run(ctx, "catalog.repin", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		grants, err := s.pinTarget(ctx, tx, a.Space, in.Destination, in.Revision)
+		if err != nil {
+			return err
+		}
+		origin, err := s.resolvePin(ctx, tx, a.Space, in.ResourceDocumentRef, grants)
+		if err != nil {
+			return err
+		}
+		if origin.Latest == nil || origin.Latest.Version != in.Next {
+			return access.ErrConflict
+		}
+		id := rand.Text()
+		result, err := tx.ExecContext(ctx, `UPDATE catalog_pins SET id=?1,version=?2,member_id=?3,at=?4
+ WHERE space_id=?5 AND id=?6 AND destination=?7 AND source=?8 AND document=?9 AND version=?10
+ AND NOT EXISTS (SELECT 1 FROM catalog_pins WHERE space_id=?5 AND destination=?7 AND source=?8 AND document=?9 AND version=?2)`,
+			id, in.Next, a.Member, s.Bus.Now().UnixMilli(), a.Space, in.Pin, in.Destination, in.Resource, in.ID, in.Version)
+		if err != nil {
+			return err
+		}
+		if n, err := result.RowsAffected(); err != nil || n != 1 {
+			return access.ErrConflict
+		}
+		for _, target := range []string{in.Resource, in.Destination} {
+			if err := Unlink(ctx, tx, pinLink(a.Space, in.Pin, target)); err != nil {
+				return err
+			}
+			if err := Link(ctx, tx, pinLink(a.Space, id, target)); err != nil {
+				return err
+			}
+		}
+		return s.Audit(ctx, tx, a, "catalog.repin", id)
 	})
 }
 

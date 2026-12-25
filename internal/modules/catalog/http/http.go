@@ -21,6 +21,7 @@ func Mount(r chi.Router, s *catalogapp.Service) {
 	r.Post(api.Path("resourceArchiveDocument"), httpx.Change(s.ArchiveDocument))
 	r.Post(api.Path("resourceFile"), httpx.Post(s.Download))
 	r.Post(api.Path("resourcePin"), httpx.Change(s.Pin))
+	r.Post(api.Path("resourceRepin"), httpx.Change(s.Repin))
 	r.Post(api.Path("resourceUnpin"), httpx.Change(s.Unpin))
 	r.Post(api.Path("catalogSaveView"), httpx.Post(s.SaveView))
 	r.Post(api.Path("catalogRemoveView"), httpx.Change(s.RemoveView))

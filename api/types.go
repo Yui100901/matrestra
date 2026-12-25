@@ -253,6 +253,7 @@ var Endpoints = []Endpoint{
 	{"resourceArchiveDocument", "POST", "/api/v1/catalog/documents/archive", Done{}, ResourceDocumentRef{}},
 	{"resourceFile", "POST", "/api/v1/catalog/documents/download", ResourceFile{}, ResourceFileQuery{}},
 	{"resourcePin", "POST", "/api/v1/catalog/documents/pin", Done{}, ResourcePinChange{}},
+	{"resourceRepin", "POST", "/api/v1/catalog/documents/repin", Done{}, ResourceRepin{}},
 	{"resourceUnpin", "POST", "/api/v1/catalog/documents/unpin", Done{}, ResourceUnpin{}},
 	{"catalogSaveView", "POST", "/api/v1/catalog/views/save", CatalogView{}, CatalogView{}},
 	{"catalogRemoveView", "POST", "/api/v1/catalog/views/remove", Done{}, CatalogViewRef{}},
