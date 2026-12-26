@@ -42,6 +42,7 @@ const pages: (Entry & { href: string })[] = [
 
 export type Context = {
   generation: number; reconnect?: number; interrupted?: boolean
+  accessCheck: number; refreshAccess: () => void
   client: Client; account: Account; refresh: (notice?: string) => void
 }
 
@@ -120,7 +121,9 @@ export default function Workspace(props: Context) {
     <direct.Page key={direct.id + '-' + account.revision + '-' + props.generation} {...props} />
   </Suspense>
 
-  return <Shell links={destinations} order={sections.map(([name]) => name)} active={page?.id ?? ''} navigate={openSection} context={account.spaces.length > 1
+  const Search = links.find(v => v.Search && v.nodeTarget?.some(visible))?.Search
+  return <Shell links={destinations} extraSearch={Search && ((term, go) =>
+    <Search key={account.revision} client={client} term={term} go={go} />)} order={sections.map(([name]) => name)} active={page?.id ?? ''} navigate={openSection} context={account.spaces.length > 1
     ? <Select aria-label="切换空间" value={account.space.id} className={s.spaceSelect}
       options={account.spaces.map(space => ({ value: space.id, label: space.name + ' · ' + space.slug }))}
       onChange={value => requestLeave(() => void leave(value), false)} />
@@ -148,7 +151,9 @@ export default function Workspace(props: Context) {
       <Suspense fallback={<LoadState state="loading" />}>
         {page ? <page.Page key={pageKey + '/' + entry.id} {...props} /> :
           <Alert showIcon type="warning" title="没有访问权限" description={<>
-            此页面在当前空间不可用。请从工作台选择可用功能，或核对自己的权限。
+            {recent.some(id => path === '/console/' + id)
+              ? '当前入口已关闭。模块可能正在排空、已停用或本人权限已变更。'
+              : '此页面在当前空间不可用。'}请从工作台选择可用功能，或核对自己的权限。
             <div className={s.memberLinks}>
               <PageLink to="home" label="返回工作台" />
               <PageLink to="capabilities" label="查看我的权限" />

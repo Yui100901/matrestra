@@ -6,8 +6,9 @@ import { useDraft } from '../../patterns/useDraft'
 import { useAction } from '../../patterns/useAction'
 import Sensitive from '../../patterns/Sensitive'
 import { Bindings, Template } from './Bindings'
+import { useRoleTypes } from './useRoleTypes'
 import Operation from './Operation'
-import { keyOf, schema, sources, titles, version, type Data } from './common'
+import { keyOf, schema, sources, templateFor, titles, version, type Data } from './common'
 import s from '../../patterns/Fields.module.css'
 import EditorModal from '../../patterns/EditorModal'
 
@@ -41,11 +42,36 @@ function Summary({ change }: { change: SceneChange }) {
   return null
 }
 
-export default function Editor({ data, initial, saved, close }: {
+function incomplete({ catalog }: Data, { action, instance, operation, template }: SceneChange) {
+  if (template?.roles?.some(r => !r.key.trim() || !r.typeId || !r.fields.length)) {
+    return '请为每个设备角色填写标识，选择设备类型和至少一项能力。'
+  }
+  if (action === 'bind' && instance) {
+    if (!instance.environment) return '请先选择项目环境。'
+    const template = templateFor(catalog.templates, instance)
+    if (!template) return '请先选择模板版本。'
+    for (const role of template.roles ?? []) {
+      const count = instance.bindings?.filter(b => b.role === role.key).length ?? 0
+      if (count !== role.count) return `请为角色 ${role.key} 绑定 ${role.count} 台设备，当前已选 ${count} 台。`
+    }
+  }
+  if (action === 'publish' && operation?.kind === 'flow') {
+    if (!operation.graphId || operation.graphVersion < 1) return '请选择固定流程和流程版本。'
+    if (!operation.entry) return '请选择与调用来源匹配的固定入口。'
+  }
+}
+
+export default function Editor({ data, initial, saved, close, canReadTypes }: {
+  canReadTypes: boolean
   data: Data; initial: SceneChange; saved: (next: SceneChange) => void; close: () => void
 }) {
   const [draft, update] = useState(initial)
-  const [impact, show] = useState<SceneImpact>()
+  const [preview, show] = useState<{ change: SceneChange; result: SceneImpact }>()
+  // Only the exact draft the user previewed can advance to review and apply.
+  const types = useRoleTypes(data.client, initial.template, canReadTypes, !!draft.template?.roles?.length)
+  const impact = preview?.change === draft && !types.message ? preview.result : undefined
+  const hint = types.message ? undefined : incomplete(data, draft)
+  const blocked = !!types.message || !!hint
   const { busy, run, error, clear } = useAction()
   const { client, detail } = data
   const params = { ...data, draft, update }
@@ -62,11 +88,16 @@ export default function Editor({ data, initial, saved, close }: {
   }
   return <>
     {!impact && <EditorModal title={titles[draft.action]} width={820} onCancel={cancel}
-      okText="预览变更" confirmLoading={busy}
-      onOk={() => void run(async () => show(await client.call('scenePreview', draft)))}>
+      okText="预览变更" confirmLoading={busy} okButtonProps={{ disabled: blocked }}
+      onOk={() => !blocked && void run(async () => {
+        show(undefined)
+        show({ change: draft, result: await client.call('scenePreview', draft) })
+      })}>
       <div className={s.stack}>
         {stop ? <Alert type="warning" title={draft.ref ? '停用 ' + version(draft.ref) : '停用实例 ' + draft.instance?.name} /> :
-          draft.template ? <Template {...params} /> : draft.instance ? <Bindings {...params} /> : <Operation {...params} />}
+          draft.template ? <Template {...params} types={types} /> : draft.instance ? <Bindings {...params} /> : <Operation {...params} />}
+        {hint && <Alert type="info" title={hint} />}
+        {preview && <Alert type="warning" title="预览期间内容已修改，请按当前内容重新预览。" />}
         {error && <Alert type="error" title={error} />}
       </div>
     </EditorModal>}

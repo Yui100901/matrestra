@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button, Checkbox } from 'antd'
-import { PageLink, useNavigation } from '../../patterns/Navigation'
+import { NodeLink, PageLink, useNavigation } from '../../patterns/Navigation'
 import { useListPosition } from '../../patterns/visits'
 import NextStep from '../../patterns/NextStep'
 import { useQuery } from '../../patterns/useQuery'
@@ -12,8 +12,8 @@ import { NoticePanel } from './History'
 import { ErrorLine, kinds, Pager, time } from './common'
 import s from '../../patterns/Fields.module.css'
 
-function Subscriptions({ names, before, jump, query, alertsOnly, filter }: {
-  names: Map<string, string>; before: number; jump: (n: number) => void
+function Subscriptions({ readable, names, before, jump, query, alertsOnly, filter }: {
+  readable: Set<string>; names: Map<string, string>; before: number; jump: (n: number) => void
   query: ReturnType<typeof useQuery<'eventFeed'>>; alertsOnly: boolean; filter: (value: boolean) => void
 }) {
   const { data, error, reload } = query
@@ -27,6 +27,7 @@ function Subscriptions({ names, before, jump, query, alertsOnly, filter }: {
           <strong>{kinds[v.kind] ?? v.kind}</strong> · {v.field}
           <div className={s.muted}>{time(v.at)} · 事件 {v.id}</div>
         </div>
+        {readable.has(v.nodeId) && <NodeLink to="nodes" node={v.nodeId} label="节点详情" />}
         <PageLink to="telemetry" label="查看节点告警" params={{ node: v.nodeId, panel: 'feed', field: v.field }} />
       </div>)}
       <Pager before={before} next={data.next} jump={jump} />
@@ -39,7 +40,9 @@ export default function Center({ client, account }: Context) {
   const events = has(account, 'events.read')
   const read = has(account, 'telemetry.read') || has(account, 'telemetry.events')
   const follow = events && read && has(account, 'events.subscribe')
-  const { memory } = useNavigation()
+  const { memory, links } = useNavigation()
+  const grants = useRead(client, 'capabilities', has(account, 'nodes.read') && links.some(v => v.id === 'nodes'))
+  const readable = new Set(grants.data?.objects.filter(o => o.module === 'nodes' && o.actions.includes('nodes.read')).map(o => o.id))
   const saved = memory.filters?.inbox
   const [before, jump] = useState(saved?.before ?? 0)
   const [unread, only] = useState(saved?.unread ?? true)
@@ -54,8 +57,8 @@ export default function Center({ client, account }: Context) {
   return <div className={s.stack}>
     <PageHeader title="通知与告警" description="汇总本空间内本人仍有权查看的通知和订阅记录。标为已读只影响自己的收件箱。"
       actions={<><PageLink to="device-overview" /><PageLink to="telemetry" label="前往设备观测" /></>} />
-    {notices && <NoticePanel client={client} names={names} before={before} jump={jump} query={inbox} unread={unread} only={only} />}
-    {events && (follow ? <Subscriptions names={names} before={feedBefore} jump={move} query={feed} alertsOnly={alertsOnly} filter={filter} /> :
+    {notices && <NoticePanel client={client} readable={readable} names={names} before={before} jump={jump} query={inbox} unread={unread} only={only} />}
+    {events && (follow ? <Subscriptions readable={readable} names={names} before={feedBefore} jump={move} query={feed} alertsOnly={alertsOnly} filter={filter} /> :
       <NextStep kind="readonly" message="查看订阅告警需要对应设备的订阅权限和属性或事件读取权限，请向管理员申请。" />)}
   </div>
 }

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { deliveryFlow } from './delivery-flow.mjs'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -345,6 +346,7 @@ try {
       await page.goto(url + '/console/delivery?project=missing')
       await page.getByText(/请重新选择项目/).waitFor()
       assert.equal(await page.getByRole('tab').count(), 0)
+      await deliveryFlow(page, url, project, other)
       assert.deepEqual(errors, [])
       console.log(tag + ' repository locks, wizard, approval, migration drafts, narrow layout and read-only access passed')
     }, run => run('setup-code'), tag, { gitSources })

@@ -14,6 +14,7 @@ type Props = {
   children: ReactNode
   actions?: ReactNode
   footer?: ReactNode
+  extraSearch?: (term: string, go: (href: string) => void) => ReactNode
   navigate?: (href: string) => void
 }
 
@@ -24,16 +25,15 @@ export function Brand() {
   </div>
 }
 
-export function Shell({ context, active, links, actions, children, footer, navigate, order = [] }: Props) {
+export function Shell({ context, active, links, actions, children, footer, navigate, extraSearch, order = [] }: Props) {
   const [open, setOpen] = useState(false)
   const [query, search] = useState('')
   const [collapsed, fold] = useState<string[]>([])
   const rail = useRef<HTMLElement>(null)
-  const railFocus = useRef<HTMLElement | null>(null)
+  const focusAfterClose = useRef<HTMLElement | null>(null)
   useEffect(() => {
     const sidebar = rail.current
     if (!open || !sidebar) return
-    railFocus.current = null
     // Follow the CSS breakpoint. Both copies render the same filtered controls.
     const desktop = matchMedia('(min-width: 1001px)')
     let closing = false
@@ -45,7 +45,7 @@ export function Shell({ context, active, links, actions, children, footer, navig
       const controls = 'input, button[aria-expanded], a[href]'
       const index = active && menu ? [...menu.querySelectorAll(controls)].indexOf(active) : -1
       const targets = sidebar.querySelectorAll<HTMLElement>(`nav :is(${controls})`)
-      railFocus.current = targets[index] ?? targets[0] ?? null
+      focusAfterClose.current = targets[index] ?? targets[0] ?? null
       setOpen(false)
     }
     const observer = new ResizeObserver(handoff)
@@ -74,13 +74,16 @@ export function Shell({ context, active, links, actions, children, footer, navig
     if (!navigate) return
     const section = links.find(item => item.href === href)?.section
     if (term && section) fold(list => list.filter(name => name !== section))
+    // A late drawer animation must not focus the opener over a new
+    // page, a discard dialog or a list being restored by Back.
+    focusAfterClose.current = null
     setOpen(false)
     search('')
     navigate(href)
   }
   const nav = <nav aria-label="功能导航" className={s.nav}>
     {navigate && links.length > 1 && <div className={s.search}>
-      <Input prefix={<SearchOutlined />} aria-label="查找菜单" placeholder="查找菜单" value={query} allowClear
+      <Input prefix={<SearchOutlined />} aria-label="查找菜单" placeholder={extraSearch ? '查找菜单或节点' : '查找菜单'} value={query} allowClear
         onChange={e => search(e.target.value)} onPressEnter={e => {
           const first = groups[0]?.[1][0]
           if (first && term && !e.nativeEvent.isComposing) go(first.href)
@@ -104,6 +107,7 @@ export function Shell({ context, active, links, actions, children, footer, navig
           go(href)
         }}>{icon}{label}</a>)}
     </div>})}
+    {term && extraSearch?.(term, go)}
     </div>
   </nav>
 
@@ -111,10 +115,11 @@ export function Shell({ context, active, links, actions, children, footer, navig
     <a className={s.skip} href="#workspace">跳到工作区</a>
     <aside ref={rail} className={s.rail}><Brand />{nav}{footer && <div className={s.footer}>{footer}</div>}</aside>
     <Drawer title={<Brand />} open={open} onClose={() => setOpen(false)} placement="left"
+      focusable={{ focusTriggerAfterClose: false }}
       afterOpenChange={shown => {
         if (shown) return
-        railFocus.current?.focus()
-        railFocus.current = null
+        focusAfterClose.current?.focus()
+        focusAfterClose.current = null
       }}
       styles={{ body: { display: 'flex', flexDirection: 'column', overflow: 'hidden', paddingBlock: 8 } }}
       size={268} destroyOnHidden>
@@ -123,7 +128,10 @@ export function Shell({ context, active, links, actions, children, footer, navig
     <div className={s.right}>
       <header className={s.bar}>
         <div className={s.mobile}>
-          <Button aria-label="打开导航" type="text" icon={<MenuOutlined />} onClick={() => setOpen(true)} />
+          <Button aria-label="打开导航" type="text" icon={<MenuOutlined />} onClick={event => {
+            focusAfterClose.current = event.currentTarget
+            setOpen(true)
+          }} />
         </div>
         <div className={s.context}>{context}</div>
         {actions && <div className={s.actions}>{actions}</div>}

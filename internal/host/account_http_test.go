@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -147,6 +148,59 @@ func TestHTTPAccountSecurity(t *testing.T) {
 		t.Fatal("stream survived revocation", err)
 	}
 	c.send("/api/v1/me", nil, token, 401)
+}
+
+func TestHTTPModuleSessionEvents(t *testing.T) {
+	h := rolesFixture(t)
+	_, writer, _ := h.operator(t, "writer", "notes.read", "notes.write")
+	op, err := h.Start(writer, "notes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := router(func() bool { return true })
+	mountIdentity(t.Context(), r, h.s, h.Manager, nil)
+	server := httptest.NewTLSServer(r)
+	defer server.Close()
+	c := client{t, server, nil}
+	_, token := c.send("/api/v1/login", api.Login{Space: "east", Handle: "writer", Password: testSecret + "-rotated"}, "", 200)
+	c.send("/api/v1/modules", nil, token, 403)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", server.URL+"/api/v1/me/events", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.AddCookie(&http.Cookie{Name: iamhttp.CookieName, Value: token})
+	res, err := server.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	lines := bufio.NewReader(res.Body)
+	expect := func(event string, enabled bool) {
+		t.Helper()
+		for _, want := range []string{"event: " + event + "\n", "data: {}\n", "\n"} {
+			if got, err := lines.ReadString('\n'); err != nil || got != want {
+				t.Fatal("invalid or missing session event", event, err)
+			}
+		}
+		raw, _ := c.send("/api/v1/me", nil, token, 200)
+		var account api.Account
+		if json.Unmarshal(raw, &account) != nil || slices.Contains(account.Permissions, "notes.read") != enabled {
+			t.Fatal("permissions did not follow module state")
+		}
+	}
+	expect("ready", true)
+	h.toggle(t, false)
+	expect("modules", false) // draining, receipt only
+	c.send("/api/v1/modules/notes/page", nil, token, 404)
+	if err := h.Receipt(writer, "notes", op); err != nil {
+		t.Fatal(err)
+	}
+	expect("modules", false) // disabled, same effective permissions
+	h.toggle(t, true)
+	expect("modules", true)
+	c.send("/api/v1/modules/notes/page", nil, token, 200)
 }
 
 func TestIdentityTransport(t *testing.T) {

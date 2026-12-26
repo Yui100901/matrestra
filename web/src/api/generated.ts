@@ -531,6 +531,26 @@ export interface AssistantStatus {
 export interface AssistantCheck {
   protocol: number;
 }
+export interface DeliveryActivity {
+  id: string;
+  status: string;
+  at: number;
+  rollback?: boolean;
+}
+export interface DeliveryOverview {
+  projectId: string;
+  canBuild: boolean;
+  canReadArtifacts: boolean;
+  canReadReleases: boolean;
+  canRollback: boolean;
+  builds: Array<DeliveryActivity>;
+  deployments: Array<DeliveryActivity>;
+  releases: Array<DeliveryActivity>;
+}
+export interface DeliveryOverviewQuery {
+  projectId: string;
+  accessOnly: boolean;
+}
 export interface DeliveryCheck {
   code: string;
   product?: number;
@@ -1039,6 +1059,7 @@ export interface TaskSummary {
   actor: string;
   status: string;
   state: string;
+  startedAt?: number;
   updatedAt: number;
 }
 export interface TaskPage {
@@ -1551,6 +1572,8 @@ export interface SSHVerification {
   revision: number;
 }
 export interface SSHDetail {
+  probeStatus?: string;
+  probedAt?: number;
   actions: Array<string>;
   binding: SSHBinding;
   history: Array<SSHVerification>;
@@ -1769,6 +1792,12 @@ export interface StartGraph {
   entry: string;
   inputs: Array<GraphValue>;
   key: string;
+}
+export interface GraphTaskQuery {
+  state: string;
+  before: number;
+  id: string;
+  runId?: string;
 }
 export interface RunStep {
   node: string;
@@ -2600,6 +2629,20 @@ export interface ActionTaskPage {
   more: boolean;
   total: number;
 }
+export interface ActionReceipt {
+  id: string;
+  action: string;
+  source: string;
+  state: string;
+  stage: string;
+  at: number;
+  confirmed: boolean;
+  checked: boolean;
+}
+export interface ActionReceipts {
+  nodeId: string;
+  items: Array<ActionReceipt>;
+}
 export interface ActionPage {
   items: Array<DeviceAction>;
   next: number;
@@ -2755,6 +2798,7 @@ export interface DeviceUnread {
   alerts: number;
 }
 export interface DeviceOverviewItem {
+  canReadNode?: boolean;
   nodeId: string;
   name?: string;
   state?: string;
@@ -3714,6 +3758,7 @@ export interface Requests {
   assistantOrderApply: AssistantOrderApply;
   assistantStatus: undefined;
   assistantCheck: AssistantCheck;
+  deliveryOverview: DeliveryOverviewQuery;
   deliveryCapacity: DeliveryCapacityQuery;
   migrationList: MigrationQuery;
   migrationDetail: MigrationRef;
@@ -3797,7 +3842,7 @@ export interface Requests {
   projectCheck: ProjectUse;
   graphStart: StartGraph;
   graphHistory: GraphRef;
-  graphTasks: TaskQuery;
+  graphTasks: GraphTaskQuery;
   graphProgress: RunRef;
   graphCancel: RunRef;
   graphSteps: undefined;
@@ -3851,6 +3896,7 @@ export interface Requests {
   actionApply: ApplyAction;
   actionGet: ActionRef;
   actionTasks: TaskQuery;
+  actionReceipts: NodeRef;
   actionList: ActionQuery;
   actionReviewCheck: ActionCheck;
   actionCheck: ApplyCheck;
@@ -4016,6 +4062,7 @@ export interface Responses {
   assistantOrderApply: AssistantOrder;
   assistantStatus: AssistantStatus;
   assistantCheck: AssistantStatus;
+  deliveryOverview: DeliveryOverview;
   deliveryCapacity: DeliveryCapacity;
   migrationList: MigrationPage;
   migrationDetail: JobMigration;
@@ -4153,6 +4200,7 @@ export interface Responses {
   actionApply: DeviceAction;
   actionGet: DeviceAction;
   actionTasks: ActionTaskPage;
+  actionReceipts: ActionReceipts;
   actionList: ActionPage;
   actionReviewCheck: Ticket;
   actionCheck: DeviceAction;
@@ -4318,6 +4366,7 @@ export const endpoints = {
   assistantOrderApply: { method: "POST", path: "/api/v1/ai/models/apply" }, // AssistantOrder
   assistantStatus: { method: "GET", path: "/api/v1/ai/status" }, // AssistantStatus
   assistantCheck: { method: "POST", path: "/api/v1/ai/check" }, // AssistantStatus
+  deliveryOverview: { method: "POST", path: "/api/v1/delivery/overview" }, // DeliveryOverview
   deliveryCapacity: { method: "POST", path: "/api/v1/delivery/capacity" }, // DeliveryCapacity
   migrationList: { method: "POST", path: "/api/v1/delivery/migrations" }, // MigrationPage
   migrationDetail: { method: "POST", path: "/api/v1/delivery/migrations/detail" }, // JobMigration
@@ -4455,6 +4504,7 @@ export const endpoints = {
   actionApply: { method: "POST", path: "/api/v1/actions/apply" }, // DeviceAction
   actionGet: { method: "POST", path: "/api/v1/actions/get" }, // DeviceAction
   actionTasks: { method: "POST", path: "/api/v1/actions/tasks" }, // ActionTaskPage
+  actionReceipts: { method: "POST", path: "/api/v1/actions/receipts" }, // ActionReceipts
   actionList: { method: "POST", path: "/api/v1/actions/list" }, // ActionPage
   actionReviewCheck: { method: "POST", path: "/api/v1/actions/check/review" }, // Ticket
   actionCheck: { method: "POST", path: "/api/v1/actions/check" }, // DeviceAction

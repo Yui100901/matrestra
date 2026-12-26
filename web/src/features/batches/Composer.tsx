@@ -1,14 +1,16 @@
 import { useState } from 'react'
 import { Alert, Button, Checkbox, InputNumber, Select } from 'antd'
-import { PageLink } from '../../patterns/Navigation'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
 import NextStep from '../../patterns/NextStep'
 import type { Account, ActionNode, ActionSpec, Batch, FrozenGroup, NodeGroup } from '../../api/generated'
 import type { Client } from '../../api/client'
 import { useAction } from '../../patterns/useAction'
 import { useRead } from '../../patterns/useRead'
 import { useQuery } from '../../patterns/useQuery'
-import { useDraft } from '../../patterns/useDraft'
+import { requestLeave, useDraft } from '../../patterns/useDraft'
 import Sensitive from '../../patterns/Sensitive'
+import { Review } from '../../patterns/Review'
+import { GroupMembers } from '../inventory/GroupChange'
 import { LoadState, Panel } from '../../ui'
 import { ErrorLine, time } from '../telemetry/common'
 import Inputs, { encode, inputError, type Values } from '../../patterns/Inputs'
@@ -109,30 +111,39 @@ function ChooseAction(props: Plan & { client: Client }) {
   </>
 }
 
-function Snapshots({ client, group, nodes, preview }: Omit<Plan, 'snapshot'> & { client: Client; group: NodeGroup }) {
+function Snapshots({ client, group, nodes, preview, fresh }: Omit<Plan, 'snapshot'> & { client: Client; group: NodeGroup; fresh: boolean }) {
   const snapshots = useQuery(client, 'nodeSnapshots', { id: group.id })
   const [id, pick] = useState('')
-  const { busy, error, run } = useAction()
+  const [review, confirm] = useState(false)
+  const { busy, error, run, clear } = useAction()
   const mine = snapshots.data?.filter(v => v.mine && group.revision === v.group.revision) ?? []
-  const current = id ? mine.find(v => v.id === id) : mine[0]
+  const current = id ? mine.find(v => v.id === id) : fresh ? undefined : mine[0]
   function freeze() {
     void run(async () => {
       const frozen = await client.call('nodeFreeze', group)
+      confirm(false)
       pick(frozen.id)
       snapshots.reload()
     })
   }
   return <>
     <div className={s.actions}>
-      <Button loading={busy} onClick={freeze}>冻结当前成员</Button>
+      <Button loading={busy} onClick={() => fresh ? confirm(true) : freeze()}>冻结当前成员</Button>
       {(snapshots.error || current?.highRisk?.length) ? <Button onClick={snapshots.reload}>刷新审批状态</Button> : null}
       <span>修订 {group.revision} · {group.members.length} 台</span>
     </div>
-    {(error || snapshots.error) && <Alert type="error" title={error || snapshots.error} />}
-    {!snapshots.error && !snapshots.data ? <LoadState state="loading" /> : mine.length > 0 ?
+    {review && <Review open title="核对冻结成员" action="确认冻结" disabled={busy} error={error}
+      close={() => { if (!busy) { clear(); confirm(false) } }} confirm={freeze}>
+      <strong>{group.name} · 修订 {group.revision} · {group.members.length} 台</strong>
+      <div>仅保存本次成员快照，不会发送命令。</div>
+      <GroupMembers group={group} nodes={new Map(nodes.map(v => [v.node.id, v.node]))} />
+    </Review>}
+    {((error && !review) || snapshots.error) && <Alert type="error" title={error || snapshots.error} />}
+    {!snapshots.error && !snapshots.data ? <LoadState state="loading" /> : mine.length > 0 && (!fresh || id) ?
       <label className={s.field}>我的冻结快照<Select aria-label="我的冻结快照" value={current?.id} onChange={pick}
         options={mine.map(v => ({ value: v.id, label: time(v.createdAt) + ' · ' + v.id }))} /></label> :
-      <NextStep kind="required" message="先冻结成员和修订。冻结不发送任何命令。需调整设备时请先在节点分组中修改，再冻结新快照。"
+      <NextStep kind="required" message={fresh ? '已预选「' + group.name + '」。请确认成员后手动冻结，再预检并按要求审批。' :
+        '先冻结成员和修订。冻结不发送任何命令。需调整设备时请先在节点分组中修改，再冻结新快照。'}
         action={<PageLink to="node-groups" label="前往节点分组" />} />}
     {current && (current.highRisk?.length && !current.approvedAt ?
       <Alert type="warning" title="组内存在高风险能力，请由另一位审批人在节点分组页复核快照，再刷新审批状态。" /> :
@@ -142,12 +153,20 @@ function Snapshots({ client, group, nodes, preview }: Omit<Plan, 'snapshot'> & {
 }
 
 export default function Composer({ client, saved, account }: Editor & { account: Account }) {
+  const { params, replaceQuery } = useNavigation()
   const [id, select] = useState('')
   const [plan, preview] = useState<Batch>()
   const groups = useRead(client, 'nodeGroups')
   const devices = useRead(client, 'actionNodes')
   const options = groups.data?.filter(v => !v.retired && v.members.length)
-  const group = id ? options?.find(v => v.id === id) : options?.[0]
+  const preset = params.has('group') || params.has('revision')
+  const valid = params.getAll('group').length === 1 && params.getAll('revision').length === 1
+  // A stale handoff must never silently select a different group or revision.
+  const group = preset ? options?.find(v => valid && v.id === params.get('group') &&
+    String(v.revision) === params.get('revision')) : id ? options?.find(v => v.id === id) : options?.[0]
+  function clearPreset() {
+    replaceQuery(q => { q.delete('group'); q.delete('revision') })
+  }
   const error = groups.error || devices.error
   const reload = () => void Promise.all([groups.reload(), devices.reload()])
   useDraft(!!plan)
@@ -156,16 +175,20 @@ export default function Composer({ client, saved, account }: Editor & { account:
       <div className={s.stack}>
         {error ? <ErrorLine error={error} retry={reload} /> : !groups.data || !devices.data ? <LoadState state="loading" /> :
           !options?.length ? account.scoped.includes('nodes.manage') ?
-            <NextStep kind="required" message="请先在节点分组页创建含设备的组。冻结成员快照后，回到群组控制选择动作并预检。"
-              action={<PageLink to="node-groups" params={{ create: '1' }} label="前往节点分组新建分组" />} /> :
+            <NextStep kind="required" message="先建组，再冻结成员、选择动作并预检。建组不会下发命令。"
+              action={<>
+                <PageLink to="nodes" params={{ from: 'batches' }} label="从节点清单多选建组" />
+                <PageLink to="node-groups" params={{ create: '1', from: 'batches' }} label="前往节点分组新建分组" />
+              </>} /> :
             <NextStep kind="readonly" message="请联系管理员创建含设备的分组，或申请对应节点的管理权限。群控需要冻结成员快照。" /> : <>
+            {preset && !group && <Alert type="warning" title="指定分组已变化、不可用或链接不明确，请重新选择。" />}
             <label className={s.field}>目标设备组<Select aria-label="目标设备组" disabled={!!plan} value={group?.id}
-              onChange={select} options={options.map(v => ({ value: v.id, label: v.name + ' · ' + v.id }))} /></label>
+              onChange={next => requestLeave(() => { clearPreset(); select(next) })} options={options.map(v => ({ value: v.id, label: v.name + ' · ' + v.id }))} /></label>
             {!plan && group && <Snapshots key={group.id + group.revision} client={client} nodes={devices.data}
-              group={group} preview={preview} />}
+              group={group} fresh={preset} preview={preview} />}
           </>}
       </div>
     </Panel>
-    {plan && <CheckBatch batch={plan} client={client} saved={saved} close={() => preview(undefined)} />}
+    {plan && <CheckBatch batch={plan} client={client} saved={v => { clearPreset(); saved(v) }} close={() => preview(undefined)} />}
   </div>
 }

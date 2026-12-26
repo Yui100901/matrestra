@@ -49,6 +49,23 @@ type ActionPage struct {
 	Items []DeviceAction `json:"items"`
 	Next  int64          `json:"next"`
 }
+
+// ActionReceipts is a passive profile projection. Command inputs, outputs,
+// proof, operator details and parent identifiers stay in their own workflows.
+type ActionReceipts struct {
+	NodeID string          `json:"nodeId"`
+	Items  []ActionReceipt `json:"items"`
+}
+type ActionReceipt struct {
+	ID        string `json:"id"`
+	Action    string `json:"action"`
+	Source    string `json:"source"`
+	State     string `json:"state"`
+	Stage     string `json:"stage"`
+	At        int64  `json:"at"`
+	Confirmed bool   `json:"confirmed"`
+	Checked   bool   `json:"checked"`
+}
 type DeviceAction struct {
 	ID           string        `json:"id"`
 	Cursor       int64         `json:"cursor"`

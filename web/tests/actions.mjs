@@ -133,8 +133,41 @@ try {
     await controller.getByRole('article', { name: 'actions.accept' }).waitFor()
     await button(controller, '返回设备动作').click()
     await text(controller, '回报已确认').waitFor()
+    const profileRequests = []
+    const actionRead = r => {
+      const path = new URL(r.url()).pathname
+      if (path.startsWith('/api/v1/actions/')) profileRequests.push(path)
+    }
+    controller.on('request', actionRead)
+    await controller.getByRole('link', { name: '节点详情', exact: true }).click()
+    const recent = controller.getByRole('region', { name: '近期动作回执' })
+    await recent.getByText(/回报已确认/).waitFor()
+    await controller.getByText(/^通道健康 · /).waitFor()
+    await controller.getByText(/^最新实际读数接收时间 · /).waitFor()
+    assert.equal(controller.url(), url + '/console/nodes?node=' + node.id)
+    await noOverflow(controller)
+    controller.off('request', actionRead)
+    assert.deepEqual(profileRequests, ['/api/v1/actions/receipts'])
+    await recent.getByRole('link', { name: '查看回执' }).click()
+    await text(controller, '原操作核对').waitFor()
+    await text(controller, '回报已确认').waitFor()
+    assert.equal(new URL(controller.url()).searchParams.get('operation'), current.id)
+    assert.equal(new URL(controller.url()).searchParams.get('node'), node.id)
+    await controller.goBack()
+    await recent.getByText(/回报已确认/).waitFor()
+    await controller.goBack()
+    await text(controller, '回报已确认').waitFor()
+    const outside = []
+    const traceOutside = req => {
+      const path = new URL(req.url()).pathname
+      if (/^\/api\/v1\/(nodes|devices|telemetry|ssh)(\/|$)/.test(path)) outside.push(path)
+    }
+    reader.on('request', traceOutside)
     await reader.goto(url + '/console/actions?node=' + node.id)
     await text(reader, '回报已确认').waitFor()
+    reader.off('request', traceOutside)
+    assert.deepEqual(outside, [])
+    assert.equal(await reader.getByRole('link', { name: '节点详情' }).count(), 0)
     assert.equal(await button(reader, '预检单台动作').count(), 0)
     assert.equal(await reader.getByRole('link', { name: '查看相关审计' }).count(), 0)
     await api(reader, url, 'iam/audit/search', { field: 'cause', query: current.id }, 403)

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
 import { api, apply, assign, bootstrap, box, button, enable, field, member, newProjectFrom, noOverflow, settledDialog, text } from './live.mjs'
+import { delayedPreview, pinnedEntry, requireSelection, selectSceneOption } from './scene-preview.mjs'
+import { exercise, sizes } from './scene-replay.mjs'
 import { commands } from './commerce.mjs'
 import { registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
@@ -8,9 +10,10 @@ const rights = ['projects.read','projects.manage','projects.create','projects.li
   'projects.subscribe','projects.automate','catalog.read','scenes.read','scenes.define','scenes.bind',
   'scenes.publish','scenes.run','scenes.automate']
 
-async function fixture(browser, url, code, tag) {
+async function fixture(browser, url, code, tag, viewport, watch) {
   const admin = await browser.newPage()
-  const page = await browser.newPage({ viewport: { width: 320, height: 840 } })
+  const page = await browser.newPage({ viewport })
+  watch(page)
   page.setDefaultTimeout(12000)
   const errors = []
   page.on('pageerror', e => errors.push(e.name))
@@ -53,12 +56,7 @@ async function fixture(browser, url, code, tag) {
       environment:environment.id,environmentRevision:environment.revision,target:node.id,targetRevision:node.revision,
       fields:['action.dim'],entry:'panel' })
   }
-  async function select(name, value) {
-    const el = box(page,name)
-    if (await el.getAttribute('aria-expanded') !== 'true') await el.press('Enter')
-    await page.locator('.ant-select-dropdown:visible').getByText(value,{ exact:true }).last().click()
-    if (await el.getAttribute('aria-expanded') === 'true') await el.press('Escape')
-  }
+  const select = (name, value) => selectSceneOption(page, name, value)
   const click = name => button(page,name).click()
   const edit = async name => {
     await click(name)
@@ -73,7 +71,11 @@ async function fixture(browser, url, code, tag) {
     await field(page,'当前登录密码').waitFor()
     await inspect()
     await noOverflow(page)
-    await apply(page,owner.password)
+    const [review, applied] = await Promise.all([
+      page.waitForRequest('**/api/v1/scenes/review'), page.waitForRequest('**/api/v1/scenes/apply'),
+      apply(page,owner.password),
+    ])
+    for (const req of [review, applied]) assert.deepEqual(req.postDataJSON().change, r.request().postDataJSON())
   }
   const enter = async () => {
     await page.goto(url + '/console/scenes')
@@ -98,8 +100,8 @@ async function fixture(browser, url, code, tag) {
     await field(page,'操作标识').fill('meeting')
     await field(page,'操作名称').fill('会议模式')
   }
-  async function publish() {
-    await preview()
+  async function publish(inspect) {
+    await preview(inspect)
     await text(page,'已发布 meeting · v1').waitFor()
     await noOverflow(page)
     await edit('调用操作')
@@ -118,10 +120,9 @@ async function fixture(browser, url, code, tag) {
   return { page,request,owner,link,select,click,edit,preview,enter,instance,publish,finish }
 }
 
-const browser = await launch()
-try {
+async function iot(viewport, watch) {
   await withHost('dist-iot',async (url,code,runtime) => {
-    const {page,request,owner,link,select,click,edit,enter,instance,publish,preview,finish} = await fixture(browser,url,code,'iot')
+    const {page,request,owner,link,select,click,edit,enter,instance,publish,preview,finish} = await fixture(browser,url,code,'iot',viewport,watch)
     const schema = { ...sensorSchema, actions:[{ key:'dim',risk:'normal',access:'free',confirm:'brightness',outputs:[],
       inputs:[{ key:'brightness',type:'integer',required:true,unit:'%',minimum:0,maximum:100 }] }] }
     const def = await request('nodes/types/publish',{definition:{name:'灯具',kind:'device',schema}})
@@ -135,7 +136,7 @@ try {
       await click('添加输出字段')
     }
     const form = await settledDialog(page)
-    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 320, height: 840 }]) {
+    for (const viewport of [...sizes].reverse()) {
       await page.setViewportSize(viewport)
       const body = form.locator('.ant-modal-body')
       assert.ok(await body.evaluate(el => el.scrollHeight > el.clientHeight))
@@ -151,6 +152,7 @@ try {
       const bounds = await Promise.all(['下限','上限'].map(name => field(form, '输入参数1' + name).boundingBox()))
       assert.ok(Math.abs(bounds[0].width - bounds[1].width) < 2)
     }
+    await page.setViewportSize(viewport)
     for (const i of [2, 1]) {
       await click('移除输入参数' + i)
       await click('移除输出字段' + i)
@@ -175,11 +177,16 @@ try {
     await c.report('brightness',55)
     await click('查询调用进度')
     await text(page,'状态已确认').waitFor()
+    assert.deepEqual(page.viewportSize(), viewport)
     await edit('编辑绑定')
     const binding = box(page,'绑定 lamp')
     await binding.press('Backspace')
+    await requireSelection(page, '请为角色 lamp 绑定 1 台设备，当前已选 0 台。')
     await select('绑定 lamp','二号灯 · panel')
+    await text(page, 'lamp · v1 · 已绑定 1 / 1 台').waitFor()
+    await delayedPreview(page, '实例名称', '甲室修订')
     await preview(async () => {
+      await page.getByText(/^甲室修订 · 模板 /).waitFor()
       await page.getByText(/移除 · lamp · 一号灯/).waitFor()
       await page.getByText(/新增 · lamp · 二号灯/).waitFor()
       await text(page,'受影响操作').waitFor()
@@ -189,25 +196,34 @@ try {
     await finish()
     console.log('iot scene editor, TLS command, reported confirmation, replacement, scoped history and narrow layout passed')
   },run => run('setup-code'),'iot',{devices:true})
+}
 
+async function flows(viewport, watch) {
   await withHost('dist-flows',async (url,code) => {
-    const {page,request,click,enter,select,instance,publish,finish} = await fixture(browser,url,code,'flows')
-    const draft = {nodes:[{id:'start',type:'engine.start',version:1,sources:['API']},{id:'end',type:'engine.end',version:1}],edges:[{from:'start',to:'end'}]}
-    const saved = await request('engine/save',{name:'本地计算',draft})
-    const input = {id:saved.id,revision:saved.revision,name:saved.name,draft}
-    const {plan} = await request('engine/preview',input)
-    assert.ok(plan)
-    await request('engine/publish',{id:saved.id,revision:saved.revision,digest:plan.digest})
+    const {page,request,click,enter,select,instance,publish,finish} = await fixture(browser,url,code,'flows',viewport,watch)
+    for (const [name, id] of [['较早选择','previous'],['本地计算','start']]) {
+      const draft = {nodes:[{id,type:'engine.start',version:1,sources:['API']},{id:'end',type:'engine.end',version:1}],edges:[{from:id,to:'end'}]}
+      const saved = await request('engine/save',{name,draft})
+      const input = {id:saved.id,revision:saved.revision,name,draft}
+      const {plan} = await request('engine/preview',input)
+      assert.ok(plan)
+      await request('engine/publish',{id:saved.id,revision:saved.revision,digest:plan.digest})
+    }
     await enter()
     assert.equal(await button(page,'添加设备角色').count(),0)
     await instance()
-    await select('固定流程','本地计算 · 最新 v1')
-    await select('固定入口','start')
-    await publish()
+    assert.deepEqual(page.viewportSize(), viewport)
+    await pinnedEntry(page, select)
+    await publish(() => page.getByText(/^会议模式修订 · meeting/).waitFor())
     await click('确认调用')
     await text(page,'执行成功').first().waitFor()
     await page.getByText(/^流程运行 /).waitFor()
     await finish()
     console.log('flows scene editor, pinned entry, graph result, disabled history and no device requests passed')
   },run => run('setup-code'),'flows')
+}
+
+const browser = await launch()
+try {
+  await exercise(browser, { iot, flows })
 } finally { await browser.close() }

@@ -9,6 +9,7 @@ import { LoadState, Panel } from '../../ui'
 import Sensitive from '../../patterns/Sensitive'
 import CopyableID from '../../patterns/CopyableID'
 import { useDraft } from '../../patterns/useDraft'
+import { useNavigation } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import { machines, version } from './machines'
 import s from '../../patterns/Fields.module.css'
@@ -35,6 +36,7 @@ function BuildRecord({ v }: { v: BuildResult }) {
 }
 
 export default function Builds({ client, project, task = '' }: { client: Client, project: Project, task?: string }) {
+  const { replaceQuery } = useNavigation()
   const exact = useQuery(client, 'deliveryBuildDetail', { projectId: project.id, id: task }, !!task)
   const [page, set] = useState<BuildPage>()
   const [detail, inspect] = useState<ProjectDetail>()
@@ -51,18 +53,26 @@ export default function Builds({ client, project, task = '' }: { client: Client,
     }, err => { if (active) { set(undefined); fail(reason(err)) } })
     return () => { active = false }
   }, [client, project.id, revision])
-  if (failure) return <Alert type="error" title={failure} />
-  if (!page || !detail) return <LoadState state="loading" />
+  const record = exact.data
+  const requested = task && <Panel title="指定构建" extra={<div className={s.actions}>
+    <Button onClick={exact.reload}>重新读取</Button>
+    <Button onClick={() => replaceQuery(q => { q.delete('build'); q.set('panel', 'builds') })}>关闭构建详情</Button>
+  </div>}>
+    {exact.error ? <Alert type="error" title={exact.error} /> : !record ? <LoadState state="loading" /> :
+      record.projectId === project.id && record.id === task ? <BuildRecord v={record} /> :
+        <Alert type="warning" title="构建记录与当前请求不一致。" />}
+  </Panel>
+  if (failure || !page || !detail) return <div className={s.stack}>
+    {requested}
+    {failure ? <Alert type="error" title={failure} /> : <LoadState state="loading" />}
+  </div>
   const options = machines(detail)
   const products = draft?.products ?? []
   const update = (i: number, item: BuildProduct) => { if (draft) edit({ ...draft, products: products.with(i, item) }) }
   const first = options[0]
   const machine = options.find(o => o.value === draft?.machine.reference)
   return <div className={s.stack}>
-    {task && <Panel title="指定构建" extra={<Button onClick={exact.reload}>重新读取</Button>}>
-      {exact.error ? <Alert type="error" title={exact.error} /> :
-        exact.data ? <BuildRecord v={exact.data} /> : <LoadState state="loading" />}
-    </Panel>}
+    {requested}
     <Panel title="Shell 构建" extra={<div className={s.actions}>
       {!draft && page.canConfigure && first && <Button onClick={() => edit(blank(first.use))}>新建构建配置</Button>}
       <Button disabled={!!draft} onClick={() => { refresh(revision + 1); if (task) exact.reload() }}>刷新构建</Button>
@@ -119,7 +129,7 @@ export default function Builds({ client, project, task = '' }: { client: Client,
       {!page.recent.length && <><span className={s.muted}>暂无构建记录</span>
         {!!page.profiles.length && <NextStep kind="empty" message="使用项目向导创建执行图草稿，核对并发布后启动构建。"
           action={<DeliveryLink project={project.id} panel="wizard" />} />}</>}
-      {page.recent.map(v => <BuildRecord key={v.id} v={v} />)}
+      {page.recent.filter(v => v.id !== task).map(v => <BuildRecord key={v.id} v={v} />)}
     </Panel>}
     {review && <Sensitive client={client} title="确认构建配置" danger="配置变更会使原修订失效。再次发布执行图前请检查目标和脚本。"
       verify={proof => client.call('deliveryBuildReview', { proof, profile: review })}

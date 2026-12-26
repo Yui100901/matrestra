@@ -53,6 +53,7 @@ var Endpoints = []Endpoint{
 	{"assistantStatus", "GET", "/api/v1/ai/status", AssistantStatus{}, nil},
 	{"assistantCheck", "POST", "/api/v1/ai/check", AssistantStatus{}, AssistantCheck{}},
 
+	{"deliveryOverview", "POST", "/api/v1/delivery/overview", DeliveryOverview{}, DeliveryOverviewQuery{}},
 	{"deliveryCapacity", "POST", "/api/v1/delivery/capacity", DeliveryCapacity{}, DeliveryCapacityQuery{}},
 	{"migrationList", "POST", "/api/v1/delivery/migrations", MigrationPage{}, MigrationQuery{}},
 	{"migrationDetail", "POST", "/api/v1/delivery/migrations/detail", JobMigration{}, MigrationRef{}},
@@ -150,7 +151,7 @@ var Endpoints = []Endpoint{
 
 	{"graphStart", "POST", "/api/v1/engine/start", GraphRun{}, StartGraph{}},
 	{"graphHistory", "POST", "/api/v1/engine/history", []GraphRun{}, GraphRef{}},
-	{"graphTasks", "POST", "/api/v1/engine/tasks", TaskPage{}, TaskQuery{}},
+	{"graphTasks", "POST", "/api/v1/engine/tasks", TaskPage{}, GraphTaskQuery{}},
 	{"graphProgress", "POST", "/api/v1/engine/progress", RunDetail{}, RunRef{}},
 	{"graphCancel", "POST", "/api/v1/engine/cancel", Done{}, RunRef{}},
 	{"graphSteps", "GET", "/api/v1/engine/steps", []StepSpec{}, nil},
@@ -212,6 +213,7 @@ var Endpoints = []Endpoint{
 	{"actionApply", "POST", "/api/v1/actions/apply", DeviceAction{}, ApplyAction{}},
 	{"actionGet", "POST", "/api/v1/actions/get", DeviceAction{}, ActionRef{}},
 	{"actionTasks", "POST", "/api/v1/actions/tasks", ActionTaskPage{}, TaskQuery{}},
+	{"actionReceipts", "POST", "/api/v1/actions/receipts", ActionReceipts{}, NodeRef{}},
 	{"actionList", "POST", "/api/v1/actions/list", ActionPage{}, ActionQuery{}},
 	{"actionReviewCheck", "POST", "/api/v1/actions/check/review", Ticket{}, ActionCheck{}},
 	{"actionCheck", "POST", "/api/v1/actions/check", DeviceAction{}, ApplyCheck{}},
