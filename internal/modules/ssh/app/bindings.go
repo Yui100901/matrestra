@@ -15,6 +15,7 @@ import (
 )
 
 type Vault interface {
+	ConnectionVersions(context.Context, *sql.Tx, string, string) (map[string]int64, error)
 	Resolve(context.Context, *sql.Tx, access.Subject, string, api.VaultUse) (api.VaultUse, error)
 	WithConsumer(context.Context, access.Subject, string, api.VaultUse, func(context.Context, *sql.Tx) error, func([]byte) error) error
 }
@@ -76,6 +77,20 @@ func (s *Service) Detail(ctx context.Context, in api.NodeRef) (api.SSHDetail, er
 		// A historical probe is neither a live connection nor an authorization
 		// to reconnect. Never attribute a result to a different node revision.
 		if b.Revision > 0 && b.State != "stale" {
+			current, err := s.Vault.ConnectionVersions(ctx, tx, a.Space, b.CredentialID)
+			if err != nil {
+				return err
+			}
+			out.StaleCredential = current[b.CredentialID] != b.Version
+			if !out.StaleCredential {
+				_, err = s.reference(ctx, tx, a, b)
+				if err != nil && !errors.Is(err, access.ErrDenied) {
+					return err
+				}
+				out.ReferenceReady = err == nil
+			}
+		}
+		if b.Revision > 0 && b.State != "stale" && !out.StaleCredential {
 			err = tx.QueryRowContext(ctx, `SELECT probe_status,probed_at FROM ssh_bindings
  WHERE space_id=? AND node_id=? AND revision=?`, a.Space, in.ID, b.Revision).Scan(&out.ProbeStatus, &out.ProbedAt)
 			if err != nil {
@@ -83,7 +98,7 @@ func (s *Service) Detail(ctx context.Context, in api.NodeRef) (api.SSHDetail, er
 			}
 		}
 		out.Actions = []string{}
-		for _, point := range []string{"ssh.observe", "ssh.probe", "ssh.trust", "ssh.manage"} {
+		for _, point := range []string{"ssh.observe", "ssh.probe", "ssh.trust", "ssh.manage", "ssh.use"} {
 			if err := s.Background(ctx, tx, a, point, nodes.Scope(n.Node)); err == nil {
 				out.Actions = append(out.Actions, point)
 			} else if !errors.Is(err, access.ErrDenied) {
@@ -171,6 +186,9 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 		addr := address(n, cfg.EndpointID)
 		if addr == "" || !login.MatchString(cfg.User) || (cfg.Method != "key" && cfg.Method != "password") || cfg.CredentialID == "" || cfg.Version <= 0 || c.Identity != (api.SSHIdentity{}) {
 			return d, access.ErrInvalid
+		}
+		if b.State != "stale" && b.SSHConfig == cfg && b.Address == addr {
+			return d, access.ErrConflict
 		}
 		if b.State == "stale" || b.EndpointID != cfg.EndpointID || b.Address != addr {
 			b = api.SSHBinding{SSHRef: c.SSHRef, State: "unverified"}
