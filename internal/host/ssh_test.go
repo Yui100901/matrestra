@@ -302,11 +302,11 @@ func TestHostSSHAdmissionAndRotation(t *testing.T) {
 	}
 	node.Endpoints[0].Port++
 	change := api.NodeChange{Action: "update", ID: node.ID, Revision: node.Revision, Name: node.Name, TypeID: node.TypeID, Version: node.Version, Endpoints: node.Endpoints}
-	ack, err := nodeService(r.roleLab).Review(r.actor, api.NodeReview{Change: change})
+	nodeAck, err := nodeService(r.roleLab).Review(r.actor, api.NodeReview{Change: change})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := nodeService(r.roleLab).Save(r.actor, api.SaveNode{Change: change, Token: ack.Token}); err != nil {
+	if _, err := nodeService(r.roleLab).Save(r.actor, api.SaveNode{Change: change, Token: nodeAck.Token}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.svc.Probe(r.actor, r.binding.SSHRef); !errors.Is(err, access.ErrConflict) {
@@ -318,11 +318,11 @@ func TestHostSSHAdmissionAndRotation(t *testing.T) {
 	// to first trust. Restore the original loopback address, then observe.
 	change.Revision++
 	change.Endpoints[0].Port--
-	proof, err = nodeService(r.roleLab).Review(r.actor, api.NodeReview{Change: change, Proof: operatorProof()})
+	nodeAck, err = nodeService(r.roleLab).Review(r.actor, api.NodeReview{Change: change})
 	if err != nil {
 		t.Fatal(err)
 	}
-	moved, err := nodeService(r.roleLab).Save(r.actor, api.SaveNode{Change: change, Token: proof.Token})
+	moved, err := nodeService(r.roleLab).Save(r.actor, api.SaveNode{Change: change, Token: nodeAck.Token})
 	if err != nil {
 		t.Fatal(err)
 	}
