@@ -1,4 +1,4 @@
-//go:build ai || delivery || containers || ops || ssh || resources || complete
+//go:build notifications || ai || delivery || containers || ops || ssh || resources || complete
 
 package host
 

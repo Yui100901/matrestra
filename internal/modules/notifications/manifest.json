@@ -1,0 +1,12 @@
+{
+  "id":"notifications",
+  "requires":["iam","vault"],
+  "optional":["notices","events","services"],
+  "provides":["notification_mail"],
+  "tables":["notification_smtp","notification_email","notification_mail"],
+  "permissions":[
+    {"id":"notifications.receive","label":"验证本人邮箱与接收告警","version":1,"risk":"normal","scope":"space","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"notifications.manage","label":"配置邮件通道与核对投递","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":[],"requires":["notifications.receive"]}
+  ],
+  "entries":[{"kind":"menu","name":"notifications","permission":"notifications.receive"}]
+}

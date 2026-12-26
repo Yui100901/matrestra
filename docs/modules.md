@@ -17,8 +17,9 @@
 | ops | `-tags ops` | ssh 与 logs 的全部模块，加分批运维 |
 | delivery | `-tags delivery` | ssh 加 projects、engine、delivery |
 | containers | `-tags containers` | delivery 加[镜像交付与应用迁移](containers.md) |
+| notifications | `-tags notifications` | 基础包、vault 与[邮件通知](notifications.md)，完整包可对接设备与服务告警 |
 | ai | `-tags ai` | 基础包、vault、engine 与[选装 AI 助手](assistant.md) |
-| complete | `-tags complete` | 包含 license、ops、containers 和 ai 的全部模块 |
+| complete | `-tags complete` | 包含 license、ops、containers、notifications 和 ai 的全部模块 |
 | notes | `-tags lab_notes` | 基础包和 notes |
 | full | `-tags lab_full` | 基础包、notes 和依赖它的 reports |
 

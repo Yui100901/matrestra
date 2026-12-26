@@ -21,6 +21,7 @@ npm run build:logs
 npm run build:ops
 npm run build:delivery
 npm run build:containers
+npm run build:notifications
 npm run build:ai
 npm run build:complete
 npm run build:lab

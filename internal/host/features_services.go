@@ -31,6 +31,9 @@ func mountServices(ctx context.Context, r chi.Router, rt access.Runtime, init st
 			return []api.ModuleCheck{{Code: "direct_http", Ready: true}, {Code: "extra_networks", Ready: custom}}
 		}
 	}
+	if sink, ok := any(init.ports).(interface{ shareServices(*services.Service) }); ok {
+		sink.shareServices(s)
+	}
 	s.Register(init.worker)
 	serviceshttp.Mount(r, s)
 	return nil

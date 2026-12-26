@@ -30,6 +30,7 @@ export default function Targets({ account, client, purpose, kind, target, pick }
     ssh ? 'SSH 连接使用节点详情中的端点编号。' :
     model ? '填写模型优先级中的凭据绑定目标（model. 开头），每个候选模型分别授权。' :
     purpose === 'delivery' && kind === 'job' ? '代码来源填写 git.<来源别名>，构建填写 build.<构建目标标识>。' :
+    purpose === 'integration' && kind === 'connection' && has(account, 'notifications.manage') ? '发信填写 smtp.<小写主机名>.<端口>，与邮件通道显示的目标一致。' :
     purpose === 'integration' && kind === 'job' ? '回调填写 hook.<项目编号>.<回调别名>。' :
     '请使用消费方要求的固定标识。'
   return <>

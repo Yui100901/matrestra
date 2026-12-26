@@ -7,14 +7,14 @@ import { endpoints } from '../src/api/generated.ts'
 // checks inspect the binary, registered routes, schema and migration history.
 const builds = new Map([
   ['dist', 'core'], ['dist-rooms', 'rooms'], ['dist-flows', 'flows'], ['dist-iot', 'iot'], ['dist-mqtt', 'mqtt'], ['dist-wss', 'wss'], ['dist-sensors', 'sensors'], ['dist-directory', 'directory'], ['dist-inventory', 'inventory'],
-  ['dist-license', 'license'], ['dist-projects', 'projects'], ['dist-ssh', 'ssh'], ['dist-services', 'services'], ['dist-engine', 'engine'], ['dist-logs', 'logs'], ['dist-ops', 'ops'], ['dist-delivery', 'delivery'], ['dist-containers', 'containers'], ['dist-ai', 'ai'], ['dist-complete', 'complete'], ['dist-resources', 'resources'],
+  ['dist-license', 'license'], ['dist-projects', 'projects'], ['dist-ssh', 'ssh'], ['dist-services', 'services'], ['dist-engine', 'engine'], ['dist-logs', 'logs'], ['dist-ops', 'ops'], ['dist-delivery', 'delivery'], ['dist-containers', 'containers'], ['dist-notifications', 'notifications'], ['dist-ai', 'ai'], ['dist-complete', 'complete'], ['dist-resources', 'resources'],
   ['dist-lab-core', 'core'], ['dist-lab-full', 'full'],
 ])
 const paths = new Set(Object.values(endpoints).map(e => e.path))
 // Independent of the bundler's route selection. Only match complete quoted
 // strings so that e.g. /modules/entries cannot hide a missing /modules.
 const optional = new Map([
-  ['ai', 'ai'],
+  ['notifications', 'notifications'], ['ai', 'ai'],
   ['containers', 'containers'],
   ['projects', 'projects'], ['ssh', 'ssh'], ['services', 'services'], ['logs', 'logs'], ['ops', 'ops'], ['delivery', 'delivery'], ['engine', 'engine'], ['catalog', 'catalog'], ['nodes', 'nodes'], ['devices', 'identity'], ['telemetry', 'telemetry'], ['events', 'events'], ['notices', 'notices'], ['actions', 'actions'], ['batches', 'batches'], ['scenes', 'scenes'], ['clients', 'clients'], ['vault', 'vault'],
   ['products', 'products'], ['licenses', 'licenses'], ['objects', 'notes'],
@@ -24,6 +24,7 @@ const markers = {
   scenes: ['查询调用进度', '新建模板', '场景与操作'],
   batches: ['预检群组动作','查询群控进度'],
   actions: ['预检单台动作','投递与回执详情'],
+  notifications: ['邮件通道设置', '发送验证码'],
   ai: ['检查适配器', '等待检查', '/api/v1/ai/status'],
   telemetry: ['设备观测','记录期望值'], events: ['告警窗口','我的订阅'], notices: ['本节点通知'],
   containers: ['容器与应用迁移', '停写并打包'],

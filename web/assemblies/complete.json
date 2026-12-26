@@ -290,6 +290,16 @@
     }
   },
   {
+    "id": "notifications",
+    "migrations": [
+      "001_mail.sql"
+    ],
+    "page": {
+      "title": "邮件通知",
+      "path": "/console/notifications"
+    }
+  },
+  {
     "id": "ops",
     "migrations": [
       "001_ops.sql"

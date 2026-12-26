@@ -1,0 +1,47 @@
+[
+  {
+    "id": "platform",
+    "migrations": [
+      "001_modules.sql",
+      "002_work.sql",
+      "003_lifecycle.sql",
+      "004_archives.sql",
+      "005_audit_page.sql"
+    ]
+  },
+  {
+    "id": "iam",
+    "migrations": [
+      "001_identity.sql",
+      "002_grants.sql",
+      "003_delegation.sql",
+      "004_sources.sql",
+      "005_groups.sql",
+      "006_membership_fence.sql",
+      "007_confirmations.sql",
+      "008_authenticator.sql",
+      "009_installation.sql",
+      "010_recovery.sql"
+    ]
+  },
+  {
+    "id": "vault",
+    "migrations": [
+      "001_credentials.sql"
+    ],
+    "page": {
+      "title": "凭据管理",
+      "path": "/console/vault"
+    }
+  },
+  {
+    "id": "notifications",
+    "migrations": [
+      "001_mail.sql"
+    ],
+    "page": {
+      "title": "邮件通知",
+      "path": "/console/notifications"
+    }
+  }
+]

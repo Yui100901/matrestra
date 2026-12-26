@@ -3409,6 +3409,81 @@ export interface UpdateMember {
   revision: number;
   enabled: boolean;
 }
+export interface SMTP {
+  host: string;
+  port: number;
+  username: string;
+  from: string;
+  credentialId: string;
+  version: number;
+  revision: number;
+  enabled: boolean;
+}
+export interface SMTPReview {
+  settings: SMTP;
+  proof: Proof;
+}
+export interface SMTPApply {
+  settings: SMTP;
+  token: string;
+}
+export interface MailItem {
+  id: string;
+  kind: string;
+  state: string;
+  reason: string;
+  attempts: number;
+  at: number;
+  nextAt: number;
+  canRetry: boolean;
+}
+export interface EmailProfile {
+  ready: boolean;
+  verified: boolean;
+  masked: string;
+  pendingUntil: number;
+  revision: number;
+  devices: boolean;
+  services: boolean;
+}
+export interface EmailPreferences {
+  revision: number;
+  devices: boolean;
+  services: boolean;
+  remove: boolean;
+}
+export interface EmailReview {
+  address: string;
+  proof: Proof;
+}
+export interface EmailRequest {
+  address: string;
+  token: string;
+}
+export interface EmailVerify {
+  code: string;
+}
+export interface MailPage {
+  items: Array<MailItem>;
+  next: number;
+}
+export interface MailQuery {
+  before: number;
+  failures: boolean;
+  all: boolean;
+}
+export interface MailDecision {
+  id: string;
+  action: string;
+}
+export interface MailDecisionReview {
+  decision: MailDecision;
+  proof: Proof;
+}
+export interface MailDecisionApply {
+  decision: MailDecision;
+  token: string;
+}
 export interface Requests {
   containerList: ContainerQuery;
   containerInventory: ContainerTarget;
@@ -3682,6 +3757,18 @@ export interface Requests {
   memberPasswordReview: MemberPasswordReview;
   memberPasswordApply: MemberPasswordApply;
   updateMember: UpdateMember;
+  smtpSettings: undefined;
+  smtpReview: SMTPReview;
+  smtpApply: SMTPApply;
+  smtpTest: undefined;
+  emailProfile: undefined;
+  emailPreferences: EmailPreferences;
+  emailReview: EmailReview;
+  emailRequest: EmailRequest;
+  emailVerify: EmailVerify;
+  mailHistory: MailQuery;
+  mailReview: MailDecisionReview;
+  mailApply: MailDecisionApply;
 }
 export interface Responses {
   containerList: ContainerPage;
@@ -3956,6 +4043,18 @@ export interface Responses {
   memberPasswordReview: Ticket;
   memberPasswordApply: Done;
   updateMember: Done;
+  smtpSettings: SMTP;
+  smtpReview: Ticket;
+  smtpApply: SMTP;
+  smtpTest: MailItem;
+  emailProfile: EmailProfile;
+  emailPreferences: EmailProfile;
+  emailReview: Ticket;
+  emailRequest: EmailProfile;
+  emailVerify: EmailProfile;
+  mailHistory: MailPage;
+  mailReview: Ticket;
+  mailApply: MailItem;
 }
 export const endpoints = {
   containerList: { method: "POST", path: "/api/v1/containers" }, // ContainerPage
@@ -4230,4 +4329,16 @@ export const endpoints = {
   memberPasswordReview: { method: "POST", path: "/api/v1/iam/members/password/review" }, // Ticket
   memberPasswordApply: { method: "POST", path: "/api/v1/iam/members/password/apply" }, // Done
   updateMember: { method: "POST", path: "/api/v1/iam/members/status" }, // Done
+  smtpSettings: { method: "GET", path: "/api/v1/notifications/smtp" }, // SMTP
+  smtpReview: { method: "POST", path: "/api/v1/notifications/smtp/review" }, // Ticket
+  smtpApply: { method: "PUT", path: "/api/v1/notifications/smtp" }, // SMTP
+  smtpTest: { method: "POST", path: "/api/v1/notifications/smtp/test" }, // MailItem
+  emailProfile: { method: "GET", path: "/api/v1/notifications/email" }, // EmailProfile
+  emailPreferences: { method: "PUT", path: "/api/v1/notifications/email" }, // EmailProfile
+  emailReview: { method: "POST", path: "/api/v1/notifications/email/verify-review" }, // Ticket
+  emailRequest: { method: "POST", path: "/api/v1/notifications/email/verify-request" }, // EmailProfile
+  emailVerify: { method: "POST", path: "/api/v1/notifications/email/verify-confirm" }, // EmailProfile
+  mailHistory: { method: "POST", path: "/api/v1/notifications/deliveries" }, // MailPage
+  mailReview: { method: "POST", path: "/api/v1/notifications/reconcile/review" }, // Ticket
+  mailApply: { method: "POST", path: "/api/v1/notifications/reconcile/apply" }, // MailItem
 } as const;

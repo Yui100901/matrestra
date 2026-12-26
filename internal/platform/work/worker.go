@@ -20,6 +20,8 @@ type Schedule struct {
 	ID    string
 	Spec  Spec
 	Every time.Duration
+	// EnabledOnly skips even registering a clock until the module is online.
+	EnabledOnly bool
 	// Due avoids consuming queue capacity when a module has no eligible work.
 	Due func(context.Context, *sql.Tx, time.Time) (bool, error)
 }
@@ -41,11 +43,24 @@ func NewWorker(b *Bus) *Worker {
 		Handlers: map[Route]Handler{}, Consumers: map[Route]Consumer{}}
 }
 
+// RemoveSchedule drops a module clock on suspension. Job receipts remain
+// available for reconciliation and a subsequent enable starts a fresh interval.
+func RemoveSchedule(ctx context.Context, tx *sql.Tx, module, id string) error {
+	_, err := tx.ExecContext(ctx, "DELETE FROM schedules WHERE module=? AND id=?", module, id)
+	return err
+}
+
 // Tick coalesces missed intervals. A disabled module advances its clock
 // without enqueuing any catch-up work.
 func (b *Bus) Tick(ctx context.Context, s Schedule) error {
 	if !valid(s.ID, s.Spec.Module, s.Spec.Kind) || s.Every < time.Millisecond {
 		return ErrInvalid
+	}
+	if s.EnabledOnly {
+		var enabled bool
+		if err := b.DB.Read().QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM module_states WHERE module=? AND state='enabled')", s.Spec.Module).Scan(&enabled); err != nil || !enabled {
+			return err
+		}
 	}
 	now := b.Now()
 	var deadline, interval int64
@@ -59,6 +74,13 @@ func (b *Bus) Tick(ctx context.Context, s Schedule) error {
 	return b.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
 		if err := b.running(ctx, tx); err != nil {
 			return err
+		}
+		if s.EnabledOnly {
+			if err := b.gate(ctx, tx, s.Spec.Module); errors.Is(err, ErrUnavailable) {
+				return nil
+			} else if err != nil {
+				return err
+			}
 		}
 		now := b.Now()
 		next := now.Add(s.Every).UnixMilli()

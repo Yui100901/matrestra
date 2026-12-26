@@ -23,6 +23,9 @@ func eventService(rt access.Runtime) *events.Service {
 
 func mountEvents(_ context.Context, r chi.Router, rt access.Runtime, init startup) error {
 	s := eventService(rt)
+	if sink, ok := any(init.ports).(interface{ shareEvents(*events.Service) }); ok {
+		sink.shareEvents(s)
+	}
 	attachEventRules(s, init)
 	s.Register(init.worker)
 	eventhttp.Mount(r, s)

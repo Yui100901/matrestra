@@ -70,6 +70,8 @@ def check(package, tag, expected, archive=None):
             versioned = any((folder / "migrations").glob("*.sql"))
             if (("goose_" + module) in tables) != (present and versioned):
                 raise RuntimeError(f"{package}/{module}: unexpected version table")
+            if module == "notifications":
+                checks["SMTP routes"] = b"/api/v1/notifications/smtp" in image
             if module == "notes":
                 checks["object operations"] = "sample_actions" in tables
                 checks["approval records"] = "sample_reviews" in tables
@@ -94,7 +96,7 @@ def check_p5():
     check("mqtt", "mqtt", ["platform", "iam", "catalog", "nodes", "identity", "actions", "telemetry", "events", "mqtt", "notices"])
     check("wss", "wss", ["platform", "iam", "catalog", "nodes", "identity", "actions", "telemetry", "events", "notices", "wss"])
     check("sensors", "sensors", ["platform", "iam", "catalog", "nodes", "identity", "actions", "telemetry", "events", "https", "notices"])
-    check("complete", "complete", ["platform", "iam", "catalog", "nodes", "identity", "actions", "vault", "ai", "batches", "projects", "scenes", "clients", "engine", "ssh", "delivery", "containers", "telemetry", "events", "https", "products", "licenses", "services", "logs", "mqtt", "notices", "ops", "wss"])
+    check("complete", "complete", ["platform", "iam", "catalog", "nodes", "identity", "actions", "vault", "ai", "batches", "projects", "scenes", "clients", "engine", "ssh", "delivery", "containers", "telemetry", "events", "https", "products", "licenses", "services", "logs", "mqtt", "notices", "notifications", "ops", "wss"])
 
 
 def check_all():
@@ -113,6 +115,7 @@ def check_all():
     check("ops", "ops", ["platform", "iam", "catalog", "services", "logs", "nodes", "vault", "ssh", "ops"])
     check("delivery", "delivery", ["platform", "iam", "catalog", "projects", "engine", "nodes", "vault", "ssh", "delivery"])
     check("containers", "containers", ["platform", "iam", "catalog", "projects", "engine", "nodes", "vault", "ssh", "delivery", "containers"])
+    check("notifications", "notifications", ["platform", "iam", "vault", "notifications"])
     check("ai", "ai", ["platform", "iam", "vault", "ai", "engine"])
     check_p5()
     check("resources", "resources", ["platform", "iam", "catalog", "nodes", "identity", "https", "vault"])

@@ -14,7 +14,7 @@ const sections = [
   ['项目与运维', ['projects', 'settings', 'engine', 'services', 'containers', 'delivery', 'ops', 'logs', 'ai']],
   ['应用与许可', ['clients', 'references', 'products', 'licenses']],
   ['空间与权限', ['members', 'roles', 'grants', 'grant-groups', 'delegation', 'effective', 'audit', 'spaces', 'modules']],
-  ['个人', ['security', 'capabilities']],
+  ['个人', ['security', 'notifications', 'capabilities']],
 ] as const
 
 export function section(id: string) {

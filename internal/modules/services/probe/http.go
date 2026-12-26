@@ -15,6 +15,7 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/services/domain"
+	"github.com/Yui100901/matrestra/internal/platform/egress"
 )
 
 type HTTP struct {
@@ -38,67 +39,6 @@ func New(extra string) (HTTP, error) {
 	return h, nil
 }
 
-var special = []netip.Prefix{
-	netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("192.0.0.0/24"),
-	netip.MustParsePrefix("198.18.0.0/15"), netip.MustParsePrefix("240.0.0.0/4"), netip.MustParsePrefix("64:ff9b::/96"),
-	netip.MustParsePrefix("2002::/16"), netip.MustParsePrefix("2001::/32"),
-}
-
-func (h HTTP) permits(ip netip.Addr) bool {
-	ip = ip.Unmap()
-	if !ip.IsValid() || ip.Zone() != "" || ip.IsLinkLocalUnicast() || ip.IsMulticast() || ip.IsUnspecified() {
-		return false
-	}
-	for _, p := range special {
-		if p.Contains(ip) {
-			return false
-		}
-	}
-	if ip.IsGlobalUnicast() && !ip.IsPrivate() {
-		return true
-	}
-	for _, p := range h.Allowed {
-		if p.Contains(ip) {
-			return true
-		}
-	}
-	return false
-}
-
-var denied = errors.New("destination denied")
-
-func (h HTTP) dial(ctx context.Context, network, address string) (net.Conn, error) {
-	host, port, err := net.SplitHostPort(address)
-	if err != nil {
-		return nil, denied
-	}
-	lookup := h.Lookup
-	if lookup == nil {
-		lookup = net.DefaultResolver.LookupNetIP
-	}
-	ips, err := lookup(ctx, "ip", host)
-	if err != nil {
-		return nil, err
-	}
-	if len(ips) == 0 {
-		return nil, denied
-	}
-	for _, ip := range ips {
-		if !h.permits(ip) {
-			return nil, denied
-		}
-	}
-	var d net.Dialer
-	for _, ip := range ips {
-		var c net.Conn
-		c, err = d.DialContext(ctx, network, net.JoinHostPort(ip.Unmap().String(), port))
-		if err == nil {
-			return c, nil
-		}
-	}
-	return nil, err
-}
-
 func (h HTTP) Collect(ctx context.Context, v api.ServiceAddress) (o api.ServiceObservation) {
 	o.Stage, o.Quality, o.Certificate = "policy", "bad", "none"
 	if !domain.ValidURL(v.Target, v.Source) {
@@ -107,7 +47,7 @@ func (h HTTP) Collect(ctx context.Context, v api.ServiceAddress) (o api.ServiceO
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(v.TimeoutMS)*time.Millisecond)
 	defer cancel()
-	tr := &http.Transport{DialContext: h.dial, DisableKeepAlives: true, DisableCompression: true, MaxResponseHeaderBytes: 32768,
+	tr := &http.Transport{DialContext: egress.Dialer{Allowed: h.Allowed, Lookup: h.Lookup}.DialContext, DisableKeepAlives: true, DisableCompression: true, MaxResponseHeaderBytes: 32768,
 		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: h.Roots}}
 	defer tr.CloseIdleConnections()
 	req, err := http.NewRequestWithContext(ctx, "GET", v.Target, nil)
@@ -126,7 +66,7 @@ func (h HTTP) Collect(ctx context.Context, v api.ServiceAddress) (o api.ServiceO
 		switch {
 		case ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded):
 			o.Stage, o.Cause = "connect", "timeout"
-		case errors.Is(err, denied):
+		case errors.Is(err, egress.ErrDenied):
 			o.Stage, o.Cause = "policy", "blocked"
 		case errors.As(err, &cert):
 			o.Stage, o.Cause, o.Certificate = "tls", "certificate", "invalid"

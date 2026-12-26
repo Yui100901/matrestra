@@ -21,6 +21,7 @@ const guides = new Map<string, Guide>([
   ['actions', guide('单台设备动作', '预检、下发控制、回执与状态确认', 'actions')],
   ['batches', guide('批量设备动作', '群组控制（群控）、分批下发、暂停、重试和跟踪进度', 'batches', 'tasks')],
   ['events', guide('事件与告警', '设备告警阈值、持续时间和订阅', 'telemetry', 'inbox')],
+  ['notifications', guide('邮件通知', '本人邮箱验证、邮件偏好、SMTP 配置和投递对账', 'notifications')],
   ['notices', guide('通知收件箱', '接收并标记本人订阅的设备消息', 'inbox', 'telemetry')],
   ['projects', guide('项目与环境', '共享资源引用、分层配置及范围授权', 'projects', 'settings')],
   ['scenes', guide('场景模板', '把多个设备和操作组合成可复用的场景实例', 'scenes')],

@@ -1,6 +1,6 @@
 // Package api describes the public JSON wire types, independent of stores.
 //
-//go:generate go run ../tools/apigen -out ../web/src/api/generated.ts
+//go:generate go run -tags apigen ../tools/apigen -out ../web/src/api/generated.ts
 package api
 
 type Problem struct {

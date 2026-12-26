@@ -1,6 +1,6 @@
 # 来源核查与迁移去向
 
-本批核查 [Veyops 82c347c](https://github.com/Yui100901/veyops/tree/82c347cb7f2eb77c7ed391a3223523b17ea15567) 与 [Nexus Core b8734d3](https://github.com/Yui100901/nexus-core/tree/b8734d34946219e3947725309e0f9288d1a6bc5e) 的公开接口和行为。两个仓库均保持原样。[逐项索引](index.tsv) 的来源列只指这两个提交。位置按从 1 起算的行号，复验列为 Matrestra 工单号。“提取”只保留规则与验收目标。“合并重写”只保留业务目的。“淘汰”要求新包中不存在该入口。“延期”默认关闭。
+本批核查 [Veyops 82c347c](https://github.com/Yui100901/veyops/tree/82c347cb7f2eb77c7ed391a3223523b17ea15567) 与 [Nexus Core b8734d3](https://github.com/Yui100901/nexus-core/tree/b8734d34946219e3947725309e0f9288d1a6bc5e) 的公开接口和行为。两个仓库均保持原样。[逐项索引](index.tsv) 的来源列只指这两个提交。位置按从 1 起算的行号，复验列为 Matrestra 工单号。“提取”只保留规则与验收目标。“合并重写”只保留业务目的。“淘汰”要求新包中不存在该入口。“延期”默认关闭。原核查列保留首次盘点结论。#277 复验的 8 个邮件入口已映射到[选装邮件通知](../notifications.md)，设置页改用 `/console/notifications`。
 
 [容器 SDK、许可与目标环境核查](docker.md)列出 #42 参考的旧行为和实际选用的通信接口。
 

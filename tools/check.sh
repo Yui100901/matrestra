@@ -20,6 +20,7 @@ fi
 go vet ./...
 go vet -tags license ./cmd/matrestra ./internal/host
 go vet -tags containers ./cmd/matrestra ./internal/host
+go vet -tags notifications ./cmd/matrestra ./internal/host
 go vet -tags complete ./cmd/matrestra ./internal/host
 go vet -tags resources ./cmd/matrestra ./internal/host
 go test -count=1 ./...
@@ -32,7 +33,7 @@ done
 for tag in flows iot rooms complete; do
   go test -count=1 -tags "$tag" ./internal/host -run '^TestScene|^TestClient|^TestOpen'
 done
-go test -tags complete -count=1 -run '^TestAssistantDiagnostics$' ./internal/host
+go test -tags complete -count=1 -run '^TestAssistantDiagnostics$|^TestNotificationSources' ./internal/host
 GOOS=linux GOARCH=amd64 go build -trimpath -o "$tmp/matrestra" ./cmd/matrestra
 GOOS=windows GOARCH=amd64 go build -trimpath -o "$tmp/matrestra.exe" ./cmd/matrestra
 if [[ "$(go env GOHOSTOS)/$(go env GOHOSTARCH)" == linux/amd64 ]]; then
