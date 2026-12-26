@@ -16,6 +16,39 @@ func clientFlow(t *testing.T) (*clientLab, api.SceneOperation) {
 	return withClients(room), room.publish(t, op)
 }
 
+func TestClientDirectoryShowsGrantRecordsWithoutAssumingLiveAccess(t *testing.T) {
+	h, op := clientFlow(t)
+	reader, ctx, _ := h.operator(t, "summary", "clients.read", "projects.read", "scenes.read", "scenes.run")
+	app, other := h.tablet(t), h.tablet(t)
+	check := func(v api.ClientApp, count, unrevoked int64) {
+		t.Helper()
+		for _, q := range []api.ClientQuery{{AppID: v.ID}, {Keyword: " " + v.ID + " "}} {
+			page, err := h.registry.List(ctx, q)
+			if err != nil || len(page.Apps) != 1 || page.Apps[0].ID != v.ID || page.Apps[0].GrantCount != count || page.Apps[0].Unrevoked != unrevoked {
+				t.Fatalf("unexpected summary for %s, got %+v, %v", v.ID, page, err)
+			}
+		}
+	}
+	check(app, 0, 0)
+	grant := *h.edit(t, clientGrant(app, h.scope(reader, op))).Grant
+	check(app, 1, 1)
+	check(other, 0, 0)
+	revoke := appChange(app, "revoke")
+	revoke.GrantID = grant.ID
+	h.edit(t, revoke)
+	check(app, 1, 0)
+	check(other, 0, 0)
+	if page, err := h.registry.List(ctx, api.ClientQuery{Keyword: "%"}); err != nil || len(page.Apps) > 0 {
+		t.Fatal("literal keyword", err)
+	}
+	if _, err := h.registry.List(ctx, api.ClientQuery{AppID: app.ID, Keyword: other.ID}); err == nil {
+		t.Fatal("ambiguous lookup")
+	}
+	if _, err := h.registry.Grants(ctx, api.ClientQuery{AppID: app.ID, Keyword: other.ID}); err == nil {
+		t.Fatal("unexpected grant filter")
+	}
+}
+
 func TestClientGrantApplicationSubjectAndLifetime(t *testing.T) {
 	h, o := clientFlow(t)
 	user, _, binding := h.operator(t, "visitor", "projects.read", "scenes.read", "scenes.run")

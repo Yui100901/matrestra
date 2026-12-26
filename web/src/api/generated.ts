@@ -2300,6 +2300,8 @@ export interface ClientApp {
   hasKey: boolean;
   keyVersion: number;
   createdAt: number;
+  grantCount?: number;
+  unrevoked?: number;
 }
 export interface ClientList {
   apps: Array<ClientApp>;
@@ -2308,6 +2310,7 @@ export interface ClientList {
 export interface ClientQuery {
   appId: string;
   after: string;
+  keyword?: string;
 }
 export interface ClientGrant {
   id: string;
