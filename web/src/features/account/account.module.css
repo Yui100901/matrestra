@@ -2,6 +2,10 @@
 .space { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; }
 .space small { color: var(--muted); font-weight: 400; }
 .space button { padding: 0; }
+.presets { display: flex; flex-wrap: wrap; gap: 8px; }
+.layoutChoices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(164px, 100%), 1fr)); margin: 12px 0; }
+.layoutChoices label { min-height: 44px; align-items: center; }
+.layoutNote { color: var(--muted); font-size: 13px; }
 .back { margin-bottom: 10px; }
 .back button { padding-inline: 0; }
 .username { display: block; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

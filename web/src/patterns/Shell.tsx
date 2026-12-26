@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Button, Drawer, Input } from 'antd'
 import { DownOutlined, MenuOutlined, SearchOutlined } from '@ant-design/icons'
 import mark from '../design/mark.svg'
 import { matchesSearch } from './search'
 import s from './Shell.module.css'
 
-type Link = { id: string; label: string; icon: ReactNode; href: string; section?: string; keywords?: string[]; searchOnly?: boolean }
+type Link = {
+  id: string; label: string; icon: ReactNode; href: string; section?: string
+  keywords?: string[]; searchOnly?: boolean; searchSection?: string; related?: Link[]
+}
 type Props = {
   context: ReactNode
   active: string
@@ -16,6 +19,37 @@ type Props = {
   footer?: ReactNode
   extraSearch?: (term: string, go: (href: string) => void) => ReactNode
   navigate?: (href: string) => void
+}
+
+function MenuRow({ link, active, go, expanded, toggle }: {
+  link: Link; active: string; go?: (href: string) => void; expanded: boolean; toggle: () => void
+}) {
+  const controls = useId()
+  const button = useRef<HTMLButtonElement>(null)
+  const anchor = ({ id, href, icon, label }: Link) =>
+    <a key={id} aria-label={label} href={href} aria-current={active === id ? 'page' : undefined} onClick={event => {
+      if (!go || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+      event.preventDefault()
+      go(href)
+    }}>{icon}{label}</a>
+  if (!link.related) return anchor(link)
+  return <div onKeyDown={e => {
+    if (expanded && e.key === 'Escape') {
+      e.stopPropagation()
+      toggle()
+      button.current?.focus()
+    }
+  }}>
+    <div className={s.row}>
+      {anchor(link)}
+      <button ref={button} className={s.more} type="button" aria-label={link.label + '的相关入口'}
+        title={link.related.map(v => v.label).join('、')} aria-expanded={expanded}
+        aria-controls={expanded ? controls : undefined} onClick={toggle}>
+        <DownOutlined aria-hidden="true" />
+      </button>
+    </div>
+    {expanded && <div className={s.related} id={controls}>{link.related.map(anchor)}</div>}
+  </div>
 }
 
 export function Brand() {
@@ -29,6 +63,9 @@ export function Shell({ context, active, links, actions, children, footer, navig
   const [open, setOpen] = useState(false)
   const [query, search] = useState('')
   const [collapsed, fold] = useState<string[]>([])
+  const [related, reveal] = useState('')
+  // A cancelled dirty-page navigation still needs the original link for focus.
+  useEffect(() => reveal(''), [active])
   const rail = useRef<HTMLElement>(null)
   const focusAfterClose = useRef<HTMLElement | null>(null)
   useEffect(() => {
@@ -59,16 +96,19 @@ export function Shell({ context, active, links, actions, children, footer, navig
   }, [open])
 
   const term = query.trim().toLowerCase()
+  // Exact page names and IDs take precedence over keywords and group names.
+  const exact = term && links.find(link => link.label.toLowerCase() === term || link.id === term)
   const grouped = new Map<string, Link[]>()
   for (const link of links) {
     if (link.searchOnly && !term) continue
     const section = link.section ?? ''
-    if (!matchesSearch(term, section, link.id, link.label, ...(link.keywords ?? []))) continue
+    if (!matchesSearch(term, link.searchSection ?? section, link.id, link.label, ...(link.keywords ?? []))) continue
     const group = grouped.get(section)
-    if (group) group.push(link)
-    else grouped.set(section, [link])
+    if (!group) grouped.set(section, [link])
+    else if (link === exact) group.unshift(link)
+    else group.push(link)
   }
-  const rank = (section: string) => !section ? -1 : order.includes(section) ? order.indexOf(section) : order.length
+  const rank = (section: string) => exact && exact.section === section ? -2 : !section ? -1 : order.includes(section) ? order.indexOf(section) : order.length
   const groups = Array.from(grouped).sort(([a], [b]) => rank(a) - rank(b))
   function go(href: string) {
     if (!navigate) return
@@ -100,12 +140,9 @@ export function Shell({ context, active, links, actions, children, footer, navig
         onClick={() => fold(list => expanded ? [...list, section] : list.filter(v => v !== section))}>
         {section}<DownOutlined aria-hidden="true" />
       </button>}
-      {expanded && entries.map(({ id, href, icon, label }) =>
-        <a key={id} aria-label={label} href={href} aria-current={active === id ? 'page' : undefined} onClick={event => {
-          if (!navigate || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
-          event.preventDefault()
-          go(href)
-        }}>{icon}{label}</a>)}
+      {expanded && entries.map(link => <MenuRow key={link.id} link={term ? { ...link, related: undefined } : link}
+        active={active} go={navigate ? go : undefined} expanded={related === link.id}
+        toggle={() => reveal(related === link.id ? '' : link.id)} />)}
     </div>})}
     {term && extraSearch?.(term, go)}
     </div>
