@@ -36,11 +36,11 @@ function Shortcuts({ items }: { items: Destination[] }) {
   </div>
 }
 
-function Modules({ client }: Context) {
-  const { data, error, reload } = useRead(client, 'modules')
+function Modules({ client, accessCheck, refreshAccess }: Context) {
+  const { data, error } = useRead(client, 'modules', true, String(accessCheck))
   const count = (state: string) => data?.filter(m => m.state === state).length
   const draining = count('draining')
-  return <Metric title="已启用模块" refresh="刷新模块状态" reload={reload} error={error}
+  return <Metric title="已启用模块" refresh="刷新模块状态" reload={refreshAccess} error={error}
     value={count('enabled')} unit="个"
     hint={'已停用 ' + count('disabled') + ' 个' + (draining ? ' · 排空中 ' + draining + ' 个' : '')}>
     <PageLink to="modules" label="查看模块状态" />

@@ -45,6 +45,7 @@ export async function checkApproval(browser, tag) {
 
     await editor.goto(url + '/console/ai')
     await check(editor, '生成执行图草稿').check()
+    await editor.getByText(/生成方式与目标图/).click()
     await choose(editor, '核对目标图', '预发布检查 · 修订 1')
     await field(editor, '本轮问题').fill('并行等待，汇合后结束')
     await button(editor, '生成并检查').click()
