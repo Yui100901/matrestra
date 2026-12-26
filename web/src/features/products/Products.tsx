@@ -3,6 +3,7 @@ import { Alert, Button, Input } from 'antd'
 import type { ProductChange, ProductDetail, ProductImpact } from '../../api/generated'
 import { reason } from '../../api/client'
 import { useRead } from '../../patterns/useRead'
+import CopyableID from '../../patterns/CopyableID'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import { Details } from '../../patterns/Review'
@@ -98,7 +99,7 @@ export default function Products({ account, client }: Context) {
         <Input allowClear value={query} aria-label="搜索产品" placeholder="按名称或产品标识搜索" onChange={e => search(e.target.value)} />
         {!visible ? !list.error && <LoadState state="loading" /> : !visible.length ? <LoadState state="empty" /> : visible.map(p =>
           <div key={p.id} className={s.row}>
-            <div className={s.grow}><strong>{p.name}</strong><div className={s.code}>{p.id}</div></div>
+            <div className={s.grow}><strong>{p.name}</strong><div><CopyableID value={p.id} label="复制产品编号" /></div></div>
             <span>{p.features.length} 项功能</span>
             <Status>{states[p.state]}</Status>
             <Button disabled={busy} onClick={() => void run(async () => { announce(''); await open(p.id) })}>产品详情</Button>

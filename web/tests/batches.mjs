@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { launch, recordBuild, withHost } from './runtime.mjs'
 import { batchAudit } from './audit-workflow.mjs'
-import { api, apply, assign, bootstrap, button, choose, enable, field, identifier, member, noOverflow, text } from './live.mjs'
+import { api, apply, assign, bootstrap, button, choose, enable, field, identifier, member, noOverflow, text, verifyCopy } from './live.mjs'
 import { checkDeviceModules, checkPreflight, deviceAssembly, eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
 const tag = deviceAssembly('iot')
@@ -169,7 +169,8 @@ try {
     await reader.goto(url + '/console/home')
     await reader.getByRole('link', { name: '查看进度', exact: true }).click()
     assert.equal(new URL(reader.url()).searchParams.get('batch'), first.id)
-    await text(reader, '群控号 ' + first.id).waitFor()
+    await identifier(reader, first.id).waitFor()
+    await verifyCopy(reader, '复制群控号', first.id)
     assert.equal(await button(reader, '新建群控').count(), 0)
     assert.equal(await reader.getByRole('list', { name: '群控批次' }).getByText(/发起人 本人/).count(), 0)
     assert.equal(await reader.getByRole('button', { name: /重新预检失败项/ }).count(), 0)
@@ -208,10 +209,10 @@ try {
     await progress('已结束 · 部分执行成功')
     release()
     await (await delayed.response()).finished()
-    await text(page, '群控号 ' + first.id).waitFor()
+    await identifier(page, first.id).waitFor()
     await page.route('**/api/v1/batches/get', route => route.fulfill({ status: 403, json: { code: 'forbidden' } }), { times: 1 })
     await button(page, '查询群控进度').click()
-    await text(page, '群控号 ' + first.id).waitFor({ state: 'hidden' })
+    await identifier(page, first.id).waitFor({ state: 'hidden' })
     assert.equal(await page.locator('main').getByText(/已结束 · 部分执行成功/).count(), 0)
     await button(page, '查询群控进度').click()
     await progress('已结束 · 部分执行成功')
@@ -258,15 +259,15 @@ try {
       await lamps.get(row.nodeId).report('brightness', 55)
     }
     await progress('已结束 · 全部执行成功')
-    await text(page, '群控号 ' + final.id).waitFor()
+    await identifier(page, final.id).waitFor()
     assert.equal((await history()).items[0].counts.succeeded, 3)
     await button(page, '返回任务中心').click()
     await page.getByRole('link', { name: '查看刚才的群控' }).click()
-    await text(page, '群控号 ' + final.id).waitFor()
+    await identifier(page, final.id).waitFor()
     await text(page, '亮度 55%').waitFor()
     await page.goto(url + '/console/home')
     await page.getByRole('link', { name: '全部群控记录' }).click()
-    await text(page, '群控号 ' + final.id).waitFor()
+    await identifier(page, final.id).waitFor()
     await noOverflow(page)
     const audit = await browser.newPage({ viewport: { width: 320, height: 850 } })
     const auditor = await member(admin, audit, url, 'auditor', '审计员')

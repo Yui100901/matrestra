@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { launch, withHost } from './runtime.mjs'
 import { policyDraft } from '../src/features/services/policyDraft.ts'
-import { api, apply, assign, bootstrap, box, button, check, choose, enable, field, member, noOverflow, opaqueDialog, text } from './live.mjs'
+import { api, apply, assign, bootstrap, box, button, check, choose, enable, field, identifier, member, noOverflow, opaqueDialog, text, verifyCopy } from './live.mjs'
 import { calendarDays, dateIn, moveDate, visibleDay } from '../src/features/account/week.ts'
 
 assert.equal(moveDate('2026-12-28', 7), '2027-01-04')
@@ -195,7 +195,8 @@ try {
     assert.ok(!(await viewer.locator('main').innerText()).includes('127.0.0.1'))
     await noOverflow(viewer)
     await viewer.getByRole('link', { name: '查看来源' }).click()
-    await text(viewer, '服务 ID　' + policy.id).waitFor()
+    await identifier(viewer, policy.id).waitFor()
+    await verifyCopy(viewer, '复制服务编号', policy.id)
     assert.equal(await button(viewer, '立即探测').count(), 0)
     await button(viewer, '返回计划周历').click()
     await text(viewer, '2026-12-23 · 1 项').waitFor()

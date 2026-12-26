@@ -4,6 +4,7 @@ import { ReloadOutlined } from '@ant-design/icons'
 import type { ActionNode, ActionPreview, ActionSpec, DeviceAction } from '../../api/generated'
 import { Failure, type Client } from '../../api/client'
 import { useAction } from '../../patterns/useAction'
+import CopyableID from '../../patterns/CopyableID'
 import { useRead } from '../../patterns/useRead'
 import { useQuery } from '../../patterns/useQuery'
 import { useListPosition } from '../../patterns/visits'
@@ -135,7 +136,7 @@ function RecordRow({ client, item, rights, readValues, value: v, reload }: Viewe
   const pending = v.state === 'unknown' && !v.finding
   const fields = item.node.version === v.preview.intent.capability ? item.actions.find(a => a.key === v.preview.intent.action)?.inputs : undefined
   return <article aria-label={v.id} id={'operation-' + v.id} data-list-row={v.id} tabIndex={-1} className={s.stack}>
-    <div className={s.actions}><strong>{actionName(v.preview.intent.action)}</strong><span className={s.code}>操作号 {v.id}</span></div>
+    <div className={s.actions}><strong>{actionName(v.preview.intent.action)}</strong><span>操作号 <CopyableID value={v.id} label="复制操作号" /></span></div>
     <div className={s.wrap}>目标 · {v.preview.nodeName} · {describeInputs(v.preview.intent.inputsJson, fields)}</div>
     <Timeline item={v} />
     <div><PageLink to="audit" params={{ cause: v.id }} label="查看相关审计" /></div>
@@ -182,7 +183,7 @@ function ConsoleView(props: Viewer) {
   }
   return <>
     {pending && <Alert showIcon type="warning" title="此设备有待核对的原操作"
-      description={<div className={s.code}>{pending.id}</div>}
+      description={<CopyableID value={pending.id} label="复制待核对操作号" />}
       action={<Button onClick={() => {
         if (before) { refresh(); return }
         const record = document.getElementById('operation-' + pending.id)

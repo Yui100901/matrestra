@@ -4,6 +4,7 @@ import type { Node, NodeImportReport, NodeImportRow, NodeSelection, NodeTable, N
 import type { Context } from '../account/Workspace'
 import { PageHeader, Panel, Status } from '../../ui'
 import { useRead } from '../../patterns/useRead'
+import CopyableID from '../../patterns/CopyableID'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import NextStep from '../../patterns/NextStep'
@@ -18,10 +19,10 @@ type Props = Pick<Context, 'client' | 'account'> & { close: () => void; refresh:
 function Result({ report }: { report: NodeImportReport }) {
   return <details className={s.note}>
     <summary>{report.source} · {new Date(report.at).toLocaleString()} · 可见 {report.rows.length} 行</summary>
-    <p className={s.code}>批次 {report.id}</p>
+    <p>批次 <CopyableID value={report.id} label="复制导入批次号" /></p>
     {report.rows.map(r => <div className={s.row} key={r.line}>
       第 {r.line} 行 · {actions[r.action]} · {r.name} · 写入修订 {r.revision}
-      <span className={s.code}>{r.id}</span>
+      <CopyableID value={r.id} label="复制节点标识" />
     </div>)}
   </details>
 }
@@ -121,7 +122,7 @@ export default function NodeImport({ account, client, types, matches, refresh, c
         <details>
           <summary>查看六列表头和可用类型</summary>
           <p>{header.join('、')}</p>
-          {types.map(t => <div className={s.row} key={t.id}>{t.name} · 版本 {t.version}<span className={s.code}>{t.id}</span></div>)}
+          {types.map(t => <div className={s.row} key={t.id}>{t.name} · 版本 {t.version}<CopyableID value={t.id} label="复制类型标识" /></div>)}
         </details>
         <label className={s.field}>来源说明<Input value={source} disabled={busy} maxLength={80} placeholder="例如东区十二月盘点"
           onChange={e => { reset(); label(e.target.value) }} /></label>

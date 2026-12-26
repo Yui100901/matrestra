@@ -198,7 +198,7 @@ try {
     await text(controller, '有效读数不足，无法计算差值').waitFor()
     await button(controller, '关联动作').click()
     const related = await settledDialog(controller)
-    await text(related, '操作号 ' + current.id).waitFor()
+    await identifier(related, current.id).waitFor()
     await text(related, '回报已确认').waitFor()
     await noOverflow(controller)
     await button(controller, '关闭记录').click()

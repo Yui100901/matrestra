@@ -4,6 +4,7 @@ import { NodeDialog } from '../inventory/NodeProfile'
 import { Button } from 'antd'
 import type { ProductChange, ProductDetail, Release } from '../../api/generated'
 import { Details } from '../../patterns/Review'
+import CopyableID from '../../patterns/CopyableID'
 import { LoadState, Panel, Status } from '../../ui'
 import { actions, available, date, feature, label, states } from './policy'
 import s from '../../patterns/Fields.module.css'
@@ -36,7 +37,7 @@ export default function Overview({ data, rights, deviceRead, canReadType, nodeCl
   }
   return <>
     <Panel title={p.name} extra={<Status tone={p.state === 'active' ? 'success' : 'warning'}>{states[p.state]}</Status>}>
-      <Details values={[['产品标识', p.id], ['当前修订', String(p.revision)], ['最低版本', label(data, p.minimum)],
+      <Details values={[['产品标识', <CopyableID value={p.id} label="复制产品编号" />], ['当前修订', String(p.revision)], ['最低版本', label(data, p.minimum)],
         ['本地宽限', p.grace ? '还需客户端开启' : '关闭']]} />
       {policy && <div className={s.row}>
         <Button disabled={busy} onClick={() => start('rename', { name: p.name })}>修改名称</Button>
@@ -51,7 +52,7 @@ export default function Overview({ data, rights, deviceRead, canReadType, nodeCl
         <div className={s.row} key={v.id}>
           <div className={s.grow}>
             <strong>{v.label}</strong>
-            <div className={s.code}>{v.id}</div>
+            <div><CopyableID value={v.id} label="复制版本编号" /></div>
             {v.publishedAt > 0 && <div className={s.muted}>第 {v.order} 次发布 · {date(v.publishedAt)}</div>}
             {v.scheduledAt > 0 && <div className={s.muted}>计划发布 · {date(v.scheduledAt)}</div>}
           </div>
@@ -67,12 +68,12 @@ export default function Overview({ data, rights, deviceRead, canReadType, nodeCl
     </Panel>
     <Panel title="安装实例" extra={install && <Button disabled={busy || p.state !== 'active'} onClick={() => start('install')}>登记安装</Button>}>
       {!data.installations.length ? <LoadState state="empty" /> : data.installations.map(i =>
-        <div className={s.row} key={i.id}>
+        <div className={s.row} key={i.id} role="group" aria-label={'安装 ' + i.id}>
           <div className={s.grow}>
             <strong>版本 {label(data, i.releaseId)}</strong>
-            <div className={s.code}>安装 {i.id}</div>
-            {i.nodeId && <div className={s.code}>节点 {i.nodeId}</div>}
-            {i.deviceId && <div className={s.code}>设备 {i.deviceId}</div>}
+            <div>安装 <CopyableID value={i.id} label="复制安装编号" /></div>
+            {i.nodeId && <div>节点 <CopyableID value={i.nodeId} label="复制节点编号" /></div>}
+            {i.deviceId && <div>设备 <CopyableID value={i.deviceId} label="复制设备编号" /></div>}
           </div>
           <Status>{i.state === 'active' ? '已安装' : '已卸载'}</Status>
           {nodeClient && i.nodeId && <Button disabled={busy} onClick={() => show(i.nodeId)}>节点详情</Button>}

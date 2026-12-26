@@ -3,6 +3,7 @@ import type { LicenseDetail } from '../../api/generated'
 import { Panel, Status } from '../../ui'
 import { at, limit } from './policy'
 import s from '../../patterns/Fields.module.css'
+import CopyableID from '../../patterns/CopyableID'
 import styles from './Seats.module.css'
 
 type Props = {
@@ -28,8 +29,8 @@ export default function Seats({ data, transfer, busy, start }: Props) {
       return <article className={styles.binding} key={b.id} aria-label={'安装 ' + b.installationId}>
         <div className={styles.cells}>
           <div>
-            <strong>安装 {b.installationId}</strong>
-            <div className={s.code}>绑定 {b.id} · 代次 {b.generation}</div>
+            <div>安装 <CopyableID value={b.installationId} label="复制安装编号" /></div>
+            <div>绑定 <CopyableID value={b.id} label="复制绑定编号" /> · 代次 {b.generation}</div>
             <div className={s.muted}>绑定于 {at(b.boundAt)}</div>
           </div>
           <div><div className={s.muted}>设备会话</div>
