@@ -20,7 +20,8 @@ function Subscriptions({ readable, names, before, jump, query, alertsOnly, filte
   return <Panel title="我的订阅记录" extra={<Button onClick={reload}>刷新订阅</Button>}>
     <Checkbox checked={alertsOnly} onChange={e => { filter(e.target.checked); jump(0) }}>仅看告警与恢复</Checkbox>
     {error ? <ErrorLine error={error} retry={reload} /> : !data ? <LoadState state="loading" /> : <>
-      {!data.items.length && <NextStep kind="empty" message="暂无符合条件的订阅记录。可在设备观测中选择节点，打开「告警与订阅」订阅字段。" />}
+      {!data.items.length && <NextStep kind="empty" message="暂无符合条件的订阅记录。选择一台设备，在「告警与订阅」中确认要订阅的字段。"
+        action={<PageLink to="telemetry" label="去订阅字段" params={{ panel: 'feed', subscribe: '1' }} />} />}
       {data.items.map(v => <div className={s.row} key={v.id} data-list-row={'event-' + v.id}>
         <div className={s.grow}>
           <div>{names.get(v.nodeId) ?? v.nodeId}</div>

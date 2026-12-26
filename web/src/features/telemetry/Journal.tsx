@@ -77,8 +77,15 @@ export default function Journal(node: Selection) {
   const action = useAction()
   if (error) return <ErrorLine error={error} retry={reload} />
   if (!data) return <LoadState state="loading" />
-  const field = data.fields.includes(choice) ? choice : data.fields[0]
-  if (!field) return <LoadState state="empty" />
+  if (!data.fields.length) return <Alert type="info" title="当前设备没有可见的订阅字段，请核对属性或事件读取权限。" />
+  const field = choice ? data.fields.find(value => value === choice) : data.fields[0]
+  const picker = <label className={s.field}>订阅字段<Select aria-label="订阅字段" placeholder="选择字段" value={field}
+    options={data.fields.map(value => ({ value, label: value }))} disabled={action.busy}
+    onChange={v => { action.clear(); choose(v) }} /></label>
+  if (!field) return <Panel><div className={s.stack}>
+    <Alert type="warning" title="原告警字段不可用，请重新选择。" />
+    {picker}
+  </div></Panel>
   const [kind, name = ''] = field.split('.')
   const status = data.windows.find(v => v.policy.key === name)
   const sub = data.follows.find(v => v.field === field)
@@ -92,9 +99,7 @@ export default function Journal(node: Selection) {
   return <>
     <Panel>
       <div className={s.stack}>
-        <label className={s.field}>订阅字段<Select aria-label="订阅字段" value={field}
-          options={data.fields.map(value => ({ value, label: value }))} disabled={action.busy}
-          onChange={v => { action.clear(); choose(v) }} /></label>
+        {picker}
         <div className={s.actions}>
           {node.rights.includes('events.subscribe') && <Button loading={action.busy} onClick={() => follow(field)}>
             {sub?.enabled ? '取消订阅' : '订阅此字段'}</Button>}
