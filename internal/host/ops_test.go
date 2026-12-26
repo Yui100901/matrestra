@@ -233,16 +233,20 @@ func TestOpsLostReceiptDoesNotRepeat(t *testing.T) {
 	}
 }
 
-func TestOpsProductionBlockAtPreviewAndDispatch(t *testing.T) {
-	r := operations(t)
-	applyOps(t, r.svc, r.actor, api.OpsChange{Action: "run", Definition: sampleOps()})
-	hosts := []hostpolicy.Host{{Space: "different", Fingerprint: "host-a", Stage: "production"}}
+func (r *opsLab) protectProduction(fingerprint string) {
+	hosts := []hostpolicy.Host{{Space: "different", Fingerprint: fingerprint, Stage: "production"}}
 	r.svc.Protect = func(_ context.Context, _ *sql.Tx, target contract.Target, kind string) error {
 		if !hostpolicy.AllowsOperation(hosts, target.Binding.Trusted.Fingerprint, kind) {
 			return access.ErrDenied
 		}
 		return nil
 	}
+}
+
+func TestOpsProductionBlockAtPreviewAndDispatch(t *testing.T) {
+	r := operations(t)
+	applyOps(t, r.svc, r.actor, api.OpsChange{Action: "run", Definition: sampleOps()})
+	r.protectProduction("host-a")
 	r.worker.Cycle(t.Context())
 	if len(r.calls) != 0 {
 		t.Fatal("queued writes", r.calls)

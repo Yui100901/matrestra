@@ -283,6 +283,23 @@ func TestAssistantControlHostReceipts(t *testing.T) {
 	if strings.Contains(string(raw), "token=") || strings.Contains(string(raw), "host-"+id) {
 		t.Fatal("private output leaked")
 	}
+	// A host may become protected after review. Its trusted fingerprint
+	// applies across aliases and spaces, including a pending AI approval.
+	restricted := c.decide(t, c.reviewer, c.submit(t), "approve")
+	before := c.proof(t, c.owner, restricted, "execute")
+	o.protectProduction("host-" + id)
+	if _, err := c.ControlDecisionApply(c.owner, before); err == nil {
+		t.Fatal("executed approved inspection after production protection")
+	}
+	c.decide(t, c.owner, restricted, "withdraw")
+	if _, err := c.ControlRequest(c.owner, api.ControlRequest{Key: rand.Text(), Policy: c.policy}); err == nil {
+		t.Fatal("proposed production inspection under an alias")
+	}
+	o.worker.Cycle(t.Context())
+	if len(o.calls) != 1 {
+		t.Fatal("contacted protected host")
+	}
+	o.svc.Protect = nil
 	c.policy.Target.Tool = "execute_command"
 	c.policy.Revision = 0
 	for _, v := range []string{"administrator_extension", "uptime", "kernel;", "disk /", "restart", ""} {
