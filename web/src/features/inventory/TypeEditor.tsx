@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Alert, Button, Input, Select } from 'antd'
 import type { NodeType, TypeImpact } from '../../api/generated'
-import type { Client } from '../../api/client'
+import { Failure, type Client } from '../../api/client'
 import { Review } from '../../patterns/Review'
 import { useAction } from '../../patterns/useAction'
 import { Panel } from '../../ui'
@@ -20,8 +20,22 @@ export function useTypeEditor(client: Client) {
   const action = useAction()
   const compare = (definition: NodeType) => action.run(async () =>
     show({ definition, impact: await client.call('nodeCompare', definition) }))
-  const publish = (plan: Preview) => client.call('nodePublish', { definition: plan.definition, reviewed: plan.impact.breaking })
-  return { ...action, preview, show, compare, publish }
+  const [uncertain, warn] = useState(false)
+  async function publish(plan: Preview) {
+    try {
+      const result = await client.call('nodePublish', { definition: plan.definition, reviewed: plan.impact.breaking })
+      warn(false)
+      return result
+    } catch (err) {
+      // A lost reply may follow a commit. Never replay a publish request.
+      // Comparing again checks name uniqueness and the original head revision.
+      show(undefined)
+      warn(!(err instanceof Failure) || err.status >= 500)
+      window.scrollTo(0, 0)
+      throw err
+    }
+  }
+  return { ...action, preview, show, compare, publish, uncertain, clear: () => { warn(false); action.clear() } }
 }
 
 type Props = {
@@ -37,7 +51,11 @@ type Props = {
 export default function TypeEditor({ editor, draft, edit, close, published, fixedKind, parked }: Props) {
   const { error, busy, run, clear, preview, show, compare, publish } = editor
   return <>
-    {error && !preview && <Alert type="error" showIcon title={error} />}
+    {editor.uncertain ? <Alert type="warning" showIcon title="发布结果未确认，请先核对已发布的类型和版本，避免重复发布。"
+      description={<div className={s.actions}>
+        <Button onClick={() => { clear(); close() }}>返回核对已发布类型</Button>
+        <Button onClick={clear}>已核实未发布</Button>
+      </div>} /> : error && !preview && <Alert type="error" showIcon title={error} />}
     <Panel title={draft.id ? '从版本 ' + draft.version + ' 起草' : '定义新类型'}>
       <div className={s.stack} inert={busy}>
         {parked?.restored && <div role="status" className={s.note}>已恢复类型名称、类别和字段定义。请重新比较并预览，再确认发布。</div>}
@@ -50,7 +68,7 @@ export default function TypeEditor({ editor, draft, edit, close, published, fixe
         <Schema value={draft.schema} change={schema => edit({ ...draft, schema })} />
         {parked?.hint}
         <div className={s.actions}>
-          <Button type="primary" loading={busy} disabled={!draft.name.trim()} onClick={() => void compare(draft)}>比较并预览</Button>
+          <Button type="primary" loading={busy} disabled={!draft.name.trim() || editor.uncertain} onClick={() => void compare(draft)}>比较并预览</Button>
           {parked?.button}
           <Button disabled={busy} onClick={() => { clear(); close() }}>取消</Button>
         </div>

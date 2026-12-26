@@ -5,11 +5,12 @@ import { Series } from '../../patterns/Series'
 import { capabilities } from './labels'
 import s from '../../patterns/Fields.module.css'
 
-const endpoint = (): NodeEndpoint => ({ id: '', label: '', transport: 'https', host: '', port: 443, capabilities: [] })
-
-export default function EndpointFields({ endpoints, schema, change }: {
-  endpoints: NodeEndpoint[]; schema?: NodeSchema; change: (values: NodeEndpoint[]) => void
+export default function EndpointFields({ endpoints, schema, change, ssh }: {
+  endpoints: NodeEndpoint[]; schema?: NodeSchema; ssh?: boolean; change: (values: NodeEndpoint[]) => void
 }) {
+  const endpoint = (): NodeEndpoint => ({
+    id: '', label: '', transport: ssh ? 'ssh' : 'https', host: '', port: ssh ? 22 : 443, capabilities: [],
+  })
   return <Series label="端点" items={endpoints} template={endpoint} limit={32} change={change}>
     {(e, set, n) => <>
       {e.id && <CopyableID value={e.id} label="复制端点标识" />}
@@ -20,7 +21,7 @@ export default function EndpointFields({ endpoints, schema, change }: {
           onChange={transport => set({ ...e, transport })} /></label>
         <label className={s.field}>主机<Input aria-label={'端点' + n + '主机'} value={e.host} placeholder="域名或 IP 地址" maxLength={253}
           onChange={ev => set({ ...e, host: ev.target.value })} /></label>
-        <label className={s.field}>端口<InputNumber min={1} max={65535} precision={0} value={e.port} onChange={port => set({ ...e, port: port ?? 0 })} /></label>
+        <label className={s.field}>端口<InputNumber aria-label={'端点' + n + '端口'} min={1} max={65535} precision={0} value={e.port} onChange={port => set({ ...e, port: port ?? 0 })} /></label>
       </div>
       <label className={s.field}>绑定能力<Select mode="multiple" showSearch={{ optionFilterProp: 'label' }} aria-label={'端点' + n + '绑定能力'} options={capabilities(schema)} value={e.capabilities}
         onChange={values => set({ ...e, capabilities: values })} /></label>

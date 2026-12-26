@@ -43,7 +43,8 @@ export default function Definitions({ client, account }: Context) {
       actions={canEdit && !draft && !parked.pending && <Button type="primary" onClick={() => { edit(blankType); view(undefined); clear() }}>新建类型</Button>} />
     {parked.prompt}
     {parked.panel}
-    {draft ? <TypeEditor draft={draft} edit={edit} editor={editor} parked={parked} close={() => edit(undefined)}
+    {draft ? <TypeEditor draft={draft} edit={edit} editor={editor} parked={parked}
+      close={() => { edit(undefined); if (editor.uncertain) void list.reload() }}
       published={next => { edit(undefined); view(next); void list.reload() }} /> : <>
       {error && <Alert type="error" showIcon title={error} />}
       {list.error ? <LoadState state="error" retry={list.reload} /> : !list.data ? <LoadState state="loading" /> :
