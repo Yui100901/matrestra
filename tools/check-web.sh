@@ -15,8 +15,9 @@ npm ci --no-audit --no-fund
 
 # The browser inventory requires every build. The integration worker starts
 # clean and only builds the variants used by its adapter, browser and Go tests.
+# layout.mjs also compares the lab bundles against the base dist/assets.
+npm run build
 if [[ $suite != web-integration ]]; then
-  npm run build
   npm run build:inventory
   npm run build:resources
 fi

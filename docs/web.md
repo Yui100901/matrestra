@@ -7,7 +7,7 @@ GitHub Verify 的 `host`、`web` 和 `web-integration` 独立运行。检查前�
 | 本地命令 | 覆盖范围 |
 | --- | --- |
 | `bash tools/check-web.sh web` | 设备公开探头向量、类型检查、全部装配构建与资源清单、`test:console` 浏览器回归、安装管理员和导航。 |
-| `bash tools/check-web.sh web-integration` | 构建联测所需的装配，执行独立适配器的打包和控制台检查、`test:integration` 的设备、场景、客户端、许可和布局用例，以及通知、发布和容器三组双装配 Go 浏览器联测。 |
+| `bash tools/check-web.sh web-integration` | 构建联测所需的装配（含布局对照用的基础包），执行独立适配器的打包和控制台检查、`test:integration` 的设备、场景、客户端、许可和布局用例，以及通知、发布和容器三组双装配 Go 浏览器联测。 |
 
 两个任务都执行 `npm ci`，并发运行时请使用独立工作目录。单目录运行 `bash tools/check-web.sh` 即可依次完成全部检查，每个装配只构建一次。`web` 目录的 `npm test` 依次执行 `test:console` 和 `test:integration`，需要预先构建全部装配。为集成测试增加装配时，请把对应构建命令放到两个任务共用的构建段，再从空产物目录验证。
 
