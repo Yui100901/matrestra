@@ -49,9 +49,11 @@ export default function Workspace(props: Context) {
     && (p.id !== 'effective' || account.permissions.includes('iam.members'))
     && (!passwordPrompt || p.id === 'security')).map(p => ({ ...p, section: section(p.id),
       alias: p.alias?.requires.every(visible) ? p.alias : undefined }))
-  const workspace = useMemo<WorkspaceSelection>(() => ({}), [client, account.space.id, account.member.id])
+  const workspace = useMemo<WorkspaceSelection>(() => ({
+    project: history.state?.reselectProject ? null : undefined,
+  }), [client, account.space.id, account.member.id])
   const [recent, remember] = useState<string[]>([])
-  const { entry, route, navigate, openSection, returnPath } = useVisits(mayLeave)
+  const { entry, route, navigate, openSection, replaceQuery, returnPath } = useVisits(mayLeave)
   const previous = returnPath && links.find(v => v.href === returnPath || v.alias?.href === returnPath ||
     (v.id === 'home' && ['/', '/console', '/console/'].includes(returnPath)))
   const [local, localReturn] = useState(false)
@@ -94,7 +96,7 @@ export default function Workspace(props: Context) {
     try {
       if (space) await op.call('switchSpace', { id: space })
       else await op.call('logout', undefined)
-      history.replaceState(null, '', '/console/home')
+      history.replaceState(space ? { reselectProject: true } : null, '', '/console/home')
       refresh(space ? '' : '已退出登录')
     } catch (err) {
       setError(reason(err))
@@ -132,7 +134,7 @@ export default function Workspace(props: Context) {
       </Dropdown>}
       <Button icon={<LogoutOutlined aria-hidden="true" />} onClick={() => void leave()}>退出</Button>
     </>}>
-    <NavigationContext.Provider value={{ workspace, links, recent, navigate, params, node, selectNode, memory: entry.memory, hasReturn, localReturn }}>
+    <NavigationContext.Provider value={{ workspace, links, recent, navigate, replaceQuery, params, node, selectNode, memory: entry.memory, hasReturn, localReturn }}>
       {previous && hasReturn && !local && <div className={s.back}>
         <Button type="link" onClick={() => history.back()}>返回{previous.label}</Button>
       </div>}
