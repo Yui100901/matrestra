@@ -1,5 +1,8 @@
 import { useState } from 'react'
-import { Alert, Button, Input } from 'antd'
+import { Alert, Button, Input, Select } from 'antd'
+import type { Reading } from '../../api/generated'
+import Trend from './Trend'
+import { numeric } from './readingTrend'
 import { useQuery } from '../../patterns/useQuery'
 import { useAction } from '../../patterns/useAction'
 import { fieldKey, fieldName } from '../../patterns/deviceFields'
@@ -11,6 +14,37 @@ const reasons: Record<string, string> = {
   order: '乱序', retained: '保留消息', history: '历史补报', stale: '到达时已过期', quality: '质量未达标',
 }
 const quality: Record<string, string> = { good: '良好', uncertain: '不确定', bad: '不良' }
+
+function SampleTrend({ items, unit }: {
+  items: Reading[]
+  unit: (typeId: string, version: number, key: string) => string
+}) {
+  const [property, pick] = useState('')
+  const [cursor, move] = useState<number>()
+  // History is paged by receipt. Never join two schema versions or infer an
+  // old field's unit from the current schema.
+  const groups = new Map<string, Reading[]>()
+  for (const sample of items) {
+    const id = JSON.stringify([sample.typeId, sample.capability, sample.key])
+    if (!groups.has(id)) groups.set(id, [])
+    groups.get(id)!.push(sample)
+  }
+  const options = [...groups].filter(([, rows]) => rows.some(numeric)).map(([value, rows]) => {
+    const sample = rows[0]!
+    return { value, label: fieldName(sample.key) + ' · 能力 v' + sample.capability }
+  })
+  const selected = options.find(v => v.value === property) ?? options[0]
+  if (!selected) return null
+  const samples = groups.get(selected.value)!
+  const { typeId, capability, key } = samples[0]!
+  return <div className={s.stack}>
+    {options.length > 1 && <label className={s.field}>趋势属性
+      <Select aria-label="趋势属性" options={options} value={selected.value} onChange={v => { pick(v); move(undefined) }} />
+    </label>}
+    <Trend key={selected.value} data={{ series: [{ nodeId: selected.value, name: selected.label, samples }], unit: unit(typeId, capability, key) }}
+      cursor={cursor} move={move} />
+  </div>
+}
 
 export function History({ client, id, events, rights }: Selection & { events: boolean }) {
   const [before, jump] = useState(0)
@@ -29,6 +63,7 @@ export function History({ client, id, events, rights }: Selection & { events: bo
         allowClear onChange={e => edit(e.target.value)} />
       <Button htmlType="submit">查询记录</Button>
     </form>
+    {!events && data && <SampleTrend items={data.items} unit={unit} />}
     {error ? <ErrorLine error={error} retry={reload} /> : !data ? <LoadState state="loading" /> : <>
       {!data.items.length && <LoadState state="empty" />}
       {data.items.map(v => <div className={s.row} key={v.id}>

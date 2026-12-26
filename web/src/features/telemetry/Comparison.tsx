@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { Alert, Button, Modal, Select, type GetRef } from 'antd'
+import { ReloadOutlined } from '@ant-design/icons'
 import type { Client } from '../../api/client'
 import type { ComparisonField, ObservationSource, Reading, ReadingSeries } from '../../api/generated'
 import { actionName, fieldName } from '../../patterns/deviceFields'
@@ -18,11 +19,14 @@ const reasons: Record<string, string> = {
 }
 const quality: Record<string, string> = { good: '良好', uncertain: '不确定', bad: '不良' }
 const option = (v: ComparisonField) => ({ value: v.key, label: fieldName(v.key) + ' (' + v.unit + ')' })
-type Props = { client: Client; peers: { id: string; name: string }[]; initial?: string; actions: Set<string>; epoch: number; block: (v: boolean) => void }
+type Props = { client: Client; peers: { id: string; name: string }[]; initial?: string; actions: Set<string>; refresh: () => void; block: (v: boolean) => void }
 
-export default function Comparison({ client, peers, initial, actions, epoch, block }: Props) {
+export default function Comparison({ client, peers, initial, actions, refresh, block }: Props) {
   const { workspace } = useNavigation()
   const picker = useRef<GetRef<typeof Select>>(null)
+  const [picking, openPicker] = useState(false)
+  const [epoch, reset] = useState(0)
+  const requested = useRef(false)
   const [collapsed, collapse] = useState(false)
   const [selected, select] = useState(() => workspace.comparison?.ids ??
     (initial && peers.some(p => p.id === initial) ? [initial] : []))
@@ -44,6 +48,7 @@ export default function Comparison({ client, peers, initial, actions, epoch, blo
   }, [workspace, peers, selected, keys, minutes])
   function changeDevices(next: string[]) {
     select(next)
+    if (focus && !next.includes(focus)) isolate(undefined)
     collapse(false)
     set(prev => Object.fromEntries(Object.entries(prev).filter(([id]) => next.includes(id))))
   }
@@ -61,19 +66,35 @@ export default function Comparison({ client, peers, initial, actions, epoch, blo
   // Hiding the tab unmounts Results and discards its readings. Keep only
   // the inspected timestamp for an identical selection after revalidation.
   const scope = JSON.stringify([sources, minutes])
+  const [focus, isolate] = useState<string>()
   const [pin, inspect] = useState<{ scope: string; at: number }>()
   useEffect(() => {
     if (pin && (fields.data || !ids.length) && pin.scope !== scope) inspect(undefined)
   }, [fields.data, ids.length, pin, scope])
+  function refreshComparison() {
+    if (!enabled) { refresh(); fields.reload(); return }
+    // Recheck the complete selection first. Updating the picker first could
+    // silently drop a revoked peer before the server validates the comparison.
+    requested.current = true
+    reset(n => n + 1)
+  }
+  function revalidated() {
+    if (!requested.current) return
+    requested.current = false
+    refresh()
+  }
   return <div className={s.stack}>
-    <Panel title="同单位读数对比" extra={enabled &&
-      <Button aria-expanded={!collapsed} onClick={() => collapse(!collapsed)}>
+    <Panel title="同单位读数对比" extra={<div className={s.actions}>
+      {enabled && <Button aria-expanded={!collapsed} onClick={() => collapse(!collapsed)}>
         {collapsed ? '展开设备和属性' : '收起设备和属性'}
-      </Button>}>
+      </Button>}
+      <Button icon={<ReloadOutlined aria-hidden="true" />} onClick={refreshComparison}>刷新对比</Button>
+    </div>}>
       <div className={s.stack}>
         <div className={s.fields + ' ' + c.filters}>
-          <div className={s.field}>设备（2 至 8 台）
+          <div className={s.field} data-picking={picking}>设备（2 至 8 台）
             <Select ref={picker} aria-label="对比设备" showSearch={{ optionFilterProp: 'label' }} mode="multiple" maxCount={8}
+              onOpenChange={openPicker} listHeight={184}
               maxTagCount={0} maxTagPlaceholder={items => '已选 ' + items.length + ' 台'}
               placeholder="按名称或编号选取设备" value={ids} allowClear options={peers.map(v => ({ value: v.id, label: v.name + ' · ' + v.id }))}
               optionRender={item => <span className={c.option}>{item.label}</span>} onChange={changeDevices} />
@@ -106,7 +127,8 @@ export default function Comparison({ client, peers, initial, actions, epoch, blo
           <Alert type="warning" title="属性名称不同，请先核对读数含义。平台只校验单位一致，不换算单位。" />}
       </div>
     </Panel>
-    {enabled && <Results key={epoch + scope} client={client} sources={sources}
+    {enabled && <Results key={epoch + scope} revalidated={revalidated} client={client} sources={sources}
+      focus={focus} isolate={isolate}
       cursor={pin?.scope === scope ? pin.at : undefined} move={at => inspect(at == null ? undefined : { scope, at })}
       minutes={minutes} actions={actions} update={fields.reload} block={block} />}
   </div>
@@ -114,12 +136,14 @@ export default function Comparison({ client, peers, initial, actions, epoch, blo
 
 type ResultProps = {
   client: Client; sources: ObservationSource[]; minutes: number; actions: Set<string>; update: () => void
+  focus?: string; isolate: (id: string | undefined) => void
   cursor: number | undefined; move: (at: number | undefined) => void
   block: (v: boolean) => void
+  revalidated: () => void
 }
 type Related = { nodeId: string; readingId: string }
 
-function Results({ client, sources, minutes, actions, update, block, cursor, move }: ResultProps) {
+function Results({ revalidated, focus, isolate, client, sources, minutes, actions, update, block, cursor, move }: ResultProps) {
   const { data, error, reload, denied } = useQuery(client, 'telemetryCompare', { sources, minutes })
   useEffect(() => { if (denied) block(true) }, [denied, block])
   const [expanded, expand] = useState('')
@@ -142,6 +166,7 @@ function Results({ client, sources, minutes, actions, update, block, cursor, mov
   const [related, show] = useState<Related>()
   useEffect(() => {
     if (!data) return
+    revalidated()
     const next = data.series.flatMap(v => !v.excluded && v.current ? [v.current.freshUntil - data.to] : [])
     const timer = window.setTimeout(reload, Math.max(250, Math.min(30000, ...next)))
     window.addEventListener('focus', reload)
@@ -154,7 +179,7 @@ function Results({ client, sources, minutes, actions, update, block, cursor, mov
   const title = data.count < 2 ? '有效读数不足，无法计算差值' : '最大差值 ' + data.difference + unit
   const raw = data.series.find(v => v.nodeId === expanded)
   return <>
-    <Panel title={title} extra={<Button onClick={reload}>刷新对比</Button>}>
+    <Panel title={title}>
       <div className={s.stack}>
         <div className={s.muted}>截至 {time(data.to)}，最近有效值参与对比 {data.count} / {sources.length}。每 30 秒及读数过期时复核。</div>
         <div className={s.muted}>差值按各台最近有效读数计算，采样时间可能不同。逐个时刻请看下方趋势。</div>
@@ -185,7 +210,7 @@ function Results({ client, sources, minutes, actions, update, block, cursor, mov
             <Button onClick={collapse}>收起并返回设备</Button></div>
           <Samples line={raw} unit={data.unit} show={actions.has(raw.nodeId) ? show : undefined} />
         </section>}
-        <Trend data={data} cursor={cursor} move={move} />
+        <Trend data={data} cursor={cursor} move={move} focus={focus} isolate={isolate} />
       </div>
     </Panel>
     {related && actions.has(related.nodeId) && <Actions client={client} target={related} close={() => show(undefined)} />}

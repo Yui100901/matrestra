@@ -96,9 +96,10 @@ try {
     await single.close()
 
     const compare = await open(page.getByRole('link', { name: '设备观测' }))
+    await choose(compare, '观测节点', first.name + ' · ' + first.id)
     await button(compare, '多设备对比').click()
     const picker = compare.getByRole('combobox', { name: '对比设备' })
-    for (const lamp of lamps) {
+    for (const lamp of lamps.slice(1)) {
       await picker.fill(lamp.name)
       await compare.locator('.ant-select-dropdown:visible').getByText(lamp.name + ' · ' + lamp.id, { exact: true }).click()
       await picker.press('Escape')
