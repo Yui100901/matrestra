@@ -116,7 +116,7 @@ export default function Workspace(props: Context) {
       options={account.spaces.map(space => ({ value: space.id, label: space.name + ' · ' + space.slug }))}
       onChange={value => void leave(value)} />
     : <div className={s.space}>
-      <span>{account.space.name} · {account.space.slug}</span>
+      <span title={account.space.name + ' · ' + account.space.slug}>{account.space.name} · {account.space.slug}</span>
       {!passwordPrompt && (links.some(v => v.id === 'spaces')
         ? <Button type="link" size="small" onClick={() => navigate('/console/spaces')}>管理空间</Button>
         : <small>唯一可用空间</small>)}
@@ -126,7 +126,7 @@ export default function Workspace(props: Context) {
         items: personal.map(p => ({ key: p.href, icon: <span aria-hidden="true">{p.icon}</span>, label: p.label })),
         onClick: ({ key }) => navigate(key),
       }}>
-        <Button aria-label="账号菜单" type="text" icon={<UserOutlined aria-hidden="true" />}>
+        <Button aria-label="账号菜单" className={s.accountMenu} type="text" icon={<UserOutlined aria-hidden="true" />}>
           <span className={s.username}>{account.member.displayName}</span><DownOutlined aria-hidden="true" />
         </Button>
       </Dropdown>}

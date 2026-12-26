@@ -23,6 +23,8 @@
   .space { font-size: 13px; line-height: 1.25; }
   .space button { font-size: 12px; }
   .username { display: none; }
+  .accountMenu { min-width: 44px; padding-inline: 6px; }
+  .space > span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .member { grid-template-columns: 1fr auto auto; gap: 12px; }
   .member > :first-child { grid-column: 1 / -1; }
 }

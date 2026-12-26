@@ -41,7 +41,7 @@
 }
 @media (max-width: 600px) {
   .body { padding: 20px 12px 32px; }
-  .bar { padding-block: 6px; min-height: 56px; }
-  .context { flex-basis: 90px; }
-  .actions { margin-left: auto; }
+  .bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+    padding-block: 6px; padding-right: 10px; min-height: 56px; }
+  .actions { gap: 4px; }
 }
