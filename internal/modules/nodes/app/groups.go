@@ -3,7 +3,6 @@ package app
 import (
 	"cmp"
 	"context"
-	"crypto/rand"
 	"database/sql"
 	"slices"
 
@@ -180,6 +179,7 @@ func (s *Service) impact(ctx context.Context, tx *sql.Tx, a access.Subject, g ap
 		v.Removed = append(v.Removed, id)
 	}
 	slices.Sort(v.Removed)
+	v.RequiresConfirmation = v.Next.Retired || len(v.Added)+len(v.Removed)+len(v.Reassigned) > 0
 	v.Next.Revision++
 	return v, nil
 }
@@ -196,37 +196,68 @@ func (s *Service) GroupPreview(ctx context.Context, g api.NodeGroup) (api.NodeGr
 	return out, err
 }
 
+// Bind a supplied creation key to both the review and write. Older clients
+// without a key get a random id only after any ticket has been consumed.
+func (s *Service) groupChange(ctx context.Context, tx *sql.Tx, a access.Subject, g api.NodeGroup, requestID string) (api.NodeGroupImpact, error) {
+	x, err := s.impact(ctx, tx, a, g)
+	if err != nil || requestID == "" {
+		return x, err
+	}
+	if g.ID != "" {
+		return x, access.ErrInvalid
+	}
+	x.Next.ID, err = access.CreationID(a, "nodes.groups.save", requestID)
+	return x, err
+}
+
 func (s *Service) GroupReview(ctx context.Context, in api.NodeGroupReview) (api.Ticket, error) {
-	return s.Confirm(ctx, in.Proof, "nodes.groups.save", "nodes.groups", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
-		return s.impact(ctx, tx, a, in.Group)
+	return s.Acknowledge(ctx, "nodes.groups.save", "nodes.groups", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+		return s.groupChange(ctx, tx, a, in.Group, in.RequestID)
 	})
 }
 func (s *Service) GroupSave(ctx context.Context, in api.SaveNodeGroup) (api.NodeGroup, error) {
 	var out api.NodeGroup
 	err := s.Run(ctx, "nodes.groups.save", "nodes.groups", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		x, err := s.impact(ctx, tx, a, in.Group)
+		x, err := s.groupChange(ctx, tx, a, in.Group, in.RequestID)
 		if err != nil {
 			return err
 		}
-		if err := s.Consume(ctx, tx, in.Token, "nodes.groups.save", x); err != nil {
-			return err
-		}
-		g := x.Next
-		if g.ID == "" {
-			g.ID = rand.Text()
-			_, err = tx.ExecContext(ctx, "INSERT INTO node_groups(space_id,id,name,revision,retired) VALUES(?,?,?,1,0)", a.Space, g.ID, g.Name)
-		} else {
-			_, err = tx.ExecContext(ctx, "UPDATE node_groups SET name=?,revision=?,retired=? WHERE space_id=? AND id=?", g.Name, g.Revision, g.Retired, a.Space, g.ID)
-			if err == nil {
-				_, err = tx.ExecContext(ctx, "DELETE FROM node_members WHERE space_id=? AND group_id=?", a.Space, g.ID)
+		if x.RequiresConfirmation || in.Token != "" {
+			if err := s.ConsumeImpact(ctx, tx, in.Token, "nodes.groups.save", x); err != nil {
+				return err
 			}
 		}
+		g := x.Next
+		var res sql.Result
+		if x.Current == nil {
+			if g.ID == "" {
+				g.ID, err = access.CreationID(a, "nodes.groups.save", "")
+				if err != nil {
+					return err
+				}
+			}
+			res, err = tx.ExecContext(ctx, `INSERT INTO node_groups(space_id,id,name,revision,retired)
+ VALUES(?,?,?,1,0) ON CONFLICT(space_id,id) DO NOTHING`, a.Space, g.ID, g.Name)
+		} else {
+			res, err = tx.ExecContext(ctx, `UPDATE node_groups SET name=?,revision=?,retired=?
+ WHERE space_id=? AND id=? AND revision=? AND retired=0`, g.Name, g.Revision, g.Retired, a.Space, g.ID, x.Current.Revision)
+		}
 		if err != nil {
 			return err
 		}
-		for _, m := range g.Members {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO node_members(space_id,group_id,node_id,scene_role) VALUES(?,?,?,?)", a.Space, g.ID, m.ID, m.SceneRole); err != nil {
-				return err
+		if n, err := res.RowsAffected(); err != nil || n != 1 {
+			return access.ErrConflict
+		}
+		if x.Current == nil || !slices.Equal(x.Current.Members, g.Members) {
+			if x.Current != nil {
+				if _, err := tx.ExecContext(ctx, "DELETE FROM node_members WHERE space_id=? AND group_id=?", a.Space, g.ID); err != nil {
+					return err
+				}
+			}
+			for _, m := range g.Members {
+				if _, err := tx.ExecContext(ctx, "INSERT INTO node_members(space_id,group_id,node_id,scene_role) VALUES(?,?,?,?)", a.Space, g.ID, m.ID, m.SceneRole); err != nil {
+					return err
+				}
 			}
 		}
 		out = g

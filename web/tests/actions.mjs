@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { launch, recordBuild, withHost } from './runtime.mjs'
 import { deviceJourney } from './device-journey.mjs'
 import { auditLinks } from './audit-links.mjs'
-import { api, apply, assign, bootstrap, button, choose, enable, field, identifier, member, noOverflow, settledDialog, text } from './live.mjs'
+import { acknowledge, api, apply, assign, bootstrap, button, choose, enable, field, identifier, member, noOverflow, settledDialog, text } from './live.mjs'
 import { checkDeviceModules, checkPreflight, deviceAssembly, eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
 const tag = deviceAssembly('sensors')
@@ -322,7 +322,7 @@ try {
     await steps.getByRole('link', { name: '核对接入' }).click()
     await text(steps, '已有可信读数 · 1 项').waitFor()
     await button(controller, '强制下线').click()
-    await apply(controller, operator.password)
+    await acknowledge(controller, '/devices/review')
     await text(steps, '已断开，请重新连接').waitFor()
     await text(steps, '已核验并准入').waitFor()
     const older = left.generation()

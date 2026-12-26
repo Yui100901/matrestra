@@ -1654,7 +1654,7 @@ export interface SSHChange {
 }
 export interface SSHReview {
   change: SSHChange;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface SSHApply {
   change: SSHChange;
@@ -1711,6 +1711,7 @@ export interface Resource {
   owner: string;
   retired: boolean;
   historical: boolean;
+  updatedAt?: number;
 }
 export interface ProjectLink {
   id: string;
@@ -1798,13 +1799,21 @@ export interface SettingChange {
 export interface SettingReview {
   change: SettingChange;
   stamp: string;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface SettingApply {
   change: SettingChange;
   token: string;
 }
+export interface ProjectRemoval {
+  id: string;
+  name: string;
+  entry: string;
+  fields: Array<string>;
+}
 export interface ProjectImpact {
+  environmentDetails: Array<ProjectEnvironment>;
+  removals: Array<ProjectRemoval>;
   nextRevision: number;
   references: Array<string>;
   environments: Array<string>;
@@ -1813,6 +1822,9 @@ export interface ProjectImpact {
   resource: Resource | null;
   capability: number;
   requiresProof: boolean;
+  blocked: boolean;
+  hiddenReferences: boolean;
+  stamp: string;
 }
 export interface ProjectChange {
   description?: string;
@@ -1830,10 +1842,12 @@ export interface ProjectChange {
   fields?: Array<string>;
 }
 export interface ProjectReview {
+  stamp?: string;
   change: ProjectChange;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface ApplyProject {
+  requestId?: string;
   change: ProjectChange;
   token: string;
 }
@@ -2028,6 +2042,9 @@ export interface LicenseRef {
   productId: string;
 }
 export interface LicenseImpact {
+  occupied: Array<string>;
+  destinationRevision?: number;
+  deviceRevision?: number;
   cutoverSeconds?: number;
   affected: Array<string>;
   overLimit: Array<string>;
@@ -2059,7 +2076,7 @@ export interface LicenseChange {
 }
 export interface LicenseReview {
   change: LicenseChange;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface IssuedKey {
   id: string;
@@ -2341,6 +2358,10 @@ export interface ClientGrants {
   next: string;
 }
 export interface ClientImpact {
+  affectedGrantIds?: Array<string>;
+  affectedCodes: number;
+  affectedConsents: number;
+  sessionRevision?: string;
   affectedSessions: number;
   application: ClientApp;
   grant: ClientGrant | null;
@@ -2356,7 +2377,7 @@ export interface ClientChange {
 }
 export interface ClientReview {
   change: ClientChange;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface ClientResult {
   application: ClientApp;
@@ -2960,7 +2981,7 @@ export interface DeviceChange {
 }
 export interface DeviceReview {
   change: DeviceChange;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface DeviceResult {
   device: Device;
@@ -2983,6 +3004,7 @@ export interface NodeGroup {
   retired: boolean;
 }
 export interface NodeGroupImpact {
+  requiresConfirmation: boolean;
   current: NodeGroup | null;
   next: NodeGroup;
   added: Array<string>;
@@ -2991,10 +3013,12 @@ export interface NodeGroupImpact {
   highRisk: Array<string>;
 }
 export interface NodeGroupReview {
+  requestId?: string;
   group: NodeGroup;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface SaveNodeGroup {
+  requestId?: string;
   group: NodeGroup;
   token: string;
 }
@@ -3070,6 +3094,8 @@ export interface NodeImpact {
   current: NodeDetail | null;
   breaking: Array<string>;
   referenced: boolean;
+  frozen: boolean;
+  requiresConfirmation: boolean;
   requiresProof: boolean;
 }
 export interface NodeChange {
@@ -3083,13 +3109,16 @@ export interface NodeChange {
 }
 export interface NodeReview {
   change: NodeChange;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface SaveNode {
+  requestId?: string;
   change: NodeChange;
   token: string;
 }
 export interface NodeImportRow {
+  referenced?: boolean;
+  frozen?: boolean;
   line: number;
   action: string;
   column: string;
@@ -3113,7 +3142,7 @@ export interface NodeSelection {
 }
 export interface NodeImportReview {
   selection: NodeSelection;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface NodeImportReport {
   id: string;
@@ -3127,6 +3156,13 @@ export interface NodeImportApply {
 }
 export interface NodeTableExport {
   ids: Array<string>;
+}
+export interface CatalogRelation {
+  kind: string;
+  id: string;
+  name: string;
+  environmentId?: string;
+  environment?: string;
 }
 export interface CatalogField {
   id: string;
@@ -3149,6 +3185,8 @@ export interface CatalogProfile {
   editable: boolean;
 }
 export interface CatalogPage {
+  openOwner?: boolean;
+  related?: Array<CatalogRelation>;
   items: Array<Resource>;
   total: number;
   schema?: CatalogSchema | null;
@@ -3169,6 +3207,7 @@ export interface CatalogDefine {
   field: CatalogField;
 }
 export interface CatalogDelta {
+  requiresConfirmation: boolean;
   id: string;
   name: string;
   before: Array<CatalogValue>;
@@ -3186,7 +3225,7 @@ export interface CatalogEdit {
 }
 export interface CatalogReview {
   change: CatalogEdit;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface CatalogApply {
   change: CatalogEdit;
@@ -3319,7 +3358,7 @@ export interface VaultChange {
 export interface VaultReview {
   change: VaultChange;
   value: string;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface VaultApply {
   change: VaultChange;
