@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Alert, Button, Input, Select } from 'antd'
+import { Alert, Button, Checkbox, Input, Select } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
 import type { DeviceOverview as Snapshot, DeviceOverviewItem } from '../../api/generated'
 import { states } from '../../patterns/deviceSession'
@@ -76,10 +76,19 @@ function Destinations({ item: v }: { item: DeviceOverviewItem }) {
   </div>
 }
 
-function DeviceRow({ item }: { item: DeviceOverviewItem }) {
+type Picked = { id: string; revision: number }
+
+function DeviceRow({ item, selected, toggle }: {
+  item: DeviceOverviewItem; selected: Picked[]; toggle?: (v: DeviceOverviewItem) => void
+}) {
+  const checked = selected.some(m => m.id === item.nodeId)
   return <article className={css.device} data-list-row={item.nodeId}>
     <div className={css.identity}>
-      {item.name && <PageLink to="device-overview" params={{ node: item.nodeId }} label={item.name} />}
+      <div className={css.name}>
+        {toggle && !!item.selectionRevision && <Checkbox aria-label={'选择设备 ' + item.name} checked={checked}
+          disabled={!checked && selected.length >= 500} onChange={() => toggle(item)} />}
+        {item.name && <PageLink to="device-overview" params={{ node: item.nodeId }} label={item.name} />}
+      </div>
       <div className={s.code}>{item.nodeId}</div>
       {item.name && <Signal item={item} />}
     </div>
@@ -121,8 +130,11 @@ export default function DeviceOverview(props: Context) {
 }
 
 function Directory(props: Context) {
-  const { memory } = useNavigation()
+  const { memory, workspace, links, navigate } = useNavigation()
+  const batches = links.find(p => p.id === 'batches')
+  const canPlan = !!batches && ['batches.run', 'nodes.read', 'nodes.manage', 'nodes.groups', 'actions.read', 'actions.run'].every(k => has(props.account, k))
   const saved = memory.filters
+  const [selected, mark] = useState<Picked[]>(canPlan ? saved?.nodeSelection ?? [] : [])
   const [filter, pick] = useState(saved?.filter ?? '')
   const [connection, connect] = useState(saved?.devices?.connection ?? '')
   const [group, choose] = useState(saved?.devices?.group ?? '')
@@ -131,7 +143,21 @@ function Directory(props: Context) {
   const [text, edit] = useState(keyword)
   const [offset, move] = useState(saved?.offset ?? 0)
   const { data, error, reload } = useDeviceOverview(props, { filter, keyword, connection, groupId: group, offset, summaryOnly: false })
-  useListPosition(memory, !!data || !!error, { keyword, filter, offset, devices: { group, connection, expanded } })
+  const whole = data?.groups?.find(g => g.id === group && g.targets)
+  useListPosition(memory, !!data || !!error, { keyword, filter, offset, devices: { group, connection, expanded },
+    nodeSelection: canPlan ? selected : [] })
+  function toggle(v: DeviceOverviewItem) {
+    const revision = v.selectionRevision
+    if (!revision || !canPlan) return
+    mark(old => old.some(m => m.id === v.nodeId) ? old.filter(m => m.id !== v.nodeId) :
+      old.length >= 500 ? old : [...old, { id: v.nodeId, revision }])
+  }
+  function compose() {
+    if (!batches || !canPlan || !selected.length || !data) return
+    const token = crypto.getRandomValues(new Uint32Array(4)).join('-')
+    workspace.batchSelection = { token, members: selected }
+    navigate(batches.href + '?' + new URLSearchParams({ view: 'compose', selection: token }))
+  }
   function select(key: string) {
     pick(key)
     if (['online', 'offline', 'disconnected'].includes(key)) connect('')
@@ -177,7 +203,20 @@ function Directory(props: Context) {
       {error ? <Alert type="error" showIcon title={error} action={<Button onClick={reload}>重试</Button>} /> :
         !data ? <LoadState state="loading" /> : <>
           {!data.items.length && (filtered ? <NextStep kind="filtered" clear={clear} /> : <LoadState state="empty" />)}
-          {data.items.map(item => <DeviceRow key={item.nodeId} item={item} />)}
+          {canPlan && (!!selected.length || whole) && <div className={s.note} data-list-row="batch-selection">
+            <div className={s.actions}>
+              {!!selected.length && <>
+                <Button type="primary" onClick={compose}>按勾选编排 · {selected.length} 台</Button>
+                <Button onClick={() => mark([])}>清空勾选</Button>
+              </>}
+              {whole && !selected.length && <PageLink to="batches" label={'按整组编排 · ' + whole.targets + ' 台'}
+                params={{ group: whole.id, revision: String(whole.revision) }} />}
+            </div>
+            <span>{selected.length ? '跨页保留勾选。只核对已勾选的设备，筛选不改变目标。' :
+              '包含该组全部设备，不受当前分页或状态筛选限制。只控制部分设备时请逐台勾选。'}</span>
+          </div>}
+          {data.items.map(item => <DeviceRow key={item.nodeId} item={item}
+            selected={selected} toggle={canPlan ? toggle : undefined} />)}
           {(!!offset || !!data.next) && <div className={s.actions}>
             <Button disabled={!offset} onClick={() => move(Math.max(0, offset - 30))}>上一页</Button>
             {data.items.length > 0 && <span>{offset + 1}–{offset + data.items.length} / {data.matched}</span>}

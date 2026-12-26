@@ -57,7 +57,8 @@ function Target({ item: v, batch, route }: { item: BatchItem; batch?: string; ro
     {v.retryable && <div>可重新预检</div>}
     <small>节点 {preview ? <code>{v.nodeId}</code> : <CopyableID value={v.nodeId} label="复制节点标识" />}</small>
     {v.retryOf && <small>原操作 <CopyableID value={v.retryOf} label="复制原操作号" /></small>}
-    {v.retriedBy && <small>后续群控 <CopyableID value={v.retriedBy} label="复制后续群控号" /></small>}
+    {v.retriedBy && <small>后续群控 <CopyableID value={v.retriedBy} label="复制后续群控号" />
+      <PageLink to="batches" params={{ batch: v.retriedBy }} label="查看重试记录" /></small>}
     {!preview && <details><summary>操作号与回执</summary>
       <Details values={[[ '操作号', v.operationId ], ['批次', v.wave ? String(v.wave) : '未分配'],
         ['发送次数', String(v.attempts)], ['截止', stamp(v.deadline)], ['发送', stamp(v.sentAt)],
@@ -81,8 +82,11 @@ export default function Results({ item }: { item: Batch }) {
       <div>{describeInputs(i.inputsJson, v.parameters)}</div>
       {v.parameters?.some(p => p.mixed) && <div>目标间规格不同，未合并标注单位。请按各设备的能力版本核对。</div>}
       <div className={s.code}>原始输入 {i.inputsJson}</div>
+      <div>{v.frozenAt ? '冻结于 ' + time(v.frozenAt) : '旧记录未保存冻结时间'} · {v.approvedAt ?
+        '已审批 ' + time(v.approvedAt) : v.frozenAt ? '无需额外快照审批' : '旧记录未保存审批状态'}</div>
       <div>快照 {preview ? <code>{v.snapshotId}</code> : <CopyableID value={v.snapshotId} label="复制快照编号" />}</div>
-      {v.retryOf && <div>原群控 <CopyableID value={v.retryOf} label="复制原群控号" /></div>}
+      {v.retryOf && <div>原群控 <CopyableID value={v.retryOf} label="复制原群控号" />
+        <PageLink to="batches" params={{ batch: v.retryOf }} label="查看原批次" /></div>}
       {preview ? <div>预检有效至 {time(item.expiresAt)}</div> : <div><div>群控号 <CopyableID value={v.id} label="复制群控号" /></div>
         <div><PageLink to="audit" params={{ cause: v.id }} label="查看相关审计" /></div>
       </div>}

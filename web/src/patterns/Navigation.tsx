@@ -7,6 +7,7 @@ export type WorkspaceSelection = {
   project?: string | null
   calendar?: Filters['calendar']
   observationNode?: string
+  batchSelection?: { token: string; members: { id: string; revision: number }[] }
   comparison?: { ids: string[]; keys: Record<string, string>; minutes: number; open: boolean }
 }
 

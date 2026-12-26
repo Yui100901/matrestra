@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, recordBuild, withHost } from './runtime.mjs'
+import { checkSelection } from './batch-selection.mjs'
 import { batchAudit } from './audit-workflow.mjs'
 import { addWithoutRetargeting, createFromBatches, limitedGroups } from './node-groups.mjs'
 import { api, apply, assign, bootstrap, button, choose, enable, field, identifier, member, noOverflow, text, verifyCopy } from './live.mjs'
@@ -173,6 +174,10 @@ try {
     await progress('已结束 · 部分执行成功')
     await noOverflow(page)
     await reader.goto(url + '/console/batches')
+    const firstRow = reader.locator('[data-list-row="' + first.id + '"]')
+    await firstRow.waitFor()
+    assert.equal(await reader.getByRole('region', { name: '群控详情' }).count(), 0)
+    await firstRow.getByRole('button').click()
     await text(reader, '执行失败').waitFor()
     await reader.goto(url + '/console/home')
     await reader.getByRole('link', { name: '查看进度', exact: true }).click()
@@ -233,6 +238,8 @@ try {
     const proof = await request('nodes/groups/review', { group: all, proof: { password: actor.password } })
     const room = await request('nodes/groups/save', { group: all, token: proof.token })
     await page.goto(url + '/console/batches')
+    await button(page, '新建群控').click()
+    assert.equal(await button(page, '冻结当前成员').count(), 0)
     await choose(page, '目标设备组', room.name + ' · ' + room.id)
     await button(page, '冻结当前成员').click()
     await field(page, 'brightness').fill('55')
@@ -276,7 +283,18 @@ try {
     await text(page, '亮度 55%').waitFor()
     await page.goto(url + '/console/home')
     await page.getByRole('link', { name: '全部群控记录' }).click()
+    const lastRow = page.locator('[data-list-row="' + final.id + '"]')
+    await lastRow.waitFor()
+    assert.equal(await page.getByRole('region', { name: '群控详情' }).count(), 0)
+    await field(page, '查找群控记录').fill(final.id)
+    await field(page, '查找群控记录').press('Enter')
+    await page.waitForFunction(() => document.querySelectorAll('main [data-list-row]').length === 1)
+    await lastRow.getByRole('button').press('Enter')
     await identifier(page, final.id).waitFor()
+    await page.goBack()
+    await lastRow.waitFor()
+    assert.equal(await field(page, '查找群控记录').inputValue(), final.id)
+    assert.ok(await lastRow.evaluate(el => el === document.activeElement))
     await noOverflow(page)
     const audit = await browser.newPage({ viewport: { width: 320, height: 850 } })
     const auditor = await member(admin, audit, url, 'auditor', '审计员')
@@ -315,6 +333,7 @@ try {
     console.log(tag, 'batch', first.id, 'targets', a.operationId, b.operationId, 'retry', retry.operationId)
     console.log('Frozen batch exclusions, SIGKILL before and after dispatch, no redelivery, threshold, read access and one safe retry passed')
   }, run => run('setup-code'), tag, { devices: true })
+  await checkSelection(browser, tag)
 } finally {
   await browser.close()
 }

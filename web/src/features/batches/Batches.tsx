@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useState } from 'react'
-import { Alert, Button } from 'antd'
+import { Alert, Button, Input, Select } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
 import type { Batch, BatchSummary } from '../../api/generated'
 import { type Client, reason } from '../../api/client'
@@ -8,12 +8,13 @@ import { useAction } from '../../patterns/useAction'
 import { useQuery } from '../../patterns/useQuery'
 import { actionName, batchLabel, pendingChecks } from '../../patterns/deviceFields'
 import { useListPosition } from '../../patterns/visits'
-import { useNavigation } from '../../patterns/Navigation'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { Review } from '../../patterns/Review'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { ErrorLine, Pager, time } from '../telemetry/common'
 import { has } from '../inventory/labels'
+import BatchSelection from './BatchSelection'
 import Composer, { CheckBatch } from './Composer'
 import Results, { phase } from './Results'
 import { shortID } from '../../patterns/identifier'
@@ -33,15 +34,19 @@ function Records({ items, select, ...props }: RunProps & { items: BatchSummary[]
   const detail = useId()
   const rows = new Map<string, BatchSummary | undefined>(items.map(v => [v.id, v]))
   for (const [id, value] of updates) rows.set(id, value)
-  if (!rows.has(props.id)) rows.set(props.id, undefined)
+  if (props.id && !rows.has(props.id)) rows.set(props.id, undefined)
   return <>
-    <ul className={css.records} aria-label="群控批次">
-      {Array.from(rows, ([id, v]) => <li key={id}>
-        <button type="button" aria-pressed={id === props.id} aria-controls={detail} onClick={() => select(id)}>
+    {props.id && <section aria-label="群控详情" id={detail}>
+      <LiveRun key={props.id} {...props} update={update} />
+    </section>}
+    <ul className={props.id ? css.records : css.records + ' ' + css.directory} aria-label="群控批次">
+      {Array.from(rows, ([id, v]) => <li key={id} data-list-row={id}>
+        <button type="button" aria-pressed={id === props.id} aria-controls={props.id ? detail : undefined} onClick={() => select(id)}>
           {v ? <>
             <span>
               <strong>{v.groupName}</strong>
               <span>{batchLabel(v)}</span>
+              <span className={s.muted}>共 {v.counts.total} 台 · 成功 {v.counts.succeeded} · 失败 {v.counts.failed} · 待核对 {pendingChecks(v)}</span>
             </span>
             <span>
               <span className={css.phase}>状态 {phase(v)}</span>
@@ -56,9 +61,6 @@ function Records({ items, select, ...props }: RunProps & { items: BatchSummary[]
         </button>
       </li>)}
     </ul>
-    <section aria-label="群控详情" id={detail}>
-      <LiveRun key={props.id} {...props} update={update} />
-    </section>
   </>
 }
 
@@ -149,37 +151,75 @@ function LiveRun({ client, owner, id, saved, update }: RunProps & { update: Upda
   </div>
 }
 
+const states = [
+  { value: '', label: '全部状态' }, { value: 'running', label: '执行中' }, { value: 'paused', label: '已暂停' },
+  { value: 'draining', label: '本批结束后暂停' }, { value: 'stopping', label: '停止中' }, { value: 'finished', label: '已结束' },
+]
+
 export default function Batches({ client, account }: Context) {
-  const { params, memory } = useNavigation()
+  const { params, memory, navigate, replaceQuery, links } = useNavigation()
+  const base = links.find(v => v.id === 'batches')!.href
   const [before, jump] = useState(memory.filters?.offset ?? 0)
-  const [id, select] = useState(memory.filters?.keyword ?? params.get('batch') ?? '')
+  const [state, filter] = useState(memory.filters?.filter ?? '')
+  const [keyword, search] = useState(memory.filters?.keyword ?? '')
+  const [text, edit] = useState(keyword)
+  const id = params.get('batch') ?? ''
   const canRun = has(account, 'batches.run')
   const canPlan = canRun && has(account, 'nodes.groups') && has(account, 'actions.run')
-  const [editing, edit] = useState(canPlan && !id && params.get('view') !== 'history')
-  const history = useQuery(client, 'batchList', { groupId: '', before }, !editing)
-  const current = id || history.data?.items[0]?.id
-  useListPosition(memory, !!history.data || !!history.error, editing ? undefined : { keyword: current ?? '', offset: before })
+  const preset = params.has('group') || params.has('revision')
+  const selection = params.has('selection')
+  const compose = preset || selection || params.get('view') === 'compose'
+  const invalid = params.getAll('view').length > 1 || selection && preset ||
+    params.has('batch') && (compose || params.getAll('batch').length !== 1 || !id || id.trim() !== id) ||
+    params.get('view') === 'history' && (preset || selection)
+  const editing = canPlan && compose && !invalid
+  const history = useQuery(client, 'batchList', { groupId: '', before, keyword, state }, !editing && !invalid)
+  useListPosition(memory, !!history.data || !!history.error, editing || id ? undefined : { keyword, filter: state, offset: before })
+  function activate(value: string) {
+    replaceQuery(q => {
+      for (const key of ['selection', 'group', 'revision', 'view']) q.delete(key)
+      q.set('batch', value)
+    })
+    window.scrollTo(0, 0)
+  }
   function accepted(v: Batch) {
-    edit(false); jump(0); select(v.summary.id); history.reload()
+    jump(0); filter(''); search(''); edit(''); activate(v.summary.id); history.reload()
+  }
+  function select(value: string) {
+    if (!id) navigate(base + '?' + new URLSearchParams({ batch: value }))
+    else if (value !== id) requestLeave(() => activate(value))
   }
   return <div className={s.stack}>
-    <PageHeader title="群组控制" description={!(editing && params.has('group')) && '按冻结的设备清单分批执行，逐台核对投递、结果和状态。'}
-      actions={canPlan && <div className={s.actions} role="group" aria-label="群控视图">
-        <Button type={editing ? 'primary' : 'default'} aria-pressed={editing} onClick={() => edit(true)}>新建群控</Button>
-        <Button type={editing ? 'default' : 'primary'} aria-pressed={!editing} onClick={() => {
-          if (editing) requestLeave(() => edit(false))
-        }}>查看群控记录</Button>
+    <PageHeader title="群组控制" description={!editing && !id && '按批次查看进度、逐台结果和失败重试记录。'}
+      actions={<div className={s.actions} role="group" aria-label="群控视图">
+        {canPlan && <Button type="primary" aria-pressed={editing} disabled={editing}
+          onClick={() => navigate(base + '?view=compose')}>新建群控</Button>}
+        <Button aria-pressed={!editing} disabled={!editing && !id && !invalid} onClick={() => navigate(base)}>查看群控记录</Button>
       </div>} />
     {!canPlan && <Alert type="info" showIcon title="群控需先在节点分组中添加设备并冻结快照，再进行分批预检。"
       description="如需新建群控，请申请分组维护、单台动作和群控执行权限。" />}
-    {editing ? <Composer account={account} client={client} saved={accepted} /> :
-      <Panel title="群控记录" extra={<Button onClick={history.reload}>刷新记录</Button>}>
+    {invalid ? <Alert type="warning" title="群控链接不明确，请返回群控记录重新选择。" /> : editing ?
+      (selection ? <BatchSelection account={account} client={client} /> :
+        <Composer account={account} client={client} saved={accepted} />) :
+      <Panel title={id ? '批次详情' : '群控记录'} extra={!id && <Button onClick={history.reload}>刷新记录</Button>}>
         <div className={s.stack}>
+          {!id && <div className={s.actions}>
+            <Input.Search aria-label="查找群控记录" placeholder="组名、动作标识或批次编号" allowClear maxLength={128}
+              className={css.search} value={text} onChange={e => edit(e.target.value)} onSearch={value => { search(value); jump(0) }} />
+            <Select aria-label="筛选批次状态" value={state} className={css.filter} options={states}
+              onChange={v => { filter(v); jump(0) }} />
+            {(state || keyword || before) ? <Button onClick={() => { filter(''); edit(''); search(''); jump(0) }}>重置筛选</Button> : null}
+          </div>}
           {history.error ? <ErrorLine error={history.error} retry={history.reload} /> : !history.data ?
-            <LoadState state="loading" /> : !current ? <LoadState state="empty" /> :
-            <Records client={client} owner={canRun ? account.member.id : ''} id={current} saved={accepted}
+            <LoadState state="loading" /> : !history.data.items.length && !id ? <>
+              <LoadState state="empty" />
+              {canPlan && !before && !state && !keyword && has(account, 'nodes.manage') && <div className={s.actions}>
+                <PageLink to="nodes" params={{ from: 'batches' }} label="从节点清单多选建组" />
+                <PageLink to="node-groups" params={{ create: '1', from: 'batches' }} label="前往节点分组新建分组" />
+              </div>}
+            </> : <Records client={client} owner={canRun ? account.member.id : ''} id={id} saved={accepted}
               items={history.data.items} select={select} />}
-          <Pager before={before} next={history.data?.next ?? 0} jump={n => { jump(n); select('') }} />
+          {!id && <Pager before={before} next={history.data?.next ?? 0} jump={jump} />}
         </div>
       </Panel>}
   </div>
