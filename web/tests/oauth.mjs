@@ -29,12 +29,16 @@ try {
     page.on('pageerror',e => errors.push(e.name))
     let login = true
     await page.context().clearCookies()
-    for (const allow of [false,true]) {
+    function authorization() {
       const verifier = randomBytes(32).toString('base64url')
       const state = secret()
       const query = new URLSearchParams({client_id:application.id,response_type:'code',scope:grant.id,state,
         redirect_uri:redirect,code_challenge_method:'S256',code_challenge:createHash('sha256').update(verifier).digest('base64url')})
-      await page.goto(url + '/open/v1/oauth/authorize?' + query)
+      return { verifier, state, address: url + '/open/v1/oauth/authorize?' + query }
+    }
+    for (const allow of [false,true]) {
+      const { verifier, state, address } = authorization()
+      await page.goto(address)
       if (login) {
         await field(page,'空间标识').fill('east')
         await field(page,'账号').fill('visitor')
@@ -102,6 +106,32 @@ try {
     const active = await save('clients',{action:'enable',appId,revision:key.application.revision})
     const access = await save('clients',{action:'grant',appId,revision:active.application.revision,scope:{ ...scope,memberId:machine.id }})
     machineExample(root,{origin:url,appId,grantId:access.grant.id,secret:key.secret})
+    // A visitor can approve a grant without seeing the clients menu. Stop
+    // the module from a separate session while a valid prompt is on screen.
+    await page.goto(authorization().address)
+    await text(page, '东区平板').waitFor()
+    await button(page, '同意并返回应用').waitFor()
+    const bookmark = page.url()
+    const requestId = new URL(bookmark).searchParams.get('request')
+    assert.ok(requestId)
+    const stop = await api(admin, url, 'modules/clients/preview', { enable: false })
+    assert.ok(stop.token)
+    await api(admin, url, 'modules/apply', { token: stop.token })
+    async function closed(view) {
+      await view.getByRole('link', { name: '返回个人安全' }).waitFor()
+      assert.equal(await button(view, '同意并返回应用').count(), 0)
+      assert.equal(await button(view, '拒绝授权').count(), 0)
+      assert.equal(await view.getByRole('navigation', { name: '功能导航' }).count(), 0)
+      await noOverflow(view)
+    }
+    await closed(page)
+    await api(page, url, 'clients/consent', { requestId }, 403)
+    await api(page, url, 'clients/decision', { requestId, allow: true }, 403)
+    const copy = await browser.newPage({ storageState: await page.context().storageState(), viewport: page.viewportSize() })
+    await copy.goto(bookmark)
+    await closed(copy)
+    await copy.close()
+    console.log('Active and copied OAuth prompts closed on module deactivation')
     assert.deepEqual(errors,[])
     console.log('Public tablet and private machine examples exchanged and revoked scoped tokens')
     console.log('System-browser login, 320px scoped consent, deny and allow callbacks, PKCE exchange and revocation passed')
