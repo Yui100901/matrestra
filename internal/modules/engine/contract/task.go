@@ -15,6 +15,7 @@ type Task struct {
 	Run                api.GraphRun
 	Step               string
 	Iteration          int
+	RetryExit75        bool
 	Ports              []api.GraphPort
 	Parameters, Inputs []api.GraphValue
 }

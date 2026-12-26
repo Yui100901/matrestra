@@ -372,6 +372,7 @@ export interface GraphNode {
   outputs?: Array<GraphPort>;
   repeat?: number;
   continue?: boolean;
+  retryExit75?: boolean;
 }
 export interface GraphEdge {
   from: string;
@@ -989,6 +990,7 @@ export interface ArtifactApply {
   token: string;
 }
 export interface BuildProfile {
+  retrySafe?: boolean;
   products?: Array<BuildProduct>;
   id: string;
   revision: number;

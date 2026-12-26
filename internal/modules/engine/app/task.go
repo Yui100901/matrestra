@@ -19,7 +19,8 @@ func snapshot(j work.Job, x *execution, plan api.GraphPlan, d domain.Dispatch) (
 	}
 	for _, n := range plan.Draft.Nodes {
 		if n.ID == x.Entry && n.Type == "engine.start" {
-			return contract.Task{Job: j, Actor: x.ActorRecord, Run: x.GraphRun, Step: d.Node.ID, Iteration: d.Iteration, Ports: n.Parameters, Parameters: slices.Clone(entry.Outputs), Inputs: slices.Clone(d.Inputs)}, nil
+			return contract.Task{Job: j, Actor: x.ActorRecord, Run: x.GraphRun, Step: d.Node.ID, Iteration: d.Iteration,
+				RetryExit75: d.Node.RetryExit75, Ports: n.Parameters, Parameters: slices.Clone(entry.Outputs), Inputs: slices.Clone(d.Inputs)}, nil
 		}
 	}
 	return contract.Task{}, work.ErrLease

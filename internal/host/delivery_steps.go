@@ -23,7 +23,12 @@ func buildOutcome(v api.BuildResult, err error) (domain.Result, error) {
 	return domain.Result{Status: v.Status, Outputs: delivery.BuildOutputs(v)}, err
 }
 func (b buildStep) Execute(ctx context.Context, op graphs.Operation) (domain.Result, error) {
-	return buildOutcome(b.service.RunBuild(ctx, op.Task))
+	v, err := b.service.RunBuild(ctx, op.Task)
+	r, err := buildOutcome(v, err)
+	// A lookup (including lease recovery) is deliberately never a retry signal.
+	r.TemporaryFailure = err == nil && op.RetryExit75 && v.ID == op.Job.ID && v.FinishedAt > 0 &&
+		v.Status == "failed" && v.Exit == 75 && len(v.Artifacts) == 0
+	return r, err
 }
 func (b buildStep) Lookup(ctx context.Context, op graphs.Operation) (domain.Result, error) {
 	return buildOutcome(b.service.LookupBuild(ctx, op.Task))

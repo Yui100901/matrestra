@@ -44,9 +44,10 @@ type GraphNode struct {
 	Parameters []GraphPort  `json:"parameters,omitempty"`
 	Inputs     []GraphInput `json:"inputs,omitempty"`
 	// Output declarations belong to end nodes, with matching input names.
-	Outputs  []GraphPort `json:"outputs,omitempty"`
-	Repeat   int         `json:"repeat,omitempty"`
-	Continue bool        `json:"continue,omitempty"`
+	Outputs     []GraphPort `json:"outputs,omitempty"`
+	Repeat      int         `json:"repeat,omitempty"`
+	Continue    bool        `json:"continue,omitempty"`
+	RetryExit75 bool        `json:"retryExit75,omitempty"`
 }
 
 type GraphEdge struct {

@@ -141,6 +141,10 @@ func (s *Service) prepare(ctx context.Context, tx *sql.Tx, j work.Job, p *pendin
 		return err
 	}
 	*p = pending{op: op, adapter: handler, mode: mode}
+	if st := x.State.Step(node); st.Status == "waiting" && d.Node.RetryExit75 {
+		st.Status, st.Reason, st.DueAt = "running", "", 0
+		return s.persist(ctx, tx, &x)
+	}
 	return nil
 }
 
@@ -167,6 +171,7 @@ func (p pending) perform(ctx context.Context) domain.Result {
 			check, stop := context.WithTimeout(ctx, timeout)
 			defer stop()
 			res, err = p.adapter.Lookup(check, p.op)
+			res.TemporaryFailure = false
 			if err != nil || check.Err() != nil {
 				return unknown
 			}
@@ -245,6 +250,20 @@ func (s *Service) step(ctx context.Context, j work.Job) (work.Command, error) {
 		}
 		if err := s.recordOutput(ctx, tx, x, *x.State.Step(p.op.Dispatch.Node.ID)); err != nil {
 			return err
+		}
+		// The failed attempt, its successor and the due time commit together.
+		// Recovery may reconcile an old result but cannot schedule another send.
+		if p.mode == "running" && x.Status == "running" && result.TemporaryFailure {
+			now := s.Bus.Now()
+			if next, ok := x.State.Backoff(p.op.Dispatch, result, now); ok {
+				if err := s.enqueueStep(ctx, tx, &x, next, now); err != nil {
+					return err
+				}
+				if err := s.Bus.Audit(ctx, tx, x.trace(), "engine.retry_exit_75", "ok"); err != nil {
+					return err
+				}
+				return s.persist(ctx, tx, &x)
+			}
 		}
 		return s.advance(ctx, tx, &x, plan.Plan)
 	}, nil

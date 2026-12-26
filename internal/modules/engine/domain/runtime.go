@@ -29,9 +29,28 @@ type Dispatch struct {
 	DueAt     int64
 }
 type Result struct {
-	Status  string
-	Outputs []api.GraphValue
-	Reason  string
+	Status           string
+	Outputs          []api.GraphValue
+	Reason           string
+	TemporaryFailure bool
+}
+
+const maxRetries = 3
+
+// Backoff follows an accepted failure. Its attempt has already finished.
+// A new iteration and job, never a new lease on the old job, own the retry.
+func (x *Execution) Backoff(d Dispatch, res Result, now time.Time) (Dispatch, bool) {
+	st := x.Step(d.Node.ID)
+	if !res.TemporaryFailure || res.Status != "failed" || !d.Node.RetryExit75 ||
+		d.Node.Type != "delivery.shell" || d.Node.Version != 1 || d.Iteration < 1 || d.Iteration > maxRetries ||
+		st == nil || st.Status != "failed" || st.Iteration != d.Iteration || len(st.Selected) != 0 {
+		return Dispatch{}, false
+	}
+	st.Status, st.Reason = "waiting", "retry_exit_75"
+	st.DueAt = now.Add(time.Second << (d.Iteration - 1)).UnixMilli()
+	st.Iteration++
+	d.DueAt, d.Iteration = st.DueAt, st.Iteration
+	return d, true
 }
 
 func ValueDigest(values []api.GraphValue) string {
@@ -198,6 +217,9 @@ func (x *Execution) Accept(plan api.GraphPlan, d Dispatch, res Result) error {
 		return ErrInput
 	}
 	st.Status = res.Status
+	if d.Node.RetryExit75 {
+		st.DueAt = 0
+	}
 	st.Reason = res.Reason
 	st.Outputs = []api.GraphValue{}
 	if st.Status == "success" {

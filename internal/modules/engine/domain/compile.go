@@ -71,6 +71,15 @@ func (r *Registry) Compile(d api.GraphDraft) (api.GraphPlan, []api.GraphIssue) {
 		if n.Repeat < 0 || n.Repeat > 100 || n.Repeat != 0 && slices.Contains([]string{"engine.start", "engine.end", "engine.branch", "engine.switch", "engine.join", "engine.parallel"}, n.Type) {
 			c.issue(n.ID, "repeat", "仅操作步骤可重复，次数上限为 100")
 		}
+		if n.RetryExit75 {
+			pinned := slices.ContainsFunc(n.Inputs, func(in api.GraphInput) bool {
+				return in.Name == "profile" && in.Value != nil && reference.MatchString(*in.Value)
+			})
+			secret := slices.ContainsFunc(n.Inputs, func(in api.GraphInput) bool { return in.Name == "credential" })
+			if n.Type != "delivery.shell" || n.Version != 1 || def.Recovery != "query" || !pinned || secret || n.Continue || n.Repeat > 1 {
+				c.issue(n.ID, "retryExit75", "退出码 75 重试仅限固定版本的 Shell 构建。请移除凭据、重复执行和失败后继续。")
+			}
+		}
 	}
 	seen := map[api.GraphEdge]bool{}
 	for i, e := range d.Edges {
@@ -142,6 +151,9 @@ func (c *compiler) topology(d api.GraphDraft) []string {
 	for _, n := range d.Nodes {
 		id := n.ID
 		budget += max(n.Repeat, 1)
+		if n.RetryExit75 {
+			budget += maxRetries
+		}
 		incoming[id] = len(c.parents[id])
 		if incoming[id] == 0 {
 			queue = append(queue, id)

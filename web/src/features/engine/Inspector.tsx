@@ -44,9 +44,14 @@ export default function Inspector({ context, draft, node: n, catalog, edit, choo
         {!start && <Bindings n={n} nodes={draft.nodes} catalog={catalog} ports={end ? n.outputs ?? [] : spec.inputs}
           update={inputs => change({ inputs })} />}
         {canRepeat && <>
-          <label className={s.field}>执行次数<InputNumber aria-label="执行次数" value={n.repeat || 1} precision={0} min={1} max={100}
+          {n.type === 'delivery.shell' && n.version === 1 && <>
+            <Checkbox checked={!!n.retryExit75} disabled={!n.retryExit75 && (!!n.continue || (n.repeat ?? 1) > 1)}
+              onChange={e => change({ retryExit75: e.target.checked })}>退出码 75 时重试</Checkbox>
+            <div className={s.muted}>固定绑定允许安全重试的构建配置，不传凭据。仅执行一次且失败即停止时可选。依次等待 1、2、4 秒，超时或结果未知时停步。</div>
+          </>}
+          <label className={s.field}>执行次数<InputNumber disabled={!!n.retryExit75} aria-label="执行次数" value={n.repeat || 1} precision={0} min={1} max={100}
             onChange={v => change({ repeat: v ?? 1 })} /></label>
-          <Checkbox checked={!!n.continue} onChange={e => change({ continue: e.target.checked })}>失败后继续</Checkbox>
+          <Checkbox disabled={!!n.retryExit75} checked={!!n.continue} onChange={e => change({ continue: e.target.checked })}>失败后继续</Checkbox>
         </>}
         {!!spec.outputs.length && <div className={s.note}>输出　{spec.outputs.map(p => p.name + ' (' + p.kind + ')').join('、')}</div>}
         {!!spec.permissions.length && <div className={s.code}>需要　{spec.permissions.join('、')}</div>}
