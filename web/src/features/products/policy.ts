@@ -24,10 +24,14 @@ export function available(d: ProductDetail, v: Release) {
     (!floor || v.publishedAt > floor.publishedAt || v.publishedAt === floor.publishedAt && v.order >= floor.order)
 }
 
+export const directSave = (action: string) => ['create', 'rename', 'draft'].includes(action)
+
 const key = /^[a-z][a-z0-9_.-]{0,63}$/
-export function problem(c: ProductChange) {
+export function problem(c: ProductChange, data?: ProductDetail) {
   if (['rename', 'create'].includes(c.action) && !c.name?.trim()) return '请填写产品名称'
+  if (c.action === 'rename' && c.name?.trim() === data?.product.name) return '请填写新的产品名称'
   if (c.action === 'draft' && !c.label?.trim()) return '请填写版本名称'
+  if (c.action === 'draft' && data?.releases.some(r => r.label === c.label?.trim())) return '此产品已有同名版本'
   if (c.action === 'install' && !c.deviceId) return '请选择设备'
   if (['install', 'upgrade'].includes(c.action) && !c.releaseId) return '请选择支持的版本'
   if (c.action === 'schedule' && (!c.scheduledAt || c.scheduledAt <= Date.now())) return '发布时间必须晚于当前时间'
