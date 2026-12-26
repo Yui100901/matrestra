@@ -63,7 +63,8 @@
 }
 @media (max-width: 600px) {
   .pages { gap: 2px; margin-bottom: 14px; padding-bottom: 6px; }
-  .pages a { font-size: 13px; padding-inline: 8px; gap: 5px; }
+  .pages a { font-size: 13px; padding-inline: 7px; }
+  .pages a > :global(.anticon) { display: none; }
   .body { padding: 20px 12px 32px; }
   .bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
     padding-block: 6px; padding-right: 10px; min-height: 56px; }

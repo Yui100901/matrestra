@@ -231,7 +231,7 @@ export default function Actions({ client }: Context) {
         <Original operation={operation} batch={params.get('batch')} readValues={readValues} client={client} item={item} rights={rights} />}
   </div>
   return <div className={s.stack}>
-    <PageHeader title="设备动作" description="预检固定版本的单台动作，按操作号跟踪送达、回执与状态确认。"
+    <PageHeader title="设备动作" description={item ? undefined : '预检固定版本的单台动作，按操作号跟踪送达、回执与状态确认。'}
       actions={<Button icon={<ReloadOutlined />} onClick={reload}>刷新连接状态</Button>} />
     {error ? <ErrorLine error={error} retry={reload} /> : !caps.data || !list.data ? <LoadState state="loading" /> :
       !list.data.length && !id ? <LoadState state="empty" /> : <>
