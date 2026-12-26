@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { Alert, Button, Select } from 'antd'
-import { AuditOutlined, HomeOutlined, KeyOutlined, SearchOutlined, SolutionOutlined, ApartmentOutlined, AppstoreOutlined, LogoutOutlined, SafetyOutlined, TeamOutlined } from '@ant-design/icons'
+import { Alert, Button, Dropdown, Select } from 'antd'
+import { AuditOutlined, HomeOutlined, IdcardOutlined, SearchOutlined, SolutionOutlined, BankOutlined, BlockOutlined, LogoutOutlined, SafetyOutlined, TeamOutlined, UserOutlined, DownOutlined, HistoryOutlined } from '@ant-design/icons'
 import type { Account } from '../../api/generated'
 import { Client, reason } from '../../api/client'
 import { features } from '@features'
@@ -10,7 +10,7 @@ import { NavigationContext, nodeHref, type WorkspaceSelection } from '../../patt
 import { useVisits } from '../../patterns/visits'
 import { LoadState } from '../../ui'
 import Security from './Security'
-import Home, { section } from './Home'
+import Home, { section, sections } from './Home'
 import s from './account.module.css'
 
 const Members = lazy(() => import('./Members'))
@@ -26,12 +26,12 @@ const pages: (Entry & { href: string })[] = [
   { id: 'security', label: '个人安全', icon: <SafetyOutlined />, permission: '', Page: Security },
   { id: 'members', label: '成员管理', icon: <TeamOutlined />, permission: 'iam.members', Page: Members },
   { id: 'capabilities', label: '我的权限', icon: <SolutionOutlined />, permission: '', Page: Capabilities },
-  { id: 'roles', label: '角色管理', icon: <KeyOutlined />, permission: 'iam.roles', Page: Roles },
+  { id: 'roles', label: '角色管理', icon: <IdcardOutlined />, permission: 'iam.roles', Page: Roles },
   { id: 'grants', label: '授权记录', icon: <AuditOutlined />, permission: 'iam.bindings', Page: Grants },
   { id: 'effective', label: '权限试算', icon: <SearchOutlined />, permission: 'iam.bindings', Page: Effective },
-  { id: 'audit', label: '空间审计', icon: <AuditOutlined />, permission: 'platform.audit', Page: Audit },
-  { id: 'spaces', label: '空间管理', icon: <ApartmentOutlined />, permission: 'platform.spaces', Page: Spaces },
-  { id: 'modules', label: '模块管理', icon: <AppstoreOutlined />, permission: 'platform.modules', Page: Modules },
+  { id: 'audit', label: '空间审计', icon: <HistoryOutlined />, permission: 'platform.audit', Page: Audit },
+  { id: 'spaces', label: '空间管理', icon: <BankOutlined />, permission: 'platform.spaces', Page: Spaces },
+  { id: 'modules', label: '模块管理', icon: <BlockOutlined />, permission: 'platform.modules', Page: Modules },
   ...features.filter(entry => !entry.standalone),
 ].map(item => ({ ...item, href: '/console/' + item.id }))
 
@@ -67,7 +67,9 @@ export default function Workspace(props: Context) {
   const params = new URLSearchParams(query)
   const node = page?.nodeTarget ? params.get('node') ?? '' : ''
   const pageKey = page && (['roles', 'grants'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation)
-  const destinations = links.map(p => p.nodeTarget ? { ...p, href: nodeHref(p.href, node) } : p)
+  const destinations = links.map(p => ({ ...p, searchOnly: p.section === '个人' && !passwordPrompt,
+    href: p.nodeTarget ? nodeHref(p.href, node) : p.href }))
+  const personal = links.filter(p => p.section === '个人')
 
   function selectNode(id: string) {
     if (page?.nodeTarget && node !== id) navigate(nodeHref(page.href, id), true)
@@ -104,15 +106,27 @@ export default function Workspace(props: Context) {
     <direct.Page key={direct.id + '-' + account.revision + '-' + props.generation} {...props} />
   </Suspense>
 
-  return <Shell links={destinations} active={page?.id ?? ''} navigate={navigate} context={account.spaces.length > 1
+  return <Shell links={destinations} order={sections.map(([name]) => name)} active={page?.id ?? ''} navigate={navigate} context={account.spaces.length > 1
     ? <Select aria-label="切换空间" value={account.space.id} className={s.spaceSelect}
       options={account.spaces.map(space => ({ value: space.id, label: space.name + ' · ' + space.slug }))}
       onChange={value => void leave(value)} />
-    : <span>{account.space.name}</span>}
+    : <div className={s.space}>
+      <span>{account.space.name} · {account.space.slug}</span>
+      {!passwordPrompt && (links.some(v => v.id === 'spaces')
+        ? <Button type="link" size="small" onClick={() => navigate('/console/spaces')}>管理空间</Button>
+        : <small>唯一可用空间</small>)}
+    </div>}
     actions={<>
-      <span className={s.username}>{account.member.displayName}</span>
+      {!passwordPrompt && <Dropdown trigger={['click']} menu={{
+        items: personal.map(p => ({ key: p.href, icon: <span aria-hidden="true">{p.icon}</span>, label: p.label })),
+        onClick: ({ key }) => navigate(key),
+      }}>
+        <Button aria-label="账号菜单" type="text" icon={<UserOutlined aria-hidden="true" />}>
+          <span className={s.username}>{account.member.displayName}</span><DownOutlined aria-hidden="true" />
+        </Button>
+      </Dropdown>}
       <Button icon={<LogoutOutlined aria-hidden="true" />} onClick={() => void leave()}>退出</Button>
-    </>} footer={account.space.slug}>
+    </>}>
     <NavigationContext.Provider value={{ workspace, links, recent, navigate, params, node, selectNode, memory: entry.memory }}>
       {previous && page && !passwordPrompt && <div className={s.back}>
         <Button type="link" onClick={() => history.back()}>返回{previous.label}</Button>
