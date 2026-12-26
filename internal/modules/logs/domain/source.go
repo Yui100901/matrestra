@@ -15,6 +15,9 @@ var target = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 var journal = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.@-]{0,100}\.service$`)
 
 func Valid(s api.LogSource) bool {
+	if s.NotifyCollector && s.Kind != "device" {
+		return false
+	}
 	if strings.TrimSpace(s.Name) != s.Name || len(s.Name) == 0 || utf8.RuneCountInString(s.Name) > 80 || strings.IndexFunc(s.Name, unicode.IsControl) >= 0 || !target.MatchString(s.Target) {
 		return false
 	}

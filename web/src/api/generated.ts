@@ -372,6 +372,7 @@ export interface GraphNode {
   outputs?: Array<GraphPort>;
   repeat?: number;
   continue?: boolean;
+  retryExit75?: boolean;
 }
 export interface GraphEdge {
   from: string;
@@ -989,6 +990,7 @@ export interface ArtifactApply {
   token: string;
 }
 export interface BuildProfile {
+  retrySafe?: boolean;
   products?: Array<BuildProduct>;
   id: string;
   revision: number;
@@ -1356,6 +1358,7 @@ export interface LogSummary {
   target: string;
   selector: string;
   enabled: boolean;
+  notifyCollector?: boolean;
   canFilter: boolean;
   canExport: boolean;
   canManage: boolean;
@@ -1373,6 +1376,7 @@ export interface LogSource {
   target: string;
   selector: string;
   enabled: boolean;
+  notifyCollector?: boolean;
 }
 export interface LogReview {
   source: LogSource;
@@ -1942,6 +1946,16 @@ export interface LicenseQuery {
   offset: number;
   limit: number;
 }
+export interface LicenseCutover {
+  reference: string;
+  previousState: string;
+  expiresAt: number;
+  stoppedAt: number;
+  offlineUntil: number;
+  registrationDenied: boolean;
+  heartbeatDenied: boolean;
+  renewalDenied: boolean;
+}
 export interface LicenseBinding {
   id: string;
   installationId: string;
@@ -1962,6 +1976,7 @@ export interface LicenseEvent {
   durationSeconds: number;
 }
 export interface LicenseDetail {
+  cutover?: LicenseCutover | null;
   asOf: number;
   occupied: number;
   graceEnabled: boolean;
@@ -1974,6 +1989,7 @@ export interface LicenseRef {
   productId: string;
 }
 export interface LicenseImpact {
+  cutoverSeconds?: number;
   affected: Array<string>;
   overLimit: Array<string>;
   displaced: Array<string>;
@@ -1988,6 +2004,7 @@ export interface LicenseLimits {
   seatLimit: number;
 }
 export interface LicenseChange {
+  cutover?: LicenseCutover | null;
   limits?: LicenseLimits | null;
   bindingId?: string;
   destination?: string;

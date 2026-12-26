@@ -36,6 +36,9 @@ func valid(c api.LicenseChange) bool {
 	if permission(c.Action) == "" || !requestID.MatchString(c.RequestID) || c.ProductID == "" {
 		return false
 	}
+	if c.Cutover != nil && (c.Action != "issue" || c.Count != 1 || c.Terms == nil || c.Terms.DurationSeconds != 0) {
+		return false
+	}
 	if (c.Action == "limits") != (c.Limits != nil) || (c.Action == "transfer" || c.Action == "unbind") != (c.BindingID != "") || (c.Action == "transfer") != (c.Destination != "") {
 		return false
 	}
@@ -66,6 +69,7 @@ type decision struct {
 }
 type operation struct {
 	decision
+	terms            api.LicenseTerms
 	next             *api.License
 	now              int64
 	request, command [32]byte
@@ -111,7 +115,23 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 		if err != nil {
 			return o, err
 		}
-		if !domain.Valid(p, *c.Terms, o.now) {
+		// Leave the reviewed request intact. The server recomputes remaining
+		// time at each stage, after checking for an idempotent receipt.
+		o.terms = *c.Terms
+		if old := c.Cutover; old != nil {
+			o.terms.DurationSeconds = domain.Remaining(*old, o.now)
+			if o.terms.DurationSeconds == 0 {
+				return o, access.ErrInvalid
+			}
+			var exists bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM license_cutovers WHERE space_id=? AND reference=?)`, a.Space, old.Reference).Scan(&exists); err != nil {
+				return o, err
+			}
+			if exists {
+				return o, access.ErrConflict
+			}
+		}
+		if !domain.Valid(p, o.terms, o.now) {
 			return o, access.ErrInvalid
 		}
 		o.ProductRevision = p.Revision
@@ -147,6 +167,9 @@ func (s *Service) Preview(ctx context.Context, c api.LicenseChange) (api.License
 			return err
 		}
 		out = api.LicenseImpact{Affected: o.Affected, OverLimit: o.OverLimit, Displaced: o.Displaced, Current: o.Current, Next: o.next, ProductRevision: o.ProductRevision, AsOf: o.now, Repeated: o.receipt != nil}
+		if c.Cutover != nil {
+			out.CutoverSeconds = o.terms.DurationSeconds
+		}
 		return nil
 	})
 	return out, err

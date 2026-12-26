@@ -167,27 +167,34 @@ func (s *Service) advance(ctx context.Context, tx *sql.Tx, x *execution, plan ap
 	dispatches, status := x.State.Advance(plan, now)
 	x.Status = status
 	for _, d := range dispatches {
-		due := now
-		if d.DueAt != 0 {
-			due = time.UnixMilli(d.DueAt)
-		}
-		// The job retries the coordinator. The durable marker in prepare
-		// decides whether the provider may be called, queried, or only reviewed.
-		job, err := s.Bus.Enqueue(ctx, tx, x.trace(), work.Spec{Module: stepRoute.Module, Kind: stepRoute.Name, Recovery: work.Retry}, due)
-		if err != nil {
-			return err
-		}
-		if d.Node.Type == "engine.call" {
-			if err := s.bindCall(ctx, tx, *x, d, job); err != nil {
-				return err
-			}
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO engine_attempts(space_id,run_id,node,iteration,job,recovery,status,input_digest)
-   VALUES(?,?,?,?,?,?,'queued',?)`, x.ActorRecord.Space, x.ID, d.Node.ID, d.Iteration, job, d.Step.Recovery, domain.ValueDigest(d.Inputs)); err != nil {
+		if err := s.enqueueStep(ctx, tx, x, d, now); err != nil {
 			return err
 		}
 	}
 	return s.persist(ctx, tx, x)
+}
+
+func (s *Service) enqueueStep(ctx context.Context, tx *sql.Tx, x *execution, d domain.Dispatch, now time.Time) error {
+	due := now
+	if d.DueAt != 0 {
+		due = time.UnixMilli(d.DueAt)
+	}
+	// The job retries the coordinator. The durable marker in prepare
+	// decides whether the provider may be called, queried, or only reviewed.
+	job, err := s.Bus.Enqueue(ctx, tx, x.trace(), work.Spec{Module: stepRoute.Module, Kind: stepRoute.Name, Recovery: work.Retry}, due)
+	if err != nil {
+		return err
+	}
+	if d.Node.Type == "engine.call" {
+		if err := s.bindCall(ctx, tx, *x, d, job); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO engine_attempts(space_id,run_id,node,iteration,job,recovery,status,input_digest)
+   VALUES(?,?,?,?,?,?,'queued',?)`, x.ActorRecord.Space, x.ID, d.Node.ID, d.Iteration, job, d.Step.Recovery, domain.ValueDigest(d.Inputs)); err != nil {
+		return err
+	}
+	return nil
 }
 
 func (s *Service) persist(ctx context.Context, tx *sql.Tx, x *execution) error {

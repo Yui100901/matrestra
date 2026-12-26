@@ -43,10 +43,15 @@ func sensorDefinition() api.NodeType {
 
 func transportFixture(t *testing.T, adapter module.Bundle, start func(*testing.T, *roleLab, api.DeviceResult) (terminal.Transport, func()), extra ...module.Bundle) *sensorLab {
 	t.Helper()
+	return sensorWithType(t, sensorDefinition(), adapter, start, extra...)
+}
+
+func sensorWithType(t *testing.T, definition api.NodeType, adapter module.Bundle, start func(*testing.T, *roleLab, api.DeviceResult) (terminal.Transport, func()), extra ...module.Bundle) *sensorLab {
+	t.Helper()
 	h := featureFixture(t, append([]module.Bundle{catalog.Bundle, nodes.Bundle, identity.Bundle, adapter, telemetry.Bundle}, extra...)...)
 	_, manager, _ := h.operator(t, "registrar", "nodes.types", "nodes.define", "nodes.create", "nodes.read", "nodes.manage", "identity.read", "identity.enroll", "identity.revoke")
 	inv := nodeService(h)
-	ty, err := inv.Publish(manager, api.PublishNodeType{Definition: sensorDefinition()})
+	ty, err := inv.Publish(manager, api.PublishNodeType{Definition: definition})
 	if err != nil {
 		t.Fatal(err)
 	}

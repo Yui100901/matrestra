@@ -19,7 +19,8 @@ func snapshot(j work.Job, x *execution, plan api.GraphPlan, d domain.Dispatch) (
 	}
 	for _, n := range plan.Draft.Nodes {
 		if n.ID == x.Entry && n.Type == "engine.start" {
-			return contract.Task{Job: j, Actor: x.ActorRecord, Run: x.GraphRun, Step: d.Node.ID, Iteration: d.Iteration, Ports: n.Parameters, Parameters: slices.Clone(entry.Outputs), Inputs: slices.Clone(d.Inputs)}, nil
+			return contract.Task{Job: j, Actor: x.ActorRecord, Run: x.GraphRun, Step: d.Node.ID, Iteration: d.Iteration,
+				RetryExit75: d.Node.RetryExit75, Ports: n.Parameters, Parameters: slices.Clone(entry.Outputs), Inputs: slices.Clone(d.Inputs)}, nil
 		}
 	}
 	return contract.Task{}, work.ErrLease
@@ -67,7 +68,9 @@ func (s *Service) Install(providers ...Provider) error {
 		}
 	}
 	for _, p := range providers {
-		if p.Handler == nil {
+		_, local := p.Handler.(localAdapter)
+		_, external := p.Handler.(externalAdapter)
+		if local == external || local && p.Spec.Recovery != "recompute" {
 			return access.ErrInvalid
 		}
 		specs = append(specs, p.Spec)
@@ -84,4 +87,21 @@ func (s *Service) Install(providers ...Provider) error {
 	}
 	s.registry = r
 	return nil
+}
+
+// Validate provider-specific limits before preview or publication. Enabling
+// a module later must never turn a dynamic binding into a fixed authority.
+func (s *Service) compile(r *domain.Registry, d api.GraphDraft) (api.GraphPlan, []api.GraphIssue) {
+	plan, issues := r.Compile(d)
+	for _, n := range plan.Draft.Nodes {
+		if local, ok := s.handlers[versionKey{n.Type, n.Version}].(localAdapter); ok {
+			if reason := local.Validate(n); reason != "" {
+				issues = append(issues, api.GraphIssue{Node: n.ID, Field: "inputs", Reason: reason})
+			}
+		}
+	}
+	if len(issues) > 0 {
+		return api.GraphPlan{}, issues
+	}
+	return plan, issues
 }

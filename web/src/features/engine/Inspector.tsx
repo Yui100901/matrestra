@@ -17,7 +17,8 @@ export default function Inspector({ context, draft, node: n, catalog, edit, choo
   const spec = specFor(n, catalog)
   const start = n.type === 'engine.start', end = n.type === 'engine.end'
   const branch = n.type === 'engine.branch', multi = n.type === 'engine.switch'
-  const canRepeat = !start && !end && !branch && !multi && !['engine.join', 'engine.parallel'].includes(n.type)
+  const signal = n.type === 'logs.window' || n.type === 'telemetry.quality'
+  const canRepeat = !signal && !start && !end && !branch && !multi && !['engine.join', 'engine.parallel'].includes(n.type)
   const change = (fields: Partial<GraphNode>) => edit(replace(draft, n.id, { ...n, ...fields }))
   const options = draft.nodes.filter(v => v.id !== n.id && v.type !== 'engine.start').map(v => ({ value: v.id, label: title(v, catalog) + ' · ' + v.id }))
   const validId = identifier.test(name) && !draft.nodes.some(v => v.id === name)
@@ -41,12 +42,20 @@ export default function Inspector({ context, draft, node: n, catalog, edit, choo
           <Ports label="入口参数" ports={n.parameters ?? []} set={parameters => change({ parameters })} entry={context} />
         </>}
         {end && <Ports label="命名输出" ports={n.outputs ?? []} set={outputs => change({ outputs })} />}
-        {!start && <Bindings n={n} nodes={draft.nodes} catalog={catalog} ports={end ? n.outputs ?? [] : spec.inputs}
+        {signal && <div className={s.note}>{n.type === 'logs.window'
+          ? '从统一日志复制设备日志源及修订。仅匹配脱敏文本和公开事件码。none 只统计，self 发给运行人，collector 仅发给已同意接收通知的采集人。'
+          : '固定设备节点和修订。使用 quality 接入多路选择，区分缺失、异常、过期和正常。不会返回原始属性值。'}</div>}
+        {!start && <Bindings n={n} nodes={signal ? [] : draft.nodes} catalog={catalog} ports={end ? n.outputs ?? [] : spec.inputs}
           update={inputs => change({ inputs })} />}
         {canRepeat && <>
-          <label className={s.field}>执行次数<InputNumber aria-label="执行次数" value={n.repeat || 1} precision={0} min={1} max={100}
+          {n.type === 'delivery.shell' && n.version === 1 && <>
+            <Checkbox checked={!!n.retryExit75} disabled={!n.retryExit75 && (!!n.continue || (n.repeat ?? 1) > 1)}
+              onChange={e => change({ retryExit75: e.target.checked })}>退出码 75 时重试</Checkbox>
+            <div className={s.muted}>固定绑定允许安全重试的构建配置，不传凭据。仅执行一次且失败即停止时可选。依次等待 1、2、4 秒，超时或结果未知时停步。</div>
+          </>}
+          <label className={s.field}>执行次数<InputNumber disabled={!!n.retryExit75} aria-label="执行次数" value={n.repeat || 1} precision={0} min={1} max={100}
             onChange={v => change({ repeat: v ?? 1 })} /></label>
-          <Checkbox checked={!!n.continue} onChange={e => change({ continue: e.target.checked })}>失败后继续</Checkbox>
+          <Checkbox disabled={!!n.retryExit75} checked={!!n.continue} onChange={e => change({ continue: e.target.checked })}>失败后继续</Checkbox>
         </>}
         {!!spec.outputs.length && <div className={s.note}>输出　{spec.outputs.map(p => p.name + ' (' + p.kind + ')').join('、')}</div>}
         {!!spec.permissions.length && <div className={s.code}>需要　{spec.permissions.join('、')}</div>}

@@ -14,7 +14,8 @@
     "license_events",
     "license_bindings",
     "license_activations",
-    "license_leases"
+    "license_leases",
+    "license_cutovers"
   ],
   "permissions": [
     {"id":"licenses.read","label":"查看许可与绑定","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":["license_operator"],"requires":[]},
