@@ -83,9 +83,10 @@ export async function assign(admin, url, memberId, name, permissions, scope = wh
 // Ant can prepare a zoom before the animation exists, or replace it after a
 // frame. A one-time getAnimations() snapshot can therefore resolve too early.
 // Wait for the open panel itself, including keyboard focus, before resizing.
-export async function settledDialog(page) {
-  const dialog = page.getByRole('dialog')
+export async function settledDialog(page, options) {
+  const dialog = page.getByRole('dialog', options)
   await dialog.waitFor()
+  if (options) await dialog.and(page.locator(':focus-within')).waitFor()
   await page.waitForFunction(() => {
     const el = document.querySelector('[role=dialog]:focus-within')
     if (!el || el.matches('.ant-zoom-appear, .ant-zoom-enter')) return false

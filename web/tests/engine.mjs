@@ -38,8 +38,32 @@ async function chooseOption(page, label, option, close = true) {
   const control = box(page, label)
   await control.scrollIntoViewIfNeeded()
   if (await control.getAttribute('aria-expanded') !== 'true') await control.press('Enter')
-  await page.locator('.ant-select-dropdown:visible').getByText(option, { exact: true }).last().click()
-  if (close) await control.press('Escape')
+  const list = await control.getAttribute('aria-controls')
+  assert.ok(list)
+  const menu = page.locator('.ant-select-dropdown:visible').filter({ has: page.locator('[id=' + JSON.stringify(list) + ']') })
+  const item = menu.locator('.ant-select-item-option').getByText(option, { exact: true })
+  if (label === '入口与来源') {
+    // These two graphs each expose a single automatic source. Verify the
+    // highlighted option before selecting it with the keyboard.
+    await menu.locator('.ant-select-item-option-active').getByText(option, { exact: true }).waitFor()
+    await control.press('Enter')
+    await page.getByRole('spinbutton', { name: '冷却时间（秒）' }).waitFor()
+    return
+  }
+  await item.click()
+  if (close && await control.getAttribute('aria-expanded') === 'true') await control.press('Escape')
+}
+async function invokeRule(page, reason, result) {
+  await click(page, '核对调用')
+  const review = await settledDialog(page, { name: '确认调用 API 规则' })
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.url().endsWith('/api/v1/engine/invoke')),
+    click(review, '确认调用'),
+  ])
+  assert.equal(response.status(), 200)
+  assert.equal((await response.json()).reason, reason)
+  await review.waitFor({ state: 'hidden' })
+  await text(page, result).waitFor()
 }
 async function proof(page, password) {
   const active = page.getByRole('dialog', { name: /^(发布规则|启用规则|停用规则)$/ })
@@ -284,6 +308,7 @@ try {
       await page.goto(url + '/console/engine?graph=' + endpoint.id)
       await publish(page)
       await click(page, '运行与规则')
+      await settledDialog(page)
       await page.getByRole('tab', { name: '触发规则' }).click()
       await click(page, '新建规则')
       await chooseOption(page, '入口与来源', 'start · 接口')
@@ -296,21 +321,16 @@ try {
       await field(page, '幂等键').fill('manual-check')
       await check(page, '填写 n').check()
       await field(page, '参数 n').fill('7')
-      const invoke = async result => {
-        await click(page, '核对调用')
-        await click(page, '确认调用')
-        await text(page, result).waitFor()
-      }
-      await invoke('已启动')
+      await invokeRule(page, 'started', '已启动')
       const runLink = page.getByRole('link', { name: '查看本次运行' })
       const href = await runLink.getAttribute('href')
-      await invoke('重复请求，已返回原运行')
+      await invokeRule(page, 'duplicate', '重复请求，已返回原运行')
       assert.equal(await runLink.getAttribute('href'), href)
       await field(page, '参数 n').fill('8')
-      await invoke('幂等键对应的输入或版本不同，未启动')
+      await invokeRule(page, 'key_conflict', '幂等键对应的输入或版本不同，未启动')
       assert.equal((await api(page, url, 'engine/history', { id: endpoint.id })).length, 1)
       await field(page, '参数 n').fill('7')
-      await invoke('重复请求，已返回原运行')
+      await invokeRule(page, 'duplicate', '重复请求，已返回原运行')
       await runLink.click()
       await text(page, 'total = "8"').waitFor()
       await click(page, '关闭面板')
@@ -497,6 +517,35 @@ try {
         assert.equal(await button(viewer, label).count(), 0)
       }
       await noOverflow(viewer)
+      const [apiRule] = (await api(viewer, url, 'engine/rules', { id: endpoint.id })).rules
+      const openAPI = async () => {
+        await viewer.goto(url + '/console/engine?graph=' + endpoint.id)
+        await click(viewer, '运行与规则')
+        await settledDialog(viewer)
+        await viewer.getByRole('tab', { name: '触发规则' }).click()
+        await text(viewer, '启用中').waitFor()
+        assert.equal(await button(viewer, '编辑规则').count(), 0)
+      }
+      await openAPI()
+      assert.equal(await button(viewer, '发起调用').count(), 0)
+      await api(viewer, url, 'engine/invoke', { id: apiRule.id, revision: apiRule.revision, key: 'no-right', inputs: [] }, 403)
+      await assign(admin, url, reader.id, '仅限接口入口调用', ['engine.read', 'engine.run', 'engine.invoke'],
+        { project: 'engine', environment: 'graph', node: endpoint.id, object: endpoint.id })
+      await openAPI()
+      await click(viewer, '发起调用')
+      const key = field(viewer, '幂等键')
+      const generated = await key.inputValue()
+      assert.match(generated, /^[A-Za-z0-9_.:-]{1,128}$/)
+      await click(viewer, '生成新键')
+      assert.notEqual(await key.inputValue(), generated)
+      await check(viewer, '填写 n').check()
+      await field(viewer, '参数 n').fill('9')
+      await noOverflow(viewer)
+      await invokeRule(viewer, 'started', '已启动')
+      await viewer.getByRole('link', { name: '查看本次运行' }).waitFor()
+      assert.equal((await api(page, url, 'engine/history', { id: endpoint.id })).length, 2)
+      const otherGraph = await api(viewer, url, 'engine/detail', { id })
+      assert.ok(!otherGraph.actions.includes('engine.invoke'))
       await viewer.close()
       assert.deepEqual(errors, [])
       console.log(tag, 'canvas, templates, publication, real run, rules and editor checks passed')
