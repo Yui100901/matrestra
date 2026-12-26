@@ -1,10 +1,32 @@
 import assert from 'node:assert/strict'
 import { readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
-import { acknowledge, api, button, check, enable, field, settledDialog, text, verify } from './live.mjs'
+import { acknowledge, api, button, check, enable, field, noOverflow, settledDialog, text, verify } from './live.mjs'
 import { commands, product } from './commerce.mjs'
 import { withHost } from './runtime.mjs'
 import { authenticatorCode } from './totp.mjs'
+
+export async function parkTerms(page, values = { '时长': '16' }) {
+  const requests = []
+  function watch(request) {
+    const path = new URL(request.url()).pathname
+    if (/\/(authenticator|login|preview|review|apply)(\/|$)/.test(path)) requests.push(path)
+  }
+  page.on('request', watch)
+  await button(page, '签发许可').click()
+  for (const [name, value] of Object.entries(values)) await field(page, name).fill(value)
+  await check(page, 'pro').check()
+  await noOverflow(page)
+  await button(page, '暂存条款').click()
+  await text(page, '条款已暂存，尚未签发').waitFor()
+  assert.equal(await page.getByRole('dialog').count(), 0)
+  await noOverflow(page)
+  await button(page, '继续编辑条款').click()
+  for (const [name, value] of Object.entries(values)) assert.equal(await field(page, name).inputValue(), value)
+  assert.ok(await check(page, 'pro').isChecked())
+  page.off('request', watch)
+  assert.deepEqual(requests, [])
+}
 
 export async function licenseApprovals(browser) {
   await withHost('dist-license', async (url, _, runtime) => {
@@ -34,8 +56,7 @@ export async function licenseApprovals(browser) {
       }
     })
     await page.goto(list)
-    await button(page, '签发许可').click()
-    await check(page, 'pro').check()
+    await parkTerms(page)
     const [proposed] = await Promise.all([page.waitForRequest('**/api/v1/licenses/preview'), button(page, '预览变更').click()])
     const issue = proposed.postDataJSON()
     const dialog = await settledDialog(page)
@@ -95,10 +116,7 @@ export async function licenseApprovals(browser) {
     await api(page, url, 'me/authenticator/enable', { code: authenticatorCode(secret) })
     assert.ok((await api(page, url, 'me/authenticator')).enabled)
     await page.goto(list)
-    await button(page, '签发许可').click()
-    await check(page, 'pro').check()
-    await button(page, '暂存条款').click()
-    await button(page, '继续编辑条款').click()
+    await parkTerms(page)
     await button(page, '预览变更').click()
     await field(dialog, '当前登录密码').waitFor()
     await field(dialog, '动态码').waitFor()
