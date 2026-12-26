@@ -3,6 +3,7 @@ import { Alert, Button, Input, Select } from 'antd'
 import type { FrozenGroup, NodeGroup } from '../../api/generated'
 import { useAction } from '../../patterns/useAction'
 import CopyableID from '../../patterns/CopyableID'
+import NameEditor from '../../patterns/NameEditor'
 import { useDraft } from '../../patterns/useDraft'
 import { useNavigation } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
@@ -32,14 +33,17 @@ export default function Groups({ client, account }: Context) {
   const nodes = useRead(client, 'nodeList', canRead)
   const rights = useRead(client, 'capabilities', canManage)
   const [chosen, view] = useState<Selection>()
+  const [name, quick] = useState<string>()
+  const [savedId, locate] = useState('')
   const [draft, edit] = useState<NodeGroup | undefined>(() => canManage &&
-    params.get('create') === '1' ? blank : undefined)
+    params.getAll('create').length === 1 && params.get('create') === '1' ? blank : undefined)
   const [plan, preview] = useState<GroupPlan>()
   const [approval, approve] = useState<FrozenGroup>()
   const [freeze, confirm] = useState<NodeGroup>()
   const [notice, announce] = useState('')
   const { run, error, busy, clear } = useAction()
-  useDraft(!!draft)
+  const original = draft?.id ? chosen?.group : blank
+  useDraft(!!draft && (draft.name !== original?.name || JSON.stringify(draft.members) !== JSON.stringify(original.members)))
   const available = new Set(rights.data?.objects.filter(o => o.module === 'nodes' && o.actions.includes('nodes.manage')).map(o => o.id))
   const byId = new Map(nodes.data?.map(n => [n.id, n]))
   const label = (id: string) => byId.get(id)?.name ?? id
@@ -70,9 +74,22 @@ export default function Groups({ client, account }: Context) {
   </div>
   return <div className={s.stack}>
     <PageHeader title="节点分组" description="场景角色仅描述节点用途。冻结后的高风险目标需要另一人审批。"
-      actions={canManage && !draft && <Button type="primary" disabled={busy} onClick={() => { clear(); edit(blank); announce('') }}>新建分组</Button>} />
-    {(error && !freeze || readError) && <Alert type="error" title={error || readError} showIcon />}
+      actions={canManage && !draft && <Button type="primary" disabled={busy} onClick={() => {
+        clear(); announce(''); locate('')
+        if (fromBatches) edit(blank)
+        else quick('')
+      }}>新建分组</Button>} />
+    {(error && !freeze && name === undefined || readError) && <Alert type="error" title={error || readError} showIcon />}
     {notice && <Alert type="success" title={notice} showIcon />}
+    {canManage && name !== undefined && !plan && <NameEditor title="新建分组" label="组名" limit={80}
+      value={name} change={value => { clear(); quick(value) }} busy={busy} error={error}
+      action="预览分组变更" submit={() => check({ ...blank, name: name.trim() })} close={() => { clear(); quick(undefined) }}>
+      <span className={s.muted}>可先创建空组，稍后再添加成员。</span>
+      <Button disabled={busy} onClick={() => {
+        clear(); quick(undefined); edit({ ...blank, name })
+        replaceQuery(q => q.set('create', '1'))
+      }}>配置成员与角色</Button>
+    </NameEditor>}
     {draft ? <Panel title={draft.id ? '编辑分组' : '新分组'}>
       <div className={s.stack}>
         <label className={s.field}>组名<Input aria-label="组名" disabled={busy} value={draft.name} maxLength={80}
@@ -101,7 +118,8 @@ export default function Groups({ client, account }: Context) {
         {!list.data ? !list.error && <LoadState state="loading" /> : !list.data.length ? <LoadState state="empty" /> :
           list.data.map(g => <div className={s.row} key={g.id}>
             <div className={s.grow}><strong>{g.name}</strong> · {g.members.length} 个节点 · 修订 {g.revision}</div>
-            <Button disabled={busy} onClick={() => { announce(''); void run(() => select(g)) }}>成员与快照</Button>
+            <Button disabled={busy} autoFocus={savedId === g.id}
+              onClick={() => { announce(''); void run(() => select(g)) }}>成员与快照</Button>
           </div>)}
       </Panel>}
       {selected && <Panel title={selected.group.name}>
@@ -132,6 +150,8 @@ export default function Groups({ client, account }: Context) {
       </Panel>}
     </>}
     {plan && <GroupChange client={client} nodes={byId} plan={plan} close={() => preview(undefined)} saved={saved => {
+      quick(undefined)
+      locate(saved.retired ? '' : saved.id)
       edit(undefined)
       view(undefined)
       if (params.get('create') === '1') replaceQuery(q => { q.delete('create'); q.delete('from') })
