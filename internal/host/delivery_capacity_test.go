@@ -45,6 +45,11 @@ func TestDeliveryCapacityIsolationAndInventory(t *testing.T) {
 	if err != nil || len(page.Locks) != 0 {
 		t.Fatal("estimate must not lock", err)
 	}
+	unknown := q
+	unknown.ProjectID = "missing-project"
+	if result, err := h.svc.Capacity(h.actor, unknown); err == nil || len(result.Checks) != 0 {
+		t.Fatal("must not return results for a missing project", err)
+	}
 	_, denied, _ := h.operator(t, "limited", "projects.read")
 	if _, err := h.svc.Capacity(denied, q); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("delivery.read required", err)
