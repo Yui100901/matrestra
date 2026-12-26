@@ -38,8 +38,9 @@ func automationLab(t *testing.T) *ruleLab {
 func (h *ruleLab) change(t *testing.T, c api.RuleChange) api.GraphRule {
 	t.Helper()
 	impact, err := h.svc.RulePreview(h.operatorCtx, c)
-	if err != nil || impact.Member != h.binding.MemberID {
-		t.Fatal("rule impact", impact, err)
+	account, meErr := h.s.Me(h.operatorCtx)
+	if err != nil || meErr != nil || impact.Member != account.Member.ID {
+		t.Fatal("rule impact", impact, err, meErr)
 	}
 	var proof api.Proof
 	if impact.Verification {
