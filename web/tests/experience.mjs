@@ -152,7 +152,7 @@ try {
     await noOverflow(page)
 
     await page.setViewportSize(desktop)
-    await link(nav(page), '角色管理').click()
+    await link(nav(page), '角色与权限').click()
     const directory = page.getByRole('complementary', { name: '角色列表' })
     await button(directory, '安装超级管理员').click()
     await page.getByText(/安装超级管理员为只读角色/).waitFor()

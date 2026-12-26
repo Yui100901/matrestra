@@ -29,9 +29,12 @@ type Plan = { change: NodeChange; impact: NodeImpact }
 function Impact({ change: c, impact: v }: Plan) {
   return <>
     {v.current && <>
-      <strong>当前 · {v.current.name} · 版本 {v.current.version}</strong>
+      <strong>当前 · {v.current.name} · 版本 {v.current.version} · 修订 {v.current.revision}</strong>
+      <CopyableID value={v.current.id} label="复制节点标识" />
       <Addresses endpoints={v.current.endpoints} />
-      {v.referenced && <Alert type="warning" title="有分组或其他模块正在引用此节点" showIcon />}
+      {v.referenced && <Alert type="warning" title={c.action === 'retire' ? '请先移出分组并解除其他模块对节点的引用。' :
+        '有分组或其他模块正在引用此节点，请重新核对使用旧修订的任务。'} showIcon />}
+      {v.frozen && <Alert type="warning" title="此修订已被快照固定，保存后需重新冻结目标。" showIcon />}
     </>}
     {c.action !== 'retire' && <>
       <strong>提交后 · {c.name} · 版本 {c.version}</strong>
@@ -48,8 +51,10 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
   const list = useRead(client, 'nodeList', canRead)
   const { node, navigate, memory, params, hasReturn, replaceQuery } = useNavigation()
   const [intake, register] = useState<(Intake & { origin?: ListMemory }) | undefined>(() => {
+    if (node || !canCreate || params.getAll('register').length !== 1 || params.has('import')) return
     const kind = params.get('register')
-    return !node && canCreate && (kind === 'server' || kind === 'device') ? { kind } : undefined
+    if (kind === '1') return {}
+    return kind === 'server' || kind === 'device' ? { kind } : undefined
   })
   // Restore on direct cancellation and on leaving the workspace page.
   // Browser Back then has the original list position, never the form's.
@@ -84,7 +89,8 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
   const granted = (module: string, point: string) => access.data?.objects.some(o =>
     o.id === node && o.module === module && o.actions.includes(point))
   const [draft, edit] = useState<NodeChange>()
-  const [importing, setImporting] = useState(!node && !intake && params.get('import') === '1' && has(account, 'nodes.import'))
+  const importing = !node && !params.has('register') && params.getAll('import').length === 1 &&
+    params.get('import') === '1' && has(account, 'nodes.import')
   const [plan, preview] = useState<Plan>()
   const [notice, announce] = useState<{ text: string; created?: string }>()
   const { run, error, busy, clear } = useAction()
@@ -95,12 +101,15 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
   const schema = latest && draft?.version === latest.version ? latest.schema : detail?.schema
   const manage = detail && manageable.has(detail.id)
   const close = () => { clear(); preview(undefined) }
-  const review = (change: NodeChange) => void run(async () => preview({ change, impact: await client.call('nodePreview', change) }))
-  async function submit(token: string) {
-    if (!plan) return
-    const saved = await client.call('nodeSave', { change: plan.change, token })
+  const review = (change: NodeChange) => void run(async () => {
+    const impact = await client.call('nodePreview', change)
+    if (change.action === 'update' && !impact.requiresConfirmation) await submit(change, '')
+    else preview({ change, impact })
+  })
+  async function submit(change: NodeChange, token: string) {
+    const saved = await client.call('nodeSave', { change, token })
     edit(undefined)
-    profile.reload()
+    if (!saved.retired) profile.reload()
     search('')
     announce({ text: (saved.retired ? '已删除 ' : '已保存 ') + saved.name + ' · 修订 ' + saved.revision })
     await Promise.all([list.reload(), access.reload()])
@@ -110,12 +119,12 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
     clear()
     announce(undefined)
   }
-  function start(source?: Node) {
+  function start(source: Node) {
     clear()
     announce(undefined)
     register({
-      same: source && { id: source.typeId, version: source.version },
-      origin: { y: window.scrollY, row: !node ? source?.id : undefined, filters: !node ? { keyword, nodeSelection: picks } : undefined },
+      same: { id: source.typeId, version: source.version },
+      origin: { y: window.scrollY, row: !node ? source.id : undefined, filters: !node ? { keyword, nodeSelection: picks } : undefined },
     })
     window.scrollTo(0, 0)
   }
@@ -125,20 +134,27 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
     replaceQuery(q => q.delete('register'))
   }
   if (importing) return <NodeImport client={client} account={account} types={types.data ?? []}
-    matches={matches ?? []} refresh={list.reload} close={() => setImporting(false)} />
+    matches={matches ?? []} refresh={list.reload} close={() => replaceQuery(q => q.delete('import'))} />
   return <div className={s.stack}>
-    <PageHeader title="节点清单" description="登记固定身份和多端点地址。保存节点时不会连接设备。"
+    <PageHeader title={intake ? '登记节点' : '节点清单'} description="登记固定身份和多端点地址。保存节点时不会连接设备。"
       actions={!node && !draft && !intake && <>
         {canCreate && <Button disabled={groupPreview.busy} onClick={() => navigate('/console/nodes?register=server')}>登记服务器</Button>}
         {account.permissions.includes('nodes.import') &&
-          <Button disabled={groupPreview.busy} onClick={() => requestLeave(() => setImporting(true))}>导入节点清单</Button>}
-        {canCreate && <Button type="primary" disabled={groupPreview.busy} onClick={() => requestLeave(() => start())}>登记节点</Button>}
+          <Button disabled={groupPreview.busy} onClick={() => requestLeave(() => {
+            replaceQuery(q => { q.delete('register'); q.set('import', '1') })
+            window.scrollTo(0, 0)
+          })}>导入节点清单</Button>}
+        {canCreate && <Button type="primary" disabled={groupPreview.busy} onClick={() => navigate('/console/nodes?register=1')}>登记节点</Button>}
       </>} />
     {notice && <Alert type="success" showIcon title={notice.text}
       action={notice.created && list.data?.some(n => n.id === notice.created) &&
         <NodeLink to="nodes" node={notice.created} label="查看新节点" />} />}
     {(error && !plan || list.error || types.error || access.error) && <Alert type="error" showIcon title={error || list.error || types.error || access.error} />}
-    {intake && canCreate ? <RegisterNode client={client} account={account} intake={intake} close={finish}
+    {intake && canCreate ? <RegisterNode client={client} account={account} intake={intake}
+      close={refresh => {
+        if (hasReturn && params.get('register') === '1' && !refresh) history.back()
+        else finish(refresh)
+      }}
       saved={(saved, more) => {
         if (!more) {
           finish()
@@ -147,7 +163,7 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
         void list.reload()
         void access.reload()
       }} /> : draft ? <Panel title="编辑节点">
-      <div className={s.stack}>
+      <div className={s.stack} inert={busy}>
         <div className={s.fields}>
           <label className={s.field}>节点名称<Input aria-label="节点名称" maxLength={80} value={draft.name} onChange={e => edit({ ...draft, name: e.target.value })} /></label>
           <label className={s.field}>类型版本<Select aria-label="类型版本" value={draft.version} disabled={!latest || latest.version === detail?.version}
@@ -157,7 +173,9 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
         {schema && <Contract value={schema} />}
         <EndpointFields endpoints={draft.endpoints} schema={schema} change={endpoints => edit({ ...draft, endpoints })} />
         <div className={s.actions}>
-          <Button type="primary" loading={busy} disabled={!draft.name.trim() || !draft.typeId} onClick={() => review(draft)}>预览登记影响</Button>
+          <Button type="primary" loading={busy} disabled={!draft.name.trim() || !draft.typeId || (
+            draft.name.trim() === detail?.name && draft.version === detail.version && JSON.stringify(draft.endpoints) === JSON.stringify(detail.endpoints)
+          )} onClick={() => review({ ...draft, name: draft.name.trim() })}>保存节点</Button>
           <Button disabled={busy} onClick={() => { clear(); edit(undefined) }}>取消</Button>
         </div>
       </div>
@@ -210,7 +228,10 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
     </> : <Alert showIcon type="info" title="已授权登记，查看节点需单独授权" />}
     {plan && (plan.change.action === 'retire' && plan.impact.referenced
       ? <Review open title="无法删除" action="知道了" close={close} confirm={close}><Impact {...plan} /></Review>
-      : <Sensitive client={client} title="核对节点变更" danger={plan.change.action === 'retire' ? '删除后保留历史摘要，无法再访问节点详情。' : '修改后已有目标快照将失效。'}
-        verify={proof => client.call('nodeReview', { change: plan.change, proof })} submit={submit} close={close}><Impact {...plan} /></Sensitive>)}
+      : <Sensitive client={client} title="核对节点变更" danger={plan.change.action === 'retire' ?
+        '删除将清除全部当前端点并保留历史摘要，无法再访问节点详情。' : '保存会提升节点修订，请核对类型、端点和能力变化。'}
+        acknowledge={() => client.call('nodeReview', { change: plan.change })}
+        unchanged={async () => JSON.stringify(await client.call('nodePreview', plan.change)) === JSON.stringify(plan.impact)}
+        submit={token => submit(plan.change, token)} close={close}><Impact {...plan} /></Sensitive>)}
   </div>
 }

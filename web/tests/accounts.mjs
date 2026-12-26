@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { apply, field, settledDialog } from './live.mjs'
+import { api, apply, field, settledDialog, verify } from './live.mjs'
 import { launch, withHost } from './runtime.mjs'
 
 const password = () => randomBytes(18).toString('hex')
@@ -18,6 +18,37 @@ async function login(p, handle, secret) {
   await fill(p, '账号', handle)
   await fill(p, '密码', secret)
   await button(p, '登录空间').click()
+}
+
+// Count writes and factor lookups without retaining any password, code or ticket.
+function observeRequests(page) {
+  const calls = []
+  const record = request => {
+    const path = new URL(request.url()).pathname
+    if (request.method() === 'POST' || path === '/api/v1/me/authenticator') {
+      calls.push([path, Object.keys(request.postDataJSON() ?? {}).sort()])
+    }
+  }
+  page.on('request', record)
+  return () => {
+    page.off('request', record)
+    return calls
+  }
+}
+
+async function checkSessionRevocation(person, other, url) {
+  const calls = observeRequests(person)
+  const dialog = person.getByRole('dialog', { name: '撤销登录会话' })
+  await button(person, '撤销').click()
+  await button(dialog, '取消').click()
+  await dialog.waitFor({ state: 'hidden' })
+  assert.equal((await api(other, url, 'me')).member.handle, 'reader')
+  await button(person, '撤销').click()
+  await button(dialog, '确认撤销').click()
+  await button(person, '撤销').waitFor({ state: 'hidden' })
+  assert.deepEqual(calls(), [['/api/v1/me/sessions/revoke', ['id']]])
+  await api(other, url, 'me', undefined, 401)
+  await text(person, '当前会话').waitFor()
 }
 
 const browser = await launch()
@@ -69,7 +100,7 @@ try {
     await link(admin, '工作台').click()
     await button(admin.getByRole('region', { name: '最近访问' }), '个人安全').waitFor()
     await menu.fill('modules')
-    assert.equal(await link(admin, '成员管理').count(), 0)
+    assert.equal(await link(admin, '成员与空间').count(), 0)
     await link(admin, '模块管理').click()
     await heading(admin, '模块管理')
     const notes = admin.getByRole('group', { name: 'notes' })
@@ -85,15 +116,19 @@ try {
     await button(admin, '确认停用').click()
     await text(notes, '已停用').waitFor()
     console.log('Live module dependency and change confirmation passed')
+    const addCalls = observeRequests(admin)
 
-    await link(admin, '成员管理').click()
+    await link(admin, '成员与空间').click()
     await button(admin, '添加成员').click()
     const dialog = admin.getByRole('dialog')
     await fill(dialog, '账号', 'reader')
     await fill(dialog, '显示名称', '合成协作成员')
     await fill(dialog, '临时密码', temporary)
+    assert.equal(await dialog.locator('[autocomplete=current-password], [autocomplete=one-time-code]').count(), 0)
     await button(dialog, '添加').click()
     await text(admin, '合成协作成员').waitFor()
+    assert.equal(new URL(admin.url()).pathname, '/console/members')
+    assert.deepEqual(addCalls(), [['/api/v1/iam/members', ['displayName', 'handle', 'initialPassword', 'kind']]])
     const person = await view(390)
     await person.goto(url)
     await login(person, 'reader', temporary)
@@ -101,18 +136,34 @@ try {
     assert.equal(await button(person, '跳过并进入工作台').count(), 0)
     assert.equal(await link(person, '工作台').count(), 0)
     await noOverflow(person)
+    const invalidCalls = observeRequests(person)
     await fill(person, '当前密码', temporary)
+    await fill(person, '新密码', temporary)
+    await fill(person, '再次输入新密码', temporary)
+    await button(person, '更新密码并退出').click()
+    await text(person, '新密码不能与原密码相同').waitFor()
     await fill(person, '新密码', replacement)
+    await button(person, '更新密码并退出').click()
+    await text(person, '两次输入的密码不一致').waitFor()
+    assert.deepEqual(invalidCalls(), [])
+    const changeCalls = observeRequests(person)
     await fill(person, '再次输入新密码', replacement)
     await button(person, '更新密码并退出').click()
+    await heading(person, '登录')
+    assert.deepEqual(changeCalls(), [['/api/v1/me/password', ['current', 'next']]])
     await login(person, 'reader', replacement)
     await heading(person, '工作台')
     assert.equal(await text(person, '成员管理').count(), 0)
     await person.goto(url + '/console/members')
     await text(person, '没有访问权限').waitFor()
     assert.equal(await person.getByText('合成管理人员').count(), 0)
+    const other = await view(390)
+    await api(other, url, 'login', { space: 'east', handle: 'reader', password: replacement })
     await person.goto(url + '/console/security')
     await text(person, '当前会话').waitFor()
+    await button(person, '绑定验证器').waitFor()
+    await checkSessionRevocation(person, other, url)
+    await other.close()
     await person.getByText(/当前设备 · /).waitFor()
     assert.equal(await person.getByText(/Mozilla\/|WebKit\//).count(), 0)
     await noOverflow(person)
@@ -123,13 +174,27 @@ try {
     await fill(dialog, '新名称', '刘同学')
     await button(dialog, '保存名称').click()
     await text(selected, '刘同学').waitFor()
+    const resetCalls = observeRequests(admin)
+    await button(selected, '重置密码').click()
+    await verify(admin, owner)
+    const cancelled = await field(dialog, '一次性临时密码').inputValue()
+    await button(dialog, '取消').click()
+    await dialog.waitFor({ state: 'hidden' })
+    assert.equal((await api(person, url, 'me')).member.handle, 'reader')
     await button(selected, '重置密码').click()
     await settledDialog(admin)
     const recovery = await field(dialog, '一次性临时密码').inputValue()
     assert.equal(recovery.length, 32)
+    assert.ok(recovery !== cancelled)
+    assert.ok(!(await field(dialog, '当前登录密码').inputValue()))
     await noOverflow(admin)
     await apply(admin, owner)
     await heading(person, '登录')
+    const review = ['/api/v1/iam/members/password/review', ['change', 'proof']]
+    assert.deepEqual(resetCalls(), [
+      ['/api/v1/me/authenticator', []], review, ['/api/v1/me/confirmations/cancel', ['token']],
+      ['/api/v1/me/authenticator', []], review, ['/api/v1/iam/members/password/apply', ['change', 'token']],
+    ])
     assert.equal((await admin.content()).includes(recovery), false)
     assert.equal(await admin.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage)), '{}{}')
     await login(person, 'reader', recovery)
@@ -142,12 +207,17 @@ try {
     await login(person, 'reader', renewed)
     await text(person, '当前会话').waitFor()
     await admin.setViewportSize({ width: 1366, height: 900 })
+    const statusCalls = observeRequests(admin)
+    await button(selected, '禁用').click()
+    await button(dialog, '取消').click()
+    await dialog.waitFor({ state: 'hidden' })
+    assert.equal((await api(person, url, 'me')).member.handle, 'reader')
     await button(selected, '禁用').click()
     await button(dialog, '确认禁用').click()
     await heading(person, '登录')
+    assert.deepEqual(statusCalls(), [['/api/v1/iam/members/status', ['enabled', 'id', 'revision']]])
     console.log('Temporary password rotation, direct denial and live revocation passed')
 
-    await button(admin, '成员管理的相关入口').click()
     await link(admin, '空间管理').click()
     const east = admin.getByRole('group', { name: 'east', exact: true })
     await button(east, '重命名').click()
@@ -167,9 +237,12 @@ try {
     assert.ok(await create.isDisabled())
     await fill(admin, '空间名称', '西侧空间')
     assert.ok(await create.isEnabled())
+    const spaceCalls = observeRequests(admin)
     await button(admin, '创建空间').click()
     const box = admin.getByRole('combobox', { name: '切换空间' })
     await box.waitFor()
+    assert.equal(new URL(admin.url()).pathname, '/console/spaces')
+    assert.deepEqual(spaceCalls(), [['/api/v1/spaces', ['name', 'slug']]])
     await text(top, '东区办公室 · east').waitFor()
     await box.press('Enter')
     await box.press('ArrowDown')
@@ -182,7 +255,7 @@ try {
     await heading(admin, '个人安全')
     await text(admin, '合成管理人员 · owner / west').waitFor()
     assert.equal(await link(admin, '模块管理').count(), 0)
-    await link(admin, '成员管理').click()
+    await link(admin, '成员与空间').click()
     await text(admin, '成员列表 · 1').waitFor()
     assert.equal(await admin.getByText('合成协作成员').count(), 0)
     const current = (await admin.context().cookies()).find(c => c.name === 'matrestra_session')

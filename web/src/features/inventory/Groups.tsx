@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { Alert, Button, Input, Select } from 'antd'
 import type { FrozenGroup, NodeGroup } from '../../api/generated'
+import { newRequestId } from '../../api/requestId'
 import { useAction } from '../../patterns/useAction'
 import CopyableID from '../../patterns/CopyableID'
+import NameEditor from '../../patterns/NameEditor'
 import { useDraft } from '../../patterns/useDraft'
 import { useNavigation } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
@@ -32,14 +34,20 @@ export default function Groups({ client, account }: Context) {
   const nodes = useRead(client, 'nodeList', canRead)
   const rights = useRead(client, 'capabilities', canManage)
   const [chosen, view] = useState<Selection>()
+  const [name, quick] = useState<string>()
+  const [savedId, locate] = useState('')
   const [draft, edit] = useState<NodeGroup | undefined>(() => canManage &&
-    params.get('create') === '1' ? blank : undefined)
+    params.getAll('create').length === 1 && params.get('create') === '1' ? blank : undefined)
   const [plan, preview] = useState<GroupPlan>()
+  const [requestId, nextRequest] = useState(newRequestId)
   const [approval, approve] = useState<FrozenGroup>()
   const [freeze, confirm] = useState<NodeGroup>()
   const [notice, announce] = useState('')
   const { run, error, busy, clear } = useAction()
-  useDraft(!!draft)
+  const original = draft?.id ? chosen?.group : blank
+  const membersChanged = JSON.stringify(draft?.members) !== JSON.stringify(original?.members)
+  const dirty = !!draft && (draft.name !== original?.name || membersChanged)
+  useDraft(dirty)
   const available = new Set(rights.data?.objects.filter(o => o.module === 'nodes' && o.actions.includes('nodes.manage')).map(o => o.id))
   const byId = new Map(nodes.data?.map(n => [n.id, n]))
   const label = (id: string) => byId.get(id)?.name ?? id
@@ -49,8 +57,31 @@ export default function Groups({ client, account }: Context) {
   const readError = list.error || nodes.error || rights.error || exact.error
   const selectedIDs = new Set(draft?.members.map(m => m.id))
   const members = (group: NodeGroup) => <GroupMembers group={group} nodes={byId} />
+  function saved(group: NodeGroup) {
+    quick(undefined)
+    locate(group.retired ? '' : group.id)
+    edit(undefined)
+    view(undefined)
+    if (params.get('create') === '1') replaceQuery(q => { q.delete('create'); q.delete('from') })
+    if (group.revision === 1) {
+      nextRequest(newRequestId())
+      if (returnGroup(group)) return
+    }
+    announce((group.retired ? '已删除分组 ' : '已保存分组 ') + group.name + ' · 修订 ' + group.revision)
+    void list.reload()
+  }
   function check(group: NodeGroup) {
-    void run(async () => preview({ group, impact: await client.call('nodeGroupPreview', group) }))
+    void run(async () => {
+      const key = group.id ? undefined : requestId
+      if (group.id || group.members.length) {
+        const impact = await client.call('nodeGroupPreview', group)
+        if (impact.requiresConfirmation) {
+          preview({ group, impact, requestId: key })
+          return
+        }
+      }
+      saved(await client.call('nodeGroupSave', { group, requestId: key, token: '' }))
+    })
   }
   async function select(group: NodeGroup) {
     view(undefined)
@@ -70,9 +101,22 @@ export default function Groups({ client, account }: Context) {
   </div>
   return <div className={s.stack}>
     <PageHeader title="节点分组" description="场景角色仅描述节点用途。冻结后的高风险目标需要另一人审批。"
-      actions={canManage && !draft && <Button type="primary" disabled={busy} onClick={() => { clear(); edit(blank); announce('') }}>新建分组</Button>} />
-    {(error && !freeze || readError) && <Alert type="error" title={error || readError} showIcon />}
+      actions={canManage && !draft && <Button type="primary" disabled={busy} onClick={() => {
+        clear(); announce(''); locate('')
+        if (fromBatches) edit(blank)
+        else quick('')
+      }}>新建分组</Button>} />
+    {(error && !freeze && name === undefined || readError) && <Alert type="error" title={error || readError} showIcon />}
     {notice && <Alert type="success" title={notice} showIcon />}
+    {canManage && name !== undefined && !plan && <NameEditor title="新建分组" label="组名" limit={80}
+      value={name} change={value => { clear(); quick(value) }} busy={busy} error={error}
+      action="保存空组" submit={() => check({ ...blank, name: name.trim() })} close={() => { clear(); quick(undefined) }}>
+      <span className={s.muted}>可先创建空组，稍后再添加成员。</span>
+      <Button disabled={busy} onClick={() => {
+        clear(); quick(undefined); edit({ ...blank, name })
+        replaceQuery(q => q.set('create', '1'))
+      }}>配置成员与角色</Button>
+    </NameEditor>}
     {draft ? <Panel title={draft.id ? '编辑分组' : '新分组'}>
       <div className={s.stack}>
         <label className={s.field}>组名<Input aria-label="组名" disabled={busy} value={draft.name} maxLength={80}
@@ -91,7 +135,10 @@ export default function Groups({ client, account }: Context) {
           <Button danger disabled={busy} onClick={() => edit({ ...draft, members: draft.members.filter(v => v.id !== m.id) })}>移出</Button>
         </div>)}
         <div className={s.actions}>
-          <Button type="primary" loading={busy} disabled={!draft.name.trim() || fromBatches && !draft.members.length} onClick={() => check(draft)}>预览分组变更</Button>
+          <Button type="primary" loading={busy} disabled={!dirty || !draft.name.trim() || fromBatches && !draft.members.length}
+            onClick={() => check({ ...draft, name: draft.name.trim() })}>
+            {membersChanged || fromBatches ? '预览分组变更' : draft.id ? '保存组名' : '保存空组'}
+          </Button>
           <Button disabled={busy} onClick={() => { clear(); edit(undefined); replaceQuery(q => { q.delete('create'); q.delete('from') }) }}>取消</Button>
         </div>
       </div>
@@ -101,7 +148,8 @@ export default function Groups({ client, account }: Context) {
         {!list.data ? !list.error && <LoadState state="loading" /> : !list.data.length ? <LoadState state="empty" /> :
           list.data.map(g => <div className={s.row} key={g.id}>
             <div className={s.grow}><strong>{g.name}</strong> · {g.members.length} 个节点 · 修订 {g.revision}</div>
-            <Button disabled={busy} onClick={() => { announce(''); void run(() => select(g)) }}>成员与快照</Button>
+            <Button disabled={busy} autoFocus={savedId === g.id}
+              onClick={() => { announce(''); void run(() => select(g)) }}>成员与快照</Button>
           </div>)}
       </Panel>}
       {selected && <Panel title={selected.group.name}>
@@ -121,7 +169,9 @@ export default function Groups({ client, account }: Context) {
             </div>
             <Status>{!v.highRisk.length ? '无需审批' : v.approvedAt ? '曾批准' : '待独立审批'}</Status>
             {reviewer && !v.mine && !v.approvedAt && v.highRisk.length > 0 &&
-              <Button disabled={busy} onClick={() => approve(v)}>核对并批准</Button>}
+              <Button disabled={busy} onClick={() => void run(async () => {
+                approve(await client.call('freezeDetail', { id: v.id }))
+              })}>核对并批准</Button>}
             {canManage && v.mine && <Button disabled={busy} onClick={() => void run(async () => {
               announce('')
               await client.call('nodeValidate', { id: v.id })
@@ -131,14 +181,7 @@ export default function Groups({ client, account }: Context) {
         </div>
       </Panel>}
     </>}
-    {plan && <GroupChange client={client} nodes={byId} plan={plan} close={() => preview(undefined)} saved={saved => {
-      edit(undefined)
-      view(undefined)
-      if (params.get('create') === '1') replaceQuery(q => { q.delete('create'); q.delete('from') })
-      if (!plan.group.id && returnGroup(saved)) return
-      announce((saved.retired ? '已删除分组 ' : '已保存分组 ') + saved.name + ' · 修订 ' + saved.revision)
-      void list.reload()
-    }} />}
+    {plan && <GroupChange client={client} nodes={byId} plan={plan} close={() => preview(undefined)} saved={saved} />}
     {freeze && <Review open title="冻结成员和修订" action="确认冻结" disabled={busy} error={error}
       close={() => { if (!busy) { clear(); confirm(undefined) } }}
       confirm={() => void run(async () => {
@@ -147,7 +190,7 @@ export default function Groups({ client, account }: Context) {
         announce('已冻结当前目标')
         await select(freeze)
       })}>{members(freeze)}</Review>}
-    {approval && <Sensitive client={client} title="批准高风险目标" danger="请逐项核对固定标识、修订与场景角色。批准只对本次目标快照有效。"
+    {approval && <Sensitive client={client} title="批准高风险目标" danger="批准后，申请人可将这些高风险目标用于后续操作。请核对固定标识、修订与场景角色，本次批准仅对该快照有效。"
       verify={proof => client.call('nodeApprovalReview', { id: approval.id, proof })} close={() => approve(undefined)}
       submit={async token => {
         await client.call('nodeApproval', { id: approval.id, token })

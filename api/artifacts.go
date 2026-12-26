@@ -45,6 +45,7 @@ type ArtifactPage struct {
 	More     bool       `json:"more"`
 }
 type ArtifactQuery struct {
+	ID        string `json:"id,omitempty"`
 	ProjectID string `json:"projectId"`
 	Offset    int    `json:"offset"`
 }

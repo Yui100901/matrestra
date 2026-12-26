@@ -16,23 +16,25 @@ import RecordView from './Record'
 import Transfer, { type Plan } from './Transfer'
 import s from '../../patterns/Fields.module.css'
 
-function ProjectView({ client, project }: { client: Client, project: Project }) {
+export function ProjectView({ client, project }: { client: Client, project: Project }) {
   const [offset, move] = useState(0)
   const { params, replaceQuery } = useNavigation()
-  const [id, select] = useState(() => params.get('project') === project.id && params.getAll('operation').length === 1
-    ? params.get('operation') ?? '' : '')
+  const id = params.get('operation') ?? ''
+  const invalid = params.has('operation') && (params.get('project') !== project.id ||
+    params.getAll('operation').length !== 1 || !/^[A-Za-z0-9_.:-]{1,128}$/.test(id))
   const [plan, prepare] = useState<Plan>()
-  const { data, error, reload } = useQuery(client, 'containerList', { projectId: project.id, offset: id ? 0 : offset, id })
+  const { data, error, reload } = useQuery(client, 'containerList', { projectId: project.id, offset: id ? 0 : offset, id }, !invalid)
   function open(next: string) {
     prepare(undefined)
-    select(next)
+    replaceQuery(q => {
+      q.set('project', project.id)
+      if (next) q.set('operation', next)
+      else q.delete('operation')
+    })
     if (next === id) reload()
   }
-  const back = () => {
-    replaceQuery(q => q.delete('operation'))
-    open('')
-  }
-  if (error || (id && data && !data.items.length)) return <div className={s.stack}>
+  const back = () => open('')
+  if (invalid || error || (id && data && data.items[0]?.id !== id)) return <div className={s.stack}>
     <Alert type="error" title={error || '当前记录不可用，请刷新项目记录。'} />
     <Button onClick={back}>重新加载项目记录</Button>
   </div>
@@ -67,7 +69,8 @@ function ProjectView({ client, project }: { client: Client, project: Project }) 
 
 export default function Containers({ client, generation, account }: Context) {
   const canRead = account.scoped.includes('projects.read')
-  const [target, selectProject] = useProjectTarget()
+  const { params } = useNavigation()
+  const [target, selectProject] = useProjectTarget(params.has('operation'))
   const detail = useQuery(client, 'projectDetail', { id: target ?? '' }, !!target && canRead)
   useProjectAddress(target, detail.data?.project, !canRead || !!detail.error)
   const [initial, choose] = useState<Project>()

@@ -1,28 +1,62 @@
 import assert from 'node:assert/strict'
-import { createHmac } from 'node:crypto'
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync, unlinkSync } from 'node:fs'
+import { join } from 'node:path'
+import { authenticatorCode } from './totp.mjs'
+import { credentialFiles } from './vault-files.mjs'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, secret, text, verify } from './live.mjs'
+import { acknowledge, api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, secret, settledDialog, text, verify } from './live.mjs'
 
-// Independent RFC 6238 test client for the temporary account only.
-function authenticatorCode(seed) {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
-  assert.ok(/^[A-Z2-7]{32}$/.test(seed), 'unexpected enrollment format')
-  const bits = Array.from(seed, char => alphabet.indexOf(char).toString(2).padStart(5, '0')).join('')
-  const key = Buffer.from(bits.match(/.{8}/g).map(group => parseInt(group, 2)))
-  const timestamp = Buffer.alloc(8)
-  timestamp.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)))
-  const mac = createHmac('sha1', key).update(timestamp).digest()
-  return String((mac.readUInt32BE(mac[19] & 15) & 0x7fffffff) % 1000000).padStart(6, '0')
+async function createCredential(page, name, value) {
+  const calls = []
+  const trace = request => {
+    const path = new URL(request.url()).pathname
+    if (path === '/api/v1/me/authenticator' || request.method() === 'POST') calls.push(path)
+    if (request.url().includes(value)) calls.push('secret in URL')
+    if (path !== '/api/v1/vault/apply') return
+    const data = request.postDataJSON()
+    if (data.token || data.change.action !== 'create' || data.value !== value ||
+      Object.keys(data).some(k => !['change', 'value', 'token'].includes(k))) calls.push('invalid create body')
+  }
+  page.on('request', trace)
+  await button(page, '新建凭据').click()
+  const form = await settledDialog(page)
+  await form.getByText(/请勿填写 Matrestra 登录密码/).waitFor()
+  assert.equal(await form.locator('[autocomplete=current-password], [autocomplete=one-time-code]').count(), 0)
+  const input = field(form, '新凭据内容')
+  assert.ok(await input.inputValue() === '')
+  assert.equal(await input.getAttribute('type'), 'password')
+  const save = button(form, '保存凭据')
+  await field(form, '凭据名称').fill(name)
+  assert.ok(await save.isDisabled())
+  await input.fill(value)
+  await noOverflow(page)
+  // Hold the actual request long enough for a second click on a fast host.
+  const held = Promise.withResolvers()
+  const path = '**/api/v1/vault/apply'
+  await page.route(path, async route => { await held.promise; await route.continue() }, { times: 1 })
+  const saved = page.waitForResponse(path)
+  try {
+    await save.dblclick()
+    assert.ok(await save.isDisabled())
+    assert.ok(await input.inputValue() === '')
+  } finally { held.resolve() }
+  const response = await saved
+  assert.equal(response.status(), 200)
+  assert.ok(!(await response.text()).includes(value))
+  await form.waitFor({ state: 'hidden' })
+  await page.getByRole('group', { name, exact: true }).waitFor()
+  page.off('request', trace)
+  assert.deepEqual(calls, ['/api/v1/vault/apply'])
+  assert.ok(!(await page.evaluate(() => JSON.stringify([document.documentElement.outerHTML, location.href, localStorage, sessionStorage]))).includes(value))
+  return response.json()
 }
 
 // The vault administrator has no consumer-module configuration or read permissions.
-async function targetTemplates(page, url, manager) {
+async function targetTemplates(page, url) {
   const samples = [secret(), secret()]
   for (const [purpose, name, value] of [['delivery', '交付模板', samples[0]], ['integration', '集成模板', samples[1]]]) {
     const change = { action: 'create', purpose, name }
-    const { token } = await api(page, url, 'vault/review', { change, value, proof: { password: manager.password } })
-    await api(page, url, 'vault/apply', { change, value, token })
+    await api(page, url, 'vault/apply', { change, value })
   }
   await page.reload()
   const open = () => text(page, '按格式填写目标').click()
@@ -123,41 +157,41 @@ try {
     await caller.goto(url + '/console/vault')
     await text(caller, '没有访问权限').waitFor()
     await api(caller, url, 'vault', undefined, 403)
+    await api(caller, url, 'vault/apply', { change: { action: 'create', name: '受限', purpose: 'connection' }, value }, 403)
     await editor.goto(url + '/console/vault')
     const dialog = editor.getByRole('dialog')
     await button(editor, '新建凭据').click()
-    await text(editor, '第 1 步核对名称与用途，第 2 步在身份复核窗口中输入密文并加密保存。').waitFor()
-    assert.equal(await field(editor, '新凭据内容').count(), 0)
     const name = '合成连接'
     const create = editor.getByRole('dialog', { name: '新建凭据', exact: true })
-    assert.ok(await button(create, '核对影响').isDisabled())
+    assert.ok(await button(create, '保存凭据').isDisabled())
     await field(create, '凭据名称').fill(name)
+    await field(create, '新凭据内容').fill('密'.repeat(5500))
+    await text(create, '新凭据内容不能超过 16384 个 UTF-8 字节。').waitFor()
+    assert.ok(await button(create, '保存凭据').isDisabled())
+    await field(create, '新凭据内容').fill(value)
     await noOverflow(editor)
     await button(create, '取消编辑').press('Enter')
     const leave = editor.getByRole('dialog', { name: '离开前处理未保存的修改' })
     await button(leave, '继续编辑').click()
     await leave.waitFor({ state: 'hidden' })
     assert.equal(await field(create, '凭据名称').inputValue(), name)
-    await button(create, '核对影响').click()
-    await field(dialog, '新凭据内容').fill(value)
-    await verify(editor, manager.password)
-    await noOverflow(editor)
-    const cancelled = editor.waitForResponse(r => r.url().endsWith('/me/confirmations/cancel'))
-    await button(dialog, '取消').click()
-    assert.equal((await cancelled).status(), 200)
-    await editor.getByRole('dialog', { name: '新建凭据 · 核对影响' }).waitFor({ state: 'hidden' })
-    await create.waitFor()
-    assert.equal(await field(create, '凭据名称').inputValue(), name)
+    await button(create, '取消编辑').click()
+    await button(leave, '放弃编辑').click()
+    await create.waitFor({ state: 'hidden' })
     assert.equal(await field(editor, '新凭据内容').count(), 0)
     assert.deepEqual(await api(editor, url, 'vault'), [])
-    await button(editor, '核对影响').click()
-    assert.equal(await field(dialog, '新凭据内容').inputValue(), '')
-    await field(dialog, '新凭据内容').fill(value)
-    await apply(editor, manager.password)
+    await createCredential(editor, name, value)
     const row = editor.getByRole('group', { name, exact: true })
     await button(row, '分配引用').click()
     await choose(editor, '使用人', user.displayName + ' · ' + user.id)
     await field(editor, '目标标识').fill('node-A')
+    await button(editor, '核对影响').click()
+    await verify(editor, manager.password)
+    const cancelled = editor.waitForResponse(r => r.url().endsWith('/me/confirmations/cancel'))
+    await button(dialog, '取消').click()
+    assert.equal((await cancelled).status(), 200)
+    await editor.getByRole('dialog', { name: '分配引用', exact: true }).waitFor()
+    assert.deepEqual(await api(caller, url, 'vault/references'), [])
     await button(editor, '核对影响').click()
     await apply(editor, manager.password)
     await text(editor, '分配引用成功 · 合成连接 · v1').waitFor()
@@ -174,12 +208,24 @@ try {
     await button(caller, '检查引用').click()
     await text(caller, '已轮换').waitFor()
     assert.ok(await button(caller, '检查引用').isDisabled())
-    await button(row, '暂停').click()
+    await button(row, '分配引用').click()
+    await choose(editor, '使用人', user.displayName + ' · ' + user.id)
+    await field(editor, '目标标识').fill('node-B')
+    await button(editor, '核对影响').click()
     await apply(editor, manager.password)
+    await button(row, '暂停').click()
+    await dialog.getByText(/连接 · node-B · 协作成员 · v2/).waitFor()
+    assert.equal(await dialog.getByText(/node-A/).count(), 0)
+    await button(dialog, '取消').click()
+    await dialog.waitFor({ state: 'hidden' })
+    await text(row, '可用').waitFor()
+    await button(row, '暂停').click()
+    await acknowledge(editor, '/vault/review')
     await text(row, '已暂停').waitFor()
     await button(row, '查看影响').click()
     await text(editor, '已轮换').waitFor()
-    const samples = await targetTemplates(editor, url, manager)
+    const samples = await targetTemplates(editor, url)
+    await credentialFiles(editor, caller, url, manager.password)
     await editor.goto(url + '/console/security')
     await button(editor, '绑定验证器').click()
     await field(dialog, '验证登录密码').fill(manager.password)
@@ -197,6 +243,16 @@ try {
     await button(editor, '停用验证器').waitFor()
     await noOverflow(editor)
     await editor.goto(url + '/console/vault')
+    await createCredential(editor, '成员已绑定验证器', secret())
+    await button(row, '查看影响').click()
+    const withdraw = editor.getByRole('button', { name: '撤回引用' }).and(editor.locator('div').filter({ hasText: /连接 · node-B/ }).locator('> button'))
+    await withdraw.click()
+    await dialog.getByText(/连接 · node-B · 协作成员 · v2/).waitFor()
+    assert.equal(await dialog.getByText(/node-A/).count(), 0)
+    await acknowledge(editor, '/vault/review')
+    const refs = await api(caller, url, 'vault/references')
+    assert.equal(refs.find(r => r.target === 'node-A').state, 'rotated')
+    assert.equal(refs.find(r => r.target === 'node-B').state, 'revoked')
     await button(row, '轮换').click()
     await field(dialog, '动态码').waitFor()
     await field(dialog, '新凭据内容').fill(value)
@@ -213,6 +269,30 @@ try {
     assert.deepEqual(problems, [])
     console.log('Authenticator setup, vault cancellation, target templates, role isolation, pinned use, rotation and safe browser projections passed')
   }, run => run('setup-code'), 'resources')
+  await withHost('dist-resources', async (url, _, runtime) => {
+    const root = await browser.newPage()
+    const file = join(runtime.root, 'db', 'initial-root-password.txt')
+    const password = readFileSync(file, 'utf8').trim()
+    unlinkSync(file)
+    await api(root, url, 'login', { space: 'default', handle: 'root', password })
+    await api(root, url, 'me/password/skip', {})
+    await enable(root, url, 'vault')
+    await root.goto(url + '/console/vault')
+    const original = await createCredential(root, '管理员凭据', secret())
+    const factor = await api(root, url, 'me/authenticator/begin', { password })
+    await api(root, url, 'me/authenticator/enable', { code: authenticatorCode(factor.secret) })
+    await createCredential(root, '管理员已绑定验证器', secret())
+    await root.goto('about:blank')
+    const west = await api(root, url, 'spaces', { name: '另一空间', slug: 'west' })
+    await api(root, url, 'me/switch', { id: west.id })
+    const change = { action: 'pause', id: original.id, revision: original.revision }
+    await api(root, url, 'vault/review', { change }, 403)
+    await api(root, url, 'vault/apply', { change }, 403)
+    assert.deepEqual(await api(root, url, 'vault'), [])
+    const other = await api(root, url, 'vault/apply', { change: { action: 'create', name: original.name, purpose: 'connection' }, value: secret() })
+    assert.notEqual(other.id, original.id)
+    console.log('Vault creation with and without MFA for installation root, plus cross-space isolation passed')
+  }, undefined, 'resources')
 } finally {
   await browser.close()
 }

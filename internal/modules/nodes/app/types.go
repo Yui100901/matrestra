@@ -17,8 +17,8 @@ import (
 // Assembly injects a transaction-scoped catalog adapter. No module reads
 // another owner's tables, including when validating incoming references.
 type Index struct {
-	Put        func(context.Context, *sql.Tx, string, api.Resource) error
-	Referenced func(context.Context, *sql.Tx, string, string) (bool, error)
+	Put             func(context.Context, *sql.Tx, string, api.Resource) error
+	ReferenceDigest func(context.Context, *sql.Tx, string, string) (string, error)
 }
 type Service struct {
 	access.Runtime
