@@ -27,7 +27,11 @@ try {
       const reader = await member(admin, visitor, url, 'reviewer', '复核员')
       await assign(admin, url, user.id, '节点接入', ['nodes.types', 'nodes.define', 'nodes.create', 'nodes.read', 'vault.manage',
         'vault.use', 'ssh.read', 'ssh.manage', 'ssh.trust', 'ssh.observe', 'ssh.probe'])
-      await assign(admin, url, reader.id, '查看节点接入', ['nodes.read', 'ssh.read'])
+      await assign(admin, url, reader.id, '只读 SSH', ['ssh.read'])
+      await visitor.goto(url + '/console/ssh')
+      await text(visitor, '没有访问权限').waitFor()
+      assert.equal(await visitor.getByRole('link', { name: 'SSH 主机连接', exact: true }).count(), 0)
+      await assign(admin, url, reader.id, '查看节点', ['nodes.read'])
       const lamp = await api(owner, url, 'nodes/types/publish', {
         definition: { name: '基础灯具', kind: 'device', schema: { properties: [], events: [], actions: [] } },
       })

@@ -72,11 +72,11 @@ try {
       await at(page, other)
       await page.goForward()
       await at(page, first)
-      await page.goto(url + '/console/delivery?project=' + other.id + '&build=stale&environment=old')
+      await page.goto(url + '/console/delivery?project=' + other.id + '&build=stale&deployment=old&environment=old')
       await at(page, other)
       await choose(page, '选择项目', first.name)
       await at(page, first)
-      for (const key of ['build', 'environment']) assert.ok(!new URL(page.url()).searchParams.has(key))
+      for (const key of ['build', 'deployment', 'environment']) assert.ok(!new URL(page.url()).searchParams.has(key))
       const reselect = async () => {
         await page.getByText(/请重新选择项目/).first().waitFor()
         assert.equal(await button(page, '预览删除').count(), 0)

@@ -35,7 +35,7 @@ async function deliveryPrerequisites(page, url) {
   await open('migrations')
   await check(/^先登记 Jenkins 作业及依赖/)
   await open('hooks')
-  await check(/^先登记使用分支或标签的项目仓库/, '前往项目仓库')
+  await check(/^新建绑定需要先在「项目仓库」登记/, '前往项目仓库')
   await link('前往项目仓库').click()
   await check(/^暂无可用的代码来源/)
   await page.goto(url + '/console/containers?project=' + project.id)

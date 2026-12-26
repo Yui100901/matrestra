@@ -46,8 +46,9 @@ export default function Hooks({ client, project }: { client: Client, project: Pr
     {error && <Alert type="error" title={error} />}
     {notice && <Alert type="info" title={notice} />}
     <Panel title="变更入口" extra={data?.canManage && !draft && <Button disabled={!aliases.length} onClick={() => { list([]); edit(blank(project.id, aliases[0] || '')) }}>新建绑定</Button>}>
-      {data?.canManage && !draft && !aliases.length && <Alert type="info" showIcon
-        title="新建绑定需要先在「项目仓库」登记跟踪分支或标签的仓库。固定提交不会触发变更。" />}
+      {data?.canManage && !draft && !aliases.length && <NextStep kind="required"
+        message="新建绑定需要先在「项目仓库」登记跟踪分支或标签的仓库。固定提交不会触发变更。"
+        action={<DeliveryLink project={project.id} panel="repos" />} />}
       {draft ? <div className={s.stack}>
         <div className={s.fields}>
           <div className={s.field}>仓库别名<Select aria-label="仓库别名" disabled={!!draft.id} value={draft.alias} options={aliases.map(value => ({ value, label: value }))}
@@ -94,10 +95,9 @@ export default function Hooks({ client, project }: { client: Client, project: Pr
           {v.enabled && <Button aria-label="暂停" onClick={() => confirm({ ...v, enabled: false })}>暂停</Button>}
           <Button onClick={() => { list([]); edit(v) }}>修改绑定</Button>
         </>}
-      </div>) : data && <NextStep kind={data.canManage ? 'required' : 'readonly'}
-        message={!data.canManage ? '请向项目管理员申请变更入口管理权限。' : !aliases.length ?
-          '先登记使用分支或标签的项目仓库，固定提交号不能绑定变更。' : '为该仓库准备已启用的 Webhook 执行图规则，再新建绑定。'}
-        action={data.canManage && (!aliases.length ? <DeliveryLink project={project.id} panel="repos" /> : <PageLink to="engine" label="前往执行图" />)} />}
+      </div>) : data && (!data.canManage || !!aliases.length) && <NextStep kind={data.canManage ? 'required' : 'readonly'}
+        message={data.canManage ? '为该仓库准备已启用的 Webhook 执行图规则，再新建绑定。' : '请向项目管理员申请变更入口管理权限。'}
+        action={data.canManage && <PageLink to="engine" label="前往执行图" />} />}
     </Panel>
     <Panel title="投递与运行">
       <div className={s.actions}>
