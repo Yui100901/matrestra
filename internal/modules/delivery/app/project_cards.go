@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/delivery/domain"
@@ -60,41 +61,54 @@ func (s *Service) ProjectCards(ctx context.Context, tx *sql.Tx, a access.Subject
 		return checked[m]
 	}
 	for _, category := range []struct {
-		ids         []string
-		query, kind string
+		ids  []string
+		kind string
 	}{
-		{repositories, cardRepositories, "repository"},
-		{releases, cardReleases, "release"},
-		{deployments, cardDeployments, "deployment"},
-		{builds, cardBuilds, "build"},
+		{repositories, "repository"},
+		{releases, "release"},
+		{deployments, "deployment"},
+		{builds, "build"},
 	} {
-		if len(category.ids) == 0 {
-			continue
-		}
-		batch, err := json.Marshal(category.ids)
-		if err != nil {
-			return nil, err
-		}
-		rows, err := tx.QueryContext(ctx, category.query, a.Space, string(batch))
-		if err != nil {
-			return nil, err
-		}
-		err = s.readProjectCards(rows, a.Space, category.kind, cards, canUse, len(category.ids))
-		rows.Close()
-		if err != nil {
-			return nil, err
+		for batch := range slices.Chunk(category.ids, 16) {
+			args := make([]any, 17)
+			args[0] = a.Space
+			for i, id := range batch {
+				args[i+1] = id
+			}
+			var err error
+			var rows *sql.Rows
+			switch category.kind {
+			case "repository":
+				rows, err = tx.QueryContext(ctx, cardRepositories, args...)
+			case "release":
+				rows, err = tx.QueryContext(ctx, cardReleases, args...)
+			case "deployment":
+				rows, err = tx.QueryContext(ctx, cardDeployments, args...)
+			case "build":
+				rows, err = tx.QueryContext(ctx, cardBuilds, args...)
+			default:
+				return nil, access.ErrInvalid
+			}
+			if err != nil {
+				return nil, err
+			}
+			err = s.readProjectCards(rows, a.Space, category.kind, cards, canUse, len(batch))
+			rows.Close()
+			if err != nil {
+				return nil, err
+			}
 		}
 	}
 	return cards, nil
 }
 
 const cardRepositories = `SELECT project_id,project_id,0,'',definition,'' FROM delivery_sources
- WHERE space_id=? AND project_id IN (SELECT value FROM json_each(?))`
+ WHERE space_id=? AND project_id IN (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
 const cardReleases = `SELECT project_id,id,created_at,state,snapshot,'' FROM delivery_releases
- WHERE space_id=? AND project_id IN (SELECT value FROM json_each(?)) AND state!='preview'
+ WHERE space_id=? AND project_id IN (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) AND state!='preview'
  ORDER BY created_at DESC,rowid DESC`
 const cardDeployments = `SELECT project_id,id,created_at,status,snapshot,'' FROM delivery_deployments
- WHERE space_id=? AND project_id IN (SELECT value FROM json_each(?))
+ WHERE space_id=? AND project_id IN (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
  ORDER BY created_at DESC,id`
 
 // Resolve the latest profile, as in buildName, rather than trusting the
@@ -104,7 +118,7 @@ const cardBuilds = `SELECT b.project_id,b.id,b.started_at,b.status,p.snapshot,
  FROM delivery_builds b JOIN delivery_profiles p ON p.space_id=b.space_id AND
  p.id=json_extract(CAST(b.result AS TEXT),'$.profileId') AND p.project_id=b.project_id AND
  p.revision=(SELECT max(revision) FROM delivery_profiles WHERE space_id=p.space_id AND id=p.id)
- WHERE b.space_id=? AND b.project_id IN (SELECT value FROM json_each(?))
+ WHERE b.space_id=? AND b.project_id IN (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
  AND json_extract(CAST(b.result AS TEXT),'$.id')=b.id
  AND json_extract(CAST(b.result AS TEXT),'$.projectId')=b.project_id
  AND json_extract(CAST(p.snapshot AS TEXT),'$.Definition.id')=p.id

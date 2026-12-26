@@ -68,22 +68,14 @@ func (s *Service) Search(ctx context.Context, q api.ProjectQuery) (api.ProjectPa
 		if err != nil {
 			return err
 		}
-		order := "name,id"
-		switch q.Order {
-		case "name_desc":
-			order = "name DESC,id"
-		case "updated":
-			order = "updated_at DESC,id"
-		}
-		query := "SELECT id,name,revision,description,updated_at FROM project_workspaces w WHERE space_id=? AND retired=0"
-		if q.Filter != "" {
-			query += " AND "
-			if q.Filter == "empty" {
-				query += "NOT "
-			}
-			query += "EXISTS(SELECT 1 FROM project_environments e WHERE e.space_id=w.space_id AND e.project_id=w.id)"
-		}
-		rows, err := tx.QueryContext(ctx, query+" ORDER BY "+order, a.Space)
+		const collection = `SELECT id,name,revision,description,updated_at
+ FROM project_workspaces w WHERE space_id=?1 AND retired=0
+ AND (?2='' OR EXISTS(SELECT 1 FROM project_environments e
+   WHERE e.space_id=w.space_id AND e.project_id=w.id)=(?2='configured'))
+ ORDER BY CASE WHEN ?3='updated' THEN updated_at END DESC,
+          CASE WHEN ?3='name_desc' THEN name END DESC,
+          CASE WHEN ?3 IN ('','name') THEN name END,id`
+		rows, err := tx.QueryContext(ctx, collection, a.Space, q.Filter, q.Order)
 		if err != nil {
 			return err
 		}
@@ -128,38 +120,43 @@ func (s *Service) Search(ctx context.Context, q api.ProjectQuery) (api.ProjectPa
 // Environments share the workspace's read scope. Other domains independently
 // narrow the already authorized page before returning any activity or totals.
 func (s *Service) cards(ctx context.Context, tx *sql.Tx, a access.Subject, ids []string, items []api.Project) error {
-	batch, err := json.Marshal(ids)
-	if err != nil {
-		return err
+	byID := make(map[string]*api.ProjectCard, len(items))
+	for _, item := range items {
+		byID[item.ID] = item.Card
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT project_id,count(*) FROM project_environments
-        WHERE space_id=? AND project_id IN (SELECT value FROM json_each(?)) GROUP BY project_id`, a.Space, string(batch))
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	counts := make(map[string]int, len(ids))
-	for rows.Next() {
-		var id string
-		var count int
-		if err = rows.Scan(&id, &count); err != nil {
-			return err
+	for batch := range slices.Chunk(ids, 16) {
+		args := make([]any, 17)
+		args[0] = a.Space
+		for i, id := range batch {
+			args[i+1] = id
 		}
-		counts[id] = count
-	}
-	if err = rows.Err(); err != nil {
-		return err
-	}
-	var delivery map[string]*api.ProjectDeliveryCard
-	if s.DeliveryCards != nil {
-		delivery, err = s.DeliveryCards(ctx, tx, a, ids)
+		rows, err := tx.QueryContext(ctx, `SELECT project_id,count(*) FROM project_environments
+ WHERE space_id=? AND project_id IN (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) GROUP BY project_id`, args...)
 		if err != nil {
 			return err
 		}
+		for rows.Next() {
+			var id string
+			var count int
+			if err = rows.Scan(&id, &count); err != nil {
+				rows.Close()
+				return err
+			}
+			byID[id].Environments = count
+		}
+		rows.Close()
+		if err = rows.Err(); err != nil {
+			return err
+		}
 	}
-	for _, item := range items {
-		item.Card.Environments = counts[item.ID]
-		item.Card.Delivery = delivery[item.ID]
+	if s.DeliveryCards != nil {
+		delivery, err := s.DeliveryCards(ctx, tx, a, ids)
+		if err != nil {
+			return err
+		}
+		for _, item := range items {
+			item.Card.Delivery = delivery[item.ID]
+		}
 	}
 	return nil
 }
