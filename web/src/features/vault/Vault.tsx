@@ -14,9 +14,13 @@ import Targets from './Targets'
 import { kinds, options, purposes, states } from './labels'
 import s from '../../patterns/Fields.module.css'
 
+function initialKind(purpose?: string) {
+  return purpose === 'delivery' || purpose === 'integration' ? 'job' : 'connection'
+}
+
 function command(action: string, v?: Credential): VaultChange {
   return { action, id: v?.id ?? '', revision: v?.revision ?? 0, name: '', purpose: action === 'create' ? 'connection' : '',
-    kind: action === 'attach' ? (v?.purpose === 'delivery' || v?.purpose === 'integration' ? 'job' : 'connection') : '', target: '', memberId: '', referenceId: '' }
+    kind: action === 'attach' ? initialKind(v?.purpose) : '', target: '', memberId: '', referenceId: '' }
 }
 const labels: Record<string, string> = { create: '新建凭据', rotate: '轮换凭据', pause: '暂停凭据', attach: '分配引用', withdraw: '撤回引用' }
 const warnings: Record<string, string> = {
@@ -39,8 +43,9 @@ export default function Vault({ client, account }: Context) {
   const [notice, report] = useState('')
   const [problem, fail] = useState('')
   const [busy, wait] = useState(false)
+  const purpose = draft?.action === 'attach' ? list.data?.find(v => v.id === draft.id)?.purpose : undefined
   const changed = !!draft && (draft.action === 'create' ? !!draft.name || draft.purpose !== 'connection' :
-    !!draft.target || !!draft.memberId || draft.kind !== 'connection')
+    !!draft.target || !!draft.memberId || draft.kind !== initialKind(purpose))
   const discard = useDraft(changed || !!plan)
   function cancel() {
     if (busy) return
@@ -110,7 +115,7 @@ export default function Vault({ client, account }: Context) {
           </>}
         </div>
         {draft.action === 'attach' && <Targets key={draft.id + draft.kind} client={client} account={account}
-          purpose={list.data?.find(v => v.id === draft.id)?.purpose ?? ''} kind={draft.kind} target={draft.target} pick={target => edit({ ...draft, target })} />}
+          purpose={purpose ?? ''} kind={draft.kind} target={draft.target} pick={target => edit({ ...draft, target })} />}
         {draft.action === 'attach' && !users.data?.length && <Alert type="info" showIcon title="请先给使用人分配引用权限" />}
       </div>
     </EditorModal>}

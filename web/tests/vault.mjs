@@ -26,6 +26,16 @@ async function targetTemplates(page, url, manager) {
   }
   await page.reload()
   const open = () => text(page, '按格式填写目标').click()
+  const attach = page.getByRole('dialog', { name: '分配引用', exact: true })
+  const cancel = async changed => {
+    await button(attach, '取消编辑').click()
+    if (changed) {
+      const leave = page.getByRole('dialog', { name: '离开前处理未保存的修改' })
+      await button(leave, '放弃编辑').click()
+      await leave.waitFor({ state: 'hidden' })
+    }
+    await attach.waitFor({ state: 'hidden' })
+  }
   const target = field(page, '目标标识')
   const fill = button(page, '填入目标标识')
   const id = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
@@ -35,7 +45,10 @@ async function targetTemplates(page, url, manager) {
     await fill.click()
     assert.equal(await target.inputValue(), value)
   }
-  await button(page.getByRole('group', { name: '交付模板' }), '分配引用').click()
+  const delivery = button(page.getByRole('group', { name: '交付模板' }), '分配引用')
+  await delivery.click()
+  await cancel(false)
+  await delivery.click()
   await open()
   await field(page, '来源别名').fill('https://example.org')
   assert.ok(await fill.isDisabled())
@@ -50,7 +63,7 @@ async function targetTemplates(page, url, manager) {
   await open()
   await field(page, '仓库标识').fill('team-a')
   await pick('registry.team-a')
-  await button(page, '取消编辑').click()
+  await cancel(true)
   await button(page.getByRole('group', { name: '集成模板' }), '分配引用').click()
   await open()
   await field(page, '项目编号').fill(id)
@@ -67,7 +80,7 @@ async function targetTemplates(page, url, manager) {
   await target.fill('manual-target')
   await field(page, 'SMTP 主机名').fill('')
   assert.equal(await target.inputValue(), 'manual-target')
-  await button(page, '取消编辑').click()
+  await cancel(true)
   return samples
 }
 
