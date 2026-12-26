@@ -352,6 +352,30 @@
 | internal/modules/iam/app/confirmations.go#Confirm | Verify claimFactor | #365 基线共用入口，验证当前密码及已启用的因素 |
 | internal/modules/iam/app/confirmations.go#issueConfirmation | claimFactor | #365 1A 抽取后的核验位置，仅身份重验分支核查动态码 |
 
+## 2A 节点和接入增量登记
+
+普通保存由服务端从本次写入的对象、字段差异和实际依赖判定。旧客户端若提交票据，仍须按该动作的用途、会话和当前影响消费。下表按相对基线新增的入口登记。
+
+| 文件或函数 | 记号 | 用途及工单 |
+| --- | --- | --- |
+| internal/modules/nodes/app/write.go#Review | Acknowledge | #367 核对端点、能力、外部引用、冻结目标或退役 |
+| internal/modules/nodes/app/write.go#Save | ConsumeImpact | #367 写入时比较引用、成员和仍有效的快照集合 |
+| internal/modules/nodes/app/groups.go#GroupReview | Acknowledge | #367 核对成员增减、角色变化和退役 |
+| internal/modules/nodes/app/groups.go#GroupSave | ConsumeImpact | #367 保留空组和纯改名直存 |
+| internal/modules/nodes/app/import_apply.go#ReviewTable | Acknowledge | #367 依照用户实际选中的覆盖行确认 |
+| internal/modules/nodes/app/import_apply.go#ApplyTable | ConsumeImpact | #367 按选中记录复查动作和修订 |
+| internal/modules/catalog/app/profiles.go#Review | Acknowledge | #367 只覆盖、清除和移除需要一次影响确认 |
+| internal/modules/catalog/app/profiles.go#Apply | ConsumeImpact | #367 混合变更逐目标复查 |
+| web/src/features/devices/Devices.tsx | deviceReview | #367 中断或撤销接入单独确认，签发、轮换和准入仍核验身份 |
+| internal/modules/identity/app/manage.go#Review | Acknowledge | #367 断开、撤销、封禁与解封，解封不恢复原身份 |
+| internal/modules/identity/app/manage.go#Apply | ConsumeImpact | #367 绑定实际会话代次与连接影响 |
+| web/src/features/ssh/Connections.tsx | sshReview | #367 #395 核对原有配置或独立比对首次指纹，主机换钥仍核验身份 |
+| internal/modules/ssh/app/bindings.go#Review | Acknowledge | #367 配置替换和首次或相同指纹 |
+| internal/modules/ssh/app/bindings.go#Apply | ConsumeImpact | #367 核对节点、主机、引用和配置修订 |
+| web/src/features/vault/Vault.tsx | Password new-password vaultReview | #367 新凭据输入框只接收业务秘密，暂停与撤回单独确认，轮换和授权仍核验身份 |
+| internal/modules/vault/app/change.go#Review | Acknowledge | #367 暂停、撤回使用引用 |
+| internal/modules/vault/app/change.go#Apply | ConsumeImpact | #367 实时校验引用和使用影响 |
+
 ## 1A 增量登记
 
 | 文件或函数 | 记号 | 用途及工单 |
