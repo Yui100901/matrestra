@@ -11,11 +11,12 @@ type JobParameter struct {
 	Kind string `json:"kind"`
 }
 type JobInventory struct {
-	Name       string         `json:"name"`
-	Owner      string         `json:"owner"`
-	Recipe     string         `json:"recipe"`
-	Parameters []JobParameter `json:"parameters"`
-	Facts      []JobFact      `json:"facts"`
+	Estimate   *DeliveryEstimate `json:"estimate,omitempty"`
+	Name       string            `json:"name"`
+	Owner      string            `json:"owner"`
+	Recipe     string            `json:"recipe"`
+	Parameters []JobParameter    `json:"parameters"`
+	Facts      []JobFact         `json:"facts"`
 }
 type JobComparison struct {
 	JenkinsBuild   int64        `json:"jenkinsBuild"`
@@ -81,6 +82,7 @@ type MigrationEvent struct {
 }
 type JobMigration struct {
 	MigrationRef
+	Capacity   *DeliveryCapacity `json:"capacity,omitempty"`
 	Inventory  JobInventory      `json:"inventory"`
 	State      string            `json:"state"`
 	Blockers   []string          `json:"blockers"`

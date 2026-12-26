@@ -509,6 +509,32 @@ export interface AssistantStatus {
 export interface AssistantCheck {
   protocol: number;
 }
+export interface DeliveryCheck {
+  code: string;
+  product?: number;
+  used: number | null;
+  limit: number;
+  atLeast: boolean;
+  blocked: boolean;
+}
+export interface DeliveryCapacity {
+  checks: Array<DeliveryCheck>;
+  blocked: boolean;
+}
+export interface OutputEstimate {
+  bytes?: number | null;
+  entries?: number | null;
+}
+export interface DeliveryEstimate {
+  archiveBytes?: number | null;
+  sourceFiles?: number | null;
+  products: Array<OutputEstimate>;
+}
+export interface DeliveryCapacityQuery {
+  projectId: string;
+  estimate: DeliveryEstimate;
+  jobCredential: boolean;
+}
 export interface JobParameter {
   name: string;
   kind: string;
@@ -520,6 +546,7 @@ export interface JobFact {
   resolved: boolean;
 }
 export interface JobInventory {
+  estimate?: DeliveryEstimate | null;
   name: string;
   owner: string;
   recipe: string;
@@ -568,6 +595,7 @@ export interface JobMigration {
   projectId: string;
   id: string;
   revision: number;
+  capacity?: DeliveryCapacity | null;
   inventory: JobInventory;
   state: string;
   blockers: Array<string>;
@@ -3606,6 +3634,7 @@ export interface Requests {
   assistantOrderApply: AssistantOrderApply;
   assistantStatus: undefined;
   assistantCheck: AssistantCheck;
+  deliveryCapacity: DeliveryCapacityQuery;
   migrationList: MigrationQuery;
   migrationDetail: MigrationRef;
   migrationReview: MigrationReview;
@@ -3900,6 +3929,7 @@ export interface Responses {
   assistantOrderApply: AssistantOrder;
   assistantStatus: AssistantStatus;
   assistantCheck: AssistantStatus;
+  deliveryCapacity: DeliveryCapacity;
   migrationList: MigrationPage;
   migrationDetail: JobMigration;
   migrationReview: Ticket;
@@ -4194,6 +4224,7 @@ export const endpoints = {
   assistantOrderApply: { method: "POST", path: "/api/v1/ai/models/apply" }, // AssistantOrder
   assistantStatus: { method: "GET", path: "/api/v1/ai/status" }, // AssistantStatus
   assistantCheck: { method: "POST", path: "/api/v1/ai/check" }, // AssistantStatus
+  deliveryCapacity: { method: "POST", path: "/api/v1/delivery/capacity" }, // DeliveryCapacity
   migrationList: { method: "POST", path: "/api/v1/delivery/migrations" }, // MigrationPage
   migrationDetail: { method: "POST", path: "/api/v1/delivery/migrations/detail" }, // JobMigration
   migrationReview: { method: "POST", path: "/api/v1/delivery/migrations/review" }, // Ticket
