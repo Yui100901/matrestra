@@ -310,6 +310,30 @@ try {
     assert.equal(safeQuery.get('conflicts'), '1')
     assert.equal(safeQuery.get('page'), '1')
     await copy.close()
+
+    // Start in the same narrow, local-time context as the Shanghai switch.
+    // Real arrow keys wrap to the end of the virtual list and unmount the
+    // target. Reuse the open menu, then switch back as it is closing.
+    await viewer.setViewportSize({ width: 320, height: 850 })
+    await viewer.goto(url + '/console/calendar?day=2026-12-30&zone=UTC')
+    await text(button(viewer, '2026-12-29'), '共 0 项').waitFor()
+    const zone = box(viewer, '显示时区')
+    await zone.press('Enter')
+    const rows = viewer.locator('.ant-select-dropdown .ant-select-item-option')
+    const active = viewer.locator('.ant-select-dropdown:visible .ant-select-item-option-active:visible')
+    const shanghai = text(rows, 'Asia/Shanghai')
+    await shanghai.waitFor()
+    await text(active, 'UTC').waitFor()
+    await zone.press('ArrowUp')
+    await zone.press('ArrowUp')
+    await text(active, 'Australia/Sydney').waitFor()
+    await shanghai.waitFor({ state: 'detached' })
+    await choose(viewer, '显示时区', 'Asia/Shanghai')
+    await text(button(viewer, '2026-12-29'), '共 2 项').waitFor()
+    await choose(viewer, '显示时区', 'UTC')
+    await text(button(viewer, '2026-12-29'), '共 0 项').waitFor()
+    assert.equal(await viewer.evaluate(() => scrollY), 0)
+
     await button(user, '登记服务').click()
     await field(user, '服务名称').fill('撤权后不可恢复')
     await button(user, '暂存并返回列表').click()
