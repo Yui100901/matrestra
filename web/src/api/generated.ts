@@ -957,6 +957,7 @@ export interface BuildProfile {
   machine: ProjectUse;
 }
 export interface BuildResult {
+  capacity?: DeliveryCheck | null;
   artifacts?: Array<string>;
   id: string;
   projectId: string;

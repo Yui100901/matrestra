@@ -6,6 +6,16 @@ import os
 import stat
 
 
+PRODUCT_BYTES = 16 << 20
+PRODUCT_ENTRIES = 2048
+
+
+class CapacityOverflow(ValueError):
+    def __init__(self, code, used):
+        self.code = code
+        self.used = used
+
+
 def platform_id():
     arch = os.uname().machine
     arch = {"x86_64": "amd64", "aarch64": "arm64", "armv7l": "arm", "i686": "386"}.get(arch, arch)
@@ -50,8 +60,10 @@ def read_content(parent, name, kind, budget, include=True):
         fd = os.open(leaf, flags | (os.O_DIRECTORY if is_dir else 0), dir_fd=directory)
         try:
             meta = os.fstat(fd)
-            if not os.path.samestat(meta, before) or len(entries) >= 2048:
+            if not os.path.samestat(meta, before):
                 raise ValueError()
+            if len(entries) >= PRODUCT_ENTRIES:
+                raise CapacityOverflow("product_entries", len(entries) + 1)
             if is_dir:
                 if path:
                     entries.append((path, "D", None, None))
@@ -59,8 +71,10 @@ def read_content(parent, name, kind, budget, include=True):
                     for child in stream:
                         visit(fd, child.name, path + "/" + child.name if path else child.name, None)
             else:
-                if budget[0] < meta.st_size or meta.st_nlink != 1:
+                if meta.st_nlink != 1:
                     raise ValueError()
+                if budget[0] < meta.st_size:
+                    raise CapacityOverflow("product_bytes", PRODUCT_BYTES - budget[0] + meta.st_size)
                 budget[0] -= meta.st_size
                 with os.fdopen(fd, "rb", closefd=False) as f:
                     data = f.read(meta.st_size + 1)

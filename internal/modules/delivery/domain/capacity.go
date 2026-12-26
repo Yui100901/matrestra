@@ -31,6 +31,22 @@ func SourceLimit(files int, size int64, partial bool) *api.DeliveryCheck {
 	return nil
 }
 
+// OutputLimit only accepts known dimensions. Limits come from the host, not
+// the remote sender. Bytes share one budget, entries are per product.
+func OutputLimit(code string, used int64, product int, partial bool) *api.DeliveryCheck {
+	var check api.DeliveryCheck
+	switch code {
+	case "product_bytes":
+		check = measure(code, &used, MaxProductBytes, 0, partial)
+	case "product_entries":
+		check = measure(code, &used, MaxEntries, product, partial)
+	}
+	if !check.Blocked || !validCount(&used) {
+		return nil
+	}
+	return &check
+}
+
 func validCount(n *int64) bool {
 	return n == nil || *n >= 0 && *n <= MaxEstimate
 }

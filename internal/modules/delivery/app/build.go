@@ -204,16 +204,9 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 	if err != nil {
 		return s.LookupBuild(ctx, t)
 	}
-	capture(&r, reply, b.Credential != "")
+	items := receiveBuild(b, &r, reply)
 	if r.Status == "review" {
 		return r, nil
-	}
-	var items []original
-	if r.Status == "success" {
-		var ok bool
-		if items, ok = intake(b, r, reply); !ok {
-			r.Status = "failed"
-		}
 	}
 	err = s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
 		for _, item := range items {

@@ -33,7 +33,16 @@ type Request struct {
 	Timeout         int
 	Archive, Secret []byte
 }
+
+// Overflow is an untrusted hint from the sender. The host validates the
+// code, ordinal and observed count against its own limits before recording.
+type Overflow struct {
+	Code    string
+	Product int
+	Used    int64
+}
 type Reply struct {
+	Capacity    *Overflow
 	Platform    string
 	Products    []domain.Content
 	Status      string
