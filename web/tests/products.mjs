@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
 import { generateKeyPairSync } from 'node:crypto'
+import { commands } from './commerce.mjs'
 import { productSaves } from './product-saves.mjs'
 import { launch, withHost } from './runtime.mjs'
 import { acknowledge, api, apply, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, text } from './live.mjs'
@@ -21,10 +22,7 @@ try {
     const observer = await member(admin, reader, url, 'viewer', '单产品读者')
     await assign(admin, url, author.id, '产品发布', ['products.create', 'products.read', 'products.install',
       'products.publish', 'products.policy', 'identity.read', 'identity.enroll', 'nodes.types', 'nodes.define', 'nodes.create'])
-    async function save(path, change) {
-      const { token } = await api(editor, url, path + '/review', { change, proof: { password: author.password } })
-      return api(editor, url, path + '/apply', { change, token })
-    }
+    const save = commands(editor, url, author.password)
     const definition = await api(editor, url, 'nodes/types/publish', {
       definition: { name: '桌面端', kind: 'software', schema: { properties: [], events: [], actions: [] } },
     })

@@ -114,7 +114,7 @@ func (s *Service) Apply(ctx context.Context, in api.ServiceApply) (api.ServicePo
 		if err != nil {
 			return err
 		}
-		if err = s.Index(ctx, tx, a.Space, api.Resource{Object: object(p), Name: p.Name, Owner: "services", Kind: "service"}); err != nil {
+		if err = s.Index(ctx, tx, a.Space, api.Resource{Object: object(p), Name: p.Name, Owner: "services", Kind: "service", UpdatedAt: s.Bus.Now().UnixMilli()}); err != nil {
 			return err
 		}
 		for _, old := range d.Before.Addresses {
