@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, button, choose, enable, field, noOverflow, secret, text } from './live.mjs'
+import { api, apply, button, choose, enable, field, member, noOverflow, secret, settledDialog, text } from './live.mjs'
 
 const browser = await launch()
 try {
@@ -60,6 +60,42 @@ try {
       await text(catalog, '已' + action).waitFor()
     }
     await enable(page, url, 'nodes', 'identity', 'products', 'licenses')
+    // Exercise actual node coordinates from the complete installation, including
+    // the two dimensions that both contain the opaque node ID.
+    const viewer = await browser.newPage()
+    const visitor = await member(page, viewer, url, 'observer', '设备值班员', 'default')
+    const definition = await api(page, url, 'nodes/types/publish', {
+      definition: { name: '照明控制器', kind: 'device', schema: { properties: [], events: [], actions: [] } },
+    })
+    const add = name => api(page, url, 'nodes/save', {
+      change: { action: 'create', name, typeId: definition.id, version: 1, endpoints: [] },
+    })
+    const selected = await add('门厅灯')
+    const outside = await add('仓库灯')
+    await api(page, url, 'iam/roles', { name: '设备查看员', permissions: ['nodes.read'] })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await visit('grant-groups')
+    await button(page, '新建授权组').click()
+    await field(page, '组名称').fill('门厅值班')
+    await choose(page, '资源角色', '设备查看员')
+    await choose(page, '组成员', '设备值班员 · observer')
+    await page.keyboard.press('Escape')
+    await choose(page, '项目', 'inventory')
+    await choose(page, '环境', 'device')
+    await choose(page, '节点', '门厅灯 · ' + selected.id)
+    await choose(page, '资源', '门厅灯 · ' + selected.id)
+    await button(page, '添加范围').click()
+    await noOverflow(page)
+    await button(page, '预览组授权').click()
+    await button(await settledDialog(page), '确认提交').click()
+    await text(page, '新建授权组已完成，已记录审计。').waitFor()
+    const group = (await api(page, url, 'iam/authorization')).groups.find(g => g.name === '门厅值班')
+    assert.deepEqual(group.memberIds, [visitor.id])
+    assert.equal((await api(viewer, url, 'nodes/detail', { id: selected.id })).id, selected.id)
+    await api(viewer, url, 'nodes/detail', { id: outside.id }, 403)
+    await noOverflow(page)
+    await viewer.close()
+    await page.setViewportSize({ width: 1440, height: 960 })
     await visit('products')
     await button(page, '新建产品').click()
     await field(page, '产品名称').fill('个人订阅工具')

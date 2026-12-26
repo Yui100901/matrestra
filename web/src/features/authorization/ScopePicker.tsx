@@ -13,10 +13,18 @@ export default function ScopePicker({ value, targets, change }: {
     {keys.map((key, i) => {
       const parents = keys.slice(0, i)
       const matches = targets.filter(t => parents.every(k => value[k] === t.scope[k]))
-      const values = [...new Set(matches.map(t => t.scope[key]))]
+      const options = new Map<string, string>()
+      for (const t of matches) {
+        const id = t.scope[key]
+        // The directory supplies names only for nodes this caller can read.
+        if ((key === 'node' || key === 'object') && t.name && t.id === id && t.scope.node === id) {
+          options.set(id, t.name + ' · ' + id)
+        } else if (!options.has(id)) options.set(id, id)
+      }
       return <label key={key} className={s.label}>{labels[i]}
         <Select aria-label={labels[i]} placeholder={'选择' + labels[i]} value={value[key] || undefined}
-          disabled={!values.length} options={values.map(value => ({ label: value, value }))}
+          disabled={!options.size} showSearch={{ optionFilterProp: 'label' }}
+          options={Array.from(options, ([value, label]) => ({ label, value }))}
           onChange={v => {
             const next = { ...emptyScope, [key]: v }
             for (const parent of parents) next[parent] = value[parent]
