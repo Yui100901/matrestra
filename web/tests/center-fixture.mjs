@@ -6,7 +6,7 @@ export const centerModules = ['catalog', 'nodes', 'identity', 'https', 'products
 
 // Provision using only the public management API. The test harness issues
 // a fresh bootstrap code and generates all keys in its own temporary root.
-export async function center(admin, editor, url, code) {
+export async function center(admin, editor, url, code, { name = '绘图软件', version = '1.0', features } = {}) {
   await bootstrap(admin, url, code)
   await enable(admin, url, ...centerModules)
   const enabled = (await api(admin, url, 'modules')).filter(m => m.state === 'enabled').map(m => m.id).sort()
@@ -19,12 +19,12 @@ export async function center(admin, editor, url, code) {
   const definition = await api(editor, url, 'nodes/types/publish', {
     definition: { name: '桌面软件', kind: 'software', schema: { properties: [], events: [], actions: [] } },
   })
-  let p = await product(save, '绘图软件')
+  let p = await product(save, name, features)
   const read = () => api(editor, url, 'products/detail', { id: p.id })
   const change = async (action, fields) => {
     p = await save('products', { id: p.id, revision: p.revision, action, ...fields })
   }
-  await change('draft', { label: '1.0' })
+  await change('draft', { label: version })
   const releaseId = (await read()).releases[0].id
   await change('publish', { releaseId })
 

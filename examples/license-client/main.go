@@ -108,6 +108,10 @@ func (x *installation) execute(ctx context.Context, in command) (result, error) 
 		out.SeatUntil, out.LicenseUntil, out.GraceUntil = l.ExpiresAt, l.LicenseUntil, l.GraceUntil
 	case "authorize":
 		return out, c.Authorize(ctx, x.binding, in.Feature)
+	case "authorizeFree":
+		// The server still checks the installation, release and declared feature.
+		// An expired or moved commercial binding must not shadow a free feature.
+		return out, c.Authorize(ctx, device.Binding{SoftwareRef: x.software}, in.Feature)
 	case "offline":
 		allowed := c.OfflineAllowed(x.binding, in.Feature)
 		out.Allowed = &allowed

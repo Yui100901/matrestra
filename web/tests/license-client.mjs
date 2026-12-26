@@ -19,6 +19,7 @@ try {
     await withTerminals(runtime, async start => {
       const { call } = await register(start, fixture, 'Go 接入示例', true)
       const claim = { key: issued.key, requestId: secret() }
+      await call('authorizeFree', { feature: edit }, 'business_denied')
       const active = await call('activate', claim)
       const first = await call('heartbeat')
       assert.equal(first.bindingId, active.bindingId)
