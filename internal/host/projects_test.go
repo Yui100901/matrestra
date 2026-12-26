@@ -49,7 +49,7 @@ func (h *projectLab) prepare(t *testing.T, c api.ProjectChange) (api.ProjectImpa
 	}
 	in := api.ApplyProject{Change: c}
 	if impact.RequiresProof {
-		ticket, err := s.Review(h.ctx, api.ProjectReview{Change: c, Proof: operatorProof()})
+		ticket, err := s.Review(h.ctx, api.ProjectReview{Change: c, Stamp: impact.Stamp})
 		if err != nil {
 			t.Fatal("review", err)
 		}
