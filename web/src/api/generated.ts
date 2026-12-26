@@ -2621,7 +2621,7 @@ export interface BatchChoice {
 }
 export interface BatchReview {
   choice: BatchChoice;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface BatchApply {
   choice: BatchChoice;
@@ -2760,7 +2760,7 @@ export interface ActionQuery {
 export interface ActionCheck {
   id: string;
   finding: string;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface ApplyCheck {
   id: string;
