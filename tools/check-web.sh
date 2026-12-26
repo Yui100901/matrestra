@@ -27,6 +27,7 @@ npm run build:lab
 (cd .. && bash tools/check-agent.sh --console)
 npm test
 node tests/installation-root.mjs
+node tests/experience.mjs
 for tag in delivery complete; do
   MATRESTRA_TEST_RELEASE_WEB="$tag" go test -count=1 -run '^TestReleaseConsole$' ../internal/host
 done

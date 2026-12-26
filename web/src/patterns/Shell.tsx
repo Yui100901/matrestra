@@ -1,15 +1,16 @@
 import { useState, type ReactNode } from 'react'
 import { Button, Drawer, Input } from 'antd'
-import { MenuOutlined, SearchOutlined } from '@ant-design/icons'
+import { DownOutlined, MenuOutlined, SearchOutlined } from '@ant-design/icons'
 import mark from '../design/mark.svg'
 import { matchesSearch } from './search'
 import s from './Shell.module.css'
 
-type Link = { id: string; label: string; icon: ReactNode; href: string; section?: string; keywords?: string[] }
+type Link = { id: string; label: string; icon: ReactNode; href: string; section?: string; keywords?: string[]; searchOnly?: boolean }
 type Props = {
   context: ReactNode
   active: string
   links: Link[]
+  order?: string[]
   children: ReactNode
   actions?: ReactNode
   footer?: ReactNode
@@ -23,20 +24,26 @@ export function Brand() {
   </div>
 }
 
-export function Shell({ context, active, links, actions, children, footer, navigate }: Props) {
+export function Shell({ context, active, links, actions, children, footer, navigate, order = [] }: Props) {
   const [open, setOpen] = useState(false)
   const [query, search] = useState('')
+  const [collapsed, fold] = useState<string[]>([])
   const term = query.trim().toLowerCase()
   const grouped = new Map<string, Link[]>()
   for (const link of links) {
+    if (link.searchOnly && !term) continue
     const section = link.section ?? ''
     if (!matchesSearch(term, section, link.id, link.label, ...(link.keywords ?? []))) continue
     const group = grouped.get(section)
     if (group) group.push(link)
     else grouped.set(section, [link])
   }
+  const rank = (section: string) => !section ? -1 : order.includes(section) ? order.indexOf(section) : order.length
+  const groups = Array.from(grouped).sort(([a], [b]) => rank(a) - rank(b))
   function go(href: string) {
     if (!navigate) return
+    const section = links.find(item => item.href === href)?.section
+    if (term && section) fold(list => list.filter(name => name !== section))
     setOpen(false)
     search('')
     navigate(href)
@@ -45,29 +52,37 @@ export function Shell({ context, active, links, actions, children, footer, navig
     {navigate && links.length > 1 && <div className={s.search}>
       <Input prefix={<SearchOutlined />} aria-label="查找菜单" placeholder="查找菜单" value={query} allowClear
         onChange={e => search(e.target.value)} onPressEnter={e => {
-          const first = grouped.values().next().value?.[0]
+          const first = groups[0]?.[1][0]
           if (first && term && !e.nativeEvent.isComposing) go(first.href)
         }} onKeyDown={e => {
           if (e.key === 'Escape' && query) { e.stopPropagation(); search('') }
         }} />
     </div>}
-    {!grouped.size && <span role="status">没有匹配的功能</span>}
-    {Array.from(grouped, ([section, entries]) => <div key={section} className={s.section}>
-      {section && <strong>{section}</strong>}
-      {entries.map(({ id, href, icon, label }) =>
+    <div className={s.groups}>
+    {!groups.length && <span role="status">没有匹配的功能</span>}
+    {groups.map(([section, entries]) => {
+      const expanded = !!term || !collapsed.includes(section)
+      return <div key={section} className={s.section}>
+      {section && <button className={s.toggle} type="button" aria-expanded={expanded} disabled={!!term}
+        onClick={() => fold(list => expanded ? [...list, section] : list.filter(v => v !== section))}>
+        {section}<DownOutlined aria-hidden="true" />
+      </button>}
+      {expanded && entries.map(({ id, href, icon, label }) =>
         <a key={id} aria-label={label} href={href} aria-current={active === id ? 'page' : undefined} onClick={event => {
           if (!navigate || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
           event.preventDefault()
           go(href)
         }}>{icon}{label}</a>)}
-    </div>)}
+    </div>})}
+    </div>
   </nav>
 
   return <div className={s.layout}>
     <a className={s.skip} href="#workspace">跳到工作区</a>
     <aside className={s.rail}><Brand />{nav}{footer && <div className={s.footer}>{footer}</div>}</aside>
     <Drawer title={<Brand />} open={open} onClose={() => setOpen(false)} placement="left"
-      size={260} destroyOnHidden>
+      styles={{ body: { display: 'flex', flexDirection: 'column', overflow: 'hidden', paddingBlock: 8 } }}
+      size={268} destroyOnHidden>
       {nav}
     </Drawer>
     <div className={s.right}>
