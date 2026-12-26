@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import EditorModal from '../../patterns/EditorModal'
-import { Alert, Input, Radio, Select } from 'antd'
+import { PageHeader, Panel } from '../../ui'
+import { Alert, Button, Input, Radio, Select } from 'antd'
 import type { ClientApp, ClientChange, ClientImpact, ClientResult } from '../../api/generated'
 import type { Context } from '../account/Workspace'
 import { useRead } from '../../patterns/useRead'
@@ -53,42 +54,54 @@ export default function Editor({ client, account, app, initial, close, saved }: 
   const incomplete = (p && (!p.name.trim() || !(machine ? p.machineId : p.redirectUri))) ||
     (scope && (!scope.memberId || !scope.instanceId || !scope.expiresAt ||
       scope.operations.length + scope.properties.length + scope.events.length === 0))
-  if (!impact) return <EditorModal title={title} width={780}
-    onCancel={() => {
-      if (busy) return
-      if (initial === draft) close()
-      else discard(close)
-    }}
-    okText="预览影响" cancelText="取消" confirmLoading={busy} okButtonProps={{ disabled: !!incomplete }}
-    onOk={() => void run(async () => preview(await client.call('clientPreview', draft)))}>
-    <div className={s.stack}>
-      {app && <strong>{app.registration.name} · {app.id}</strong>}
-      {p && <>
-        <label className={s.field}>应用名称<Input aria-label="应用名称" value={p.name} maxLength={80}
-          onChange={e => update({ ...draft, registration: { ...p, name:e.target.value } })} /></label>
-        <Radio.Group aria-label="应用类型" value={p.kind}
-          options={[option('public','手机或平板'), option('machine','服务端机器')]}
-          onChange={e => update({ ...draft, registration: { ...p,kind:e.target.value,redirectUri:'',machineId:'' } })} />
-        {machine ? <>
-          {picker('机器成员', p.machineId, machineId => update({ ...draft, registration:{...p,machineId} }))}
-          <div className={s.muted}>只接受独立的应用成员。登记后先轮换密钥，再启用并授予实例范围。</div>
-        </> : <>
-          <label className={s.field}>固定回调地址<Input aria-label="固定回调地址" value={p.redirectUri}
-            placeholder="com.example.tablet:/callback" autoComplete="off"
-            onChange={e => update({ ...draft,registration:{ ...p,redirectUri:e.target.value.trim() } })} /></label>
-          <div className={s.muted}>使用系统浏览器和 S256 PKCE。回调必须逐字匹配登记地址，公共客户端不分发共享密钥。</div>
+  function cancel() {
+    if (busy) return
+    if (initial === draft) close()
+    else discard(close)
+  }
+  const check = () => void run(async () => preview(await client.call('clientPreview', draft)))
+  if (!impact) {
+    const form = <div className={s.stack}>
+        {app && <strong>{app.registration.name} · {app.id}</strong>}
+        {p && <>
+          <label className={s.field}>应用名称<Input aria-label="应用名称" value={p.name} maxLength={80}
+            onChange={e => update({ ...draft, registration: { ...p, name:e.target.value } })} /></label>
+          <Radio.Group aria-label="应用类型" value={p.kind}
+            options={[option('public','手机或平板'), option('machine','服务端机器')]}
+            onChange={e => update({ ...draft, registration: { ...p,kind:e.target.value,redirectUri:'',machineId:'' } })} />
+          {machine ? <>
+            {picker('机器成员', p.machineId, machineId => update({ ...draft, registration:{...p,machineId} }))}
+            <div className={s.muted}>只接受独立的应用成员。登记后先轮换密钥，再启用并授予实例范围。</div>
+          </> : <>
+            <label className={s.field}>固定回调地址<Input aria-label="固定回调地址" value={p.redirectUri}
+              placeholder="com.example.tablet:/callback" autoComplete="off"
+              onChange={e => update({ ...draft,registration:{ ...p,redirectUri:e.target.value.trim() } })} /></label>
+            <div className={s.muted}>使用系统浏览器和 S256 PKCE。回调必须逐字匹配登记地址，公共客户端不分发共享密钥。</div>
+          </>}
         </>}
-      </>}
-      {scope && <>
-        {machine ? <div className={s.code}>机器成员 {scope.memberId}</div> :
-          picker('委托成员',scope.memberId,memberId => update({ ...draft,scope:{ ...scope,memberId } }))}
-        <Grant client={client} value={scope} set={scope => update({ ...draft,scope })} />
-      </>}
-      {draft.grantId && <div className={s.code}>授权 {draft.grantId}</div>}
-      {!scope && <Alert type="info" title={danger} />}
-      {error && <Alert type="error" title={error} description={scope ? '请检查绑定修订、有效期、字段与双方当前权限。同一主体和实例已有授权时请先撤销。' : undefined} />}
+        {scope && <>
+          {machine ? <div className={s.code}>机器成员 {scope.memberId}</div> :
+            picker('委托成员',scope.memberId,memberId => update({ ...draft,scope:{ ...scope,memberId } }))}
+          <Grant client={client} value={scope} set={scope => update({ ...draft,scope })} />
+        </>}
+        {draft.grantId && <div className={s.code}>授权 {draft.grantId}</div>}
+        {!scope && <Alert type="info" title={danger} />}
+        {error && <Alert type="error" title={error} description={scope ? '请检查绑定修订、有效期、字段与双方当前权限。同一主体和实例已有授权时请先撤销。' : undefined} />}
+      </div>
+    if (scope) return <div className={s.stack}>
+      <PageHeader title={title} description={danger} />
+      <Panel title="成员与实例权限">
+        {form}
+        <div className={s.actions}>
+          <Button type="primary" disabled={!!incomplete} loading={busy} onClick={check}>预览影响</Button>
+          <Button disabled={busy} onClick={cancel}>取消</Button>
+        </div>
+      </Panel>
     </div>
-  </EditorModal>
+    return <EditorModal title={title} width={560} onCancel={cancel}
+      okText="预览影响" cancelText="取消" confirmLoading={busy} okButtonProps={{ disabled: !!incomplete }}
+      onOk={check}>{form}</EditorModal>
+  }
 
   const next = impact.application
   return <Sensitive client={client} title={title} danger={danger}

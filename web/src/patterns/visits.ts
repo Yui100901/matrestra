@@ -13,6 +13,7 @@ export type Filters = {
   offset?: number
   suggest?: boolean
   nodeSelection?: { id: string; revision: number }[]
+  clientCursors?: string[]
   catalogExpanded?: boolean
   catalogView?: { id: string; revision: number; access: number }
   conditions?: { field: string; value: string }[]
