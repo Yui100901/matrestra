@@ -509,6 +509,25 @@ export interface AssistantStatus {
 export interface AssistantCheck {
   protocol: number;
 }
+export interface DeliveryActivity {
+  id: string;
+  status: string;
+  at: number;
+  rollback?: boolean;
+}
+export interface DeliveryOverview {
+  projectId: string;
+  canBuild: boolean;
+  canReadArtifacts: boolean;
+  canReadReleases: boolean;
+  builds: Array<DeliveryActivity>;
+  deployments: Array<DeliveryActivity>;
+  releases: Array<DeliveryActivity>;
+}
+export interface DeliveryOverviewQuery {
+  projectId: string;
+  accessOnly: boolean;
+}
 export interface DeliveryCheck {
   code: string;
   product?: number;
@@ -3689,6 +3708,7 @@ export interface Requests {
   assistantOrderApply: AssistantOrderApply;
   assistantStatus: undefined;
   assistantCheck: AssistantCheck;
+  deliveryOverview: DeliveryOverviewQuery;
   deliveryCapacity: DeliveryCapacityQuery;
   migrationList: MigrationQuery;
   migrationDetail: MigrationRef;
@@ -3985,6 +4005,7 @@ export interface Responses {
   assistantOrderApply: AssistantOrder;
   assistantStatus: AssistantStatus;
   assistantCheck: AssistantStatus;
+  deliveryOverview: DeliveryOverview;
   deliveryCapacity: DeliveryCapacity;
   migrationList: MigrationPage;
   migrationDetail: JobMigration;
@@ -4281,6 +4302,7 @@ export const endpoints = {
   assistantOrderApply: { method: "POST", path: "/api/v1/ai/models/apply" }, // AssistantOrder
   assistantStatus: { method: "GET", path: "/api/v1/ai/status" }, // AssistantStatus
   assistantCheck: { method: "POST", path: "/api/v1/ai/check" }, // AssistantStatus
+  deliveryOverview: { method: "POST", path: "/api/v1/delivery/overview" }, // DeliveryOverview
   deliveryCapacity: { method: "POST", path: "/api/v1/delivery/capacity" }, // DeliveryCapacity
   migrationList: { method: "POST", path: "/api/v1/delivery/migrations" }, // MigrationPage
   migrationDetail: { method: "POST", path: "/api/v1/delivery/migrations/detail" }, // JobMigration

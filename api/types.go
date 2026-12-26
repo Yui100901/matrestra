@@ -50,6 +50,7 @@ var Endpoints = []Endpoint{
 	{"assistantStatus", "GET", "/api/v1/ai/status", AssistantStatus{}, nil},
 	{"assistantCheck", "POST", "/api/v1/ai/check", AssistantStatus{}, AssistantCheck{}},
 
+	{"deliveryOverview", "POST", "/api/v1/delivery/overview", DeliveryOverview{}, DeliveryOverviewQuery{}},
 	{"deliveryCapacity", "POST", "/api/v1/delivery/capacity", DeliveryCapacity{}, DeliveryCapacityQuery{}},
 	{"migrationList", "POST", "/api/v1/delivery/migrations", MigrationPage{}, MigrationQuery{}},
 	{"migrationDetail", "POST", "/api/v1/delivery/migrations/detail", JobMigration{}, MigrationRef{}},
