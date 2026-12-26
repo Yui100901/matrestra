@@ -333,6 +333,7 @@ try {
       if (tag === 'complete') await menu('场景与操作', project)
       await menu('分层配置', project)
       await menu('项目工作台', project)
+      await button(page, '返回项目列表').click()
       await button(page, other.name).click()
       await identifier(page, other.id).first().waitFor()
       if (tag === 'complete') await menu('容器与应用迁移', other)

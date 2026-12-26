@@ -1,0 +1,64 @@
+.toolbar, .view, .metrics, .meta, .top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
+}
+.toolbar > :first-child { flex: 1 1 240px; }
+.view { justify-content: space-between; }
+.toolbar > :global(.ant-select) { min-width: min(140px, 100%); }
+.cards, .list { display: grid; gap: var(--gap); min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.cards { grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr)); }
+.project {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 12px;
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  padding: clamp(12px, 2vw, 20px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+  overflow-wrap: anywhere;
+}
+.cards .project { grid-template-rows: auto 1fr auto auto; }
+.project:hover, .project:focus-within, .project:focus { border-color: var(--accent); }
+.project:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.top { flex-wrap: nowrap; }
+.open {
+  background: transparent;
+  text-align: left;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 1.12em;
+  font-weight: 650;
+  color: var(--accent);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+}
+.open::after { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: 12px; }
+.open:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
+.open:focus-visible { outline: 0; }
+.top > :global(.ant-btn), .meta button { position: relative; z-index: 2; }
+.meta, .description { color: var(--muted); min-width: 0; font-size: .9em; }
+.description { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.meta { border-top: 1px solid var(--line); padding-top: 10px; }
+.list { gap: 6px; }
+.list .project { gap: 6px 16px; padding-block: 10px; }
+@media (min-width: 920px) {
+  .list .project { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
+  .list .meta { grid-column: 1 / -1; padding-top: 0; border: 0; }
+}
+@media (max-width: 680px) {
+  .toolbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .toolbar > :first-child { grid-column: 1 / -1; }
+  .toolbar > :global(.ant-select) { min-width: 0; }
+  .view > :global(.ant-segmented) { max-width: 100%; }
+}
