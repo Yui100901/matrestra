@@ -8,6 +8,10 @@ import { accountRule } from './rules'
 import s from './account.module.css'
 
 export default function Spaces({ account, client, refresh }: Context) {
+  const [form] = Form.useForm<CreateSpace>()
+  const slug = Form.useWatch('slug', form)
+  const name = Form.useWatch('name', form)
+  const ready = accountRule.pattern.test(slug ?? '') && !!name?.trim()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   async function create(input: CreateSpace) {
@@ -26,12 +30,12 @@ export default function Spaces({ account, client, refresh }: Context) {
       <Panel title="创建空间">
         <div className={s.stack}>
           {error && <Alert type="error" showIcon title={error} />}
-          <Form<CreateSpace> layout="vertical" requiredMark={false} onFinish={create}>
+          <Form<CreateSpace> form={form} layout="vertical" requiredMark={false} onFinish={create}>
             <Form.Item label="空间标识" name="slug" rules={[accountRule]}><Input maxLength={48} /></Form.Item>
             <Form.Item label="空间名称" name="name" rules={[{ required: true, whitespace: true, message: '请填写空间名称' }]}>
               <Input maxLength={64} />
             </Form.Item>
-            <Button htmlType="submit" type="primary" loading={busy}>创建空间</Button>
+            <Button htmlType="submit" type="primary" disabled={!ready} loading={busy}>创建空间</Button>
           </Form>
         </div>
       </Panel>

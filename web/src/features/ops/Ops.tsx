@@ -27,6 +27,14 @@ export default function Ops({ account, client }: Context) {
   const [review, confirm] = useState<OpsPreview>()
   const [detail, show] = useState<OpsDetail>()
   const [notice, report] = useState('')
+  const [refreshing, refresh] = useState('')
+  function refreshButton(label: string) {
+    return <Button aria-label={'刷新' + label} loading={refreshing === label} disabled={busy || !!refreshing}
+      onClick={() => {
+        refresh(label)
+        void list.reload().finally(() => refresh(''))
+      }}>刷新</Button>
+  }
   const [proof, record] = useState({ node: '', outcome: 'success', evidence: '' })
   useDraft(!!draft)
   const kinds = Object.keys(point).filter(k => account.scoped.includes(point[k] || '') && (point[k] !== 'ops.lifecycle' || list.data?.lifecycle))
@@ -87,7 +95,7 @@ export default function Ops({ account, client }: Context) {
       </div>
     </Panel> : <div className={s.columns}>
       <div className={s.stack}>
-        <Panel title="常用方案" extra={<Button onClick={() => void list.reload()}>刷新</Button>}>
+        <Panel title="常用方案" extra={refreshButton('常用方案')}>
           {list.data?.plans.length === 0 && (!kinds.length || !canSelect ?
             <NextStep kind="readonly" message="创建方案需要节点读取和对应的运维操作权限，请联系管理员申请。" /> :
             hosts === false ? <NextStep kind="required" message={account.permissions.includes('nodes.create') ?
@@ -106,7 +114,7 @@ export default function Ops({ account, client }: Context) {
             <Button onClick={() => start(v.definition)}>查看方案</Button>
           </div>)}
         </Panel>
-        <Panel title="计划记录">
+        <Panel title="计划记录" extra={refreshButton('计划记录')}>
           {list.data?.ticks.length === 0 && <NextStep kind="empty" message="定时计划触发后，会在此记录执行时间和漏跑处理结果。" />}
           {list.data?.ticks.map(v => <div key={v.planId + v.due} className={s.row}>
             <div className={s.grow}>{v.name} · {statuses[v.status]}<div className={s.muted}>应执行 {time(v.due)} · 记录 {time(v.at)}</div></div>
@@ -133,7 +141,7 @@ export default function Ops({ account, client }: Context) {
             <details><summary>逐次回执</summary>{detail.history.map((v, i) => result(v, i, true))}</details>
           </div>
         </Panel>}
-        <Panel title="执行历史">
+        <Panel title="执行历史" extra={refreshButton('执行历史')}>
           {list.data?.runs.length === 0 && <NextStep kind="empty" message="执行过的批次会在这里显示进度和核对结果。" />}
           {list.data?.runs.map(v => <div key={v.id} className={s.row}>
             <div className={s.grow}><strong>{v.name}</strong> · {statuses[v.status]} · 失败 {v.failed}

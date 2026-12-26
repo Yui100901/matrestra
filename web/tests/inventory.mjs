@@ -46,6 +46,8 @@ try {
     await button(editor, '添加属性').click()
     await field(editor, '属性1字段键').fill('temperature')
     await field(editor, '属性1最小值').fill('-10')
+    assert.equal(await field(editor, '属性1有效秒数').getAttribute('placeholder'), null)
+    await editor.getByText('有效秒数（默认 120）', { exact: true }).first().waitFor()
     await field(editor, '属性1有效秒数').fill('75')
     await button(editor, '添加事件').click()
     await field(editor, '事件1键').fill('alert')

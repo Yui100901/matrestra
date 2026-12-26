@@ -49,6 +49,7 @@ try {
       await field(page, 'brightness').fill(value)
       assert.ok(await button(page, '预检群组动作').isEnabled())
     }
+    assert.equal(await field(page, 'brightness').getAttribute('placeholder'), null)
     await field(page, 'brightness').fill('101')
     await text(page, '亮度不能超过 100%').first().waitFor()
     assert.ok(await button(page, '预检群组动作').isDisabled())

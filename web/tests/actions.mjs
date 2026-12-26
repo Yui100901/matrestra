@@ -54,6 +54,7 @@ try {
       await text(controller, message).first().waitFor()
       assert.ok(await button(controller, '预检单台动作').isDisabled())
     }
+    assert.equal(await field(controller, 'brightness').getAttribute('placeholder'), null)
     await field(controller, 'brightness').fill('101')
     await text(controller, '亮度不能超过 100%').first().waitFor()
     assert.ok(await button(controller, '预检单台动作').isDisabled())
