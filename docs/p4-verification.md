@@ -1,5 +1,7 @@
 # P4 项目构建与发布验收
 
+[计价服务模拟验收（#302）](pilot-release.md)记录容量预检、双机停批、原件回滚、丢回执对账和部署详情复查。
+
 [规划 #1](https://github.com/Yui100901/matrestra/issues/1) · [审批与回滚 #41](https://github.com/Yui100901/matrestra/issues/41) · [交接与撤回 #43](https://github.com/Yui100901/matrestra/issues/43) · [逐项记录](verification/p4.json) · [逐作业复跑](jenkins-migration.md)
 
 2026-12-24，`delivery` 和 `complete` 分别从独立空库和空白 Jenkins、Gitea 实例完成 B1。五个独立阵序账号按职责完成项目、授权、触发、构建、跨机交付、发布与撤回。两种组合都观察到 **A/A → B/A → A/A**，恢复时沿用原始文件，没有重新构建。全程只操作隔离目标，未切换生产流量。

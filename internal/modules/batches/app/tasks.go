@@ -15,12 +15,19 @@ func classify(v api.BatchSummary) (string, string) {
 	case "paused":
 		return "pending", "paused"
 	case "finished":
-		if v.Counts.Unknown > 0 {
+		if v.Counts.Unknown > v.Reconciled {
 			return "pending", "unknown"
 		}
 		reason := v.Reason
 		if reason == "unknown" {
-			reason = domain.Outcome(v.Counts)
+			switch {
+			case v.Counts.Failed > 0:
+				reason = "failed"
+			case v.Counts.Unknown > 0:
+				reason = "reconciled"
+			default:
+				reason = domain.Outcome(v.Counts)
+			}
 		}
 		if v.Counts.Failed > 0 || reason == "failed" || reason == "partial" || reason == "revoked" {
 			return "failed", reason
@@ -56,18 +63,24 @@ func (s *Service) Tasks(ctx context.Context, q api.TaskQuery) (api.TaskPage, err
 			if err != nil {
 				return api.TaskSummary{}, err
 			}
+			if state, _ := classify(h.Summary); q.State != "" && state != q.State && h.Summary.Counts.Unknown == 0 {
+				return api.TaskSummary{}, nil
+			}
+			if ok, err := visible(ctx, tx, h.Summary, allow); err != nil || !ok {
+				return api.TaskSummary{}, err
+			}
+			if err := s.readFindings(ctx, tx, &h); err != nil {
+				return api.TaskSummary{}, err
+			}
 			r := h.Summary
 			v.State, v.Status = classify(r)
 			if q.State != "" && v.State != q.State {
 				return api.TaskSummary{}, nil
 			}
-			if ok, err := visible(ctx, tx, r, allow); err != nil || !ok {
-				return api.TaskSummary{}, err
-			}
 			if err := h.readParameters(ctx, tx); err != nil {
 				return api.TaskSummary{}, err
 			}
-			v.Batch = &api.BatchProgress{Action: r.Action, Parameters: h.Summary.Parameters, CurrentWave: r.CurrentWave, Waves: r.Waves, Counts: r.Counts}
+			v.Batch = &api.BatchProgress{Action: r.Action, Parameters: h.Summary.Parameters, CurrentWave: r.CurrentWave, Waves: r.Waves, Counts: r.Counts, Reconciled: r.Reconciled}
 			v.Object, v.Name, v.Actor = r.GroupID, r.GroupName, r.Owner
 			return v, nil
 		})

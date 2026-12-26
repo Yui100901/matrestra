@@ -372,6 +372,7 @@ export interface GraphNode {
   outputs?: Array<GraphPort>;
   repeat?: number;
   continue?: boolean;
+  retryExit75?: boolean;
 }
 export interface GraphEdge {
   from: string;
@@ -989,6 +990,7 @@ export interface ArtifactApply {
   token: string;
 }
 export interface BuildProfile {
+  retrySafe?: boolean;
   products?: Array<BuildProduct>;
   id: string;
   revision: number;
@@ -1050,6 +1052,7 @@ export interface BatchProgress {
   currentWave: number;
   waves: number;
   counts: BatchCounts;
+  reconciled?: number;
 }
 export interface TaskSummary {
   batch?: BatchProgress | null;
@@ -1190,6 +1193,7 @@ export interface RepoRef {
 export interface OpsDefinition {
   id: string;
   revision: number;
+  snapshotId?: string;
   name: string;
   nodes: Array<string>;
   batches: Array<number>;
@@ -1259,6 +1263,25 @@ export interface WeekQuery {
   day: string;
   zone: string;
 }
+export interface OpsCandidate {
+  node: string;
+  name: string;
+  nodeRevision: number;
+  reason?: string;
+  duplicateOf?: string;
+}
+export interface OpsExpansion {
+  group: string;
+  revision: number;
+  targets: Array<OpsCandidate>;
+  excluded: Array<OpsCandidate>;
+  tooMany: boolean;
+}
+export interface OpsGroupRequest {
+  snapshotId: string;
+  kind: string;
+  scheduled: boolean;
+}
 export interface OpsTarget {
   node: string;
   name: string;
@@ -1272,6 +1295,7 @@ export interface OpsTarget {
   changed: boolean;
 }
 export interface OpsPreview {
+  excluded?: Array<OpsCandidate>;
   id: string;
   action: string;
   definition: OpsDefinition;
@@ -1334,6 +1358,7 @@ export interface LogSummary {
   target: string;
   selector: string;
   enabled: boolean;
+  notifyCollector?: boolean;
   canFilter: boolean;
   canExport: boolean;
   canManage: boolean;
@@ -1351,6 +1376,7 @@ export interface LogSource {
   target: string;
   selector: string;
   enabled: boolean;
+  notifyCollector?: boolean;
 }
 export interface LogReview {
   source: LogSource;
@@ -1920,6 +1946,16 @@ export interface LicenseQuery {
   offset: number;
   limit: number;
 }
+export interface LicenseCutover {
+  reference: string;
+  previousState: string;
+  expiresAt: number;
+  stoppedAt: number;
+  offlineUntil: number;
+  registrationDenied: boolean;
+  heartbeatDenied: boolean;
+  renewalDenied: boolean;
+}
 export interface LicenseBinding {
   id: string;
   installationId: string;
@@ -1940,6 +1976,7 @@ export interface LicenseEvent {
   durationSeconds: number;
 }
 export interface LicenseDetail {
+  cutover?: LicenseCutover | null;
   asOf: number;
   occupied: number;
   graceEnabled: boolean;
@@ -1952,6 +1989,7 @@ export interface LicenseRef {
   productId: string;
 }
 export interface LicenseImpact {
+  cutoverSeconds?: number;
   affected: Array<string>;
   overLimit: Array<string>;
   displaced: Array<string>;
@@ -1966,6 +2004,7 @@ export interface LicenseLimits {
   seatLimit: number;
 }
 export interface LicenseChange {
+  cutover?: LicenseCutover | null;
   limits?: LicenseLimits | null;
   bindingId?: string;
   destination?: string;
@@ -2457,6 +2496,7 @@ export interface BatchSummary {
   acceptedAt: number;
   finishedAt: number;
   counts: BatchCounts;
+  reconciled?: number;
 }
 export interface BatchRoute {
   nodeId: string;
@@ -2495,6 +2535,9 @@ export interface BatchItem {
   receivedAt: number;
   finishedAt: number;
   confirmation: string;
+  confirmedAt?: number;
+  readingId?: string;
+  lateAt?: number;
   lateOutcome: string;
   finding: string;
   retryOf: string;
@@ -3799,6 +3842,7 @@ export interface Requests {
   repoLock: RepoRef;
   opsList: undefined;
   opsWeek: WeekQuery;
+  opsExpand: OpsGroupRequest;
   opsPreview: OpsChange;
   opsReview: OpsReview;
   opsApply: OpsApply;
@@ -4103,6 +4147,7 @@ export interface Responses {
   repoLock: RepoLock;
   opsList: OpsPage;
   opsWeek: ScheduleWeek;
+  opsExpand: OpsExpansion;
   opsPreview: OpsPreview;
   opsReview: Ticket;
   opsApply: OpsReceipt;
@@ -4407,6 +4452,7 @@ export const endpoints = {
   repoLock: { method: "POST", path: "/api/v1/delivery/repositories/lock" }, // RepoLock
   opsList: { method: "GET", path: "/api/v1/ops" }, // OpsPage
   opsWeek: { method: "POST", path: "/api/v1/ops/week" }, // ScheduleWeek
+  opsExpand: { method: "POST", path: "/api/v1/ops/expand" }, // OpsExpansion
   opsPreview: { method: "POST", path: "/api/v1/ops/preview" }, // OpsPreview
   opsReview: { method: "POST", path: "/api/v1/ops/review" }, // Ticket
   opsApply: { method: "POST", path: "/api/v1/ops/apply" }, // OpsReceipt

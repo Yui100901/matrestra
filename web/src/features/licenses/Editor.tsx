@@ -3,6 +3,7 @@ import { Alert, Button, Checkbox, Input, InputNumber, Select } from 'antd'
 import type { License, LicenseChange, LicenseLimits, Product } from '../../api/generated'
 import { Panel } from '../../ui'
 import { at, duration, titles } from './policy'
+import Cutover, { blankCutover, ready } from './Cutover'
 import s from '../../patterns/Fields.module.css'
 
 type Props = {
@@ -42,7 +43,7 @@ export default function Editor({ draft: c, product, current, edit, check, latest
   const patch = (value: Partial<LicenseChange>) => edit({ ...c, ...value })
   const invalid = !!((limits && (limits.bindingLimit < 0 || limits.seatLimit < 0)) ||
     (terms && (!terms.entitlements.length || terms.bindingLimit < 0 || terms.seatLimit < 0 ||
-      terms.durationSeconds < 1 || !c.count || c.count > 1000)) ||
+      (c.cutover ? !ready(c.cutover) : terms.durationSeconds < 1) || !c.count || c.count > 1000)) ||
     (c.action === 'transfer' && !c.destination?.trim()) ||
     (['renew', 'shorten'].includes(c.action) && (!c.seconds || c.seconds < 1)))
   const stale = current && current.revision !== c.revision
@@ -55,9 +56,13 @@ export default function Editor({ draft: c, product, current, edit, check, latest
           action={<Button disabled={busy} onClick={() => patch({ revision: current.revision, requestId: crypto.randomUUID() })}>使用最新修订</Button>} />}
       </>}
       {terms && <>
-        <label className={s.field}>签发份数<InputNumber aria-label="签发份数" min={1} max={1000} precision={0} value={c.count}
-          onChange={count => patch({ count: count ?? 0 })} /></label>
-        <Interval seconds={terms.durationSeconds} update={durationSeconds => patch({ terms: { ...terms, durationSeconds } })} />
+        <Checkbox checked={!!c.cutover} onChange={e => patch({ count: 1, cutover: e.target.checked ? blankCutover() : undefined,
+          terms: { ...terms, durationSeconds: e.target.checked ? 0 : 30 * 86400 } })}>旧许可转入</Checkbox>
+        {c.cutover ? <Cutover value={c.cutover} edit={cutover => patch({ cutover })} /> : <>
+          <label className={s.field}>签发份数<InputNumber aria-label="签发份数" min={1} max={1000} precision={0} value={c.count}
+            onChange={count => patch({ count: count ?? 0 })} /></label>
+          <Interval seconds={terms.durationSeconds} update={durationSeconds => patch({ terms: { ...terms, durationSeconds } })} />
+        </>}
         <Limits value={terms} edit={values => patch({ terms: { ...terms, ...values } })} />
         <div className={s.field}>授予权益
           {product ? choices.length > 0 ? <div className={s.actions}>{choices.map(key =>

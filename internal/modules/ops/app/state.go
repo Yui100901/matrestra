@@ -25,14 +25,17 @@ type Call struct {
 }
 type Service struct {
 	access.Runtime
-	Commands      []string
-	Lifecycle     bool
-	ConfigVersion string
-	Freeze        func(context.Context, *sql.Tx, access.Subject, string) (contract.Target, error)
-	Resolve       func(context.Context, *sql.Tx, string, string) (api.NodeDetail, error)
-	Impact        func(context.Context, *sql.Tx, access.Subject, string) ([]string, error)
-	Protect       func(context.Context, *sql.Tx, contract.Target, string) error
-	Invoke        func(context.Context, Call, Guard) (api.OpsResult, error)
+	Commands       []string
+	Lifecycle      bool
+	ConfigVersion  string
+	RequireTargets func(context.Context, *sql.Tx, access.Subject, string) (api.FrozenGroup, error)
+	CheckFrozen    func(context.Context, *sql.Tx, access.Subject, string) error
+	Candidate      func(context.Context, *sql.Tx, access.Subject, string) (contract.Target, string, error)
+	Freeze         func(context.Context, *sql.Tx, access.Subject, string) (contract.Target, error)
+	Resolve        func(context.Context, *sql.Tx, string, string) (api.NodeDetail, error)
+	Impact         func(context.Context, *sql.Tx, access.Subject, string) ([]string, error)
+	Protect        func(context.Context, *sql.Tx, contract.Target, string) error
+	Invoke         func(context.Context, Call, Guard) (api.OpsResult, error)
 }
 type snapshot struct {
 	Actor   access.Subject
@@ -45,6 +48,7 @@ type confirmation struct {
 	ID, Stamp string
 	Expires   int64
 	Frozen    snapshot
+	Excluded  []api.OpsCandidate `json:",omitempty"`
 }
 type run struct {
 	Frozen               snapshot

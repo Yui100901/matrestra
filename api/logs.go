@@ -6,11 +6,12 @@ type LogRef struct {
 }
 type LogSource struct {
 	LogRef
-	Name     string `json:"name"`
-	Kind     string `json:"kind"`
-	Target   string `json:"target"`
-	Selector string `json:"selector"`
-	Enabled  bool   `json:"enabled"`
+	Name            string `json:"name"`
+	Kind            string `json:"kind"`
+	Target          string `json:"target"`
+	Selector        string `json:"selector"`
+	Enabled         bool   `json:"enabled"`
+	NotifyCollector bool   `json:"notifyCollector,omitempty"`
 }
 type LogSummary struct {
 	LogSource

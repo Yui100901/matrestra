@@ -115,6 +115,16 @@ func (s *Service) Detail(ctx context.Context, ref api.LicenseRef) (api.LicenseDe
 			return err
 		}
 		out.License = v
+		// Only active, stopped grants with all three denials confirmed can
+		// create this immutable inventory receipt.
+		old := api.LicenseCutover{PreviousState: "active", RegistrationDenied: true, HeartbeatDenied: true, RenewalDenied: true}
+		err = tx.QueryRowContext(ctx, `SELECT reference,stopped_at,offline_until,expires_at FROM license_cutovers WHERE space_id=? AND license_id=?`,
+			a.Space, v.ID).Scan(&old.Reference, &old.StoppedAt, &old.OfflineUntil, &old.ExpiresAt)
+		if err == nil {
+			out.Cutover = &old
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
 		out.Bindings, err = s.bindingView(ctx, tx, a.Space, v.ID, out.AsOf)
 		if err != nil {
 			return err

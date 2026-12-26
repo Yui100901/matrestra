@@ -20,18 +20,29 @@ type Service struct {
 // Notify runs in the subscription consumer's transaction. Only the calling
 // adapter supplies the recipient, after checking its live subscription.
 func (s *Service) Notify(ctx context.Context, tx *sql.Tx, a access.Subject, n api.Node, e api.DeviceEvent) error {
+	_, err := s.NotifyOnce(ctx, tx, a, n, e)
+	return err
+}
+
+// NotifyOnce shares the inbox's per-recipient event key with normal
+// subscriptions. Overlapping graph windows cannot duplicate this notice.
+func (s *Service) NotifyOnce(ctx context.Context, tx *sql.Tx, a access.Subject, n api.Node, e api.DeviceEvent) (bool, error) {
 	if err := s.Bus.Require(ctx, tx, "notices"); err != nil {
-		return err
+		return false, err
 	}
 	if err := s.Background(ctx, tx, a, "notices.read", nodes.Scope(n)); err != nil {
-		return err
+		return false, err
 	}
 	if e.NodeID != n.ID || e.NodeRevision != n.Revision {
-		return access.ErrConflict
+		return false, access.ErrConflict
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO member_notices(id,space_id,member_id,node_id,event_id,field,kind,at,read_at)
+	result, err := tx.ExecContext(ctx, `INSERT INTO member_notices(id,space_id,member_id,node_id,event_id,field,kind,at,read_at)
  VALUES(?,?,?,?,?,?,?,?,0) ON CONFLICT(space_id,member_id,event_id) DO NOTHING`, rand.Text(), a.Space, a.Member, n.ID, e.ID, e.Field, e.Kind, e.At)
-	return err
+	if err != nil {
+		return false, err
+	}
+	count, err := result.RowsAffected()
+	return count == 1, err
 }
 
 func (s *Service) authorize(ctx context.Context, tx *sql.Tx, a access.Subject, id string) error {

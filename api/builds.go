@@ -1,6 +1,7 @@
 package api
 
 type BuildProfile struct {
+	RetrySafe bool           `json:"retrySafe,omitempty"`
 	Products  []BuildProduct `json:"products,omitempty"`
 	ID        string         `json:"id"`
 	Revision  int64          `json:"revision"`

@@ -34,7 +34,8 @@ func project(e *entry, d api.DeviceAction) {
 	v := &e.Item
 	v.State, v.Reason, v.Deadline, v.Attempts = d.State, d.Reason, d.Deadline, int64(d.Attempts)
 	v.SentAt, v.ReceivedAt, v.FinishedAt = d.SentAt, d.ReceivedAt, d.FinishedAt
-	v.Confirmation, v.LateOutcome, v.Finding = d.Confirmation, d.LateOutcome, d.Finding
+	v.Confirmation, v.ConfirmedAt, v.ReadingID = d.Confirmation, d.ConfirmedAt, d.ReadingID
+	v.LateOutcome, v.LateAt, v.Finding = d.LateOutcome, d.LateAt, d.Finding
 	if v.State == "blocked" || v.State == "cancelled" {
 		v.State = "skipped"
 	}

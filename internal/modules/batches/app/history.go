@@ -32,6 +32,20 @@ func (s *Service) Get(ctx context.Context, in api.BatchRef) (api.Batch, error) {
 	return out, nil
 }
 
+// A finding may arrive after the worker has stopped following the run.
+// Overlay it only after the reader has access to every frozen target.
+func (s *Service) readFindings(ctx context.Context, tx *sql.Tx, h *header) error {
+	if h.Summary.Counts.Unknown == 0 {
+		return nil
+	}
+	n, err := s.Actions.Reconciled(ctx, tx, h.Actor.Space, h.origin())
+	if err != nil {
+		return err
+	}
+	h.Summary.Reconciled = min(n, h.Summary.Counts.Unknown)
+	return nil
+}
+
 func (s *Service) List(ctx context.Context, in api.BatchQuery) (api.BatchPage, error) {
 	out := api.BatchPage{Items: []api.BatchSummary{}}
 	err := s.Run(ctx, "batches.list", "batches.read", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
@@ -79,6 +93,9 @@ func (s *Service) List(ctx context.Context, in api.BatchQuery) (api.BatchPage, e
 				return err
 			}
 			if ok {
+				if err := s.readFindings(ctx, tx, &h); err != nil {
+					return err
+				}
 				if err := h.readParameters(ctx, tx); err != nil {
 					return err
 				}

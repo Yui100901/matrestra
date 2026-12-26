@@ -4,6 +4,8 @@ import s from '../../patterns/Fields.module.css'
 
 export type Selection = { client: Client; id: string; revision: number; rights: string[] }
 export const time = (v: number) => v ? new Date(v).toLocaleString('zh-CN', { hour12: false }) : '—'
+// Preserve sub-second ordering across action, batch and telemetry views.
+export const stamp = (at = 0) => at ? time(at) + '.' + String(at % 1000).padStart(3, '0') : '—'
 export const kinds: Record<string, string> = {
   sustained: '持续超限', recovery: '告警恢复', expired: '样本过期', fresh: '恢复上报', event: '设备事件',
 }

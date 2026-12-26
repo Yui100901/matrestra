@@ -43,7 +43,7 @@ func (s *Service) HeldTarget(ctx context.Context, tx *sql.Tx, a access.Subject, 
 	if err != nil {
 		return "", err
 	}
-	return stamp(tx, owner, reviewer, n)
+	return stamp(tx, owner, reviewer, contract.Scope(n))
 }
 
 // PreflightTargets validates the full snapshot once in this writer. Unlike
@@ -65,7 +65,7 @@ func (s *Service) PreflightTargets(ctx context.Context, tx *sql.Tx, a access.Sub
 		if rev, ok := revisions[n.ID]; !ok || n.Retired || rev != n.Revision {
 			return "", access.ErrConflict
 		}
-		return stamp(tx, owner, reviewer, n)
+		return stamp(tx, owner, reviewer, contract.Scope(n))
 	}, nil
 }
 
@@ -88,8 +88,35 @@ func (s *Service) lookups(ctx context.Context, tx *sql.Tx, x snapshot) (access.G
 	return owner, reviewer, err
 }
 
-func stamp(tx *sql.Tx, owner, reviewer access.GrantLookup, n api.Node) (string, error) {
-	sc := contract.Scope(n)
+// CheckFrozen is the sessionless counterpart to RequireTargets for an
+// already approved fixed plan. Check the entire source revision, including
+// excluded members. No new member can be introduced by the scheduler.
+func (s *Service) CheckFrozen(ctx context.Context, tx *sql.Tx, a access.Subject, id string) error {
+	x, err := loadSnapshot(tx.QueryRowContext(ctx, `SELECT frozen,requester,reviewer,coalesce(approved_at,0) FROM node_snapshots WHERE space_id=? AND id=?`, a.Space, id))
+	if err != nil {
+		return err
+	}
+	if x.Owner != a || a.Person == "" || x.Frozen.ID != id {
+		return access.ErrDenied
+	}
+	owner, reviewer, err := s.lookups(ctx, tx, x)
+	if err != nil {
+		return err
+	}
+	live, err := group(ctx, tx, a.Space, x.Frozen.Group.ID, func(sc api.Scope) bool {
+		_, err := stamp(tx, owner, reviewer, sc)
+		return err == nil
+	})
+	if err != nil {
+		return err
+	}
+	if !sameGroup(live, x.Frozen.Group) {
+		return access.ErrConflict
+	}
+	return nil
+}
+
+func stamp(tx *sql.Tx, owner, reviewer access.GrantLookup, sc api.Scope) (string, error) {
 	value, err := owner(tx, access.ObjectCheck{Point: "nodes.groups"}, access.ObjectCheck{Point: "nodes.read", Target: sc}, access.ObjectCheck{Point: "nodes.manage", Target: sc})
 	if err != nil || reviewer == nil {
 		return value, err

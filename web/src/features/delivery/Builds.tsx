@@ -2,7 +2,7 @@ import Capacity, { capacityMessage } from './Capacity'
 import NextStep from '../../patterns/NextStep'
 import { DeliveryCheck, DeliveryLink, ServerSetup } from './Prerequisites'
 import { useEffect, useState } from 'react'
-import { Alert, Button, Input, InputNumber, Select, Tag } from 'antd'
+import { Alert, Button, Checkbox, Input, InputNumber, Select, Tag } from 'antd'
 import type { BuildProduct, BuildPage, BuildProfile, BuildResult, Project, ProjectDetail, ProjectUse } from '../../api/generated'
 import { Client, reason } from '../../api/client'
 import { LoadState, Panel } from '../../ui'
@@ -88,6 +88,7 @@ export default function Builds({ client, project, task = '' }: { client: Client,
           action={<><DeliveryLink project={project.id} panel="repos" /><DeliveryCheck project={project.id} check="build_hosts" /></>} />}
         {!draft && page.profiles.map(v => <div key={v.id} className={s.row}>
           <div className={s.grow}><strong>{v.name}</strong> · {v.timeout} 秒
+            {v.retrySafe && <Tag>允许安全重试</Tag>}
             <div>{options.find(o => o.value === v.machine.reference)?.label ?? '引用需复核'}</div>
             <div className={s.code}>{version(v)}</div>
           </div>
@@ -106,6 +107,10 @@ export default function Builds({ client, project, task = '' }: { client: Client,
             <Input.TextArea rows={8} aria-label="构建脚本" spellCheck={false} value={draft.script} maxLength={32768}
               placeholder="填写已核验的构建命令，例如 ./build.sh" onChange={e => edit({ ...draft, script: e.target.value })} />
           </label>
+          <Checkbox checked={!!draft.retrySafe} onChange={e => edit({ ...draft, retrySafe: e.target.checked })}>
+            已核实脚本可安全重复执行，允许执行图为退出码 75 启用重试
+          </Checkbox>
+          {draft.retrySafe && <Alert type="warning" title="仅用于无外部副作用的构建。请勿用于发布、数据写入或凭据作业。执行图中还需单独启用。" />}
           {products.map((p, i) => <div key={i} className={s.fields}>
             <label className={s.field}>{i ? '次产物' : '主产物'}别名<Input aria-label={'产物别名' + i} placeholder="app" value={p.name} maxLength={40} onChange={e => update(i, { ...p, name: e.target.value })} /></label>
             <div className={s.field}>类型<Select aria-label={'产物类型' + i} options={[{ value: 'file', label: '文件' }, { value: 'directory', label: '目录' }]}
@@ -140,6 +145,7 @@ export default function Builds({ client, project, task = '' }: { client: Client,
         refresh(v => v + 1)
       }} close={() => confirm(undefined)}>
       <strong>{review.name} · {machine?.label} · {review.timeout} 秒</strong>
+      {review.retrySafe && <Alert type="warning" title="允许执行图在退出码 75 后分别等待 1、2、4 秒，最多重试 3 次。" />}
       <div className={s.code}>项目 {project.name} · 节点 {review.machine.target} · 修订 {review.revision + 1}</div>
       {review.products?.map(p => <div className={s.code} key={p.name}>{p.name} · {p.kind} · {p.path}</div>)}
       <pre className={s.wrap}>{review.script}</pre>

@@ -12,6 +12,8 @@ import { Parameters, PinnedInputs } from './Ports'
 import Rules from './Rules'
 import s from '../../patterns/Fields.module.css'
 
+const signalReasons: Record<string, string> = { window_incomplete: '日志窗口过大，请缩短回看时间', event_unavailable: '未找到对应修订的事件，未发送通知' }
+
 export default function Runs({ context: { client }, base, close }: { context: Context; base: GraphRecord; close: () => void }) {
   const { run, busy, error } = useAction()
   const [version, publish] = useState<PublishedGraph>()
@@ -72,12 +74,12 @@ export default function Runs({ context: { client }, base, close }: { context: Co
       </div>
       {detail.run.parent && <div>上级运行 <CopyableID value={detail.run.parent} label="复制上级运行编号" /></div>}
       {detail.steps.map(v => <div key={v.node} className={s.row}>
-        <strong>{v.node}</strong><span>{runStatus(v.status)} {v.reason}</span>
+        <strong>{v.node}</strong><span>{runStatus(v.status)} {v.reason === 'retry_exit_75' ? '退出码 75，等待第 ' + v.iteration + ' 次构建' : v.reason && (signalReasons[v.reason] ?? v.reason)}</span>
         {v.dueAt > 0 && <span>{new Date(v.dueAt).toLocaleString()}</span>}
         {v.outputs?.map(o => <span className={s.code} key={o.name}>{o.name} = {JSON.stringify(o.value)}</span>)}
       </div>)}
       <details><summary>执行尝试 · {detail.attempts.length}</summary>
-        {detail.attempts.map(v => <div key={v.operation + v.generation} className={s.code}>{v.node} · 第 {v.generation} 代 · {v.status} · <CopyableID value={v.operation} label="复制操作编号" /></div>)}
+        {detail.attempts.map(v => <div key={v.operation + v.generation} className={s.code}>{v.node} · 第 {v.iteration} 次 · 第 {v.generation} 代 · {v.status} · <CopyableID value={v.operation} label="复制操作编号" /></div>)}
       </details>
       {canRun && detail.run.status === 'running' && <Button danger onClick={() => stop(detail.run.id)}>取消运行</Button>}
     </div>}

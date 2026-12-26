@@ -2,13 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { Button } from 'antd'
 import type { Reading, ReadingSeries } from '../../api/generated'
 import { atTime, byTime, trusted, valueAxis } from './readingTrend'
-import { time } from './common'
+import { stamp } from './common'
 import s from '../../patterns/Fields.module.css'
 import c from './Comparison.module.css'
 
 const palette = ['#1778db', '#d7651d', '#00947b', '#9262d1', '#bd5086', '#428408', '#b88e00', '#1888a1']
 export const color = (i: number) => palette[i % palette.length]!
-export const stamp = (v: number) => time(v) + '.' + String(v % 1000).padStart(3, '0')
 type Series = Pick<ReadingSeries, 'name' | 'nodeId' | 'samples'>
 
 // The cursor visits actual timestamps, even while inspecting a single line.

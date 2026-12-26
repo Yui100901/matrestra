@@ -25,7 +25,7 @@ func (s *Service) digest(value string) []byte {
 
 func (s *Service) issue(ctx context.Context, tx *sql.Tx, a access.Subject, o operation) (api.LicenseResult, error) {
 	var result api.LicenseResult
-	terms := *o.Change.Terms
+	terms := o.terms
 	entitlements, err := json.Marshal(terms.Entitlements)
 	if err != nil {
 		return result, err
@@ -40,12 +40,24 @@ func (s *Service) issue(ctx context.Context, tx *sql.Tx, a access.Subject, o ope
 		clear(seed[:])
 		v := api.License{ID: rand.Text(), ProductID: o.Change.ProductID, Revision: 1, Generation: 1, KeyVersion: keyVersion,
 			Hint: value[len(value)-6:], IssuedAt: o.now, ChangedAt: o.now, Terms: terms, State: "inactive"}
+		// A transferred term starts immediately. Binding the installation
+		// later must not extend the old deadline, even for the first binding.
+		if o.Change.Cutover != nil {
+			v.ActivatedAt, v.ExpiresAt, v.State = o.now, o.now+terms.DurationSeconds*1000, "active"
+		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO license_registry
- (space_id,id,product_id,revision,generation,status,key_version,digest,hint,issued_at,changed_at,duration_seconds,binding_limit,seat_limit,entitlements)
- VALUES(?,?,?,1,1,'open',?,?,?,?,?,?,?,?,?)`, a.Space, v.ID, v.ProductID, keyVersion, s.digest(value), v.Hint, o.now, o.now,
-			terms.DurationSeconds, terms.BindingLimit, terms.SeatLimit, entitlements)
+ (space_id,id,product_id,revision,generation,status,key_version,digest,hint,issued_at,changed_at,duration_seconds,binding_limit,seat_limit,entitlements,activated_at,expires_at)
+ VALUES(?,?,?,1,1,'open',?,?,?,?,?,?,?,?,?,?,?)`, a.Space, v.ID, v.ProductID, keyVersion, s.digest(value), v.Hint, o.now, o.now,
+			terms.DurationSeconds, terms.BindingLimit, terms.SeatLimit, entitlements, v.ActivatedAt, v.ExpiresAt)
 		if err != nil {
 			return api.LicenseResult{}, err
+		}
+		if old := o.Change.Cutover; old != nil {
+			_, err = tx.ExecContext(ctx, `INSERT INTO license_cutovers(space_id,reference,license_id,stopped_at,offline_until,expires_at)
+ VALUES(?,?,?,?,?,?)`, a.Space, old.Reference, v.ID, old.StoppedAt, old.OfflineUntil, old.ExpiresAt)
+			if err != nil {
+				return api.LicenseResult{}, err
+			}
 		}
 		if err := s.event(ctx, tx, a, "licenses.issue", v); err != nil {
 			return api.LicenseResult{}, err

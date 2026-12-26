@@ -6,7 +6,7 @@ import { type Client, reason } from '../../api/client'
 import { requestLeave } from '../../patterns/useDraft'
 import { useAction } from '../../patterns/useAction'
 import { useQuery } from '../../patterns/useQuery'
-import { actionName, batchLabel } from '../../patterns/deviceFields'
+import { actionName, batchLabel, pendingChecks } from '../../patterns/deviceFields'
 import { useListPosition } from '../../patterns/visits'
 import { useNavigation } from '../../patterns/Navigation'
 import { Review } from '../../patterns/Review'
@@ -133,7 +133,7 @@ function LiveRun({ client, owner, id, saved, update }: RunProps & { update: Upda
       confirm={() => control('continue', continuing.summary.revision)}
       danger="确认后将按冻结清单继续下发。服务器会重新检查权限与设备状态。">
       <strong>{v.groupName} · {batchLabel(v)}</strong>
-      <div>回报已确认 {confirmed} 台 · 失败 {v.counts.failed} 台 · 待核对 {v.counts.unknown} 台</div>
+      <div>回报已确认 {confirmed} 台 · 失败 {v.counts.failed} 台 · 待核对 {pendingChecks(v)} 台</div>
       <div>第 {v.currentWave + 1} 批待发 {next.length} 台</div>
       {next.map(row => <div key={row.nodeId} className={s.code}>{row.nodeName} · {row.nodeId}</div>)}
       <div className={s.code}>快照 {v.snapshotId}</div>
