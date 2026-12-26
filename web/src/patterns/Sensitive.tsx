@@ -121,6 +121,17 @@ function IdentityReview({ client, title, danger, children, secretLabel, verify, 
     }
     close()
   }
+  async function currentPreview() {
+    if (!unchanged) return true
+    try {
+      if (await unchanged()) return true
+      fail('影响已变化，请取消并重新预览。')
+    } catch (err) {
+      fail(reason(err) + '。请取消并重新核对影响。')
+    }
+    expire(true)
+    return false
+  }
   async function run() {
     if (running.current || busy || expired) return
     running.current = true
@@ -134,23 +145,13 @@ function IdentityReview({ client, title, danger, children, secretLabel, verify, 
         setValue('')
         close()
       } else {
-        if (unchanged && !await unchanged()) {
-          expire(true)
-          fail('影响已变化，请取消并重新预览。')
-          return
-        }
-        if (!active.current || client.signal.aborted) return
+        if (!await currentPreview() || !active.current || client.signal.aborted) return
         const next = await verify({ password, code }, value)
         issued = next.token
         if (!active.current || client.signal.aborted) return
         // A dependency may change between the last read and the server
         // issuing a ticket. Never offer execution against a different plan.
-        if (unchanged && !await unchanged()) {
-          expire(true)
-          fail('影响已变化，请取消并重新预览。')
-          return
-        }
-        if (!active.current || client.signal.aborted) return
+        if (!await currentPreview() || !active.current || client.signal.aborted) return
         token.current = next.token
         issued = ''
         setTicket(next)
