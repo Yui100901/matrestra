@@ -101,7 +101,8 @@ export function paths({ node, server, endpoint, snapshot, graph, service, projec
     entry('containers', '容器与应用迁移', 'containers.read projects.read delivery.read delivery.artifacts', 'containers', { projectId: project.id }, target),
     entry('delivery', '项目交付', 'delivery.read projects.read', 'delivery/overview',
       { projectId: project.id }, { ...target, panel: 'repos' }),
-    entry('ops', '分批运维', 'ops.read', 'ops'),
+    // A former calendar target may already have been removed.
+    entry('ops', '分批运维', 'ops.read', 'ops', undefined, { plan: 'retired-plan' }),
     entry('logs', '统一日志', 'logs.read', 'logs'),
     entry('ai', 'AI 助手', 'ai.use', 'ai/status', undefined, { section: 'reviews' }),
     entry('clients', '控制端应用', 'clients.read', 'clients/list', {}),

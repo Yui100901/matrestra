@@ -50,7 +50,7 @@
 | 17 | 服务监控 | `services` | service | ✓ | ✓ | ✓ | ✓ `services.read` | `GET services` | 403 / 403 | ✓ |
 | 18 | 容器与应用迁移 | `containers` | project | ✓ | ✓ | ✓ | ✓ `containers.read` `projects.read` `delivery.read` `delivery.artifacts` | `POST containers` | 403 / 403 | ✓ |
 | 19 | 项目交付 | `delivery` | project、panel | ✓ | ✓ | ✓ | ✓ `delivery.read` `projects.read` | `POST delivery/overview` | 403 / 403 | ✓ |
-| 20 | 分批运维 | `ops` | bookmark | ✓ | ✓ | ✓ | ✓ `ops.read` | `GET ops` | 403 / 403 | ✓ |
+| 20 | 分批运维 | `ops` | plan | ✓ | ✓ | ✓ | ✓ `ops.read` | `GET ops` | 403 / 403 | ✓ |
 | 21 | 统一日志 | `logs` | bookmark | ✓ | ✓ | ✓ | ✓ `logs.read` | `GET logs` | 403 / 403 | ✓ |
 | 22 | AI 助手 | `ai` | section | ✓ | ✓ | ✓ | ✓ `ai.use` | `GET ai/status` | 403 / 403 | ✓ |
 | 23 | 控制端应用 | `clients` | bookmark | ✓ | ✓ | ✓ | ✓ `clients.read` | `POST clients/list` | 403 / 403 | ✓ |
@@ -79,7 +79,7 @@
 - `iam.bindings` 依赖 `iam.roles`，`iam.delegation` 又依赖 `iam.bindings`。后端拒绝省略依赖的角色创建请求（400）。实际专项账号不授予 `iam.members` 仍可核对授权组、委派上限，不能读取成员名单。仅提供单个菜单候选的情况另用纯函数测试，未放宽服务端约束。
 - 只有分组维护权而无节点读取权时，显示申请权限的提示，不加载节点或分组列表。仅能查看单个节点的账号不能读取其他主机。只有 SSH 权限不能绕过节点授权。撤掉设备接入后仍可查看已授权的遥测总览。
 - 仅事件权限不读取邮件、站内通知或无权查看的订阅记录。增加事件订阅与遥测读取权后，仅请求可读订阅。停用邮件后，站内通知仍可用。
-- 容器清单要求同一项目范围的项目、交付、产物、容器读取权。撤掉产物权限会关闭容器入口，已获准的交付页仍可访问。执行图、服务监控、统一日志与分批运维用没有项目权限的账号分别验证。
+- 容器清单要求同一项目范围的项目、交付、产物、容器读取权。撤掉产物权限会关闭容器入口，已获准的交付页仍可访问。执行图、服务监控、统一日志与分批运维用没有项目权限的账号分别验证。周历指向已失效的运维方案时提示当前不可见，保留回到全部方案的入口。
 - 公开状态页 `/console/status` 用未登录浏览器在三个尺寸检查就绪状态。`/console/authorize` 独立检查 320px 授权范围、同意与拒绝回调、兑换和撤销，不显示工作区菜单。未安装或停用应用模块时不能同意授权。
 
 ## 复跑
