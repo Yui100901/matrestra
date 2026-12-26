@@ -1,3 +1,4 @@
+import { CapacityNotice, CapacityResult } from './Capacity'
 import NextStep from '../../patterns/NextStep'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input, Tag } from 'antd'
@@ -75,6 +76,7 @@ export default function Migrations({ client, account, project }: Context & { pro
     {mode === 'list' && <Panel title="Jenkins 作业迁移" extra={<Button disabled={busy} onClick={reload}>刷新盘点</Button>}>
       <div className={s.stack}>
         <div className={s.note}>逐作业盘点、生成草稿、核对双跑，再进行隔离交接演练。旧入口与外部写权由作业负责人操作，系统不会登录 Jenkins。</div>
+        <CapacityNotice />
         {page?.canEdit && <div className={s.actions}><Button type="primary" onClick={() => { select(undefined); screen('edit') }}>登记作业</Button></div>}
         {!page && !failure && <LoadState state="loading" />}
         {page && !page.items.length && <><span className={s.muted}>暂无作业盘点</span>
@@ -84,6 +86,7 @@ export default function Migrations({ client, account, project }: Context & { pro
           <div className={s.grow}>
             <strong>{v.inventory.name}</strong>　<Tag color={v.blockers.length ? 'warning' : 'default'}>{labels[v.state]}</Tag>
             <div>{recipes[v.inventory.recipe]} · {v.inventory.owner} · 修订 {v.revision}</div>
+            {v.capacity?.blocked && <Tag color="warning">容量初筛受阻</Tag>}
             {!!v.blockers.length && <span className={s.muted}>{v.blockers.length} 项待解决</span>}
           </div>
           <Button disabled={busy} onClick={() => void view(v.id)}>查看盘点</Button>
@@ -94,7 +97,7 @@ export default function Migrations({ client, account, project }: Context & { pro
         </div>}
       </div>
     </Panel>}
-    {mode === 'edit' && <InventoryForm initial={item?.inventory} current={item ?? { projectId, id: '', revision: 0 }} close={back} review={review} />}
+    {mode === 'edit' && <InventoryForm client={client} initial={item?.inventory} current={item ?? { projectId, id: '', revision: 0 }} close={back} review={review} />}
     {mode === 'compare' && item && <ComparisonForm client={client} item={item} close={back} review={review} />}
     {mode === 'check' && item && <HandoverForm item={item} action={action} close={back} review={review} />}
     {mode === 'view' && item && <Panel title={item.inventory.name} extra={<Button onClick={reload}>返回作业列表</Button>}>
@@ -106,6 +109,10 @@ export default function Migrations({ client, account, project }: Context & { pro
           {editable && <Button onClick={() => screen('compare')}>登记双跑结果</Button>}
         </div>
         <Risks item={item} />
+        {item.capacity ? <CapacityResult value={item.capacity} /> : <>
+          <CapacityNotice />
+          <span className={s.muted}>容量待实测。修订盘点时可补填归档及产物计量。</span>
+        </>}
         {item.comparison && <ComparisonFacts value={item.comparison} witness={item.witness} />}
         {page?.canHandover && !!next[item.state]?.length && <div className={s.actions}>
           {next[item.state]?.map(k => <Button danger={k !== 'freeze_old'} key={k} onClick={() => {
