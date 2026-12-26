@@ -43,7 +43,7 @@ export class ScopeLabels {
     }
   }
 
-  private subject(sc: Scope, permissions?: string[]) {
+  subject(sc: Scope, permissions?: string[]) {
     const matches = this.targets.get(scopeKey(sc))?.filter(t =>
       !permissions || permissions.some(p => p.startsWith(t.module + '.')))
     const first = matches?.[0]

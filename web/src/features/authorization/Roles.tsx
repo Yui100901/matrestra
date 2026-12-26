@@ -5,7 +5,8 @@ import type { Role, RoleChange } from '../../api/generated'
 import { useDraft } from '../../patterns/useDraft'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
-import { ErrorPanel, scopeName, statusName, useChange, useDirectory } from './shared'
+import { scopeKey } from './scopeLabels'
+import { ErrorPanel, statusName, useChange, useDirectory } from './shared'
 import { delegation, holds } from './delegation'
 import PermissionTree from './PermissionTree'
 import s from './access.module.css'
@@ -67,7 +68,7 @@ export default function Roles(props: Context) {
               {!visible.length && <LoadState state="empty" />}
               {visible.map(r => {
                 const refs = bindings(r.id)
-                const scopes = new Map(refs.flatMap(b => b.scopes.map(sc => [scopeName(sc), sc] as const)))
+                const scopes = new Map(refs.flatMap(b => b.scopes.map(sc => [scopeKey(sc), sc] as const)))
                 const first = scopes.values().next().value
                 return <button key={r.id} type="button" aria-label={r.name} className={s.choice} aria-pressed={role?.id === r.id}
                   onClick={() => {
