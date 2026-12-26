@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import { Alert, Form, Button, Input } from 'antd'
 import { PageHeader, Panel, Status } from '../../ui'
-import type { CreateSpace } from '../../api/generated'
+import { Rename } from './Maintenance'
+import type { CreateSpace, Space } from '../../api/generated'
 import { reason } from '../../api/client'
 import type { Context } from './Workspace'
 import { accountRule } from './rules'
 import s from './account.module.css'
 
 export default function Spaces({ account, client, refresh }: Context) {
+  const [target, rename] = useState<Space>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   async function create(input: CreateSpace) {
@@ -36,11 +38,13 @@ export default function Spaces({ account, client, refresh }: Context) {
         </div>
       </Panel>
       <Panel title="我的空间">
-        {account.spaces.map(space => <div key={space.id} className={s.item}>
+        {account.spaces.map(space => <div key={space.id} role="group" aria-label={space.slug} className={s.item}>
           <div><strong>{space.name}</strong><div className={s.muted}>{space.slug}</div></div>
           {space.id === account.space.id && <Status tone="success">当前空间</Status>}
+          <Button onClick={() => rename(space)}>重命名</Button>
         </div>)}
       </Panel>
     </div>
+    {target && <Rename client={client} refresh={refresh} target={target} close={() => rename(undefined)} />}
   </>
 }

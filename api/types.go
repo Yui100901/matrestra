@@ -281,6 +281,7 @@ var Endpoints = []Endpoint{
 	{"sessions", "GET", "/api/v1/me/sessions", []ActiveSession{}, nil},
 	{"revoke", "POST", "/api/v1/me/sessions/revoke", Done{}, RevokeSession{}},
 	{"switchSpace", "POST", "/api/v1/me/switch", Done{}, SwitchSpace{}},
+	{"renameSpace", "POST", "/api/v1/spaces/rename", Done{}, RenameSpace{}},
 	{"createSpace", "POST", "/api/v1/spaces", Space{}, CreateSpace{}},
 	{"audit", "GET", "/api/v1/iam/audit", []AuditEntry{}, nil},
 	{"auditSearch", "POST", "/api/v1/iam/audit/search", AuditPage{}, AuditQuery{}},
@@ -315,5 +316,8 @@ var Endpoints = []Endpoint{
 	{"withdrawLimit", "POST", "/api/v1/iam/delegation/revoke", Done{}, Withdrawal{}},
 	{"members", "GET", "/api/v1/iam/members", []Member{}, nil},
 	{"addMember", "POST", "/api/v1/iam/members", Member{}, AddMember{}},
+	{"renameMember", "POST", "/api/v1/iam/members/rename", Done{}, RenameMember{}},
+	{"memberPasswordReview", "POST", "/api/v1/iam/members/password/review", Ticket{}, MemberPasswordReview{}},
+	{"memberPasswordApply", "POST", "/api/v1/iam/members/password/apply", Done{}, MemberPasswordApply{}},
 	{"updateMember", "POST", "/api/v1/iam/members/status", Done{}, UpdateMember{}},
 }

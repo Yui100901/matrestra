@@ -3060,6 +3060,7 @@ export interface Login {
   password: string;
 }
 export interface Member {
+  canResetPassword?: boolean;
   installationRoot: boolean;
   id: string;
   handle: string;
@@ -3099,6 +3100,11 @@ export interface RevokeSession {
 }
 export interface SwitchSpace {
   id: string;
+}
+export interface RenameSpace {
+  id: string;
+  previous: string;
+  name: string;
 }
 export interface CreateSpace {
   slug: string;
@@ -3379,6 +3385,25 @@ export interface AddMember {
   kind: string;
   initialPassword: string;
 }
+export interface RenameMember {
+  id: string;
+  revision: number;
+  previous: string;
+  displayName: string;
+}
+export interface MemberPassword {
+  id: string;
+  revision: number;
+  temporary: string;
+}
+export interface MemberPasswordReview {
+  change: MemberPassword;
+  proof: Proof;
+}
+export interface MemberPasswordApply {
+  change: MemberPassword;
+  token: string;
+}
 export interface UpdateMember {
   id: string;
   revision: number;
@@ -3618,6 +3643,7 @@ export interface Requests {
   sessions: undefined;
   revoke: RevokeSession;
   switchSpace: SwitchSpace;
+  renameSpace: RenameSpace;
   createSpace: CreateSpace;
   audit: undefined;
   auditSearch: AuditQuery;
@@ -3652,6 +3678,9 @@ export interface Requests {
   withdrawLimit: Withdrawal;
   members: undefined;
   addMember: AddMember;
+  renameMember: RenameMember;
+  memberPasswordReview: MemberPasswordReview;
+  memberPasswordApply: MemberPasswordApply;
   updateMember: UpdateMember;
 }
 export interface Responses {
@@ -3888,6 +3917,7 @@ export interface Responses {
   sessions: Array<ActiveSession>;
   revoke: Done;
   switchSpace: Done;
+  renameSpace: Done;
   createSpace: Space;
   audit: Array<AuditEntry>;
   auditSearch: AuditPage;
@@ -3922,6 +3952,9 @@ export interface Responses {
   withdrawLimit: Done;
   members: Array<Member>;
   addMember: Member;
+  renameMember: Done;
+  memberPasswordReview: Ticket;
+  memberPasswordApply: Done;
   updateMember: Done;
 }
 export const endpoints = {
@@ -4158,6 +4191,7 @@ export const endpoints = {
   sessions: { method: "GET", path: "/api/v1/me/sessions" }, // Array<ActiveSession>
   revoke: { method: "POST", path: "/api/v1/me/sessions/revoke" }, // Done
   switchSpace: { method: "POST", path: "/api/v1/me/switch" }, // Done
+  renameSpace: { method: "POST", path: "/api/v1/spaces/rename" }, // Done
   createSpace: { method: "POST", path: "/api/v1/spaces" }, // Space
   audit: { method: "GET", path: "/api/v1/iam/audit" }, // Array<AuditEntry>
   auditSearch: { method: "POST", path: "/api/v1/iam/audit/search" }, // AuditPage
@@ -4192,5 +4226,8 @@ export const endpoints = {
   withdrawLimit: { method: "POST", path: "/api/v1/iam/delegation/revoke" }, // Done
   members: { method: "GET", path: "/api/v1/iam/members" }, // Array<Member>
   addMember: { method: "POST", path: "/api/v1/iam/members" }, // Member
+  renameMember: { method: "POST", path: "/api/v1/iam/members/rename" }, // Done
+  memberPasswordReview: { method: "POST", path: "/api/v1/iam/members/password/review" }, // Ticket
+  memberPasswordApply: { method: "POST", path: "/api/v1/iam/members/password/apply" }, // Done
   updateMember: { method: "POST", path: "/api/v1/iam/members/status" }, // Done
 } as const;

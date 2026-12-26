@@ -12,6 +12,8 @@ const names = new Map([
   ['account.login', '登录'], ['account.logout', '退出登录'], ['account.password', '修改密码'],
   ['account.password_skip', '跳过初始改密提醒'], ['root.install', '添加安装超级管理员'], ['root.refresh', '更新安装账号权限'],
   ['account.revoke', '撤销会话'], ['account.switch', '切换空间'], ['account.verify', '身份验证'],
+  ['members.rename', '修改成员显示名称'], ['members.password.reset', '重置成员临时密码'],
+  ['space.create', '创建空间'], ['space.rename', '修改空间名称'],
   ['members.add', '添加成员'], ['members.status', '变更成员状态'], ['role.create', '创建角色'],
   ['role.update', '修改角色'], ['binding.create', '分配角色'], ['binding.revoke', '撤回授权'],
   ['group.create', '新建授权组'], ['group.update', '编辑授权组'], ['limit.create', '分配委派上限'], ['limit.revoke', '撤回委派上限'],

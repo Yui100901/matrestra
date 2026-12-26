@@ -106,6 +106,7 @@ func Mount(ctx context.Context, r chi.Router, s *app.Service) {
 	r.Post(paths["switchSpace"], issue(s.Switch))
 	r.Get(paths["sessions"], httpx.Get(s.Sessions))
 	r.Post(paths["revoke"], httpx.Change(s.Revoke))
+	r.Post(paths["renameSpace"], httpx.Change(s.RenameSpace))
 	r.Post(paths["createSpace"], httpx.Post(s.CreateSpace))
 	r.Get(paths["audit"], httpx.Get(s.Audit))
 	r.Post(paths["auditSearch"], httpx.Post(s.SearchAudit))
@@ -142,6 +143,9 @@ func Mount(ctx context.Context, r chi.Router, s *app.Service) {
 	r.Post(paths["withdrawLimit"], httpx.Change(s.WithdrawLimit))
 	r.Get(paths["members"], httpx.Get(s.Members))
 	r.Post(paths["addMember"], httpx.Post(s.AddMember))
+	r.Post(paths["renameMember"], httpx.Change(s.RenameMember))
+	r.Post(paths["memberPasswordReview"], httpx.Post(s.ReviewMemberPassword))
+	r.Post(paths["memberPasswordApply"], httpx.Change(s.ApplyMemberPassword))
 	r.Post(paths["updateMember"], httpx.Change(s.UpdateMember))
 	r.Get("/api/v1/me/events", events(ctx, s))
 }

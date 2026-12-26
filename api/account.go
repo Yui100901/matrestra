@@ -28,6 +28,7 @@ type PasswordChange struct {
 	Next    string `json:"next"`
 }
 type Member struct {
+	CanResetPassword bool   `json:"canResetPassword,omitempty"`
 	InstallationRoot bool   `json:"installationRoot"`
 	ID               string `json:"id"`
 	Handle           string `json:"handle"`

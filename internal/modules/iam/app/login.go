@@ -39,10 +39,12 @@ func (s *Service) Login(ctx context.Context, in api.Login) (string, error) {
 	}
 	var a identity
 	var salt, want []byte
-	err := s.bus.DB.Read().QueryRowContext(ctx, `SELECT z.id,m.id,m.revision,p.id,p.epoch,p.password_salt,p.password_hash
+	var temporaryUntil int64
+	var used bool
+	err := s.bus.DB.Read().QueryRowContext(ctx, `SELECT z.id,m.id,m.revision,p.id,p.epoch,p.password_salt,p.password_hash,p.temporary_until,p.temporary_used
    FROM spaces z JOIN memberships m ON z.id=m.space_id JOIN principals p ON p.id=m.principal_id
    WHERE z.slug=? AND m.handle=? AND m.enabled=1 AND p.enabled=1 AND p.kind='person'`, in.Space, in.Handle).Scan(
-		&a.space.ID, &a.member.ID, &a.member.Revision, &a.principal, &a.epoch, &salt, &want)
+		&a.space.ID, &a.member.ID, &a.member.Revision, &a.principal, &a.epoch, &salt, &want, &temporaryUntil, &used)
 	if errors.Is(err, sql.ErrNoRows) {
 		salt = make([]byte, 16)
 		want = make([]byte, 32)
@@ -62,6 +64,9 @@ func (s *Service) Login(ctx context.Context, in api.Login) (string, error) {
 		now := s.bus.Now()
 		if _, err := tx.ExecContext(ctx, "DELETE FROM sign_in_limits WHERE retry_at<=?", now.UnixMilli()); err != nil {
 			return err
+		}
+		if temporaryUntil != 0 && (used || temporaryUntil <= now.UnixMilli()) {
+			match = false
 		}
 		if !match {
 			_, err := tx.ExecContext(ctx, `INSERT INTO sign_in_limits VALUES(?,1,?)
@@ -83,7 +88,21 @@ func (s *Service) Login(ctx context.Context, in api.Login) (string, error) {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM sign_in_limits WHERE key_hash=?", key[:]); err != nil {
 			return err
 		}
-		token, err = s.issue(ctx, tx, a.member.ID, a.epoch, now.Add(SessionLifetime).UnixMilli())
+		expires := now.Add(SessionLifetime).UnixMilli()
+		if temporaryUntil != 0 {
+			// Concurrent successful password comparisons race only here.
+			// Consumption and session issuance commit together.
+			res, err := tx.ExecContext(ctx, `UPDATE principals SET temporary_used=1
+ WHERE id=? AND epoch=? AND must_change=1 AND temporary_used=0 AND temporary_until>?`, a.principal, a.epoch, now.UnixMilli())
+			if err != nil {
+				return err
+			}
+			if n, err := res.RowsAffected(); err != nil || n != 1 {
+				return ErrSession
+			}
+			expires = min(expires, temporaryUntil)
+		}
+		token, err = s.issue(ctx, tx, a.member.ID, a.epoch, expires)
 		if err != nil {
 			return err
 		}
@@ -111,7 +130,7 @@ func (s *Service) ChangePassword(ctx context.Context, in api.PasswordChange) err
 	}
 	const action = "account.password"
 	return s.run(ctx, action, "", func(ctx context.Context, tx *sql.Tx, a identity) error {
-		_, err := tx.ExecContext(ctx, `UPDATE principals SET password_salt=?,password_hash=?,epoch=epoch+1,must_change=0 WHERE id=?`, salt, hash, a.principal)
+		_, err := tx.ExecContext(ctx, `UPDATE principals SET password_salt=?,password_hash=?,epoch=epoch+1,must_change=0,temporary_until=0,temporary_used=0 WHERE id=?`, salt, hash, a.principal)
 		if err != nil {
 			return err
 		}
@@ -144,6 +163,10 @@ func (s *Service) SkipPasswordPrompt(ctx context.Context) error {
 // instance can be resumed. Principals remain, active sessions never return.
 func ExpireRestored(ctx context.Context, tx *sql.Tx) error {
 	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions"); err != nil {
+		return err
+	}
+	// A backup may predate the only permitted use of a temporary password.
+	if _, err := tx.ExecContext(ctx, "UPDATE principals SET temporary_used=1 WHERE temporary_until>0"); err != nil {
 		return err
 	}
 	// A recent snapshot can predate the consumption of the current code.
