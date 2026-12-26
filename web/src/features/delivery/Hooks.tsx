@@ -43,6 +43,8 @@ export default function Hooks({ client, project }: { client: Client, project: Pr
     {error && <Alert type="error" title={error} />}
     {notice && <Alert type="info" title={notice} />}
     <Panel title="变更入口" extra={data?.canManage && !draft && <Button disabled={!aliases.length} onClick={() => { list([]); edit(blank(project.id, aliases[0] || '')) }}>新建绑定</Button>}>
+      {data?.canManage && !draft && !aliases.length && <Alert type="info" showIcon
+        title="新建绑定需要先在「项目仓库」登记跟踪分支或标签的仓库。固定提交不会触发变更。" />}
       {draft ? <div className={s.stack}>
         <div className={s.fields}>
           <div className={s.field}>仓库别名<Select aria-label="仓库别名" disabled={!!draft.id} value={draft.alias} options={aliases.map(value => ({ value, label: value }))}

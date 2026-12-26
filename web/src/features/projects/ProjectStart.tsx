@@ -7,8 +7,10 @@ export default function ProjectStart({ account, from }: { account: Account; from
     return <NextStep kind="readonly" message="请联系管理员授予项目读取权限，再选择项目。" />
   }
   if (!account.permissions.includes('projects.create')) {
-    return <NextStep kind="readonly" message="请联系管理员分配可读项目，或申请创建项目权限。" />
+    return <NextStep kind="readonly" message="请联系管理员分配可读项目，或申请创建项目权限。"
+      action={<PageLink to="projects" label="前往项目工作台" />} />
   }
   return <NextStep kind="required" message="先创建项目，保存后可以带着新项目返回这里。"
-    action={<PageLink to="projects" params={{ from, create: '1' }} label="前往创建项目" />} />
+    action={<><PageLink to="projects" params={{ from, create: '1' }} label="前往创建项目" />
+      <PageLink to="projects" label="前往项目工作台" /></>} />
 }

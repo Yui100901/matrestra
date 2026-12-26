@@ -60,7 +60,7 @@ export default function Delivery(props: Context) {
           onChange={id => {
             if (window.dispatchEvent(new Event('matrestra-leave', { cancelable: true }))) setTarget(id)
           }} />
-        {project && <div><Tag>项目修订 {project.revision}</Tag><span className={s.code}>{project.id}</span></div>}
+        {project && <div className={s.actions}><Tag>项目修订 {project.revision}</Tag><span className={s.code}>{project.id}</span></div>}
       </div>}
     </Panel>
     {canRead && (target === null || exact.error) && <Alert type="warning" title="当前项目不可用或链接不明确，请重新选择项目。" />}

@@ -83,7 +83,7 @@ export default function Builds({ client, project, task = '' }: { client: Client,
           </div>
           <label className={s.field}>构建脚本
             <Input.TextArea rows={8} aria-label="构建脚本" spellCheck={false} value={draft.script} maxLength={32768}
-              placeholder={'./test.sh\nprintf "%s" "$MATRESTRA_TASK_ID" >"$MATRESTRA_OUTPUT"'} onChange={e => edit({ ...draft, script: e.target.value })} />
+              placeholder="填写已核验的构建命令，例如 ./build.sh" onChange={e => edit({ ...draft, script: e.target.value })} />
           </label>
           {products.map((p, i) => <div key={i} className={s.fields}>
             <label className={s.field}>{i ? '次产物' : '主产物'}别名<Input aria-label={'产物别名' + i} placeholder="app" value={p.name} maxLength={40} onChange={e => update(i, { ...p, name: e.target.value })} /></label>
@@ -96,7 +96,7 @@ export default function Builds({ client, project, task = '' }: { client: Client,
             <Button disabled={products.length >= 2} onClick={() => edit({ ...draft, products: [...products, { kind: 'file', path: '', name: '' }] })}>登记构建产物</Button>
             <span className={s.muted}>可选，最多两项，合计 16 MiB。使用构建凭据的步骤不能导出产物。</span>
           </div>
-          <div className={s.note}>仅在登记的非 root 隔离机执行受信任脚本。工作目录为 MATRESTRA_WORKSPACE，复杂参数见只读 MATRESTRA_MANIFEST。请勿写入明文凭据。</div>
+          <div className={s.note}>仅在登记的隔离机上以非特权账号执行受信任脚本。工作目录、只读参数清单和输出路径见《项目 Shell 构建》部署说明。请勿写入明文凭据。</div>
           <div className={s.actions}>
             <Button type="primary" disabled={!draft.name.trim() || !draft.script.trim() || !machine || products.some(v => !/^[a-z][a-z0-9_]{0,39}$/.test(v.name) || !v.path)}
               onClick={() => machine && confirm({ ...draft, machine: machine.use })}>复核构建配置</Button>

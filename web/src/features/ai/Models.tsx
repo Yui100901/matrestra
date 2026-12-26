@@ -37,8 +37,9 @@ export default function Models({ client, account }: Context) {
   return <Panel title="模型优先级" extra={manage && !draft && available.length > 0 &&
     <Button onClick={begin}>调整顺序</Button>}>
     <div className={s.stack}>
-      {state === 'invalid' && <Alert type="error" showIcon title="主机模型清单无效，请检查 MATRESTRA_AI_MODELS。" />}
-      {state === 'offline' && <div>未配置外部模型，可继续在手工工作台操作。</div>}
+      {state === 'invalid' && <Alert type="error" showIcon title="主机模型清单无效，请联系部署管理员核对模型地址和清单格式。" />}
+      {state === 'offline' && <Alert type="info" showIcon title="未配置外部模型，可继续在手工工作台操作。"
+        description="请由部署管理员在服务端的 AI 模型清单中登记允许使用的模型和服务地址，重启服务后点击「刷新模型清单」。获授权的成员可在这里选择主用模型、备用模型和连接凭据。" action={<Button onClick={() => void list.reload()}>刷新模型清单</Button>} />}
       {state === 'stale' && <Alert type="warning" showIcon title="主机清单已变化，旧顺序已停用。请重新选择模型并核对凭据绑定。" />}
       {state === 'disabled' && !draft && <div>尚未启用模型，请选择主用和可选的备用模型。</div>}
       {notice && <Alert type="success" showIcon title={notice} />}

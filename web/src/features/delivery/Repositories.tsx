@@ -57,16 +57,22 @@ export default function Repositories({ client, project }: { client: Client, proj
     return () => { active = false }
   }, [client, project.id])
   const reload = async () => set(await client.call('repositories', { id: project.id }))
-  const valid = draft?.items.every(r => /^[a-z][a-z0-9_]{0,39}$/.test(r.alias) && r.origin && r.ref && r.directory &&
-    r.submodules.every(m => m.origin && m.path) && (!page?.origins.find(o => o.name === r.origin)?.private || r.credentialId && r.version > 0))
   if (failure) return <Alert type="error" title={failure} />
   if (!page) return <LoadState state="loading" />
+  const valid = draft && page.origins.length > 0 && (draft.items.length > 0 || page.set.items.length > 0) &&
+    draft.items.every(r => {
+      const origin = page.origins.find(o => o.name === r.origin)
+      return origin && /^[a-z][a-z0-9_]{0,39}$/.test(r.alias) && r.ref.trim() && r.directory.trim() &&
+        r.submodules.every(m => m.path.trim() && page.origins.some(o => o.name === m.origin && !o.private)) &&
+        (!origin.private || r.credentialId && r.version > 0)
+    })
   return <div className={s.stack}>
     {error && <Alert type="error" title={error} />}
     <Panel title="代码来源" extra={!draft && page.canManage && <Button onClick={() => { clear(); edit(page.set) }}>配置仓库</Button>}>
       <div className={s.stack}>
-        {!page.origins.length && <Alert type="info" title="尚未登记可用的 Git 来源，请联系管理员配置 MATRESTRA_GIT_SOURCES。" />}
+        {!page.origins.length && <Alert type="info" title="暂无可用的代码来源。请联系部署管理员在服务端登记本空间可信的 Git 仓库，完成后重新打开项目仓库。" />}
         {draft ? <>
+          {!!page.origins.length && !page.set.items.length && !draft.items.length && <span className={s.muted}>请先添加仓库并填写别名、来源和检出目录。</span>}
           {draft.items.map((v, i) => <Repository key={i} value={v} index={i} page={page} edit={r => edit({ ...draft, items: draft.items.with(i, r) })}
             remove={() => edit({ ...draft, items: draft.items.filter((_, j) => i !== j) })} />)}
           <div className={s.actions}>

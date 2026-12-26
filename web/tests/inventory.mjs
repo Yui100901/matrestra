@@ -148,6 +148,7 @@ try {
     await text(dialog, '无法删除').waitFor()
     await button(dialog, '知道了').click()
     await editor.goto(url + '/console/catalog')
+    await editor.getByRole('button', { name: /筛选条件（已选 0 项）/ }).click()
     await field(editor, '关键词').fill('控制器')
     await field(editor, '关键词').press('Enter')
     await text(editor, '匹配 1 项').waitFor()
@@ -187,6 +188,7 @@ try {
     const approval = await api(editor, url, 'nodes/review', { change, proof: { password: writer.password } })
     await api(editor, url, 'nodes/save', { change, token: approval.token })
     await editor.goto(url + '/console/catalog')
+    await editor.getByRole('button', { name: /筛选条件（已选 0 项）/ }).click()
     await check(editor, '包含已删除').check()
     const removed = editor.getByRole('article', { name: retired.name })
     await text(removed, '历史记录不能打开当前详情').waitFor()
@@ -206,6 +208,7 @@ try {
       } }))
     }
     await editor.goto(url + '/console/catalog')
+    await editor.getByRole('button', { name: /筛选条件（已选 0 项）/ }).click()
     await field(editor, '关键词').fill('翻页样本')
     await field(editor, '关键词').press('Enter')
     await text(editor, '匹配 21 项').waitFor()

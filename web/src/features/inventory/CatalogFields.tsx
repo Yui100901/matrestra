@@ -31,7 +31,7 @@ export function FieldEditor({ client, schema, close, saved }: Actions & { schema
       saved('已保存空间字段「' + field.name + '」')
     })
   }
-  return <Modal open title="管理字段和标签" onCancel={close} onOk={submit} confirmLoading={busy}
+  return <Modal open title="管理属性与标签" onCancel={close} onOk={submit} confirmLoading={busy}
     cancelText="取消" okText="保存定义" okButtonProps={{ disabled: invalid }}>
     <div className={s.stack}>
       <p>本空间共用，已定义 {schema.fields.length} / 32 项。修改名称会同步改变所有资源的显示。不要填写秘密。</p>
@@ -129,7 +129,7 @@ export function ProfileEditor({ client, schema, items, page, close, saved }: Edi
   const patch = rows.flatMap(v => patchValue(fields.get(v.id), v) ?? [])
   const batch = items.length > 1
   const invalid = patch.length !== rows.length || new Set(rows.map(v => v.id)).size !== rows.length
-  const title = batch ? '批量设置资料' : '设置资源资料'
+  const title = batch ? '批量设置属性' : '设置资源属性'
   function inspect() {
     if (invalid) return
     const change = { schemaRevision: schema.revision, patch,
@@ -137,7 +137,7 @@ export function ProfileEditor({ client, schema, items, page, close, saved }: Edi
         profileRevision: page.profiles!.find(p => p.id === item.id)!.revision })) }
     void run(async () => show({ change, deltas: await client.call('catalogPreview', change) }))
   }
-  if (!preview) return <Modal open title={title} okText="预览资料变更" onOk={inspect} confirmLoading={busy}
+  if (!preview) return <Modal open title={title} okText="预览属性变更" onOk={inspect} confirmLoading={busy}
     okButtonProps={{ disabled: invalid }} cancelText="取消" onCancel={close}>
     <div className={s.stack}>
       <span className={s.wrap}>{items.map(v => v.name).join('、')} · 共 {items.length} 项</span>
@@ -151,8 +151,9 @@ export function ProfileEditor({ client, schema, items, page, close, saved }: Edi
             placeholder="选择要更改的字段或标签" options={available.map(f => ({ value: f.id, label: f.name }))}
             onChange={id => replace(row(id))} /></label>
           {field && <>
-            {!v.remove && <div className={s.field}><ValueInput field={field} value={v.value} label={'字段值' + suffix}
-              change={value => replace({ ...v, value })} /></div>}
+            {!v.remove && (field.type === 'tag' ? <span>添加标签「{field.name}」</span> :
+              <label className={s.field}>字段值{suffix}<ValueInput field={field} value={v.value} label={'字段值' + suffix}
+                change={value => replace({ ...v, value })} /></label>)}
             {v.value && !patchValue(field, v) && <span className={s.problem}>{field.type === 'number'
               ? '请输入绝对值不超过 10¹⁵ 的有效数字' : '请填写有效内容，最多 120 字'}</span>}
             <Checkbox checked={v.remove} onChange={e => replace({ ...v, remove: e.target.checked })}>
@@ -175,10 +176,10 @@ export function ProfileEditor({ client, schema, items, page, close, saved }: Edi
   const back = () => { clear(); show(undefined) }
   const submit = async (token: string) => {
     await client.call('catalogApply', { change: preview.change, token })
-    saved('资料已保存 · 变更 ' + changed + ' 项')
+    saved('属性已保存 · 变更 ' + changed + ' 项')
   }
-  if (batch && changed) return <Sensitive client={client} title="核对批量资料" danger="确认后同时更新所有选中项。任一修订或权限变化都会阻止整批提交。"
+  if (batch && changed) return <Sensitive client={client} title="核对批量属性" danger="确认后同时更新所有选中项。任一修订或权限变化都会阻止整批提交。"
     verify={proof => client.call('catalogReview', { change: preview.change, proof })} submit={submit} close={back}>{summary}</Sensitive>
-  return <Review open title="核对资料变更" action="保存资料" disabled={busy || !changed} error={error}
+  return <Review open title="核对属性变更" action="保存属性" disabled={busy || !changed} error={error}
     close={back} confirm={() => void run(() => submit(''))}>{summary}</Review>
 }

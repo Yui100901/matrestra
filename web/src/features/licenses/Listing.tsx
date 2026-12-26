@@ -1,10 +1,12 @@
 import { Button, Input, Select } from 'antd'
 import type { LicensePage, LicenseQuery } from '../../api/generated'
+import NextStep from '../../patterns/NextStep'
 import { LoadState, Panel, Status } from '../../ui'
 import { at, duration, states } from './policy'
 import s from '../../patterns/Fields.module.css'
 
 type Props = {
+  canIssue: boolean
   query: LicenseQuery
   data?: LicensePage
   busy: boolean
@@ -13,7 +15,7 @@ type Props = {
   open: (id: string) => void
 }
 
-export default function Listing({ query, data, busy, failed, update, open }: Props) {
+export default function Listing({ canIssue, query, data, busy, failed, update, open }: Props) {
   return <Panel title={query.archived ? '已归档许可' : '许可清单'} extra={<Button disabled={busy}
     onClick={() => update({ archived: !query.archived, state: '', match: '' })}>{query.archived ? '返回当前许可' : '查看归档'}</Button>}>
     <div className={s.fields}>
@@ -24,7 +26,11 @@ export default function Listing({ query, data, busy, failed, update, open }: Pro
         onChange={state => update({ state })} />
     </div>
     {!data ? !failed && <LoadState state="loading" /> : <>
-      {data.items.length === 0 && <LoadState state="empty" />}
+      {!data.items.length && (query.match || query.state || query.offset ?
+        <NextStep kind="filtered" clear={() => update({ match: '', state: '', offset: 0 })} /> :
+        query.archived ? <NextStep kind="empty" message="此产品没有可见的归档许可，可返回当前许可查看。" /> :
+        canIssue ? <NextStep kind="empty" message="该产品暂无当前许可。点击「签发许可」设置有效期和设备数量。" /> :
+        <NextStep kind="readonly" message="该产品暂无当前许可。需要签发时，请联系有许可签发权限的成员。" />)}
       {data.items.map(v => <div className={s.row} key={v.id}>
         <div className={s.grow}><strong>…{v.hint}</strong><div className={s.code}>{v.id}</div>
           <div className={s.muted}>{v.activatedAt ? '截止 ' + at(v.expiresAt) : '激活后 ' + duration(v.terms.durationSeconds)}</div>
