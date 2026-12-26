@@ -186,6 +186,7 @@ try {
     assert.ok(byLabel.length >= 2 && byLabel.every(v => v.action === 'account.login'))
     assert.deepEqual(await find('login'), byLabel)
     await person.getByRole('article', { name: 'account.login' }).first().waitFor()
+    await button(person, '更多筛选').click()
     await choose(person, '查找范围', '仅主体')
     await text(person, '第 1 页 · 本页 0 条').waitFor()
     const mine = await find(user.id)
