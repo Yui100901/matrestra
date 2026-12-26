@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/engine"
@@ -37,30 +38,51 @@ func TestGraphTasksScopedAndPaged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if active, err := s.Tasks(actor, api.TaskQuery{State: "running"}); err != nil || len(active.Items) != 1 || active.Items[0].ID != hidden.ID {
+	if active, err := s.Tasks(actor, api.GraphTaskQuery{TaskQuery: api.TaskQuery{State: "running"}}); err != nil || len(active.Items) != 1 || active.Items[0].ID != hidden.ID {
 		t.Fatal(active, err)
 	}
-	if active, err := s.Tasks(viewer, api.TaskQuery{State: "running"}); err != nil || len(active.Items) != 0 || active.More {
+	if active, err := s.Tasks(viewer, api.GraphTaskQuery{TaskQuery: api.TaskQuery{State: "running"}}); err != nil || len(active.Items) != 0 || active.More {
 		t.Fatal("hidden task", active, err)
 	}
-	page, err := s.Tasks(viewer, api.TaskQuery{State: "finished"})
+	page, err := s.Tasks(viewer, api.GraphTaskQuery{TaskQuery: api.TaskQuery{State: "finished"}})
 	if err != nil || len(page.Items) != tasklist.Size || !page.More {
 		t.Fatal(len(page.Items), err)
 	}
 	seen := map[string]bool{}
 	for _, v := range page.Items {
-		if v.Object != graph.ID || v.Status != "success" || v.UpdatedAt != h.now.UnixMilli() || v.Actor == "" || seen[v.ID] {
+		if v.Object != graph.ID || v.Status != "success" || v.StartedAt != h.now.UnixMilli() || v.UpdatedAt != h.now.UnixMilli() || v.Actor == "" || seen[v.ID] {
 			t.Fatal(v)
 		}
 		seen[v.ID] = true
 	}
 	last := page.Items[len(page.Items)-1]
-	after := api.TaskQuery{Before: last.UpdatedAt, ID: last.ID}
+	after := api.GraphTaskQuery{TaskQuery: api.TaskQuery{Before: last.UpdatedAt, ID: last.ID}}
 	tail, err := s.Tasks(viewer, after)
 	if err != nil || len(tail.Items) != 1 || seen[tail.Items[0].ID] || tail.More {
 		t.Fatal(tail, err)
 	}
-	for _, invalid := range []api.TaskQuery{{State: "invalid"}, {Before: 1}, {ID: "fake"}} {
+	exact := api.GraphTaskQuery{RunID: tail.Items[0].ID}
+	if p, err := s.Tasks(viewer, exact); err != nil || p.More || len(p.Items) != 1 || p.Items[0] != tail.Items[0] {
+		t.Fatal("run beyond first page", p, err)
+	}
+	for _, id := range []string{hidden.ID, "missing"} {
+		if p, err := s.Tasks(viewer, api.GraphTaskQuery{RunID: id}); err != nil || p.Items == nil || len(p.Items) != 0 || p.More {
+			t.Fatal("hidden or missing run", p, err)
+		}
+	}
+	h.now = h.now.Add(11 * time.Second)
+	if err := s.Cancel(actor, api.RunRef{ID: hidden.ID}); err != nil {
+		t.Fatal(err)
+	}
+	cancelled, err := s.Tasks(actor, api.GraphTaskQuery{RunID: hidden.ID})
+	if err != nil || len(cancelled.Items) != 1 || cancelled.Items[0].Status != "cancelled" ||
+		cancelled.Items[0].StartedAt != hidden.StartedAt || cancelled.Items[0].UpdatedAt != h.now.UnixMilli() {
+		t.Fatal("start time changed with status", cancelled, err)
+	}
+	for _, invalid := range []api.GraphTaskQuery{
+		{TaskQuery: api.TaskQuery{State: "invalid"}}, {TaskQuery: api.TaskQuery{Before: 1}}, {TaskQuery: api.TaskQuery{ID: "fake"}},
+		{TaskQuery: after.TaskQuery, RunID: exact.RunID}, {TaskQuery: api.TaskQuery{State: "finished"}, RunID: exact.RunID}, {RunID: strings.Repeat("x", 129)},
+	} {
 		if _, err := s.Tasks(viewer, invalid); !errors.Is(err, access.ErrInvalid) {
 			t.Fatal(err)
 		}
@@ -68,8 +90,10 @@ func TestGraphTasksScopedAndPaged(t *testing.T) {
 	if err := h.s.Withdraw(h.admin, withdraw(binding)); err != nil {
 		t.Fatal(err)
 	}
-	if p, err := s.Tasks(viewer, after); !errors.Is(err, access.ErrDenied) || len(p.Items) != 0 {
-		t.Fatal(p, err)
+	for _, query := range []api.GraphTaskQuery{after, exact} {
+		if p, err := s.Tasks(viewer, query); !errors.Is(err, access.ErrDenied) || len(p.Items) != 0 {
+			t.Fatal("revoked access", p, err)
+		}
 	}
 }
 
