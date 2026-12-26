@@ -25,7 +25,13 @@ export default function Effective(props: Context) {
   const { data, error, reload } = useDirectory(props)
   const { params } = useNavigation()
   const [member, select] = useState<string | undefined>(params.get('member') || undefined)
-  const [object, pick] = useState<string>()
+  const [object, pick] = useState<string | undefined>(() => {
+    if (!params.has('node')) return undefined
+    const module = params.get('module')
+    const node = params.get('node')
+    return params.getAll('node').length === 1 && params.getAll('module').length === 1 &&
+      node && (module === 'identity' || module === 'telemetry') ? JSON.stringify([module, node]) : ''
+  })
   const [snapshot, show] = useState<{ access: number; rows: Capabilities[] }>()
   const rows = !error && snapshot?.access === props.accessCheck ? snapshot.rows : undefined
   const [busy, pending] = useState(false)

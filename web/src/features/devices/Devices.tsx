@@ -4,6 +4,7 @@ import type { Device, DeviceChange, DeviceImpact, DeviceResult } from '../../api
 import { useAction } from '../../patterns/useAction'
 import CopyableID from '../../patterns/CopyableID'
 import { useDraft } from '../../patterns/useDraft'
+import DeviceSections from './DeviceSections'
 import { useRead } from '../../patterns/useRead'
 import { nodeHref, NodeLink, PageLink, useNavigation } from '../../patterns/Navigation'
 import { Recovery } from '../../patterns/Recovery'
@@ -132,6 +133,8 @@ export default function Devices({ client, account, generation, reconnect = 0, in
         {!detail && <PageLink to="device-overview" />}
         <Button loading={refreshing} disabled={busy} onClick={() => void refresh()}>刷新状态</Button>
       </>} />
+    {detail && !draft && !readError && visible?.[0] && caps.data &&
+      <DeviceSections node={detail} name={visible[0].node.name} active="devices" caps={caps.data} />}
     {!detail && !draft && !readError && <div className={s.note}><div className={s.stack}>
       <strong>添加新设备</strong>
       <span>先发布设备类型，再登记或导入设备节点。回到这里打开「接入详情」，签发注册码，等待设备证明身份。</span>

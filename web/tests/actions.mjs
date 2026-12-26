@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, recordBuild, withHost } from './runtime.mjs'
+import { deviceJourney } from './device-journey.mjs'
 import { auditLinks } from './audit-links.mjs'
 import { api, apply, assign, bootstrap, button, choose, enable, field, identifier, member, noOverflow, settledDialog, text } from './live.mjs'
 import { checkDeviceModules, checkPreflight, deviceAssembly, eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
@@ -362,6 +363,7 @@ try {
     console.log(tag, 'confirmed', current.id, 'unknown', lost.operationId)
     console.log('Device action preflight, brightness confirmation, HTTPS delivery, read-only view, high-risk proof, timeout and manual reconciliation passed')
   }, run => run('setup-code'), tag, { devices: true })
+  await deviceJourney(browser, tag)
 } finally {
   await browser.close()
 }
