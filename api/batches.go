@@ -42,6 +42,8 @@ type BatchControl struct {
 }
 
 type BatchQuery struct {
+	Keyword string `json:"keyword,omitempty"`
+	State   string `json:"state,omitempty"`
 	Before  int64  `json:"before"`
 	GroupID string `json:"groupId"`
 }
@@ -81,6 +83,8 @@ type BatchProgress struct {
 }
 
 type BatchSummary struct {
+	FrozenAt      int64            `json:"frozenAt,omitempty"`
+	ApprovedAt    int64            `json:"approvedAt,omitempty"`
 	Parameters    []BatchParameter `json:"parameters,omitempty"`
 	ID            string           `json:"id"`
 	Cursor        int64            `json:"cursor"`

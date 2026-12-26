@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/platform/access"
@@ -49,7 +51,12 @@ func (s *Service) readFindings(ctx context.Context, tx *sql.Tx, h *header) error
 func (s *Service) List(ctx context.Context, in api.BatchQuery) (api.BatchPage, error) {
 	out := api.BatchPage{Items: []api.BatchSummary{}}
 	err := s.Run(ctx, "batches.list", "batches.read", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if in.Before < 0 {
+		switch in.State {
+		case "", "running", "paused", "draining", "stopping", "finished":
+		default:
+			return access.ErrInvalid
+		}
+		if in.Before < 0 || utf8.RuneCountInString(in.Keyword) > 128 || len(in.GroupID) > 128 {
 			return access.ErrInvalid
 		}
 		allow, err := s.reader(ctx, tx)
@@ -59,50 +66,68 @@ func (s *Service) List(ctx context.Context, in api.BatchQuery) (api.BatchPage, e
 		if err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT id,seq FROM batch_runs WHERE space_id=? AND (?='' OR group_id=?) AND (?=0 OR seq<?) ORDER BY seq DESC LIMIT 21`, a.Space, in.GroupID, in.GroupID, in.Before, in.Before)
+		// A page boundary is a visible batch, never a row limit on the
+		// installation's history. Inspect targets in order without fetching
+		// a header or running a query per inaccessible batch.
+		rows, err := tx.QueryContext(ctx, `SELECT b.id,t.node_id,t.kind,t.planned
+ FROM batch_runs b JOIN batch_targets t ON t.run_id=b.id
+ WHERE b.space_id=?1 AND (?2='' OR b.group_id=?2) AND (?3=0 OR b.seq<?3) AND (?4='' OR b.state=?4)
+ ORDER BY b.seq DESC,t.position`, a.Space, in.GroupID, in.Before, in.State)
 		if err != nil {
 			return err
 		}
-		var ids []string
-		var last int64
-		for rows.Next() {
-			var id string
-			var seq int64
-			if err = rows.Scan(&id, &seq); err != nil {
-				rows.Close()
-				return err
+		defer rows.Close()
+		keyword := strings.ToLower(strings.TrimSpace(in.Keyword))
+		var id string
+		var targets int64
+		readable := true
+		appendRun := func() error {
+			if !readable || targets == 0 {
+				return nil
 			}
-			if len(ids) == 20 {
-				out.Next = last
-				break
-			}
-			ids = append(ids, id)
-			last = seq
-		}
-		rows.Close()
-		if err = rows.Err(); err != nil {
-			return err
-		}
-		for _, id := range ids {
 			h, err := loadHeader(ctx, tx, a.Space, id)
 			if err != nil {
 				return err
 			}
-			ok, err := visible(ctx, tx, h.Summary, allow)
-			if err != nil {
+			v := h.Summary
+			if v.Counts.Total != targets || keyword != "" && !strings.Contains(strings.ToLower(v.GroupName+" "+v.Action+" "+v.ID), keyword) {
+				return nil
+			}
+			if len(out.Items) == 20 {
+				out.Next = out.Items[19].Cursor
+				return nil
+			}
+			if err := s.readFindings(ctx, tx, &h); err != nil {
 				return err
 			}
-			if ok {
-				if err := s.readFindings(ctx, tx, &h); err != nil {
-					return err
-				}
-				if err := h.readParameters(ctx, tx); err != nil {
-					return err
-				}
-				out.Items = append(out.Items, h.Summary)
+			if err := h.readParameters(ctx, tx); err != nil {
+				return err
 			}
+			out.Items = append(out.Items, h.Summary)
+			return nil
 		}
-		return nil
+		for rows.Next() {
+			var run, node, kind string
+			var planned bool
+			if err := rows.Scan(&run, &node, &kind, &planned); err != nil {
+				return err
+			}
+			if run != id {
+				if err := appendRun(); err != nil {
+					return err
+				}
+				if out.Next != 0 {
+					return nil
+				}
+				id, targets, readable = run, 0, true
+			}
+			targets++
+			readable = readable && allow(node, kind, planned)
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		return appendRun()
 	})
 	if err != nil {
 		return api.BatchPage{}, err

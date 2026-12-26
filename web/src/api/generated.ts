@@ -2536,6 +2536,8 @@ export interface SceneApply {
   token: string;
 }
 export interface BatchSummary {
+  frozenAt?: number;
+  approvedAt?: number;
   parameters?: Array<BatchParameter>;
   id: string;
   cursor: number;
@@ -2628,6 +2630,8 @@ export interface BatchPage {
   next: number;
 }
 export interface BatchQuery {
+  keyword?: string;
+  state?: string;
   before: number;
   groupId: string;
 }
