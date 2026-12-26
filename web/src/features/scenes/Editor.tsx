@@ -1,6 +1,6 @@
 import CopyableID from '../../patterns/CopyableID'
 import { useState } from 'react'
-import { Alert, Modal } from 'antd'
+import { Alert } from 'antd'
 import type { SceneBinding, SceneChange, SceneImpact, SceneOperation } from '../../api/generated'
 import { useDraft } from '../../patterns/useDraft'
 import { useAction } from '../../patterns/useAction'
@@ -9,7 +9,7 @@ import { Bindings, Template } from './Bindings'
 import Operation from './Operation'
 import { keyOf, schema, sources, titles, version, type Data } from './common'
 import s from '../../patterns/Fields.module.css'
-import c from './Editor.module.css'
+import EditorModal from '../../patterns/EditorModal'
 
 export function Description({ item: o }: { item: SceneOperation }) {
   return <div className={s.note}>
@@ -61,16 +61,15 @@ export default function Editor({ data, initial, saved, close }: {
     else discard(close)
   }
   return <>
-    {!impact && <Modal title={titles[draft.action]} open width={820} onCancel={cancel} mask={{ closable: false }}
-      centered classNames={{ container: c.dialog, body: c.body }}
-      okText="预览变更" cancelText="取消" confirmLoading={busy}
+    {!impact && <EditorModal title={titles[draft.action]} width={820} onCancel={cancel}
+      okText="预览变更" confirmLoading={busy}
       onOk={() => void run(async () => show(await client.call('scenePreview', draft)))}>
       <div className={s.stack}>
         {stop ? <Alert type="warning" title={draft.ref ? '停用 ' + version(draft.ref) : '停用实例 ' + draft.instance?.name} /> :
           draft.template ? <Template {...params} /> : draft.instance ? <Bindings {...params} /> : <Operation {...params} />}
         {error && <Alert type="error" title={error} />}
       </div>
-    </Modal>}
+    </EditorModal>}
     {impact && <Sensitive client={client} title={titles[draft.action] ?? '复核变更'}
       danger={stop ? '停用后停止新的调用和未下发的动作，已发出的命令仍需核实。' :
         draft.action === 'bind' ? '旧绑定的操作将失效。请复核设备及需要重新发布的操作。' : '请核对本次发布的范围和版本。'}

@@ -94,8 +94,17 @@ try {
     console.log('Role creation, copy, rename, filtered keyboard selection, focus and two-session stale preview passed')
 
     await admin.goto(url + '/console/grants')
+    await button(admin, '分配角色').click()
+    const assignment = admin.getByRole('dialog', { name: '分配角色', exact: true })
+    await field(assignment, '开始时间').fill('2031-01-01T12:00')
+    await admin.keyboard.press('Escape')
+    const discardGrant = admin.getByRole('dialog', { name: '离开前处理未保存的修改' })
+    await button(discardGrant, '放弃分配').click()
+    await discardGrant.waitFor({ state: 'hidden' })
+    await assignment.waitFor({ state: 'hidden' })
     async function grant(role, project, node, resource) {
       await button(admin, '分配角色').click()
+      assert.equal(await field(assignment, '开始时间').inputValue(), '')
       await choose(admin, '成员', '协作成员 · reader')
       await choose(admin, '角色', role)
       if (project === 'A') {
@@ -113,6 +122,13 @@ try {
       await noOverflow(admin)
       await button(admin, '预览授权').click()
       await text(dialog, [project, 'test', node, resource].join(' / ')).waitFor()
+      if (project === 'A') {
+        await button(dialog, '取消').click()
+        await assignment.waitFor()
+        assert.ok(await button(assignment, '预览授权').isEnabled())
+        await button(assignment, '预览授权').click()
+        await text(dialog, [project, 'test', node, resource].join(' / ')).waitFor()
+      }
       await confirm()
       await admin.getByRole('group', { name: '协作成员 · ' + role, exact: true }).waitFor()
     }

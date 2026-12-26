@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Alert, Input, Modal, Radio, Select } from 'antd'
+import EditorModal from '../../patterns/EditorModal'
+import { Alert, Input, Radio, Select } from 'antd'
 import type { ClientApp, ClientChange, ClientImpact, ClientResult } from '../../api/generated'
 import type { Context } from '../account/Workspace'
 import { useRead } from '../../patterns/useRead'
@@ -52,7 +53,7 @@ export default function Editor({ client, account, app, initial, close, saved }: 
   const incomplete = (p && (!p.name.trim() || !(machine ? p.machineId : p.redirectUri))) ||
     (scope && (!scope.memberId || !scope.instanceId || !scope.expiresAt ||
       scope.operations.length + scope.properties.length + scope.events.length === 0))
-  if (!impact) return <Modal open title={title} width={780} mask={{ closable: false }}
+  if (!impact) return <EditorModal title={title} width={780}
     onCancel={() => {
       if (busy) return
       if (initial === draft) close()
@@ -87,7 +88,7 @@ export default function Editor({ client, account, app, initial, close, saved }: 
       {!scope && <Alert type="info" title={danger} />}
       {error && <Alert type="error" title={error} description={scope ? '请检查绑定修订、有效期、字段与双方当前权限。同一主体和实例已有授权时请先撤销。' : undefined} />}
     </div>
-  </Modal>
+  </EditorModal>
 
   const next = impact.application
   return <Sensitive client={client} title={title} danger={danger}
