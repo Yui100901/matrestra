@@ -47,7 +47,7 @@ func TestHTTPSObservationAlarmCycles(t *testing.T) {
 	s := eventService(h.runtime())
 	box := noticeService(h.runtime())
 	author := watch(t, h, s)
-	_, listener, _ := h.operator(t, "subscriber", "telemetry.read", "events.read", "events.subscribe", "notices.read")
+	listenerMember, listener, listenerGrant := h.operator(t, "subscriber", "telemetry.read", "events.read", "events.subscribe", "notices.read")
 	_, other, _ := h.operator(t, "other", "notices.read")
 	field := "property.temperature"
 	follow, err := s.Follow(listener, api.Follow{NodeID: h.node.ID, NodeRevision: h.node.Revision, Field: field, Enabled: true})
@@ -70,6 +70,14 @@ func TestHTTPSObservationAlarmCycles(t *testing.T) {
 		inbox, err := box.List(listener, api.NoticeQuery{NodeID: h.node.ID})
 		if err != nil || len(inbox.Items) != count || count > 0 && inbox.Items[0].EventID != page.Items[0].ID {
 			t.Fatal("notices", inbox, err)
+		}
+		all, err := s.Feed(listener, api.FeedQuery{All: true, Mine: true, AlertsOnly: true})
+		if err != nil || len(all.Items) != count || count > 0 && (all.Items[0].ID != page.Items[0].ID || all.Items[0].ValueJSON != "") {
+			t.Fatal("global alerts", all, err)
+		}
+		notifications, err := box.List(listener, api.NoticeQuery{All: true})
+		if err != nil || len(notifications.Items) != count || count > 0 && notifications.Items[0] != inbox.Items[0] {
+			t.Fatal("global notices", notifications, err)
 		}
 		if count > 0 {
 			t.Logf("transition=%s count=%d event=%s notice=%s", kind, count, page.Items[0].ID, inbox.Items[0].ID)
@@ -124,6 +132,34 @@ func TestHTTPSObservationAlarmCycles(t *testing.T) {
 	feed("fresh", 5)
 	h.advance(time.Minute)
 	feed("fresh", 5)
+	for _, tc := range []struct {
+		actor context.Context
+		count int
+	}{{listener, 4}, {other, 0}} {
+		unread, err := box.List(tc.actor, api.NoticeQuery{All: true, Unread: true})
+		if err != nil || len(unread.Items) != tc.count {
+			t.Fatal("global unread", unread, err)
+		}
+	}
+	if _, err := s.Feed(listener, api.FeedQuery{All: true}); !errors.Is(err, access.ErrInvalid) {
+		t.Fatal("unrestricted feed", err)
+	}
+	if _, err := box.List(listener, api.NoticeQuery{All: true, NodeID: h.node.ID}); !errors.Is(err, access.ErrInvalid) {
+		t.Fatal("ambiguous query", err)
+	}
+	if err := h.s.Withdraw(h.admin, withdraw(listenerGrant)); err != nil {
+		t.Fatal(err)
+	}
+	r := h.create(t, "other-target", "telemetry.read", "events.read", "events.subscribe", "notices.read")
+	scope := domain.Whole
+	scope.Node = "another"
+	h.bind(t, listenerMember, r, scope)
+	if denied, err := s.Feed(listener, api.FeedQuery{All: true, Mine: true}); err != nil || len(denied.Items) != 0 || denied.Next != 0 {
+		t.Fatal("revoked feed", denied, err)
+	}
+	if denied, err := box.List(listener, api.NoticeQuery{All: true}); err != nil || len(denied.Items) != 0 || denied.Next != 0 {
+		t.Fatal("revoked notices", denied, err)
+	}
 }
 func TestHTTPSObservationRevokedBeforeDelivery(t *testing.T) {
 	h := sensorFixture(t, events.Bundle, notices.Bundle)

@@ -136,7 +136,7 @@ func (s *Service) Delegate(ctx context.Context, in api.Delegate) (api.Limit, err
 		if err := s.within(ctx, tx, a, in.Permission, &in.Scope, in.StartsAt, in.EndsAt); err != nil {
 			return err
 		}
-		out = api.Limit{ID: rand.Text(), Revision: 1, Delegate: in}
+		out = api.Limit{ID: rand.Text(), Revision: 1, Version: s.catalog.byID[in.Permission].Version, Delegate: in}
 		if err := s.saveLimit(ctx, tx, a, out, ""); err != nil {
 			return err
 		}

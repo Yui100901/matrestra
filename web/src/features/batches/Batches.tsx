@@ -144,7 +144,9 @@ export default function Batches({ client, account }: Context) {
       actions={canPlan && <Button onClick={() => {
         if (!editing || window.dispatchEvent(new Event('matrestra-leave', { cancelable: true }))) edit(!editing)
       }}>{editing ? '查看群控记录' : '新建群控'}</Button>} />
-    {editing ? <Composer client={client} saved={accepted} /> :
+    {!canPlan && <Alert type="info" showIcon title="群控需先在节点分组中添加设备并冻结快照，再进行分批预检。"
+      description="如需新建群控，请申请分组维护、单台动作和群控执行权限。" />}
+    {editing ? <Composer account={account} client={client} saved={accepted} /> :
       <Panel title="群控记录" extra={<Button onClick={history.reload}>刷新记录</Button>}>
         <div className={s.stack}>
           {history.error ? <ErrorLine error={history.error} retry={history.reload} /> : !history.data ?

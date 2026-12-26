@@ -1,3 +1,4 @@
+import NextStep from '../../patterns/NextStep'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input, Tag } from 'antd'
 import type { GraphSummary, JobMigration, MigrationChange, MigrationPage, Project } from '../../api/generated'
@@ -76,7 +77,9 @@ export default function Migrations({ client, account, project }: Context & { pro
         <div className={s.note}>逐作业盘点、生成草稿、核对双跑，再进行隔离交接演练。旧入口与外部写权由作业负责人操作，系统不会登录 Jenkins。</div>
         {page?.canEdit && <div className={s.actions}><Button type="primary" onClick={() => { select(undefined); screen('edit') }}>登记作业</Button></div>}
         {!page && !failure && <LoadState state="loading" />}
-        {page && !page.items.length && <span className={s.muted}>暂无作业盘点</span>}
+        {page && !page.items.length && <><span className={s.muted}>暂无作业盘点</span>
+          <NextStep kind={page.canEdit ? 'empty' : 'readonly'} message={page.canEdit ?
+            '先登记 Jenkins 作业及依赖，再预览迁移草稿，保留原作业并行核验结果。' : '请申请作业盘点权限，或联系项目管理员登记迁移作业。'} /></>}
         {page?.items.map(v => <div key={v.id} className={s.row}>
           <div className={s.grow}>
             <strong>{v.inventory.name}</strong>　<Tag color={v.blockers.length ? 'warning' : 'default'}>{labels[v.state]}</Tag>

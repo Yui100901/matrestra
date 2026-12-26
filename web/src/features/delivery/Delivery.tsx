@@ -61,15 +61,18 @@ export default function Delivery(props: Context) {
         {project && <div><Tag>项目修订 {project.revision}</Tag><span className={s.code}>{project.id}</span></div>}
       </div>}
     </Panel>
+    {params.has('deployment') && (!canRead || !account.scoped.includes('delivery.artifacts') || !params.has('project')) &&
+      <Alert type="warning" title="请通过有权查看的项目和部署编号打开详情。" />}
     {canRead && (target === null || exact.error) && <Alert type="warning" title="当前项目不可用或链接不明确，请重新选择项目。" />}
     {(error || exact.error) && <NextStep kind="error" message={error || exact.error || '项目不可用'}
       retry={() => { update(n => n + 1); exact.reload() }} />}
     {(!canRead || (loaded && !projects.length && !target && !filter)) && <ProjectStart account={account} from="delivery" />}
     {loaded && !projects.length && filter && <NextStep kind="filtered" clear={() => search('')} />}
-    {project && <Tabs destroyOnHidden key={project.id} defaultActiveKey={new URLSearchParams(location.search).get('panel') || 'repos'}
+    {project && <Tabs destroyOnHidden key={project.id} defaultActiveKey={params.get('panel') || (params.has('deployment') ? 'deploy' : 'repos')}
       onChange={key => {
         const url = new URL(location.href)
         url.searchParams.set('panel', key)
+        if (key !== 'deploy') url.searchParams.delete('deployment')
         history.replaceState(history.state, '', url)
       }} items={[
       { key: 'repos', label: '项目仓库', children: <Repositories client={client} project={project} /> },

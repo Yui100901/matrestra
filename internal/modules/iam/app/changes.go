@@ -36,11 +36,11 @@ func (s *Service) ApplyChange(ctx context.Context, in api.ConfirmChange) (api.Ch
 	return s.change(ctx, &changePlan{input: in})
 }
 
-// Only these five local SQL commands may run under a preview savepoint.
+// Only these local SQL commands may run under a preview savepoint.
 // Neither external actions nor module commands can be passed by the caller.
 func (s *Service) change(ctx context.Context, p *changePlan) (api.ChangeReceipt, error) {
 	c := p.input.Change
-	variants := []bool{c.Create != nil, c.Copy != nil, c.Update != nil, c.Grant != nil, c.Withdraw != nil}
+	variants := []bool{c.Create != nil, c.Copy != nil, c.Update != nil, c.Grant != nil, c.Withdraw != nil, c.CreateGroup != nil, c.UpdateGroup != nil}
 	n := 0
 	for _, present := range variants {
 		if present {
@@ -52,6 +52,7 @@ func (s *Service) change(ctx context.Context, p *changePlan) (api.ChangeReceipt,
 	}
 	var r api.Role
 	var b api.Binding
+	var g api.GrantGroup
 	var err error
 	switch {
 	case c.Create != nil:
@@ -62,6 +63,10 @@ func (s *Service) change(ctx context.Context, p *changePlan) (api.ChangeReceipt,
 		r, err = s.updateRole(ctx, *c.Update, p)
 	case c.Grant != nil:
 		b, err = s.assign(ctx, *c.Grant, p)
+	case c.CreateGroup != nil:
+		g, err = s.createGroup(ctx, *c.CreateGroup, p)
+	case c.UpdateGroup != nil:
+		g, err = s.updateGroup(ctx, *c.UpdateGroup, p)
 	case c.Withdraw != nil:
 		b.ID = c.Withdraw.ID
 		err = s.withdraw(ctx, *c.Withdraw, p)
@@ -69,7 +74,7 @@ func (s *Service) change(ctx context.Context, p *changePlan) (api.ChangeReceipt,
 	if err != nil || p.preview {
 		return api.ChangeReceipt{}, err
 	}
-	return api.ChangeReceipt{RoleID: r.ID, BindingID: b.ID}, nil
+	return api.ChangeReceipt{RoleID: r.ID, BindingID: b.ID, GroupID: g.ID}, nil
 }
 
 func (s *Service) mutate(ctx context.Context, p *changePlan, action, permission string, do operation) error {
@@ -140,7 +145,35 @@ func (s *Service) describeChange(ctx context.Context, tx *sql.Tx, a identity, c 
 	}
 	members := map[string]bool{}
 	var role string
+	var group *api.GroupUpdate
+	var replace, adding, removing bool
 	switch {
+	case c.CreateGroup != nil:
+		role = c.CreateGroup.RoleID
+		for _, member := range c.CreateGroup.MemberIDs {
+			members[member] = true
+		}
+		adding = len(members) > 0
+	case c.UpdateGroup != nil:
+		group = c.UpdateGroup
+		old, links, err := readGroup(ctx, tx, a.space.ID, group.ID)
+		if err != nil {
+			return out, err
+		}
+		role = old.RoleID
+		replace = scopesChanged(old.Scopes, group.Scopes)
+		for _, member := range group.MemberIDs {
+			if replace || links[member] == "" {
+				members[member] = true
+				adding = true
+			}
+		}
+		for member := range links {
+			if replace || !slices.Contains(group.MemberIDs, member) {
+				members[member] = true
+				removing = true
+			}
+		}
 	case c.Grant != nil:
 		members[c.Grant.MemberID] = true
 		role = c.Grant.RoleID
@@ -160,13 +193,13 @@ func (s *Service) describeChange(ctx context.Context, tx *sql.Tx, a identity, c 
 		return out, err
 	}
 	var before, after []string
-	if c.Grant == nil && old.State == "active" {
+	if (c.Update != nil || c.Withdraw != nil || removing) && old.State == "active" {
 		before = old.Permissions
 	}
 	if c.Update != nil && c.Update.State == "active" {
 		after = c.Update.Permissions
 	}
-	if c.Grant != nil {
+	if c.Grant != nil || adding {
 		after = old.Permissions
 	}
 	for _, id := range after {
@@ -184,7 +217,8 @@ func (s *Service) describeChange(ctx context.Context, tx *sql.Tx, a identity, c 
 		if b.RoleID != role || b.Revoked || b.EndsAt != 0 && b.EndsAt <= now {
 			continue
 		}
-		if c.Update != nil || c.Withdraw != nil && c.Withdraw.ID == b.ID {
+		if c.Update != nil || c.Withdraw != nil && c.Withdraw.ID == b.ID ||
+			group != nil && b.GroupID == group.ID && (replace || !slices.Contains(group.MemberIDs, b.MemberID)) {
 			members[b.MemberID] = true
 			out.Affected = append(out.Affected, b.ID)
 		}

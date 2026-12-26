@@ -191,3 +191,75 @@ func TestR3ReviewedScopeChangeAndDirectWithdrawal(t *testing.T) {
 	}
 	h.effectCount(t, "notes.deploy", 0)
 }
+
+func TestGroupPreviewChangesOnlyReviewedRecipients(t *testing.T) {
+	h := rolesFixture(t)
+	one, _ := h.account(t, "one")
+	two, _ := h.account(t, "two")
+	role := h.create(t, "浏览记录", "notes.logs")
+	direct := h.bind(t, one, role, scopeB)
+	in := groupInput(role, one, scopeA)
+	in.MemberIDs = append(in.MemberIDs, two.ID)
+	in.Scopes = append(in.Scopes, scopeB)
+	impact, cmd := h.plan(t, api.RoleChange{CreateGroup: &in})
+	if len(impact.Members) != 2 || !slices.Equal(impact.Remaining, []string{direct.ID}) || !slices.Equal(impact.Added, role.Permissions) {
+		t.Fatal(impact)
+	}
+	substitute := in
+	substitute.MemberIDs = []string{one.ID}
+	changed := cmd
+	changed.Change.CreateGroup = &substitute
+	if _, err := h.s.ApplyChange(h.admin, changed); !errors.Is(err, app.ErrConflict) {
+		t.Fatal("recipient substitution", err)
+	}
+	receipt, err := h.s.ApplyChange(h.admin, cmd)
+	if err != nil || receipt.GroupID == "" {
+		t.Fatal("reviewed group", err)
+	}
+	if _, err := h.s.ApplyChange(h.admin, cmd); !errors.Is(err, app.ErrConflict) {
+		t.Fatal("preview replay", err)
+	}
+	snapshot := h.snapshot(t)
+	group := snapshot.Groups[0]
+	update := editGroup(group, two.ID)
+	impact, cmd = h.plan(t, api.RoleChange{UpdateGroup: &update})
+	if len(impact.Affected) != 1 || !slices.Equal(impact.Members, []string{one.ID}) || !slices.Equal(impact.Remaining, []string{direct.ID}) ||
+		!slices.Equal(impact.Removed, role.Permissions) || len(impact.Added) > 0 {
+		t.Fatal("membership-only impact", impact)
+	}
+	if _, err := h.s.ApplyChange(h.admin, cmd); err != nil {
+		t.Fatal(err)
+	}
+	update = editGroup(h.snapshot(t).Groups[0], two.ID)
+	update.Scopes = []api.Scope{scopeB}
+	impact, cmd = h.plan(t, api.RoleChange{UpdateGroup: &update})
+	if len(impact.Affected) != 1 || !slices.Equal(impact.Members, []string{two.ID}) || len(impact.Remaining) != 0 {
+		t.Fatal("new scope should replace the binding", impact)
+	}
+	if _, err := h.s.ApplyChange(h.admin, cmd); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestManualLimitVersionAndSelfDenial(t *testing.T) {
+	h := rolesFixture(t)
+	one, ctx := h.account(t, "recipient")
+	in := api.Delegate{Permission: "notes.logs", MemberID: h.owner.ID, Scope: scopeA}
+	if _, err := h.s.Delegate(h.admin, in); !errors.Is(err, app.ErrDenied) {
+		t.Fatal("self-delegation", err)
+	}
+	in.MemberID = one.ID
+	limit, err := h.s.Delegate(h.admin, in)
+	if err != nil || limit.Version != 1 {
+		t.Fatal(limit, err)
+	}
+	if _, err := h.s.Authorization(ctx); !errors.Is(err, app.ErrDenied) {
+		t.Fatal("limit gave execution rights", err)
+	}
+	for _, stored := range h.snapshot(t).Limits {
+		if stored.ID == limit.ID && stored.Version == limit.Version && !stored.Automatic && !stored.Revoked {
+			return
+		}
+	}
+	t.Fatal("missing manual envelope version")
+}

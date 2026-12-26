@@ -14,6 +14,7 @@ const names = new Map([
   ['account.revoke', '撤销会话'], ['account.switch', '切换空间'], ['account.verify', '身份验证'],
   ['members.add', '添加成员'], ['members.status', '变更成员状态'], ['role.create', '创建角色'],
   ['role.update', '修改角色'], ['binding.create', '分配角色'], ['binding.revoke', '撤回授权'],
+  ['group.create', '新建授权组'], ['group.update', '编辑授权组'], ['limit.create', '分配委派上限'], ['limit.revoke', '撤回委派上限'],
   ['confirmation.issue', '签发确认'], ['confirmation.consume', '使用确认'], ['limit.adopt', '追加委派上限'],
   ['identity.device.heartbeat', '设备心跳'], ['actions.result.succeeded', '动作成功'], ['actions.result.failed', '动作失败'],
   ['batches.accept', '群控受理'], ['batches.pause.threshold', '群控因失败项达到上限而暂停'], ['batches.continue', '群控继续'],
@@ -30,9 +31,11 @@ const time = (v: number) => new Date(v).toLocaleString('zh-CN', { hour12: false 
 export default function Audit({ client }: Context) {
   const { params } = useNavigation()
   const cause = params.get('cause')
-  const [filter, set] = useState(() => cause === null ? initial : { ...initial, field: 'cause', query: cause })
+  const target = params.get('target')
+  const [filter, set] = useState(() => cause !== null ? { ...initial, field: 'cause', query: cause } :
+    target ? { ...initial, field: 'target', query: target } : initial)
   const [pages, jump] = useState<string[]>([])
-  const [term, debounce] = useState(cause ?? '')
+  const [term, debounce] = useState(filter.query)
   function change(patch: Partial<typeof initial>) {
     set(old => ({ ...old, ...patch }))
     jump([])

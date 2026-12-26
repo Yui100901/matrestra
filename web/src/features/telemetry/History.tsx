@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Alert, Button, Input } from 'antd'
+import { Alert, Button, Checkbox, Input } from 'antd'
+import { PageLink } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import { useAction } from '../../patterns/useAction'
 import { fieldKey, fieldName } from '../../patterns/deviceFields'
@@ -46,24 +47,28 @@ export function History({ client, id, events, rights }: Selection & { events: bo
   </Panel>
 }
 
-export function Inbox({ client, id }: Selection) {
+export function Inbox({ client, id, names }: Pick<Selection, 'client' | 'id'> & { names?: Map<string, string> }) {
   const [before, jump] = useState(0)
-  const { data, error, reload } = useQuery(client, 'noticesList', { nodeId: id, before })
+  const [unread, only] = useState(!!names)
+  const { data, error, reload } = useQuery(client, 'noticesList', { nodeId: id, before, all: !!names, unread })
   const action = useAction()
-  function mark(key: string) {
-    void action.run(async () => { await client.call('noticesRead', { id: key, nodeId: id }); reload() })
+  function mark(key: string, nodeId: string) {
+    void action.run(async () => { await client.call('noticesRead', { id: key, nodeId }); reload() })
   }
-  return <Panel title="本节点通知" extra={<Button onClick={reload}>刷新通知</Button>}>
+  return <Panel title={names ? '跨节点站内通知' : '本节点通知'} extra={<Button onClick={reload}>刷新通知</Button>}>
+    {names && <Checkbox checked={unread} onChange={e => { only(e.target.checked); jump(0) }}>仅看未读</Checkbox>}
     {action.error && <Alert type="error" title={action.error} />}
     {error ? <ErrorLine error={error} retry={reload} /> : !data ? <LoadState state="loading" /> : <>
       {!data.items.length && <LoadState state="empty" />}
       {data.items.map(v => <div className={s.row} key={v.id}>
         <div className={s.grow}>
+          {names && <div>{names.get(v.nodeId) ?? v.nodeId}</div>}
           <strong>{kinds[v.kind] ?? v.kind}</strong> · {v.field}
           <div className={s.muted}>{time(v.at)} · 事件 {v.eventId}</div>
         </div>
+        {names && <PageLink to="telemetry" label="查看节点通知" params={{ node: v.nodeId, panel: 'inbox' }} />}
         {v.readAt ? <Status>已读 · {time(v.readAt)}</Status> :
-          <Button disabled={action.busy} onClick={() => mark(v.id)}>标为已读</Button>}
+          <Button disabled={action.busy} onClick={() => mark(v.id, v.nodeId)}>标为已读</Button>}
       </div>)}
       <Pager before={before} next={data.next} jump={jump} />
     </>}

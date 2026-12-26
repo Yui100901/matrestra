@@ -54,6 +54,8 @@ try {
     await editor.goto(url + '/console/vault')
     const dialog = editor.getByRole('dialog')
     await button(editor, '新建凭据').click()
+    await text(editor, '第 1 步核对名称与用途，第 2 步在身份复核窗口中输入密文并加密保存。').waitFor()
+    assert.equal(await field(editor, '新凭据内容').count(), 0)
     const name = '合成连接'
     await field(editor, '凭据名称').fill(name)
     await button(editor, '核对影响').click()

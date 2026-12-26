@@ -10,8 +10,12 @@ import (
 )
 
 func (s *Service) CreateGroup(ctx context.Context, in api.GroupCreate) (api.GrantGroup, error) {
+	return s.createGroup(ctx, in, nil)
+}
+
+func (s *Service) createGroup(ctx context.Context, in api.GroupCreate, plan *changePlan) (api.GrantGroup, error) {
 	var out api.GrantGroup
-	err := s.run(ctx, "group.create", "iam.bindings", func(ctx context.Context, tx *sql.Tx, a identity) error {
+	err := s.mutate(ctx, plan, "group.create", "iam.bindings", func(ctx context.Context, tx *sql.Tx, a identity) error {
 		if !name(in.Name) {
 			return ErrInvalid
 		}
@@ -49,8 +53,12 @@ func (s *Service) CreateGroup(ctx context.Context, in api.GroupCreate) (api.Gran
 }
 
 func (s *Service) UpdateGroup(ctx context.Context, in api.GroupUpdate) (api.GrantGroup, error) {
+	return s.updateGroup(ctx, in, nil)
+}
+
+func (s *Service) updateGroup(ctx context.Context, in api.GroupUpdate, plan *changePlan) (api.GrantGroup, error) {
 	var out api.GrantGroup
-	err := s.run(ctx, "group.update", "iam.bindings", func(ctx context.Context, tx *sql.Tx, a identity) error {
+	err := s.mutate(ctx, plan, "group.update", "iam.bindings", func(ctx context.Context, tx *sql.Tx, a identity) error {
 		if err := validateSelection(in.GroupSelection); err != nil {
 			return err
 		}
@@ -72,7 +80,7 @@ func (s *Service) UpdateGroup(ctx context.Context, in api.GroupUpdate) (api.Gran
 				return err
 			}
 		}
-		replace := len(g.Scopes) != len(in.Scopes) || slices.ContainsFunc(in.Scopes, func(sc api.Scope) bool { return !slices.Contains(g.Scopes, sc) })
+		replace := scopesChanged(g.Scopes, in.Scopes)
 		g.GroupSelection = in.GroupSelection
 		res, err := tx.ExecContext(ctx, "UPDATE iam_grant_groups SET revision=revision+1 WHERE space_id=? AND id=? AND revision=?", a.space.ID, g.ID, g.Revision)
 		if err != nil {
@@ -88,6 +96,10 @@ func (s *Service) UpdateGroup(ctx context.Context, in api.GroupUpdate) (api.Gran
 		return api.GrantGroup{}, err
 	}
 	return out, nil
+}
+
+func scopesChanged(old, next []api.Scope) bool {
+	return len(old) != len(next) || slices.ContainsFunc(next, func(sc api.Scope) bool { return !slices.Contains(old, sc) })
 }
 
 func groupGrant(g api.GrantGroup) api.Grant {

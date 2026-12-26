@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Alert, Button, Checkbox, InputNumber, Select } from 'antd'
-import type { ActionNode, ActionSpec, Batch, FrozenGroup, NodeGroup } from '../../api/generated'
+import { PageLink } from '../../patterns/Navigation'
+import NextStep from '../../patterns/NextStep'
+import type { Account, ActionNode, ActionSpec, Batch, FrozenGroup, NodeGroup } from '../../api/generated'
 import type { Client } from '../../api/client'
 import { useAction } from '../../patterns/useAction'
 import { useRead } from '../../patterns/useRead'
@@ -130,7 +132,8 @@ function Snapshots({ client, group, nodes, preview }: Omit<Plan, 'snapshot'> & {
     {!snapshots.error && !snapshots.data ? <LoadState state="loading" /> : mine.length > 0 ?
       <label className={s.field}>我的冻结快照<Select aria-label="我的冻结快照" value={current?.id} onChange={pick}
         options={mine.map(v => ({ value: v.id, label: time(v.createdAt) + ' · ' + v.id }))} /></label> :
-      <span>先冻结成员和修订。冻结不发送任何命令。</span>}
+      <NextStep kind="required" message="先冻结成员和修订。冻结不发送任何命令。需调整设备时请先在节点分组中修改，再冻结新快照。"
+        action={<PageLink to="node-groups" label="前往节点分组" />} />}
     {current && (current.highRisk?.length && !current.approvedAt ?
       <Alert type="warning" title="组内存在高风险能力，请由另一位审批人在节点分组页复核快照，再刷新审批状态。" /> :
       <ChooseAction key={current.id} client={client} nodes={nodes.filter(n => group.members.some(m => m.id === n.node.id))}
@@ -138,7 +141,7 @@ function Snapshots({ client, group, nodes, preview }: Omit<Plan, 'snapshot'> & {
   </>
 }
 
-export default function Composer({ client, saved }: Editor) {
+export default function Composer({ client, saved, account }: Editor & { account: Account }) {
   const [id, select] = useState('')
   const [plan, preview] = useState<Batch>()
   const groups = useRead(client, 'nodeGroups')
@@ -152,7 +155,10 @@ export default function Composer({ client, saved }: Editor) {
     <Panel title="选择设备组" extra={<Button onClick={reload} disabled={!!plan}>更新成员</Button>}>
       <div className={s.stack}>
         {error ? <ErrorLine error={error} retry={reload} /> : !groups.data || !devices.data ? <LoadState state="loading" /> :
-          !options?.length ? <span>请先在节点分组页创建含设备的组。</span> : <>
+          !options?.length ? account.scoped.includes('nodes.manage') ?
+            <NextStep kind="required" message="请先在节点分组页创建含设备的组。冻结成员快照后，回到群组控制选择动作并预检。"
+              action={<PageLink to="node-groups" params={{ create: '1' }} label="前往节点分组新建分组" />} /> :
+            <NextStep kind="readonly" message="请联系管理员创建含设备的分组，或申请对应节点的管理权限。群控需要冻结成员快照。" /> : <>
             <label className={s.field}>目标设备组<Select aria-label="目标设备组" disabled={!!plan} value={group?.id}
               onChange={select} options={options.map(v => ({ value: v.id, label: v.name + ' · ' + v.id }))} /></label>
             {!plan && group && <Snapshots key={group.id + group.revision} client={client} nodes={devices.data}

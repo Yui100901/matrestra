@@ -1,3 +1,4 @@
+import { PageLink } from '../../patterns/Navigation'
 import { useState } from 'react'
 import { Alert, Button, Checkbox, Input, Select } from 'antd'
 import { SearchOutlined } from '@ant-design/icons'
@@ -59,6 +60,7 @@ export default function PermissionTree({ data, selected, edit }: Props) {
     {unavailable.length > 0 && <details className={s.id}>
       <summary>{unavailable.length} 项当前不可委派 · 查看处理方法</summary>
       <p>请有资格的管理员核对委派范围和有效期。若升级后缺少新业务权限的上限，需由维护人员停机后按权限标识和版本逐项运行 adopt-permission。此操作不会授予业务执行权。平台和身份权限不支持离线追加。</p>
+      <PageLink to="delegation" label="核对委派上限" />
     </details>}
     {edit && missing.length > 0 && <Alert type="warning" showIcon title={'缺少前置权限 · ' + names(missing)}
       action={<Button disabled={!canAdd(missing)} onClick={() => set(missing)}>核对依赖</Button>} />}

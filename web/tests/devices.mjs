@@ -16,6 +16,10 @@ try {
     await assign(admin, url, writer.id, '接入管理', ['identity.read', 'identity.enroll', 'identity.ban', 'identity.revoke',
       'nodes.types', 'nodes.define', 'nodes.create'])
     await assign(admin, url, reader.id, '接入只读', ['identity.read'])
+    await editor.goto(url + '/console/devices')
+    await editor.getByRole('link', { name: '登记设备节点' }).click()
+    await text(editor, '正在登记设备节点。').waitFor()
+    await noOverflow(editor)
     const definition = await api(editor, url, 'nodes/types/publish', {
       definition: { name: '设备甲', kind: 'device', schema: { properties: [], events: [], actions: [] } },
     })
@@ -28,6 +32,7 @@ try {
       await page.goto(url + '/console/devices')
       await button(page, '接入详情').click()
     }
+    assert.equal(await viewer.getByRole('link', { name: /登记设备节点|导入设备节点|创建设备类型/ }).count(), 0)
     assert.equal(await button(viewer, '签发注册码').count(), 0)
     await text(editor, '待签发注册码').waitFor()
     await text(viewer, '待登记，请联系具备签发权限的成员').waitFor()

@@ -280,11 +280,12 @@
   {
     "id": "notices",
     "migrations": [
-      "001_notices.sql"
+      "001_notices.sql",
+      "002_inbox.sql"
     ],
     "page": {
       "title": "站内通知",
-      "path": "/console/telemetry"
+      "path": "/console/inbox"
     }
   },
   {

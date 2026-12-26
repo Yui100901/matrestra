@@ -3,6 +3,7 @@ import { Alert, Button, Input, Select } from 'antd'
 import type { FrozenGroup, NodeGroup, NodeGroupImpact } from '../../api/generated'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
+import { useNavigation } from '../../patterns/Navigation'
 import { useRead } from '../../patterns/useRead'
 import Sensitive from '../../patterns/Sensitive'
 import { Details, Review } from '../../patterns/Review'
@@ -16,6 +17,7 @@ type Plan = { group: NodeGroup; impact: NodeGroupImpact }
 type Selection = { group: NodeGroup; snapshots: FrozenGroup[] }
 
 export default function Groups({ client, account }: Context) {
+  const { params } = useNavigation()
   const editor = has(account, 'nodes.groups')
   const reviewer = has(account, 'nodes.approve')
   const canRead = has(account, 'nodes.read')
@@ -23,7 +25,8 @@ export default function Groups({ client, account }: Context) {
   const nodes = useRead(client, 'nodeList', canRead)
   const rights = useRead(client, 'capabilities', editor && has(account, 'nodes.manage'))
   const [selected, view] = useState<Selection>()
-  const [draft, edit] = useState<NodeGroup>()
+  const [draft, edit] = useState<NodeGroup | undefined>(() => editor && canRead && has(account, 'nodes.manage') &&
+    params.get('create') === '1' ? blank : undefined)
   const [plan, preview] = useState<Plan>()
   const [approval, approve] = useState<FrozenGroup>()
   const [freeze, confirm] = useState<NodeGroup>()

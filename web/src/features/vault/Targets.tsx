@@ -1,0 +1,55 @@
+import { useState } from 'react'
+import { Button, Select } from 'antd'
+import { useNavigation } from '../../patterns/Navigation'
+import { useQuery } from '../../patterns/useQuery'
+import { useRead } from '../../patterns/useRead'
+import type { Context } from '../account/Workspace'
+import { has } from '../inventory/labels'
+import s from '../../patterns/Fields.module.css'
+
+type Props = Pick<Context, 'account' | 'client'> & {
+  purpose: string; kind: string; target: string; pick: (target: string) => void
+}
+
+// Resolve incoming hints again against this actor's lists. A URL may
+// suggest an object, but cannot fill or submit a credential target.
+export default function Targets({ account, client, purpose, kind, target, pick }: Props) {
+  const { params } = useNavigation()
+  const ssh = purpose === 'connection' && kind === 'connection'
+  const model = purpose === 'model' && kind === 'connection'
+  const nodes = useRead(client, 'nodeList', ssh && has(account, 'nodes.read'))
+  const models = useRead(client, 'assistantModels', model && has(account, 'ai.use') && has(account, 'ai.manage'))
+  const [node, select] = useState(params.get('node') ?? '')
+  const servers = nodes.data?.filter(v => v.kind === 'server' && !v.retired)
+  const selected = servers?.find(v => v.id === node)
+  const detail = useQuery(client, 'nodeDetail', { id: node }, !!selected)
+  const endpoints = detail.data?.endpoints.filter(e => e.transport === 'ssh')
+  const suggested = endpoints?.find(e => e.id === params.get('endpoint'))?.id ??
+    models.data?.available.find(m => m.id === params.get('model'))?.target
+  const hint = kind === 'plan' ? '填写已批准计划的固定标识。' :
+    ssh ? 'SSH 连接使用节点详情中的端点编号。' :
+    model ? '填写模型优先级中的凭据绑定目标（model. 开头），每个候选模型分别授权。' :
+    purpose === 'delivery' && kind === 'job' ? '代码来源填写 git.<来源别名>，构建填写 build.<构建目标标识>。' :
+    purpose === 'integration' && kind === 'job' ? '回调填写 hook.<项目编号>.<回调别名>。' :
+    '请使用消费方要求的固定标识。'
+  return <>
+    <div className={s.muted}>{hint} 可保留手工输入，复核前请核对完整标识。</div>
+    <div className={s.fields}>
+      {!!servers?.length && <label className={s.field}>服务器
+        <Select aria-label="服务器" value={selected?.id} placeholder="选择服务器" showSearch={{ optionFilterProp: 'label' }}
+          options={servers.map(v => ({ label: v.name + ' · ' + v.id.slice(-8), value: v.id }))}
+          onChange={v => { select(v); pick('') }} />
+      </label>}
+      {!!endpoints?.length && <label className={s.field}>连接端点
+        <Select aria-label="连接端点" value={endpoints.find(v => v.id === target)?.id} placeholder="选择 SSH 端点"
+          options={endpoints.map(v => ({ label: v.label + ' · ' + v.id.slice(-8), value: v.id }))} onChange={pick} />
+      </label>}
+      {!!models.data?.available.length && <label className={s.field}>模型目标
+        <Select aria-label="模型目标" placeholder="选择模型" value={models.data.available.find(v => v.target === target)?.target}
+          options={models.data.available.map(v => ({ label: v.id + ' · ' + v.model, value: v.target }))} onChange={pick} />
+      </label>}
+    </div>
+    {selected && endpoints?.length === 0 && <span>此服务器还没有 SSH 端点，请先添加端点。</span>}
+    {suggested && suggested !== target && <div><Button onClick={() => pick(suggested)}>填入来源页的目标</Button></div>}
+  </>
+}

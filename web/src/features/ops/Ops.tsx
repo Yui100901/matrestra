@@ -91,9 +91,9 @@ export default function Ops({ account, client }: Context) {
           {list.data?.plans.length === 0 && (!kinds.length || !canSelect ?
             <NextStep kind="readonly" message="创建方案需要节点读取和对应的运维操作权限，请联系管理员申请。" /> :
             hosts === false ? <NextStep kind="required" message={account.permissions.includes('nodes.create') ?
-              '先在节点列表登记可管理的主机，再配置运维方案。' : '请联系管理员分配可见的主机节点。'}
-              action={<PageLink to="nodes" label="查看节点" />} /> :
-            hosts && <NextStep kind="empty" message="选择主机和操作，先预检一台，再按批执行。"
+              '请登记服务器（server）类型节点，配置 SSH 端点和连接凭据，核验主机指纹后再配置运维方案。' : '请联系管理员分配可见的服务器（server）节点，并核验 SSH 主机指纹。'}
+              action={<><PageLink to="nodes" label="查看节点" /><PageLink to="ssh" label="核对 SSH 接入" /></>} /> :
+            hosts && <NextStep kind="empty" message="请选择已核验 SSH 主机指纹的服务器（server），先预检一台，再按批执行。"
               action={<Button onClick={create}>配置首个方案</Button>} />)}
           {selected && list.data && <div className={s.actions}>
             <strong>{list.data.plans.some(v => v.definition.id === selected) ? '周历中的方案' : '指定方案当前不可见'}</strong>

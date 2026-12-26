@@ -146,7 +146,7 @@ func (s *Service) Detail(ctx context.Context, in api.GraphRef) (api.GraphRecord,
 			return err
 		}
 		d.Actions = []string{}
-		for _, point := range []string{"engine.edit", "engine.publish", "engine.run", "engine.rules"} {
+		for _, point := range []string{"engine.edit", "engine.publish", "engine.run", "engine.rules", "engine.invoke"} {
 			if err := s.Demand(ctx, tx, point, contract.Scope(d.ID)); err == nil {
 				d.Actions = append(d.Actions, point)
 				if point == "engine.edit" {

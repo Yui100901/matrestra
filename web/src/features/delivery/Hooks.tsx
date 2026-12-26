@@ -1,3 +1,6 @@
+import NextStep from '../../patterns/NextStep'
+import { DeliveryLink } from './Prerequisites'
+import { PageLink } from '../../patterns/Navigation'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input, InputNumber, Select, Tag } from 'antd'
 import type { GraphRule, Project, RepoHooks, RepoTrigger } from '../../api/generated'
@@ -89,7 +92,10 @@ export default function Hooks({ client, project }: { client: Client, project: Pr
           {v.enabled && <Button aria-label="暂停" onClick={() => confirm({ ...v, enabled: false })}>暂停</Button>}
           <Button onClick={() => { list([]); edit(v) }}>修改绑定</Button>
         </>}
-      </div>) : <LoadState state="empty" />}
+      </div>) : data && <NextStep kind={data.canManage ? 'required' : 'readonly'}
+        message={!data.canManage ? '请向项目管理员申请变更入口管理权限。' : !aliases.length ?
+          '先登记使用分支或标签的项目仓库，固定提交号不能绑定变更。' : '为该仓库准备已启用的 Webhook 执行图规则，再新建绑定。'}
+        action={data.canManage && (!aliases.length ? <DeliveryLink project={project.id} panel="repos" /> : <PageLink to="engine" label="前往执行图" />)} />}
     </Panel>
     <Panel title="投递与运行">
       <div className={s.actions}>

@@ -18,7 +18,7 @@ try {
     await assign(admin, url, user.id, '分批变更', ['nodes.types', 'nodes.define', 'nodes.create', 'nodes.read', 'ops.read', 'ops.command', 'ops.file_write', 'ops.schedule'])
     await assign(admin, url, viewer.id, '只读文件', ['nodes.read', 'ops.read', 'ops.file_read'])
     await page.goto(url + '/console/ops')
-    await text(page, '先在节点列表登记可管理的主机，再配置运维方案。').waitFor()
+    await text(page, '请登记服务器（server）类型节点，配置 SSH 端点和连接凭据，核验主机指纹后再配置运维方案。').waitFor()
     assert.equal(await button(page, '新建方案').count(), 0)
     await noOverflow(page)
     const definition = await api(page, url, 'nodes/types/publish', {

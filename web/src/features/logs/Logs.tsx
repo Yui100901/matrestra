@@ -7,6 +7,7 @@ import { useRead } from '../../patterns/useRead'
 import { useDraft } from '../../patterns/useDraft'
 import Sensitive from '../../patterns/Sensitive'
 import type { Context } from '../account/Workspace'
+import Targets from './Targets'
 import Viewer from './Viewer'
 import s from '../../patterns/Fields.module.css'
 
@@ -41,6 +42,7 @@ export default function Logs({ account, client }: Context) {
           <div className={s.field}>来源类型<Select aria-label="来源类型" disabled={!!draft.id} value={draft.kind}
             options={list.data?.kinds.map(value => ({ value, label: labels[value] }))}
             onChange={kind => edit({ ...draft, kind, target: '', selector: '' })} /></div>
+          {!draft.id && <Targets key={draft.kind} account={account} client={client} kind={draft.kind} target={draft.target} pick={target => edit({ ...draft, target })} />}
           <label className={s.field}>目标标识<Input disabled={!!draft.id} value={draft.target} placeholder={draft.kind === 'service' ? '服务 ID' : draft.kind === 'task' ? '运行 ID' : '目标 ID'}
             onChange={e => edit({ ...draft, target: e.target.value.trim() })} /></label>
           {picks[draft.kind] && <label className={s.field}>采集位置<Input disabled={!!draft.id} placeholder={picks[draft.kind]} value={draft.selector}
@@ -64,7 +66,7 @@ export default function Logs({ account, client }: Context) {
           {v.available && <Button onClick={() => watch(v)}>查看日志</Button>}
           {v.canManage && <Button onClick={() => start(v)}>设置</Button>}
         </div>) : create ?
-          <NextStep kind="empty" message="准备要采集的目标标识，选择来源类型并复核采集范围。"
+          <NextStep kind="empty" message="先选择来源类型，再选择有权查看的目标或填写标识，复核采集范围。"
             action={<Button onClick={() => start(fresh())}>设置第一个来源</Button>} /> :
           <NextStep kind="readonly" message="请联系管理员分配日志读取范围，登记来源还需要日志源登记权限。" /> : !list.error && <LoadState state="loading" />}
       </Panel>

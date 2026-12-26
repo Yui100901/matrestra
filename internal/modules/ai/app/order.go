@@ -33,6 +33,13 @@ func (s *Service) ModelSettings(ctx context.Context) (api.AssistantModels, error
 			return err
 		}
 		out = api.AssistantModels{Order: order, Catalog: s.Models.Revision(), Available: s.Models.Models(), State: "configured"}
+		if len(out.Available) > 0 && s.Authority.Check(ctx, tx, "ai.manage") != nil {
+			// The alias is sufficient for reading the attempt history. Endpoint
+			// details and binding targets are for the catalog administrator.
+			for i, m := range out.Available {
+				out.Available[i] = api.AssistantModel{ID: m.ID, TimeoutMS: m.TimeoutMS}
+			}
+		}
 		switch {
 		case s.Models == nil:
 			out.State = "invalid"

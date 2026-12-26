@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Alert, Button, Input, Select, Tag } from 'antd'
 import type { NodeDetail, SSHChange, SSHConfig, SSHDetail, SSHRef } from '../../api/generated'
+import { PageLink } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
 import { useRead } from '../../patterns/useRead'
 import Sensitive from '../../patterns/Sensitive'
@@ -85,7 +86,8 @@ function Connection({ account, client, node }: Props) {
               if (r) edit({ ...config, credentialId: r.credentialId, version: r.version })
             }} /></label>
         </div>
-        {endpoint && !choices?.length && <div className={s.note}>请向凭据管理员申请此端点的连接引用，轮换后需重新选择版本。<div className={s.code}>{endpoint.id}</div></div>}
+        {endpoint && !choices?.length && <div className={s.note}>请向凭据管理员申请此端点的连接引用，轮换后需重新选择版本。<div className={s.code}>{endpoint.id}</div>
+          <PageLink to="vault" label="为此端点分配引用" params={{ endpoint: endpoint.id, node: node.id }} /></div>}
         <div><Button disabled={busy || !selected || !config.user || !endpoint} onClick={() => review({ ...ref, action: 'configure', config, identity: { algorithm: '', fingerprint: '' } })}>预览接入配置</Button></div>
       </>)}
       {!!detail.history.length && <details><summary>核验记录 · 最近 {detail.history.length} 条</summary>

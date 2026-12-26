@@ -43,26 +43,52 @@ func (s *Service) authorize(ctx context.Context, tx *sql.Tx, a access.Subject, i
 func (s *Service) List(ctx context.Context, q api.NoticeQuery) (api.NoticeList, error) {
 	out := api.NoticeList{Items: []api.Notice{}}
 	err := s.Run(ctx, "notices.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if err := s.authorize(ctx, tx, a, q.NodeID); err != nil {
-			return err
-		}
-		if q.Before < 0 {
+		if q.Before < 0 || q.All && q.NodeID != "" {
 			return access.ErrInvalid
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT seq,id,node_id,event_id,field,kind,at,read_at FROM member_notices
- WHERE space_id=? AND member_id=? AND node_id=? AND (?=0 OR seq<?) ORDER BY seq DESC LIMIT 51`, a.Space, a.Member, q.NodeID, q.Before, q.Before)
+		var rows *sql.Rows
+		var err error
+		var allow access.Filter
+		if q.All {
+			allow, err = s.ScopeFilter(ctx, tx, "notices.read")
+			if err != nil {
+				return err
+			}
+			rows, err = tx.QueryContext(ctx, `SELECT seq,id,node_id,event_id,field,kind,at,read_at FROM member_notices
+ WHERE space_id=? AND member_id=? AND (?=0 OR read_at=0) AND (?=0 OR seq<?) ORDER BY seq DESC`, a.Space, a.Member, q.Unread, q.Before, q.Before)
+		} else {
+			if err := s.authorize(ctx, tx, a, q.NodeID); err != nil {
+				return err
+			}
+			rows, err = tx.QueryContext(ctx, `SELECT seq,id,node_id,event_id,field,kind,at,read_at FROM member_notices
+ WHERE space_id=? AND member_id=? AND node_id=? AND (?=0 OR read_at=0) AND (?=0 OR seq<?) ORDER BY seq DESC LIMIT 51`, a.Space, a.Member, q.NodeID, q.Unread, q.Before, q.Before)
+		}
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
+		// Never count inaccessible rows towards the page or its continuation.
+		visible := map[string]bool{}
 		for rows.Next() {
-			if len(out.Items) == 50 {
-				out.Next = out.Items[49].Cursor
-				break
-			}
 			var n api.Notice
 			if err := rows.Scan(&n.Cursor, &n.ID, &n.NodeID, &n.EventID, &n.Field, &n.Kind, &n.At, &n.ReadAt); err != nil {
 				return err
+			}
+			if q.All {
+				if _, ok := visible[n.NodeID]; !ok {
+					node, e := s.Resolve(ctx, tx, a.Space, n.NodeID)
+					if e != nil && !errors.Is(e, access.ErrDenied) {
+						return e
+					}
+					visible[n.NodeID] = e == nil && allow(nodes.Scope(node.Node))
+				}
+				if !visible[n.NodeID] {
+					continue
+				}
+			}
+			if len(out.Items) == 50 {
+				out.Next = out.Items[49].Cursor
+				break
 			}
 			out.Items = append(out.Items, n)
 		}

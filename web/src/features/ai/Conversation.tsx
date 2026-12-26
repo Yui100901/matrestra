@@ -87,7 +87,13 @@ export default function Conversation({ client, account, proposal, submitted }: C
     setPreview(undefined)
     await read(turn.sessionId)
   }
-  return <Panel title="问答与草稿预览" extra={manual && <Button href="/console/engine">打开手工工作台</Button>}>
+  function toggleDraft(enabled: boolean) {
+    setDrafting(enabled); setDiagnose(false); setPreview(undefined); setPlan(blankPlan); remember(undefined); clear(); report('')
+  }
+  return <Panel title="问答与草稿预览" extra={<div className={s.actions}>
+    {manual && <Button href="/console/engine">打开手工工作台</Button>}
+    {(manual || create) && !drafting && <Button disabled={busy} onClick={() => toggleDraft(true)}>使用离线模板</Button>}
+  </div>}>
     <div className={s.stack}>
       <div className={s.row}>
         <Button disabled={busy} onClick={() => void run(() => read(session.id))}>
@@ -101,9 +107,7 @@ export default function Conversation({ client, account, proposal, submitted }: C
       <div role="log" className={s.stack} aria-label="会话记录">
         {session.turns.map(turn => <Turn key={turn.id} turn={turn} submitted={submitted.includes(turn.id)}>{turn.revision === session.revision && proposal(turn, busy)}</Turn>)}
       </div>
-      {(manual || create) && <Checkbox checked={drafting} disabled={busy} onChange={e => {
-        setDrafting(e.target.checked); setDiagnose(false); setPreview(undefined); setPlan(blankPlan); remember(undefined); clear(); report('')
-      }}>生成执行图草稿</Checkbox>}
+      {(manual || create) && <Checkbox checked={drafting} disabled={busy} onChange={e => toggleDraft(e.target.checked)}>生成执行图草稿</Checkbox>}
       {drafting && <DraftOptions client={client} plan={plan} busy={busy} read={manual} create={create} models={hasKey}
         change={p => { setPlan(p); remember(undefined); clear(); report('') }} />}
       {!drafting && <Checkbox checked={diagnose} disabled={busy} onChange={e => {

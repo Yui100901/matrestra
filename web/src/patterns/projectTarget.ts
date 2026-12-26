@@ -19,6 +19,7 @@ export function useProjectTarget() {
   function select(id: Target, environment = '') {
     const url = new URL(location.href)
     url.searchParams.delete('build')
+    url.searchParams.delete('deployment')
     url.searchParams.delete('environment')
     if (id) url.searchParams.set('project', id)
     else url.searchParams.delete('project')

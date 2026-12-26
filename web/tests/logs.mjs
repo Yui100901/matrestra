@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, enable, field, member, noOverflow, text } from './live.mjs'
+import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, text } from './live.mjs'
 
 const browser = await launch()
 const server = createServer((_, response) => { response.writeHead(200); response.end('secret body') })
@@ -36,7 +36,9 @@ try {
     await page.goto(url + '/console/logs')
     await button(page, '设置第一个来源').click()
     await field(page, '来源名称').fill('观察入口')
-    await field(page, '目标标识').fill(saved.id)
+    await choose(page, '可选目标', '入口 · ' + saved.id.slice(-8))
+    assert.equal(await field(page, '目标标识').inputValue(), saved.id)
+    await noOverflow(page)
     await button(page, '复核采集').click()
     await apply(page, owner.password)
     await button(page, '查看日志').click()

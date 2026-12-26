@@ -22,7 +22,8 @@ const states: Record<string, [string, string]> = {
 }
 
 export default function Assistant(props: Context) {
-  const { client } = props
+  const { client, account } = props
+  const manager = account.permissions.includes('ai.manage')
   const status = useRead(client, 'assistantStatus')
   const [probe, setProbe] = useState<AssistantStatus>()
   const { run, busy, error, clear } = useAction()
@@ -36,8 +37,10 @@ export default function Assistant(props: Context) {
         <div className={s.row}>
           <div className={s.grow}>
             <Status tone={result.state === 'ready' ? 'success' : result.state === 'unchecked' ? 'neutral' : 'warning'}>{label}</Status>
-            <span className={s.muted}> · 协议 v{result.protocol}</span>
-            <div>{hint}</div>
+            {manager ? <>
+              <span className={s.muted}> · 协议 v{result.protocol}</span>
+              <div>{hint}</div>
+            </> : result.state !== 'ready' && <div>可直接使用手工工作台和离线模板。需要在线问答时，请联系管理员检查模型与适配器。</div>}
           </div>
           <Button type="primary" aria-label="检查适配器" aria-busy={busy} disabled={busy} onClick={() => void run(async () => {
             setProbe(await client.call('assistantCheck', { protocol: result.protocol }))

@@ -1,3 +1,5 @@
+import NextStep from '../../patterns/NextStep'
+import { DeliveryLink } from './Prerequisites'
 import { useState } from 'react'
 import { Alert, Button, Checkbox, Input, Select } from 'antd'
 import type { BuildProfile, DeployTarget, GraphRecord, GraphSummary, Project, SaveGraph } from '../../api/generated'
@@ -77,7 +79,7 @@ export default function Wizard({ client, account, project }: Context & { project
           {canRead && <div><a href={'/console/engine?graph=' + encodeURIComponent(result.id)}>继续编辑执行图</a></div>}
         </div>}
         {destinations.length && options.length ? <Button disabled={busy} onClick={() => void start()}>生成交付草稿</Button> :
-          <span className={s.muted}>暂无可用步骤或可编辑执行图。</span>}
+          <NextStep kind="readonly" message="暂无可用步骤或可编辑执行图。请核对模块状态，并申请新建或编辑执行图权限。" />}
       </>}
       {open && <>
         <div className={s.fields}>
@@ -95,6 +97,10 @@ export default function Wizard({ client, account, project }: Context & { project
         {build && <Checkbox checked={selection.repository} onChange={e => change({ repository: e.target.checked })}>启动时指定仓库锁定版本</Checkbox>}
         {base && !edit && <Alert title="所选执行图没有编辑权限。" type="warning" />}
         <div className={s.note}>{next.nodes.map(n => title(n, steps)).join(' → ')}</div>
+        {((build && !profiles.length) || (deploy && !targets.length)) && <NextStep kind="required"
+          message="可先保存草稿。发布前请补齐所需配置，核对引用及目标。"
+          action={<>{build && !profiles.length && <DeliveryLink project={project.id} panel="builds" />}
+            {deploy && !targets.length && account.scoped.includes('delivery.artifacts') && <DeliveryLink project={project.id} panel="deploy" />}</>} />}
         {issues.map(v => <span className={s.muted} key={String(v)}>{v}</span>)}
         <div className={s.actions}>
           <Button disabled={busy || !base || !edit || !(base.id || name.trim()) || !available[selection.recipe]}

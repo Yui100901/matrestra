@@ -1,3 +1,5 @@
+import NextStep from '../../patterns/NextStep'
+import { DeliveryLink } from './Prerequisites'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Tag } from 'antd'
 import type { ArtifactEntry, ArtifactPage, Project } from '../../api/generated'
@@ -34,7 +36,10 @@ export default function Artifacts({ client, project }: { client: Client, project
       {(failure || error) && <Alert type="error" title={failure || error} />}
       {!page && !failure && <LoadState state="loading" />}
       {page && <>
-        {!page.items.length && <span className={s.muted}>暂无已登记的产物</span>}
+        {!page.items.length && !offset && <div className={s.stack}><span className={s.muted}>暂无已登记的产物</span>
+          <NextStep kind="empty" message="产物由构建任务自动登记。先在构建配置中声明产物路径，再通过项目向导编排并运行构建流程。"
+            action={<><DeliveryLink project={project.id} panel="builds" /><DeliveryLink project={project.id} panel="wizard" /></>} />
+        </div>}
         {page.items.map(v => <div key={v.id} className={s.row}>
           <div className={s.grow}>
             <strong>{v.product.name}</strong>　<Tag>{labels[v.product.kind]}</Tag>{v.platform}

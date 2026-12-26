@@ -52,10 +52,12 @@ type EventBoard struct {
 	Fields  []string       `json:"fields"`
 }
 type FeedQuery struct {
-	NodeID string `json:"nodeId"`
-	Field  string `json:"field"`
-	Before int64  `json:"before"`
-	Mine   bool   `json:"mine"`
+	All        bool   `json:"all,omitempty"`
+	AlertsOnly bool   `json:"alertsOnly,omitempty"`
+	NodeID     string `json:"nodeId"`
+	Field      string `json:"field"`
+	Before     int64  `json:"before"`
+	Mine       bool   `json:"mine"`
 }
 type EventPage struct {
 	Items []DeviceEvent `json:"items"`

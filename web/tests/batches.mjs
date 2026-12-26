@@ -40,6 +40,10 @@ try {
     const offline = await request('nodes/save', { change: {
       action: 'create', name: '离线灯', typeId: type.id, version: 1, endpoints: [],
     } })
+    await page.goto(url + '/console/batches')
+    await page.getByRole('link', { name: '前往节点分组新建分组' }).click()
+    await text(page, '新分组').waitFor()
+    await noOverflow(page)
     const group = { name: '演示厅', members: [...lamps.keys(), offline.id].map(id => ({ id, revision: 1, sceneRole: '照明' })) }
     const { token } = await request('nodes/groups/review', { group, proof: { password: actor.password } })
     await request('nodes/groups/save', { group, token })

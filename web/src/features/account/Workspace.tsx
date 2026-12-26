@@ -18,6 +18,8 @@ const Spaces = lazy(() => import('./Spaces'))
 const Modules = lazy(() => import('./Modules'))
 const Roles = lazy(() => import('../authorization/Roles'))
 const Grants = lazy(() => import('../authorization/Grants'))
+const GrantGroups = lazy(() => import('../authorization/GrantGroups'))
+const Delegation = lazy(() => import('../authorization/Delegation'))
 const Effective = lazy(() => import('../authorization/Effective'))
 const Audit = lazy(() => import('../authorization/Audit'))
 const Capabilities = lazy(() => import('../authorization/Capabilities'))
@@ -28,6 +30,8 @@ const pages: (Entry & { href: string })[] = [
   { id: 'capabilities', label: '我的权限', icon: <SolutionOutlined />, permission: '', Page: Capabilities },
   { id: 'roles', label: '角色管理', icon: <KeyOutlined />, permission: 'iam.roles', Page: Roles },
   { id: 'grants', label: '授权记录', icon: <AuditOutlined />, permission: 'iam.bindings', Page: Grants },
+  { id: 'grant-groups', label: '授权组', icon: <TeamOutlined />, permission: 'iam.bindings', Page: GrantGroups },
+  { id: 'delegation', label: '委派上限', icon: <KeyOutlined />, permission: 'iam.delegation', Page: Delegation },
   { id: 'effective', label: '权限试算', icon: <SearchOutlined />, permission: 'iam.bindings', Page: Effective },
   { id: 'audit', label: '空间审计', icon: <AuditOutlined />, permission: 'platform.audit', Page: Audit },
   { id: 'spaces', label: '空间管理', icon: <ApartmentOutlined />, permission: 'platform.spaces', Page: Spaces },
@@ -66,7 +70,7 @@ export default function Workspace(props: Context) {
   }, [pageId, passwordPrompt])
   const params = new URLSearchParams(query)
   const node = page?.nodeTarget ? params.get('node') ?? '' : ''
-  const pageKey = page && (['roles', 'grants'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation)
+  const pageKey = page && (['roles', 'grants', 'grant-groups', 'delegation'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation)
   const destinations = links.map(p => p.nodeTarget ? { ...p, href: nodeHref(p.href, node) } : p)
 
   function selectNode(id: string) {

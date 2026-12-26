@@ -40,7 +40,8 @@ function Area({ client, detail, catalog, account, selected, select, saved }: Are
     <Panel title="场景模板" extra={define && <Button icon={<PlusOutlined aria-hidden="true" />} onClick={() => edit({ ...empty, action: 'template', template: {
       id: '', projectId, name: '', version: 0, roles: [], inputs: [], outputs: [],
     } })}>新建模板</Button>}>
-      {!templates.length && <p className={s.muted}>先定义可复用的设备角色、输入和输出，再绑定到各个实例。</p>}
+      {!templates.length && <NextStep kind={define ? 'required' : 'readonly'} message={define ?
+        '点击「新建模板」定义可复用的角色、输入和输出，再将模板绑定到实例。' : '请联系管理员添加模板，或申请本项目的模板定义权限。'} />}
       {templates.map(t => <div key={t.id + t.version} className={s.row}>
         <div className={s.grow}><strong>{t.name} · v{t.version}</strong>
           <div className={s.muted}>{t.roles?.length ? t.roles.map(r => r.key + ' × ' + r.count + ' · v' + r.capability).join('、') : '纯流程'}
@@ -121,6 +122,15 @@ export default function Scenes({ client, account }: Context) {
   return <div className={s.stack}>
     <PageHeader title="场景与操作" description="按项目复用模板，核对实例绑定、发布范围和每次调用的结果。"
       actions={id && <Button icon={<ReloadOutlined aria-hidden="true" />} onClick={refresh}>刷新场景</Button>} />
+    {(!id || !data.data?.templates.length) && <Panel title="开始使用场景">
+      <div className={s.stack}>
+        <strong>项目与环境 → 场景模板 → 场景实例 → 发布操作</strong>
+        <span>先选择项目并添加环境，再定义模板。创建实例时选择环境、绑定资源，最后发布可调用的操作。</span>
+        {(has(account, 'projects.manage') || has(account, 'projects.create')) && <div>
+          <PageLink to="projects" label="前往项目工作台" params={id ? { project: id, from: 'scenes' } : { from: 'scenes' }} />
+        </div>}
+      </div>
+    </Panel>}
     <Panel>
       <ProjectChoice account={account} name={info.data?.project.name} label="所属项目" client={client} value={id} choose={value => {
         if (!window.dispatchEvent(new Event('matrestra-leave', { cancelable: true }))) return

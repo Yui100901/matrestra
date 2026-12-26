@@ -9,11 +9,11 @@ import s from './Home.module.css'
 
 const sections = [
   ['工作台', ['tasks', 'calendar']],
-  ['资源与接入', ['catalog', 'nodes', 'node-types', 'node-groups', 'devices', 'vault']],
-  ['设备与控制', ['telemetry', 'actions', 'batches', 'scenes']],
+  ['资源与接入', ['catalog', 'nodes', 'node-types', 'node-groups', 'devices', 'ssh', 'vault']],
+  ['设备与控制', ['telemetry', 'inbox', 'actions', 'batches', 'scenes']],
   ['项目与运维', ['projects', 'settings', 'engine', 'services', 'containers', 'delivery', 'ops', 'logs', 'ai']],
   ['应用与许可', ['clients', 'references', 'products', 'licenses']],
-  ['空间与权限', ['members', 'roles', 'grants', 'effective', 'audit', 'spaces', 'modules']],
+  ['空间与权限', ['members', 'roles', 'grants', 'grant-groups', 'delegation', 'effective', 'audit', 'spaces', 'modules']],
   ['个人', ['security', 'capabilities']],
 ] as const
 

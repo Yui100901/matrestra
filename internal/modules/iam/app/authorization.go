@@ -59,9 +59,11 @@ func readBindings(ctx context.Context, tx *sql.Tx, space, role string) ([]api.Bi
 }
 
 func readLimits(ctx context.Context, tx *sql.Tx, space, member string) ([]api.Limit, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id,member_id,permission,revision,starts_at,ends_at,admin_binding IS NOT NULL,
-  revoked_at IS NOT NULL,project,environment,node,object_id FROM delegation_limits
-  WHERE space_id=? AND (?='' OR member_id=?) ORDER BY member_id,permission,id`, space, member, member)
+	rows, err := tx.QueryContext(ctx, `SELECT l.id,l.member_id,l.permission,l.capability_version,l.revision,l.starts_at,l.ends_at,l.admin_binding IS NOT NULL,
+  l.revoked_at IS NOT NULL OR (l.admin_binding IS NOT NULL AND (b.id IS NULL OR b.revoked_at IS NOT NULL)),
+  l.project,l.environment,l.node,l.object_id FROM delegation_limits l
+  LEFT JOIN role_bindings b ON b.id=l.admin_binding AND b.member_id=l.member_id AND b.space_id=l.space_id
+  WHERE l.space_id=? AND (?='' OR l.member_id=?) ORDER BY l.member_id,l.permission,l.id`, space, member, member)
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +72,7 @@ func readLimits(ctx context.Context, tx *sql.Tx, space, member string) ([]api.Li
 	for rows.Next() {
 		var l api.Limit
 		sc := &l.Scope
-		if err := rows.Scan(&l.ID, &l.MemberID, &l.Permission, &l.Revision, &l.StartsAt, &l.EndsAt, &l.Automatic,
+		if err := rows.Scan(&l.ID, &l.MemberID, &l.Permission, &l.Version, &l.Revision, &l.StartsAt, &l.EndsAt, &l.Automatic,
 			&l.Revoked, &sc.Project, &sc.Environment, &sc.Node, &sc.Object); err != nil {
 			return nil, err
 		}

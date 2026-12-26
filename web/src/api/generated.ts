@@ -1972,6 +1972,8 @@ export interface EventPage {
   next: number;
 }
 export interface FeedQuery {
+  all?: boolean;
+  alertsOnly?: boolean;
   nodeId: string;
   field: string;
   before: number;
@@ -1992,6 +1994,8 @@ export interface NoticeList {
   next: number;
 }
 export interface NoticeQuery {
+  all?: boolean;
+  unread?: boolean;
   nodeId: string;
   before: number;
 }
@@ -3255,6 +3259,7 @@ export interface Binding {
   revoked: boolean;
 }
 export interface Limit {
+  version: number;
   id: string;
   revision: number;
   memberId: string;
@@ -3308,6 +3313,22 @@ export interface Grant {
   endsAt: number;
   scopes: Array<Scope>;
 }
+export interface GroupCreate {
+  name: string;
+  roleId: string;
+  startsAt: number;
+  endsAt: number;
+  roleRevision: number;
+  memberIds: Array<string>;
+  scopes: Array<Scope>;
+}
+export interface GroupUpdate {
+  id: string;
+  revision: number;
+  roleRevision: number;
+  memberIds: Array<string>;
+  scopes: Array<Scope>;
+}
 export interface Withdrawal {
   id: string;
   revision: number;
@@ -3318,6 +3339,8 @@ export interface RoleChange {
   copy?: RoleCopy | null;
   update?: RoleUpdate | null;
   grant?: Grant | null;
+  createGroup?: GroupCreate | null;
+  updateGroup?: GroupUpdate | null;
   withdraw?: Withdrawal | null;
 }
 export interface Authenticator {
@@ -3334,6 +3357,7 @@ export interface CancelTicket {
   token: string;
 }
 export interface ChangeReceipt {
+  groupId?: string;
   roleId: string;
   bindingId: string;
 }
@@ -3341,22 +3365,6 @@ export interface ConfirmChange {
   change: RoleChange;
   expiresAt: number;
   token: string;
-}
-export interface GroupCreate {
-  name: string;
-  roleId: string;
-  startsAt: number;
-  endsAt: number;
-  roleRevision: number;
-  memberIds: Array<string>;
-  scopes: Array<Scope>;
-}
-export interface GroupUpdate {
-  id: string;
-  revision: number;
-  roleRevision: number;
-  memberIds: Array<string>;
-  scopes: Array<Scope>;
 }
 export interface Delegate {
   memberId: string;

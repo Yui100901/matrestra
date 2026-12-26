@@ -4,13 +4,12 @@ import type { GraphRecord, GraphRules, GraphRun, GraphValue, PublishedGraph, Run
 import type { Context } from '../account/Workspace'
 import { useAction } from '../../patterns/useAction'
 import { Review } from '../../patterns/Review'
-import { acceptable, channels } from './model'
+import { acceptable, channels, requestKey } from './model'
 import { Parameters, PinnedInputs } from './Ports'
 import Rules from './Rules'
 import s from '../../patterns/Fields.module.css'
 
 const labels: Record<string, string> = { running: '执行中', waiting: '等待中', success: '成功', failed: '失败', review: '待核对', cancelled: '已取消', skipped: '已跳过', pending: '等待调度', partial: '部分完成', timeout: '超时' }
-const requestKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
 
 export default function Runs({ context: { client }, base, close }: { context: Context; base: GraphRecord; close: () => void }) {
   const { run, busy, error } = useAction()
