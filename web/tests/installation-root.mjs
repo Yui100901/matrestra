@@ -3,7 +3,7 @@ import { existsSync, readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { namedGrants, verifyLamp } from './authorization-scopes.mjs'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, button, choose, enable, field, identifier, member, newProjectFrom, noOverflow, secret, settledDialog, text } from './live.mjs'
+import { api, assign, button, choose, enable, field, identifier, member, newProjectFrom, noOverflow, secret, settledDialog, text } from './live.mjs'
 
 const hostChecks = {
   repos: ['项目仓库', 'git_sources', '可信 Git 来源'],
@@ -238,8 +238,7 @@ try {
     await visit('products')
     await button(page, '新建产品').click()
     await field(page, '产品名称').fill('个人订阅工具')
-    await button(page, '预览变更').click()
-    await apply(page, initial)
+    await button(page, '保存').click()
     await button(page, '新建版本').waitFor()
     await visit('licenses')
     await heading('商业许可')

@@ -6,20 +6,79 @@ import { useRead } from './useRead'
 import { Review } from './Review'
 import s from './Fields.module.css'
 
-type Props = {
+type Operation = {
   client: Client
   title: string
   danger: string
   children: ReactNode
-  secretLabel?: string
-  verify: (proof: Proof, value: string) => Promise<Ticket>
   submit: (token: string, value: string) => Promise<void>
   close: () => void
 }
 
+type Identity = Operation & {
+  secretLabel?: string
+  verify: (proof: Proof, value: string) => Promise<Ticket>
+  acknowledge?: never
+}
+
+type Impact = Operation & {
+  acknowledge: () => Promise<Ticket>
+  // If the preview includes live dependencies, compare the visible snapshot
+  // with a fresh read after issuance. Apply rechecks it inside the writer.
+  unchanged?: () => Promise<boolean>
+  verify?: never
+  secretLabel?: never
+}
+
+export default function Sensitive(props: Identity | Impact) {
+  // Keep the authenticator request and credential state out of this path.
+  return props.acknowledge ? <ImpactReview {...props} /> : <IdentityReview {...props} />
+}
+
+function ImpactReview({ client, title, danger, children, acknowledge, unchanged, submit, close }: Impact) {
+  const [error, fail] = useState('')
+  const [busy, pending] = useState(false)
+  const started = useRef(false)
+  const active = useRef(true)
+  useEffect(() => {
+    active.current = true
+    return () => { active.current = false }
+  }, [client])
+
+  async function confirm() {
+    if (started.current) return
+    started.current = true
+    pending(true)
+    let token = ''
+    try {
+      token = (await acknowledge()).token
+      if (!active.current) return
+      if (unchanged && !await unchanged()) {
+        fail('影响已变化，请取消并重新预览。')
+        return
+      }
+      if (!active.current || client.signal.aborted) return
+      await submit(token, '')
+      token = ''
+      if (active.current) close()
+    } catch (err) {
+      if (active.current) fail(reason(err) + '。请取消并重新核对。')
+    } finally {
+      if (token && !client.signal.aborted) {
+        await client.call('cancelConfirmation', { token }).catch(() => {})
+      }
+      if (active.current) pending(false)
+    }
+  }
+  return <Review open title={title} danger={danger} action="确认执行" error={error}
+    disabled={busy || !!error} close={() => { if (!busy) close() }} confirm={() => void confirm()}>
+    {children}
+  </Review>
+}
+
 // Mount for one immutable operation. No shared cache, URL or browser
 // storage ever holds the password, command value or confirmation token.
-export default function Sensitive({ client, title, danger, children, secretLabel, verify, submit, close }: Props) {
+function IdentityReview({ client, title, danger, children, secretLabel, verify, submit, close }: Identity) {
   const factor = useRead(client, 'authenticator')
   const [code, setCode] = useState('')
   const [password, setPassword] = useState('')
