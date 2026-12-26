@@ -161,7 +161,7 @@ func TestNotificationSourcesService(t *testing.T) {
 	}
 	settings := m.settings
 	settings.Enabled = false
-	review, err := m.service.Review(m.sender, api.SMTPReview{Settings: settings, Proof: operatorProof()})
+	review, err := m.service.Review(m.sender, api.SMTPReview{Settings: settings})
 	if err != nil {
 		t.Fatal(err)
 	}
