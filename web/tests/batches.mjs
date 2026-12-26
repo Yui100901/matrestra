@@ -260,7 +260,7 @@ try {
     const audit = await browser.newPage({ viewport: { width: 320, height: 850 } })
     const auditor = await member(admin, audit, url, 'auditor', '审计员')
     await assign(admin, url, auditor.id, '仅审计', ['platform.audit'])
-    await batchAudit(page, audit, url, final.id, items)
+    await batchAudit(page, audit, url, final.id, items, side)
     await page.goto(url + '/console/capabilities')
     const search = field(page, '筛选有效权限')
     let firstSummary

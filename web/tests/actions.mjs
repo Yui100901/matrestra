@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, recordBuild, withHost } from './runtime.mjs'
+import { auditLinks } from './audit-links.mjs'
 import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
 import { checkDeviceModules, checkPreflight, deviceAssembly, eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
@@ -228,6 +229,11 @@ try {
     const redacted = (await api(reader, url, 'iam/audit/search', { query: current.id, field: 'cause' })).items
     assert.ok(redacted.length >= 5 && redacted.every(v => !v.targetName && !v.subjectName))
     assert.equal(await text(reader, '回报已确认').count(), 0)
+    const link = await auditLinks(controller, url, current.id, trace.items)
+    await reader.goto(link)
+    await reader.getByRole('article', { name: 'actions.accept' }).waitFor()
+    assert.equal(await reader.getByRole('article').count(), redacted.length)
+    assert.ok(!(await reader.locator('main').innerText()).includes(node.name))
     assert.deepEqual(await right.call('action', { mode: 'pull' }), {})
     assert.deepEqual(await left.call('action', { mode: 'pull' }), {})
     for (const [name, route] of [['节点详情', 'nodes'], ['打开设备接入', 'devices'], ['打开设备观测', 'telemetry'], ['打开设备动作', 'actions']]) {

@@ -54,7 +54,7 @@ export default function Workspace(props: Context) {
   const [recent, remember] = useState<string[]>([])
   const { entry, route, navigate, replaceQuery, returnPath } = useVisits(mayLeave)
   const previous = links.find(v => v.href === returnPath)
-  const [path = '', query] = route.split('?')
+  const path = route.split('?', 1)[0]!
   const [transition, setTransition] = useState(false)
   const [error, setError] = useState('')
   const direct = passwordPrompt ? undefined : features.find(entry => entry.standalone && path === '/console/' + entry.id)
@@ -66,7 +66,7 @@ export default function Workspace(props: Context) {
       remember(prev => [pageId, ...prev.filter(id => id !== pageId)].slice(0, 5))
     }
   }, [pageId, passwordPrompt])
-  const params = new URLSearchParams(query)
+  const params = new URLSearchParams(route.slice(path.length))
   const node = page?.nodeTarget ? params.get('node') ?? '' : ''
   const pageKey = page && (['roles', 'grants'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation)
   const destinations = links.map(p => p.nodeTarget ? { ...p, href: nodeHref(p.href, node) } : p)

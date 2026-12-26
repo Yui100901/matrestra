@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { api, noOverflow } from './live.mjs'
+import { api, button, choose, field, noOverflow, text } from './live.mjs'
+import { auditLinks } from './audit-links.mjs'
 
 const stages = [
   ['batches.reserve', '群控目标已预留', '目标预留', 3],
@@ -9,7 +10,7 @@ const stages = [
   ['batches.pause.between', '群控批间暂停', '批间暂停', 1],
 ]
 
-export async function batchAudit(page, audit, url, cause, items) {
+export async function batchAudit(page, audit, url, cause, items, side) {
   const read = async (actor, query, field = 'action') =>
     (await api(actor, url, 'iam/audit/search', { query, field })).items
   const trace = await read(page, cause, 'cause')
@@ -39,4 +40,26 @@ export async function batchAudit(page, audit, url, cause, items) {
   assert.ok(hidden.every(row => !row.targetName))
   assert.deepEqual(await read(audit, '前排灯', 'target'), [])
   await noOverflow(page)
+  const link = await auditLinks(page, url, cause, trace)
+  await audit.goto(link)
+  await audit.getByRole('article', { name: 'batches.finished.success' }).waitFor()
+  assert.equal(await audit.getByRole('article').count(), trace.length)
+  assert.doesNotMatch(await audit.locator('main').innerText(), /前排灯|后排灯|侧灯/)
+
+  // Push the reservation to page two with real, authenticated device exchanges.
+  for (let n = 0; n < 100; n++) assert.deepEqual(await side.call('action', { mode: 'pull' }), {})
+  await choose(page, '查找范围', '仅目标')
+  await field(page, '查找记录').fill('侧灯')
+  await text(page, '第 1 页 · 本页 100 条').waitFor()
+  await button(page, '更早记录').click()
+  const row = page.getByRole('article', { name: 'batches.reserve' }).filter({ hasText: cause })
+  await button(row, '查看全过程').click()
+  await button(page, '复制全过程链接').waitFor()
+  assert.equal(page.url(), link)
+  assert.deepEqual(Object.keys(await page.evaluate(() => history.state)), ['visit'])
+  await page.goBack()
+  await page.getByText(/^第 2 页 · 本页/).waitFor()
+  assert.equal(await field(page, '查找记录').inputValue(), '侧灯')
+  assert.equal(await row.evaluate(el => el === document.activeElement), true)
+  assert.equal(page.url(), url + '/console/audit')
 }
