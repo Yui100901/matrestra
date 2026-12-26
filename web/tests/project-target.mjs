@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict'
+import { launch, withHost } from './runtime.mjs'
+import { api, apply, assign, bootstrap, button, choose, enable, field, member, settledDialog, text } from './live.mjs'
+
+const browser = await launch()
+try {
+  for (const tag of ['delivery', 'complete']) {
+    await withHost('dist-' + tag, async (url, code) => {
+      const admin = await browser.newPage()
+      const context = await browser.newContext({ viewport: { width: 1440, height: 960 } })
+      const page = await context.newPage()
+      page.setDefaultTimeout(10000)
+      const errors = []
+      page.on('pageerror', e => errors.push(e.name))
+      await bootstrap(admin, url, code)
+      await enable(admin, url, 'catalog', 'nodes', 'vault', 'ssh', 'projects', 'engine', 'delivery',
+        ...(tag === 'complete' ? ['scenes', 'containers'] : []))
+      const user = await member(admin, page, url)
+      const access = await assign(admin, url, user.id, '跨模块维护', ['projects.create', 'projects.read',
+        'projects.manage', 'projects.settings', 'delivery.read', ...(tag === 'complete' ? ['scenes.read', 'containers.read'] : [])])
+      const create = name => api(page, url, 'projects/apply', { change: { action: 'create', name } })
+      await create('甲项目')
+      await create('乙项目')
+      const [first, other] = (await api(page, url, 'projects/search', {})).items
+      const projects = url + '/console/projects'
+      const visit = name => page.getByRole('link', { name, exact: true }).click()
+      async function at(tab, expected) {
+        const main = tab.locator('main')
+        await text(main, expected.id).first().waitFor()
+        await main.getByText(expected.name, { exact: false }).filter({ visible: true }).first().waitFor()
+        assert.deepEqual(new URL(tab.url()).searchParams.getAll('project'), [expected.id], new URL(tab.url()).pathname)
+      }
+      await page.goto(projects)
+      await text(page, first.id).waitFor()
+      assert.equal(new URL(page.url()).searchParams.has('project'), false)
+      await button(page, other.name).click()
+      await at(page, other)
+      const copy = await page.context().newPage()
+      for (const name of ['项目交付', '分层配置', ...(tag === 'complete' ? ['场景与操作', '容器与应用迁移'] : []), '项目工作台']) {
+        await visit(name)
+        await at(page, other)
+        await copy.goto(page.url())
+        await at(copy, other)
+        await page.reload()
+        await at(page, other)
+      }
+      await copy.close()
+      await button(page, '重命名').click()
+      const edit = await settledDialog(page)
+      assert.equal(await field(edit, '项目名称').inputValue(), other.name)
+      await button(edit, '取消').click()
+      await visit('项目交付')
+      await at(page, other)
+      await choose(page, '选择项目', first.name)
+      await at(page, first)
+      await page.goBack()
+      await at(page, other)
+      await page.goForward()
+      await at(page, first)
+      await page.goto(url + '/console/delivery?project=' + other.id + '&build=stale&environment=old')
+      await at(page, other)
+      await choose(page, '选择项目', first.name)
+      await at(page, first)
+      for (const key of ['build', 'environment']) assert.ok(!new URL(page.url()).searchParams.has(key))
+      const reselect = async () => {
+        await page.getByText(/请重新选择项目/).first().waitFor()
+        assert.equal(await button(page, '预览删除').count(), 0)
+        assert.equal(await text(page, first.id).count(), 0)
+      }
+      await page.goto(projects + '?project=' + first.id + '&project=' + other.id)
+      await reselect()
+      await visit('项目交付')
+      await reselect()
+      await page.reload()
+      await reselect()
+      await visit('项目工作台')
+      await button(page, other.name).click()
+      await at(page, other)
+      await button(page, '预览删除').click()
+      await page.getByRole('dialog').getByText(other.name, { exact: false }).waitFor()
+      await apply(page, user.password)
+      await text(page, '已删除项目，共享资源已保留').waitFor()
+      await page.reload()
+      await reselect()
+      await page.goto(projects + '?project=' + other.id)
+      await reselect()
+      const last = await create('丙项目')
+      await assign(admin, url, user.id, '保留首项', ['projects.read', 'projects.manage'],
+        { project: first.id, environment: 'workspace', node: 'workspace', object: first.id })
+      await page.goto(projects + '?project=' + last.id)
+      await at(page, last)
+      await button(page, '预览删除').waitFor()
+      await api(admin, url, 'iam/bindings/revoke', { id: access.id, revision: access.revision })
+      await reselect()
+      await page.reload()
+      await reselect()
+      await button(page, first.name).click()
+      await at(page, first)
+      assert.deepEqual(errors, [])
+      await context.close()
+      await admin.close()
+      console.log(tag, 'project identity across visits, copies, reloads, history, deletion and revocation passed')
+    }, run => run('setup-code'), tag)
+  }
+} finally {
+  await browser.close()
+}
