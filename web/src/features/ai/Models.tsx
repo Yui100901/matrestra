@@ -9,7 +9,7 @@ import Sensitive from '../../patterns/Sensitive'
 import type { Context } from '../account/Workspace'
 import s from '../../patterns/Fields.module.css'
 
-export default function Models({ client, account, list }: Context & { list: ReturnType<typeof useRead<'assistantModels'>> }) {
+export default function Models({ client, account, list, separate }: Context & { separate: boolean; list: ReturnType<typeof useRead<'assistantModels'>> }) {
   const [draft, edit] = useState<AssistantOrder>()
   const [review, confirm] = useState<AssistantOrder>()
   const [notice, report] = useState('')
@@ -51,7 +51,7 @@ export default function Models({ client, account, list }: Context & { list: Retu
       {state === 'offline' && <Alert type="info" showIcon title="未配置外部模型，可继续在手工工作台操作。"
         description="请由部署管理员在服务端的 AI 模型清单中登记允许使用的模型和服务地址，重启服务后点击「刷新模型清单」。获授权的成员可在这里选择主用模型、备用模型和连接凭据。" action={<Button onClick={() => void list.reload()}>刷新模型清单</Button>} />}
       {(state === 'offline' || state === 'invalid') && <div>{account.permissions.includes('platform.modules')
-        ? <PageLink to="modules" params={{ module: 'ai', check: state === 'invalid' ? 'model_configuration' : 'model_catalog' }} label="查看模块自检" />
+        ? <PageLink newTab={separate} to="modules" params={{ module: 'ai', check: state === 'invalid' ? 'model_configuration' : 'model_catalog' }} label="查看模块自检" />
         : '请向平台管理员申请核对模型目录，无需提供地址或密钥。'}</div>}
       {manage && state === 'stale' && <Alert type="warning" showIcon title="主机清单已变化，旧顺序已停用。请重新选择模型并核对凭据绑定。" />}
       {manage && state === 'disabled' && !draft && <div>尚未启用模型，请选择主用和可选的备用模型。</div>}
