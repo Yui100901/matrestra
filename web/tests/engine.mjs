@@ -535,7 +535,7 @@ try {
       const [apiRule] = (await api(viewer, url, 'engine/rules', { id: endpoint.id })).rules
       const openAPI = async () => {
         await viewer.goto(url + '/console/engine?graph=' + endpoint.id)
-        await click(viewer, '运行与规则')
+        await tool(viewer, '运行与规则')
         await settledDialog(viewer)
         await viewer.getByRole('tab', { name: '触发规则' }).click()
         await text(viewer, '启用中').waitFor()
