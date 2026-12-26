@@ -11,7 +11,7 @@ import type { Context } from '../account/Workspace'
 import { deadline, ErrorPanel, roleName, useChange, useDirectory, who, whole } from './shared'
 import { GrantPeriod, times } from './GrantPeriod'
 import ScopePicker, { emptyScope } from './ScopePicker'
-import { ScopeList } from './ScopeDetails'
+import { ScopeList, useScopeExpansion } from './ScopeDetails'
 import { scopeKey, wildcard } from './scopeLabels'
 import s from './access.module.css'
 
@@ -24,6 +24,7 @@ export default function Grants(props: Context) {
   const focus = props.account.permissions.includes('iam.members') ? params.get('member') : null
   const { data, error, reload } = useDirectory(props)
   const [query, search] = useState('')
+  const expansion = useScopeExpansion()
   const [draft, edit] = useState<Selection>()
   const action = useChange(props, data, reload, () => edit(undefined))
   const changed = !!draft && (!!draft.role || !!draft.start || !!draft.end || (!focus && !!draft.member))
@@ -123,7 +124,7 @@ export default function Grants(props: Context) {
           <div className={s.grow}>
             <strong>{member} · {label}</strong>
             {byId.has(b.memberId) && <div className={s.muted}>账号 {byId.get(b.memberId)?.handle}</div>}
-            <ScopeList data={data} scopes={b.scopes} roleId={b.roleId} />
+            <ScopeList data={data} scopes={b.scopes} roleId={b.roleId} memory={expansion(b.id)} />
             <span className={s.muted}>{installation ? '安装账号专属' : b.groupId ? '组授权' : '直接授权'} · {deadline(b.startsAt)} 至 {deadline(b.endsAt)}</span>
             {selfAdmin && state === '授权中' && <div className={s.muted}>这是你的管理员授权。系统会保护最后一位管理员，撤回前请确认已有人接管。</div>}
           </div>

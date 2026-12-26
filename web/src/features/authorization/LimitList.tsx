@@ -8,7 +8,7 @@ import { useListPosition, type Filters } from '../../patterns/visits'
 import { Panel, Status } from '../../ui'
 import { memberName } from '../account/member'
 import { duration } from './GrantPeriod'
-import { ScopeDetails } from './ScopeDetails'
+import { ScopeDetails, useScopeExpansion } from './ScopeDetails'
 import type { Directory } from './shared'
 import { limitStatus, states } from './limitStatus'
 import s from './access.module.css'
@@ -17,14 +17,15 @@ const size = 20
 type Criteria = NonNullable<Filters['delegation']>
 const empty: Criteria = { member: '', permission: '', source: '', status: '' }
 
-export function LimitRow({ data, entry, status, children, action }: {
+export function LimitRow({ data, entry, status, children, action, expansion }: {
   data: Directory; entry: Limit; status: string; children?: ReactNode; action?: ReactNode
+  expansion?: ReturnType<typeof useScopeExpansion>
 }) {
   return <div className={s.line} data-list-row={entry.id}>
     <div className={s.grow}>
       {children && <strong>{children}</strong>}
       <div className={s.id}>{entry.permission} v{entry.version} · {entry.automatic ? '自动 · 随管理授权变更' : '手工'}</div>
-      <ScopeDetails scope={entry.scope} label={data.scopeLabels.text(entry.scope, [entry.permission])} />
+      <ScopeDetails scope={entry.scope} memory={expansion?.(entry.id)} label={data.scopeLabels.text(entry.scope, [entry.permission])} />
       <div className={s.muted}>{duration(entry.startsAt, entry.endsAt)}</div>
       <CopyableID value={entry.id} label="复制上限编号" />
     </div>
@@ -37,6 +38,7 @@ export default function LimitList({ data, now, disabled, withdraw, reload }: {
   data: Directory; now: number; disabled: boolean; withdraw: (l: Limit) => void; reload: () => void
 }) {
   const { memory } = useNavigation()
+  const expansion = useScopeExpansion()
   const [criteria, set] = useState(memory.filters?.delegation ?? empty)
   const [keyword, search] = useState(memory.filters?.keyword ?? '')
   const [page, flip] = useState(memory.filters?.offset ?? 1)
@@ -96,7 +98,7 @@ export default function LimitList({ data, now, disabled, withdraw, reload }: {
       {!filtered.length && <span className={s.muted}>{data.limits.length ? '没有符合筛选条件的上限。' : '当前没有可见的上限记录。'}</span>}
       <div>
         {filtered.slice((current - 1) * size, current * size).map(({ l, member, point, status }) =>
-          <LimitRow key={l.id} data={data} entry={l} status={status}
+          <LimitRow key={l.id} expansion={expansion} data={data} entry={l} status={status}
             action={!l.revoked && !l.automatic && <Button danger disabled={disabled} onClick={() => withdraw(l)}>撤回上限</Button>}>
             {member} · {point}
           </LimitRow>)}
