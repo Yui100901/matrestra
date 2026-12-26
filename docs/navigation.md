@@ -1,5 +1,7 @@
 # 导航布局与旧入口回归
 
+各路径对应的首屏、详情、编辑方式与返回位置见[控制台迁移清单](console-journeys.md)。
+
 [#301](https://github.com/Yui100901/matrestra/issues/301) 的验收以 [66eb4da 的页面注册](https://github.com/Yui100901/matrestra/blob/66eb4da/web/src/features/account/Home.tsx) 和[补充清单](https://github.com/Yui100901/matrestra/issues/301#issuecomment-8086094915)为准。收起旧入口前，逐项核对以下议题已完成、合并提交已进入主分支且 `host` 和 `web` 校验通过。
 
 | 依赖 | 替代入口 | 已合入的 PR | 合并提交 |
