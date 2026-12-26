@@ -11,6 +11,8 @@ type Params<T> = {
   client: Client
   draft?: T
   locked: boolean
+  // A form shared by several scopes may only resume in its original one.
+  resumeHint?: (value: T) => string | undefined
   close: () => void
   // Resolve every permission and revision against a fresh server response.
   // Only return a continuation after all of those checks have passed.
@@ -64,12 +66,13 @@ function createSlot<T>(client: Client, allowed: Access<T>) {
 
 export function parkedForm<T>(project: (draft: T) => T, description: string, allowed: Access<T>) {
   const slots = new WeakMap<Client, ReturnType<typeof createSlot<T>>>()
-  return function useParked({ account, client, draft, locked, check, close }: Params<T>) {
+  return function useParked({ account, client, draft, locked, resumeHint, check, close }: Params<T>) {
     const store = slots.get(client) ?? createSlot(client, allowed)
     slots.set(client, store)
     const snapshot = useSyncExternalStore(store.subscribe, store.read)
     const slot = snapshot === 'removed' ? undefined : snapshot
     const available = !!slot
+    const hint = slot && resumeHint?.(slot.value)
     const [checking, wait] = useState(false)
     const [restored, markRestored] = useState(false)
     const [error, fail] = useState('')
@@ -93,7 +96,7 @@ export function parkedForm<T>(project: (draft: T) => T, description: string, all
       close()
     }
     async function restore() {
-      if (!slot || checking || locked) return
+      if (!slot || checking || locked || hint) return
       wait(true)
       fail('')
       conflict(undefined)
@@ -139,10 +142,11 @@ export function parkedForm<T>(project: (draft: T) => T, description: string, all
           <div className={s.stack}>
             <strong>有一份暂存草稿</strong>
             <span>{note}</span>
+            {hint && <span>{hint}</span>}
             {changes && <Alert type="warning" title="服务器版本已更新，不能直接恢复" description={
               <ul>{changes.map(line => <li key={line}>{line}</li>)}</ul>} />}
             <div className={s.actions}>
-              <Button type="primary" loading={checking} disabled={locked} onClick={restore}>核对并继续编辑</Button>
+              <Button type="primary" loading={checking} disabled={locked || !!hint} onClick={restore}>核对并继续编辑</Button>
               <Button danger disabled={checking} onClick={clear}>放弃暂存</Button>
             </div>
           </div>
