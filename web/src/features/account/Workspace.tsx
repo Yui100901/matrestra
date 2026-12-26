@@ -39,7 +39,7 @@ function mayLeave(proceed?: () => void) {
   return window.dispatchEvent(new CustomEvent('matrestra-leave', { cancelable: true, detail: proceed }))
 }
 
-export type Context = { generation: number; client: Client; account: Account; refresh: (notice?: string) => void }
+export type Context = { generation: number; reconnect?: number; client: Client; account: Account; refresh: (notice?: string) => void }
 
 export default function Workspace(props: Context) {
   const { client, account, refresh } = props

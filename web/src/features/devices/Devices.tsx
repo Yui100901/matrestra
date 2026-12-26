@@ -4,6 +4,7 @@ import type { Device, DeviceChange, DeviceImpact, DeviceResult } from '../../api
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import { useRead } from '../../patterns/useRead'
+import { Recovery } from '../../patterns/Recovery'
 import { nodeHref, useNavigation } from '../../patterns/Navigation'
 import { useListPosition } from '../../patterns/visits'
 import { Details } from '../../patterns/Review'
@@ -79,9 +80,9 @@ function Receipt({ result, space, close }: { result: DeviceResult; space: string
   </Modal>
 }
 
-export default function Devices({ client, account }: Context) {
-  const list = useRead(client, 'deviceList')
-  const caps = useRead(client, 'capabilities')
+export default function Devices({ client, account, reconnect = 0 }: Context) {
+  const list = useRead(client, 'deviceList', true, reconnect)
+  const caps = useRead(client, 'capabilities', true, reconnect)
   const { node: detail, navigate, memory } = useNavigation()
   const [keyword, search] = useState(memory.filters?.keyword ?? '')
   const [filter, select] = useState(memory.filters?.filter ?? '')
@@ -123,11 +124,14 @@ export default function Devices({ client, account }: Context) {
     else preview(change)
   }
   const c = draft?.change
+  const readError = list.error || caps.error
   return <div className={s.stack}>
     <PageHeader title="设备接入" description="身份、当前连接和商业席位分别判断。登记后仍需设备认证。"
-      actions={!draft && <Button loading={refreshing} disabled={busy} onClick={() => void refresh()}>刷新状态</Button>} />
+      actions={!draft && !readError && <Button loading={refreshing} disabled={busy} onClick={() => void refresh()}>刷新状态</Button>} />
     {notice && <Alert type="success" title={notice} showIcon />}
-    {(error || list.error || caps.error) && <Alert showIcon type="error" title={error || list.error || caps.error} />}
+    {error && <Alert showIcon type="error" title={error} />}
+    {readError && <Recovery title={navigator.onLine ? readError : '当前网络已断开'}
+      retry={() => void refresh()} busy={refreshing || busy} />}
     {draft && c ? <Panel title={actions[c.action] + ' · ' + draft.device.node.name}>
       <div className={s.stack}>
         <Details values={[['固定节点', c.nodeId], ['类型', draft.device.node.typeId], ['版本', String(draft.device.node.version)]]} />
@@ -161,7 +165,7 @@ export default function Devices({ client, account }: Context) {
           {!detail && <Button onClick={() => navigate(nodeHref('/console/devices', v.node.id))}>接入详情</Button>}
           {detail === v.node.id && <div className={s.stack} style={{ flexBasis: '100%' }}>
             {refreshing ? <LoadState state="loading" /> :
-              <Onboarding key={v.node.id + ':' + version} client={client} account={account} node={v.node} device={v} caps={caps.data} />}
+              <Onboarding key={[v.node.id, version, reconnect].join(':')} client={client} account={account} node={v.node} device={v} caps={caps.data} />}
             <Details values={[['设备标识', v.id || '未签发'], ['能力版本', String(v.node.version)], ['密钥版本', String(v.keyVersion)],
               ['公钥指纹前缀', v.keyHint || '—'], ['会话代次', String(v.generation)], ['通道健康', health(v, now)],
               ['最近通信', date(v.lastSeen)], ['断开时间', date(v.detachedAt)],

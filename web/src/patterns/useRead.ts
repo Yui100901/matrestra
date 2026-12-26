@@ -4,7 +4,7 @@ import { Client, reason } from '../api/client'
 
 type Query = { [K in keyof Requests]: Requests[K] extends undefined ? K : never }[keyof Requests]
 
-export function useRead<K extends Query>(client: Client, key: K, enabled = true) {
+export function useRead<K extends Query>(client: Client, key: K, enabled = true, reconnect = 0) {
   const [data, set] = useState<Responses[K]>()
   const [error, fail] = useState('')
   const version = useRef(0)
@@ -26,6 +26,6 @@ export function useRead<K extends Query>(client: Client, key: K, enabled = true)
   useEffect(() => {
     void reload()
     return () => { version.current++ }
-  }, [reload])
+  }, [reload, reconnect])
   return { data: enabled ? data : undefined, error: enabled ? error : '', reload }
 }

@@ -1,20 +1,25 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { Modal } from 'antd'
 import { Client, Failure } from '../api/client'
 import type { Account, SetupStatus } from '../api/generated'
 import { LoadState } from '../ui'
 import { recheckParked } from '../patterns/parkedAccess'
+import { connectionMessage, PageBoundary, Recovery } from '../patterns/Recovery'
 
 const Access = lazy(() => import('./account/Access'))
 const Workspace = lazy(() => import('./account/Workspace'))
 const Readiness = lazy(() => import('./Readiness'))
 
 type View =
-  | { state: 'loading' | 'error' }
+  | { state: 'loading' }
+  | { state: 'error'; message: string }
   | { state: 'login'; client: Client; setup: SetupStatus }
-  | { state: 'active'; client: Client; account: Account; generation: number }
+  | { state: 'active'; client: Client; account: Account; generation: number
+      interruption?: { title: string; retry: () => void; busy?: boolean } }
 
 function Session() {
   const [view, setView] = useState<View>({ state: 'loading' })
+  const [reconnect, resumed] = useState(0)
   const [attempt, setAttempt] = useState({ notice: '' })
   const refresh = useCallback((notice = '') => {
     setView({ state: 'loading' })
@@ -35,14 +40,28 @@ function Session() {
           session = new Client(account.space.id, expire)
           let generation = 0
           let ticket = 0
+          let retrying = false
           setView({ state: 'active', account, client: session, generation })
           events = new EventSource('/api/v1/me/events')
           events.addEventListener('revoked', expire)
           session.signal.addEventListener('abort', () => events?.close(), { once: true })
-          const recheck = (event: Event) => {
+          // Keep the mounted page (and any in-memory form) during a transient
+          // outage. Access stays blocked until the same identity is verified.
+          function pause(err?: unknown) {
+            ticket++
+            retrying = false
+            const interruption = { title: connectionMessage(err), retry: () => recheck() }
+            setView(old => old.state === 'active' && old.client === session ? { ...old, interruption } : old)
+          }
+          const recheck = (event?: Event) => {
+            if (session?.signal.aborted || (!event && retrying)) return
+            if (!event) {
+              retrying = true
+              setView(old => old.state === 'active' && old.client === session && old.interruption
+                ? { ...old, interruption: { ...old.interruption, busy: true } } : old)
+            }
             const request = ++ticket
-            if (event.type === 'changed') generation++
-            if (session?.signal.aborted) return
+            if (event?.type === 'changed') generation++
             // A connection may expire between reading /me and opening SSE.
             // Retry transport failures via EventSource, and recheck identity.
             void session?.call('me', undefined).then(current => {
@@ -54,9 +73,19 @@ function Session() {
               // Update access immediately. An editor still entitled to its page
               // keeps its own draft and compares the freshly observed revision.
               recheckParked(session, current)
-              setView({ state: 'active', account: current, client: session, generation })
-            }).catch(() => { if (request === ticket && !session?.signal.aborted) refresh() })
+              // A simultaneous SSE ready event may supersede a manual retry.
+              // Whichever check wins must finish that retry exactly once.
+              const restore = retrying
+              retrying = false
+              if (restore) resumed(n => n + 1)
+              const active = { state: 'active' as const, account: current, client: session, generation }
+              setView(old => old.state === 'active' && old.client === session
+                ? { ...active, interruption: restore ? undefined : old.interruption } : old)
+            }).catch(err => {
+              if (request === ticket && !session?.signal.aborted && !(err instanceof Failure && err.status === 401)) pause(err)
+            })
           }
+          window.addEventListener('offline', pause, { signal: session.signal })
           events.addEventListener('changed', recheck)
           events.addEventListener('ready', recheck)
           events.onerror = recheck
@@ -67,7 +96,7 @@ function Session() {
       }
       if (!start.signal.aborted) setView({ state: 'login', client: start, setup })
     }
-    void check().catch(() => { if (!start.signal.aborted) setView({ state: 'error' }) })
+    void check().catch(err => { if (!start.signal.aborted) setView({ state: 'error', message: connectionMessage(err) }) })
     return () => {
       events?.close()
       start.dispose()
@@ -75,13 +104,21 @@ function Session() {
     }
   }, [attempt, refresh])
 
-  if (view.state === 'active') return <Workspace generation={view.generation} account={view.account} client={view.client} refresh={refresh} />
+  if (view.state === 'active') return <>
+    <div hidden={!!view.interruption}>
+      <Workspace generation={view.generation} reconnect={reconnect} account={view.account} client={view.client} refresh={refresh} />
+    </div>
+    {view.interruption && <Modal open closable={false} keyboard={false} footer={null} zIndex={2000} title="连接已中断">
+      <Recovery {...view.interruption} label="重试连接" />
+    </Modal>}
+  </>
   if (view.state === 'login') return <Access client={view.client} setup={view.setup} refresh={refresh} notice={attempt.notice} />
-  return <LoadState state={view.state} retry={() => refresh()} />
+  if (view.state === 'error') return <Recovery title={view.message} retry={() => refresh()} label="重试连接" />
+  return <LoadState state="loading" />
 }
 
 export function Console() {
-  return <Suspense fallback={<LoadState state="loading" />}>
+  return <PageBoundary><Suspense fallback={<LoadState state="loading" />}>
     {location.pathname === '/console/status' ? <Readiness /> : <Session />}
-  </Suspense>
+  </Suspense></PageBoundary>
 }
