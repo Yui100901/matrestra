@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Drawer, Input } from 'antd'
 import { DownOutlined, MenuOutlined, SearchOutlined } from '@ant-design/icons'
 import mark from '../design/mark.svg'
@@ -28,6 +28,28 @@ export function Shell({ context, active, links, actions, children, footer, navig
   const [open, setOpen] = useState(false)
   const [query, search] = useState('')
   const [collapsed, fold] = useState<string[]>([])
+  const rail = useRef<HTMLElement>(null)
+  const railFocus = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    const sidebar = rail.current
+    if (!open || !sidebar) return
+    railFocus.current = null
+    // Follow the CSS breakpoint. Both copies render the same filtered controls.
+    const observer = new ResizeObserver(() => {
+      if (!sidebar.clientWidth) return
+      observer.disconnect()
+      const active = document.activeElement
+      const menu = active?.closest('nav')
+      const controls = 'input, button[aria-expanded], a[href]'
+      const index = active && menu ? [...menu.querySelectorAll(controls)].indexOf(active) : -1
+      const targets = sidebar.querySelectorAll<HTMLElement>(`nav :is(${controls})`)
+      railFocus.current = targets[index] ?? targets[0] ?? null
+      setOpen(false)
+    })
+    observer.observe(sidebar)
+    return () => observer.disconnect()
+  }, [open])
+
   const term = query.trim().toLowerCase()
   const grouped = new Map<string, Link[]>()
   for (const link of links) {
@@ -79,8 +101,13 @@ export function Shell({ context, active, links, actions, children, footer, navig
 
   return <div className={s.layout}>
     <a className={s.skip} href="#workspace">跳到工作区</a>
-    <aside className={s.rail}><Brand />{nav}{footer && <div className={s.footer}>{footer}</div>}</aside>
+    <aside ref={rail} className={s.rail}><Brand />{nav}{footer && <div className={s.footer}>{footer}</div>}</aside>
     <Drawer title={<Brand />} open={open} onClose={() => setOpen(false)} placement="left"
+      afterOpenChange={shown => {
+        if (shown) return
+        railFocus.current?.focus()
+        railFocus.current = null
+      }}
       styles={{ body: { display: 'flex', flexDirection: 'column', overflow: 'hidden', paddingBlock: 8 } }}
       size={268} destroyOnHidden>
       {nav}
