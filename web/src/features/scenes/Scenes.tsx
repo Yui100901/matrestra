@@ -7,7 +7,8 @@ import type { Context } from '../account/Workspace'
 import { has } from '../inventory/labels'
 import { requestLeave } from '../../patterns/useDraft'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
-import { PageLink } from '../../patterns/Navigation'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
+import { targetParam } from '../../patterns/targetParam'
 import { useProjectAddress, useProjectTarget } from '../../patterns/projectTarget'
 import NextStep from '../../patterns/NextStep'
 import { useRead } from '../../patterns/useRead'
@@ -29,7 +30,9 @@ function Area({ client, detail, catalog, account, selected, select, saved }: Are
   const projectId = detail.project.id
   const grants = useRead(client, 'capabilities', !detail.environments.length && has(account, 'projects.manage'))
   const manage = grants.data?.objects.some(v => v.module === 'projects' && v.id === projectId && v.actions.includes('projects.manage'))
-  const v = instances.find(r => r.id === selected) ?? instances[0]
+  const v = selected ? instances.find(r => r.id === selected) : instances[0]
+  if (selected && !v) return <Alert type="warning" title="当前场景不可用，请重新选择实例。"
+    action={<Button onClick={() => select('')}>返回项目场景</Button>} />
   const t = v && templateFor(templates,v)
   const items = operations.filter(o => o.ref.instanceId === v?.id)
   const data = { client, detail, catalog }
@@ -108,9 +111,14 @@ function Area({ client, detail, catalog, account, selected, select, saved }: Are
 }
 
 export default function Scenes({ client, account }: Context) {
-  const [target, choose] = useProjectTarget()
+  const { params, replaceQuery } = useNavigation()
+  const linked = targetParam(params, 'scene')
+  const [target, choose] = useProjectTarget(linked !== undefined)
   const id = account.scoped.includes('projects.read') ? target ?? '' : ''
-  const [selected, select] = useState('')
+  const selected = linked ?? ''
+  function select(value: string) {
+    replaceQuery(q => { if (value) q.set('scene', value); else q.delete('scene') })
+  }
   const [message, notify] = useState('')
   const data = useQuery(client,'sceneCatalog',{ id }, !!id)
   const info = useQuery(client,'projectDetail',{ id }, !!id)
@@ -137,13 +145,14 @@ export default function Scenes({ client, account }: Context) {
     </Panel>}
     <Panel>
       <ProjectChoice account={account} name={info.data?.project.name} label="所属项目" client={client} value={id} choose={value => {
-        requestLeave(() => { choose(value); select(''); notify('') })
+        requestLeave(() => { choose(value); notify('') })
       }} />
       {info.data && <div>项目编号 <CopyableID value={info.data.project.id} label="复制项目编号" /></div>}
       {(target === null || info.error || data.error) && <Alert type="warning" title="当前项目不可用或链接不明确，请重新选择项目。" />}
     </Panel>
     {message && <Alert type="success" title={message} showIcon />}
-    {!id ? null :
+    {linked === null ? <Alert type="warning" title="场景链接不明确，请重新选择实例。"
+      action={<Button onClick={() => select('')}>返回项目场景</Button>} /> : !id ? null :
       data.error || info.error ? <NextStep kind="error" message={data.error || info.error || '项目不可用'} retry={refresh} /> :
         !data.data || !info.data ? <LoadState state="loading" /> :
         <Area key={id} client={client} detail={info.data} catalog={data.data} account={account} selected={selected} select={select} saved={changed} />}
