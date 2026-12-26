@@ -18,7 +18,7 @@ const descriptions: Record<string, string> = {
 
 export class Failure extends Error {
   readonly code: string
-  constructor(readonly status: number, issue: Problem) {
+  constructor(readonly status: number, readonly issue: Problem) {
     super((descriptions[issue.code] ?? (status >= 500 ? '服务接口暂不可用' : '请求失败，请稍后重试')) +
       (issue.requestId ? ' · ' + issue.requestId : ''))
     this.code = issue.code

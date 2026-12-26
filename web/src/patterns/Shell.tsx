@@ -29,25 +29,32 @@ export function Shell({ context, active, links, actions, children, footer, navig
   const [query, search] = useState('')
   const [collapsed, fold] = useState<string[]>([])
   const rail = useRef<HTMLElement>(null)
-  const railFocus = useRef<HTMLElement | null>(null)
+  const focusAfterClose = useRef<HTMLElement | null>(null)
   useEffect(() => {
     const sidebar = rail.current
     if (!open || !sidebar) return
-    railFocus.current = null
     // Follow the CSS breakpoint. Both copies render the same filtered controls.
-    const observer = new ResizeObserver(() => {
-      if (!sidebar.clientWidth) return
-      observer.disconnect()
+    const desktop = matchMedia('(min-width: 1001px)')
+    let closing = false
+    function handoff() {
+      if (closing || !sidebar?.clientWidth) return
+      closing = true
       const active = document.activeElement
       const menu = active?.closest('nav')
       const controls = 'input, button[aria-expanded], a[href]'
       const index = active && menu ? [...menu.querySelectorAll(controls)].indexOf(active) : -1
       const targets = sidebar.querySelectorAll<HTMLElement>(`nav :is(${controls})`)
-      railFocus.current = targets[index] ?? targets[0] ?? null
+      focusAfterClose.current = targets[index] ?? targets[0] ?? null
       setOpen(false)
-    })
+    }
+    const observer = new ResizeObserver(handoff)
     observer.observe(sidebar)
-    return () => observer.disconnect()
+    desktop.addEventListener('change', handoff)
+    handoff()
+    return () => {
+      observer.disconnect()
+      desktop.removeEventListener('change', handoff)
+    }
   }, [open])
 
   const term = query.trim().toLowerCase()
@@ -66,6 +73,9 @@ export function Shell({ context, active, links, actions, children, footer, navig
     if (!navigate) return
     const section = links.find(item => item.href === href)?.section
     if (term && section) fold(list => list.filter(name => name !== section))
+    // A late drawer animation must not focus the opener over a new
+    // page, a discard dialog or a list being restored by Back.
+    focusAfterClose.current = null
     setOpen(false)
     search('')
     navigate(href)
@@ -103,10 +113,11 @@ export function Shell({ context, active, links, actions, children, footer, navig
     <a className={s.skip} href="#workspace">跳到工作区</a>
     <aside ref={rail} className={s.rail}><Brand />{nav}{footer && <div className={s.footer}>{footer}</div>}</aside>
     <Drawer title={<Brand />} open={open} onClose={() => setOpen(false)} placement="left"
+      focusable={{ focusTriggerAfterClose: false }}
       afterOpenChange={shown => {
         if (shown) return
-        railFocus.current?.focus()
-        railFocus.current = null
+        focusAfterClose.current?.focus()
+        focusAfterClose.current = null
       }}
       styles={{ body: { display: 'flex', flexDirection: 'column', overflow: 'hidden', paddingBlock: 8 } }}
       size={268} destroyOnHidden>
@@ -115,7 +126,10 @@ export function Shell({ context, active, links, actions, children, footer, navig
     <div className={s.right}>
       <header className={s.bar}>
         <div className={s.mobile}>
-          <Button aria-label="打开导航" type="text" icon={<MenuOutlined />} onClick={() => setOpen(true)} />
+          <Button aria-label="打开导航" type="text" icon={<MenuOutlined />} onClick={event => {
+            focusAfterClose.current = event.currentTarget
+            setOpen(true)
+          }} />
         </div>
         <div className={s.context}>{context}</div>
         {actions && <div className={s.actions}>{actions}</div>}

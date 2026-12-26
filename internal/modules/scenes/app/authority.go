@@ -179,13 +179,18 @@ func (s *Service) effectChecks(ctx context.Context, tx *sql.Tx, a access.Subject
 func (s *Service) publish(ctx context.Context, tx *sql.Tx, a access.Subject, f facts, o api.SceneOperation) (operation, error) {
 	var empty operation
 	v := f.Instance.View
-	if !domain.Operation(f.Template, v, o) {
-		return empty, access.ErrInvalid
-	}
 	sc := contract.Scope(v)
 	checks := []access.ObjectCheck{check("projects.read", projects.Scope(v.ProjectID)), check("scenes.read", sc), check("scenes.publish", sc), check("scenes.automate", sc)}
 	if _, err := s.GrantStamp(ctx, tx, a, checks...); err != nil {
 		return empty, err
+	}
+	// A binding may have changed since the publisher opened the editor.
+	// Report that only after checking access to the current instance.
+	if o.BindingRevision > 0 && o.BindingRevision < v.Revision {
+		return empty, access.ErrConflict
+	}
+	if !domain.Operation(f.Template, v, o) {
+		return empty, access.ErrInvalid
 	}
 	var plan api.GraphPlan
 	var version string

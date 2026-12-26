@@ -1,3 +1,4 @@
+import { graphViewport, fixedActions } from './engine-viewport.mjs'
 import assert from 'node:assert/strict'
 import { launch, recordBuild, withHost, withZoom } from './runtime.mjs'
 import { api, assign, bootstrap, box, button, check, enable, field, identifier, member, noOverflow, opaqueDialog, settledDialog, text, verifyCopy } from './live.mjs'
@@ -142,7 +143,10 @@ async function zoomLayout(zoom, url, user, id) {
     for (const width of widths) await controls(page, zoom, width, false)
     await click(page, '发布预检')
     await settledDialog(page)
-    for (const width of widths) await controls(page, zoom, width, true)
+    for (const width of widths) {
+      await controls(page, zoom, width, true)
+      await fixedActions(page, '关闭预检')
+    }
     await click(page, '关闭预检')
     await dialog(page).waitFor({ state: 'hidden' })
     await page.setViewportSize({ width: Math.round(320 * zoom), height: 900 })
@@ -177,14 +181,14 @@ try {
       await text(page, '暂无数据').and(page.locator('.ant-empty-description')).waitFor()
       await click(page, '新建执行图')
       await text(page, '从开始节点出发').waitFor()
-      await field(page, '执行图名称').fill('计算样例')
+      await field(page, '执行图名称').fill('演示 · 巡检间隔加一（仅手动）')
       const unsaved = await opaqueDialog(page, () => button(page, '返回目录').press('Enter'))
       await button(unsaved, '放弃并返回').waitFor()
       assert.equal(await button(unsaved, '继续编辑').evaluate(v => v === document.activeElement), true)
       await page.keyboard.press('Escape')
       await unsaved.waitFor({ state: 'hidden' })
       await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '返回目录')
-      assert.equal(await field(page, '执行图名称').inputValue(), '计算样例')
+      assert.equal(await field(page, '执行图名称').inputValue(), '演示 · 巡检间隔加一（仅手动）')
       await measureEditor(page, 1440, 900)
       await measureEditor(page, 390, 844)
       await measureEditor(page, 320, 844)
@@ -279,6 +283,7 @@ try {
       await proof(page, user.password)
       await click(page, '关闭面板')
       await dialog(page).waitFor({ state: 'hidden' })
+      await graphViewport(page)
       const steps = { name: '延时测试', draft: { nodes: [
         { id: 'entry', type: 'engine.start', version: 1, sources: ['MANUAL'] },
         { id: 'wait', type: 'engine.wait', version: 1, inputs: [{ name: 'seconds', value: '300' }] },

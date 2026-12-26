@@ -1,0 +1,305 @@
+import assert from 'node:assert/strict'
+import { withHost } from './runtime.mjs'
+import { discardAndReturn } from './intake-history.mjs'
+import { api, assign, bootstrap, box, button, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
+
+const directory = '/console/nodes'
+const viewports = [{ width: 1440, height: 900 }, { width: 390, height: 844 }]
+
+async function checkWidth(browser, viewport) {
+  await withHost('dist-complete', async (url, code) => {
+    const admin = await browser.newPage()
+    const page = await browser.newPage({ viewport })
+    const limited = await browser.newPage({ viewport })
+    const errors = [], published = [], saves = []
+    for (const p of [page, limited]) {
+      p.on('pageerror', e => errors.push(e.name))
+      p.on('request', r => {
+        if (r.url().endsWith('/nodes/types/publish')) published.push(r.postDataJSON().definition)
+        if (r.url().endsWith('/nodes/save')) saves.push(r.postDataJSON().change)
+      })
+    }
+    await bootstrap(admin, url, code)
+    await enable(admin, url, 'catalog', 'nodes', 'identity', 'vault', 'ssh')
+    const creator = await member(admin, page, url, 'builder', '登记员')
+    const reader = await member(admin, limited, url, 'limited', '仅登记')
+    const register = ['nodes.create', 'nodes.types']
+    await assign(admin, url, creator.id, '维护', [...register, 'nodes.read', 'nodes.define', 'identity.read', 'identity.enroll', 'ssh.read'])
+    await assign(admin, url, reader.id, '按类型登记', register)
+
+    const click = name => button(page, name).click()
+    const fill = (name, value) => field(page, name).fill(value)
+    const confirm = async (name, title) => {
+      const dialog = await settledDialog(page, { name: title, exact: true })
+      await noOverflow(page)
+      await button(dialog, name).click()
+      await dialog.waitFor({ state: 'hidden' })
+    }
+    const preview = async () => {
+      await click('预览登记影响')
+      await page.getByRole('dialog', { name: '登记预览' }).waitFor()
+    }
+    const empty = async () => {
+      assert.equal(await field(page, '节点名称').inputValue(), '')
+      assert.equal(await field(page, '端点1主机').count(), 0)
+      assert.ok(await button(page, '预览登记影响').isDisabled())
+      await noOverflow(page)
+    }
+
+    // With no available types a registration-only user can refresh after
+    // another operator publishes one. No protected list or editor is exposed.
+    const forbidden = []
+    limited.on('request', r => {
+      if (/\/api\/v1\/nodes(\/detail|\/types\/(compare|publish))?$/.test(r.url())) forbidden.push(r.method())
+    })
+    await limited.goto(url + directory)
+    await button(limited, '登记节点').click()
+    await limited.getByText(/没有发布类型权限/).waitFor()
+    assert.equal(await button(limited, '新建类型').count(), 0)
+    await text(limited, '还没有已发布的节点类型').waitFor()
+    assert.ok(await button(limited, '预览登记影响').isDisabled())
+
+    // Open from device onboarding in a genuinely empty space. Keep the node
+    // draft alive through a local type definition and an interrupted save.
+    await page.goto(url + '/console/devices')
+    await page.getByRole('link', { name: '登记设备节点' }).click()
+    await text(page, '还没有已发布的设备类型').waitFor()
+    await fill('节点名称', '一号表')
+    await click('添加端点')
+    await fill('端点1名称', '主连接')
+    await fill('端点1主机', 'one.example.org')
+    await click('创建设备类型')
+    assert.ok(await box(page, '节点类别').isDisabled())
+    await fill('类型名称', '流量表')
+    await click('添加属性')
+    await fill('属性1字段键', 'FLOW!')
+    await click('比较并预览')
+    await page.getByText(/请检查输入内容和长度/).waitFor()
+    assert.equal(published.length, 0)
+    await fill('属性1字段键', 'flow')
+    await click('比较并预览')
+    await confirm('确认发布', '发布版本 1')
+    await text(page, '设备 · 流量表 · 版本 1').waitFor()
+    assert.equal(await field(page, '节点名称').inputValue(), '一号表')
+    assert.equal(await field(page, '端点1主机').inputValue(), 'one.example.org')
+    await choose(page, '端点1绑定能力', '属性 · flow')
+    await page.keyboard.press('Escape')
+    await fill('端点1主机', 'https://one.example.org/path')
+    await click('预览登记影响')
+    await page.getByText(/请检查输入内容和长度/).waitFor()
+    assert.equal(published.length, 1)
+    assert.equal(saves.length, 0)
+    await fill('端点1主机', 'one.example.org')
+    for (let i = 2; i <= 14; i++) {
+      await click('添加端点')
+      await fill('端点' + i + '名称', '备用连接' + i)
+      await fill('端点' + i + '主机', 'endpoint-' + i + '.' + 'l'.repeat(40) + '.example.org')
+    }
+    await preview()
+    const plan = await settledDialog(page, { name: '登记预览' })
+    const body = plan.locator('.ant-modal-body')
+    assert.ok(await body.evaluate(el => el.scrollHeight > el.clientHeight))
+    for (const end of [false, true]) {
+      await body.evaluate((el, end) => { el.scrollTop = end ? el.scrollHeight : 0 }, end)
+      for (const name of ['取消', '登记并继续', '确认登记']) {
+        const rect = await button(plan, name).boundingBox()
+        assert.ok(rect.y >= 0 && rect.y + rect.height <= viewport.height)
+      }
+      assert.equal(await body.evaluate(el => el.scrollTop > 0), end)
+      await noOverflow(page)
+    }
+    await page.route('**/api/v1/nodes/save', r => r.abort('failed'), { times: 1 })
+    await confirm('登记并继续', '登记预览')
+    const warning = page.getByText(/登记结果未确认/)
+    await warning.waitFor()
+    const bounds = await warning.boundingBox()
+    assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= viewport.height)
+    assert.equal(await field(page, '节点名称').inputValue(), '一号表')
+    assert.deepEqual(await api(page, url, 'nodes'), [])
+    assert.ok(await button(page, '预览登记影响').isDisabled())
+    await click('已核实未登记')
+    await preview()
+    await confirm('登记并继续', '登记预览')
+    await page.getByText(/已登记「一号表」/).waitFor()
+    await empty()
+    await fill('节点名称', '二号表')
+    await preview()
+    await confirm('确认登记', '登记预览')
+    await text(page, '已保存 二号表 · 修订 1').waitFor()
+    assert.equal(new URL(page.url()).searchParams.has('register'), false)
+    assert.equal(published.length, 1)
+    assert.equal(saves.length, 3)
+    assert.deepEqual(saves[0], saves[1])
+    assert.equal(saves[1].endpoints.length, 14)
+    const [meter] = await api(page, url, 'nodes/types')
+    assert.equal(meter.version, 1)
+    assert.deepEqual(saves[2], { action: 'create', id: '', revision: 0, name: '二号表', typeId: meter.id, version: 1, endpoints: [] })
+    const nodes = await api(page, url, 'nodes')
+    assert.equal(nodes.length, 2)
+    assert.notEqual(nodes[0].id, nodes[1].id)
+    const created = page.getByRole('link', { name: '查看新节点' })
+    await created.waitFor()
+    assert.equal(await created.getAttribute('href'), directory + '?node=' + nodes.find(n => n.name === '二号表').id)
+    await noOverflow(page)
+    for (const node of nodes) {
+      assert.equal(node.typeId, meter.id)
+      assert.equal(node.version, 1)
+      await page.goto(url + directory + '?node=' + node.id)
+      await page.getByRole('link', { name: '核对接入' }).click()
+      await text(page, '待签发注册码').waitFor()
+      assert.equal(new URL(page.url()).searchParams.get('node'), node.id)
+    }
+
+    // A registration-only principal may choose a released type without
+    // reading nodes or reaching either publication endpoint.
+    await button(limited, '刷新类型').click()
+    await text(limited, '还没有已发布的节点类型').waitFor({ state: 'hidden' })
+    await choose(limited, '选择节点类型', '流量表 · 版本 1')
+    await field(limited, '节点名称').fill('受限登记')
+    await button(limited, '预览登记影响').click()
+    const review = await settledDialog(limited, { name: '登记预览' })
+    await limited.route('**/api/v1/nodes/save', r => r.abort('failed'), { times: 1 })
+    await button(review, '确认登记').click()
+    await limited.getByText(/请联系有查看权限的成员/).waitFor()
+    await noOverflow(limited)
+    assert.equal(await button(limited, '返回核对').count(), 0)
+    await button(limited, '已核实未登记').click()
+    await button(limited, '预览登记影响').click()
+    await button(await settledDialog(limited, { name: '登记预览' }), '确认登记').click()
+    await text(limited, '已保存 受限登记 · 修订 1').waitFor()
+    assert.equal(await limited.getByRole('link', { name: '查看新节点' }).count(), 0)
+    assert.deepEqual(forbidden, [])
+
+    // The server committed, but the response was lost. No automatic replay.
+    await page.goto(url + '/console/ssh')
+    await page.getByRole('link', { name: '登记服务器' }).click()
+    await text(page, '还没有已发布的服务器类型').waitFor()
+    await fill('节点名称', '一号机')
+    await click('创建服务器类型')
+    assert.ok(await box(page, '节点类别').isDisabled())
+    await fill('类型名称', '采集机')
+    await click('比较并预览')
+    await page.route('**/api/v1/nodes/types/publish', async r => {
+      const response = await r.fetch()
+      assert.equal(response.status(), 200)
+      await r.abort('failed')
+    }, { times: 1 })
+    await confirm('确认发布', '发布版本 1')
+    await page.getByText(/发布结果未确认/).waitFor()
+    await noOverflow(page)
+    assert.ok(await button(page, '比较并预览').isDisabled())
+    await click('返回核对已发布类型')
+    assert.equal(await field(page, '节点名称').inputValue(), '一号机')
+    await choose(page, '选择节点类型', '采集机 · 版本 1')
+    await click('添加端点')
+    assert.equal(await field(page, '端点1端口').inputValue(), '22')
+    await fill('端点1名称', 'SSH')
+    await fill('端点1主机', 'ssh.example.org')
+    await preview()
+    await confirm('确认登记', '登记预览')
+    await text(page, '已保存 一号机 · 修订 1').waitFor()
+    assert.equal(published.length, 2)
+    assert.equal(saves.at(-1).endpoints[0].transport, 'ssh')
+
+    // New releases cannot silently replace the selected contract, even if
+    // they appear after preview. Preserve historical pins only after review.
+    const row = page.locator('[data-list-row]').filter({ has: text(page, '一号表') })
+    await button(row, '按同类新增').click()
+    await text(page, '设备 · 流量表 · 版本 1').waitFor()
+    await empty()
+    await fill('节点名称', '三号表')
+    await preview()
+    const before = saves.length
+    await api(page, url, 'nodes/types/publish', { definition: { ...meter, name: '新流量表' } })
+    await confirm('确认登记', '登记预览')
+    await page.getByText(/原选版本 1，最新版本 2/).waitFor()
+    assert.equal(saves.length, before)
+    assert.ok(await button(page, '预览登记影响').isDisabled())
+    await click('沿用版本 1')
+    await preview()
+    await confirm('确认登记', '登记预览')
+    await text(page, '已保存 三号表 · 修订 1').waitFor()
+    assert.equal(saves.at(-1).version, 1)
+    await page.route('**/api/v1/nodes/types/version', r => r.fulfill({
+      status: 403, json: { code: 'permission_denied', requestId: '' },
+    }), { times: 1 })
+    await button(row, '按同类新增').click()
+    await page.getByText(/无法核对原版本/).waitFor()
+    await fill('节点名称', '准备切换')
+    assert.equal(await button(page, '沿用版本 1').count(), 0)
+    assert.ok(await button(page, '预览登记影响').isDisabled())
+    await click('改用版本 2')
+    await text(page, '设备 · 新流量表 · 版本 2').waitFor()
+    await click('添加端点')
+    await fill('端点1主机', 'old.example.org')
+    await choose(page, '选择节点类型', '采集机 · 版本 1')
+    await confirm('取消', '核对类型变化')
+    assert.equal(await field(page, '端点1主机').inputValue(), 'old.example.org')
+    await choose(page, '选择节点类型', '采集机 · 版本 1')
+    await confirm('确认切换', '核对类型变化')
+    await text(page, '服务器 · 采集机 · 版本 1').waitFor()
+    assert.equal(await field(page, '端点1主机').count(), 0)
+    await click('取消')
+
+    // An acknowledged HTTP write with a lost response must become visible
+    // after returning to the list, without replaying the same registration.
+    await button(row, '按同类新增').click()
+    await click('改用版本 2')
+    await fill('节点名称', '回执丢失')
+    await preview()
+    await page.route('**/api/v1/nodes/save', async r => {
+      const response = await r.fetch()
+      assert.equal(response.status(), 200)
+      await r.abort('failed')
+    }, { times: 1 })
+    await confirm('确认登记', '登记预览')
+    await page.getByText(/登记结果未确认/).waitFor()
+    assert.ok(await button(page, '预览登记影响').isDisabled())
+    await click('返回核对')
+    await text(page, '回执丢失').waitFor()
+    assert.equal(saves.filter(v => v.name === '回执丢失').length, 1)
+    assert.equal((await api(page, url, 'nodes')).filter(v => v.name === '回执丢失').length, 1)
+
+    // Verify both the list position and the restored keyword.
+    for (let i = 0; i < 15; i++) await api(page, url, 'nodes/save', {
+      change: { action: 'create', name: '备机' + i, typeId: meter.id, version: 2, endpoints: [] },
+    })
+    await page.goto(url + directory)
+    await fill('搜索节点', '备机')
+    const last = page.locator('[data-list-row]').last()
+    await last.scrollIntoViewIfNeeded()
+    const id = await last.getAttribute('data-list-row')
+    const top = await page.evaluate(() => scrollY)
+    assert.ok(top > 0)
+    await button(last, '按同类新增').click()
+    await text(page, '设备 · 新流量表 · 版本 2').waitFor()
+    await empty()
+    await click('取消')
+    const restored = async () => {
+      await page.waitForFunction(id => document.activeElement.dataset.listRow === id, id)
+      assert.equal(await field(page, '搜索节点').inputValue(), '备机')
+      assert.ok(Math.abs(await page.evaluate(() => scrollY) - top) < 2)
+      await noOverflow(page)
+    }
+    await restored()
+    await button(last, '按同类新增').click()
+    await fill('节点名称', '未提交的草稿')
+    const mobile = await button(page, '打开导航').isVisible()
+    if (mobile) await click('打开导航')
+    await page.getByRole('link', { name: '工作台', exact: true }).filter({ visible: true }).click()
+    if (mobile) await discardAndReturn(page, url, restored)
+    else {
+      await click('放弃并离开')
+      await page.waitForURL(url + '/console/home')
+      await page.goBack()
+      await restored()
+    }
+    assert.deepEqual(errors, [])
+    await Promise.all([admin, page, limited].map(p => p.close()))
+    console.log('Node intake at ' + viewport.width + ' px passed with two devices, SSH, retries, restrictions, pinned versions and list return')
+  }, run => run('setup-code'), 'complete')
+}
+
+export async function checkIntake(browser) {
+  for (const viewport of viewports) await checkWidth(browser, viewport)
+}

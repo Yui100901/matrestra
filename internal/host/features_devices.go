@@ -23,6 +23,8 @@ func deviceService(ctx context.Context, rt access.Runtime, master []byte) (*devi
 	}
 	defer clear(key)
 	p := devices.Providers{Inventory: nodes.Inventory, Resolve: nodes.Resolve, Link: catalog.Link, Unlink: catalog.Unlink}
+	p.OverviewSources.Inventory = nodes.ObservationInventory
+	attachOverview(rt, &p.OverviewSources)
 	deviceInvalidation(rt, &p)
 	return devices.New(rt, p, key)
 }

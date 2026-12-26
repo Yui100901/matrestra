@@ -7,7 +7,7 @@ type Props = {
   title: string
   refresh: string
   reload: () => void
-  error?: string
+  error?: ReactNode
   value?: number
   unit: string
   attention?: boolean

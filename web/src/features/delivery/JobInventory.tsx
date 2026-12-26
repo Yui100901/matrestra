@@ -1,3 +1,5 @@
+import type { Client } from '../../api/client'
+import Capacity, { EstimateSummary } from './Capacity'
 import { useState } from 'react'
 import { Alert, Button, Checkbox, Input, Select, Tag } from 'antd'
 import type { JobFact, JobInventory, JobParameter, MigrationChange, MigrationRef } from '../../api/generated'
@@ -11,6 +13,7 @@ export function InventorySummary({ value: v }: { value: JobInventory }) {
     <div className={s.note}><strong>{v.name}</strong> · {recipes[v.recipe]} · 负责人 {v.owner}
       <div>公开参数　{v.parameters.map(p => p.name + ' (' + p.kind + ')').join('、') || '无'}</div>
     </div>
+    {v.estimate && <EstimateSummary value={v.estimate} />}
     <div>{v.facts.map(f => <div className={s.row} key={f.area}>
       <strong>{areas[f.area]}</strong><div className={s.grow}>{f.area === 'credentials' ? purposes[f.note] : f.note}</div>
       <Tag color={f.mapping === 'unsupported' || f.mapping !== 'reuse' && !f.resolved ? 'warning' : 'success'}>
@@ -20,9 +23,9 @@ export function InventorySummary({ value: v }: { value: JobInventory }) {
   </div>
 }
 
-type Props = { initial?: JobInventory, current: MigrationRef, review: (v: MigrationChange) => void, close: () => void }
+type Props = { client: Client, initial?: JobInventory, current: MigrationRef, review: (v: MigrationChange) => void, close: () => void }
 
-export default function InventoryForm({ initial, current, review, close }: Props) {
+export default function InventoryForm({ client, initial, current, review, close }: Props) {
   const [v, edit] = useState(initial ?? emptyInventory)
   const set = (part: Partial<JobInventory>) => edit({ ...v, ...part })
   const fact = (area: string, fields: Partial<JobFact>) => set({ facts: v.facts.map(f => f.area === area ? { ...f, ...fields } : f) })
@@ -33,7 +36,7 @@ export default function InventoryForm({ initial, current, review, close }: Props
     v.parameters.every(p => /^[A-Za-z_][A-Za-z0-9_]{0,39}$/.test(p.name) &&
       !/(token|key|password|passwd|secret|credential|auth|private|^matrestra_|^repository$|^artifact$)/i.test(p.name)) &&
     new Set(v.parameters.map(p => p.name)).size === v.parameters.length
-  useDraft(initial ? v !== initial : !!(v.name || v.owner || v.parameters.length || v.facts.some(f => f.note && f.area !== 'credentials')))
+  useDraft(initial ? v !== initial : !!(v.name || v.owner || v.estimate || v.parameters.length || v.facts.some(f => f.note && f.area !== 'credentials')))
   return <Panel title={initial ? '修订作业盘点' : '登记自由风格作业'}>
     <div className={s.stack}>
       <Alert type="info" title="只登记简要说明和公开参数名" description="不需要 Jenkins 管理账号。不要粘贴密钥、脚本、环境变量值或配置文件。无相关依赖时填“无”。" />
@@ -68,6 +71,7 @@ export default function InventoryForm({ initial, current, review, close }: Props
           {f.mapping === 'unsupported' && <Tag color="warning">阻止交接</Tag>}
         </div>
       </div>)}</div>
+      <Capacity client={client} projectId={current.projectId} inventory={{ value: v, change: estimate => set({ estimate }) }} />
       <div className={s.actions}>
         <Button type="primary" disabled={!valid} onClick={() => review({ ...refOf(current), action: 'save', inventory: {
           ...v, name: v.name.trim(), owner: v.owner.trim(), facts: v.facts.map(f => ({ ...f, note: f.note.trim() })),

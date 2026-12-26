@@ -12,7 +12,7 @@ import s from './Home.module.css'
 export const sections = [
   ['日程与任务', ['tasks', 'calendar']],
   ['资源与接入', ['catalog', 'nodes', 'node-types', 'node-groups', 'devices', 'ssh', 'vault']],
-  ['设备与控制', ['telemetry', 'inbox', 'actions', 'batches', 'scenes']],
+  ['设备与控制', ['device-overview', 'telemetry', 'inbox', 'actions', 'batches', 'scenes']],
   ['项目与运维', ['projects', 'settings', 'engine', 'services', 'containers', 'delivery', 'ops', 'logs', 'ai']],
   ['应用与许可', ['clients', 'references', 'products', 'licenses']],
   ['空间与权限', ['members', 'roles', 'grants', 'grant-groups', 'delegation', 'effective', 'audit', 'spaces', 'modules']],
@@ -56,7 +56,7 @@ export default function Home(props: Context) {
     ...[...visible.keys()].filter(id => section(id) !== '个人'), 'capabilities', 'security'])])
   const limit = candidates.length >= 8 ? 8 : candidates.length >= 6 ? 6 : 4
   const shortcuts = candidates.slice(0, limit)
-  const status = features.filter(v => v.Overview && visible.has(v.id))
+  const status = features.filter(v => v.Overview && visible.has(v.id) && (!v.showOverview || v.showOverview(props.account)))
   const previous = picks(recent)
   const { space, member } = props.account
   return <div className={s.stack}>

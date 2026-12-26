@@ -14,7 +14,7 @@ export function requestLeave(proceed: () => void, park = true) {
 
 export function useDraft(dirty: boolean, prompt?: (proceed: () => void) => void) {
   const { modal } = App.useApp()
-  const active = useRef<{ destroy: () => void } | undefined>(undefined)
+  const active = useRef<{ destroy: () => void; accepted: boolean } | undefined>(undefined)
   useLayoutEffect(() => () => {
     const dialog = active.current
     active.current = undefined
@@ -23,29 +23,39 @@ export function useDraft(dirty: boolean, prompt?: (proceed: () => void) => void)
   const discard = useCallback((proceed: () => void, content = '离开后将丢失未保存的修改。', action = '放弃并离开') => {
     if (active.current) return
     const trigger = document.activeElement
-    let accepted = false
+    const pending = { accepted: false, destroy: () => dialog.destroy() }
     const dialog = modal.confirm({
       title: '离开前处理未保存的修改', content, centered: true,
       okText: action, cancelText: '继续编辑', okButtonProps: { danger: true },
       mask: { closable: false }, focusable: { autoFocusButton: 'cancel', focusTriggerAfterClose: false },
-      onOk: () => { accepted = true },
+      onOk: () => { pending.accepted = true },
       afterClose: () => {
-        if (active.current !== dialog) return
-        active.current = undefined
-        if (accepted) proceed()
-        else {
-          const target = trigger instanceof HTMLElement && trigger.isConnected && trigger !== document.body ?
-            trigger : document.getElementById('workspace')
-          target?.focus({ preventScroll: true })
+        if (active.current !== pending) return
+        if (pending.accepted) {
+          // Ant may finish closing in a React effect. Resume outside that
+          // commit so navigation can synchronously install the next visit.
+          queueMicrotask(() => {
+            if (active.current !== pending) return
+            active.current = undefined
+            proceed()
+          })
+          return
         }
+        active.current = undefined
+        const target = trigger instanceof HTMLElement && trigger.isConnected && trigger !== document.body ?
+          trigger : document.getElementById('workspace')
+        target?.focus({ preventScroll: true })
       },
     })
-    active.current = dialog
+    active.current = pending
   }, [modal])
 
   useLayoutEffect(() => {
     if (!dirty) return
     const before = (event: BeforeUnloadEvent) => {
+      // The user already discarded this draft. The exit animation may
+      // still be running when the browser starts the next navigation.
+      if (active.current?.accepted) return
       event.preventDefault()
       event.returnValue = true
     }

@@ -30,7 +30,7 @@ docker --host=unix:///run/user/1000/docker.sock info --format '{{.ID}} {{.OSType
 docker --host=unix:///run/user/1000/docker.sock version --format '{{.Server.Version}} {{.Server.APIVersion}}'
 ```
 
-4. 按[SSH 接入](ssh.md)登记节点和凭据引用，通过独立渠道核验指纹。在[项目环境](projects.md)授权自动化使用该服务器的摘要字段（`AUTOMATE`、`summary`）。按[跨机部署](deployment.md)配置 `MATRESTRA_DEPLOY_HOSTS`，在“项目交付 → 跨机部署”登记两个目标。部署主机须与自由构建主机分开。
+4. 按[SSH 接入](ssh.md)登记节点和凭据引用，通过独立渠道核验指纹。在[项目环境](projects.md)授权自动化使用该服务器的摘要字段（`AUTOMATE`、`summary`）。按[跨机部署](deployment.md)配置 `MATRESTRA_DEPLOY_HOSTS`，在“项目交付 → 产物与部署 → 跨机部署”登记两个目标。部署主机须与自由构建主机分开。
 5. 在主服务配置 `MATRESTRA_CONTAINER_HOSTS`。部署策略决定主机的测试或生产分类。容器策略进一步限定空间、项目、引擎、平台和套接字。每个指纹和引擎 ID 只能出现一次。下面是对应同一项目的测试配置，所有标识、路径、登录用户和指纹都需换成实际值。环境变量各自接收完整的 JSON 数组。
 
 `MATRESTRA_DEPLOY_HOSTS`

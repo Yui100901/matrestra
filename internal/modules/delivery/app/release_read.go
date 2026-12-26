@@ -119,11 +119,8 @@ func (s *Service) ReleaseDetail(ctx context.Context, ref api.ReleaseRef) (api.Re
 				}
 				out.Actions = append(out.Actions, "withdraw")
 			}
-		} else if out.State == "pending" && accessPage.CanDecide && distinct(a, r.Requester) {
-			if s.people(ctx, tx, r, false) == nil {
-				out.Actions = append(out.Actions, "approve")
-			}
-			out.Actions = append(out.Actions, "reject")
+		} else if accessPage.CanDecide {
+			out.Actions = append(out.Actions, s.reviewActions(ctx, tx, a, r)...)
 		}
 		out.Checks, err = artifactChecks(ctx, tx, a.Space, r.ArtifactID)
 		if err != nil {

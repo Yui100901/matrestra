@@ -6,10 +6,10 @@ import type { Artifact, DeployConfig, DeployPlan, Deployment, DeploymentPage, Pr
 import { Client, reason } from '../../api/client'
 import { LoadState, Panel } from '../../ui'
 import Sensitive from '../../patterns/Sensitive'
-import { useDraft } from '../../patterns/useDraft'
+import { requestLeave, useDraft } from '../../patterns/useDraft'
 import { useAction } from '../../patterns/useAction'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
-import DeploymentDetail from './DeploymentDetail'
+import DeploymentDetail, { validDeploymentId } from './DeploymentDetail'
 import { machines, version } from './machines'
 import { ArtifactPicker, PlanFacts, Progress, stageName } from './Plans'
 import s from '../../patterns/Fields.module.css'
@@ -66,6 +66,8 @@ export default function Deployments({ client, project }: { client: Client, proje
   const { params, replaceQuery } = useNavigation()
   const opened = !params.has('deployment') ? null :
     params.getAll('deployment').length === 1 && params.get('project') === project.id ? params.get('deployment') : ''
+  const [number, editNumber] = useState('')
+  const [invalid, warn] = useState(false)
   const [page, set] = useState<{ detail: ProjectDetail, targets: TargetPage, history: DeploymentPage }>()
   const [offset, move] = useState(0)
   const [revision, refresh] = useState(0)
@@ -75,9 +77,27 @@ export default function Deployments({ client, project }: { client: Client, proje
   const [plan, preview] = useState<DeployPlan>()
   const [review, inspect] = useState<Deployment>()
   const { run, busy, error: actionError } = useAction()
+  const inspecting = invalid || opened !== null
+  useDraft(!!artifact || !!targetId)
   const projectId = project.id
+  const address = (deployment: string) => ({ project: projectId, panel: 'deploy', deployment })
+  function lookup() {
+    choose(undefined)
+    target(undefined)
+    const id = number.trim()
+    if (!validDeploymentId(id)) { warn(true); return }
+    // A first visit may have chosen the first authorized project without a URL parameter.
+    // Bind this lookup explicitly to the displayed project, as a history row link does.
+    replaceQuery(query => {
+      for (const key of [...query.keys()]) query.delete(key)
+      for (const [key, value] of Object.entries(address(id))) query.set(key, value)
+    })
+  }
   const reload = () => { refresh(v => v + 1); move(0) }
   useEffect(() => {
+    // Resolve a bookmark in isolation. Even a valid target from the same
+    // project could expose a fingerprint behind a rejected detail dialog.
+    if (inspecting) { set(undefined); fail(''); return }
     let active = true
     const ref = { id: projectId }
     void Promise.all([client.call('projectDetail', ref), client.call('deployTargets', ref), client.call('deployHistory', { projectId, offset })])
@@ -85,19 +105,21 @@ export default function Deployments({ client, project }: { client: Client, proje
         if (active) { set({ detail, targets, history }); fail('') }
       }, err => { if (active) { set(undefined); fail(reason(err)) } })
     return () => { active = false }
-  }, [client, projectId, offset, revision])
-  const dialog = opened !== null && <DeploymentDetail client={client} target={{ projectId, id: opened }} close={() => {
-    replaceQuery(query => query.delete('deployment'))
-  }} />
-  if (!page) return <>{dialog}{error ? <Alert type="error" title={error} /> : <LoadState state="loading" />}</>
-  const { detail, targets, history } = page
-  const test = targets.targets.filter(v => v.stage === 'test')
+  }, [client, projectId, offset, revision, inspecting])
+  const { detail, targets, history } = page ?? {}
+  const test = targets?.targets.filter(v => v.stage === 'test') ?? []
   const dst = test.find(v => v.id === targetId)
   const toRef = (p: DeployPlan) => ({ projectId, id: p.id })
+  if (inspecting) return <DeploymentDetail client={client} target={{ projectId, id: opened ?? '' }} close={() => {
+    warn(false)
+    replaceQuery(query => {
+      query.delete('deployment')
+      query.set('panel', 'deploy')
+    })
+  }} />
   return <div className={s.stack}>
-    {dialog}
-    <Targets client={client} detail={detail} data={targets} reload={reload} />
-    {targets.canDeploy && <Panel title="部署历史版本">
+    {detail && targets && <Targets client={client} detail={detail} data={targets} reload={reload} />}
+    {targets?.canDeploy && <Panel title="部署历史版本">
       <div className={s.stack}>
         <ArtifactPicker client={client} projectId={projectId} selected={artifact} choose={choose} />
         <div className={s.field}>测试目标<Select aria-label="选择测试目标" value={dst?.id} placeholder="选择已登记的测试目标"
@@ -114,20 +136,29 @@ export default function Deployments({ client, project }: { client: Client, proje
       </div>
     </Panel>}
     <Panel title="部署记录" extra={<Button onClick={reload}>刷新部署</Button>}>
-      {!history.items.length && <span className={s.muted}>暂无部署记录</span>}
-      {history.items.map(v => <div key={v.id} className={s.row}>
+      <form className={s.field} onSubmit={event => { event.preventDefault(); requestLeave(lookup) }}>
+        <label htmlFor="deployment-number">按部署编号查询详情</label>
+        <div className={s.actions}>
+          <Input id="deployment-number" className={s.grow} autoComplete="off" allowClear placeholder="粘贴当前项目的部署编号"
+            value={number} onChange={event => editNumber(event.target.value)} />
+          <Button htmlType="submit" disabled={!number.trim()}>查询详情</Button>
+        </div>
+      </form>
+      {!history && (error ? <Alert type="error" title={error} /> : <LoadState state="loading" />)}
+      {history && !history.items.length && <span className={s.muted}>暂无部署记录</span>}
+      {history?.items.map(v => <div key={v.id} className={s.row}>
         <Progress item={v} />
-        <PageLink to="delivery" params={{ project: projectId, panel: 'deploy', deployment: v.id }} label="查看详情" />
-        {targets.canReconcile && ['running', 'review'].includes(v.status) && <Button onClick={() => inspect(v)}>核对目标</Button>}
+        <PageLink to="delivery" params={address(v.id)} label="查看详情" />
+        {targets?.canReconcile && ['running', 'review'].includes(v.status) && <Button onClick={() => inspect(v)}>核对目标</Button>}
       </div>)}
-      {(!!offset || history.more) && <div className={s.actions}>
+      {history && (!!offset || history.more) && <div className={s.actions}>
         <Button disabled={!offset} onClick={() => move(offset - 50)}>上一页</Button>
         <Button disabled={!history.more} onClick={() => move(offset + 50)}>下一页</Button>
       </div>}
     </Panel>
     {plan && <Sensitive client={client} title="确认跨机部署" danger="传输核验后切换目标生效版本。若回执不明，请先核对目标。"
       verify={proof => client.call('deployReview', { ref: toRef(plan), proof })}
-      submit={async token => { await client.call('deployApply', { ref: toRef(plan), token }); reload() }} close={() => preview(undefined)}>
+      submit={async token => { await client.call('deployApply', { ref: toRef(plan), token }); choose(undefined); target(undefined); reload() }} close={() => preview(undefined)}>
       <PlanFacts plan={plan} /><span>有效期至 {new Date(plan.expiresAt).toLocaleString()}</span>
     </Sensitive>}
     {review && <Sensitive client={client} title="核对部署回执" danger="需要先等待工作进程退出。未切换的版本会作废，已切换的版本将核对摘要与健康记录。"

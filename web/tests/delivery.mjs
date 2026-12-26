@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { deliveryFlow } from './delivery-flow.mjs'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -31,6 +32,27 @@ assert.equal(dormant.nodes[0].parameters[1].name, 'FLAVOR')
 assert.ok(dormant.nodes.every(n => !n.sources.length && !n.inputs?.some(i => i.value)))
 assert.ok(!JSON.stringify(dormant).includes('private old path'))
 
+async function calculate(page) {
+  const [response] = await Promise.all([page.waitForResponse('**/delivery/capacity'), button(page, '开始试算').click()])
+  assert.equal(response.status(), 200)
+  return response.json()
+}
+
+async function capacity(page) {
+  await text(page, '源码归档和构建产物各限 16 MiB').waitFor()
+  await text(page, '试算交付容量').click()
+  await button(page, '引用最近一次锁定').click()
+  assert.equal(await field(page, '源码文件数').inputValue(), '2')
+  assert.ok(Number(await field(page, '源码归档字节数').inputValue()) > 0)
+  assert.equal((await calculate(page)).blocked, false)
+  await page.getByText(/产物合计 · 待实测/).waitFor()
+  await field(page, '源码文件数').fill('4097')
+  assert.equal(await text(page, '容量试算结果').count(), 0)
+  assert.equal((await calculate(page)).blocked, true)
+  await page.getByText(/源码文件数 · 4,097 .*超出 1 个。.*排除非构建目录/).waitFor()
+  await noOverflow(page)
+}
+
 async function migration(page, url, password) {
   await page.goto(url + '/console/delivery?panel=migrations')
   await text(page, '暂无作业盘点').waitFor()
@@ -44,11 +66,34 @@ async function migration(page, url, password) {
     if (id !== 'credentials') await field(page, label).fill('sample ' + id)
   }
   await choose(page, '插件处理方式', '未支持')
+  await choose(page, '凭据用途', '仓库读取')
+  await text(page, '试算交付容量').click()
+  await button(page, '添加试算产物').click()
+  await field(page, '产物 1 字节数').fill('8388608')
+  await field(page, '产物 1 条目数').fill('2048')
+  await button(page, '添加试算产物').click()
+  assert.equal((await calculate(page)).blocked, false)
+  await page.getByText(/产物合计 · 至少 8,388,608 .*合计待实测/).waitFor()
+  await field(page, '产物 2 字节数').fill('8388608')
+  await field(page, '产物 2 条目数').fill('2048')
+  assert.equal((await calculate(page)).blocked, false)
+  await page.getByText(/产物合计 · 16,777,216 .*已达上限/).waitFor()
+  await field(page, '产物 2 字节数').fill('8388609')
+  await field(page, '产物 2 条目数').fill('2049')
+  await choose(page, '凭据用途', '作业授权')
+  const preview = await calculate(page)
+  assert.deepEqual(preview.checks.filter(c => c.blocked).map(c => c.code), ['product_entries', 'product_bytes', 'build_credential'])
+  await page.getByText(/产物 2 条目数 · 2,049 .*超出 1 个/).waitFor()
+  await page.getByText(/产物合计 · 16,777,217 .*超出 1 字节。.*独立构建产出/).waitFor()
+  await page.getByText(/作业秘密与导出产物互斥/).waitFor()
   await noOverflow(page)
   await button(page, '复核盘点').click()
   await apply(page, password)
   await button(page, '查看盘点').click()
   await text(page, '交接受阻').waitFor()
+  await text(page, '容量初筛发现阻断项').waitFor()
+  await page.getByText(/产物合计 · 16,777,217 .*超出 1 字节/).waitFor()
+  await page.getByText(/作业秘密与导出产物互斥/).waitFor()
   assert.equal(await button(page, '确认旧入口已停用').count(), 0)
   await button(page, '预览迁移草稿').click()
   await button(page, '仅保存草稿').waitFor()
@@ -87,6 +132,12 @@ async function wizard(page, url, project) {
   await button(page, '取消申请').click()
   await page.goto(url + '/console/delivery?panel=builds')
   await text(page, '暂无构建记录').waitFor()
+  await text(page, '试算交付容量').click()
+  await button(page, '添加试算产物').click()
+  await page.getByRole('checkbox', { name: '构建步骤显式传入作业秘密' }).check()
+  assert.equal((await calculate(page)).blocked, true)
+  await page.getByText(/作业秘密与导出产物互斥/).waitFor()
+  await noOverflow(page)
   await page.goto(url + '/console/delivery?panel=wizard')
   await button(page, '生成交付草稿').click()
   await choose(page, '流程模板', '仅部署历史产物')
@@ -130,7 +181,7 @@ function repo(name) {
   git('add', 'app.txt')
   git('commit', '-qm', 'fixture')
   git('tag', 'v1')
-  return { source: { url: pathToFileURL(cwd).href, repository: 'fixture/' + name, id: name === 'app' ? 9 : 10 }, sha: git('rev-parse', 'HEAD') }
+  return { cwd, git, source: { url: pathToFileURL(cwd).href, repository: 'fixture/' + name, id: name === 'app' ? 9 : 10 }, sha: git('rev-parse', 'HEAD') }
 }
 try {
   const a = repo('app')
@@ -182,6 +233,8 @@ try {
       const digest = await algorithm.getAttribute('title')
       assert.match(digest, /^[a-f0-9]{64}$/i)
       await verifyCopy(page, '复制仓库锁定摘要', digest)
+      await capacity(page)
+      assert.equal((await api(page, url, 'delivery/repositories', { id: project.id })).locks.length, 1)
       assert.ok(!(await page.locator('main').innerText()).includes(digest))
       await noOverflow(page)
       await view.goto(url + '/console/delivery')
@@ -229,6 +282,19 @@ try {
         await button(page, '暂停').click()
         await apply(page, user.password)
         assert.equal((await send()).status, 409)
+      }
+      if (tag === 'complete') {
+        // Keep both payloads under the source limit. Tar metadata pushes
+        // the archive over it. The previous successful lock remains usable.
+        writeFileSync(join(a.cwd, 'app.txt'), Buffer.alloc(16777216 - 1536))
+        a.git('add', 'app.txt')
+        a.git('commit', '-qm', 'archive capacity')
+        await page.goto(url + '/console/delivery?panel=repos')
+        const [failure] = await Promise.all([page.waitForResponse('**/delivery/repositories/lock'), button(page, '锁定提交').click()])
+        assert.equal(failure.status(), 422)
+        await page.getByText(/源码归档 · 16,778,240 .*超出 1,024 字节。.*拆分交付单元/).waitFor()
+        assert.equal((await api(page, url, 'delivery/repositories', { id: project.id })).locks.length, 1)
+        await noOverflow(page)
       }
       // A stale summary may point to a build that can no longer be read.
       // Only the listing is simulated. The project's detail gate is real.
@@ -280,6 +346,7 @@ try {
       await page.goto(url + '/console/delivery?project=missing')
       await page.getByText(/请重新选择项目/).waitFor()
       assert.equal(await page.getByRole('tab').count(), 0)
+      await deliveryFlow(page, url, project, other)
       assert.deepEqual(errors, [])
       console.log(tag + ' repository locks, wizard, approval, migration drafts, narrow layout and read-only access passed')
     }, run => run('setup-code'), tag, { gitSources })

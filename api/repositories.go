@@ -52,6 +52,7 @@ type RepoLock struct {
 	CreatedAt int64     `json:"createdAt"`
 	Digest    string    `json:"digest"`
 	Bytes     int64     `json:"bytes"`
+	Files     *int      `json:"files,omitempty"`
 	Pins      []RepoPin `json:"pins"`
 }
 type RepoPage struct {

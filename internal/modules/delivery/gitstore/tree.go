@@ -19,6 +19,12 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/delivery/domain"
 )
 
+// CapacityError exposes counts only. It never includes path or Git output.
+type CapacityError struct{ Check api.DeliveryCheck }
+
+func (e *CapacityError) Error() string { return e.Check.Code }
+func (e *CapacityError) Unwrap() error { return ErrSource }
+
 type File struct {
 	Path string
 	Mode int64
@@ -35,10 +41,7 @@ type object struct {
 }
 
 func (g repo) tree(ctx context.Context, sha string) ([]object, map[string]string, error) {
-	raw, err := g.command(ctx, "", 2<<20, "ls-tree", "-rzl", sha)
-	if err != nil {
-		return nil, nil, err
-	}
+	raw, listErr := g.command(ctx, "", 2<<20, "ls-tree", "-rzl", sha)
 	files := []object{}
 	links := map[string]string{}
 	total := 0
@@ -58,16 +61,22 @@ func (g repo) tree(ctx context.Context, sha string) ([]object, map[string]string
 		if (cols[0] != "100644" && cols[0] != "100755") || cols[1] != "blob" {
 			return nil, nil, ErrSource
 		}
-		size, err := strconv.Atoi(cols[3])
-		if err != nil || size < 0 || size > MaxContent-total || len(files) >= 4096 {
+		size, err := strconv.ParseInt(cols[3], 10, 64)
+		if err != nil || size < 0 {
 			return nil, nil, ErrSource
 		}
-		total += size
+		if check := domain.SourceLimit(len(files)+1, int64(total)+min(size, domain.MaxEstimate), true); check != nil {
+			return nil, nil, &CapacityError{*check}
+		}
+		total += int(size)
 		mode := int64(0644)
 		if cols[0] == "100755" {
 			mode = 0755
 		}
-		files = append(files, object{name, cols[2], size, mode})
+		files = append(files, object{name, cols[2], int(size), mode})
+	}
+	if listErr != nil {
+		return nil, nil, listErr
 	}
 	return files, links, nil
 }
@@ -144,9 +153,12 @@ func (g repo) blobs(ctx context.Context, sha string, objects []object, prefix st
 				return nil, ErrSource
 			}
 			id := strings.TrimPrefix(parts[1], "oid sha256:")
-			n, e := strconv.Atoi(strings.TrimPrefix(parts[2], "size "))
-			if _, err := hex.DecodeString(id); err != nil || len(id) != 64 || e != nil || n < 0 || n > MaxContent-total {
+			n, e := strconv.ParseInt(strings.TrimPrefix(parts[2], "size "), 10, 64)
+			if _, err := hex.DecodeString(id); err != nil || len(id) != 64 || e != nil || n < 0 {
 				return nil, ErrSource
+			}
+			if check := domain.SourceLimit(0, int64(total)+min(n, domain.MaxEstimate), true); check != nil {
+				return nil, &CapacityError{*check}
 			}
 			if !fetched {
 				if _, err := g.command(ctx, "", 1<<20, "lfs", "fetch", "origin", sha); err != nil {
@@ -155,13 +167,13 @@ func (g repo) blobs(ctx context.Context, sha string, objects []object, prefix st
 				fetched = true
 			}
 			data, err = os.ReadFile(filepath.Join(g.root, "lfs", "objects", id[:2], id[2:4], id))
-			if err != nil || len(data) != n || Digest(data) != id {
+			if err != nil || int64(len(data)) != n || Digest(data) != id {
 				return nil, ErrSource
 			}
 		}
 		total += len(data)
-		if total > MaxContent {
-			return nil, ErrSource
+		if check := domain.SourceLimit(0, int64(total), true); check != nil {
+			return nil, &CapacityError{*check}
 		}
 		files = append(files, File{path.Join(prefix, o.name), o.mode, data})
 	}
@@ -208,18 +220,33 @@ func (r Registry) Export(ctx context.Context, space string, d api.RepoSpec, secr
 	return out, nil
 }
 
+// Keep counting beyond the storage budget to include tar padding and the
+// closing blocks in the diagnostic without retaining an oversized archive.
+type archiveBuffer struct {
+	data bytes.Buffer
+	size int64
+}
+
+func (b *archiveBuffer) Write(p []byte) (int, error) {
+	b.size += int64(len(p))
+	if b.size > MaxContent {
+		return len(p), nil
+	}
+	return b.data.Write(p)
+}
+
 // Archive emits a deterministic, regular-file-only workspace.
 func Archive(files []File) ([]byte, error) {
-	var data bytes.Buffer
+	if check := domain.SourceLimit(len(files), 0, false); check != nil {
+		return nil, &CapacityError{*check}
+	}
+	var data archiveBuffer
 	tw := tar.NewWriter(&data)
 	slices.SortFunc(files, func(a, b File) int { return strings.Compare(a.Path, b.Path) })
 	names := map[string]bool{}
-	if len(files) > 4096 {
-		return nil, ErrSource
-	}
 	for _, v := range files {
 		id := strings.ToLower(v.Path)
-		if names[id] || !domain.Relative(v.Path) || v.Mode != 0644 && v.Mode != 0755 || len(v.Data) > MaxContent-data.Len() {
+		if names[id] || !domain.Relative(v.Path) || v.Mode != 0644 && v.Mode != 0755 {
 			return nil, ErrSource
 		}
 		names[id] = true
@@ -230,8 +257,11 @@ func Archive(files []File) ([]byte, error) {
 			return nil, ErrSource
 		}
 	}
-	if err := tw.Close(); err != nil || data.Len() > MaxContent {
+	if err := tw.Close(); err != nil {
 		return nil, ErrSource
 	}
-	return data.Bytes(), nil
+	if check := domain.SourceLimit(len(files), data.size, false); check != nil {
+		return nil, &CapacityError{*check}
+	}
+	return data.data.Bytes(), nil
 }

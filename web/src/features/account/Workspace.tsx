@@ -51,6 +51,7 @@ export default function Workspace(props: Context) {
   const visible = (point: string) => !point || account.permissions.includes(point) || account.scoped.includes(point)
   const links = pages.filter(p => (Array.isArray(p.permission) ? p.permission.some(visible) : visible(p.permission))
     && (!p.requires || p.requires.every(visible))
+    && (!p.available || p.available(account))
     && (p.id !== 'effective' || account.permissions.includes('iam.members'))
     && (!passwordPrompt || p.id === 'security')).map(p => ({ ...p, section: section(p.id) }))
   const workspace = useMemo<WorkspaceSelection>(() => ({
@@ -80,7 +81,7 @@ export default function Workspace(props: Context) {
   // These editors revalidate access in place so unrelated grants do not
   // discard a draft. Losing page access still unmounts the editor.
   const pageKey = page && (['roles', 'grants', 'grant-groups', 'delegation', 'devices'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation)
-  const destinations = links.map(p => ({ ...p, searchOnly: p.section === '个人' && !passwordPrompt,
+  const destinations = links.map(p => ({ ...p, searchOnly: p.searchOnly || (p.section === '个人' && !passwordPrompt),
     href: p.nodeTarget ? nodeHref(p.href, node) : p.href }))
   const personal = links.filter(p => p.section === '个人')
 

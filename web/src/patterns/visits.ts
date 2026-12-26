@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { requestLeave } from './useDraft'
 
 // Store only list controls in this mounted workspace. Browser history gets
@@ -13,7 +14,9 @@ export type Filters = {
   catalogExpanded?: boolean
   catalogView?: { id: string; revision: number; access: number }
   conditions?: { field: string; value: string }[]
+  reviews?: { source: string; cursors: { before: number; id: string }[] }
   cursors?: { before: number; id: string }[]
+  inbox?: { before: number; unread: boolean; feedBefore: number; alertsOnly: boolean }
   audit?: { field: string; category: string; start: string; end: string; outcome: string; pages: string[]; expanded: boolean }
   calendar?: { day: string; zone: string; inactive: boolean; conflicts: boolean; page: number }
 }
@@ -56,8 +59,9 @@ export function useVisits() {
       const delta = found ? found.position - entry.position : -1
       function enter() {
         capture(entry.memory)
-        set({ route: href, entry: found ?? visit(href, entry.position + delta) })
+        // Reset before commit so the destination can restore its own row.
         window.scrollTo(0, 0)
+        flushSync(() => set({ route: href, entry: found ?? visit(href, entry.position + delta) }))
       }
       const approved = replay.current
       replay.current = undefined
@@ -104,8 +108,10 @@ export function useVisits() {
     capture(entry.memory)
     const next = visit(href, entry.position + 1, primary ? undefined : entry.id)
     history.pushState({ visit: next.id }, '', href)
-    set({ route: href, entry: next })
     window.scrollTo(0, 0)
+    // Install the new visit's popstate listener before the browser can go
+    // Back. The previous listener would mistake it for a cancelled traversal.
+    flushSync(() => set({ route: href, entry: next }))
   }
   return { route, entry, navigate, openSection, replaceQuery, returnPath: previous?.path }
 }

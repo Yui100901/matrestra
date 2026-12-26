@@ -1,3 +1,4 @@
+import Capacity, { capacityMessage } from './Capacity'
 import NextStep from '../../patterns/NextStep'
 import { DeliveryLink, ServerSetup } from './Prerequisites'
 import { useEffect, useState } from 'react'
@@ -8,6 +9,7 @@ import { LoadState, Panel } from '../../ui'
 import Sensitive from '../../patterns/Sensitive'
 import CopyableID from '../../patterns/CopyableID'
 import { useDraft } from '../../patterns/useDraft'
+import { useNavigation } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import { machines, version } from './machines'
 import s from '../../patterns/Fields.module.css'
@@ -23,6 +25,7 @@ function BuildRecord({ v }: { v: BuildResult }) {
       <Tag>{labels[v.status] ?? v.status}</Tag><strong>{v.step} · 第 {v.iteration} 次</strong>　{new Date(v.startedAt).toLocaleString()}
       <div>运行 <CopyableID value={v.runId} label="复制运行编号" /> · 任务 <CopyableID value={v.id} label="复制任务编号" /></div>
       <div>配置 <CopyableID value={v.profileId} label="复制配置编号" /> v{v.profileRevision} · {v.source} · 退出码 {v.exit}</div>
+      {v.capacity && <Alert type="error" title={capacityMessage(v.capacity)} />}
       {v.artifacts?.map((id, i) => <div key={id}>{i ? '次产物' : '主产物'} <CopyableID value={id} label="复制产物编号" /></div>)}
       {v.repository && <div>仓库锁 <CopyableID value={v.repository} label="复制仓库锁定编号" /></div>}
       {v.status === 'review' && <span>执行中或回执未确认，核对实际副作用后再操作。</span>}
@@ -33,6 +36,7 @@ function BuildRecord({ v }: { v: BuildResult }) {
 }
 
 export default function Builds({ client, project, task = '' }: { client: Client, project: Project, task?: string }) {
+  const { replaceQuery } = useNavigation()
   const exact = useQuery(client, 'deliveryBuildDetail', { projectId: project.id, id: task }, !!task)
   const [page, set] = useState<BuildPage>()
   const [detail, inspect] = useState<ProjectDetail>()
@@ -49,23 +53,33 @@ export default function Builds({ client, project, task = '' }: { client: Client,
     }, err => { if (active) { set(undefined); fail(reason(err)) } })
     return () => { active = false }
   }, [client, project.id, revision])
-  if (failure) return <Alert type="error" title={failure} />
-  if (!page || !detail) return <LoadState state="loading" />
+  const record = exact.data
+  const requested = task && <Panel title="指定构建" extra={<div className={s.actions}>
+    <Button onClick={exact.reload}>重新读取</Button>
+    <Button onClick={() => replaceQuery(q => { q.delete('build'); q.set('panel', 'builds') })}>关闭构建详情</Button>
+  </div>}>
+    {exact.error ? <Alert type="error" title={exact.error} /> : !record ? <LoadState state="loading" /> :
+      record.projectId === project.id && record.id === task ? <BuildRecord v={record} /> :
+        <Alert type="warning" title="构建记录与当前请求不一致。" />}
+  </Panel>
+  if (failure || !page || !detail) return <div className={s.stack}>
+    {requested}
+    {failure ? <Alert type="error" title={failure} /> : <LoadState state="loading" />}
+  </div>
   const options = machines(detail)
   const products = draft?.products ?? []
   const update = (i: number, item: BuildProduct) => { if (draft) edit({ ...draft, products: products.with(i, item) }) }
   const first = options[0]
   const machine = options.find(o => o.value === draft?.machine.reference)
   return <div className={s.stack}>
-    {task && <Panel title="指定构建" extra={<Button onClick={exact.reload}>重新读取</Button>}>
-      {exact.error ? <Alert type="error" title={exact.error} /> :
-        exact.data ? <BuildRecord v={exact.data} /> : <LoadState state="loading" />}
-    </Panel>}
+    {requested}
     <Panel title="Shell 构建" extra={<div className={s.actions}>
       {!draft && page.canConfigure && first && <Button onClick={() => edit(blank(first.use))}>新建构建配置</Button>}
       <Button disabled={!!draft} onClick={() => { refresh(revision + 1); if (task) exact.reload() }}>刷新构建</Button>
     </div>}>
       <div className={s.stack}>
+        <Capacity key={draft ? 'draft-' + products.map(p => p.kind).join() : 'preview'} client={client} projectId={project.id}
+          declared={draft ? products : undefined} />
         {!page.canConfigure && !page.profiles.length && <NextStep kind="readonly" message="需要项目构建配置权限才能新建配置，请联系项目管理员。" />}
         {page.canConfigure && !first && <ServerSetup detail={detail} purpose="构建" />}
         {page.canConfigure && first && !draft && !page.profiles.length && <NextStep kind="empty"
@@ -100,7 +114,7 @@ export default function Builds({ client, project, task = '' }: { client: Client,
           </div>)}
           <div className={s.actions}>
             <Button disabled={products.length >= 2} onClick={() => edit({ ...draft, products: [...products, { kind: 'file', path: '', name: '' }] })}>登记构建产物</Button>
-            <span className={s.muted}>可选，最多两项，合计 16 MiB。使用构建凭据的步骤不能导出产物。</span>
+            <span className={s.muted}>可选。添加后可在上方按产物顺序试算容量。</span>
           </div>
           <div className={s.note}>仅在登记的隔离机上以非特权账号执行受信任脚本。工作目录、只读参数清单和输出路径见《项目 Shell 构建》部署说明。请勿写入明文凭据。</div>
           <div className={s.actions}>
@@ -115,7 +129,7 @@ export default function Builds({ client, project, task = '' }: { client: Client,
       {!page.recent.length && <><span className={s.muted}>暂无构建记录</span>
         {!!page.profiles.length && <NextStep kind="empty" message="使用项目向导创建执行图草稿，核对并发布后启动构建。"
           action={<DeliveryLink project={project.id} panel="wizard" />} />}</>}
-      {page.recent.map(v => <BuildRecord key={v.id} v={v} />)}
+      {page.recent.filter(v => v.id !== task).map(v => <BuildRecord key={v.id} v={v} />)}
     </Panel>}
     {review && <Sensitive client={client} title="确认构建配置" danger="配置变更会使原修订失效。再次发布执行图前请检查目标和脚本。"
       verify={proof => client.call('deliveryBuildReview', { proof, profile: review })}

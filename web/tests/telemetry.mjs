@@ -3,6 +3,7 @@ import { launch, recordBuild, withHost } from './runtime.mjs'
 import { api, assign, bootstrap, button, check, choose, enable, field, identifier, member, noOverflow, secret, settledDialog, text } from './live.mjs'
 import { checkDeviceModules, deviceAssembly, eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
+import { unreadDevice, pendingDevices } from './device-overview.mjs'
 import { atTime, numeric, valueAxis } from '../src/features/telemetry/readingTrend.ts'
 
 const prior = { sampledAt: 1000, freshUntil: 4000, disposition: 'current', quality: 'good', valueJson: '55' }
@@ -35,7 +36,8 @@ try {
   await withHost('dist-' + tag, async (url, code, runtime) => {
     recordBuild(tag, runtime)
     const admin = await browser.newPage()
-    const operator = await browser.newPage({ viewport: { width: 320, height: 840 } })
+    const workspace = await browser.newContext({ viewport: { width: 320, height: 840 } })
+    const operator = await workspace.newPage()
     const reader = await browser.newPage()
     const errors = []
     for (const page of [operator, reader]) {
@@ -124,14 +126,20 @@ try {
     await check(operator, '仅看我的订阅').check()
     await text(operator, '持续超限').waitFor()
     await noOverflow(operator)
+    await unreadDevice(operator, url, node.id)
     await operator.goto(url + '/console/inbox')
     await check(operator, '仅看未读').waitFor()
     await operator.getByRole('link', { name: '查看节点告警' }).waitFor()
     await noOverflow(operator)
+    await check(operator, '仅看未读').uncheck()
+    await check(operator, '仅看告警与恢复').uncheck()
     await operator.getByRole('link', { name: '查看节点告警' }).click()
     await text(operator, '告警中').waitFor()
     assert.equal(new URL(operator.url()).searchParams.get('node'), node.id)
     await operator.goBack()
+    await check(operator, '仅看未读').waitFor()
+    assert.ok(!await check(operator, '仅看未读').isChecked())
+    assert.ok(!await check(operator, '仅看告警与恢复').isChecked())
     await operator.getByRole('link', { name: '查看节点通知' }).click()
     await text(operator, '本节点通知').waitFor()
     await button(operator, '标为已读').click()
@@ -280,6 +288,7 @@ try {
     assert.equal(await cursor.inputValue(), await cursor.getAttribute('max'))
     assert.equal(await button(operator, '跟随最新采样').count(), 0)
     await noOverflow(operator)
+    await pendingDevices(operator, url, type.id)
     // Exercise a direct 403 before the separate /me recheck remounts the
     // workspace. Delay only that account read, letting both requests reach
     // the real server, then also verify the live loss of the entire page.

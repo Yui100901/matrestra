@@ -1,5 +1,5 @@
 import NextStep from '../../patterns/NextStep'
-import { PageLink } from '../../patterns/Navigation'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
 import CopyableID from '../../patterns/CopyableID'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Select } from 'antd'
@@ -18,7 +18,9 @@ import s from '../../patterns/Fields.module.css'
 
 function ProjectView({ client, project }: { client: Client, project: Project }) {
   const [offset, move] = useState(0)
-  const [id, select] = useState('')
+  const { params, replaceQuery } = useNavigation()
+  const [id, select] = useState(() => params.get('project') === project.id && params.getAll('operation').length === 1
+    ? params.get('operation') ?? '' : '')
   const [plan, prepare] = useState<Plan>()
   const { data, error, reload } = useQuery(client, 'containerList', { projectId: project.id, offset: id ? 0 : offset, id })
   function open(next: string) {
@@ -26,7 +28,10 @@ function ProjectView({ client, project }: { client: Client, project: Project }) 
     select(next)
     if (next === id) reload()
   }
-  const back = () => open('')
+  const back = () => {
+    replaceQuery(q => q.delete('operation'))
+    open('')
+  }
   if (error || (id && data && !data.items.length)) return <div className={s.stack}>
     <Alert type="error" title={error || '当前记录不可用，请刷新项目记录。'} />
     <Button onClick={back}>重新加载项目记录</Button>

@@ -1,6 +1,7 @@
 import EditorModal from '../../patterns/EditorModal'
 import CopyableID from '../../patterns/CopyableID'
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
+import { features } from '@features'
 import { Alert, Button, Input, Modal, Pagination, Select } from 'antd'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import type { Capabilities, Project, ProjectChange, ProjectDetail, ProjectEnvironment, ProjectImpact, ProjectLink, ProjectPage, Resource } from '../../api/generated'
@@ -132,6 +133,9 @@ export default function Projects({ client, account }: Context) {
   }
   const resource = options.find(r => r.id === target)
   const canLink = allowed('projects.link')
+  const DeliverySummary = features.find(v => v.id === 'delivery')?.ProjectSummary
+  const canSeeDelivery = DeliverySummary && links.some(v => v.id === 'delivery') &&
+    grants.data?.objects.some(v => v.module === 'delivery' && v.id === current?.id && v.actions.includes('delivery.read'))
   return <div className={s.stack}>
     <PageHeader title="项目工作台" description="按项目维护环境和资源引用，每种使用权限单独授予。"
       actions={<>
@@ -172,12 +176,16 @@ export default function Projects({ client, account }: Context) {
         </div>}>
           <div>项目编号 <CopyableID value={current.id} label="复制项目编号" /></div>
           {allowed('projects.settings') && <PageLink to="settings" params={{ project: current.id }} label="查看配置" />}
+          <div className={s.muted}>环境 {detail.environments.length} 个 · 可见资源引用 {detail.references.length} 条</div>
           {detail.environments.map(e => <div className={s.row} key={e.id}>
             <div className={s.grow}><strong>{e.name}</strong><div className={s.muted}>环境修订 {e.revision}</div></div>
             {allowed('projects.manage') && <Button onClick={() => setEdit({ action: 'environment', title: '编辑环境', name: e.name, env: e })}>编辑环境</Button>}
           </div>)}
           {allowed('projects.manage') && <Button aria-label="新增环境" icon={<PlusOutlined />} onClick={() => setEdit({ action: 'environment', title: '新增环境', name: '' })}>新增环境</Button>}
         </Panel>
+        {canSeeDelivery && <Suspense fallback={<LoadState state="loading" />}>
+          <DeliverySummary client={client} projectId={current.id} />
+        </Suspense>}
         <Panel title="资源引用">
           {!detail.references.length && <p className={s.muted}>暂无可见的资源引用</p>}
           {detail.references.map(r => <div className={s.row} key={r.id}>
