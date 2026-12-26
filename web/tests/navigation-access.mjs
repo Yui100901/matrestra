@@ -73,12 +73,53 @@ async function deactivate(admin, url, runtime) {
   const all = paths(data)
   const mail = all.find(p => p.id === 'notifications')
   const inbox = all.find(p => p.id === 'inbox')
-  await admin.goto(url + mail.path)
-  await title(admin, mail.label)
+  const active = {
+    ops: 'ops', notifications: 'notifications', logs: 'logs', services: 'services', licenses: 'licenses',
+    products: 'products', events: 'inbox', telemetry: 'telemetry', containers: 'containers', delivery: 'delivery',
+    ssh: 'ssh', engine: 'calendar', clients: 'clients', scenes: 'scenes', projects: 'settings', batches: 'batches',
+    ai: 'ai', vault: 'references', actions: 'actions', identity: 'device-overview', nodes: 'tasks', catalog: 'catalog',
+  }
+  const live = await admin.context().newPage()
+  live.setDefaultTimeout(12000)
   for (const id of optional.toReversed()) {
+    if (id === 'notices') {
+      await live.goto(url + inbox.path)
+      await button(live, '刷新通知').waitFor()
+      await button(live, '刷新订阅').waitFor()
+    }
+    const current = all.find(p => p.id === active[id])
+    if (current) {
+      await live.goto(url + current.path)
+      await title(live, current.label)
+    }
     const { token } = await api(admin, url, 'modules/' + id + '/preview', { enable: false })
     assert.ok(token, 'cannot disable ' + id)
     await api(admin, url, 'modules/apply', { token })
+    if (current) {
+      await denied(live)
+      await find(live, current, false)
+      delete active[id]
+      console.log('pass live', id, current.id)
+    }
+    if (id === 'notices') {
+      // A shared page stays open until its last source disappears.
+      await button(live, '刷新通知').waitFor({ state: 'hidden' })
+      await title(live, inbox.label)
+      await find(live, inbox, true)
+      await status(live, url, inbox, 403)
+      const read = live.waitForResponse(url + '/api/v1/events/feed')
+      await button(live, '刷新订阅').click()
+      assert.equal((await read).status(), 200)
+    }
+    if (id === 'actions') {
+      // The final execution source is gone, but a pending group freeze
+      // still has a reviewer. The tasks page closes only with nodes.
+      const read = live.waitForResponse(url + '/api/v1/nodes/groups/reviews')
+      await link(live, '任务中心').press('Enter')
+      await title(live, '任务中心')
+      assert.equal((await read).status(), 200)
+      await api(live, url, 'actions/tasks', {}, 403)
+    }
     if (id === 'notifications') {
       await unavailable(admin, url, mail)
       await status(admin, url, mail, 404)
@@ -89,12 +130,15 @@ async function deactivate(admin, url, runtime) {
       await admin.goto('about:blank')
     }
   }
+  assert.deepEqual(Object.keys(active), [], 'unverified module transitions')
+  await live.close()
   return all
 }
 
 async function inactive(browser, tag) {
   await withHost(tag ? 'dist-complete' : 'dist', async (url, _, runtime) => {
-    const admin = await browser.newPage()
+    const context = await browser.newContext()
+    const admin = await context.newPage()
     admin.setDefaultTimeout(12000)
     const all = tag ? await deactivate(admin, url, runtime) : await core(admin, url, runtime)
     for (const p of all) {
@@ -119,7 +163,7 @@ async function inactive(browser, tag) {
       assert.equal(await button(admin, '同意并返回应用').count(), 0)
       assert.equal(await nav(admin).count(), 0)
     } else await denied(admin)
-    await admin.close()
+    await context.close()
   }, undefined, tag, { devices: !!tag, monitorLoopback: !!tag })
 }
 
