@@ -55,7 +55,7 @@ export default function Channel({ client, account, saved }: Props) {
         </div>
         {draft.host && <div className={s.note}>集成凭据的连接目标<div className={s.code}>{target(draft)}</div>
           <div className={s.actions}>
-            <PageLink to="vault" label="前往分配引用" />
+            <PageLink to="vault" label="在新页分配引用" newTab />
             <Button onClick={() => void refs.reload()}>刷新凭据引用</Button>
           </div>
         </div>}

@@ -40,13 +40,14 @@ export function NodeLink({ to, node, label }: { to: string; node: string; label?
   return page ? <PageLink to={to} params={{ node }} label={label} /> : null
 }
 
-export function PageLink({ to, params, label, onVisit }: {
-  to: string; params?: Record<string, string>; label?: string; onVisit?: () => void
+export function PageLink({ to, params, label, onVisit, newTab }: {
+  to: string; params?: Record<string, string>; label?: string; onVisit?: () => void; newTab?: boolean
 }) {
   const { links, navigate } = useNavigation()
   const page = links.find(v => v.id === to)
   if (!page) return null
   const href = page.href + (params ? '?' + new URLSearchParams(params) : '')
+  if (newTab) return <Button href={href} target="_blank" rel="noopener noreferrer">{label ?? page.label}</Button>
   return <Button href={href} onClick={e => {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
     e.preventDefault()
