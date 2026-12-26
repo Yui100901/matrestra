@@ -8,27 +8,67 @@ import { useNavigation } from '../../patterns/Navigation'
 import { useRead } from '../../patterns/useRead'
 import { useListPosition } from '../../patterns/visits'
 import type { Context } from './Workspace'
+import { requestedCheck } from './hostSettings'
 import { describe, knownModules, searchModules, moduleName, relatedMenus } from './moduleGuide'
 import { checksByModule } from './readiness'
 import ModuleDetails from './ModuleDetails'
 import s from '../../patterns/Fields.module.css'
 
 const states: Record<string, string> = { enabled: '已启用', disabled: '已停用', draining: '排空中' }
+function clearAddress(params: URLSearchParams) {
+  for (const key of [...params.keys()]) params.delete(key)
+}
+
 export default function Modules({ client, account, accessCheck, refreshAccess }: Context) {
   const { data: list, error: failed } = useRead(client, 'modules', true, String(accessCheck))
   const [plan, setPlan] = useState<ModuleImpact>()
   const [busy, setBusy] = useState(false)
-  const { memory } = useNavigation()
-  const [query, search] = useState(memory.filters?.keyword ?? '')
-  const [state, filter] = useState(memory.filters?.filter ?? '')
-  const [selected, select] = useState(memory.filters?.kind ?? '')
-  useListPosition(memory, !!list, { keyword: query, filter: state, kind: selected })
+  const { memory, params, replaceQuery } = useNavigation()
+  const [request, address] = useState(() => requestedCheck(params))
+  const saved = request === undefined ? memory.filters : undefined
+  const [query, search] = useState(request?.module ?? saved?.keyword ?? '')
+  const [state, filter] = useState(saved?.filter ?? '')
+  const [expanded, select] = useState(saved?.kind ?? '')
+  const linked = request && list?.some(m => m.id === request.module && m.checks?.some(c => c.code === request.check)) ? request : undefined
+  const selected = linked?.module ?? expanded
+  // A deep link restores its check, not the surrounding module card. Restoring
+  // both would send focus to the parent first and cancel the narrower target.
+  useListPosition(memory, !!list, request ? undefined : { keyword: query, filter: state, kind: selected })
   const target = useRef<HTMLDivElement>(null)
   const jump = useRef('')
+  const refreshButton = useRef<HTMLButtonElement>(null)
+  const focus = useRef<'row' | 'return' | 'refresh' | undefined>('row')
   useEffect(() => {
+    if (request === null) replaceQuery(clearAddress)
+  }, [request, replaceQuery])
+  useEffect(() => {
+    if (!request) return
+    // A delayed session check can replace the entire module list. Restore
+    // only the linked control, never take focus back from a new selection.
+    function remember(event: FocusEvent) {
+      const el = event.target
+      if (!(el instanceof HTMLElement)) return
+      const current = el.closest('[role="group"][aria-current="true"]')
+      if (el === refreshButton.current) focus.current = 'refresh'
+      else if (current && target.current?.contains(current)) focus.current = el === current ? 'row' : 'return'
+      else focus.current = undefined
+    }
+    document.addEventListener('focusin', remember)
+    return () => document.removeEventListener('focusin', remember)
+  }, [request])
+  useEffect(() => {
+    if (linked && focus.current === 'refresh') {
+      // Manual access checks temporarily make the workspace inert.
+      refreshButton.current?.focus({ preventScroll: true })
+    } else if (linked && focus.current) {
+      const row = target.current?.querySelector<HTMLElement>('[role="group"][aria-current="true"]')
+      const el = focus.current === 'return' ? row?.querySelector('button') : row
+      el?.focus({ preventScroll: true })
+      row?.scrollIntoView({ block: 'center' })
+    }
     if (selected && jump.current === selected) target.current?.focus()
     jump.current = ''
-  }, [selected])
+  }, [selected, linked])
   const { message } = App.useApp()
 
   async function preview(m: ModuleStatus) {
@@ -55,23 +95,32 @@ export default function Modules({ client, account, accessCheck, refreshAccess }:
   const visible = searchModules(list?.filter(m => !state || state === m.state) ?? [], query)
   const missing = (state === 'absent' || !state && query.trim()) && list ?
     searchModules(knownModules.filter(id => !list.some(m => m.id === id)).map(id => ({ id })), query) : []
+  function choose(id: string) {
+    if (request !== undefined) {
+      address(undefined)
+      replaceQuery(clearAddress)
+    }
+    select(id)
+  }
   function locate(id: string) {
     jump.current = id
     search(id)
     filter('')
-    select(id)
+    choose(id)
   }
   return <div className={s.stack}>
     <PageHeader title="模块管理" description="变更影响整个平台。停用保留原有数据，未安装的模块需换包重启。"
       actions={<div className={s.actions}>
         <Button disabled={!list} onClick={() => locate('platform')}>宿主配置自检</Button>
-        <Button onClick={refreshAccess}>刷新</Button>
+        <Button ref={refreshButton} onClick={refreshAccess}>刷新</Button>
       </div>} />
+    {request === null && <Alert type="warning" showIcon title="自检链接不明确，请重新选择模块。" />}
+    {request && list && !linked && <Alert type="warning" showIcon title="当前安装包未提供该自检项，请联系部署管理员核对。" />}
     <Panel title="查找模块">
       <div className={s.fields}>
         <Input aria-label="查找模块" allowClear placeholder="菜单名、标识或用途，如群控" value={query}
-          onChange={e => { search(e.target.value); select('') }} />
-        <Select aria-label="筛选模块状态" value={state} onChange={v => { filter(v); select('') }}
+          onChange={e => { search(e.target.value); choose('') }} />
+        <Select aria-label="筛选模块状态" value={state} onChange={v => { filter(v); choose('') }}
           options={[{ value: '', label: '所有已安装状态' }, ...Object.entries(states).map(([value, label]) => ({ value, label })),
             { value: 'absent', label: '未安装' }]} />
       </div>
@@ -96,7 +145,7 @@ export default function Modules({ client, account, accessCheck, refreshAccess }:
             <Status tone={m.state === 'enabled' ? 'success' : m.state === 'draining' ? 'warning' : 'neutral'}>
               {states[m.state]}
             </Status>
-            <Button aria-expanded={selected === m.id} onClick={() => select(selected === m.id ? '' : m.id)}>
+            <Button aria-expanded={selected === m.id} onClick={() => choose(selected === m.id ? '' : m.id)}>
               {selected === m.id ? '收起自检' : '查看自检'}
             </Button>
             {['platform', 'iam'].includes(m.id) ? <span className={s.muted}>必装</span> : m.state !== 'draining' &&
@@ -105,7 +154,7 @@ export default function Modules({ client, account, accessCheck, refreshAccess }:
               </Button>}
           </div>
           {selected === m.id && <div style={{ flexBasis: '100%', minWidth: 0 }}>
-            <ModuleDetails client={client} account={account} item={m} list={list} locate={locate} />
+            <ModuleDetails client={client} account={account} item={m} list={list} locate={locate} target={linked} />
           </div>}
         </div>)}
       {list && !visible.length && !missing.length && <div className={s.note}>没有匹配的模块，请尝试其他关键词或清空筛选。</div>}

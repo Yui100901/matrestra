@@ -8,7 +8,7 @@ import s from '../../patterns/Fields.module.css'
 import { checksByModule } from './readiness'
 import FeatureReadiness from './FeatureReadiness'
 import { HostChecks, HostOverview } from './HostChecks'
-import { settings } from './hostSettings'
+import { settings, type CheckTarget } from './hostSettings'
 import { Button } from 'antd'
 
 const descriptions: Record<string, [string, string]> = {
@@ -28,9 +28,9 @@ function Targets({ client }: { client: Client }) {
     '可见服务 ' + data.items.length + ' 个，已启用策略 ' + data.items.filter(v => v.enabled).length + ' 个，有采样记录 ' + data.items.filter(v => v.lastAt).length + ' 个。'}</div>
 }
 
-type Props = { client: Client; account: Account; item: ModuleStatus; list: ModuleStatus[]; locate: (id: string) => void }
+type Props = { client: Client; account: Account; item: ModuleStatus; list: ModuleStatus[]; locate: (id: string) => void; target?: CheckTarget }
 
-export default function ModuleDetails({ client, account, item, list, locate }: Props) {
+export default function ModuleDetails({ client, account, item, list, locate, target }: Props) {
   const { links } = useNavigation()
   const guide = describe(item.id)
   const checks = checksByModule.get(item.id)
@@ -64,7 +64,7 @@ export default function ModuleDetails({ client, account, item, list, locate }: P
           <Targets client={client} /> : <div>查看目标还需服务读取权限。</div>)}
         {!item.checks?.length && item.id !== 'identity' && <div>此模块仅核对安装、启停和依赖，未验证外部资源。</div>}
       </div>
-      {item.id === 'platform' ? <HostOverview item={item} list={list} locate={locate} /> : <HostChecks item={item} />}
+      {item.id === 'platform' ? <HostOverview item={item} list={list} locate={locate} /> : <HostChecks item={item} target={target} />}
       {checks && <FeatureReadiness client={client} account={account} list={list} item={item} checks={checks} />}
       <div>
         <strong>本人可用范围</strong>

@@ -1,6 +1,6 @@
 import Capacity, { checkoutFailure } from './Capacity'
 import NextStep from '../../patterns/NextStep'
-import { PageLink } from '../../patterns/Navigation'
+import { DeliveryCheck } from './Prerequisites'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input, InputNumber, Select, Switch, Tag } from 'antd'
 import type { Project, RepoPage, RepoSet, RepoSpec } from '../../api/generated'
@@ -76,7 +76,7 @@ export default function Repositories({ client, project }: { client: Client, proj
       <div className={s.stack}>
         <Capacity client={client} projectId={project.id} lock={page.locks.find(m => m.revision === page.set.revision)} />
         {!page.origins.length && <NextStep kind="required" message="暂无可用的代码来源。请联系部署管理员在服务端登记本空间可信的 Git 仓库，完成后重新打开项目仓库。"
-          action={<PageLink to="modules" label="查看模块自检" />} />}
+          action={<DeliveryCheck project={project.id} check="git_sources" />} />}
         {draft ? <>
           {!!page.origins.length && !page.set.items.length && !draft.items.length && <span className={s.muted}>请先添加仓库并填写别名、来源和检出目录。</span>}
           {draft.items.map((v, i) => <Repository key={i} value={v} index={i} page={page} edit={r => edit({ ...draft, items: draft.items.with(i, r) })}

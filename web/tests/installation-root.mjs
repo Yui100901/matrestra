@@ -3,7 +3,81 @@ import { existsSync, readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { namedGrants, verifyLamp } from './authorization-scopes.mjs'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, button, choose, enable, field, identifier, member, newProjectFrom, noOverflow, secret, settledDialog, text } from './live.mjs'
+import { api, apply, assign, button, choose, enable, field, identifier, member, newProjectFrom, noOverflow, secret, settledDialog, text } from './live.mjs'
+
+const hostChecks = {
+  repos: ['项目仓库', 'git_sources', '可信 Git 来源'],
+  builds: ['构建配置', 'build_hosts', '构建主机'],
+  deploy: ['跨机部署', 'deploy_hosts', '部署主机'],
+}
+async function inspectHost(page, url, project, panel) {
+  const [tab, check, label] = hostChecks[panel]
+  const link = page.getByRole('link', { name: '查看模块自检', exact: true })
+  const address = '/console/modules?module=delivery&check=' + check
+  assert.equal(await link.getAttribute('href'), address)
+  await link.press('Enter')
+  await page.waitForURL(url + address)
+  const row = page.getByRole('group', { name: label, exact: true })
+  const focused = row.and(page.locator('[aria-current=true]:focus'))
+  await focused.waitFor()
+  await text(row, 'MATRESTRA_' + check.toUpperCase()).waitFor()
+  await text(row, '0 项').waitFor()
+  await row.getByText(/请由部署管理员.*重启服务后点击「刷新」/).waitFor()
+  assert.equal(await field(page, '查找模块').inputValue(), 'delivery')
+  await noOverflow(page)
+  if (panel === 'repos') {
+    // A different project may now sort before the first implicit selection.
+    await api(page, url, 'projects/apply', { change: { action: 'create', name: 'A 新项目' } })
+  }
+  const restored = async () => {
+    await page.getByRole('tab', { name: tab, exact: true, selected: true }).waitFor()
+    await identifier(page, project.id).first().waitFor()
+    const params = new URL(page.url()).searchParams
+    assert.equal(params.get('project'), project.id)
+    assert.equal(params.get('panel'), panel)
+    await link.waitFor()
+  }
+  await page.keyboard.press('Tab')
+  assert.ok(await button(row, '返回来源页').evaluate(el => el === document.activeElement))
+  await page.keyboard.press('Enter')
+  await restored()
+  if (panel === 'repos') {
+    // On Forward the precise check must win over the saved module card,
+    // even when the list is not available at navigation time.
+    const modules = '**/api/v1/modules'
+    const gate = Promise.withResolvers()
+    await page.route(modules, async route => { await gate.promise; await route.continue() }, { times: 1 })
+    try {
+      const requested = page.waitForRequest(modules)
+      await page.goForward()
+      await requested
+      await field(page, '查找模块').waitFor()
+      assert.equal(await row.count(), 0)
+    } finally {
+      gate.resolve()
+    }
+    await focused.waitFor()
+    await page.keyboard.press('Tab')
+    assert.ok(await button(row, '返回来源页').evaluate(el => el === document.activeElement))
+    await button(page, '返回项目交付').click()
+    await restored()
+  }
+}
+
+async function requestChecks(admin, viewer, url, visitor, project) {
+  await assign(admin, url, visitor.id, '查看交付缺项', ['projects.read', 'delivery.read', 'delivery.artifacts'])
+  await viewer.setViewportSize({ width: 320, height: 840 })
+  let requests = 0
+  viewer.on('request', req => { if (new URL(req.url()).pathname === '/api/v1/modules') requests++ })
+  for (const [panel, [, , label]] of Object.entries(hostChecks)) {
+    await viewer.goto(url + '/console/delivery?project=' + project.id + '&panel=' + panel)
+    await viewer.getByText('请向平台管理员申请核对' + label).waitFor()
+    assert.equal(await viewer.getByRole('link', { name: '查看模块自检' }).count(), 0)
+    assert.equal(await viewer.getByText(/MATRESTRA_/).count(), 0)
+    await noOverflow(viewer)
+  }
+  assert.equal(requests, 0)
+}
 
 // An installation with two lights has nodes, but no hosts or ready-to-use
 // project resources. Follow the same-page links as well as direct URLs.
@@ -17,11 +91,16 @@ async function deliveryPrerequisites(page, url) {
     if (action) await link(action).waitFor()
     await noOverflow(page)
   }
+  await page.setViewportSize({ width: 320, height: 840 })
+  await page.goto(url + '/console/delivery')
   await check(/^暂无可用的代码来源/, '查看模块自检')
+  assert.equal(new URL(page.url()).search, '')
+  await inspectHost(page, url, project, 'repos')
   await open('artifacts')
   await check(/^产物由构建任务自动登记/, '前往构建配置')
   await link('前往构建配置').click()
   await check(/由管理员配置构建主机策略/, '前往项目工作台')
+  await inspectHost(page, url, project, 'builds')
   assert.equal(await button(page, '新建构建配置').count(), 0)
   assert.equal(new URL(page.url()).searchParams.get('project'), project.id)
   await open('wizard')
@@ -32,6 +111,8 @@ async function deliveryPrerequisites(page, url) {
   await check(/^先准备已核验的产物和生产部署目标/, '前往跨机部署')
   await link('前往跨机部署').click()
   await check(/由管理员配置部署主机策略/, '核对 SSH 接入')
+  await inspectHost(page, url, project, 'deploy')
+  await page.setViewportSize({ width: 390, height: 844 })
   assert.equal(await button(page, '新建部署目标').count(), 0)
   await open('migrations')
   await check(/^先登记 Jenkins 作业及依赖/)
@@ -49,6 +130,7 @@ async function deliveryPrerequisites(page, url) {
   await link('核对 SSH 接入').click()
   await check(/^当前没有可见服务器/, '登记服务器')
   console.log('Root with lights only, all eight delivery panels, container and ops prerequisites passed')
+  return project
 }
 
 const browser = await launch()
@@ -149,8 +231,9 @@ try {
     await namedGrants(page, url, visitor, selected, outside)
     await api(viewer, url, 'nodes/detail', { id: outside.id }, 403)
     assert.equal((await api(viewer, url, 'nodes/detail', { id: selected.id })).id, selected.id)
+    const project = await deliveryPrerequisites(page, url)
+    await requestChecks(page, viewer, url, visitor, project)
     await viewer.close()
-    await deliveryPrerequisites(page, url)
     await page.setViewportSize({ width: 1440, height: 960 })
     await visit('products')
     await button(page, '新建产品').click()
