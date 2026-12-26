@@ -18,9 +18,10 @@ import (
 
 type Service struct {
 	access.Runtime
-	Resolve  func(context.Context, *sql.Tx, string, string) (api.NodeDetail, error)
-	Notify   func(context.Context, *sql.Tx, access.Subject, api.Node, api.DeviceEvent) error
-	Automate func(context.Context, *sql.Tx, string, api.Node, api.DeviceEvent) error
+	Inventory func(context.Context, *sql.Tx, string) ([]api.NodeDetail, error)
+	Resolve   func(context.Context, *sql.Tx, string, string) (api.NodeDetail, error)
+	Notify    func(context.Context, *sql.Tx, access.Subject, api.Node, api.DeviceEvent) error
+	Automate  func(context.Context, *sql.Tx, string, api.Node, api.DeviceEvent) error
 }
 type authority struct {
 	Actor access.Subject

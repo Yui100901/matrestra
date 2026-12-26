@@ -9,6 +9,7 @@ import (
 
 func Mount(r chi.Router, s *app.Service) {
 	r.Post(api.Path("eventBoard"), httpx.Post(s.Board))
+	r.Post(api.Path("eventSubscriptions"), httpx.Post(s.MySubscriptions))
 	r.Post(api.Path("eventFeed"), httpx.Post(s.Feed))
 	r.Post(api.Path("eventWindow"), httpx.Post(s.Configure))
 	r.Post(api.Path("eventFollow"), httpx.Post(s.Follow))

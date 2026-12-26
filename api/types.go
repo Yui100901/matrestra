@@ -177,6 +177,7 @@ var Endpoints = []Endpoint{
 	{"productApply", "POST", "/api/v1/products/apply", Product{}, ApplyProduct{}},
 
 	{"eventBoard", "POST", "/api/v1/events/board", EventBoard{}, NodeRef{}},
+	{"eventSubscriptions", "POST", "/api/v1/events/subscriptions", SubscriptionPage{}, SubscriptionQuery{}},
 	{"eventFeed", "POST", "/api/v1/events/feed", EventPage{}, FeedQuery{}},
 	{"eventWindow", "POST", "/api/v1/events/window", WindowStatus{}, Window{}},
 	{"eventFollow", "POST", "/api/v1/events/follow", Follow{}, Follow{}},

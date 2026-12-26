@@ -47,22 +47,36 @@ func ActiveAlerts(ctx context.Context, tx *sql.Tx, space string, visible map[str
 // stamp as in Board. Reuse grant sources for this one transaction and member;
 // checks still select the correct object and property/event read permission.
 func (s *Service) Subscriptions(ctx context.Context, tx *sql.Tx, a access.Subject, visible map[string]api.NodeDetail) (map[string]int, error) {
+	out := map[string]int{}
+	err := s.scanSubscriptions(ctx, tx, a, visible, false, func(item api.SubscriptionItem) {
+		if item.Follow.Enabled {
+			out[item.Follow.NodeID]++
+		}
+	})
+	return out, err
+}
+
+// Scan current configuration separately from deliveries. Only count effective
+// grants. An authorized owner may also inspect and explicitly renew a stale
+// binding. A manual unfollow replaces the payload with Enabled=false.
+func (s *Service) scanSubscriptions(ctx context.Context, tx *sql.Tx, a access.Subject, visible map[string]api.NodeDetail, includePaused bool, visit func(api.SubscriptionItem)) error {
 	lookup, err := s.GrantLookup(ctx, tx, a)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT node_id,field,payload FROM event_subscriptions
- WHERE space_id=? AND member_id=? AND enabled=1`, a.Space, a.Member)
+	rows, err := tx.QueryContext(ctx, `SELECT node_id,field,revision,enabled,payload FROM event_subscriptions
+ WHERE space_id=? AND member_id=? AND (enabled=1 OR ?) ORDER BY node_id,field`, a.Space, a.Member, includePaused)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer rows.Close()
-	out := map[string]int{}
 	for rows.Next() {
 		var id, field string
+		var revision int64
+		var enabled bool
 		var raw []byte
-		if err := rows.Scan(&id, &field, &raw); err != nil {
-			return nil, err
+		if err := rows.Scan(&id, &field, &revision, &enabled, &raw); err != nil {
+			return err
 		}
 		n, ok := visible[id]
 		if !ok || !hasField(n, field) {
@@ -70,10 +84,10 @@ func (s *Service) Subscriptions(ctx context.Context, tx *sql.Tx, a access.Subjec
 		}
 		var sub subscription
 		if err := json.Unmarshal(raw, &sub); err != nil {
-			return nil, err
+			return err
 		}
-		f := sub.Follow
-		if !f.Enabled || f.NodeID != id || f.NodeRevision != n.Revision || f.Field != field || sub.Owner.Actor != a {
+		f, owner := sub.Follow, sub.Owner.Actor
+		if !f.Enabled || f.NodeID != id || f.Field != field || owner.Space != a.Space || owner.Member != a.Member || owner.Person != a.Person || owner.Principal != a.Principal {
 			continue
 		}
 		stamp, err := lookup(tx, checks(n.Node, field, "events.subscribe")...)
@@ -81,11 +95,22 @@ func (s *Service) Subscriptions(ctx context.Context, tx *sql.Tx, a access.Subjec
 			continue
 		}
 		if err != nil {
-			return nil, err
+			return err
 		}
-		if bytes.Equal(sub.Owner.Stamp, []byte(stamp)) {
-			out[id]++
+		state := "active"
+		switch {
+		case !enabled:
+			// Module shutdown advances the stored revision but keeps the
+			// last enabled payload. Never infer intent from a delivery.
+			if revision != f.Revision+1 {
+				continue
+			}
+			state = "paused"
+		case revision != f.Revision || f.NodeRevision != n.Revision || owner != a || !bytes.Equal(sub.Owner.Stamp, []byte(stamp)):
+			state = "changed"
 		}
+		f.Revision, f.NodeRevision, f.Enabled = revision, n.Revision, state == "active"
+		visit(api.SubscriptionItem{Name: n.Name, Follow: f, State: state})
 	}
-	return out, rows.Err()
+	return rows.Err()
 }

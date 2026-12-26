@@ -20,7 +20,7 @@ func noticeService(rt access.Runtime) *notices.Service {
 	return &notices.Service{Runtime: rt, Resolve: nodes.Resolve}
 }
 func eventService(rt access.Runtime) *events.Service {
-	return &events.Service{Runtime: rt, Resolve: nodes.Resolve, Notify: noticeService(rt).Notify}
+	return &events.Service{Runtime: rt, Resolve: nodes.Resolve, Inventory: nodes.ObservationInventory, Notify: noticeService(rt).Notify}
 }
 
 func mountEvents(_ context.Context, r chi.Router, rt access.Runtime, init startup) error {

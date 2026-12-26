@@ -188,6 +188,11 @@ func scanEvent(row interface{ Scan(...any) error }) (api.DeviceEvent, error) {
 	if err := row.Scan(&cursor, &raw); err != nil {
 		return v, err
 	}
+	return eventAt(cursor, raw)
+}
+
+func eventAt(cursor int64, raw []byte) (api.DeviceEvent, error) {
+	var v api.DeviceEvent
 	if err := json.Unmarshal(raw, &v); err != nil {
 		return v, err
 	}
