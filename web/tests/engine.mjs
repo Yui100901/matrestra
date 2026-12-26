@@ -397,7 +397,7 @@ try {
         const setting = async (name, kind, value, base = { id: '', version: 0 }, scope = {}) => {
           const change = { name, kind, value, base, projectId: '', environment: '', ...scope, change: '测试入口取值' }
           const { stamp } = await api(page, url, 'projects/settings/preview', change)
-          const { token } = await api(page, url, 'projects/settings/review', { change, stamp, proof: { password: user.password } })
+          const { token } = await api(page, url, 'projects/settings/review', { change, stamp })
           return api(page, url, 'projects/settings/apply', { change, token })
         }
         const one = await setting('interval', 'number', '5')
