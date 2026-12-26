@@ -3,6 +3,7 @@ import { App, ConfigProvider, type ThemeConfig } from 'antd'
 import { LoadingOutlined } from '@ant-design/icons'
 import zhCN from 'antd/locale/zh_CN'
 import './theme.css'
+import s from './theme.module.css'
 
 const touch = matchMedia('(any-pointer: coarse), (max-width: 600px)')
 const subscribe = (fn: () => void) => {
@@ -46,7 +47,7 @@ export function Design({ children }: PropsWithChildren) {
     },
   }
   return (
-    <ConfigProvider locale={zhCN} theme={theme} modal={{ styles: { mask: { backgroundColor: 'rgba(15, 27, 40, .48)' } } }}
+    <ConfigProvider locale={zhCN} theme={theme} modal={{ className: s.dialog, styles: { mask: { backgroundColor: 'rgba(15, 27, 40, .48)' } } }}
       button={{ autoInsertSpace: false, loadingIcon: <LoadingOutlined aria-hidden="true" /> }}>
       <App>{children}</App>
     </ConfigProvider>
