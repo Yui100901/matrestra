@@ -14,11 +14,11 @@ import { Details, Review } from '../../patterns/Review'
 import Sensitive from '../../patterns/Sensitive'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
-import { ErrorLine, Pager, stamp, time } from '../telemetry/common'
+import { ErrorLine, Pager, stamp } from '../telemetry/common'
 import Inputs, { encode, inputError, type Values } from '../../patterns/Inputs'
 import Preflight from '../../patterns/Preflight'
 import { actionName, describeInputs, fieldName } from '../../patterns/deviceFields'
-import Timeline from './Timeline'
+import Timeline, { time } from './Timeline'
 import s from '../../patterns/Fields.module.css'
 
 function Summary({ plan: p, spec }: { plan: ActionPreview; spec: ActionSpec }) {
