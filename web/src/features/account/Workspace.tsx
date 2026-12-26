@@ -6,7 +6,7 @@ import { Client, reason } from '../../api/client'
 import { features } from '@features'
 import type { Entry } from '../packages/core'
 import { Shell } from '../../patterns/Shell'
-import { NavigationContext, nodeHref, type WorkspaceSelection } from '../../patterns/Navigation'
+import { NavigationContext, nodeHref, PageLink, type WorkspaceSelection } from '../../patterns/Navigation'
 import { useVisits } from '../../patterns/visits'
 import { LoadState } from '../../ui'
 import Security from './Security'
@@ -54,7 +54,7 @@ export default function Workspace(props: Context) {
   const [recent, remember] = useState<string[]>([])
   const { entry, route, navigate, replaceQuery, returnPath } = useVisits(mayLeave)
   const previous = links.find(v => v.href === returnPath)
-  const [path = '', query] = route.split('?')
+  const path = route.split('?', 1)[0]!
   const [transition, setTransition] = useState(false)
   const [error, setError] = useState('')
   const direct = passwordPrompt ? undefined : features.find(entry => entry.standalone && path === '/console/' + entry.id)
@@ -66,7 +66,7 @@ export default function Workspace(props: Context) {
       remember(prev => [pageId, ...prev.filter(id => id !== pageId)].slice(0, 5))
     }
   }, [pageId, passwordPrompt])
-  const params = new URLSearchParams(query)
+  const params = new URLSearchParams(route.slice(path.length))
   const node = page?.nodeTarget ? params.get('node') ?? '' : ''
   const pageKey = page && (['roles', 'grants'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation)
   const destinations = links.map(p => p.nodeTarget ? { ...p, href: nodeHref(p.href, node) } : p)
@@ -120,7 +120,14 @@ export default function Workspace(props: Context) {
         <Button type="link" onClick={() => history.back()}>返回{previous.label}</Button>
       </div>}
       <Suspense fallback={<LoadState state="loading" />}>
-        {page ? <page.Page key={pageKey + '/' + entry.id} {...props} /> : <LoadState state="forbidden" />}
+        {page ? <page.Page key={pageKey + '/' + entry.id} {...props} /> :
+          <Alert showIcon type="warning" title="没有访问权限" description={<>
+            此页面在当前空间不可用。请从工作台选择可用功能，或核对自己的权限。
+            <div className={s.memberLinks}>
+              <PageLink to="home" label="返回工作台" />
+              <PageLink to="capabilities" label="查看我的权限" />
+            </div>
+          </>} />}
       </Suspense>
     </NavigationContext.Provider>
   </Shell>
