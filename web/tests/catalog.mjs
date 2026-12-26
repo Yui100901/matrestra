@@ -50,6 +50,16 @@ try {
     await post('services/apply', { policy, token })
     const initial = await post('catalog/search', {})
     await assign(admin, url, reader.id, '查看一盏灯', ['catalog.read'], initial.items.find(v => v.id === lamp.id).scope)
+    const address = url + '/console/catalog?resource=' + lamp.id
+    await viewer.goto(address)
+    await text(viewer, '东厅灯').waitFor()
+    assert.equal(await viewer.getByText('机架甲').count(), 0)
+    assert.equal(await viewer.getByRole('button', { name: '设置属性' }).count(), 0)
+    for (const target of [address + '&resource=' + lamp.id, url + '/console/catalog?resource=unknown']) {
+      await viewer.goto(target)
+      await text(viewer, '当前资源不可用或链接不明确，请重新选择资源。').waitFor()
+      assert.equal(await viewer.getByText('东厅灯').count(), 0)
+    }
     const row = (p, name) => p.getByRole('article', { name, exact: true })
     await page.goto(url + '/console/catalog')
     await text(page, '匹配 3 项').waitFor()

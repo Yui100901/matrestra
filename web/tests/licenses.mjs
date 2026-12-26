@@ -89,6 +89,10 @@ try {
     assert.equal(after.license.terms.durationSeconds, 57600)
     assert.equal(after.license.activatedAt, 0)
     assert.equal(after.events.length, 3)
+    for (const path of [deep + '&license=other', url + '/console/licenses?license=missing']) {
+      await operator.goto(path)
+      await text(operator, '许可链接不明确，请重新选择产品。').waitFor()
+    }
     await operator.goto(url + '/console/licenses?product=' + hidden.id)
     await text(operator, '没有访问权限').waitFor()
 

@@ -37,6 +37,7 @@ func mountContainers(ctx context.Context, r chi.Router, rt access.Runtime, init 
 		return err
 	}
 	s.Register(init.worker)
+	init.search.Register("containers", s.FindContainers, "container")
 	containershttp.Mount(r, s)
 	return nil
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/engine"
 	"github.com/Yui100901/matrestra/internal/modules/engine/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/search"
 	"github.com/Yui100901/matrestra/internal/platform/tasklist"
 )
 
@@ -166,7 +167,14 @@ func TestDeliveryTasksMatchMachineAndProject(t *testing.T) {
 			t.Fatal(q, err)
 		}
 	}
+	registry := &search.Registry{Runtime: h.runtime()}
+	registry.RegisterNames("projects", h.service.ProjectNames)
+	registry.Register("delivery", h.svc.FindBuilds, "build")
+	lookup(t, registry, h.actor, api.ResourceQuery{Keyword: "编译 demo"}, 2)
+	lookup(t, registry, h.actor, api.ResourceQuery{Keyword: "仅限详情"}, 0)
+	lookup(t, registry, h.actor, api.ResourceQuery{Keyword: "past"}, 0)
 	h.svc.Use = nil
+	lookup(t, registry, h.actor, api.ResourceQuery{Keyword: "编译"}, 0)
 	if v, err := h.svc.Overview(h.actor, api.DeliveryOverviewQuery{ProjectID: project}); err != nil || len(v.Builds) != 0 {
 		t.Fatal("lost machine right in overview", v, err)
 	}
