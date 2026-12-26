@@ -116,7 +116,7 @@ export function paths({ node, server, endpoint, snapshot, graph, service, projec
       { memberId: actor.id }, { member: actor.id }),
     entry('audit', '空间审计', 'platform.audit', 'iam/audit/search', {}, { target: node.id }),
     entry('spaces', '空间管理', 'platform.spaces', 'spaces', { slug: 'default', name: '复测重名' }),
-    entry('modules', '模块管理', 'platform.modules', 'modules'),
+    entry('modules', '模块管理', 'platform.modules', 'modules', undefined, { module: 'delivery', check: 'git_sources' }),
     entry('security', '个人安全', '', 'me/sessions'),
     entry('capabilities', '我的权限', '', 'me/capabilities'),
   ]

@@ -71,7 +71,7 @@
 | 30 | 权限试算 | `effective` | member | ✓ | ✓ | ✓ | ✓ `iam.roles` `iam.bindings` `iam.members` | `POST iam/effective-permissions/preview` | 内置 / 403 | ✓ |
 | 31 | 空间审计 | `audit` | target | ✓ | ✓ | ✓ | ✓ `platform.audit` | `POST iam/audit/search` | 内置 / 403 | ✓ |
 | 32 | 空间管理 | `spaces` | bookmark | ✓ | ✓ | ✓ | ✓ `platform.spaces` | `POST spaces` | 内置 / 403 | ✓ |
-| 33 | 模块管理 | `modules` | bookmark | ✓ | ✓ | ✓ | ✓ `platform.modules` | `GET modules` | 内置 / 403 | ✓ |
+| 33 | 模块管理 | `modules` | module、check | ✓ | ✓ | ✓ | ✓ `platform.modules` | `GET modules` | 内置 / 403 | ✓ |
 | 34 | 个人安全 | `security` | bookmark | ✓ | ✓ | ✓ | ✓ 已登录 | `GET me/sessions` | 内置 / 401 | ✓ |
 | 35 | 我的权限 | `capabilities` | bookmark | ✓ | ✓ | ✓ | ✓ 已登录 | `GET me/capabilities` | 内置 / 401 | ✓ |
 | 36 | SSH 主机连接 | `ssh` | bookmark | ✓ | ✓ | ✓ | ✓ `ssh.read` `nodes.read` | `POST ssh/detail` | 403 / 403 | ✓ |

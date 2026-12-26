@@ -34,6 +34,10 @@ async function bookmarkReady(page, { id, label }) {
     await text(page, '指定方案当前不可见').waitFor()
     await button(page, '显示全部方案').waitFor()
   }
+  if (id === 'modules') {
+    const item = page.locator('main [role=group][aria-current=true]')
+    await text(item, 'MATRESTRA_GIT_SOURCES').waitFor()
+  }
   if (id === 'ai') await page.getByRole('button', { name: '提案与复核', pressed: true }).waitFor()
   if (id === 'telemetry') await page.getByRole('button', { name: '历史样本', pressed: true }).waitFor()
   await noOverflow(page)
