@@ -10,6 +10,7 @@ import (
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/engine"
 	graphs "github.com/Yui100901/matrestra/internal/modules/engine/app"
+	"github.com/Yui100901/matrestra/internal/modules/engine/contract"
 	"github.com/Yui100901/matrestra/internal/modules/engine/domain"
 	"github.com/Yui100901/matrestra/internal/modules/notes"
 	"github.com/Yui100901/matrestra/internal/platform/access"
@@ -232,5 +233,65 @@ func TestGraphLostLeaseNoSecondSend(t *testing.T) {
 		if err != nil || p.Run.Status != want || action.send != 1 || action.lookup != 2 || action.authorize != 2 || len(p.Attempts) != 2 || p.Attempts[0].Status != "lost" || p.Attempts[1].Status != want {
 			t.Fatal(p, action, err)
 		}
+	}
+}
+
+func TestGraphDirectoryPinnedRunAndScope(t *testing.T) {
+	h := featureFixture(t, engine.Bundle)
+	ctx, _ := runner(t, h)
+	s := graphService(t, h)
+	ref := publishGraph(t, s, ctx, graphExample())
+	other := publishGraph(t, s, ctx, graphExample())
+	reader, read := h.account(t, "reader")
+	h.bind(t, reader, h.create(t, "only-one", "engine.read"), contract.Scope(ref.ID))
+	one := func() api.GraphSummary {
+		t.Helper()
+		list, err := s.List(read)
+		if err != nil || len(list) != 1 || list[0].ID != ref.ID {
+			t.Fatal("scope", list, err)
+		}
+		return list[0]
+	}
+	if g := one(); g.Recent != nil || g.Latest != 1 || g.PublishedRevision != g.Revision {
+		t.Fatal("empty", g)
+	}
+	start := func(graph api.GraphRef, key string) api.GraphRun {
+		t.Helper()
+		r, err := s.Start(ctx, api.StartGraph{GraphRef: graph, Entry: "start", Key: key, Inputs: []api.GraphValue{{Name: "n", Value: "1"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	earlier := start(ref, "first")
+	latest := start(ref, "second")
+	if earlier.StartedAt != latest.StartedAt {
+		t.Fatal("fixture must exercise identical timestamps")
+	}
+	foreign := start(other, "other")
+	if _, err := s.Progress(read, api.RunRef{ID: foreign.ID}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("other run", err)
+	}
+	in := api.SaveGraph{ID: ref.ID, Revision: 1, Name: "第二版", Draft: graphExample()}
+	in.Draft.Nodes[0].Label = "第二次发版"
+	saved, err := s.Save(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g := one(); g.Revision != saved.Revision || g.PublishedRevision != 1 {
+		t.Fatal("draft", g)
+	}
+	in.Revision = saved.Revision
+	preview, err := s.Preview(ctx, in)
+	if err != nil || preview.Plan == nil {
+		t.Fatal(err, preview)
+	}
+	if _, err := s.Publish(ctx, api.PublishGraph{ID: in.ID, Revision: in.Revision, Digest: preview.Plan.Digest}); err != nil {
+		t.Fatal(err)
+	}
+	g := one()
+	if g.Latest != 2 || g.PublishedRevision != in.Revision || g.Recent == nil ||
+		g.Recent.ID != latest.ID || g.Recent.Status != latest.Status || g.Recent.StartedAt != latest.StartedAt || g.Recent.Version != 1 {
+		t.Fatal("latest run must keep original version", g, g.Recent)
 	}
 }

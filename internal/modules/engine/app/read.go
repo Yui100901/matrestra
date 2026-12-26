@@ -125,11 +125,36 @@ func (s *Service) List(ctx context.Context) ([]api.GraphSummary, error) {
 		if err != nil {
 			return err
 		}
-		return summaries(ctx, tx, a.Space, func(v api.GraphSummary) {
-			if allow(contract.Scope(v.ID)) {
-				out = append(out, v)
+		// Use the same ordering and visibility as History. The engine_history
+		// index finds the latest run without fetching drafts or run snapshots.
+		rows, err := tx.QueryContext(ctx, `SELECT g.id,g.name,g.revision,g.latest,COALESCE(v.revision,0),
+ COALESCE(r.id,''),COALESCE(r.version,0),COALESCE(r.status,''),COALESCE(r.started_at,0)
+ FROM engine_graphs g LEFT JOIN engine_versions v
+ ON v.space_id=g.space_id AND v.graph_id=g.id AND v.version=g.latest
+ LEFT JOIN engine_runs r ON r.rowid=(
+   SELECT rowid FROM engine_runs WHERE space_id=g.space_id AND graph_id=g.id
+   ORDER BY started_at DESC,rowid DESC LIMIT 1)
+ WHERE g.space_id=? ORDER BY g.name,g.id`, a.Space)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var v api.GraphSummary
+			var recent api.GraphActivity
+			if err := rows.Scan(&v.ID, &v.Name, &v.Revision, &v.Latest, &v.PublishedRevision,
+				&recent.ID, &recent.Version, &recent.Status, &recent.StartedAt); err != nil {
+				return err
 			}
-		})
+			if !allow(contract.Scope(v.ID)) {
+				continue
+			}
+			if recent.ID != "" {
+				v.Recent = &recent
+			}
+			out = append(out, v)
+		}
+		return rows.Err()
 	})
 	return out, err
 }
