@@ -6,7 +6,7 @@ GitHub Verify 的 `host`、`web`、`web-integration` 和 `navigation` 独立运�
 
 | 本地命令 | 覆盖范围 |
 | --- | --- |
-| `bash tools/check-web.sh web` | 设备公开探头向量、类型检查、全部装配构建与资源清单、`test:console` 浏览器回归、安装管理员和导航。 |
+| `bash tools/check-web.sh web` | 设备公开探头向量、类型检查、全部装配构建与资源清单、`test:console` 浏览器回归、安装管理员、模块状态同步和导航。 |
 | `bash tools/check-web.sh web-integration` | 构建联测所需的装配（含布局对照用的基础包），执行独立适配器的打包和控制台检查、`test:integration` 的设备、场景、客户端、许可和布局用例，以及通知、发布和容器三组双装配 Go 浏览器联测。 |
 | `bash tools/check-navigation.sh` | 用基础包和完整包执行[旧入口五维回归](navigation.md)，检查旧名搜索、深链、键盘操作、权限变化和模块停用。 |
 

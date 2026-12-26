@@ -1,6 +1,14 @@
 # 导航布局与旧入口回归
 
-[#301](https://github.com/Yui100901/matrestra/issues/301) 的验收以 [66eb4da 的页面注册](https://github.com/Yui100901/matrestra/blob/66eb4da/web/src/features/account/Home.tsx) 和补充清单为准。节点主详情与群控回跳（#297 / #334）、项目交付重排（#298 / #330）、跨设备总览（#300 / #318）均已验收合入。任务审批入口（#309 / #324）也已合入。
+[#301](https://github.com/Yui100901/matrestra/issues/301) 的验收以 [66eb4da 的页面注册](https://github.com/Yui100901/matrestra/blob/66eb4da/web/src/features/account/Home.tsx) 和[补充清单](https://github.com/Yui100901/matrestra/issues/301#issuecomment-8086094915)为准。收起旧入口前，逐项核对以下议题已完成、合并提交已进入主分支且 `host` 和 `web` 校验通过。
+
+| 依赖 | 替代入口 | 已合入的 PR | 合并提交 |
+| --- | --- | --- | --- |
+| [#297](https://github.com/Yui100901/matrestra/issues/297) | 节点主详情、建组回跳群控 | [#334](https://github.com/Yui100901/matrestra/pull/334) | `fc46a08c` |
+| [#298](https://github.com/Yui100901/matrestra/issues/298) | 项目概览与交付页签、旧深链 | [#330](https://github.com/Yui100901/matrestra/pull/330) | `6cd74cbb` |
+| [#300](https://github.com/Yui100901/matrestra/issues/300) | 按授权聚合的设备总览 | [#318](https://github.com/Yui100901/matrestra/pull/318) | `8873af5b` |
+
+任务审批入口 [#309](https://github.com/Yui100901/matrestra/issues/309) 已由 [#324](https://github.com/Yui100901/matrestra/pull/324) 合入。跨会话停用检查沿用 [#338](https://github.com/Yui100901/matrestra/pull/338) 的模块事件。
 
 ## 在哪里打开
 
@@ -79,9 +87,9 @@
 - `iam.bindings` 依赖 `iam.roles`，`iam.delegation` 又依赖 `iam.bindings`。后端拒绝省略依赖的角色创建请求（400）。实际专项账号不授予 `iam.members` 仍可核对授权组、委派上限，不能读取成员名单。仅提供单个菜单候选的情况另用纯函数测试，未放宽服务端约束。
 - 只有分组维护权而无节点读取权时，显示申请权限的提示，不加载节点或分组列表。仅能查看单个节点的账号不能读取其他主机。只有 SSH 权限不能绕过节点授权。撤掉设备接入后仍可查看已授权的遥测总览。
 - 仅事件权限不读取邮件、站内通知或无权查看的订阅记录。增加事件订阅与遥测读取权后，仅请求可读订阅。
-- 在另一标签页停用模块，不刷新当前页面，逐个确认 22 次入口失效。停用邮件后站内通知仍可用，停用站内通知后仍可刷新获准的事件订阅。停掉所有执行来源后，有冻结审批权限的账号仍能查看任务中心，直至最后的审批来源也停用。
+- 在另一标签页停用模块，不刷新当前页面，逐个确认 22 次入口失效。停用邮件后站内通知仍可用，停用站内通知后仍可刷新获准的事件订阅。工作台和设备总览同步移除未读统计并保留读数，两处各补一次聚合查询。停掉所有执行来源后，有冻结审批权限的账号仍能查看任务中心，直至最后的审批来源也停用。
 - 容器清单要求同一项目范围的项目、交付、产物、容器读取权。撤掉产物权限会关闭容器入口，已获准的交付页仍可访问。执行图、服务监控、统一日志与分批运维用没有项目权限的账号分别验证。周历指向已失效的运维方案时提示当前不可见，保留回到全部方案的入口。
-- 公开状态页 `/console/status` 用未登录浏览器在三个尺寸检查就绪状态。`/console/authorize` 独立检查 320px 授权范围、同意与拒绝回调、兑换和撤销，不显示工作区菜单。未安装或停用应用模块时不能同意授权。
+- 公开状态页 `/console/status` 用未登录浏览器在三个尺寸检查就绪状态。`/console/authorize` 独立检查 320px 授权范围、同意与拒绝回调、兑换和撤销，不显示工作区菜单。在另一个会话停用应用模块，已打开的确认页和复制的有效链接都收回同意与拒绝操作，授权详情和提交接口均拒绝（403）。未安装应用模块的基础包也无法进入确认页。
 
 ## 复跑
 
@@ -93,6 +101,7 @@
 | 指定路径的三种尺寸，例如授权组和设备总览 | `node tests/navigation-paths.mjs grant-groups device-overview` |
 | 专项权限、部分撤权和对象范围 | `node tests/navigation-access.mjs permissions` |
 | 精简包、模块停用、不可用的确认页 | `node tests/navigation-access.mjs installation` |
-| 独立 OAuth 实际回调 | `npm run build:flows && npm run test:oauth` |
+| 跨会话停用、重新启用和延迟统计 | `node tests/module-sync.mjs` |
+| 独立 OAuth 实际回调、停用后的授权确认 | `npm run build:flows && npm run test:oauth` |
 
 测试在逐项断言后打印路径结果。任一项失败会使任务失败。浏览器用例不接入生产设备、客户数据库或外部通知服务。
