@@ -63,6 +63,23 @@ func TestInventoryVersionPinningAndStableTargets(t *testing.T) {
 	hidden := addNode(t, s, writer, v1, "另一个设备")
 	role := h.create(t, "只读", "nodes.read", "catalog.read")
 	h.bind(t, viewer, role, contract.Scope(v))
+	checkCatalogName := func(want string) {
+		t.Helper()
+		result, err := h.s.Capabilities(reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, item := range result.Objects {
+			if item.Module == "catalog" && item.ID == v.ID {
+				if item.Name != want {
+					t.Fatalf("catalog label got %q, want %q", item.Name, want)
+				}
+				return
+			}
+		}
+		t.Fatal("missing authorized catalog entry")
+	}
+	checkCatalogName(v.Name)
 	if items, err := s.List(reader); err != nil || len(items) != 1 || items[0] != v {
 		t.Fatal(items, err)
 	}
@@ -128,6 +145,7 @@ func TestInventoryVersionPinningAndStableTargets(t *testing.T) {
 	if err != nil || out.ID != v.ID || out.Revision != 2 || out.Name != "改名" {
 		t.Fatal(out, err)
 	}
+	checkCatalogName(out.Name)
 	if _, err := s.Save(writer, api.SaveNode{Change: c, Token: token.Token}); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("stale node", err)
 	}
@@ -168,6 +186,7 @@ func TestInventoryVersionPinningAndStableTargets(t *testing.T) {
 	if err != nil || !gone.Retired {
 		t.Fatal("retire", err)
 	}
+	checkCatalogName("")
 	if _, err := s.Detail(reader, api.NodeRef{ID: v.ID}); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("retired detail", err)
 	}

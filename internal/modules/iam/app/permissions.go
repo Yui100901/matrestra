@@ -14,9 +14,14 @@ import (
 
 // Do not label unrelated provider objects whose raw ID happens to match.
 // Only the viewer's own node rights supply names, also in member previews.
-func nodeLabel(id string, p module.ObjectProvider, t module.Target, names map[string]string) string {
-	if (id == "nodes" || p.Source == "nodes") && t.Scope.Node == t.ID {
-		return names[t.ID]
+func nodeLabel(id string, p module.ObjectProvider, t module.Target, nodes map[string]module.Target) string {
+	node, ok := nodes[t.ID]
+	if !ok || node.Space != t.Space || node.Object != t.Object || t.Scope.Node != t.ID {
+		return ""
+	}
+	if id == "nodes" || p.Source == "nodes" ||
+		id == "catalog" && t.ProjectionOwner == "nodes" && t.ProjectionKind == node.Scope.Environment {
+		return node.DisplayName
 	}
 	return ""
 }
@@ -26,7 +31,7 @@ func nodeLabel(id string, p module.ObjectProvider, t module.Target, names map[st
 // interval, including when multiple dimensions are selected.
 func (s *Service) grantTargets(ctx context.Context, tx *sql.Tx, a identity) ([]api.PermissionTarget, error) {
 	out := []api.PermissionTarget{}
-	names, err := s.visibleNodeNames(ctx, tx, a, "nodes")
+	nodes, err := s.visibleNodes(ctx, tx, a, "nodes")
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +86,7 @@ func (s *Service) grantTargets(ctx context.Context, tx *sql.Tx, a identity) ([]a
 				if !domain.Covers(limit, t.Scope) {
 					continue
 				}
-				out = append(out, api.PermissionTarget{Module: id, Object: t.Object, Name: nodeLabel(id, p, t, names)})
+				out = append(out, api.PermissionTarget{Module: id, Object: t.Object, Name: nodeLabel(id, p, t, nodes)})
 				break
 			}
 		}
@@ -173,10 +178,10 @@ func (s *Service) EffectivePermissions(ctx context.Context, in api.PermissionQue
 
 func (s *Service) capabilities(ctx context.Context, tx *sql.Tx, a identity, filter map[api.ObjectRef]string, objectOnly bool) (api.Capabilities, error) {
 	out := api.Capabilities{MemberID: a.member.ID, Revision: a.revision, Permissions: []string{}, Objects: []api.ObjectActions{}}
-	var names map[string]string
+	var nodes map[string]module.Target
 	if filter == nil {
 		var err error
-		names, err = s.visibleNodeNames(ctx, tx, a, "nodes")
+		nodes, err = s.visibleNodes(ctx, tx, a, "nodes")
 		if err != nil {
 			return out, err
 		}
@@ -218,7 +223,7 @@ func (s *Service) capabilities(ctx context.Context, tx *sql.Tx, a identity, filt
 			}
 			actions := s.objectActions(id, p, t, grants, a)
 			if filter == nil {
-				name = nodeLabel(id, p, t, names)
+				name = nodeLabel(id, p, t, nodes)
 			}
 			actions.Name = name
 			if len(actions.Sources) > 0 {
