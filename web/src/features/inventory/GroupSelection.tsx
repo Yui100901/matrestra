@@ -18,6 +18,7 @@ export default function GroupSelection({ client, selected, available, nodes, pre
   const [name, rename] = useState('')
   const [target, select] = useState('')
   const [plan, confirm] = useState<GroupPlan>()
+  const [requestId] = useState(() => crypto.randomUUID())
   const { busy, run, error, clear } = previewAction
   const groups = useRead(client, 'nodeGroups', mode === 'add')
   useDraft(!!mode && (!!name || !!target || !!plan))
@@ -33,7 +34,9 @@ export default function GroupSelection({ client, selected, available, nodes, pre
     const base = mode === 'add' ? existing : { id: '', revision: 0, retired: false, name: name.trim(), members: [] }
     if (!base?.name) return
     const group = { ...base, members: [...base.members, ...additions] }
-    void run(async () => confirm({ group, impact: await client.call('nodeGroupPreview', group) }))
+    void run(async () => confirm({
+      group, requestId: group.id ? undefined : requestId, impact: await client.call('nodeGroupPreview', group),
+    }))
   }
   return <section className={s.stack} aria-label="多选建组">
     <div className={s.actions}>

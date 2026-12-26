@@ -85,7 +85,7 @@ async function setup(admin, page, url, code, hosts) {
   await register('无配置', hosts[3], 'unconfigured')
   await register('设备')
   if (fromList) {
-    const group = await createFromList(page, url, actor.password, nodes, hosts[0].pin)
+    const group = await createFromList(page, url, nodes, hosts[0].pin)
     assert.deepEqual(await call('nodes/groups/snapshots', { id: group.id }), [])
     const extra = { name: '备用服务器', host: await host() }
     assert.ok(!hosts.some(v => v.pin === extra.host.pin))
@@ -180,7 +180,7 @@ async function pilot(browser, hosts, url, code) {
   assert.ok(result.results.every(v => !v.changed && v.output === content))
   console.log('SSH write + read', JSON.stringify({ digest, matched: 4, protectedWrite: 403 }))
   if (extra) {
-    const changed = await appendFromList(page, url, actor.password, group, extra)
+    const changed = await appendFromList(page, url, group, extra)
     assert.deepEqual(await call('nodes/groups/snapshots', { id: group.id }), [])
     const frozen = await call('nodes/groups/freeze', changed)
     assert.notEqual(frozen.id, reviewed.definition.snapshotId)

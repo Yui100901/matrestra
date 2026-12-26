@@ -51,7 +51,7 @@ try {
     await page.getByRole('link', { name: '前往节点分组新建分组' }).click()
     await text(page, '新分组').waitFor()
     await noOverflow(page)
-    const group = await createFromBatches(page, url, actor, offline, lamps)
+    const group = await createFromBatches(page, url, offline, lamps)
     await button(page, '冻结当前成员').click()
     await button(page, '确认冻结').click()
     for (const value of ['0', '100']) {
@@ -228,7 +228,7 @@ try {
     // Original incident: three connected lamps, two waves, no manual refresh.
     const side = await sensor(page, actor.password, runtime, url, type, '侧灯')
     lamps.set(side.node.id, side)
-    await addWithoutRetargeting(page, url, actor, group, side, admitted)
+    await addWithoutRetargeting(page, url, group, side, admitted)
     const all = { name: '全厅', members: [...lamps.keys()].map(id => ({ id, revision: 1, sceneRole: '照明' })) }
     const proof = await request('nodes/groups/review', { group: all, proof: { password: actor.password } })
     const room = await request('nodes/groups/save', { group: all, token: proof.token })
