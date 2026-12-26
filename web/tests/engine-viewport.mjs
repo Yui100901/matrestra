@@ -26,6 +26,13 @@ async function centered(page) {
 export async function fixedActions(page, action) {
   const panel = await settledDialog(page)
   const body = panel.locator('.ant-modal-body')
+  const gap = await panel.evaluate(el => {
+    const title = document.createRange()
+    title.selectNodeContents(el.querySelector('.ant-modal-title'))
+    const close = el.querySelector('.ant-modal-close').getBoundingClientRect()
+    return close.left - Math.max(...[...title.getClientRects()].map(rect => rect.right))
+  })
+  assert.ok(gap >= 4, 'keep the title clear of the close button: ' + gap)
   for (const end of [true, false]) {
     await body.evaluate((v, end) => { v.scrollTop = end ? v.scrollHeight : 0 }, end)
     for (const control of [panel.locator('.ant-modal-title'), panel.locator('.ant-modal-close'), button(panel, action)]) {
