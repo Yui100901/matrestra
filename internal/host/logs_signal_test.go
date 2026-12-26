@@ -14,15 +14,19 @@ import (
 	"time"
 
 	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/catalog"
 	"github.com/Yui100901/matrestra/internal/modules/engine"
 	graphs "github.com/Yui100901/matrestra/internal/modules/engine/app"
 	"github.com/Yui100901/matrestra/internal/modules/events"
 	"github.com/Yui100901/matrestra/internal/modules/https"
+	"github.com/Yui100901/matrestra/internal/modules/identity"
 	"github.com/Yui100901/matrestra/internal/modules/logs"
 	stream "github.com/Yui100901/matrestra/internal/modules/logs/app"
+	"github.com/Yui100901/matrestra/internal/modules/nodes"
 	noderef "github.com/Yui100901/matrestra/internal/modules/nodes/contract"
 	"github.com/Yui100901/matrestra/internal/modules/notices"
 	"github.com/Yui100901/matrestra/internal/modules/services"
+	"github.com/Yui100901/matrestra/internal/modules/telemetry"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 	"github.com/Yui100901/matrestra/sdk/terminal"
 )
@@ -266,6 +270,39 @@ func TestGraphDeviceLogSignals(t *testing.T) {
 	}
 }
 
+// Use a clean instance here. The notification test intentionally leaves normal
+// subscription events pending, which blocks module shutdown.
+func TestGraphSignalCatalog(t *testing.T) {
+	h := featureFixture(t, catalog.Bundle, nodes.Bundle, identity.Bundle, telemetry.Bundle, services.Bundle, logs.Bundle, engine.Bundle)
+	_, actor, _ := h.operator(t, "author", "engine.read", "engine.create")
+	s := &stream.Service{Runtime: h.runtime()}
+	g, err := graphs.WithProviders(h.runtime(), logProvider(s), qualityProvider(h.runtime()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(logs, quality bool) {
+		t.Helper()
+		current, err := g.Catalog(actor)
+		if err != nil {
+			t.Fatal(err)
+		}
+		visible := map[string]bool{}
+		for _, spec := range current {
+			visible[spec.Type] = true
+		}
+		if visible["logs.window"] != logs || visible["telemetry.quality"] != quality {
+			t.Fatal(visible)
+		}
+	}
+	check(true, true)
+	h.activate(t, "telemetry", false)
+	check(false, false)
+	h.activate(t, "telemetry", true)
+	check(true, true)
+	h.activate(t, "logs", false)
+	check(false, true)
+}
+
 func TestGraphPropertyQuality(t *testing.T) {
 	h := sensorFixture(t, engine.Bundle)
 	_, ctx, _ := h.operator(t, "analysis", "engine.read", "engine.edit", "engine.create", "engine.publish", "engine.run", "telemetry.read", "telemetry.history")
@@ -275,6 +312,14 @@ func TestGraphPropertyQuality(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := signalDraft(p.Spec, map[string]string{"node": fmt.Sprintf("%s@%d", h.node.ID, h.node.Revision), "field": "temperature", "seconds": "60"})
+	end := d.Nodes[2]
+	d.Nodes[2] = api.GraphNode{ID: "route", Type: "engine.switch", Version: 1, Inputs: []api.GraphInput{{Name: "case", From: "check", Port: "quality"}}}
+	d.Edges[1].To = "route"
+	for _, label := range []string{"good", "missing", "error", "stale", "default"} {
+		end.ID = "end_" + label
+		d.Nodes = append(d.Nodes, end)
+		d.Edges = append(d.Edges, api.GraphEdge{From: "route", To: end.ID, When: label})
+	}
 	ref := publishGraph(t, g, ctx, d)
 	w := work.NewWorker(h.bus)
 	g.Register(w)
@@ -283,9 +328,32 @@ func TestGraphPropertyQuality(t *testing.T) {
 		t.Helper()
 		id := signalStart(t, g, ctx, ref)
 		w.Cycle(ctx)
-		out := signalResult(t, g, ctx, id)
-		if out["quality"] != want || out["fresh"] != strconv.FormatBool(want == "good") || len(out) != 2 {
-			t.Fatal(want, out)
+		progress, err := g.Progress(ctx, id)
+		if err != nil || progress.Run.Status != "success" || len(progress.Steps) != len(d.Nodes) || len(progress.Attempts) != 1 {
+			t.Fatal(progress, err)
+		}
+		var reached int
+		for _, step := range progress.Steps {
+			if !strings.HasPrefix(step.Node, "end_") {
+				continue
+			}
+			if step.Node != "end_"+want {
+				if step.Status != "skipped" {
+					t.Fatal(want, step)
+				}
+				continue
+			}
+			reached++
+			out := map[string]string{}
+			for _, value := range step.Outputs {
+				out[value.Name] = value.Value
+			}
+			if step.Status != "success" || out["quality"] != want || out["fresh"] != strconv.FormatBool(want == "good") || len(out) != 2 {
+				t.Fatal(want, step)
+			}
+		}
+		if reached != 1 {
+			t.Fatal(want, progress)
 		}
 	}
 	check("missing")

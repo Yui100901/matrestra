@@ -23,6 +23,9 @@ func LogField(n api.NodeDetail, key string) bool {
 		}
 		var level, message bool
 		for _, f := range event.Fields {
+			if f.Key == "code" && f.Type != "string" {
+				return false
+			}
 			if f.Type == "string" && f.Required {
 				level = level || f.Key == "level"
 				message = message || f.Key == "message"

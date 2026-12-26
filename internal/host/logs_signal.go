@@ -40,6 +40,8 @@ func splitSignalRef(v string) (string, int64) {
 
 type logWindow struct{ logs *logs.Service }
 
+func (logWindow) Dependencies() []string { return []string{"telemetry"} }
+
 func logProvider(s *logs.Service) graphs.Provider {
 	return graphs.Provider{Handler: logWindow{s}, Spec: api.StepSpec{Provider: "logs", Type: "logs.window", Version: 1, Title: "设备日志窗口与通知", Timeout: 5, Recovery: "recompute",
 		Permissions: []string{"logs.read", "logs.filter", "telemetry.events"},

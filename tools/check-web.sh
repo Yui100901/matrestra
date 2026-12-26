@@ -28,6 +28,7 @@ npm run build:complete
 npm run build:lab
 (cd .. && bash tools/check-agent.sh --console)
 npm test
+node tests/graph-signals.mjs
 node tests/installation-root.mjs
 node tests/experience.mjs
 for tag in notifications complete; do

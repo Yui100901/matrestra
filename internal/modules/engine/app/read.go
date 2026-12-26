@@ -35,19 +35,37 @@ func New(rt access.Runtime, providers ...api.StepSpec) (*Service, error) {
 
 func (s *Service) current(ctx context.Context, tx *sql.Tx) (*domain.Registry, error) {
 	active := map[string]bool{}
+	enabled := func(id string) (bool, error) {
+		if ok, checked := active[id]; checked {
+			return ok, nil
+		}
+		err := s.Bus.Require(ctx, tx, id)
+		if err != nil && !errors.Is(err, work.ErrUnavailable) {
+			return false, err
+		}
+		active[id] = err == nil
+		return active[id], nil
+	}
 	var providers []api.StepSpec
 	for _, spec := range s.registry.Catalog() {
 		if spec.Provider == "engine" {
 			continue
 		}
-		ok, checked := active[spec.Provider]
-		if !checked {
-			err := s.Bus.Require(ctx, tx, spec.Provider)
-			if err != nil && !errors.Is(err, work.ErrUnavailable) {
-				return nil, err
+		ok, err := enabled(spec.Provider)
+		if err != nil {
+			return nil, err
+		}
+		// A step can require a second data provider even if its primary
+		// module also works independently. Hide it from both plans and UI.
+		if extra, has := s.handlers[versionKey{spec.Type, spec.Version}].(interface{ Dependencies() []string }); has && ok {
+			for _, id := range extra.Dependencies() {
+				if ok, err = enabled(id); err != nil {
+					return nil, err
+				}
+				if !ok {
+					break
+				}
 			}
-			ok = err == nil
-			active[spec.Provider] = ok
 		}
 		if ok {
 			providers = append(providers, spec)
