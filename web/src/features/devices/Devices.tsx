@@ -5,7 +5,7 @@ import { useAction } from '../../patterns/useAction'
 import CopyableID from '../../patterns/CopyableID'
 import { useDraft } from '../../patterns/useDraft'
 import { useRead } from '../../patterns/useRead'
-import { nodeHref, PageLink, useNavigation } from '../../patterns/Navigation'
+import { nodeHref, NodeLink, PageLink, useNavigation } from '../../patterns/Navigation'
 import { Recovery } from '../../patterns/Recovery'
 import { useListPosition } from '../../patterns/visits'
 import { Details } from '../../patterns/Review'
@@ -13,7 +13,7 @@ import Sensitive from '../../patterns/Sensitive'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { options } from '../inventory/labels'
-import { afterDenial, connected, disconnected, states } from '../../patterns/deviceSession'
+import { afterDenial, connected, health, states } from '../../patterns/deviceSession'
 import Onboarding from '../inventory/Onboarding'
 import s from '../../patterns/Fields.module.css'
 
@@ -30,15 +30,6 @@ const denials: Record<string, string> = {
 }
 const milestones: Record<string, string> = {
   issued: '指令已发出 · 待设备确认', received: '设备已接收 · 等待结果', returned: '已收到结果回执',
-}
-function health(v: Device, now: number) {
-  if (!v.channel) return disconnected(v) ? '已断开 · 需要重新认证' : '无活动会话'
-  if (!v.channelReady) return '通道已暂停'
-  if (v.detachedAt) return '连接已断开 · 需要重新认证'
-  if (v.idleUntil <= now) return '会话已过期'
-  if (v.channel === 'wss') return '原生长连接可用'
-  if (v.channel === 'mqtt') return '桥接可用 · 终端以最近通信为准'
-  return '会话有效 · 按请求连接'
 }
 const warnings: Record<string, string> = {
   enroll: '新码仅显示一次。已有注册码将立即失效，重新登记需使用新密钥。',
@@ -99,6 +90,7 @@ export default function Devices({ client, account, generation, reconnect = 0, in
     return () => window.clearInterval(id)
   }, [])
   const rights = new Map(caps.data?.objects.filter(o => o.module === 'identity').map(o => [o.id, o.actions]))
+  const readable = new Set(caps.data?.objects.filter(o => o.module === 'nodes' && o.actions.includes('nodes.read')).map(o => o.id))
   const visible = list.data?.filter(v => detail ? detail === v.node.id : (!filter || v.state === filter) &&
     [v.node.name, v.node.id, v.id].join(' ').toLowerCase().includes(keyword.trim().toLowerCase()))
   async function refresh() {
@@ -188,6 +180,7 @@ export default function Devices({ client, account, generation, reconnect = 0, in
           {v.channel && <Status>{v.channel.toUpperCase()}</Status>}
           {v.channel && !v.channelReady ? <Status>已暂停</Status>
             : connected(v, now) ? <Status tone="success">在线</Status> : <Status>离线</Status>}
+          {readable.has(v.node.id) && <NodeLink to="nodes" node={v.node.id} label="节点详情" />}
           {!detail && <Button onClick={() => navigate(nodeHref('/console/devices', v.node.id))}>接入详情</Button>}
           {detail === v.node.id && <div className={s.stack} style={{ flexBasis: '100%' }}>
             {refreshing ? <LoadState state="loading" /> :

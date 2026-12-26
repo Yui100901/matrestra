@@ -31,7 +31,7 @@ try {
       await visitor.goto(url + '/console/ssh')
       await text(visitor, '没有访问权限').waitFor()
       assert.equal(await visitor.getByRole('link', { name: 'SSH 主机连接', exact: true }).count(), 0)
-      await assign(admin, url, reader.id, '查看节点', ['nodes.read'])
+      await assign(admin, url, reader.id, '查看节点', ['nodes.read', 'catalog.read'])
       const lamp = await api(owner, url, 'nodes/types/publish', {
         definition: { name: '基础灯具', kind: 'device', schema: { properties: [], events: [], actions: [] } },
       })
@@ -68,14 +68,26 @@ try {
       const open = async page => {
         await page.goto(url + '/console/ssh')
         await page.getByRole('heading', { name: 'SSH 主机连接', exact: true }).waitFor()
-        await page.getByRole('link', { name: '前往 SSH 接入' }).click()
-        await text(page, '此类节点可作为静态资源使用，无需完成联网接入。').waitFor()
+        const requests = []
+        const trace = r => {
+          const path = new URL(r.url()).pathname
+          if (/^\/api\/v1\/(ssh|vault)\//.test(path)) requests.push(path)
+        }
+        page.on('request', trace)
         const [detail] = await Promise.all([
           page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/ssh/detail'),
-          button(page, '查看 SSH 接入').click(),
+          page.getByRole('link', { name: '前往 SSH 接入' }).click(),
         ])
         assert.equal(detail.status(), 200, 'load scoped SSH detail')
+        assert.equal(new URL(page.url()).searchParams.get('node'), node.id)
+        await text(page, '此类节点可作为静态资源使用，无需完成联网接入。').waitFor()
+        await text(page, '最近连通测试 · 当前配置暂无测试记录').waitFor()
+        assert.deepEqual(requests, ['/api/v1/ssh/detail'])
+        await noOverflow(page)
+        await button(page, '查看 SSH 接入').click()
         await button(page, '刷新 SSH 接入').waitFor()
+        assert.equal(requests.filter(p => p === '/api/v1/ssh/detail').length, 1)
+        page.off('request', trace)
       }
       await open(owner)
       await field(owner, 'SSH 登录用户').fill('runner')
@@ -91,6 +103,42 @@ try {
       await open(visitor)
       await text(visitor, '等待观测').waitFor()
       for (const name of ['预览接入配置', '观测主机指纹', '核验主机指纹', '只读连通测试']) assert.equal(await button(visitor, name).count(), 0)
+      const checkProfile = async () => {
+        await text(visitor, '等待观测').waitFor()
+        assert.equal(visitor.url(), url + '/console/nodes?node=' + node.id)
+        const section = visitor.getByRole('region', { name: 'SSH 接入状态' })
+        await text(section, 'runner@127.0.0.1:' + offline.address().port).waitFor()
+        await section.getByText(/尚未核验/).waitFor()
+        await button(section, '查看 SSH 接入').waitFor()
+        await noOverflow(visitor)
+      }
+      await visitor.goto(url + '/console/catalog')
+      await visitor.getByRole('article', { name: node.name }).getByRole('link', { name: '节点详情' }).click()
+      await checkProfile()
+      await visitor.goto(url + '/console/nodes')
+      await field(visitor, '搜索节点').fill(node.name)
+      await button(visitor, '节点详情').click()
+      await checkProfile()
+      await visitor.setViewportSize({ width: 320, height: 844 })
+      await visitor.goto(url + '/console/home')
+      await button(visitor, '打开导航').click()
+      await field(visitor.getByRole('navigation', { name: '功能导航' }), '查找菜单').fill(node.name)
+      await button(visitor, '在节点中搜索').click()
+      await visitor.getByRole('link', { name: '节点详情 · ' + node.name + ' · ' + node.id }).click()
+      await checkProfile()
+      const basic = await browser.newPage()
+      const limited = await member(admin, basic, url, 'basic', '仅查看节点')
+      await assign(admin, url, limited.id, '节点清单只读', ['nodes.read'])
+      const leaked = []
+      basic.on('request', r => {
+        const path = new URL(r.url()).pathname
+        if (/^\/api\/v1\/(ssh|vault)\//.test(path)) leaked.push(path)
+      })
+      await basic.goto(visitor.url())
+      await text(basic, '此类节点可作为静态资源使用，无需完成联网接入。').waitFor()
+      assert.equal(await basic.getByRole('region', { name: 'SSH 接入状态' }).count(), 0)
+      assert.deepEqual(leaked, [])
+      await basic.close()
       assert.deepEqual(errors, [])
       console.log(tag, 'SSH configuration, pre-auth failure, scoped controls and narrow viewport passed')
     }, run => run('setup-code'), tag)

@@ -33,9 +33,11 @@ type SSHVerification struct {
 	Revision int64       `json:"revision"`
 }
 type SSHDetail struct {
-	Actions []string          `json:"actions"`
-	Binding SSHBinding        `json:"binding"`
-	History []SSHVerification `json:"history"`
+	ProbeStatus string            `json:"probeStatus,omitempty"`
+	ProbedAt    int64             `json:"probedAt,omitempty"`
+	Actions     []string          `json:"actions"`
+	Binding     SSHBinding        `json:"binding"`
+	History     []SSHVerification `json:"history"`
 }
 type SSHChange struct {
 	SSHRef

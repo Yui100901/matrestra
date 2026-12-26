@@ -242,6 +242,8 @@ export default function Actions({ client }: Context) {
               options={list.data.map(v => ({ value: v.node.id,
                 label: v.node.name + ' · v' + v.node.version + ' · ' + v.node.id }))} /></label>
             {id && (!item || !rights) && <Alert type="warning" showIcon title="原节点不可用或无操作记录查看权限，请重新选择" />}
+            {item && caps.data?.objects.some(o => o.id === id && o.module === 'nodes' && o.actions.includes('nodes.read')) &&
+              <NodeLink to="nodes" node={id} label="节点详情" />}
             {canObserve && <div className={s.actions}><NodeLink to="telemetry" node={id} label="查看此设备的状态" /></div>}
           </div>
         </Panel>

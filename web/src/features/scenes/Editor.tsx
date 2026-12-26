@@ -6,6 +6,7 @@ import { useDraft } from '../../patterns/useDraft'
 import { useAction } from '../../patterns/useAction'
 import Sensitive from '../../patterns/Sensitive'
 import { Bindings, Template } from './Bindings'
+import { useRoleTypes } from './useRoleTypes'
 import Operation from './Operation'
 import { keyOf, schema, sources, templateFor, titles, version, type Data } from './common'
 import s from '../../patterns/Fields.module.css'
@@ -41,7 +42,10 @@ function Summary({ change }: { change: SceneChange }) {
   return null
 }
 
-function incomplete({ catalog }: Data, { action, instance, operation }: SceneChange) {
+function incomplete({ catalog }: Data, { action, instance, operation, template }: SceneChange) {
+  if (template?.roles?.some(r => !r.key.trim() || !r.typeId || !r.fields.length)) {
+    return '请为每个设备角色填写标识，选择设备类型和至少一项能力。'
+  }
   if (action === 'bind' && instance) {
     if (!instance.environment) return '请先选择项目环境。'
     const template = templateFor(catalog.templates, instance)
@@ -57,14 +61,17 @@ function incomplete({ catalog }: Data, { action, instance, operation }: SceneCha
   }
 }
 
-export default function Editor({ data, initial, saved, close }: {
+export default function Editor({ data, initial, saved, close, canReadTypes }: {
+  canReadTypes: boolean
   data: Data; initial: SceneChange; saved: (next: SceneChange) => void; close: () => void
 }) {
   const [draft, update] = useState(initial)
   const [preview, show] = useState<{ change: SceneChange; result: SceneImpact }>()
   // Only the exact draft the user previewed can advance to review and apply.
-  const impact = preview?.change === draft ? preview.result : undefined
-  const hint = incomplete(data, draft)
+  const types = useRoleTypes(data.client, initial.template, canReadTypes, !!draft.template?.roles?.length)
+  const impact = preview?.change === draft && !types.message ? preview.result : undefined
+  const hint = types.message ? undefined : incomplete(data, draft)
+  const blocked = !!types.message || !!hint
   const { busy, run, error, clear } = useAction()
   const { client, detail } = data
   const params = { ...data, draft, update }
@@ -81,14 +88,14 @@ export default function Editor({ data, initial, saved, close }: {
   }
   return <>
     {!impact && <EditorModal title={titles[draft.action]} width={820} onCancel={cancel}
-      okText="预览变更" confirmLoading={busy} okButtonProps={{ disabled: !!hint }}
-      onOk={() => !hint && void run(async () => {
+      okText="预览变更" confirmLoading={busy} okButtonProps={{ disabled: blocked }}
+      onOk={() => !blocked && void run(async () => {
         show(undefined)
         show({ change: draft, result: await client.call('scenePreview', draft) })
       })}>
       <div className={s.stack}>
         {stop ? <Alert type="warning" title={draft.ref ? '停用 ' + version(draft.ref) : '停用实例 ' + draft.instance?.name} /> :
-          draft.template ? <Template {...params} /> : draft.instance ? <Bindings {...params} /> : <Operation {...params} />}
+          draft.template ? <Template {...params} types={types} /> : draft.instance ? <Bindings {...params} /> : <Operation {...params} />}
         {hint && <Alert type="info" title={hint} />}
         {preview && <Alert type="warning" title="预览期间内容已修改，请按当前内容重新预览。" />}
         {error && <Alert type="error" title={error} />}

@@ -182,12 +182,17 @@ func (s *Service) RecordRejection(ctx context.Context, action string) {
 	_ = s.reject(ctx, a, action, ErrDenied)
 }
 
-// SessionState is used for liveness checks on long-lived connections. A
-// revision change forces the client to discard capabilities and re-read.
-func (s *Service) SessionState(ctx context.Context) (string, error) {
+// SessionVersion stays server-side. Module transitions require a fresh
+// capability check without invalidating unrelated editors in the same session.
+type SessionVersion struct {
+	Identity string
+	Modules  int64
+}
+
+func (s *Service) SessionState(ctx context.Context) (SessionVersion, error) {
 	a, err := s.current(ctx, s.bus.DB.Read())
 	if err != nil {
-		return "", err
+		return SessionVersion{}, err
 	}
 	// Include the last crossed boundary, even when there has been no
 	// mutation since the previous probe.
@@ -196,9 +201,16 @@ func (s *Service) SessionState(ctx context.Context) (string, error) {
 	if err := s.bus.DB.Read().QueryRowContext(ctx, `SELECT coalesce(max(CASE WHEN starts_at<=? THEN starts_at ELSE 0 END),0),
   coalesce(max(CASE WHEN ends_at<=? THEN ends_at ELSE 0 END),0)
   FROM role_bindings WHERE space_id=? AND member_id=? AND revoked_at IS NULL`, now, now, a.space.ID, a.member.ID).Scan(&start, &end); err != nil {
-		return "", err
+		return SessionVersion{}, err
 	}
-	return a.version() + "." + strconv.FormatInt(start, 10) + "." + strconv.FormatInt(end, 10), nil
+	modules, err := s.bus.ModuleRevision(ctx)
+	if err != nil {
+		return SessionVersion{}, err
+	}
+	return SessionVersion{
+		Identity: a.version() + "." + strconv.FormatInt(start, 10) + "." + strconv.FormatInt(end, 10),
+		Modules:  modules,
+	}, nil
 }
 
 func (a identity) version() string {

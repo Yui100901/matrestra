@@ -89,6 +89,8 @@ export default function Telemetry({ client, account }: Context) {
               value={chosen?.id} placeholder="选择节点" onChange={selectNode}
               options={available.map(v => ({ value: v.id, label: v.name === v.id ? v.id : v.name + ' · ' + v.id }))} /></label>
             {selected && !chosen && <Alert type="warning" showIcon title="原节点不可用或无观测权限，请重新选择" />}
+            {chosen && caps.data?.objects.some(o => o.id === chosen.id && o.module === 'nodes' && o.actions.includes('nodes.read')) &&
+              <NodeLink to="nodes" node={chosen.id} label="节点详情" />}
             {chosen && canAct && <div className={s.actions}><NodeLink to="actions" node={chosen.id} label="查看此设备的动作" /></div>}
           </div>
         </Panel>

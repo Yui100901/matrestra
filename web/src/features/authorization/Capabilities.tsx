@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Alert, Button, Input } from 'antd'
 import type { Capabilities } from '../../api/generated'
+import { NodeLink } from '../../patterns/Navigation'
 import { businessWords } from '../../patterns/businessWords'
 import { matchesSearch, nameTerms } from '../../patterns/search'
 import { describe } from '../account/moduleGuide'
@@ -54,6 +55,8 @@ export function Decisions({ result, data }: { result: Capabilities; data?: Direc
             <span title={o.id} className={s.id}>{objectScope(o)}</span> · {new Set(o.sources.map(v => v.permission)).size} 项动作
           </summary>
           <div className={s.muted}>对象编号 <span className={s.id}>{o.id}</span></div>
+          {!data && o.module === 'nodes' && o.actions.includes('nodes.read') &&
+            <NodeLink to="nodes" node={o.id} label="节点详情" />}
           {o.sources.map((source, i) =>
             <div className={s.point} key={i}>
               <div>
@@ -70,11 +73,11 @@ export function Decisions({ result, data }: { result: Capabilities; data?: Direc
   </div>
 }
 
-export default function Mine({ client }: Context) {
-  const { data, error, reload } = useRead(client, 'capabilities')
+export default function Mine({ client, accessCheck, refreshAccess }: Context) {
+  const { data, error } = useRead(client, 'capabilities', true, String(accessCheck))
   return <>
     <PageHeader title="我的权限" description="仅列出当前空间允许的动作。操作时会再次核对授权和审批状态。"
-      actions={<Button onClick={() => void reload()}>刷新权限</Button>} />
+      actions={<Button onClick={refreshAccess}>刷新权限</Button>} />
     <Panel title="当前有效权限">
       {error ? <Alert showIcon type="error" title={error} /> : data ? <Decisions result={data} /> : <LoadState state="loading" />}
     </Panel>

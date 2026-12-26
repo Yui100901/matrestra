@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Alert, Button, Input, Select, Tag } from 'antd'
-import type { NodeDetail, SSHChange, SSHConfig, SSHDetail, SSHRef } from '../../api/generated'
+import type { NodeDetail, SSHChange, SSHConfig, SSHRef } from '../../api/generated'
 import { PageLink } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
+import { useQuery } from '../../patterns/useQuery'
 import { useRead } from '../../patterns/useRead'
 import Sensitive from '../../patterns/Sensitive'
 import type { Context } from '../account/Workspace'
@@ -19,51 +20,64 @@ const empty: SSHConfig = { endpointId: '', user: '', method: 'key', credentialId
 type Props = Context & { node: NodeDetail }
 
 function Connection({ account, client, node }: Props) {
-  const [detail, show] = useState<SSHDetail>()
-  const [config, edit] = useState(empty)
+  const [expanded, open] = useState(false)
+  const [draft, edit] = useState<SSHConfig>()
   const [plan, review] = useState<SSHChange>()
   const [notice, report] = useState('')
   const { run, busy, error } = useAction()
+  const query = useQuery(client, 'sshDetail', { id: node.id })
+  const detail = query.data?.binding.nodeId === node.id ? query.data : undefined
   const b = detail?.binding
   const can = (action: string) => !!detail?.actions.includes('ssh.' + action)
   const usable = has(account, 'vault.use')
-  const refs = useRead(client, 'vaultReferences', can('manage') && usable)
+  const refs = useRead(client, 'vaultReferences', expanded && can('manage') && usable)
   const endpoints = node.endpoints.filter(e => e.transport === 'ssh')
+  const config = draft ?? {
+    endpointId: b?.endpointId || endpoints[0]?.id || '', user: b?.user ?? '', method: b?.method || 'key',
+    version: b?.version ?? 0, credentialId: b?.credentialId ?? '',
+  }
   const endpoint = endpoints.find(e => e.id === config.endpointId)
   const choices = refs.data?.filter(r => r.state === 'active' && r.kind === 'connection' &&
     r.purpose === 'connection' && r.target === config.endpointId)
   const selected = choices?.find(r => r.credentialId === config.credentialId && r.version === config.version)
   const ref: SSHRef = { nodeId: node.id, nodeRevision: node.revision, revision: b?.revision ?? 0 }
-  async function load() {
-    const data = await client.call('sshDetail', { id: node.id })
-    const { endpointId, user, method, version, credentialId } = data.binding
-    edit({ endpointId: endpointId || endpoints[0]?.id || '', user, method: method || 'key', version, credentialId })
-    show(data)
+  function reload() {
+    report('')
+    edit(undefined)
+    query.reload()
   }
   function connect(operation: 'sshObserve' | 'sshProbe') {
     report('')
     void run(async () => {
       const result = await client.call(operation, ref)
-      await load()
-      report(result.status)
+      reload()
+      if (operation === 'sshObserve') report(result.status)
     })
   }
-  if (node.kind !== 'server' || !has(account, 'ssh.read')) return null
-  return <div className={s.stack}>
+  if (query.error || query.data && !detail) return <Alert type="warning" title="SSH 接入状态暂不可用"
+    action={<Button onClick={reload}>重试 SSH 接入</Button>} />
+  if (!detail || !b) return <span>正在核对 SSH 接入状态…</span>
+  return <section className={s.stack} aria-label="SSH 接入状态">
     <div className={s.actions}>
-      <Button aria-label={detail ? '刷新 SSH 接入' : '查看 SSH 接入'} loading={busy} onClick={() => void run(async () => { report(''); await load(); await refs.reload() })}>{detail ? '刷新 SSH 接入' : '查看 SSH 接入'}</Button>
-      {b && <Tag color={b.state === 'trusted' ? 'green' : 'orange'}>{states[b.state]}</Tag>}
+      <strong className={s.grow}>SSH 接入</strong>
+      <Tag color={b.state === 'trusted' ? 'green' : 'orange'}>{states[b.state]}</Tag>
+      <Button loading={busy} onClick={() => expanded ? reload() : open(true)}>{expanded ? '刷新 SSH 接入' : '查看 SSH 接入'}</Button>
     </div>
-    {(error || refs.error) && <Alert showIcon type="error" title={error || refs.error} />}
-    {notice && ['connected', 'unreachable', 'authentication_failed'].includes(notice) &&
-      <Alert showIcon type={notice === 'connected' ? 'success' : 'error'} title={states[notice]} />}
-    {detail && b && <>
-      {b.address && <div className={s.note}>
+    <div className={s.note}>
+      {b.address && b.state !== 'stale' ? <>
         <strong>{b.user}@{b.address}</strong> · 凭据 v{b.version} · 节点修订 {b.nodeRevision}
         <div className={s.code}>当前观测　{b.observed.algorithm} {b.observed.fingerprint || '尚未观测'}</div>
         <div className={s.code}>已信任　{b.trusted.algorithm} {b.trusted.fingerprint || '尚未核验'}</div>
-      </div>}
-      {b.state === 'changed' && <Alert type="error" showIcon title="主机身份变化，已停止认证。请通过独立渠道核实换钥。" />}
+      </> : endpoints.length ? endpoints.map(e =>
+        <div className={s.code} key={e.id}>{e.label} · {e.host} · 端口 {e.port}</div>) : <div>尚未登记 SSH 端点</div>}
+      <div>最近连通测试 · {detail.probedAt && detail.probeStatus ?
+        (states[detail.probeStatus] ?? detail.probeStatus) + ' · ' + new Date(detail.probedAt).toLocaleString('zh-CN') :
+        '当前配置暂无测试记录'}</div>
+    </div>
+    {b.state === 'changed' && <Alert type="error" showIcon title="主机身份变化，已停止认证。请通过独立渠道核实换钥。" />}
+    {(error || refs.error) && <Alert showIcon type="error" title={error || refs.error} />}
+    {notice === 'unreachable' && <Alert showIcon type="error" title={states[notice]} />}
+    {expanded && <>
       <div className={s.actions}>
         {can('observe') && b.address && b.state !== 'stale' && <Button disabled={busy} onClick={() => connect('sshObserve')}>观测主机指纹</Button>}
         {can('trust') && ['changed', 'pending'].includes(b.state) &&
@@ -101,7 +115,7 @@ function Connection({ account, client, node }: Props) {
     {plan && <Sensitive client={client} title={plan.action === 'trust' ? '核验主机指纹' : '确认 SSH 接入配置'}
       danger={plan.action === 'trust' ? '请与服务器控制台或独立可信记录核对完整指纹。' : '保存后旧快照失效。更换端点或节点修订后需重新核验。'}
       verify={proof => client.call('sshReview', { proof, change: plan })}
-      submit={async token => { await client.call('sshApply', { token, change: plan }); report(''); await load() }}
+      submit={async token => { await client.call('sshApply', { token, change: plan }); reload() }}
       close={() => review(undefined)}>
       <div className={s.note}>{node.name} · 修订 {node.revision}
         {plan.action === 'trust' ? <><div>{b?.address}</div><div className={s.code}>之前　{b?.trusted.fingerprint || '未信任'}</div>
@@ -110,7 +124,7 @@ function Connection({ account, client, node }: Props) {
             <div className={s.code}>{plan.config.credentialId} · v{plan.config.version}</div></>}
       </div>
     </Sensitive>}
-  </div>
+  </section>
 }
 
 export default function Connections(context: Context) {

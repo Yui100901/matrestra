@@ -314,9 +314,22 @@ func TestBatchFrozenRevisionWavesAndRevocation(t *testing.T) {
 		t.Fatal(r.Summary)
 	}
 	b.pull(t, r.Items[1], false)
+	frozen := func() string {
+		t.Helper()
+		var encoded string
+		if err := b.db.Read().QueryRowContext(t.Context(),
+			"SELECT frozen FROM node_snapshots WHERE id=? AND group_id=?", r.Summary.SnapshotID, b.group.ID).Scan(&encoded); err != nil {
+			t.Fatal(err)
+		}
+		return encoded
+	}
+	original := frozen()
 	n := addNode(t, inv, b.actor, b.def, "后加灯具")
 	b.group.Members = append(b.group.Members, api.NodePlacement{ID: n.ID, Revision: n.Revision, SceneRole: "照明"})
 	b.group = saveGroup(t, inv, b.actor, b.group)
+	if frozen() != original {
+		t.Fatal("adding a group member modified a frozen snapshot")
+	}
 	cmd := b.pull(t, r.Items[0], true)
 	b.result(t, cmd, "failed")
 	b.tick(t)

@@ -1,0 +1,5 @@
+.hits { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-block: 8px; }
+.hits small { color: var(--muted); padding-inline: 12px; }
+.hits a { flex-direction: column; justify-content: center; overflow-wrap: anywhere; }
+.hits a[href] { align-items: stretch; gap: 2px; padding: 7px 12px; }
+.hits a small { padding: 0; }
