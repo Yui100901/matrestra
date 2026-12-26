@@ -44,11 +44,11 @@ function Impact({ item: { policy: p, impact: v } }: { item: ControlGrant | Contr
   ]} />
 }
 
-export default function Controls(props: Context & { focus?: string }) {
+export default function Controls(props: Context & { focus?: string; policies?: boolean }) {
   const { client, account } = props
-  const manager = !props.focus && account.permissions.includes('ai.configure')
-  const request = !props.focus && account.permissions.includes('ai.request')
-  const history = request || account.permissions.includes('ai.review')
+  const manager = !!props.policies && !props.focus && account.permissions.includes('ai.configure')
+  const request = !props.policies && !props.focus && account.permissions.includes('ai.request')
+  const history = request || !props.policies && account.permissions.includes('ai.review')
   const config = useRead(client, 'assistantControls', manager || request)
   const [before, jump] = useState(0)
   const list = useQuery(client, 'controlHistory', { before, id: props.focus }, history)

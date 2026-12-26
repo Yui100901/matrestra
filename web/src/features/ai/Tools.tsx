@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Alert, Button, Select, Tag } from 'antd'
 import type { AssistantPolicy, AssistantTools } from '../../api/generated'
 import type { Context } from '../account/Workspace'
+import { PageLink } from '../../patterns/Navigation'
 import { useRead } from '../../patterns/useRead'
 import Sensitive from '../../patterns/Sensitive'
 import { Panel } from '../../ui'
@@ -18,7 +19,8 @@ export default function Tools({ client, account, tools, refreshTools }: Context 
   const [change, confirm] = useState<Change>()
   const [notice, report] = useState('')
   const tool = tools.installed.find(t => t.id === 'graph.save_draft')
-  const graphs = useRead(client, 'graphList', !!tool && [...account.permissions, ...account.scoped].includes('engine.read'))
+  const read = [...account.permissions, ...account.scoped].includes('engine.read')
+  const graphs = useRead(client, 'graphList', !!tool && read)
   const target = graphs.data?.find(g => g.id === graph)
   const actor = tools.members.find(m => m.id === member)
   const current = tools.policies.find(p => p.graphId === graph && p.memberId === member)
@@ -37,10 +39,13 @@ export default function Tools({ client, account, tools, refreshTools }: Context 
   return <Panel title="草稿工具授权" extra={<Button onClick={() => { report(''); void reload() }}>刷新工具策略</Button>}>
     <div className={s.stack}>
       {notice && <Alert showIcon type="success" title={notice} />}
-      {!tool ? <div>未安装或未启用执行图工具。</div> : <>
+      {!tool ? <div>未安装或未启用执行图工具。<PageLink to="modules" label="核对执行图模块" /></div> : <>
         <div className={s.actions}><Tag color="blue">{tool.risk === 'low' ? '低风险 · 需审批' : '需审批'}</Tag><strong>{tool.label}</strong>
           <span className={s.code}>{tool.id} · v{tool.version}</span></div>
         <div className={s.muted}>默认关闭。每条策略只允许一名成员向一张图提交提案。保存仍需本人拥有编辑权、独立审批及二次验证。仅支持未停用的单一手动入口。</div>
+        {!tools.members.length && <div>没有可选发起人。请先分配「发起并提交已批准的草稿」（ai.propose）。</div>}
+        {!read ? <div>选择授权执行图需要读取权（engine.read）。</div> :
+          graphs.data?.length === 0 && <div>没有可见的执行图。请先创建或申请读取已有执行图。</div>}
         {graphs.error && <Alert showIcon type="warning" title={graphs.error} />}
         <div className={s.fields}>
           <label className={s.field}>发起成员
@@ -48,11 +53,15 @@ export default function Tools({ client, account, tools, refreshTools }: Context 
               options={tools.members.map(m => ({ value: m.id, label: m.displayName + ' · ' + m.id.slice(-6) }))} />
           </label>
           <label className={s.field}>授权执行图
-            <Select aria-label="授权执行图" placeholder="选择已有执行图" value={target?.id} onChange={chooseGraph}
+            <Select aria-label="授权执行图" disabled={!read} placeholder="选择已有执行图" value={target?.id} onChange={chooseGraph}
               options={graphs.data?.map(g => ({ value: g.id, label: g.name + ' · 修订 ' + g.revision }))} />
           </label>
         </div>
-        <div><Button disabled={!actor || !target || active} onClick={review}>{active ? '已启用' : '启用草稿工具'}</Button></div>
+        <div className={s.actions}>
+          <Button disabled={!actor || !target || active} onClick={review}>{active ? '已启用' : '启用草稿工具'}</Button>
+          <PageLink to="grants" label="核对草稿授权" />
+          <PageLink to="engine" label="查看执行图" />
+        </div>
         {tools.policies.map(p => {
           const who = tools.members.find(m => m.id === p.memberId)
           const name = graphs.data?.find(g => g.id === p.graphId)?.name

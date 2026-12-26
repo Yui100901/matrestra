@@ -40,10 +40,9 @@ export function DraftOptions({ client, create, read, models, plan, change, busy 
     </div>
     {list.error && <Alert type="warning" title={list.error} />}
     {read && <div><Button disabled={busy} onClick={() => { change({ ...blankPlan, method: plan.method }); void list.reload() }}>刷新目标修订</Button></div>}
-    <div className={s.muted}>
-      {plan.method === 'template' ? '模板在本机生成，无需模型或适配器。' : '仅发送本轮要求与可用的步骤契约和输入槽。组合方式还会发送模板。'}
-      预览不会保存、发布、启动或启用触发器。可尝试“并行等待，汇合后结束”。
-    </div>
+    {plan.method !== 'template' && <div className={s.muted}>
+      仅发送本轮要求与可用的步骤契约和输入槽。组合方式还会发送模板。预览不会保存、发布、启动或启用触发器。
+    </div>}
   </div>
 }
 

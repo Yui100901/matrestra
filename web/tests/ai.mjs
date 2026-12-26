@@ -1,3 +1,4 @@
+import { checkEntry } from './ai-entry.mjs'
 import { checkControls } from './ai-controls.mjs'
 import { checkApproval } from './ai-approval.mjs'
 import { checkProvider } from './ai-provider.mjs'
@@ -31,6 +32,7 @@ try {
       await api(page, url, 'ai/check', { protocol: 1 }, 403)
       await assign(admin, url, user.id, '助手与手工图', ['ai.use', 'ai.manage', 'engine.read', 'engine.create'])
       await page.goto(url + '/console/ai')
+      await button(page, '检查模型设置').click()
       await text(page, '未安装适配器').waitFor()
       await text(page, '配置模型与凭据').waitFor()
       assert.doesNotMatch(await page.locator('body').innerText(), /MATRESTRA_|worker\.js/)
@@ -53,6 +55,7 @@ try {
       await page.reload()
       await text(page, '等待检查').waitFor()
       await check('适配器可用')
+      await button(page, '问答与草稿').click()
       await text(page, '提问需要凭据使用权和本人获准的模型连接。').waitFor()
       assert.equal(await button(page, '发送问题').count(), 0)
       await checkbox(page, '引用授权摘要进行诊断').check()
@@ -75,6 +78,7 @@ try {
       assert.deepEqual(await api(page, url, 'engine'), [])
       await noOverflow(page)
       await checkbox(page, '生成执行图草稿').uncheck()
+      await button(page, '模型设置').click()
       await button(page, '调整顺序').click()
       await button(page, '选用 east').click()
       await button(page, '选用 west').click()
@@ -111,6 +115,7 @@ try {
     await checkControls(browser, tag)
   }
 
+  await checkEntry(browser)
   await checkProvider(browser, installed)
   await withHost('dist-ai', async (url, code) => {
     const admin = await browser.newPage()
@@ -120,12 +125,14 @@ try {
     const user = await member(admin, page, url)
     await assign(admin, url, user.id, '助手', ['ai.use', 'engine.create'])
     await page.goto(url + '/console/ai')
+    await button(page, '模型状态').click()
     await text(page, 'Node.js 不可用').waitFor({ timeout: 10000 })
     await text(page, '未配置外部模型，可继续在手工工作台操作。').waitFor()
     assert.equal(await button(page, '调整顺序').count(), 0)
     await page.getByText(/部署管理员在服务端的 AI 模型清单/).waitFor()
     await button(page, '刷新模型清单').click()
     assert.doesNotMatch(await page.locator('body').innerText(), /MATRESTRA_|worker\.js/)
+    await button(page, '问答与草稿').click()
     await button(page, '使用离线模板').click()
     await page.getByText('模板在本机生成，无需模型或适配器。', { exact: false }).waitFor()
     assert.equal((await api(page, url, 'ai/check', { protocol: 1 })).state, 'node_unavailable')
