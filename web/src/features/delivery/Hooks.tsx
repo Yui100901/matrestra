@@ -10,6 +10,7 @@ import { useAction } from '../../patterns/useAction'
 import CopyableID from '../../patterns/CopyableID'
 import { useRead } from '../../patterns/useRead'
 import Sensitive from '../../patterns/Sensitive'
+import { checkoutFailure } from './Capacity'
 import s from '../../patterns/Fields.module.css'
 
 const states: Record<string, string> = {
@@ -89,7 +90,7 @@ export default function Hooks({ client, project }: { client: Client, project: Pr
         </div>
         {data.canManage && <>
           {v.method === 'poll' && v.enabled && <Button loading={busy} onClick={() => void run(async () => {
-            const row = await client.call('repoPoll', { id: v.id, revision: v.revision })
+            const row = await client.call('repoPoll', { id: v.id, revision: v.revision }).catch(checkoutFailure)
             report(states[row.decision] || row.decision)
             await reload()
           })}>立即轮询</Button>}

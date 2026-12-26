@@ -16,7 +16,7 @@ export const labels: Record<string, string> = {
   withdrawing: '新入口已冻结', restored: '已允许恢复旧入口', finished: '演练已结束',
   save: '保存盘点', compare: '登记对照', freeze_old: '确认旧入口已停用', enable_new: '放行验证过的新版本',
   freeze_new: '立即冻结新入口', restore_old: '允许恢复旧入口', finish: '结束隔离演练',
-  comparison: '等待同提交双跑记录', parameters: '入口参数不同', content: '产物摘要不同', tests: '测试结果未通过',
+  capacity: '交付容量或作业秘密约束未满足', comparison: '等待同提交双跑记录', parameters: '入口参数不同', content: '产物摘要不同', tests: '测试结果未通过',
   business: '业务检查未通过', commit: '仓库或提交不一致', deployment: '目标回执未通过', upstream: '上游运行不同',
 }
 export const next: Record<string, string[]> = {

@@ -30,6 +30,11 @@ func ValidInventory(v api.JobInventory) bool {
 	if !note(v.Name, 80) || !note(v.Owner, 80) || !slices.Contains([]string{"BUILD_ONLY", "BUILD_DISTRIBUTE"}, v.Recipe) || len(v.Facts) != len(jobAreas) || len(v.Parameters) > 12 {
 		return false
 	}
+	if v.Estimate != nil {
+		if _, ok := Assess(*v.Estimate, false); !ok {
+			return false
+		}
+	}
 	seen := map[string]bool{}
 	for _, f := range v.Facts {
 		if seen[f.Area] || !slices.Contains(jobAreas, f.Area) || !slices.Contains([]string{"reuse", "rebind", "rewrite", "unsupported"}, f.Mapping) || !note(f.Note, 160) {
@@ -52,6 +57,9 @@ func ValidInventory(v api.JobInventory) bool {
 
 func InventoryBlockers(v api.JobInventory) []string {
 	blockers := []string{}
+	if capacity := InventoryCapacity(v); capacity != nil && capacity.Blocked {
+		blockers = append(blockers, "capacity")
+	}
 	for _, f := range v.Facts {
 		if f.Mapping == "unsupported" || f.Mapping != "reuse" && !f.Resolved {
 			blockers = append(blockers, "fact."+f.Area)

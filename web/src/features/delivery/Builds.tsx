@@ -1,3 +1,4 @@
+import Capacity, { capacityMessage } from './Capacity'
 import NextStep from '../../patterns/NextStep'
 import { DeliveryLink, ServerSetup } from './Prerequisites'
 import { useEffect, useState } from 'react'
@@ -23,6 +24,7 @@ function BuildRecord({ v }: { v: BuildResult }) {
       <Tag>{labels[v.status] ?? v.status}</Tag><strong>{v.step} · 第 {v.iteration} 次</strong>　{new Date(v.startedAt).toLocaleString()}
       <div>运行 <CopyableID value={v.runId} label="复制运行编号" /> · 任务 <CopyableID value={v.id} label="复制任务编号" /></div>
       <div>配置 <CopyableID value={v.profileId} label="复制配置编号" /> v{v.profileRevision} · {v.source} · 退出码 {v.exit}</div>
+      {v.capacity && <Alert type="error" title={capacityMessage(v.capacity)} />}
       {v.artifacts?.map((id, i) => <div key={id}>{i ? '次产物' : '主产物'} <CopyableID value={id} label="复制产物编号" /></div>)}
       {v.repository && <div>仓库锁 <CopyableID value={v.repository} label="复制仓库锁定编号" /></div>}
       {v.status === 'review' && <span>执行中或回执未确认，核对实际副作用后再操作。</span>}
@@ -66,6 +68,8 @@ export default function Builds({ client, project, task = '' }: { client: Client,
       <Button disabled={!!draft} onClick={() => { refresh(revision + 1); if (task) exact.reload() }}>刷新构建</Button>
     </div>}>
       <div className={s.stack}>
+        <Capacity key={draft ? 'draft-' + products.map(p => p.kind).join() : 'preview'} client={client} projectId={project.id}
+          declared={draft ? products : undefined} />
         {!page.canConfigure && !page.profiles.length && <NextStep kind="readonly" message="需要项目构建配置权限才能新建配置，请联系项目管理员。" />}
         {page.canConfigure && !first && <ServerSetup detail={detail} purpose="构建" />}
         {page.canConfigure && first && !draft && !page.profiles.length && <NextStep kind="empty"
@@ -100,7 +104,7 @@ export default function Builds({ client, project, task = '' }: { client: Client,
           </div>)}
           <div className={s.actions}>
             <Button disabled={products.length >= 2} onClick={() => edit({ ...draft, products: [...products, { kind: 'file', path: '', name: '' }] })}>登记构建产物</Button>
-            <span className={s.muted}>可选，最多两项，合计 16 MiB。使用构建凭据的步骤不能导出产物。</span>
+            <span className={s.muted}>可选。添加后可在上方按产物顺序试算容量。</span>
           </div>
           <div className={s.note}>仅在登记的隔离机上以非特权账号执行受信任脚本。工作目录、只读参数清单和输出路径见《项目 Shell 构建》部署说明。请勿写入明文凭据。</div>
           <div className={s.actions}>

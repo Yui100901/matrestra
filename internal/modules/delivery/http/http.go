@@ -9,6 +9,7 @@ import (
 )
 
 func Mount(r chi.Router, s *app.Service) {
+	r.Post(api.Path("deliveryCapacity"), httpx.Post(s.Capacity))
 	r.Post(api.Path("migrationList"), httpx.Post(s.Migrations))
 	r.Post(api.Path("migrationDetail"), httpx.Post(s.MigrationDetail))
 	r.Post(api.Path("migrationReview"), httpx.Post(s.ReviewMigration))
@@ -40,9 +41,9 @@ func Mount(r chi.Router, s *app.Service) {
 	r.Post(api.Path("repoHooks"), httpx.Post(s.Hooks))
 	r.Post(api.Path("repoHookReview"), httpx.Post(s.HookReview))
 	r.Post(api.Path("repoHookApply"), httpx.Post(s.HookApply))
-	r.Post(api.Path("repoPoll"), httpx.Post(s.Poll))
+	r.Post(api.Path("repoPoll"), checkout(s.Poll))
 	r.Post(api.Path("repositories"), httpx.Post(s.Repositories))
 	r.Post(api.Path("repoReview"), httpx.Post(s.Review))
 	r.Post(api.Path("repoApply"), httpx.Post(s.Apply))
-	r.Post(api.Path("repoLock"), httpx.Post(s.Lock))
+	r.Post(api.Path("repoLock"), checkout(s.Lock))
 }

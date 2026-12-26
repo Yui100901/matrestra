@@ -23,7 +23,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/delivery/domain"
 )
 
-const MaxContent = 16 << 20
+const MaxContent = domain.MaxSourceBytes
 
 var ErrSource = errors.New("repository unavailable or not admitted")
 
@@ -105,12 +105,14 @@ func (r Registry) Version(space string, d api.RepoSet) (string, error) {
 }
 
 type buffer struct {
-	b     bytes.Buffer
-	limit int
+	b        bytes.Buffer
+	limit    int
+	overflow bool
 }
 
 func (b *buffer) Write(data []byte) (int, error) {
 	if len(data) > b.limit-b.b.Len() {
+		b.overflow = true
 		return 0, ErrSource
 	}
 	return b.b.Write(data)
@@ -147,6 +149,12 @@ func (g repo) command(ctx context.Context, input string, limit int, args ...stri
 	out := buffer{limit: limit}
 	cmd.Stdout = &out
 	if err := cmd.Run(); err != nil {
+		// A very large tree can fill the bounded listing buffer. Allow only
+		// complete records to explain the failure, never to admit the tree.
+		if out.overflow && args[0] == "ls-tree" {
+			raw := out.b.Bytes()
+			return raw[:bytes.LastIndexByte(raw, 0)+1], ErrSource
+		}
 		return nil, ErrSource
 	}
 	return out.b.Bytes(), nil

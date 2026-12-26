@@ -1,3 +1,4 @@
+import Capacity, { checkoutFailure } from './Capacity'
 import NextStep from '../../patterns/NextStep'
 import { PageLink } from '../../patterns/Navigation'
 import { useEffect, useState } from 'react'
@@ -73,6 +74,7 @@ export default function Repositories({ client, project }: { client: Client, proj
     {error && <Alert type="error" title={error} />}
     <Panel title="代码来源" extra={!draft && page.canManage && <Button onClick={() => { clear(); edit(page.set) }}>配置仓库</Button>}>
       <div className={s.stack}>
+        <Capacity client={client} projectId={project.id} lock={page.locks.find(m => m.revision === page.set.revision)} />
         {!page.origins.length && <NextStep kind="required" message="暂无可用的代码来源。请联系部署管理员在服务端登记本空间可信的 Git 仓库，完成后重新打开项目仓库。"
           action={<PageLink to="modules" label="查看模块自检" />} />}
         {draft ? <>
@@ -92,7 +94,7 @@ export default function Repositories({ client, project }: { client: Client, proj
           <div className={s.actions}>
             <Button disabled={busy} onClick={() => void run(reload)}>刷新版本</Button>
             {page.canCheckout && !!page.set.items.length && <Button type="primary" loading={busy} onClick={() => void run(async () => {
-              await client.call('repoLock', { projectId: project.id, revision: page.set.revision })
+              await client.call('repoLock', { projectId: project.id, revision: page.set.revision }).catch(checkoutFailure)
               await reload()
             })}>锁定提交</Button>}
           </div>
@@ -104,7 +106,7 @@ export default function Repositories({ client, project }: { client: Client, proj
         message={page.canCheckout ? '先登记代码来源，再点击「锁定提交」生成提交摘要及锁定记录。' : '需要仓库检出权限。请联系有权限的成员登记来源并锁定提交。'} />}
       {page.locks.map(m => <div key={m.id} className={s.row}>
         <div className={s.grow}>
-          <strong>{new Date(m.createdAt).toLocaleString()}</strong> · 仓库修订 {m.revision} · {m.bytes} 字节
+          <strong>{new Date(m.createdAt).toLocaleString()}</strong> · 仓库修订 {m.revision} · {m.bytes} 字节 · {m.files == null ? '文件数待实测' : m.files + ' 个文件'}
           <div>版本 <CopyableID value={m.id} label="复制仓库锁定编号" /></div>
           <div>SHA-256 <CopyableID value={m.digest} label="复制仓库锁定摘要" /></div>
           {m.pins.map(p => <div className={s.note} key={p.alias}>

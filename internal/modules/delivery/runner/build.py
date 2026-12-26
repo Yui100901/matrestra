@@ -121,13 +121,19 @@ def build(request, base):
             try:
                 reply["Output"] = read_value(output)
                 reply["Platform"] = platform_id()
-                budget = [16 << 20]
+                budget = [PRODUCT_BYTES]
                 fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
                 try:
-                    reply["Products"] = [read_content(fd, v["path"], v["kind"], budget)
-                                         for v in (request.get("Products") or [])]
+                    products = []
+                    for i, v in enumerate(request.get("Products") or [], 1):
+                        products.append(read_content(fd, v["path"], v["kind"], budget))
+                    reply["Products"] = products
                 finally:
                     os.close(fd)
+            except CapacityOverflow as error:
+                reply.pop("Output", None)
+                reply["Capacity"] = dict(Code=error.code, Used=error.used, Product=i)
+                reply["Status"] = "failed"
             except (ValueError, OSError):
                 reply["Status"] = "failed"
         return reply

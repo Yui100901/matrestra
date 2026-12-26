@@ -65,6 +65,7 @@ func (s *Service) inspectMigration(ctx context.Context, tx *sql.Tx, a access.Sub
 		if j.Inventory.Parameters == nil {
 			j.Inventory.Parameters = []api.JobParameter{}
 		}
+		j.Capacity = domain.InventoryCapacity(j.Inventory)
 		j.State = "inventory"
 		j.Blockers = append(domain.InventoryBlockers(j.Inventory), "comparison")
 		j.Comparison, j.Witness = nil, nil
