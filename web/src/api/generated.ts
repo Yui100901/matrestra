@@ -967,6 +967,7 @@ export interface ArtifactPage {
   more: boolean;
 }
 export interface ArtifactQuery {
+  id?: string;
   projectId: string;
   offset: number;
 }

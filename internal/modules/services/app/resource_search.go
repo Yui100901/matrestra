@@ -15,7 +15,7 @@ func (s *Service) FindServices(ctx context.Context, tx *sql.Tx, a access.Subject
 	if err != nil {
 		return err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT id,name,COALESCE(json_extract(policy,'$.enabled'),0)
+	rows, err := tx.QueryContext(ctx, `SELECT id,name,COALESCE(json_extract(CAST(policy AS TEXT),'$.enabled'),0)
  FROM service_records WHERE space_id=?`, a.Space)
 	if err != nil {
 		return err
