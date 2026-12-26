@@ -9,6 +9,7 @@ import (
 
 func Mount(r chi.Router, s *identityapp.Service) {
 	r.Get(api.Path("deviceList"), httpx.Get(s.List))
+	r.Post(api.Path("deviceOverview"), httpx.Post(s.Overview))
 	r.Post(api.Path("devicePreview"), httpx.Post(s.Preview))
 	r.Post(api.Path("deviceReview"), httpx.Post(s.Review))
 	r.Post(api.Path("deviceApply"), httpx.Post(s.Apply))
