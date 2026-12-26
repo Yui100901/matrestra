@@ -72,6 +72,9 @@ type UpdateMember struct {
 	Enabled  bool   `json:"enabled"`
 }
 type ActiveSession struct {
+	Marker    string `json:"marker"`
+	System    string `json:"system,omitempty"`
+	Browser   string `json:"browser,omitempty"`
 	ID        string `json:"id"`
 	CreatedAt int64  `json:"createdAt"`
 	ExpiresAt int64  `json:"expiresAt"`

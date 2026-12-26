@@ -271,10 +271,23 @@ func (s *Service) issue(ctx context.Context, tx *sql.Tx, member string, epoch in
 	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at<=?", now); err != nil {
 		return "", err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO sessions(token_hash,id,member_id,epoch,created_at,expires_at) VALUES(?,?,?,?,?,?)`, key[:], rand.Text(), member, epoch, now, expires); err != nil {
-		return "", err
+	source, _ := ctx.Value(sourceKey{}).(sessionSource)
+	id := rand.Text()
+	// Separate random draws for the cookie, revocation ID and display marker.
+	for {
+		marker := rand.Text()[:8]
+		res, err := tx.ExecContext(ctx, `INSERT INTO sessions(token_hash,id,member_id,epoch,created_at,expires_at,client_system,client_browser,marker)
+ VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(member_id,marker) DO NOTHING`,
+			key[:], id, member, epoch, now, expires, source.system, source.browser, marker)
+		if err != nil {
+			return "", err
+		}
+		if n, err := res.RowsAffected(); err != nil {
+			return "", err
+		} else if n == 1 {
+			return token, nil
+		}
 	}
-	return token, nil
 }
 
 // Verify compares against the current password outside the writer. The
