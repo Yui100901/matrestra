@@ -6,7 +6,7 @@ import type { Capabilities, PermissionTarget } from '../../api/generated'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { businessWords } from '../../patterns/businessWords'
-import { matchesSearch } from '../../patterns/search'
+import { matchesSearch, nameTerms } from '../../patterns/search'
 import { describe } from '../account/moduleGuide'
 import { useNavigation } from '../../patterns/Navigation'
 import { memberName } from '../account/member'
@@ -18,7 +18,7 @@ const key = (t: PermissionTarget) => JSON.stringify([t.module, t.id])
 function option(t: PermissionTarget) {
   const label = t.name ? t.name + ' · ' + describe(t.module).title + ' · ' + t.module + ' · ' + objectScope(t) :
     t.module + ' · ' + objectScope(t)
-  return { value: key(t), label, words: [label, t.id, scopeName(t.scope), describe(t.module).title, ...businessWords(t.module)] }
+  return { value: key(t), label, words: [label, ...nameTerms(t.name), t.id, scopeName(t.scope), describe(t.module).title, ...businessWords(t.module)] }
 }
 
 export default function Effective(props: Context) {
