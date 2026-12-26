@@ -24,7 +24,7 @@ func publishSetting(t *testing.T, h *projectLab, ctx context.Context, c api.Sett
 	if err != nil {
 		t.Fatal(c.Name, "preview", err)
 	}
-	ticket, err := h.service.ReviewSetting(ctx, api.SettingReview{Change: c, Stamp: v.Stamp, Proof: operatorProof()})
+	ticket, err := h.service.ReviewSetting(ctx, api.SettingReview{Change: c, Stamp: v.Stamp})
 	if err != nil {
 		t.Fatal(c.Name, "review", err)
 	}

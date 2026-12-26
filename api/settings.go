@@ -76,7 +76,7 @@ type SettingImpact struct {
 type SettingReview struct {
 	Change SettingChange `json:"change"`
 	Stamp  string        `json:"stamp"`
-	Proof  Proof         `json:"proof"`
+	Proof  Proof         `json:"proof,omitempty"`
 }
 type SettingApply struct {
 	Change SettingChange `json:"change"`
