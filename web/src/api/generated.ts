@@ -1529,6 +1529,8 @@ export interface SSHVerification {
   revision: number;
 }
 export interface SSHDetail {
+  probeStatus?: string;
+  probedAt?: number;
   actions: Array<string>;
   binding: SSHBinding;
   history: Array<SSHVerification>;
