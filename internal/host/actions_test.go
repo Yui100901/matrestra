@@ -85,6 +85,15 @@ func TestHTTPSActionsDeliveryAndConfirmation(t *testing.T) {
 	if err != nil || current.Attempts != 1 || current.Confirmation != "confirmed" || current.ReadingID != r.RecordID || current.ReceivedAt == 0 || current.FinishedAt == 0 {
 		t.Fatal(current, err)
 	}
+	ref := api.NodeRef{ID: h.node.ID}
+	receipts, err := s.Receipts(actor, ref)
+	want := api.ActionReceipt{ID: o.ID, Action: "dim", Source: "manual", State: "succeeded", Stage: "finished", At: current.FinishedAt, Confirmed: true}
+	if err != nil || receipts.NodeID != ref.ID || len(receipts.Items) != 1 || receipts.Items[0] != want {
+		t.Fatal("confirmed receipt", receipts, err)
+	}
+	if denied, err := s.Receipts(h.viewer, ref); !errors.Is(err, access.ErrDenied) || denied.NodeID != "" || len(denied.Items) != 0 {
+		t.Fatal("read without actions.read", denied, err)
+	}
 	query := api.ActionQuery{NodeID: h.node.ID, ReadingID: r.RecordID}
 	if linked, err := s.List(actor, query); err != nil || len(linked.Items) != 1 || linked.Items[0].ID != o.ID {
 		t.Fatal("missing confirmed action", linked, err)
@@ -108,6 +117,36 @@ func TestHTTPSActionsDeliveryAndConfirmation(t *testing.T) {
 	expectRejection(t, err, device.BusinessDenied)
 	if got, err := h.client.QueryAction(ctx, o.ID); err != nil || got.State != "succeeded" || got.Confirmation != "confirmed" {
 		t.Fatal(got, err)
+	}
+}
+
+func TestHTTPSActionsRecentReceipts(t *testing.T) {
+	h := sensorFixture(t, actions.Bundle)
+	s := controls(t, h.roleLab)
+	_, runner, _ := h.operator(t, "receiptactor", "actions.read", "actions.run")
+	_, reader, _ := h.operator(t, "receiptreader", "actions.read")
+	ref := api.NodeRef{ID: h.node.ID}
+	if page, err := s.Receipts(reader, ref); err != nil || page.NodeID != ref.ID || page.Items == nil || len(page.Items) != 0 {
+		t.Fatal("empty history", page, err)
+	}
+	// Keep the clock fixed to check stable admission ordering.
+	var ids []string
+	for range 4 {
+		o := submitAction(t, s, runner, dim(h.node))
+		cmd := poll(t, h, o.ID)
+		if _, err := h.client.ReportResult(t.Context(), success(cmd)); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, o.ID)
+	}
+	page, err := s.Receipts(reader, ref)
+	if err != nil || len(page.Items) != 3 {
+		t.Fatal("bounded history", page, err)
+	}
+	for i, v := range page.Items {
+		if v.ID != ids[len(ids)-i-1] || v.Action != "dim" || v.State != "succeeded" || v.Stage != "finished" || v.Confirmed || v.Checked {
+			t.Fatal("receipt order or status", page.Items, ids)
+		}
 	}
 }
 
@@ -302,6 +341,19 @@ func TestHTTPSActionsRecoveryAndLateResult(t *testing.T) {
 	s.Register(w)
 	w.Cycle(t.Context())
 	h.advance(31 * time.Second)
+	storedState := func() string {
+		t.Helper()
+		var state string
+		if err := h.db.Read().QueryRow("SELECT state FROM action_targets WHERE operation_id=?", o.ID).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	before := storedState()
+	receipts, err := s.Receipts(actor, api.NodeRef{ID: h.node.ID})
+	if err != nil || len(receipts.Items) != 1 || receipts.Items[0].State != "overdue" || before != "sent" || storedState() != before {
+		t.Fatal("reading a receipt must not expire an operation", before, receipts, err)
+	}
 	w.Cycle(t.Context())
 	poll(t, h, "")
 	state, err := h.client.QueryAction(t.Context(), o.ID)

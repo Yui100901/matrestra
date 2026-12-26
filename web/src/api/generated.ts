@@ -2602,6 +2602,20 @@ export interface ActionTaskPage {
   more: boolean;
   total: number;
 }
+export interface ActionReceipt {
+  id: string;
+  action: string;
+  source: string;
+  state: string;
+  stage: string;
+  at: number;
+  confirmed: boolean;
+  checked: boolean;
+}
+export interface ActionReceipts {
+  nodeId: string;
+  items: Array<ActionReceipt>;
+}
 export interface ActionPage {
   items: Array<DeviceAction>;
   next: number;
@@ -2757,6 +2771,7 @@ export interface DeviceUnread {
   alerts: number;
 }
 export interface DeviceOverviewItem {
+  canReadNode?: boolean;
   nodeId: string;
   name?: string;
   state?: string;
@@ -3853,6 +3868,7 @@ export interface Requests {
   actionApply: ApplyAction;
   actionGet: ActionRef;
   actionTasks: TaskQuery;
+  actionReceipts: NodeRef;
   actionList: ActionQuery;
   actionReviewCheck: ActionCheck;
   actionCheck: ApplyCheck;
@@ -4155,6 +4171,7 @@ export interface Responses {
   actionApply: DeviceAction;
   actionGet: DeviceAction;
   actionTasks: ActionTaskPage;
+  actionReceipts: ActionReceipts;
   actionList: ActionPage;
   actionReviewCheck: Ticket;
   actionCheck: DeviceAction;
@@ -4457,6 +4474,7 @@ export const endpoints = {
   actionApply: { method: "POST", path: "/api/v1/actions/apply" }, // DeviceAction
   actionGet: { method: "POST", path: "/api/v1/actions/get" }, // DeviceAction
   actionTasks: { method: "POST", path: "/api/v1/actions/tasks" }, // ActionTaskPage
+  actionReceipts: { method: "POST", path: "/api/v1/actions/receipts" }, // ActionReceipts
   actionList: { method: "POST", path: "/api/v1/actions/list" }, // ActionPage
   actionReviewCheck: { method: "POST", path: "/api/v1/actions/check/review" }, // Ticket
   actionCheck: { method: "POST", path: "/api/v1/actions/check" }, // DeviceAction

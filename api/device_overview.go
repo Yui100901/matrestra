@@ -39,6 +39,7 @@ type DeviceReadingTotals struct {
 // Missing dimensions mean unavailable, not zero. Only the recipient's
 // current, independently authorized projections are included.
 type DeviceOverviewItem struct {
+	CanReadNode   bool          `json:"canReadNode,omitempty"`
 	NodeID        string        `json:"nodeId"`
 	Name          string        `json:"name,omitempty"`
 	State         string        `json:"state,omitempty"`
