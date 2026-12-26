@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, choose, enable, field, identifier, member, settledDialog, text } from './live.mjs'
+import { api, apply, assign, bootstrap, button, choose, enable, field, identifier, member, noOverflow, settledDialog, text } from './live.mjs'
 
 const browser = await launch()
 try {
@@ -33,6 +33,79 @@ try {
         await main.getByText(expected.name, { exact: false }).filter({ visible: true }).first().waitFor()
         assert.deepEqual(new URL(tab.url()).searchParams.getAll('project'), [expected.id], new URL(tab.url()).pathname)
       }
+      await api(page, url, 'projects/apply', { change: {
+        action: 'environment', projectId: other.id, revision: other.revision, name: '项目联调区',
+      } })
+      const reads = []
+      const record = req => {
+        const path = new URL(req.url()).pathname.slice('/api/v1/'.length)
+        if (['projects/settings', 'delivery/overview', 'delivery/repositories', 'containers'].includes(path)) {
+          reads.push([path, req.postDataJSON()])
+        }
+      }
+      page.on('request', record)
+      const sections = page.getByRole('navigation', { name: '项目分区' })
+      const section = name => sections.getByRole('link', { name, exact: true })
+      const target = projects + '?project=' + other.id
+      await page.goto(target + '&tab=environments')
+      await text(page, '项目联调区').waitFor()
+      assert.deepEqual(reads, [])
+      await choose(page, '当前环境', '项目联调区')
+      const env = new URL(page.url()).searchParams.get('environment')
+      assert.ok(env)
+      await section('配置').click()
+      await text(page, other.name + ' / 项目联调区').waitFor()
+      assert.deepEqual(reads, [['projects/settings', { projectId: other.id, environment: env }]])
+      assert.equal(await button(page, '新增配置').count(), 0)
+      await section('关联资源').click()
+      await text(page, '暂无可见的资源引用').waitFor()
+      assert.equal(reads.length, 1)
+      await section('交付').click()
+      await page.getByRole('heading', { name: '代码来源', exact: true }).waitFor()
+      assert.ok(reads.some(([name, body]) => name === 'delivery/repositories' && body.id === other.id))
+      await page.getByRole('tab', { name: '构建配置' }).click()
+      await page.getByRole('heading', { name: 'Shell 构建', exact: true }).waitFor()
+      const copied = new URL(page.url())
+      assert.equal(copied.pathname, '/console/projects')
+      assert.equal(copied.searchParams.get('environment'), env)
+      assert.equal(copied.searchParams.get('panel'), 'builds')
+      await page.reload()
+      await page.getByRole('heading', { name: 'Shell 构建', exact: true }).waitFor()
+      if (tag === 'complete') {
+        await page.setViewportSize({ width: 320, height: 720 })
+        await page.getByRole('navigation', { name: '交付任务' }).getByRole('link', { name: '产物与部署' }).click()
+        await page.getByRole('tab', { name: '跨机部署' }).click()
+        await field(page, '按部署编号查询详情').fill('missing-operation')
+        await button(page, '查询详情').click()
+        await page.getByRole('dialog').waitFor()
+        const lookup = new URL(page.url()).searchParams
+        assert.equal(lookup.get('tab'), 'delivery')
+        assert.equal(lookup.get('environment'), env)
+        assert.equal(lookup.get('deployment'), 'missing-operation')
+        await page.keyboard.press('Escape')
+        await page.getByRole('dialog').waitFor({ state: 'hidden' })
+        await section('容器').click()
+        await page.getByRole('heading', { name: '项目记录', exact: true }).waitFor()
+        assert.ok(reads.some(([name, body]) => name === 'containers' && body.projectId === other.id))
+        assert.equal(new URL(page.url()).searchParams.get('environment'), env)
+        assert.equal(new URL(page.url()).searchParams.has('panel'), false)
+        await noOverflow(page)
+        await page.setViewportSize({ width: 1440, height: 960 })
+        const records = reads.length
+        await page.goto(page.url() + '&operation=one&operation=two')
+        await page.getByText(/当前记录不可用/).waitFor()
+        assert.equal(reads.length, records)
+        await button(page, '重新加载项目记录').click()
+        await page.getByRole('heading', { name: '项目记录', exact: true }).waitFor()
+        assert.equal(new URL(page.url()).searchParams.has('operation'), false)
+      } else assert.equal(await section('容器').count(), 0)
+      const count = reads.length
+      await page.goto(target + '&tab=settings&environment=missing')
+      await page.getByText(/链接中的环境不存在/).waitFor()
+      await page.goto(target + '&tab=settings&tab=delivery')
+      await page.getByText(/此项目分区不可用/).waitFor()
+      assert.equal(reads.length, count)
+      page.off('request', record)
       await page.goto(projects)
       await identifier(page, first.id).waitFor()
       assert.equal(new URL(page.url()).searchParams.has('project'), false)
@@ -76,8 +149,12 @@ try {
       await at(page, other)
       await page.goForward()
       await at(page, first)
+      await page.goto(url + '/console/delivery?project=' + other.id + '&environment=' + env + '&panel=builds')
+      await text(page, '来源环境 · 项目联调区').waitFor()
+      await page.getByRole('heading', { name: 'Shell 构建', exact: true }).waitFor()
       await page.goto(url + '/console/delivery?project=' + other.id + '&build=stale&deployment=old&environment=old')
       await at(page, other)
+      await button(page, '只查看项目交付').waitFor()
       await choose(page, '选择项目', first.name)
       await at(page, first)
       for (const key of ['build', 'deployment', 'environment']) assert.ok(!new URL(page.url()).searchParams.has(key))
