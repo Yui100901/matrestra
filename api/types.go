@@ -18,6 +18,7 @@ type Endpoint struct {
 }
 
 var Endpoints = []Endpoint{
+	{"resourceSearch", "POST", "/api/v1/resources/search", ResourceResults{}, ResourceQuery{}},
 	{"containerReviews", "POST", "/api/v1/containers/reviews", ReviewPage{}, ReviewQuery{}},
 	{"containerList", "POST", "/api/v1/containers", ContainerPage{}, ContainerQuery{}},
 	{"containerInventory", "POST", "/api/v1/containers/inventory", ContainerInventory{}, ContainerTarget{}},
