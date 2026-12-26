@@ -191,7 +191,7 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
             <div className={s.actions}>
               <span>环境 {envs.length} 个 · 可见资源引用 {refs.length} 条</span>
               {settings && <PageLink to="settings" params={scope} label="查看配置" />}
-              {containers && <PageLink to="containers" params={scope} label="查看容器与应用迁移" />}
+              {containers && <PageLink to="containers" params={scope} />}
             </div>
           </div>}
           {(overview || tab === 'environments') && <Panel title="项目环境" extra={manage &&
