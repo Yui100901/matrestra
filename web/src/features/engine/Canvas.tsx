@@ -1,14 +1,15 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent } from 'react'
-import { Button } from 'antd'
+import { Button, Tooltip } from 'antd'
 import { ApartmentOutlined, BranchesOutlined, CheckOutlined, ClockCircleOutlined, ExclamationCircleOutlined, MinusOutlined, PlusOutlined, PlayCircleOutlined } from '@ant-design/icons'
 import type { GraphDraft, GraphNode, StepSpec } from '../../api/generated'
 import { coord, specFor, title } from './model'
-import s from '../../patterns/Fields.module.css'
 import c from './Editor.module.css'
 
 type View = { x: number; y: number; zoom: number }
 type Drag = { pointer: number; x: number; y: number; view: View; node?: GraphNode }
+// Leave clear space for the zoom controls when fitting or centering a node.
+const drawingHeight = (el: HTMLElement) => Math.max(1, el.clientHeight - 70)
 const defaultView = { x: 32, y: 48, zoom: 1 }
 const zoomAt = (view: View, x: number, y: number, by: number) => {
   const zoom = Math.max(0.2, Math.min(2, view.zoom * by))
@@ -40,8 +41,8 @@ export default function Canvas({ draft, catalog, selected, choose, update, inval
     const xs = draft.nodes.map(n => n.x), ys = draft.nodes.map(n => n.y)
     const left = Math.min(...xs), top = Math.min(...ys)
     const width = Math.max(...xs) - left + 184, height = Math.max(...ys) - top + 84
-    const zoom = Math.max(.2, Math.min(1, (el.clientWidth - 44) / width, (el.clientHeight - 44) / height))
-    pan({ x: (el.clientWidth - width * zoom) / 2 - left * zoom, y: (el.clientHeight - height * zoom) / 2 - top * zoom, zoom })
+    const zoom = Math.max(.2, Math.min(1, (el.clientWidth - 44) / width, (drawingHeight(el) - 44) / height))
+    pan({ x: (el.clientWidth - width * zoom) / 2 - left * zoom, y: (drawingHeight(el) - height * zoom) / 2 - top * zoom, zoom })
   }
   useLayoutEffect(fit, [fitKey])
   useEffect(() => {
@@ -54,12 +55,21 @@ export default function Canvas({ draft, catalog, selected, choose, update, inval
       pan(v => e.ctrlKey || e.metaKey ? zoomAt(v, e.clientX - rect.left, e.clientY - rect.top, Math.exp(-e.deltaY * .003)) :
         { ...v, x: v.x - d * (e.shiftKey ? e.deltaY : e.deltaX), y: v.y - (e.shiftKey ? 0 : d * e.deltaY) })
     }
+    // Keep the same point at the center when rotating or resizing the workspace.
+    let width = el.clientWidth, height = drawingHeight(el)
+    const observer = new ResizeObserver(() => {
+      const dx = (el.clientWidth - width) / 2, dy = (drawingHeight(el) - height) / 2
+      width = el.clientWidth
+      height = drawingHeight(el)
+      if (dx || dy) pan(v => ({ ...v, x: v.x + dx, y: v.y + dy }))
+    })
+    observer.observe(el)
     el.addEventListener('wheel', wheel, { passive: false })
-    return () => el.removeEventListener('wheel', wheel)
+    return () => { observer.disconnect(); el.removeEventListener('wheel', wheel) }
   }, [])
   function zoom(by: number) {
     const el = root.current
-    if (el) pan(v => zoomAt(v, el.clientWidth / 2, el.clientHeight / 2, by))
+    if (el) pan(v => zoomAt(v, el.clientWidth / 2, drawingHeight(el) / 2, by))
   }
   function down(e: PointerEvent, node?: GraphNode) {
     if (!e.isPrimary || e.button !== 0) return
@@ -94,26 +104,28 @@ export default function Canvas({ draft, catalog, selected, choose, update, inval
     const el = root.current
     if (!el || drag.current) return
     const x = n.x * view.zoom + view.x, y = n.y * view.zoom + view.y
-    if (x < 8 || x + 184 * view.zoom > el.clientWidth - 8 || y < 8 || y + 84 * view.zoom > el.clientHeight - 8) {
-      pan({ ...view, x: el.clientWidth / 2 - (n.x + 92) * view.zoom, y: el.clientHeight / 2 - (n.y + 42) * view.zoom })
+    if (x < 8 || x + 184 * view.zoom > el.clientWidth - 8 || y < 8 || y + 84 * view.zoom > drawingHeight(el) - 8) {
+      pan({ ...view, x: el.clientWidth / 2 - (n.x + 92) * view.zoom, y: drawingHeight(el) / 2 - (n.y + 42) * view.zoom })
     }
   }
   useLayoutEffect(() => {
     const n = selected && nodes.get(selected)
     if (n) reveal(n)
   }, [selected])
-  return <div className={c.workspace}>
-    <div className={s.actions}>
+  return <div className={c.canvas}>
+    <div className={c.zoom} role="group" aria-label="画布缩放">
       <Button aria-label="缩小画布" icon={<MinusOutlined />} disabled={view.zoom <= .2} onClick={() => zoom(1 / 1.2)} />
       <span className={c.ratio}>{Math.round(view.zoom * 100)}%</span>
       <Button aria-label="放大画布" icon={<PlusOutlined />} disabled={view.zoom >= 2} onClick={() => zoom(1.2)} />
       <Button onClick={fit}>适应画布</Button>
-      <span className={s.muted}>{nodes.size} 个节点 · {draft.edges.length} 条连线</span>
     </div>
+    <Tooltip title={'滚轮或拖动空白处平移，Ctrl + 滚轮缩放。' + (update ? '选中节点可拖动或用方向键移动，按住 Shift 加快。' : '')}>
+      <span className={c.count} tabIndex={0}>{nodes.size} 个节点 · {draft.edges.length} 条连线</span>
+    </Tooltip>
     <div ref={root} tabIndex={0} role="region" aria-label="执行图画布" className={c.surface}
       style={{ backgroundSize: 20 * view.zoom + 'px ' + 20 * view.zoom + 'px', backgroundPosition: view.x + 'px ' + view.y + 'px' }}
       onPointerDown={e => down(e)} onPointerMove={e => move(e)} onPointerUp={e => move(e, true)} onPointerCancel={cancel} onKeyDown={e => keys(e)}>
-      {!nodes.size && <div className={c.placeholder}>{update ? '添加的节点会显示在这里。' : '此执行图暂无节点。'}</div>}
+      {!nodes.size && !update && <div className={c.placeholder}>此执行图暂无节点。</div>}
       <div className={c.layer} style={{ transform: 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.zoom + ')' }}>
         <svg className={c.wires} aria-hidden="true">
           <defs><marker id={marker} markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="currentColor" /></marker></defs>
@@ -141,6 +153,5 @@ export default function Canvas({ draft, catalog, selected, choose, update, inval
         })}
       </div>
     </div>
-    <div className={s.muted}>滚轮或拖动空白处平移，Ctrl + 滚轮缩放。{update && '选中节点可拖动或用方向键移动，按住 Shift 加快。'}</div>
   </div>
 }

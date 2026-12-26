@@ -58,7 +58,9 @@ export default function Telemetry({ client, account }: Context) {
   }
   const available = [...choices.values()].filter(v => v.rights.includes('notices.read') ||
     names.has(v.id) && (v.rights.includes('telemetry.read') || v.rights.includes('telemetry.events')))
-  const chosen = selected ? available.find(v => v.id === selected) : available.length === 1 ? available[0] : undefined
+  // A revoked deep link must not silently redirect to another device.
+  const chosen = selected ? available.find(v => v.id === selected) :
+    available.find(v => v.rights.includes('telemetry.read')) ?? available[0]
   const peers = available.filter(v => v.rights.includes('telemetry.history'))
   const actions = new Set(caps.data?.objects.filter(v => v.module === 'actions' && v.actions.includes('actions.read')).map(v => v.id))
   const canAct = chosen && caps.data?.objects.some(v => v.module === 'actions' && v.id === chosen.id && v.actions.includes('actions.read'))
@@ -73,11 +75,11 @@ export default function Telemetry({ client, account }: Context) {
       actions={<>
         {!denied && (peers.length > 0 || comparing) && <Button type={comparing ? 'default' : 'primary'} onClick={() => compare(!comparing)}>
           {comparing ? '返回单台观测' : '多设备对比'}</Button>}
-        <Button icon={<ReloadOutlined aria-hidden="true" />} onClick={() => void refresh()}>刷新观测</Button>
+        {(!comparing || denied || error) && <Button icon={<ReloadOutlined aria-hidden="true" />} onClick={() => void refresh()}>刷新观测</Button>}
       </>} />
     {denied ? <ErrorLine error="已清除对比数据。请检查所选设备的历史权限，再刷新观测。" retry={refresh} /> :
       error ? <ErrorLine error={error} retry={refresh} /> : !caps.data || canList && !list.data ? <LoadState state="loading" />
-      : comparing ? <Comparison client={client} peers={peers} initial={chosen?.id} actions={actions} epoch={epoch} block={block} />
+      : comparing ? <Comparison client={client} peers={peers} initial={chosen?.id} actions={actions} refresh={refresh} block={block} />
       : !available.length && !selected ? <LoadState state="empty" /> : <>
         <Panel>
           <div className={s.stack}>

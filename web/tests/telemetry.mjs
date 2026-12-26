@@ -3,6 +3,32 @@ import { launch, recordBuild, withHost } from './runtime.mjs'
 import { api, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, secret, settledDialog, text } from './live.mjs'
 import { checkDeviceModules, deviceAssembly, eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
+import { atTime, numeric, valueAxis } from '../src/features/telemetry/readingTrend.ts'
+
+const prior = { sampledAt: 1000, freshUntil: 4000, disposition: 'current', quality: 'good', valueJson: '55' }
+const bad = { ...prior, sampledAt: 1500, disposition: 'history', quality: 'bad', reason: 'quality' }
+const archived = { ...prior, sampledAt: 1600, disposition: 'history', reason: 'retained', valueJson: '20' }
+assert.equal(atTime([prior], 999, '%'), '此刻无采样')
+assert.equal(atTime([prior], 1000, '%'), '55%')
+assert.equal(atTime([prior, archived], 1600, '%'), '此刻仅有存档样本')
+assert.equal(atTime([prior, archived], 3000, '%'), '此刻无采样 · 参考 2 秒前 55%')
+assert.equal(atTime([prior], 4000, '%'), '此刻无采样')
+assert.equal(atTime([prior, bad], 2000, '%'), '此刻无采样')
+assert.equal(atTime([prior, bad], 1500, '%'), '此刻质量未达标')
+assert.ok(['false', 'null', '"55"', '[]', '1e3000'].every(valueJson => !numeric({ valueJson })))
+assert.equal(valueAxis([55, 55, 55]).ratio(55), .5)
+assert.equal(valueAxis([-Number.MAX_VALUE, Number.MAX_VALUE]).ratio(0), .5)
+for (const values of [[25.0001, 25.0003], [1e6, 1e6 + 1], [1.001e-6, 1.002e-6], [-9e12, -9e12 + 1], [1, 1 + Number.EPSILON]]) {
+  const { ticks, offset = 0, ratio } = valueAxis(values)
+  assert.ok(ticks.every(v => v.length <= 11))
+  const [top, middle, bottom] = ticks.map(Number)
+  assert.ok(top > middle && middle > bottom)
+  assert.equal(ratio(values[0]), 1)
+  assert.equal(ratio(values[1]), 0)
+  assert.ok(Math.abs((top + offset) - values[1]) <= Number.EPSILON * Math.abs(values[1]))
+  assert.ok(Math.abs((bottom + offset) - values[0]) <= Number.EPSILON * Math.abs(values[0]))
+}
+
 const tag = deviceAssembly('sensors')
 const browser = await launch()
 try {
@@ -53,6 +79,9 @@ try {
     await text(card('humidity'), '已过期').waitFor()
     await noOverflow(operator)
     await button(operator, '历史样本').click()
+    const history = operator.getByRole('img', { name: '单台采样趋势' })
+    await history.waitFor()
+    await operator.getByRole('combobox', { name: '趋势属性' }).waitFor()
     await text(operator, '仅存档 · 保留消息').waitFor()
     for (const name of ['亮度', 'brightness', 'lux']) {
       await field(operator, '筛选字段键').fill(name)
@@ -64,6 +93,8 @@ try {
       const { items } = await result.json()
       assert.deepEqual(items.map(v => v.key), key === 'lux' ? ['lux'] : ['brightness', 'brightness'])
       await text(operator, key === 'lux' ? '177lx' : '35%').waitFor()
+      await history.waitFor()
+      assert.equal(await history.locator('circle').count(), 1, 'a retained message does not become a trusted point')
     }
     await noOverflow(operator)
     await reader.goto(url + '/console/telemetry')
@@ -112,13 +143,24 @@ try {
     await center.report('brightness', 63)
     await west.report('brightness', 55)
     await operator.setViewportSize({ width: 320, height: 850 })
+    await operator.goto(url + '/console/telemetry')
+    await button(operator, '实际与期望').waitFor()
+    await operator.goto(url + '/console/telemetry?node=inaccessible')
+    await text(operator, '原节点不可用或无观测权限，请重新选择').waitFor()
+    assert.equal(await button(operator, '实际与期望').count(), 0)
     await operator.goto(url + '/console/telemetry?node=' + node.id)
     await button(operator, '多设备对比').click()
     await text(operator, '1 · 东会议室（基准）').waitFor()
     const selectPeers = operator.getByRole('combobox', { name: '对比设备' })
     const addPeer = async (peer, query = peer.node.name) => {
       await selectPeers.fill(query)
-      await operator.locator('.ant-select-dropdown:visible').getByText(peer.node.name + ' · ' + peer.node.id, { exact: true }).click()
+      const menu = operator.locator('.ant-select-dropdown:visible')
+      const row = menu.getByText(peer.node.name + ' · ' + peer.node.id, { exact: true })
+      await row.waitFor()
+      const panel = await menu.boundingBox()
+      const property = await operator.getByRole('combobox', { name: '对比属性 1' }).boundingBox()
+      assert.ok(panel.y + panel.height <= property.y)
+      await row.click()
       await selectPeers.press('Escape')
     }
     await addPeer(center)
@@ -142,13 +184,24 @@ try {
     await button(operator, '展开设备和属性').click()
     await operator.getByRole('combobox', { name: '对比属性 3' }).waitFor()
     await text(operator, '最大差值 8 个百分点').waitFor()
-    await operator.getByRole('img', { name: '同单位采样趋势' }).waitFor()
+    assert.equal(await button(operator, '刷新观测').count(), 0)
+    const chart = operator.getByRole('img', { name: '同单位采样趋势' })
+    await chart.waitFor()
+    assert.equal(await chart.locator('text').count(), 3)
+    const ticks = await chart.locator('text').allTextContents()
+    assert.ok(ticks.every(v => Number.isFinite(+v)))
+    assert.equal(new Set(ticks).size, 3)
+    assert.ok(await chart.evaluate(svg => [...svg.querySelectorAll('text')].every(t =>
+      t.getBoundingClientRect().left >= svg.getBoundingClientRect().left)))
     const cursor = operator.getByRole('slider', { name: '核对采样时刻' })
     await cursor.press('Home')
     const chosen = await cursor.getAttribute('aria-valuetext')
     assert.ok(chosen && await cursor.inputValue() === '0')
     assert.equal(await button(operator, '关联动作').count(), 0)
     await operator.getByText(/此刻无采样/).first().waitFor()
+    await cursor.press('End')
+    await operator.getByText(/此刻无采样 · 参考 .*前 /).first().waitFor()
+    await cursor.press('Home')
     const raw = operator.getByRole('region', { name: '原始读数记录' })
     const trigger = button(operator, '查看原始读数 1')
     for (const width of [320, 390, 1366]) {
@@ -175,6 +228,17 @@ try {
     await operator.getByText(/最近有效值参与对比 3 \/ 3/).waitFor()
     await text(operator, '最大差值 0 个百分点').waitFor()
     assert.equal(await cursor.getAttribute('aria-valuetext'), chosen)
+    const legend = operator.getByRole('group', { name: '曲线图例' })
+    for (const [i, name] of ['东会议室', '中会议室', '西会议室'].entries()) {
+      const isolate = button(legend, (i + 1) + ' · ' + name)
+      await isolate.click()
+      assert.equal(await isolate.getAttribute('aria-pressed'), 'true')
+      assert.equal(await chart.locator(':scope > g[stroke]').count(), 1)
+      await chart.locator('circle').last().hover()
+      await operator.getByRole('tooltip').filter({ hasText: name + ' · 55%' }).waitFor()
+    }
+    await button(legend, '3 · 西会议室').click()
+    assert.equal(await chart.locator(':scope > g[stroke]').count(), 3)
     // Headless Chrome keeps test tabs visible. Exercise both visibility
     // events explicitly and require a fresh, authorized set of readings.
     const visibility = hidden => operator.evaluate(hidden => {
@@ -189,7 +253,7 @@ try {
     assert.equal(await cursor.getAttribute('aria-valuetext'), chosen, 'return to the same comparison must retain the selected sample')
     const [reloaded] = await Promise.all([
       operator.waitForResponse('**/api/v1/telemetry/compare'),
-      button(operator, '刷新观测').click(),
+      button(operator, '刷新对比').click(),
     ])
     assert.equal(reloaded.status(), 200)
     await cursor.waitFor()

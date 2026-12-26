@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
-import { Alert, Button, Input, Modal, Select } from 'antd'
-import { PlusOutlined, RedoOutlined, UndoOutlined } from '@ant-design/icons'
+import { useEffect, useRef, useState } from 'react'
+import { Alert, Button, Dropdown, Grid, Input, Modal, Select } from 'antd'
+import { ArrowLeftOutlined, DownOutlined, PlusOutlined, RedoOutlined, UndoOutlined } from '@ant-design/icons'
 import type { GraphDraft, GraphIssue, GraphPlan, GraphRecord, GraphSummary, PublishedGraph, StepSpec } from '../../api/generated'
 import { Failure, reason } from '../../api/client'
 import { PageHeader, Panel, LoadState } from '../../ui'
 import { useRead } from '../../patterns/useRead'
+import CopyableID from '../../patterns/CopyableID'
 import { useDraft } from '../../patterns/useDraft'
 import { useNavigation } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
@@ -73,6 +74,7 @@ type Props = { context: Context; initialRecord: GraphRecord; catalog: StepSpec[]
 
 function Editor({ context, initialRecord, catalog, create, close }: Props) {
   const { hasReturn, localReturn, params } = useNavigation()
+  const wide = Grid.useBreakpoint().xl
   const directory = !hasReturn || !params.has('graph')
   useEffect(() => {
     localReturn(directory)
@@ -82,6 +84,8 @@ function Editor({ context, initialRecord, catalog, create, close }: Props) {
   const [base, saved] = useState(initialRecord)
   const [h, set] = useState(() => initial(initialRecord))
   const [selected, choose] = useState('')
+  const sidebar = useRef<HTMLElement>(null)
+  useEffect(() => { sidebar.current?.scrollTo(0, 0) }, [selected])
   const [step, select] = useState<string>()
   const [fit, frame] = useState(0)
   const [template, pick] = useState<number>()
@@ -168,88 +172,97 @@ function Editor({ context, initialRecord, catalog, create, close }: Props) {
     edit({ ...draft, nodes: [...draft.nodes, added] }, true)
     choose(id)
   }
-  return <div className={s.stack} onKeyDown={event => {
+  const tools = [
+    ...canEdit ? [
+      { key: 'undo', label: '撤销', icon: <UndoOutlined aria-hidden="true" />, disabled: !h.past.length || busy, onClick: () => change('undo') },
+      { key: 'redo', label: '重做', icon: <RedoOutlined aria-hidden="true" />, disabled: !h.future.length || busy, onClick: () => change('redo') },
+      { key: 'template', label: '追加模板', disabled: busy, onClick: () => pick(0) },
+      { key: 'arrange', label: '自动排布', disabled: empty || busy, onClick: () => edit(arrange(draft), true) },
+    ] : [],
+    ...canEdit && base.replaced ? [{
+      key: 'restore', label: '取回替换前草稿', disabled: dirty || busy || !!conflict,
+      onClick: () => {
+        if (!base.replaced) return
+        const prior = base.replaced.draft
+        choose('')
+        edit({ nodes: prior.nodes ?? [], edges: prior.edges ?? [] }, true)
+        announce('已取回修订 ' + base.replaced.revision + ' 到当前画布。核对后保存草稿才会写入新修订。')
+      },
+    }] : [],
+    ...base.latest ? [{ key: 'runs', label: '运行与规则', disabled: busy, onClick: () => activity(true) }] : [],
+  ]
+  return <div className={c.frame} data-workspace="canvas" onKeyDown={event => {
     if (!canEdit || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'z') return
     if ((event.target as Element).closest('input, textarea, [contenteditable], [role=dialog]')) return
     event.preventDefault()
     change(event.shiftKey ? 'redo' : 'undo')
   }}>
-    <PageHeader title={base.name || '新建执行图'} description={'草稿修订 ' + base.revision + ' · ' + (base.latest ? '发布版 v' + base.latest : '未发布') + (dirty ? ' · 有未保存修改' : '')}
-      actions={directory && <Button disabled={busy} onClick={leave}>返回目录</Button>} />
-    {base.id && <span className={s.code}>执行图标识　{base.id}</span>}
-    {notice && <Alert type="success" showIcon title={notice} />}
-    {error && !review && <Alert type="error" showIcon title={error} />}
-    {conflict && <div className={s.note} role="alert">
-      <strong>修订冲突，已保留本地输入。服务器当前修订 {conflict.revision}。</strong>
-      <details><summary>核对本地差异</summary><Compare before={conflict.draft} draft={draft} /></details>
-      <div className={s.actions}>
-        {create && <Button disabled={busy} onClick={() => save(true)}>另存为新图</Button>}
-        <Button onClick={() => {
-          if (!window.confirm('确定放弃本地修改并打开服务器修订吗？')) return
-          saved(conflict); set(initial(conflict)); stale(undefined); report([]); choose(''); frame(v => v + 1)
-        }}>放弃本地修改</Button>
+    <div className={c.toolbar}>
+      {directory && <Button aria-label="返回目录" title="返回目录" icon={<ArrowLeftOutlined aria-hidden="true" />} disabled={busy} onClick={leave} />}
+      <div className={c.identity}>
+        <Input aria-label="执行图名称" placeholder="执行图名称" maxLength={100} readOnly={!canEdit || busy}
+          value={name} onChange={e => change({ draft, name: e.target.value })} />
+        <h1>执行图 · 草稿修订 {base.revision} · {base.latest ? '发布版 v' + base.latest : '未发布'}{dirty && ' · 有未保存修改'}</h1>
       </div>
-    </div>}
-    <Panel title="执行图画布">
-      <div className={s.stack}>
+      <div className={c.commands}>
+        {wide && tools.map(tool => <Button key={tool.key} disabled={tool.disabled} onClick={tool.onClick}
+          aria-label={tool.label} title={tool.label} icon={'icon' in tool ? tool.icon : undefined}>{'icon' in tool ? null : tool.label}</Button>)}
+        {canEdit && <Button type="primary" disabled={!name.trim() || busy || !dirty || !!conflict} onClick={() => save()}>保存草稿</Button>}
+        <Button disabled={!name.trim() || busy || !!conflict} onClick={preflight}>发布预检</Button>
+        {!wide && tools.length > 0 && <Dropdown trigger={['click']} menu={{ items: tools }}>
+          <Button aria-label="更多工具">更多<DownOutlined aria-hidden="true" /></Button>
+        </Dropdown>}
+      </div>
+    </div>
+    <div className={c.feedback}>
+      {notice && <Alert type="success" showIcon title={notice} />}
+      {error && !review && <Alert type="error" showIcon title={error} />}
+      {conflict && <div className={s.note} role="alert">
+        <strong>修订冲突，已保留本地输入。服务器当前修订 {conflict.revision}。</strong>
+        <details><summary>核对本地差异</summary><Compare before={conflict.draft} draft={draft} /></details>
         <div className={s.actions}>
-          <div className={s.grow}><Input aria-label="执行图名称" placeholder="执行图名称" maxLength={100} readOnly={!canEdit || busy}
-            value={name} onChange={e => change({ draft, name: e.target.value })} /></div>
-          {canEdit && <>
-            <Button icon={<UndoOutlined />} aria-label="撤销" disabled={!h.past.length || busy} onClick={() => change('undo')}>撤销</Button>
-            <Button icon={<RedoOutlined />} aria-label="重做" disabled={!h.future.length || busy} onClick={() => change('redo')}>重做</Button>
-            <Button disabled={busy} onClick={() => pick(0)}>追加模板</Button>
-            {base.replaced && <Button disabled={dirty || busy || !!conflict}
-              title={'操作编号 ' + base.replaced.operationId} onClick={() => {
-                if (!base.replaced) return
-                const prior = base.replaced.draft
-                choose('')
-                edit({ nodes: prior.nodes ?? [], edges: prior.edges ?? [] }, true)
-                announce('已取回修订 ' + base.replaced.revision + ' 到当前画布。核对后保存草稿才会写入新修订。')
-              }}>取回替换前草稿</Button>}
-            <Button type="primary" disabled={!name.trim() || busy || !dirty || !!conflict} onClick={() => save()}>保存草稿</Button>
-          </>}
-          <Button disabled={!name.trim() || busy || !!conflict} onClick={preflight}>发布预检</Button>
-          {!!base.latest && <Button disabled={busy} onClick={() => activity(true)}>运行与规则</Button>}
+          {create && <Button disabled={busy} onClick={() => save(true)}>另存为新图</Button>}
+          <Button onClick={() => {
+            if (!window.confirm('确定放弃本地修改并打开服务器修订吗？')) return
+            saved(conflict); set(initial(conflict)); stale(undefined); report([]); choose(''); frame(v => v + 1)
+          }}>放弃本地修改</Button>
         </div>
-        {issues.length > 0 && <div className={s.note} role="alert">
-          <strong>预检发现 {issues.length} 项问题</strong>
-          {issues.map((issue, i) => <div key={i} className={s.row}>
-            {issue.node && <Button onClick={() => choose(issue.node)}>{issue.node}</Button>}
-            <span className={s.grow}>{issue.field} · {issue.reason}</span>
-          </div>)}
+      </div>}
+      {issues.length > 0 && <div className={s.note} role="alert">
+        <strong>预检发现 {issues.length} 项问题</strong>
+        {issues.map((issue, i) => <div key={i} className={s.row}>
+          {issue.node && <Button onClick={() => choose(issue.node)}>{issue.node}</Button>}
+          <span className={s.grow}>{issue.field} · {issue.reason}</span>
+        </div>)}
+      </div>}
+    </div>
+    <div className={c.editor}>
+      <div className={c.plane}>
+        <Canvas draft={draft} catalog={catalog} selected={selected} choose={choose} invalid={invalid} fitKey={fit}
+          update={canEdit && !busy ? node => edit(replace(draft, node.id, node)) : undefined} />
+        {empty && canEdit && <div className={c.welcome} role="group" aria-label="开始编排">
+          <strong>从开始节点出发</strong>
+          <p>先设置入口，再连接处理步骤和结束节点。也可以试用示例。</p>
+          <div className={s.actions}>
+            <Button type="primary" disabled={!start || busy} onClick={() => insert(start)}>添加开始节点</Button>
+            <Button disabled={busy} onClick={() => pick(0)}>预览数值加一</Button>
+          </div>
+          {!start && <p>缺少开始步骤，请检查模块是否已启用。</p>}
         </div>}
-        <div className={c.editor}>
-          <div className={c.workspace}>
-            {empty && canEdit && <div className={s.note} role="group" aria-label="开始编排">
-              <strong>从开始节点出发</strong>
-              <p>先设置入口，再连接处理步骤和结束节点。也可以用示例看看 0 加 1 如何输出 1。</p>
-              <div className={s.actions}>
-                <Button type="primary" disabled={!start || busy} onClick={() => insert(start)}>添加开始节点</Button>
-                <Button disabled={busy} onClick={() => pick(0)}>预览数值加一</Button>
-              </div>
-              {!start && <p>缺少开始步骤，请检查模块是否已启用。</p>}
-            </div>}
-            {canEdit && <div className={s.actions}>
-              <div className={s.grow}><label className={s.field}>
-                <Select aria-label="步骤目录" showSearch={{ optionFilterProp: 'label' }} value={step} onChange={select}
-                  placeholder="选择已安装步骤" options={choices.map(v => ({ value: v.type + '@' + v.version, label: v.title + ' · v' + v.version + ' · ' + v.provider }))} />
-              </label></div>
-              <Button aria-label="添加步骤" icon={<PlusOutlined />} disabled={!step || busy || draft.nodes.length >= 256} onClick={() => insert()}>添加步骤</Button>
-              <Button disabled={!draft.nodes.length || busy} onClick={() => edit(arrange(draft), true)}>自动排布</Button>
-            </div>}
-            <Canvas draft={draft} catalog={catalog} selected={selected} choose={choose} invalid={invalid} fitKey={fit}
-              update={canEdit && !busy ? node => edit(replace(draft, node.id, node)) : undefined} />
-          </div>
-          <div className={c.workspace}>
-            <label className={s.field}>节点导航<Select aria-label="节点导航" value={n?.id} placeholder="选择节点查看属性"
-              options={draft.nodes.map(v => ({ label: title(v, catalog) + ' · ' + v.id, value: v.id }))} onChange={choose} /></label>
-            {n ? <Inspector key={n.id} context={context} draft={draft} node={n} catalog={catalog} edit={edit} choose={choose} readOnly={!canEdit || busy} /> :
-              <div className={s.note}>选择节点后可查看端口、参数和连线。新入口默认为暂停。</div>}
-          </div>
-        </div>
       </div>
-    </Panel>
+      <section className={c.sidebar} aria-label="步骤与节点属性" ref={sidebar}>
+        {canEdit && <div className={c.add}>
+          <Select aria-label="步骤目录" showSearch={{ optionFilterProp: 'label' }} value={step} onChange={select}
+            placeholder="选择已安装步骤" options={choices.map(v => ({ value: v.type + '@' + v.version, label: v.title + ' · v' + v.version + ' · ' + v.provider }))} />
+          <Button aria-label="添加步骤" icon={<PlusOutlined />} disabled={!step || busy || draft.nodes.length >= 256} onClick={() => insert()}>添加步骤</Button>
+        </div>}
+        <label className={s.field}>节点导航<Select aria-label="节点导航" value={n?.id} placeholder="选择节点查看属性"
+          options={draft.nodes.map(v => ({ label: title(v, catalog) + ' · ' + v.id, value: v.id }))} onChange={choose} /></label>
+        {n ? <Inspector key={n.id} context={context} draft={draft} node={n} catalog={catalog} edit={edit} choose={choose} readOnly={!canEdit || busy} /> :
+          <div className={s.note}>在画布上选择节点，或从节点导航定位，查看端口、参数和连线。</div>}
+        {base.id && <div className={s.muted}>执行图标识 <CopyableID value={base.id} label="复制执行图标识" /></div>}
+      </section>
+    </div>
     {candidate && fragment && <Modal open title="预览模板" width={850} okText="追加到画布" cancelText="取消" onCancel={() => pick(undefined)}
       okButtonProps={{ disabled: busy || !canEdit || draft.nodes.length + fragment.nodes.length > 256 || fragment.nodes.some(n => !specFor(n, catalog)) }}
       onOk={() => { const next = append(draft, fragment); edit(next, true); choose(next.nodes[draft.nodes.length]?.id ?? ''); pick(undefined) }}>
