@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Alert, Button, Checkbox, Input, Select } from 'antd'
-import { SearchOutlined } from '@ant-design/icons'
+import { CheckCircleFilled, MinusCircleOutlined, SearchOutlined } from '@ant-design/icons'
 import type { AvailablePermission } from '../../api/generated'
 import { businessWords } from '../../patterns/businessWords'
+import { moduleName } from '../account/moduleGuide'
 import { delegation } from './delegation'
 import { Review } from '../../patterns/Review'
 import { LoadState, Status } from '../../ui'
@@ -32,6 +33,11 @@ export default function PermissionTree({ data, selected, edit }: Props) {
   const canAdd = (ids: string[]) => ids.every(id => points.some(p => p.id === id && p.assignable))
   const risky = pending?.filter(id => points.some(p => p.id === id && p.risk === 'high')) ?? []
   const names = (ids: string[]) => ids.map(id => pointName(data, id)).join('、')
+  const detail = (p: AvailablePermission) => <>
+    {p.label}<div className={s.id}>{p.id} · v{p.version}</div>
+    {p.enabled && (!p.assignable || p.delegation === 'limited') &&
+      <div className={s.id}>{!p.assignable && '不可委派 · '}{delegation(p)}</div>}
+  </>
   const add = (ids: string[]) => canAdd(ids) && edit?.([...new Set([...selected, ...ids])])
   function toggle(ids: string[], check: boolean) {
     if (!edit) return
@@ -45,7 +51,7 @@ export default function PermissionTree({ data, selected, edit }: Props) {
   return <div className={s.tree}>
     <div className={s.head}>
       <strong>权限点 · 已选 {selected.length} / {points.length}</strong>
-      <span className={s.muted}>勾选模块只影响当前筛选结果</span>
+      {edit && <span className={s.muted}>勾选模块只影响当前筛选结果</span>}
     </div>
     <div className={s.fields}>
       <Input allowClear aria-label="搜索权限" prefix={<SearchOutlined />} placeholder="搜索权限名称或标识" value={query} onChange={e => search(e.target.value)} />
@@ -54,7 +60,7 @@ export default function PermissionTree({ data, selected, edit }: Props) {
     </div>
     <div className={s.bar}>
       <Checkbox checked={risk} onChange={e => high(e.target.checked)}>仅高风险</Checkbox>
-      <Checkbox checked={only} onChange={e => filter(e.target.checked)}>仅已选</Checkbox>
+      <Checkbox checked={only} onChange={e => filter(e.target.checked)}>{edit ? '仅已选' : '仅看已授予'}</Checkbox>
     </div>
     {unavailable.length > 0 && <details className={s.id}>
       <summary>{unavailable.length} 项当前不可委派 · 查看处理方法</summary>
@@ -69,19 +75,23 @@ export default function PermissionTree({ data, selected, edit }: Props) {
       const count = enabled.filter(id => selected.includes(id)).length
       return <div key={module} className={s.group} role="group" aria-label={module}>
         <div className={s.branch}>
-          <Checkbox disabled={!edit || !enabled.length} checked={!!count && count === enabled.length}
+          {edit ? <Checkbox disabled={!enabled.length} checked={!!count && count === enabled.length}
             aria-label={'选择当前筛选的 ' + module} indeterminate={count > 0 && count < enabled.length}
             onChange={e => toggle(enabled, e.target.checked)}>
-            <strong>{module}</strong> · {count} / {enabled.length} 项可选
-          </Checkbox>
+            <strong>{moduleName(module)}</strong> · {count} / {enabled.length} 项可选
+          </Checkbox> : <div className={s.head}><strong>{moduleName(module)}</strong>
+            <span className={s.muted}>已授予 {rows.filter(p => selected.includes(p.id)).length} / {rows.length}</span>
+          </div>}
         </div>
         {rows.map(p => <div className={s.point} key={p.id}>
-          <Checkbox aria-label={p.label} disabled={!edit || !p.assignable && !selected.includes(p.id)} checked={selected.includes(p.id)}
-            onChange={e => toggle([p.id], e.target.checked)}>
-            {p.label}<div className={s.id}>{p.id} · v{p.version}</div>
-            {p.enabled && (!p.assignable || p.delegation === 'limited') &&
-              <div className={s.id}>{!p.assignable && '不可委派 · '}{delegation(p)}</div>}
-          </Checkbox>
+          {edit ? <Checkbox aria-label={p.label} disabled={!p.assignable && !selected.includes(p.id)} checked={selected.includes(p.id)}
+            onChange={e => toggle([p.id], e.target.checked)}>{detail(p)}</Checkbox> :
+            <div className={s.readPoint}>
+              {selected.includes(p.id)
+                ? <span className={s.granted}><CheckCircleFilled aria-hidden="true" /> 已授予</span>
+                : <span className={s.muted}><MinusCircleOutlined aria-hidden="true" /> 未授予</span>}
+              <div>{detail(p)}</div>
+            </div>}
           <div className={s.bar}>
             {!p.enabled && <Status>已停用</Status>}
             {p.risk === 'high' && <Status tone="danger">高风险</Status>}
