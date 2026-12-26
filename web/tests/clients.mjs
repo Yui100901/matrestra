@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, box, button, field, noOverflow, settledDialog, text, verify } from './live.mjs'
+import { api, apply, assign, box, button, choose, field, noOverflow, settledDialog, text, verify } from './live.mjs'
 import { clientFixture } from './client-fixture.mjs'
 
 const browser = await launch()
@@ -17,12 +17,6 @@ try {
     async function modal(name) {
       await click(name)
       await settledDialog(page)
-    }
-    async function select(label,value) {
-      const el = box(page,label)
-      if (await el.getAttribute('aria-expanded')!=='true') await el.press('Enter')
-      await page.locator('.ant-select-dropdown:visible').getByText(value,{exact:true}).last().click()
-      if (await el.getAttribute('aria-expanded')==='true') await el.press('Escape')
     }
     async function preview(expected) {
       await noOverflow(page)
@@ -58,10 +52,13 @@ try {
     await confirm()
     await modal('授予实例范围')
     await field(page,'委托成员').fill(person.id)
-    await select('授权项目','总部')
-    await select('授权实例','西侧一室 · 修订 1')
+    await choose(page, '授权项目', '总部')
+    await choose(page, '授权实例', '西侧一室 · 修订 1')
     assert.ok(await button(page,'预览影响').isDisabled())
-    await select('应用操作版本','会议模式 · meeting · v1')
+    // The multi-select filters by operation key, not the formatted label.
+    await choose(page, '应用操作版本', '会议模式 · meeting · v1', 'meeting')
+    const versions = box(page, '应用操作版本')
+    if (await versions.getAttribute('aria-expanded') === 'true') await versions.press('Escape')
     await field(page,'每分钟调用次数').fill('4')
     await field(page,'调用总配额').fill('25')
     await field(page,'超时秒数').fill('12')
