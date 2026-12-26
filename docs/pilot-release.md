@@ -54,7 +54,7 @@ bash tools/pilot-release.sh
 
 ## 正式切换前的处置预案
 
-下表列出仍需在目标项目演练的步骤。此轮没有接入真实负载均衡器或执行数据迁移。
+[#302 已按模拟验收结项](https://github.com/Yui100901/matrestra/issues/302#issuecomment-8090232883)。下表列出仍需在目标项目演练的步骤，实测记录统一追加到 [#337](https://github.com/Yui100901/matrestra/issues/337#issuecomment-8089714483)。此轮没有接入真实负载均衡器或执行数据迁移。
 
 | 环节 | 操作和恢复条件 |
 | --- | --- |
