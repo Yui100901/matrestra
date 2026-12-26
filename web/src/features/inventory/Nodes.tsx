@@ -48,8 +48,10 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
   const list = useRead(client, 'nodeList', canRead)
   const { node, navigate, memory, params, hasReturn, replaceQuery } = useNavigation()
   const [intake, register] = useState<(Intake & { origin?: ListMemory }) | undefined>(() => {
+    if (node || !canCreate || params.getAll('register').length !== 1 || params.has('import')) return
     const kind = params.get('register')
-    return !node && canCreate && (kind === 'server' || kind === 'device') ? { kind } : undefined
+    if (kind === '1') return {}
+    return kind === 'server' || kind === 'device' ? { kind } : undefined
   })
   // Restore on direct cancellation and on leaving the workspace page.
   // Browser Back then has the original list position, never the form's.
@@ -84,7 +86,8 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
   const granted = (module: string, point: string) => access.data?.objects.some(o =>
     o.id === node && o.module === module && o.actions.includes(point))
   const [draft, edit] = useState<NodeChange>()
-  const [importing, setImporting] = useState(!node && !intake && params.get('import') === '1' && has(account, 'nodes.import'))
+  const importing = !node && !params.has('register') && params.getAll('import').length === 1 &&
+    params.get('import') === '1' && has(account, 'nodes.import')
   const [plan, preview] = useState<Plan>()
   const [notice, announce] = useState<{ text: string; created?: string }>()
   const { run, error, busy, clear } = useAction()
@@ -109,12 +112,12 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
     clear()
     announce(undefined)
   }
-  function start(source?: Node) {
+  function start(source: Node) {
     clear()
     announce(undefined)
     register({
-      same: source && { id: source.typeId, version: source.version },
-      origin: { y: window.scrollY, row: !node ? source?.id : undefined, filters: !node ? { keyword, nodeSelection: picks } : undefined },
+      same: { id: source.typeId, version: source.version },
+      origin: { y: window.scrollY, row: !node ? source.id : undefined, filters: !node ? { keyword, nodeSelection: picks } : undefined },
     })
     window.scrollTo(0, 0)
   }
@@ -124,19 +127,26 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
     replaceQuery(q => q.delete('register'))
   }
   if (importing) return <NodeImport client={client} account={account} types={types.data ?? []}
-    matches={matches ?? []} refresh={list.reload} close={() => setImporting(false)} />
+    matches={matches ?? []} refresh={list.reload} close={() => replaceQuery(q => q.delete('import'))} />
   return <div className={s.stack}>
-    <PageHeader title="节点清单" description="登记固定身份和多端点地址。保存节点时不会连接设备。"
+    <PageHeader title={intake ? '登记节点' : '节点清单'} description="登记固定身份和多端点地址。保存节点时不会连接设备。"
       actions={!node && !draft && !intake && <>
         {account.permissions.includes('nodes.import') &&
-          <Button disabled={groupPreview.busy} onClick={() => requestLeave(() => setImporting(true))}>导入节点清单</Button>}
-        {canCreate && <Button type="primary" disabled={groupPreview.busy} onClick={() => requestLeave(() => start())}>登记节点</Button>}
+          <Button disabled={groupPreview.busy} onClick={() => requestLeave(() => {
+            replaceQuery(q => { q.delete('register'); q.set('import', '1') })
+            window.scrollTo(0, 0)
+          })}>导入节点清单</Button>}
+        {canCreate && <Button type="primary" disabled={groupPreview.busy} onClick={() => navigate('/console/nodes?register=1')}>登记节点</Button>}
       </>} />
     {notice && <Alert type="success" showIcon title={notice.text}
       action={notice.created && list.data?.some(n => n.id === notice.created) &&
         <NodeLink to="nodes" node={notice.created} label="查看新节点" />} />}
     {(error && !plan || list.error || types.error || access.error) && <Alert type="error" showIcon title={error || list.error || types.error || access.error} />}
-    {intake && canCreate ? <RegisterNode client={client} account={account} intake={intake} close={finish}
+    {intake && canCreate ? <RegisterNode client={client} account={account} intake={intake}
+      close={refresh => {
+        if (hasReturn && params.get('register') === '1' && !refresh) history.back()
+        else finish(refresh)
+      }}
       saved={(saved, more) => {
         if (!more) {
           finish()
