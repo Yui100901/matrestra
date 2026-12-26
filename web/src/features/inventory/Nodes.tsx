@@ -1,11 +1,11 @@
-import { useRef, useState, type ComponentType } from 'react'
+import { useLayoutEffect, useState, type ComponentType } from 'react'
 import { Alert, Button, Input, Select } from 'antd'
 import type { Node, NodeChange, NodeDetail, NodeImpact } from '../../api/generated'
 import { useAction } from '../../patterns/useAction'
 import { useRead } from '../../patterns/useRead'
 import { nodeHref, NodeLink, useNavigation } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
-import { useListPosition } from '../../patterns/visits'
+import { useListPosition, type ListMemory } from '../../patterns/visits'
 import CopyableID from '../../patterns/CopyableID'
 import { useDraft } from '../../patterns/useDraft'
 import { Addresses, NodeProfile } from './NodeProfile'
@@ -43,11 +43,16 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
   const canCreate = has(account, 'nodes.create')
   const list = useRead(client, 'nodeList', canRead)
   const { node, navigate, memory, params, hasReturn, replaceQuery } = useNavigation()
-  const [intake, register] = useState<Intake | undefined>(() => {
+  const [intake, register] = useState<(Intake & { origin?: ListMemory }) | undefined>(() => {
     const kind = params.get('register')
     return !node && canCreate && (kind === 'server' || kind === 'device') ? { kind } : undefined
   })
-  const origin = useRef<{ y: number; row?: string }>(undefined)
+  // Restore on direct cancellation and on leaving the workspace page.
+  // Browser Back then has the original list position, never the form's.
+  useLayoutEffect(() => {
+    const origin = intake?.origin
+    if (origin) return () => { Object.assign(memory, origin) }
+  }, [intake, memory])
   const types = useRead(client, 'nodeTypes', has(account, 'nodes.types') && !intake)
   const access = useRead(client, 'capabilities', canRead && !!node)
   const [keyword, search] = useState(memory.filters?.keyword ?? '')
@@ -82,16 +87,16 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
     announce(undefined)
   }
   function start(source?: Node) {
-    origin.current = { y: window.scrollY, row: !node ? source?.id : undefined }
     clear()
     announce(undefined)
-    register({ same: source && { id: source.typeId, version: source.version } })
+    register({
+      same: source && { id: source.typeId, version: source.version },
+      origin: { y: window.scrollY, row: !node ? source?.id : undefined, filters: !node ? { keyword } : undefined },
+    })
     window.scrollTo(0, 0)
   }
   function finish(refresh = false) {
     if (refresh) void list.reload()
-    if (origin.current) Object.assign(memory, origin.current)
-    origin.current = undefined
     register(undefined)
     replaceQuery(q => q.delete('register'))
   }

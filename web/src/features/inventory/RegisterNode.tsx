@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Button, Input, Modal, Select, type InputRef } from 'antd'
+import { Alert, Button, Input, Select, type InputRef } from 'antd'
 import type { Node, NodeChange, NodeType, TypeRef } from '../../api/generated'
 import { Failure } from '../../api/client'
+import EditorModal from '../../patterns/EditorModal'
 import { Review } from '../../patterns/Review'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
@@ -9,7 +10,7 @@ import { useQuery } from '../../patterns/useQuery'
 import { Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
 import EndpointFields from './EndpointFields'
-import { kinds } from './labels'
+import { has, kinds } from './labels'
 import { Addresses } from './NodeProfile'
 import { Contract } from './Schema'
 import TypeEditor, { blankType, mayDefine, useTypeEditor } from './TypeEditor'
@@ -40,6 +41,7 @@ export default function RegisterNode({ client, account, intake: { kind, same }, 
   const name = useRef<InputRef>(null)
   const nextEntry = useRef(false)
   const canDefine = mayDefine(account)
+  const canRead = has(account, 'nodes.read')
   useDraft(true)
 
   async function refresh() {
@@ -135,9 +137,10 @@ export default function RegisterNode({ client, account, intake: { kind, same }, 
     <div className={s.stack} inert={busy}>
       {kind && <Alert type="info" title={'正在登记' + kinds[kind] + '节点' + (kind === 'server' ? '，请添加 SSH 端点并填写地址和端口。' : '。')} />}
       {message && <Alert showIcon type="info" title={message} />}
-      {uncertain ? <Alert type="warning" showIcon title="登记结果未确认，请先核对节点清单，避免重复登记。"
+      {uncertain ? <Alert type="warning" showIcon
+        title={canRead ? '登记结果未确认，请先核对节点清单，避免重复登记。' : '登记结果未确认，请联系有查看权限的成员核对节点清单，避免重复登记。'}
         description={<div className={s.actions}>
-          <Button onClick={() => close(true)}>返回核对</Button>
+          {canRead && <Button onClick={() => close(true)}>返回核对</Button>}
           <Button onClick={() => { warn(false); clear() }}>已核实未登记</Button>
         </div>} /> : error && !review && <Alert type="error" title={error} showIcon />}
       <div className={s.fields}>
@@ -183,7 +186,7 @@ export default function RegisterNode({ client, account, intake: { kind, same }, 
       danger={changingKind ? '切换类别会清空本次填写的所有端点。' : '切换类型后需要重新绑定端点能力。'}>
       {kinds[switchTo.kind]} · {label(switchTo)}
     </Review>}
-    {review && type && <Modal open title="登记预览" onCancel={() => { if (!busy) { clear(); show(false) } }}
+    {review && type && <EditorModal title="登记预览" confirmLoading={busy} onCancel={() => { if (!busy) { clear(); show(false) } }}
       footer={<div className={s.actions}>
         <Button disabled={busy} onClick={() => { clear(); show(false) }}>取消</Button>
         <Button disabled={busy} onClick={() => void run(() => submit(true))}>登记并继续</Button>
@@ -195,6 +198,6 @@ export default function RegisterNode({ client, account, intake: { kind, same }, 
         <div>登记并继续只沿用类型和版本，不复制名称、端点或身份。</div>
         {error && <Alert type="error" title={error} showIcon />}
       </div>
-    </Modal>}
+    </EditorModal>}
   </Panel>
 }
