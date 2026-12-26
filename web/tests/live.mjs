@@ -25,17 +25,27 @@ export const check = (page, name) => page.getByRole('checkbox', { name, exact: t
 export const box = (page, name) => page.getByRole('combobox', { name, exact: true })
 export const field = (page, name) => page.getByLabel(name, { exact: true })
 
-export async function choose(page, name, value) {
+export async function choose(page, name, value, search = value) {
   const select = box(page, name)
   // Finish scrolling the editor before the popup is positioned.
   await select.scrollIntoViewIfNeeded()
   // In an open multi-select Enter toggles the highlighted option before the search.
   if (await select.getAttribute('aria-expanded') !== 'true') await select.press('Enter')
-  if (await select.evaluate(el => el.tagName === 'INPUT' && !el.readOnly)) await select.fill(value)
+  if (await select.evaluate(el => el.tagName === 'INPUT' && !el.readOnly)) await select.fill(search)
   // Node and resource can have identical labels while the previous list is closing.
   const list = await select.getAttribute('aria-controls')
   assert.ok(list, name + ' must have an open list')
   const menu = page.locator('.ant-select-dropdown:visible').filter({ has: page.locator('[id=' + JSON.stringify(list) + ']') })
+  // A newly mounted popup can be visible at a temporary position before
+  // it aligns to the field. A click there can release on the modal mask.
+  await page.waitForFunction(id => {
+    const field = document.querySelector('[aria-controls="' + CSS.escape(id) + '"]')?.closest('.ant-select')
+    const popup = document.getElementById(id)?.closest('.ant-select-dropdown')
+    if (!field || !popup || popup.getAnimations().some(a => a.pending || a.playState === 'running')) return false
+    const f = field.getBoundingClientRect(), p = popup.getBoundingClientRect()
+    return p.width > 0 && p.height > 0 && f.left < p.right && f.right > p.left &&
+      p.top <= f.bottom + f.height && p.bottom >= f.top - f.height
+  }, list)
   // The virtual list can reorder an invisible accessibility copy after
   // the painted rows. Limit text matching to actual selectable items.
   await menu.locator('.ant-select-item-option:visible').getByText(value, { exact: true }).last().click()
