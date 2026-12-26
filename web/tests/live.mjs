@@ -12,7 +12,8 @@ export const field = (page, name) => page.getByLabel(name, { exact: true })
 
 export async function choose(page, name, value) {
   const select = box(page, name)
-  await select.press('Enter')
+  // In an open multi-select Enter toggles the highlighted option before the search.
+  if (await select.getAttribute('aria-expanded') !== 'true') await select.press('Enter')
   if (await select.evaluate(el => el.tagName === 'INPUT' && !el.readOnly)) await select.fill(value)
   await page.locator('.ant-select-dropdown:visible').getByText(value, { exact: true }).last().click()
 }
