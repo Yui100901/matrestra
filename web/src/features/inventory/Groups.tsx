@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Alert, Button, Input, Select } from 'antd'
-import type { FrozenGroup, NodeGroup, NodeGroupImpact } from '../../api/generated'
+import type { FrozenGroup, NodeGroup } from '../../api/generated'
 import { useAction } from '../../patterns/useAction'
 import CopyableID from '../../patterns/CopyableID'
 import { useDraft } from '../../patterns/useDraft'
@@ -12,14 +12,15 @@ import { Details, Review } from '../../patterns/Review'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { has } from './labels'
+import GroupChange, { GroupMembers, useGroupReturn, type GroupPlan } from './GroupChange'
 import s from '../../patterns/Fields.module.css'
 
 const blank: NodeGroup = { id: '', revision: 0, name: '', members: [], retired: false }
-type Plan = { group: NodeGroup; impact: NodeGroupImpact }
 type Selection = { group: NodeGroup; snapshots: FrozenGroup[] }
 
 export default function Groups({ client, account }: Context) {
-  const { params } = useNavigation()
+  const { params, replaceQuery } = useNavigation()
+  const { fromBatches, returnGroup } = useGroupReturn()
   const targeted = params.has('snapshot')
   const snapshot = params.getAll('snapshot').length === 1 ? params.get('snapshot') ?? '' : ''
   const editor = !targeted && has(account, 'nodes.groups')
@@ -32,7 +33,7 @@ export default function Groups({ client, account }: Context) {
   const [chosen, view] = useState<Selection>()
   const [draft, edit] = useState<NodeGroup | undefined>(() => editor && canRead && has(account, 'nodes.manage') &&
     params.get('create') === '1' ? blank : undefined)
-  const [plan, preview] = useState<Plan>()
+  const [plan, preview] = useState<GroupPlan>()
   const [approval, approve] = useState<FrozenGroup>()
   const [freeze, confirm] = useState<NodeGroup>()
   const [notice, announce] = useState('')
@@ -46,12 +47,7 @@ export default function Groups({ client, account }: Context) {
   const selected = targeted ? exact.data && !notice ? { group: exact.data.group, snapshots: [exact.data] } : undefined : chosen
   const readError = list.error || nodes.error || rights.error || exact.error
   const selectedIDs = new Set(draft?.members.map(m => m.id))
-  function members(g: NodeGroup) {
-    return <div>{g.members.map(m => <div className={s.row} key={m.id}>
-      <div className={s.grow}><strong>{byId.get(m.id)?.name || '节点'}</strong> · 修订 {m.revision}<div><CopyableID value={m.id} label="复制节点标识" /></div></div>
-      <span>场景角色 · {m.sceneRole || '未指定'}</span>
-    </div>)}{!g.members.length && <span>空组</span>}</div>
-  }
+  const members = (group: NodeGroup) => <GroupMembers group={group} nodes={byId} />
   function check(group: NodeGroup) {
     void run(async () => preview({ group, impact: await client.call('nodeGroupPreview', group) }))
   }
@@ -91,8 +87,8 @@ export default function Groups({ client, account }: Context) {
           <Button danger onClick={() => edit({ ...draft, members: draft.members.filter(v => v.id !== m.id) })}>移出</Button>
         </div>)}
         <div className={s.actions}>
-          <Button type="primary" loading={busy} disabled={!draft.name.trim()} onClick={() => check(draft)}>预览分组变更</Button>
-          <Button disabled={busy} onClick={() => { clear(); edit(undefined) }}>取消</Button>
+          <Button type="primary" loading={busy} disabled={!draft.name.trim() || fromBatches && !draft.members.length} onClick={() => check(draft)}>预览分组变更</Button>
+          <Button disabled={busy} onClick={() => { clear(); edit(undefined); replaceQuery(q => { q.delete('create'); q.delete('from') }) }}>取消</Button>
         </div>
       </div>
     </Panel> : <>
@@ -131,19 +127,14 @@ export default function Groups({ client, account }: Context) {
         </div>
       </Panel>}
     </>}
-    {plan && <Sensitive client={client} title={plan.group.retired ? '确认删除分组' : '核对分组变更'} danger="原分组快照将失效。高风险目标需冻结后另行审批。"
-      verify={proof => client.call('nodeGroupReview', { group: plan.group, proof })} close={() => preview(undefined)}
-      submit={async token => {
-        const saved = await client.call('nodeGroupSave', { group: plan.group, token })
-        edit(undefined)
-        view(undefined)
-        announce((saved.retired ? '已删除分组 ' : '已保存分组 ') + saved.name + ' · 修订 ' + saved.revision)
-        await list.reload()
-      }}>
-      <Details values={[['组名', plan.group.name], ['新增', names(plan.impact.added)], ['移出', names(plan.impact.removed)],
-        ['调整角色', names(plan.impact.reassigned)], ['高风险', names(plan.impact.highRisk)]]} />
-      {members(plan.impact.next)}
-    </Sensitive>}
+    {plan && <GroupChange client={client} nodes={byId} plan={plan} close={() => preview(undefined)} saved={saved => {
+      edit(undefined)
+      view(undefined)
+      if (params.get('create') === '1') replaceQuery(q => { q.delete('create'); q.delete('from') })
+      if (!plan.group.id && returnGroup(saved)) return
+      announce((saved.retired ? '已删除分组 ' : '已保存分组 ') + saved.name + ' · 修订 ' + saved.revision)
+      void list.reload()
+    }} />}
     {freeze && <Review open title="冻结成员和修订" action="确认冻结" disabled={busy} error={error}
       close={() => { if (!busy) { clear(); confirm(undefined) } }}
       confirm={() => void run(async () => {

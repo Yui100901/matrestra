@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState, type ComponentType } from 'react'
-import { Alert, Button, Input, Select } from 'antd'
+import { Alert, Button, Checkbox, Input, Select } from 'antd'
 import type { Node, NodeChange, NodeDetail, NodeImpact } from '../../api/generated'
 import { useAction } from '../../patterns/useAction'
 import { useRead } from '../../patterns/useRead'
@@ -19,6 +19,8 @@ import EndpointFields from './EndpointFields'
 import RegisterNode, { type Intake } from './RegisterNode'
 import Onboarding from './Onboarding'
 import NodeImport from './NodeImport'
+import GroupSelection from './GroupSelection'
+import { useGroupReturn } from './GroupChange'
 import s from '../../patterns/Fields.module.css'
 
 type Plan = { change: NodeChange; impact: NodeImpact }
@@ -54,9 +56,14 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
     if (origin) return () => { Object.assign(memory, origin) }
   }, [intake, memory])
   const types = useRead(client, 'nodeTypes', has(account, 'nodes.types') && !intake)
-  const access = useRead(client, 'capabilities', canRead && !!node)
+  const { fromBatches, returnGroup } = useGroupReturn()
+  const canGroup = canRead && has(account, 'nodes.groups') && has(account, 'nodes.manage')
+  const access = useRead(client, 'capabilities', canRead && (!!node || canGroup && !intake))
+  const manageable = new Set(access.data?.objects.filter(v => v.module === 'nodes' && v.actions.includes('nodes.manage')).map(v => v.id))
+  const [picks, pick] = useState(memory.filters?.nodeSelection ?? [])
+  const picked = new Set(picks.map(m => m.id))
   const [keyword, search] = useState(memory.filters?.keyword ?? '')
-  useListPosition(memory, !!list.data && !intake, node || intake ? undefined : { keyword })
+  useListPosition(memory, !!list.data && !intake, node || intake ? undefined : { keyword, nodeSelection: picks })
   const selected = node && list.data?.find(n => n.id === node)
   const profile = useQuery(client, 'nodeDetail', { id: node }, !!selected)
   const detail = profile.data
@@ -69,7 +76,7 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
   const matches = list.data?.filter(n => (n.name + ' ' + n.id).toLowerCase().includes(keyword.trim().toLowerCase()))
   const latest = types.data?.find(v => v.id === draft?.typeId)
   const schema = latest && draft?.version === latest.version ? latest.schema : detail?.schema
-  const manage = detail && access.data?.objects.some(v => v.id === detail.id && v.module === 'nodes' && v.actions.includes('nodes.manage'))
+  const manage = detail && manageable.has(detail.id)
   const close = () => { clear(); preview(undefined) }
   const review = (change: NodeChange) => void run(async () => preview({ change, impact: await client.call('nodePreview', change) }))
   async function submit(token: string) {
@@ -91,7 +98,7 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
     announce(undefined)
     register({
       same: source && { id: source.typeId, version: source.version },
-      origin: { y: window.scrollY, row: !node ? source?.id : undefined, filters: !node ? { keyword } : undefined },
+      origin: { y: window.scrollY, row: !node ? source?.id : undefined, filters: !node ? { keyword, nodeSelection: picks } : undefined },
     })
     window.scrollTo(0, 0)
   }
@@ -143,9 +150,21 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
         {list.data && !selected ? <Alert type="warning" title="原节点不可用或无详情权限" /> :
           profile.error ? <Alert type="error" title={profile.error} /> : !detail && !list.error && <LoadState state="loading" />}
       </div> : <Panel title="已登记节点" extra={<Button disabled={busy} onClick={() => { void list.reload(); void types.reload(); void access.reload() }}>刷新</Button>}>
+        {canGroup && fromBatches && <Alert type="info" title="勾选设备并建组，保存后将返回群组控制。冻结和预检需分别确认。" />}
+        {canGroup && !!picks.length && list.data && access.data && <GroupSelection client={client}
+          selected={picks.map(m => ({ ...m, sceneRole: '' }))} available={manageable}
+          nodes={new Map(list.data.map(n => [n.id, n]))} clearSelection={() => pick([])}
+          saved={g => {
+            pick([])
+            if (!returnGroup(g)) announce({ text: '已保存分组 ' + g.name + ' · 修订 ' + g.revision })
+          }} />}
         <Input aria-label="搜索节点" placeholder="名称或标识" allowClear value={keyword} onChange={e => search(e.target.value)} />
         {!matches ? !list.error && <LoadState state="loading" /> : !matches.length ? <LoadState state="empty" /> :
           matches.map(n => <div key={n.id} data-list-row={n.id} className={s.row}>
+            {canGroup && manageable.has(n.id) && (!fromBatches || n.kind === 'device') &&
+              <Checkbox aria-label={'选择节点 ' + n.name} checked={picked.has(n.id)}
+                disabled={!picked.has(n.id) && picks.length >= 500}
+                onChange={e => pick(e.target.checked ? [...picks, { id: n.id, revision: n.revision }] : picks.filter(m => m.id !== n.id))} />}
             <div className={s.grow}><strong>{n.name}</strong> · {kinds[n.kind]} · 修订 {n.revision}<div><CopyableID value={n.id} label="复制节点标识" /></div></div>
             {canCreate && <Button disabled={busy} onClick={() => start(n)}>按同类新增</Button>}
             <Button disabled={busy} onClick={() => navigate(nodeHref('/console/nodes', n.id))}>节点详情</Button>
