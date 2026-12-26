@@ -1059,6 +1059,7 @@ export interface TaskSummary {
   actor: string;
   status: string;
   state: string;
+  startedAt?: number;
   updatedAt: number;
 }
 export interface TaskPage {
@@ -1791,6 +1792,12 @@ export interface StartGraph {
   entry: string;
   inputs: Array<GraphValue>;
   key: string;
+}
+export interface GraphTaskQuery {
+  state: string;
+  before: number;
+  id: string;
+  runId?: string;
 }
 export interface RunStep {
   node: string;
@@ -3835,7 +3842,7 @@ export interface Requests {
   projectCheck: ProjectUse;
   graphStart: StartGraph;
   graphHistory: GraphRef;
-  graphTasks: TaskQuery;
+  graphTasks: GraphTaskQuery;
   graphProgress: RunRef;
   graphCancel: RunRef;
   graphSteps: undefined;
