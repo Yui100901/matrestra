@@ -44,6 +44,8 @@ const linkedChecks = new Map([
   ['build_hosts', '登记允许执行构建的隔离主机及策略'],
   ['deploy_hosts', '登记允许部署的目标主机及环境策略'],
   ['model_catalog', '核对模型目录格式、条目和凭据引用'],
+  ['model_configuration', '核对模型清单格式并修正无效条目'],
+  ['node_runtime', '核对 Node.js 环境及宿主进程的执行权限'],
   ['agent_file', '核对适配器文件及宿主进程的读取权限'],
 ])
 export type CheckTarget = { module: string; check: string; instruction: string }

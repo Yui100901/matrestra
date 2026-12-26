@@ -87,6 +87,7 @@ function AdapterCheck({ client, account }: Context) {
   const [probe, setProbe] = useState<AssistantStatus>()
   const { run, busy, error, clear } = useAction()
   const result = probe ?? status.data
+  const check = result?.state === 'agent_missing' ? 'agent_file' : result?.state === 'node_unavailable' ? 'node_runtime' : undefined
   const [label, hint] = states[result?.state ?? ''] ?? states.agent_failed!
   return <Panel title="适配器检查" extra={<Button disabled={busy} onClick={() => {
     clear(); setProbe(undefined); void status.reload()
@@ -98,6 +99,9 @@ function AdapterCheck({ client, account }: Context) {
             {manager ? <>
               <span className={s.muted}> · 协议 v{result.protocol}</span>
               <div>{hint}</div>
+              {check && (account.permissions.includes('platform.modules') ?
+                <PageLink to="modules" params={{ module: 'ai', check }} label="查看适配器自检" /> :
+                <span>请向平台管理员申请核对适配器和运行环境，无需提供安装路径。</span>)}
             </> : result.state !== 'ready' && <div>需要在线问答时，请联系管理员检查模型与适配器。</div>}
           </div>
           <Button type="primary" aria-label="检查适配器" aria-busy={busy} disabled={busy} onClick={() => void run(async () => {
