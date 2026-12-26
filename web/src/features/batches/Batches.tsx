@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Alert, Button, Select } from 'antd'
+import { useCallback, useEffect, useId, useState } from 'react'
+import { Alert, Button } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
 import type { Batch, BatchSummary } from '../../api/generated'
 import { type Client, reason } from '../../api/client'
@@ -15,7 +15,9 @@ import { ErrorLine, Pager, time } from '../telemetry/common'
 import { has } from '../inventory/labels'
 import Composer, { CheckBatch } from './Composer'
 import Results, { phase } from './Results'
+import { shortID } from '../../patterns/identifier'
 import s from '../../patterns/Fields.module.css'
+import css from './Results.module.css'
 
 type RunProps = { client: Client; owner: string; id: string; saved: (v: Batch) => void }
 type Update = (id: string, summary?: BatchSummary) => void
@@ -27,15 +29,35 @@ function Records({ items, select, ...props }: RunProps & { items: BatchSummary[]
   const update: Update = useCallback((id, summary) => {
     set(old => new Map(old).set(id, summary))
   }, [])
+  const detail = useId()
   const rows = new Map<string, BatchSummary | undefined>(items.map(v => [v.id, v]))
   for (const [id, value] of updates) rows.set(id, value)
   if (!rows.has(props.id)) rows.set(props.id, undefined)
-  const options = Array.from(rows, ([value, v]) => ({ value,
-    label: v ? v.groupName + ' · ' + batchLabel(v) + ' · ' + time(v.acceptedAt) + ' · ' + phase(v) : value }))
   return <>
-    <Select aria-label="选择群控记录" value={props.id} options={options} onChange={select} virtual={false}
-      optionRender={option => <div style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{option.label}</div>} />
-    <LiveRun key={props.id} {...props} update={update} />
+    <ul className={css.records} aria-label="群控批次">
+      {Array.from(rows, ([id, v]) => <li key={id}>
+        <button type="button" aria-pressed={id === props.id} aria-controls={detail} onClick={() => select(id)}>
+          {v ? <>
+            <span>
+              <strong>{v.groupName}</strong>
+              <span>{batchLabel(v)}</span>
+            </span>
+            <span>
+              <span className={css.phase}>状态 {phase(v)}</span>
+              <span className={s.muted}>{time(v.acceptedAt)}</span>
+            </span>
+            <span>
+              <span title={v.owner}>发起人 {v.owner === props.owner ? '本人' : shortID(v.owner)}</span>
+              <span className={s.muted} title={v.id}>编号 {shortID(v.id)}</span>
+            </span>
+          </> : <span>群控记录 · {shortID(id)}</span>}
+          <span className={css.indicator}>{id === props.id ? '当前批次' : '查看详情'}</span>
+        </button>
+      </li>)}
+    </ul>
+    <section aria-label="群控详情" id={detail}>
+      <LiveRun key={props.id} {...props} update={update} />
+    </section>
   </>
 }
 
@@ -141,9 +163,12 @@ export default function Batches({ client, account }: Context) {
   }
   return <div className={s.stack}>
     <PageHeader title="群组控制" description="按冻结的设备清单分批执行，逐台核对投递、结果和状态。"
-      actions={canPlan && <Button onClick={() => {
-        if (!editing || window.dispatchEvent(new Event('matrestra-leave', { cancelable: true }))) edit(!editing)
-      }}>{editing ? '查看群控记录' : '新建群控'}</Button>} />
+      actions={canPlan && <div className={s.actions} role="group" aria-label="群控视图">
+        <Button type={editing ? 'primary' : 'default'} aria-pressed={editing} onClick={() => edit(true)}>新建群控</Button>
+        <Button type={editing ? 'default' : 'primary'} aria-pressed={!editing} onClick={() => {
+          if (editing && window.dispatchEvent(new Event('matrestra-leave', { cancelable: true }))) edit(false)
+        }}>查看群控记录</Button>
+      </div>} />
     {!canPlan && <Alert type="info" showIcon title="群控需先在节点分组中添加设备并冻结快照，再进行分批预检。"
       description="如需新建群控，请申请分组维护、单台动作和群控执行权限。" />}
     {editing ? <Composer account={account} client={client} saved={accepted} /> :

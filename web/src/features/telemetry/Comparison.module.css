@@ -1,4 +1,5 @@
 .filters { align-items: start; }
+.filters [data-picking=true] { margin-block-end: 204px; }
 .option { display: block; white-space: normal; overflow-wrap: anywhere; }
 .device { grid-template-rows: 1fr auto; }
 .heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; overflow-wrap: anywhere; }
@@ -6,6 +7,20 @@
 .card { min-width: 0; overflow-wrap: anywhere; padding: 13px; border: 1px solid var(--line); border-block-start: 3px solid var(--series); border-radius: 9px; }
 .value { font-size: 1.55rem; line-height: 1.45; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .figure { margin: 0; min-width: 0; background: var(--subtle); padding: 12px; border-radius: 10px; overflow-wrap: anywhere; }
+.plot { position: relative; }
+.plot circle { cursor: pointer; }
+.tip {
+  position: absolute; max-width: 100%; box-sizing: border-box; inset-inline-start: 0; pointer-events: none;
+  padding: 6px 10px; border-radius: 6px; font-size: 13px; color: white; background: var(--ink);
+}
+.legendBar { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.legendBar button {
+  display: inline-flex; align-items: center; gap: 7px; min-height: var(--control); max-width: 100%;
+  background: white; cursor: pointer; font: inherit; text-align: start; color: inherit;
+  overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: 7px; padding-inline: 10px;
+}
+.legendBar button[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.legendBar button:disabled { cursor: default; color: var(--muted); }
 .chart { width: 100%; height: clamp(160px, 26vh, 290px); display: block; overflow: visible; }
 .axis { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--muted); }
 .legend { display: inline-flex; align-items: center; gap: 6px; overflow-wrap: anywhere; min-width: 0; }

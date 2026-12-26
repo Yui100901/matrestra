@@ -121,9 +121,13 @@ try {
     assert.equal(await button(page, '继续下一批').count(), 0)
     await page.getByRole('link', { name: '查看原任务' }).click()
     assert.equal(new URL(page.url()).searchParams.get('batch'), paused.summary.id)
+    const records = page.getByRole('list', { name: '群控批次' })
+    const active = records.getByRole('button', { pressed: true })
     const progress = async status => {
-      await text(page, status).waitFor()
-      await page.locator('main .ant-select').filter({ hasText: ' · ' + status }).waitFor()
+      await text(page.getByRole('region', { name: '群控详情' }), status).waitFor()
+      await text(active, '状态 ' + status).waitFor()
+      assert.equal(await button(page, '新建群控').getAttribute('aria-pressed'), 'false')
+      assert.equal(await button(page, '查看群控记录').getAttribute('aria-pressed'), 'true')
     }
     await progress('已暂停 · 已达失败阈值')
     await page.getByRole('link', { name: '查看相关审计' }).click()
@@ -174,6 +178,7 @@ try {
     assert.equal(new URL(reader.url()).searchParams.get('batch'), first.id)
     await text(reader, '群控号 ' + first.id).waitFor()
     assert.equal(await button(reader, '新建群控').count(), 0)
+    assert.equal(await reader.getByRole('list', { name: '群控批次' }).getByText(/发起人 本人/).count(), 0)
     assert.equal(await reader.getByRole('button', { name: /重新预检失败项/ }).count(), 0)
     await api(reader, url, 'batches/retry', { id: first.id }, 403)
     await page.getByRole('button', { name: /重新预检失败项/ }).click()
@@ -187,7 +192,7 @@ try {
     await finish(retry, 'succeeded')
     assert.deepEqual(await pull(b), {})
     assert.deepEqual(await pull(a), {})
-    // The retry finishes without a manual refresh. The picker must move
+    // The retry finishes without a manual refresh. The selected row must move
     // with the poll, even if a previous record's read is still in flight.
     await progress('已结束 · 全部执行成功')
     let release
@@ -200,8 +205,13 @@ try {
     }, { times: 1 })
     await button(page, '查询群控进度').click()
     const delayed = await pending
-    await page.getByRole('combobox', { name: '选择群控记录' }).press('Enter')
-    await page.locator('.ant-select-dropdown:visible').getByText(/已结束 · 部分执行成功/).last().click()
+    assert.equal(await records.getByRole('listitem').count(), 2)
+    const earlier = records.getByRole('button', { name: /已结束 · 部分执行成功/ })
+    assert.match(await earlier.innerText(), /亮度 55%/)
+    assert.match(await earlier.innerText(), /发起人 本人/)
+    assert.match(await earlier.innerText(), /\d+:\d+:\d+/)
+    await noOverflow(page)
+    await earlier.press('Enter')
     await progress('已结束 · 部分执行成功')
     release()
     await (await delayed.response()).finished()
