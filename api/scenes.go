@@ -90,7 +90,18 @@ type SceneOperation struct {
 	Disabled        bool          `json:"disabled"`
 }
 
+// SceneAccess describes controls for one already-visible instance.
+// It never substitutes for the operation's transactional authorization.
+type SceneAccess struct {
+	InstanceID string `json:"instanceId"`
+	Publish    bool   `json:"publish"`
+	Disable    bool   `json:"disable"`
+	Run        bool   `json:"run"`
+}
 type SceneCatalog struct {
+	CanDefine  bool             `json:"canDefine"`
+	CanBind    bool             `json:"canBind"`
+	Access     []SceneAccess    `json:"access"`
 	Templates  []SceneTemplate  `json:"templates"`
 	Instances  []SceneInstance  `json:"instances"`
 	Operations []SceneOperation `json:"operations"`
