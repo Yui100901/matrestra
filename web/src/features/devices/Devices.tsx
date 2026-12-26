@@ -82,7 +82,7 @@ function Receipt({ result, space, close }: { result: DeviceResult; space: string
 export default function Devices({ client, account }: Context) {
   const list = useRead(client, 'deviceList')
   const caps = useRead(client, 'capabilities')
-  const { node: detail, navigate, memory } = useNavigation()
+  const { node: detail, navigate, memory, hasReturn } = useNavigation()
   const [keyword, search] = useState(memory.filters?.keyword ?? '')
   const [filter, select] = useState(memory.filters?.filter ?? '')
   useListPosition(memory, !!list.data && !!caps.data, detail ? undefined : { keyword, filter })
@@ -146,7 +146,7 @@ export default function Devices({ client, account }: Context) {
         </div>
       </div>
     </Panel> : <Panel title="接入状态">
-      {detail ? <Button onClick={() => navigate('/console/devices')}>全部设备</Button> : <div className={s.fields}>
+      {detail ? !hasReturn && <Button onClick={() => navigate('/console/devices', true)}>全部设备</Button> : <div className={s.fields}>
         <Input value={keyword} onChange={e => search(e.target.value)} allowClear aria-label="搜索设备" placeholder="节点名、节点或设备标识" />
         <Select aria-label="身份状态" value={filter} options={[{ label: '全部身份', value: '' }, ...options(states)]} onChange={select} />
       </div>}
