@@ -12,14 +12,11 @@ import { useQuery } from '../../patterns/useQuery'
 import { useListPosition } from '../../patterns/visits'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from './Workspace'
+import ReviewTasks from './ReviewTasks'
+import { available, canExecute, canReview, sources } from './taskSources'
+import { useReviews } from './useReviews'
 import s from '../../patterns/Fields.module.css'
 
-const sources = [
-  { id: 'batches', query: 'batchTasks', label: '群组控制', needs: ['batches.read', 'actions.read', 'nodes.read'] },
-  { id: 'engine', query: 'graphTasks', label: '执行图', needs: ['engine.read'] },
-  { id: 'delivery', query: 'deliveryTasks', label: '项目构建', needs: ['delivery.read', 'delivery.build', 'projects.read'] },
-  { id: 'actions', query: 'actionTasks', label: '单台动作核对', needs: ['actions.read'] },
-] as const
 type Source = (typeof sources)[number]
 const states: Record<string, string> = { running: '进行中', pending: '待处理', failed: '失败', finished: '完成' }
 const colors: Record<string, string> = { running: 'processing', pending: 'warning', failed: 'error', finished: 'default' }
@@ -36,7 +33,7 @@ function destination(source: Source, task: TaskSummary): Record<string, string> 
   return { batch: task.id }
 }
 function useSource({ client, account }: Context, source: Source, input: TaskQuery, selected: string) {
-  const allowed = source.needs.every(point => account.permissions.includes(point) || account.scoped.includes(point))
+  const allowed = available(account, source)
   const info = !endpoints[source.query] ? '未安装' : !allowed ? '缺少查看权限' : ''
   const enabled = !info && (!selected || source.id === selected)
   const result = useQuery(client, source.query, input, enabled)
@@ -44,7 +41,35 @@ function useSource({ client, account }: Context, source: Source, input: TaskQuer
   return { source, info, enabled, loading, ...result }
 }
 
+function TaskSwitcher({ context, reviewing }: { context: Context; reviewing: boolean }) {
+  const { replaceQuery } = useNavigation()
+  return <div className={s.actions} role="group" aria-label="任务视图">
+    <Button type={reviewing ? 'default' : 'primary'} aria-pressed={!reviewing}
+      onClick={() => replaceQuery(q => q.delete('view'))}>执行任务</Button>
+    <Button type={reviewing ? 'primary' : 'default'} aria-pressed={reviewing}
+      onClick={() => replaceQuery(q => q.set('view', 'reviews'))}>待我审批{!reviewing && <ReviewCount {...context} />}</Button>
+  </div>
+}
+
+function ReviewCount(props: Context) {
+  const { total, loading, problems, enabled } = useReviews(props)
+  if (loading) return null
+  if (problems.length === enabled.length) return <span> · 读取失败</span>
+  return <span> · {total}{problems.length > 0 && '（部分来源）'}</span>
+}
+
 export default function Tasks(props: Context) {
+  const { params } = useNavigation()
+  const approvals = canReview(props.account)
+  const execution = canExecute(props.account)
+  const reviewing = approvals && (!execution || params.get('view') === 'reviews')
+  return <div className={s.stack}>
+    {approvals && execution && <TaskSwitcher context={props} reviewing={reviewing} />}
+    {reviewing ? <ReviewTasks {...props} /> : <ExecutionTasks {...props} />}
+  </div>
+}
+
+function ExecutionTasks(props: Context) {
   const { memory, params } = useNavigation()
   const follow = params.get('source') === 'actions' && params.get('state') === 'pending'
   const [state, filter] = useState(memory.filters?.filter ?? (follow ? 'pending' : ''))

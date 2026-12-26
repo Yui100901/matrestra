@@ -109,7 +109,10 @@ func (s *Service) display(ctx context.Context, tx *sql.Tx, a access.Subject, o o
 		}
 	} else if v.State == "pending" {
 		if _, err := s.approver(ctx, tx, o.Binding, a); err == nil {
-			v.Actions = append(v.Actions, "approve", "reject")
+			if _, err := s.authorized(ctx, tx, o, false); err == nil {
+				v.Actions = append(v.Actions, "approve")
+			}
+			v.Actions = append(v.Actions, "reject")
 		}
 	}
 	return v

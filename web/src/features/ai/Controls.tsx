@@ -44,14 +44,14 @@ function Impact({ item: { policy: p, impact: v } }: { item: ControlGrant | Contr
   ]} />
 }
 
-export default function Controls(props: Context) {
+export default function Controls(props: Context & { focus?: string }) {
   const { client, account } = props
-  const manager = account.permissions.includes('ai.configure')
-  const request = account.permissions.includes('ai.request')
+  const manager = !props.focus && account.permissions.includes('ai.configure')
+  const request = !props.focus && account.permissions.includes('ai.request')
   const history = request || account.permissions.includes('ai.review')
   const config = useRead(client, 'assistantControls', manager || request)
   const [before, jump] = useState(0)
-  const list = useQuery(client, 'controlHistory', { before }, history)
+  const list = useQuery(client, 'controlHistory', { before, id: props.focus }, history)
   const [proposal, propose] = useState<{ grant: ControlGrant; key: string }>()
   const [plan, review] = useState<Plan>()
   const [notice, report] = useState('')
@@ -105,7 +105,7 @@ export default function Controls(props: Context) {
             </details>
           </div>
           <div className={s.actions}>
-            {r.canReview && ['approve', 'reject'].map(k => <Button key={k} onClick={() => decide(r, k)}>{actions[k]}</Button>)}
+            {r.canReview && (r.canApprove ? ['approve', 'reject'] : ['reject']).map(k => <Button key={k} onClick={() => decide(r, k)}>{actions[k]}</Button>)}
             {r.own && r.state === 'approved' && <Button type="primary" onClick={() => decide(r, 'execute')}>{actions.execute}</Button>}
             {r.own && ['pending', 'approved'].includes(r.state) && <Button onClick={() => decide(r, 'withdraw')}>{actions.withdraw}</Button>}
             {r.runId && <>

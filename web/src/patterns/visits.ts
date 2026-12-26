@@ -13,6 +13,7 @@ export type Filters = {
   catalogExpanded?: boolean
   catalogView?: { id: string; revision: number; access: number }
   conditions?: { field: string; value: string }[]
+  reviews?: { source: string; cursors: { before: number; id: string }[] }
   cursors?: { before: number; id: string }[]
   inbox?: { before: number; unread: boolean; feedBefore: number; alertsOnly: boolean }
   audit?: { field: string; category: string; start: string; end: string; outcome: string; pages: string[]; expanded: boolean }

@@ -67,6 +67,10 @@ export async function checkApproval(browser, tag) {
 
     await reviewer.goto(url + '/console/ai')
     await button(reviewer, '查看提案').click()
+    await button(reviewer, '批准提案').waitFor()
+    await reviewer.goto(url + '/console/tasks?view=reviews')
+    await reviewer.getByRole('link', { name: '前往审批' }).click()
+    assert.ok(new URL(reviewer.url()).searchParams.get('proposal'))
     await button(reviewer, '批准提案').click()
     await apply(reviewer, r.password)
     await text(reviewer, '已批准，等待发起人保存').first().waitFor()

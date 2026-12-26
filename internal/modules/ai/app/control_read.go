@@ -144,8 +144,17 @@ func (s *Service) ControlHistory(ctx context.Context, in api.ControlQuery) (api.
 		if !canReview && s.Authority.Check(ctx, tx, request) != nil {
 			return access.ErrDenied
 		}
-		if in.Before < 0 {
+		if in.Before < 0 || in.ID != "" && in.Before != 0 {
 			return access.ErrInvalid
+		}
+		if in.ID != "" {
+			r, err := s.visibleControl(ctx, tx, a, in.ID)
+			if err != nil {
+				return err
+			}
+			s.controlActions(ctx, tx, a, &r)
+			out.Items = append(out.Items, r.ControlRecord)
+			return nil
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT seq,id FROM ai_controls WHERE space_id=? AND (? OR member_id=?) AND (?=0 OR seq<?) ORDER BY seq DESC LIMIT 51`, a.Space, canReview, a.Member, in.Before, in.Before)
 		if err != nil {
@@ -171,6 +180,7 @@ func (s *Service) ControlHistory(ctx context.Context, in api.ControlQuery) (api.
 			if err != nil {
 				return err
 			}
+			s.controlActions(ctx, tx, a, &r)
 			out.Items = append(out.Items, r.ControlRecord)
 		}
 		return rows.Err()
