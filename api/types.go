@@ -137,6 +137,7 @@ var Endpoints = []Endpoint{
 	{"sshReview", "POST", "/api/v1/ssh/review", Ticket{}, SSHReview{}},
 	{"sshApply", "POST", "/api/v1/ssh/apply", SSHBinding{}, SSHApply{}},
 	{"sshProbe", "POST", "/api/v1/ssh/probe", SSHResult{}, SSHRef{}},
+	{"sshCollect", "POST", "/api/v1/ssh/collect", SSHCollection{}, SSHRef{}},
 
 	{"projectSearch", "POST", "/api/v1/projects/search", ProjectPage{}, ProjectQuery{}},
 	{"projectDetail", "POST", "/api/v1/projects/detail", ProjectDetail{}, ProjectRef{}},

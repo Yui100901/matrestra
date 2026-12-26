@@ -196,7 +196,7 @@ func TestHostSSHAdmissionAndRotation(t *testing.T) {
 	defer func() { l.Close(); wg.Wait() }()
 	password := rand.Text()
 	first := rotate(password)
-	r := setupSSH(t, l.Addr().String(), "operator", password)
+	r := setupSSHFeatures(t, l.Addr().String(), "operator", password, nil, "ssh.collect")
 	_, reader, _ := r.operator(t, "reader", "nodes.read", "ssh.read", "ssh.probe", "vault.use")
 	checkProbe := func(status string) {
 		t.Helper()
@@ -235,6 +235,9 @@ func TestHostSSHAdmissionAndRotation(t *testing.T) {
 		t.Fatal("trust accepted a configuration", err)
 	}
 	r.applySSH(t, trust)
+	if _, err := r.svc.Collect(r.actor, r.binding.SSHRef); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("collection before an authenticated probe", err)
+	}
 	if _, err := r.svc.Review(r.actor, api.SSHReview{Change: trust, Proof: operatorProof()}); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("stale trust request", err)
 	}
@@ -250,7 +253,7 @@ func TestHostSSHAdmissionAndRotation(t *testing.T) {
 		_, err := r.svc.Freeze(ctx, tx, a, r.binding.NodeID)
 		return err
 	}); !errors.Is(err, access.ErrDenied) {
-		t.Fatal("probe grant admitted a command", err)
+		t.Fatal("probe or collection grant admitted a command", err)
 	}
 	next := rand.Text()
 	second := rotate(next)
@@ -292,6 +295,20 @@ func TestHostSSHAdmissionAndRotation(t *testing.T) {
 	data, _ := json.Marshal(detail)
 	if bytes.Contains(data, []byte(password)) || bytes.Contains(data, []byte(next)) {
 		t.Fatal("credential leaked")
+	}
+	if _, err := r.svc.Collect(reader, r.binding.SSHRef); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("reader could collect", err)
+	}
+	collected, err := r.svc.Collect(r.actor, r.binding.SSHRef)
+	if err != nil || collected.Status != "session_denied" || collected.SampledAt != 0 || channels.Load() != 1 {
+		t.Fatal("a successful probe is not a successful collection", collected, err)
+	}
+	if d, err := r.svc.Detail(r.actor, api.NodeRef{ID: old.NodeID}); err != nil || d.ProbeStatus != "connected" ||
+		d.Sample != nil || d.Collection == nil || *d.Collection != collected {
+		t.Fatal("last probe or collection status", err)
+	}
+	if rows, err := r.svc.Statuses(reader); err != nil || len(rows) != 1 || rows[0].Collection != nil {
+		t.Fatal("reader received collection metadata", err)
 	}
 	node, err := nodeService(r.roleLab).Detail(r.actor, api.NodeRef{ID: old.NodeID})
 	if err != nil {
