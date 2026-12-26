@@ -1,6 +1,6 @@
 import CopyableID from '../../patterns/CopyableID'
 import { useEffect, useState } from 'react'
-import { Alert, Input, Select, Tag } from 'antd'
+import { Alert, Button, Input, Select, Tag } from 'antd'
 import type { Project } from '../../api/generated'
 import { requestLeave } from '../../patterns/useDraft'
 import { useProjectAddress, useProjectTarget } from '../../patterns/projectTarget'
@@ -19,9 +19,11 @@ export default function Delivery(props: Context) {
   const { params, replaceQuery } = useNavigation()
   const canRead = account.scoped.includes('projects.read')
   const record = ['deployment', 'build', 'release'].some(key => params.has(key))
-  const [target, setTarget] = useProjectTarget(record)
+  const [target, setTarget] = useProjectTarget(record || params.has('environment'))
   const exact = useQuery(client, 'projectDetail', { id: target ?? '' }, canRead && !!target)
   const verified = exact.data?.project
+  const environment = params.getAll('environment').length === 1 &&
+    exact.data?.environments.find(e => e.id === params.get('environment'))
   const mismatch = !!verified && (verified.id !== target || verified.retired)
   useProjectAddress(target, verified, !canRead || !!exact.error || mismatch)
   const [projects, list] = useState<Project[]>([])
@@ -50,7 +52,7 @@ export default function Delivery(props: Context) {
   }, [client, canRead, filter, target, revision])
   return <div className={s.stack}>
     <PageHeader title="项目交付" description="先核对项目范围，再选择构建、部署或生产审批。"
-      actions={project && <PageLink to="projects" params={{ project: project.id, from: 'delivery' }} label="项目概览" />} />
+      actions={project && <PageLink to="projects" params={{ project: project.id, from: 'delivery', ...(environment && { environment: environment.id }) }} label="项目概览" />} />
     <Panel title="项目范围">
       {canRead && <div className={s.fields}>
         <Input aria-label="查找项目" value={filter} placeholder="输入项目名称" allowClear onChange={e => search(e.target.value)} />
@@ -65,7 +67,7 @@ export default function Delivery(props: Context) {
               setTarget(id)
             })
           }} />
-        {project && <div className={s.actions}><Tag>项目修订 {project.revision}</Tag><CopyableID value={project.id} label="复制项目编号" /></div>}
+        {project && <div className={s.actions}><Tag>项目修订 {project.revision}</Tag>{environment && <Tag>来源环境 · {environment.name}</Tag>}<CopyableID value={project.id} label="复制项目编号" /></div>}
       </div>}
     </Panel>
     {params.has('deployment') && (!canRead || !account.scoped.includes('delivery.artifacts') || !params.has('project')) &&
@@ -75,6 +77,9 @@ export default function Delivery(props: Context) {
       retry={() => { update(n => n + 1); exact.reload() }} />}
     {(!canRead || (loaded && !projects.length && !target && !filter)) && <ProjectStart account={account} from="delivery" />}
     {loaded && !projects.length && filter && <NextStep kind="filtered" clear={() => search('')} />}
-    {project && <DeliveryFlow key={project.id} {...props} project={project} />}
+    {project && (params.has('environment') && !environment ?
+      <Alert type="warning" title="来源环境不可用或链接不明确，请核对项目后继续。"
+        action={<Button onClick={() => replaceQuery(q => q.delete('environment'))}>只查看项目交付</Button>} /> :
+      <DeliveryFlow key={project.id} {...props} project={project} />)}
   </div>
 }

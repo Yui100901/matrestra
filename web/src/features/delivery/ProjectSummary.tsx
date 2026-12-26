@@ -18,10 +18,10 @@ const status: Record<string, string> = {
   paused: '已暂停', cancelled: '已取消', skipped: '已跳过', queued: '排队中', timeout: '超时',
 }
 
-function Recent({ project, panel, items }: { project: string; panel: keyof typeof activity; items: DeliveryActivity[] }) {
+function Recent({ project, panel, items, environment }: { project: string; environment?: string; panel: keyof typeof activity; items: DeliveryActivity[] }) {
   const { title, label, param, detail } = activity[panel]
   return <section aria-label={title} className={css.source}>
-    <header><h3>{title}</h3><PageLink to="delivery" params={{ project, panel }} label={label} /></header>
+    <header><h3>{title}</h3><PageLink to="delivery" params={{ project, panel, ...(environment && { environment }) }} label={label} /></header>
     {!items.length && <span className={s.muted}>暂无可见记录</span>}
     {items.map(v => <div key={v.id} className={css.item}>
       <Tag color={v.status === 'success' ? 'success' : v.status === 'failed' ? 'error' :
@@ -29,23 +29,31 @@ function Recent({ project, panel, items }: { project: string; panel: keyof typeo
         {v.rollback && '回滚 · '}{panel === 'deploy' && v.status === 'pending' ? '待部署' : status[v.status] ?? v.status}
       </Tag>
       <time dateTime={new Date(v.at).toISOString()}>{new Date(v.at).toLocaleString('zh-CN')}</time>
-      <PageLink to="delivery" params={{ project, panel, [param]: v.id }} label={detail + ' · ' + v.id.slice(-6)} />
+      <PageLink to="delivery" params={{ project, panel, [param]: v.id, ...(environment && { environment }) }} label={detail + ' · ' + v.id.slice(-6)} />
     </div>)}
   </section>
 }
 
-export default function ProjectSummary({ client, projectId }: { client: Client; projectId: string }) {
+export default function ProjectSummary({ client, projectId, environment }: { client: Client; projectId: string; environment?: string }) {
   const { data, error, reload } = useQuery(client, 'deliveryOverview', { projectId, accessOnly: false })
   if (!data && !error) return <LoadState state="loading" />
   if (error || data?.projectId !== projectId) return <Alert type="warning" title="无法读取当前项目的交付概览。"
     action={<Button onClick={reload}>重试读取</Button>} />
-  return <Panel title="交付概览" extra={<PageLink to="delivery" params={{ project: projectId }} label="进入项目交付" />}>
+  const recent = [...(data.canBuild ? data.builds : []), ...(data.canReadArtifacts ? data.deployments : []),
+    ...(data.canReadReleases ? data.releases : [])]
+  const running = recent.filter(v => v.status === 'running' || v.status === 'queued').length
+  const pending = recent.filter(v => v.status === 'review' || v.status === 'pending' || v.status === 'approved').length
+  return <Panel title="交付概览" extra={<PageLink to="delivery" params={{ project: projectId, ...(environment && { environment }) }} label="进入项目交付" />}>
     <div className={css.summary}>
       <div className={s.muted}>{data.canBuild || data.canReadArtifacts ?
         '每类显示最近三条可见记录。' : '可在项目交付中查看代码来源。'}</div>
-      {data.canBuild && <Recent project={projectId} panel="builds" items={data.builds} />}
-      {data.canReadArtifacts && <Recent project={projectId} panel="deploy" items={data.deployments} />}
-      {data.canReadReleases && <Recent project={projectId} panel="releases" items={data.releases} />}
+      {!!recent.length && <div className={s.actions}>
+        <Tag>近期 {recent.length} 条</Tag><Tag color={running ? 'processing' : undefined}>执行中或排队 {running} 条</Tag>
+        <Tag color={pending ? 'warning' : undefined}>待处理 {pending} 条</Tag>
+      </div>}
+      {data.canBuild && <Recent project={projectId} environment={environment} panel="builds" items={data.builds} />}
+      {data.canReadArtifacts && <Recent project={projectId} environment={environment} panel="deploy" items={data.deployments} />}
+      {data.canReadReleases && <Recent project={projectId} environment={environment} panel="releases" items={data.releases} />}
     </div>
   </Panel>
 }
