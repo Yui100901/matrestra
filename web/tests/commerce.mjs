@@ -15,6 +15,11 @@ export function commands(page, url, password) {
         path === 'products' && ['create', 'rename', 'draft'].includes(change.action)) {
       return api(page, url, path + '/apply', { change })
     }
+    if (path === 'projects') {
+      const { stamp } = await api(page, url, 'projects/preview', change)
+      const { token } = await api(page, url, 'projects/review', { change, stamp })
+      return api(page, url, 'projects/apply', { change, token })
+    }
     const impact = path === 'licenses' && change.action !== 'issue' ||
       path === 'clients' && ['enable', 'disable', 'revoke'].includes(change.action) ||
       path === 'products' && !(await api(page, url, 'products/preview', change)).requiresProof
