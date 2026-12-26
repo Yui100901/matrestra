@@ -102,7 +102,8 @@ function Area({ client, detail, catalog, account, selected, select, saved }: Are
       {invoke && <Invoke item={invoke} name={v.name} client={client} close={() => prepare(undefined)}
         accepted={v => { record(v); prepare(undefined) }} />}
     </>}
-    {draft && <Editor data={data} initial={draft} saved={saved} close={() => edit(undefined)} />}
+    {draft && <Editor data={data} initial={draft} saved={saved} close={() => edit(undefined)}
+      canReadTypes={catalog.devices && account.permissions.includes('nodes.types')} />}
   </>
 }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
 import { api, apply, assign, bootstrap, box, button, enable, field, member, newProjectFrom, noOverflow, settledDialog, text } from './live.mjs'
-import { delayedPreview, pinnedEntry, requireSelection } from './scene-preview.mjs'
+import { delayedPreview, pinnedEntry, requireSelection, selectSceneOption } from './scene-preview.mjs'
 import { exercise, sizes } from './scene-replay.mjs'
 import { commands } from './commerce.mjs'
 import { registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
@@ -56,32 +56,7 @@ async function fixture(browser, url, code, tag, viewport, watch) {
       environment:environment.id,environmentRevision:environment.revision,target:node.id,targetRevision:node.revision,
       fields:['action.dim'],entry:'panel' })
   }
-  async function select(name, value) {
-    const el = box(page,name)
-    await el.scrollIntoViewIfNeeded()
-    if (await el.getAttribute('aria-expanded') !== 'true') await el.press('Enter')
-    const list = await el.getAttribute('aria-controls')
-    assert.ok(list, name)
-    const menu = page.locator('.ant-select-dropdown:visible').filter({ has: page.locator('[id=' + JSON.stringify(list) + ']') })
-    const item = menu.locator('.ant-select-item-option:visible').getByText(value, { exact: true })
-    await item.waitFor()
-    // A portal can already be hit-tested near the top of the viewport
-    // while it is moving to the field. A down/up across that move is a
-    // click on neither the item nor the field, even if both are visible.
-    await page.waitForFunction(id => {
-      const picker = document.querySelector('[aria-controls="' + CSS.escape(id) + '"]')?.closest('.ant-select')
-      const popup = document.getElementById(id)?.closest('.ant-select-dropdown')
-      if (!picker || !popup || popup.getAnimations().some(a => a.pending || a.playState === 'running')) return false
-      const a = picker.getBoundingClientRect(), b = popup.getBoundingClientRect()
-      return b.width > 0 && b.height > 0 && b.left < a.right && b.right > a.left &&
-        Math.min(Math.abs(a.bottom - b.top), Math.abs(a.top - b.bottom)) < 16
-    }, list)
-    await item.click()
-    // The popup can close before the form renders its new value. Verify
-    // the selection in this control, never the virtual accessibility list.
-    await page.locator('.ant-select').filter({ has: el }).getByText(value, { exact: true }).waitFor()
-    if (await el.getAttribute('aria-expanded') === 'true') await el.press('Escape')
-  }
+  const select = (name, value) => selectSceneOption(page, name, value)
   const click = name => button(page,name).click()
   const edit = async name => {
     await click(name)
