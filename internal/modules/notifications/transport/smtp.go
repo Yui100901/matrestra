@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"mime"
+	"mime/quotedprintable"
 	"net"
 	"net/mail"
 	"net/smtp"
@@ -89,8 +90,15 @@ func content(v api.SMTP, m Message) []byte {
 	case "service":
 		subject, body = "Matrestra 服务告警", "服务告警状态发生变化。请登录控制台查看本人有权访问的服务。"
 	}
-	return fmt.Appendf(nil, "From: %s\r\nTo: %s\r\nDate: %s\r\nMessage-ID: <%s@matrestra.local>\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n%s\r\n",
-		v.From, m.To, time.Now().UTC().Format(time.RFC1123Z), m.ID, mime.QEncoding.Encode("utf-8", subject), body)
+	// A TLS submission server need not offer 8BITMIME. Keep the entire
+	// message ASCII even when the notification contains Chinese text.
+	var data bytes.Buffer
+	fmt.Fprintf(&data, "From: %s\r\nTo: %s\r\nDate: %s\r\nMessage-ID: <%s@matrestra.local>\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n",
+		v.From, m.To, time.Now().UTC().Format(time.RFC1123Z), m.ID, mime.QEncoding.Encode("utf-8", subject))
+	writer := quotedprintable.NewWriter(&data)
+	_, _ = writer.Write([]byte(body + "\r\n"))
+	_ = writer.Close()
+	return data.Bytes()
 }
 
 func classify(err error, submitted bool) string {

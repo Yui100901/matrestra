@@ -2,13 +2,16 @@ package transport
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
 	"io"
+	"mime/quotedprintable"
 	"net"
 	"net/http/httptest"
+	"net/mail"
 	"net/textproto"
 	"strings"
 	"testing"
@@ -115,6 +118,17 @@ func TestSecureSubmission(t *testing.T) {
 				if err != nil || !strings.Contains(string(body), "Message-ID: <delivery@matrestra.local>") || strings.Contains(string(body), "private-password") ||
 					!strings.Contains(string(body), "12345678") {
 					done <- fmt.Errorf("unexpected message content")
+					return
+				}
+				msg, err := mail.ReadMessage(bytes.NewReader(body))
+				if err != nil || msg.Header.Get("Content-Transfer-Encoding") != "quoted-printable" ||
+					bytes.IndexFunc(body, func(r rune) bool { return r > 127 }) >= 0 {
+					done <- fmt.Errorf("message requires unadvertised 8BITMIME")
+					return
+				}
+				decoded, err := io.ReadAll(quotedprintable.NewReader(msg.Body))
+				if err != nil || !strings.Contains(string(decoded), "邮箱验证码为 12345678，10 分钟内有效") {
+					done <- fmt.Errorf("verification text did not round-trip")
 					return
 				}
 				if tc.response != "" {
