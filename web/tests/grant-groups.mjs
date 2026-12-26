@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
-import { api, bootstrap, member, enable, button, text, field, choose, noOverflow, settledDialog } from './live.mjs'
+import { api, bootstrap, member, enable, assign, box, button, text, field, choose, noOverflow, settledDialog } from './live.mjs'
 
 const browser = await launch()
 try {
@@ -8,22 +8,24 @@ try {
     const admin = await browser.newPage({ viewport: { width: 1380, height: 920 } })
     const reader = await browser.newPage()
     const errors = []
+    reader.on('pageerror', e => errors.push(e.name))
+    reader.setDefaultTimeout(12000)
     admin.on('pageerror', e => errors.push(e.name))
     admin.setDefaultTimeout(12000)
     await bootstrap(admin, url, code)
     const first = await member(admin, reader, url)
     const second = await member(admin, await browser.newPage(), url, 'other', '另一成员')
     await enable(admin, url, 'notes')
-    await api(admin, url, 'iam/roles', { name: '组内查看', permissions: ['notes.logs'] })
-    const select = async (project, node, object) => {
-      await choose(admin, '项目', project)
-      await choose(admin, '环境', 'test')
-      await choose(admin, '节点', node)
-      await choose(admin, '资源', object)
+    const role = await api(admin, url, 'iam/roles', { name: '组内查看', permissions: ['notes.logs'] })
+    const select = async (project, node, object, page = admin) => {
+      await choose(page, '项目', project)
+      await choose(page, '环境', 'test')
+      await choose(page, '节点', node)
+      await choose(page, '资源', object)
     }
-    const confirm = async name => {
-      const dialog = await settledDialog(admin)
-      await noOverflow(admin)
+    const confirm = async (name, page = admin) => {
+      const dialog = await settledDialog(page)
+      await noOverflow(page)
       await button(dialog, name).click()
       await dialog.waitFor({ state: 'hidden' })
     }
@@ -76,6 +78,30 @@ try {
     await button(admin, '核对委派').click()
     await confirm('确认分配')
     await text(admin, '委派上限已分配，已记录审计。').waitFor()
+    for (const path of ['delegation', 'grant-groups']) {
+      await reader.goto(url + '/console/' + path)
+      await reader.waitForFunction(() => document.title.includes('无访问权限'))
+    }
+    // A delegation ceiling gives no IAM or execution rights. With binding
+    // rights only, the recipient can grant within the reviewed scope by ID.
+    await assign(admin, url, first.id, '限定范围授权', ['iam.roles', 'iam.bindings'])
+    await api(reader, url, 'iam/members', undefined, 403)
+    await reader.setViewportSize({ width: 390, height: 844 })
+    await reader.goto(url + '/console/grant-groups')
+    await button(reader, '新建授权组').click()
+    await field(reader, '组名称').fill('委派一组')
+    await choose(reader, '资源角色', role.name)
+    await box(reader, '组成员编号').fill(second.id)
+    await box(reader, '组成员编号').press('Enter')
+    await select('A', 'A1', 'alpha', reader)
+    await button(reader, '添加范围').click()
+    await button(reader, '预览组授权').click()
+    await confirm('确认提交', reader)
+    await text(reader, '新建授权组已完成，已记录审计。').waitFor()
+    const limited = (await api(reader, url, 'iam/authorization')).groups.find(g => g.ownerId === first.id)
+    assert.deepEqual(limited.memberIds, [second.id])
+    assert.equal(limited.scopes[0].object, 'alpha')
+    await admin.reload()
     await field(admin, '搜索上限').fill('手工')
     await text(admin, '委派记录 · 1').waitFor()
     await button(admin, '撤回上限').click()
@@ -85,10 +111,13 @@ try {
     const directory = await api(admin, url, 'iam/authorization')
     assert.ok(directory.limits.some(l => l.memberId === first.id && l.revoked && l.version === 1))
     assert.equal(directory.bindings.filter(b => b.groupId === created.id && !b.revoked).length, 2)
-    for (const path of ['delegation', 'grant-groups']) {
-      await reader.goto(url + '/console/' + path)
-      await reader.waitForFunction(() => document.title.includes('无访问权限'))
-    }
+    assert.ok(directory.bindings.some(b => b.groupId === limited.id && b.memberId === second.id && !b.revoked))
+    const { id, roleId, roleRevision, memberIds, scopes } = limited
+    await api(reader, url, 'iam/groups', { name: '复用已撤回委派', roleId, roleRevision, memberIds, scopes }, 403)
+    await reader.reload()
+    await text(reader, '需先准备可委派的资源角色和已启用模块下的具体资源。').waitFor()
+    assert.equal(await button(reader, '新建授权组').isDisabled(), true)
+    assert.equal((await api(reader, url, 'iam/authorization')).groups.find(g => g.id === id).revision, 1)
     assert.deepEqual(errors, [])
     console.log('Group membership, multi-scope review, grants, delegation and 390px layout passed')
   }, run => run('setup-code'), 'lab_full')
