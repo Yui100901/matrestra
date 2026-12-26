@@ -26,6 +26,7 @@ export function Brand() {
 
 export function Shell({ context, active, links, actions, children, footer, navigate, order = [] }: Props) {
   const [open, setOpen] = useState(false)
+  const [returnFocus, restoreTrigger] = useState(true)
   const [query, search] = useState('')
   const [collapsed, fold] = useState<string[]>([])
   const rail = useRef<HTMLElement>(null)
@@ -74,6 +75,9 @@ export function Shell({ context, active, links, actions, children, footer, navig
     if (!navigate) return
     const section = links.find(item => item.href === href)?.section
     if (term && section) fold(list => list.filter(name => name !== section))
+    // The drawer may finish closing after navigation (even after Back).
+    // Leave focus to the destination or its restored list in that case.
+    if (open) restoreTrigger(false)
     setOpen(false)
     search('')
     navigate(href)
@@ -111,6 +115,7 @@ export function Shell({ context, active, links, actions, children, footer, navig
     <a className={s.skip} href="#workspace">跳到工作区</a>
     <aside ref={rail} className={s.rail}><Brand />{nav}{footer && <div className={s.footer}>{footer}</div>}</aside>
     <Drawer title={<Brand />} open={open} onClose={() => setOpen(false)} placement="left"
+      focusable={{ focusTriggerAfterClose: returnFocus }}
       afterOpenChange={shown => {
         if (shown) return
         railFocus.current?.focus()
@@ -123,7 +128,7 @@ export function Shell({ context, active, links, actions, children, footer, navig
     <div className={s.right}>
       <header className={s.bar}>
         <div className={s.mobile}>
-          <Button aria-label="打开导航" type="text" icon={<MenuOutlined />} onClick={() => setOpen(true)} />
+          <Button aria-label="打开导航" type="text" icon={<MenuOutlined />} onClick={() => { restoreTrigger(true); setOpen(true) }} />
         </div>
         <div className={s.context}>{context}</div>
         {actions && <div className={s.actions}>{actions}</div>}
