@@ -131,6 +131,9 @@ func TestHTTPSActionsPinnedGateway(t *testing.T) {
 
 	in.EndpointID = routeAction(t, h, addr.IP.String(), addr.Port)
 	in.NodeRevision, in.TimeoutSeconds = h.node.Revision, 30
+	// The fixture clock is frozen during setup, but the TLS client uses a
+	// real socket deadline. Start this short window at the actual issue time.
+	h.advance(max(0, time.Since(h.bus.Now())))
 	lost := submitAction(t, s, ctx, in)
 	w.Cycle(t.Context())
 	select {
