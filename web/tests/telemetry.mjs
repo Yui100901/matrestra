@@ -131,6 +131,18 @@ try {
     await check(operator, '仅看未读').waitFor()
     await operator.getByRole('link', { name: '查看节点告警' }).waitFor()
     await noOverflow(operator)
+    for (const kind of ['notice', 'event']) {
+      const row = operator.locator('[data-list-row^="' + kind + '-"]').first()
+      await row.getByRole('link', { name: '节点详情', exact: true }).click()
+      await operator.getByText(/^通道健康 · /).waitFor()
+      await operator.getByText(/^最新实际读数接收时间 · /).waitFor()
+      assert.equal(operator.url(), url + '/console/nodes?node=' + node.id)
+      assert.equal(await operator.getByRole('region', { name: '近期动作回执' }).count(), 0)
+      await noOverflow(operator)
+      await button(operator, '返回通知与告警').click()
+      await row.waitFor()
+      assert.ok(await check(operator, '仅看未读').isChecked())
+    }
     await check(operator, '仅看未读').uncheck()
     await check(operator, '仅看告警与恢复').uncheck()
     await operator.getByRole('link', { name: '查看节点告警' }).click()
