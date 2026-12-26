@@ -35,6 +35,10 @@ async function afterReview(page) {
   assert.equal(await text(detail, '原结果未知').count(), 2)
   assert.equal(await text(detail, '待核对').count(), 0)
   await noOverflow(page)
+  const reviewed = detail.getByRole('article').filter({ hasText: '人工确认未执行' })
+  await reviewed.getByRole('link', { name: '查看核对记录' }).click()
+  await page.getByRole('article').getByText(/人工确认未执行/).waitFor()
+  assert.equal(await button(page, '记录核对结果').count(), 0)
   console.log('completed parent links back to both manual findings, original unknowns and late receipt')
 }
 
@@ -68,7 +72,40 @@ async function beforeReview(page) {
   assert.equal(await row(nodes[1]).getByText(/迟到回执 ·/).count(), 0)
   assert.equal(await detail.getByText(/重新预检失败项/).count(), 0)
   await noOverflow(page)
-  console.log('two historical batches, three confirmations, two unknowns and one late receipt')
+  const { items: failed } = await api(page, url, 'batches/get', { id: fault })
+  const lost = failed.find(v => v.channel === 'https')
+  await row(nodes[0]).getByRole('link', { name: '核对原操作' }).click()
+  const target = page.getByRole('article', { name: lost.operationId })
+  await target.getByText(/迟到回执 · 执行成功/).waitFor()
+  await button(target, '记录核对结果').waitFor()
+  await target.locator('summary').filter({ hasText: '投递与回执详情' }).click()
+  assert.ok((await target.innerText()).includes(late))
+  assert.equal(await button(page, '预检单台动作').count(), 0)
+  await noOverflow(page)
+  const original = new URL(page.url())
+  assert.equal(original.searchParams.get('batch'), fault)
+  for (const wrong of [normal, null]) {
+    if (wrong) original.searchParams.set('batch', wrong)
+    else original.searchParams.delete('batch')
+    await page.goto(original.href)
+    await page.getByText(/原操作不可用/).waitFor()
+    assert.equal(await target.count(), 0)
+  }
+  // A link to a standalone action still uses the manual origin.
+  for (const { nodeId } of nodes) {
+    const { items } = await api(page, url, 'actions/list', { nodeId })
+    const manual = items.find(v => v.source === 'manual')
+    await page.goto(url + '/console/actions?' + new URLSearchParams({ node: nodeId, operation: manual.id }))
+    const action = page.getByRole('article', { name: manual.id })
+    await text(action, '回报已确认').waitFor()
+    await action.locator('summary').filter({ hasText: '投递与回执详情' }).click()
+    await text(action, '确认样本 ' + manual.readingId).waitFor()
+    const stages = await action.locator('small').allTextContents()
+    for (const at of [manual.receivedAt, manual.finishedAt, manual.confirmedAt]) {
+      assert.ok(stages.some(v => v.endsWith('.' + String(at % 1000).padStart(3, '0'))))
+    }
+  }
+  console.log('three manual actions, two historical batches, correct origin, three confirmations and one late receipt')
 
   await page.goto(url + '/console/inbox')
   const notices = page.getByRole('link', { name: '查看节点通知' })

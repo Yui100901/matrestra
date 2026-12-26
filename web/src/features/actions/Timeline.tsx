@@ -1,9 +1,9 @@
 import type { DeviceAction } from '../../api/generated'
 import { Status } from '../../ui'
+import { stamp } from '../telemetry/common'
 import s from '../../patterns/Fields.module.css'
 import css from './Timeline.module.css'
 
-export const time = (at: number) => at ? new Date(at).toLocaleString('zh-CN', { hour12: false }) : '—'
 const states: Record<string, string> = {
   queued: '等待投递', sent: '等待回执', received: '等待结果', failed: '执行失败', succeeded: '执行成功',
   blocked: '未发出', cancelled: '已取消', unknown: '结果不明',
@@ -26,24 +26,25 @@ export default function Timeline({ item: v }: { item: DeviceAction }) {
   const route = v.preview.intent.endpointId ? v.preview.route : '终端拉取'
   return <div className={css.timeline}>
     <div className={css.stages}>
-      <div><strong>受理</strong><Status tone="success">已受理</Status><small>{time(v.acceptedAt)}</small></div>
+      <div><strong>受理</strong><Status tone="success">已受理</Status><small>{stamp(v.acceptedAt)}</small></div>
       <div><strong>投递</strong><Status tone={delivered ? 'success' : v.sentAt ? 'warning' : 'neutral'}>
         {delivered ? '已送达' : v.sentAt ? '已发送' : v.state === 'queued' ? '排队中' : '未发送'}</Status>
-        <small>{v.receivedAt || v.sentAt ? time(v.receivedAt || v.sentAt) : route}</small></div>
+        <small>{v.receivedAt || v.sentAt ? stamp(v.receivedAt || v.sentAt) : route}</small></div>
       <div><strong>执行</strong><Status tone={complete ? 'success' : failed ? 'danger' : uncertain ? 'warning' : 'neutral'}>
-        {states[v.state] ?? v.state}</Status><small>{v.finishedAt ? time(v.finishedAt) : '截止 ' + time(v.deadline)}</small></div>
+        {states[v.state] ?? v.state}</Status><small>{v.finishedAt ? stamp(v.finishedAt) : '截止 ' + stamp(v.deadline)}</small></div>
       <div><strong>状态确认</strong>
         <Status tone={v.confirmation === 'confirmed' ? 'success' : complete && v.confirmation === 'pending' ? 'warning' : 'neutral'}>
           {failed || uncertain ? '—' : !complete && v.confirmation === 'pending' ? '等待执行' : confirmations[v.confirmation]}</Status>
-        <small>{v.confirmedAt ? time(v.confirmedAt) : v.preview.confirm || '—'}</small></div>
+        <small>{v.confirmedAt ? stamp(v.confirmedAt) : v.preview.confirm || '—'}</small></div>
     </div>
     {v.reason && <span>{reasons[v.reason] ?? v.reason}</span>}
-    {uncertain && <div className={s.note}>{v.finding ? findings[v.finding] + ' · ' + time(v.checkedAt) :
+    {uncertain && <div className={s.note}>{v.finding ? findings[v.finding] + ' · ' + stamp(v.checkedAt) :
       '请先核实设备日志和实际状态。系统不会自动重发，在核对前同一节点不能接收新动作。'}
-      {v.lateAt > 0 && <div>迟到回执 · {states[v.lateOutcome]} · {time(v.lateAt)}</div>}
+      {v.lateAt > 0 && <div>迟到回执 · {states[v.lateOutcome]} · {stamp(v.lateAt)}</div>}
     </div>}
     <details>
       <summary>投递与回执详情</summary>
+      <div>发送 {stamp(v.sentAt)} · 送达 {stamp(v.receivedAt)}</div>
       <div className={s.code}>来源 {v.source} · 成员 {v.actor}{v.parent && ' · 上级调用 ' + v.parent}</div>
       <div>节点修订 {v.preview.intent.nodeRevision} · 能力 v{v.preview.intent.capability} · {v.preview.channel.toUpperCase()} · {route} · 代次 {v.preview.generation}</div>
       <div className={s.code}>尝试 {v.attempts} 次{v.attempt && ' · ' + v.attempt}</div>
