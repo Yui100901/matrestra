@@ -4,6 +4,8 @@ import EditorModal from '../../patterns/EditorModal'
 import { Alert, Button, Select, Tabs, Tag } from 'antd'
 import type { GraphRecord, GraphRules, GraphRun, GraphValue, PublishedGraph, RunDetail } from '../../api/generated'
 import type { Context } from '../account/Workspace'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
+import { useDraft } from '../../patterns/useDraft'
 import { useAction } from '../../patterns/useAction'
 import { Review } from '../../patterns/Review'
 import { runStatus } from '../../patterns/runStatus'
@@ -14,8 +16,22 @@ import s from '../../patterns/Fields.module.css'
 
 const signalReasons: Record<string, string> = { window_incomplete: '日志窗口过大，请缩短回看时间', event_unavailable: '未找到对应修订的事件，未发送通知' }
 
-export default function Runs({ context: { client }, base, close }: { context: Context; base: GraphRecord; close: () => void }) {
-  const { run, busy, error } = useAction()
+export default function Runs({ context: { client }, base, close, tab }: {
+  context: Context; base: GraphRecord; close: () => void; tab?: string
+}) {
+  const { params } = useNavigation()
+  const pinned = params.get('run')
+  const { run, busy, error, clear } = useAction()
+  const [confirm, review] = useState(false)
+  const [editing, mark] = useState(false)
+  const [changed, update] = useState(false)
+  const discard = useDraft(editing || changed)
+  function leave() {
+    if (!busy) {
+      if (editing || changed) discard(close, '关闭后将丢失未保存的规则或运行参数。', '放弃并关闭')
+      else close()
+    }
+  }
   const [version, publish] = useState<PublishedGraph>()
   const [data, rules] = useState<GraphRules>()
   const [history, list] = useState<GraphRun[]>([])
@@ -36,38 +52,46 @@ export default function Runs({ context: { client }, base, close }: { context: Co
   }
   useEffect(() => {
     void run(async () => {
-      const id = new URLSearchParams(location.search).get('run')
-      if (id) await progress(id)
+      if (pinned) await progress(pinned)
       publish(await client.call('graphVersion', graph))
       await reload()
     })
-  }, [base.id, base.latest])
+  }, [base.id, base.latest, pinned])
   async function progress(id: string) {
     show(undefined)
     const result = await client.call('graphProgress', { id })
-    if (result.run.graphId !== base.id) { mismatch(true); return }
+    if (result.run.graphId !== base.id || !base.versions.some(v => v.version === result.run.version) ||
+      pinned && params.has('version') && result.run.version !== Number(params.get('version'))) { mismatch(true); return }
     mismatch(false)
     show(result)
   }
   function start() {
-    if (!current) return
+    if (!current || pinned || !confirm) return
     void run(async () => {
       const result = await client.call('graphStart', { ...graph, key, entry: current.id, inputs })
-      reset(requestKey())
+      review(false); update(false); reset(requestKey())
       await Promise.all([reload(), progress(result.id)])
     })
   }
+  const actual = base.versions.find(v => v.version === detail?.run.version)
   const summary = <div className={s.stack}>
-    {invalid && <Alert type="warning" title="指定的运行不属于当前执行图。" />}
-    {canRun && current && version?.available ? <>
+    {invalid && <Alert type="warning" title="运行与指定的执行图或版本不匹配。" />}
+    {!pinned && (canRun && current && version?.available ? <>
+      <strong>启动发布版 v{version.release.version} · 草稿修订 {version.release.revision}</strong>
       <label className={s.field}>手动入口<Select aria-label="手动入口" options={manual.map(n => ({ value: n.id, label: n.label || n.id }))}
-        value={current.id} onChange={id => { select(id); change([]); reset(requestKey()) }} /></label>
+        value={current.id} onChange={id => { if (!busy) { select(id); change([]); update(false); reset(requestKey()) } }} /></label>
       <PinnedInputs client={client} nodes={[current]} />
-      <Parameters source="MANUAL" ports={current.parameters ?? []} inputs={inputs} set={v => { change(v); reset(requestKey()) }} />
-      <div><Button type="primary" disabled={busy || !acceptable(current.parameters ?? [], inputs, 'MANUAL')} onClick={start}>手动启动</Button></div>
-    </> : version && <Alert showIcon type="info" title={version.available ? '当前没有获准的手动入口。' : '发布版所需步骤不可用，请恢复对应模块或发布修复版本。'} />}
+      <Parameters source="MANUAL" ports={current.parameters ?? []} inputs={inputs} set={v => { if (!busy) { change(v); update(!!v.length); reset(requestKey()) } }} />
+      <div><Button type="primary" disabled={busy || !acceptable(current.parameters ?? [], inputs, 'MANUAL')} onClick={() => { clear(); review(true) }}>手动启动</Button></div>
+    </> : version && <Alert showIcon type="info" title={version.available ? '当前没有获准的手动入口。' : '发布版所需步骤不可用，请恢复对应模块或发布修复版本。'} />)}
     {detail && <div className={s.note}>
       <strong>运行结果 · {runStatus(detail.run.status)}</strong>
+      {actual && <>
+        <div>实际运行 v{actual.version} · 草稿修订 {actual.revision} · {actual.name}</div>
+        <div>入口 {detail.run.entry} · {channels[detail.run.source] ?? detail.run.source} · {new Date(detail.run.startedAt).toLocaleString('zh-CN')}</div>
+        <div>版本摘要 <CopyableID value={actual.digest} label="复制实际版本摘要" /></div>
+        <PageLink to="engine" params={{ graph: base.id, version: String(actual.version) }} label="查看对应版本" />
+      </>}
       <div>运行编号 <CopyableID value={detail.run.id} label="复制运行编号" /></div>
       <div>业务关联号 <CopyableID value={detail.run.cause} label="复制业务关联号" />
         <span className={s.muted}> 在空间审计中查找同一业务过程的操作。</span>
@@ -91,21 +115,36 @@ export default function Runs({ context: { client }, base, close }: { context: Co
         v{v.version} · {v.entry} · {channels[v.source]} · {new Date(v.startedAt).toLocaleString()}
         <div><CopyableID value={v.id} label="复制运行编号" /></div>
       </div>
-      <Button disabled={busy} onClick={() => void run(() => progress(v.id))}>运行详情</Button>
+      {tab ? <PageLink to="engine" params={{ graph: base.id, run: v.id }} label="运行详情" /> :
+        <Button disabled={busy} onClick={() => void run(() => progress(v.id))}>运行详情</Button>}
     </div>)}
   </div>
-  return <EditorModal title={base.name + ' · 发布版 v' + base.latest} width={760} onCancel={close}
-    footer={<Button disabled={busy} onClick={close}>关闭面板</Button>}>
+  return <EditorModal title={pinned ? actual ? actual.name + ' · 运行版本 v' + actual.version : '运行详情' :
+    base.name + ' · 发布版 v' + base.latest} width={760} onCancel={leave}
+    footer={<Button disabled={busy} onClick={leave}>关闭面板</Button>}>
     {error && <Alert type="error" title={error} showIcon />}
-    <Tabs defaultActiveKey={new URLSearchParams(location.search).get('rule') ? 'rules' : 'runs'} items={[
+    <Tabs defaultActiveKey={tab ?? 'runs'} items={[
       { key: 'runs', label: '运行记录', children: summary },
-      { key: 'rules', label: '触发规则', children: data && <Rules client={client} base={base} entries={entries} data={data} reload={reload} /> },
+      { key: 'rules', label: '触发规则', children: data && <Rules client={client} base={base} entries={entries} data={data} reload={reload} editing={mark} /> },
       { key: 'versions', label: '发布历史', children: base.versions.map(v => <div className={s.row} key={v.version}>
         <div className={s.grow}><strong>v{v.version} · {v.name}</strong> · 草稿修订 {v.revision} · {new Date(v.publishedAt).toLocaleString()}
           <div>版本摘要 <CopyableID value={v.digest} label="复制版本摘要" /></div>
         </div>
       </div>) },
     ]} />
+    {current && version && <Review open={confirm} title="核对手动运行" action="确认启动" disabled={busy}
+      close={() => { if (!busy) { review(false); clear() } }} confirm={start} error={error}
+      danger="确认后立即运行，可能触发设备动作或外部服务。已发生的操作无法自动撤回。">
+      <strong>{version.release.name} · v{version.release.version} · 草稿修订 {version.release.revision}</strong>
+      <div>入口 {current.id} · 手动 · {version.plan.draft.nodes.length} 个流程节点</div>
+      {(current.parameters ?? []).map(port => {
+        const given = inputs.find(i => i.name === port.name)
+        return <div key={port.name} className={s.code}>{port.label || port.name} · {given ? JSON.stringify(given.value) :
+          port.setting ? '固定配置 v' + port.setting.version : port.default != null ? '默认 ' + JSON.stringify(port.default) : '未填写'}</div>
+      })}
+      {!current.parameters?.length && <span>此入口无参数</span>}
+      <PinnedInputs client={client} nodes={[current]} />
+    </Review>}
     <Review open={!!cancel} title="取消运行" action="确认取消" close={() => stop('')} danger="已发生的外部操作不会自动撤回。" disabled={busy}
       confirm={() => void run(async () => { await client.call('graphCancel', { id: cancel }); await progress(cancel); stop(''); await reload() })}>
       <CopyableID value={cancel} label="复制运行编号" />

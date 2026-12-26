@@ -1,5 +1,5 @@
 import CopyableID from '../../patterns/CopyableID'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert, Button, Checkbox, Input, InputNumber, Select, Tag } from 'antd'
 import type { Client } from '../../api/client'
 import type { GraphNode, GraphRecord, GraphRule, GraphRules, GraphValue, RuleOutcome, ProjectUse, RuleChange, RuleSpec, RuleTrial } from '../../api/generated'
@@ -36,11 +36,12 @@ const formNumber = (name: string, value: number, change: (v: number) => void, mi
   <label className={s.field}>{name}<InputNumber aria-label={name} value={value} min={min} max={max} precision={0} onChange={v => change(v ?? min)} /></label>
 
 type RulesProps = {
-  client: Client; base: GraphRecord; entries: GraphNode[]; data: GraphRules; reload: () => Promise<void>
+  editing: (dirty: boolean) => void; client: Client; base: GraphRecord; entries: GraphNode[]; data: GraphRules; reload: () => Promise<void>
 }
-export default function Rules({ client, base, entries, data, reload }: RulesProps) {
+export default function Rules({ client, base, entries, data, reload, editing }: RulesProps) {
   const [selected, selectRule] = useState(() => new URLSearchParams(location.search).get('rule'))
   const [draft, edit] = useState<RuleChange>()
+  useEffect(() => { editing(!!draft) }, [draft, editing])
   const [plan, review] = useState<RuleChange>()
   const [trial, result] = useState<RuleTrial>()
   const { run, busy, error, clear } = useAction()
