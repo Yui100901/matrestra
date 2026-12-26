@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/platform/access"
@@ -16,10 +17,16 @@ func (s *Service) subscribed(ctx context.Context, tx *sql.Tx, a access.Subject, 
 	if _, err := s.ScopeFilter(ctx, tx, "events.subscribe"); err != nil {
 		return err
 	}
+	// Seek in this recipient's ordered deliveries. A SQL LIMIT would hide
+	// older visible rows when the newer ones have since lost authorization.
+	last := int64(math.MaxInt64)
+	if q.Before > 0 {
+		last = q.Before - 1
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT f.seq,f.body FROM event_deliveries d
- JOIN event_feed f ON f.space_id=d.space_id AND f.id=d.event_id
- WHERE d.space_id=? AND d.member_id=? AND (?=0 OR f.kind!='event') AND (?=0 OR f.seq<?)
- ORDER BY f.seq DESC`, a.Space, a.Member, q.AlertsOnly, q.Before, q.Before)
+ JOIN event_feed f ON f.seq=d.event_seq AND f.space_id=d.space_id AND f.id=d.event_id
+ WHERE d.space_id=? AND d.member_id=? AND d.event_seq<=? AND (?=0 OR f.kind!='event')
+ ORDER BY d.event_seq DESC`, a.Space, a.Member, last, q.AlertsOnly)
 	if err != nil {
 		return err
 	}

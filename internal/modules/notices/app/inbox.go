@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"math"
 
 	"github.com/Yui100901/matrestra/api"
 	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/contract"
@@ -46,6 +47,10 @@ func (s *Service) List(ctx context.Context, q api.NoticeQuery) (api.NoticeList, 
 		if q.Before < 0 || q.All && q.NodeID != "" {
 			return access.ErrInvalid
 		}
+		last := int64(math.MaxInt64)
+		if q.Before > 0 {
+			last = q.Before - 1
+		}
 		var rows *sql.Rows
 		var err error
 		var allow access.Filter
@@ -54,14 +59,19 @@ func (s *Service) List(ctx context.Context, q api.NoticeQuery) (api.NoticeList, 
 			if err != nil {
 				return err
 			}
-			rows, err = tx.QueryContext(ctx, `SELECT seq,id,node_id,event_id,field,kind,at,read_at FROM member_notices
- WHERE space_id=? AND member_id=? AND (?=0 OR read_at=0) AND (?=0 OR seq<?) ORDER BY seq DESC`, a.Space, a.Member, q.Unread, q.Before, q.Before)
+			if q.Unread {
+				rows, err = tx.QueryContext(ctx, `SELECT seq,id,node_id,event_id,field,kind,at,read_at FROM member_notices
+ WHERE space_id=? AND member_id=? AND read_at=0 AND seq<=? ORDER BY seq DESC`, a.Space, a.Member, last)
+			} else {
+				rows, err = tx.QueryContext(ctx, `SELECT seq,id,node_id,event_id,field,kind,at,read_at FROM member_notices
+ WHERE space_id=? AND member_id=? AND seq<=? ORDER BY seq DESC`, a.Space, a.Member, last)
+			}
 		} else {
 			if err := s.authorize(ctx, tx, a, q.NodeID); err != nil {
 				return err
 			}
 			rows, err = tx.QueryContext(ctx, `SELECT seq,id,node_id,event_id,field,kind,at,read_at FROM member_notices
- WHERE space_id=? AND member_id=? AND node_id=? AND (?=0 OR read_at=0) AND (?=0 OR seq<?) ORDER BY seq DESC LIMIT 51`, a.Space, a.Member, q.NodeID, q.Unread, q.Before, q.Before)
+ WHERE space_id=? AND member_id=? AND node_id=? AND (?=0 OR read_at=0) AND seq<=? ORDER BY seq DESC LIMIT 51`, a.Space, a.Member, q.NodeID, q.Unread, last)
 		}
 		if err != nil {
 			return err

@@ -70,6 +70,25 @@ func transportFixture(t *testing.T, adapter module.Bundle, start func(*testing.T
 	}
 	return &sensorLab{fixture, telemetryService(h.runtime()), viewer, client, stop, advance, func(next terminal.Transport) { send = next }}
 }
+
+func (h *sensorLab) addSensor(t *testing.T, send terminal.Transport, name string) (api.Node, *terminal.Client) {
+	t.Helper()
+	n := addNode(t, nodeService(h.roleLab), h.manager, api.NodeType{ID: h.node.TypeID, Version: h.node.Version}, name)
+	key, _ := keyPair(t)
+	other, err := terminal.New(terminal.Identity{KeyVersion: 1, Capability: n.Version}, key, send, h.bus.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admission := applyDevice(t, h.device, h.manager, invite(n, 0, other.PublicKey(), false))
+	if _, err := other.Enroll(t.Context(), device.Enrollment{Space: h.space, TypeID: n.TypeID, Code: admission.Code}); err != nil {
+		t.Fatal(err)
+	}
+	if err := other.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	return n, other
+}
+
 func (h *sensorLab) value(key, val string, seq int64) device.Observation {
 	return device.Observation{ID: rand.Text(), Key: key, Value: json.RawMessage(val), SampledAt: h.now.UnixMilli(), Sequence: seq, Quality: "good"}
 }

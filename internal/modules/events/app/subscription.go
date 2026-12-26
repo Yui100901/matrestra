@@ -309,7 +309,7 @@ func (s *Service) deliver(ctx context.Context, tx *sql.Tx, m work.Message) error
 			continue
 		}
 		a := x.Owner.Actor
-		_, err = tx.ExecContext(ctx, "INSERT INTO event_deliveries(space_id,member_id,event_id,revision) VALUES(?,?,?,?)", m.Space, a.Member, m.ID, x.Follow.Revision)
+		_, err = tx.ExecContext(ctx, "INSERT INTO event_deliveries(space_id,member_id,event_id,revision,event_seq) VALUES(?,?,?,?,?)", m.Space, a.Member, m.ID, x.Follow.Revision, e.Cursor)
 		if err != nil {
 			return err
 		}

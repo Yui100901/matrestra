@@ -38,5 +38,5 @@ bash tools/check-web.sh
 
 ```sh
 go test -count=1 ./internal/modules/notifications/transport
-go test -count=1 -tags complete ./internal/host -run '^Test(ConfirmedGroup|GroupPreview|ManualLimit|R3|MemberRecovery|HTTPSObservation|Notification|AssistantControl|HostConfigurationSummary|ReconciliationSummary)'
+go test -count=1 -tags complete ./internal/host -run '^Test(ConfirmedGroup|GroupPreview|ManualLimit|R3|MemberRecovery|EventInboxUpgrade|HTTPSObservation|Notification|AssistantControl|HostConfigurationSummary|ReconciliationSummary)'
 ```

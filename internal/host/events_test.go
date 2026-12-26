@@ -12,9 +12,11 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/events"
 	journal "github.com/Yui100901/matrestra/internal/modules/events/app"
 	"github.com/Yui100901/matrestra/internal/modules/iam/domain"
+	scope "github.com/Yui100901/matrestra/internal/modules/nodes/contract"
 	"github.com/Yui100901/matrestra/internal/modules/notices"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/work"
+	"github.com/Yui100901/matrestra/sdk/terminal"
 )
 
 func eventWorker(t *testing.T, h *sensorLab, s *journal.Service) *work.Worker {
@@ -217,6 +219,81 @@ func TestHTTPSObservationRevokedBeforeDelivery(t *testing.T) {
 		t.Fatal(page, err)
 	}
 }
+
+// Newer inaccessible records must not consume the page boundary or leave
+// behind a cursor revealing that another node has more unread messages.
+func TestHTTPSObservationVisiblePagination(t *testing.T) {
+	h := sensorFixture(t, events.Bundle, notices.Bundle)
+	send, _, _, _ := startChannel(t, h.roleLab)
+	other, client := h.addSensor(t, send, "西厅探头")
+	member, reader := h.account(t, "listener")
+	role := h.create(t, "订阅者", "events.read", "events.subscribe", "telemetry.events", "notices.read")
+	h.bind(t, member, role, scope.Scope(h.node))
+	revoked := h.bind(t, member, role, scope.Scope(other))
+	s := eventService(h.runtime())
+	w := eventWorker(t, h, s)
+	box := noticeService(h.runtime())
+	for _, n := range []api.Node{h.node, other} {
+		if _, err := s.Follow(reader, api.Follow{NodeID: n.ID, NodeRevision: n.Revision, Field: "event.alert", Enabled: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, source := range []*terminal.Client{h.client, client} {
+		for i := int64(1); i <= 51; i++ {
+			h.advance(time.Second)
+			if _, err := source.ReportEvent(t.Context(), h.value("alert", `{"hot":true}`, i)); err != nil {
+				t.Fatal(i, err)
+			}
+			w.Cycle(t.Context())
+		}
+	}
+	all := api.NoticeQuery{All: true, Unread: true}
+	before, err := box.List(reader, all)
+	if err != nil || len(before.Items) != 50 || before.Items[0].NodeID != other.ID || before.Next == 0 {
+		t.Fatal("missing second device", len(before.Items), err)
+	}
+	if err = h.s.Withdraw(h.admin, withdraw(revoked)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := box.Read(reader, api.MarkNotice{ID: before.Items[0].ID, NodeID: other.ID}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("marked a revoked notification", err)
+	}
+	subscribed := api.FeedQuery{All: true, Mine: true}
+	seen := map[string]bool{}
+	var first api.Notice
+	for page, want := range []int{50, 1} {
+		ns, err := box.List(reader, all)
+		if err != nil || len(ns.Items) != want || (ns.Next > 0) != (page == 0) {
+			t.Fatal("notices", page, len(ns.Items), ns.Next, err)
+		}
+		feed, err := s.Feed(reader, subscribed)
+		if err != nil || len(feed.Items) != want || (feed.Next > 0) != (page == 0) {
+			t.Fatal("events", page, len(feed.Items), feed.Next, err)
+		}
+		if page == 0 {
+			first = ns.Items[0]
+		}
+		for i, n := range ns.Items {
+			e := feed.Items[i]
+			if seen[n.ID] || n.NodeID != h.node.ID || e.NodeID != h.node.ID || n.EventID != e.ID || e.ValueJSON != "" {
+				t.Fatal("unexpected delivery", page, i)
+			}
+			seen[n.ID] = true
+		}
+		all.Before, subscribed.Before = ns.Next, feed.Next
+	}
+	if _, err = box.Read(reader, api.MarkNotice{ID: first.ID, NodeID: first.NodeID}); err != nil {
+		t.Fatal(err)
+	}
+	if remaining, err := box.List(reader, all); err != nil || len(remaining.Items) != 50 || remaining.Next != 0 {
+		t.Fatal("unread cursor", len(remaining.Items), remaining.Next, err)
+	}
+	subscribed.AlertsOnly = true
+	if alerts, err := s.Feed(reader, subscribed); err != nil || len(alerts.Items) != 0 || alerts.Next != 0 {
+		t.Fatal("ordinary events leaked to alerts", err)
+	}
+}
+
 func TestHTTPSObservationNoInboxProvider(t *testing.T) {
 	h := sensorFixture(t, events.Bundle)
 	s := eventService(h.runtime())
