@@ -17,7 +17,7 @@ export function Recovery({ title, retry, label = '重试读取', busy }: {
     <span>{retry ? '重试只会重新读取信息。' : '请检查网络。若版本已更新，请重新加载当前页。'}
       重新加载会丢失未保存的修改和暂存内容。提交结果不明时，请先核对记录。</span>
     <div className={s.actions}>
-      {retry && <Button type="primary" loading={busy} onClick={retry}>{label}</Button>}
+      {retry && <Button type="primary" loading={busy} disabled={busy} onClick={retry}>{label}</Button>}
       <Button onClick={() => location.reload()}>重新加载当前页</Button>
     </div>
   </div>} />

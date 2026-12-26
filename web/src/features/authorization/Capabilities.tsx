@@ -73,11 +73,11 @@ export function Decisions({ result, data }: { result: Capabilities; data?: Direc
   </div>
 }
 
-export default function Mine({ client }: Context) {
-  const { data, error, reload } = useRead(client, 'capabilities')
+export default function Mine({ client, accessCheck, refreshAccess }: Context) {
+  const { data, error } = useRead(client, 'capabilities', true, String(accessCheck))
   return <>
     <PageHeader title="我的权限" description="仅列出当前空间允许的动作。操作时会再次核对授权和审批状态。"
-      actions={<Button onClick={() => void reload()}>刷新权限</Button>} />
+      actions={<Button onClick={refreshAccess}>刷新权限</Button>} />
     <Panel title="当前有效权限">
       {error ? <Alert showIcon type="error" title={error} /> : data ? <Decisions result={data} /> : <LoadState state="loading" />}
     </Panel>

@@ -46,6 +46,7 @@ export async function checkControls(browser, tag) {
     await text(manager, '已启用受限工具').waitFor()
     await noOverflow(manager)
     await owner.goto(url + '/console/ai')
+    await button(owner, '提案与复核').click()
     await button(owner, '预览受限操作').click()
     const preview = await settledDialog(owner)
     await noOverflow(owner)
@@ -77,6 +78,7 @@ export async function checkControls(browser, tag) {
     // A pending request can lose its basis while the independent reviewer
     // still has the right to reject it. Neither page may offer approval.
     await owner.goto(url + '/console/ai')
+    await button(owner, '提案与复核').click()
     await button(owner, '预览受限操作').click()
     await button(await settledDialog(owner), '提交独立复核').click()
     await text(owner, '等待独立复核').waitFor()

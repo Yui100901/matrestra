@@ -60,13 +60,16 @@ try {
     const input = field(page, '设备公钥')
     const draft = generateKeyPairSync('ed25519').publicKey.export({ format: 'jwk' }).x
     await input.fill(draft)
-    // Preload the shell in a second tab, without loading its device chunk.
+    // Finish loading the nodes page in a second tab, without its device
+    // chunk. The shell's link can appear while the first page is still
+    // loading, in which case stopping the host would test an asset failure.
     const old = await browser.newPage()
     old.setDefaultTimeout(15000)
     await api(old, url, 'login', { space: 'east', handle: 'support', password: actor.password })
     await old.goto(url + '/console/nodes?node=' + target.id)
     const devices = old.getByRole('link', { name: '设备接入', exact: true }).filter({ visible: true }).first()
     await devices.waitFor()
+    await old.getByRole('heading', { name: target.name, exact: true }).waitFor()
     await runtime.restart(async () => {
       await text(page, '暂时无法连接服务').waitFor()
       await text(old, '暂时无法连接服务').waitFor()
@@ -129,10 +132,27 @@ try {
     await button(page, '强制下线').waitFor()
     console.log(tag, 'version change, removed chunk, original target, login cookie and draft preserved')
 
-    // A proxy may return an HTML error document. Retry only the reads.
-    await page.route('**/api/v1/devices', route => route.fulfill({ status: 503, body: '<html>proxy</html>' }), { times: 1 })
-    await button(page, '刷新状态').click()
-    await text(page, '服务接口暂不可用').waitFor()
+    // An HTML proxy error can arrive before the parallel capability check.
+    // The retry must not accept a click that the busy state would ignore.
+    const capabilities = Promise.withResolvers()
+    const parallel = /\/api\/v1\/(devices|me\/capabilities)$/
+    await page.route(parallel, async route => {
+      if (route.request().url().endsWith('/devices')) return route.fulfill({ status: 503, body: '<html>proxy</html>' })
+      await capabilities.promise
+      await route.continue()
+    })
+    const checked = page.waitForResponse('**/api/v1/me/capabilities')
+    let disabled
+    try {
+      await button(page, '刷新状态').click()
+      await text(page, '服务接口暂不可用').waitFor()
+      disabled = await button(page, '重试读取').isDisabled()
+    } finally {
+      capabilities.resolve()
+      await checked
+      await page.unroute(parallel)
+    }
+    assert.ok(disabled, 'retry must be disabled during the pending capability check')
     await button(page, '重试读取').click()
     await ready()
     await page.route('**/api/v1/devices', route => route.abort('connectionreset'), { times: 1 })
