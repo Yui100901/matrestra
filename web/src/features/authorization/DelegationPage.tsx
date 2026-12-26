@@ -8,9 +8,11 @@ import { useDraft } from '../../patterns/useDraft'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { memberName } from '../account/member'
-import { ErrorPanel, pointName, scopeName, useDirectory, whole } from './shared'
+import { ErrorPanel, pointName, useDirectory, whole } from './shared'
 import { GrantPeriod, type Period, covers, duration, times } from './GrantPeriod'
 import ScopePicker, { emptyScope } from './ScopePicker'
+import { ScopeDetails } from './ScopeDetails'
+import { dimensions, scopeKey } from './scopeLabels'
 import { holds } from './delegation'
 import s from './access.module.css'
 
@@ -19,7 +21,6 @@ type Pending = { revision: number; entry: Delegate; version: number; remove?: Li
 const initial: Draft = { memberId: '', permission: '', scope: emptyScope, all: false, manual: false, start: '', end: '' }
 const note = '委派上限不授予执行权。撤回上限会阻止依赖该上限的新委派，不影响已生效绑定。'
 const size = 20
-const dimensions = [['project', '项目'], ['environment', '环境'], ['node', '节点'], ['object', '资源']] as const
 
 export default function Delegation(props: Context) {
   const { data, reload, error } = useDirectory(props)
@@ -47,11 +48,12 @@ export default function Delegation(props: Context) {
   const { startsAt, endsAt, invalid } = times(draft)
   const scope = draft?.all ? whole : draft?.scope ?? emptyScope
   const complete = Object.values(scope).every(v => /^(?:[A-Za-z0-9_.:-]{1,128}|\*)$/.test(v))
+  const missing = complete && !draft?.all && !draft?.manual && !targets.some(t => scopeKey(t.scope) === scopeKey(scope))
   const covered = point && complete && covers(data, self, point.id, scope, endsAt) && covers(data, self, 'iam.delegation', whole, endsAt)
   const valid = !!draft && (directory ? people.some(m => m.id === draft.memberId) : !!draft.memberId && draft.memberId !== self)
   const stale = !!review && review.revision !== data.revision
   const filtered = data.limits.filter(l => [display(l.memberId), l.memberId, pointName(data, l.permission), l.permission,
-    scopeName(l.scope), l.automatic ? '自动' : '手工'].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
+    ...data.scopeLabels.terms(l.scope, [l.permission]), l.automatic ? '自动' : '手工'].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
     .sort((a, b) => Number(a.automatic) - Number(b.automatic) || b.startsAt - a.startsAt)
   const current = Math.min(page, Math.max(1, Math.ceil(filtered.length / size)))
   async function submit() {
@@ -106,11 +108,13 @@ export default function Delegation(props: Context) {
                 <span>暂无可选资源，请核对权限或手工输入范围。</span>}
           </>)}
         </>}
+        {complete && (draft.all || draft.manual) && <ScopeDetails scope={scope} label={data.scopeLabels.text(scope, [draft.permission])} />}
+        {missing && <Alert type="warning" title="原选择已不可用，请重新选择资源。" />}
         <GrantPeriod value={draft} change={v => edit({ ...draft, ...v })} />
         {complete && !covered && <Alert type="warning" title="需有一条有效委派上限完整覆盖该范围及期限，请缩小范围或调整结束时间。" />}
         {!!draft.memberId && !valid && <Alert type="warning" title="请选择当前空间的其他在职人员。" />}
         <div className={s.controls}>
-          <Button type="primary" disabled={!covered || invalid || !valid || !!error} onClick={() => point && prepare({
+          <Button type="primary" disabled={!covered || missing || invalid || !valid || !!error} onClick={() => point && prepare({
             revision: data.revision, version: point.version, entry: { memberId: draft.memberId, permission: point.id, scope, startsAt, endsAt },
           })}>核对委派</Button>
           <Button onClick={() => edit(undefined)}>取消分配</Button>
@@ -127,7 +131,8 @@ export default function Delegation(props: Context) {
         return <div key={l.id} className={s.line}>
           <div className={s.grow}><strong>{display(l.memberId)} · {p?.label ?? l.permission}</strong>
             <div className={s.id}>{l.permission} v{l.version} · {l.automatic ? '自动 · 随管理授权变更' : '手工'}</div>
-            <div>{scopeName(l.scope)}</div><span className={s.muted}>{duration(l.startsAt, l.endsAt)}</span>
+            <ScopeDetails scope={l.scope} label={data.scopeLabels.text(l.scope, [l.permission])} />
+            <span className={s.muted}>{duration(l.startsAt, l.endsAt)}</span>
           </div>
           <Status tone={status === '有效' ? 'success' : 'neutral'}>{status}</Status>
           {!l.revoked && !l.automatic && <Button danger disabled={!!draft || !!error}
@@ -141,7 +146,8 @@ export default function Delegation(props: Context) {
       danger={note} error={stale ? '授权记录已更新，请取消后重新核对。' : failure} disabled={busy || stale || !!failure || !!error}
       close={() => { if (!busy) { prepare(undefined); fail('') } }} confirm={() => void submit()}>
       <Details values={[['目标成员', display(review.entry.memberId)], ['权限点', pointName(data, review.entry.permission) + ' · ' + review.entry.permission + ' v' + review.version],
-        ['委派范围', scopeName(review.entry.scope)], ['有效期', duration(review.entry.startsAt, review.entry.endsAt)]]} />
+        ['委派范围', <ScopeDetails scope={review.entry.scope} label={data.scopeLabels.text(review.entry.scope, [review.entry.permission])} />],
+        ['有效期', duration(review.entry.startsAt, review.entry.endsAt)]]} />
     </Review>}
   </div>
 }

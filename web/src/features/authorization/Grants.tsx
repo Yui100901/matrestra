@@ -8,9 +8,11 @@ import { useNavigation, PageLink } from '../../patterns/Navigation'
 import { matchesMember, memberName } from '../account/member'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
-import { deadline, ErrorPanel, roleName, scopeName, useChange, useDirectory, who, whole } from './shared'
+import { deadline, ErrorPanel, roleName, useChange, useDirectory, who, whole } from './shared'
 import { GrantPeriod, times } from './GrantPeriod'
 import ScopePicker, { emptyScope } from './ScopePicker'
+import { ScopeList } from './ScopeDetails'
+import { scopeKey, wildcard } from './scopeLabels'
 import s from './access.module.css'
 
 type Selection = { member: string; role?: Role; scope: Scope; all: boolean; start: string; end: string }
@@ -41,15 +43,17 @@ export default function Grants(props: Context) {
   const points = data.permissions.filter(p => role?.permissions.includes(p.id))
   const space = points.some(p => p.scope === 'space')
   const targets = data.targets.filter(t => points.some(p => p.id.startsWith(t.module + '.')))
-  const validScope = draft && (draft.all || targets.some(t => scopeName(t.scope) === scopeName(draft.scope)))
+  const validScope = draft && (draft.all || targets.some(t => !wildcard(t.scope) && scopeKey(t.scope) === scopeKey(draft.scope)))
   const { startsAt: start, endsAt: end, invalid: badTime } = times(draft)
   const byId = new Map(data.members.map(m => [m.id, m]))
   const person = focus ? byId.get(focus) : undefined
   const filtered = data.bindings.filter(b => {
     if (group && b.groupId !== group) return false
     if (focus && b.memberId !== person?.id) return false
+    if (!query.trim()) return true
     const member = byId.get(b.memberId)
-    return (member && matchesMember(member, query)) || [roleName(data, b.roleId), b.memberId, ...b.scopes.map(scopeName)]
+    const permissions = data.roles.find(r => r.id === b.roleId)?.permissions ?? []
+    return (member && matchesMember(member, query)) || [roleName(data, b.roleId), b.memberId, ...b.scopes.flatMap(sc => data.scopeLabels.terms(sc, permissions))]
       .some(v => v.toLowerCase().includes(query.trim().toLowerCase()))
   }).sort((a, b) => b.startsAt - a.startsAt)
 
@@ -104,7 +108,7 @@ export default function Grants(props: Context) {
       </div>
     </EditorModal>}
     <Panel title={'授权明细 · ' + filtered.length} extra={<Input allowClear style={{ maxWidth: '100%', width: 260 }}
-      aria-label="搜索授权" placeholder="账号、姓名、角色或范围" prefix={<SearchOutlined />} value={query} onChange={e => search(e.target.value)} />}>
+      aria-label="搜索授权" placeholder="账号、姓名、角色或资源" prefix={<SearchOutlined />} value={query} onChange={e => search(e.target.value)} />}>
       {!filtered.length && <LoadState state="empty" />}
       {filtered.map(b => {
         const member = who(data, b.memberId)
@@ -119,7 +123,7 @@ export default function Grants(props: Context) {
           <div className={s.grow}>
             <strong>{member} · {label}</strong>
             {byId.has(b.memberId) && <div className={s.muted}>账号 {byId.get(b.memberId)?.handle}</div>}
-            <div>{b.scopes.map(scopeName).join('、')}</div>
+            <ScopeList data={data} scopes={b.scopes} roleId={b.roleId} />
             <span className={s.muted}>{installation ? '安装账号专属' : b.groupId ? '组授权' : '直接授权'} · {deadline(b.startsAt)} 至 {deadline(b.endsAt)}</span>
             {selfAdmin && state === '授权中' && <div className={s.muted}>这是你的管理员授权。系统会保护最后一位管理员，撤回前请确认已有人接管。</div>}
           </div>
