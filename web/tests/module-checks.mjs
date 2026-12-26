@@ -24,6 +24,32 @@ async function checkLinks(admin, viewer, url, full) {
     await noOverflow(admin)
     return
   }
+  // Let session readiness revalidate the catalog *after* the first focus.
+  // Waiting for the response alone cannot detect the subsequent DOM replacement.
+  const gate = Promise.withResolvers()
+  const stream = '**/api/v1/me/events'
+  await admin.route(stream, async route => { await gate.promise; await route.continue() }, { times: 1 })
+  const afterCheck = async trigger => {
+    const next = admin.waitForResponse('**/api/v1/modules')
+    await trigger()
+    await (await next).finished()
+    await admin.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  }
+  try {
+    await admin.goto(git)
+    await current.and(admin.locator(':focus')).waitFor()
+    await afterCheck(() => gate.resolve())
+    await current.and(admin.locator(':focus')).waitFor()
+    const box = await current.boundingBox()
+    assert.ok(box && box.y < admin.viewportSize().height && box.y + box.height > 0)
+  } finally {
+    gate.resolve()
+    await admin.unroute(stream)
+  }
+  const refresh = button(admin, '刷新')
+  await afterCheck(() => refresh.click())
+  await current.waitFor()
+  assert.ok(await refresh.evaluate(el => el === document.activeElement))
   for (const [check, variable, state] of [
     ['model_catalog', 'MATRESTRA_AI_MODELS', '1 项'],
     ['agent_file', 'MATRESTRA_AGENT_PATH', '已就绪'],

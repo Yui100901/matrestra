@@ -34,20 +34,35 @@ export default function Modules({ client, account, accessCheck, refreshAccess }:
   useListPosition(memory, !!list, { keyword: query, filter: state, kind: selected })
   const target = useRef<HTMLDivElement>(null)
   const jump = useRef('')
-  const focused = useRef(false)
+  const refreshButton = useRef<HTMLButtonElement>(null)
+  const focus = useRef<'row' | 'return' | 'refresh' | undefined>('row')
   useEffect(() => {
     if (request === null) replaceQuery(clearAddress)
   }, [request, replaceQuery])
   useEffect(() => {
-    // Focus once per visit, after the authorized list arrives. Background
-    // updates must not pull focus out of a search field or confirmation.
-    if (linked && !focused.current) {
+    if (!request) return
+    // A delayed session check can replace the entire module list. Restore
+    // only the linked control, never take focus back from a new selection.
+    function remember(event: FocusEvent) {
+      const el = event.target
+      if (!(el instanceof HTMLElement)) return
+      const current = el.closest('[role="group"][aria-current="true"]')
+      if (el === refreshButton.current) focus.current = 'refresh'
+      else if (current && target.current?.contains(current)) focus.current = el === current ? 'row' : 'return'
+      else focus.current = undefined
+    }
+    document.addEventListener('focusin', remember)
+    return () => document.removeEventListener('focusin', remember)
+  }, [request])
+  useEffect(() => {
+    if (linked && focus.current === 'refresh') {
+      // Manual access checks temporarily make the workspace inert.
+      refreshButton.current?.focus({ preventScroll: true })
+    } else if (linked && focus.current) {
       const row = target.current?.querySelector<HTMLElement>('[role="group"][aria-current="true"]')
-      if (row) {
-        row.focus({ preventScroll: true })
-        row.scrollIntoView({ block: 'center' })
-        focused.current = true
-      }
+      const el = focus.current === 'return' ? row?.querySelector('button') : row
+      el?.focus({ preventScroll: true })
+      row?.scrollIntoView({ block: 'center' })
     }
     if (selected && jump.current === selected) target.current?.focus()
     jump.current = ''
@@ -95,7 +110,7 @@ export default function Modules({ client, account, accessCheck, refreshAccess }:
     <PageHeader title="模块管理" description="变更影响整个平台。停用保留原有数据，未安装的模块需换包重启。"
       actions={<div className={s.actions}>
         <Button disabled={!list} onClick={() => locate('platform')}>宿主配置自检</Button>
-        <Button onClick={refreshAccess}>刷新</Button>
+        <Button ref={refreshButton} onClick={refreshAccess}>刷新</Button>
       </div>} />
     {request === null && <Alert type="warning" showIcon title="自检链接不明确，请重新选择模块。" />}
     {request && list && !linked && <Alert type="warning" showIcon title="当前安装包未提供该自检项，请联系部署管理员核对。" />}
