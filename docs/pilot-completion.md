@@ -21,6 +21,7 @@
 
 - 免费能力为质量概览。GET 和 HEAD 仍要核验安装、版本和免费能力。其余 12 条质量接口按 Pro 计席，含任务创建、每批处理、取消、问题查看和批量处置。服务端按匹配到的路由决定能力，忽略客户端自报的功能或放行标记。
 - 3 个安装绑定同一许可，2 席用满后第 3 端的受限接口全部拒绝。自动心跳每 60 秒续席。显式断开后第 3 端可申请。中心中断时不接受旧判定，恢复后重新联机核验。撤权时扫描停在第 1 条，续跑和取消均未改变存储，席位和绑定归零。跨产品、席位过期、并发争抢、续期、换机与吊销另见 [#322 的生命周期演练](https://github.com/Yui100901/matrestra/blob/d1d09018fcd259311241342c502086525482c8a4/docs/pilot-license.md)。
+- [客户端冷启动模拟](../internal/host/https_cutover_test.go)另起一个 SDK 实例，只从测试夹具取得设备身份、设备私钥和绑定引用。新实例没有旧会话或离线授权。重新认证后旧实例失效，第三端可以先取得空出的席位，新实例仍要等席位释放。全程最多占用 2 席，3 个绑定和原许可截止不变。正式安装的密钥持久化留待现场。
 - [旧许可转入](licenses.md)按停用窗口计算。[七份虚构台账](../internal/modules/licenses/domain/cutover_test.go)中 S01 在第 1 小时可转 3,600 秒，S02 在第 24 小时可转 518,400 秒。S03、S04 在切换时已到期，S05 未激活，S06 已撤销，S07 期限未知，均不发放。
 - [事务测试](../internal/host/license_cutover_test.go)中 S01 预览后等待 7.525 秒，提交时剩 3,592 整秒。8 分钟后首次绑定，截止仍比旧截止早 475 毫秒。两个操作人使用不同请求和复核凭证争用同一编号，只签发一份。新流程在转入时即固定截止，替代早期模拟的激活后手工缩期。
 
@@ -30,7 +31,7 @@
 
 ```sh
 (cd web && npm ci && npm run build:complete && npm run build:license)
-go test -count=1 -tags complete ./internal/host -run '^TestBuildRetry|^TestGraph(DeviceLogSignals|PropertyQuality|SignalCatalog)$|^TestLicenseCutover' -v
+go test -count=1 -tags complete ./internal/host -run '^TestBuildRetry|^TestGraph(DeviceLogSignals|PropertyQuality|SignalCatalog)$|^TestLicenseCutover|^TestHTTPSCutoverClientColdStart$' -v
 go test ./internal/modules/licenses/domain -run '^TestRemainingAtSimulatedWindows$'
 (cd web && node tests/graph-signals.mjs && node tests/licenses.mjs)
 docker build -t matrestra-pilot:batch3 - < testdata/acceptance/p4/Dockerfile
