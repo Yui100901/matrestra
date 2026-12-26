@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Alert, Button, Tabs } from 'antd'
 import { BranchesOutlined, DeploymentUnitOutlined, SafetyCertificateOutlined, ImportOutlined, PlusOutlined } from '@ant-design/icons'
 import type { Project } from '../../api/generated'
+import { requestLeave } from '../../patterns/useDraft'
 import { useNavigation } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import { LoadState } from '../../ui'
@@ -30,9 +31,9 @@ export function deliveryPanel(params: URLSearchParams) {
   return Object.hasOwn(panels, value) ? value : ''
 }
 
-export default function DeliveryFlow(props: Context & { project: Project }) {
+export default function DeliveryFlow(props: Context & { project: Project; embedded?: boolean }) {
   const { client, project } = props
-  const { params, navigate } = useNavigation()
+  const { params, navigate, replaceQuery } = useNavigation()
   const { data, error, reload } = useQuery(client, 'deliveryOverview', { projectId: project.id, accessOnly: true })
   const panel = deliveryPanel(params)
   if (error) return <Alert type="warning" title="当前项目的交付信息不可用，请核对项目和权限。"
@@ -43,12 +44,29 @@ export default function DeliveryFlow(props: Context & { project: Project }) {
   const inDeploy = Object.hasOwn(deploy, panel)
   const available = inCode || panel === 'wizard' || (inDeploy || panel === 'migrations') && artifacts ||
     panel === 'releases' && data.canReadReleases
-  const href = (key: string) => '/console/delivery?' + new URLSearchParams({ project: project.id, panel: key })
+  function href(key: string) {
+    const next = new URLSearchParams({ project: project.id, panel: key })
+    if (props.embedded) {
+      next.set('tab', 'delivery')
+      const from = params.get('from')
+      if (from === 'scenes' || from === 'delivery') next.set('from', from)
+    }
+    const env = params.get('environment')
+    if (env && params.getAll('environment').length === 1) next.set('environment', env)
+    return (props.embedded ? '/console/projects?' : '/console/delivery?') + next
+  }
+  function open(key: string) {
+    if (!props.embedded) { navigate(href(key)); return }
+    requestLeave(() => replaceQuery(q => {
+      for (const name of Object.keys(records)) q.delete(name)
+      q.set('panel', key)
+    }))
+  }
   function link(key: string, label: string, active: boolean, icon: ReactNode) {
     return <a href={href(key)} aria-label={label} aria-current={active ? 'page' : undefined} onClick={e => {
       if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
       e.preventDefault()
-      if (!active) navigate(href(key))
+      if (!active) open(key)
     }}>{icon}<span>{label}</span></a>
   }
   function content() {
@@ -74,7 +92,7 @@ export default function DeliveryFlow(props: Context & { project: Project }) {
       artifacts: <Artifacts client={client} project={project} />,
       deploy: <Deployments client={client} project={project} />,
     }
-    return <Tabs activeKey={panel} destroyOnHidden tabBarGutter={16} onChange={key => navigate(href(key))}
+    return <Tabs activeKey={panel} destroyOnHidden tabBarGutter={16} onChange={open}
       items={Object.entries(tabs).map(([key, label]) => ({ key, label, children: key === panel && views[key] }))} />
   }
   return <div className={s.stack}>
