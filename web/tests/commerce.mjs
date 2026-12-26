@@ -11,7 +11,14 @@ export const scope = id => ({ project: 'software', environment: 'product', node:
 
 export function commands(page, url, password) {
   return async function save(path, change) {
-    const { token } = await api(page, url, path + '/review', { change, proof: { password } })
+    if (path === 'clients' && change.action === 'register' ||
+        path === 'products' && ['create', 'rename', 'draft'].includes(change.action)) {
+      return api(page, url, path + '/apply', { change })
+    }
+    const impact = path === 'licenses' && change.action !== 'issue' ||
+      path === 'clients' && ['enable', 'disable', 'revoke'].includes(change.action) ||
+      path === 'products' && !(await api(page, url, 'products/preview', change)).requiresProof
+    const { token } = await api(page, url, path + '/review', impact ? { change } : { change, proof: { password } })
     return api(page, url, path + '/apply', { change, token })
   }
 }

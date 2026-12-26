@@ -221,15 +221,10 @@ function ProductLicenses({ client, productId, product, rights, options, select, 
           update={fields => { list(undefined); search({ ...query, offset: 0, ...fields }) }} />}
     {plan && <Sensitive client={client} title={(plan.change.action === 'issue' ? '复核 · ' : '确认 · ') + titles[plan.change.action]}
       danger={warnings[plan.change.action] ?? '请核对许可、修订和操作范围。'} close={() => review(undefined)}
-      {...(plan.change.action === 'issue' ? {
-        verify: async proof => {
-          if (!await unchanged(plan)) throw new Failure(409, { code: 'refresh_impact', requestId: '' })
-          return client.call('licenseReview', { change: plan.change, proof })
-        },
-      } : {
-        acknowledge: () => client.call('licenseReview', { change: plan.change }),
-        unchanged: () => unchanged(plan),
-      })}
+      unchanged={() => unchanged(plan)}
+      {...(plan.change.action === 'issue'
+        ? { verify: proof => client.call('licenseReview', { change: plan.change, proof }) }
+        : { acknowledge: () => client.call('licenseReview', { change: plan.change }) })}
       submit={token => submit(plan.change, token)}>
       <Details values={summary(plan.change, plan.impact)} />
     </Sensitive>}
