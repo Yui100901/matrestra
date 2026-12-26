@@ -7,7 +7,7 @@ import { describe } from '../account/moduleGuide'
 import { useRead } from '../../patterns/useRead'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
-import { deadline, pointName, roleName, scopeName, type Directory } from './shared'
+import { deadline, objectScope, pointName, roleName, scopeName, type Directory } from './shared'
 import s from './access.module.css'
 
 export function Decisions({ result, data }: { result: Capabilities; data?: Directory }) {
@@ -48,9 +48,8 @@ export function Decisions({ result, data }: { result: Capabilities; data?: Direc
         <summary className={s.branch}>{describe(module).title} · {module} · {list.length} 个对象</summary>
         {list.map(o => <details key={o.id} className={s.resource} open={!!q || few}>
           <summary>
-            {o.name && <div className={s.id}>{o.name}</div>}
-            <strong>{scopeName(o.scope)}</strong> · {new Set(o.sources.map(v => v.permission)).size} 项动作
-            <div className={s.id}>{o.id}</div>
+            {o.name && <><strong>{o.name}</strong> · </>}
+            <span title={o.id} className={s.id}>{objectScope(o)}</span> · {new Set(o.sources.map(v => v.permission)).size} 项动作
           </summary>
           {o.sources.map((source, i) =>
             <div className={s.point} key={i}>

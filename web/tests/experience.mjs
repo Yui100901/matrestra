@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { launch, withHost } from './runtime.mjs'
-import { api, assign, button, enable, field, member, noOverflow, text } from './live.mjs'
+import { api, assign, button, check, enable, field, member, noOverflow, text } from './live.mjs'
 
 const desktop = { width: 1440, height: 900 }
 const narrow = { width: 390, height: 844 }
@@ -67,6 +67,46 @@ try {
     await button(page, '账号菜单').click()
     await page.getByRole('menuitem', { name: '我的权限', exact: true }).click()
     await heading(page, '我的权限')
+    await noOverflow(page)
+
+    await page.setViewportSize(desktop)
+    await link(nav(page), '角色管理').click()
+    const directory = page.getByRole('complementary', { name: '角色列表' })
+    await button(directory, '安装超级管理员').click()
+    await page.getByText(/安装超级管理员为只读角色/).waitFor()
+    await text(page, '身份与访问 · iam').waitFor()
+    await text(page, '平台内核 · platform').waitFor()
+    assert.equal(await text(page, '勾选模块只影响当前筛选结果').count(), 0)
+    const iam = page.getByRole('group', { name: 'iam', exact: true })
+    assert.equal(await iam.getByRole('checkbox').count(), 0)
+    await text(iam, '已授予').first().waitFor()
+    const ink = await text(iam, '已授予').first().evaluate(el => getComputedStyle(el).color)
+    const linear = ink.match(/\d+/g).map(Number).map(x => x / 255).map(x => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)
+    assert.ok(1.05 / (linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722 + 0.05) >= 4.5)
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight / 2))
+    const position = await directory.boundingBox()
+    assert.ok(position.y >= 0 && position.y + position.height <= desktop.height)
+    await button(directory, '空间管理员').click()
+    await text(page, '未授予').first().waitFor()
+    await check(page, '仅看已授予').check()
+    assert.equal(await text(page, '未授予').count(), 0)
+    await noOverflow(page)
+    const type = await api(page, url, 'nodes/types/publish', { definition: { name: '演示类型', kind: 'device',
+      schema: { properties: [], actions: [], events: [] } } })
+    const item = await api(page, url, 'nodes/save', { change: { action: 'create', name: '北区测试灯', typeId: type.id, version: 1, endpoints: [] } })
+    const short = item.id.slice(0, 4) + '…' + item.id.slice(-6)
+    await page.goto(url + '/console/effective')
+    await field(page, '查询资源').fill('北区测试灯 catalog')
+    const option = page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').filter({ hasText: '北区测试灯' }).first()
+    const label = await option.innerText()
+    assert.equal(label.split(short).length, 2)
+    assert.ok(!label.includes(item.id))
+    await option.click()
+    await button(page, '试算权限').click()
+    const resource = page.locator('summary').filter({ hasText: '北区测试灯' }).first()
+    await resource.waitFor()
+    assert.equal((await resource.innerText()).split(short).length, 2)
+    await page.setViewportSize(narrow)
     await noOverflow(page)
 
     const restricted = await browser.newPage()

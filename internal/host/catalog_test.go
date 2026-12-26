@@ -20,6 +20,56 @@ func resource(id, name string) api.Resource {
 	return api.Resource{Object: api.Object{ID: id, Revision: 1, Scope: api.Scope{Project: "inventory", Environment: "device", Node: id, Object: id}}, Name: name, Kind: "device", Owner: "catalog"}
 }
 
+func TestCatalogNamesFollowInspectorReadScope(t *testing.T) {
+	h := featureFixture(t, catalog.Bundle)
+	reader, user, _ := h.operator(t, "reader", "catalog.read")
+	inspector, ctx, _ := h.operator(t, "inspector", "iam.members", "iam.bindings", "iam.roles")
+	account, err := h.s.Me(user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := resource("rack-a", "北楼机架"), resource("rack-b", "南楼机架")
+	for _, item := range []api.Resource{a, b} {
+		if err := h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+			return index.Index(ctx, tx, account.Space.ID, item)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.s.Delegate(h.admin, api.Delegate{MemberID: inspector.ID, Permission: "catalog.read", Scope: item.Scope}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	self, err := h.s.Capabilities(user)
+	if err != nil || len(self.Objects) != 2 || self.Objects[0].Name == "" || self.Objects[1].Name == "" {
+		t.Fatal(self.Objects, err)
+	}
+	check := func(first string) {
+		t.Helper()
+		auth, err := h.s.Authorization(ctx)
+		if err != nil || len(auth.Targets) != 2 {
+			t.Fatal(auth.Targets, err)
+		}
+		want := map[string]string{a.ID: first, b.ID: ""}
+		for _, target := range auth.Targets {
+			if target.Name != want[target.ID] {
+				t.Fatal("picker", target)
+			}
+			ref := api.ObjectRef{Module: "catalog", ID: target.ID}
+			got, err := h.s.EffectivePermissions(ctx, api.PermissionQuery{MemberID: reader.ID, Target: &ref})
+			if err != nil || len(got) != 1 || len(got[0].Objects) != 1 || got[0].Objects[0].Name != want[target.ID] {
+				t.Fatal("preview", got, err)
+			}
+		}
+	}
+	check("")
+	binding := h.bind(t, inspector, h.create(t, "查看北楼", "catalog.read"), a.Scope)
+	check(a.Name)
+	if err := h.s.Withdraw(h.admin, withdraw(binding)); err != nil {
+		t.Fatal(err)
+	}
+	check("")
+}
+
 func TestCatalogFilterBeforeSearchPageAndExport(t *testing.T) {
 	h := featureFixture(t, catalog.Bundle)
 	_, user := h.account(t, "reader")

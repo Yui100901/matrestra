@@ -30,7 +30,7 @@ func object(v api.ServicePolicy) api.Object {
 	return api.Object{ID: v.ID, Revision: v.Revision, Scope: contract.Scope(v.ID)}
 }
 func Targets(ctx context.Context, tx *sql.Tx, space string) ([]module.Target, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT id,revision FROM service_records WHERE space_id=? ORDER BY id", space)
+	rows, err := tx.QueryContext(ctx, "SELECT id,revision,name FROM service_records WHERE space_id=? ORDER BY id", space)
 	if err != nil {
 		return nil, err
 	}
@@ -38,10 +38,10 @@ func Targets(ctx context.Context, tx *sql.Tx, space string) ([]module.Target, er
 	out := []module.Target{}
 	for rows.Next() {
 		var v api.ServicePolicy
-		if err := rows.Scan(&v.ID, &v.Revision); err != nil {
+		if err := rows.Scan(&v.ID, &v.Revision, &v.Name); err != nil {
 			return nil, err
 		}
-		out = append(out, module.Target{Space: space, Object: object(v)})
+		out = append(out, module.Target{Space: space, Object: object(v), DisplayName: v.Name})
 	}
 	return out, rows.Err()
 }

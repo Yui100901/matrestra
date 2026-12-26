@@ -12,13 +12,23 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/module"
 )
 
-// Do not label unrelated provider objects whose raw ID happens to match.
-// Only the viewer's own node rights supply names, also in member previews.
-func nodeLabel(id string, p module.ObjectProvider, t module.Target, names map[string]string) string {
-	if (id == "nodes" || p.Source == "nodes") && t.Scope.Node == t.ID {
-		return names[t.ID]
+// A delegation envelope is not permission to read names. Resolve the
+// enumerator's own read scope for the viewer, never the previewed member.
+// Keep the name on its concrete tuple so coincident IDs cannot cross owners.
+func (s *Service) labeler(ctx context.Context, tx *sql.Tx, viewer identity, p module.ObjectProvider) (func(module.Target) string, error) {
+	if p.Source != "" {
+		p = s.objects[p.Source]
 	}
-	return ""
+	allow, err := s.scopeFilterFor(ctx, tx, viewer, p.Read)
+	if err != nil && !errors.Is(err, ErrDenied) {
+		return nil, err
+	}
+	return func(t module.Target) string {
+		if t.DisplayName != "" && allow != nil && allow(t.Scope) {
+			return t.DisplayName
+		}
+		return ""
+	}, nil
 }
 
 // grantTargets is a list of candidates for the scope picker. A suggestion
@@ -26,10 +36,6 @@ func nodeLabel(id string, p module.ObjectProvider, t module.Target, names map[st
 // interval, including when multiple dimensions are selected.
 func (s *Service) grantTargets(ctx context.Context, tx *sql.Tx, a identity) ([]api.PermissionTarget, error) {
 	out := []api.PermissionTarget{}
-	names, err := s.visibleNodeNames(ctx, tx, a, "nodes")
-	if err != nil {
-		return nil, err
-	}
 	// Load a consistent set of delegation envelopes once. Do not query
 	// SQLite again per resource and permission while holding the writer.
 	now := s.bus.Now().UnixMilli()
@@ -76,12 +82,16 @@ func (s *Service) grantTargets(ctx context.Context, tx *sql.Tx, a identity) ([]a
 		if err != nil {
 			return nil, err
 		}
+		label, err := s.labeler(ctx, tx, a, p)
+		if err != nil {
+			return nil, err
+		}
 		for _, t := range list {
 			for limit := range limits[id] {
 				if !domain.Covers(limit, t.Scope) {
 					continue
 				}
-				out = append(out, api.PermissionTarget{Module: id, Object: t.Object, Name: nodeLabel(id, p, t, names)})
+				out = append(out, api.PermissionTarget{Module: id, Object: t.Object, Name: label(t)})
 				break
 			}
 		}
@@ -173,14 +183,6 @@ func (s *Service) EffectivePermissions(ctx context.Context, in api.PermissionQue
 
 func (s *Service) capabilities(ctx context.Context, tx *sql.Tx, a identity, filter map[api.ObjectRef]string, objectOnly bool) (api.Capabilities, error) {
 	out := api.Capabilities{MemberID: a.member.ID, Revision: a.revision, Permissions: []string{}, Objects: []api.ObjectActions{}}
-	var names map[string]string
-	if filter == nil {
-		var err error
-		names, err = s.visibleNodeNames(ctx, tx, a, "nodes")
-		if err != nil {
-			return out, err
-		}
-	}
 	if !objectOnly {
 		points, err := s.permissions(ctx, tx, a)
 		if err != nil {
@@ -211,6 +213,13 @@ func (s *Service) capabilities(ctx context.Context, tx *sql.Tx, a identity, filt
 		if err != nil {
 			return out, err
 		}
+		var label func(module.Target) string
+		if filter == nil {
+			label, err = s.labeler(ctx, tx, a, p)
+			if err != nil {
+				return out, err
+			}
+		}
 		for _, t := range list {
 			name, ok := filter[api.ObjectRef{Module: id, ID: t.ID}]
 			if filter != nil && !ok {
@@ -218,7 +227,7 @@ func (s *Service) capabilities(ctx context.Context, tx *sql.Tx, a identity, filt
 			}
 			actions := s.objectActions(id, p, t, grants, a)
 			if filter == nil {
-				name = nodeLabel(id, p, t, names)
+				name = label(t)
 			}
 			actions.Name = name
 			if len(actions.Sources) > 0 {

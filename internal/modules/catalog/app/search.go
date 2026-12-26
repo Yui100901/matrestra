@@ -49,7 +49,7 @@ func walkPage(ctx context.Context, tx *sql.Tx, space string, fields bool, visit 
 func Targets(ctx context.Context, tx *sql.Tx, space string) ([]module.Target, error) {
 	list := []module.Target{}
 	err := walk(ctx, tx, space, func(v api.Resource) {
-		list = append(list, module.Target{Space: space, Object: v.Object})
+		list = append(list, module.Target{Space: space, Object: v.Object, DisplayName: v.Name})
 	})
 	return list, err
 }

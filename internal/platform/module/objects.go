@@ -28,6 +28,8 @@ type ObjectProvider struct {
 
 type Target struct {
 	api.Object
+	// Only supply a name if the provider's ordinary Read check on this
+	// complete scope suffices to view it. Leave composite/private names empty.
 	DisplayName    string
 	Space          string
 	TriggerAllowed bool
