@@ -10,6 +10,7 @@ import { useDraft } from '../../patterns/useDraft'
 import { useNavigation } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
 import type { Context } from '../account/Workspace'
+import EditorModal from '../../patterns/EditorModal'
 import Canvas from './Canvas'
 import Compare from './Compare'
 import Inspector from './Inspector'
@@ -273,7 +274,7 @@ function Editor({ context, initialRecord, catalog, create, close }: Props) {
         <Canvas key={template} draft={fragment} catalog={catalog} />
       </div>
     </Modal>}
-    {review && <Modal open title="发布前核对" width={680} onCancel={() => { preview(undefined); clear() }}
+    {review && <EditorModal title="发布前核对" width={680} onCancel={() => { preview(undefined); clear() }}
       footer={<div className={s.actions}><Button disabled={busy} onClick={() => { preview(undefined); clear() }}>关闭预检</Button>
         <Button type="primary" disabled={!publishable || busy} onClick={publish}>确认发布</Button></div>}>
       <div className={s.stack}>
@@ -285,7 +286,7 @@ function Editor({ context, initialRecord, catalog, create, close }: Props) {
         <Compare before={review.prior?.plan.draft} draft={review.plan.draft} />
         <div>计划摘要 <CopyableID value={review.plan.digest} label="复制计划摘要" /></div>
       </div>
-    </Modal>}
+    </EditorModal>}
     {runs && <Runs context={context} base={base} close={() => { link(base.id); activity(false) }} />}
   </div>
 }

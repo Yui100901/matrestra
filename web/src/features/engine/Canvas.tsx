@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent } from 'react'
 import { Button, Tooltip } from 'antd'
 import { ApartmentOutlined, BranchesOutlined, CheckOutlined, ClockCircleOutlined, ExclamationCircleOutlined, MinusOutlined, PlusOutlined, PlayCircleOutlined } from '@ant-design/icons'
@@ -34,17 +34,36 @@ export default function Canvas({ draft, catalog, selected, choose, update, inval
   const [view, pan] = useState<View>(defaultView)
   const [moving, position] = useState<GraphNode>()
   const marker = useId()
+  const measured = useRef({ width: 0, height: 0 })
   const nodes = new Map(draft.nodes.map(n => [n.id, moving?.id === n.id ? moving : n]))
   function fit() {
     const el = root.current
-    if (!el || !draft.nodes.length) { pan(defaultView); return }
+    if (!el || !el.clientWidth || !el.clientHeight) return
+    measured.current = { width: el.clientWidth, height: drawingHeight(el) }
+    if (!draft.nodes.length) { pan(defaultView); return }
     const xs = draft.nodes.map(n => n.x), ys = draft.nodes.map(n => n.y)
     const left = Math.min(...xs), top = Math.min(...ys)
     const width = Math.max(...xs) - left + 184, height = Math.max(...ys) - top + 84
     const zoom = Math.max(.2, Math.min(1, (el.clientWidth - 44) / width, (drawingHeight(el) - 44) / height))
     pan({ x: (el.clientWidth - width * zoom) / 2 - left * zoom, y: (drawingHeight(el) - height * zoom) / 2 - top * zoom, zoom })
   }
-  useLayoutEffect(fit, [fitKey])
+  // Suspense can temporarily hide the editor. Never use its zero size as
+  // a pan origin or translate a freshly fitted view a second time on reveal.
+  useLayoutEffect(fit, [fitKey, draft.nodes.length > 0])
+  const resize = useEffectEvent(() => {
+    const el = root.current
+    if (!el || !el.clientWidth || !el.clientHeight) return
+    const last = measured.current
+    if (el.clientWidth !== last.width) return fit()
+    // A status message can change the height without changing the layout.
+    // Keep the current pan/zoom and the same point under the center.
+    const height = drawingHeight(el)
+    const dy = (height - last.height) / 2
+    if (dy) {
+      measured.current = { width: last.width, height }
+      pan(v => ({ ...v, y: v.y + dy }))
+    }
+  })
   useEffect(() => {
     const el = root.current
     if (!el) return
@@ -55,14 +74,7 @@ export default function Canvas({ draft, catalog, selected, choose, update, inval
       pan(v => e.ctrlKey || e.metaKey ? zoomAt(v, e.clientX - rect.left, e.clientY - rect.top, Math.exp(-e.deltaY * .003)) :
         { ...v, x: v.x - d * (e.shiftKey ? e.deltaY : e.deltaX), y: v.y - (e.shiftKey ? 0 : d * e.deltaY) })
     }
-    // Keep the same point at the center when rotating or resizing the workspace.
-    let width = el.clientWidth, height = drawingHeight(el)
-    const observer = new ResizeObserver(() => {
-      const dx = (el.clientWidth - width) / 2, dy = (drawingHeight(el) - height) / 2
-      width = el.clientWidth
-      height = drawingHeight(el)
-      if (dx || dy) pan(v => ({ ...v, x: v.x + dx, y: v.y + dy }))
-    })
+    const observer = new ResizeObserver(() => resize())
     observer.observe(el)
     el.addEventListener('wheel', wheel, { passive: false })
     return () => { observer.disconnect(); el.removeEventListener('wheel', wheel) }

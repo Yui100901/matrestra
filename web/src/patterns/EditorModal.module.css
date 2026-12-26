@@ -3,6 +3,10 @@
   flex-direction: column;
   max-height: calc(100dvh - 32px);
 }
+.dialog .title {
+  padding-inline-end: 32px;
+  overflow-wrap: anywhere;
+}
 .body {
   min-height: 0;
   overflow-y: auto;

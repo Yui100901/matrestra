@@ -1,6 +1,7 @@
 import CopyableID from '../../patterns/CopyableID'
 import { useEffect, useState } from 'react'
-import { Alert, Button, Modal, Select, Tabs, Tag } from 'antd'
+import EditorModal from '../../patterns/EditorModal'
+import { Alert, Button, Select, Tabs, Tag } from 'antd'
 import type { GraphRecord, GraphRules, GraphRun, GraphValue, PublishedGraph, RunDetail } from '../../api/generated'
 import type { Context } from '../account/Workspace'
 import { useAction } from '../../patterns/useAction'
@@ -92,7 +93,7 @@ export default function Runs({ context: { client }, base, close }: { context: Co
       <Button disabled={busy} onClick={() => void run(() => progress(v.id))}>运行详情</Button>
     </div>)}
   </div>
-  return <Modal open title={base.name + ' · 发布版 v' + base.latest} width={760} onCancel={close}
+  return <EditorModal title={base.name + ' · 发布版 v' + base.latest} width={760} onCancel={close}
     footer={<Button disabled={busy} onClick={close}>关闭面板</Button>}>
     {error && <Alert type="error" title={error} showIcon />}
     <Tabs defaultActiveKey={new URLSearchParams(location.search).get('rule') ? 'rules' : 'runs'} items={[
@@ -108,5 +109,5 @@ export default function Runs({ context: { client }, base, close }: { context: Co
       confirm={() => void run(async () => { await client.call('graphCancel', { id: cancel }); await progress(cancel); stop(''); await reload() })}>
       <CopyableID value={cancel} label="复制运行编号" />
     </Review>
-  </Modal>
+  </EditorModal>
 }
