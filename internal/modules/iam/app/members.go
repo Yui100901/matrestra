@@ -25,23 +25,24 @@ func insertMember(ctx context.Context, tx *sql.Tx, space, principal string, m ap
 func (s *Service) Members(ctx context.Context) ([]api.Member, error) {
 	list := []api.Member{}
 	err := s.run(ctx, "members.read", "iam.members", func(ctx context.Context, tx *sql.Tx, a identity) error {
-		admin, err := s.spaceAdministrator(ctx, tx, a.space.ID, a.member.ID)
+		eligible, err := s.recoverable(ctx, tx, a.subject(), "")
 		if err != nil {
 			return err
 		}
-		now := s.bus.Now().UnixMilli()
+
 		rows, err := tx.QueryContext(ctx, `SELECT m.id,m.handle,m.display_name,p.kind,m.enabled,m.revision,
-   p.id IS (SELECT root_principal FROM iam_setup WHERE singleton=1), ? AND `+ordinaryMember+`
-   FROM memberships m JOIN principals p ON p.id=m.principal_id WHERE m.space_id=? ORDER BY m.handle`, admin, a.principal, now, now, a.space.ID)
+   p.id IS (SELECT root_principal FROM iam_setup WHERE singleton=1)
+   FROM memberships m JOIN principals p ON p.id=m.principal_id WHERE m.space_id=? ORDER BY m.handle`, a.space.ID)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var m api.Member
-			if err := rows.Scan(&m.ID, &m.Handle, &m.DisplayName, &m.Kind, &m.Enabled, &m.Revision, &m.InstallationRoot, &m.CanResetPassword); err != nil {
+			if err := rows.Scan(&m.ID, &m.Handle, &m.DisplayName, &m.Kind, &m.Enabled, &m.Revision, &m.InstallationRoot); err != nil {
 				return err
 			}
+			_, m.CanResetPassword = eligible[m.ID]
 			list = append(list, m)
 		}
 		return rows.Err()
