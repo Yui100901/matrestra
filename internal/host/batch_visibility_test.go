@@ -3,6 +3,7 @@
 package host
 
 import (
+	"database/sql"
 	"testing"
 
 	"github.com/Yui100901/matrestra/api"
@@ -33,9 +34,31 @@ func TestBatchHistoryPagesOnlyReadableTargets(t *testing.T) {
 	if own.Summary.FrozenAt <= 0 || own.Summary.ApprovedAt < own.Summary.FrozenAt {
 		t.Fatal("missing recorded approval", own.Summary)
 	}
+	meter := &overviewConnector{driver: b.db.Read().Driver()}
+	if err := b.db.Read().QueryRowContext(t.Context(), "SELECT file FROM pragma_database_list WHERE name='main'").Scan(&meter.path); err != nil {
+		t.Fatal(err)
+	}
+	reader := sql.OpenDB(meter)
+	defer reader.Close()
+	measured := *b.svc
+	measured.Authority = measuredOverview{b.svc.Authority, reader}
+	misses := func() int {
+		meter.queries = 0
+		page, err := measured.List(b.reader, api.BatchQuery{Keyword: "未命中的组名"})
+		if err != nil || len(page.Items) != 0 || page.Next != 0 {
+			t.Fatal("unexpected match", err)
+		}
+		return meter.queries
+	}
+	small := misses()
 	b.group, b.request = full, request
 	for range 21 {
 		finish()
+	}
+	large := misses()
+	t.Logf("search 1 vs 22 batches: %d vs %d queries", small, large)
+	if small < 2 || large != small {
+		t.Fatal("per-batch query on search", small, large)
 	}
 	restricted, err := b.svc.List(limited, api.BatchQuery{})
 	if err != nil || len(restricted.Items) != 1 || restricted.Next != 0 || restricted.Items[0].ID != own.Summary.ID {

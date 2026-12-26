@@ -24,7 +24,12 @@ func loadHeader(ctx context.Context, tx *sql.Tx, space, id string) (header, erro
 	if err != nil {
 		return h, err
 	}
-	if err = json.Unmarshal(raw, &h); err != nil {
+	return decodeHeader(space, id, seq, state, raw)
+}
+
+func decodeHeader(space, id string, seq int64, state string, raw []byte) (header, error) {
+	var h header
+	if err := json.Unmarshal(raw, &h); err != nil {
 		return h, err
 	}
 	if h.Summary.ID != id || h.Actor.Space != space {

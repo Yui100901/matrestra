@@ -67,9 +67,10 @@ func (s *Service) List(ctx context.Context, in api.BatchQuery) (api.BatchPage, e
 			return err
 		}
 		// A page boundary is a visible batch, never a row limit on the
-		// installation's history. Inspect targets in order without fetching
-		// a header or running a query per inaccessible batch.
-		rows, err := tx.QueryContext(ctx, `SELECT b.id,t.node_id,t.kind,t.planned
+		// installation's history. Carry a single header per run, and only
+		// decode it after authorizing the full set of frozen targets.
+		rows, err := tx.QueryContext(ctx, `SELECT b.id,t.node_id,t.kind,t.planned,
+ b.seq,b.state,CASE WHEN t.position=0 THEN b.header END
  FROM batch_runs b JOIN batch_targets t ON t.run_id=b.id
  WHERE b.space_id=?1 AND (?2='' OR b.group_id=?2) AND (?3=0 OR b.seq<?3) AND (?4='' OR b.state=?4)
  ORDER BY b.seq DESC,t.position`, a.Space, in.GroupID, in.Before, in.State)
@@ -78,14 +79,15 @@ func (s *Service) List(ctx context.Context, in api.BatchQuery) (api.BatchPage, e
 		}
 		defer rows.Close()
 		keyword := strings.ToLower(strings.TrimSpace(in.Keyword))
-		var id string
-		var targets int64
+		var id, state string
+		var seq, targets int64
+		var raw []byte
 		readable := true
 		appendRun := func() error {
 			if !readable || targets == 0 {
 				return nil
 			}
-			h, err := loadHeader(ctx, tx, a.Space, id)
+			h, err := decodeHeader(a.Space, id, seq, state, raw)
 			if err != nil {
 				return err
 			}
@@ -107,9 +109,11 @@ func (s *Service) List(ctx context.Context, in api.BatchQuery) (api.BatchPage, e
 			return nil
 		}
 		for rows.Next() {
-			var run, node, kind string
+			var run, node, kind, status string
+			var cursor int64
+			var data []byte
 			var planned bool
-			if err := rows.Scan(&run, &node, &kind, &planned); err != nil {
+			if err := rows.Scan(&run, &node, &kind, &planned, &cursor, &status, &data); err != nil {
 				return err
 			}
 			if run != id {
@@ -120,6 +124,7 @@ func (s *Service) List(ctx context.Context, in api.BatchQuery) (api.BatchPage, e
 					return nil
 				}
 				id, targets, readable = run, 0, true
+				seq, state, raw = cursor, status, data
 			}
 			targets++
 			readable = readable && allow(node, kind, planned)
