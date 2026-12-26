@@ -46,8 +46,9 @@ async function setup(admin, page, url, code, hosts) {
     'vault.use', 'vault.manage', 'ops.read', 'ops.file_write', 'ops.file_read', ...(fromList ? ['ssh.probe'] : [])])
   const call = (path, body, status) => api(page, url, path, body, status)
   const save = async (path, body) => {
-    const { token } = await call(path + '/review', { ...body, proof: { password: actor.password } })
-    return call(path + (path === 'nodes/groups' ? '/save' : '/apply'), { ...body, token })
+    const groupEdit = path === 'nodes/groups'
+    const { token } = await call(path + '/review', groupEdit ? body : { ...body, proof: { password: actor.password } })
+    return call(path + (groupEdit ? '/save' : '/apply'), { ...body, token })
   }
   const type = (name, kind) => call('nodes/types/publish', {
     definition: { name, kind, schema: { properties: [], events: [], actions: [] } },
