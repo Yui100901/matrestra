@@ -1,0 +1,11 @@
+# Noetic Atlas 质量模块接入
+
+本示例用于[隔离模拟](../../docs/pilot-completion.md)。产品的引导代码在 `buildApp` 返回后、调用 `ready`、`inject` 或 `listen` 前安装钩子。监听前任何初始化失败都应停止启动并关闭已创建的资源。不要把登记、激活、续期或断开入口暴露给浏览器。
+
+1. 从 [licensing.mjs](licensing.mjs) 导入 `features` 和 `attachLicensing`。将功能清单发布到测试产品，受限权益使用 `pro`，启用并发席位，关闭离线宽限。
+2. 使用 `openTerminal({ binary, origin, ca })` 启动[私有管道](terminal.mjs)。参数为可信 Go 客户端绝对路径、HTTPS 源和测试中心 CA 证书绝对路径。每个安装独立进程。登记其 `publicKey`，把设备与对应产品版本关联。一次性登记信息、许可密钥和会话不得进入命令行、日志或工单。
+3. 调用 `const gate = attachLicensing(app, terminal)`。按顺序等待 `gate.enroll(enrollment)`、`gate.connect()`。联机后已登记的免费能力可用。商业功能再调用 `gate.activate(key, requestId)` 和 `gate.acquire()`。激活请求使用独立且可核对的请求号，逐步确认返回 `ok`。若满席，保留免费功能，待释放后显式重新申请。
+4. 成功占席才启动 60 秒定时器。任何一次续席失败均停止定时器。恢复连接后按会话状态使用 `renew()` 或 `connect()`，明确重新申请。退出调用 `disconnect()`，服务关闭时钩子自动清理终端。连接中断时须按中心租约截止核对剩余占位。
+5. 每条质量路由在处理前独立调用在线授权。拒绝时返回 403，无法确认时返回 503。非 HTTP 工作进程必须把每一批处理放入 `await gate.runScan(processBatch)`。不得凭任务创建时的授权连续处理后续批次。见[直接请求和中途撤权用例](../../web/tests/atlas-licensing.mjs)。
+
+示例的设备私钥仅保留在进程内。许可中心重启演练保留了模拟终端进程。正式交付还需核对产品自身的安全存储、安装重启与重装、签名交付包、在用旧系统的拒绝证据、客户合同和回退窗口，集中记录到 [#337](https://github.com/Yui100901/matrestra/issues/337)。转入规则见[商业许可](../../docs/licenses.md)。
