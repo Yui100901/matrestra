@@ -51,8 +51,12 @@ func (s *Service) enqueue(ctx context.Context, tx *sql.Tx, r *run) error {
 	return s.save(ctx, tx, r)
 }
 func (s *Service) start(ctx context.Context, tx *sql.Tx, f snapshot, due int64) (string, error) {
+	return s.startWithCause(ctx, tx, f, due, rand.Text())
+}
+
+func (s *Service) startWithCause(ctx context.Context, tx *sql.Tx, f snapshot, due int64, cause string) (string, error) {
 	d := f.Change.Definition
-	r := run{Frozen: f, Cause: rand.Text(), Summary: api.OpsSummary{OpsRef: api.OpsRef{ID: rand.Text()}, PlanID: d.ID, Due: due, Member: f.Actor.Member, StartedAt: s.Bus.Now().UnixMilli(), Name: d.Name, Kind: d.Kind}}
+	r := run{Frozen: f, Cause: cause, Summary: api.OpsSummary{OpsRef: api.OpsRef{ID: rand.Text()}, PlanID: d.ID, Due: due, Member: f.Actor.Member, StartedAt: s.Bus.Now().UnixMilli(), Name: d.Name, Kind: d.Kind}}
 	for _, v := range f.Targets {
 		r.Results = append(r.Results, api.OpsResult{Node: v.Node, Batch: v.Batch, Status: "pending", Exit: -1, Before: v.Before})
 	}

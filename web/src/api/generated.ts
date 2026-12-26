@@ -194,6 +194,91 @@ export interface AssistantTool {
   recovery: string;
   version: number;
 }
+export interface Recipient {
+  id: string;
+  displayName: string;
+  revision: number;
+}
+export interface ControlTarget {
+  tool: string;
+  id: string;
+  revision: number;
+  option: string;
+}
+export interface ControlPolicy {
+  target: ControlTarget;
+  memberId: string;
+  memberRevision: number;
+  revision: number;
+  enabled: boolean;
+}
+export interface ControlImpact {
+  name: string;
+  published: number;
+  steps: number;
+  binding: number;
+  credentialVersion: number;
+}
+export interface ControlGrant {
+  policy: ControlPolicy;
+  impact: ControlImpact;
+  active: boolean;
+}
+export interface AssistantControls {
+  tools: Array<AssistantTool>;
+  members: Array<Recipient>;
+  grants: Array<ControlGrant>;
+}
+export interface ControlPolicyReview {
+  policy: ControlPolicy;
+  proof: Proof;
+}
+export interface ControlPolicyApply {
+  policy: ControlPolicy;
+  token: string;
+}
+export interface ControlRecord {
+  id: string;
+  revision: number;
+  policy: ControlPolicy;
+  impact: ControlImpact;
+  createdAt: number;
+  expiresAt: number;
+  updatedAt: number;
+  reviewer: string;
+  state: string;
+  runId: string;
+  result: string;
+  canReview: boolean;
+  own: boolean;
+}
+export interface ControlRequest {
+  policy: ControlPolicy;
+  key: string;
+}
+export interface ControlHistory {
+  items: Array<ControlRecord>;
+  next: number;
+}
+export interface ControlQuery {
+  before: number;
+}
+export interface AssistantDecision {
+  id: string;
+  action: string;
+  revision: number;
+}
+export interface AssistantDecisionReview {
+  decision: AssistantDecision;
+  proof: Proof;
+}
+export interface AssistantDecisionApply {
+  decision: AssistantDecision;
+  token: string;
+}
+export interface ControlRef {
+  id: string;
+}
 export interface GraphSummary {
   id: string;
   name: string;
@@ -314,19 +399,6 @@ export interface AssistantNominate {
   tool: string;
   turnId: string;
 }
-export interface AssistantDecision {
-  id: string;
-  action: string;
-  revision: number;
-}
-export interface AssistantDecisionReview {
-  decision: AssistantDecision;
-  proof: Proof;
-}
-export interface AssistantDecisionApply {
-  decision: AssistantDecision;
-  token: string;
-}
 export interface AssistantPolicy {
   tool: string;
   memberId: string;
@@ -334,11 +406,6 @@ export interface AssistantPolicy {
   graphId: string;
   revision: number;
   enabled: boolean;
-}
-export interface Recipient {
-  id: string;
-  displayName: string;
-  revision: number;
 }
 export interface AssistantTools {
   installed: Array<AssistantTool>;
@@ -3491,6 +3558,14 @@ export interface Requests {
   containerReview: ContainerReview;
   containerApply: ContainerApply;
   containerResolve: RegistryQuery;
+  assistantControls: undefined;
+  controlPolicyReview: ControlPolicyReview;
+  controlPolicyApply: ControlPolicyApply;
+  controlRequest: ControlRequest;
+  controlHistory: ControlQuery;
+  controlDecisionReview: AssistantDecisionReview;
+  controlDecisionApply: AssistantDecisionApply;
+  controlReceipt: ControlRef;
   assistantProposals: undefined;
   assistantProposal: AssistantOperation;
   assistantNominate: AssistantNominate;
@@ -3777,6 +3852,14 @@ export interface Responses {
   containerReview: Ticket;
   containerApply: ContainerOperation;
   containerResolve: RegistryPin;
+  assistantControls: AssistantControls;
+  controlPolicyReview: Ticket;
+  controlPolicyApply: ControlGrant;
+  controlRequest: ControlRecord;
+  controlHistory: ControlHistory;
+  controlDecisionReview: Ticket;
+  controlDecisionApply: ControlRecord;
+  controlReceipt: ControlRecord;
   assistantProposals: AssistantProposals;
   assistantProposal: AssistantProposalDetail;
   assistantNominate: AssistantProposal;
@@ -4063,6 +4146,14 @@ export const endpoints = {
   containerReview: { method: "POST", path: "/api/v1/containers/review" }, // Ticket
   containerApply: { method: "POST", path: "/api/v1/containers/apply" }, // ContainerOperation
   containerResolve: { method: "POST", path: "/api/v1/containers/resolve" }, // RegistryPin
+  assistantControls: { method: "GET", path: "/api/v1/ai/controls" }, // AssistantControls
+  controlPolicyReview: { method: "POST", path: "/api/v1/ai/controls/policy/review" }, // Ticket
+  controlPolicyApply: { method: "POST", path: "/api/v1/ai/controls/policy/apply" }, // ControlGrant
+  controlRequest: { method: "POST", path: "/api/v1/ai/controls/propose" }, // ControlRecord
+  controlHistory: { method: "POST", path: "/api/v1/ai/controls/history" }, // ControlHistory
+  controlDecisionReview: { method: "POST", path: "/api/v1/ai/controls/review" }, // Ticket
+  controlDecisionApply: { method: "POST", path: "/api/v1/ai/controls/apply" }, // ControlRecord
+  controlReceipt: { method: "POST", path: "/api/v1/ai/controls/reconcile" }, // ControlRecord
   assistantProposals: { method: "GET", path: "/api/v1/ai/proposals" }, // AssistantProposals
   assistantProposal: { method: "POST", path: "/api/v1/ai/proposals/detail" }, // AssistantProposalDetail
   assistantNominate: { method: "POST", path: "/api/v1/ai/proposals/submit" }, // AssistantProposal

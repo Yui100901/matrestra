@@ -58,6 +58,9 @@ func mountOps(ctx context.Context, r chi.Router, rt access.Runtime, init startup
 	if err != nil {
 		return err
 	}
+	if ports, ok := any(init.ports).(interface{ shareOps(*ops.Service) }); ok {
+		ports.shareOps(s)
+	}
 	s.Register(init.worker)
 	opshttp.Mount(r, s)
 	return nil

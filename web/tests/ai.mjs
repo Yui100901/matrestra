@@ -1,3 +1,4 @@
+import { checkControls } from './ai-controls.mjs'
 import { checkApproval } from './ai-approval.mjs'
 import { checkProvider } from './ai-provider.mjs'
 import assert from 'node:assert/strict'
@@ -106,6 +107,7 @@ try {
       console.log(tag, 'uninstalled, incompatible, crashed, recovered and disabled adapter checks passed')
     }, run => run('setup-code'), tag, { agent: { node: process.execPath, models } })
     await checkApproval(browser, tag)
+    await checkControls(browser, tag)
   }
 
   await checkProvider(browser, installed)

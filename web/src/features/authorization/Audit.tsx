@@ -9,6 +9,15 @@ import s from '../../patterns/Fields.module.css'
 
 const labels: Record<string, string> = { ok: '成功', denied: '拒绝', failed: '失败', unknown: '结果不明' }
 const names = new Map([
+  ['notifications.configure', '配置邮件发信通道'], ['notifications.verify.request', '申请邮箱验证'],
+  ['notifications.verify.confirm', '确认邮箱验证码'], ['notifications.preferences', '更新邮件偏好'],
+  ['notifications.queue.verify', '验证邮件入队'], ['notifications.queue.test', '测试邮件入队'],
+  ['notifications.queue.device', '设备告警邮件入队'], ['notifications.queue.service', '服务告警邮件入队'],
+  ['notifications.mail.sent', '邮件已获服务器接收'], ['notifications.mail.failed', '邮件提交失败'],
+  ['notifications.mail.queued', '邮件等待重试'], ['notifications.mail.unknown', '邮件提交结果不明'],
+  ['notifications.mail.cancelled', '取消邮件'], ['notifications.reconcile.retry', '复核后重试邮件'],
+  ['notifications.reconcile.confirmed', '确认邮件已提交'], ['notifications.reconcile.abandoned', '放弃未确认邮件'],
+  ['ai.control.policy.enabled', '启用助手受限工具策略'], ['ai.control.policy.disabled', '停用助手受限工具策略'], ['ai.tool.policy', '修改助手草稿工具策略'],
   ['account.login', '登录'], ['account.logout', '退出登录'], ['account.password', '修改密码'],
   ['account.password_skip', '跳过初始改密提醒'], ['root.install', '添加安装超级管理员'], ['root.refresh', '更新安装账号权限'],
   ['account.revoke', '撤销会话'], ['account.switch', '切换空间'], ['account.verify', '身份验证'],
@@ -26,6 +35,13 @@ const names = new Map([
   ['identity.exchange', '设备交换'], ['identity.device.renew', '设备续期'], ['identity.device.connect', '设备连接'],
   ['job.failed', '任务失败'], ['job.done', '任务完成'], ['job.reject', '拒绝任务'], ['job.lost', '任务失联'],
 ])
+
+for (const [tool, label] of Object.entries({ run_execution_flow: '运行纯计算图', inspect_servers: '单机巡检', execute_command: '固定只读命令' })) {
+  for (const [state, title] of Object.entries({ pending: '发起提案', approved: '独立复核通过', rejected: '驳回提案',
+    revoked: '撤回提案', admitted: '业务已受理', reconciled: '核对原回执' })) {
+    names.set('ai.control.' + tool + '.' + state, label + ' · ' + title)
+  }
+}
 
 const initial = { category: '', query: '', field: '', start: '', end: '', outcome: '' }
 const time = (v: number) => new Date(v).toLocaleString('zh-CN', { hour12: false })

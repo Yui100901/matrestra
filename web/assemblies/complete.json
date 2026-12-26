@@ -92,7 +92,8 @@
       "003_sources.sql",
       "004_suggestions.sql",
       "005_tools.sql",
-      "006_proposals.sql"
+      "006_proposals.sql",
+      "007_controls.sql"
     ],
     "page": {
       "title": "AI 助手",

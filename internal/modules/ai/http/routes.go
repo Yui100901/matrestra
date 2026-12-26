@@ -9,6 +9,14 @@ import (
 )
 
 func Mount(r chi.Router, s *app.Service) {
+	r.Get(api.Path("assistantControls"), httpx.Get(s.AssistantControls))
+	r.Post(api.Path("controlPolicyReview"), httpx.Post(s.ControlPolicyReview))
+	r.Post(api.Path("controlPolicyApply"), httpx.Post(s.ControlPolicyApply))
+	r.Post(api.Path("controlRequest"), httpx.Post(s.ControlRequest))
+	r.Post(api.Path("controlHistory"), httpx.Post(s.ControlHistory))
+	r.Post(api.Path("controlDecisionReview"), httpx.Post(s.ControlDecisionReview))
+	r.Post(api.Path("controlDecisionApply"), httpx.Post(s.ControlDecisionApply))
+	r.Post(api.Path("controlReceipt"), httpx.Post(s.ControlReceipt))
 	r.Get(api.Path("assistantProposals"), httpx.Get(s.Proposals))
 	r.Post(api.Path("assistantProposal"), httpx.Post(s.Proposal))
 	r.Post(api.Path("assistantNominate"), httpx.Post(s.Nominate))

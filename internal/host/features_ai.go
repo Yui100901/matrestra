@@ -42,6 +42,10 @@ func mountAI(ctx context.Context, r chi.Router, rt access.Runtime, init startup)
 	if init.ports.engine != nil {
 		svc.Graphs = init.ports.engine
 		svc.Writer = init.ports.engine
+		svc.Flows = init.ports.engine
+	}
+	if optional, ok := any(init.ports).(interface{ attachControls(*assistant.Service) }); ok {
+		optional.attachControls(svc)
 	}
 	aihttp.Mount(r, svc)
 	return nil

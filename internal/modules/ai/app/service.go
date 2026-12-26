@@ -20,12 +20,13 @@ type Adapter interface {
 
 type Service struct {
 	access.Runtime
-	Writer  DraftWriter
-	Graphs  Graphs
-	Sources map[string]SourceReader
-	Driver  Adapter
-	Models  *model.Catalog
-	Vault   Vault
+	Flows, Commands ControlProvider
+	Writer          DraftWriter
+	Graphs          Graphs
+	Sources         map[string]SourceReader
+	Driver          Adapter
+	Models          *model.Catalog
+	Vault           Vault
 }
 
 func agentState(err error) string {

@@ -1,3 +1,4 @@
+import Controls from './Controls'
 import DraftWorkspace from './DraftWorkspace'
 import Models from './Models'
 import { useState } from 'react'
@@ -47,6 +48,7 @@ export default function Assistant(props: Context) {
           })}>{busy ? '检查中…' : '检查适配器'}</Button>
         </div>}
     </Panel>
+    {account.permissions.some(v => ['ai.configure', 'ai.request', 'ai.review'].includes(v)) && <Controls {...props} />}
     <DraftWorkspace {...props} />
     <Models {...props} />
   </div>

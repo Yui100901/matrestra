@@ -16,6 +16,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/vault"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/hostpolicy"
+	"github.com/Yui100901/matrestra/internal/platform/module"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 	"slices"
 	"sync"
@@ -35,9 +36,10 @@ type opsLab struct {
 	fail, unknown string
 }
 
-func operations(t *testing.T) *opsLab {
+func operations(t *testing.T, optional ...module.Bundle) *opsLab {
 	t.Helper()
-	h := featureFixture(t, catalog.Bundle, nodes.Bundle, vault.Bundle, ssh.Bundle, services.Bundle, logs.Bundle, ops.Bundle)
+	bundles := []module.Bundle{catalog.Bundle, nodes.Bundle, vault.Bundle, ssh.Bundle, services.Bundle, logs.Bundle, ops.Bundle}
+	h := featureFixture(t, append(bundles, optional...)...)
 	_, actor, binding := h.operator(t, "operator", "ops.read", "ops.command", "ops.file_read", "ops.file_write", "ops.lifecycle", "ops.schedule", "ops.reconcile", "ssh.read", "ssh.use")
 	r := &opsLab{roleLab: h, actor: actor, binding: binding, worker: work.NewWorker(h.bus), version: 1}
 	r.svc = &op.Service{Runtime: h.runtime(), Commands: []string{"uptime"}, Lifecycle: true, ConfigVersion: "v1",

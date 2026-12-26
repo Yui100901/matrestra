@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert, Button, Input, Select, Tag } from 'antd'
 import type { OpsChange, OpsDefinition, OpsDetail, OpsPreview, OpsResult } from '../../api/generated'
 import NextStep from '../../patterns/NextStep'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { PageHeader, Panel } from '../../ui'
+import { useQuery } from '../../patterns/useQuery'
 import { useRead } from '../../patterns/useRead'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
@@ -46,6 +47,11 @@ export default function Ops({ account, client }: Context) {
       await list.reload()
     })
   }
+  const initialRun = params.get('run')
+  const linked = useQuery(client, 'opsDetail', { id: initialRun ?? '', revision: 0 }, !!initialRun)
+  useEffect(() => {
+    if (linked.data?.summary.id === initialRun) show(linked.data)
+  }, [initialRun, linked.data])
   const batches = batch.split(/[,，]/).map(v => Number(v.trim()))
   const valid = draft?.name.trim() && batches.every(n => Number.isInteger(n) && n > 0 && n <= 8) && batches.reduce((a, b) => a + b, 0) === draft.nodes.length &&
     draft.threshold <= draft.nodes.length && (!['read', 'write'].includes(draft.kind) || draft.path) && (!draft.missed || draft.cron && draft.zone)
@@ -74,7 +80,7 @@ export default function Ops({ account, client }: Context) {
       actions={!draft && kinds.length > 0 && hosts && <Button type="primary" onClick={create}>新建方案</Button>} />
     {(list.error || nodes.error) && <NextStep kind="error" message={list.error || nodes.error}
       retry={() => { void list.reload(); void nodes.reload() }} />}
-    {error && <Alert type="error" showIcon title={error} />}
+    {(error || linked.error) && <Alert type="error" showIcon title={error || linked.error} />}
     {notice && <Alert type="success" showIcon title={notice} />}
     {draft && list.data ? <Panel title="目标与批次">
       <div className={s.stack}>
