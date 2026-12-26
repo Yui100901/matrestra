@@ -36,7 +36,11 @@ func TestCatalogUpgradeFromIndexOnly(t *testing.T) {
 	h := newLab(t, old)
 	v := resource("existing", "已有主机")
 	if err = h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
-		return index.Index(ctx, tx, "east", v)
+		// Seed the legacy column set, before updated_at exists.
+		_, err := tx.ExecContext(ctx, `INSERT INTO catalog_entries
+ (space_id,id,owner,kind,name,project,environment,node,object_id,revision,retired)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?)`, "east", v.ID, v.Owner, v.Kind, v.Name, v.Scope.Project, v.Scope.Environment, v.Scope.Node, v.Scope.Object, v.Revision, v.Retired)
+		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -44,8 +48,8 @@ func TestCatalogUpgradeFromIndexOnly(t *testing.T) {
 	for range 2 {
 		h.reopen()
 		var name string
-		var revision, profiles int
-		if err = h.db.Read().QueryRow("SELECT name,revision,(SELECT count(*) FROM catalog_profiles) FROM catalog_entries WHERE id='existing'").Scan(&name, &revision, &profiles); err != nil || name != v.Name || revision != 1 || profiles != 0 {
+		var revision, profiles, updated int
+		if err = h.db.Read().QueryRow("SELECT name,revision,updated_at,(SELECT count(*) FROM catalog_profiles) FROM catalog_entries WHERE id='existing'").Scan(&name, &revision, &updated, &profiles); err != nil || name != v.Name || revision != 1 || profiles != 0 || updated != 0 {
 			t.Fatal("legacy catalog data changed", name, revision, profiles, err)
 		}
 	}
@@ -149,6 +153,10 @@ func TestCatalogFieldsSharedAcrossKindsAndIsolated(t *testing.T) {
 	if _, err = s.Apply(editor, api.CatalogApply{Change: change, Token: ticket.Token}); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("stale last item", err)
 	}
+	changed, err := s.Search(editor, api.CatalogQuery{ID: rows[2].ID})
+	if err != nil || len(changed.Items) != 1 || changed.Items[0].UpdatedAt == 0 {
+		t.Fatal("profile update did not stamp the resource", changed, err)
+	}
 	page, err := s.Search(reader, api.CatalogQuery{})
 	if err != nil || page.Total != 1 || len(page.Profiles) != 1 || page.Profiles[0].Revision != 0 || page.Profiles[0].Editable {
 		t.Fatal("partial update or hidden object", page, err)
@@ -159,7 +167,14 @@ func TestCatalogFieldsSharedAcrossKindsAndIsolated(t *testing.T) {
 		t.Fatal(err)
 	}
 	page, err = s.Search(editor, api.CatalogQuery{})
-	if err != nil || !slices.Equal(page.Items, rows) || len(page.Profiles) != 3 {
+	sameResource := func(got, want api.Resource) bool {
+		if got.UpdatedAt <= 0 {
+			return false
+		}
+		want.UpdatedAt = got.UpdatedAt
+		return got == want
+	}
+	if err != nil || !slices.EqualFunc(page.Items, rows, sameResource) || len(page.Profiles) != 3 {
 		t.Fatal("identity or capability changed", page, err)
 	}
 	for _, profile := range page.Profiles {

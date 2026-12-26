@@ -1711,6 +1711,7 @@ export interface Resource {
   owner: string;
   retired: boolean;
   historical: boolean;
+  updatedAt?: number;
 }
 export interface ProjectLink {
   id: string;
@@ -3104,6 +3105,13 @@ export interface NodeImportApply {
 export interface NodeTableExport {
   ids: Array<string>;
 }
+export interface CatalogRelation {
+  kind: string;
+  id: string;
+  name: string;
+  environmentId?: string;
+  environment?: string;
+}
 export interface CatalogField {
   id: string;
   name: string;
@@ -3125,6 +3133,8 @@ export interface CatalogProfile {
   editable: boolean;
 }
 export interface CatalogPage {
+  openOwner?: boolean;
+  related?: Array<CatalogRelation>;
   items: Array<Resource>;
   total: number;
   schema?: CatalogSchema | null;

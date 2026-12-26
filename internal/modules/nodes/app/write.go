@@ -220,5 +220,5 @@ func (s *Service) persist(ctx context.Context, tx *sql.Tx, space string, v *api.
 		space, v.ID, v.Revision, data, s.Bus.Now().UnixMilli()); err != nil {
 		return err
 	}
-	return s.Index.Put(ctx, tx, space, api.Resource{Object: object(v.Node), Name: v.Name, Owner: "nodes", Kind: v.Kind, Retired: v.Retired})
+	return s.Index.Put(ctx, tx, space, api.Resource{Object: object(v.Node), Name: v.Name, Owner: "nodes", Kind: v.Kind, Retired: v.Retired, UpdatedAt: s.Bus.Now().UnixMilli()})
 }
