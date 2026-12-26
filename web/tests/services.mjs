@@ -128,6 +128,8 @@ try {
     await text(user, '未到阈值').waitFor()
     await probe()
     await text(user, '告警中').waitFor()
+    await identifier(user, first.incidents[0].id).waitFor()
+    await verifyCopy(user, '复制告警编号', first.incidents[0].id)
     await noOverflow(user)
     broken = false
     const recovered = await probe()

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Alert, Button, Checkbox, Input, InputNumber, Modal, Select } from 'antd'
 import type { Device, DeviceChange, DeviceImpact, DeviceResult } from '../../api/generated'
 import { useAction } from '../../patterns/useAction'
+import CopyableID from '../../patterns/CopyableID'
 import { useDraft } from '../../patterns/useDraft'
 import { useRead } from '../../patterns/useRead'
 import { nodeHref, useNavigation } from '../../patterns/Navigation'
@@ -153,7 +154,7 @@ export default function Devices({ client, account }: Context) {
       {!visible ? !list.error && <LoadState state="loading" /> : !visible.length ?
         detail ? <Alert type="warning" title="原节点不可用或无接入权限" /> : <LoadState state="empty" /> :
         visible.map(v => <div className={s.row} data-list-row={v.node.id} key={v.node.id}>
-          <div className={s.grow}><strong>{v.node.name}</strong><div className={s.code}>{v.node.id}</div></div>
+          <div className={s.grow}><strong>{v.node.name}</strong><div><CopyableID value={v.node.id} label="复制节点标识" /></div></div>
           <Status>{v.expiresAt && v.expiresAt <= now ? '登记已过期' : states[v.state]}</Status>
           {v.channel && <Status>{v.channel.toUpperCase()}</Status>}
           {v.channel && !v.channelReady ? <Status>已暂停</Status>
@@ -162,7 +163,7 @@ export default function Devices({ client, account }: Context) {
           {detail === v.node.id && <div className={s.stack} style={{ flexBasis: '100%' }}>
             {refreshing ? <LoadState state="loading" /> :
               <Onboarding key={v.node.id + ':' + version} client={client} account={account} node={v.node} device={v} caps={caps.data} />}
-            <Details values={[['设备标识', v.id || '未签发'], ['能力版本', String(v.node.version)], ['密钥版本', String(v.keyVersion)],
+            <Details values={[['设备标识', v.id ? <CopyableID value={v.id} label="复制设备标识" /> : '未签发'], ['能力版本', String(v.node.version)], ['密钥版本', String(v.keyVersion)],
               ['公钥指纹前缀', v.keyHint || '—'], ['会话代次', String(v.generation)], ['通道健康', health(v, now)],
               ['最近通信', date(v.lastSeen)], ['断开时间', date(v.detachedAt)],
               ['本次会话投递', milestones[v.delivery] ?? '暂无投递记录'], ['投递状态时间', date(v.deliveryAt)],

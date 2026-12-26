@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Alert, Button, Input, Select, Tag } from 'antd'
 import type { OpsChange, OpsDefinition, OpsDetail, OpsPreview, OpsResult } from '../../api/generated'
 import NextStep from '../../patterns/NextStep'
+import CopyableID from '../../patterns/CopyableID'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { PageHeader, Panel } from '../../ui'
 import { useRead } from '../../patterns/useRead'
@@ -126,7 +127,7 @@ export default function Ops({ account, client }: Context) {
         {detail && <Panel title={detail.summary.name} extra={<Button disabled={busy} onClick={() => load(detail.summary.id)}>刷新进度</Button>}>
           <div className={s.stack}>
             <div>{statuses[detail.summary.status]} · 失败 {detail.summary.failed} · 待核对 {detail.summary.unconfirmed} · 未开始 {detail.summary.pending}</div>
-            <div className={s.code}>运行 {detail.summary.id} · 成员 {detail.summary.member}</div>
+            <div>运行 <CopyableID value={detail.summary.id} label="复制运行编号" /> · 成员 <CopyableID value={detail.summary.member} label="复制成员标识" /></div>
             {detail.results.map((v, i) => result(v, i, false))}
             {detail.summary.status !== 'running' && !detail.summary.unconfirmed && <div className={s.actions}>
               {detail.results.some(v => v.retryable) && <Button onClick={() => prepare('retry')}>{verbs.retry}</Button>}

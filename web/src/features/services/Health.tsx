@@ -1,3 +1,4 @@
+import CopyableID from '../../patterns/CopyableID'
 import { Tag } from 'antd'
 import type { ServiceDetail, ServiceObservation } from '../../api/generated'
 import s from '../../patterns/Fields.module.css'
@@ -45,7 +46,7 @@ export default function Health({ detail: d }: { detail: ServiceDetail }) {
     {d.incidents.map(i => <div key={i.id} className={s.row}>
       <div className={s.grow}><Tag color={i.state === 'open' ? 'red' : 'default'}>{label(i.state)}</Tag>
         {name(i.target)} · {label(i.cause)} · 连续 {i.count} 次
-        <div className={s.code}>{i.id}</div><div>{date(i.openedAt)}{i.closedAt > 0 && ' 至 ' + date(i.closedAt)}</div>
+        <div><CopyableID value={i.id} label="复制告警编号" /></div><div>{date(i.openedAt)}{i.closedAt > 0 && ' 至 ' + date(i.closedAt)}</div>
       </div>
     </div>)}
     <details><summary>事件时间线 · 最近 {d.events.length} 条</summary>
