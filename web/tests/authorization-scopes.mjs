@@ -8,9 +8,11 @@ const caption = lamp => lamp.name + ' / 设备 · ' + shortID(lamp.id)
 export async function verifyScope(page, area, scope, label) {
   const summary = area.locator('summary').filter({ hasText: label })
   await summary.click()
-  const detail = summary.locator('..')
-  await button(detail, '复制完整范围').waitFor()
-  assert.deepEqual(await detail.locator('code').allTextContents(), Object.values(scope))
+  // A session refresh can mask the display name between two reads. Resolve
+  // the named, expanded detail and sample all coordinates in one DOM pass.
+  const detail = summary.locator('..').filter({ has: button(page, '复制完整范围') })
+  const values = await detail.evaluate(el => [...el.querySelectorAll('code')].map(v => v.textContent))
+  assert.deepEqual(values, Object.values(scope))
   await verifyCopy(page, '复制完整范围', JSON.stringify(scope), detail)
   await verifyCopy(page, '复制资源编号', scope.object, detail)
   await noOverflow(page)
