@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Button } from 'antd'
 import { Failure, reason } from '../../api/client'
-import type { Authorization, ChangeImpact, Member, RoleChange, Scope } from '../../api/generated'
+import { shortID } from '../../patterns/identifier'
+import type { Authorization, ChangeImpact, Member, PermissionTarget, RoleChange, Scope } from '../../api/generated'
 import { Details, Review } from '../../patterns/Review'
 import type { Context } from '../account/Workspace'
 
@@ -9,6 +10,13 @@ export type Directory = Authorization & { members: Member[] }
 export const whole = { project: '*', environment: '*', node: '*', object: '*' }
 export const scopeName = (sc: Scope) => Object.values(sc).every(v => v === '*') ? '全空间' :
   [sc.project, sc.environment, sc.node, sc.object].join(' / ')
+// Use only the display name supplied for this viewer, never a name
+// inferred from another record, module or the inspected member.
+export function objectScope({ id, scope }: PermissionTarget) {
+  const parts = [scope.project, scope.environment, scope.node, scope.object]
+  if (!parts.includes(id) && shortID(id) !== id) parts.push(id)
+  return [...new Set(parts)].map(shortID).join(' / ')
+}
 export const deadline = (time: number) => time ? new Date(time).toLocaleString('zh-CN', { hour12: false }) : '长期'
 export const who = (data: Directory, id: string) => data.members.find(m => m.id === id)?.displayName ?? id
 export const roleName = (data: Directory, id: string) => data.roles.find(r => r.id === id)?.name ?? id

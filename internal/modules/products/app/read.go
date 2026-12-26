@@ -30,18 +30,19 @@ type Service struct {
 
 func Targets(ctx context.Context, tx *sql.Tx, space string) ([]module.Target, error) {
 	out := []module.Target{}
-	rows, err := tx.QueryContext(ctx, "SELECT id,revision FROM product_registry WHERE space_id=? ORDER BY id", space)
+	rows, err := tx.QueryContext(ctx, "SELECT id,revision,name FROM product_registry WHERE space_id=? ORDER BY id", space)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var v api.Object
-		if err := rows.Scan(&v.ID, &v.Revision); err != nil {
+		var name string
+		if err := rows.Scan(&v.ID, &v.Revision, &name); err != nil {
 			return nil, err
 		}
 		v.Scope = contract.Scope(v.ID)
-		out = append(out, module.Target{Space: space, Object: v})
+		out = append(out, module.Target{Space: space, Object: v, DisplayName: name})
 	}
 	return out, rows.Err()
 }

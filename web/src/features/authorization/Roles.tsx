@@ -59,25 +59,27 @@ export default function Roles(props: Context) {
     <ErrorPanel error={error} reload={reload} />
     {action.feedback}
     <div className={s.columns}>
-      <Panel title={'角色 · ' + visible.length}>
-        <div className={s.stack}>
-          <Input allowClear aria-label="搜索角色" placeholder="搜索名称或标识" value={query} onChange={e => search(e.target.value)} />
-          <div className={s.stack + ' ' + s.list}>
-            {!visible.length && <LoadState state="empty" />}
-            {visible.map(r => {
-              const refs = bindings(r.id)
-              const scopes = [...new Set(refs.flatMap(b => b.scopes.map(scopeName)))]
-              return <button key={r.id} type="button" aria-label={r.name} className={s.choice} aria-pressed={role?.id === r.id}
-                onClick={() => { if (!draft || window.confirm('放弃当前草稿并查看其他角色吗？')) { action.reset(); edit(undefined); choose(r.id) } }}>
-                <span className={s.head}><strong>{r.name}</strong><Status tone={r.state === 'active' ? 'success' : 'neutral'}>{statusName[r.state]}</Status></span>
-                <span className={s.muted}>{r.builtin ? '内置' : '自定义'} · {r.permissions.length} 项权限
-                  {hasRefs && ' · ' + new Set(refs.map(b => b.memberId)).size + ' 位成员'}</span>
-                {hasRefs && <span className={s.muted}>{scopes[0] ?? '未分配范围'}{scopes.length > 1 && ' 等 ' + scopes.length + ' 个范围'}</span>}
-              </button>
-            })}
+      <aside className={s.directory} aria-label="角色列表">
+        <Panel title={'角色 · ' + visible.length}>
+          <div className={s.stack}>
+            <Input allowClear aria-label="搜索角色" placeholder="搜索名称或标识" value={query} onChange={e => search(e.target.value)} />
+            <div className={s.stack + ' ' + s.list}>
+              {!visible.length && <LoadState state="empty" />}
+              {visible.map(r => {
+                const refs = bindings(r.id)
+                const scopes = [...new Set(refs.flatMap(b => b.scopes.map(scopeName)))]
+                return <button key={r.id} type="button" aria-label={r.name} className={s.choice} aria-pressed={role?.id === r.id}
+                  onClick={() => { if (!draft || window.confirm('放弃当前草稿并查看其他角色吗？')) { action.reset(); edit(undefined); choose(r.id) } }}>
+                  <span className={s.head}><strong>{r.name}</strong><Status tone={r.state === 'active' ? 'success' : 'neutral'}>{statusName[r.state]}</Status></span>
+                  <span className={s.muted}>{r.builtin ? '内置' : '自定义'} · {r.permissions.length} 项权限
+                    {hasRefs && ' · ' + new Set(refs.map(b => b.memberId)).size + ' 位成员'}</span>
+                  {hasRefs && <span className={s.muted}>{scopes[0] ?? '未分配范围'}{scopes.length > 1 && ' 等 ' + scopes.length + ' 个范围'}</span>}
+                </button>
+              })}
+            </div>
           </div>
-        </div>
-      </Panel>
+        </Panel>
+      </aside>
       <div ref={editor} className={s.stack}>
         <Panel title={draft ? labels[draft.mode] : role?.name} extra={!draft && role && role.state !== 'archived' && <div className={s.controls}>
           {role.builtin === 'installation_root' ? <span className={s.muted}>root 专属，随安装包更新</span> :
@@ -85,6 +87,9 @@ export default function Roles(props: Context) {
           {!role.builtin && <Button icon={<EditOutlined aria-hidden="true" />} onClick={() => start('update', role)}>编辑</Button>}
         </div>}>
           <div className={s.stack}>
+            {!draft && role?.builtin && <Alert type="info" showIcon title={role.builtin === 'installation_root'
+              ? '安装超级管理员为只读角色，仅供安装账号使用，不能复制或修改。'
+              : '内置角色只读。如需调整权限，可复制为自定义角色。'} />}
             {draft && <>
               <label className={s.label}>角色名称<Input aria-label="角色名称" maxLength={64} value={draft.name} onChange={e => edit({ ...draft, name: e.target.value })} /></label>
               {draft.mode === 'copy' && <Alert type="info" showIcon title={'复制自 ' + original?.name + '，保存后可单独编辑'} />}

@@ -1,0 +1,10 @@
+.segments { display: flex; flex-wrap: wrap; gap: 3px; padding: 4px; min-width: 0; max-width: 100%;
+  background: #edf1f5; border-radius: 10px; }
+.segments button { flex: 1 0 auto; cursor: pointer; min-height: var(--control); background: transparent; color: var(--ink);
+  border-radius: 7px; font: inherit; border: 0; padding: 4px 12px; }
+.segments button:hover { background: white; }
+.segments button[aria-pressed="true"] { color: white; background: var(--accent); font-weight: 600; }
+.segments button:focus-visible { z-index: 1; }
+@media (max-width: 600px) {
+  .segments button { padding-inline: 5px; }
+}

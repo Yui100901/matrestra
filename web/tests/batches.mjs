@@ -107,7 +107,7 @@ try {
       await button(page, '重试读取').click()
       await button(page, '重试读取').waitFor({ state: 'hidden' })
     } else await text(page, '执行图 · 未安装').waitFor()
-    await choose(page, '任务状态', '待处理')
+    await button(page.getByRole('group', { name: '任务状态' }), '待处理').click()
     await text(page, paused.summary.id).waitFor()
     await noOverflow(page)
     assert.equal(await button(page, '继续下一批').count(), 0)
@@ -231,7 +231,7 @@ try {
       if (row.wave === 2) {
         await progress('已暂停 · 批间暂停')
         await page.goto(url + '/console/tasks')
-        await choose(page, '任务状态', '待处理')
+        await button(page.getByRole('group', { name: '任务状态' }), '待处理').click()
         const task = page.getByRole('article', { name: '全厅' })
         await task.getByText(/亮度 55% · 第 1\/2 批 · 成功 2\/3 台 · 待发 1 台/).waitFor()
         await task.getByRole('link', { name: '查看原任务' }).click()

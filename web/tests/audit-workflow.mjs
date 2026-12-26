@@ -49,11 +49,15 @@ export async function batchAudit(page, audit, url, cause, items, side) {
 
   // Push the reservation to page two with real, authenticated device exchanges.
   for (let n = 0; n < 100; n++) assert.deepEqual(await side.call('action', { mode: 'pull' }), {})
+  await button(page, '全部').click()
+  const more = button(page, '更多筛选')
+  if (await more.isVisible()) await more.click()
   await choose(page, '查找范围', '仅目标')
   await field(page, '查找记录').fill('侧灯')
   await text(page, '第 1 页 · 本页 100 条').waitFor()
   await button(page, '更早记录').click()
   const row = page.getByRole('article', { name: 'batches.reserve' }).filter({ hasText: cause })
+  await row.locator('summary').click()
   await button(row, '查看全过程').click()
   await button(page, '复制全过程链接').waitFor()
   assert.equal(page.url(), link)

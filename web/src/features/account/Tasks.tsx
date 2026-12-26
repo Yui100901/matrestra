@@ -3,6 +3,7 @@ import { Alert, Button, Select, Tag } from 'antd'
 import { endpoints } from '../../api/routes'
 import type { TaskQuery, TaskSummary } from '../../api/generated'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
+import Segments from '../../patterns/Segments'
 import NextStep from '../../patterns/NextStep'
 import { batchLabel } from '../../patterns/deviceFields'
 import { useRead } from '../../patterns/useRead'
@@ -76,9 +77,9 @@ export default function Tasks(props: Context) {
     <Panel title="筛选任务">
       <div className={s.stack}>
         <div className={s.fields}>
-          <label className={s.field}>任务状态<Select aria-label="任务状态" value={state}
-            onChange={v => { filter(v); move([]) }}
-            options={[{ label: '全部状态', value: '' }, ...Object.entries(states).map(([value, label]) => ({ value, label }))]} /></label>
+          <div className={s.field}>任务状态
+            <Segments label="任务状态" value={state} options={{ '': '全部', ...states }} change={v => { filter(v); move([]) }} />
+          </div>
           <label className={s.field}>任务来源<Select aria-label="任务来源" value={selected} onChange={choose}
             options={[{ label: '全部可用来源', value: '' }, ...requests.filter(v => !v.info).map(({ source }) =>
               ({ value: source.id, label: source.label }))]} /></label>

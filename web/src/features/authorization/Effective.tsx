@@ -11,14 +11,14 @@ import { describe } from '../account/moduleGuide'
 import { useNavigation } from '../../patterns/Navigation'
 import { memberName } from '../account/member'
 import { Decisions } from './Capabilities'
-import { ErrorPanel, scopeName, useDirectory } from './shared'
+import { ErrorPanel, objectScope, scopeName, useDirectory } from './shared'
 import s from './access.module.css'
 
 const key = (t: PermissionTarget) => JSON.stringify([t.module, t.id])
 function option(t: PermissionTarget) {
-  const label = t.name ? t.name + ' · ' + describe(t.module).title + ' · ' + t.module + ' · ' + scopeName(t.scope) :
-    t.module + ' · ' + scopeName(t.scope)
-  return { value: key(t), label, words: [label, ...nameTerms(t.name), t.id, describe(t.module).title, ...businessWords(t.module)] }
+  const label = t.name ? t.name + ' · ' + describe(t.module).title + ' · ' + t.module + ' · ' + objectScope(t) :
+    t.module + ' · ' + objectScope(t)
+  return { value: key(t), label, words: [label, ...nameTerms(t.name), t.id, scopeName(t.scope), describe(t.module).title, ...businessWords(t.module)] }
 }
 
 export default function Effective(props: Context) {

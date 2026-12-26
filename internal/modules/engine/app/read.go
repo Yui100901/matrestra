@@ -95,7 +95,7 @@ func summaries(ctx context.Context, tx *sql.Tx, space string, visit func(api.Gra
 func Targets(ctx context.Context, tx *sql.Tx, space string) ([]module.Target, error) {
 	out := []module.Target{}
 	err := summaries(ctx, tx, space, func(v api.GraphSummary) {
-		out = append(out, module.Target{Space: space, Object: api.Object{ID: v.ID, Revision: v.Revision, Scope: contract.Scope(v.ID)}})
+		out = append(out, module.Target{Space: space, DisplayName: v.Name, Object: api.Object{ID: v.ID, Revision: v.Revision, Scope: contract.Scope(v.ID)}})
 	})
 	return out, err
 }

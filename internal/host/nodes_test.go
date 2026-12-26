@@ -61,7 +61,7 @@ func TestInventoryVersionPinningAndStableTargets(t *testing.T) {
 	v1 := nodeType(t, s, writer, "温控")
 	v := addNode(t, s, writer, v1, "设备")
 	hidden := addNode(t, s, writer, v1, "另一个设备")
-	role := h.create(t, "只读", "nodes.read", "catalog.read")
+	role := h.create(t, "只读目录", "catalog.read")
 	h.bind(t, viewer, role, contract.Scope(v))
 	checkCatalogName := func(want string) {
 		t.Helper()
@@ -79,6 +79,9 @@ func TestInventoryVersionPinningAndStableTargets(t *testing.T) {
 		}
 		t.Fatal("missing authorized catalog entry")
 	}
+	// A catalog projection must never disclose the name on its own.
+	checkCatalogName("")
+	h.bind(t, viewer, h.create(t, "读取节点", "nodes.read"), contract.Scope(v))
 	checkCatalogName(v.Name)
 	if items, err := s.List(reader); err != nil || len(items) != 1 || items[0] != v {
 		t.Fatal(items, err)

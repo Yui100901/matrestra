@@ -52,6 +52,10 @@ func Targets(ctx context.Context, tx *sql.Tx, space string) ([]module.Target, er
 		target := module.Target{Space: space, Object: v.Object}
 		if !v.Retired {
 			target.ProjectionOwner, target.ProjectionKind = v.Owner, v.Kind
+			// Device names are resolved against the live node by IAM.
+			if v.Owner != "nodes" {
+				target.DisplayName = v.Name
+			}
 		}
 		list = append(list, target)
 	})

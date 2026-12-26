@@ -26,6 +26,31 @@ func nodeLabel(id string, p module.ObjectProvider, t module.Target, nodes map[st
 	return ""
 }
 
+// A delegation envelope is not permission to read names. Resolve the
+// enumerator's own read scope for the viewer, never the previewed member.
+// Keep the name on its concrete tuple so coincident IDs cannot cross owners.
+func (s *Service) labeler(ctx context.Context, tx *sql.Tx, viewer identity, id string, p module.ObjectProvider, nodes map[string]module.Target) (func(module.Target) string, error) {
+	if id == "nodes" || p.Source == "nodes" {
+		return func(t module.Target) string { return nodeLabel(id, p, t, nodes) }, nil
+	}
+	if p.Source != "" {
+		p = s.objects[p.Source]
+	}
+	allow, err := s.scopeFilterFor(ctx, tx, viewer, p.Read)
+	if err != nil && !errors.Is(err, ErrDenied) {
+		return nil, err
+	}
+	return func(t module.Target) string {
+		if id == "catalog" && t.ProjectionOwner == "nodes" {
+			return nodeLabel(id, p, t, nodes)
+		}
+		if t.DisplayName != "" && allow != nil && allow(t.Scope) {
+			return t.DisplayName
+		}
+		return ""
+	}, nil
+}
+
 // grantTargets is a list of candidates for the scope picker. A suggestion
 // is not a grant: the actual mutation verifies every point and the entire
 // interval, including when multiple dimensions are selected.
@@ -81,12 +106,16 @@ func (s *Service) grantTargets(ctx context.Context, tx *sql.Tx, a identity) ([]a
 		if err != nil {
 			return nil, err
 		}
+		label, err := s.labeler(ctx, tx, a, id, p, nodes)
+		if err != nil {
+			return nil, err
+		}
 		for _, t := range list {
 			for limit := range limits[id] {
 				if !domain.Covers(limit, t.Scope) {
 					continue
 				}
-				out = append(out, api.PermissionTarget{Module: id, Object: t.Object, Name: nodeLabel(id, p, t, nodes)})
+				out = append(out, api.PermissionTarget{Module: id, Object: t.Object, Name: label(t)})
 				break
 			}
 		}
@@ -216,6 +245,13 @@ func (s *Service) capabilities(ctx context.Context, tx *sql.Tx, a identity, filt
 		if err != nil {
 			return out, err
 		}
+		var label func(module.Target) string
+		if filter == nil {
+			label, err = s.labeler(ctx, tx, a, id, p, nodes)
+			if err != nil {
+				return out, err
+			}
+		}
 		for _, t := range list {
 			name, ok := filter[api.ObjectRef{Module: id, ID: t.ID}]
 			if filter != nil && !ok {
@@ -223,7 +259,7 @@ func (s *Service) capabilities(ctx context.Context, tx *sql.Tx, a identity, filt
 			}
 			actions := s.objectActions(id, p, t, grants, a)
 			if filter == nil {
-				name = nodeLabel(id, p, t, nodes)
+				name = label(t)
 			}
 			actions.Name = name
 			if len(actions.Sources) > 0 {
