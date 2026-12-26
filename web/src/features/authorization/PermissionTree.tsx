@@ -28,7 +28,14 @@ export default function PermissionTree({ data, selected, edit }: Props) {
     (!duty || p.duties.includes(duty)) && [p.id, p.label, ...businessWords(p.id)].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
   const modules = [...new Set(visible.map(p => p.id.split('.')[0]!))]
   const missing = dependencies(selected, points)
-  const unavailable = points.filter(p => p.enabled && !p.assignable)
+  const unavailable = visible.filter(p => p.enabled && !p.assignable)
+  function counts(rows: AvailablePermission[]) {
+    const selectable = edit ? rows.filter(p => p.assignable).length : 0
+    const checked = rows.filter(p => selected.includes(p.id)).length
+    const blocked = rows.filter(p => p.enabled && !p.assignable).length
+    const off = rows.filter(p => !p.enabled).length
+    return `匹配 ${rows.length} · 可选 ${selectable} · 已选 ${checked} · 不可委派 ${blocked}` + (off ? ` · 已停用 ${off}` : '')
+  }
   const canAdd = (ids: string[]) => ids.every(id => points.some(p => p.id === id && p.assignable))
   const risky = pending?.filter(id => points.some(p => p.id === id && p.risk === 'high')) ?? []
   const names = (ids: string[]) => ids.map(id => pointName(data, id)).join('、')
@@ -45,7 +52,7 @@ export default function PermissionTree({ data, selected, edit }: Props) {
   return <div className={s.tree}>
     <div className={s.head}>
       <strong>权限点 · 已选 {selected.length} / {points.length}</strong>
-      <span className={s.muted}>勾选模块只影响当前筛选结果</span>
+      <span className={s.muted}>{edit ? '勾选模块只影响当前筛选中的可选项' : '当前仅查看，不能更改勾选'}</span>
     </div>
     <div className={s.fields}>
       <Input allowClear aria-label="搜索权限" prefix={<SearchOutlined />} placeholder="搜索权限名称或标识" value={query} onChange={e => search(e.target.value)} />
@@ -56,6 +63,7 @@ export default function PermissionTree({ data, selected, edit }: Props) {
       <Checkbox checked={risk} onChange={e => high(e.target.checked)}>仅高风险</Checkbox>
       <Checkbox checked={only} onChange={e => filter(e.target.checked)}>仅已选</Checkbox>
     </div>
+    <div role="status">当前筛选 · {counts(visible)}</div>
     {unavailable.length > 0 && <details className={s.id}>
       <summary>{unavailable.length} 项当前不可委派 · 查看处理方法</summary>
       <p>请有资格的管理员核对委派范围和有效期。若升级后缺少新业务权限的上限，需由维护人员停机后按权限标识和版本逐项运行 adopt-permission。此操作不会授予业务执行权。平台和身份权限不支持离线追加。</p>
@@ -72,8 +80,9 @@ export default function PermissionTree({ data, selected, edit }: Props) {
           <Checkbox disabled={!edit || !enabled.length} checked={!!count && count === enabled.length}
             aria-label={'选择当前筛选的 ' + module} indeterminate={count > 0 && count < enabled.length}
             onChange={e => toggle(enabled, e.target.checked)}>
-            <strong>{module}</strong> · {count} / {enabled.length} 项可选
+            <strong>{module}</strong>
           </Checkbox>
+          <div>{counts(rows)}</div>
         </div>
         {rows.map(p => <div className={s.point} key={p.id}>
           <Checkbox aria-label={p.label} disabled={!edit || !p.assignable && !selected.includes(p.id)} checked={selected.includes(p.id)}
