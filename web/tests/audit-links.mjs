@@ -37,6 +37,17 @@ export async function auditLinks(page, url, cause, trace) {
   await find.fill(cause)
   await rows.filter({ hasText: cause }).first().waitFor()
   await text(page, '第 1 页 · 本页 ' + trace.length + ' 条').waitFor()
+  // Use the shortcut with a real receipt and a restricted result filter.
+  // The row's own trace link below must still restore the original row.
+  assert.equal(await text(rows.locator('summary'), '关联号命中').count(), trace.length)
+  const precise = button(page, '仅看精确关联')
+  await precise.press('Enter')
+  await button(page, '复制全过程链接').waitFor()
+  await checkTrace()
+  await button(page, '返回空间审计').press('Enter')
+  await page.waitForFunction(() => document.activeElement?.dataset.listRow === 'exact-trace')
+  assert.equal(await find.inputValue(), cause)
+  await outcome.waitFor({ state: 'visible' })
   const selected = rows.nth(2)
   await selected.locator('summary').click()
   const entry = button(selected, '查看全过程')
