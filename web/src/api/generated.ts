@@ -2951,6 +2951,7 @@ export interface NodeGroup {
   retired: boolean;
 }
 export interface NodeGroupImpact {
+  requiresConfirmation: boolean;
   current: NodeGroup | null;
   next: NodeGroup;
   added: Array<string>;
@@ -2959,10 +2960,12 @@ export interface NodeGroupImpact {
   highRisk: Array<string>;
 }
 export interface NodeGroupReview {
+  requestId?: string;
   group: NodeGroup;
   proof?: Proof;
 }
 export interface SaveNodeGroup {
+  requestId?: string;
   group: NodeGroup;
   token: string;
 }
@@ -3038,6 +3041,8 @@ export interface NodeImpact {
   current: NodeDetail | null;
   breaking: Array<string>;
   referenced: boolean;
+  frozen: boolean;
+  requiresConfirmation: boolean;
   requiresProof: boolean;
 }
 export interface NodeChange {
@@ -3054,10 +3059,13 @@ export interface NodeReview {
   proof?: Proof;
 }
 export interface SaveNode {
+  requestId?: string;
   change: NodeChange;
   token: string;
 }
 export interface NodeImportRow {
+  referenced?: boolean;
+  frozen?: boolean;
   line: number;
   action: string;
   column: string;
@@ -3137,6 +3145,7 @@ export interface CatalogDefine {
   field: CatalogField;
 }
 export interface CatalogDelta {
+  requiresConfirmation: boolean;
   id: string;
   name: string;
   before: Array<CatalogValue>;
