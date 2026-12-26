@@ -6,12 +6,12 @@ import type { GraphRecord, GraphRules, GraphRun, GraphValue, PublishedGraph, Run
 import type { Context } from '../account/Workspace'
 import { useAction } from '../../patterns/useAction'
 import { Review } from '../../patterns/Review'
+import { runStatus } from '../../patterns/runStatus'
 import { acceptable, channels, requestKey } from './model'
 import { Parameters, PinnedInputs } from './Ports'
 import Rules from './Rules'
 import s from '../../patterns/Fields.module.css'
 
-const labels: Record<string, string> = { running: '执行中', waiting: '等待中', success: '成功', failed: '失败', review: '待核对', cancelled: '已取消', skipped: '已跳过', pending: '等待调度', partial: '部分完成', timeout: '超时' }
 const signalReasons: Record<string, string> = { window_incomplete: '日志窗口过大，请缩短回看时间', event_unavailable: '未找到对应修订的事件，未发送通知' }
 
 export default function Runs({ context: { client }, base, close }: { context: Context; base: GraphRecord; close: () => void }) {
@@ -67,14 +67,14 @@ export default function Runs({ context: { client }, base, close }: { context: Co
       <div><Button type="primary" disabled={busy || !acceptable(current.parameters ?? [], inputs, 'MANUAL')} onClick={start}>手动启动</Button></div>
     </> : version && <Alert showIcon type="info" title={version.available ? '当前没有获准的手动入口。' : '发布版所需步骤不可用，请恢复对应模块或发布修复版本。'} />}
     {detail && <div className={s.note}>
-      <strong>运行结果 · {labels[detail.run.status] ?? detail.run.status}</strong>
+      <strong>运行结果 · {runStatus(detail.run.status)}</strong>
       <div>运行编号 <CopyableID value={detail.run.id} label="复制运行编号" /></div>
       <div>业务关联号 <CopyableID value={detail.run.cause} label="复制业务关联号" />
         <span className={s.muted}> 在空间审计中查找同一业务过程的操作。</span>
       </div>
       {detail.run.parent && <div>上级运行 <CopyableID value={detail.run.parent} label="复制上级运行编号" /></div>}
       {detail.steps.map(v => <div key={v.node} className={s.row}>
-        <strong>{v.node}</strong><span>{labels[v.status] ?? v.status} {v.reason === 'retry_exit_75' ? '退出码 75，等待第 ' + v.iteration + ' 次构建' : v.reason && (signalReasons[v.reason] ?? v.reason)}</span>
+        <strong>{v.node}</strong><span>{runStatus(v.status)} {v.reason === 'retry_exit_75' ? '退出码 75，等待第 ' + v.iteration + ' 次构建' : v.reason && (signalReasons[v.reason] ?? v.reason)}</span>
         {v.dueAt > 0 && <span>{new Date(v.dueAt).toLocaleString()}</span>}
         {v.outputs?.map(o => <span className={s.code} key={o.name}>{o.name} = {JSON.stringify(o.value)}</span>)}
       </div>)}
@@ -87,7 +87,7 @@ export default function Runs({ context: { client }, base, close }: { context: Co
       <Button disabled={busy} onClick={() => void run(async () => { await reload(); if (detail) await progress(detail.run.id) })}>刷新运行</Button></div>
     {history.map(v => <div className={s.row} key={v.id}>
       <div className={s.grow}>
-        <Tag color={v.status === 'success' ? 'green' : 'default'}>{labels[v.status] ?? v.status}</Tag>
+        <Tag color={v.status === 'success' ? 'green' : 'default'}>{runStatus(v.status)}</Tag>
         v{v.version} · {v.entry} · {channels[v.source]} · {new Date(v.startedAt).toLocaleString()}
         <div><CopyableID value={v.id} label="复制运行编号" /></div>
       </div>

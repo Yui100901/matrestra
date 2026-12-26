@@ -9,6 +9,7 @@ import { useDraft } from '../../patterns/useDraft'
 import Sensitive from '../../patterns/Sensitive'
 import type { Context } from '../account/Workspace'
 import Targets from './Targets'
+import { RunSummary } from './RunTarget'
 import Viewer from './Viewer'
 import s from '../../patterns/Fields.module.css'
 
@@ -43,12 +44,13 @@ export default function Logs({ account, client }: Context) {
           <div className={s.field}>来源类型<Select aria-label="来源类型" disabled={!!draft.id} value={draft.kind}
             options={list.data?.kinds.map(value => ({ value, label: labels[value] }))}
             onChange={kind => edit({ ...draft, kind, target: '', selector: '', notifyCollector: undefined })} /></div>
-          {!draft.id && <Targets key={draft.kind} account={account} client={client} kind={draft.kind} target={draft.target} pick={target => edit({ ...draft, target })} />}
+          {!draft.id && <Targets key={draft.kind} reviewing={!!review} account={account} client={client} kind={draft.kind} target={draft.target} pick={target => edit({ ...draft, target })} />}
           <label className={s.field}>目标标识<Input disabled={!!draft.id} value={draft.target} placeholder={draft.kind === 'service' ? '服务 ID' : draft.kind === 'task' ? '运行 ID' : '目标 ID'}
             onChange={e => edit({ ...draft, target: e.target.value.trim() })} /></label>
           {picks[draft.kind] && <label className={s.field}>采集位置<Input disabled={!!draft.id} placeholder={picks[draft.kind]} value={draft.selector}
             onChange={e => edit({ ...draft, selector: e.target.value.trim() })} /></label>}
         </div>
+        {!review && draft.kind === 'task' && draft.target && <RunSummary account={account} client={client} target={draft.target} />}
         {draft.kind === 'device' && <>
           <div className={s.note}>采集位置填写设备已发布的事件键。事件须包含必填文本 level 和 message，可另传公开事件码 code。</div>
           <Checkbox checked={!!draft.notifyCollector} onChange={e => edit({ ...draft, notifyCollector: e.target.checked })}>
@@ -91,6 +93,7 @@ export default function Logs({ account, client }: Context) {
         await list.reload()
       }} close={() => confirm(undefined)}>
       <div className={s.note}>{review.name} · {labels[review.kind]}<div className={s.code}>{review.target} {review.selector}</div></div>
+      {review.kind === 'task' && <RunSummary account={account} client={client} target={review.target} />}
       {review.notifyCollector && review.enabled && <div>本次保存后，你将成为当前采集人并允许接收此来源的执行图通知。</div>}
     </Sensitive>}
   </div>
