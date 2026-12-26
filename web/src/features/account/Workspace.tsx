@@ -47,17 +47,20 @@ export default function Workspace(props: Context) {
   const visible = (point: string) => !point || account.permissions.includes(point) || account.scoped.includes(point)
   const links = pages.filter(p => (Array.isArray(p.permission) ? p.permission.some(visible) : visible(p.permission))
     && (p.id !== 'effective' || account.permissions.includes('iam.members'))
-    && (!passwordPrompt || p.id === 'security')).map(p => ({ ...p, section: section(p.id) }))
+    && (!passwordPrompt || p.id === 'security')).map(p => ({ ...p, section: section(p.id),
+      alias: p.alias?.requires.every(visible) ? p.alias : undefined }))
   const workspace = useMemo<WorkspaceSelection>(() => ({}), [client, account.space.id, account.member.id])
   const [recent, remember] = useState<string[]>([])
-  const { entry, route, navigate, returnPath } = useVisits(mayLeave)
-  const previous = links.find(v => v.href === returnPath)
+  const { entry, route, navigate, openSection, returnPath } = useVisits(mayLeave)
+  const previous = returnPath && links.find(v => v.href === returnPath || v.alias?.href === returnPath ||
+    (v.id === 'home' && ['/', '/console', '/console/'].includes(returnPath)))
+  const [local, localReturn] = useState(false)
   const [path = '', query] = route.split('?')
   const [transition, setTransition] = useState(false)
   const [error, setError] = useState('')
   const direct = passwordPrompt ? undefined : features.find(entry => entry.standalone && path === '/console/' + entry.id)
   const page = passwordPrompt ? links.find(item => item.id === 'security') :
-    links.find(item => item.href === (['/', '/console', '/console/'].includes(path) ? '/console/home' : path))
+    links.find(item => item.href === (['/', '/console', '/console/'].includes(path) ? '/console/home' : path) || item.alias?.href === path)
   const pageId = page?.id
   useEffect(() => {
     if (pageId && pageId !== 'home' && !passwordPrompt) {
@@ -65,6 +68,8 @@ export default function Workspace(props: Context) {
     }
   }, [pageId, passwordPrompt])
   const params = new URLSearchParams(query)
+  const hasReturn = !!previous && !!page && !passwordPrompt &&
+    !(page.id === 'projects' && ['delivery', 'scenes'].includes(params.get('from') ?? ''))
   const node = page?.nodeTarget ? params.get('node') ?? '' : ''
   const pageKey = page && (['roles', 'grants'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation)
   const destinations = links.map(p => ({ ...p, searchOnly: p.section === '个人' && !passwordPrompt,
@@ -106,7 +111,7 @@ export default function Workspace(props: Context) {
     <direct.Page key={direct.id + '-' + account.revision + '-' + props.generation} {...props} />
   </Suspense>
 
-  return <Shell links={destinations} order={sections.map(([name]) => name)} active={page?.id ?? ''} navigate={navigate} context={account.spaces.length > 1
+  return <Shell links={destinations} order={sections.map(([name]) => name)} active={page?.id ?? ''} navigate={openSection} context={account.spaces.length > 1
     ? <Select aria-label="切换空间" value={account.space.id} className={s.spaceSelect}
       options={account.spaces.map(space => ({ value: space.id, label: space.name + ' · ' + space.slug }))}
       onChange={value => void leave(value)} />
@@ -127,8 +132,8 @@ export default function Workspace(props: Context) {
       </Dropdown>}
       <Button icon={<LogoutOutlined aria-hidden="true" />} onClick={() => void leave()}>退出</Button>
     </>}>
-    <NavigationContext.Provider value={{ workspace, links, recent, navigate, params, node, selectNode, memory: entry.memory }}>
-      {previous && page && !passwordPrompt && <div className={s.back}>
+    <NavigationContext.Provider value={{ workspace, links, recent, navigate, params, node, selectNode, memory: entry.memory, hasReturn, localReturn }}>
+      {previous && hasReturn && !local && <div className={s.back}>
         <Button type="link" onClick={() => history.back()}>返回{previous.label}</Button>
       </div>}
       <Suspense fallback={<LoadState state="loading" />}>

@@ -57,19 +57,28 @@ export function useVisits(mayLeave: (proceed?: () => void) => boolean) {
     if (href === route || !mayLeave(() => go(href, replace))) return
     go(href, replace)
   }
-  function go(href: string, replace: boolean) {
+  // A top-level menu selection starts a new context. Browser Back still
+  // restores the previous visit and its own source, filters and focus.
+  function openSection(href: string) {
+    if (href === route) {
+      if (entry.from) set({ route, entry: { ...entry, from: undefined } })
+      return
+    }
+    if (mayLeave(() => go(href, false, true))) go(href, false, true)
+  }
+  function go(href: string, replace: boolean, primary = false) {
     if (replace) {
       history.replaceState({ visit: entry.id }, '', href)
-      set({ route: href, entry })
+      set({ route: href, entry: { ...entry, path: href.split('?')[0]! } })
       return
     }
     capture(entry.memory)
-    const next = visit(href, entry.id)
+    const next = visit(href, primary ? undefined : entry.id)
     history.pushState({ visit: next.id }, '', href)
     set({ route: href, entry: next })
     window.scrollTo(0, 0)
   }
-  return { route, entry, navigate, returnPath: previous?.memory.filters ? previous.path : undefined }
+  return { route, entry, navigate, openSection, returnPath: previous?.path }
 }
 
 function capture(memory: ListMemory) {

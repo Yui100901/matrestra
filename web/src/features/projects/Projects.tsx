@@ -5,6 +5,7 @@ import type { Capabilities, Project, ProjectChange, ProjectDetail, ProjectEnviro
 import { reason } from '../../api/client'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
+import { useListPosition } from '../../patterns/visits'
 import { useProjectTarget } from '../../patterns/projectTarget'
 import NextStep from '../../patterns/NextStep'
 import { useAction } from '../../patterns/useAction'
@@ -23,17 +24,18 @@ type Edit = { action: 'create' | 'rename' | 'environment'; title: string; name: 
 export default function Projects({ client, account }: Context) {
   const canRead = account.scoped.includes('projects.read')
   const has = (point: string) => account.permissions.includes(point)
-  const { params, links } = useNavigation()
+  const { params, links, memory } = useNavigation()
   const source = params.get('from')
   const back = links.find(v => (source === 'scenes' || source === 'delivery') && v.id === source)
   const starting = has('projects.create') && !!back && params.get('create') === '1'
   const [pinned, pin] = useProjectTarget()
-  const [keyword, type] = useState('')
+  const [keyword, type] = useState(memory.filters?.keyword ?? '')
   const create: Edit = { action: 'create', title: '新建项目', name: '' }
   const grants = useRead(client, 'capabilities', canRead)
   const action = useAction()
-  const [query, search] = useState({ keyword: '', offset: 0, limit: 12 })
+  const [query, search] = useState({ keyword, offset: memory.filters?.offset ?? 0, limit: 12 })
   const [list, setList] = useState<ProjectPage>()
+  useListPosition(memory, !!list, { keyword: query.keyword, offset: query.offset })
   const [selected, select] = useState(canRead ? pinned ?? '' : '')
   const [detail, show] = useState<ProjectDetail>()
   const [revision, update] = useState(0)
@@ -141,7 +143,7 @@ export default function Projects({ client, account }: Context) {
     {canRead && <div className={s.columns}>
       <Panel title="可见项目">
         <Input.Search aria-label="搜索项目" placeholder="按名称搜索" allowClear value={keyword} onChange={e => type(e.target.value)} onSearch={filter} />
-        {list?.items.map(p => <div className={s.row} key={p.id}>
+        {list?.items.map(p => <div className={s.row} key={p.id} data-list-row={p.id}>
           <Button type={selected === p.id ? 'primary' : 'text'} aria-pressed={selected === p.id}
             style={{ whiteSpace: 'normal', height: 'auto', maxWidth: '100%' }}
             onClick={() => { pin(p.id); select(p.id); action.clear(); fail(''); setLookup(undefined); setReview(undefined) }}>{p.name}</Button>

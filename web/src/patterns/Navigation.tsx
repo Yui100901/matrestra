@@ -1,8 +1,9 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import { Button } from 'antd'
 import type { Filters, ListMemory } from './visits'
+import type { Entry } from '../features/packages/core'
 
-export type Destination = { id: string; label: string; href: string; icon: ReactNode; section?: string; nodeTarget?: string[] }
+export type Destination = { id: string; label: string; href: string; icon: ReactNode; section?: string; nodeTarget?: string[]; alias?: Entry['alias'] }
 export type WorkspaceSelection = {
   project?: string | null
   calendar?: Filters['calendar']
@@ -18,6 +19,8 @@ type Navigation = {
   navigate: (href: string, replace?: boolean) => void
   node: string
   selectNode: (id: string) => void
+  hasReturn: boolean
+  localReturn: (visible: boolean) => void
 }
 
 export const NavigationContext = createContext<Navigation | null>(null)
@@ -40,13 +43,14 @@ export function NodeLink({ to, node, label }: { to: string; node: string; label?
   return page ? <PageLink to={to} params={{ node }} label={label} /> : null
 }
 
-export function PageLink({ to, params, label, onVisit }: {
-  to: string; params?: Record<string, string>; label?: string; onVisit?: () => void
+export function PageLink({ to, params, label, onVisit, via }: {
+  to: string; params?: Record<string, string>; label?: string; onVisit?: () => void; via?: string
 }) {
   const { links, navigate } = useNavigation()
   const page = links.find(v => v.id === to)
   if (!page) return null
-  const href = page.href + (params ? '?' + new URLSearchParams(params) : '')
+  const path = via && page.alias?.module === via ? page.alias.href : page.href
+  const href = path + (params ? '?' + new URLSearchParams(params) : '')
   return <Button href={href} onClick={e => {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
     e.preventDefault()
