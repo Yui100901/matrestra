@@ -1,12 +1,31 @@
 package api
 
 type Project struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Revision int64  `json:"revision"`
-	Retired  bool   `json:"retired"`
+	ID          string       `json:"id"`
+	Name        string       `json:"name"`
+	Revision    int64        `json:"revision"`
+	Retired     bool         `json:"retired"`
+	Description string       `json:"description,omitempty"`
+	UpdatedAt   int64        `json:"updatedAt,omitempty"`
+	Card        *ProjectCard `json:"card,omitempty"`
+}
+
+// Card is requested only by the workspace collection. A missing optional
+// provider reveals neither the existence nor the size of its resources.
+type ProjectCard struct {
+	Environments int                  `json:"environments"`
+	Delivery     *ProjectDeliveryCard `json:"delivery,omitempty"`
+}
+type ProjectDeliveryCard struct {
+	Repositories int    `json:"repositories"`
+	LatestKind   string `json:"latestKind,omitempty"`
+	LatestStatus string `json:"latestStatus,omitempty"`
+	LatestAt     int64  `json:"latestAt,omitempty"`
 }
 type ProjectQuery struct {
+	Cards   bool   `json:"cards,omitempty"`
+	Filter  string `json:"filter,omitempty"`
+	Order   string `json:"order,omitempty"`
 	Keyword string `json:"keyword"`
 	Offset  int    `json:"offset"`
 	Limit   int    `json:"limit"`
@@ -39,6 +58,8 @@ type ProjectDetail struct {
 	References   []ProjectLink        `json:"references"`
 }
 type ProjectChange struct {
+	Description         string   `json:"description,omitempty"`
+	DistinctName        bool     `json:"distinctName,omitempty"`
 	Action              string   `json:"action"`
 	ProjectID           string   `json:"projectId"`
 	Revision            int64    `json:"revision"`
