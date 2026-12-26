@@ -36,9 +36,44 @@ export async function choose(page, name, value) {
   const list = await select.getAttribute('aria-controls')
   assert.ok(list, name + ' must have an open list')
   const menu = page.locator('.ant-select-dropdown:visible').filter({ has: page.locator('[id=' + JSON.stringify(list) + ']') })
-  // The virtual list can reorder an invisible accessibility copy after
-  // the painted rows. Limit text matching to actual selectable items.
-  await menu.locator('.ant-select-item-option:visible').getByText(value, { exact: true }).last().click()
+  // A portal is already :visible while parked offscreen, and again before
+  // its opening animation starts. Wait for the field and popup to align.
+  await page.waitForFunction(id => {
+    const field = document.querySelector('[aria-controls="' + CSS.escape(id) + '"][aria-expanded=true]')?.closest('.ant-select')
+    const popup = document.getElementById(id)?.closest('.ant-select-dropdown')
+    if (!field || !popup || popup.matches('[class*="-prepare"], [class*="-start"]') ||
+      popup.getAnimations().some(a => a.pending || a.playState === 'running')) return false
+    const a = field.getBoundingClientRect(), b = popup.getBoundingClientRect()
+    return b.width > 0 && b.height > 0 && b.left < a.right && b.right > a.left &&
+      Math.min(Math.abs(a.bottom - b.top), Math.abs(a.top - b.bottom)) < 16 &&
+      popup.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2))
+  }, list)
+
+  // Only painted options, never the virtual accessibility copy. Playwright's
+  // automatic alignment can scroll both the popup and the page, removing the
+  // row between hit testing and clicking even when it was already in view.
+  const rows = menu.locator('.ant-select-item-option:visible:not(.ant-select-item-option-disabled)')
+  await rows.first().waitFor()
+  const item = rows.getByText(value, { exact: true }).last()
+  const inView = await item.evaluateAll(([el]) => {
+    if (!el) return false
+    const b = el.getBoundingClientRect()
+    return el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2))
+  })
+  if (!inView) {
+    // A scrolled virtual list may not even have mounted the requested row.
+    // Follow the actual highlight for at most one pass before committing.
+    const active = menu.locator('.ant-select-item-option-active:visible').getByText(value, { exact: true })
+    const seen = new Set()
+    while (true) {
+      if (await active.isVisible()) return select.press('Enter')
+      const current = await select.getAttribute('aria-activedescendant')
+      if (seen.has(current)) break
+      seen.add(current)
+      await select.press('ArrowDown')
+    }
+  }
+  await item.click({ scroll: 'none' })
 }
 
 export async function noOverflow(page) {
