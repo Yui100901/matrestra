@@ -49,7 +49,8 @@ export default function GroupChange({ client, plan, nodes, close, saved }: {
   const { group, impact } = plan
   const names = (ids: string[]) => ids.map(id => nodes.get(id)?.name ?? id).join('、') || '无'
   return <Sensitive client={client} title={group.retired ? '确认删除分组' : '核对分组变更'}
-    danger="修改分组后须重新冻结。既有快照和批次的目标不变。高风险目标需另行审批。"
+    danger={group.retired ? '删除会移出全部成员，保留节点和既有批次记录。原快照不能再用于发起新操作。' :
+      '修改分组后须重新冻结。既有快照和批次的目标不变。高风险目标需另行审批。'}
     verify={proof => client.call('nodeGroupReview', { group, proof })} close={close}
     submit={async token => saved(await client.call('nodeGroupSave', { group, token }))}>
     <Details values={[['组名', group.name], ['新增', names(impact.added)], ['移出', names(impact.removed)],

@@ -21,8 +21,12 @@ import s from '../../patterns/Fields.module.css'
 const initial: CatalogQuery = { keyword: '', kind: '', includeRetired: false, offset: 0, limit: 20 }
 
 export default function Catalog(props: Context) {
-  const { memory } = useNavigation()
-  const [prior] = useState(memory.filters)
+  const { memory, params } = useNavigation()
+  const [prior] = useState<Filters | undefined>(() => {
+    if (memory.filters) return memory.filters
+    const id = params.get('resource')
+    if (id && params.getAll('resource').length === 1 && /^[a-zA-Z0-9_-]{1,80}$/.test(id)) return { keyword: id }
+  })
   const views = useViews(props.client)
   const ref = prior?.catalogView
   // Check the owner list before restoring criteria from a saved view. A
