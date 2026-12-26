@@ -1799,13 +1799,21 @@ export interface SettingChange {
 export interface SettingReview {
   change: SettingChange;
   stamp: string;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface SettingApply {
   change: SettingChange;
   token: string;
 }
+export interface ProjectRemoval {
+  id: string;
+  name: string;
+  entry: string;
+  fields: Array<string>;
+}
 export interface ProjectImpact {
+  environmentDetails: Array<ProjectEnvironment>;
+  removals: Array<ProjectRemoval>;
   nextRevision: number;
   references: Array<string>;
   environments: Array<string>;
@@ -1814,6 +1822,9 @@ export interface ProjectImpact {
   resource: Resource | null;
   capability: number;
   requiresProof: boolean;
+  blocked: boolean;
+  hiddenReferences: boolean;
+  stamp: string;
 }
 export interface ProjectChange {
   description?: string;
@@ -1831,10 +1842,12 @@ export interface ProjectChange {
   fields?: Array<string>;
 }
 export interface ProjectReview {
+  stamp?: string;
   change: ProjectChange;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface ApplyProject {
+  requestId?: string;
   change: ProjectChange;
   token: string;
 }
@@ -2029,6 +2042,9 @@ export interface LicenseRef {
   productId: string;
 }
 export interface LicenseImpact {
+  occupied: Array<string>;
+  destinationRevision?: number;
+  deviceRevision?: number;
   cutoverSeconds?: number;
   affected: Array<string>;
   overLimit: Array<string>;
@@ -2060,7 +2076,7 @@ export interface LicenseChange {
 }
 export interface LicenseReview {
   change: LicenseChange;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface IssuedKey {
   id: string;
@@ -2325,6 +2341,10 @@ export interface ClientGrants {
   next: string;
 }
 export interface ClientImpact {
+  affectedGrantIds?: Array<string>;
+  affectedCodes: number;
+  affectedConsents: number;
+  sessionRevision?: string;
   affectedSessions: number;
   application: ClientApp;
   grant: ClientGrant | null;
@@ -2340,7 +2360,7 @@ export interface ClientChange {
 }
 export interface ClientReview {
   change: ClientChange;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface ClientResult {
   application: ClientApp;
