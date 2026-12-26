@@ -38,7 +38,7 @@ export default function Editor({ client, account, app, initial, close, saved }: 
   const { registration: p, scope } = draft
   const machine = (p ?? app?.registration)?.kind === 'machine'
   const members = useRead(client, 'members', account.permissions.includes('iam.members') && !!(p || scope))
-  useDraft(initial !== draft || !!impact)
+  const discard = useDraft(initial !== draft || !!impact)
 
   function picker(label: string, value: string, onChange: (id: string) => void) {
     return <div className={s.field}>{label}
@@ -53,7 +53,11 @@ export default function Editor({ client, account, app, initial, close, saved }: 
     (scope && (!scope.memberId || !scope.instanceId || !scope.expiresAt ||
       scope.operations.length + scope.properties.length + scope.events.length === 0))
   if (!impact) return <Modal open title={title} width={780} mask={{ closable: false }}
-    onCancel={() => { if (!busy && (initial === draft || window.confirm('放弃未保存的修改？'))) close() }}
+    onCancel={() => {
+      if (busy) return
+      if (initial === draft) close()
+      else discard(close)
+    }}
     okText="预览影响" cancelText="取消" confirmLoading={busy} okButtonProps={{ disabled: !!incomplete }}
     onOk={() => void run(async () => preview(await client.call('clientPreview', draft)))}>
     <div className={s.stack}>

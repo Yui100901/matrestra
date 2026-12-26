@@ -49,13 +49,15 @@ export default function Editor({ data, initial, saved, close }: {
   const { client, detail } = data
   const params = { ...data, draft, update }
   const stop = ['disable', 'retire'].includes(draft.action)
-  useDraft(draft !== initial || !!impact)
+  const discard = useDraft(draft !== initial || !!impact)
   function binding(b: SceneBinding) {
     const name = detail.references.find(link => link.id === b.reference)?.resource.name
     return b.role + ' · ' + (name ?? b.target) + ' · 修订 ' + b.targetRevision + ' · ' + b.entry
   }
   function cancel() {
-    if (!busy && (draft === initial || window.confirm('放弃未保存的修改？'))) close()
+    if (busy) return
+    if (draft === initial) close()
+    else discard(close)
   }
   return <>
     {!impact && <Modal title={titles[draft.action]} open width={820} onCancel={cancel} mask={{ closable: false }}

@@ -4,6 +4,7 @@ import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import type { SceneChange, SceneInstance, SceneInvocation, SceneOperation } from '../../api/generated'
 import type { Context } from '../account/Workspace'
 import { has } from '../inventory/labels'
+import { requestLeave } from '../../patterns/useDraft'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import { PageLink } from '../../patterns/Navigation'
 import { useProjectAddress, useProjectTarget } from '../../patterns/projectTarget'
@@ -124,8 +125,7 @@ export default function Scenes({ client, account }: Context) {
       actions={id && <Button icon={<ReloadOutlined aria-hidden="true" />} onClick={refresh}>刷新场景</Button>} />
     <Panel>
       <ProjectChoice account={account} name={info.data?.project.name} label="所属项目" client={client} value={id} choose={value => {
-        if (!window.dispatchEvent(new Event('matrestra-leave', { cancelable: true }))) return
-        choose(value); select(''); notify('')
+        requestLeave(() => { choose(value); select(''); notify('') })
       }} />
       {info.data && <div className={s.code}>{info.data.project.id}</div>}
       {(target === null || info.error || data.error) && <Alert type="warning" title="当前项目不可用或链接不明确，请重新选择项目。" />}

@@ -5,6 +5,7 @@ import type { Account } from '../../api/generated'
 import { Client, reason } from '../../api/client'
 import { features } from '@features'
 import type { Entry } from '../packages/core'
+import { requestLeave } from '../../patterns/useDraft'
 import { Shell } from '../../patterns/Shell'
 import { NavigationContext, nodeHref, type WorkspaceSelection } from '../../patterns/Navigation'
 import { useVisits } from '../../patterns/visits'
@@ -35,10 +36,6 @@ const pages: (Entry & { href: string })[] = [
   ...features.filter(entry => !entry.standalone),
 ].map(item => ({ ...item, href: '/console/' + item.id }))
 
-function mayLeave(proceed?: () => void) {
-  return window.dispatchEvent(new CustomEvent('matrestra-leave', { cancelable: true, detail: proceed }))
-}
-
 export type Context = { generation: number; client: Client; account: Account; refresh: (notice?: string) => void }
 
 export default function Workspace(props: Context) {
@@ -53,7 +50,7 @@ export default function Workspace(props: Context) {
     project: history.state?.reselectProject ? null : undefined,
   }), [client, account.space.id, account.member.id])
   const [recent, remember] = useState<string[]>([])
-  const { entry, route, navigate, openSection, replaceQuery, returnPath } = useVisits(mayLeave)
+  const { entry, route, navigate, openSection, replaceQuery, returnPath } = useVisits()
   const previous = returnPath && links.find(v => v.href === returnPath || v.alias?.href === returnPath ||
     (v.id === 'home' && ['/', '/console', '/console/'].includes(returnPath)))
   const [local, localReturn] = useState(false)
@@ -88,7 +85,7 @@ export default function Workspace(props: Context) {
   // Dispose before switching. No old reads or subscriptions may repopulate
   // the new view, even when the response arrives after the cookie rotates.
   async function leave(space?: string) {
-    if (transition || !mayLeave()) return
+    if (transition || client.signal.aborted) return
     const op = new Client(account.space.id)
     setTransition(true)
     setError('')
@@ -116,7 +113,7 @@ export default function Workspace(props: Context) {
   return <Shell links={destinations} order={sections.map(([name]) => name)} active={page?.id ?? ''} navigate={openSection} context={account.spaces.length > 1
     ? <Select aria-label="切换空间" value={account.space.id} className={s.spaceSelect}
       options={account.spaces.map(space => ({ value: space.id, label: space.name + ' · ' + space.slug }))}
-      onChange={value => void leave(value)} />
+      onChange={value => requestLeave(() => void leave(value), false)} />
     : <div className={s.space}>
       <span title={account.space.name + ' · ' + account.space.slug}>{account.space.name} · {account.space.slug}</span>
       {!passwordPrompt && (links.some(v => v.id === 'spaces')
@@ -132,7 +129,7 @@ export default function Workspace(props: Context) {
           <span className={s.username}>{account.member.displayName}</span><DownOutlined aria-hidden="true" />
         </Button>
       </Dropdown>}
-      <Button icon={<LogoutOutlined aria-hidden="true" />} onClick={() => void leave()}>退出</Button>
+      <Button icon={<LogoutOutlined aria-hidden="true" />} onClick={() => requestLeave(() => void leave(), false)}>退出</Button>
     </>}>
     <NavigationContext.Provider value={{ workspace, links, recent, navigate, replaceQuery, params, node, selectNode, memory: entry.memory, hasReturn, localReturn }}>
       {previous && hasReturn && !local && <div className={s.back}>

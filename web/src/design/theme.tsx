@@ -42,11 +42,12 @@ export function Design({ children }: PropsWithChildren) {
     },
     components: {
       Button: { primaryShadow: 'none', defaultShadow: 'none' },
-      Modal: { titleFontSize: 18 },
+      Modal: { titleFontSize: 18, contentBg: '#fff', headerBg: '#fff', footerBg: '#fff' },
     },
   }
   return (
-    <ConfigProvider locale={zhCN} theme={theme} button={{ autoInsertSpace: false, loadingIcon: <LoadingOutlined aria-hidden="true" /> }}>
+    <ConfigProvider locale={zhCN} theme={theme} modal={{ styles: { mask: { backgroundColor: 'rgba(15, 27, 40, .48)' } } }}
+      button={{ autoInsertSpace: false, loadingIcon: <LoadingOutlined aria-hidden="true" /> }}>
       <App>{children}</App>
     </ConfigProvider>
   )

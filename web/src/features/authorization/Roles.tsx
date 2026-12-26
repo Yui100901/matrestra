@@ -18,7 +18,7 @@ export default function Roles(props: Context) {
   const [query, search] = useState('')
   const [draft, edit] = useState<Draft>()
   const editor = useRef<HTMLDivElement>(null)
-  useDraft(!!draft)
+  const discard = useDraft(!!draft)
   const action = useChange(props, data, reload, id => { choose(id); edit(undefined); search('') })
   if (!data) return error ? <ErrorPanel error={error} reload={reload} /> : <LoadState state="loading" />
   const role = data.roles.find(r => r.id === id) ?? data.roles[0]
@@ -69,7 +69,11 @@ export default function Roles(props: Context) {
                 const refs = bindings(r.id)
                 const scopes = [...new Set(refs.flatMap(b => b.scopes.map(scopeName)))]
                 return <button key={r.id} type="button" aria-label={r.name} className={s.choice} aria-pressed={role?.id === r.id}
-                  onClick={() => { if (!draft || window.confirm('放弃当前草稿并查看其他角色吗？')) { action.reset(); edit(undefined); choose(r.id) } }}>
+                  onClick={() => {
+                    const open = () => { action.reset(); edit(undefined); choose(r.id) }
+                    if (draft) discard(open, '切换角色将丢失当前角色草稿。', '放弃并切换')
+                    else open()
+                  }}>
                   <span className={s.head}><strong>{r.name}</strong><Status tone={r.state === 'active' ? 'success' : 'neutral'}>{statusName[r.state]}</Status></span>
                   <span className={s.muted}>{r.builtin ? '内置' : '自定义'} · {r.permissions.length} 项权限
                     {hasRefs && ' · ' + new Set(refs.map(b => b.memberId)).size + ' 位成员'}</span>

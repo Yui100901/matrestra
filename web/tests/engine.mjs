@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, recordBuild, withHost, withZoom } from './runtime.mjs'
-import { api, assign, bootstrap, box, button, check, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
+import { api, assign, bootstrap, box, button, check, enable, field, member, noOverflow, opaqueDialog, settledDialog, text } from './live.mjs'
 import { acceptable, addition, append, valid } from '../src/features/engine/model.ts'
 
 const first = addition(), twice = append(first, first)
@@ -61,8 +61,7 @@ async function proof(page, password) {
   await active.waitFor({ state: 'hidden' })
 }
 async function publish(page) {
-  await click(page, '发布预检')
-  await settledDialog(page)
+  await opaqueDialog(page, () => click(page, '发布预检'))
   await click(page, '确认发布')
   await dialog(page).waitFor({ state: 'hidden' })
   await page.getByText(/已发布 v1，自动化规则需单独启用/).waitFor()
@@ -150,11 +149,12 @@ try {
       await click(page, '新建执行图')
       await text(page, '从开始节点出发').waitFor()
       await field(page, '执行图名称').fill('计算样例')
-      const [prompt] = await Promise.all([
-        page.waitForEvent('dialog').then(async d => { await d.dismiss(); return d.message() }),
-        click(page, '返回目录'),
-      ])
-      assert.match(prompt, /未保存/)
+      const unsaved = await opaqueDialog(page, () => button(page, '返回目录').press('Enter'))
+      await button(unsaved, '放弃并返回').waitFor()
+      assert.equal(await button(unsaved, '继续编辑').evaluate(v => v === document.activeElement), true)
+      await page.keyboard.press('Escape')
+      await unsaved.waitFor({ state: 'hidden' })
+      await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '返回目录')
       assert.equal(await field(page, '执行图名称').inputValue(), '计算样例')
       await measureEditor(page, 1440, 900)
       await measureEditor(page, 390, 844)
@@ -229,7 +229,7 @@ try {
       await area(page).waitFor()
       assert.deepEqual(await canvasTheme(page), theme)
       await publish(page)
-      await click(page, '运行与规则')
+      await opaqueDialog(page, () => click(page, '运行与规则'))
       await click(page, '手动启动')
       await text(page, 'total = "1"').waitFor()
       await check(page, '填写 n').check()
@@ -313,6 +313,10 @@ try {
         await api(page, url, 'engine/save', { name: '异地修改', id: legacy.id, revision: 1, draft: unknown })
         await click(page, '保存草稿')
         await page.getByText(/修订冲突，已保留本地输入/).waitFor()
+        assert.equal(await field(page, '执行图名称').inputValue(), '本地修改')
+        await click(page, '放弃本地修改')
+        await button(await settledDialog(page), '继续编辑').click()
+        await dialog(page).waitFor({ state: 'hidden' })
         assert.equal(await field(page, '执行图名称').inputValue(), '本地修改')
         await click(page, '另存为新图')
         await text(page, '草稿已保存 · 修订 1').waitFor()

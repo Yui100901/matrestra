@@ -83,6 +83,31 @@ export async function assign(admin, url, memberId, name, permissions, scope = wh
 // Ant can prepare a zoom before the animation exists, or replace it after a
 // frame. A one-time getAnimations() snapshot can therefore resolve too early.
 // Wait for the open panel itself, including keyboard focus, before resizing.
+// Sample computed opacity on frames during opening, not just after motion ends.
+export async function opaqueDialog(page, open) {
+  await page.evaluate(() => {
+    window.dialogFrames = []
+    const deadline = performance.now() + 12000
+    const sample = () => {
+      const el = document.querySelector('.ant-modal[role=dialog]')
+      const surface = el?.querySelector('.ant-modal-container')
+      if (surface) {
+        let opacity = 1
+        for (let p = el; p; p = p.parentElement) opacity *= Number(getComputedStyle(p).opacity)
+        window.dialogFrames.push([opacity, getComputedStyle(surface).backgroundColor])
+      }
+      if (performance.now() < deadline && window.dialogFrames.length < 12) requestAnimationFrame(sample)
+    }
+    requestAnimationFrame(sample)
+  })
+  await open()
+  const dialog = await settledDialog(page)
+  await page.waitForFunction(() => window.dialogFrames.length >= 12)
+  const frames = await page.evaluate(() => window.dialogFrames)
+  assert.ok(frames.every(([opacity, color]) => opacity === 1 && color === 'rgb(255, 255, 255)'), JSON.stringify(frames))
+  return dialog
+}
+
 export async function settledDialog(page) {
   const dialog = page.getByRole('dialog')
   await dialog.waitFor()

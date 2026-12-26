@@ -1,4 +1,5 @@
-import { useCallback, useLayoutEffect, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { requestLeave } from './useDraft'
 
 // Store only list controls in this mounted workspace. Browser history gets
 // a random key, never the user's search text, API responses or form values.
@@ -16,17 +17,18 @@ export type Filters = {
   calendar?: { day: string; zone: string; inactive: boolean; conflicts: boolean; page: number }
 }
 export type ListMemory = { filters?: Filters; lastBatch?: string; y?: number; row?: string }
-type Visit = { id: string; path: string; from?: string; memory: ListMemory }
+type Visit = { id: string; position: number; path: string; from?: string; memory: ListMemory }
 
-function visit(href: string, from?: string): Visit {
-  return { id: crypto.getRandomValues(new Uint32Array(4)).join('-'), path: href.split('?')[0]!, from, memory: {} }
+function visit(href: string, position: number, from?: string): Visit {
+  return { position, id: crypto.getRandomValues(new Uint32Array(4)).join('-'), path: href.split('?')[0]!, from, memory: {} }
 }
 
-export function useVisits(mayLeave: (proceed?: () => void) => boolean) {
+export function useVisits() {
+  const replay = useRef<{ id?: string; href: string } | undefined>(undefined)
   const [historyMap] = useState(() => new Map<string, Visit>())
   const [current, set] = useState(() => {
     const route = location.pathname + location.search
-    return { route, entry: visit(route) }
+    return { route, entry: visit(route, 0) }
   })
   const { route, entry } = current
   const previous = entry.from ? historyMap.get(entry.from) : undefined
@@ -46,26 +48,42 @@ export function useVisits(mayLeave: (proceed?: () => void) => boolean) {
     historyMap.set(entry.id, entry)
     if (historyMap.size > 60) historyMap.delete(historyMap.keys().next().value!)
     function back(e: PopStateEvent) {
-      if (!mayLeave()) {
-        history.pushState({ visit: entry.id }, '', route)
-        return
-      }
-      capture(entry.memory)
+      const id = e.state?.visit
+      if (id === entry.id) return // Restoring the current visit while the dialog is open.
       const href = location.pathname + location.search
-      const found = historyMap.get(e.state?.visit)
-      set({ route: href, entry: found ?? visit(href) })
-      window.scrollTo(0, 0)
+      const found = historyMap.get(id)
+      const delta = found ? found.position - entry.position : -1
+      function enter() {
+        capture(entry.memory)
+        set({ route: href, entry: found ?? visit(href, entry.position + delta) })
+        window.scrollTo(0, 0)
+      }
+      const approved = replay.current
+      replay.current = undefined
+      if (approved && approved.id === id && approved.href === href) { enter(); return }
+
+      // popstate fires *after* traversal. Undo it while the user decides,
+      // then replay just that traversal on approval. Do not push a duplicate
+      // entry or discard the Forward chain for known visits.
+      let deferred = false
+      if (requestLeave(() => {
+        if (!deferred) { enter(); return }
+        replay.current = { id, href }
+        history.go(delta)
+      })) return
+      deferred = true
+      if (found) history.go(-delta)
+      else history.pushState({ visit: entry.id }, '', route)
     }
     window.addEventListener('popstate', back)
     return () => {
       window.removeEventListener('popstate', back)
       history.scrollRestoration = mode
     }
-  }, [historyMap, entry, route, mayLeave])
+  }, [historyMap, entry, route])
 
   function navigate(href: string, replace = false) {
-    if (href === route || !mayLeave(() => go(href, replace))) return
-    go(href, replace)
+    if (href !== route) requestLeave(() => go(href, replace))
   }
   // A top-level menu selection starts a new context. Browser Back still
   // restores the previous visit and its own source, filters and focus.
@@ -74,7 +92,7 @@ export function useVisits(mayLeave: (proceed?: () => void) => boolean) {
       if (entry.from) set({ route, entry: { ...entry, from: undefined } })
       return
     }
-    if (mayLeave(() => go(href, false, true))) go(href, false, true)
+    requestLeave(() => go(href, false, true))
   }
   function go(href: string, replace: boolean, primary = false) {
     if (replace) {
@@ -83,7 +101,7 @@ export function useVisits(mayLeave: (proceed?: () => void) => boolean) {
       return
     }
     capture(entry.memory)
-    const next = visit(href, primary ? undefined : entry.id)
+    const next = visit(href, entry.position + 1, primary ? undefined : entry.id)
     history.pushState({ visit: next.id }, '', href)
     set({ route: href, entry: next })
     window.scrollTo(0, 0)

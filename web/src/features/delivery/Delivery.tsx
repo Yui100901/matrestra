@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Alert, Input, Select, Tabs, Tag } from 'antd'
 import type { Project } from '../../api/generated'
+import { requestLeave } from '../../patterns/useDraft'
 import { useProjectAddress, useProjectTarget } from '../../patterns/projectTarget'
 import { useNavigation } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
@@ -58,7 +59,7 @@ export default function Delivery(props: Context) {
         <Select aria-label="选择项目" value={project?.id} placeholder="请选择已授权的项目"
           options={projects.map(v => ({ label: v.name, value: v.id }))} labelRender={v => v.label ?? project?.name}
           onChange={id => {
-            if (window.dispatchEvent(new Event('matrestra-leave', { cancelable: true }))) setTarget(id)
+            requestLeave(() => setTarget(id))
           }} />
         {project && <div className={s.actions}><Tag>项目修订 {project.revision}</Tag><span className={s.code}>{project.id}</span></div>}
       </div>}

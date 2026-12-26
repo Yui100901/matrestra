@@ -78,6 +78,11 @@ async function fixture(browser, url, code, tag) {
     await select('所属项目','办公区')
     await edit('新建模板')
     await field(page,'模板名称').fill('会议室')
+    await button(page, '取消').click()
+    const discard = page.getByRole('dialog', { name: '离开前处理未保存的修改' })
+    await button(discard, '继续编辑').click()
+    await discard.waitFor({ state: 'hidden' })
+    assert.equal(await field(page, '模板名称').inputValue(), '会议室')
   }
   const instance = async () => {
     await preview()

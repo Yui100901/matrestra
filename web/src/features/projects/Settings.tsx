@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Alert, Button, Input, Modal, Select, Switch } from 'antd'
 import type { Setting, SettingChange, SettingImpact, SettingRef, SettingScope, SettingUse } from '../../api/generated'
 import type { Client } from '../../api/client'
+import { requestLeave } from '../../patterns/useDraft'
 import { PageLink } from '../../patterns/Navigation'
 import { useProjectTarget } from '../../patterns/projectTarget'
 import Sensitive from '../../patterns/Sensitive'
@@ -26,9 +27,10 @@ export default function Settings({ client, account }: Context) {
   const invalid = target === null || (params.has('environment') &&
     (!environment || params.getAll('environment').length !== 1))
   function change(next: SettingScope) {
-    if (!window.dispatchEvent(new Event('matrestra-leave', { cancelable: true }))) return
-    select(next.projectId || undefined, next.environment)
-    setEnvironment(next.environment)
+    requestLeave(() => {
+      select(next.projectId || undefined, next.environment)
+      setEnvironment(next.environment)
+    })
   }
   return <div className={s.stack}>
     <PageHeader title="分层配置" description="同名配置优先使用环境值，其次为项目值，最后为可读的空间默认值。" />

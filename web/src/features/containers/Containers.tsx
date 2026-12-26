@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Alert, Button, Select } from 'antd'
 import type { ContainerOperation, Project } from '../../api/generated'
 import type { Client } from '../../api/client'
+import { requestLeave } from '../../patterns/useDraft'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import { useProjectAddress, useProjectTarget } from '../../patterns/projectTarget'
 import { useQuery } from '../../patterns/useQuery'
@@ -83,7 +84,7 @@ export default function Containers({ client, generation, account }: Context) {
           options={(project && !options.some(v => v.id === project.id) ? [project, ...options] : options)
             .map(v => ({ label: v.name, value: v.id }))}
           onChange={id => {
-            if (window.dispatchEvent(new Event('matrestra-leave', { cancelable: true }))) selectProject(id)
+            requestLeave(() => selectProject(id))
           }} />
         {error && <Alert type="error" title={error} action={<Button onClick={reload}>重试</Button>} />}
         {(!canRead || target === null || detail.error) && <Alert type="warning" title="当前项目不可用或链接不明确，请重新选择项目。" />}

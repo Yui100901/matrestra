@@ -57,7 +57,7 @@ export default function NodeImport({ account, client, types, matches, refresh, c
   const [page, to] = useState(1)
   const canExport = has(account, 'catalog.export') && has(account, 'nodes.manage')
   const dirty = !!(file || pasted)
-  useDraft(dirty)
+  const discard = useDraft(dirty)
   const rows = plan?.rows ?? []
   const valid = rows.filter(writable)
   const errors = rows.filter(r => r.problem)
@@ -105,7 +105,8 @@ export default function NodeImport({ account, client, types, matches, refresh, c
   return <div className={s.stack}>
     <PageHeader title="导入节点清单" description="先看逐行差异，再勾选要提交的行。不会签发设备身份、授予权限或连接设备。"
       actions={<Button disabled={busy} onClick={() => {
-        if (!dirty || window.confirm('返回会丢弃本次清单和预览，确定返回吗？')) close()
+        if (dirty) discard(close, '返回节点清单将丢失本次导入的清单和预览。', '放弃并返回')
+        else close()
       }}>返回节点清单</Button>} />
     {receipt && <><Alert type="success" title={'导入完成 · 已写入 ' + receipt.rows.length + ' 行'} /><Result report={receipt} /></>}
     <Panel title="1. 准备清单">

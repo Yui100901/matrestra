@@ -109,7 +109,7 @@ function Editor({ context, initialRecord, catalog, create, close }: Props) {
   const start = catalog.find(step => step.type === 'engine.start')
   const choices = empty && start ? [start, ...catalog.filter(spec => spec !== start)] : catalog
   const invalid = new Set(issues.map(v => v.node))
-  useDraft(dirty)
+  const discard = useDraft(dirty)
   function change(value: Parameters<typeof transition>[1]) {
     if (busy || !canEdit) return
     set(v => transition(v, value)); report([]); announce(''); clear()
@@ -119,7 +119,8 @@ function Editor({ context, initialRecord, catalog, create, close }: Props) {
     if (resize) frame(v => v + 1)
   }
   function leave() {
-    if (!dirty || window.confirm('确定放弃当前未保存的修改吗？')) close()
+    if (dirty) discard(close, '返回目录将丢失当前执行图的未保存修改。', '放弃并返回')
+    else close()
   }
   async function load(id: string) {
     return normalized(await client.call('graphDetail', { id, version: 0 }))
@@ -222,10 +223,9 @@ function Editor({ context, initialRecord, catalog, create, close }: Props) {
         <details><summary>核对本地差异</summary><Compare before={conflict.draft} draft={draft} /></details>
         <div className={s.actions}>
           {create && <Button disabled={busy} onClick={() => save(true)}>另存为新图</Button>}
-          <Button onClick={() => {
-            if (!window.confirm('确定放弃本地修改并打开服务器修订吗？')) return
+          <Button disabled={busy} onClick={() => discard(() => {
             saved(conflict); set(initial(conflict)); stale(undefined); report([]); choose(''); frame(v => v + 1)
-          }}>放弃本地修改</Button>
+          }, '打开服务器修订会替换当前画布中的本地修改。', '放弃并打开服务器修订')}>放弃本地修改</Button>
         </div>
       </div>}
       {issues.length > 0 && <div className={s.note} role="alert">

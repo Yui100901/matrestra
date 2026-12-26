@@ -19,6 +19,9 @@
   background: var(--subtle);
 }
 body { margin: 0; }
+/* The dialog surface is opaque, but Ant's zoom keyframes also fade its
+   parent. Keep it opaque throughout the animation, including stacked dialogs. */
+.ant-modal[role="dialog"] { opacity: 1 !important; }
 :focus-visible { outline: 3px solid #087b72; outline-offset: 3px; }
 @media (any-pointer: coarse), (max-width: 600px) {
   :root { --control: 44px; }

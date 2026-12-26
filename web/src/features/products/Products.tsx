@@ -54,7 +54,7 @@ export default function Products({ account, client }: Context) {
     try {
       const row = await client.call('productDetail', { id })
       if (request !== sequence.current) return
-      history.replaceState(null, '', '/console/products?product=' + encodeURIComponent(row.product.id))
+      history.replaceState(history.state, '', '/console/products?product=' + encodeURIComponent(row.product.id))
       show(row)
     } catch (err) {
       if (request !== sequence.current) return
@@ -82,7 +82,7 @@ export default function Products({ account, client }: Context) {
   return <div className={s.stack}>
     <PageHeader title="产品与版本" description="按产品管理发布顺序、功能访问和安装实例。发布版本不会执行项目部署。"
       actions={!draft && <>
-        {detail && <Button disabled={busy} onClick={() => { sequence.current++; history.replaceState(null, '', '/console/products'); show(undefined); announce(''); clear() }}>全部产品</Button>}
+        {detail && <Button disabled={busy} onClick={() => { sequence.current++; history.replaceState(history.state, '', '/console/products'); show(undefined); announce(''); clear() }}>全部产品</Button>}
         <Button disabled={busy} onClick={() => void run(() => refresh(detail?.product.id))}>刷新状态</Button>
         {!detail && account.permissions.includes('products.create') && <Button type="primary" disabled={busy} onClick={() => start('create')}>新建产品</Button>}
       </>} />
