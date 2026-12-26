@@ -19,7 +19,8 @@ const descriptions: Record<string, string> = {
 export class Failure extends Error {
   readonly code: string
   constructor(readonly status: number, issue: Problem) {
-    super((descriptions[issue.code] ?? '请求失败，请稍后重试') + (issue.requestId ? ' · ' + issue.requestId : ''))
+    super((descriptions[issue.code] ?? (status >= 500 ? '服务接口暂不可用' : '请求失败，请稍后重试')) +
+      (issue.requestId ? ' · ' + issue.requestId : ''))
     this.code = issue.code
   }
 }
@@ -47,11 +48,16 @@ export class Client {
       method: endpoint.method, credentials: 'same-origin', cache: 'no-store', redirect: 'error',
       signal: this.signal, headers, body: input === undefined ? undefined : JSON.stringify(input),
     })
-    const result = await response.json()
+    // An upstream proxy may send HTML or an empty body on an outage.
+    // Preserve the HTTP status, especially an expired session.
+    const result = await response.json().catch(err => {
+      if (response.ok) throw err
+      return { code: response.status === 401 ? 'authentication_required' : 'unavailable' }
+    })
     this.signal.throwIfAborted()
     if (!response.ok) {
       if (response.status === 401) this.expire?.()
-      throw new Failure(response.status, result as Problem)
+      throw new Failure(response.status, result ?? { code: 'unavailable' })
     }
     return result as Responses[K]
   }
