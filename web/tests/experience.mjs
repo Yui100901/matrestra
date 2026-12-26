@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { launch, withHost } from './runtime.mjs'
+import { api, assign, button, enable, field, member, noOverflow, text } from './live.mjs'
+
+const desktop = { width: 1440, height: 900 }
+const narrow = { width: 390, height: 844 }
+const link = (p, name) => p.getByRole('link', { name, exact: true })
+const heading = (p, name) => p.getByRole('heading', { name, exact: true }).first().waitFor()
+const nav = p => p.getByRole('navigation', { name: '功能导航' })
+const browser = await launch()
+try {
+  await withHost('dist-complete', async (url, _, runtime) => {
+    const page = await browser.newPage({ viewport: desktop })
+    page.setDefaultTimeout(16000)
+    const failures = []
+    page.on('pageerror', e => failures.push(e.name))
+    const password = readFileSync(join(runtime.root, 'db', 'initial-root-password.txt'), 'utf8').trim()
+    await api(page, url, 'login', { space: 'default', handle: 'root', password })
+    await api(page, url, 'me/password/skip', {})
+    const modules = JSON.parse(readFileSync('assemblies/complete.json', 'utf8'))
+    await enable(page, url, ...modules.map(m => m.id).filter(id => !['platform', 'iam'].includes(id)))
+
+    await page.goto(url + '/console/home')
+    await heading(page, '工作台')
+    assert.deepEqual(await nav(page).getByRole('button').allTextContents(),
+      ['日程与任务', '资源与接入', '设备与控制', '项目与运维', '应用与许可', '空间与权限'])
+    assert.equal(await link(nav(page), '个人安全').count(), 0)
+    const groups = button(nav(page), '资源与接入')
+    const catalog = link(nav(page), '资源目录')
+    const search = field(nav(page), '查找菜单')
+    const control = await link(nav(page), '群组控制').boundingBox()
+    assert.equal(control.height, 36)
+    assert.ok(control.y + control.height <= desktop.height)
+    await groups.click()
+    await link(nav(page), '计划周历').click()
+    await heading(page, '计划周历')
+    assert.equal(await catalog.count(), 0)
+    await search.fill('资源目录')
+    await catalog.waitFor()
+    await search.press('Enter')
+    await heading(page, '资源目录')
+    assert.equal(await button(page, '返回计划周历').count(), 0)
+    await catalog.waitFor()
+    const fixed = await search.boundingBox()
+    await link(nav(page), '模块管理').click()
+    await heading(page, '模块管理')
+    assert.equal((await search.boundingBox()).y, fixed.y)
+    assert.equal(await button(page, '返回资源目录').count(), 0)
+    await field(page, '查找模块').fill('SSH')
+    await button(page.getByRole('group', { name: 'ssh', exact: true }), '查看自检').click()
+    await link(page.getByRole('group', { name: 'ssh', exact: true }), '节点清单').click()
+    await page.waitForURL(url + '/console/ssh')
+    await heading(page, '节点清单')
+    await text(page, 'SSH 主机连接').waitFor()
+    await button(page, '返回模块管理').click()
+    await heading(page, '模块管理')
+    assert.equal(await field(page, '查找模块').inputValue(), 'SSH')
+    await link(page.getByRole('group', { name: 'ssh', exact: true }), '节点清单').waitFor()
+    await noOverflow(page)
+    await page.setViewportSize(narrow)
+    await button(page, '打开导航').click()
+    await field(nav(page), '查找菜单').fill('个人安全')
+    await field(nav(page), '查找菜单').press('Enter')
+    await heading(page, '个人安全')
+    await button(page, '账号菜单').click()
+    await page.getByRole('menuitem', { name: '我的权限', exact: true }).click()
+    await heading(page, '我的权限')
+    await noOverflow(page)
+
+    const restricted = await browser.newPage()
+    const reader = await member(page, restricted, url, 'limited', '普通成员', 'default')
+    await assign(page, url, reader.id, '仅查看节点', ['nodes.read'])
+    await restricted.goto(url + '/console/nodes')
+    await heading(restricted, '节点清单')
+    await restricted.goto(url + '/console/ssh')
+    await text(restricted, '没有访问权限').waitFor()
+    assert.ok(!(await restricted.locator('body').innerText()).includes('SSH 主机连接'))
+    await restricted.close()
+    console.log('Business navigation, search, menu context, SSH alias and denied deep link passed')
+    assert.deepEqual(failures, [])
+  }, undefined, 'complete', { devices: true })
+} finally {
+  await browser.close()
+}

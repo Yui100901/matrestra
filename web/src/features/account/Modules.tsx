@@ -4,6 +4,8 @@ import { reason } from '../../api/client'
 import type { ModuleImpact, ModuleStatus } from '../../api/generated'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import { Details, Review } from '../../patterns/Review'
+import { useNavigation } from '../../patterns/Navigation'
+import { useListPosition } from '../../patterns/visits'
 import type { Context } from './Workspace'
 import { describe, knownModules, searchModules, moduleName, relatedMenus } from './moduleGuide'
 import { checksByModule } from './readiness'
@@ -16,9 +18,11 @@ export default function Modules({ client, account }: Context) {
   const [failed, setFailed] = useState(false)
   const [plan, setPlan] = useState<ModuleImpact>()
   const [busy, setBusy] = useState(false)
-  const [query, search] = useState('')
-  const [state, filter] = useState('')
-  const [selected, select] = useState('')
+  const { memory } = useNavigation()
+  const [query, search] = useState(memory.filters?.keyword ?? '')
+  const [state, filter] = useState(memory.filters?.filter ?? '')
+  const [selected, select] = useState(memory.filters?.kind ?? '')
+  useListPosition(memory, !!list, { keyword: query, filter: state, kind: selected })
   const target = useRef<HTMLDivElement>(null)
   const jump = useRef('')
   useEffect(() => {
@@ -86,7 +90,7 @@ export default function Modules({ client, account }: Context) {
     </Panel>
     <Panel title={state === 'absent' ? '未安装模块' : '已安装模块'}>
       {failed ? <LoadState state="error" retry={load} /> : !list ? <LoadState state="loading" /> :
-        visible.map(({ item: m, reason, rank }) => <div key={m.id} className={s.row} aria-label={m.id} role="group"
+        visible.map(({ item: m, reason, rank }) => <div key={m.id} data-list-row={m.id} className={s.row} aria-label={m.id} role="group"
           tabIndex={-1} ref={selected === m.id ? target : undefined}>
           <div className={s.grow}>
             <strong>{describe(m.id).title}</strong> <span className={s.code}>{m.id}</span>
