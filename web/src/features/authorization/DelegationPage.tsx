@@ -11,7 +11,7 @@ import { memberName } from '../account/member'
 import { ErrorPanel, pointName, useDirectory, whole } from './shared'
 import { GrantPeriod, type Period, covers, duration, times } from './GrantPeriod'
 import ScopePicker, { emptyScope } from './ScopePicker'
-import { ScopeDetails } from './ScopeDetails'
+import { ScopeDetails, useScopeExpansion } from './ScopeDetails'
 import { dimensions, scopeKey } from './scopeLabels'
 import { holds } from './delegation'
 import s from './access.module.css'
@@ -24,6 +24,7 @@ const size = 20
 
 export default function Delegation(props: Context) {
   const { data, reload, error } = useDirectory(props)
+  const expansion = useScopeExpansion()
   const [query, search] = useState('')
   const [page, flip] = useState(1)
   const [draft, edit] = useState<Draft>()
@@ -131,7 +132,7 @@ export default function Delegation(props: Context) {
         return <div key={l.id} className={s.line}>
           <div className={s.grow}><strong>{display(l.memberId)} · {p?.label ?? l.permission}</strong>
             <div className={s.id}>{l.permission} v{l.version} · {l.automatic ? '自动 · 随管理授权变更' : '手工'}</div>
-            <ScopeDetails scope={l.scope} label={data.scopeLabels.text(l.scope, [l.permission])} />
+            <ScopeDetails scope={l.scope} memory={expansion(l.id)} label={data.scopeLabels.text(l.scope, [l.permission])} />
             <span className={s.muted}>{duration(l.startsAt, l.endsAt)}</span>
           </div>
           <Status tone={status === '有效' ? 'success' : 'neutral'}>{status}</Status>

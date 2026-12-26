@@ -1,13 +1,28 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Scope } from '../../api/generated'
 import CopyValue from '../../patterns/CopyValue'
 import type { Directory } from './shared'
 import { dimensions, scopeKey, wildcard } from './scopeLabels'
 import s from './access.module.css'
 
-export function ScopeDetails({ scope, label }: { scope: Scope; label?: string }) {
-  const [open, show] = useState(false)
-  return <details className={s.scope} onToggle={event => show(event.currentTarget.open)}>
+type Expansion = { record: string; keys: Set<string> }
+
+// Name-based filtering can temporarily hide a row during revalidation.
+// Remember only the record and exact tuple for the lifetime of this page.
+export function useScopeExpansion() {
+  const keys = useRef(new Set<string>())
+  return (record: string): Expansion => ({ record, keys: keys.current })
+}
+
+export function ScopeDetails({ scope, label, memory }: { scope: Scope; label?: string; memory?: Expansion }) {
+  const key = JSON.stringify([memory?.record, scopeKey(scope)])
+  const [open, show] = useState(() => memory?.keys.has(key) ?? false)
+  return <details className={s.scope} open={open} onToggle={event => {
+    const visible = event.currentTarget.open
+    if (visible) memory?.keys.add(key)
+    else memory?.keys.delete(key)
+    show(visible)
+  }}>
     <summary>{label && <><span>{label}</span> · </>}<span className={s.muted}>{wildcard(scope) && '含未来资源 · '}核对四维</span></summary>
     {open && <>
       {wildcard(scope) && <span className={s.muted}>* 包括该维度现有及未来的全部资源。</span>}
@@ -21,8 +36,10 @@ export function ScopeDetails({ scope, label }: { scope: Scope; label?: string })
   </details>
 }
 
-export function ScopeList({ data, scopes, roleId }: { data: Directory; scopes: Scope[]; roleId: string }) {
+export function ScopeList({ data, scopes, roleId, memory }: {
+  data: Directory; scopes: Scope[]; roleId: string; memory?: Expansion
+}) {
   const permissions = data.roles.find(r => r.id === roleId)?.permissions ?? []
   return <>{scopes.map(sc =>
-    <ScopeDetails key={scopeKey(sc)} scope={sc} label={data.scopeLabels.text(sc, permissions)} />)}</>
+    <ScopeDetails key={scopeKey(sc)} scope={sc} memory={memory} label={data.scopeLabels.text(sc, permissions)} />)}</>
 }

@@ -156,14 +156,18 @@ try {
       await choose(admin, '节点', node)
       await choose(admin, '资源', resource)
       await noOverflow(admin)
-      await button(admin, '预览授权').click()
-      await text(dialog, [project, 'test', node, resource].join(' / ')).waitFor()
-      if (project === 'A') {
-        await button(dialog, '取消').click()
-        await assignment.waitFor()
-        assert.ok(await button(assignment, '预览授权').isEnabled())
+      async function review() {
         await button(assignment, '预览授权').click()
-        await text(dialog, [project, 'test', node, resource].join(' / ')).waitFor()
+        const impact = await settledDialog(admin, { name: '分配角色 · 核对影响', exact: true })
+        await text(impact.locator('summary'), [project, 'test', node, resource].join(' / ')).waitFor()
+        return impact
+      }
+      const impact = await review()
+      if (project === 'A') {
+        await button(impact, '取消').click()
+        await settledDialog(admin, { name: '分配角色', exact: true })
+        assert.ok(await button(assignment, '预览授权').isEnabled())
+        await review()
       }
       await confirm()
       await admin.getByRole('group', { name: '协作成员 · ' + role, exact: true }).waitFor()
