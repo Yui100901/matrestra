@@ -1,13 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Alert, Button, Checkbox, Input, Pagination, Select } from 'antd'
-import { DownloadOutlined, SearchOutlined } from '@ant-design/icons'
+import { Alert, Button, Checkbox, Dropdown, Input, Pagination, Select } from 'antd'
+import { DownOutlined, DownloadOutlined, SearchOutlined } from '@ant-design/icons'
 import type { CatalogPage, CatalogQuery } from '../../api/generated'
 import { reason } from '../../api/client'
-import { NodeLink, PageLink, useNavigation } from '../../patterns/Navigation'
+import { nodeHref, NodeLink, PageLink, useNavigation } from '../../patterns/Navigation'
+import CopyableID from '../../patterns/CopyableID'
+import c from './Catalog.module.css'
 import NextStep from '../../patterns/NextStep'
 import { useRead } from '../../patterns/useRead'
 import { type Filters, useListPosition } from '../../patterns/visits'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
+import { describe } from '../account/moduleGuide'
 import type { Context } from '../account/Workspace'
 import { has, kinds, options } from './labels'
 import { FieldEditor, labeledValues, Labels, ProfileEditor } from './CatalogFields'
@@ -33,7 +36,7 @@ export default function Catalog(props: Context) {
 function Directory({ client, account, prior, invalid, views }: Context & {
   prior?: Filters; invalid: boolean; views: ReturnType<typeof useViews>
 }) {
-  const { links, memory } = useNavigation()
+  const { links, memory, navigate } = useNavigation()
   const destinations = links.filter(v => v.nodeTarget)
   const caps = useRead(client, 'capabilities', destinations.length > 0)
   const authorized = new Map<string, Set<string>>()
@@ -46,9 +49,25 @@ function Directory({ client, account, prior, invalid, views }: Context & {
     if (caps.error) return <Button onClick={() => void caps.reload()}>重新检查可用入口</Button>
     if (destinations.length && !caps.data) return <span>检查可用入口…</span>
     const eligible = destinations.filter(v => v.nodeTarget?.some(p => authorized.get(id)?.has(p)))
-    return eligible.length ? eligible.map(v => <NodeLink key={v.id} node={id} to={v.id}
-      label={v.id === 'nodes' ? '节点详情' : '打开' + v.label} />) : <span className={s.muted}>仅可查看摘要</span>
+    if (!eligible.length) return <span className={s.muted}>仅可查看摘要</span>
+    const more = eligible.filter(v => v.id !== 'nodes')
+    return <>
+      {eligible.some(v => v.id === 'nodes') && <NodeLink node={id} to="nodes" label="节点详情" />}
+      {!!more.length && <Dropdown trigger={['click']} placement="bottomRight"
+        getPopupContainer={trigger => trigger.closest('article') ?? trigger.parentElement!}
+        menu={{ items: more.map(v => {
+          const href = nodeHref(v.href, id)
+          return { key: v.id, label: <a href={href}>打开{v.label}</a>, onClick: ({ domEvent: e }) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+            e.preventDefault()
+            navigate(href)
+          } }
+        }) }}>
+        <Button>更多<DownOutlined aria-hidden="true" /></Button>
+      </Dropdown>}
+    </>
   }
+  const [expanded, expand] = useState(prior?.catalogExpanded ?? invalid)
   const [view, bind] = useState(prior?.catalogView)
   const [discarded, setDiscarded] = useState(invalid)
   const [keyword, edit] = useState(prior?.keyword ?? '')
@@ -67,7 +86,8 @@ function Directory({ client, account, prior, invalid, views }: Context & {
   const [targets, change] = useState<string[]>([])
   const [notice, notify] = useState('')
   const [resource, open] = useState('')
-  const filtered = !!(q.keyword || q.kind || q.conditions?.length || suggest || q.includeRetired)
+  const count = [q.keyword, q.kind, suggest, q.includeRetired].filter(Boolean).length + (q.conditions?.length ?? 0)
+  const filtered = count > 0
   const createLinks = links.filter(v => (v.id === 'nodes' && has(account, 'nodes.create')) ||
     (v.id === 'services' && account.permissions.includes('services.create')))
   const schema = page?.schema
@@ -77,7 +97,7 @@ function Directory({ client, account, prior, invalid, views }: Context & {
     notify(message)
     search({ ...q })
   }
-  useListPosition(memory, !!page, { keyword: q.keyword, kind: q.kind, conditions: q.conditions, includeRetired: q.includeRetired, offset: q.offset, suggest, catalogView: view })
+  useListPosition(memory, !!page, { keyword: q.keyword, kind: q.kind, conditions: q.conditions, includeRetired: q.includeRetired, offset: q.offset, suggest, catalogView: view, catalogExpanded: expanded })
   useLayoutEffect(() => {
     select([])
     change([])
@@ -139,45 +159,50 @@ function Directory({ client, account, prior, invalid, views }: Context & {
     <PageHeader title="资源目录" description="按名称或标识搜索。历史记录只保留摘要，不能作为新引用目标。"
       actions={<>
         {schema && account.permissions.includes('catalog.define') &&
-          <Button onClick={() => define(true)}>管理字段和标签</Button>}
+          <Button onClick={() => define(true)}>管理属性与标签</Button>}
         {has(account, 'catalog.export') && !suggest && <Button icon={<DownloadOutlined aria-hidden="true" />} disabled={pending || !page?.items.length}
           loading={saving} onClick={() => void download()}>导出本页 JSON</Button>}
       </>} />
     {notice && <Alert type="success" title={notice} closable={{ onClose: () => notify('') }} />}
     {discarded && <Alert type="warning" title="原视图或权限已变化，未恢复旧条件。请重新选择可用视图。"
       closable={{ onClose: () => setDiscarded(false) }} />}
-    <Panel title="筛选资源">
-      <div className={s.stack}>
-        <div className={s.fields}>
-          <label className={s.field}>关键词<Input aria-label="关键词" allowClear maxLength={128} value={keyword}
-            onChange={e => edit(e.target.value)} onPressEnter={() => submit()} /></label>
-          <label className={s.field}>资源类别<Select aria-label="资源类别" value={q.kind} options={[{ value: '', label: '全部类别' }, ...options({ ...kinds, service: '服务' })]}
-            onChange={kind => submit({ kind })} /></label>
-        </div>
-        {schema && schema.fields.length > 0 &&
-          <Conditions schema={schema} values={q.conditions ?? []} change={conditions => submit({ conditions })} />}
+    <div className={c.toggle}>
+      <Button block aria-expanded={expanded} aria-controls="catalog-filter" onClick={() => expand(!expanded)}>
+        筛选条件（已选 {count} 项）<DownOutlined aria-hidden="true" />
+      </Button>
+    </div>
+    <section id="catalog-filter" className={c.filters} data-open={expanded} aria-label="筛选资源">
+      <div className={c.search}>
+        <label className={s.field}>关键词<Input aria-label="关键词" allowClear maxLength={128} value={keyword}
+          onChange={e => edit(e.target.value)} onPressEnter={() => submit()} /></label>
+        <label className={s.field}>资源类别<Select aria-label="资源类别" value={q.kind} options={[{ value: '', label: '全部类别' }, ...options({ ...kinds, service: '服务' })]}
+          onChange={kind => submit({ kind })} /></label>
         <div className={s.actions}>
           <Checkbox checked={q.includeRetired} disabled={suggest} onChange={e => submit({ includeRetired: e.target.checked })}>包含已删除</Checkbox>
           <Checkbox checked={suggest} onChange={e => { bind(undefined); toggle(e.target.checked); submit({ includeRetired: false, conditions: [] }) }}>仅看引用建议</Checkbox>
           <Button type="primary" icon={<SearchOutlined aria-hidden="true" />} onClick={() => submit()}>搜索</Button>
           <Button onClick={() => { notify(''); openView(initial) }}>清除筛选</Button>
         </div>
+      </div>
+      <div className={c.views}>
+        {schema && schema.fields.length > 0 &&
+          <Conditions schema={schema} values={q.conditions ?? []} change={conditions => submit({ conditions })} />}
         {!suggest && <SavedViews key={view?.id ?? ''} client={client} views={views} applied={view}
           detach={() => bind(undefined)} schema={schema} query={q} pending={pending} open={openView} notify={notify} />}
       </div>
-    </Panel>
+    </section>
     {error && (page ? <Alert type="error" title={error} showIcon /> :
       <NextStep kind="error" message={error} retry={() => search({ ...q })} />)}
-    {!page ? !error && <LoadState state="loading" /> : <Panel title={'匹配 ' + page.total + ' 项'}>
-      {pending && <Alert type="warning" showIcon title="关键词尚未生效，仍显示上次查询结果"
-        description="按回车或点击“搜索”后，再选择、导出、设置资料或保存视图。" />}
-      {schema && !schema.fields.length && account.permissions.includes('catalog.define') &&
-        <div className={s.note}>可在“管理字段和标签”定义楼层、团队等本空间共用资料。</div>}
-      {editable.length > 0 && <div className={s.actions}>
+    {!page ? !error && <LoadState state="loading" /> : <Panel title={'匹配 ' + page.total + ' 项'}
+      extra={editable.length > 0 && <div className={s.actions}>
         <Checkbox disabled={pending} checked={selected.length === editable.length} indeterminate={!!selected.length && selected.length < editable.length}
           onChange={e => select(e.target.checked ? editable.map(p => p.id) : [])}>选择本页可编辑项</Checkbox>
-        <Button disabled={pending || !selected.length} onClick={() => change(selected)}>批量设置资料（{selected.length}）</Button>
-      </div>}
+        <Button disabled={pending || !selected.length} onClick={() => change(selected)}>批量设置属性（{selected.length}）</Button>
+      </div>}>
+      {schema && !schema.fields.length && account.permissions.includes('catalog.define') &&
+        <div className={s.muted}>可在「管理属性与标签」定义楼层、团队等共用属性。</div>}
+      {pending && <Alert type="warning" showIcon title="关键词尚未生效，仍显示上次查询结果"
+        description="按回车或点击“搜索”后，再选择、导出、设置属性或保存视图。" />}
       {!page.items.length && (filtered ?
         <Alert type="info" showIcon title="当前条件没有匹配结果" description="调整关键词或类别，或用上方的“清除筛选”查看全部可见资源。" /> :
         createLinks.length ?
@@ -185,22 +210,25 @@ function Directory({ client, account, prior, invalid, views }: Context & {
             action={createLinks.map(v => <PageLink key={v.id} to={v.id} label={'前往' + v.label} />)} /> :
           <NextStep kind="readonly" message="目录只展示你有权查看的摘要。可核对资源范围和登记权限。"
             action={<PageLink to="capabilities" label="查看我的权限" />} />)}
-      {page.items.map(item => <article className={s.row} key={item.id} data-list-row={item.id} aria-label={item.name}>
+      {page.items.map(item => <article className={c.row} key={item.id} data-list-row={item.id} aria-label={item.name}>
         {profiles.get(item.id)?.editable && <Checkbox disabled={pending} aria-label={'选择' + item.name} checked={selected.includes(item.id)}
           onChange={e => select(e.target.checked ? [...selected, item.id] : selected.filter(id => id !== item.id))} />}
-        <div className={s.grow}><strong>{item.name}</strong><div className={s.code}>{item.id}</div>
+        <div className={c.identity}>
+          <strong>{item.name}</strong>
+          <CopyableID value={item.id} />
           {schema && <Labels schema={schema} values={profiles.get(item.id)?.values ?? []} />}
         </div>
-        <span>{item.kind === 'service' ? '服务' : kinds[item.kind] ?? item.kind} · {item.owner} · 修订 {item.revision}</span>
+        <span className={s.muted} title={describe(item.owner).title}>
+          {item.kind === 'service' ? '服务' : kinds[item.kind] ?? item.kind}
+          <span className={c.origin}> · {describe(item.owner).title}</span> · 修订 {item.revision}
+        </span>
         <Status>{item.retired ? '已删除' : item.historical ? '历史摘要' : '在册'}</Status>
-        <Button onClick={() => {
-          if (navigator.clipboard) void navigator.clipboard.writeText(item.id).catch(() => fail('复制失败，请手动选择标识'))
-          else fail('当前连接不支持剪贴板，请手动选择标识')
-        }}>复制标识</Button>
-        {profiles.get(item.id)?.editable && <Button disabled={pending} onClick={() => change([item.id])}>设置资料</Button>}
-        {page.documentTargets?.includes(item.id) && <Button onClick={() => open(item.id)}>说明与附件</Button>}
-        {item.historical || item.retired ? <span className={s.muted}>历史记录不能打开当前详情</span> :
-          item.owner === 'nodes' && related(item.id)}
+        <div className={c.actions}>
+          {profiles.get(item.id)?.editable && <Button disabled={pending} onClick={() => change([item.id])}>设置属性</Button>}
+          {page.documentTargets?.includes(item.id) && <Button onClick={() => open(item.id)}>文档与附件</Button>}
+          {item.historical || item.retired ? <span className={s.muted}>历史记录不能打开当前详情</span> :
+            item.owner === 'nodes' && related(item.id)}
+        </div>
       </article>)}
       <Pagination simple hideOnSinglePage disabled={pending} total={page.total} pageSize={q.limit} current={q.offset / q.limit + 1}
         onChange={n => search({ ...q, offset: (n - 1) * q.limit })} />

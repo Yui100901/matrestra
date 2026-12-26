@@ -37,9 +37,9 @@ export function DocumentEditor({ client, item, prior, done, back }: Props & { pr
     })
   }
   return <div className={s.stack}>
-    <strong>{prior ? '从第 ' + prior.version + ' 版更新' : '新增资料'}</strong>
-    <div className={s.note}>只上传普通资料。不要在说明或附件中写入密码、令牌或私钥。<PageLink to="vault" label="管理凭据" /></div>
-    <label className={s.field}>资料标题<Input aria-label="资料标题" value={title} maxLength={80} onChange={e => rename(e.target.value)} /></label>
+    <strong>{prior ? '从第 ' + prior.version + ' 版更新' : '新增文档'}</strong>
+    <div className={s.note}>只上传普通文档。不要在说明或附件中写入密码、令牌或私钥。<PageLink to="vault" label="管理凭据" /></div>
+    <label className={s.field}>文档标题<Input aria-label="文档标题" value={title} maxLength={80} onChange={e => rename(e.target.value)} /></label>
     <label className={s.field}>文字说明<Input.TextArea aria-label="文字说明" rows={3} maxLength={1200} value={note}
       onChange={e => write(e.target.value)} placeholder="说明和附件至少填写一项" /></label>
     <label className={s.field}>附件<input type="file" aria-label="附件" accept=".txt,.md,.png,.jpg,.jpeg,.pdf"
@@ -74,8 +74,8 @@ export function PinEditor({ client, item, done, back }: Props) {
     })
   }
   return <div className={s.stack}>
-    <strong>引用其他资源的资料</strong>
-    <span>原资料更新后仍保留所选版本。读者需要同时拥有两项资源的资料查看权限。</span>
+    <strong>引用其他资源的文档</strong>
+    <span>原文档更新后仍保留所选版本。读者需要同时拥有两项资源的文档查看权限。</span>
     <label className={s.field}>搜索来源资源<Input aria-label="搜索来源资源" value={keyword} maxLength={128}
       onChange={e => { type(e.target.value); page(0); select('') }} /></label>
     <label className={s.field}>来源资源<Select aria-label="来源资源" placeholder="选择可读的其他资源"
@@ -84,12 +84,12 @@ export function PinEditor({ client, item, done, back }: Props) {
     {choices?.length === 0 && <span>本页没有可引用的其他资源。请更换关键词或翻页。</span>}
     {list.data && <Pagination simple hideOnSinglePage total={list.data.total} pageSize={limit} current={offset / limit + 1}
       onChange={n => { select(''); page((n - 1) * limit) }} />}
-    {active?.length === 0 && <span>该资源还没有可用资料。</span>}
+    {active?.length === 0 && <span>该资源还没有可用文档。</span>}
     {active?.map(v => <div className={s.row} key={v.id + v.version}>
       <div className={s.grow}><strong>{v.title} · 第 {v.version} 版</strong><div>{v.change}</div><div>{v.file}</div></div>
       <Button type="primary" disabled={action.busy} onClick={() => pin(v)}>引用此版</Button>
     </div>)}
     {(list.error || docs.error || action.error) && <Alert type="error" title={list.error || docs.error || action.error} />}
-    <Button disabled={action.busy} onClick={back}>返回资料列表</Button>
+    <Button disabled={action.busy} onClick={back}>返回文档列表</Button>
   </div>
 }

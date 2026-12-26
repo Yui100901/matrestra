@@ -258,6 +258,7 @@ try {
     for (const [name, route] of [['节点详情', 'nodes'], ['打开设备接入', 'devices'], ['打开设备观测', 'telemetry'], ['打开设备动作', 'actions']]) {
       await controller.goto(url + '/console/catalog')
       const row = controller.getByRole('article', { name: left.node.name })
+      if (route !== 'nodes') await button(row, '更多').click()
       await row.getByRole('link', { name, exact: true }).click()
       const location = new URL(controller.url())
       assert.equal(location.pathname, '/console/' + route)

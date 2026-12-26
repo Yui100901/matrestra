@@ -41,15 +41,16 @@ export default function Models({ client, account }: Context) {
       {manage && <div className={s.note}>
         <strong>配置模型与凭据</strong>
         <ol>
-          <li>请宿主管理员安装适配器，设置 MATRESTRA_AI_MODELS 模型目录，重启服务并检查适配器。</li>
+          <li>请部署管理员安装适配器，在服务端登记模型和服务地址，重启服务并检查适配器。</li>
           <li>在凭据管理新建「模型」凭据，按下方绑定目标为每名使用人分配「连接」引用。使用人还需凭据使用权。</li>
           <li>回到这里调整主备顺序和整轮预算，复核后生效。</li>
         </ol>
         {account.permissions.includes('vault.manage') ? <PageLink to="vault" label="前往凭据管理" /> : '请联系凭据管理员完成绑定。'}
       </div>}
       {!manage && state !== 'configured' && <div>可在上方打开手工工作台，或使用离线模板生成执行图草稿。没有入口时请申请执行图读取或创建权限。</div>}
-      {manage && state === 'invalid' && <Alert type="error" showIcon title="主机模型清单无效，请检查 MATRESTRA_AI_MODELS。" />}
-      {state === 'offline' && <div>未配置外部模型，可继续在手工工作台操作。</div>}
+      {manage && state === 'invalid' && <Alert type="error" showIcon title="主机模型清单无效，请联系部署管理员核对模型地址和清单格式。" />}
+      {state === 'offline' && <Alert type="info" showIcon title="未配置外部模型，可继续在手工工作台操作。"
+        description="请由部署管理员在服务端的 AI 模型清单中登记允许使用的模型和服务地址，重启服务后点击「刷新模型清单」。获授权的成员可在这里选择主用模型、备用模型和连接凭据。" action={<Button onClick={() => void list.reload()}>刷新模型清单</Button>} />}
       {manage && state === 'stale' && <Alert type="warning" showIcon title="主机清单已变化，旧顺序已停用。请重新选择模型并核对凭据绑定。" />}
       {manage && state === 'disabled' && !draft && <div>尚未启用模型，请选择主用和可选的备用模型。</div>}
       {notice && <Alert type="success" showIcon title={notice} />}

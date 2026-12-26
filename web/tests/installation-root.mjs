@@ -16,7 +16,7 @@ async function deliveryPrerequisites(page, url) {
     if (action) await link(action).waitFor()
     await noOverflow(page)
   }
-  await check(/^尚无可用的 Git 来源/, '查看模块自检')
+  await check(/^暂无可用的代码来源/, '查看模块自检')
   await open('artifacts')
   await check(/^产物由构建任务自动登记/, '前往构建配置')
   await link('前往构建配置').click()
@@ -37,7 +37,7 @@ async function deliveryPrerequisites(page, url) {
   await open('hooks')
   await check(/^先登记使用分支或标签的项目仓库/, '前往项目仓库')
   await link('前往项目仓库').click()
-  await check(/^尚无可用的 Git 来源/)
+  await check(/^暂无可用的代码来源/)
   await page.goto(url + '/console/containers?project=' + project.id)
   await check(/^当前项目没有可用的容器主机/, '查看部署目标')
   await link('查看部署目标').click()

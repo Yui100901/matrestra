@@ -125,6 +125,31 @@ try {
     await link(await request('nodes/save',{change:{action:'create',name:'二号灯',typeId:def.id,version:1,endpoints:[]}}))
     await enter()
     await click('添加设备角色')
+    for (let i = 0; i < 2; i++) {
+      await click('添加输入参数')
+      await click('添加输出字段')
+    }
+    const form = await settledDialog(page)
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 320, height: 840 }]) {
+      await page.setViewportSize(viewport)
+      const body = form.locator('.ant-modal-body')
+      assert.ok(await body.evaluate(el => el.scrollHeight > el.clientHeight))
+      for (const end of [false, true]) {
+        await body.evaluate((el, end) => { el.scrollTop = end ? el.scrollHeight : 0 }, end)
+        for (const el of [text(form, '保存场景模板'), form.locator('.ant-modal-close'), button(form, '预览变更'), button(form, '取消')]) {
+          const rect = await el.boundingBox()
+          assert.ok(rect.y >= 0 && rect.y + rect.height <= viewport.height)
+        }
+        assert.equal(await body.evaluate(el => el.scrollTop > 0), end)
+        await noOverflow(page)
+      }
+      const bounds = await Promise.all(['下限','上限'].map(name => field(form, '输入参数1' + name).boundingBox()))
+      assert.ok(Math.abs(bounds[0].width - bounds[1].width) < 2)
+    }
+    for (const i of [2, 1]) {
+      await click('移除输入参数' + i)
+      await click('移除输出字段' + i)
+    }
     await field(page,'角色1标识').fill('lamp')
     await select('角色1类型','灯具 · v1')
     await select('角色1能力','动作 · dim')

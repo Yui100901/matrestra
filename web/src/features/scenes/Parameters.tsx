@@ -2,6 +2,7 @@ import { Button, Checkbox, Input, InputNumber, Select } from 'antd'
 import type { FieldSpec, SceneArgument } from '../../api/generated'
 import { option, replaceAt, schema } from './common'
 import s from '../../patterns/Fields.module.css'
+import c from './Editor.module.css'
 
 type Props = { label: string; specs: FieldSpec[]; change: (fields: FieldSpec[]) => void }
 const types = [option('integer', '整数'), option('number', '数值'), option('boolean', '布尔'), option('string', '文本')]
@@ -22,11 +23,11 @@ export function Parameters({ label, specs, change }: Props) {
           <div className={s.fields}>
             <label className={s.field}>{name}名称<Input aria-label={name + '名称'} placeholder="小写字母开头" value={f.key} onChange={e => edit({ key: e.target.value })} /></label>
             <label className={s.field}>类型<Select aria-label={name + '类型'} options={types} value={f.type} onChange={type => change(replaceAt(specs, i, field(type, f.key, f.required)))} /></label>
-            {['number', 'integer'].includes(f.type) && <>
+            {['number', 'integer'].includes(f.type) && <div className={c.bounds}>
               <label className={s.field}>下限<InputNumber aria-label={name + '下限'} value={f.minimum} onChange={minimum => edit({ minimum })} /></label>
               <label className={s.field}>上限<InputNumber aria-label={name + '上限'} value={f.maximum} onChange={maximum => edit({ maximum })} /></label>
               <label className={s.field}>单位<Input aria-label={name + '单位'} value={f.unit} onChange={e => edit({ unit: e.target.value })} /></label>
-            </>}
+            </div>}
             {f.type === 'string' && <>
               <label className={s.field}>最长字符数<InputNumber aria-label={name + '长度'} min={1} max={4096} value={f.maxLength} onChange={v => edit({ maxLength: v ?? 1 })} /></label>
               <label className={s.field}>允许值<Select mode="tags" aria-label={name + '允许值'} placeholder="留空允许任意文本" value={f.choices ?? []} onChange={choices => edit({ choices })} /></label>
@@ -34,7 +35,7 @@ export function Parameters({ label, specs, change }: Props) {
           </div>
           <Checkbox checked={f.required} onChange={e => edit({ required: e.target.checked })}>必填</Checkbox>
         </div>
-        <Button size="small" onClick={() => change(specs.filter((_, j) => i !== j))}>移除{name}</Button>
+        <Button size="small" danger onClick={() => change(specs.filter((_, j) => i !== j))}>移除{name}</Button>
       </div>
     })}
   </div>

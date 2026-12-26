@@ -13,8 +13,8 @@ import s from '../../patterns/Fields.module.css'
 const states: Record<string, [string, string]> = {
   unchecked: ['等待检查', '已找到程序。检查将启动一次临时进程，不会向模型发送消息。'],
   ready: ['适配器可用', '握手与消息往返正常。检查未访问模型服务。'],
-  node_unavailable: ['Node.js 不可用', '请安装 Node.js 24.13 至 24.x，并检查服务账号能否执行 MATRESTRA_AGENT_NODE 指向的程序。'],
-  agent_missing: ['未安装适配器', '请解压 matrestra-agent，设置 MATRESTRA_AGENT_PATH 为 worker.js 的绝对路径并重启服务。'],
+  node_unavailable: ['Node.js 不可用', '请联系部署管理员安装支持的运行环境，并检查服务账号的执行权限。'],
+  agent_missing: ['未安装适配器', '请联系部署管理员在服务端安装 AI 适配器并重启服务。完成后点击「刷新配置」重新检查。'],
   agent_incompatible: ['协议版本不兼容', '请切换到支持当前协议的适配器版本，再重新检查。'],
   agent_invalid: ['适配器响应无效', '请核对安装包完整性和协议版本。已丢弃异常报文。'],
   agent_timeout: ['适配器检查超时', '临时进程已终止。请检查主机负载后重试。'],

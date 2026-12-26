@@ -60,7 +60,7 @@ export default function Delivery(props: Context) {
           onChange={id => {
             if (window.dispatchEvent(new Event('matrestra-leave', { cancelable: true }))) setTarget(id)
           }} />
-        {project && <div><Tag>项目修订 {project.revision}</Tag><span className={s.code}>{project.id}</span></div>}
+        {project && <div className={s.actions}><Tag>项目修订 {project.revision}</Tag><span className={s.code}>{project.id}</span></div>}
       </div>}
     </Panel>
     {params.has('deployment') && (!canRead || !account.scoped.includes('delivery.artifacts') || !params.has('project')) &&

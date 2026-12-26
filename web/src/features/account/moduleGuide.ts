@@ -12,7 +12,7 @@ const guide = (title: string, purpose: string, ...entries: string[]): Guide => (
 const guides = new Map<string, Guide>([
   ['platform', guide('平台内核', '空间管理、空间审计、模块管理和运行队列', 'spaces', 'audit', 'modules')],
   ['iam', guide('身份与访问', '成员登录、角色、权限授予和安全验证', 'members', 'roles', 'grants', 'grant-groups', 'delegation', 'capabilities', 'security')],
-  ['catalog', guide('资源目录', '统一查找资源、标签、管理字段、资料附件、文档和筛选视图', 'catalog')],
+  ['catalog', guide('资源目录', '统一查找资源、属性与标签、文档与附件和筛选视图', 'catalog')],
   ['nodes', guide('节点管理', '登记主机和设备，表格导入、批量改名和清单导出，定义类型、属性、动作及分组', 'nodes', 'node-types', 'node-groups')],
   ['identity', guide('设备身份', '注册码、设备接入认证、连接状态和离线处理', 'devices')],
   ['https', guide('HTTPS 设备通道', '设备通过独立 TLS 监听地址发起短连接请求', 'devices')],

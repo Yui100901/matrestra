@@ -70,7 +70,7 @@ async function exercise(page, ctx, zoom) {
   await button(page, '刷新状态').click()
   await text(page, '占位中').waitFor()
   await page.goto(url + '/console/licenses?product=' + empty.id)
-  await text(page, '暂无数据').filter({ visible: true }).waitFor()
+  await page.getByText(/该产品暂无当前许可/).waitFor()
   await text(page, '共 0 份').waitFor()
   await noOverflow(page)
   assert.deepEqual(errors, [])

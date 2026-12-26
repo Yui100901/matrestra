@@ -8,6 +8,7 @@ import { Bindings, Template } from './Bindings'
 import Operation from './Operation'
 import { keyOf, schema, sources, titles, version, type Data } from './common'
 import s from '../../patterns/Fields.module.css'
+import c from './Editor.module.css'
 
 export function Description({ item: o }: { item: SceneOperation }) {
   return <div className={s.note}>
@@ -58,6 +59,7 @@ export default function Editor({ data, initial, saved, close }: {
   }
   return <>
     {!impact && <Modal title={titles[draft.action]} open width={820} onCancel={cancel} mask={{ closable: false }}
+      centered classNames={{ container: c.dialog, body: c.body }}
       okText="预览变更" cancelText="取消" confirmLoading={busy}
       onOk={() => void run(async () => show(await client.call('scenePreview', draft)))}>
       <div className={s.stack}>

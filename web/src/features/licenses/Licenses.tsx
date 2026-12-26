@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Alert, Button, Select } from 'antd'
 import { Failure, reason, type Client } from '../../api/client'
 import type { IssuedKey, LicenseChange, LicenseDetail, LicenseImpact, LicensePage, LicenseQuery, LicenseResult, Product } from '../../api/generated'
+import { PageLink } from '../../patterns/Navigation'
+import NextStep from '../../patterns/NextStep'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import { useRead } from '../../patterns/useRead'
@@ -19,28 +21,39 @@ import s from '../../patterns/Fields.module.css'
 function remember(product: string, id = '') {
   const params = new URLSearchParams({ product })
   if (id) params.set('license', id)
-  history.replaceState(null, '', '/console/licenses?' + params)
+  history.replaceState(history.state, '', '/console/licenses?' + params)
 }
 
 export default function Licenses({ account, client }: Context) {
   const caps = useRead(client, 'capabilities')
-  const products = useRead(client, 'productList', account.scoped.includes('products.read'))
+  const readable = account.scoped.includes('products.read')
+  const create = account.permissions.includes('products.create')
+  const products = useRead(client, 'productList', readable)
+  const reload = () => Promise.all([caps.reload(), products.reload()])
   const [selected, choose] = useState(() => new URLSearchParams(location.search).get('product') || '')
   const allowed = caps.data?.objects.filter(o => o.module === 'licenses' && o.actions.includes('licenses.read'))
   const rows = new Map(products.data?.map(p => [p.id, p]))
   const target = selected ? allowed?.find(o => o.id === selected) : allowed?.[0]
   return <div className={s.stack}>
-    <PageHeader title="商业许可" description="按产品核对许可期限、设备连接、实际占位和最近变更。" />
+    <PageHeader title="商业许可" description="按产品核对许可期限、设备连接、实际占位和最近变更。"
+      actions={!target && <Button onClick={() => void reload()}>刷新状态</Button>} />
     {caps.error && <LoadState state="error" retry={() => void caps.reload()} />}
     {products.error && <Alert type="warning" showIcon title={products.error} />}
-    {!allowed ? !caps.error && <LoadState state="loading" /> : !allowed.length ? <LoadState state="empty" /> :
+    {!allowed ? !caps.error && <LoadState state="loading" /> : !allowed.length && !selected ?
+      readable && !products.data ? !products.error && <LoadState state="loading" /> :
+      create && !products.data?.length ? <NextStep kind="required"
+        message="许可按产品签发。请先在「产品与版本」创建产品，再回到这里刷新状态。已有产品时，请核对该产品的许可读取权限。"
+        action={<PageLink to="products" label="前往产品与版本" />} /> :
+        <NextStep kind="readonly" message="当前没有可查看许可的产品。请联系管理员核对产品范围和许可读取权限。"
+          action={<><PageLink to="capabilities" label="核对我的权限" />
+            {create && <PageLink to="products" label="前往产品与版本" />}</>} /> :
       !target ? <>
         <LoadState state="forbidden" />
-        <Button onClick={() => { history.replaceState(null, '', '/console/licenses'); choose('') }}>返回获准产品</Button>
+        <Button onClick={() => { history.replaceState(history.state, '', '/console/licenses'); choose('') }}>返回获准产品</Button>
       </> :
       <ProductLicenses key={target.id} client={client} productId={target.id} product={rows.get(target.id)}
         rights={target.actions} options={allowed.map(o => ({ value: o.id, label: rows.get(o.id)?.name ?? o.id }))}
-        select={id => { remember(id); choose(id) }} reload={() => Promise.all([caps.reload(), products.reload()])} />}
+        select={id => { remember(id); choose(id) }} reload={reload} />}
   </div>
 }
 
@@ -168,7 +181,7 @@ function ProductLicenses({ client, productId, product, rights, options, select, 
       latest={() => void run(async () => { display(await client.call('licenseDetail', { id, productId })) })} /> :
       id ? detail ? <LicenseRecord data={detail} rights={rights} busy={busy} start={start} /> :
         !failure && <LoadState state="loading" /> :
-        <Listing query={query} data={page} busy={busy} failed={!!failure} open={next => { announce(''); open(next) }}
+        <Listing canIssue={rights.includes('licenses.issue')} query={query} data={page} busy={busy} failed={!!failure} open={next => { announce(''); open(next) }}
           update={fields => { list(undefined); search({ ...query, offset: 0, ...fields }) }} />}
     {plan && <Sensitive client={client} title={'复核 · ' + titles[plan.change.action]}
       danger={warnings[plan.change.action] ?? '请核对许可、修订和操作范围。'} close={() => review(undefined)}
