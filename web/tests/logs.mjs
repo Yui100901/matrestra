@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, box, button, choose, enable, field, identifier, member, noOverflow, settledDialog, text, verifyCopy } from './live.mjs'
+import { acknowledge, api, assign, bootstrap, box, button, choose, enable, field, identifier, member, noOverflow, settledDialog, text, verifyCopy } from './live.mjs'
 
 async function graphRun(page, url, name) {
   const draft = {
@@ -68,13 +68,36 @@ async function targetLists(url, code) {
   await page.getByText(/当前账号无权查询执行图任务/).waitFor()
   assert.equal(await box(page, '可选目标').count(), 0)
   const target = field(page, '目标标识')
+  const allow = page.getByRole('switch', { name: '允许采集' })
+  const confirm = button(page, '保存并启用')
+  const noWrite = []
+  const observe = req => {
+    const path = new URL(req.url()).pathname
+    if (/\/(authenticator|logs\/(review|apply))$/.test(path)) noWrite.push(path)
+  }
+  page.on('request', observe)
+  for (const id of [' ', '示例 错误编号', 'a b', '.first', 'A'.repeat(65)]) {
+    await target.fill(id)
+    await target.press('Enter')
+    const save = button(page, '保存日志源')
+    assert.ok(await save.isDisabled())
+    await save.evaluate(b => b.click())
+    await page.getByText(/请输入 1 至 64 位运行编号/).waitFor()
+    assert.equal(await field(page, '来源名称').inputValue(), '运行采集')
+    assert.equal(await page.getByRole('dialog').count(), 0)
+  }
+  await allow.click()
+  assert.ok(await confirm.isDisabled())
+  await confirm.evaluate(b => b.click())
+  assert.deepEqual(noWrite, [])
+  page.off('request', observe)
   await target.fill(hidden.id)
-  await button(page, '复核采集').click()
+  await confirm.click()
   const dialog = await settledDialog(page)
-  await field(dialog, '当前登录密码').fill(actor.password)
+  assert.equal(await field(dialog, '当前登录密码').count(), 0)
   const [denied] = await Promise.all([
     page.waitForResponse(r => r.url().endsWith('/logs/review')),
-    button(dialog, '验证身份').click(),
+    button(dialog, '确认执行').click(),
   ])
   assert.equal(denied.status(), 403)
   await button(dialog, '取消').click()
@@ -120,6 +143,22 @@ async function targetLists(url, code) {
   const tasks = (id = '') => page.waitForResponse(r => r.url().endsWith('/engine/tasks') && (r.request().postDataJSON().runId ?? '') === id)
   const [recent] = await Promise.all([tasks(), choose(page, '来源类型', '执行图任务')])
   assert.equal(await target.inputValue(), '')
+  await allow.click()
+  for (const id of ['0', 'a.-_' + 'Z'.repeat(60)]) {
+    await target.clear()
+    await target.focus()
+    const [res] = await Promise.all([tasks(id), page.keyboard.insertText(id)])
+    assert.deepEqual(await res.json(), { items: [], more: false })
+    await page.getByText(/未找到可见运行/).waitFor()
+    assert.equal(await page.getByText(/请输入 1 至 64 位运行编号/).count(), 0)
+    assert.ok(await confirm.isEnabled())
+  }
+  for (const id of ['0', hidden.id]) {
+    const rejected = await api(page, url, 'logs/apply', { source: { name: '不应写入', kind: 'task', target: id } }, 403)
+    assert.equal(rejected.code, 'permission_denied')
+  }
+  await api(page, url, 'logs/apply', { source: { name: '不应写入', kind: 'task', target: '包含 空格' } }, 400)
+  await target.clear()
   const firstPage = await recent.json()
   assert.ok(firstPage.more && firstPage.items.every(v => v.object === run.graphId))
   const earlier = () => button(page, '更早运行').click()
@@ -151,7 +190,22 @@ async function targetLists(url, code) {
   await checkRun(summary, selected)
   await Promise.all([tasks(), button(page, '较新运行').click()])
   assert.equal(await target.inputValue(), selected.id)
+  let release
+  const delayed = new Promise(done => { release = done })
+  await page.route('**/engine/tasks', async route => {
+    const response = await route.fetch()
+    await delayed
+    await route.fulfill({ response })
+  }, { times: 1 })
+  const late = tasks(hidden.id)
+  await Promise.all([page.waitForRequest(r => r.url().endsWith('/engine/tasks') && r.postDataJSON().runId === hidden.id), target.fill(hidden.id)])
+  await target.fill('.bad')
+  await page.getByText(/请输入 1 至 64 位运行编号/).waitFor()
+  assert.equal(await summary.count(), 0)
   await target.fill(recentRun.id)
+  await checkRun(summary, recentRun)
+  release()
+  await late
   await checkRun(summary, recentRun)
   const [invisible] = await Promise.all([tasks(hidden.id), target.fill(hidden.id)])
   assert.deepEqual(await invisible.json(), { items: [], more: false })
@@ -186,7 +240,7 @@ async function targetLists(url, code) {
   assert.equal(await target.inputValue(), selected.id)
   // Permissions can change between selection and opening the confirmation.
   await page.route('**/engine/tasks', r => r.fulfill({ status: 403, json: { code: 'permission_denied' } }), { times: 1 })
-  await button(page, '复核采集').click()
+  await confirm.click()
   const stale = await settledDialog(page)
   await stale.getByText(/当前账号无权查询执行图任务/).waitFor()
   assert.equal((await page.content()).includes('可见流程'), false)
@@ -194,12 +248,12 @@ async function targetLists(url, code) {
   await button(stale, '取消').click()
   await stale.waitFor({ state: 'hidden' })
   await checkRun(summary, selected)
-  await Promise.all([tasks(selected.id), button(page, '复核采集').click()])
+  await Promise.all([tasks(selected.id), confirm.click()])
   const review = await settledDialog(page)
   await checkRun(review, selected)
   await verifyCopy(page, '复制运行编号', selected.id, review)
   await noOverflow(page)
-  await apply(page, actor.password)
+  await acknowledge(page, '/logs/review')
   await text(page, '已保存 运行采集 · 修订 1').waitFor()
   await text(page, selected.id).waitFor()
   await api(admin, url, 'iam/bindings/revoke', { id: reader.id, revision: reader.revision })
@@ -208,7 +262,8 @@ async function targetLists(url, code) {
   await choose(page, '来源类型', '执行图任务')
   await page.getByText(/当前账号无权查询执行图任务/).waitFor()
   await target.fill(selected.id)
-  await button(page, '复核采集').click()
+  await allow.click()
+  await confirm.click()
   const revoked = await settledDialog(page)
   await revoked.getByText(/当前账号无权查询执行图任务/).waitFor()
   assert.equal(await summary.count(), 0)
@@ -253,8 +308,9 @@ try {
     await choose(page, '可选目标', '入口 · ' + saved.id.slice(-8))
     assert.equal(await field(page, '目标标识').inputValue(), saved.id)
     await noOverflow(page)
-    await button(page, '复核采集').click()
-    await apply(page, owner.password)
+    await page.getByRole('switch', { name: '允许采集' }).click()
+    await button(page, '保存并启用').click()
+    await acknowledge(page, '/logs/review')
     await button(page, '查看日志').click()
     const records = page.getByRole('region', { name: '脱敏记录' })
     await records.getByText(/status=200/).waitFor()
@@ -282,8 +338,13 @@ try {
     await Promise.all([other.waitForResponse(r => r.url().endsWith('/logs/close')), button(other, '关闭查看').click()])
     await button(page, '设置').click()
     await page.getByRole('switch', { name: '允许采集' }).click()
-    await button(page, '复核采集').click()
-    await apply(page, owner.password)
+    await button(page, '保存并停用').click()
+    const cancelled = await settledDialog(page)
+    await button(cancelled, '取消').click()
+    await cancelled.waitFor({ state: 'hidden' })
+    assert.equal((await api(page, url, 'logs')).items[0].available, true)
+    await button(page, '保存并停用').click()
+    await acknowledge(page, '/logs/review')
     await text(page, '已停用').waitFor()
     assert.deepEqual(errors, [])
     console.log('Standalone logs, pause, reconnect, filtered export, revoke, narrow layout passed')
