@@ -6,7 +6,7 @@ import type { Artifact, DeployConfig, DeployPlan, Deployment, DeploymentPage, Pr
 import { Client, reason } from '../../api/client'
 import { LoadState, Panel } from '../../ui'
 import Sensitive from '../../patterns/Sensitive'
-import { useDraft } from '../../patterns/useDraft'
+import { requestLeave, useDraft } from '../../patterns/useDraft'
 import { useAction } from '../../patterns/useAction'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import DeploymentDetail, { validDeploymentId } from './DeploymentDetail'
@@ -77,9 +77,13 @@ export default function Deployments({ client, project }: { client: Client, proje
   const [plan, preview] = useState<DeployPlan>()
   const [review, inspect] = useState<Deployment>()
   const { run, busy, error: actionError } = useAction()
+  const inspecting = invalid || opened !== null
+  useDraft(!!artifact || !!targetId)
   const projectId = project.id
   const address = (deployment: string) => ({ project: projectId, panel: 'deploy', deployment })
   function lookup() {
+    choose(undefined)
+    target(undefined)
     const id = number.trim()
     if (!validDeploymentId(id)) { warn(true); return }
     // A first visit may have chosen the first authorized project without a URL parameter.
@@ -91,6 +95,9 @@ export default function Deployments({ client, project }: { client: Client, proje
   }
   const reload = () => { refresh(v => v + 1); move(0) }
   useEffect(() => {
+    // Resolve a bookmark in isolation. Even a valid target from the same
+    // project could expose a fingerprint behind a rejected detail dialog.
+    if (inspecting) { set(undefined); fail(''); return }
     let active = true
     const ref = { id: projectId }
     void Promise.all([client.call('projectDetail', ref), client.call('deployTargets', ref), client.call('deployHistory', { projectId, offset })])
@@ -98,19 +105,19 @@ export default function Deployments({ client, project }: { client: Client, proje
         if (active) { set({ detail, targets, history }); fail('') }
       }, err => { if (active) { set(undefined); fail(reason(err)) } })
     return () => { active = false }
-  }, [client, projectId, offset, revision])
+  }, [client, projectId, offset, revision, inspecting])
   const { detail, targets, history } = page ?? {}
   const test = targets?.targets.filter(v => v.stage === 'test') ?? []
   const dst = test.find(v => v.id === targetId)
   const toRef = (p: DeployPlan) => ({ projectId, id: p.id })
+  if (inspecting) return <DeploymentDetail client={client} target={{ projectId, id: opened ?? '' }} close={() => {
+    warn(false)
+    replaceQuery(query => {
+      query.delete('deployment')
+      query.set('panel', 'deploy')
+    })
+  }} />
   return <div className={s.stack}>
-    {(invalid || opened !== null) && <DeploymentDetail client={client} target={{ projectId, id: opened ?? '' }} close={() => {
-      warn(false)
-      replaceQuery(query => {
-        query.delete('deployment')
-        query.set('panel', 'deploy')
-      })
-    }} />}
     {detail && targets && <Targets client={client} detail={detail} data={targets} reload={reload} />}
     {targets?.canDeploy && <Panel title="部署历史版本">
       <div className={s.stack}>
@@ -129,7 +136,7 @@ export default function Deployments({ client, project }: { client: Client, proje
       </div>
     </Panel>}
     <Panel title="部署记录" extra={<Button onClick={reload}>刷新部署</Button>}>
-      <form className={s.field} onSubmit={event => { event.preventDefault(); lookup() }}>
+      <form className={s.field} onSubmit={event => { event.preventDefault(); requestLeave(lookup) }}>
         <label htmlFor="deployment-number">按部署编号查询详情</label>
         <div className={s.actions}>
           <Input id="deployment-number" className={s.grow} autoComplete="off" allowClear placeholder="粘贴当前项目的部署编号"
@@ -151,7 +158,7 @@ export default function Deployments({ client, project }: { client: Client, proje
     </Panel>
     {plan && <Sensitive client={client} title="确认跨机部署" danger="传输核验后切换目标生效版本。若回执不明，请先核对目标。"
       verify={proof => client.call('deployReview', { ref: toRef(plan), proof })}
-      submit={async token => { await client.call('deployApply', { ref: toRef(plan), token }); reload() }} close={() => preview(undefined)}>
+      submit={async token => { await client.call('deployApply', { ref: toRef(plan), token }); choose(undefined); target(undefined); reload() }} close={() => preview(undefined)}>
       <PlanFacts plan={plan} /><span>有效期至 {new Date(plan.expiresAt).toLocaleString()}</span>
     </Sensitive>}
     {review && <Sensitive client={client} title="核对部署回执" danger="需要先等待工作进程退出。未切换的版本会作废，已切换的版本将核对摘要与健康记录。"

@@ -31,7 +31,7 @@ func TestDeliveryOverviewProject(t *testing.T) {
 		return page
 	}
 	p := h.previewRelease(t, releaseInput(h.file.ID, "", h.target))
-	if v := must(only); len(v.Releases) != 0 || !v.CanReadReleases || !v.CanReadArtifacts || v.CanBuild {
+	if v := must(only); len(v.Releases) != 0 || !v.CanReadReleases || !v.CanReadArtifacts || v.CanBuild || v.CanRollback {
 		t.Fatal("preview or access", v)
 	}
 	r := h.transitionRelease(t, h.actor, p, "request")

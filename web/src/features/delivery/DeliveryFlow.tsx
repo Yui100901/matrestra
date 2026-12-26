@@ -62,7 +62,7 @@ export default function DeliveryFlow(props: Context & { project: Project }) {
       if (params.has('release') && !matches('release')) {
         return <Alert type="warning" title="请通过有权查看的项目和申请编号打开详情。" />
       }
-      return <Releases client={client} project={project} />
+      return <Releases client={client} project={project} canRollback={!!data?.canRollback} />
     }
     const tabs = inCode ? code : deploy
     const views: Record<string, ReactNode> = {

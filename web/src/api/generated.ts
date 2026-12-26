@@ -542,6 +542,7 @@ export interface DeliveryOverview {
   canBuild: boolean;
   canReadArtifacts: boolean;
   canReadReleases: boolean;
+  canRollback: boolean;
   builds: Array<DeliveryActivity>;
   deployments: Array<DeliveryActivity>;
   releases: Array<DeliveryActivity>;

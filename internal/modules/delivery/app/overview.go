@@ -28,11 +28,12 @@ func (s *Service) Overview(ctx context.Context, q api.DeliveryOverviewQuery) (ap
 		out.CanBuild = s.Demand(ctx, tx, "delivery.build", scope) == nil
 		out.CanReadArtifacts = s.Demand(ctx, tx, "delivery.artifacts", scope) == nil
 		if out.CanReadArtifacts {
-			_, err := s.releaseAccess(ctx, tx, a, q.ProjectID)
+			page, err := s.releaseAccess(ctx, tx, a, q.ProjectID)
 			if err != nil && !errors.Is(err, access.ErrDenied) {
 				return err
 			}
 			out.CanReadReleases = err == nil
+			out.CanRollback = err == nil && page.CanRollback
 		}
 		if q.AccessOnly {
 			return nil

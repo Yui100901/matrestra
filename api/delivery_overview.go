@@ -19,6 +19,7 @@ type DeliveryOverview struct {
 	CanBuild         bool               `json:"canBuild"`
 	CanReadArtifacts bool               `json:"canReadArtifacts"`
 	CanReadReleases  bool               `json:"canReadReleases"`
+	CanRollback      bool               `json:"canRollback"`
 	Builds           []DeliveryActivity `json:"builds"`
 	Deployments      []DeliveryActivity `json:"deployments"`
 	Releases         []DeliveryActivity `json:"releases"`
