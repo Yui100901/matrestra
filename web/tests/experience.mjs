@@ -48,7 +48,13 @@ try {
     // Widening an open drawer must hand off to the rail without leaving
     // a second navigation or a hidden modal over the workspace.
     await page.setViewportSize(narrow)
-    await button(page, '打开导航').click()
+    const trigger = button(page, '打开导航')
+    await trigger.click()
+    await search.focus()
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog').waitFor({ state: 'hidden' })
+    assert.ok(await trigger.evaluate(el => document.activeElement === el))
+    await trigger.click()
     await search.fill('资源目录')
     await page.setViewportSize({ width: 1000, height: 844 })
     await page.getByRole('dialog').waitFor()

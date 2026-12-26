@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { withHost } from './runtime.mjs'
+import { discardAndReturn } from './intake-history.mjs'
 import { api, assign, bootstrap, box, button, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
 
 const directory = '/console/nodes'
@@ -283,12 +284,16 @@ async function checkWidth(browser, viewport) {
     await restored()
     await button(last, '按同类新增').click()
     await fill('节点名称', '未提交的草稿')
-    if (await button(page, '打开导航').isVisible()) await click('打开导航')
+    const mobile = await button(page, '打开导航').isVisible()
+    if (mobile) await click('打开导航')
     await page.getByRole('link', { name: '工作台', exact: true }).filter({ visible: true }).click()
-    await click('放弃并离开')
-    await page.waitForURL(url + '/console/home')
-    await page.goBack()
-    await restored()
+    if (mobile) await discardAndReturn(page, url, restored)
+    else {
+      await click('放弃并离开')
+      await page.waitForURL(url + '/console/home')
+      await page.goBack()
+      await restored()
+    }
     assert.deepEqual(errors, [])
     await Promise.all([admin, page, limited].map(p => p.close()))
     console.log('Node intake at ' + viewport.width + ' px passed with two devices, SSH, retries, restrictions, pinned versions and list return')

@@ -31,13 +31,20 @@ export function useDraft(dirty: boolean, prompt?: (proceed: () => void) => void)
       onOk: () => { pending.accepted = true },
       afterClose: () => {
         if (active.current !== pending) return
-        active.current = undefined
-        if (pending.accepted) proceed()
-        else {
-          const target = trigger instanceof HTMLElement && trigger.isConnected && trigger !== document.body ?
-            trigger : document.getElementById('workspace')
-          target?.focus({ preventScroll: true })
+        if (pending.accepted) {
+          // Ant may finish closing in a React effect. Resume outside that
+          // commit so navigation can synchronously install the next visit.
+          queueMicrotask(() => {
+            if (active.current !== pending) return
+            active.current = undefined
+            proceed()
+          })
+          return
         }
+        active.current = undefined
+        const target = trigger instanceof HTMLElement && trigger.isConnected && trigger !== document.body ?
+          trigger : document.getElementById('workspace')
+        target?.focus({ preventScroll: true })
       },
     })
     active.current = pending
