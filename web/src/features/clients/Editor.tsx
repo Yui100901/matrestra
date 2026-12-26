@@ -39,7 +39,8 @@ export default function Editor({ client, account, app, initial, close, saved }: 
   const [title, danger] = actions[draft.action] ?? ['应用变更', '请核对应用范围。']
   const { registration: p, scope } = draft
   const machine = (p ?? app?.registration)?.kind === 'machine'
-  const members = useRead(client, 'members', account.permissions.includes('iam.members') && !!(p || scope))
+  const needsMember = p ? machine : !!scope && !machine
+  const members = useRead(client, 'members', needsMember && account.permissions.includes('iam.members'))
   const automatic = !p && !scope
   const live = useQuery(client, 'clientPreview', draft, automatic)
   const impact = automatic ? live.data : plan
@@ -104,10 +105,10 @@ export default function Editor({ client, account, app, initial, close, saved }: 
 
   const next = impact.application
   return <Sensitive client={client} title={title} danger={danger}
+    unchanged={async () => JSON.stringify(await client.call('clientPreview', draft)) === JSON.stringify(impact)}
     {...(draft.action === 'grant' || draft.action === 'rotate'
       ? { verify: proof => client.call('clientReview', { change:draft, proof }) }
-      : { acknowledge: () => client.call('clientReview', { change:draft }),
-          unchanged: async () => JSON.stringify(await client.call('clientPreview', draft)) === JSON.stringify(impact) })}
+      : { acknowledge: () => client.call('clientReview', { change:draft }) })}
     submit={async token => saved(await client.call('clientApply',{ change:draft,token }))}
     close={automatic ? close : () => { preview(undefined); clear() }}>
     <div className={s.note}>

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
-import { acknowledge, api, assign, bootstrap, button, check, enable, field, member, noOverflow, settledDialog, text, verify } from './live.mjs'
-import { licenseApprovals } from './license-approvals.mjs'
+import { acknowledge, api, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, settledDialog, text, verify } from './live.mjs'
+import { licenseApprovals, parkTerms } from './license-approvals.mjs'
 import { authenticatorCode } from './totp.mjs'
 import { adminPoints, commands, grantRenewal, licenseCommand, product } from './commerce.mjs'
 
@@ -27,31 +27,8 @@ try {
     await api(operator, url, 'me/authenticator/enable', { code: authenticatorCode(factor.secret) })
     const list = url + '/console/licenses?product=' + p.id
     await editor.goto(list)
-    const draftCalls = []
-    function observeDraft(request) {
-      const path = new URL(request.url()).pathname
-      if (/\/(authenticator|login|preview|review|apply)(\/|$)/.test(path)) draftCalls.push(path)
-    }
-    editor.on('request', observeDraft)
-    await button(editor, '签发许可').click()
-    await field(editor, '签发份数').fill('2')
-    await field(editor, '时长').fill('10')
-    await field(editor, '绑定上限').fill('0')
-    await field(editor, '并发上限').fill('2')
-    await check(editor, 'pro').check()
-    await noOverflow(editor)
-    await button(editor, '暂存条款').click()
-    await text(editor, '条款已暂存，尚未签发').waitFor()
-    await noOverflow(editor)
+    await parkTerms(editor, { '签发份数': '2', '时长': '10', '绑定上限': '0', '并发上限': '2' })
     assert.equal((await api(editor, url, 'licenses/search', { productId: p.id, limit: 10 })).total, 0)
-    assert.equal(await editor.getByRole('dialog').count(), 0)
-    await button(editor, '继续编辑条款').click()
-    assert.equal(await field(editor, '签发份数').inputValue(), '2')
-    assert.equal(await field(editor, '时长').inputValue(), '10')
-    assert.equal(await field(editor, '绑定上限').inputValue(), '0')
-    assert.ok(await check(editor, 'pro').isChecked())
-    editor.off('request', observeDraft)
-    assert.deepEqual(draftCalls, [])
     const [proposed] = await Promise.all([editor.waitForRequest('**/api/v1/licenses/preview'), button(editor, '预览变更').click()])
     const issue = proposed.postDataJSON()
     await api(editor, url, 'licenses/review', { change: issue }, 403)
@@ -205,6 +182,20 @@ try {
     await text(editor, '旧许可转入记录').waitFor()
     await text(editor, reference).waitFor()
     await noOverflow(editor)
+    const second = await api(editor, url, 'me/authenticator/begin', { password: author.password })
+    await api(editor, url, 'me/authenticator/enable', { code: authenticatorCode(second.secret) })
+    await editor.goto(list)
+    await parkTerms(editor)
+    await button(editor, '暂存条款').click()
+    await choose(editor, '当前产品', hidden.name)
+    await button(editor, '清除并切换').click()
+    await editor.waitForURL(url + '/console/licenses?product=' + hidden.id)
+    await button(editor, '签发许可').waitFor()
+    await choose(editor, '当前产品', p.name)
+    await editor.waitForURL(list)
+    await button(editor, '签发许可').waitFor()
+    assert.equal(await button(editor, '继续编辑条款').count(), 0)
+    assert.equal((await api(editor, url, 'licenses/search', q)).total, 3)
     assert.deepEqual(errors, [])
     console.log('One-time issuance, scoped operator, renewal recovery, archived search, UTC cutover and 320 px license views passed')
   }, run => run('setup-code'), 'license')

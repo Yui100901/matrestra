@@ -27,7 +27,7 @@ try {
       if (expected) await text(page,expected).waitFor()
       await noOverflow(page)
     }
-    async function save() {
+    async function saveRegistration() {
       const dialog = await settledDialog(page)
       assert.equal(await button(dialog,'预览影响').count(),0)
       const [res] = await Promise.all([page.waitForResponse('**/clients/apply'),button(dialog,'保存').click()])
@@ -57,7 +57,7 @@ try {
     await unsaved.waitFor({ state: 'hidden' })
     assert.equal(await field(page,'应用名称').inputValue(), '访客平板')
     await field(page,'固定回调地址').fill('com.example.meeting:/callback')
-    await save()
+    await saveRegistration()
     await text(page,'已登记应用，当前处于停用状态').waitFor()
     const {apps:[tablet]} = await post('clients/list',{})
     assert.ok(!tablet.hasKey && !tablet.enabled)
@@ -100,7 +100,7 @@ try {
     await field(page,'应用名称').fill('入口服务')
     await page.getByRole('radio',{name:'服务端机器'}).check()
     await field(page,'机器成员').fill(machine.id)
-    await save()
+    await saveRegistration()
     await text(page,'启用前请先轮换机器密钥。').waitFor()
     assert.ok(await button(page,'启用应用').isDisabled())
     await click('轮换机器密钥')
