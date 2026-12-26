@@ -1767,7 +1767,15 @@ export interface SettingApply {
   change: SettingChange;
   token: string;
 }
+export interface ProjectRemoval {
+  id: string;
+  name: string;
+  entry: string;
+  fields: Array<string>;
+}
 export interface ProjectImpact {
+  environmentDetails: Array<ProjectEnvironment>;
+  removals: Array<ProjectRemoval>;
   nextRevision: number;
   references: Array<string>;
   environments: Array<string>;

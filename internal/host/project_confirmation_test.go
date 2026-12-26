@@ -1,6 +1,8 @@
 package host
 
 import (
+	"context"
+	"database/sql"
 	"errors"
 	"testing"
 
@@ -105,6 +107,10 @@ func TestProjectImpactBindsPreviewAndCommand(t *testing.T) {
 	if impact.Blocked || len(impact.Environments) != 1 || len(impact.References) != 1 {
 		t.Fatal("incomplete impact", impact)
 	}
+	if len(impact.EnvironmentDetails) != 1 || impact.EnvironmentDetails[0].Name != "测试" ||
+		len(impact.Removals) != 1 || impact.Removals[0].Name != "共用节点" {
+		t.Fatal("missing project preview labels", impact)
+	}
 	if err := h.s.CancelConfirmation(h.ctx, api.CancelTicket{Token: drop.Token}); err != nil {
 		t.Fatal(err)
 	}
@@ -121,5 +127,52 @@ func TestProjectImpactBindsPreviewAndCommand(t *testing.T) {
 	}
 	if _, err := s.Apply(h.ctx, api.ApplyProject{Change: del, Token: ticket.Token}); err != nil {
 		t.Fatal("legacy apply", err)
+	}
+}
+
+func TestProjectNameWritesAreAtomicWithAudit(t *testing.T) {
+	h := newProjectLab(t)
+	s := h.service
+	link := h.workspace(t, "旧项目名")
+	rename := api.ProjectChange{ProjectID: link.ProjectID, Revision: link.Revision, Name: "新项目名", Action: "rename"}
+	p := h.changeProject(t, rename)
+	if p.ID != link.ProjectID || p.Name != rename.Name {
+		t.Fatal(p)
+	}
+	for _, stale := range []api.ProjectChange{
+		rename,
+		{ProjectID: p.ID, Revision: p.Revision, Action: "environment", Name: "测试"},
+		{ProjectID: p.ID, Revision: p.Revision, Action: "environment", Environment: link.Environment, EnvironmentRevision: 2, Name: "旧环境修订"},
+	} {
+		if _, err := s.Apply(h.ctx, api.ApplyProject{Change: stale}); !errors.Is(err, access.ErrConflict) {
+			t.Fatal("stale or duplicate", stale.Action, err)
+		}
+	}
+	d, err := s.Detail(h.ctx, api.ProjectRef{ID: p.ID})
+	if err != nil || len(d.Environments) != 1 || d.Environments[0].ID != link.Environment {
+		t.Fatal("lost environment", err)
+	}
+	for action, target := range map[string]string{
+		"create": p.ID + ".1", "environment": p.ID + "." + link.Environment + ".2", "rename": p.ID + ".3",
+	} {
+		var n int
+		err := h.db.Read().QueryRowContext(t.Context(), "SELECT count(*) FROM audit_records WHERE subject=? AND action=? AND target=? AND outcome='ok'", h.binding.MemberID, "projects."+action, target).Scan(&n)
+		if err != nil || n != 1 {
+			t.Fatal("audit", action, n, err)
+		}
+	}
+	if err := h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "CREATE TRIGGER reject_project_save BEFORE INSERT ON audit_records WHEN NEW.action='projects.rename' BEGIN SELECT RAISE(ABORT,'injected'); END;")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rename.Revision, rename.Name = p.Revision, "应回滚"
+	if _, err := s.Apply(h.ctx, api.ApplyProject{Change: rename}); err == nil {
+		t.Fatal("audit failure ignored")
+	}
+	d, err = s.Detail(h.ctx, api.ProjectRef{ID: p.ID})
+	if err != nil || d.Project.Name != p.Name || d.Project.Revision != p.Revision {
+		t.Fatal("partial write on audit failure", err)
 	}
 }

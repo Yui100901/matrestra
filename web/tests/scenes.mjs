@@ -147,6 +147,7 @@ async function blockedRemoval(page, url, id, visible) {
   assert.equal(impact.hiddenReferences, !visible)
   assert.equal(impact.scenes.length, visible ? 1 : 0)
   assert.equal(impact.references.length, visible ? 2 : 0)
+  assert.equal(impact.removals.length, visible ? 2 : 0)
   const dialog = await settledDialog(page)
   await dialog.getByText(/仍有场景/).waitFor()
   assert.equal(await button(dialog, '复制场景编号').count(), visible ? 1 : 0)

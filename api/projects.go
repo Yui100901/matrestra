@@ -51,7 +51,16 @@ type ProjectChange struct {
 	Entry               string   `json:"entry,omitempty"`
 	Fields              []string `json:"fields,omitempty"`
 }
+type ProjectRemoval struct {
+	ID     string   `json:"id"`
+	Name   string   `json:"name"`
+	Entry  string   `json:"entry"`
+	Fields []string `json:"fields"`
+}
 type ProjectImpact struct {
+	EnvironmentDetails []ProjectEnvironment `json:"environmentDetails"`
+	Removals           []ProjectRemoval     `json:"removals"`
+
 	NextRevision int64     `json:"nextRevision"`
 	References   []string  `json:"references"`
 	Environments []string  `json:"environments"`

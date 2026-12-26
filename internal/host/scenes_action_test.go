@@ -112,7 +112,7 @@ func TestSceneBindingsPinRolesAndRecheckChanges(t *testing.T) {
 	_, restricted, _ := h.operator(t, "projectonly", "projects.read", "projects.link", "projects.manage")
 	for _, change := range []api.ProjectChange{unlink, {Action: "delete", ProjectID: b.ProjectID, Revision: h.area.Revision}} {
 		hidden, err := h.service.Preview(restricted, change)
-		if err != nil || !hidden.Blocked || len(hidden.Scenes) != 0 || !hidden.HiddenReferences || len(hidden.References) != 0 {
+		if err != nil || !hidden.Blocked || len(hidden.Scenes) != 0 || !hidden.HiddenReferences || len(hidden.References) != 0 || len(hidden.Removals) != 0 {
 			t.Fatal("restricted preview exposed dependencies or lost the block", hidden, err)
 		}
 		if _, err := h.service.Review(restricted, api.ProjectReview{Change: change, Stamp: hidden.Stamp}); !errors.Is(err, access.ErrConflict) {

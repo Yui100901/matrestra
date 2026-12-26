@@ -36,7 +36,10 @@ func named(name string) bool {
 }
 
 func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c api.ProjectChange) (inspection, error) {
-	v := inspection{Change: c, Impact: api.ProjectImpact{NextRevision: c.Revision + 1, References: []string{}, Environments: []string{}, Scenes: []string{}}}
+	v := inspection{Change: c, Impact: api.ProjectImpact{
+		NextRevision: c.Revision + 1, References: []string{}, Environments: []string{}, Scenes: []string{},
+		EnvironmentDetails: []api.ProjectEnvironment{}, Removals: []api.ProjectRemoval{},
+	}}
 	// Ordinary name operations may not carry a target change. Validate at
 	// both preview and apply, including requests from older clients.
 	if c.Action != "link" && (c.Target != "" || c.TargetRevision != 0 || c.Entry != "" || len(c.Fields) > 0) ||
@@ -186,11 +189,11 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 			v.Impact.Blocked = len(v.Dependencies) != 0
 		}
 		v.Impact.RequiresProof = true
-		if err := s.visibleRemoval(ctx, tx, a, &v); err != nil {
-			return v, err
-		}
 	}
 	if v.Impact.RequiresProof {
+		if err := s.visibleImpact(ctx, tx, a, &v, envs); err != nil {
+			return v, err
+		}
 		// Bind both the visible preview and the underlying links, scene
 		// dependencies and exact set of affected binding IDs.
 		raw, err := json.Marshal(v)
@@ -221,7 +224,7 @@ func (s *Service) Preview(ctx context.Context, in api.ProjectChange) (api.Projec
 
 // The full inspection still blocks removal and binds the ticket. Managing
 // a project does not confer read access to its catalog or scene dependencies.
-func (s *Service) visibleRemoval(ctx context.Context, tx *sql.Tx, a access.Subject, v *inspection) error {
+func (s *Service) visibleImpact(ctx context.Context, tx *sql.Tx, a access.Subject, v *inspection, envs []api.ProjectEnvironment) error {
 	out := &v.Impact
 	out.References = []string{}
 	out.HiddenReferences = len(v.Remove) > 0
@@ -231,6 +234,11 @@ func (s *Service) visibleRemoval(ctx context.Context, tx *sql.Tx, a access.Subje
 			return nil
 		}
 		return err
+	}
+	for _, env := range envs {
+		if v.Change.Action == "delete" || slices.Contains(out.Environments, env.ID) {
+			out.EnvironmentDetails = append(out.EnvironmentDetails, env)
+		}
 	}
 	if len(v.Remove) == 0 {
 		return nil
@@ -249,8 +257,11 @@ func (s *Service) visibleRemoval(ctx context.Context, tx *sql.Tx, a access.Subje
 			return err
 		}
 		for _, link := range v.Remove {
-			if _, ok := resources[link.Target]; ok {
+			if resource, ok := resources[link.Target]; ok {
 				out.References = append(out.References, link.ID)
+				out.Removals = append(out.Removals, api.ProjectRemoval{
+					ID: link.ID, Name: resource.Name, Entry: link.Entry, Fields: link.Fields,
+				})
 			}
 		}
 		out.HiddenReferences = len(out.References) != len(v.Remove)

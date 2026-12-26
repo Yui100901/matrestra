@@ -237,7 +237,7 @@ function ProjectWorkspace({ client, account }: Context) {
       {lookup.map(m => <div className={s.row} key={m.memberId}><CopyableID value={m.memberId} label="复制成员编号" />
         {m.objects.flatMap(o => o.actions).join('、')}</div>)}
     </Modal>}
-    {review && detail && review.change.projectId === current?.id &&
-      <ProjectReview client={client} detail={detail} {...review} changed={changed} close={() => setReview(undefined)} />}
+    {review && current && <ProjectReview client={client} project={current} review={review}
+      close={() => setReview(undefined)} saved={changed} />}
   </div>
 }
