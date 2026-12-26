@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Alert, App, Button, Input, Select } from 'antd'
 import { reason } from '../../api/client'
 import type { ModuleImpact, ModuleStatus } from '../../api/generated'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import { Details, Review } from '../../patterns/Review'
 import { useNavigation } from '../../patterns/Navigation'
+import { useRead } from '../../patterns/useRead'
 import { useListPosition } from '../../patterns/visits'
 import type { Context } from './Workspace'
 import { describe, knownModules, searchModules, moduleName, relatedMenus } from './moduleGuide'
@@ -13,9 +14,8 @@ import ModuleDetails from './ModuleDetails'
 import s from '../../patterns/Fields.module.css'
 
 const states: Record<string, string> = { enabled: '已启用', disabled: '已停用', draining: '排空中' }
-export default function Modules({ client, account }: Context) {
-  const [list, setList] = useState<ModuleStatus[]>()
-  const [failed, setFailed] = useState(false)
+export default function Modules({ client, account, accessCheck, refreshAccess }: Context) {
+  const { data: list, error: failed } = useRead(client, 'modules', true, String(accessCheck))
   const [plan, setPlan] = useState<ModuleImpact>()
   const [busy, setBusy] = useState(false)
   const { memory } = useNavigation()
@@ -29,18 +29,7 @@ export default function Modules({ client, account }: Context) {
     if (selected && jump.current === selected) target.current?.focus()
     jump.current = ''
   }, [selected])
-  const version = useRef(0)
   const { message } = App.useApp()
-  const load = useCallback(async () => {
-    const request = ++version.current
-    setFailed(false)
-    setList(undefined)
-    try {
-      const data = await client.call('modules', undefined)
-      if (request === version.current && !client.signal.aborted) setList(data)
-    } catch { if (request === version.current && !client.signal.aborted) setFailed(true) }
-  }, [client])
-  useEffect(() => { void load() }, [load])
 
   async function preview(m: ModuleStatus) {
     setBusy(true)
@@ -59,7 +48,7 @@ export default function Modules({ client, account }: Context) {
     } finally {
       setPlan(undefined)
       setBusy(false)
-      if (!client.signal.aborted) void load()
+      if (!client.signal.aborted) refreshAccess()
     }
   }
 
@@ -76,7 +65,7 @@ export default function Modules({ client, account }: Context) {
     <PageHeader title="模块管理" description="变更影响整个平台。停用保留原有数据，未安装的模块需换包重启。"
       actions={<div className={s.actions}>
         <Button disabled={!list} onClick={() => locate('platform')}>宿主配置自检</Button>
-        <Button onClick={load}>刷新</Button>
+        <Button onClick={refreshAccess}>刷新</Button>
       </div>} />
     <Panel title="查找模块">
       <div className={s.fields}>
@@ -92,7 +81,7 @@ export default function Modules({ client, account }: Context) {
       </div>}
     </Panel>
     <Panel title={state === 'absent' ? '未安装模块' : '已安装模块'}>
-      {failed ? <LoadState state="error" retry={load} /> : !list ? <LoadState state="loading" /> :
+      {failed ? <LoadState state="error" retry={refreshAccess} /> : !list ? <LoadState state="loading" /> :
         visible.map(({ item: m, reason, rank }) => <div key={m.id} data-list-row={m.id} className={s.row} aria-label={m.id} role="group"
           tabIndex={-1} ref={selected === m.id ? target : undefined}>
           <div className={s.grow}>

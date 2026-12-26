@@ -28,6 +28,7 @@ npm run build:lab
 (cd .. && bash tools/check-agent.sh --console)
 npm test
 node tests/installation-root.mjs
+node tests/module-sync.mjs
 node tests/experience.mjs
 for tag in notifications complete; do
   MATRESTRA_TEST_NOTIFICATION_WEB="$tag" go test -tags "$tag" -count=1 -run '^TestNotificationConsole$' ../internal/host
