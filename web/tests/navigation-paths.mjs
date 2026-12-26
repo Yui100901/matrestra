@@ -30,6 +30,7 @@ async function bookmarkReady(page, { id, label }) {
     'grant-groups': '只读成员组', audit: '门厅样本',
   }
   if (contents[id]) await page.locator('main').getByText(contents[id]).filter({ visible: true }).first().waitFor()
+  if (id === 'ai') await page.getByRole('button', { name: '提案与复核', pressed: true }).waitFor()
   if (id === 'telemetry') await page.getByRole('button', { name: '历史样本', pressed: true }).waitFor()
   await noOverflow(page)
 }

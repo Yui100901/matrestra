@@ -103,7 +103,7 @@ export function paths({ node, server, endpoint, snapshot, graph, service, projec
       { projectId: project.id }, { ...target, panel: 'repos' }),
     entry('ops', '分批运维', 'ops.read', 'ops'),
     entry('logs', '统一日志', 'logs.read', 'logs'),
-    entry('ai', 'AI 助手', 'ai.use', 'ai/status'),
+    entry('ai', 'AI 助手', 'ai.use', 'ai/status', undefined, { section: 'reviews' }),
     entry('clients', '控制端应用', 'clients.read', 'clients/list', {}),
     entry('references', '我的引用', 'vault.use', 'vault/references'),
     entry('products', '产品与版本', 'products.read', 'products', undefined, productLink),

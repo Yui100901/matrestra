@@ -52,7 +52,7 @@
 | 19 | 项目交付 | `delivery` | project、panel | ✓ | ✓ | ✓ | ✓ `delivery.read` `projects.read` | `POST delivery/overview` | 403 / 403 | ✓ |
 | 20 | 分批运维 | `ops` | bookmark | ✓ | ✓ | ✓ | ✓ `ops.read` | `GET ops` | 403 / 403 | ✓ |
 | 21 | 统一日志 | `logs` | bookmark | ✓ | ✓ | ✓ | ✓ `logs.read` | `GET logs` | 403 / 403 | ✓ |
-| 22 | AI 助手 | `ai` | bookmark | ✓ | ✓ | ✓ | ✓ `ai.use` | `GET ai/status` | 403 / 403 | ✓ |
+| 22 | AI 助手 | `ai` | section | ✓ | ✓ | ✓ | ✓ `ai.use` | `GET ai/status` | 403 / 403 | ✓ |
 | 23 | 控制端应用 | `clients` | bookmark | ✓ | ✓ | ✓ | ✓ `clients.read` | `POST clients/list` | 403 / 403 | ✓ |
 | 24 | 我的引用 | `references` | bookmark | ✓ | ✓ | ✓ | ✓ `vault.use` | `GET vault/references` | 403 / 403 | ✓ |
 | 25 | 产品与版本 | `products` | product | ✓ | ✓ | ✓ | ✓ `products.read` | `GET products` | 403 / 403 | ✓ |
