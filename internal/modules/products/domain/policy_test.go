@@ -53,3 +53,36 @@ func TestPublicationOrderAndExplicitFeatures(t *testing.T) {
 		}
 	}
 }
+
+func TestExpandsAccess(t *testing.T) {
+	old := api.ProductFeature{Key: "f", Label: "绘图", Access: "licensed", Capability: 1, Entitlement: "pro", SeatMode: "seat", HighRisk: true}
+	p := api.Product{Features: []api.ProductFeature{old}}
+	if ExpandsAccess(p, nil, false) || ExpandsAccess(p, []api.ProductFeature{old}, false) ||
+		!ExpandsAccess(p, nil, true) || !ExpandsAccess(api.Product{}, p.Features, false) {
+		t.Fatal("removal, unchanged, new grace or new feature")
+	}
+	for _, change := range []func(*api.ProductFeature){
+		func(v *api.ProductFeature) { v.Capability++ },
+		func(v *api.ProductFeature) { v.Entitlement = "basic" },
+		func(v *api.ProductFeature) { v.SeatMode = "binding" },
+		func(v *api.ProductFeature) { v.Access, v.Entitlement, v.SeatMode = "free", "", "" },
+		func(v *api.ProductFeature) { v.HighRisk = false },
+	} {
+		next := old
+		change(&next)
+		if !ExpandsAccess(p, []api.ProductFeature{next}, false) {
+			t.Fatal("unverified grant", next)
+		}
+	}
+	next := old
+	next.Label = "新显示名"
+	if ExpandsAccess(p, []api.ProductFeature{next}, false) {
+		t.Fatal("label change")
+	}
+	next.HighRisk = false
+	p.Features[0] = next
+	next.Local = true
+	if !ExpandsAccess(p, []api.ProductFeature{next}, false) {
+		t.Fatal("offline feature")
+	}
+}

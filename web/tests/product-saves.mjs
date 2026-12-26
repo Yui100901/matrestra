@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
-import { api, assign, button, enable, field, identifier, member, noOverflow, text } from './live.mjs'
+import { acknowledge, api, assign, button, enable, field, identifier, member, noOverflow, text } from './live.mjs'
 import { withHost } from './runtime.mjs'
 import { authenticatorCode } from './totp.mjs'
 
@@ -109,11 +109,26 @@ async function routine(page, url, prefix, mfa) {
   } }, 403)
   await button(page, '立即发布').click()
   const dialog = page.getByRole('dialog')
+  await button(dialog, '确认执行').waitFor()
+  assert.equal(await dialog.locator('input[type=password], input[autocomplete=one-time-code]').count(), 0)
+  await button(dialog, '取消').click()
+  await dialog.waitFor({ state: 'hidden' })
+  assert.deepEqual((await detail()).releases, releases)
+  await button(page, '立即发布').click()
+  await acknowledge(page, '/products/review')
+  assert.equal((await detail()).releases[0].state, 'published')
+  await button(page, '设置功能权益').click()
+  await button(page, '添加功能').click()
+  await field(page, '功能名称').fill('使用绘图')
+  await field(page, '功能标识').fill('edit')
+  await field(page, '权益标识').fill('pro')
+  await button(page, '预览变更').click()
   await field(dialog, '当前登录密码').waitFor()
   if (mfa) await field(dialog, '动态码').waitFor()
   await button(dialog, '取消').click()
   await dialog.waitFor({ state: 'hidden' })
-  assert.deepEqual((await detail()).releases, releases)
+  await button(page, '取消').click()
+  assert.deepEqual((await detail()).product.features, [])
   await button(page, '全部产品').click()
   assert.equal(await field(page, '搜索产品').inputValue(), '')
   await text(page, renamed.name).waitFor()

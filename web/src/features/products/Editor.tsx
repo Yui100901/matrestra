@@ -25,7 +25,11 @@ export function summary(d: ProductDetail | undefined, c: ProductChange): [string
   else if (c.releaseId) rows.push(['目标版本', label(d, c.releaseId)])
   if (c.scheduledAt) rows.push(['计划发布', date(c.scheduledAt)])
   if (c.deviceId) rows.push(['固定设备', c.deviceId])
-  if (c.installationId) rows.push(['安装实例', c.installationId])
+  if (c.installationId) {
+    const before = d?.installations.find(i => i.id === c.installationId)
+    rows.push(['安装实例', c.installationId])
+    if (before) rows.push(['原安装版本', label(d, before.releaseId)])
+  }
   if (c.action === 'policy') {
     rows.push(['原功能', d?.product.features.map(feature).join('、') || '全部拒绝'],
       ['新功能', c.features.map(feature).join('、') || '全部拒绝'],

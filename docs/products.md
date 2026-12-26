@@ -29,9 +29,9 @@
 | 操作 | 请求方式与实际影响 |
 | --- | --- |
 | `create`、`rename`、`draft` | 无安装影响时直接 `POST /api/v1/products/apply`。不发送登录密码或动态码，`token` 可省略或为空。旧客户端提供的非空票据仍须匹配并在写入时一次性消费。 |
-| `publish`、`schedule`、`cancel` | 立即开放版本、安排或取消未来发布。即使暂无安装也保留复核。 |
-| `pause`、`resume`、`minimum`、`policy`、`disable`、`restore`、`deprecate` | 影响产品、版本或功能准入。复核前显示变更内容和受影响安装。 |
-| `install`、`upgrade`、`uninstall` | 新建或改变设备与版本的关联、恢复或解除安装。复核前核对目标设备或安装编号，取消不会写入变更。 |
+| `publish`、`schedule`、`cancel` | 立即开放版本、安排或取消未来发布。只改变版本准入，不部署。确认一次，无需再验身份。 |
+| `pause`、`resume`、`minimum`、`policy`、`disable`、`restore`、`deprecate` | 影响产品、版本或功能准入。列出受影响安装，降低最低版本时另列恢复准入的安装。按下文区分授权扩展与其他变更。 |
+| `install`、`upgrade`、`uninstall` | 新建或改变设备与版本的关联、恢复或解除安装。核对目标设备或安装编号，确认一次或取消。 |
 
 例如，直接向 `/api/v1/products/apply` 发送以下 JSON 即可建档。响应返回产品及修订 1。改名时使用最新 `id`、`revision` 和新 `name`，版本草稿使用最新 `id`、`revision` 和版本 `label`。同空间重名或旧修订返回 409。
 
@@ -39,7 +39,9 @@
 {"change":{"action":"create","name":"绘图套件","id":"","revision":0,"features":[]}}
 ```
 
-需要复核的操作先提交到 `/api/v1/products/preview`，核对目标、修订和受影响安装。确认继续时，`/review` 通过密码及已启用的动态码复核，`/apply` 消费绑定变更和影响的一次性票据。冲突后重新读取状态并复核。读取和预览不会写入商业授权或占用席位。
+除一次保存外，先向 `/api/v1/products/preview` 提交变更，核对目标、版本、修订和受影响安装。取消不改变业务数据。确认一次后页面向 `/review` 提交变更，核对影响仍相同，再向 `/apply` 提交绑定本次变更和影响的一次性票据。发生冲突请刷新后重新预览。读取和预览不会写入商业授权或占用席位。
+
+只有修改功能权益且可能扩大准入时，服务端在预览中标记 `requiresProof` 并在复核和执行时重新判断。新增功能或能力版本、改变受益权益、开放免许可、取消席位要求、启用宽限、允许本地使用或取消高风险在线校验，均可能使原来被拒绝的调用通过。此时须输入当前登录密码及已启用的动态码。撤下功能或收紧策略只需一次影响确认。
 
 ## 发布顺序
 
@@ -53,6 +55,6 @@
 
 功能必须逐项声明唯一键和正整数能力版本。`free` 显式免许可。`licensed` 必须配置权益和 `binding`（有效绑定）或 `seat`（有效绑定且持有席位）。服务按本次事务中一个绑定的投影检查产品、安装、版本、设备、代次、权益、期限及席位。未声明、缺模块、缺权益或不匹配均拒绝。禁止把高风险能力设成本地功能。产品的宽限开关默认关闭，单独启用该开关不会发放离线权益。
 
-一次保存、并发、审计回滚及旧票据兼容见 [product_saves_test.go](../internal/host/product_saves_test.go)。在 web 目录执行 `npm run build:license` 后运行 `node tests/products.mjs`，覆盖普通账号与安装管理员各自绑定验证器前后的连续建档、改名和草稿。另测实际发布、定时发布、取消卸载和旧修订冲突恢复。
+一次保存、并发、审计回滚及旧票据兼容见 [product_saves_test.go](../internal/host/product_saves_test.go)。在 web 目录执行 `npm run build:license` 后运行 `node tests/products.mjs`，覆盖普通账号与安装管理员各自绑定验证器前后的连续建档、改名和草稿。另测实际发布、定时发布、放宽功能准入、取消与确认卸载、影响变化及旧修订冲突恢复。
 
 真实库测试见 [products_test.go](../internal/host/products_test.go)，规则边界见[发布顺序](../internal/modules/products/domain/policy_test.go)及[权益与席位](../internal/modules/products/app/policy_test.go)。#16 先验证服务契约，传输和真实租约在 #18、#19 复验。

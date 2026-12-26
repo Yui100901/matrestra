@@ -3,7 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { generateKeyPairSync } from 'node:crypto'
 import { productSaves } from './product-saves.mjs'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, text } from './live.mjs'
+import { acknowledge, api, apply, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, text } from './live.mjs'
 
 const browser = await launch()
 try {
@@ -34,9 +34,10 @@ try {
     const { device } = await save('devices', { action: 'enroll', nodeId: node.id, nodeRevision: node.revision,
       publicKey: pub, minutes: 10 })
     const hidden = await save('products', { action: 'create', name: '隐藏产品' })
-    const confirm = async () => {
+    const confirm = async (identity = false) => {
       await button(editor, '预览变更').click()
-      await apply(editor, author.password)
+      if (identity) await apply(editor, author.password)
+      else await acknowledge(editor, '/products/review')
     }
     await editor.goto(url + '/console/products')
     await button(editor, '新建产品').click()
@@ -46,7 +47,7 @@ try {
     await field(editor, '版本名称').fill('2.0')
     await button(editor, '保存').click()
     await button(editor, '立即发布').click()
-    await apply(editor, author.password)
+    await acknowledge(editor, '/products/review')
     await text(editor, '准入可用').waitFor()
     await button(editor, '设置最低版本').click()
     await choose(editor, '目标版本', '2.0')
@@ -62,7 +63,7 @@ try {
     await check(editor, '高风险，在线复核').uncheck()
     await check(editor, '本地功能').check()
     await noOverflow(editor)
-    await confirm()
+    await confirm(true)
     await button(editor, '登记安装').click()
     await choose(editor, '接入设备', '工作站甲 · ' + device.id)
     await noOverflow(editor)
@@ -81,6 +82,24 @@ try {
     const uninstall = editor.getByRole('dialog')
     await text(uninstall, '影响安装').waitFor()
     await text(uninstall, installed.installations[0].id).first().waitFor()
+    await button(uninstall, '取消').click()
+    await uninstall.waitFor({ state: 'hidden' })
+    // The user must see a different impact before authorizing it. Change
+    // only the re-read response and leave the actual server state intact.
+    await button(editor, '卸载实例').click()
+    await button(uninstall, '确认执行').waitFor()
+    await editor.route('**/api/v1/products/preview', async route => {
+      const response = await route.fetch()
+      const impact = await response.json()
+      await route.fulfill({ response, json: { ...impact, deviceRevision: impact.deviceRevision + 1 } })
+    }, { times: 1 })
+    const [cancelled] = await Promise.all([
+      editor.waitForResponse('**/api/v1/me/confirmations/cancel'),
+      button(uninstall, '确认执行').click(),
+    ])
+    assert.ok(cancelled.ok())
+    await text(uninstall, '影响已变化，请取消并重新预览。').waitFor()
+    assert.ok(await button(uninstall, '确认执行').isDisabled())
     await button(uninstall, '取消').click()
     await uninstall.waitFor({ state: 'hidden' })
     await api(editor, url, 'products/apply', { change: {
@@ -117,7 +136,7 @@ try {
     assert.equal(await field(editor, '版本名称').inputValue(), '1.9')
     await button(editor, '保存').click()
     await button(editor, '立即发布').click()
-    await apply(editor, author.password)
+    await acknowledge(editor, '/products/review')
     await text(editor, '准入可用').nth(1).waitFor()
     await button(editor, '设置安装版本').click()
     await choose(editor, '目标版本', '1.9')
@@ -138,6 +157,19 @@ try {
     }
     assert.equal(release?.state, 'published')
     assert.ok(release.publishedAt >= scheduledAt && release.order === 3)
+    // A single confirmation retires precisely the installation shown.
+    await button(editor, '刷新状态').click()
+    await text(editor, '2.1').first().waitFor()
+    const before = await detail()
+    const writes = []
+    editor.on('request', r => { if (r.url().endsWith('/products/apply')) writes.push(r.method()) })
+    await button(editor, '卸载实例').click()
+    await acknowledge(editor, '/products/review')
+    const after = await detail()
+    assert.equal(after.product.revision, before.product.revision + 1)
+    assert.equal(after.installations[0].id, installed.installations[0].id)
+    assert.equal(after.installations[0].state, 'disabled')
+    assert.deepEqual(writes, ['POST'])
     assert.deepEqual(errors, [])
     console.log('Product policy, scheduled publication, installation, scoped denial and 320 px conflict recovery passed')
   }, run => run('setup-code'), 'license')
