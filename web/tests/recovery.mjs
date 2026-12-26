@@ -78,7 +78,26 @@ try {
       renameSync(next, site)
     })
     const read = () => page.waitForResponse(r => r.url() === url + '/api/v1/devices' && r.status() === 200)
-    await Promise.all([read(), button(page, '重试连接').click()])
+    async function slowReconnect(name = target.name) {
+      const release = Promise.withResolvers()
+      await page.route('**/api/v1/devices', async route => {
+        await release.promise
+        await route.continue()
+      }, { times: 1 })
+      const pending = page.waitForRequest(r => r.url() === url + '/api/v1/devices')
+      try {
+        await button(page, '重试连接').click()
+        await pending
+        await button(page, '重试连接').waitFor({ state: 'hidden' })
+        assert.equal(await text(page, name).count(), 0)
+        for (const op of ['预览接入影响', '强制下线', '轮换密钥', '确认执行']) assert.equal(await button(page, op).count(), 0)
+      } finally {
+        const done = read()
+        release.resolve()
+        await done
+      }
+    }
+    await slowReconnect()
     await input.waitFor()
     assert.ok(await input.inputValue() === draft)
     assert.equal(navigations, 1)
@@ -99,6 +118,12 @@ try {
     assert.equal(await old.getByRole('heading', { name: '登录', exact: true }).count(), 0)
     await old.close()
     await ready()
+    await context.setOffline(true)
+    await text(page, '当前网络已断开').waitFor()
+    await context.setOffline(false)
+    await slowReconnect()
+    await ready()
+    await button(page, '强制下线').waitFor()
     console.log(tag, 'version change, removed chunk, original target, login cookie and draft preserved')
 
     // A proxy may return an HTML error document. Retry only the reads.
@@ -124,6 +149,58 @@ try {
     await ready()
     assert.deepEqual(writes, [])
     console.log('HTTP 503, network error, initial script and startup recovery passed')
+
+    // The confirmation dialog lives outside the page. Neither a verified
+    // ticket nor its original preview may be reused after an interruption.
+    await button(page, '强制下线').click()
+    await verify(page, actor.password)
+    await context.setOffline(true)
+    await text(page, '当前网络已断开').waitFor()
+    await button(page, '确认执行').waitFor({ state: 'hidden' })
+    await context.setOffline(false)
+    await slowReconnect()
+    await ready()
+    await page.getByText(/连接中断，原预览已关闭/).waitFor()
+    assert.equal(await button(page, '确认执行').count(), 0)
+    assert.deepEqual(writes.splice(0), ['/api/v1/devices/preview', '/api/v1/devices/review'])
+    await button(page, '知道了').click()
+
+    // Delay a committed result past reconnect on a different device. The
+    // late refresh must use the new connection and leave a newer draft alone.
+    const other = lamps[2].node
+    await page.goto(url + '/console/devices?node=' + other.id)
+    await text(page, other.name).first().waitFor()
+    await button(page, '强制下线').click()
+    const late = await verify(page, actor.password)
+    const completed = Promise.withResolvers()
+    const release = Promise.withResolvers()
+    const applyPath = '**/api/v1/devices/apply'
+    await page.route(applyPath, async route => {
+      const response = await route.fetch()
+      completed.resolve(response.status())
+      await release.promise
+      await route.fulfill({ response })
+    })
+    await button(late, '确认执行').click()
+    assert.equal(await completed.promise, 200)
+    await context.setOffline(true)
+    await text(page, '当前网络已断开').waitFor()
+    await context.setOffline(false)
+    await slowReconnect(other.name)
+    await text(page, '离线').waitFor()
+    await button(page, '轮换密钥').click()
+    await input.fill(draft)
+    const refreshed = read()
+    release.resolve()
+    await refreshed
+    await page.unroute(applyPath)
+    await page.getByText(/已执行强制下线/).waitFor()
+    assert.ok(await input.inputValue() === draft)
+    await button(page, '取消').click()
+    await text(page, '离线').waitFor()
+    assert.deepEqual(writes.splice(0), ['/api/v1/devices/preview', '/api/v1/devices/review', '/api/v1/devices/apply'])
+    await page.goto(saved)
+    await ready()
 
     // The host commits a real change. Lose only the response to the browser.
     await button(page, '强制下线').click()

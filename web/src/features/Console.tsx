@@ -106,7 +106,8 @@ function Session() {
 
   if (view.state === 'active') return <>
     <div hidden={!!view.interruption}>
-      <Workspace generation={view.generation} reconnect={reconnect} account={view.account} client={view.client} refresh={refresh} />
+      <Workspace generation={view.generation} reconnect={reconnect} interrupted={!!view.interruption}
+        account={view.account} client={view.client} refresh={refresh} />
     </div>
     {view.interruption && <Modal open closable={false} keyboard={false} footer={null} zIndex={2000} title="连接已中断">
       <Recovery {...view.interruption} label="重试连接" />

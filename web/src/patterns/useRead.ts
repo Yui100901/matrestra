@@ -5,27 +5,34 @@ import { Client, reason } from '../api/client'
 type Query = { [K in keyof Requests]: Requests[K] extends undefined ? K : never }[keyof Requests]
 
 export function useRead<K extends Query>(client: Client, key: K, enabled = true, reconnect = 0) {
-  const [data, set] = useState<Responses[K]>()
-  const [error, fail] = useState('')
+  const [result, set] = useState<{
+    client: Client; key: K; reconnect: number; data?: Responses[K]; error?: string
+  }>()
   const version = useRef(0)
+  const connection = useRef(reconnect)
   const reload = useCallback(async () => {
     const request = ++version.current
-    if (!enabled) { set(undefined); fail(''); return }
+    // A mutation started before an outage can finish afterwards. Its refresh
+    // starts on the current connection, regardless of when it was scheduled.
+    const started = connection.current
+    if (!enabled) { set(undefined); return }
     try {
-      const result = await client.call(key, undefined)
+      const data = await client.call(key, undefined)
       if (request !== version.current || client.signal.aborted) return
-      set(result)
-      fail('')
+      set({ client, key, reconnect: started, data })
     } catch (err) {
       if (request === version.current && !client.signal.aborted) {
-        fail(reason(err))
-        set(undefined)
+        set({ client, key, reconnect: started, error: reason(err) })
       }
     }
   }, [client, key, enabled])
   useEffect(() => {
+    connection.current = reconnect
     void reload()
     return () => { version.current++ }
   }, [reload, reconnect])
-  return { data: enabled ? data : undefined, error: enabled ? error : '', reload }
+  // Never expose pre-outage data between restoring a session and receiving
+  // fresh results. Ordinary refreshes within one connection keep their data.
+  const current = enabled && result?.client === client && result.key === key && result.reconnect === reconnect
+  return { data: current ? result.data : undefined, error: current ? result.error ?? '' : '', reload }
 }
