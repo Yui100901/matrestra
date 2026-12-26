@@ -116,9 +116,9 @@ try {
     await button(admin, '确认停用').click()
     await text(notes, '已停用').waitFor()
     console.log('Live module dependency and change confirmation passed')
+    const addCalls = observeRequests(admin)
 
     await link(admin, '成员管理').click()
-    const addCalls = observeRequests(admin)
     await button(admin, '添加成员').click()
     const dialog = admin.getByRole('dialog')
     await fill(dialog, '账号', 'reader')
