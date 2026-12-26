@@ -57,6 +57,16 @@ go test -race -tags ops ./internal/host -run '^TestOps' -count=1
 
 [浏览器演练](../web/tests/pilot-ops.mjs)使用五个临时容器、独立 SSH 主机密钥与随机回环端口，结束后停止并清理容器。四台执行、一台模拟生产保护。10 个组成员中排除非服务器、无配置、未核验、凭据停用、受保护和重复别名各 1 个。实际调整顺序后按 `1 / 2 / 1`、阈值 2 保存和执行。四台均仅尝试一次，回读与容器内文件 SHA-256 均为 `793a1848a220def6b0cd5708f02870b39c80b50ec28b831977f19c279e8ffcc9`。直接预检生产写入返回 403，文件不存在。改组后旧方案返回 409，历史顺序不变。独立[故障注入测试](../internal/host/ops_group_test.go)覆盖超限、并发峰值、未知停批、撤销复核、清单篡改和过期计划。
 
+### 从节点清单建组联测（#297、#299）
+
+使用同时具备 #297 多选建组和本页固定清单功能的完整包。在已构建上述测试镜像并安装前端依赖后执行以下命令。
+
+```sh
+(cd web && npm run build:complete && MATRESTRA_TEST_OPS_TAG=complete MATRESTRA_TEST_OPS_IMAGE=matrestra-pilot:batch3 node tests/pilot-ops.mjs --node-list)
+```
+
+该模式在 390 像素下跨筛选勾选 10 个成员。查看第一台服务器的指纹时不能自动连接，主动测试一次后应保留选中项。保存分组不能触发冻结、预检或运维写入。显式冻结后仍按前述 4 台执行。随后在清单中同时选择一个已有成员和一台具备执行资格的备用服务器，追加后应得到 11 个成员。重新冻结才可预览 5 台目标，排除项不变。用旧方案执行预检仍返回 409，历史保留原 4 台顺序和快照，备用机没有写入。此模式额外启动一个隔离 SSH 容器。默认演练无需多选建组入口。
+
 ### 其他回归
 
 `go test ./internal/host -run TestOps -count=1` 使用五个独立的合成主机标识，覆盖分批、两次阈值、失联、撤权、计划重启和丢失回执。另可在隔离 Linux 主机按 SSH 手册注入测试变量及 `MATRESTRA_TEST_SSH_OPS=1`，运行 `go test -tags complete ./internal/host -run TestOptInHostOps -count=1`。只执行内核版本查询并对新建临时目录做基线、修改和符号链接验证，结束后删除临时资源。此测试不重启或下线主机。
