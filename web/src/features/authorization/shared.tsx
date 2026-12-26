@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Alert, Button } from 'antd'
 import { Failure, reason } from '../../api/client'
 import { shortID } from '../../patterns/identifier'
-import type { Authorization, ChangeImpact, Member, PermissionTarget, RoleChange, Scope } from '../../api/generated'
+import type { Authorization, ChangeImpact, Member, PermissionTarget, RoleChange } from '../../api/generated'
 import { Details, Review } from '../../patterns/Review'
 import type { Context } from '../account/Workspace'
+import CopyableID from '../../patterns/CopyableID'
+import { ScopeList } from './ScopeDetails'
+import { ScopeLabels } from './scopeLabels'
 
-export type Directory = Authorization & { members: Member[] }
+export { scopeName } from './scopeLabels'
+export type Directory = Authorization & { members: Member[]; scopeLabels: ScopeLabels }
 export const whole = { project: '*', environment: '*', node: '*', object: '*' }
-export const scopeName = (sc: Scope) => Object.values(sc).every(v => v === '*') ? '全空间' :
-  [sc.project, sc.environment, sc.node, sc.object].join(' / ')
 // Use only the display name supplied for this viewer, never a name
 // inferred from another record, module or the inspected member.
 export function objectScope({ id, scope }: PermissionTarget) {
@@ -23,27 +25,36 @@ export const roleName = (data: Directory, id: string) => data.roles.find(r => r.
 export const pointName = (data: Directory, id: string) => data.permissions.find(p => p.id === id)?.label ?? id
 export const statusName: Record<string, string> = { active: '已启用', disabled: '已停用', archived: '已归档' }
 
-export function useDirectory({ client, account, generation }: Context) {
-  const [data, set] = useState<Directory>()
+export function useDirectory({ client, account, generation, reconnect, accessCheck }: Context) {
+  const [snapshot, set] = useState<{ client: Context['client']; version: string; data: Directory }>()
+  const version = [account.revision, generation, reconnect, accessCheck].join('/')
   const [error, setError] = useState('')
   const ticket = useRef(0)
   const members = account.permissions.includes('iam.members')
+  // Changes to access must hide stale names immediately, including when
+  // the replacement request fails. Keep the editor and its ID-only draft.
+  const data = useMemo(() => {
+    if (!snapshot || snapshot.client !== client) return
+    if (!error && snapshot.version === version) return snapshot.data
+    const targets = snapshot.data.targets.map(t => ({ ...t, name: undefined }))
+    return { ...snapshot.data, members: members ? snapshot.data.members : [], targets, scopeLabels: new ScopeLabels(targets) }
+  }, [client, snapshot, version, error, members])
   const reload = useCallback(async () => {
     const id = ++ticket.current
     try {
       const [result, list] = await Promise.all([client.call('authorization', undefined),
         members ? client.call('members', undefined) : Promise.resolve([])])
       if (ticket.current !== id) return
-      set({ ...result, members: list })
+      set({ client, version, data: { ...result, members: list, scopeLabels: new ScopeLabels(result.targets) } })
       setError('')
     } catch (err) {
       if (ticket.current === id && !client.signal.aborted) setError(reason(err))
     }
-  }, [client, members])
+  }, [client, members, version])
   useEffect(() => {
     void reload()
     return () => { ticket.current++ }
-  }, [reload, account.revision, generation])
+  }, [reload])
   return { data, error, reload }
 }
 
@@ -101,10 +112,7 @@ export function useChange({ client }: Context, data: Directory | undefined, relo
   function reset() { set(undefined); fail(''); notice('') }
   const { impact, change } = prepared ?? {}
   const stale = data?.revision !== change?.revision
-  const describe = (id: string) => {
-    const b = data?.bindings.find(b => b.id === id)
-    return data && b ? [who(data, b.memberId), roleName(data, b.roleId), b.scopes.map(scopeName).join('、'), deadline(b.endsAt)].join(' · ') : id
-  }
+  const withdrawal = data?.bindings.find(b => b.id === change?.withdraw?.id)
   const group = change?.createGroup ?? data?.groups.find(g => g.id === change?.updateGroup?.id)
   const next = change?.createGroup ?? change?.updateGroup
   const before = change?.updateGroup && group
@@ -112,31 +120,46 @@ export function useChange({ client }: Context, data: Directory | undefined, relo
     const m = data?.members.find(v => v.id === id)
     return m ? m.displayName + ' · ' + m.handle : id
   }).join('、') || '无'
-  const groupRows: [string, string][] = group && next ? [
+  const bindings = (ids: string[]) => !ids.length || !data ? '无' : ids.map(id => {
+    const b = data.bindings.find(v => v.id === id)
+    if (!b) return <CopyableID key={id} value={id} label="复制授权编号" />
+    const origin = b.groupId ? '组授权 · ' + (data.groups.find(g => g.id === b.groupId)?.name ?? shortID(b.groupId)) : '直接授权'
+    return <section key={id}>
+      <strong>{names([b.memberId])} · {roleName(data, b.roleId)}</strong>
+      <br />{origin} · {deadline(b.endsAt)} · <CopyableID value={id} label="复制授权编号" />
+      <ScopeList data={data} roleId={b.roleId} scopes={b.scopes} />
+    </section>
+  })
+  type Row = [string, ReactNode]
+  const groupRows: Row[] = group && next && data ? [
     ['授权组', group.name + ' · 角色 v' + group.roleRevision],
     ['新增成员', names(next.memberIds.filter(id => !before?.memberIds.includes(id)))],
     ['移除成员', names(before?.memberIds.filter(id => !next.memberIds.includes(id)) ?? [])],
     ['提交后成员', names(next.memberIds)],
-    ...(before ? [['原范围', before.scopes.map(scopeName).join('、')]] as [string, string][] : []),
-    ['提交后范围', next.scopes.map(scopeName).join('、')],
+    ...(before ? [['原范围', <ScopeList data={data} roleId={group.roleId} scopes={before.scopes} />]] as Row[] : []),
+    ['提交后范围', <ScopeList data={data} roleId={group.roleId} scopes={next.scopes} />],
     ['有效期', (group.startsAt ? deadline(group.startsAt) : '立即') + ' 至 ' + deadline(group.endsAt)],
   ] : []
+  const effect = change?.grant ? '直接授权将角色权限授予所选成员，受下列范围与有效期限制。' :
+    group ? '组授权按成员分别生效。调整组成员和范围不改变直接授权。' :
+    withdrawal ? (withdrawal.groupId ? '仅撤回该成员的这条组授权。' : '仅撤回这条直接授权。') + '其他保留授权仍可能提供相同权限。' : ''
   const review = prepared && impact && data && change && <Review open title={prepared.label + ' · 核对影响'}
     action="确认提交" close={cancel} confirm={() => void commit()}
     disabled={busy || stale || !!error} error={stale ? '授权记录已更新，请取消并重新预览。草稿已保留。' : error}
     danger={impact.removed.length || impact.reviews.length || change.withdraw ? '变更可能使在途操作失效' :
       impact.added.some(id => data.permissions.some(p => p.id === id && p.risk === 'high')) ? '本次变更包含高风险权限' : undefined}>
+    {effect && <span>{effect}</span>}
     <Details values={[
       ['角色', change.create?.name ?? change.copy?.name ?? change.update?.name ??
-        roleName(data, group?.roleId ?? change.grant?.roleId ?? data.bindings.find(b => b.id === change.withdraw?.id)?.roleId ?? '')],
+        roleName(data, group?.roleId ?? change.grant?.roleId ?? withdrawal?.roleId ?? '')],
       ...groupRows,
       ['新增权限', impact.added.map(p => pointName(data, p)).join('、') || '无'],
       ['移除权限', impact.removed.map(p => pointName(data, p)).join('、') || '无'],
-      ['涉及成员', impact.members.map(id => who(data, id)).join('、') || '无'],
-      ...(change.grant ? [['授权范围', change.grant.scopes.map(scopeName).join('、')],
-        ['有效期', (change.grant.startsAt ? deadline(change.grant.startsAt) : '立即') + ' 至 ' + deadline(change.grant.endsAt)]] as [string, string][] : []),
-      ['受影响授权', impact.affected.map(describe).join('，') || '无'],
-      ['其他保留授权', impact.remaining.map(describe).join('，') || '无'],
+      ['涉及成员', names(impact.members)],
+      ...(change.grant ? [['授权范围', <ScopeList data={data} roleId={change.grant.roleId} scopes={change.grant.scopes} />],
+        ['有效期', (change.grant.startsAt ? deadline(change.grant.startsAt) : '立即') + ' 至 ' + deadline(change.grant.endsAt)]] as Row[] : []),
+      [change.withdraw ? '撤回记录' : '受影响授权', bindings(change.withdraw ? [change.withdraw.id] : impact.affected)],
+      ['其他保留授权', bindings(impact.remaining)],
       ['需复核审批', impact.reviews.map(r => r.module + ' / ' + r.id).join('、') || '无'],
       ['确认有效至', deadline(impact.expiresAt)],
     ]} />

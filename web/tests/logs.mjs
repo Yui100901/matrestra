@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, box, button, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
+import { api, apply, assign, bootstrap, box, button, choose, enable, field, identifier, member, noOverflow, settledDialog, text, verifyCopy } from './live.mjs'
 
 async function graphRun(page, url, name) {
   const draft = {
@@ -63,8 +63,9 @@ async function targetLists(url, code) {
   // A member with no inventory or graph read grant can enter a known ID.
   // The server independently rejects the attempt, before issuing a ticket.
   await start()
+  await page.getByText(/当前账号无权查询服务/).waitFor()
   await choose(page, '来源类型', '执行图任务')
-  await text(page, '暂无可选目标。可手填目标标识，复核时会检查采集授权。').waitFor()
+  await page.getByText(/当前账号无权查询执行图任务/).waitFor()
   assert.equal(await box(page, '可选目标').count(), 0)
   const target = field(page, '目标标识')
   await target.fill(hidden.id)
@@ -85,9 +86,15 @@ async function targetLists(url, code) {
     { project: 'inventory', environment: 'server', node: node.id, object: node.id })
   await assign(admin, url, actor.id, '仅看资产', ['nodes.read'],
     { project: 'inventory', environment: 'server', node: inventory.id, object: inventory.id })
-  await assign(admin, url, actor.id, '仅一个流程', ['engine.read'],
+  await assign(admin, url, actor.id, '服务查看', ['services.read'])
+  const reader = await assign(admin, url, actor.id, '仅一个流程', ['engine.read'],
     { project: 'engine', environment: 'graph', node: run.graphId, object: run.graphId })
+  await page.route('**/api/v1/services', r => r.fulfill({ status: 503, json: { code: 'unavailable' } }), { times: 1 })
   await start()
+  await page.getByText(/服务列表读取失败/).waitFor()
+  await button(page, '重试').click()
+  await page.getByText(/暂无可选服务/).waitFor()
+  await page.getByRole('link', { name: '前往服务监控' }).waitFor()
   for (const [kind, path] of [['主机文件', '/var/log/app/main.log'], ['系统日志', 'example.service']]) {
     const [response] = await Promise.all([
       page.waitForResponse(r => r.url().endsWith('/api/v1/nodes')),
@@ -109,7 +116,8 @@ async function targetLists(url, code) {
   assert.equal(await list.getByText(/仅资产可见|隐藏主机/).count(), 0)
   await text(list, '可见主机 · ' + node.id.slice(-8)).click()
   assert.equal(await target.inputValue(), node.id)
-  const tasks = () => page.waitForResponse(r => r.url().endsWith('/engine/tasks'))
+  await page.setViewportSize({ width: 320, height: 840 })
+  const tasks = (id = '') => page.waitForResponse(r => r.url().endsWith('/engine/tasks') && (r.request().postDataJSON().runId ?? '') === id)
   const [recent] = await Promise.all([tasks(), choose(page, '来源类型', '执行图任务')])
   assert.equal(await target.inputValue(), '')
   const firstPage = await recent.json()
@@ -119,20 +127,96 @@ async function targetLists(url, code) {
   const secondPage = await older.json()
   assert.ok(!secondPage.more && secondPage.items.length === 1)
   assert.deepEqual([...firstPage.items, ...secondPage.items].map(v => v.id).sort(), expected.sort())
-  const selected = secondPage.items[0].id
-  await choose(page, '可选目标', '可见流程 · v1 · ' + selected.slice(-8))
-  await button(page, '较新运行').click()
+  const selected = secondPage.items[0]
+  const recentRun = firstPage.items[0]
+  assert.equal(selected.name, recentRun.name)
+  assert.notEqual(selected.startedAt, recentRun.startedAt)
+  assert.ok(firstPage.items.some(v => v.id === run.id && v.startedAt === run.startedAt) ||
+    selected.id === run.id && selected.startedAt === run.startedAt)
+  const summary = page.getByRole('group', { name: '目标运行' })
+  const select = box(page, '可选目标')
+  const option = id => list.locator('.ant-select-item-option').filter({ has: identifier(page, id) })
+  const checkRun = async (area, item) => {
+    await identifier(area, item.id).waitFor()
+    assert.equal(await identifier(area, item.id).textContent(), item.id.slice(0, 4) + '…' + item.id.slice(-6))
+    await text(area, '可见流程 · v1').waitFor()
+    assert.equal(await area.locator('time').getAttribute('datetime'), new Date(item.startedAt).toISOString())
+    assert.match(await area.innerText(), /启动于 .+ · 成功/)
+  }
+  await select.press('Enter')
+  await checkRun(option(selected.id), selected)
+  await verifyCopy(page, '复制运行编号', selected.id, option(selected.id))
   assert.equal(await target.inputValue(), '')
-  await earlier()
-  await choose(page, '可选目标', '可见流程 · v1 · ' + selected.slice(-8))
-  assert.equal(await target.inputValue(), selected)
+  await text(option(selected.id), selected.name).click()
+  await checkRun(summary, selected)
+  await Promise.all([tasks(), button(page, '较新运行').click()])
+  assert.equal(await target.inputValue(), selected.id)
+  await target.fill(recentRun.id)
+  await checkRun(summary, recentRun)
+  const [invisible] = await Promise.all([tasks(hidden.id), target.fill(hidden.id)])
+  assert.deepEqual(await invisible.json(), { items: [], more: false })
+  await page.getByText(/未找到可见运行/).waitFor()
+  assert.equal(await summary.count(), 0)
+  assert.equal(await page.getByRole('link', { name: '查看原运行' }).count(), 0)
+  await target.clear()
+  await select.press('Enter')
+  await select.fill('可见流程')
+  await checkRun(option(recentRun.id), recentRun)
+  assert.equal(await option(selected.id).count(), 0)
+  await page.route('**/engine/tasks', r => r.fulfill({ status: 503, json: { code: 'unavailable' } }), { times: 1 })
+  await select.fill(selected.id)
+  await list.getByText(/运行查询失败/).waitFor()
+  const [found] = await Promise.all([tasks(selected.id), button(list, '重试').click()])
+  assert.deepEqual((await found.json()).items, [selected])
+  await checkRun(option(selected.id), selected)
+  await text(option(selected.id), selected.name).click()
+  await checkRun(summary, selected)
+  assert.equal(await target.inputValue(), selected.id)
   assert.equal((await page.content()).includes('隐藏流程'), false)
+  await noOverflow(page)
+  const [original] = await Promise.all([
+    page.waitForEvent('popup'), summary.getByRole('link', { name: '查看原运行' }).click(),
+  ])
+  try {
+    await text(original, '运行结果 · 成功').waitFor()
+    assert.equal(new URL(original.url()).searchParams.get('graph'), run.graphId)
+    assert.equal(new URL(original.url()).searchParams.get('run'), selected.id)
+    await identifier(original, selected.id).first().waitFor()
+  } finally { await original.close() }
+  assert.equal(await target.inputValue(), selected.id)
+  // Permissions can change between selection and opening the confirmation.
+  await page.route('**/engine/tasks', r => r.fulfill({ status: 403, json: { code: 'permission_denied' } }), { times: 1 })
   await button(page, '复核采集').click()
+  const stale = await settledDialog(page)
+  await stale.getByText(/当前账号无权查询执行图任务/).waitFor()
+  assert.equal((await page.content()).includes('可见流程'), false)
+  assert.equal(await stale.getByRole('link', { name: '查看原运行' }).count(), 0)
+  await button(stale, '取消').click()
+  await stale.waitFor({ state: 'hidden' })
+  await checkRun(summary, selected)
+  await Promise.all([tasks(selected.id), button(page, '复核采集').click()])
+  const review = await settledDialog(page)
+  await checkRun(review, selected)
+  await verifyCopy(page, '复制运行编号', selected.id, review)
+  await noOverflow(page)
   await apply(page, actor.password)
   await text(page, '已保存 运行采集 · 修订 1').waitFor()
+  await text(page, selected.id).waitFor()
+  await api(admin, url, 'iam/bindings/revoke', { id: reader.id, revision: reader.revision })
+  await start()
+  queries.length = 0
+  await choose(page, '来源类型', '执行图任务')
+  await page.getByText(/当前账号无权查询执行图任务/).waitFor()
+  await target.fill(selected.id)
+  await button(page, '复核采集').click()
+  const revoked = await settledDialog(page)
+  await revoked.getByText(/当前账号无权查询执行图任务/).waitFor()
+  assert.equal(await summary.count(), 0)
+  assert.equal((await page.content()).includes('可见流程'), false)
+  assert.ok(!queries.includes('/api/v1/engine/tasks'))
   await noOverflow(page)
   assert.deepEqual(errors, [])
-  console.log('Scoped host, journal, operation and paged graph log targets, manual fallback and independent denial passed')
+  console.log('Scoped host and operation targets, service retry, exact graph search, review, copy, return and revocation passed')
 }
 
 const browser = await launch()

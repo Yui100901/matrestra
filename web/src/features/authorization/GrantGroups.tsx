@@ -6,11 +6,13 @@ import { useDraft } from '../../patterns/useDraft'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { memberName } from '../account/member'
-import { ErrorPanel, pointName, roleName, scopeName, useChange, useDirectory, who } from './shared'
+import { ErrorPanel, pointName, roleName, useChange, useDirectory, who } from './shared'
 import ResourceRole from './ResourceRole'
 import ScopePicker, { emptyScope } from './ScopePicker'
+import { ScopeDetails, ScopeList } from './ScopeDetails'
 import { GrantPeriod, type Period, duration, times } from './GrantPeriod'
-import { groupEligibility, scopeKey } from './groupEligibility'
+import { groupEligibility } from './groupEligibility'
+import { scopeKey } from './scopeLabels'
 import s from './access.module.css'
 
 type Draft = Period & { name: string; original?: GrantGroup; role?: Pick<Role, 'id' | 'revision'>; memberIds: string[]; scopes: Scope[]; scope: Scope }
@@ -139,8 +141,8 @@ export default function GrantGroups(props: Context) {
         {old && !draft.memberIds.length && <Alert showIcon type="warning" title="提交将撤回该组所有成员的组授权。" />}
         {role && <>
           <strong>资源范围 · 已选 {draft.scopes.length} / 100</strong>
-          {draft.scopes.map(sc => <div key={scopeName(sc)} className={s.bar}>
-            <span className={s.grow}>{scopeName(sc)}</span>
+          {draft.scopes.map(sc => <div key={scopeKey(sc)} className={s.bar}>
+            <div className={s.grow}><ScopeDetails scope={sc} label={data.scopeLabels.text(sc, role.permissions)} /></div>
             <Button onClick={() => edit({ ...draft, scopes: draft.scopes.filter(v => v !== sc) })}>移除范围</Button>
           </div>)}
           {choices.length ? <>
@@ -172,7 +174,7 @@ export default function GrantGroups(props: Context) {
           <details><summary>核对成员和范围</summary>
             {g.memberIds.map(id => <div key={id} className={s.bar}>{who(data, id)}
               <PageLink to="effective" params={{ member: id }} label="试算此成员" /></div>)}
-            {g.scopes.map(sc => <div key={scopeName(sc)}>{scopeName(sc)}</div>)}
+            <ScopeList data={data} roleId={g.roleId} scopes={g.scopes} />
           </details>
         </div>
         <PageLink to="grants" params={{ group: g.id }} label="查看组授权" />

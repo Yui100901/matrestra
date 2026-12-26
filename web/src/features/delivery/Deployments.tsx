@@ -1,5 +1,5 @@
 import NextStep from '../../patterns/NextStep'
-import { DeliveryLink, ServerSetup } from './Prerequisites'
+import { DeliveryCheck, DeliveryLink, ServerSetup } from './Prerequisites'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input, Select, Tag } from 'antd'
 import type { Artifact, DeployConfig, DeployPlan, Deployment, DeploymentPage, Project, ProjectDetail, TargetPage } from '../../api/generated'
@@ -27,7 +27,8 @@ function Targets({ client, detail, data, reload }: TargetProps) {
     <Button onClick={() => edit({ projectId: detail.project.id, name: '', service: '', id: '', revision: 0, machine: first.use })}>新建部署目标</Button>}>
     {!draft && data.canConfigure && !first && <ServerSetup detail={detail} purpose="部署" />}
     {!draft && !data.targets.length && (!data.canConfigure || first) && <NextStep kind={data.canConfigure ? 'empty' : 'readonly'}
-      message={data.canConfigure ? '请新建部署目标并核对目标主机的部署目录和环境策略。' : '请申请目标配置权限或联系管理员准备部署目标。'} />}
+      message={data.canConfigure ? '请新建部署目标并核对目标主机的部署目录和环境策略。' : '请申请目标配置权限或联系管理员准备部署目标。'}
+      action={<DeliveryCheck project={detail.project.id} check="deploy_hosts" />} />}
     {!draft && data.targets.map(v => <div key={v.id} className={s.row}>
       <div className={s.grow}>
         <Tag>{stageName(v.stage)}</Tag><strong>{v.name}</strong> · {v.probe ? '健康检查' : '完整性核验'}

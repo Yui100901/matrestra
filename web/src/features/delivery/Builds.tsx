@@ -1,6 +1,6 @@
 import Capacity, { capacityMessage } from './Capacity'
 import NextStep from '../../patterns/NextStep'
-import { DeliveryLink, ServerSetup } from './Prerequisites'
+import { DeliveryCheck, DeliveryLink, ServerSetup } from './Prerequisites'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input, InputNumber, Select, Tag } from 'antd'
 import type { BuildProduct, BuildPage, BuildProfile, BuildResult, Project, ProjectDetail, ProjectUse } from '../../api/generated'
@@ -80,11 +80,12 @@ export default function Builds({ client, project, task = '' }: { client: Client,
       <div className={s.stack}>
         <Capacity key={draft ? 'draft-' + products.map(p => p.kind).join() : 'preview'} client={client} projectId={project.id}
           declared={draft ? products : undefined} />
-        {!page.canConfigure && !page.profiles.length && <NextStep kind="readonly" message="需要项目构建配置权限才能新建配置，请联系项目管理员。" />}
+        {!page.canConfigure && !page.profiles.length && <NextStep kind="readonly" message="需要项目构建配置权限才能新建配置，请联系项目管理员。"
+          action={<DeliveryCheck project={project.id} check="build_hosts" />} />}
         {page.canConfigure && !first && <ServerSetup detail={detail} purpose="构建" />}
         {page.canConfigure && first && !draft && !page.profiles.length && <NextStep kind="empty"
           message="新建构建配置并声明产物路径。请确认服务器已加入构建主机策略，需要代码时先锁定仓库提交。"
-          action={<DeliveryLink project={project.id} panel="repos" />} />}
+          action={<><DeliveryLink project={project.id} panel="repos" /><DeliveryCheck project={project.id} check="build_hosts" /></>} />}
         {!draft && page.profiles.map(v => <div key={v.id} className={s.row}>
           <div className={s.grow}><strong>{v.name}</strong> · {v.timeout} 秒
             <div>{options.find(o => o.value === v.machine.reference)?.label ?? '引用需复核'}</div>

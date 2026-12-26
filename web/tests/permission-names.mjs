@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
+import { delegationFilters } from './delegation-filters.mjs'
+import { revokeName } from './authorization-scopes.mjs'
 import { launch, withHost } from './runtime.mjs'
 import { api, assign, bootstrap, button, enable, field, member, noOverflow, text } from './live.mjs'
 
 const browser = await launch()
 try {
   await withHost('dist-complete', async (url, code) => {
-    const admin = await browser.newPage()
+    const admin = await (await browser.newContext()).newPage()
     const page = await browser.newPage({ viewport: { width: 360, height: 850 } })
     const trial = await browser.newPage()
     for (const tab of [page, trial]) tab.setDefaultTimeout(12000)
@@ -74,9 +76,9 @@ try {
     await trial.locator('.ant-select-dropdown:visible').getByText(/101 室左侧灯 · 资源目录 · catalog/).last().click()
     await button(trial, '试算权限').click()
     await text(trial, 'catalog.export').waitFor()
-    await api(admin, url, 'iam/bindings/revoke', { id: access.id, revision: access.revision })
+    await revokeName(admin, trial, url, access, left)
     await unnamed()
-    await trial.reload()
+    await trial.goto(url + '/console/effective?member=' + who.id)
     await button(trial, '试算权限').click()
     await field(trial, '筛选有效权限').fill(left.id)
     await text(trial, 'catalog.export').waitFor()
@@ -87,6 +89,7 @@ try {
     await page.getByText(/资源授权 18 项/).waitFor()
     for (const v of [twin, left]) assert.equal(await text(page, v.id).count(), 9)
     console.log('Nine permission groups per lamp, source IDs, compact names, duplicate names and inspector revocation passed')
+    await delegationFilters(admin, trial, url, inspector, scope)
   }, run => run('setup-code'), 'complete')
 } finally {
   await browser.close()

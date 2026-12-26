@@ -26,7 +26,8 @@ export default function Effective(props: Context) {
   const { params } = useNavigation()
   const [member, select] = useState<string | undefined>(params.get('member') || undefined)
   const [object, pick] = useState<string>()
-  const [rows, show] = useState<Capabilities[]>()
+  const [snapshot, show] = useState<{ access: number; rows: Capabilities[] }>()
+  const rows = !error && snapshot?.access === props.accessCheck ? snapshot.rows : undefined
   const [busy, pending] = useState(false)
   const [problem, fail] = useState('')
   if (!data) return error ? <ErrorPanel error={error} reload={reload} /> : <LoadState state="loading" />
@@ -40,8 +41,9 @@ export default function Effective(props: Context) {
     show(undefined)
     fail('')
     try {
-      show(await props.client.call('effectivePermissions', { memberId: member ?? '',
-        target: target && { module: target.module, id: target.id } }))
+      const result = await props.client.call('effectivePermissions', { memberId: member ?? '',
+        target: target && { module: target.module, id: target.id } })
+      show({ access: props.accessCheck, rows: result })
     } catch (err) { fail(reason(err)) } finally { pending(false) }
   }
 

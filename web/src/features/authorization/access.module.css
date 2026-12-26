@@ -1,3 +1,9 @@
+.scope { min-width: 0; text-align: start; overflow-wrap: anywhere; font-weight: 400; }
+.scope > summary { cursor: pointer; padding-block: 4px; }
+.scope > summary > :first-child { font-weight: 550; }
+.coordinate { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.coordinate code { overflow-wrap: anywhere; user-select: all; }
+.scopeOption { white-space: normal; overflow-wrap: anywhere; }
 .stack, .tree { display: grid; min-width: 0; gap: var(--gap); grid-template-columns: minmax(0, 1fr); }
 .columns { display: grid; gap: var(--gap); grid-template-columns: minmax(270px, 2fr) minmax(0, 3fr); align-items: start; }
 .bar, .line, .head { display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; }
