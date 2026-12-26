@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 node tools/device-vectors.mjs
+node --test integrations/noetic-atlas/licensing.test.mjs
 cd web
 npm ci --no-audit --no-fund
 npm run build
