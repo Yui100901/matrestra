@@ -8,12 +8,14 @@ import { authenticatorCode } from './totp.mjs'
 const endpoint = '**/api/v1/clients/apply'
 const redirectUri = 'com.example.visitors:/callback'
 
-async function saveRegistration(page, url, label) {
+async function saveRegistration(page, url, label, machine) {
   const calls = []
   const identity = []
+  let memberReads = 0
   function observe(request) {
     const path = new URL(request.url()).pathname
     if (!path.startsWith('/api/v1/')) return
+    if (path.endsWith('/iam/members')) memberReads++
     if (/\/(login|authenticator|password)(\/|$)/.test(path) || /"(password|current|code|proof)"\s*:/i.test(request.postData() ?? '')) {
       identity.push(path)
     }
@@ -29,7 +31,11 @@ async function saveRegistration(page, url, label) {
   const before = await count()
   await button(page, '登记控制端应用').click()
   const dialog = await settledDialog(page)
-  await field(dialog, '固定回调地址').fill(redirectUri)
+  assert.equal(memberReads, 0)
+  if (machine) {
+    await dialog.getByRole('radio', { name: '服务端机器' }).check()
+    await choose(page, '机器成员', machine.displayName + ' · ' + machine.handle)
+  } else await field(dialog, '固定回调地址').fill(redirectUri)
   await field(dialog, '应用名称').fill('   ')
   const save = button(dialog, '保存')
   assert.ok(await save.isDisabled())
@@ -48,12 +54,21 @@ async function saveRegistration(page, url, label) {
   assert.equal(application.registration.name, label)
   await dialog.waitFor({ state: 'hidden' })
   await text(page, '应用 ID ' + application.id + ' · 修订 1').waitFor()
+  assert.equal(new URL(page.url()).searchParams.get('app'), application.id)
   assert.equal(await count(), before + 1)
   assert.deepEqual(calls, [['apply', 'register', false]])
   await noOverflow(page)
-  const registration = { name: label, kind: 'public', redirectUri }
+  assert.equal(memberReads, machine ? 1 : 0)
+  const registration = machine ? { name: label, kind: 'machine', machineId: machine.id } : { name: label, kind: 'public', redirectUri }
   await api(page, url, 'clients/apply', { change: { action: 'register', registration } }, 409)
   assert.equal(await count(), before + 1)
+  if (machine) {
+    assert.equal(application.registration.machineId, machine.id)
+    assert.ok(await button(page, '启用应用').isDisabled())
+    assert.deepEqual(identity, [])
+    page.off('request', observe)
+    return application
+  }
   const change = { action: 'enable', appId: application.id, revision: 1 }
   await api(page, url, 'clients/apply', { change }, 403)
   await button(page, '启用应用').click()
@@ -74,6 +89,34 @@ async function saveRegistration(page, url, label) {
   return application
 }
 
+// Another authorized operator rotates after the dialog opens. A stale
+// preview must fail before the browser transmits the entered password.
+async function staleRotation(admin, editor, url, password, editorPassword) {
+  const member = await api(admin, url, 'iam/members', { handle: 'service', displayName: '服务', kind: 'application' })
+  const registration = { name: '服务应用', kind: 'machine', machineId: member.id }
+  const { application } = await api(editor, url, 'clients/apply', { change: { action: 'register', registration } })
+  await editor.goto(url + '/console/clients?app=' + application.id)
+  await button(editor, '轮换机器密钥').click()
+  const dialog = await settledDialog(editor)
+  await field(dialog, '当前登录密码').fill(editorPassword)
+  const change = { action: 'rotate', appId: application.id, revision: 1 }
+  const { token } = await api(admin, url, 'clients/review', { change, proof: { password } })
+  await api(admin, url, 'clients/apply', { change, token })
+  const proofs = []
+  const watch = req => { if (req.url().endsWith('/clients/review')) proofs.push(req.method()) }
+  editor.on('request', watch)
+  await button(dialog, '验证身份').click()
+  await dialog.getByText(/内容已被修改.*请取消并重新核对影响/).waitFor()
+  assert.ok(!await field(dialog, '当前登录密码').inputValue())
+  await field(dialog, '当前登录密码').fill(editorPassword)
+  assert.ok(await button(dialog, '验证身份').isDisabled())
+  editor.off('request', watch)
+  assert.deepEqual(proofs, [])
+  await button(dialog, '取消').click()
+  await dialog.waitFor({ state: 'hidden' })
+  assert.equal((await api(admin, url, 'clients/list', { appId: application.id })).apps[0].keyVersion, 1)
+}
+
 export async function clientSaves(browser) {
   await withHost('dist-flows', async (url, _, runtime) => {
     const admin = await browser.newPage()
@@ -88,6 +131,7 @@ export async function clientSaves(browser) {
     await enable(admin, url, 'catalog', 'projects', 'engine', 'scenes', 'clients')
     const author = await member(admin, editor, url, 'registrar', '登记人员', 'default')
     const grant = await assign(admin, url, author.id, '应用登记和启停', ['clients.read', 'clients.create', 'clients.manage', 'clients.keys'])
+    await staleRotation(admin, editor, url, password, author.password)
     let app
     for (const [page, login, label] of [[editor, author.password, '成员'], [admin, password, '安装管理员']]) {
       assert.equal((await api(page, url, 'me')).member.installationRoot, page === admin)
@@ -100,13 +144,14 @@ export async function clientSaves(browser) {
     }
     const machine = await api(admin, url, 'iam/members', { handle: 'daemon', displayName: '机器', kind: 'application' })
     const change = { action: 'register', registration: { name: '机器应用', kind: 'machine', machineId: machine.id } }
-    const { application } = await api(editor, url, 'clients/apply', { change })
+    const application = await saveRegistration(admin, url, '机器应用', machine)
     await api(editor, url, 'clients/apply', { change }, 409)
     const rotate = { action: 'rotate', appId: application.id, revision: 1 }
     await api(editor, url, 'clients/apply', { change: rotate }, 403)
+    await api(editor, url, 'clients/apply', { change: rotate, requiresProof: false }, 400)
     await api(editor, url, 'clients/review', { change: rotate, proof: { password: author.password } }, 403)
-    await editor.goto(url + '/console/clients')
-    await choose(editor, '选择应用', '机器应用 · ' + application.id.slice(0, 8), '机器应用')
+    await editor.goto(url + '/console/clients?app=' + application.id)
+    await text(editor, '应用 ID ' + application.id + ' · 修订 1').waitFor()
     await button(editor, '轮换机器密钥').click()
     await field(editor, '当前登录密码').waitFor()
     await field(editor, '动态码').waitFor()

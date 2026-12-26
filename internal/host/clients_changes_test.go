@@ -101,6 +101,12 @@ func TestClientLegacyRegistrationAndImpactBoundaries(t *testing.T) {
 	if err != nil {
 		t.Fatal("separate app with shared callback", err)
 	}
+	twin := out.Application.Registration
+	twin.RedirectURI = "com.example.lobby:/callback"
+	sameName, err := h.registry.Apply(h.ctx, api.ClientApply{Change: registerClient(twin)})
+	if err != nil || sameName.Application.ID == out.Application.ID {
+		t.Fatal("same display name with a different callback", err)
+	}
 	enable := appChange(out.Application, "enable")
 	if _, err := h.registry.Apply(h.ctx, api.ClientApply{Change: enable}); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("unconfirmed enable", err)
