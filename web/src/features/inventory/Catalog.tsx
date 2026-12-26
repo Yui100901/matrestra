@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Alert, Button, Checkbox, Input, Pagination, Select } from 'antd'
 import { DownloadOutlined, SearchOutlined } from '@ant-design/icons'
 import type { CatalogPage, CatalogQuery } from '../../api/generated'
@@ -55,9 +55,13 @@ function Directory({ client, account, prior, invalid, views }: Context & {
   const [q, search] = useState<CatalogQuery>({ ...initial, keyword, kind: prior?.kind ?? '', conditions: prior?.conditions,
     offset: prior?.offset ?? 0, includeRetired: prior?.includeRetired ?? false })
   const [suggest, toggle] = useState(prior?.suggest ?? false)
-  const [page, show] = useState<CatalogPage>()
+  const [result, show] = useState<{ query: CatalogQuery; page: CatalogPage; suggest: boolean }>()
+  // Each submission, even a retry with identical criteria, owns its result.
+  const page = result?.query === q && result.suggest === suggest ? result.page : undefined
+  const pending = keyword.trim() !== q.keyword
   const [error, fail] = useState('')
   const [saving, save] = useState(false)
+  const exportRequest = useRef(0)
   const [defining, define] = useState(false)
   const [selected, select] = useState<string[]>([])
   const [targets, change] = useState<string[]>([])
@@ -74,18 +78,23 @@ function Directory({ client, account, prior, invalid, views }: Context & {
     search({ ...q })
   }
   useListPosition(memory, !!page, { keyword: q.keyword, kind: q.kind, conditions: q.conditions, includeRetired: q.includeRetired, offset: q.offset, suggest, catalogView: view })
+  useLayoutEffect(() => {
+    select([])
+    change([])
+    save(false)
+    // Invalidate in-flight exports on edits, a new search and departure.
+    return () => { exportRequest.current++ }
+  }, [keyword, q, suggest, client])
   useEffect(() => {
     let active = true
     show(undefined)
     fail('')
     define(false)
-    select([])
-    change([])
     void client.call(suggest ? 'catalogSuggest' : 'catalogSearch', q).then(v => {
       if (!active) return
       if (!v.items.length && q.offset > 0 && q.offset >= v.total) {
         search({ ...q, offset: Math.max(0, Math.ceil(v.total / q.limit) - 1) * q.limit })
-      } else show(v)
+      } else show({ query: q, page: v, suggest })
     }).catch(err => { if (active) fail(reason(err)) })
     return () => { active = false }
   }, [client, q, suggest])
@@ -100,9 +109,19 @@ function Directory({ client, account, prior, invalid, views }: Context & {
     search({ ...criteria, offset: 0, limit: initial.limit })
   }
   async function download() {
+    if (saving || pending || suggest || !page?.items.length) return
+    const request = ++exportRequest.current
+    const current = () => request === exportRequest.current && !client.signal.aborted
     save(true)
     try {
       const result = await client.call('catalogExport', q)
+      if (!current()) return
+      // Export permission can be narrower than read access. Never substitute
+      // an item from a different page if the authorized result has shifted.
+      if (result.items.some(item => !page.items.some(v => v.id === item.id && v.revision === item.revision))) {
+        fail('导出范围与当前页不一致，请重新搜索或缩小筛选范围。')
+        return
+      }
       const rows = result.items.map(v => {
         const profile = result.profiles?.find(p => p.id === v.id)
         return result.schema && profile ? { ...v, management: labeledValues(result.schema, profile.values) } : v
@@ -113,7 +132,7 @@ function Directory({ client, account, prior, invalid, views }: Context & {
       link.download = 'catalog-' + (1 + q.offset / q.limit) + '.json'
       link.click()
       setTimeout(() => URL.revokeObjectURL(href), 1000)
-    } catch (err) { fail(reason(err)) } finally { save(false) }
+    } catch (err) { if (current()) fail(reason(err)) } finally { if (current()) save(false) }
   }
 
   return <div className={s.stack}>
@@ -121,7 +140,7 @@ function Directory({ client, account, prior, invalid, views }: Context & {
       actions={<>
         {schema && account.permissions.includes('catalog.define') &&
           <Button onClick={() => define(true)}>管理字段和标签</Button>}
-        {has(account, 'catalog.export') && !suggest && <Button icon={<DownloadOutlined aria-hidden="true" />} disabled={!page?.items.length}
+        {has(account, 'catalog.export') && !suggest && <Button icon={<DownloadOutlined aria-hidden="true" />} disabled={pending || !page?.items.length}
           loading={saving} onClick={() => void download()}>导出本页 JSON</Button>}
       </>} />
     {notice && <Alert type="success" title={notice} closable={{ onClose: () => notify('') }} />}
@@ -144,18 +163,20 @@ function Directory({ client, account, prior, invalid, views }: Context & {
           <Button onClick={() => { notify(''); openView(initial) }}>清除筛选</Button>
         </div>
         {!suggest && <SavedViews key={view?.id ?? ''} client={client} views={views} applied={view}
-          detach={() => bind(undefined)} schema={schema} query={{ ...q, keyword: keyword.trim() }} open={openView} notify={notify} />}
+          detach={() => bind(undefined)} schema={schema} query={q} pending={pending} open={openView} notify={notify} />}
       </div>
     </Panel>
     {error && (page ? <Alert type="error" title={error} showIcon /> :
       <NextStep kind="error" message={error} retry={() => search({ ...q })} />)}
     {!page ? !error && <LoadState state="loading" /> : <Panel title={'匹配 ' + page.total + ' 项'}>
+      {pending && <Alert type="warning" showIcon title="关键词尚未生效，仍显示上次查询结果"
+        description="按回车或点击“搜索”后，再选择、导出、设置资料或保存视图。" />}
       {schema && !schema.fields.length && account.permissions.includes('catalog.define') &&
         <div className={s.note}>可在“管理字段和标签”定义楼层、团队等本空间共用资料。</div>}
-      {editable.length > 1 && <div className={s.actions}>
-        <Checkbox checked={selected.length === editable.length} indeterminate={!!selected.length && selected.length < editable.length}
+      {editable.length > 0 && <div className={s.actions}>
+        <Checkbox disabled={pending} checked={selected.length === editable.length} indeterminate={!!selected.length && selected.length < editable.length}
           onChange={e => select(e.target.checked ? editable.map(p => p.id) : [])}>选择本页可编辑项</Checkbox>
-        <Button disabled={!selected.length} onClick={() => change(selected)}>批量设置资料（{selected.length}）</Button>
+        <Button disabled={pending || !selected.length} onClick={() => change(selected)}>批量设置资料（{selected.length}）</Button>
       </div>}
       {!page.items.length && (filtered ?
         <Alert type="info" showIcon title="当前条件没有匹配结果" description="调整关键词或类别，或用上方的“清除筛选”查看全部可见资源。" /> :
@@ -165,7 +186,7 @@ function Directory({ client, account, prior, invalid, views }: Context & {
           <NextStep kind="readonly" message="目录只展示你有权查看的摘要。可核对资源范围和登记权限。"
             action={<PageLink to="capabilities" label="查看我的权限" />} />)}
       {page.items.map(item => <article className={s.row} key={item.id} data-list-row={item.id} aria-label={item.name}>
-        {editable.length > 1 && profiles.get(item.id)?.editable && <Checkbox aria-label={'选择' + item.name} checked={selected.includes(item.id)}
+        {profiles.get(item.id)?.editable && <Checkbox disabled={pending} aria-label={'选择' + item.name} checked={selected.includes(item.id)}
           onChange={e => select(e.target.checked ? [...selected, item.id] : selected.filter(id => id !== item.id))} />}
         <div className={s.grow}><strong>{item.name}</strong><div className={s.code}>{item.id}</div>
           {schema && <Labels schema={schema} values={profiles.get(item.id)?.values ?? []} />}
@@ -176,12 +197,12 @@ function Directory({ client, account, prior, invalid, views }: Context & {
           if (navigator.clipboard) void navigator.clipboard.writeText(item.id).catch(() => fail('复制失败，请手动选择标识'))
           else fail('当前连接不支持剪贴板，请手动选择标识')
         }}>复制标识</Button>
-        {profiles.get(item.id)?.editable && <Button onClick={() => change([item.id])}>设置资料</Button>}
+        {profiles.get(item.id)?.editable && <Button disabled={pending} onClick={() => change([item.id])}>设置资料</Button>}
         {page.documentTargets?.includes(item.id) && <Button onClick={() => open(item.id)}>说明与附件</Button>}
         {item.historical || item.retired ? <span className={s.muted}>历史记录不能打开当前详情</span> :
           item.owner === 'nodes' && related(item.id)}
       </article>)}
-      <Pagination simple hideOnSinglePage total={page.total} pageSize={q.limit} current={q.offset / q.limit + 1}
+      <Pagination simple hideOnSinglePage disabled={pending} total={page.total} pageSize={q.limit} current={q.offset / q.limit + 1}
         onChange={n => search({ ...q, offset: (n - 1) * q.limit })} />
     </Panel>}
     {schema && defining && <FieldEditor client={client} schema={schema} close={() => define(false)} saved={saved} />}
