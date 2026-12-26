@@ -64,6 +64,10 @@ type Authority interface {
 	Holders(ctx context.Context, tx *sql.Tx, point string) ([]api.Recipient, error)
 	Check(ctx context.Context, tx *sql.Tx, point string) error
 	Demand(ctx context.Context, tx *sql.Tx, point string, target api.Scope) error
+	// Acknowledge is for a service-selected impact review. It cannot issue
+	// an identity proof. Recompute the same command in the effect transaction.
+	Acknowledge(ctx context.Context, action, permission string, inspect Inspect) (api.Ticket, error)
+	ConsumeImpact(ctx context.Context, tx *sql.Tx, token, action string, command any) error
 	Confirm(ctx context.Context, proof api.Proof, action, permission string, inspect Inspect) (api.Ticket, error)
 	Consume(ctx context.Context, tx *sql.Tx, token, action string, command any) error
 }

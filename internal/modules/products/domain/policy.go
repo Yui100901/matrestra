@@ -57,3 +57,26 @@ func Supported(p api.Product, v, min api.Release) bool {
 	}
 	return v.PublishedAt > min.PublishedAt || v.PublishedAt == min.PublishedAt && v.Order >= min.Order
 }
+
+// ExpandsAccess compares effective requirements, not labels or display order.
+// A new capability or a different entitlement can admit a new set of callers.
+// Removing a capability or tightening its requirements only needs confirmation.
+func ExpandsAccess(p api.Product, next []api.ProductFeature, grace bool) bool {
+	if grace && !p.Grace {
+		return true
+	}
+	previous := make(map[string]api.ProductFeature, len(p.Features))
+	for _, f := range p.Features {
+		previous[f.Key] = f
+	}
+	for _, f := range next {
+		v, ok := previous[f.Key]
+		if !ok || v.Capability != f.Capability || !v.Local && f.Local || v.HighRisk && !f.HighRisk {
+			return true
+		}
+		if v.Access == "licensed" && (f.Access == "free" || v.Entitlement != f.Entitlement || v.SeatMode == "seat" && f.SeatMode != "seat") {
+			return true
+		}
+	}
+	return false
+}

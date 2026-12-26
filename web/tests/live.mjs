@@ -197,3 +197,17 @@ export async function apply(page, password) {
   await button(dialog, '确认执行').click()
   await dialog.waitFor({ state: 'hidden' })
 }
+
+// An impact confirmation must not quietly turn back into reauthentication.
+export async function acknowledge(page, path = '/review') {
+  const dialog = await settledDialog(page)
+  assert.equal(await dialog.locator('input[autocomplete="current-password"], input[autocomplete="one-time-code"]').count(), 0)
+  assert.equal(await button(dialog, '验证身份').count(), 0)
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(path)),
+    button(dialog, '确认执行').click(),
+  ])
+  assert.equal(response.status(), 200, 'impact review')
+  assert.equal('proof' in response.request().postDataJSON(), false, 'unexpected identity proof')
+  await dialog.waitFor({ state: 'hidden' })
+}
