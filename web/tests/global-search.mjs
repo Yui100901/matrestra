@@ -38,7 +38,7 @@ try {
     await enable(admin, url, 'catalog', 'nodes', 'projects')
     const user = await member(admin, page, url)
     const access = await assign(admin, url, user.id, '项目维护', ['projects.create', 'projects.read', 'projects.manage'])
-    await assign(admin, url, user.id, '节点维护', ['nodes.types', 'nodes.define', 'nodes.create', 'nodes.read'])
+    await assign(admin, url, user.id, '节点维护', ['nodes.types', 'nodes.define', 'nodes.create', 'nodes.read', 'nodes.manage', 'nodes.groups'])
     const post = (path, input) => api(page, url, path, input)
     const create = name => post('projects/apply', { change: { action: 'create', name } })
     const project = await create('南楼值班')
@@ -190,6 +190,32 @@ try {
     await option(host.id).click()
     await button(guard, '放弃并离开').click()
     await page.waitForURL(url + '/console/nodes?node=' + host.id)
+
+    // Resolve the actual group, not just a hyperlink to the group list.
+    const groups = []
+    for (const name of ['值守轮次一', '值守轮次二']) {
+      const group = { name, members: [{ id: host.id, revision: host.revision, sceneRole: '主机' }] }
+      const { token } = await post('nodes/groups/review', { group, proof: { password: user.password } })
+      groups.push(await post('nodes/groups/save', { group, token }))
+    }
+    await page.setViewportSize({ width: 320, height: 740 })
+    await open()
+    await query.fill('值守轮次')
+    await option(groups[0].id).waitFor()
+    await option(groups[1].id).click()
+    const linked = url + '/console/node-groups?group=' + groups[1].id
+    await page.waitForURL(linked)
+    await button(page, '编辑分组').waitFor()
+    await text(page, groups[1].name).waitFor()
+    assert.equal(await text(page, groups[0].name).count(), 0)
+    await noOverflow(page)
+    await page.reload()
+    await button(page, '编辑分组').waitFor()
+    await text(page, groups[1].name).waitFor()
+    await page.goto(linked + '&group=' + groups[0].id)
+    await text(page, '原分组不可用或无查看权限').waitFor()
+    assert.equal(await button(page, '编辑分组').count(), 0)
+    await page.setViewportSize({ width: 1360, height: 780 })
 
     await open()
     await query.fill(project.name)
