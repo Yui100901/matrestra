@@ -221,7 +221,7 @@ func TestReviewTasksFreezeAcrossGroups(t *testing.T) {
 		t.Fatal(err)
 	}
 	change := api.NodeChange{Action: "update", ID: v.ID, Revision: v.Revision, Name: "已变更", TypeID: v.TypeID, Version: v.Version, Endpoints: v.Endpoints}
-	ticket, err := s.Review(owner, api.NodeReview{Change: change, Proof: operatorProof()})
+	ticket, err := s.Review(owner, api.NodeReview{Change: change})
 	if err != nil {
 		t.Fatal(err)
 	}
