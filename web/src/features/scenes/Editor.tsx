@@ -1,6 +1,6 @@
 import CopyableID from '../../patterns/CopyableID'
-import { useState } from 'react'
-import { Alert } from 'antd'
+import { useLayoutEffect, useState } from 'react'
+import { Alert, Button } from 'antd'
 import type { SceneBinding, SceneChange, SceneImpact, SceneOperation } from '../../api/generated'
 import { useDraft } from '../../patterns/useDraft'
 import { useAction } from '../../patterns/useAction'
@@ -11,6 +11,8 @@ import Operation from './Operation'
 import { keyOf, schema, sources, templateFor, titles, version, type Data } from './common'
 import s from '../../patterns/Fields.module.css'
 import EditorModal from '../../patterns/EditorModal'
+import { useNavigation } from '../../patterns/Navigation'
+import css from './Editor.module.css'
 
 export function Description({ item: o }: { item: SceneOperation }) {
   return <div className={s.note}>
@@ -29,7 +31,7 @@ export function Description({ item: o }: { item: SceneOperation }) {
   </div>
 }
 
-function Summary({ change }: { change: SceneChange }) {
+export function Summary({ change }: { change: SceneChange }) {
   const { template: t, instance: v, operation: o } = change
   if (t) return <div className={s.note}>
     <strong>{t.name} · 模板 v{t.version}</strong>
@@ -43,10 +45,12 @@ function Summary({ change }: { change: SceneChange }) {
 }
 
 function incomplete({ catalog }: Data, { action, instance, operation, template }: SceneChange) {
+  if (template && !template.name.trim()) return '请填写模板名称。'
   if (template?.roles?.some(r => !r.key.trim() || !r.typeId || !r.fields.length)) {
     return '请为每个设备角色填写标识，选择设备类型和至少一项能力。'
   }
   if (action === 'bind' && instance) {
+    if (!instance.name.trim()) return '请填写实例名称。'
     if (!instance.environment) return '请先选择项目环境。'
     const template = templateFor(catalog.templates, instance)
     if (!template) return '请先选择模板版本。'
@@ -55,20 +59,26 @@ function incomplete({ catalog }: Data, { action, instance, operation, template }
       if (count !== role.count) return `请为角色 ${role.key} 绑定 ${role.count} 台设备，当前已选 ${count} 台。`
     }
   }
+  if (operation && (!operation.name.trim() || !operation.ref.key.trim())) return '请填写操作名称和标识。'
+  if (operation?.kind === 'action' && (!operation.effects?.length || operation.effects.some(e => !e.role || !e.action))) {
+    return '请先选择动作角色与设备动作。'
+  }
   if (action === 'publish' && operation?.kind === 'flow') {
     if (!operation.graphId || operation.graphVersion < 1) return '请选择固定流程和流程版本。'
     if (!operation.entry) return '请选择与调用来源匹配的固定入口。'
   }
 }
 
-export default function Editor({ data, initial, saved, close, canReadTypes }: {
+export default function Editor({ data, initial, saved, close, canReadTypes, back }: {
+  back?: boolean
   canReadTypes: boolean
   data: Data; initial: SceneChange; saved: (next: SceneChange) => void; close: () => void
 }) {
-  const [draft, update] = useState(initial)
+  const [original] = useState(initial)
+  const [draft, update] = useState(original)
   const [preview, show] = useState<{ change: SceneChange; result: SceneImpact }>()
   // Only the exact draft the user previewed can advance to review and apply.
-  const types = useRoleTypes(data.client, initial.template, canReadTypes, !!draft.template?.roles?.length)
+  const types = useRoleTypes(data.client, original.template, canReadTypes, !!draft.template?.roles?.length)
   const impact = preview?.change === draft && !types.message ? preview.result : undefined
   const hint = types.message ? undefined : incomplete(data, draft)
   const blocked = !!types.message || !!hint
@@ -76,31 +86,58 @@ export default function Editor({ data, initial, saved, close, canReadTypes }: {
   const { client, detail } = data
   const params = { ...data, draft, update }
   const stop = ['disable', 'retire'].includes(draft.action)
-  const discard = useDraft(draft !== initial || !!impact)
+  const discard = useDraft(draft !== original || !!impact)
+  const { localReturn } = useNavigation()
+  useLayoutEffect(() => {
+    if (stop) return
+    localReturn(true)
+    window.scrollTo(0, 0)
+    return () => localReturn(false)
+  }, [localReturn, stop])
   function binding(b: SceneBinding) {
     const name = detail.references.find(link => link.id === b.reference)?.resource.name
     return b.role + ' · ' + (name ?? b.target) + ' · 修订 ' + b.targetRevision + ' · ' + b.entry
   }
   function cancel() {
     if (busy) return
-    if (draft === initial) close()
+    if (back) { history.back(); return }
+    if (draft === original) close()
     else discard(close)
   }
+  function inspect() {
+    if (blocked || impact) return
+    void run(async () => {
+      show(undefined)
+      show({ change: draft, result: await client.call('scenePreview', draft) })
+    })
+  }
+  const title = titles[draft.action] ?? '场景配置'
+  const hintLine = hint && <Alert type="info" title={hint} />
+  const feedback = <>
+    {preview && !impact && <Alert type="warning" title="预览期间内容已修改，请按当前内容重新预览。" />}
+    {error && <Alert type="error" title={error} />}
+  </>
   return <>
-    {!impact && <EditorModal title={titles[draft.action]} width={820} onCancel={cancel}
-      okText="预览变更" confirmLoading={busy} okButtonProps={{ disabled: blocked }}
-      onOk={() => !blocked && void run(async () => {
-        show(undefined)
-        show({ change: draft, result: await client.call('scenePreview', draft) })
-      })}>
+    {stop ? !impact && <EditorModal title={title} onCancel={cancel}
+      okText="预览变更" confirmLoading={busy} okButtonProps={{ disabled: blocked }} onOk={inspect}>
+      <Alert type="warning" title={draft.ref ? '停用 ' + version(draft.ref) : '停用实例 ' + draft.instance?.name} />
+      {feedback}
+    </EditorModal> : <section className={css.editor} aria-label="场景配置" inert={!!impact}>
+      <header className={css.toolbar}>
+        <h1>{title}</h1>
+        <div className={s.actions}>
+          <Button disabled={busy} onClick={cancel}>取消</Button>
+          <Button type="primary" disabled={blocked || !!impact} loading={busy} onClick={inspect}>预览变更</Button>
+        </div>
+      </header>
       <div className={s.stack}>
-        {stop ? <Alert type="warning" title={draft.ref ? '停用 ' + version(draft.ref) : '停用实例 ' + draft.instance?.name} /> :
-          draft.template ? <Template {...params} types={types} /> : draft.instance ? <Bindings {...params} /> : <Operation {...params} />}
-        {hint && <Alert type="info" title={hint} />}
-        {preview && <Alert type="warning" title="预览期间内容已修改，请按当前内容重新预览。" />}
-        {error && <Alert type="error" title={error} />}
+        <div className={s.muted}>{detail.project.name} · {draft.instance?.id ? '原绑定修订 ' + draft.instance.revision :
+          draft.operation ? '绑定修订 ' + draft.operation.bindingRevision : '预览后核对范围并保存'}</div>
+        {feedback}
+        {draft.template ? <Template {...params} types={types} /> : draft.instance ? <Bindings {...params} /> : <Operation {...params} />}
+        {hintLine}
       </div>
-    </EditorModal>}
+    </section>}
     {impact && <Sensitive client={client} title={titles[draft.action] ?? '复核变更'}
       danger={stop ? '停用后停止新的调用和未下发的动作，已发出的命令仍需核实。' :
         draft.action === 'bind' ? '旧绑定的操作将失效。请复核设备及需要重新发布的操作。' : '请核对本次发布的范围和版本。'}

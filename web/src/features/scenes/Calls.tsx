@@ -1,6 +1,10 @@
 import CopyableID from '../../patterns/CopyableID'
 import { useEffect, useState } from 'react'
-import { Alert, Button, Modal, Select } from 'antd'
+import { Alert, Button } from 'antd'
+import EditorModal from '../../patterns/EditorModal'
+import { useDraft } from '../../patterns/useDraft'
+import { useListPosition } from '../../patterns/visits'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { type Client, reason } from '../../api/client'
 import type { SceneInvocation, SceneOperation } from '../../api/generated'
 import Inputs, { encode, type Values } from '../../patterns/Inputs'
@@ -8,7 +12,7 @@ import { useAction } from '../../patterns/useAction'
 import { useQuery } from '../../patterns/useQuery'
 import { LoadState, Panel, Status } from '../../ui'
 import { Pager, time } from '../telemetry/common'
-import { sources, version, option } from './common'
+import { keyOf, sources, version } from './common'
 import { Description } from './Editor'
 import s from '../../patterns/Fields.module.css'
 
@@ -31,11 +35,12 @@ export function Invoke({ client, item, name, close, accepted }: {
   client: Client; item: SceneOperation; name: string; close: () => void; accepted: (v: SceneInvocation) => void
 }) {
   const [values, edit] = useState<Values>({})
+  const discard = useDraft(Object.keys(values).length > 0)
   const fields = item.inputs ?? []
   const inputsJson = encode(fields, values)
   const [key, reset] = useState(() => crypto.randomUUID())
   const { run, busy, error, clear } = useAction()
-  return <Modal open title={'调用 ' + name} okText="确认调用" cancelText="取消" onCancel={() => { if (!busy) close() }}
+  return <EditorModal title={'调用 ' + name} okText="确认调用" cancelText="取消" onCancel={() => { if (!busy) Object.keys(values).length ? discard(close) : close() }}
     confirmLoading={busy} okButtonProps={{ disabled: !inputsJson }}
     onOk={() => inputsJson && run(async () => accepted(await client.call('sceneInvoke', {
       operation: item.ref, bindingRevision: item.bindingRevision, inputsJson, key,
@@ -45,10 +50,12 @@ export function Invoke({ client, item, name, close, accepted }: {
       <Inputs spec={fields} values={values} change={v => { if (!busy) { clear(); reset(crypto.randomUUID()); edit(v) } }} />
       {error && <Alert type="error" title={error} description="如连接中断，请先查调用记录。参数不变时重试会使用原请求标识。" />}
     </div>
-  </Modal>
+  </EditorModal>
 }
 
-function Trace({ client, id }: { client: Client; id: string }) {
+type Scope = { client: Client; instanceId: string; project: string; operations: SceneOperation[] }
+
+function Trace({ client, id, instanceId, project, operations }: Scope & { id: string }) {
   const [list, show] = useState<SceneInvocation>()
   const [error, fail] = useState('')
   const [generation, reload] = useState(0)
@@ -59,6 +66,10 @@ function Trace({ client, id }: { client: Client; id: string }) {
       try {
         const v = await client.call('sceneGet',{ id })
         if (!active || client.signal.aborted) return
+        const root = v.calls[0]
+        if (v.id !== id || root?.operation.instanceId !== instanceId || root.projectId !== project) {
+          show(undefined); fail('该调用与当前场景不匹配。'); return
+        }
         show(v); fail('')
         if (v.state === 'running') timer = window.setTimeout(read, 1800)
       } catch (e) {
@@ -67,7 +78,7 @@ function Trace({ client, id }: { client: Client; id: string }) {
     }
     void read()
     return () => { active = false; window.clearTimeout(timer) }
-  }, [client,id,generation])
+  }, [client, id, generation, instanceId, project])
   return <div className={s.stack}>
     <div className={s.actions}>
       <Button onClick={() => reload(v => v + 1)}>查询调用进度</Button>
@@ -80,11 +91,16 @@ function Trace({ client, id }: { client: Client; id: string }) {
         {list.eventId && <> · 事件 <CopyableID value={list.eventId} label="复制事件编号" /></>}
       </div>
       <div>受理 {time(list.acceptedAt)}{list.finishedAt > 0 && ' · 结束 ' + time(list.finishedAt)}</div>
-      {list.calls.map(c => <div className={s.note} key={c.id}>
+      {list.calls.map(c => {
+        const saved = operations.find(o => keyOf(o.ref) === keyOf(c.operation) && o.bindingRevision === c.bindingRevision)
+        return <div className={s.note} key={c.id}>
         <div className={s.actions}><strong>{version(c.operation)}</strong><Phase state={c.state} />{label(c.reason)}</div>
         <div>实例 <CopyableID value={c.operation.instanceId} label="复制实例编号" /> · 修订 {c.bindingRevision}</div>
         {c.parent && <div>父调用 <CopyableID value={c.parent} label="复制父调用编号" /> → 子调用 <CopyableID value={c.id} label="复制子调用编号" /></div>}
-        {c.runId && <div>流程运行 <CopyableID value={c.runId} label="复制运行编号" /></div>}
+        {saved?.kind === 'flow' && <div>固定流程 v{saved.graphVersion} · 入口 {saved.entry}</div>}
+        {c.runId && <div>流程运行 <CopyableID value={c.runId} label="复制运行编号" />
+          {saved?.graphId && <PageLink to="engine"
+            params={{ graph: saved.graphId, version: String(saved.graphVersion), run: c.runId }} label="查看流程运行" />}</div>}
         {c.outputsJson && c.outputsJson !== '{}' && <div className={s.wrap}>输出 {c.outputsJson}</div>}
         {c.targets.map(t => <div key={t.id} className={s.row}>
           <div className={s.grow}>
@@ -95,25 +111,32 @@ function Trace({ client, id }: { client: Client; id: string }) {
             <div>动作 <CopyableID value={t.id} label="复制动作编号" /></div>
           </div>
         </div>)}
-      </div>)}
+      </div>})}
     </>}
   </div>
 }
 
-export function Calls({ client, instanceId, accepted }: { client: Client; instanceId: string; accepted?: SceneInvocation }) {
-  const [before, jump] = useState(0)
-  const [id, select] = useState(accepted?.id ?? '')
-  const page = useQuery(client,'sceneHistory',{ instanceId, before })
-  const options = page.data?.items.map(v => option(v.id, (v.calls[0] ? version(v.calls[0].operation) : '') + ' · ' + time(v.acceptedAt) + ' · ' + label(v.state))) ?? []
-  const selected = id || options[0]?.value
-  return <Panel title="调用追踪" extra={<Button size="small" onClick={page.reload}>刷新记录</Button>}>
-    <div className={s.stack}>
-      {page.error ? <Alert type="error" title={page.error} /> : !page.data ? <LoadState state="loading" /> :
-        !selected ? <LoadState state="empty" /> : <>
-          <Select aria-label="选择调用记录" value={selected} options={options} onChange={select} />
-          <Pager before={before} next={page.data.next} jump={v => { jump(v); select('') }} />
-          <Trace key={selected} client={client} id={selected} />
-        </>}
-    </div>
+export function Calls({ selected, ...scope }: Scope & { selected: string }) {
+  const { client, instanceId, project } = scope
+  const { memory } = useNavigation()
+  const [before, jump] = useState(memory.filters?.offset ?? 0)
+  const page = useQuery(client, 'sceneHistory', { instanceId, before }, !selected)
+  useListPosition(memory, !!selected || !!page.data || !!page.error, { keyword: '', offset: before })
+  return <Panel title="调用追踪" extra={selected ?
+    <PageLink to="scenes" params={{ project, scene: instanceId, view: 'history' }} label="全部调用" /> :
+    <Button size="small" onClick={page.reload}>刷新记录</Button>}>
+    {selected ? <Trace key={selected} {...scope} id={selected} /> :
+      page.error ? <Alert type="error" title={page.error} /> : !page.data ? <LoadState state="loading" /> : <>
+        {!page.data.items.length && <LoadState state="empty" />}
+        {page.data.items.map(v => <div className={s.row} data-list-row={v.id} key={v.id}>
+          <div className={s.grow}>
+            {v.calls[0] && <strong>{version(v.calls[0].operation)} · 绑定修订 {v.calls[0].bindingRevision}</strong>}
+            <div className={s.muted}>{time(v.acceptedAt)} · {sources[v.source]}</div>
+          </div>
+          <Phase state={v.state} />
+          <PageLink to="scenes" params={{ project, scene: instanceId, invocation: v.id, view: 'history' }} label="调用详情" />
+        </div>)}
+        <Pager before={before} next={page.data.next} jump={jump} />
+      </>}
   </Panel>
 }

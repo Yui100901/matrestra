@@ -1,140 +1,146 @@
 import CopyableID from '../../patterns/CopyableID'
 import { useState } from 'react'
-import { Alert, Button, Select } from 'antd'
-import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
-import type { SceneChange, SceneInstance, SceneInvocation, SceneOperation } from '../../api/generated'
+import { Alert, Button } from 'antd'
+import { ReloadOutlined } from '@ant-design/icons'
+import type { SceneChange, SceneTemplate } from '../../api/generated'
 import type { Context } from '../account/Workspace'
 import { has } from '../inventory/labels'
 import { requestLeave } from '../../patterns/useDraft'
-import { LoadState, PageHeader, Panel, Status } from '../../ui'
+import { LoadState, PageHeader, Panel } from '../../ui'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { targetParam } from '../../patterns/targetParam'
 import { useProjectAddress, useProjectTarget } from '../../patterns/projectTarget'
 import NextStep from '../../patterns/NextStep'
-import { useRead } from '../../patterns/useRead'
 import { useQuery } from '../../patterns/useQuery'
-import { current, empty, keyOf, option, ProjectChoice, sources, templateFor, version, type Data } from './common'
-import { Calls, Invoke } from './Calls'
-import Editor, { Description } from './Editor'
-import { fresh } from './Operation'
+import { empty, ProjectChoice, version, type Data } from './common'
+import Editor, { Summary } from './Editor'
+import Directory, { Requirements } from './Directory'
+import Instance from './Instance'
 import s from '../../patterns/Fields.module.css'
 
-type Area = Data & { account: Context['account']; selected: string; select: (id: string) => void; saved: (v: SceneChange) => void }
-function Area({ client, detail, catalog, account, selected, select, saved }: Area) {
-  const [draft, edit] = useState<SceneChange>()
-  const [invoke, prepare] = useState<SceneOperation>()
-  const [last, record] = useState<SceneInvocation>()
-  const define = has(account,'scenes.define'), bind = has(account,'scenes.bind')
-  const publish = has(account,'scenes.publish'), run = has(account,'scenes.run')
-  const { templates, instances, operations } = catalog
-  const projectId = detail.project.id
-  const grants = useRead(client, 'capabilities', !detail.environments.length && has(account, 'projects.manage'))
-  const manage = grants.data?.objects.some(v => v.module === 'projects' && v.id === projectId && v.actions.includes('projects.manage'))
-  const v = selected ? instances.find(r => r.id === selected) : instances[0]
-  if (selected && !v) return <Alert type="warning" title="当前场景不可用，请重新选择实例。"
-    action={<Button onClick={() => select('')}>返回项目场景</Button>} />
-  const t = v && templateFor(templates,v)
-  const items = operations.filter(o => o.ref.instanceId === v?.id)
-  const data = { client, detail, catalog }
-  const begin = () => {
-    const i: SceneInstance = { id: '', name: '', projectId, environment: detail.environments[0]?.id ?? '',
-      templateId: templates[0]?.id ?? '', templateVersion: templates[0]?.version ?? 0, revision: 0, disabled: false, bindings: [] }
-    edit({ ...empty, action: 'bind', instance: i })
+const fields = ['scene', 'template', 'version', 'invocation', 'view', 'create']
+
+function TemplateDetail({ data, account, item, edit }: {
+  data: Data; account: Context['account']; item: SceneTemplate; edit: (change: SceneChange) => void
+}) {
+  const { catalog, detail } = data
+  const { links, navigate } = useNavigation()
+  const versions = catalog.templates.filter(t => t.id === item.id)
+  const instances = catalog.instances.filter(v => v.templateId === item.id && v.templateVersion === item.version)
+  const project = detail.project.id
+  function bind() {
+    const params = { project, template: item.id, version: String(item.version), create: 'instance' }
+    navigate(links.find(p => p.id === 'scenes')!.href + '?' + new URLSearchParams(params))
   }
   return <>
-    <Panel title="场景模板" extra={define && <Button icon={<PlusOutlined aria-hidden="true" />} onClick={() => edit({ ...empty, action: 'template', template: {
-      id: '', projectId, name: '', version: 0, roles: [], inputs: [], outputs: [],
-    } })}>新建模板</Button>}>
-      {!templates.length && <NextStep kind={define ? 'required' : 'readonly'} message={define ?
-        '点击「新建模板」定义可复用的角色、输入和输出，再将模板绑定到实例。' : '请联系管理员添加模板，或申请本项目的模板定义权限。'} />}
-      {templates.map(t => <div key={t.id + t.version} className={s.row}>
-        <div className={s.grow}><strong>{t.name} · v{t.version}</strong>
-          <div className={s.muted}>{t.roles?.length ? t.roles.map(r => r.key + ' × ' + r.count + ' · v' + r.capability).join('、') : '纯流程'}
-            {' · '}{t.inputs?.length ?? 0} 项输入 · {t.outputs?.length ?? 0} 项输出</div>
+    <Panel title="模板详情" extra={<div className={s.actions}>
+      {catalog.canBind && <Button type="primary" disabled={!detail.environments.length} onClick={bind}>新建实例</Button>}
+      {catalog.canDefine && versions[0]?.version === item.version &&
+        <Button onClick={() => edit({ ...empty, action: 'template', template: item })}>编辑新版模板</Button>}
+    </div>}>
+      <div className={s.stack}>
+        <Requirements {...data} account={account} />
+        <Summary change={{ ...empty, action: 'template', template: item }} />
+        <div>模板编号 <CopyableID value={item.id} label="复制模板编号" /></div>
+        <div className={s.actions}>模板版本
+          {versions.map(t => t.version === item.version ? <strong key={t.version}>当前 v{t.version}</strong> :
+            <PageLink key={t.version} to="scenes" params={{ project, template: t.id, version: String(t.version) }}
+              label={'查看 v' + t.version} />)}
         </div>
-        {define && !templates.some(x => x.id === t.id && x.version > t.version) &&
-          <Button size="small" onClick={() => edit({ ...empty,action: 'template',template: t })}>编辑新版模板</Button>}
+      </div>
+    </Panel>
+    <Panel title={'使用此版本的可见实例 · ' + instances.length}>
+      {instances.map(v => <div className={s.row} key={v.id}>
+        <strong className={s.grow}>{v.name} · 修订 {v.revision}{v.disabled && ' · 已停用'}</strong>
+        <PageLink to="scenes" params={{ project, scene: v.id }} label="场景详情" />
       </div>)}
     </Panel>
-    <Panel title="场景实例" extra={bind && <Button disabled={!templates.length || !detail.environments.length} onClick={begin}>新建实例</Button>}>
-      {!detail.environments.length && (grants.error ? <NextStep kind="error" message={grants.error} retry={grants.reload} /> :
-        manage ? <NextStep kind="required" message="绑定场景实例需要先为项目添加环境。"
-          action={<PageLink to="projects" params={{ from: 'scenes', project: projectId }} label="前往设置环境" />} /> :
-          <NextStep kind="required" message="绑定场景实例需要环境，请联系有项目管理权限的成员添加。" />)}
-      {v ? <div className={s.stack}>
-        <Select aria-label="选择场景实例" value={v.id} options={instances.map(i => option(i.id, i.name + ' · 修订 ' + i.revision + (i.disabled ? ' · 已停用' : '')))}
-          onChange={id => { select(id); record(undefined) }} />
-        <div className={s.actions}>
-          <strong>{v.name}</strong>
-          <Status tone={v.disabled ? 'neutral' : 'success'}>{v.disabled ? '已停用' : '已绑定'}</Status>
-          <span>{detail.environments.find(x => x.id === v.environment)?.name} · {t?.name} v{v.templateVersion}</span>
-          {!v.disabled && bind && <>
-            <Button size="small" onClick={() => edit({ ...empty,action: 'bind',instance: v })}>编辑绑定</Button>
-            <Button size="small" danger onClick={() => edit({ ...empty,action: 'retire',instance: v })}>停用实例</Button>
-          </>}
-        </div>
-        <div>实例编号 <CopyableID value={v.id} label="复制实例编号" /></div>
-        {v.bindings?.map(b => <div className={s.row} key={b.reference}>
-          <strong>{b.role}</strong><span>{detail.references.find(x => x.id === b.reference)?.resource.name ?? b.target}</span>
-          <span className={s.muted}>修订 {b.targetRevision} · {b.entry}</span>
-        </div>)}
-      </div> : <p className={s.muted}>还没有可见实例。</p>}
-    </Panel>
-    {v && <>
-      <Panel title="项目操作" extra={!v.disabled && publish && t && <Button type="primary"
-        disabled={!catalog.flows && !t.roles?.some(r => r.count === 1 && r.fields.some(f => f.startsWith('action.')))}
-        onClick={() => edit({ ...empty,action: 'publish', operation: fresh(v,t,catalog.devices) })}>新建操作</Button>}>
-        {!items.length && <p className={s.muted}>可按调用来源发布独立的操作版本。</p>}
-        {items.map(o => {
-          const active = current(v,o)
-          return <article key={keyOf(o.ref)} className={s.row} aria-label={version(o.ref)}>
-            <div className={s.grow}>
-              <strong>{o.name} · {version(o.ref)}</strong>
-              <div>{sources[o.source]} · {o.kind === 'flow' ? '流程 v' + o.graphVersion : '单台动作'} · {o.entry} · 修订 {o.bindingRevision}</div>
-              <details><summary>操作范围</summary><Description item={o} /></details>
-            </div>
-            <Status tone={active ? 'success' : 'neutral'}>{active ? '已发布' : o.disabled || v.disabled ? '已停用' : '绑定已变化'}</Status>
-            {run && active && o.source === 'API' && <Button onClick={() => prepare(o)}>调用操作</Button>}
-            {publish && !v.disabled && !items.some(x => x.ref.key === o.ref.key && x.ref.version > o.ref.version) &&
-              <Button onClick={() => edit({ ...empty, action: 'publish', operation: { ...o, disabled: false, bindingRevision: v.revision, ref: { ...o.ref, version: o.ref.version + 1 } } })}>编辑新版操作</Button>}
-            {publish && !o.disabled && <Button danger onClick={() => edit({ ...empty,action: 'disable',ref: o.ref })}>停用操作</Button>}
-          </article>
-        })}
-      </Panel>
-      <Calls key={v.id + (last?.id ?? '')} client={client} instanceId={v.id} accepted={last} />
-      {invoke && <Invoke item={invoke} name={v.name} client={client} close={() => prepare(undefined)}
-        accepted={v => { record(v); prepare(undefined) }} />}
-    </>}
-    {draft && <Editor data={data} initial={draft} saved={saved} close={() => edit(undefined)}
-      canReadTypes={catalog.devices && account.permissions.includes('nodes.types')} />}
   </>
 }
 
-export default function Scenes({ client, account }: Context) {
-  const { params, replaceQuery } = useNavigation()
-  const linked = targetParam(params, 'scene')
-  const [target, choose] = useProjectTarget(linked !== undefined)
-  const id = account.scoped.includes('projects.read') ? target ?? '' : ''
-  const selected = linked ?? ''
-  function select(value: string) {
-    replaceQuery(q => { if (value) q.set('scene', value); else q.delete('scene') })
+function initial(data: Data, kind: string, template?: SceneTemplate): SceneChange | undefined {
+  const { project, environments } = data.detail
+  if (kind === 'template' && data.catalog.canDefine) return {
+    ...empty, action: 'template', template: { id: '', projectId: project.id, name: '', version: 0, roles: [], inputs: [], outputs: [] },
   }
+  if (kind === 'instance' && data.catalog.canBind && environments.length && data.catalog.templates.length) {
+    const chosen = template ?? (data.catalog.templates.length === 1 ? data.catalog.templates[0] : undefined)
+    return { ...empty, action: 'bind', instance: {
+      id: '', name: '', projectId: project.id, environment: environments.length === 1 ? environments[0]!.id : '',
+      templateId: chosen?.id ?? '', templateVersion: chosen?.version ?? 0, revision: 0, disabled: false, bindings: [],
+    } }
+  }
+}
+
+export default function Scenes({ client, account }: Context) {
+  const { params, replaceQuery, links, hasReturn, returnPath, memory } = useNavigation()
+  const scene = targetParam(params, 'scene')
+  const templateId = targetParam(params, 'template')
+  const revision = targetParam(params, 'version')
+  const create = targetParam(params, 'create')
+  const view = targetParam(params, 'view')
+  const invocation = targetParam(params, 'invocation')
+  const [target, choose] = useProjectTarget(fields.some(k => params.has(k)))
+  const id = account.scoped.includes('projects.read') ? target ?? '' : ''
   const [message, notify] = useState('')
-  const data = useQuery(client,'sceneCatalog',{ id }, !!id)
-  const info = useQuery(client,'projectDetail',{ id }, !!id)
-  useProjectAddress(target, data.data ? info.data?.project : undefined, !id || !!info.error || !!data.error)
-  function refresh() { data.reload(); info.reload() }
-  function changed(v: SceneChange) {
-    const next = v.instance?.id ?? v.operation?.ref.instanceId ?? v.ref?.instanceId
-    if (next) select(next)
-    notify(v.template ? '已保存模板 v' + v.template.version : v.instance ? (v.instance.disabled ? '实例已停用' : '已保存绑定修订 ' + v.instance.revision) :
-      v.operation ? '已发布 ' + version(v.operation.ref) : '操作已停用')
+  const [draft, set] = useState<SceneChange>()
+  const content = useQuery(client, 'sceneCatalog', { id }, !!id)
+  const info = useQuery(client, 'projectDetail', { id }, !!id)
+  useProjectAddress(target, content.data ? info.data?.project : undefined, !id || !!info.error || !!content.error)
+  const data = content.data && info.data ? { client, detail: info.data, catalog: content.data } : undefined
+  const invalid = [scene, templateId, revision, create, invocation, view].includes(null) ||
+    (scene && (templateId || create)) || (view && (view !== 'history' || !scene)) || (invocation && !scene) ||
+    (revision && (!templateId || !/^[1-9]\d*$/.test(revision) || !Number.isSafeInteger(Number(revision)))) ||
+    (create && (!['instance', 'template'].includes(create) || templateId && create === 'template'))
+  const instance = data?.catalog.instances.find(v => v.id === scene)
+  const template = data?.catalog.templates.find(t => t.id === templateId && (!revision || t.version === Number(revision)))
+  const missing = scene && !instance || templateId && !template
+  const changes = draft ?? (data && create && !invalid && !missing ? initial(data, create, template) : undefined)
+  function reset() {
+    replaceQuery(q => { for (const k of fields) q.delete(k) })
+    set(undefined); notify('')
+  }
+  function refresh() { content.reload(); info.reload() }
+  function edit(value: SceneChange) {
+    memory.y = window.scrollY
+    memory.row = document.activeElement?.closest<HTMLElement>('[data-list-row]')?.dataset.listRow
+    set(value); notify('')
+  }
+  function saved(value: SceneChange) {
+    const t = value.template
+    const next = value.instance?.id ?? value.operation?.ref.instanceId ?? value.ref?.instanceId
+    replaceQuery(q => {
+      q.delete('create')
+      if (next) {
+        q.delete('template'); q.delete('version')
+        if (next !== scene) q.delete('invocation')
+        q.set('scene', next)
+      } else if (t) {
+        q.set('template', t.id)
+        q.set('version', String(t.version))
+      }
+    })
+    set(undefined)
+    notify(t ? '已保存模板 v' + t.version : value.instance ? (value.instance.disabled ? '实例已停用' : '已保存绑定修订 ' + value.instance.revision) :
+      value.operation ? '已发布 ' + version(value.operation.ref) : '操作已停用')
+    memory.y = undefined; memory.row = undefined
+    window.scrollTo(0, 0)
     refresh()
   }
+  const stop = changes?.action === 'retire' || changes?.action === 'disable'
+  const editor = data && changes && <Editor data={data} initial={changes} saved={saved}
+    back={!!create && returnPath === links.find(l => l.id === 'scenes')?.href}
+    close={() => { set(undefined); replaceQuery(q => q.delete('create')) }}
+    canReadTypes={data.catalog.devices && account.permissions.includes('nodes.types')} />
+  if (editor && !stop) return editor
+  const detail = !!(scene || templateId || create)
   return <div className={s.stack}>
-    <PageHeader title="场景与操作" description="按项目复用模板，核对实例绑定、发布范围和每次调用的结果。"
-      actions={id && <Button icon={<ReloadOutlined aria-hidden="true" />} onClick={refresh}>刷新场景</Button>} />
-    {(!id || !data.data?.templates.length) && <Panel title="开始使用场景">
+    <PageHeader title="场景与操作" description={detail ? data?.detail.project.name : '按项目查看场景实例、模板和调用记录。'}
+      actions={<>
+        {detail && id && !hasReturn && <PageLink to="scenes" params={{ project: id }} label="返回场景目录" />}
+        {id && <Button icon={<ReloadOutlined aria-hidden="true" />} onClick={refresh}>刷新场景</Button>}
+      </>} />
+    {(!id || data && !data.catalog.templates.length) && <Panel title="开始使用场景">
       <div className={s.stack}>
         <strong>项目与环境 → 场景模板 → 场景实例 → 发布操作</strong>
         <span>先选择项目并添加环境，再定义模板。创建实例时选择环境、绑定资源，最后发布可调用的操作。</span>
@@ -143,18 +149,22 @@ export default function Scenes({ client, account }: Context) {
         </div>}
       </div>
     </Panel>}
-    <Panel>
+    {(!detail || invalid || !id || info.error || content.error) && <Panel>
       <ProjectChoice account={account} name={info.data?.project.name} label="所属项目" client={client} value={id} choose={value => {
-        requestLeave(() => { choose(value); notify('') })
+        requestLeave(() => { reset(); choose(value); memory.filters = undefined })
       }} />
       {info.data && <div>项目编号 <CopyableID value={info.data.project.id} label="复制项目编号" /></div>}
-      {(target === null || info.error || data.error) && <Alert type="warning" title="当前项目不可用或链接不明确，请重新选择项目。" />}
-    </Panel>
+      {(target === null || info.error || content.error) && <Alert type="warning" title="当前项目不可用或链接不明确，请重新选择项目。" />}
+    </Panel>}
     {message && <Alert type="success" title={message} showIcon />}
-    {linked === null ? <Alert type="warning" title="场景链接不明确，请重新选择实例。"
-      action={<Button onClick={() => select('')}>返回项目场景</Button>} /> : !id ? null :
-      data.error || info.error ? <NextStep kind="error" message={data.error || info.error || '项目不可用'} retry={refresh} /> :
-        !data.data || !info.data ? <LoadState state="loading" /> :
-        <Area key={id} client={client} detail={info.data} catalog={data.data} account={account} selected={selected} select={select} saved={changed} />}
+    {invalid ? <Alert type="warning" title="场景链接不明确，请重新选择实例。"
+      action={<Button onClick={reset}>返回项目场景</Button>} /> : !id ? null :
+      content.error || info.error ? <NextStep kind="error" message={content.error || info.error || '项目不可用'} retry={refresh} /> :
+        !data ? <LoadState state="loading" /> : missing || create && !changes ?
+          <Alert type="warning" title="当前场景不可用，请重新选择实例。" action={<Button onClick={reset}>返回项目场景</Button>} /> :
+          template ? <TemplateDetail item={template} data={data} account={account} edit={edit} /> :
+            instance ? <Instance key={instance.id} item={instance} data={data} edit={edit} history={view === 'history'} invocation={invocation ?? ''} /> :
+              <Directory key={id} data={data} account={account} />}
+    {editor}
   </div>
 }

@@ -60,7 +60,11 @@ async function fixture(browser, url, code, tag, viewport, watch) {
   const click = name => button(page,name).click()
   const edit = async name => {
     await click(name)
-    await settledDialog(page)
+    if (['停用操作', '停用实例', '调用操作'].includes(name)) await settledDialog(page)
+    else {
+      await page.getByRole('region', { name: '场景配置' }).waitFor()
+      assert.equal(await page.getByRole('dialog').count(), 0)
+    }
   }
   const preview = async (inspect = async () => {}) => {
     const [r] = await Promise.all([
@@ -144,24 +148,24 @@ async function iot(viewport, watch) {
       await click('添加输入参数')
       await click('添加输出字段')
     }
-    const form = await settledDialog(page)
+    const form = page.getByRole('region', { name: '场景配置' })
     for (const viewport of [...sizes].reverse()) {
       await page.setViewportSize(viewport)
-      const body = form.locator('.ant-modal-body')
-      assert.ok(await body.evaluate(el => el.scrollHeight > el.clientHeight))
+      assert.ok(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight))
       for (const end of [false, true]) {
-        await body.evaluate((el, end) => { el.scrollTop = end ? el.scrollHeight : 0 }, end)
-        for (const el of [text(form, '保存场景模板'), form.locator('.ant-modal-close'), button(form, '预览变更'), button(form, '取消')]) {
+        await page.evaluate(end => window.scrollTo(0, end ? document.documentElement.scrollHeight : 0), end)
+        for (const el of [text(form, '保存场景模板'), button(form, '预览变更'), button(form, '取消')]) {
           const rect = await el.boundingBox()
           assert.ok(rect.y >= 0 && rect.y + rect.height <= viewport.height)
         }
-        assert.equal(await body.evaluate(el => el.scrollTop > 0), end)
+        assert.equal(await page.evaluate(() => scrollY > 0), end)
         await noOverflow(page)
       }
       const bounds = await Promise.all(['下限','上限'].map(name => field(form, '输入参数1' + name).boundingBox()))
       assert.ok(Math.abs(bounds[0].width - bounds[1].width) < 2)
     }
     await page.setViewportSize(viewport)
+    await page.evaluate(() => window.scrollTo(0, 0))
     for (const i of [2, 1]) {
       await click('移除输入参数' + i)
       await click('移除输出字段' + i)

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, box, button, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
+import { api, apply, assign, bootstrap, box, button, enable, field, member, noOverflow, text } from './live.mjs'
 import { selectSceneOption } from './scene-preview.mjs'
 import { sensorSchema } from './sensor-fixture.mjs'
 
@@ -28,8 +28,9 @@ try {
     const submit = button(page, '预览变更')
     async function open(edit = false) {
       await page.goto(path)
+      if (edit) await page.getByRole('link', { name: '模板详情', exact: true }).click()
       await click(edit ? '编辑新版模板' : '新建模板')
-      await settledDialog(page)
+      await page.getByRole('region', { name: '场景配置' }).waitFor()
       await noOverflow(page)
     }
     async function pure(readable) {
