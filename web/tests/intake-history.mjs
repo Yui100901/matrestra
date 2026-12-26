@@ -6,8 +6,9 @@ import { button, field } from './live.mjs'
 export async function discardAndReturn(page, url, restored) {
   const visit = () => page.evaluate(() => history.state.visit)
   const nodes = await visit()
-  const probe = await page.evaluateHandle(() => {
-    const result = {}
+  const probe = await button(page, '打开导航').evaluateHandle(opener => {
+    const result = { refocused: false }
+    opener.addEventListener('focus', () => { result.refocused = true }, { once: true })
     const push = history.pushState
     history.pushState = function (...args) {
       history.pushState = push
@@ -24,11 +25,13 @@ export async function discardAndReturn(page, url, restored) {
   await button(page, '放弃并离开').click()
   await page.waitForFunction(result => result.path, probe)
   const { home, path, current } = await probe.jsonValue()
-  await probe.dispose()
   assert.equal(path, '/console/home')
   assert.equal(current, path, 'the destination must be current before Back can run')
   assert.ok(nodes && home && nodes !== home)
+  await page.getByRole('dialog').first().waitFor({ state: 'hidden' })
   await restored()
+  assert.equal((await probe.jsonValue()).refocused, false, 'closing the drawer must not steal focus')
+  await probe.dispose()
   assert.equal(page.url(), url + '/console/nodes')
   assert.equal(await visit(), nodes)
   await page.goForward()
