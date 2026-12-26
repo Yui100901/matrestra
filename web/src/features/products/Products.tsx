@@ -92,6 +92,7 @@ export default function Products({ account, client }: Context) {
       edit={value => { clear(); edit(value) }} submit={() => preview(draft)}
       latest={() => void run(() => refresh(draft.id))} /> : detail ?
       <Overview data={detail} deviceRead={deviceRead} rights={rights} busy={busy} start={start}
+        canReadType={account.permissions.includes('nodes.types') || account.scoped.includes('nodes.types')}
         nodeClient={account.scoped.includes('nodes.read') ? client : undefined} /> :
       canRead ? <Panel title="产品清单">
         <Input allowClear value={query} aria-label="搜索产品" placeholder="按名称或产品标识搜索" onChange={e => search(e.target.value)} />

@@ -1,4 +1,4 @@
-import type { PropsWithChildren } from 'react'
+import type { PropsWithChildren, ReactNode } from 'react'
 import { Alert, Modal } from 'antd'
 import s from './Review.module.css'
 
@@ -25,7 +25,7 @@ export function Review({ open, title, action, danger, error, close, confirm, dis
   </Modal>
 }
 
-export function Details({ values }: { values: [string, string][] }) {
+export function Details({ values }: { values: [string, ReactNode][] }) {
   return <dl className={s.details}>{values.map(([name, value]) =>
     <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
 }

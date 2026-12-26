@@ -1,3 +1,4 @@
+import CopyableID from '../../patterns/CopyableID'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input, Modal, Pagination, Select } from 'antd'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
@@ -168,7 +169,7 @@ export default function Projects({ client, account }: Context) {
           <Button onClick={() => setEdit({ action: 'rename', title: '修改项目名称', name: current.name })}>重命名</Button>
           <Button danger onClick={() => preview('delete', {})}>预览删除</Button>
         </div>}>
-          <p className={s.code}>{current.id}</p>
+          <div>项目编号 <CopyableID value={current.id} label="复制项目编号" /></div>
           {allowed('projects.settings') && <PageLink to="settings" params={{ project: current.id }} label="查看配置" />}
           {detail.environments.map(e => <div className={s.row} key={e.id}>
             <div className={s.grow}><strong>{e.name}</strong><div className={s.muted}>环境修订 {e.revision}</div></div>
@@ -218,7 +219,7 @@ export default function Projects({ client, account }: Context) {
     </Modal>}
     {lookup && <Modal open title="引用授权" footer={null} onCancel={() => setLookup(undefined)}>
       {!lookup.length && <LoadState state="empty" />}
-      {lookup.map(m => <div className={s.row} key={m.memberId}><span className={s.code}>{m.memberId}</span>
+      {lookup.map(m => <div className={s.row} key={m.memberId}><CopyableID value={m.memberId} label="复制成员编号" />
         {m.objects.flatMap(o => o.actions).join('、')}</div>)}
     </Modal>}
     {review && current && review.change.projectId === current.id && <Sensitive client={client} title={titles[review.change.action] ?? '核对项目变更'} danger="变更会影响项目内的关联，共享资源仍由原模块保管。"
@@ -228,7 +229,7 @@ export default function Projects({ client, account }: Context) {
       <p>{current?.name} · 下一修订 {review.impact.nextRevision}</p>
       {review.impact.resource && <p>{review.impact.resource.name} · 能力版本 {review.impact.capability} · {review.change.fields?.join('、')}</p>}
       <p>涉及 {review.impact.environments.length} 个环境、{review.impact.references.length} 条引用、{review.impact.grants} 条授权和 {review.impact.scenes.length} 个场景。</p>
-      {review.impact.references.map(id => <p className={s.code} key={id}>{id}</p>)}
+      {review.impact.references.map(id => <div key={id}><CopyableID value={id} label="复制引用编号" /></div>)}
     </Sensitive>}
   </div>
 }

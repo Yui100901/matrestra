@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, recordBuild, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
+import { api, apply, assign, bootstrap, button, choose, enable, field, identifier, member, noOverflow, settledDialog, text } from './live.mjs'
 import { checkDeviceModules, checkPreflight, deviceAssembly, eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
 const tag = deviceAssembly('sensors')
@@ -256,7 +256,7 @@ try {
       const location = new URL(controller.url())
       assert.equal(location.pathname, '/console/' + route)
       assert.equal(location.searchParams.get('node'), left.node.id)
-      if (route === 'nodes') await text(controller, left.node.id).waitFor()
+      if (route === 'nodes') await identifier(controller, left.node.id).waitFor()
       if (route === 'devices') {
         await text(controller, '会话代次').waitFor()
         assert.equal(await text(controller, right.node.name).count(), 0)

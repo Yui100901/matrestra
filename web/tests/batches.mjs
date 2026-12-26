@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, recordBuild, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, text } from './live.mjs'
+import { api, apply, assign, bootstrap, button, choose, enable, field, identifier, member, noOverflow, text } from './live.mjs'
 import { checkDeviceModules, checkPreflight, deviceAssembly, eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
 const tag = deviceAssembly('iot')
@@ -108,7 +108,7 @@ try {
       await button(page, '重试读取').waitFor({ state: 'hidden' })
     } else await text(page, '执行图 · 未安装').waitFor()
     await button(page.getByRole('group', { name: '任务状态' }), '待处理').click()
-    await text(page, paused.summary.id).waitFor()
+    await identifier(page, paused.summary.id).waitFor()
     await noOverflow(page)
     assert.equal(await button(page, '继续下一批').count(), 0)
     await page.getByRole('link', { name: '查看原任务' }).click()

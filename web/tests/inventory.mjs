@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { launch, withHost } from './runtime.mjs'
 import { typeDraft } from '../src/features/inventory/typeDraft.ts'
-import { api, apply, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, text } from './live.mjs'
+import { api, apply, assign, bootstrap, button, check, choose, enable, field, identifier, member, noOverflow, text, verifyCopy } from './live.mjs'
 
 const descriptor = typeDraft({ name: '属性', token: 'do-not-keep', schema: {
   properties: [{ key: 'x', value: 'do-not-keep' }], events: [],
@@ -104,6 +104,12 @@ try {
     await button(dialog, '确认登记').click()
     await dialog.waitFor({ state: 'hidden' })
     await button(editor, '节点详情').click()
+    await text(editor, '温控').waitFor()
+    const [created] = await api(editor, url, 'nodes')
+    const compact = identifier(editor, created.id)
+    assert.equal(await compact.innerText(), created.id.slice(0, 4) + '…' + created.id.slice(-6))
+    assert.ok(!(await editor.locator('main').innerText()).includes(created.id))
+    await verifyCopy(editor, '复制节点标识', created.id)
     await button(editor, '编辑节点').click()
     await field(editor, '节点名称').fill('控制器一')
     await field(editor, '端点1主机').fill('new.test')
@@ -113,6 +119,13 @@ try {
     const [node] = await api(editor, url, 'nodes')
     assert.equal(node.revision, 2)
     const detail = await api(editor, url, 'nodes/detail', { id: node.id })
+    let typeRequests = 0
+    peer.on('request', request => { if (request.url().includes('/api/v1/nodes/types')) typeRequests++ })
+    await peer.goto(url + '/console/nodes?node=' + node.id)
+    await identifier(peer, node.typeId).waitFor()
+    assert.equal(await text(peer, '温控').count(), 0)
+    assert.equal(typeRequests, 0)
+    await noOverflow(peer)
     assert.equal(detail.endpoints[0].host, 'new.test')
     assert.deepEqual(detail.endpoints[0].capabilities, ['action.reset'])
 
@@ -168,7 +181,7 @@ try {
     assert.equal(await result.getByRole('link').count(), 1)
     await noOverflow(editor)
     await result.getByRole('link', { name: '节点详情' }).click()
-    await text(editor, node.id).waitFor()
+    await identifier(editor, node.id).waitFor()
     await button(editor, '返回资源目录').click()
     await result.waitFor()
     assert.equal(await field(editor, '关键词').inputValue(), '控制器')

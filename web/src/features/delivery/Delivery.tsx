@@ -1,3 +1,4 @@
+import CopyableID from '../../patterns/CopyableID'
 import { useEffect, useState } from 'react'
 import { Alert, Input, Select, Tabs, Tag } from 'antd'
 import type { Project } from '../../api/generated'
@@ -61,7 +62,7 @@ export default function Delivery(props: Context) {
           onChange={id => {
             requestLeave(() => setTarget(id))
           }} />
-        {project && <div className={s.actions}><Tag>项目修订 {project.revision}</Tag><span className={s.code}>{project.id}</span></div>}
+        {project && <div className={s.actions}><Tag>项目修订 {project.revision}</Tag><CopyableID value={project.id} label="复制项目编号" /></div>}
       </div>}
     </Panel>
     {canRead && (target === null || exact.error) && <Alert type="warning" title="当前项目不可用或链接不明确，请重新选择项目。" />}

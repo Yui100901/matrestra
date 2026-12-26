@@ -1,3 +1,4 @@
+import CopyableID from '../../patterns/CopyableID'
 import { Button, Checkbox, Input, InputNumber, Select } from 'antd'
 import { features } from '@features'
 import type { Client } from '../../api/client'
@@ -106,7 +107,7 @@ export function Parameters({ ports, source, inputs, set }: {
   return <>{ports.map(p => {
     if (p.setting) return <div className={s.note} key={p.name}>
       <strong>{p.label || p.name} · {kinds[p.kind]}</strong>
-      <div className={s.code}>固定配置 v{p.setting.version} · {p.setting.id}</div>
+      <div>固定配置 v{p.setting.version} · <CopyableID value={p.setting.id} label="复制配置编号" /></div>
       由执行人权限读取，不可覆盖。
     </div>
     const value = inputs.find(v => v.name === p.name)

@@ -1,3 +1,4 @@
+import CopyableID from '../../patterns/CopyableID'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Select } from 'antd'
 import type { ContainerOperation, Project } from '../../api/generated'
@@ -7,7 +8,7 @@ import { LoadState, PageHeader, Panel } from '../../ui'
 import { useProjectAddress, useProjectTarget } from '../../patterns/projectTarget'
 import { useQuery } from '../../patterns/useQuery'
 import type { Context } from '../account/Workspace'
-import { Code, Summary } from './Common'
+import { Summary } from './Common'
 import Inventory from './Inventory'
 import RecordView from './Record'
 import Transfer, { type Plan } from './Transfer'
@@ -88,7 +89,7 @@ export default function Containers({ client, generation, account }: Context) {
           }} />
         {error && <Alert type="error" title={error} action={<Button onClick={reload}>重试</Button>} />}
         {(!canRead || target === null || detail.error) && <Alert type="warning" title="当前项目不可用或链接不明确，请重新选择项目。" />}
-        {project && <Code label="项目标识" value={project.id} />}
+        {project && <div>项目编号 <CopyableID value={project.id} label="复制项目编号" /></div>}
       </div>
     </Panel>
     {project && <ProjectView key={project.id + ':' + generation} client={client} project={project} />}

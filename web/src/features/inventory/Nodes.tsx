@@ -6,6 +6,7 @@ import { useRead } from '../../patterns/useRead'
 import { nodeHref, useNavigation } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import { useListPosition } from '../../patterns/visits'
+import CopyableID from '../../patterns/CopyableID'
 import { useDraft } from '../../patterns/useDraft'
 import { Addresses, NodeProfile } from './NodeProfile'
 import { Review } from '../../patterns/Review'
@@ -102,7 +103,7 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
         {schema && <Contract value={schema} />}
         <Series label="端点" items={draft.endpoints} template={endpoint} limit={32} change={endpoints => edit({ ...draft, endpoints })}>
           {(e, set, n) => <>
-            {e.id && <span className={s.code}>{e.id}</span>}
+            {e.id && <CopyableID value={e.id} label="复制端点标识" />}
             <div className={s.fields}>
               <label className={s.field}>端点名称<Input aria-label={'端点' + n + '名称'} maxLength={80} value={e.label} onChange={ev => set({ ...e, label: ev.target.value })} /></label>
               <label className={s.field}>协议<Select aria-label={'端点' + n + '协议'} value={e.transport}
@@ -133,7 +134,7 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
         <Input aria-label="搜索节点" placeholder="名称或标识" allowClear value={keyword} onChange={e => search(e.target.value)} />
         {!matches ? !list.error && <LoadState state="loading" /> : !matches.length ? <LoadState state="empty" /> :
           matches.map(n => <div key={n.id} data-list-row={n.id} className={s.row}>
-            <div className={s.grow}><strong>{n.name}</strong> · {kinds[n.kind]} · 修订 {n.revision}<div className={s.code}>{n.id}</div></div>
+            <div className={s.grow}><strong>{n.name}</strong> · {kinds[n.kind]} · 修订 {n.revision}<div><CopyableID value={n.id} label="复制节点标识" /></div></div>
             <Button disabled={busy} onClick={() => navigate(nodeHref('/console/nodes', n.id))}>节点详情</Button>
           </div>)}
       </Panel>}
@@ -141,7 +142,8 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
         <div className={s.stack}>
           <Onboarding key={detail.id} client={client} account={account} node={detail} caps={access.data}
             properties={detail.schema.properties.length} refresh={() => { void access.reload(); void list.reload() }} />
-          <NodeProfile detail={detail} />
+          <NodeProfile detail={detail} client={client} canReadType={has(account, 'nodes.types')}
+            typeName={types.data?.find(t => t.id === detail.typeId && t.version === detail.version)?.name} />
           {Extension && <Extension key={detail.id + ':' + detail.revision} {...context} node={detail} />}
           {manage && <div className={s.actions}>
             <Button type="primary" disabled={busy} onClick={() => begin({ action: 'update', id: detail.id, revision: detail.revision, name: detail.name,

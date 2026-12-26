@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, recordBuild, withHost, withZoom } from './runtime.mjs'
-import { api, assign, bootstrap, box, button, check, enable, field, member, noOverflow, opaqueDialog, settledDialog, text } from './live.mjs'
+import { api, assign, bootstrap, box, button, check, enable, field, identifier, member, noOverflow, opaqueDialog, settledDialog, text, verifyCopy } from './live.mjs'
 import { acceptable, addition, append, valid } from '../src/features/engine/model.ts'
 
 const first = addition(), twice = append(first, first)
@@ -62,6 +62,11 @@ async function proof(page, password) {
 }
 async function publish(page) {
   await opaqueDialog(page, () => click(page, '发布预检'))
+  const plan = dialog(page).locator('code[title]').filter({ hasText: /^[a-f0-9]{8}…[a-f0-9]{8}$/i })
+  const hash = await plan.getAttribute('title')
+  assert.match(hash, /^[a-f0-9]{64}$/i)
+  assert.ok(!(await dialog(page).innerText()).includes(hash))
+  await verifyCopy(page, '复制计划摘要', hash)
   await click(page, '确认发布')
   await dialog(page).waitFor({ state: 'hidden' })
   await page.getByText(/已发布 v1，自动化规则需单独启用/).waitFor()
@@ -266,9 +271,9 @@ try {
       await click(page.getByRole('group', { name: '任务状态' }), '待处理')
       await text(page, '当前条件没有匹配结果').waitFor()
       await click(page, '清空条件')
-      await text(page, active.id).waitFor()
+      await identifier(page, active.id).waitFor()
       await click(page.getByRole('group', { name: '任务状态' }), '进行中')
-      await text(page, active.id).waitFor()
+      await identifier(page, active.id).waitFor()
       assert.equal(await page.locator('main article').count(), 1)
       await page.getByRole('link', { name: '查看原任务' }).click()
       await text(page, '运行结果 · 执行中').waitFor()
@@ -276,10 +281,11 @@ try {
       assert.equal(new URL(page.url()).searchParams.get('graph'), saved.id)
       await click(page, '关闭面板')
       await click(page, '返回任务中心')
-      await text(page, active.id).waitFor()
+      await identifier(page, active.id).waitFor()
       await click(page.getByRole('group', { name: '任务状态' }), '完成')
       await text(page, '任务记录 · 2').waitFor()
       assert.equal(await text(page, active.id).count(), 0)
+      assert.equal(await identifier(page, active.id).count(), 0)
       await page.goto(url + '/console/calendar')
       await field(page, '选择日期').fill('2026-12-23')
       await text(page, '2026-12-23 · 0 项').waitFor()
@@ -375,7 +381,7 @@ try {
         await page.keyboard.press('Escape')
         await dialog(page).waitFor({ state: 'hidden' })
         await click(page, '运行与规则')
-        await text(page, '固定配置 v1 · ' + one.id).waitFor()
+        await page.getByText(/^固定配置 v1 ·/).filter({ has: identifier(page, one.id) }).waitFor()
         await stillFive(dialog(page))
         assert.equal(await check(page, '填写 n').count(), 0)
         await click(page, '手动启动')

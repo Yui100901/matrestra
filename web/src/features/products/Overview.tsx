@@ -17,12 +17,13 @@ type Props = {
   data: ProductDetail
   rights: string[]
   deviceRead: boolean
+  canReadType: boolean
   nodeClient?: Client
   busy: boolean
   start: (action: string, values?: Partial<ProductChange>) => void
 }
 
-export default function Overview({ data, rights, deviceRead, nodeClient, busy, start }: Props) {
+export default function Overview({ data, rights, deviceRead, canReadType, nodeClient, busy, start }: Props) {
   const [node, show] = useState('')
   const p = data.product
   const policy = rights.includes('products.policy')
@@ -82,6 +83,6 @@ export default function Overview({ data, rights, deviceRead, nodeClient, busy, s
           </>}
         </div>)}
     </Panel>
-    {node && nodeClient && <NodeDialog key={node} client={nodeClient} id={node} close={() => show('')} />}
+    {node && nodeClient && <NodeDialog key={node} canReadType={canReadType} client={nodeClient} id={node} close={() => show('')} />}
   </>
 }

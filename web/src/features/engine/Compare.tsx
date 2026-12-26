@@ -1,3 +1,4 @@
+import CopyableID from '../../patterns/CopyableID'
 import type { GraphDraft, GraphNode } from '../../api/generated'
 import { channels } from './model'
 import s from '../../patterns/Fields.module.css'
@@ -15,8 +16,8 @@ export default function Compare({ before, draft }: { before?: GraphDraft; draft:
     <strong>{draft.nodes.length} 个节点 · {draft.edges.length} 条连线</strong>
     {draft.nodes.filter(n => n.type === 'engine.start').map(n =>
       <div className={s.note} key={n.id}>入口 {n.id}　{n.sources?.map(v => channels[v] ?? v).join('、') || '暂停'}
-        {n.parameters?.map(p => p.setting && <div key={p.name} className={s.code}>
-          {p.name} 固定配置 v{p.setting.version} · {p.setting.id}
+        {n.parameters?.map(p => p.setting && <div key={p.name}>
+          {p.name} 固定配置 v{p.setting.version} · <CopyableID value={p.setting.id} label="复制配置编号" />
         </div>)}
       </div>)}
     {changed.map(n => <details key={n.id}>

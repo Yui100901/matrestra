@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createHmac } from 'node:crypto'
 import { launch, recordBuild, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, choose, enable, field, member, newProjectFrom, noOverflow, secret, text } from './live.mjs'
+import { api, apply, assign, bootstrap, button, choose, enable, field, identifier, member, newProjectFrom, noOverflow, secret, text } from './live.mjs'
 
 import { areas, emptyInventory, jobDraft } from '../src/features/delivery/job.ts'
 import { fragment, supported } from '../src/features/delivery/templates.ts'
@@ -250,19 +250,19 @@ try {
       const other = await api(page, url, 'projects/apply', { change: { action: 'create', name: 'A 另一个项目' } })
       await page.setViewportSize({ width: 1440, height: 960 })
       await page.goto(url + '/console/delivery?project=' + other.id)
-      await text(page, other.id).first().waitFor()
+      await identifier(page, other.id).first().waitFor()
       const menu = async (name, expected) => {
         await page.getByRole('link', { name, exact: true }).click()
-        await text(page.locator('main'), expected.id).first().waitFor()
+        await identifier(page.locator('main'), expected.id).first().waitFor()
         await page.locator('main').getByText(expected.name, { exact: false }).first().waitFor()
       }
       await choose(page, '选择项目', project.name)
-      await text(page, project.id).first().waitFor()
+      await identifier(page, project.id).first().waitFor()
       if (tag === 'complete') await menu('场景与操作', project)
       await menu('分层配置', project)
       await menu('项目工作台', project)
       await button(page, other.name).click()
-      await text(page, other.id).first().waitFor()
+      await identifier(page, other.id).first().waitFor()
       if (tag === 'complete') await menu('容器与应用迁移', other)
       await menu('项目交付', other)
       await page.goto(url + '/console/delivery?project=' + project.id + '&project=' + other.id)
@@ -271,7 +271,7 @@ try {
       await page.getByRole('link', { name: '项目工作台', exact: true }).click()
       await page.getByText(/请重新选择项目/).waitFor()
       await button(page, project.name).click()
-      await text(page, project.id).first().waitFor()
+      await identifier(page, project.id).first().waitFor()
       await page.goto(url + '/console/delivery?project=missing')
       await page.getByText(/请重新选择项目/).waitFor()
       assert.equal(await page.getByRole('tab').count(), 0)

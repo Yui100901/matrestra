@@ -1,3 +1,4 @@
+import CopyableID from '../../patterns/CopyableID'
 import { useState } from 'react'
 import { Alert, Modal } from 'antd'
 import type { SceneBinding, SceneChange, SceneImpact, SceneOperation } from '../../api/generated'
@@ -14,14 +15,14 @@ export function Description({ item: o }: { item: SceneOperation }) {
   return <div className={s.note}>
     <strong>{o.name} · {version(o.ref)}</strong>
     <div>{sources[o.source]} · 绑定修订 {o.bindingRevision} · {o.kind === 'action' ? '单台动作' : '流程 v' + o.graphVersion} · 入口 {o.entry}</div>
-    {o.graphId && <div className={s.code}>流程 {o.graphId}</div>}
-    {o.callerProject && <div className={s.code}>允许的上游项目 {o.callerProject}</div>}
+    {o.graphId && <div>流程 <CopyableID value={o.graphId} label="复制流程编号" /></div>}
+    {o.callerProject && <div>允许的上游项目 <CopyableID value={o.callerProject} label="复制上游项目编号" /></div>}
     {o.trigger && <div>触发条件 · {o.trigger.role} / {o.trigger.field} / {o.trigger.kind}</div>}
     <div>{o.timeoutSeconds} 秒 · 最多并发 {o.concurrency} · 累计展开 {o.maxExpanded}</div>
     {o.inputs?.map(f => <div key={f.key}>输入 · {schema(f)}</div>)}
     {o.outputs?.map(f => <div key={f.key}>输出 · {schema(f)}</div>)}
     {[...o.effects ?? [], ...o.children ?? []].map((v,i) => <div key={i}>
-      {v.end && v.end + ' → '}{'role' in v ? v.role + ' / ' + v.action : v.operation.instanceId + ' / ' + version(v.operation)}
+      {v.end && v.end + ' → '}{'role' in v ? v.role + ' / ' + v.action : <>实例 <CopyableID value={v.operation.instanceId} label="复制实例编号" /> / {version(v.operation)}</>}
       {v.inputs?.map(a => <div key={a.key}>{a.key} ← {a.from || a.literalJson}</div>)}
     </div>)}
   </div>

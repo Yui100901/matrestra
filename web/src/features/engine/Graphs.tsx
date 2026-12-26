@@ -62,7 +62,7 @@ export default function Graphs(context: Context) {
       <Input allowClear aria-label="搜索执行图" placeholder="名称或标识" value={filter} onChange={e => search(e.target.value)} />
       {!items ? !list.error && <LoadState state="loading" /> : !items.length ? <LoadState state="empty" /> :
         items.map(v => <div className={s.row} key={v.id}>
-          <div className={s.grow}><strong>{v.name}</strong> · 修订 {v.revision} · {v.latest ? '已发布 v' + v.latest : '未发布'}<div className={s.code}>{v.id}</div></div>
+          <div className={s.grow}><strong>{v.name}</strong> · 修订 {v.revision} · {v.latest ? '已发布 v' + v.latest : '未发布'}<div><CopyableID value={v.id} label="复制执行图标识" /></div></div>
           <Button disabled={busy} onClick={() => void run(async () => open(normalized(await client.call('graphDetail', { id: v.id, version: 0 }))))}>打开执行图</Button>
         </div>)}
     </Panel>}
@@ -283,7 +283,7 @@ function Editor({ context, initialRecord, catalog, create, close }: Props) {
         <strong>{review.prior?.release.name ?? '首次发布'} → {name} · 草稿修订 {base.revision}</strong>
         <PinnedInputs client={client} nodes={review.plan.draft.nodes} />
         <Compare before={review.prior?.plan.draft} draft={review.plan.draft} />
-        <div className={s.code}>计划摘要　{review.plan.digest}</div>
+        <div>计划摘要 <CopyableID value={review.plan.digest} label="复制计划摘要" /></div>
       </div>
     </Modal>}
     {runs && <Runs context={context} base={base} close={() => { link(base.id); activity(false) }} />}
