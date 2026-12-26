@@ -57,7 +57,10 @@ export default function ControlPolicies({ client, account, config, refresh }: Pr
     <div className={s.stack}>
       <div>默认关闭。每条策略绑定一人、一个目标和一个动作。策略配置人、发起人、复核人必须为不同人员。</div>
       {notice && <Alert type="success" showIcon title={notice} />}
-      {!entry ? <div className={s.note}>没有已启用的工具提供方。请在模块管理核对执行图或运维模块。</div> : <>
+      {!entry ? <div className={s.note}>
+        <p>没有已启用的工具提供方。请在模块管理核对执行图或运维模块。</p>
+        <PageLink to="modules" label="核对已启用模块" />
+      </div> : <>
         <div className={s.fields}>
           <label className={s.field}>受限工具
             <Select aria-label="受限工具" value={tool} options={config.tools.map(t => ({ value: t.id, label: t.label }))}
@@ -80,12 +83,20 @@ export default function ControlPolicies({ client, account, config, refresh }: Pr
           <Tag color="orange">高风险 · 逐次复核</Tag><span className={s.code}>{entry.id} · v{entry.version}</span>
           <p>{computation ? '仅允许名为 start 的单一手动入口，全部输入使用已发布默认值。无等待、外部步骤或下游联动。' :
             '仅使用内置诊断动作。提交时核对主机指纹与个人凭据，禁止传入命令文本、参数或批量目标。'}</p>
-          {!config.members.length && <p>请先为其他成员分配受限操作提案权限及目标权限。</p>}
-          {!read ? <p>当前缺少目标的查看权限。</p> : choicesForTarget?.length === 0 && <p>当前没有可见的{computation ? '已发布执行图' : '服务器'}。</p>}
+          {!config.members.length && <p>没有可选发起人。请为其他成员分配「提议并执行助手受限操作」（ai.request）。</p>}
+          {!read ? <p>你需有{computation ? '执行图读取权（engine.read）' : '节点与运维读取权（nodes.read、ops.read）'}才能选择目标。</p> :
+            choicesForTarget?.length === 0 && <p>{computation ? '没有可见的已发布执行图。请先发布符合条件的图。' : '没有可见的在用服务器。请先登记服务器并核对 SSH 接入。'}</p>}
+          <details>
+            <summary>核对发起人与复核人的权限</summary>
+            <p>发起人需有受限操作提案权（ai.request），以及{computation ? '目标图读取和运行权（engine.read、engine.run）' :
+              '服务器与运维读取、执行命令、SSH 读取和使用、凭据使用权（nodes.read、ops.read、ops.command、ssh.read、ssh.use、vault.use）'}。</p>
+            <p>另一名成员需有独立复核权（ai.review）和相应的目标读取权。启用策略不会授予这些权限。</p>
+          </details>
           <div className={s.actions}>
             <Button type="primary" disabled={!person || !resource || !!current?.active} onClick={enable}>
               {current?.active ? '此项已启用' : '启用受限工具'}
             </Button>
+            <PageLink to="grants" label="核对受限操作授权" />
             <PageLink to={computation ? 'engine' : 'ops'} label="查看业务目标" />
           </div>
         </div>
