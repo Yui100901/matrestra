@@ -85,7 +85,12 @@ try {
         await page.getByText(/请重新选择项目/).first().waitFor()
         assert.equal(await button(page, '预览删除').count(), 0)
         assert.equal(await text(page, first.id).count(), 0)
-        assert.equal(await identifier(page, first.id).count(), 0)
+        // The collection may identify a readable project on its own card.
+        // No identifier or action may appear in a substituted detail.
+        for (const node of await identifier(page, first.id).all()) {
+          assert.ok(await node.evaluate(el => !!el.closest('article[data-list-row]')))
+        }
+        assert.equal(await button(page, '重命名').count(), 0)
       }
       await page.goto(projects + '?project=' + first.id + '&project=' + other.id)
       await reselect()
@@ -114,6 +119,7 @@ try {
       await reselect()
       await page.reload()
       await reselect()
+      await button(page, '返回项目列表').click()
       await button(page, first.name).click()
       await at(page, first)
       assert.deepEqual(errors, [])

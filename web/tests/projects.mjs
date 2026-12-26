@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { checkCollection } from './project-collection.mjs'
 import { launch, withHost } from './runtime.mjs'
 import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
 
@@ -7,7 +8,8 @@ for (const tag of ['projects', 'complete']) {
   try {
     await withHost('dist-' + tag, async (url, code) => {
       const admin = await browser.newPage()
-      const editor = await browser.newPage({ viewport: { width: 320, height: 840 } })
+      const context = await browser.newContext({ viewport: { width: 320, height: 840 } })
+      const editor = await context.newPage()
       editor.setDefaultTimeout(15000)
       const errors = []
       editor.on('pageerror', error => errors.push(error.name))
@@ -64,11 +66,13 @@ for (const tag of ['projects', 'complete']) {
       await text(editor, '测试环境').first().waitFor()
       await enter('编辑环境', '环境名称', '隔离验证')
       await text(editor, '环境修订 2').waitFor()
+      await button(editor, '返回项目列表').click()
       const keyword = field(editor, '搜索项目')
       await keyword.fill('没有匹配')
       await keyword.press('Enter')
       await button(editor, '清空条件').click()
       assert.equal(await keyword.inputValue(), '')
+      await button(editor, '研发一组').click()
       await button(editor, '新增环境').waitFor()
       await editor.reload()
       await text(editor, '隔离验证').first().waitFor()
@@ -234,6 +238,7 @@ for (const tag of ['projects', 'complete']) {
       assert.equal(new URL(editor.url()).searchParams.get('project'), saved)
       assert.equal(new URL(editor.url()).searchParams.has('create'), false)
       assert.equal(writes.length, count + 3)
+      if (tag === 'projects') await checkCollection(editor, admin, browser, url)
       assert.deepEqual(errors, [])
       console.log(tag, 'workspace, revisions, reload, permissions, deletion and narrow layout passed')
     }, run => run('setup-code'), tag)
