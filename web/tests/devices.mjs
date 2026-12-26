@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { generateKeyPairSync } from 'node:crypto'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, box, button, check, enable, field, member, noOverflow, text, verify, identifier, verifyCopy } from './live.mjs'
+import { acknowledge, api, assign, bootstrap, box, button, check, enable, field, member, noOverflow, settledDialog, text, verify, identifier, verifyCopy } from './live.mjs'
+import { authenticatorCode } from './totp.mjs'
 
 const browser = await launch()
 try {
@@ -106,13 +107,42 @@ try {
       const retained = await page.evaluate(() => JSON.stringify([location.href, localStorage, sessionStorage, document.documentElement.outerHTML]))
       assert.ok(!retained.includes(secret) && !retained.includes(pub), 'credential retained')
     }
+    const factor = await api(editor, url, 'me/authenticator/begin', { password: writer.password })
+    await api(editor, url, 'me/authenticator/enable', { code: authenticatorCode(factor.secret) })
+    const posts = []
+    editor.on('request', request => {
+      const path = new URL(request.url()).pathname
+      if (path === '/api/v1/me/authenticator' || request.method() === 'POST' && path.startsWith('/api/v1/devices/')) posts.push(path)
+    })
     await button(editor, '封禁设备').click()
-    await apply(editor, writer.password)
+    const cancel = await settledDialog(editor)
+    await text(cancel, '温控设备').waitFor()
+    await cancel.getByText(/作废注册码并阻止重新登记/).waitFor()
+    await noOverflow(editor)
+    await button(cancel, '取消').click()
+    await cancel.waitFor({ state: 'hidden' })
+    assert.deepEqual(posts.splice(0), ['/api/v1/devices/preview'])
+    assert.equal((await api(viewer, url, 'devices'))[0].revision, after[0].revision)
+    const once = ['/api/v1/devices/preview', '/api/v1/devices/review', '/api/v1/devices/preview', '/api/v1/devices/apply']
+    await button(editor, '封禁设备').click()
+    await acknowledge(editor, '/devices/review')
+    assert.deepEqual(posts.splice(0), once)
     await text(editor, '已封禁').waitFor()
     assert.equal(await button(editor, '签发注册码').count(), 0)
     await button(editor, '解除封禁').click()
-    await apply(editor, writer.password)
+    await acknowledge(editor, '/devices/review')
+    assert.deepEqual(posts.splice(0), once)
     await text(editor, '已撤销').waitFor()
+    await button(editor, '签发注册码').click()
+    await field(editor, '设备公钥').fill(generateKeyPairSync('ed25519').publicKey.export({ format: 'jwk' }).x)
+    await button(editor, '预览接入影响').click()
+    const renew = await settledDialog(editor)
+    await field(renew, '动态码').waitFor()
+    await field(renew, '当前登录密码').waitFor()
+    await button(renew, '取消').click()
+    await renew.waitFor({ state: 'hidden' })
+    await button(editor, '取消').click()
+    assert.deepEqual(posts, ['/api/v1/devices/preview', '/api/v1/me/authenticator'])
     await noOverflow(editor)
     assert.deepEqual(errors, [])
     console.log('Device admission, restricted viewer, single display, ban, unban and 320 px management passed')

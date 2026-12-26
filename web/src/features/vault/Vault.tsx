@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Alert, Button, Input, Select } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import type { Credential, VaultChange, VaultImpact } from '../../api/generated'
@@ -24,32 +24,34 @@ function command(action: string, v?: Credential): VaultChange {
 }
 const labels: Record<string, string> = { create: '新建凭据', rotate: '轮换凭据', pause: '暂停凭据', attach: '分配引用', withdraw: '撤回引用' }
 const warnings: Record<string, string> = {
-  create: '保存后无法再次显示凭据原文，请在独立的安全位置留存。',
-  rotate: '旧版本的所有引用都将失效。新版本需重新授权，计划需重新审批。',
-  pause: '将立即阻止使用。恢复前需要轮换并重新分配引用。',
-  attach: '使用人只能使用指定版本和目标，请核对使用人及目标标识。',
-  withdraw: '这条引用将立即失效，其余引用保持原状。',
+  rotate: '轮换将更换连接使用的业务凭据，旧版本的引用全部失效。请验证本人身份。新版本需重新授权，计划需重新审批。',
+  pause: '将立即阻止使用，依赖此凭据的连接、计划或任务可能失败。恢复前需要轮换并重新分配引用。',
+  attach: '此成员将能使用凭据访问指定目标。请核对使用人、目标和版本并验证本人身份。',
+  withdraw: '这条引用将立即失效，依赖它的连接、计划或任务可能失败。其余引用保持原状。',
 }
 
-const steps = '第 1 步核对名称与用途，第 2 步在身份复核窗口中输入密文并加密保存。'
+const secretHint = '新凭据内容用于业务连接，例如远端密码、私钥或访问密钥。请勿填写 Matrestra 登录密码。保存后无法查看原文。'
 
 export default function Vault({ client, account }: Context) {
   const list = useRead(client, 'vaultList')
   const users = useRead(client, 'vaultUsers')
   const [query, search] = useState('')
   const [draft, edit] = useState<VaultChange>()
+  const [value, setValue] = useState('')
+  const saving = useRef(false)
+  const oversized = new TextEncoder().encode(value).length > 16384
   const [detail, show] = useState<VaultImpact>()
   const [plan, review] = useState<{ change: VaultChange; impact: VaultImpact }>()
   const [notice, report] = useState('')
   const [problem, fail] = useState('')
   const [busy, wait] = useState(false)
   const purpose = draft?.action === 'attach' ? list.data?.find(v => v.id === draft.id)?.purpose : undefined
-  const changed = !!draft && (draft.action === 'create' ? !!draft.name || draft.purpose !== 'connection' :
+  const changed = !!draft && (draft.action === 'create' ? !!draft.name || !!value || draft.purpose !== 'connection' :
     !!draft.target || !!draft.memberId || draft.kind !== initialKind(purpose))
   const discard = useDraft(changed || !!plan)
   function cancel() {
     if (busy) return
-    const close = () => { fail(''); edit(undefined) }
+    const close = () => { fail(''); setValue(''); edit(undefined) }
     if (changed) discard(close, '关闭后将丢失本次填写的内容。', '放弃编辑')
     else close()
   }
@@ -59,6 +61,28 @@ export default function Vault({ client, account }: Context) {
     report('')
     edit(c)
     if (c.action === 'attach') void users.reload()
+  }
+  async function save(change: VaultChange, token: string, secret: string) {
+    const result = await client.call('vaultApply', { change, token, value: secret })
+    report(labels[change.action] + '成功 · ' + result.name + ' · v' + result.version)
+    edit(undefined)
+    reload()
+  }
+  async function create(change: VaultChange) {
+    if (saving.current || !change.name || !value || oversized) return
+    saving.current = true
+    wait(true)
+    fail('')
+    setValue('')
+    try {
+      await save(change, '', value)
+    } catch (err) {
+      fail(reason(err) + '。请先核对凭据列表，确认未保存后再输入新凭据内容。')
+      reload()
+    } finally {
+      saving.current = false
+      wait(false)
+    }
   }
   async function preview(change: VaultChange) {
     wait(true)
@@ -85,19 +109,25 @@ export default function Vault({ client, account }: Context) {
     {!draft && error && <Alert type="error" showIcon title={error} />}
     {notice && <Alert type="success" showIcon title={notice} />}
     {draft && !plan && <EditorModal title={labels[draft.action]} onCancel={cancel} confirmLoading={busy}
-      okText="核对影响" cancelText="取消编辑"
-      okButtonProps={{ disabled: draft.action === 'create' ? !draft.name.trim() : !draft.memberId || !/^[a-zA-Z0-9_.:-]{1,128}$/.test(draft.target) }}
-      onOk={() => void preview({ ...draft, name: draft.name.trim() })}>
+      okText={draft.action === 'create' ? '保存凭据' : '核对影响'} cancelText="取消编辑"
+      okButtonProps={{ disabled: busy || (draft.action === 'create' ? !draft.name.trim() || !value || oversized :
+        !draft.memberId || !/^[a-zA-Z0-9_.:-]{1,128}$/.test(draft.target)) }}
+      onOk={() => draft.action === 'create' ? void create({ ...draft, name: draft.name.trim() }) : void preview(draft)}>
       <div className={s.stack}>
-        {draft.action === 'create' && <Alert type="info" showIcon title={steps} />}
+        {draft.action === 'create' && <Alert type="info" showIcon title={secretHint} />}
+        {oversized && <Alert type="error" title="新凭据内容不能超过 16384 个 UTF-8 字节。" />}
         {error && <Alert type="error" showIcon title={error} />}
         <div className={s.fields}>
           {draft.action === 'create' ? <>
             <label className={s.field}>凭据名称
-              <Input aria-label="凭据名称" value={draft.name} maxLength={64} placeholder="便于识别的名称，不填秘密" onChange={e => edit({ ...draft, name: e.target.value })} />
+              <Input aria-label="凭据名称" value={draft.name} disabled={busy} maxLength={64} placeholder="便于识别的名称，不填秘密" onChange={e => edit({ ...draft, name: e.target.value })} />
             </label>
             <label className={s.field}>用途
-              <Select aria-label="用途" options={options(purposes)} value={draft.purpose} onChange={purpose => edit({ ...draft, purpose })} />
+              <Select aria-label="用途" disabled={busy} options={options(purposes)} value={draft.purpose} onChange={purpose => edit({ ...draft, purpose })} />
+            </label>
+            <label className={s.field}>新凭据内容
+              <Input type="password" autoComplete="new-password" aria-label="新凭据内容"
+                value={value} disabled={busy} onChange={e => setValue(e.target.value)} />
             </label>
           </> : <>
             <label className={s.field}>使用人
@@ -147,22 +177,23 @@ export default function Vault({ client, account }: Context) {
       </div>)}
     </Panel>}
     {plan && current && c && <Sensitive client={client} title={labels[c.action] + ' · 核对影响'} danger={warnings[c.action]!}
-      secretLabel={c.action === 'create' || c.action === 'rotate' ? '新凭据内容' : undefined}
-      verify={(proof, value) => client.call('vaultReview', { change: c, proof, value })}
-      submit={async (token, value) => {
-        const result = await client.call('vaultApply', { change: c, token, value })
-        report(labels[c.action] + '成功 · ' + result.name + ' · v' + result.version)
-        edit(undefined)
-        reload()
-      }} close={() => review(undefined)}>
-      {(c.action === 'rotate' || c.action === 'create') && <div className={s.note}>{steps}</div>}
+      {...(c.action === 'pause' || c.action === 'withdraw' ? {
+        acknowledge: () => client.call('vaultReview', { change: c, value: '' }),
+        unchanged: async () => JSON.stringify(await client.call('vaultPreview', c)) === JSON.stringify(plan.impact),
+      } : {
+        secretLabel: c.action === 'rotate' ? '新凭据内容' : undefined,
+        verify: (proof, value) => client.call('vaultReview', { change: c, proof, value }),
+      })}
+      submit={(token, secret) => save(c, token, secret)} close={() => review(undefined)}>
+      {c.action === 'rotate' && <div className={s.note}>{secretHint}</div>}
       <Details values={[
         ['凭据', current.name], ['用途', purposes[current.purpose]!],
         ['版本', 'v' + current.version + (c.action === 'rotate' ? ' → v' + (current.version + 1) : '')],
         ...(c.action === 'attach' ? [['使用人', owner(c.memberId) + ' · ' + c.memberId], ['使用方', kinds[c.kind] + ' · ' + c.target]] as [string, string][] : []),
       ]} />
       {plan.impact.consumers.filter(r => c.action === 'withdraw' ? r.referenceId === c.referenceId : r.version === current.version && r.state !== 'revoked')
-        .map(r => <div key={r.referenceId} className={s.note}>{kinds[r.kind]} · {r.target} · {owner(r.memberId)} · v{r.version} · {states[r.state]}</div>)}
+        .map(r => <div key={r.referenceId} className={s.note}>{kinds[r.kind]} · {r.target} · {owner(r.memberId)} · v{r.version} · {states[r.state]}
+          <div className={s.code}>成员　{r.memberId}</div><div className={s.code}>引用　{r.referenceId}</div></div>)}
     </Sensitive>}
   </div>
 }
