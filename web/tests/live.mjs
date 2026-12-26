@@ -27,6 +27,8 @@ export const field = (page, name) => page.getByLabel(name, { exact: true })
 
 export async function choose(page, name, value) {
   const select = box(page, name)
+  // Finish scrolling the editor before the popup is positioned.
+  await select.scrollIntoViewIfNeeded()
   // In an open multi-select Enter toggles the highlighted option before the search.
   if (await select.getAttribute('aria-expanded') !== 'true') await select.press('Enter')
   if (await select.evaluate(el => el.tagName === 'INPUT' && !el.readOnly)) await select.fill(value)
