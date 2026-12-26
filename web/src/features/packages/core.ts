@@ -24,6 +24,7 @@ export type Entry = {
   permission: string | string[]
   available?: (account: Account) => boolean
   Page: ComponentType<Context>
+  Search?: ComponentType<{ client: Client; term: string; go: (href: string) => void }>
   Overview?: ComponentType<Context>
   showOverview?: (account: Account) => boolean
   SettingPins?: ComponentType<SettingPinsProps>

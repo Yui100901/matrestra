@@ -163,7 +163,7 @@ export default function Batches({ client, account }: Context) {
     edit(false); jump(0); select(v.summary.id); history.reload()
   }
   return <div className={s.stack}>
-    <PageHeader title="群组控制" description="按冻结的设备清单分批执行，逐台核对投递、结果和状态。"
+    <PageHeader title="群组控制" description={!(editing && params.has('group')) && '按冻结的设备清单分批执行，逐台核对投递、结果和状态。'}
       actions={canPlan && <div className={s.actions} role="group" aria-label="群控视图">
         <Button type={editing ? 'primary' : 'default'} aria-pressed={editing} onClick={() => edit(true)}>新建群控</Button>
         <Button type={editing ? 'default' : 'primary'} aria-pressed={!editing} onClick={() => {

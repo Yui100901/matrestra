@@ -191,6 +191,16 @@ func (s *Service) Probe(ctx context.Context, in api.SSHRef) (api.SSHResult, erro
 		if _, err = s.Vault.Resolve(ctx, tx, a, b.CredentialID, t.Reference); err != nil {
 			return err
 		}
+		// Store no credentials, error text or peer data. This write is in the
+		// same transaction as the final permission check and audit record.
+		result, err := tx.ExecContext(ctx, `UPDATE ssh_bindings SET probe_status=?,probed_at=?
+ WHERE space_id=? AND node_id=? AND revision=?`, status, s.Bus.Now().UnixMilli(), a.Space, b.NodeID, b.Revision)
+		if err != nil {
+			return err
+		}
+		if n, err := result.RowsAffected(); err != nil || n != 1 {
+			return access.ErrConflict
+		}
 		return s.Audit(ctx, tx, a, "ssh."+status, b.NodeID)
 	})
 	if err != nil {

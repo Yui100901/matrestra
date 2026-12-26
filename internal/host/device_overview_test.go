@@ -42,11 +42,15 @@ func TestHTTPSDeviceOverviewFreshness(t *testing.T) {
 	if p := overview(reader, "never"); p.Access.Online != 1 || p.Readings.Never != 1 || p.Readings.Stale != 0 {
 		t.Fatal(p)
 	}
-	if p := overview(h.manager, "online"); p.Readings != nil || p.Items[0].Freshness != "" || p.Inbox != nil || p.ActiveAlerts != nil {
+	if p := overview(h.manager, "online"); !p.Items[0].CanReadNode || p.Readings != nil || p.Items[0].Freshness != "" || p.Inbox != nil || p.ActiveAlerts != nil {
 		t.Fatal(p)
 	}
-	if p := overview(h.viewer, "never"); p.Access != nil || p.Items[0].State != "" || p.Items[0].Connection != "" {
+	if p := overview(h.viewer, "never"); p.Items[0].CanReadNode || p.Access != nil || p.Items[0].State != "" || p.Items[0].Connection != "" {
 		t.Fatal(p)
+	}
+	_, inventoryOnly, _ := h.operator(t, "inventoryreader", "nodes.read")
+	if _, err := s.Overview(inventoryOnly, api.DeviceOverviewQuery{}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("inventory link enabled a device source", err)
 	}
 	if _, err := s.Overview(h.admin, api.DeviceOverviewQuery{}); !errors.Is(err, access.ErrDenied) {
 		t.Fatal(err)

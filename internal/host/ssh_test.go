@@ -198,7 +198,15 @@ func TestHostSSHAdmissionAndRotation(t *testing.T) {
 	first := rotate(password)
 	r := setupSSH(t, l.Addr().String(), "operator", password)
 	_, reader, _ := r.operator(t, "reader", "nodes.read", "ssh.read", "ssh.probe", "vault.use")
+	checkProbe := func(status string) {
+		t.Helper()
+		item, err := r.svc.Detail(reader, api.NodeRef{ID: r.binding.NodeID})
+		if err != nil || item.ProbeStatus != status || (item.ProbedAt > 0) != (status != "") {
+			t.Fatal("last explicit probe", item.ProbeStatus, item.ProbedAt, err)
+		}
+	}
 	r.observe(t, first)
+	checkProbe("")
 	if _, err := r.svc.Probe(r.actor, r.binding.SSHRef); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("untrusted", err)
 	}
@@ -214,6 +222,7 @@ func TestHostSSHAdmissionAndRotation(t *testing.T) {
 		t.Fatal("early password use")
 	}
 	r.probe(t, "connected")
+	checkProbe("connected")
 	if err := r.svc.Run(r.actor, "ssh.test", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		_, err := r.svc.Freeze(ctx, tx, a, r.binding.NodeID)
 		return err
@@ -223,6 +232,7 @@ func TestHostSSHAdmissionAndRotation(t *testing.T) {
 	next := rand.Text()
 	second := rotate(next)
 	r.probe(t, "changed")
+	checkProbe("changed")
 	if r.binding.Observed.Fingerprint != second || r.binding.Trusted.Fingerprint != first || attempts.Load() != 1 {
 		t.Fatal("unsafe host change")
 	}
@@ -230,13 +240,16 @@ func TestHostSSHAdmissionAndRotation(t *testing.T) {
 		t.Fatal("changed pin", err)
 	}
 	r.applySSH(t, api.SSHChange{Action: "trust", Identity: r.binding.Observed})
+	checkProbe("")
 	r.probe(t, "authentication_failed")
+	checkProbe("authentication_failed")
 	old := r.binding
 	r.changeSecret(t, api.VaultChange{Action: "rotate"}, next)
 	if _, err := r.svc.Probe(r.actor, old.SSHRef); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("old version", err)
 	}
 	r.attach(t)
+	checkProbe("")
 	if _, err := r.svc.Probe(r.actor, old.SSHRef); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("old snapshot", err)
 	}
@@ -265,6 +278,7 @@ func TestHostSSHAdmissionAndRotation(t *testing.T) {
 	if _, err := r.svc.Probe(r.actor, r.binding.SSHRef); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("moved node", err)
 	}
+	checkProbe("")
 }
 
 func TestOptInHostWithVault(t *testing.T) {

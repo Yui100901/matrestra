@@ -82,7 +82,8 @@
   {
     "id": "ssh",
     "migrations": [
-      "001_ssh.sql"
+      "001_ssh.sql",
+      "002_probe.sql"
     ],
     "page": {
       "title": "SSH 接入",

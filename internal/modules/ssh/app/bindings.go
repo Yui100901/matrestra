@@ -72,6 +72,15 @@ func (s *Service) Detail(ctx context.Context, in api.NodeRef) (api.SSHDetail, er
 			return err
 		}
 		out.Binding = b
+		// A historical probe is neither a live connection nor an authorization
+		// to reconnect. Never attribute a result to a different node revision.
+		if b.Revision > 0 && b.State != "stale" {
+			err = tx.QueryRowContext(ctx, `SELECT probe_status,probed_at FROM ssh_bindings
+ WHERE space_id=? AND node_id=? AND revision=?`, a.Space, in.ID, b.Revision).Scan(&out.ProbeStatus, &out.ProbedAt)
+			if err != nil {
+				return err
+			}
+		}
 		out.Actions = []string{}
 		for _, point := range []string{"ssh.observe", "ssh.probe", "ssh.trust", "ssh.manage"} {
 			if err := s.Background(ctx, tx, a, point, nodes.Scope(n.Node)); err == nil {
@@ -114,7 +123,8 @@ func (s *Service) persist(ctx context.Context, tx *sql.Tx, a access.Subject, act
 		return err
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO ssh_bindings(space_id,node_id,revision,binding) VALUES(?,?,?,?)
- ON CONFLICT(space_id,node_id) DO UPDATE SET revision=excluded.revision,binding=excluded.binding
+ ON CONFLICT(space_id,node_id) DO UPDATE SET revision=excluded.revision,binding=excluded.binding,
+ probe_status='',probed_at=0
  WHERE ssh_bindings.revision=excluded.revision-1`, a.Space, b.NodeID, b.Revision, raw)
 	if err != nil {
 		return err

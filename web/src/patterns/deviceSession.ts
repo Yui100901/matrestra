@@ -21,3 +21,13 @@ export function afterDenial(v: Device, now: number) {
   if (v.lastSeen <= v.deniedAt) return '尚未看到拒绝后的成功通信'
   return '拒绝后已有成功通信 · 连接已恢复，原请求结果仍以回执为准'
 }
+
+export function health(v: Device, now: number) {
+  if (!v.channel) return disconnected(v) ? '已断开 · 需要重新认证' : '无活动会话'
+  if (!v.channelReady) return '通道已暂停'
+  if (v.detachedAt) return '连接已断开 · 需要重新认证'
+  if (v.idleUntil <= now) return '会话已过期'
+  if (v.channel === 'wss') return '原生长连接可用'
+  if (v.channel === 'mqtt') return '桥接可用 · 终端以最近通信为准'
+  return '会话有效 · 按请求连接'
+}

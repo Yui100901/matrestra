@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Alert, Button, Checkbox, Input, Select } from 'antd'
 import type { Reading } from '../../api/generated'
-import { PageLink } from '../../patterns/Navigation'
+import { NodeLink, PageLink } from '../../patterns/Navigation'
 import Trend from './Trend'
 import { numeric } from './readingTrend'
 import { useQuery } from '../../patterns/useQuery'
@@ -89,8 +89,8 @@ export function Inbox({ client, id }: Pick<Selection, 'client' | 'id'>) {
   return <NoticePanel client={client} query={query} before={before} jump={jump} />
 }
 
-export function NoticePanel({ client, names, before, jump, query, unread, only }: {
-  client: Selection['client']; names?: Map<string, string>; before: number; jump: (n: number) => void
+export function NoticePanel({ client, readable, names, before, jump, query, unread, only }: {
+  client: Selection['client']; names?: Map<string, string>; readable?: Set<string>; before: number; jump: (n: number) => void
   query: ReturnType<typeof useQuery<'noticesList'>>; unread?: boolean; only?: (value: boolean) => void
 }) {
   const { data, error, reload } = query
@@ -109,6 +109,7 @@ export function NoticePanel({ client, names, before, jump, query, unread, only }
           <strong>{kinds[v.kind] ?? v.kind}</strong> · {v.field}
           <div className={s.muted}>{time(v.at)} · 事件 <CopyableID value={v.eventId} label="复制事件编号" /></div>
         </div>
+        {readable?.has(v.nodeId) && <NodeLink to="nodes" node={v.nodeId} label="节点详情" />}
         {names && <PageLink to="telemetry" label="查看节点通知" params={{ node: v.nodeId, panel: 'inbox' }} />}
         {v.readAt ? <Status>已读 · {time(v.readAt)}</Status> :
           <Button disabled={action.busy} onClick={() => mark(v.id, v.nodeId)}>标为已读</Button>}

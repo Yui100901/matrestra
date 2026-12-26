@@ -70,9 +70,14 @@ func (p overviewScopes) allows(point string, scope api.Scope) bool {
 	return p[point] != nil && p[point](scope)
 }
 
-func (s *Service) overviewScopes(ctx context.Context, tx *sql.Tx) (overviewScopes, error) {
+func (s *Service) overviewScopes(ctx context.Context, tx *sql.Tx, rows bool) (overviewScopes, error) {
 	p := overviewScopes{}
 	points := []string{"identity.read"}
+	// This grant only adds a destination to an already-visible row.
+	// It cannot admit devices, names or dimensions to the overview.
+	if rows {
+		points = append(points, "nodes.read")
+	}
 	src := s.OverviewSources
 	if src.Freshness != nil {
 		points = append(points, "telemetry.read", "telemetry.events")
@@ -150,7 +155,7 @@ func (s *Service) overviewItems(ctx context.Context, tx *sql.Tx, a access.Subjec
 		if !visible && !(notices && counts.Records > 0) {
 			continue
 		}
-		v := api.DeviceOverviewItem{NodeID: n.ID, Events: events}
+		v := api.DeviceOverviewItem{NodeID: n.ID, Events: events, CanReadNode: p.allows("nodes.read", sc)}
 		if identity || properties || events {
 			v.Name = n.Name
 		}
@@ -232,7 +237,7 @@ func (s *Service) Overview(ctx context.Context, q api.DeviceOverviewQuery) (api.
 		if !ok || q.Offset < 0 || utf8.RuneCountInString(q.Keyword) > 128 {
 			return access.ErrInvalid
 		}
-		p, err := s.overviewScopes(ctx, tx)
+		p, err := s.overviewScopes(ctx, tx, !q.SummaryOnly)
 		if err != nil {
 			return err
 		}
