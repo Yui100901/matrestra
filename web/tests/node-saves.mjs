@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
-import { api, assign, button, check, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
+import { acknowledge, api, assign, button, check, choose, enable, field, identifier, member, noOverflow, settledDialog, text } from './live.mjs'
 import { withHost } from './runtime.mjs'
 import { header } from '../src/features/inventory/table.ts'
 import { authenticatorCode } from './totp.mjs'
@@ -104,6 +104,63 @@ async function direct(page, url, prefix, type) {
   assert.deepEqual(unexpected, [])
   assert.equal(keys.size, 4, 'a new request id for each creation')
   assert.equal(paths.length, 8)
+  return first
+}
+
+// The group revision stays the same when a member changes. A deletion
+// preview must still notice the new member revision before submitting.
+async function retireGroup(page, url, node) {
+  const spec = { name: node.name + '临时组', members: [{ id: node.id, revision: node.revision, sceneRole: '主灯' }] }
+  const { token } = await api(page, url, 'nodes/groups/review', { group: spec })
+  const group = await api(page, url, 'nodes/groups/save', { group: spec, token })
+  const current = async () => (await api(page, url, 'nodes/groups')).find(g => g.id === group.id)
+  const writes = []
+  const observe = request => {
+    const path = new URL(request.url()).pathname
+    if (path.endsWith('/me/authenticator') || /"(password|code|proof)"\s*:/.test(request.postData() ?? '')) writes.push('identity')
+    if (/\/nodes\/groups\/(review|save)$/.test(path)) writes.push(path.split('/').at(-1))
+  }
+  page.on('request', observe)
+  async function open() {
+    await page.goto(url + '/console/node-groups')
+    await button(text(page, group.name).locator('../..'), '成员与快照').click()
+    await button(page, '删除分组').click()
+    const dialog = await settledDialog(page, { name: '确认删除分组' })
+    await identifier(dialog, group.id).waitFor()
+    await text(dialog, '将移出的成员').waitFor()
+    await identifier(dialog, node.id).waitFor()
+    assert.equal(await dialog.locator('input[type="password"]').count(), 0)
+    return dialog
+  }
+  const cancelled = await open()
+  await button(cancelled, '取消').click()
+  await cancelled.waitFor({ state: 'hidden' })
+  assert.deepEqual(await current(), group)
+  assert.deepEqual(writes, [])
+
+  const stale = await open()
+  const updated = await api(page, url, 'nodes/save', { change: { action: 'update', name: node.name + '新',
+    id: node.id, typeId: node.typeId, version: node.version, revision: node.revision } })
+  const [cancel] = await Promise.all([
+    page.waitForResponse('**/api/v1/me/confirmations/cancel'),
+    button(stale, '确认执行').click(),
+  ])
+  assert.equal(cancel.status(), 200)
+  await text(stale, '影响已变化，请取消并重新预览。').waitFor()
+  assert.deepEqual(writes, ['review'])
+  assert.equal((await current()).members[0].revision, updated.revision)
+  await button(stale, '取消').click()
+  await stale.waitFor({ state: 'hidden' })
+
+  const latest = await open()
+  await text(latest, updated.name).first().waitFor()
+  await noOverflow(page)
+  await acknowledge(page, '/nodes/groups/review')
+  await text(page, '已删除分组 ' + group.name + ' · 修订 2').waitFor()
+  page.off('request', observe)
+  assert.deepEqual(writes, ['review', 'review', 'save'])
+  assert.equal(await current(), undefined)
+  assert.equal((await api(page, url, 'nodes/detail', { id: node.id })).name, updated.name)
 }
 
 export async function nodeSaves(browser) {
@@ -138,8 +195,10 @@ export async function nodeSaves(browser) {
       const { secret } = await api(page, url, 'me/authenticator/begin', { password: login })
       await api(page, url, 'me/authenticator/enable', { code: authenticatorCode(secret) })
       assert.equal((await api(page, url, 'me/authenticator')).enabled, true)
-      await direct(page, url, prefix + '已绑定', type)
+      const first = await direct(page, url, prefix + '已绑定', type)
+      await retireGroup(page, url, first)
     }
+    console.log('Cancelled and stale group deletion, one confirmed removal and preserved nodes with MFA passed')
     const change = { action: 'create', typeId: type.id, version: 1, name: '拒绝新增', endpoints: [] }
     await api(editor, url, 'nodes/save', { change, requiresConfirmation: false }, 400)
     await api(root, url, 'iam/bindings/revoke', { id: grant.id, revision: grant.revision })
