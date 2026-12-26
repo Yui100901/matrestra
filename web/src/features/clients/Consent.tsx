@@ -9,9 +9,11 @@ import type { Context } from '../account/Workspace'
 import { Scope, when } from './Scope'
 import s from './Clients.module.css'
 
-export default function Consent({ client, account }: Context) {
+export default function Consent({ client, account, accessCheck }: Context) {
   const requestId = new URLSearchParams(location.search).get('request') ?? ''
-  const { data, error } = useQuery(client, 'clientConsent', { requestId })
+  // The visitor need not have clients.read. Revalidate the request itself
+  // after a module change, without resetting an in-flight decision.
+  const { data, error } = useQuery(client, 'clientConsent', { requestId }, true, String(accessCheck))
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
   async function decide(allow: boolean) {

@@ -5,7 +5,7 @@ import type { DeviceOverview as Snapshot, DeviceOverviewItem } from '../../api/g
 import { states } from '../../patterns/deviceSession'
 import { NodeLink, PageLink, useNavigation } from '../../patterns/Navigation'
 import { useListPosition } from '../../patterns/visits'
-import { useQuery } from '../../patterns/useQuery'
+import { useDeviceOverview } from './useDeviceOverview'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
 import s from '../../patterns/Fields.module.css'
@@ -68,12 +68,12 @@ function DeviceRow({ item: v }: { item: DeviceOverviewItem }) {
   </div>
 }
 
-export default function DeviceOverview({ client }: Context) {
+export default function DeviceOverview(props: Context) {
   const { memory } = useNavigation()
   const [filter, pick] = useState(memory.filters?.filter ?? '')
   const [keyword, search] = useState(memory.filters?.keyword ?? '')
   const [offset, move] = useState(memory.filters?.offset ?? 0)
-  const { data, error, reload } = useQuery(client, 'deviceOverview', { filter, keyword, offset, summaryOnly: false })
+  const { data, error, reload } = useDeviceOverview(props, { filter, keyword, offset, summaryOnly: false })
   useListPosition(memory, !!data, { keyword, filter, offset })
   function select(key: string) {
     pick(key)
