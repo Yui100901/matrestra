@@ -17,8 +17,12 @@ function Baseline({ value, title }: { value: DeployBaseline; title: string }) {
   </div>
 }
 
+export function validDeploymentId(value: string) {
+  return /^[A-Za-z0-9_.:-]{1,128}$/.test(value)
+}
+
 export default function DeploymentDetail({ client, target, close }: { client: Client; target: DeployRef; close: () => void }) {
-  const valid = !!target.projectId && /^[A-Za-z0-9_.:-]{1,128}$/.test(target.id)
+  const valid = !!target.projectId && validDeploymentId(target.id)
   const { data, error, reload } = useQuery(client, 'deployInspect', target, valid)
   const v = data?.id === target.id && data.input.projectId === target.projectId ? data : undefined
   const unavailable = !valid || !!error || !!data && !v

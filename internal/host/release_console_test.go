@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Yui100901/matrestra/api"
 	deliveryhttp "github.com/Yui100901/matrestra/internal/modules/delivery/http"
 	iamhttp "github.com/Yui100901/matrestra/internal/modules/iam/http"
 	projectshttp "github.com/Yui100901/matrestra/internal/modules/projects/http"
@@ -27,12 +28,13 @@ func TestReleaseConsole(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 120*time.Second)
 	defer cancel()
 	h := newApproval(t)
+	h.changeProject(t, api.ProjectChange{Action: "create", Name: "对照项目"})
 	h.operator(t, "deliveryreader", "delivery.read")
 	r := router(func() bool { return true })
 	mountIdentity(ctx, r, h.s, h.Manager, nil)
-	api := r.With(iamhttp.Protect(h.s))
-	projectshttp.Mount(api, h.service)
-	deliveryhttp.Mount(api, h.svc)
+	protected := r.With(iamhttp.Protect(h.s))
+	projectshttp.Mount(protected, h.service)
+	deliveryhttp.Mount(protected, h.svc)
 	dir := filepath.Join("..", "..", "web")
 	root, err := mountConsole(r, filepath.Join(dir, "dist-"+tag))
 	if err != nil {
