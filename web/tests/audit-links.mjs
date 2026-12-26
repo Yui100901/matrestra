@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { box, button, choose, field, noOverflow, text } from './live.mjs'
+import { box, button, field, noOverflow, text } from './live.mjs'
 
 const audit = '/console/audit'
 const search = '/api/v1/iam/audit/search'
@@ -23,8 +23,16 @@ export async function auditLinks(page, url, cause, trace) {
   await button(page, '全部').click()
   const more = button(page, '更多筛选')
   if (await more.isVisible()) await more.click()
-  await choose(page, '执行结果', '成功')
-  const outcome = page.locator('.ant-select').filter({ has: box(page, '执行结果'), hasText: '成功' })
+  // "All" replaces the table while the popup is opening. Select from
+  // the focused control and verify the applied filter, not a popup row.
+  const result = box(page, '执行结果')
+  const applied = page.waitForRequest(req => new URL(req.url()).pathname === search &&
+    req.method() === 'POST' && req.postDataJSON().outcome === 'ok')
+  await result.press('Enter')
+  await result.press('ArrowDown')
+  await result.press('Enter')
+  await applied
+  const outcome = page.locator('.ant-select').filter({ has: result, hasText: '成功' })
   await outcome.waitFor({ state: 'visible' })
   await find.fill(cause)
   await rows.filter({ hasText: cause }).first().waitFor()
@@ -39,9 +47,21 @@ export async function auditLinks(page, url, cause, trace) {
   await checkTrace()
   const viewport = page.viewportSize()
   await page.setViewportSize({ width: 1440, height: 900 })
-  const copy = await button(page, '复制全过程链接').boundingBox()
-  const reset = await button(page, '清除筛选').boundingBox()
-  assert.ok(Math.abs(copy.y - reset.y) < 2)
+  // Measure both controls in the same layout. A resize can reflow the
+  // results and adjust scroll anchoring between separate boundingBox calls.
+  await page.waitForFunction(() => innerWidth === 1440 && innerHeight === 900)
+  const controls = button(page, '复制全过程链接').or(button(page, '清除筛选'))
+  const boxes = await controls.evaluateAll(async buttons => {
+    await document.fonts.ready
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+    return buttons.map(el => {
+      const { top, width, height } = el.getBoundingClientRect()
+      return { top, width, height }
+    })
+  })
+  assert.equal(boxes.length, 2)
+  assert.ok(boxes.every(b => b.width > 0 && b.height > 0))
+  assert.ok(Math.abs(boxes[0].top - boxes[1].top) < 2, JSON.stringify(boxes))
   await page.setViewportSize(viewport)
   // Keep synthetic links off the developer's clipboard. CI exercises Chromium's native API.
   if (process.env.GITHUB_ACTIONS) await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: url })
