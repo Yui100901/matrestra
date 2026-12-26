@@ -1,4 +1,4 @@
-import type { License, LicenseChange, LicenseImpact } from '../../api/generated'
+import type { License, LicenseChange, LicenseCutover, LicenseImpact } from '../../api/generated'
 
 export const states: Record<string, string> = {
   inactive: '未激活', active: '有效', expired: '已到期', revoked: '已吊销', banned: '已封禁', cleaned: '已清理',
@@ -37,12 +37,22 @@ export function actions(v: License) {
     'limits', 'revoke', 'ban', ...(v.state === 'expired' ? ['archive'] : [])]
 }
 
+export function cutoverSummary(c: LicenseCutover): [string, string][] {
+  return [['匿名台账编号', c.reference], ['旧端停用时间', new Date(c.stoppedAt).toISOString()],
+    ['旧离线授权最晚截止', new Date(c.offlineUntil).toISOString()], ['旧合同截止时间', new Date(c.expiresAt).toISOString()],
+    ['操作人已核验', '原许可有效，旧端已拒绝登记、兑换、补发、续期和心跳']]
+}
+
 export function summary(c: LicenseChange, impact: LicenseImpact): [string, string][] {
   const rows: [string, string][] = [['产品标识', c.productId]]
   const { current, next } = impact
   if (c.terms) {
     const t = c.terms
-    rows.push(['签发份数', String(c.count)], ['每份时长', duration(t.durationSeconds)], ['授予权益', t.entitlements.join('、')],
+    if (c.cutover) {
+      rows.push(...cutoverSummary(c.cutover), ['预计转入时长', duration(impact.cutoverSeconds ?? 0)],
+        ['计时方式', '签发时重算剩余整秒并立即计时，绑定不会延长截止时间'])
+    } else rows.push(['每份时长', duration(t.durationSeconds)])
+    rows.push(['签发份数', String(c.count)], ['授予权益', t.entitlements.join('、')],
       ['绑定上限', limit(t.bindingLimit)], ['并发上限', limit(t.seatLimit)])
   }
   if (current && next) {

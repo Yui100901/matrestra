@@ -4,7 +4,7 @@ import { Details } from '../../patterns/Review'
 import CopyableID from '../../patterns/CopyableID'
 import { Panel, Status } from '../../ui'
 import Seats from './Seats'
-import { actions, at, duration, limit, point, states, titles } from './policy'
+import { actions, at, cutoverSummary, duration, limit, point, states, titles } from './policy'
 import s from '../../patterns/Fields.module.css'
 
 export function Issued({ values, close }: { values: IssuedKey[]; close: () => void }) {
@@ -34,13 +34,14 @@ export default function LicenseRecord({ data, rights, busy, start }: Props) {
     <Panel title={'许可 · …' + v.hint} extra={<Status tone={v.state === 'active' ? 'success' : 'neutral'}>{states[v.state]}</Status>}>
       <Details values={[['许可标识', <CopyableID value={v.id} label="复制许可编号" />], ['修订', String(v.revision)], ['代次', String(v.generation)],
         ['授予权益', t.entitlements.join('、')], ['已购时长', duration(t.durationSeconds)],
-        ['首次激活', at(v.activatedAt)], ['截止时间', at(v.expiresAt)],
+        [data.cutover ? '转入起算' : '首次激活', at(v.activatedAt)], ['截止时间', at(v.expiresAt)],
         ['绑定上限', limit(t.bindingLimit)], ['并发上限', limit(t.seatLimit)],
         ['归档状态', v.archivedAt ? at(v.archivedAt) : '未归档']]} />
       <div className={s.row}>{actions(v).filter(op => rights.includes(point(op))).map(op =>
         <Button key={op} type={op === 'renew' ? 'primary' : 'default'} disabled={busy}
           danger={['shorten', 'ban', 'cleanup', 'revoke'].includes(op)} onClick={() => start(op)}>{titles[op]}</Button>)}</div>
     </Panel>
+    {data.cutover && <Panel title="旧许可转入记录"><Details values={cutoverSummary(data.cutover)} /></Panel>}
     <Seats data={data} transfer={rights.includes('licenses.transfer')} busy={busy} start={start} />
     <Panel title="许可变更记录">
       {events.map(e => <div className={s.row} key={e.revision}>

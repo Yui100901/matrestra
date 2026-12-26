@@ -64,6 +64,7 @@ type LicenseBinding struct {
 	GraceUntil     int64  `json:"graceUntil"`
 }
 type LicenseDetail struct {
+	Cutover      *LicenseCutover  `json:"cutover,omitempty"`
 	AsOf         int64            `json:"asOf"`
 	Occupied     int              `json:"occupied"`
 	GraceEnabled bool             `json:"graceEnabled"`
@@ -71,21 +72,38 @@ type LicenseDetail struct {
 	License      License          `json:"license"`
 	Events       []LicenseEvent   `json:"events"`
 }
+
+// LicenseCutover records an operator's check of the legacy system. Reference
+// is a stable, anonymous inventory ID. Never send an old key or a customer ID.
+// All timestamps are Unix milliseconds.
+type LicenseCutover struct {
+	Reference          string `json:"reference"`
+	PreviousState      string `json:"previousState"`
+	ExpiresAt          int64  `json:"expiresAt"`
+	StoppedAt          int64  `json:"stoppedAt"`
+	OfflineUntil       int64  `json:"offlineUntil"`
+	RegistrationDenied bool   `json:"registrationDenied"`
+	HeartbeatDenied    bool   `json:"heartbeatDenied"`
+	RenewalDenied      bool   `json:"renewalDenied"`
+}
+
 type LicenseChange struct {
-	Limits      *LicenseLimits `json:"limits,omitempty"`
-	BindingID   string         `json:"bindingId,omitempty"`
-	Destination string         `json:"destination,omitempty"`
-	ID          string         `json:"id"`
-	ProductID   string         `json:"productId"`
-	RequestID   string         `json:"requestId"`
-	Revision    int64          `json:"revision"`
-	Action      string         `json:"action"`
-	Count       int            `json:"count,omitempty"`
-	Terms       *LicenseTerms  `json:"terms,omitempty"`
-	Seconds     int64          `json:"seconds,omitempty"`
-	Before      int64          `json:"before,omitempty"`
+	Cutover     *LicenseCutover `json:"cutover,omitempty"`
+	Limits      *LicenseLimits  `json:"limits,omitempty"`
+	BindingID   string          `json:"bindingId,omitempty"`
+	Destination string          `json:"destination,omitempty"`
+	ID          string          `json:"id"`
+	ProductID   string          `json:"productId"`
+	RequestID   string          `json:"requestId"`
+	Revision    int64           `json:"revision"`
+	Action      string          `json:"action"`
+	Count       int             `json:"count,omitempty"`
+	Terms       *LicenseTerms   `json:"terms,omitempty"`
+	Seconds     int64           `json:"seconds,omitempty"`
+	Before      int64           `json:"before,omitempty"`
 }
 type LicenseImpact struct {
+	CutoverSeconds  int64    `json:"cutoverSeconds,omitempty"`
 	Affected        []string `json:"affected"`
 	OverLimit       []string `json:"overLimit"`
 	Displaced       []string `json:"displaced"`

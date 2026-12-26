@@ -1917,6 +1917,16 @@ export interface LicenseQuery {
   offset: number;
   limit: number;
 }
+export interface LicenseCutover {
+  reference: string;
+  previousState: string;
+  expiresAt: number;
+  stoppedAt: number;
+  offlineUntil: number;
+  registrationDenied: boolean;
+  heartbeatDenied: boolean;
+  renewalDenied: boolean;
+}
 export interface LicenseBinding {
   id: string;
   installationId: string;
@@ -1937,6 +1947,7 @@ export interface LicenseEvent {
   durationSeconds: number;
 }
 export interface LicenseDetail {
+  cutover?: LicenseCutover | null;
   asOf: number;
   occupied: number;
   graceEnabled: boolean;
@@ -1949,6 +1960,7 @@ export interface LicenseRef {
   productId: string;
 }
 export interface LicenseImpact {
+  cutoverSeconds?: number;
   affected: Array<string>;
   overLimit: Array<string>;
   displaced: Array<string>;
@@ -1963,6 +1975,7 @@ export interface LicenseLimits {
   seatLimit: number;
 }
 export interface LicenseChange {
+  cutover?: LicenseCutover | null;
   limits?: LicenseLimits | null;
   bindingId?: string;
   destination?: string;
