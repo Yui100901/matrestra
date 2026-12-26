@@ -1,54 +1,62 @@
 import assert from 'node:assert/strict'
-import { allGroups, defaultGroups, groups, readGroups, workspaceMenu } from '../src/features/account/menuLayout.ts'
+import { groups, workspaceMenu } from '../src/features/account/menuLayout.ts'
 
 const rows = groups.flatMap(g => g.rows)
-assert.equal(allGroups.length, 7)
-assert.deepEqual(defaultGroups, allGroups)
+assert.equal(groups.length, 7)
 assert.equal(rows.length, 22)
-const peers = rows.flat()
-assert.equal(new Set(peers).size, peers.length)
 const pinned = ['home', 'tasks', 'calendar']
-const personal = ['security', 'notifications', 'capabilities']
-const entries = [...pinned, ...peers, ...personal, 'references'].map(id => ({
+const personal = ['security', 'notifications', 'capabilities', 'references']
+const entries = [...pinned, ...rows.flat(), ...personal].map(id => ({
   id, label: id, href: '/console/' + id + '?node=selected',
-  searchOnly: id === 'device-overview', section: personal.includes(id) ? '个人' : '',
+  section: id === 'references' ? '应用与许可' : personal.includes(id) ? '个人' : '',
 }))
-assert.equal(entries.length, 41)
-const primary = links => links.filter(v => !v.searchOnly)
 const ids = items => items.map(v => v.id)
-function verify(items, compact, current) {
-  const menu = workspaceMenu(items, compact, current)
-  assert.deepEqual(ids(menu.links).sort(), ids(items).sort(), 'search set')
-  const visible = primary(menu.links)
+const hrefs = items => items.map(v => v.href).sort()
+assert.equal(entries.length, 41)
+assert.equal(new Set(ids(entries)).size, entries.length)
+
+function verify(items, current = '') {
+  const menu = workspaceMenu(items, current)
+  assert.deepEqual(hrefs(menu.links), hrefs(items), 'search set')
+  const visible = menu.links.filter(v => !v.searchOnly)
   const reachable = [...visible.flatMap(v => [v, ...(v.related ?? [])]), ...menu.personal]
-  const expected = items.filter(v => !v.searchOnly || compact.includes('devices'))
-  assert.deepEqual(reachable.map(v => v.href).sort(), expected.map(v => v.href).sort(), 'authorized destinations')
+  assert.deepEqual(hrefs(reachable), hrefs(items), 'authorized destinations')
+  assert.deepEqual(ids(menu.personal), ids(items).filter(id => personal.includes(id)))
+  assert.deepEqual(ids(visible.filter(v => v.pinned)), pinned.filter(id => items.some(v => v.id === id)))
   return visible
 }
-for (let mask = 0; mask < 2 ** allGroups.length; ++mask) {
-  const compact = allGroups.filter((_, i) => mask & 1 << i)
-  assert.deepEqual(readGroups(JSON.stringify(compact)), compact)
-  const visible = verify(entries, compact, 'home')
-  assert.deepEqual(ids(visible.filter(v => v.pinned)), mask ? pinned : [])
-  if (!mask) assert.equal(visible.length, 37)
-  else assert.deepEqual(ids(visible.slice(0, 3)), pinned)
-  if (compact.length === 7) assert.equal(visible.length, 25)
+
+const full = verify(entries, 'home')
+assert.equal(full.length, 25)
+assert.deepEqual(ids(full), [...pinned, ...rows.map(row => row[0])])
+
+// The grants determine which groups exist. Missing groups have no placeholders.
+for (let mask = 0; mask < 2 ** groups.length; ++mask) {
+  const allowed = groups.filter((_, i) => mask & 1 << i)
+  const pages = allowed.flatMap(g => g.rows.flat())
+  const visible = verify(entries.filter(v => pages.includes(v.id)))
+  assert.deepEqual([...new Set(visible.map(v => v.section))], allowed.map(g => g.title))
 }
 for (const row of rows) {
   for (let mask = 1; mask < 2 ** row.length; ++mask) {
     const allowed = row.filter((_, i) => mask & 1 << i)
     const items = entries.filter(v => allowed.includes(v.id))
-    for (const id of allowed) {
-      assert.deepEqual(ids(verify(items, allGroups, id)), [id])
+    // A stale URL cannot bring a revoked peer back into the row.
+    for (const id of ['', ...row]) {
+      const head = allowed.includes(id) ? id : allowed[0]
+      const visible = verify(items, id)
+      assert.deepEqual(ids(visible), [head])
+      assert.deepEqual(visible[0].related?.map(v => v.id), allowed.length > 1 ? allowed.filter(v => v !== head) : undefined)
     }
   }
 }
-const members = verify([{ id: 'members', section: '空间与权限', label: '成员管理' }], allGroups, '')[0]
+for (let mask = 0; mask < 2 ** personal.length; ++mask) {
+  const allowed = personal.filter((_, i) => mask & 1 << i)
+  assert.deepEqual(verify(entries.filter(v => allowed.includes(v.id))), [])
+}
+const members = verify([{ id: 'members', section: '空间与权限', label: '成员管理' }])[0]
 assert.equal(members.section, '空间管理')
 assert.equal(members.searchSection, '')
 assert.ok(members.keywords.includes('空间与权限'))
-for (const value of [null, 'true', 'oops', '["denied"]', '[{},0]']) {
-  assert.deepEqual(readGroups(value), defaultGroups)
-}
-assert.deepEqual(ids(verify([{ id: 'future', section: '其他', href: '/console/future' }], allGroups, '')), ['future'])
-console.log('All 128 group combinations, independent grants and exact destinations passed')
+assert.deepEqual(ids(verify([{ id: 'future', section: '其他', href: '/console/future' }])), ['future'])
+console.log('Fixed 25-entry menu, authorized groups, independent grants and exact destinations passed')

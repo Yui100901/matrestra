@@ -13,7 +13,6 @@ type Props = {
   context: ReactNode
   active: string
   links: Link[]
-  order?: string[]
   children: ReactNode
   actions?: ReactNode
   footer?: ReactNode
@@ -59,7 +58,7 @@ export function Brand() {
   </div>
 }
 
-export function Shell({ context, active, links, actions, children, footer, navigate, extraSearch, order = [] }: Props) {
+export function Shell({ context, active, links, actions, children, footer, navigate, extraSearch }: Props) {
   const [open, setOpen] = useState(false)
   const [query, search] = useState('')
   const [collapsed, fold] = useState<string[]>([])
@@ -109,7 +108,8 @@ export function Shell({ context, active, links, actions, children, footer, navig
     else if (link === exact) group.unshift(link)
     else group.push(link)
   }
-  const rank = (section: string) => exact && exact.section === section ? -2 : !section ? -1 : order.includes(section) ? order.indexOf(section) : order.length
+  // Keep the supplied order after the exact match and ungrouped links.
+  const rank = (section: string) => exact && exact.section === section ? -2 : !section ? -1 : 0
   const groups = Array.from(grouped).sort(([a], [b]) => rank(a) - rank(b))
   function go(href: string) {
     if (!navigate) return
