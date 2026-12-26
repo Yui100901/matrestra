@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/catalog"
 	"github.com/Yui100901/matrestra/internal/modules/iam/domain"
 	"github.com/Yui100901/matrestra/internal/modules/nodes"
+	"github.com/Yui100901/matrestra/internal/modules/nodes/contract"
 	projects "github.com/Yui100901/matrestra/internal/modules/projects/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
@@ -75,6 +77,16 @@ func TestReviewTasksProduction(t *testing.T) {
 	checkReview(t, source, h.reviewer, "", "", false, false)
 }
 
+type freezeReviewChecks struct {
+	access.Authority
+	calls int
+}
+
+func (c *freezeReviewChecks) Recheck(ctx context.Context, tx *sql.Tx, a access.Subject, permission, point string) (access.Filter, error) {
+	c.calls++
+	return c.Authority.Recheck(ctx, tx, a, permission, point)
+}
+
 func TestReviewTasksFreezePagination(t *testing.T) {
 	h := featureFixture(t, catalog.Bundle, nodes.Bundle)
 	s := nodeService(h)
@@ -96,12 +108,18 @@ func TestReviewTasksFreezePagination(t *testing.T) {
 	if _, err := s.FreezeDetail(owner, api.FreezeRef{ID: ids[0]}); !errors.Is(err, access.ErrDenied) {
 		t.Fatal(err)
 	}
+	meter := &freezeReviewChecks{Authority: s.Authority}
+	s.Authority = meter
 	var seen []string
 	q := api.ReviewQuery{}
 	for {
+		meter.calls = 0
 		page, err := s.FreezeReviews(reviewer, q)
 		if err != nil || page.Total != len(ids) || len(page.Items) != min(30, len(ids)-len(seen)) {
 			t.Fatal(q, page.Total, len(page.Items), err)
+		}
+		if meter.calls != 1 {
+			t.Fatal("expected one live owner check for 101 identical targets", meter.calls)
 		}
 		for _, item := range page.Items {
 			if !item.CanApprove || item.CanReject || item.Object != g.ID {
@@ -132,11 +150,87 @@ func TestReviewTasksFreezePagination(t *testing.T) {
 			t.Fatal(i, err)
 		}
 	}
+	// The same group can be frozen by a different person. Never use
+	// the first person's grants or carry a check across transactions.
+	_, peer, grant := h.operator(t, "other-owner", "nodes.read", "nodes.manage", "nodes.groups")
+	other, err := s.Freeze(peer, g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, total := range []int{101, 100} {
+		meter.calls = 0
+		p, err = s.FreezeReviews(reviewer, api.ReviewQuery{SummaryOnly: true})
+		if err != nil || p.Total != total || meter.calls != 2 {
+			t.Fatal(total, p, meter.calls, err)
+		}
+		if total == 101 {
+			if err := h.s.Withdraw(h.admin, withdraw(grant)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := s.FreezeDetail(reviewer, api.FreezeRef{ID: other.ID}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("revoked owner", err)
+	}
 	g.Name = "目标已更改"
 	saveGroup(t, s, owner, g)
 	checkReview(t, s.FreezeReviews, reviewer, "", "", false, false)
 	if _, err = s.FreezeDetail(reviewer, api.FreezeRef{ID: ids[0]}); err == nil {
 		t.Fatal("stale snapshot")
+	}
+}
+
+func TestReviewTasksFreezeAcrossGroups(t *testing.T) {
+	h := featureFixture(t, catalog.Bundle, nodes.Bundle)
+	s := nodeService(h)
+	_, owner, _ := h.operator(t, "owner", "nodes.types", "nodes.create", "nodes.define", "nodes.read", "nodes.manage", "nodes.groups")
+	_, reviewer, _ := h.operator(t, "all", "nodes.read", "nodes.approve")
+	one, limited, _ := h.operator(t, "partial", "nodes.approve")
+	kind := nodeType(t, s, owner, "开关")
+	first, second := addNode(t, s, owner, kind, "第一台"), addNode(t, s, owner, kind, "第二台")
+	h.bind(t, one, h.create(t, "只读一台", "nodes.read"), contract.Scope(first))
+	freeze := func(name string, members ...api.Node) string {
+		t.Helper()
+		g := api.NodeGroup{Name: name}
+		for _, n := range members {
+			g.Members = append(g.Members, api.NodePlacement{ID: n.ID, Revision: n.Revision})
+		}
+		f, err := s.Freeze(owner, saveGroup(t, s, owner, g))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f.ID
+	}
+	visible := freeze("可见", first)
+	mixed := freeze("混合", first, second)
+	freeze("其他", second)
+	meter := &freezeReviewChecks{Authority: s.Authority}
+	s.Authority = meter
+	p, err := s.FreezeReviews(reviewer, api.ReviewQuery{})
+	if err != nil || p.Total != 3 || meter.calls != 1 {
+		t.Fatal(p, meter.calls, err)
+	}
+	checkReview(t, s.FreezeReviews, limited, visible, "freeze", true, false)
+	if _, err := s.FreezeDetail(limited, api.FreezeRef{ID: mixed}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("partial group", err)
+	}
+	// The group revision has not changed, but two snapshots now refer
+	// to an old node revision. Only the first group remains approvable.
+	v, err := s.Detail(owner, api.NodeRef{ID: second.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := api.NodeChange{Action: "update", ID: v.ID, Revision: v.Revision, Name: "已变更", TypeID: v.TypeID, Version: v.Version, Endpoints: v.Endpoints}
+	ticket, err := s.Review(owner, api.NodeReview{Change: change, Proof: operatorProof()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Save(owner, api.SaveNode{Change: change, Token: ticket.Token}); err != nil {
+		t.Fatal(err)
+	}
+	checkReview(t, s.FreezeReviews, reviewer, visible, "freeze", true, false)
+	if _, err := s.FreezeDetail(reviewer, api.FreezeRef{ID: mixed}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("stale group", err)
 	}
 }
 
