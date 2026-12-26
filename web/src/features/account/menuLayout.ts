@@ -26,6 +26,16 @@ export const groups = [
 
 const pinned = ['home', 'tasks', 'calendar']
 
+// A domain has a stable name even when only a secondary page is authorized.
+// Keys are the first registered page in each row, not the first visible page.
+export const domains: Readonly<Record<string, string>> = {
+  nodes: '节点管理',
+  'device-overview': '设备管理',
+  projects: '项目管理',
+  members: '成员与空间',
+  roles: '角色与权限',
+}
+
 type Item = {
   id: string; label: string; section: string
   keywords?: string[]; accountLabel?: string
@@ -36,15 +46,17 @@ export function workspaceMenu<T extends Item>(items: T[], active: string) {
   const personal = items.filter(v => v.section === '个人' || v.id === 'references')
   // The flat search list is also used to resolve menu navigation. Preserve
   // the exact authorized href, including the current node where applicable.
-  const links: (T & { related?: T[]; searchSection: string; searchOnly: boolean; pinned: boolean })[] = []
-  function put(item: T, section = item.section, searchOnly = false, related?: T[]) {
+  type Domain = { label: string; pages: T[]; current: boolean }
+  const links: (T & { domain?: Domain; searchSection: string; searchOnly: boolean; pinned: boolean })[] = []
+  function put(item: T, section = item.section, searchOnly = false, domain?: Domain) {
     const keywords = [...(item.keywords ?? [])]
     if (item.accountLabel) keywords.push(item.accountLabel)
     if (item.section !== section && item.section) keywords.push(item.section)
     // 空间管理 is also a permission-gated page. A user without that
     // page must not hit Enter on its old name and land in another editor.
     const searchSection = section === '空间管理' ? '' : section
-    links.push({ ...item, section, searchSection, searchOnly, keywords, related,
+    if (domain) keywords.push(domain.label)
+    links.push({ ...item, section, searchSection, searchOnly, keywords, domain,
       pinned: pinned.includes(item.id) })
     byId.delete(item.id)
   }
@@ -56,12 +68,10 @@ export function workspaceMenu<T extends Item>(items: T[], active: string) {
   for (const { title, rows } of groups) {
     for (const row of rows) {
       const members = row.flatMap(id => byId.get(id) ?? [])
-      // A direct visit still has a visible, accurately labelled current
-      // link. The disclosure gives access to all other authorized peers.
-      const head = members.find(v => v.id === active) ?? members[0]
+      const [head, ...others] = members
       if (!head) continue
-      const others = members.filter(v => v !== head)
-      put(head, title, false, others.length ? others : undefined)
+      const label = domains[row[0]]
+      put(head, title, false, label ? { label, pages: members, current: members.some(v => v.id === active) } : undefined)
       for (const other of others) put(other, title, true)
     }
   }
