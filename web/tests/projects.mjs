@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
+import { projectSaves } from './project-saves.mjs'
 import { checkCollection } from './project-collection.mjs'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
+import { acknowledge, api, saveProject, assign, bootstrap, button, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
 
 for (const tag of ['projects', 'complete']) {
   const browser = await launch()
   try {
+    if (tag === 'projects') await projectSaves(browser)
     await withHost('dist-' + tag, async (url, code) => {
       const admin = await browser.newPage()
       const context = await browser.newContext({ viewport: { width: 320, height: 840 } })
@@ -54,11 +56,7 @@ for (const tag of ['projects', 'complete']) {
         await button(editor, action).click()
         const form = await settledDialog(editor)
         await field(form, label).fill(name)
-        const [response] = await Promise.all([
-          editor.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/projects/apply'),
-          button(form, '保存').click(),
-        ])
-        assert.equal(response.status(), 200, action)
+        await saveProject(editor, () => button(form, '保存').click(), label === '环境名称' ? 'environment' : 'create')
         await form.waitFor({ state: 'hidden' })
       }
       await enter('新建项目', '项目名称', '研发一组')
@@ -109,7 +107,7 @@ for (const tag of ['projects', 'complete']) {
         await dialog.waitFor({ state: 'hidden' })
         assert.equal(editor.url(), resourceHref)
         await button(editor, '预览引用').click()
-        await apply(editor, user.password)
+        await acknowledge(editor, '/projects/review')
         await text(editor, '仅引用').waitFor()
         assert.equal(new URL(editor.url()).searchParams.has('create'), false)
         // This account may see the catalog and project without node or document access.
@@ -130,14 +128,22 @@ for (const tag of ['projects', 'complete']) {
         await backLink.close()
         await button(editor, '预览解绑').click()
         await dialog.getByText(/1 条引用/).waitFor()
-        await apply(editor, user.password)
+        await acknowledge(editor, '/projects/review')
         await text(editor, '暂无可见的资源引用').waitFor()
         assert.equal((await api(editor, url, 'catalog/search', {})).total, 1)
       }
       await button(editor, '预览删除').click()
       await dialog.getByText(/涉及 1 个环境/).waitFor()
+      await dialog.getByText(/隔离验证/).waitFor()
+      const beforeCancel = writes.length
+      await button(dialog, '取消').click()
+      await dialog.waitFor({ state: 'hidden' })
+      assert.equal(writes.length, beforeCancel)
+      assert.equal((await api(editor, url, 'projects/search', {})).total, 1)
+      await button(editor, '预览删除').click()
+      await dialog.getByText(/涉及 1 个环境/).waitFor()
       await noOverflow(editor)
-      await apply(editor, user.password)
+      await acknowledge(editor, '/projects/review')
       await text(editor, '已删除项目，共享资源已保留').waitFor()
       assert.equal((await api(editor, url, 'projects/search', {})).total, 0)
       await editor.getByText(/请重新选择项目/).waitFor()
@@ -157,6 +163,42 @@ for (const tag of ['projects', 'complete']) {
       await choose(editor, '配置范围', '空间默认')
       await text(editor, '当前范围暂无可见配置。').waitFor()
       assert.equal(editor.url(), url + '/console/settings')
+      const settingRequests = []
+      editor.on('request', r => {
+        const path = new URL(r.url()).pathname
+        if (path.includes('/projects/settings/') || path.includes('/authenticator')) settingRequests.push(path)
+      })
+      // No publication, confirmation, OTP or persistent browser storage for
+      // the draft. It can only be restored against its original scope.
+      await button(editor, '新增配置').click()
+      const draft = await settledDialog(editor)
+      await field(draft, '配置名称').fill('pending_draft')
+      await field(draft, '配置值').fill('37')
+      await field(draft, '变更说明').fill('草稿待核对')
+      await noOverflow(editor)
+      await button(draft, '暂存并返回列表').click()
+      await draft.waitFor({ state: 'hidden' })
+      await text(editor, '有一份暂存草稿').waitFor()
+      assert.deepEqual(settingRequests, [])
+      assert.equal(await editor.evaluate(() => [location.href, JSON.stringify(localStorage), JSON.stringify(sessionStorage)]
+        .some(value => value.includes('pending_draft'))), false)
+      assert.deepEqual((await api(editor, url, 'projects/settings', { projectId: '', environment: '' })).values, [])
+      await choose(editor, '配置范围', '采样项目')
+      await text(editor, '请切回暂存时的配置范围后继续编辑。').waitFor()
+      assert.ok(await button(editor, '核对并继续编辑').isDisabled())
+      await choose(editor, '配置范围', '空间默认')
+      await button(editor, '核对并继续编辑').click()
+      const resumed = await settledDialog(editor)
+      assert.equal(await field(resumed, '配置名称').inputValue(), 'pending_draft')
+      assert.equal(await field(resumed, '配置值').inputValue(), '37')
+      await button(resumed, '预览变更').click()
+      await button(dialog, '确认执行').waitFor()
+      await button(dialog, '取消').click()
+      await field(dialog, '配置名称').waitFor()
+      await button(dialog, '取消').click()
+      await dialog.waitFor({ state: 'hidden' })
+      assert.deepEqual(settingRequests, ['/api/v1/projects/settings/preview'])
+      assert.deepEqual((await api(editor, url, 'projects/settings', { projectId: '', environment: '' })).values, [])
       const publish = async (action, value, expect, label, name = '') => {
         await button(editor, action).click()
         const form = await settledDialog(editor)
@@ -167,7 +209,7 @@ for (const tag of ['projects', 'complete']) {
         await button(form, '预览变更').click()
         await dialog.getByText(expect).waitFor()
         await noOverflow(editor)
-        await apply(editor, user.password)
+        await acknowledge(editor, '/projects/settings/review')
         await text(editor, label).waitFor()
       }
       await publish('新增配置', '30', /采样项目 \/ 试用区 · /, '空间采样周期', 'interval')
@@ -198,7 +240,7 @@ for (const tag of ['projects', 'complete']) {
       await field(form, '变更说明').fill('允许零值')
       await button(form, '预览变更').click()
       await dialog.getByText(/配置 backup_interval v1 固定使用 v1/).waitFor()
-      await apply(editor, user.password)
+      await acknowledge(editor, '/projects/settings/review')
       await text(editor, '空间 · v2 · 0').waitFor()
       await text(editor, '空间 · v1 · 30').waitFor()
       await button(editor, '历史与引用').last().click()
@@ -266,7 +308,7 @@ for (const tag of ['projects', 'complete']) {
       assert.equal(await field(editor, '项目名称').inputValue(), '多环境样例')
       const count = writes.length
       const submit = button(editor, '创建项目并继续')
-      await submit.evaluate(el => { el.click(); el.click() })
+      await saveProject(editor, () => submit.evaluate(el => { el.click(); el.click() }), 'create')
       await field(editor, '环境名称').waitFor()
       assert.equal(writes.length, count + 1)
       const saved = new URL(editor.url()).searchParams.get('project')
@@ -277,7 +319,7 @@ for (const tag of ['projects', 'complete']) {
       await button(editor, '添加环境').click()
       await editor.getByRole('alert').first().waitFor()
       assert.equal(await field(editor, '环境名称').inputValue(), '预发布')
-      await button(editor, '添加环境').click()
+      await saveProject(editor, () => button(editor, '添加环境').click(), 'environment')
       await text(editor, '预发布').first().waitFor()
       await noOverflow(editor)
       await button(editor, '完成并查看项目').click()

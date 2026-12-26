@@ -3,7 +3,8 @@ import { useState } from 'react'
 import { Alert, Button, Input, Modal, Select, Switch } from 'antd'
 import type { Setting, SettingChange, SettingImpact, SettingRef, SettingScope, SettingUse } from '../../api/generated'
 import type { Client } from '../../api/client'
-import { requestLeave, useDraft } from '../../patterns/useDraft'
+import { parkedForm } from '../../patterns/parked'
+import { requestLeave } from '../../patterns/useDraft'
 import { PageLink } from '../../patterns/Navigation'
 import { useProjectTarget } from '../../patterns/projectTarget'
 import Sensitive from '../../patterns/Sensitive'
@@ -42,18 +43,49 @@ export default function Settings({ client, account }: Context) {
       <SettingScopePicker client={client} account={account} route={{ scope, change, syncAddress: true }}>
         {(scope, label) => <>
           {scope.projectId && <div>项目编号 <CopyableID value={scope.projectId} label="复制项目编号" /></div>}
-          <Values client={client} scope={scope} label={label} />
+          <Values account={account} client={client} scope={scope} label={label} />
         </>}
       </SettingScopePicker>}
   </div>
 }
 
-export function Values({ client, scope, label }: { client: Client; scope: SettingScope; label: string }) {
+const settingScope = ({ projectId, environment }: SettingScope) => ({ projectId, environment })
+const useSettingDraft = parkedForm<SettingChange>(change => ({ ...change }),
+  '暂存不发布，也不保留预览或确认结果。请勿填写密码、令牌或密钥。',
+  async (_, saved, client) => (await client.call('projectSettings', settingScope(saved))).editable)
+
+type ScopeProps = Pick<Context, 'account' | 'client'> & { scope: SettingScope; label: string }
+
+export function Values({ account, client, scope, label }: ScopeProps) {
   const { data, error, reload } = useQuery(client, 'projectSettings', scope)
   const [filter, search] = useState('')
   const [edit, start] = useState<SettingChange>()
   const [history, show] = useState<Setting>()
   const [notice, notify] = useState('')
+  const [impact, preview] = useState<SettingImpact>()
+  const action = useAction()
+  function close(v?: Setting) {
+    start(undefined)
+    preview(undefined)
+    action.clear()
+    if (v) { notify('已发布 ' + v.name + ' v' + v.version); search(''); reload() }
+  }
+  const parked = useSettingDraft({ account, client, draft: edit, locked: action.busy || !!impact, close,
+    resumeHint: saved => sameScope(saved, scope) ? undefined : '请切回暂存时的配置范围后继续编辑。',
+    check: async (_, saved) => {
+      const fresh = await client.call('projectSettings', settingScope(saved))
+      if (!fresh.editable || !sameScope(saved, scope)) return
+      const current = fresh.values.find(v => v.name === saved.name)
+      if ((current?.id ?? '') !== saved.base.id || (current?.version ?? 0) !== saved.base.version) {
+        return { changes: ['同名配置或继承值已变化，请刷新后重新编辑。'] }
+      }
+      if (saved.source && !fresh.values.some(v => sameScope(v, saved) &&
+        v.id === saved.source?.id && v.version === saved.source.version)) {
+        return { changes: ['固定引用已变化，请刷新后重新选择。'] }
+      }
+      return { resume: () => { notify(''); start(saved); reload() } }
+    },
+  })
   if (!data) return <LoadState state={error ? 'error' : 'loading'} retry={reload} />
   const { editable, values } = data
   const matches = values.filter(v => v.name.includes(filter.trim().toLowerCase()))
@@ -65,8 +97,10 @@ export function Values({ client, scope, label }: { client: Client; scope: Settin
   }
   return <Panel title={label} extra={<div className={s.actions}>
     <Button onClick={reload}>刷新</Button>
-    {editable && <Button type="primary" onClick={() => open()}>新增配置</Button>}
+    {editable && !parked.pending && <Button type="primary" onClick={() => open()}>新增配置</Button>}
   </div>}>
+    {parked.prompt}
+    {parked.panel}
     {notice && <Alert type="success" title={notice} />}
     {!editable && <div className={s.note}>当前范围只读，可查看历史和引用。</div>}
     {values.length > 0 && <Input placeholder="按名称查找" aria-label="筛选配置" allowClear value={filter} onChange={e => search(e.target.value)} />}
@@ -78,12 +112,10 @@ export function Values({ client, scope, label }: { client: Client; scope: Settin
         <div className={s.muted}>{v.change}</div>
       </div>
       <Button onClick={() => show(v)}>历史与引用</Button>
-      {editable && <Button onClick={() => open(v)}>{sameScope(scope, v) ? '发布新版' : '在本层覆盖'}</Button>}
+      {editable && !parked.pending && <Button onClick={() => open(v)}>{sameScope(scope, v) ? '发布新版' : '在本层覆盖'}</Button>}
     </div>)}
-    {edit && <Editor client={client} initial={edit} label={label} values={values} close={v => {
-      start(undefined)
-      if (v) { notify('已发布 ' + v.name + ' v' + v.version); search(''); reload() }
-    }} />}
+    {edit && editable && <Editor client={client} change={edit} set={start} label={label} values={values}
+      impact={impact} preview={preview} action={action} parked={parked} close={close} />}
     {history && <History client={client} item={history} close={() => show(undefined)} />}
   </Panel>
 }
@@ -114,14 +146,15 @@ function History({ client, item, close }: { client: Client; item: Setting; close
   </Modal>
 }
 
-type EditorProps = { client: Client; initial: SettingChange; label: string; values: Setting[]; close: (v?: Setting) => void }
+type EditorProps = {
+  client: Client; label: string; values: Setting[]; close: (v?: Setting) => void
+  change: SettingChange; set: (v: SettingChange) => void
+  impact: SettingImpact | undefined; preview: (v?: SettingImpact) => void
+  action: ReturnType<typeof useAction>; parked: ReturnType<typeof useSettingDraft>
+}
 
-function Editor({ client, initial, label, values, close }: EditorProps) {
-  const [change, set] = useState(initial)
-  useDraft(JSON.stringify(initial) !== JSON.stringify(change))
-  const [impact, preview] = useState<SettingImpact>()
-  const action = useAction()
-  const existing = !!initial.base.id
+function Editor({ client, change, set, label, values, close, impact, preview, action, parked }: EditorProps) {
+  const existing = !!change.base.id
   const duplicate = !existing && values.some(v => v.name === change.name)
   const sources = values.filter(v => sameScope(v, change) && v.kind === change.kind && v.name !== change.name)
   const direct = !change.source
@@ -130,7 +163,7 @@ function Editor({ client, initial, label, values, close }: EditorProps) {
   const valid = !duplicate && !stale && /^[a-z][a-z0-9_]{0,39}$/.test(change.name) && !!change.change.trim() &&
     (!direct || !!change.value.trim() && (change.kind !== 'number' || Number.isFinite(Number(change.value))))
   if (impact) return <Sensitive client={client} title="发布配置" danger="未单独覆盖的下级范围会继承新值。"
-    verify={proof => client.call('settingReview', { proof, change, stamp: impact.stamp })}
+    acknowledge={() => client.call('settingReview', { change, stamp: impact.stamp })}
     submit={async token => close(await client.call('settingApply', { change, token }))}
     close={() => preview(undefined)}>
     <div className={s.stack}>
@@ -148,13 +181,13 @@ function Editor({ client, initial, label, values, close }: EditorProps) {
   </Sensitive>
   return <Modal open title={(existing ? '发布配置' : '新增配置') + ' · ' + label}
     onCancel={() => { if (!action.busy) close() }} okText="预览变更" cancelText="取消"
+    footer={(_, { OkBtn, CancelBtn }) => <div className={s.actions}>{parked.button}<CancelBtn /><OkBtn /></div>}
     confirmLoading={action.busy} okButtonProps={{ disabled: !valid }}
     onOk={() => action.run(async () => {
-      const result = await client.call('settingPreview', change)
-      set(change)
-      preview(result)
+      preview(await client.call('settingPreview', change))
     })}>
     <div className={s.stack} inert={action.busy}>
+      {parked.hint}
       <label className={s.field}>配置名称
         <Input aria-label="配置名称" disabled={existing} maxLength={40} value={change.name} placeholder="例如 sampling_interval"
           onChange={e => set({ ...change, name: e.target.value })} />

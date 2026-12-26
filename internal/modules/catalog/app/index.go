@@ -4,7 +4,10 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"regexp"
 	"strings"
@@ -105,4 +108,34 @@ func Referenced(ctx context.Context, tx *sql.Tx, space, target string) (bool, er
 	var yes bool
 	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM catalog_links WHERE space_id=? AND target=?)`, space, target).Scan(&yes)
 	return yes, err
+}
+
+// ReferenceDigest pins the incoming links for a writer that must detect
+// a replaced link even when Referenced stays true. Empty means unreferenced.
+// The digest stays inside the review transaction and ticket binding.
+func ReferenceDigest(ctx context.Context, tx *sql.Tx, space, target string) (string, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT owner,kind,id,revision FROM catalog_links
+ WHERE space_id=? AND target=? ORDER BY owner,kind,id`, space, target)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	h := sha256.New()
+	enc := json.NewEncoder(h)
+	found := false
+	for rows.Next() {
+		var owner, kind, id string
+		var revision int64
+		if err := rows.Scan(&owner, &kind, &id, &revision); err != nil {
+			return "", err
+		}
+		if err := enc.Encode([]any{owner, kind, id, revision}); err != nil {
+			return "", err
+		}
+		found = true
+	}
+	if !found || rows.Err() != nil {
+		return "", rows.Err()
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }

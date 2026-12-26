@@ -82,87 +82,87 @@
 | productReview | install | 重验 | 把设备和已发布版本关联 | 确认，建立准入关系 | 不兼容、重复设备拒绝 | 1A 通过，见[产品证据](#产品证据) |
 | productReview | upgrade | 重验 | 切换或恢复安装版本 | 确认，原安装状态或绑定会变 | 核对设备修订、旧新版本与失效项 | 1A 通过，见[产品证据](#产品证据) |
 | productReview | uninstall | 重验 | 禁用安装并解除引用 | 确认，安装失效 | 取消保留绑定，确认只处理指定实例 | 1A 通过，见[产品证据](#产品证据) |
-| projectReview | create，列表或交付、场景引导 | 直交 projectApply | 新建项目 | 直接，项目暂为空 | 分别返回项目、交付或场景来源 | 待测 |
+| projectReview | create，列表或交付、场景引导 | 直交 projectApply | 新建项目 | 直接，项目暂为空 | 分别返回项目、交付或场景来源 | 2A 通过，见[项目与配置证据](#项目与配置证据) |
 | projectReview | rename、edit | 直交 | 改项目名或说明 | 直接，引用未变 | 原编号和环境不变 | #396 验证列表编辑与跨页目标 |
-| projectReview | environment，空 ID | 直交 | 添加空环境 | 直接，未增加执行目标 | 同项目重名拒写 | 待测 |
-| projectReview | environment，已有 ID | 直交 | 改环境名 | 直接，仅改资料 | 项目和环境任一修订过时均拒绝 | 待测 |
-| projectReview | link | 重验 | 引用资源并限定能力、入口和字段 | 确认，改变项目可选目标 | 复查资源权限、分组和能力版本 | 待测 |
-| projectReview | unlink | 重验 | 删除单条引用，关联授权受影响 | 确认，影响使用方 | 列授权，保留源资源 | 待测 |
-| projectReview | delete | 重验 | 退役项目，删除环境和引用 | 确认，影响所有关联 | 逐项列范围，有引用时另查关联权限 | 待测 |
-| projectReview | unlink、delete 仍有场景 | 页面列出阻塞，服务端拒绝 | 阻塞依赖不能移除 | 阻止，先列场景 | 预览后零身份请求，直调也拒写 | 待测 |
-| settingReview | 仅编辑草稿 | 表单本地，未单设草稿接口 | 不改变有效值 | 直接，保留草稿语义 | 无 settingApply，无继承变化 | 待测 |
-| settingReview | 新增、覆盖或更新有效值 | 重验 | 发布新版本，未覆盖的子级继承 | 确认，立即改变生效配置 | 复查 base 和影响 stamp，固定引用不变 | 待测 |
-| settingReview | 固定引用发布 | 重验 | 固定同范围源版本 | 确认，发布会改变取值 | 跨范围、过期源、循环均拒写 | 待测 |
-| clientReview | register | 重验 | 登记停用的公共或机器应用 | 直接，不发密钥或授权 | 校验回调或机器，检查初态停用 | 待测 |
-| clientReview | enable | 重验 | 开放应用使用 | 确认，准许后续授权 | 机器无密钥拒绝，未自动授予范围 | 待测 |
-| clientReview | disable | 重验 | 清密钥，撤销授权、会话和同意记录 | 确认，中断全部接入 | 核对受影响授权，旧会话失效 | 待测 |
-| clientReview | rotate | 重验 | 生成机器密钥，清理旧会话与同意 | 重验，可取得机器身份秘密 | 仅成功响应显示一次，旧钥无效 | 待测 |
-| clientReview | grant | 重验 | 向应用授予成员和实例范围 | 重验，第三方可获得代操作权限 | 绑定应用、成员、实例、期限，复查委托范围 | 待测 |
-| clientReview | revoke | 重验 | 撤销指定授权及关联会话 | 确认，收回授权 | 其他授权不变 | 待测 |
-| licenseReview | 仅编辑条款 | 本地表单 | 未签发 | 直接，尚无可用许可 | 无密钥、无签发记录 | 待测 |
-| licenseReview | issue，单份或批量 | 重验 | 发可激活的密钥 | 重验，暴露可兑换商业权益的秘密 | 数量、权益、产品修订绑定，明文一次 | 待测 |
-| licenseReview | issue，cutover | 重验 | 以旧期限剩余量签发 | 重验，生成可激活的新密钥 | 提交重算余期，重复迁移拒绝 | 待测 |
-| licenseReview | renew | 重验 | 延长期限或恢复已过期许可 | 确认，改变商业期限 | 过期续费不继承原占位 | 待测 |
-| licenseReview | shorten | 重验 | 缩期，可提前到期 | 确认，可能中断现有会话 | 展示到期时间与实际占用 | 待测 |
-| licenseReview | revoke | 重验 | 吊销并结束所有绑定 | 确认，收回准入 | 旧绑定无法复用 | 待测 |
-| licenseReview | restore | 重验 | 吊销后恢复许可状态 | 确认，重新允许激活 | 旧绑定不自动恢复 | 待测 |
-| licenseReview | ban | 重验 | 封禁并结束绑定 | 确认，全量阻断 | 核对所有受影响安装 | 待测 |
-| licenseReview | unban | 重验 | 封禁转吊销 | 确认，改变后续恢复条件 | 解除后仍不能直接激活 | 待测 |
-| licenseReview | archive | 重验 | 归档已过期、吊销或封禁项，结束绑定 | 确认，移出可用列表 | 活动许可不可归档 | 待测 |
-| licenseReview | unarchive | 重验 | 从归档移回 | 确认，恢复可管理状态 | 保持原许可状态 | 待测 |
-| licenseReview | cleanup | 重验 | 清理归档内容与权益 | 确认，无法复原 | 检查截止时间、归档状态和清理结果 | 待测 |
-| licenseReview | transfer | 重验 | 结束旧绑定，转至另一安装 | 确认，实际使用者改变 | 同产品、目标设备、占用状态逐项检查 | 待测 |
-| licenseReview | unbind | 重验 | 结束指定绑定并收回占位 | 确认，原安装失去授权 | 不恢复或平移旧占位 | 待测 |
-| licenseReview | limits | 重验 | 调整绑定、并发数或改为不限 | 确认，可能挤出已有安装 | 列出挤出项，零上限按不限解释 | 待测 |
-| licenseReview | overLimit | 阻塞，不复核 | 绑定数超过新限制 | 阻止，须先逐一解绑 | 预览列冲突，直调提交失败 | 待测 |
-| licenseReview | repeated | 取回执，不消费 | 原请求相同，无新操作 | 直接，仅核对公开回执 | 撤权或同 ID 换参数拒绝，密钥不重显 | 待测 |
+| projectReview | environment，空 ID | 直交 | 添加空环境 | 直接，未增加执行目标 | 同项目重名拒写 | 2A 通过，见[项目与配置证据](#项目与配置证据) |
+| projectReview | environment，已有 ID | 直交 | 改环境名 | 直接，仅改资料 | 项目和环境任一修订过时均拒绝 | 2A 通过，见[项目与配置证据](#项目与配置证据) |
+| projectReview | link | 重验 | 引用资源并限定能力、入口和字段 | 确认，改变项目可选目标 | 复查资源权限、分组和能力版本 | 2A 通过，见[项目与配置证据](#项目与配置证据) |
+| projectReview | unlink | 重验 | 删除单条引用，关联授权受影响 | 确认，影响使用方 | 列授权，保留源资源 | 2A 通过，见[项目与配置证据](#项目与配置证据) |
+| projectReview | delete | 重验 | 退役项目，删除环境和引用 | 确认，影响所有关联 | 逐项列范围，有引用时另查关联权限 | 2A 通过，见[项目与配置证据](#项目与配置证据) |
+| projectReview | unlink、delete 仍有场景 | 页面列出阻塞，服务端拒绝 | 阻塞依赖不能移除 | 阻止，先列场景 | 预览后零身份请求，直调也拒写 | 2A 通过，见[项目与配置证据](#项目与配置证据) |
+| settingReview | 仅编辑草稿 | 表单本地，未单设草稿接口 | 不改变有效值 | 直接，保留草稿语义 | 无 settingApply，无继承变化 | 2A 通过，见[项目与配置证据](#项目与配置证据) |
+| settingReview | 新增、覆盖或更新有效值 | 重验 | 发布新版本，未覆盖的子级继承 | 确认，立即改变生效配置 | 复查 base 和影响 stamp，固定引用不变 | 2A 通过，见[项目与配置证据](#项目与配置证据) |
+| settingReview | 固定引用发布 | 重验 | 固定同范围源版本 | 确认，发布会改变取值 | 跨范围、过期源、循环均拒写 | 2A 通过，见[项目与配置证据](#项目与配置证据) |
+| clientReview | register | 重验 | 登记停用的公共或机器应用 | 直接，不发密钥或授权 | 校验回调或机器，检查初态停用 | 2A 通过，见[应用与许可证据](#应用与许可证据) |
+| clientReview | enable | 重验 | 开放应用使用 | 确认，准许后续授权 | 机器无密钥拒绝，未自动授予范围 | 2A 通过，见[应用与许可证据](#应用与许可证据) |
+| clientReview | disable | 重验 | 清密钥，撤销授权、会话和同意记录 | 确认，中断全部接入 | 核对受影响授权，旧会话失效 | 2A 通过，见[应用与许可证据](#应用与许可证据) |
+| clientReview | rotate | 重验 | 生成机器密钥，清理旧会话与同意 | 重验，可取得机器身份秘密 | 仅成功响应显示一次，旧钥无效 | 2A 通过，见[应用与许可证据](#应用与许可证据) |
+| clientReview | grant | 重验 | 向应用授予成员和实例范围 | 重验，第三方可获得代操作权限 | 绑定应用、成员、实例、期限，复查委托范围 | 2A 通过，见[应用与许可证据](#应用与许可证据) |
+| clientReview | revoke | 重验 | 撤销指定授权及关联会话 | 确认，收回授权 | 其他授权不变 | 2A 通过，见[应用与许可证据](#应用与许可证据) |
+| licenseReview | 仅编辑条款 | 本地表单 | 未签发 | 直接，尚无可用许可 | 无密钥、无签发记录 | 2A 通过，见[应用与许可证据](#应用与许可证据) |
+| licenseReview | issue，单份或批量 | 重验 | 发可激活的密钥 | 重验，暴露可兑换商业权益的秘密 | 数量、权益、产品修订绑定，明文一次 | 2A 通过，见[应用与许可证据](#应用与许可证据) |
+| licenseReview | issue，cutover | 重验 | 以旧期限剩余量签发 | 重验，生成可激活的新密钥 | 提交重算余期，重复迁移拒绝 | 2A 通过，见[应用与许可证据](#应用与许可证据) |
+| licenseReview | renew | 重验 | 延长期限或恢复已过期许可 | 确认，改变商业期限 | 过期续费不继承原占位 | 2A 通过，见[应用与许可证据](#应用与许可证据) |
+| licenseReview | shorten | 重验 | 缩期，可提前到期 | 确认，可能中断现有会话 | 展示到期时间与实际占用 | 2A 通过，见[应用与许可证据](#应用与许可证据) |
+| licenseReview | revoke | 重验 | 吊销并结束所有绑定 | 确认，收回准入 | 旧绑定无法复用 | 2A 通过，见[应用与许可证据](#应用与许可证据) |
+| licenseReview | restore | 重验 | 吊销后恢复许可状态 | 确认，重新允许激活 | 旧绑定不自动恢复 | 2A 通过，见[应用与许可证据](#应用与许可证据) |
+| licenseReview | ban | 重验 | 封禁并结束绑定 | 确认，全量阻断 | 核对所有受影响安装 | 2A 通过，见[应用与许可证据](#应用与许可证据) |
+| licenseReview | unban | 重验 | 封禁转吊销 | 确认，改变后续恢复条件 | 解除后仍不能直接激活 | 2A 通过，见[应用与许可证据](#应用与许可证据) |
+| licenseReview | archive | 重验 | 归档已过期、吊销或封禁项，结束绑定 | 确认，移出可用列表 | 活动许可不可归档 | 2A 通过，见[应用与许可证据](#应用与许可证据) |
+| licenseReview | unarchive | 重验 | 从归档移回 | 确认，恢复可管理状态 | 保持原许可状态 | 2A 通过，见[应用与许可证据](#应用与许可证据) |
+| licenseReview | cleanup | 重验 | 清理归档内容与权益 | 确认，无法复原 | 检查截止时间、归档状态和清理结果 | 2A 通过，见[应用与许可证据](#应用与许可证据) |
+| licenseReview | transfer | 重验 | 结束旧绑定，转至另一安装 | 确认，实际使用者改变 | 同产品、目标设备、占用状态逐项检查 | 2A 通过，见[应用与许可证据](#应用与许可证据) |
+| licenseReview | unbind | 重验 | 结束指定绑定并收回占位 | 确认，原安装失去授权 | 不恢复或平移旧占位 | 2A 通过，见[应用与许可证据](#应用与许可证据) |
+| licenseReview | limits | 重验 | 调整绑定、并发数或改为不限 | 确认，可能挤出已有安装 | 列出挤出项，零上限按不限解释 | 2A 通过，见[应用与许可证据](#应用与许可证据) |
+| licenseReview | overLimit | 阻塞，不复核 | 绑定数超过新限制 | 阻止，须先逐一解绑 | 预览列冲突，直调提交失败 | 2A 通过，见[应用与许可证据](#应用与许可证据) |
+| licenseReview | repeated | 取回执，不消费 | 原请求相同，无新操作 | 直接，仅核对公开回执 | 撤权或同 ID 换参数拒绝，密钥不重显 | 2A 通过，见[应用与许可证据](#应用与许可证据) |
 
 ### #367 节点、目录、设备、SSH 和凭据
 
 | 复核接口 | 动作和条件 | 基线 | 实际影响 | 拟议交互和理由 | 分支断言 | 结果 |
 | --- | --- | --- | --- | --- | --- | --- |
-| nodeReview | create，RegisterNode.tsx | 预览再确认，免验 | 建节点和端点，不连接设备 | 直接，资料登记 | 登记并继续只沿用类型版本，空 token，未签发身份 | 待测 |
-| nodeReview | update，仅名称且无依赖变化 | 重验 | 提升修订 | 直接，仅改资料 | 编号、端点和能力不变 | 待测 |
-| nodeReview | update，更换端点、升级类型或影响快照 | 重验 | 改变连接或能力，旧目标可能失效 | 确认，影响既有使用方 | 显示破坏性差异，升级另查类型权限 | 待测 |
-| nodeReview | retire，有目录引用或分组 | 阻塞 | 不能退役 | 阻止，先处理引用 | 后加引用也拒绝 | 待测 |
-| nodeReview | retire，无引用 | 重验 | 退役并清端点，保留历史 | 确认，详情将不可用 | 取消仍可访问，重复提交不重复退役 | 待测 |
-| nodeGroupReview | 新建空组 | 重验 | 写空成员列表 | 直接，无执行范围 | 连建后成员均为空 | 待测 |
-| nodeGroupReview | 纯改名 | 重验 | 组修订提升，不改成员 | 直接，无成员和角色变化 | 旧修订不得冒充新快照 | 待测 |
-| nodeGroupReview | 建组带成员或增加成员 | 重验 | 增加候选目标 | 确认，扩大范围 | 列新增、高风险目标，保存不等于批准 | 待测 |
-| nodeGroupReview | 移除成员 | 重验 | 新组缩小范围 | 确认，影响后续冻结 | 旧批次不改写，使用前复查修订 | 待测 |
-| nodeGroupReview | 调整场景角色 | 重验 | 成员角色映射变化 | 确认，角色指向会改变 | 核对 reassigned 列表 | 待测 |
-| nodeGroupReview | retired | 重验 | 退役组并清成员 | 确认，原组不可再用 | 仍带成员拒写，节点本体保留 | 待测 |
-| nodeApprovalReview | nodeFreeze | 普通确认 | 固定非空组和修订 | 确认，保留冻结步骤 | 冻结不执行，空组或目标漂移拒绝 | 待测 |
-| nodeApprovalReview | nodeValidate | 直接检查 | 仅查资格 | 预览，不授予执行权 | 高风险缺批准或批准者撤权即拒绝 | 待测 |
-| nodeApprovalReview | 高风险快照批准 | 重验 | 记录独立审批人 | 重验，开放高风险目标给后续操作 | 申请人自批、换快照或成员变化均拒绝 | 待测 |
-| nodeTableReview | 选中行全为 create | 重验 | 批量新增无端点资料 | 预览，不覆盖已有节点 | 一次提交，逐行报告，忽略未选更新行 | 待测 |
-| nodeTableReview | update 或混合选中 | 重验 | 覆盖既有名称并提升修订 | 确认，明确覆盖的行号 | 保留能力和端点，任一外部编号或修订漂移整批拒绝 | 待测 |
-| nodeTableReview | skip、error、重复行或空选 | 选中无效行会被拒绝 | 不应产生导入 | 阻止，指出行与列 | 直调无部分写入 | 待测 |
-| catalogReview | 单目标仅补属性或标签 | 普通确认 | 只写目录资料 | 直接，未覆盖已有值 | 无 token，未选字段不变 | 待测 |
-| catalogReview | 多目标仅补字段 | 有变化即重验 | 按目标合并字段 | 预览，仅新增 | 多目标一次提交，未变项不增修订 | 待测 |
-| catalogReview | 覆盖、清除值或移除标签 | 单项确认，多项重验 | 修改原资料 | 确认，有损差异按目标展示 | 多目标仅一项变动也要核对，字段或资源版本变化整批拒绝 | 待测 |
-| catalogReview | 没有实际变化 | 界面禁提交，多目标后端仍按数量验票 | 跳过未变项 | 阻止，无差异不发验证请求 | 零资料写入 | 待测 |
-| deviceReview | 设备资料登记 | 走 nodeSave | 仅创建节点 | 直接，无设备身份 | 不生成注册码 | 待测 |
-| deviceReview | enroll，首次或重新签发 | 重验 | 登记公钥，产生一次性注册码 | 重验，持码及对应私钥可接入设备 | 绑定公钥、期限和人工审批选项，旧码失效 | 待测 |
-| deviceReview | rotate | 重验 | 切换密钥，作废旧身份代次 | 重验，可接管设备身份 | 旧会话断开，旧公钥与注册码不能沿用 | 待测 |
-| deviceReview | approve | 重验 | 人工准入激活设备 | 重验，允许真实设备取得通信身份 | 签发人自批、过期或能力变更拒绝 | 待测 |
-| deviceReview | offline | 重验 | 断开会话，保留 active | 确认，连接中断 | 旧代次不可继续，允许重新接入 | 待测 |
-| deviceReview | revoke | 重验 | 吊销身份并解除引用 | 确认，停止设备接入 | 在途会话失效 | 待测 |
-| deviceReview | ban | 重验 | 封禁身份 | 确认，禁止重新签发 | 封禁后 enroll 拒绝 | 待测 |
-| deviceReview | unban | 重验 | 封禁转吊销 | 确认，允许重新登记 | 不自动恢复会话 | 待测 |
-| deviceReview | 连接或授权范围已变化 | 原预览失效 | 禁止旧计划继续执行 | 阻止，要求核实结果后重试 | 迟到预览和旧票据无效 | 待测 |
-| sshReview | configure，首次未信任接入 | 重验 | 存端点和获准的凭据版本 | 直接，只登记连接参数 | 未信任不得发送远端密码 | 待测 |
-| sshReview | configure，替换地址、用户或凭据 | 重验 | 旧绑定修订失效 | 确认，实际登录目标或身份会变 | 端点或节点失效须重新核验，撤销的引用拒绝 | 待测 |
-| sshReview | sshObserve | 无重验 | 连接并记录主机指纹 | 直接，观测不授信 | 未知指纹进入 pending，变化后停止认证 | 待测 |
-| sshReview | trust，首次核验 | 重验 | 信任已观测主机 | 确认，独立比对完整指纹 | 观测结果变化后拒绝原确认 | 待测 |
-| sshReview | trust，changed | 重验 | 替换已信任主机密钥 | 重验，换绑可能将认证信息发往冒名主机 | 独立核对新旧指纹，登录验证不能代替指纹核对 | 待测 |
-| sshReview | sshProbe | 无重验 | 使用已授权版本做只读连通测试 | 直接，未修改远端配置 | 无授权、指纹不匹配或版本过期均拒绝 | 待测 |
-| vaultReview | inspect 或 vaultProbe | 仅预览或本地检查 | 查引用和版本或本地验证可用性 | 预览，不暴露秘密 | 无外连，无明文回显，inspect 不能提交 | 待测 |
-| vaultReview | create | 重验并输入新凭据 | 写入第一个加密版本，没有使用方 | 直接，只录入业务秘密 | 单独标明新值用途，预览和日志无明文 | 待测 |
-| vaultReview | rotate | 重验并输入新凭据 | 替换秘密并激活新版本 | 重验，可能替换后续连接使用的身份 | 被改值拒绝，旧引用不得自动转版 | 待测 |
-| vaultReview | attach | 重验 | 授予成员对指定目标和版本的使用权 | 重验，可借凭据访问受保护目标 | 校验成员资格、修订和引用范围 | 待测 |
-| vaultReview | withdraw | 重验 | 撤回单一引用 | 确认，依赖作业可能失败 | 其他引用保持有效 | 待测 |
-| vaultReview | pause | 重验 | 暂停凭据使用 | 确认，关联连接受阻 | 列出使用方，暂停后引用不可用 | 待测 |
+| nodeReview | create，RegisterNode.tsx | 预览再确认，免验 | 建节点和端点，不连接设备 | 直接，资料登记 | 登记并继续只沿用类型版本，空 token，未签发身份 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeReview | update，仅名称且无依赖变化 | 重验 | 提升修订 | 直接，仅改资料 | 编号、端点和能力不变 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeReview | update，更换端点、升级类型或影响快照 | 重验 | 改变连接或能力，旧目标可能失效 | 确认，影响既有使用方 | 显示破坏性差异，升级另查类型权限 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeReview | retire，有目录引用或分组 | 阻塞 | 不能退役 | 阻止，先处理引用 | 后加引用也拒绝 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeReview | retire，无引用 | 重验 | 退役并清端点，保留历史 | 确认，详情将不可用 | 取消仍可访问，重复提交不重复退役 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeGroupReview | 新建空组 | 重验 | 写空成员列表 | 直接，无执行范围 | 连建后成员均为空 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeGroupReview | 纯改名 | 重验 | 组修订提升，不改成员 | 直接，无成员和角色变化 | 旧修订不得冒充新快照 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeGroupReview | 建组带成员或增加成员 | 重验 | 增加候选目标 | 确认，扩大范围 | 列新增、高风险目标，保存不等于批准 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeGroupReview | 移除成员 | 重验 | 新组缩小范围 | 确认，影响后续冻结 | 旧批次不改写，使用前复查修订 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeGroupReview | 调整场景角色 | 重验 | 成员角色映射变化 | 确认，角色指向会改变 | 核对 reassigned 列表 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeGroupReview | retired | 重验 | 退役组并清成员 | 确认，原组不可再用 | 仍带成员拒写，节点本体保留 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeApprovalReview | nodeFreeze | 普通确认 | 固定非空组和修订 | 确认，保留冻结步骤 | 冻结不执行，空组或目标漂移拒绝 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeApprovalReview | nodeValidate | 直接检查 | 仅查资格 | 预览，不授予执行权 | 高风险缺批准或批准者撤权即拒绝 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeApprovalReview | 高风险快照批准 | 重验 | 记录独立审批人 | 重验，开放高风险目标给后续操作 | 申请人自批、换快照或成员变化均拒绝 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeTableReview | 选中行全为 create | 重验 | 批量新增无端点资料 | 预览，不覆盖已有节点 | 一次提交，逐行报告，忽略未选更新行 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeTableReview | update 或混合选中 | 重验 | 覆盖既有名称并提升修订 | 确认，明确覆盖的行号 | 保留能力和端点，任一外部编号或修订漂移整批拒绝 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeTableReview | skip、error、重复行或空选 | 选中无效行会被拒绝 | 不应产生导入 | 阻止，指出行与列 | 直调无部分写入 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| catalogReview | 单目标仅补属性或标签 | 普通确认 | 只写目录资料 | 直接，未覆盖已有值 | 无 token，未选字段不变 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| catalogReview | 多目标仅补字段 | 有变化即重验 | 按目标合并字段 | 预览，仅新增 | 多目标一次提交，未变项不增修订 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| catalogReview | 覆盖、清除值或移除标签 | 单项确认，多项重验 | 修改原资料 | 确认，有损差异按目标展示 | 多目标仅一项变动也要核对，字段或资源版本变化整批拒绝 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| catalogReview | 没有实际变化 | 界面禁提交，多目标后端仍按数量验票 | 跳过未变项 | 阻止，无差异不发验证请求 | 零资料写入 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| deviceReview | 设备资料登记 | 走 nodeSave | 仅创建节点 | 直接，无设备身份 | 不生成注册码 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| deviceReview | enroll，首次或重新签发 | 重验 | 登记公钥，产生一次性注册码 | 重验，持码及对应私钥可接入设备 | 绑定公钥、期限和人工审批选项，旧码失效 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| deviceReview | rotate | 重验 | 切换密钥，作废旧身份代次 | 重验，可接管设备身份 | 旧会话断开，旧公钥与注册码不能沿用 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| deviceReview | approve | 重验 | 人工准入激活设备 | 重验，允许真实设备取得通信身份 | 签发人自批、过期或能力变更拒绝 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| deviceReview | offline | 重验 | 断开会话，保留 active | 确认，连接中断 | 旧代次不可继续，允许重新接入 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| deviceReview | revoke | 重验 | 吊销身份并解除引用 | 确认，停止设备接入 | 在途会话失效 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| deviceReview | ban | 重验 | 封禁身份 | 确认，禁止重新签发 | 封禁后 enroll 拒绝 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| deviceReview | unban | 重验 | 封禁转吊销 | 确认，允许重新登记 | 不自动恢复会话 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| deviceReview | 连接或授权范围已变化 | 原预览失效 | 禁止旧计划继续执行 | 阻止，要求核实结果后重试 | 迟到预览和旧票据无效 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| sshReview | configure，首次未信任接入 | 重验 | 存端点和获准的凭据版本 | 直接，只登记连接参数 | 未信任不得发送远端密码 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| sshReview | configure，替换地址、用户或凭据 | 重验 | 旧绑定修订失效 | 确认，实际登录目标或身份会变 | 端点或节点失效须重新核验，撤销的引用拒绝 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| sshReview | sshObserve | 无重验 | 连接并记录主机指纹 | 直接，观测不授信 | 未知指纹进入 pending，变化后停止认证 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| sshReview | trust，首次核验 | 重验 | 信任已观测主机 | 确认，独立比对完整指纹 | 观测结果变化后拒绝原确认 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| sshReview | trust，changed | 重验 | 替换已信任主机密钥 | 重验，换绑可能将认证信息发往冒名主机 | 独立核对新旧指纹，登录验证不能代替指纹核对 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| sshReview | sshProbe | 无重验 | 使用已授权版本做只读连通测试 | 直接，未修改远端配置 | 无授权、指纹不匹配或版本过期均拒绝 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| vaultReview | inspect 或 vaultProbe | 仅预览或本地检查 | 查引用和版本或本地验证可用性 | 预览，不暴露秘密 | 无外连，无明文回显，inspect 不能提交 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| vaultReview | create | 重验并输入新凭据 | 写入第一个加密版本，没有使用方 | 直接，只录入业务秘密 | 单独标明新值用途，预览和日志无明文 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| vaultReview | rotate | 重验并输入新凭据 | 替换秘密并激活新版本 | 重验，可能替换后续连接使用的身份 | 被改值拒绝，旧引用不得自动转版 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| vaultReview | attach | 重验 | 授予成员对指定目标和版本的使用权 | 重验，可借凭据访问受保护目标 | 校验成员资格、修订和引用范围 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| vaultReview | withdraw | 重验 | 撤回单一引用 | 确认，依赖作业可能失败 | 其他引用保持有效 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| vaultReview | pause | 重验 | 暂停凭据使用 | 确认，关联连接受阻 | 列出使用方，暂停后引用不可用 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
 
 ### #368 交付、容器、服务、日志和运维
 
@@ -352,6 +352,49 @@
 | internal/modules/iam/app/confirmations.go#Confirm | Verify claimFactor | #365 基线共用入口，验证当前密码及已启用的因素 |
 | internal/modules/iam/app/confirmations.go#issueConfirmation | claimFactor | #365 1A 抽取后的核验位置，仅身份重验分支核查动态码 |
 
+## 2A 节点和接入回归
+
+### 节点与目录证据
+
+| 动作 | 通过的用例和观察 |
+| --- | --- |
+| 节点、空组、纯新增导入、补齐目录字段 | [成员和安装管理员](../../web/tests/node-saves.mjs)各在绑定验证器前后操作。登记和补资料无需登录密码或动态码，单次写入，返回原资源。批量新增保留选行预览。取消删除不写入，变更成员使旧票据失效，确认退役分组时保留节点。[节点事务](../../internal/host/node_saves_test.go)核对同请求重试、无端点节点、依赖变更、隐藏引用、跨空间和失效会话。 |
+| 退役、分组、角色和冻结 | [节点与分组](../../web/tests/inventory.mjs)及[审批](../../internal/host/node_groups_test.go)区分创建空组、纯改名、改变成员和角色。退役先检查引用。冻结和校验不授予执行权，高风险目标由其他有权成员独立批准。[多组快照](../../internal/host/node_saves_test.go)中，同组其他节点的修订改变后，仅仍有效的快照会给后续改名增加确认步骤。[群控](../../web/tests/batches.mjs)核对冻结后变化、旧批次和重试。 |
+| 导入 | [表格界面](../../web/tests/node-table.mjs)和[导入服务](../../internal/host/node_import_test.go)只按选中的写入行判定影响。100 行中新增 60、更新 25、跳过 10、错误 5，合计 85 行只落库一次。覆盖选中项变化、撤权、重复提交和冲突。 |
+| 资源目录 | [目录](../../web/tests/catalog.mjs)、[范围](../../web/tests/catalog-range.mjs)及[字段判定](../../internal/host/catalog_fields_test.go)核对规范化后的净变化。新增属性或标签直存，覆盖、清空或移除先展示目标。检查混合选择、无变化、迟到的查询结果、取消及旧修订。 |
+
+### 设备和连接证据
+
+| 动作 | 通过的用例和观察 |
+| --- | --- |
+| 登记、签发、轮换与准入 | [设备管理](../../web/tests/devices.mjs)与[设备会话](../../internal/host/device_sessions_test.go)区分只登记节点和签发真实设备身份。签发、轮换和人工批准保留身份验证，校验公钥、过期、代次和审批者。离线、吊销、封禁和解除封禁核对当前状态及连接，不能用旧预览断开新会话。[异常恢复](../../web/tests/recovery.mjs)检查断网、响应丢失、会话过期和撤权。 |
+| SSH 登记、观测、信任与测试 | [浏览器](../../web/tests/ssh.mjs)和[服务端](../../internal/host/ssh_test.go)使用本机回环服务。首次登记只保存参数，观测不发送登录密码。首次信任须核对完整指纹，不能夹带配置。替换已信任的密钥还要验证本人，改端点或重配也不能跳过。仅有探测授权不能执行命令。 |
+| 新增凭据、轮换、授权及收回 | [凭据](../../web/tests/vault.mjs)、[版本隔离](../../internal/host/vault_test.go)核对新秘密与登录密码的区别。轮换和授权验证当前成员，暂停与撤回只确认影响。[多行输入](../../web/tests/vault-files.mjs)和[SSH 解析](../../internal/host/vault_ssh_test.go)验证合成密钥的原始字节、超限、取消、迟到读取和更换输入方式。客户端持久存储与审计不记录密钥。 |
+
+## 2A 节点和接入增量登记
+
+普通保存由服务端从本次写入的对象、字段差异和实际依赖判定。旧客户端若提交票据，仍须按该动作的用途、会话和当前影响消费。下表按相对基线新增的入口登记。
+
+| 文件或函数 | 记号 | 用途及工单 |
+| --- | --- | --- |
+| internal/modules/nodes/app/write.go#Review | Acknowledge | #367 核对端点、能力、外部引用、冻结目标或退役 |
+| internal/modules/nodes/app/write.go#Save | ConsumeImpact | #367 写入时比较引用、成员和仍有效的快照集合 |
+| internal/modules/nodes/app/groups.go#GroupReview | Acknowledge | #367 核对成员增减、角色变化和退役 |
+| internal/modules/nodes/app/groups.go#GroupSave | ConsumeImpact | #367 保留空组和纯改名直存 |
+| internal/modules/nodes/app/import_apply.go#ReviewTable | Acknowledge | #367 依照用户实际选中的覆盖行确认 |
+| internal/modules/nodes/app/import_apply.go#ApplyTable | ConsumeImpact | #367 按选中记录复查动作和修订 |
+| internal/modules/catalog/app/profiles.go#Review | Acknowledge | #367 只覆盖、清除和移除需要一次影响确认 |
+| internal/modules/catalog/app/profiles.go#Apply | ConsumeImpact | #367 混合变更逐目标复查 |
+| web/src/features/devices/Devices.tsx | deviceReview | #367 中断或撤销接入单独确认，签发、轮换和准入仍核验身份 |
+| internal/modules/identity/app/manage.go#Review | Acknowledge | #367 断开、撤销、封禁与解封，解封不恢复原身份 |
+| internal/modules/identity/app/manage.go#Apply | ConsumeImpact | #367 绑定实际会话代次与连接影响 |
+| web/src/features/ssh/Connections.tsx | sshReview | #367 #395 核对原有配置或独立比对首次指纹，主机换钥仍核验身份 |
+| internal/modules/ssh/app/bindings.go#Review | Acknowledge | #367 配置替换和首次或相同指纹 |
+| internal/modules/ssh/app/bindings.go#Apply | ConsumeImpact | #367 核对节点、主机、引用和配置修订 |
+| web/src/features/vault/Vault.tsx | Password new-password vaultReview | #367 新凭据输入框只接收业务秘密，暂停与撤回单独确认，轮换和授权仍核验身份 |
+| internal/modules/vault/app/change.go#Review | Acknowledge | #367 暂停、撤回使用引用 |
+| internal/modules/vault/app/change.go#Apply | ConsumeImpact | #367 实时校验引用和使用影响 |
+
 ## 1A 增量登记
 
 | 文件或函数 | 记号 | 用途及工单 |
@@ -364,6 +407,43 @@
 | internal/modules/iam/app/confirmations.go#Acknowledge | issueConfirmation | #365 签发仅限本次命令的影响票据 |
 | internal/modules/iam/app/confirmations.go#Consume | consumeConfirmation | #365 只接受身份票据 |
 | internal/modules/iam/app/confirmations.go#ConsumeImpact | consumeConfirmation | #365 只接受影响票据 |
+
+## 2A 项目与配置增量登记
+
+| 文件或函数 | 记号 | 用途及工单 |
+| --- | --- | --- |
+| internal/modules/projects/app/change.go#Review | Acknowledge | #366 限关联、解绑和删除，核对项目事实与预览 |
+| internal/modules/projects/app/change.go#Apply | ConsumeImpact | #366 同一事务复查目标、绑定、权限、版本与票据 |
+| internal/modules/projects/app/setting_change.go#ReviewSetting | Acknowledge | #366 生效配置确认继承关系和固定来源 |
+| internal/modules/projects/app/setting_change.go#ApplySetting | ConsumeImpact | #366 写入前再次解析当前有效值并消费票据 |
+
+### 项目与配置证据
+
+| 动作 | 通过的用例和观察 |
+| --- | --- |
+| 创建、改名、说明和环境 | [项目保存](../../web/tests/project-saves.mjs)以授权成员、安装管理员分别在绑定验证器前后新建项目和空环境。每次连点仅一条写请求，停留在新项目，无身份、复核请求或密码字段。取消删除后环境和修订不变，确认后列表清空。[项目集合](../../web/tests/project-collection.mjs)与[事务测试](../../internal/host/project_confirmation_test.go)覆盖重名选择、相同创建编号、旧会话、重复写入、撤权和审计回滚。 |
+| 业务引导和关联 | [从交付返回](../../web/tests/project-target.mjs)和[场景工作区](../../web/tests/scenes.mjs)核对项目定位和旧链接。[项目引用](../../internal/host/projects_test.go)和[场景依赖](../../internal/host/scenes_action_test.go)分别核对目标与授权变化、解绑及删除。不可见的在用场景仍阻止移除，依赖明细按读取范围过滤。仅有改名权限不能借保存替换引用。 |
+| 草稿和发布 | [项目控制台](../../web/tests/projects.mjs)暂存和取回表单，取消发布后有效值不变。实际发布须一次影响确认。[配置服务](../../internal/host/project_settings_test.go)覆盖继承、覆盖、固定来源、循环引用和预览后修订变化，写入重查当前作用域。 |
+
+### 应用与许可证据
+
+| 动作 | 通过的用例和观察 |
+| --- | --- |
+| 控制端登记和启停 | [应用保存](../../web/tests/client-saves.mjs)以成员和安装管理员分别在绑定前后登记停用应用。每个一次保存，列表定位新应用，登记不签发密钥。启停仅确认影响。[服务端](../../internal/host/clients_changes_test.go)核对旧请求、权限、初态和提交审计。 |
+| 授权、撤销和轮换 | [应用详情](../../web/tests/clients.mjs)、[动态码和范围](../../internal/host/clients_flow_test.go)与[授权会话](../../internal/host/clients_oauth_test.go)核对公共应用与机器应用的不同权限。授予范围与轮换仍需本人验证，撤销只确认实际影响。旧密钥、授权码或会话不得因重新启用恢复。 |
+| 条款与签发 | [条款暂存](../../web/tests/licenses.mjs)覆盖两类账号和两种验证器状态，未签发时无密钥。[签发流程](../../web/tests/license-approvals.mjs)和[服务端](../../internal/host/license_approvals_test.go)核对产品修订在验证前后变化、旧票据、跨空间、签发和其他操作的动态码边界。[批量](../../internal/host/licenses_test.go)和[迁移](../../internal/host/license_cutover_test.go)核对整批原子性、密钥仅显示一次、重启重试和剩余期限。 |
+| 有效期、状态、绑定、限额和清理 | [许可](../../web/tests/licenses.mjs)、[席位](../../web/tests/seats.mjs)和[影响确认](../../internal/host/license_approvals_test.go)核对当前占用、挤出项、换机、过期、禁用与恢复、归档和清理。超出绑定限制时阻止提交，影响变化时原票据失效。 |
+
+## 2A 应用与许可增量登记
+
+| 文件或函数 | 记号 | 用途及工单 |
+| --- | --- | --- |
+| web/src/features/clients/Editor.tsx | clientReview | #366 应用启停、撤销只核对影响，机器密钥轮换及新增授权保留身份复核 |
+| internal/modules/clients/app/change.go#Review | Acknowledge | #366 在用会话、授权码和同意记录按集合校验 |
+| internal/modules/clients/app/apply.go#Apply | ConsumeImpact | #366 状态和撤销操作在写事务内核对票据 |
+| web/src/features/licenses/Licenses.tsx | licenseReview | #366 续期、调限、换机和撤销等不签发新密钥的动作单独确认 |
+| internal/modules/licenses/app/manage.go#Review | Acknowledge | #366 按实时产品、绑定和占位核对影响 |
+| internal/modules/licenses/app/manage.go#Apply | ConsumeImpact | #366 重试仅允许查询同一请求的公开回执，不能重复取得密钥 |
 
 ## 更新与复验
 

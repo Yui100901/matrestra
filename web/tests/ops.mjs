@@ -61,7 +61,7 @@ try {
     })
     const lamp = await api(page, url, 'nodes/save', { change: { action: 'create', name: '控制灯', typeId: device.id, version: 1, endpoints: [] } })
     const group = { name: '混合分组', members: [lamp, host].map(({ id, revision }) => ({ id, revision, sceneRole: '' })) }
-    const { token } = await api(page, url, 'nodes/groups/review', { group, proof: { password: user.password } })
+    const { token } = await api(page, url, 'nodes/groups/review', { group })
     await api(page, url, 'nodes/groups/save', { group, token })
     await page.goto(url + '/console/ops')
     await button(page, '新建方案').click()

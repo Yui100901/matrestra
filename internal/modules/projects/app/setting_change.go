@@ -231,7 +231,7 @@ func (s *Service) PreviewSetting(ctx context.Context, c api.SettingChange) (api.
 }
 
 func (s *Service) ReviewSetting(ctx context.Context, in api.SettingReview) (api.Ticket, error) {
-	return s.Confirm(ctx, in.Proof, "projects.setting_publish", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+	return s.Acknowledge(ctx, "projects.setting_publish", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
 		v, err := s.inspectSetting(ctx, tx, a, in.Change)
 		if err != nil {
 			return nil, err
@@ -251,7 +251,7 @@ func (s *Service) ApplySetting(ctx context.Context, in api.SettingApply) (api.Se
 		if err != nil {
 			return err
 		}
-		if err := s.Consume(ctx, tx, in.Token, "projects.setting_publish", settingPlan{c, v}); err != nil {
+		if err := s.ConsumeImpact(ctx, tx, in.Token, "projects.setting_publish", settingPlan{c, v}); err != nil {
 			return err
 		}
 		id := c.Base.ID
