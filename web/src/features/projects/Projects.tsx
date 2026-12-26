@@ -1,4 +1,5 @@
-import EditorModal from '../../patterns/EditorModal'
+import ProjectSetup from './ProjectSetup'
+import NameEditor from '../../patterns/NameEditor'
 import CopyableID from '../../patterns/CopyableID'
 import { Suspense, useEffect, useState } from 'react'
 import { features } from '@features'
@@ -24,7 +25,16 @@ const titles: Record<string, string> = { link: '建立资源引用', unlink: '�
 type Review = { change: ProjectChange; impact: ProjectImpact }
 type Edit = { action: 'create' | 'rename' | 'environment'; title: string; name: string; env?: ProjectEnvironment }
 
-export default function Projects({ client, account }: Context) {
+export default function Projects(props: Context) {
+  const { params } = useNavigation()
+  if (params.getAll('create').length === 1 && params.get('create') === 'setup' &&
+    props.account.permissions.includes('projects.create') && props.account.scoped.includes('projects.read')) {
+    return <ProjectSetup {...props} />
+  }
+  return <ProjectWorkspace {...props} />
+}
+
+function ProjectWorkspace({ client, account }: Context) {
   const canRead = account.scoped.includes('projects.read')
   const has = (point: string) => account.permissions.includes(point)
   const { params, links, replaceQuery, memory } = useNavigation()
@@ -140,6 +150,7 @@ export default function Projects({ client, account }: Context) {
     <PageHeader title="项目工作台" description="按项目维护环境和资源引用，每种使用权限单独授予。"
       actions={<>
         <Button icon={<ReloadOutlined />} onClick={refresh}>刷新</Button>
+        {has('projects.create') && canRead && <PageLink to="projects" params={{ create: 'setup' }} label="初始化项目" />}
         {has('projects.create') && <Button aria-label="新建项目" type="primary" icon={<PlusOutlined />} onClick={() => setEdit(create)}>新建项目</Button>}
       </>} />
     {notice && <Alert type="success" title={notice} closable={{ onClose: () => notify('') }} />}
@@ -219,13 +230,9 @@ export default function Projects({ client, account }: Context) {
         </Panel>
       </div>}
     </div>}
-    {edit && <EditorModal width={520} title={edit.title} okText="保存" cancelText="取消" onOk={save} confirmLoading={action.busy}
-      okButtonProps={{ disabled: !edit.name.trim() }} onCancel={() => { setEdit(undefined); action.clear() }}>
-      <label className={s.field}>{edit.action === 'environment' ? '环境名称' : '项目名称'}
-        <Input autoFocus maxLength={100} value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} />
-      </label>
-      {action.error && <Alert type="error" title={action.error} />}
-    </EditorModal>}
+    {edit && <NameEditor title={edit.title} label={edit.action === 'environment' ? '环境名称' : '项目名称'}
+      value={edit.name} limit={100} change={name => { action.clear(); setEdit({ ...edit, name }) }}
+      busy={action.busy} error={action.error} submit={save} close={() => { setEdit(undefined); action.clear() }} />}
     {lookup && <Modal open title="引用授权" footer={null} onCancel={() => setLookup(undefined)}>
       {!lookup.length && <LoadState state="empty" />}
       {lookup.map(m => <div className={s.row} key={m.memberId}><CopyableID value={m.memberId} label="复制成员编号" />
