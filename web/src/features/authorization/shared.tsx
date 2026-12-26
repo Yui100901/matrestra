@@ -69,10 +69,19 @@ export function useChange({ client }: Context, data: Directory | undefined, relo
     pending(true)
     fail('')
     try {
-      const result = await client.call('applyChange', { change, token: impact.token, expiresAt: impact.expiresAt })
+      const { token, expiresAt } = impact
+      const confirmation = { spaceRevision: change.revision, token, expiresAt }
+      let id: string
+      if (change.createGroup) {
+        id = (await client.call('createGroup', { ...change.createGroup, confirmation })).id
+      } else if (change.updateGroup) {
+        id = (await client.call('updateGroup', { ...change.updateGroup, confirmation })).id
+      } else {
+        id = (await client.call('applyChange', { change, token, expiresAt })).roleId
+      }
       set(undefined)
-      notice(label + '已完成' + (result.groupId ? '，已记录审计。' : ''))
-      onSaved(result.groupId ?? result.roleId)
+      notice(label + '已完成' + (change.createGroup || change.updateGroup ? '，已记录审计。' : ''))
+      onSaved(id)
       await reload()
     } catch (err) { handle(err) } finally { pending(false) }
   }

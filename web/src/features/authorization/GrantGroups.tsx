@@ -28,7 +28,7 @@ export default function GrantGroups(props: Context) {
   const role = draft?.role
   const roles = data.roles.filter(r => r.state === 'active' && r.permissions.length > 0 && r.builtin !== 'installation_root' &&
     r.permissions.every(id => data.permissions.some(p => p.id === id && p.scope === 'object' && p.assignable)))
-  const members = data.members.filter(m => (m.enabled && m.id !== me && m.id !== old?.ownerId) || old?.memberIds.includes(m.id))
+  const members = data.members.filter(m => (m.enabled && !m.installationRoot && m.id !== me && m.id !== old?.ownerId) || old?.memberIds.includes(m.id))
   const stale = !!old && !data.groups.some(g => g.id === old.id && g.revision === old.revision) ||
     !!role && !data.roles.some(r => r.id === role.id && r.revision === role.revision)
   const { startsAt, endsAt, invalid } = times(draft)
@@ -62,15 +62,14 @@ export default function GrantGroups(props: Context) {
 
   return <div className={s.stack}>
     <PageHeader title="授权组" description="同一角色批量授予多名成员。每个范围都是独立的具体资源，不含未来资源。"
-      actions={directory && <Button type="primary" disabled={!!draft || !roles.length || !data.targets.length}
+      actions={<Button type="primary" disabled={!!draft || !roles.length || !data.targets.length}
         onClick={() => { action.reset(); edit(initial) }}>新建授权组</Button>} />
     <div className={s.controls}>
       <PageLink to="grants" label="查看授权明细" />
       {focus && <PageLink to="grant-groups" label="全部授权组" />}
       <PageLink to="delegation" label="核对委派上限" />
     </div>
-    {!directory ? <Alert type="info" title="批量选择成员需要成员管理权限，请联系管理员。" /> :
-      (!roles.length || !data.targets.length) && <Alert type="info" title="需先准备可委派的资源角色和已启用模块下的具体资源。"
+    {(!roles.length || !data.targets.length) && <Alert type="info" title="需先准备可委派的资源角色和已启用模块下的具体资源。"
         action={<PageLink to="roles" label="查看角色" />} />}
     <ErrorPanel error={error} reload={reload} />
     {action.feedback}
@@ -87,9 +86,12 @@ export default function GrantGroups(props: Context) {
           </div>}
         {role && <div>角色 v{role.revision} · {role.permissions.map(id => pointName(data, id)).join('、')}</div>}
         <label className={s.label}>组成员 · 最多 100 人
-          <Select mode="multiple" aria-label="组成员" maxCount={100} showSearch={{ optionFilterProp: 'label' }}
+          {directory ? <Select mode="multiple" aria-label="组成员" maxCount={100} showSearch={{ optionFilterProp: 'label' }}
             value={draft.memberIds} options={members.map(m => ({ label: memberName(m), value: m.id }))}
-            onChange={memberIds => edit({ ...draft, memberIds })} placeholder="可选多名成员" />
+            onChange={memberIds => edit({ ...draft, memberIds })} placeholder="可选多名成员" /> :
+            <Select mode="tags" aria-label="组成员编号" maxCount={100} value={draft.memberIds}
+              tokenSeparators={[' ', ',', '，', '\n']} placeholder="输入本空间成员编号，按回车添加"
+              onChange={ids => edit({ ...draft, memberIds: [...new Set(ids.map(id => id.trim()).filter(Boolean))] })} />}
         </label>
         {old && !draft.memberIds.length && <Alert showIcon type="warning" title="提交将撤回该组所有成员的组授权。" />}
         {role && <>
@@ -131,10 +133,10 @@ export default function GrantGroups(props: Context) {
         </div>
         <PageLink to="grants" params={{ group: g.id }} label="查看组授权" />
         <PageLink to="audit" params={{ target: g.id }} label="组审计" />
-        {directory && <Button disabled={!!draft} onClick={() => {
+        <Button disabled={!!draft} onClick={() => {
           action.reset()
           edit({ ...initial, original: g, name: g.name, role: data.roles.find(r => r.id === g.roleId), memberIds: g.memberIds, scopes: g.scopes })
-        }}>编辑授权组</Button>}
+        }}>编辑授权组</Button>
       </div>)}
     </Panel>
     {action.review}

@@ -9,6 +9,26 @@ import (
 	"github.com/Yui100901/matrestra/api"
 )
 
+// Existing clients can still issue direct group commands. The console binds
+// its confirmation to the exact payload, actor and current impact in mutate.
+func groupPlan(confirmation *api.GroupConfirmation, change api.RoleChange) *changePlan {
+	if confirmation == nil {
+		return nil
+	}
+	change.Revision = confirmation.SpaceRevision
+	return &changePlan{input: api.ConfirmChange{
+		Change: change, Token: confirmation.Token, ExpiresAt: confirmation.ExpiresAt,
+	}}
+}
+
+func (s *Service) SubmitGroup(ctx context.Context, in api.CreateGroupRequest) (api.GrantGroup, error) {
+	return s.createGroup(ctx, in.GroupCreate, groupPlan(in.Confirmation, api.RoleChange{CreateGroup: &in.GroupCreate}))
+}
+
+func (s *Service) SubmitGroupUpdate(ctx context.Context, in api.UpdateGroupRequest) (api.GrantGroup, error) {
+	return s.updateGroup(ctx, in.GroupUpdate, groupPlan(in.Confirmation, api.RoleChange{UpdateGroup: &in.GroupUpdate}))
+}
+
 func (s *Service) CreateGroup(ctx context.Context, in api.GroupCreate) (api.GrantGroup, error) {
 	return s.createGroup(ctx, in, nil)
 }

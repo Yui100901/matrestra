@@ -241,6 +241,48 @@ func TestGroupPreviewChangesOnlyReviewedRecipients(t *testing.T) {
 	}
 }
 
+func TestConfirmedGroupEndpoints(t *testing.T) {
+	h := rolesFixture(t)
+	one, _ := h.account(t, "first")
+	two, _ := h.account(t, "second")
+	role := h.create(t, "组内日志", "notes.logs")
+	c := h.server(t)
+	_, token := c.send("/api/v1/login", api.Login{Space: "east", Handle: "admin", Password: testSecret}, "", 200)
+	preview := func(change api.RoleChange) *api.GroupConfirmation {
+		t.Helper()
+		change.Revision = h.snapshot(t).Revision
+		raw, _ := c.send("/api/v1/iam/changes/preview", change, token, 200)
+		var impact api.ChangeImpact
+		if err := json.Unmarshal(raw, &impact); err != nil {
+			t.Fatal(err)
+		}
+		return &api.GroupConfirmation{SpaceRevision: change.Revision, Token: impact.Token, ExpiresAt: impact.ExpiresAt}
+	}
+	const path = "/api/v1/iam/groups"
+	create := api.CreateGroupRequest{GroupCreate: groupInput(role, one, scopeA)}
+	create.Confirmation = preview(api.RoleChange{CreateGroup: &create.GroupCreate})
+	create.MemberIDs = []string{two.ID}
+	c.send(path, create, token, 409)
+	create.MemberIDs = []string{one.ID}
+	raw, _ := c.send(path, create, token, 200)
+	c.send(path, create, token, 409)
+	var group api.GrantGroup
+	if err := json.Unmarshal(raw, &group); err != nil || group.ID == "" {
+		t.Fatal(err, group)
+	}
+	update := api.UpdateGroupRequest{GroupUpdate: editGroup(group, one.ID, two.ID)}
+	update.Confirmation = preview(api.RoleChange{UpdateGroup: &update.GroupUpdate})
+	update.Scopes = []api.Scope{scopeB}
+	c.send(path+"/update", update, token, 409)
+	update.Scopes = []api.Scope{scopeA}
+	c.send(path+"/update", update, token, 200)
+	c.send(path+"/update", update, token, 409)
+	saved := h.snapshot(t).Groups
+	if len(saved) != 1 || saved[0].Revision != 2 || len(saved[0].MemberIDs) != 2 || !slices.Equal(saved[0].Scopes, []api.Scope{scopeA}) {
+		t.Fatal(saved)
+	}
+}
+
 func TestManualLimitVersionAndSelfDenial(t *testing.T) {
 	h := rolesFixture(t)
 	one, ctx := h.account(t, "recipient")

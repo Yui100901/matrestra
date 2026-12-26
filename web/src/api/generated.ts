@@ -3440,6 +3440,29 @@ export interface ConfirmChange {
   expiresAt: number;
   token: string;
 }
+export interface GroupConfirmation {
+  spaceRevision: number;
+  token: string;
+  expiresAt: number;
+}
+export interface CreateGroupRequest {
+  name: string;
+  roleId: string;
+  startsAt: number;
+  endsAt: number;
+  roleRevision: number;
+  memberIds: Array<string>;
+  scopes: Array<Scope>;
+  confirmation?: GroupConfirmation | null;
+}
+export interface UpdateGroupRequest {
+  id: string;
+  revision: number;
+  roleRevision: number;
+  memberIds: Array<string>;
+  scopes: Array<Scope>;
+  confirmation?: GroupConfirmation | null;
+}
 export interface Delegate {
   memberId: string;
   permission: string;
@@ -3821,8 +3844,8 @@ export interface Requests {
   createRole: RoleCreate;
   copyRole: RoleCopy;
   updateRole: RoleUpdate;
-  createGroup: GroupCreate;
-  updateGroup: GroupUpdate;
+  createGroup: CreateGroupRequest;
+  updateGroup: UpdateGroupRequest;
   grant: Grant;
   withdraw: Withdrawal;
   delegate: Delegate;
