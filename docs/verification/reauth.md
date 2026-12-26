@@ -364,6 +364,9 @@
 | internal/modules/iam/app/confirmations.go#Acknowledge | issueConfirmation | #365 签发仅限本次命令的影响票据 |
 | internal/modules/iam/app/confirmations.go#Consume | consumeConfirmation | #365 只接受身份票据 |
 | internal/modules/iam/app/confirmations.go#ConsumeImpact | consumeConfirmation | #365 只接受影响票据 |
+| web/src/features/ops/HostCommands.tsx | Sensitive opsHostReview | #364 已声明只读的命令直接运行，其他固定命令展示一台目标、参数组和执行身份，确认影响一次 |
+| internal/modules/ops/app/host.go#HostReview | Acknowledge | #364 根据服务端配置签发单机影响票据，预览不连接主机 |
+| internal/modules/ops/app/host.go#HostApply | ConsumeImpact | #364 核对配置、授权及绑定，重复的同一请求返回原编号，调度前再次核对 |
 
 ## 更新与复验
 

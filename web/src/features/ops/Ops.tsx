@@ -13,10 +13,12 @@ import Sensitive from '../../patterns/Sensitive'
 import type { Context } from '../account/Workspace'
 import GroupSource, { Exclusions, FixedList } from './GroupSource'
 import Definition, { actions, fresh, point } from './Definition'
+import CommandOutput from './CommandOutput'
+import { HostTarget } from './HostReceipt'
 import s from '../../patterns/Fields.module.css'
 
 const time = (at: number) => at ? new Date(at).toLocaleString() : '手动'
-const statuses: Record<string, string> = { pending: '未开始', inflight: '已派发', running: '执行中', review: '待核对', unknown: '结果未知', blocked: '已阻断', success: '已成功', failed: '已失败', paused: '已暂停', missed: '漏跑已跳过', catchup: '已补跑', overlap: '上次未结束', scheduled: '已调度' }
+const statuses: Record<string, string> = { pending: '未开始', inflight: '已派发', running: '执行中', review: '待核对', unknown: '结果未知', blocked: '已阻断', success: '已成功', failed: '已失败', timeout: '已超时', paused: '已暂停', missed: '漏跑已跳过', catchup: '已补跑', overlap: '上次未结束', scheduled: '已调度' }
 const verbs: Record<string, string> = { save: '保存方案', run: '立即执行', retry: '重试明确失败项', resume: '继续未开始项', resolve: '登记核对结果' }
 
 export default function Ops({ account, client }: Context) {
@@ -87,10 +89,11 @@ export default function Ops({ account, client }: Context) {
     return <div key={i} className={s.row}>
       <div className={s.grow}>
         <strong>{name}</strong> · 第 {v.batch} 批 · 尝试 {v.attempt} 次 <Tag>{statuses[v.status]}</Tag>
-        {v.exit >= 0 && <div>退出码 {v.exit} {v.retryable && ' · 可重试'}</div>}
+        {detail?.definition.kind === 'command' && !['pending', 'inflight'].includes(v.status) ?
+          <CommandOutput result={v} /> : v.exit >= 0 && <div>退出码 {v.exit} {v.retryable && ' · 可重试'}</div>}
         {v.before && <div className={s.code}>执行前　{v.before}</div>}
         {v.after && <div className={s.code}>执行后　{v.after} {v.changed && ' · 配置有差异'}</div>}
-        {v.output && <pre className={s.wrap}>{v.output}</pre>}
+        {v.output && detail?.definition.kind !== 'command' && <pre className={s.wrap}>{v.output}</pre>}
         {v.evidence && <div>核对依据　{v.evidence}</div>}
       </div>
       {!history && v.status === 'unknown' && account.scoped.includes('ops.reconcile') && <Button onClick={() => record({ node: v.node, outcome: 'success', evidence: '' })}>核对此主机</Button>}
@@ -175,6 +178,10 @@ export default function Ops({ account, client }: Context) {
             <div>{statuses[detail.summary.status]} · 失败 {detail.summary.failed} · 待核对 {detail.summary.unconfirmed} · 未开始 {detail.summary.pending}</div>
             <div>运行 <CopyableID value={detail.summary.id} label="复制运行编号" /> · 成员 <CopyableID value={detail.summary.member} label="复制成员标识" /></div>
             <div>固定批次 {detail.definition.batches.join(' / ')} · 累计失败阈值 {detail.definition.threshold}</div>
+            {detail.summary.hostNode && <>
+              <HostTarget data={detail} />
+              <PageLink to="nodes" params={{ node: detail.summary.hostNode, commandRun: detail.summary.id }} label="在服务器详情查看" />
+            </>}
             {detail.results.map((v, i) => result(v, i, false))}
             {detail.summary.status !== 'running' && !detail.summary.unconfirmed && <div className={s.actions}>
               {detail.results.some(v => v.retryable) && <Button onClick={() => prepare('retry')}>{verbs.retry}</Button>}

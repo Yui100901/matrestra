@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
+import { features } from '@features'
 import { Alert, Button, Input, Select, Tag } from 'antd'
 import type { NodeEndpoint, SSHChange, SSHConfig, SSHRef } from '../../api/generated'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
@@ -22,7 +23,8 @@ const empty: SSHConfig = { endpointId: '', user: '', method: 'key', credentialId
 const visits = new WeakMap<ListMemory, { node: string; revision: number; actor: number; endpointId: string; user: string; method: string }>()
 
 function Connection({ account, client, node, checking, editEndpoint, preferred }: NodePanelProps) {
-  const { params, replaceQuery, memory } = useNavigation()
+  const { params, replaceQuery, memory, links } = useNavigation()
+  const HostCommands = features.find(v => v.id === 'ops')?.HostCommands
   const [expanded, open] = useState(() => params.getAll('connect').length === 1 && params.get('connect') === '1')
   const [draft, edit] = useState<SSHConfig | undefined>(() => {
     const prior = visits.get(memory)
@@ -126,6 +128,10 @@ function Connection({ account, client, node, checking, editEndpoint, preferred }
     {notice === 'unreachable' && <Alert showIcon type="error" title={states[notice]} />}
     {can('collect') && <ServerInfo detail={detail} busy={busy || !!editing} collecting={collecting}
       collect={collect} reload={query.reload} />}
+    {HostCommands && links.some(v => v.id === 'ops') &&
+      <Suspense fallback={<span>正在核对运维权限…</span>}>
+        <HostCommands client={client} node={node} detail={detail} disabled={busy || !!editing} />
+      </Suspense>}
     {expanded && <>
       <div className={s.actions}>
         {can('observe') && b.address && b.state !== 'stale' && <Button disabled={busy || !!editing}
