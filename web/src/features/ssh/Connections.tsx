@@ -112,5 +112,9 @@ function Connection({ account, client, node }: Props) {
 }
 
 export default function Connections(context: Context) {
-  return <Nodes {...context} nodePanel={Connection} />
+  return <div className={s.stack}>
+    {location.pathname === '/console/ssh' && <Alert type="info" showIcon title="SSH 主机连接"
+      description="打开服务器类型的节点详情，选择「查看 SSH 接入」核对连接与主机指纹。" />}
+    <Nodes {...context} nodePanel={Connection} />
+  </div>
 }

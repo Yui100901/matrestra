@@ -41,8 +41,9 @@ export default function SettingScopePicker({ client, account, route, children }:
   return <div className={s.stack}>
     {projects && <div className={s.fields}>
       <div className={s.field}>选择范围
-        <Select aria-label="配置范围" placeholder="请选择可读项目" loading={!list.data && !list.error}
-          value={missing && !project ? undefined : selected || (defaults ? '' : undefined)} options={options}
+        <Select aria-label="配置范围" placeholder={selected && !missing && !project && !detail.error ? '正在核对项目…' : '请选择可读项目'}
+          loading={!list.data && !list.error}
+          value={selected ? project?.id : defaults && !missing ? '' : undefined} options={options}
           onChange={projectId => change({ projectId, environment: '' })} />
       </div>
       {project && <div className={s.field}>选择环境

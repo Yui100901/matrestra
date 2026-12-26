@@ -7,8 +7,8 @@ import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from './Workspace'
 import s from './Home.module.css'
 
-const sections = [
-  ['工作台', ['tasks', 'calendar']],
+export const sections = [
+  ['日程与任务', ['tasks', 'calendar']],
   ['资源与接入', ['catalog', 'nodes', 'node-types', 'node-groups', 'devices', 'vault']],
   ['设备与控制', ['telemetry', 'actions', 'batches', 'scenes']],
   ['项目与运维', ['projects', 'settings', 'engine', 'services', 'containers', 'delivery', 'ops', 'logs', 'ai']],

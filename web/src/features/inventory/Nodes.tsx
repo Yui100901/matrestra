@@ -43,7 +43,7 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
   const canCreate = has(account, 'nodes.create')
   const list = useRead(client, 'nodeList', canRead)
   const types = useRead(client, 'nodeTypes', has(account, 'nodes.types'))
-  const { node, navigate, memory } = useNavigation()
+  const { node, navigate, memory, hasReturn } = useNavigation()
   const access = useRead(client, 'capabilities', canRead && !!node)
   const [keyword, search] = useState(memory.filters?.keyword ?? '')
   useListPosition(memory, !!list.data, node ? undefined : { keyword })
@@ -125,7 +125,7 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
       </div>
     </Panel> : canRead ? <>
       {node ? <div className={s.actions}>
-        <Button onClick={() => navigate('/console/nodes')}>全部节点</Button>
+        {!hasReturn && <Button onClick={() => navigate('/console/nodes', true)}>全部节点</Button>}
         <Button onClick={() => { void list.reload(); void access.reload(); profile.reload() }}>刷新节点详情</Button>
         {list.data && !selected ? <Alert type="warning" title="原节点不可用或无详情权限" /> :
           profile.error ? <Alert type="error" title={profile.error} /> : !detail && !list.error && <LoadState state="loading" />}

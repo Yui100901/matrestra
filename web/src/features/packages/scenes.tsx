@@ -1,5 +1,5 @@
 import { lazy } from 'react'
-import { ApartmentOutlined, MobileOutlined } from '@ant-design/icons'
+import { ThunderboltOutlined, MobileOutlined } from '@ant-design/icons'
 import type { Entry } from './core'
 
 export const scenes: Entry[] = [
@@ -7,6 +7,6 @@ export const scenes: Entry[] = [
     Page: lazy(() => import('../clients/Clients')) },
   { id: 'authorize', label: '确认应用授权', icon: null, permission: '', standalone: true,
     Page: lazy(() => import('../clients/Consent')) },
-  { id: 'scenes', label: '场景与操作', icon: <ApartmentOutlined />, permission: 'scenes.read',
+  { id: 'scenes', label: '场景与操作', icon: <ThunderboltOutlined />, permission: 'scenes.read',
     Page: lazy(() => import('../scenes/Scenes')) },
 ]

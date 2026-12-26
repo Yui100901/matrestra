@@ -1,4 +1,7 @@
 .spaceSelect { width: min(280px, 100%); }
+.space { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; }
+.space small { color: var(--muted); font-weight: 400; }
+.space button { padding: 0; }
 .back { margin-bottom: 10px; }
 .back button { padding-inline: 0; }
 .username { display: block; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -17,7 +20,11 @@
 .search { width: min(100%, 290px); }
 @media (max-width: 900px) { .columns { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) {
+  .space { font-size: 13px; line-height: 1.25; }
+  .space button { font-size: 12px; }
   .username { display: none; }
+  .accountMenu { min-width: 44px; padding-inline: 6px; }
+  .space > span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .member { grid-template-columns: 1fr auto auto; gap: 12px; }
   .member > :first-child { grid-column: 1 / -1; }
 }

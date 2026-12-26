@@ -42,7 +42,8 @@ try {
       const cred = await use({ action: 'create', name: '连接凭据', purpose: 'connection' }, password)
       await use({ action: 'attach', id: cred.id, revision: cred.revision, kind: 'connection', memberId: user.id, target: endpoints[0].id })
       const open = async page => {
-        await page.goto(url + '/console/nodes')
+        await page.goto(url + '/console/ssh')
+        await text(page, 'SSH 主机连接').waitFor()
         await button(page, '节点详情').click()
         await text(page, '此类节点可作为静态资源使用，无需完成联网接入。').waitFor()
         const [detail] = await Promise.all([

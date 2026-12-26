@@ -72,7 +72,7 @@ export default function ModuleDetails({ client, account, item, list, locate }: P
         <div>{!enabled ? '模块启用后再核对可用入口。' : !entries.length ? '当前没有可直接打开的业务入口，请核对本人权限。' :
           '已获授权的入口如下，具体对象及操作以当前授权为准。'}</div>
         <div className={s.actions}>
-          {entries.map(id => <PageLink key={id} to={id} />)}
+          {entries.map(id => <PageLink key={id} to={id} via={item.id} />)}
           <PageLink to="capabilities" label="核对本人权限" />
           {item.id === 'ai' && active('engine') && <PageLink to="engine" label="手动编辑执行图" />}
           {channel && !enabled && active('identity') && <PageLink to="devices" label="查看已有设备" />}
