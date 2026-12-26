@@ -230,8 +230,8 @@ try {
     lamps.set(side.node.id, side)
     await addWithoutRetargeting(page, url, group, side, admitted)
     const all = { name: '全厅', members: [...lamps.keys()].map(id => ({ id, revision: 1, sceneRole: '照明' })) }
-    const proof = await request('nodes/groups/review', { group: all, proof: { password: actor.password } })
-    const room = await request('nodes/groups/save', { group: all, token: proof.token })
+    const ack = await request('nodes/groups/review', { group: all })
+    const room = await request('nodes/groups/save', { group: all, token: ack.token })
     await page.goto(url + '/console/batches')
     await choose(page, '目标设备组', room.name + ' · ' + room.id)
     await button(page, '冻结当前成员').click()

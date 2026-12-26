@@ -268,11 +268,11 @@ func TestHostSSHAdmissionAndRotation(t *testing.T) {
 	}
 	node.Endpoints[0].Port++
 	change := api.NodeChange{Action: "update", ID: node.ID, Revision: node.Revision, Name: node.Name, TypeID: node.TypeID, Version: node.Version, Endpoints: node.Endpoints}
-	proof, err := nodeService(r.roleLab).Review(r.actor, api.NodeReview{Change: change, Proof: operatorProof()})
+	ack, err := nodeService(r.roleLab).Review(r.actor, api.NodeReview{Change: change})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := nodeService(r.roleLab).Save(r.actor, api.SaveNode{Change: change, Token: proof.Token}); err != nil {
+	if _, err := nodeService(r.roleLab).Save(r.actor, api.SaveNode{Change: change, Token: ack.Token}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.svc.Probe(r.actor, r.binding.SSHRef); !errors.Is(err, access.ErrConflict) {

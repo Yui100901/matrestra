@@ -127,7 +127,7 @@ func TestCatalogFieldsSharedAcrossKindsAndIsolated(t *testing.T) {
 	if _, err = s.Apply(editor, api.CatalogApply{Change: change, Token: "invalid"}); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("ignored invalid ticket on additions", err)
 	}
-	ticket, err := s.Review(editor, api.CatalogReview{Change: change, Proof: operatorProof()})
+	ticket, err := s.Review(editor, api.CatalogReview{Change: change})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestCatalogFieldsSharedAcrossKindsAndIsolated(t *testing.T) {
 	if _, err = s.Apply(editor, api.CatalogApply{Change: bad, Token: ticket.Token}); err == nil {
 		t.Fatal("changed batch")
 	}
-	ticket, err = s.Review(editor, api.CatalogReview{Change: change, Proof: operatorProof()})
+	ticket, err = s.Review(editor, api.CatalogReview{Change: change})
 	if err != nil {
 		t.Fatal(err)
 	}

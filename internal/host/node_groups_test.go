@@ -61,7 +61,7 @@ func TestInventoryGroupsFreezeAndRecheck(t *testing.T) {
 	if v, err := s.Preview(owner, retire); err != nil || !v.Referenced {
 		t.Fatal("missing reference", err)
 	}
-	if _, err := s.Review(owner, api.NodeReview{Change: retire, Proof: operatorProof()}); !errors.Is(err, access.ErrConflict) {
+	if _, err := s.Review(owner, api.NodeReview{Change: retire}); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("deleted member", err)
 	}
 	snap, err := s.Freeze(owner, g)
