@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, box, button, enable, field, member, newProjectFrom, noOverflow, settledDialog, text } from './live.mjs'
+import { api, apply, assign, bootstrap, box, button, enable, field, member, newProjectFrom, noOverflow, saveProject, settledDialog, text } from './live.mjs'
 import { delayedPreview, pinnedEntry, requireSelection, selectSceneOption } from './scene-preview.mjs'
 import { exercise, sizes } from './scene-replay.mjs'
 import { commands } from './commerce.mjs'
@@ -44,7 +44,7 @@ async function fixture(browser, url, code, tag, viewport, watch) {
   await button(page, '新增环境').click()
   const form = await settledDialog(page)
   await field(form, '环境名称').fill('测试')
-  await button(form, '保存').click()
+  await saveProject(page, () => button(form, '保存').click(), 'environment')
   await text(page, '测试').first().waitFor()
   await page.getByRole('link', { name: '返回场景与操作并选中' }).click()
   await button(page, '新建模板').waitFor()
@@ -122,11 +122,49 @@ async function fixture(browser, url, code, tag, viewport, watch) {
     await page.goto(destination.href)
     await text(page, '当前场景不可用，请重新选择实例。').waitFor()
     assert.equal(await button(page, '新建操作').count(), 0)
+    // Keep the timed #296 replay isolated. The ordinary browser suite also
+    // verifies a real active dependency with and without visibility.
+    if (devices && !Number(process.env.MATRESTRA_SCENE_REPLAY)) {
+      await blockedRemoval(page, url, project.id, true)
+      const restricted = await browser.newPage({ viewport })
+      const viewer = await member(admin, restricted, url, 'projectonly', '项目管理员')
+      await assign(admin, url, viewer.id, '仅管理项目', ['projects.read', 'projects.manage', 'projects.link'])
+      await blockedRemoval(restricted, url, project.id, false)
+      await restricted.close()
+    }
     assert.deepEqual(errors,[])
     await page.close()
     await admin.close()
   }
   return { page,request,owner,link,select,click,edit,preview,enter,instance,publish,finish }
+}
+
+async function blockedRemoval(page, url, id, visible) {
+  await page.goto(url + '/console/projects?project=' + id)
+  await button(page, '预览删除').waitFor()
+  const unexpected = []
+  page.on('request', r => {
+    const path = new URL(r.url()).pathname
+    if (/\/(authenticator|review|apply)$/.test(path)) unexpected.push(path)
+  })
+  const [preview] = await Promise.all([
+    page.waitForResponse('**/api/v1/projects/preview'),
+    button(page, '预览删除').click(),
+  ])
+  const impact = await preview.json()
+  assert.equal(impact.blocked, true)
+  assert.equal(impact.hiddenReferences, !visible)
+  assert.equal(impact.scenes.length, visible ? 1 : 0)
+  assert.equal(impact.references.length, visible ? 2 : 0)
+  assert.equal(impact.removals.length, visible ? 2 : 0)
+  const dialog = await settledDialog(page)
+  await dialog.getByText(/仍有场景/).waitFor()
+  assert.equal(await button(dialog, '复制场景编号').count(), visible ? 1 : 0)
+  for (const label of ['验证身份', '确认执行']) assert.equal(await button(dialog, label).count(), 0)
+  await noOverflow(page)
+  await text(dialog, '关闭').click()
+  await dialog.waitFor({ state: 'hidden' })
+  assert.deepEqual(unexpected, [])
 }
 
 async function iot(viewport, watch) {

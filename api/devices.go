@@ -41,7 +41,7 @@ type DeviceImpact struct {
 }
 type DeviceReview struct {
 	Change DeviceChange `json:"change"`
-	Proof  Proof        `json:"proof"`
+	Proof  Proof        `json:"proof,omitempty"`
 }
 type ApplyDevice struct {
 	Change DeviceChange `json:"change"`

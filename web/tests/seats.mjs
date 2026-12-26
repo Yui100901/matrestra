@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { generateKeyPairSync } from 'node:crypto'
 import { launch, withHost } from './runtime.mjs'
-import { api, assign, button, field, identifier, member, noOverflow, secret, text, verify } from './live.mjs'
+import { acknowledge, api, assign, button, field, identifier, member, noOverflow, secret, settledDialog, text } from './live.mjs'
 import { center } from './center-fixture.mjs'
 import { envelope, exchange } from './device-wire.mjs'
 
@@ -21,6 +21,7 @@ async function activate(fixture, runtime, name, key) {
   const probe = await call('probe')
   const connected = await call('connect', { nonce: probe.body.nonce }, { generation: probe.generation })
   const live = { generation: connected.generation, session: connected.session }
+  if (!key) return { target, id: software.installationId }
   const { body } = await call('activate', { ...software, key, requestId: secret() }, live)
   const binding = { ...software, bindingId: body.bindingId, bindingGeneration: body.generation }
   const pulse = (grace, expected) => call('heartbeat', { ...binding, grace }, live, expected)
@@ -56,23 +57,60 @@ try {
     assert.ok(!(await row(a).innerText()).includes(a.id))
     await text(row(b), '无有效窗口').waitFor()
     await noOverflow(page)
+    const unexpected = []
+    const writes = []
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname
+      if (/\/authenticator|\/login/.test(path) || /"proof"\s*:/.test(request.postData() ?? '')) unexpected.push(path)
+      if (path.endsWith('/licenses/apply')) writes.push(request.postDataJSON().change.action)
+    })
     await button(page, '调整上限').tap()
+    await field(page, '绑定上限').fill('2')
+    const [blocked] = await Promise.all([page.waitForRequest('**/api/v1/licenses/preview'), button(page, '预览变更').tap()])
+    await text(page, '绑定数超过新上限，请先明确解绑').waitFor()
+    await text(page, '超限安装 ' + c.id).waitFor()
+    assert.equal(await page.getByRole('dialog').count(), 0)
+    assert.deepEqual(writes, [])
+    const change = blocked.postDataJSON()
+    await api(page, url, 'licenses/review', { change }, 409)
+    await api(page, url, 'licenses/apply', { change }, 409)
+    assert.equal((await fixture.detail(key.id)).license.terms.bindingLimit, 3)
+    await field(page, '绑定上限').fill('3')
     await field(page, '并发上限').fill('2')
     await button(page, '预览变更').tap()
-    const dialog = await verify(page, fixture.operator.password)
+    const dialog = await settledDialog(page)
+    await text(dialog, '范围内实际占位').waitFor()
+    await text(dialog, '3 席').waitFor()
     await text(dialog, '将释放席位').waitFor()
     await text(dialog, '1 席').waitFor()
     await text(dialog, c.id).waitFor()
     assert.equal(await text(dialog, a.id).count(), 0)
     await noOverflow(page)
-    await button(dialog, '确认执行').tap()
+    await acknowledge(page, '/licenses/review')
     await text(page, '2 / 2 席').waitFor()
     await text(row(a), '占位中').waitFor()
     await text(row(b), '占位中').waitFor()
     await text(row(c), '未占位').waitFor()
     await text(row(c), '已连接').waitFor()
     await c.pulse(true, 'seat_quota')
+    // A release changes the visible holder set while the number that would
+    // be evicted stays zero. Require a fresh preview before proceeding.
+    await button(page, '调整上限').tap()
+    await field(page, '并发上限').fill('3')
+    await button(page, '预览变更').tap()
+    await text(dialog, '2 席').waitFor()
+    await text(dialog, '0 席').waitFor()
     await fixture.manage(a.target, 'offline')
+    const [cancelled] = await Promise.all([
+      page.waitForResponse('**/api/v1/me/confirmations/cancel'), button(dialog, '确认执行').tap(),
+    ])
+    assert.equal(cancelled.status(), 200)
+    await text(dialog, '影响已变化，请取消并重新预览。').waitFor()
+    await button(dialog, '取消').tap()
+    await dialog.waitFor({ state: 'hidden' })
+    await button(page, '取消').tap()
+    assert.deepEqual(writes, ['limits'])
+    assert.deepEqual(unexpected, [])
     // The open page re-reads committed changes without manual refresh.
     await text(page, '1 / 2 席').waitFor()
     await text(row(a), '未连接').waitFor()
@@ -83,6 +121,32 @@ try {
     await text(row(c), '占位中').waitFor()
     await noOverflow(page)
     assert.equal((await fixture.detail(key.id)).occupied, 2)
+    const destination = await activate(fixture, runtime, '换机目标')
+    await button(row(b), '换机').tap()
+    await field(page, '目标安装标识').fill(destination.id)
+    await button(page, '预览变更').tap()
+    await text(dialog, '目标安装修订').waitFor()
+    await text(dialog, '目标设备修订').waitFor()
+    await text(dialog, destination.id).waitFor()
+    await text(dialog, b.id).first().waitFor()
+    await noOverflow(page)
+    await acknowledge(page, '/licenses/review')
+    await text(row(destination), '未占位').waitFor()
+    assert.equal(await row(b).count(), 0)
+    await text(page, '1 / 2 席').waitFor()
+    await button(row(c), '解绑').tap()
+    await text(dialog, '原绑定').waitFor()
+    await text(dialog, c.id).first().waitFor()
+    await button(dialog, '取消').tap()
+    await dialog.waitFor({ state: 'hidden' })
+    assert.equal((await fixture.detail(key.id)).occupied, 1)
+    await button(row(c), '解绑').tap()
+    await acknowledge(page, '/licenses/review')
+    await text(page, '0 / 2 席').waitFor()
+    assert.equal(await row(c).count(), 0)
+    assert.equal((await fixture.detail(key.id)).bindings.length, 2)
+    assert.deepEqual(writes, ['limits', 'transfer', 'unbind'])
+    assert.deepEqual(unexpected, [])
     await page.goto(url + '/console/products?product=' + fixture.productId)
     const installation = page.getByRole('group', { name: '安装 ' + a.id, exact: true })
     await identifier(installation, a.target.node.id).waitFor()

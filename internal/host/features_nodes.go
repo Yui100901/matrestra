@@ -14,7 +14,7 @@ import (
 )
 
 func mountNodes(_ context.Context, r chi.Router, rt access.Runtime, init startup) error {
-	s := &nodes.Service{Runtime: rt, Index: nodes.Index{Put: catalog.Index, Referenced: catalog.Referenced}}
+	s := &nodes.Service{Runtime: rt, Index: nodes.Index{Put: catalog.Index, ReferenceDigest: catalog.ReferenceDigest}}
 	init.search.Register("nodes", s.FindNodes, "node", "server")
 	init.search.Register("nodes", s.FindGroups, "group")
 	nodeshttp.Mount(r, s)

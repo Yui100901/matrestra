@@ -3,10 +3,15 @@
 package host
 
 import (
+	"errors"
 	"testing"
 	"time"
 
+	"github.com/pquerna/otp/totp"
+
 	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/iam/app"
+	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
 func clientFlow(t *testing.T) (*clientLab, api.SceneOperation) {
@@ -77,12 +82,25 @@ func TestClientGrantApplicationSubjectAndLifetime(t *testing.T) {
 		edit(&bad)
 		h.reject(t, clientGrant(apple, bad))
 	}
-	_, ticket := h.previewClient(t, clientGrant(apple, g))
+	grant := clientGrant(apple, g)
+	_, stop := h.previewClient(t, appChange(apple, "disable"))
+	if ticket, err := h.registry.Review(h.ctx, api.ClientReview{Change: grant}); err == nil || ticket.Token != "" {
+		t.Fatal("grant without identity proof")
+	}
+	for _, token := range []string{"", stop.Token} {
+		if _, err := h.registry.Apply(h.ctx, api.ClientApply{Change: grant, Token: token}); err == nil {
+			t.Fatal("granted scope with an impact ticket")
+		}
+	}
+	_, ticket := h.previewClient(t, grant)
 	ticket.Change.AppID = other.ID
 	if _, err := h.registry.Apply(h.ctx, ticket); err == nil {
 		t.Fatal("ticket transferred")
 	}
 	a := *h.edit(t, clientGrant(apple, g)).Grant
+	if _, err := h.registry.Apply(h.ctx, stop); err == nil {
+		t.Fatal("disabled despite a new, unreviewed grant")
+	}
 	h.state(t, a, "active")
 	h.reject(t, clientGrant(apple, g))
 	c := appChange(other, "revoke")
@@ -147,4 +165,69 @@ func TestClientMachineAndPublicGrantsAreDisjoint(t *testing.T) {
 	}
 	h.activate(t, "clients", true)
 	h.state(t, second, "blocked")
+}
+
+func TestClientMFAOnlyForKeysAndGrants(t *testing.T) {
+	h, op := clientFlow(t)
+	m, _ := h.machine(t)
+	if err := h.s.ConfigureAuthenticator(h.keyFor(t, app.AuthenticatorKey)); err != nil {
+		t.Fatal(err)
+	}
+	factor, err := h.s.BeginAuthenticator(h.ctx, operatorProof())
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := func() string {
+		t.Helper()
+		value, err := totp.GenerateCode(factor.Secret, h.now)
+		if err != nil {
+			t.Fatal("code generation")
+		}
+		return value
+	}
+	if err := h.s.EnableAuthenticator(h.ctx, api.ActivateAuthenticator{Code: code()}); err != nil {
+		t.Fatal(err)
+	}
+	verified := func(change api.ClientChange) api.ClientResult {
+		t.Helper()
+		review := api.ClientReview{Change: change, Proof: operatorProof()}
+		if ticket, err := h.registry.Review(h.ctx, review); !errors.Is(err, access.ErrDenied) || ticket.Token != "" {
+			t.Fatal("missing second factor", change.Action, err)
+		}
+		h.now = h.now.Add(30 * time.Second)
+		review.Proof.Code = code()
+		ticket, err := h.registry.Review(h.ctx, review)
+		if err != nil {
+			t.Fatal("identity verification", change.Action, err)
+		}
+		if again, err := h.registry.Review(h.ctx, review); !errors.Is(err, access.ErrDenied) || again.Token != "" {
+			t.Fatal("reused code", change.Action, err)
+		}
+		result, err := h.registry.Apply(h.ctx, api.ClientApply{Change: change, Token: ticket.Token})
+		if err != nil {
+			t.Fatal("verified operation", change.Action, err)
+		}
+		return result
+	}
+	reg := api.ClientRegistration{Kind: "machine", Name: "受托终端", MachineID: m.ID}
+	out, err := h.registry.Apply(h.ctx, api.ClientApply{Change: registerClient(reg)})
+	if err != nil || out.Application.HasKey || out.Application.Enabled || out.Secret != "" {
+		t.Fatal("direct registration", err)
+	}
+	key := verified(appChange(out.Application, "rotate"))
+	if key.Secret == "" || key.Application.Enabled {
+		t.Fatal("rotation must only issue a key")
+	}
+	active := h.edit(t, appChange(key.Application, "enable")).Application
+	grant := verified(clientGrant(active, h.scope(m, op))).Grant
+	if grant == nil || grant.State != "active" {
+		t.Fatal("missing grant")
+	}
+	revoke := appChange(active, "revoke")
+	revoke.GrantID = grant.ID
+	h.edit(t, revoke)
+	h.state(t, *grant, "revoked")
+	if disabled := h.edit(t, appChange(active, "disable")); disabled.Application.HasKey || disabled.Application.Enabled {
+		t.Fatal("machine still enabled or retained key")
+	}
 }

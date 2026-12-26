@@ -14,9 +14,15 @@ import (
 )
 
 type decision struct {
-	Change api.NodeChange
-	Impact api.NodeImpact
-	Next   api.NodeDetail
+	Dependencies dependencies
+	Change       api.NodeChange
+	Impact       api.NodeImpact
+	Next         api.NodeDetail
+}
+
+func sameEndpoint(a, b api.NodeEndpoint) bool {
+	return a.ID == b.ID && a.Label == b.Label && a.Transport == b.Transport &&
+		a.Host == b.Host && a.Port == b.Port && slices.Equal(a.Capabilities, b.Capabilities)
 }
 
 func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c api.NodeChange) (decision, error) {
@@ -42,16 +48,23 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 			return x, access.ErrConflict
 		}
 		x.Impact.Current = &current
-		x.Impact.RequiresProof = true
-		x.Impact.Referenced, err = s.Index.Referenced(ctx, tx, a.Space, c.ID)
+		x.Dependencies, err = s.dependencies(ctx, tx, a.Space, c.ID)
 		if err != nil {
 			return x, err
 		}
-		if !x.Impact.Referenced {
-			if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM node_members WHERE space_id=? AND node_id=?)", a.Space, c.ID).Scan(&x.Impact.Referenced); err != nil {
-				return x, err
-			}
+		x.Impact.Referenced = x.Dependencies.Links != "" || x.Dependencies.Grouped
+		x.Impact.Frozen = x.Dependencies.Frozen != ""
+		// A missing list cannot clear existing endpoints. On a node with
+		// none, normalize an omitted list for validation and ticket binding.
+		if c.Action == "update" && c.Endpoints == nil && len(current.Endpoints) == 0 {
+			c.Endpoints = []api.NodeEndpoint{}
+			x.Change = c
 		}
+		// A live membership follows the new revision. A frozen target or
+		// another module's reference may still depend on the old one.
+		descriptorChanged := c.Version != current.Version || !slices.EqualFunc(current.Endpoints, c.Endpoints, sameEndpoint)
+		x.Impact.RequiresConfirmation = c.Action == "retire" || descriptorChanged || x.Impact.Frozen || x.Dependencies.Links != ""
+		x.Impact.RequiresProof = x.Impact.RequiresConfirmation
 		if c.Action == "retire" {
 			if c.Name != "" || c.TypeID != "" || c.Version != 0 || len(c.Endpoints) > 0 {
 				return x, access.ErrInvalid
@@ -69,6 +82,9 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 			if err := s.Check(ctx, tx, "nodes.types"); err != nil {
 				return x, err
 			}
+		}
+		if c.Name == current.Name && !descriptorChanged {
+			return x, access.ErrConflict
 		}
 		old = current.Endpoints
 	default:
@@ -109,7 +125,7 @@ func (s *Service) Review(ctx context.Context, in api.NodeReview) (api.Ticket, er
 	if in.Change.Action != "update" && in.Change.Action != "retire" {
 		return api.Ticket{}, access.ErrInvalid
 	}
-	return s.Confirm(ctx, in.Proof, "nodes."+in.Change.Action, "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+	return s.Acknowledge(ctx, "nodes."+in.Change.Action, "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
 		x, err := s.inspect(ctx, tx, a, in.Change)
 		if err != nil {
 			return nil, err
@@ -132,16 +148,19 @@ func (s *Service) Save(ctx context.Context, in api.SaveNode) (api.Node, error) {
 		if x.Next.Retired && x.Impact.Referenced {
 			return access.ErrConflict
 		}
-		if x.Impact.RequiresProof {
-			if err := s.Consume(ctx, tx, in.Token, op, x); err != nil {
+		if x.Impact.RequiresConfirmation || in.Token != "" {
+			if err := s.ConsumeImpact(ctx, tx, in.Token, op, x); err != nil {
 				return err
 			}
-		} else if in.Token != "" {
-			return access.ErrInvalid
 		}
 		v := x.Next
 		if v.ID == "" {
-			v.ID = rand.Text()
+			v.ID, err = access.CreationID(a, op, in.RequestID)
+			if err != nil {
+				return err
+			}
+		} else if in.RequestID != "" {
+			return access.ErrInvalid
 		}
 		if err := s.persist(ctx, tx, a.Space, &v); err != nil {
 			return err
@@ -157,9 +176,13 @@ func (s *Service) Save(ctx context.Context, in api.SaveNode) (api.Node, error) {
 
 func (s *Service) persist(ctx context.Context, tx *sql.Tx, space string, v *api.NodeDetail) error {
 	if v.Revision == 1 {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO node_instances(space_id,id,name,type_id,version,revision,retired)
- VALUES(?,?,?,?,?,?,0)`, space, v.ID, v.Name, v.TypeID, v.Version, v.Revision); err != nil {
+		res, err := tx.ExecContext(ctx, `INSERT INTO node_instances(space_id,id,name,type_id,version,revision,retired)
+ VALUES(?,?,?,?,?,?,0) ON CONFLICT(space_id,id) DO NOTHING`, space, v.ID, v.Name, v.TypeID, v.Version, v.Revision)
+		if err != nil {
 			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n != 1 {
+			return access.ErrConflict
 		}
 	} else {
 		res, err := tx.ExecContext(ctx, `UPDATE node_instances SET name=?,version=?,revision=?,retired=?
@@ -197,5 +220,5 @@ func (s *Service) persist(ctx context.Context, tx *sql.Tx, space string, v *api.
 		space, v.ID, v.Revision, data, s.Bus.Now().UnixMilli()); err != nil {
 		return err
 	}
-	return s.Index.Put(ctx, tx, space, api.Resource{Object: object(v.Node), Name: v.Name, Owner: "nodes", Kind: v.Kind, Retired: v.Retired})
+	return s.Index.Put(ctx, tx, space, api.Resource{Object: object(v.Node), Name: v.Name, Owner: "nodes", Kind: v.Kind, Retired: v.Retired, UpdatedAt: s.Bus.Now().UnixMilli()})
 }

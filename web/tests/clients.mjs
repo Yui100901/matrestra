@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, box, button, choose, field, noOverflow, settledDialog, text, verify } from './live.mjs'
+import { acknowledge, api, apply, assign, box, button, choose, field, noOverflow, settledDialog, text, verify } from './live.mjs'
+import { clientSaves } from './client-saves.mjs'
 import { clientFixture } from './client-fixture.mjs'
 
 const browser = await launch()
@@ -30,9 +31,21 @@ try {
       if (expected) await text(page,expected).waitFor()
       await noOverflow(page)
     }
-    async function confirm(expected) {
-      await preview(expected)
-      await apply(page,designer.password)
+    async function saveRegistration() {
+      const dialog = await settledDialog(page)
+      assert.equal(await button(dialog,'预览影响').count(),0)
+      const [res] = await Promise.all([page.waitForResponse('**/clients/apply'),button(dialog,'保存').click()])
+      assert.equal(res.status(),200)
+      const {change,token} = res.request().postDataJSON()
+      assert.equal(change.action,'register')
+      assert.ok(!token)
+      await dialog.waitFor({state:'hidden'})
+    }
+    async function accept(name) {
+      await click(name)
+      await button(page,'确认执行').waitFor()
+      await noOverflow(page)
+      await acknowledge(page,'/clients/review')
     }
     await visitor.goto(url+'/console/clients')
     await text(visitor,'登记控制端应用需要应用登记权限，请联系管理员申请或分配可见范围。').waitFor()
@@ -48,12 +61,11 @@ try {
     await unsaved.waitFor({ state: 'hidden' })
     assert.equal(await field(page,'应用名称').inputValue(), '访客平板')
     await field(page,'固定回调地址').fill('com.example.meeting:/callback')
-    await confirm()
+    await saveRegistration()
     await text(page,'已登记应用，当前处于停用状态').waitFor()
     const {apps:[tablet]} = await post('clients/list',{})
     assert.ok(!tablet.hasKey && !tablet.enabled)
-    await modal('启用应用')
-    await confirm()
+    await accept('启用应用')
     assert.equal(new URL(page.url()).searchParams.get('app'), tablet.id)
     await click('授予实例范围')
     await page.getByRole('heading', { name: '授予实例范围' }).waitFor()
@@ -76,7 +88,8 @@ try {
     await field(page,'每分钟调用次数').fill('4')
     await field(page,'调用总配额').fill('25')
     await field(page,'超时秒数').fill('12')
-    await confirm('meeting · v1')
+    await preview('meeting · v1')
+    await apply(page,designer.password)
     await text(page,'已授予实例范围').waitFor()
     await text(page,'已用 0 / 25').waitFor()
     await noOverflow(page)
@@ -103,8 +116,13 @@ try {
     await visitor.waitForFunction(id => document.activeElement?.dataset.listRow === id, tablet.id)
     assert.ok(!visitor.url().includes('客平'))
     await noOverflow(visitor)
-    await modal('撤销实例授权')
-    await confirm('预计撤销 1 项授权 · 终止 0 个有效会话')
+    await click('撤销实例授权')
+    await text(page,'预计撤销 1 项授权 · 终止 0 个有效会话').waitFor()
+    await text(page,'撤销授权 ' + g.id).waitFor()
+    await text(page,'同时作废 0 个待确认请求和 0 个授权码').waitFor()
+    await button(page,'取消').click()
+    assert.equal((await post('clients/grants',{appId:tablet.id})).items[0].revokedAt,0)
+    await accept('撤销实例授权')
     await text(page,'已撤销实例授权').waitFor()
     await text(page,'已撤销').waitFor()
     await click('返回应用列表')
@@ -113,11 +131,11 @@ try {
     await field(page,'应用名称').fill('入口服务')
     await page.getByRole('radio',{name:'服务端机器'}).check()
     await field(page,'机器成员').fill(machine.id)
-    await confirm()
+    await saveRegistration()
     await text(page,'启用前请先轮换机器密钥。').waitFor()
     assert.ok(await button(page,'启用应用').isDisabled())
-    await modal('轮换机器密钥')
-    await preview()
+    await click('轮换机器密钥')
+    await field(page,'当前登录密码').waitFor()
     const dialog = await verify(page,designer.password)
     await button(dialog,'确认执行').click()
     const value = await field(page,'新机器密钥').inputValue()
@@ -128,21 +146,18 @@ try {
     const apps = await post('clients/list',{})
     assert.ok(!JSON.stringify(apps).includes(value))
     assert.ok(await page.evaluate(value => ![localStorage,sessionStorage].some(store=>JSON.stringify(store).includes(value)),value))
-    await modal('启用应用')
-    await confirm()
+    await accept('启用应用')
     await text(page,'当前密钥版本 1').waitFor()
-    await modal('停用应用')
-    await preview()
-    const proof = await verify(page, designer.password)
-    await button(proof, '取消').click()
-    const cancel = page.getByRole('dialog', { name: '停用应用', exact: true })
+    await click('停用应用')
+    await text(page, '预计撤销 0 项授权 · 终止 0 个有效会话').waitFor()
+    assert.equal(await field(page, '当前登录密码').count(), 0)
+    const cancel = await settledDialog(page)
     await button(cancel, '取消').click()
     await cancel.waitFor({ state: 'hidden' })
     const machineId = new URL(page.url()).searchParams.get('app')
     const unchanged = (await post('clients/list', { appId: machineId })).apps[0]
     assert.ok(unchanged.enabled && unchanged.hasKey && unchanged.keyVersion === 1)
-    await modal('停用应用')
-    await confirm()
+    await accept('停用应用')
     await text(page,'启用前请先轮换机器密钥。').waitFor()
     await noOverflow(page)
     const target = url + '/console/clients?app=' + tablet.id
@@ -175,4 +190,5 @@ try {
     assert.deepEqual(errors,[])
     console.log('320px app registration, least privilege view, versioned grant limits, revocation impact and one-time machine key passed')
   },run=>run('setup-code'),'flows')
+  await clientSaves(browser)
 } finally { await browser.close() }

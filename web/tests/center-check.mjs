@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { api, button, field, noOverflow, text, verify } from './live.mjs'
+import { acknowledge, api, button, field, noOverflow, settledDialog, text } from './live.mjs'
 import { licenseBinary } from './client-process.mjs'
 import { licenseCommand } from './commerce.mjs'
 import { recordBuild, withZoom } from './runtime.mjs'
@@ -142,12 +142,12 @@ export async function renewAtZoom({ tag, url, key, fixture, hidden, user }) {
     await button(page, '使用最新修订').click()
     assert.equal(await amount.inputValue(), '2')
     await button(page, '预览变更').click()
-    const confirmation = await verify(page, user.password)
+    const confirmation = await settledDialog(page)
     await text(confirmation, '原截止时间').waitFor()
     await text(confirmation, '预计截止时间').waitFor()
     await noOverflow(page)
     const sent = page.waitForRequest(r => r.url().endsWith('/api/v1/licenses/apply'))
-    await button(confirmation, '确认执行').click()
+    await acknowledge(page, '/licenses/review')
     const change = (await sent).postDataJSON().change
     await confirmation.waitFor({ state: 'hidden' })
     await text(page, '0 / 2 席').waitFor()

@@ -18,6 +18,26 @@ type decision struct {
 	Impact api.DeviceImpact
 }
 
+// Only withdrawal and interruption can proceed without granting an identity.
+// In particular unban leaves the device revoked, with no usable session.
+func impactOnly(action string) bool {
+	switch action {
+	case "offline", "revoke", "ban", "unban":
+		return true
+	}
+	return false
+}
+
+// Heartbeats and telemetry in the same session do not change the effect.
+// Still bind the ticket to the generation, channel, online status and detach.
+func (x decision) ticket() decision {
+	v := &x.Impact.Current
+	v.LastSeen, v.IdleUntil = 0, 0
+	v.LastDenial, v.DeniedAt = "", 0
+	v.Delivery, v.DeliveryAt = "", 0
+	return x
+}
+
 func permission(action string) string {
 	switch action {
 	case "enroll", "approve", "rotate", "offline", "revoke", "ban":
@@ -121,12 +141,18 @@ func (s *Service) Preview(ctx context.Context, c api.DeviceChange) (api.DeviceIm
 	return out, err
 }
 func (s *Service) Review(ctx context.Context, in api.DeviceReview) (api.Ticket, error) {
-	if permission(in.Change.Action) == "" {
-		return api.Ticket{}, access.ErrInvalid
+	op := "identity." + in.Change.Action
+	inspect := func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+		x, err := s.inspect(ctx, tx, a, in.Change)
+		return x.ticket(), err
 	}
-	return s.Confirm(ctx, in.Proof, "identity."+in.Change.Action, "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
-		return s.inspect(ctx, tx, a, in.Change)
-	})
+	if impactOnly(in.Change.Action) {
+		return s.Acknowledge(ctx, op, "", inspect)
+	}
+	if _, err := s.Preview(ctx, in.Change); err != nil {
+		return api.Ticket{}, err
+	}
+	return s.Confirm(ctx, in.Proof, op, "", inspect)
 }
 
 func (s *Service) Apply(ctx context.Context, in api.ApplyDevice) (api.DeviceResult, error) {
@@ -138,7 +164,12 @@ func (s *Service) Apply(ctx context.Context, in api.ApplyDevice) (api.DeviceResu
 			return err
 		}
 		op := "identity." + in.Change.Action
-		if err := s.Consume(ctx, tx, in.Token, op, x); err != nil {
+		if impactOnly(in.Change.Action) {
+			err = s.ConsumeImpact(ctx, tx, in.Token, op, x.ticket())
+		} else {
+			err = s.Consume(ctx, tx, in.Token, op, x.ticket())
+		}
+		if err != nil {
 			return err
 		}
 		out, drop, err = s.apply(ctx, tx, a, x)

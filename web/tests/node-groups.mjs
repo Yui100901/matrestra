@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { api, apply, assign, button, choose, field, member, noOverflow, text } from './live.mjs'
+import { acknowledge, api, assign, button, choose, field, member, noOverflow, text } from './live.mjs'
 
 const check = (page, label) => page.getByRole('checkbox', { name: '选择节点 ' + label, exact: true }).check()
 const requestTrace = page => {
@@ -12,7 +12,7 @@ const requestTrace = page => {
   return () => { page.off('request', trace); assert.deepEqual(calls, []) }
 }
 
-export async function createFromBatches(page, url, actor, offline, lamps) {
+export async function createFromBatches(page, url, offline, lamps) {
   const idle = requestTrace(page)
   await page.goto(url + '/console/batches')
   await page.getByRole('link', { name: '从节点清单多选建组' }).press('Enter')
@@ -67,7 +67,7 @@ export async function createFromBatches(page, url, actor, offline, lamps) {
   await choose(editor, '加入节点', offline.name + ' · ' + offline.id)
   await field(editor, '场景角色1').fill('备用灯')
   await button(editor, '预览分组变更').click()
-  await apply(editor, actor.password)
+  await acknowledge(editor, '/nodes/groups/review')
   await editor.getByText(/已预选「A 备用」/).waitFor()
   const preset = editor.url()
   await editor.goBack()
@@ -82,7 +82,7 @@ export async function createFromBatches(page, url, actor, offline, lamps) {
   safe()
   await editor.close()
   const created = page.waitForResponse('**/api/v1/nodes/groups/save')
-  await apply(page, actor.password)
+  await acknowledge(page, '/nodes/groups/review')
   const saved = await (await created).json()
   assert.equal(saved.name, '演示厅')
   assert.deepEqual(saved.members.map(m => m.id).sort(), [...lamps.keys(), offline.id].sort())
@@ -101,7 +101,7 @@ export async function createFromBatches(page, url, actor, offline, lamps) {
   return saved
 }
 
-export async function addWithoutRetargeting(page, url, actor, group, side, admitted) {
+export async function addWithoutRetargeting(page, url, group, side, admitted) {
   const snapshots = () => api(page, url, 'nodes/groups/snapshots', { id: group.id })
   const before = await snapshots()
   assert.equal(before.length, 1)
@@ -113,7 +113,7 @@ export async function addWithoutRetargeting(page, url, actor, group, side, admit
   await choose(page, '已有分组', group.name + ' · ' + group.id)
   await text(page, '保留原有 3 个成员和角色，本次新增 1 个。').waitFor()
   await button(page, '预览分组变更').click()
-  await apply(page, actor.password)
+  await acknowledge(page, '/nodes/groups/review')
   await text(page, '已保存分组 演示厅 · 修订 2').waitFor()
   const changed = (await api(page, url, 'nodes/groups')).find(g => g.id === group.id)
   assert.equal(changed.members.length, 4)
@@ -175,7 +175,7 @@ export async function limitedGroups(browser, admin, url, objects, side, offline)
   await choose(page, '已有分组', group.name + ' · ' + group.id)
   await text(page, '保留原有 1 个成员和角色，本次新增 1 个。').waitFor()
   await button(page, '预览分组变更').click()
-  await apply(page, user.password)
+  await acknowledge(page, '/nodes/groups/review')
   await text(page, '已保存分组 A 备用 · 修订 2').waitFor()
   const saved = (await list()).find(g => g.id === group.id)
   assert.equal(saved.members.length, 2)

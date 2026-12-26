@@ -26,7 +26,7 @@ export async function fixtures(admin, url, runtime) {
   })
   const { node } = await sensor(admin, password, runtime, url, type, '门厅样本')
   const spec = { name: '复测组', members: [{ id: node.id, revision: node.revision, sceneRole: '测点' }] }
-  const { token } = await api(admin, url, 'nodes/groups/review', { group: spec, proof: { password } })
+  const { token } = await api(admin, url, 'nodes/groups/review', { group: spec })
   const group = await api(admin, url, 'nodes/groups/save', { group: spec, token })
   const serverType = await api(admin, url, 'nodes/types/publish', {
     definition: { name: '复测主机', kind: 'server', schema: { properties: [], actions: [], events: [] } },
