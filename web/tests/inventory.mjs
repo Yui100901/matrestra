@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { launch, withHost } from './runtime.mjs'
+import { checkIntake } from './node-intake.mjs'
 import { typeDraft } from '../src/features/inventory/typeDraft.ts'
 import { api, apply, assign, bootstrap, button, check, choose, enable, field, identifier, member, noOverflow, text, verifyCopy } from './live.mjs'
 
@@ -270,6 +271,7 @@ try {
     assert.deepEqual(errors, [])
     console.log('Typed publication, endpoint editing, independent review, stale snapshots, scoped export and 320 px UI passed')
   }, run => run('setup-code'), 'inventory')
+  await checkIntake(browser)
 } finally {
   await browser.close()
 }
