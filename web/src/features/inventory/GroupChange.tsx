@@ -24,7 +24,12 @@ export function useGroupReturn() {
   const { params, links, navigate } = useNavigation()
   const [destination, redirect] = useState('')
   useEffect(() => {
-    if (destination) navigate(destination)
+    if (!destination) return
+    // The visit may commit synchronously. Start it outside React's effect
+    // pass, after clearing the draft, and never from an unmounted editor.
+    let active = true
+    queueMicrotask(() => { if (active) navigate(destination) })
+    return () => { active = false }
   }, [destination, navigate])
   const batches = params.getAll('from').length === 1 && params.get('from') === 'batches' &&
     links.find(v => v.id === 'batches')
