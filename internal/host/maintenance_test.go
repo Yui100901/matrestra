@@ -10,8 +10,11 @@ import (
 	"time"
 
 	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/ai"
+	"github.com/Yui100901/matrestra/internal/modules/engine"
 	"github.com/Yui100901/matrestra/internal/modules/iam/app"
 	"github.com/Yui100901/matrestra/internal/modules/iam/domain"
+	"github.com/Yui100901/matrestra/internal/modules/vault"
 )
 
 func recoverMember(t *testing.T, h *roleLab, m api.Member, temporary string) api.MemberPasswordApply {
@@ -132,6 +135,33 @@ func TestMemberRecoveryAndNames(t *testing.T) {
 	for _, action := range []string{"members.rename", "space.rename", "members.password.reset"} {
 		if !slices.ContainsFunc(records, func(e api.AuditEntry) bool { return e.Action == action && e.Outcome == "ok" }) {
 			t.Fatal("missing audit", action)
+		}
+	}
+}
+
+func TestMemberRecoveryProtectsControlDuties(t *testing.T) {
+	h := featureFixture(t, vault.Bundle, engine.Bundle, ai.Bundle)
+	ordinary, _, _ := h.operator(t, "user", "ai.use")
+	pending := recoverMember(t, h, ordinary, testSecret+"-temporary")
+	h.bind(t, ordinary, h.create(t, "复核人", "ai.use", "ai.review"), domain.Whole)
+	if err := h.s.ApplyMemberPassword(h.admin, pending); !errors.Is(err, app.ErrDenied) {
+		t.Fatal("recovery ticket outlived appointment of reviewer", err)
+	}
+	manager, _, _ := h.operator(t, "policy", "ai.use", "ai.configure")
+	for _, m := range []api.Member{ordinary, manager} {
+		_, err := h.s.ReviewMemberPassword(h.admin, api.MemberPasswordReview{Change: api.MemberPassword{
+			ID: m.ID, Revision: m.Revision, Temporary: testSecret + "-new"}, Proof: api.Proof{Password: testSecret}})
+		if !errors.Is(err, app.ErrDenied) {
+			t.Fatal("protected duty", m.Handle, err)
+		}
+	}
+	members, err := h.s.Members(h.admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range members {
+		if m.CanResetPassword {
+			t.Fatal("directory exposed recovery", m.Handle)
 		}
 	}
 }

@@ -93,8 +93,8 @@ const resetPassword = "members.password.reset"
 
 // This predicate is shared with the member directory. Account credentials
 // span memberships. Never reset a shared identity, an installation account,
-// an administrator, a delegated grantor or an independent approver. Include
-// future bindings so a temporary password cannot inherit a reserved seat.
+// an administrator, a delegated grantor, an independent reviewer or a
+// controlled operation's configurator. Include future bindings so a temporary password cannot inherit a reserved seat.
 func (s *Service) recoverable(ctx context.Context, tx *sql.Tx, a access.Subject, id string) (map[string]memberTarget, error) {
 	admin, err := s.spaceAdministrator(ctx, tx, a.Space, a.Member)
 	if err != nil || !admin {
@@ -109,7 +109,8 @@ func (s *Service) recoverable(ctx context.Context, tx *sql.Tx, a access.Subject,
  LEFT JOIN role_permissions rp ON rp.role_id=r.id AND rp.revision=r.revision
  WHERE b.space_id=m.space_id AND b.member_id=m.id AND b.revoked_at IS NULL AND (b.ends_at=0 OR b.ends_at>?)
  AND (r.builtin IN ('platform_admin','space_admin','installation_root') OR rp.permission LIKE 'iam.%'
- OR rp.permission IN ('platform.modules','platform.spaces') OR rp.permission LIKE '%.approve'))
+ OR rp.permission IN ('platform.modules','platform.spaces') OR rp.permission LIKE '%.approve'
+ OR rp.permission LIKE '%.review' OR rp.permission LIKE '%.configure' OR rp.permission LIKE '%.handover'))
  AND NOT EXISTS (SELECT 1 FROM delegation_limits l WHERE l.space_id=m.space_id AND l.member_id=m.id
  AND l.admin_binding IS NULL AND l.revoked_at IS NULL AND (l.ends_at=0 OR l.ends_at>?))`, a.Space, id, id, a.Principal, now, now)
 	if err != nil {
