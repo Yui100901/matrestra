@@ -10,6 +10,7 @@ import (
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/module"
+	"github.com/Yui100901/matrestra/internal/platform/search"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
@@ -85,7 +86,7 @@ func (s *Service) page(ctx context.Context, q api.CatalogQuery, action, point st
 	if q.Limit < 1 || q.Limit > 200 || q.Offset < 0 || utf8.RuneCountInString(q.Keyword) > 128 || q.Kind != "" && !valid(q.Kind) {
 		return out, access.ErrInvalid
 	}
-	parts := strings.Fields(strings.ToLower(q.Keyword))
+	parts := search.Terms(q.Keyword)
 	err := s.Run(ctx, action, "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		allow, err := s.ScopeFilter(ctx, tx, point)
 		if err != nil {
@@ -120,11 +121,8 @@ func (s *Service) page(ctx context.Context, q api.CatalogQuery, action, point st
 			if action == "catalog.suggest" && v.Historical {
 				return
 			}
-			haystack := strings.ToLower(strings.Join([]string{v.ID, v.Name, v.Kind, v.Owner}, " "))
-			for _, p := range parts {
-				if !strings.Contains(haystack, p) {
-					return
-				}
+			if !search.Includes(strings.Join([]string{v.ID, v.Name, v.Kind, v.Owner}, " "), parts) {
+				return
 			}
 			if len(conditions) > 0 {
 				ok, err := matches(data, conditions)

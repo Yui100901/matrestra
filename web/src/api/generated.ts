@@ -41,6 +41,26 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface ResourceHit {
+  kind: string;
+  id: string;
+  name: string;
+  parentId?: string;
+  parent?: string;
+  status?: string;
+  catalog?: boolean;
+}
+export interface ResourceResults {
+  items: Array<ResourceHit>;
+  total: number;
+  partial: boolean;
+}
+export interface ResourceQuery {
+  keyword: string;
+  kind: string;
+  offset: number;
+  limit: number;
+}
 export interface ReviewTask {
   id: string;
   object: string;
@@ -3886,6 +3906,7 @@ export interface MailDecisionApply {
   token: string;
 }
 export interface Requests {
+  resourceSearch: ResourceQuery;
   containerReviews: ReviewQuery;
   containerList: ContainerQuery;
   containerInventory: ContainerTarget;
@@ -4197,6 +4218,7 @@ export interface Requests {
   mailApply: MailDecisionApply;
 }
 export interface Responses {
+  resourceSearch: ResourceResults;
   containerReviews: ReviewPage;
   containerList: ContainerPage;
   containerInventory: ContainerInventory;
@@ -4508,6 +4530,7 @@ export interface Responses {
   mailApply: MailItem;
 }
 export const endpoints = {
+  resourceSearch: { method: "POST", path: "/api/v1/resources/search" }, // ResourceResults
   containerReviews: { method: "POST", path: "/api/v1/containers/reviews" }, // ReviewPage
   containerList: { method: "POST", path: "/api/v1/containers" }, // ContainerPage
   containerInventory: { method: "POST", path: "/api/v1/containers/inventory" }, // ContainerInventory
