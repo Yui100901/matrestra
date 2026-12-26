@@ -95,7 +95,7 @@ type DeviceAction struct {
 type ActionCheck struct {
 	ID      string `json:"id"`
 	Finding string `json:"finding"`
-	Proof   Proof  `json:"proof"`
+	Proof   Proof  `json:"proof,omitempty"`
 }
 type ApplyCheck struct {
 	ID      string `json:"id"`
