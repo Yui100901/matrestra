@@ -99,7 +99,7 @@ export default function Audit({ client }: Context) {
     return cause ? { ...initial, category: '', field: 'cause', query: cause } :
       target ? { ...initial, category: '', field: 'target', query: target } : initial
   })
-  const [more, expand] = useState(false)
+  const [more, expand] = useState(saved?.audit?.expanded ?? false)
   const [pages, jump] = useState<string[]>(() => saved?.audit?.pages ?? [])
   const [term, debounce] = useState(filter.query)
   function change(patch: Partial<typeof initial>) {
@@ -125,7 +125,7 @@ export default function Audit({ client }: Context) {
     outcome, category, start: from, end: until,
   }, !badLink && !invalid && !missing && filter.query === term)
   const results = data?.items
-  useListPosition(memory, !!data, { keyword: filter.query, audit: { category, field, start, end, outcome, pages } })
+  useListPosition(memory, !!data, { keyword: filter.query, audit: { category, field, start, end, outcome, pages, expanded: more } })
   return <div className={s.stack}>
     <PageHeader title="空间审计" description="默认查看人员操作，切换到全部可检索所有留存记录。时间按本地时区，每页最多 100 条。"
       actions={<Button onClick={() => { jump([]); reload() }}>刷新记录</Button>} />

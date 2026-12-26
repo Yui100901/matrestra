@@ -13,7 +13,7 @@ export type Filters = {
   catalogView?: { id: string; revision: number; access: number }
   conditions?: { field: string; value: string }[]
   cursors?: { before: number; id: string }[]
-  audit?: { field: string; category: string; start: string; end: string; outcome: string; pages: string[] }
+  audit?: { field: string; category: string; start: string; end: string; outcome: string; pages: string[]; expanded: boolean }
   calendar?: { day: string; zone: string; inactive: boolean; conflicts: boolean; page: number }
 }
 export type ListMemory = { filters?: Filters; lastBatch?: string; y?: number; row?: string }
