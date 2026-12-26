@@ -226,6 +226,16 @@ func TestHostSSHAdmissionAndRotation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The configuration form defaults to key authentication. Trust may only
+	// carry the observed identity, even with a valid impact ticket.
+	extra := trust
+	extra.Config.Method = "key"
+	if _, err := r.svc.Review(r.actor, api.SSHReview{Change: extra}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("review accepted configuration during host verification", err)
+	}
+	if _, err := r.svc.Apply(r.actor, api.SSHApply{Change: extra, Token: ack.Token}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("apply accepted configuration during host verification", err)
+	}
 	r.applySSH(t, trust)
 	if _, err := r.svc.Probe(reader, r.binding.SSHRef); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("reused another member's credential", err)
