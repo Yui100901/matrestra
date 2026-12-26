@@ -1,59 +1,64 @@
+import ProjectCollection from './ProjectCollection'
+import ProjectReview, { type Review } from './ProjectReview'
 import ProjectSetup from './ProjectSetup'
 import NameEditor from '../../patterns/NameEditor'
 import CopyableID from '../../patterns/CopyableID'
 import { Suspense, useEffect, useState } from 'react'
 import { features } from '@features'
-import { Alert, Button, Input, Modal, Pagination, Select } from 'antd'
+import { Alert, Button, Input, Modal, Select } from 'antd'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
-import type { Capabilities, Project, ProjectChange, ProjectDetail, ProjectEnvironment, ProjectImpact, ProjectLink, ProjectPage, Resource } from '../../api/generated'
+import type { Capabilities, Project, ProjectChange, ProjectDetail, ProjectEnvironment, ProjectLink, Resource } from '../../api/generated'
 import { reason } from '../../api/client'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
-import { useListPosition } from '../../patterns/visits'
 import { useProjectAddress, useProjectTarget } from '../../patterns/projectTarget'
 import NextStep from '../../patterns/NextStep'
 import { useAction } from '../../patterns/useAction'
 import { useRead } from '../../patterns/useRead'
-import Sensitive from '../../patterns/Sensitive'
 import type { Context } from '../account/Workspace'
 import s from '../../patterns/Fields.module.css'
 
 const labels: Record<string, string> = {
   READ: '读取', LOG: '日志', SUBSCRIBE: '订阅', CONTROL: '控制', AUTOMATE: '自动化',
 }
-const titles: Record<string, string> = { link: '建立资源引用', unlink: '解除资源引用', delete: '删除项目' }
-type Review = { change: ProjectChange; impact: ProjectImpact }
-type Edit = { action: 'create' | 'rename' | 'environment'; title: string; name: string; env?: ProjectEnvironment }
+type Edit = { action: 'rename' | 'environment'; title: string; name: string; env?: ProjectEnvironment }
 
 export default function Projects(props: Context) {
-  const { params } = useNavigation()
+  const { params, replaceQuery, workspace } = useNavigation()
+  const [deleted, removed] = useState(false)
   if (params.getAll('create').length === 1 && params.get('create') === 'setup' &&
     props.account.permissions.includes('projects.create') && props.account.scoped.includes('projects.read')) {
     return <ProjectSetup {...props} />
   }
-  return <ProjectWorkspace {...props} />
+  const values = params.getAll('project')
+  if (values.length !== 1 || !values[0]?.trim() || values[0] !== values[0].trim() ||
+    !props.account.scoped.includes('projects.read')) return <ProjectCollection {...props} deleted={deleted} />
+  return <ProjectWorkspace key={values[0]} {...props} onDelete={() => {
+    workspace.project = null
+    removed(true)
+    replaceQuery(q => { q.set('project', ''); q.delete('environment'); q.delete('tab') })
+  }} />
 }
 
-function ProjectWorkspace({ client, account }: Context) {
-  const canRead = account.scoped.includes('projects.read')
+function ProjectWorkspace(props: Context & { onDelete: () => void }) {
+  const { client, account } = props
   const has = (point: string) => account.permissions.includes(point)
-  const { params, links, replaceQuery, memory } = useNavigation()
-  const source = params.get('from')
+  const { params, links, navigate, returnPath, localReturn } = useNavigation()
+  const source = params.getAll('from').length === 1 && params.get('from')
   const back = links.find(v => (source === 'scenes' || source === 'delivery') && v.id === source)
-  const starting = has('projects.create') && !!back && params.get('create') === '1'
-  const [pinned, pin] = useProjectTarget()
-  const [keyword, type] = useState(memory.filters?.keyword ?? '')
-  const create: Edit = { action: 'create', title: '新建项目', name: '' }
-  const grants = useRead(client, 'capabilities', canRead)
+  const fromList = returnPath === '/console/projects' && !back
+  useEffect(() => {
+    if (fromList) localReturn(true)
+    return () => localReturn(false)
+  }, [fromList, localReturn])
+  const [pinned] = useProjectTarget()
+  const selected = pinned ?? ''
+  const grants = useRead(client, 'capabilities')
   const action = useAction()
-  const [query, search] = useState({ keyword, offset: memory.filters?.offset ?? 0, limit: 12 })
-  const [list, setList] = useState<ProjectPage>()
-  useListPosition(memory, !!list, { keyword: query.keyword, offset: query.offset })
-  const [selected, select] = useState(canRead ? pinned ?? '' : '')
   const [detail, show] = useState<ProjectDetail>()
   const [revision, update] = useState(0)
   const [error, fail] = useState('')
-  const [edit, setEdit] = useState<Edit | undefined>(() => starting ? create : undefined)
+  const [edit, setEdit] = useState<Edit>()
   const [review, setReview] = useState<Review>()
   const [lookup, setLookup] = useState<Capabilities[]>()
   const [options, setOptions] = useState<Resource[]>([])
@@ -63,37 +68,10 @@ function ProjectWorkspace({ client, account }: Context) {
   const [fields, setFields] = useState<string[]>(['summary'])
   const [notice, notify] = useState('')
   const current = detail?.project.id === selected ? detail.project : undefined
-  useProjectAddress(pinned, current, !canRead || !!error)
-  useEffect(() => {
-    if (!starting) return
-    // Back navigation after a successful save should not reopen a blank form.
-    replaceQuery(query => query.delete('create'))
-  }, [starting, replaceQuery])
-  function refresh() { action.clear(); update(n => n + 1); void grants.reload() }
-  function filter(keyword: string) {
-    type(keyword)
-    search({ ...query, keyword, offset: 0 })
-  }
+  useProjectAddress(pinned, current, !!error)
+  function refresh() { action.clear(); fail(''); update(n => n + 1); void grants.reload() }
   const allowed = (point: string) => grants.data?.objects.some(v => v.module === 'projects' && v.id === current?.id && v.actions.includes(point))
 
-  useEffect(() => {
-    setEntry('panel')
-    setFields(['summary'])
-    setReview(undefined)
-    setEdit(edit => edit?.action === 'create' ? edit : undefined)
-  }, [selected])
-
-  useEffect(() => {
-    if (!canRead) return
-    let active = true
-    fail('')
-    void client.call('projectSearch', query).then(result => {
-      if (!active) return
-      setList(result)
-      select(id => pinned === undefined ? (result.items.some(p => p.id === id) ? id : result.items[0]?.id ?? '') : pinned ?? '')
-    }).catch(err => { if (active) { setList(undefined); select(''); fail(reason(err)) } })
-    return () => { active = false }
-  }, [client, canRead, query, revision, pinned])
   useEffect(() => {
     let active = true
     show(undefined)
@@ -110,25 +88,17 @@ function ProjectWorkspace({ client, account }: Context) {
 
   function changed(p: Project) {
     setEdit(undefined)
-    if (p.retired) { select(''); pin(null) }
-    else {
-      if (edit?.action === 'create' && canRead) {
-        type('')
-        search({ keyword: '', offset: 0, limit: query.limit })
-        pin(p.id)
-      }
-      select(canRead ? p.id : '')
-    }
-    notify(p.retired ? '已删除项目，共享资源已保留' : p.name + ' 已保存 · 修订 ' + p.revision)
+    setReview(undefined)
+    if (p.retired) { props.onDelete(); return }
+    notify(p.name + ' 已保存 · 修订 ' + p.revision)
     update(v => v + 1)
     void grants.reload()
   }
   function save() {
     if (!edit) return
-    const creating = edit.action === 'create'
     const change: ProjectChange = {
-      action: edit.action, name: edit.name.trim(), projectId: creating ? '' : selected,
-      revision: creating ? 0 : current?.revision ?? 0,
+      action: edit.action, name: edit.name.trim(), projectId: selected,
+      revision: current?.revision ?? 0,
       environment: edit.env?.id, environmentRevision: edit.env?.revision,
     }
     void action.run(async () => changed(await client.call('projectApply', { change, token: '' })))
@@ -147,11 +117,10 @@ function ProjectWorkspace({ client, account }: Context) {
   const canSeeDelivery = DeliverySummary && links.some(v => v.id === 'delivery') &&
     grants.data?.objects.some(v => v.module === 'delivery' && v.id === current?.id && v.actions.includes('delivery.read'))
   return <div className={s.stack}>
-    <PageHeader title="项目工作台" description="按项目维护环境和资源引用，每种使用权限单独授予。"
+    <PageHeader title="项目工作台" description={current?.description || '按项目维护环境和资源引用，每种使用权限单独授予。'}
       actions={<>
+        <Button onClick={() => fromList ? history.back() : navigate('/console/projects')}>返回项目列表</Button>
         <Button icon={<ReloadOutlined />} onClick={refresh}>刷新</Button>
-        {has('projects.create') && canRead && <PageLink to="projects" params={{ create: 'setup' }} label="初始化项目" />}
-        {has('projects.create') && <Button aria-label="新建项目" type="primary" icon={<PlusOutlined />} onClick={() => setEdit(create)}>新建项目</Button>}
       </>} />
     {notice && <Alert type="success" title={notice} closable={{ onClose: () => notify('') }} />}
     {back && <div className={s.actions}>
@@ -159,27 +128,11 @@ function ProjectWorkspace({ client, account }: Context) {
       <PageLink to={back.id} params={current ? { project: current.id } : undefined}
         label={current ? '返回' + back.label + '并选中' : '返回' + back.label} />
     </div>}
-    {canRead && (pinned === null || (pinned && error)) && <Alert type="warning" title="当前项目不可用或链接不明确，请重新选择项目。" />}
+    {error && <Alert type="warning" title="当前项目不可用或链接不明确，请重新选择项目。" />}
     {(error || grants.error) && <NextStep kind="error" message={error || grants.error} retry={refresh} />}
     {action.error && !edit && <Alert type="error" title={action.error} />}
-    {!canRead && <NextStep kind="readonly" message="查看和管理已建项目需要项目读取权限。请联系管理员分配。" />}
-    {canRead && <div className={s.columns}>
-      <Panel title="可见项目">
-        <Input.Search aria-label="搜索项目" placeholder="按名称搜索" allowClear value={keyword} onChange={e => type(e.target.value)} onSearch={filter} />
-        {list?.items.map(p => <div className={s.row} key={p.id} data-list-row={p.id}>
-          <Button type={selected === p.id ? 'primary' : 'text'} aria-pressed={selected === p.id} disabled={action.busy}
-            style={{ whiteSpace: 'normal', height: 'auto', maxWidth: '100%' }}
-            onClick={() => { pin(p.id); select(p.id); action.clear(); fail(''); setLookup(undefined); setReview(undefined) }}>{p.name}</Button>
-          <span className={s.muted}>修订 {p.revision}</span>
-        </div>)}
-        {list && !list.items.length && (query.keyword || query.offset ?
-          <NextStep kind="filtered" clear={() => filter('')} /> : has('projects.create') ?
-            <NextStep kind="empty" message="创建项目后可添加环境和引用资源。"
-              action={<Button onClick={() => setEdit(create)}>创建第一个项目</Button>} /> :
-            <NextStep kind="readonly" message="请联系管理员分配可读项目，或申请创建项目权限。" />)}
-        {list && <Pagination simple hideOnSinglePage total={list.total} current={query.offset / query.limit + 1}
-          pageSize={query.limit} onChange={n => search({ ...query, offset: (n - 1) * query.limit })} />}
-      </Panel>
+    {!current && !error && <LoadState state="loading" />}
+    <div>
       {current && detail && <div key={current.id} className={s.stack}>
         <Panel title={current.name} extra={allowed('projects.manage') && <div className={s.actions}>
           <Button onClick={() => setEdit({ action: 'rename', title: '修改项目名称', name: current.name })}>重命名</Button>
@@ -229,7 +182,7 @@ function ProjectWorkspace({ client, account }: Context) {
           </div>}
         </Panel>
       </div>}
-    </div>}
+    </div>
     {edit && <NameEditor title={edit.title} label={edit.action === 'environment' ? '环境名称' : '项目名称'}
       value={edit.name} limit={100} change={name => { action.clear(); setEdit({ ...edit, name }) }}
       busy={action.busy} error={action.error} submit={save} close={() => { setEdit(undefined); action.clear() }} />}
@@ -238,14 +191,7 @@ function ProjectWorkspace({ client, account }: Context) {
       {lookup.map(m => <div className={s.row} key={m.memberId}><CopyableID value={m.memberId} label="复制成员编号" />
         {m.objects.flatMap(o => o.actions).join('、')}</div>)}
     </Modal>}
-    {review && current && review.change.projectId === current.id && <Sensitive client={client} title={titles[review.change.action] ?? '核对项目变更'} danger="变更会影响项目内的关联，共享资源仍由原模块保管。"
-      verify={proof => client.call('projectReview', { change: review.change, proof })}
-      submit={async token => changed(await client.call('projectApply', { change: review.change, token }))}
-      close={() => setReview(undefined)}>
-      <p>{current?.name} · 下一修订 {review.impact.nextRevision}</p>
-      {review.impact.resource && <p>{review.impact.resource.name} · 能力版本 {review.impact.capability} · {review.change.fields?.join('、')}</p>}
-      <p>涉及 {review.impact.environments.length} 个环境、{review.impact.references.length} 条引用、{review.impact.grants} 条授权和 {review.impact.scenes.length} 个场景。</p>
-      {review.impact.references.map(id => <div key={id}><CopyableID value={id} label="复制引用编号" /></div>)}
-    </Sensitive>}
+    {review && current && <ProjectReview client={client} project={current} review={review}
+      close={() => setReview(undefined)} saved={changed} />}
   </div>
 }
