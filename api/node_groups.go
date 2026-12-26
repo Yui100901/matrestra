@@ -24,7 +24,7 @@ type NodeGroupImpact struct {
 }
 type NodeGroupReview struct {
 	Group NodeGroup `json:"group"`
-	Proof Proof     `json:"proof"`
+	Proof Proof     `json:"proof,omitempty"`
 }
 type SaveNodeGroup struct {
 	Group NodeGroup `json:"group"`

@@ -1633,7 +1633,7 @@ export interface SSHChange {
 }
 export interface SSHReview {
   change: SSHChange;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface SSHApply {
   change: SSHChange;
@@ -2889,7 +2889,7 @@ export interface DeviceChange {
 }
 export interface DeviceReview {
   change: DeviceChange;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface DeviceResult {
   device: Device;
@@ -2921,7 +2921,7 @@ export interface NodeGroupImpact {
 }
 export interface NodeGroupReview {
   group: NodeGroup;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface SaveNodeGroup {
   group: NodeGroup;
@@ -3012,7 +3012,7 @@ export interface NodeChange {
 }
 export interface NodeReview {
   change: NodeChange;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface SaveNode {
   change: NodeChange;
@@ -3042,7 +3042,7 @@ export interface NodeSelection {
 }
 export interface NodeImportReview {
   selection: NodeSelection;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface NodeImportReport {
   id: string;
@@ -3114,7 +3114,7 @@ export interface CatalogEdit {
 }
 export interface CatalogReview {
   change: CatalogEdit;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface CatalogApply {
   change: CatalogEdit;
@@ -3247,7 +3247,7 @@ export interface VaultChange {
 export interface VaultReview {
   change: VaultChange;
   value: string;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface VaultApply {
   change: VaultChange;

@@ -97,7 +97,7 @@ type NodeImpact struct {
 }
 type NodeReview struct {
 	Change NodeChange `json:"change"`
-	Proof  Proof      `json:"proof"`
+	Proof  Proof      `json:"proof,omitempty"`
 }
 type SaveNode struct {
 	Change NodeChange `json:"change"`

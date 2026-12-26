@@ -26,7 +26,7 @@ type NodeSelection struct {
 }
 type NodeImportReview struct {
 	Selection NodeSelection `json:"selection"`
-	Proof     Proof         `json:"proof"`
+	Proof     Proof         `json:"proof,omitempty"`
 }
 type NodeImportApply struct {
 	Selection NodeSelection `json:"selection"`
