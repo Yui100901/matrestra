@@ -58,6 +58,7 @@ export default function Calendar(props: Context) {
   const graphs = useWeek(props, 'engine', q)
   const available = [service, ops, graphs].filter(v => v.enabled)
   const waiting = available.some(v => !v.data && !v.error)
+  const incomplete = available.some(v => v.error && !v.denied)
   const limited = available.some(v => v.data?.limited)
   const bounds = available.find(v => v.data)?.data?.days ?? []
   const names = new Set(available.flatMap(v => v.data?.items.map(item => item.zone) ?? []))
@@ -69,22 +70,24 @@ export default function Calendar(props: Context) {
   const index = bounds.findIndex(stamp => dateIn(zone, stamp) === day)
   const days = groups.map(items => visibleDay(items, conflicts))
   const { rows, total, overlap } = days[index] ?? visibleDay([], conflicts)
-  // Preserve a deep-linked page through partial responses and retryable load failures.
-  const current = waiting || !groups.length ? page : Math.min(page, Math.ceil(rows.length / size) || 1)
-  const calendar = { day, zone, page: current, inactive, conflicts }
+  // Clamp the visible list immediately, but retain the requested page for a
+  // pending or retryable source. A denied source cannot add visible rows.
+  const current = Math.min(page, Math.ceil(rows.length / size) || 1)
+  const requested = waiting || incomplete ? page : current
+  const calendar = { day, zone, page: requested, inactive, conflicts }
   useListPosition(memory, !waiting, { keyword: '', calendar })
   useLayoutEffect(() => {
     workspace.calendar = calendar
-    if (page !== current) set(v => ({ ...v, page: current, invalid: true }))
+    if (page !== requested) set(v => ({ ...v, page: requested, invalid: true }))
     replaceQuery(query => {
       for (const key of [...query.keys()]) query.delete(key)
       query.set('day', day)
       query.set('zone', zone)
       query.set('conflicts', conflicts ? '1' : '0')
       query.set('inactive', inactive ? '1' : '0')
-      query.set('page', String(current))
+      query.set('page', String(requested))
     })
-  }, [workspace, replaceQuery, day, zone, page, current, inactive, conflicts])
+  }, [workspace, replaceQuery, day, zone, page, requested, inactive, conflicts])
   function change(patch: Partial<CalendarSelection>) {
     set(v => ({ ...v, page: 1, invalid: false, ...patch }))
   }
@@ -114,6 +117,9 @@ export default function Calendar(props: Context) {
         <div className={s.note}>维护窗口只静默告警，探测与其他计划不会自动暂停。按明确关联的资源标识检查重叠，只比较维护区间和计划开始时刻。重叠数统计涉及重叠的条目，同一条在当天只计一次。</div>
         {available.filter(v => v.error).map(v => <Alert type="warning" key={v.source} title={v.label + ' · ' + v.error}
           description="此来源暂未纳入重叠检查。" action={<Button onClick={v.reload}>重新读取</Button>} />)}
+        {!waiting && incomplete && groups.length > 0 && current !== page && <span className={s.muted}>
+          暂按已加载的计划显示第 {current} 页，重新读取后将尝试恢复第 {page} 页。
+        </span>}
         {limited && <Alert type="warning" title="计划较多，重叠检查仅覆盖已显示部分。每个来源最多 256 项、40,000 个开始时刻。" />}
         {waiting && <LoadState state="loading" />}
         <div className={c.week}>

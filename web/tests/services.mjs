@@ -418,6 +418,50 @@ try {
     assert.deepEqual(errors, [])
     console.log('Direct checks, threshold, incident continuity, read-only view and narrow layout passed')
   }, run => run('setup-code'), 'services', { monitorLoopback: true })
+
+  // A successful but empty maintenance source must not erase the requested
+  // page while another source is temporarily unavailable. Vary only that
+  // source's response, keeping real authorization and local day boundaries.
+  await withHost('dist-complete', async (url, code) => {
+    const admin = await browser.newPage()
+    const page = await browser.newPage({ viewport: { width: 320, height: 850 } })
+    await bootstrap(admin, url, code)
+    await enable(admin, url, 'catalog', 'services', 'engine')
+    const user = await member(admin, page, url, 'rotator', '轮值员')
+    await assign(admin, url, user.id, '查看周历', ['services.read', 'engine.read'])
+    const query = { day: '2026-12-22', zone: 'UTC' }
+    const week = await api(page, url, 'engine/week', query)
+    const items = shared.map(v => ({ ...v, parent: 'graph', cron: '0 12 * * *', zone: 'UTC',
+      starts: [Date.parse('2026-12-22T12:00Z')] }))
+    let mode = 'offline'
+    await page.route('**/api/v1/engine/week', route => {
+      if (mode === 'offline') return route.abort('connectionreset')
+      if (mode === 'denied') return route.fulfill({ status: 403, json: { code: 'permission_denied' } })
+      return route.fulfill({ json: { ...week, items } })
+    })
+    const link = url + '/console/calendar?' + new URLSearchParams({ ...query, conflicts: '1', inactive: '1', page: '2' })
+    await page.goto(link)
+    await text(page, '定时执行图 · 连接失败，请检查网络后重试').waitFor()
+    await text(page, '这一天没有可见的计划或维护窗口。').waitFor()
+    assert.equal(page.url(), link)
+    mode = 'online'
+    await button(page, '重新读取').click()
+    const matches = text(page, '当天共 25 项 · 重叠 25 项 · 只看重叠 25 项')
+    await matches.waitFor()
+    assert.equal(await page.getByRole('article').count(), 1)
+    await page.reload()
+    await matches.waitFor()
+    assert.equal(page.url(), link)
+    assert.ok(await check(page, '显示停用规则').isChecked())
+    await noOverflow(page)
+    mode = 'denied'
+    await page.reload()
+    await text(page, '定时执行图 · 当前账号无权执行此操作').waitFor()
+    await text(page, '当天共 0 项 · 重叠 0 项 · 只看重叠 0 项').waitFor()
+    assert.equal(new URL(page.url()).searchParams.get('page'), '1')
+    assert.equal(await page.getByRole('article').count(), 0)
+    console.log('Calendar multi-source retries, overlap filtering and access changes passed')
+  }, run => run('setup-code'), 'complete')
 } finally {
   servers.forEach(server => server.close())
   await browser.close()
