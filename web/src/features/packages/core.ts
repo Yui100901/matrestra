@@ -20,6 +20,7 @@ export type Entry = {
   id: string
   label: string
   keywords?: string[]
+  accountLabel?: string
   icon: ReactNode
   permission: string | string[]
   available?: (account: Account) => boolean
