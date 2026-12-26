@@ -8,7 +8,7 @@ fi
 revision=de6f3ab0a88ede59479bfe5388da047693fa7cc3
 root=$(mktemp -d)
 trap 'rm -rf -- "$root"' EXIT
-git -C "$1" archive "$revision" -- server shared config tsconfig.server.json package.json package-lock.json LICENSE |
+git --no-replace-objects -C "$1" archive "$revision" -- server shared config tsconfig.server.json package.json package-lock.json LICENSE |
   tar -xf - -C "$root"
 (
   cd "$root"

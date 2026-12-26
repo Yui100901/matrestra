@@ -171,12 +171,49 @@ async function scenario(fixture, runtime, start, clients) {
   })
 }
 
-// Synthetic cutover. The old stop and offline-drain confirmations are
-// simulated inputs, never claims about a customer's legacy installation.
+// Rehearse the seven fictional rows in docs/pilot-license.md. The old
+// service is not contacted. Require both stop and offline-expiry evidence
+// before carrying any existing time into the new license.
+function rehearsal() {
+  const at = Date.UTC(2026, 11, 26)
+  const hour = 3600_000
+  const first = at + hour, second = at + 24 * hour
+  const rows = [
+    // id, previous state, expiry, cutover window
+    ['S01', 'active', at + 2 * hour, first],
+    ['S02', 'active', at + 7 * 24 * hour, second],
+    ['S03', 'active', at + 600_000, first],
+    ['S04', 'active', at - hour, first],
+    ['S05', 'unactivated', null, first],
+    ['S06', 'revoked', at + 7 * 24 * hour, first],
+    ['S07', 'active', null, first],
+  ]
+  function remaining(state, until, now) {
+    if (state === 'revoked') return 0
+    if (state !== 'active' || !Number.isSafeInteger(until)) return null
+    return Math.max(0, Math.floor((until - now) / 1000))
+  }
+  function eligible([, state, until, window], stopped, offlineUntil) {
+    if (stopped !== true || !Number.isSafeInteger(offlineUntil) || offlineUntil > window) return 0
+    return remaining(state, until, window) ?? 0
+  }
+  const inventory = rows.map(([, state, until]) => remaining(state, until, at))
+  const transfer = rows.map(row => eligible(row, true, row[3]))
+  assert.deepEqual(inventory, [7200, 604800, 600, 0, null, 0, null])
+  assert.deepEqual(transfer, [3600, 518400, 0, 0, 0, 0, 0])
+  for (const row of rows) {
+    assert.equal(eligible(row, false, row[3]), 0)
+    assert.equal(eligible(row, true, null), 0)
+    assert.equal(eligible(row, true, row[3] + 1), 0)
+  }
+  event('mock old terms', { ids: rows.map(row => row[0]), inventory, transfer })
+  return transfer[0]
+}
+
 async function transition(fixture, client, scan) {
-  const switched = Date.now()
-  const oldUntil = switched + 3600_000
-  const trial = await fixture.issue(Math.floor((oldUntil - switched) / 1000))
+  const remaining = rehearsal()
+  const oldUntil = Date.now() + remaining * 1000
+  const trial = await fixture.issue(remaining)
   const detail = () => fixture.detail(trial.id)
   const initial = await detail()
   assert.equal(initial.license.activatedAt, 0)
@@ -201,7 +238,7 @@ async function transition(fixture, client, scan) {
   assert.equal(stopped.occupied, 0)
   assert.equal(stopped.bindings.length, 0)
   assert.equal((await client.app.start()).code, 'business_denied')
-  event('mock legacy cutover', { remaining: 3600, trimSeconds: excess,
+  event('mock legacy cutover', { remaining, trimSeconds: excess,
     earlyByMs: oldUntil - corrected.license.expiresAt, afterStop: stopped.occupied })
   return trial
 }
