@@ -102,12 +102,20 @@ func sameGroup(a, b api.NodeGroup) bool {
 }
 
 func targets(ctx context.Context, tx *sql.Tx, space string, g api.NodeGroup, allow access.Filter) ([]string, error) {
+	return checkTargets(g, allow, func(id string) (api.NodeDetail, error) {
+		return Resolve(ctx, tx, space, id)
+	})
+}
+
+// Use identical membership, scope, revision and risk checks for a single
+// group and for an inbox containing many groups.
+func checkTargets(g api.NodeGroup, allow access.Filter, resolve func(string) (api.NodeDetail, error)) ([]string, error) {
 	high := []string{}
 	for i, m := range g.Members {
 		if m.ID == "" || i > 0 && m.ID == g.Members[i-1].ID || m.SceneRole != "" && !domain.Name(m.SceneRole) {
 			return nil, access.ErrInvalid
 		}
-		v, err := Resolve(ctx, tx, space, m.ID)
+		v, err := resolve(m.ID)
 		if err != nil {
 			return nil, err
 		}

@@ -12,16 +12,19 @@ import (
 // Reviews takes ownership of a pending candidate stream ordered by time and
 // ID descending. A stale or inaccessible record contributes neither to Total
 // nor to pagination. Unexpected source failures must not look like zero work.
-func Reviews(q api.ReviewQuery, rows *sql.Rows, resolve func(id, object string) (api.ReviewTask, error)) (api.ReviewPage, error) {
+// The first columns are ID and object. Optional additional scan destinations
+// let the resolver use a snapshot from this row instead of loading it again.
+func Reviews(q api.ReviewQuery, rows *sql.Rows, resolve func(id, object string) (api.ReviewTask, error), fields ...any) (api.ReviewPage, error) {
 	defer rows.Close()
 	var empty api.ReviewPage
 	if err := Validate(api.TaskQuery{Before: q.Before, ID: q.ID}); err != nil {
 		return empty, err
 	}
 	out := api.ReviewPage{Items: []api.ReviewTask{}}
+	var id, object string
+	dest := append([]any{&id, &object}, fields...)
 	for rows.Next() {
-		var id, object string
-		if err := rows.Scan(&id, &object); err != nil {
+		if err := rows.Scan(dest...); err != nil {
 			return empty, err
 		}
 		task, err := resolve(id, object)
