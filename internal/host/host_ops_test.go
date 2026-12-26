@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/ai"
+	assistant "github.com/Yui100901/matrestra/internal/modules/ai/app"
 	"github.com/Yui100901/matrestra/internal/modules/logs"
 	"github.com/Yui100901/matrestra/internal/modules/ops"
 	opsrunner "github.com/Yui100901/matrestra/internal/modules/ops/runner"
@@ -15,6 +17,55 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/module"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
+
+// Run only against a separate, explicitly supplied disposable SSH host.
+func TestOptInAssistantHostDiagnostics(t *testing.T) {
+	addr := os.Getenv("MATRESTRA_TEST_SSH_ADDRESS")
+	if addr == "" || os.Getenv("MATRESTRA_TEST_SSH_ASSISTANT") != "1" {
+		t.Skip("requires a disposable SSH diagnostics fixture")
+	}
+	r := setupSSHFeatures(t, addr, os.Getenv("MATRESTRA_TEST_SSH_USER"), os.Getenv("MATRESTRA_TEST_SSH_PASSWORD"),
+		[]module.Bundle{services.Bundle, logs.Bundle, ops.Bundle, ai.Bundle},
+		"ssh.use", "ops.read", "ops.command", "ai.use", "ai.request")
+	r.observe(t, os.Getenv("MATRESTRA_TEST_SSH_PIN"))
+	r.applySSH(t, api.SSHChange{Action: "trust", Identity: r.binding.Observed})
+
+	policy, err := opsrunner.New("", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := opsService(t.Context(), r.runtime(), startup{master: r.key}, policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := work.NewWorker(r.bus)
+	s.Register(w)
+	w.OnError = func(err error) { t.Error(err) }
+	c := &controlLab{roleLab: r.roleLab, owner: r.actor, Service: &assistant.Service{Runtime: r.runtime(), Commands: s}}
+	_, c.manager, _ = r.operator(t, "policyowner", "ai.use", "ai.configure", "nodes.read", "ops.read")
+	_, c.reviewer, _ = r.operator(t, "reviewer", "ai.use", "ai.review", "nodes.read", "ops.read")
+	for _, action := range []struct{ tool, command string }{
+		{"inspect_servers", "uptime"}, {"execute_command", "kernel"}, {"execute_command", "disk"},
+	} {
+		t.Run(action.command, func(t *testing.T) {
+			c.policy = api.ControlPolicy{MemberID: r.user.ID, MemberRevision: r.user.Revision,
+				Target: api.ControlTarget{Tool: action.tool, ID: r.binding.NodeID, Revision: r.binding.NodeRevision, Option: action.command}}
+			c.set(t, true)
+			approved := c.decide(t, c.reviewer, c.submit(t), "approve")
+			item := c.decide(t, c.owner, approved, "execute")
+			w.Cycle(t.Context())
+			receipt, err := c.ControlReceipt(c.reviewer, api.ControlRef{ID: item.ID})
+			if err != nil || receipt.RunID != item.RunID || receipt.Result != "success" {
+				t.Fatal("diagnostic receipt", receipt.Result, err)
+			}
+			detail, err := s.Detail(c.owner, api.OpsRef{ID: receipt.RunID})
+			if err != nil || detail.Definition.Command != action.command || len(detail.Results) != 1 ||
+				detail.Results[0].Status != "success" || strings.TrimSpace(detail.Results[0].Output) == "" {
+				t.Fatal("missing original diagnostic output", err)
+			}
+		})
+	}
+}
 
 func TestOptInHostOps(t *testing.T) {
 	addr := os.Getenv("MATRESTRA_TEST_SSH_ADDRESS")

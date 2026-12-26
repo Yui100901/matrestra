@@ -24,4 +24,14 @@
 4. 请求键、提案编号和业务回执在本地事务内关联。执行图使用原发起人的手动调用和独立调用编号，成功也不会联动上游完成规则。远程操作只创建原运维队列作业，连接、保护检查和结果确认由该模块处理。审计可按提案编号关联业务操作。关闭策略或停用助手撤销未执行提案。已经受理的作业保留在原业务模块，不因助手或 Agent 状态改变而重发、取消或丢失。
 5. 断线后刷新「受限提案与回执」，按编号核对原回执。未受理时没有业务编号。结果不明时禁止从助手再次提交相同动作，发起人到原作业核对。由具备 `ops.reconcile` 的原操作者登记真实结果，再回到助手更新回执。对账接口只查询并同步原业务记录，不能覆盖实际结果或要求重发。
 
-接口位于 `/api/v1/ai/controls`。GET 列出可用工具和策略。POST 到 `policy/review` 与 `policy/apply` 复核并保存策略，`propose` 创建提案，`history` 分页查看，`review` 与 `apply` 用于批准、拒绝、撤回或执行，`reconcile` 按提案编号核对。回归见 `internal/host/assistant_controls_test.go` 和 `web/tests/ai-controls.mjs`。主机命令测试使用受控运维适配器，未使用生产主机。
+接口位于 `/api/v1/ai/controls`。GET 列出可用工具和策略。POST 到 `policy/review` 与 `policy/apply` 复核并保存策略，`propose` 创建提案，`history` 分页查看，`review` 与 `apply` 用于批准、拒绝、撤回或执行，`reconcile` 按提案编号核对。回归见 `internal/host/assistant_controls_test.go` 和 `web/tests/ai-controls.mjs`。常规回归使用受控运维适配器，覆盖凭据变化与未知回执不重发。
+
+## 可选 SSH 验证
+
+另有一条独立的端到端用例 `TestOptInAssistantHostDiagnostics`。为它准备一台可回收的 Linux 测试主机，提供 Python 3、`uptime`、`uname` 和 `df`。按 [SSH 连接说明](ssh.md) 在临时环境注入测试地址、账号、密码和独立核对过的指纹，额外设置 `MATRESTRA_TEST_SSH_ASSISTANT=1`，执行下列命令。结束后清除测试环境和临时主机。
+
+```sh
+go test -count=1 -tags complete ./internal/host -run '^TestOptInAssistantHostDiagnostics$'
+```
+
+用例建立临时数据库、SSH 信任和最小用途的连接引用。配置人分别启用三项诊断，每项均由发起人提交、独立人员复核。工作进程通过 SSH 执行内置命令，检查助手回执指向的任务与原运维结果一致。测试不输出远端命令正文或凭据。
