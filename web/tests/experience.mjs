@@ -133,6 +133,7 @@ try {
     assert.equal(label.split(short).length, 2)
     assert.ok(!label.includes(item.id))
     await option.click()
+    await page.locator('.ant-select-dropdown:visible').waitFor({ state: 'hidden' })
     await button(page, '试算权限').click()
     const resource = page.locator('summary').filter({ hasText: '北区测试灯' }).first()
     await resource.waitFor()
