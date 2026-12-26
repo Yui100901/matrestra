@@ -42,4 +42,10 @@ func (h *approvalLab) builderBookmark(t *testing.T) {
 	if err != nil || len(overview.Builds) != 1 || overview.Builds[0].ID != build.ID || overview.CanReadArtifacts {
 		t.Fatal("unexpected build-only access", overview, err)
 	}
+	h.service.DeliveryCards = h.svc.ProjectCards
+	page, err := h.service.Search(actor, api.ProjectQuery{Cards: true, Keyword: project})
+	if err != nil || len(page.Items) != 1 || page.Items[0].Card.Delivery == nil ||
+		page.Items[0].Card.Delivery.LatestKind != "build" || page.Items[0].Card.Delivery.LatestStatus != "success" {
+		t.Fatal("build-only card", page, err)
+	}
 }

@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { Context } from '../account/Workspace'
 import type { Client } from '../../api/client'
-import type { Account, GraphPort } from '../../api/generated'
+import type { Account, GraphPort, Project } from '../../api/generated'
 
 export type SettingControl = {
   context: Context
@@ -29,6 +29,7 @@ export type Entry = {
   showOverview?: (account: Account) => boolean
   SettingPins?: ComponentType<SettingPinsProps>
   SettingBinding?: ComponentType<SettingControl>
-  ProjectSummary?: ComponentType<{ client: Client; projectId: string }>
+  ProjectPanel?: ComponentType<Context & { project: Project; embedded: boolean }>
+  ProjectSummary?: ComponentType<{ client: Client; projectId: string; environment?: string }>
 }
 export const features: Entry[] = []

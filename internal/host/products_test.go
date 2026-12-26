@@ -54,11 +54,22 @@ func (h *softwareLab) submit(t *testing.T, p api.Product, c api.ProductChange) a
 	if err != nil || v.NextRevision != c.Revision+1 {
 		t.Fatal("preview", c.Action, err)
 	}
-	ticket, err := h.products.Review(h.manager, api.ProductReview{Change: c, Proof: operatorProof()})
-	if err != nil {
-		t.Fatal("review", c.Action, err)
+	input := api.ApplyProduct{Change: c}
+	if c.Action != "create" && c.Action != "rename" && c.Action != "draft" {
+		review := api.ProductReview{Change: c}
+		if v.RequiresProof {
+			if c.Action != "policy" {
+				t.Fatal("unexpected identity check", c.Action)
+			}
+			review.Proof = operatorProof()
+		}
+		ticket, err := h.products.Review(h.manager, review)
+		if err != nil || ticket.Token == "" {
+			t.Fatal("review", c.Action, err)
+		}
+		input.Token = ticket.Token
 	}
-	out, err := h.products.Apply(h.manager, api.ApplyProduct{Change: c, Token: ticket.Token})
+	out, err := h.products.Apply(h.manager, input)
 	if err != nil || out.ID == "" || out.Revision != v.NextRevision {
 		t.Fatal("apply", c.Action, out.Revision, err)
 	}

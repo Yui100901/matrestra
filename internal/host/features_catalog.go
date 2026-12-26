@@ -11,7 +11,9 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
-func mountCatalog(_ context.Context, r chi.Router, rt access.Runtime, _ startup) error {
-	cataloghttp.Mount(r, &catalog.Service{Runtime: rt})
+func mountCatalog(_ context.Context, r chi.Router, rt access.Runtime, init startup) error {
+	s := &catalog.Service{Runtime: rt}
+	init.search.Register("catalog", s.FindResources, "resource", "server", "node", "service")
+	cataloghttp.Mount(r, s)
 	return nil
 }
