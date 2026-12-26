@@ -7,6 +7,7 @@ import { requestLeave } from './useDraft'
 export type Filters = {
   keyword: string
   filter?: string
+  order?: string
   kind?: string
   includeRetired?: boolean
   offset?: number

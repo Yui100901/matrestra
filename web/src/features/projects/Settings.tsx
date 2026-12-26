@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Alert, Button, Input, Modal, Select, Switch } from 'antd'
 import type { Setting, SettingChange, SettingImpact, SettingRef, SettingScope, SettingUse } from '../../api/generated'
 import type { Client } from '../../api/client'
-import { requestLeave } from '../../patterns/useDraft'
+import { requestLeave, useDraft } from '../../patterns/useDraft'
 import { PageLink } from '../../patterns/Navigation'
 import { useProjectTarget } from '../../patterns/projectTarget'
 import Sensitive from '../../patterns/Sensitive'
@@ -48,7 +48,7 @@ export default function Settings({ client, account }: Context) {
   </div>
 }
 
-function Values({ client, scope, label }: { client: Client; scope: SettingScope; label: string }) {
+export function Values({ client, scope, label }: { client: Client; scope: SettingScope; label: string }) {
   const { data, error, reload } = useQuery(client, 'projectSettings', scope)
   const [filter, search] = useState('')
   const [edit, start] = useState<SettingChange>()
@@ -118,6 +118,7 @@ type EditorProps = { client: Client; initial: SettingChange; label: string; valu
 
 function Editor({ client, initial, label, values, close }: EditorProps) {
   const [change, set] = useState(initial)
+  useDraft(JSON.stringify(initial) !== JSON.stringify(change))
   const [impact, preview] = useState<SettingImpact>()
   const action = useAction()
   const existing = !!initial.base.id

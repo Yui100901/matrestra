@@ -32,6 +32,8 @@ try {
     assert.equal(await button(viewer, '导入节点清单').count(), 0)
     await page.goto(url + '/console/nodes')
     await button(page, '导入节点清单').click()
+    assert.equal(new URL(page.url()).searchParams.get('import'), '1')
+    await page.reload()
     const exportList = button(page, '导出可改名清单')
     const preview = button(page, '预览导入')
     // Keep the real request pending so the loading state is observable even
@@ -130,6 +132,8 @@ try {
     await noOverflow(page)
     assert.deepEqual((await api(page, url, 'nodes')).map(v => v.name).sort(), ['大厅灯', '走廊改名'].sort())
     await page.reload()
+    await button(page, '返回节点清单').click()
+    assert.equal(new URL(page.url()).searchParams.has('import'), false)
     await button(page, '导入节点清单').click()
     await page.getByText(/现场清单.*可见 2 行/).waitFor()
     await field(page, '来源说明').fill('第二次核对')

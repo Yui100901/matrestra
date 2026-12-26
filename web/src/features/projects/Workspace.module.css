@@ -1,0 +1,38 @@
+.context {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+  min-width: 0;
+}
+.project { min-width: 0; flex: 1 1 230px; }
+.project h2 { margin: 0 0 4px; font-size: 1.25em; overflow-wrap: anywhere; }
+.environment { flex: 1 1 160px; max-width: 260px; min-width: 0; }
+.environment > :global(.ant-select) { width: 100%; }
+.sections { display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.sections a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding-inline: 14px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-weight: 550;
+  text-decoration: none;
+}
+.sections a:hover { color: var(--accent); background: var(--subtle); }
+.sections a[aria-current] { color: #fff; background: var(--accent); }
+@media (min-width: 1001px) and (min-height: 720px) {
+  .context { position: sticky; top: 0; z-index: 5; }
+  .project h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (max-width: 600px) {
+  .context { padding: 12px; gap: 8px; }
+  .environment { max-width: 100%; }
+  .sections { gap: 4px; }
+  .sections a { min-height: 44px; padding-inline: 10px; }
+}

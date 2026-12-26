@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Alert, Button, ConfigProvider, Select } from 'antd'
 import { Failure, reason, type Client } from '../../api/client'
 import type { IssuedKey, LicenseChange, LicenseDetail, LicenseImpact, LicensePage, LicenseQuery, LicenseResult, Product } from '../../api/generated'
+import { targetParam } from '../../patterns/targetParam'
 import { PageLink } from '../../patterns/Navigation'
 import NextStep from '../../patterns/NextStep'
 import { useAction } from '../../patterns/useAction'
@@ -30,16 +31,23 @@ export default function Licenses({ account, client }: Context) {
   const create = account.permissions.includes('products.create')
   const products = useRead(client, 'productList', readable)
   const reload = () => Promise.all([caps.reload(), products.reload()])
-  const [selected, choose] = useState(() => new URLSearchParams(location.search).get('product') || '')
+  const [selected, choose] = useState(() => {
+    const params = new URLSearchParams(location.search)
+    const product = targetParam(params, 'product')
+    const license = targetParam(params, 'license')
+    return license === null || license && !product ? null : product
+  })
   const allowed = caps.data?.objects.filter(o => o.module === 'licenses' && o.actions.includes('licenses.read'))
   const rows = new Map(products.data?.map(p => [p.id, p]))
-  const target = selected ? allowed?.find(o => o.id === selected) : allowed?.[0]
+  const target = selected === null ? undefined : selected ? allowed?.find(o => o.id === selected) : allowed?.[0]
   return <div className={s.stack}>
     <PageHeader title="商业许可" description="按产品核对许可期限、设备连接、实际占位和最近变更。"
       actions={!target && <Button onClick={() => void reload()}>刷新状态</Button>} />
     {caps.error && <LoadState state="error" retry={() => void caps.reload()} />}
     {products.error && <Alert type="warning" showIcon title={products.error} />}
-    {!allowed ? !caps.error && <LoadState state="loading" /> : !allowed.length && !selected ?
+    {selected === null ? <Alert type="warning" title="许可链接不明确，请重新选择产品。"
+      action={<Button onClick={() => { history.replaceState(history.state, '', '/console/licenses'); choose('') }}>返回获准产品</Button>} /> :
+      !allowed ? !caps.error && <LoadState state="loading" /> : !allowed.length && !selected ?
       readable && !products.data ? !products.error && <LoadState state="loading" /> :
       create && !products.data?.length ? <NextStep kind="required"
         message="许可按产品签发。请先在「产品与版本」创建产品，再回到这里刷新状态。已有产品时，请核对该产品的许可读取权限。"
@@ -94,7 +102,11 @@ function ProductLicenses({ client, productId, product, rights, options, select, 
     list(undefined)
     display(undefined)
     const timer = window.setTimeout(() => {
-      const task = id ? client.call('licenseDetail', { id, productId }).then(v => { if (live) display(v) }) :
+      const task = id ? client.call('licenseDetail', { id, productId }).then(v => {
+        if (!live) return
+        if (v.license.id !== id || v.license.productId !== productId) fail('当前许可不可用，请核对产品与许可编号。')
+        else display(v)
+      }) :
         client.call('licenseSearch', query).then(v => { if (live) list(v) })
       void task.catch(err => { if (live && !client.signal.aborted) fail(reason(err)) })
     }, id || !query.match ? 0 : 180)
