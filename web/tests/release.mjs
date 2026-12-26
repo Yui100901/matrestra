@@ -1,7 +1,7 @@
 // Invoked by TestReleaseConsole with an isolated loopback host.
 import assert from 'node:assert/strict'
 import { launch } from './runtime.mjs'
-import { api, apply, box, button, field, noOverflow, text } from './live.mjs'
+import { api, apply, box, button, field, identifier, noOverflow, text, verifyCopy } from './live.mjs'
 
 const { TEST_RELEASE_URL: url, TEST_RELEASE_LOGIN: password } = process.env
 assert.ok(url && new URL(url).hostname === '127.0.0.1' && password)
@@ -77,8 +77,13 @@ try {
   const ref = { projectId: deep.searchParams.get('project'), id: deep.searchParams.get('deployment') }
   const detail = await api(records, url, 'delivery/deployments/inspect', ref)
   const panel = records.getByRole('dialog')
+  for (const [label, value] of [['复制部署编号', detail.id], ['复制作业编号', detail.jobId], ['复制生产申请编号', detail.releaseId]]) {
+    assert.ok(value)
+    await identifier(panel, value).waitFor()
+    await verifyCopy(records, label, value, panel)
+  }
   const summary = await panel.innerText()
-  for (const value of [detail.id, detail.releaseId, detail.target.fingerprint, '策略 ' + detail.target.policyRevision, detail.after.digest]) {
+  for (const value of [detail.target.fingerprint, '策略 ' + detail.target.policyRevision, detail.after.digest]) {
     assert.ok(value && summary.includes(value), 'missing release or verification evidence')
   }
   const reader = await session('deliveryreader', 320)

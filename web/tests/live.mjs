@@ -9,12 +9,12 @@ export const text = (page, value) => page.getByText(value, { exact: true })
 export const identifier = (page, value) => page.locator('code[title]').and(page.getByTitle(value, { exact: true }))
 
 // Exercise the full copy path without touching the system clipboard.
-export async function verifyCopy(page, label, value) {
+export async function verifyCopy(page, label, value, scope = page) {
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
     configurable: true, value: { writeText: async v => { window.copied = v } },
   }))
   try {
-    await button(page, label).click()
+    await button(scope, label).click()
     assert.equal(await page.evaluate(() => window.copied), value)
   } finally {
     await page.evaluate(() => { delete navigator.clipboard; delete window.copied })
