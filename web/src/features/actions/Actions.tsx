@@ -14,7 +14,7 @@ import { Details, Review } from '../../patterns/Review'
 import Sensitive from '../../patterns/Sensitive'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
-import { ErrorLine, Pager } from '../telemetry/common'
+import { ErrorLine, Pager, stamp } from '../telemetry/common'
 import Inputs, { encode, inputError, type Values } from '../../patterns/Inputs'
 import Preflight from '../../patterns/Preflight'
 import { actionName, describeInputs, fieldName } from '../../patterns/deviceFields'
@@ -126,7 +126,7 @@ function ReadingEvidence({ client, item }: { client: Client; item: DeviceAction 
   return <div className={s.wrap}>
     {error ? <ErrorLine error={error} retry={reload} /> : !data ? '正在读取设备状态…' :
       sample ? <>最新读数 · {fieldName(confirm)} · {sample.valueJson}{value?.field.unit} · {warning || '可信回报'}
-        <div>采样于 {time(sample.sampledAt)} · 收到于 {time(sample.receivedAt)} · 代次 {sample.generation}</div></> : warning}
+        <div>采样于 {stamp(sample.sampledAt)} · 收到于 {stamp(sample.receivedAt)} · 代次 {sample.generation}</div></> : warning}
     <div>即使读数与目标一致，也需结合现场证据判断。</div>
   </div>
 }
@@ -146,11 +146,13 @@ function RecordRow({ client, item, rights, readValues, value: v, reload }: Viewe
   </article>
 }
 
-function Original(props: Viewer & { operation: string }) {
+function Original(props: Viewer & { operation: string; batch: string | null }) {
   const { data, error, reload } = useQuery(props.client, 'actionGet', { id: props.operation })
   useListPosition(useNavigation().memory, !!data || !!error, { keyword: props.operation })
+  const sameOrigin = props.batch === null ? data?.source === 'manual'
+    : !!props.batch && data?.source === 'group' && data.parent === props.batch
   return <Panel title="原操作核对" extra={<Button onClick={reload}>查询进度</Button>}>
-    {error || data && (data.preview.intent.nodeId !== props.item.node.id || data.source !== 'manual' || data.id !== props.operation)
+    {error || data && (data.preview.intent.nodeId !== props.item.node.id || !sameOrigin || data.id !== props.operation)
       ? <Alert type="warning" title="原操作不可用、与当前节点不符或已无权查看" />
       : !data ? <LoadState state="loading" /> : <RecordRow {...props} value={data} reload={reload} />}
   </Panel>
@@ -226,7 +228,7 @@ export default function Actions({ client }: Context) {
     <PageHeader title="设备动作" description="核对任务指向的单条操作。" />
     {error ? <ErrorLine error={error} retry={reload} /> : !list.data || !caps.data ? <LoadState state="loading" /> :
       !item || !rights || !operation || operation.length > 128 ? <Alert type="warning" title="原节点或操作不可用，请返回任务列表刷新" /> :
-        <Original operation={operation} readValues={readValues} client={client} item={item} rights={rights} />}
+        <Original operation={operation} batch={params.get('batch')} readValues={readValues} client={client} item={item} rights={rights} />}
   </div>
   return <div className={s.stack}>
     <PageHeader title="设备动作" description="预检固定版本的单台动作，按操作号跟踪送达、回执与状态确认。"

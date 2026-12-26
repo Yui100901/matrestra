@@ -75,6 +75,15 @@ func TestGrantStampScopeSeparation(t *testing.T) {
 		})
 		return digest, err
 	}
+	if err := h.s.Run(ctx, "engine.sample", "", func(ctx context.Context, tx *sql.Tx, _ access.Subject) error {
+		_, err := h.s.StreamStamp(ctx, tx, access.ObjectCheck{Point: "vault.use"})
+		if !errors.Is(err, access.ErrDenied) {
+			t.Fatal("stream accepted a space permission", err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	first, err := stamp("vault.use", api.Scope{})
 	if err != nil || first == "" {
 		t.Fatal(err)
@@ -112,6 +121,12 @@ func TestGrantLookupScopesTimeAndTransaction(t *testing.T) {
 			return err
 		}
 		saved = lookup
+		if _, err := h.s.StreamStamp(ctx, tx, check, check); err != nil {
+			t.Fatal("repeated checks", err)
+		}
+		if _, err := h.s.StreamStamp(ctx, tx, check, access.ObjectCheck{Point: check.Point, Target: contract.Scope("outside")}); !errors.Is(err, access.ErrDenied) {
+			t.Fatal("reused authorization across stream targets", err)
+		}
 		digest, err := lookup(tx, check)
 		if err != nil {
 			return err

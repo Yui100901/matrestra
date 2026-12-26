@@ -39,8 +39,9 @@ out/license-client --origin https://127.0.0.1:7443 --ca ./certs/trusted-root.pem
 ```
 
 3. 以 `code` 判断结果。心跳成功时核对 `startedAt`、`refreshedAt`、`seatUntil`、`licenseUntil`。启用宽限才可能有 `graceUntil`。时间均为 Unix 毫秒。`renew` 仅更新设备会话。示例由测试进程逐次驱动，常驻应用可调用 `RunHeartbeat`，立即发送首跳并每 60 秒刷新。
-4. 默认关闭宽限。产品端显式启用且标记了受限本地功能时，可以用 `--grace` 启动。已确认后实际失联时，发送 `{"op":"offline","feature":{"key":"edit","capability":1}}`，仅 `allowed=true` 允许这项本地操作。复联后重新心跳。高风险操作始终在线核验。
-5. 发送 `{"op":"disconnect"}` 丢弃会话。再次使用时须 `connect` 重新完成挑战，然后 `heartbeat` 重新占位。结束输入会退出进程，正常退出前请先断开。
+4. 已登记的免费能力使用 `authorizeFree` 和相同的 `feature` 参数，仅携带安装与发布版本，不携带商业绑定。服务端仍会核对设备会话和产品声明。对 `licensed` 能力发这个请求会被拒绝。
+5. 默认关闭宽限。产品端显式启用且标记了受限本地功能时，可以用 `--grace` 启动。已确认后实际失联时，发送 `{"op":"offline","feature":{"key":"edit","capability":1}}`，仅 `allowed=true` 允许这项本地操作。复联后重新心跳。高风险操作始终在线核验。
+6. 发送 `{"op":"disconnect"}` 丢弃会话。再次使用时须 `connect` 重新完成挑战，然后 `heartbeat` 重新占位。结束输入会退出进程，正常退出前请先断开。
 
 | 结果 | 处理 |
 | --- | --- |

@@ -77,6 +77,7 @@ type BatchProgress struct {
 	CurrentWave int64            `json:"currentWave"`
 	Waves       int64            `json:"waves"`
 	Counts      BatchCounts      `json:"counts"`
+	Reconciled  int64            `json:"reconciled,omitempty"`
 }
 
 type BatchSummary struct {
@@ -98,6 +99,7 @@ type BatchSummary struct {
 	AcceptedAt    int64            `json:"acceptedAt"`
 	FinishedAt    int64            `json:"finishedAt"`
 	Counts        BatchCounts      `json:"counts"`
+	Reconciled    int64            `json:"reconciled,omitempty"`
 }
 
 type BatchItem struct {
@@ -123,6 +125,9 @@ type BatchItem struct {
 	ReceivedAt   int64  `json:"receivedAt"`
 	FinishedAt   int64  `json:"finishedAt"`
 	Confirmation string `json:"confirmation"`
+	ConfirmedAt  int64  `json:"confirmedAt,omitempty"`
+	ReadingID    string `json:"readingId,omitempty"`
+	LateAt       int64  `json:"lateAt,omitempty"`
 	LateOutcome  string `json:"lateOutcome"`
 	Finding      string `json:"finding"`
 	RetryOf      string `json:"retryOf"`

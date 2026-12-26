@@ -11,6 +11,7 @@ import (
 func Mount(r chi.Router, s *app.Service) {
 	r.Get(api.Path("opsList"), httpx.Get(s.List))
 	r.Post(api.Path("opsWeek"), httpx.Post(s.Week))
+	r.Post(api.Path("opsExpand"), httpx.Post(s.Expand))
 	r.Post(api.Path("opsPreview"), httpx.Post(s.Preview))
 	r.Post(api.Path("opsReview"), httpx.Post(s.Review))
 	r.Post(api.Path("opsApply"), httpx.Post(s.Apply))

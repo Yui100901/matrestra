@@ -16,12 +16,12 @@ export function commands(page, url, password) {
   }
 }
 
-export async function product(save, name) {
+export async function product(save, name, features = [
+  { key: 'edit', label: '绘制', capability: 1, access: 'licensed', entitlement: 'pro',
+    seatMode: 'seat', highRisk: false, local: true },
+]) {
   const p = await save('products', { action: 'create', name })
-  return save('products', { action: 'policy', id: p.id, revision: p.revision, features: [
-    { key: 'edit', label: '绘制', capability: 1, access: 'licensed', entitlement: 'pro',
-      seatMode: 'seat', highRisk: false, local: true },
-  ] })
+  return save('products', { action: 'policy', id: p.id, revision: p.revision, features })
 }
 
 export async function grantRenewal(admin, url, actor, productId) {

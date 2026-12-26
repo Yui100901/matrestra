@@ -6,18 +6,19 @@ type OpsRef struct {
 }
 type OpsDefinition struct {
 	OpsRef
-	Name      string   `json:"name"`
-	Nodes     []string `json:"nodes"`
-	Batches   []int    `json:"batches"`
-	Threshold int      `json:"threshold"`
-	Kind      string   `json:"kind"`
-	Command   string   `json:"command"`
-	Path      string   `json:"path"`
-	Content   string   `json:"content"`
-	Baseline  string   `json:"baseline"`
-	Cron      string   `json:"cron"`
-	Zone      string   `json:"zone"`
-	Missed    string   `json:"missed"`
+	SnapshotID string   `json:"snapshotId,omitempty"`
+	Name       string   `json:"name"`
+	Nodes      []string `json:"nodes"`
+	Batches    []int    `json:"batches"`
+	Threshold  int      `json:"threshold"`
+	Kind       string   `json:"kind"`
+	Command    string   `json:"command"`
+	Path       string   `json:"path"`
+	Content    string   `json:"content"`
+	Baseline   string   `json:"baseline"`
+	Cron       string   `json:"cron"`
+	Zone       string   `json:"zone"`
+	Missed     string   `json:"missed"`
 }
 type OpsChange struct {
 	Action     string        `json:"action"`
@@ -39,12 +40,32 @@ type OpsTarget struct {
 	Before            string   `json:"before"`
 	Changed           bool     `json:"changed"`
 }
+type OpsGroupRequest struct {
+	SnapshotID string `json:"snapshotId"`
+	Kind       string `json:"kind"`
+	Scheduled  bool   `json:"scheduled"`
+}
+type OpsCandidate struct {
+	Node         string `json:"node"`
+	Name         string `json:"name"`
+	NodeRevision int64  `json:"nodeRevision"`
+	Reason       string `json:"reason,omitempty"`
+	DuplicateOf  string `json:"duplicateOf,omitempty"`
+}
+type OpsExpansion struct {
+	Group    string         `json:"group"`
+	Revision int64          `json:"revision"`
+	Targets  []OpsCandidate `json:"targets"`
+	Excluded []OpsCandidate `json:"excluded"`
+	TooMany  bool           `json:"tooMany"`
+}
 type OpsPreview struct {
-	ID         string        `json:"id"`
-	Action     string        `json:"action"`
-	Definition OpsDefinition `json:"definition"`
-	Targets    []OpsTarget   `json:"targets"`
-	ExpiresAt  int64         `json:"expiresAt"`
+	Excluded   []OpsCandidate `json:"excluded,omitempty"`
+	ID         string         `json:"id"`
+	Action     string         `json:"action"`
+	Definition OpsDefinition  `json:"definition"`
+	Targets    []OpsTarget    `json:"targets"`
+	ExpiresAt  int64          `json:"expiresAt"`
 }
 type OpsReview struct {
 	ID    string `json:"id"`

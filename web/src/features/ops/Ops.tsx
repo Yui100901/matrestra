@@ -11,6 +11,7 @@ import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import Sensitive from '../../patterns/Sensitive'
 import type { Context } from '../account/Workspace'
+import GroupSource, { Exclusions, FixedList } from './GroupSource'
 import Definition, { actions, fresh, point } from './Definition'
 import s from '../../patterns/Fields.module.css'
 
@@ -25,6 +26,7 @@ export default function Ops({ account, client }: Context) {
   const nodes = useRead(client, 'nodeList', account.scoped.includes('nodes.read'))
   const { busy, run, error, clear } = useAction()
   const [draft, edit] = useState<OpsDefinition>()
+  const [choosing, choose] = useState(false)
   const [batch, size] = useState('1')
   const [review, confirm] = useState<OpsPreview>()
   const [detail, show] = useState<OpsDetail>()
@@ -41,11 +43,20 @@ export default function Ops({ account, client }: Context) {
   useDraft(!!draft)
   const kinds = Object.keys(point).filter(k => account.scoped.includes(point[k] || '') && (point[k] !== 'ops.lifecycle' || list.data?.lifecycle))
   const canSelect = account.scoped.includes('nodes.read')
+  const canGroup = canSelect && account.scoped.includes('nodes.manage') && account.permissions.includes('nodes.groups')
+  const expanded = useQuery(client, 'opsExpand', {
+    snapshotId: draft?.snapshotId || '', kind: draft?.kind || '', scheduled: !!draft?.missed,
+  }, !!draft?.snapshotId && canGroup && !choosing)
+  const fixed = expanded.data
+  const detached = draft?.id && !draft.snapshotId && list.data?.plans.some(v => v.definition.id === draft.id && v.definition.snapshotId)
+  const matches = draft && fixed && !fixed.tooMany && draft.nodes.length === fixed.targets.length &&
+    fixed.targets.every(v => draft.nodes.includes(v.node))
   const hosts = nodes.data?.some(v => v.kind === 'server' && !v.retired)
   const create = () => start(fresh(kinds[0]))
   function start(v: OpsDefinition) {
     clear()
     report('')
+    choose(false)
     edit(v)
     size(v.batches.join(','))
     show(undefined)
@@ -62,7 +73,8 @@ export default function Ops({ account, client }: Context) {
     if (linked.data?.summary.id === initialRun) show(linked.data)
   }, [initialRun, linked.data])
   const batches = batch.split(/[,，]/).map(v => Number(v.trim()))
-  const valid = draft?.name.trim() && batches.every(n => Number.isInteger(n) && n > 0 && n <= 8) && batches.reduce((a, b) => a + b, 0) === draft.nodes.length &&
+  const split = draft && batches.every(n => Number.isInteger(n) && n > 0 && n <= 8) && batches.reduce((a, b) => a + b, 0) === draft.nodes.length
+  const valid = draft?.name.trim() && split && draft.nodes.length <= 32 && (!draft.snapshotId || matches) &&
     draft.threshold <= draft.nodes.length && (!['read', 'write'].includes(draft.kind) || draft.path) && (!draft.missed || draft.cron && draft.zone)
   function prepare(action: string) {
     const definition = draft ? { ...draft, batches } : fresh()
@@ -92,14 +104,42 @@ export default function Ops({ account, client }: Context) {
     {(error || linked.error) && <Alert type="error" showIcon title={error || linked.error} />}
     {notice && <Alert type="success" showIcon title={notice} />}
     {draft && list.data ? <Panel title="目标与批次">
-      <div className={s.stack}>
-        <Definition value={draft} change={edit} batch={batch} size={size} allowed={account.scoped} nodes={nodes.data || []} page={list.data} />
+      {choosing && canGroup ? <div className={s.stack}>
+        <strong>{actions[draft.kind]} · {draft.missed ? '定时' : '手动'}</strong>
+        <GroupSource client={client} draft={draft} adopt={(snapshotId, value) => {
+          const ids = value.targets.map(v => v.node)
+          const counts = [1]
+          for (let rest = ids.length - 1; rest > 0; rest -= 8) counts.push(Math.min(rest, 8))
+          edit({ ...draft, snapshotId, nodes: ids, batches: counts, threshold: Math.min(draft.threshold, ids.length) })
+          size(counts.join(','))
+          choose(false)
+        }} />
+        <Button onClick={() => choose(false)}>返回原清单</Button>
+      </div> : <div className={s.stack}>
+        <Definition value={draft} change={edit} batch={batch} size={size} allowed={account.scoped} nodes={nodes.data || []} page={list.data}
+          source={<>
+            <div className={s.actions}>
+              {canGroup && <Button disabled={busy} onClick={() => { clear(); choose(true) }}>从分组生成</Button>}
+              {draft.snapshotId && <Button disabled={busy} onClick={() => {
+                edit({ ...draft, snapshotId: undefined, nodes: [], threshold: 1 })
+                size('1')
+              }}>清空并手选</Button>}
+            </div>
+            {draft.snapshotId && <>
+              <FixedList draft={draft} nodes={nodes.data || []} batches={batches} value={fixed} change={edit} />
+              {(!canGroup || expanded.error || fixed && !matches) && <Alert type="warning" showIcon
+                title="原清单未变。请核对组权限、成员修订与 SSH 状态，重新冻结或展开后再预检。" />}
+            </>}
+          </>} />
+        {draft.nodes.length > 32 ? <Alert type="warning" title="单方案最多 32 台，请拆分方案。" /> :
+          draft.nodes.length > 0 && !split && <Alert type="warning" title={'各批数量应为 1 到 8 的整数，合计 ' + draft.nodes.length + ' 台。'} />}
+        {detached && <Alert type="info" title="原方案来自分组。请先预览保存手选清单，再执行更新后的方案。" />}
         <div className={s.actions}>
           <Button loading={busy} disabled={!valid} onClick={() => prepare('save')}>预览保存</Button>
-          <Button loading={busy} type="primary" disabled={!valid} onClick={() => prepare('run')}>预检执行</Button>
-          <Button onClick={() => edit(undefined)}>取消</Button>
+          <Button loading={busy} type="primary" disabled={!valid || !!detached} onClick={() => prepare('run')}>预检执行</Button>
+          <Button disabled={busy} onClick={() => edit(undefined)}>取消</Button>
         </div>
-      </div>
+      </div>}
     </Panel> : <div className={s.columns}>
       <div className={s.stack}>
         <Panel title="常用方案" extra={refreshButton('常用方案')}>
@@ -134,6 +174,7 @@ export default function Ops({ account, client }: Context) {
           <div className={s.stack}>
             <div>{statuses[detail.summary.status]} · 失败 {detail.summary.failed} · 待核对 {detail.summary.unconfirmed} · 未开始 {detail.summary.pending}</div>
             <div>运行 <CopyableID value={detail.summary.id} label="复制运行编号" /> · 成员 <CopyableID value={detail.summary.member} label="复制成员标识" /></div>
+            <div>固定批次 {detail.definition.batches.join(' / ')} · 累计失败阈值 {detail.definition.threshold}</div>
             {detail.results.map((v, i) => result(v, i, false))}
             {detail.summary.status !== 'running' && !detail.summary.unconfirmed && <div className={s.actions}>
               {detail.results.some(v => v.retryable) && <Button onClick={() => prepare('retry')}>{verbs.retry}</Button>}
@@ -170,11 +211,15 @@ export default function Ops({ account, client }: Context) {
         if (v.runId) load(v.runId)
       }} close={() => confirm(undefined)}>
       <div className={s.stack}>
-        <div>{actions[review.definition.kind]} · {review.definition.command || review.definition.path || review.definition.name} · 暂停阈值 {review.definition.threshold}</div>
+        <div>{actions[review.definition.kind]} · {review.definition.command || review.definition.path || review.definition.name}</div>
+        <div>批次 {review.definition.batches.join(' / ')} · 累计失败阈值 {review.definition.threshold} · 结果未知时停批核对</div>
+        {review.definition.snapshotId && <div className={s.code}>冻结快照 {review.definition.snapshotId}</div>}
+        <Exclusions rows={review.excluded} />
         {review.definition.kind === 'write' && <pre className={s.wrap}>{review.definition.content || '将写入空文件'}</pre>}
         {review.action === 'resolve' && <div>{proof.node} · {statuses[proof.outcome]} · {proof.evidence}</div>}
         {review.targets.map(v => <div key={v.node} className={s.note}>
           <strong>第 {v.batch} 批 · {v.name}</strong>
+          <div className={s.code}>{v.node}</div>
           <div>主机修订 {v.nodeRevision} · 接入修订 {v.bindingRevision} · 凭据版本 {v.credentialVersion}</div>
           {v.before && <div className={s.code}>当前摘要 {v.before} {v.changed && ' · 有差异'}</div>}
           <div>影响服务　{v.services.join('、') || '无已关联服务'}</div>

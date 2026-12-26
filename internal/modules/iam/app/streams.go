@@ -132,10 +132,16 @@ func (s *Service) grantState(ctx context.Context, tx *sql.Tx, a identity, checks
 		Generation int64
 		Grants     []api.Source
 	}
+	// StreamStamp accepts objects only. Share candidate reads within this
+	// evaluation, but still check each scope and time window separately.
+	allowSpace := cache != nil
+	if cache == nil {
+		cache = make(map[pointKey]sources)
+	}
 	var authorizations []authorization
 	for _, check := range checks {
 		scope := "object"
-		if cache != nil && check.Target == (api.Scope{}) {
+		if allowSpace && check.Target == (api.Scope{}) {
 			scope = "space"
 		} else if !domain.Valid(check.Target, false) {
 			return nil, ErrDenied
@@ -153,9 +159,7 @@ func (s *Service) grantState(ctx context.Context, tx *sql.Tx, a identity, checks
 				return nil, ErrDenied
 			}
 			source = sources{grants: grants, generation: rev}
-			if cache != nil {
-				cache[key] = source
-			}
+			cache[key] = source
 		}
 		v := authorization{Check: check, Generation: source.generation}
 		now := s.bus.Now().UnixMilli()
