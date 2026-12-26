@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'node:net'
 import { once } from 'node:events'
+import { checkSSHOnboarding } from './ssh-onboarding.mjs'
 import { launch, withHost } from './runtime.mjs'
 import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, secret, text } from './live.mjs'
 
@@ -80,12 +81,13 @@ try {
         ])
         assert.equal(detail.status(), 200, 'load scoped SSH detail')
         assert.equal(new URL(page.url()).searchParams.get('node'), node.id)
-        await text(page, '此类节点可作为静态资源使用，无需完成联网接入。').waitFor()
+        await text(page, 'SSH 接入').waitFor()
         await text(page, '最近连通测试 · 当前配置暂无测试记录').waitFor()
-        assert.deepEqual(requests, ['/api/v1/ssh/detail'])
-        await noOverflow(page)
-        await button(page, '查看 SSH 接入').click()
         await button(page, '刷新 SSH 接入').waitFor()
+        await noOverflow(page)
+        assert.equal(new URL(page.url()).searchParams.get('connect'), '1')
+        assert.ok(requests.every(path => path === '/api/v1/ssh/detail' ||
+          page === owner && path === '/api/v1/vault/references'), 'opening the guide must not operate the host')
         assert.equal(requests.filter(p => p === '/api/v1/ssh/detail').length, 1)
         page.off('request', trace)
       }
@@ -143,6 +145,7 @@ try {
       console.log(tag, 'SSH configuration, pre-auth failure, scoped controls and narrow viewport passed')
     }, run => run('setup-code'), tag)
   }
+  await checkSSHOnboarding(browser)
 } finally {
   offline.close()
   await browser.close()

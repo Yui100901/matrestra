@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState, type ComponentType } from 'react'
 import { Alert, Button, Input, Select } from 'antd'
-import type { Node, NodeChange, NodeDetail, NodeImpact } from '../../api/generated'
+import type { Node, NodeChange, NodeDetail, NodeEndpoint, NodeImpact } from '../../api/generated'
 import { endpoints } from '../../api/routes'
 import { useAction } from '../../patterns/useAction'
 import { useRead } from '../../patterns/useRead'
@@ -27,7 +27,13 @@ import GroupSelection from './GroupSelection'
 import { useGroupReturn } from './GroupChange'
 import s from '../../patterns/Fields.module.css'
 
-type Plan = { change: NodeChange; impact: NodeImpact }
+export type NodePanelProps = Context & {
+  node: NodeDetail
+  preferred?: string
+  checking: boolean
+  editEndpoint?: (endpoint: NodeEndpoint) => void
+}
+type Plan = { change: NodeChange; impact: NodeImpact; endpoint?: number }
 function Impact({ change: c, impact: v }: Plan) {
   return <>
     {v.current && <>
@@ -43,7 +49,7 @@ function Impact({ change: c, impact: v }: Plan) {
   </>
 }
 
-export default function Nodes({ nodePanel: Extension, ...context }: Context & { nodePanel?: ComponentType<Context & { node: NodeDetail }> }) {
+export default function Nodes({ nodePanel: Extension, ...context }: Context & { nodePanel?: ComponentType<NodePanelProps> }) {
   const { client, account } = context
   const canRead = has(account, 'nodes.read')
   const canCreate = has(account, 'nodes.create')
@@ -64,7 +70,7 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
   const types = useRead(client, 'nodeTypes', has(account, 'nodes.types') && !intake)
   const { fromBatches, returnGroup } = useGroupReturn()
   const canGroup = canRead && has(account, 'nodes.groups') && has(account, 'nodes.manage')
-  const access = useRead(client, 'capabilities', canRead && (!!node || !intake && has(account, 'nodes.manage')))
+  const access = useRead(client, 'capabilities', canRead && (!!node || !intake && (has(account, 'nodes.manage') || has(account, 'ssh.read'))))
   const manageable = new Set(access.data?.objects.filter(v => v.module === 'nodes' && v.actions.includes('nodes.manage')).map(v => v.id))
   const [picks, pick] = useState(memory.filters?.nodeSelection ?? [])
   // The preview and the list edit one target set. Keep the rows fixed
@@ -92,6 +98,7 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
   const importing = !node && !params.has('register') && params.getAll('import').length === 1 &&
     params.get('import') === '1' && has(account, 'nodes.import')
   const [plan, preview] = useState<Plan>()
+  const [resume, select] = useState<{ id: string; revision: number; index: number }>()
   const [notice, announce] = useState<{ text: string; created?: string }>()
   const { run, error, busy, clear } = useAction()
   const original: NodeChange | undefined = detail && manageable.has(detail.id) ?
@@ -110,11 +117,20 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
   async function submit(token: string) {
     if (!plan) return
     const saved = await client.call('nodeSave', { change: plan.change, token })
+    if (plan.endpoint != null) select({ id: saved.id, revision: saved.revision, index: plan.endpoint })
     edit(undefined)
     replaceQuery(q => { q.delete('edit'); if (saved.retired) q.delete('node') })
     if (!saved.retired) profile.reload()
     announce({ text: (saved.retired ? '已删除 ' : '已保存 ') + saved.name + ' · 修订 ' + saved.revision })
     await Promise.all([list.reload(), access.reload(), directory.reload()])
+  }
+  function editEndpoint(endpoint: NodeEndpoint) {
+    if (!original) return
+    const index = endpoint.id ? original.endpoints.findIndex(e => e.id === endpoint.id) : original.endpoints.length
+    if (index < 0) return
+    const endpoints = endpoint.id ? original.endpoints.with(index, endpoint) : [...original.endpoints, endpoint]
+    const change = { ...original, endpoints }
+    void run(async () => preview({ change, endpoint: index, impact: await client.call('nodePreview', change) }))
   }
   function retire(n: Node) {
     review({ action: 'retire', id: n.id, revision: n.revision, name: '', typeId: '', version: 0, endpoints: [] })
@@ -158,7 +174,12 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
       </>} />
     {notice && <Alert type="success" showIcon title={notice.text}
       action={notice.created && list.data?.some(n => n.id === notice.created) &&
-        <NodeLink to="nodes" node={notice.created} label="查看新节点" />} />}
+        <div className={s.actions}>
+          <NodeLink to="nodes" node={notice.created} label="查看新节点" />
+          {Extension && list.data.some(n => n.id === notice.created && n.kind === 'server') &&
+            access.data?.objects.some(o => o.id === notice.created && o.module === 'ssh' && o.actions.includes('ssh.read')) &&
+            <PageLink to="nodes" label="继续 SSH 接入" params={{ node: notice.created, connect: '1' }} />}
+        </div>} />}
     {(error && !plan || list.error || types.error || access.error) && <Alert type="error" showIcon title={error || list.error || types.error || access.error} />}
     {intake && canCreate ? <RegisterNode client={client} account={account} intake={intake}
       close={refresh => {
@@ -213,10 +234,13 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
       </Panel>}
       {detail && <Panel title={detail.name}>
         <div className={s.stack}>
-          <Onboarding key={detail.id} client={client} account={account} node={detail} caps={access.data}
-            properties={detail.schema.properties.length} refresh={() => { void access.reload(); void list.reload() }} />
+          {(!Extension || detail.kind !== 'server' || !granted('ssh', 'ssh.read') || !!detail.schema.properties.length) &&
+            <Onboarding key={detail.id} client={client} account={account} node={detail} caps={access.data}
+              properties={detail.schema.properties.length} refresh={() => { void access.reload(); void list.reload() }} />}
           {Extension && detail.kind === 'server' && granted('ssh', 'ssh.read') &&
-            <Extension key={detail.id + ':' + detail.revision} {...context} node={detail} />}
+            <Extension key={detail.id + ':' + detail.revision} {...context} node={detail} checking={busy}
+              editEndpoint={manage ? editEndpoint : undefined} preferred={resume?.id === detail.id &&
+                resume.revision === detail.revision ? detail.endpoints[resume.index]?.id : undefined} />}
           {endpoints.actionReceipts && granted('actions', 'actions.read') && (detail.kind === 'device' || !!detail.schema.actions.length) &&
             <RecentActions key={detail.id} client={client} node={detail.id} />}
           <NodeProfile detail={detail} client={client} canReadType={has(account, 'nodes.types')}

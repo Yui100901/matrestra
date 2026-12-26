@@ -10,7 +10,7 @@ import EditorModal from '../../patterns/EditorModal'
 import Sensitive from '../../patterns/Sensitive'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
-import Targets from './Targets'
+import Targets, { ConnectionReturn } from './Targets'
 import { kinds, options, purposes, states } from './labels'
 import s from '../../patterns/Fields.module.css'
 
@@ -82,6 +82,7 @@ export default function Vault({ client, account }: Context) {
         <Button disabled={blocked} onClick={() => { fail(''); report(''); reload() }}>刷新</Button>
         <Button type="primary" disabled={blocked} icon={<PlusOutlined aria-hidden="true" />} onClick={() => start(command('create'))}>新建凭据</Button>
       </div>} />
+    {!draft && <ConnectionReturn account={account} client={client} />}
     {!draft && error && <Alert type="error" showIcon title={error} />}
     {notice && <Alert type="success" showIcon title={notice} />}
     {draft && !plan && <EditorModal title={labels[draft.action]} onCancel={cancel} confirmLoading={busy}

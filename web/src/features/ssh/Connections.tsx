@@ -1,30 +1,38 @@
 import { useState } from 'react'
 import { Alert, Button, Input, Select, Tag } from 'antd'
-import type { NodeDetail, SSHChange, SSHConfig, SSHRef } from '../../api/generated'
-import { PageLink } from '../../patterns/Navigation'
+import type { NodeEndpoint, SSHChange, SSHConfig, SSHRef } from '../../api/generated'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
 import { useQuery } from '../../patterns/useQuery'
 import { useRead } from '../../patterns/useRead'
 import Sensitive from '../../patterns/Sensitive'
 import type { Context } from '../account/Workspace'
 import { has } from '../inventory/labels'
-import Nodes from '../inventory/Nodes'
+import Nodes, { type NodePanelProps } from '../inventory/Nodes'
 import s from '../../patterns/Fields.module.css'
+import EndpointForm from './EndpointForm'
+import Progress, { states } from './Progress'
+import type { ListMemory } from '../../patterns/visits'
 
-const states: Record<string, string> = {
-  unconfigured: '未配置', unverified: '等待观测', pending: '待核验', trusted: '已信任', changed: '主机指纹变化，已阻断',
-  stale: '节点已变更，请重新配置', connected: '只读连通测试通过', unreachable: '连接超时或不可达', authentication_failed: '认证失败，请核对用户名和凭据版本',
-}
 const events: Record<string, string> = { configure: '配置接入', observe: '观测主机', trust: '核验通过' }
 const empty: SSHConfig = { endpointId: '', user: '', method: 'key', credentialId: '', version: 0 }
-type Props = Context & { node: NodeDetail }
+// This visit can resume a return from Vault. Never keep credential data
+// or any editor state in the URL, history entries or browser storage.
+const visits = new WeakMap<ListMemory, { node: string; revision: number; actor: number; endpointId: string; user: string; method: string }>()
 
-function Connection({ account, client, node }: Props) {
-  const [expanded, open] = useState(false)
-  const [draft, edit] = useState<SSHConfig>()
+function Connection({ account, client, node, checking, editEndpoint, preferred }: NodePanelProps) {
+  const { params, replaceQuery, memory } = useNavigation()
+  const [expanded, open] = useState(() => params.getAll('connect').length === 1 && params.get('connect') === '1')
+  const [draft, edit] = useState<SSHConfig | undefined>(() => {
+    const prior = visits.get(memory)
+    if (!prior || prior.node !== node.id || prior.revision !== node.revision || prior.actor !== account.revision) return
+    return { ...empty, endpointId: prior.endpointId, user: prior.user, method: prior.method }
+  })
+  const [editing, change] = useState<{ initial?: NodeEndpoint }>()
   const [plan, review] = useState<SSHChange>()
   const [notice, report] = useState('')
-  const { run, busy, error } = useAction()
+  const { run, busy: pending, error, clear } = useAction()
+  const busy = checking || pending
   const query = useQuery(client, 'sshDetail', { id: node.id })
   const detail = query.data?.binding.nodeId === node.id ? query.data : undefined
   const b = detail?.binding
@@ -32,26 +40,49 @@ function Connection({ account, client, node }: Props) {
   const usable = has(account, 'vault.use')
   const refs = useRead(client, 'vaultReferences', expanded && can('manage') && usable)
   const endpoints = node.endpoints.filter(e => e.transport === 'ssh')
-  const config = draft ?? {
-    endpointId: b?.endpointId || endpoints[0]?.id || '', user: b?.user ?? '', method: b?.method || 'key',
-    version: b?.version ?? 0, credentialId: b?.credentialId ?? '',
-  }
+  const incoming = params.getAll('endpoint').length === 1 && params.get('endpoint')
+  const hint = (b?.state === 'stale' || !b?.revision ? preferred : undefined) ?? incoming
+  const hinted = endpoints.find(v => v.id === hint)
+  const saved = endpoints.find(v => v.id === b?.endpointId)
+  const chosen = hinted ?? saved ?? endpoints[0]
+  const config = draft ?? (chosen?.id === b?.endpointId && b ? {
+    endpointId: b.endpointId, user: b.user, method: b.method, version: b.version, credentialId: b.credentialId,
+  } : { ...empty, endpointId: chosen?.id ?? '' })
   const endpoint = endpoints.find(e => e.id === config.endpointId)
   const choices = refs.data?.filter(r => r.state === 'active' && r.kind === 'connection' &&
     r.purpose === 'connection' && r.target === config.endpointId)
   const selected = choices?.find(r => r.credentialId === config.credentialId && r.version === config.version)
+  const same = !!b && b.state !== 'stale' && (Object.keys(empty) as (keyof SSHConfig)[]).every(k => b[k] === config[k])
   const ref: SSHRef = { nodeId: node.id, nodeRevision: node.revision, revision: b?.revision ?? 0 }
+  function resume() {
+    visits.set(memory, { node: node.id, revision: node.revision, actor: account.revision,
+      endpointId: config.endpointId, user: config.user, method: config.method })
+  }
   function reload() {
+    visits.delete(memory)
     report('')
+    clear()
+    change(undefined)
     edit(undefined)
     query.reload()
+    void refs.reload()
+  }
+  function expand() {
+    open(true)
+    replaceQuery(q => q.set('connect', '1'))
   }
   function connect(operation: 'sshObserve' | 'sshProbe') {
     report('')
     void run(async () => {
-      const result = await client.call(operation, ref)
-      reload()
-      if (operation === 'sshObserve') report(result.status)
+      try {
+        const result = await client.call(operation, ref)
+        reload()
+        if (operation === 'sshObserve') report(result.status)
+      } catch (err) {
+        query.reload()
+        void refs.reload()
+        throw err
+      }
     })
   }
   if (query.error || query.data && !detail) return <Alert type="warning" title="SSH 接入状态暂不可用"
@@ -61,8 +92,9 @@ function Connection({ account, client, node }: Props) {
     <div className={s.actions}>
       <strong className={s.grow}>SSH 接入</strong>
       <Tag color={b.state === 'trusted' ? 'green' : 'orange'}>{states[b.state]}</Tag>
-      <Button loading={busy} onClick={() => expanded ? reload() : open(true)}>{expanded ? '刷新 SSH 接入' : '查看 SSH 接入'}</Button>
+      <Button loading={busy} onClick={() => expanded ? reload() : expand()}>{expanded ? '刷新 SSH 接入' : '查看 SSH 接入'}</Button>
     </div>
+    {expanded && <Progress detail={detail} endpoints={endpoints.length} />}
     <div className={s.note}>
       {b.address && b.state !== 'stale' ? <>
         <strong>{b.user}@{b.address}</strong> · 凭据 v{b.version} · 节点修订 {b.nodeRevision}
@@ -75,19 +107,33 @@ function Connection({ account, client, node }: Props) {
         '当前配置暂无测试记录'}</div>
     </div>
     {b.state === 'changed' && <Alert type="error" showIcon title="主机身份变化，已停止认证。请通过独立渠道核实换钥。" />}
+    {detail.staleCredential && <Alert type="warning" title="凭据版本不可用，上次测试结果已失效。请分配并选择有效版本。" />}
+    {b.state === 'stale' && <Alert type="warning" title="当前端点或节点修订已变化，请重新绑定并核对指纹。" />}
     {(error || refs.error) && <Alert showIcon type="error" title={error || refs.error} />}
     {notice === 'unreachable' && <Alert showIcon type="error" title={states[notice]} />}
     {expanded && <>
       <div className={s.actions}>
-        {can('observe') && b.address && b.state !== 'stale' && <Button disabled={busy} onClick={() => connect('sshObserve')}>观测主机指纹</Button>}
+        {can('observe') && b.address && b.state !== 'stale' && <Button disabled={busy || !!editing}
+          onClick={() => connect('sshObserve')}>观测主机指纹</Button>}
         {can('trust') && ['changed', 'pending'].includes(b.state) &&
-          <Button disabled={busy} onClick={() => review({ ...ref, action: 'trust', identity: b.observed, config: empty })}>核验主机指纹</Button>}
-        {can('probe') && usable && b.state === 'trusted' &&
-          <Button disabled={busy} onClick={() => connect('sshProbe')}>只读连通测试</Button>}
+          <Button disabled={busy || !!editing} onClick={() => review({ ...ref, action: 'trust', identity: b.observed, config: { ...empty, method: '' } })}>核验主机指纹</Button>}
+        {can('probe') && usable && detail.referenceReady && b.state === 'trusted' &&
+          <Button type="primary" disabled={busy || !!editing} onClick={() => connect('sshProbe')}>只读连通测试</Button>}
       </div>
-      {can('manage') && (!endpoints.length ? <Alert type="info" showIcon title="请先在编辑节点中添加 SSH 端点，填写地址和端口。" /> : <>
+      {b.state === 'trusted' && can('probe') && !detail.referenceReady &&
+        <Alert type="warning" title="测试需要当前账号对绑定端点和凭据版本的使用授权。" />}
+      {can('manage') && !usable && <Alert type="info" title="当前账号没有凭据使用权限，请联系管理员授权并为所选端点分配引用。" />}
+      {can('manage') && !editEndpoint && !endpoints.length &&
+        <Alert type="info" title="还没有 SSH 端点，请联系有权编辑该服务器的成员补充地址和端口。" />}
+      {can('manage') && editEndpoint && (editing ?
+        <EndpointForm existing={endpoints} initial={editing.initial} busy={busy} save={editEndpoint}
+          close={() => change(undefined)} /> : <div className={s.actions}>
+          {node.endpoints.length < 32 && <Button disabled={busy} onClick={() => change({})}>新增 SSH 端点</Button>}
+          {endpoint && <Button disabled={busy} onClick={() => change({ initial: endpoint })}>修改当前端点</Button>}
+        </div>)}
+      {can('manage') && !!endpoints.length && !editing && <>
         <strong>SSH 接入配置</strong>
-        <div className={s.fields}>
+        <div className={s.fields} inert={busy}>
           <label className={s.field}>节点端点<Select aria-label="SSH 端点" value={endpoint?.id} placeholder="选择端点"
             options={endpoints.map(e => ({ value: e.id, label: e.label + ' · ' + e.host + ' · ' + e.port }))}
             onChange={endpointId => edit({ ...empty, endpointId })} /></label>
@@ -100,10 +146,15 @@ function Connection({ account, client, node }: Props) {
               if (r) edit({ ...config, credentialId: r.credentialId, version: r.version })
             }} /></label>
         </div>
-        {endpoint && !choices?.length && <div className={s.note}>请向凭据管理员申请此端点的连接引用，轮换后需重新选择版本。<div className={s.code}>{endpoint.id}</div>
-          <PageLink to="vault" label="为此端点分配引用" params={{ endpoint: endpoint.id, node: node.id }} /></div>}
-        <div><Button disabled={busy || !selected || !config.user || !endpoint} onClick={() => review({ ...ref, action: 'configure', config, identity: { algorithm: '', fingerprint: '' } })}>预览接入配置</Button></div>
-      </>)}
+        {endpoint && usable && refs.data && !choices?.length && <div className={s.note}>
+          尚缺「{endpoint.label}」的连接引用。请凭据管理员为你的账号分配该端点的有效版本。
+          <div className={s.actions}>
+            <PageLink to="vault" label="为此端点分配引用" params={{ endpoint: endpoint.id, node: node.id, from: 'ssh' }} onVisit={resume} />
+            <Button onClick={() => void refs.reload()} disabled={busy}>刷新我的引用</Button>
+          </div>
+        </div>}
+        <div><Button disabled={busy || same || !selected || !config.user.trim() || !endpoint} onClick={() => review({ ...ref, action: 'configure', config, identity: { algorithm: '', fingerprint: '' } })}>预览接入配置</Button></div>
+      </>}
       {!!detail.history.length && <details><summary>核验记录 · 最近 {detail.history.length} 条</summary>
         {detail.history.map(h => <div className={s.row} key={h.revision}>
           <div className={s.grow}>{events[h.event]} · {new Date(h.at).toLocaleString()} · {h.actor}
@@ -115,7 +166,11 @@ function Connection({ account, client, node }: Props) {
     {plan && <Sensitive client={client} title={plan.action === 'trust' ? '核验主机指纹' : '确认 SSH 接入配置'}
       danger={plan.action === 'trust' ? '请与服务器控制台或独立可信记录核对完整指纹。' : '保存后旧快照失效。更换端点或节点修订后需重新核验。'}
       verify={proof => client.call('sshReview', { proof, change: plan })}
-      submit={async token => { await client.call('sshApply', { token, change: plan }); reload() }}
+      submit={async token => {
+        await client.call('sshApply', { token, change: plan })
+        if (plan.action === 'configure') replaceQuery(q => q.delete('endpoint'))
+        reload()
+      }}
       close={() => review(undefined)}>
       <div className={s.note}>{node.name} · 修订 {node.revision}
         {plan.action === 'trust' ? <><div>{b?.address}</div><div className={s.code}>之前　{b?.trusted.fingerprint || '未信任'}</div>
