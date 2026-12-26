@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { authenticatorCode } from './totp.mjs'
+import { credentialFiles } from './vault-files.mjs'
 import { launch, withHost } from './runtime.mjs'
 import { acknowledge, api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, secret, settledDialog, text, verify } from './live.mjs'
 
@@ -224,6 +225,7 @@ try {
     await button(row, '查看影响').click()
     await text(editor, '已轮换').waitFor()
     const samples = await targetTemplates(editor, url)
+    await credentialFiles(editor, caller, url, manager.password)
     await editor.goto(url + '/console/security')
     await button(editor, '绑定验证器').click()
     await field(dialog, '验证登录密码').fill(manager.password)

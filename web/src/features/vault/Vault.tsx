@@ -1,8 +1,8 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ClipboardEvent } from 'react'
 import { Alert, Button, Input, Select } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import type { Credential, VaultChange, VaultImpact } from '../../api/generated'
-import { reason } from '../../api/client'
+import { Failure, reason } from '../../api/client'
 import { useRead } from '../../patterns/useRead'
 import { useDraft } from '../../patterns/useDraft'
 import { Details } from '../../patterns/Review'
@@ -11,6 +11,7 @@ import Sensitive from '../../patterns/Sensitive'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
 import Targets from './Targets'
+import CredentialFile, { maxBytes } from './CredentialFile'
 import { kinds, options, purposes, states } from './labels'
 import s from '../../patterns/Fields.module.css'
 
@@ -30,28 +31,52 @@ const warnings: Record<string, string> = {
   withdraw: '这条引用将立即失效，依赖它的连接、计划或任务可能失败。其余引用保持原状。',
 }
 
-const secretHint = '新凭据内容用于业务连接，例如远端密码、私钥或访问密钥。请勿填写 Matrestra 登录密码。保存后无法查看原文。'
+const secretAutocomplete = 'new-password'
+const secretHint = '新凭据内容用于业务连接，例如远端密码、私钥或访问密钥。请勿填写 Matrestra 登录密码。多行内容请选择本地文件。保存后无法查看原文。'
 
-export default function Vault({ client, account }: Context) {
+export default function Vault({ client, account, interrupted }: Context) {
   const list = useRead(client, 'vaultList')
   const users = useRead(client, 'vaultUsers')
   const [query, search] = useState('')
   const [draft, edit] = useState<VaultChange>()
   const [value, setValue] = useState('')
+  const [fromFile, chooseFile] = useState(false)
   const saving = useRef(false)
-  const oversized = new TextEncoder().encode(value).length > 16384
+  const connection = useRef(0)
+  const oversized = new TextEncoder().encode(value).length > maxBytes
   const [detail, show] = useState<VaultImpact>()
-  const [plan, review] = useState<{ change: VaultChange; impact: VaultImpact }>()
+  const [plan, review] = useState<{ change: VaultChange; impact: VaultImpact; fileValue?: string; expiresAt?: number }>()
   const [notice, report] = useState('')
   const [problem, fail] = useState('')
   const [busy, wait] = useState(false)
+  useEffect(() => {
+    if (interrupted) {
+      connection.current++
+      review(undefined)
+      setValue('')
+      chooseFile(false)
+      edit(current => current?.action === 'rotate' ? undefined : current)
+    }
+  }, [interrupted])
+  useEffect(() => {
+    if (!plan?.expiresAt) return
+    const timer = window.setTimeout(() => {
+      // An apply already in flight must resolve before offering a retry.
+      if (saving.current) return
+      review(undefined)
+      fail('复核已失效，请重新选择凭据文件并核对影响。')
+    }, Math.max(0, plan.expiresAt - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [plan?.expiresAt])
   const purpose = draft?.action === 'attach' ? list.data?.find(v => v.id === draft.id)?.purpose : undefined
-  const changed = !!draft && (draft.action === 'create' ? !!draft.name || !!value || draft.purpose !== 'connection' :
-    !!draft.target || !!draft.memberId || draft.kind !== initialKind(purpose))
+  const changed = !!draft && (!!value || (draft.action === 'create' ? !!draft.name || draft.purpose !== 'connection' :
+    draft.action === 'attach' && (!!draft.target || !!draft.memberId || draft.kind !== initialKind(purpose))))
+  const incomplete = !draft || (draft.action === 'attach' ? !draft.memberId || !/^[a-zA-Z0-9_.:-]{1,128}$/.test(draft.target) :
+    !value || oversized || draft.action === 'create' && !draft.name.trim())
   const discard = useDraft(changed || !!plan)
   function cancel() {
     if (busy) return
-    const close = () => { fail(''); setValue(''); edit(undefined) }
+    const close = () => { fail(''); setValue(''); chooseFile(false); edit(undefined) }
     if (changed) discard(close, '关闭后将丢失本次填写的内容。', '放弃编辑')
     else close()
   }
@@ -59,6 +84,8 @@ export default function Vault({ client, account }: Context) {
   function start(c: VaultChange) {
     fail('')
     report('')
+    setValue('')
+    chooseFile(c.action === 'rotate')
     edit(c)
     if (c.action === 'attach') void users.reload()
   }
@@ -74,6 +101,7 @@ export default function Vault({ client, account }: Context) {
     wait(true)
     fail('')
     setValue('')
+    chooseFile(false)
     try {
       await save(change, '', value)
     } catch (err) {
@@ -84,23 +112,55 @@ export default function Vault({ client, account }: Context) {
       wait(false)
     }
   }
-  async function preview(change: VaultChange) {
+  async function preview(change: VaultChange, fileValue?: string) {
+    if (saving.current || fileValue !== undefined && (change.action !== 'rotate' || !fileValue || oversized)) return
+    saving.current = true
+    const scope = connection.current
+    if (fileValue) {
+      setValue('')
+      chooseFile(false)
+      edit(undefined)
+    }
     wait(true)
     fail('')
     report('')
     try {
       const impact = await client.call('vaultPreview', change)
+      if (scope !== connection.current) return
       if (change.action === 'inspect') show(impact)
-      else review({ change, impact })
-    } catch (err) { fail(reason(err)); reload() } finally { wait(false) }
+      else review({ change, impact, fileValue })
+    } catch (err) { fail(reason(err)); reload() } finally { saving.current = false; wait(false) }
+  }
+  function fileError(err: unknown) {
+    review(active => active === plan ? undefined : active)
+    const message = err instanceof Failure && err.status === 403 ?
+      '验证或授权未通过，请检查当前登录密码、动态码和操作权限' : reason(err)
+    fail(message + '。请先核对当前版本，再重新选择凭据文件。')
+    reload()
   }
   const owner = (id: string) => users.data?.find(u => u.id === id)?.displayName ?? id
   const error = problem || list.error || users.error
   const items = list.data?.filter(v => v.name.toLowerCase().includes(query.trim().toLowerCase()))
   const current = plan?.impact.credential
   const c = plan?.change
-  const blocked = !!draft || busy
-  return <div className={s.stack}>
+  const blocked = !!draft || !!plan || busy || interrupted
+  // Password inputs silently strip line breaks. Handle both the editor and
+  // the manual rotation dialog before that happens, leaving login fields alone.
+  function guardPaste(event: ClipboardEvent) {
+    const target = event.target
+    if (!(target instanceof HTMLInputElement) || target.autocomplete !== secretAutocomplete ||
+      !/[\r\n]/.test(event.clipboardData.getData('text/plain'))) return
+    event.preventDefault()
+    if (draft?.action === 'create') {
+      setValue('')
+      chooseFile(true)
+    } else if (c?.action === 'rotate') {
+      review(undefined)
+      start(c)
+    }
+    fail('单行输入会丢失换行，已阻止粘贴。请选择本地文件。')
+  }
+  return <div className={s.stack} onPasteCapture={guardPaste}>
     <PageHeader title="凭据管理" description="凭据按用途和版本隔离。轮换前请逐项核对连接、计划与任务。"
       actions={<div className={s.actions}>
         <Button disabled={blocked} onClick={() => { fail(''); report(''); reload() }}>刷新</Button>
@@ -108,13 +168,13 @@ export default function Vault({ client, account }: Context) {
       </div>} />
     {!draft && error && <Alert type="error" showIcon title={error} />}
     {notice && <Alert type="success" showIcon title={notice} />}
-    {draft && !plan && <EditorModal title={labels[draft.action]} onCancel={cancel} confirmLoading={busy}
+    {!interrupted && draft && !plan && <EditorModal title={draft.action === 'rotate' ?
+      '从文件轮换 · ' + (list.data?.find(v => v.id === draft.id)?.name ?? draft.id) : labels[draft.action]} onCancel={cancel} confirmLoading={busy}
       okText={draft.action === 'create' ? '保存凭据' : '核对影响'} cancelText="取消编辑"
-      okButtonProps={{ disabled: busy || (draft.action === 'create' ? !draft.name.trim() || !value || oversized :
-        !draft.memberId || !/^[a-zA-Z0-9_.:-]{1,128}$/.test(draft.target)) }}
-      onOk={() => draft.action === 'create' ? void create({ ...draft, name: draft.name.trim() }) : void preview(draft)}>
+      okButtonProps={{ disabled: busy || incomplete }}
+      onOk={() => draft.action === 'create' ? void create({ ...draft, name: draft.name.trim() }) : void preview(draft, draft.action === 'rotate' ? value : undefined)}>
       <div className={s.stack}>
-        {draft.action === 'create' && <Alert type="info" showIcon title={secretHint} />}
+        {draft.action !== 'attach' && <Alert type="info" showIcon title={secretHint} />}
         {oversized && <Alert type="error" title="新凭据内容不能超过 16384 个 UTF-8 字节。" />}
         {error && <Alert type="error" showIcon title={error} />}
         <div className={s.fields}>
@@ -125,11 +185,11 @@ export default function Vault({ client, account }: Context) {
             <label className={s.field}>用途
               <Select aria-label="用途" disabled={busy} options={options(purposes)} value={draft.purpose} onChange={purpose => edit({ ...draft, purpose })} />
             </label>
-            <label className={s.field}>新凭据内容
-              <Input type="password" autoComplete="new-password" aria-label="新凭据内容"
+            {!fromFile && <label className={s.field}>新凭据内容
+              <Input type="password" autoComplete={secretAutocomplete} aria-label="新凭据内容"
                 value={value} disabled={busy} onChange={e => setValue(e.target.value)} />
-            </label>
-          </> : <>
+            </label>}
+          </> : draft.action === 'attach' && <>
             <label className={s.field}>使用人
               <Select aria-label="使用人" placeholder="选择有引用权的成员" value={draft.memberId || undefined}
                 options={users.data?.map(u => ({ value: u.id, label: u.displayName + ' · ' + u.id }))}
@@ -144,6 +204,10 @@ export default function Vault({ client, account }: Context) {
             </label>
           </>}
         </div>
+        {draft.action === 'create' && <div><Button disabled={busy}
+          onClick={() => { setValue(''); chooseFile(!fromFile); fail('') }}>
+          {fromFile ? '改为手动输入' : '从本地文件读取'}</Button></div>}
+        {fromFile && <CredentialFile disabled={busy} onValue={next => { setValue(next); if (next) fail('') }} />}
         {draft.action === 'attach' && <Targets key={draft.id + draft.kind} client={client} account={account}
           purpose={purpose ?? ''} kind={draft.kind} target={draft.target} pick={target => edit({ ...draft, target })} />}
         {draft.action === 'attach' && !users.data?.length && <Alert type="info" showIcon title="请先给使用人分配引用权限" />}
@@ -162,6 +226,7 @@ export default function Vault({ client, account }: Context) {
             <Button disabled={blocked} onClick={() => void preview(command('inspect', v))}>查看影响</Button>
             <Button disabled={blocked || v.state !== 'active'} onClick={() => start(command('attach', v))}>分配引用</Button>
             <Button disabled={blocked} onClick={() => void preview(command('rotate', v))}>轮换</Button>
+            <Button disabled={blocked} onClick={() => start(command('rotate', v))}>从文件轮换</Button>
             <Button danger disabled={blocked || v.state !== 'active'} onClick={() => void preview(command('pause', v))}>暂停</Button>
           </div>
         </div>)}
@@ -176,16 +241,33 @@ export default function Vault({ client, account }: Context) {
           ...command('withdraw', detail.credential), referenceId: r.referenceId })}>撤回引用</Button>
       </div>)}
     </Panel>}
-    {plan && current && c && <Sensitive client={client} title={labels[c.action] + ' · 核对影响'} danger={warnings[c.action]!}
+    {!interrupted && plan && current && c && <Sensitive client={client} title={labels[c.action] + ' · 核对影响'} danger={warnings[c.action]!}
       {...(c.action === 'pause' || c.action === 'withdraw' ? {
         acknowledge: () => client.call('vaultReview', { change: c, value: '' }),
         unchanged: async () => JSON.stringify(await client.call('vaultPreview', c)) === JSON.stringify(plan.impact),
       } : {
-        secretLabel: c.action === 'rotate' ? '新凭据内容' : undefined,
-        verify: (proof, value) => client.call('vaultReview', { change: c, proof, value }),
+        secretLabel: c.action === 'rotate' && !plan.fileValue ? '新凭据内容' : undefined,
+        verify: async (proof, value) => {
+          try {
+            const ticket = await client.call('vaultReview', { change: c, proof, value: plan.fileValue ?? value })
+            if (plan.fileValue) review(active => active === plan ? { ...plan, expiresAt: ticket.expiresAt } : active)
+            return ticket
+          } catch (err) {
+            if (plan.fileValue) fileError(err)
+            throw err
+          }
+        },
       })}
-      submit={(token, secret) => save(c, token, secret)} close={() => review(undefined)}>
-      {c.action === 'rotate' && <div className={s.note}>{secretHint}</div>}
+      submit={async (token, secret) => {
+        if (!plan.fileValue) return save(c, token, secret)
+        saving.current = true
+        try { await save(c, token, plan.fileValue) } catch (err) {
+          fileError(err)
+          throw err
+        } finally { saving.current = false }
+      }} close={() => review(undefined)}>
+      {c.action === 'rotate' && <div className={s.note}>{plan.fileValue ?
+        '已固定本地文件内容。若需更换文件，请取消后重新选择。' : secretHint}</div>}
       <Details values={[
         ['凭据', current.name], ['用途', purposes[current.purpose]!],
         ['版本', 'v' + current.version + (c.action === 'rotate' ? ' → v' + (current.version + 1) : '')],

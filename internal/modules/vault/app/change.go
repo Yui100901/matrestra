@@ -142,7 +142,7 @@ func (s *Service) Preview(ctx context.Context, c api.VaultChange) (api.VaultImpa
 
 func validValue(c api.VaultChange, value string) bool {
 	write := c.Action == "create" || c.Action == "rotate"
-	return c.Action != "inspect" && write == (value != "") && len(value) <= 16384
+	return c.Action != "inspect" && write == (value != "") && len(value) <= 16384 && utf8.ValidString(value)
 }
 
 func impactOnly(action string) bool {
