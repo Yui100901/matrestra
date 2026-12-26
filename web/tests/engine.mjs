@@ -32,6 +32,18 @@ const canvasTheme = page => area(page).evaluate(el => {
   return [style.backgroundColor, style.backgroundImage, style.color, style.fontFamily, style.borderRadius]
 })
 const click = (page, name) => button(page, name).click()
+async function tool(page, name) {
+  await click(page, '更多工具')
+  await page.getByRole('menuitem', { name, exact: true }).click()
+}
+async function measureEditor(page, width, height) {
+  await page.setViewportSize({ width, height })
+  await nextPaint(page)
+  const box = await area(page).boundingBox()
+  assert.ok(box.y <= 235 && box.height >= (width <= 600 ? 300 : 650), JSON.stringify(box))
+  assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), height)
+  await noOverflow(page)
+}
 const nextPaint = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
 
 async function chooseOption(page, label, option, close = true) {
@@ -144,12 +156,13 @@ try {
       ])
       assert.match(prompt, /未保存/)
       assert.equal(await field(page, '执行图名称').inputValue(), '计算样例')
-      await page.setViewportSize({ width: 320, height: 844 })
-      await noOverflow(page)
+      await measureEditor(page, 1440, 900)
+      await measureEditor(page, 390, 844)
+      await measureEditor(page, 320, 844)
       await button(page, '添加开始节点').press('Enter')
       await text(page, '1 个节点 · 0 条连线').waitFor()
       assert.equal(await area(page).locator('[data-kind="engine.start"]').count(), 1)
-      await click(page, '撤销')
+      await tool(page, '撤销')
       await button(page, '预览数值加一').press('Space')
       const preview = await settledDialog(page)
       await text(preview, '3 个节点 · 2 条连线').waitFor()
@@ -164,11 +177,12 @@ try {
         await dialog(page).waitFor({ state: 'hidden' })
         if (!i) {
           await text(page, '3 个节点 · 2 条连线').waitFor()
-          await click(page, '撤销')
+          await tool(page, '撤销')
           await text(page, '0 个节点 · 0 条连线').waitFor()
-          await click(page, '重做')
+          await tool(page, '重做')
           await text(page, '3 个节点 · 2 条连线').waitFor()
-          await noOverflow(page)
+          await measureEditor(page, 390, 844)
+          await measureEditor(page, 1440, 900)
           await page.setViewportSize({ width: 1440, height: 960 })
         }
       }

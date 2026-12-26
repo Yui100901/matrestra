@@ -30,6 +30,14 @@
 .actions { max-width: 100%; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .body { margin: 0 auto; max-width: 1440px; padding: 28px clamp(16px, 3vw, 48px) 48px; overflow-wrap: anywhere; }
 .mobile { display: none; }
+/* Let a full-height editor share the viewport with the actual header and return link. */
+.right:has(.body > [data-workspace="canvas"]) {
+  display: flex; flex-direction: column; height: 100dvh; min-height: 0;
+}
+.body:has(> [data-workspace="canvas"]) {
+  flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0;
+  max-width: none; padding: 10px; box-sizing: border-box;
+}
 @media (max-width: 1000px), (pointer: coarse) {
   .nav a, .toggle { min-height: 44px; }
 }
