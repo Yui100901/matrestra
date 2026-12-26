@@ -6,7 +6,7 @@ import { Client, reason } from '../../api/client'
 import { features } from '@features'
 import type { Entry } from '../packages/core'
 import { Shell } from '../../patterns/Shell'
-import { NavigationContext, nodeHref, type WorkspaceSelection } from '../../patterns/Navigation'
+import { NavigationContext, nodeHref, PageLink, type WorkspaceSelection } from '../../patterns/Navigation'
 import { useVisits } from '../../patterns/visits'
 import { LoadState } from '../../ui'
 import Security from './Security'
@@ -57,7 +57,7 @@ export default function Workspace(props: Context) {
   const previous = returnPath && links.find(v => v.href === returnPath || v.alias?.href === returnPath ||
     (v.id === 'home' && ['/', '/console', '/console/'].includes(returnPath)))
   const [local, localReturn] = useState(false)
-  const [path = '', query] = route.split('?')
+  const path = route.split('?', 1)[0]!
   const [transition, setTransition] = useState(false)
   const [error, setError] = useState('')
   const direct = passwordPrompt ? undefined : features.find(entry => entry.standalone && path === '/console/' + entry.id)
@@ -69,7 +69,7 @@ export default function Workspace(props: Context) {
       remember(prev => [pageId, ...prev.filter(id => id !== pageId)].slice(0, 5))
     }
   }, [pageId, passwordPrompt])
-  const params = new URLSearchParams(query)
+  const params = new URLSearchParams(route.slice(path.length))
   const hasReturn = !!previous && !!page && !passwordPrompt &&
     !(page.id === 'projects' && ['delivery', 'scenes'].includes(params.get('from') ?? ''))
   const node = page?.nodeTarget ? params.get('node') ?? '' : ''
@@ -139,7 +139,14 @@ export default function Workspace(props: Context) {
         <Button type="link" onClick={() => history.back()}>返回{previous.label}</Button>
       </div>}
       <Suspense fallback={<LoadState state="loading" />}>
-        {page ? <page.Page key={pageKey + '/' + entry.id} {...props} /> : <LoadState state="forbidden" />}
+        {page ? <page.Page key={pageKey + '/' + entry.id} {...props} /> :
+          <Alert showIcon type="warning" title="没有访问权限" description={<>
+            此页面在当前空间不可用。请从工作台选择可用功能，或核对自己的权限。
+            <div className={s.memberLinks}>
+              <PageLink to="home" label="返回工作台" />
+              <PageLink to="capabilities" label="查看我的权限" />
+            </div>
+          </>} />}
       </Suspense>
     </NavigationContext.Provider>
   </Shell>
