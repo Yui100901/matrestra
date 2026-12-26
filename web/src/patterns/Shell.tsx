@@ -7,7 +7,7 @@ import s from './Shell.module.css'
 
 type Link = {
   id: string; label: string; icon: ReactNode; href: string; section?: string
-  keywords?: string[]; searchOnly?: boolean; searchSection?: string; related?: Link[]
+  keywords?: string[]; searchOnly?: boolean; searchSection?: string; pinned?: boolean; related?: Link[]
 }
 type Props = {
   context: ReactNode
@@ -98,9 +98,10 @@ export function Shell({ context, active, links, actions, children, footer, navig
   const term = query.trim().toLowerCase()
   // Exact page names and IDs take precedence over keywords and group names.
   const exact = term && links.find(link => link.label.toLowerCase() === term || link.id === term)
+  const fixed = term ? [] : links.filter(link => link.pinned && !link.searchOnly)
   const grouped = new Map<string, Link[]>()
   for (const link of links) {
-    if (link.searchOnly && !term) continue
+    if (!term && (link.searchOnly || link.pinned)) continue
     const section = link.section ?? ''
     if (!matchesSearch(term, link.searchSection ?? section, link.id, link.label, ...(link.keywords ?? []))) continue
     const group = grouped.get(section)
@@ -121,6 +122,9 @@ export function Shell({ context, active, links, actions, children, footer, navig
     search('')
     navigate(href)
   }
+  const row = (link: Link) => <MenuRow key={link.id} link={term ? { ...link, related: undefined } : link}
+    active={active} go={navigate ? go : undefined} expanded={related === link.id}
+    toggle={() => reveal(related === link.id ? '' : link.id)} />
   const nav = <nav aria-label="功能导航" className={s.nav}>
     {navigate && links.length > 1 && <div className={s.search}>
       <Input prefix={<SearchOutlined />} aria-label="查找菜单" placeholder={extraSearch ? '查找菜单或节点' : '查找菜单'} value={query} allowClear
@@ -131,20 +135,22 @@ export function Shell({ context, active, links, actions, children, footer, navig
           if (e.key === 'Escape' && query) { e.stopPropagation(); search('') }
         }} />
     </div>}
-    <div className={s.groups}>
-    {!groups.length && <span role="status">没有匹配的功能</span>}
-    {groups.map(([section, entries]) => {
-      const expanded = !!term || !collapsed.includes(section)
-      return <div key={section} className={s.section}>
-      {section && <button className={s.toggle} type="button" aria-expanded={expanded} disabled={!!term}
-        onClick={() => fold(list => expanded ? [...list, section] : list.filter(v => v !== section))}>
-        {section}<DownOutlined aria-hidden="true" />
-      </button>}
-      {expanded && entries.map(link => <MenuRow key={link.id} link={term ? { ...link, related: undefined } : link}
-        active={active} go={navigate ? go : undefined} expanded={related === link.id}
-        toggle={() => reveal(related === link.id ? '' : link.id)} />)}
-    </div>})}
-    {term && extraSearch?.(term, go)}
+    <div className={s.entries}>
+      {fixed.length > 0 && <div className={s.pinned}>{fixed.map(row)}</div>}
+      <div className={s.groups}>
+        {!fixed.length && !groups.length && <span role="status">没有匹配的功能</span>}
+        {groups.map(([section, entries]) => {
+          const expanded = !!term || !collapsed.includes(section)
+          return <div key={section} className={s.section}>
+            {section && <button className={s.toggle} type="button" aria-expanded={expanded} disabled={!!term}
+              onClick={() => fold(list => expanded ? [...list, section] : list.filter(v => v !== section))}>
+              {section}<DownOutlined aria-hidden="true" />
+            </button>}
+            {expanded && entries.map(row)}
+          </div>
+        })}
+        {term && extraSearch?.(term, go)}
+      </div>
     </div>
   </nav>
 

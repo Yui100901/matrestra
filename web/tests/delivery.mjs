@@ -323,7 +323,8 @@ try {
       await page.goto(url + '/console/delivery?project=' + other.id)
       await identifier(page, other.id).first().waitFor()
       const menu = async (name, expected) => {
-        await page.getByRole('link', { name, exact: true }).click()
+        await field(page, '查找菜单').fill(name)
+        await page.getByRole('navigation', { name: '功能导航' }).getByRole('link', { name, exact: true }).click()
         await identifier(page.locator('main'), expected.id).first().waitFor()
         await page.locator('main').getByText(expected.name, { exact: false }).first().waitFor()
       }

@@ -3,6 +3,7 @@ import { allGroups, defaultGroups, groups, readGroups, workspaceMenu } from '../
 
 const rows = groups.flatMap(g => g.rows)
 assert.equal(allGroups.length, 7)
+assert.deepEqual(defaultGroups, allGroups)
 assert.equal(rows.length, 22)
 const peers = rows.flat()
 assert.equal(new Set(peers).size, peers.length)
@@ -28,6 +29,7 @@ for (let mask = 0; mask < 2 ** allGroups.length; ++mask) {
   const compact = allGroups.filter((_, i) => mask & 1 << i)
   assert.deepEqual(readGroups(JSON.stringify(compact)), compact)
   const visible = verify(entries, compact, 'home')
+  assert.deepEqual(ids(visible.filter(v => v.pinned)), mask ? pinned : [])
   if (!mask) assert.equal(visible.length, 37)
   else assert.deepEqual(ids(visible.slice(0, 3)), pinned)
   if (compact.length === 7) assert.equal(visible.length, 25)

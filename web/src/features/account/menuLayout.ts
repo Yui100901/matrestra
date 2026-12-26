@@ -27,7 +27,7 @@ export const groups = [
 export type Group = (typeof groups)[number]
 export type GroupKey = Group['key']
 export const allGroups = groups.map(g => g.key)
-export const defaultGroups: GroupKey[] = []
+export const defaultGroups: GroupKey[] = allGroups
 
 export function readGroups(saved: string | null) {
   if (saved !== null) {
@@ -54,7 +54,7 @@ export function workspaceMenu<T extends Item>(items: T[], compact: GroupKey[], a
   const personal = items.filter(v => v.section === '个人' || (v.id === 'references' && compact.includes('apps')))
   // The flat search list is also used to resolve menu navigation. Preserve
   // the exact authorized href, including the current node where applicable.
-  const links: (T & { related?: T[]; searchSection?: string })[] = []
+  const links: (T & { related?: T[]; searchSection?: string; pinned: boolean })[] = []
   function put(item: T, section = item.section, searchOnly = !!item.searchOnly, related?: T[]) {
     const keywords = [...(item.keywords ?? [])]
     if (item.accountLabel) keywords.push(item.accountLabel)
@@ -62,7 +62,8 @@ export function workspaceMenu<T extends Item>(items: T[], compact: GroupKey[], a
     // 空间管理 is also a permission-gated page. A user without that
     // page must not hit Enter on its old name and land in another editor.
     const searchSection = section === '空间管理' ? '' : section
-    links.push({ ...item, section, searchSection, searchOnly, keywords, related })
+    links.push({ ...item, section, searchSection, searchOnly, keywords, related,
+      pinned: compact.length > 0 && pinned.includes(item.id) })
     byId.delete(item.id)
   }
 

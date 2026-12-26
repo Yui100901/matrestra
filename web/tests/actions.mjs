@@ -246,6 +246,7 @@ try {
       assert.equal(new URL(controller.url()).searchParams.get('node'), left.node.id)
       await field(controller, 'brightness').waitFor()
     }
+    await button(controller, '设备观测的相关入口').click()
     await to('设备动作')
     await checkLeft()
     await controller.reload()

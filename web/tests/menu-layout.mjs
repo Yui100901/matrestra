@@ -28,10 +28,12 @@ export async function preferences(page, change, confirm = true) {
 // Run on the existing full-permission host, without adding any test-only
 // navigation endpoint. The layout control must not reload or reset a form.
 export async function checkLayout(page, url) {
-  const classic = await visible(page)
-  assert.equal(classic.length, 37)
   const compact = dialog => button(dialog, '全部精简').click()
   const restore = dialog => button(dialog, '恢复旧版菜单').click()
+  assert.deepEqual(await visible(page), top)
+  await preferences(page, restore)
+  const classic = await visible(page)
+  assert.equal(classic.length, 37)
   await preferences(page, compact, false)
   assert.deepEqual(await visible(page), classic)
   await preferences(page, async dialog => {
@@ -45,6 +47,10 @@ export async function checkLayout(page, url) {
   await page.reload()
   await link(page, '工作台').waitFor()
   assert.deepEqual(await visible(page), top)
+  const calendar = link(page, '计划周历')
+  const before = await calendar.boundingBox()
+  await link(page, '模块管理').scrollIntoViewIfNeeded()
+  assert.equal((await calendar.boundingBox()).y, before.y)
   await button(page, '账号菜单').click()
   for (const name of ['我的引用', '个人安全', '我的权限', '邮件通知']) {
     const label = name === '我的引用' ? '我的凭据引用' : name
@@ -58,6 +64,20 @@ export async function checkLayout(page, url) {
   await page.keyboard.press('Escape')
   assert.equal(await ssh.count(), 0)
   assert.ok(await more.evaluate(el => el === document.activeElement))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await button(page, '打开导航').press('Enter')
+  await more.press('Enter')
+  await ssh.press('Escape')
+  assert.ok(await more.evaluate(el => el === document.activeElement))
+  await page.setViewportSize({ width: 844, height: 320 })
+  const last = link(page, '模块管理')
+  await last.focus()
+  const box = await last.boundingBox()
+  const topField = await search(page).boundingBox()
+  assert.ok(box.y >= topField.y + topField.height && box.y + box.height <= 320)
+  await page.keyboard.press('Escape')
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
+  await page.setViewportSize({ width: 1440, height: 900 })
   await more.press('Space')
   await ssh.press('Enter')
   await page.waitForURL(url + '/console/ssh')
