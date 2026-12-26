@@ -247,6 +247,11 @@ func (b *buildLab) products(t *testing.T, p api.BuildProfile) []api.Artifact {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return b.productsFromLock(t, p, lock)
+}
+
+func (b *buildLab) productsFromLock(t *testing.T, p api.BuildProfile, lock api.RepoLock) []api.Artifact {
+	t.Helper()
 	d := graphSequence(buildNode(p, "make", api.GraphInput{Name: "repository", Value: &lock.ID}))
 	for i, key := range []string{"artifact", "secondary"} {
 		if i >= len(p.Products) {
