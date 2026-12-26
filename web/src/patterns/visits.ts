@@ -19,6 +19,7 @@ export type Filters = {
   cursors?: { before: number; id: string }[]
   inbox?: { before: number; unread: boolean; feedBefore: number; alertsOnly: boolean }
   audit?: { field: string; category: string; start: string; end: string; outcome: string; pages: string[]; expanded: boolean }
+  delegation?: { member: string; permission: string; source: string; status: string }
   calendar?: { day: string; zone: string; inactive: boolean; conflicts: boolean; page: number }
 }
 export type ListMemory = { filters?: Filters; lastBatch?: string; y?: number; row?: string }
