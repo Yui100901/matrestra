@@ -58,6 +58,10 @@ export default function Conversation({ client, account, proposal, submitted, off
   const [session, setSession] = useState(empty)
   const [question, edit] = useState('')
   const editor = useRef<HTMLLabelElement>(null)
+  const composer = useRef<HTMLDivElement>(null)
+  const example = useRef<HTMLButtonElement>(null)
+  const submit = useRef<HTMLButtonElement>(null)
+  const moveFocus = useRef<'template' | 'example' | null>(null)
   const range = useRef<[number, number, HTMLTextAreaElement['selectionDirection']] | null>(null)
   // Only tell the other sections whether a draft exists. The text and
   // selection live with this mounted editor and never cross the tab boundary.
@@ -96,6 +100,20 @@ export default function Conversation({ client, account, proposal, submitted, off
   const manual = [...account.permissions, ...account.scoped].includes('engine.read')
   const manage = account.permissions.includes('ai.manage')
   const running = session.turns.at(-1)?.state === 'running'
+  // Only a deliberate shortcut moves focus. A background update, resizing
+  // the viewport or typing after filling the example must never move it.
+  useLayoutEffect(() => {
+    const source = moveFocus.current
+    if (!source || !active || !template || !composer.current) return
+    moveFocus.current = null
+    const next = source === 'example' ? submit.current : example.current
+    const field = editor.current?.querySelector('textarea')
+    const target = next && !next.disabled ? next : field
+    target?.focus({ preventScroll: true })
+    const bounds = composer.current.getBoundingClientRect()
+    const height = window.visualViewport?.height ?? window.innerHeight
+    if (bounds.bottom > height || bounds.top < 0) composer.current.scrollIntoView({ block: 'center' })
+  }, [template, active, unsent])
   async function read(id: string) {
     report('')
     const latest = await client.call('assistantSession', { id })
@@ -121,7 +139,7 @@ export default function Conversation({ client, account, proposal, submitted, off
     setDrafting(enabled); setDiagnose(false); setPreview(undefined); setPlan(blankPlan); remember(undefined); clear(); report('')
   }
   return <Panel title="问答与草稿预览" extra={<div className={s.actions}>
-    {(manual || create) && !drafting && <Button type="primary" disabled={busy} onClick={() => toggleDraft(true)}>使用离线模板</Button>}
+    {(manual || create) && !drafting && <Button type="primary" disabled={busy} onClick={() => { moveFocus.current = 'template'; toggleDraft(true) }}>使用离线模板</Button>}
     {(manual || create) && <PageLink to="engine" label="打开手工工作台" />}
     {manage && <Button onClick={settings}>检查模型设置</Button>}
   </div>}>
@@ -167,25 +185,30 @@ export default function Conversation({ client, account, proposal, submitted, off
           <div className={s.muted}>{preview.revision ? '仅发送上列编号、类型和摘要，不含对象标识。' : '移除不可用的来源后请重新预览。'}</div>
         </div>}
       </>}
-      <div className={s.muted}>{template ? '模板在本机生成，无需模型或适配器。预览不会保存、发布或运行。' :
-        <>{!drafting && '仅发送本轮问题和已预览的摘要，不发送历史。'}请勿输入凭据、敏感日志或个人信息。模型建议需要人工核对。</>}</div>
-      {!canUse ? <Alert type="info" showIcon title="提问需要凭据使用权和本人获准的模型连接。" /> :
-        <label ref={editor} className={s.field}>本轮问题
-          <Input.TextArea onBlur={({ currentTarget: input }) => {
-            range.current = [input.selectionStart, input.selectionEnd, input.selectionDirection]
-          }} aria-label="本轮问题" rows={template ? 2 : 3} maxLength={2048} disabled={busy}
-            placeholder={template ? '例如，并行等待，汇合后结束' : '例如，如何核对部署步骤的输入？'} value={question}
-            onChange={e => { edit(e.target.value); remember(undefined); clear(); report('') }} />
-        </label>}
-      {error && <Alert type="error" showIcon title={error} description="可读取会话核对结果。如未发出，请检查问题是否含敏感字段、模型连接或权限是否已变更。" />}
-      {notice && <Alert type="info" showIcon title={notice} />}
-      {canUse && <div className={s.actions}>
-        <Button type="primary" aria-busy={busy} disabled={busy || !question.trim() || (!template && !!offline) || running || (drafting && !create && !plan.graphId) || (diagnose && !preview?.revision)} onClick={() => void run(send)}>
-          {busy ? '处理中…' : pending ? '核对原请求' : drafting ? '生成并检查' : '发送问题'}
-        </Button>
-        {template && !question && <Button disabled={busy} onClick={() => edit('并行等待，汇合后结束')}>填入示例</Button>}
-        {question && <Button disabled={busy} onClick={() => { edit(''); remember(undefined); clear(); report('') }}>清空问题</Button>}
-      </div>}
+      <div ref={composer} className={s.stack}>
+        <div className={s.muted}>{template ? '模板在本机生成，无需模型或适配器。预览不会保存、发布或运行。' :
+          <>{!drafting && '仅发送本轮问题和已预览的摘要，不发送历史。'}请勿输入凭据、敏感日志或个人信息。模型建议需要人工核对。</>}</div>
+        {!canUse ? <Alert type="info" showIcon title="提问需要凭据使用权和本人获准的模型连接。" /> :
+          <label ref={editor} className={s.field}>本轮问题
+            <Input.TextArea onBlur={({ currentTarget: input }) => {
+              range.current = [input.selectionStart, input.selectionEnd, input.selectionDirection]
+            }} aria-label="本轮问题" rows={template ? 2 : 3} maxLength={2048} disabled={busy}
+              placeholder={template ? '例如，并行等待，汇合后结束' : '例如，如何核对部署步骤的输入？'} value={question}
+              onChange={e => { edit(e.target.value); remember(undefined); clear(); report('') }} />
+          </label>}
+        {error && <Alert type="error" showIcon title={error} description="可读取会话核对结果。如未发出，请检查问题是否含敏感字段、模型连接或权限是否已变更。" />}
+        {notice && <Alert type="info" showIcon title={notice} />}
+        {canUse && <div className={s.actions}>
+          <Button ref={submit} type="primary" aria-busy={busy} disabled={busy || !question.trim() || (!template && !!offline) || running || (drafting && !create && !plan.graphId) || (diagnose && !preview?.revision)} onClick={() => void run(send)}>
+            {busy ? '处理中…' : pending ? '核对原请求' : drafting ? '生成并检查' : '发送问题'}
+          </Button>
+          {template && !question && <Button ref={example} disabled={busy} onClick={() => {
+            moveFocus.current = 'example'
+            edit('并行等待，汇合后结束')
+          }}>填入示例</Button>}
+          {question && <Button disabled={busy} onClick={() => { edit(''); remember(undefined); clear(); report('') }}>清空问题</Button>}
+        </div>}
+      </div>
     </div>
   </Panel>
 }

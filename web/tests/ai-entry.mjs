@@ -6,7 +6,7 @@ import { api, assign, button, enable, field, member, noOverflow, text } from './
 
 const link = (page, name) => page.getByRole('link', { name, exact: true })
 
-async function firstScreen(page, ...items) {
+async function inView(page, ...items) {
   const { width, height } = page.viewportSize()
   for (const item of items) {
     await item.waitFor()
@@ -14,8 +14,12 @@ async function firstScreen(page, ...items) {
     assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height,
       width + 'px: ' + item + ' outside first screen: ' + JSON.stringify(box))
   }
-  assert.equal(await page.evaluate(() => scrollY), 0)
   await noOverflow(page)
+}
+
+async function firstScreen(page, ...items) {
+  await inView(page, ...items)
+  assert.equal(await page.evaluate(() => scrollY), 0)
 }
 
 export async function checkEntry(browser) {
@@ -33,7 +37,8 @@ export async function checkEntry(browser) {
     await api(admin, url, 'me/password/skip', {})
     await enable(admin, url, 'vault', 'engine', 'ai')
     const home = url + '/console/ai'
-    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 },
+      { width: 375, height: 667 }, { width: 320, height: 640 }]) {
       await admin.setViewportSize(viewport)
       await admin.goto(home)
       await text(admin, '未配置外部模型，可直接使用离线模板预览执行图。').waitFor()
@@ -43,9 +48,22 @@ export async function checkEntry(browser) {
       const example = button(admin, '填入示例')
       const submit = button(admin, '生成并检查')
       const question = field(admin, '本轮问题')
-      await firstScreen(admin, question, example, submit)
-      await example.click()
-      await firstScreen(admin, submit)
+      const check = viewport.height < 700 ? inView : firstScreen
+      await check(admin, question, example, submit)
+      assert.ok(await submit.isDisabled())
+      assert.ok(await example.evaluate(el => document.activeElement === el))
+      await admin.keyboard.press('Enter')
+      await check(admin, submit)
+      assert.equal(await question.inputValue(), '并行等待，汇合后结束')
+      assert.ok(await submit.evaluate(el => document.activeElement === el))
+      if (viewport.width === 320) {
+        await admin.setViewportSize({ width: 320, height: 420 })
+        await question.focus()
+        await admin.keyboard.press('End')
+        await admin.setViewportSize(viewport)
+        assert.ok(await question.evaluate(el => document.activeElement === el))
+        await noOverflow(admin)
+      }
       const [response] = await Promise.all([
         admin.waitForResponse(r => r.url() === url + '/api/v1/ai/ask'),
         submit.click(),
@@ -57,6 +75,7 @@ export async function checkEntry(browser) {
       await noOverflow(admin)
     }
 
+    await admin.setViewportSize({ width: 390, height: 844 })
     await admin.goto(home)
     const input = field(admin, '本轮问题')
     const unsent = '只留在当前页面的未提交问题'
