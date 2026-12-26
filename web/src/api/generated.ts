@@ -2956,6 +2956,7 @@ export interface NodeSchema {
   actions: Array<ActionSpec>;
 }
 export interface NodeType {
+  builtin?: boolean;
   id: string;
   name: string;
   kind: string;

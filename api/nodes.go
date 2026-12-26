@@ -37,6 +37,7 @@ type NodeSchema struct {
 	Actions    []ActionSpec `json:"actions"`
 }
 type NodeType struct {
+	Builtin bool       `json:"builtin,omitempty"`
 	ID      string     `json:"id"`
 	Name    string     `json:"name"`
 	Kind    string     `json:"kind"`

@@ -156,6 +156,11 @@ func (s *Service) Save(ctx context.Context, in api.SaveNode) (api.Node, error) {
 }
 
 func (s *Service) persist(ctx context.Context, tx *sql.Tx, space string, v *api.NodeDetail) error {
+	if v.TypeID == serverTypeID && v.Revision == 1 {
+		if err := ensureServerType(ctx, tx, space, v.Version); err != nil {
+			return err
+		}
+	}
 	if v.Revision == 1 {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO node_instances(space_id,id,name,type_id,version,revision,retired)
  VALUES(?,?,?,?,?,?,0)`, space, v.ID, v.Name, v.TypeID, v.Version, v.Revision); err != nil {

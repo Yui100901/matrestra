@@ -42,6 +42,13 @@ func decodeType(row interface{ Scan(...any) error }) (api.NodeType, error) {
 }
 
 func definition(ctx context.Context, tx *sql.Tx, space string, ref api.TypeRef) (api.NodeType, error) {
+	if ref.ID == serverTypeID {
+		v := serverType()
+		if ref.Version != v.Version {
+			return api.NodeType{}, access.ErrDenied
+		}
+		return v, nil
+	}
 	return decodeType(tx.QueryRowContext(ctx, `SELECT t.id,t.kind,r.name,r.version,r.definition
  FROM node_types t JOIN node_releases r ON r.space_id=t.space_id AND r.type_id=t.id
  WHERE t.space_id=? AND t.id=? AND r.version=?`, space, ref.ID, ref.Version))
@@ -57,7 +64,7 @@ func (s *Service) Types(ctx context.Context) ([]api.NodeType, error) {
 	err := s.Run(ctx, "nodes.types", "nodes.types", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		rows, err := tx.QueryContext(ctx, `SELECT t.id,t.kind,r.name,r.version,r.definition
  FROM node_types t JOIN node_releases r ON r.space_id=t.space_id AND r.type_id=t.id AND r.version=t.version
- WHERE t.space_id=? ORDER BY t.name,t.id`, a.Space)
+ WHERE t.space_id=? AND t.id<>? ORDER BY t.name,t.id`, a.Space, serverTypeID)
 		if err != nil {
 			return err
 		}
@@ -74,7 +81,7 @@ func (s *Service) Types(ctx context.Context) ([]api.NodeType, error) {
 	if err != nil {
 		return nil, err
 	}
-	return list, nil
+	return append(list, serverType()), nil
 }
 
 func (s *Service) Version(ctx context.Context, in api.TypeRef) (api.NodeType, error) {
@@ -89,7 +96,7 @@ func (s *Service) Version(ctx context.Context, in api.TypeRef) (api.NodeType, er
 
 func typeImpact(ctx context.Context, tx *sql.Tx, space string, in api.NodeType) (api.TypeImpact, error) {
 	out := api.TypeImpact{NextVersion: 1, Breaking: []string{}}
-	if !domain.Definition(in) || (in.ID == "") != (in.Version == 0) || in.Version < 0 {
+	if in.Builtin || in.ID == serverTypeID || !domain.Definition(in) || (in.ID == "") != (in.Version == 0) || in.Version < 0 {
 		return out, access.ErrInvalid
 	}
 	var n int
