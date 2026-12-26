@@ -121,6 +121,7 @@ var Endpoints = []Endpoint{
 	{"graphRules", "POST", "/api/v1/engine/rules", GraphRules{}, GraphRef{}},
 	{"graphWeek", "POST", "/api/v1/engine/week", ScheduleWeek{}, WeekQuery{}},
 	{"graphTrial", "POST", "/api/v1/engine/rules/trial", RuleTrial{}, RuleSpec{}},
+	{"graphRulePreview", "POST", "/api/v1/engine/rules/preview", RuleImpact{}, RuleChange{}},
 	{"graphRuleReview", "POST", "/api/v1/engine/rules/review", Ticket{}, RuleReview{}},
 	{"graphRuleApply", "POST", "/api/v1/engine/rules/apply", GraphRule{}, RuleApply{}},
 	{"graphInvoke", "POST", "/api/v1/engine/invoke", RuleOutcome{}, RuleInvoke{}},

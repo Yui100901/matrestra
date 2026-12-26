@@ -37,7 +37,20 @@ func automationLab(t *testing.T) *ruleLab {
 
 func (h *ruleLab) change(t *testing.T, c api.RuleChange) api.GraphRule {
 	t.Helper()
-	ticket, err := h.svc.RuleReview(h.operatorCtx, api.RuleReview{Change: c, Proof: operatorProof()})
+	impact, err := h.svc.RulePreview(h.operatorCtx, c)
+	if err != nil || impact.Member != h.binding.MemberID {
+		t.Fatal("rule impact", impact, err)
+	}
+	var proof api.Proof
+	if impact.Verification {
+		proof = operatorProof()
+	}
+	if impact.Confirmation {
+		if _, err := h.svc.RuleApply(h.operatorCtx, api.RuleApply{Change: c}); err == nil {
+			t.Fatal("missing rule consent", c.Action)
+		}
+	}
+	ticket, err := h.svc.RuleReview(h.operatorCtx, api.RuleReview{Change: c, Proof: proof})
 	if err != nil {
 		t.Fatal(c.Action, err)
 	}
