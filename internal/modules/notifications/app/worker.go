@@ -68,7 +68,13 @@ func (s *Service) claim(ctx context.Context, tx *sql.Tx, job string) (item, chan
 	if !errors.Is(err, sql.ErrNoRows) {
 		return v, c, err
 	}
-	err = tx.QueryRowContext(ctx, `SELECT space_id,id FROM notification_mail WHERE state='queued' AND next_at<=? ORDER BY next_at,seq LIMIT 1`, now.UnixMilli()).Scan(&space, &id)
+	// Rate-limited verification codes expire in ten minutes. Seek the
+	// oldest eligible code first, without sorting a backlog of alerts.
+	err = tx.QueryRowContext(ctx, `SELECT space_id,id FROM notification_mail WHERE state='queued' AND kind='verify'
+ AND next_at<=? ORDER BY next_at,seq LIMIT 1`, now.UnixMilli()).Scan(&space, &id)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = tx.QueryRowContext(ctx, `SELECT space_id,id FROM notification_mail WHERE state='queued' AND next_at<=? ORDER BY next_at,seq LIMIT 1`, now.UnixMilli()).Scan(&space, &id)
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return v, c, nil
 	}

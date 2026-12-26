@@ -273,6 +273,35 @@ func TestNotificationMailLifecycle(t *testing.T) {
 	}
 }
 
+// Verification expires after ten minutes. Bulk deliveries already waiting
+// when a user subscribes must not consume the code's entire lifetime.
+func TestNotificationMailVerificationPriority(t *testing.T) {
+	h := mailFixture(t, featureFixture(t, vault.Bundle, notifications.Bundle))
+	_, recipient, _ := h.operator(t, "recipient", "notifications.receive")
+	h.verify(t, h.sender, "sender@example.org")
+	pending, err := h.service.Test(h.sender)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.now = h.now.Add(time.Second)
+	h.result = transport.Retry
+	code := h.request(t, recipient, "recipient@example.org")
+	waiting := h.latest(t, recipient, "queued")
+	h.result = transport.Accepted
+	h.tick(t)
+	if len(h.sent) != 3 || h.sent[2].ID != pending.ID || h.sent[2].Kind != "test" {
+		t.Fatal("code in backoff blocked the waiting delivery")
+	}
+	h.now = time.UnixMilli(waiting.NextAt)
+	h.tick(t)
+	if len(h.sent) != 4 || h.sent[3].ID != waiting.ID || h.sent[3].Code != code {
+		t.Fatal("retried verification changed")
+	}
+	if _, err := h.service.VerifyEmail(recipient, api.EmailVerify{Code: code}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // An application restart between accepting a message and persisting a
 // receipt must require reconciliation, even if the platform retries the job.
 func TestNotificationMailLostReceipt(t *testing.T) {

@@ -294,7 +294,8 @@
   {
     "id": "notifications",
     "migrations": [
-      "001_mail.sql"
+      "001_mail.sql",
+      "002_verification_queue.sql"
     ],
     "page": {
       "title": "邮件通知",
