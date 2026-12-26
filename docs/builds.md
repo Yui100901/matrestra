@@ -1,5 +1,7 @@
 # 项目 Shell 构建
 
+配置产物前先[试算交付容量](delivery-capacity.md)，核对源码归档、构建产物和作业秘密约束。
+
 安装 delivery 或 complete，启用依赖。系统管理员用 `MATRESTRA_BUILD_HOSTS` 显式登记隔离的 Linux 构建机，默认没有任何机器可运行 Shell。例中的空间标识和指纹应替换为安装环境的实际值。
 
 ```json
