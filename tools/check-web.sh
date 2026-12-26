@@ -55,6 +55,7 @@ case $suite in
 esac
 if [[ $suite != web-integration ]]; then
   node tests/installation-root.mjs
+  node tests/module-sync.mjs
   node tests/experience.mjs
 fi
 if [[ $suite != web ]]; then
