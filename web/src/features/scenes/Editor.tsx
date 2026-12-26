@@ -17,7 +17,7 @@ export function Description({ item: o }: { item: SceneOperation }) {
   return <div className={s.note}>
     <strong>{o.name} · {version(o.ref)}</strong>
     <div>{sources[o.source]} · 绑定修订 {o.bindingRevision} · {o.kind === 'action' ? '单台动作' : '流程 v' + o.graphVersion} · 入口 {o.entry}</div>
-    {o.appId && <div>应用 <CopyableID value={o.appId} label="复制应用编号" /></div>}
+    {o.source === 'APP' && <div>仅接受另行获授权的控制端应用调用。</div>}
     {o.graphId && <div>流程 <CopyableID value={o.graphId} label="复制流程编号" /></div>}
     {o.callerProject && <div>允许的上游项目 <CopyableID value={o.callerProject} label="复制上游项目编号" /></div>}
     {o.trigger && <div>触发条件 · {o.trigger.role} / {o.trigger.field} / {o.trigger.kind}</div>}
