@@ -273,7 +273,7 @@ try {
     assert.equal(other.space.slug, 'other')
     assert.ok(other.member.installationRoot && other.permissions.includes('products.create'))
     const second = await createProject('第二空间项目')
-    await page.getByRole('link', { name: '项目工作台', exact: true }).click()
+    await page.getByRole('link', { name: '项目管理', exact: true }).click()
     await page.getByText(/请重新选择项目/).waitFor()
     await button(page, second.name).waitFor()
     assert.equal(await button(page, '预览删除').count(), 0)
