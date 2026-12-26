@@ -2082,6 +2082,8 @@ export interface ProductRef {
   id: string;
 }
 export interface ProductImpact {
+  restored?: Array<string>;
+  requiresProof: boolean;
   current: Product | null;
   affected: Array<string>;
   deviceRevision: number;
@@ -2102,7 +2104,7 @@ export interface ProductChange {
 }
 export interface ProductReview {
   change: ProductChange;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface ApplyProduct {
   change: ProductChange;

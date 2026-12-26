@@ -340,7 +340,7 @@ try {
       await page.goto(url + '/console/delivery?project=' + project.id + '&project=' + other.id)
       await page.getByText(/请重新选择项目/).waitFor()
       assert.equal(await page.getByRole('tab').count(), 0)
-      await page.getByRole('link', { name: '项目工作台', exact: true }).click()
+      await page.getByRole('link', { name: '项目管理', exact: true }).click()
       await page.getByText(/请重新选择项目/).waitFor()
       await button(page, project.name).click()
       await identifier(page, project.id).first().waitFor()

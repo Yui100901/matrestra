@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
 import { api, assign, button, field, member, text } from './live.mjs'
 import { fixtures, optional, paths, root } from './navigation-cases.mjs'
-import { checkAccountMenu } from './menu-layout.mjs'
+import { checkAccountMenu, pages } from './menu-layout.mjs'
 
 const nav = page => page.getByRole('navigation', { name: '功能导航' })
 const search = page => field(nav(page), '查找菜单')
@@ -196,24 +196,24 @@ async function partial(page, admin, url, user, data, all) {
   await search(page).press('Enter')
   assert.equal(new URL(page.url()).pathname, '/console/members')
   await search(page).press('Escape')
-  assert.deepEqual(await nav(page).getByRole('link').allTextContents(), ['工作台', '成员管理'])
-  assert.equal(await button(nav(page), '成员管理的相关入口').count(), 0)
+  assert.deepEqual(await nav(page).getByRole('link').allTextContents(), ['工作台', '成员与空间'])
+  assert.equal(await pages(page, '成员与空间').count(), 0)
+  assert.equal(await link(page, '成员与空间').getAttribute('href'), '/console/members')
   await checkAccountMenu(page, ['个人安全', '我的权限'])
   await find(page, entry('spaces'), false)
   await status(page, url, entry('spaces'), 403)
   await unavailable(page, url, entry('spaces'))
 
-  // Losing the expanded peer must remove its link and toggle in place
-  // without hiding the still-authorized member list.
+  // Losing the second page removes the in-page navigation, but not
+  // the stable domain entry or the still-authorized member list.
   const spaces = await give('管理空间', ['platform.spaces'])
   await visit('members')
-  const toggle = button(nav(page), '成员管理的相关入口')
-  await toggle.press('Enter')
-  await link(page, '空间管理').waitFor()
+  const section = pages(page, '成员与空间')
+  await section.getByRole('link', { name: '空间管理', exact: true }).waitFor()
   await remove(spaces)
-  await link(page, '空间管理').waitFor({ state: 'hidden' })
+  await section.waitFor({ state: 'detached' })
   await title(page, '成员管理')
-  assert.equal(await toggle.count(), 0)
+  assert.equal(await link(page, '成员与空间').getAttribute('aria-current'), 'page')
   await find(page, entry('spaces'), false)
   await status(page, url, entry('spaces'), 403)
   await remove(members)
@@ -265,6 +265,8 @@ async function partial(page, admin, url, user, data, all) {
   page.on('request', record)
   const group = await give('无节点读取权', ['nodes.groups'])
   await visit('node-groups')
+  assert.equal(await link(page, '节点管理').getAttribute('href'), '/console/node-groups')
+  assert.equal(await pages(page, '节点管理').count(), 0)
   await page.getByText(/查看分组需要组内全部节点的读取权限/).waitFor()
   assert.ok(!reads.has('/api/v1/nodes/groups') && !reads.has('/api/v1/nodes'))
   await remove(group)
@@ -290,6 +292,7 @@ async function partial(page, admin, url, user, data, all) {
   await status(page, url, entry('devices'), 403)
   await status(page, url, entry('device-overview'), 200)
   await visit('device-overview')
+  assert.equal(await pages(page, '设备管理').getByRole('link', { name: '设备接入' }).count(), 0)
   await remove(feed)
   await denied(page)
   page.off('request', record)

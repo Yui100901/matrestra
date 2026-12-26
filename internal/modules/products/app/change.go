@@ -18,6 +18,12 @@ type decision struct {
 	Install api.Installation
 }
 
+// A draft cannot publish, schedule or change an installation. Other actions
+// still need a ticket even when no installations currently exist.
+func (x decision) directSave() bool {
+	return len(x.Impact.Affected) == 0 && slices.Contains([]string{"create", "rename", "draft"}, x.Change.Action)
+}
+
 func permission(action string) string {
 	switch action {
 	case "create":
@@ -81,6 +87,19 @@ func version(d api.ProductDetail, id string) api.Release {
 	return api.Release{}
 }
 
+// Check after authorization so an unauthorized caller cannot probe names.
+// The unique constraint and guarded writes remain authoritative at commit.
+func checkName(ctx context.Context, tx *sql.Tx, space, name string) error {
+	var taken bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM product_registry WHERE space_id=? AND name=?)", space, name).Scan(&taken); err != nil {
+		return err
+	}
+	if taken {
+		return access.ErrConflict
+	}
+	return nil
+}
+
 func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c api.ProductChange) (decision, error) {
 	x := decision{Change: c, Impact: api.ProductImpact{Affected: []string{}, NextRevision: c.Revision + 1}}
 	if !validChange(c) {
@@ -88,7 +107,10 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 	}
 	point := permission(c.Action)
 	if c.Action == "create" {
-		return x, s.Check(ctx, tx, point)
+		if err := s.Check(ctx, tx, point); err != nil {
+			return x, err
+		}
+		return x, checkName(ctx, tx, a.Space, c.Name)
 	}
 	if err := s.Demand(ctx, tx, point, contract.Scope(c.ID)); err != nil {
 		return x, err
@@ -109,8 +131,8 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 	}
 	switch c.Action {
 	case "rename":
-		if p.Name == c.Name {
-			return x, access.ErrConflict
+		if err := checkName(ctx, tx, a.Space, c.Name); err != nil {
+			return x, err
 		}
 	case "pause":
 		if p.State != "active" {
@@ -121,6 +143,7 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 			return x, access.ErrConflict
 		}
 	case "policy":
+		x.Impact.RequiresProof = domain.ExpandsAccess(p, c.Features, c.Grace)
 		if slices.Equal(p.Features, c.Features) && p.Grace == c.Grace {
 			return x, access.ErrConflict
 		}
@@ -173,7 +196,16 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 		case "minimum":
 			after := p
 			after.Minimum = c.ReleaseID
-			if domain.Supported(after, version(d, i.ReleaseID), v) {
+			installed := version(d, i.ReleaseID)
+			before := domain.Supported(p, installed, version(d, p.Minimum))
+			if domain.Supported(after, installed, v) {
+				// Restored installations must not be sent to the invalidator.
+				if !before {
+					x.Impact.Restored = append(x.Impact.Restored, i.ID)
+				}
+				continue
+			}
+			if !before {
 				continue
 			}
 		case "disable", "restore", "deprecate":
@@ -255,12 +287,29 @@ func (s *Service) Preview(ctx context.Context, c api.ProductChange) (api.Product
 	return out, err
 }
 func (s *Service) Review(ctx context.Context, in api.ProductReview) (api.Ticket, error) {
-	if !validChange(in.Change) {
-		return api.Ticket{}, access.ErrInvalid
+	impact, err := s.Preview(ctx, in.Change)
+	if err != nil {
+		return api.Ticket{}, err
 	}
-	return s.Confirm(ctx, in.Proof, "products."+in.Change.Action, "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
-		return s.inspect(ctx, tx, a, in.Change)
-	})
+	// Older clients still submit ordinary edits for identity verification.
+	// Decide the policy branch from current rights, never a client flag.
+	op := "products." + in.Change.Action
+	current := decision{Change: in.Change, Impact: impact}
+	identity := current.directSave() || impact.RequiresProof
+	inspect := func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+		x, err := s.inspect(ctx, tx, a, in.Change)
+		if err != nil {
+			return nil, err
+		}
+		if identity != (x.directSave() || x.Impact.RequiresProof) {
+			return nil, access.ErrConflict
+		}
+		return x, nil
+	}
+	if identity {
+		return s.Confirm(ctx, in.Proof, op, "", inspect)
+	}
+	return s.Acknowledge(ctx, op, "", inspect)
 }
 func (s *Service) Apply(ctx context.Context, in api.ApplyProduct) (api.Product, error) {
 	var out api.Product
@@ -270,8 +319,16 @@ func (s *Service) Apply(ctx context.Context, in api.ApplyProduct) (api.Product, 
 			return err
 		}
 		op := "products." + in.Change.Action
-		if err := s.Consume(ctx, tx, in.Token, op, x); err != nil {
-			return err
+		// Older clients can still review ordinary changes. Never ignore a
+		// supplied ticket or allow it to remain valid after a successful write.
+		if !x.directSave() && !x.Impact.RequiresProof {
+			if err := s.ConsumeImpact(ctx, tx, in.Token, op, x); err != nil {
+				return err
+			}
+		} else if in.Token != "" || x.Impact.RequiresProof {
+			if err := s.Consume(ctx, tx, in.Token, op, x); err != nil {
+				return err
+			}
 		}
 		id, target, err := s.apply(ctx, tx, a, x)
 		if err != nil {

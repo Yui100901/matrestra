@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
 import { button, field, noOverflow, text } from './live.mjs'
+import { domains, pages } from './menu-layout.mjs'
 import { fixtures, paths } from './navigation-cases.mjs'
 
 const nav = page => page.getByRole('navigation', { name: '功能导航' })
@@ -82,8 +83,9 @@ async function visit(page, url, item) {
   }
 
   await open(page)
-  if (!personal) assert.equal(await choice(page, label).getAttribute('aria-current'), 'page')
-  else assert.equal(await choice(page, label).count(), 0)
+  const domain = domains.find(([, ...ids]) => ids.includes(id))
+  if (personal) assert.equal(await choice(page, label).count(), 0)
+  else assert.equal(await choice(page, domain?.[0] ?? label).getAttribute('aria-current'), 'page')
   const alternate = id === 'home' ? '任务中心' : '工作台'
   async function confirmLeave() {
     // The legacy kind=server bookmark opens a new, unsaved type editor.
@@ -97,6 +99,11 @@ async function visit(page, url, item) {
   await page.goBack()
   await bookmarkReady(page, item)
   assert.equal(page.url(), address)
+  if (domain) {
+    const section = pages(page, domain[0])
+    assert.equal(await section.getByRole('link', { name: label, exact: true }).getAttribute('aria-current'), 'page')
+    assert.equal(await section.getByRole('link').count(), domain.length - 1)
+  }
   await page.goForward()
   await confirmLeave()
   assert.equal(page.url(), after)

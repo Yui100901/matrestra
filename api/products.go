@@ -61,6 +61,8 @@ type ProductChange struct {
 	InstallationID string           `json:"installationId,omitempty"`
 }
 type ProductImpact struct {
+	Restored       []string `json:"restored,omitempty"`
+	RequiresProof  bool     `json:"requiresProof"`
 	Current        *Product `json:"current"`
 	Affected       []string `json:"affected"`
 	DeviceRevision int64    `json:"deviceRevision"`
@@ -68,7 +70,7 @@ type ProductImpact struct {
 }
 type ProductReview struct {
 	Change ProductChange `json:"change"`
-	Proof  Proof         `json:"proof"`
+	Proof  Proof         `json:"proof,omitempty"`
 }
 type ApplyProduct struct {
 	Change ProductChange `json:"change"`
