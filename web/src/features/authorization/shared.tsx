@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Button } from 'antd'
 import { Failure, reason } from '../../api/client'
 import { shortID } from '../../patterns/identifier'
-import type { Authorization, ChangeImpact, Member, PermissionTarget, RoleChange, Scope } from '../../api/generated'
+import type { Authorization, ChangeImpact, Member, PermissionTarget, RoleChange } from '../../api/generated'
 import { Details, Review } from '../../patterns/Review'
 import type { Context } from '../account/Workspace'
+import { ScopeLabels, scopeName } from './scopeLabels'
 
-export type Directory = Authorization & { members: Member[] }
+export { scopeName }
+export type Directory = Authorization & { members: Member[]; scopeLabels: ScopeLabels }
 export const whole = { project: '*', environment: '*', node: '*', object: '*' }
-export const scopeName = (sc: Scope) => Object.values(sc).every(v => v === '*') ? '全空间' :
-  [sc.project, sc.environment, sc.node, sc.object].join(' / ')
 // Use only the display name supplied for this viewer, never a name
 // inferred from another record, module or the inspected member.
 export function objectScope({ id, scope }: PermissionTarget) {
@@ -23,27 +23,36 @@ export const roleName = (data: Directory, id: string) => data.roles.find(r => r.
 export const pointName = (data: Directory, id: string) => data.permissions.find(p => p.id === id)?.label ?? id
 export const statusName: Record<string, string> = { active: '已启用', disabled: '已停用', archived: '已归档' }
 
-export function useDirectory({ client, account, generation }: Context) {
-  const [data, set] = useState<Directory>()
+export function useDirectory({ client, account, generation, reconnect }: Context) {
+  const [snapshot, set] = useState<{ client: Context['client']; version: string; data: Directory }>()
+  const version = [account.revision, generation, reconnect].join('/')
   const [error, setError] = useState('')
   const ticket = useRef(0)
   const members = account.permissions.includes('iam.members')
+  // Changes to access must hide stale names immediately, including when
+  // the replacement request fails. Keep the editor and its ID-only draft.
+  const data = useMemo(() => {
+    if (!snapshot || snapshot.client !== client) return
+    if (!error && snapshot.version === version) return snapshot.data
+    const targets = snapshot.data.targets.map(t => ({ ...t, name: undefined }))
+    return { ...snapshot.data, members: members ? snapshot.data.members : [], targets, scopeLabels: new ScopeLabels(targets) }
+  }, [client, snapshot, version, error, members])
   const reload = useCallback(async () => {
     const id = ++ticket.current
     try {
       const [result, list] = await Promise.all([client.call('authorization', undefined),
         members ? client.call('members', undefined) : Promise.resolve([])])
       if (ticket.current !== id) return
-      set({ ...result, members: list })
+      set({ client, version, data: { ...result, members: list, scopeLabels: new ScopeLabels(result.targets) } })
       setError('')
     } catch (err) {
       if (ticket.current === id && !client.signal.aborted) setError(reason(err))
     }
-  }, [client, members])
+  }, [client, members, version])
   useEffect(() => {
     void reload()
     return () => { ticket.current++ }
-  }, [reload, account.revision, generation])
+  }, [reload])
   return { data, error, reload }
 }
 
