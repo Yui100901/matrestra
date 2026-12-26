@@ -110,7 +110,20 @@ func TestNotificationSourcesService(t *testing.T) {
 		}
 		return detail
 	}
+	checkNotice := func(detail api.ServiceDetail, want bool) {
+		t.Helper()
+		for _, incident := range detail.Incidents {
+			if incident.ClosedAt == 0 {
+				if incident.Notified != want {
+					t.Fatalf("alert admission got notified=%t, want %t", incident.Notified, want)
+				}
+				return
+			}
+		}
+		t.Fatal("missing open incident")
+	}
 	detail := probeNow()
+	checkNotice(detail, true)
 	event := detail.Events[0]
 	// Simulate replay of the same local outbox event.
 	me, _ := h.s.Me(user)
@@ -135,4 +148,26 @@ func TestNotificationSourcesService(t *testing.T) {
 	if len(m.sent) != 3 {
 		t.Fatal("revoked service delivery escaped")
 	}
+	// No verified recipient may read this service now. A later grant must
+	// not produce a recovery email for an incident that was never queued.
+	status.Store(503)
+	checkNotice(probeNow(), false)
+	h.bind(t, person, h.create(t, "restored-read", "services.read"), domain.Whole)
+	status.Store(200)
+	probeNow()
+	m.tick(t)
+	if len(m.sent) != 3 {
+		t.Fatal("recovery for undelivered service alert")
+	}
+	settings := m.settings
+	settings.Enabled = false
+	review, err := m.service.Review(m.sender, api.SMTPReview{Settings: settings, Proof: operatorProof()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = m.service.Apply(m.sender, api.SMTPApply{Settings: settings, Token: review.Token}); err != nil {
+		t.Fatal(err)
+	}
+	status.Store(503)
+	checkNotice(probeNow(), false)
 }

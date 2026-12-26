@@ -9,6 +9,7 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
 type item struct {
@@ -155,14 +156,18 @@ func (s *Service) ServiceAlert(ctx context.Context, tx *sql.Tx, space, target st
 		return err
 	}
 	c, err := readChannel(ctx, tx, space)
-	if err != nil || !c.Settings.Enabled {
+	if err != nil {
 		return err
+	}
+	if !c.Settings.Enabled {
+		return work.ErrUnavailable
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT member_id FROM notification_email WHERE space_id=? AND services=1 AND verified IS NOT NULL`, space)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
+	accepted := false
 	for rows.Next() {
 		var id string
 		if err = rows.Scan(&id); err != nil {
@@ -173,9 +178,19 @@ func (s *Service) ServiceAlert(ctx context.Context, tx *sql.Tx, space, target st
 			return err
 		}
 		_, err = s.enqueue(ctx, tx, p, c.Settings.Revision, "service", e.IncidentID+"."+e.Kind, target)
-		if err != nil && !unavailable(err) {
+		if err == nil {
+			accepted = true
+		} else if !unavailable(err) {
 			return err
 		}
 	}
-	return rows.Err()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	// A nil return marks the incident as notified and enables a closing
+	// message. Keep unaddressed incidents local, including after a re-grant.
+	if !accepted {
+		return work.ErrUnavailable
+	}
+	return nil
 }
