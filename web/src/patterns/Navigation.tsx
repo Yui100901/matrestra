@@ -6,6 +6,7 @@ export type Destination = { id: string; label: string; href: string; icon: React
 export type WorkspaceSelection = {
   project?: string | null
   calendar?: Filters['calendar']
+  observationNode?: string
   comparison?: { ids: string[]; keys: Record<string, string>; minutes: number; open: boolean }
 }
 
