@@ -32,7 +32,11 @@ export async function choose(page, name, value) {
   // In an open multi-select Enter toggles the highlighted option before the search.
   if (await select.getAttribute('aria-expanded') !== 'true') await select.press('Enter')
   if (await select.evaluate(el => el.tagName === 'INPUT' && !el.readOnly)) await select.fill(value)
-  await page.locator('.ant-select-dropdown:visible').getByText(value, { exact: true }).last().click()
+  // Node and resource can have identical labels while the previous list is closing.
+  const list = await select.getAttribute('aria-controls')
+  assert.ok(list, name + ' must have an open list')
+  const menu = page.locator('.ant-select-dropdown:visible').filter({ has: page.locator('[id=' + JSON.stringify(list) + ']') })
+  await menu.getByText(value, { exact: true }).last().click()
 }
 
 export async function noOverflow(page) {
