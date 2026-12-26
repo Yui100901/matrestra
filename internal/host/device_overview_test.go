@@ -203,3 +203,67 @@ func TestHTTPSDeviceOverviewIndependentScopes(t *testing.T) {
 		t.Fatal(p, err)
 	}
 }
+
+func TestHTTPSDeviceOverviewTargets(t *testing.T) {
+	h, s := overviewFixture(t)
+	inventory := nodeService(h.roleLab)
+	_, manager, _ := h.operator(t, "grouped", "nodes.groups", "nodes.manage", "nodes.read", "identity.read", "telemetry.read")
+	_, property, _ := h.operator(t, "property", "telemetry.read")
+	_, event, _ := h.operator(t, "event", "telemetry.events")
+	extra := addNode(t, inventory, h.manager, api.NodeType{ID: h.node.TypeID, Version: h.node.Version}, "走廊")
+	group := saveGroup(t, inventory, manager, api.NodeGroup{Name: "会议室", Members: []api.NodePlacement{{ID: h.node.ID, Revision: h.node.Revision}}})
+	list := func(ctx context.Context, q api.DeviceOverviewQuery) api.DeviceOverview {
+		p, err := s.Overview(ctx, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	only := api.DeviceOverviewQuery{NodeID: h.node.ID}
+	if row := list(h.manager, only).Items[0]; row.LastReportedAt != nil || row.SelectionRevision != 0 || row.CanReadActions {
+		t.Fatal("identity only", row)
+	}
+	first := list(manager, api.DeviceOverviewQuery{GroupID: group.ID, Connection: "online"})
+	if first.Matched != 1 || first.Devices != 2 || len(first.Groups) != 1 || first.Groups[0].Targets != 0 || first.Items[0].NodeID != h.node.ID || *first.Items[0].LastReportedAt != 0 {
+		t.Fatal("group and online", first)
+	}
+	if p := list(manager, api.DeviceOverviewQuery{GroupID: group.ID, NodeID: extra.ID}); p.Matched != 0 || p.Devices != 2 {
+		t.Fatal("escaped group", p)
+	}
+	if p, err := s.Overview(property, api.DeviceOverviewQuery{GroupID: group.ID}); !errors.Is(err, access.ErrDenied) || p.Groups != nil || p.Devices != 0 {
+		t.Fatal("hidden group", p, err)
+	}
+	if _, err := s.Overview(manager, api.DeviceOverviewQuery{Connection: "broken"}); !errors.Is(err, access.ErrInvalid) {
+		t.Fatal("invalid state", err)
+	}
+	h.report(t, h.value("brightness", "40", 1), "current")
+	received := h.bus.Now().UnixMilli()
+	h.advance(time.Second)
+	if _, err := h.client.ReportEvent(t.Context(), h.value("alert", `{"hot":true}`, 2)); err != nil {
+		t.Fatal(err)
+	}
+	eventAt := h.bus.Now().UnixMilli()
+	h.advance(time.Second)
+	bad := h.value("brightness", "20", 3)
+	bad.Retained = true
+	h.report(t, bad, "history")
+	for _, tc := range []struct {
+		ctx  context.Context
+		want int64
+	}{{property, received}, {event, eventAt}, {h.viewer, eventAt}} {
+		row := list(tc.ctx, only).Items[0]
+		if row.LastReportedAt == nil || *row.LastReportedAt != tc.want || row.State != "" || row.Connection != "" || row.SelectionRevision != 0 {
+			t.Fatal("last report scope", row, tc.want)
+		}
+	}
+	h.advance(15 * time.Second)
+	if p := list(manager, api.DeviceOverviewQuery{Filter: "abnormal", GroupID: group.ID}); p.Matched != 1 || *p.Abnormal != 1 || p.Items[0].NodeID != h.node.ID {
+		t.Fatal("stale", p)
+	}
+	if err := h.client.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if row := list(h.viewer, only).Items[0]; row.Freshness != "waiting" || *row.LastReportedAt != 0 {
+		t.Fatal("old session reused", row)
+	}
+}

@@ -2874,6 +2874,12 @@ export interface Device {
   lastDenial: string;
   deniedAt: number;
 }
+export interface DeviceOverviewGroup {
+  id: string;
+  name: string;
+  revision: number;
+  targets?: number;
+}
 export interface DeviceAccessTotals {
   pending: number;
   active: number;
@@ -2899,6 +2905,10 @@ export interface DeviceUnread {
   alerts: number;
 }
 export interface DeviceOverviewItem {
+  lastReportedAt?: number | null;
+  canReadActions?: boolean;
+  canReadAlarms?: boolean;
+  selectionRevision?: number;
   canReadNode?: boolean;
   nodeId: string;
   name?: string;
@@ -2911,6 +2921,8 @@ export interface DeviceOverviewItem {
   subscriptions?: number | null;
 }
 export interface DeviceOverview {
+  groups?: Array<DeviceOverviewGroup>;
+  abnormal?: number | null;
   at: number;
   devices: number;
   access?: DeviceAccessTotals | null;
@@ -2923,6 +2935,9 @@ export interface DeviceOverview {
   next: number;
 }
 export interface DeviceOverviewQuery {
+  groupId?: string;
+  nodeId?: string;
+  connection?: string;
   filter: string;
   keyword: string;
   offset: number;

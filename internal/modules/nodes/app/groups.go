@@ -57,7 +57,7 @@ func groups(ctx context.Context, tx *sql.Tx, space, id string, allow access.Filt
 	return out, rows.Err()
 }
 
-func (s *Service) visibleGroups(ctx context.Context, tx *sql.Tx, a access.Subject) ([]api.NodeGroup, error) {
+func (s *Service) VisibleGroups(ctx context.Context, tx *sql.Tx, a access.Subject) ([]api.NodeGroup, error) {
 	if err := s.Check(ctx, tx, "nodes.groups"); err != nil {
 		if err != access.ErrDenied {
 			return nil, err
@@ -77,7 +77,7 @@ func (s *Service) Groups(ctx context.Context) ([]api.NodeGroup, error) {
 	var out []api.NodeGroup
 	err := s.Run(ctx, "nodes.groups.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		var err error
-		out, err = s.visibleGroups(ctx, tx, a)
+		out, err = s.VisibleGroups(ctx, tx, a)
 		return err
 	})
 	return out, err
