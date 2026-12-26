@@ -31,7 +31,9 @@ export default function Modules({ client, account, accessCheck, refreshAccess }:
   const [expanded, select] = useState(saved?.kind ?? '')
   const linked = request && list?.some(m => m.id === request.module && m.checks?.some(c => c.code === request.check)) ? request : undefined
   const selected = linked?.module ?? expanded
-  useListPosition(memory, !!list, { keyword: query, filter: state, kind: selected })
+  // A deep link restores its check, not the surrounding module card. Restoring
+  // both would send focus to the parent first and cancel the narrower target.
+  useListPosition(memory, !!list, request ? undefined : { keyword: query, filter: state, kind: selected })
   const target = useRef<HTMLDivElement>(null)
   const jump = useRef('')
   const refreshButton = useRef<HTMLButtonElement>(null)

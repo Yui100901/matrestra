@@ -42,8 +42,25 @@ async function inspectHost(page, url, project, panel) {
   await page.keyboard.press('Enter')
   await restored()
   if (panel === 'repos') {
-    await page.goForward()
+    // On Forward the precise check must win over the saved module card,
+    // even when the list is not available at navigation time.
+    const modules = '**/api/v1/modules'
+    const gate = Promise.withResolvers()
+    const hold = async route => { await gate.promise; await route.continue() }
+    await page.route(modules, hold)
+    try {
+      const requested = page.waitForRequest(modules)
+      await page.goForward()
+      await requested
+      await field(page, '查找模块').waitFor()
+      assert.equal(await row.count(), 0)
+    } finally {
+      gate.resolve()
+      await page.unroute(modules, hold)
+    }
     await focused.waitFor()
+    await page.keyboard.press('Tab')
+    assert.ok(await button(row, '返回来源页').evaluate(el => el === document.activeElement))
     await button(page, '返回项目交付').click()
     await restored()
   }
