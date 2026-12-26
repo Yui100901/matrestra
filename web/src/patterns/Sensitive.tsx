@@ -11,6 +11,9 @@ type Operation = {
   title: string
   danger: string
   children: ReactNode
+  // Compare live dependencies with the visible preview. The server still
+  // binds and consumes the exact operation within the write transaction.
+  unchanged?: () => Promise<boolean>
   submit: (token: string, value: string) => Promise<void>
   close: () => void
 }
@@ -23,9 +26,6 @@ type Identity = Operation & {
 
 type Impact = Operation & {
   acknowledge: () => Promise<Ticket>
-  // If the preview includes live dependencies, compare the visible snapshot
-  // with a fresh read after issuance. Apply rechecks it inside the writer.
-  unchanged?: () => Promise<boolean>
   verify?: never
   secretLabel?: never
 }
@@ -78,7 +78,7 @@ function ImpactReview({ client, title, danger, children, acknowledge, unchanged,
 
 // Mount for one immutable operation. No shared cache, URL or browser
 // storage ever holds the password, command value or confirmation token.
-function IdentityReview({ client, title, danger, children, secretLabel, verify, submit, close }: Identity) {
+function IdentityReview({ client, title, danger, children, secretLabel, verify, unchanged, submit, close }: Identity) {
   const factor = useRead(client, 'authenticator')
   const [code, setCode] = useState('')
   const [password, setPassword] = useState('')
@@ -88,6 +88,7 @@ function IdentityReview({ client, title, danger, children, secretLabel, verify, 
   const [busy, pending] = useState(false)
   const [expired, expire] = useState(false)
   const token = useRef('')
+  const running = useRef(false)
   const active = useRef(true)
   useEffect(() => {
     active.current = true
@@ -121,9 +122,11 @@ function IdentityReview({ client, title, danger, children, secretLabel, verify, 
     close()
   }
   async function run() {
-    if (busy || expired) return
+    if (running.current || busy || expired) return
+    running.current = true
     pending(true)
     fail('')
+    let issued = ''
     try {
       if (ticket) {
         await submit(ticket.token, value)
@@ -131,21 +134,38 @@ function IdentityReview({ client, title, danger, children, secretLabel, verify, 
         setValue('')
         close()
       } else {
-        const next = await verify({ password, code }, value)
-        if (!active.current) {
-          if (!client.signal.aborted) await client.call('cancelConfirmation', { token: next.token })
+        if (unchanged && !await unchanged()) {
+          expire(true)
+          fail('影响已变化，请取消并重新预览。')
           return
         }
+        if (!active.current || client.signal.aborted) return
+        const next = await verify({ password, code }, value)
+        issued = next.token
+        if (!active.current || client.signal.aborted) return
+        // A dependency may change between the last read and the server
+        // issuing a ticket. Never offer execution against a different plan.
+        if (unchanged && !await unchanged()) {
+          expire(true)
+          fail('影响已变化，请取消并重新预览。')
+          return
+        }
+        if (!active.current || client.signal.aborted) return
         token.current = next.token
+        issued = ''
         setTicket(next)
       }
     } catch (err) {
-      if (ticket) expire(true)
+      if (ticket || issued) expire(true)
       fail(err instanceof Failure && err.status === 403
         ? '验证或授权未通过。请检查登录密码、未使用的动态码和操作权限。' : reason(err))
     } finally {
       setCode('')
       setPassword('')
+      if (issued && !client.signal.aborted) {
+        await client.call('cancelConfirmation', { token: issued }).catch(() => {})
+      }
+      running.current = false
       pending(false)
     }
   }
