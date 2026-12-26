@@ -3,14 +3,13 @@ import { Alert, Button, InputNumber, Tag } from 'antd'
 import type { AssistantOrder } from '../../api/generated'
 import { LoadState, Panel } from '../../ui'
 import { useDraft } from '../../patterns/useDraft'
-import { useRead } from '../../patterns/useRead'
+import type { useRead } from '../../patterns/useRead'
 import { PageLink } from '../../patterns/Navigation'
 import Sensitive from '../../patterns/Sensitive'
 import type { Context } from '../account/Workspace'
 import s from '../../patterns/Fields.module.css'
 
-export default function Models({ client, account }: Context) {
-  const list = useRead(client, 'assistantModels')
+export default function Models({ client, account, list }: Context & { list: ReturnType<typeof useRead<'assistantModels'>> }) {
   const [draft, edit] = useState<AssistantOrder>()
   const [review, confirm] = useState<AssistantOrder>()
   const [notice, report] = useState('')
@@ -35,7 +34,7 @@ export default function Models({ client, account }: Context) {
     report('')
     edit({ ...order, catalog, ids: ids.filter(id => available.some(m => m.id === id)) })
   }
-  return <Panel title="模型优先级" extra={manage && !draft && available.length > 0 &&
+  return <Panel title={manage ? '模型优先级' : '可用模型'} extra={manage && !draft && available.length > 0 &&
     <Button onClick={begin}>调整顺序</Button>}>
     <div className={s.stack}>
       {manage && <div className={s.note}>
@@ -47,10 +46,12 @@ export default function Models({ client, account }: Context) {
         </ol>
         {account.permissions.includes('vault.manage') ? <PageLink to="vault" label="前往凭据管理" /> : '请联系凭据管理员完成绑定。'}
       </div>}
-      {!manage && state !== 'configured' && <div>可在上方打开手工工作台，或使用离线模板生成执行图草稿。没有入口时请申请执行图读取或创建权限。</div>}
+      {!manage && state !== 'configured' && <div>可在「问答与草稿」使用离线模板。没有入口时请申请执行图读取或创建权限。</div>}
       {manage && state === 'invalid' && <Alert type="error" showIcon title="主机模型清单无效，请联系部署管理员核对模型地址和清单格式。" />}
       {state === 'offline' && <Alert type="info" showIcon title="未配置外部模型，可继续在手工工作台操作。"
         description="请由部署管理员在服务端的 AI 模型清单中登记允许使用的模型和服务地址，重启服务后点击「刷新模型清单」。获授权的成员可在这里选择主用模型、备用模型和连接凭据。" action={<Button onClick={() => void list.reload()}>刷新模型清单</Button>} />}
+      {(state === 'offline' || state === 'invalid') && account.permissions.includes('platform.modules') &&
+        <div><PageLink to="modules" params={{ module: 'ai', check: 'model_catalog' }} label="查看模块自检" /></div>}
       {manage && state === 'stale' && <Alert type="warning" showIcon title="主机清单已变化，旧顺序已停用。请重新选择模型并核对凭据绑定。" />}
       {manage && state === 'disabled' && !draft && <div>尚未启用模型，请选择主用和可选的备用模型。</div>}
       {notice && <Alert type="success" showIcon title={notice} />}

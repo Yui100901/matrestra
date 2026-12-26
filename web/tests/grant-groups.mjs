@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
+import { checkGroupStart } from './grant-group-start.mjs'
 import { api, bootstrap, member, enable, assign, box, button, text, field, choose, noOverflow, settledDialog } from './live.mjs'
 
 const browser = await launch()
@@ -126,10 +127,12 @@ try {
     const { id, roleId, roleRevision, memberIds, scopes } = limited
     await api(reader, url, 'iam/groups', { name: '复用已撤回委派', roleId, roleRevision, memberIds, scopes }, 403)
     await reader.reload()
-    await text(reader, '需先准备可委派的资源角色和已启用模块下的具体资源。').waitFor()
+    await text(reader, '本人没有可用的资源委派上限，请向管理员申请对应权限、范围和有效期。').waitFor()
+    await reader.getByText(/本人委派上限不足。查看项目日志/).first().waitFor()
     assert.equal(await button(reader, '新建授权组').isDisabled(), true)
     assert.equal((await api(reader, url, 'iam/authorization')).groups.find(g => g.id === id).revision, 1)
     assert.deepEqual(errors, [])
     console.log('Group membership, multi-scope review, grants, delegation and 390px layout passed')
   }, run => run('setup-code'), 'lab_full')
+  await checkGroupStart(browser)
 } finally { await browser.close() }

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Alert, Button, Checkbox, Input, Tag } from 'antd'
 import type { AssistantAsk, AssistantCitation, AssistantContext, AssistantSession, AssistantSource, AssistantTurn } from '../../api/generated'
 import { blankPlan, DraftOptions, DraftReport } from './Drafts'
+import { PageLink } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import { Panel } from '../../ui'
@@ -45,7 +46,13 @@ function Turn({ turn, submitted, children }: { turn: AssistantTurn; submitted: b
 const empty: AssistantSession = { id: '', revision: 0, turns: [] }
 const requestId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
 
-export default function Conversation({ client, account, proposal, submitted }: Context & { submitted: string[]; proposal: (turn: AssistantTurn, working: boolean) => ReactNode }) {
+type Props = Context & {
+  submitted: string[]
+  proposal: (turn: AssistantTurn, working: boolean) => ReactNode
+  offline?: boolean
+  settings: () => void
+}
+export default function Conversation({ client, account, proposal, submitted, offline, settings }: Props) {
   const [session, setSession] = useState(empty)
   const [question, edit] = useState('')
   const [diagnose, setDiagnose] = useState(false)
@@ -62,9 +69,11 @@ export default function Conversation({ client, account, proposal, submitted }: C
   const { busy, error, run, clear } = useAction()
   useDraft(!!question || busy)
   const hasKey = account.permissions.includes('vault.use')
-  const canUse = hasKey || (drafting && plan.method === 'template')
+  const template = drafting && plan.method === 'template'
+  const canUse = hasKey || template
   const create = account.permissions.includes('engine.create')
   const manual = [...account.permissions, ...account.scoped].includes('engine.read')
+  const manage = account.permissions.includes('ai.manage')
   const running = session.turns.at(-1)?.state === 'running'
   async function read(id: string) {
     report('')
@@ -91,10 +100,13 @@ export default function Conversation({ client, account, proposal, submitted }: C
     setDrafting(enabled); setDiagnose(false); setPreview(undefined); setPlan(blankPlan); remember(undefined); clear(); report('')
   }
   return <Panel title="问答与草稿预览" extra={<div className={s.actions}>
-    {manual && <Button href="/console/engine">打开手工工作台</Button>}
-    {(manual || create) && !drafting && <Button disabled={busy} onClick={() => toggleDraft(true)}>使用离线模板</Button>}
+    {(manual || create) && !drafting && <Button type="primary" disabled={busy} onClick={() => toggleDraft(true)}>使用离线模板</Button>}
+    {(manual || create) && <PageLink to="engine" label="打开手工工作台" />}
+    {manage && <Button onClick={settings}>检查模型设置</Button>}
   </div>}>
     <div className={s.stack}>
+      {offline && !drafting && <div className={s.note}>{manual || create ?
+        '未配置外部模型，可直接使用离线模板预览执行图。' : '未配置外部模型，请联系管理员配置。离线模板需要执行图读取或创建权限。'}</div>}
       <div className={s.row}>
         <Button disabled={busy} onClick={() => void run(() => read(session.id))}>
           {session.id ? '刷新会话' : '读取最近会话'}
@@ -108,8 +120,12 @@ export default function Conversation({ client, account, proposal, submitted }: C
         {session.turns.map(turn => <Turn key={turn.id} turn={turn} submitted={submitted.includes(turn.id)}>{turn.revision === session.revision && proposal(turn, busy)}</Turn>)}
       </div>
       {(manual || create) && <Checkbox checked={drafting} disabled={busy} onChange={e => toggleDraft(e.target.checked)}>生成执行图草稿</Checkbox>}
-      {drafting && <DraftOptions client={client} plan={plan} busy={busy} read={manual} create={create} models={hasKey}
-        change={p => { setPlan(p); remember(undefined); clear(); report('') }} />}
+      {drafting && <details open={!create}>
+        <summary>生成方式与目标图 · {template ? '离线模板' : plan.method === 'model' ? '模型建议' : '模板与模型组合'}
+          {plan.graphId ? ' · 目标修订 ' + plan.graphRevision : create ? ' · 独立预览' : ' · 请选择目标图'}</summary>
+        <DraftOptions client={client} plan={plan} busy={busy} read={manual} create={create} models={hasKey && !offline}
+          change={p => { setPlan(p); remember(undefined); clear(); report('') }} />
+      </details>}
       {!drafting && <Checkbox checked={diagnose} disabled={busy} onChange={e => {
         setDiagnose(e.target.checked); setPreview(undefined); remember(undefined); clear(); report('')
       }}>引用授权摘要进行诊断</Checkbox>}
@@ -130,19 +146,21 @@ export default function Conversation({ client, account, proposal, submitted }: C
           <div className={s.muted}>{preview.revision ? '仅发送上列编号、类型和摘要，不含对象标识。' : '移除不可用的来源后请重新预览。'}</div>
         </div>}
       </>}
-      <div className={s.muted}>{!drafting && '仅发送本轮问题和已预览的摘要，不发送历史。'}请勿输入凭据、敏感日志或个人信息。模型建议需要人工核对。</div>
+      <div className={s.muted}>{template ? '模板在本机生成，无需模型或适配器。预览不会保存、发布或运行。' :
+        <>{!drafting && '仅发送本轮问题和已预览的摘要，不发送历史。'}请勿输入凭据、敏感日志或个人信息。模型建议需要人工核对。</>}</div>
       {!canUse ? <Alert type="info" showIcon title="提问需要凭据使用权和本人获准的模型连接。" /> :
         <label className={s.field}>本轮问题
-          <Input.TextArea aria-label="本轮问题" rows={3} maxLength={2048} disabled={busy}
-            placeholder="例如，如何核对部署步骤的输入？" value={question}
+          <Input.TextArea aria-label="本轮问题" rows={template ? 2 : 3} maxLength={2048} disabled={busy}
+            placeholder={template ? '例如，并行等待，汇合后结束' : '例如，如何核对部署步骤的输入？'} value={question}
             onChange={e => { edit(e.target.value); remember(undefined); clear(); report('') }} />
         </label>}
       {error && <Alert type="error" showIcon title={error} description="可读取会话核对结果。如未发出，请检查问题是否含敏感字段、模型连接或权限是否已变更。" />}
       {notice && <Alert type="info" showIcon title={notice} />}
       {canUse && <div className={s.actions}>
-        <Button type="primary" aria-busy={busy} disabled={busy || !question.trim() || running || (drafting && !create && !plan.graphId) || (diagnose && !preview?.revision)} onClick={() => void run(send)}>
+        <Button type="primary" aria-busy={busy} disabled={busy || !question.trim() || (!template && !!offline) || running || (drafting && !create && !plan.graphId) || (diagnose && !preview?.revision)} onClick={() => void run(send)}>
           {busy ? '处理中…' : pending ? '核对原请求' : drafting ? '生成并检查' : '发送问题'}
         </Button>
+        {template && !question && <Button disabled={busy} onClick={() => edit('并行等待，汇合后结束')}>填入示例</Button>}
         {question && <Button disabled={busy} onClick={() => { edit(''); remember(undefined); clear(); report('') }}>清空问题</Button>}
       </div>}
     </div>
