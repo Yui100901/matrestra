@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
 import { api, assign, button, field, member, text } from './live.mjs'
 import { fixtures, optional, paths, root } from './navigation-cases.mjs'
-import { preferences } from './menu-layout.mjs'
+import { checkAccountMenu } from './menu-layout.mjs'
 
 const nav = page => page.getByRole('navigation', { name: '功能导航' })
 const search = page => field(nav(page), '查找菜单')
@@ -191,16 +191,13 @@ async function partial(page, admin, url, user, data, all) {
   await search(page).press('Enter')
   assert.equal(new URL(page.url()).pathname, '/console/members')
   await search(page).press('Escape')
-  await preferences(page, async dialog => {
-    assert.equal(await dialog.getByRole('checkbox').count(), 1)
-    await dialog.getByRole('checkbox', { name: '空间管理' }).waitFor()
-    await button(dialog, '恢复旧版菜单').click()
-  })
+  assert.deepEqual(await nav(page).getByRole('link').allTextContents(), ['工作台', '成员管理'])
+  assert.equal(await button(nav(page), '成员管理的相关入口').count(), 0)
+  await checkAccountMenu(page, ['个人安全', '我的权限'])
   await find(page, entry('spaces'), false)
   await status(page, url, entry('spaces'), 403)
   await unavailable(page, url, entry('spaces'))
   await visit('members')
-  await preferences(page, dialog => button(dialog, '全部精简').click())
   await remove(members)
   await denied(page)
 

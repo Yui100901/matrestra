@@ -15,7 +15,6 @@ export type Entry = {
   // Additional required capabilities, including for a direct URL.
   requires?: string[]
   standalone?: boolean
-  searchOnly?: boolean
   nodeTarget?: string[]
   id: string
   label: string

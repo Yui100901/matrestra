@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Alert, Button, Dropdown, Select } from 'antd'
-import { AuditOutlined, HomeOutlined, IdcardOutlined, SearchOutlined, SolutionOutlined, BankOutlined, BlockOutlined, LogoutOutlined, SafetyOutlined, TeamOutlined, KeyOutlined, UserOutlined, LayoutOutlined, DownOutlined, HistoryOutlined } from '@ant-design/icons'
+import { AuditOutlined, HomeOutlined, IdcardOutlined, SearchOutlined, SolutionOutlined, BankOutlined, BlockOutlined, LogoutOutlined, SafetyOutlined, TeamOutlined, KeyOutlined, UserOutlined, DownOutlined, HistoryOutlined } from '@ant-design/icons'
 import type { Account } from '../../api/generated'
 import { Client, reason } from '../../api/client'
 import { features } from '@features'
@@ -11,9 +11,8 @@ import { NavigationContext, nodeHref, PageLink, type WorkspaceSelection } from '
 import { useVisits } from '../../patterns/visits'
 import { LoadState } from '../../ui'
 import Security from './Security'
-import Home, { section, sections } from './Home'
-import MenuPreferences, { useMenuLayout } from './MenuPreferences'
-import { groups, workspaceMenu } from './menuLayout'
+import Home, { section } from './Home'
+import { workspaceMenu } from './menuLayout'
 import s from './account.module.css'
 
 const Members = lazy(() => import('./Members'))
@@ -85,11 +84,7 @@ export default function Workspace(props: Context) {
   // discard a draft. Losing page access still unmounts the editor.
   const pageKey = page && (['roles', 'grants', 'grant-groups', 'delegation', 'devices'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation)
   const destinations = links.map(p => ({ ...p, href: p.nodeTarget ? nodeHref(p.href, node) : p.href }))
-  const layout = useMenuLayout()
-  const trigger = useRef<HTMLButtonElement>(null)
-  const [preferences, configure] = useState(false)
-  const menu = workspaceMenu(destinations, layout.compact, pageId ?? '')
-  const order = layout.compact.length ? groups.map(g => g.title) : sections.map(([name]) => name)
+  const menu = workspaceMenu(destinations, pageId ?? '')
 
   function selectNode(id: string) {
     if (page?.nodeTarget && node !== id) navigate(nodeHref(page.href, id), true)
@@ -128,7 +123,7 @@ export default function Workspace(props: Context) {
 
   const Search = links.find(v => v.Search && v.nodeTarget?.some(visible))?.Search
   return <Shell links={passwordPrompt ? destinations : menu.links} extraSearch={Search && ((term, go) =>
-    <Search key={account.revision} client={client} term={term} go={go} />)} order={order} active={page?.id ?? ''} navigate={openSection} context={account.spaces.length > 1
+    <Search key={account.revision} client={client} term={term} go={go} />)} active={page?.id ?? ''} navigate={openSection} context={account.spaces.length > 1
     ? <Select aria-label="切换空间" value={account.space.id} className={s.spaceSelect}
       options={account.spaces.map(space => ({ value: space.id, label: space.name + ' · ' + space.slug }))}
       onChange={value => requestLeave(() => void leave(value), false)} />
@@ -140,25 +135,15 @@ export default function Workspace(props: Context) {
     </div>}
     actions={<>
       {!passwordPrompt && <Dropdown trigger={['click']} menu={{
-        items: [
-          ...menu.personal.map(p => ({ key: p.href, icon: <span aria-hidden="true">{p.icon}</span>, label: p.accountLabel ?? p.label })),
-          ...(menu.available.length ? [{ key: 'layout', icon: <LayoutOutlined aria-hidden="true" />, label: '导航布局' }] : []),
-        ],
-        onClick: ({ key, domEvent }) => {
-          if (key !== 'layout') return navigate(key)
-          // Enter must not also click the dialog's newly focused close button.
-          domEvent.preventDefault()
-          configure(true)
-        },
+        items: menu.personal.map(p => ({
+          key: p.href, icon: <span aria-hidden="true">{p.icon}</span>, label: p.accountLabel ?? p.label,
+        })),
+        onClick: ({ key }) => navigate(key),
       }}>
-        <Button ref={trigger} aria-label="账号菜单" className={s.accountMenu} type="text" icon={<UserOutlined aria-hidden="true" />}>
+        <Button aria-label="账号菜单" className={s.accountMenu} type="text" icon={<UserOutlined aria-hidden="true" />}>
           <span className={s.username}>{account.member.displayName}</span><DownOutlined aria-hidden="true" />
         </Button>
       </Dropdown>}
-      {preferences && !passwordPrompt && <MenuPreferences {...layout} available={menu.available} close={() => {
-        configure(false)
-        requestAnimationFrame(() => trigger.current?.focus())
-      }} />}
       <Button icon={<LogoutOutlined aria-hidden="true" />} onClick={() => requestLeave(() => void leave(), false)}>退出</Button>
     </>}>
     <NavigationContext.Provider value={{ workspace, links, recent, navigate, replaceQuery, params, node, selectNode, memory: entry.memory, hasReturn, localReturn }}>

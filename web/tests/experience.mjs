@@ -38,10 +38,8 @@ try {
     await noOverflow(page)
     await page.setViewportSize(desktop)
     await checkLayout(page, url)
-    assert.deepEqual(await nav(page).getByRole('button').allTextContents(),
-      ['日程与任务', '资源与接入', '设备与控制', '项目与运维', '应用与许可', '空间与权限'])
     assert.equal(await link(nav(page), '个人安全').count(), 0)
-    const groups = button(nav(page), '资源与接入')
+    const groups = button(nav(page), '资源')
     const catalog = link(nav(page), '资源目录')
     const search = field(nav(page), '查找菜单')
     const control = await link(nav(page), '群组控制').boundingBox()

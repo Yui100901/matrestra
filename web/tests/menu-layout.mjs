@@ -10,43 +10,20 @@ const top = ['home', 'tasks', 'calendar', 'catalog', 'nodes', 'vault', 'device-o
   'projects', 'delivery', 'containers', 'engine', 'scenes', 'ai', 'services', 'logs', 'ops', 'clients', 'products',
   'licenses', 'members', 'roles', 'audit', 'modules']
 
-export async function preferences(page, change, confirm = true) {
+export async function checkAccountMenu(page, expected) {
   await button(page, '账号菜单').press('Enter')
-  const choice = page.getByRole('menuitem', { name: '导航布局', exact: true })
-  await choice.waitFor()
-  await page.keyboard.press('Tab')
-  await page.keyboard.press('End')
-  await page.waitForFunction(() => document.activeElement?.textContent === '导航布局')
-  await page.keyboard.press('Enter')
-  const dialog = page.getByRole('dialog', { name: '导航布局' })
-  await change(dialog)
-  await button(dialog, confirm ? '应用布局' : '取消').press('Enter')
-  await dialog.waitFor({ state: 'hidden' })
-  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '账号菜单')
+  await page.getByRole('menuitem', { name: '个人安全', exact: true }).waitFor()
+  assert.deepEqual((await page.getByRole('menuitem').allTextContents()).sort(), expected.toSorted())
+  await page.keyboard.press('Escape')
+  await page.getByRole('menu').waitFor({ state: 'hidden' })
 }
 
-// Run on the existing full-permission host, without adding any test-only
-// navigation endpoint. The layout control must not reload or reset a form.
 export async function checkLayout(page, url) {
-  const compact = dialog => button(dialog, '全部精简').click()
-  const restore = dialog => button(dialog, '恢复旧版菜单').click()
   assert.deepEqual(await visible(page), top)
-  await preferences(page, restore)
-  const classic = await visible(page)
-  assert.equal(classic.length, 37)
-  await preferences(page, compact, false)
-  assert.deepEqual(await visible(page), classic)
-  await preferences(page, async dialog => {
-    await compact(dialog)
-    await dialog.getByRole('checkbox', { name: '资源', exact: true }).uncheck()
-  })
-  assert.deepEqual(await visible(page), [...top.slice(0, 5), 'node-types', 'node-groups', 'ssh', ...top.slice(5)])
-  await preferences(page, compact)
-  assert.deepEqual(await visible(page), top)
-  assert.deepEqual(await nav(page).getByRole('button').evaluateAll(list => list.map(b => b.textContent).filter(Boolean)), titles)
   await page.reload()
   await link(page, '工作台').waitFor()
   assert.deepEqual(await visible(page), top)
+  assert.deepEqual(await nav(page).getByRole('button').evaluateAll(list => list.map(b => b.textContent).filter(Boolean)), titles)
   const peers = {
     节点清单: ['node-types', 'node-groups', 'ssh'],
     设备总览: ['devices', 'telemetry', 'actions'],
@@ -66,12 +43,7 @@ export async function checkLayout(page, url) {
   const before = await calendar.boundingBox()
   await link(page, '模块管理').scrollIntoViewIfNeeded()
   assert.equal((await calendar.boundingBox()).y, before.y)
-  await button(page, '账号菜单').click()
-  for (const name of ['我的引用', '个人安全', '我的权限', '邮件通知']) {
-    const label = name === '我的引用' ? '我的凭据引用' : name
-    await page.getByRole('menuitem', { name: label, exact: true }).waitFor()
-  }
-  await page.keyboard.press('Escape')
+  await checkAccountMenu(page, ['我的凭据引用', '个人安全', '我的权限', '邮件通知'])
   const more = button(nav(page), '节点清单的相关入口')
   await more.press('Enter')
   const ssh = link(page, 'SSH 主机连接')
@@ -114,20 +86,19 @@ export async function checkLayout(page, url) {
   await link(page, '授权记录').press('Enter')
   await button(page, '继续编辑').click()
   await page.waitForFunction(() => document.activeElement?.textContent === '授权记录')
+  await page.keyboard.press('Escape')
   await page.setViewportSize({ width: 320, height: 844 })
-  await preferences(page, async dialog => {
-    await noOverflow(page)
-    await restore(dialog)
-  })
+  await noOverflow(page)
   assert.equal(await draft.inputValue(), '保留此草稿')
   await button(page, '取消编辑').click()
   await button(page, '打开导航').click()
-  assert.deepEqual(await visible(page), classic)
+  await link(page, '工作台').waitFor()
+  assert.deepEqual(await visible(page), top)
   await page.keyboard.press('Escape')
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(url + '/console/home')
   await link(page, '工作台').waitFor()
-  assert.deepEqual(await visible(page), classic)
-  console.log('Classic, mixed and compact navigation, aliases, keyboard, active row and 320px rollback passed')
+  assert.deepEqual(await visible(page), top)
+  console.log('Fixed navigation, account menu, aliases, keyboard, active row and 320px drawer passed')
 }

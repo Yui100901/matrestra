@@ -9,7 +9,8 @@ import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from './Workspace'
 import s from './Home.module.css'
 
-export const sections = [
+// Keep the original section names as search aliases for authorized pages.
+const sections = [
   ['日程与任务', ['tasks', 'calendar']],
   ['资源与接入', ['catalog', 'nodes', 'node-types', 'node-groups', 'devices', 'ssh', 'vault']],
   ['设备与控制', ['device-overview', 'telemetry', 'inbox', 'actions', 'batches', 'scenes']],
