@@ -120,7 +120,9 @@ export default function Workspace(props: Context) {
     <direct.Page key={direct.id + '-' + account.revision + '-' + props.generation} {...props} />
   </Suspense>
 
-  return <Shell links={destinations} order={sections.map(([name]) => name)} active={page?.id ?? ''} navigate={openSection} context={account.spaces.length > 1
+  const Search = links.find(v => v.Search && v.nodeTarget?.some(visible))?.Search
+  return <Shell links={destinations} extraSearch={Search && ((term, go) =>
+    <Search key={account.revision} client={client} term={term} go={go} />)} order={sections.map(([name]) => name)} active={page?.id ?? ''} navigate={openSection} context={account.spaces.length > 1
     ? <Select aria-label="切换空间" value={account.space.id} className={s.spaceSelect}
       options={account.spaces.map(space => ({ value: space.id, label: space.name + ' · ' + space.slug }))}
       onChange={value => requestLeave(() => void leave(value), false)} />

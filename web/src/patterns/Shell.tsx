@@ -14,6 +14,7 @@ type Props = {
   children: ReactNode
   actions?: ReactNode
   footer?: ReactNode
+  extraSearch?: (term: string, go: (href: string) => void) => ReactNode
   navigate?: (href: string) => void
 }
 
@@ -24,7 +25,7 @@ export function Brand() {
   </div>
 }
 
-export function Shell({ context, active, links, actions, children, footer, navigate, order = [] }: Props) {
+export function Shell({ context, active, links, actions, children, footer, navigate, extraSearch, order = [] }: Props) {
   const [open, setOpen] = useState(false)
   const [returnFocus, restoreTrigger] = useState(true)
   const [query, search] = useState('')
@@ -84,7 +85,7 @@ export function Shell({ context, active, links, actions, children, footer, navig
   }
   const nav = <nav aria-label="功能导航" className={s.nav}>
     {navigate && links.length > 1 && <div className={s.search}>
-      <Input prefix={<SearchOutlined />} aria-label="查找菜单" placeholder="查找菜单" value={query} allowClear
+      <Input prefix={<SearchOutlined />} aria-label="查找菜单" placeholder={extraSearch ? '查找菜单或节点' : '查找菜单'} value={query} allowClear
         onChange={e => search(e.target.value)} onPressEnter={e => {
           const first = groups[0]?.[1][0]
           if (first && term && !e.nativeEvent.isComposing) go(first.href)
@@ -108,6 +109,7 @@ export function Shell({ context, active, links, actions, children, footer, navig
           go(href)
         }}>{icon}{label}</a>)}
     </div>})}
+    {term && extraSearch?.(term, go)}
     </div>
   </nav>
 

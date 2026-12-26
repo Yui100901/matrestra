@@ -60,3 +60,8 @@ export function describeInputs(json: string, fieldsForAction: Pick<FieldSpec, 'k
     return (fields.get(key) ?? key) + ' ' + display + unit
   }).join('，') || '无需输入参数'
 }
+
+export const actionStates: Record<string, string> = {
+  queued: '等待投递', sent: '等待回执', received: '等待结果', failed: '执行失败', succeeded: '执行成功',
+  blocked: '未发出', cancelled: '已取消', unknown: '结果不明', overdue: '已过截止时间，待核对',
+}

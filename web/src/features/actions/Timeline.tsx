@@ -1,13 +1,10 @@
+import { actionStates as states } from '../../patterns/deviceFields'
 import type { DeviceAction } from '../../api/generated'
 import { Status } from '../../ui'
 import s from '../../patterns/Fields.module.css'
 import css from './Timeline.module.css'
 
 export const time = (at: number) => at ? new Date(at).toLocaleString('zh-CN', { hour12: false }) : '—'
-const states: Record<string, string> = {
-  queued: '等待投递', sent: '等待回执', received: '等待结果', failed: '执行失败', succeeded: '执行成功',
-  blocked: '未发出', cancelled: '已取消', unknown: '结果不明',
-}
 const reasons: Record<string, string> = {
   offline: '设备不在线', denied: '授权失效', route: '路由不可用', changed: '预检条件已变化', invalid: '参数不再有效',
   license: '许可或席位不可用', timeout: '超过截止时间', transport: '发送后连接中断', disabled: '模块已停用',

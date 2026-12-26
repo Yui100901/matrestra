@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Alert, Button } from 'antd'
 import type { Capabilities, Device, Node } from '../../api/generated'
 import { endpoints } from '../../api/routes'
-import { connected, disconnected } from '../../patterns/deviceSession'
+import { connected, disconnected, health } from '../../patterns/deviceSession'
 import { useRead } from '../../patterns/useRead'
 import { useQuery } from '../../patterns/useQuery'
 import { NodeLink } from '../../patterns/Navigation'
@@ -65,6 +65,7 @@ export default function Onboarding({ client, account, node, caps, device, proper
         v.idleUntil && v.idleUntil <= now ? '会话过期，请重新认证' : '尚未联网'
   const fields = readings.data?.properties
   const actual = fields?.flatMap(p => p.actual ?? []) ?? []
+  const lastReading = actual.reduce((latest, r) => Math.max(latest, r.receivedAt), 0)
   const fresh = actual.filter(r => r.quality === 'good' && r.disposition === 'current' &&
     r.typeId === node.typeId && r.capability === node.version && !r.stale && r.freshUntil > now)
   const latest = fresh.filter(r => online && r.generation === v.generation)
@@ -90,6 +91,14 @@ export default function Onboarding({ client, account, node, caps, device, proper
       <Step label="终端连接" done={v && online} text={connection} />
       <Step label="属性读数" done={fields?.length ? !!latest.length : undefined} text={reading} />
     </ol>
+    {!device && (v || observe) && <div className={s.actions}>
+      {v && <>
+        <span>通道健康 · {health(v, now)}</span>
+        {!!v.lastSeen && <span>最近通信 · {new Date(v.lastSeen).toLocaleString('zh-CN')}</span>}
+      </>}
+      {observe && properties !== 0 && fields && fields.length > 0 && <span>最新实际读数接收时间 · {
+        lastReading ? new Date(lastReading).toLocaleString('zh-CN') : '暂无读数'}</span>}
+    </div>}
     {(inventory.error || readings.error || modules.error) &&
       <Alert type="warning" title={inventory.error || readings.error || modules.error} />}
     <div className={s.actions}>

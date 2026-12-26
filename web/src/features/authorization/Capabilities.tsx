@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Alert, Button, Input } from 'antd'
 import type { Capabilities } from '../../api/generated'
+import { NodeLink } from '../../patterns/Navigation'
 import { businessWords } from '../../patterns/businessWords'
 import { matchesSearch, nameTerms } from '../../patterns/search'
 import { describe } from '../account/moduleGuide'
@@ -54,6 +55,8 @@ export function Decisions({ result, data }: { result: Capabilities; data?: Direc
             <span title={o.id} className={s.id}>{objectScope(o)}</span> · {new Set(o.sources.map(v => v.permission)).size} 项动作
           </summary>
           <div className={s.muted}>对象编号 <span className={s.id}>{o.id}</span></div>
+          {!data && o.module === 'nodes' && o.actions.includes('nodes.read') &&
+            <NodeLink to="nodes" node={o.id} label="节点详情" />}
           {o.sources.map((source, i) =>
             <div className={s.point} key={i}>
               <div>

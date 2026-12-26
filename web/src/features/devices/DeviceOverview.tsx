@@ -3,7 +3,7 @@ import { Alert, Button, Input } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
 import type { DeviceOverview as Snapshot, DeviceOverviewItem } from '../../api/generated'
 import { states } from '../../patterns/deviceSession'
-import { PageLink, useNavigation } from '../../patterns/Navigation'
+import { NodeLink, PageLink, useNavigation } from '../../patterns/Navigation'
 import { useListPosition } from '../../patterns/visits'
 import { useQuery } from '../../patterns/useQuery'
 import { LoadState, PageHeader, Panel } from '../../ui'
@@ -58,6 +58,7 @@ function DeviceRow({ item: v }: { item: DeviceOverviewItem }) {
       <div className={s.code}>{node}</div>
     </div>
     <div className={s.actions}>
+      {v.canReadNode && <NodeLink to="nodes" node={node} label="节点详情" />}
       {v.state && <PageLink to="devices" params={{ node }} label={[states[v.state], v.connection && health[v.connection]].filter(Boolean).join(' · ')} />}
       {v.freshness && observation('actual', readings[v.freshness] ?? '查看读数')}
       {!v.freshness && v.events && observation('raw', '查看事件')}

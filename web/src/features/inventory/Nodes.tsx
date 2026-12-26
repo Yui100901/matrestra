@@ -1,6 +1,7 @@
 import { useLayoutEffect, useState, type ComponentType } from 'react'
 import { Alert, Button, Checkbox, Input, Select } from 'antd'
 import type { Node, NodeChange, NodeDetail, NodeImpact } from '../../api/generated'
+import { endpoints } from '../../api/routes'
 import { useAction } from '../../patterns/useAction'
 import { useRead } from '../../patterns/useRead'
 import { nodeHref, NodeLink, useNavigation } from '../../patterns/Navigation'
@@ -18,6 +19,7 @@ import { Contract } from './Schema'
 import EndpointFields from './EndpointFields'
 import RegisterNode, { type Intake } from './RegisterNode'
 import Onboarding from './Onboarding'
+import RecentActions from './RecentActions'
 import NodeImport from './NodeImport'
 import GroupSelection from './GroupSelection'
 import { useGroupReturn } from './GroupChange'
@@ -66,7 +68,9 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
   useListPosition(memory, !!list.data && !intake, node || intake ? undefined : { keyword, nodeSelection: picks })
   const selected = node && list.data?.find(n => n.id === node)
   const profile = useQuery(client, 'nodeDetail', { id: node }, !!selected)
-  const detail = profile.data
+  const detail = profile.data?.id === node ? profile.data : undefined
+  const granted = (module: string, point: string) => access.data?.objects.some(o =>
+    o.id === node && o.module === module && o.actions.includes(point))
   const [draft, edit] = useState<NodeChange>()
   const [importing, setImporting] = useState(!node && !intake && params.get('import') === '1' && has(account, 'nodes.import'))
   const [plan, preview] = useState<Plan>()
@@ -174,9 +178,12 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
         <div className={s.stack}>
           <Onboarding key={detail.id} client={client} account={account} node={detail} caps={access.data}
             properties={detail.schema.properties.length} refresh={() => { void access.reload(); void list.reload() }} />
+          {Extension && detail.kind === 'server' && granted('ssh', 'ssh.read') &&
+            <Extension key={detail.id + ':' + detail.revision} {...context} node={detail} />}
+          {endpoints.actionReceipts && granted('actions', 'actions.read') && (detail.kind === 'device' || !!detail.schema.actions.length) &&
+            <RecentActions key={detail.id} client={client} node={detail.id} />}
           <NodeProfile detail={detail} client={client} canReadType={has(account, 'nodes.types')}
             typeName={types.data?.find(t => t.id === detail.typeId && t.version === detail.version)?.name} />
-          {Extension && <Extension key={detail.id + ':' + detail.revision} {...context} node={detail} />}
           {canCreate && <div><Button disabled={busy} onClick={() => start(detail)}>按同类新增</Button></div>}
           {manage && <div className={s.actions}>
             <Button type="primary" disabled={busy} onClick={() => begin({ action: 'update', id: detail.id, revision: detail.revision, name: detail.name,
