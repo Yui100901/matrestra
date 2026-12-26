@@ -87,12 +87,10 @@ try {
       const node = await api(owner, url, 'nodes/save', { change: { action: 'create', name: '备用主机', typeId: definition.id, version: 1,
         endpoints: [{ label: '主连接', host: '127.0.0.1', port: remote.port, transport: 'ssh', capabilities: [] }] } })
       const { endpoints } = await api(owner, url, 'nodes/detail', { id: node.id })
-      const use = async (change, value = '') => {
-        const { token } = await api(owner, url, 'vault/review', { change, value, proof: { password: user.password } })
-        return api(owner, url, 'vault/apply', { change, value, token })
-      }
       const password = secret()
-      const cred = await use({ action: 'create', name: '连接凭据', purpose: 'connection' }, password)
+      const cred = await api(owner, url, 'vault/apply', {
+        change: { action: 'create', name: '连接凭据', purpose: 'connection' }, value: password,
+      })
       await owner.goto(url + '/console/vault?node=' + node.id + '&endpoint=' + endpoints[0].id)
       await button(owner, '分配引用').click()
       await choose(owner, '使用人', user.displayName + ' · ' + user.id)

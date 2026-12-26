@@ -140,9 +140,17 @@ func (s *Service) Preview(ctx context.Context, c api.VaultChange) (api.VaultImpa
 	return out, err
 }
 
-func (s *Service) command(ctx context.Context, tx *sql.Tx, a access.Subject, c api.VaultChange, value string) (checked, error) {
+func validValue(c api.VaultChange, value string) bool {
 	write := c.Action == "create" || c.Action == "rotate"
-	if c.Action == "inspect" || write != (value != "") || len(value) > 16384 {
+	return c.Action != "inspect" && write == (value != "") && len(value) <= 16384
+}
+
+func impactOnly(action string) bool {
+	return action == "withdraw" || action == "pause"
+}
+
+func (s *Service) command(ctx context.Context, tx *sql.Tx, a access.Subject, c api.VaultChange, value string) (checked, error) {
+	if !validValue(c, value) {
 		return checked{}, access.ErrInvalid
 	}
 	x, err := s.inspect(ctx, tx, a, c)
@@ -154,12 +162,22 @@ func (s *Service) command(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 }
 
 func (s *Service) Review(ctx context.Context, in api.VaultReview) (api.Ticket, error) {
-	if !shape(in.Change) {
+	if !shape(in.Change) || !validValue(in.Change, in.Value) {
 		return api.Ticket{}, access.ErrInvalid
 	}
-	return s.Confirm(ctx, in.Proof, "vault."+in.Change.Action, manage, func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+	op := "vault." + in.Change.Action
+	inspect := func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
 		return s.command(ctx, tx, a, in.Change, in.Value)
-	})
+	}
+	if impactOnly(in.Change.Action) {
+		return s.Acknowledge(ctx, op, manage, inspect)
+	}
+	if _, err := s.Preview(ctx, in.Change); err != nil {
+		return api.Ticket{}, err
+	}
+	// Rotation and assignment grant future use of a secret. Legacy clients
+	// can still request an identity ticket before saving a first version.
+	return s.Confirm(ctx, in.Proof, op, manage, inspect)
 }
 
 func associated(space string, v api.Credential) []byte {
@@ -179,7 +197,12 @@ func (s *Service) Apply(ctx context.Context, in api.VaultApply) (api.Credential,
 		if err != nil {
 			return err
 		}
-		if err := s.Consume(ctx, tx, in.Token, op, cmd); err != nil {
+		if impactOnly(c.Action) {
+			err = s.ConsumeImpact(ctx, tx, in.Token, op, cmd)
+		} else if c.Action != "create" || in.Token != "" {
+			err = s.Consume(ctx, tx, in.Token, op, cmd)
+		}
+		if err != nil {
 			return err
 		}
 		v := cmd.Impact.Credential
