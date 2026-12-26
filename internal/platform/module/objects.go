@@ -32,4 +32,8 @@ type Target struct {
 	Space          string
 	TriggerAllowed bool
 	Licensed       bool
+	// Only live catalog projections identify their originating provider
+	// and kind. These are internal facts, never an authorization or a label.
+	ProjectionOwner string
+	ProjectionKind  string
 }
