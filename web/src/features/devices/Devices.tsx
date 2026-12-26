@@ -4,6 +4,7 @@ import type { Device, DeviceChange, DeviceImpact, DeviceResult } from '../../api
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import { useRead } from '../../patterns/useRead'
+import { Recovery } from '../../patterns/Recovery'
 import { nodeHref, useNavigation } from '../../patterns/Navigation'
 import { useListPosition } from '../../patterns/visits'
 import { Details } from '../../patterns/Review'
@@ -53,7 +54,7 @@ const warnings: Record<string, string> = {
 }
 
 type Draft = { device: Device; change: DeviceChange }
-type Plan = { change: DeviceChange; impact: DeviceImpact }
+type Plan = { change: DeviceChange; impact: DeviceImpact; scope: string }
 const date = (t: number) => t ? new Date(t).toLocaleString('zh-CN') : '—'
 function possible(state: string) {
   if (state === 'banned') return ['unban']
@@ -62,13 +63,13 @@ function possible(state: string) {
     ...(state === 'pending' ? ['approve'] : []), 'revoke', 'ban']
 }
 
-function Receipt({ result, space, close }: { result: DeviceResult; space: string; close: () => void }) {
+function Receipt({ result, space, open, close }: { result: DeviceResult; space: string; open: boolean; close: () => void }) {
   const v = result.device
   useEffect(() => {
     const timer = window.setTimeout(close, Math.max(0, v.expiresAt - Date.now()))
     return () => window.clearTimeout(timer)
   }, [v.expiresAt, close])
-  return <Modal open title="一次性注册码" closable={false} keyboard={false} mask={{ closable: false }}
+  return <Modal open={open} destroyOnHidden title="一次性注册码" closable={false} keyboard={false} mask={{ closable: false }}
     footer={<Button type="primary" onClick={close}>已保存并关闭</Button>}>
     <div className={s.stack}>
       <Alert type="warning" showIcon title="仅本次显示。请通过安全渠道交付给持有对应私钥的设备。" />
@@ -79,17 +80,18 @@ function Receipt({ result, space, close }: { result: DeviceResult; space: string
   </Modal>
 }
 
-export default function Devices({ client, account }: Context) {
-  const list = useRead(client, 'deviceList')
-  const caps = useRead(client, 'capabilities')
+export default function Devices({ client, account, generation, reconnect = 0, interrupted }: Context) {
+  const scope = [generation, account.revision, reconnect].join(':')
+  const list = useRead(client, 'deviceList', !interrupted, scope)
+  const caps = useRead(client, 'capabilities', !interrupted, scope)
   const { node: detail, navigate, memory, hasReturn } = useNavigation()
   const [keyword, search] = useState(memory.filters?.keyword ?? '')
   const [filter, select] = useState(memory.filters?.filter ?? '')
   useListPosition(memory, !!list.data && !!caps.data, detail ? undefined : { keyword, filter })
   const [draft, edit] = useState<Draft>()
   const [plan, review] = useState<Plan>()
-  const [receipt, reveal] = useState<DeviceResult>()
-  const [notice, announce] = useState('')
+  const [receipt, reveal] = useState<DeviceResult & { scope: string }>()
+  const [notice, announce] = useState<Pick<DeviceChange, 'nodeId' | 'action'>>()
   const [now, tick] = useState(Date.now)
   const [refreshing, wait] = useState(false)
   const [version, renewed] = useState(0)
@@ -112,23 +114,37 @@ export default function Devices({ client, account }: Context) {
     } finally { wait(false) }
   }
   function preview(change: DeviceChange) {
-    void run(async () => review({ change, impact: await client.call('devicePreview', change) }))
+    void run(async () => review({ change, scope, impact: await client.call('devicePreview', change) }))
   }
   function start(device: Device, action: string) {
     clear()
-    announce('')
+    announce(undefined)
     const change = { nodeId: device.node.id, nodeRevision: device.node.revision, revision: device.revision,
       action, publicKey: '', minutes: 0, manual: false }
     if (action === 'enroll' || action === 'rotate') edit({ device, change: { ...change, minutes: 10 } })
     else preview(change)
   }
   const c = draft?.change
+  const updated = notice && list.data?.find(v => v.node.id === notice.nodeId)
+  const readError = list.error || caps.error
+  const ready = !!list.data && !!caps.data
+  const editable = c && rights.get(c.nodeId)?.includes('identity.' + c.action) &&
+    list.data?.some(v => v.node.id === c.nodeId && v.node.revision === c.nodeRevision && v.revision === c.revision)
+  const issued = receipt?.device
+  const showReceipt = receipt?.scope === scope || !!(issued &&
+    rights.get(issued.node.id)?.includes('identity.' + issued.reason) &&
+    list.data?.some(v => v.id === issued.id && v.node.id === issued.node.id && v.revision === issued.revision))
   return <div className={s.stack}>
     <PageHeader title="设备接入" description="身份、当前连接和商业席位分别判断。登记后仍需设备认证。"
-      actions={!draft && <Button loading={refreshing} disabled={busy} onClick={() => void refresh()}>刷新状态</Button>} />
-    {notice && <Alert type="success" title={notice} showIcon />}
-    {(error || list.error || caps.error) && <Alert showIcon type="error" title={error || list.error || caps.error} />}
-    {draft && c ? <Panel title={actions[c.action] + ' · ' + draft.device.node.name}>
+      actions={!draft && !readError && <Button loading={refreshing} disabled={busy} onClick={() => void refresh()}>刷新状态</Button>} />
+    {notice && updated && <Alert type="success" title={'已执行' + actions[notice.action] + ' · ' + updated.node.name} showIcon />}
+    {error && <Alert showIcon type="error" title={error} />}
+    {readError && <Recovery title={navigator.onLine ? readError : '当前网络已断开'}
+      retry={() => void refresh()} busy={refreshing || busy} />}
+    {draft && !ready ? !readError && <LoadState state="loading" /> :
+      draft && !editable ? <Alert type="warning" title="设备或权限已变化，未提交草稿。请重新核对接入状态。"
+        action={<Button disabled={busy} onClick={() => edit(undefined)}>放弃草稿</Button>} /> :
+      draft && c ? <Panel title={actions[c.action] + ' · ' + draft.device.node.name}>
       <div className={s.stack}>
         <Details values={[['固定节点', c.nodeId], ['类型', draft.device.node.typeId], ['版本', String(draft.device.node.version)]]} />
         <label className={s.field}>设备公钥<Input aria-label="设备公钥" value={c.publicKey} autoComplete="off"
@@ -161,7 +177,7 @@ export default function Devices({ client, account }: Context) {
           {!detail && <Button onClick={() => navigate(nodeHref('/console/devices', v.node.id))}>接入详情</Button>}
           {detail === v.node.id && <div className={s.stack} style={{ flexBasis: '100%' }}>
             {refreshing ? <LoadState state="loading" /> :
-              <Onboarding key={v.node.id + ':' + version} client={client} account={account} node={v.node} device={v} caps={caps.data} />}
+              <Onboarding key={[v.node.id, version, scope].join(':')} client={client} account={account} node={v.node} device={v} caps={caps.data} />}
             <Details values={[['设备标识', v.id || '未签发'], ['能力版本', String(v.node.version)], ['密钥版本', String(v.keyVersion)],
               ['公钥指纹前缀', v.keyHint || '—'], ['会话代次', String(v.generation)], ['通道健康', health(v, now)],
               ['最近通信', date(v.lastSeen)], ['断开时间', date(v.detachedAt)],
@@ -174,21 +190,28 @@ export default function Devices({ client, account }: Context) {
           </div>}
         </div>)}
     </Panel>}
-    {plan && <Sensitive client={client} title={actions[plan.change.action]!} danger={warnings[plan.change.action]!}
-      close={() => review(undefined)}
+    {/* Dialogs render outside the hidden workspace. A preview, including one
+        that arrives late, is valid only within the original connection. */}
+    {!interrupted && plan && (plan.scope !== scope ?
+      <Alert type="warning" showIcon title="连接或权限已变化，原预览已关闭。请先核对执行结果，再重新预览。"
+        action={<Button onClick={() => review(undefined)}>知道了</Button>} /> :
+      <Sensitive client={client} title={actions[plan.change.action]!} danger={warnings[plan.change.action]!}
+      close={() => review(current => current === plan ? undefined : current)}
       verify={proof => client.call('deviceReview', { change: plan.change, proof })}
       submit={async token => {
         const result = await client.call('deviceApply', { change: plan.change, token })
-        edit(undefined)
-        if (result.code) reveal(result)
-        announce('已执行' + actions[plan.change.action] + ' · ' + result.device.node.name)
+        edit(current => current?.change === plan.change ? undefined : current)
+        if (result.code) reveal({ ...result, scope })
+        announce({ nodeId: plan.change.nodeId, action: plan.change.action })
         await refresh()
       }}>
       <Details values={[['节点', plan.impact.current.node.name], ['固定标识', plan.change.nodeId],
         ['状态', states[plan.impact.current.state] + ' → ' + states[plan.impact.state]],
         ['公钥指纹前缀', plan.impact.keyHint], ['连接影响', plan.impact.dropsSession ? '当前会话失效' : '没有活动会话'],
         ['登记期限', plan.change.minutes ? plan.change.minutes + ' 分钟' : '不适用']]} />
-    </Sensitive>}
-    {receipt && <Receipt result={receipt} space={account.space.id} close={() => reveal(undefined)} />}
+    </Sensitive>)}
+    {receipt && <Receipt result={receipt} space={account.space.id} close={() => reveal(undefined)} open={!interrupted && showReceipt} />}
+    {receipt && ready && !showReceipt && <Alert type="warning" title="设备或权限已变化，无法继续显示注册码。"
+      action={<Button onClick={() => reveal(undefined)}>关闭</Button>} />}
   </div>
 }
