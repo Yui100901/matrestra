@@ -126,7 +126,21 @@ export async function licenseApprovals(browser) {
     const next = { ...issue, requestId: crypto.randomUUID() }
     await api(page, url, 'licenses/review', { change: next, proof: { password } }, 403)
     await api(page, url, 'licenses/apply', { change: next, requiresProof: false }, 400)
+    // A list visit owns its unsigned terms. Cancelling the detail
+    // navigation keeps them. Leaving must never sign or save the draft.
+    const before = [reviews.length, writes.length]
     await button(page, '许可详情').click()
+    await text(page, '离开许可清单将清除暂存条款，尚未签发任何密钥。').waitFor()
+    await button(dialog, '继续编辑').click()
+    await dialog.waitFor({ state: 'hidden' })
+    assert.equal(page.url(), list)
+    await button(page, '继续编辑条款').click()
+    assert.equal(await field(page, '时长').inputValue(), '16')
+    await button(page, '取消').click()
+    await button(page, '许可详情').click()
+    await button(dialog, '清除并离开').click()
+    await button(page, '缩期').waitFor()
+    assert.deepEqual([reviews.length, writes.length], before)
     await button(page, '缩期').click()
     await button(page, '预览变更').click()
     await acknowledge(page, '/licenses/review')

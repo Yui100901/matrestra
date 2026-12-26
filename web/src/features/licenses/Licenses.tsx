@@ -108,7 +108,10 @@ function ProductLicenses({ client, productId, product, rights, canIssue, options
   const [notice, announce] = useState('')
   const { run, busy, error, clear } = useAction()
   useSeats(client, draft || plan || busy ? undefined : detail, display, fail)
-  const discard = useDraft(!!draft || !!plan || !!parked || keys.length > 0)
+  const discard = useDraft(!!draft || !!plan || !!parked || keys.length > 0, parked && !draft ? leaveTerms : undefined)
+  function leaveTerms(proceed: () => void) {
+    discard(proceed, '离开许可清单将清除暂存条款，尚未签发任何密钥。', '清除并离开')
+  }
   useListPosition(memory, !!page, id ? undefined : { keyword: query.match, licenseList: {
     productId, archived: query.archived, state: query.state, offset: query.offset,
   } })
