@@ -133,11 +133,11 @@ export default function Audit({ client }: Context) {
       <div className={a.sources}>
         <Segments label="记录来源" options={{ people: '人员操作', devices: '设备通讯', '': '全部' }}
           value={category} change={category => change({ category })} />
-        <Button onClick={() => change(initial)}>清除筛选</Button>
+        <div className={s.actions}>
+          <Button onClick={() => change(initial)}>清除筛选</Button>
+          {cause && results?.some(row => row.cause === cause) && <CopyTrace key={cause} cause={cause} />}
+        </div>
       </div>
-      {cause && results?.some(row => row.cause === cause) && <div className={s.actions}>
-        <CopyTrace key={cause} cause={cause} />
-      </div>}
       <div className={a.filters} data-expanded={more}>
         <label className={s.field}>查找记录<Input ref={input} aria-label="查找记录" value={filter.query} allowClear maxLength={160}
           placeholder={field === 'cause' ? '粘贴完整的群控号或操作号' : '群控、登录、设备名或业务关联号'} onChange={e => change({ query: e.target.value })} /></label>

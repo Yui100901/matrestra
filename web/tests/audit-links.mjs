@@ -37,6 +37,12 @@ export async function auditLinks(page, url, cause, trace) {
   await entry.press('Enter')
   await button(page, '复制全过程链接').waitFor()
   await checkTrace()
+  const viewport = page.viewportSize()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const copy = await button(page, '复制全过程链接').boundingBox()
+  const reset = await button(page, '清除筛选').boundingBox()
+  assert.ok(Math.abs(copy.y - reset.y) < 2)
+  await page.setViewportSize(viewport)
   // Keep synthetic links off the developer's clipboard. CI exercises Chromium's native API.
   if (process.env.GITHUB_ACTIONS) await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: url })
   else await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
