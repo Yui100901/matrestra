@@ -77,7 +77,7 @@ export default function Grants(props: Context) {
     {!draft && <><ErrorPanel error={error} reload={reload} />{action.feedback}</>}
     {draft && !action.review && <EditorModal title="分配角色" width={720} confirmLoading={action.busy}
       onCancel={cancel} cancelText="取消分配" okText="预览授权"
-      okButtonProps={{ disabled: !role || stale || !members.some(m => m.id === draft.member) || !validScope || badTime }}
+      okButtonProps={{ disabled: action.checking || !role || stale || !members.some(m => m.id === draft.member) || !validScope || badTime }}
       onOk={() => role && void action.preview({ revision: data.revision,
         grant: { memberId: draft.member, roleId: role.id, roleRevision: role.revision, startsAt: start,
           endsAt: end, scopes: [draft.all ? whole : draft.scope] } }, '分配角色')}>
@@ -130,7 +130,7 @@ export default function Grants(props: Context) {
           </div>
           {b.groupId && <PageLink to="grant-groups" params={{ group: b.groupId }} label="查看授权组" />}
           <Status tone={state === '授权中' ? 'success' : 'neutral'}>{state}</Status>
-          {!b.revoked && !installation && <Button danger={!selfAdmin} disabled={!!draft || action.busy}
+          {!b.revoked && !installation && <Button danger={!selfAdmin} disabled={!!draft || action.busy || action.checking}
             onClick={() => void action.preview({ revision: data.revision, withdraw: { id: b.id, revision: b.revision } }, '撤回授权')}>撤回</Button>}
         </div>
       })}

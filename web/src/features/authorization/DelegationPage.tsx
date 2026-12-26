@@ -8,7 +8,8 @@ import { useDraft } from '../../patterns/useDraft'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { memberName } from '../account/member'
-import { ErrorPanel, pointName, useDirectory, whole } from './shared'
+import { DirectoryCheck, ErrorPanel, pointName, useDirectory, whole } from './shared'
+import { delegationBasis } from './reviewBasis'
 import { GrantPeriod, type Period, covers, duration, times } from './GrantPeriod'
 import ScopePicker, { emptyScope } from './ScopePicker'
 import { ScopeDetails } from './ScopeDetails'
@@ -20,7 +21,7 @@ import { nextChange } from './limitStatus'
 import s from './access.module.css'
 
 type Draft = Period & { memberId: string; permission: string; scope: Scope; all: boolean; manual: boolean }
-type Pending = { revision: number; entry: Delegate; version: number; remove?: Limit }
+type Pending = { basis: string; entry: Delegate; version: number; remove?: Limit }
 const initial: Draft = { memberId: '', permission: '', scope: emptyScope, all: false, manual: false, start: '', end: '' }
 const note = '委派上限不授予执行权。撤回上限会阻止依赖该上限的新委派，不影响已生效绑定。'
 
@@ -68,10 +69,13 @@ export default function Delegation(props: Context) {
   const missing = complete && !draft?.all && !draft?.manual && !targets.some(t => scopeKey(t.scope) === scopeKey(scope))
   const covered = point && complete && covers(data, self, point.id, scope, endsAt) && covers(data, self, 'iam.delegation', whole, endsAt)
   const valid = !!draft && (directory ? people.some(m => m.id === draft.memberId) : !!draft.memberId && draft.memberId !== self)
-  const stale = !!review && (review.revision !== data.revision ||
+  const checking = data.state !== 'ready'
+  const stale = !checking && !!review && (review.basis !== delegationBasis(data, review.entry) ||
+    !!review.remove && !data.limits.some(l => l.id === review.remove?.id && l.revision === review.remove.revision && !l.revoked) ||
     !review.remove && (!covered || missing || invalid || !valid || point?.version !== review.version))
+  const blocked = busy || stale || !!failure || checking
   async function submit() {
-    if (!review || stale || busy) return
+    if (!review || blocked) return
     pending(true)
     fail('')
     try {
@@ -129,21 +133,25 @@ export default function Delegation(props: Context) {
         {complete && !covered && <Alert type="warning" title="需有一条有效委派上限完整覆盖该范围及期限，请缩小范围或调整结束时间。" />}
         {!!draft.memberId && !valid && <Alert type="warning" title="请选择当前空间的其他在职人员。" />}
         <div className={s.controls}>
-          <Button type="primary" disabled={!covered || missing || invalid || !valid || !!error} onClick={() => point && prepare({
-            revision: data.revision, version: point.version, entry: { memberId: draft.memberId, permission: point.id, scope, startsAt, endsAt },
-          })}>核对委派</Button>
+          <Button type="primary" disabled={!covered || missing || invalid || !valid || checking} onClick={() => {
+            if (!point || checking) return
+            const entry = { memberId: draft.memberId, permission: point.id, scope, startsAt, endsAt }
+            prepare({ basis: delegationBasis(data, entry), version: point.version, entry })
+          }}>核对委派</Button>
           <Button onClick={() => edit(undefined)}>取消分配</Button>
         </div>
       </div>
     </Panel>}
-    <LimitList data={data} now={now} disabled={!!draft || !!error} reload={reload}
-      withdraw={l => prepare({ revision: data.revision, entry: l, version: l.version, remove: l })} />
+    <LimitList data={data} now={now} disabled={!!draft || checking} reload={reload}
+      withdraw={l => prepare({ basis: delegationBasis(data, l), entry: l, version: l.version, remove: l })} />
     <div className={s.controls}><PageLink to="roles" label="查看角色" /><PageLink to="grants" label="核对已有授权" /></div>
     {review && <Review open title={review.remove ? '撤回委派上限' : '分配委派上限'} action={review.remove ? '确认撤回' : '确认分配'}
-      danger={note} error={stale ? '授权记录、范围或有效期已变化，请取消后重新核对。' : failure} disabled={busy || stale || !!failure || !!error}
+      danger={note} error={stale ? '授权记录、范围或有效期已变化，请取消后重新核对。' : failure} disabled={blocked}
       close={() => { if (!busy) { prepare(undefined); fail('') } }} confirm={() => void submit()}>
+      <DirectoryCheck data={data} reload={reload} />
       <Details values={[['目标成员', display(review.entry.memberId)], ['权限点', pointName(data, review.entry.permission) + ' · ' + review.entry.permission + ' v' + review.version],
-        ['委派范围', <ScopeDetails scope={review.entry.scope} label={data.scopeLabels.text(review.entry.scope, [review.entry.permission])} />],
+        ['委派范围', <ScopeDetails scope={review.entry.scope} label={data.scopeLabels.text(review.entry.scope, [review.entry.permission])}
+          unnamed={!checking && !data.scopeLabels.subject(review.entry.scope, [review.entry.permission])} />],
         ['有效期', duration(review.entry.startsAt, review.entry.endsAt)]]} />
     </Review>}
   </div>

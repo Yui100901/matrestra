@@ -119,7 +119,7 @@ export default function Roles(props: Context) {
             <PermissionTree key={draft?.mode ?? role?.id} data={data} selected={active}
               edit={draft && draft.mode !== 'copy' ? permissions => edit({ ...draft, permissions }) : undefined} />
             {draft && <div className={s.controls}>
-              <Button type="primary" aria-busy={action.busy} disabled={action.busy || !draft.name.trim() || stale || !!blocked} onClick={prepare}>预览变更</Button>
+              <Button type="primary" aria-busy={action.busy} disabled={action.busy || action.checking || !draft.name.trim() || stale || !!blocked} onClick={prepare}>预览变更</Button>
               <Button disabled={action.busy} onClick={() => { edit(undefined); action.reset() }}>取消编辑</Button>
             </div>}
           </div>
