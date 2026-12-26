@@ -55,8 +55,15 @@ func (s *Service) start(ctx context.Context, tx *sql.Tx, f snapshot, due int64) 
 }
 
 func (s *Service) startWithCause(ctx context.Context, tx *sql.Tx, f snapshot, due int64, cause string) (string, error) {
+	return s.startRun(ctx, tx, f, due, cause, "")
+}
+
+func (s *Service) startRun(ctx context.Context, tx *sql.Tx, f snapshot, due int64, cause, request string) (string, error) {
 	d := f.Change.Definition
 	r := run{Frozen: f, Cause: cause, Summary: api.OpsSummary{OpsRef: api.OpsRef{ID: rand.Text()}, PlanID: d.ID, Due: due, Member: f.Actor.Member, StartedAt: s.Bus.Now().UnixMilli(), Name: d.Name, Kind: d.Kind}}
+	if request != "" {
+		r.Request, r.Summary.HostNode = request, f.Targets[0].Node
+	}
 	for _, v := range f.Targets {
 		r.Results = append(r.Results, api.OpsResult{Node: v.Node, Batch: v.Batch, Status: "pending", Exit: -1, Before: v.Before})
 	}

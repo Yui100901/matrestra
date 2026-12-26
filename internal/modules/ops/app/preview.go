@@ -46,6 +46,11 @@ func (s *Service) freeze(ctx context.Context, tx *sql.Tx, a access.Subject, ch a
 	if !domain.Valid(d, s.Commands, s.Lifecycle, s.Bus.Now()) {
 		return f, access.ErrInvalid
 	}
+	if d.Preset != "" {
+		if _, _, ok := s.command(d.Command, d.Preset); !ok {
+			return f, access.ErrInvalid
+		}
+	}
 	if err := s.Bus.Require(ctx, tx, "ops"); err != nil {
 		return f, access.ErrDenied
 	}

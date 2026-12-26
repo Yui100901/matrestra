@@ -26,6 +26,7 @@ type Call struct {
 type Service struct {
 	access.Runtime
 	Commands       []string
+	Catalog        []api.OpsCommand
 	Lifecycle      bool
 	ConfigVersion  string
 	RequireTargets func(context.Context, *sql.Tx, access.Subject, string) (api.FrozenGroup, error)
@@ -55,6 +56,7 @@ type run struct {
 	Summary              api.OpsSummary
 	Results              []api.OpsResult
 	Job, Cause           string
+	Request              string `json:",omitempty"`
 	Active               []int
 	Failures, AfterBatch int
 	Retry, Prepared      bool
@@ -85,8 +87,8 @@ func (s *Service) save(ctx context.Context, tx *sql.Tx, r *run) error {
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO ops_runs(space_id,id,member,plan_id,due,status,started_at,snapshot) VALUES(?,?,?,?,?,?,?,?)
- ON CONFLICT(space_id,id) DO UPDATE SET status=excluded.status,snapshot=excluded.snapshot`, r.Frozen.Actor.Space, v.ID, v.Member, v.PlanID, v.Due, v.Status, v.StartedAt, raw)
+	_, err = tx.ExecContext(ctx, `INSERT INTO ops_runs(space_id,id,member,plan_id,due,status,started_at,snapshot,host_node,request_key) VALUES(?,?,?,?,?,?,?,?,?,?)
+ ON CONFLICT(space_id,id) DO UPDATE SET status=excluded.status,snapshot=excluded.snapshot`, r.Frozen.Actor.Space, v.ID, v.Member, v.PlanID, v.Due, v.Status, v.StartedAt, raw, v.HostNode, r.Request)
 	return err
 }
 func (s *Service) event(ctx context.Context, tx *sql.Tx, r *run, v api.OpsResult) error {
@@ -194,6 +196,16 @@ func (s *Service) Detail(ctx context.Context, in api.OpsRef) (api.OpsDetail, err
 			return access.ErrDenied
 		}
 		out.Summary, out.Definition, out.Results, out.Targets = r.Summary, r.Frozen.Change.Definition, r.Results, r.Frozen.Targets
+		if node := r.Summary.HostNode; node != "" {
+			if err := s.readHost(ctx, tx, a, node); err != nil {
+				return err
+			}
+			if len(r.Frozen.Hosts) != 1 || r.Frozen.Hosts[0].Binding.NodeID != node {
+				return access.ErrConflict
+			}
+			b := r.Frozen.Hosts[0].Binding
+			out.Host = &api.OpsHostIdentity{User: b.User, Address: b.Address, Fingerprint: b.Trusted.Fingerprint, Cause: r.Cause}
+		}
 		if out.Definition.Kind == "read" {
 			canRead, err := s.ScopeFilter(ctx, tx, "ops.file_read")
 			if err != nil || !visible(canRead, out.Definition) {

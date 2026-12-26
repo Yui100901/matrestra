@@ -65,7 +65,7 @@ func (s *Service) perform(ctx context.Context, j work.Job, r run, i int) (api.Op
 		}
 		result.Status, result.Retryable, result.Exit = "inflight", false, -1
 		result.Attempt++
-		result.Output = ""
+		result.Output, result.Stderr, result.DurationMs = "", "", 0
 		live.Results[i] = result
 		if err = s.Audit(ctx, tx, r.Frozen.Actor, "ops.dispatch", result.Node); err != nil {
 			return err
@@ -85,18 +85,24 @@ func (s *Service) perform(ctx context.Context, j work.Job, r run, i int) (api.Op
 		}
 		return s.validate(ctx, tx, r.Frozen)
 	}
+	started := time.Now()
 	call, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
 	out, err := s.Invoke(call, Call{Actor: r.Frozen.Actor, Target: r.Frozen.Hosts[i], Definition: r.Frozen.Change.Definition, Before: r.Frozen.Targets[i].Before}, guard)
+	result.DurationMs = max(1, time.Since(started).Milliseconds())
 	switch {
 	case err != nil || call.Err() != nil:
 		result.Status = "unknown"
 	case out.Status == "blocked":
 		result.Status = "blocked"
-	case out.Status == "success" && out.Exit == 0 || out.Status == "failed" && out.Exit > 0:
+	case out.Status == "success" && out.Exit == 0 || out.Status == "failed" && out.Exit != 0 || out.Status == "timeout" && out.Exit == -1:
 		result.Status, result.Exit, result.After, result.Changed = out.Status, out.Exit, out.After, out.Changed
-		result.Retryable = out.Status == "failed" && out.Retryable
+		result.Retryable = out.Status == "failed" && out.Exit == 75 && out.Retryable
 		result.Output = domain.SafeOutput(out.Output)
+		result.Stderr = domain.SafeOutput(out.Stderr)
+		if out.DurationMs > 0 && out.DurationMs <= 12000 {
+			result.DurationMs = out.DurationMs
+		}
 	default:
 		result.Status = "unknown"
 	}

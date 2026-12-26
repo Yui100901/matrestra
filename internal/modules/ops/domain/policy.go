@@ -71,7 +71,7 @@ func Valid(v api.OpsDefinition, commands []string, lifecycle bool, now time.Time
 	}
 	switch v.Kind {
 	case "command":
-		if !slices.Contains(commands, v.Command) || !ID.MatchString(v.Command) {
+		if !slices.Contains(commands, v.Command) || !ID.MatchString(v.Command) || v.Preset != "" && !ID.MatchString(v.Preset) {
 			return false
 		}
 	case "read", "write":
@@ -85,7 +85,7 @@ func Valid(v api.OpsDefinition, commands []string, lifecycle bool, now time.Time
 	default:
 		return false
 	}
-	if v.Kind != "command" && v.Command != "" || v.Kind != "read" && v.Kind != "write" && (v.Path != "" || v.Baseline != "") || v.Kind != "write" && v.Content != "" {
+	if v.Kind != "command" && (v.Command != "" || v.Preset != "") || v.Kind != "read" && v.Kind != "write" && (v.Path != "" || v.Baseline != "") || v.Kind != "write" && v.Content != "" {
 		return false
 	}
 	if v.Cron == "" {
@@ -140,7 +140,7 @@ func Count(p *api.OpsSummary, results []api.OpsResult) {
 			p.Pending++
 		case "unknown":
 			p.Unconfirmed++
-		case "failed", "blocked":
+		case "failed", "blocked", "timeout":
 			p.Failed++
 		}
 	}
