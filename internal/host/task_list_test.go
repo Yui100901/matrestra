@@ -111,6 +111,15 @@ func TestDeliveryTasksMatchMachineAndProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	overview, err := h.svc.Overview(h.actor, api.DeliveryOverviewQuery{ProjectID: project})
+	if err != nil || !overview.CanBuild || overview.CanReadArtifacts || overview.CanReadReleases ||
+		len(overview.Builds) != 2 || overview.Builds[0].ID != "held" || overview.Builds[1].ID != "ok" {
+		t.Fatal("build overview", overview, err)
+	}
+	wire, _ := json.Marshal(overview)
+	if strings.Contains(string(wire), "仅限详情") || strings.Contains(string(wire), "echo test") {
+		t.Fatal("build detail in overview")
+	}
 	tasks, err := h.svc.Tasks(h.actor, api.TaskQuery{})
 	if err != nil || len(tasks.Items) != 2 {
 		t.Fatal(tasks, err)
@@ -134,6 +143,9 @@ func TestDeliveryTasksMatchMachineAndProject(t *testing.T) {
 		}
 	}
 	h.svc.Use = nil
+	if v, err := h.svc.Overview(h.actor, api.DeliveryOverviewQuery{ProjectID: project}); err != nil || len(v.Builds) != 0 {
+		t.Fatal("lost machine right in overview", v, err)
+	}
 	if page, err := h.svc.Tasks(h.actor, api.TaskQuery{}); err != nil || len(page.Items) != 0 {
 		t.Fatal("lost machine right", page, err)
 	}

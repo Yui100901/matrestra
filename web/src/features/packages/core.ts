@@ -28,5 +28,6 @@ export type Entry = {
   showOverview?: (account: Account) => boolean
   SettingPins?: ComponentType<SettingPinsProps>
   SettingBinding?: ComponentType<SettingControl>
+  ProjectSummary?: ComponentType<{ client: Client; projectId: string }>
 }
 export const features: Entry[] = []

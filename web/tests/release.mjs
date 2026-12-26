@@ -1,6 +1,7 @@
 // Invoked by TestReleaseConsole with an isolated loopback host.
 import assert from 'node:assert/strict'
 import { launch } from './runtime.mjs'
+import { deploymentBookmarks, restrictedBookmarks } from './delivery-bookmarks.mjs'
 import { api, apply, box, button, choose, field, identifier, noOverflow, text, verifyCopy } from './live.mjs'
 
 const { TEST_RELEASE_URL: url, TEST_RELEASE_LOGIN: password } = process.env
@@ -9,7 +10,8 @@ const browser = await launch()
 const errors = []
 const home = url + '/console/delivery?panel=releases'
 async function session(handle, width) {
-  const page = await browser.newPage({ viewport: { width, height: 880 } })
+  const context = await browser.newContext({ viewport: { width, height: 880 } })
+  const page = await context.newPage()
   page.setDefaultTimeout(15000)
   page.on('pageerror', err => errors.push(err.name))
   await api(page, url, 'login', { space: 'east', handle, password })
@@ -74,6 +76,7 @@ try {
   await field(reviewer, '审批意见').waitFor()
   const direct = new URL(reviewer.url())
   assert.ok(direct.searchParams.get('project') && direct.searchParams.get('release'))
+  await restrictedBookmarks(reviewer, await session('buildonly', 320), url, direct)
   await button(reviewer, '返回任务中心').click()
   await reviewLink.waitFor()
   const nav = reviewer.getByRole('navigation', { name: '功能导航' })
@@ -128,6 +131,7 @@ try {
   for (const value of [detail.target.fingerprint, '策略 ' + detail.target.policyRevision, detail.after.digest]) {
     assert.ok(value && summary.includes(value), 'missing release or verification evidence')
   }
+  await deploymentBookmarks(records, url, deep, detail)
   const reader = await session('deliveryreader', 320)
   const readerCalls = taskRequests(reader)
   await reader.goto(url + '/console/home')

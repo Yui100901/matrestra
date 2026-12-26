@@ -29,6 +29,7 @@ func TestReleaseConsole(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 120*time.Second)
 	defer cancel()
 	h := newApproval(t)
+	h.builderBookmark(t)
 	h.changeProject(t, api.ProjectChange{Action: "create", Name: "对照项目"})
 	h.operator(t, "deliveryreader", "delivery.read")
 	member, _ := h.account(t, "releaseonly")

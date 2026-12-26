@@ -17,7 +17,7 @@ import s from '../../patterns/Fields.module.css'
 
 const initial: Selection = { recipe: 'BUILD_ONLY', profile: '', repository: false, target: '', product: 'artifact' }
 
-export default function Wizard({ client, account, project }: Context & { project: Project }) {
+export default function Wizard({ client, account, project, canReadArtifacts }: Context & { project: Project; canReadArtifacts: boolean }) {
   const create = account.permissions.includes('engine.create')
   const canRead = account.scoped.includes('engine.read')
   const list = useRead(client, 'graphList', canRead)
@@ -41,7 +41,7 @@ export default function Wizard({ client, account, project }: Context & { project
   ]
   const start = () => run(async () => {
     const page = await client.call('deliveryBuilds', { id: project.id })
-    if (account.scoped.includes('delivery.artifacts')) {
+    if (canReadArtifacts) {
       const p = await client.call('deployTargets', { id: project.id })
       setTargets(p.targets.filter(t => t.stage === 'test'))
     }
@@ -100,7 +100,7 @@ export default function Wizard({ client, account, project }: Context & { project
         {((build && !profiles.length) || (deploy && !targets.length)) && <NextStep kind="required"
           message="可先保存草稿。发布前请补齐所需配置，核对引用及目标。"
           action={<>{build && !profiles.length && <DeliveryLink project={project.id} panel="builds" />}
-            {deploy && !targets.length && account.scoped.includes('delivery.artifacts') && <DeliveryLink project={project.id} panel="deploy" />}</>} />}
+            {deploy && !targets.length && canReadArtifacts && <DeliveryLink project={project.id} panel="deploy" />}</>} />}
         {issues.map(v => <span className={s.muted} key={String(v)}>{v}</span>)}
         <div className={s.actions}>
           <Button disabled={busy || !base || !edit || !(base.id || name.trim()) || !available[selection.recipe]}
