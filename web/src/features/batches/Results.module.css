@@ -1,3 +1,27 @@
+.records {
+  list-style: none; padding: 4px; margin: -4px; min-width: 0;
+  max-height: clamp(200px, 36dvh, 420px); overflow-y: auto;
+}
+.records li + li { margin-top: 6px; }
+.records button {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(155px, 23%) minmax(158px, 18%) auto;
+  gap: 10px; align-items: center; width: 100%; cursor: pointer; font: inherit; color: inherit; text-align: start;
+  overflow-wrap: anywhere; background: white; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
+}
+.records button:hover { background: var(--subtle); }
+.records button[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); }
+.records button > span { display: grid; gap: 3px; min-width: 0; }
+.phase { font-weight: 600; }
+.indicator { color: var(--accent); }
+@media (max-width: 1150px) {
+  .records button { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .records button > span:first-child { grid-column: 1 / -1; }
+  .indicator { font-size: 13px; }
+}
+@media (max-width: 600px) {
+  .records button { gap: 6px; padding: 9px; }
+  .records button > span:not(:first-child) { font-size: 13px; }
+}
 .totals { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 82px), 1fr)); }
 .totals div { background: var(--subtle); border-radius: 7px; padding: 9px 11px; }
 .totals span { color: var(--muted); font-size: 13px; }
