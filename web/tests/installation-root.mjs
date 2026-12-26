@@ -46,8 +46,7 @@ async function inspectHost(page, url, project, panel) {
     // even when the list is not available at navigation time.
     const modules = '**/api/v1/modules'
     const gate = Promise.withResolvers()
-    const hold = async route => { await gate.promise; await route.continue() }
-    await page.route(modules, hold)
+    await page.route(modules, async route => { await gate.promise; await route.continue() }, { times: 1 })
     try {
       const requested = page.waitForRequest(modules)
       await page.goForward()
@@ -56,7 +55,6 @@ async function inspectHost(page, url, project, panel) {
       assert.equal(await row.count(), 0)
     } finally {
       gate.resolve()
-      await page.unroute(modules, hold)
     }
     await focused.waitFor()
     await page.keyboard.press('Tab')
