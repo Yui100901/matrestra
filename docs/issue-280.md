@@ -34,9 +34,9 @@ bash tools/check.sh
 bash tools/check-web.sh
 ```
 
-下列检查可单独复验授权预览、密码恢复、跨节点过滤、邮件投递、助手复核和宿主摘要。邮件传输测试使用本地测试服务，投递场景使用可控替身，不需要提供真实邮箱密码。
+下列检查可单独复验授权预览、密码恢复、跨节点过滤、邮件投递、助手复核和宿主摘要。`TestRestorePendingAuthority` 在同一事务中执行恢复前的安全检查，验证临时密码、邮箱验证码、排队邮件和待执行的助手审批全部失效，原有回执仍可查询。邮件传输测试使用本地测试服务，投递场景使用可控替身，不需要提供真实邮箱密码。
 
 ```sh
 go test -count=1 ./internal/modules/notifications/transport
-go test -count=1 -tags complete ./internal/host -run '^Test(ConfirmedGroup|GroupPreview|ManualLimit|R3|MemberRecovery|EventInboxUpgrade|HTTPSObservation|Notification|AssistantControl|HostConfigurationSummary|ReconciliationSummary)'
+go test -count=1 -tags complete ./internal/host -run '^Test(ConfirmedGroup|GroupPreview|ManualLimit|R3|MemberRecovery|EventInboxUpgrade|HTTPSObservation|Notification|AssistantControl|HostConfigurationSummary|ReconciliationSummary|RestorePendingAuthority)'
 ```

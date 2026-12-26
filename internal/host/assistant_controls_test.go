@@ -17,6 +17,7 @@ import (
 	graphs "github.com/Yui100901/matrestra/internal/modules/engine/app"
 	"github.com/Yui100901/matrestra/internal/modules/vault"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/module"
 )
 
 type controlLab struct {
@@ -28,9 +29,9 @@ type controlLab struct {
 	graphs                   *graphs.Service
 }
 
-func controlFlow(t *testing.T) *controlLab {
+func controlFlow(t *testing.T, extras ...module.Bundle) *controlLab {
 	t.Helper()
-	h := featureFixture(t, vault.Bundle, engine.Bundle, ai.Bundle)
+	h := featureFixture(t, append([]module.Bundle{vault.Bundle, engine.Bundle, ai.Bundle}, extras...)...)
 	c := &controlLab{roleLab: h, graphs: graphService(t, h)}
 	c.Service = &assistant.Service{Runtime: h.runtime(), Flows: c.graphs}
 	_, c.manager, _ = h.operator(t, "ownerpolicy", "ai.use", "ai.configure", "ai.review", "engine.read")
