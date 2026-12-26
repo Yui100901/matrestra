@@ -66,4 +66,4 @@ go test -race -count=1 -tags resources ./internal/host -run 'TestDevice|TestInde
 1. 选择已登记节点的接入详情，签发时粘贴设备生成的公钥。选择有效分钟和是否人工准入，核对固定节点、指纹和现有会话的影响，再验证密码和已启用的动态码。
 2. 一次性界面给出空间 ID、类型 ID、能力版本、密钥版本和注册码。交付后立即关闭。若遗失，使用设备新生成的密钥重发。公钥不会出现在接入列表。
 3. 完成设备证明后刷新状态。人工模式由另一位审批人员复核。接入详情中分列准入状态、上次通信、会话代次和空闲截止。需要紧急撤销时，区分仅下线、撤销身份和封禁。
-4. 在 `web` 构建 resources 和 sensors 后，分别运行 `node tests/devices.mjs` 和 `node tests/recovery.mjs`，检查签发、只读拒绝、明文清理、启用验证器后取消和确认封禁、解封、断网复核及丢失响应。仓库根目录运行 `go test ./internal/host -run '^TestDevice' -count=1` 验证换连、续期、撤权和变更票据绑定。实际联网另见 HTTPS 组合，独立演示不会连接外部系统。
+4. 在 `web` 构建 resources 和 sensors 后，分别运行 `node tests/devices.mjs` 和 `node tests/recovery.mjs`，检查普通成员和安装管理员的签发、只读拒绝、跨空间隔离、明文清理、启用验证器后撤销、取消和确认封禁、解封、断网复核及丢失响应。仓库根目录运行 `go test ./internal/host -run '^TestDevice' -count=1` 验证换连、续期、撤权和变更票据绑定。实际联网另见 HTTPS 组合，独立演示不会连接外部系统。
