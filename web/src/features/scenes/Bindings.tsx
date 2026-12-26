@@ -4,29 +4,37 @@ import { useRead } from '../../patterns/useRead'
 import { capabilities } from '../inventory/labels'
 import { option, replaceAt, templateFor, type Edit } from './common'
 import { Parameters } from './Parameters'
+import type { useRoleTypes } from './useRoleTypes'
 import s from '../../patterns/Fields.module.css'
 
 function extend(fields: FieldSpec[], more: FieldSpec[]) {
   return [...fields, ...more.filter(f => !fields.some(v => v.key === f.key))]
 }
 
-export function Template({ client, catalog, draft, update }: Edit) {
-  const types = useRead(client, 'nodeTypes', catalog.devices)
+export function Template({ types, draft, update }: Edit & { types: ReturnType<typeof useRoleTypes> }) {
   const t = draft.template!
   const roles = t.roles ?? []
   const set = (patch: Partial<SceneTemplate>) => update({ ...draft, template: { ...t, ...patch } })
-  const devices = types.data?.filter(v => v.kind === 'device') ?? []
+  const { devices, message } = types
   return <div className={s.stack}>
     <label className={s.field}>模板名称<Input aria-label="模板名称" maxLength={80} value={t.name} onChange={e => set({ name: e.target.value })} /></label>
-    {catalog.devices && <>
+    {(types.allowed || roles.length > 0) && <>
       <div className={s.actions}>
         <strong>设备角色</strong>
-        <Button disabled={!devices.length || roles.length >= 32} onClick={() => set({ roles: [...roles, { key: '', typeId: '', capability: 0, count: 1, fields: [] }] })}>添加设备角色</Button>
+        {types.allowed && <Button disabled={!!message || roles.length >= 32}
+          onClick={() => set({ roles: [...roles, { key: '', typeId: '', capability: 0, count: 1, fields: [] }] })}>添加设备角色</Button>}
       </div>
       <p className={s.muted}>角色指定设备类型和能力。人员的查看、控制和自动化权限需单独授予。纯计算模板可以不添加设备。</p>
-      {types.error && <Alert type="warning" title={types.error} />}
-      {types.data && !devices.length && <Alert type="info" title="请先在节点管理中发布设备类型。" />}
-      {roles.map((r,i) => {
+      {message ? <>
+        <Alert type={types.failed ? 'warning' : 'info'} title={message} />
+        {roles.map((r, i) => r.typeId && <div className={s.note} key={i}>
+          {r.key} × {r.count} · {r.typeId} v{r.capability} · {r.fields.join('、')}
+        </div>)}
+        <div className={s.actions}>
+          {types.reload && <Button onClick={types.reload}>重新读取类型</Button>}
+          {roles.length === 1 && !roles[0]!.typeId && <Button onClick={() => set({ roles: [] })}>取消添加设备角色</Button>}
+        </div>
+      </> : roles.map((r,i) => {
         const patch = (v: Partial<SceneRole>) => set({ roles: replaceAt(roles, i, { ...r, ...v }) })
         const def = devices.find(v => v.id === r.typeId && v.version === r.capability)
         const actions = def?.schema.actions?.filter(v => v.risk === 'normal' && r.fields.includes('action.' + v.key)) ?? []
