@@ -12,6 +12,7 @@ type Props = {
   current?: License
   edit: (value?: LicenseChange) => void
   check: () => void
+  park: () => void
   latest: () => void
   busy: boolean
 }
@@ -26,7 +27,7 @@ function Limits({ value, edit }: { value: LicenseLimits; edit: (patch: Partial<L
 }
 
 function Interval({ seconds, update }: { seconds: number; update: (seconds: number) => void }) {
-  const [unit, set] = useState(3600)
+  const [unit, set] = useState(() => seconds % 3600 === 0 ? 3600 : seconds % 60 === 0 ? 60 : 1)
   const amount = seconds / unit
   return <div className={s.fields}>
     <label className={s.field}>时长<InputNumber aria-label="时长" value={amount} min={1} max={Math.floor(253402300799 / unit)}
@@ -37,7 +38,7 @@ function Interval({ seconds, update }: { seconds: number; update: (seconds: numb
   </div>
 }
 
-export default function Editor({ draft: c, product, current, edit, check, latest, busy }: Props) {
+export default function Editor({ draft: c, product, current, edit, check, park, latest, busy }: Props) {
   const { terms, limits } = c
   const choices = [...new Set(product?.features.filter(f => f.access === 'licensed').map(f => f.entitlement))]
   const patch = (value: Partial<LicenseChange>) => edit({ ...c, ...value })
@@ -81,7 +82,9 @@ export default function Editor({ draft: c, product, current, edit, check, latest
           onChange={e => patch({ destination: e.target.value.trim() })} />
         <span className={s.muted}>从同一产品的安装实例中选择已准入且尚未绑定的目标。</span></label>}
       {c.action === 'cleanup' && <div className={s.note}>仅清理该条已归档的许可。将保留清理操作的审计。</div>}
+      {terms && !c.cutover && <div className={s.muted}>条款可暂存在当前页面，离开或刷新后清除。暂存不会签发许可或密钥。</div>}
       <div className={s.actions}>
+        {terms && !c.cutover && <Button disabled={busy} onClick={park}>暂存条款</Button>}
         <Button type="primary" aria-label="预览变更" aria-busy={busy} loading={busy} disabled={busy || invalid || !!stale} onClick={check}>预览变更</Button>
         {current && <Button disabled={busy} onClick={latest}>核对最新修订</Button>}
         <Button disabled={busy} onClick={() => edit()}>取消</Button>

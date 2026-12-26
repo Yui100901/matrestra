@@ -103,15 +103,18 @@ type LicenseChange struct {
 	Before      int64           `json:"before,omitempty"`
 }
 type LicenseImpact struct {
-	CutoverSeconds  int64    `json:"cutoverSeconds,omitempty"`
-	Affected        []string `json:"affected"`
-	OverLimit       []string `json:"overLimit"`
-	Displaced       []string `json:"displaced"`
-	Current         *License `json:"current"`
-	Next            *License `json:"next"`
-	ProductRevision int64    `json:"productRevision"`
-	AsOf            int64    `json:"asOf"`
-	Repeated        bool     `json:"repeated"`
+	Occupied            []string `json:"occupied"`
+	DestinationRevision int64    `json:"destinationRevision,omitempty"`
+	DeviceRevision      int64    `json:"deviceRevision,omitempty"`
+	CutoverSeconds      int64    `json:"cutoverSeconds,omitempty"`
+	Affected            []string `json:"affected"`
+	OverLimit           []string `json:"overLimit"`
+	Displaced           []string `json:"displaced"`
+	Current             *License `json:"current"`
+	Next                *License `json:"next"`
+	ProductRevision     int64    `json:"productRevision"`
+	AsOf                int64    `json:"asOf"`
+	Repeated            bool     `json:"repeated"`
 }
 type LicenseReview struct {
 	Change LicenseChange `json:"change"`
