@@ -28,7 +28,16 @@ try {
       await assign(admin, url, user.id, '节点接入', ['nodes.types', 'nodes.define', 'nodes.create', 'nodes.read', 'vault.manage',
         'vault.use', 'ssh.read', 'ssh.manage', 'ssh.trust', 'ssh.observe', 'ssh.probe'])
       await assign(admin, url, reader.id, '查看节点接入', ['nodes.read', 'ssh.read'])
+      const lamp = await api(owner, url, 'nodes/types/publish', {
+        definition: { name: '基础灯具', kind: 'device', schema: { properties: [], events: [], actions: [] } },
+      })
+      await api(owner, url, 'nodes/save', { change: { action: 'create', name: '大厅灯具', typeId: lamp.id, version: 1, endpoints: [] } })
+      await visitor.goto(url + '/console/ssh')
+      await text(visitor, '请联系管理员登记服务器，并分配节点和 SSH 的查看权限。').waitFor()
+      assert.equal(await visitor.getByRole('link', { name: /登记服务器|创建服务器类型|分配连接引用|前往 SSH 接入/ }).count(), 0)
       await owner.goto(url + '/console/ssh')
+      await text(owner, '当前没有可见服务器。请先登记服务器节点，核对节点与 SSH 授权。').waitFor()
+      assert.equal(await text(owner, '大厅灯具').count(), 0)
       await owner.getByRole('link', { name: '登记服务器' }).click()
       await text(owner, '正在登记服务器节点，请添加 SSH 端点并填写地址和端口。').waitFor()
       await noOverflow(owner)

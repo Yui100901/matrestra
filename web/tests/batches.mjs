@@ -40,6 +40,10 @@ try {
     const offline = await request('nodes/save', { change: {
       action: 'create', name: '离线灯', typeId: type.id, version: 1, endpoints: [],
     } })
+    await reader.goto(url + '/console/batches')
+    await text(reader, '如需新建群控，请申请分组维护、单台动作和群控执行权限。').waitFor()
+    assert.equal(await reader.getByRole('link', { name: '前往节点分组新建分组' }).count(), 0)
+    assert.equal(await button(reader, '新建群控').count(), 0)
     await page.goto(url + '/console/batches')
     await page.getByRole('link', { name: '前往节点分组新建分组' }).click()
     await text(page, '新分组').waitFor()
