@@ -26,12 +26,13 @@ export default function Groups({ client, account }: Context) {
   const editor = !targeted && has(account, 'nodes.groups')
   const reviewer = has(account, 'nodes.approve')
   const canRead = has(account, 'nodes.read')
+  const canManage = canRead && editor && has(account, 'nodes.manage')
   const list = useRead(client, 'nodeGroups', canRead && !targeted)
   const exact = useQuery(client, 'freezeDetail', { id: snapshot }, !!snapshot && canRead && reviewer)
   const nodes = useRead(client, 'nodeList', canRead)
-  const rights = useRead(client, 'capabilities', editor && has(account, 'nodes.manage'))
+  const rights = useRead(client, 'capabilities', canManage)
   const [chosen, view] = useState<Selection>()
-  const [draft, edit] = useState<NodeGroup | undefined>(() => editor && canRead && has(account, 'nodes.manage') &&
+  const [draft, edit] = useState<NodeGroup | undefined>(() => canManage &&
     params.get('create') === '1' ? blank : undefined)
   const [plan, preview] = useState<GroupPlan>()
   const [approval, approve] = useState<FrozenGroup>()
@@ -43,7 +44,7 @@ export default function Groups({ client, account }: Context) {
   const byId = new Map(nodes.data?.map(n => [n.id, n]))
   const label = (id: string) => byId.get(id)?.name ?? id
   const names = (ids: string[]) => ids.map(label).join('、') || '无'
-  const mayEdit = (g: NodeGroup) => editor && g.members.every(m => available.has(m.id))
+  const mayEdit = (g: NodeGroup) => canManage && g.members.every(m => available.has(m.id))
   const selected = targeted ? exact.data && !notice ? { group: exact.data.group, snapshots: [exact.data] } : undefined : chosen
   const readError = list.error || nodes.error || rights.error || exact.error
   const selectedIDs = new Set(draft?.members.map(m => m.id))
@@ -63,18 +64,21 @@ export default function Groups({ client, account }: Context) {
     void nodes.reload()
     void rights.reload()
   }
-  if (!canRead) return <LoadState state="forbidden" />
+  if (!canRead) return <div className={s.stack}>
+    <PageHeader title="节点分组" />
+    <Alert type="info" title="查看分组需要组内全部节点的读取权限。请联系管理员分配可见范围。" />
+  </div>
   return <div className={s.stack}>
     <PageHeader title="节点分组" description="场景角色仅描述节点用途。冻结后的高风险目标需要另一人审批。"
-      actions={editor && !draft && <Button type="primary" disabled={busy} onClick={() => { clear(); edit(blank); announce('') }}>新建分组</Button>} />
+      actions={canManage && !draft && <Button type="primary" disabled={busy} onClick={() => { clear(); edit(blank); announce('') }}>新建分组</Button>} />
     {(error && !freeze || readError) && <Alert type="error" title={error || readError} showIcon />}
     {notice && <Alert type="success" title={notice} showIcon />}
     {draft ? <Panel title={draft.id ? '编辑分组' : '新分组'}>
       <div className={s.stack}>
-        <label className={s.field}>组名<Input aria-label="组名" value={draft.name} maxLength={80}
+        <label className={s.field}>组名<Input aria-label="组名" disabled={busy} value={draft.name} maxLength={80}
           onChange={e => edit({ ...draft, name: e.target.value })} /></label>
         <label className={s.field}>加入节点<Select aria-label="加入节点" placeholder="搜索可管理的节点" showSearch={{ optionFilterProp: 'label' }}
-          disabled={draft.members.length >= 500} value={null}
+          disabled={busy || !available.size || draft.members.length >= 500} value={null}
           options={nodes.data?.filter(n => available.has(n.id) && !selectedIDs.has(n.id)).map(n => ({ value: n.id, label: n.name + ' · ' + n.id }))}
           onChange={(id: string) => {
             const n = byId.get(id)
@@ -82,9 +86,9 @@ export default function Groups({ client, account }: Context) {
           }} /></label>
         {draft.members.map((m, i) => <div className={s.row} key={m.id}>
           <div className={s.grow}><strong>{byId.get(m.id)?.name || '节点'}</strong><div><CopyableID value={m.id} label="复制节点标识" /></div></div>
-          <label className={s.field}>场景角色<Input aria-label={'场景角色' + (i + 1)} maxLength={80} value={m.sceneRole}
+          <label className={s.field}>场景角色<Input aria-label={'场景角色' + (i + 1)} maxLength={80} disabled={busy} value={m.sceneRole}
             onChange={e => edit({ ...draft, members: draft.members.with(i, { ...m, sceneRole: e.target.value }) })} /></label>
-          <Button danger onClick={() => edit({ ...draft, members: draft.members.filter(v => v.id !== m.id) })}>移出</Button>
+          <Button danger disabled={busy} onClick={() => edit({ ...draft, members: draft.members.filter(v => v.id !== m.id) })}>移出</Button>
         </div>)}
         <div className={s.actions}>
           <Button type="primary" loading={busy} disabled={!draft.name.trim() || fromBatches && !draft.members.length} onClick={() => check(draft)}>预览分组变更</Button>
@@ -118,7 +122,7 @@ export default function Groups({ client, account }: Context) {
             <Status>{!v.highRisk.length ? '无需审批' : v.approvedAt ? '曾批准' : '待独立审批'}</Status>
             {reviewer && !v.mine && !v.approvedAt && v.highRisk.length > 0 &&
               <Button disabled={busy} onClick={() => approve(v)}>核对并批准</Button>}
-            {editor && v.mine && <Button disabled={busy} onClick={() => void run(async () => {
+            {canManage && v.mine && <Button disabled={busy} onClick={() => void run(async () => {
               announce('')
               await client.call('nodeValidate', { id: v.id })
               announce('当前目标复验通过')

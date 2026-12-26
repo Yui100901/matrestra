@@ -2,23 +2,23 @@ import { useState } from 'react'
 import { Alert, Button, Input, Select } from 'antd'
 import type { Client } from '../../api/client'
 import type { Node, NodeGroup, NodePlacement } from '../../api/generated'
-import { useAction } from '../../patterns/useAction'
-import { useDraft } from '../../patterns/useDraft'
+import type { useAction } from '../../patterns/useAction'
+import { requestLeave, useDraft } from '../../patterns/useDraft'
 import { useRead } from '../../patterns/useRead'
 import GroupChange, { type GroupPlan } from './GroupChange'
 import s from '../../patterns/Fields.module.css'
 
 type Props = {
   client: Client; nodes: Map<string, Node>; selected: NodePlacement[]; available: Set<string>
-  clearSelection: () => void; saved: (group: NodeGroup) => void
+  previewAction: ReturnType<typeof useAction>; clearSelection: () => void; saved: (group: NodeGroup) => void
 }
 
-export default function GroupSelection({ client, selected, available, nodes, clearSelection, saved }: Props) {
+export default function GroupSelection({ client, selected, available, nodes, previewAction, clearSelection, saved }: Props) {
   const [mode, choose] = useState<'create' | 'add'>()
   const [name, rename] = useState('')
   const [target, select] = useState('')
   const [plan, confirm] = useState<GroupPlan>()
-  const { busy, run, error, clear } = useAction()
+  const { busy, run, error, clear } = previewAction
   const groups = useRead(client, 'nodeGroups', mode === 'add')
   useDraft(!!mode && (!!name || !!target || !!plan))
   const current = (m: NodePlacement) => available.has(m.id) && nodes.get(m.id)?.revision === m.revision
@@ -42,14 +42,14 @@ export default function GroupSelection({ client, selected, available, nodes, cle
         <Button type="primary" disabled={stale} onClick={() => choose('create')}>新建分组</Button>
         <Button disabled={stale} onClick={() => choose('add')}>加入已有分组</Button>
       </>}
-      <Button disabled={busy} onClick={clearSelection}>清空选择</Button>
+      <Button disabled={busy} onClick={() => requestLeave(clearSelection)}>清空选择</Button>
     </div>
     {stale ? <Alert type="warning" title="所选节点或权限已变化，请清空后重新选择。" /> : <>
       <div className={s.note}>{selected.map(m => nodes.get(m.id)?.name).join('、')}</div>
-      {mode === 'create' && <label className={s.field}>组名<Input aria-label="组名" value={name} maxLength={80}
+      {mode === 'create' && <label className={s.field}>组名<Input aria-label="组名" disabled={busy} value={name} maxLength={80}
         onChange={e => rename(e.target.value)} /></label>}
       {mode === 'add' && <>
-        <label className={s.field}>已有分组<Select aria-label="已有分组" value={existing?.id} onChange={select}
+        <label className={s.field}>已有分组<Select aria-label="已有分组" disabled={busy} value={existing?.id} onChange={select}
           loading={!groups.data && !groups.error} placeholder="选择可完整管理的分组" showSearch={{ optionFilterProp: 'label' }}
           options={choices?.map(g => ({ value: g.id, label: g.name + ' · ' + g.id }))} /></label>
         {choices && !choices.length && <span>暂无可完整管理的分组，请先新建分组。</span>}

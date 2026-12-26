@@ -8,7 +8,7 @@ import { nodeHref, NodeLink, useNavigation } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import { useListPosition, type ListMemory } from '../../patterns/visits'
 import CopyableID from '../../patterns/CopyableID'
-import { useDraft } from '../../patterns/useDraft'
+import { requestLeave, useDraft } from '../../patterns/useDraft'
 import { Addresses, NodeProfile } from './NodeProfile'
 import { Review } from '../../patterns/Review'
 import Sensitive from '../../patterns/Sensitive'
@@ -63,7 +63,19 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
   const access = useRead(client, 'capabilities', canRead && (!!node || canGroup && !intake))
   const manageable = new Set(access.data?.objects.filter(v => v.module === 'nodes' && v.actions.includes('nodes.manage')).map(v => v.id))
   const [picks, pick] = useState(memory.filters?.nodeSelection ?? [])
+  // The preview and the list edit one target set. Keep the rows fixed
+  // until the server returns the exact membership for confirmation.
+  const groupPreview = useAction()
   const picked = new Set(picks.map(m => m.id))
+  function clearPicks() {
+    groupPreview.clear()
+    pick([])
+  }
+  function toggle(n: Node, checked: boolean) {
+    if (!checked && picks.length === 1) { requestLeave(clearPicks); return }
+    groupPreview.clear()
+    pick(checked ? [...picks, { id: n.id, revision: n.revision }] : picks.filter(m => m.id !== n.id))
+  }
   const [keyword, search] = useState(memory.filters?.keyword ?? '')
   useListPosition(memory, !!list.data && !intake, node || intake ? undefined : { keyword, nodeSelection: picks })
   const selected = node && list.data?.find(n => n.id === node)
@@ -117,8 +129,8 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
     <PageHeader title="节点清单" description="登记固定身份和多端点地址。保存节点时不会连接设备。"
       actions={!node && !draft && !intake && <>
         {account.permissions.includes('nodes.import') &&
-          <Button onClick={() => setImporting(true)}>导入节点清单</Button>}
-        {canCreate && <Button type="primary" onClick={() => start()}>登记节点</Button>}
+          <Button disabled={groupPreview.busy} onClick={() => requestLeave(() => setImporting(true))}>导入节点清单</Button>}
+        {canCreate && <Button type="primary" disabled={groupPreview.busy} onClick={() => requestLeave(() => start())}>登记节点</Button>}
       </>} />
     {notice && <Alert type="success" showIcon title={notice.text}
       action={notice.created && list.data?.some(n => n.id === notice.created) &&
@@ -153,13 +165,13 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
         <Button onClick={() => { void list.reload(); void access.reload(); profile.reload() }}>刷新节点详情</Button>
         {list.data && !selected ? <Alert type="warning" title="原节点不可用或无详情权限" /> :
           profile.error ? <Alert type="error" title={profile.error} /> : !detail && !list.error && <LoadState state="loading" />}
-      </div> : <Panel title="已登记节点" extra={<Button disabled={busy} onClick={() => { void list.reload(); void types.reload(); void access.reload() }}>刷新</Button>}>
+      </div> : <Panel title="已登记节点" extra={<Button disabled={busy || groupPreview.busy} onClick={() => { void list.reload(); void types.reload(); void access.reload() }}>刷新</Button>}>
         {canGroup && fromBatches && <Alert type="info" title="勾选设备并建组，保存后将返回群组控制。冻结和预检需分别确认。" />}
-        {canGroup && !!picks.length && list.data && access.data && <GroupSelection client={client}
+        {canGroup && !!picks.length && list.data && access.data && <GroupSelection client={client} previewAction={groupPreview}
           selected={picks.map(m => ({ ...m, sceneRole: '' }))} available={manageable}
-          nodes={new Map(list.data.map(n => [n.id, n]))} clearSelection={() => pick([])}
+          nodes={new Map(list.data.map(n => [n.id, n]))} clearSelection={clearPicks}
           saved={g => {
-            pick([])
+            clearPicks()
             if (!returnGroup(g)) announce({ text: '已保存分组 ' + g.name + ' · 修订 ' + g.revision })
           }} />}
         <Input aria-label="搜索节点" placeholder="名称或标识" allowClear value={keyword} onChange={e => search(e.target.value)} />
@@ -167,10 +179,10 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
           matches.map(n => <div key={n.id} data-list-row={n.id} className={s.row}>
             {canGroup && manageable.has(n.id) && (!fromBatches || n.kind === 'device') &&
               <Checkbox aria-label={'选择节点 ' + n.name} checked={picked.has(n.id)}
-                disabled={!picked.has(n.id) && picks.length >= 500}
-                onChange={e => pick(e.target.checked ? [...picks, { id: n.id, revision: n.revision }] : picks.filter(m => m.id !== n.id))} />}
+                disabled={groupPreview.busy || !picked.has(n.id) && picks.length >= 500}
+                onChange={e => toggle(n, e.target.checked)} />}
             <div className={s.grow}><strong>{n.name}</strong> · {kinds[n.kind]} · 修订 {n.revision}<div><CopyableID value={n.id} label="复制节点标识" /></div></div>
-            {canCreate && <Button disabled={busy} onClick={() => start(n)}>按同类新增</Button>}
+            {canCreate && <Button disabled={busy || groupPreview.busy} onClick={() => requestLeave(() => start(n))}>按同类新增</Button>}
             <Button disabled={busy} onClick={() => navigate(nodeHref('/console/nodes', n.id))}>节点详情</Button>
           </div>)}
       </Panel>}
