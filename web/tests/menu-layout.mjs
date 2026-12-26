@@ -20,10 +20,23 @@ export async function checkAccountMenu(page, expected) {
 
 export async function checkLayout(page, url) {
   assert.deepEqual(await visible(page), top)
-  await page.reload()
-  await link(page, '工作台').waitFor()
-  assert.deepEqual(await visible(page), top)
+  // A tab opened before the upgrade can still hold a classic or mixed layout.
+  for (const saved of [[], ['resources']]) {
+    await page.evaluate(groups => sessionStorage.setItem('matrestra.menu.v1', JSON.stringify(groups)), saved)
+    await page.reload()
+    await link(page, '工作台').waitFor()
+    assert.deepEqual(await visible(page), top)
+  }
   assert.deepEqual(await nav(page).getByRole('button').evaluateAll(list => list.map(b => b.textContent).filter(Boolean)), titles)
+  // Former group names still find authorized tools in their new locations.
+  for (const [name, id] of Object.entries({
+    日程与任务: 'calendar', 资源与接入: 'devices', 设备与控制: 'scenes',
+    项目与运维: 'logs', 应用与许可: 'references', 空间与权限: 'grant-groups',
+  })) {
+    await search(page).fill(name)
+    assert.ok((await visible(page)).includes(id), name)
+  }
+  await search(page).press('Escape')
   const peers = {
     节点清单: ['node-types', 'node-groups', 'ssh'],
     设备总览: ['devices', 'telemetry', 'actions'],

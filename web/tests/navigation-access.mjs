@@ -21,17 +21,19 @@ async function status(page, url, p, expected) {
 }
 
 async function find(page, item, allowed) {
-  await search(page).fill(item.label)
-  const a = link(page, item.label)
-  if (allowed) {
-    const current = new URL(page.url())
-    const node = current.pathname === item.path && current.searchParams.get('node')
-    assert.equal(await a.getAttribute('href'), node ? item.path + '?node=' + node : item.path)
-  } else assert.equal(await a.count(), 0, item.id)
-  await search(page).press('Escape')
+  const name = item.id === 'references' ? '我的凭据引用' : item.label
+  for (const query of new Set([item.label, name])) {
+    await search(page).fill(query)
+    const a = link(page, item.label)
+    if (allowed) {
+      const current = new URL(page.url())
+      const node = current.pathname === item.path && current.searchParams.get('node')
+      assert.equal(await a.getAttribute('href'), node ? item.path + '?node=' + node : item.path)
+    } else assert.equal(await a.count(), 0, item.id)
+    await search(page).press('Escape')
+  }
   if (!item.personal) return
   await button(page, '账号菜单').click()
-  const name = item.id === 'references' ? '我的凭据引用' : item.label
   const option = page.getByRole('menuitem', { name, exact: true })
   await page.getByRole('menuitem', { name: '个人安全', exact: true }).waitFor()
   assert.equal(await option.count(), Number(allowed), item.id)
@@ -185,7 +187,10 @@ async function partial(page, admin, url, user, data, all) {
   }
 
   const members = await give('仅成员', ['iam.members'])
+  await page.evaluate(() => sessionStorage.setItem('matrestra.menu.v1', '[]'))
   await visit('members')
+  await search(page).fill('空间与权限')
+  assert.deepEqual(await nav(page).getByRole('link').allTextContents(), ['成员管理'])
   await search(page).fill('空间管理')
   await text(nav(page), '没有匹配的功能').waitFor()
   await search(page).press('Enter')
@@ -197,7 +202,20 @@ async function partial(page, admin, url, user, data, all) {
   await find(page, entry('spaces'), false)
   await status(page, url, entry('spaces'), 403)
   await unavailable(page, url, entry('spaces'))
+
+  // Losing the expanded peer must remove its link and toggle in place
+  // without hiding the still-authorized member list.
+  const spaces = await give('管理空间', ['platform.spaces'])
   await visit('members')
+  const toggle = button(nav(page), '成员管理的相关入口')
+  await toggle.press('Enter')
+  await link(page, '空间管理').waitFor()
+  await remove(spaces)
+  await link(page, '空间管理').waitFor({ state: 'hidden' })
+  await title(page, '成员管理')
+  assert.equal(await toggle.count(), 0)
+  await find(page, entry('spaces'), false)
+  await status(page, url, entry('spaces'), 403)
   await remove(members)
   await denied(page)
 
