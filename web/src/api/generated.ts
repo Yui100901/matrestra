@@ -2525,6 +2525,8 @@ export interface SceneChange {
   ref: OperationRef | null;
 }
 export interface SceneImpact {
+  confirmation: boolean;
+  verification: boolean;
   next: SceneChange;
   previous: SceneChange | null;
   added: Array<SceneBinding>;
@@ -2533,11 +2535,12 @@ export interface SceneImpact {
 }
 export interface SceneReview {
   change: SceneChange;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface SceneApply {
   change: SceneChange;
-  token: string;
+  token?: string;
+  requestId?: string;
 }
 export interface BatchSummary {
   parameters?: Array<BatchParameter>;

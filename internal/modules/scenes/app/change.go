@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"reflect"
@@ -22,7 +21,26 @@ type decision struct {
 
 func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c api.SceneChange) (decision, error) {
 	d, err := s.evaluate(ctx, tx, a, c)
-	return d, exposed(err)
+	if err != nil {
+		return decision{}, exposed(err)
+	}
+	x := &d.Impact
+	switch c.Action {
+	case "template":
+		// Immutable versions never move existing instances.
+	case "bind":
+		if x.Previous != nil {
+			old := *x.Previous.Instance
+			old.Name = c.Instance.Name
+			x.Confirmation = len(x.Affected) > 0 || !reflect.DeepEqual(old, *c.Instance)
+		}
+	case "publish":
+		x.Confirmation = true
+		x.Verification = c.Operation.Source == "APP" || c.Operation.Source == "RESOURCE_EVENT"
+	default:
+		x.Confirmation = true
+	}
+	return d, nil
 }
 
 func (s *Service) evaluate(ctx context.Context, tx *sql.Tx, a access.Subject, c api.SceneChange) (decision, error) {
@@ -179,9 +197,23 @@ func (s *Service) Preview(ctx context.Context, c api.SceneChange) (api.SceneImpa
 	return out, err
 }
 func (s *Service) Review(ctx context.Context, in api.SceneReview) (api.Ticket, error) {
-	return s.Confirm(ctx, in.Proof, "scenes.apply", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
-		return s.inspect(ctx, tx, a, in.Change)
-	})
+	preview, err := s.Preview(ctx, in.Change)
+	if err != nil {
+		return api.Ticket{}, err
+	}
+	inspect := func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+		d, err := s.inspect(ctx, tx, a, in.Change)
+		if err == nil && !reflect.DeepEqual(preview, d.Impact) {
+			return nil, access.ErrConflict
+		}
+		return d, err
+	}
+	if preview.Verification {
+		return s.Confirm(ctx, in.Proof, "scenes.apply", "", inspect)
+	}
+	// Older clients also review definitions. Bind their ticket to the
+	// same proposal without asking for login credentials.
+	return s.Acknowledge(ctx, "scenes.apply", "", inspect)
 }
 
 func (s *Service) Apply(ctx context.Context, in api.SceneApply) (api.SceneChange, error) {
@@ -191,29 +223,50 @@ func (s *Service) Apply(ctx context.Context, in api.SceneApply) (api.SceneChange
 		if err != nil {
 			return err
 		}
-		if err = s.Consume(ctx, tx, in.Token, "scenes.apply", d); err != nil {
+		out = d.Impact.Next
+		create := d.Impact.Previous == nil && (out.Action == "template" || out.Action == "bind")
+		if !create && in.RequestID != "" {
+			return access.ErrInvalid
+		}
+		if d.Impact.Verification {
+			err = s.Consume(ctx, tx, in.Token, "scenes.apply", d)
+		} else if d.Impact.Confirmation || in.Token != "" {
+			err = s.ConsumeImpact(ctx, tx, in.Token, "scenes.apply", d)
+		}
+		if err != nil {
 			return err
 		}
-		out = d.Impact.Next
 		var target string
 		switch out.Action {
 		case "template":
 			v := out.Template
 			if v.ID == "" {
-				v.ID = rand.Text()
+				v.ID, err = access.CreationID(a, "scenes."+out.Action, in.RequestID)
+				if err != nil {
+					return err
+				}
 			}
 			target = v.ID
 			raw, err := json.Marshal(v)
 			if err != nil {
 				return err
 			}
-			if _, err = tx.ExecContext(ctx, "INSERT INTO scene_templates(space_id,project_id,id,version,body) VALUES(?,?,?,?,?)", a.Space, v.ProjectID, v.ID, v.Version, raw); err != nil {
+			result, err := tx.ExecContext(ctx, "INSERT INTO scene_templates(space_id,project_id,id,version,body) VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING", a.Space, v.ProjectID, v.ID, v.Version, raw)
+			if err != nil {
 				return err
+			}
+			if n, err := result.RowsAffected(); err != nil {
+				return err
+			} else if n != 1 {
+				return access.ErrConflict
 			}
 		case "bind", "retire":
 			v := out.Instance
 			if v.ID == "" {
-				v.ID = rand.Text()
+				v.ID, err = access.CreationID(a, "scenes."+out.Action, in.RequestID)
+				if err != nil {
+					return err
+				}
 			}
 			target = v.ID
 			if err := writeInstance(ctx, tx, instance{View: *v, Actor: a, Stamp: d.Stamp}); err != nil {
@@ -274,9 +327,16 @@ func writeInstance(ctx context.Context, tx *sql.Tx, x instance) error {
 	if err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO scene_instances(space_id,project_id,environment,id,revision,disabled,body) VALUES(?,?,?,?,?,?,?)
- ON CONFLICT(space_id,id) DO UPDATE SET revision=excluded.revision,disabled=excluded.disabled,body=excluded.body`, space, v.ProjectID, v.Environment, v.ID, v.Revision, v.Disabled, raw); err != nil {
+	result, err := tx.ExecContext(ctx, `INSERT INTO scene_instances(space_id,project_id,environment,id,revision,disabled,body) VALUES(?,?,?,?,?,?,?)
+ ON CONFLICT(space_id,id) DO UPDATE SET revision=excluded.revision,disabled=excluded.disabled,body=excluded.body
+ WHERE excluded.revision>1 AND scene_instances.revision=excluded.revision-1`, space, v.ProjectID, v.Environment, v.ID, v.Revision, v.Disabled, raw)
+	if err != nil {
 		return err
+	}
+	if n, err := result.RowsAffected(); err != nil {
+		return err
+	} else if n != 1 {
+		return access.ErrConflict
 	}
 	if _, err = tx.ExecContext(ctx, "DELETE FROM scene_references WHERE space_id=? AND instance_id=?", space, v.ID); err != nil {
 		return err
