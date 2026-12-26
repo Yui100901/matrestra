@@ -5,6 +5,7 @@ import EditorModal from '../../patterns/EditorModal'
 import { useDraft } from '../../patterns/useDraft'
 import { useListPosition } from '../../patterns/visits'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
+import { newRequestId } from '../../api/requestId'
 import { type Client, reason } from '../../api/client'
 import type { SceneInvocation, SceneOperation } from '../../api/generated'
 import Inputs, { encode, type Values } from '../../patterns/Inputs'
@@ -38,7 +39,7 @@ export function Invoke({ client, item, name, close, accepted }: {
   const discard = useDraft(Object.keys(values).length > 0)
   const fields = item.inputs ?? []
   const inputsJson = encode(fields, values)
-  const [key, reset] = useState(() => crypto.randomUUID())
+  const [key, reset] = useState(() => newRequestId())
   const { run, busy, error, clear } = useAction()
   return <EditorModal title={'调用 ' + name} okText="确认调用" cancelText="取消" onCancel={() => { if (!busy) Object.keys(values).length ? discard(close) : close() }}
     confirmLoading={busy} okButtonProps={{ disabled: !inputsJson }}
@@ -47,7 +48,7 @@ export function Invoke({ client, item, name, close, accepted }: {
     })))}>
     <div className={s.stack}>
       <Description item={item} />
-      <Inputs spec={fields} values={values} change={v => { if (!busy) { clear(); reset(crypto.randomUUID()); edit(v) } }} />
+      <Inputs spec={fields} values={values} change={v => { if (!busy) { clear(); reset(newRequestId()); edit(v) } }} />
       {error && <Alert type="error" title={error} description="如连接中断，请先查调用记录。参数不变时重试会使用原请求标识。" />}
     </div>
   </EditorModal>
