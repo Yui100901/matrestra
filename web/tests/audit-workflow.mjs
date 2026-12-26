@@ -45,6 +45,7 @@ export async function batchAudit(page, audit, url, cause, items, side) {
   await audit.getByRole('article', { name: 'batches.finished.success' }).waitFor()
   assert.equal(await audit.getByRole('article').count(), trace.length)
   assert.doesNotMatch(await audit.locator('main').innerText(), /前排灯|后排灯|侧灯/)
+  await auditEmpty(audit, url, cause)
 
   // Push the reservation to page two with real, authenticated device exchanges.
   for (let n = 0; n < 100; n++) assert.deepEqual(await side.call('action', { mode: 'pull' }), {})
@@ -62,4 +63,42 @@ export async function batchAudit(page, audit, url, cause, items, side) {
   assert.equal(await field(page, '查找记录').inputValue(), '侧灯')
   assert.equal(await row.evaluate(el => el === document.activeElement), true)
   assert.equal(page.url(), url + '/console/audit')
+}
+
+async function auditEmpty(page, url, cause) {
+  const find = field(page, '查找记录')
+  const empty = page.getByText(/名称只匹配当前有权读取的节点和成员/)
+  const rows = page.getByRole('article')
+  await button(page, '清除筛选').click()
+  await rows.first().waitFor()
+  let message
+  for (const name of ['前排灯', '从未登记的灯']) {
+    const done = page.waitForResponse(r => r.url().endsWith('/iam/audit/search') && r.request().postDataJSON().query === name)
+    await find.fill(name)
+    assert.equal((await done).status(), 200)
+    await empty.waitFor()
+    assert.equal(await rows.count(), 0)
+    const visible = await page.locator('main').innerText()
+    if (message) assert.equal(visible, message)
+    message = visible
+    await noOverflow(page)
+  }
+  await page.getByRole('link', { name: '查看我的权限' }).press('Enter')
+  await page.waitForURL(url + '/console/capabilities')
+  await button(page, '返回空间审计').click()
+  await empty.waitFor()
+  assert.equal(await find.inputValue(), '从未登记的灯')
+  await button(page, '按操作号或群控号查找').press('Enter')
+  await text(page, '请填写完整的业务关联号').waitFor()
+  assert.ok(await find.evaluate(el => el === document.activeElement))
+  await page.route('**/api/v1/iam/audit/search', route => route.abort('connectionreset'), { times: 1 })
+  await find.fill(cause)
+  await button(page, '重试').waitFor()
+  assert.equal(await empty.count(), 0)
+  await button(page, '重试').click()
+  await page.getByRole('article', { name: 'batches.accept' }).waitFor()
+  assert.equal(page.url(), url + '/console/audit')
+  await page.goto(url + '/console/audit?cause=not-found')
+  await empty.waitFor()
+  assert.equal(await button(page, '复制全过程链接').count(), 0)
 }

@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
-import { Alert, Button, Input, Select } from 'antd'
+import { useEffect, useRef, useState } from 'react'
+import { Alert, Button, Input, Select, type InputRef } from 'antd'
 import { actionWords, batchWords } from '../../patterns/businessWords'
-import { useNavigation } from '../../patterns/Navigation'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
+import NextStep from '../../patterns/NextStep'
 import { useQuery } from '../../patterns/useQuery'
 import { useListPosition } from '../../patterns/visits'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
@@ -54,6 +55,7 @@ function CopyTrace({ cause }: { cause: string }) {
 
 export default function Audit({ client }: Context) {
   const { params, memory, navigate, replaceQuery } = useNavigation()
+  const input = useRef<InputRef>(null)
   const causes = params.getAll('cause')
   const cause = causes[0]
   // Same identifier alphabet as the audit writer. A well-formed ID still
@@ -103,7 +105,7 @@ export default function Audit({ client }: Context) {
           onClick={() => change({ category: value })}>{label}</Button>)}
     </div>
     <div className={s.fields}>
-      <label className={s.field}>查找记录<Input aria-label="查找记录" value={filter.query} allowClear maxLength={160}
+      <label className={s.field}>查找记录<Input ref={input} aria-label="查找记录" value={filter.query} allowClear maxLength={160}
         placeholder={field === 'cause' ? '粘贴完整的群控号或操作号' : '群控、登录、设备名或业务关联号'} onChange={e => change({ query: e.target.value })} /></label>
       <label className={s.field}>查找范围<Select aria-label="查找范围" value={field} onChange={field => change({ field })}
         options={[{ value: '', label: '操作、主体、目标和关联号' }, { value: 'cause', label: '关联编号（精确）' }, { value: 'action', label: '仅操作' },
@@ -126,10 +128,18 @@ export default function Audit({ client }: Context) {
     {badLink ? <Alert type="warning" title="关联链接无效，请清除筛选后重新查询" /> :
       missing ? <Alert type="info" title="请填写完整的业务关联号" /> :
       invalid ? <Alert type="warning" title="请选择有效的时间范围，结束时间须晚于开始时间" /> :
-      error ? <Alert type="error" showIcon title={error} action={<Button onClick={reload}>重试</Button>} /> :
+      error ? <NextStep kind="error" message={error} retry={reload} /> :
       !data || !results ? <LoadState state="loading" /> :
         <Panel title={'第 ' + (pages.length + 1) + ' 页 · 本页 ' + results.length + ' 条'}>
-          {!results.length ? <LoadState state="empty" /> : <div className={s.muted}>
+          {!results.length ? <NextStep kind="empty"
+            message="名称只匹配当前有权读取的节点和成员。可清除筛选，或使用完整的操作号或群控号查找。"
+            action={<>
+              <Button onClick={() => {
+                change({ ...initial, field: 'cause' })
+                input.current?.focus()
+              }}>按操作号或群控号查找</Button>
+              <PageLink to="capabilities" label="查看我的权限" />
+            </>} /> : <div className={s.muted}>
             本页写入顺序从 {time(results[0]!.at)} 到 {time(results.at(-1)!.at)}
           </div>}
           {results.map((row, i) => <article key={i} className={s.row} aria-label={row.action}
