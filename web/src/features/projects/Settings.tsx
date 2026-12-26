@@ -56,7 +56,7 @@ const useSettingDraft = parkedForm<SettingChange>(change => ({ ...change }),
 
 type ScopeProps = Pick<Context, 'account' | 'client'> & { scope: SettingScope; label: string }
 
-function Values({ account, client, scope, label }: ScopeProps) {
+export function Values({ account, client, scope, label }: ScopeProps) {
   const { data, error, reload } = useQuery(client, 'projectSettings', scope)
   const [filter, search] = useState('')
   const [edit, start] = useState<SettingChange>()

@@ -47,13 +47,47 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 		c.Action != "link" && c.Action != "environment" && (c.Environment != "" || c.EnvironmentRevision != 0) {
 		return v, access.ErrInvalid
 	}
+	if c.DistinctName && c.Action != "create" {
+		return v, access.ErrInvalid
+	}
+	if c.Description != "" && ((c.Action != "create" && c.Action != "edit") ||
+		c.Description != strings.TrimSpace(c.Description) || utf8.RuneCountInString(c.Description) > 500 ||
+		strings.IndexFunc(c.Description, unicode.IsControl) >= 0) {
+		return v, access.ErrInvalid
+	}
 	if c.Action == "create" {
 		if !named(c.Name) || c.ProjectID != "" || c.Revision != 0 {
 			return v, access.ErrInvalid
 		}
-		return v, s.Check(ctx, tx, "projects.create")
+		if err := s.Check(ctx, tx, "projects.create"); err != nil {
+			return v, err
+		}
+		if !c.DistinctName {
+			return v, nil
+		}
+		// Duplicate names are supported for existing clients. The collection
+		// can ask for a same-name warning, scoped to projects it can see.
+		allow, err := s.ScopeFilter(ctx, tx, "projects.read")
+		if err != nil {
+			return v, err
+		}
+		rows, err := tx.QueryContext(ctx, "SELECT id FROM project_workspaces WHERE space_id=? AND retired=0 AND name=?", a.Space, c.Name)
+		if err != nil {
+			return v, err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return v, err
+			}
+			if allow(contract.Scope(id)) {
+				return v, access.ErrConflict
+			}
+		}
+		return v, rows.Err()
 	}
-	if !slices.Contains([]string{"rename", "environment", "link", "unlink", "delete"}, c.Action) {
+	if !slices.Contains([]string{"rename", "edit", "environment", "link", "unlink", "delete"}, c.Action) {
 		return v, access.ErrInvalid
 	}
 	point := "projects.manage"
@@ -75,7 +109,7 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 		return v, err
 	}
 	switch c.Action {
-	case "rename":
+	case "rename", "edit":
 		if !named(c.Name) {
 			return v, access.ErrInvalid
 		}
@@ -316,6 +350,7 @@ func (s *Service) Apply(ctx context.Context, in api.ApplyProject) (api.Project, 
 				return err
 			}
 		}
+		out.UpdatedAt = s.Bus.Now().UnixMilli()
 		id := c.ProjectID
 		target := id
 		switch c.Action {
@@ -334,7 +369,7 @@ func (s *Service) Apply(ctx context.Context, in api.ApplyProject) (api.Project, 
 				}
 			}
 			target = id
-			_, err = tx.ExecContext(ctx, "INSERT INTO project_workspaces(space_id,id,name,revision) VALUES(?,?,?,1)", a.Space, id, c.Name)
+			_, err = tx.ExecContext(ctx, "INSERT INTO project_workspaces(space_id,id,name,revision,description,updated_at) VALUES(?,?,?,1,?,?)", a.Space, id, c.Name, c.Description, out.UpdatedAt)
 		case "environment":
 			env := c.Environment
 			if env == "" {
@@ -377,13 +412,15 @@ func (s *Service) Apply(ctx context.Context, in api.ApplyProject) (api.Project, 
 		}
 		if c.Action != "create" {
 			err = tx.QueryRowContext(ctx, `UPDATE project_workspaces SET revision=revision+1,
-    name=CASE WHEN ?='rename' THEN ? ELSE name END,retired=? WHERE space_id=? AND id=? AND revision=? RETURNING name`,
-				c.Action, c.Name, c.Action == "delete", a.Space, id, c.Revision).Scan(&out.Name)
+    name=CASE WHEN ? IN ('rename','edit') THEN ? ELSE name END,
+    description=CASE WHEN ?='edit' THEN ? ELSE description END, updated_at=?,
+    retired=? WHERE space_id=? AND id=? AND revision=? RETURNING name,description`,
+				c.Action, c.Name, c.Action, c.Description, out.UpdatedAt, c.Action == "delete", a.Space, id, c.Revision).Scan(&out.Name, &out.Description)
 			if err != nil {
 				return checked(err)
 			}
 		} else {
-			out.Name = c.Name
+			out.Name, out.Description = c.Name, c.Description
 		}
 		out.ID = id
 		out.Revision = v.Impact.NextRevision

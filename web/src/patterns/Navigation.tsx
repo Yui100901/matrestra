@@ -21,6 +21,7 @@ type Navigation = {
   node: string
   selectNode: (id: string) => void
   hasReturn: boolean
+  returnPath?: string
   localReturn: (visible: boolean) => void
 }
 

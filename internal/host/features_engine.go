@@ -18,6 +18,7 @@ func mountEngine(_ context.Context, r chi.Router, rt access.Runtime, init startu
 	}
 	attachRules(s, init)
 	s.Register(init.worker)
+	init.search.Register("engine", s.FindGraphs, "graph")
 	enginehttp.Mount(r, s)
 	return nil
 }

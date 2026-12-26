@@ -113,6 +113,15 @@ async function fixture(browser, url, code, tag, viewport, watch) {
     await text(page,'操作已停用').waitFor()
     await button(page,'查询调用进度').waitFor()
     assert.equal(await button(page,'调用操作').count(),0)
+    const destination = new URL(page.url())
+    assert.equal(destination.searchParams.get('project'), project.id)
+    assert.ok(destination.searchParams.get('scene'))
+    await page.reload()
+    await button(page, '新建操作').waitFor()
+    destination.searchParams.set('scene', 'missing')
+    await page.goto(destination.href)
+    await text(page, '当前场景不可用，请重新选择实例。').waitFor()
+    assert.equal(await button(page, '新建操作').count(), 0)
     // Keep the timed #296 replay isolated. The ordinary browser suite also
     // verifies a real active dependency with and without visibility.
     if (devices && !Number(process.env.MATRESTRA_SCENE_REPLAY)) {

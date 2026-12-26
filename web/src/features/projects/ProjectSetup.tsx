@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { Alert, Button, Input } from 'antd'
-import { newRequestId } from '../../api/requestId'
 import type { Context } from '../account/Workspace'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import { useNavigation } from '../../patterns/Navigation'
 import { requestLeave, useDraft } from '../../patterns/useDraft'
 import { useAction } from '../../patterns/useAction'
 import { useQuery } from '../../patterns/useQuery'
+import { useCreateProject } from './useCreateProject'
 import { useRead } from '../../patterns/useRead'
 import s from '../../patterns/Fields.module.css'
 
@@ -18,31 +18,35 @@ export default function ProjectSetup({ client }: Context) {
   const id = projects.length === 1 ? projects[0] ?? '' : ''
   const first = projects.length === 0
   const read = !!id && id.trim() === id
-  const [requestId] = useState(newRequestId)
   const [name, edit] = useState('')
   const [saved, announce] = useState('')
+  const [description, describe] = useState('')
+  const creation = useCreateProject(client, true)
   const { busy, run, error, clear } = useAction()
   const detail = useQuery(client, 'projectDetail', { id }, read)
   const grants = useRead(client, 'capabilities', read, id)
   const current = detail.data?.project
   const canManage = grants.data?.objects.some(o =>
     o.module === 'projects' && o.id === id && o.actions.includes('projects.manage'))
-  useDraft(!!name || busy)
+  useDraft(!!name || !!description || busy)
 
   function save() {
     if (!name.trim() || (!first && !(current && canManage))) return
     void run(async () => {
-      const result = await client.call('projectApply', { change: {
-        action: first ? 'create' : 'environment', projectId: id,
-        revision: current?.revision ?? 0, name: name.trim(),
-      }, requestId: first ? requestId : undefined, token: '' })
-      edit('')
       if (first) {
-        replaceQuery(q => q.set('project', result.id))
-      } else {
-        announce('已添加环境「' + name.trim() + '」')
-        detail.reload()
+        await creation.create(name.trim(), project => {
+          edit('')
+          describe('')
+          replaceQuery(q => q.set('project', project.id))
+        }, description.trim())
+        return
       }
+      await client.call('projectApply', { change: {
+        action: 'environment', projectId: id, revision: current?.revision ?? 0, name: name.trim(),
+      }, token: '' })
+      edit('')
+      announce('已添加环境「' + name.trim() + '」')
+      detail.reload()
     })
   }
 
@@ -56,16 +60,21 @@ export default function ProjectSetup({ client }: Context) {
   const form = <div className={s.stack} key={label}>
     <label className={s.field}>{label}
       <Input aria-label={label} value={name} autoFocus maxLength={100} disabled={busy}
-        onChange={e => { clear(); edit(e.target.value) }} onPressEnter={e => {
+        onChange={e => { clear(); creation.clear(); edit(e.target.value) }} onPressEnter={e => {
           if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return
           e.preventDefault()
           save()
         }} />
     </label>
+    {first && <label className={s.field}>项目说明（可选）
+      <Input aria-label="项目说明" maxLength={500} value={description} disabled={busy}
+        onChange={e => { clear(); describe(e.target.value) }} />
+    </label>}
+    {creation.duplicate && <Alert type="warning" title="已有同名项目，可以换个名称或保留同名。" />}
     {error && <Alert type="error" title={error} showIcon />}
     <div className={s.actions}>
       <Button type="primary" disabled={!name.trim()} loading={busy} onClick={save}>
-        {first ? '创建项目并继续' : '添加环境'}
+        {first ? creation.duplicate ? '仍然创建同名项目' : '创建项目并继续' : '添加环境'}
       </Button>
       {first && <Button disabled={busy} onClick={() => hasReturn ? history.back() : finish(false)}>取消初始化</Button>}
     </div>
