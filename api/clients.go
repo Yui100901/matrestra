@@ -88,7 +88,7 @@ type ClientImpact struct {
 
 type ClientReview struct {
 	Change ClientChange `json:"change"`
-	Proof  Proof        `json:"proof"`
+	Proof  Proof        `json:"proof,omitempty"`
 }
 
 type ClientApply struct {

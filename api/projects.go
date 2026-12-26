@@ -63,7 +63,7 @@ type ProjectImpact struct {
 }
 type ProjectReview struct {
 	Change ProjectChange `json:"change"`
-	Proof  Proof         `json:"proof"`
+	Proof  Proof         `json:"proof,omitempty"`
 }
 type ApplyProject struct {
 	Change ProjectChange `json:"change"`

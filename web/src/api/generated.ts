@@ -1761,7 +1761,7 @@ export interface SettingChange {
 export interface SettingReview {
   change: SettingChange;
   stamp: string;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface SettingApply {
   change: SettingChange;
@@ -1792,7 +1792,7 @@ export interface ProjectChange {
 }
 export interface ProjectReview {
   change: ProjectChange;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface ApplyProject {
   change: ProjectChange;
@@ -2020,7 +2020,7 @@ export interface LicenseChange {
 }
 export interface LicenseReview {
   change: LicenseChange;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface IssuedKey {
   id: string;
@@ -2300,7 +2300,7 @@ export interface ClientChange {
 }
 export interface ClientReview {
   change: ClientChange;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface ClientResult {
   application: ClientApp;

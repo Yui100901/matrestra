@@ -115,7 +115,7 @@ type LicenseImpact struct {
 }
 type LicenseReview struct {
 	Change LicenseChange `json:"change"`
-	Proof  Proof         `json:"proof"`
+	Proof  Proof         `json:"proof,omitempty"`
 }
 type ApplyLicense struct {
 	Change LicenseChange `json:"change"`
