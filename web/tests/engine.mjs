@@ -1,3 +1,4 @@
+import { graphViewport, fixedActions } from './engine-viewport.mjs'
 import assert from 'node:assert/strict'
 import { launch, recordBuild, withHost, withZoom } from './runtime.mjs'
 import { api, assign, bootstrap, box, button, check, enable, field, identifier, member, noOverflow, opaqueDialog, settledDialog, text, verifyCopy } from './live.mjs'
@@ -142,7 +143,10 @@ async function zoomLayout(zoom, url, user, id) {
     for (const width of widths) await controls(page, zoom, width, false)
     await click(page, '发布预检')
     await settledDialog(page)
-    for (const width of widths) await controls(page, zoom, width, true)
+    for (const width of widths) {
+      await controls(page, zoom, width, true)
+      await fixedActions(page, '关闭预检')
+    }
     await click(page, '关闭预检')
     await dialog(page).waitFor({ state: 'hidden' })
     await page.setViewportSize({ width: Math.round(320 * zoom), height: 900 })
@@ -279,6 +283,7 @@ try {
       await proof(page, user.password)
       await click(page, '关闭面板')
       await dialog(page).waitFor({ state: 'hidden' })
+      await graphViewport(page)
       const steps = { name: '延时测试', draft: { nodes: [
         { id: 'entry', type: 'engine.start', version: 1, sources: ['MANUAL'] },
         { id: 'wait', type: 'engine.wait', version: 1, inputs: [{ name: 'seconds', value: '300' }] },
