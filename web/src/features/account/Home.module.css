@@ -1,5 +1,8 @@
 .stack { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr); }
 .grid, .metrics { display: grid; gap: 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (min-width: 1350px) {
+  .metrics:has(> :last-child:nth-child(5)) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
 @media (min-width: 1171px) {
   .grid[data-count="6"], .grid[data-count="3"], .metrics:has(> :last-child:nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .grid[data-count="2"], .metrics:has(> :last-child:nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }

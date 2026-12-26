@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { Alert, Button } from 'antd'
 import type { AssistantStatus } from '../../api/generated'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { useRead } from '../../patterns/useRead'
 import { useAction } from '../../patterns/useAction'
 import type { Context } from '../account/Workspace'
@@ -23,6 +24,20 @@ const states: Record<string, [string, string]> = {
 }
 
 export default function Assistant(props: Context) {
+  const { params } = useNavigation()
+  if (!params.has('control') && !params.has('proposal')) return <AssistantHome {...props} />
+  const control = params.has('control')
+  const ids = [...params.getAll('control'), ...params.getAll('proposal')]
+  const id = ids.length === 1 ? ids[0] : undefined
+  const allowed = props.account.permissions.includes(control ? 'ai.review' : 'ai.approve')
+  return <div className={s.stack}>
+    <PageHeader title="AI 助手" actions={<PageLink to="ai" label="查看全部提案" />} />
+    {!id || !allowed ? <LoadState state="forbidden" /> :
+      control ? <Controls {...props} focus={id} /> : <DraftWorkspace {...props} focus={id} />}
+  </div>
+}
+
+function AssistantHome(props: Context) {
   const { client, account } = props
   const manager = account.permissions.includes('ai.manage')
   const status = useRead(client, 'assistantStatus')

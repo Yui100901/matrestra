@@ -4,9 +4,10 @@ import { reason } from '../../api/client'
 import type { AssistantDecision, AssistantProposalDetail, AssistantTurn } from '../../api/generated'
 import type { Context } from '../account/Workspace'
 import { useAction } from '../../patterns/useAction'
+import { useQuery } from '../../patterns/useQuery'
 import { useRead } from '../../patterns/useRead'
 import { Review } from '../../patterns/Review'
-import { Panel } from '../../ui'
+import { LoadState, Panel } from '../../ui'
 import Conversation from './Conversation'
 import Proposal, { ProposalName } from './Proposal'
 import Tools from './Tools'
@@ -14,14 +15,15 @@ import s from '../../patterns/Fields.module.css'
 
 const tool = 'graph.save_draft'
 
-export default function DraftWorkspace(props: Context) {
-  const { client, account } = props
+export default function DraftWorkspace(props: Context & { focus?: string }) {
+  const { client, account, focus } = props
   const points = [...account.permissions, ...account.scoped]
   const manager = points.includes('ai.tools')
   const proposer = points.includes('ai.propose') && points.includes('engine.edit')
   const view = points.includes('engine.read') && (points.includes('ai.propose') || points.includes('ai.approve'))
-  const tools = useRead(client, 'assistantTools', manager || proposer)
-  const list = useRead(client, 'assistantProposals', view)
+  const tools = useRead(client, 'assistantTools', !focus && (manager || proposer))
+  const list = useRead(client, 'assistantProposals', view && !focus)
+  const exact = useQuery(client, 'assistantProposal', { id: focus ?? '' }, view && !!focus)
   const [pending, nominate] = useState<AssistantTurn>()
   const [detail, show] = useState<AssistantProposalDetail>()
   const [id, edit] = useState('')
@@ -52,6 +54,10 @@ export default function DraftWorkspace(props: Context) {
       // Never resend a command after losing its response.
       report(reason(err) + '。已按操作编号重新查询，请以原回执为准。')
     }
+    if (focus) {
+      exact.reload()
+      return
+    }
     await list.reload()
     try {
       await lookup(decision.id)
@@ -75,6 +81,13 @@ export default function DraftWorkspace(props: Context) {
       <span className={s.muted}>提交后须由另一名成员审批</span>
     </div>
   }
+
+  if (focus) return <Panel title="提案与回执">
+    {notice && <Alert showIcon type="warning" title={notice} />}
+    {!view ? <LoadState state="forbidden" /> :
+      exact.error ? <Alert type="error" title={exact.error} action={<Button onClick={exact.reload}>重试读取</Button>} /> :
+        exact.data ? <Proposal client={client} detail={exact.data} busy={busy} recover={apply} /> : <LoadState state="loading" />}
+  </Panel>
 
   return <>
     <Conversation {...props} proposal={proposal} submitted={list.data?.items.map(p => p.turnId) ?? []} />

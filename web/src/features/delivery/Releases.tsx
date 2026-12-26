@@ -1,3 +1,4 @@
+import { useNavigation } from '../../patterns/Navigation'
 import NextStep from '../../patterns/NextStep'
 import { DeliveryLink } from './Prerequisites'
 import { useEffect, useState } from 'react'
@@ -13,12 +14,22 @@ type Screen = { kind: 'list' } | { kind: 'new', restore?: ReleaseDetail } | { ki
 
 export default function Releases({ client, project }: { client: Client, project: Project }) {
   const projectId = project.id
-  const [screen, show] = useState<Screen>({ kind: 'list' })
+  const { params, replaceQuery } = useNavigation()
+  const [screen, show] = useState<Screen>(() => {
+    const id = params.get('release')
+    // The receiving project has already been resolved. Detail loads the live
+    // revision, and only the returned record can be used to start a review.
+    return id && params.getAll('release').length === 1 && params.get('project') === projectId
+      ? { kind: 'detail', ref: { projectId, id, revision: 0 } } : { kind: 'list' }
+  })
   const [page, set] = useState<ReleasePage>()
   const [offset, move] = useState(0)
   const [current, select] = useState<ReleaseDetail>()
   const [error, fail] = useState('')
-  const back = () => show({ kind: 'list' })
+  const back = () => {
+    replaceQuery(q => q.delete('release'))
+    show({ kind: 'list' })
+  }
   const open = ({ id, revision }: ProductionRelease) => {
     select(undefined)
     show({ kind: 'detail', ref: { projectId, id, revision } })

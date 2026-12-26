@@ -55,23 +55,25 @@ type ControlRequest struct {
 }
 
 type ControlRecord struct {
-	ID        string        `json:"id"`
-	Revision  int64         `json:"revision"`
-	Policy    ControlPolicy `json:"policy"`
-	Impact    ControlImpact `json:"impact"`
-	CreatedAt int64         `json:"createdAt"`
-	ExpiresAt int64         `json:"expiresAt"`
-	UpdatedAt int64         `json:"updatedAt"`
-	Reviewer  string        `json:"reviewer"`
-	State     string        `json:"state"`
-	RunID     string        `json:"runId"`
-	Result    string        `json:"result"`
-	CanReview bool          `json:"canReview"`
-	Own       bool          `json:"own"`
+	ID         string        `json:"id"`
+	Revision   int64         `json:"revision"`
+	Policy     ControlPolicy `json:"policy"`
+	Impact     ControlImpact `json:"impact"`
+	CreatedAt  int64         `json:"createdAt"`
+	ExpiresAt  int64         `json:"expiresAt"`
+	UpdatedAt  int64         `json:"updatedAt"`
+	Reviewer   string        `json:"reviewer"`
+	State      string        `json:"state"`
+	RunID      string        `json:"runId"`
+	Result     string        `json:"result"`
+	CanReview  bool          `json:"canReview"`
+	CanApprove bool          `json:"canApprove"`
+	Own        bool          `json:"own"`
 }
 
 type ControlQuery struct {
-	Before int64 `json:"before"`
+	ID     string `json:"id,omitempty"`
+	Before int64  `json:"before"`
 }
 
 type ControlHistory struct {
