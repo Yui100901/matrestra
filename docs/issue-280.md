@@ -10,7 +10,7 @@
 | [#270](https://github.com/Yui100901/matrestra/issues/270) | 从角色管理进入 `/console/delegation`，按成员或权限查版本、范围、期限和来源。分配后换接收人尝试授权，撤回后原绑定保留，依赖该上限的新授权被拒绝。 | `grant-groups.mjs`、`authorization.mjs` |
 | [#271](https://github.com/Yui100901/matrestra/issues/271) | 在 `/console/delivery` 的跨机部署记录打开详情，刷新深链并比较前后基线。在 `/console/engine` 选择已启用的 API 规则，核对输入和幂等键后调用。相同请求返回原运行，键冲突不创建新运行。 | `release.mjs`、`engine.mjs` |
 | [#272](https://github.com/Yui100901/matrestra/issues/272) | `/console/devices` 直达类型、登记和导入。`/console/ssh` 引导登记服务器、添加端点、分配凭据和核验指纹。`/console/batches` 引导新建节点分组与冻结快照。 | `devices.mjs`、`ssh.mjs`、`batches.mjs` |
-| [#273](https://github.com/Yui100901/matrestra/issues/273) | 在 `/console/delivery` 八个页签、`/console/containers` 和 `/console/ops` 核对项目环境、可用主机、锁定来源、构建产物和目标等前置条件。只读成员可查看缺失条件和权限说明。 | `delivery.mjs`、`containers.mjs`、`ops.mjs` |
+| [#273](https://github.com/Yui100901/matrestra/issues/273) | 在 `/console/delivery` 八个页签、`/console/containers` 和 `/console/ops` 核对项目环境、可用主机、锁定来源、构建产物和目标等前置条件。只读成员可查看缺失条件和权限说明。 | `installation-root.mjs`、`delivery.mjs`、`containers.mjs`、`ops.mjs` |
 | [#274](https://github.com/Yui100901/matrestra/issues/274) | 在 `/console/vault` 的复核窗口输入密文，按用途选引用目标或手填。在 `/console/logs` 从有权读取的服务、主机或任务选目标。在 `/console/ai` 核对管理员配置指引和普通成员的离线工作台。 | `vault.mjs`、`logs.mjs`、`ai.mjs` |
 | [#275](https://github.com/Yui100901/matrestra/issues/275) | `/console/inbox` 汇总本人的可见通知和订阅告警，可筛选未读、标为已读、跳到 `/console/telemetry` 对应节点。`/console/scenes` 指向项目环境、模板、实例与发布操作。 | `telemetry.mjs`、`scenes.mjs` |
 | [#276](https://github.com/Yui100901/matrestra/issues/276) | 在 `/console/members` 改显示名、经二次验证签发一次性密码。旧会话立即失效，首次登录必须改密。在 `/console/spaces` 修改空间名后核对顶栏与审计。 | `accounts.mjs` |
