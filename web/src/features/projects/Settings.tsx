@@ -36,7 +36,7 @@ export default function Settings({ client, account }: Context) {
       <PageLink to="vault" label="管理凭据" /></div>
     {invalid ? <Alert type="warning" title="链接中的配置范围不明确，请重新选择。"
       action={<Button onClick={() => change({ projectId: '', environment: '' })}>重新选择范围</Button>} /> :
-      <SettingScopePicker client={client} account={account} route={{ scope, change }}>
+      <SettingScopePicker client={client} account={account} route={{ scope, change, syncAddress: true }}>
         {(scope, label) => <>
           {scope.projectId && <div className={s.code}>{scope.projectId}</div>}
           <Values client={client} scope={scope} label={label} />

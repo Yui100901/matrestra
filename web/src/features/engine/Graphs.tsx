@@ -6,6 +6,7 @@ import { Failure, reason } from '../../api/client'
 import { PageHeader, Panel, LoadState } from '../../ui'
 import { useRead } from '../../patterns/useRead'
 import { useDraft } from '../../patterns/useDraft'
+import { useNavigation } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
 import type { Context } from '../account/Workspace'
 import Canvas from './Canvas'
@@ -71,6 +72,12 @@ type Review = { plan: GraphPlan; prior?: PublishedGraph }
 type Props = { context: Context; initialRecord: GraphRecord; catalog: StepSpec[]; create: boolean; close: () => void }
 
 function Editor({ context, initialRecord, catalog, create, close }: Props) {
+  const { hasReturn, localReturn, params } = useNavigation()
+  const directory = !hasReturn || !params.has('graph')
+  useEffect(() => {
+    localReturn(directory)
+    return () => localReturn(false)
+  }, [directory, localReturn])
   const { client, account } = context
   const [base, saved] = useState(initialRecord)
   const [h, set] = useState(() => initial(initialRecord))
@@ -168,7 +175,7 @@ function Editor({ context, initialRecord, catalog, create, close }: Props) {
     change(event.shiftKey ? 'redo' : 'undo')
   }}>
     <PageHeader title={base.name || '新建执行图'} description={'草稿修订 ' + base.revision + ' · ' + (base.latest ? '发布版 v' + base.latest : '未发布') + (dirty ? ' · 有未保存修改' : '')}
-      actions={<Button disabled={busy} onClick={leave}>返回目录</Button>} />
+      actions={directory && <Button disabled={busy} onClick={leave}>返回目录</Button>} />
     {base.id && <span className={s.code}>执行图标识　{base.id}</span>}
     {notice && <Alert type="success" showIcon title={notice} />}
     {error && !review && <Alert type="error" showIcon title={error} />}

@@ -1,16 +1,16 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { Alert, Button, Select } from 'antd'
-import { AuditOutlined, HomeOutlined, KeyOutlined, SearchOutlined, SolutionOutlined, ApartmentOutlined, AppstoreOutlined, LogoutOutlined, SafetyOutlined, TeamOutlined } from '@ant-design/icons'
+import { Alert, Button, Dropdown, Select } from 'antd'
+import { AuditOutlined, HomeOutlined, IdcardOutlined, SearchOutlined, SolutionOutlined, BankOutlined, BlockOutlined, LogoutOutlined, SafetyOutlined, TeamOutlined, KeyOutlined, UserOutlined, DownOutlined, HistoryOutlined } from '@ant-design/icons'
 import type { Account } from '../../api/generated'
 import { Client, reason } from '../../api/client'
 import { features } from '@features'
 import type { Entry } from '../packages/core'
 import { Shell } from '../../patterns/Shell'
-import { NavigationContext, nodeHref, type WorkspaceSelection } from '../../patterns/Navigation'
+import { NavigationContext, nodeHref, PageLink, type WorkspaceSelection } from '../../patterns/Navigation'
 import { useVisits } from '../../patterns/visits'
 import { LoadState } from '../../ui'
 import Security from './Security'
-import Home, { section } from './Home'
+import Home, { section, sections } from './Home'
 import s from './account.module.css'
 
 const Members = lazy(() => import('./Members'))
@@ -28,14 +28,14 @@ const pages: (Entry & { href: string })[] = [
   { id: 'security', label: '个人安全', icon: <SafetyOutlined />, permission: '', Page: Security },
   { id: 'members', label: '成员管理', icon: <TeamOutlined />, permission: 'iam.members', Page: Members },
   { id: 'capabilities', label: '我的权限', icon: <SolutionOutlined />, permission: '', Page: Capabilities },
-  { id: 'roles', label: '角色管理', icon: <KeyOutlined />, permission: 'iam.roles', Page: Roles },
+  { id: 'roles', label: '角色管理', icon: <IdcardOutlined />, permission: 'iam.roles', Page: Roles },
   { id: 'grants', label: '授权记录', icon: <AuditOutlined />, permission: 'iam.bindings', Page: Grants },
   { id: 'grant-groups', label: '授权组', icon: <TeamOutlined />, permission: 'iam.bindings', Page: GrantGroups },
   { id: 'delegation', label: '委派上限', icon: <KeyOutlined />, permission: 'iam.delegation', Page: Delegation },
   { id: 'effective', label: '权限试算', icon: <SearchOutlined />, permission: 'iam.bindings', Page: Effective },
-  { id: 'audit', label: '空间审计', icon: <AuditOutlined />, permission: 'platform.audit', Page: Audit },
-  { id: 'spaces', label: '空间管理', icon: <ApartmentOutlined />, permission: 'platform.spaces', Page: Spaces },
-  { id: 'modules', label: '模块管理', icon: <AppstoreOutlined />, permission: 'platform.modules', Page: Modules },
+  { id: 'audit', label: '空间审计', icon: <HistoryOutlined />, permission: 'platform.audit', Page: Audit },
+  { id: 'spaces', label: '空间管理', icon: <BankOutlined />, permission: 'platform.spaces', Page: Spaces },
+  { id: 'modules', label: '模块管理', icon: <BlockOutlined />, permission: 'platform.modules', Page: Modules },
   ...features.filter(entry => !entry.standalone),
 ].map(item => ({ ...item, href: '/console/' + item.id }))
 
@@ -43,20 +43,28 @@ function mayLeave(proceed?: () => void) {
   return window.dispatchEvent(new CustomEvent('matrestra-leave', { cancelable: true, detail: proceed }))
 }
 
-export type Context = { generation: number; client: Client; account: Account; refresh: (notice?: string) => void }
+export type Context = {
+  generation: number; reconnect?: number; interrupted?: boolean
+  client: Client; account: Account; refresh: (notice?: string) => void
+}
 
 export default function Workspace(props: Context) {
   const { client, account, refresh } = props
   const passwordPrompt = account.mustChange || account.passwordChangeRecommended
   const visible = (point: string) => !point || account.permissions.includes(point) || account.scoped.includes(point)
   const links = pages.filter(p => (Array.isArray(p.permission) ? p.permission.some(visible) : visible(p.permission))
+    && (!p.requires || p.requires.every(visible))
     && (p.id !== 'effective' || account.permissions.includes('iam.members'))
     && (!passwordPrompt || p.id === 'security')).map(p => ({ ...p, section: section(p.id) }))
-  const workspace = useMemo<WorkspaceSelection>(() => ({}), [client, account.space.id, account.member.id])
+  const workspace = useMemo<WorkspaceSelection>(() => ({
+    project: history.state?.reselectProject ? null : undefined,
+  }), [client, account.space.id, account.member.id])
   const [recent, remember] = useState<string[]>([])
-  const { entry, route, navigate, returnPath } = useVisits(mayLeave)
-  const previous = links.find(v => v.href === returnPath)
-  const [path = '', query] = route.split('?')
+  const { entry, route, navigate, openSection, replaceQuery, returnPath } = useVisits(mayLeave)
+  const previous = returnPath && links.find(v => v.href === returnPath ||
+    (v.id === 'home' && ['/', '/console', '/console/'].includes(returnPath)))
+  const [local, localReturn] = useState(false)
+  const path = route.split('?', 1)[0]!
   const [transition, setTransition] = useState(false)
   const [error, setError] = useState('')
   const direct = passwordPrompt ? undefined : features.find(entry => entry.standalone && path === '/console/' + entry.id)
@@ -68,10 +76,16 @@ export default function Workspace(props: Context) {
       remember(prev => [pageId, ...prev.filter(id => id !== pageId)].slice(0, 5))
     }
   }, [pageId, passwordPrompt])
-  const params = new URLSearchParams(query)
+  const params = new URLSearchParams(route.slice(path.length))
+  const hasReturn = !!previous && !!page && !passwordPrompt &&
+    !(page.id === 'projects' && ['delivery', 'scenes'].includes(params.get('from') ?? ''))
   const node = page?.nodeTarget ? params.get('node') ?? '' : ''
-  const pageKey = page && (['roles', 'grants', 'grant-groups', 'delegation'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation)
-  const destinations = links.map(p => p.nodeTarget ? { ...p, href: nodeHref(p.href, node) } : p)
+  // These editors revalidate access in place so unrelated grants do not
+  // discard a draft. Losing page access still unmounts the editor.
+  const pageKey = page && (['roles', 'grants', 'grant-groups', 'delegation', 'devices'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation)
+  const destinations = links.map(p => ({ ...p, searchOnly: p.section === '个人' && !passwordPrompt,
+    href: p.nodeTarget ? nodeHref(p.href, node) : p.href }))
+  const personal = links.filter(p => p.section === '个人')
 
   function selectNode(id: string) {
     if (page?.nodeTarget && node !== id) navigate(nodeHref(page.href, id), true)
@@ -91,7 +105,7 @@ export default function Workspace(props: Context) {
     try {
       if (space) await op.call('switchSpace', { id: space })
       else await op.call('logout', undefined)
-      history.replaceState(null, '', '/console/home')
+      history.replaceState(space ? { reselectProject: true } : null, '', '/console/home')
       refresh(space ? '' : '已退出登录')
     } catch (err) {
       setError(reason(err))
@@ -108,21 +122,40 @@ export default function Workspace(props: Context) {
     <direct.Page key={direct.id + '-' + account.revision + '-' + props.generation} {...props} />
   </Suspense>
 
-  return <Shell links={destinations} active={page?.id ?? ''} navigate={navigate} context={account.spaces.length > 1
+  return <Shell links={destinations} order={sections.map(([name]) => name)} active={page?.id ?? ''} navigate={openSection} context={account.spaces.length > 1
     ? <Select aria-label="切换空间" value={account.space.id} className={s.spaceSelect}
       options={account.spaces.map(space => ({ value: space.id, label: space.name + ' · ' + space.slug }))}
       onChange={value => void leave(value)} />
-    : <span>{account.space.name}</span>}
+    : <div className={s.space}>
+      <span title={account.space.name + ' · ' + account.space.slug}>{account.space.name} · {account.space.slug}</span>
+      {!passwordPrompt && (links.some(v => v.id === 'spaces')
+        ? <Button type="link" size="small" onClick={() => navigate('/console/spaces')}>管理空间</Button>
+        : <small>唯一可用空间</small>)}
+    </div>}
     actions={<>
-      <span className={s.username}>{account.member.displayName}</span>
+      {!passwordPrompt && <Dropdown trigger={['click']} menu={{
+        items: personal.map(p => ({ key: p.href, icon: <span aria-hidden="true">{p.icon}</span>, label: p.label })),
+        onClick: ({ key }) => navigate(key),
+      }}>
+        <Button aria-label="账号菜单" className={s.accountMenu} type="text" icon={<UserOutlined aria-hidden="true" />}>
+          <span className={s.username}>{account.member.displayName}</span><DownOutlined aria-hidden="true" />
+        </Button>
+      </Dropdown>}
       <Button icon={<LogoutOutlined aria-hidden="true" />} onClick={() => void leave()}>退出</Button>
-    </>} footer={account.space.slug}>
-    <NavigationContext.Provider value={{ workspace, links, recent, navigate, params, node, selectNode, memory: entry.memory }}>
-      {previous && page && !passwordPrompt && <div className={s.back}>
+    </>}>
+    <NavigationContext.Provider value={{ workspace, links, recent, navigate, replaceQuery, params, node, selectNode, memory: entry.memory, hasReturn, localReturn }}>
+      {previous && hasReturn && !local && <div className={s.back}>
         <Button type="link" onClick={() => history.back()}>返回{previous.label}</Button>
       </div>}
       <Suspense fallback={<LoadState state="loading" />}>
-        {page ? <page.Page key={pageKey + '/' + entry.id} {...props} /> : <LoadState state="forbidden" />}
+        {page ? <page.Page key={pageKey + '/' + entry.id} {...props} /> :
+          <Alert showIcon type="warning" title="没有访问权限" description={<>
+            此页面在当前空间不可用。请从工作台选择可用功能，或核对自己的权限。
+            <div className={s.memberLinks}>
+              <PageLink to="home" label="返回工作台" />
+              <PageLink to="capabilities" label="查看我的权限" />
+            </div>
+          </>} />}
       </Suspense>
     </NavigationContext.Provider>
   </Shell>

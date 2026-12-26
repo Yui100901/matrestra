@@ -101,7 +101,9 @@ export default function Grants(props: Context) {
       {!filtered.length && <LoadState state="empty" />}
       {filtered.map(b => {
         const member = who(data, b.memberId)
-        const installation = data.roles.some(r => r.id === b.roleId && r.builtin === 'installation_root')
+        const builtin = data.roles.find(r => r.id === b.roleId)?.builtin
+        const installation = builtin === 'installation_root'
+        const selfAdmin = b.memberId === props.account.member.id && (builtin === 'space_admin' || builtin === 'platform_admin')
         const label = roleName(data, b.roleId)
         const state = b.revoked ? '已撤回' : b.endsAt && b.endsAt <= Date.now() ? '已过期' :
           b.startsAt > Date.now() ? '待生效' : data.roles.find(r => r.id === b.roleId)?.state !== 'active' ? '角色停用' :
@@ -112,10 +114,11 @@ export default function Grants(props: Context) {
             {byId.has(b.memberId) && <div className={s.muted}>账号 {byId.get(b.memberId)?.handle}</div>}
             <div>{b.scopes.map(scopeName).join('、')}</div>
             <span className={s.muted}>{installation ? '安装账号专属' : b.groupId ? '组授权' : '直接授权'} · {deadline(b.startsAt)} 至 {deadline(b.endsAt)}</span>
+            {selfAdmin && state === '授权中' && <div className={s.muted}>这是你的管理员授权。系统会保护最后一位管理员，撤回前请确认已有人接管。</div>}
           </div>
           {b.groupId && <PageLink to="grant-groups" params={{ group: b.groupId }} label="查看授权组" />}
           <Status tone={state === '授权中' ? 'success' : 'neutral'}>{state}</Status>
-          {!b.revoked && !installation && <Button danger disabled={!!draft || action.busy}
+          {!b.revoked && !installation && <Button danger={!selfAdmin} disabled={!!draft || action.busy}
             onClick={() => void action.preview({ revision: data.revision, withdraw: { id: b.id, revision: b.revision } }, '撤回授权')}>撤回</Button>}
         </div>
       })}

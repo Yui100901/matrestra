@@ -6,7 +6,7 @@ import type { Context } from '../account/Workspace'
 import { has } from '../inventory/labels'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import { PageLink } from '../../patterns/Navigation'
-import { useProjectTarget } from '../../patterns/projectTarget'
+import { useProjectAddress, useProjectTarget } from '../../patterns/projectTarget'
 import NextStep from '../../patterns/NextStep'
 import { useRead } from '../../patterns/useRead'
 import { useQuery } from '../../patterns/useQuery'
@@ -111,6 +111,7 @@ export default function Scenes({ client, account }: Context) {
   const [message, notify] = useState('')
   const data = useQuery(client,'sceneCatalog',{ id }, !!id)
   const info = useQuery(client,'projectDetail',{ id }, !!id)
+  useProjectAddress(target, data.data ? info.data?.project : undefined, !id || !!info.error || !!data.error)
   function refresh() { data.reload(); info.reload() }
   function changed(v: SceneChange) {
     const next = v.instance?.id ?? v.operation?.ref.instanceId ?? v.ref?.instanceId

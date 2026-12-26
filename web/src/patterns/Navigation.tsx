@@ -16,8 +16,11 @@ type Navigation = {
   recent: string[]
   params: URLSearchParams
   navigate: (href: string, replace?: boolean) => void
+  replaceQuery: (edit: (params: URLSearchParams) => void) => void
   node: string
   selectNode: (id: string) => void
+  hasReturn: boolean
+  localReturn: (visible: boolean) => void
 }
 
 export const NavigationContext = createContext<Navigation | null>(null)

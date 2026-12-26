@@ -12,6 +12,8 @@ export type SettingControl = {
 export type SettingPinsProps = { client: Client; pins: { entry: string; port: GraphPort }[] }
 
 export type Entry = {
+  // Additional required capabilities, including for a direct URL.
+  requires?: string[]
   standalone?: boolean
   nodeTarget?: string[]
   id: string

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { launch, withHost } from './runtime.mjs'
-import { api, assign, bootstrap, button, choose, enable, field, member, noOverflow, text } from './live.mjs'
+import { api, assign, bootstrap, button, check as checkbox, choose, enable, field, member, noOverflow, text, whole } from './live.mjs'
 import { sensorModules } from './sensor-fixture.mjs'
 
 const browser = await launch()
@@ -95,11 +95,24 @@ try {
         assert.equal(await module.getByRole('link').count(), 0)
       }
       const nodeCheck = await diagnostic(admin, '导入', 'nodes')
+      await text(nodeCheck, '命中功能 · 表格导入新增节点').waitFor()
+      if (full) {
+        const ids = await admin.locator('main [role=group][aria-label]').evaluateAll(rows => rows.map(row => row.ariaLabel))
+        assert.equal(ids.filter(id => id === 'nodes' || id === 'ssh').join(','), 'nodes,ssh')
+        await text(group(admin, 'ssh'), '关联菜单 · 节点清单（导入）').waitFor()
+        assert.equal(await group(admin, 'ssh').getByRole('link').count(), 0)
+      }
       await nodeCheck.getByRole('article', { name: '表格导入新增节点' }).getByText(/nodes.import/).waitFor()
       await nodeCheck.getByText(/模块和依赖启用后再检查/).first().waitFor()
       const docs = await diagnostic(admin, '附件', 'catalog')
+      await text(docs, '命中功能 · 查看资料和下载附件').waitFor()
       await docs.getByRole('article', { name: '查看资料和下载附件' }).getByText(/catalog.docs/).waitFor()
+      await query.fill('catalog.docs_edit')
+      await text(group(admin, 'catalog'), '命中权限 · catalog.docs_edit').waitFor()
+      await query.fill('设备 短连接')
+      await group(admin, 'https').getByText(/命中说明/).waitFor()
       await query.fill('项目配置')
+      await text(admin, '命中功能 · 查看项目配置和环境配置').waitFor()
       if (full) {
         await button(group(admin, 'projects'), '查看自检').click()
         await group(admin, 'projects').getByText(/依赖未就绪/).waitFor()
@@ -190,6 +203,35 @@ try {
         await menu.press('Enter')
         await viewer.waitForURL(url + '/console/batches')
         assert.equal(await menu.inputValue(), '')
+        await noOverflow(viewer)
+        await enable(admin, url, 'projects')
+        await assign(admin, url, observer.id, '受限角色设计', ['iam.roles'])
+        await viewer.setViewportSize({ width: 320, height: 830 })
+        async function defaults() {
+          await viewer.goto(url + '/console/roles')
+          await button(viewer, '新建角色').click()
+          await field(viewer, '搜索权限').fill('projects.defaults')
+          return group(viewer, 'projects')
+        }
+        const restrictedGroup = await defaults()
+        await text(restrictedGroup, '匹配 2 · 可选 0 · 已选 0 · 不可委派 2').waitFor()
+        assert.equal(await restrictedGroup.getByText(/不可委派 · 未取得此版本的委派上限/).count(), 2)
+        assert.ok(await checkbox(viewer, '选择当前筛选的 projects').isDisabled())
+        await text(viewer, '2 项当前不可委派 · 查看处理方法').click()
+        await viewer.getByText(/adopt-permission/).waitFor()
+        await checkbox(viewer, '仅高风险').check()
+        await text(restrictedGroup, '匹配 1 · 可选 0 · 已选 0 · 不可委派 1').waitFor()
+        await noOverflow(viewer)
+        await button(viewer, '取消编辑').click()
+        await api(admin, url, 'iam/delegation', { memberId: observer.id, permission: 'projects.defaults', scope: whole })
+        const partial = await defaults()
+        await text(partial, '匹配 2 · 可选 1 · 已选 0 · 不可委派 1').waitFor()
+        await checkbox(viewer, '选择当前筛选的 projects').press('Space')
+        await text(partial, '匹配 2 · 可选 1 · 已选 1 · 不可委派 1').waitFor()
+        assert.ok(await checkbox(viewer, '查看空间默认配置').isChecked())
+        assert.ok(await checkbox(viewer, '发布空间默认配置').isDisabled())
+        await checkbox(viewer, '仅已选').check()
+        await text(partial, '匹配 1 · 可选 1 · 已选 1 · 不可委派 0').waitFor()
         await noOverflow(viewer)
       }
       assert.deepEqual(errors, [])

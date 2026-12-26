@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, recordBuild, withHost } from './runtime.mjs'
+import { batchAudit } from './audit-workflow.mjs'
 import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, text } from './live.mjs'
 import { checkDeviceModules, checkPreflight, deviceAssembly, eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
@@ -114,7 +115,7 @@ try {
       await button(page, '重试读取').click()
       await button(page, '重试读取').waitFor({ state: 'hidden' })
     } else await text(page, '执行图 · 未安装').waitFor()
-    await choose(page, '任务状态', '待处理')
+    await button(page.getByRole('group', { name: '任务状态' }), '待处理').click()
     await text(page, paused.summary.id).waitFor()
     await noOverflow(page)
     assert.equal(await button(page, '继续下一批').count(), 0)
@@ -238,7 +239,7 @@ try {
       if (row.wave === 2) {
         await progress('已暂停 · 批间暂停')
         await page.goto(url + '/console/tasks')
-        await choose(page, '任务状态', '待处理')
+        await button(page.getByRole('group', { name: '任务状态' }), '待处理').click()
         const task = page.getByRole('article', { name: '全厅' })
         await task.getByText(/亮度 55% · 第 1\/2 批 · 成功 2\/3 台 · 待发 1 台/).waitFor()
         await task.getByRole('link', { name: '查看原任务' }).click()
@@ -264,6 +265,10 @@ try {
     await page.getByRole('link', { name: '全部群控记录' }).click()
     await text(page, '群控号 ' + final.id).waitFor()
     await noOverflow(page)
+    const audit = await browser.newPage({ viewport: { width: 320, height: 850 } })
+    const auditor = await member(admin, audit, url, 'auditor', '审计员')
+    await assign(admin, url, auditor.id, '仅审计', ['platform.audit'])
+    await batchAudit(page, audit, url, final.id, items, side)
     await page.goto(url + '/console/capabilities')
     const search = field(page, '筛选有效权限')
     let firstSummary

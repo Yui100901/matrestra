@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, recordBuild, withHost } from './runtime.mjs'
+import { auditLinks } from './audit-links.mjs'
 import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
 import { checkDeviceModules, checkPreflight, deviceAssembly, eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
@@ -96,12 +97,31 @@ try {
     await controller.getByRole('article', { name: 'actions.accept' }).waitFor()
     assert.equal(await field(controller, '查找记录').inputValue(), current.id)
     assert.equal(await controller.getByRole('article').count(), trace.items.length)
+    assert.equal(await button(controller, '全部').getAttribute('aria-pressed'), 'true')
+    const accepted = controller.getByRole('article', { name: 'actions.accept' })
+    await accepted.locator('summary').click()
+    // Capture the copy request inside the isolated page, leaving the host clipboard alone.
+    await controller.evaluate(() => Object.defineProperty(navigator, 'clipboard',
+      { configurable: true, value: { writeText: value => { window.copied = value } } }))
+    await button(accepted, '复制关联号').click()
+    assert.equal(await controller.evaluate(() => window.copied), current.id)
+    await controller.evaluate(() => { delete navigator.clipboard; delete window.copied })
     await noOverflow(controller)
     await button(controller, '清除筛选').click()
     await field(controller, '查找记录').fill('调光')
     await controller.getByText('动作名只匹配有权查看的操作记录').waitFor()
     await controller.getByRole('article', { name: 'actions.accept' }).waitFor()
-    await text(controller, '当前目标 · ' + node.name).first().waitFor()
+    await accepted.locator('summary').click()
+    await text(accepted, '当前目标 · ' + node.name).waitFor()
+    await button(accepted, '查看全过程').click()
+    await button(controller, '复制全过程链接').waitFor()
+    await controller.getByRole('article', { name: 'actions.accept' }).waitFor()
+    assert.equal(await controller.getByRole('article').count(), trace.items.length)
+    await button(controller, '返回空间审计').click()
+    await accepted.waitFor()
+    assert.equal(await field(controller, '查找记录').inputValue(), '调光')
+    await button(controller, '清除筛选').click()
+    await field(controller, '查找记录').fill('调光')
     await button(controller, '人员操作').click()
     await controller.getByRole('article', { name: 'actions.dispatch' }).waitFor()
     await field(controller, '查找记录').fill(node.name)
@@ -228,6 +248,11 @@ try {
     const redacted = (await api(reader, url, 'iam/audit/search', { query: current.id, field: 'cause' })).items
     assert.ok(redacted.length >= 5 && redacted.every(v => !v.targetName && !v.subjectName))
     assert.equal(await text(reader, '回报已确认').count(), 0)
+    const link = await auditLinks(controller, url, current.id, trace.items)
+    await reader.goto(link)
+    await reader.getByRole('article', { name: 'actions.accept' }).waitFor()
+    assert.equal(await reader.getByRole('article').count(), redacted.length)
+    assert.ok(!(await reader.locator('main').innerText()).includes(node.name))
     assert.deepEqual(await right.call('action', { mode: 'pull' }), {})
     assert.deepEqual(await left.call('action', { mode: 'pull' }), {})
     for (const [name, route] of [['节点详情', 'nodes'], ['打开设备接入', 'devices'], ['打开设备观测', 'telemetry'], ['打开设备动作', 'actions']]) {

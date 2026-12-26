@@ -2,13 +2,14 @@ import { useState, type ReactNode } from 'react'
 import { Button, Input, Pagination, Select } from 'antd'
 import type { SettingScope } from '../../api/generated'
 import { useQuery } from '../../patterns/useQuery'
+import { useProjectAddress } from '../../patterns/projectTarget'
 import { useRead } from '../../patterns/useRead'
 import type { Context } from '../account/Workspace'
 import { LoadState } from '../../ui'
 import s from '../../patterns/Fields.module.css'
 
 type Props = Pick<Context, 'client' | 'account'> & {
-  route?: { scope: SettingScope; change: (scope: SettingScope) => void }
+  route?: { scope: SettingScope; change: (scope: SettingScope) => void; syncAddress?: boolean }
   children: (scope: SettingScope, label: string) => ReactNode
 }
 
@@ -34,12 +35,15 @@ export default function SettingScopePicker({ client, account, route, children }:
   const name = detail.data?.environments.find(v => v.id === env)?.name
   const missing = selected ? !projects || (grants.data && !allowed(selected)) || (project && env && !name) : !!env
   const ready = selected ? !!project && (!env || !!name) : defaults && !env
+  useProjectAddress(route?.syncAddress ? selected : undefined, ready ? project : undefined,
+    !!missing || !!detail.error || !!grants.error)
   const label = project ? project.name + (name ? ' / ' + name : ' / 项目默认') : '空间默认'
   return <div className={s.stack}>
     {projects && <div className={s.fields}>
       <div className={s.field}>选择范围
-        <Select aria-label="配置范围" placeholder="请选择可读项目" loading={!list.data && !list.error}
-          value={missing && !project ? undefined : selected || (defaults ? '' : undefined)} options={options}
+        <Select aria-label="配置范围" placeholder={selected && !missing && !project && !detail.error ? '正在核对项目…' : '请选择可读项目'}
+          loading={!list.data && !list.error}
+          value={selected ? project?.id : defaults && !missing ? '' : undefined} options={options}
           onChange={projectId => change({ projectId, environment: '' })} />
       </div>
       {project && <div className={s.field}>选择环境

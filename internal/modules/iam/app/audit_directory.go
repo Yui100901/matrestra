@@ -6,20 +6,21 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/Yui100901/matrestra/internal/platform/module"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
 // Resolve names in the viewer's current scope. Never infer read permission
 // from the right to inspect an audit, role or delegation envelope.
-func (s *Service) visibleNodeNames(ctx context.Context, tx *sql.Tx, a identity, source string) (map[string]string, error) {
-	names := map[string]string{}
+func (s *Service) visibleNodes(ctx context.Context, tx *sql.Tx, a identity, source string) (map[string]module.Target, error) {
+	nodes := map[string]module.Target{}
 	p, ok := s.objects[source]
 	if !ok || source != "nodes" && p.Source != "nodes" {
-		return names, nil
+		return nodes, nil
 	}
 	allow, err := s.scopeFilterFor(ctx, tx, a, p.Read)
 	if errors.Is(err, ErrDenied) {
-		return names, nil
+		return nodes, nil
 	}
 	if err != nil {
 		return nil, err
@@ -30,16 +31,22 @@ func (s *Service) visibleNodeNames(ctx context.Context, tx *sql.Tx, a identity, 
 	}
 	for _, v := range targets {
 		if v.DisplayName != "" && allow(v.Scope) {
-			names[v.ID] = v.DisplayName
+			nodes[v.ID] = v
 		}
 	}
-	return names, nil
+	return nodes, nil
 }
 
 var auditAliases = map[string]string{
 	"群控": "batches.", "群组": "batches.", "群组控制": "batches.", "群体控制": "batches.", "批量控制": "batches.", "批量设备动作": "batches.",
 	"单控": "actions.", "单台控制": "actions.", "设备动作": "actions.", "单台设备动作": "actions.", "动作回执": "actions.result.",
 	"群控完成": "batches.finished.", "群控暂停": "batches.pause", "群控继续": "batches.continue", "人工核对": "actions.reconcile.", "迟到回执": "actions.late.",
+	"群控目标已预留": "batches.reserve", "目标预留": "batches.reserve", "预留": "batches.reserve",
+	"群控单台动作已排队": "batches.target.queued", "单台排队": "batches.target.queued", "排队": "batches.target.queued",
+	"群控批次已放行": "batches.release", "批次放行": "batches.release", "放行": "batches.release",
+	"群控单台动作已发送": "batches.target.sent", "设备已收到群控动作": "batches.target.received",
+	"群控单台动作成功": "batches.target.succeeded", "单台成功": "batches.target.succeeded",
+	"群控批间暂停": "batches.pause.between", "批间暂停": "batches.pause.between",
 	"设备交换": "identity.exchange", "设备续期": "identity.device.renew", "登录": "account.login", "退出登录": "account.logout",
 }
 
@@ -51,9 +58,13 @@ func (s *Service) auditContext(ctx context.Context, tx *sql.Tx, a identity, f *w
 	default:
 		return nil, ErrInvalid
 	}
-	directory, err := s.visibleNodeNames(ctx, tx, a, "nodes")
+	nodes, err := s.visibleNodes(ctx, tx, a, "nodes")
 	if err != nil {
 		return nil, err
+	}
+	directory := make(map[string]string, len(nodes)+1)
+	for id, node := range nodes {
+		directory[id] = node.DisplayName
 	}
 	directory[a.member.ID] = a.member.DisplayName
 	err = s.authorize(ctx, tx, a, "iam.members")
@@ -109,7 +120,7 @@ func (s *Service) auditContext(ctx context.Context, tx *sql.Tx, a identity, f *w
 	}
 	lookup := s.objects["actions"].AuditOperations
 	if key != "" && lookup != nil {
-		readable, err := s.visibleNodeNames(ctx, tx, a, "actions")
+		readable, err := s.visibleNodes(ctx, tx, a, "actions")
 		if err != nil {
 			return nil, err
 		}

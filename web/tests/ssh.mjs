@@ -63,6 +63,7 @@ try {
       await apply(owner, user.password)
       const open = async page => {
         await page.goto(url + '/console/ssh')
+        await page.getByRole('heading', { name: 'SSH 主机连接', exact: true }).waitFor()
         await page.getByRole('link', { name: '前往 SSH 接入' }).click()
         await text(page, '此类节点可作为静态资源使用，无需完成联网接入。').waitFor()
         const [detail] = await Promise.all([

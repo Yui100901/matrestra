@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { Alert, Button, Input } from 'antd'
 import type { Capabilities } from '../../api/generated'
 import { businessWords } from '../../patterns/businessWords'
-import { matchesSearch } from '../../patterns/search'
+import { matchesSearch, nameTerms } from '../../patterns/search'
 import { describe } from '../account/moduleGuide'
 import { useRead } from '../../patterns/useRead'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
-import { deadline, pointName, roleName, scopeName, type Directory } from './shared'
+import { deadline, objectScope, pointName, roleName, scopeName, type Directory } from './shared'
 import s from './access.module.css'
 
 export function Decisions({ result, data }: { result: Capabilities; data?: Directory }) {
@@ -18,7 +18,8 @@ export function Decisions({ result, data }: { result: Capabilities; data?: Direc
   const terms = (id: string) => [id, describe(id.split('.')[0]!).title, ...businessWords(id)]
   const space = result.permissions.filter(id => matchesSearch(q, name(id), ...terms(id)))
   const objects = result.objects.flatMap(o => {
-    const sources = o.sources.filter(v => matchesSearch(q, o.id, o.name ?? '', scopeName(o.scope), ...terms(v.permission),
+    const names = nameTerms(o.name)
+    const sources = o.sources.filter(v => matchesSearch(q, o.id, ...names, scopeName(o.scope), ...terms(v.permission),
       name(v.permission), v.bindingId, v.roleId, data ? roleName(data, v.roleId) : ''))
     return sources.length ? [{ ...o, sources }] : []
   })
@@ -33,6 +34,7 @@ export function Decisions({ result, data }: { result: Capabilities; data?: Direc
   return <div className={s.stack}>
     <Input allowClear aria-label="筛选有效权限" placeholder="设备名、中文动作、权限键或授权编号"
       value={query} onChange={e => search(e.target.value)} />
+    <span className={s.muted}>设备名称按你的节点读取范围显示。未显示名称或遇到重名时，请用对象编号核对。</span>
     <div className={s.summary}>空间权限 {space.length} 项 · 资源授权 {objects.length} 项
       <div className={s.muted}>空间权限适用于当前空间。资源授权只适用于列出的对象，标为需审批的动作还要单独核对。</div>
     </div>
@@ -48,10 +50,10 @@ export function Decisions({ result, data }: { result: Capabilities; data?: Direc
         <summary className={s.branch}>{describe(module).title} · {module} · {list.length} 个对象</summary>
         {list.map(o => <details key={o.id} className={s.resource} open={!!q || few}>
           <summary>
-            {o.name && <div className={s.id}>{o.name}</div>}
-            <strong>{scopeName(o.scope)}</strong> · {new Set(o.sources.map(v => v.permission)).size} 项动作
-            <div className={s.id}>{o.id}</div>
+            {o.name && <><strong>{o.name}</strong> · </>}
+            <span title={o.id} className={s.id}>{objectScope(o)}</span> · {new Set(o.sources.map(v => v.permission)).size} 项动作
           </summary>
+          <div className={s.muted}>对象编号 <span className={s.id}>{o.id}</span></div>
           {o.sources.map((source, i) =>
             <div className={s.point} key={i}>
               <div>

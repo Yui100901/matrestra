@@ -8,7 +8,7 @@ import { LoadState, Panel } from '../../ui'
 import Sensitive from '../../patterns/Sensitive'
 import { useDraft } from '../../patterns/useDraft'
 import { useAction } from '../../patterns/useAction'
-import { PageLink } from '../../patterns/Navigation'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
 import DeploymentDetail from './DeploymentDetail'
 import { machines, version } from './machines'
 import { ArtifactPicker, PlanFacts, Progress, stageName } from './Plans'
@@ -63,11 +63,9 @@ function Targets({ client, detail, data, reload }: TargetProps) {
 }
 
 export default function Deployments({ client, project }: { client: Client, project: Project }) {
-  const [opened, open] = useState(() => {
-    const query = new URLSearchParams(location.search)
-    if (!query.has('deployment')) return null
-    return query.getAll('deployment').length === 1 && query.get('project') === project.id ? query.get('deployment') : ''
-  })
+  const { params, replaceQuery } = useNavigation()
+  const opened = !params.has('deployment') ? null :
+    params.getAll('deployment').length === 1 && params.get('project') === project.id ? params.get('deployment') : ''
   const [page, set] = useState<{ detail: ProjectDetail, targets: TargetPage, history: DeploymentPage }>()
   const [offset, move] = useState(0)
   const [revision, refresh] = useState(0)
@@ -89,10 +87,7 @@ export default function Deployments({ client, project }: { client: Client, proje
     return () => { active = false }
   }, [client, projectId, offset, revision])
   const dialog = opened !== null && <DeploymentDetail client={client} target={{ projectId, id: opened }} close={() => {
-    const url = new URL(location.href)
-    url.searchParams.delete('deployment')
-    window.history.replaceState(window.history.state, '', url)
-    open(null)
+    replaceQuery(query => query.delete('deployment'))
   }} />
   if (!page) return <>{dialog}{error ? <Alert type="error" title={error} /> : <LoadState state="loading" />}</>
   const { detail, targets, history } = page

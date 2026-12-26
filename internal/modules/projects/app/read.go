@@ -32,8 +32,8 @@ type Service struct {
 }
 
 func Targets(ctx context.Context, tx *sql.Tx, space string) ([]module.Target, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id,revision,id,'workspace','workspace' FROM project_workspaces WHERE space_id=? AND retired=0
- UNION ALL SELECT r.id,r.revision,r.project_id,r.environment,r.target FROM project_references r
+	rows, err := tx.QueryContext(ctx, `SELECT id,revision,id,'workspace','workspace',name FROM project_workspaces WHERE space_id=? AND retired=0
+ UNION ALL SELECT r.id,r.revision,r.project_id,r.environment,r.target,'' FROM project_references r
  WHERE r.space_id=? ORDER BY 1`, space, space)
 	if err != nil {
 		return nil, err
@@ -42,11 +42,12 @@ func Targets(ctx context.Context, tx *sql.Tx, space string) ([]module.Target, er
 	out := []module.Target{}
 	for rows.Next() {
 		var v api.Object
-		if err := rows.Scan(&v.ID, &v.Revision, &v.Scope.Project, &v.Scope.Environment, &v.Scope.Node); err != nil {
+		var name string
+		if err := rows.Scan(&v.ID, &v.Revision, &v.Scope.Project, &v.Scope.Environment, &v.Scope.Node, &name); err != nil {
 			return nil, err
 		}
 		v.Scope.Object = v.ID
-		out = append(out, module.Target{Space: space, Object: v})
+		out = append(out, module.Target{Space: space, Object: v, DisplayName: name})
 	}
 	return out, rows.Err()
 }

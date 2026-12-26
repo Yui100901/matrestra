@@ -11,10 +11,13 @@
 .label > :last-child { min-width: 0; font-weight: 400; }
 .fields { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); }
 .label > input { box-sizing: border-box; max-width: 100%; }
-.choice { display: grid; gap: 7px; width: 100%; cursor: pointer; padding: 14px; text-align: left; border: 1px solid var(--line);
+.choice { display: grid; gap: 4px; width: 100%; cursor: pointer; padding: 10px 12px; text-align: left; border: 1px solid var(--line);
   background: white; font: inherit; color: inherit; border-radius: 9px; overflow-wrap: anywhere; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .choice:hover { border-color: var(--accent); }
 .choice[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.list { gap: 8px; padding: 3px; }
+.readPoint { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 12px; color: var(--ink); }
+.granted { color: var(--accent); font-weight: 600; }
 .tree { gap: 12px; }
 .group { border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
 .branch { background: var(--subtle); border-radius: 10px 10px 0 0; padding: 10px 14px; }
@@ -30,7 +33,7 @@
 .danger { color: var(--danger); }
 .summary { border-left: 3px solid var(--accent); padding: 10px 14px; background: var(--subtle); border-radius: 0 8px 8px 0; }
 @media (min-width: 901px) {
-  .list { max-height: 85dvh; overflow: auto; padding: 5px; }
+  .directory { position: sticky; top: 16px; max-height: calc(100dvh - 32px); overflow-y: auto; scrollbar-width: thin; }
 }
 @media (max-width: 900px) {
   .columns { grid-template-columns: minmax(0, 1fr); }

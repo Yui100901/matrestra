@@ -53,9 +53,33 @@ export function relatedMenus(id: string) {
     return page ? [page] : []
   })
 }
-export function matches(id: string, query: string) {
-  const v = describe(id)
-  const terms = relatedMenus(id).flatMap(page => [page.label, ...(page.keywords ?? [])])
-  const checks = (checksByModule.get(id) ?? []).flatMap(v => [v.name, ...v.points, ...v.objects])
-  return matchesSearch(query, id, v.title, v.purpose, ...terms, ...checks, ...hostTerms(id))
+// Attribute each word to the most direct match. A query may span a
+// feature and a permission or menu. Rank by the least direct word it needs.
+export function searchModules<T extends { id: string }>(items: T[], query: string) {
+  const words = query.trim().split(/\s+/).filter(Boolean)
+  return items.flatMap(item => {
+    const { id } = item
+    const guide = describe(id)
+    const checks = checksByModule.get(id) ?? []
+    const sources = [
+      { text: id, reason: '命中标识 · ' + id, rank: 0 },
+      { text: guide.title, reason: '命中模块 · ' + guide.title, rank: 0 },
+      ...checks.map(v => ({ text: v.name, reason: '命中功能 · ' + v.name, rank: 0 })),
+      ...hostTerms(id).map(text => ({ text, reason: '宿主自检 · ' + text, rank: 1 })),
+      ...checks.flatMap(v => [...v.points, ...v.objects].map(key => ({ text: key, reason: '命中权限 · ' + key, rank: 1 }))),
+      { text: guide.purpose, reason: '命中说明', rank: 2 },
+      ...relatedMenus(id).flatMap(page => [page.label, ...(page.keywords ?? [])].map(key => ({
+        text: key, reason: '关联菜单 · ' + page.label + (key === page.label ? '' : '（' + key + '）'), rank: 3,
+      }))),
+    ]
+    const reasons = new Set<string>()
+    let rank = 0
+    for (const word of words) {
+      const hit = sources.find(source => matchesSearch(word, source.text))
+      if (!hit) return []
+      reasons.add(hit.reason)
+      rank = Math.max(rank, hit.rank)
+    }
+    return [{ item, reason: [...reasons].join('、'), rank }]
+  }).sort((a, b) => a.rank - b.rank)
 }

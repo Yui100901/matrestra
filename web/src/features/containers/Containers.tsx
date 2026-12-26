@@ -5,7 +5,7 @@ import { Alert, Button, Select } from 'antd'
 import type { ContainerOperation, Project } from '../../api/generated'
 import type { Client } from '../../api/client'
 import { LoadState, PageHeader, Panel } from '../../ui'
-import { useProjectTarget } from '../../patterns/projectTarget'
+import { useProjectAddress, useProjectTarget } from '../../patterns/projectTarget'
 import { useQuery } from '../../patterns/useQuery'
 import type { Context } from '../account/Workspace'
 import { Code, Summary } from './Common'
@@ -62,6 +62,7 @@ export default function Containers({ client, generation, account }: Context) {
   const canRead = account.scoped.includes('projects.read')
   const [target, selectProject] = useProjectTarget()
   const detail = useQuery(client, 'projectDetail', { id: target ?? '' }, !!target && canRead)
+  useProjectAddress(target, detail.data?.project, !canRead || !!detail.error)
   const [initial, choose] = useState<Project>()
   const project = target === undefined ? initial : detail.data?.project
   const [filter, search] = useState('')

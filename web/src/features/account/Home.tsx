@@ -2,13 +2,15 @@ import { Suspense } from 'react'
 import { ArrowRightOutlined, ClockCircleOutlined } from '@ant-design/icons'
 import { Button } from 'antd'
 import { features } from '@features'
-import { useNavigation, type Destination } from '../../patterns/Navigation'
+import { useRead } from '../../patterns/useRead'
+import Metric from './Metric'
+import { PageLink, useNavigation, type Destination } from '../../patterns/Navigation'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from './Workspace'
 import s from './Home.module.css'
 
-const sections = [
-  ['工作台', ['tasks', 'calendar']],
+export const sections = [
+  ['日程与任务', ['tasks', 'calendar']],
   ['资源与接入', ['catalog', 'nodes', 'node-types', 'node-groups', 'devices', 'ssh', 'vault']],
   ['设备与控制', ['telemetry', 'inbox', 'actions', 'batches', 'scenes']],
   ['项目与运维', ['projects', 'settings', 'engine', 'services', 'containers', 'delivery', 'ops', 'logs', 'ai']],
@@ -24,23 +26,37 @@ export function section(id: string) {
 
 function Shortcuts({ items }: { items: Destination[] }) {
   const { navigate } = useNavigation()
-  return <div className={s.grid}>
+  return <div className={s.grid} data-count={items.length}>
     {items.map(item => <button type="button" className={s.item} key={item.id}
       onClick={() => navigate(item.href)}>
       <span className={s.icon}>{item.icon}</span>
-      <span><strong>{item.label}</strong><small>{item.section}</small></span>
+      <strong>{item.label}</strong>
       <ArrowRightOutlined aria-hidden="true" />
     </button>)}
   </div>
+}
+
+function Modules({ client }: Context) {
+  const { data, error, reload } = useRead(client, 'modules')
+  const count = (state: string) => data?.filter(m => m.state === state).length
+  const draining = count('draining')
+  return <Metric title="已启用模块" refresh="刷新模块状态" reload={reload} error={error}
+    value={count('enabled')} unit="个"
+    hint={'已停用 ' + count('disabled') + ' 个' + (draining ? ' · 排空中 ' + draining + ' 个' : '')}>
+    <PageLink to="modules" label="查看模块状态" />
+  </Metric>
 }
 
 export default function Home(props: Context) {
   const { links, recent, navigate } = useNavigation()
   const visible = new Map(links.filter(v => v.id !== 'home').map(v => [v.id, v]))
   const picks = (ids: string[]) => ids.flatMap(id => visible.get(id) ?? [])
-  const shortcuts = picks([...new Set(['tasks', 'calendar', 'catalog', 'projects', 'telemetry', 'nodes', 'actions', 'batches',
+  const candidates = picks([...new Set(['tasks', 'calendar', 'catalog', 'projects', 'telemetry', 'nodes', 'actions', 'batches',
     'devices', 'scenes', 'members', 'audit', 'modules', 'grants',
-    ...[...visible.keys()].filter(id => section(id) !== '个人'), 'capabilities', 'security'])]).slice(0, 6)
+    ...[...visible.keys()].filter(id => section(id) !== '个人'), 'capabilities', 'security'])])
+  const limit = candidates.length >= 8 ? 8 : candidates.length >= 6 ? 6 : 4
+  const shortcuts = candidates.slice(0, limit)
+  const status = features.filter(v => v.Overview && visible.has(v.id))
   const previous = picks(recent)
   const { space, member } = props.account
   return <div className={s.stack}>
@@ -50,10 +66,13 @@ export default function Home(props: Context) {
       {previous.map(v => <Button key={v.id} size="small" onClick={() => navigate(v.href)}>{v.label}</Button>)}
     </section>}
     <Panel title="常用入口"><Shortcuts items={shortcuts} /></Panel>
-    {features.map(({ id, Overview }) => Overview && visible.has(id) &&
-      <Suspense key={id} fallback={<LoadState state="loading" />}><Overview {...props} /></Suspense>)}
+    {(!!status.length || visible.has('modules')) && <section aria-label="运行概览" className={s.metrics}>
+      {status.map(({ id, Overview }) => Overview &&
+        <Suspense key={id} fallback={<LoadState state="loading" />}><Overview {...props} /></Suspense>)}
+      {visible.has('modules') && <Modules {...props} />}
+    </section>}
     <Panel title="当前空间">
-      <div className={s.hint}>可访问 {visible.size} 个功能。通过导航里的搜索框查找其他功能，按 Enter 打开第一项。</div>
+      <div className={s.help}>可访问 {visible.size} 个功能。通过导航里的搜索框查找其他功能，按 Enter 打开第一项。</div>
       <div className={s.tools}>
         <Button onClick={() => navigate('/console/capabilities')}>核对我的权限</Button>
         <Button onClick={() => navigate('/console/security')}>检查登录会话</Button>

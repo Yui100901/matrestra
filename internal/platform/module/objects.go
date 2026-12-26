@@ -28,8 +28,14 @@ type ObjectProvider struct {
 
 type Target struct {
 	api.Object
+	// Only supply a name if the provider's ordinary Read check on this
+	// complete scope suffices to view it. Leave composite/private names empty.
 	DisplayName    string
 	Space          string
 	TriggerAllowed bool
 	Licensed       bool
+	// Only live catalog projections identify their originating provider
+	// and kind. These are internal facts, never an authorization or a label.
+	ProjectionOwner string
+	ProjectionKind  string
 }

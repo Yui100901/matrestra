@@ -74,6 +74,8 @@ export default function Members({ client, account, refresh }: Context) {
               <div>
                 <strong>{m.displayName}</strong>{m.id === account.member.id && <span className={s.muted}>（我）</span>}
                 <div className={s.muted}>{m.handle}</div>
+                {!m.installationRoot && m.id === account.member.id &&
+                  <div className={s.muted}>禁用自己会中断访问，系统会保护最后一位管理员。</div>}
                 <div className={s.memberLinks}>
                   {!m.installationRoot && <Button onClick={() => setRename(m)}>修改显示名称</Button>}
                   {m.canResetPassword && <Button onClick={() => setReset(m)}>重置密码</Button>}
@@ -87,7 +89,9 @@ export default function Members({ client, account, refresh }: Context) {
             <span className={s.muted}>{kinds[m.kind]}</span>
             <Status tone={m.enabled ? 'success' : 'danger'}>{m.enabled ? '已启用' : '已禁用'}</Status>
             {m.installationRoot ? <span className={s.muted}>安装账号</span> :
-              <Button danger={m.enabled} onClick={() => setTarget(m)}>{m.enabled ? '禁用' : '启用'}</Button>}
+              <Button danger={m.enabled && m.id !== account.member.id} onClick={() => setTarget(m)}>
+                {m.id === account.member.id ? '禁用自己' : m.enabled ? '禁用' : '启用'}
+              </Button>}
           </div>)}
     </Panel>
     {rename && <Rename client={client} refresh={refresh} target={rename} close={() => setRename(undefined)} />}
