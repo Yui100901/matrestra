@@ -31,24 +31,66 @@ export default function Assistant(props: Context) {
   const id = ids.length === 1 ? ids[0] : undefined
   const allowed = props.account.permissions.includes(control ? 'ai.review' : 'ai.approve')
   return <div className={s.stack}>
-    <PageHeader title="AI 助手" actions={<PageLink to="ai" label="查看全部提案" />} />
+    <PageHeader title="AI 助手" actions={<PageLink to="ai" params={{ section: 'reviews' }} label="查看全部提案" />} />
     {!id || !allowed ? <LoadState state="forbidden" /> :
       control ? <Controls {...props} focus={id} /> : <DraftWorkspace {...props} focus={id} />}
   </div>
 }
 
+export type Section = 'chat' | 'reviews' | 'tools' | 'models'
+
 function AssistantHome(props: Context) {
   const { client, account } = props
+  const { params, replaceQuery } = useNavigation()
+  const has = (key: string) => account.permissions.includes(key)
+  const manager = has('ai.manage')
+  const readGraph = has('engine.read') || account.scoped.includes('engine.read')
+  const drafts = readGraph && (has('ai.propose') || has('ai.approve'))
+  const controls = has('ai.request') || has('ai.review')
+  const reviews = drafts || controls
+  const tools = has('ai.tools') || has('ai.configure')
+  const sections: { id: Section; label: string }[] = [{ id: 'chat', label: '问答与草稿' }]
+  if (reviews) sections.push({ id: 'reviews', label: '提案与复核' })
+  if (tools) sections.push({ id: 'tools', label: '工具策略' })
+  sections.push({ id: 'models', label: manager ? '模型设置' : '模型状态' })
+  const start = has('engine.create') || has('vault.use') ? 'chat' :
+    reviews ? 'reviews' : tools ? 'tools' : manager ? 'models' : 'chat'
+  const ids = params.getAll('section')
+  const section = (ids.length === 1 && sections.find(v => v.id === ids[0])?.id) || start
+  function open(next: Section) {
+    replaceQuery(query => query.set('section', next))
+    window.scrollTo(0, 0)
+  }
+  const models = useRead(client, 'assistantModels', section === 'chat' || section === 'models')
+  const offline = models.data?.state === 'offline'
+  return <div className={s.stack}>
+    <PageHeader title="AI 助手" />
+    <div className={s.actions} role="group" aria-label="助手分区">
+      {sections.map(({ id, label }) => <Button key={id} aria-pressed={section === id}
+        type={section === id ? 'primary' : 'default'} onClick={() => open(id)}>{label}</Button>)}
+    </div>
+    {(section === 'reviews' && controls || section === 'tools' && has('ai.configure')) &&
+      <Controls {...props} policies={section === 'tools'} />}
+    <DraftWorkspace {...props} section={section} open={open} offline={offline} />
+    <div hidden={section !== 'models'}>
+      <div className={s.stack}>
+        {section === 'models' && <AdapterCheck {...props} />}
+        <Models {...props} list={models} />
+      </div>
+    </div>
+  </div>
+}
+
+function AdapterCheck({ client, account }: Context) {
   const manager = account.permissions.includes('ai.manage')
   const status = useRead(client, 'assistantStatus')
   const [probe, setProbe] = useState<AssistantStatus>()
   const { run, busy, error, clear } = useAction()
   const result = probe ?? status.data
   const [label, hint] = states[result?.state ?? ''] ?? states.agent_failed!
-  return <div className={s.stack}>
-    <PageHeader title="AI 助手" description="适配器按需启动。可在模块管理中停用 AI，其他工作台继续运行。"
-      actions={<Button disabled={busy} onClick={() => { clear(); setProbe(undefined); void status.reload() }}>刷新配置</Button>} />
-    <Panel title="适配器检查">
+  return <Panel title="适配器检查" extra={<Button disabled={busy} onClick={() => {
+    clear(); setProbe(undefined); void status.reload()
+  }}>刷新配置</Button>}>
       {error || status.error ? <Alert showIcon type="error" title={error || status.error} /> : !result ? <LoadState state="loading" /> :
         <div className={s.row}>
           <div className={s.grow}>
@@ -56,15 +98,11 @@ function AssistantHome(props: Context) {
             {manager ? <>
               <span className={s.muted}> · 协议 v{result.protocol}</span>
               <div>{hint}</div>
-            </> : result.state !== 'ready' && <div>可直接使用手工工作台和离线模板。需要在线问答时，请联系管理员检查模型与适配器。</div>}
+            </> : result.state !== 'ready' && <div>需要在线问答时，请联系管理员检查模型与适配器。</div>}
           </div>
           <Button type="primary" aria-label="检查适配器" aria-busy={busy} disabled={busy} onClick={() => void run(async () => {
             setProbe(await client.call('assistantCheck', { protocol: result.protocol }))
           })}>{busy ? '检查中…' : '检查适配器'}</Button>
         </div>}
-    </Panel>
-    {account.permissions.some(v => ['ai.configure', 'ai.request', 'ai.review'].includes(v)) && <Controls {...props} />}
-    <DraftWorkspace {...props} />
-    <Models {...props} />
-  </div>
+  </Panel>
 }
