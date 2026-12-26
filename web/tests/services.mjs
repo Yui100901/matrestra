@@ -265,6 +265,26 @@ try {
     const clerkSession = await browser.newContext({ viewport: { width: 320, height: 800 } })
     const creator = await clerkSession.newPage()
     const clerk = await member(admin, creator, url, 'clerk', '仅登记')
+    const forbidden = []
+    const observe = r => {
+      const path = new URL(r.url()).pathname
+      if (path.startsWith('/api/v1/services') || path.startsWith('/api/v1/iam/audit')) forbidden.push(path)
+    }
+    creator.on('request', observe)
+    for (const path of ['services', 'audit?cause=unknown', 'missing']) {
+      await creator.goto(url + '/console/' + path)
+      await text(creator, '没有访问权限').waitFor()
+      await noOverflow(creator)
+      assert.equal(await button(creator, '登记服务').count(), 0)
+      const home = path === 'services'
+      const link = creator.getByRole('link', { name: home ? '返回工作台' : '查看我的权限', exact: true })
+      await link.focus()
+      await link.press('Enter')
+      await creator.waitForURL(url + '/console/' + (home ? 'home' : 'capabilities'))
+      await creator.getByRole('heading', { name: home ? '工作台' : '我的权限', exact: true }).waitFor()
+    }
+    assert.deepEqual(forbidden, [])
+    creator.off('request', observe)
     await assign(admin, url, clerk.id, '只可登记', ['services.create'])
     let reads = 0
     creator.on('request', r => { if (new URL(r.url()).pathname === '/api/v1/services') reads++ })
@@ -273,6 +293,11 @@ try {
     assert.equal(reads, 0)
     assert.equal(await button(creator, '登记服务').count(), 1)
     await noOverflow(creator)
+    await creator.getByRole('link', { name: '查看我的权限' }).click()
+    await creator.waitForURL(url + '/console/capabilities')
+    await creator.goBack()
+    await button(creator, '登记服务').waitFor()
+    assert.equal(reads, 0)
     await assign(admin, url, clerk.id, '可查看指定服务', ['services.read'],
       { project: 'inventory', environment: 'service', node: policy.id, object: policy.id })
     await button(creator, '服务详情').waitFor()
