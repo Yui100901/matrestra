@@ -41,6 +41,12 @@ var auditAliases = map[string]string{
 	"群控": "batches.", "群组": "batches.", "群组控制": "batches.", "群体控制": "batches.", "批量控制": "batches.", "批量设备动作": "batches.",
 	"单控": "actions.", "单台控制": "actions.", "设备动作": "actions.", "单台设备动作": "actions.", "动作回执": "actions.result.",
 	"群控完成": "batches.finished.", "群控暂停": "batches.pause", "群控继续": "batches.continue", "人工核对": "actions.reconcile.", "迟到回执": "actions.late.",
+	"群控目标已预留": "batches.reserve", "目标预留": "batches.reserve", "预留": "batches.reserve",
+	"群控单台动作已排队": "batches.target.queued", "单台排队": "batches.target.queued", "排队": "batches.target.queued",
+	"群控批次已放行": "batches.release", "批次放行": "batches.release", "放行": "batches.release",
+	"群控单台动作已发送": "batches.target.sent", "设备已收到群控动作": "batches.target.received",
+	"群控单台动作成功": "batches.target.succeeded", "单台成功": "batches.target.succeeded",
+	"群控批间暂停": "batches.pause.between", "批间暂停": "batches.pause.between",
 	"设备交换": "identity.exchange", "设备续期": "identity.device.renew", "登录": "account.login", "退出登录": "account.logout",
 }
 
