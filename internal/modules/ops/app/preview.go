@@ -228,23 +228,29 @@ func (s *Service) Preview(ctx context.Context, ch api.OpsChange) (api.OpsPreview
 	f := p.Frozen
 	// Preflight is read-only, and never keeps the SQLite writer while dialing.
 	if ch.Action == "run" || ch.Action == "save" {
-		group, gctx := errgroup.WithContext(ctx)
-		group.SetLimit(domain.MaxConcurrent)
 		checks := make([]api.OpsResult, len(f.Hosts))
-		for i, target := range f.Hosts {
-			group.Go(func() error {
-				bounded, cancel := context.WithTimeout(gctx, 10*time.Second)
-				defer cancel()
-				v, err := s.Invoke(bounded, Call{Actor: f.Actor, Target: target, Definition: f.Change.Definition, Check: true}, func(ctx context.Context, tx *sql.Tx) error { return s.validate(ctx, tx, f) })
-				if err != nil || v.Status != "success" {
-					return access.ErrConflict
-				}
-				checks[i] = v
-				return nil
-			})
-		}
-		if err = group.Wait(); err != nil {
-			return api.OpsPreview{}, err
+		// Complete each set of connection guards before starting more.
+		// A continuous stream of new contenders can starve an earlier
+		// guard waiting on the single SQLite writer until its deadline.
+		for base := 0; base < len(f.Hosts); base += domain.MaxConcurrent {
+			limit := min(base+domain.MaxConcurrent, len(f.Hosts))
+			group, gctx := errgroup.WithContext(ctx)
+			for i := base; i < limit; i++ {
+				target := f.Hosts[i]
+				group.Go(func() error {
+					bounded, cancel := context.WithTimeout(gctx, 10*time.Second)
+					defer cancel()
+					v, err := s.Invoke(bounded, Call{Actor: f.Actor, Target: target, Definition: f.Change.Definition, Check: true}, func(ctx context.Context, tx *sql.Tx) error { return s.validate(ctx, tx, f) })
+					if err != nil || v.Status != "success" {
+						return access.ErrConflict
+					}
+					checks[i] = v
+					return nil
+				})
+			}
+			if err = group.Wait(); err != nil {
+				return api.OpsPreview{}, err
+			}
 		}
 		for i, v := range checks {
 			f.Targets[i].Before = v.Before
