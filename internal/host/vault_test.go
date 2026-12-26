@@ -71,9 +71,18 @@ func TestVaultVersionAndConsumerIsolation(t *testing.T) {
 		c.Kind, c.Target, c.MemberID = kind, "node-A", member.ID
 		v = apply(review(c, ""))
 	}
+	checkCount := func(n int) {
+		t.Helper()
+		page, err := s.List(manager)
+		if err != nil || len(page) != 1 || page[0].ID != v.ID || page[0].ReferenceCount != n {
+			t.Fatal("current version reference count", n, page, err)
+		}
+	}
+	checkCount(0)
 	for _, kind := range []string{"connection", "plan", "job"} {
 		attach(kind)
 	}
+	checkCount(3)
 	impact, err := s.Preview(manager, change("rotate"))
 	if err != nil || len(impact.Consumers) != 3 || len(impact.Versions) != 1 {
 		t.Fatal("missing impact", err)
@@ -133,7 +142,9 @@ func TestVaultVersionAndConsumerIsolation(t *testing.T) {
 	for _, r := range list {
 		deny(user, r.VaultUse)
 	}
+	checkCount(0)
 	attach("plan")
+	checkCount(1)
 	detail, err := s.Preview(manager, change("inspect"))
 	if err != nil || len(detail.Consumers) != 4 || len(detail.Versions) != 2 {
 		t.Fatal("history", err)
@@ -179,7 +190,7 @@ func TestVaultVersionAndConsumerIsolation(t *testing.T) {
 	}
 	signed := mustLogin(t, h.s, "east", "manager", operatorProof().Password)
 	credentials, err := s.List(signed)
-	if err != nil || len(credentials) != 1 || credentials[0].State != "paused" || credentials[0].Revision != v.Revision+1 {
+	if err != nil || len(credentials) != 1 || credentials[0].ReferenceCount != 0 || credentials[0].State != "paused" || credentials[0].Revision != v.Revision+1 {
 		t.Fatal("restore must not reactivate credentials", err)
 	}
 	var sealed []byte
