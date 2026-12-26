@@ -1,3 +1,4 @@
+import { checkEntry } from './ai-entry.mjs'
 import { checkControls } from './ai-controls.mjs'
 import { checkApproval } from './ai-approval.mjs'
 import { checkProvider } from './ai-provider.mjs'
@@ -114,6 +115,7 @@ try {
     await checkControls(browser, tag)
   }
 
+  await checkEntry(browser)
   await checkProvider(browser, installed)
   await withHost('dist-ai', async (url, code) => {
     const admin = await browser.newPage()
