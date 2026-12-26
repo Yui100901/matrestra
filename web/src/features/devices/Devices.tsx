@@ -32,13 +32,13 @@ const milestones: Record<string, string> = {
   issued: '指令已发出 · 待设备确认', received: '设备已接收 · 等待结果', returned: '已收到结果回执',
 }
 const warnings: Record<string, string> = {
-  enroll: '新码仅显示一次。已有注册码将立即失效，重新登记需使用新密钥。',
-  approve: '只批准已核对的固定节点和公钥。签发人不能自行批准。',
-  rotate: '旧密钥和会话立即失效。设备需使用新私钥和新码完成持有证明。',
+  enroll: '注册码与配对私钥可用于设备接入，请核对公钥并验证本人身份。新码仅显示一次，旧码立即失效。',
+  approve: '批准后设备可使用此身份通信。请核对固定节点和公钥并验证本人身份。签发人不能自行批准。',
+  rotate: '新密钥将接管设备身份，请核对公钥并验证本人身份。旧密钥和会话立即失效。',
   offline: '旧会话将失效。设备可使用当前密钥重新认证。',
-  revoke: '终止所有当前连接，重新接入需要新密钥和注册码。',
-  ban: '关闭连接并阻止重新登记，即使旧设备持有密钥也不能重连。',
-  unban: '解封后身份保持撤销，须另行登记。',
+  revoke: '终止当前连接，作废注册码并解除节点引用。重新接入需要新密钥和注册码。',
+  ban: '关闭连接，作废注册码并阻止重新登记。即使旧设备持有密钥也不能重连。',
+  unban: '解除节点引用，允许重新登记。身份保持撤销，旧密钥和会话不会恢复。',
 }
 
 type Draft = { device: Device; change: DeviceChange }
@@ -204,7 +204,14 @@ export default function Devices({ client, account, generation, reconnect = 0, in
         action={<Button onClick={() => review(undefined)}>知道了</Button>} /> :
       <Sensitive client={client} title={actions[plan.change.action]!} danger={warnings[plan.change.action]!}
       close={() => review(current => current === plan ? undefined : current)}
-      verify={proof => client.call('deviceReview', { change: plan.change, proof })}
+      {...(['offline', 'revoke', 'ban', 'unban'].includes(plan.change.action) ? {
+        acknowledge: () => client.call('deviceReview', { change: plan.change }),
+        unchanged: async () => {
+          const fresh = await client.call('devicePreview', plan.change)
+          return fresh.dropsSession === plan.impact.dropsSession && fresh.current.generation === plan.impact.current.generation &&
+            fresh.current.detachedAt === plan.impact.current.detachedAt
+        },
+      } : { verify: proof => client.call('deviceReview', { change: plan.change, proof }) })}
       submit={async token => {
         const result = await client.call('deviceApply', { change: plan.change, token })
         edit(current => current?.change === plan.change ? undefined : current)
@@ -215,7 +222,8 @@ export default function Devices({ client, account, generation, reconnect = 0, in
       <Details values={[['节点', plan.impact.current.node.name], ['固定标识', plan.change.nodeId],
         ['状态', states[plan.impact.current.state] + ' → ' + states[plan.impact.state]],
         ['公钥指纹前缀', plan.impact.keyHint], ['连接影响', plan.impact.dropsSession ? '当前会话失效' : '没有活动会话'],
-        ['登记期限', plan.change.minutes ? plan.change.minutes + ' 分钟' : '不适用']]} />
+        ['登记期限', plan.change.minutes ? plan.change.minutes + ' 分钟' : '不适用'],
+        ['准入方式', plan.change.minutes ? (plan.change.manual ? '证明后由另一人批准' : '证明后自动准入') : '不适用']]} />
     </Sensitive>)}
     {receipt && <Receipt result={receipt} space={account.space.id} close={() => reveal(undefined)} open={!interrupted && showReceipt} />}
     {receipt && ready && !showReceipt && <Alert type="warning" title="设备或权限已变化，无法继续显示注册码。"
