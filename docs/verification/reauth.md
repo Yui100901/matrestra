@@ -1,0 +1,361 @@
+# 再次验证逐项核对表
+
+#365 跟踪体验与服务端约束，#370 跟踪独立入口及全站回归。以下是 `761679a` 的**源码基线和验收计划**。拟议交互不代表已上线，结果列的“待测”表示尚无该分支的新行为证据。每次落地在对应行记录提交、用例与结果或链接，保留基线供对照。
+
+## 调用位置
+
+按复核接口关联下方动作、页面、服务端和工单。接口名是 [API 客户端](../../web/src/api/generated.ts) 中可直接查到请求方法与路径的 operationId。页面相对 `web/src/features/`，Go 位置相对 `internal/modules/`，`#` 后为调用者函数。预览栏的“—”指无独立预览接口，页面可能先取详情、做本地检查或展示已有计划。表内顺序不表示每个分支都调用全部接口。
+
+| 工单 | 页面 | 预览 | 复核接口 | 提交 | Confirm | Consume |
+| --- | --- | --- | --- | --- | --- | --- |
+| #366 | products/Products.tsx | productPreview | productReview | productApply | products/app/change.go#Review | products/app/change.go#Apply |
+| #366 | projects/Projects.tsx | projectPreview | projectReview | projectApply | projects/app/change.go#Review | projects/app/change.go#Apply |
+| #366 | projects/Settings.tsx | settingPreview | settingReview | settingApply | projects/app/setting_change.go#ReviewSetting | projects/app/setting_change.go#ApplySetting |
+| #366 | clients/Editor.tsx | clientPreview | clientReview | clientApply | clients/app/change.go#Review | clients/app/apply.go#Apply |
+| #366 | licenses/Licenses.tsx | licensePreview | licenseReview | licenseApply | licenses/app/manage.go#Review | licenses/app/manage.go#Apply |
+| #367 | inventory/Nodes.tsx | nodePreview | nodeReview | nodeSave | nodes/app/write.go#Review | nodes/app/write.go#Save |
+| #367 | inventory/GroupChange.tsx | nodeGroupPreview | nodeGroupReview | nodeGroupSave | nodes/app/groups.go#GroupReview | nodes/app/groups.go#GroupSave |
+| #367 | inventory/Groups.tsx | — | nodeApprovalReview | nodeApproval | nodes/app/snapshots.go#ApprovalReview | nodes/app/snapshots.go#Approve |
+| #367 | inventory/NodeImport.tsx | nodeTablePreview | nodeTableReview | nodeTableApply | nodes/app/import_apply.go#ReviewTable | nodes/app/import_apply.go#ApplyTable |
+| #367 | inventory/CatalogFields.tsx | catalogPreview | catalogReview | catalogApply | catalog/app/profiles.go#Review | catalog/app/profiles.go#Apply |
+| #367 | devices/Devices.tsx | devicePreview | deviceReview | deviceApply | identity/app/manage.go#Review | identity/app/manage.go#Apply |
+| #367 | ssh/Connections.tsx | — | sshReview | sshApply | ssh/app/bindings.go#Review | ssh/app/bindings.go#Apply |
+| #367 | vault/Vault.tsx | vaultPreview | vaultReview | vaultApply | vault/app/change.go#Review | vault/app/change.go#Apply |
+| #368 | delivery/Repositories.tsx | — | repoReview | repoApply | delivery/app/repos.go#Review | delivery/app/repos.go#Apply |
+| #368 | delivery/Builds.tsx | — | deliveryBuildReview | deliveryBuildApply | delivery/app/profiles.go#ReviewBuild | delivery/app/profiles.go#ApplyBuild |
+| #368 | delivery/Deployments.tsx | — | targetReview | targetApply | delivery/app/targets.go#ReviewTarget | delivery/app/targets.go#ApplyTarget |
+| #368 | delivery/Hooks.tsx | — | repoHookReview | repoHookApply | delivery/app/hooks.go#HookReview | delivery/app/hooks.go#HookApply |
+| #368 | delivery/Migrations.tsx | — | migrationReview | migrationApply | delivery/app/migration_change.go#ReviewMigration | delivery/app/migration_change.go#ApplyMigration |
+| #368 | delivery/Deployments.tsx | deployPreview | deployReview | deployApply | delivery/app/plan.go#ReviewDeploy | delivery/app/plan.go#ApplyDeploy |
+| #368 | delivery/Deployments.tsx | — | deployCheckReview | deployCheck | delivery/app/reconcile.go#ReviewReconcile | delivery/app/reconcile.go#Reconcile |
+| #368 | delivery/ReleaseRecord.tsx | releasePreview | releaseReview | releaseApply | delivery/app/release_actions.go#ReviewRelease | delivery/app/release_actions.go#ApplyRelease |
+| #368 | delivery/Artifacts.tsx | — | deliveryPruneReview | deliveryPrune | delivery/app/artifacts.go#ReviewPrune | delivery/app/artifacts.go#Prune |
+| #368 | containers/Record.tsx | containerPreview | containerReview | containerApply | containers/app/decision.go#Review | containers/app/decision.go#Apply |
+| #368 | services/Services.tsx | — | serviceReview | serviceApply | services/app/policy.go#Review | services/app/policy.go#Apply |
+| #368 | logs/Logs.tsx | — | logReview | logApply | logs/app/sources.go#Review | logs/app/sources.go#Apply |
+| #368 | ops/Ops.tsx | opsPreview | opsReview | opsApply | ops/app/preview.go#Review | ops/app/run.go#Apply |
+| #369 | actions/Actions.tsx | actionPreview | actionReview | actionApply | actions/app/plan.go#Review | actions/app/store.go#Apply |
+| #369 | actions/Actions.tsx | — | actionReviewCheck | actionCheck | actions/app/confirmation.go#ReviewCheck | actions/app/confirmation.go#CheckResult |
+| #369 | batches/Composer.tsx | batchPreview | batchReview | batchApply | batches/app/preview.go#Review | batches/app/store.go#Apply |
+| #369 | scenes/Editor.tsx | scenePreview | sceneReview | sceneApply | scenes/app/change.go#Review | scenes/app/change.go#Apply |
+| #369 | engine/Rules.tsx | — | graphRuleReview | graphRuleApply | engine/app/rules.go#RuleReview | engine/app/rules.go#RuleApply |
+| #369 | notifications/Channel.tsx | — | smtpReview | smtpApply | notifications/app/channel.go#Review | notifications/app/channel.go#Apply |
+| #369 | notifications/Notifications.tsx | — | emailReview | emailRequest | notifications/app/email.go#ReviewEmail | notifications/app/email.go#RequestEmail |
+| #369 | notifications/History.tsx | — | mailReview | mailApply | notifications/app/history.go#ReviewDecision | notifications/app/history.go#ApplyDecision |
+| #369 | ai/Models.tsx | — | assistantOrderReview | assistantOrderApply | ai/app/order.go#ReviewOrder | ai/app/order.go#ApplyOrder |
+| #369 | ai/Tools.tsx | — | assistantPolicyReview | assistantPolicyApply | ai/app/tools.go#ReviewPolicy | ai/app/tools.go#ApplyPolicy |
+| #369 | ai/Proposal.tsx | — | assistantDecisionReview | assistantDecisionApply | ai/app/decision.go#ReviewDecision | ai/app/decision.go#ApplyDecision |
+| #369 | ai/ControlPolicies.tsx | — | controlPolicyReview | controlPolicyApply | ai/app/controls.go#ControlPolicyReview | ai/app/controls.go#ControlPolicyApply |
+| #369 | ai/Controls.tsx | — | controlDecisionReview | controlDecisionApply | ai/app/control_decision.go#ControlDecisionReview | ai/app/control_decision.go#ControlDecisionApply |
+| #370 | account/Maintenance.tsx | — | memberPasswordReview | memberPasswordApply | iam/app/maintenance.go#ReviewMemberPassword | iam/app/maintenance.go#ApplyMemberPassword |
+
+## 怎么核对每一行
+
+基线列“重验”表示 `Sensitive` 读取 `authenticator`，提交当前密码和已绑定时的动态码。`Confirm` 核验身份并检查命令，签发与会话、主体、动作和命令绑定的短时票据。提交接口在事务中 `Consume` 匹配票据后才允许对应写入。取消走 `cancelConfirmation`。没有单独预览的入口尤其要检查错误是否拖到输入密码之后才出现。
+
+每个分支从列出的页面和接口分别验收。四组身份为普通有权成员、安装管理员，各跑未绑定与已绑定验证器。记录保存或确认点击次数、身份请求次数、实际业务写入或派发次数、返回位置和审计。界面隐藏按钮仍要直调接口验证。目标栏采用以下共用断言，末列另记证据。
+
+- **直接** 表示一次保存，零身份请求，零当前密码和动态码字段，成功只写一次并定位结果或返回来源。无效字段在原表单说明，双击与重试不重复写。
+- **预览** 表示先看计划或检查结果，预览不派发。允许的批量新增一次提交，无身份输入。
+- **确认** 表示列出对象、范围、依赖和后果。一次确认可执行，取消无业务写入，无登录密码或动态码。
+- **重验** 表示仅对所列具体风险验证本人。错码、过期、撤销、已消费、改对象、改参数或换会话均拒绝。独立审批、外部凭据和归属证明按各自用途校验。
+- **阻止** 表示先报告错误或依赖，不弹身份框，不写业务数据。所有分支都测会话失效、撤权、跨空间、陈旧版本、影响变化和绕过前端，服务端需按实时状态拒绝或要求重新预览。
+
+### #366 产品、项目、配置、应用和许可
+
+| 复核接口 | 动作和条件 | 基线 | 实际影响 | 拟议交互和理由 | 分支断言 | 结果 |
+| --- | --- | --- | --- | --- | --- | --- |
+| productReview | create | 重验 | 建产品，修订 0→1 | 直接，仅建档 | 连建三次分别定位，空名或重名拒写 | 待测 |
+| productReview | rename | 重验 | 改名称和修订 | 直接，不改变安装准入 | 编号、安装与权益不变 | 待测 |
+| productReview | draft | 重验 | 添加版本草稿 | 直接，尚不可安装 | 同标签冲突，未发布不能安装 | 待测 |
+| productReview | schedule | 重验 | 定时发布 | 确认，未来自动生效 | 过去时间拒写，到期再查权限 | 待测 |
+| productReview | cancel | 重验 | 撤销排期 | 确认，中断未来发布 | 已发布不能取消 | 待测 |
+| productReview | publish | 重验 | 草稿或排期版本立即可用 | 确认，开放安装 | 预览展示指定版本，原排期不重发 | 待测 |
+| productReview | disable | 重验 | 对应安装失去准入 | 确认，可能中断使用 | 列出该版本活动安装并核对失效 | 待测 |
+| productReview | restore | 重验 | 版本重新发布 | 确认，恢复可用范围 | 仅停用版本可恢复 | 待测 |
+| productReview | deprecate | 重验 | 版本废弃且不可恢复 | 确认，永久关闭版本准入 | 预览含安装，废弃后不能恢复 | 待测 |
+| productReview | pause | 重验 | 产品下所有版本暂停准入 | 确认，影响全部安装 | 全部活动安装列入影响 | 待测 |
+| productReview | resume | 重验 | 恢复产品级准入 | 确认，重新开放使用 | 仍检查版本和许可 | 待测 |
+| productReview | minimum | 重验 | 设定或解除最低版本 | 确认，改变准入边界 | 按发布时间核对旧版本安装 | 待测 |
+| productReview | policy，维持或收紧范围 | 重验 | 整体替换功能权益和宽限开关 | 确认，可能限制已有客户端可用功能 | 对照删改项和受影响安装，身份票据不能替代影响确认 | 待测 |
+| productReview | policy，扩大权限或改变能力 | 重验 | 开放新能力、放宽准入或离线宽限 | 重验，现有安装可能直接获得新权益或绕过原许可和席位限制 | 核对新增功能、能力、允许本地执行、降低风险等级、许可条件和宽限变化，拒绝影响票据 | 待测 |
+| productReview | install | 重验 | 把设备和已发布版本关联 | 确认，建立准入关系 | 不兼容、重复设备拒绝 | 待测 |
+| productReview | upgrade | 重验 | 切换或恢复安装版本 | 确认，原安装状态或绑定会变 | 核对设备修订、旧新版本与失效项 | 待测 |
+| productReview | uninstall | 重验 | 禁用安装并解除引用 | 确认，安装失效 | 取消保留绑定，确认只处理指定实例 | 待测 |
+| projectReview | create，列表或交付、场景引导 | 直交 projectApply | 新建项目 | 直接，项目暂为空 | 分别返回项目、交付或场景来源 | 待测 |
+| projectReview | rename | 直交 | 改项目名 | 直接，引用未变 | 原编号和环境不变 | 待测 |
+| projectReview | environment，空 ID | 直交 | 添加空环境 | 直接，未增加执行目标 | 同项目重名拒写 | 待测 |
+| projectReview | environment，已有 ID | 直交 | 改环境名 | 直接，仅改资料 | 项目和环境任一修订过时均拒绝 | 待测 |
+| projectReview | link | 重验 | 引用资源并限定能力、入口和字段 | 确认，改变项目可选目标 | 复查资源权限、分组和能力版本 | 待测 |
+| projectReview | unlink | 重验 | 删除单条引用，关联授权受影响 | 确认，影响使用方 | 列授权，保留源资源 | 待测 |
+| projectReview | delete | 重验 | 退役项目，删除环境和引用 | 确认，影响所有关联 | 逐项列范围，有引用时另查关联权限 | 待测 |
+| projectReview | unlink、delete 仍有场景 | 页面进重验，服务端拒绝 | 阻塞依赖不能移除 | 阻止，先列场景 | 预览后零身份请求，直调也拒写 | 待测 |
+| settingReview | 仅编辑草稿 | 表单本地，未单设草稿接口 | 不改变有效值 | 直接，保留草稿语义 | 无 settingApply，无继承变化 | 待测 |
+| settingReview | 新增、覆盖或更新有效值 | 重验 | 发布新版本，未覆盖的子级继承 | 确认，立即改变生效配置 | 复查 base 和影响 stamp，固定引用不变 | 待测 |
+| settingReview | 固定引用发布 | 重验 | 固定同范围源版本 | 确认，发布会改变取值 | 跨范围、过期源、循环均拒写 | 待测 |
+| clientReview | register | 重验 | 登记停用的公共或机器应用 | 直接，不发密钥或授权 | 校验回调或机器，检查初态停用 | 待测 |
+| clientReview | enable | 重验 | 开放应用使用 | 确认，准许后续授权 | 机器无密钥拒绝，未自动授予范围 | 待测 |
+| clientReview | disable | 重验 | 清密钥，撤销授权、会话和同意记录 | 确认，中断全部接入 | 核对受影响授权，旧会话失效 | 待测 |
+| clientReview | rotate | 重验 | 生成机器密钥，清理旧会话与同意 | 重验，可取得机器身份秘密 | 仅成功响应显示一次，旧钥无效 | 待测 |
+| clientReview | grant | 重验 | 向应用授予成员和实例范围 | 重验，第三方可获得代操作权限 | 绑定应用、成员、实例、期限，复查委托范围 | 待测 |
+| clientReview | revoke | 重验 | 撤销指定授权及关联会话 | 确认，收回授权 | 其他授权不变 | 待测 |
+| licenseReview | 仅编辑条款 | 本地表单 | 未签发 | 直接，尚无可用许可 | 无密钥、无签发记录 | 待测 |
+| licenseReview | issue，单份或批量 | 重验 | 发可激活的密钥 | 重验，暴露可兑换商业权益的秘密 | 数量、权益、产品修订绑定，明文一次 | 待测 |
+| licenseReview | issue，cutover | 重验 | 以旧期限剩余量签发 | 重验，生成可激活的新密钥 | 提交重算余期，重复迁移拒绝 | 待测 |
+| licenseReview | renew | 重验 | 延长期限或恢复已过期许可 | 确认，改变商业期限 | 过期续费不继承原占位 | 待测 |
+| licenseReview | shorten | 重验 | 缩期，可提前到期 | 确认，可能中断现有会话 | 展示到期时间与实际占用 | 待测 |
+| licenseReview | revoke | 重验 | 吊销并结束所有绑定 | 确认，收回准入 | 旧绑定无法复用 | 待测 |
+| licenseReview | restore | 重验 | 吊销后恢复许可状态 | 确认，重新允许激活 | 旧绑定不自动恢复 | 待测 |
+| licenseReview | ban | 重验 | 封禁并结束绑定 | 确认，全量阻断 | 核对所有受影响安装 | 待测 |
+| licenseReview | unban | 重验 | 封禁转吊销 | 确认，改变后续恢复条件 | 解除后仍不能直接激活 | 待测 |
+| licenseReview | archive | 重验 | 归档已过期、吊销或封禁项，结束绑定 | 确认，移出可用列表 | 活动许可不可归档 | 待测 |
+| licenseReview | unarchive | 重验 | 从归档移回 | 确认，恢复可管理状态 | 保持原许可状态 | 待测 |
+| licenseReview | cleanup | 重验 | 清理归档内容与权益 | 确认，无法复原 | 检查截止时间、归档状态和清理结果 | 待测 |
+| licenseReview | transfer | 重验 | 结束旧绑定，转至另一安装 | 确认，实际使用者改变 | 同产品、目标设备、占用状态逐项检查 | 待测 |
+| licenseReview | unbind | 重验 | 结束指定绑定并收回占位 | 确认，原安装失去授权 | 不恢复或平移旧占位 | 待测 |
+| licenseReview | limits | 重验 | 调整绑定、并发数或改为不限 | 确认，可能挤出已有安装 | 列出挤出项，零上限按不限解释 | 待测 |
+| licenseReview | overLimit | 阻塞，不复核 | 绑定数超过新限制 | 阻止，须先逐一解绑 | 预览列冲突，直调提交失败 | 待测 |
+| licenseReview | repeated | 取回执，不消费 | 原请求相同，无新操作 | 直接，仅核对公开回执 | 撤权或同 ID 换参数拒绝，密钥不重显 | 待测 |
+
+### #367 节点、目录、设备、SSH 和凭据
+
+| 复核接口 | 动作和条件 | 基线 | 实际影响 | 拟议交互和理由 | 分支断言 | 结果 |
+| --- | --- | --- | --- | --- | --- | --- |
+| nodeReview | create，RegisterNode.tsx | 预览再确认，免验 | 建节点和端点，不连接设备 | 直接，资料登记 | 登记并继续只沿用类型版本，空 token，未签发身份 | 待测 |
+| nodeReview | update，仅名称且无依赖变化 | 重验 | 提升修订 | 直接，仅改资料 | 编号、端点和能力不变 | 待测 |
+| nodeReview | update，更换端点、升级类型或影响快照 | 重验 | 改变连接或能力，旧目标可能失效 | 确认，影响既有使用方 | 显示破坏性差异，升级另查类型权限 | 待测 |
+| nodeReview | retire，有目录引用或分组 | 阻塞 | 不能退役 | 阻止，先处理引用 | 后加引用也拒绝 | 待测 |
+| nodeReview | retire，无引用 | 重验 | 退役并清端点，保留历史 | 确认，详情将不可用 | 取消仍可访问，重复提交不重复退役 | 待测 |
+| nodeGroupReview | 新建空组 | 重验 | 写空成员列表 | 直接，无执行范围 | 连建后成员均为空 | 待测 |
+| nodeGroupReview | 纯改名 | 重验 | 组修订提升，不改成员 | 直接，无成员和角色变化 | 旧修订不得冒充新快照 | 待测 |
+| nodeGroupReview | 建组带成员或增加成员 | 重验 | 增加候选目标 | 确认，扩大范围 | 列新增、高风险目标，保存不等于批准 | 待测 |
+| nodeGroupReview | 移除成员 | 重验 | 新组缩小范围 | 确认，影响后续冻结 | 旧批次不改写，使用前复查修订 | 待测 |
+| nodeGroupReview | 调整场景角色 | 重验 | 成员角色映射变化 | 确认，角色指向会改变 | 核对 reassigned 列表 | 待测 |
+| nodeGroupReview | retired | 重验 | 退役组并清成员 | 确认，原组不可再用 | 仍带成员拒写，节点本体保留 | 待测 |
+| nodeApprovalReview | nodeFreeze | 普通确认 | 固定非空组和修订 | 确认，保留冻结步骤 | 冻结不执行，空组或目标漂移拒绝 | 待测 |
+| nodeApprovalReview | nodeValidate | 直接检查 | 仅查资格 | 预览，不授予执行权 | 高风险缺批准或批准者撤权即拒绝 | 待测 |
+| nodeApprovalReview | 高风险快照批准 | 重验 | 记录独立审批人 | 重验，开放高风险目标给后续操作 | 申请人自批、换快照或成员变化均拒绝 | 待测 |
+| nodeTableReview | 选中行全为 create | 重验 | 批量新增无端点资料 | 预览，不覆盖已有节点 | 一次提交，逐行报告，忽略未选更新行 | 待测 |
+| nodeTableReview | update 或混合选中 | 重验 | 覆盖既有名称并提升修订 | 确认，明确覆盖的行号 | 保留能力和端点，任一外部编号或修订漂移整批拒绝 | 待测 |
+| nodeTableReview | skip、error、重复行或空选 | 选中无效行会被拒绝 | 不应产生导入 | 阻止，指出行与列 | 直调无部分写入 | 待测 |
+| catalogReview | 单目标仅补属性或标签 | 普通确认 | 只写目录资料 | 直接，未覆盖已有值 | 无 token，未选字段不变 | 待测 |
+| catalogReview | 多目标仅补字段 | 有变化即重验 | 按目标合并字段 | 预览，仅新增 | 多目标一次提交，未变项不增修订 | 待测 |
+| catalogReview | 覆盖、清除值或移除标签 | 单项确认，多项重验 | 修改原资料 | 确认，有损差异按目标展示 | 多目标仅一项变动也要核对，字段或资源版本变化整批拒绝 | 待测 |
+| catalogReview | 没有实际变化 | 界面禁提交，多目标后端仍按数量验票 | 跳过未变项 | 阻止，无差异不发验证请求 | 零资料写入 | 待测 |
+| deviceReview | 设备资料登记 | 走 nodeSave | 仅创建节点 | 直接，无设备身份 | 不生成注册码 | 待测 |
+| deviceReview | enroll，首次或重新签发 | 重验 | 登记公钥，产生一次性注册码 | 重验，持码及对应私钥可接入设备 | 绑定公钥、期限和人工审批选项，旧码失效 | 待测 |
+| deviceReview | rotate | 重验 | 切换密钥，作废旧身份代次 | 重验，可接管设备身份 | 旧会话断开，旧公钥与注册码不能沿用 | 待测 |
+| deviceReview | approve | 重验 | 人工准入激活设备 | 重验，允许真实设备取得通信身份 | 签发人自批、过期或能力变更拒绝 | 待测 |
+| deviceReview | offline | 重验 | 断开会话，保留 active | 确认，连接中断 | 旧代次不可继续，允许重新接入 | 待测 |
+| deviceReview | revoke | 重验 | 吊销身份并解除引用 | 确认，停止设备接入 | 在途会话失效 | 待测 |
+| deviceReview | ban | 重验 | 封禁身份 | 确认，禁止重新签发 | 封禁后 enroll 拒绝 | 待测 |
+| deviceReview | unban | 重验 | 封禁转吊销 | 确认，允许重新登记 | 不自动恢复会话 | 待测 |
+| deviceReview | 连接或授权范围已变化 | 原预览失效 | 禁止旧计划继续执行 | 阻止，要求核实结果后重试 | 迟到预览和旧票据无效 | 待测 |
+| sshReview | configure，首次未信任接入 | 重验 | 存端点和获准的凭据版本 | 直接，只登记连接参数 | 未信任不得发送远端密码 | 待测 |
+| sshReview | configure，替换地址、用户或凭据 | 重验 | 旧绑定修订失效 | 确认，实际登录目标或身份会变 | 端点或节点失效须重新核验，撤销的引用拒绝 | 待测 |
+| sshReview | sshObserve | 无重验 | 连接并记录主机指纹 | 直接，观测不授信 | 未知指纹进入 pending，变化后停止认证 | 待测 |
+| sshReview | trust，首次核验 | 重验 | 信任已观测主机 | 确认，独立比对完整指纹 | 观测结果变化后拒绝原确认 | 待测 |
+| sshReview | trust，changed | 重验 | 替换已信任主机密钥 | 重验，换绑可能将认证信息发往冒名主机 | 独立核对新旧指纹，登录验证不能代替指纹核对 | 待测 |
+| sshReview | sshProbe | 无重验 | 使用已授权版本做只读连通测试 | 直接，未修改远端配置 | 无授权、指纹不匹配或版本过期均拒绝 | 待测 |
+| vaultReview | inspect 或 vaultProbe | 仅预览或本地检查 | 查引用和版本或本地验证可用性 | 预览，不暴露秘密 | 无外连，无明文回显，inspect 不能提交 | 待测 |
+| vaultReview | create | 重验并输入新凭据 | 写入第一个加密版本，没有使用方 | 直接，只录入业务秘密 | 单独标明新值用途，预览和日志无明文 | 待测 |
+| vaultReview | rotate | 重验并输入新凭据 | 替换秘密并激活新版本 | 重验，可能替换后续连接使用的身份 | 被改值拒绝，旧引用不得自动转版 | 待测 |
+| vaultReview | attach | 重验 | 授予成员对指定目标和版本的使用权 | 重验，可借凭据访问受保护目标 | 校验成员资格、修订和引用范围 | 待测 |
+| vaultReview | withdraw | 重验 | 撤回单一引用 | 确认，依赖作业可能失败 | 其他引用保持有效 | 待测 |
+| vaultReview | pause | 重验 | 暂停凭据使用 | 确认，关联连接受阻 | 列出使用方，暂停后引用不可用 | 待测 |
+
+### #368 交付、容器、服务、日志和运维
+
+| 复核接口 | 动作和条件 | 基线 | 实际影响 | 拟议交互和理由 | 分支断言 | 结果 |
+| --- | --- | --- | --- | --- | --- | --- |
+| repoReview | 首次保存仓库集合 | 重验 | 记录来源、引用和子模块定义 | 直接，未拉取或执行 | 凭据按来源校验，无构建派发 | 待测 |
+| repoReview | 修订旧集合，增删或替换来源 | 重验 | 整组换版，旧锁定来源可能失效 | 确认，列差异及需要重新锁定的使用方 | 仅新增且无旧依赖时直接，旧修订拒写 | 待测 |
+| repoReview | repoLock | 无重验 | 拉取并固定提交 | 直接，明确仅锁定 | 来源或凭据变化拒收结果，未启动构建 | 待测 |
+| deliveryBuildReview | 新建构建定义 | 重验 | 保存主机、脚本与输出约束 | 直接，不启动构建 | 成功后任务队列不变 | 待测 |
+| deliveryBuildReview | 修改定义 | 重验 | 原修订失效 | 确认，影响已固定脚本或执行图 | 列主机和脚本差异，禁止静默替换运行版本 | 待测 |
+| targetReview | 新建部署目标 | 重验 | 登记服务器、服务与策略快照 | 直接，未切换任何版本 | 校验主机授权，无远端写入 | 待测 |
+| targetReview | 更新已用目标 | 重验 | 旧计划指向过时修订 | 确认，改变部署落点 | 旧计划不能转向新主机 | 待测 |
+| repoHookReview | 仅编辑触发器草稿 | 本地，新建要求 enabled | 无已保存的停用新入口 | 直接，草稿不产生运行资格 | 区分表单与启用动作，无投递 | 待测 |
+| repoHookReview | hook，新建、修改或恢复启用 | 重验 | 外部推送可触发已发布版本 | 重验，允许外部事件借当前身份执行 | 绑定来源、签名凭据、规则版本，重复事件单次运行 | 待测 |
+| repoHookReview | poll，新建、修改或恢复启用 | 重验 | 周期拉取变化，可能触发执行 | 重验，允许无人值守触发远端作业 | 绑定间隔和版本，撤权后不运行 | 待测 |
+| repoHookReview | 停用 | 重验 | 阻止尚未开始的投递 | 确认，中止自动化 | 停用与投递并发不再新增运行 | 待测 |
+| repoHookReview | repoPoll | 无重验 | 立即轮询，变化时可能触发 | 确认，可能启动真实流程 | 匹配与不匹配各测一次，重试去重 | 待测 |
+| migrationReview | save，登记或编辑盘点 | 重验 | 写盘点版本 | 直接，仅登记作业资料 | 同名拒绝，未执行旧系统脚本 | 待测 |
+| migrationReview | save，已有对照 | 重验 | 清除本版比较与见证 | 确认，失去交接依据 | 重新比较前拒绝交接 | 待测 |
+| migrationReview | graphSave，生成迁移草稿 | 无重验 | 存可编辑节点和公开参数 | 直接，未发布 | 不复制旧秘密、自动授权或触发源 | 待测 |
+| migrationReview | compare | 重验 | 记录对照证据和阻塞项 | 直接，仅比对既有结果 | 校验输入、提交、摘要，差异阻塞交接 | 待测 |
+| migrationReview | freeze_old | 重验 | 登记旧入口已停并隔离 | 确认，改变演练限制 | 核验停写证据、队列和锁，未操作外部 Jenkins | 待测 |
+| migrationReview | enable_new | 重验 | 允许验证过的图进入新阶段 | 确认，放行指定测试目标 | 原件或目标变化拒绝，不自动启用 Hook | 待测 |
+| migrationReview | freeze_new | 重验 | 立即冻结新入口 | 确认，阻止后续执行 | 不等待外部状态恢复，不重发在途操作 | 待测 |
+| migrationReview | restore_old | 重验 | 允许在外部恢复旧作业 | 确认，变更写入方安排 | 从隔离或撤回状态恢复，核实排空 | 待测 |
+| migrationReview | finish | 重验 | 结束隔离演练 | 确认，解除限制 | 双方停止且证据有效才能完成 | 待测 |
+| deployReview | deployPreview | 无重验 | 读取基线并生成有期限的计划 | 预览，不切换版本 | 零派发，主机、原件和修订可核对 | 待测 |
+| deployReview | 执行测试部署 | 重验 | 占用目标并排队传输、切换 | 确认，远端生效 | 仅 test，基线改变或二次执行拒绝 | 待测 |
+| deployCheckReview | 核对不明部署 | 重验 | 未切换则封住旧槽位，已切换则核实记录 | 确认，对账可能作废未完成版本 | 工作进程未退出拒绝，不重新切换或重跑健康检查 | 待测 |
+| releaseReview | releasePreview，发布或原件回滚 | 无重验 | 冻结生产基线与申请 | 预览，不部署 | 回滚校验历史原件及路径，拒绝重构替代 | 待测 |
+| releaseReview | request | 重验 | 送独立审批 | 直接，仅提交申请 | 申请人本人提交，未入执行队列 | 待测 |
+| releaseReview | approve | 重验 | 批准一组生产目标 | 重验，授权后续生产切换 | 不得自批，绑定申请版本、目标顺序、摘要和意见 | 待测 |
+| releaseReview | reject | 重验 | 终止申请 | 确认，申请无法再执行 | 需独立审批资格和理由 | 待测 |
+| releaseReview | withdraw | 重验 | 撤回待审或已批申请 | 确认，批准失效 | 限申请人，不能撤回已开始的执行 | 待测 |
+| releaseReview | execute，生产发布 | 重验 | 预占全部目标并逐台切换 | 重验，生产版本可能中断服务或改变数据 | 批准失效、基线变化拒绝，失败停止后续批次 | 待测 |
+| releaseReview | execute，restoreId 回滚 | 重验 | 恢复指定目标的历史原件 | 重验，替换线上版本且不能撤销数据变更 | 另查回滚权限和新审批，未选主机不改 | 待测 |
+| deliveryPruneReview | deliveryVerify | 无重验 | 检查原件并记核验结果 | 预览，保留原件 | 损坏时明确提示，未删除 | 待测 |
+| deliveryPruneReview | 清理受保护原件 | 服务端拒绝 | 仍有依赖 | 阻止，先说明保留原因 | 提交前新增引用仍拒绝 | 待测 |
+| deliveryPruneReview | 清理可删原件 | 重验 | 删除指定项目与摘要的原件 | 确认，失去该版本恢复材料 | 取消保留，确认只删除指定项 | 待测 |
+| containerReview | containerPreview | 无重验 | 读取主机和打包或恢复范围 | 预览，不停写、不启动 | 镜像、卷和平台可核对 | 待测 |
+| containerReview | request | 重验 | 生产打包或恢复送审 | 直接，仅发起审批 | 两类申请分开，测试环境不冒充生产 | 待测 |
+| containerReview | approve | 重验 | 独立批准生产操作 | 重验，授权生产停写、导出或启动 | 审批权限或主机策略变化即失效 | 待测 |
+| containerReview | reject | 重验 | 驳回申请 | 确认，终止申请 | 留意见且零派发 | 待测 |
+| containerReview | withdraw | 重验 | 撤回待审或批准状态 | 确认，批准作废 | 旧批准不得执行 | 待测 |
+| containerReview | execute，capture | 重验 | 必要时停止源容器并打包卷数据 | 重验，可导出应用数据并中断源服务 | 列卷、停写窗口和恢复安排，生产需批准 | 待测 |
+| containerReview | execute，restore 到测试目标 | 重验 | 导入包、建卷并启动容器 | 确认，实际启动远端负载 | 生产包禁止恢复到测试环境 | 待测 |
+| containerReview | execute，restore 到生产目标 | 重验 | 在生产主机恢复应用 | 重验，生产数据恢复并启动真实服务 | 核对包摘要、目标卷及独立批准 | 待测 |
+| containerReview | inspect | 重验 | 对恢复或部署做只读核对并更新记录 | 直接，未重发执行 | 旧作业仍活跃拒绝，保留现场数据 | 待测 |
+| containerReview | abandon | 重验 | 结束跟踪，释放主机锁 | 确认，后续可再次操作该主机 | 核实旧任务已停，保留处置说明 | 待测 |
+| serviceReview | 新增或修改手动策略 | 重验 | 保存地址及探测规则 | 直接，无定时访问 | 目标不可越权，后台不发请求 | 待测 |
+| serviceReview | 启用或修改定时策略 | 重验 | 按当前成员授权定时访问目标 | 确认，真实网络请求 | 核对身份、地址、周期，撤权后停止 | 待测 |
+| serviceReview | 关闭定时策略 | 重验 | 转为手动 | 确认，中止原定时任务 | 旧任务不再派发 | 待测 |
+| serviceReview | serviceProbe | 无重验 | 立即发起一次探测 | 直接，显式单次检查 | 仅访问已授权地址，未启用定时 | 待测 |
+| logReview | 新建或修改未启用日志源 | 重验 | 登记来源和选择器 | 直接，不能实时读取 | 未启用时无订阅内容 | 待测 |
+| logReview | 启用或更新采集 | 重验 | 授权查看者经采集身份读取脱敏日志 | 确认，明确可见范围与采集人 | 拒绝改目标和选择器，校验采集权限 | 待测 |
+| logReview | notifyCollector | 随启用重验 | 同意接收设备事件站内通知 | 确认，合并展示通知去向 | 每次显式勾选，非设备来源拒绝 | 待测 |
+| logReview | 停用 | 重验 | 现有订阅失效 | 确认，中断读取 | 旧订阅不可续用 | 待测 |
+| opsReview | opsExpand、opsPreview | 无重验 | 展开分组，save 和 run 会只读预检主机 | 预览，未派发执行作业 | 核对排除原因、主机去重和批次 | 待测 |
+| opsReview | save，无新旧定时 | 重验 | 仅存手动方案 | 直接，不自动执行 | 检查角色和目标修订，未入执行队列 | 待测 |
+| opsReview | save，新增或更改 cron | 重验 | 定时按冻结清单执行 | 确认，启用后台读、写或固定命令 | 另查计划权限，生命周期动作禁止定时 | 待测 |
+| opsReview | save，移除原 cron | 重验 | 关闭旧计划 | 确认，中止自动化 | 校验旧目标调度权，旧计划失效 | 待测 |
+| opsReview | run，read | 重验 | 读取受限目录普通文本 | 直接，只读检查 | 校验路径、范围和脱敏限制 | 待测 |
+| opsReview | run，command | 重验 | 向目标派发允许的固定命令 | 确认，显式列出命令效果与批次 | 禁止追加参数和生产目标 | 待测 |
+| opsReview | run，write | 重验 | 替换远端受控文件 | 确认，展示路径和覆盖影响 | 预检后内容变化阻断替换 | 待测 |
+| opsReview | run，restart 或 offline | 重验 | 整机重启或关机 | 重验，可能同时中断多个服务和调度 | 核对依赖、启停开关、生产保护与实际目标 | 待测 |
+| opsReview | retry | 重验 | 重新派发明确可重试的失败项 | 确认，整机启停沿用重验以防大范围中断 | 不含未开始、成功或未知项 | 待测 |
+| opsReview | resume | 重验 | 继续未开始的目标 | 确认，整机启停沿用重验以防大范围中断 | 未核对结果先阻止，不重跑失败项 | 待测 |
+| opsReview | resolve | 重验 | 按证据将指定未知项记为成功或失败 | 确认，改变后续处置依据 | 只改记录，不重发命令 | 待测 |
+
+### #369 动作、批次、场景、规则、通知与 AI
+
+| 复核接口 | 动作和条件 | 基线 | 实际影响 | 拟议交互和理由 | 分支断言 | 结果 |
+| --- | --- | --- | --- | --- | --- | --- |
+| actionReview | 编辑参数、actionPreview | 无重验 | 固定节点、能力、通道和输入 | 预览，不投递 | 校验权限、许可与待核对记录 | 待测 |
+| actionReview | normal | 普通确认 | 真实单机动作 | 确认，设备可能立即执行 | 不消费票据，非空 token 拒绝，回执与结果分开 | 待测 |
+| actionReview | high | 重验 | 执行类型定义标为高风险的设备动作 | 重验，可能触发不可撤回的物理操作 | 按实时能力判定，绑定端点、输入和设备代次 | 待测 |
+| actionReview | 已执行的 previewId | 原成员查回执，不再消费 | 无新动作 | 直接，只恢复结果 | 另查读取权，不重复派发 | 待测 |
+| actionReviewCheck | executed | 重验 | 对未知结果记录已执行 | 确认，影响后续重试判断 | 限一次，不覆盖设备结果，不重发 | 待测 |
+| actionReviewCheck | not_executed | 重验 | 记录未执行的现场判断 | 确认，错误结论可能造成重复操作 | 迟到结果变化须重看，不能自动重发 | 待测 |
+| batchReview | batchPreview、batchRetry 预检 | 无重验 | 按冻结组生成批次和排除项 | 预览，不发动作 | 所有目标均不合格就阻止提交 | 待测 |
+| batchReview | 通过项全为普通动作 | 重验 | 按批次派发 | 确认，实际控制多台设备 | 列明排除项，改批次或换目标后重新计算 | 待测 |
+| batchReview | 通过项含高风险动作 | 重验 | 批量下发高风险控制 | 重验，多个现场设备可能同时受影响 | 独立快照审批仍有效才允许，绑定顺序及排除清单 | 待测 |
+| batchReview | 重新提交可安全重试的失败项 | 重验 | 重新预检并生成新批次 | 确认，防重复下发 | 排除非 normal、不可重试和未知结果 | 待测 |
+| batchReview | 同一 previewId 再提交 | 查原批次，不再消费 | 无新派发 | 直接，恢复回执 | 核查本人、读取权与相同排除项 | 待测 |
+| batchReview | batchControl，pause | 无重验 | 当前批排空后暂停 | 直接，阻止新派发 | 已发任务继续核对 | 待测 |
+| batchReview | batchControl，continue | 普通确认 | 按原清单继续 | 确认，列下一批后恢复 | 核验原授权和批次修订，禁止增加目标 | 待测 |
+| batchReview | batchControl，stop | 普通确认 | 停止未发任务 | 确认，余下任务不会继续 | 已发动作不撤回 | 待测 |
+| sceneReview | template，新建或增加版本 | 重验 | 保存模板版本 | 直接，不改变已绑定实例 | 原版本可查，无动作或外发 | 待测 |
+| sceneReview | bind，首次创建实例 | 重验 | 绑定环境、角色和项目引用 | 直接，尚无已发布操作 | 核对项目、授权及字段能力，未自动发布 | 待测 |
+| sceneReview | bind，替换绑定 | 重验 | 旧修订操作失效 | 确认，影响已发布目标 | 列增减角色和受影响操作，无影响改名直接保存 | 待测 |
+| sceneReview | retire | 重验 | 停用实例，清空绑定 | 确认，关联操作不可用 | 使用方和在途任务可核实 | 待测 |
+| sceneReview | publish，API 或 FLOW_CALL | 重验 | 发布可调用的单台动作或流程 | 确认，对控制台或指定上游开放入口 | 固定实例修订、调用方和子操作，禁止高风险设备能力 | 待测 |
+| sceneReview | publish，APP 或 RESOURCE_EVENT | 重验 | 允许外部应用或事件触发动作 | 重验，第三方或自动事件可触发物理执行 | 应用授权、事件游标和实际设备须匹配，禁止回放旧事件 | 待测 |
+| sceneReview | disable | 重验 | 停止新调用和未派发项 | 确认，中断活动入口 | 已派发动作继续核对 | 待测 |
+| sceneReview | sceneInvoke | 免验调用 | 执行已发布操作 | 确认，实际动作或子流程可能触发设备 | 强制检查调用权、绑定与幂等键 | 待测 |
+| graphRuleReview | graphTrial | 无重验 | 校验来源、映射与规则 | 预览，无真实触发 | 错误直接显示，运行队列不变 | 待测 |
+| graphRuleReview | publish，新建或编辑未启用规则 | 重验 | 生成未启用修订 | 直接，保存定义 | 各来源保存后 enabled 为假，无投递 | 待测 |
+| graphRuleReview | publish，替换已启用规则 | 重验 | 新修订停用，旧投递失效 | 确认，现有自动化中断 | 展示旧修订和排队影响 | 待测 |
+| graphRuleReview | enable，API | 重验 | 开放受权调用 | 确认，规则开始接收请求 | 核对图版本及入口，非法输入拒绝 | 待测 |
+| graphRuleReview | enable，CRON、UPSTREAM、FLOW_CALL、RESOURCE_EVENT、APP、WEBHOOK | 重验 | 允许定时、上游或外部事件投递 | 重验，允许自动以业务身份启动有外部效果的流程 | 若仅纯计算则确认，触发前再查来源、策略、授权与版本 | 待测 |
+| graphRuleReview | disable | 重验 | 关闭规则并使旧修订失效 | 确认，停止未来投递 | 旧排队项不能沿用 | 待测 |
+| graphRuleReview | graphInvoke | 普通确认 | 手动调用 API 规则 | 确认，真实执行 | 限已启用规则，同键重试无重复运行 | 待测 |
+| smtpReview | 仅填通道资料 | 表单本地，不接受新增停用通道 | 尚未建立发送路径 | 直接，草稿不生效 | 无发信、无凭据调用 | 待测 |
+| smtpReview | 启用或更换 SMTP 配置 | 重验 | 改变外发主机和凭据，取消旧待发及待验证项 | 重验，错误路由可能向外部暴露邮件和认证信息 | 绑定主机、发件方、凭据版本，复查旧队列失效 | 待测 |
+| smtpReview | 停用 | 重验 | 关闭发送，取消待发和验证 | 确认，阻断通知 | 旧使用者撤权后仍能停用 | 待测 |
+| smtpReview | smtpTest | 无重验 | 向本人邮箱排入测试邮件 | 确认，明确收件人并外发 | 一分钟频限，未验证地址拒绝 | 待测 |
+| emailReview | emailRequest，初次或重发 | 重验 | 仅向待验证地址发送归属码 | 确认，展示接收地址，另验邮箱归属 | 频限、旧码和待验证地址变更分别测试 | 待测 |
+| emailReview | emailVerify | 独立邮箱码 | 替换已验证地址并重置订阅 | 直接，保留归属验证 | 过期或五次错误失效，新邮箱须重新订阅 | 待测 |
+| emailReview | emailPreferences，偏好 | 无重验 | 订阅或退出设备、服务告警 | 直接，仅限本人有权范围 | 无读取权、未验证或旧修订拒写 | 待测 |
+| emailReview | emailPreferences，remove | 普通确认 | 解绑并使待用验证码失效 | 确认，告警停止 | 取消保留，解绑后旧码无效 | 待测 |
+| mailReview | confirmed | 重验 | 将未知状态记为已确认 | 确认，改变历史结论 | 无重发，非 unknown 拒绝 | 待测 |
+| mailReview | abandoned | 重验 | 放弃未知投递核对 | 确认，终止后续处理 | 无外发，原记录保留 | 待测 |
+| mailReview | retry | 重验 | 原编号重新排队 | 确认，可能再次送达 | 限失败且尝试少于六次的非验证邮件，地址、授权或凭据变更时取消 | 待测 |
+| assistantOrderReview | 编辑模型选择 | 表单本地 | 未改变生效路由 | 直接，只更新草稿 | 无外发、未改变工具权限 | 待测 |
+| assistantOrderReview | 新增可用外部主机 | 重验 | 后续问答可送至新服务 | 重验，脱敏上下文改变外发目的地 | 列主机和顺序，目录修订漂移拒绝 | 待测 |
+| assistantOrderReview | 仅调预算、排序或移除部分模型 | 重验 | 调整已获准的路由与回退 | 确认，改变后续问答路径 | 比对新旧主机，无额外发信或工具授权 | 待测 |
+| assistantOrderReview | 清空顺序 | 重验 | 停止使用全部外部模型 | 确认，影响全空间问答 | 无隐式默认回退 | 待测 |
+| assistantPolicyReview | 启用或更新 graph.save_draft | 重验 | 允许成员就指定图提交写草稿提案 | 确认，仅能提案且须独立审批 | 无 engine.edit 不得保存，不能发布或运行 | 待测 |
+| assistantPolicyReview | 关闭草稿工具 | 重验 | 撤销尚未执行的相关提案 | 确认，旧批准失效 | 保留已提交回执 | 待测 |
+| assistantDecisionReview | assistantNominate | 无重验 | 提交候选草稿 | 直接，仅申请审批 | 目标图未改 | 待测 |
+| assistantDecisionReview | approve | 重验 | 独立批准一次保存 | 确认，限未发布草稿 | 自批拒绝，绑定编译摘要、策略和修订 | 待测 |
+| assistantDecisionReview | reject | 重验 | 驳回待审提案 | 确认，提案终止 | 无实际写图 | 待测 |
+| assistantDecisionReview | withdraw | 重验 | 撤回待审或已批提案 | 确认，批准随之撤销 | 限本人，旧批准不可执行 | 待测 |
+| assistantDecisionReview | execute | 重验 | DraftWorkspace.tsx 提交并覆盖目标草稿 | 确认，有损替换但无发布 | 限原会话和有效独立批准，过期、改图或改提案拒绝 | 待测 |
+| assistantDecisionReview | execute，已 committed | 原所有者取回执，不消费 | 已写入 | 直接，不重复保存 | 仅一次修订增加 | 待测 |
+| controlPolicyReview | 启用或变更受限工具 | 重验 | 授予成员固定目标和选项的提案资格 | 重验，开放受限执行路径，涉及运行或远端主机身份 | 绑定工具、目标、策略和成员修订，不替代原业务权限 | 待测 |
+| controlPolicyReview | 停用 | 重验 | 撤回未执行提案 | 确认，取消已有批准 | 已受理作业仍由原模块管理 | 待测 |
+| controlDecisionReview | controlRequest | 普通确认 | 提交固定操作提案 | 直接，仅提交审批 | 尚无运行，不能输入自由命令 | 待测 |
+| controlDecisionReview | approve | 重验 | 独立批准受限业务操作 | 重验，为指定受限执行放行 | 自批或换工具、换参数均拒绝 | 待测 |
+| controlDecisionReview | reject | 重验 | 驳回待审提案 | 确认，申请终止 | 拒绝后无作业 | 待测 |
+| controlDecisionReview | withdraw | 重验 | 本人撤回提案 | 确认，批准失效 | 旧批准和旧版本不能提交 | 待测 |
+| controlDecisionReview | execute，run_execution_flow | 重验 | 使用默认输入运行纯计算图一次 | 确认，仅生成计算记录 | 保留原会话和独立审批，不触发下游 | 待测 |
+| controlDecisionReview | execute，inspect_servers 或 execute_command | 重验 | 用主机身份派发单机巡检或固定只读命令 | 重验，经 AI 受限工具使用真实 SSH 执行身份 | 限 uptime、kernel、disk 对应选项，核验会话、批准和连接版本 | 待测 |
+| controlDecisionReview | 已 admitted 的 execute 或 controlReceipt | 原所有者取回执，无新消费 | 仅核对原业务状态 | 直接，无新运行 | 同编号只受理一次，结果未知回业务侧核对 | 待测 |
+
+### #370 成员密码
+
+| 复核接口 | 动作和条件 | 基线 | 实际影响 | 拟议交互和理由 | 分支断言 | 结果 |
+| --- | --- | --- | --- | --- | --- | --- |
+| memberPasswordReview | 重置他人密码 | 重验 | 签发一次性临时密码，撤销旧会话，保留原验证器 | 重验，可接管另一成员账号 | 绑定目标、修订、临时值，拒绝跨对象、撤权、过期或已用票据 | 待测 |
+
+## 1A 相对基线的调用变化
+
+以下记录代码路径，运行结果仍按动作行填报。产品页面的 create、rename、draft 直接调 productApply。后端对无受影响安装的这三种动作允许空票据，兼容旧客户端时仍验证并消费其主动提供的身份票据。其余动作依实时检查决定分支。policy 放宽权限或改变能力时要求身份重验，其余有影响的操作走普通确认。两类票据不能互换。
+
+页面仍有一处 Sensitive，按服务端预览选择身份或影响分支，分别调用 productReview。增量表只补记新增的一次调用。IAM 将动态码核查从 Confirm 移入 issueConfirmation 的身份分支。首表仍保留原调用关系，独立表同时登记新旧核验位置。
+
+## 独立输入、服务端核验和增量调用
+
+账号各分支、会话、初次改密、角色授权和安装流程另见[账号专项](../auth-account.md)。下表登记静态检查对象。`Password` 代表一个遮掩控件，`code` 代表引导码、动态码或邮箱码字段绑定，自动填充属性另计。相同记号出现多次表示多个位置。只读显示、业务秘密、首次认证、重新登录、邮箱归属和已登录会话重验需要分别归类。后端 `password` 在 IAM 中表示写新密码的处理函数，`Verify` 才是校验当前密码。
+
+| 文件或函数 | 记号 | 用途及工单 |
+| --- | --- | --- |
+| web/src/features/account/Access.tsx | Password Password one-time-code code new-password current-password bootstrap login | #370 首次安装码及新密码，登录或会话过期后重新登录。验证两种模式互斥 |
+| web/src/features/account/Security.tsx | Password Password Password current-password new-password new-password password skipPasswordPrompt | #370 改本人密码，旧密码验证与新值、确认值分开。建议可跳过，强制改密不可跳过 |
+| web/src/features/account/Authenticator.tsx | Password current-password one-time-code code beginAuthenticator enableAuthenticator disableAuthenticator cancelAuthenticator | #370 启停验证器会改变第二因素。开始绑定验本人，启用验新码，停用验本人和原码，取消只清待绑定 |
+| web/src/features/account/Members.tsx | Password new-password addMember | #370 仅个人新成员输入临时值，首次登录强制修改 |
+| web/src/features/account/Maintenance.tsx | Password | #370 重置他人密码时只读显示新临时值，操作者重验另走上表 |
+| web/src/features/clients/Clients.tsx | Password | #366 只读显示新机器密钥，仅轮换成功返回 |
+| web/src/features/notifications/Notifications.tsx | one-time-code code emailVerify | #369 收件邮箱归属码，不能替代登录动态码 |
+| web/src/patterns/Sensitive.tsx | Password Password new-password current-password one-time-code code | #365 共用业务秘密新值、本人密码和动态码。测试取消、过期、卸载清理及禁存储 |
+| internal/modules/iam/app/login.go#Login | hash | #370 登录比对，过期会话重新认证 |
+| internal/modules/iam/app/login.go#ChangePassword | Verify password | #370 验证旧密码后写新值，防止会话持有者擅改密码 |
+| internal/modules/iam/app/setup.go#Bootstrap | password | #370 初始安装设置密码，检查一次性安装授权 |
+| internal/modules/iam/app/installation.go#InstallRoot | password | #370 安装管理员初始密码，禁止重复安装或接管已有成员 |
+| internal/modules/iam/app/members.go#AddMember | password | #370 新成员临时密码，机器成员不接收密码 |
+| internal/modules/iam/app/maintenance.go#ApplyMemberPassword | password | #370 处理重置临时值，提交时另消费目标绑定票据 |
+| internal/modules/iam/app/service.go#password | hash | #370 新值校验后处理，仅写入密码派生值 |
+| internal/modules/iam/app/service.go#Verify | hash | #370 在当前会话下核验本人密码 |
+| internal/modules/iam/app/authenticator.go#BeginAuthenticator | Verify | #370 验本人后签发本会话短时绑定材料，防止另绑他人设备 |
+| internal/modules/iam/app/authenticator.go#EnableAuthenticator | setFactor | #370 绑定必须持有本会话生成的验证器 |
+| internal/modules/iam/app/authenticator.go#DisableAuthenticator | Verify setFactor | #370 停用会降低账号保护，须验证原有因素 |
+| internal/modules/iam/app/authenticator.go#setFactor | claimFactor | #370 分开检查启用与停用，变更后旧票据失效 |
+| internal/modules/iam/app/authenticator.go#matchingStep | ValidateCustom | #370 动态码时间窗校验，拒绝重复使用 |
+| internal/modules/iam/app/confirmations.go#Confirm | Verify claimFactor | #365 基线共用入口，验证当前密码及已启用的因素 |
+| internal/modules/iam/app/confirmations.go#issueConfirmation | claimFactor | #365 1A 抽取后的核验位置，仅身份重验分支核查动态码 |
+
+## 1A 增量登记
+
+| 文件或函数 | 记号 | 用途及工单 |
+| --- | --- | --- |
+| web/src/features/products/Products.tsx | productReview | #366 普通影响确认，不提交身份字段 |
+| web/src/patterns/Sensitive.tsx | IdentityReview ImpactReview | #365 公共组件分流，普通确认不加载验证器 |
+| internal/modules/products/app/change.go#Review | Acknowledge | #366 依据当前影响签发普通确认票据 |
+| internal/modules/products/app/change.go#Apply | ConsumeImpact | #366 在业务事务中校验并消费普通影响票据 |
+| internal/modules/iam/app/confirmations.go#Confirm | issueConfirmation | #365 核验本人后签发身份票据 |
+| internal/modules/iam/app/confirmations.go#Acknowledge | issueConfirmation | #365 签发仅限本次命令的影响票据 |
+| internal/modules/iam/app/confirmations.go#Consume | consumeConfirmation | #365 只接受身份票据 |
+| internal/modules/iam/app/confirmations.go#ConsumeImpact | consumeConfirmation | #365 只接受影响票据 |
+
+## 更新与复验
+
+1. 在仓库根目录运行 `python3 -B -m unittest discover -s tools -p 'test_reauth.py'`。`tools/check.sh` 中现有的全量 unittest 发现也会执行它。
+2. 新复核链在首表登记一次页面、复核接口、签发和消费函数，在所属工单下为每个动作或不同效果的条件补一行。新分支沿用旧接口时仍要人工补行。写出明确的风险、拟议交互、验证断言和结果，完成后把“待测”替换为实测记录或证据链接。
+3. 拆函数、搬页面或改为普通影响确认时，在增量表按测试报告补充新位置、记号、动作与工单，例如同一业务的 `Acknowledge` 和 `ConsumeImpact` 分别按调用者登记。保留原位置作为历史对照。旧调用可以减少或移除，新增位置和同一位置增加的次数都要复查。
+4. 静态检查按文件与记号计数，Go 另按调用者函数区分。它能发现直接调用和常见身份控件，不能推断任意动态调用、包装组件、旧接口中新加的动作，或证明服务端策略正确。每次变更仍须检查实际网络请求、权限、写入、审批、审计和派发结果。
