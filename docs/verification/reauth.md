@@ -65,23 +65,23 @@
 
 | 复核接口 | 动作和条件 | 基线 | 实际影响 | 拟议交互和理由 | 分支断言 | 结果 |
 | --- | --- | --- | --- | --- | --- | --- |
-| productReview | create | 重验 | 建产品，修订 0→1 | 直接，仅建档 | 连建三次分别定位，空名或重名拒写 | 待测 |
-| productReview | rename | 重验 | 改名称和修订 | 直接，不改变安装准入 | 编号、安装与权益不变 | 待测 |
-| productReview | draft | 重验 | 添加版本草稿 | 直接，尚不可安装 | 同标签冲突，未发布不能安装 | 待测 |
-| productReview | schedule | 重验 | 定时发布 | 确认，未来自动生效 | 过去时间拒写，到期再查权限 | 待测 |
-| productReview | cancel | 重验 | 撤销排期 | 确认，中断未来发布 | 已发布不能取消 | 待测 |
-| productReview | publish | 重验 | 草稿或排期版本立即可用 | 确认，开放安装 | 预览展示指定版本，原排期不重发 | 待测 |
-| productReview | disable | 重验 | 对应安装失去准入 | 确认，可能中断使用 | 列出该版本活动安装并核对失效 | 待测 |
-| productReview | restore | 重验 | 版本重新发布 | 确认，恢复可用范围 | 仅停用版本可恢复 | 待测 |
-| productReview | deprecate | 重验 | 版本废弃且不可恢复 | 确认，永久关闭版本准入 | 预览含安装，废弃后不能恢复 | 待测 |
-| productReview | pause | 重验 | 产品下所有版本暂停准入 | 确认，影响全部安装 | 全部活动安装列入影响 | 待测 |
-| productReview | resume | 重验 | 恢复产品级准入 | 确认，重新开放使用 | 仍检查版本和许可 | 待测 |
-| productReview | minimum | 重验 | 设定或解除最低版本 | 确认，改变准入边界 | 按发布时间核对旧版本安装 | 待测 |
-| productReview | policy，维持或收紧范围 | 重验 | 整体替换功能权益和宽限开关 | 确认，可能限制已有客户端可用功能 | 对照删改项和受影响安装，身份票据不能替代影响确认 | 待测 |
-| productReview | policy，扩大权限或改变能力 | 重验 | 开放新能力、放宽准入或离线宽限 | 重验，现有安装可能直接获得新权益或绕过原许可和席位限制 | 核对新增功能、能力、允许本地执行、降低风险等级、许可条件和宽限变化，拒绝影响票据 | 待测 |
-| productReview | install | 重验 | 把设备和已发布版本关联 | 确认，建立准入关系 | 不兼容、重复设备拒绝 | 待测 |
-| productReview | upgrade | 重验 | 切换或恢复安装版本 | 确认，原安装状态或绑定会变 | 核对设备修订、旧新版本与失效项 | 待测 |
-| productReview | uninstall | 重验 | 禁用安装并解除引用 | 确认，安装失效 | 取消保留绑定，确认只处理指定实例 | 待测 |
+| productReview | create | 重验 | 建产品，修订 0→1 | 直接，仅建档 | 连建三次分别定位，空名或重名拒写 | 1A 通过，见[产品证据](#产品证据) |
+| productReview | rename | 重验 | 改名称和修订 | 直接，不改变安装准入 | 编号、安装与权益不变 | 1A 通过，见[产品证据](#产品证据) |
+| productReview | draft | 重验 | 添加版本草稿 | 直接，尚不可安装 | 同标签冲突，未发布不能安装 | 1A 通过，见[产品证据](#产品证据) |
+| productReview | schedule | 重验 | 定时发布 | 确认，未来自动生效 | 过去时间拒写，到期再查权限 | 1A 通过，见[产品证据](#产品证据) |
+| productReview | cancel | 重验 | 撤销排期 | 确认，中断未来发布 | 已发布不能取消 | 1A 通过，见[产品证据](#产品证据) |
+| productReview | publish | 重验 | 草稿或排期版本立即可用 | 确认，开放安装 | 预览展示指定版本，原排期不重发 | 1A 通过，见[产品证据](#产品证据) |
+| productReview | disable | 重验 | 对应安装失去准入 | 确认，可能中断使用 | 列出该版本活动安装并核对失效 | 1A 通过，见[产品证据](#产品证据) |
+| productReview | restore | 重验 | 版本重新发布 | 确认，恢复可用范围 | 仅停用版本可恢复 | 1A 通过，见[产品证据](#产品证据) |
+| productReview | deprecate | 重验 | 版本废弃且不可恢复 | 确认，永久关闭版本准入 | 预览含安装，废弃后不能恢复 | 1A 通过，见[产品证据](#产品证据) |
+| productReview | pause | 重验 | 产品下所有版本暂停准入 | 确认，影响全部安装 | 全部活动安装列入影响 | 1A 通过，见[产品证据](#产品证据) |
+| productReview | resume | 重验 | 恢复产品级准入 | 确认，重新开放使用 | 仍检查版本和许可 | 1A 通过，见[产品证据](#产品证据) |
+| productReview | minimum | 重验 | 设定或解除最低版本 | 确认，改变准入边界 | 按发布时间核对旧版本安装 | 1A 通过，见[产品证据](#产品证据) |
+| productReview | policy，维持或收紧范围 | 重验 | 整体替换功能权益和宽限开关 | 确认，可能限制已有客户端可用功能 | 对照删改项和受影响安装，身份票据不能替代影响确认 | 1A 通过，见[产品证据](#产品证据) |
+| productReview | policy，扩大权限或改变能力 | 重验 | 开放新能力、放宽准入或离线宽限 | 重验，现有安装可能直接获得新权益或绕过原许可和席位限制 | 核对新增功能、能力、允许本地执行、降低风险等级、许可条件和宽限变化，拒绝影响票据 | 1A 通过，见[产品证据](#产品证据) |
+| productReview | install | 重验 | 把设备和已发布版本关联 | 确认，建立准入关系 | 不兼容、重复设备拒绝 | 1A 通过，见[产品证据](#产品证据) |
+| productReview | upgrade | 重验 | 切换或恢复安装版本 | 确认，原安装状态或绑定会变 | 核对设备修订、旧新版本与失效项 | 1A 通过，见[产品证据](#产品证据) |
+| productReview | uninstall | 重验 | 禁用安装并解除引用 | 确认，安装失效 | 取消保留绑定，确认只处理指定实例 | 1A 通过，见[产品证据](#产品证据) |
 | projectReview | create，列表或交付、场景引导 | 直交 projectApply | 新建项目 | 直接，项目暂为空 | 分别返回项目、交付或场景来源 | 待测 |
 | projectReview | rename | 直交 | 改项目名 | 直接，引用未变 | 原编号和环境不变 | 待测 |
 | projectReview | environment，空 ID | 直交 | 添加空环境 | 直接，未增加执行目标 | 同项目重名拒写 | 待测 |
@@ -302,13 +302,25 @@
 
 | 复核接口 | 动作和条件 | 基线 | 实际影响 | 拟议交互和理由 | 分支断言 | 结果 |
 | --- | --- | --- | --- | --- | --- | --- |
-| memberPasswordReview | 重置他人密码 | 重验 | 签发一次性临时密码，撤销旧会话，保留原验证器 | 重验，可接管另一成员账号 | 绑定目标、修订、临时值，拒绝跨对象、撤权、过期或已用票据 | 待测 |
+| memberPasswordReview | 重置他人密码 | 重验 | 签发一次性临时密码，撤销旧会话，保留原验证器 | 重验，可接管另一成员账号 | 绑定目标、修订、临时值，拒绝跨对象、撤权、过期或已用票据 | 1A 通过，见[成员恢复](../auth-account.md) |
 
 ## 1A 相对基线的调用变化
 
 以下记录代码路径，运行结果仍按动作行填报。产品页面的 create、rename、draft 直接调 productApply。后端对无受影响安装的这三种动作允许空票据，兼容旧客户端时仍验证并消费其主动提供的身份票据。其余动作依实时检查决定分支。policy 放宽权限或改变能力时要求身份重验，其余有影响的操作走普通确认。两类票据不能互换。
 
 页面仍有一处 Sensitive，按服务端预览选择身份或影响分支，分别调用 productReview。增量表只补记新增的一次调用。IAM 将动态码核查从 Confirm 移入 issueConfirmation 的身份分支。首表仍保留原调用关系，独立表同时登记新旧核验位置。
+
+### 产品证据
+
+在本地合成数据库、Linux 主机和 Chromium 执行。四组身份矩阵覆盖普通保存、发布确认和准入扩展的身份输入。下列服务端专项使用独立的授权成员或安装管理员，覆盖完整事务、拒绝及回滚。实测范围逐项列出，未把一种身份的接口测试计作四组界面实测。
+
+| 动作 | 通过的用例和观察 |
+| --- | --- |
+| 建档、改名、版本草稿 | [浏览器](../../web/tests/product-saves.mjs)逐组连续新建 3 个，各 1 次保存、0 次身份或复核请求、1 条新记录。共 12 次。有权读时回到新产品，仅建档时显示编号。改名与草稿同样直存。空白、同名、双击、旧修订、撤权、越空间访问及会话过期无重复或越权写入。[并发和审计](../../internal/host/product_saves_test.go)核对重复请求、旧票据、审计失败回滚和版本草稿未生效 |
+| 立即发布、定时和取消 | [浏览器](../../web/tests/products.mjs)及 [TestProductScheduleRestartAndRevoke、TestProductCancellationBeforeDisable、TestProductConcurrentRevisionAndAtomicAudit](../../internal/host/products_test.go)覆盖一次确认、取消未写、到期复查授权、重启、撤权、并发只发布一次、审计失败无部分写入 |
+| 停用、恢复、废弃版本，暂停、恢复产品，最低版本 | [TestProductReleaseAdmissionAndIsolation](../../internal/host/products_test.go)核对变更前后的设备准入和跨产品隔离。[TestProductMinimumShowsLostAndRestoredInstallations](../../internal/host/product_saves_test.go)核对提高和撤回门槛时受影响的实例 |
+| 功能策略 | [TestExpandsAccess](../../internal/modules/products/domain/policy_test.go)覆盖新增、放宽和收紧边界。[TestProductImpactDoesNotGrantFeatures](../../internal/host/product_saves_test.go)核对放宽权限时拒绝免验签发、移用普通票据或重放，删除权益确认一次。[票据隔离](../../internal/host/impact_confirmation_test.go)核对同一会话内完全相同指令也不能混用两类票据 |
+| 安装、升级和卸载 | [浏览器](../../web/tests/products.mjs)在 320px 下查看指定安装、取消、拒绝无票据直调。模拟再次读取的设备修订变化时撤销票据且未写入。确认一次只产生 1 次卸载写入。服务端核对安装归属、版本和设备权限 |
 
 ## 独立输入、服务端核验和增量调用
 
