@@ -167,3 +167,54 @@ func TestInventoryReferenceReplacementAndIsolation(t *testing.T) {
 		t.Fatal("cross-space creation key", err)
 	}
 }
+
+func TestInventoryRenameWithoutEndpoints(t *testing.T) {
+	h := featureFixture(t, catalog.Bundle, nodes.Bundle)
+	s := nodeService(h)
+	_, actor, _ := h.operator(t, "editor", "nodes.types", "nodes.define", "nodes.create", "nodes.read", "nodes.manage")
+	ty := nodeType(t, s, actor, "灯")
+	n, err := s.Save(actor, api.SaveNode{Change: api.NodeChange{
+		Action: "create", TypeID: ty.ID, Version: ty.Version, Name: "甲", Endpoints: []api.NodeEndpoint{},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := api.NodeChange{Action: "update", ID: n.ID, Revision: n.Revision, TypeID: n.TypeID, Version: n.Version}
+	for _, name := range []string{"乙", "丙"} {
+		change.Name = name
+		if p, err := s.Preview(actor, change); err != nil || p.RequiresConfirmation || p.RequiresProof {
+			t.Fatal("unexpected rename confirmation", err)
+		}
+		if _, err := s.Save(actor, api.SaveNode{Change: change}); err != nil {
+			t.Fatal("direct rename", err)
+		}
+		d, err := s.Detail(actor, api.NodeRef{ID: n.ID})
+		if err != nil || d.Name != name || d.Revision != change.Revision+1 || d.Endpoints == nil || len(d.Endpoints) != 0 {
+			t.Fatal("empty descriptor changed", err)
+		}
+		change.Revision, change.Endpoints = d.Revision, d.Endpoints
+	}
+
+	wired := addNode(t, s, actor, ty, "有端点")
+	change.ID, change.Revision, change.Endpoints = wired.ID, wired.Revision, nil
+	if _, err := s.Save(actor, api.SaveNode{Change: change}); !errors.Is(err, access.ErrInvalid) {
+		t.Fatal("omission would silently remove endpoints", err)
+	}
+	change.Endpoints = []api.NodeEndpoint{}
+	if p, err := s.Preview(actor, change); err != nil || !p.RequiresConfirmation {
+		t.Fatal("clearing endpoints requires confirmation", err)
+	}
+	if _, err := s.Save(actor, api.SaveNode{Change: change}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("cleared endpoints without confirmation", err)
+	}
+	d, err := s.Detail(actor, api.NodeRef{ID: wired.ID})
+	if err != nil || d.Revision != wired.Revision || len(d.Endpoints) != 2 {
+		t.Fatal("lost endpoints", err)
+	}
+	// Changing only the bound capabilities also changes the endpoint.
+	change.Name, change.Endpoints = wired.Name, d.Endpoints
+	change.Endpoints[0].Capabilities = []string{"property.temperature"}
+	if _, err := s.Save(actor, api.SaveNode{Change: change}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("rebound capabilities without confirmation", err)
+	}
+}

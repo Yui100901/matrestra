@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
-	"reflect"
 	"slices"
 
 	"github.com/Yui100901/matrestra/api"
@@ -19,6 +18,11 @@ type decision struct {
 	Change       api.NodeChange
 	Impact       api.NodeImpact
 	Next         api.NodeDetail
+}
+
+func sameEndpoint(a, b api.NodeEndpoint) bool {
+	return a.ID == b.ID && a.Label == b.Label && a.Transport == b.Transport &&
+		a.Host == b.Host && a.Port == b.Port && slices.Equal(a.Capabilities, b.Capabilities)
 }
 
 func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c api.NodeChange) (decision, error) {
@@ -50,9 +54,15 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 		}
 		x.Impact.Referenced = x.Dependencies.Links != "" || x.Dependencies.Grouped
 		x.Impact.Frozen = x.Dependencies.Frozen != ""
+		// A missing list cannot clear existing endpoints. On a node with
+		// none, normalize an omitted list for validation and ticket binding.
+		if c.Action == "update" && c.Endpoints == nil && len(current.Endpoints) == 0 {
+			c.Endpoints = []api.NodeEndpoint{}
+			x.Change = c
+		}
 		// A live membership follows the new revision. A frozen target or
 		// another module's reference may still depend on the old one.
-		descriptorChanged := c.Version != current.Version || !reflect.DeepEqual(current.Endpoints, c.Endpoints)
+		descriptorChanged := c.Version != current.Version || !slices.EqualFunc(current.Endpoints, c.Endpoints, sameEndpoint)
 		x.Impact.RequiresConfirmation = c.Action == "retire" || descriptorChanged || x.Impact.Frozen || x.Dependencies.Links != ""
 		x.Impact.RequiresProof = x.Impact.RequiresConfirmation
 		if c.Action == "retire" {
