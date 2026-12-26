@@ -979,6 +979,7 @@ export interface BatchProgress {
   currentWave: number;
   waves: number;
   counts: BatchCounts;
+  reconciled?: number;
 }
 export interface TaskSummary {
   batch?: BatchProgress | null;
@@ -2397,6 +2398,7 @@ export interface BatchSummary {
   acceptedAt: number;
   finishedAt: number;
   counts: BatchCounts;
+  reconciled?: number;
 }
 export interface BatchRoute {
   nodeId: string;
@@ -2435,6 +2437,9 @@ export interface BatchItem {
   receivedAt: number;
   finishedAt: number;
   confirmation: string;
+  confirmedAt?: number;
+  readingId?: string;
+  lateAt?: number;
   lateOutcome: string;
   finding: string;
   retryOf: string;

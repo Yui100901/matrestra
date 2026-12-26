@@ -26,6 +26,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/telemetry"
 	"github.com/Yui100901/matrestra/internal/modules/wss"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/module"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 	"github.com/Yui100901/matrestra/protocol/device"
 	"github.com/Yui100901/matrestra/sdk/terminal"
@@ -43,11 +44,13 @@ type batchLab struct {
 	advance                 func(time.Duration)
 	send                    terminal.Transport
 	stop                    func()
+	cutWSS                  func() func()
 }
 
-func batchFixture(t *testing.T, count int, mixed, offline bool) *batchLab {
+func batchFixture(t *testing.T, count int, mixed, offline bool, extra ...module.Bundle) *batchLab {
 	t.Helper()
-	h := featureFixture(t, catalog.Bundle, nodes.Bundle, identity.Bundle, https.Bundle, wss.Bundle, mqtt.Bundle, telemetry.Bundle, actions.Bundle, batches.Bundle)
+	bundles := []module.Bundle{catalog.Bundle, nodes.Bundle, identity.Bundle, https.Bundle, wss.Bundle, mqtt.Bundle, telemetry.Bundle, actions.Bundle, batches.Bundle}
+	h := featureFixture(t, append(bundles, extra...)...)
 	b := &batchLab{roleLab: h, clients: map[string]*terminal.Client{}}
 	_, b.actor, b.grant = h.operator(t, "dispatcher", "nodes.types", "nodes.define", "nodes.read", "nodes.create", "nodes.manage", "nodes.groups", "identity.read", "identity.enroll", "actions.read", "actions.run", "actions.high", "batches.read", "batches.run")
 	_, b.reviewer, b.approval = h.operator(t, "approver", "nodes.read", "nodes.approve")
@@ -74,7 +77,21 @@ func batchFixture(t *testing.T, count int, mixed, offline bool) *batchLab {
 		x := makeDeviceLab(t, h, b.actor, n).issue(t, false)
 		send := func(ctx context.Context, p []byte) (device.Response, error) { return b.send(ctx, p) }
 		if mixed && i == 1 {
-			send = native.dial(t).Exchange
+			link := native.dial(t)
+			send = link.Exchange
+			b.cutWSS = func() func() {
+				identity := b.clients[n.ID].Identity()
+				_ = link.Close()
+				return func() {
+					// A cold start retains the device identity and private key
+					// only. Discard the old process and all session state.
+					cold, err := terminal.New(identity, x.key, native.dial(t).Exchange, h.bus.Now)
+					if err != nil {
+						t.Fatal(err)
+					}
+					b.clients[n.ID] = cold
+				}
+			}
 		}
 		if mixed && i == 2 {
 			send, _ = new(brokerLab).start(t, h, x.invite)

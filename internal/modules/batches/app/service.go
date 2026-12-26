@@ -19,6 +19,7 @@ type Actions interface {
 	PreflightActions(context.Context, *sql.Tx, access.Subject) (func(api.NodeDetail, api.ActionIntent) (contract.Plan, string, error), error)
 	Available(context.Context, *sql.Tx, string, string) (bool, error)
 	SubmitReserved(context.Context, *sql.Tx, contract.Plan, contract.Origin, string, string) (api.DeviceAction, error)
+	Reconciled(context.Context, *sql.Tx, string, contract.Origin) (int64, error)
 	Status(context.Context, *sql.Tx, string, string, contract.Origin) (api.DeviceAction, error)
 	Retryable(context.Context, *sql.Tx, string, string, contract.Origin) (bool, error)
 	Withdraw(context.Context, *sql.Tx, string, string, contract.Origin) error
@@ -54,8 +55,12 @@ type run struct {
 
 func (r *run) view() api.Batch {
 	v := api.Batch{Summary: r.Header.Summary, Intent: r.Header.Intent, Items: make([]api.BatchItem, len(r.Entries))}
+	v.Summary.Reconciled = 0
 	for i, e := range r.Entries {
 		v.Items[i] = e.Item
+		if e.Item.State == "unknown" && e.Item.Finding != "" {
+			v.Summary.Reconciled++
+		}
 	}
 	if v.Summary.Parameters == nil {
 		var schemas [][]api.FieldSpec

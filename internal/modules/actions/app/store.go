@@ -203,6 +203,20 @@ func (s *Service) lookup(ctx context.Context, tx *sql.Tx, space, id string) (ope
 	return o, nil
 }
 
+// Reconciled counts findings for an authorized parent without settling
+// deadlines, loading operation payloads or changing the historical outcome.
+func (s *Service) Reconciled(ctx context.Context, tx *sql.Tx, space string, origin contract.Origin) (int64, error) {
+	if origin.Source == "" || origin.Parent == "" {
+		return 0, access.ErrDenied
+	}
+	var n int64
+	err := tx.QueryRowContext(ctx, `SELECT count(*) FROM action_operations a
+ JOIN action_targets t ON t.operation_id=a.id AND t.space_id=a.space_id
+ WHERE a.space_id=? AND a.source=? AND a.parent=? AND t.state='unknown' AND t.finding<>''`,
+		space, origin.Source, origin.Parent).Scan(&n)
+	return n, err
+}
+
 // Status is for an authorized parent. Only the recorded parent can follow
 // its operation across module boundaries.
 func (s *Service) Status(ctx context.Context, tx *sql.Tx, space, id string, origin contract.Origin) (api.DeviceAction, error) {

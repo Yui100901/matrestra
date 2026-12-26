@@ -1,7 +1,7 @@
 import { PageLink } from '../../patterns/Navigation'
 import CopyableID from '../../patterns/CopyableID'
 import type { Batch, BatchCounts, BatchItem, BatchSummary } from '../../api/generated'
-import { actionName, describeInputs } from '../../patterns/deviceFields'
+import { actionName, describeInputs, pendingChecks } from '../../patterns/deviceFields'
 import { Details } from '../../patterns/Review'
 import { Status } from '../../ui'
 import { time } from '../telemetry/common'
@@ -25,18 +25,22 @@ const reasons: Record<string, string> = {
   executed: '人工确认已执行', not_executed: '人工确认未执行',
 }
 export function phase(v: BatchSummary) {
-  return [phases[v.state], phases[v.reason]].filter(Boolean).join(' · ')
+  const reason = v.reason === 'unknown' && !pendingChecks(v) ? '已人工核对' : phases[v.reason]
+  return [phases[v.state], reason].filter(Boolean).join(' · ')
 }
 
 export function Totals({ counts: v }: { counts: BatchCounts }) {
   const values = { '总计': v.total, '待发': v.waiting, '在途': v.inFlight, '成功': v.succeeded,
-    '失败': v.failed, '跳过': v.skipped, '待核对': v.unknown }
+    '失败': v.failed, '跳过': v.skipped, '结果未知': v.unknown }
   return <div className={css.totals} aria-label="按冻结目标统计">{Object.entries(values).map(([key, count]) =>
     <div key={key} aria-label={key + ' ' + count}><span>{key}</span><strong>{count}</strong></div>)}</div>
 }
 
+// Keep sub-second ordering visible for a fast receipt followed by a sample.
+const instant = (at = 0) => at ? time(at) + '.' + String(at % 1000).padStart(3, '0') : '—'
+
 function Target({ item: v, preview, route }: { item: BatchItem; preview: boolean; route?: string }) {
-  const label = preview ? (v.wave ? '第 ' + v.wave + ' 批' : '预检排除') : states[v.state]
+  const label = preview ? (v.wave ? '第 ' + v.wave + ' 批' : '预检排除') : v.finding ? '原结果未知' : states[v.state]
   return <article className={css.target} aria-label={v.nodeName}>
     <div className={s.actions}><strong>{v.nodeName}</strong>
       <Status tone={v.state === 'succeeded' ? 'success' : v.state === 'failed' ? 'danger'
@@ -54,8 +58,9 @@ function Target({ item: v, preview, route }: { item: BatchItem; preview: boolean
     {v.retriedBy && <small>后续群控 <CopyableID value={v.retriedBy} label="复制后续群控号" /></small>}
     {!preview && <details><summary>操作号与回执</summary>
       <Details values={[[ '操作号', v.operationId ], ['批次', v.wave ? String(v.wave) : '未分配'],
-        ['发送次数', String(v.attempts)], ['截止', time(v.deadline)], ['发送', time(v.sentAt)],
-        ['送达', time(v.receivedAt)], ['结算', time(v.finishedAt)]]} />
+        ['发送次数', String(v.attempts)], ['截止', instant(v.deadline)], ['发送', instant(v.sentAt)],
+        ['送达', instant(v.receivedAt)], ['结算', instant(v.finishedAt)],
+        ['可信属性确认', instant(v.confirmedAt)], ['确认样本', v.readingId || '—'], ['迟到回执时间', instant(v.lateAt)]]} />
     </details>}
   </article>
 }
@@ -70,7 +75,7 @@ export default function Results({ item }: { item: Batch }) {
     <Totals counts={v.counts} />
     <div className={s.note}>
       <div>{!preview && '当前第 ' + v.currentWave + ' 批 · '}共 {v.waves} 批 · 每批最多 {i.batchSize} 台 · 单台超时 {i.timeoutSeconds} 秒</div>
-      <div>累计 {i.failureLimit} 台失败、待核对或发送前被拦截即暂停{i.pauseBetween && ' · 每批结束后暂停'}</div>
+      <div>累计 {i.failureLimit} 台失败、结果未知或发送前被拦截即暂停{i.pauseBetween && ' · 每批结束后暂停'}</div>
       <div>{describeInputs(i.inputsJson, v.parameters)}</div>
       {v.parameters?.some(p => p.mixed) && <div>目标间规格不同，未合并标注单位。请按各设备的能力版本核对。</div>}
       <div className={s.code}>原始输入 {i.inputsJson}</div>
@@ -80,7 +85,8 @@ export default function Results({ item }: { item: Batch }) {
         <div><PageLink to="audit" params={{ cause: v.id }} label="查看相关审计" /></div>
       </div>}
     </div>
-    {v.counts.unknown > 0 && <div>结果不明的目标仅对账。请到设备动作页按操作号核对现场结果。</div>}
+    {v.counts.unknown > 0 && <div>已核对 {v.reconciled ?? 0} 台 · 待核对 {pendingChecks(v)} 台
+      {pendingChecks(v) > 0 && '。请到设备动作页按操作号核对现场结果。'}</div>}
     <div className={css.targets}>{item.items.map(row =>
       <Target key={row.nodeId} item={row} preview={preview} route={routes.get(row.nodeId)} />)}</div>
   </div>

@@ -42,6 +42,10 @@ export function problem(f: FieldSpec, value = '') {
   return ''
 }
 
+export function pendingChecks(v: BatchProgress) {
+  return Math.max(0, v.counts.unknown - (v.reconciled ?? 0))
+}
+
 export function batchLabel(v: BatchProgress) {
   const params = v.parameters?.map(p => {
     const value = p.value === 'true' ? '是' : p.value === 'false' ? '否' : p.value || '见详情'

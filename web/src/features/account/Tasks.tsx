@@ -6,7 +6,7 @@ import type { TaskQuery, TaskSummary } from '../../api/generated'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import Segments from '../../patterns/Segments'
 import NextStep from '../../patterns/NextStep'
-import { batchLabel } from '../../patterns/deviceFields'
+import { batchLabel, pendingChecks } from '../../patterns/deviceFields'
 import { useRead } from '../../patterns/useRead'
 import { useQuery } from '../../patterns/useQuery'
 import { useListPosition } from '../../patterns/visits'
@@ -24,7 +24,7 @@ type Source = (typeof sources)[number]
 const states: Record<string, string> = { running: '进行中', pending: '待处理', failed: '失败', finished: '完成' }
 const colors: Record<string, string> = { running: 'processing', pending: 'warning', failed: 'error', finished: 'default' }
 const status: Record<string, string> = {
-  executed: '已核对 · 已执行', not_executed: '已核对 · 未执行',
+  executed: '已核对 · 已执行', not_executed: '已核对 · 未执行', reconciled: '已人工核对',
   review: '待核对', paused: '已暂停', draining: '本批结束后暂停', stopping: '正在停止', stopped: '已停止',
   disabled: '已停用', unknown: '回执待核对', partial: '部分执行成功', revoked: '授权失效', running: '执行中',
   timeout: '超时', waiting: '等待中', success: '成功', cancelled: '已取消', failed: '执行失败', skipped: '已跳过',
@@ -108,7 +108,8 @@ export default function Tasks(props: Context) {
         data-list-row={source.id + v.id}>
         <div className={s.grow}>
           <strong>{v.name}</strong> · {source.label}
-          {v.batch && <div>{batchLabel(v.batch)} · 待发 {v.batch.counts.waiting} 台</div>}
+          {v.batch && <div>{batchLabel(v.batch)} · 待发 {v.batch.counts.waiting} 台
+            {pendingChecks(v.batch) > 0 && ' · 待核对 ' + pendingChecks(v.batch) + ' 台'}</div>}
           <div><CopyableID value={v.id} label="复制任务编号" /></div>
           <div>创建人 {names.get(v.actor) || <CopyableID value={v.actor} label="复制创建人编号" />} · 更新于 {new Date(v.updatedAt).toLocaleString()}</div>
         </div>

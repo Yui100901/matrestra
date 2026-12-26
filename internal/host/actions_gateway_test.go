@@ -69,6 +69,10 @@ func TestHTTPSActionsPinnedGateway(t *testing.T) {
 			return
 		}
 		delivered <- v
+		if calls.Load() == 2 {
+			// Lose the gateway response only after the peer has the command.
+			panic(http.ErrAbortHandler)
+		}
 		w.WriteHeader(http.StatusAccepted)
 	}))
 	gateway.TLS = &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}, ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: pool}
@@ -124,6 +128,37 @@ func TestHTTPSActionsPinnedGateway(t *testing.T) {
 	if calls.Load() != 1 {
 		t.Fatal(calls.Load())
 	}
+
+	in.EndpointID = routeAction(t, h, addr.IP.String(), addr.Port)
+	in.NodeRevision, in.TimeoutSeconds = h.node.Revision, 30
+	lost := submitAction(t, s, ctx, in)
+	w.Cycle(t.Context())
+	select {
+	case cmd = <-delivered:
+	default:
+		t.Fatal("gateway did not read command")
+	}
+	ref := api.ActionRef{ID: lost.ID}
+	if v, err := s.Get(ctx, ref); err != nil || v.State != "sent" || v.Reason != "transport" || cmd.OperationID != lost.ID {
+		t.Fatal("missing response", v, err)
+	}
+	h.advance(31 * time.Second)
+	for range 3 {
+		w.Cycle(t.Context())
+	}
+	poll(t, h, "")
+	unknown, err := s.Get(ctx, ref)
+	if err != nil || unknown.State != "unknown" || unknown.Attempts != 1 || calls.Load() != 2 {
+		t.Fatal("replayed after gateway disconnect", unknown, err, calls.Load())
+	}
+	h.advance(time.Second)
+	if _, err = h.client.ReportResult(t.Context(), success(&cmd)); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := s.Get(ctx, ref); err != nil || v.State != "unknown" || v.LateOutcome != "succeeded" || v.LateAt <= v.FinishedAt || v.FinishedAt != unknown.FinishedAt {
+		t.Fatal("late receipt changed gateway history", v, err)
+	}
+	t.Log("mTLS gateway dropped after delivery, one attempt, unknown, late success separate")
 }
 
 type controlledGateway struct {
