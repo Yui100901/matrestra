@@ -20,8 +20,9 @@ type Vault interface {
 }
 type Service struct {
 	access.Runtime
-	Resolve func(context.Context, *sql.Tx, string, string) (api.NodeDetail, error)
-	Vault   Vault
+	Resolve   func(context.Context, *sql.Tx, string, string) (api.NodeDetail, error)
+	Inventory func(context.Context, *sql.Tx, string) ([]api.Node, error)
+	Vault     Vault
 }
 
 func address(n api.NodeDetail, id string) string {

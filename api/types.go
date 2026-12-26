@@ -132,6 +132,7 @@ var Endpoints = []Endpoint{
 	{"serviceProbe", "POST", "/api/v1/services/probe", ServiceDetail{}, ServiceRef{}},
 
 	{"sshDetail", "POST", "/api/v1/ssh/detail", SSHDetail{}, NodeRef{}},
+	{"sshStatuses", "GET", "/api/v1/ssh/statuses", []SSHStatus{}, nil},
 	{"sshObserve", "POST", "/api/v1/ssh/observe", SSHResult{}, SSHRef{}},
 	{"sshReview", "POST", "/api/v1/ssh/review", Ticket{}, SSHReview{}},
 	{"sshApply", "POST", "/api/v1/ssh/apply", SSHBinding{}, SSHApply{}},
@@ -250,6 +251,7 @@ var Endpoints = []Endpoint{
 	{"nodePublish", "POST", "/api/v1/nodes/types/publish", NodeType{}, PublishNodeType{}},
 	{"nodeList", "GET", "/api/v1/nodes", []Node{}, nil},
 	{"nodeDetail", "POST", "/api/v1/nodes/detail", NodeDetail{}, NodeRef{}},
+	{"nodeHistory", "POST", "/api/v1/nodes/history", []NodeRevision{}, NodeRef{}},
 	{"nodePreview", "POST", "/api/v1/nodes/preview", NodeImpact{}, NodeChange{}},
 	{"nodeReview", "POST", "/api/v1/nodes/review", Ticket{}, NodeReview{}},
 	{"nodeSave", "POST", "/api/v1/nodes/save", Node{}, SaveNode{}},

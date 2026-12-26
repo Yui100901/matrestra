@@ -80,7 +80,7 @@ func registerSSH(t *testing.T, h *roleLab, member api.Member, actor context.Cont
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &sshLab{roleLab: h, actor: actor, user: member, svc: &sshapp.Service{Runtime: h.runtime(), Resolve: inventory.Resolve, Vault: v}, secrets: v}
+	r := &sshLab{roleLab: h, actor: actor, user: member, svc: &sshapp.Service{Runtime: h.runtime(), Resolve: inventory.Resolve, Inventory: inventory.Inventory, Vault: v}, secrets: v}
 	r.config = api.SSHConfig{EndpointID: node.Endpoints[0].ID, Method: "password", User: user}
 	r.binding.SSHRef = api.SSHRef{NodeID: n.ID, NodeRevision: n.Revision}
 	r.changeSecret(t, api.VaultChange{Action: "create", Name: "受控连接" + alias, Purpose: "connection"}, password)
@@ -203,6 +203,11 @@ func TestHostSSHAdmissionAndRotation(t *testing.T) {
 		item, err := r.svc.Detail(reader, api.NodeRef{ID: r.binding.NodeID})
 		if err != nil || item.ProbeStatus != status || (item.ProbedAt > 0) != (status != "") {
 			t.Fatal("last explicit probe", item.ProbeStatus, item.ProbedAt, err)
+		}
+		rows, err := r.svc.Statuses(reader)
+		if err != nil || len(rows) != 1 || rows[0].NodeID != r.binding.NodeID || rows[0].State != item.Binding.State ||
+			rows[0].ProbeStatus != status || rows[0].ProbedAt != item.ProbedAt {
+			t.Fatal("batch status disagrees with detail", rows, err)
 		}
 	}
 	r.observe(t, first)

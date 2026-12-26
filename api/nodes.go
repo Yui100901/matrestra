@@ -91,10 +91,24 @@ type NodeChange struct {
 	Endpoints []NodeEndpoint `json:"endpoints"`
 }
 type NodeImpact struct {
-	Current       *NodeDetail `json:"current"`
-	Breaking      []string    `json:"breaking"`
-	Referenced    bool        `json:"referenced"`
-	RequiresProof bool        `json:"requiresProof"`
+	Current          *NodeDetail       `json:"current"`
+	Breaking         []string          `json:"breaking"`
+	Referenced       bool              `json:"referenced"`
+	CatalogReference bool              `json:"catalogReference,omitempty"`
+	Groups           []NodeGroupEffect `json:"groups,omitempty"`
+	RequiresProof    bool              `json:"requiresProof"`
+}
+type NodeGroupEffect struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Revision  int64  `json:"revision"`
+	Snapshots int    `json:"snapshots"`
+}
+type NodeRevision struct {
+	Revision  int64 `json:"revision"`
+	Version   int64 `json:"version"`
+	Endpoints int   `json:"endpoints"`
+	ChangedAt int64 `json:"changedAt"`
 }
 type NodeReview struct {
 	Change NodeChange `json:"change"`
