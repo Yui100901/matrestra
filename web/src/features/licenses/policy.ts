@@ -9,13 +9,15 @@ export const titles: Record<string, string> = {
   transfer: '换机', unbind: '解绑', limits: '调整上限', activate: '激活绑定', replace: '到期替换',
 }
 export const warnings: Record<string, string> = {
-  issue: '成功后仅显示一次密钥。请单独保管，丢失后须吊销并重新签发。',
+  issue: '签发会生成可激活的密钥，请先验证身份。成功后仅显示一次密钥。请单独保管，丢失后须吊销并重新签发。',
   renew: '未激活时增加时长。已到期的许可从提交时起算，旧席位不会恢复。',
   shorten: '缩期可能导致立即到期，关联席位也会缩短。',
   revoke: '将使许可与对应绑定失效。恢复许可后须重新激活。',
-  restore: '恢复不会延长原有期限。',
+  restore: '恢复不会延长原有期限，也不会恢复旧绑定。仍符合期限的许可可重新激活。',
   ban: '封禁将解除绑定并停止授权。',
   unban: '解除封禁后仍处于吊销状态。',
+  archive: '将移出当前许可清单，结束其余绑定并收回席位。归档后可取回或清理。',
+  unarchive: '取回后保留原许可状态，已结束的绑定不会恢复。',
   cleanup: '永久清除许可摘要、提示和权益，保留审计。此操作无法撤销。',
   transfer: '旧绑定立即失效，新安装需使用自己的身份与绑定。',
   unbind: '旧绑定立即失效。该设备不能凭保留的密钥直接重新绑定。',
@@ -43,9 +45,17 @@ export function cutoverSummary(c: LicenseCutover): [string, string][] {
     ['操作人已核验', '原许可有效，旧端已拒绝登记、兑换、补发、续期和心跳']]
 }
 
+// The server sets timestamps at commit. Compare the access outcome and the
+// live dependencies without treating a later clock sample as a conflict.
+export function snapshot(v: LicenseImpact) {
+  return JSON.stringify([v.current, v.next?.state, v.productRevision, v.destinationRevision, v.deviceRevision,
+    v.affected, v.occupied, v.displaced, v.overLimit, v.repeated])
+}
+
 export function summary(c: LicenseChange, impact: LicenseImpact): [string, string][] {
   const rows: [string, string][] = [['产品标识', c.productId]]
   const { current, next } = impact
+  if (impact.productRevision) rows.push(['产品修订', String(impact.productRevision)])
   if (c.terms) {
     const t = c.terms
     if (c.cutover) {
@@ -65,10 +75,13 @@ export function summary(c: LicenseChange, impact: LicenseImpact): [string, strin
       ['并发上限', limit(current.terms.seatLimit) + ' → ' + limit(c.limits.seatLimit)])
     if (c.before) rows.push(['归档早于', at(c.before)])
     if (c.bindingId) rows.push(['原绑定', c.bindingId])
-    if (c.destination) rows.push(['目标安装', c.destination])
+    if (c.destination) rows.push(['目标安装', c.destination], ['目标安装修订', String(impact.destinationRevision)],
+      ['目标设备修订', String(impact.deviceRevision)])
     rows.push(['影响安装', impact.affected.join('、') || '无'])
-    if (c.limits || impact.displaced.length) rows.push(['将释放席位', impact.displaced.length + ' 席'],
-      ['释放席位的安装', impact.displaced.join('、') || '无'])
+    if (['limits', 'shorten', 'ban', 'revoke', 'archive', 'transfer', 'unbind'].includes(c.action)) {
+      rows.push(['范围内实际占位', impact.occupied.length + ' 席'], ['占位的安装', impact.occupied.join('、') || '无'],
+        ['将释放席位', impact.displaced.length + ' 席'], ['释放席位的安装', impact.displaced.join('、') || '无'])
+    }
   }
   return rows
 }

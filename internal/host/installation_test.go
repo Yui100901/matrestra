@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -143,11 +144,24 @@ func TestBindingTransferRecallAndLowerLimits(t *testing.T) {
 	if err != nil || len(impact.OverLimit) != 1 || impact.OverLimit[0] != b.installation.ID {
 		t.Fatal("missing excess list", err)
 	}
-	if _, err := h.licensing.Review(h.seller, api.LicenseReview{Proof: operatorProof(), Change: lower}); !errors.Is(err, access.ErrConflict) {
+	if _, err := h.licensing.Review(h.seller, api.LicenseReview{Change: lower}); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("silent reduction", err)
+	}
+	if _, err := h.licensing.Apply(h.seller, api.ApplyLicense{Change: lower}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("bypassed excess binding check", err)
 	}
 	move := changeLicense(d.License, "transfer", 0)
 	move.BindingID, move.Destination = first.BindingID, c.installation.ID
+	impact, err = h.licensing.Preview(h.seller, move)
+	if err != nil || impact.ProductRevision != h.productA.Revision || impact.DestinationRevision != c.installation.Revision || impact.DeviceRevision < 1 ||
+		!slices.Equal(impact.Affected, []string{a.installation.ID}) || !slices.Equal(impact.Occupied, impact.Affected) || !slices.Equal(impact.Displaced, impact.Occupied) {
+		t.Fatal("transfer did not show the exact source and destination effects", err)
+	}
+	occupied := move
+	occupied.Destination = b.installation.ID
+	if _, err := h.licensing.Review(h.seller, api.LicenseReview{Change: occupied}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("already bound destination", err)
+	}
 	cmd := h.command(t, h.seller, move)
 	fail := errors.New("injected lease callback failure")
 	h.licensing.Recall = func(_ context.Context, _ *sql.Tx, r contract.Recall) error {

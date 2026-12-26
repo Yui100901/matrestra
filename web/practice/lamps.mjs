@@ -124,7 +124,7 @@ async function provision(url, code, runtime, context, lamps) {
       lamps.push(await lamp(device, level))
     }
     const group = { name: '练习室照明', members: lamps.map(v => ({ id: v.snapshot().id, revision: 1, sceneRole: '照明' })) }
-    const { token } = await api(setup, url, 'nodes/groups/review', { group, proof: { password: installer.password } })
+    const { token } = await api(setup, url, 'nodes/groups/review', { group })
     await api(setup, url, 'nodes/groups/save', { group, token })
     const actor = await member(admin, context, url, 'operator', '灯光练习员', space)
     await assign(admin, url, actor.id, '练习调光和复核', ['nodes.read', 'nodes.groups', 'nodes.manage', 'identity.read',

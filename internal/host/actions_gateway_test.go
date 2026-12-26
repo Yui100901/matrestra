@@ -33,7 +33,7 @@ func routeAction(t *testing.T, h *sensorLab, host string, port int) string {
 	e := &current.Endpoints[0]
 	e.Host, e.Port = host, port
 	c := api.NodeChange{ID: h.node.ID, Name: h.node.Name, TypeID: h.node.TypeID, Version: h.node.Version, Revision: h.node.Revision, Action: "update", Endpoints: current.Endpoints}
-	ticket, err := inv.Review(h.manager, api.NodeReview{Change: c, Proof: operatorProof()})
+	ticket, err := inv.Review(h.manager, api.NodeReview{Change: c})
 	if err != nil {
 		t.Fatal(err)
 	}

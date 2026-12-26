@@ -41,7 +41,12 @@ export async function center(admin, editor, url, code, { name = '绘图软件', 
   }
   const manage = async (target, action, options = {}) => {
     const d = (await api(editor, url, 'devices')).find(v => v.id === target.device.id)
-    return save('devices', { action, revision: d.revision, nodeId: d.node.id, nodeRevision: d.node.revision, ...options })
+    const change = { action, revision: d.revision, nodeId: d.node.id, nodeRevision: d.node.revision, ...options }
+    if (['offline', 'ban', 'unban', 'revoke'].includes(action)) {
+      const { token } = await api(editor, url, 'devices/review', { change })
+      return api(editor, url, 'devices/apply', { change, token })
+    }
+    return save('devices', change)
   }
   const issue = async (durationSeconds, bindingLimit = 3, seatLimit = 2) => {
     const result = await save('licenses', { action: 'issue', productId: p.id, requestId: secret(), count: 1,

@@ -42,12 +42,32 @@ func (s *Service) PreviewTable(ctx context.Context, t api.NodeTable) ([]api.Node
 	err = s.Run(ctx, "nodes.import_preview", "nodes.import", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		var err error
 		result, err = s.compareRows(ctx, tx, a, rows)
-		return err
+		if err != nil {
+			return err
+		}
+		for i := range result {
+			if _, err := s.rowDependencies(ctx, tx, a.Space, &result[i]); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
 	return result, nil
+}
+
+// An imported rename also moves the current revision. Project only the
+// effects of that move, never endpoints or other modules' source details.
+func (s *Service) rowDependencies(ctx context.Context, tx *sql.Tx, space string, row *api.NodeImportRow) (dependencies, error) {
+	if row.Action != "update" {
+		return dependencies{}, nil
+	}
+	d, err := s.dependencies(ctx, tx, space, row.ID)
+	row.Referenced = d.Links != "" || d.Grouped
+	row.Frozen = d.Frozen != ""
+	return d, err
 }
 
 func (s *Service) optionalScope(ctx context.Context, tx *sql.Tx, point string) (access.Filter, error) {

@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { launch, withHost } from './runtime.mjs'
 import { checkIntake } from './node-intake.mjs'
+import { nodeSaves } from './node-saves.mjs'
 import { typeDraft } from '../src/features/inventory/typeDraft.ts'
-import { api, apply, assign, bootstrap, button, check, choose, enable, field, identifier, member, noOverflow, text, verifyCopy } from './live.mjs'
+import { acknowledge, api, apply, assign, bootstrap, button, check, choose, enable, field, identifier, member, noOverflow, text, verifyCopy } from './live.mjs'
 
 const descriptor = typeDraft({ name: '属性', token: 'do-not-keep', schema: {
   properties: [{ key: 'x', value: 'do-not-keep' }], events: [],
@@ -101,9 +102,9 @@ try {
     await choose(editor, '端点1绑定能力', '动作 · reset · 高风险')
     await editor.keyboard.press('Escape')
     await noOverflow(editor)
-    await button(editor, '预览登记影响').click()
-    await button(dialog, '确认登记').click()
-    await dialog.waitFor({ state: 'hidden' })
+    await button(editor, '保存节点').click()
+    await text(editor, '已保存 控制器 · 修订 1').waitFor()
+    assert.equal(await dialog.count(), 0)
     await button(editor, '节点详情').click()
     await text(editor, '温控').waitFor()
     const [created] = await api(editor, url, 'nodes')
@@ -114,8 +115,14 @@ try {
     await button(editor, '编辑节点').click()
     await field(editor, '节点名称').fill('控制器一')
     await field(editor, '端点1主机').fill('new.test')
-    await button(editor, '预览登记影响').click()
-    await apply(editor, writer.password)
+    await button(editor, '保存节点').click()
+    await dialog.getByText(/node1.test/).waitFor()
+    await dialog.getByText(/new.test/).waitFor()
+    await button(dialog, '取消').click()
+    await dialog.waitFor({ state: 'hidden' })
+    assert.equal((await api(editor, url, 'nodes/detail', { id: created.id })).revision, 1)
+    await button(editor, '保存节点').click()
+    await acknowledge(editor, '/nodes/review')
     await text(editor, '已保存 控制器一 · 修订 2').waitFor()
     const [node] = await api(editor, url, 'nodes')
     assert.equal(node.revision, 2)
@@ -139,12 +146,10 @@ try {
     await editor.waitForFunction(() => document.activeElement?.textContent === '新建分组')
     await button(editor, '新建分组').click()
     await field(editor, '组名').fill('会议室')
-    await button(quick, '预览分组变更').click()
-    const groupReview = editor.getByRole('dialog', { name: '核对分组变更' })
-    await groupReview.waitFor()
+    await editor.route('**/api/v1/nodes/groups/save', route => route.abort(), { times: 1 })
+    await button(quick, '保存空组').click()
+    await quick.getByRole('alert').waitFor()
     assert.equal(await dialog.count(), 1)
-    await button(groupReview, '取消').click()
-    await quick.waitFor()
     assert.equal(await field(quick, '组名').inputValue(), '会议室')
     assert.equal((await api(editor, url, 'nodes/groups')).length, 0)
     await button(quick, '配置成员与角色').click()
@@ -154,7 +159,13 @@ try {
     await choose(editor, '加入节点', node.name + ' · ' + node.id)
     await field(editor, '场景角色1').fill('主控')
     await button(editor, '预览分组变更').click()
-    await apply(editor, writer.password)
+    await text(dialog, '保存后的成员 · 1 台').waitFor()
+    await button(dialog, '取消').click()
+    await dialog.waitFor({ state: 'hidden' })
+    assert.equal(await field(editor, '场景角色1').inputValue(), '主控')
+    assert.equal((await api(editor, url, 'nodes/groups')).length, 0)
+    await button(editor, '预览分组变更').click()
+    await acknowledge(editor, '/nodes/groups/review')
     await button(editor, '成员与快照').click()
     await button(editor, '冻结目标').click()
     await button(dialog, '确认冻结').click()
@@ -200,7 +211,8 @@ try {
     await button(editor, '编辑分组').click()
     await field(editor, '场景角色1').fill('备用')
     await button(editor, '预览分组变更').click()
-    await apply(editor, writer.password)
+    await text(dialog, node.name + ' · 主控 → 备用').waitFor()
+    await acknowledge(editor, '/nodes/groups/review')
     await api(editor, url, 'nodes/groups/validate', { id: snapshot.id }, 409)
     await editor.goto(url + '/console/nodes')
     await button(editor, '节点详情').click()
@@ -244,9 +256,17 @@ try {
     assert.equal(await button(editor, '编辑节点').count(), 0)
     const retired = await api(editor, url, 'nodes/save', { change: { action: 'create', name: '退场设备',
       typeId: node.typeId, version: node.version, endpoints: [] } })
-    const change = { action: 'retire', id: retired.id, revision: retired.revision, endpoints: [] }
-    const approval = await api(editor, url, 'nodes/review', { change, proof: { password: writer.password } })
-    await api(editor, url, 'nodes/save', { change, token: approval.token })
+    await editor.goto(url + '/console/nodes?node=' + retired.id)
+    await button(editor, '删除节点').click()
+    await dialog.getByText(/删除将清除全部当前端点/).waitFor()
+    await identifier(dialog, retired.id).waitFor()
+    await button(dialog, '取消').click()
+    await dialog.waitFor({ state: 'hidden' })
+    assert.equal((await api(editor, url, 'nodes/detail', { id: retired.id })).revision, 1)
+    await button(editor, '删除节点').click()
+    await acknowledge(editor, '/nodes/review')
+    await text(editor, '已删除 退场设备 · 修订 2').waitFor()
+    await text(editor, '原节点不可用或无详情权限').waitFor()
     await editor.goto(url + '/console/catalog')
     await editor.getByRole('button', { name: /筛选条件（已选 0 项）/ }).click()
     await check(editor, '包含已删除').check()
@@ -290,8 +310,8 @@ try {
     await links.click()
     await text(editor, '固定标识').waitFor()
     const remove = { action: 'retire', id: last.id, revision: last.revision, endpoints: [] }
-    const proof = await api(editor, url, 'nodes/review', { change: remove, proof: { password: writer.password } })
-    await api(editor, url, 'nodes/save', { change: remove, token: proof.token })
+    const ack = await api(editor, url, 'nodes/review', { change: remove })
+    await api(editor, url, 'nodes/save', { change: remove, token: ack.token })
     await editor.goBack()
     await text(editor, '匹配 20 项').waitFor()
     assert.equal(await editor.getByRole('article').count(), 20)
@@ -318,6 +338,7 @@ try {
     console.log('Typed publication, endpoint editing, independent review, stale snapshots, scoped export and 320 px UI passed')
   }, run => run('setup-code'), 'inventory')
   await checkIntake(browser)
+  await nodeSaves(browser)
 } finally {
   await browser.close()
 }

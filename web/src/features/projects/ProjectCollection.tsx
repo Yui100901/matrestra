@@ -72,7 +72,8 @@ export default function ProjectCollection({ client, account, deleted = false }: 
   }
   function editing(next?: Edit) {
     action.clear()
-    creation.clear()
+    if (next) creation.clear()
+    else creation.reset()
     setEdit(next)
   }
   function saved(p: Project) {
