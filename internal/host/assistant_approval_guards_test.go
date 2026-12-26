@@ -15,8 +15,80 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/ai/agent"
 	assistant "github.com/Yui100901/matrestra/internal/modules/ai/app"
 	"github.com/Yui100901/matrestra/internal/modules/ai/draft"
+	"github.com/Yui100901/matrestra/internal/modules/iam/domain"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
+
+func TestAssistantDraftPolicyManagerCannotReview(t *testing.T) {
+	h := assistantToolsLab(t)
+	manager, err := h.s.Me(h.manager)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.bind(t, manager.Member, h.create(t, "兼任审批人", "ai.use", "ai.approve"), domain.Whole)
+	h.configure(t, true)
+	for _, action := range []string{"approve", "reject"} {
+		p := h.submit(t, "template")
+		checkReview(t, h.ProposalReviews, h.manager, "", "", false, false)
+		detail, err := h.Proposal(h.manager, api.AssistantOperation{ID: p.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if slices.Contains(detail.Proposal.Actions, action) {
+			t.Error("policy manager offered", action, "despite empty task list")
+		}
+		d := proposalReview(p, action)
+		ticket, err := h.ReviewDecision(h.manager, d)
+		if err == nil || ticket.Token != "" {
+			t.Error("policy manager received", action, "ticket")
+		}
+		if got, err := h.ApplyDecision(h.manager, api.AssistantDecisionApply{Decision: d.Decision, Token: ticket.Token}); err == nil {
+			t.Error("policy manager applied", action, "state", got.State)
+		}
+	}
+	// Emulate a previously recorded approval by the editor of that exact
+	// policy revision. Even a pending execution ticket must not honor it.
+	approved := h.approved(t, h.submit(t, "template"))
+	in := h.ticket(t, h.editor, approved, "execute")
+	err = h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE ai_tool_policies SET updated_by=?
+ WHERE space_id=? AND tool=? AND member_id=? AND graph_id=? AND revision=?`,
+			approved.ApprovedBy, manager.Space.ID, approved.Tool.ID, approved.MemberID, approved.Target.ID, approved.PolicyRevision)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.refuse(t, in)
+	h.verifyDraft(t, 1)
+}
+
+func TestAssistantDraftRequiresOriginalPolicyEditor(t *testing.T) {
+	h := assistantToolsLab(t)
+	h.configure(t, true)
+	p := h.submit(t, "template")
+	checkReview(t, h.ProposalReviews, h.reviewer, p.ID, "graph.save_draft", true, true)
+	in := h.ticket(t, h.reviewer, p, "reject")
+	// Only the newest policy revision is available in a restored ledger.
+	if err := h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "UPDATE ai_tool_policies SET revision=revision+1 WHERE graph_id=?", p.Target.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	checkReview(t, h.ProposalReviews, h.reviewer, "", "", false, false)
+	if _, err := h.ApplyDecision(h.reviewer, in); err == nil {
+		t.Fatal("accepted decision for unknown policy editor")
+	}
+	detail, err := h.Proposal(h.reviewer, api.AssistantOperation{ID: p.ID})
+	if err != nil || len(detail.Proposal.Actions) != 0 || detail.Proposal.State != "pending" {
+		t.Fatal("old proposal must remain readable without review actions", err)
+	}
+	if v, err := h.ApplyDecision(h.editor, h.ticket(t, h.editor, p, "withdraw")); err != nil || v.State != "revoked" {
+		t.Fatal("owner could not withdraw obsolete proposal", err)
+	}
+	h.verifyDraft(t, 1)
+}
 
 func (h *toolLab) refuse(t *testing.T, in api.AssistantDecisionApply) {
 	t.Helper()
