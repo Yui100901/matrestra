@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Alert, Input, Select, Tabs, Tag } from 'antd'
 import type { Project } from '../../api/generated'
-import { useProjectTarget } from '../../patterns/projectTarget'
+import { useProjectAddress, useProjectTarget } from '../../patterns/projectTarget'
+import { useNavigation } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import NextStep from '../../patterns/NextStep'
 import ProjectStart from '../projects/ProjectStart'
@@ -20,10 +21,11 @@ import s from '../../patterns/Fields.module.css'
 
 export default function Delivery(props: Context) {
   const { client, account } = props
-  const params = new URLSearchParams(location.search)
+  const { params, replaceQuery } = useNavigation()
   const canRead = account.scoped.includes('projects.read')
   const [target, setTarget] = useProjectTarget()
   const exact = useQuery(client, 'projectDetail', { id: target ?? '' }, canRead && !!target)
+  useProjectAddress(target, exact.data?.project, !canRead || !!exact.error)
   const [projects, list] = useState<Project[]>([])
   const [selected, choose] = useState<Project>()
   const [loaded, setLoaded] = useState(false)
@@ -66,15 +68,11 @@ export default function Delivery(props: Context) {
       retry={() => { update(n => n + 1); exact.reload() }} />}
     {(!canRead || (loaded && !projects.length && !target && !filter)) && <ProjectStart account={account} from="delivery" />}
     {loaded && !projects.length && filter && <NextStep kind="filtered" clear={() => search('')} />}
-    {project && <Tabs destroyOnHidden key={project.id} defaultActiveKey={new URLSearchParams(location.search).get('panel') || 'repos'}
-      onChange={key => {
-        const url = new URL(location.href)
-        url.searchParams.set('panel', key)
-        history.replaceState(history.state, '', url)
-      }} items={[
+    {project && <Tabs destroyOnHidden key={project.id} defaultActiveKey={params.get('panel') || 'repos'}
+      onChange={key => replaceQuery(query => query.set('panel', key))} items={[
       { key: 'repos', label: '项目仓库', children: <Repositories client={client} project={project} /> },
       { key: 'builds', label: '构建配置', children: <Builds client={client} project={project}
-        task={project.id === params.get('project') ? params.get('build') ?? '' : ''} /> },
+        task={project.id === params.get('project') && params.getAll('build').length === 1 ? params.get('build') ?? '' : ''} /> },
       { key: 'wizard', label: '项目向导', children: <Wizard {...props} project={project} /> },
       ...(props.account.scoped.includes('delivery.artifacts') ? [{ key: 'artifacts', label: '产物台账', children: <Artifacts client={client} project={project} /> }] : []),
       ...(props.account.scoped.includes('delivery.artifacts') ? [{ key: 'deploy', label: '跨机部署', children: <Deployments client={client} project={project} /> }] : []),

@@ -49,9 +49,11 @@ export default function Workspace(props: Context) {
     && (p.id !== 'effective' || account.permissions.includes('iam.members'))
     && (!passwordPrompt || p.id === 'security')).map(p => ({ ...p, section: section(p.id),
       alias: p.alias?.requires.every(visible) ? p.alias : undefined }))
-  const workspace = useMemo<WorkspaceSelection>(() => ({}), [client, account.space.id, account.member.id])
+  const workspace = useMemo<WorkspaceSelection>(() => ({
+    project: history.state?.reselectProject ? null : undefined,
+  }), [client, account.space.id, account.member.id])
   const [recent, remember] = useState<string[]>([])
-  const { entry, route, navigate, openSection, returnPath } = useVisits(mayLeave)
+  const { entry, route, navigate, openSection, replaceQuery, returnPath } = useVisits(mayLeave)
   const previous = returnPath && links.find(v => v.href === returnPath || v.alias?.href === returnPath ||
     (v.id === 'home' && ['/', '/console', '/console/'].includes(returnPath)))
   const [local, localReturn] = useState(false)
@@ -94,7 +96,7 @@ export default function Workspace(props: Context) {
     try {
       if (space) await op.call('switchSpace', { id: space })
       else await op.call('logout', undefined)
-      history.replaceState(null, '', '/console/home')
+      history.replaceState(space ? { reselectProject: true } : null, '', '/console/home')
       refresh(space ? '' : '已退出登录')
     } catch (err) {
       setError(reason(err))
@@ -116,7 +118,7 @@ export default function Workspace(props: Context) {
       options={account.spaces.map(space => ({ value: space.id, label: space.name + ' · ' + space.slug }))}
       onChange={value => void leave(value)} />
     : <div className={s.space}>
-      <span>{account.space.name} · {account.space.slug}</span>
+      <span title={account.space.name + ' · ' + account.space.slug}>{account.space.name} · {account.space.slug}</span>
       {!passwordPrompt && (links.some(v => v.id === 'spaces')
         ? <Button type="link" size="small" onClick={() => navigate('/console/spaces')}>管理空间</Button>
         : <small>唯一可用空间</small>)}
@@ -126,13 +128,13 @@ export default function Workspace(props: Context) {
         items: personal.map(p => ({ key: p.href, icon: <span aria-hidden="true">{p.icon}</span>, label: p.label })),
         onClick: ({ key }) => navigate(key),
       }}>
-        <Button aria-label="账号菜单" type="text" icon={<UserOutlined aria-hidden="true" />}>
+        <Button aria-label="账号菜单" className={s.accountMenu} type="text" icon={<UserOutlined aria-hidden="true" />}>
           <span className={s.username}>{account.member.displayName}</span><DownOutlined aria-hidden="true" />
         </Button>
       </Dropdown>}
       <Button icon={<LogoutOutlined aria-hidden="true" />} onClick={() => void leave()}>退出</Button>
     </>}>
-    <NavigationContext.Provider value={{ workspace, links, recent, navigate, params, node, selectNode, memory: entry.memory, hasReturn, localReturn }}>
+    <NavigationContext.Provider value={{ workspace, links, recent, navigate, replaceQuery, params, node, selectNode, memory: entry.memory, hasReturn, localReturn }}>
       {previous && hasReturn && !local && <div className={s.back}>
         <Button type="link" onClick={() => history.back()}>返回{previous.label}</Button>
       </div>}
