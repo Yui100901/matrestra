@@ -1,7 +1,8 @@
 import { Button, Tag } from 'antd'
 import type { ModuleCheck, ModuleStatus } from '../../api/generated'
+import { useNavigation } from '../../patterns/Navigation'
 import { moduleName } from './moduleGuide'
-import { settings, status } from './hostSettings'
+import { settings, status, type CheckTarget } from './hostSettings'
 import s from '../../patterns/Fields.module.css'
 
 function Summary({ check }: { check: ModuleCheck }) {
@@ -10,7 +11,8 @@ function Summary({ check }: { check: ModuleCheck }) {
   return <span>{setting.name} <Tag color={check.ready ? 'green' : setting.optional ? undefined : 'orange'}>{status(check)}</Tag></span>
 }
 
-export function HostChecks({ item }: { item: ModuleStatus }) {
+export function HostChecks({ item, target }: { item: ModuleStatus; target?: CheckTarget }) {
+  const { hasReturn } = useNavigation()
   const rows = item.checks?.filter(c => settings[c.code]?.module === item.id)
   if (!rows?.length) return null
   return <section aria-label="宿主环境配置">
@@ -18,12 +20,19 @@ export function HostChecks({ item }: { item: ModuleStatus }) {
     <div className={s.muted}>由部署人员在进程环境配置并重启服务。此处只显示本机加载状态，不测试连接。</div>
     {rows.map(c => {
       const setting = settings[c.code]!
-      return <div key={c.code} className={s.row}>
+      const current = target?.check === c.code
+      return <div key={c.code} role="group" aria-label={setting.name} aria-current={current || undefined}
+        className={current ? s.row + ' ' + s.note : s.row} tabIndex={current ? -1 : undefined}>
         <div className={s.grow}>
           <Summary check={c} />
           <div className={s.code}>{setting.variables}</div>
         </div>
         <div className={s.grow}>{c.ready ? setting.yes : setting.no}</div>
+        {current && <div className={s.stack} style={{ flexBasis: '100%' }}>
+          <span>请由部署管理员在宿主进程环境中{target.instruction}。重启服务后点击「刷新」复核加载状态，再回到业务页核对可用性。</span>
+          {item.id === 'delivery' && <span className={s.muted}>数量为宿主加载总数，当前项目能使用的范围还取决于空间、项目配置和权限。</span>}
+          {hasReturn && <div><Button onClick={() => history.back()}>返回来源页</Button></div>}
+        </div>}
       </div>
     })}
   </section>

@@ -37,6 +37,26 @@ export const hostTerms = (id: string) => id === 'platform' ?
   ['宿主环境', '备份', '校验', '恢复', '归档', '对账', 'CLI', 'backup', 'reconcile', 'archive-module', 'adopt-permission'] :
   Object.values(settings).filter(v => v.module === id).flatMap(v => [v.variables, v.name])
 
+// A link can select only these public checks, never an arbitrary setting,
+// module, search term or return address supplied by a caller.
+const linkedChecks = new Map([
+  ['git_sources', '登记本空间允许使用的 Git 仓库来源'],
+  ['build_hosts', '登记允许执行构建的隔离主机及策略'],
+  ['deploy_hosts', '登记允许部署的目标主机及环境策略'],
+  ['model_catalog', '核对模型目录格式、条目和凭据引用'],
+  ['agent_file', '核对适配器文件及宿主进程的读取权限'],
+])
+export type CheckTarget = { module: string; check: string; instruction: string }
+
+export function requestedCheck(params: URLSearchParams): CheckTarget | null | undefined {
+  if (!params.has('module') && !params.has('check')) return undefined
+  const module = params.get('module')
+  const check = params.get('check')
+  if (params.size !== 2 || !module || !check) return null
+  const instruction = linkedChecks.get(check)
+  return instruction && settings[check]?.module === module ? { module, check, instruction } : null
+}
+
 export function status(check: ModuleCheck) {
   if (check.ready) return check.count == null ? '已就绪' : check.count + ' 项'
   if (check.code === 'ops_root' || check.code === 'extra_networks') return '默认'

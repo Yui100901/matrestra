@@ -5,6 +5,57 @@ import { launch, withHost } from './runtime.mjs'
 import { api, assign, bootstrap, button, check as checkbox, choose, enable, field, member, noOverflow, text, whole } from './live.mjs'
 import { sensorModules } from './sensor-fixture.mjs'
 
+async function checkLinks(admin, viewer, url, full) {
+  const base = url + '/console/modules'
+  const ai = base + '?module=ai&check='
+  const git = base + '?module=delivery&check=git_sources'
+  const current = admin.locator('main [role=group][aria-current=true]')
+  let deniedReads = 0
+  viewer.on('request', req => { if (new URL(req.url()).pathname === '/api/v1/modules') deniedReads++ })
+  await viewer.goto(git)
+  await text(viewer, '没有访问权限').waitFor()
+  assert.equal(deniedReads, 0)
+  assert.equal(await viewer.getByText(/MATRESTRA_GIT_SOURCES/).count(), 0)
+  if (!full) {
+    await admin.goto(git)
+    await text(admin, '当前安装包未提供该自检项，请联系部署管理员核对。').waitFor()
+    assert.equal(await current.count(), 0)
+    assert.equal(await admin.getByText(/MATRESTRA_GIT_SOURCES/).count(), 0)
+    await noOverflow(admin)
+    return
+  }
+  for (const [check, variable, state] of [
+    ['model_catalog', 'MATRESTRA_AI_MODELS', '1 项'],
+    ['agent_file', 'MATRESTRA_AGENT_PATH', '已就绪'],
+  ]) {
+    await admin.goto(ai + check)
+    await text(current, variable).waitFor()
+    await text(current, state).waitFor()
+    await admin.locator('main [aria-current=true]:focus').waitFor()
+    assert.equal(await button(admin, '返回来源页').count(), 0)
+    for (const value of ['private-model.invalid', 'worker.mjs']) assert.ok(!(await admin.content()).includes(value))
+    await noOverflow(admin)
+  }
+  await choose(admin, '筛选模块状态', '已启用')
+  await admin.waitForURL(base)
+  await button(admin, '清空筛选').click()
+  await button(admin, '刷新').click()
+  await button(admin.getByRole('group', { name: 'ai', exact: true }), '查看自检').waitFor()
+  assert.equal(await current.count(), 0)
+
+  for (const query of ['module=delivery&check=model_catalog', 'module=ai&check=constructor',
+    'module=ai&check=model_catalog&check=agent_file', 'module=ai&module=delivery&check=agent_file',
+    'module=ai', 'check=agent_file', 'module=ai&check=model_catalog&return=private-value']) {
+    await admin.goto(base + '?' + query)
+    await text(admin, '自检链接不明确，请重新选择模块。').waitFor()
+    await admin.waitForURL(base)
+    assert.equal(await field(admin, '查找模块').inputValue(), '')
+    assert.equal(await current.count(), 0)
+    assert.equal(await button(admin, '收起自检').count(), 0)
+    assert.ok(!(await admin.content()).includes('private-value'))
+  }
+}
+
 const browser = await launch()
 try {
   for (const tag of ['sensors', 'complete']) {
@@ -39,6 +90,7 @@ try {
         const path = new URL(req.url()).pathname
         if (path.startsWith('/api/') && (req.method() !== 'GET' || /^\/api\/v1\/(ai|services|devices)(\/|$)/.test(path))) requests.push(path)
       })
+      await checkLinks(admin, viewer, url, full)
       await admin.goto(url + '/console/modules')
       const group = (page, id) => page.getByRole('group', { name: id, exact: true })
       const diagnostic = async (page, keyword, id) => {

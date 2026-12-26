@@ -8,27 +8,50 @@ import { useNavigation } from '../../patterns/Navigation'
 import { useRead } from '../../patterns/useRead'
 import { useListPosition } from '../../patterns/visits'
 import type { Context } from './Workspace'
+import { requestedCheck } from './hostSettings'
 import { describe, knownModules, searchModules, moduleName, relatedMenus } from './moduleGuide'
 import { checksByModule } from './readiness'
 import ModuleDetails from './ModuleDetails'
 import s from '../../patterns/Fields.module.css'
 
 const states: Record<string, string> = { enabled: '已启用', disabled: '已停用', draining: '排空中' }
+function clearAddress(params: URLSearchParams) {
+  for (const key of [...params.keys()]) params.delete(key)
+}
+
 export default function Modules({ client, account, accessCheck, refreshAccess }: Context) {
   const { data: list, error: failed } = useRead(client, 'modules', true, String(accessCheck))
   const [plan, setPlan] = useState<ModuleImpact>()
   const [busy, setBusy] = useState(false)
-  const { memory } = useNavigation()
-  const [query, search] = useState(memory.filters?.keyword ?? '')
-  const [state, filter] = useState(memory.filters?.filter ?? '')
-  const [selected, select] = useState(memory.filters?.kind ?? '')
+  const { memory, params, replaceQuery } = useNavigation()
+  const [request, address] = useState(() => requestedCheck(params))
+  const saved = request === undefined ? memory.filters : undefined
+  const [query, search] = useState(request?.module ?? saved?.keyword ?? '')
+  const [state, filter] = useState(saved?.filter ?? '')
+  const [expanded, select] = useState(saved?.kind ?? '')
+  const linked = request && list?.some(m => m.id === request.module && m.checks?.some(c => c.code === request.check)) ? request : undefined
+  const selected = linked?.module ?? expanded
   useListPosition(memory, !!list, { keyword: query, filter: state, kind: selected })
   const target = useRef<HTMLDivElement>(null)
   const jump = useRef('')
+  const focused = useRef(false)
   useEffect(() => {
+    if (request === null) replaceQuery(clearAddress)
+  }, [request, replaceQuery])
+  useEffect(() => {
+    // Focus once per visit, after the authorized list arrives. Background
+    // updates must not pull focus out of a search field or confirmation.
+    if (linked && !focused.current) {
+      const row = target.current?.querySelector<HTMLElement>('[role="group"][aria-current="true"]')
+      if (row) {
+        row.focus({ preventScroll: true })
+        row.scrollIntoView({ block: 'center' })
+        focused.current = true
+      }
+    }
     if (selected && jump.current === selected) target.current?.focus()
     jump.current = ''
-  }, [selected])
+  }, [selected, linked])
   const { message } = App.useApp()
 
   async function preview(m: ModuleStatus) {
@@ -55,11 +78,18 @@ export default function Modules({ client, account, accessCheck, refreshAccess }:
   const visible = searchModules(list?.filter(m => !state || state === m.state) ?? [], query)
   const missing = (state === 'absent' || !state && query.trim()) && list ?
     searchModules(knownModules.filter(id => !list.some(m => m.id === id)).map(id => ({ id })), query) : []
+  function choose(id: string) {
+    if (request !== undefined) {
+      address(undefined)
+      replaceQuery(clearAddress)
+    }
+    select(id)
+  }
   function locate(id: string) {
     jump.current = id
     search(id)
     filter('')
-    select(id)
+    choose(id)
   }
   return <div className={s.stack}>
     <PageHeader title="模块管理" description="变更影响整个平台。停用保留原有数据，未安装的模块需换包重启。"
@@ -67,11 +97,13 @@ export default function Modules({ client, account, accessCheck, refreshAccess }:
         <Button disabled={!list} onClick={() => locate('platform')}>宿主配置自检</Button>
         <Button onClick={refreshAccess}>刷新</Button>
       </div>} />
+    {request === null && <Alert type="warning" showIcon title="自检链接不明确，请重新选择模块。" />}
+    {request && list && !linked && <Alert type="warning" showIcon title="当前安装包未提供该自检项，请联系部署管理员核对。" />}
     <Panel title="查找模块">
       <div className={s.fields}>
         <Input aria-label="查找模块" allowClear placeholder="菜单名、标识或用途，如群控" value={query}
-          onChange={e => { search(e.target.value); select('') }} />
-        <Select aria-label="筛选模块状态" value={state} onChange={v => { filter(v); select('') }}
+          onChange={e => { search(e.target.value); choose('') }} />
+        <Select aria-label="筛选模块状态" value={state} onChange={v => { filter(v); choose('') }}
           options={[{ value: '', label: '所有已安装状态' }, ...Object.entries(states).map(([value, label]) => ({ value, label })),
             { value: 'absent', label: '未安装' }]} />
       </div>
@@ -96,7 +128,7 @@ export default function Modules({ client, account, accessCheck, refreshAccess }:
             <Status tone={m.state === 'enabled' ? 'success' : m.state === 'draining' ? 'warning' : 'neutral'}>
               {states[m.state]}
             </Status>
-            <Button aria-expanded={selected === m.id} onClick={() => select(selected === m.id ? '' : m.id)}>
+            <Button aria-expanded={selected === m.id} onClick={() => choose(selected === m.id ? '' : m.id)}>
               {selected === m.id ? '收起自检' : '查看自检'}
             </Button>
             {['platform', 'iam'].includes(m.id) ? <span className={s.muted}>必装</span> : m.state !== 'draining' &&
@@ -105,7 +137,7 @@ export default function Modules({ client, account, accessCheck, refreshAccess }:
               </Button>}
           </div>
           {selected === m.id && <div style={{ flexBasis: '100%', minWidth: 0 }}>
-            <ModuleDetails client={client} account={account} item={m} list={list} locate={locate} />
+            <ModuleDetails client={client} account={account} item={m} list={list} locate={locate} target={linked} />
           </div>}
         </div>)}
       {list && !visible.length && !missing.length && <div className={s.note}>没有匹配的模块，请尝试其他关键词或清空筛选。</div>}
