@@ -1,18 +1,43 @@
 import assert from 'node:assert/strict'
-import { createServer } from 'node:net'
+import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { readFileSync, unlinkSync } from 'node:fs'
+import { join } from 'node:path'
+import { createInterface } from 'node:readline'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, secret, text } from './live.mjs'
+import { acknowledge, api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, secret, settledDialog, text } from './live.mjs'
+import { authenticatorCode } from './totp.mjs'
+
+// Three loopback observations: unreachable, first pin, then a changed key.
+// The helper accepts no authentication and has no command or session channel.
+async function withSSH(tag, work) {
+  const rootLogin = tag === 'complete'
+  await withHost('dist-' + tag, async (url, code, { root }) => {
+    const bin = join(root, process.platform === 'win32' ? 'observations.exe' : 'observations')
+    execFileSync('go', ['build', '-trimpath', '-o', bin, './internal/modules/ssh/testdata/observations.go'], {
+      cwd: '..', env: { ...process.env, CGO_ENABLED: '0' },
+    })
+    const child = spawn(bin, [], { cwd: root, stdio: ['pipe', 'pipe', 'inherit'] })
+    const exited = once(child, 'close')
+    const lines = createInterface({ input: child.stdout })
+    try {
+      const [line] = await once(lines, 'line', { signal: AbortSignal.timeout(10000) })
+      await work(url, code, JSON.parse(line), rootLogin ? join(root, 'db', 'initial-root-password.txt') : undefined)
+    } finally {
+      lines.close()
+      child.stdin.end()
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM')
+      await exited
+    }
+  }, rootLogin ? undefined : run => run('setup-code'), tag)
+}
 
 const browser = await launch()
-const offline = createServer(socket => socket.destroy())
-offline.listen(0, '127.0.0.1')
-await once(offline, 'listening')
 try {
   for (const tag of ['ssh', 'complete']) {
-    await withHost('dist-' + tag, async (url, code) => {
-      const admin = await browser.newPage()
+    await withSSH(tag, async (url, code, remote, rootFile) => {
       const owner = await browser.newPage({ viewport: { width: 320, height: 880 } })
+      const admin = rootFile ? owner : await browser.newPage()
       const visitor = await browser.newPage()
       owner.setDefaultTimeout(12000)
       visitor.setDefaultTimeout(12000)
@@ -21,11 +46,22 @@ try {
         p.on('pageerror', err => errors.push(err.name))
         p.on('response', r => { if (r.status() >= 400) errors.push(new URL(r.url()).pathname) })
       }
-      await bootstrap(admin, url, code)
+      let user
+      if (rootFile) {
+        const password = readFileSync(rootFile, 'utf8').trim()
+        unlinkSync(rootFile)
+        await api(admin, url, 'login', { space: 'default', handle: 'root', password })
+        await api(admin, url, 'me/password/skip', {})
+        user = { ...(await api(admin, url, 'me')).member, password }
+      } else {
+        await bootstrap(admin, url, code)
+        user = await member(admin, owner, url, 'registrar', '节点维护员')
+      }
       await enable(admin, url, 'catalog', 'nodes', 'vault', 'ssh')
-      const user = await member(admin, owner, url, 'registrar', '节点维护员')
-      const reader = await member(admin, visitor, url, 'reviewer', '复核员')
-      await assign(admin, url, user.id, '节点接入', ['nodes.types', 'nodes.define', 'nodes.create', 'nodes.read', 'vault.manage',
+      assert.equal((await api(owner, url, 'me')).member.installationRoot, !!rootFile)
+      const space = rootFile ? 'default' : 'east'
+      const reader = await member(admin, visitor, url, 'reviewer', '复核员', space)
+      if (!rootFile) await assign(admin, url, user.id, '节点接入', ['nodes.types', 'nodes.define', 'nodes.create', 'nodes.read', 'vault.manage',
         'vault.use', 'ssh.read', 'ssh.manage', 'ssh.trust', 'ssh.observe', 'ssh.probe'])
       await assign(admin, url, reader.id, '只读 SSH', ['ssh.read'])
       await visitor.goto(url + '/console/ssh')
@@ -49,7 +85,7 @@ try {
         definition: { name: '构建节点', kind: 'server', schema: { properties: [], events: [], actions: [] } },
       })
       const node = await api(owner, url, 'nodes/save', { change: { action: 'create', name: '备用主机', typeId: definition.id, version: 1,
-        endpoints: [{ label: '主连接', host: '127.0.0.1', port: offline.address().port, transport: 'ssh', capabilities: [] }] } })
+        endpoints: [{ label: '主连接', host: '127.0.0.1', port: remote.port, transport: 'ssh', capabilities: [] }] } })
       const { endpoints } = await api(owner, url, 'nodes/detail', { id: node.id })
       const use = async (change, value = '') => {
         const { token } = await api(owner, url, 'vault/review', { change, value, proof: { password: user.password } })
@@ -59,12 +95,16 @@ try {
       const cred = await use({ action: 'create', name: '连接凭据', purpose: 'connection' }, password)
       await owner.goto(url + '/console/vault?node=' + node.id + '&endpoint=' + endpoints[0].id)
       await button(owner, '分配引用').click()
-      await choose(owner, '使用人', '节点维护员 · ' + user.id)
+      await choose(owner, '使用人', user.displayName + ' · ' + user.id)
       await button(owner, '填入来源页的目标').click()
       assert.equal(await field(owner, '目标标识').inputValue(), endpoints[0].id)
       await noOverflow(owner)
       await button(owner, '核对影响').click()
       await apply(owner, user.password)
+      if (rootFile) {
+        const factor = await api(owner, url, 'me/authenticator/begin', { password: user.password })
+        await api(owner, url, 'me/authenticator/enable', { code: authenticatorCode(factor.secret) })
+      }
       const open = async page => {
         await page.goto(url + '/console/ssh')
         await page.getByRole('heading', { name: 'SSH 主机连接', exact: true }).waitFor()
@@ -90,11 +130,37 @@ try {
         page.off('request', trace)
       }
       await open(owner)
-      await field(owner, 'SSH 登录用户').fill('runner')
-      await choose(owner, 'SSH 认证方式', '密码')
+      const posts = []
+      owner.on('request', request => {
+        const path = new URL(request.url()).pathname
+        if (path === '/api/v1/me/authenticator') posts.push('authenticator')
+        if (!/\/ssh\/(review|apply)$/.test(path)) return
+        const data = request.postDataJSON()
+        if (data.proof) posts.push('proof')
+        posts.push(path.endsWith('/review') ? 'review' : data.token ? 'apply' : 'save')
+      })
+      await field(owner, 'SSH 登录用户').fill('invalid name')
+      await choose(owner, 'SSH 认证方式', '远端密码')
       await choose(owner, '连接凭据', cred.id + ' · v1')
-      await button(owner, '预览接入配置').click()
-      await apply(owner, user.password)
+      assert.ok(await button(owner, '保存接入配置').isDisabled())
+      await field(owner, 'SSH 登录用户').fill('builder')
+      await button(owner, '保存接入配置').click()
+      await text(owner, '等待观测').waitFor()
+      assert.deepEqual(posts.splice(0), ['save'])
+      assert.ok(await button(owner, '核对接入变更').isDisabled())
+      await field(owner, 'SSH 登录用户').fill('runner')
+      await button(owner, '核对接入变更').click()
+      const cancel = await settledDialog(owner)
+      await cancel.getByText(/原配置.*builder@/).waitFor()
+      await cancel.getByText(/新配置.*runner@/).waitFor()
+      await noOverflow(owner)
+      await button(cancel, '取消').click()
+      await cancel.waitFor({ state: 'hidden' })
+      assert.equal((await api(owner, url, 'ssh/detail', { id: node.id })).binding.user, 'builder')
+      assert.deepEqual(posts, [])
+      await button(owner, '核对接入变更').click()
+      await acknowledge(owner, '/ssh/review')
+      assert.deepEqual(posts.splice(0), ['review', 'apply'])
       await button(owner, '观测主机指纹').click()
       await text(owner, '连接超时或不可达').waitFor()
       assert.equal(await button(owner, '只读连通测试').count(), 0)
@@ -102,12 +168,12 @@ try {
       await noOverflow(owner)
       await open(visitor)
       await text(visitor, '等待观测').waitFor()
-      for (const name of ['预览接入配置', '观测主机指纹', '核验主机指纹', '只读连通测试']) assert.equal(await button(visitor, name).count(), 0)
+      for (const name of ['保存接入配置', '核对接入变更', '观测主机指纹', '核验主机指纹', '只读连通测试']) assert.equal(await button(visitor, name).count(), 0)
       const checkProfile = async () => {
         await text(visitor, '等待观测').waitFor()
         assert.equal(visitor.url(), url + '/console/nodes?node=' + node.id)
         const section = visitor.getByRole('region', { name: 'SSH 接入状态' })
-        await text(section, 'runner@127.0.0.1:' + offline.address().port).waitFor()
+        await text(section, 'runner@127.0.0.1:' + remote.port).waitFor()
         await section.getByText(/尚未核验/).waitFor()
         await button(section, '查看 SSH 接入').waitFor()
         await noOverflow(visitor)
@@ -127,7 +193,7 @@ try {
       await visitor.getByRole('link', { name: '节点详情 · ' + node.name + ' · ' + node.id }).click()
       await checkProfile()
       const basic = await browser.newPage()
-      const limited = await member(admin, basic, url, 'basic', '仅查看节点')
+      const limited = await member(admin, basic, url, 'basic', '仅查看节点', space)
       await assign(admin, url, limited.id, '节点清单只读', ['nodes.read'])
       const leaked = []
       basic.on('request', r => {
@@ -139,11 +205,41 @@ try {
       assert.equal(await basic.getByRole('region', { name: 'SSH 接入状态' }).count(), 0)
       assert.deepEqual(leaked, [])
       await basic.close()
+
+      // The new grant refreshes the live workspace, collapsing the panel.
+      await open(owner)
+      await button(owner, '观测主机指纹').click()
+      await text(owner, '待核验').waitFor()
+      assert.equal(await button(owner, '只读连通测试').count(), 0)
+      await button(owner, '核验主机指纹').click()
+      await (await settledDialog(owner)).getByText(remote.first, { exact: false }).waitFor()
+      await acknowledge(owner, '/ssh/review')
+      await text(owner, '已信任').waitFor()
+      assert.deepEqual(posts.splice(0), ['review', 'apply'])
+      await button(owner, '观测主机指纹').click()
+      await text(owner, '主机指纹变化，已阻断').waitFor()
+      assert.equal(await button(owner, '只读连通测试').count(), 0)
+      await button(owner, '核验主机指纹').click()
+      const changed = await settledDialog(owner)
+      for (const pin of [remote.first, remote.second]) await changed.getByText(pin, { exact: false }).waitFor()
+      await noOverflow(owner)
+      if (rootFile) {
+        await field(changed, '动态码').waitFor()
+        await field(changed, '当前登录密码').waitFor()
+        await button(changed, '取消').click()
+        await changed.waitFor({ state: 'hidden' })
+        assert.deepEqual(posts, ['authenticator'])
+      } else {
+        await apply(owner, user.password)
+        await text(owner, '已信任').waitFor()
+        assert.deepEqual(posts, ['authenticator', 'proof', 'review', 'apply'])
+      }
+      const current = (await api(owner, url, 'ssh/detail', { id: node.id })).binding
+      assert.equal(current.trusted.fingerprint, rootFile ? remote.first : remote.second)
       assert.deepEqual(errors, [])
-      console.log(tag, 'SSH configuration, pre-auth failure, scoped controls and narrow viewport passed')
-    }, run => run('setup-code'), tag)
+      console.log(tag, 'SSH setup, replacement, scoped controls, first trust and changed pin passed')
+    })
   }
 } finally {
-  offline.close()
   await browser.close()
 }
