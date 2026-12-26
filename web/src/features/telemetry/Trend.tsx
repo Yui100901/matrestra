@@ -37,7 +37,7 @@ export default function Trend({ data, cursor, move, focus, isolate }: {
   }, [!!all.length])
   const follow = cursor != null && <Button size="small" onClick={() => move(undefined)}>跟随最新采样</Button>
   if (!all.length) return <div className={s.note}>暂无可信数值采样点。可在原始读数中查看仅存档的样本。{follow}</div>
-  const { low, high, ticks, ratio } = valueAxis(all.map(v => Number(v.valueJson)))
+  const { low, high, ticks, ratio, offset } = valueAxis(all.map(v => Number(v.valueJson)))
   const start = times[0]!, end = times.at(-1)!
   const missing = cursor != null && !times.includes(cursor)
   const current = missing || cursor == null ? end : cursor
@@ -48,7 +48,10 @@ export default function Trend({ data, cursor, move, focus, isolate }: {
   const multi = data.series.length > 1
   const solo = data.series.find((v, i) => v.nodeId === focus && !!series[i]?.length)
   return <figure className={c.figure}>
-    <figcaption><strong>采样趋势</strong> · {low}{data.unit}{low !== high && ' 至 ' + high + data.unit}</figcaption>
+    <figcaption>
+      <strong>采样趋势</strong> · {low}{data.unit}{low !== high && ' 至 ' + high + data.unit}
+      {offset != null && <> · 纵轴显示相对 {offset}{data.unit} 的变化量</>}
+    </figcaption>
     <div className={c.time}>{multi ? '每台最近 60 个样本。点击图例可单独查看，再次点击恢复全部。' : '仅绘制本页同一属性与能力版本的样本。'}
       空心点表示现已过期。仅存档样本不连线，长时间未更新会断开。</div>
     {multi && <div className={c.legendBar} role="group" aria-label="曲线图例">
