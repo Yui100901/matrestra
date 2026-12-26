@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { generateKeyPairSync } from 'node:crypto'
-import { cpSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
+import { cp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { build } from 'vite'
@@ -16,7 +17,9 @@ const site = join(dir, 'site')
 const next = join(dir, 'next')
 const browser = await launch()
 try {
-  cpSync('dist-' + tag, site, { recursive: true })
+  // Node 24.13 on Windows can terminate during recursive cpSync from a
+  // non-ASCII checkout. Finish copying before starting the second build.
+  await cp('dist-' + tag, site, { recursive: true })
   await build({ mode: tag, logLevel: 'error', build: {
     outDir: next, rolldownOptions: { output: { chunkFileNames: 'assets/next-[hash].js' } },
   } })

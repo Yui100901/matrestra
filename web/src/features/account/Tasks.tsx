@@ -1,3 +1,4 @@
+import CopyableID from '../../patterns/CopyableID'
 import { useState } from 'react'
 import { Alert, Button, Select, Tag } from 'antd'
 import { endpoints } from '../../api/routes'
@@ -108,8 +109,8 @@ export default function Tasks(props: Context) {
         <div className={s.grow}>
           <strong>{v.name}</strong> · {source.label}
           {v.batch && <div>{batchLabel(v.batch)} · 待发 {v.batch.counts.waiting} 台</div>}
-          <div className={s.code}>{v.id}</div>
-          <div>创建人 {names.get(v.actor) || v.actor} · 更新于 {new Date(v.updatedAt).toLocaleString()}</div>
+          <div><CopyableID value={v.id} label="复制任务编号" /></div>
+          <div>创建人 {names.get(v.actor) || <CopyableID value={v.actor} label="复制创建人编号" />} · 更新于 {new Date(v.updatedAt).toLocaleString()}</div>
         </div>
         <span><Tag color={colors[v.state]}>{states[v.state]}</Tag>
           {source.id === 'delivery' && v.status === 'review' ? '执行中或回执未确认' : status[v.status] ?? v.status}</span>

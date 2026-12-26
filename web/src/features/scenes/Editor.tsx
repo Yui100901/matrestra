@@ -1,5 +1,6 @@
+import CopyableID from '../../patterns/CopyableID'
 import { useState } from 'react'
-import { Alert, Modal } from 'antd'
+import { Alert } from 'antd'
 import type { SceneBinding, SceneChange, SceneImpact, SceneOperation } from '../../api/generated'
 import { useDraft } from '../../patterns/useDraft'
 import { useAction } from '../../patterns/useAction'
@@ -8,20 +9,20 @@ import { Bindings, Template } from './Bindings'
 import Operation from './Operation'
 import { keyOf, schema, sources, titles, version, type Data } from './common'
 import s from '../../patterns/Fields.module.css'
-import c from './Editor.module.css'
+import EditorModal from '../../patterns/EditorModal'
 
 export function Description({ item: o }: { item: SceneOperation }) {
   return <div className={s.note}>
     <strong>{o.name} · {version(o.ref)}</strong>
     <div>{sources[o.source]} · 绑定修订 {o.bindingRevision} · {o.kind === 'action' ? '单台动作' : '流程 v' + o.graphVersion} · 入口 {o.entry}</div>
-    {o.graphId && <div className={s.code}>流程 {o.graphId}</div>}
-    {o.callerProject && <div className={s.code}>允许的上游项目 {o.callerProject}</div>}
+    {o.graphId && <div>流程 <CopyableID value={o.graphId} label="复制流程编号" /></div>}
+    {o.callerProject && <div>允许的上游项目 <CopyableID value={o.callerProject} label="复制上游项目编号" /></div>}
     {o.trigger && <div>触发条件 · {o.trigger.role} / {o.trigger.field} / {o.trigger.kind}</div>}
     <div>{o.timeoutSeconds} 秒 · 最多并发 {o.concurrency} · 累计展开 {o.maxExpanded}</div>
     {o.inputs?.map(f => <div key={f.key}>输入 · {schema(f)}</div>)}
     {o.outputs?.map(f => <div key={f.key}>输出 · {schema(f)}</div>)}
     {[...o.effects ?? [], ...o.children ?? []].map((v,i) => <div key={i}>
-      {v.end && v.end + ' → '}{'role' in v ? v.role + ' / ' + v.action : v.operation.instanceId + ' / ' + version(v.operation)}
+      {v.end && v.end + ' → '}{'role' in v ? v.role + ' / ' + v.action : <>实例 <CopyableID value={v.operation.instanceId} label="复制实例编号" /> / {version(v.operation)}</>}
       {v.inputs?.map(a => <div key={a.key}>{a.key} ← {a.from || a.literalJson}</div>)}
     </div>)}
   </div>
@@ -49,25 +50,26 @@ export default function Editor({ data, initial, saved, close }: {
   const { client, detail } = data
   const params = { ...data, draft, update }
   const stop = ['disable', 'retire'].includes(draft.action)
-  useDraft(draft !== initial || !!impact)
+  const discard = useDraft(draft !== initial || !!impact)
   function binding(b: SceneBinding) {
     const name = detail.references.find(link => link.id === b.reference)?.resource.name
     return b.role + ' · ' + (name ?? b.target) + ' · 修订 ' + b.targetRevision + ' · ' + b.entry
   }
   function cancel() {
-    if (!busy && (draft === initial || window.confirm('放弃未保存的修改？'))) close()
+    if (busy) return
+    if (draft === initial) close()
+    else discard(close)
   }
   return <>
-    {!impact && <Modal title={titles[draft.action]} open width={820} onCancel={cancel} mask={{ closable: false }}
-      centered classNames={{ container: c.dialog, body: c.body }}
-      okText="预览变更" cancelText="取消" confirmLoading={busy}
+    {!impact && <EditorModal title={titles[draft.action]} width={820} onCancel={cancel}
+      okText="预览变更" confirmLoading={busy}
       onOk={() => void run(async () => show(await client.call('scenePreview', draft)))}>
       <div className={s.stack}>
         {stop ? <Alert type="warning" title={draft.ref ? '停用 ' + version(draft.ref) : '停用实例 ' + draft.instance?.name} /> :
           draft.template ? <Template {...params} /> : draft.instance ? <Bindings {...params} /> : <Operation {...params} />}
         {error && <Alert type="error" title={error} />}
       </div>
-    </Modal>}
+    </EditorModal>}
     {impact && <Sensitive client={client} title={titles[draft.action] ?? '复核变更'}
       danger={stop ? '停用后停止新的调用和未下发的动作，已发出的命令仍需核实。' :
         draft.action === 'bind' ? '旧绑定的操作将失效。请复核设备及需要重新发布的操作。' : '请核对本次发布的范围和版本。'}

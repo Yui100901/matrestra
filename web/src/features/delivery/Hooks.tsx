@@ -4,6 +4,7 @@ import type { GraphRule, Project, RepoHooks, RepoTrigger } from '../../api/gener
 import { Client } from '../../api/client'
 import { LoadState, Panel } from '../../ui'
 import { useAction } from '../../patterns/useAction'
+import CopyableID from '../../patterns/CopyableID'
 import { useRead } from '../../patterns/useRead'
 import Sensitive from '../../patterns/Sensitive'
 import s from '../../patterns/Fields.module.css'
@@ -80,7 +81,7 @@ export default function Hooks({ client, project }: { client: Client, project: Pr
         <div className={s.grow}>
           <strong>{v.alias}</strong> · {v.method === 'hook' ? 'Gitea Hook' : '每 ' + v.seconds + ' 秒轮询'} <Tag>{v.enabled ? '已启用' : '已暂停'}</Tag>
           {v.method === 'hook' && data.canManage && <div className={s.code}>/hooks/gitea/{v.id}</div>}
-          <div className={s.code}>规则 {v.rule.id} · 修订 {v.rule.revision}</div>
+          <div>规则 <CopyableID value={v.rule.id} label="复制规则编号" /> · 修订 {v.rule.revision}</div>
         </div>
         {data.canManage && <>
           {v.method === 'poll' && v.enabled && <Button loading={busy} onClick={() => void run(async () => {
@@ -104,8 +105,8 @@ export default function Hooks({ client, project }: { client: Client, project: Pr
           <strong>{v.alias}</strong> · {new Date(v.at).toLocaleString()}
           <div>受理　{states[v.decision] || v.decision}　运行　{states[v.result] || v.result || '—'}</div>
           <div className={s.code}>投递 {v.delivery} · 跟踪 {v.tracking}</div>
-          {v.commit && <div className={s.code}>提交 {v.commit} · 锁定版本 {v.lockId}</div>}
-          {v.runId && <div className={s.code}>运行 {v.runId}</div>}
+          {v.commit && <div>提交 <CopyableID value={v.commit} label="复制提交编号" /> · 锁定版本 <CopyableID value={v.lockId} label="复制仓库锁定编号" /></div>}
+          {v.runId && <div>运行 <CopyableID value={v.runId} label="复制运行编号" /></div>}
         </div>
       </div>)}
     </Panel>

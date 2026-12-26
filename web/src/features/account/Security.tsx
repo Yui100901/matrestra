@@ -13,6 +13,17 @@ import s from './account.module.css'
 
 const stamp = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })
 
+// The server does not record IP or device metadata. This describes only
+// the browser displaying this page. Never send, persist or render the UA.
+function currentBrowser() {
+  const ua = navigator.userAgent
+  const browser = /Edg(?:A|iOS)?\//.test(ua) ? 'Edge' : /Firefox|FxiOS/.test(ua) ? 'Firefox' :
+    /Chrome|CriOS/.test(ua) ? 'Chrome 系浏览器' : /Safari/.test(ua) ? 'Safari' : '浏览器'
+  const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' :
+    /Windows/.test(ua) ? 'Windows' : /Macintosh/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : ''
+  return [os, browser].filter(Boolean).join(' · ')
+}
+
 function Sessions({ client }: Context) {
   const [list, setList] = useState<ActiveSession[]>()
   const [error, setError] = useState('')
@@ -47,6 +58,7 @@ function Sessions({ client }: Context) {
           <DesktopOutlined />
           <div>
             <strong>{stamp.format(item.createdAt)} 登录</strong>
+            <div>{item.current ? '当前设备 · ' + currentBrowser() : '其他会话 · 未记录设备信息'}</div>
             <div className={s.muted}>{stamp.format(item.expiresAt)} 到期</div>
           </div>
         </div>

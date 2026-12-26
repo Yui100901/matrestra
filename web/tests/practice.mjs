@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { withRoom } from '../practice/lamps.mjs'
 import { panel } from '../practice/panel.mjs'
-import { api, apply, button, choose, field, noOverflow, text } from './live.mjs'
+import { api, apply, button, choose, field, identifier, noOverflow, text, verifyCopy } from './live.mjs'
 import { eventually } from './sensor-fixture.mjs'
 import { launch } from './runtime.mjs'
 
@@ -64,7 +64,10 @@ try {
     await card.locator('summary').click()
     await text(card, first.device).waitFor()
     const detail = await open(card.getByRole('link', { name: '查看接入详情' }))
-    await text(detail, first.device).waitFor()
+    const deviceId = identifier(detail, first.device)
+    await deviceId.waitFor()
+    assert.equal(await deviceId.innerText(), first.device.slice(0, 4) + '…' + first.device.slice(-6))
+    await verifyCopy(detail, '复制设备标识', first.device)
     await detail.close()
     await noOverflow(page)
     await button(card, '离线 15 秒').click()
@@ -173,7 +176,9 @@ try {
     await noOverflow(task)
     await task.getByRole('link', { name: '查看全部待核对' }).click()
     const op = result.items[0].id
-    await text(task, op).waitFor()
+    await identifier(task, op).waitFor()
+    assert.ok(!(await task.locator('main').innerText()).includes(op))
+    await verifyCopy(task, '复制任务编号', op)
     await task.getByRole('link', { name: '查看原任务' }).click()
     assert.equal(new URL(task.url()).searchParams.get('operation'), op)
     assert.equal(new URL(task.url()).searchParams.get('node'), first.id)
@@ -187,7 +192,7 @@ try {
     await text(task, '任务记录 · 0').waitFor()
     await button(task.getByRole('group', { name: '任务状态' }), '完成').click()
     await task.getByText(/已核对 · 已执行/).waitFor()
-    await text(task, op).waitFor()
+    await identifier(task, op).waitFor()
     await task.goto(url + '/console/actions?node=' + lamps[1].id + '&operation=' + op)
     await task.getByText(/原操作不可用/).waitFor()
     assert.ok(!(await task.locator('main').innerText()).includes(first.name))

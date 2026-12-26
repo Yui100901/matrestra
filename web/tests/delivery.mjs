@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createHmac } from 'node:crypto'
 import { launch, recordBuild, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, choose, enable, field, member, newProjectFrom, noOverflow, secret, text } from './live.mjs'
+import { api, apply, assign, bootstrap, button, choose, enable, field, identifier, member, newProjectFrom, noOverflow, secret, text, verifyCopy } from './live.mjs'
 
 import { areas, emptyInventory, jobDraft } from '../src/features/delivery/job.ts'
 import { fragment, supported } from '../src/features/delivery/templates.ts'
@@ -176,11 +176,16 @@ try {
       await apply(page, user.password)
       const [locked] = await Promise.all([page.waitForResponse(r => r.url().endsWith('/repositories/lock')), button(page, '锁定提交').click()])
       assert.equal(locked.status(), 200)
-      await text(page, a.sha).waitFor()
-      await text(page, b.sha).waitFor()
+      await identifier(page, a.sha).waitFor()
+      await identifier(page, b.sha).waitFor()
+      const algorithm = page.locator('code[title]').filter({ hasText: /^[a-f0-9]{8}…[a-f0-9]{8}$/i })
+      const digest = await algorithm.getAttribute('title')
+      assert.match(digest, /^[a-f0-9]{64}$/i)
+      await verifyCopy(page, '复制仓库锁定摘要', digest)
+      assert.ok(!(await page.locator('main').innerText()).includes(digest))
       await noOverflow(page)
       await view.goto(url + '/console/delivery')
-      await text(view, a.sha).waitFor()
+      await identifier(view, a.sha).waitFor()
       for (const label of ['配置仓库', '锁定提交']) assert.equal(await button(view, label).count(), 0)
       await api(view, url, 'delivery/releases', { projectId: project.id, offset: 0 }, 403)
       await api(view, url, 'delivery/repositories/lock', { projectId: project.id, revision: 1 }, 403)
@@ -250,19 +255,19 @@ try {
       const other = await api(page, url, 'projects/apply', { change: { action: 'create', name: 'A 另一个项目' } })
       await page.setViewportSize({ width: 1440, height: 960 })
       await page.goto(url + '/console/delivery?project=' + other.id)
-      await text(page, other.id).first().waitFor()
+      await identifier(page, other.id).first().waitFor()
       const menu = async (name, expected) => {
         await page.getByRole('link', { name, exact: true }).click()
-        await text(page.locator('main'), expected.id).first().waitFor()
+        await identifier(page.locator('main'), expected.id).first().waitFor()
         await page.locator('main').getByText(expected.name, { exact: false }).first().waitFor()
       }
       await choose(page, '选择项目', project.name)
-      await text(page, project.id).first().waitFor()
+      await identifier(page, project.id).first().waitFor()
       if (tag === 'complete') await menu('场景与操作', project)
       await menu('分层配置', project)
       await menu('项目工作台', project)
       await button(page, other.name).click()
-      await text(page, other.id).first().waitFor()
+      await identifier(page, other.id).first().waitFor()
       if (tag === 'complete') await menu('容器与应用迁移', other)
       await menu('项目交付', other)
       await page.goto(url + '/console/delivery?project=' + project.id + '&project=' + other.id)
@@ -271,7 +276,7 @@ try {
       await page.getByRole('link', { name: '项目工作台', exact: true }).click()
       await page.getByText(/请重新选择项目/).waitFor()
       await button(page, project.name).click()
-      await text(page, project.id).first().waitFor()
+      await identifier(page, project.id).first().waitFor()
       await page.goto(url + '/console/delivery?project=missing')
       await page.getByText(/请重新选择项目/).waitFor()
       assert.equal(await page.getByRole('tab').count(), 0)

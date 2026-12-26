@@ -14,8 +14,8 @@ function Policy({ item, label, change }: {
   item: { freshSeconds?: number; access?: string }; label: string; change: (v: typeof item) => void
 }) {
   return <>
-    <label className={s.field}>有效秒数<InputNumber min={1} max={86400} precision={0} value={item.freshSeconds || null}
-      aria-label={label + '有效秒数'} placeholder="默认 120 秒" onChange={n => change({ ...item, freshSeconds: n ?? 0 })} /></label>
+    <label className={s.field}>有效秒数（默认 120）<InputNumber style={{ width: '100%' }} min={1} max={86400} precision={0} value={item.freshSeconds || null}
+      aria-label={label + '有效秒数'} onChange={n => change({ ...item, freshSeconds: n ?? 0 })} /></label>
     <label className={s.field}>上报许可<Select aria-label={label + '上报许可'} value={item.access || 'free'}
       options={options({ free: '无需商业许可', licensed: '需要有效许可' })}
       onChange={access => change({ ...item, access })} /></label>

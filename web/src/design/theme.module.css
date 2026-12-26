@@ -1,0 +1,3 @@
+/* Ant's zoom keyframes fade the entire dialog, including an opaque surface.
+   Keep the scale transition without letting the page show through it. */
+.dialog { opacity: 1 !important; }

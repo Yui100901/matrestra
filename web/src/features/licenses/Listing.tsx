@@ -1,6 +1,7 @@
 import { Button, Input, Select } from 'antd'
 import type { LicensePage, LicenseQuery } from '../../api/generated'
 import NextStep from '../../patterns/NextStep'
+import CopyableID from '../../patterns/CopyableID'
 import { LoadState, Panel, Status } from '../../ui'
 import { at, duration, states } from './policy'
 import s from '../../patterns/Fields.module.css'
@@ -32,7 +33,7 @@ export default function Listing({ canIssue, query, data, busy, failed, update, o
         canIssue ? <NextStep kind="empty" message="该产品暂无当前许可。点击「签发许可」设置有效期和设备数量。" /> :
         <NextStep kind="readonly" message="该产品暂无当前许可。需要签发时，请联系有许可签发权限的成员。" />)}
       {data.items.map(v => <div className={s.row} key={v.id}>
-        <div className={s.grow}><strong>…{v.hint}</strong><div className={s.code}>{v.id}</div>
+        <div className={s.grow}><strong>…{v.hint}</strong><div><CopyableID value={v.id} label="复制许可编号" /></div>
           <div className={s.muted}>{v.activatedAt ? '截止 ' + at(v.expiresAt) : '激活后 ' + duration(v.terms.durationSeconds)}</div>
         </div>
         <Status tone={v.state === 'active' ? 'success' : 'neutral'}>{states[v.state]}</Status>

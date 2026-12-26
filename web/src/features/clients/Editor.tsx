@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Alert, Input, Modal, Radio, Select } from 'antd'
+import EditorModal from '../../patterns/EditorModal'
+import { Alert, Input, Radio, Select } from 'antd'
 import type { ClientApp, ClientChange, ClientImpact, ClientResult } from '../../api/generated'
 import type { Context } from '../account/Workspace'
 import { useRead } from '../../patterns/useRead'
@@ -38,7 +39,7 @@ export default function Editor({ client, account, app, initial, close, saved }: 
   const { registration: p, scope } = draft
   const machine = (p ?? app?.registration)?.kind === 'machine'
   const members = useRead(client, 'members', account.permissions.includes('iam.members') && !!(p || scope))
-  useDraft(initial !== draft || !!impact)
+  const discard = useDraft(initial !== draft || !!impact)
 
   function picker(label: string, value: string, onChange: (id: string) => void) {
     return <div className={s.field}>{label}
@@ -52,8 +53,12 @@ export default function Editor({ client, account, app, initial, close, saved }: 
   const incomplete = (p && (!p.name.trim() || !(machine ? p.machineId : p.redirectUri))) ||
     (scope && (!scope.memberId || !scope.instanceId || !scope.expiresAt ||
       scope.operations.length + scope.properties.length + scope.events.length === 0))
-  if (!impact) return <Modal open title={title} width={780} mask={{ closable: false }}
-    onCancel={() => { if (!busy && (initial === draft || window.confirm('放弃未保存的修改？'))) close() }}
+  if (!impact) return <EditorModal title={title} width={780}
+    onCancel={() => {
+      if (busy) return
+      if (initial === draft) close()
+      else discard(close)
+    }}
     okText="预览影响" cancelText="取消" confirmLoading={busy} okButtonProps={{ disabled: !!incomplete }}
     onOk={() => void run(async () => preview(await client.call('clientPreview', draft)))}>
     <div className={s.stack}>
@@ -83,7 +88,7 @@ export default function Editor({ client, account, app, initial, close, saved }: 
       {!scope && <Alert type="info" title={danger} />}
       {error && <Alert type="error" title={error} description={scope ? '请检查绑定修订、有效期、字段与双方当前权限。同一主体和实例已有授权时请先撤销。' : undefined} />}
     </div>
-  </Modal>
+  </EditorModal>
 
   const next = impact.application
   return <Sensitive client={client} title={title} danger={danger}

@@ -1,0 +1,17 @@
+.dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 32px);
+}
+.body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 4px 10px 4px 4px;
+  scroll-padding-block: 12px;
+}
+@media (max-width: 600px) {
+  .dialog { max-height: calc(100dvh - 16px); }
+  .body { scrollbar-gutter: auto; padding-inline: 4px; }
+}

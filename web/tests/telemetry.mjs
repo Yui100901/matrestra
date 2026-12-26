@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, recordBuild, withHost } from './runtime.mjs'
-import { api, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, secret, settledDialog, text } from './live.mjs'
+import { api, assign, bootstrap, button, check, choose, enable, field, identifier, member, noOverflow, secret, settledDialog, text } from './live.mjs'
 import { checkDeviceModules, deviceAssembly, eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
 import { atTime, numeric, valueAxis } from '../src/features/telemetry/readingTrend.ts'
@@ -168,14 +168,15 @@ try {
     await operator.getByRole('combobox', { name: '对比属性 3' }).waitFor()
     await text(operator, '已选 3 台').waitFor()
     const selection = operator.locator('main')
-    await text(selection, west.node.id).waitFor()
+    await identifier(selection, west.node.id).waitFor()
     await choose(operator, '对比属性 1', '亮度 · brightness (%)')
     await text(operator, '最大差值 8 个百分点').waitFor()
     await button(operator, '移除第 3 台 西会议室').click()
     await operator.getByText(/最近有效值参与对比 2 \/ 2/).waitFor()
     assert.ok(await selectPeers.evaluate(el => document.activeElement === el))
     assert.equal(await text(selection, west.node.id).count(), 0)
-    await text(selection, center.node.id).waitFor()
+    assert.equal(await identifier(selection, west.node.id).count(), 0)
+    await identifier(selection, center.node.id).waitFor()
     await addPeer(west, west.node.id)
     await button(operator, '收起设备和属性').click()
     await text(operator, '最大差值 8 个百分点').waitFor()

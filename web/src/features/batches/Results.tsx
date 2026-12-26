@@ -1,4 +1,5 @@
 import { PageLink } from '../../patterns/Navigation'
+import CopyableID from '../../patterns/CopyableID'
 import type { Batch, BatchCounts, BatchItem, BatchSummary } from '../../api/generated'
 import { actionName, describeInputs } from '../../patterns/deviceFields'
 import { Details } from '../../patterns/Review'
@@ -48,9 +49,9 @@ function Target({ item: v, preview, route }: { item: BatchItem; preview: boolean
     {v.lateOutcome && <div>迟到回执 · {states[v.lateOutcome]}</div>}
     {v.finding && <div>{reasons[v.finding]}</div>}
     {v.retryable && <div>可重新预检</div>}
-    <small className={s.code}>节点 {v.nodeId}</small>
-    {v.retryOf && <small className={s.code}>原操作 {v.retryOf}</small>}
-    {v.retriedBy && <small className={s.code}>后续群控 {v.retriedBy}</small>}
+    <small>节点 {preview ? <code>{v.nodeId}</code> : <CopyableID value={v.nodeId} label="复制节点标识" />}</small>
+    {v.retryOf && <small>原操作 <CopyableID value={v.retryOf} label="复制原操作号" /></small>}
+    {v.retriedBy && <small>后续群控 <CopyableID value={v.retriedBy} label="复制后续群控号" /></small>}
     {!preview && <details><summary>操作号与回执</summary>
       <Details values={[[ '操作号', v.operationId ], ['批次', v.wave ? String(v.wave) : '未分配'],
         ['发送次数', String(v.attempts)], ['截止', time(v.deadline)], ['发送', time(v.sentAt)],
@@ -73,9 +74,9 @@ export default function Results({ item }: { item: Batch }) {
       <div>{describeInputs(i.inputsJson, v.parameters)}</div>
       {v.parameters?.some(p => p.mixed) && <div>目标间规格不同，未合并标注单位。请按各设备的能力版本核对。</div>}
       <div className={s.code}>原始输入 {i.inputsJson}</div>
-      <div className={s.code}>快照 {v.snapshotId}</div>
-      {v.retryOf && <div className={s.code}>原群控 {v.retryOf}</div>}
-      {preview ? <div>预检有效至 {time(item.expiresAt)}</div> : <div><div className={s.code}>群控号 {v.id}</div>
+      <div>快照 {preview ? <code>{v.snapshotId}</code> : <CopyableID value={v.snapshotId} label="复制快照编号" />}</div>
+      {v.retryOf && <div>原群控 <CopyableID value={v.retryOf} label="复制原群控号" /></div>}
+      {preview ? <div>预检有效至 {time(item.expiresAt)}</div> : <div><div>群控号 <CopyableID value={v.id} label="复制群控号" /></div>
         <div><PageLink to="audit" params={{ cause: v.id }} label="查看相关审计" /></div>
       </div>}
     </div>

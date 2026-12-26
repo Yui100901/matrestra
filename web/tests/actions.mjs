@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { launch, recordBuild, withHost } from './runtime.mjs'
 import { auditLinks } from './audit-links.mjs'
-import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
+import { api, apply, assign, bootstrap, button, choose, enable, field, identifier, member, noOverflow, settledDialog, text } from './live.mjs'
 import { checkDeviceModules, checkPreflight, deviceAssembly, eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
 const tag = deviceAssembly('sensors')
@@ -55,6 +55,7 @@ try {
       await text(controller, message).first().waitFor()
       assert.ok(await button(controller, '预检单台动作').isDisabled())
     }
+    assert.equal(await field(controller, 'brightness').getAttribute('placeholder'), null)
     await field(controller, 'brightness').fill('101')
     await text(controller, '亮度不能超过 100%').first().waitFor()
     assert.ok(await button(controller, '预检单台动作').isDisabled())
@@ -197,7 +198,7 @@ try {
     await text(controller, '有效读数不足，无法计算差值').waitFor()
     await button(controller, '关联动作').click()
     const related = await settledDialog(controller)
-    await text(related, '操作号 ' + current.id).waitFor()
+    await identifier(related, current.id).waitFor()
     await text(related, '回报已确认').waitFor()
     await noOverflow(controller)
     await button(controller, '关闭记录').click()
@@ -220,12 +221,14 @@ try {
     await to('查看此设备的动作')
     await checkLeft()
     await field(controller, 'brightness').fill('63')
-    controller.once('dialog', d => d.dismiss())
+    const leave = controller.getByRole('dialog', { name: '离开前处理未保存的修改' })
     await choose(controller, '控制节点', right.node.name + ' · v1 · ' + right.node.id)
+    await button(leave, '继续编辑').click()
+    await leave.waitFor({ state: 'hidden' })
     await checkLeft()
     assert.equal(await field(controller, 'brightness').inputValue(), '63')
-    controller.once('dialog', d => d.accept())
     await to('查看此设备的状态')
+    await button(leave, '放弃并离开').click()
     await controller.getByTitle(left.node.name + ' · ' + left.node.id, { exact: true }).waitFor()
     await controller.goto(url + '/console/actions?node=missing')
     const unavailable = page => text(page, '原节点不可用或无操作记录查看权限，请重新选择').waitFor()
@@ -263,7 +266,7 @@ try {
       const location = new URL(controller.url())
       assert.equal(location.pathname, '/console/' + route)
       assert.equal(location.searchParams.get('node'), left.node.id)
-      if (route === 'nodes') await text(controller, left.node.id).waitFor()
+      if (route === 'nodes') await identifier(controller, left.node.id).waitFor()
       if (route === 'devices') {
         await text(controller, '会话代次').waitFor()
         assert.equal(await text(controller, right.node.name).count(), 0)

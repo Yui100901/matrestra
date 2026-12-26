@@ -1,3 +1,4 @@
+import CopyableID from '../../patterns/CopyableID'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Modal, Select, Tabs, Tag } from 'antd'
 import type { GraphRecord, GraphRules, GraphRun, GraphValue, PublishedGraph, RunDetail } from '../../api/generated'
@@ -66,16 +67,18 @@ export default function Runs({ context: { client }, base, close }: { context: Co
     </> : version && <Alert showIcon type="info" title={version.available ? '当前没有获准的手动入口。' : '发布版所需步骤不可用，请恢复对应模块或发布修复版本。'} />}
     {detail && <div className={s.note}>
       <strong>运行结果 · {labels[detail.run.status] ?? detail.run.status}</strong>
-      <div className={s.code}>{detail.run.id}</div>
-      <div className={s.code}>因果标识　{detail.run.cause}</div>
-      {detail.run.parent && <div className={s.code}>父运行　{detail.run.parent}</div>}
+      <div>运行编号 <CopyableID value={detail.run.id} label="复制运行编号" /></div>
+      <div>业务关联号 <CopyableID value={detail.run.cause} label="复制业务关联号" />
+        <span className={s.muted}> 在空间审计中查找同一业务过程的操作。</span>
+      </div>
+      {detail.run.parent && <div>上级运行 <CopyableID value={detail.run.parent} label="复制上级运行编号" /></div>}
       {detail.steps.map(v => <div key={v.node} className={s.row}>
         <strong>{v.node}</strong><span>{labels[v.status] ?? v.status} {v.reason}</span>
         {v.dueAt > 0 && <span>{new Date(v.dueAt).toLocaleString()}</span>}
         {v.outputs?.map(o => <span className={s.code} key={o.name}>{o.name} = {JSON.stringify(o.value)}</span>)}
       </div>)}
       <details><summary>执行尝试 · {detail.attempts.length}</summary>
-        {detail.attempts.map(v => <div key={v.operation + v.generation} className={s.code}>{v.node} · 第 {v.generation} 代 · {v.status} · {v.operation}</div>)}
+        {detail.attempts.map(v => <div key={v.operation + v.generation} className={s.code}>{v.node} · 第 {v.generation} 代 · {v.status} · <CopyableID value={v.operation} label="复制操作编号" /></div>)}
       </details>
       {canRun && detail.run.status === 'running' && <Button danger onClick={() => stop(detail.run.id)}>取消运行</Button>}
     </div>}
@@ -85,7 +88,7 @@ export default function Runs({ context: { client }, base, close }: { context: Co
       <div className={s.grow}>
         <Tag color={v.status === 'success' ? 'green' : 'default'}>{labels[v.status] ?? v.status}</Tag>
         v{v.version} · {v.entry} · {channels[v.source]} · {new Date(v.startedAt).toLocaleString()}
-        <div className={s.code}>{v.id}</div>
+        <div><CopyableID value={v.id} label="复制运行编号" /></div>
       </div>
       <Button disabled={busy} onClick={() => void run(() => progress(v.id))}>运行详情</Button>
     </div>)}
@@ -98,13 +101,13 @@ export default function Runs({ context: { client }, base, close }: { context: Co
       { key: 'rules', label: '触发规则', children: data && <Rules client={client} base={base} entries={entries} data={data} reload={reload} /> },
       { key: 'versions', label: '发布历史', children: base.versions.map(v => <div className={s.row} key={v.version}>
         <div className={s.grow}><strong>v{v.version} · {v.name}</strong> · 草稿修订 {v.revision} · {new Date(v.publishedAt).toLocaleString()}
-          <div className={s.code}>{v.digest}</div>
+          <div>版本摘要 <CopyableID value={v.digest} label="复制版本摘要" /></div>
         </div>
       </div>) },
     ]} />
     <Review open={!!cancel} title="取消运行" action="确认取消" close={() => stop('')} danger="已发生的外部操作不会自动撤回。" disabled={busy}
       confirm={() => void run(async () => { await client.call('graphCancel', { id: cancel }); await progress(cancel); stop(''); await reload() })}>
-      <span className={s.code}>{cancel}</span>
+      <CopyableID value={cancel} label="复制运行编号" />
     </Review>
   </Modal>
 }

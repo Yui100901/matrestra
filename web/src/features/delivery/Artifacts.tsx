@@ -4,6 +4,7 @@ import type { ArtifactEntry, ArtifactPage, Project } from '../../api/generated'
 import { Client, reason } from '../../api/client'
 import { LoadState, Panel } from '../../ui'
 import Sensitive from '../../patterns/Sensitive'
+import CopyableID from '../../patterns/CopyableID'
 import { useAction } from '../../patterns/useAction'
 import s from '../../patterns/Fields.module.css'
 
@@ -39,8 +40,8 @@ export default function Artifacts({ client, project }: { client: Client, project
           <div className={s.grow}>
             <strong>{v.product.name}</strong>　<Tag>{labels[v.product.kind]}</Tag>{v.platform}
             <div>{v.bytes} 字节 · {stamp(v.createdAt)}</div>
-            <div className={s.code}>产物 {v.id}</div>
-            <div className={s.code}>SHA-256　{v.digest}</div>
+            <div>产物 <CopyableID value={v.id} label="复制产物编号" /></div>
+            <div>SHA-256 <CopyableID value={v.digest} label="复制产物摘要" /></div>
           </div>
           <Button disabled={busy} onClick={() => void run(async () => {
             choose(undefined)
@@ -58,10 +59,10 @@ export default function Artifacts({ client, project }: { client: Client, project
         <Alert type={selected.valid ? 'success' : 'error'} title={selected.valid ? '原件与登记摘要一致' : '原件异常，已阻止部署和清理'} />
         <div className={s.note}>
           <div className={s.code}>位置 {selected.location} · {selected.product.path} · {selected.entries} 项</div>
-          <div className={s.code}>运行 {selected.runId} · 构建 {selected.buildId}</div>
-          <div className={s.code}>图 {selected.graphId} v{selected.version} · 步骤 {selected.step}</div>
-          <div className={s.code}>输入摘要 {selected.inputDigest}</div>
-          {selected.pins.map(p => <div className={s.code} key={p.alias}>{p.alias} · {p.ref} · {p.commit}</div>)}
+          <div>运行 <CopyableID value={selected.runId} label="复制运行编号" /> · 构建 <CopyableID value={selected.buildId} label="复制构建编号" /></div>
+          <div>图 <CopyableID value={selected.graphId} label="复制执行图编号" /> v{selected.version} · 步骤 {selected.step}</div>
+          <div>输入摘要 <CopyableID value={selected.inputDigest} label="复制输入摘要" /></div>
+          {selected.pins.map(p => <div key={p.alias}>{p.alias} · {p.ref} · <CopyableID value={p.commit} label="复制提交编号" /></div>)}
         </div>
         {selected.checks.map(c => <div className={s.row} key={c.id}>
           <Tag>{c.valid ? '通过' : '异常'}</Tag>{labels[c.action] ?? c.action} · {stamp(c.at)} · {c.actor}

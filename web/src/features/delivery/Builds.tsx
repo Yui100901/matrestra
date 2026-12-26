@@ -4,6 +4,7 @@ import type { BuildProduct, BuildPage, BuildProfile, BuildResult, Project, Proje
 import { Client, reason } from '../../api/client'
 import { LoadState, Panel } from '../../ui'
 import Sensitive from '../../patterns/Sensitive'
+import CopyableID from '../../patterns/CopyableID'
 import { useDraft } from '../../patterns/useDraft'
 import { useQuery } from '../../patterns/useQuery'
 import { machines, version } from './machines'
@@ -18,10 +19,10 @@ function BuildRecord({ v }: { v: BuildResult }) {
   return <div className={s.row}>
     <div className={s.grow}>
       <Tag>{labels[v.status] ?? v.status}</Tag><strong>{v.step} · 第 {v.iteration} 次</strong>　{new Date(v.startedAt).toLocaleString()}
-      <div className={s.code}>运行 {v.runId} · 任务 {v.id}</div>
-      <div className={s.code}>配置 {v.profileId}@{v.profileRevision} · {v.source} · 退出码 {v.exit}</div>
-      {v.artifacts?.map((id, i) => <div className={s.code} key={id}>{i ? '次产物' : '主产物'} {id}</div>)}
-      {v.repository && <div className={s.code}>仓库锁 {v.repository}</div>}
+      <div>运行 <CopyableID value={v.runId} label="复制运行编号" /> · 任务 <CopyableID value={v.id} label="复制任务编号" /></div>
+      <div>配置 <CopyableID value={v.profileId} label="复制配置编号" /> v{v.profileRevision} · {v.source} · 退出码 {v.exit}</div>
+      {v.artifacts?.map((id, i) => <div key={id}>{i ? '次产物' : '主产物'} <CopyableID value={id} label="复制产物编号" /></div>)}
+      {v.repository && <div>仓库锁 <CopyableID value={v.repository} label="复制仓库锁定编号" /></div>}
       {v.status === 'review' && <span>执行中或回执未确认，核对实际副作用后再操作。</span>}
       {v.output && <div className={s.code}>输出 {v.output}</div>}
       {v.log && <details><summary>构建日志</summary><pre className={s.wrap}>{v.log}</pre></details>}

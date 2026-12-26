@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { generateKeyPairSync } from 'node:crypto'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, box, button, check, enable, field, member, noOverflow, text, verify } from './live.mjs'
+import { api, apply, assign, bootstrap, box, button, check, enable, field, member, noOverflow, text, verify, identifier, verifyCopy } from './live.mjs'
 
 const browser = await launch()
 try {
@@ -26,6 +26,9 @@ try {
     for (const page of [editor, viewer]) {
       page.on('pageerror', e => errors.push(e.name))
       await page.goto(url + '/console/devices')
+      await identifier(page, node.id).waitFor()
+      assert.ok(!(await page.locator('main').innerText()).includes(node.id))
+      await verifyCopy(page, '复制节点标识', node.id)
       await button(page, '接入详情').click()
     }
     assert.equal(await button(viewer, '签发注册码').count(), 0)
@@ -86,6 +89,9 @@ try {
     await text(editor, '待设备证明').waitFor()
     const after = await api(viewer, url, 'devices')
     assert.equal(after[0].manual, true)
+    assert.ok(after[0].id)
+    await identifier(editor, after[0].id).waitFor()
+    await verifyCopy(editor, '复制设备标识', after[0].id)
     assert.equal(after[0].online, false)
     assert.ok(!JSON.stringify(after).includes(secret))
     for (const page of [editor, viewer]) {

@@ -1,6 +1,7 @@
 import { Alert, Button, Modal } from 'antd'
 import type { IssuedKey, LicenseDetail } from '../../api/generated'
 import { Details } from '../../patterns/Review'
+import CopyableID from '../../patterns/CopyableID'
 import { Panel, Status } from '../../ui'
 import Seats from './Seats'
 import { actions, at, duration, limit, point, states, titles } from './policy'
@@ -31,7 +32,7 @@ export default function LicenseRecord({ data, rights, busy, start }: Props) {
   const t = v.terms
   return <>
     <Panel title={'许可 · …' + v.hint} extra={<Status tone={v.state === 'active' ? 'success' : 'neutral'}>{states[v.state]}</Status>}>
-      <Details values={[['许可标识', v.id], ['修订', String(v.revision)], ['代次', String(v.generation)],
+      <Details values={[['许可标识', <CopyableID value={v.id} label="复制许可编号" />], ['修订', String(v.revision)], ['代次', String(v.generation)],
         ['授予权益', t.entitlements.join('、')], ['已购时长', duration(t.durationSeconds)],
         ['首次激活', at(v.activatedAt)], ['截止时间', at(v.expiresAt)],
         ['绑定上限', limit(t.bindingLimit)], ['并发上限', limit(t.seatLimit)],
@@ -45,7 +46,7 @@ export default function LicenseRecord({ data, rights, busy, start }: Props) {
       {events.map(e => <div className={s.row} key={e.revision}>
         <div className={s.grow}><strong>{titles[e.action.replace('licenses.', '')] ?? e.action} · 修订 {e.revision}</strong>
           <div className={s.muted}>{at(e.at)} · {duration(e.durationSeconds)}</div>
-          <div className={s.code}>操作主体 {e.subject}</div>
+          <div>操作主体 <CopyableID value={e.subject} label="复制主体编号" /></div>
         </div>
         <span>截止 {at(e.expiresAt)}</span>
       </div>)}

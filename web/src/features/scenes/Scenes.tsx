@@ -1,9 +1,11 @@
+import CopyableID from '../../patterns/CopyableID'
 import { useState } from 'react'
 import { Alert, Button, Select } from 'antd'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import type { SceneChange, SceneInstance, SceneInvocation, SceneOperation } from '../../api/generated'
 import type { Context } from '../account/Workspace'
 import { has } from '../inventory/labels'
+import { requestLeave } from '../../patterns/useDraft'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import { PageLink } from '../../patterns/Navigation'
 import { useProjectAddress, useProjectTarget } from '../../patterns/projectTarget'
@@ -67,7 +69,7 @@ function Area({ client, detail, catalog, account, selected, select, saved }: Are
             <Button size="small" danger onClick={() => edit({ ...empty,action: 'retire',instance: v })}>停用实例</Button>
           </>}
         </div>
-        <div className={s.code}>实例 {v.id}</div>
+        <div>实例编号 <CopyableID value={v.id} label="复制实例编号" /></div>
         {v.bindings?.map(b => <div className={s.row} key={b.reference}>
           <strong>{b.role}</strong><span>{detail.references.find(x => x.id === b.reference)?.resource.name ?? b.target}</span>
           <span className={s.muted}>修订 {b.targetRevision} · {b.entry}</span>
@@ -124,10 +126,9 @@ export default function Scenes({ client, account }: Context) {
       actions={id && <Button icon={<ReloadOutlined aria-hidden="true" />} onClick={refresh}>刷新场景</Button>} />
     <Panel>
       <ProjectChoice account={account} name={info.data?.project.name} label="所属项目" client={client} value={id} choose={value => {
-        if (!window.dispatchEvent(new Event('matrestra-leave', { cancelable: true }))) return
-        choose(value); select(''); notify('')
+        requestLeave(() => { choose(value); select(''); notify('') })
       }} />
-      {info.data && <div className={s.code}>{info.data.project.id}</div>}
+      {info.data && <div>项目编号 <CopyableID value={info.data.project.id} label="复制项目编号" /></div>}
       {(target === null || info.error || data.error) && <Alert type="warning" title="当前项目不可用或链接不明确，请重新选择项目。" />}
     </Panel>
     {message && <Alert type="success" title={message} showIcon />}
