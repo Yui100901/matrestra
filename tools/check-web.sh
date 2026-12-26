@@ -26,6 +26,7 @@ npm run build:ai
 npm run build:complete
 npm run build:lab
 (cd .. && bash tools/check-agent.sh --console)
+node tests/scene-roles.mjs
 npm test
 node tests/installation-root.mjs
 node tests/experience.mjs
