@@ -141,9 +141,13 @@ func TestSceneDirectDefinitionsAreIsolatedAndRetrySafe(t *testing.T) {
 	if err != nil || len(cat.Templates) != 2 || len(cat.Operations) != 0 || len(cat.Instances) != 1 || cat.Instances[0].Name != "甲" || cat.Instances[0].TemplateVersion != 1 {
 		t.Fatal("template moved live targets", err)
 	}
+	acct, err := h.s.Me(h.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for action, id := range map[string]string{"bind": bound.ID, "template": v.ID} {
 		var count int
-		err = h.db.Read().QueryRowContext(t.Context(), "SELECT count(*) FROM audit_records WHERE space_id=? AND subject=? AND action=? AND target=? AND outcome='ok'", h.space, h.binding.MemberID, "scenes."+action, id).Scan(&count)
+		err = h.db.Read().QueryRowContext(t.Context(), "SELECT count(*) FROM audit_records WHERE space_id=? AND subject=? AND action=? AND target=? AND outcome='ok'", acct.Space.ID, h.binding.MemberID, "scenes."+action, id).Scan(&count)
 		if err != nil || action == "template" && count != 2 || action == "bind" && count != 1 {
 			t.Fatal("audit", action, count, err)
 		}
