@@ -67,7 +67,8 @@ export default function Roles(props: Context) {
               {!visible.length && <LoadState state="empty" />}
               {visible.map(r => {
                 const refs = bindings(r.id)
-                const scopes = [...new Set(refs.flatMap(b => b.scopes.map(scopeName)))]
+                const scopes = new Map(refs.flatMap(b => b.scopes.map(sc => [scopeName(sc), sc] as const)))
+                const first = scopes.values().next().value
                 return <button key={r.id} type="button" aria-label={r.name} className={s.choice} aria-pressed={role?.id === r.id}
                   onClick={() => {
                     const open = () => { action.reset(); edit(undefined); choose(r.id) }
@@ -77,7 +78,7 @@ export default function Roles(props: Context) {
                   <span className={s.head}><strong>{r.name}</strong><Status tone={r.state === 'active' ? 'success' : 'neutral'}>{statusName[r.state]}</Status></span>
                   <span className={s.muted}>{r.builtin ? '内置' : '自定义'} · {r.permissions.length} 项权限
                     {hasRefs && ' · ' + new Set(refs.map(b => b.memberId)).size + ' 位成员'}</span>
-                  {hasRefs && <span className={s.muted}>{scopes[0] ?? '未分配范围'}{scopes.length > 1 && ' 等 ' + scopes.length + ' 个范围'}</span>}
+                  {hasRefs && <span className={s.muted}>{first ? data.scopeLabels.text(first, r.permissions) : '未分配范围'}{scopes.size > 1 && ' 等 ' + scopes.size + ' 个范围'}</span>}
                 </button>
               })}
             </div>

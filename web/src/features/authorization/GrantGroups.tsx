@@ -8,6 +8,7 @@ import type { Context } from '../account/Workspace'
 import { memberName } from '../account/member'
 import { ErrorPanel, pointName, roleName, scopeName, useChange, useDirectory, who } from './shared'
 import ScopePicker, { emptyScope } from './ScopePicker'
+import { ScopeDetails, ScopeList } from './ScopeDetails'
 import { GrantPeriod, type Period, covers, duration, times } from './GrantPeriod'
 import s from './access.module.css'
 
@@ -97,7 +98,7 @@ export default function GrantGroups(props: Context) {
         {role && <>
           <strong>资源范围 · 已选 {draft.scopes.length} / 100</strong>
           {draft.scopes.map(sc => <div key={scopeName(sc)} className={s.bar}>
-            <span className={s.grow}>{scopeName(sc)}</span>
+            <div className={s.grow}><ScopeDetails scope={sc} label={data.scopeLabels.text(sc, role.permissions)} /></div>
             <Button onClick={() => edit({ ...draft, scopes: draft.scopes.filter(v => v !== sc) })}>移除范围</Button>
           </div>)}
           {choices.length ? <>
@@ -128,7 +129,7 @@ export default function GrantGroups(props: Context) {
           <details><summary>核对成员和范围</summary>
             {g.memberIds.map(id => <div key={id} className={s.bar}>{who(data, id)}
               <PageLink to="effective" params={{ member: id }} label="试算此成员" /></div>)}
-            {g.scopes.map(sc => <div key={scopeName(sc)}>{scopeName(sc)}</div>)}
+            <ScopeList data={data} roleId={g.roleId} scopes={g.scopes} />
           </details>
         </div>
         <PageLink to="grants" params={{ group: g.id }} label="查看组授权" />
