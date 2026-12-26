@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import CollectionStatus from './CollectionStatus'
 import { Alert, Button, Checkbox, Dropdown, Input, Select } from 'antd'
 import { MoreOutlined, SearchOutlined } from '@ant-design/icons'
 import type { Client } from '../../api/client'
@@ -113,6 +114,7 @@ export default function Directory({ directory: d, count, canCreate, group, fromB
                 ['connected', 'online'].includes(description.state) ? 'success' : 'neutral'}>{description.label}</Status>
               {!!description.at && <span className={s.muted}>{new Date(description.at).toLocaleString('zh-CN')}</span>}
             </div>
+            {description.collection && <CollectionStatus value={description.collection} />}
             {d.groups.data && <div className={s.muted}>{groups.map(g => g.name).join('、') || '未分组'}</div>}
           </div>
           <div className={s.actions}>

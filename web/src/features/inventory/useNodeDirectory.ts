@@ -16,12 +16,12 @@ const sshLabels: Record<string, string> = {
   changed: '指纹变化，已阻断', stale: '接入配置已失效', connected: '上次测试通过',
   unreachable: '连接超时或不可达', authentication_failed: '认证失败', credential_expired: '凭据版本不可用',
 }
-type Summary = { state: string; label: string; at?: number }
+type Summary = { state: string; label: string; at?: number; collection?: SSHStatus['collection'] }
 function summary(n: Node, ssh: SSHStatus | undefined, device: Device | undefined, now: number): Summary {
   if (ssh && ssh.nodeRevision === n.revision) {
     const value = ssh.state === 'trusted' && ssh.probeStatus ? ssh.probeStatus : ssh.state
     const state = value === 'unverified' ? 'pending' : statuses[value] ? value : 'issue'
-    return { state, label: sshLabels[value] ?? '请核对接入', at: ssh.probedAt }
+    return { state, label: sshLabels[value] ?? '请核对接入', at: ssh.probedAt, collection: ssh.collection }
   }
   if (device && device.node.revision === n.revision) {
     const online = connected(device, now)

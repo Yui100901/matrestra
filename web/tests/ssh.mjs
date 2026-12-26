@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:net'
 import { once } from 'node:events'
 import { checkSSHOnboarding } from './ssh-onboarding.mjs'
+import { checkServerInfo } from './server-info.mjs'
 import { launch, withHost } from './runtime.mjs'
 import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, secret, text } from './live.mjs'
 
@@ -146,6 +147,7 @@ try {
     }, run => run('setup-code'), tag)
   }
   await checkSSHOnboarding(browser)
+  await checkServerInfo(browser)
 } finally {
   offline.close()
   await browser.close()

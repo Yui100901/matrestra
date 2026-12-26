@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -18,8 +19,68 @@ import (
 
 type fixture struct {
 	config                     atomic.Pointer[ssh.ServerConfig]
+	mode                       atomic.Value
+	collections                atomic.Int32
 	deny, stall                atomic.Bool
 	attempts, channels, probes atomic.Int32
+}
+
+// No shell is launched. Only a recognized request gets canned data.
+func (f *fixture) session(c ssh.NewChannel) {
+	if c.ChannelType() != "session" {
+		_ = c.Reject(ssh.Prohibited, "no forwarding")
+		return
+	}
+	ch, requests, err := c.Accept()
+	if err != nil {
+		return
+	}
+	defer ch.Close()
+	for r := range requests {
+		var req struct{ Command string }
+		if r.Type != "exec" || ssh.Unmarshal(r.Payload, &req) != nil || !strings.HasPrefix(req.Command, "# matrestra-linux-info-v1\n") {
+			_ = r.Reply(false, nil)
+			return
+		}
+		f.collections.Add(1)
+		mode, _ := f.mode.Load().(string)
+		_ = r.Reply(true, nil)
+		body := `linux
+before cpu 30 1 5 50 5 3 4 2 0 0
+kernel 6.5.2-fixture
+arch arm64
+system "Example OS 22.04"
+model Example 8 core processor
+cpus 8
+uptime 90060.02
+load 0 2.35 3.2
+MemTotal: 16777216
+MemAvailable: 4194304
+after cpu 40 2 10 115 15 6 8 4 9 1
+mounts
+Filesystem 1024-blocks Used Available Capacity Mounted on
+/dev/large 8589934592 4294967296 4294967296 50% /srv/build area
+tmpfs 1024 0 1024 0% /run
+`
+		switch mode {
+		case "partial":
+			body = "linux\nkernel 6.5.2-fixture\nMemTotal: 16777216\nmounts\ndisk_error\n"
+		case "unsupported":
+			body = "unsupported\n"
+		case "timeout":
+			for range requests {
+			}
+			return
+		case "hold":
+			until := time.Now().Add(9 * time.Second)
+			for f.mode.Load() == "hold" && time.Now().Before(until) {
+				time.Sleep(20 * time.Millisecond)
+			}
+		}
+		_, _ = ch.Write([]byte(body))
+		_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{0}))
+		return
+	}
 }
 
 func (f *fixture) rotate(password string) string {
@@ -59,7 +120,7 @@ func (f *fixture) serve(conn net.Conn) {
 	go func() {
 		for c := range channels {
 			f.channels.Add(1)
-			_ = c.Reject(ssh.Prohibited, "no channels")
+			go f.session(c)
 		}
 	}()
 	for r := range requests {
@@ -104,13 +165,16 @@ func main() {
 		case "resume":
 			f.deny.Store(false)
 			f.stall.Store(false)
+			f.mode.Store("")
+		case "partial", "timeout", "unsupported", "hold":
+			f.mode.Store(in.Text())
 		case "state":
 		default:
 			return
 		}
 		if err := out.Encode(map[string]any{
 			"port": listener.Addr().(*net.TCPAddr).Port, "pin": pin, "attempts": f.attempts.Load(),
-			"channels": f.channels.Load(), "probes": f.probes.Load(),
+			"channels": f.channels.Load(), "probes": f.probes.Load(), "collections": f.collections.Load(),
 		}); err != nil {
 			return
 		}

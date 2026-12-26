@@ -14,7 +14,7 @@ export default function Progress({ detail, endpoints }: { detail: SSHDetail; end
   const configured = !!b.address && b.state !== 'stale' && !staleCredential
   const trusted = b.state === 'trusted'
   const verified = configured && trusted && probeStatus === 'connected'
-  const checkRef = actions.some(a => ['ssh.manage', 'ssh.probe', 'ssh.use'].includes(a))
+  const checkRef = actions.some(a => ['ssh.manage', 'ssh.probe', 'ssh.use', 'ssh.collect'].includes(a))
   const steps = [
     { label: '连接端点', done: !!endpoints, text: endpoints ? endpoints + ' 个 SSH 端点' : '待登记地址和端口' },
     { label: '绑定用户和凭据', done: configured, text: staleCredential ? '重新选择有效版本' :
