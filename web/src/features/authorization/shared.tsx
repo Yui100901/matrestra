@@ -25,9 +25,9 @@ export const roleName = (data: Directory, id: string) => data.roles.find(r => r.
 export const pointName = (data: Directory, id: string) => data.permissions.find(p => p.id === id)?.label ?? id
 export const statusName: Record<string, string> = { active: '已启用', disabled: '已停用', archived: '已归档' }
 
-export function useDirectory({ client, account, generation, reconnect }: Context) {
+export function useDirectory({ client, account, generation, reconnect, accessCheck }: Context) {
   const [snapshot, set] = useState<{ client: Context['client']; version: string; data: Directory }>()
-  const version = [account.revision, generation, reconnect].join('/')
+  const version = [account.revision, generation, reconnect, accessCheck].join('/')
   const [error, setError] = useState('')
   const ticket = useRef(0)
   const members = account.permissions.includes('iam.members')

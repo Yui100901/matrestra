@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { delegationFilters } from './delegation-filters.mjs'
 import { revokeName } from './authorization-scopes.mjs'
 import { launch, withHost } from './runtime.mjs'
 import { api, assign, bootstrap, button, enable, field, member, noOverflow, text } from './live.mjs'
@@ -6,7 +7,7 @@ import { api, assign, bootstrap, button, enable, field, member, noOverflow, text
 const browser = await launch()
 try {
   await withHost('dist-complete', async (url, code) => {
-    const admin = await browser.newPage()
+    const admin = await (await browser.newContext()).newPage()
     const page = await browser.newPage({ viewport: { width: 360, height: 850 } })
     const trial = await browser.newPage()
     for (const tab of [page, trial]) tab.setDefaultTimeout(12000)
@@ -88,6 +89,7 @@ try {
     await page.getByText(/资源授权 18 项/).waitFor()
     for (const v of [twin, left]) assert.equal(await text(page, v.id).count(), 9)
     console.log('Nine permission groups per lamp, source IDs, compact names, duplicate names and inspector revocation passed')
+    await delegationFilters(admin, trial, url, inspector, scope)
   }, run => run('setup-code'), 'complete')
 } finally {
   await browser.close()
