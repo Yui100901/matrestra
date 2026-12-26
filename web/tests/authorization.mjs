@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
-import { whole, api, assign, bootstrap, member, enable, button, box, text, check, field, choose, noOverflow } from './live.mjs'
+import { whole, api, assign, bootstrap, member, enable, button, box, text, check, field, choose, noOverflow, settledDialog } from './live.mjs'
 
 const browser = await launch()
 try {
@@ -19,7 +19,12 @@ try {
     const twin = await member(admin, await browser.newPage(), url, 'other-reader', '协作成员')
     const dialog = admin.getByRole('dialog')
     const confirm = async () => {
-      await button(dialog, '确认提交').click()
+      await settledDialog(admin)
+      const [response] = await Promise.all([
+        admin.waitForResponse(url + '/api/v1/iam/changes/apply'),
+        button(dialog, '确认提交').click(),
+      ])
+      assert.equal(response.status(), 200, 'reviewed IAM change')
       await dialog.waitFor({ state: 'hidden' })
     }
     await admin.goto(url + '/console/roles')
