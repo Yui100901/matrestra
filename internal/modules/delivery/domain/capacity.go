@@ -18,6 +18,19 @@ func measure(code string, used *int64, limit int64, product int, partial bool) a
 		AtLeast: partial, Blocked: used != nil && *used > limit}
 }
 
+func SourceLimit(files int, size int64, partial bool) *api.DeliveryCheck {
+	if files > MaxSourceFiles {
+		count := int64(files)
+		check := measure("source_files", &count, MaxSourceFiles, 0, partial)
+		return &check
+	}
+	if size > MaxSourceBytes {
+		check := measure("source_bytes", &size, MaxSourceBytes, 0, partial)
+		return &check
+	}
+	return nil
+}
+
 func validCount(n *int64) bool {
 	return n == nil || *n >= 0 && *n <= MaxEstimate
 }

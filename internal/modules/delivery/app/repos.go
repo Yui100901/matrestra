@@ -233,8 +233,23 @@ func (s *Service) collect(ctx context.Context, f sourceContext, alias, override 
 	call, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 	guard := func(ctx context.Context, tx *sql.Tx) error { return s.check(ctx, tx, f) }
+	// Revalidate the same authorization and snapshot before exposing even
+	// numeric measurements from a failed checkout.
+	failure := func(err error) error {
+		var limit *gitstore.CapacityError
+		if errors.As(err, &limit) {
+			if check := s.Bus.DB.Write(call, guard); check != nil {
+				return check
+			}
+			return limit
+		}
+		if errors.Is(err, gitstore.ErrSource) {
+			return access.ErrConflict
+		}
+		return err
+	}
 	var files []gitstore.File
-	total := 0
+	var total int64
 	for i, v := range f.Set.Items {
 		spec := v
 		if spec.Alias == alias && override != "" {
@@ -243,13 +258,13 @@ func (s *Service) collect(ctx context.Context, f sourceContext, alias, override 
 		fetch := func(secret []byte) error {
 			tree, err := s.Origins.Export(call, f.Actor.Space, spec, secret)
 			if err != nil {
-				return access.ErrConflict
+				return err
 			}
 			for _, file := range tree.Files {
-				total += len(file.Data)
-				if total > gitstore.MaxContent {
-					return access.ErrLimit
-				}
+				total += int64(len(file.Data))
+			}
+			if check := domain.SourceLimit(len(files)+len(tree.Files), total, true); check != nil {
+				return &gitstore.CapacityError{Check: *check}
 			}
 			b.Meta.Pins = append(b.Meta.Pins, tree.Pins...)
 			files = append(files, tree.Files...)
@@ -262,13 +277,15 @@ func (s *Service) collect(ctx context.Context, f sourceContext, alias, override 
 			err = fetch(nil)
 		}
 		if err != nil {
-			return bundle{}, err
+			return bundle{}, failure(err)
 		}
 	}
 	data, err := gitstore.Archive(files)
 	if err != nil {
-		return bundle{}, access.ErrConflict
+		return bundle{}, failure(err)
 	}
+	count := len(files)
+	b.Meta.Files = &count
 	b.Meta.Digest, b.Meta.Bytes, b.Content = gitstore.Digest(data), int64(len(data)), data
 	b.Meta.CreatedAt = s.Bus.Now().UnixMilli()
 	return b, nil

@@ -1121,6 +1121,7 @@ export interface RepoLock {
   createdAt: number;
   digest: string;
   bytes: number;
+  files?: number | null;
   pins: Array<RepoPin>;
 }
 export interface RepoPage {

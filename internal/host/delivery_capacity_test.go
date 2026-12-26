@@ -3,12 +3,34 @@ package host
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/delivery/domain"
+	"github.com/Yui100901/matrestra/internal/modules/delivery/gitstore"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
+
+func TestDeliveryCapacityLock(t *testing.T) {
+	h := newDelivery(t)
+	ref := api.RepoRef{ProjectID: h.set.ProjectID, Revision: h.set.Revision}
+	locked, err := h.svc.Lock(h.actor, ref)
+	if err != nil || locked.Files == nil || *locked.Files != 1 {
+		t.Fatal("recorded file count", err)
+	}
+	// Even a sub-limit payload can cause an oversized tar.
+	commitSource(t, h.dir, strings.Repeat("x", domain.MaxSourceBytes-1535))
+	_, err = h.svc.Lock(h.actor, ref)
+	var limit *gitstore.CapacityError
+	if !errors.As(err, &limit) || limit.Check.Code != "source_bytes" || *limit.Check.Used != domain.MaxSourceBytes+512 || limit.Check.AtLeast {
+		t.Fatal("lock threshold", err)
+	}
+	page, err := h.svc.Repositories(h.actor, api.ProjectRef{ID: ref.ProjectID})
+	if err != nil || len(page.Locks) != 1 || page.Locks[0].ID != locked.ID {
+		t.Fatal("failed lock persisted", err)
+	}
+}
 
 func TestDeliveryCapacityIsolationAndInventory(t *testing.T) {
 	h := newDelivery(t, "delivery.artifacts", "delivery.migrate")
