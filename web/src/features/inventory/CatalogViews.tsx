@@ -80,12 +80,13 @@ type Props = {
   detach: () => void
   client: Client
   query: CatalogQuery
+  pending: boolean
   schema?: CatalogSchema | null
   open: (query: CatalogQuery, view: ViewRef) => void
   notify: (message: string) => void
 }
 
-export function SavedViews({ client, query, schema, open, notify, views, applied, detach }: Props) {
+export function SavedViews({ client, query, pending, schema, open, notify, views, applied, detach }: Props) {
   const { run, busy, error, clear } = useAction()
   const [id, choose] = useState(applied?.id ?? '')
   const [draft, edit] = useState<CatalogView>()
@@ -103,7 +104,7 @@ export function SavedViews({ client, query, schema, open, notify, views, applied
     edit({ id: view?.id ?? '', name: view?.name ?? '', revision: view?.revision ?? 0, query: { ...query, offset: 0, limit: 0 } })
   }
   function save() {
-    if (!draft) return
+    if (!draft || disabled) return
     void run(async () => {
       const v = await client.call('catalogSaveView', { ...draft, name: draft.name.trim() }).catch(recheck)
       edit(undefined)
@@ -124,7 +125,7 @@ export function SavedViews({ client, query, schema, open, notify, views, applied
       await views.reload()
     })
   }
-  const disabled = !schema || query.includeRetired
+  const disabled = pending || !schema || query.includeRetired
   return <div className={s.stack}>
     {views.error ? <NextStep kind="error" message={views.error} retry={views.reload} /> :
       <div className={s.actions}>
@@ -141,12 +142,13 @@ export function SavedViews({ client, query, schema, open, notify, views, applied
           <Button danger onClick={() => { clear(); deleting(current) }}>删除视图</Button>
         </>}
       </div>}
-    {original && schema && <div className={s.wrap}>已打开「{original.name}」 · {changes.length ? '已修改 ' + changes.length + ' 项条件' : '条件与视图一致'}</div>}
+    {original && schema && <div className={s.wrap}>已打开「{original.name}」 · {pending ? '搜索后可核对条件变化' :
+      changes.length ? '已修改 ' + changes.length + ' 项条件' : '条件与视图一致'}</div>}
     {current && current.id !== original?.id && <span className={s.muted}>点「打开视图」后才会应用所选条件。</span>}
     {mismatch && <Alert type="warning" title="原视图已删除或更新。当前条件尚未保存，请重新打开视图或另存。" />}
     {query.includeRetired && <span className={s.muted}>个人视图只保存当前资源的条件。请先取消包含已删除。</span>}
     {draft && <Modal open title={draft.id ? '更新个人视图' : '保存个人视图'} okText="保存视图" cancelText="取消"
-      onCancel={() => edit(undefined)} okButtonProps={{ disabled: !draft.name.trim() || (!!draft.id && !original) }} confirmLoading={busy} onOk={save}>
+      onCancel={() => edit(undefined)} okButtonProps={{ disabled: disabled || !draft.name.trim() || (!!draft.id && !original) }} confirmLoading={busy} onOk={save}>
       <div className={s.stack}>
         <label className={s.field}>视图名称<Input maxLength={48} value={draft.name} onChange={e => edit({ ...draft, name: e.target.value })} /></label>
         <div className={s.note}>
