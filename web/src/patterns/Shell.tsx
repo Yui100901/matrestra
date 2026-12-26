@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Drawer, Input } from 'antd'
 import { DownOutlined, MenuOutlined, SearchOutlined } from '@ant-design/icons'
 import mark from '../design/mark.svg'
@@ -7,7 +7,8 @@ import s from './Shell.module.css'
 
 type Link = {
   id: string; label: string; icon: ReactNode; href: string; section?: string
-  keywords?: string[]; searchOnly?: boolean; searchSection?: string; pinned?: boolean; related?: Link[]
+  keywords?: string[]; searchOnly?: boolean; searchSection?: string; pinned?: boolean
+  domain?: { label: string; pages: Link[]; current: boolean }
 }
 type Props = {
   context: ReactNode
@@ -20,35 +21,20 @@ type Props = {
   navigate?: (href: string) => void
 }
 
-function MenuRow({ link, active, go, expanded, toggle }: {
-  link: Link; active: string; go?: (href: string) => void; expanded: boolean; toggle: () => void
+function MenuLink({ link, active, go, root }: {
+  link: Link; active: string; go?: (href: string) => void; root?: boolean
 }) {
-  const controls = useId()
-  const button = useRef<HTMLButtonElement>(null)
-  const anchor = ({ id, href, icon, label }: Link) =>
-    <a key={id} aria-label={label} href={href} aria-current={active === id ? 'page' : undefined} onClick={event => {
-      if (!go || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
-      event.preventDefault()
-      go(href)
-    }}>{icon}{label}</a>
-  if (!link.related) return anchor(link)
-  return <div onKeyDown={e => {
-    if (expanded && e.key === 'Escape') {
-      e.stopPropagation()
-      toggle()
-      button.current?.focus()
-    }
-  }}>
-    <div className={s.row}>
-      {anchor(link)}
-      <button ref={button} className={s.more} type="button" aria-label={link.label + '的相关入口'}
-        title={link.related.map(v => v.label).join('、')} aria-expanded={expanded}
-        aria-controls={expanded ? controls : undefined} onClick={toggle}>
-        <DownOutlined aria-hidden="true" />
-      </button>
-    </div>
-    {expanded && <div className={s.related} id={controls}>{link.related.map(anchor)}</div>}
-  </div>
+  const domain = root ? link.domain : undefined
+  // Only explicit page links carry an object across tools. A domain starts
+  // from its first accessible list, including when opened in a new tab.
+  const href = domain ? link.href.split('?')[0]! : link.href
+  const label = domain?.label ?? link.label
+  const current = domain ? domain.current : active === link.id
+  return <a aria-label={label} href={href} aria-current={current ? 'page' : undefined} onClick={event => {
+    if (!go || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    go(href)
+  }}>{link.icon}{label}</a>
 }
 
 export function Brand() {
@@ -62,9 +48,7 @@ export function Shell({ context, active, links, actions, children, footer, navig
   const [open, setOpen] = useState(false)
   const [query, search] = useState('')
   const [collapsed, fold] = useState<string[]>([])
-  const [related, reveal] = useState('')
-  // A cancelled dirty-page navigation still needs the original link for focus.
-  useEffect(() => reveal(''), [active])
+  const domain = links.find(link => link.domain?.current)?.domain
   const rail = useRef<HTMLElement>(null)
   const focusAfterClose = useRef<HTMLElement | null>(null)
   useEffect(() => {
@@ -122,9 +106,7 @@ export function Shell({ context, active, links, actions, children, footer, navig
     search('')
     navigate(href)
   }
-  const row = (link: Link) => <MenuRow key={link.id} link={term ? { ...link, related: undefined } : link}
-    active={active} go={navigate ? go : undefined} expanded={related === link.id}
-    toggle={() => reveal(related === link.id ? '' : link.id)} />
+  const row = (link: Link) => <MenuLink key={link.id} link={link} root={!term} active={active} go={navigate ? go : undefined} />
   const nav = <nav aria-label="功能导航" className={s.nav}>
     {navigate && links.length > 1 && <div className={s.search}>
       <Input prefix={<SearchOutlined />} aria-label="查找菜单" placeholder={extraSearch ? '查找菜单或节点' : '查找菜单'} value={query} allowClear
@@ -179,7 +161,12 @@ export function Shell({ context, active, links, actions, children, footer, navig
         <div className={s.context}>{context}</div>
         {actions && <div className={s.actions}>{actions}</div>}
       </header>
-      <main id="workspace" tabIndex={-1} className={s.body}>{children}</main>
+      <main id="workspace" tabIndex={-1} className={s.body}>
+        {domain && domain.pages.length > 1 && <nav aria-label={domain.label + '页内导航'} className={s.pages}>
+          {domain.pages.map(link => <MenuLink key={link.id} link={link} active={active} go={navigate} />)}
+        </nav>}
+        {children}
+      </main>
     </div>
   </div>
 }
