@@ -51,12 +51,43 @@ try {
     assert.equal(blocked.status(), 403)
     await page.getByText(/当前账号无权/).waitFor()
     assert.equal(await field(page, '新文件内容').inputValue(), 'value=2')
+    await assign(admin, url, user.id, '维护分组', ['nodes.read', 'nodes.manage', 'nodes.groups', 'ssh.read', 'ssh.use'])
+    const device = await api(page, url, 'nodes/types/publish', {
+      definition: { name: '演示设备', kind: 'device', schema: { properties: [], events: [], actions: [] } },
+    })
+    const lamp = await api(page, url, 'nodes/save', { change: { action: 'create', name: '控制灯', typeId: device.id, version: 1, endpoints: [] } })
+    const group = { name: '混合分组', members: [lamp, host].map(({ id, revision }) => ({ id, revision, sceneRole: '' })) }
+    const { token } = await api(page, url, 'nodes/groups/review', { group, proof: { password: user.password } })
+    await api(page, url, 'nodes/groups/save', { group, token })
+    await button(page, '取消').click()
+    await page.goto(url + '/console/ops')
+    await button(page, '新建方案').click()
+    await button(page, '从分组生成').click()
+    await choose(page, '来源分组', group.name)
+    const [expanded] = await Promise.all([
+      page.waitForResponse(r => r.url().endsWith('/ops/expand')),
+      button(page, '冻结当前成员').click(),
+    ])
+    assert.equal(expanded.status(), 200)
+    const proposal = await expanded.json()
+    assert.equal(proposal.targets.length, 0)
+    assert.deepEqual(proposal.excluded.map(v => v.reason).sort(), ['not_server', 'unconfigured'])
+    await page.getByText(/未配置 SSH 接入/).waitFor()
+    await page.getByText(/非服务器节点/).waitFor()
+    assert.ok(await button(page, '采用固定清单').isDisabled())
+    await noOverflow(page)
+    await button(page, '返回原清单').click()
+    assert.ok(await button(page, '预检执行').isDisabled())
+    let groupReads = 0
+    read.on('request', r => { if (r.url().includes('nodes/groups') || r.url().includes('ops/expand')) groupReads++ })
     await read.goto(url + '/console/ops')
     await button(read, '新建方案').click()
     await text(read, '读取文件').waitFor()
     assert.equal(await field(read, '新文件内容').count(), 0)
     assert.equal(await field(read, '命令名称').count(), 0)
     assert.equal(await read.getByRole('switch', { name: '启用定时计划' }).count(), 0)
+    assert.equal(await button(read, '从分组生成').count(), 0)
+    assert.equal(groupReads, 0)
     assert.deepEqual(errors, [])
     console.log('Ops target selection, permissions, batch validation, denied preflight and narrow layout passed')
   }, run => run('setup-code'), 'ops')

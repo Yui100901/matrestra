@@ -131,7 +131,7 @@ func (s *Service) execute(ctx context.Context, j work.Job) (work.Command, error)
 		return nil, err
 	}
 	group, gctx := errgroup.WithContext(ctx)
-	group.SetLimit(4)
+	group.SetLimit(domain.MaxConcurrent)
 	for _, i := range r.Active {
 		group.Go(func() error {
 			v, err := s.perform(gctx, j, r, i)

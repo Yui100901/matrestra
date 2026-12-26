@@ -71,17 +71,34 @@ func (s *Service) Observe(ctx context.Context, in api.SSHRef) (api.SSHResult, er
 }
 
 func (s *Service) freeze(ctx context.Context, tx *sql.Tx, a access.Subject, id, point string) (contract.Target, error) {
+	t, _, err := s.assess(ctx, tx, a, id, point)
+	return t, err
+}
+
+// Candidate exposes only a coarse exclusion reason to the host adapter.
+// It uses the same admission checks as Freeze and never dials the target.
+func (s *Service) Candidate(ctx context.Context, tx *sql.Tx, a access.Subject, id string) (contract.Target, string, error) {
+	return s.assess(ctx, tx, a, id, "ssh.use")
+}
+
+func (s *Service) assess(ctx context.Context, tx *sql.Tx, a access.Subject, id, point string) (contract.Target, string, error) {
 	var t contract.Target
 	_, b, err := s.load(ctx, tx, a, id, point)
 	if err != nil {
-		return t, err
+		return t, "permission", err
+	}
+	if b.State == "unconfigured" {
+		return t, "unconfigured", access.ErrConflict
 	}
 	if b.State != "trusted" || b.Trusted.Fingerprint == "" || b.Trusted != b.Observed {
-		return t, access.ErrConflict
+		return t, "untrusted", access.ErrConflict
 	}
 	t.Binding = b
 	t.Reference, err = s.reference(ctx, tx, a, b)
-	return t, err
+	if err != nil {
+		return t, "credential", err
+	}
+	return t, "", nil
 }
 
 // Freeze is for host adapters only. The caller must separately admit its

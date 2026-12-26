@@ -95,6 +95,7 @@ var Endpoints = []Endpoint{
 
 	{"opsList", "GET", "/api/v1/ops", OpsPage{}, nil},
 	{"opsWeek", "POST", "/api/v1/ops/week", ScheduleWeek{}, WeekQuery{}},
+	{"opsExpand", "POST", "/api/v1/ops/expand", OpsExpansion{}, OpsGroupRequest{}},
 	{"opsPreview", "POST", "/api/v1/ops/preview", OpsPreview{}, OpsChange{}},
 	{"opsReview", "POST", "/api/v1/ops/review", Ticket{}, OpsReview{}},
 	{"opsApply", "POST", "/api/v1/ops/apply", OpsReceipt{}, OpsApply{}},

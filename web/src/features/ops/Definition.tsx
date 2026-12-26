@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Input, InputNumber, Select, Switch } from 'antd'
 import type { Node, OpsDefinition, OpsPage } from '../../api/generated'
 import s from '../../patterns/Fields.module.css'
@@ -8,8 +9,8 @@ export const fresh = (kind = 'command'): OpsDefinition => ({
   id: '', revision: 0, name: '', nodes: [], batches: [1], threshold: 1, kind,
   command: kind === 'command' ? 'uptime' : '', path: '', content: '', baseline: '', cron: '', zone: '', missed: '',
 })
-type Props = { value: OpsDefinition, change: (d: OpsDefinition) => void, nodes: Node[], page: OpsPage, allowed: string[], batch: string, size: (v: string) => void }
-export default function Definition({ value: d, change, nodes, page, allowed, batch, size }: Props) {
+type Props = { source?: ReactNode, value: OpsDefinition, change: (d: OpsDefinition) => void, nodes: Node[], page: OpsPage, allowed: string[], batch: string, size: (v: string) => void }
+export default function Definition({ source, value: d, change, nodes, page, allowed, batch, size }: Props) {
   const update = (v: Partial<OpsDefinition>) => change({ ...d, ...v })
   return <div className={s.stack}>
     <div className={s.fields}>
@@ -18,9 +19,10 @@ export default function Definition({ value: d, change, nodes, page, allowed, bat
         options={Object.entries(actions).filter(([key]) => allowed.includes(point[key] || '') && (point[key] !== 'ops.lifecycle' || page.lifecycle)).map(([value, label]) => ({ value, label }))}
         onChange={kind => update({ kind, path: '', content: '', baseline: '', command: kind === 'command' ? 'uptime' : '', cron: '', zone: '', missed: '' })} /></div>
     </div>
-    <div className={s.field}>按批次顺序选择主机<Select aria-label="运维主机" mode="multiple" showSearch={{ optionFilterProp: 'label' }} value={d.nodes}
+    {source}
+    {!d.snapshotId && <div className={s.field}>按批次顺序选择主机<Select aria-label="运维主机" mode="multiple" showSearch={{ optionFilterProp: 'label' }} value={d.nodes}
       options={nodes.filter(v => v.kind === 'server' && !v.retired).map(v => ({ value: v.id, label: v.name + ' · ' + v.id.slice(0, 6) }))}
-      onChange={ids => update({ nodes: ids })} /></div>
+      onChange={ids => update({ nodes: ids })} /></div>}
     <div className={s.fields}>
       <label className={s.field}>各批数量<Input placeholder="1,2,2" value={batch} onChange={e => size(e.target.value)} /></label>
       <div className={s.field}>暂停阈值<InputNumber aria-label="暂停阈值" min={1} max={32} precision={0} value={d.threshold} onChange={v => update({ threshold: v || 1 })} /></div>
@@ -39,6 +41,6 @@ export default function Definition({ value: d, change, nodes, page, allowed, bat
       <label className={s.field}>时区<Input value={d.zone} onChange={e => update({ zone: e.target.value })} /></label>
       <div className={s.field}>漏跑策略<Select aria-label="漏跑策略" value={d.missed} options={[{ value: 'skip', label: '记录并跳过' }, { value: 'once', label: '合并补跑一次' }]} onChange={missed => update({ missed })} /></div>
     </div>}
-    <div className={s.muted}>每批最多 8 台，共 {d.nodes.length} 台。每批完成后检查累计失败数，结果不明时暂停核对。定时计划按保存者当前授权运行。</div>
+    <div className={s.muted}>已选 {d.nodes.length} / 32 台。每批最多 8 台，并发最多 4 台。批末累计失败达到 {d.threshold} 台或结果未知时暂停。生产主机仅允许受控读取。</div>
   </div>
 }

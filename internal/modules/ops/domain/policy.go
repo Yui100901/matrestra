@@ -14,6 +14,12 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/sanitize"
 )
 
+const (
+	MaxHosts      = 32
+	MaxBatch      = 8
+	MaxConcurrent = 4
+)
+
 var ID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$`)
 var digest = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
@@ -40,7 +46,7 @@ func clean(body string) bool {
 	return true
 }
 func Valid(v api.OpsDefinition, commands []string, lifecycle bool, now time.Time) bool {
-	if strings.TrimSpace(v.Name) != v.Name || len(v.Name) == 0 || len(v.Name) > 160 || strings.IndexFunc(v.Name, unicode.IsControl) >= 0 || len(v.Nodes) == 0 || len(v.Nodes) > 32 || v.Threshold < 1 || v.Threshold > len(v.Nodes) {
+	if strings.TrimSpace(v.Name) != v.Name || len(v.Name) == 0 || len(v.Name) > 160 || strings.IndexFunc(v.Name, unicode.IsControl) >= 0 || len(v.Nodes) == 0 || len(v.Nodes) > MaxHosts || v.SnapshotID != "" && !ID.MatchString(v.SnapshotID) || v.Threshold < 1 || v.Threshold > len(v.Nodes) {
 		return false
 	}
 	seen := map[string]bool{}
@@ -52,7 +58,7 @@ func Valid(v api.OpsDefinition, commands []string, lifecycle bool, now time.Time
 	}
 	total := 0
 	for _, n := range v.Batches {
-		if n < 1 || n > 8 {
+		if n < 1 || n > MaxBatch {
 			return false
 		}
 		total += n

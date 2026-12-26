@@ -28,6 +28,8 @@ func opsService(ctx context.Context, rt access.Runtime, init startup, c opsrunne
 	}
 	monitor := &services.Service{Runtime: rt}
 	s := &ops.Service{Runtime: rt, Freeze: remote.Freeze, Resolve: nodes.Resolve, Impact: monitor.Impact, Commands: c.Names(), Lifecycle: c.Lifecycle, ConfigVersion: c.Version()}
+	groups := &nodes.Service{Runtime: rt}
+	s.RequireTargets, s.CheckFrozen, s.Candidate = groups.RequireTargets, groups.CheckFrozen, remote.Candidate
 	hosts, err := hostpolicy.Hosts(os.Getenv("MATRESTRA_DEPLOY_HOSTS"), nil)
 	if err != nil {
 		return nil, err

@@ -49,20 +49,14 @@ func (s *Service) freeze(ctx context.Context, tx *sql.Tx, a access.Subject, ch a
 	if err := s.Bus.Require(ctx, tx, "ops"); err != nil {
 		return f, access.ErrDenied
 	}
+	grants, err := s.GrantLookup(ctx, tx, a)
+	if err != nil {
+		return f, err
+	}
 	seen := map[string]bool{}
 	for i, id := range d.Nodes {
-		sc := scope(id)
-		points := []string{"ops.read", domain.Point(d.Kind)}
-		if d.Cron != "" {
-			points = append(points, "ops.schedule")
-		}
-		if ch.Action == "resolve" {
-			points = append(points, "ops.reconcile")
-		}
-		for _, point := range points {
-			if err := s.Background(ctx, tx, a, point, sc); err != nil {
-				return f, err
-			}
+		if err := checkPoints(grants, tx, id, d.Kind, d.Cron != "", ch.Action == "resolve"); err != nil {
+			return f, err
 		}
 		n, err := s.Resolve(ctx, tx, a.Space, id)
 		if err != nil || n.Kind != "server" || n.Retired || n.ID != id {
@@ -120,6 +114,14 @@ func (s *Service) validate(ctx context.Context, tx *sql.Tx, f snapshot) error {
 			return access.ErrConflict
 		}
 	}
+	if id := f.Change.Definition.SnapshotID; id != "" {
+		if s.CheckFrozen == nil {
+			return access.ErrDenied
+		}
+		if err := s.CheckFrozen(ctx, tx, f.Actor, id); err != nil {
+			return err
+		}
+	}
 	live, err := s.freeze(ctx, tx, f.Actor, f.Change)
 	if err != nil {
 		return err
@@ -143,7 +145,9 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, ch 
 			if err != nil {
 				return p, err
 			}
-			if old.Change.Definition.Revision != d.Revision {
+			// A run referencing a saved group may not silently shed the
+			// snapshot requirement. Explicitly save a manual replacement first.
+			if old.Change.Definition.Revision != d.Revision || ch.Action == "run" && old.Change.Definition.SnapshotID != "" && d.SnapshotID == "" {
 				return p, access.ErrConflict
 			}
 			if old.Change.Definition.Cron != "" && ch.Action == "save" {
@@ -186,6 +190,14 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, ch 
 	if err != nil {
 		return p, err
 	}
+	// Resolving an unknown result records evidence only. A later regrouping
+	// must not prevent reconciliation of the original fixed targets.
+	if d := ch.Definition; d.SnapshotID != "" && ch.Action != "resolve" {
+		p.Excluded, err = s.exclusions(ctx, tx, a, d)
+		if err != nil {
+			return p, err
+		}
+	}
 	if previous != nil {
 		previous.Change = ch
 		if !same(*previous, f) {
@@ -217,7 +229,7 @@ func (s *Service) Preview(ctx context.Context, ch api.OpsChange) (api.OpsPreview
 	// Preflight is read-only, and never keeps the SQLite writer while dialing.
 	if ch.Action == "run" || ch.Action == "save" {
 		group, gctx := errgroup.WithContext(ctx)
-		group.SetLimit(4)
+		group.SetLimit(domain.MaxConcurrent)
 		checks := make([]api.OpsResult, len(f.Hosts))
 		for i, target := range f.Hosts {
 			group.Go(func() error {
@@ -258,7 +270,7 @@ func (s *Service) Preview(ctx context.Context, ch api.OpsChange) (api.OpsPreview
 	if err != nil {
 		return api.OpsPreview{}, err
 	}
-	return api.OpsPreview{ID: p.ID, Action: ch.Action, Definition: f.Change.Definition, Targets: f.Targets, ExpiresAt: p.Expires}, nil
+	return api.OpsPreview{ID: p.ID, Action: ch.Action, Definition: f.Change.Definition, Targets: f.Targets, Excluded: p.Excluded, ExpiresAt: p.Expires}, nil
 }
 
 func (s *Service) match(ctx context.Context, tx *sql.Tx, a access.Subject, p confirmation) error {
@@ -269,7 +281,7 @@ func (s *Service) match(ctx context.Context, tx *sql.Tx, a access.Subject, p con
 	if err != nil {
 		return err
 	}
-	if p.Stamp != live.Stamp || !same(p.Frozen, live.Frozen) {
+	if p.Stamp != live.Stamp || !slices.Equal(p.Excluded, live.Excluded) || !same(p.Frozen, live.Frozen) {
 		return access.ErrConflict
 	}
 	return nil
