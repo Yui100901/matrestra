@@ -13,6 +13,7 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/identity/contract"
+	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/protocol/device"
 )
 
@@ -168,12 +169,77 @@ func TestDeviceRegistrationExpiryAndManualAdmission(t *testing.T) {
 	}
 	current.send(t, current.request("probe"), device.Denied)
 	command := deviceChange(h.node, h.currentDevice(t).Revision, "approve")
-	if _, err := h.device.Preview(h.manager, command); err == nil {
+	if _, err := h.device.Review(h.manager, api.DeviceReview{Change: command}); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("issuer approved")
 	}
 	_, reviewer, _ := h.operator(t, "peer", "identity.read", "identity.approve")
+	if ticket, err := h.device.Review(reviewer, api.DeviceReview{Change: command}); err == nil || ticket.Token != "" {
+		t.Fatal("admission without identity")
+	}
 	applyDevice(t, h.device, reviewer, command)
 	current.connect(t)
+}
+
+func TestDeviceImpactBoundToLiveSessionAndAuthority(t *testing.T) {
+	h := deviceFixture(t)
+	c := h.issue(t, false)
+	c.enroll(t)
+	live := c.connect(t)
+	d := h.device
+	revision := h.currentDevice(t).Revision
+	offline := deviceChange(h.node, revision, "offline")
+	revoke := deviceChange(h.node, revision, "revoke")
+	_, pub := keyPair(t)
+	rotate := invite(h.node, revision, pub, false)
+	rotate.Action = "rotate"
+	if ticket, err := d.Review(h.manager, api.DeviceReview{Change: rotate}); err == nil || ticket.Token != "" {
+		t.Fatal("key replacement without identity")
+	}
+	ticket, err := d.Review(h.manager, api.DeviceReview{Change: offline})
+	if err != nil || ticket.Token == "" {
+		t.Fatal("interruption must only need acknowledgment", err)
+	}
+	cmd := api.ApplyDevice{Change: offline, Token: ticket.Token}
+	for _, bad := range []api.ApplyDevice{
+		{Change: offline}, {Change: revoke, Token: ticket.Token}, {Change: rotate, Token: ticket.Token},
+	} {
+		if v, err := d.Apply(h.manager, bad); err == nil || v.Code != "" {
+			t.Fatal("missing or substituted impact ticket", bad.Change.Action)
+		}
+	}
+	// A new connection during the review must require a fresh decision.
+	newSession := c.connect(t)
+	if _, err := d.Apply(h.manager, cmd); !errors.Is(err, access.ErrConflict) || newSession.Generation == live.Generation {
+		t.Fatal("disconnected a different session", err)
+	}
+	revoke.Revision = h.currentDevice(t).Revision
+	_, operator, grant := h.operator(t, "disconnect", "identity.read", "identity.revoke")
+	limited, err := d.Review(operator, api.DeviceReview{Change: revoke})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.s.Withdraw(h.admin, withdraw(grant)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Apply(operator, api.ApplyDevice{Change: revoke, Token: limited.Token}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("revoked authority", err)
+	}
+	ticket, err = d.Review(h.manager, api.DeviceReview{Change: revoke})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Only heartbeat data changed. The same session must still be revocable.
+	h.now = h.now.Add(time.Second)
+	c.send(t, c.use(newSession, "renew"), device.OK)
+	cmd = api.ApplyDevice{Change: revoke, Token: ticket.Token}
+	got, err := d.Apply(h.manager, cmd)
+	if err != nil || got.Device.Online || got.Device.State != "revoked" || got.Code != "" {
+		t.Fatal("revoke after heartbeat", err)
+	}
+	c.send(t, c.use(newSession, "renew"), device.Denied)
+	if _, err := d.Apply(h.manager, cmd); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("replayed withdrawal", err)
+	}
 }
 
 func TestDeviceSessionsRotateKickBanAndExpiry(t *testing.T) {

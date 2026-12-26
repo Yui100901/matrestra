@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"slices"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/nodes/contract"
@@ -12,8 +13,9 @@ import (
 )
 
 type selectedRows struct {
-	Source string
-	Rows   []api.NodeImportRow
+	Dependencies []dependencies
+	Source       string
+	Rows         []api.NodeImportRow
 }
 
 func (s *Service) selected(ctx context.Context, tx *sql.Tx, a access.Subject, in api.NodeSelection, rows []domain.TableRow) (selectedRows, error) {
@@ -39,6 +41,13 @@ func (s *Service) selected(ctx context.Context, tx *sql.Tx, a access.Subject, in
 		if v.Action != "create" && v.Action != "update" {
 			return selectedRows{}, access.ErrConflict
 		}
+		if v.Action == "update" {
+			d, err := s.rowDependencies(ctx, tx, a.Space, &v)
+			if err != nil {
+				return selectedRows{}, err
+			}
+			out.Dependencies = append(out.Dependencies, d)
+		}
 		out.Rows = append(out.Rows, v)
 	}
 	if len(out.Rows) != len(wanted) {
@@ -53,7 +62,7 @@ func (s *Service) ReviewTable(ctx context.Context, in api.NodeImportReview) (api
 	if err != nil {
 		return api.Ticket{}, err
 	}
-	return s.Confirm(ctx, in.Proof, "nodes.import", "nodes.import", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+	return s.Acknowledge(ctx, "nodes.import", "nodes.import", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
 		return s.selected(ctx, tx, a, in.Selection, rows)
 	})
 }
@@ -69,8 +78,11 @@ func (s *Service) ApplyTable(ctx context.Context, in api.NodeImportApply) (api.N
 		if err != nil {
 			return err
 		}
-		if err = s.Consume(ctx, tx, in.Token, "nodes.import", selected); err != nil {
-			return err
+		// Only the selected rows can change the decision.
+		if in.Token != "" || slices.ContainsFunc(selected.Rows, func(row api.NodeImportRow) bool { return row.Action != "create" }) {
+			if err = s.ConsumeImpact(ctx, tx, in.Token, "nodes.import", selected); err != nil {
+				return err
+			}
 		}
 		out = api.NodeImportReport{ID: rand.Text(), Source: selected.Source, At: s.Bus.Now().UnixMilli(), Rows: []api.NodeImportRow{}}
 		for _, row := range selected.Rows {

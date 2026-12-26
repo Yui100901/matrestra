@@ -121,48 +121,48 @@
 
 | 复核接口 | 动作和条件 | 基线 | 实际影响 | 拟议交互和理由 | 分支断言 | 结果 |
 | --- | --- | --- | --- | --- | --- | --- |
-| nodeReview | create，RegisterNode.tsx | 预览再确认，免验 | 建节点和端点，不连接设备 | 直接，资料登记 | 登记并继续只沿用类型版本，空 token，未签发身份 | 待测 |
-| nodeReview | update，仅名称且无依赖变化 | 重验 | 提升修订 | 直接，仅改资料 | 编号、端点和能力不变 | 待测 |
-| nodeReview | update，更换端点、升级类型或影响快照 | 重验 | 改变连接或能力，旧目标可能失效 | 确认，影响既有使用方 | 显示破坏性差异，升级另查类型权限 | 待测 |
-| nodeReview | retire，有目录引用或分组 | 阻塞 | 不能退役 | 阻止，先处理引用 | 后加引用也拒绝 | 待测 |
-| nodeReview | retire，无引用 | 重验 | 退役并清端点，保留历史 | 确认，详情将不可用 | 取消仍可访问，重复提交不重复退役 | 待测 |
-| nodeGroupReview | 新建空组 | 重验 | 写空成员列表 | 直接，无执行范围 | 连建后成员均为空 | 待测 |
-| nodeGroupReview | 纯改名 | 重验 | 组修订提升，不改成员 | 直接，无成员和角色变化 | 旧修订不得冒充新快照 | 待测 |
-| nodeGroupReview | 建组带成员或增加成员 | 重验 | 增加候选目标 | 确认，扩大范围 | 列新增、高风险目标，保存不等于批准 | 待测 |
-| nodeGroupReview | 移除成员 | 重验 | 新组缩小范围 | 确认，影响后续冻结 | 旧批次不改写，使用前复查修订 | 待测 |
-| nodeGroupReview | 调整场景角色 | 重验 | 成员角色映射变化 | 确认，角色指向会改变 | 核对 reassigned 列表 | 待测 |
-| nodeGroupReview | retired | 重验 | 退役组并清成员 | 确认，原组不可再用 | 仍带成员拒写，节点本体保留 | 待测 |
-| nodeApprovalReview | nodeFreeze | 普通确认 | 固定非空组和修订 | 确认，保留冻结步骤 | 冻结不执行，空组或目标漂移拒绝 | 待测 |
-| nodeApprovalReview | nodeValidate | 直接检查 | 仅查资格 | 预览，不授予执行权 | 高风险缺批准或批准者撤权即拒绝 | 待测 |
-| nodeApprovalReview | 高风险快照批准 | 重验 | 记录独立审批人 | 重验，开放高风险目标给后续操作 | 申请人自批、换快照或成员变化均拒绝 | 待测 |
-| nodeTableReview | 选中行全为 create | 重验 | 批量新增无端点资料 | 预览，不覆盖已有节点 | 一次提交，逐行报告，忽略未选更新行 | 待测 |
-| nodeTableReview | update 或混合选中 | 重验 | 覆盖既有名称并提升修订 | 确认，明确覆盖的行号 | 保留能力和端点，任一外部编号或修订漂移整批拒绝 | 待测 |
-| nodeTableReview | skip、error、重复行或空选 | 选中无效行会被拒绝 | 不应产生导入 | 阻止，指出行与列 | 直调无部分写入 | 待测 |
-| catalogReview | 单目标仅补属性或标签 | 普通确认 | 只写目录资料 | 直接，未覆盖已有值 | 无 token，未选字段不变 | 待测 |
-| catalogReview | 多目标仅补字段 | 有变化即重验 | 按目标合并字段 | 预览，仅新增 | 多目标一次提交，未变项不增修订 | 待测 |
-| catalogReview | 覆盖、清除值或移除标签 | 单项确认，多项重验 | 修改原资料 | 确认，有损差异按目标展示 | 多目标仅一项变动也要核对，字段或资源版本变化整批拒绝 | 待测 |
-| catalogReview | 没有实际变化 | 界面禁提交，多目标后端仍按数量验票 | 跳过未变项 | 阻止，无差异不发验证请求 | 零资料写入 | 待测 |
-| deviceReview | 设备资料登记 | 走 nodeSave | 仅创建节点 | 直接，无设备身份 | 不生成注册码 | 待测 |
-| deviceReview | enroll，首次或重新签发 | 重验 | 登记公钥，产生一次性注册码 | 重验，持码及对应私钥可接入设备 | 绑定公钥、期限和人工审批选项，旧码失效 | 待测 |
-| deviceReview | rotate | 重验 | 切换密钥，作废旧身份代次 | 重验，可接管设备身份 | 旧会话断开，旧公钥与注册码不能沿用 | 待测 |
-| deviceReview | approve | 重验 | 人工准入激活设备 | 重验，允许真实设备取得通信身份 | 签发人自批、过期或能力变更拒绝 | 待测 |
-| deviceReview | offline | 重验 | 断开会话，保留 active | 确认，连接中断 | 旧代次不可继续，允许重新接入 | 待测 |
-| deviceReview | revoke | 重验 | 吊销身份并解除引用 | 确认，停止设备接入 | 在途会话失效 | 待测 |
-| deviceReview | ban | 重验 | 封禁身份 | 确认，禁止重新签发 | 封禁后 enroll 拒绝 | 待测 |
-| deviceReview | unban | 重验 | 封禁转吊销 | 确认，允许重新登记 | 不自动恢复会话 | 待测 |
-| deviceReview | 连接或授权范围已变化 | 原预览失效 | 禁止旧计划继续执行 | 阻止，要求核实结果后重试 | 迟到预览和旧票据无效 | 待测 |
-| sshReview | configure，首次未信任接入 | 重验 | 存端点和获准的凭据版本 | 直接，只登记连接参数 | 未信任不得发送远端密码 | 待测 |
-| sshReview | configure，替换地址、用户或凭据 | 重验 | 旧绑定修订失效 | 确认，实际登录目标或身份会变 | 端点或节点失效须重新核验，撤销的引用拒绝 | 待测 |
-| sshReview | sshObserve | 无重验 | 连接并记录主机指纹 | 直接，观测不授信 | 未知指纹进入 pending，变化后停止认证 | 待测 |
-| sshReview | trust，首次核验 | 重验 | 信任已观测主机 | 确认，独立比对完整指纹 | 观测结果变化后拒绝原确认 | 待测 |
-| sshReview | trust，changed | 重验 | 替换已信任主机密钥 | 重验，换绑可能将认证信息发往冒名主机 | 独立核对新旧指纹，登录验证不能代替指纹核对 | 待测 |
-| sshReview | sshProbe | 无重验 | 使用已授权版本做只读连通测试 | 直接，未修改远端配置 | 无授权、指纹不匹配或版本过期均拒绝 | 待测 |
-| vaultReview | inspect 或 vaultProbe | 仅预览或本地检查 | 查引用和版本或本地验证可用性 | 预览，不暴露秘密 | 无外连，无明文回显，inspect 不能提交 | 待测 |
-| vaultReview | create | 重验并输入新凭据 | 写入第一个加密版本，没有使用方 | 直接，只录入业务秘密 | 单独标明新值用途，预览和日志无明文 | 待测 |
-| vaultReview | rotate | 重验并输入新凭据 | 替换秘密并激活新版本 | 重验，可能替换后续连接使用的身份 | 被改值拒绝，旧引用不得自动转版 | 待测 |
-| vaultReview | attach | 重验 | 授予成员对指定目标和版本的使用权 | 重验，可借凭据访问受保护目标 | 校验成员资格、修订和引用范围 | 待测 |
-| vaultReview | withdraw | 重验 | 撤回单一引用 | 确认，依赖作业可能失败 | 其他引用保持有效 | 待测 |
-| vaultReview | pause | 重验 | 暂停凭据使用 | 确认，关联连接受阻 | 列出使用方，暂停后引用不可用 | 待测 |
+| nodeReview | create，RegisterNode.tsx | 预览再确认，免验 | 建节点和端点，不连接设备 | 直接，资料登记 | 登记并继续只沿用类型版本，空 token，未签发身份 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeReview | update，仅名称且无依赖变化 | 重验 | 提升修订 | 直接，仅改资料 | 编号、端点和能力不变 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeReview | update，更换端点、升级类型或影响快照 | 重验 | 改变连接或能力，旧目标可能失效 | 确认，影响既有使用方 | 显示破坏性差异，升级另查类型权限 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeReview | retire，有目录引用或分组 | 阻塞 | 不能退役 | 阻止，先处理引用 | 后加引用也拒绝 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeReview | retire，无引用 | 重验 | 退役并清端点，保留历史 | 确认，详情将不可用 | 取消仍可访问，重复提交不重复退役 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeGroupReview | 新建空组 | 重验 | 写空成员列表 | 直接，无执行范围 | 连建后成员均为空 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeGroupReview | 纯改名 | 重验 | 组修订提升，不改成员 | 直接，无成员和角色变化 | 旧修订不得冒充新快照 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeGroupReview | 建组带成员或增加成员 | 重验 | 增加候选目标 | 确认，扩大范围 | 列新增、高风险目标，保存不等于批准 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeGroupReview | 移除成员 | 重验 | 新组缩小范围 | 确认，影响后续冻结 | 旧批次不改写，使用前复查修订 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeGroupReview | 调整场景角色 | 重验 | 成员角色映射变化 | 确认，角色指向会改变 | 核对 reassigned 列表 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeGroupReview | retired | 重验 | 退役组并清成员 | 确认，原组不可再用 | 仍带成员拒写，节点本体保留 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeApprovalReview | nodeFreeze | 普通确认 | 固定非空组和修订 | 确认，保留冻结步骤 | 冻结不执行，空组或目标漂移拒绝 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeApprovalReview | nodeValidate | 直接检查 | 仅查资格 | 预览，不授予执行权 | 高风险缺批准或批准者撤权即拒绝 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeApprovalReview | 高风险快照批准 | 重验 | 记录独立审批人 | 重验，开放高风险目标给后续操作 | 申请人自批、换快照或成员变化均拒绝 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeTableReview | 选中行全为 create | 重验 | 批量新增无端点资料 | 预览，不覆盖已有节点 | 一次提交，逐行报告，忽略未选更新行 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeTableReview | update 或混合选中 | 重验 | 覆盖既有名称并提升修订 | 确认，明确覆盖的行号 | 保留能力和端点，任一外部编号或修订漂移整批拒绝 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| nodeTableReview | skip、error、重复行或空选 | 选中无效行会被拒绝 | 不应产生导入 | 阻止，指出行与列 | 直调无部分写入 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| catalogReview | 单目标仅补属性或标签 | 普通确认 | 只写目录资料 | 直接，未覆盖已有值 | 无 token，未选字段不变 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| catalogReview | 多目标仅补字段 | 有变化即重验 | 按目标合并字段 | 预览，仅新增 | 多目标一次提交，未变项不增修订 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| catalogReview | 覆盖、清除值或移除标签 | 单项确认，多项重验 | 修改原资料 | 确认，有损差异按目标展示 | 多目标仅一项变动也要核对，字段或资源版本变化整批拒绝 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| catalogReview | 没有实际变化 | 界面禁提交，多目标后端仍按数量验票 | 跳过未变项 | 阻止，无差异不发验证请求 | 零资料写入 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
+| deviceReview | 设备资料登记 | 走 nodeSave | 仅创建节点 | 直接，无设备身份 | 不生成注册码 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| deviceReview | enroll，首次或重新签发 | 重验 | 登记公钥，产生一次性注册码 | 重验，持码及对应私钥可接入设备 | 绑定公钥、期限和人工审批选项，旧码失效 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| deviceReview | rotate | 重验 | 切换密钥，作废旧身份代次 | 重验，可接管设备身份 | 旧会话断开，旧公钥与注册码不能沿用 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| deviceReview | approve | 重验 | 人工准入激活设备 | 重验，允许真实设备取得通信身份 | 签发人自批、过期或能力变更拒绝 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| deviceReview | offline | 重验 | 断开会话，保留 active | 确认，连接中断 | 旧代次不可继续，允许重新接入 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| deviceReview | revoke | 重验 | 吊销身份并解除引用 | 确认，停止设备接入 | 在途会话失效 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| deviceReview | ban | 重验 | 封禁身份 | 确认，禁止重新签发 | 封禁后 enroll 拒绝 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| deviceReview | unban | 重验 | 封禁转吊销 | 确认，允许重新登记 | 不自动恢复会话 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| deviceReview | 连接或授权范围已变化 | 原预览失效 | 禁止旧计划继续执行 | 阻止，要求核实结果后重试 | 迟到预览和旧票据无效 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| sshReview | configure，首次未信任接入 | 重验 | 存端点和获准的凭据版本 | 直接，只登记连接参数 | 未信任不得发送远端密码 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| sshReview | configure，替换地址、用户或凭据 | 重验 | 旧绑定修订失效 | 确认，实际登录目标或身份会变 | 端点或节点失效须重新核验，撤销的引用拒绝 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| sshReview | sshObserve | 无重验 | 连接并记录主机指纹 | 直接，观测不授信 | 未知指纹进入 pending，变化后停止认证 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| sshReview | trust，首次核验 | 重验 | 信任已观测主机 | 确认，独立比对完整指纹 | 观测结果变化后拒绝原确认 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| sshReview | trust，changed | 重验 | 替换已信任主机密钥 | 重验，换绑可能将认证信息发往冒名主机 | 独立核对新旧指纹，登录验证不能代替指纹核对 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| sshReview | sshProbe | 无重验 | 使用已授权版本做只读连通测试 | 直接，未修改远端配置 | 无授权、指纹不匹配或版本过期均拒绝 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| vaultReview | inspect 或 vaultProbe | 仅预览或本地检查 | 查引用和版本或本地验证可用性 | 预览，不暴露秘密 | 无外连，无明文回显，inspect 不能提交 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| vaultReview | create | 重验并输入新凭据 | 写入第一个加密版本，没有使用方 | 直接，只录入业务秘密 | 单独标明新值用途，预览和日志无明文 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| vaultReview | rotate | 重验并输入新凭据 | 替换秘密并激活新版本 | 重验，可能替换后续连接使用的身份 | 被改值拒绝，旧引用不得自动转版 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| vaultReview | attach | 重验 | 授予成员对指定目标和版本的使用权 | 重验，可借凭据访问受保护目标 | 校验成员资格、修订和引用范围 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| vaultReview | withdraw | 重验 | 撤回单一引用 | 确认，依赖作业可能失败 | 其他引用保持有效 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
+| vaultReview | pause | 重验 | 暂停凭据使用 | 确认，关联连接受阻 | 列出使用方，暂停后引用不可用 | 2A 通过，见[设备和连接证据](#设备和连接证据) |
 
 ### #368 交付、容器、服务、日志和运维
 
@@ -351,6 +351,49 @@
 | internal/modules/iam/app/authenticator.go#matchingStep | ValidateCustom | #370 动态码时间窗校验，拒绝重复使用 |
 | internal/modules/iam/app/confirmations.go#Confirm | Verify claimFactor | #365 基线共用入口，验证当前密码及已启用的因素 |
 | internal/modules/iam/app/confirmations.go#issueConfirmation | claimFactor | #365 1A 抽取后的核验位置，仅身份重验分支核查动态码 |
+
+## 2A 节点和接入回归
+
+### 节点与目录证据
+
+| 动作 | 通过的用例和观察 |
+| --- | --- |
+| 节点、空组、纯新增导入、补齐目录字段 | [成员和安装管理员](../../web/tests/node-saves.mjs)各在绑定验证器前后操作。登记和补资料无需登录密码或动态码，单次写入，返回原资源。批量新增保留选行预览。取消删除不写入，变更成员使旧票据失效，确认退役分组时保留节点。[节点事务](../../internal/host/node_saves_test.go)核对同请求重试、无端点节点、依赖变更、隐藏引用、跨空间和失效会话。 |
+| 退役、分组、角色和冻结 | [节点与分组](../../web/tests/inventory.mjs)及[审批](../../internal/host/node_groups_test.go)区分创建空组、纯改名、改变成员和角色。退役先检查引用。冻结和校验不授予执行权，高风险目标由其他有权成员独立批准。[多组快照](../../internal/host/node_saves_test.go)中，同组其他节点的修订改变后，仅仍有效的快照会给后续改名增加确认步骤。[群控](../../web/tests/batches.mjs)核对冻结后变化、旧批次和重试。 |
+| 导入 | [表格界面](../../web/tests/node-table.mjs)和[导入服务](../../internal/host/node_import_test.go)只按选中的写入行判定影响。100 行中新增 60、更新 25、跳过 10、错误 5，合计 85 行只落库一次。覆盖选中项变化、撤权、重复提交和冲突。 |
+| 资源目录 | [目录](../../web/tests/catalog.mjs)、[范围](../../web/tests/catalog-range.mjs)及[字段判定](../../internal/host/catalog_fields_test.go)核对规范化后的净变化。新增属性或标签直存，覆盖、清空或移除先展示目标。检查混合选择、无变化、迟到的查询结果、取消及旧修订。 |
+
+### 设备和连接证据
+
+| 动作 | 通过的用例和观察 |
+| --- | --- |
+| 登记、签发、轮换与准入 | [设备管理](../../web/tests/devices.mjs)与[设备会话](../../internal/host/device_sessions_test.go)区分只登记节点和签发真实设备身份。签发、轮换和人工批准保留身份验证，校验公钥、过期、代次和审批者。离线、吊销、封禁和解除封禁核对当前状态及连接，不能用旧预览断开新会话。[异常恢复](../../web/tests/recovery.mjs)检查断网、响应丢失、会话过期和撤权。 |
+| SSH 登记、观测、信任与测试 | [浏览器](../../web/tests/ssh.mjs)和[服务端](../../internal/host/ssh_test.go)使用本机回环服务。首次登记只保存参数，观测不发送登录密码。首次信任须核对完整指纹，不能夹带配置。替换已信任的密钥还要验证本人，改端点或重配也不能跳过。仅有探测授权不能执行命令。 |
+| 新增凭据、轮换、授权及收回 | [凭据](../../web/tests/vault.mjs)、[版本隔离](../../internal/host/vault_test.go)核对新秘密与登录密码的区别。轮换和授权验证当前成员，暂停与撤回只确认影响。[多行输入](../../web/tests/vault-files.mjs)和[SSH 解析](../../internal/host/vault_ssh_test.go)验证合成密钥的原始字节、超限、取消、迟到读取和更换输入方式。客户端持久存储与审计不记录密钥。 |
+
+## 2A 节点和接入增量登记
+
+普通保存由服务端从本次写入的对象、字段差异和实际依赖判定。旧客户端若提交票据，仍须按该动作的用途、会话和当前影响消费。下表按相对基线新增的入口登记。
+
+| 文件或函数 | 记号 | 用途及工单 |
+| --- | --- | --- |
+| internal/modules/nodes/app/write.go#Review | Acknowledge | #367 核对端点、能力、外部引用、冻结目标或退役 |
+| internal/modules/nodes/app/write.go#Save | ConsumeImpact | #367 写入时比较引用、成员和仍有效的快照集合 |
+| internal/modules/nodes/app/groups.go#GroupReview | Acknowledge | #367 核对成员增减、角色变化和退役 |
+| internal/modules/nodes/app/groups.go#GroupSave | ConsumeImpact | #367 保留空组和纯改名直存 |
+| internal/modules/nodes/app/import_apply.go#ReviewTable | Acknowledge | #367 依照用户实际选中的覆盖行确认 |
+| internal/modules/nodes/app/import_apply.go#ApplyTable | ConsumeImpact | #367 按选中记录复查动作和修订 |
+| internal/modules/catalog/app/profiles.go#Review | Acknowledge | #367 只覆盖、清除和移除需要一次影响确认 |
+| internal/modules/catalog/app/profiles.go#Apply | ConsumeImpact | #367 混合变更逐目标复查 |
+| web/src/features/devices/Devices.tsx | deviceReview | #367 中断或撤销接入单独确认，签发、轮换和准入仍核验身份 |
+| internal/modules/identity/app/manage.go#Review | Acknowledge | #367 断开、撤销、封禁与解封，解封不恢复原身份 |
+| internal/modules/identity/app/manage.go#Apply | ConsumeImpact | #367 绑定实际会话代次与连接影响 |
+| web/src/features/ssh/Connections.tsx | sshReview | #367 #395 核对原有配置或独立比对首次指纹，主机换钥仍核验身份 |
+| internal/modules/ssh/app/bindings.go#Review | Acknowledge | #367 配置替换和首次或相同指纹 |
+| internal/modules/ssh/app/bindings.go#Apply | ConsumeImpact | #367 核对节点、主机、引用和配置修订 |
+| web/src/features/vault/Vault.tsx | Password new-password vaultReview | #367 新凭据输入框只接收业务秘密，暂停与撤回单独确认，轮换和授权仍核验身份 |
+| internal/modules/vault/app/change.go#Review | Acknowledge | #367 暂停、撤回使用引用 |
+| internal/modules/vault/app/change.go#Apply | ConsumeImpact | #367 实时校验引用和使用影响 |
 
 ## 1A 增量登记
 

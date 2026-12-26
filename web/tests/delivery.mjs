@@ -263,7 +263,9 @@ try {
           return api(page, url, base + '/apply', { change, value, token })
         }
         const key = secret()
-        const cred = await sensitive('vault', { action: 'create', name: '投递凭据', purpose: 'integration' }, key)
+        const cred = await api(page, url, 'vault/apply', {
+          change: { action: 'create', name: '投递凭据', purpose: 'integration' }, value: key,
+        })
         await sensitive('vault', { action: 'attach', id: cred.id, revision: cred.revision, kind: 'job', memberId: user.id, target: 'hook.' + project.id + '.app' }, '')
         const draft = { nodes: [{ id: 'start', type: 'engine.start', version: 1, sources: ['WEBHOOK'] },
           { id: 'end', type: 'engine.end', version: 1 }], edges: [{ from: 'start', to: 'end' }] }
