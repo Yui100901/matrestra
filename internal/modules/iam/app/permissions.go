@@ -12,10 +12,27 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/module"
 )
 
+// Do not label unrelated provider objects whose raw ID happens to match.
+// Only the viewer's own node rights supply names, also in member previews.
+func nodeLabel(id string, p module.ObjectProvider, t module.Target, nodes map[string]module.Target) string {
+	node, ok := nodes[t.ID]
+	if !ok || node.Space != t.Space || node.Object != t.Object || t.Scope.Node != t.ID {
+		return ""
+	}
+	if id == "nodes" || p.Source == "nodes" ||
+		id == "catalog" && t.ProjectionOwner == "nodes" && t.ProjectionKind == node.Scope.Environment {
+		return node.DisplayName
+	}
+	return ""
+}
+
 // A delegation envelope is not permission to read names. Resolve the
 // enumerator's own read scope for the viewer, never the previewed member.
 // Keep the name on its concrete tuple so coincident IDs cannot cross owners.
-func (s *Service) labeler(ctx context.Context, tx *sql.Tx, viewer identity, p module.ObjectProvider) (func(module.Target) string, error) {
+func (s *Service) labeler(ctx context.Context, tx *sql.Tx, viewer identity, id string, p module.ObjectProvider, nodes map[string]module.Target) (func(module.Target) string, error) {
+	if id == "nodes" || p.Source == "nodes" {
+		return func(t module.Target) string { return nodeLabel(id, p, t, nodes) }, nil
+	}
 	if p.Source != "" {
 		p = s.objects[p.Source]
 	}
@@ -24,6 +41,9 @@ func (s *Service) labeler(ctx context.Context, tx *sql.Tx, viewer identity, p mo
 		return nil, err
 	}
 	return func(t module.Target) string {
+		if id == "catalog" && t.ProjectionOwner == "nodes" {
+			return nodeLabel(id, p, t, nodes)
+		}
 		if t.DisplayName != "" && allow != nil && allow(t.Scope) {
 			return t.DisplayName
 		}
@@ -36,6 +56,10 @@ func (s *Service) labeler(ctx context.Context, tx *sql.Tx, viewer identity, p mo
 // interval, including when multiple dimensions are selected.
 func (s *Service) grantTargets(ctx context.Context, tx *sql.Tx, a identity) ([]api.PermissionTarget, error) {
 	out := []api.PermissionTarget{}
+	nodes, err := s.visibleNodes(ctx, tx, a, "nodes")
+	if err != nil {
+		return nil, err
+	}
 	// Load a consistent set of delegation envelopes once. Do not query
 	// SQLite again per resource and permission while holding the writer.
 	now := s.bus.Now().UnixMilli()
@@ -82,7 +106,7 @@ func (s *Service) grantTargets(ctx context.Context, tx *sql.Tx, a identity) ([]a
 		if err != nil {
 			return nil, err
 		}
-		label, err := s.labeler(ctx, tx, a, p)
+		label, err := s.labeler(ctx, tx, a, id, p, nodes)
 		if err != nil {
 			return nil, err
 		}
@@ -183,6 +207,14 @@ func (s *Service) EffectivePermissions(ctx context.Context, in api.PermissionQue
 
 func (s *Service) capabilities(ctx context.Context, tx *sql.Tx, a identity, filter map[api.ObjectRef]string, objectOnly bool) (api.Capabilities, error) {
 	out := api.Capabilities{MemberID: a.member.ID, Revision: a.revision, Permissions: []string{}, Objects: []api.ObjectActions{}}
+	var nodes map[string]module.Target
+	if filter == nil {
+		var err error
+		nodes, err = s.visibleNodes(ctx, tx, a, "nodes")
+		if err != nil {
+			return out, err
+		}
+	}
 	if !objectOnly {
 		points, err := s.permissions(ctx, tx, a)
 		if err != nil {
@@ -215,7 +247,7 @@ func (s *Service) capabilities(ctx context.Context, tx *sql.Tx, a identity, filt
 		}
 		var label func(module.Target) string
 		if filter == nil {
-			label, err = s.labeler(ctx, tx, a, p)
+			label, err = s.labeler(ctx, tx, a, id, p, nodes)
 			if err != nil {
 				return out, err
 			}

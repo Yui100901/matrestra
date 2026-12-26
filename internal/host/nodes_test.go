@@ -61,8 +61,28 @@ func TestInventoryVersionPinningAndStableTargets(t *testing.T) {
 	v1 := nodeType(t, s, writer, "温控")
 	v := addNode(t, s, writer, v1, "设备")
 	hidden := addNode(t, s, writer, v1, "另一个设备")
-	role := h.create(t, "只读", "nodes.read", "catalog.read")
+	role := h.create(t, "只读目录", "catalog.read")
 	h.bind(t, viewer, role, contract.Scope(v))
+	checkCatalogName := func(want string) {
+		t.Helper()
+		result, err := h.s.Capabilities(reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, item := range result.Objects {
+			if item.Module == "catalog" && item.ID == v.ID {
+				if item.Name != want {
+					t.Fatalf("catalog label got %q, want %q", item.Name, want)
+				}
+				return
+			}
+		}
+		t.Fatal("missing authorized catalog entry")
+	}
+	// A catalog projection must never disclose the name on its own.
+	checkCatalogName("")
+	h.bind(t, viewer, h.create(t, "读取节点", "nodes.read"), contract.Scope(v))
+	checkCatalogName(v.Name)
 	if items, err := s.List(reader); err != nil || len(items) != 1 || items[0] != v {
 		t.Fatal(items, err)
 	}
@@ -128,6 +148,7 @@ func TestInventoryVersionPinningAndStableTargets(t *testing.T) {
 	if err != nil || out.ID != v.ID || out.Revision != 2 || out.Name != "改名" {
 		t.Fatal(out, err)
 	}
+	checkCatalogName(out.Name)
 	if _, err := s.Save(writer, api.SaveNode{Change: c, Token: token.Token}); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("stale node", err)
 	}
@@ -168,6 +189,7 @@ func TestInventoryVersionPinningAndStableTargets(t *testing.T) {
 	if err != nil || !gone.Retired {
 		t.Fatal("retire", err)
 	}
+	checkCatalogName("")
 	if _, err := s.Detail(reader, api.NodeRef{ID: v.ID}); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("retired detail", err)
 	}
