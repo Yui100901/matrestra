@@ -1,7 +1,7 @@
 // Invoked by TestReleaseConsole with an isolated loopback host.
 import assert from 'node:assert/strict'
 import { launch } from './runtime.mjs'
-import { api, apply, box, button, field, identifier, noOverflow, text, verifyCopy } from './live.mjs'
+import { api, apply, box, button, choose, field, identifier, noOverflow, text, verifyCopy } from './live.mjs'
 
 const { TEST_RELEASE_URL: url, TEST_RELEASE_LOGIN: password } = process.env
 assert.ok(url && new URL(url).hostname === '127.0.0.1' && password)
@@ -97,9 +97,98 @@ try {
   await text(records, '部署后基线').waitFor()
   await button(records, '关闭详情').click()
   assert.ok(!new URL(records.url()).searchParams.has('deployment'))
-  deep.searchParams.set('deployment', 'missing')
-  await records.goto(deep.toString())
-  await text(records, '无法查看该部署，请核对项目、部署编号及当前权限。').waitFor()
+  const unavailable = '无法查看该部署，请核对项目、部署编号及当前权限。'
+  const missing = new URL(deep)
+  missing.searchParams.set('deployment', 'missing')
+  await records.goto(missing.href)
+  await text(records, unavailable).waitFor()
   assert.equal(await text(records, '部署后基线').count(), 0)
+
+  const history = '**/api/v1/delivery/deployments'
+  const inspect = history + '/inspect'
+  const number = field(records, '按部署编号查询详情')
+  const lookup = button(records, '查询详情')
+  async function close() {
+    await button(records, '关闭详情').click()
+    await panel.waitFor({ state: 'hidden' })
+    assert.ok(!new URL(records.url()).searchParams.has('deployment'))
+  }
+  // An automatically selected project has no URL parameter yet. Even a failed
+  // history read must allow the same authorized detail as a normal row link.
+  await records.setViewportSize({ width: 320, height: 880 })
+  await records.route(history, route => route.abort('connectionreset'), { times: 1 })
+  await records.goto(url + '/console/delivery?panel=deploy')
+  await text(records, '连接失败，请检查网络后重试').waitFor()
+  assert.ok(!new URL(records.url()).searchParams.has('project'))
+  assert.ok(await lookup.isDisabled())
+  await number.fill('  ' + ref.id + '  ')
+  await number.press('Enter')
+  await text(panel, '部署前基线').waitFor()
+  await text(panel, '部署后基线').waitFor()
+  assert.equal(records.url(), deep.href)
+  await noOverflow(records)
+  await close()
+  // Only vary the list. Inspection still goes to the real host, including
+  // when its target is outside the current page or the list is empty.
+  for (const more of [false, true]) {
+    await records.route(history, route => route.fulfill({ json: {
+      items: more ? [{ ...detail, id: 'another-deployment' }] : [], more,
+    } }), { times: 1 })
+    await button(records, '刷新部署').click()
+    if (more) await button(records, '下一页').waitFor()
+    else await text(records, '暂无部署记录').waitFor()
+    assert.equal(await identifier(records, ref.id).count(), 0)
+    await number.fill(ref.id)
+    await lookup.click()
+    await identifier(panel, ref.id).waitFor()
+    assert.equal(records.url(), deep.href)
+    await close()
+    await noOverflow(records)
+  }
+  const requests = []
+  records.on('request', request => {
+    if (new URL(request.url()).pathname.endsWith('/deployments/inspect')) requests.push(request.postDataJSON())
+  })
+  for (const invalid of ['bad/number', 'x'.repeat(129)]) {
+    await number.fill(invalid)
+    await lookup.click()
+    await text(panel, unavailable).waitFor()
+    assert.ok(!new URL(records.url()).searchParams.has('deployment'))
+    await close()
+  }
+  assert.deepEqual(requests, [])
+  // Hold a valid response across a project change and a denied lookup of the
+  // same ID in the other project. Neither its form nor evidence may carry over.
+  const release = Promise.withResolvers()
+  await records.route(inspect, async route => {
+    const response = await route.fetch()
+    await release.promise
+    await route.fulfill({ response })
+  }, { times: 1 })
+  try {
+    const pending = records.waitForRequest(inspect)
+    await number.fill(ref.id)
+    await lookup.click()
+    await pending
+    await close()
+    await choose(records, '选择项目', '对照项目')
+    await text(records, '暂无部署记录').waitFor()
+    assert.equal(await number.inputValue(), '')
+    assert.ok(await lookup.isDisabled())
+    const other = new URL(records.url()).searchParams
+    assert.ok(other.get('project') && other.get('project') !== ref.projectId && !other.has('deployment'))
+    await number.fill(ref.id)
+    await lookup.click()
+    await text(panel, unavailable).waitFor()
+    assert.deepEqual(requests, [ref, { projectId: other.get('project'), id: ref.id }])
+    const late = records.waitForResponse(inspect)
+    release.resolve()
+    assert.equal((await late).status(), 200)
+    await records.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    await text(panel, unavailable).waitFor()
+    assert.equal(await text(records, '部署后基线').count(), 0)
+    assert.equal((await records.content()).includes(detail.target.fingerprint), false)
+    await noOverflow(records)
+  } finally { release.resolve() }
   assert.deepEqual(errors, [])
 } finally { await browser.close() }
