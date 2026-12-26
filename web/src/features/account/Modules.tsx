@@ -5,7 +5,7 @@ import type { ModuleImpact, ModuleStatus } from '../../api/generated'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import { Details, Review } from '../../patterns/Review'
 import type { Context } from './Workspace'
-import { describe, knownModules, matches, moduleName, relatedMenus } from './moduleGuide'
+import { describe, knownModules, searchModules, moduleName, relatedMenus } from './moduleGuide'
 import { checksByModule } from './readiness'
 import ModuleDetails from './ModuleDetails'
 import s from '../../patterns/Fields.module.css'
@@ -59,9 +59,9 @@ export default function Modules({ client, account }: Context) {
     }
   }
 
-  const visible = list?.filter(m => (!state || state === m.state) && matches(m.id, query)) ?? []
+  const visible = searchModules(list?.filter(m => !state || state === m.state) ?? [], query)
   const missing = (state === 'absent' || !state && query.trim()) && list ?
-    knownModules.filter(id => !list.some(m => m.id === id) && matches(id, query)) : []
+    searchModules(knownModules.filter(id => !list.some(m => m.id === id)).map(id => ({ id })), query) : []
   function locate(id: string) {
     jump.current = id
     search(id)
@@ -86,12 +86,13 @@ export default function Modules({ client, account }: Context) {
     </Panel>
     <Panel title={state === 'absent' ? '未安装模块' : '已安装模块'}>
       {failed ? <LoadState state="error" retry={load} /> : !list ? <LoadState state="loading" /> :
-        visible.map(m => <div key={m.id} className={s.row} aria-label={m.id} role="group"
+        visible.map(({ item: m, reason, rank }) => <div key={m.id} className={s.row} aria-label={m.id} role="group"
           tabIndex={-1} ref={selected === m.id ? target : undefined}>
           <div className={s.grow}>
             <strong>{describe(m.id).title}</strong> <span className={s.code}>{m.id}</span>
             <div>{describe(m.id).purpose}</div>
-            {query.trim() && relatedMenus(m.id).length > 0 &&
+            {reason && <div className={s.muted}>{reason}</div>}
+            {reason && rank < 3 && relatedMenus(m.id).length > 0 &&
               <div className={s.muted}>相关菜单 · {relatedMenus(m.id).map(page => page.label).join('、')}</div>}
             <div className={s.muted}>修订 {m.revision} · 依赖 {m.requires.map(id => describe(id).title).join('、') || '无'}</div>
           </div>
@@ -113,8 +114,9 @@ export default function Modules({ client, account }: Context) {
         </div>)}
       {list && !visible.length && !missing.length && <div className={s.note}>没有匹配的模块，请尝试其他关键词或清空筛选。</div>}
       {missing.length > 0 && <div className={s.note}>以下模块未安装。需要更换包含相应模块的安装包并重启。
-        {missing.map(id => <div key={id} className={s.row}>
+        {missing.map(({ item: { id }, reason }) => <div key={id} className={s.row}>
           <div className={s.grow}><strong>{moduleName(id)}</strong><div>{describe(id).purpose}</div>
+            {reason && <div className={s.muted}>{reason}</div>}
             {checksByModule.get(id)?.map(v => <div key={v.name} className={s.code}>{v.name} · {[...v.points, ...v.objects].join('、')}</div>)}
           </div>
           <Status>未安装</Status>
