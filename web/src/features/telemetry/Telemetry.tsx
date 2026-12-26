@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from 'react'
 import { Alert, Button, Select } from 'antd'
-import { NodeLink, useNavigation } from '../../patterns/Navigation'
+import { NodeLink, PageLink, useNavigation } from '../../patterns/Navigation'
 import { ReloadOutlined } from '@ant-design/icons'
 import type { Context } from '../account/Workspace'
 import { useRead } from '../../patterns/useRead'
@@ -74,6 +74,7 @@ export default function Telemetry({ client, account }: Context) {
   return <div className={s.stack}>
     <PageHeader title="设备观测" description="选择节点查看实际与期望属性、历史样本和设备事件。在「告警与订阅」设置窗口、订阅字段，在「站内通知」处理本节点消息。"
       actions={<>
+        <PageLink to="device-overview" />
         {!denied && (peers.length > 0 || comparing) && <Button type={comparing ? 'default' : 'primary'} onClick={() => compare(!comparing)}>
           {comparing ? '返回单台观测' : '多设备对比'}</Button>}
         {(!comparing || denied || error) && <Button icon={<ReloadOutlined aria-hidden="true" />} onClick={() => void refresh()}>刷新观测</Button>}

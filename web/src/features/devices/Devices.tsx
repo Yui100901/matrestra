@@ -13,14 +13,10 @@ import Sensitive from '../../patterns/Sensitive'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { options } from '../inventory/labels'
-import { afterDenial, connected, disconnected } from '../../patterns/deviceSession'
+import { afterDenial, connected, disconnected, states } from '../../patterns/deviceSession'
 import Onboarding from '../inventory/Onboarding'
 import s from '../../patterns/Fields.module.css'
 
-const states: Record<string, string> = {
-  new: '未登记', invited: '待设备证明', pending: '待人工准入', active: '已准入',
-  revoked: '已撤销', banned: '已封禁', paused: '恢复后暂停',
-}
 const actions: Record<string, string> = {
   enroll: '签发注册码', approve: '批准准入', rotate: '轮换密钥', offline: '强制下线',
   revoke: '撤销身份', ban: '封禁设备', unban: '解除封禁',
@@ -140,7 +136,10 @@ export default function Devices({ client, account, generation, reconnect = 0, in
     list.data?.some(v => v.id === issued.id && v.node.id === issued.node.id && v.revision === issued.revision))
   return <div className={s.stack}>
     <PageHeader title="设备接入" description="身份、当前连接和商业席位分别判断。登记后仍需设备认证。"
-      actions={!draft && !readError && <Button loading={refreshing} disabled={busy} onClick={() => void refresh()}>刷新状态</Button>} />
+      actions={!draft && !readError && <>
+        {!detail && <PageLink to="device-overview" />}
+        <Button loading={refreshing} disabled={busy} onClick={() => void refresh()}>刷新状态</Button>
+      </>} />
     {!detail && !draft && !readError && <div className={s.note}><div className={s.stack}>
       <strong>添加新设备</strong>
       <span>先发布设备类型，再登记或导入设备节点。回到这里打开「接入详情」，签发注册码，等待设备证明身份。</span>
