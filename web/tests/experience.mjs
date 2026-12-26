@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { launch, withHost } from './runtime.mjs'
+import { checkLayout } from './menu-layout.mjs'
 import { api, assign, button, check, enable, field, member, noOverflow, text } from './live.mjs'
 
 const desktop = { width: 1440, height: 900 }
@@ -39,6 +40,7 @@ try {
     assert.deepEqual(await nav(page).getByRole('button').allTextContents(),
       ['日程与任务', '资源与接入', '设备与控制', '项目与运维', '应用与许可', '空间与权限'])
     assert.equal(await link(nav(page), '个人安全').count(), 0)
+    await checkLayout(page, url)
     const groups = button(nav(page), '资源与接入')
     const catalog = link(nav(page), '资源目录')
     const search = field(nav(page), '查找菜单')
