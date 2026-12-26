@@ -4,10 +4,21 @@ import { once } from 'node:events'
 import { launch, withHost } from './runtime.mjs'
 import { policyDraft } from '../src/features/services/policyDraft.ts'
 import { api, apply, assign, bootstrap, box, button, check, choose, enable, field, identifier, member, noOverflow, opaqueDialog, text, verifyCopy } from './live.mjs'
-import { calendarDays, dateIn, moveDate, visibleDay } from '../src/features/account/week.ts'
+import { calendarDays, dateIn, moveDate, readCalendar, visibleDay } from '../src/features/account/week.ts'
 
 assert.equal(moveDate('2026-12-28', 7), '2027-01-04')
 assert.equal(dateIn('Asia/Shanghai', Date.parse('2026-12-22T16:30Z')), '2026-12-23')
+const previous = { day: '2026-12-22', zone: 'UTC', page: 2, conflicts: true, inactive: true }
+const calendar = search => readCalendar(new URLSearchParams(search), previous)
+assert.deepEqual(calendar(''), { ...previous, invalid: false })
+assert.deepEqual(calendar('day=2028-02-29&zone=Asia/Shanghai&inactive=1'), {
+  day: '2028-02-29', zone: 'Asia/Shanghai', page: 1, conflicts: false, inactive: true, invalid: false,
+})
+for (const query of ['day=2026-02-29', 'day=1970-12-31', 'day=9999-01-01', 'day=2026-02-01&day=2026-02-02',
+  'zone=%2B02:00', 'zone=Local', 'zone=No/Zone', 'zone=UTC&zone=UTC', 'conflicts=0&conflicts=1', 'inactive=other',
+  'page=1&page=2', 'page=0', 'page=-2', 'page=1.5', 'page=1e4', 'page=99999999999999999']) {
+  assert.ok(calendar(query).invalid, query)
+}
 const slot = (id, at, end, targets, enabled = true) => ({ id, name: '同名', enabled, targets, starts: [at], end })
 const sample = (source, ...items) => ({ source, page: { days: [0, 100, 200, 300, 400, 500, 600, 700], items } })
 const [today, next] = calendarDays([
@@ -21,6 +32,11 @@ assert.equal(visibleDay(next, true).rows.length, 0)
 assert.equal(visibleDay(next, false).total, 2)
 assert.deepEqual(next.map(v => v.plan.id), ['main', 'b'])
 assert.equal(next.filter(v => v.conflict).length, 0)
+const shared = Array.from({ length: 25 }, (_, i) => slot('g' + i, 45, 0, ['shared-node']))
+const count = items => visibleDay(calendarDays([sample('engine', ...items)], false)[0], true).overlap
+assert.equal(count(shared), 25)
+assert.equal(count(shared.slice(0, 2)), 2)
+assert.equal(count(shared.slice(0, 1)), 0)
 const skipped = sample('services', slot('across', 45, 160, ['srv1']))
 skipped.page.days[2] = 100
 assert.deepEqual(calendarDays([skipped], false).slice(0, 3).map(day => day.length), [1, 0, 1])
@@ -42,7 +58,8 @@ try {
   await withHost('dist-services', async (url, code) => {
     const admin = await browser.newPage()
     const user = await browser.newPage({ viewport: { width: 320, height: 800 } })
-    const viewer = await browser.newPage({ timezoneId: 'Pacific/Apia' })
+    const viewerSession = await browser.newContext({ timezoneId: 'Pacific/Apia' })
+    const viewer = await viewerSession.newPage()
     const errors = []
     for (const p of [user, viewer]) {
       p.setDefaultTimeout(15000)
@@ -221,11 +238,24 @@ try {
     await check(viewer, '只看时间重叠').check()
     const hidden = text(viewer, '当天共 2 项 · 重叠 0 项 · 只看重叠 0 项')
     await hidden.waitFor()
+    const filters = viewer.url()
+    assert.deepEqual(Object.fromEntries(new URL(filters).searchParams), {
+      day: '2026-12-29', zone: 'Asia/Shanghai', conflicts: '1', inactive: '0', page: '1',
+    })
+    await viewer.reload()
+    await hidden.waitFor()
+    assert.ok(await check(viewer, '只看时间重叠').isChecked())
     await text(button(viewer, '2026-12-29'), '重叠 0 项').waitFor()
     assert.equal(await viewer.getByRole('article').count(), 0)
     await noOverflow(viewer)
     await viewer.setViewportSize({ width: 1440, height: 900 })
     await viewer.getByRole('link', { name: '工作台', exact: true }).click()
+    await viewer.waitForURL(url + '/console/home')
+    await viewer.goBack()
+    await hidden.waitFor()
+    assert.equal(viewer.url(), filters)
+    await viewer.goForward()
+    await viewer.waitForURL(url + '/console/home')
     await viewer.getByRole('link', { name: '计划周历', exact: true }).first().click()
     await hidden.waitFor()
     assert.ok(await check(viewer, '只看时间重叠').isChecked())
@@ -233,6 +263,53 @@ try {
     await button(viewer, '查看当天全部').click()
     await text(viewer, '当天共 2 项 · 重叠 0 项 · 显示全部 2 项').waitFor()
     assert.equal(await viewer.getByRole('article').count(), 2)
+    // Real service scopes keep the original policy visible to the recipient below.
+    for (let i = 1; i <= 24; i++) {
+      const another = { ...policy, id: '', revision: 0, name: '窗口' + i, windowStart: policy.windowStart + i * 60000,
+        addresses: policy.addresses.map(v => ({ ...v, id: '' })) }
+      const proof = await api(user, url, 'services/review', { policy: another, proof: { password: editor.password } })
+      await api(user, url, 'services/apply', { policy: another, token: proof.token })
+    }
+    await choose(viewer, '显示时区', 'UTC')
+    await field(viewer, '选择日期').fill('2026-12-22')
+    const twentyFive = '当天共 25 项 · 重叠 0 项 · 显示全部 25 项'
+    await text(viewer, twentyFive).waitFor()
+    assert.equal(await viewer.getByRole('article').count(), 24)
+    await viewer.locator('.ant-pagination-next button').click()
+    await viewer.getByRole('article', { name: '窗口24' }).waitFor()
+    const secondPage = viewer.url()
+    assert.deepEqual(Object.fromEntries(new URL(secondPage).searchParams), {
+      day: '2026-12-22', zone: 'UTC', conflicts: '0', inactive: '0', page: '2',
+    })
+    await viewer.reload()
+    await text(viewer, twentyFive).waitFor()
+    await viewer.getByRole('article', { name: '窗口24' }).waitFor()
+    assert.equal(await viewer.getByRole('article').count(), 1)
+    const copy = await viewerSession.newPage()
+    const release = Promise.withResolvers()
+    await copy.route('**/api/v1/services/week', async route => {
+      await release.promise
+      await route.continue()
+    }, { times: 1 })
+    const pending = copy.waitForRequest('**/api/v1/services/week')
+    try {
+      await copy.goto(secondPage)
+      await pending
+      assert.equal(copy.url(), secondPage)
+    } finally { release.resolve() }
+    await text(copy, twentyFive).waitFor()
+    await copy.getByRole('article', { name: '窗口24' }).waitFor()
+    assert.equal(await copy.getByRole('article').count(), 1)
+    const adjusted = '部分周历参数无效或页码超出可见范围，已自动调整。'
+    await copy.goto(url + '/console/calendar?day=2026-02-29&zone=Bad/Zone&conflicts=1&page=2&page=3&token=never-share')
+    await text(copy, adjusted).waitFor()
+    const safeQuery = new URL(copy.url()).searchParams
+    assert.deepEqual([...safeQuery.keys()].sort(), ['conflicts', 'day', 'inactive', 'page', 'zone'])
+    assert.equal(safeQuery.get('zone'), 'Pacific/Apia')
+    assert.equal(safeQuery.get('day'), dateIn('Pacific/Apia'))
+    assert.equal(safeQuery.get('conflicts'), '1')
+    assert.equal(safeQuery.get('page'), '1')
+    await copy.close()
     await button(user, '登记服务').click()
     await field(user, '服务名称').fill('撤权后不可恢复')
     await button(user, '暂存并返回列表').click()
@@ -315,6 +392,15 @@ try {
     await button(creator, '暂存并返回列表').click()
     await button(creator, '核对并继续编辑').waitFor()
     const sibling = await clerkSession.newPage()
+    await sibling.goto(secondPage)
+    await text(sibling, '当天共 1 项 · 重叠 0 项 · 显示全部 1 项').waitFor()
+    await text(sibling, adjusted).waitFor()
+    assert.equal(new URL(sibling.url()).searchParams.get('page'), '1')
+    assert.equal(await sibling.getByRole('article').count(), 1)
+    await sibling.goto(filters)
+    await text(sibling, '这一天没有可见的计划或维护窗口。').waitFor()
+    assert.equal(await sibling.getByRole('article').count(), 0)
+    await noOverflow(sibling)
     await sibling.goto(url + '/console/services')
     await button(sibling, '登记服务').waitFor()
     assert.equal(await button(sibling, '核对并继续编辑').count(), 0)
@@ -332,6 +418,50 @@ try {
     assert.deepEqual(errors, [])
     console.log('Direct checks, threshold, incident continuity, read-only view and narrow layout passed')
   }, run => run('setup-code'), 'services', { monitorLoopback: true })
+
+  // A successful but empty maintenance source must not erase the requested
+  // page while another source is temporarily unavailable. Vary only that
+  // source's response, keeping real authorization and local day boundaries.
+  await withHost('dist-complete', async (url, code) => {
+    const admin = await browser.newPage()
+    const page = await browser.newPage({ viewport: { width: 320, height: 850 } })
+    await bootstrap(admin, url, code)
+    await enable(admin, url, 'catalog', 'services', 'engine')
+    const user = await member(admin, page, url, 'rotator', '轮值员')
+    await assign(admin, url, user.id, '查看周历', ['services.read', 'engine.read'])
+    const query = { day: '2026-12-22', zone: 'UTC' }
+    const week = await api(page, url, 'engine/week', query)
+    const items = shared.map(v => ({ ...v, parent: 'graph', cron: '0 12 * * *', zone: 'UTC',
+      starts: [Date.parse('2026-12-22T12:00Z')] }))
+    let mode = 'offline'
+    await page.route('**/api/v1/engine/week', route => {
+      if (mode === 'offline') return route.abort('connectionreset')
+      if (mode === 'denied') return route.fulfill({ status: 403, json: { code: 'permission_denied' } })
+      return route.fulfill({ json: { ...week, items } })
+    })
+    const link = url + '/console/calendar?' + new URLSearchParams({ ...query, conflicts: '1', inactive: '1', page: '2' })
+    await page.goto(link)
+    await text(page, '定时执行图 · 连接失败，请检查网络后重试').waitFor()
+    await text(page, '这一天没有可见的计划或维护窗口。').waitFor()
+    assert.equal(page.url(), link)
+    mode = 'online'
+    await button(page, '重新读取').click()
+    const matches = text(page, '当天共 25 项 · 重叠 25 项 · 只看重叠 25 项')
+    await matches.waitFor()
+    assert.equal(await page.getByRole('article').count(), 1)
+    await page.reload()
+    await matches.waitFor()
+    assert.equal(page.url(), link)
+    assert.ok(await check(page, '显示停用规则').isChecked())
+    await noOverflow(page)
+    mode = 'denied'
+    await page.reload()
+    await text(page, '定时执行图 · 当前账号无权执行此操作').waitFor()
+    await text(page, '当天共 0 项 · 重叠 0 项 · 只看重叠 0 项').waitFor()
+    assert.equal(new URL(page.url()).searchParams.get('page'), '1')
+    assert.equal(await page.getByRole('article').count(), 0)
+    console.log('Calendar multi-source retries, overlap filtering and access changes passed')
+  }, run => run('setup-code'), 'complete')
 } finally {
   servers.forEach(server => server.close())
   await browser.close()

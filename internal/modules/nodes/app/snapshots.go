@@ -70,6 +70,11 @@ func loadSnapshot(row interface{ Scan(...any) error }) (snapshot, error) {
 	if err != nil {
 		return x, err
 	}
+	return decodeSnapshot(raw, owner, reviewer, at)
+}
+
+func decodeSnapshot(raw, owner, reviewer []byte, at int64) (snapshot, error) {
+	var x snapshot
 	if err := json.Unmarshal(raw, &x.Frozen); err != nil {
 		return x, err
 	}
@@ -131,27 +136,31 @@ func (s *Service) Snapshots(ctx context.Context, ref api.NodeRef) ([]api.FrozenG
 	return out, nil
 }
 
+func (x snapshot) eligible(a access.Subject, id string, review bool) bool {
+	if x.Owner.Space != a.Space || x.Frozen.ID != id || a.Person == "" {
+		return false
+	}
+	if review {
+		return x.Owner.Person != a.Person && x.Owner.Principal != a.Principal &&
+			x.Reviewer == nil && len(x.Frozen.HighRisk) > 0
+	}
+	return x.Owner == a
+}
+
 func (s *Service) inspectSnapshot(ctx context.Context, tx *sql.Tx, a access.Subject, id string, review bool) (snapshot, error) {
 	x, err := loadSnapshot(tx.QueryRowContext(ctx, `SELECT frozen,requester,reviewer,coalesce(approved_at,0)
  FROM node_snapshots WHERE space_id=? AND id=?`, a.Space, id))
 	if err != nil {
 		return x, err
 	}
-	f := x.Frozen
-	if x.Owner.Space != a.Space || f.ID != id || a.Person == "" {
-		return x, access.ErrDenied
-	}
-	if review {
-		if x.Owner.Person == a.Person || x.Owner.Principal == a.Principal || x.Reviewer != nil || len(f.HighRisk) == 0 {
-			return x, access.ErrDenied
-		}
-	} else if x.Owner != a {
+	if !x.eligible(a, id, review) {
 		return x, access.ErrDenied
 	}
 	allow, err := s.ScopeFilter(ctx, tx, "nodes.read")
 	if err != nil {
 		return x, err
 	}
+	f := x.Frozen
 	live, err := group(ctx, tx, a.Space, f.Group.ID, allow)
 	if err != nil {
 		return x, err

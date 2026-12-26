@@ -259,7 +259,9 @@ func TestAssistantControlHostReceipts(t *testing.T) {
 	id := rand.Text()
 	c.policy = api.ControlPolicy{MemberID: m.ID, MemberRevision: m.Revision, Target: api.ControlTarget{Tool: "inspect_servers", ID: id, Revision: 1, Option: "uptime"}}
 	c.set(t, true)
-	rec := c.decide(t, c.reviewer, c.submit(t), "approve")
+	proposal := c.submit(t)
+	checkReview(t, c.ControlReviews, c.reviewer, proposal.ID, "inspect_servers", true, true)
+	rec := c.decide(t, c.reviewer, proposal, "approve")
 	ticket := c.proof(t, c.owner, rec, "execute")
 	o.version++
 	if _, err := c.ControlDecisionApply(c.owner, ticket); err == nil {
@@ -312,7 +314,9 @@ func TestAssistantControlHostReceipts(t *testing.T) {
 	c.policy.Target.Option = "disk"
 	c.set(t, true)
 	o.unknown = id
-	rec = c.decide(t, c.reviewer, c.submit(t), "approve")
+	proposal = c.submit(t)
+	checkReview(t, c.ControlReviews, c.reviewer, proposal.ID, "execute_command", true, true)
+	rec = c.decide(t, c.reviewer, proposal, "approve")
 	req := c.proof(t, c.owner, rec, "execute")
 	first, err := c.ControlDecisionApply(c.owner, req)
 	if err != nil {

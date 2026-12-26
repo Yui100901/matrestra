@@ -5,6 +5,7 @@ import { useAction } from '../../patterns/useAction'
 import CopyableID from '../../patterns/CopyableID'
 import { useDraft } from '../../patterns/useDraft'
 import { useNavigation } from '../../patterns/Navigation'
+import { useQuery } from '../../patterns/useQuery'
 import { useRead } from '../../patterns/useRead'
 import Sensitive from '../../patterns/Sensitive'
 import { Details, Review } from '../../patterns/Review'
@@ -19,13 +20,16 @@ type Selection = { group: NodeGroup; snapshots: FrozenGroup[] }
 
 export default function Groups({ client, account }: Context) {
   const { params } = useNavigation()
-  const editor = has(account, 'nodes.groups')
+  const targeted = params.has('snapshot')
+  const snapshot = params.getAll('snapshot').length === 1 ? params.get('snapshot') ?? '' : ''
+  const editor = !targeted && has(account, 'nodes.groups')
   const reviewer = has(account, 'nodes.approve')
   const canRead = has(account, 'nodes.read')
-  const list = useRead(client, 'nodeGroups', canRead)
+  const list = useRead(client, 'nodeGroups', canRead && !targeted)
+  const exact = useQuery(client, 'freezeDetail', { id: snapshot }, !!snapshot && canRead && reviewer)
   const nodes = useRead(client, 'nodeList', canRead)
   const rights = useRead(client, 'capabilities', editor && has(account, 'nodes.manage'))
-  const [selected, view] = useState<Selection>()
+  const [chosen, view] = useState<Selection>()
   const [draft, edit] = useState<NodeGroup | undefined>(() => editor && canRead && has(account, 'nodes.manage') &&
     params.get('create') === '1' ? blank : undefined)
   const [plan, preview] = useState<Plan>()
@@ -39,7 +43,8 @@ export default function Groups({ client, account }: Context) {
   const label = (id: string) => byId.get(id)?.name ?? id
   const names = (ids: string[]) => ids.map(label).join('、') || '无'
   const mayEdit = (g: NodeGroup) => editor && g.members.every(m => available.has(m.id))
-  const readError = list.error || nodes.error || rights.error
+  const selected = targeted ? exact.data && !notice ? { group: exact.data.group, snapshots: [exact.data] } : undefined : chosen
+  const readError = list.error || nodes.error || rights.error || exact.error
   const selectedIDs = new Set(draft?.members.map(m => m.id))
   function members(g: NodeGroup) {
     return <div>{g.members.map(m => <div className={s.row} key={m.id}>
@@ -91,13 +96,14 @@ export default function Groups({ client, account }: Context) {
         </div>
       </div>
     </Panel> : <>
-      <Panel title="可见分组" extra={<Button disabled={busy} onClick={refresh}>刷新</Button>}>
+      {targeted ? (!snapshot || !reviewer ? <LoadState state="forbidden" /> :
+        !exact.data && !exact.error && <LoadState state="loading" />) : <Panel title="可见分组" extra={<Button disabled={busy} onClick={refresh}>刷新</Button>}>
         {!list.data ? !list.error && <LoadState state="loading" /> : !list.data.length ? <LoadState state="empty" /> :
           list.data.map(g => <div className={s.row} key={g.id}>
             <div className={s.grow}><strong>{g.name}</strong> · {g.members.length} 个节点 · 修订 {g.revision}</div>
             <Button disabled={busy} onClick={() => { announce(''); void run(() => select(g)) }}>成员与快照</Button>
           </div>)}
-      </Panel>
+      </Panel>}
       {selected && <Panel title={selected.group.name}>
         <div className={s.stack}>
           {members(selected.group)}

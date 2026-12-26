@@ -36,7 +36,9 @@ export async function choose(page, name, value) {
   const list = await select.getAttribute('aria-controls')
   assert.ok(list, name + ' must have an open list')
   const menu = page.locator('.ant-select-dropdown:visible').filter({ has: page.locator('[id=' + JSON.stringify(list) + ']') })
-  await menu.getByText(value, { exact: true }).last().click()
+  // The virtual list can reorder an invisible accessibility copy after
+  // the painted rows. Limit text matching to actual selectable items.
+  await menu.locator('.ant-select-item-option:visible').getByText(value, { exact: true }).last().click()
 }
 
 export async function noOverflow(page) {
