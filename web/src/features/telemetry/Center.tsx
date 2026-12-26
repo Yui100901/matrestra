@@ -9,19 +9,23 @@ import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { has } from '../inventory/labels'
 import { NoticePanel } from './History'
+import Subscriptions from './Subscriptions'
+import { fieldKey } from '../../patterns/deviceFields'
 import { ErrorLine, kinds, Pager, time } from './common'
 import s from '../../patterns/Fields.module.css'
 
-function Subscriptions({ readable, names, before, jump, query, alertsOnly, filter }: {
+function Timeline({ readable, names, before, jump, query, alertsOnly, filter, active }: {
+  active?: number
   readable: Set<string>; names: Map<string, string>; before: number; jump: (n: number) => void
   query: ReturnType<typeof useQuery<'eventFeed'>>; alertsOnly: boolean; filter: (value: boolean) => void
 }) {
   const { data, error, reload } = query
-  return <Panel title="我的订阅记录" extra={<Button onClick={reload}>刷新订阅</Button>}>
+  return <Panel title="订阅事件记录" extra={<Button onClick={reload}>刷新事件</Button>}>
     <Checkbox checked={alertsOnly} onChange={e => { filter(e.target.checked); jump(0) }}>仅看告警与恢复</Checkbox>
     {error ? <ErrorLine error={error} retry={reload} /> : !data ? <LoadState state="loading" /> : <>
-      {!data.items.length && <NextStep kind="empty" message="暂无符合条件的订阅记录。选择一台设备，在「告警与订阅」中确认要订阅的字段。"
-        action={<PageLink to="telemetry" label="去订阅字段" params={{ panel: 'feed', subscribe: '1' }} />} />}
+      {!data.items.length && (before ? <p>没有更早的可见记录。</p> : data.otherEvents ?
+        <NextStep kind="filtered" clear={() => { filter(false); jump(0) }} /> :
+        <p>0 条事件。{active ? '已订阅，尚未收到事件。属性需要有生效的告警窗口并触发条件才会产生告警。' : '尚未收到可见的订阅事件。'}</p>)}
       {data.items.map(v => <div className={s.row} key={v.id} data-list-row={'event-' + v.id}>
         <div className={s.grow}>
           <div>{names.get(v.nodeId) ?? v.nodeId}</div>
@@ -49,17 +53,31 @@ export default function Center({ client, account }: Context) {
   const [unread, only] = useState(saved?.unread ?? true)
   const [feedBefore, move] = useState(saved?.feedBefore ?? 0)
   const [alertsOnly, filter] = useState(saved?.alertsOnly ?? true)
+  const [keyword, search] = useState(memory.filters?.keyword ?? '')
+  const [offset, page] = useState(memory.filters?.offset ?? 0)
+  const scope = JSON.stringify([account.space.id, account.member.id, account.revision, account.scoped])
+  const subscriptions = useQuery(client, 'eventSubscriptions', { offset, keyword: fieldKey(keyword) }, follow, scope)
   const inbox = useQuery(client, 'noticesList', { nodeId: '', before, all: true, unread }, notices)
-  const feed = useQuery(client, 'eventFeed', { nodeId: '', field: '', mine: true, all: true, alertsOnly, before: feedBefore }, follow)
-  const ready = (!notices || !!inbox.data || !!inbox.error) && (!follow || !!feed.data || !!feed.error)
-  useListPosition(memory, ready, { keyword: '', inbox: { before, unread, feedBefore, alertsOnly } })
+  const feed = useQuery(client, 'eventFeed', { nodeId: '', field: '', mine: true, all: true, alertsOnly, before: feedBefore }, follow, scope)
+  function refresh() {
+    subscriptions.reload()
+    feed.reload()
+  }
+  const denied = subscriptions.denied || feed.denied
+  const ready = (!notices || !!inbox.data || !!inbox.error) &&
+    (!follow || denied || (!!feed.data || !!feed.error) && (!!subscriptions.data || !!subscriptions.error))
+  useListPosition(memory, ready, { keyword, offset, inbox: { before, unread, feedBefore, alertsOnly } })
   const list = useRead(client, 'telemetryNodes', read)
   const names = new Map(list.data?.map(v => [v.id, v.name]))
   return <div className={s.stack}>
     <PageHeader title="通知与告警" description="汇总本空间内本人仍有权查看的通知和订阅记录。标为已读只影响自己的收件箱。"
       actions={<><PageLink to="device-overview" /><PageLink to="telemetry" label="前往设备观测" /></>} />
     {notices && <NoticePanel client={client} readable={readable} names={names} before={before} jump={jump} query={inbox} unread={unread} only={only} />}
-    {events && (follow ? <Subscriptions readable={readable} names={names} before={feedBefore} jump={move} query={feed} alertsOnly={alertsOnly} filter={filter} /> :
-      <NextStep kind="readonly" message="查看订阅告警需要对应设备的订阅权限和属性或事件读取权限，请向管理员申请。" />)}
+    {events && (follow && !denied ? <>
+      <Subscriptions client={client} query={subscriptions} keyword={keyword} search={search} offset={offset} move={page} refresh={refresh} />
+      <Timeline readable={readable} names={names} before={feedBefore} jump={move} query={feed}
+        alertsOnly={alertsOnly} filter={filter} active={subscriptions.data?.active} />
+    </> : <NextStep kind="readonly" message="查看订阅告警需要对应设备的订阅权限和属性或事件读取权限，请向管理员申请。"
+      action={follow && <Button onClick={refresh}>重新检查权限</Button>} />)}
   </div>
 }
