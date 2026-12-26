@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Alert, Button, Input, Select } from 'antd'
 import type { FrozenGroup, NodeGroup } from '../../api/generated'
+import { newRequestId } from '../../api/requestId'
 import { useAction } from '../../patterns/useAction'
 import CopyableID from '../../patterns/CopyableID'
 import NameEditor from '../../patterns/NameEditor'
@@ -38,7 +39,7 @@ export default function Groups({ client, account }: Context) {
   const [draft, edit] = useState<NodeGroup | undefined>(() => canManage &&
     params.getAll('create').length === 1 && params.get('create') === '1' ? blank : undefined)
   const [plan, preview] = useState<GroupPlan>()
-  const [requestId, nextRequest] = useState(() => crypto.randomUUID())
+  const [requestId, nextRequest] = useState(newRequestId)
   const [approval, approve] = useState<FrozenGroup>()
   const [freeze, confirm] = useState<NodeGroup>()
   const [notice, announce] = useState('')
@@ -63,7 +64,7 @@ export default function Groups({ client, account }: Context) {
     view(undefined)
     if (params.get('create') === '1') replaceQuery(q => { q.delete('create'); q.delete('from') })
     if (group.revision === 1) {
-      nextRequest(crypto.randomUUID())
+      nextRequest(newRequestId())
       if (returnGroup(group)) return
     }
     announce((group.retired ? '已删除分组 ' : '已保存分组 ') + group.name + ' · 修订 ' + group.revision)

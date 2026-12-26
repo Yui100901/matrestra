@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Alert, Button, Input, Select } from 'antd'
 import type { Client } from '../../api/client'
 import type { Node, NodeGroup, NodePlacement } from '../../api/generated'
+import { newRequestId } from '../../api/requestId'
 import type { useAction } from '../../patterns/useAction'
 import { requestLeave, useDraft } from '../../patterns/useDraft'
 import { useRead } from '../../patterns/useRead'
@@ -18,7 +19,7 @@ export default function GroupSelection({ client, selected, available, nodes, pre
   const [name, rename] = useState('')
   const [target, select] = useState('')
   const [plan, confirm] = useState<GroupPlan>()
-  const [requestId] = useState(() => crypto.randomUUID())
+  const [requestId] = useState(newRequestId)
   const { busy, run, error, clear } = previewAction
   const groups = useRead(client, 'nodeGroups', mode === 'add')
   useDraft(!!mode && (!!name || !!target || !!plan))

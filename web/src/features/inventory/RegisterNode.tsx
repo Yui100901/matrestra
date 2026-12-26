@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Input, Select, type InputRef } from 'antd'
 import type { Node, NodeChange, NodeType, TypeRef } from '../../api/generated'
+import { newRequestId } from '../../api/requestId'
 import { Failure } from '../../api/client'
 import { Review } from '../../patterns/Review'
 import { useAction } from '../../patterns/useAction'
@@ -33,7 +34,7 @@ export default function RegisterNode({ client, account, intake: { kind, same }, 
   const editor = useTypeEditor(client)
   const { run, busy, error, clear } = useAction()
   const [switchTo, ask] = useState<NodeType>()
-  const [requestId, nextRequest] = useState(() => crypto.randomUUID())
+  const [requestId, nextRequest] = useState(newRequestId)
   const [uncertain, warn] = useState(false)
   const [checked, acknowledge] = useState<number>()
   const [message, note] = useState('')
@@ -110,7 +111,7 @@ export default function RegisterNode({ client, account, intake: { kind, same }, 
       throw err
     }
     if (more) {
-      nextRequest(crypto.randomUUID())
+      nextRequest(newRequestId())
       const preset = { id: result.typeId, version: result.version }
       reset(preset)
       edit(fresh(preset))
