@@ -39,7 +39,10 @@ function mayLeave(proceed?: () => void) {
   return window.dispatchEvent(new CustomEvent('matrestra-leave', { cancelable: true, detail: proceed }))
 }
 
-export type Context = { generation: number; client: Client; account: Account; refresh: (notice?: string) => void }
+export type Context = {
+  generation: number; reconnect?: number; interrupted?: boolean
+  client: Client; account: Account; refresh: (notice?: string) => void
+}
 
 export default function Workspace(props: Context) {
   const { client, account, refresh } = props
@@ -73,7 +76,9 @@ export default function Workspace(props: Context) {
   const hasReturn = !!previous && !!page && !passwordPrompt &&
     !(page.id === 'projects' && ['delivery', 'scenes'].includes(params.get('from') ?? ''))
   const node = page?.nodeTarget ? params.get('node') ?? '' : ''
-  const pageKey = page && (['roles', 'grants'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation)
+  // These editors revalidate access in place so unrelated grants do not
+  // discard a draft. Losing page access still unmounts the editor.
+  const pageKey = page && (['roles', 'grants', 'devices'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation)
   const destinations = links.map(p => ({ ...p, searchOnly: p.section === '个人' && !passwordPrompt,
     href: p.nodeTarget ? nodeHref(p.href, node) : p.href }))
   const personal = links.filter(p => p.section === '个人')
