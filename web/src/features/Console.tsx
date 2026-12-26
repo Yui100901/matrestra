@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
-import { Modal } from 'antd'
+import { Modal, Spin } from 'antd'
 import { Client, Failure } from '../api/client'
 import type { Account, SetupStatus } from '../api/generated'
 import { LoadState } from '../ui'
@@ -15,6 +15,7 @@ type View =
   | { state: 'error'; message: string }
   | { state: 'login'; client: Client; setup: SetupStatus }
   | { state: 'active'; client: Client; account: Account; generation: number
+      accessCheck: number; refreshAccess: () => void; checkingModules?: boolean
       interruption?: { title: string; retry: () => void; busy?: boolean } }
 
 function Session() {
@@ -41,7 +42,8 @@ function Session() {
           let generation = 0
           let ticket = 0
           let retrying = false
-          setView({ state: 'active', account, client: session, generation })
+          const refreshAccess = () => recheck('modules')
+          setView({ state: 'active', account, client: session, generation, accessCheck: 0, refreshAccess })
           events = new EventSource('/api/v1/me/events')
           events.addEventListener('revoked', expire)
           session.signal.addEventListener('abort', () => events?.close(), { once: true })
@@ -50,18 +52,23 @@ function Session() {
           function pause(err?: unknown) {
             ticket++
             retrying = false
-            const interruption = { title: connectionMessage(err), retry: () => recheck() }
-            setView(old => old.state === 'active' && old.client === session ? { ...old, interruption } : old)
+            const interruption = { title: connectionMessage(err), retry: () => recheck('retry') }
+            setView(old => old.state === 'active' && old.client === session ? { ...old, checkingModules: false, interruption } : old)
           }
-          const recheck = (event?: Event) => {
-            if (session?.signal.aborted || (!event && retrying)) return
-            if (!event) {
+          const recheck = (kind: 'changed' | 'modules' | 'connection' | 'retry') => {
+            if (session?.signal.aborted || (kind === 'retry' && retrying)) return
+            if (kind === 'retry') {
               retrying = true
               setView(old => old.state === 'active' && old.client === session && old.interruption
                 ? { ...old, interruption: { ...old.interruption, busy: true } } : old)
             }
+            if (kind === 'modules') {
+              setView(old => old.state === 'active' && old.client === session ? { ...old, checkingModules: true } : old)
+            }
             const request = ++ticket
-            if (event?.type === 'changed') generation++
+            // Module changes refresh capability-dependent reads, without
+            // remounting every authorized page and discarding its draft.
+            if (kind === 'changed') generation++
             // A connection may expire between reading /me and opening SSE.
             // Retry transport failures via EventSource, and recheck identity.
             void session?.call('me', undefined).then(current => {
@@ -78,7 +85,8 @@ function Session() {
               const restore = retrying
               retrying = false
               if (restore) resumed(n => n + 1)
-              const active = { state: 'active' as const, account: current, client: session, generation }
+              const active = { state: 'active' as const, account: current, client: session, generation,
+                accessCheck: request, refreshAccess }
               setView(old => old.state === 'active' && old.client === session
                 ? { ...active, interruption: restore ? undefined : old.interruption } : old)
             }).catch(err => {
@@ -86,9 +94,10 @@ function Session() {
             })
           }
           window.addEventListener('offline', pause, { signal: session.signal })
-          events.addEventListener('changed', recheck)
-          events.addEventListener('ready', recheck)
-          events.onerror = recheck
+          events.addEventListener('changed', () => recheck('changed'))
+          events.addEventListener('modules', refreshAccess)
+          events.addEventListener('ready', () => recheck('connection'))
+          events.onerror = () => recheck('connection')
           return
         } catch (err) {
           if (!(err instanceof Failure && err.status === 401)) throw err
@@ -105,10 +114,12 @@ function Session() {
   }, [attempt, refresh])
 
   if (view.state === 'active') return <>
-    <div hidden={!!view.interruption}>
+    <div hidden={!!view.interruption} inert={view.checkingModules}>
       <Workspace generation={view.generation} reconnect={reconnect} interrupted={!!view.interruption}
-        account={view.account} client={view.client} refresh={refresh} />
+        account={view.account} client={view.client} refresh={refresh}
+        accessCheck={view.accessCheck} refreshAccess={view.refreshAccess} />
     </div>
+    {view.checkingModules && !view.interruption && <Spin fullscreen delay={250} tip="正在核对可用入口" />}
     {view.interruption && <Modal open closable={false} keyboard={false} footer={null} zIndex={2000} title="连接已中断">
       <Recovery {...view.interruption} label="重试连接" />
     </Modal>}
