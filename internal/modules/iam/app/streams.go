@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"strings"
+	"sync"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/iam/domain"
@@ -83,6 +84,26 @@ type sources struct {
 	generation int64
 }
 
+type readsKey struct{}
+
+// Private to IAM. A caller can request reuse but cannot supply candidates.
+// Bind to the exact service, transaction and subject (including revision).
+type grantReads struct {
+	service *Service
+	tx      *sql.Tx
+	mu      sync.Mutex
+	actors  map[access.Subject]map[pointKey]sources
+}
+
+// WithGrantReads scopes repeated lookups to one part of a writer that
+// cannot change grants or module state. Each check still resolves the member,
+// checks the current time and matches the concrete scope independently.
+func (s *Service) WithGrantReads(ctx context.Context, tx *sql.Tx) context.Context {
+	return context.WithValue(ctx, readsKey{}, &grantReads{
+		service: s, tx: tx, actors: make(map[access.Subject]map[pointKey]sources),
+	})
+}
+
 // GrantLookup amortizes binding and module reads across a single preflight.
 // Callers must not mutate policy in this transaction. Dispatch obtains a fresh
 // lookup, including when a command was admitted in an earlier transaction.
@@ -98,7 +119,20 @@ func (s *Service) GrantLookup(ctx context.Context, tx *sql.Tx, record access.Sub
 		return nil, ErrDenied
 	}
 	a.member.Revision = record.MemberRevision
-	cache := make(map[pointKey]sources)
+	reads, _ := ctx.Value(readsKey{}).(*grantReads)
+	var candidates map[pointKey]sources
+	if reads != nil && reads.service == s && reads.tx == tx {
+		reads.mu.Lock()
+		candidates = reads.actors[record]
+		if candidates == nil {
+			candidates = make(map[pointKey]sources)
+			reads.actors[record] = candidates
+		}
+		reads.mu.Unlock()
+	} else {
+		reads = nil
+		candidates = make(map[pointKey]sources)
+	}
 	return func(current *sql.Tx, checks ...access.ObjectCheck) (string, error) {
 		if current != tx || len(checks) == 0 {
 			return "", ErrDenied
@@ -111,7 +145,11 @@ func (s *Service) GrantLookup(ctx context.Context, tx *sql.Tx, record access.Sub
 				return "", ErrDenied
 			}
 		}
-		scope, err := s.grantState(ctx, tx, a, checks, cache)
+		if reads != nil {
+			reads.mu.Lock()
+			defer reads.mu.Unlock()
+		}
+		scope, err := s.grantState(ctx, tx, a, checks, candidates)
 		if err != nil {
 			return "", err
 		}
