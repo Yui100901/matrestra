@@ -1,41 +1,72 @@
 #!/usr/bin/env bash
 set -euo pipefail
-node tools/device-vectors.mjs
+
+suite=${1-all}
+if (( $# > 1 )) || [[ $suite != all && $suite != web && $suite != web-integration ]]; then
+  echo 'Usage: bash tools/check-web.sh [web|web-integration]' >&2
+  exit 2
+fi
+
+if [[ $suite != web-integration ]]; then
+  node tools/device-vectors.mjs
+fi
 cd web
 npm ci --no-audit --no-fund
+
+# The browser inventory requires every build. The integration worker starts
+# clean and only builds the variants used by its adapter, browser and Go tests.
+# layout.mjs also compares the lab bundles against the base dist/assets.
 npm run build
-npm run build:inventory
-npm run build:resources
+if [[ $suite != web-integration ]]; then
+  npm run build:inventory
+  npm run build:resources
+fi
 npm run build:sensors
-npm run build:wss
-npm run build:mqtt
+if [[ $suite != web-integration ]]; then
+  npm run build:wss
+  npm run build:mqtt
+fi
 npm run build:iot
 npm run build:rooms
 npm run build:flows
 npm run build:license
-npm run build:projects
-npm run build:ssh
-npm run build:services
-npm run build:engine
-npm run build:logs
-npm run build:ops
+if [[ $suite != web-integration ]]; then
+  npm run build:projects
+  npm run build:ssh
+  npm run build:services
+  npm run build:engine
+  npm run build:logs
+  npm run build:ops
+fi
 npm run build:delivery
 npm run build:containers
 npm run build:notifications
 npm run build:ai
 npm run build:complete
 npm run build:lab
-(cd .. && bash tools/check-agent.sh --console)
-node tests/scene-roles.mjs
-npm test
-node tests/installation-root.mjs
-node tests/experience.mjs
-for tag in notifications complete; do
-  MATRESTRA_TEST_NOTIFICATION_WEB="$tag" go test -tags "$tag" -count=1 -run '^TestNotificationConsole$' ../internal/host
-done
-for tag in delivery complete; do
-  MATRESTRA_TEST_RELEASE_WEB="$tag" go test -count=1 -run '^TestReleaseConsole$' ../internal/host
-done
-for tag in containers complete; do
-  MATRESTRA_TEST_CONTAINER_WEB="$tag" go test -count=1 -run '^TestContainerConsole$' ../internal/host
-done
+
+if [[ $suite != web ]]; then
+  (cd .. && bash tools/check-agent.sh --console)
+fi
+case $suite in
+  all) npm test ;;
+  web) npm run test:console ;;
+  web-integration) npm run test:integration ;;
+esac
+if [[ $suite != web-integration ]]; then
+  node tests/scene-roles.mjs
+  node tests/installation-root.mjs
+  node tests/module-sync.mjs
+  node tests/experience.mjs
+fi
+if [[ $suite != web ]]; then
+  for tag in notifications complete; do
+    MATRESTRA_TEST_NOTIFICATION_WEB="$tag" go test -tags "$tag" -count=1 -run '^TestNotificationConsole$' ../internal/host
+  done
+  for tag in delivery complete; do
+    MATRESTRA_TEST_RELEASE_WEB="$tag" go test -count=1 -run '^TestReleaseConsole$' ../internal/host
+  done
+  for tag in containers complete; do
+    MATRESTRA_TEST_CONTAINER_WEB="$tag" go test -count=1 -run '^TestContainerConsole$' ../internal/host
+  done
+fi

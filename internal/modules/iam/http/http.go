@@ -189,9 +189,15 @@ func events(shutdown context.Context, s *app.Service) http.HandlerFunc {
 					send("revoked")
 					return
 				}
-				if current != version {
+				if current.Identity != version.Identity {
 					send("changed")
 					return
+				}
+				if current.Modules != version.Modules {
+					if !send("modules") {
+						return
+					}
+					version = current
 				}
 				if i%10 == 0 && !send("keepalive") {
 					return
