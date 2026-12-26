@@ -31,6 +31,7 @@ try {
       await assign(admin, url, user.id, '助手与手工图', ['ai.use', 'ai.manage', 'engine.read', 'engine.create'])
       await page.goto(url + '/console/ai')
       await text(page, '未安装适配器').waitFor()
+      assert.doesNotMatch(await page.locator('body').innerText(), /MATRESTRA_|worker\.js/)
       await noOverflow(page)
       const check = async expected => {
         const [response] = await Promise.all([
@@ -119,6 +120,9 @@ try {
     await text(page, 'Node.js 不可用').waitFor({ timeout: 10000 })
     await text(page, '未配置外部模型，可继续在手工工作台操作。').waitFor()
     assert.equal(await button(page, '调整顺序').count(), 0)
+    await page.getByText(/部署管理员在服务端的 AI 模型清单/).waitFor()
+    await button(page, '刷新模型清单').click()
+    assert.doesNotMatch(await page.locator('body').innerText(), /MATRESTRA_|worker\.js/)
     assert.equal((await api(page, url, 'ai/check', { protocol: 1 })).state, 'node_unavailable')
     console.log('Node absence isolated from the main service')
   }, run => run('setup-code'), 'ai', { agent: { node: resolve('missing-node') } })
