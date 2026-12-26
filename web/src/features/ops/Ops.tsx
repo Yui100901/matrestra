@@ -3,6 +3,7 @@ import { Alert, Button, Input, Select, Tag } from 'antd'
 import type { OpsChange, OpsDefinition, OpsDetail, OpsPreview, OpsResult } from '../../api/generated'
 import NextStep from '../../patterns/NextStep'
 import CopyableID from '../../patterns/CopyableID'
+import { targetParam } from '../../patterns/targetParam'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { PageHeader, Panel } from '../../ui'
 import { useQuery } from '../../patterns/useQuery'
@@ -20,8 +21,8 @@ const statuses: Record<string, string> = { pending: '未开始', inflight: '已�
 const verbs: Record<string, string> = { save: '保存方案', run: '立即执行', retry: '重试明确失败项', resume: '继续未开始项', resolve: '登记核对结果' }
 
 export default function Ops({ account, client }: Context) {
-  const { params } = useNavigation()
-  const [selected, selectPlan] = useState(params.get('plan'))
+  const { params, replaceQuery } = useNavigation()
+  const selected = targetParam(params, 'plan')
   const list = useRead(client, 'opsList')
   const nodes = useRead(client, 'nodeList', account.scoped.includes('nodes.read'))
   const { busy, run, error, clear } = useAction()
@@ -150,11 +151,11 @@ export default function Ops({ account, client }: Context) {
               action={<><PageLink to="nodes" label="查看节点" /><PageLink to="ssh" label="核对 SSH 接入" /></>} /> :
             hosts && <NextStep kind="empty" message="请选择已核验 SSH 主机指纹的服务器（server），先预检一台，再按批执行。"
               action={<Button onClick={create}>配置首个方案</Button>} />)}
-          {selected && list.data && <div className={s.actions}>
+          {selected !== undefined && list.data && <div className={s.actions}>
             <strong>{list.data.plans.some(v => v.definition.id === selected) ? '周历中的方案' : '指定方案当前不可见'}</strong>
-            <Button onClick={() => selectPlan(null)}>显示全部方案</Button>
+            <Button onClick={() => replaceQuery(p => p.delete('plan'))}>显示全部方案</Button>
           </div>}
-          {list.data?.plans.filter(v => !selected || selected === v.definition.id).map(v => <div key={v.definition.id} className={s.row}>
+          {list.data?.plans.filter(v => selected === undefined || selected === v.definition.id).map(v => <div key={v.definition.id} className={s.row}>
             <div className={s.grow}><strong>{v.definition.name}</strong> · {v.definition.nodes.length} 台
               <div className={s.muted}>{time(v.nextAt)} {v.definition.zone}</div>
             </div>

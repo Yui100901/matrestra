@@ -9,7 +9,7 @@
 | 工单 | 页面 | 预览 | 复核接口 | 提交 | Confirm | Consume |
 | --- | --- | --- | --- | --- | --- | --- |
 | #366 | products/Products.tsx | productPreview | productReview | productApply | products/app/change.go#Review | products/app/change.go#Apply |
-| #366 | projects/Projects.tsx | projectPreview | projectReview | projectApply | projects/app/change.go#Review | projects/app/change.go#Apply |
+| #366 | projects/ProjectReview.tsx | projectPreview | projectReview | projectApply | projects/app/change.go#Review | projects/app/change.go#Apply |
 | #366 | projects/Settings.tsx | settingPreview | settingReview | settingApply | projects/app/setting_change.go#ReviewSetting | projects/app/setting_change.go#ApplySetting |
 | #366 | clients/Editor.tsx | clientPreview | clientReview | clientApply | clients/app/change.go#Review | clients/app/apply.go#Apply |
 | #366 | licenses/Licenses.tsx | licensePreview | licenseReview | licenseApply | licenses/app/manage.go#Review | licenses/app/manage.go#Apply |
@@ -83,13 +83,13 @@
 | productReview | upgrade | 重验 | 切换或恢复安装版本 | 确认，原安装状态或绑定会变 | 核对设备修订、旧新版本与失效项 | 1A 通过，见[产品证据](#产品证据) |
 | productReview | uninstall | 重验 | 禁用安装并解除引用 | 确认，安装失效 | 取消保留绑定，确认只处理指定实例 | 1A 通过，见[产品证据](#产品证据) |
 | projectReview | create，列表或交付、场景引导 | 直交 projectApply | 新建项目 | 直接，项目暂为空 | 分别返回项目、交付或场景来源 | 待测 |
-| projectReview | rename | 直交 | 改项目名 | 直接，引用未变 | 原编号和环境不变 | 待测 |
+| projectReview | rename、edit | 直交 | 改项目名或说明 | 直接，引用未变 | 原编号和环境不变 | #396 验证列表编辑与跨页目标 |
 | projectReview | environment，空 ID | 直交 | 添加空环境 | 直接，未增加执行目标 | 同项目重名拒写 | 待测 |
 | projectReview | environment，已有 ID | 直交 | 改环境名 | 直接，仅改资料 | 项目和环境任一修订过时均拒绝 | 待测 |
 | projectReview | link | 重验 | 引用资源并限定能力、入口和字段 | 确认，改变项目可选目标 | 复查资源权限、分组和能力版本 | 待测 |
 | projectReview | unlink | 重验 | 删除单条引用，关联授权受影响 | 确认，影响使用方 | 列授权，保留源资源 | 待测 |
 | projectReview | delete | 重验 | 退役项目，删除环境和引用 | 确认，影响所有关联 | 逐项列范围，有引用时另查关联权限 | 待测 |
-| projectReview | unlink、delete 仍有场景 | 页面进重验，服务端拒绝 | 阻塞依赖不能移除 | 阻止，先列场景 | 预览后零身份请求，直调也拒写 | 待测 |
+| projectReview | unlink、delete 仍有场景 | 页面列出阻塞，服务端拒绝 | 阻塞依赖不能移除 | 阻止，先列场景 | 预览后零身份请求，直调也拒写 | 待测 |
 | settingReview | 仅编辑草稿 | 表单本地，未单设草稿接口 | 不改变有效值 | 直接，保留草稿语义 | 无 settingApply，无继承变化 | 待测 |
 | settingReview | 新增、覆盖或更新有效值 | 重验 | 发布新版本，未覆盖的子级继承 | 确认，立即改变生效配置 | 复查 base 和影响 stamp，固定引用不变 | 待测 |
 | settingReview | 固定引用发布 | 重验 | 固定同范围源版本 | 确认，发布会改变取值 | 跨范围、过期源、循环均拒写 | 待测 |

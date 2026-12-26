@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Client } from '../../api/client'
 import { NodeDialog } from '../inventory/NodeProfile'
-import { Button } from 'antd'
+import { Alert, Button } from 'antd'
 import type { ProductChange, ProductDetail, Release } from '../../api/generated'
 import { Details } from '../../patterns/Review'
 import CopyableID from '../../patterns/CopyableID'
@@ -16,6 +16,8 @@ const releaseActions: Record<string, string[]> = {
 
 type Props = {
   data: ProductDetail
+  version?: string
+  allVersions: () => void
   rights: string[]
   deviceRead: boolean
   canReadType: boolean
@@ -24,8 +26,9 @@ type Props = {
   start: (action: string, values?: Partial<ProductChange>) => void
 }
 
-export default function Overview({ data, rights, deviceRead, canReadType, nodeClient, busy, start }: Props) {
+export default function Overview({ data, version, allVersions, rights, deviceRead, canReadType, nodeClient, busy, start }: Props) {
   const [node, show] = useState('')
+  const releases = version ? data.releases.filter(v => v.id === version) : data.releases
   const p = data.product
   const policy = rights.includes('products.policy')
   const publish = rights.includes('products.publish')
@@ -48,7 +51,11 @@ export default function Overview({ data, rights, deviceRead, canReadType, nodeCl
     </Panel>
     <Panel title="版本发布" extra={publish && <Button type="primary" disabled={busy} onClick={() => start('draft')}>新建版本</Button>}>
       <div className={s.muted}>按实际发布时间判断最低版本。同一毫秒内按发布顺序排列。</div>
-      {!data.releases.length ? <LoadState state="empty" /> : data.releases.map(v =>
+      {version && <div className={s.actions}>
+        {releases.length ? <strong>指定版本</strong> : <Alert type="warning" title="当前版本不可用，请核对所属产品。" />}
+        <Button onClick={allVersions}>全部版本</Button>
+      </div>}
+      {!releases.length ? !version && <LoadState state="empty" /> : releases.map(v =>
         <div className={s.row} key={v.id}>
           <div className={s.grow}>
             <strong>{v.label}</strong>

@@ -1,5 +1,5 @@
 import NextStep from '../../patterns/NextStep'
-import { DeliveryCheck, DeliveryLink, ServerSetup } from './Prerequisites'
+import { DeliveryCheck, DeliveryLink, ServerSetup, useDeliveryScope } from './Prerequisites'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input, Select, Tag } from 'antd'
 import type { Artifact, DeployConfig, DeployPlan, Deployment, DeploymentPage, Project, ProjectDetail, TargetPage } from '../../api/generated'
@@ -81,7 +81,8 @@ export default function Deployments({ client, project }: { client: Client, proje
   const inspecting = invalid || opened !== null
   useDraft(!!artifact || !!targetId)
   const projectId = project.id
-  const address = (deployment: string) => ({ project: projectId, panel: 'deploy', deployment })
+  const scope = useDeliveryScope(projectId)
+  const address = (deployment: string) => ({ ...scope, panel: 'deploy', deployment })
   function lookup() {
     choose(undefined)
     target(undefined)
@@ -90,7 +91,13 @@ export default function Deployments({ client, project }: { client: Client, proje
     // A first visit may have chosen the first authorized project without a URL parameter.
     // Bind this lookup explicitly to the displayed project, as a history row link does.
     replaceQuery(query => {
+      const embedded = location.pathname === '/console/projects' && query.get('tab') === 'delivery'
+      const from = query.get('from')
       for (const key of [...query.keys()]) query.delete(key)
+      if (embedded) {
+        query.set('tab', 'delivery')
+        if (from === 'delivery' || from === 'scenes') query.set('from', from)
+      }
       for (const [key, value] of Object.entries(address(id))) query.set(key, value)
     })
   }

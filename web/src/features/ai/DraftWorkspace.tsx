@@ -16,7 +16,7 @@ import s from '../../patterns/Fields.module.css'
 
 const tool = 'graph.save_draft'
 
-type Props = Context & { focus?: string; section?: Section; open?: (section: Section) => void; offline?: boolean }
+type Props = Context & { focus?: string; section?: Section; open?: (section: Section) => void; offline?: boolean; onDraft?: (unsent: boolean) => void }
 
 export default function DraftWorkspace(props: Props) {
   const { client, account, focus, section, open } = props
@@ -95,7 +95,7 @@ export default function DraftWorkspace(props: Props) {
 
   return <>
     <div hidden={section !== 'chat'}>
-      <Conversation {...props} settings={() => open?.('models')} proposal={proposal}
+      <Conversation {...props} active={section === 'chat'} settings={() => open?.('models')} proposal={proposal}
         submitted={list.data?.items.map(p => p.turnId) ?? []} />
     </div>
     {pending?.suggestion && <Review open title="提交保存提案" action="提交审批" disabled={busy}

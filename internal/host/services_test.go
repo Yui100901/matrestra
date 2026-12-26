@@ -18,6 +18,7 @@ import (
 	monitor "github.com/Yui100901/matrestra/internal/modules/services/app"
 	"github.com/Yui100901/matrestra/internal/modules/services/probe"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/search"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
@@ -59,6 +60,13 @@ func TestServiceMonitoringLifecycle(t *testing.T) {
 		}
 	}
 	save()
+	registry := &search.Registry{Runtime: h.runtime()}
+	registry.Register("services", s.FindServices, "service")
+	match := lookup(t, registry, reader, api.ResourceQuery{Keyword: "服务 门户"}, 1).Items[0]
+	if match.ID != policy.ID || match.Status != "enabled" {
+		t.Fatal(match)
+	}
+	lookup(t, registry, reader, api.ResourceQuery{Keyword: bad.URL}, 0)
 	ref := func() api.ServiceRef { return api.ServiceRef{ID: policy.ID, Revision: policy.Revision} }
 	q := api.WeekQuery{Day: h.now.UTC().Format(time.DateOnly), Zone: "UTC"}
 	week, err := s.Week(reader, q)
