@@ -5,7 +5,7 @@ import type { Capabilities, Project, ProjectChange, ProjectDetail, ProjectEnviro
 import { reason } from '../../api/client'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
-import { useProjectTarget } from '../../patterns/projectTarget'
+import { useProjectAddress, useProjectTarget } from '../../patterns/projectTarget'
 import NextStep from '../../patterns/NextStep'
 import { useAction } from '../../patterns/useAction'
 import { useRead } from '../../patterns/useRead'
@@ -23,7 +23,7 @@ type Edit = { action: 'create' | 'rename' | 'environment'; title: string; name: 
 export default function Projects({ client, account }: Context) {
   const canRead = account.scoped.includes('projects.read')
   const has = (point: string) => account.permissions.includes(point)
-  const { params, links } = useNavigation()
+  const { params, links, replaceQuery } = useNavigation()
   const source = params.get('from')
   const back = links.find(v => (source === 'scenes' || source === 'delivery') && v.id === source)
   const starting = has('projects.create') && !!back && params.get('create') === '1'
@@ -48,19 +48,25 @@ export default function Projects({ client, account }: Context) {
   const [fields, setFields] = useState<string[]>(['summary'])
   const [notice, notify] = useState('')
   const current = detail?.project.id === selected ? detail.project : undefined
+  useProjectAddress(pinned, current, !canRead || !!error)
   useEffect(() => {
     if (!starting) return
     // Back navigation after a successful save should not reopen a blank form.
-    const url = new URL(location.href)
-    url.searchParams.delete('create')
-    history.replaceState(history.state, '', url)
-  }, [starting])
+    replaceQuery(query => query.delete('create'))
+  }, [starting, replaceQuery])
   function refresh() { action.clear(); update(n => n + 1); void grants.reload() }
   function filter(keyword: string) {
     type(keyword)
     search({ ...query, keyword, offset: 0 })
   }
   const allowed = (point: string) => grants.data?.objects.some(v => v.module === 'projects' && v.id === current?.id && v.actions.includes(point))
+
+  useEffect(() => {
+    setEntry('panel')
+    setFields(['summary'])
+    setReview(undefined)
+    setEdit(edit => edit?.action === 'create' ? edit : undefined)
+  }, [selected])
 
   useEffect(() => {
     if (!canRead) return
@@ -142,7 +148,7 @@ export default function Projects({ client, account }: Context) {
       <Panel title="可见项目">
         <Input.Search aria-label="搜索项目" placeholder="按名称搜索" allowClear value={keyword} onChange={e => type(e.target.value)} onSearch={filter} />
         {list?.items.map(p => <div className={s.row} key={p.id}>
-          <Button type={selected === p.id ? 'primary' : 'text'} aria-pressed={selected === p.id}
+          <Button type={selected === p.id ? 'primary' : 'text'} aria-pressed={selected === p.id} disabled={action.busy}
             style={{ whiteSpace: 'normal', height: 'auto', maxWidth: '100%' }}
             onClick={() => { pin(p.id); select(p.id); action.clear(); fail(''); setLookup(undefined); setReview(undefined) }}>{p.name}</Button>
           <span className={s.muted}>修订 {p.revision}</span>
@@ -155,7 +161,7 @@ export default function Projects({ client, account }: Context) {
         {list && <Pagination simple hideOnSinglePage total={list.total} current={query.offset / query.limit + 1}
           pageSize={query.limit} onChange={n => search({ ...query, offset: (n - 1) * query.limit })} />}
       </Panel>
-      {current && detail && <div className={s.stack}>
+      {current && detail && <div key={current.id} className={s.stack}>
         <Panel title={current.name} extra={allowed('projects.manage') && <div className={s.actions}>
           <Button onClick={() => setEdit({ action: 'rename', title: '修改项目名称', name: current.name })}>重命名</Button>
           <Button danger onClick={() => preview('delete', {})}>预览删除</Button>
@@ -213,7 +219,7 @@ export default function Projects({ client, account }: Context) {
       {lookup.map(m => <div className={s.row} key={m.memberId}><span className={s.code}>{m.memberId}</span>
         {m.objects.flatMap(o => o.actions).join('、')}</div>)}
     </Modal>}
-    {review && <Sensitive client={client} title={titles[review.change.action] ?? '核对项目变更'} danger="变更会影响项目内的关联，共享资源仍由原模块保管。"
+    {review && current && review.change.projectId === current.id && <Sensitive client={client} title={titles[review.change.action] ?? '核对项目变更'} danger="变更会影响项目内的关联，共享资源仍由原模块保管。"
       verify={proof => client.call('projectReview', { change: review.change, proof })}
       submit={async token => changed(await client.call('projectApply', { change: review.change, token }))}
       close={() => setReview(undefined)}>

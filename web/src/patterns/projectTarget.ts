@@ -1,30 +1,52 @@
 import { useLayoutEffect, useState } from 'react'
+import type { Project } from '../api/generated'
 import { useNavigation } from './Navigation'
 
-// Only an explicit choice travels to another module. Undefined permits a
-// page's normal first visit. Null means a target was lost or ambiguous and
-// must not be replaced by the first visible project.
+// An absent parameter permits the normal first visit. An empty parameter
+// deliberately survives reload: the user must reselect, never default to A.
 type Target = string | undefined | null
 
+function write(params: URLSearchParams, id: Target, environment = '') {
+  params.delete('build')
+  params.delete('environment')
+  if (id === undefined) params.delete('project')
+  else params.set('project', id ?? '')
+  if (id && environment) params.set('environment', environment)
+}
+
 export function useProjectTarget() {
-  const { workspace } = useNavigation()
+  const { workspace, params, replaceQuery } = useNavigation()
   const [target, change] = useState<Target>(() => {
-    const values = new URLSearchParams(location.search).getAll('project')
+    const values = params.getAll('project')
     if (!values.length) return workspace.project
     if (values.length !== 1 || !values[0]?.trim() || values[0].trim() !== values[0]) return null
     return values[0]
   })
-  useLayoutEffect(() => { workspace.project = target }, [workspace, target])
+  useLayoutEffect(() => {
+    if (target != null) return
+    workspace.project = target
+    if (target === null && !params.has('project')) replaceQuery(query => write(query, null))
+  }, [workspace, params, replaceQuery, target])
 
   function select(id: Target, environment = '') {
-    const url = new URL(location.href)
-    url.searchParams.delete('build')
-    url.searchParams.delete('environment')
-    if (id) url.searchParams.set('project', id)
-    else url.searchParams.delete('project')
-    if (id && environment) url.searchParams.set('environment', environment)
-    history.replaceState(history.state, '', url)
+    replaceQuery(query => write(query, id, environment))
     change(id)
   }
   return [target, select] as const
+}
+
+// Call only with the receiving module's authorized detail. A list default,
+// a stale response and a link to an unreadable object are not choices.
+export function useProjectAddress(target: Target, project: Project | undefined, unavailable: boolean) {
+  const { workspace, replaceQuery } = useNavigation()
+  const verified = !!target && target === project?.id && !project.retired
+  useLayoutEffect(() => {
+    if (!target) return
+    workspace.project = verified ? target : null
+    if (verified || unavailable) replaceQuery(params => {
+      // Preserve an explicit deep link's own environment or build. Never
+      // attach an orphaned build to a newly inherited project.
+      if (!params.get('project')) write(params, verified ? target : null)
+    })
+  }, [workspace, replaceQuery, target, verified, unavailable])
 }

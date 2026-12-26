@@ -48,9 +48,11 @@ export default function Workspace(props: Context) {
   const links = pages.filter(p => (Array.isArray(p.permission) ? p.permission.some(visible) : visible(p.permission))
     && (p.id !== 'effective' || account.permissions.includes('iam.members'))
     && (!passwordPrompt || p.id === 'security')).map(p => ({ ...p, section: section(p.id) }))
-  const workspace = useMemo<WorkspaceSelection>(() => ({}), [client, account.space.id, account.member.id])
+  const workspace = useMemo<WorkspaceSelection>(() => ({
+    project: history.state?.reselectProject ? null : undefined,
+  }), [client, account.space.id, account.member.id])
   const [recent, remember] = useState<string[]>([])
-  const { entry, route, navigate, returnPath } = useVisits(mayLeave)
+  const { entry, route, navigate, replaceQuery, returnPath } = useVisits(mayLeave)
   const previous = links.find(v => v.href === returnPath)
   const [path = '', query] = route.split('?')
   const [transition, setTransition] = useState(false)
@@ -87,7 +89,7 @@ export default function Workspace(props: Context) {
     try {
       if (space) await op.call('switchSpace', { id: space })
       else await op.call('logout', undefined)
-      history.replaceState(null, '', '/console/home')
+      history.replaceState(space ? { reselectProject: true } : null, '', '/console/home')
       refresh(space ? '' : '已退出登录')
     } catch (err) {
       setError(reason(err))
@@ -113,7 +115,7 @@ export default function Workspace(props: Context) {
       <span className={s.username}>{account.member.displayName}</span>
       <Button icon={<LogoutOutlined aria-hidden="true" />} onClick={() => void leave()}>退出</Button>
     </>} footer={account.space.slug}>
-    <NavigationContext.Provider value={{ workspace, links, recent, navigate, params, node, selectNode, memory: entry.memory }}>
+    <NavigationContext.Provider value={{ workspace, links, recent, navigate, replaceQuery, params, node, selectNode, memory: entry.memory }}>
       {previous && page && !passwordPrompt && <div className={s.back}>
         <Button type="link" onClick={() => history.back()}>返回{previous.label}</Button>
       </div>}
