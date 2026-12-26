@@ -58,6 +58,32 @@ func New(addresses, ca, cert, key string) (actions.Gateway, error) {
 	return &client{allowed: allowed, tls: &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: pool, Certificates: []tls.Certificate{pair}, NextProtos: []string{"http/1.1"}}}, nil
 }
 
+// Readiness summarizes the admitted endpoints and client certificate only.
+// It neither dials a device nor claims that a remote peer trusts this CA.
+func Readiness(g actions.Gateway, now time.Time) (int, bool) {
+	c, ok := g.(*client)
+	if !ok || c == nil {
+		return 0, false
+	}
+	n := len(c.allowed)
+	if c.tls == nil || c.tls.RootCAs == nil || len(c.tls.Certificates) != 1 {
+		return n, false
+	}
+	pair := c.tls.Certificates[0]
+	if len(pair.Certificate) == 0 || pair.PrivateKey == nil {
+		return n, false
+	}
+	leaf := pair.Leaf
+	if leaf == nil {
+		var err error
+		leaf, err = x509.ParseCertificate(pair.Certificate[0])
+		if err != nil {
+			return n, false
+		}
+	}
+	return n, n > 0 && !now.Before(leaf.NotBefore) && now.Before(leaf.NotAfter)
+}
+
 func (c *client) Allowed(e api.NodeEndpoint) bool {
 	if e.Transport != "https" || e.ID == "" || e.Port < 1 || e.Port > 65535 {
 		return false

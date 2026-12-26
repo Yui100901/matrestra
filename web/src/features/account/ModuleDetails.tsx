@@ -7,16 +7,14 @@ import { describe, moduleName } from './moduleGuide'
 import s from '../../patterns/Fields.module.css'
 import { checksByModule } from './readiness'
 import FeatureReadiness from './FeatureReadiness'
+import { HostChecks, HostOverview } from './HostChecks'
+import { settings } from './hostSettings'
 import { Button } from 'antd'
 
 const descriptions: Record<string, [string, string]> = {
   device_listener: ['设备 TLS 监听已启动，终端是否在线请到设备接入核对。', '缺少设备 TLS 监听。请由部署人员配置独立监听端口、证书和私钥后重启。'],
   broker_config: ['已加载消息代理配置，尚未验证代理连接或终端在线。', '未配置 MQTT 消息代理。请由部署人员核对代理配置和认证文件后重启。'],
-  node_runtime: ['本地 Node.js 运行环境可用。', '未找到本地 Node.js，请核对运行环境。'],
-  agent_file: ['已找到适配器文件，尚未验证协议兼容性。', '适配器尚不可用，请核对运行环境和适配器文件。'],
-  model_catalog: ['已加载模型目录，尚未验证凭据及模型响应。', '没有可用的模型目录，请核对模型配置，仍可手动编辑执行图。'],
   direct_http: ['已装配 HTTP 与 HTTPS 采集器。', '直接采集器不可用。'],
-  extra_networks: ['已配置额外的允许网段，未验证具体目标。', '当前使用默认网络策略。访问内网服务前请核对允许网段。'],
 }
 const channels = ['https', 'wss', 'mqtt']
 function explain(check: ModuleCheck) {
@@ -58,7 +56,7 @@ export default function ModuleDetails({ client, account, item, list, locate }: P
       <div>
         <strong>运行条件</strong>
         {!enabled && <div>{item.state === 'draining' ? '正在等待已有任务结束，当前不接收新操作。' : '尚未启用。配置齐备后仍需单独预检并确认启用。'}</div>}
-        {item.checks?.map(check => <div key={check.code}>{explain(check)}</div>)}
+        {item.id !== 'platform' && item.checks?.filter(c => !settings[c.code]).map(check => <div key={check.code}>{explain(check)}</div>)}
         {item.id === 'identity' && <div className={s.actions}><span>可选接入通道</span>
           {channels.map(id => list.some(v => v.id === id) ? link(id) : <span key={id}>{id.toUpperCase()} 未安装</span>)}
         </div>}
@@ -66,6 +64,7 @@ export default function ModuleDetails({ client, account, item, list, locate }: P
           <Targets client={client} /> : <div>查看目标还需服务读取权限。</div>)}
         {!item.checks?.length && item.id !== 'identity' && <div>此模块仅核对安装、启停和依赖，未验证外部资源。</div>}
       </div>
+      {item.id === 'platform' ? <HostOverview item={item} list={list} locate={locate} /> : <HostChecks item={item} />}
       {checks && <FeatureReadiness client={client} account={account} list={list} item={item} checks={checks} />}
       <div>
         <strong>本人可用范围</strong>

@@ -70,7 +70,10 @@ export default function Modules({ client, account }: Context) {
   }
   return <div className={s.stack}>
     <PageHeader title="模块管理" description="变更影响整个平台。停用保留原有数据，未安装的模块需换包重启。"
-      actions={<Button onClick={load}>刷新</Button>} />
+      actions={<div className={s.actions}>
+        <Button disabled={!list} onClick={() => locate('platform')}>宿主配置自检</Button>
+        <Button onClick={load}>刷新</Button>
+      </div>} />
     <Panel title="查找模块">
       <div className={s.fields}>
         <Input aria-label="查找模块" allowClear placeholder="菜单名、标识或用途，如群控" value={query}

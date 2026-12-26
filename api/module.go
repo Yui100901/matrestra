@@ -5,6 +5,7 @@ package api
 type ModuleCheck struct {
 	Code  string `json:"code"`
 	Ready bool   `json:"ready"`
+	Count *int   `json:"count,omitempty"`
 }
 
 type ModuleStatus struct {

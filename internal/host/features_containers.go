@@ -21,6 +21,7 @@ func mountContainers(ctx context.Context, r chi.Router, rt access.Runtime, init 
 	if err != nil {
 		return err
 	}
+	init.checks.snapshot("containers", configured("container_hosts", len(policies)))
 	key, err := rt.Bus.DB.Subkey(ctx, init.master, app.KeyPurpose)
 	if err != nil {
 		return err

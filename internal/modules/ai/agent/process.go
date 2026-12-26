@@ -42,21 +42,42 @@ func New(node, script string) *Driver {
 	return &Driver{node: node, script: script, slots: make(chan struct{}, 4)}
 }
 
-func (d *Driver) paths() (string, string, error) {
+func (d *Driver) runtimePath() string {
 	node := d.node
 	if node == "" {
 		node = "node"
 	}
 	node, err := exec.LookPath(node)
 	if err != nil || !filepath.IsAbs(node) {
-		return "", "", ErrNode
+		return ""
 	}
+	return node
+}
+func (d *Driver) scriptPath() string {
 	path := filepath.Clean(d.script)
 	if !filepath.IsAbs(path) {
-		return "", "", ErrMissing
+		return ""
 	}
 	script, err := os.Stat(path)
 	if err != nil || !script.Mode().IsRegular() || script.Size() == 0 || script.Size() > 2<<20 {
+		return ""
+	}
+	return path
+}
+
+// Readiness reports local runtime and script availability independently.
+// No process, handshake or provider request is started.
+func (d *Driver) Readiness() (bool, bool) {
+	return d.runtimePath() != "", d.scriptPath() != ""
+}
+
+func (d *Driver) paths() (string, string, error) {
+	node := d.runtimePath()
+	if node == "" {
+		return "", "", ErrNode
+	}
+	path := d.scriptPath()
+	if path == "" {
 		return "", "", ErrMissing
 	}
 	return node, path, nil

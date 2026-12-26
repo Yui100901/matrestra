@@ -3073,6 +3073,7 @@ export interface Health {
 export interface ModuleCheck {
   code: string;
   ready: boolean;
+  count?: number | null;
 }
 export interface ModuleStatus {
   id: string;

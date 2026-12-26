@@ -122,15 +122,35 @@ func (m *Manager) statuses(ctx context.Context, tx *sql.Tx) (map[string]Status, 
 func (m *Manager) List(ctx context.Context) ([]Status, error) {
 	var result []Status
 	err := m.bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
-		if _, err := m.identity(ctx, tx, "platform.modules", "platform"); err != nil {
+		who, err := m.identity(ctx, tx, "platform.modules", "platform")
+		if err != nil {
 			return err
 		}
 		states, err := m.statuses(ctx, tx)
 		if err != nil {
 			return err
 		}
+		// The offline CLI report also carries operation, subject and
+		// consumer identifiers. Only project current-space counts here.
+		var jobs, events, requests int
+		if err = tx.QueryRowContext(ctx, `SELECT
+ (SELECT count(*) FROM jobs WHERE state IN ('verify','review') AND space_id=?),
+ (SELECT count(*) FROM outbox WHERE state='review' AND space_id=?),
+ (SELECT count(*) FROM module_requests r JOIN module_states m ON m.module=r.module
+  WHERE m.state='draining' AND r.space_id=? AND r.received_at IS NULL AND r.abandoned_at IS NULL)`,
+			who.Space, who.Space, who.Space).Scan(&jobs, &events, &requests); err != nil {
+			return err
+		}
 		for _, d := range m.defs {
-			result = append(result, states[d.ID])
+			status := states[d.ID]
+			if d.ID == "platform" {
+				status.Checks = []api.ModuleCheck{
+					{Code: "review_jobs", Ready: jobs == 0, Count: &jobs},
+					{Code: "review_events", Ready: events == 0, Count: &events},
+					{Code: "drain_receipts", Ready: requests == 0, Count: &requests},
+				}
+			}
+			result = append(result, status)
 		}
 		return nil
 	})

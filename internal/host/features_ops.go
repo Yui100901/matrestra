@@ -5,10 +5,10 @@ package host
 import (
 	"context"
 	"database/sql"
+	"os"
 
 	"github.com/Yui100901/matrestra/internal/modules/ssh/contract"
 	"github.com/Yui100901/matrestra/internal/platform/hostpolicy"
-	"os"
 
 	"github.com/Yui100901/matrestra/api"
 	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/app"
@@ -32,6 +32,10 @@ func opsService(ctx context.Context, rt access.Runtime, init startup, c opsrunne
 	if err != nil {
 		return nil, err
 	}
+	init.checks.snapshot("ops", configured("ops_commands", len(c.Commands)),
+		api.ModuleCheck{Code: "ops_root", Ready: os.Getenv("MATRESTRA_OPS_ROOT") != ""},
+		api.ModuleCheck{Code: "ops_lifecycle", Ready: c.Lifecycle},
+		configured("ops_host_policies", len(hosts)))
 	s.Protect = func(_ context.Context, _ *sql.Tx, t contract.Target, kind string) error {
 		if !hostpolicy.AllowsOperation(hosts, t.Binding.Trusted.Fingerprint, kind) {
 			return access.ErrDenied

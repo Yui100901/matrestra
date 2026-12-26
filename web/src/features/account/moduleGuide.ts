@@ -1,5 +1,6 @@
 import { checksByModule } from './readiness'
 import { features } from '@features'
+import { hostTerms } from './hostSettings'
 import { matchesSearch } from '../../patterns/search'
 
 type Guide = { title: string; purpose: string; entries: string[] }
@@ -56,5 +57,5 @@ export function matches(id: string, query: string) {
   const v = describe(id)
   const terms = relatedMenus(id).flatMap(page => [page.label, ...(page.keywords ?? [])])
   const checks = (checksByModule.get(id) ?? []).flatMap(v => [v.name, ...v.points, ...v.objects])
-  return matchesSearch(query, id, v.title, v.purpose, ...terms, ...checks)
+  return matchesSearch(query, id, v.title, v.purpose, ...terms, ...checks, ...hostTerms(id))
 }

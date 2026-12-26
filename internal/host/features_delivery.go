@@ -27,6 +27,7 @@ func mountDelivery(ctx context.Context, r chi.Router, rt access.Runtime, init st
 	if err := attachDelivery(ctx, s, init); err != nil {
 		return err
 	}
+	init.checks.snapshot("delivery", configured("git_sources", len(s.Origins)), configured("build_hosts", len(s.Machines.Builders)), configured("deploy_hosts", len(s.Machines.Hosts)))
 	init.ports.delivery = s
 	s.Register(init.worker)
 	deliveryhttp.Mount(r, s)
