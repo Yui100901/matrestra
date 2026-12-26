@@ -6,7 +6,7 @@ const requestTrace = page => {
   const calls = []
   const trace = req => {
     const path = new URL(req.url()).pathname
-    if (/\/(batches\/(preview|review|apply)|nodes\/groups\/(freeze|approval\/apply)|actions\/apply)$/.test(path)) calls.push(path)
+    if (/\/((batches|actions)\/(preview|retry|review|apply)|nodes\/groups\/(freeze|approval(\/review)?))$/.test(path)) calls.push(path)
   }
   page.on('request', trace)
   return () => { page.off('request', trace); assert.deepEqual(calls, []) }
@@ -22,6 +22,16 @@ export async function createFromBatches(page, url, actor, offline, lamps) {
     await check(page, label)
   }
   await text(page, '已选 3 台').waitFor()
+  const row = page.locator('[data-list-row]').filter({ hasText: offline.name })
+  await button(row, '节点详情').press('Enter')
+  await page.getByRole('heading', { name: offline.name, exact: true }).waitFor()
+  assert.equal(new URL(page.url()).searchParams.get('node'), offline.id)
+  await button(page, '返回节点清单').click()
+  await text(page, '已选 3 台').waitFor()
+  assert.equal(await field(page, '搜索节点').inputValue(), offline.name)
+  assert.ok(await row.getByRole('checkbox').isChecked())
+  assert.ok(await row.evaluate(el => el === document.activeElement))
+  assert.equal(new URL(page.url()).searchParams.get('from'), 'batches')
   await noOverflow(page)
   await button(page, '新建分组').click()
   await field(page, '组名').fill('演示厅')
