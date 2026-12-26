@@ -29,6 +29,7 @@ export default function RegisterNode({ client, account, intake: { kind, same }, 
   intake: Intake; close: (refresh: boolean) => void; saved: (node: Node, more: boolean) => void
 }) {
   const [draft, edit] = useState(() => fresh(same))
+  const [initial, reset] = useState(same)
   const [catalog, list] = useState<NodeType[]>()
   const [definition, define] = useState<NodeType>()
   const editor = useTypeEditor(client)
@@ -42,7 +43,11 @@ export default function RegisterNode({ client, account, intake: { kind, same }, 
   const nextEntry = useRef(false)
   const canDefine = mayDefine(account)
   const canRead = has(account, 'nodes.read')
-  useDraft(true)
+  const latest = catalog?.find(t => t.id === draft.typeId)
+  const typeChanged = draft.typeId !== (initial?.id ?? '') || draft.version !== (initial?.version ?? 0)
+  const typeDraft = definition && (definition.name || definition.kind !== (kind ?? latest?.kind ?? blankType.kind) ||
+    definition.schema.properties.length || definition.schema.events.length || definition.schema.actions.length)
+  useDraft(!!(draft.name || draft.endpoints.length || typeChanged || typeDraft || uncertain || editor.uncertain))
 
   async function refresh() {
     const types = await client.call('nodeTypes', undefined)
@@ -60,7 +65,6 @@ export default function RegisterNode({ client, account, intake: { kind, same }, 
       window.scrollTo(0, 0)
     }
   }, [busy])
-  const latest = catalog?.find(t => t.id === draft.typeId)
   const selectedKey = versionKey({ id: draft.typeId, version: draft.version })
   const previous = !!latest && draft.version !== latest.version
   const pinned = useQuery(client, 'nodeVersion', { id: draft.typeId, version: draft.version }, previous)
@@ -118,7 +122,9 @@ export default function RegisterNode({ client, account, intake: { kind, same }, 
     }
     show(false)
     if (more) {
-      edit(fresh({ id: result.typeId, version: result.version }))
+      const preset = { id: result.typeId, version: result.version }
+      reset(preset)
+      edit(fresh(preset))
       note('已登记「' + result.name + '」。已保留类型和版本，请填写下一台节点。')
       nextEntry.current = true
     }
