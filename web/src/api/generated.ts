@@ -1711,6 +1711,7 @@ export interface Resource {
   owner: string;
   retired: boolean;
   historical: boolean;
+  updatedAt?: number;
 }
 export interface ProjectLink {
   id: string;

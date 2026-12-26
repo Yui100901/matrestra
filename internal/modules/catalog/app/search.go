@@ -24,11 +24,11 @@ func walkPage(ctx context.Context, tx *sql.Tx, space string, fields bool, visit 
 	var rows *sql.Rows
 	var err error
 	if fields {
-		rows, err = tx.QueryContext(ctx, `SELECT id,name,kind,owner,project,environment,node,object_id,revision,retired,
+		rows, err = tx.QueryContext(ctx, `SELECT id,name,kind,owner,project,environment,node,object_id,revision,retired,updated_at,
  COALESCE((SELECT properties FROM catalog_profiles p WHERE p.space_id=e.space_id AND p.id=e.id),'')
  FROM catalog_entries e WHERE space_id=? ORDER BY name,id`, space)
 	} else {
-		rows, err = tx.QueryContext(ctx, `SELECT id,name,kind,owner,project,environment,node,object_id,revision,retired,''
+		rows, err = tx.QueryContext(ctx, `SELECT id,name,kind,owner,project,environment,node,object_id,revision,retired,updated_at,''
  FROM catalog_entries WHERE space_id=? ORDER BY name,id`, space)
 	}
 	if err != nil {
@@ -39,7 +39,7 @@ func walkPage(ctx context.Context, tx *sql.Tx, space string, fields bool, visit 
 		var v api.Resource
 		var data string
 		sc := &v.Scope
-		if err := rows.Scan(&v.ID, &v.Name, &v.Kind, &v.Owner, &sc.Project, &sc.Environment, &sc.Node, &sc.Object, &v.Revision, &v.Retired, &data); err != nil {
+		if err := rows.Scan(&v.ID, &v.Name, &v.Kind, &v.Owner, &sc.Project, &sc.Environment, &sc.Node, &sc.Object, &v.Revision, &v.Retired, &v.UpdatedAt, &data); err != nil {
 			return err
 		}
 		visit(v, data)

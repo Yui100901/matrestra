@@ -9,6 +9,7 @@ type Resource struct {
 	Owner      string `json:"owner"`
 	Retired    bool   `json:"retired"`
 	Historical bool   `json:"historical"`
+	UpdatedAt  int64  `json:"updatedAt,omitempty"`
 }
 type CatalogQuery struct {
 	// ID is for a single authorized detail, never a saved view or an export.
