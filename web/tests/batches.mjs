@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, recordBuild, withHost } from './runtime.mjs'
+import { batchAudit } from './audit-workflow.mjs'
 import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, text } from './live.mjs'
 import { checkDeviceModules, checkPreflight, deviceAssembly, eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
@@ -266,6 +267,10 @@ try {
     await page.getByRole('link', { name: '全部群控记录' }).click()
     await text(page, '群控号 ' + final.id).waitFor()
     await noOverflow(page)
+    const audit = await browser.newPage({ viewport: { width: 320, height: 850 } })
+    const auditor = await member(admin, audit, url, 'auditor', '审计员')
+    await assign(admin, url, auditor.id, '仅审计', ['platform.audit'])
+    await batchAudit(page, audit, url, final.id, items, side)
     await page.goto(url + '/console/capabilities')
     const search = field(page, '筛选有效权限')
     let firstSummary
