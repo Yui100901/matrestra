@@ -12,3 +12,5 @@ import (
 func deviceOperations(ctx context.Context, rt access.Runtime, master []byte, identities *devices.Service) (devices.Effect, error) {
 	return commercialOperations(ctx, rt, master, identities)
 }
+
+func attachOverview(access.Runtime, *devices.OverviewSources) {}

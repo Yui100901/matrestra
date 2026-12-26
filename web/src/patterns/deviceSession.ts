@@ -1,5 +1,10 @@
 import type { Device } from '../api/generated'
 
+export const states: Record<string, string> = {
+  new: '未登记', invited: '待设备证明', pending: '待人工准入', active: '已准入',
+  revoked: '已撤销', banned: '已封禁', paused: '恢复后暂停',
+}
+
 export function connected(v: Device, now: number) {
   return v.state === 'active' && v.online && v.channelReady && !v.detachedAt && v.idleUntil > now
 }

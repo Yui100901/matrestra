@@ -223,6 +223,7 @@ var Endpoints = []Endpoint{
 	{"telemetryDesire", "POST", "/api/v1/telemetry/desire", DesiredValue{}, Desire{}},
 
 	{"deviceList", "GET", "/api/v1/devices", []Device{}, nil},
+	{"deviceOverview", "POST", "/api/v1/devices/overview", DeviceOverview{}, DeviceOverviewQuery{}},
 	{"devicePreview", "POST", "/api/v1/devices/preview", DeviceImpact{}, DeviceChange{}},
 	{"deviceReview", "POST", "/api/v1/devices/review", Ticket{}, DeviceReview{}},
 	{"deviceApply", "POST", "/api/v1/devices/apply", DeviceResult{}, ApplyDevice{}},

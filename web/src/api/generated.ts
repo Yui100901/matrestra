@@ -2700,6 +2700,59 @@ export interface Device {
   lastDenial: string;
   deniedAt: number;
 }
+export interface DeviceAccessTotals {
+  pending: number;
+  active: number;
+  inactive: number;
+  online: number;
+  offline: number;
+  disconnected: number;
+}
+export interface DeviceReadingTotals {
+  fresh: number;
+  stale: number;
+  waiting: number;
+  never: number;
+}
+export interface DeviceInboxTotals {
+  records: number;
+  alerts: number;
+  devices: number;
+  alertDevices: number;
+}
+export interface DeviceUnread {
+  records: number;
+  alerts: number;
+}
+export interface DeviceOverviewItem {
+  nodeId: string;
+  name?: string;
+  state?: string;
+  connection?: string;
+  freshness?: string;
+  events?: boolean;
+  unread?: DeviceUnread | null;
+  activeAlerts?: number | null;
+  subscriptions?: number | null;
+}
+export interface DeviceOverview {
+  at: number;
+  devices: number;
+  access?: DeviceAccessTotals | null;
+  readings?: DeviceReadingTotals | null;
+  inbox?: DeviceInboxTotals | null;
+  activeAlerts?: number | null;
+  subscriptions?: number | null;
+  matched: number;
+  items: Array<DeviceOverviewItem>;
+  next: number;
+}
+export interface DeviceOverviewQuery {
+  filter: string;
+  keyword: string;
+  offset: number;
+  summaryOnly: boolean;
+}
 export interface DeviceImpact {
   current: Device;
   state: string;
@@ -3778,6 +3831,7 @@ export interface Requests {
   telemetryFields: ComparisonNodes;
   telemetryDesire: Desire;
   deviceList: undefined;
+  deviceOverview: DeviceOverviewQuery;
   devicePreview: DeviceChange;
   deviceReview: DeviceReview;
   deviceApply: ApplyDevice;
@@ -4078,6 +4132,7 @@ export interface Responses {
   telemetryFields: Array<ComparisonOptions>;
   telemetryDesire: DesiredValue;
   deviceList: Array<Device>;
+  deviceOverview: DeviceOverview;
   devicePreview: DeviceImpact;
   deviceReview: Ticket;
   deviceApply: DeviceResult;
@@ -4378,6 +4433,7 @@ export const endpoints = {
   telemetryFields: { method: "POST", path: "/api/v1/telemetry/fields" }, // Array<ComparisonOptions>
   telemetryDesire: { method: "POST", path: "/api/v1/telemetry/desire" }, // DesiredValue
   deviceList: { method: "GET", path: "/api/v1/devices" }, // Array<Device>
+  deviceOverview: { method: "POST", path: "/api/v1/devices/overview" }, // DeviceOverview
   devicePreview: { method: "POST", path: "/api/v1/devices/preview" }, // DeviceImpact
   deviceReview: { method: "POST", path: "/api/v1/devices/review" }, // Ticket
   deviceApply: { method: "POST", path: "/api/v1/devices/apply" }, // DeviceResult

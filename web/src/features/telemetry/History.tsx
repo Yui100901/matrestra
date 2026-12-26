@@ -83,20 +83,27 @@ export function History({ client, id, events, rights }: Selection & { events: bo
   </Panel>
 }
 
-export function Inbox({ client, id, names }: Pick<Selection, 'client' | 'id'> & { names?: Map<string, string> }) {
+export function Inbox({ client, id }: Pick<Selection, 'client' | 'id'>) {
   const [before, jump] = useState(0)
-  const [unread, only] = useState(!!names)
-  const { data, error, reload } = useQuery(client, 'noticesList', { nodeId: id, before, all: !!names, unread })
+  const query = useQuery(client, 'noticesList', { nodeId: id, before, all: false, unread: false })
+  return <NoticePanel client={client} query={query} before={before} jump={jump} />
+}
+
+export function NoticePanel({ client, names, before, jump, query, unread, only }: {
+  client: Selection['client']; names?: Map<string, string>; before: number; jump: (n: number) => void
+  query: ReturnType<typeof useQuery<'noticesList'>>; unread?: boolean; only?: (value: boolean) => void
+}) {
+  const { data, error, reload } = query
   const action = useAction()
   function mark(key: string, nodeId: string) {
     void action.run(async () => { await client.call('noticesRead', { id: key, nodeId }); reload() })
   }
   return <Panel title={names ? '跨节点站内通知' : '本节点通知'} extra={<Button onClick={reload}>刷新通知</Button>}>
-    {names && <Checkbox checked={unread} onChange={e => { only(e.target.checked); jump(0) }}>仅看未读</Checkbox>}
+    {only && <Checkbox checked={unread} onChange={e => { only(e.target.checked); jump(0) }}>仅看未读</Checkbox>}
     {action.error && <Alert type="error" title={action.error} />}
     {error ? <ErrorLine error={error} retry={reload} /> : !data ? <LoadState state="loading" /> : <>
       {!data.items.length && <LoadState state="empty" />}
-      {data.items.map(v => <div className={s.row} key={v.id}>
+      {data.items.map(v => <div className={s.row} key={v.id} data-list-row={'notice-' + v.id}>
         <div className={s.grow}>
           {names && <div>{names.get(v.nodeId) ?? v.nodeId}</div>}
           <strong>{kinds[v.kind] ?? v.kind}</strong> · {v.field}

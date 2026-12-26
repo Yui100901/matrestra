@@ -23,10 +23,11 @@ import (
 const KeyPurpose = "device-enrollment-v1"
 
 type Providers struct {
-	EnrollSoftware func(context.Context, *sql.Tx, contract.Subject, device.SoftwareRef) (device.Code, error)
-	Inventory      func(context.Context, *sql.Tx, string) ([]api.Node, error)
-	Resolve        func(context.Context, *sql.Tx, string, string) (api.NodeDetail, error)
-	Link, Unlink   func(context.Context, *sql.Tx, catalog.Link) error
+	OverviewSources OverviewSources
+	EnrollSoftware  func(context.Context, *sql.Tx, contract.Subject, device.SoftwareRef) (device.Code, error)
+	Inventory       func(context.Context, *sql.Tx, string) ([]api.Node, error)
+	Resolve         func(context.Context, *sql.Tx, string, string) (api.NodeDetail, error)
+	Link, Unlink    func(context.Context, *sql.Tx, catalog.Link) error
 	// Invalidate runs inside the same transaction. Transport close is notified
 	// only after commit. All effects recheck the durable generation.
 	Invalidate func(context.Context, *sql.Tx, contract.Invalidation) error
