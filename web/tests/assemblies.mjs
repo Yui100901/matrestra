@@ -32,7 +32,8 @@ const markers = {
   ops: ['分批运维','暂停阈值'],
   logs: ['日志来源','跟随日志'],
   engine: ['执行图画布','追加模板'],
-  services: ['登记服务','服务探测策略'],
+  // “登记服务” also occurs in the SSH action “登记服务器”.
+  services: ['登记服务和查看服务需要分别授权', '服务探测策略', '按当前成员权限定时探测'],
   ssh: ['核验主机指纹','只读连通测试'],
   projects: ['项目工作台','新增环境','在本层覆盖'],
   catalog: ['/api/v1/catalog/search'], nodes: ['/api/v1/nodes/detail'],
