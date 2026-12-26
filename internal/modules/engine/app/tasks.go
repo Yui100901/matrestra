@@ -12,26 +12,38 @@ import (
 )
 
 // Tasks uses the immutable version name, not a possibly renamed draft.
-func (s *Service) Tasks(ctx context.Context, q api.TaskQuery) (api.TaskPage, error) {
+func (s *Service) Tasks(ctx context.Context, in api.GraphTaskQuery) (api.TaskPage, error) {
 	var out api.TaskPage
 	err := s.Run(ctx, "engine.tasks", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		allow, err := s.ScopeFilter(ctx, tx, "engine.read")
 		if err != nil {
 			return err
 		}
+		q := in.TaskQuery
 		if err := tasklist.Validate(q); err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT r.id,r.graph_id,g.name,r.version,r.member,r.status,r.updated_at
+		const base = `SELECT r.id,r.graph_id,g.name,r.version,r.member,r.status,r.started_at,r.updated_at
  FROM engine_runs r JOIN engine_versions g ON g.space_id=r.space_id AND g.graph_id=r.graph_id AND g.version=r.version
- WHERE r.space_id=?1 AND (?2=0 OR (r.updated_at,r.id)<(?2,?3)) ORDER BY r.updated_at DESC,r.id DESC`, a.Space, q.Before, q.ID)
+ WHERE r.space_id=?1`
+		var rows *sql.Rows
+		if in.RunID != "" {
+			if q != (api.TaskQuery{}) || len(in.RunID) > 128 {
+				return access.ErrInvalid
+			}
+			const byID = base + " AND r.id=?2"
+			rows, err = tx.QueryContext(ctx, byID, a.Space, in.RunID)
+		} else {
+			const feed = base + ` AND (?2=0 OR (r.updated_at,r.id)<(?2,?3)) ORDER BY r.updated_at DESC,r.id DESC`
+			rows, err = tx.QueryContext(ctx, feed, a.Space, q.Before, q.ID)
+		}
 		if err != nil {
 			return err
 		}
 		out, err = tasklist.Read(q, rows, func(rows *sql.Rows) (api.TaskSummary, error) {
 			var v api.TaskSummary
 			var version int64
-			if err := rows.Scan(&v.ID, &v.Object, &v.Name, &version, &v.Actor, &v.Status, &v.UpdatedAt); err != nil {
+			if err := rows.Scan(&v.ID, &v.Object, &v.Name, &version, &v.Actor, &v.Status, &v.StartedAt, &v.UpdatedAt); err != nil {
 				return api.TaskSummary{}, err
 			}
 			if !allow(contract.Scope(v.Object)) {
