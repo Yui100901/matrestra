@@ -9,6 +9,8 @@ type Target = string | undefined | null
 function write(params: URLSearchParams, id: Target, environment = '') {
   params.delete('build')
   params.delete('deployment')
+  params.delete('release')
+  params.delete('operation')
   params.delete('environment')
   if (id === undefined) params.delete('project')
   else params.set('project', id ?? '')

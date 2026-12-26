@@ -41,6 +41,26 @@ export interface SampleWorkspace {
   licenses: Array<SampleLicense>;
   nodes: Array<SampleNode>;
 }
+export interface ReviewTask {
+  id: string;
+  object: string;
+  name: string;
+  kind: string;
+  createdAt: number;
+  expiresAt: number;
+  canApprove: boolean;
+  canReject: boolean;
+}
+export interface ReviewPage {
+  items: Array<ReviewTask>;
+  total: number;
+  more: boolean;
+}
+export interface ReviewQuery {
+  before: number;
+  id: string;
+  summaryOnly: boolean;
+}
 export interface ContainerHost {
   projectId: string;
   targetId: string;
@@ -250,6 +270,7 @@ export interface ControlRecord {
   runId: string;
   result: string;
   canReview: boolean;
+  canApprove: boolean;
   own: boolean;
 }
 export interface ControlRequest {
@@ -261,6 +282,7 @@ export interface ControlHistory {
   next: number;
 }
 export interface ControlQuery {
+  id?: string;
   before: number;
 }
 export interface AssistantDecision {
@@ -2843,6 +2865,9 @@ export interface FrozenGroup {
   mine: boolean;
   approvedAt: number;
 }
+export interface FreezeRef {
+  id: string;
+}
 export interface FreezeReview {
   id: string;
   proof: Proof;
@@ -2850,9 +2875,6 @@ export interface FreezeReview {
 export interface ApproveGroup {
   id: string;
   token: string;
-}
-export interface FreezeRef {
-  id: string;
 }
 export interface EventSpec {
   key: string;
@@ -3678,6 +3700,7 @@ export interface MailDecisionApply {
   token: string;
 }
 export interface Requests {
+  containerReviews: ReviewQuery;
   containerList: ContainerQuery;
   containerInventory: ContainerTarget;
   containerPreview: ContainerPreview;
@@ -3688,11 +3711,13 @@ export interface Requests {
   controlPolicyReview: ControlPolicyReview;
   controlPolicyApply: ControlPolicyApply;
   controlRequest: ControlRequest;
+  controlReviews: ReviewQuery;
   controlHistory: ControlQuery;
   controlDecisionReview: AssistantDecisionReview;
   controlDecisionApply: AssistantDecisionApply;
   controlReceipt: ControlRef;
   assistantProposals: undefined;
+  proposalReviews: ReviewQuery;
   assistantProposal: AssistantOperation;
   assistantNominate: AssistantNominate;
   assistantDecisionReview: AssistantDecisionReview;
@@ -3734,6 +3759,7 @@ export interface Requests {
   deliveryPruneReview: ArtifactReview;
   deliveryPrune: ArtifactApply;
   deliveryBuilds: ProjectRef;
+  releaseReviews: ReviewQuery;
   deliveryTasks: TaskQuery;
   deliveryBuildDetail: ProjectBuildRef;
   deliveryBuildReview: BuildReview;
@@ -3865,6 +3891,8 @@ export interface Requests {
   nodeGroupReview: NodeGroupReview;
   nodeGroupSave: SaveNodeGroup;
   nodeFreeze: NodeGroup;
+  freezeReviews: ReviewQuery;
+  freezeDetail: FreezeRef;
   nodeSnapshots: NodeRef;
   nodeApprovalReview: FreezeReview;
   nodeApproval: ApproveGroup;
@@ -3975,6 +4003,7 @@ export interface Requests {
   mailApply: MailDecisionApply;
 }
 export interface Responses {
+  containerReviews: ReviewPage;
   containerList: ContainerPage;
   containerInventory: ContainerInventory;
   containerPreview: ContainerOperation;
@@ -3985,11 +4014,13 @@ export interface Responses {
   controlPolicyReview: Ticket;
   controlPolicyApply: ControlGrant;
   controlRequest: ControlRecord;
+  controlReviews: ReviewPage;
   controlHistory: ControlHistory;
   controlDecisionReview: Ticket;
   controlDecisionApply: ControlRecord;
   controlReceipt: ControlRecord;
   assistantProposals: AssistantProposals;
+  proposalReviews: ReviewPage;
   assistantProposal: AssistantProposalDetail;
   assistantNominate: AssistantProposal;
   assistantDecisionReview: Ticket;
@@ -4031,6 +4062,7 @@ export interface Responses {
   deliveryPruneReview: Ticket;
   deliveryPrune: Done;
   deliveryBuilds: BuildPage;
+  releaseReviews: ReviewPage;
   deliveryTasks: TaskPage;
   deliveryBuildDetail: BuildResult;
   deliveryBuildReview: Ticket;
@@ -4162,6 +4194,8 @@ export interface Responses {
   nodeGroupReview: Ticket;
   nodeGroupSave: NodeGroup;
   nodeFreeze: FrozenGroup;
+  freezeReviews: ReviewPage;
+  freezeDetail: FrozenGroup;
   nodeSnapshots: Array<FrozenGroup>;
   nodeApprovalReview: Ticket;
   nodeApproval: Done;
@@ -4272,6 +4306,7 @@ export interface Responses {
   mailApply: MailItem;
 }
 export const endpoints = {
+  containerReviews: { method: "POST", path: "/api/v1/containers/reviews" }, // ReviewPage
   containerList: { method: "POST", path: "/api/v1/containers" }, // ContainerPage
   containerInventory: { method: "POST", path: "/api/v1/containers/inventory" }, // ContainerInventory
   containerPreview: { method: "POST", path: "/api/v1/containers/preview" }, // ContainerOperation
@@ -4282,11 +4317,13 @@ export const endpoints = {
   controlPolicyReview: { method: "POST", path: "/api/v1/ai/controls/policy/review" }, // Ticket
   controlPolicyApply: { method: "POST", path: "/api/v1/ai/controls/policy/apply" }, // ControlGrant
   controlRequest: { method: "POST", path: "/api/v1/ai/controls/propose" }, // ControlRecord
+  controlReviews: { method: "POST", path: "/api/v1/ai/controls/reviews" }, // ReviewPage
   controlHistory: { method: "POST", path: "/api/v1/ai/controls/history" }, // ControlHistory
   controlDecisionReview: { method: "POST", path: "/api/v1/ai/controls/review" }, // Ticket
   controlDecisionApply: { method: "POST", path: "/api/v1/ai/controls/apply" }, // ControlRecord
   controlReceipt: { method: "POST", path: "/api/v1/ai/controls/reconcile" }, // ControlRecord
   assistantProposals: { method: "GET", path: "/api/v1/ai/proposals" }, // AssistantProposals
+  proposalReviews: { method: "POST", path: "/api/v1/ai/proposals/reviews" }, // ReviewPage
   assistantProposal: { method: "POST", path: "/api/v1/ai/proposals/detail" }, // AssistantProposalDetail
   assistantNominate: { method: "POST", path: "/api/v1/ai/proposals/submit" }, // AssistantProposal
   assistantDecisionReview: { method: "POST", path: "/api/v1/ai/proposals/review" }, // Ticket
@@ -4328,6 +4365,7 @@ export const endpoints = {
   deliveryPruneReview: { method: "POST", path: "/api/v1/delivery/artifacts/review" }, // Ticket
   deliveryPrune: { method: "POST", path: "/api/v1/delivery/artifacts/prune" }, // Done
   deliveryBuilds: { method: "POST", path: "/api/v1/delivery/builds" }, // BuildPage
+  releaseReviews: { method: "POST", path: "/api/v1/delivery/reviews" }, // ReviewPage
   deliveryTasks: { method: "POST", path: "/api/v1/delivery/tasks" }, // TaskPage
   deliveryBuildDetail: { method: "POST", path: "/api/v1/delivery/builds/detail" }, // BuildResult
   deliveryBuildReview: { method: "POST", path: "/api/v1/delivery/builds/review" }, // Ticket
@@ -4459,6 +4497,8 @@ export const endpoints = {
   nodeGroupReview: { method: "POST", path: "/api/v1/nodes/groups/review" }, // Ticket
   nodeGroupSave: { method: "POST", path: "/api/v1/nodes/groups/save" }, // NodeGroup
   nodeFreeze: { method: "POST", path: "/api/v1/nodes/groups/freeze" }, // FrozenGroup
+  freezeReviews: { method: "POST", path: "/api/v1/nodes/groups/reviews" }, // ReviewPage
+  freezeDetail: { method: "POST", path: "/api/v1/nodes/groups/snapshot" }, // FrozenGroup
   nodeSnapshots: { method: "POST", path: "/api/v1/nodes/groups/snapshots" }, // Array<FrozenGroup>
   nodeApprovalReview: { method: "POST", path: "/api/v1/nodes/groups/approval/review" }, // Ticket
   nodeApproval: { method: "POST", path: "/api/v1/nodes/groups/approval" }, // Done

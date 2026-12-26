@@ -12,6 +12,7 @@ import (
 	"github.com/Yui100901/matrestra/api"
 	deliveryhttp "github.com/Yui100901/matrestra/internal/modules/delivery/http"
 	iamhttp "github.com/Yui100901/matrestra/internal/modules/iam/http"
+	projects "github.com/Yui100901/matrestra/internal/modules/projects/contract"
 	projectshttp "github.com/Yui100901/matrestra/internal/modules/projects/http"
 )
 
@@ -30,6 +31,9 @@ func TestReleaseConsole(t *testing.T) {
 	h := newApproval(t)
 	h.changeProject(t, api.ProjectChange{Action: "create", Name: "对照项目"})
 	h.operator(t, "deliveryreader", "delivery.read")
+	member, _ := h.account(t, "releaseonly")
+	role := h.create(t, "纯生产审批", "projects.read", "delivery.read", "delivery.artifacts", "delivery.approve")
+	h.bind(t, member, role, projects.Scope(h.target.ProjectID))
 	r := router(func() bool { return true })
 	mountIdentity(ctx, r, h.s, h.Manager, nil)
 	protected := r.With(iamhttp.Protect(h.s))

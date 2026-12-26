@@ -18,6 +18,7 @@ type Endpoint struct {
 }
 
 var Endpoints = []Endpoint{
+	{"containerReviews", "POST", "/api/v1/containers/reviews", ReviewPage{}, ReviewQuery{}},
 	{"containerList", "POST", "/api/v1/containers", ContainerPage{}, ContainerQuery{}},
 	{"containerInventory", "POST", "/api/v1/containers/inventory", ContainerInventory{}, ContainerTarget{}},
 	{"containerPreview", "POST", "/api/v1/containers/preview", ContainerOperation{}, ContainerPreview{}},
@@ -29,11 +30,13 @@ var Endpoints = []Endpoint{
 	{"controlPolicyReview", "POST", "/api/v1/ai/controls/policy/review", Ticket{}, ControlPolicyReview{}},
 	{"controlPolicyApply", "POST", "/api/v1/ai/controls/policy/apply", ControlGrant{}, ControlPolicyApply{}},
 	{"controlRequest", "POST", "/api/v1/ai/controls/propose", ControlRecord{}, ControlRequest{}},
+	{"controlReviews", "POST", "/api/v1/ai/controls/reviews", ReviewPage{}, ReviewQuery{}},
 	{"controlHistory", "POST", "/api/v1/ai/controls/history", ControlHistory{}, ControlQuery{}},
 	{"controlDecisionReview", "POST", "/api/v1/ai/controls/review", Ticket{}, AssistantDecisionReview{}},
 	{"controlDecisionApply", "POST", "/api/v1/ai/controls/apply", ControlRecord{}, AssistantDecisionApply{}},
 	{"controlReceipt", "POST", "/api/v1/ai/controls/reconcile", ControlRecord{}, ControlRef{}},
 	{"assistantProposals", "GET", "/api/v1/ai/proposals", AssistantProposals{}, nil},
+	{"proposalReviews", "POST", "/api/v1/ai/proposals/reviews", ReviewPage{}, ReviewQuery{}},
 	{"assistantProposal", "POST", "/api/v1/ai/proposals/detail", AssistantProposalDetail{}, AssistantOperation{}},
 	{"assistantNominate", "POST", "/api/v1/ai/proposals/submit", AssistantProposal{}, AssistantNominate{}},
 	{"assistantDecisionReview", "POST", "/api/v1/ai/proposals/review", Ticket{}, AssistantDecisionReview{}},
@@ -80,6 +83,7 @@ var Endpoints = []Endpoint{
 	{"deliveryPrune", "POST", "/api/v1/delivery/artifacts/prune", Done{}, ArtifactApply{}},
 
 	{"deliveryBuilds", "POST", "/api/v1/delivery/builds", BuildPage{}, ProjectRef{}},
+	{"releaseReviews", "POST", "/api/v1/delivery/reviews", ReviewPage{}, ReviewQuery{}},
 	{"deliveryTasks", "POST", "/api/v1/delivery/tasks", TaskPage{}, TaskQuery{}},
 	{"deliveryBuildDetail", "POST", "/api/v1/delivery/builds/detail", BuildResult{}, ProjectBuildRef{}},
 	{"deliveryBuildReview", "POST", "/api/v1/delivery/builds/review", Ticket{}, BuildReview{}},
@@ -231,6 +235,8 @@ var Endpoints = []Endpoint{
 	{"nodeGroupReview", "POST", "/api/v1/nodes/groups/review", Ticket{}, NodeGroupReview{}},
 	{"nodeGroupSave", "POST", "/api/v1/nodes/groups/save", NodeGroup{}, SaveNodeGroup{}},
 	{"nodeFreeze", "POST", "/api/v1/nodes/groups/freeze", FrozenGroup{}, NodeGroup{}},
+	{"freezeReviews", "POST", "/api/v1/nodes/groups/reviews", ReviewPage{}, ReviewQuery{}},
+	{"freezeDetail", "POST", "/api/v1/nodes/groups/snapshot", FrozenGroup{}, FreezeRef{}},
 	{"nodeSnapshots", "POST", "/api/v1/nodes/groups/snapshots", []FrozenGroup{}, NodeRef{}},
 	{"nodeApprovalReview", "POST", "/api/v1/nodes/groups/approval/review", Ticket{}, FreezeReview{}},
 	{"nodeApproval", "POST", "/api/v1/nodes/groups/approval", Done{}, ApproveGroup{}},

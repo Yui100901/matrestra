@@ -2,7 +2,6 @@ import { actionWords } from '../../patterns/businessWords'
 import { lazy } from 'react'
 import { DashboardOutlined, SendOutlined, BellOutlined } from '@ant-design/icons'
 import { features as connected } from './connected'
-import { tasks } from './tasks'
 import type { Entry } from './core'
 
 export const telemetry: Entry[] = [
@@ -18,4 +17,4 @@ export const actions: Entry[] = [
     Page: lazy(() => import('../actions/Actions')), Overview: lazy(() => import('../actions/Overview')) },
 ]
 export const sensors: Entry[] = [...connected, ...telemetry, ...actions]
-export const features: Entry[] = [...sensors, tasks]
+export const features = sensors
