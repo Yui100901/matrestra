@@ -29,6 +29,51 @@ func pureFlow(t *testing.T, points ...string) (*roomLab, api.SceneOperation) {
 	o.Kind, o.GraphID, o.GraphVersion, o.Entry, o.Inputs, o.Outputs = "flow", g.ID, g.Version, "start", in, out
 	return h, o
 }
+
+func TestSceneFlowPreviewAfterRebinding(t *testing.T) {
+	h, o := pureFlow(t)
+	publish := api.SceneChange{Action: "publish", Operation: &o}
+	_, ticket := h.inspect(t, publish)
+	ref := api.ProjectRef{ID: h.area.ProjectID}
+	cat, err := h.ops.Catalog(h.ctx, ref)
+	if err != nil || len(cat.Instances) != 1 {
+		t.Fatal("initial catalog", err)
+	}
+	room := cat.Instances[0]
+	room.Name = "绑定已修订"
+	bind := api.SceneChange{Action: "bind", Instance: &room}
+	next := h.change(t, bind).Instance
+	if _, err := h.ops.Preview(h.ctx, bind); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("stale binding", err)
+	}
+	if _, err := h.ops.Preview(h.ctx, publish); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("stale operation preview", err)
+	}
+	if _, err := h.ops.Review(h.ctx, api.SceneReview{Change: publish, Proof: operatorProof()}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("stale operation review", err)
+	}
+	if _, err := h.ops.Apply(h.ctx, ticket); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("stale operation apply", err)
+	}
+	_, viewer, _ := h.operator(t, "observer", "projects.read", "scenes.read")
+	if _, err := h.ops.Preview(viewer, publish); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("stale operation without publish rights", err)
+	}
+	for _, rev := range []int64{0, -1, next.Revision + 1} {
+		o.BindingRevision = rev
+		if _, err := h.ops.Preview(h.ctx, publish); !errors.Is(err, access.ErrInvalid) {
+			t.Fatal("invalid binding revision", rev, err)
+		}
+	}
+	o.BindingRevision = next.Revision
+	o.Entry = ""
+	if _, err := h.ops.Preview(h.ctx, publish); !errors.Is(err, access.ErrInvalid) {
+		t.Fatal("missing flow entry", err)
+	}
+	o.Entry = "start"
+	h.publish(t, o)
+}
+
 func TestSceneFlowPublicationAndIndependentRights(t *testing.T) {
 	h, o := pureFlow(t)
 	for _, edit := range []func(*api.SceneOperation){
