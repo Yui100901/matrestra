@@ -37,7 +37,22 @@ try {
       await at(page, other)
       const copy = await page.context().newPage()
       for (const name of ['项目交付', '分层配置', ...(tag === 'complete' ? ['场景与操作', '容器与应用迁移'] : []), '项目工作台']) {
-        await visit(name)
+        if (name === '分层配置') {
+          // The list and the detail can resolve independently. A pending
+          // selection must never display an unverified raw ID as its label.
+          const release = Promise.withResolvers()
+          await page.route('**/api/v1/projects/detail', async route => {
+            await release.promise
+            await route.continue()
+          }, { times: 1 })
+          const pending = page.waitForRequest('**/api/v1/projects/detail')
+          try {
+            await visit(name)
+            await pending
+            assert.equal(await text(page.locator('main'), other.id).count(), 0)
+            await text(page, '正在核对项目…').waitFor()
+          } finally { release.resolve() }
+        } else await visit(name)
         await at(page, other)
         await copy.goto(page.url())
         await at(copy, other)
