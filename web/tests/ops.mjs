@@ -51,6 +51,10 @@ try {
     assert.equal(blocked.status(), 403)
     await page.getByText(/当前账号无权/).waitFor()
     assert.equal(await field(page, '新文件内容').inputValue(), 'value=2')
+    // Finish the draft before changing the signed-in user's grants.
+    // A permissions refresh may remount the console at any time afterwards.
+    await button(page, '取消').click()
+    await button(page, '新建方案').waitFor()
     await assign(admin, url, user.id, '维护分组', ['nodes.read', 'nodes.manage', 'nodes.groups', 'ssh.read', 'ssh.use'])
     const device = await api(page, url, 'nodes/types/publish', {
       definition: { name: '演示设备', kind: 'device', schema: { properties: [], events: [], actions: [] } },
@@ -59,7 +63,6 @@ try {
     const group = { name: '混合分组', members: [lamp, host].map(({ id, revision }) => ({ id, revision, sceneRole: '' })) }
     const { token } = await api(page, url, 'nodes/groups/review', { group, proof: { password: user.password } })
     await api(page, url, 'nodes/groups/save', { group, token })
-    await button(page, '取消').click()
     await page.goto(url + '/console/ops')
     await button(page, '新建方案').click()
     await button(page, '从分组生成').click()
