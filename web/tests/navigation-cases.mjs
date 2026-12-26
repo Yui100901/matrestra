@@ -55,7 +55,7 @@ export async function fixtures(admin, url, runtime) {
     addresses: [{ source: 'http', label: '本机', target: url + '/readyz', timeoutMs: 2000, expectedStatus: 200 }] }
   const review = await api(admin, url, 'services/review', { policy, proof: { password } })
   const service = await api(admin, url, 'services/apply', { policy, token: review.token })
-  await api(admin, url, 'projects/apply', { change: { action: 'create', name: 'A 其他项目' } })
+  const otherProject = await api(admin, url, 'projects/apply', { change: { action: 'create', name: 'A 其他项目' } })
   const project = await api(admin, url, 'projects/apply', { change: { action: 'create', name: '复测项目' } })
   const product = await commands(admin, url, password)('products', { action: 'create', name: '复测产品' })
   const role = await api(admin, url, 'iam/roles', { name: '复测分组', permissions: ['nodes.read'] })
@@ -63,7 +63,7 @@ export async function fixtures(admin, url, runtime) {
   const { scope } = objects.find(o => o.id === node.id && o.actions.includes('nodes.read'))
   const grant = await api(admin, url, 'iam/groups', { name: '只读成员组', roleId: role.id,
     roleRevision: role.revision, memberIds: [actor.id], scopes: [scope] })
-  return { node, server, endpoint, snapshot, graph, service, project, product, actor, grant, scope }
+  return { node, server, endpoint, snapshot, graph, service, project, otherProject, product, actor, grant, scope }
 }
 
 // This list is deliberately independent of the production menu. A missing

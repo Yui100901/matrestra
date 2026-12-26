@@ -205,9 +205,23 @@ async function partial(page, admin, url, user, data, all) {
   await denied(page)
 
   const container = entry('containers')
-  const view = await give('无产物读取权', ['projects.read', 'delivery.read', 'containers.read'])
-  const artifacts = await give('交付产物', ['delivery.read', 'delivery.artifacts'])
+  const scope = { project: data.project.id, environment: 'workspace', node: 'workspace', object: data.project.id }
+  const view = await give('无产物读取权', ['projects.read', 'delivery.read', 'containers.read'], scope)
+  const artifacts = await give('交付产物', ['delivery.read', 'delivery.artifacts'], scope)
+  // The row is usable, but a copied URL from a different project must not
+  // start its inventory query or silently substitute the accessible project.
+  const loads = []
+  const recordInventory = req => { if (req.url() === url + '/api/v1/containers') loads.push(req.method()) }
+  page.on('request', recordInventory)
+  await page.goto(url + container.path + '?project=' + data.otherProject.id)
+  await text(page, '当前项目不可用或链接不明确，请重新选择项目。').waitFor()
+  assert.equal(await page.locator('main').getByText(data.otherProject.name).count(), 0)
+  assert.equal(await button(page, '复制项目编号').count(), 0)
+  assert.deepEqual(loads, [])
+  page.off('request', recordInventory)
+  await api(page, url, 'containers', { projectId: data.otherProject.id }, 403)
   await visit('containers')
+  await text(page, data.project.name).first().waitFor()
   await status(page, url, container, 200)
   await remove(artifacts)
   await denied(page)
