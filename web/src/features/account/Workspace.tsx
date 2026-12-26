@@ -83,7 +83,13 @@ export default function Workspace(props: Context) {
   // These editors revalidate access in place so unrelated grants do not
   // discard a draft. Losing page access still unmounts the editor.
   const pageKey = page && (['roles', 'grants', 'grant-groups', 'delegation', 'devices'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation)
-  const destinations = links.map(p => ({ ...p, href: p.nodeTarget ? nodeHref(p.href, node) : p.href }))
+  // An explicit project tool link retains the current object. Shell strips
+  // object parameters on the domain link, which always opens the collection.
+  const project = ['delivery', 'containers', 'settings', 'scenes'].includes(pageId ?? '') &&
+    params.getAll('project').length === 1 && params.get('project')
+  const destinations = links.map(p => ({ ...p, href: p.nodeTarget ? nodeHref(p.href, node) :
+    p.id === 'projects' && project && project.trim() === project ?
+      p.href + '?' + new URLSearchParams({ project }) : p.href }))
   const menu = workspaceMenu(destinations, pageId ?? '')
 
   function selectNode(id: string) {
@@ -146,7 +152,7 @@ export default function Workspace(props: Context) {
       </Dropdown>}
       <Button icon={<LogoutOutlined aria-hidden="true" />} onClick={() => requestLeave(() => void leave(), false)}>退出</Button>
     </>}>
-    <NavigationContext.Provider value={{ workspace, links, recent, navigate, replaceQuery, params, node, selectNode, memory: entry.memory, hasReturn, localReturn }}>
+    <NavigationContext.Provider value={{ workspace, links, recent, navigate, replaceQuery, params, node, selectNode, memory: entry.memory, hasReturn, returnPath, localReturn }}>
       {previous && hasReturn && !local && <div className={s.back}>
         <Button type="link" onClick={() => history.back()}>返回{previous.label}</Button>
       </div>}

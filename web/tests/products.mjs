@@ -115,6 +115,16 @@ try {
     assert.equal(await button(reader, '新建版本').count(), 0)
     const shown = await reader.locator('body').innerText()
     for (const privateValue of [device.id, node.id, hidden.name]) assert.ok(!shown.includes(privateValue))
+    const productUrl = url + '/console/products?product=' + p.id
+    const versionUrl = productUrl + '&version=' + installed.releases[0].id
+    await reader.goto(versionUrl)
+    await text(reader, '指定版本').waitFor()
+    await button(reader, '全部版本').click()
+    assert.equal(reader.url(), productUrl)
+    await reader.goto(productUrl + '&version=missing')
+    await text(reader, '当前版本不可用，请核对所属产品。').waitFor()
+    await reader.goto(versionUrl + '&version=other')
+    await text(reader, '产品或版本链接不明确，请重新选择产品。').waitFor()
     await reader.goto(url + '/console/products?product=' + hidden.id)
     await reader.getByText(/当前账号无权执行此操作/).waitFor()
     assert.ok(!(await reader.locator('body').innerText()).includes(hidden.name))

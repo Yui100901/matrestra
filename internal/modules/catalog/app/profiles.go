@@ -209,6 +209,9 @@ func (s *Service) Apply(ctx context.Context, in api.CatalogApply) ([]api.Catalog
  ON CONFLICT(space_id,id) DO UPDATE SET properties=excluded.properties,revision=excluded.revision`, a.Space, v.ID, revision, string(data)); err != nil {
 				return err
 			}
+			if _, err = tx.ExecContext(ctx, "UPDATE catalog_entries SET updated_at=? WHERE space_id=? AND id=?", s.Bus.Now().UnixMilli(), a.Space, v.ID); err != nil {
+				return err
+			}
 			trace := a.Trace(v.ID)
 			trace.Cause = cause
 			if err = s.Bus.Audit(ctx, tx, trace, "catalog.edit", "ok"); err != nil {
