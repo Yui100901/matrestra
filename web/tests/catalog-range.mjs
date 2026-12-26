@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
+import { acknowledge, api, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
 
 const browser = await launch()
 try {
@@ -68,7 +68,7 @@ try {
     })
     await button(page, '批量设置属性（1）').click()
     await field(await settledDialog(page), '字段值').fill('一区')
-    await button(page, '预览属性变更').click()
+    assert.equal(await button(page, '预览属性变更').count(), 0)
     await text(page.getByRole('dialog'), left.id).waitFor()
     assert.equal(await text(page.getByRole('dialog'), right.id).count(), 0)
     await button(page, '保存属性').click()
@@ -142,7 +142,8 @@ try {
     await field(await settledDialog(page), '字段值').fill('二区')
     await button(page, '预览属性变更').click()
     for (const id of [left.id, right.id]) await text(page.getByRole('dialog'), id).waitFor()
-    await apply(page, user.password)
+    assert.equal(await text(page.getByRole('dialog'), '覆盖或清除已有值').count(), 1)
+    await acknowledge(page, '/catalog/review')
     await text(page, '属性已保存 · 变更 2 项').waitFor()
     const both = await exported()
     assert.deepEqual(changes.slice(2), ['preview', 'review', 'apply'].map(action => [action, both]))

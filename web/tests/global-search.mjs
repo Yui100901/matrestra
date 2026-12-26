@@ -195,7 +195,7 @@ try {
     const groups = []
     for (const name of ['值守轮次一', '值守轮次二']) {
       const group = { name, members: [{ id: host.id, revision: host.revision, sceneRole: '主机' }] }
-      const { token } = await post('nodes/groups/review', { group, proof: { password: user.password } })
+      const { token } = await post('nodes/groups/review', { group })
       groups.push(await post('nodes/groups/save', { group, token }))
     }
     await page.setViewportSize({ width: 320, height: 740 })
@@ -212,6 +212,17 @@ try {
     await page.reload()
     await button(page, '编辑分组').waitFor()
     await text(page, groups[1].name).waitFor()
+    await button(page, '编辑分组').press('Enter')
+    await field(page, '组名').fill('未保存的名称')
+    await button(page, '取消').click()
+    await page.waitForURL(linked)
+    await text(page, groups[1].name).waitFor()
+    await button(page, '编辑分组').press('Enter')
+    await field(page, '组名').fill('值守轮次二改名')
+    await button(page, '保存组名').press('Enter')
+    await page.waitForURL(linked)
+    await text(page, '值守轮次二改名').waitFor()
+    await noOverflow(page)
     await page.goto(linked + '&group=' + groups[0].id)
     await text(page, '原分组不可用或无查看权限').waitFor()
     assert.equal(await button(page, '编辑分组').count(), 0)
