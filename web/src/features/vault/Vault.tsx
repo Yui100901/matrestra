@@ -96,7 +96,7 @@ export default function Vault({ client, account }: Context) {
             </label>
           </>}
         </div>
-        {draft.action === 'attach' && <Targets key={draft.kind} client={client} account={account}
+        {draft.action === 'attach' && <Targets key={draft.id + draft.kind} client={client} account={account}
           purpose={list.data?.find(v => v.id === draft.id)?.purpose ?? ''} kind={draft.kind} target={draft.target} pick={target => edit({ ...draft, target })} />}
         {draft.action === 'attach' && !users.data?.length && <Alert type="info" showIcon title="请先给使用人分配引用权限" />}
         <div className={s.actions}>

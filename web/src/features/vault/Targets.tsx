@@ -6,6 +6,7 @@ import { useRead } from '../../patterns/useRead'
 import type { Context } from '../account/Workspace'
 import { has } from '../inventory/labels'
 import s from '../../patterns/Fields.module.css'
+import TargetTemplate from './TargetTemplate'
 
 type Props = Pick<Context, 'account' | 'client'> & {
   purpose: string; kind: string; target: string; pick: (target: string) => void
@@ -26,12 +27,14 @@ export default function Targets({ account, client, purpose, kind, target, pick }
   const endpoints = detail.data?.endpoints.filter(e => e.transport === 'ssh')
   const suggested = endpoints?.find(e => e.id === params.get('endpoint'))?.id ??
     models.data?.available.find(m => m.id === params.get('model'))?.target
+  const template = purpose === 'delivery' && kind === 'job' ? 'git' :
+    purpose === 'delivery' && kind === 'connection' ? 'registry' :
+    purpose === 'integration' && kind === 'job' ? 'hook' :
+    purpose === 'integration' && kind === 'connection' ? 'smtp' : undefined
+  if (template) return <TargetTemplate initial={template} target={target} pick={pick} />
   const hint = kind === 'plan' ? '填写已批准计划的固定标识。' :
     ssh ? 'SSH 连接使用节点详情中的端点编号。' :
     model ? '填写模型优先级中的凭据绑定目标（model. 开头），每个候选模型分别授权。' :
-    purpose === 'delivery' && kind === 'job' ? '代码来源填写 git.<来源别名>，构建填写 build.<构建目标标识>。' :
-    purpose === 'integration' && kind === 'connection' && has(account, 'notifications.manage') ? '发信填写 smtp.<小写主机名>.<端口>，与邮件通道显示的目标一致。' :
-    purpose === 'integration' && kind === 'job' ? '回调填写 hook.<项目编号>.<回调别名>。' :
     '请使用消费方要求的固定标识。'
   return <>
     <div className={s.muted}>{hint} 可保留手工输入，复核前请核对完整标识。</div>
