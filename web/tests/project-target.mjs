@@ -17,13 +17,16 @@ try {
         ...(tag === 'complete' ? ['scenes', 'containers'] : []))
       const user = await member(admin, page, url)
       const access = await assign(admin, url, user.id, '跨模块维护', ['projects.create', 'projects.read',
-        'projects.manage', 'projects.settings', 'delivery.read', ...(tag === 'complete' ? ['scenes.read', 'containers.read'] : [])])
+        'projects.manage', 'projects.settings', 'delivery.read', ...(tag === 'complete' ? ['scenes.read', 'containers.read', 'delivery.artifacts'] : [])])
       const create = name => api(page, url, 'projects/apply', { change: { action: 'create', name } })
       await create('甲项目')
       await create('乙项目')
       const [first, other] = (await api(page, url, 'projects/search', {})).items
       const projects = url + '/console/projects'
-      const visit = name => page.getByRole('link', { name, exact: true }).click()
+      const visit = async name => {
+        await field(page, '查找菜单').fill(name)
+        await page.getByRole('navigation', { name: '功能导航' }).getByRole('link', { name, exact: true }).click()
+      }
       async function at(tab, expected) {
         const main = tab.locator('main')
         await identifier(main, expected.id).first().waitFor()
