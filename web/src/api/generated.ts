@@ -3156,6 +3156,7 @@ export interface CatalogPage {
   documentTargets?: Array<string>;
 }
 export interface CatalogQuery {
+  id?: string;
   conditions?: Array<CatalogValue>;
   keyword: string;
   kind: string;

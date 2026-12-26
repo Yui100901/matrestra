@@ -1,3 +1,4 @@
+import { useNavigation } from '../../patterns/Navigation'
 import NextStep from '../../patterns/NextStep'
 import { DeliveryLink } from './Prerequisites'
 import { useEffect, useState } from 'react'
@@ -13,7 +14,8 @@ import s from '../../patterns/Fields.module.css'
 const stamp = (n: number) => new Date(n).toLocaleString()
 const labels: Record<string, string> = { file: '文件', directory: '目录', receive: '登记', verify: '复核', send: '发送前', deployed: '部署后' }
 
-export default function Artifacts({ client, project }: { client: Client, project: Project }) {
+export default function Artifacts({ client, project, id }: { client: Client, project: Project, id: string }) {
+  const { replaceQuery } = useNavigation()
   const [page, set] = useState<ArtifactPage>()
   const [offset, move] = useState(0)
   const [selected, choose] = useState<ArtifactEntry>()
@@ -25,14 +27,22 @@ export default function Artifacts({ client, project }: { client: Client, project
   useEffect(() => {
     let active = true
     set(undefined); choose(undefined)
-    void client.call('deliveryArtifacts', { projectId, offset }).then(p => {
-      if (active) { set(p); fail('') }
+    void client.call('deliveryArtifacts', { projectId, offset, ...(id && { id }) }).then(p => {
+      if (!active) return
+      if (id && (p.items.length !== 1 || p.items[0]?.id !== id || p.items[0]?.projectId !== projectId)) {
+        fail('当前产物不可用，请重新选择产物。')
+        return
+      }
+      set(p); fail('')
     }, err => { if (active) fail(reason(err)) })
     return () => { active = false }
-  }, [client, projectId, offset, revision])
+  }, [client, projectId, offset, revision, id])
   const reload = () => { move(0); refresh(v => v + 1) }
   const ref = review && { projectId, id: review.id }
   return <div className={s.stack}>
+    {id && <div className={s.actions}><strong>指定产物</strong>
+      <Button onClick={() => replaceQuery(p => p.delete('artifact'))}>全部产物</Button>
+    </div>}
     <Panel title="历史产物" extra={<Button disabled={busy} onClick={reload}>刷新台账</Button>}>
       {(failure || error) && <Alert type="error" title={failure || error} />}
       {!page && !failure && <LoadState state="loading" />}

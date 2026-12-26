@@ -11,6 +11,8 @@ type Resource struct {
 	Historical bool   `json:"historical"`
 }
 type CatalogQuery struct {
+	// ID is for a single authorized detail, never a saved view or an export.
+	ID             string         `json:"id,omitempty"`
 	Conditions     []CatalogValue `json:"conditions,omitempty"`
 	Keyword        string         `json:"keyword"`
 	Kind           string         `json:"kind"`

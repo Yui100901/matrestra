@@ -1,4 +1,5 @@
 import Capacity, { checkoutFailure } from './Capacity'
+import { useNavigation } from '../../patterns/Navigation'
 import NextStep from '../../patterns/NextStep'
 import { DeliveryCheck } from './Prerequisites'
 import { useEffect, useState } from 'react'
@@ -48,7 +49,8 @@ function Repository({ value: r, index, page, edit, remove }: Row) {
   </div>
 }
 
-export default function Repositories({ client, project }: { client: Client, project: Project }) {
+export default function Repositories({ client, project, alias }: { client: Client, project: Project, alias: string }) {
+  const { replaceQuery } = useNavigation()
   const [page, set] = useState<RepoPage>()
   const [draft, edit] = useState<RepoSet>()
   const [review, confirm] = useState<RepoSet>()
@@ -63,6 +65,17 @@ export default function Repositories({ client, project }: { client: Client, proj
   const reload = async () => set(await client.call('repositories', { id: project.id }))
   if (failure) return <Alert type="error" title={failure} />
   if (!page) return <LoadState state="loading" />
+  if (alias) {
+    const item = page.set.projectId === project.id && page.set.items.find(v => v.alias === alias)
+    return <Panel title="仓库详情" extra={<Button onClick={() => replaceQuery(p => p.delete('repository'))}>全部仓库</Button>}>
+      {item ? <div className={s.stack}>
+        <strong className={s.wrap}>{item.alias}</strong>
+        <div className={s.wrap}>来源 {item.origin} · {kinds[item.kind]} {item.ref}</div>
+        <div className={s.wrap}>检出目录 {item.directory} · 子模块 {item.submodules.length} 个</div>
+        <div className={s.muted}>仓库配置修订 {page.set.revision} · 锁定与配置操作会影响整组仓库。</div>
+      </div> : <Alert type="warning" title="当前仓库不可用，请重新选择仓库。" />}
+    </Panel>
+  }
   const valid = draft && page.origins.length > 0 && (draft.items.length > 0 || page.set.items.length > 0) &&
     draft.items.every(r => {
       const origin = page.origins.find(o => o.name === r.origin)
