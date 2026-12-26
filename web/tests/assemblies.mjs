@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { checkedAssets } from './asset-files.mjs'
 import { endpoints } from '../src/api/generated.ts'
+
+// Extensionless imports must resolve to the same source on Windows and Linux.
+// A helper named example.ts can otherwise shadow the lazy page Example.tsx.
+const sources = new Map()
+for (const file of readdirSync('src', { recursive: true })) {
+  if (!/\.tsx?$/.test(file) || file.endsWith('.d.ts')) continue
+  const key = file.replace(/\.tsx?$/, '').toLowerCase()
+  assert.ok(!sources.has(key), `Ambiguous module paths: ${sources.get(key)} and ${file}`)
+  sources.set(key, file)
+}
 
 // Verify deployable chunks, including lazy pages. The independent backend
 // checks inspect the binary, registered routes, schema and migration history.
