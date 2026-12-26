@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
 import { generateKeyPairSync } from 'node:crypto'
+import { productSaves } from './product-saves.mjs'
 import { launch, withHost } from './runtime.mjs'
 import { api, apply, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, text } from './live.mjs'
 
 const browser = await launch()
 try {
+  await productSaves(browser)
   await withHost('dist-license', async (url, code) => {
     const admin = await browser.newPage()
     const editor = await browser.newPage({ viewport: { width: 320, height: 830 } })
@@ -39,10 +41,10 @@ try {
     await editor.goto(url + '/console/products')
     await button(editor, '新建产品').click()
     await field(editor, '产品名称').fill('绘图套件')
-    await confirm()
+    await button(editor, '保存').click()
     await button(editor, '新建版本').click()
     await field(editor, '版本名称').fill('2.0')
-    await confirm()
+    await button(editor, '保存').click()
     await button(editor, '立即发布').click()
     await apply(editor, author.password)
     await text(editor, '准入可用').waitFor()
@@ -73,6 +75,18 @@ try {
     const p = (await api(editor, url, 'products')).find(item => item.name === '绘图套件')
     assert.equal(p.features[0].seatMode, 'seat')
     assert.equal(p.grace, false)
+    const detail = () => api(editor, url, 'products/detail', { id: p.id })
+    const installed = await detail()
+    await button(editor, '卸载实例').click()
+    const uninstall = editor.getByRole('dialog')
+    await text(uninstall, '影响安装').waitFor()
+    await text(uninstall, installed.installations[0].id).first().waitFor()
+    await button(uninstall, '取消').click()
+    await uninstall.waitFor({ state: 'hidden' })
+    await api(editor, url, 'products/apply', { change: {
+      action: 'uninstall', id: p.id, revision: p.revision, installationId: installed.installations[0].id,
+    } }, 403)
+    assert.deepEqual(await detail(), installed)
     await assign(admin, url, observer.id, '单产品只读', ['products.read'],
       { project: 'software', environment: 'product', node: p.id, object: p.id })
     await reader.goto(url + '/console/products')
@@ -86,18 +100,22 @@ try {
     await reader.getByText(/当前账号无权执行此操作/).waitFor()
     assert.ok(!(await reader.locator('body').innerText()).includes(hidden.name))
     await api(reader, url, 'products/detail', { id: hidden.id }, 403)
-    await api(reader, url, 'products/preview', { action: 'draft', id: p.id, revision: p.revision, label: '3.0' }, 403)
+    const draft = { action: 'draft', id: p.id, revision: p.revision, label: '3.0' }
+    await api(reader, url, 'products/preview', draft, 403)
+    for (const change of [draft, { action: 'create', name: '未授权' }, { action: 'rename', id: p.id, revision: p.revision, name: '未授权' }]) {
+      await api(reader, url, 'products/apply', { change }, 403)
+    }
     assert.equal(new URL(editor.url()).searchParams.get('product'), p.id)
     await editor.reload()
     await button(editor, '新建版本').click()
     await field(editor, '版本名称').fill('1.9')
     await save('products', { action: 'rename', id: p.id, revision: p.revision, name: '绘图套件新版' })
-    await button(editor, '预览变更').click()
+    await button(editor, '保存').click()
     await editor.getByText(/标识已占用或内容已被修改/).waitFor()
     await button(editor, '核对最新修订').click()
     await button(editor, '核对后使用新修订').click()
     assert.equal(await field(editor, '版本名称').inputValue(), '1.9')
-    await confirm()
+    await button(editor, '保存').click()
     await button(editor, '立即发布').click()
     await apply(editor, author.password)
     await text(editor, '准入可用').nth(1).waitFor()
@@ -107,7 +125,6 @@ try {
     await text(editor, '版本 1.9').waitFor()
     await noOverflow(editor)
     // Exercise the compiled worker registration, including a real due time.
-    const detail = () => api(editor, url, 'products/detail', { id: p.id })
     const current = (await detail()).product
     const next = await save('products', { id: p.id, action: 'draft', label: '2.1', revision: current.revision })
     const v = (await detail()).releases.find(row => row.label === '2.1')

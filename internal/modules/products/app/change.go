@@ -18,6 +18,12 @@ type decision struct {
 	Install api.Installation
 }
 
+// A draft cannot publish, schedule or change an installation. Other actions
+// still need a ticket even when no installations currently exist.
+func (x decision) directSave() bool {
+	return len(x.Impact.Affected) == 0 && slices.Contains([]string{"create", "rename", "draft"}, x.Change.Action)
+}
+
 func permission(action string) string {
 	switch action {
 	case "create":
@@ -81,6 +87,19 @@ func version(d api.ProductDetail, id string) api.Release {
 	return api.Release{}
 }
 
+// Check after authorization so an unauthorized caller cannot probe names.
+// The unique constraint and guarded writes remain authoritative at commit.
+func checkName(ctx context.Context, tx *sql.Tx, space, name string) error {
+	var taken bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM product_registry WHERE space_id=? AND name=?)", space, name).Scan(&taken); err != nil {
+		return err
+	}
+	if taken {
+		return access.ErrConflict
+	}
+	return nil
+}
+
 func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c api.ProductChange) (decision, error) {
 	x := decision{Change: c, Impact: api.ProductImpact{Affected: []string{}, NextRevision: c.Revision + 1}}
 	if !validChange(c) {
@@ -88,7 +107,10 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 	}
 	point := permission(c.Action)
 	if c.Action == "create" {
-		return x, s.Check(ctx, tx, point)
+		if err := s.Check(ctx, tx, point); err != nil {
+			return x, err
+		}
+		return x, checkName(ctx, tx, a.Space, c.Name)
 	}
 	if err := s.Demand(ctx, tx, point, contract.Scope(c.ID)); err != nil {
 		return x, err
@@ -109,8 +131,8 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 	}
 	switch c.Action {
 	case "rename":
-		if p.Name == c.Name {
-			return x, access.ErrConflict
+		if err := checkName(ctx, tx, a.Space, c.Name); err != nil {
+			return x, err
 		}
 	case "pause":
 		if p.State != "active" {
@@ -270,8 +292,12 @@ func (s *Service) Apply(ctx context.Context, in api.ApplyProduct) (api.Product, 
 			return err
 		}
 		op := "products." + in.Change.Action
-		if err := s.Consume(ctx, tx, in.Token, op, x); err != nil {
-			return err
+		// Older clients can still review ordinary changes. Never ignore a
+		// supplied ticket or allow it to remain valid after a successful write.
+		if in.Token != "" || !x.directSave() {
+			if err := s.Consume(ctx, tx, in.Token, op, x); err != nil {
+				return err
+			}
 		}
 		id, target, err := s.apply(ctx, tx, a, x)
 		if err != nil {
