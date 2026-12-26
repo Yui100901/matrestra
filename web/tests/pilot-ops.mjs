@@ -46,7 +46,15 @@ async function setup(admin, page, url, code, hosts) {
     'vault.use', 'vault.manage', 'ops.read', 'ops.file_write', 'ops.file_read', ...(fromList ? ['ssh.probe'] : [])])
   const call = (path, body, status) => api(page, url, path, body, status)
   const save = async (path, body) => {
-    const { token } = await call(path + '/review', { ...body, proof: { password: actor.password } })
+    const action = body.change?.action
+    if ((path === 'vault' && action === 'create') || (path === 'ssh' && action === 'configure' && !body.change.revision)) {
+      return call(path + '/apply', body)
+    }
+    // The isolated servers have just been enrolled. Their first observed
+    // keys are checked against independently read fingerprints below.
+    const impact = path === 'nodes/groups' || (path === 'ssh' && action === 'trust') ||
+      (path === 'vault' && action === 'pause')
+    const { token } = await call(path + '/review', impact ? body : { ...body, proof: { password: actor.password } })
     return call(path + (path === 'nodes/groups' ? '/save' : '/apply'), { ...body, token })
   }
   const type = (name, kind) => call('nodes/types/publish', {
