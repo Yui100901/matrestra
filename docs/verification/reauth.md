@@ -365,6 +365,16 @@
 | internal/modules/iam/app/confirmations.go#Consume | consumeConfirmation | #365 只接受身份票据 |
 | internal/modules/iam/app/confirmations.go#ConsumeImpact | consumeConfirmation | #365 只接受影响票据 |
 
+## 2A 项目与配置增量登记
+
+| 文件或函数 | 记号 | 用途及工单 |
+| --- | --- | --- |
+| web/src/features/projects/ProjectReview.tsx | Sensitive projectReview | #366 #394 从项目页拆出，先拒绝在用依赖，其他仅核对影响 |
+| internal/modules/projects/app/change.go#Review | Acknowledge | #366 限关联、解绑和删除，核对项目事实与预览 |
+| internal/modules/projects/app/change.go#Apply | ConsumeImpact | #366 同一事务复查目标、绑定、权限、版本与票据 |
+| internal/modules/projects/app/setting_change.go#ReviewSetting | Acknowledge | #366 生效配置确认继承关系和固定来源 |
+| internal/modules/projects/app/setting_change.go#ApplySetting | ConsumeImpact | #366 写入前再次解析当前有效值并消费票据 |
+
 ## 更新与复验
 
 1. 在仓库根目录运行 `python3 -B -m unittest discover -s tools -p 'test_reauth.py'`。`tools/check.sh` 中现有的全量 unittest 发现也会执行它。

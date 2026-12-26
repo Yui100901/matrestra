@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, choose, enable, field, identifier, member, settledDialog, text } from './live.mjs'
+import { acknowledge, api, assign, bootstrap, button, choose, enable, field, identifier, member, settledDialog, text } from './live.mjs'
 
 const browser = await launch()
 try {
@@ -98,7 +98,7 @@ try {
       await at(page, other)
       await button(page, '预览删除').click()
       await page.getByRole('dialog').getByText(other.name, { exact: false }).waitFor()
-      await apply(page, user.password)
+      await acknowledge(page, '/projects/review')
       await text(page, '已删除项目，共享资源已保留').waitFor()
       await page.reload()
       await reselect()

@@ -5,7 +5,7 @@ import { Suspense, useEffect, useState } from 'react'
 import { features } from '@features'
 import { Alert, Button, Input, Modal, Pagination, Select } from 'antd'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
-import type { Capabilities, Project, ProjectChange, ProjectDetail, ProjectEnvironment, ProjectImpact, ProjectLink, ProjectPage, Resource } from '../../api/generated'
+import type { Capabilities, Project, ProjectChange, ProjectDetail, ProjectEnvironment, ProjectLink, ProjectPage, Resource } from '../../api/generated'
 import { reason } from '../../api/client'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
@@ -14,16 +14,15 @@ import { useProjectAddress, useProjectTarget } from '../../patterns/projectTarge
 import NextStep from '../../patterns/NextStep'
 import { useAction } from '../../patterns/useAction'
 import { useRead } from '../../patterns/useRead'
-import Sensitive from '../../patterns/Sensitive'
+import { newRequestId } from '../../api/requestId'
+import ProjectReview, { type Review } from './ProjectReview'
 import type { Context } from '../account/Workspace'
 import s from '../../patterns/Fields.module.css'
 
 const labels: Record<string, string> = {
   READ: '读取', LOG: '日志', SUBSCRIBE: '订阅', CONTROL: '控制', AUTOMATE: '自动化',
 }
-const titles: Record<string, string> = { link: '建立资源引用', unlink: '解除资源引用', delete: '删除项目' }
-type Review = { change: ProjectChange; impact: ProjectImpact }
-type Edit = { action: 'create' | 'rename' | 'environment'; title: string; name: string; env?: ProjectEnvironment }
+type Edit = { action: 'create' | 'rename' | 'environment'; title: string; name: string; env?: ProjectEnvironment; requestId?: string }
 
 export default function Projects(props: Context) {
   const { params } = useNavigation()
@@ -43,7 +42,7 @@ function ProjectWorkspace({ client, account }: Context) {
   const starting = has('projects.create') && !!back && params.get('create') === '1'
   const [pinned, pin] = useProjectTarget()
   const [keyword, type] = useState(memory.filters?.keyword ?? '')
-  const create: Edit = { action: 'create', title: '新建项目', name: '' }
+  const create = (): Edit => ({ action: 'create', title: '新建项目', name: '', requestId: newRequestId() })
   const grants = useRead(client, 'capabilities', canRead)
   const action = useAction()
   const [query, search] = useState({ keyword, offset: memory.filters?.offset ?? 0, limit: 12 })
@@ -53,7 +52,7 @@ function ProjectWorkspace({ client, account }: Context) {
   const [detail, show] = useState<ProjectDetail>()
   const [revision, update] = useState(0)
   const [error, fail] = useState('')
-  const [edit, setEdit] = useState<Edit | undefined>(() => starting ? create : undefined)
+  const [edit, setEdit] = useState<Edit | undefined>(() => starting ? create() : undefined)
   const [review, setReview] = useState<Review>()
   const [lookup, setLookup] = useState<Capabilities[]>()
   const [options, setOptions] = useState<Resource[]>([])
@@ -131,7 +130,7 @@ function ProjectWorkspace({ client, account }: Context) {
       revision: creating ? 0 : current?.revision ?? 0,
       environment: edit.env?.id, environmentRevision: edit.env?.revision,
     }
-    void action.run(async () => changed(await client.call('projectApply', { change, token: '' })))
+    void action.run(async () => changed(await client.call('projectApply', { change, requestId: edit.requestId, token: '' })))
   }
   function preview(actionName: string, patch: Partial<ProjectChange>) {
     if (!current) return
@@ -151,7 +150,7 @@ function ProjectWorkspace({ client, account }: Context) {
       actions={<>
         <Button icon={<ReloadOutlined />} onClick={refresh}>刷新</Button>
         {has('projects.create') && canRead && <PageLink to="projects" params={{ create: 'setup' }} label="初始化项目" />}
-        {has('projects.create') && <Button aria-label="新建项目" type="primary" icon={<PlusOutlined />} onClick={() => setEdit(create)}>新建项目</Button>}
+        {has('projects.create') && <Button aria-label="新建项目" type="primary" icon={<PlusOutlined />} onClick={() => setEdit(create())}>新建项目</Button>}
       </>} />
     {notice && <Alert type="success" title={notice} closable={{ onClose: () => notify('') }} />}
     {back && <div className={s.actions}>
@@ -175,7 +174,7 @@ function ProjectWorkspace({ client, account }: Context) {
         {list && !list.items.length && (query.keyword || query.offset ?
           <NextStep kind="filtered" clear={() => filter('')} /> : has('projects.create') ?
             <NextStep kind="empty" message="创建项目后可添加环境和引用资源。"
-              action={<Button onClick={() => setEdit(create)}>创建第一个项目</Button>} /> :
+              action={<Button onClick={() => setEdit(create())}>创建第一个项目</Button>} /> :
             <NextStep kind="readonly" message="请联系管理员分配可读项目，或申请创建项目权限。" />)}
         {list && <Pagination simple hideOnSinglePage total={list.total} current={query.offset / query.limit + 1}
           pageSize={query.limit} onChange={n => search({ ...query, offset: (n - 1) * query.limit })} />}
@@ -238,14 +237,7 @@ function ProjectWorkspace({ client, account }: Context) {
       {lookup.map(m => <div className={s.row} key={m.memberId}><CopyableID value={m.memberId} label="复制成员编号" />
         {m.objects.flatMap(o => o.actions).join('、')}</div>)}
     </Modal>}
-    {review && current && review.change.projectId === current.id && <Sensitive client={client} title={titles[review.change.action] ?? '核对项目变更'} danger="变更会影响项目内的关联，共享资源仍由原模块保管。"
-      verify={proof => client.call('projectReview', { change: review.change, proof })}
-      submit={async token => changed(await client.call('projectApply', { change: review.change, token }))}
-      close={() => setReview(undefined)}>
-      <p>{current?.name} · 下一修订 {review.impact.nextRevision}</p>
-      {review.impact.resource && <p>{review.impact.resource.name} · 能力版本 {review.impact.capability} · {review.change.fields?.join('、')}</p>}
-      <p>涉及 {review.impact.environments.length} 个环境、{review.impact.references.length} 条引用、{review.impact.grants} 条授权和 {review.impact.scenes.length} 个场景。</p>
-      {review.impact.references.map(id => <div key={id}><CopyableID value={id} label="复制引用编号" /></div>)}
-    </Sensitive>}
+    {review && detail && review.change.projectId === current?.id &&
+      <ProjectReview client={client} detail={detail} {...review} changed={changed} close={() => setReview(undefined)} />}
   </div>
 }

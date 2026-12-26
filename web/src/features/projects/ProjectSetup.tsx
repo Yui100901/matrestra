@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Alert, Button, Input } from 'antd'
+import { newRequestId } from '../../api/requestId'
 import type { Context } from '../account/Workspace'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import { useNavigation } from '../../patterns/Navigation'
@@ -17,6 +18,7 @@ export default function ProjectSetup({ client }: Context) {
   const id = projects.length === 1 ? projects[0] ?? '' : ''
   const first = projects.length === 0
   const read = !!id && id.trim() === id
+  const [requestId] = useState(newRequestId)
   const [name, edit] = useState('')
   const [saved, announce] = useState('')
   const { busy, run, error, clear } = useAction()
@@ -33,7 +35,7 @@ export default function ProjectSetup({ client }: Context) {
       const result = await client.call('projectApply', { change: {
         action: first ? 'create' : 'environment', projectId: id,
         revision: current?.revision ?? 0, name: name.trim(),
-      }, token: '' })
+      }, requestId: first ? requestId : undefined, token: '' })
       edit('')
       if (first) {
         replaceQuery(q => q.set('project', result.id))
