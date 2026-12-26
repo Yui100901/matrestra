@@ -47,6 +47,21 @@ export async function checkLayout(page, url) {
   await page.reload()
   await link(page, '工作台').waitFor()
   assert.deepEqual(await visible(page), top)
+  const peers = {
+    节点清单: ['node-types', 'node-groups', 'ssh'],
+    设备总览: ['devices', 'telemetry', 'actions'],
+    项目工作台: ['settings'],
+    成员管理: ['spaces'],
+    角色管理: ['grants', 'grant-groups', 'delegation', 'effective'],
+  }
+  for (const [label, expected] of Object.entries(peers)) {
+    const toggle = button(nav(page), label + '的相关入口')
+    await toggle.press('Enter')
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
+    assert.deepEqual((await visible(page)).filter(id => !top.includes(id)), expected)
+    await toggle.press('Escape')
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+  }
   const calendar = link(page, '计划周历')
   const before = await calendar.boundingBox()
   await link(page, '模块管理').scrollIntoViewIfNeeded()

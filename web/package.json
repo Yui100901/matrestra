@@ -32,6 +32,7 @@
     "build:complete": "vite build --mode complete",
     "build:license": "vite build --mode license",
     "build:lab": "vite build --mode lab-core && vite build --mode lab-full",
+    "test:navigation": "node tests/navigation-paths.mjs && node tests/navigation-access.mjs",
     "test:license-layout": "node tests/center-layout.mjs",
     "test:license-center": "node tests/license-center.mjs",
     "test:license-client": "node tests/license-client.mjs",

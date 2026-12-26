@@ -48,6 +48,8 @@ try {
       await text(page,'meeting · v1').waitFor()
       await text(page,redirect).waitFor()
       assert.equal(await page.getByRole('link',{name:'控制端应用'}).count(),0)
+      assert.equal(await page.getByRole('navigation', { name: '功能导航' }).count(), 0)
+      assert.equal(await button(page, '账号菜单').count(), 0)
       assert.equal(new URL(page.url()).pathname,'/console/authorize')
       await noOverflow(page)
       await Promise.all([
