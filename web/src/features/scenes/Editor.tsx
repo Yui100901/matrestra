@@ -1,6 +1,7 @@
 import CopyableID from '../../patterns/CopyableID'
 import { useState } from 'react'
-import { Alert } from 'antd'
+import { Alert, ConfigProvider } from 'antd'
+import { newRequestId } from '../../api/requestId'
 import type { SceneBinding, SceneChange, SceneImpact, SceneOperation } from '../../api/generated'
 import { useDraft } from '../../patterns/useDraft'
 import { useAction } from '../../patterns/useAction'
@@ -16,6 +17,7 @@ export function Description({ item: o }: { item: SceneOperation }) {
   return <div className={s.note}>
     <strong>{o.name} · {version(o.ref)}</strong>
     <div>{sources[o.source]} · 绑定修订 {o.bindingRevision} · {o.kind === 'action' ? '单台动作' : '流程 v' + o.graphVersion} · 入口 {o.entry}</div>
+    {o.appId && <div>应用 <CopyableID value={o.appId} label="复制应用编号" /></div>}
     {o.graphId && <div>流程 <CopyableID value={o.graphId} label="复制流程编号" /></div>}
     {o.callerProject && <div>允许的上游项目 <CopyableID value={o.callerProject} label="复制上游项目编号" /></div>}
     {o.trigger && <div>触发条件 · {o.trigger.role} / {o.trigger.field} / {o.trigger.kind}</div>}
@@ -66,6 +68,13 @@ export default function Editor({ data, initial, saved, close, canReadTypes }: {
   data: Data; initial: SceneChange; saved: (next: SceneChange) => void; close: () => void
 }) {
   const [draft, update] = useState(initial)
+  const [requestId] = useState(newRequestId)
+  const first = draft.template ? !draft.template.id : draft.action === 'bind' && !draft.instance?.id
+  const rename = draft.action === 'bind' && !!initial.instance && !!draft.instance &&
+    JSON.stringify({ ...initial.instance, name: draft.instance.name }) === JSON.stringify(draft.instance) &&
+    !data.catalog.operations.some(o => !o.disabled && o.ref.instanceId === draft.instance?.id && o.bindingRevision === draft.instance.revision)
+  const direct = draft.action === 'template' || first || rename
+  const target = data.catalog.instances.find(v => v.id === (draft.operation?.ref ?? draft.ref)?.instanceId)
   const [preview, show] = useState<{ change: SceneChange; result: SceneImpact }>()
   // Only the exact draft the user previewed can advance to review and apply.
   const types = useRoleTypes(data.client, initial.template, canReadTypes, !!draft.template?.roles?.length)
@@ -88,25 +97,38 @@ export default function Editor({ data, initial, saved, close, canReadTypes }: {
   }
   return <>
     {!impact && <EditorModal title={titles[draft.action]} width={820} onCancel={cancel}
-      okText="预览变更" confirmLoading={busy} okButtonProps={{ disabled: blocked }}
+      okText={direct ? '保存' : '预览变更'} confirmLoading={busy} okButtonProps={{ disabled: blocked }}
       onOk={() => !blocked && void run(async () => {
         show(undefined)
-        show({ change: draft, result: await client.call('scenePreview', draft) })
+        if (direct) {
+          saved(await client.call('sceneApply', { change: draft, requestId: first ? requestId : undefined }))
+        } else {
+          show({ change: draft, result: await client.call('scenePreview', draft) })
+        }
       })}>
-      <div className={s.stack}>
-        {stop ? <Alert type="warning" title={draft.ref ? '停用 ' + version(draft.ref) : '停用实例 ' + draft.instance?.name} /> :
-          draft.template ? <Template {...params} types={types} /> : draft.instance ? <Bindings {...params} /> : <Operation {...params} />}
-        {hint && <Alert type="info" title={hint} />}
-        {preview && <Alert type="warning" title="预览期间内容已修改，请按当前内容重新预览。" />}
-        {error && <Alert type="error" title={error} />}
-      </div>
+      <ConfigProvider componentDisabled={busy && direct}>
+        <div className={s.stack}>
+          {stop ? <Alert type="warning" title={draft.ref ? '停用 ' + version(draft.ref) : '停用实例 ' + draft.instance?.name} /> :
+            draft.template ? <Template {...params} types={types} /> : draft.instance ? <Bindings {...params} /> : <Operation {...params} />}
+          {hint && <Alert type="info" title={hint} />}
+          {preview && <Alert type="warning" title="预览期间内容已修改，请按当前内容重新预览。" />}
+          {error && <Alert type="error" title={error} />}
+        </div>
+      </ConfigProvider>
     </EditorModal>}
     {impact && <Sensitive client={client} title={titles[draft.action] ?? '复核变更'}
       danger={stop ? '停用后停止新的调用和未下发的动作，已发出的命令仍需核实。' :
         draft.action === 'bind' ? '旧绑定的操作将失效。请复核设备及需要重新发布的操作。' : '请核对本次发布的范围和版本。'}
-      verify={proof => client.call('sceneReview',{ change: draft, proof })}
+      unchanged={async () => JSON.stringify(await client.call('scenePreview', draft)) === JSON.stringify(impact)}
+      {...(impact.verification ? { verify: proof => client.call('sceneReview', { change: draft, proof }) } :
+        { acknowledge: () => client.call('sceneReview', { change: draft }) })}
       submit={async token => saved(await client.call('sceneApply',{ change: draft, token }))}
       close={() => { show(undefined); clear() }}>
+      {target && <div className={s.note}>
+        <strong>实例 · {target.name}</strong> <CopyableID value={target.id} label="复制实例编号" />
+        {target.bindings?.map(b => <div key={b.reference}>{binding(b)}</div>)}
+      </div>}
+      {impact.verification && <div>发布后应用或资源事件可以触发操作，请核对来源和执行范围。</div>}
       {impact.previous && <><strong>变更前</strong><Summary change={impact.previous} /></>}
       <strong>变更后</strong>
       {impact.next.ref ? <div>停用 {version(impact.next.ref)}</div> : <Summary change={impact.next} />}
