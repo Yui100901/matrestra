@@ -2,6 +2,37 @@ import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
 import { whole, api, assign, bootstrap, member, enable, button, box, text, check, field, choose, noOverflow, settledDialog } from './live.mjs'
 
+import { ScopeLabels, selectDimension, scopeKey } from '../src/features/authorization/scopeLabels.ts'
+
+// Only the four saved coordinates identify a grant. Exercise even colliding
+// abbreviations, a missing provider name, wildcard fallback and one-to-many.
+{
+  const a = { project: 'inventory', environment: 'device', node: 'n1', object: 'abcd1111111111uvwxyz' }
+  const b = { ...a, object: 'abcd2222222222uvwxyz' }
+  const target = (scope, name, module = 'actions') => ({ id: scope.object, module, scope, name })
+  const first = target(a, '101 室灯')
+  const second = target(b, '101 室灯')
+  const records = [first, second, target(a, undefined, 'nodes')]
+  const labels = new ScopeLabels(records)
+  assert.equal(labels.choices.size, 2)
+  assert.notEqual(scopeKey(a), scopeKey(b))
+  assert.equal(labels.subject(a, ['actions.run', 'nodes.read']), undefined)
+  assert.equal(labels.subject(a, ['nodes.read', 'actions.run']), undefined)
+  assert.equal(labels.subject(a, ['actions.run']), first)
+  assert.ok(labels.text(a, ['actions.run']).includes(a.object))
+  assert.ok(labels.text(b, ['actions.run']).includes(b.object))
+  assert.ok(labels.terms(a, ['actions.run']).includes('101室灯'))
+  for (const scope of [a, { ...a, node: 'n2' }, { ...a, project: 'elsewhere' }, { ...a, environment: 'host' }, whole]) {
+    assert.ok(!labels.terms(scope, ['nodes.read']).join('').includes('101'))
+    if (scope !== a) assert.ok(!labels.text(scope, ['actions.run']).includes('101'))
+  }
+  assert.equal(selectDimension(b, 'node', 'n1', records).object, '')
+  assert.deepEqual(selectDimension(b, 'node', 'n1', [first]), a)
+  assert.equal(selectDimension(a, 'node', 'n1', [target({ ...a, object: '*' })]).object, '')
+  assert.deepEqual(selectDimension(b, 'environment', 'new', records),
+    { project: 'inventory', environment: 'new', node: '', object: '' })
+}
+
 const browser = await launch()
 try {
   await withHost('dist', async (url, code) => {
@@ -125,14 +156,18 @@ try {
       await choose(admin, '节点', node)
       await choose(admin, '资源', resource)
       await noOverflow(admin)
-      await button(admin, '预览授权').click()
-      await text(dialog, [project, 'test', node, resource].join(' / ')).waitFor()
-      if (project === 'A') {
-        await button(dialog, '取消').click()
-        await assignment.waitFor()
-        assert.ok(await button(assignment, '预览授权').isEnabled())
+      async function review() {
         await button(assignment, '预览授权').click()
-        await text(dialog, [project, 'test', node, resource].join(' / ')).waitFor()
+        const impact = await settledDialog(admin, { name: '分配角色 · 核对影响', exact: true })
+        await text(impact.locator('summary'), [project, 'test', node, resource].join(' / ')).waitFor()
+        return impact
+      }
+      const impact = await review()
+      if (project === 'A') {
+        await button(impact, '取消').click()
+        await settledDialog(admin, { name: '分配角色', exact: true })
+        assert.ok(await button(assignment, '预览授权').isEnabled())
+        await review()
       }
       await confirm()
       await admin.getByRole('group', { name: '协作成员 · ' + role, exact: true }).waitFor()

@@ -8,6 +8,7 @@ import { describe } from '../account/moduleGuide'
 import { useRead } from '../../patterns/useRead'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
+import { ScopeDetails } from './ScopeDetails'
 import { deadline, objectScope, pointName, roleName, scopeName, type Directory } from './shared'
 import s from './access.module.css'
 
@@ -55,6 +56,7 @@ export function Decisions({ result, data }: { result: Capabilities; data?: Direc
             <span title={o.id} className={s.id}>{objectScope(o)}</span> · {new Set(o.sources.map(v => v.permission)).size} 项动作
           </summary>
           <div className={s.muted}>对象编号 <span className={s.id}>{o.id}</span></div>
+          <ScopeDetails scope={o.scope} />
           {!data && o.module === 'nodes' && o.actions.includes('nodes.read') &&
             <NodeLink to="nodes" node={o.id} label="节点详情" />}
           {o.sources.map((source, i) =>

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
+import { namedGrants, verifyLamp } from './authorization-scopes.mjs'
 import { launch, withHost } from './runtime.mjs'
 import { api, apply, button, choose, enable, field, identifier, member, newProjectFrom, noOverflow, secret, settledDialog, text } from './live.mjs'
 
@@ -117,7 +118,7 @@ try {
       change: { action: 'create', name, typeId: definition.id, version: 1, endpoints: [] },
     })
     const selected = await add('门厅灯')
-    const outside = await add('仓库灯')
+    const outside = await add(selected.name)
     await api(page, url, 'iam/roles', { name: '设备查看员', permissions: ['nodes.read'] })
     await page.setViewportSize({ width: 390, height: 844 })
     await visit('grant-groups')
@@ -129,12 +130,15 @@ try {
     await choose(page, '项目', 'inventory')
     await choose(page, '环境', 'device')
     await choose(page, '节点', '门厅灯 · ' + selected.id)
-    assert.ok(await button(page, '添加范围').isDisabled())
-    await choose(page, '资源', '门厅灯 · ' + selected.id)
+    assert.ok(await button(page, '添加范围').isEnabled())
+    await verifyLamp(page, page, selected)
     await button(page, '添加范围').click()
+    await verifyLamp(page, page, selected)
     await noOverflow(page)
     await button(page, '预览组授权').click()
-    await button(await settledDialog(page), '确认提交').click()
+    const preview = await settledDialog(page)
+    await verifyLamp(page, preview, selected)
+    await button(preview, '确认提交').click()
     await text(page, '新建授权组已完成，已记录审计。').waitFor()
     const group = (await api(page, url, 'iam/authorization')).groups.find(g => g.name === '门厅值班')
     assert.deepEqual(group.memberIds, [visitor.id])
@@ -142,6 +146,9 @@ try {
     assert.equal((await api(viewer, url, 'nodes/detail', { id: selected.id })).id, selected.id)
     await api(viewer, url, 'nodes/detail', { id: outside.id }, 403)
     await noOverflow(page)
+    await namedGrants(page, url, visitor, selected, outside)
+    await api(viewer, url, 'nodes/detail', { id: outside.id }, 403)
+    assert.equal((await api(viewer, url, 'nodes/detail', { id: selected.id })).id, selected.id)
     await viewer.close()
     await deliveryPrerequisites(page, url)
     await page.setViewportSize({ width: 1440, height: 960 })

@@ -1,12 +1,9 @@
-import type { PermissionTarget, Scope } from '../../api/generated'
+import type { PermissionTarget } from '../../api/generated'
 import { moduleName } from '../account/moduleGuide'
 import { delegation } from './delegation'
 import { covers } from './GrantPeriod'
 import type { Directory } from './shared'
-
-// Names, shortened IDs and the chosen module are presentation details.
-// The server intersects providers on the complete, concrete scope.
-export const scopeKey = (s: Scope) => JSON.stringify([s.project, s.environment, s.node, s.object])
+import { scopeKey } from './scopeLabels'
 
 type Match = { choices: PermissionTarget[]; summary: string }
 
@@ -53,9 +50,9 @@ export function groupEligibility(data: Directory, member: string, end: number) {
 
     // A delegation ceiling alone grants no right to read names or totals.
     // Only count a fully labelled set, never infer labels across providers.
-    const readable = matching.every(([key]) => providers.every(p => p!.get(key)?.name))
-    return { choices: matching.map(([, t]) => t),
-      summary: readable ? '匹配 ' + matching.length + ' 个具体资源' : '可按范围编号核对，未公开资源总数。' }
+    const choices = matching.map(([, t]) => data.scopeLabels.subject(t.scope, ids) ?? { ...t, name: undefined })
+    return { choices, summary: choices.every(t => t.name)
+      ? '匹配 ' + choices.length + ' 个具体资源' : '可按范围编号核对，未公开资源总数。' }
   }
 
   const roles = data.roles.filter(r => r.state === 'active' && r.permissions.length && r.builtin !== 'installation_root' &&

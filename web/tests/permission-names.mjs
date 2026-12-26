@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { revokeName } from './authorization-scopes.mjs'
 import { launch, withHost } from './runtime.mjs'
 import { api, assign, bootstrap, button, enable, field, member, noOverflow, text } from './live.mjs'
 
@@ -74,9 +75,9 @@ try {
     await trial.locator('.ant-select-dropdown:visible').getByText(/101 室左侧灯 · 资源目录 · catalog/).last().click()
     await button(trial, '试算权限').click()
     await text(trial, 'catalog.export').waitFor()
-    await api(admin, url, 'iam/bindings/revoke', { id: access.id, revision: access.revision })
+    await revokeName(admin, trial, url, access, left)
     await unnamed()
-    await trial.reload()
+    await trial.goto(url + '/console/effective?member=' + who.id)
     await button(trial, '试算权限').click()
     await field(trial, '筛选有效权限').fill(left.id)
     await text(trial, 'catalog.export').waitFor()
