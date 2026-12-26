@@ -1,7 +1,9 @@
+import CopyableID from '../../patterns/CopyableID'
 import { useState } from 'react'
 import { Alert, Button, Input, Modal, Select, Switch } from 'antd'
 import type { Setting, SettingChange, SettingImpact, SettingRef, SettingScope, SettingUse } from '../../api/generated'
 import type { Client } from '../../api/client'
+import { requestLeave } from '../../patterns/useDraft'
 import { PageLink } from '../../patterns/Navigation'
 import { useProjectTarget } from '../../patterns/projectTarget'
 import Sensitive from '../../patterns/Sensitive'
@@ -26,9 +28,10 @@ export default function Settings({ client, account }: Context) {
   const invalid = target === null || (params.has('environment') &&
     (!environment || params.getAll('environment').length !== 1))
   function change(next: SettingScope) {
-    if (!window.dispatchEvent(new Event('matrestra-leave', { cancelable: true }))) return
-    select(next.projectId || undefined, next.environment)
-    setEnvironment(next.environment)
+    requestLeave(() => {
+      select(next.projectId || undefined, next.environment)
+      setEnvironment(next.environment)
+    })
   }
   return <div className={s.stack}>
     <PageHeader title="分层配置" description="同名配置优先使用环境值，其次为项目值，最后为可读的空间默认值。" />
@@ -38,7 +41,7 @@ export default function Settings({ client, account }: Context) {
       action={<Button onClick={() => change({ projectId: '', environment: '' })}>重新选择范围</Button>} /> :
       <SettingScopePicker client={client} account={account} route={{ scope, change, syncAddress: true }}>
         {(scope, label) => <>
-          {scope.projectId && <div className={s.code}>{scope.projectId}</div>}
+          {scope.projectId && <div>项目编号 <CopyableID value={scope.projectId} label="复制项目编号" /></div>}
           <Values client={client} scope={scope} label={label} />
         </>}
       </SettingScopePicker>}
@@ -71,7 +74,7 @@ function Values({ client, scope, label }: { client: Client; scope: SettingScope;
     {matches.map(v => <div key={v.id} className={s.row}>
       <div className={s.grow}><strong>{v.name}</strong> · {kinds[v.kind]}
         <div className={s.wrap}>{described(v)}</div>
-        {v.source && <div className={s.muted}>固定引用 {values.find(x => x.id === v.source?.id)?.name ?? v.source.id} v{v.source.version}</div>}
+        {v.source && <div className={s.muted}>固定引用 {values.find(x => x.id === v.source?.id)?.name ?? <CopyableID value={v.source.id} label="复制配置编号" />} v{v.source.version}</div>}
         <div className={s.muted}>{v.change}</div>
       </div>
       <Button onClick={() => show(v)}>历史与引用</Button>
@@ -103,7 +106,7 @@ function History({ client, item, close }: { client: Client; item: Setting; close
         <div className={s.grow}>
           <strong className={s.wrap}>{described(v)}</strong>
           <div>{v.change}</div>
-          {v.source && <div>固定引用 {v.source.id} v{v.source.version}</div>}
+          {v.source && <div>固定引用 <CopyableID value={v.source.id} label="复制配置编号" /> v{v.source.version}</div>}
           <div className={s.muted}>{new Date(v.at).toLocaleString()} · 成员 {v.member}</div>
         </div>
       </div>)}

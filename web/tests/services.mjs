@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { launch, withHost } from './runtime.mjs'
 import { policyDraft } from '../src/features/services/policyDraft.ts'
-import { api, apply, assign, bootstrap, box, button, check, choose, enable, field, member, noOverflow, text } from './live.mjs'
+import { api, apply, assign, bootstrap, box, button, check, choose, enable, field, identifier, member, noOverflow, opaqueDialog, text, verifyCopy } from './live.mjs'
 import { calendarDays, dateIn, moveDate, visibleDay } from '../src/features/account/week.ts'
 
 assert.equal(moveDate('2026-12-28', 7), '2027-01-04')
@@ -80,6 +80,13 @@ try {
     })
     await user.getByText(/仅保留在本页签.*刷新、退出、切换空间.*不暂存目标、口令或审批信息/).waitFor()
     await field(user, '服务名称').fill('双地址入口')
+    await user.setViewportSize({ width: 1440, height: 900 })
+    const leave = await opaqueDialog(user, () => user.getByRole('link', { name: '工作台', exact: true }).click())
+    await button(leave, '暂存后离开').waitFor()
+    await button(leave, '继续编辑').click()
+    await leave.waitFor({ state: 'hidden' })
+    await user.setViewportSize({ width: 320, height: 800 })
+    assert.equal(await field(user, '服务名称').inputValue(), '双地址入口')
     await field(user, '负责人').fill('东区')
     await field(user, '探测周期（秒）').fill('120')
     await field(user, '地址1目标').fill('https://example.invalid/?sample=never-park')
@@ -121,6 +128,8 @@ try {
     await text(user, '未到阈值').waitFor()
     await probe()
     await text(user, '告警中').waitFor()
+    await identifier(user, first.incidents[0].id).waitFor()
+    await verifyCopy(user, '复制告警编号', first.incidents[0].id)
     await noOverflow(user)
     broken = false
     const recovered = await probe()
@@ -188,7 +197,8 @@ try {
     assert.ok(!(await viewer.locator('main').innerText()).includes('127.0.0.1'))
     await noOverflow(viewer)
     await viewer.getByRole('link', { name: '查看来源' }).click()
-    await text(viewer, '服务 ID　' + policy.id).waitFor()
+    await identifier(viewer, policy.id).waitFor()
+    await verifyCopy(viewer, '复制服务编号', policy.id)
     assert.equal(await button(viewer, '立即探测').count(), 0)
     await button(viewer, '返回计划周历').click()
     await text(viewer, '2026-12-23 · 1 项').waitFor()

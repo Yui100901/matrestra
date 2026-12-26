@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, choose, enable, field, member, settledDialog, text } from './live.mjs'
+import { api, apply, assign, bootstrap, button, choose, enable, field, identifier, member, settledDialog, text } from './live.mjs'
 
 const browser = await launch()
 try {
@@ -26,12 +26,12 @@ try {
       const visit = name => page.getByRole('link', { name, exact: true }).click()
       async function at(tab, expected) {
         const main = tab.locator('main')
-        await text(main, expected.id).first().waitFor()
+        await identifier(main, expected.id).first().waitFor()
         await main.getByText(expected.name, { exact: false }).filter({ visible: true }).first().waitFor()
         assert.deepEqual(new URL(tab.url()).searchParams.getAll('project'), [expected.id], new URL(tab.url()).pathname)
       }
       await page.goto(projects)
-      await text(page, first.id).waitFor()
+      await identifier(page, first.id).waitFor()
       assert.equal(new URL(page.url()).searchParams.has('project'), false)
       await button(page, other.name).click()
       await at(page, other)
@@ -50,6 +50,7 @@ try {
             await visit(name)
             await pending
             assert.equal(await text(page.locator('main'), other.id).count(), 0)
+            assert.equal(await identifier(page.locator('main'), other.id).count(), 0)
             await text(page, '正在核对项目…').waitFor()
           } finally { release.resolve() }
         } else await visit(name)
@@ -81,6 +82,7 @@ try {
         await page.getByText(/请重新选择项目/).first().waitFor()
         assert.equal(await button(page, '预览删除').count(), 0)
         assert.equal(await text(page, first.id).count(), 0)
+        assert.equal(await identifier(page, first.id).count(), 0)
       }
       await page.goto(projects + '?project=' + first.id + '&project=' + other.id)
       await reselect()

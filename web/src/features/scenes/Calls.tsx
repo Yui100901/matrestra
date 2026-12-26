@@ -1,3 +1,4 @@
+import CopyableID from '../../patterns/CopyableID'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Modal, Select } from 'antd'
 import { type Client, reason } from '../../api/client'
@@ -74,14 +75,16 @@ function Trace({ client, id }: { client: Client; id: string }) {
       {list?.reason && <span>{label(list.reason)}</span>}
     </div>
     {error ? <Alert type="error" title={error} /> : !list ? <LoadState state="loading" /> : <>
-      <div className={s.code}>调用 {id} · {sources[list.source]} · 主体 {list.subject}
-        {list.appId && ' · 应用 ' + list.appId}{list.eventId && ' · 事件 ' + list.eventId}</div>
+      <div>调用 <CopyableID value={id} label="复制调用编号" /> · {sources[list.source]} · 主体 <CopyableID value={list.subject} label="复制主体编号" />
+        {list.appId && <> · 应用 <CopyableID value={list.appId} label="复制应用编号" /></>}
+        {list.eventId && <> · 事件 <CopyableID value={list.eventId} label="复制事件编号" /></>}
+      </div>
       <div>受理 {time(list.acceptedAt)}{list.finishedAt > 0 && ' · 结束 ' + time(list.finishedAt)}</div>
       {list.calls.map(c => <div className={s.note} key={c.id}>
         <div className={s.actions}><strong>{version(c.operation)}</strong><Phase state={c.state} />{label(c.reason)}</div>
-        <div className={s.code}>实例 {c.operation.instanceId} · 修订 {c.bindingRevision}</div>
-        {c.parent && <div className={s.code}>父调用 {c.parent} → 子调用 {c.id}</div>}
-        {c.runId && <div className={s.code}>流程运行 {c.runId}</div>}
+        <div>实例 <CopyableID value={c.operation.instanceId} label="复制实例编号" /> · 修订 {c.bindingRevision}</div>
+        {c.parent && <div>父调用 <CopyableID value={c.parent} label="复制父调用编号" /> → 子调用 <CopyableID value={c.id} label="复制子调用编号" /></div>}
+        {c.runId && <div>流程运行 <CopyableID value={c.runId} label="复制运行编号" /></div>}
         {c.outputsJson && c.outputsJson !== '{}' && <div className={s.wrap}>输出 {c.outputsJson}</div>}
         {c.targets.map(t => <div key={t.id} className={s.row}>
           <div className={s.grow}>
@@ -89,7 +92,7 @@ function Trace({ client, id }: { client: Client; id: string }) {
             <div>{[label(t.reason), t.confirmation === 'pending' ? '状态待确认' : label(t.confirmation), label(t.finding)].filter(Boolean).join(' · ')}</div>
             {t.lateOutcome && <div>迟到回执 · {label(t.lateOutcome)}</div>}
             <div className={s.muted}>发送 {time(t.sentAt)} · 送达 {time(t.receivedAt)} · 结束 {time(t.finishedAt)}</div>
-            <div className={s.code}>动作 {t.id}</div>
+            <div>动作 <CopyableID value={t.id} label="复制动作编号" /></div>
           </div>
         </div>)}
       </div>)}

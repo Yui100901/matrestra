@@ -22,7 +22,7 @@ export function DocumentEditor({ client, item, prior, done, back }: Props & { pr
   const [file, attach] = useState<File>()
   const action = useAction()
   const dirty = !!file || !!change || title !== (prior?.title ?? '') || note !== (prior?.note ?? '')
-  useDraft(dirty)
+  const discard = useDraft(dirty)
   const invalid = file && (!file.size || file.size > 512 * 1024 || !/\.(txt|md|pdf|jpe?g|png)$/i.test(file.name))
   const ready = title.trim() && change.trim() && (note.trim() || file || prior?.file) && !invalid
   function save() {
@@ -51,7 +51,10 @@ export function DocumentEditor({ client, item, prior, done, back }: Props & { pr
       onChange={e => describe(e.target.value)} placeholder={prior ? '例如，补充端子编号' : '例如，首次归档接线图'} /></label>
     {action.error && <Alert type="error" title={action.error} description="请核对当前版本、附件内容和文件名，清除可能包含凭据的文字。" />}
     <div className={s.actions}>
-      <Button onClick={() => { if (!dirty || window.confirm('确定放弃未保存的说明和附件吗？')) back() }} disabled={action.busy}>取消编辑</Button>
+      <Button disabled={action.busy} onClick={() => {
+        if (dirty) discard(back, '返回将丢失未保存的文档说明和附件。', '放弃并返回')
+        else back()
+      }}>取消编辑</Button>
       <Button type="primary" loading={action.busy} disabled={!ready} onClick={save}>保存版本</Button>
     </div>
   </div>

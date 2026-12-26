@@ -6,6 +6,7 @@ import { reason } from '../../api/client'
 import { useRead } from '../../patterns/useRead'
 import { useDraft } from '../../patterns/useDraft'
 import { Details } from '../../patterns/Review'
+import EditorModal from '../../patterns/EditorModal'
 import Sensitive from '../../patterns/Sensitive'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
@@ -38,7 +39,15 @@ export default function Vault({ client, account }: Context) {
   const [notice, report] = useState('')
   const [problem, fail] = useState('')
   const [busy, wait] = useState(false)
-  useDraft(!!draft || !!plan)
+  const changed = !!draft && (draft.action === 'create' ? !!draft.name || draft.purpose !== 'connection' :
+    !!draft.target || !!draft.memberId || draft.kind !== 'connection')
+  const discard = useDraft(changed || !!plan)
+  function cancel() {
+    if (busy) return
+    const close = () => { fail(''); edit(undefined) }
+    if (changed) discard(close, '关闭后将丢失本次填写的内容。', '放弃编辑')
+    else close()
+  }
   function reload() { show(undefined); void list.reload(); void users.reload() }
   function start(c: VaultChange) {
     fail('')
@@ -68,11 +77,15 @@ export default function Vault({ client, account }: Context) {
         <Button disabled={blocked} onClick={() => { fail(''); report(''); reload() }}>刷新</Button>
         <Button type="primary" disabled={blocked} icon={<PlusOutlined aria-hidden="true" />} onClick={() => start(command('create'))}>新建凭据</Button>
       </div>} />
-    {error && <Alert type="error" showIcon title={error} />}
+    {!draft && error && <Alert type="error" showIcon title={error} />}
     {notice && <Alert type="success" showIcon title={notice} />}
-    {draft && <Panel title={labels[draft.action]}>
+    {draft && !plan && <EditorModal title={labels[draft.action]} onCancel={cancel} confirmLoading={busy}
+      okText="核对影响" cancelText="取消编辑"
+      okButtonProps={{ disabled: draft.action === 'create' ? !draft.name.trim() : !draft.memberId || !/^[a-zA-Z0-9_.:-]{1,128}$/.test(draft.target) }}
+      onOk={() => void preview({ ...draft, name: draft.name.trim() })}>
       <div className={s.stack}>
         {draft.action === 'create' && <Alert type="info" showIcon title={steps} />}
+        {error && <Alert type="error" showIcon title={error} />}
         <div className={s.fields}>
           {draft.action === 'create' ? <>
             <label className={s.field}>凭据名称
@@ -99,13 +112,8 @@ export default function Vault({ client, account }: Context) {
         {draft.action === 'attach' && <Targets key={draft.id + draft.kind} client={client} account={account}
           purpose={list.data?.find(v => v.id === draft.id)?.purpose ?? ''} kind={draft.kind} target={draft.target} pick={target => edit({ ...draft, target })} />}
         {draft.action === 'attach' && !users.data?.length && <Alert type="info" showIcon title="请先给使用人分配引用权限" />}
-        <div className={s.actions}>
-          <Button type="primary" disabled={busy || (draft.action === 'create' ? !draft.name.trim() : !draft.memberId || !/^[a-zA-Z0-9_.:-]{1,128}$/.test(draft.target))}
-            onClick={() => void preview({ ...draft, name: draft.name.trim() })}>核对影响</Button>
-          <Button disabled={busy} onClick={() => edit(undefined)}>取消编辑</Button>
-        </div>
       </div>
-    </Panel>}
+    </EditorModal>}
     <Panel title={'凭据 · ' + (items?.length ?? 0)}
       extra={<Input style={{ width: 220, maxWidth: '100%' }} allowClear aria-label="搜索凭据" value={query} onChange={e => search(e.target.value)} placeholder="搜索凭据名称" />}>
       {!items ? <LoadState state={list.error ? 'error' : 'loading'} retry={reload} /> : !items.length ? <LoadState state="empty" /> :

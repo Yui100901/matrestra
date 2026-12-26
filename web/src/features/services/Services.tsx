@@ -3,6 +3,7 @@ import { Alert, Button, Input, Tag } from 'antd'
 import type { ServiceDetail, ServicePolicy, ServiceRef } from '../../api/generated'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import { useRead } from '../../patterns/useRead'
+import CopyableID from '../../patterns/CopyableID'
 import { useAction } from '../../patterns/useAction'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import NextStep from '../../patterns/NextStep'
@@ -137,7 +138,7 @@ export default function Services({ account, client }: Context) {
             {detail.canProbe && <Button type="primary" disabled={busy} onClick={() => load(detail.policy, true)}>立即探测</Button>}
             {detail.canManage && !parked.pending && <Button disabled={busy} onClick={() => start(detail.policy)}>编辑策略</Button>}
           </div>
-          <div className={s.code}>服务 ID　{detail.policy.id}</div>
+          <div>服务编号 <CopyableID value={detail.policy.id} label="复制服务编号" /></div>
           <Health detail={detail} />
         </div>
       </Panel>}

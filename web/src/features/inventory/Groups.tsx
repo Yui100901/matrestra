@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Alert, Button, Input, Select } from 'antd'
 import type { FrozenGroup, NodeGroup, NodeGroupImpact } from '../../api/generated'
 import { useAction } from '../../patterns/useAction'
+import CopyableID from '../../patterns/CopyableID'
 import { useDraft } from '../../patterns/useDraft'
 import { useNavigation } from '../../patterns/Navigation'
 import { useRead } from '../../patterns/useRead'
@@ -42,7 +43,7 @@ export default function Groups({ client, account }: Context) {
   const selectedIDs = new Set(draft?.members.map(m => m.id))
   function members(g: NodeGroup) {
     return <div>{g.members.map(m => <div className={s.row} key={m.id}>
-      <div className={s.grow}><strong>{label(m.id)}</strong> · 修订 {m.revision}<div className={s.code}>{m.id}</div></div>
+      <div className={s.grow}><strong>{byId.get(m.id)?.name || '节点'}</strong> · 修订 {m.revision}<div><CopyableID value={m.id} label="复制节点标识" /></div></div>
       <span>场景角色 · {m.sceneRole || '未指定'}</span>
     </div>)}{!g.members.length && <span>空组</span>}</div>
   }
@@ -79,7 +80,7 @@ export default function Groups({ client, account }: Context) {
             if (n) edit({ ...draft, members: [...draft.members, { id, revision: n.revision, sceneRole: '' }] })
           }} /></label>
         {draft.members.map((m, i) => <div className={s.row} key={m.id}>
-          <div className={s.grow}><strong>{label(m.id)}</strong><div className={s.code}>{m.id}</div></div>
+          <div className={s.grow}><strong>{byId.get(m.id)?.name || '节点'}</strong><div><CopyableID value={m.id} label="复制节点标识" /></div></div>
           <label className={s.field}>场景角色<Input aria-label={'场景角色' + (i + 1)} maxLength={80} value={m.sceneRole}
             onChange={e => edit({ ...draft, members: draft.members.with(i, { ...m, sceneRole: e.target.value }) })} /></label>
           <Button danger onClick={() => edit({ ...draft, members: draft.members.filter(v => v.id !== m.id) })}>移出</Button>
@@ -109,7 +110,7 @@ export default function Groups({ client, account }: Context) {
           {selected.snapshots.map(v => <div className={s.row} key={v.id}>
             <div className={s.grow}>
               <strong>{v.mine ? '我的申请' : '他人申请'}</strong> · {new Date(v.createdAt).toLocaleString()}
-              <div className={s.code}>{v.id}</div>
+              <div>快照 <CopyableID value={v.id} label="复制快照编号" /></div>
               <div>高风险目标 · {names(v.highRisk)}</div>
             </div>
             <Status>{!v.highRisk.length ? '无需审批' : v.approvedAt ? '曾批准' : '待独立审批'}</Status>

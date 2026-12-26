@@ -49,7 +49,7 @@ export default function Inputs({ spec, values, change }: {
           options={list} onChange={set} value={values[f.key] || undefined} /> :
           <Input aria-label={f.key} aria-describedby={help} aria-invalid={!!message} status={message ? 'error' : undefined}
             value={values[f.key] ?? ''} onChange={e => set(e.target.value)}
-            autoComplete="off" placeholder={hint(f)} />}
+            autoComplete="off" />}
         <span id={help} aria-live="polite" className={message ? s.problem : s.muted}>{message || hint(f)}</span>
       </label>
     })}

@@ -3,6 +3,7 @@ import { Alert, Button, Input, InputNumber, Select } from 'antd'
 import type { NodeType, TypeImpact } from '../../api/generated'
 import { reason } from '../../api/client'
 import { useRead } from '../../patterns/useRead'
+import CopyableID from '../../patterns/CopyableID'
 import { parkedForm } from '../../patterns/parked'
 import { typeChanges, typeDraft } from './typeDraft'
 import { Review } from '../../patterns/Review'
@@ -83,7 +84,7 @@ export default function Definitions({ client, account }: Context) {
         </Panel>}
       {detail && latest && <Panel title={detail.name + ' · 版本 ' + detail.version}>
         <div className={s.stack}>
-          <span className={s.code}>{detail.id}</span>
+          <div>类型编号 <CopyableID value={detail.id} label="复制类型标识" /></div>
           <Contract value={detail.schema} />
           <div className={s.actions}>查看版本
             <InputNumber aria-label="查看版本号" min={1} max={latest.version} value={detail.version} precision={0} disabled={busy}

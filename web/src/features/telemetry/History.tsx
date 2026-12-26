@@ -5,6 +5,7 @@ import { PageLink } from '../../patterns/Navigation'
 import Trend from './Trend'
 import { numeric } from './readingTrend'
 import { useQuery } from '../../patterns/useQuery'
+import CopyableID from '../../patterns/CopyableID'
 import { useAction } from '../../patterns/useAction'
 import { fieldKey, fieldName } from '../../patterns/deviceFields'
 import { LoadState, Panel, Status } from '../../ui'
@@ -99,7 +100,7 @@ export function Inbox({ client, id, names }: Pick<Selection, 'client' | 'id'> & 
         <div className={s.grow}>
           {names && <div>{names.get(v.nodeId) ?? v.nodeId}</div>}
           <strong>{kinds[v.kind] ?? v.kind}</strong> · {v.field}
-          <div className={s.muted}>{time(v.at)} · 事件 {v.eventId}</div>
+          <div className={s.muted}>{time(v.at)} · 事件 <CopyableID value={v.eventId} label="复制事件编号" /></div>
         </div>
         {names && <PageLink to="telemetry" label="查看节点通知" params={{ node: v.nodeId, panel: 'inbox' }} />}
         {v.readAt ? <Status>已读 · {time(v.readAt)}</Status> :

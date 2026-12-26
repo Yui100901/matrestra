@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, button, choose, enable, field, member, newProjectFrom, noOverflow, secret, settledDialog, text } from './live.mjs'
+import { api, apply, button, choose, enable, field, identifier, member, newProjectFrom, noOverflow, secret, settledDialog, text } from './live.mjs'
 
 // An installation with two lights has nodes, but no hosts or ready-to-use
 // project resources. Follow the same-page links as well as direct URLs.
@@ -159,7 +159,7 @@ try {
     const createProject = name => api(page, url, 'projects/apply', { change: { action: 'create', name } })
     const original = await createProject('原空间项目')
     await visit('projects?project=' + original.id)
-    await text(page, original.id).waitFor()
+    await identifier(page, original.id).waitFor()
     await choose(page, '切换空间', '第二空间 · other')
     await heading('工作台')
     const other = await api(page, url, 'me')
@@ -171,8 +171,9 @@ try {
     await button(page, second.name).waitFor()
     assert.equal(await button(page, '预览删除').count(), 0)
     assert.equal(await text(page, original.id).count(), 0)
+    assert.equal(await identifier(page, original.id).count(), 0)
     await button(page, second.name).click()
-    await text(page, second.id).waitFor()
+    await identifier(page, second.id).waitFor()
     assert.equal(new URL(page.url()).searchParams.get('project'), second.id)
 
     await visit('security')

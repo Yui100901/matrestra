@@ -3,6 +3,7 @@ import { Alert, Button } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
 import type { Batch, BatchSummary } from '../../api/generated'
 import { type Client, reason } from '../../api/client'
+import { requestLeave } from '../../patterns/useDraft'
 import { useAction } from '../../patterns/useAction'
 import { useQuery } from '../../patterns/useQuery'
 import { actionName, batchLabel } from '../../patterns/deviceFields'
@@ -166,7 +167,7 @@ export default function Batches({ client, account }: Context) {
       actions={canPlan && <div className={s.actions} role="group" aria-label="群控视图">
         <Button type={editing ? 'primary' : 'default'} aria-pressed={editing} onClick={() => edit(true)}>新建群控</Button>
         <Button type={editing ? 'default' : 'primary'} aria-pressed={!editing} onClick={() => {
-          if (editing && window.dispatchEvent(new Event('matrestra-leave', { cancelable: true }))) edit(false)
+          if (editing) requestLeave(() => edit(false))
         }}>查看群控记录</Button>
       </div>} />
     {!canPlan && <Alert type="info" showIcon title="群控需先在节点分组中添加设备并冻结快照，再进行分批预检。"

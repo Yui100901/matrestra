@@ -1,3 +1,4 @@
+import CopyableID from '../../patterns/CopyableID'
 import { useState } from 'react'
 import { Alert, Button, Checkbox, Input, InputNumber, Select, Tag } from 'antd'
 import type { Client } from '../../api/client'
@@ -137,7 +138,7 @@ export default function Rules({ client, base, entries, data, reload }: RulesProp
       <div className={s.grow}>
         <strong>{r.spec.entry} · {channels[r.spec.source]} · v{r.spec.version}</strong>
         <Tag color={r.enabled && r.spec.version === base.latest ? 'green' : 'default'}>{r.spec.version !== base.latest ? '版本过期' : r.enabled ? '启用中' : '已停用'}</Tag>
-        <div className={s.code}>{r.id} · 修订 {r.revision}</div>
+        <div>规则 <CopyableID value={r.id} label="复制规则编号" /> · 修订 {r.revision}</div>
         <div>最近触发 {time(r.lastAt)}{r.nextAt ? ' · 下次 ' + time(r.nextAt) : ''}</div>
       </div>
       {canInvoke && r.enabled && r.spec.source === 'API' && r.spec.version === base.latest && !draft &&
@@ -155,7 +156,10 @@ export default function Rules({ client, base, entries, data, reload }: RulesProp
     <details><summary>触发历史与拒绝原因 · {data.history.length}</summary>
       {data.history.map((v, i) => <div key={i} className={s.row}>
         <div className={s.grow}>{time(v.at)} · {v.entry} · {channels[v.source]} · {reasons[v.reason] ?? v.reason}
-          <div className={s.code}>{v.actor} · {v.ruleId && '修订 ' + v.revision} {v.runId}</div></div>
+          <div>触发人 <CopyableID value={v.actor} label="复制触发人编号" /> {v.ruleId && '· 修订 ' + v.revision}
+            {v.runId && <> · 运行 <CopyableID value={v.runId} label="复制运行编号" /></>}
+          </div>
+        </div>
       </div>)}
     </details>
     {plan && effective && <Sensitive client={client} title={actions[plan.action] ?? '复核规则'}

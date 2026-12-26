@@ -3,6 +3,7 @@ import { Alert, Button, Input } from 'antd'
 import type { ProductChange, ProductDetail, ProductImpact } from '../../api/generated'
 import { reason } from '../../api/client'
 import { useRead } from '../../patterns/useRead'
+import CopyableID from '../../patterns/CopyableID'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import { Details } from '../../patterns/Review'
@@ -54,7 +55,7 @@ export default function Products({ account, client }: Context) {
     try {
       const row = await client.call('productDetail', { id })
       if (request !== sequence.current) return
-      history.replaceState(null, '', '/console/products?product=' + encodeURIComponent(row.product.id))
+      history.replaceState(history.state, '', '/console/products?product=' + encodeURIComponent(row.product.id))
       show(row)
     } catch (err) {
       if (request !== sequence.current) return
@@ -82,7 +83,7 @@ export default function Products({ account, client }: Context) {
   return <div className={s.stack}>
     <PageHeader title="产品与版本" description="按产品管理发布顺序、功能访问和安装实例。发布版本不会执行项目部署。"
       actions={!draft && <>
-        {detail && <Button disabled={busy} onClick={() => { sequence.current++; history.replaceState(null, '', '/console/products'); show(undefined); announce(''); clear() }}>全部产品</Button>}
+        {detail && <Button disabled={busy} onClick={() => { sequence.current++; history.replaceState(history.state, '', '/console/products'); show(undefined); announce(''); clear() }}>全部产品</Button>}
         <Button disabled={busy} onClick={() => void run(() => refresh(detail?.product.id))}>刷新状态</Button>
         {!detail && account.permissions.includes('products.create') && <Button type="primary" disabled={busy} onClick={() => start('create')}>新建产品</Button>}
       </>} />
@@ -92,12 +93,13 @@ export default function Products({ account, client }: Context) {
       edit={value => { clear(); edit(value) }} submit={() => preview(draft)}
       latest={() => void run(() => refresh(draft.id))} /> : detail ?
       <Overview data={detail} deviceRead={deviceRead} rights={rights} busy={busy} start={start}
+        canReadType={account.permissions.includes('nodes.types') || account.scoped.includes('nodes.types')}
         nodeClient={account.scoped.includes('nodes.read') ? client : undefined} /> :
       canRead ? <Panel title="产品清单">
         <Input allowClear value={query} aria-label="搜索产品" placeholder="按名称或产品标识搜索" onChange={e => search(e.target.value)} />
         {!visible ? !list.error && <LoadState state="loading" /> : !visible.length ? <LoadState state="empty" /> : visible.map(p =>
           <div key={p.id} className={s.row}>
-            <div className={s.grow}><strong>{p.name}</strong><div className={s.code}>{p.id}</div></div>
+            <div className={s.grow}><strong>{p.name}</strong><div><CopyableID value={p.id} label="复制产品编号" /></div></div>
             <span>{p.features.length} 项功能</span>
             <Status>{states[p.state]}</Status>
             <Button disabled={busy} onClick={() => void run(async () => { announce(''); await open(p.id) })}>产品详情</Button>

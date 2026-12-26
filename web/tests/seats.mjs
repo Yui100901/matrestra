@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { generateKeyPairSync } from 'node:crypto'
 import { launch, withHost } from './runtime.mjs'
-import { api, assign, button, field, member, noOverflow, secret, text, verify } from './live.mjs'
+import { api, assign, button, field, identifier, member, noOverflow, secret, text, verify } from './live.mjs'
 import { center } from './center-fixture.mjs'
 import { envelope, exchange } from './device-wire.mjs'
 
@@ -52,6 +52,8 @@ try {
     await text(page, '3 / 3 席').waitFor()
     await text(page, '3 台').waitFor()
     await row(a).getByText(/^最晚至 /).waitFor()
+    await identifier(row(a), a.id).waitFor()
+    assert.ok(!(await row(a).innerText()).includes(a.id))
     await text(row(b), '无有效窗口').waitFor()
     await noOverflow(page)
     await button(page, '调整上限').tap()
@@ -82,11 +84,13 @@ try {
     await noOverflow(page)
     assert.equal((await fixture.detail(key.id)).occupied, 2)
     await page.goto(url + '/console/products?product=' + fixture.productId)
-    await button(page, '节点详情').first().tap()
+    const installation = page.getByRole('group', { name: '安装 ' + a.id, exact: true })
+    await identifier(installation, a.target.node.id).waitFor()
+    await button(installation, '节点详情').tap()
     const profile = page.getByRole('dialog')
     await text(profile, '固定标识').waitFor()
-    const selected = await profile.innerText()
-    assert.ok([a, b, c].some(v => selected.includes(v.target.node.id)))
+    await identifier(profile, a.target.node.id).waitFor()
+    assert.ok(!(await profile.innerText()).includes(a.target.node.id))
     await noOverflow(page)
     await button(profile, '关闭详情').tap()
 

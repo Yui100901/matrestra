@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Alert, Button, Checkbox, Input, Select } from 'antd'
 import { PlusOutlined, SearchOutlined } from '@ant-design/icons'
 import type { Role, Scope } from '../../api/generated'
+import EditorModal from '../../patterns/EditorModal'
 import { useDraft } from '../../patterns/useDraft'
 import { useNavigation, PageLink } from '../../patterns/Navigation'
 import { matchesMember, memberName } from '../account/member'
@@ -23,7 +24,14 @@ export default function Grants(props: Context) {
   const [query, search] = useState('')
   const [draft, edit] = useState<Selection>()
   const action = useChange(props, data, reload, () => edit(undefined))
-  useDraft(!!draft)
+  const changed = !!draft && (!!draft.role || !!draft.start || !!draft.end || (!focus && !!draft.member))
+  const discard = useDraft(changed)
+  function cancel() {
+    if (action.busy) return
+    const close = () => { action.reset(); edit(undefined) }
+    if (changed) discard(close, '关闭后将丢失本次填写的授权内容。', '放弃分配')
+    else close()
+  }
   if (!data) return error ? <ErrorPanel error={error} reload={reload} /> : <LoadState state="loading" />
   const members = data.members.filter(m => m.enabled && m.id !== props.account.member.id)
   const usable = data.roles.filter(r => r.builtin !== 'installation_root' && r.state === 'active' && r.permissions.length &&
@@ -61,10 +69,16 @@ export default function Grants(props: Context) {
       {person?.enabled && <PageLink to="effective" params={{ member: person.id }} label="试算此成员" />}
       <PageLink to="grants" label="查看全部授权" />
     </div>}
-    <ErrorPanel error={error} reload={reload} />
-    {action.feedback}
-    {draft && <Panel title="分配角色">
+    {!draft && <><ErrorPanel error={error} reload={reload} />{action.feedback}</>}
+    {draft && !action.review && <EditorModal title="分配角色" width={720} confirmLoading={action.busy}
+      onCancel={cancel} cancelText="取消分配" okText="预览授权"
+      okButtonProps={{ disabled: !role || stale || !members.some(m => m.id === draft.member) || !validScope || badTime }}
+      onOk={() => role && void action.preview({ revision: data.revision,
+        grant: { memberId: draft.member, roleId: role.id, roleRevision: role.revision, startsAt: start,
+          endsAt: end, scopes: [draft.all ? whole : draft.scope] } }, '分配角色')}>
       <div className={s.stack}>
+        <ErrorPanel error={error} reload={reload} />
+        {action.feedback}
         <div className={s.fields}>
           <label className={s.label}>成员
             <Select aria-label="成员" disabled={!!focus} placeholder="选择其他成员" showSearch={{ optionFilterProp: 'label' }}
@@ -87,15 +101,8 @@ export default function Grants(props: Context) {
             : <ScopePicker value={draft.scope} targets={targets} change={scope => edit({ ...draft, scope })} />)}
         </>}
         <GrantPeriod value={draft} change={v => edit({ ...draft, ...v })} />
-        <div className={s.controls}>
-          <Button type="primary" disabled={!role || stale || !members.some(m => m.id === draft.member) || !validScope || badTime}
-            loading={action.busy} onClick={() => role && void action.preview({ revision: data.revision,
-              grant: { memberId: draft.member, roleId: role.id, roleRevision: role.revision, startsAt: start,
-                endsAt: end, scopes: [draft.all ? whole : draft.scope] } }, '分配角色')}>预览授权</Button>
-          <Button disabled={action.busy} onClick={() => { action.reset(); edit(undefined) }}>取消分配</Button>
-        </div>
       </div>
-    </Panel>}
+    </EditorModal>}
     <Panel title={'授权明细 · ' + filtered.length} extra={<Input allowClear style={{ maxWidth: '100%', width: 260 }}
       aria-label="搜索授权" placeholder="账号、姓名、角色或范围" prefix={<SearchOutlined />} value={query} onChange={e => search(e.target.value)} />}>
       {!filtered.length && <LoadState state="empty" />}

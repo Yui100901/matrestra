@@ -3,6 +3,7 @@ import { Alert, Button, Checkbox, InputNumber, Modal, Select } from 'antd'
 import type { Window as Policy, WindowStatus } from '../../api/generated'
 import { useNavigation } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
+import CopyableID from '../../patterns/CopyableID'
 import { useDraft } from '../../patterns/useDraft'
 import { useQuery } from '../../patterns/useQuery'
 import { LoadState, Panel, Status } from '../../ui'
@@ -58,8 +59,8 @@ function Feed({ node, field }: { node: Selection; field: string }) {
       {data.items.map(v => <div key={v.id} className={s.row}>
         <div className={s.grow}>
           <strong>{kinds[v.kind] ?? v.kind}</strong> · {time(v.at)}
-          <div className={s.muted}>采样 {time(v.sampledAt)} · 事件 {v.id}</div>
-          {v.cycle && <div className={s.code}>周期 {v.cycle}</div>}
+          <div className={s.muted}>采样 {time(v.sampledAt)} · 事件 <CopyableID value={v.id} label="复制事件编号" /></div>
+          {v.cycle && <div>周期 <CopyableID value={v.cycle} label="复制周期编号" /></div>}
         </div>
         <pre className={s.wrap}>{v.valueJson}</pre>
       </div>)}

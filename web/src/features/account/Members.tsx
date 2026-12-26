@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Avatar, Button, Form, Input, Modal, Select } from 'antd'
+import { Alert, Avatar, Button, Form, Input, Select } from 'antd'
 import { PlusOutlined, SearchOutlined } from '@ant-design/icons'
 import type { AddMember, Member } from '../../api/generated'
 import { reason } from '../../api/client'
+import EditorModal from '../../patterns/EditorModal'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import { Details, Review } from '../../patterns/Review'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
@@ -96,7 +97,7 @@ export default function Members({ client, account, refresh }: Context) {
     </Panel>
     {rename && <Rename client={client} refresh={refresh} target={rename} close={() => setRename(undefined)} />}
     {reset && <ResetPassword client={client} refresh={refresh} target={reset} close={() => setReset(undefined)} />}
-    <Modal open={create} destroyOnHidden title="添加成员" okText="添加" cancelText="取消" onCancel={close}
+    <EditorModal width={520} open={create} destroyOnHidden title="添加成员" okText="添加" cancelText="取消" onCancel={close}
       confirmLoading={busy} onOk={() => form.submit()}>
       <Form<AddMember> form={form} layout="vertical" requiredMark={false} preserve={false} clearOnDestroy
         initialValues={{ kind: 'person' }} onFinish={values => void commit(values)}>
@@ -115,7 +116,7 @@ export default function Members({ client, account, refresh }: Context) {
         <Alert type="info" showIcon title="新成员没有业务权限" />
         {error && <Alert type="error" showIcon title={error} />}
       </Form>
-    </Modal>
+    </EditorModal>
     <Review title={target?.enabled ? '禁用成员' : '启用成员'} action={target?.enabled ? '确认禁用' : '确认启用'}
       open={Boolean(target)} close={close} danger={target?.enabled ? '将立即撤销该成员在当前空间的会话' : undefined}
       disabled={busy} error={error} confirm={() => void commit()}>

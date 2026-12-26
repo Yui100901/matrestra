@@ -4,6 +4,7 @@ import { ReloadOutlined } from '@ant-design/icons'
 import type { Client } from '../../api/client'
 import type { ComparisonField, ObservationSource, Reading, ReadingSeries } from '../../api/generated'
 import { actionName, fieldName } from '../../patterns/deviceFields'
+import CopyableID from '../../patterns/CopyableID'
 import { useNavigation } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import { LoadState, Panel, Status } from '../../ui'
@@ -116,7 +117,7 @@ export default function Comparison({ client, peers, initial, actions, refresh, b
                   <Button type="link" size="small" aria-label={'移除第 ' + (i + 1) + ' 台 ' + node.name}
                     onClick={() => { changeDevices(ids.filter(id => id !== node.nodeId)); picker.current?.focus() }}>移除</Button>
                 </div>
-                <div className={s.code}>{node.nodeId}</div>
+                <div><CopyableID value={node.nodeId} label="复制节点标识" /></div>
               </div>
               {choices.length ? <Select aria-label={'对比属性 ' + (i + 1)} options={choices.map(option)} value={choice?.key}
                 placeholder="请选择同单位属性" onChange={key => set(i ? { ...keys, [node.nodeId]: key } : { [node.nodeId]: key })} />
@@ -237,11 +238,11 @@ function Actions({ client, target, close }: { client: Client; target: Related; c
   const { data, error, reload } = useQuery(client, 'actionList', { ...target, before })
   return <Modal open title="此读数确认的动作" footer={<Button onClick={close}>关闭记录</Button>} onCancel={close}>
     {error ? <ErrorLine error={error} retry={reload} /> : !data ? <LoadState state="loading" /> : <div className={s.stack}>
-      <div className={s.code}>读数 {target.readingId}</div>
+      <div>读数 <CopyableID value={target.readingId} label="复制读数编号" /></div>
       {!data.items.length && <div>没有动作使用此读数确认状态。时间接近的操作不会自动关联。</div>}
       {data.items.map(v => <article key={v.id} className={s.stack}>
         <strong>{actionName(v.preview.intent.action)}</strong>
-        <span className={s.code}>操作号 {v.id}</span>
+        <div>操作号 <CopyableID value={v.id} label="复制操作号" /></div>
         <Timeline item={v} />
       </article>)}
       <Pager before={before} next={data.next} jump={jump} />

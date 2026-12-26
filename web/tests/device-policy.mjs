@@ -2,13 +2,12 @@
 // Only standard Node crypto/TLS and the documented v1 wire format are used
 // on the device side. There is deliberately no external target argument.
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { generateKeyPairSync } from 'node:crypto'
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { request } from 'playwright-core'
-import { withHost } from './runtime.mjs'
+import { openssl, withHost } from './runtime.mjs'
 import { api, secret } from './live.mjs'
 import { center } from './center-fixture.mjs'
 import { envelope, exchange } from './device-wire.mjs'
@@ -21,8 +20,7 @@ try {
     const { ca, root, origin } = runtime
     temporaryRoot = root
     assert.ok(ca.length > 0 && origin.startsWith('https://127.0.0.1:'))
-    execFileSync('openssl', ['verify', '-purpose', 'sslserver', '-verify_ip', '127.0.0.1', '-CAfile', 'server.pem', 'server.pem'],
-      { cwd: root, stdio: 'pipe' })
+    openssl(root, ['verify', '-purpose', 'sslserver', '-verify_ip', '127.0.0.1', '-CAfile', 'server.pem', 'server.pem'])
     await assert.rejects(exchange(runtime, 'empty', { ca: [] }), err => err.code === 'DEPTH_ZERO_SELF_SIGNED_CERT')
     await assert.rejects(exchange(runtime, 'empty', { minVersion: 'TLSv1.2', maxVersion: 'TLSv1.2' }),
       err => err.code === 'ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION' || err.code === 'EPROTO' && /alert protocol version/i.test(err.message))

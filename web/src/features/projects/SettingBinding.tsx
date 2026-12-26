@@ -1,3 +1,4 @@
+import CopyableID from '../../patterns/CopyableID'
 import { useRef, useState } from 'react'
 import { Button, Input, Modal } from 'antd'
 import type { Setting, SettingRef, SettingScope } from '../../api/generated'
@@ -20,7 +21,7 @@ export default function SettingBinding({ context, port, change }: SettingControl
     show(false)
   }
   return <div className={s.field}>
-    {port.setting && <div className={s.code}>已固定配置 v{port.setting.version} · {port.setting.id}</div>}
+    {port.setting && <div>已固定配置 v{port.setting.version} · <CopyableID value={port.setting.id} label="复制配置编号" /></div>}
     <div className={s.actions}>
       <Button onClick={() => show(true)}>{port.setting ? '查看或切换配置' : '固定配置版本'}</Button>
       {port.setting && <Button onClick={() => change({ ...port, setting: undefined })}>解除固定</Button>}

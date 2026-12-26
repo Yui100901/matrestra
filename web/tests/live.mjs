@@ -6,6 +6,21 @@ import { randomBytes } from 'node:crypto'
 export const secret = () => randomBytes(24).toString('base64url')
 export const button = (page, name) => page.getByRole('button', { name, exact: true })
 export const text = (page, value) => page.getByText(value, { exact: true })
+export const identifier = (page, value) => page.locator('code[title]').and(page.getByTitle(value, { exact: true }))
+
+// Exercise the full copy path without touching the system clipboard.
+export async function verifyCopy(page, label, value) {
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+    configurable: true, value: { writeText: async v => { window.copied = v } },
+  }))
+  try {
+    await button(page, label).click()
+    assert.equal(await page.evaluate(() => window.copied), value)
+  } finally {
+    await page.evaluate(() => { delete navigator.clipboard; delete window.copied })
+  }
+}
+
 export const check = (page, name) => page.getByRole('checkbox', { name, exact: true })
 export const box = (page, name) => page.getByRole('combobox', { name, exact: true })
 export const field = (page, name) => page.getByLabel(name, { exact: true })
@@ -84,6 +99,31 @@ export async function assign(admin, url, memberId, name, permissions, scope = wh
 // Ant can prepare a zoom before the animation exists, or replace it after a
 // frame. A one-time getAnimations() snapshot can therefore resolve too early.
 // Wait for the open panel itself, including keyboard focus, before resizing.
+// Sample computed opacity on frames during opening, not just after motion ends.
+export async function opaqueDialog(page, open) {
+  await page.evaluate(() => {
+    window.dialogFrames = []
+    const deadline = performance.now() + 12000
+    const sample = () => {
+      const el = document.querySelector('.ant-modal[role=dialog]')
+      const surface = el?.querySelector('.ant-modal-container')
+      if (surface) {
+        let opacity = 1
+        for (let p = el; p; p = p.parentElement) opacity *= Number(getComputedStyle(p).opacity)
+        window.dialogFrames.push([opacity, getComputedStyle(surface).backgroundColor])
+      }
+      if (performance.now() < deadline && window.dialogFrames.length < 12) requestAnimationFrame(sample)
+    }
+    requestAnimationFrame(sample)
+  })
+  await open()
+  const dialog = await settledDialog(page)
+  await page.waitForFunction(() => window.dialogFrames.length >= 12)
+  const frames = await page.evaluate(() => window.dialogFrames)
+  assert.ok(frames.every(([opacity, color]) => opacity === 1 && color === 'rgb(255, 255, 255)'), JSON.stringify(frames))
+  return dialog
+}
+
 export async function settledDialog(page, options) {
   const dialog = page.getByRole('dialog', options)
   await dialog.waitFor()
