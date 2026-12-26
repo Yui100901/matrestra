@@ -71,7 +71,9 @@ export default function Workspace(props: Context) {
   }, [pageId, passwordPrompt])
   const params = new URLSearchParams(route.slice(path.length))
   const node = page?.nodeTarget ? params.get('node') ?? '' : ''
-  const pageKey = page && (['roles', 'grants'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation)
+  // These editors revalidate access in place so unrelated grants do not
+  // discard a draft. Losing page access still unmounts the editor.
+  const pageKey = page && (['roles', 'grants', 'devices'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation)
   const destinations = links.map(p => p.nodeTarget ? { ...p, href: nodeHref(p.href, node) } : p)
 
   function selectNode(id: string) {

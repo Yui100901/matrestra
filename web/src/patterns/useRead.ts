@@ -4,35 +4,35 @@ import { Client, reason } from '../api/client'
 
 type Query = { [K in keyof Requests]: Requests[K] extends undefined ? K : never }[keyof Requests]
 
-export function useRead<K extends Query>(client: Client, key: K, enabled = true, reconnect = 0) {
+export function useRead<K extends Query>(client: Client, key: K, enabled = true, scope = '') {
   const [result, set] = useState<{
-    client: Client; key: K; reconnect: number; data?: Responses[K]; error?: string
+    client: Client; key: K; scope: string; data?: Responses[K]; error?: string
   }>()
   const version = useRef(0)
-  const connection = useRef(reconnect)
+  const currentScope = useRef(scope)
   const reload = useCallback(async () => {
     const request = ++version.current
     // A mutation started before an outage can finish afterwards. Its refresh
     // starts on the current connection, regardless of when it was scheduled.
-    const started = connection.current
+    const started = currentScope.current
     if (!enabled) { set(undefined); return }
     try {
       const data = await client.call(key, undefined)
       if (request !== version.current || client.signal.aborted) return
-      set({ client, key, reconnect: started, data })
+      set({ client, key, scope: started, data })
     } catch (err) {
       if (request === version.current && !client.signal.aborted) {
-        set({ client, key, reconnect: started, error: reason(err) })
+        set({ client, key, scope: started, error: reason(err) })
       }
     }
   }, [client, key, enabled])
   useEffect(() => {
-    connection.current = reconnect
+    currentScope.current = scope
     void reload()
     return () => { version.current++ }
-  }, [reload, reconnect])
+  }, [reload, scope])
   // Never expose pre-outage data between restoring a session and receiving
   // fresh results. Ordinary refreshes within one connection keep their data.
-  const current = enabled && result?.client === client && result.key === key && result.reconnect === reconnect
+  const current = enabled && result?.client === client && result.key === key && result.scope === scope
   return { data: current ? result.data : undefined, error: current ? result.error ?? '' : '', reload }
 }

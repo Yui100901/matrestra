@@ -54,7 +54,7 @@ const warnings: Record<string, string> = {
 }
 
 type Draft = { device: Device; change: DeviceChange }
-type Plan = { change: DeviceChange; impact: DeviceImpact; reconnect: number }
+type Plan = { change: DeviceChange; impact: DeviceImpact; scope: string }
 const date = (t: number) => t ? new Date(t).toLocaleString('zh-CN') : '—'
 function possible(state: string) {
   if (state === 'banned') return ['unban']
@@ -80,16 +80,17 @@ function Receipt({ result, space, open, close }: { result: DeviceResult; space: 
   </Modal>
 }
 
-export default function Devices({ client, account, reconnect = 0, interrupted }: Context) {
-  const list = useRead(client, 'deviceList', true, reconnect)
-  const caps = useRead(client, 'capabilities', true, reconnect)
+export default function Devices({ client, account, generation, reconnect = 0, interrupted }: Context) {
+  const scope = [generation, account.revision, reconnect].join(':')
+  const list = useRead(client, 'deviceList', !interrupted, scope)
+  const caps = useRead(client, 'capabilities', !interrupted, scope)
   const { node: detail, navigate, memory } = useNavigation()
   const [keyword, search] = useState(memory.filters?.keyword ?? '')
   const [filter, select] = useState(memory.filters?.filter ?? '')
   useListPosition(memory, !!list.data && !!caps.data, detail ? undefined : { keyword, filter })
   const [draft, edit] = useState<Draft>()
   const [plan, review] = useState<Plan>()
-  const [receipt, reveal] = useState<DeviceResult & { reconnect: number }>()
+  const [receipt, reveal] = useState<DeviceResult & { scope: string }>()
   const [notice, announce] = useState<Pick<DeviceChange, 'nodeId' | 'action'>>()
   const [now, tick] = useState(Date.now)
   const [refreshing, wait] = useState(false)
@@ -113,7 +114,7 @@ export default function Devices({ client, account, reconnect = 0, interrupted }:
     } finally { wait(false) }
   }
   function preview(change: DeviceChange) {
-    void run(async () => review({ change, reconnect, impact: await client.call('devicePreview', change) }))
+    void run(async () => review({ change, scope, impact: await client.call('devicePreview', change) }))
   }
   function start(device: Device, action: string) {
     clear()
@@ -130,7 +131,7 @@ export default function Devices({ client, account, reconnect = 0, interrupted }:
   const editable = c && rights.get(c.nodeId)?.includes('identity.' + c.action) &&
     list.data?.some(v => v.node.id === c.nodeId && v.node.revision === c.nodeRevision && v.revision === c.revision)
   const issued = receipt?.device
-  const showReceipt = receipt?.reconnect === reconnect || !!(issued &&
+  const showReceipt = receipt?.scope === scope || !!(issued &&
     rights.get(issued.node.id)?.includes('identity.' + issued.reason) &&
     list.data?.some(v => v.id === issued.id && v.node.id === issued.node.id && v.revision === issued.revision))
   return <div className={s.stack}>
@@ -176,7 +177,7 @@ export default function Devices({ client, account, reconnect = 0, interrupted }:
           {!detail && <Button onClick={() => navigate(nodeHref('/console/devices', v.node.id))}>接入详情</Button>}
           {detail === v.node.id && <div className={s.stack} style={{ flexBasis: '100%' }}>
             {refreshing ? <LoadState state="loading" /> :
-              <Onboarding key={[v.node.id, version, reconnect].join(':')} client={client} account={account} node={v.node} device={v} caps={caps.data} />}
+              <Onboarding key={[v.node.id, version, scope].join(':')} client={client} account={account} node={v.node} device={v} caps={caps.data} />}
             <Details values={[['设备标识', v.id || '未签发'], ['能力版本', String(v.node.version)], ['密钥版本', String(v.keyVersion)],
               ['公钥指纹前缀', v.keyHint || '—'], ['会话代次', String(v.generation)], ['通道健康', health(v, now)],
               ['最近通信', date(v.lastSeen)], ['断开时间', date(v.detachedAt)],
@@ -191,8 +192,8 @@ export default function Devices({ client, account, reconnect = 0, interrupted }:
     </Panel>}
     {/* Dialogs render outside the hidden workspace. A preview, including one
         that arrives late, is valid only within the original connection. */}
-    {!interrupted && plan && (plan.reconnect !== reconnect ?
-      <Alert type="warning" showIcon title="连接中断，原预览已关闭。请先核对执行结果，再重新预览。"
+    {!interrupted && plan && (plan.scope !== scope ?
+      <Alert type="warning" showIcon title="连接或权限已变化，原预览已关闭。请先核对执行结果，再重新预览。"
         action={<Button onClick={() => review(undefined)}>知道了</Button>} /> :
       <Sensitive client={client} title={actions[plan.change.action]!} danger={warnings[plan.change.action]!}
       close={() => review(current => current === plan ? undefined : current)}
@@ -200,7 +201,7 @@ export default function Devices({ client, account, reconnect = 0, interrupted }:
       submit={async token => {
         const result = await client.call('deviceApply', { change: plan.change, token })
         edit(current => current?.change === plan.change ? undefined : current)
-        if (result.code) reveal({ ...result, reconnect })
+        if (result.code) reveal({ ...result, scope })
         announce({ nodeId: plan.change.nodeId, action: plan.change.action })
         await refresh()
       }}>
