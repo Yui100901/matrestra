@@ -4,6 +4,7 @@ package host
 
 import (
 	"crypto/rand"
+	"slices"
 	"testing"
 	"time"
 
@@ -44,18 +45,25 @@ printf ok > result.txt`, Products: []api.BuildProduct{{Name: "result", Kind: "fi
 		if err != nil || len(r.Recent) != i+2 {
 			t.Fatal(r, err)
 		}
-		last := r.Recent[0]
-		if last.ID != v.Attempts[i].Operation || last.RunID != run.ID || last.Iteration != i+1 {
-			t.Fatal(last, v)
+		// The control and first attempt share a clock tick, so their
+		// random IDs decide the order in the project history.
+		attempt := v.Attempts[i]
+		index := slices.IndexFunc(r.Recent, func(build api.BuildResult) bool { return build.ID == attempt.Operation })
+		if index < 0 {
+			t.Fatalf("no build receipt for operation %s", attempt.Operation)
+		}
+		build := r.Recent[index]
+		if build.RunID != run.ID || build.Step != node.ID || build.Iteration != i+1 || build.Status != attempt.Status {
+			t.Fatal(build, attempt)
 		}
 		if i == 3 {
-			if last.Exit != 0 || len(last.Artifacts) != 1 || v.Run.Status != "success" || v.Steps[2].Status != "success" {
-				t.Fatal(last, v)
+			if build.Exit != 0 || len(build.Artifacts) != 1 || v.Run.Status != "success" || v.Steps[2].Status != "success" {
+				t.Fatal(build, v)
 			}
-		} else if last.Exit != 75 || len(last.Artifacts) != 0 || v.Run.Status != "running" || v.Steps[1].Status != "waiting" || v.Steps[2].Iteration != 0 {
-			t.Fatal(last, v)
+		} else if build.Exit != 75 || len(build.Artifacts) != 0 || v.Run.Status != "running" || v.Steps[1].Status != "waiting" || v.Steps[2].Iteration != 0 {
+			t.Fatal(build, v)
 		}
-		t.Logf("run=%s attempt=%d delay=%s exit=%d artifacts=%d state=%s", run.ID, i+1, delay, last.Exit, len(last.Artifacts), v.Run.Status)
+		t.Logf("run=%s attempt=%d delay=%s exit=%d artifacts=%d state=%s", run.ID, i+1, delay, build.Exit, len(build.Artifacts), v.Run.Status)
 	}
 	p.Script = "exit 74"
 	p = b.profile(t, p)
