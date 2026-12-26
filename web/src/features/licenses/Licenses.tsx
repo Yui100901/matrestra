@@ -1,3 +1,4 @@
+import { newRequestId } from '../../api/requestId'
 import { useEffect, useState } from 'react'
 import { Alert, Button, ConfigProvider, Select } from 'antd'
 import { Failure, reason, type Client } from '../../api/client'
@@ -126,7 +127,7 @@ function ProductLicenses({ client, productId, product, rights, options, select, 
     clear()
     announce('')
     block([])
-    const c: LicenseChange = { action, requestId: crypto.randomUUID(), productId, id: v?.id ?? '', revision: v?.revision ?? 0 }
+    const c: LicenseChange = { action, requestId: newRequestId(), productId, id: v?.id ?? '', revision: v?.revision ?? 0 }
     if (action === 'issue') {
       c.count = parked?.count ?? 1
       c.terms = parked?.terms ?? { durationSeconds: 30 * 86400, bindingLimit: 1, seatLimit: 1, entitlements: [] }

@@ -1,3 +1,4 @@
+import { newRequestId } from '../../api/requestId'
 import { useState } from 'react'
 import { Alert, Button, Checkbox, Input, InputNumber, Select } from 'antd'
 import type { License, LicenseChange, LicenseLimits, Product } from '../../api/generated'
@@ -54,7 +55,7 @@ export default function Editor({ draft: c, product, current, edit, check, park, 
         <div className={s.code}>许可 {current.id}</div>
         <div className={s.note}>修订 {current.revision} · 当前时长 {duration(current.terms.durationSeconds)} · 截止 {at(current.expiresAt)}</div>
         {stale && <Alert type="warning" showIcon title={'修订已从 ' + c.revision + ' 变为 ' + current.revision + '，请重新核对'}
-          action={<Button disabled={busy} onClick={() => patch({ revision: current.revision, requestId: crypto.randomUUID() })}>使用最新修订</Button>} />}
+          action={<Button disabled={busy} onClick={() => patch({ revision: current.revision, requestId: newRequestId() })}>使用最新修订</Button>} />}
       </>}
       {terms && <>
         <Checkbox checked={!!c.cutover} onChange={e => patch({ count: 1, cutover: e.target.checked ? blankCutover() : undefined,

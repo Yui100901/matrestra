@@ -2041,6 +2041,9 @@ export interface LicenseRef {
   productId: string;
 }
 export interface LicenseImpact {
+  occupied: Array<string>;
+  destinationRevision?: number;
+  deviceRevision?: number;
   cutoverSeconds?: number;
   affected: Array<string>;
   overLimit: Array<string>;
@@ -2337,6 +2340,10 @@ export interface ClientGrants {
   next: string;
 }
 export interface ClientImpact {
+  affectedGrantIds?: Array<string>;
+  affectedCodes: number;
+  affectedConsents: number;
+  sessionRevision?: string;
   affectedSessions: number;
   application: ClientApp;
   grant: ClientGrant | null;
