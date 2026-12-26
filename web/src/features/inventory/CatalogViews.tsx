@@ -36,7 +36,7 @@ export function Conditions({ schema, values, change }: {
         <label className={s.field}>筛选字段<Select aria-label="筛选字段" value={id} onChange={pick}
           options={available.map(f => ({ label: f.name, value: f.id }))} /></label>
         {field.type === 'tag' ? <span>仅查看有「{field.name}」标签的资源</span> :
-          <div className={s.field}><ValueInput field={field} value={value} change={set} /></div>}
+          <label className={s.field}>字段值<ValueInput field={field} value={value} change={set} /></label>}
       </div>
     </Modal>}
   </div>
