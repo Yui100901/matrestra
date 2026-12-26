@@ -8,17 +8,19 @@ type NodeTable struct {
 	Content string `json:"content"`
 }
 type NodeImportRow struct {
-	Line     int    `json:"line"`
-	Action   string `json:"action"`
-	Column   string `json:"column"`
-	Problem  string `json:"problem"`
-	Key      string `json:"key"`
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Prior    string `json:"prior"`
-	Revision int64  `json:"revision"`
-	TypeID   string `json:"typeId"`
-	Version  int64  `json:"version"`
+	Referenced bool   `json:"referenced,omitempty"`
+	Frozen     bool   `json:"frozen,omitempty"`
+	Line       int    `json:"line"`
+	Action     string `json:"action"`
+	Column     string `json:"column"`
+	Problem    string `json:"problem"`
+	Key        string `json:"key"`
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Prior      string `json:"prior"`
+	Revision   int64  `json:"revision"`
+	TypeID     string `json:"typeId"`
+	Version    int64  `json:"version"`
 }
 type NodeSelection struct {
 	Table NodeTable `json:"table"`
@@ -26,7 +28,7 @@ type NodeSelection struct {
 }
 type NodeImportReview struct {
 	Selection NodeSelection `json:"selection"`
-	Proof     Proof         `json:"proof"`
+	Proof     Proof         `json:"proof,omitempty"`
 }
 type NodeImportApply struct {
 	Selection NodeSelection `json:"selection"`

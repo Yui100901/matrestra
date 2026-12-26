@@ -1654,7 +1654,7 @@ export interface SSHChange {
 }
 export interface SSHReview {
   change: SSHChange;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface SSHApply {
   change: SSHChange;
@@ -2955,7 +2955,7 @@ export interface DeviceChange {
 }
 export interface DeviceReview {
   change: DeviceChange;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface DeviceResult {
   device: Device;
@@ -2978,6 +2978,7 @@ export interface NodeGroup {
   retired: boolean;
 }
 export interface NodeGroupImpact {
+  requiresConfirmation: boolean;
   current: NodeGroup | null;
   next: NodeGroup;
   added: Array<string>;
@@ -2986,10 +2987,12 @@ export interface NodeGroupImpact {
   highRisk: Array<string>;
 }
 export interface NodeGroupReview {
+  requestId?: string;
   group: NodeGroup;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface SaveNodeGroup {
+  requestId?: string;
   group: NodeGroup;
   token: string;
 }
@@ -3065,6 +3068,8 @@ export interface NodeImpact {
   current: NodeDetail | null;
   breaking: Array<string>;
   referenced: boolean;
+  frozen: boolean;
+  requiresConfirmation: boolean;
   requiresProof: boolean;
 }
 export interface NodeChange {
@@ -3078,13 +3083,16 @@ export interface NodeChange {
 }
 export interface NodeReview {
   change: NodeChange;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface SaveNode {
+  requestId?: string;
   change: NodeChange;
   token: string;
 }
 export interface NodeImportRow {
+  referenced?: boolean;
+  frozen?: boolean;
   line: number;
   action: string;
   column: string;
@@ -3108,7 +3116,7 @@ export interface NodeSelection {
 }
 export interface NodeImportReview {
   selection: NodeSelection;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface NodeImportReport {
   id: string;
@@ -3173,6 +3181,7 @@ export interface CatalogDefine {
   field: CatalogField;
 }
 export interface CatalogDelta {
+  requiresConfirmation: boolean;
   id: string;
   name: string;
   before: Array<CatalogValue>;
@@ -3190,7 +3199,7 @@ export interface CatalogEdit {
 }
 export interface CatalogReview {
   change: CatalogEdit;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface CatalogApply {
   change: CatalogEdit;
@@ -3323,7 +3332,7 @@ export interface VaultChange {
 export interface VaultReview {
   change: VaultChange;
   value: string;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface VaultApply {
   change: VaultChange;
