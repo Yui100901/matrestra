@@ -35,9 +35,11 @@ export function Shell({ context, active, links, actions, children, footer, navig
     if (!open || !sidebar) return
     railFocus.current = null
     // Follow the CSS breakpoint. Both copies render the same filtered controls.
-    const observer = new ResizeObserver(() => {
-      if (!sidebar.clientWidth) return
-      observer.disconnect()
+    const desktop = matchMedia('(min-width: 1001px)')
+    let closing = false
+    function handoff() {
+      if (closing || !sidebar?.clientWidth) return
+      closing = true
       const active = document.activeElement
       const menu = active?.closest('nav')
       const controls = 'input, button[aria-expanded], a[href]'
@@ -45,9 +47,15 @@ export function Shell({ context, active, links, actions, children, footer, navig
       const targets = sidebar.querySelectorAll<HTMLElement>(`nav :is(${controls})`)
       railFocus.current = targets[index] ?? targets[0] ?? null
       setOpen(false)
-    })
+    }
+    const observer = new ResizeObserver(handoff)
     observer.observe(sidebar)
-    return () => observer.disconnect()
+    desktop.addEventListener('change', handoff)
+    handoff()
+    return () => {
+      observer.disconnect()
+      desktop.removeEventListener('change', handoff)
+    }
   }, [open])
 
   const term = query.trim().toLowerCase()

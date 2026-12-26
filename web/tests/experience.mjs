@@ -61,11 +61,21 @@ try {
     assert.equal(await search.inputValue(), '')
     await page.setViewportSize(narrow)
     assert.equal(await nav(page).count(), 0)
+    // For this transition, suppress only the hidden rail's resize signal.
+    await page.evaluate(() => {
+      const observe = ResizeObserver.prototype.observe
+      ResizeObserver.prototype.observe = function (element, options) {
+        if (!element.matches('aside') || !element.querySelector('nav')) observe.call(this, element, options)
+      }
+      window.restoreRailObserver = () => { ResizeObserver.prototype.observe = observe }
+    })
     await button(page, '打开导航').click()
     await catalog.focus()
     await page.setViewportSize(desktop)
     await page.getByRole('dialog').waitFor({ state: 'hidden' })
     assert.ok(await catalog.evaluate(el => el === document.activeElement))
+    await page.evaluate(() => { window.restoreRailObserver(); delete window.restoreRailObserver })
+    await page.locator('.ant-drawer-mask').waitFor({ state: 'hidden' })
     await noOverflow(page)
     await page.setViewportSize(narrow)
     await button(page, '打开导航').click()
@@ -192,6 +202,24 @@ try {
     assert.equal(await workbench.getAttribute('href'), '/console/projects?from=scenes')
     const project = await api(page, url, 'projects/apply', { change: { action: 'create', name: '入口检查' } })
     await page.setViewportSize(desktop)
+    await page.goto(url + '/console/scenes?project=' + project.id)
+    const blocked = () => page.evaluate(() => !dispatchEvent(new Event('beforeunload', { cancelable: true })))
+    for (const name of ['临时模板', '再次编辑']) {
+      await button(page, '新建模板').click()
+      await field(page, '模板名称').fill(name)
+      assert.equal(await blocked(), true)
+      await button(page, '取消').click()
+      await button(page, '继续编辑').click()
+      await button(page, '继续编辑').waitFor({ state: 'hidden' })
+      assert.equal(await blocked(), true)
+      await button(page, '取消').click()
+      await button(page, '放弃并离开').click()
+      // Also cover the frame in which the confirmation is fading away.
+      assert.equal(await blocked(), false)
+      await page.getByRole('dialog', { name: '离开前处理未保存的修改' }).waitFor({ state: 'hidden' })
+      await page.getByRole('dialog', { name: '保存场景模板' }).waitFor({ state: 'hidden' })
+      assert.equal(await blocked(), false)
+    }
     await page.goto(url + '/console/delivery?project=' + project.id)
     await button(page, '配置仓库').click()
     assert.equal(await button(page, '添加仓库').isDisabled(), true)
