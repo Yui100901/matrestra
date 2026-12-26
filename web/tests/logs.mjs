@@ -1,3 +1,4 @@
+import { monitorSaves } from './monitor-saves.mjs'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
@@ -295,8 +296,7 @@ try {
     const policy = { name: '入口', owner: '东区', intervalSeconds: 30, failures: 2, enabled: false, addresses: [
       { source: 'http', label: '东区', target: 'http://127.0.0.1:' + server.address().port + '/health', timeoutMs: 2000, expectedStatus: 200 },
     ] }
-    const { token } = await api(page, url, 'services/review', { policy, proof: { password: owner.password } })
-    const saved = await api(page, url, 'services/apply', { policy, token })
+    const saved = await api(page, url, 'services/apply', { policy })
     const probe = () => api(page, url, 'services/probe', { id: saved.id, revision: saved.revision })
     await probe()
     await other.goto(url + '/console/logs')
@@ -349,6 +349,7 @@ try {
     assert.deepEqual(errors, [])
     console.log('Standalone logs, pause, reconnect, filtered export, revoke, narrow layout passed')
   }, run => run('setup-code'), 'logs', { monitorLoopback: true })
+  await monitorSaves(browser)
   await withHost('dist-complete', targetLists, run => run('setup-code'), 'complete')
 } finally {
   server.close()

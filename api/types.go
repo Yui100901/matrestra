@@ -128,6 +128,7 @@ var Endpoints = []Endpoint{
 	{"serviceList", "GET", "/api/v1/services", ServicesPage{}, nil},
 	{"serviceWeek", "POST", "/api/v1/services/week", ScheduleWeek{}, WeekQuery{}},
 	{"serviceDetail", "POST", "/api/v1/services/detail", ServiceDetail{}, ServiceRef{}},
+	{"servicePreview", "POST", "/api/v1/services/preview", ServiceImpact{}, ServicePolicy{}},
 	{"serviceReview", "POST", "/api/v1/services/review", Ticket{}, ServiceReview{}},
 	{"serviceApply", "POST", "/api/v1/services/apply", ServicePolicy{}, ServiceApply{}},
 	{"serviceProbe", "POST", "/api/v1/services/probe", ServiceDetail{}, ServiceRef{}},
