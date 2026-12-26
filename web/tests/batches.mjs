@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { launch, recordBuild, withHost } from './runtime.mjs'
 import { batchAudit } from './audit-workflow.mjs'
-import { addWithoutRetargeting, createFromBatches } from './node-groups.mjs'
+import { addWithoutRetargeting, createFromBatches, limitedGroups } from './node-groups.mjs'
 import { api, apply, assign, bootstrap, button, choose, enable, field, identifier, member, noOverflow, text, verifyCopy } from './live.mjs'
 import { checkDeviceModules, checkPreflight, deviceAssembly, eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
@@ -11,7 +11,8 @@ try {
   await withHost('dist-' + tag, async (url, code, runtime) => {
     recordBuild(tag, runtime)
     const admin = await browser.newPage()
-    const page = await browser.newPage({ viewport: { width: 320, height: 850 } })
+    const context = await browser.newContext({ viewport: { width: 320, height: 850 } })
+    const page = await context.newPage()
     const reader = await browser.newPage()
     const errors = []
     for (const p of [page, reader]) {
@@ -309,6 +310,7 @@ try {
     await text(page, '侧灯').first().waitFor()
     await text(page, 'actions.read').first().waitFor()
     await noOverflow(page)
+    await limitedGroups(browser, admin, url, self.objects, side.node, offline)
     assert.deepEqual(errors, [])
     console.log(tag, 'batch', first.id, 'targets', a.operationId, b.operationId, 'retry', retry.operationId)
     console.log('Frozen batch exclusions, SIGKILL before and after dispatch, no redelivery, threshold, read access and one safe retry passed')
