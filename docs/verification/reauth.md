@@ -374,6 +374,17 @@
 | internal/modules/projects/app/setting_change.go#ReviewSetting | Acknowledge | #366 生效配置确认继承关系和固定来源 |
 | internal/modules/projects/app/setting_change.go#ApplySetting | ConsumeImpact | #366 写入前再次解析当前有效值并消费票据 |
 
+## 2A 应用与许可增量登记
+
+| 文件或函数 | 记号 | 用途及工单 |
+| --- | --- | --- |
+| web/src/features/clients/Editor.tsx | clientReview | #366 应用启停、撤销只核对影响，机器密钥轮换及新增授权保留身份复核 |
+| internal/modules/clients/app/change.go#Review | Acknowledge | #366 在用会话、授权码和同意记录按集合校验 |
+| internal/modules/clients/app/apply.go#Apply | ConsumeImpact | #366 状态和撤销操作在写事务内核对票据 |
+| web/src/features/licenses/Licenses.tsx | licenseReview | #366 续期、调限、换机和撤销等不签发新密钥的动作单独确认 |
+| internal/modules/licenses/app/manage.go#Review | Acknowledge | #366 按实时产品、绑定和占位核对影响 |
+| internal/modules/licenses/app/manage.go#Apply | ConsumeImpact | #366 重试仅允许查询同一请求的公开回执，不能重复取得密钥 |
+
 ## 更新与复验
 
 1. 在仓库根目录运行 `python3 -B -m unittest discover -s tools -p 'test_reauth.py'`。`tools/check.sh` 中现有的全量 unittest 发现也会执行它。
