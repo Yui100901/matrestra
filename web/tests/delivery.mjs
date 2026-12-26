@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createHmac } from 'node:crypto'
 import { launch, recordBuild, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, choose, enable, field, identifier, member, newProjectFrom, noOverflow, secret, text } from './live.mjs'
+import { api, apply, assign, bootstrap, button, choose, enable, field, identifier, member, newProjectFrom, noOverflow, secret, text, verifyCopy } from './live.mjs'
 
 import { areas, emptyInventory, jobDraft } from '../src/features/delivery/job.ts'
 import { fragment, supported } from '../src/features/delivery/templates.ts'
@@ -176,11 +176,16 @@ try {
       await apply(page, user.password)
       const [locked] = await Promise.all([page.waitForResponse(r => r.url().endsWith('/repositories/lock')), button(page, '锁定提交').click()])
       assert.equal(locked.status(), 200)
-      await text(page, a.sha).waitFor()
-      await text(page, b.sha).waitFor()
+      await identifier(page, a.sha).waitFor()
+      await identifier(page, b.sha).waitFor()
+      const algorithm = page.locator('code[title]').filter({ hasText: /^[a-f0-9]{8}…[a-f0-9]{8}$/i })
+      const digest = await algorithm.getAttribute('title')
+      assert.match(digest, /^[a-f0-9]{64}$/i)
+      await verifyCopy(page, '复制仓库锁定摘要', digest)
+      assert.ok(!(await page.locator('main').innerText()).includes(digest))
       await noOverflow(page)
       await view.goto(url + '/console/delivery')
-      await text(view, a.sha).waitFor()
+      await identifier(view, a.sha).waitFor()
       for (const label of ['配置仓库', '锁定提交']) assert.equal(await button(view, label).count(), 0)
       await api(view, url, 'delivery/releases', { projectId: project.id, offset: 0 }, 403)
       await api(view, url, 'delivery/repositories/lock', { projectId: project.id, revision: 1 }, 403)

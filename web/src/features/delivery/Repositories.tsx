@@ -4,6 +4,7 @@ import type { Project, RepoPage, RepoSet, RepoSpec } from '../../api/generated'
 import { Client, reason } from '../../api/client'
 import { LoadState, Panel } from '../../ui'
 import Sensitive from '../../patterns/Sensitive'
+import CopyableID from '../../patterns/CopyableID'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import s from '../../patterns/Fields.module.css'
@@ -100,11 +101,11 @@ export default function Repositories({ client, project }: { client: Client, proj
       {page.locks.map(m => <div key={m.id} className={s.row}>
         <div className={s.grow}>
           <strong>{new Date(m.createdAt).toLocaleString()}</strong> · 仓库修订 {m.revision} · {m.bytes} 字节
-          <div className={s.code}>版本 {m.id}</div>
-          <div className={s.code}>SHA-256 {m.digest}</div>
+          <div>版本 <CopyableID value={m.id} label="复制仓库锁定编号" /></div>
+          <div>SHA-256 <CopyableID value={m.digest} label="复制仓库锁定摘要" /></div>
           {m.pins.map(p => <div className={s.note} key={p.alias}>
             <strong>{p.alias} · {p.origin}</strong> · {p.directory} {p.credentialVersion > 0 && ' · 凭据版本 ' + p.credentialVersion}
-            <div className={s.code}>{p.commit}</div>
+            <div>提交 <CopyableID value={p.commit} label="复制提交编号" /></div>
           </div>)}
         </div>
       </div>)}
