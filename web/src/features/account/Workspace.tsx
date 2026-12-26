@@ -51,6 +51,7 @@ export default function Workspace(props: Context) {
   const visible = (point: string) => !point || account.permissions.includes(point) || account.scoped.includes(point)
   const links = pages.filter(p => (Array.isArray(p.permission) ? p.permission.some(visible) : visible(p.permission))
     && (!p.requires || p.requires.every(visible))
+    && (!p.available || p.available(account))
     && (p.id !== 'effective' || account.permissions.includes('iam.members'))
     && (!passwordPrompt || p.id === 'security')).map(p => ({ ...p, section: section(p.id) }))
   const workspace = useMemo<WorkspaceSelection>(() => ({

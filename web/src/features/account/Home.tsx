@@ -56,7 +56,7 @@ export default function Home(props: Context) {
     ...[...visible.keys()].filter(id => section(id) !== '个人'), 'capabilities', 'security'])])
   const limit = candidates.length >= 8 ? 8 : candidates.length >= 6 ? 6 : 4
   const shortcuts = candidates.slice(0, limit)
-  const status = features.filter(v => v.Overview && visible.has(v.id))
+  const status = features.filter(v => v.Overview && visible.has(v.id) && (!v.showOverview || v.showOverview(props.account)))
   const previous = picks(recent)
   const { space, member } = props.account
   return <div className={s.stack}>

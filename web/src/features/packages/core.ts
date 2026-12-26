@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { Context } from '../account/Workspace'
 import type { Client } from '../../api/client'
-import type { GraphPort } from '../../api/generated'
+import type { Account, GraphPort } from '../../api/generated'
 
 export type SettingControl = {
   context: Context
@@ -21,8 +21,10 @@ export type Entry = {
   keywords?: string[]
   icon: ReactNode
   permission: string | string[]
+  available?: (account: Account) => boolean
   Page: ComponentType<Context>
   Overview?: ComponentType<Context>
+  showOverview?: (account: Account) => boolean
   SettingPins?: ComponentType<SettingPinsProps>
   SettingBinding?: ComponentType<SettingControl>
 }
