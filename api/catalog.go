@@ -33,10 +33,23 @@ type CatalogViewRef struct {
 	ID       string `json:"id"`
 	Revision int64  `json:"revision"`
 }
+
+// CatalogRelation carries only the authorized destination. Reference
+// configuration, device credentials and installation keys stay with the owner.
+type CatalogRelation struct {
+	Kind          string `json:"kind"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	EnvironmentID string `json:"environmentId,omitempty"`
+	Environment   string `json:"environment,omitempty"`
+}
+
 type CatalogPage struct {
-	Items           []Resource       `json:"items"`
-	Total           int              `json:"total"`
-	Schema          *CatalogSchema   `json:"schema,omitempty"`
-	Profiles        []CatalogProfile `json:"profiles,omitempty"`
-	DocumentTargets []string         `json:"documentTargets,omitempty"`
+	OpenOwner       bool              `json:"openOwner,omitempty"`
+	Related         []CatalogRelation `json:"related,omitempty"`
+	Items           []Resource        `json:"items"`
+	Total           int               `json:"total"`
+	Schema          *CatalogSchema    `json:"schema,omitempty"`
+	Profiles        []CatalogProfile  `json:"profiles,omitempty"`
+	DocumentTargets []string          `json:"documentTargets,omitempty"`
 }

@@ -14,7 +14,10 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
-type Service struct{ access.Runtime }
+type Service struct {
+	access.Runtime
+	Related map[string]func(context.Context, *sql.Tx, access.Subject, api.Resource) ([]api.CatalogRelation, error)
+}
 
 func walk(ctx context.Context, tx *sql.Tx, space string, visit func(api.Resource)) error {
 	return walkPage(ctx, tx, space, false, func(v api.Resource, _ string) { visit(v) })
@@ -151,6 +154,9 @@ func (s *Service) page(ctx context.Context, q api.CatalogQuery, action, point st
 			if err := s.profiles(ctx, tx, a.Space, &out, point == "catalog.export"); err != nil {
 				return err
 			}
+		}
+		if q.ID != "" && len(out.Items) == 1 && !out.Items[0].Historical {
+			return s.destinations(ctx, tx, a, &out)
 		}
 		if point == "catalog.export" {
 			return s.Audit(ctx, tx, a, action, "catalog")
