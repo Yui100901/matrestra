@@ -93,6 +93,7 @@ try {
     await button(dialog, '继续编辑').click()
     await dialog.waitFor({ state: 'hidden' })
     assert.equal(await name.inputValue(), longName)
+    await button(admin, '角色管理的相关入口').press('Enter')
     const grants = admin.getByRole('link', { name: '授权记录' })
     await grants.press('Enter')
     await button(dialog, '继续编辑').click()

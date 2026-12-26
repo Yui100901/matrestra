@@ -120,6 +120,7 @@ try {
     await button(samples, '收起并返回设备').click()
     await compare.getByRole('link', { name: '群组控制', exact: true }).click()
     await button(compare, '冻结当前成员').waitFor()
+    await button(compare, '设备总览的相关入口').click()
     await compare.getByRole('link', { name: '设备观测', exact: true }).click()
     await compare.getByText(/最近有效值参与对比 3 \/ 3/).waitFor()
     await text(compare, '最大差值 25 个百分点').waitFor()

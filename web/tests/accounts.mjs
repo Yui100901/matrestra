@@ -147,6 +147,7 @@ try {
     await heading(person, '登录')
     console.log('Temporary password rotation, direct denial and live revocation passed')
 
+    await button(admin, '成员管理的相关入口').click()
     await link(admin, '空间管理').click()
     const east = admin.getByRole('group', { name: 'east', exact: true })
     await button(east, '重命名').click()

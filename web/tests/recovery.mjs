@@ -67,7 +67,8 @@ try {
     old.setDefaultTimeout(15000)
     await api(old, url, 'login', { space: 'east', handle: 'support', password: actor.password })
     await old.goto(url + '/console/nodes?node=' + target.id)
-    const devices = old.getByRole('link', { name: '设备接入', exact: true }).filter({ visible: true }).first()
+    await button(old, '设备总览的相关入口').click()
+    const devices = old.getByRole('navigation', { name: '功能导航' }).getByRole('link', { name: '设备接入', exact: true })
     await devices.waitFor()
     await old.getByRole('heading', { name: target.name, exact: true }).waitFor()
     await runtime.restart(async () => {

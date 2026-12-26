@@ -6,8 +6,15 @@
   border-right: 1px solid var(--line); padding: 0 14px; background: white; min-width: 0; }
 .rail .brand { margin: 0 10px; min-height: 68px; }
 .nav { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.entries { display: flex; flex-direction: column; min-height: 0; }
+.pinned { flex: none; display: grid; gap: 1px; padding: 3px 0 6px; border-bottom: 1px solid var(--line); }
 .groups { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
   padding: 3px 5px 12px 3px; margin-inline: -3px -9px; }
+/* Short windows and landscape phones need all remaining height for scrolling. */
+@media (max-height: 460px) {
+  .entries { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .entries .groups { flex: none; overflow: visible; margin-inline-end: 0; }
+}
 .section { display: grid; grid-template-columns: minmax(0,1fr); gap: 1px; }
 .section + .section { margin-top: 6px; }
 .toggle { display: flex; justify-content: space-between; align-items: center; background: transparent;
@@ -28,6 +35,7 @@
 .related { border-inline-start: 1px solid var(--line); margin: 2px 0 4px 21px; padding-inline-start: 4px; }
 .related a { font-size: 13px; padding-inline: 9px 4px; gap: 9px; }
 .related a svg { font-size: 16px; }
+.nav :is(a, .toggle, .more):focus-visible { outline-offset: -3px; }
 .nav a:hover { background: var(--subtle); color: var(--ink); }
 .nav a[aria-current] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .footer { margin: auto 10px 0; padding: 18px 0; color: var(--muted); border-top: 1px solid var(--line); }
