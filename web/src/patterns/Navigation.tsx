@@ -16,6 +16,7 @@ type Navigation = {
   recent: string[]
   params: URLSearchParams
   navigate: (href: string, replace?: boolean) => void
+  replaceQuery: (edit: (params: URLSearchParams) => void) => void
   node: string
   selectNode: (id: string) => void
 }
