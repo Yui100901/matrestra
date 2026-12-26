@@ -1639,17 +1639,33 @@ export interface SSHApply {
   change: SSHChange;
   token: string;
 }
+export interface ProjectDeliveryCard {
+  repositories: number;
+  latestKind?: string;
+  latestStatus?: string;
+  latestAt?: number;
+}
+export interface ProjectCard {
+  environments: number;
+  delivery?: ProjectDeliveryCard | null;
+}
 export interface Project {
   id: string;
   name: string;
   revision: number;
   retired: boolean;
+  description?: string;
+  updatedAt?: number;
+  card?: ProjectCard | null;
 }
 export interface ProjectPage {
   items: Array<Project>;
   total: number;
 }
 export interface ProjectQuery {
+  cards?: boolean;
+  filter?: string;
+  order?: string;
   keyword: string;
   offset: number;
   limit: number;
@@ -1778,6 +1794,8 @@ export interface ProjectImpact {
   requiresProof: boolean;
 }
 export interface ProjectChange {
+  description?: string;
+  distinctName?: boolean;
   action: string;
   projectId: string;
   revision: number;
