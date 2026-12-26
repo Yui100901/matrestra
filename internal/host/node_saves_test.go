@@ -218,3 +218,64 @@ func TestInventoryRenameWithoutEndpoints(t *testing.T) {
 		t.Fatal("rebound capabilities without confirmation", err)
 	}
 }
+
+func TestInventoryFrozenTargetsIgnoreStalePeers(t *testing.T) {
+	h := featureFixture(t, catalog.Bundle, nodes.Bundle)
+	s := nodeService(h)
+	_, actor, _ := h.operator(t, "planner", "nodes.types", "nodes.define", "nodes.create", "nodes.read", "nodes.manage", "nodes.groups")
+	ty := nodeType(t, s, actor, "灯")
+	newLamp := func(name string) api.Node {
+		t.Helper()
+		n, err := s.Save(actor, api.SaveNode{Change: api.NodeChange{
+			Action: "create", TypeID: ty.ID, Version: ty.Version, Name: name, Endpoints: []api.NodeEndpoint{},
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	target := newLamp("共用灯")
+	peers := []api.Node{newLamp("东灯"), newLamp("西灯")}
+	for _, peer := range peers {
+		g := saveGroup(t, s, actor, api.NodeGroup{Name: peer.Name + "组", Members: []api.NodePlacement{
+			{ID: target.ID, Revision: target.Revision}, {ID: peer.ID, Revision: peer.Revision},
+		}})
+		if _, err := s.Freeze(actor, g); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rename := func(n api.Node) api.NodeChange {
+		return api.NodeChange{Action: "update", ID: n.ID, Revision: n.Revision, Name: n.Name + "改名",
+			TypeID: n.TypeID, Version: n.Version, Endpoints: []api.NodeEndpoint{}}
+	}
+	review := func(n api.Node) api.SaveNode {
+		t.Helper()
+		c := rename(n)
+		ticket, err := s.Review(actor, api.NodeReview{Change: c})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return api.SaveNode{Change: c, Token: ticket.Token}
+	}
+	pending := review(target)
+	for i, peer := range peers {
+		// Only a peer's node revision changes. The group and the shared
+		// target retain their revisions, but this group's snapshot is stale.
+		if _, err := s.Save(actor, review(peer)); err != nil {
+			t.Fatal(err)
+		}
+		p, err := s.Preview(actor, rename(target))
+		live := i == 0
+		if err != nil || !p.Referenced || p.Frozen != live || p.RequiresConfirmation != live {
+			t.Fatal("remaining live snapshots", i, p.Frozen, p.RequiresConfirmation, err)
+		}
+		if live {
+			if _, err := s.Save(actor, pending); !errors.Is(err, access.ErrConflict) {
+				t.Fatal("changed frozen set with unchanged visible risk", err)
+			}
+		}
+	}
+	if _, err := s.Save(actor, api.SaveNode{Change: rename(target)}); err != nil {
+		t.Fatal("stale peers blocked a direct rename", err)
+	}
+}
