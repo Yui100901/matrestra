@@ -49,7 +49,10 @@ if [[ $suite != web ]]; then
   (cd .. && bash tools/check-agent.sh --console)
 fi
 case $suite in
-  all) npm test ;;
+  all)
+    npm test
+    npm run test:navigation
+    ;;
   web) npm run test:console ;;
   web-integration) npm run test:integration ;;
 esac
