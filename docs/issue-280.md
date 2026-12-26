@@ -14,7 +14,7 @@
 | [#274](https://github.com/Yui100901/matrestra/issues/274) | 在 `/console/vault` 的复核窗口输入密文，按用途选引用目标或手填。在 `/console/logs` 从有权读取的服务、主机或任务选目标。在 `/console/ai` 核对管理员配置指引和普通成员的离线工作台。 | `vault.mjs`、`logs.mjs`、`ai.mjs` |
 | [#275](https://github.com/Yui100901/matrestra/issues/275) | `/console/inbox` 汇总本人的可见通知和订阅告警，可筛选未读、标为已读、跳到 `/console/telemetry` 对应节点。`/console/scenes` 指向项目环境、模板、实例与发布操作。 | `telemetry.mjs`、`scenes.mjs` |
 | [#276](https://github.com/Yui100901/matrestra/issues/276) | 在 `/console/members` 改显示名、经二次验证签发一次性密码。旧会话立即失效，首次登录必须改密。在 `/console/spaces` 修改空间名后核对顶栏与审计。 | `accounts.mjs` |
-| [#277](https://github.com/Yui100901/matrestra/issues/277) | 在 `/console/notifications` 依次完成 [SMTP 凭据引用、邮箱验证、测试投递、偏好和回执核对](notifications.md)。设备与服务联动使用完整包。 | `notifications.mjs` |
+| [#277](https://github.com/Yui100901/matrestra/issues/277) | 在 `/console/notifications` 依次完成 [SMTP 凭据引用、邮箱验证、测试投递、偏好和回执核对](notifications.md)。设备与服务联动使用完整包。 | `notifications.mjs`、`mail-receipt.mjs` |
 | [#278](https://github.com/Yui100901/matrestra/issues/278) | 在 `/console/ai` 查看[受限工具评审](assistant-controls.md)。由三名不同人员分别配置策略、发起提案、独立复核。执行后返回原业务运行核对结果。 | `ai-controls.mjs`、`ai-approval.mjs` |
 | [#279](https://github.com/Yui100901/matrestra/issues/279) | 在 `/console/modules` 打开[宿主配置自检](host-checks.md)，按变量名查看八类依赖的加载状态、数量与当前空间待核对数量。 | `module-checks.mjs` |
 
