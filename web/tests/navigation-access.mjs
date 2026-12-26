@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
 import { api, assign, button, field, member, text } from './live.mjs'
 import { fixtures, optional, paths, root } from './navigation-cases.mjs'
+import { preferences } from './menu-layout.mjs'
 
 const nav = page => page.getByRole('navigation', { name: '功能导航' })
 const search = page => field(nav(page), '查找菜单')
@@ -108,6 +109,8 @@ async function inactive(browser, tag) {
       }
       console.log('pass', tag ? 'inactive' : 'core', p.id)
     }
+    const headings = await nav(admin).getByRole('button').evaluateAll(list => list.map(b => b.textContent).filter(Boolean))
+    assert.deepEqual(headings, ['空间管理'])
     await admin.goto(url + '/console/authorize')
     if (tag) {
       // A compiled but disabled consent endpoint cannot offer a decision.
@@ -143,6 +146,17 @@ async function partial(page, admin, url, user, data, all) {
   await text(nav(page), '没有匹配的功能').waitFor()
   await search(page).press('Enter')
   assert.equal(new URL(page.url()).pathname, '/console/members')
+  await search(page).press('Escape')
+  await preferences(page, async dialog => {
+    assert.equal(await dialog.getByRole('checkbox').count(), 1)
+    await dialog.getByRole('checkbox', { name: '空间管理' }).waitFor()
+    await button(dialog, '恢复旧版菜单').click()
+  })
+  await find(page, entry('spaces'), false)
+  await status(page, url, entry('spaces'), 403)
+  await unavailable(page, url, entry('spaces'))
+  await visit('members')
+  await preferences(page, dialog => button(dialog, '全部精简').click())
   await remove(members)
   await denied(page)
 
@@ -235,6 +249,10 @@ async function isolated(browser) {
       await title(page, p.label)
       await find(page, p, true)
       await status(page, url, p, 200)
+      if (p.id === 'grant-groups' || p.id === 'delegation') {
+        await status(page, url, all.find(item => item.id === 'members'), 403)
+        await find(page, all.find(item => item.id === 'effective'), false)
+      }
       assert.deepEqual(problems, [], p.id + ' unexpected requests')
       // No reload or re-login between revocation and loss of the live view.
       await revoke(admin, url, grant)
