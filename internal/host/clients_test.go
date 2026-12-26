@@ -4,6 +4,7 @@ package host
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
@@ -60,7 +61,11 @@ func (h *clientLab) previewClient(t *testing.T, c api.ClientChange) (api.ClientI
 	if err != nil {
 		t.Fatal("preview", c.Action, err)
 	}
-	ticket, err := h.registry.Review(h.ctx, api.ClientReview{Change: c, Proof: operatorProof()})
+	review := api.ClientReview{Change: c}
+	if c.Action == "register" || c.Action == "grant" || c.Action == "rotate" {
+		review.Proof = operatorProof()
+	}
+	ticket, err := h.registry.Review(h.ctx, review)
 	if err != nil {
 		t.Fatal("review", c.Action, err)
 	}
@@ -89,7 +94,9 @@ func (h *clientLab) reject(t *testing.T, c api.ClientChange) {
 
 func (h *clientLab) tablet(t *testing.T) api.ClientApp {
 	t.Helper()
-	app := h.edit(t, registerClient(publicRegistration())).Application
+	p := publicRegistration()
+	p.Name += "-" + rand.Text()
+	app := h.edit(t, registerClient(p)).Application
 	if app.Enabled || app.HasKey {
 		t.Fatal("activated on registration")
 	}

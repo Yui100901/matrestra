@@ -80,6 +80,10 @@ type ClientChange struct {
 }
 
 type ClientImpact struct {
+	AffectedGrantIDs []string     `json:"affectedGrantIds,omitempty"`
+	AffectedCodes    int64        `json:"affectedCodes"`
+	AffectedConsents int64        `json:"affectedConsents"`
+	SessionRevision  string       `json:"sessionRevision,omitempty"`
 	AffectedSessions int64        `json:"affectedSessions"`
 	Application      ClientApp    `json:"application"`
 	Grant            *ClientGrant `json:"grant"`

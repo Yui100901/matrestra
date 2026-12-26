@@ -44,12 +44,25 @@ func TestClientGrantApplicationSubjectAndLifetime(t *testing.T) {
 		edit(&bad)
 		h.reject(t, clientGrant(apple, bad))
 	}
-	_, ticket := h.previewClient(t, clientGrant(apple, g))
+	grant := clientGrant(apple, g)
+	_, stop := h.previewClient(t, appChange(apple, "disable"))
+	if ticket, err := h.registry.Review(h.ctx, api.ClientReview{Change: grant}); err == nil || ticket.Token != "" {
+		t.Fatal("grant without identity proof")
+	}
+	for _, token := range []string{"", stop.Token} {
+		if _, err := h.registry.Apply(h.ctx, api.ClientApply{Change: grant, Token: token}); err == nil {
+			t.Fatal("granted scope with an impact ticket")
+		}
+	}
+	_, ticket := h.previewClient(t, grant)
 	ticket.Change.AppID = other.ID
 	if _, err := h.registry.Apply(h.ctx, ticket); err == nil {
 		t.Fatal("ticket transferred")
 	}
 	a := *h.edit(t, clientGrant(apple, g)).Grant
+	if _, err := h.registry.Apply(h.ctx, stop); err == nil {
+		t.Fatal("disabled despite a new, unreviewed grant")
+	}
 	h.state(t, a, "active")
 	h.reject(t, clientGrant(apple, g))
 	c := appChange(other, "revoke")

@@ -20,7 +20,12 @@ func (s *Service) Apply(ctx context.Context, in api.ClientApply) (api.ClientResu
 		if err != nil {
 			return err
 		}
-		if err = s.Consume(ctx, tx, in.Token, "clients.apply", d); err != nil {
+		if impactOnly(d.Change.Action) {
+			err = s.ConsumeImpact(ctx, tx, in.Token, "clients.apply", d)
+		} else if d.Change.Action != "register" || in.Token != "" {
+			err = s.Consume(ctx, tx, in.Token, "clients.apply", d)
+		}
+		if err != nil {
 			return err
 		}
 		now := s.Bus.Now().UnixMilli()
