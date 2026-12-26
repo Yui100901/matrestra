@@ -34,7 +34,7 @@ export default function ScopePicker({ value, targets, change }: {
           options.set(id, !options.has(id) || options.get(id) === label ? label : id)
         }
         return <label key={key} className={s.label}>{title}
-          <Select aria-label={title} placeholder={'选择' + title} value={value[key] || undefined}
+          <Select aria-label={title} placeholder={'选择' + title} value={options.has(value[key]) ? value[key] : undefined}
             disabled={!options.size} showSearch={{ filterOption: (q, v) => matchesSearch(q, ...nameTerms(v?.label)) }}
             options={Array.from(options, ([value, label]) => ({ label, value }))}
             optionRender={v => <span className={s.scopeOption}>{v.label}</span>}
