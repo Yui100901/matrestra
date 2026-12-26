@@ -67,6 +67,10 @@ func (h *licenseLab) seats(t *testing.T, id string, want int) api.LicenseDetail 
 	if count != want || shown != count || view.Occupied != count {
 		t.Fatalf("want %d seats, database %d, detail %d, flags %d", want, count, view.Occupied, shown)
 	}
+	page, err := h.licensing.Search(h.seller, api.LicenseQuery{ProductID: view.License.ProductID, Match: id, Limit: 1})
+	if err != nil || len(page.Items) != 1 || page.AsOf != view.AsOf || page.Items[0].Occupied != view.Occupied || page.Items[0].Bound != len(view.Bindings) {
+		t.Fatalf("seat and binding summary disagrees with detail, page=%+v err=%v", page, err)
+	}
 	return view
 }
 
