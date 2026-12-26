@@ -1,5 +1,6 @@
+import { newRequestId } from '../../api/requestId'
 import { useEffect, useState } from 'react'
-import { Alert, Button, Select } from 'antd'
+import { Alert, Button, ConfigProvider, Select } from 'antd'
 import { Failure, reason, type Client } from '../../api/client'
 import type { IssuedKey, LicenseChange, LicenseDetail, LicenseImpact, LicensePage, LicenseQuery, LicenseResult, Product } from '../../api/generated'
 import { targetParam } from '../../patterns/targetParam'
@@ -17,7 +18,7 @@ import Editor from './Editor'
 import Listing from './Listing'
 import { useSeats } from './useSeats'
 import LicenseRecord, { Issued } from './Record'
-import { summary, titles, warnings } from './policy'
+import { snapshot, summary, titles, warnings } from './policy'
 import s from '../../patterns/Fields.module.css'
 
 export default function Licenses({ account, client }: Context) {
@@ -97,14 +98,17 @@ function ProductLicenses({ client, productId, product, rights, canIssue, options
   const [failure, fail] = useState('')
   const [epoch, bump] = useState(0)
   const [draft, edit] = useState<LicenseChange>()
+  // Only unsigned terms and count stay in this product view. Never retain
+  // a proof, an uncertain request, a key or a cutover attestation here.
+  const [parked, park] = useState<Pick<LicenseChange, 'count' | 'terms'>>()
   const [uncertain, reconcile] = useState(false)
   const [plan, review] = useState<Plan>()
   const [excess, block] = useState<string[]>([])
   const [keys, reveal] = useState<IssuedKey[]>([])
   const [notice, announce] = useState('')
   const { run, busy, error, clear } = useAction()
-  useSeats(client, draft || busy ? undefined : detail, display, fail)
-  useDraft(!!draft || !!plan || keys.length > 0)
+  useSeats(client, draft || plan || busy ? undefined : detail, display, fail)
+  const discard = useDraft(!!draft || !!plan || !!parked || keys.length > 0)
   useListPosition(memory, !!page, id ? undefined : { keyword: query.match, licenseList: {
     productId, archived: query.archived, state: query.state, offset: query.offset,
   } })
@@ -146,20 +150,22 @@ function ProductLicenses({ client, productId, product, rights, canIssue, options
     clear()
     announce('')
     block([])
-    const c: LicenseChange = { action, requestId: crypto.randomUUID(), productId, id: v?.id ?? '', revision: v?.revision ?? 0 }
+    const c: LicenseChange = { action, requestId: newRequestId(), productId, id: v?.id ?? '', revision: v?.revision ?? 0 }
     if (action === 'issue') {
-      c.count = 1
-      c.terms = { durationSeconds: 30 * 86400, bindingLimit: 1, seatLimit: 1, entitlements: [] }
+      c.count = parked?.count ?? 1
+      c.terms = parked?.terms ?? { durationSeconds: 30 * 86400, bindingLimit: 1, seatLimit: 1, entitlements: [] }
     }
     if (bindingId) c.bindingId = bindingId
     if (action === 'limits' && v) c.limits = { bindingLimit: v.terms.bindingLimit, seatLimit: v.terms.seatLimit }
     if (action === 'renew' || action === 'shorten') c.seconds = 3600
     if (action === 'cleanup') c.before = Date.now()
-    edit(c)
+    if (['issue', 'renew', 'shorten', 'transfer', 'limits'].includes(action)) edit(c)
+    else preview(c)
   }
   function finish(c: LicenseChange, r: LicenseResult) {
     reconcile(false)
     edit(undefined)
+    if (c.action === 'issue') park(undefined)
     if (r.keys?.length) reveal(r.keys)
     announce(r.repeated ? '已核对原回执，未重复执行。许可标识 ' + r.ids.join('、') :
       titles[c.action] + '成功 · ' + (c.action === 'issue' ? r.ids.length + ' 份' : '修订 ' + r.revision))
@@ -174,7 +180,10 @@ function ProductLicenses({ client, productId, product, rights, canIssue, options
     try {
       finish(c, await client.call('licenseApply', { change: c, token }))
     } catch (err) {
-      if (!(err instanceof Failure) || err.status >= 500) reconcile(true)
+      if (!(err instanceof Failure) || err.status >= 500) {
+        edit(c)
+        reconcile(true)
+      }
       throw err
     }
   }
@@ -194,11 +203,16 @@ function ProductLicenses({ client, productId, product, rights, canIssue, options
     })
   }
 
+  async function unchanged({ change, impact }: Plan) {
+    return snapshot(await client.call('licensePreview', change)) === snapshot(impact)
+  }
+
   return <>
     <div className={s.fields}>
       <label className={s.field}>当前产品<Select aria-label="当前产品" value={productId} showSearch={{ optionFilterProp: 'label' }}
         options={[{ value: '', label: '全部获准产品' }, ...options]}
-        disabled={busy || !!draft || !!plan || keys.length > 0} onChange={select} /></label>
+        disabled={busy || !!draft || !!plan || keys.length > 0}
+        onChange={id => parked ? discard(() => select(id), '切换产品将清除暂存条款。', '清除并切换') : select(id)} /></label>
       {!draft && <div className={s.actions}>
         {id && <Button disabled={busy} onClick={() => {
           if (fromList) history.back()
@@ -206,10 +220,14 @@ function ProductLicenses({ client, productId, product, rights, canIssue, options
         }}>返回清单</Button>}
         {product && returnPath !== '/console/products' && <PageLink to="products" params={{ product: product.id }} label="查看产品" />}
         <Button disabled={busy} onClick={() => void run(async () => { await reload(); open(id) })}>刷新状态</Button>
-        {!id && rights.includes('licenses.issue') && <Button type="primary" disabled={busy} onClick={() => start('issue')}>签发许可</Button>}
+        {!id && rights.includes('licenses.issue') && <Button type="primary" disabled={busy} onClick={() => start('issue')}>
+          {parked ? '继续编辑条款' : '签发许可'}</Button>}
       </div>}
     </div>
     {!productId && canIssue && <div className={s.muted}>签发新许可前，请先选择要授权的产品。</div>}
+    {parked && !draft && !id && <Alert showIcon type="info" title="条款已暂存，尚未签发"
+      description="暂存内容仅在当前页面保留。离开、刷新或切换产品后清除。"
+      action={<Button disabled={busy} onClick={() => discard(() => park(undefined), '清除后无法恢复暂存的条款。', '确认清除')}>清除暂存</Button>} />}
     {notice && <Alert showIcon type="success" title={notice} />}
     {(failure || error) && <Alert showIcon type="error" title={failure || error} />}
     {excess.length > 0 && <Alert showIcon type="warning" title="绑定数超过新上限，请先明确解绑"
@@ -217,18 +235,27 @@ function ProductLicenses({ client, productId, product, rights, canIssue, options
     {draft && uncertain ? <Alert type="warning" showIcon title="执行结果尚未确认"
       description="请使用原请求核对回执。已提交的操作不会再次执行，签发密钥也不会重新显示。"
       action={<Button loading={busy} disabled={busy} aria-label="核对原请求" aria-busy={busy} onClick={() => preview(draft)}>核对原请求</Button>} /> :
-      draft ? <Editor draft={draft} product={product} current={detail?.license} busy={busy}
-      edit={next => { clear(); block([]); edit(next) }} check={() => preview(draft)}
-      latest={() => void run(async () => { display(await client.call('licenseDetail', { id, productId })) })} /> :
+      draft ? <ConfigProvider componentDisabled={busy}><Editor draft={draft} product={product} current={detail?.license} busy={busy}
+        park={() => {
+          if (busy || !draft.terms || draft.cutover) return
+          park({ count: draft.count, terms: draft.terms })
+          clear()
+          edit(undefined)
+        }}
+        edit={next => { clear(); block([]); edit(next) }} check={() => preview(draft)}
+        latest={() => void run(async () => { display(await client.call('licenseDetail', { id, productId })) })} /></ConfigProvider> :
       id ? detail ? <LicenseRecord data={detail} rights={rights} busy={busy} start={start} /> :
         !failure && <LoadState state="loading" /> :
         <Listing canIssue={rights.includes('licenses.issue')} query={query} data={page} busy={busy} failed={!!failure}
           labels={new Map(options.map(o => [o.value, o.label]))}
           open={v => navigate('/console/licenses?' + new URLSearchParams({ product: v.productId, license: v.id }))}
           update={fields => { list(undefined); search({ ...query, offset: 0, ...fields }) }} />}
-    {plan && <Sensitive client={client} title={'复核 · ' + titles[plan.change.action]}
+    {plan && <Sensitive client={client} title={(plan.change.action === 'issue' ? '复核 · ' : '确认 · ') + titles[plan.change.action]}
       danger={warnings[plan.change.action] ?? '请核对许可、修订和操作范围。'} close={() => review(undefined)}
-      verify={proof => client.call('licenseReview', { change: plan.change, proof })}
+      unchanged={() => unchanged(plan)}
+      {...(plan.change.action === 'issue'
+        ? { verify: proof => client.call('licenseReview', { change: plan.change, proof }) }
+        : { acknowledge: () => client.call('licenseReview', { change: plan.change }) })}
       submit={token => submit(plan.change, token)}>
       <Details values={summary(plan.change, plan.impact)} />
     </Sensitive>}

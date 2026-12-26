@@ -72,6 +72,7 @@ func planDisplacement(ctx context.Context, tx *sql.Tx, space string, o *operatio
 		if c.BindingID != "" && c.BindingID != v.binding {
 			continue
 		}
+		o.Occupied = append(o.Occupied, v.installation)
 		if c.Limits != nil && (c.Limits.SeatLimit == 0 || i < c.Limits.SeatLimit) {
 			continue
 		}

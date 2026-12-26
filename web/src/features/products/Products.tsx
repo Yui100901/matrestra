@@ -166,10 +166,10 @@ export default function Products({ account, client }: Context) {
       danger={plan.impact.requiresProof ? '将扩大可用功能或放宽准入条件。请核对权益变更并验证身份。'
         : warnings[plan.change.action] ?? '请核对目标和变更范围。操作会记录审计。'}
       close={() => review(undefined)}
+      unchanged={async () => JSON.stringify(await client.call('productPreview', plan.change)) === JSON.stringify(plan.impact)}
       {...(plan.impact.requiresProof
         ? { verify: proof => client.call('productReview', { change: plan.change, proof }) }
-        : { acknowledge: () => client.call('productReview', { change: plan.change }),
-            unchanged: async () => JSON.stringify(await client.call('productPreview', plan.change)) === JSON.stringify(plan.impact) })}
+        : { acknowledge: () => client.call('productReview', { change: plan.change }) })}
       submit={token => save(plan.change, token)}>
       <Details values={[...summary(detail, plan.change),
         ['产品修订', plan.change.revision + ' → ' + plan.impact.nextRevision],

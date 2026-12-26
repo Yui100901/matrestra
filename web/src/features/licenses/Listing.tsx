@@ -32,7 +32,7 @@ export default function Listing({ canIssue, query, data, busy, failed, update, o
         <NextStep kind="filtered" clear={() => update({ match: '', state: '', offset: 0 })} /> :
         !query.productId ? <NextStep kind="empty" message={query.archived ? '获准产品中没有可见的归档许可。' : '获准产品中没有可见的当前许可。'} /> :
         query.archived ? <NextStep kind="empty" message="此产品没有可见的归档许可，可返回当前许可查看。" /> :
-        canIssue ? <NextStep kind="empty" message="该产品暂无当前许可。点击「签发许可」设置有效期和设备数量。" /> :
+        canIssue ? <NextStep kind="empty" message="该产品暂无当前许可。签发前请设置有效期和设备数量。" /> :
         <NextStep kind="readonly" message="该产品暂无当前许可。需要签发时，请联系有许可签发权限的成员。" />)}
       {!!data.items.length && <div className={s.muted}>占用统计时间 {at(data.asOf)}</div>}
       {data.items.map(v => <article className={s.row} key={v.id} data-list-row={v.id} aria-label={'许可 ' + v.id}>

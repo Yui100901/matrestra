@@ -45,13 +45,13 @@ func Index(ctx context.Context, tx *sql.Tx, space string, v api.Resource) error 
 	// Keys, kind, owning module and the full authorization tuple cannot be
 	// rebound. A tombstone cannot be overwritten by a late projection.
 	res, err := tx.ExecContext(ctx, `INSERT INTO catalog_entries
- (space_id,id,owner,kind,name,project,environment,node,object_id,revision,retired)
- VALUES(?,?,?,?,?,?,?,?,?,?,?)
- ON CONFLICT(space_id,id) DO UPDATE SET name=excluded.name,revision=excluded.revision,retired=excluded.retired
+ (space_id,id,owner,kind,name,project,environment,node,object_id,revision,retired,updated_at)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+ ON CONFLICT(space_id,id) DO UPDATE SET name=excluded.name,revision=excluded.revision,retired=excluded.retired,updated_at=excluded.updated_at
  WHERE catalog_entries.retired=0 AND catalog_entries.revision<excluded.revision
  AND catalog_entries.owner=excluded.owner AND catalog_entries.kind=excluded.kind
  AND catalog_entries.project=excluded.project AND catalog_entries.environment=excluded.environment
- AND catalog_entries.node=excluded.node AND catalog_entries.object_id=excluded.object_id`, space, v.ID, v.Owner, v.Kind, v.Name, sc.Project, sc.Environment, sc.Node, sc.Object, v.Revision, v.Retired)
+ AND catalog_entries.node=excluded.node AND catalog_entries.object_id=excluded.object_id`, space, v.ID, v.Owner, v.Kind, v.Name, sc.Project, sc.Environment, sc.Node, sc.Object, v.Revision, v.Retired, v.UpdatedAt)
 	if err != nil {
 		return err
 	}

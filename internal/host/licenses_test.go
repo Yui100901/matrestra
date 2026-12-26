@@ -59,7 +59,11 @@ func (h *licenseLab) command(t *testing.T, actor context.Context, c api.LicenseC
 	if _, err := h.licensing.Preview(actor, c); err != nil {
 		t.Fatal("preview", c.Action, err)
 	}
-	ticket, err := h.licensing.Review(actor, api.LicenseReview{Change: c, Proof: operatorProof()})
+	review := api.LicenseReview{Change: c}
+	if c.Action == "issue" {
+		review.Proof = operatorProof()
+	}
+	ticket, err := h.licensing.Review(actor, review)
 	if err != nil {
 		t.Fatal("review", c.Action, err)
 	}
