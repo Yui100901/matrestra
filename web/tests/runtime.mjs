@@ -77,11 +77,10 @@ export async function addresses(n) {
   }
 }
 
-export function certificate(root) {
-  const create = tool => execFileSync(tool, ['req', '-x509', '-newkey', 'ed25519', '-nodes', '-days', '1', '-subj', '/CN=localhost',
-    '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', 'server.key', '-out', 'server.pem'], { cwd: root, stdio: 'pipe' })
+export function openssl(root, args) {
+  const run = tool => execFileSync(tool, args, { cwd: root, stdio: 'pipe' })
   try {
-    create('openssl')
+    return run('openssl')
   } catch (err) {
     if (err.code !== 'ENOENT' || process.platform !== 'win32') throw err
     // Git for Windows normally adds only its cmd directory to PATH.
@@ -89,8 +88,13 @@ export function certificate(root) {
       process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, 'Programs')].filter(Boolean)
       .map(base => join(base, 'Git', 'usr', 'bin', 'openssl.exe')).find(file => existsSync(file))
     if (!bundled) throw err
-    create(bundled)
+    return run(bundled)
   }
+}
+
+export function certificate(root) {
+  openssl(root, ['req', '-x509', '-newkey', 'ed25519', '-nodes', '-days', '1', '-subj', '/CN=localhost',
+    '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', 'server.key', '-out', 'server.pem'])
   chmodSync(join(root, 'server.key'), 0o600)
   return readFileSync(join(root, 'server.pem'))
 }
