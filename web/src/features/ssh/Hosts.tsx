@@ -24,13 +24,13 @@ export default function Hosts({ account, client }: Context) {
       actions={create && <PageLink to="nodes" params={{ register: 'server' }} label="登记服务器" />} />
     <Panel title="接入服务器">
       <ol>
-        <li>发布服务器（server）类型，登记该类型的节点。</li>
+        <li>选择内置服务器类型直接登记，也可选用自定义类型。</li>
         <li>在节点中添加 SSH 端点，填入主机地址和端口。</li>
         <li>在凭据管理为此端点分配连接引用，在节点详情绑定用户和凭据版本。</li>
         <li>观测主机指纹，通过独立可信渠道核对完整指纹，再核验并进行只读连通测试。</li>
       </ol>
       <div className={s.actions}>
-        {has(account, 'nodes.define') && <PageLink to="node-types" params={{ kind: 'server' }} label="创建服务器类型" />}
+        {has(account, 'nodes.define') && <PageLink to="node-types" params={{ kind: 'server' }} label="创建自定义服务器类型" />}
         {manage && <PageLink to="vault" label="分配连接引用" />}
       </div>
       {!manage && <span className={s.muted}>如需配置接入，请向管理员申请相应服务器的 SSH 配置权限。</span>}

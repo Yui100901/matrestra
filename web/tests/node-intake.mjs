@@ -46,7 +46,7 @@ async function checkWidth(browser, viewport) {
       await noOverflow(page)
     }
 
-    // With no available types a registration-only user can refresh after
+    // With only the built-in type a registration-only user can refresh after
     // another operator publishes one. No protected list or editor is exposed.
     const forbidden = []
     limited.on('request', r => {
@@ -56,7 +56,10 @@ async function checkWidth(browser, viewport) {
     await button(limited, '登记节点').click()
     await limited.getByText(/没有发布类型权限/).waitFor()
     assert.equal(await button(limited, '新建类型').count(), 0)
-    await text(limited, '还没有已发布的节点类型').waitFor()
+    const [builtin] = await api(limited, url, 'nodes/types')
+    assert.equal(builtin.builtin, true)
+    assert.equal(builtin.kind, 'server')
+    await box(limited, '选择节点类型').waitFor()
     assert.ok(await button(limited, '预览登记影响').isDisabled())
 
     // Open from device onboarding in a genuinely empty space. Keep the node
@@ -153,7 +156,6 @@ async function checkWidth(browser, viewport) {
     // A registration-only principal may choose a released type without
     // reading nodes or reaching either publication endpoint.
     await button(limited, '刷新类型').click()
-    await text(limited, '还没有已发布的节点类型').waitFor({ state: 'hidden' })
     await choose(limited, '选择节点类型', '流量表 · 版本 1')
     await field(limited, '节点名称').fill('受限登记')
     await button(limited, '预览登记影响').click()
@@ -173,7 +175,7 @@ async function checkWidth(browser, viewport) {
     // The server committed, but the response was lost. No automatic replay.
     await page.goto(url + '/console/ssh')
     await page.getByRole('link', { name: '登记服务器' }).click()
-    await text(page, '还没有已发布的服务器类型').waitFor()
+    await text(page, '服务器 · 服务器（内置） · 版本 1').waitFor()
     await fill('节点名称', '一号机')
     await click('创建服务器类型')
     assert.ok(await box(page, '节点类别').isDisabled())
