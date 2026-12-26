@@ -15,11 +15,11 @@ function write(params: URLSearchParams, id: Target, environment = '') {
   if (id && environment) params.set('environment', environment)
 }
 
-export function useProjectTarget() {
+export function useProjectTarget(requireProject = false) {
   const { workspace, params, replaceQuery } = useNavigation()
   const [target, change] = useState<Target>(() => {
     const values = params.getAll('project')
-    if (!values.length) return workspace.project
+    if (!values.length) return requireProject ? null : workspace.project
     if (values.length !== 1 || !values[0]?.trim() || values[0].trim() !== values[0]) return null
     return values[0]
   })

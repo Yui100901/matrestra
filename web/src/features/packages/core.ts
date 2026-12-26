@@ -26,5 +26,6 @@ export type Entry = {
   Overview?: ComponentType<Context>
   SettingPins?: ComponentType<SettingPinsProps>
   SettingBinding?: ComponentType<SettingControl>
+  ProjectSummary?: ComponentType<{ client: Client; projectId: string }>
 }
 export const features: Entry[] = []

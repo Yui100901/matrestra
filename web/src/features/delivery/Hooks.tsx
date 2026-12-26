@@ -8,6 +8,7 @@ import { Client } from '../../api/client'
 import { LoadState, Panel } from '../../ui'
 import { useAction } from '../../patterns/useAction'
 import CopyableID from '../../patterns/CopyableID'
+import { useDraft } from '../../patterns/useDraft'
 import { useRead } from '../../patterns/useRead'
 import Sensitive from '../../patterns/Sensitive'
 import { checkoutFailure } from './Capacity'
@@ -29,6 +30,7 @@ export default function Hooks({ client, project }: { client: Client, project: Pr
   const [aliases, options] = useState<string[]>([])
   const [draft, edit] = useState<RepoTrigger>()
   const [review, confirm] = useState<RepoTrigger>()
+  useDraft(!!draft)
   const [rules, list] = useState<GraphRule[]>([])
   const [notice, report] = useState('')
   const { busy, run, error } = useAction()

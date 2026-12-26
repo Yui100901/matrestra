@@ -106,7 +106,10 @@ export default function Deployments({ client, project }: { client: Client, proje
   return <div className={s.stack}>
     {(invalid || opened !== null) && <DeploymentDetail client={client} target={{ projectId, id: opened ?? '' }} close={() => {
       warn(false)
-      replaceQuery(query => query.delete('deployment'))
+      replaceQuery(query => {
+        query.delete('deployment')
+        query.set('panel', 'deploy')
+      })
     }} />}
     {detail && targets && <Targets client={client} detail={detail} data={targets} reload={reload} />}
     {targets?.canDeploy && <Panel title="部署历史版本">
