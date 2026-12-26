@@ -90,16 +90,21 @@ type NodeChange struct {
 	Endpoints []NodeEndpoint `json:"endpoints"`
 }
 type NodeImpact struct {
-	Current       *NodeDetail `json:"current"`
-	Breaking      []string    `json:"breaking"`
-	Referenced    bool        `json:"referenced"`
-	RequiresProof bool        `json:"requiresProof"`
+	Current              *NodeDetail `json:"current"`
+	Breaking             []string    `json:"breaking"`
+	Referenced           bool        `json:"referenced"`
+	Frozen               bool        `json:"frozen"`
+	RequiresConfirmation bool        `json:"requiresConfirmation"`
+	// Deprecated: clients that gate the Review call on requiresProof need
+	// a ticket for the same changes. Node edits never request identity.
+	RequiresProof bool `json:"requiresProof"`
 }
 type NodeReview struct {
 	Change NodeChange `json:"change"`
 	Proof  Proof      `json:"proof,omitempty"`
 }
 type SaveNode struct {
-	Change NodeChange `json:"change"`
-	Token  string     `json:"token"`
+	RequestID string     `json:"requestId,omitempty"`
+	Change    NodeChange `json:"change"`
+	Token     string     `json:"token"`
 }
