@@ -15,6 +15,7 @@ export type Filters = {
   nodeSelection?: { id: string; revision: number }[]
   catalogExpanded?: boolean
   catalogView?: { id: string; revision: number; access: number }
+  licenseList?: { productId: string; archived: boolean; state: string; offset: number }
   conditions?: { field: string; value: string }[]
   reviews?: { source: string; cursors: { before: number; id: string }[] }
   cursors?: { before: number; id: string }[]

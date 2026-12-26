@@ -3,7 +3,8 @@ import { Alert, Button, Select } from 'antd'
 import { Failure, reason, type Client } from '../../api/client'
 import type { IssuedKey, LicenseChange, LicenseDetail, LicenseImpact, LicensePage, LicenseQuery, LicenseResult, Product } from '../../api/generated'
 import { targetParam } from '../../patterns/targetParam'
-import { PageLink } from '../../patterns/Navigation'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
+import { useListPosition } from '../../patterns/visits'
 import NextStep from '../../patterns/NextStep'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
@@ -19,34 +20,33 @@ import LicenseRecord, { Issued } from './Record'
 import { summary, titles, warnings } from './policy'
 import s from '../../patterns/Fields.module.css'
 
-function remember(product: string, id = '') {
-  const params = new URLSearchParams({ product })
-  if (id) params.set('license', id)
-  history.replaceState(history.state, '', '/console/licenses?' + params)
-}
-
 export default function Licenses({ account, client }: Context) {
   const caps = useRead(client, 'capabilities')
   const readable = account.scoped.includes('products.read')
   const create = account.permissions.includes('products.create')
   const products = useRead(client, 'productList', readable)
   const reload = () => Promise.all([caps.reload(), products.reload()])
-  const [selected, choose] = useState(() => {
-    const params = new URLSearchParams(location.search)
-    const product = targetParam(params, 'product')
-    const license = targetParam(params, 'license')
-    return license === null || license && !product ? null : product
-  })
+  const { params, replaceQuery } = useNavigation()
+  const product = targetParam(params, 'product')
+  const license = targetParam(params, 'license')
+  const selected = license === null || license && !product ? null : product
+  function select(id: string) {
+    replaceQuery(q => {
+      q.delete('license')
+      if (id) q.set('product', id)
+      else q.delete('product')
+    })
+  }
   const allowed = caps.data?.objects.filter(o => o.module === 'licenses' && o.actions.includes('licenses.read'))
   const rows = new Map(products.data?.map(p => [p.id, p]))
-  const target = selected === null ? undefined : selected ? allowed?.find(o => o.id === selected) : allowed?.[0]
+  const target = selected ? allowed?.find(o => o.id === selected) : undefined
   return <div className={s.stack}>
     <PageHeader title="商业许可" description="按产品核对许可期限、设备连接、实际占位和最近变更。"
-      actions={!target && <Button onClick={() => void reload()}>刷新状态</Button>} />
+      actions={(!allowed?.length || selected === null || !!selected && !target) && <Button onClick={() => void reload()}>刷新状态</Button>} />
     {caps.error && <LoadState state="error" retry={() => void caps.reload()} />}
     {products.error && <Alert type="warning" showIcon title={products.error} />}
     {selected === null ? <Alert type="warning" title="许可链接不明确，请重新选择产品。"
-      action={<Button onClick={() => { history.replaceState(history.state, '', '/console/licenses'); choose('') }}>返回获准产品</Button>} /> :
+      action={<Button onClick={() => select('')}>返回获准产品</Button>} /> :
       !allowed ? !caps.error && <LoadState state="loading" /> : !allowed.length && !selected ?
       readable && !products.data ? !products.error && <LoadState state="loading" /> :
       create && !products.data?.length ? <NextStep kind="required"
@@ -55,13 +55,14 @@ export default function Licenses({ account, client }: Context) {
         <NextStep kind="readonly" message="当前没有可查看许可的产品。请联系管理员核对产品范围和许可读取权限。"
           action={<><PageLink to="capabilities" label="核对我的权限" />
             {create && <PageLink to="products" label="前往产品与版本" />}</>} /> :
-      !target ? <>
+      !!selected && !target ? <>
         <LoadState state="forbidden" />
-        <Button onClick={() => { history.replaceState(history.state, '', '/console/licenses'); choose('') }}>返回获准产品</Button>
+        <Button onClick={() => select('')}>返回获准产品</Button>
       </> :
-      <ProductLicenses key={target.id} client={client} productId={target.id} product={rows.get(target.id)}
-        rights={target.actions} options={allowed.map(o => ({ value: o.id, label: rows.get(o.id)?.name ?? o.id }))}
-        select={id => { remember(id); choose(id) }} reload={reload} />}
+      <ProductLicenses key={target?.id ?? ''} client={client} productId={target?.id ?? ''} product={target && rows.get(target.id)}
+        rights={target?.actions ?? []} canIssue={allowed.some(o => o.actions.includes('licenses.issue'))}
+        options={allowed.map(o => ({ value: o.id, label: rows.get(o.id)?.name ?? o.id }))}
+        select={select} reload={reload} />}
   </div>
 }
 
@@ -70,15 +71,27 @@ type Props = {
   productId: string
   product?: Product
   rights: string[]
+  canIssue: boolean
   options: { value: string; label: string }[]
   select: (id: string) => void
   reload: () => Promise<unknown>
 }
 type Plan = { change: LicenseChange; impact: LicenseImpact }
 
-function ProductLicenses({ client, productId, product, rights, options, select, reload }: Props) {
-  const [query, search] = useState<LicenseQuery>({ productId, archived: false, match: '', state: '', limit: 20, offset: 0 })
-  const [id, show] = useState(() => new URLSearchParams(location.search).get('license') || '')
+function ProductLicenses({ client, productId, product, rights, canIssue, options, select, reload }: Props) {
+  const { memory, params, navigate, returnPath, replaceQuery, localReturn } = useNavigation()
+  const id = targetParam(params, 'license') ?? ''
+  const fromList = !!id && returnPath === '/console/licenses'
+  useEffect(() => {
+    if (fromList) localReturn(true)
+    return () => localReturn(false)
+  }, [fromList, localReturn])
+  const [query, search] = useState<LicenseQuery>(() => {
+    const saved = memory.filters?.licenseList
+    return saved?.productId === productId ?
+      { ...saved, allProducts: !productId, match: memory.filters?.keyword ?? '', limit: 20 } :
+      { productId, allProducts: !productId, archived: false, match: '', state: '', limit: 20, offset: 0 }
+  })
   const [page, list] = useState<LicensePage>()
   const [detail, display] = useState<LicenseDetail>()
   const [failure, fail] = useState('')
@@ -92,6 +105,9 @@ function ProductLicenses({ client, productId, product, rights, options, select, 
   const { run, busy, error, clear } = useAction()
   useSeats(client, draft || busy ? undefined : detail, display, fail)
   useDraft(!!draft || !!plan || keys.length > 0)
+  useListPosition(memory, !!page, id ? undefined : { keyword: query.match, licenseList: {
+    productId, archived: query.archived, state: query.state, offset: query.offset,
+  } })
 
   useEffect(() => {
     let live = true
@@ -104,7 +120,12 @@ function ProductLicenses({ client, productId, product, rights, options, select, 
         if (v.license.id !== id || v.license.productId !== productId) fail('当前许可不可用，请核对产品与许可编号。')
         else display(v)
       }) :
-        client.call('licenseSearch', query).then(v => { if (live) list(v) })
+        client.call('licenseSearch', query).then(v => {
+          if (!live) return
+          if (query.offset > 0 && query.offset >= v.total) {
+            search({ ...query, offset: Math.max(0, Math.ceil(v.total / query.limit) - 1) * query.limit })
+          } else list(v)
+        })
       void task.catch(err => { if (live && !client.signal.aborted) fail(reason(err)) })
     }, id || !query.match ? 0 : 180)
     return () => { live = false; window.clearTimeout(timer) }
@@ -114,8 +135,10 @@ function ProductLicenses({ client, productId, product, rights, options, select, 
     clear()
     display(undefined)
     list(undefined)
-    remember(productId, next)
-    show(next)
+    replaceQuery(q => {
+      if (next) q.set('license', next)
+      else q.delete('license')
+    })
     bump(n => n + 1)
   }
   function start(action: string, bindingId?: string) {
@@ -173,14 +196,20 @@ function ProductLicenses({ client, productId, product, rights, options, select, 
 
   return <>
     <div className={s.fields}>
-      <label className={s.field}>当前产品<Select aria-label="当前产品" value={productId} options={options}
+      <label className={s.field}>当前产品<Select aria-label="当前产品" value={productId} showSearch={{ optionFilterProp: 'label' }}
+        options={[{ value: '', label: '全部获准产品' }, ...options]}
         disabled={busy || !!draft || !!plan || keys.length > 0} onChange={select} /></label>
       {!draft && <div className={s.actions}>
-        {id && <Button disabled={busy} onClick={() => { announce(''); open('') }}>返回清单</Button>}
+        {id && <Button disabled={busy} onClick={() => {
+          if (fromList) history.back()
+          else { announce(''); open('') }
+        }}>返回清单</Button>}
+        {product && returnPath !== '/console/products' && <PageLink to="products" params={{ product: product.id }} label="查看产品" />}
         <Button disabled={busy} onClick={() => void run(async () => { await reload(); open(id) })}>刷新状态</Button>
         {!id && rights.includes('licenses.issue') && <Button type="primary" disabled={busy} onClick={() => start('issue')}>签发许可</Button>}
       </div>}
     </div>
+    {!productId && canIssue && <div className={s.muted}>签发新许可前，请先选择要授权的产品。</div>}
     {notice && <Alert showIcon type="success" title={notice} />}
     {(failure || error) && <Alert showIcon type="error" title={failure || error} />}
     {excess.length > 0 && <Alert showIcon type="warning" title="绑定数超过新上限，请先明确解绑"
@@ -193,7 +222,9 @@ function ProductLicenses({ client, productId, product, rights, options, select, 
       latest={() => void run(async () => { display(await client.call('licenseDetail', { id, productId })) })} /> :
       id ? detail ? <LicenseRecord data={detail} rights={rights} busy={busy} start={start} /> :
         !failure && <LoadState state="loading" /> :
-        <Listing canIssue={rights.includes('licenses.issue')} query={query} data={page} busy={busy} failed={!!failure} open={next => { announce(''); open(next) }}
+        <Listing canIssue={rights.includes('licenses.issue')} query={query} data={page} busy={busy} failed={!!failure}
+          labels={new Map(options.map(o => [o.value, o.label]))}
+          open={v => navigate('/console/licenses?' + new URLSearchParams({ product: v.productId, license: v.id }))}
           update={fields => { list(undefined); search({ ...query, offset: 0, ...fields }) }} />}
     {plan && <Sensitive client={client} title={'复核 · ' + titles[plan.change.action]}
       danger={warnings[plan.change.action] ?? '请核对许可、修订和操作范围。'} close={() => review(undefined)}
