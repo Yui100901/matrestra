@@ -205,15 +205,16 @@ func (s *Service) HostApply(ctx context.Context, in api.OpsHostApply) (api.OpsRe
 			return access.ErrInvalid
 		}
 		trace := a.Trace(in.Change.Target.NodeID)
-		out.RunID, err = s.startRun(ctx, tx, f, 0, trace.Cause, impact.Request)
+		out.RunID, err = s.startRun(ctx, tx, f, 0, "", impact.Request)
 		if err != nil {
 			return err
 		}
+		trace.Cause = out.RunID
 		if err = s.Bus.Audit(ctx, tx, trace, "ops.host_target", "ok"); err != nil {
 			return err
 		}
 		trace.Target = out.RunID
-		return s.Bus.Audit(ctx, tx, trace, "ops.host_run", "ok")
+		return s.Bus.Audit(ctx, tx, trace, "ops.host_accept", "ok")
 	})
 	if err != nil {
 		return api.OpsReceipt{}, err

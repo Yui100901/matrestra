@@ -63,6 +63,17 @@ func TestOpsHostOnlyOneJob(t *testing.T) {
 	if len(r.calls) != 1 {
 		t.Fatal("duplicate dispatch")
 	}
+	_, auditor, _ := r.operator(t, "hostaudit", "platform.audit")
+	if d.Host.Cause != out.RunID {
+		t.Fatal("missing public audit key")
+	}
+	audit, err := r.s.SearchAudit(auditor, api.AuditQuery{Field: "cause", Query: out.RunID})
+	if err != nil || len(audit.Items) < 4 {
+		t.Fatal("missing related target, acceptance, dispatch or result", err)
+	}
+	if private, err := r.s.SearchAudit(auditor, api.AuditQuery{Field: "cause", Query: cmd.RequestID}); err != nil || len(private.Items) != 0 {
+		t.Fatal("projected a private request key", err)
+	}
 	list, err := r.svc.List(r.actor)
 	if err != nil || len(list.Runs) != 1 || list.Runs[0] != d.Summary {
 		t.Fatal("missing from operations history", err)

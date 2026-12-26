@@ -63,6 +63,9 @@ func (s *Service) startRun(ctx context.Context, tx *sql.Tx, f snapshot, due int6
 	r := run{Frozen: f, Cause: cause, Summary: api.OpsSummary{OpsRef: api.OpsRef{ID: rand.Text()}, PlanID: d.ID, Due: due, Member: f.Actor.Member, StartedAt: s.Bus.Now().UnixMilli(), Name: d.Name, Kind: d.Kind}}
 	if request != "" {
 		r.Request, r.Summary.HostNode = request, f.Targets[0].Node
+		// This public run ID is also the exact audit link. Never use a
+		// caller-provided request key, a login session or a credential ID.
+		r.Cause = r.Summary.ID
 	}
 	for _, v := range f.Targets {
 		r.Results = append(r.Results, api.OpsResult{Node: v.Node, Batch: v.Batch, Status: "pending", Exit: -1, Before: v.Before})

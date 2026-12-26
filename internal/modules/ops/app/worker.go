@@ -45,6 +45,21 @@ func current(ctx context.Context, tx *sql.Tx, j work.Job) (run, error) {
 	}
 	return r, nil
 }
+func (s *Service) runAudit(ctx context.Context, tx *sql.Tx, r *run, action, target string) error {
+	trace := r.Frozen.Actor.Trace(target)
+	outcome := "ok"
+	if r.Summary.HostNode != "" {
+		trace.Cause = r.Summary.ID
+		switch r.Summary.Status {
+		case "failed", "blocked":
+			outcome = "failed"
+		case "review":
+			outcome = "unknown"
+		}
+	}
+	return s.Bus.Audit(ctx, tx, trace, action, outcome)
+}
+
 func (s *Service) perform(ctx context.Context, j work.Job, r run, i int) (api.OpsResult, error) {
 	result := r.Results[i]
 	// A recovered coordinator can only reconcile a dispatched operation.
@@ -67,7 +82,7 @@ func (s *Service) perform(ctx context.Context, j work.Job, r run, i int) (api.Op
 		result.Attempt++
 		result.Output, result.Stderr, result.DurationMs = "", "", 0
 		live.Results[i] = result
-		if err = s.Audit(ctx, tx, r.Frozen.Actor, "ops.dispatch", result.Node); err != nil {
+		if err = s.runAudit(ctx, tx, &r, "ops.dispatch", result.Node); err != nil {
 			return err
 		}
 		return s.save(ctx, tx, &live)
@@ -96,7 +111,10 @@ func (s *Service) perform(ctx context.Context, j work.Job, r run, i int) (api.Op
 	case out.Status == "blocked":
 		result.Status = "blocked"
 	case out.Status == "success" && out.Exit == 0 || out.Status == "failed" && out.Exit != 0 || out.Status == "timeout" && out.Exit == -1:
-		result.Status, result.Exit, result.After, result.Changed = out.Status, out.Exit, out.After, out.Changed
+		result.Status, result.Exit = out.Status, out.Exit
+		if kind := r.Frozen.Change.Definition.Kind; kind == "read" || kind == "write" {
+			result.After, result.Changed = out.After, out.Changed
+		}
 		result.Retryable = out.Status == "failed" && out.Exit == 75 && out.Retryable
 		result.Output = domain.SafeOutput(out.Output)
 		result.Stderr = domain.SafeOutput(out.Stderr)
@@ -124,6 +142,11 @@ func (s *Service) execute(ctx context.Context, j work.Job) (work.Command, error)
 		if err = s.validate(ctx, tx, r.Frozen); err != nil {
 			r.Summary.Status = "blocked"
 			stop = true
+			if r.Summary.HostNode != "" {
+				if err := s.runAudit(ctx, tx, &r, "ops.blocked", j.Target); err != nil {
+					return err
+				}
+			}
 			return s.save(ctx, tx, &r)
 		}
 		r.Prepared = true
@@ -184,6 +207,6 @@ func (s *Service) execute(ctx context.Context, j work.Job) (work.Command, error)
 		if err = s.save(ctx, tx, &live); err != nil {
 			return err
 		}
-		return s.Audit(ctx, tx, live.Frozen.Actor, "ops."+live.Summary.Status, j.Target)
+		return s.runAudit(ctx, tx, &live, "ops."+live.Summary.Status, j.Target)
 	}, nil
 }
