@@ -12,7 +12,7 @@ type Drag = { pointer: number; x: number; y: number; view: View; node?: GraphNod
 const drawingHeight = (el: HTMLElement) => Math.max(1, el.clientHeight - 70)
 const defaultView = { x: 32, y: 48, zoom: 1 }
 const zoomAt = (view: View, x: number, y: number, by: number) => {
-  const zoom = Math.max(0.2, Math.min(2, view.zoom * by))
+  const zoom = Math.max(Math.min(.2, view.zoom), Math.min(2, view.zoom * by))
   return { x: x - (x - view.x) * zoom / view.zoom, y: y - (y - view.y) * zoom / view.zoom, zoom }
 }
 function icon(type: string) {
@@ -44,7 +44,9 @@ export default function Canvas({ draft, catalog, selected, choose, update, inval
     const xs = draft.nodes.map(n => n.x), ys = draft.nodes.map(n => n.y)
     const left = Math.min(...xs), top = Math.min(...ys)
     const width = Math.max(...xs) - left + 184, height = Math.max(...ys) - top + 84
-    const zoom = Math.max(.2, Math.min(1, (el.clientWidth - 44) / width, (drawingHeight(el) - 44) / height))
+    // A large saved layout can require less than the manual zoom floor.
+    // Fit the entire graph first, then zoom smoothly from that scale.
+    const zoom = Math.min(1, Math.max(1, el.clientWidth - 44) / width, Math.max(1, drawingHeight(el) - 44) / height)
     pan({ x: (el.clientWidth - width * zoom) / 2 - left * zoom, y: (drawingHeight(el) - height * zoom) / 2 - top * zoom, zoom })
   }
   // Suspense can temporarily hide the editor. Never use its zero size as
@@ -127,7 +129,7 @@ export default function Canvas({ draft, catalog, selected, choose, update, inval
   return <div className={c.canvas}>
     <div className={c.zoom} role="group" aria-label="画布缩放">
       <Button aria-label="缩小画布" icon={<MinusOutlined />} disabled={view.zoom <= .2} onClick={() => zoom(1 / 1.2)} />
-      <span className={c.ratio}>{Math.round(view.zoom * 100)}%</span>
+      <span className={c.ratio}>{view.zoom < .01 ? '<1' : Math.round(view.zoom * 100)}%</span>
       <Button aria-label="放大画布" icon={<PlusOutlined />} disabled={view.zoom >= 2} onClick={() => zoom(1.2)} />
       <Button onClick={fit}>适应画布</Button>
     </div>
@@ -135,7 +137,7 @@ export default function Canvas({ draft, catalog, selected, choose, update, inval
       <span className={c.count} tabIndex={0}>{nodes.size} 个节点 · {draft.edges.length} 条连线</span>
     </Tooltip>
     <div ref={root} tabIndex={0} role="region" aria-label="执行图画布" className={c.surface}
-      style={{ backgroundSize: 20 * view.zoom + 'px ' + 20 * view.zoom + 'px', backgroundPosition: view.x + 'px ' + view.y + 'px' }}
+      style={{ backgroundSize: Math.max(4, 20 * view.zoom) + 'px ' + Math.max(4, 20 * view.zoom) + 'px', backgroundPosition: view.x + 'px ' + view.y + 'px' }}
       onPointerDown={e => down(e)} onPointerMove={e => move(e)} onPointerUp={e => move(e, true)} onPointerCancel={cancel} onKeyDown={e => keys(e)}>
       {!nodes.size && !update && <div className={c.placeholder}>此执行图暂无节点。</div>}
       <div className={c.layer} style={{ transform: 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.zoom + ')' }}>

@@ -1,3 +1,4 @@
+import { checkGraphDirectory } from './graph-directory.mjs'
 import { graphViewport, fixedActions } from './engine-viewport.mjs'
 import assert from 'node:assert/strict'
 import { launch, recordBuild, withHost, withZoom } from './runtime.mjs'
@@ -264,10 +265,12 @@ try {
       await publish(page)
       await opaqueDialog(page, () => click(page, '运行与规则'))
       await click(page, '手动启动')
+      await click(page, '确认启动')
       await text(page, 'total = "1"').waitFor()
       await check(page, '填写 n').check()
       await field(page, '参数 n').fill('4')
       await click(page, '手动启动')
+      await click(page, '确认启动')
       await text(page, 'total = "5"').waitFor()
       await page.getByRole('tab', { name: '触发规则' }).click()
       await click(page, '新建规则')
@@ -446,6 +449,7 @@ try {
         await stillFive(dialog(page))
         assert.equal(await check(page, '填写 n').count(), 0)
         await click(page, '手动启动')
+        await click(page, '确认启动')
         await text(page, 'total = "6"').waitFor()
         await click(page, '关闭面板')
 
@@ -466,6 +470,7 @@ try {
         await click(page, '运行与规则')
         await text(pins(await settledDialog(page)), '使用固定 v2 · 9').waitFor()
         await click(page, '手动启动')
+        await click(page, '确认启动')
         await text(page, 'total = "10"').waitFor()
         await click(page, '关闭面板')
         await dialog(page).waitFor({ state: 'hidden' })
@@ -580,5 +585,6 @@ try {
       assert.deepEqual(errors, [])
       console.log(tag, 'canvas, templates, publication, real run, rules and editor checks passed')
     }, run => run('setup-code'), tag)
+    await checkGraphDirectory(browser, tag)
   }
 } finally { await browser.close() }
