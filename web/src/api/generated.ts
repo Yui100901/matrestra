@@ -1776,6 +1776,9 @@ export interface ProjectImpact {
   resource: Resource | null;
   capability: number;
   requiresProof: boolean;
+  blocked: boolean;
+  hiddenReferences: boolean;
+  stamp: string;
 }
 export interface ProjectChange {
   action: string;
@@ -1791,10 +1794,12 @@ export interface ProjectChange {
   fields?: Array<string>;
 }
 export interface ProjectReview {
+  stamp?: string;
   change: ProjectChange;
   proof?: Proof;
 }
 export interface ApplyProject {
+  requestId?: string;
   change: ProjectChange;
   token: string;
 }

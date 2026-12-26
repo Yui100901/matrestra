@@ -52,22 +52,29 @@ type ProjectChange struct {
 	Fields              []string `json:"fields,omitempty"`
 }
 type ProjectImpact struct {
-	NextRevision  int64     `json:"nextRevision"`
-	References    []string  `json:"references"`
-	Environments  []string  `json:"environments"`
-	Grants        int       `json:"grants"`
-	Scenes        []string  `json:"scenes"`
-	Resource      *Resource `json:"resource"`
-	Capability    int64     `json:"capability"`
-	RequiresProof bool      `json:"requiresProof"`
+	NextRevision int64     `json:"nextRevision"`
+	References   []string  `json:"references"`
+	Environments []string  `json:"environments"`
+	Grants       int       `json:"grants"`
+	Scenes       []string  `json:"scenes"`
+	Resource     *Resource `json:"resource"`
+	Capability   int64     `json:"capability"`
+	// Legacy clients use requiresProof to decide whether to obtain a ticket.
+	// It does not require an identity proof for project changes.
+	RequiresProof    bool   `json:"requiresProof"`
+	Blocked          bool   `json:"blocked"`
+	HiddenReferences bool   `json:"hiddenReferences"`
+	Stamp            string `json:"stamp"`
 }
 type ProjectReview struct {
+	Stamp  string        `json:"stamp,omitempty"`
 	Change ProjectChange `json:"change"`
 	Proof  Proof         `json:"proof,omitempty"`
 }
 type ApplyProject struct {
-	Change ProjectChange `json:"change"`
-	Token  string        `json:"token"`
+	RequestID string        `json:"requestId,omitempty"`
+	Change    ProjectChange `json:"change"`
+	Token     string        `json:"token"`
 }
 type ProjectUse struct {
 	ProjectID      string `json:"projectId"`
