@@ -21,6 +21,13 @@ export function atTime(samples: Reading[], at: number, unit: string) {
   return '此刻无采样 · 参考 ' + elapsed + '前 ' + prior.valueJson + unit + (prior.stale ? '（现已过期）' : '')
 }
 
+function tick(value: number, precision: number) {
+  const magnitude = Math.abs(value)
+  return magnitude >= 1e8 || (magnitude > 0 && magnitude < .001)
+    ? value.toExponential(precision - 3)
+    : String(+value.toPrecision(precision))
+}
+
 // Keep constant series visible and avoid overflow when endpoints have opposite signs.
 export function valueAxis(values: number[]) {
   const low = Math.min(...values), high = Math.max(...values)
@@ -30,7 +37,16 @@ export function valueAxis(values: number[]) {
   const scale = Number.isFinite(max - min) ? 1 : 2
   const range = max / scale - min / scale
   const ratio = (value: number) => (max / scale - value / scale) / range
-  const ticks = [max, (min / 2 + max / 2), min].map(value =>
-    Math.abs(value) >= 1e6 || (value !== 0 && Math.abs(value) < .001) ? value.toExponential(2) : String(+value.toPrecision(5)))
-  return { low, high, ticks, ratio }
+  const axis = [max, min / 2 + max / 2, min]
+  // Use enough digits to distinguish small changes without crowding out the plot.
+  for (let precision = 5; precision <= 11; precision++) {
+    const ticks = axis.map(v => tick(v, precision))
+    if (new Set(ticks).size === 3 && ticks.every(v => v.length <= 11)) {
+      return { low, high, ticks, ratio, offset: undefined }
+    }
+  }
+  // Very close values may not have a representable midpoint in absolute units.
+  const span = max - min
+  const ticks = [tick(span, 5), span / 2 ? tick(span / 2, 5) : '', '0']
+  return { low, high, ticks, ratio, offset: min }
 }
