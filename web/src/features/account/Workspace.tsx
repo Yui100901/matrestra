@@ -80,7 +80,7 @@ export default function Workspace(props: Context) {
   // These editors revalidate access in place so unrelated grants do not
   // discard a draft. Losing page access still unmounts the editor.
   const pageKey = page && (['roles', 'grants', 'grant-groups', 'delegation', 'devices'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation)
-  const destinations = links.map(p => ({ ...p, searchOnly: p.section === '个人' && !passwordPrompt,
+  const destinations = links.map(p => ({ ...p, searchOnly: p.searchOnly || (p.section === '个人' && !passwordPrompt),
     href: p.nodeTarget ? nodeHref(p.href, node) : p.href }))
   const personal = links.filter(p => p.section === '个人')
 
