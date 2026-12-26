@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict'
+import { api, apply, button, choose, field, noOverflow, text } from './live.mjs'
+
+const check = (page, label) => page.getByRole('checkbox', { name: '选择节点 ' + label, exact: true }).check()
+const requestTrace = page => {
+  const calls = []
+  const trace = req => {
+    const path = new URL(req.url()).pathname
+    if (/\/(batches\/(preview|review|apply)|nodes\/groups\/(freeze|approval\/apply)|actions\/apply)$/.test(path)) calls.push(path)
+  }
+  page.on('request', trace)
+  return () => { page.off('request', trace); assert.deepEqual(calls, []) }
+}
+
+export async function createFromBatches(page, url, actor, offline, lamps) {
+  const idle = requestTrace(page)
+  await page.goto(url + '/console/batches')
+  await page.getByRole('link', { name: '从节点清单多选建组' }).press('Enter')
+  await text(page, '勾选设备并建组，保存后将返回群组控制。冻结和预检需分别确认。').waitFor()
+  for (const label of ['前排灯', '后排灯', offline.name]) {
+    await field(page, '搜索节点').fill(label)
+    await check(page, label)
+  }
+  await text(page, '已选 3 台').waitFor()
+  await noOverflow(page)
+  await button(page, '新建分组').click()
+  await field(page, '组名').fill('演示厅')
+  await button(page, '预览分组变更').click()
+  await page.getByRole('dialog', { name: '核对分组变更' }).waitFor()
+  // Another operator could create a group while this editor is open.
+  // Insert one sorted first, so a list default cannot pass this test.
+  const group = { name: 'A 备用', members: [{ id: offline.id, revision: offline.revision, sceneRole: '备用灯' }] }
+  const { token } = await api(page, url, 'nodes/groups/review', { group, proof: { password: actor.password } })
+  await api(page, url, 'nodes/groups/save', { group, token })
+  const created = page.waitForResponse('**/api/v1/nodes/groups/save')
+  await apply(page, actor.password)
+  const saved = await (await created).json()
+  assert.equal(saved.name, '演示厅')
+  assert.deepEqual(saved.members.map(m => m.id).sort(), [...lamps.keys(), offline.id].sort())
+  await page.getByText(/已预选「演示厅」/).waitFor()
+  assert.equal(new URL(page.url()).pathname, '/console/batches')
+  const query = new URL(page.url()).searchParams
+  assert.equal(query.get('group'), saved.id)
+  assert.equal(query.get('revision'), '1')
+  await button(page, '冻结当前成员').click()
+  await button(page, '确认冻结').waitFor()
+  await button(page.getByRole('dialog'), '取消').click()
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
+  assert.equal(await button(page, '预检群组动作').count(), 0)
+  await noOverflow(page)
+  idle()
+  return saved
+}
+
+export async function addWithoutRetargeting(page, url, actor, group, side, admitted) {
+  const snapshots = () => api(page, url, 'nodes/groups/snapshots', { id: group.id })
+  const before = await snapshots()
+  assert.equal(before.length, 1)
+  const idle = requestTrace(page)
+  await page.goto(url + '/console/nodes')
+  await check(page, '前排灯')
+  await check(page, '侧灯')
+  await button(page, '加入已有分组').click()
+  await choose(page, '已有分组', group.name + ' · ' + group.id)
+  await text(page, '保留原有 3 个成员和角色，本次新增 1 个。').waitFor()
+  await button(page, '预览分组变更').click()
+  await apply(page, actor.password)
+  await text(page, '已保存分组 演示厅 · 修订 2').waitFor()
+  const changed = (await api(page, url, 'nodes/groups')).find(g => g.id === group.id)
+  assert.equal(changed.members.length, 4)
+  assert.deepEqual(changed.members.filter(m => m.id !== side.node.id), group.members)
+  // The selector deliberately lists only snapshots of the current revision.
+  assert.deepEqual(await snapshots(), [])
+  const batch = await api(page, url, 'batches/get', { id: admitted.summary.id })
+  assert.equal(batch.summary.snapshotId, before[0].id)
+  assert.equal(batch.summary.groupRevision, group.revision)
+  assert.deepEqual(batch.items.map(v => v.nodeId), admitted.items.map(v => v.nodeId))
+  assert.deepEqual(batch.items.map(v => v.nodeId).sort(), before[0].group.members.map(v => v.id).sort())
+  const old = url + '/console/batches?group=' + group.id
+  for (const suffix of ['&revision=1', '&revision=2&group=' + group.id, '&revision=2&revision=2']) {
+    await page.goto(old + suffix)
+    await text(page, '指定分组已变化、不可用或链接不明确，请重新选择。').waitFor()
+    assert.equal(await button(page, '冻结当前成员').count(), 0)
+    assert.equal(await button(page, '预检群组动作').count(), 0)
+  }
+  idle()
+}
