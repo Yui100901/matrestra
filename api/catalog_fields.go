@@ -37,10 +37,11 @@ type CatalogEdit struct {
 	Patch          []CatalogValue  `json:"patch"`
 }
 type CatalogDelta struct {
-	ID     string         `json:"id"`
-	Name   string         `json:"name"`
-	Before []CatalogValue `json:"before"`
-	After  []CatalogValue `json:"after"`
+	RequiresConfirmation bool           `json:"requiresConfirmation"`
+	ID                   string         `json:"id"`
+	Name                 string         `json:"name"`
+	Before               []CatalogValue `json:"before"`
+	After                []CatalogValue `json:"after"`
 }
 type CatalogReview struct {
 	Change CatalogEdit `json:"change"`
