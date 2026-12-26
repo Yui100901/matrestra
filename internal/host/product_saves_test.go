@@ -8,7 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pquerna/otp/totp"
+
 	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/iam/app"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
@@ -214,4 +217,80 @@ func TestProductMinimumShowsLostAndRestoredInstallations(t *testing.T) {
 	if err != nil || len(impact.Affected) != 0 || len(impact.Restored) != 1 || impact.Restored[0] != i.ID {
 		t.Fatal("restoration", err)
 	}
+}
+
+func TestProductEnrollmentSeparatesPublicationFromGrant(t *testing.T) {
+	h := softwareFixture(t)
+	if err := h.s.ConfigureAuthenticator(h.keyFor(t, app.AuthenticatorKey)); err != nil {
+		t.Fatal(err)
+	}
+	factor, err := h.s.BeginAuthenticator(h.manager, operatorProof())
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := func() string {
+		t.Helper()
+		v, err := totp.GenerateCode(factor.Secret, h.now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	if err := h.s.EnableAuthenticator(h.manager, api.ActivateAuthenticator{Code: code()}); err != nil {
+		t.Fatal(err)
+	}
+	p, release := h.draft(t, h.product(t, "启用动态码"), "1.0")
+	// No new code exists in this time step. Both ordinary saves and impact
+	// confirmations must still work and cannot consume a future code.
+	p = h.submit(t, p, api.ProductChange{Action: "publish", ReleaseID: release})
+	p = h.submit(t, p, api.ProductChange{Action: "pause"})
+	p = h.submit(t, p, api.ProductChange{Action: "resume"})
+	change := api.ProductChange{Action: "policy", ID: p.ID, Revision: p.Revision, Features: sampleFeatures()}
+	review := api.ProductReview{Change: change, Proof: operatorProof()}
+	if ticket, err := h.products.Review(h.manager, review); !errors.Is(err, access.ErrDenied) || ticket.Token != "" {
+		t.Fatal("grant without code", err)
+	}
+	h.now = h.now.Add(30 * time.Second)
+	review.Proof.Code = code()
+	ticket, err := h.products.Review(h.manager, review)
+	if err != nil {
+		t.Fatal("grant", err)
+	}
+	if another, err := h.products.Review(h.manager, review); !errors.Is(err, access.ErrDenied) || another.Token != "" {
+		t.Fatal("reused code", err)
+	}
+	tampered := change
+	tampered.Grace = true
+	if _, err := h.products.Apply(h.manager, api.ApplyProduct{Change: tampered, Token: ticket.Token}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("changed commercial terms", err)
+	}
+	input := api.ApplyProduct{Change: change, Token: ticket.Token}
+	out, err := h.products.Apply(h.manager, input)
+	if err != nil || out.Grace || len(out.Features) != len(change.Features) {
+		t.Fatal("approved policy", err)
+	}
+	if _, err := h.products.Apply(h.manager, input); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("replayed policy", err)
+	}
+}
+
+func TestProductReleaseStateBlocksBeforeReview(t *testing.T) {
+	h := softwareFixture(t)
+	p, v := h.draft(t, h.product(t, "发布边界"), "1.0")
+	block := func(c api.ProductChange) {
+		t.Helper()
+		c.ID, c.Revision, c.ReleaseID = p.ID, p.Revision, v
+		ticket, err := h.products.Review(h.manager, api.ProductReview{Change: c})
+		if !errors.Is(err, access.ErrConflict) || ticket.Token != "" {
+			t.Fatal("invalid release transition", c.Action, err)
+		}
+	}
+	block(api.ProductChange{Action: "schedule", ScheduledAt: h.now.Add(-time.Second).UnixMilli()})
+	block(api.ProductChange{Action: "restore"})
+	p = h.submit(t, p, api.ProductChange{Action: "schedule", ReleaseID: v, ScheduledAt: h.now.Add(time.Minute).UnixMilli()})
+	p = h.submit(t, p, api.ProductChange{Action: "publish", ReleaseID: v})
+	block(api.ProductChange{Action: "cancel"})
+	block(api.ProductChange{Action: "publish"})
+	p = h.submit(t, p, api.ProductChange{Action: "deprecate", ReleaseID: v})
+	block(api.ProductChange{Action: "restore"})
 }

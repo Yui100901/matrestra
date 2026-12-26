@@ -317,9 +317,9 @@
 | 动作 | 通过的用例和观察 |
 | --- | --- |
 | 建档、改名、版本草稿 | [浏览器](../../web/tests/product-saves.mjs)逐组连续新建 3 个，各 1 次保存、0 次身份或复核请求、1 条新记录。共 12 次。有权读时回到新产品，仅建档时显示编号。改名与草稿同样直存。空白、同名、双击、旧修订、撤权、越空间访问及会话过期无重复或越权写入。[并发和审计](../../internal/host/product_saves_test.go)核对重复请求、旧票据、审计失败回滚和版本草稿未生效 |
-| 立即发布、定时和取消 | [浏览器](../../web/tests/products.mjs)及 [TestProductScheduleRestartAndRevoke、TestProductCancellationBeforeDisable、TestProductConcurrentRevisionAndAtomicAudit](../../internal/host/products_test.go)覆盖一次确认、取消未写、到期复查授权、重启、撤权、并发只发布一次、审计失败无部分写入 |
+| 立即发布、定时和取消 | [浏览器](../../web/tests/products.mjs)及 [TestProductScheduleRestartAndRevoke、TestProductCancellationBeforeDisable、TestProductConcurrentRevisionAndAtomicAudit](../../internal/host/products_test.go)覆盖一次确认、取消未写、到期复查授权、重启、撤权、并发只发布一次、审计失败无部分写入。[TestProductReleaseStateBlocksBeforeReview](../../internal/host/product_saves_test.go)拒绝已过期排期、取消已发布版本、重复发布及恢复已废弃版本 |
 | 停用、恢复、废弃版本，暂停、恢复产品，最低版本 | [TestProductReleaseAdmissionAndIsolation](../../internal/host/products_test.go)核对变更前后的设备准入和跨产品隔离。[TestProductMinimumShowsLostAndRestoredInstallations](../../internal/host/product_saves_test.go)核对提高和撤回门槛时受影响的实例 |
-| 功能策略 | [TestExpandsAccess](../../internal/modules/products/domain/policy_test.go)覆盖新增、放宽和收紧边界。[TestProductImpactDoesNotGrantFeatures](../../internal/host/product_saves_test.go)核对放宽权限时拒绝免验签发、移用普通票据或重放，删除权益确认一次。[票据隔离](../../internal/host/impact_confirmation_test.go)核对同一会话内完全相同指令也不能混用两类票据 |
+| 功能策略 | [TestExpandsAccess](../../internal/modules/products/domain/policy_test.go)覆盖新增、放宽和收紧边界。[TestProductImpactDoesNotGrantFeatures](../../internal/host/product_saves_test.go)核对放宽权限时拒绝免验签发、移用普通票据或重放，删除权益确认一次。同文件的 TestProductEnrollmentSeparatesPublicationFromGrant 验证绑定动态码后发布、暂停和恢复均不消耗验证码。扩权拒绝缺码、复用、改参数和重放。[票据隔离](../../internal/host/impact_confirmation_test.go)核对同一会话内完全相同指令也不能混用两类票据 |
 | 安装、升级和卸载 | [浏览器](../../web/tests/products.mjs)在 320px 下查看指定安装、取消、拒绝无票据直调。模拟再次读取的设备修订变化时撤销票据且未写入。确认一次只产生 1 次卸载写入。服务端核对安装归属、版本和设备权限 |
 
 ## 独立输入、服务端核验和增量调用
