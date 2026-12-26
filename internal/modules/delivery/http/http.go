@@ -33,6 +33,7 @@ func Mount(r chi.Router, s *app.Service) {
 	r.Post(api.Path("deliveryPruneReview"), httpx.Post(s.ReviewPrune))
 	r.Post(api.Path("deliveryPrune"), httpx.Change(s.Prune))
 	r.Post(api.Path("deliveryBuilds"), httpx.Post(s.Builds))
+	r.Post(api.Path("releaseReviews"), httpx.Post(s.ReleaseReviews))
 	r.Post(api.Path("deliveryTasks"), httpx.Post(s.Tasks))
 	r.Post(api.Path("deliveryBuildDetail"), httpx.Post(s.BuildDetail))
 	r.Post(api.Path("deliveryBuildReview"), httpx.Post(s.ReviewBuild))

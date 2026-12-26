@@ -9,6 +9,7 @@ import (
 )
 
 func Mount(r chi.Router, s *app.Service) {
+	r.Post(api.Path("containerReviews"), httpx.Post(s.ContainerReviews))
 	r.Post(api.Path("containerList"), httpx.Post(s.List))
 	r.Post(api.Path("containerInventory"), httpx.Post(s.Inventory))
 	r.Post(api.Path("containerPreview"), httpx.Post(s.Preview))
