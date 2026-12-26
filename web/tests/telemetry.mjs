@@ -99,8 +99,17 @@ try {
       assert.equal(await history.locator('circle').count(), 1, 'a retained message does not become a trusted point')
     }
     await noOverflow(operator)
+    const requests = []
+    const traceReader = req => {
+      const path = new URL(req.url()).pathname
+      if (/^\/api\/v1\/(nodes|actions|devices|telemetry|notices|events|ssh)(\/|$)/.test(path)) requests.push(path)
+    }
+    reader.on('request', traceReader)
     await reader.goto(url + '/console/telemetry')
     await text(reader, '{"hot":true}').waitFor()
+    reader.off('request', traceReader)
+    assert.deepEqual([...new Set(requests)].sort(), ['/api/v1/telemetry/events', '/api/v1/telemetry/nodes'])
+    assert.equal(await reader.getByRole('link', { name: '节点详情', exact: true }).count(), 0)
     assert.equal(await button(reader, '实际与期望').count(), 0)
     assert.equal(await button(reader, '告警与订阅').count(), 0)
     await api(reader, url, 'telemetry/read', { id: node.id }, 403)
