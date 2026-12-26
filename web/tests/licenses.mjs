@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, check, enable, field, member, noOverflow, text, verify } from './live.mjs'
-import { adminPoints, commands, grantRenewal, licenseCommand, product } from './commerce.mjs'
+import { api, apply, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, secret, text, verify } from './live.mjs'
+import { adminPoints, commands, grantRenewal, licenseCommand, product, scope } from './commerce.mjs'
 
 const browser = await launch()
 try {
@@ -153,6 +153,89 @@ try {
     await text(editor, '旧许可转入记录').waitFor()
     await text(editor, reference).waitFor()
     await noOverflow(editor)
+    // Search authorization is applied before pagination. A license-only
+    // user can use the cross-product list without resolving product names.
+    const issue = (productId, count) => save('licenses', { action: 'issue', productId, requestId: secret(), count,
+      terms: { durationSeconds: 3600, bindingLimit: 3, seatLimit: 2, entitlements: ['pro'] } })
+    const batch = await issue(p.id, 21)
+    const foreign = await issue(hidden.id, 1)
+    const reader = await browser.newPage({ viewport: { width: 320, height: 850 } })
+    reader.setDefaultTimeout(25000)
+    reader.on('pageerror', e => errors.push(e.name))
+    const viewer = await member(admin, reader, url, 'licenseviewer', '许可只读人员')
+    await assign(admin, url, viewer.id, '仅查指定产品许可', ['licenses.read'], scope(p.id))
+    const all = { allProducts: true, state: 'inactive', limit: 20 }
+    const authorized = await api(reader, url, 'licenses/search', all)
+    const complete = await api(editor, url, 'licenses/search', all)
+    assert.ok(authorized.total > 20)
+    assert.equal(complete.total, authorized.total + 1)
+    assert.equal(authorized.items.length, 20)
+    assert.ok(authorized.items.every(item => item.productId === p.id))
+    const reads = []
+    reader.on('request', r => {
+      if (/\/(products|licenses\/detail)$/.test(new URL(r.url()).pathname)) reads.push(r.url())
+    })
+    await reader.goto(url + '/console/licenses')
+    await choose(reader, '许可状态', '未激活')
+    await text(reader, '共 ' + authorized.total + ' 份').waitFor()
+    assert.deepEqual(reads, [])
+    assert.ok(!(await reader.locator('main').innerText()).includes(hidden.id))
+    assert.ok(!(await reader.locator('main').innerText()).includes(foreign.ids[0]))
+    await text(reader, '席位 0 / 2').first().waitFor()
+    await noOverflow(reader)
+    await button(reader, '下一页').click()
+    const tail = (await api(reader, url, 'licenses/search', { ...all, offset: 20 })).items[0]
+    const last = reader.getByRole('article', { name: '许可 ' + tail.id })
+    await button(last, '许可详情').press('Enter')
+    await text(reader, '许可变更记录').waitFor()
+    assert.equal(await button(reader, '续期').count(), 0)
+    assert.equal(await button(reader, '签发许可').count(), 0)
+    assert.equal(await reader.getByRole('link', { name: '查看产品' }).count(), 0)
+    assert.deepEqual(reads, [url + '/api/v1/licenses/detail'])
+    assert.equal(reader.url(), list + '&license=' + tail.id)
+    await button(reader, '返回清单').click()
+    await reader.waitForFunction(id => document.activeElement?.dataset.listRow === id, tail.id)
+    assert.equal(reader.url(), url + '/console/licenses')
+    assert.ok(!(await button(reader, '上一页').isDisabled()))
+    assert.ok(await button(reader, '下一页').isDisabled())
+    assert.equal(await reader.getByRole('article').count(), authorized.total - 20)
+
+    // Navigate from page two of the product list, through a particular
+    // product section and license. Restore each independent source visit.
+    for (let i = 0; i < 12; i++) {
+      await api(editor, url, 'products/apply', { change: { action: 'create', name: '绘图 ' + i } })
+    }
+    await editor.goto(url + '/console/products')
+    await field(editor, '搜索产品').fill('绘图')
+    await text(editor, '第 1 / 2 页 · 共 13 个产品').waitFor()
+    await button(editor, '下一页').click()
+    await editor.getByRole('link', { name: p.name, exact: true }).click()
+    await button(editor, '查看安装').click()
+    const installationTab = editor.url()
+    await editor.getByRole('link', { name: '查看许可' }).click()
+    await button(editor, '签发许可').waitFor()
+    assert.equal(editor.url(), list)
+    const hint = batch.ids[0]
+    await field(editor, '搜索许可').fill(hint)
+    await text(editor, '共 1 份').waitFor()
+    await button(editor, '许可详情').click()
+    await button(editor, '续期').waitFor()
+    await editor.goBack()
+    await editor.waitForFunction(id => document.activeElement?.dataset.listRow === id, hint)
+    assert.equal(await field(editor, '搜索许可').inputValue(), hint)
+    assert.equal(editor.url(), list)
+    await button(editor, '返回产品与版本').click()
+    await text(editor, '安装实例').waitFor()
+    assert.equal(editor.url(), installationTab)
+    await button(editor, '全部产品').click()
+    await editor.waitForFunction(id => document.activeElement?.dataset.listRow === id, p.id)
+    await text(editor, '第 2 / 2 页 · 共 13 个产品').waitFor()
+    assert.equal(await field(editor, '搜索产品').inputValue(), '绘图')
+    await noOverflow(editor)
+    const inventory = JSON.stringify([authorized, complete, await editor.content(), await operator.content(), await reader.content()])
+    assert.ok([...batch.keys, ...foreign.keys].every(v => !inventory.includes(v.key)))
+    await reader.close()
+    console.log('License-only pagination, seat totals, product page two, selected installation tab and focus restored')
     assert.deepEqual(errors, [])
     console.log('One-time issuance, scoped operator, renewal recovery, archived search, UTC cutover and 320 px license views passed')
   }, run => run('setup-code'), 'license')
