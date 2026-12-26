@@ -1,3 +1,5 @@
+import NextStep from '../../patterns/NextStep'
+import { PageLink } from '../../patterns/Navigation'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input, InputNumber, Select, Switch, Tag } from 'antd'
 import type { Project, RepoPage, RepoSet, RepoSpec } from '../../api/generated'
@@ -71,21 +73,22 @@ export default function Repositories({ client, project }: { client: Client, proj
     {error && <Alert type="error" title={error} />}
     <Panel title="代码来源" extra={!draft && page.canManage && <Button onClick={() => { clear(); edit(page.set) }}>配置仓库</Button>}>
       <div className={s.stack}>
-        {!page.origins.length && <Alert type="info" title="暂无可用的代码来源。请联系部署管理员在服务端登记本空间可信的 Git 仓库，完成后重新打开项目仓库。" />}
+        {!page.origins.length && <NextStep kind="required" message="暂无可用的代码来源。请联系部署管理员在服务端登记本空间可信的 Git 仓库，完成后重新打开项目仓库。"
+          action={<PageLink to="modules" label="查看模块自检" />} />}
         {draft ? <>
           {!!page.origins.length && !page.set.items.length && !draft.items.length && <span className={s.muted}>请先添加仓库并填写别名、来源和检出目录。</span>}
           {draft.items.map((v, i) => <Repository key={i} value={v} index={i} page={page} edit={r => edit({ ...draft, items: draft.items.with(i, r) })}
             remove={() => edit({ ...draft, items: draft.items.filter((_, j) => i !== j) })} />)}
           <div className={s.actions}>
             <Button disabled={!page.origins.length || draft.items.length >= 8} onClick={() => edit({ ...draft, items: [...draft.items, empty(page.origins[0]?.name || '')] })}>添加仓库</Button>
-            <Button type="primary" disabled={!valid} onClick={() => confirm(draft)}>预览登记</Button>
+            <Button type="primary" disabled={!valid || !draft.items.length && !page.set.items.length} onClick={() => confirm(draft)}>预览登记</Button>
             <Button onClick={() => edit(undefined)}>取消</Button>
           </div>
         </> : <>
           {page.set.items.map(v => <div className={s.row} key={v.alias}>
             <strong>{v.alias}</strong><Tag>{kinds[v.kind]}</Tag>{v.origin} · {v.ref} → {v.directory} {v.lfs && ' · LFS'} · 子模块 {v.submodules.length}
           </div>)}
-          {!page.set.items.length && <LoadState state="empty" />}
+          {!page.set.items.length && !!page.origins.length && <NextStep kind={page.canManage ? "empty" : "readonly"} message={page.canManage ? "点击「配置仓库」选择可信来源，填写别名和检出目录。" : "请联系有仓库配置权限的管理员登记代码来源。"} />}
           <div className={s.actions}>
             <Button disabled={busy} onClick={() => void run(reload)}>刷新版本</Button>
             {page.canCheckout && !!page.set.items.length && <Button type="primary" loading={busy} onClick={() => void run(async () => {
@@ -97,7 +100,8 @@ export default function Repositories({ client, project }: { client: Client, proj
       </div>
     </Panel>
     <Panel title="锁定记录">
-      {!page.locks.length && <LoadState state="empty" />}
+      {!page.locks.length && <NextStep kind={page.canCheckout ? 'required' : 'readonly'}
+        message={page.canCheckout ? '先登记代码来源，再点击「锁定提交」生成提交摘要及锁定记录。' : '需要仓库检出权限。请联系有权限的成员登记来源并锁定提交。'} />}
       {page.locks.map(m => <div key={m.id} className={s.row}>
         <div className={s.grow}>
           <strong>{new Date(m.createdAt).toLocaleString()}</strong> · 仓库修订 {m.revision} · {m.bytes} 字节

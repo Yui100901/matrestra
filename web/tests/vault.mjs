@@ -16,6 +16,78 @@ function authenticatorCode(seed) {
   return String((mac.readUInt32BE(mac[19] & 15) & 0x7fffffff) % 1000000).padStart(6, '0')
 }
 
+// The vault administrator has no consumer-module configuration or read permissions.
+async function targetTemplates(page, url, manager) {
+  const samples = [secret(), secret()]
+  for (const [purpose, name, value] of [['delivery', '交付模板', samples[0]], ['integration', '集成模板', samples[1]]]) {
+    const change = { action: 'create', purpose, name }
+    const { token } = await api(page, url, 'vault/review', { change, value, proof: { password: manager.password } })
+    await api(page, url, 'vault/apply', { change, value, token })
+  }
+  await page.reload()
+  const open = () => text(page, '按格式填写目标').click()
+  const attach = page.getByRole('dialog', { name: '分配引用', exact: true })
+  const cancel = async changed => {
+    await button(attach, '取消编辑').click()
+    if (changed) {
+      const leave = page.getByRole('dialog', { name: '离开前处理未保存的修改' })
+      await button(leave, '放弃编辑').click()
+      await leave.waitFor({ state: 'hidden' })
+    }
+    await attach.waitFor({ state: 'hidden' })
+  }
+  const target = field(page, '目标标识')
+  const fill = button(page, '填入目标标识')
+  const id = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+  const pick = async value => {
+    await text(page, value).waitFor()
+    await noOverflow(page)
+    await fill.click()
+    assert.equal(await target.inputValue(), value)
+  }
+  const delivery = button(page.getByRole('group', { name: '交付模板' }), '分配引用')
+  await delivery.click()
+  await cancel(false)
+  await delivery.click()
+  await open()
+  await field(page, '来源别名').fill('https://example.org')
+  assert.ok(await fill.isDisabled())
+  await field(page, '来源别名').fill('origin_2')
+  await pick('git.origin_2')
+  await choose(page, '任务模板', '构建配置')
+  const build = field(page, '构建配置编号')
+  await build.waitFor()
+  assert.equal(await target.inputValue(), '')
+  await build.fill(id)
+  await pick('build.' + id)
+  await choose(page, '使用方', '连接')
+  await open()
+  const registry = field(page, '仓库标识')
+  await registry.waitFor()
+  assert.equal(await target.inputValue(), '')
+  await registry.fill('team-a')
+  await pick('registry.team-a')
+  await cancel(true)
+  await button(page.getByRole('group', { name: '集成模板' }), '分配引用').click()
+  await open()
+  await field(page, '项目编号').fill(id)
+  await field(page, '仓库别名').fill('main')
+  await pick('hook.' + id + '.main')
+  await choose(page, '使用方', '连接')
+  await open()
+  await field(page, 'SMTP 主机名').fill('127.0.0.1')
+  assert.ok(await fill.isDisabled())
+  await field(page, 'SMTP 主机名').fill('Mail.Example.ORG')
+  await pick('smtp.mail.example.org.465')
+  await choose(page, '发信端口', '587 · STARTTLS')
+  await pick('smtp.mail.example.org.587')
+  await target.fill('manual-target')
+  await field(page, 'SMTP 主机名').fill('')
+  assert.equal(await target.inputValue(), 'manual-target')
+  await cancel(true)
+  return samples
+}
+
 for (const dir of ['dist', 'dist-resources']) {
   const path = dir + '/assets/'
   const available = readdirSync(path).some(file => readFileSync(path + file).includes('仅在服务器本地执行') ||
@@ -54,6 +126,8 @@ try {
     await editor.goto(url + '/console/vault')
     const dialog = editor.getByRole('dialog')
     await button(editor, '新建凭据').click()
+    await text(editor, '第 1 步核对名称与用途，第 2 步在身份复核窗口中输入密文并加密保存。').waitFor()
+    assert.equal(await field(editor, '新凭据内容').count(), 0)
     const name = '合成连接'
     const create = editor.getByRole('dialog', { name: '新建凭据', exact: true })
     assert.ok(await button(create, '核对影响').isDisabled())
@@ -105,6 +179,7 @@ try {
     await text(row, '已暂停').waitFor()
     await button(row, '查看影响').click()
     await text(editor, '已轮换').waitFor()
+    const samples = await targetTemplates(editor, url, manager)
     await editor.goto(url + '/console/security')
     await button(editor, '绑定验证器').click()
     await field(dialog, '验证登录密码').fill(manager.password)
@@ -132,11 +207,11 @@ try {
     const evidence = await Promise.all(responses)
     for (const page of [caller, editor]) evidence.push(await page.evaluate(() =>
       JSON.stringify([document.documentElement.outerHTML, location.href, localStorage, sessionStorage])))
-    for (const item of [value, rotated, manager.password, user.password, seed]) {
+    for (const item of [value, rotated, manager.password, user.password, seed, ...samples]) {
       assert.ok(!evidence.some(body => body.includes(item)), 'sensitive data escaped its input')
     }
     assert.deepEqual(problems, [])
-    console.log('Authenticator setup, vault cancellation, role isolation, pinned use, rotation and safe browser projections passed')
+    console.log('Authenticator setup, vault cancellation, target templates, role isolation, pinned use, rotation and safe browser projections passed')
   }, run => run('setup-code'), 'resources')
 } finally {
   await browser.close()

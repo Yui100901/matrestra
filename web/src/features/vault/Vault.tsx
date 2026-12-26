@@ -10,12 +10,17 @@ import EditorModal from '../../patterns/EditorModal'
 import Sensitive from '../../patterns/Sensitive'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
+import Targets from './Targets'
 import { kinds, options, purposes, states } from './labels'
 import s from '../../patterns/Fields.module.css'
 
+function initialKind(purpose?: string) {
+  return purpose === 'delivery' || purpose === 'integration' ? 'job' : 'connection'
+}
+
 function command(action: string, v?: Credential): VaultChange {
   return { action, id: v?.id ?? '', revision: v?.revision ?? 0, name: '', purpose: action === 'create' ? 'connection' : '',
-    kind: action === 'attach' ? 'connection' : '', target: '', memberId: '', referenceId: '' }
+    kind: action === 'attach' ? initialKind(v?.purpose) : '', target: '', memberId: '', referenceId: '' }
 }
 const labels: Record<string, string> = { create: '新建凭据', rotate: '轮换凭据', pause: '暂停凭据', attach: '分配引用', withdraw: '撤回引用' }
 const warnings: Record<string, string> = {
@@ -26,7 +31,9 @@ const warnings: Record<string, string> = {
   withdraw: '这条引用将立即失效，其余引用保持原状。',
 }
 
-export default function Vault({ client }: Context) {
+const steps = '第 1 步核对名称与用途，第 2 步在身份复核窗口中输入密文并加密保存。'
+
+export default function Vault({ client, account }: Context) {
   const list = useRead(client, 'vaultList')
   const users = useRead(client, 'vaultUsers')
   const [query, search] = useState('')
@@ -36,8 +43,9 @@ export default function Vault({ client }: Context) {
   const [notice, report] = useState('')
   const [problem, fail] = useState('')
   const [busy, wait] = useState(false)
+  const purpose = draft?.action === 'attach' ? list.data?.find(v => v.id === draft.id)?.purpose : undefined
   const changed = !!draft && (draft.action === 'create' ? !!draft.name || draft.purpose !== 'connection' :
-    !!draft.target || !!draft.memberId || draft.kind !== 'connection')
+    !!draft.target || !!draft.memberId || draft.kind !== initialKind(purpose))
   const discard = useDraft(changed || !!plan)
   function cancel() {
     if (busy) return
@@ -81,6 +89,7 @@ export default function Vault({ client }: Context) {
       okButtonProps={{ disabled: draft.action === 'create' ? !draft.name.trim() : !draft.memberId || !/^[a-zA-Z0-9_.:-]{1,128}$/.test(draft.target) }}
       onOk={() => void preview({ ...draft, name: draft.name.trim() })}>
       <div className={s.stack}>
+        {draft.action === 'create' && <Alert type="info" showIcon title={steps} />}
         {error && <Alert type="error" showIcon title={error} />}
         <div className={s.fields}>
           {draft.action === 'create' ? <>
@@ -105,6 +114,8 @@ export default function Vault({ client }: Context) {
             </label>
           </>}
         </div>
+        {draft.action === 'attach' && <Targets key={draft.id + draft.kind} client={client} account={account}
+          purpose={purpose ?? ''} kind={draft.kind} target={draft.target} pick={target => edit({ ...draft, target })} />}
         {draft.action === 'attach' && !users.data?.length && <Alert type="info" showIcon title="请先给使用人分配引用权限" />}
       </div>
     </EditorModal>}
@@ -144,6 +155,7 @@ export default function Vault({ client }: Context) {
         edit(undefined)
         reload()
       }} close={() => review(undefined)}>
+      {(c.action === 'rotate' || c.action === 'create') && <div className={s.note}>{steps}</div>}
       <Details values={[
         ['凭据', current.name], ['用途', purposes[current.purpose]!],
         ['版本', 'v' + current.version + (c.action === 'rotate' ? ' → v' + (current.version + 1) : '')],

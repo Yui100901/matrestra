@@ -18,7 +18,7 @@ try {
     await assign(admin, url, user.id, '分批变更', ['nodes.types', 'nodes.define', 'nodes.create', 'nodes.read', 'ops.read', 'ops.command', 'ops.file_write', 'ops.schedule'])
     await assign(admin, url, viewer.id, '只读文件', ['nodes.read', 'ops.read', 'ops.file_read'])
     await page.goto(url + '/console/ops')
-    await text(page, '先在节点列表登记可管理的主机，再配置运维方案。').waitFor()
+    await text(page, '请登记服务器（server）类型节点，配置 SSH 端点和连接凭据，核验主机指纹后再配置运维方案。').waitFor()
     for (const label of ['常用方案', '计划记录', '执行历史']) {
       const [response] = await Promise.all([
         page.waitForResponse(r => r.url() === url + '/api/v1/ops' && r.request().method() === 'GET'),

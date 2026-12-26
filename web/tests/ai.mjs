@@ -1,3 +1,4 @@
+import { checkControls } from './ai-controls.mjs'
 import { checkApproval } from './ai-approval.mjs'
 import { checkProvider } from './ai-provider.mjs'
 import assert from 'node:assert/strict'
@@ -31,6 +32,7 @@ try {
       await assign(admin, url, user.id, '助手与手工图', ['ai.use', 'ai.manage', 'engine.read', 'engine.create'])
       await page.goto(url + '/console/ai')
       await text(page, '未安装适配器').waitFor()
+      await text(page, '配置模型与凭据').waitFor()
       assert.doesNotMatch(await page.locator('body').innerText(), /MATRESTRA_|worker\.js/)
       await noOverflow(page)
       const check = async expected => {
@@ -106,6 +108,7 @@ try {
       console.log(tag, 'uninstalled, incompatible, crashed, recovered and disabled adapter checks passed')
     }, run => run('setup-code'), tag, { agent: { node: process.execPath, models } })
     await checkApproval(browser, tag)
+    await checkControls(browser, tag)
   }
 
   await checkProvider(browser, installed)
@@ -113,9 +116,9 @@ try {
     const admin = await browser.newPage()
     const page = await browser.newPage()
     await bootstrap(admin, url, code)
-    await enable(admin, url, 'vault', 'ai')
+    await enable(admin, url, 'vault', 'engine', 'ai')
     const user = await member(admin, page, url)
-    await assign(admin, url, user.id, '助手', ['ai.use'])
+    await assign(admin, url, user.id, '助手', ['ai.use', 'engine.create'])
     await page.goto(url + '/console/ai')
     await text(page, 'Node.js 不可用').waitFor({ timeout: 10000 })
     await text(page, '未配置外部模型，可继续在手工工作台操作。').waitFor()
@@ -123,6 +126,8 @@ try {
     await page.getByText(/部署管理员在服务端的 AI 模型清单/).waitFor()
     await button(page, '刷新模型清单').click()
     assert.doesNotMatch(await page.locator('body').innerText(), /MATRESTRA_|worker\.js/)
+    await button(page, '使用离线模板').click()
+    await page.getByText('模板在本机生成，无需模型或适配器。', { exact: false }).waitFor()
     assert.equal((await api(page, url, 'ai/check', { protocol: 1 })).state, 'node_unavailable')
     console.log('Node absence isolated from the main service')
   }, run => run('setup-code'), 'ai', { agent: { node: resolve('missing-node') } })

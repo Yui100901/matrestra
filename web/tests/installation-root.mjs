@@ -2,7 +2,53 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, button, choose, enable, field, identifier, noOverflow, secret, text } from './live.mjs'
+import { api, apply, button, choose, enable, field, identifier, member, newProjectFrom, noOverflow, secret, settledDialog, text } from './live.mjs'
+
+// An installation with two lights has nodes, but no hosts or ready-to-use
+// project resources. Follow the same-page links as well as direct URLs.
+async function deliveryPrerequisites(page, url) {
+  await enable(page, url, 'vault', 'ssh', 'projects', 'engine', 'delivery', 'containers', 'services', 'logs', 'ops')
+  const project = await newProjectFrom(page, url, 'delivery', '项目交付', '交付引导')
+  const open = panel => page.goto(url + '/console/delivery?project=' + project.id + '&panel=' + panel)
+  const link = name => page.getByRole('link', { name, exact: true })
+  const check = async (hint, action) => {
+    await page.getByText(hint).waitFor()
+    if (action) await link(action).waitFor()
+    await noOverflow(page)
+  }
+  await check(/^暂无可用的代码来源/, '查看模块自检')
+  await open('artifacts')
+  await check(/^产物由构建任务自动登记/, '前往构建配置')
+  await link('前往构建配置').click()
+  await check(/由管理员配置构建主机策略/, '前往项目工作台')
+  assert.equal(await button(page, '新建构建配置').count(), 0)
+  assert.equal(new URL(page.url()).searchParams.get('project'), project.id)
+  await open('wizard')
+  await button(page, '生成交付草稿').click()
+  await check(/^可先保存草稿/, '前往构建配置')
+  await button(page, '取消向导').click()
+  await open('releases')
+  await check(/^先准备已核验的产物和生产部署目标/, '前往跨机部署')
+  await link('前往跨机部署').click()
+  await check(/由管理员配置部署主机策略/, '核对 SSH 接入')
+  assert.equal(await button(page, '新建部署目标').count(), 0)
+  await open('migrations')
+  await check(/^先登记 Jenkins 作业及依赖/)
+  await open('hooks')
+  await check(/^新建绑定需要先在「项目仓库」登记/, '前往项目仓库')
+  await link('前往项目仓库').click()
+  await check(/^暂无可用的代码来源/)
+  await page.goto(url + '/console/containers?project=' + project.id)
+  await check(/^当前项目没有可用的容器主机/, '查看部署目标')
+  await link('查看部署目标').click()
+  await check(/由管理员配置部署主机策略/)
+  await page.goto(url + '/console/ops')
+  await check(/^请登记服务器（server）类型节点/, '核对 SSH 接入')
+  assert.equal(await button(page, '新建方案').count(), 0)
+  await link('核对 SSH 接入').click()
+  await check(/^当前没有可见服务器/, '登记服务器')
+  console.log('Root with lights only, all eight delivery panels, container and ops prerequisites passed')
+}
 
 const browser = await launch()
 try {
@@ -59,7 +105,46 @@ try {
       await button(page, '确认' + action).click()
       await text(catalog, '已' + action).waitFor()
     }
-    await enable(page, url, 'nodes', 'identity', 'products', 'licenses', 'projects')
+    await enable(page, url, 'nodes', 'identity', 'products', 'licenses')
+    // Exercise actual node coordinates from the complete installation, including
+    // the two dimensions that both contain the opaque node ID.
+    const viewer = await browser.newPage()
+    const visitor = await member(page, viewer, url, 'observer', '设备值班员', 'default')
+    const definition = await api(page, url, 'nodes/types/publish', {
+      definition: { name: '照明控制器', kind: 'device', schema: { properties: [], events: [], actions: [] } },
+    })
+    const add = name => api(page, url, 'nodes/save', {
+      change: { action: 'create', name, typeId: definition.id, version: 1, endpoints: [] },
+    })
+    const selected = await add('门厅灯')
+    const outside = await add('仓库灯')
+    await api(page, url, 'iam/roles', { name: '设备查看员', permissions: ['nodes.read'] })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await visit('grant-groups')
+    await button(page, '新建授权组').click()
+    await field(page, '组名称').fill('门厅值班')
+    await choose(page, '资源角色', '设备查看员')
+    await choose(page, '组成员', '设备值班员 · observer')
+    await page.keyboard.press('Escape')
+    await choose(page, '项目', 'inventory')
+    await choose(page, '环境', 'device')
+    await choose(page, '节点', '门厅灯 · ' + selected.id)
+    assert.ok(await button(page, '添加范围').isDisabled())
+    await choose(page, '资源', '门厅灯 · ' + selected.id)
+    await button(page, '添加范围').click()
+    await noOverflow(page)
+    await button(page, '预览组授权').click()
+    await button(await settledDialog(page), '确认提交').click()
+    await text(page, '新建授权组已完成，已记录审计。').waitFor()
+    const group = (await api(page, url, 'iam/authorization')).groups.find(g => g.name === '门厅值班')
+    assert.deepEqual(group.memberIds, [visitor.id])
+    assert.deepEqual(group.scopes, [{ project: 'inventory', environment: 'device', node: selected.id, object: selected.id }])
+    assert.equal((await api(viewer, url, 'nodes/detail', { id: selected.id })).id, selected.id)
+    await api(viewer, url, 'nodes/detail', { id: outside.id }, 403)
+    await noOverflow(page)
+    await viewer.close()
+    await deliveryPrerequisites(page, url)
+    await page.setViewportSize({ width: 1440, height: 960 })
     await visit('products')
     await button(page, '新建产品').click()
     await field(page, '产品名称').fill('个人订阅工具')

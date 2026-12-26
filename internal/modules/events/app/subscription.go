@@ -197,8 +197,14 @@ func scanEvent(row interface{ Scan(...any) error }) (api.DeviceEvent, error) {
 func (s *Service) Feed(ctx context.Context, q api.FeedQuery) (api.EventPage, error) {
 	out := api.EventPage{Items: []api.DeviceEvent{}}
 	err := s.Run(ctx, "events.feed", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if q.Before < 0 {
+		if q.Before < 0 || q.AlertsOnly && !q.All {
 			return access.ErrInvalid
+		}
+		if q.All {
+			if !q.Mine || q.NodeID != "" || q.Field != "" {
+				return access.ErrInvalid
+			}
+			return s.subscribed(ctx, tx, a, q, &out)
 		}
 		n, err := s.Resolve(ctx, tx, a.Space, q.NodeID)
 		if err != nil {
@@ -303,7 +309,7 @@ func (s *Service) deliver(ctx context.Context, tx *sql.Tx, m work.Message) error
 			continue
 		}
 		a := x.Owner.Actor
-		_, err = tx.ExecContext(ctx, "INSERT INTO event_deliveries(space_id,member_id,event_id,revision) VALUES(?,?,?,?)", m.Space, a.Member, m.ID, x.Follow.Revision)
+		_, err = tx.ExecContext(ctx, "INSERT INTO event_deliveries(space_id,member_id,event_id,revision,event_seq) VALUES(?,?,?,?,?)", m.Space, a.Member, m.ID, x.Follow.Revision, e.Cursor)
 		if err != nil {
 			return err
 		}

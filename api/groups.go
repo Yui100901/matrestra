@@ -19,6 +19,23 @@ type GroupUpdate struct {
 	Revision int64  `json:"revision"`
 	GroupSelection
 }
+
+// The group endpoints also accept a signed authorization preview. Its
+// space revision is independent of the group and role revisions.
+type GroupConfirmation struct {
+	SpaceRevision int64  `json:"spaceRevision"`
+	Token         string `json:"token"`
+	ExpiresAt     int64  `json:"expiresAt"`
+}
+type CreateGroupRequest struct {
+	GroupCreate
+	Confirmation *GroupConfirmation `json:"confirmation,omitempty"`
+}
+type UpdateGroupRequest struct {
+	GroupUpdate
+	Confirmation *GroupConfirmation `json:"confirmation,omitempty"`
+}
+
 type GrantGroup struct {
 	ID       string `json:"id"`
 	Revision int64  `json:"revision"`

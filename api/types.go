@@ -1,6 +1,6 @@
 // Package api describes the public JSON wire types, independent of stores.
 //
-//go:generate go run ../tools/apigen -out ../web/src/api/generated.ts
+//go:generate go run -tags apigen ../tools/apigen -out ../web/src/api/generated.ts
 package api
 
 type Problem struct {
@@ -25,6 +25,14 @@ var Endpoints = []Endpoint{
 	{"containerApply", "POST", "/api/v1/containers/apply", ContainerOperation{}, ContainerApply{}},
 	{"containerResolve", "POST", "/api/v1/containers/resolve", RegistryPin{}, RegistryQuery{}},
 
+	{"assistantControls", "GET", "/api/v1/ai/controls", AssistantControls{}, nil},
+	{"controlPolicyReview", "POST", "/api/v1/ai/controls/policy/review", Ticket{}, ControlPolicyReview{}},
+	{"controlPolicyApply", "POST", "/api/v1/ai/controls/policy/apply", ControlGrant{}, ControlPolicyApply{}},
+	{"controlRequest", "POST", "/api/v1/ai/controls/propose", ControlRecord{}, ControlRequest{}},
+	{"controlHistory", "POST", "/api/v1/ai/controls/history", ControlHistory{}, ControlQuery{}},
+	{"controlDecisionReview", "POST", "/api/v1/ai/controls/review", Ticket{}, AssistantDecisionReview{}},
+	{"controlDecisionApply", "POST", "/api/v1/ai/controls/apply", ControlRecord{}, AssistantDecisionApply{}},
+	{"controlReceipt", "POST", "/api/v1/ai/controls/reconcile", ControlRecord{}, ControlRef{}},
 	{"assistantProposals", "GET", "/api/v1/ai/proposals", AssistantProposals{}, nil},
 	{"assistantProposal", "POST", "/api/v1/ai/proposals/detail", AssistantProposalDetail{}, AssistantOperation{}},
 	{"assistantNominate", "POST", "/api/v1/ai/proposals/submit", AssistantProposal{}, AssistantNominate{}},
@@ -281,6 +289,7 @@ var Endpoints = []Endpoint{
 	{"sessions", "GET", "/api/v1/me/sessions", []ActiveSession{}, nil},
 	{"revoke", "POST", "/api/v1/me/sessions/revoke", Done{}, RevokeSession{}},
 	{"switchSpace", "POST", "/api/v1/me/switch", Done{}, SwitchSpace{}},
+	{"renameSpace", "POST", "/api/v1/spaces/rename", Done{}, RenameSpace{}},
 	{"createSpace", "POST", "/api/v1/spaces", Space{}, CreateSpace{}},
 	{"audit", "GET", "/api/v1/iam/audit", []AuditEntry{}, nil},
 	{"auditSearch", "POST", "/api/v1/iam/audit/search", AuditPage{}, AuditQuery{}},
@@ -307,13 +316,16 @@ var Endpoints = []Endpoint{
 	{"createRole", "POST", "/api/v1/iam/roles", Role{}, RoleCreate{}},
 	{"copyRole", "POST", "/api/v1/iam/roles/copy", Role{}, RoleCopy{}},
 	{"updateRole", "POST", "/api/v1/iam/roles/update", Role{}, RoleUpdate{}},
-	{"createGroup", "POST", "/api/v1/iam/groups", GrantGroup{}, GroupCreate{}},
-	{"updateGroup", "POST", "/api/v1/iam/groups/update", GrantGroup{}, GroupUpdate{}},
+	{"createGroup", "POST", "/api/v1/iam/groups", GrantGroup{}, CreateGroupRequest{}},
+	{"updateGroup", "POST", "/api/v1/iam/groups/update", GrantGroup{}, UpdateGroupRequest{}},
 	{"grant", "POST", "/api/v1/iam/bindings", Binding{}, Grant{}},
 	{"withdraw", "POST", "/api/v1/iam/bindings/revoke", Done{}, Withdrawal{}},
 	{"delegate", "POST", "/api/v1/iam/delegation", Limit{}, Delegate{}},
 	{"withdrawLimit", "POST", "/api/v1/iam/delegation/revoke", Done{}, Withdrawal{}},
 	{"members", "GET", "/api/v1/iam/members", []Member{}, nil},
 	{"addMember", "POST", "/api/v1/iam/members", Member{}, AddMember{}},
+	{"renameMember", "POST", "/api/v1/iam/members/rename", Done{}, RenameMember{}},
+	{"memberPasswordReview", "POST", "/api/v1/iam/members/password/review", Ticket{}, MemberPasswordReview{}},
+	{"memberPasswordApply", "POST", "/api/v1/iam/members/password/apply", Done{}, MemberPasswordApply{}},
 	{"updateMember", "POST", "/api/v1/iam/members/status", Done{}, UpdateMember{}},
 }

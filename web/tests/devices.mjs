@@ -16,6 +16,14 @@ try {
     await assign(admin, url, writer.id, '接入管理', ['identity.read', 'identity.enroll', 'identity.ban', 'identity.revoke',
       'nodes.types', 'nodes.define', 'nodes.create'])
     await assign(admin, url, reader.id, '接入只读', ['identity.read'])
+    await viewer.goto(url + '/console/devices')
+    await text(viewer, '请向管理员申请节点登记或导入权限，或请管理员代为登记。').waitFor()
+    await text(viewer, '签发注册码需申请对应设备的接入登记权限。').waitFor()
+    assert.equal(await viewer.getByRole('link', { name: /登记设备节点|导入设备节点|创建设备类型/ }).count(), 0)
+    await editor.goto(url + '/console/devices')
+    await editor.getByRole('link', { name: '登记设备节点' }).click()
+    await text(editor, '正在登记设备节点。').waitFor()
+    await noOverflow(editor)
     const definition = await api(editor, url, 'nodes/types/publish', {
       definition: { name: '设备甲', kind: 'device', schema: { properties: [], events: [], actions: [] } },
     })

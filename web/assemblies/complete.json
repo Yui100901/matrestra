@@ -20,7 +20,8 @@
       "006_membership_fence.sql",
       "007_confirmations.sql",
       "008_authenticator.sql",
-      "009_installation.sql"
+      "009_installation.sql",
+      "010_recovery.sql"
     ]
   },
   {
@@ -91,7 +92,8 @@
       "003_sources.sql",
       "004_suggestions.sql",
       "005_tools.sql",
-      "006_proposals.sql"
+      "006_proposals.sql",
+      "007_controls.sql"
     ],
     "page": {
       "title": "AI 助手",
@@ -212,7 +214,8 @@
     "id": "events",
     "migrations": [
       "001_feed.sql",
-      "002_topic.sql"
+      "002_topic.sql",
+      "003_inbox.sql"
     ],
     "page": {
       "title": "设备事件与告警",
@@ -280,11 +283,23 @@
   {
     "id": "notices",
     "migrations": [
-      "001_notices.sql"
+      "001_notices.sql",
+      "002_inbox.sql"
     ],
     "page": {
       "title": "站内通知",
-      "path": "/console/telemetry"
+      "path": "/console/inbox"
+    }
+  },
+  {
+    "id": "notifications",
+    "migrations": [
+      "001_mail.sql",
+      "002_verification_queue.sql"
+    ],
+    "page": {
+      "title": "邮件通知",
+      "path": "/console/notifications"
     }
   },
   {

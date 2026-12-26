@@ -3,7 +3,7 @@ import { Alert, Button, Input, InputNumber, Select } from 'antd'
 import type { NodeChange, NodeDetail, NodeEndpoint, NodeImpact } from '../../api/generated'
 import { useAction } from '../../patterns/useAction'
 import { useRead } from '../../patterns/useRead'
-import { nodeHref, useNavigation } from '../../patterns/Navigation'
+import { nodeHref, PageLink, useNavigation } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import { useListPosition } from '../../patterns/visits'
 import CopyableID from '../../patterns/CopyableID'
@@ -44,15 +44,17 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
   const canCreate = has(account, 'nodes.create')
   const list = useRead(client, 'nodeList', canRead)
   const types = useRead(client, 'nodeTypes', has(account, 'nodes.types'))
-  const { node, navigate, memory, hasReturn } = useNavigation()
+  const { node, navigate, memory, params, hasReturn } = useNavigation()
+  const [kind, setKind] = useState(() => !node && canCreate && ['server', 'device'].includes(params.get('register') ?? '') ? params.get('register') : null)
   const access = useRead(client, 'capabilities', canRead && !!node)
   const [keyword, search] = useState(memory.filters?.keyword ?? '')
   useListPosition(memory, !!list.data, node ? undefined : { keyword })
   const selected = node && list.data?.find(n => n.id === node)
   const profile = useQuery(client, 'nodeDetail', { id: node }, !!selected)
   const detail = profile.data
-  const [draft, edit] = useState<NodeChange>()
-  const [importing, setImporting] = useState(false)
+  const [draft, edit] = useState<NodeChange | undefined>(() => kind ? blank : undefined)
+  const [importing, setImporting] = useState(!node && !kind && params.get('import') === '1' && has(account, 'nodes.import'))
+  const offered = types.data?.filter(t => !kind || t.kind === kind)
   const [plan, preview] = useState<Plan>()
   const [notice, announce] = useState('')
   const { run, error, busy, clear } = useAction()
@@ -67,6 +69,7 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
     if (!plan) return
     const saved = await client.call('nodeSave', { change: plan.change, token })
     edit(undefined)
+    setKind(null)
     profile.reload()
     search('')
     announce((saved.retired ? '已删除 ' : '已保存 ') + saved.name + ' · 修订 ' + saved.revision)
@@ -90,10 +93,13 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
     {(error && !plan || list.error || types.error || access.error) && <Alert type="error" showIcon title={error || list.error || types.error || access.error} />}
     {draft ? <Panel title={draft.id ? '编辑节点' : '新节点'}>
       <div className={s.stack}>
+        {!draft.id && kind && <Alert type="info" title={'正在登记' + kinds[kind] + '节点' + (kind === 'server' ? '，请添加 SSH 端点并填写地址和端口。' : '。')}
+          description={offered && !offered.length && (has(account, 'nodes.define') ?
+            <PageLink to="node-types" params={{ kind }} label={'创建' + kinds[kind] + '类型'} /> : '请联系管理员发布对应类别的节点类型。')} />}
         <div className={s.fields}>
           <label className={s.field}>节点名称<Input aria-label="节点名称" maxLength={80} value={draft.name} onChange={e => edit({ ...draft, name: e.target.value })} /></label>
           {!draft.id ? <label className={s.field}>节点类型<Select aria-label="选择节点类型" value={draft.typeId || undefined}
-            placeholder={types.data?.length ? '选择已发布的类型' : '请先发布类型'} options={types.data?.map(t => ({ value: t.id, label: t.name + ' · 版本 ' + t.version }))}
+            placeholder={offered?.length ? '选择已发布的类型' : '请先发布类型'} options={offered?.map(t => ({ value: t.id, label: t.name + ' · 版本 ' + t.version }))}
             onChange={typeId => edit({ ...draft, typeId, version: types.data?.find(t => t.id === typeId)?.version ?? 0,
               endpoints: draft.endpoints.map(e => ({ ...e, capabilities: [] })) })} /></label> :
             <label className={s.field}>类型版本<Select aria-label="类型版本" value={draft.version} disabled={!latest || latest.version === detail?.version}
@@ -121,7 +127,7 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
         </Series>
         <div className={s.actions}>
           <Button type="primary" loading={busy} disabled={!draft.name.trim() || !draft.typeId} onClick={() => review(draft)}>预览登记影响</Button>
-          <Button disabled={busy} onClick={() => { clear(); edit(undefined) }}>取消</Button>
+          <Button disabled={busy} onClick={() => { clear(); edit(undefined); setKind(null) }}>取消</Button>
         </div>
       </div>
     </Panel> : canRead ? <>

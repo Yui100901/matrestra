@@ -5,8 +5,8 @@ import { useAction } from '../../patterns/useAction'
 import CopyableID from '../../patterns/CopyableID'
 import { useDraft } from '../../patterns/useDraft'
 import { useRead } from '../../patterns/useRead'
+import { nodeHref, PageLink, useNavigation } from '../../patterns/Navigation'
 import { Recovery } from '../../patterns/Recovery'
-import { nodeHref, useNavigation } from '../../patterns/Navigation'
 import { useListPosition } from '../../patterns/visits'
 import { Details } from '../../patterns/Review'
 import Sensitive from '../../patterns/Sensitive'
@@ -125,6 +125,9 @@ export default function Devices({ client, account, generation, reconnect = 0, in
     if (action === 'enroll' || action === 'rotate') edit({ device, change: { ...change, minutes: 10 } })
     else preview(change)
   }
+  const create = account.permissions.includes('nodes.create')
+  const importNodes = account.permissions.includes('nodes.import')
+  const define = account.permissions.includes('nodes.define')
   const c = draft?.change
   const updated = notice && list.data?.find(v => v.node.id === notice.nodeId)
   const readError = list.error || caps.error
@@ -138,6 +141,17 @@ export default function Devices({ client, account, generation, reconnect = 0, in
   return <div className={s.stack}>
     <PageHeader title="设备接入" description="身份、当前连接和商业席位分别判断。登记后仍需设备认证。"
       actions={!draft && !readError && <Button loading={refreshing} disabled={busy} onClick={() => void refresh()}>刷新状态</Button>} />
+    {!detail && !draft && !readError && <div className={s.note}><div className={s.stack}>
+      <strong>添加新设备</strong>
+      <span>先发布设备类型，再登记或导入设备节点。回到这里打开「接入详情」，签发注册码，等待设备证明身份。</span>
+      {(define || create || importNodes) && <div className={s.actions}>
+        {define && <PageLink to="node-types" params={{ kind: 'device' }} label="创建设备类型" />}
+        {create && <PageLink to="nodes" params={{ register: 'device' }} label="登记设备节点" />}
+        {importNodes && <PageLink to="nodes" params={{ import: '1' }} label="导入设备节点" />}
+      </div>}
+      {!create && !importNodes && <span>请向管理员申请节点登记或导入权限，或请管理员代为登记。</span>}
+      {!account.scoped.includes('identity.enroll') && <span>签发注册码需申请对应设备的接入登记权限。</span>}
+    </div></div>}
     {notice && updated && <Alert type="success" title={'已执行' + actions[notice.action] + ' · ' + updated.node.name} showIcon />}
     {error && <Alert showIcon type="error" title={error} />}
     {readError && <Recovery title={navigator.onLine ? readError : '当前网络已断开'}

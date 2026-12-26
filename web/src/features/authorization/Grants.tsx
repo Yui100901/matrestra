@@ -9,6 +9,7 @@ import { matchesMember, memberName } from '../account/member'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { deadline, ErrorPanel, roleName, scopeName, useChange, useDirectory, who, whole } from './shared'
+import { GrantPeriod, times } from './GrantPeriod'
 import ScopePicker, { emptyScope } from './ScopePicker'
 import s from './access.module.css'
 
@@ -17,6 +18,7 @@ const initial: Selection = { member: '', scope: emptyScope, all: false, start: '
 
 export default function Grants(props: Context) {
   const { params } = useNavigation()
+  const group = params.get('group')
   const focus = props.account.permissions.includes('iam.members') ? params.get('member') : null
   const { data, error, reload } = useDirectory(props)
   const [query, search] = useState('')
@@ -40,12 +42,11 @@ export default function Grants(props: Context) {
   const space = points.some(p => p.scope === 'space')
   const targets = data.targets.filter(t => points.some(p => p.id.startsWith(t.module + '.')))
   const validScope = draft && (draft.all || targets.some(t => scopeName(t.scope) === scopeName(draft.scope)))
-  const start = draft?.start ? Date.parse(draft.start) : 0
-  const end = draft?.end ? Date.parse(draft.end) : 0
-  const badTime = !Number.isFinite(start) || !Number.isFinite(end) || (end !== 0 && end <= Math.max(Date.now(), start))
+  const { startsAt: start, endsAt: end, invalid: badTime } = times(draft)
   const byId = new Map(data.members.map(m => [m.id, m]))
   const person = focus ? byId.get(focus) : undefined
   const filtered = data.bindings.filter(b => {
+    if (group && b.groupId !== group) return false
     if (focus && b.memberId !== person?.id) return false
     const member = byId.get(b.memberId)
     return (member && matchesMember(member, query)) || [roleName(data, b.roleId), b.memberId, ...b.scopes.map(scopeName)]
@@ -57,6 +58,12 @@ export default function Grants(props: Context) {
       actions={props.account.permissions.includes('iam.members') && <Button type="primary" icon={<PlusOutlined aria-hidden="true" />}
         disabled={!!draft || !!focus && !members.some(m => m.id === focus)}
         onClick={() => { action.reset(); edit({ ...initial, member: person?.id ?? '' }) }}>分配角色</Button>} />
+    <div className={s.controls}>
+      <PageLink to="grant-groups" label="管理授权组" />
+      <PageLink to="delegation" label="核对委派上限" />
+      {group && <><strong>{data.groups.find(g => g.id === group)?.name ?? '授权组不可用'}</strong>
+        <PageLink to="grants" label="取消组筛选" /></>}
+    </div>
     {focus && <div className={s.bar}>
       <strong>{person ? memberName(person) : '该成员不可用，请重新选择'}</strong>
       {person?.enabled && <PageLink to="effective" params={{ member: person.id }} label="试算此成员" />}
@@ -93,15 +100,7 @@ export default function Grants(props: Context) {
           {!draft.all && (space ? <Alert showIcon type="info" title="当前角色包含空间级权限，需明确确认全空间范围" />
             : <ScopePicker value={draft.scope} targets={targets} change={scope => edit({ ...draft, scope })} />)}
         </>}
-        <div className={s.fields}>
-          <label className={s.label}>开始时间（留空立即生效）
-            <Input aria-label="开始时间" type="datetime-local" value={draft.start} onChange={e => edit({ ...draft, start: e.target.value })} />
-          </label>
-          <label className={s.label}>结束时间（留空长期有效）
-            <Input aria-label="结束时间" type="datetime-local" value={draft.end} onChange={e => edit({ ...draft, end: e.target.value })} />
-          </label>
-        </div>
-        {badTime && <Alert type="error" showIcon title="结束时间须晚于当前和开始时间" />}
+        <GrantPeriod value={draft} change={v => edit({ ...draft, ...v })} />
       </div>
     </EditorModal>}
     <Panel title={'授权明细 · ' + filtered.length} extra={<Input allowClear style={{ maxWidth: '100%', width: 260 }}
@@ -124,6 +123,7 @@ export default function Grants(props: Context) {
             <span className={s.muted}>{installation ? '安装账号专属' : b.groupId ? '组授权' : '直接授权'} · {deadline(b.startsAt)} 至 {deadline(b.endsAt)}</span>
             {selfAdmin && state === '授权中' && <div className={s.muted}>这是你的管理员授权。系统会保护最后一位管理员，撤回前请确认已有人接管。</div>}
           </div>
+          {b.groupId && <PageLink to="grant-groups" params={{ group: b.groupId }} label="查看授权组" />}
           <Status tone={state === '授权中' ? 'success' : 'neutral'}>{state}</Status>
           {!b.revoked && !installation && <Button danger={!selfAdmin} disabled={!!draft || action.busy}
             onClick={() => void action.preview({ revision: data.revision, withdraw: { id: b.id, revision: b.revision } }, '撤回授权')}>撤回</Button>}

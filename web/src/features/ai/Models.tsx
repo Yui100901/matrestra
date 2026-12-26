@@ -4,6 +4,7 @@ import type { AssistantOrder } from '../../api/generated'
 import { LoadState, Panel } from '../../ui'
 import { useDraft } from '../../patterns/useDraft'
 import { useRead } from '../../patterns/useRead'
+import { PageLink } from '../../patterns/Navigation'
 import Sensitive from '../../patterns/Sensitive'
 import type { Context } from '../account/Workspace'
 import s from '../../patterns/Fields.module.css'
@@ -37,11 +38,21 @@ export default function Models({ client, account }: Context) {
   return <Panel title="模型优先级" extra={manage && !draft && available.length > 0 &&
     <Button onClick={begin}>调整顺序</Button>}>
     <div className={s.stack}>
-      {state === 'invalid' && <Alert type="error" showIcon title="主机模型清单无效，请联系部署管理员核对模型地址和清单格式。" />}
+      {manage && <div className={s.note}>
+        <strong>配置模型与凭据</strong>
+        <ol>
+          <li>请部署管理员安装适配器，在服务端登记模型和服务地址，重启服务并检查适配器。</li>
+          <li>在凭据管理新建「模型」凭据，按下方绑定目标为每名使用人分配「连接」引用。使用人还需凭据使用权。</li>
+          <li>回到这里调整主备顺序和整轮预算，复核后生效。</li>
+        </ol>
+        {account.permissions.includes('vault.manage') ? <PageLink to="vault" label="前往凭据管理" /> : '请联系凭据管理员完成绑定。'}
+      </div>}
+      {!manage && state !== 'configured' && <div>可在上方打开手工工作台，或使用离线模板生成执行图草稿。没有入口时请申请执行图读取或创建权限。</div>}
+      {manage && state === 'invalid' && <Alert type="error" showIcon title="主机模型清单无效，请联系部署管理员核对模型地址和清单格式。" />}
       {state === 'offline' && <Alert type="info" showIcon title="未配置外部模型，可继续在手工工作台操作。"
         description="请由部署管理员在服务端的 AI 模型清单中登记允许使用的模型和服务地址，重启服务后点击「刷新模型清单」。获授权的成员可在这里选择主用模型、备用模型和连接凭据。" action={<Button onClick={() => void list.reload()}>刷新模型清单</Button>} />}
-      {state === 'stale' && <Alert type="warning" showIcon title="主机清单已变化，旧顺序已停用。请重新选择模型并核对凭据绑定。" />}
-      {state === 'disabled' && !draft && <div>尚未启用模型，请选择主用和可选的备用模型。</div>}
+      {manage && state === 'stale' && <Alert type="warning" showIcon title="主机清单已变化，旧顺序已停用。请重新选择模型并核对凭据绑定。" />}
+      {manage && state === 'disabled' && !draft && <div>尚未启用模型，请选择主用和可选的备用模型。</div>}
       {notice && <Alert type="success" showIcon title={notice} />}
       {available.length > 0 && <>
         <div className={s.muted}>限额、超时或暂时不可用时按顺序切换。权限错误立即停止。每个候选均需本人获准的模型连接引用。</div>
@@ -50,9 +61,11 @@ export default function Models({ client, account }: Context) {
           return <div key={m.id} className={s.row}>
             <div className={s.grow}>
               <Tag color={n < 0 ? undefined : n === 0 ? 'blue' : 'cyan'}>{n < 0 ? '未选用' : n === 0 ? '主用' : '备用 ' + n}</Tag>
-              <strong>{m.id}</strong> · {m.model}
-              <div className={s.muted}>{m.host} · 单次最多 {m.timeoutMs} 毫秒</div>
-              <details><summary>凭据绑定目标</summary><div className={s.code}>{m.target}</div></details>
+              <strong>{m.id}</strong>{manage && ' · ' + m.model}
+              <div className={s.muted}>{manage && m.host + ' · '}单次最多 {m.timeoutMs} 毫秒</div>
+              {manage && <details><summary>凭据绑定目标</summary><div className={s.code}>{m.target}</div>
+                <PageLink to="vault" params={{ model: m.id }} label={'为 ' + m.id + ' 分配连接引用'} />
+              </details>}
             </div>
             {draft && <div className={s.actions}>
               {n >= 0 && <>

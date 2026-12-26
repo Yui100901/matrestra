@@ -16,12 +16,24 @@ import s from '../../patterns/Fields.module.css'
 
 const labels: Record<string, string> = { ok: '成功', denied: '拒绝', failed: '失败', unknown: '结果不明' }
 const names = new Map([
+  ['notifications.configure', '配置邮件发信通道'], ['notifications.verify.request', '申请邮箱验证'],
+  ['notifications.verify.confirm', '确认邮箱验证码'], ['notifications.preferences', '更新邮件偏好'],
+  ['notifications.queue.verify', '验证邮件入队'], ['notifications.queue.test', '测试邮件入队'],
+  ['notifications.queue.device', '设备告警邮件入队'], ['notifications.queue.service', '服务告警邮件入队'],
+  ['notifications.mail.sent', '邮件已获服务器接收'], ['notifications.mail.failed', '邮件提交失败'],
+  ['notifications.mail.queued', '邮件等待重试'], ['notifications.mail.unknown', '邮件提交结果不明'],
+  ['notifications.mail.cancelled', '取消邮件'], ['notifications.reconcile.retry', '复核后重试邮件'],
+  ['notifications.reconcile.confirmed', '确认邮件已提交'], ['notifications.reconcile.abandoned', '放弃未确认邮件'],
+  ['ai.control.policy.enabled', '启用助手受限工具策略'], ['ai.control.policy.disabled', '停用助手受限工具策略'], ['ai.tool.policy', '修改助手草稿工具策略'],
   ['account.login', '登录'], ['account.logout', '退出登录'], ['account.password', '修改密码'],
   ['account.password_skip', '跳过初始改密提醒'], ['root.install', '添加安装超级管理员'], ['root.refresh', '更新安装账号权限'],
   ['account.revoke', '撤销会话'], ['account.switch', '切换空间'], ['account.verify', '身份验证'],
+  ['members.rename', '修改成员显示名称'], ['members.password.reset', '重置成员临时密码'],
+  ['space.create', '创建空间'], ['space.rename', '修改空间名称'],
   ['module.enabled', '启用模块'], ['module.disabled', '停用模块'], ['module.draining', '模块排空中'],
   ['members.add', '添加成员'], ['members.status', '变更成员状态'], ['role.create', '创建角色'],
   ['role.update', '修改角色'], ['binding.create', '分配角色'], ['binding.revoke', '撤回授权'],
+  ['group.create', '新建授权组'], ['group.update', '编辑授权组'], ['limit.create', '分配委派上限'], ['limit.revoke', '撤回委派上限'],
   ['confirmation.issue', '签发确认'], ['confirmation.consume', '使用确认'], ['limit.adopt', '追加委派上限'],
   ['identity.device.heartbeat', '设备心跳'], ['actions.result.succeeded', '动作成功'], ['actions.result.failed', '动作失败'],
   ['batches.accept', '群控受理'], ['batches.pause.threshold', '群控因失败项达到上限而暂停'], ['batches.continue', '群控继续'],
@@ -34,6 +46,13 @@ const names = new Map([
   ['identity.exchange', '设备交换'], ['identity.device.renew', '设备续期'], ['identity.device.connect', '设备连接'],
   ['job.failed', '任务失败'], ['job.done', '任务完成'], ['job.reject', '拒绝任务'], ['job.lost', '任务失联'],
 ])
+
+for (const [tool, label] of Object.entries({ run_execution_flow: '运行纯计算图', inspect_servers: '单机巡检', execute_command: '固定只读命令' })) {
+  for (const [state, title] of Object.entries({ pending: '发起提案', approved: '独立复核通过', rejected: '驳回提案',
+    revoked: '撤回提案', admitted: '业务已受理', reconciled: '核对原回执' })) {
+    names.set('ai.control.' + tool + '.' + state, label + ' · ' + title)
+  }
+}
 
 const initial = { category: 'people', query: '', field: '', start: '', end: '', outcome: '' }
 const time = (v: number) => new Date(v).toLocaleString('zh-CN', { hour12: false })
@@ -64,9 +83,12 @@ export default function Audit({ client }: Context) {
   const input = useRef<InputRef>(null)
   const causes = params.getAll('cause')
   const cause = causes[0]
+  const targets = params.getAll('target')
+  const target = targets[0]
   // Same identifier alphabet as the audit writer. A well-formed ID still
   // has to resolve through the current space's authorized business records.
-  const badLink = causes.length > 1 || cause !== undefined && !/^[a-zA-Z0-9_.:-]{1,128}$/.test(cause)
+  const badLink = causes.length + targets.length > 1 ||
+    [...causes, ...targets].some(id => !/^[a-zA-Z0-9_.:-]{1,128}$/.test(id))
   const saved = memory.filters
   const [filter, set] = useState(() => {
     if (badLink) return initial
@@ -74,14 +96,15 @@ export default function Audit({ client }: Context) {
       const { category, field, start, end, outcome } = saved.audit
       return { category, field, start, end, outcome, query: saved.keyword }
     }
-    return cause ? { ...initial, category: '', field: 'cause', query: cause } : initial
+    return cause ? { ...initial, category: '', field: 'cause', query: cause } :
+      target ? { ...initial, category: '', field: 'target', query: target } : initial
   })
-  const [more, expand] = useState(false)
+  const [more, expand] = useState(saved?.audit?.expanded ?? false)
   const [pages, jump] = useState<string[]>(() => saved?.audit?.pages ?? [])
   const [term, debounce] = useState(filter.query)
   function change(patch: Partial<typeof initial>) {
-    if (cause !== undefined && (patch.query !== undefined || patch.field !== undefined)) {
-      replaceQuery(p => p.delete('cause'))
+    if ((cause !== undefined || target !== undefined) && (patch.query !== undefined || patch.field !== undefined)) {
+      replaceQuery(p => { p.delete('cause'); p.delete('target') })
     }
     set(old => ({ ...old, ...patch }))
     jump([])
@@ -102,7 +125,7 @@ export default function Audit({ client }: Context) {
     outcome, category, start: from, end: until,
   }, !badLink && !invalid && !missing && filter.query === term)
   const results = data?.items
-  useListPosition(memory, !!data, { keyword: filter.query, audit: { category, field, start, end, outcome, pages } })
+  useListPosition(memory, !!data, { keyword: filter.query, audit: { category, field, start, end, outcome, pages, expanded: more } })
   return <div className={s.stack}>
     <PageHeader title="空间审计" description="默认查看人员操作，切换到全部可检索所有留存记录。时间按本地时区，每页最多 100 条。"
       actions={<Button onClick={() => { jump([]); reload() }}>刷新记录</Button>} />

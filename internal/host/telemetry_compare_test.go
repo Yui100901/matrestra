@@ -21,19 +21,7 @@ func TestHTTPSComparison(t *testing.T) {
 	nodes := []api.Node{h.node}
 	clients := []*terminal.Client{h.client}
 	for _, name := range []string{"中间", "西侧"} {
-		n := addNode(t, nodeService(h.roleLab), h.manager, api.NodeType{ID: h.node.TypeID, Version: h.node.Version}, name)
-		key, _ := keyPair(t)
-		other, err := terminal.New(terminal.Identity{KeyVersion: 1, Capability: n.Version}, key, send, h.bus.Now)
-		if err != nil {
-			t.Fatal(err)
-		}
-		admission := applyDevice(t, h.device, h.manager, invite(n, 0, other.PublicKey(), false))
-		if _, err := other.Enroll(t.Context(), device.Enrollment{Space: h.space, TypeID: n.TypeID, Code: admission.Code}); err != nil {
-			t.Fatal(err)
-		}
-		if err := other.Connect(t.Context()); err != nil {
-			t.Fatal(err)
-		}
+		n, other := h.addSensor(t, send, name)
 		nodes = append(nodes, n)
 		clients = append(clients, other)
 	}

@@ -1,6 +1,8 @@
 package host
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http/httptest"
 	"testing"
@@ -52,6 +54,59 @@ func TestModuleChecksAreReadOnlyAndAuthorized(t *testing.T) {
 	if calls != 2 {
 		t.Fatal("checks ran without permission", calls)
 	}
+}
+
+func TestReconciliationSummaryIsScoped(t *testing.T) {
+	h := newLab(t, notes.Bundle)
+	ctx := t.Context()
+	h.change(t, "notes", true)
+	id, err := h.Start(ctx, "notes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state := h.change(t, "notes", false); state != lifecycle.Draining {
+		t.Fatal(state)
+	}
+	err = h.db.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		for _, space := range []string{"east", "west"} {
+			for _, state := range []string{"verify", "review", "queued", "done"} {
+				if space == "west" && state == "verify" {
+					continue
+				}
+				_, err := tx.ExecContext(ctx, `INSERT INTO jobs(id,module,kind,space_id,actor,subject,target,cause,priority,recovery,state,created_at,due_at)
+ VALUES(?,'platform','tick',?,'actor','subject','private-object','secret-cause',1,'manual',?,1,1)`, space+state, space, state)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO outbox(id,consumer,module,space_id,topic,target,cause,created_at,available_at,state)
+ VALUES('private-id','subscriber','platform','east','topic','private-object','secret-cause',1,1,'review')`)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	verify := func(space string, expected ...int) {
+		t.Helper()
+		h.actor.Space = space
+		items, err := h.List(ctx)
+		if err != nil || len(items[0].Checks) != len(expected) {
+			t.Fatal("unexpected summary", items, err)
+		}
+		for i, check := range items[0].Checks {
+			if check.Count == nil || *check.Count != expected[i] || check.Ready != (expected[i] == 0) {
+				t.Fatalf("%s %s unexpected count", space, check.Code)
+			}
+		}
+	}
+	verify("east", 2, 1, 1)
+	verify("west", 1, 0, 0)
+	verify("east", 2, 1, 1)
+	if err = h.Receipt(ctx, "notes", id); err != nil {
+		t.Fatal(err)
+	}
+	verify("east", 2, 1, 0)
 }
 
 func TestModuleDeviceReadinessTracksConfiguredTransports(t *testing.T) {

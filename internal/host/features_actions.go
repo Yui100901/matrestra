@@ -55,6 +55,14 @@ func mountActions(ctx context.Context, r chi.Router, rt access.Runtime, init sta
 	if err != nil {
 		return err
 	}
+	if init.checks != nil {
+		// Hold only the loaded adapter. Refresh validity using the local
+		// clock, without re-reading a key or opening a connection.
+		init.checks["actions"] = func() []api.ModuleCheck {
+			count, valid := gateway.Readiness(s.Gateway, rt.Bus.Now())
+			return []api.ModuleCheck{configured("gateways", count), {Code: "gateway_mtls", Ready: valid}}
+		}
+	}
 	s.Register(init.worker)
 	actionshttp.Mount(r, s)
 	return nil

@@ -1,3 +1,5 @@
+import NextStep from '../../patterns/NextStep'
+import { DeliveryLink, ServerSetup } from './Prerequisites'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input, InputNumber, Select, Tag } from 'antd'
 import type { BuildProduct, BuildPage, BuildProfile, BuildResult, Project, ProjectDetail, ProjectUse } from '../../api/generated'
@@ -64,8 +66,11 @@ export default function Builds({ client, project, task = '' }: { client: Client,
       <Button disabled={!!draft} onClick={() => { refresh(revision + 1); if (task) exact.reload() }}>刷新构建</Button>
     </div>}>
       <div className={s.stack}>
-        {!page.canConfigure && !page.canBuild && <Alert title="需要项目构建权限才能查看配置与任务。" type="info" />}
-        {page.canConfigure && !first && <Alert type="info" title="先在项目环境关联可自动化的服务器，并保留目录摘要字段。" />}
+        {!page.canConfigure && !page.profiles.length && <NextStep kind="readonly" message="需要项目构建配置权限才能新建配置，请联系项目管理员。" />}
+        {page.canConfigure && !first && <ServerSetup detail={detail} purpose="构建" />}
+        {page.canConfigure && first && !draft && !page.profiles.length && <NextStep kind="empty"
+          message="新建构建配置并声明产物路径。请确认服务器已加入构建主机策略，需要代码时先锁定仓库提交。"
+          action={<DeliveryLink project={project.id} panel="repos" />} />}
         {!draft && page.profiles.map(v => <div key={v.id} className={s.row}>
           <div className={s.grow}><strong>{v.name}</strong> · {v.timeout} 秒
             <div>{options.find(o => o.value === v.machine.reference)?.label ?? '引用需复核'}</div>
@@ -107,7 +112,9 @@ export default function Builds({ client, project, task = '' }: { client: Client,
       </div>
     </Panel>
     {page.canBuild && <Panel title="最近构建">
-      {!page.recent.length && <span className={s.muted}>暂无构建记录</span>}
+      {!page.recent.length && <><span className={s.muted}>暂无构建记录</span>
+        {!!page.profiles.length && <NextStep kind="empty" message="使用项目向导创建执行图草稿，核对并发布后启动构建。"
+          action={<DeliveryLink project={project.id} panel="wizard" />} />}</>}
       {page.recent.map(v => <BuildRecord key={v.id} v={v} />)}
     </Panel>}
     {review && <Sensitive client={client} title="确认构建配置" danger="配置变更会使原修订失效。再次发布执行图前请检查目标和脚本。"

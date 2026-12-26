@@ -80,6 +80,15 @@ func TestAssistantOrderReview(t *testing.T) {
 	if err != nil || settings.State != "configured" || settings.Order.Revision != 1 {
 		t.Fatal(settings, err)
 	}
+	for _, m := range settings.Available {
+		if m.Host != "" || m.Target != "" || m.Model != "" {
+			t.Fatal("catalog details exposed without management permission")
+		}
+	}
+	settings, err = s.ModelSettings(operator)
+	if err != nil || settings.Available[1].Host == "" || settings.Available[1].Target == "" {
+		t.Fatal("missing credentials guidance", err)
+	}
 	prior := settings.Available[1].Target
 	s.Models, err = model.New(`[{"id":"west","model":"two","endpoint":"https://new.example/chat","timeoutMs":500}]`, nil)
 	if err != nil {

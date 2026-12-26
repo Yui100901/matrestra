@@ -1,3 +1,5 @@
+import NextStep from '../../patterns/NextStep'
+import { DeliveryLink, ServerSetup } from './Prerequisites'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input, Select, Tag } from 'antd'
 import type { Artifact, DeployConfig, DeployPlan, Deployment, DeploymentPage, Project, ProjectDetail, TargetPage } from '../../api/generated'
@@ -6,6 +8,8 @@ import { LoadState, Panel } from '../../ui'
 import Sensitive from '../../patterns/Sensitive'
 import { useDraft } from '../../patterns/useDraft'
 import { useAction } from '../../patterns/useAction'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
+import DeploymentDetail from './DeploymentDetail'
 import { machines, version } from './machines'
 import { ArtifactPicker, PlanFacts, Progress, stageName } from './Plans'
 import s from '../../patterns/Fields.module.css'
@@ -21,7 +25,9 @@ function Targets({ client, detail, data, reload }: TargetProps) {
   const selected = options.find(v => v.value === draft?.machine.reference)
   return <Panel title="部署目标" extra={!draft && data.canConfigure && first &&
     <Button onClick={() => edit({ projectId: detail.project.id, name: '', service: '', id: '', revision: 0, machine: first.use })}>新建部署目标</Button>}>
-    {!draft && !data.targets.length && <span className={s.muted}>暂无可用目标。请先关联可自动化的服务器并核对主机策略。</span>}
+    {!draft && data.canConfigure && !first && <ServerSetup detail={detail} purpose="部署" />}
+    {!draft && !data.targets.length && (!data.canConfigure || first) && <NextStep kind={data.canConfigure ? 'empty' : 'readonly'}
+      message={data.canConfigure ? '请新建部署目标并核对目标主机的部署目录和环境策略。' : '请申请目标配置权限或联系管理员准备部署目标。'} />}
     {!draft && data.targets.map(v => <div key={v.id} className={s.row}>
       <div className={s.grow}>
         <Tag>{stageName(v.stage)}</Tag><strong>{v.name}</strong> · {v.probe ? '健康检查' : '完整性核验'}
@@ -57,6 +63,9 @@ function Targets({ client, detail, data, reload }: TargetProps) {
 }
 
 export default function Deployments({ client, project }: { client: Client, project: Project }) {
+  const { params, replaceQuery } = useNavigation()
+  const opened = !params.has('deployment') ? null :
+    params.getAll('deployment').length === 1 && params.get('project') === project.id ? params.get('deployment') : ''
   const [page, set] = useState<{ detail: ProjectDetail, targets: TargetPage, history: DeploymentPage }>()
   const [offset, move] = useState(0)
   const [revision, refresh] = useState(0)
@@ -77,13 +86,16 @@ export default function Deployments({ client, project }: { client: Client, proje
       }, err => { if (active) { set(undefined); fail(reason(err)) } })
     return () => { active = false }
   }, [client, projectId, offset, revision])
-  if (error) return <Alert type="error" title={error} />
-  if (!page) return <LoadState state="loading" />
+  const dialog = opened !== null && <DeploymentDetail client={client} target={{ projectId, id: opened }} close={() => {
+    replaceQuery(query => query.delete('deployment'))
+  }} />
+  if (!page) return <>{dialog}{error ? <Alert type="error" title={error} /> : <LoadState state="loading" />}</>
   const { detail, targets, history } = page
   const test = targets.targets.filter(v => v.stage === 'test')
   const dst = test.find(v => v.id === targetId)
   const toRef = (p: DeployPlan) => ({ projectId, id: p.id })
   return <div className={s.stack}>
+    {dialog}
     <Targets client={client} detail={detail} data={targets} reload={reload} />
     {targets.canDeploy && <Panel title="部署历史版本">
       <div className={s.stack}>
@@ -91,8 +103,12 @@ export default function Deployments({ client, project }: { client: Client, proje
         <div className={s.field}>测试目标<Select aria-label="选择测试目标" value={dst?.id} placeholder="选择已登记的测试目标"
           options={test.map(v => ({ label: v.name + ' · ' + v.path, value: v.id }))} onChange={target} /></div>
         <span className={s.muted}>仅发送一个已核验的原件。不重新检出或构建。生产目标需独立申请。</span>
+        {(!dst || !artifact) && <NextStep kind="required" message={[
+          !artifact && '请选择已核验的构建产物。', !test.length ? '当前没有可见测试目标，请先登记测试环境的部署目标。' : !dst && '请选择测试目标。',
+        ].filter(Boolean).join('')} action={!artifact && <DeliveryLink project={projectId} panel="artifacts" />} />}
         {actionError && <Alert type="error" title={actionError} />}
         <Button type="primary" disabled={busy || !dst || !artifact} onClick={() => dst && artifact && void run(async () => {
+          await client.call('projectCheck', dst.machine)
           preview(await client.call('deployPreview', { projectId, targetId: dst.id, revision: dst.revision, artifactId: artifact.id }))
         })}>预览跨机计划</Button>
       </div>
@@ -101,6 +117,7 @@ export default function Deployments({ client, project }: { client: Client, proje
       {!history.items.length && <span className={s.muted}>暂无部署记录</span>}
       {history.items.map(v => <div key={v.id} className={s.row}>
         <Progress item={v} />
+        <PageLink to="delivery" params={{ project: projectId, panel: 'deploy', deployment: v.id }} label="查看详情" />
         {targets.canReconcile && ['running', 'review'].includes(v.status) && <Button onClick={() => inspect(v)}>核对目标</Button>}
       </div>)}
       {(!!offset || history.more) && <div className={s.actions}>

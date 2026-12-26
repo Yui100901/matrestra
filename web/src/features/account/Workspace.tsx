@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Alert, Button, Dropdown, Select } from 'antd'
-import { AuditOutlined, HomeOutlined, IdcardOutlined, SearchOutlined, SolutionOutlined, BankOutlined, BlockOutlined, LogoutOutlined, SafetyOutlined, TeamOutlined, UserOutlined, DownOutlined, HistoryOutlined } from '@ant-design/icons'
+import { AuditOutlined, HomeOutlined, IdcardOutlined, SearchOutlined, SolutionOutlined, BankOutlined, BlockOutlined, LogoutOutlined, SafetyOutlined, TeamOutlined, KeyOutlined, UserOutlined, DownOutlined, HistoryOutlined } from '@ant-design/icons'
 import type { Account } from '../../api/generated'
 import { Client, reason } from '../../api/client'
 import { features } from '@features'
@@ -19,6 +19,8 @@ const Spaces = lazy(() => import('./Spaces'))
 const Modules = lazy(() => import('./Modules'))
 const Roles = lazy(() => import('../authorization/Roles'))
 const Grants = lazy(() => import('../authorization/Grants'))
+const GrantGroups = lazy(() => import('../authorization/GrantGroups'))
+const Delegation = lazy(() => import('../authorization/Delegation'))
 const Effective = lazy(() => import('../authorization/Effective'))
 const Audit = lazy(() => import('../authorization/Audit'))
 const Capabilities = lazy(() => import('../authorization/Capabilities'))
@@ -29,6 +31,8 @@ const pages: (Entry & { href: string })[] = [
   { id: 'capabilities', label: '我的权限', icon: <SolutionOutlined />, permission: '', Page: Capabilities },
   { id: 'roles', label: '角色管理', icon: <IdcardOutlined />, permission: 'iam.roles', Page: Roles },
   { id: 'grants', label: '授权记录', icon: <AuditOutlined />, permission: 'iam.bindings', Page: Grants },
+  { id: 'grant-groups', label: '授权组', icon: <TeamOutlined />, permission: 'iam.bindings', Page: GrantGroups },
+  { id: 'delegation', label: '委派上限', icon: <KeyOutlined />, permission: 'iam.delegation', Page: Delegation },
   { id: 'effective', label: '权限试算', icon: <SearchOutlined />, permission: 'iam.bindings', Page: Effective },
   { id: 'audit', label: '空间审计', icon: <HistoryOutlined />, permission: 'platform.audit', Page: Audit },
   { id: 'spaces', label: '空间管理', icon: <BankOutlined />, permission: 'platform.spaces', Page: Spaces },
@@ -46,15 +50,15 @@ export default function Workspace(props: Context) {
   const passwordPrompt = account.mustChange || account.passwordChangeRecommended
   const visible = (point: string) => !point || account.permissions.includes(point) || account.scoped.includes(point)
   const links = pages.filter(p => (Array.isArray(p.permission) ? p.permission.some(visible) : visible(p.permission))
+    && (!p.requires || p.requires.every(visible))
     && (p.id !== 'effective' || account.permissions.includes('iam.members'))
-    && (!passwordPrompt || p.id === 'security')).map(p => ({ ...p, section: section(p.id),
-      alias: p.alias?.requires.every(visible) ? p.alias : undefined }))
+    && (!passwordPrompt || p.id === 'security')).map(p => ({ ...p, section: section(p.id) }))
   const workspace = useMemo<WorkspaceSelection>(() => ({
     project: history.state?.reselectProject ? null : undefined,
   }), [client, account.space.id, account.member.id])
   const [recent, remember] = useState<string[]>([])
   const { entry, route, navigate, openSection, replaceQuery, returnPath } = useVisits()
-  const previous = returnPath && links.find(v => v.href === returnPath || v.alias?.href === returnPath ||
+  const previous = returnPath && links.find(v => v.href === returnPath ||
     (v.id === 'home' && ['/', '/console', '/console/'].includes(returnPath)))
   const [local, localReturn] = useState(false)
   const path = route.split('?', 1)[0]!
@@ -62,7 +66,7 @@ export default function Workspace(props: Context) {
   const [error, setError] = useState('')
   const direct = passwordPrompt ? undefined : features.find(entry => entry.standalone && path === '/console/' + entry.id)
   const page = passwordPrompt ? links.find(item => item.id === 'security') :
-    links.find(item => item.href === (['/', '/console', '/console/'].includes(path) ? '/console/home' : path) || item.alias?.href === path)
+    links.find(item => item.href === (['/', '/console', '/console/'].includes(path) ? '/console/home' : path))
   const pageId = page?.id
   useEffect(() => {
     if (pageId && pageId !== 'home' && !passwordPrompt) {
@@ -75,7 +79,7 @@ export default function Workspace(props: Context) {
   const node = page?.nodeTarget ? params.get('node') ?? '' : ''
   // These editors revalidate access in place so unrelated grants do not
   // discard a draft. Losing page access still unmounts the editor.
-  const pageKey = page && (['roles', 'grants', 'devices'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation)
+  const pageKey = page && (['roles', 'grants', 'grant-groups', 'delegation', 'devices'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation)
   const destinations = links.map(p => ({ ...p, searchOnly: p.section === '个人' && !passwordPrompt,
     href: p.nodeTarget ? nodeHref(p.href, node) : p.href }))
   const personal = links.filter(p => p.section === '个人')

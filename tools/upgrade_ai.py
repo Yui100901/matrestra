@@ -107,6 +107,9 @@ def upgrade(previous, current):
                     require(not report.get("suggestion") and not report.get("question"),
                             "restricted suggestion exposed after upgrade")
                 require(not editor("ai/tools")["installed"], "upgrade exposed a write tool")
+                controls = editor("ai/controls")
+                require(not any(controls.values()), "upgrade granted high-risk tool access")
+                editor("ai/controls/history", dict(before=0), status=403)
                 editor("ai/proposals/submit", dict(tool=TOOL, turnId=turn["id"]), status=403)
     print("Pre-approval database retained its graph, session and grants after upgrade and two starts",
           "suggestion", report["state"])

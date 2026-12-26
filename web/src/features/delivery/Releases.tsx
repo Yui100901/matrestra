@@ -1,3 +1,5 @@
+import NextStep from '../../patterns/NextStep'
+import { DeliveryLink } from './Prerequisites'
 import { useEffect, useState } from 'react'
 import { Alert, Button } from 'antd'
 import type { ProductionRelease, Project, ReleaseDetail, ReleasePage, ReleaseRef } from '../../api/generated'
@@ -56,7 +58,10 @@ export default function Releases({ client, project }: { client: Client, project:
       <div className={s.note}>申请人提交，另一人审批，原申请人执行。回滚请在历史记录中选择已验证的原件。</div>
       {page?.canRequest && <div className={s.actions}><Button type="primary" onClick={() => show({ kind: 'new' })}>新建发布申请</Button></div>}
       {!page && <LoadState state="loading" />}
-      {page && !page.items.length && <span className={s.muted}>暂无生产发布记录</span>}
+      {page && !page.items.length && <><span className={s.muted}>暂无生产发布记录</span>
+        <NextStep kind={page.canRequest ? 'required' : 'readonly'} message={page.canRequest ?
+          '先准备已核验的产物和生产部署目标。申请发布后需另一位审批人独立复核。' : '当前无可见的发布申请。发起变更需要申请发布权限。'}
+          action={page.canRequest && <DeliveryLink project={projectId} panel="deploy" />} /></>}
       {page?.items.map(v => <div key={v.id} className={s.row}>
         <ReleaseSummary item={v} />
         <Button onClick={() => open(v)}>查看变更</Button>

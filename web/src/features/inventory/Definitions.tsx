@@ -19,7 +19,10 @@ const useTypeDraft = parkedForm(typeDraft, '只暂存类型名称、类别和字
 
 export default function Definitions({ client, account }: Context) {
   const list = useRead(client, 'nodeTypes')
-  const [draft, edit] = useState<NodeType>()
+  const [draft, edit] = useState<NodeType | undefined>(() => {
+    const kind = new URLSearchParams(location.search).get('kind')
+    return mayDefine(account) && (kind === 'server' || kind === 'device') ? { ...blank, kind } : undefined
+  })
   const [detail, view] = useState<NodeType>()
   const [preview, show] = useState<{ definition: NodeType; impact: TypeImpact }>()
   const [error, fail] = useState('')

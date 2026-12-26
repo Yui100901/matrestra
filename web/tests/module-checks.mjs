@@ -24,6 +24,13 @@ try {
       const original = await api(admin, url, 'modules')
       const flags = original.find(v => v.id === 'https').checks
       assert.deepEqual(flags, [{ code: 'device_listener', ready: !full }])
+      for (const m of original) for (const c of m.checks ?? []) {
+        assert.ok(Object.keys(c).every(k => ['code', 'ready', 'count'].includes(k)))
+        assert.equal(typeof c.ready, 'boolean')
+        if ('count' in c) assert.ok(Number.isSafeInteger(c.count) && c.count >= 0)
+      }
+      const platform = original.find(v => v.id === 'platform')
+      assert.deepEqual(platform.checks.map(c => c.count), [0, 0, 0])
       const serialized = JSON.stringify(original)
       for (const secret of ['127.0.0.1', 'private-model.invalid', 'worker.mjs', 'server.pem', runtime.root])
         assert.equal(serialized.includes(secret), false)
@@ -40,6 +47,31 @@ try {
         await button(row, '查看自检').click()
         await text(row, '运行条件').waitFor()
         return row
+      }
+      await button(admin, '宿主配置自检').click()
+      const core = group(admin, 'platform')
+      await core.getByRole('region', { name: '宿主配置概览' }).waitFor()
+      await core.getByRole('region', { name: '当前空间待核对项目' }).waitFor()
+      const offline = core.getByRole('region', { name: '离线运维指引' })
+      for (const command of ['backup verify', 'reconcile list', 'archive-module', 'adopt-permission'])
+        await text(offline, command).waitFor()
+      await noOverflow(admin)
+      const actions = await diagnostic(admin, 'MATRESTRA_GATEWAYS', 'actions')
+      await actions.getByText(/MATRESTRA_GATEWAY_CERT/).waitFor()
+      if (full) {
+        const delivery = await diagnostic(admin, 'MATRESTRA_BUILD_HOSTS', 'delivery')
+        await text(delivery, 'MATRESTRA_GIT_SOURCES').waitFor()
+        await text(delivery, 'MATRESTRA_DEPLOY_HOSTS').waitFor()
+        await noOverflow(admin)
+        const containers = await diagnostic(admin, '容器主机', 'containers')
+        await text(containers, 'MATRESTRA_CONTAINER_HOSTS').waitFor()
+        const ops = await diagnostic(admin, 'MATRESTRA_OPS_COMMANDS', 'ops')
+        await text(ops, 'MATRESTRA_OPS_ROOT').waitFor()
+        await text(ops, 'MATRESTRA_OPS_LIFECYCLE').waitFor()
+        await ops.getByText(/数量包含内置命令/).waitFor()
+        assert.equal(original.find(v => v.id === 'ops').checks.find(c => c.code === 'ops_commands').count, 3)
+        assert.equal(original.find(v => v.id === 'ai').checks.find(c => c.code === 'model_catalog').count, 1)
+        await noOverflow(admin)
       }
       const channel = await diagnostic(admin, '短连接', 'https')
       await channel.getByText(full ? /缺少设备 TLS 监听/ : /设备 TLS 监听已启动/).waitFor()

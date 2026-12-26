@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { button, choose, field, noOverflow, text } from './live.mjs'
+import { box, button, choose, field, noOverflow, text } from './live.mjs'
 
 const audit = '/console/audit'
 const search = '/api/v1/iam/audit/search'
@@ -24,6 +24,8 @@ export async function auditLinks(page, url, cause, trace) {
   const more = button(page, '更多筛选')
   if (await more.isVisible()) await more.click()
   await choose(page, '执行结果', '成功')
+  const outcome = page.locator('.ant-select').filter({ has: box(page, '执行结果'), hasText: '成功' })
+  await outcome.waitFor({ state: 'visible' })
   await find.fill(cause)
   await rows.filter({ hasText: cause }).first().waitFor()
   await text(page, '第 1 页 · 本页 ' + trace.length + ' 条').waitFor()
@@ -51,7 +53,8 @@ export async function auditLinks(page, url, cause, trace) {
   assert.equal(page.url(), url + audit)
   assert.equal(await find.inputValue(), cause)
   assert.equal(await button(page, '全部').getAttribute('aria-pressed'), 'true')
-  assert.equal(await page.locator('.ant-select').filter({ hasText: '成功' }).count(), 1)
+  await outcome.waitFor({ state: 'visible' })
+  assert.equal(await outcome.count(), 1)
   await page.goForward()
   await checkTrace()
   await page.reload()

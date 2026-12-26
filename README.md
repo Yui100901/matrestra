@@ -2,6 +2,7 @@
 
 Matrestra 是单机 Go 与 SQLite 服务，配套按模块裁剪的管理端。支持按资源范围授权、托管凭据、登记节点和独立验证设备身份。授权中心可独立安装，提供产品发布、激活、心跳席位、续期和换机。执行图可独立编译、发布和运行。项目可按锁定的仓库提交构建文件，跨机部署，经独立审批发布和回滚。交付顺序见 [规划总览 #1](https://github.com/Yui100901/matrestra/issues/1)。
 
+- [#280 功能补齐、控制台入口和验收边界](docs/issue-280.md)
 - [首次启动与 root 登录、密码注入、已有实例补装](docs/identity.md) · [构建与运行](docs/host.md)
 - [在本机用三盏模拟灯练习设备接入和群控](docs/lamp-practice.md)
 - [项目、环境与资源授权](docs/projects.md)
@@ -13,7 +14,10 @@ Matrestra 是单机 Go 与 SQLite 服务，配套按模块裁剪的管理端。�
 - [产物台账](docs/artifacts.md) · [跨机部署](docs/deployment.md) · [生产审批与回滚](docs/production-releases.md)
 - [选装容器交付、私库和应用包恢复](docs/containers.md) · [Docker 依赖核查](docs/sources/docker.md)
 - [Jenkins 迁移与隔离演练](docs/jenkins-migration.md)
+- [宿主配置自检与离线运维边界](docs/host-checks.md)
+- [选装邮件通知、邮箱验证与投递核对](docs/notifications.md)
 - [选装 AI 助手、诊断与草稿审批](docs/assistant.md)
+- [AI 受限工具的逐项评审、独立复核与回执](docs/assistant-controls.md)
 - [独立授权中心安装与验收](docs/license-center.md)
 - [P1 验收结果和未测范围](docs/p1-verification.md)
 - [P2 验收结果和未测范围](docs/p2-verification.md)

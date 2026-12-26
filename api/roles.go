@@ -81,6 +81,7 @@ type Delegate struct {
 	EndsAt     int64  `json:"endsAt"`
 }
 type Limit struct {
+	Version  int64  `json:"version"`
 	ID       string `json:"id"`
 	Revision int64  `json:"revision"`
 	Delegate

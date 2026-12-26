@@ -25,23 +25,27 @@ func mountAI(ctx context.Context, r chi.Router, rt access.Runtime, init startup)
 	}
 	driver := agent.New(os.Getenv("MATRESTRA_AGENT_NODE"), os.Getenv("MATRESTRA_AGENT_PATH"))
 	// Invalid optional model configuration must not prevent host startup.
-	models, _ := model.New(os.Getenv("MATRESTRA_AI_MODELS"), nil)
+	models, modelErr := model.New(os.Getenv("MATRESTRA_AI_MODELS"), nil)
 	if init.checks != nil {
+		catalog := configured("model_catalog", len(models.Models()))
+		invalid := modelErr != nil
 		init.checks["ai"] = func() []api.ModuleCheck {
-			// Available only checks local files. Do not run Probe, start a
-			// process, request a secret or call any configured provider.
-			err := driver.Available()
-			return []api.ModuleCheck{
-				{Code: "node_runtime", Ready: err != agent.ErrNode},
-				{Code: "agent_file", Ready: err == nil},
-				{Code: "model_catalog", Ready: len(models.Models()) > 0},
+			node, script := driver.Readiness()
+			current := []api.ModuleCheck{{Code: "node_runtime", Ready: node}, {Code: "agent_file", Ready: script}, catalog}
+			if invalid {
+				current = append(current, api.ModuleCheck{Code: "model_configuration", Ready: false})
 			}
+			return current
 		}
 	}
 	svc := &assistant.Service{Runtime: rt, Driver: driver, Models: models, Vault: keyring, Sources: assistantSources(init.ports)}
 	if init.ports.engine != nil {
 		svc.Graphs = init.ports.engine
 		svc.Writer = init.ports.engine
+		svc.Flows = init.ports.engine
+	}
+	if optional, ok := any(init.ports).(interface{ attachControls(*assistant.Service) }); ok {
+		optional.attachControls(svc)
 	}
 	aihttp.Mount(r, svc)
 	return nil

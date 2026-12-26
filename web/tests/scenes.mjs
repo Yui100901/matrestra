@@ -31,6 +31,8 @@ async function fixture(browser, url, code, tag) {
   const save = commands(page,url,owner.password)
   let project = await newProjectFrom(page, url, 'scenes', '场景与操作', '办公区')
   await page.getByRole('link', { name: '前往设置环境' }).waitFor()
+  await text(page, '项目与环境 → 场景模板 → 场景实例 → 发布操作').waitFor()
+  await page.getByRole('link', { name: '前往项目工作台' }).waitFor()
   await page.goBack()
   await text(page, '已选择「办公区」').waitFor()
   assert.equal(await page.getByRole('dialog').count(), 0)

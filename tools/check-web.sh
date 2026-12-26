@@ -21,6 +21,7 @@ npm run build:logs
 npm run build:ops
 npm run build:delivery
 npm run build:containers
+npm run build:notifications
 npm run build:ai
 npm run build:complete
 npm run build:lab
@@ -28,6 +29,9 @@ npm run build:lab
 npm test
 node tests/installation-root.mjs
 node tests/experience.mjs
+for tag in notifications complete; do
+  MATRESTRA_TEST_NOTIFICATION_WEB="$tag" go test -tags "$tag" -count=1 -run '^TestNotificationConsole$' ../internal/host
+done
 for tag in delivery complete; do
   MATRESTRA_TEST_RELEASE_WEB="$tag" go test -count=1 -run '^TestReleaseConsole$' ../internal/host
 done

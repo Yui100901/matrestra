@@ -194,6 +194,91 @@ export interface AssistantTool {
   recovery: string;
   version: number;
 }
+export interface Recipient {
+  id: string;
+  displayName: string;
+  revision: number;
+}
+export interface ControlTarget {
+  tool: string;
+  id: string;
+  revision: number;
+  option: string;
+}
+export interface ControlPolicy {
+  target: ControlTarget;
+  memberId: string;
+  memberRevision: number;
+  revision: number;
+  enabled: boolean;
+}
+export interface ControlImpact {
+  name: string;
+  published: number;
+  steps: number;
+  binding: number;
+  credentialVersion: number;
+}
+export interface ControlGrant {
+  policy: ControlPolicy;
+  impact: ControlImpact;
+  active: boolean;
+}
+export interface AssistantControls {
+  tools: Array<AssistantTool>;
+  members: Array<Recipient>;
+  grants: Array<ControlGrant>;
+}
+export interface ControlPolicyReview {
+  policy: ControlPolicy;
+  proof: Proof;
+}
+export interface ControlPolicyApply {
+  policy: ControlPolicy;
+  token: string;
+}
+export interface ControlRecord {
+  id: string;
+  revision: number;
+  policy: ControlPolicy;
+  impact: ControlImpact;
+  createdAt: number;
+  expiresAt: number;
+  updatedAt: number;
+  reviewer: string;
+  state: string;
+  runId: string;
+  result: string;
+  canReview: boolean;
+  own: boolean;
+}
+export interface ControlRequest {
+  policy: ControlPolicy;
+  key: string;
+}
+export interface ControlHistory {
+  items: Array<ControlRecord>;
+  next: number;
+}
+export interface ControlQuery {
+  before: number;
+}
+export interface AssistantDecision {
+  id: string;
+  action: string;
+  revision: number;
+}
+export interface AssistantDecisionReview {
+  decision: AssistantDecision;
+  proof: Proof;
+}
+export interface AssistantDecisionApply {
+  decision: AssistantDecision;
+  token: string;
+}
+export interface ControlRef {
+  id: string;
+}
 export interface GraphSummary {
   id: string;
   name: string;
@@ -314,19 +399,6 @@ export interface AssistantNominate {
   tool: string;
   turnId: string;
 }
-export interface AssistantDecision {
-  id: string;
-  action: string;
-  revision: number;
-}
-export interface AssistantDecisionReview {
-  decision: AssistantDecision;
-  proof: Proof;
-}
-export interface AssistantDecisionApply {
-  decision: AssistantDecision;
-  token: string;
-}
 export interface AssistantPolicy {
   tool: string;
   memberId: string;
@@ -334,11 +406,6 @@ export interface AssistantPolicy {
   graphId: string;
   revision: number;
   enabled: boolean;
-}
-export interface Recipient {
-  id: string;
-  displayName: string;
-  revision: number;
 }
 export interface AssistantTools {
   installed: Array<AssistantTool>;
@@ -1972,6 +2039,8 @@ export interface EventPage {
   next: number;
 }
 export interface FeedQuery {
+  all?: boolean;
+  alertsOnly?: boolean;
   nodeId: string;
   field: string;
   before: number;
@@ -1992,6 +2061,8 @@ export interface NoticeList {
   next: number;
 }
 export interface NoticeQuery {
+  all?: boolean;
+  unread?: boolean;
   nodeId: string;
   before: number;
 }
@@ -3002,6 +3073,7 @@ export interface Health {
 export interface ModuleCheck {
   code: string;
   ready: boolean;
+  count?: number | null;
 }
 export interface ModuleStatus {
   id: string;
@@ -3056,6 +3128,7 @@ export interface Login {
   password: string;
 }
 export interface Member {
+  canResetPassword?: boolean;
   installationRoot: boolean;
   id: string;
   handle: string;
@@ -3095,6 +3168,11 @@ export interface RevokeSession {
 }
 export interface SwitchSpace {
   id: string;
+}
+export interface RenameSpace {
+  id: string;
+  previous: string;
+  name: string;
 }
 export interface CreateSpace {
   slug: string;
@@ -3255,6 +3333,7 @@ export interface Binding {
   revoked: boolean;
 }
 export interface Limit {
+  version: number;
   id: string;
   revision: number;
   memberId: string;
@@ -3308,40 +3387,6 @@ export interface Grant {
   endsAt: number;
   scopes: Array<Scope>;
 }
-export interface Withdrawal {
-  id: string;
-  revision: number;
-}
-export interface RoleChange {
-  revision: number;
-  create?: RoleCreate | null;
-  copy?: RoleCopy | null;
-  update?: RoleUpdate | null;
-  grant?: Grant | null;
-  withdraw?: Withdrawal | null;
-}
-export interface Authenticator {
-  enabled: boolean;
-}
-export interface Enrollment {
-  secret: string;
-  expiresAt: number;
-}
-export interface ActivateAuthenticator {
-  code: string;
-}
-export interface CancelTicket {
-  token: string;
-}
-export interface ChangeReceipt {
-  roleId: string;
-  bindingId: string;
-}
-export interface ConfirmChange {
-  change: RoleChange;
-  expiresAt: number;
-  token: string;
-}
 export interface GroupCreate {
   name: string;
   roleId: string;
@@ -3358,6 +3403,66 @@ export interface GroupUpdate {
   memberIds: Array<string>;
   scopes: Array<Scope>;
 }
+export interface Withdrawal {
+  id: string;
+  revision: number;
+}
+export interface RoleChange {
+  revision: number;
+  create?: RoleCreate | null;
+  copy?: RoleCopy | null;
+  update?: RoleUpdate | null;
+  grant?: Grant | null;
+  createGroup?: GroupCreate | null;
+  updateGroup?: GroupUpdate | null;
+  withdraw?: Withdrawal | null;
+}
+export interface Authenticator {
+  enabled: boolean;
+}
+export interface Enrollment {
+  secret: string;
+  expiresAt: number;
+}
+export interface ActivateAuthenticator {
+  code: string;
+}
+export interface CancelTicket {
+  token: string;
+}
+export interface ChangeReceipt {
+  groupId?: string;
+  roleId: string;
+  bindingId: string;
+}
+export interface ConfirmChange {
+  change: RoleChange;
+  expiresAt: number;
+  token: string;
+}
+export interface GroupConfirmation {
+  spaceRevision: number;
+  token: string;
+  expiresAt: number;
+}
+export interface CreateGroupRequest {
+  name: string;
+  roleId: string;
+  startsAt: number;
+  endsAt: number;
+  roleRevision: number;
+  memberIds: Array<string>;
+  scopes: Array<Scope>;
+  confirmation?: GroupConfirmation | null;
+}
+export interface UpdateGroupRequest {
+  id: string;
+  revision: number;
+  roleRevision: number;
+  memberIds: Array<string>;
+  scopes: Array<Scope>;
+  confirmation?: GroupConfirmation | null;
+}
 export interface Delegate {
   memberId: string;
   permission: string;
@@ -3371,10 +3476,104 @@ export interface AddMember {
   kind: string;
   initialPassword: string;
 }
+export interface RenameMember {
+  id: string;
+  revision: number;
+  previous: string;
+  displayName: string;
+}
+export interface MemberPassword {
+  id: string;
+  revision: number;
+  temporary: string;
+}
+export interface MemberPasswordReview {
+  change: MemberPassword;
+  proof: Proof;
+}
+export interface MemberPasswordApply {
+  change: MemberPassword;
+  token: string;
+}
 export interface UpdateMember {
   id: string;
   revision: number;
   enabled: boolean;
+}
+export interface SMTP {
+  host: string;
+  port: number;
+  username: string;
+  from: string;
+  credentialId: string;
+  version: number;
+  revision: number;
+  enabled: boolean;
+}
+export interface SMTPReview {
+  settings: SMTP;
+  proof: Proof;
+}
+export interface SMTPApply {
+  settings: SMTP;
+  token: string;
+}
+export interface MailItem {
+  id: string;
+  kind: string;
+  state: string;
+  reason: string;
+  attempts: number;
+  at: number;
+  nextAt: number;
+  canRetry: boolean;
+}
+export interface EmailProfile {
+  ready: boolean;
+  verified: boolean;
+  masked: string;
+  pendingUntil: number;
+  revision: number;
+  devices: boolean;
+  services: boolean;
+}
+export interface EmailPreferences {
+  revision: number;
+  devices: boolean;
+  services: boolean;
+  remove: boolean;
+}
+export interface EmailReview {
+  address: string;
+  proof: Proof;
+}
+export interface EmailRequest {
+  address: string;
+  token: string;
+}
+export interface EmailVerify {
+  code: string;
+}
+export interface MailPage {
+  items: Array<MailItem>;
+  next: number;
+}
+export interface MailQuery {
+  before: number;
+  failures: boolean;
+  all: boolean;
+}
+export interface MailDecision {
+  id: string;
+  action: string;
+}
+export interface MailDecisionReview {
+  decision: MailDecision;
+  proof: Proof;
+}
+export interface MailDecisionApply {
+  decision: MailDecision;
+  token: string;
 }
 export interface Requests {
   containerList: ContainerQuery;
@@ -3383,6 +3582,14 @@ export interface Requests {
   containerReview: ContainerReview;
   containerApply: ContainerApply;
   containerResolve: RegistryQuery;
+  assistantControls: undefined;
+  controlPolicyReview: ControlPolicyReview;
+  controlPolicyApply: ControlPolicyApply;
+  controlRequest: ControlRequest;
+  controlHistory: ControlQuery;
+  controlDecisionReview: AssistantDecisionReview;
+  controlDecisionApply: AssistantDecisionApply;
+  controlReceipt: ControlRef;
   assistantProposals: undefined;
   assistantProposal: AssistantOperation;
   assistantNominate: AssistantNominate;
@@ -3610,6 +3817,7 @@ export interface Requests {
   sessions: undefined;
   revoke: RevokeSession;
   switchSpace: SwitchSpace;
+  renameSpace: RenameSpace;
   createSpace: CreateSpace;
   audit: undefined;
   auditSearch: AuditQuery;
@@ -3636,15 +3844,30 @@ export interface Requests {
   createRole: RoleCreate;
   copyRole: RoleCopy;
   updateRole: RoleUpdate;
-  createGroup: GroupCreate;
-  updateGroup: GroupUpdate;
+  createGroup: CreateGroupRequest;
+  updateGroup: UpdateGroupRequest;
   grant: Grant;
   withdraw: Withdrawal;
   delegate: Delegate;
   withdrawLimit: Withdrawal;
   members: undefined;
   addMember: AddMember;
+  renameMember: RenameMember;
+  memberPasswordReview: MemberPasswordReview;
+  memberPasswordApply: MemberPasswordApply;
   updateMember: UpdateMember;
+  smtpSettings: undefined;
+  smtpReview: SMTPReview;
+  smtpApply: SMTPApply;
+  smtpTest: undefined;
+  emailProfile: undefined;
+  emailPreferences: EmailPreferences;
+  emailReview: EmailReview;
+  emailRequest: EmailRequest;
+  emailVerify: EmailVerify;
+  mailHistory: MailQuery;
+  mailReview: MailDecisionReview;
+  mailApply: MailDecisionApply;
 }
 export interface Responses {
   containerList: ContainerPage;
@@ -3653,6 +3876,14 @@ export interface Responses {
   containerReview: Ticket;
   containerApply: ContainerOperation;
   containerResolve: RegistryPin;
+  assistantControls: AssistantControls;
+  controlPolicyReview: Ticket;
+  controlPolicyApply: ControlGrant;
+  controlRequest: ControlRecord;
+  controlHistory: ControlHistory;
+  controlDecisionReview: Ticket;
+  controlDecisionApply: ControlRecord;
+  controlReceipt: ControlRecord;
   assistantProposals: AssistantProposals;
   assistantProposal: AssistantProposalDetail;
   assistantNominate: AssistantProposal;
@@ -3880,6 +4111,7 @@ export interface Responses {
   sessions: Array<ActiveSession>;
   revoke: Done;
   switchSpace: Done;
+  renameSpace: Done;
   createSpace: Space;
   audit: Array<AuditEntry>;
   auditSearch: AuditPage;
@@ -3914,7 +4146,22 @@ export interface Responses {
   withdrawLimit: Done;
   members: Array<Member>;
   addMember: Member;
+  renameMember: Done;
+  memberPasswordReview: Ticket;
+  memberPasswordApply: Done;
   updateMember: Done;
+  smtpSettings: SMTP;
+  smtpReview: Ticket;
+  smtpApply: SMTP;
+  smtpTest: MailItem;
+  emailProfile: EmailProfile;
+  emailPreferences: EmailProfile;
+  emailReview: Ticket;
+  emailRequest: EmailProfile;
+  emailVerify: EmailProfile;
+  mailHistory: MailPage;
+  mailReview: Ticket;
+  mailApply: MailItem;
 }
 export const endpoints = {
   containerList: { method: "POST", path: "/api/v1/containers" }, // ContainerPage
@@ -3923,6 +4170,14 @@ export const endpoints = {
   containerReview: { method: "POST", path: "/api/v1/containers/review" }, // Ticket
   containerApply: { method: "POST", path: "/api/v1/containers/apply" }, // ContainerOperation
   containerResolve: { method: "POST", path: "/api/v1/containers/resolve" }, // RegistryPin
+  assistantControls: { method: "GET", path: "/api/v1/ai/controls" }, // AssistantControls
+  controlPolicyReview: { method: "POST", path: "/api/v1/ai/controls/policy/review" }, // Ticket
+  controlPolicyApply: { method: "POST", path: "/api/v1/ai/controls/policy/apply" }, // ControlGrant
+  controlRequest: { method: "POST", path: "/api/v1/ai/controls/propose" }, // ControlRecord
+  controlHistory: { method: "POST", path: "/api/v1/ai/controls/history" }, // ControlHistory
+  controlDecisionReview: { method: "POST", path: "/api/v1/ai/controls/review" }, // Ticket
+  controlDecisionApply: { method: "POST", path: "/api/v1/ai/controls/apply" }, // ControlRecord
+  controlReceipt: { method: "POST", path: "/api/v1/ai/controls/reconcile" }, // ControlRecord
   assistantProposals: { method: "GET", path: "/api/v1/ai/proposals" }, // AssistantProposals
   assistantProposal: { method: "POST", path: "/api/v1/ai/proposals/detail" }, // AssistantProposalDetail
   assistantNominate: { method: "POST", path: "/api/v1/ai/proposals/submit" }, // AssistantProposal
@@ -4150,6 +4405,7 @@ export const endpoints = {
   sessions: { method: "GET", path: "/api/v1/me/sessions" }, // Array<ActiveSession>
   revoke: { method: "POST", path: "/api/v1/me/sessions/revoke" }, // Done
   switchSpace: { method: "POST", path: "/api/v1/me/switch" }, // Done
+  renameSpace: { method: "POST", path: "/api/v1/spaces/rename" }, // Done
   createSpace: { method: "POST", path: "/api/v1/spaces" }, // Space
   audit: { method: "GET", path: "/api/v1/iam/audit" }, // Array<AuditEntry>
   auditSearch: { method: "POST", path: "/api/v1/iam/audit/search" }, // AuditPage
@@ -4184,5 +4440,20 @@ export const endpoints = {
   withdrawLimit: { method: "POST", path: "/api/v1/iam/delegation/revoke" }, // Done
   members: { method: "GET", path: "/api/v1/iam/members" }, // Array<Member>
   addMember: { method: "POST", path: "/api/v1/iam/members" }, // Member
+  renameMember: { method: "POST", path: "/api/v1/iam/members/rename" }, // Done
+  memberPasswordReview: { method: "POST", path: "/api/v1/iam/members/password/review" }, // Ticket
+  memberPasswordApply: { method: "POST", path: "/api/v1/iam/members/password/apply" }, // Done
   updateMember: { method: "POST", path: "/api/v1/iam/members/status" }, // Done
+  smtpSettings: { method: "GET", path: "/api/v1/notifications/smtp" }, // SMTP
+  smtpReview: { method: "POST", path: "/api/v1/notifications/smtp/review" }, // Ticket
+  smtpApply: { method: "PUT", path: "/api/v1/notifications/smtp" }, // SMTP
+  smtpTest: { method: "POST", path: "/api/v1/notifications/smtp/test" }, // MailItem
+  emailProfile: { method: "GET", path: "/api/v1/notifications/email" }, // EmailProfile
+  emailPreferences: { method: "PUT", path: "/api/v1/notifications/email" }, // EmailProfile
+  emailReview: { method: "POST", path: "/api/v1/notifications/email/verify-review" }, // Ticket
+  emailRequest: { method: "POST", path: "/api/v1/notifications/email/verify-request" }, // EmailProfile
+  emailVerify: { method: "POST", path: "/api/v1/notifications/email/verify-confirm" }, // EmailProfile
+  mailHistory: { method: "POST", path: "/api/v1/notifications/deliveries" }, // MailPage
+  mailReview: { method: "POST", path: "/api/v1/notifications/reconcile/review" }, // Ticket
+  mailApply: { method: "POST", path: "/api/v1/notifications/reconcile/apply" }, // MailItem
 } as const;

@@ -27,6 +27,7 @@ func TestReleaseConsole(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 120*time.Second)
 	defer cancel()
 	h := newApproval(t)
+	h.operator(t, "deliveryreader", "delivery.read")
 	r := router(func() bool { return true })
 	mountIdentity(ctx, r, h.s, h.Manager, nil)
 	api := r.With(iamhttp.Protect(h.s))

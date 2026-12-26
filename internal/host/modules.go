@@ -30,6 +30,17 @@ func moduleReply(w http.ResponseWriter, data any, err error) {
 // installed module ids from an authorized list may dispatch a local check.
 type moduleChecks map[string]func() []api.ModuleCheck
 
+// Store only the validated counts, never the source environment or targets.
+func configured(code string, n int) api.ModuleCheck {
+	return api.ModuleCheck{Code: code, Ready: n > 0, Count: &n}
+}
+
+func (c moduleChecks) snapshot(id string, items ...api.ModuleCheck) {
+	if c != nil {
+		c[id] = func() []api.ModuleCheck { return items }
+	}
+}
+
 func (c moduleChecks) devices(listener, broker bool) {
 	for _, id := range []string{"https", "wss"} {
 		c[id] = func() []api.ModuleCheck { return []api.ModuleCheck{{Code: "device_listener", Ready: listener}} }
@@ -48,7 +59,7 @@ func mountModules(r chi.Router, m *lifecycle.Manager, checks moduleChecks) {
 			if err == nil {
 				for i, item := range data {
 					if check := checks[item.ID]; check != nil {
-						data[i].Checks = check()
+						data[i].Checks = append(data[i].Checks, check()...)
 					}
 				}
 			}

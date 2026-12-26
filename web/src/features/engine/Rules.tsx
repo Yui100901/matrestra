@@ -2,10 +2,12 @@ import CopyableID from '../../patterns/CopyableID'
 import { useState } from 'react'
 import { Alert, Button, Checkbox, Input, InputNumber, Select, Tag } from 'antd'
 import type { Client } from '../../api/client'
-import type { GraphNode, GraphRecord, GraphRule, GraphRules, ProjectUse, RuleChange, RuleSpec, RuleTrial } from '../../api/generated'
+import type { GraphNode, GraphRecord, GraphRule, GraphRules, GraphValue, RuleOutcome, ProjectUse, RuleChange, RuleSpec, RuleTrial } from '../../api/generated'
 import { useAction } from '../../patterns/useAction'
 import Sensitive from '../../patterns/Sensitive'
-import { channels } from './model'
+import { PageLink } from '../../patterns/Navigation'
+import { Review } from '../../patterns/Review'
+import { acceptable, channels, requestKey } from './model'
 import { Parameters, PinnedInputs } from './Ports'
 import s from '../../patterns/Fields.module.css'
 
@@ -45,6 +47,8 @@ export default function Rules({ client, base, entries, data, reload }: RulesProp
   const v = draft?.spec
   const chosen = entries.find(n => n.id === v?.entry)
   const artifacts = (chosen?.parameters ?? []).filter(p => p.kind === 'artifact' && (!p.overrides?.length || p.overrides.includes('UPSTREAM')))
+  const canInvoke = base.actions.includes('engine.invoke') && base.actions.includes('engine.run')
+  const [invoke, open] = useState('')
   const manage = base.actions.includes('engine.rules')
   const allowed = entries.flatMap(n => (n.sources ?? []).filter(source => source !== 'MANUAL').map(source => ({
     label: n.id + ' · ' + channels[source], value: n.id + '.' + source, entry: n.id, source,
@@ -129,19 +133,25 @@ export default function Rules({ client, base, entries, data, reload }: RulesProp
       <strong>{data.rules.some(v => v.id === selected) ? '周历中的规则' : '指定规则当前不可见'}</strong>
       <Button onClick={() => selectRule(null)}>显示全部规则</Button>
     </div>}
-    {data.rules.filter(r => !selected || r.id === selected).map(r => <div className={s.row} key={r.id}>
+    {data.rules.filter(r => !selected || r.id === selected).map(r => <div key={r.id} className={s.stack}>
+      <div className={s.row}>
       <div className={s.grow}>
         <strong>{r.spec.entry} · {channels[r.spec.source]} · v{r.spec.version}</strong>
         <Tag color={r.enabled && r.spec.version === base.latest ? 'green' : 'default'}>{r.spec.version !== base.latest ? '版本过期' : r.enabled ? '启用中' : '已停用'}</Tag>
         <div>规则 <CopyableID value={r.id} label="复制规则编号" /> · 修订 {r.revision}</div>
         <div>最近触发 {time(r.lastAt)}{r.nextAt ? ' · 下次 ' + time(r.nextAt) : ''}</div>
       </div>
+      {canInvoke && r.enabled && r.spec.source === 'API' && r.spec.version === base.latest && !draft &&
+        <Button onClick={() => open(invoke === r.id ? '' : r.id)}>{invoke === r.id ? '收起调用' : '发起调用'}</Button>}
       {manage && !draft && <>
         <Button onClick={() => start(r)}>编辑规则</Button>
         <Button disabled={!r.enabled && r.spec.version !== base.latest} onClick={() => review({ id: r.id, revision: r.revision, action: r.enabled ? 'disable' : 'enable', spec: blank() })}>
           {r.enabled ? '停用规则' : '启用规则'}
         </Button>
       </>}
+      </div>
+      {invoke === r.id && canInvoke && !draft && r.enabled && r.spec.source === 'API' && r.spec.version === base.latest &&
+        <Invoke key={r.revision} client={client} rule={r} entry={entries.find(n => n.id === r.spec.entry)} manage={manage} reload={reload} />}
     </div>)}
     <details><summary>触发历史与拒绝原因 · {data.history.length}</summary>
       {data.history.map((v, i) => <div key={i} className={s.row}>
@@ -165,4 +175,58 @@ export default function Rules({ client, base, entries, data, reload }: RulesProp
       </div>
     </Sensitive>}
   </div>
+}
+
+function Invoke({ client, rule, entry, manage, reload }: {
+  client: Client; rule: GraphRule; entry?: GraphNode; manage: boolean; reload: () => Promise<void>
+}) {
+  const [key, reset] = useState(requestKey)
+  const [inputs, set] = useState<GraphValue[]>([])
+  const [review, confirm] = useState(false)
+  const [outcome, show] = useState<RuleOutcome>()
+  const { run, busy, error, clear } = useAction()
+  const fixed = rule.spec.inputs ?? []
+  const ports = (entry?.parameters ?? []).filter(p => !fixed.some(v => v.name === p.name))
+  const validKey = /^[A-Za-z0-9_.:-]{1,128}$/.test(key)
+  // Non-managers do not receive fixed input values. Validate supplied values
+  // locally and let the server check the combined request.
+  const valid = entry && validKey && acceptable(manage ? ports : ports.filter(p => inputs.some(v => v.name === p.name)), inputs, 'API')
+  const accepted = outcome?.reason === 'started' || outcome?.reason === 'duplicate'
+  const update = () => { clear(); show(undefined) }
+  function call() {
+    if (!valid) return
+    confirm(false)
+    void run(async () => {
+      show(undefined)
+      const result = await client.call('graphInvoke', { id: rule.id, revision: rule.revision, inputs, key })
+      show(result)
+      await reload()
+    })
+  }
+  return <div className={s.note}><div className={s.stack}>
+    <strong>调用 API 规则 · {rule.spec.entry} · 修订 {rule.revision}</strong>
+    <label className={s.field}>幂等键<Input aria-label="幂等键" maxLength={128} value={key} disabled={busy}
+      onChange={e => { update(); reset(e.target.value) }} /></label>
+    <span>相同请求重试时保留幂等键。需要另一次运行时，请生成新键。仅限字母、数字、点、冒号、下划线和短横线。</span>
+    <div><Button disabled={busy} onClick={() => { update(); reset(requestKey()) }}>生成新键</Button></div>
+    {fixed.length > 0 && <span>规则已固定 {fixed.map(p => p.name).join('、')}，调用时不可覆盖。</span>}
+    {!manage && <span>规则可能包含固定输入，最终以服务端校验为准。</span>}
+    <Parameters ports={ports} inputs={inputs} source="API" set={v => { if (!busy) { update(); set(v) } }} />
+    {error && <Alert type="error" title={error} />}
+    {outcome && <Alert type={accepted ? 'success' : 'warning'} showIcon
+      title={outcome.reason === 'duplicate' ? '重复请求，已返回原运行' : outcome.reason === 'key_conflict' ? '幂等键对应的输入或版本不同，未启动' :
+        reasons[outcome.reason] ?? outcome.reason}
+      description={outcome.runId && <div className={s.stack}>
+        <span className={s.code}>{outcome.runId}</span>
+        <PageLink to="engine" label="查看本次运行" params={{ graph: rule.spec.graphId, run: outcome.runId }} />
+      </div>} />}
+    <div><Button type="primary" loading={busy} disabled={!valid} onClick={() => confirm(true)}>核对调用</Button></div>
+    <Review open={review} title="确认调用 API 规则" action="确认调用" danger="将按当前账号权限启动真实运行，可能产生外部操作。"
+      disabled={busy || !valid} close={() => confirm(false)} confirm={call}>
+      <strong>{rule.spec.entry} · v{rule.spec.version} · 规则修订 {rule.revision}</strong>
+      <span className={s.code}>幂等键 {key}</span>
+      {inputs.map(v => <span key={v.name} className={s.code}>{v.name} = {JSON.stringify(v.value)}</span>)}
+      {!inputs.length && <span>不追加参数，沿用规则固定值和入口默认值。</span>}
+    </Review>
+  </div></div>
 }

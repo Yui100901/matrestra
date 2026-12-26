@@ -17,8 +17,9 @@
 | ops | `-tags ops` | ssh 与 logs 的全部模块，加分批运维 |
 | delivery | `-tags delivery` | ssh 加 projects、engine、delivery |
 | containers | `-tags containers` | delivery 加[镜像交付与应用迁移](containers.md) |
+| notifications | `-tags notifications` | 基础包、vault 与[邮件通知](notifications.md)，完整包可对接设备与服务告警 |
 | ai | `-tags ai` | 基础包、vault、engine 与[选装 AI 助手](assistant.md) |
-| complete | `-tags complete` | 包含 license、ops、containers 和 ai 的全部模块 |
+| complete | `-tags complete` | 包含 license、ops、containers、notifications 和 ai 的全部模块 |
 | notes | `-tags lab_notes` | 基础包和 notes |
 | full | `-tags lab_full` | 基础包、notes 和依赖它的 reports |
 
@@ -67,7 +68,7 @@ out/matrestra-delivery modules
 2. **当前进程能做什么**。HTTPS 和 WSS 核对设备 TLS 监听，MQTT 只检查代理配置。AI 助手核对本地运行环境、适配器文件和模型目录，仍可从有权限的入口手动编辑执行图。服务监控显示直接采集器和额外允许网段的配置状态。有读取权限时，仅在展开已启用服务模块时汇总本人可见的目标。
 3. **本人能否使用**。入口随权限和当前安装包变化。无业务授权时先核对「我的权限」。有入口也须在具体对象上通过授权。
 
-自检只读，不启动适配器、不探测目标、不连接外部服务。检查结果只传递固定检查项标识和是否具备该条件，不带路径、凭据、地址或原始错误。终端在线、代理连接、模型响应和采集成功须在对应功能中另行核实。
+从「宿主配置自检」可总览八类环境条件和当前空间的待核对数量，详见[宿主配置与离线运维边界](host-checks.md)。自检只读，不启动适配器、不探测目标、不连接外部服务。检查结果只传递固定检查项标识、布尔状态和适用的数量，不带路径、凭据、地址或原始错误。终端在线、代理连接、模型响应和采集成功须在对应功能中另行核实。
 
 ## 在线生命周期
 

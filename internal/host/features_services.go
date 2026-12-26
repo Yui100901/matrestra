@@ -25,11 +25,9 @@ func mountServices(ctx context.Context, r chi.Router, rt access.Runtime, init st
 	if err := attachCollectors(ctx, s, init); err != nil {
 		return err
 	}
-	if init.checks != nil {
-		custom := len(direct.Allowed) > 0
-		init.checks["services"] = func() []api.ModuleCheck {
-			return []api.ModuleCheck{{Code: "direct_http", Ready: true}, {Code: "extra_networks", Ready: custom}}
-		}
+	init.checks.snapshot("services", api.ModuleCheck{Code: "direct_http", Ready: true}, configured("extra_networks", len(direct.Allowed)))
+	if sink, ok := any(init.ports).(interface{ shareServices(*services.Service) }); ok {
+		sink.shareServices(s)
 	}
 	s.Register(init.worker)
 	serviceshttp.Mount(r, s)

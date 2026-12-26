@@ -1,7 +1,7 @@
 // Invoked by TestReleaseConsole with an isolated loopback host.
 import assert from 'node:assert/strict'
 import { launch } from './runtime.mjs'
-import { api, apply, box, button, field, noOverflow, text } from './live.mjs'
+import { api, apply, box, button, field, identifier, noOverflow, text, verifyCopy } from './live.mjs'
 
 const { TEST_RELEASE_URL: url, TEST_RELEASE_LOGIN: password } = process.env
 assert.ok(url && new URL(url).hostname === '127.0.0.1' && password)
@@ -66,5 +66,40 @@ try {
   await text(applicant, '只使用该次发布已验证的原件').waitFor()
   assert.equal(await box(applicant, '选择历史产物').count(), 0)
   await noOverflow(applicant)
+  const records = await session('integrator', 390)
+  await records.goto(url + '/console/delivery?panel=deploy')
+  await records.getByRole('link', { name: '查看详情', exact: true }).first().click()
+  await text(records, '部署前基线').waitFor()
+  await text(records, '部署后基线').waitFor()
+  await noOverflow(records)
+  const deep = new URL(records.url())
+  assert.ok(deep.searchParams.get('project') && deep.searchParams.get('deployment'))
+  const ref = { projectId: deep.searchParams.get('project'), id: deep.searchParams.get('deployment') }
+  const detail = await api(records, url, 'delivery/deployments/inspect', ref)
+  const panel = records.getByRole('dialog')
+  for (const [label, value] of [['复制部署编号', detail.id], ['复制作业编号', detail.jobId], ['复制生产申请编号', detail.releaseId]]) {
+    assert.ok(value)
+    await identifier(panel, value).waitFor()
+    await verifyCopy(records, label, value, panel)
+  }
+  const summary = await panel.innerText()
+  for (const value of [detail.target.fingerprint, '策略 ' + detail.target.policyRevision, detail.after.digest]) {
+    assert.ok(value && summary.includes(value), 'missing release or verification evidence')
+  }
+  const reader = await session('deliveryreader', 320)
+  await reader.goto(deep.toString())
+  await text(reader, '请通过有权查看的项目和部署编号打开详情。').waitFor()
+  assert.equal((await reader.content()).includes(detail.target.fingerprint), false)
+  assert.equal(await text(reader, '部署后基线').count(), 0)
+  await api(reader, url, 'delivery/deployments/inspect', ref, 403)
+  await noOverflow(reader)
+  await records.reload()
+  await text(records, '部署后基线').waitFor()
+  await button(records, '关闭详情').click()
+  assert.ok(!new URL(records.url()).searchParams.has('deployment'))
+  deep.searchParams.set('deployment', 'missing')
+  await records.goto(deep.toString())
+  await text(records, '无法查看该部署，请核对项目、部署编号及当前权限。').waitFor()
+  assert.equal(await text(records, '部署后基线').count(), 0)
   assert.deepEqual(errors, [])
 } finally { await browser.close() }

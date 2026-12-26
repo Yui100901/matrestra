@@ -8,6 +8,7 @@ import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import { Details, Review } from '../../patterns/Review'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { useListPosition } from '../../patterns/visits'
+import { Rename, ResetPassword } from './Maintenance'
 import { matchesMember } from './member'
 import type { Context } from './Workspace'
 import { accountRule, secretRules } from './rules'
@@ -24,6 +25,8 @@ export default function Members({ client, account, refresh }: Context) {
   const [input, setInput] = useState(memory.filters?.keyword ?? '')
   useListPosition(memory, !!members, { keyword: input })
   const [create, setCreate] = useState(false)
+  const [rename, setRename] = useState<Member>()
+  const [reset, setReset] = useState<Member>()
   const [target, setTarget] = useState<Member>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -64,7 +67,7 @@ export default function Members({ client, account, refresh }: Context) {
     }>
       {failed ? <LoadState state="error" retry={load} /> : !filtered ? <LoadState state="loading" />
         : !filtered.length ? <LoadState state="empty" /> : filtered.map(m =>
-          <div key={m.id} data-list-row={m.id} className={s.member}>
+          <div key={m.id} role="group" aria-label={m.handle} data-list-row={m.id} className={s.member}>
             <div className={s.info}>
               <Avatar shape="square" size={40} style={{ color: '#08685e', background: '#e6f5f1', flexShrink: 0 }}>
                 {Array.from(m.displayName)[0]}
@@ -74,10 +77,14 @@ export default function Members({ client, account, refresh }: Context) {
                 <div className={s.muted}>{m.handle}</div>
                 {!m.installationRoot && m.id === account.member.id &&
                   <div className={s.muted}>禁用自己会中断访问，系统会保护最后一位管理员。</div>}
-                {account.permissions.includes('iam.bindings') && <div className={s.memberLinks}>
-                  <PageLink to="grants" params={{ member: m.id }} label="查看授权" />
-                  {m.enabled && <PageLink to="effective" params={{ member: m.id }} label="试算此成员" />}
-                </div>}
+                <div className={s.memberLinks}>
+                  {!m.installationRoot && <Button onClick={() => setRename(m)}>修改显示名称</Button>}
+                  {m.canResetPassword && <Button onClick={() => setReset(m)}>重置密码</Button>}
+                  {account.permissions.includes('iam.bindings') && <>
+                    <PageLink to="grants" params={{ member: m.id }} label="查看授权" />
+                    {m.enabled && <PageLink to="effective" params={{ member: m.id }} label="试算此成员" />}
+                  </>}
+                </div>
               </div>
             </div>
             <span className={s.muted}>{kinds[m.kind]}</span>
@@ -88,6 +95,8 @@ export default function Members({ client, account, refresh }: Context) {
               </Button>}
           </div>)}
     </Panel>
+    {rename && <Rename client={client} refresh={refresh} target={rename} close={() => setRename(undefined)} />}
+    {reset && <ResetPassword client={client} refresh={refresh} target={reset} close={() => setReset(undefined)} />}
     <EditorModal width={520} open={create} destroyOnHidden title="添加成员" okText="添加" cancelText="取消" onCancel={close}
       confirmLoading={busy} onOk={() => form.submit()}>
       <Form<AddMember> form={form} layout="vertical" requiredMark={false} preserve={false} clearOnDestroy

@@ -20,7 +20,8 @@
       "006_membership_fence.sql",
       "007_confirmations.sql",
       "008_authenticator.sql",
-      "009_installation.sql"
+      "009_installation.sql",
+      "010_recovery.sql"
     ]
   },
   {
@@ -41,7 +42,8 @@
       "003_sources.sql",
       "004_suggestions.sql",
       "005_tools.sql",
-      "006_proposals.sql"
+      "006_proposals.sql",
+      "007_controls.sql"
     ],
     "page": {
       "title": "AI 助手",

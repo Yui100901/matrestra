@@ -1,5 +1,7 @@
 import type { GraphDraft, GraphNode, GraphPort, GraphRecord, GraphValue, StepSpec } from '../../api/generated'
 
+export const requestKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
+
 export const channels: Record<string, string> = {
   MANUAL: '手动', API: '接口', WEBHOOK: 'Webhook', CRON: '定时', UPSTREAM: '上游完成',
   FLOW_CALL: '执行图调用', RESOURCE_EVENT: '资源事件', APP: '控制应用',

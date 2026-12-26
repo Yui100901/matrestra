@@ -65,13 +65,18 @@ export default function Delivery(props: Context) {
         {project && <div className={s.actions}><Tag>项目修订 {project.revision}</Tag><CopyableID value={project.id} label="复制项目编号" /></div>}
       </div>}
     </Panel>
+    {params.has('deployment') && (!canRead || !account.scoped.includes('delivery.artifacts') || !params.has('project')) &&
+      <Alert type="warning" title="请通过有权查看的项目和部署编号打开详情。" />}
     {canRead && (target === null || exact.error) && <Alert type="warning" title="当前项目不可用或链接不明确，请重新选择项目。" />}
     {(error || exact.error) && <NextStep kind="error" message={error || exact.error || '项目不可用'}
       retry={() => { update(n => n + 1); exact.reload() }} />}
     {(!canRead || (loaded && !projects.length && !target && !filter)) && <ProjectStart account={account} from="delivery" />}
     {loaded && !projects.length && filter && <NextStep kind="filtered" clear={() => search('')} />}
-    {project && <Tabs destroyOnHidden key={project.id} defaultActiveKey={params.get('panel') || 'repos'}
-      onChange={key => replaceQuery(query => query.set('panel', key))} items={[
+    {project && <Tabs destroyOnHidden key={project.id} defaultActiveKey={params.get('panel') || (params.has('deployment') ? 'deploy' : 'repos')}
+      onChange={key => replaceQuery(query => {
+        query.set('panel', key)
+        if (key !== 'deploy') query.delete('deployment')
+      })} items={[
       { key: 'repos', label: '项目仓库', children: <Repositories client={client} project={project} /> },
       { key: 'builds', label: '构建配置', children: <Builds client={client} project={project}
         task={project.id === params.get('project') && params.getAll('build').length === 1 ? params.get('build') ?? '' : ''} /> },

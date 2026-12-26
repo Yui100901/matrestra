@@ -1,3 +1,5 @@
+import NextStep from '../../patterns/NextStep'
+import { PageLink } from '../../patterns/Navigation'
 import CopyableID from '../../patterns/CopyableID'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Select } from 'antd'
@@ -39,7 +41,7 @@ function ProjectView({ client, project }: { client: Client, project: Project }) 
   if (plan) return <Transfer client={client} plan={plan} hosts={data.targets} back={() => prepare(undefined)} open={open} />
   if (id && item) return <RecordView client={client} item={item} back={back} reload={reload} restore={restore(item)} />
   return <>
-    <Inventory client={client} page={data} capture={(source, item) => prepare({ kind: 'capture', source, item })} />
+    <Inventory client={client} project={project.id} page={data} capture={(source, item) => prepare({ kind: 'capture', source, item })} />
     <Panel title="项目记录" extra={<Button onClick={reload}>刷新项目记录</Button>}>
       {!data.items.length && <span className={s.muted}>暂无迁移或镜像记录</span>}
       {data.items.map(v => {
@@ -92,6 +94,10 @@ export default function Containers({ client, generation, account }: Context) {
         {project && <div>项目编号 <CopyableID value={project.id} label="复制项目编号" /></div>}
       </div>
     </Panel>
+    {!project && (data || !canRead) && (!canRead || !account.permissions.includes('projects.create') ?
+      <NextStep kind="readonly" message="请先申请可读项目、容器主机及项目服务器的访问权限。" /> :
+      <NextStep kind="required" message="启用容器模块并配置容器主机后，请先准备项目环境、服务器引用、SSH 指纹核验和部署目标，再刷新清单。"
+        action={<><PageLink to="projects" label="前往项目工作台" /><PageLink to="ssh" label="核对 SSH 接入" /></>} />)}
     {project && <ProjectView key={project.id + ':' + generation} client={client} project={project} />}
   </div>
 }

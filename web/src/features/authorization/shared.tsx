@@ -77,10 +77,19 @@ export function useChange({ client }: Context, data: Directory | undefined, relo
     pending(true)
     fail('')
     try {
-      const result = await client.call('applyChange', { change, token: impact.token, expiresAt: impact.expiresAt })
+      const { token, expiresAt } = impact
+      const confirmation = { spaceRevision: change.revision, token, expiresAt }
+      let id: string
+      if (change.createGroup) {
+        id = (await client.call('createGroup', { ...change.createGroup, confirmation })).id
+      } else if (change.updateGroup) {
+        id = (await client.call('updateGroup', { ...change.updateGroup, confirmation })).id
+      } else {
+        id = (await client.call('applyChange', { change, token, expiresAt })).roleId
+      }
       set(undefined)
-      notice(label + '已完成')
-      onSaved(result.roleId)
+      notice(label + '已完成' + (change.createGroup || change.updateGroup ? '，已记录审计。' : ''))
+      onSaved(id)
       await reload()
     } catch (err) { handle(err) } finally { pending(false) }
   }
@@ -96,6 +105,22 @@ export function useChange({ client }: Context, data: Directory | undefined, relo
     const b = data?.bindings.find(b => b.id === id)
     return data && b ? [who(data, b.memberId), roleName(data, b.roleId), b.scopes.map(scopeName).join('、'), deadline(b.endsAt)].join(' · ') : id
   }
+  const group = change?.createGroup ?? data?.groups.find(g => g.id === change?.updateGroup?.id)
+  const next = change?.createGroup ?? change?.updateGroup
+  const before = change?.updateGroup && group
+  const names = (members: string[]) => members.map(id => {
+    const m = data?.members.find(v => v.id === id)
+    return m ? m.displayName + ' · ' + m.handle : id
+  }).join('、') || '无'
+  const groupRows: [string, string][] = group && next ? [
+    ['授权组', group.name + ' · 角色 v' + group.roleRevision],
+    ['新增成员', names(next.memberIds.filter(id => !before?.memberIds.includes(id)))],
+    ['移除成员', names(before?.memberIds.filter(id => !next.memberIds.includes(id)) ?? [])],
+    ['提交后成员', names(next.memberIds)],
+    ...(before ? [['原范围', before.scopes.map(scopeName).join('、')]] as [string, string][] : []),
+    ['提交后范围', next.scopes.map(scopeName).join('、')],
+    ['有效期', (group.startsAt ? deadline(group.startsAt) : '立即') + ' 至 ' + deadline(group.endsAt)],
+  ] : []
   const review = prepared && impact && data && change && <Review open title={prepared.label + ' · 核对影响'}
     action="确认提交" close={cancel} confirm={() => void commit()}
     disabled={busy || stale || !!error} error={stale ? '授权记录已更新，请取消并重新预览。草稿已保留。' : error}
@@ -103,7 +128,8 @@ export function useChange({ client }: Context, data: Directory | undefined, relo
       impact.added.some(id => data.permissions.some(p => p.id === id && p.risk === 'high')) ? '本次变更包含高风险权限' : undefined}>
     <Details values={[
       ['角色', change.create?.name ?? change.copy?.name ?? change.update?.name ??
-        roleName(data, change.grant?.roleId ?? data.bindings.find(b => b.id === change.withdraw?.id)?.roleId ?? '')],
+        roleName(data, group?.roleId ?? change.grant?.roleId ?? data.bindings.find(b => b.id === change.withdraw?.id)?.roleId ?? '')],
+      ...groupRows,
       ['新增权限', impact.added.map(p => pointName(data, p)).join('、') || '无'],
       ['移除权限', impact.removed.map(p => pointName(data, p)).join('、') || '无'],
       ['涉及成员', impact.members.map(id => who(data, id)).join('、') || '无'],

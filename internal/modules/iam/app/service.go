@@ -119,8 +119,12 @@ func (s *Service) hash(ctx context.Context, password string, salt []byte) ([]byt
 	return argon2.IDKey([]byte(password), salt, 2, 64*1024, 2, 32), nil
 }
 
+func validPassword(password string) bool {
+	return len(password) <= 256 && utf8.ValidString(password) && utf8.RuneCountInString(strings.TrimSpace(password)) >= 12
+}
+
 func (s *Service) password(ctx context.Context, password string) ([]byte, []byte, error) {
-	if len(password) > 256 || !utf8.ValidString(password) || utf8.RuneCountInString(strings.TrimSpace(password)) < 12 {
+	if !validPassword(password) {
 		return nil, nil, ErrInvalid
 	}
 	salt := make([]byte, 16)

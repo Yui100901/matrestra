@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert, Button, Input, Select, Tag } from 'antd'
 import type { OpsChange, OpsDefinition, OpsDetail, OpsPreview, OpsResult } from '../../api/generated'
 import NextStep from '../../patterns/NextStep'
 import CopyableID from '../../patterns/CopyableID'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { PageHeader, Panel } from '../../ui'
+import { useQuery } from '../../patterns/useQuery'
 import { useRead } from '../../patterns/useRead'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
@@ -55,6 +56,11 @@ export default function Ops({ account, client }: Context) {
       await list.reload()
     })
   }
+  const initialRun = params.get('run')
+  const linked = useQuery(client, 'opsDetail', { id: initialRun ?? '', revision: 0 }, !!initialRun)
+  useEffect(() => {
+    if (linked.data?.summary.id === initialRun) show(linked.data)
+  }, [initialRun, linked.data])
   const batches = batch.split(/[,，]/).map(v => Number(v.trim()))
   const valid = draft?.name.trim() && batches.every(n => Number.isInteger(n) && n > 0 && n <= 8) && batches.reduce((a, b) => a + b, 0) === draft.nodes.length &&
     draft.threshold <= draft.nodes.length && (!['read', 'write'].includes(draft.kind) || draft.path) && (!draft.missed || draft.cron && draft.zone)
@@ -83,7 +89,7 @@ export default function Ops({ account, client }: Context) {
       actions={!draft && kinds.length > 0 && hosts && <Button type="primary" onClick={create}>新建方案</Button>} />
     {(list.error || nodes.error) && <NextStep kind="error" message={list.error || nodes.error}
       retry={() => { void list.reload(); void nodes.reload() }} />}
-    {error && <Alert type="error" showIcon title={error} />}
+    {(error || linked.error) && <Alert type="error" showIcon title={error || linked.error} />}
     {notice && <Alert type="success" showIcon title={notice} />}
     {draft && list.data ? <Panel title="目标与批次">
       <div className={s.stack}>
@@ -100,9 +106,9 @@ export default function Ops({ account, client }: Context) {
           {list.data?.plans.length === 0 && (!kinds.length || !canSelect ?
             <NextStep kind="readonly" message="创建方案需要节点读取和对应的运维操作权限，请联系管理员申请。" /> :
             hosts === false ? <NextStep kind="required" message={account.permissions.includes('nodes.create') ?
-              '先在节点列表登记可管理的主机，再配置运维方案。' : '请联系管理员分配可见的主机节点。'}
-              action={<PageLink to="nodes" label="查看节点" />} /> :
-            hosts && <NextStep kind="empty" message="选择主机和操作，先预检一台，再按批执行。"
+              '请登记服务器（server）类型节点，配置 SSH 端点和连接凭据，核验主机指纹后再配置运维方案。' : '请联系管理员分配可见的服务器（server）节点，并核验 SSH 主机指纹。'}
+              action={<><PageLink to="nodes" label="查看节点" /><PageLink to="ssh" label="核对 SSH 接入" /></>} /> :
+            hosts && <NextStep kind="empty" message="请选择已核验 SSH 主机指纹的服务器（server），先预检一台，再按批执行。"
               action={<Button onClick={create}>配置首个方案</Button>} />)}
           {selected && list.data && <div className={s.actions}>
             <strong>{list.data.plans.some(v => v.definition.id === selected) ? '周历中的方案' : '指定方案当前不可见'}</strong>

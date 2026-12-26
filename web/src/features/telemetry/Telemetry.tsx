@@ -13,7 +13,8 @@ import Comparison from './Comparison'
 import s from '../../patterns/Fields.module.css'
 
 function Views(props: Selection & { epoch: number }) {
-  const [active, select] = useState('')
+  const { params } = useNavigation()
+  const [active, select] = useState(params.get('panel') ?? '')
   const can = (point: string) => props.rights.includes(point)
   const tabs = [
     { id: 'actual', label: '实际与期望', show: can('telemetry.read') },
@@ -71,7 +72,7 @@ export default function Telemetry({ client, account }: Context) {
   }
   const error = list.error || caps.error
   return <div className={s.stack}>
-    <PageHeader title="设备观测" description="按节点核对设备回报、期望值和告警。"
+    <PageHeader title="设备观测" description="选择节点查看实际与期望属性、历史样本和设备事件。在「告警与订阅」设置窗口、订阅字段，在「站内通知」处理本节点消息。"
       actions={<>
         {!denied && (peers.length > 0 || comparing) && <Button type={comparing ? 'default' : 'primary'} onClick={() => compare(!comparing)}>
           {comparing ? '返回单台观测' : '多设备对比'}</Button>}

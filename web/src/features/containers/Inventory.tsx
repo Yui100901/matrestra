@@ -1,3 +1,5 @@
+import NextStep from '../../patterns/NextStep'
+import { PageLink } from '../../patterns/Navigation'
 import { useState } from 'react'
 import { Alert, Button, Input, Tabs, Tag } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
@@ -97,10 +99,17 @@ function Live({ client, host, capture, registry }: Scope & { capture?: Capture, 
   </div>
 }
 
-export default function Inventory({ client, page, capture }: { client: Client, page: ContainerPage, capture: Capture }) {
+export default function Inventory({ client, page, capture, project }: { client: Client, page: ContainerPage, capture: Capture, project: string }) {
   const [selected, choose] = useState('')
   const host = page.targets.find(v => v.targetId === selected) ?? page.targets[0]
-  if (!host) return <Alert type="info" title="当前项目没有可用的容器主机" description="请核对已授权的部署目标和服务器容器策略。仍可在下方查看项目记录。" />
+  if (!host) return <NextStep kind="required"
+    message="当前项目没有可用的容器主机。请核对容器模块已启用、宿主已配置容器主机，再关联项目环境的服务器、核验 SSH 指纹并登记部署目标。返回后刷新主机清单。"
+    action={<>
+      <PageLink to="modules" label="查看模块自检" />
+      <PageLink to="projects" params={{ project }} label="前往项目工作台" />
+      <PageLink to="ssh" label="核对 SSH 接入" />
+      <PageLink to="delivery" params={{ project, panel: 'deploy' }} label="查看部署目标" />
+    </>} />
   return <Panel title="主机清单">
     <div className={s.stack}>
       <Hosts label="清单主机" hosts={page.targets} host={host} choose={choose} />

@@ -55,16 +55,16 @@ export function PlanFacts({ plan: p }: { plan: DeployPlan }) {
   </div>
 }
 
-export function Progress({ item: v }: { item: Deployment }) {
+export function Progress({ item: v, compact }: { item: Deployment; compact?: boolean }) {
   return <div className={s.grow}>
     <span><Tag>{statuses[v.status] ?? v.status}</Tag>{v.target.name} · {phases[v.phase] ?? v.phase} · {new Date(v.createdAt).toLocaleString()}</span>
     {v.reason && <div>{reasons[v.reason] ?? v.reason}</div>}
     <div>部署 <CopyableID value={v.id} label="复制部署编号" /> · 作业 <CopyableID value={v.jobId} label="复制作业编号" /></div>
     {v.runId && <div>触发运行 <CopyableID value={v.runId} label="复制运行编号" /></div>}
     {v.releaseId && <div>生产申请 <CopyableID value={v.releaseId} label="复制生产申请编号" /></div>}
-    <details><summary>查看版本与核验结果</summary>
+    {!compact && <details><summary>查看版本与核验结果</summary>
       <PlanFacts plan={v} />
       <div className={s.code}>实际版本 {v.after.slot || '尚未确认'} {v.after.digest}</div>
-    </details>
+    </details>}
   </div>
 }

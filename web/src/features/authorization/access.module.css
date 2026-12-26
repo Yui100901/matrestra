@@ -4,7 +4,7 @@
 .head { justify-content: space-between; }
 .line { padding-block: 14px; border-bottom: 1px solid var(--line); }
 .line:last-child { border: 0; }
-.grow { min-width: 0; flex: 1 1 190px; }
+.grow { overflow-wrap: anywhere; min-width: 0; flex: 1 1 190px; }
 .muted, .id { color: var(--muted); font-weight: 400; }
 .id { font: 13px/1.6 ui-monospace, monospace; overflow-wrap: anywhere; }
 .label { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 6px; font-weight: 550; }

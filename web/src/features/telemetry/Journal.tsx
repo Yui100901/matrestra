@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Alert, Button, Checkbox, InputNumber, Modal, Select } from 'antd'
 import type { Window as Policy, WindowStatus } from '../../api/generated'
+import { useNavigation } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
 import CopyableID from '../../patterns/CopyableID'
 import { useDraft } from '../../patterns/useDraft'
@@ -70,7 +71,8 @@ function Feed({ node, field }: { node: Selection; field: string }) {
 
 export default function Journal(node: Selection) {
   const { data, error, reload } = useQuery(node.client, 'eventBoard', { id: node.id })
-  const [choice, choose] = useState('')
+  const { params } = useNavigation()
+  const [choice, choose] = useState(params.get('field') ?? '')
   const [editing, edit] = useState(false)
   const action = useAction()
   if (error) return <ErrorLine error={error} retry={reload} />

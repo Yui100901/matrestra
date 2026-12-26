@@ -30,6 +30,7 @@ def check_access(executable, root, package):
             api("catalog/search", {"limit": 1}, status=404)
         else:
             api("catalog/search", {"limit": 1}, status=403)
+        api("notifications/smtp", status=404)
         if "vault" not in state:
             api("vault", status=404)
         if "identity" not in state:
@@ -179,6 +180,20 @@ def check_access(executable, root, package):
             api("modules/apply", {"token": plan["token"]})
             api("catalog/search", {"limit": 1}, status=403)
             api("objects/list", module, status=404)
+            return None
+        if package == "notifications":
+            api("objects/list", module, status=404)
+            for name in ("vault", "notifications"):
+                plan = api("modules/" + name + "/preview", {"enable": True})
+                api("modules/apply", {"token": plan["token"]})
+            api("notifications/smtp", status=403)
+            api("notifications/email", status=403)
+            plan = api("modules/notifications/preview", {"enable": False})
+            api("modules/apply", {"token": plan["token"]})
+            api("notifications/smtp", status=404)
+            with closing(sqlite3.connect(f"file:{root}/db/matrestra.sqlite?mode=ro", uri=True)) as db:
+                if db.execute("SELECT 1 FROM schedules WHERE module='notifications'").fetchone():
+                    raise RuntimeError("Dormant mail module retained a clock")
             return None
         if package == "resources":
             api("vault", status=403)

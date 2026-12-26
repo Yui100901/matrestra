@@ -9,12 +9,12 @@ export const text = (page, value) => page.getByText(value, { exact: true })
 export const identifier = (page, value) => page.locator('code[title]').and(page.getByTitle(value, { exact: true }))
 
 // Exercise the full copy path without touching the system clipboard.
-export async function verifyCopy(page, label, value) {
+export async function verifyCopy(page, label, value, scope = page) {
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
     configurable: true, value: { writeText: async v => { window.copied = v } },
   }))
   try {
-    await button(page, label).click()
+    await button(scope, label).click()
     assert.equal(await page.evaluate(() => window.copied), value)
   } finally {
     await page.evaluate(() => { delete navigator.clipboard; delete window.copied })
@@ -27,9 +27,16 @@ export const field = (page, name) => page.getByLabel(name, { exact: true })
 
 export async function choose(page, name, value) {
   const select = box(page, name)
-  await select.press('Enter')
+  // Finish scrolling the editor before the popup is positioned.
+  await select.scrollIntoViewIfNeeded()
+  // In an open multi-select Enter toggles the highlighted option before the search.
+  if (await select.getAttribute('aria-expanded') !== 'true') await select.press('Enter')
   if (await select.evaluate(el => el.tagName === 'INPUT' && !el.readOnly)) await select.fill(value)
-  await page.locator('.ant-select-dropdown:visible').getByText(value, { exact: true }).last().click()
+  // Node and resource can have identical labels while the previous list is closing.
+  const list = await select.getAttribute('aria-controls')
+  assert.ok(list, name + ' must have an open list')
+  const menu = page.locator('.ant-select-dropdown:visible').filter({ has: page.locator('[id=' + JSON.stringify(list) + ']') })
+  await menu.getByText(value, { exact: true }).last().click()
 }
 
 export async function noOverflow(page) {
@@ -123,9 +130,10 @@ export async function opaqueDialog(page, open) {
   return dialog
 }
 
-export async function settledDialog(page) {
-  const dialog = page.getByRole('dialog')
+export async function settledDialog(page, options) {
+  const dialog = page.getByRole('dialog', options)
   await dialog.waitFor()
+  if (options) await dialog.and(page.locator(':focus-within')).waitFor()
   await page.waitForFunction(() => {
     const el = document.querySelector('[role=dialog]:focus-within')
     if (!el || el.matches('.ant-zoom-appear, .ant-zoom-enter')) return false

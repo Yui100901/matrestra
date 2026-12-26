@@ -27,7 +27,24 @@ try {
       const reader = await member(admin, visitor, url, 'reviewer', '复核员')
       await assign(admin, url, user.id, '节点接入', ['nodes.types', 'nodes.define', 'nodes.create', 'nodes.read', 'vault.manage',
         'vault.use', 'ssh.read', 'ssh.manage', 'ssh.trust', 'ssh.observe', 'ssh.probe'])
-      await assign(admin, url, reader.id, '查看节点接入', ['nodes.read', 'ssh.read'])
+      await assign(admin, url, reader.id, '只读 SSH', ['ssh.read'])
+      await visitor.goto(url + '/console/ssh')
+      await text(visitor, '没有访问权限').waitFor()
+      assert.equal(await visitor.getByRole('link', { name: 'SSH 主机连接', exact: true }).count(), 0)
+      await assign(admin, url, reader.id, '查看节点', ['nodes.read'])
+      const lamp = await api(owner, url, 'nodes/types/publish', {
+        definition: { name: '基础灯具', kind: 'device', schema: { properties: [], events: [], actions: [] } },
+      })
+      await api(owner, url, 'nodes/save', { change: { action: 'create', name: '大厅灯具', typeId: lamp.id, version: 1, endpoints: [] } })
+      await visitor.goto(url + '/console/ssh')
+      await text(visitor, '请联系管理员登记服务器，并分配节点和 SSH 的查看权限。').waitFor()
+      assert.equal(await visitor.getByRole('link', { name: /登记服务器|创建服务器类型|分配连接引用|前往 SSH 接入/ }).count(), 0)
+      await owner.goto(url + '/console/ssh')
+      await text(owner, '当前没有可见服务器。请先登记服务器节点，核对节点与 SSH 授权。').waitFor()
+      assert.equal(await text(owner, '大厅灯具').count(), 0)
+      await owner.getByRole('link', { name: '登记服务器' }).click()
+      await text(owner, '正在登记服务器节点，请添加 SSH 端点并填写地址和端口。').waitFor()
+      await noOverflow(owner)
       const definition = await api(owner, url, 'nodes/types/publish', {
         definition: { name: '构建节点', kind: 'server', schema: { properties: [], events: [], actions: [] } },
       })
@@ -40,11 +57,18 @@ try {
       }
       const password = secret()
       const cred = await use({ action: 'create', name: '连接凭据', purpose: 'connection' }, password)
-      await use({ action: 'attach', id: cred.id, revision: cred.revision, kind: 'connection', memberId: user.id, target: endpoints[0].id })
+      await owner.goto(url + '/console/vault?node=' + node.id + '&endpoint=' + endpoints[0].id)
+      await button(owner, '分配引用').click()
+      await choose(owner, '使用人', '节点维护员 · ' + user.id)
+      await button(owner, '填入来源页的目标').click()
+      assert.equal(await field(owner, '目标标识').inputValue(), endpoints[0].id)
+      await noOverflow(owner)
+      await button(owner, '核对影响').click()
+      await apply(owner, user.password)
       const open = async page => {
         await page.goto(url + '/console/ssh')
-        await text(page, 'SSH 主机连接').waitFor()
-        await button(page, '节点详情').click()
+        await page.getByRole('heading', { name: 'SSH 主机连接', exact: true }).waitFor()
+        await page.getByRole('link', { name: '前往 SSH 接入' }).click()
         await text(page, '此类节点可作为静态资源使用，无需完成联网接入。').waitFor()
         const [detail] = await Promise.all([
           page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/ssh/detail'),

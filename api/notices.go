@@ -12,6 +12,8 @@ type Notice struct {
 	ReadAt  int64  `json:"readAt"`
 }
 type NoticeQuery struct {
+	All    bool   `json:"all,omitempty"`
+	Unread bool   `json:"unread,omitempty"`
 	NodeID string `json:"nodeId"`
 	Before int64  `json:"before"`
 }
