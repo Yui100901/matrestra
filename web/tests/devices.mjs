@@ -1,8 +1,20 @@
 import assert from 'node:assert/strict'
 import { generateKeyPairSync } from 'node:crypto'
+import { readFileSync, unlinkSync } from 'node:fs'
+import { join } from 'node:path'
 import { launch, withHost } from './runtime.mjs'
 import { acknowledge, api, assign, bootstrap, box, button, check, enable, field, member, noOverflow, settledDialog, text, verify, identifier, verifyCopy } from './live.mjs'
 import { authenticatorCode } from './totp.mjs'
+
+const once = ['/api/v1/devices/preview', '/api/v1/devices/review', '/api/v1/devices/preview', '/api/v1/devices/apply']
+function deviceRequests(page) {
+  const paths = []
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname
+    if (path === '/api/v1/me/authenticator' || request.method() === 'POST' && path.startsWith('/api/v1/devices/')) paths.push(path)
+  })
+  return paths
+}
 
 const browser = await launch()
 try {
@@ -109,11 +121,7 @@ try {
     }
     const factor = await api(editor, url, 'me/authenticator/begin', { password: writer.password })
     await api(editor, url, 'me/authenticator/enable', { code: authenticatorCode(factor.secret) })
-    const posts = []
-    editor.on('request', request => {
-      const path = new URL(request.url()).pathname
-      if (path === '/api/v1/me/authenticator' || request.method() === 'POST' && path.startsWith('/api/v1/devices/')) posts.push(path)
-    })
+    const posts = deviceRequests(editor)
     await button(editor, '封禁设备').click()
     const cancel = await settledDialog(editor)
     await text(cancel, '温控设备').waitFor()
@@ -123,7 +131,6 @@ try {
     await cancel.waitFor({ state: 'hidden' })
     assert.deepEqual(posts.splice(0), ['/api/v1/devices/preview'])
     assert.equal((await api(viewer, url, 'devices'))[0].revision, after[0].revision)
-    const once = ['/api/v1/devices/preview', '/api/v1/devices/review', '/api/v1/devices/preview', '/api/v1/devices/apply']
     await button(editor, '封禁设备').click()
     await acknowledge(editor, '/devices/review')
     assert.deepEqual(posts.splice(0), once)
@@ -147,6 +154,51 @@ try {
     assert.deepEqual(errors, [])
     console.log('Device admission, restricted viewer, single display, ban, unban and 320 px management passed')
   }, run => run('setup-code'), 'resources')
+  await withHost('dist-resources', async (url, _, runtime) => {
+    const root = await browser.newPage()
+    const file = join(runtime.root, 'db', 'initial-root-password.txt')
+    const password = readFileSync(file, 'utf8').trim()
+    unlinkSync(file)
+    await api(root, url, 'login', { space: 'default', handle: 'root', password })
+    await api(root, url, 'me/password/skip', {})
+    await enable(root, url, 'catalog', 'nodes', 'identity')
+    assert.ok((await api(root, url, 'me')).member.installationRoot)
+    const definition = await api(root, url, 'nodes/types/publish', {
+      definition: { name: '安装区类型', kind: 'device', schema: { properties: [], events: [], actions: [] } },
+    })
+    const node = await api(root, url, 'nodes/save', {
+      change: { action: 'create', name: '安装区传感器', typeId: definition.id, version: 1, endpoints: [] },
+    })
+    const publicKey = generateKeyPairSync('ed25519').publicKey.export({ format: 'jwk' }).x
+    const change = { action: 'enroll', nodeId: node.id, nodeRevision: node.revision, publicKey, minutes: 10 }
+    await api(root, url, 'devices/review', { change }, 403)
+    await root.goto(url + '/console/devices?node=' + node.id)
+    await button(root, '签发注册码').click()
+    await field(root, '设备公钥').fill(publicKey)
+    await button(root, '预览接入影响').click()
+    const review = await verify(root, password)
+    await button(review, '确认执行').click()
+    await button(root, '已保存并关闭').click()
+    await text(root, '待设备证明').waitFor()
+
+    const factor = await api(root, url, 'me/authenticator/begin', { password })
+    await api(root, url, 'me/authenticator/enable', { code: authenticatorCode(factor.secret) })
+    const requests = deviceRequests(root)
+    await button(root, '撤销身份').click()
+    await root.getByRole('dialog').getByText(/作废注册码并解除节点引用/).waitFor()
+    await acknowledge(root, '/devices/review')
+    await text(root, '已撤销').waitFor()
+    assert.deepEqual(requests, once)
+
+    await root.goto('about:blank')
+    const west = await api(root, url, 'spaces', { name: '西区', slug: 'west' })
+    await api(root, url, 'me/switch', { id: west.id })
+    await api(root, url, 'devices/preview', change, 403)
+    await api(root, url, 'devices/review', { change }, 403)
+    await api(root, url, 'devices/apply', { change }, 403)
+    assert.deepEqual(await api(root, url, 'devices'), [])
+    console.log('Installation root device issuance, revocation with MFA and cross-space isolation passed')
+  }, undefined, 'resources')
 } finally {
   await browser.close()
 }
