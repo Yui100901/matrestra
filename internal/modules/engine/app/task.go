@@ -68,7 +68,9 @@ func (s *Service) Install(providers ...Provider) error {
 		}
 	}
 	for _, p := range providers {
-		if p.Handler == nil {
+		_, local := p.Handler.(localAdapter)
+		_, external := p.Handler.(externalAdapter)
+		if local == external || local && p.Spec.Recovery != "recompute" {
 			return access.ErrInvalid
 		}
 		specs = append(specs, p.Spec)
@@ -85,4 +87,21 @@ func (s *Service) Install(providers ...Provider) error {
 	}
 	s.registry = r
 	return nil
+}
+
+// Validate provider-specific limits before preview or publication. Enabling
+// a module later must never turn a dynamic binding into a fixed authority.
+func (s *Service) compile(r *domain.Registry, d api.GraphDraft) (api.GraphPlan, []api.GraphIssue) {
+	plan, issues := r.Compile(d)
+	for _, n := range plan.Draft.Nodes {
+		if local, ok := s.handlers[versionKey{n.Type, n.Version}].(localAdapter); ok {
+			if reason := local.Validate(n); reason != "" {
+				issues = append(issues, api.GraphIssue{Node: n.ID, Field: "inputs", Reason: reason})
+			}
+		}
+	}
+	if len(issues) > 0 {
+		return api.GraphPlan{}, issues
+	}
+	return plan, issues
 }

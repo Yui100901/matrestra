@@ -1335,6 +1335,7 @@ export interface LogSummary {
   target: string;
   selector: string;
   enabled: boolean;
+  notifyCollector?: boolean;
   canFilter: boolean;
   canExport: boolean;
   canManage: boolean;
@@ -1352,6 +1353,7 @@ export interface LogSource {
   target: string;
   selector: string;
   enabled: boolean;
+  notifyCollector?: boolean;
 }
 export interface LogReview {
   source: LogSource;

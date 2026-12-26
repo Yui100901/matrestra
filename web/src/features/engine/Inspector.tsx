@@ -17,7 +17,8 @@ export default function Inspector({ context, draft, node: n, catalog, edit, choo
   const spec = specFor(n, catalog)
   const start = n.type === 'engine.start', end = n.type === 'engine.end'
   const branch = n.type === 'engine.branch', multi = n.type === 'engine.switch'
-  const canRepeat = !start && !end && !branch && !multi && !['engine.join', 'engine.parallel'].includes(n.type)
+  const signal = n.type === 'logs.window' || n.type === 'telemetry.quality'
+  const canRepeat = !signal && !start && !end && !branch && !multi && !['engine.join', 'engine.parallel'].includes(n.type)
   const change = (fields: Partial<GraphNode>) => edit(replace(draft, n.id, { ...n, ...fields }))
   const options = draft.nodes.filter(v => v.id !== n.id && v.type !== 'engine.start').map(v => ({ value: v.id, label: title(v, catalog) + ' · ' + v.id }))
   const validId = identifier.test(name) && !draft.nodes.some(v => v.id === name)
@@ -41,7 +42,10 @@ export default function Inspector({ context, draft, node: n, catalog, edit, choo
           <Ports label="入口参数" ports={n.parameters ?? []} set={parameters => change({ parameters })} entry={context} />
         </>}
         {end && <Ports label="命名输出" ports={n.outputs ?? []} set={outputs => change({ outputs })} />}
-        {!start && <Bindings n={n} nodes={draft.nodes} catalog={catalog} ports={end ? n.outputs ?? [] : spec.inputs}
+        {signal && <div className={s.note}>{n.type === 'logs.window'
+          ? '从统一日志复制设备日志源及修订。仅匹配脱敏文本和公开事件码。none 只统计，self 发给运行人，collector 仅发给已同意接收通知的采集人。'
+          : '固定设备节点和修订。使用 quality 接入多路选择，区分缺失、异常、过期和正常。不会返回原始属性值。'}</div>}
+        {!start && <Bindings n={n} nodes={signal ? [] : draft.nodes} catalog={catalog} ports={end ? n.outputs ?? [] : spec.inputs}
           update={inputs => change({ inputs })} />}
         {canRepeat && <>
           {n.type === 'delivery.shell' && n.version === 1 && <>

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/Yui100901/matrestra/api"
 	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
@@ -47,4 +48,16 @@ func (s *Service) DeliveryStamp(ctx context.Context, tx *sql.Tx, a access.Subjec
 	}
 	notice := access.ObjectCheck{Point: "notices.read", Target: nodes.Scope(n.Node)}
 	return s.GrantStamp(ctx, tx, a, append(checks(n.Node, x.Follow.Field, "events.subscribe"), notice)...)
+}
+
+// SignalEvent resolves an existing event for a graph notification. No user
+// input can substitute a different event, recipient or notification body.
+func (s *Service) SignalEvent(ctx context.Context, tx *sql.Tx, space string, n api.Node, key, record string) (api.DeviceEvent, error) {
+	e, err := scanEvent(tx.QueryRowContext(ctx, `SELECT seq,body FROM event_feed
+ WHERE space_id=? AND node_id=? AND field=? AND record_id=? AND kind='event'`, space, n.ID, "event."+key, record))
+	if errors.Is(err, sql.ErrNoRows) || err == nil && (e.NodeRevision != n.Revision || e.Capability != n.Version || e.RecordID != record) {
+		return api.DeviceEvent{}, access.ErrConflict
+	}
+	e.ValueJSON = ""
+	return e, err
 }

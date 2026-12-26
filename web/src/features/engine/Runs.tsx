@@ -12,6 +12,7 @@ import Rules from './Rules'
 import s from '../../patterns/Fields.module.css'
 
 const labels: Record<string, string> = { running: '执行中', waiting: '等待中', success: '成功', failed: '失败', review: '待核对', cancelled: '已取消', skipped: '已跳过', pending: '等待调度', partial: '部分完成', timeout: '超时' }
+const signalReasons: Record<string, string> = { window_incomplete: '日志窗口过大，请缩短回看时间', event_unavailable: '未找到对应修订的事件，未发送通知' }
 
 export default function Runs({ context: { client }, base, close }: { context: Context; base: GraphRecord; close: () => void }) {
   const { run, busy, error } = useAction()
@@ -73,7 +74,7 @@ export default function Runs({ context: { client }, base, close }: { context: Co
       </div>
       {detail.run.parent && <div>上级运行 <CopyableID value={detail.run.parent} label="复制上级运行编号" /></div>}
       {detail.steps.map(v => <div key={v.node} className={s.row}>
-        <strong>{v.node}</strong><span>{labels[v.status] ?? v.status} {v.reason === 'retry_exit_75' ? '退出码 75，等待第 ' + v.iteration + ' 次构建' : v.reason}</span>
+        <strong>{v.node}</strong><span>{labels[v.status] ?? v.status} {v.reason === 'retry_exit_75' ? '退出码 75，等待第 ' + v.iteration + ' 次构建' : v.reason && (signalReasons[v.reason] ?? v.reason)}</span>
         {v.dueAt > 0 && <span>{new Date(v.dueAt).toLocaleString()}</span>}
         {v.outputs?.map(o => <span className={s.code} key={o.name}>{o.name} = {JSON.stringify(o.value)}</span>)}
       </div>)}

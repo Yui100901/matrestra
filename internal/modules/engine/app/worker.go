@@ -23,8 +23,19 @@ type Operation struct {
 }
 type Adapter interface {
 	Authorize(context.Context, *sql.Tx, Operation) error
+}
+type externalAdapter interface {
+	Adapter
 	Execute(context.Context, Operation) (domain.Result, error)
 	Lookup(context.Context, Operation) (domain.Result, error)
+}
+
+// localAdapter never does network I/O. The read, any local notification,
+// and the result of this step must share the final fenced transaction.
+type localAdapter interface {
+	Adapter
+	Validate(api.GraphNode) string
+	Commit(context.Context, *sql.Tx, Operation) (domain.Result, error)
 }
 type Provider struct {
 	Spec    api.StepSpec
@@ -149,7 +160,9 @@ func (s *Service) prepare(ctx context.Context, tx *sql.Tx, j work.Job, p *pendin
 }
 
 func (p pending) perform(ctx context.Context) domain.Result {
-	if p.op.Dispatch.Step.Provider == "engine" {
+	external, ok := p.adapter.(externalAdapter)
+	if !ok {
+		// Built-ins and transaction-local steps are evaluated in the command.
 		return domain.Result{Status: "success"}
 	}
 	unknown := domain.Result{Status: "review", Reason: "unconfirmed"}
@@ -162,15 +175,15 @@ func (p pending) perform(ctx context.Context) domain.Result {
 	var res domain.Result
 	var err error
 	if p.mode == "query" {
-		res, err = p.adapter.Lookup(call, p.op)
+		res, err = external.Lookup(call, p.op)
 	} else {
-		res, err = p.adapter.Execute(call, p.op)
+		res, err = external.Execute(call, p.op)
 	}
 	if err != nil || call.Err() != nil {
 		if p.mode == "running" && p.op.Dispatch.Step.Recovery == "query" && ctx.Err() == nil {
 			check, stop := context.WithTimeout(ctx, timeout)
 			defer stop()
-			res, err = p.adapter.Lookup(check, p.op)
+			res, err = external.Lookup(check, p.op)
 			res.TemporaryFailure = false
 			if err != nil || check.Err() != nil {
 				return unknown
@@ -229,6 +242,25 @@ func (s *Service) step(ctx context.Context, j work.Job) (work.Command, error) {
 		}
 		if p.op.Dispatch.Node.Type == "engine.call" {
 			result, err = s.commitCall(ctx, tx, p.op)
+			if err != nil {
+				return err
+			}
+		}
+		if local, ok := p.adapter.(localAdapter); ok {
+			if x.Status != "running" {
+				return s.stop(ctx, tx, &x, "unconfirmed")
+			}
+			err = s.GuardTask(ctx, tx, p.op.Task)
+			if err == nil {
+				err = local.Authorize(ctx, tx, p.op)
+			}
+			if errors.Is(err, access.ErrDenied) || errors.Is(err, access.ErrConflict) || errors.Is(err, work.ErrUnavailable) {
+				return s.stop(ctx, tx, &x, "denied")
+			}
+			if err != nil {
+				return err
+			}
+			result, err = local.Commit(ctx, tx, p.op)
 			if err != nil {
 				return err
 			}
