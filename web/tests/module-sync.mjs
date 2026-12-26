@@ -147,6 +147,56 @@ try {
     console.log('Module changes, menu, self-check, permissions, dashboard, delayed reads and unrelated draft passed')
   }, undefined, 'complete')
 
+  // Access to readings keeps both views open when notices disappear.
+  // Hold one older aggregate result until the narrower view has loaded.
+  await withHost('dist-complete', async (url, _, runtime) => {
+    const context = await browser.newContext()
+    context.setDefaultTimeout(12000)
+    const admin = await context.newPage()
+    const list = await context.newPage()
+    const home = await context.newPage()
+    const reads = new Map([[list, 0], [home, 0]])
+    for (const page of reads.keys()) {
+      page.on('pageerror', error => errors.push(error.name))
+      page.on('request', req => {
+        if (req.url() === url + '/api/v1/devices/overview') reads.set(page, reads.get(page) + 1)
+      })
+    }
+    await root(admin, url, runtime)
+    await enable(admin, url, 'catalog', 'nodes', 'identity', 'telemetry', 'events', 'notices')
+    const type = await api(admin, url, 'nodes/types/publish', {
+      definition: { name: '室温', kind: 'device', schema: { actions: [], events: [],
+        properties: [{ key: 'temperature', type: 'number', unit: '℃', freshSeconds: 120 }] } },
+    })
+    await api(admin, url, 'nodes/save', {
+      change: { action: 'create', name: '走廊', typeId: type.id, version: 1, endpoints: [] },
+    })
+    const unread = list.getByRole('button', { name: /未读告警与恢复/ })
+    const metric = home.getByRole('region', { name: '在线设备' })
+    await visit(list, url, 'device-overview')
+    await unread.waitFor()
+    await visit(home, url, 'home')
+    await metric.getByText(/未读/).waitFor()
+    const release = await delayRead(list, '**/api/v1/devices/overview', () => button(list, '刷新总览').click())
+    try {
+      const stop = await api(admin, url, 'modules/notices/preview', { enable: false })
+      assert.ok(stop.token)
+      await api(admin, url, 'modules/apply', { token: stop.token })
+      await list.getByRole('button', { name: /读数过期/ }).waitFor()
+      await metric.getByText(/未读/).waitFor({ state: 'hidden' })
+      await metric.getByText(/读数过期/).waitFor()
+    } finally { await release() }
+    assert.equal(await unread.count(), 0)
+    assert.equal(await metric.getByText(/未读/).count(), 0)
+    assert.ok(!(await api(admin, url, 'devices/overview', {})).inbox)
+    await enable(admin, url, 'notices')
+    await unread.waitFor()
+    await metric.getByText(/未读/).waitFor()
+    assert.deepEqual([...reads.values()], [4, 3], 'initial read, one manual refresh and two source changes')
+    await context.close()
+    console.log('Device list and dashboard dropped stale notices and restored only readable totals')
+  }, undefined, 'complete')
+
   // The core console with the notes fixture has a real outstanding operation
   // and receipt path. Finishing the drain does not change /me permissions.
   await withHost('dist', async (url, _, runtime) => {
