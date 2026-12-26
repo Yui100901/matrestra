@@ -82,5 +82,16 @@ func TestOptInP4Release(t *testing.T) {
 	if d.Before.Slot != paused.Targets[0].ID || d.Before.Digest != bad.Digest || d.After.Digest != a.Digest || d.Artifact.BuildID != a.BuildID || d.Artifact.RunID != a.RunID || b.readCurrent(t, "prod1", service, "") != "A" || b.readCurrent(t, "prod2", service, "") != "A" {
 		t.Fatal("not restored")
 	}
+	// A link to a single deployment must retain its historical evidence
+	// after a newer release changes the same machine's active slot.
+	for _, release := range []api.ReleaseDetail{first, paused, restored} {
+		original := release.Targets[0]
+		got, err := b.svc.InspectDeployment(b.actor, api.DeployRef{ProjectID: one.ProjectID, ID: original.ID})
+		if err != nil || got.ReleaseID != release.ID || got.ID != original.ID || got.Artifact.BuildID != original.Artifact.BuildID ||
+			got.Target.Fingerprint != b.machines["prod1"].binding.Trusted.Fingerprint || got.Target.PolicyRevision != one.PolicyRevision ||
+			got.Before != original.Before || got.After != original.After || got.Status != original.Status || got.Reason != original.Reason {
+			t.Fatal("single deployment lost original release evidence", original.ID, err)
+		}
+	}
 	t.Log("commits", shaA, shaB, "builds", a.BuildID, bad.BuildID, "rollback build", d.Artifact.BuildID)
 }
