@@ -30,6 +30,7 @@ func mountServices(ctx context.Context, r chi.Router, rt access.Runtime, init st
 		sink.shareServices(s)
 	}
 	s.Register(init.worker)
+	init.search.Register("services", s.FindServices, "service")
 	serviceshttp.Mount(r, s)
 	return nil
 }

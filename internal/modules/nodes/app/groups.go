@@ -57,22 +57,27 @@ func groups(ctx context.Context, tx *sql.Tx, space, id string, allow access.Filt
 	return out, rows.Err()
 }
 
+func (s *Service) visibleGroups(ctx context.Context, tx *sql.Tx, a access.Subject) ([]api.NodeGroup, error) {
+	if err := s.Check(ctx, tx, "nodes.groups"); err != nil {
+		if err != access.ErrDenied {
+			return nil, err
+		}
+		if err := s.Check(ctx, tx, "nodes.approve"); err != nil {
+			return nil, err
+		}
+	}
+	allow, err := s.ScopeFilter(ctx, tx, "nodes.read")
+	if err != nil {
+		return nil, err
+	}
+	return groups(ctx, tx, a.Space, "", allow)
+}
+
 func (s *Service) Groups(ctx context.Context) ([]api.NodeGroup, error) {
 	var out []api.NodeGroup
 	err := s.Run(ctx, "nodes.groups.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if err := s.Check(ctx, tx, "nodes.groups"); err != nil {
-			if err != access.ErrDenied {
-				return err
-			}
-			if err := s.Check(ctx, tx, "nodes.approve"); err != nil {
-				return err
-			}
-		}
-		allow, err := s.ScopeFilter(ctx, tx, "nodes.read")
-		if err != nil {
-			return err
-		}
-		out, err = groups(ctx, tx, a.Space, "", allow)
+		var err error
+		out, err = s.visibleGroups(ctx, tx, a)
 		return err
 	})
 	return out, err
