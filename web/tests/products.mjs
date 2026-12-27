@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
 import { generateKeyPairSync } from 'node:crypto'
+import { commands } from './commerce.mjs'
 import { productSaves } from './product-saves.mjs'
 import { launch, withHost } from './runtime.mjs'
 import { acknowledge, api, apply, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, text } from './live.mjs'
@@ -11,7 +12,8 @@ try {
   await withHost('dist-license', async (url, code) => {
     const admin = await browser.newPage()
     const editor = await browser.newPage({ viewport: { width: 320, height: 830 } })
-    const reader = await browser.newPage()
+    const readers = await browser.newContext()
+    const reader = await readers.newPage()
     const errors = []
     for (const page of [reader, editor]) page.on('pageerror', e => errors.push(e.name))
     await bootstrap(admin, url, code)
@@ -20,10 +22,7 @@ try {
     const observer = await member(admin, reader, url, 'viewer', '单产品读者')
     await assign(admin, url, author.id, '产品发布', ['products.create', 'products.read', 'products.install',
       'products.publish', 'products.policy', 'identity.read', 'identity.enroll', 'nodes.types', 'nodes.define', 'nodes.create'])
-    async function save(path, change) {
-      const { token } = await api(editor, url, path + '/review', { change, proof: { password: author.password } })
-      return api(editor, url, path + '/apply', { change, token })
-    }
+    const save = commands(editor, url, author.password)
     const definition = await api(editor, url, 'nodes/types/publish', {
       definition: { name: '桌面端', kind: 'software', schema: { properties: [], events: [], actions: [] } },
     })
@@ -109,7 +108,11 @@ try {
     await assign(admin, url, observer.id, '单产品只读', ['products.read'],
       { project: 'software', environment: 'product', node: p.id, object: p.id })
     await reader.goto(url + '/console/products')
-    await button(reader, '产品详情').click()
+    await text(reader, '最新发布 2.0').waitFor()
+    await reader.getByText(/已安装 1 · 功能/).waitFor()
+    assert.equal(await button(reader, '新建产品').count(), 0)
+    await field(reader, '搜索产品').fill('绘图')
+    await reader.getByRole('link', { name: p.name, exact: true }).press('Enter')
     await text(reader, '已安装').waitFor()
     assert.equal(await button(reader, '节点详情').count(), 0)
     assert.equal(await button(reader, '新建版本').count(), 0)
@@ -117,6 +120,34 @@ try {
     for (const privateValue of [device.id, node.id, hidden.name]) assert.ok(!shown.includes(privateValue))
     const productUrl = url + '/console/products?product=' + p.id
     const versionUrl = productUrl + '&version=' + installed.releases[0].id
+    await button(reader, '版本记录').click()
+    await reader.getByRole('link', { name: '版本详情' }).click()
+    await text(reader, '指定版本').waitFor()
+    assert.equal(reader.url(), versionUrl)
+    await reader.goBack()
+    await reader.getByRole('link', { name: '版本详情' }).waitFor()
+    assert.equal(new URL(reader.url()).searchParams.get('section'), 'releases')
+    await button(reader, '查看安装').click()
+    await reader.getByRole('link', { name: '安装详情' }).click()
+    await text(reader, '指定安装').waitFor()
+    assert.equal(new URL(reader.url()).searchParams.get('installation'), installed.installations[0].id)
+    // A copied link can be refreshed independently. Source filters are
+    // deliberately private to the original, still-mounted workspace.
+    const copied = await readers.newPage()
+    await copied.goto(reader.url())
+    await text(copied, '指定安装').waitFor()
+    await copied.reload()
+    await text(copied, '指定安装').waitFor()
+    assert.equal(await button(copied, '节点详情').count(), 0)
+    await copied.close()
+    await reader.goBack()
+    await reader.getByRole('link', { name: '安装详情' }).waitFor()
+    await reader.goBack()
+    await reader.waitForFunction(id => document.activeElement?.dataset.listRow === id, p.id)
+    assert.equal(await field(reader, '搜索产品').inputValue(), '绘图')
+    await reader.goto(productUrl + '&installation=missing')
+    await text(reader, '当前安装不可用，请核对所属产品。').waitFor()
+    assert.equal(await text(reader, '已安装').count(), 0)
     await reader.goto(versionUrl)
     await text(reader, '指定版本').waitFor()
     await button(reader, '全部版本').click()

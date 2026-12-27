@@ -1,6 +1,65 @@
 import assert from 'node:assert/strict'
+import { readFileSync, unlinkSync } from 'node:fs'
+import { join } from 'node:path'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, secret, settledDialog, text } from './live.mjs'
+import { acknowledge, api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, secret, settledDialog, text } from './live.mjs'
+import { authenticatorCode } from './totp.mjs'
+
+async function localDraft(page, url) {
+  const unexpected = []
+  const monitor = request => {
+    const path = new URL(request.url()).pathname
+    if (path.startsWith('/api/v1/') && (request.method() !== 'GET' && !path.endsWith('/deliveries') ||
+      /\/(authenticator|vault|confirmations)\b/.test(path))) unexpected.push(path)
+  }
+  const initial = await api(page, url, 'notifications/smtp')
+  page.on('request', monitor)
+  await page.goto(url + '/console/notifications')
+  await button(page, '配置 SMTP').click()
+  await field(page, 'SMTP 主机').fill('draft.example.org')
+  await field(page, 'SMTP 用户名').fill('draft')
+  await field(page, '发件邮箱').fill('draft@example.org')
+  await button(page, '暂存并返回列表').click()
+  await text(page, '有一份暂存草稿').waitFor()
+  assert.equal(await page.locator('[role=dialog], input[type=password], input[autocomplete=one-time-code]').count(), 0)
+  await button(page, '核对并继续编辑').click()
+  await text(page, '已恢复通道草稿，请重新选择发信凭据。当前通道未变更。').waitFor()
+  assert.equal(await field(page, 'SMTP 用户名').inputValue(), 'draft')
+  assert.equal(await field(page, '发件邮箱').inputValue(), 'draft@example.org')
+  assert.ok(await button(page, '复核通道').isDisabled())
+  await noOverflow(page)
+  await button(page, '取消配置').click()
+  assert.deepEqual(await api(page, url, 'notifications/smtp'), initial)
+  assert.deepEqual((await api(page, url, 'notifications/deliveries', { all: true })).items, [])
+  page.off('request', monitor)
+  assert.deepEqual(unexpected, [])
+}
+
+async function drafts(browser) {
+  await withHost('dist-notifications', async (url, _, runtime) => {
+    const admin = await browser.newPage()
+    const editor = await browser.newPage({ viewport: { width: 320, height: 830 } })
+    const file = join(runtime.root, 'db', 'initial-root-password.txt')
+    const password = readFileSync(file, 'utf8').trim()
+    unlinkSync(file)
+    await api(admin, url, 'login', { space: 'default', handle: 'root', password })
+    await api(admin, url, 'me/password/skip', {})
+    await enable(admin, url, 'vault', 'notifications')
+    const author = await member(admin, editor, url, 'mailer', '配置人', 'default')
+    await assign(admin, url, author.id, '管理通道', ['notifications.manage', 'notifications.receive', 'vault.use'])
+    for (const [page, login] of [[admin, password], [editor, author.password]]) {
+      assert.equal((await api(page, url, 'me')).member.installationRoot, page === admin)
+      assert.equal((await api(page, url, 'me/authenticator')).enabled, false)
+      await localDraft(page, url)
+      const { secret } = await api(page, url, 'me/authenticator/begin', { password: login })
+      await api(page, url, 'me/authenticator/enable', { code: authenticatorCode(secret) })
+      assert.equal((await api(page, url, 'me/authenticator')).enabled, true)
+      await localDraft(page, url)
+      await page.close()
+    }
+    console.log('Local SMTP drafts passed for members and installation root with and without MFA')
+  }, undefined, 'notifications')
+}
 
 async function bindSmtp(page, url, actor, errors) {
   // Opening the vault must keep the channel form in memory without
@@ -15,10 +74,9 @@ async function bindSmtp(page, url, actor, errors) {
   assert.equal(await vault.evaluate(() => window.opener === null && !document.referrer), true)
   await field(vault, '凭据名称').fill('出站邮件')
   await choose(vault, '用途', '集成')
-  await button(vault, '核对影响').click()
   const value = secret()
   await field(await settledDialog(vault), '新凭据内容').fill(value)
-  await apply(vault, actor.password)
+  await button(vault, '保存凭据').click()
   await button(vault.getByRole('group', { name: '出站邮件' }), '分配引用').click()
   await choose(vault, '使用人', actor.displayName + ' · ' + actor.id)
   await choose(vault, '使用方', '连接')
@@ -47,6 +105,7 @@ async function bindSmtp(page, url, actor, errors) {
 
 const browser = await launch()
 try {
+  await drafts(browser)
   for (const tag of ['notifications', 'complete']) {
     await withHost('dist-' + tag, async (url, code) => {
       const admin = await browser.newPage()
@@ -79,6 +138,12 @@ try {
       const value = await bindSmtp(page, url, actor, errors)
       await noOverflow(page)
       await button(page, '复核通道').click()
+      const plan = await settledDialog(page)
+      await text(plan, 'sender@example.org').waitFor()
+      await button(plan, '取消').click()
+      await plan.waitFor({ state: 'hidden' })
+      assert.equal((await api(page, url, 'notifications/smtp')).enabled, false)
+      await button(page, '复核通道').click()
       await apply(page, actor.password)
       await text(page, '已更新发信通道').waitFor()
       assert.equal((await page.content()).includes(value), false)
@@ -86,23 +151,26 @@ try {
       await field(reader, '收件邮箱').fill('recipient@example.org')
       await button(reader, '发送验证码').click()
       const review = await settledDialog(reader)
-      await field(review, '当前登录密码').fill(viewer.password)
-      await button(review, '验证身份').click()
-      await button(review, '确认执行').click()
-      await text(reader, '验证邮件已排队，请查收或查看投递记录').waitFor()
-      await field(reader, '邮箱验证码').waitFor()
+      await text(review, 'recipient@example.org').waitFor()
+      assert.equal(await review.locator('input').count(), 0)
+      // Only TestNotificationConsole uses the delivery path, with a local mailbox.
+      await button(review, '取消').click()
+      await review.waitFor({ state: 'hidden' })
       await noOverflow(reader)
       assert.equal((await reader.content()).includes('localhost.localdomain'), false)
       assert.equal(await reader.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage)), '{}{}')
       const receipts = await api(reader, url, 'notifications/deliveries', {})
-      assert.equal(receipts.items[0].kind, 'verify')
-      assert.equal(JSON.stringify(receipts).includes('@'), false)
+      assert.deepEqual(receipts.items, [])
       await button(page, '停用发信').click()
-      await apply(page, actor.password)
+      await button(await settledDialog(page), '取消').click()
+      await page.getByRole('dialog').waitFor({ state: 'hidden' })
+      assert.ok((await api(page, url, 'notifications/smtp')).enabled)
+      await button(page, '停用发信').click()
+      await acknowledge(page, '/smtp/review')
       await text(page, '未启用发信').waitFor()
       await noOverflow(page)
       assert.deepEqual(errors, [])
-      console.log(tag, 'SMTP settings, credential binding, restricted profile, verification queue and shutdown passed')
+      console.log(tag, 'SMTP settings, credential binding, restricted profile, cancelled delivery and shutdown passed')
     }, run => run('setup-code'), tag)
   }
 } finally { await browser.close() }

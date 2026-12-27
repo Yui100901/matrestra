@@ -49,6 +49,9 @@ type Authority interface {
 	// ObjectStamp checks an exact member kind and a set of ordinary object rights.
 	// Empty checks establish membership only. It never creates a login or a Subject.
 	ObjectStamp(ctx context.Context, tx *sql.Tx, space, member, kind string, checks ...ObjectCheck) (string, error)
+	// WithGrantReads lets a policy-stable section reuse candidate reads only
+	// in this transaction. It never grants access or reuses a decision.
+	WithGrantReads(context.Context, *sql.Tx) context.Context
 	GrantLookup(context.Context, *sql.Tx, Subject) (GrantLookup, error)
 	// GrantStamp binds a recorded person to the live sources of specific grants.
 	GrantStamp(context.Context, *sql.Tx, Subject, ...ObjectCheck) (string, error)

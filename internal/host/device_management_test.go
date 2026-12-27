@@ -80,7 +80,12 @@ func applyDevice(t *testing.T, d *devices.Service, actor context.Context, c api.
 	if _, err := d.Preview(actor, c); err != nil {
 		t.Fatal("device preview", c.Action, err)
 	}
-	ticket, err := d.Review(actor, api.DeviceReview{Change: c, Proof: operatorProof()})
+	review := api.DeviceReview{Change: c}
+	switch c.Action {
+	case "enroll", "approve", "rotate":
+		review.Proof = operatorProof()
+	}
+	ticket, err := d.Review(actor, review)
 	if err != nil {
 		t.Fatal("device proof", c.Action, err)
 	}
@@ -99,6 +104,9 @@ func TestDeviceManagementBoundPreviewAndHistory(t *testing.T) {
 	}
 	_, pub := keyPair(t)
 	c := invite(h.node, 0, pub, false)
+	if ticket, err := d.Review(h.manager, api.DeviceReview{Change: c}); err == nil || ticket.Token != "" {
+		t.Fatal("invitation without identity")
+	}
 	for _, bad := range []api.DeviceChange{
 		invite(h.node, 0, "not-a-public-key", false),
 		{NodeID: h.node.ID, NodeRevision: 1, Action: "enroll", PublicKey: pub, Minutes: 61},
@@ -116,6 +124,16 @@ func TestDeviceManagementBoundPreviewAndHistory(t *testing.T) {
 	changed.Minutes++
 	if v, err := d.Apply(h.manager, api.ApplyDevice{Change: changed, Token: ticket.Token}); err == nil || v.Code != "" {
 		t.Fatal("ticket substitution")
+	}
+	changed = c
+	changed.Manual = true
+	if v, err := d.Apply(h.manager, api.ApplyDevice{Change: changed, Token: ticket.Token}); err == nil || v.Code != "" {
+		t.Fatal("ticket changed admission policy")
+	}
+	_, changed.PublicKey = keyPair(t)
+	changed.Manual = false
+	if v, err := d.Apply(h.manager, api.ApplyDevice{Change: changed, Token: ticket.Token}); err == nil || v.Code != "" {
+		t.Fatal("ticket changed public key")
 	}
 	registration := applyDevice(t, d, h.manager, c)
 	v := registration.Device

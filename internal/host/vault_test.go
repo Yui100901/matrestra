@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/Yui100901/matrestra/api"
@@ -13,6 +14,124 @@ import (
 	vaultapp "github.com/Yui100901/matrestra/internal/modules/vault/app"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
+
+func TestVaultDirectCreateAndBoundImpact(t *testing.T) {
+	h := featureFixture(t, vault.Bundle)
+	manager, actor, authority := h.operator(t, "manager", "vault.manage")
+	holder, user, _ := h.operator(t, "consumer", "vault.use")
+	s, err := vaultapp.New(h.runtime(), h.keyFor(t, vaultapp.KeyPurpose))
+	if err != nil {
+		t.Fatal(err)
+	}
+	save := api.VaultApply{Change: api.VaultChange{Action: "create", Name: "业务连接", Purpose: "connection"}, Value: rand.Text()}
+	if _, err := s.Apply(user, save); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("use implies create", err)
+	}
+	for _, invalid := range []api.VaultApply{
+		{Change: save.Change},
+		{Change: save.Change, Value: strings.Repeat("密", 5500)},
+		{Change: save.Change, Value: save.Value, Token: "invalid"},
+		{Change: api.VaultChange{Action: "create", Name: save.Change.Name, Purpose: "connection", MemberID: holder.ID}, Value: save.Value},
+	} {
+		if _, err := s.Apply(actor, invalid); err == nil {
+			t.Fatal("malformed create accepted")
+		}
+	}
+	results := make(chan error, 2)
+	for range 2 {
+		go func() {
+			_, err := s.Apply(actor, save)
+			results <- err
+		}()
+	}
+	one, two := <-results, <-results
+	if one != nil && two != nil || !errors.Is(errors.Join(one, two), access.ErrConflict) {
+		t.Fatal("duplicate create was not rejected", one, two)
+	}
+	all, err := s.List(actor)
+	if err != nil || len(all) != 1 {
+		t.Fatal("creation count", err)
+	}
+	v := all[0]
+	count := func(action, target string, want int) {
+		t.Helper()
+		var n int
+		err := h.db.Read().QueryRowContext(t.Context(), `SELECT count(*) FROM audit_records
+ WHERE subject=? AND action=? AND target=? AND outcome='ok'`, manager.ID, action, target).Scan(&n)
+		if err != nil || n != want {
+			t.Fatal("audit", action, n, err)
+		}
+	}
+	count("vault.create", v.ID, 1)
+	count("confirmation.issue", "vault.create", 0)
+	count("impact.issue", "vault.create", 0)
+	inspect := api.VaultChange{Action: "inspect", ID: v.ID, Revision: v.Revision}
+	detail, err := s.Preview(actor, inspect)
+	if err != nil || len(detail.Consumers) != 0 || len(detail.Versions) != 1 {
+		t.Fatal("first version granted use", err)
+	}
+	if _, err := s.Apply(actor, api.VaultApply{Change: inspect}); !errors.Is(err, access.ErrInvalid) {
+		t.Fatal("submitted inspection", err)
+	}
+	for _, target := range []string{"endpoint-A", "endpoint-B"} {
+		c := api.VaultChange{Action: "attach", ID: v.ID, Revision: v.Revision, Kind: "connection", Target: target, MemberID: holder.ID}
+		if ticket, err := s.Review(actor, api.VaultReview{Change: c}); err == nil || ticket.Token != "" {
+			t.Fatal("assigned without identity")
+		}
+		if _, err := s.Apply(actor, api.VaultApply{Change: c}); err == nil {
+			t.Fatal("assigned without ticket")
+		}
+		ticket, err := s.Review(actor, api.VaultReview{Change: c, Proof: operatorProof()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		v, err = s.Apply(actor, api.VaultApply{Change: c, Token: ticket.Token})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	refs, err := s.References(user)
+	if err != nil || len(refs) != 2 {
+		t.Fatal("assigned references", err)
+	}
+	ack := func(c api.VaultChange) api.VaultApply {
+		t.Helper()
+		ticket, err := s.Review(actor, api.VaultReview{Change: c})
+		if err != nil || ticket.Token == "" {
+			t.Fatal(c.Action, err)
+		}
+		return api.VaultApply{Change: c, Token: ticket.Token}
+	}
+	withdrawal := ack(api.VaultChange{Action: "withdraw", ID: v.ID, Revision: v.Revision, ReferenceID: refs[0].ReferenceID})
+	wrong := withdrawal
+	wrong.Change.ReferenceID = refs[1].ReferenceID
+	if _, err := s.Apply(actor, wrong); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("substituted reference", err)
+	}
+	rotate := api.VaultChange{Action: "rotate", ID: v.ID, Revision: v.Revision}
+	if ticket, err := s.Review(actor, api.VaultReview{Change: rotate, Value: rand.Text()}); err == nil || ticket.Token != "" {
+		t.Fatal("rotation without identity")
+	}
+	if _, err := s.Apply(actor, api.VaultApply{Change: rotate, Token: withdrawal.Token, Value: rand.Text()}); err == nil {
+		t.Fatal("reused withdrawal to rotate")
+	}
+	v, err = s.Apply(actor, withdrawal)
+	if err != nil || !errors.Is(s.Probe(user, refs[0].VaultUse), access.ErrDenied) || s.Probe(user, refs[1].VaultUse) != nil {
+		t.Fatal("withdrawal did not isolate the selected reference", err)
+	}
+	count("impact.consume", "vault.withdraw", 1)
+	count("confirmation.issue", "vault.withdraw", 0)
+	pause := ack(api.VaultChange{Action: "pause", ID: v.ID, Revision: v.Revision})
+	if _, err := s.Apply(actor, api.VaultApply{Change: pause.Change}); err == nil {
+		t.Fatal("paused without acknowledgment")
+	}
+	if err := h.s.Withdraw(h.admin, withdraw(authority)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Apply(actor, pause); !errors.Is(err, access.ErrDenied) || s.Probe(user, refs[1].VaultUse) != nil {
+		t.Fatal("revoked manager paused credential", err)
+	}
+}
 
 func TestVaultVersionAndConsumerIsolation(t *testing.T) {
 	h := featureFixture(t, vault.Bundle)
@@ -38,7 +157,11 @@ func TestVaultVersionAndConsumerIsolation(t *testing.T) {
 		if _, err := s.Preview(manager, c); err != nil {
 			t.Fatal(c.Action, err)
 		}
-		ticket, err := s.Review(manager, api.VaultReview{Change: c, Proof: operatorProof(), Value: value})
+		in := api.VaultReview{Change: c, Value: value}
+		if c.Action != "pause" && c.Action != "withdraw" {
+			in.Proof = operatorProof()
+		}
+		ticket, err := s.Review(manager, in)
 		if err != nil {
 			t.Fatal(c.Action, err)
 		}
@@ -71,9 +194,18 @@ func TestVaultVersionAndConsumerIsolation(t *testing.T) {
 		c.Kind, c.Target, c.MemberID = kind, "node-A", member.ID
 		v = apply(review(c, ""))
 	}
+	checkCount := func(n int) {
+		t.Helper()
+		page, err := s.List(manager)
+		if err != nil || len(page) != 1 || page[0].ID != v.ID || page[0].ReferenceCount != n {
+			t.Fatal("current version reference count", n, page, err)
+		}
+	}
+	checkCount(0)
 	for _, kind := range []string{"connection", "plan", "job"} {
 		attach(kind)
 	}
+	checkCount(3)
 	impact, err := s.Preview(manager, change("rotate"))
 	if err != nil || len(impact.Consumers) != 3 || len(impact.Versions) != 1 {
 		t.Fatal("missing impact", err)
@@ -126,14 +258,22 @@ func TestVaultVersionAndConsumerIsolation(t *testing.T) {
 		t.Fatal("old impact", err)
 	}
 	deny(user, ref)
-	v = apply(review(change("rotate"), next))
+	rotate := review(change("rotate"), next)
+	changed = rotate
+	changed.Value = first
+	if _, err := s.Apply(manager, changed); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("rotation value substitution", err)
+	}
+	v = apply(rotate)
 	if v.Version != 2 || v.State != "active" {
 		t.Fatal("rotation")
 	}
 	for _, r := range list {
 		deny(user, r.VaultUse)
 	}
+	checkCount(0)
 	attach("plan")
+	checkCount(1)
 	detail, err := s.Preview(manager, change("inspect"))
 	if err != nil || len(detail.Consumers) != 4 || len(detail.Versions) != 2 {
 		t.Fatal("history", err)
@@ -179,7 +319,7 @@ func TestVaultVersionAndConsumerIsolation(t *testing.T) {
 	}
 	signed := mustLogin(t, h.s, "east", "manager", operatorProof().Password)
 	credentials, err := s.List(signed)
-	if err != nil || len(credentials) != 1 || credentials[0].State != "paused" || credentials[0].Revision != v.Revision+1 {
+	if err != nil || len(credentials) != 1 || credentials[0].ReferenceCount != 0 || credentials[0].State != "paused" || credentials[0].Revision != v.Revision+1 {
 		t.Fatal("restore must not reactivate credentials", err)
 	}
 	var sealed []byte

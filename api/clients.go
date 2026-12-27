@@ -15,6 +15,10 @@ type ClientApp struct {
 	HasKey       bool               `json:"hasKey"`
 	KeyVersion   int64              `json:"keyVersion"`
 	CreatedAt    int64              `json:"createdAt"`
+	// List projections count records, not effective access. A scope's runtime
+	// state can only be established by rechecking both parties and the binding.
+	GrantCount int64 `json:"grantCount,omitempty"`
+	Unrevoked  int64 `json:"unrevoked,omitempty"`
 }
 
 type ClientOperation struct {
@@ -56,8 +60,9 @@ type ClientGrant struct {
 }
 
 type ClientQuery struct {
-	AppID string `json:"appId"`
-	After string `json:"after"`
+	AppID   string `json:"appId"`
+	After   string `json:"after"`
+	Keyword string `json:"keyword,omitempty"`
 }
 
 type ClientList struct {
@@ -80,6 +85,10 @@ type ClientChange struct {
 }
 
 type ClientImpact struct {
+	AffectedGrantIDs []string     `json:"affectedGrantIds,omitempty"`
+	AffectedCodes    int64        `json:"affectedCodes"`
+	AffectedConsents int64        `json:"affectedConsents"`
+	SessionRevision  string       `json:"sessionRevision,omitempty"`
 	AffectedSessions int64        `json:"affectedSessions"`
 	Application      ClientApp    `json:"application"`
 	Grant            *ClientGrant `json:"grant"`
@@ -88,7 +97,7 @@ type ClientImpact struct {
 
 type ClientReview struct {
 	Change ClientChange `json:"change"`
-	Proof  Proof        `json:"proof"`
+	Proof  Proof        `json:"proof,omitempty"`
 }
 
 type ClientApply struct {

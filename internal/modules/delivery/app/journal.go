@@ -176,7 +176,20 @@ func (s *Service) InspectDeployment(ctx context.Context, in api.DeployRef) (api.
 			return access.ErrDenied
 		}
 		out = d.Deployment
+		if d.Status == "review" || d.Status == "running" {
+			// Only offer reconciliation once the job has exited and the current
+			// operator can still reach the exact host and physical service.
+			info, err := s.inspection(ctx, tx, a, in)
+			if err == nil {
+				out.Reconcile = &api.ReconcileInfo{Member: a.Member, User: info.Machine.Binding.User, CredentialVersion: info.Machine.Binding.Version}
+			} else if !errors.Is(err, access.ErrDenied) && !errors.Is(err, access.ErrConflict) && !errors.Is(err, work.ErrLease) {
+				return err
+			}
+		}
 		return nil
 	})
-	return out, err
+	if err != nil {
+		return api.Deployment{}, err
+	}
+	return out, nil
 }

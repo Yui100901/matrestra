@@ -13,6 +13,7 @@ type Props = {
   error: string
   submit: () => void
   close: () => void
+  disabled?: boolean
   action?: string
   children?: ReactNode
 }
@@ -20,7 +21,7 @@ type Props = {
 // Keep input owned by the caller so a failed save or a cancelled preview
 // can resume the very same name. The caller serializes writes with useAction.
 export default function NameEditor({ title, label, value, limit, change, busy, error,
-  submit, close, action = '保存', children }: Props) {
+  submit, close, action = '保存', disabled = false, children }: Props) {
   const [trigger] = useState(() => document.activeElement)
   const [touched, touch] = useState(false)
   const empty = !value.trim()
@@ -33,10 +34,10 @@ export default function NameEditor({ title, label, value, limit, change, busy, e
   function confirm() {
     if (busy) return
     touch(true)
-    if (!empty) submit()
+    if (!empty && !disabled) submit()
   }
   return <EditorModal width={480} title={title} okText={action} onOk={confirm} confirmLoading={busy}
-    okButtonProps={{ disabled: empty }} onCancel={() => { if (!busy) close() }}>
+    okButtonProps={{ disabled: busy || empty || disabled }} onCancel={() => { if (!busy) close() }}>
     <div className={s.stack}>
       <label className={s.field}>{label}
         <Input aria-label={label} autoFocus maxLength={limit} value={value} disabled={busy}

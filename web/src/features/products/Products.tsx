@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Button, Input } from 'antd'
+import { Alert, Button } from 'antd'
 import type { ProductChange, ProductDetail, ProductImpact } from '../../api/generated'
 import { Failure, reason } from '../../api/client'
 import { useNavigation } from '../../patterns/Navigation'
@@ -10,9 +10,10 @@ import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import { Details } from '../../patterns/Review'
 import Sensitive from '../../patterns/Sensitive'
-import { LoadState, PageHeader, Panel, Status } from '../../ui'
+import { LoadState, PageHeader } from '../../ui'
 import type { Context } from '../account/Workspace'
-import { actions, directSave, states } from './policy'
+import { actions, directSave } from './policy'
+import ProductCollection from './ProductCollection'
 import Overview from './Overview'
 import Editor, { summary } from './Editor'
 import s from '../../patterns/Fields.module.css'
@@ -30,34 +31,53 @@ const warnings: Record<string, string> = {
 }
 
 export default function Products({ account, client }: Context) {
-  const { params, replaceQuery } = useNavigation()
+  const { params, replaceQuery, returnPath, memory } = useNavigation()
+  const id = targetParam(params, 'product')
   const version = targetParam(params, 'version')
+  const installation = targetParam(params, 'installation')
+  const section = targetParam(params, 'section')
+  const invalid = id === null || version === null || installation === null ||
+    section !== undefined && (!section || !['releases', 'policy', 'installations'].includes(section)) ||
+    [version, installation, section].filter(Boolean).length > (id ? 1 : 0)
   const canRead = account.scoped.includes('products.read')
   const deviceRead = account.scoped.includes('identity.read')
-  const list = useRead(client, 'productList', canRead)
+  const list = useRead(client, 'productList', canRead && !id && !invalid)
   const caps = useRead(client, 'capabilities', canRead)
   const [detail, show] = useState<ProductDetail>()
   const [draft, edit] = useState<ProductChange>()
   const [plan, review] = useState<Plan>()
-  const [query, search] = useState('')
   const [notice, announce] = useState<{ message: string; id: string }>()
   const [failure, fail] = useState('')
   const { busy, run, clear, error } = useAction()
   const devices = useRead(client, 'deviceList', deviceRead && draft?.action === 'install')
-  useDraft(!!draft || !!plan)
+  const simple = !!draft && directSave(draft.action)
+  const dirty = draft?.action === 'create' ? !!draft.name : draft?.action === 'rename' ?
+    draft.name !== detail?.product.name : draft?.action === 'draft' ? !!draft.label : !!draft
+  const discard = useDraft(dirty || !!plan)
 
   const sequence = useRef(0)
   // A live IAM change remounts this page. Keep only a stable product ID in
   // the link, then check its current scope again before rendering details.
   useEffect(() => {
-    const id = targetParam(params, 'product')
-    if (id === null || version === null || version && !id) fail('产品或版本链接不明确，请重新选择产品。')
-    else if (canRead && id) void open(id)
+    if (!invalid && canRead && id) void open(id)
     return () => { sequence.current++ }
   }, [client, canRead])
 
   const rights = caps.data?.objects.find(o => o.module === 'products' && o.id === detail?.product.id)?.actions ?? []
-  const visible = list.data?.filter(p => [p.id, p.name].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
+  const licenses = !!detail && !!caps.data?.objects.some(o => o.module === 'licenses' &&
+    o.id === detail.product.id && o.actions.includes('licenses.read'))
+  function clearTarget(q: URLSearchParams) {
+    for (const key of ['product', 'version', 'section', 'installation']) q.delete(key)
+  }
+  function back() {
+    if (returnPath === '/console/products') { history.back(); return }
+    sequence.current++
+    replaceQuery(clearTarget)
+    show(undefined)
+    announce(undefined)
+    fail('')
+    clear()
+  }
   async function open(id: string, created = false) {
     fail('')
     const request = ++sequence.current
@@ -66,7 +86,7 @@ export default function Products({ account, client }: Context) {
       if (request !== sequence.current) return
       if (row.product.id !== id) { fail('当前产品不可用。'); return }
       replaceQuery(q => {
-        if (q.get('product') !== id) q.delete('version')
+        if (q.get('product') !== id) clearTarget(q)
         q.set('product', id)
       })
       show(row)
@@ -92,9 +112,9 @@ export default function Products({ account, client }: Context) {
     if (!p) return
     edit(undefined)
     if (created) {
-      search('')
+      memory.filters = undefined
       show(undefined)
-      replaceQuery(q => { q.delete('product'); q.delete('version') })
+      replaceQuery(clearTarget)
     }
     announce({ message: actions[change.action] + '成功 · ' + p.name + ' · 修订 ' + p.revision, id: p.id })
     await refresh(p.id, created)
@@ -114,41 +134,42 @@ export default function Products({ account, client }: Context) {
     else submit(c)
   }
   const issue = error || failure || caps.error || list.error || devices.error
+  const editor = draft && <Editor data={draft.action === 'create' ? undefined : detail} draft={draft}
+    busy={busy} devices={devices.data} error={issue ?? ''}
+    edit={value => {
+      const update = () => { clear(); fail(''); edit(value) }
+      if (simple && !value && dirty) discard(update, '关闭后将丢失未保存的内容。', '放弃编辑')
+      else update()
+    }}
+    submit={() => submit(draft)} latest={() => void run(() => refresh(draft.id))} />
   return <div className={s.stack}>
     <PageHeader title="产品与版本" description="按产品管理发布顺序、功能访问和安装实例。发布版本不会执行项目部署。"
-      actions={!draft && <>
-        {detail && <Button disabled={busy} onClick={() => { sequence.current++; replaceQuery(q => { q.delete('product'); q.delete('version') }); show(undefined); announce(undefined); clear() }}>全部产品</Button>}
-        <Button disabled={busy} onClick={() => void run(() => refresh(detail?.product.id))}>刷新状态</Button>
+      actions={(!draft || simple) && <>
+        {(detail || id || invalid) && <Button disabled={busy} onClick={back}>全部产品</Button>}
+        {!invalid && <Button disabled={busy} onClick={() => void run(() => refresh(id ?? undefined))}>刷新状态</Button>}
         {account.permissions.includes('products.create') && <Button type="primary" disabled={busy} onClick={() => start('create')}>新建产品</Button>}
       </>} />
     {notice && <Alert type="success" showIcon title={notice.message}
       description={!busy && !detail && <>产品标识 <CopyableID value={notice.id} label="复制产品编号" />，查看详情需有该产品的读取权限。</>} />}
-    {issue && <Alert showIcon type="error" title={issue} />}
-    {draft ? <Editor data={draft.action === 'create' ? undefined : detail} draft={draft} busy={busy} devices={devices.data}
-      edit={value => { clear(); fail(''); edit(value) }} submit={() => submit(draft)}
-      latest={() => void run(() => refresh(draft.id))} /> : detail ?
-      <Overview data={detail} version={version ?? undefined} allVersions={() => replaceQuery(q => q.delete('version'))}
+    {issue && !simple && <Alert showIcon type="error" title={issue} />}
+    {draft && !simple ? editor : invalid ? <Alert type="warning" title="产品或版本链接不明确，请重新选择产品。" /> :
+      detail ? <Overview data={detail} version={version ?? undefined} installation={installation ?? undefined}
+        section={section ?? undefined} licenses={licenses}
         deviceRead={deviceRead} rights={rights} busy={busy} start={start}
         canReadType={account.permissions.includes('nodes.types') || account.scoped.includes('nodes.types')}
         nodeClient={account.scoped.includes('nodes.read') ? client : undefined} /> :
-      canRead ? <Panel title="产品清单">
-        <Input allowClear value={query} aria-label="搜索产品" placeholder="按名称或产品标识搜索" onChange={e => search(e.target.value)} />
-        {!visible ? !list.error && <LoadState state="loading" /> : !visible.length ? <LoadState state="empty" /> : visible.map(p =>
-          <div key={p.id} className={s.row}>
-            <div className={s.grow}><strong>{p.name}</strong><div><CopyableID value={p.id} label="复制产品编号" /></div></div>
-            <span>{p.features.length} 项功能</span>
-            <Status>{states[p.state]}</Status>
-            <Button disabled={busy} onClick={() => void run(async () => { announce(undefined); await open(p.id) })}>产品详情</Button>
-          </div>)}
-      </Panel> : <div className={s.note}>可新建产品，查看与管理需另行分配产品范围。</div>}
+      id ? !canRead ? <LoadState state="forbidden" /> : !failure && <LoadState state="loading" /> :
+      canRead ? <ProductCollection data={list.data} failed={!!list.error} /> :
+        <div className={s.note}>可新建产品，查看与管理需另行分配产品范围。</div>}
+    {simple && editor}
     {plan && <Sensitive client={client} title={'复核 · ' + actions[plan.change.action]}
       danger={plan.impact.requiresProof ? '将扩大可用功能或放宽准入条件。请核对权益变更并验证身份。'
         : warnings[plan.change.action] ?? '请核对目标和变更范围。操作会记录审计。'}
       close={() => review(undefined)}
+      unchanged={async () => JSON.stringify(await client.call('productPreview', plan.change)) === JSON.stringify(plan.impact)}
       {...(plan.impact.requiresProof
         ? { verify: proof => client.call('productReview', { change: plan.change, proof }) }
-        : { acknowledge: () => client.call('productReview', { change: plan.change }),
-            unchanged: async () => JSON.stringify(await client.call('productPreview', plan.change)) === JSON.stringify(plan.impact) })}
+        : { acknowledge: () => client.call('productReview', { change: plan.change }) })}
       submit={token => save(plan.change, token)}>
       <Details values={[...summary(detail, plan.change),
         ['产品修订', plan.change.revision + ' → ' + plan.impact.nextRevision],

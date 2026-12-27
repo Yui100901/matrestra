@@ -146,7 +146,7 @@ func TestOpsGroupExclusionsOrderAndRecovery(t *testing.T) {
 		}
 	}
 	r.exclude[r.servers[6]] = "untrusted"
-	if _, err = r.svc.Review(r.actor, api.OpsReview{ID: p.ID, Proof: operatorProof()}); !errors.Is(err, access.ErrConflict) {
+	if _, err = r.svc.Review(r.actor, api.OpsReview{ID: p.ID}); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("changed exclusion", err)
 	}
 	r.unknown = d.Nodes[1]
@@ -194,7 +194,7 @@ func TestOpsGroupChangesBlockSavedAndQueuedWork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ticket, err := r.svc.Review(r.actor, api.OpsReview{ID: p.ID, Proof: operatorProof()})
+	ticket, err := r.svc.Review(r.actor, api.OpsReview{ID: p.ID})
 	if err != nil {
 		t.Fatal(err)
 	}

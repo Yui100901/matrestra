@@ -26,12 +26,15 @@ export function CheckBatch({ client, batch, saved, close }: Editor & { batch: Ba
   const [checking, review] = useState(false)
   const exclude = batch.items.filter(v => v.state === 'skipped').map(v => v.nodeId)
   const choice = { previewId: batch.summary.id, exclude }
+  const high = batch.items.some(v => v.state !== 'skipped' && v.risk !== 'normal')
   const blocked = !batch.summary.waves || exclude.length > 0 && !partial
   const message = exclude.length ? '仅下发通过预检的 ' + batch.summary.counts.waiting + ' 台。确认排除 ' + exclude.length + ' 台。'
     : '将按预检清单逐批下发，已发送的动作无法撤回。'
   if (checking) return <Sensitive client={client} title="复核群组控制" danger={message}
-    verify={proof => client.call('batchReview', { choice, proof })}
-    submit={async token => saved(await client.call('batchApply', { choice, token }))} close={close}>
+    {...(high ? { verify: proof => client.call('batchReview', { choice, proof }) } :
+      { acknowledge: () => client.call('batchReview', { choice }) })}
+    submit={async token => saved(await client.call('batchApply', { choice, token }))} close={() => review(false)}>
+    {high && <strong>本次包含高风险设备动作，请核对冻结版本、实际目标和输入。</strong>}
     <Results item={batch} />
   </Sensitive>
   return <Panel title={batch.summary.retryOf ? '失败重试预检' : '群控预检'}>

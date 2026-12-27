@@ -20,34 +20,33 @@ type AuditFilter struct {
 const businessTrace = `EXISTS(SELECT 1 FROM audit_records m
  WHERE m.space_id=r.space_id AND m.cause=r.cause AND m.action IN ('batches.accept','actions.accept'))`
 
+// A search result contains only matched field names, never additional
+// directory entries or the original (unredacted) trace.
+type AuditHit struct {
+	Record
+	Matched []string
+}
+
+var auditFields = [...]string{"action", "subject", "target", "cause"}
+
+// HasBusinessTrace is independent of the current cursor and filters. Even
+// if a page contains only target hits, a shortcut may use a receipt already
+// visible in this space. Never turn a free-form query into a shareable link.
+func (b *Bus) HasBusinessTrace(ctx context.Context, tx *sql.Tx, space, cause string) (bool, error) {
+	if !valid(cause) {
+		return false, nil
+	}
+	var ok bool
+	err := tx.QueryRowContext(ctx, "SELECT "+businessTrace+" FROM (SELECT ? AS space_id, ? AS cause) r", space, cause).Scan(&ok)
+	return ok, err
+}
+
 // AuditPage reads only redacted fields inside the caller's authorization
 // transaction. Resolve the last row's random ID within the same space. The
 // global sequence and activity in other spaces never leave the database.
-func (b *Bus) AuditPage(ctx context.Context, tx *sql.Tx, space string, filter AuditFilter) ([]Record, string, error) {
+func (b *Bus) AuditPage(ctx context.Context, tx *sql.Tx, space string, filter AuditFilter) ([]AuditHit, string, error) {
 	const size = 100
-	query := `SELECT id,subject,target,action,outcome,at,CASE WHEN ` + businessTrace +
-		` THEN r.cause ELSE '' END FROM audit_records r WHERE space_id=?`
-	order, op := "DESC", "<"
-	if filter.Field == "cause" {
-		order, op = "ASC", ">"
-	}
-	args := []any{space}
-	if filter.Before != "" {
-		query += " AND seq " + op + " (SELECT seq FROM audit_records WHERE space_id=? AND id=?)"
-		args = append(args, space, filter.Before)
-	}
-	if filter.Start != 0 {
-		query += " AND at>=?"
-		args = append(args, filter.Start)
-	}
-	if filter.End != 0 {
-		query += " AND at<?"
-		args = append(args, filter.End)
-	}
-	if filter.Outcome != "" {
-		query += " AND outcome=?"
-		args = append(args, filter.Outcome)
-	}
+	var args []any
 	// Encode ID sets once. Filtering a page after LIMIT can miss the only
 	// human event in thousands of device exchanges.
 	set := func(column string, ids []string) string {
@@ -55,50 +54,88 @@ func (b *Bus) AuditPage(ctx context.Context, tx *sql.Tx, space string, filter Au
 		args = append(args, string(encoded))
 		return column + " IN (SELECT value FROM json_each(?))"
 	}
+	// Use the same SQL predicates to filter and explain the page. In
+	// particular, directory matches and action aliases cannot be derived
+	// from the displayed (possibly abbreviated) identifiers in the client.
+	// The outer SELECT filters before LIMIT and emits each event once.
+	var fields []string
+	contains := func(col string, query string) string {
+		args = append(args, query)
+		return "instr(lower(" + col + "),lower(?))>0"
+	}
+	for _, name := range auditFields {
+		expr := "0"
+		if filter.Query != "" && (filter.Field == "" || filter.Field == name) {
+			switch name {
+			case "cause":
+				expr = "cause=? AND " + businessTrace
+				args = append(args, filter.Query)
+			case "action":
+				expr = contains(name, filter.Query)
+				if filter.ActionAlias != "" {
+					expr += " OR " + contains(name, filter.ActionAlias)
+				}
+				if len(filter.Operations) > 0 {
+					expr += " OR (" + set("cause", filter.Operations) + " AND " + businessTrace + ")"
+				}
+			case "subject":
+				expr = contains(name, filter.Query)
+				if len(filter.Subjects) > 0 {
+					expr += " OR " + set(name, filter.Subjects)
+				}
+			case "target":
+				expr = contains(name, filter.Query)
+				if len(filter.Targets) > 0 {
+					expr += " OR " + set(name, filter.Targets)
+				}
+			}
+		}
+		fields = append(fields, "("+expr+") AS hit_"+name)
+	}
+
+	source := ` FROM audit_records r WHERE space_id=?`
+	order, op := "DESC", "<"
+	if filter.Field == "cause" {
+		order, op = "ASC", ">"
+	}
+	args = append(args, space)
+	if filter.Before != "" {
+		source += " AND seq " + op + " (SELECT seq FROM audit_records WHERE space_id=? AND id=?)"
+		args = append(args, space, filter.Before)
+	}
+	if filter.Start != 0 {
+		source += " AND at>=?"
+		args = append(args, filter.Start)
+	}
+	if filter.End != 0 {
+		source += " AND at<?"
+		args = append(args, filter.End)
+	}
+	if filter.Outcome != "" {
+		source += " AND outcome=?"
+		args = append(args, filter.Outcome)
+	}
 	switch filter.Category {
 	case "people":
-		query += " AND " + set("subject", filter.People)
+		source += " AND " + set("subject", filter.People)
 	case "devices":
-		query += " AND (action='identity.exchange' OR action GLOB 'identity.device.*')"
+		source += " AND (action='identity.exchange' OR action GLOB 'identity.device.*')"
 	case "":
 	default:
 		return nil, "", ErrInvalid
 	}
+	query := `SELECT id,subject,target,action,outcome,at,safe_cause,hit_action,hit_subject,hit_target,hit_cause
+ FROM (SELECT seq,id,subject,target,action,outcome,at,CASE WHEN ` + businessTrace +
+		` THEN r.cause ELSE '' END AS safe_cause,` + strings.Join(fields, ",") + source + ")"
 	if filter.Query != "" {
-		var terms []string
-		contains := func(col string, query string) {
-			args = append(args, query)
-			terms = append(terms, "instr(lower("+col+"),lower(?))>0")
-		}
-		if filter.Field == "subject" || filter.Field == "" {
-			contains("subject", filter.Query)
-			if len(filter.Subjects) > 0 {
-				terms = append(terms, set("subject", filter.Subjects))
-			}
-		}
-		if filter.Field == "target" || filter.Field == "" {
-			contains("target", filter.Query)
-			if len(filter.Targets) > 0 {
-				terms = append(terms, set("target", filter.Targets))
-			}
-		}
-		if filter.Field == "action" || filter.Field == "" {
-			contains("action", filter.Query)
-			if filter.ActionAlias != "" {
-				contains("action", filter.ActionAlias)
-			}
-			if len(filter.Operations) > 0 {
-				terms = append(terms, "("+set("cause", filter.Operations)+" AND "+businessTrace+")")
-			}
-		}
-		if filter.Field == "cause" || filter.Field == "" {
-			terms = append(terms, "(cause=? AND "+businessTrace+")")
-			args = append(args, filter.Query)
-		}
-		if len(terms) == 0 {
+		switch filter.Field {
+		case "":
+			query += " WHERE hit_action OR hit_subject OR hit_target OR hit_cause"
+		case "action", "subject", "target", "cause":
+			query += " WHERE hit_" + filter.Field
+		default:
 			return nil, "", ErrInvalid
 		}
-		query += " AND (" + strings.Join(terms, " OR ") + ")"
 	}
 	rows, err := tx.QueryContext(ctx, query+" ORDER BY seq "+order+" LIMIT ?", append(args, size+1)...)
 	if err != nil {
@@ -106,14 +143,22 @@ func (b *Bus) AuditPage(ctx context.Context, tx *sql.Tx, space string, filter Au
 	}
 	defer rows.Close()
 	var last string
-	var list []Record
+	var list []AuditHit
 	for rows.Next() {
 		if len(list) == size {
 			return list, last, nil
 		}
-		var r Record
-		if err := rows.Scan(&last, &r.Subject, &r.Target, &r.Action, &r.Outcome, &r.At, &r.Cause); err != nil {
+		var r AuditHit
+		var hits [len(auditFields)]bool
+		if err := rows.Scan(&last, &r.Subject, &r.Target, &r.Action, &r.Outcome, &r.At, &r.Cause, &hits[0], &hits[1], &hits[2], &hits[3]); err != nil {
 			return nil, "", err
+		}
+		if filter.Field == "" {
+			for i, matched := range hits {
+				if matched {
+					r.Matched = append(r.Matched, auditFields[i])
+				}
+			}
 		}
 		list = append(list, r)
 	}

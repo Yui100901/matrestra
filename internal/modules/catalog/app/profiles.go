@@ -154,7 +154,16 @@ func (s *Service) inspectEdit(ctx context.Context, tx *sql.Tx, a access.Subject,
 		if p.Revision != in.Targets[i].ProfileRevision {
 			return reviewedEdit{}, access.ErrConflict
 		}
-		out.Deltas = append(out.Deltas, api.CatalogDelta{ID: p.ID, Name: items[i].Name, Before: p.Values, After: mergeFields(d, p.Values, patch)})
+		delta := api.CatalogDelta{ID: p.ID, Name: items[i].Name, Before: p.Values, After: mergeFields(d, p.Values, patch)}
+		// Compare normalized values. Clearing an absent field and writing
+		// an equivalent number do not overwrite existing information.
+		for _, old := range p.Values {
+			if value, set := patch[old.Field]; set && value != old.Value {
+				delta.RequiresConfirmation = true
+				break
+			}
+		}
+		out.Deltas = append(out.Deltas, delta)
 	}
 	return out, nil
 }
@@ -172,28 +181,31 @@ func (s *Service) Preview(ctx context.Context, in api.CatalogEdit) ([]api.Catalo
 	return out.Deltas, nil
 }
 
-func (s *Service) Review(ctx context.Context, in api.CatalogReview) (api.Ticket, error) {
-	if len(in.Change.Targets) < 2 {
-		return api.Ticket{}, access.ErrInvalid
+func (s *Service) pendingEdit(ctx context.Context, tx *sql.Tx, a access.Subject, change api.CatalogEdit) (reviewedEdit, error) {
+	plan, err := s.inspectEdit(ctx, tx, a, change)
+	if err == nil && !slices.ContainsFunc(plan.Deltas, func(d api.CatalogDelta) bool { return !slices.Equal(d.Before, d.After) }) {
+		return reviewedEdit{}, access.ErrConflict
 	}
-	return s.Confirm(ctx, in.Proof, "catalog.batch", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
-		return s.inspectEdit(ctx, tx, a, in.Change)
+	return plan, err
+}
+
+func (s *Service) Review(ctx context.Context, in api.CatalogReview) (api.Ticket, error) {
+	return s.Acknowledge(ctx, "catalog.batch", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+		return s.pendingEdit(ctx, tx, a, in.Change)
 	})
 }
 
 func (s *Service) Apply(ctx context.Context, in api.CatalogApply) ([]api.CatalogDelta, error) {
 	var out []api.CatalogDelta
 	err := s.Run(ctx, "catalog.apply", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		plan, err := s.inspectEdit(ctx, tx, a, in.Change)
+		plan, err := s.pendingEdit(ctx, tx, a, in.Change)
 		if err != nil {
 			return err
 		}
-		if len(plan.Deltas) > 1 {
-			if err = s.Consume(ctx, tx, in.Token, "catalog.batch", plan); err != nil {
+		if in.Token != "" || slices.ContainsFunc(plan.Deltas, func(d api.CatalogDelta) bool { return d.RequiresConfirmation }) {
+			if err = s.ConsumeImpact(ctx, tx, in.Token, "catalog.batch", plan); err != nil {
 				return err
 			}
-		} else if in.Token != "" {
-			return access.ErrInvalid
 		}
 		cause := rand.Text()
 		for i, v := range plan.Deltas {

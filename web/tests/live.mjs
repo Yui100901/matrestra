@@ -25,13 +25,7 @@ export const check = (page, name) => page.getByRole('checkbox', { name, exact: t
 export const box = (page, name) => page.getByRole('combobox', { name, exact: true })
 export const field = (page, name) => page.getByLabel(name, { exact: true })
 
-export async function choose(page, name, value, search = value) {
-  const select = box(page, name)
-  // Finish scrolling the editor before the popup is positioned.
-  await select.scrollIntoViewIfNeeded()
-  // In an open multi-select Enter toggles the highlighted option before the search.
-  if (await select.getAttribute('aria-expanded') !== 'true') await select.press('Enter')
-  if (await select.evaluate(el => el.tagName === 'INPUT' && !el.readOnly)) await select.fill(search)
+export async function settledMenu(page, select, name) {
   // Node and resource can have identical labels while the previous list is closing.
   const list = await select.getAttribute('aria-controls')
   assert.ok(list, name + ' must have an open list')
@@ -48,6 +42,17 @@ export async function choose(page, name, value, search = value) {
       Math.min(Math.abs(a.bottom - b.top), Math.abs(a.top - b.bottom)) < 16 &&
       popup.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2))
   }, list)
+  return menu
+}
+
+export async function choose(page, name, value, search = value) {
+  const select = box(page, name)
+  // Finish scrolling the editor before the popup is positioned.
+  await select.scrollIntoViewIfNeeded()
+  // In an open multi-select Enter toggles the highlighted option before the search.
+  if (await select.getAttribute('aria-expanded') !== 'true') await select.press('Enter')
+  if (await select.evaluate(el => el.tagName === 'INPUT' && !el.readOnly)) await select.fill(search)
+  const menu = await settledMenu(page, select, name)
 
   // Only painted options, never the virtual accessibility copy. Playwright's
   // automatic alignment can scroll both the popup and the page, removing the
@@ -88,12 +93,26 @@ export async function noOverflow(page) {
   assert.deepEqual(issues, [])
 }
 
+export async function saveProject(page, click, action) {
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/projects/apply'),
+    click(),
+  ])
+  assert.equal(response.status(), 200, action)
+  const inFlight = response.request().postDataJSON()
+  assert.equal(inFlight.change.action, action)
+  assert.equal(Object.hasOwn(inFlight, 'proof') || !!inFlight.token, false)
+  if (action === 'create') assert.match(inFlight.requestId, /^[0-9a-f-]{36}$/)
+  else assert.equal(Object.hasOwn(inFlight, 'requestId'), false)
+  return response.json()
+}
+
 export async function newProjectFrom(page, url, from, label, name) {
   await page.goto(url + '/console/' + from)
   await page.getByRole('link', { name: '前往创建项目' }).click()
   const form = await settledDialog(page)
   await field(form, '项目名称').fill(name)
-  await button(form, '保存').click()
+  await saveProject(page, () => button(form, '保存').click(), 'create')
   await text(page, '已选择「' + name + '」').waitFor()
   await noOverflow(page)
   await page.getByRole('link', { name: '返回' + label + '并选中' }).click()

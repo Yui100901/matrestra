@@ -59,7 +59,11 @@ func (h *licenseLab) command(t *testing.T, actor context.Context, c api.LicenseC
 	if _, err := h.licensing.Preview(actor, c); err != nil {
 		t.Fatal("preview", c.Action, err)
 	}
-	ticket, err := h.licensing.Review(actor, api.LicenseReview{Change: c, Proof: operatorProof()})
+	review := api.LicenseReview{Change: c}
+	if c.Action == "issue" {
+		review.Proof = operatorProof()
+	}
+	ticket, err := h.licensing.Review(actor, review)
 	if err != nil {
 		t.Fatal("review", c.Action, err)
 	}
@@ -194,6 +198,21 @@ func TestLicenseTermRetriesAndOperatorScope(t *testing.T) {
 		}
 	}
 	other := h.product(t, "产品 B")
+	other = h.submit(t, other, api.ProductChange{Action: "policy", Features: sampleFeatures()})
+	hidden := h.issueChange(2)
+	hidden.ProductID = other.ID
+	h.now = h.now.Add(time.Minute)
+	h.writeLicense(t, hidden)
+	all := api.LicenseQuery{AllProducts: true, Limit: 1}
+	if page, err := h.licensing.Search(actor, all); err != nil || page.Total != 1 || len(page.Items) != 1 || page.Items[0].ID != first.ID {
+		t.Fatal("invisible product displaced the authorized license", page, err)
+	}
+	if page, err := h.licensing.Search(h.seller, all); err != nil || page.Total != 3 || len(page.Items) != 1 || page.Items[0].ProductID != other.ID {
+		t.Fatal("authorized products", page, err)
+	}
+	if _, err := h.licensing.Search(actor, api.LicenseQuery{AllProducts: true, ProductID: first.ProductID, Limit: 1}); !errors.Is(err, access.ErrInvalid) {
+		t.Fatal("ambiguous scope", err)
+	}
 	if _, err := h.licensing.Search(actor, api.LicenseQuery{ProductID: other.ID, Limit: 10}); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("cross product count", err)
 	}
@@ -242,6 +261,9 @@ func TestLicenseTermRetriesAndOperatorScope(t *testing.T) {
 	}
 	if _, err := h.licensing.Apply(actor, cmd); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("receipt after revocation", err)
+	}
+	if _, err := h.licensing.Search(actor, all); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("list after revocation", err)
 	}
 	v = h.alter(t, v, "shorten", 86400)
 	if v.Terms.DurationSeconds != 0 || v.State != "inactive" {

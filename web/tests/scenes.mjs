@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, box, button, enable, field, member, newProjectFrom, noOverflow, settledDialog, text } from './live.mjs'
+import { acknowledge, api, assign, bootstrap, box, button, enable, field, member, newProjectFrom, noOverflow, saveProject, settledDialog, text } from './live.mjs'
 import { delayedPreview, pinnedEntry, requireSelection, selectSceneOption } from './scene-preview.mjs'
 import { exercise, sizes } from './scene-replay.mjs'
+import { definitionSaves } from './definition-saves.mjs'
 import { commands } from './commerce.mjs'
 import { registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
@@ -44,7 +45,7 @@ async function fixture(browser, url, code, tag, viewport, watch) {
   await button(page, '新增环境').click()
   const form = await settledDialog(page)
   await field(form, '环境名称').fill('测试')
-  await button(form, '保存').click()
+  await saveProject(page, () => button(form, '保存').click(), 'environment')
   await text(page, '测试').first().waitFor()
   await page.getByRole('link', { name: '返回场景与操作并选中' }).click()
   await button(page, '新建模板').waitFor()
@@ -68,12 +69,12 @@ async function fixture(browser, url, code, tag, viewport, watch) {
       click('预览变更'),
     ])
     assert.equal(r.status(),200,'scene preview')
-    await field(page,'当前登录密码').waitFor()
+    await settledDialog(page)
     await inspect()
     await noOverflow(page)
     const [review, applied] = await Promise.all([
       page.waitForRequest('**/api/v1/scenes/review'), page.waitForRequest('**/api/v1/scenes/apply'),
-      apply(page,owner.password),
+      acknowledge(page, '/scenes/review'),
     ])
     for (const req of [review, applied]) assert.deepEqual(req.postDataJSON().change, r.request().postDataJSON())
   }
@@ -88,13 +89,35 @@ async function fixture(browser, url, code, tag, viewport, watch) {
     await discard.waitFor({ state: 'hidden' })
     assert.equal(await field(page, '模板名称').inputValue(), '会议室')
   }
+  const direct = async action => {
+    const paths = []
+    const watchSave = r => {
+      const path = new URL(r.url()).pathname
+      if (path.includes('/scenes/') || path.endsWith('/me/authenticator')) paths.push(path.split('/').at(-1))
+    }
+    page.on('request', watchSave)
+    try {
+      // A fast save can refresh both the catalog and the new instance's
+      // history before click() resolves. Observe that read deterministically.
+      const [saved] = await Promise.all([
+        page.waitForRequest('**/api/v1/scenes/apply'),
+        page.waitForRequest('**/api/v1/scenes/' + (action === 'bind' ? 'history' : 'catalog')),
+        click('保存'),
+      ])
+      const input = saved.postDataJSON()
+      assert.equal(input.change.action, action)
+      assert.ok(input.requestId && !input.token && !input.proof)
+      assert.equal((await saved.response())?.status(), 200)
+      assert.deepEqual(paths.filter(p => p !== 'catalog' && !(action === 'bind' && p === 'history')), ['apply'])
+    } finally { page.off('request', watchSave) }
+  }
   const instance = async () => {
-    await preview()
+    await direct('template')
     await text(page,'已保存模板 v1').waitFor()
     await edit('新建实例')
     await field(page,'实例名称').fill('甲室')
     if (devices) await select('绑定 lamp','一号灯 · panel')
-    await preview()
+    await direct('bind')
     await text(page,'已保存绑定修订 1').waitFor()
     await edit('新建操作')
     await field(page,'操作标识').fill('meeting')
@@ -122,11 +145,49 @@ async function fixture(browser, url, code, tag, viewport, watch) {
     await page.goto(destination.href)
     await text(page, '当前场景不可用，请重新选择实例。').waitFor()
     assert.equal(await button(page, '新建操作').count(), 0)
+    // Keep the timed #296 replay isolated. The ordinary browser suite also
+    // verifies a real active dependency with and without visibility.
+    if (devices && !Number(process.env.MATRESTRA_SCENE_REPLAY)) {
+      await blockedRemoval(page, url, project.id, true)
+      const restricted = await browser.newPage({ viewport })
+      const viewer = await member(admin, restricted, url, 'projectonly', '项目管理员')
+      await assign(admin, url, viewer.id, '仅管理项目', ['projects.read', 'projects.manage', 'projects.link'])
+      await blockedRemoval(restricted, url, project.id, false)
+      await restricted.close()
+    }
     assert.deepEqual(errors,[])
     await page.close()
     await admin.close()
   }
   return { page,request,owner,link,select,click,edit,preview,enter,instance,publish,finish }
+}
+
+async function blockedRemoval(page, url, id, visible) {
+  await page.goto(url + '/console/projects?project=' + id)
+  await button(page, '预览删除').waitFor()
+  const unexpected = []
+  page.on('request', r => {
+    const path = new URL(r.url()).pathname
+    if (/\/(authenticator|review|apply)$/.test(path)) unexpected.push(path)
+  })
+  const [preview] = await Promise.all([
+    page.waitForResponse('**/api/v1/projects/preview'),
+    button(page, '预览删除').click(),
+  ])
+  const impact = await preview.json()
+  assert.equal(impact.blocked, true)
+  assert.equal(impact.hiddenReferences, !visible)
+  assert.equal(impact.scenes.length, visible ? 1 : 0)
+  assert.equal(impact.references.length, visible ? 2 : 0)
+  assert.equal(impact.removals.length, visible ? 2 : 0)
+  const dialog = await settledDialog(page)
+  await dialog.getByText(/仍有场景/).waitFor()
+  assert.equal(await button(dialog, '复制场景编号').count(), visible ? 1 : 0)
+  for (const label of ['验证身份', '确认执行']) assert.equal(await button(dialog, label).count(), 0)
+  await noOverflow(page)
+  await text(dialog, '关闭').click()
+  await dialog.waitFor({ state: 'hidden' })
+  assert.deepEqual(unexpected, [])
 }
 
 async function iot(viewport, watch) {
@@ -151,7 +212,7 @@ async function iot(viewport, watch) {
       assert.ok(await body.evaluate(el => el.scrollHeight > el.clientHeight))
       for (const end of [false, true]) {
         await body.evaluate((el, end) => { el.scrollTop = end ? el.scrollHeight : 0 }, end)
-        for (const el of [text(form, '保存场景模板'), form.locator('.ant-modal-close'), button(form, '预览变更'), button(form, '取消')]) {
+        for (const el of [text(form, '保存场景模板'), form.locator('.ant-modal-close'), button(form, '保存'), button(form, '取消')]) {
           const rect = await el.boundingBox()
           assert.ok(rect.y >= 0 && rect.y + rect.height <= viewport.height)
         }
@@ -235,4 +296,5 @@ async function flows(viewport, watch) {
 const browser = await launch()
 try {
   await exercise(browser, { iot, flows })
+  if (!process.env.MATRESTRA_SCENE_REPLAY && !process.env.MATRESTRA_SCENE_PATH) await definitionSaves(browser)
 } finally { await browser.close() }
