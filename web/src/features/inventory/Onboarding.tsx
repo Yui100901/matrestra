@@ -73,7 +73,8 @@ export default function Onboarding({ client, account, node, caps, device, proper
     !caps ? '正在检查授权' : disabled('telemetry') ? '观测模块未启用' : !observe ? '无属性读取权限' :
       readings.error ? '暂时无法核对读数' : !fields ? '正在读取属性' : !fields.length ? '未定义属性，无需上报' :
         !v ? '无法核对当前会话代次' : !online ? '等待有效连接和本次会话的首报' :
-        latest.length ? '已有可信读数 · ' + latest.length + ' 项' : fresh.length ? '仅有旧会话的读数，等待本次首报' :
+        latest.length ? '已有可信读数 · ' + latest.length + ' 项' :
+          readings.data?.waitingForReport || fresh.length ? '仅有旧会话的读数，等待本次首报' :
           actual.length ? '读数已过期或质量不达标' : '尚未收到首条属性回报'
   return <section className={css.card} aria-label="接入进度">
     <div className={s.actions}>

@@ -28,16 +28,18 @@ export async function deviceRebind(browser, tag) {
     const readGrant = await assign(admin, url, reader.id, '仅查看入口灯', ['telemetry.read'], scope)
     const values = { nodeId: id, key }
     const history = (page, status) => api(page, url, 'telemetry/history', values, status)
-    const property = async page => (await api(page, url, 'telemetry/read', { id })).properties.find(p => p.field.key === key)
+    const properties = page => api(page, url, 'telemetry/read', { id })
     const device = async () => (await call('devices')).find(v => v.node.id === id)
     const sources = [node, other.node].map(n => ({ nodeId: n.id, revision: n.revision, key }))
     const compare = { sources, minutes: 15 }
     const link = url + '/console/telemetry?node=' + id
     const card = editor.getByRole('article', { name: key })
     const verify = async (generation, past) => {
-      const [{ actual, desired }, { items: [overview] }, result] = await Promise.all([
-        property(viewer), call('devices/overview', { nodeId: id }), call('telemetry/compare', compare),
+      const [view, { items: [overview] }, result] = await Promise.all([
+        properties(viewer), call('devices/overview', { nodeId: id }), call('telemetry/compare', compare),
       ])
+      const { actual, desired } = view.properties.find(p => p.field.key === key)
+      assert.equal(!!view.waitingForReport, !generation)
       const [line, otherLine] = result.series
       assert.equal(desired.valueJson, '43')
       assert.equal(desired.confirmed, !!generation)
@@ -99,7 +101,9 @@ export async function deviceRebind(browser, tag) {
     const revoke = grant => api(admin, url, 'iam/bindings/revoke', { id: grant.id, revision: grant.revision })
     await revoke(historyGrant)
     await history(viewer, 403)
-    assert.equal((await property(viewer)).actual, undefined)
+    const limited = await properties(viewer)
+    assert.equal(limited.waitingForReport, true)
+    assert.ok(limited.properties.every(p => !p.actual))
     await revoke(readGrant)
     await api(viewer, url, 'telemetry/read', { id }, 403)
     const space = await api(admin, url, 'spaces', { slug: 'west', name: '另一区域' })
