@@ -32,19 +32,19 @@ func Bootstrap() string {
 
 func archFor(header string) string {
 	switch header {
-	case "matrestra-v1 Linux x86_64", "matrestra-v1 Linux amd64":
+	case "matrestra-v2 Linux x86_64", "matrestra-v2 Linux amd64":
 		return "amd64"
-	case "matrestra-v1 Linux aarch64", "matrestra-v1 Linux arm64":
+	case "matrestra-v2 Linux aarch64", "matrestra-v2 Linux arm64":
 		return "arm64"
-	case "matrestra-v1 Linux armv7l":
+	case "matrestra-v2 Linux armv7l":
 		return "arm"
-	case "matrestra-v1 Linux i686":
+	case "matrestra-v2 Linux i686":
 		return "386"
-	case "matrestra-v1 Linux riscv64":
+	case "matrestra-v2 Linux riscv64":
 		return "riscv64"
-	case "matrestra-v1 Linux ppc64le":
+	case "matrestra-v2 Linux ppc64le":
 		return "ppc64le"
-	case "matrestra-v1 Linux s390x":
+	case "matrestra-v2 Linux s390x":
 		return "s390x"
 	}
 	return ""
@@ -115,7 +115,15 @@ func (b *Bundle) start(action string, in io.Writer, out *bufio.Reader) error {
 	if _, err = fmt.Fprintf(in, "%d %x %s %s\n", len(img.data), img.digest, arch, action); err != nil {
 		return preflight.ErrBootstrap
 	}
-	if _, err = io.Copy(in, bytes.NewReader(img.data)); err != nil {
+	// Only the target can attest to the presence of a verified local copy.
+	// Do not infer hits from a previous connection, a host name or a task.
+	switch line(out) {
+	case fmt.Sprintf("matrestra-v2 cached %x", img.digest):
+	case fmt.Sprintf("matrestra-v2 upload %x", img.digest):
+		if _, err = io.Copy(in, bytes.NewReader(img.data)); err != nil {
+			return preflight.ErrBootstrap
+		}
+	default:
 		return preflight.ErrBootstrap
 	}
 	if line(out) != "matrestra-v1 "+arch+" "+action {
