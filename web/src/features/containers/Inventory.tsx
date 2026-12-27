@@ -1,19 +1,16 @@
 import NextStep from '../../patterns/NextStep'
-import { PageLink } from '../../patterns/Navigation'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { useState } from 'react'
-import { Alert, Button, Input, Tabs, Tag } from 'antd'
+import { Alert, Button, Input, Tabs } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
 import type { Client } from '../../api/client'
 import type { ContainerHost, ContainerItem, ContainerPage } from '../../api/generated'
 import { LoadState, Panel } from '../../ui'
 import { useQuery } from '../../patterns/useQuery'
-import { Code, Hosts, HostFacts, Mounts, reference, target } from './Common'
+import { Code, Hosts, HostFacts, reference, status, target } from './Common'
 import s from '../../patterns/Fields.module.css'
+import RuntimeList from './RuntimeList'
 
-const status: Record<string, string> = {
-  running: '运行中', created: '已创建', exited: '已退出', paused: '已暂停', restarting: '重启中',
-  healthy: '健康', unhealthy: '异常', starting: '启动中', dead: '已终止',
-}
 type Scope = { client: Client, host: ContainerHost }
 
 function Registry({ client, host }: Scope) {
@@ -40,48 +37,32 @@ function Registry({ client, host }: Scope) {
   </details>
 }
 
-function Container({ item: v, plan }: { item: ContainerItem, plan?: () => void }) {
-  return <div className={s.row}>
-    <div className={s.grow}>
-      <div className={s.actions}><strong>{v.name}</strong><Tag>{status[v.state] ?? v.state}</Tag>
-        {v.health && <Tag color={v.health === 'healthy' ? 'success' : 'warning'}>{status[v.health] ?? v.health}</Tag>}
-      </div>
-      <Code label="容器" value={v.id} />
-      <Code label="镜像" value={v.image} />
-      <details>
-        <summary>配置与挂载 · {v.mounts.length}</summary>
-        <div>用户 {v.user || '默认'} · 工作目录 {v.workingDir || '/'} · 网络 {v.network || '默认'}</div>
-        <div>{v.readOnly ? '只读根目录' : '可写根目录'} · {v.privileged ? '特权容器' : '非特权'} · 重启策略 {v.restart || 'no'}</div>
-        <div className={s.muted}>启动参数 {v.arguments} 项 · 环境变量 {v.environment} 项，隐藏具体值</div>
-        <Mounts items={v.mounts} />
-      </details>
-    </div>
-    {plan && <Button onClick={plan}>预览打包</Button>}
-  </div>
-}
-
 type Capture = (host: ContainerHost, item: ContainerItem) => void
 
-function Live({ client, host, capture, registry }: Scope & { capture?: Capture, registry: boolean }) {
-  const [read, enable] = useState(false)
+function Live({ client, host, capture, registry, control, review, direct, select, current }: Scope & {
+  capture?: Capture; registry: boolean; control: boolean; review: (id: string) => void
+  direct: boolean; current: string; select: (id: string) => void
+}) {
+  const [read, enable] = useState(direct)
   const info = useQuery(client, 'containerInventory', target(host), read)
   const v = info.data
   const changed = v && (v.host.engine !== host.engine || reference(v.host) !== reference(host) ||
     v.host.policyRevision !== host.policyRevision || v.host.credentialVersion !== host.credentialVersion ||
     v.host.platform !== host.platform || v.host.stage !== host.stage || v.host.projectId !== host.projectId)
   return <div className={s.stack}>
-    <HostFacts host={host} />
+    <details><summary>连接与引擎详情 · {host.platform}</summary><HostFacts host={host} /></details>
     {registry && host.registry && <Registry client={client} host={host} />}
     <div className={s.actions}>
       <Button aria-label="刷新清单" type="primary" icon={<ReloadOutlined />} loading={read && !v && !info.error}
         onClick={() => { enable(true); info.reload() }}>刷新清单</Button>
-      <span className={s.muted}>每次刷新均通过 SSH 重新查询。退出或停写后请再次刷新。</span>
+      <span className={s.muted}>通过 SSH 查询 Docker。刷新可查看服务器上所有已创建的容器。</span>
     </div>
     {info.error && <Alert type="error" title="清单查询失败，已清空上次结果" description={info.error} />}
     {changed && <Alert type="warning" title="目标配置已变化，请重新加载项目记录。" />}
     {v && !changed && <Tabs items={[
       { key: 'containers', label: '容器 ' + v.containers.length, children: v.containers.length
-        ? v.containers.map(x => <Container key={x.id} item={x} plan={capture && (() => capture(host, x))} />)
+        ? <RuntimeList client={client} inventory={v} control={control} review={review} current={current} select={select}
+            capture={capture && (item => capture(host, item))} />
         : <LoadState state="empty" /> },
       { key: 'images', label: '镜像 ' + v.images.length, children: v.images.length
         ? v.images.map(x => <div className={s.row} key={x.id}><div className={s.grow}>
@@ -99,21 +80,40 @@ function Live({ client, host, capture, registry }: Scope & { capture?: Capture, 
   </div>
 }
 
-export default function Inventory({ client, page, capture, project }: { client: Client, page: ContainerPage, capture: Capture, project: string }) {
-  const [selected, choose] = useState('')
-  const host = page.targets.find(v => v.targetId === selected) ?? page.targets[0]
+export default function Inventory({ client, page, capture, project, review }: {
+  client: Client, page: ContainerPage, capture: Capture, project: string, review: (id: string) => void
+}) {
+  const { params, replaceQuery } = useNavigation()
+  const targetId = params.get('target')
+  const current = params.get('container') ?? ''
+  const invalid = params.getAll('target').length > 1 || params.getAll('container').length > 1 ||
+    (params.has('container') && (!targetId || !/^[a-f0-9]{64}$/.test(current))) ||
+    (targetId !== null && (params.get('project') !== project || !page.targets.some(v => v.targetId === targetId)))
+  const host = invalid ? undefined : targetId ? page.targets.find(v => v.targetId === targetId) : page.targets[0]
+  function choose(id: string, container = '') {
+    replaceQuery(q => {
+      q.set('project', project)
+      if (id) q.set('target', id)
+      else q.delete('target')
+      if (container) q.set('container', container)
+      else q.delete('container')
+    })
+  }
+  if (invalid) return <Alert type="warning" title="链接中的容器主机不可用或目标不明确，请重新选择。"
+    action={<Button onClick={() => choose('')}>返回主机清单</Button>} />
   if (!host) return <NextStep kind="required"
-    message="当前项目没有可用的容器主机。请核对容器模块已启用、宿主已配置容器主机，再关联项目环境的服务器、核验 SSH 指纹并登记部署目标。返回后刷新主机清单。"
+    message="当前项目没有可用的容器主机。请在项目内接入服务器、核验 SSH 并设置部署目标，然后在此连接 Docker。"
     action={<>
-      <PageLink to="modules" label="查看模块自检" />
+      <PageLink to="projects" params={{ project, tab: 'delivery', panel: 'hosts' }} label="接入项目服务器" />
       <PageLink to="projects" params={{ project }} label="前往项目管理" />
       <PageLink to="ssh" label="核对 SSH 接入" />
       <PageLink to="delivery" params={{ project, panel: 'deploy' }} label="查看部署目标" />
     </>} />
   return <Panel title="主机清单">
     <div className={s.stack}>
-      <Hosts label="清单主机" hosts={page.targets} host={host} choose={choose} />
-      <Live key={JSON.stringify(host)} client={client} host={host} capture={page.canCapture ? capture : undefined} registry={page.canImage} />
+      <Hosts label="清单主机" hosts={page.targets} host={host} choose={id => choose(id)} />
+      <Live key={JSON.stringify(host)} client={client} host={host} capture={page.canCapture ? capture : undefined} registry={page.canImage}
+        control={page.canControl} current={current} review={review} direct={!!targetId} select={id => choose(host.targetId, id)} />
     </div>
   </Panel>
 }
