@@ -86,7 +86,7 @@ var Endpoints = []Endpoint{
 
 	{"deliveryProductDefinitions", "POST", "/api/v1/delivery/products", ProductDefinitions{}, ProjectRef{}},
 	{"deliveryProductApply", "POST", "/api/v1/delivery/products/apply", ProductDefinition{}, ProductDefinition{}},
-	{"projectServiceApply", "POST", "/api/v1/delivery/services/apply", ProjectService{}, ProjectService{}},
+	{"projectServiceApply", "POST", "/api/v1/delivery/services/apply", ProjectService{}, ProjectServiceChange{}},
 	{"deployTargets", "POST", "/api/v1/delivery/targets", TargetPage{}, ProjectRef{}},
 	{"targetPreview", "POST", "/api/v1/delivery/targets/preview", TargetImpact{}, DeployConfig{}},
 	{"targetReview", "POST", "/api/v1/delivery/targets/review", Ticket{}, TargetReview{}},
@@ -123,6 +123,7 @@ var Endpoints = []Endpoint{
 	{"repoLock", "POST", "/api/v1/delivery/repositories/lock", RepoLock{}, RepoRef{}},
 
 	{"opsList", "GET", "/api/v1/ops", OpsPage{}, nil},
+	{"opsTargetSave", "POST", "/api/v1/ops/targets/save", OpsSavedTarget{}, OpsSavedTarget{}},
 	{"opsHost", "POST", "/api/v1/ops/host", OpsHostPage{}, OpsHostQuery{}},
 	{"opsHostReview", "POST", "/api/v1/ops/host/review", Ticket{}, OpsHostCommand{}},
 	{"opsHostApply", "POST", "/api/v1/ops/host/apply", OpsReceipt{}, OpsHostApply{}},
@@ -198,6 +199,8 @@ var Endpoints = []Endpoint{
 
 	{"graphStart", "POST", "/api/v1/engine/start", GraphRun{}, StartGraph{}},
 	{"graphHistory", "POST", "/api/v1/engine/history", []GraphRun{}, GraphRef{}},
+	{"graphHistoryPage", "POST", "/api/v1/engine/history/page", GraphHistoryPage{}, GraphHistoryFilter{}},
+	{"graphServiceLinks", "POST", "/api/v1/engine/service-links", []GraphServiceLink{}, GraphServiceQuery{}},
 	{"graphTasks", "POST", "/api/v1/engine/tasks", TaskPage{}, GraphTaskQuery{}},
 	{"graphProgress", "POST", "/api/v1/engine/progress", RunDetail{}, RunRef{}},
 	{"graphCancel", "POST", "/api/v1/engine/cancel", Done{}, RunRef{}},

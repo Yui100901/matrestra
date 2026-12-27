@@ -104,7 +104,8 @@
     "migrations": [
       "001_ops.sql",
       "002_host.sql",
-      "003_policies.sql"
+      "003_policies.sql",
+      "004_saved_targets.sql"
     ],
     "page": {
       "title": "分批运维",

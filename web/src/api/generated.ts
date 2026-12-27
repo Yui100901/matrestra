@@ -1005,7 +1005,16 @@ export interface ProductDefinitions {
 export interface ProjectRef {
   id: string;
 }
+export interface ProjectServiceAddress {
+  name: string;
+  url: string;
+}
 export interface ProjectService {
+  serviceType?: string;
+  description?: string;
+  addresses?: Array<ProjectServiceAddress>;
+  products?: Array<string>;
+  remove?: boolean;
   projectId: string;
   service: string;
   name: string;
@@ -1022,7 +1031,21 @@ export interface ProjectUse {
   entry: string;
   field: string;
 }
+export interface ProjectServiceChange {
+  serviceType?: string;
+  description?: string;
+  addresses?: Array<ProjectServiceAddress>;
+  products?: Array<string>;
+  remove?: boolean;
+  projectId: string;
+  service: string;
+  name: string;
+  revision: number;
+  machine?: ProjectUse | null;
+  requestId?: string;
+}
 export interface DeployTarget {
+  remove?: boolean;
   id: string;
   revision: number;
   projectId: string;
@@ -1050,6 +1073,7 @@ export interface TargetImpact {
   plans: number;
 }
 export interface DeployConfig {
+  remove?: boolean;
   id: string;
   revision: number;
   projectId: string;
@@ -1505,6 +1529,16 @@ export interface RepoRef {
   projectId: string;
   revision: number;
 }
+export interface OpsSavedTarget {
+  id: string;
+  revision: number;
+  name: string;
+  tags: Array<string>;
+  include: Array<string>;
+  exclude: Array<string>;
+  requestId?: string;
+  remove?: boolean;
+}
 export interface OpsDefinition {
   id: string;
   revision: number;
@@ -1560,6 +1594,7 @@ export interface OpsTick {
   runId: string;
 }
 export interface OpsPage {
+  savedTargets?: Array<OpsSavedTarget>;
   plans: Array<OpsPlan>;
   runs: Array<OpsSummary>;
   earlierRuns?: Array<OpsSummary>;
@@ -2462,6 +2497,11 @@ export interface SettingApply {
   change: SettingChange;
   token: string;
 }
+export interface ProjectSceneImpact {
+  id: string;
+  name: string;
+  environment: string;
+}
 export interface ProjectRemoval {
   id: string;
   name: string;
@@ -2469,6 +2509,7 @@ export interface ProjectRemoval {
   fields: Array<string>;
 }
 export interface ProjectImpact {
+  sceneDetails: Array<ProjectSceneImpact>;
   environmentDetails: Array<ProjectEnvironment>;
   removals: Array<ProjectRemoval>;
   nextRevision: number;
@@ -2528,6 +2569,27 @@ export interface StartGraph {
   entry: string;
   inputs: Array<GraphValue>;
   key: string;
+}
+export interface GraphHistoryPage {
+  items: Array<GraphRun>;
+  more: boolean;
+}
+export interface GraphHistoryFilter {
+  id: string;
+  version?: number;
+  before?: string;
+  status?: string;
+  search?: string;
+  parent?: string;
+}
+export interface GraphServiceLink {
+  graphId: string;
+  draft: boolean;
+  published: boolean;
+}
+export interface GraphServiceQuery {
+  projectId: string;
+  targetId: string;
 }
 export interface GraphTaskQuery {
   state: string;
@@ -4812,7 +4874,7 @@ export interface Requests {
   migrationApply: MigrationApply;
   deliveryProductDefinitions: ProjectRef;
   deliveryProductApply: ProductDefinition;
-  projectServiceApply: ProjectService;
+  projectServiceApply: ProjectServiceChange;
   deployTargets: ProjectRef;
   targetPreview: DeployConfig;
   targetReview: TargetReview;
@@ -4844,6 +4906,7 @@ export interface Requests {
   repoApply: RepoApply;
   repoLock: RepoRef;
   opsList: undefined;
+  opsTargetSave: OpsSavedTarget;
   opsHost: OpsHostQuery;
   opsHostReview: OpsHostCommand;
   opsHostApply: OpsHostApply;
@@ -4912,6 +4975,8 @@ export interface Requests {
   projectCheck: ProjectUse;
   graphStart: StartGraph;
   graphHistory: GraphRef;
+  graphHistoryPage: GraphHistoryFilter;
+  graphServiceLinks: GraphServiceQuery;
   graphTasks: GraphTaskQuery;
   graphProgress: RunRef;
   graphCancel: RunRef;
@@ -5209,6 +5274,7 @@ export interface Responses {
   repoApply: RepoSet;
   repoLock: RepoLock;
   opsList: OpsPage;
+  opsTargetSave: OpsSavedTarget;
   opsHost: OpsHostPage;
   opsHostReview: Ticket;
   opsHostApply: OpsReceipt;
@@ -5277,6 +5343,8 @@ export interface Responses {
   projectCheck: Done;
   graphStart: GraphRun;
   graphHistory: Array<GraphRun>;
+  graphHistoryPage: GraphHistoryPage;
+  graphServiceLinks: Array<GraphServiceLink>;
   graphTasks: TaskPage;
   graphProgress: RunDetail;
   graphCancel: Done;
@@ -5574,6 +5642,7 @@ export const endpoints = {
   repoApply: { method: "POST", path: "/api/v1/delivery/repositories/apply" }, // RepoSet
   repoLock: { method: "POST", path: "/api/v1/delivery/repositories/lock" }, // RepoLock
   opsList: { method: "GET", path: "/api/v1/ops" }, // OpsPage
+  opsTargetSave: { method: "POST", path: "/api/v1/ops/targets/save" }, // OpsSavedTarget
   opsHost: { method: "POST", path: "/api/v1/ops/host" }, // OpsHostPage
   opsHostReview: { method: "POST", path: "/api/v1/ops/host/review" }, // Ticket
   opsHostApply: { method: "POST", path: "/api/v1/ops/host/apply" }, // OpsReceipt
@@ -5642,6 +5711,8 @@ export const endpoints = {
   projectCheck: { method: "POST", path: "/api/v1/projects/check" }, // Done
   graphStart: { method: "POST", path: "/api/v1/engine/start" }, // GraphRun
   graphHistory: { method: "POST", path: "/api/v1/engine/history" }, // Array<GraphRun>
+  graphHistoryPage: { method: "POST", path: "/api/v1/engine/history/page" }, // GraphHistoryPage
+  graphServiceLinks: { method: "POST", path: "/api/v1/engine/service-links" }, // Array<GraphServiceLink>
   graphTasks: { method: "POST", path: "/api/v1/engine/tasks" }, // TaskPage
   graphProgress: { method: "POST", path: "/api/v1/engine/progress" }, // RunDetail
   graphCancel: { method: "POST", path: "/api/v1/engine/cancel" }, // Done
