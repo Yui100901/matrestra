@@ -3,6 +3,7 @@ import { launch, withHost } from './runtime.mjs'
 import { acknowledge, api, assign, bootstrap, box, button, enable, field, member, newProjectFrom, noOverflow, saveProject, settledDialog, text } from './live.mjs'
 import { delayedPreview, pinnedEntry, requireSelection, selectSceneOption } from './scene-preview.mjs'
 import { exercise, sizes } from './scene-replay.mjs'
+import { definitionSaves } from './definition-saves.mjs'
 import { commands } from './commerce.mjs'
 import { registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
@@ -288,4 +289,5 @@ async function flows(viewport, watch) {
 const browser = await launch()
 try {
   await exercise(browser, { iot, flows })
+  if (!process.env.MATRESTRA_SCENE_REPLAY && !process.env.MATRESTRA_SCENE_PATH) await definitionSaves(browser)
 } finally { await browser.close() }
