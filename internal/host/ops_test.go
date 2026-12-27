@@ -44,7 +44,7 @@ func operations(t *testing.T, optional ...module.Bundle) *opsLab {
 	r := &opsLab{roleLab: h, actor: actor, binding: binding, worker: work.NewWorker(h.bus), version: 1}
 	r.svc = &op.Service{Runtime: h.runtime(), Commands: []string{"uptime"}, Lifecycle: true, ConfigVersion: "v1",
 		Freeze: func(_ context.Context, _ *sql.Tx, _ access.Subject, id string) (contract.Target, error) {
-			return contract.Target{Binding: api.SSHBinding{SSHRef: api.SSHRef{NodeID: id, NodeRevision: 1, Revision: 1}, SSHConfig: api.SSHConfig{Version: r.version}, Trusted: api.SSHIdentity{Fingerprint: "host-" + id}}}, nil
+			return contract.Target{Binding: api.SSHBinding{SSHRef: api.SSHRef{NodeID: id, NodeRevision: 1, Revision: 1}, SSHConfig: api.SSHConfig{User: "ci", Version: r.version}, Trusted: api.SSHIdentity{Fingerprint: "host-" + id}}}, nil
 		},
 		Resolve: func(_ context.Context, _ *sql.Tx, _ string, id string) (api.NodeDetail, error) {
 			return api.NodeDetail{Node: api.Node{ID: id, Kind: "server", Revision: 1, Name: id}}, nil
@@ -83,13 +83,36 @@ func applyOps(t *testing.T, s *op.Service, ctx context.Context, ch api.OpsChange
 	if err != nil {
 		t.Fatal(ch.Action, "preflight", err)
 	}
-	ticket, err := s.Review(ctx, api.OpsReview{ID: p.ID, Proof: operatorProof()})
-	if err != nil {
-		t.Fatal(ch.Action, "review", err)
+	d := p.Definition
+	direct := ch.Action == "save" && d.Cron == "" && p.Previous == nil && len(p.Affected) == 0 || ch.Action == "run" && d.Kind == "read"
+	high := ch.Action != "save" && ch.Action != "resolve" && (d.Kind == "restart" || d.Kind == "offline")
+	if p.RequiresConfirmation == direct || p.RequiresProof != high {
+		t.Fatal("incorrect preview class", p.Action, d.Kind)
 	}
-	out, err := s.Apply(ctx, api.OpsApply{ID: p.ID, Token: ticket.Token})
+	in := api.OpsApply{ID: p.ID}
+	if !direct {
+		if _, err := s.Apply(ctx, in); !errors.Is(err, access.ErrDenied) {
+			t.Fatal("missing ticket", ch.Action, err)
+		}
+		review := api.OpsReview{ID: p.ID}
+		if high {
+			if _, err := s.Review(ctx, review); err == nil {
+				t.Fatal("missing proof", ch.Action)
+			}
+			review.Proof = operatorProof()
+		}
+		ticket, err := s.Review(ctx, review)
+		if err != nil {
+			t.Fatal(ch.Action, "review", err)
+		}
+		in.Token = ticket.Token
+	}
+	out, err := s.Apply(ctx, in)
 	if err != nil {
 		t.Fatal(ch.Action, "apply", err)
+	}
+	if _, err = s.Apply(ctx, in); err == nil {
+		t.Fatal("duplicate", ch.Action)
 	}
 	return out
 }
@@ -156,7 +179,7 @@ func TestOpsFreezePermissionsAndSchedule(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.version++
-	if _, err = r.svc.Review(r.actor, api.OpsReview{ID: p.ID, Proof: operatorProof()}); !errors.Is(err, access.ErrConflict) {
+	if _, err = r.svc.Review(r.actor, api.OpsReview{ID: p.ID}); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("revision", err)
 	}
 	_, reader, _ := r.operator(t, "inspector", "ops.read", "ops.file_read", "ssh.read", "ssh.use")
@@ -210,7 +233,7 @@ func TestOpsFreezePermissionsAndSchedule(t *testing.T) {
 	if err = r.s.Withdraw(r.admin, withdraw(r.binding)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = r.svc.Review(r.actor, api.OpsReview{ID: p.ID, Proof: operatorProof()}); !errors.Is(err, access.ErrDenied) {
+	if _, err = r.svc.Review(r.actor, api.OpsReview{ID: p.ID}); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("withdrawn", err)
 	}
 }
