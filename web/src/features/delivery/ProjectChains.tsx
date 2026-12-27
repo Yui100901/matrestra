@@ -11,6 +11,9 @@ import { useAction } from '../../patterns/useAction'
 import { useRead } from '../../patterns/useRead'
 import { useQuery } from '../../patterns/useQuery'
 import { useDraft } from '../../patterns/useDraft'
+import EditorModal from '../../patterns/EditorModal'
+import { Versions } from '../engine/GraphOverview'
+import { chainList, initialFilter } from './ProjectChainList'
 import type { Context } from '../account/Workspace'
 import { channels, delay, named, title } from '../engine/model'
 import { hostLabel, hostPin, imageFromArtifact, withImage } from '../engine/dockerSteps'
@@ -242,7 +245,9 @@ export default function ProjectChains(props: Props) {
   const query = useQuery(client, 'graphDetail', { id, version: 0 }, !!id && read)
   const record = query.data
   const all = list.data?.filter(v => v.projectId === project.id)
-  const items = serviceTarget ? links.data && all?.filter(v => linked.has(v.id)) : all
+  const visible = serviceTarget ? links.data && all?.filter(v => linked.has(v.id)) : all
+  const [filter, setFilter] = useState(initialFilter)
+  const items = visible && chainList(visible, filter)
   const newForm = !id && create && creating
   const active = read && (!!id || newForm)
   const catalog = useRead(client, 'graphSteps', active)
@@ -270,7 +275,7 @@ export default function ProjectChains(props: Props) {
     machineName: machine => servers.find(v => v.value === machine.reference && v.use.target === machine.target)?.label ?? machine.target,
     refresh: () => { update(undefined); builds.reload(); targets.reload(); detail.reload(); docker.reload() },
     renderProfile: builds.data?.canConfigure ? (profile, change) =>
-      <ProjectChainsProfile client={client} project={project} profile={profile} bind={saved => {
+      <ProjectChainsProfile client={client} project={project} services={targets.data?.services ?? []} profile={profile} bind={saved => {
         update([...scope.profiles.filter(v => v.id !== saved.id), saved])
         detail.reload()
         change(pin(saved))
@@ -341,13 +346,28 @@ export default function ProjectChains(props: Props) {
           {create && !newForm && <Button type="primary" icon={<PlusOutlined />} onClick={() => start(true)}>新建执行链</Button>}
           <Button onClick={() => { void list.reload(); if (serviceTarget) { links.reload(); targets.reload() } }}>刷新</Button>
         </div>}>
-          {!items ? <LoadState state="loading" /> : !items.length ?
+          {!!visible?.length && <div className={s.stack}>
+            <div className={s.fields}>
+              <Input aria-label="查找项目执行链" placeholder="名称、执行链编号或最近运行编号" allowClear value={filter.search}
+                onChange={e => setFilter({ ...filter, search: e.target.value })} />
+              <Select aria-label="筛选执行链状态" value={filter.state} onChange={state => setFilter({ ...filter, state })}
+                options={Object.entries({ '': '全部状态', draft: '尚未发布', unpublished: '已发布，有新草稿', published: '全部已发布',
+                  running: '最近运行中', failed: '最近异常或待核对', success: '最近成功', unused: '尚未运行' }).map(([value, label]) => ({ value, label }))} />
+              <Select aria-label="执行链排序" value={filter.order} onChange={order => setFilter({ ...filter, order })}
+                options={[{ value: '', label: '默认排序' }, { value: 'recent', label: '最近运行优先' }, { value: 'name', label: '按名称排序' }]} />
+            </div>
+            {(filter.state || filter.search || filter.order) && <div className={s.actions}>
+              <span>匹配 {items?.length ?? 0} / {visible.length} 条</span><Button size="small" onClick={() => setFilter(initialFilter)}>清空筛选</Button>
+            </div>}
+          </div>}
+          {!items ? <LoadState state="loading" /> : !items.length && !!visible?.length ? <p>没有符合筛选条件的执行链。</p> : !items.length ?
             <div>{serviceTarget ? '尚无匹配此服务的可见执行链。' : create ? '新建普通执行链可直接试运行，也可以通过预设连接仓库、构建配置和部署服务。' : '暂无可见执行链。新建需要项目管理和执行图创建权限。'}</div> :
             items.map(v => <div className={s.row} key={v.id}>
               <div className={s.grow}><strong>{v.name}</strong>
                 {linked.has(v.id) && <div>{linked.get(v.id)?.draft && <Tag>草稿关联</Tag>}{linked.get(v.id)?.published && <Tag>发布版关联</Tag>}</div>}
                 <div><Tag color={v.latest ? 'green' : 'default'}>{v.latest ? '已发布 v' + v.latest : '未发布'}</Tag>
                   {v.revision !== v.publishedRevision && '草稿修订 ' + v.revision}</div>
+                <div className={s.code}>{v.id}</div>
               </div>
               <div className={s.grow}>{v.recent ? <>最近运行 · {runStatus(v.recent.status)}
                 <div className={s.muted}>{new Date(v.recent.startedAt).toLocaleString()}</div></> : '尚未运行'}</div>
@@ -357,6 +377,7 @@ export default function ProjectChains(props: Props) {
                   <Button type="primary" icon={<PlayCircleOutlined />} onClick={() => show({ id: v.id, tab: 'runs' })}>{history ? '查看运行记录' : '运行与记录'}</Button>
                   <Button onClick={() => show({ id: v.id, tab: 'rules' })}>触发规则</Button>
                   <Button onClick={() => show({ id: v.id, tab: 'versions' })}>版本历史</Button>
+                  <Button onClick={() => show({ id: v.id, tab: 'compare' })}>对比草稿</Button>
                 </>}
               </div>
             </div>)}
@@ -364,7 +385,13 @@ export default function ProjectChains(props: Props) {
         {newForm && (ready && catalog.data && (repos.data || repos.error) ?
           <NewChain {...props} scope={scope} steps={catalog.data} hasRepository={!!repos.data?.set.items.length}
             services={targets.data?.services ?? []} targetId={targetId || serviceTarget} profileId={profileId} saved={open} cancel={() => open('')} /> : <LoadState state="loading" />)}
-        {(modal || pinned || history && chain) && (record ? <Runs context={props} base={record} tab={modal?.tab ?? 'runs'}
+        {modal?.tab === 'compare' && <EditorModal title="草稿与发布版本" width={850} onCancel={() => show(undefined)}
+          footer={<div className={s.actions}><Button onClick={() => show(undefined)}>关闭比较</Button>
+            {record && <Button type="primary" onClick={() => open(record.id)}>打开当前草稿</Button>}</div>}>
+          {record ? <Versions context={props} graph={{ ...record, draft: { nodes: record.draft.nodes ?? [], edges: record.draft.edges ?? [] } }} initial={0} /> :
+            <LoadState state="loading" />}
+        </EditorModal>}
+        {modal?.tab !== 'compare' && (modal || pinned || history && chain) && (record ? <Runs context={props} base={record} tab={modal?.tab ?? 'runs'}
           close={() => { if (pinned || history && chain) open(''); else { show(undefined); void list.reload() } }} /> : <LoadState state="loading" />)}
       </>}
     </div>

@@ -36,7 +36,7 @@ function Rename({ context, graph, close, saved }: Props & { close: () => void; s
   </EditorModal>
 }
 
-function Versions({ context: { client }, graph, initial }: Props & { initial: number }) {
+export function Versions({ context: { client }, graph, initial }: Props & { initial: number }) {
   const [left, from] = useState(initial ? Math.max(0, initial - 1) : graph.latest)
   const [right, to] = useState(initial)
   const previous = useQuery(client, 'graphVersion', { id: graph.id, version: left }, left > 0)

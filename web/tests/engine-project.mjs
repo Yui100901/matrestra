@@ -9,6 +9,19 @@ import { dockerInputs, imageFromArtifact, imagePlan, withImage } from '../src/fe
 import { batches, candidates, firstRelease, preferredProduct, runtimeChoices } from '../src/features/delivery/ProjectChainsBatches.ts'
 import { matchingRuns, runEvidence, stepReason } from '../src/features/engine/runEvidence.ts'
 import { deliveryPanel } from '../src/features/projects/projectSections.ts'
+import { chainList, initialFilter } from '../src/features/delivery/ProjectChainList.ts'
+
+test('project chains search revisions and latest activities without mutating source order', () => {
+  const a = { id: 'a', name: 'API', latest: 1, revision: 3, publishedRevision: 2, recent: { id: 'RunA', startedAt: 10, status: 'partial' } }
+  const b = { id: 'b', name: '清单', latest: 0, revision: 2 }
+  const c = { id: 'c', name: 'web', latest: 1, revision: 1, publishedRevision: 1, recent: { id: 'RunC', startedAt: 20, status: 'success' } }
+  const all = [a, b, c]
+  assert.deepEqual(chainList(all, { ...initialFilter, search: 'runa', state: 'failed' }), [a])
+  assert.deepEqual(chainList(all, { ...initialFilter, state: 'unpublished' }), [a])
+  assert.deepEqual(chainList(all, { ...initialFilter, state: 'draft' }), [b])
+  assert.deepEqual(chainList(all, { ...initialFilter, order: 'recent' }), [c, a, b])
+  assert.deepEqual(all, [a, b, c])
+})
 
 const chain = fragment({ recipe: 'BUILD_DISTRIBUTE', profile: 'compile@3', target: 'service@5', repository: true, product: 'product_web_id' })
 const target = { id: 'service', revision: 5, stage: 'production', machine: { target: 'server-b' } }
