@@ -240,6 +240,7 @@ export async function checkGroupDevice(browser) {
         const refresh = page.waitForRequest(directoryPath)
         resume()
         await refresh
+        await text(page, '正在核对权限目录，完成后可继续预览。').waitFor()
         await candidates.waitFor({ state: 'hidden' })
         assert.ok(await submit.isDisabled())
         await page.mouse.up()
@@ -324,12 +325,6 @@ export async function checkGroupDevice(browser) {
     await click('编辑授权组')
     await click('取消编辑')
     assert.ok(await button(page, '编辑授权组').evaluate(el => document.activeElement === el))
-    // The owner's fallback ID wraps onto an additional line at 320 px.
-    const original = page.viewportSize()
-    for (const size of [{ width: 320, height: 760 }, desktop, original]) {
-      await page.setViewportSize(size)
-      await checkEditDuringRead(page, writes, people[1])
-    }
     await page.goBack()
     await button(page, title).waitFor()
     assert.equal(await filter.inputValue(), '两人')
@@ -338,6 +333,15 @@ export async function checkGroupDevice(browser) {
       await page.goto(url + route + '?group=' + key)
       await page.getByText(/授权组不可用，请重新选择/).waitFor()
       assert.equal(await button(page, '编辑授权组').count(), 0)
+    }
+    // Repeat from a saved URL in a fresh document. The original create
+    // and immediate return to the filtered list are checked independently.
+    await page.goto(url + route + '?group=' + group.id)
+    // The owner's fallback ID wraps onto an additional line at 320 px.
+    const original = page.viewportSize()
+    for (const size of [{ width: 320, height: 760 }, desktop, original]) {
+      await page.setViewportSize(size)
+      await checkEditDuringRead(page, writes, people[1])
     }
     // Withdrawal remains possible after losing delegation, without
     // regenerating the remaining member's binding or adding a new scope.

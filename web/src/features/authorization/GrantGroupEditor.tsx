@@ -118,6 +118,7 @@ export default function GrantGroupEditor({ data, eligibility, selection, draft, 
       {tooMany && <Alert type="warning" title="成员数与范围数的乘积不能超过 1,000。" />}
       {unavailable && data.state === 'ready' && <Alert type="warning" title="请核对角色状态、委派范围和有效期。扩大授权时也会复核原创建者资格。" />}
       {stale && !busy && !blocked && <Alert type="warning" title={old ? '组或角色修订已变化，请取消后重新核对。' : '角色修订已变化或不可用，请重新选择角色和范围。'} />}
+      {!old && data.state === 'checking' && <span role="status">正在核对权限目录，完成后可继续预览。</span>}
       {!old && controls}
     </div>
   </Panel>
