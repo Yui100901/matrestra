@@ -104,7 +104,7 @@ func (s *Service) Logout(ctx context.Context) error {
 func (s *Service) Sessions(ctx context.Context) ([]api.ActiveSession, error) {
 	list := []api.ActiveSession{}
 	err := s.run(ctx, "account.sessions", "", func(ctx context.Context, tx *sql.Tx, a identity) error {
-		rows, err := tx.QueryContext(ctx, `SELECT id,created_at,expires_at,id=? FROM sessions WHERE member_id=? AND epoch=?
+		rows, err := tx.QueryContext(ctx, `SELECT id,created_at,expires_at,id=?,marker,client_system,client_browser FROM sessions WHERE member_id=? AND epoch=?
    AND expires_at>? ORDER BY created_at DESC,id`, a.session, a.member.ID, a.epoch, s.bus.Now().UnixMilli())
 		if err != nil {
 			return err
@@ -112,7 +112,7 @@ func (s *Service) Sessions(ctx context.Context) ([]api.ActiveSession, error) {
 		defer rows.Close()
 		for rows.Next() {
 			var row api.ActiveSession
-			if err := rows.Scan(&row.ID, &row.CreatedAt, &row.ExpiresAt, &row.Current); err != nil {
+			if err := rows.Scan(&row.ID, &row.CreatedAt, &row.ExpiresAt, &row.Current, &row.Marker, &row.System, &row.Browser); err != nil {
 				return err
 			}
 			list = append(list, row)
@@ -128,7 +128,8 @@ func (s *Service) Sessions(ctx context.Context) ([]api.ActiveSession, error) {
 func (s *Service) Revoke(ctx context.Context, in api.RevokeSession) error {
 	const action = "account.revoke"
 	return s.run(ctx, action, "", func(ctx context.Context, tx *sql.Tx, a identity) error {
-		res, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE member_id=? AND id=?", a.member.ID, in.ID)
+		res, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE member_id=? AND id=? AND id<>? AND epoch=? AND expires_at>?`,
+			a.member.ID, in.ID, a.session, a.epoch, s.bus.Now().UnixMilli())
 		if err != nil {
 			return err
 		}

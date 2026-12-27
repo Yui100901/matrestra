@@ -3627,6 +3627,9 @@ export interface PasswordChange {
   next: string;
 }
 export interface ActiveSession {
+  marker: string;
+  system?: string;
+  browser?: string;
   id: string;
   createdAt: number;
   expiresAt: number;

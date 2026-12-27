@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, App, Button, Form, Input, Space } from 'antd'
 import { DesktopOutlined } from '@ant-design/icons'
 import { Failure, reason } from '../../api/client'
@@ -11,63 +11,85 @@ import Authenticator from './Authenticator'
 import { secretRules } from './rules'
 import s from './account.module.css'
 
-const stamp = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })
+const stamp = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'medium', hour12: false })
 
-// The server does not record IP or device metadata. This describes only
-// the browser displaying this page. Never send, persist or render the UA.
-function currentBrowser() {
-  const ua = navigator.userAgent
-  const browser = /Edg(?:A|iOS)?\//.test(ua) ? 'Edge' : /Firefox|FxiOS/.test(ua) ? 'Firefox' :
-    /Chrome|CriOS/.test(ua) ? 'Chrome 系浏览器' : /Safari/.test(ua) ? 'Safari' : '浏览器'
-  const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' :
-    /Windows/.test(ua) ? 'Windows' : /Macintosh/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : ''
-  return [os, browser].filter(Boolean).join(' · ')
+function SessionSummary({ session }: { session: ActiveSession }) {
+  const source = [session.system, session.browser].filter(Boolean).join(' · ') || '未记录设备信息'
+  return <div>
+    <strong>会话标记 <code>{session.marker}</code></strong>
+    <div>{session.current ? '当前设备' : '其他会话'} · {source}</div>
+    <div>{stamp.format(session.createdAt)} 登录</div>
+    <div className={s.muted}>{stamp.format(session.expiresAt)} 到期</div>
+  </div>
 }
 
 function Sessions({ client }: Context) {
   const [list, setList] = useState<ActiveSession[]>()
   const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [target, setTarget] = useState<ActiveSession>()
+  const ticket = useRef(0)
   const { message } = App.useApp()
   const load = useCallback(async () => {
+    const request = ++ticket.current
+    setLoading(true)
     setError('')
-    try { setList(await client.call('sessions', undefined)) }
-    catch (e) { if (!client.signal.aborted) setError(reason(e)) }
+    try {
+      const sessions = await client.call('sessions', undefined)
+      if (ticket.current === request) setList(sessions)
+    } catch (e) {
+      if (ticket.current === request && !client.signal.aborted) setError(reason(e))
+    } finally {
+      if (ticket.current === request) setLoading(false)
+    }
   }, [client])
-  useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    void load()
+    return () => { ticket.current++ }
+  }, [load])
+  useEffect(() => {
+    if (!target) return
+    const timer = window.setTimeout(load, Math.max(0, target.expiresAt - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [load, target])
 
+  // A refresh may reorder or remove sessions. Never retarget an open review.
+  const valid = target && !target.current && list?.some(item => !item.current && item.id === target.id &&
+    item.marker === target.marker && item.createdAt === target.createdAt && item.expiresAt === target.expiresAt)
+  const blocked = busy || loading || !!error || !valid
   async function revoke() {
-    if (!target || target.current || busy) return
+    if (!target || blocked) return
     setBusy(true)
     try {
       await client.call('revoke', { id: target.id })
       void message.success('已撤销会话')
     } catch (e) {
-      if (!client.signal.aborted) void message.error(reason(e))
+      if (!client.signal.aborted) void message.error(e instanceof Failure && e.status === 403 ?
+        '会话已失效或不可撤销，请核对最新列表。' : reason(e))
     } finally {
       setBusy(false)
       setTarget(undefined)
       if (!client.signal.aborted) void load()
     }
   }
-  return <Panel title="本空间的登录会话" extra={<Button onClick={load}>刷新</Button>}>
-    {error ? <LoadState state="error" retry={load} /> : !list ? <LoadState state="loading" /> :
-      list.map(item => <div key={item.id} className={s.item}>
+  return <Panel title="本空间的登录会话" extra={<Button loading={loading} disabled={busy} onClick={load}>刷新</Button>}>
+    <p className={s.muted}>设备信息由登录客户端提供，仅供辨认。可在另一台设备上核对当前会话标记。</p>
+    {error && !target ? <LoadState state="error" retry={load} /> : !list ? <LoadState state="loading" /> :
+      list.map(item => <div key={item.id} role="group" aria-label={'会话 ' + item.marker} className={s.item}>
         <div className={s.info}>
           <DesktopOutlined />
-          <div>
-            <strong>{stamp.format(item.createdAt)} 登录</strong>
-            <div>{item.current ? '当前设备 · ' + currentBrowser() : '其他会话 · 未记录设备信息'}</div>
-            <div className={s.muted}>{stamp.format(item.expiresAt)} 到期</div>
-          </div>
+          <SessionSummary session={item} />
         </div>
         {item.current ? <Status tone="success">当前会话</Status>
-          : <Button danger onClick={() => setTarget(item)}>撤销</Button>}
+          : <Button danger disabled={loading || busy} onClick={() => { setTarget(item); void load() }}>撤销</Button>}
       </div>)}
     <Review open={Boolean(target)} title="撤销登录会话" action="确认撤销" danger="该会话将立即失效"
-      confirm={revoke} disabled={busy} close={() => setTarget(undefined)}>
-      {target && stamp.format(target.createdAt) + ' 登录的会话将被退出。'}
+      confirm={revoke} disabled={blocked} close={() => { if (!busy) setTarget(undefined) }}>
+      {target && <SessionSummary session={target} />}
+      {loading ? <span role="status">正在核对会话</span> : error ?
+        <Alert type="error" title={error} action={<Button onClick={load}>重试</Button>} /> :
+        !valid && <Alert type="warning" title="所选会话已失效，请取消并核对最新列表。" />}
     </Review>
   </Panel>
 }
