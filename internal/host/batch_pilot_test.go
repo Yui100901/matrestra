@@ -234,7 +234,7 @@ func (p *lampPilot) reconcile(t *testing.T, lost api.Batch) {
 		if id == "" || (p.applied[id] == "55") != (want[ch] == "executed") {
 			t.Fatal("check disagrees with local lamp log", ch)
 		}
-		ticket, err := s.ReviewCheck(p.observer, api.ActionCheck{ID: id, Finding: want[ch], Proof: operatorProof()})
+		ticket, err := s.ReviewCheck(p.observer, api.ActionCheck{ID: id, Finding: want[ch]})
 		if err != nil {
 			t.Fatal("review", ch, err)
 		}

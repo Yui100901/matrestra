@@ -1478,6 +1478,11 @@ export interface RuleTrial {
   reason: string;
   nextAt: number;
 }
+export interface RuleImpact {
+  member: string;
+  confirmation: boolean;
+  verification: boolean;
+}
 export interface RuleChange {
   id: string;
   revision: number;
@@ -1486,11 +1491,12 @@ export interface RuleChange {
 }
 export interface RuleReview {
   change: RuleChange;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface RuleApply {
   change: RuleChange;
-  token: string;
+  token?: string;
+  requestId?: string;
 }
 export interface RuleOutcome {
   reason: string;
@@ -2525,6 +2531,8 @@ export interface SceneChange {
   ref: OperationRef | null;
 }
 export interface SceneImpact {
+  confirmation: boolean;
+  verification: boolean;
   next: SceneChange;
   previous: SceneChange | null;
   added: Array<SceneBinding>;
@@ -2533,11 +2541,12 @@ export interface SceneImpact {
 }
 export interface SceneReview {
   change: SceneChange;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface SceneApply {
   change: SceneChange;
-  token: string;
+  token?: string;
+  requestId?: string;
 }
 export interface BatchSummary {
   parameters?: Array<BatchParameter>;
@@ -2621,7 +2630,7 @@ export interface BatchChoice {
 }
 export interface BatchReview {
   choice: BatchChoice;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface BatchApply {
   choice: BatchChoice;
@@ -2760,7 +2769,7 @@ export interface ActionQuery {
 export interface ActionCheck {
   id: string;
   finding: string;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface ApplyCheck {
   id: string;
@@ -3940,6 +3949,7 @@ export interface Requests {
   graphRules: GraphRef;
   graphWeek: WeekQuery;
   graphTrial: RuleSpec;
+  graphRulePreview: RuleChange;
   graphRuleReview: RuleReview;
   graphRuleApply: RuleApply;
   graphInvoke: RuleInvoke;
@@ -4246,6 +4256,7 @@ export interface Responses {
   graphRules: GraphRules;
   graphWeek: ScheduleWeek;
   graphTrial: RuleTrial;
+  graphRulePreview: RuleImpact;
   graphRuleReview: Ticket;
   graphRuleApply: GraphRule;
   graphInvoke: RuleOutcome;
@@ -4552,6 +4563,7 @@ export const endpoints = {
   graphRules: { method: "POST", path: "/api/v1/engine/rules" }, // GraphRules
   graphWeek: { method: "POST", path: "/api/v1/engine/week" }, // ScheduleWeek
   graphTrial: { method: "POST", path: "/api/v1/engine/rules/trial" }, // RuleTrial
+  graphRulePreview: { method: "POST", path: "/api/v1/engine/rules/preview" }, // RuleImpact
   graphRuleReview: { method: "POST", path: "/api/v1/engine/rules/review" }, // Ticket
   graphRuleApply: { method: "POST", path: "/api/v1/engine/rules/apply" }, // GraphRule
   graphInvoke: { method: "POST", path: "/api/v1/engine/invoke" }, // RuleOutcome

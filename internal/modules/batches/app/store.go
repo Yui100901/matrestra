@@ -186,7 +186,13 @@ func (s *Service) Apply(ctx context.Context, in api.BatchApply) (api.Batch, erro
 		if err != nil {
 			return err
 		}
-		if err = s.Consume(ctx, tx, in.Token, "batches.apply", in.Choice); err != nil {
+		command := acceptance{in.Choice, r}
+		if r.requiresProof() {
+			err = s.Consume(ctx, tx, in.Token, "batches.apply", command)
+		} else {
+			err = s.ConsumeImpact(ctx, tx, in.Token, "batches.apply", command)
+		}
+		if err != nil {
 			return err
 		}
 		if err = s.insert(ctx, tx, id, &r); err != nil {

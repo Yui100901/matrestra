@@ -38,7 +38,7 @@
 | #369 | actions/Actions.tsx | — | actionReviewCheck | actionCheck | actions/app/confirmation.go#ReviewCheck | actions/app/confirmation.go#CheckResult |
 | #369 | batches/Composer.tsx | batchPreview | batchReview | batchApply | batches/app/preview.go#Review | batches/app/store.go#Apply |
 | #369 | scenes/Editor.tsx | scenePreview | sceneReview | sceneApply | scenes/app/change.go#Review | scenes/app/change.go#Apply |
-| #369 | engine/Rules.tsx | — | graphRuleReview | graphRuleApply | engine/app/rules.go#RuleReview | engine/app/rules.go#RuleApply |
+| #369 | engine/Rules.tsx | graphRulePreview | graphRuleReview | graphRuleApply | engine/app/rules.go#RuleReview | engine/app/rules.go#RuleApply |
 | #369 | notifications/Channel.tsx | — | smtpReview | smtpApply | notifications/app/channel.go#Review | notifications/app/channel.go#Apply |
 | #369 | notifications/Notifications.tsx | — | emailReview | emailRequest | notifications/app/email.go#ReviewEmail | notifications/app/email.go#RequestEmail |
 | #369 | notifications/History.tsx | — | mailReview | mailApply | notifications/app/history.go#ReviewDecision | notifications/app/history.go#ApplyDecision |
@@ -236,35 +236,37 @@
 
 | 复核接口 | 动作和条件 | 基线 | 实际影响 | 拟议交互和理由 | 分支断言 | 结果 |
 | --- | --- | --- | --- | --- | --- | --- |
-| actionReview | 编辑参数、actionPreview | 无重验 | 固定节点、能力、通道和输入 | 预览，不投递 | 校验权限、许可与待核对记录 | 待测 |
-| actionReview | normal | 普通确认 | 真实单机动作 | 确认，设备可能立即执行 | 不消费票据，非空 token 拒绝，回执与结果分开 | 待测 |
-| actionReview | high | 重验 | 执行类型定义标为高风险的设备动作 | 重验，可能触发不可撤回的物理操作 | 按实时能力判定，绑定端点、输入和设备代次 | 待测 |
-| actionReview | 已执行的 previewId | 原成员查回执，不再消费 | 无新动作 | 直接，只恢复结果 | 另查读取权，不重复派发 | 待测 |
-| actionReviewCheck | executed | 重验 | 对未知结果记录已执行 | 确认，影响后续重试判断 | 限一次，不覆盖设备结果，不重发 | 待测 |
-| actionReviewCheck | not_executed | 重验 | 记录未执行的现场判断 | 确认，错误结论可能造成重复操作 | 迟到结果变化须重看，不能自动重发 | 待测 |
-| batchReview | batchPreview、batchRetry 预检 | 无重验 | 按冻结组生成批次和排除项 | 预览，不发动作 | 所有目标均不合格就阻止提交 | 待测 |
-| batchReview | 通过项全为普通动作 | 重验 | 按批次派发 | 确认，实际控制多台设备 | 列明排除项，改批次或换目标后重新计算 | 待测 |
-| batchReview | 通过项含高风险动作 | 重验 | 批量下发高风险控制 | 重验，多个现场设备可能同时受影响 | 独立快照审批仍有效才允许，绑定顺序及排除清单 | 待测 |
-| batchReview | 重新提交可安全重试的失败项 | 重验 | 重新预检并生成新批次 | 确认，防重复下发 | 排除非 normal、不可重试和未知结果 | 待测 |
-| batchReview | 同一 previewId 再提交 | 查原批次，不再消费 | 无新派发 | 直接，恢复回执 | 核查本人、读取权与相同排除项 | 待测 |
-| batchReview | batchControl，pause | 无重验 | 当前批排空后暂停 | 直接，阻止新派发 | 已发任务继续核对 | 待测 |
-| batchReview | batchControl，continue | 普通确认 | 按原清单继续 | 确认，列下一批后恢复 | 核验原授权和批次修订，禁止增加目标 | 待测 |
-| batchReview | batchControl，stop | 普通确认 | 停止未发任务 | 确认，余下任务不会继续 | 已发动作不撤回 | 待测 |
-| sceneReview | template，新建或增加版本 | 重验 | 保存模板版本 | 直接，不改变已绑定实例 | 原版本可查，无动作或外发 | 待测 |
-| sceneReview | bind，首次创建实例 | 重验 | 绑定环境、角色和项目引用 | 直接，尚无已发布操作 | 核对项目、授权及字段能力，未自动发布 | 待测 |
-| sceneReview | bind，替换绑定 | 重验 | 旧修订操作失效 | 确认，影响已发布目标 | 列增减角色和受影响操作，无影响改名直接保存 | 待测 |
-| sceneReview | retire | 重验 | 停用实例，清空绑定 | 确认，关联操作不可用 | 使用方和在途任务可核实 | 待测 |
-| sceneReview | publish，API 或 FLOW_CALL | 重验 | 发布可调用的单台动作或流程 | 确认，对控制台或指定上游开放入口 | 固定实例修订、调用方和子操作，禁止高风险设备能力 | 待测 |
-| sceneReview | publish，APP 或 RESOURCE_EVENT | 重验 | 允许外部应用或事件触发动作 | 重验，第三方或自动事件可触发物理执行 | 应用授权、事件游标和实际设备须匹配，禁止回放旧事件 | 待测 |
-| sceneReview | disable | 重验 | 停止新调用和未派发项 | 确认，中断活动入口 | 已派发动作继续核对 | 待测 |
-| sceneReview | sceneInvoke | 免验调用 | 执行已发布操作 | 确认，实际动作或子流程可能触发设备 | 强制检查调用权、绑定与幂等键 | 待测 |
-| graphRuleReview | graphTrial | 无重验 | 校验来源、映射与规则 | 预览，无真实触发 | 错误直接显示，运行队列不变 | 待测 |
-| graphRuleReview | publish，新建或编辑未启用规则 | 重验 | 生成未启用修订 | 直接，保存定义 | 各来源保存后 enabled 为假，无投递 | 待测 |
-| graphRuleReview | publish，替换已启用规则 | 重验 | 新修订停用，旧投递失效 | 确认，现有自动化中断 | 展示旧修订和排队影响 | 待测 |
-| graphRuleReview | enable，API | 重验 | 开放受权调用 | 确认，规则开始接收请求 | 核对图版本及入口，非法输入拒绝 | 待测 |
-| graphRuleReview | enable，CRON、UPSTREAM、FLOW_CALL、RESOURCE_EVENT、APP、WEBHOOK | 重验 | 允许定时、上游或外部事件投递 | 重验，允许自动以业务身份启动有外部效果的流程 | 若仅纯计算则确认，触发前再查来源、策略、授权与版本 | 待测 |
-| graphRuleReview | disable | 重验 | 关闭规则并使旧修订失效 | 确认，停止未来投递 | 旧排队项不能沿用 | 待测 |
-| graphRuleReview | graphInvoke | 普通确认 | 手动调用 API 规则 | 确认，真实执行 | 限已启用规则，同键重试无重复运行 | 待测 |
+| actionReview | 编辑参数、actionPreview | 无重验 | 固定节点、能力、通道和输入 | 预览，不投递 | 校验权限、许可与待核对记录 | 3A 通过，见[设备动作和批次证据](#设备动作和批次证据) |
+| actionReview | normal | 普通确认 | 真实单机动作 | 确认，设备可能立即执行 | 不消费票据，非空 token 拒绝，回执与结果分开 | 3A 通过，见[设备动作和批次证据](#设备动作和批次证据) |
+| actionReview | high | 重验 | 执行类型定义标为高风险的设备动作 | 重验，可能触发不可撤回的物理操作 | 按实时能力判定，绑定端点、输入和设备代次 | 3A 通过，见[设备动作和批次证据](#设备动作和批次证据) |
+| actionReview | 已执行的 previewId | 原成员查回执，不再消费 | 无新动作 | 直接，只恢复结果 | 另查读取权，不重复派发 | 3A 通过，见[设备动作和批次证据](#设备动作和批次证据) |
+| actionReviewCheck | executed | 重验 | 对未知结果记录已执行 | 确认，影响后续重试判断 | 限一次，不覆盖设备结果，不重发 | 3A 通过，见[设备动作和批次证据](#设备动作和批次证据) |
+| actionReviewCheck | not_executed | 重验 | 记录未执行的现场判断 | 确认，错误结论可能造成重复操作 | 迟到结果变化须重看，不能自动重发 | 3A 通过，见[设备动作和批次证据](#设备动作和批次证据) |
+| batchReview | batchPreview、batchRetry 预检 | 无重验 | 按冻结组生成批次和排除项 | 预览，不发动作 | 所有目标均不合格就阻止提交 | 3A 通过，见[设备动作和批次证据](#设备动作和批次证据) |
+| batchReview | 通过项全为普通动作 | 重验 | 按批次派发 | 确认，实际控制多台设备 | 列明排除项，改批次或换目标后重新计算 | 3A 通过，见[设备动作和批次证据](#设备动作和批次证据) |
+| batchReview | 通过项含高风险动作 | 重验 | 批量下发高风险控制 | 重验，多个现场设备可能同时受影响 | 独立快照审批仍有效才允许，绑定顺序及排除清单 | 3A 通过，见[设备动作和批次证据](#设备动作和批次证据) |
+| batchReview | 重新提交可安全重试的失败项 | 重验 | 重新预检并生成新批次 | 确认，防重复下发 | 排除非 normal、不可重试和未知结果 | 3A 通过，见[设备动作和批次证据](#设备动作和批次证据) |
+| batchReview | 同一 previewId 再提交 | 查原批次，不再消费 | 无新派发 | 直接，恢复回执 | 核查本人、读取权与相同排除项 | 3A 通过，见[设备动作和批次证据](#设备动作和批次证据) |
+| batchReview | batchControl，pause | 无重验 | 当前批排空后暂停 | 直接，阻止新派发 | 已发任务继续核对 | 3A 通过，见[设备动作和批次证据](#设备动作和批次证据) |
+| batchReview | batchControl，continue | 普通确认 | 按原清单继续 | 确认，列下一批后恢复 | 核验原授权和批次修订，禁止增加目标 | 3A 通过，见[设备动作和批次证据](#设备动作和批次证据) |
+| batchReview | batchControl，stop | 普通确认 | 停止未发任务 | 确认，余下任务不会继续 | 已发动作不撤回 | 3A 通过，见[设备动作和批次证据](#设备动作和批次证据) |
+| sceneReview | template，新建或增加版本 | 重验 | 保存模板版本 | 直接，不改变已绑定实例 | 原版本可查，无动作或外发 | 3A 通过，见[场景与规则证据](#场景与规则证据) |
+| sceneReview | bind，首次创建实例 | 重验 | 绑定环境、角色和项目引用 | 直接，尚无已发布操作 | 核对项目、授权及字段能力，未自动发布 | 3A 通过，见[场景与规则证据](#场景与规则证据) |
+| sceneReview | bind，原修订无生效操作，仅改名称 | 重验 | 同一模板和设备的新修订 | 直接，没有已发布入口失效 | 绑定不变，原修订并发提交拒绝 | 3A 通过，见[场景与规则证据](#场景与规则证据) |
+| sceneReview | bind，替换绑定或使发布失效 | 重验 | 旧修订操作失效 | 确认，影响已发布目标 | 列增减角色和受影响操作 | 3A 通过，见[场景与规则证据](#场景与规则证据) |
+| sceneReview | retire | 重验 | 停用实例，清空绑定 | 确认，关联操作不可用 | 使用方和在途任务可核实 | 3A 通过，见[场景与规则证据](#场景与规则证据) |
+| sceneReview | publish，API 或 FLOW_CALL | 重验 | 发布可调用的单台动作或流程 | 确认，对控制台或指定上游开放入口 | 固定实例修订、调用方和子操作，禁止高风险设备能力 | 3A 通过，见[场景与规则证据](#场景与规则证据) |
+| sceneReview | publish，APP 或 RESOURCE_EVENT | 重验 | 允许外部应用或事件触发动作 | 重验，第三方或自动事件可触发物理执行 | 应用授权、事件游标和实际设备须匹配，禁止回放旧事件 | 3A 通过，见[场景与规则证据](#场景与规则证据) |
+| sceneReview | disable | 重验 | 停止新调用和未派发项 | 确认，中断活动入口 | 已派发动作继续核对 | 3A 通过，见[场景与规则证据](#场景与规则证据) |
+| sceneReview | sceneInvoke | 免验调用 | 执行已发布操作 | 确认，实际动作或子流程可能触发设备 | 强制检查调用权、绑定与幂等键 | 3A 通过，见[场景与规则证据](#场景与规则证据) |
+| graphRuleReview | graphTrial | 无重验 | 校验来源、映射与规则 | 预览，无真实触发 | 错误直接显示，运行队列不变 | 3A 通过，见[场景与规则证据](#场景与规则证据) |
+| graphRuleReview | publish，新建或编辑未启用规则 | 重验 | 生成未启用修订 | 直接，保存定义 | 各来源保存后 enabled 为假，无投递 | 3A 通过，见[场景与规则证据](#场景与规则证据) |
+| graphRuleReview | publish，替换已启用规则 | 重验 | 新修订停用，旧投递失效 | 确认，现有自动化中断 | 展示旧修订和排队影响 | 3A 通过，见[场景与规则证据](#场景与规则证据) |
+| graphRuleReview | enable，API | 重验 | 开放受权调用 | 确认，规则开始接收请求 | 核对图版本及入口，非法输入拒绝 | 3A 通过，见[场景与规则证据](#场景与规则证据) |
+| graphRuleReview | enable，非 API 来源且入口仅做本地计算 | 重验 | 由启用人授权执行固定图版本的计算 | 确认，无外部步骤和下游派发 | 其他入口不可达的步骤不影响本次判断，用途变化后拒绝旧票 | 3A 通过，见[场景与规则证据](#场景与规则证据) |
+| graphRuleReview | enable，CRON、UPSTREAM、FLOW_CALL、RESOURCE_EVENT、APP、WEBHOOK 可达子图、外部步骤或下游 | 重验 | 允许定时、上游或外部事件投递 | 重验，允许自动以业务身份调用外部步骤或跨图派发 | 触发前再查来源、策略、授权与版本，调用者不能自报来源降级 | 3A 通过，见[场景与规则证据](#场景与规则证据) |
+| graphRuleReview | disable | 重验 | 关闭规则并使旧修订失效 | 确认，停止未来投递 | 旧排队项不能沿用 | 3A 通过，见[场景与规则证据](#场景与规则证据) |
+| graphRuleReview | graphInvoke | 普通确认 | 手动调用 API 规则 | 确认，真实执行 | 限已启用规则，同键重试无重复运行 | 3A 通过，见[场景与规则证据](#场景与规则证据) |
 | smtpReview | 仅填通道资料 | 表单本地，不接受新增停用通道 | 尚未建立发送路径 | 直接，草稿不生效 | 无发信、无凭据调用 | 待测 |
 | smtpReview | 启用或更换 SMTP 配置 | 重验 | 改变外发主机和凭据，取消旧待发及待验证项 | 重验，错误路由可能向外部暴露邮件和认证信息 | 绑定主机、发件方、凭据版本，复查旧队列失效 | 待测 |
 | smtpReview | 停用 | 重验 | 关闭发送，取消待发和验证 | 确认，阻断通知 | 旧使用者撤权后仍能停用 | 待测 |
@@ -444,6 +446,34 @@
 | web/src/features/licenses/Licenses.tsx | licenseReview | #366 续期、调限、换机和撤销等不签发新密钥的动作单独确认 |
 | internal/modules/licenses/app/manage.go#Review | Acknowledge | #366 按实时产品、绑定和占位核对影响 |
 | internal/modules/licenses/app/manage.go#Apply | ConsumeImpact | #366 重试仅允许查询同一请求的公开回执，不能重复取得密钥 |
+
+## 3A 设备控制与自动化
+
+### 设备动作和批次证据
+
+- [单台动作](../../web/tests/actions.mjs)使用本地 HTTPS 设备，核对普通动作、只读权限、高风险验证、迟到回执和取消后的人工结论。人工登记不改变设备事实或重发动作。[宿主用例](../../internal/host/actions_test.go)还覆盖迟到证据变化、缺票、换结论和重放。
+- [群控浏览器](../../web/tests/batches.mjs)检查冻结后排除、取消零请求、无密码确认、重启前后不重发和安全重试。[群控宿主](../../internal/host/batches_test.go)核对消息、版本、撤回审批、暂停继续、停止和高风险动作。确认仅绑定服务端重新生成的同一预检和排除清单。
+- [批内授权读取](../../internal/host/grant_stamp_test.go)覆盖 #419。只有同一写事务的派发阶段能复用原始授权候选，每个设备仍检查人员、对象、许可和时效。下一批、后续投递或另一个事务重新读取。34 台样例保留原提交时限和派发上限。
+
+### 场景与规则证据
+
+- [成员与安装管理员四种组合](../../web/tests/definition-saves.mjs)真实登录，覆盖绑定与未绑定动态码。双击模板、首次实例及未启用规则分别只写一次，无验证、发布或执行。重试创建编号不能覆盖旧数据。撤权后重试拒绝。
+- [改绑和固定流程](../../web/tests/scenes.mjs)覆盖不完整输入、慢网修改、两次选择的返回乱序、绑定前后设备、失效操作、停用和调用进度。[设备角色](../../web/tests/scene-roles.mjs)验证设备类型停用、失权及原版本读取。[宿主测试](../../internal/host/scenes_test.go)核对旧版复核、无票的强制确认分支、并发、审计和撤权。
+- [规则组合](../../internal/host/engine_rule_impacts_test.go)验证纯计算入口、自动子图、下游订阅变化、无效来源、旧修订、撤权和审计。判定以固定入口可达的步骤和有效下游为准。后端不会把调用方自述的来源当作启用依据。[引擎控制台](../../web/tests/engine.mjs)区分保存、启停、替换、取消、试算及 API 调用。
+
+| 文件或函数 | 记号 | 用途及工单 |
+| --- | --- | --- |
+| internal/modules/actions/app/confirmation.go#ReviewCheck | Acknowledge | #369 核对未知结果的现场证据和结论 |
+| internal/modules/actions/app/confirmation.go#CheckResult | ConsumeImpact | #369 不允许在核对期间替换结论或忽略迟到回执 |
+| internal/modules/batches/app/preview.go#Review | Acknowledge | #369 可下发的目标均为普通风险时确认 |
+| internal/modules/batches/app/store.go#Apply | ConsumeImpact | #369 核对实际预检、排除和重试 |
+| internal/modules/scenes/app/change.go#Review | Acknowledge | #369 替换绑定、停用、发布内部操作和兼容旧版预览 |
+| internal/modules/scenes/app/change.go#Apply | ConsumeImpact | #369 复查实例修订、目标与授权 |
+| internal/modules/engine/app/rules.go#RuleReview | Acknowledge | #369 停用、替换、API 及纯计算启用 |
+| internal/modules/engine/app/rules.go#RuleApply | ConsumeImpact | #369 绑定图版本、修订、来源与下游投递 |
+| web/src/features/batches/Composer.tsx | batchReview | #369 确认普通目标与排除项 |
+| web/src/features/scenes/Editor.tsx | sceneReview | #369 确认受影响实例和操作 |
+| web/src/features/engine/Rules.tsx | graphRuleReview | #369 依据只读预检确认启停及修订变化 |
 
 ## 更新与复验
 

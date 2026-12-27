@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, box, button, enable, field, member, newProjectFrom, noOverflow, saveProject, settledDialog, text } from './live.mjs'
+import { acknowledge, api, assign, bootstrap, box, button, enable, field, member, newProjectFrom, noOverflow, saveProject, settledDialog, text } from './live.mjs'
 import { delayedPreview, pinnedEntry, requireSelection, selectSceneOption } from './scene-preview.mjs'
 import { exercise, sizes } from './scene-replay.mjs'
+import { definitionSaves } from './definition-saves.mjs'
 import { commands } from './commerce.mjs'
 import { registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
@@ -68,12 +69,12 @@ async function fixture(browser, url, code, tag, viewport, watch) {
       click('预览变更'),
     ])
     assert.equal(r.status(),200,'scene preview')
-    await field(page,'当前登录密码').waitFor()
+    await settledDialog(page)
     await inspect()
     await noOverflow(page)
     const [review, applied] = await Promise.all([
       page.waitForRequest('**/api/v1/scenes/review'), page.waitForRequest('**/api/v1/scenes/apply'),
-      apply(page,owner.password),
+      acknowledge(page, '/scenes/review'),
     ])
     for (const req of [review, applied]) assert.deepEqual(req.postDataJSON().change, r.request().postDataJSON())
   }
@@ -88,13 +89,28 @@ async function fixture(browser, url, code, tag, viewport, watch) {
     await discard.waitFor({ state: 'hidden' })
     assert.equal(await field(page, '模板名称').inputValue(), '会议室')
   }
+  const direct = async action => {
+    const paths = []
+    const watchSave = r => {
+      const path = new URL(r.url()).pathname
+      if (path.includes('/scenes/') || path.endsWith('/me/authenticator')) paths.push(path.split('/').at(-1))
+    }
+    page.on('request', watchSave)
+    const [saved] = await Promise.all([page.waitForRequest('**/api/v1/scenes/apply'), click('保存')])
+    page.off('request', watchSave)
+    const input = saved.postDataJSON()
+    assert.equal(input.change.action, action)
+    assert.ok(input.requestId && !input.token && !input.proof)
+    assert.deepEqual(paths.filter(p => p !== 'catalog'), ['apply'])
+    assert.equal((await saved.response())?.status(), 200)
+  }
   const instance = async () => {
-    await preview()
+    await direct('template')
     await text(page,'已保存模板 v1').waitFor()
     await edit('新建实例')
     await field(page,'实例名称').fill('甲室')
     if (devices) await select('绑定 lamp','一号灯 · panel')
-    await preview()
+    await direct('bind')
     await text(page,'已保存绑定修订 1').waitFor()
     await edit('新建操作')
     await field(page,'操作标识').fill('meeting')
@@ -189,7 +205,7 @@ async function iot(viewport, watch) {
       assert.ok(await body.evaluate(el => el.scrollHeight > el.clientHeight))
       for (const end of [false, true]) {
         await body.evaluate((el, end) => { el.scrollTop = end ? el.scrollHeight : 0 }, end)
-        for (const el of [text(form, '保存场景模板'), form.locator('.ant-modal-close'), button(form, '预览变更'), button(form, '取消')]) {
+        for (const el of [text(form, '保存场景模板'), form.locator('.ant-modal-close'), button(form, '保存'), button(form, '取消')]) {
           const rect = await el.boundingBox()
           assert.ok(rect.y >= 0 && rect.y + rect.height <= viewport.height)
         }
@@ -273,4 +289,5 @@ async function flows(viewport, watch) {
 const browser = await launch()
 try {
   await exercise(browser, { iot, flows })
+  if (!process.env.MATRESTRA_SCENE_REPLAY && !process.env.MATRESTRA_SCENE_PATH) await definitionSaves(browser)
 } finally { await browser.close() }
