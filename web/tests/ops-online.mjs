@@ -21,7 +21,7 @@ export async function checkOnlineCommand(browser) {
     await page.goto(url + '/console/servers?server=' + id + '&tab=ops')
     await field(page, '已授权命令').waitFor()
     await noOverflow(page)
-    await page.getByRole('link', { name: '分批运维', exact: true }).and(page.locator('a[href*="nodes="]')).click()
+    await page.getByRole('link', { name: '执行运维命令', exact: true }).and(page.locator('a[href*="nodes="]')).click()
     await text(page, '主机检查通过').waitFor()
     await choose(page, '命令名称', 'clock')
     await choose(page, '命令参数', '世界时')

@@ -180,7 +180,8 @@ try {
     await query.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
 
-    await page.goto(address + '?create=setup')
+    await page.goto(address)
+    await button(page,'新建项目').click()
     const draft = field(page, '项目名称')
     await draft.fill('草稿不会丢失')
     await open('Control+k')

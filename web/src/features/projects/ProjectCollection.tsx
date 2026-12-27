@@ -1,3 +1,5 @@
+import { flushSync } from 'react-dom'
+import { useDraft } from '../../patterns/useDraft'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { Alert, Button, Input, Pagination, Segmented, Select } from 'antd'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
@@ -39,6 +41,8 @@ export default function ProjectCollection({ client, account, deleted = false }: 
   const invalid = !deleted && (params.has('project') || section === '')
   const [layout, display] = useState(preferred)
   const [edit, setEdit] = useState<Edit | undefined>(() => starting ? create : undefined)
+  useDraft(!!edit && (edit.name !== (edit.project?.name ?? '') ||
+    edit.action !== 'rename' && (edit.description ?? '') !== (edit.project?.description ?? '')))
   const [review, setReview] = useState<(Review & { project: Project })>()
   const [notice, announce] = useState(deleted ? '已删除项目，共享资源已保留' : '')
   const [query, search] = useState(() => ({
@@ -82,7 +86,8 @@ export default function ProjectCollection({ client, account, deleted = false }: 
     setEdit(next)
   }
   function saved(p: Project) {
-    setEdit(undefined)
+    // Release the modal's leave guard before opening the newly saved project.
+    flushSync(() => setEdit(undefined))
     setReview(undefined)
     if (p.retired && workspace.project === p.id) workspace.project = null
     if (edit?.action === 'create' && canRead) { open(p); return }
