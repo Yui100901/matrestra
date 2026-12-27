@@ -15,6 +15,7 @@ import Sensitive from '../../patterns/Sensitive'
 import { LoadState, PageHeader } from '../../ui'
 import type { Context } from '../account/Workspace'
 import Editor from './Editor'
+import PolicySetup from './PolicySetup'
 import Listing from './Listing'
 import { useSeats } from './useSeats'
 import LicenseRecord, { Issued } from './Record'
@@ -60,7 +61,9 @@ export default function Licenses({ account, client }: Context) {
         <LoadState state="forbidden" />
         <Button onClick={() => select('')}>返回获准产品</Button>
       </> :
-      <ProductLicenses key={target?.id ?? ''} client={client} productId={target?.id ?? ''} product={target && rows.get(target.id)}
+      <ProductLicenses key={(target?.id ?? '') + '/' + target?.actions.includes('licenses.issue')} client={client} productId={target?.id ?? ''} product={target && rows.get(target.id)}
+        checking={readable && !products.data && !products.error}
+        canConfigure={!!target && !!caps.data?.objects.some(o => o.module === 'products' && o.id === target.id && o.actions.includes('products.policy'))}
         rights={target?.actions ?? []} canIssue={allowed.some(o => o.actions.includes('licenses.issue'))}
         options={allowed.map(o => ({ value: o.id, label: rows.get(o.id)?.name ?? o.id }))}
         select={select} reload={reload} />}
@@ -71,6 +74,8 @@ type Props = {
   client: Client
   productId: string
   product?: Product
+  checking: boolean
+  canConfigure: boolean
   rights: string[]
   canIssue: boolean
   options: { value: string; label: string }[]
@@ -79,7 +84,7 @@ type Props = {
 }
 type Plan = { change: LicenseChange; impact: LicenseImpact }
 
-function ProductLicenses({ client, productId, product, rights, canIssue, options, select, reload }: Props) {
+function ProductLicenses({ client, productId, product, checking, canConfigure, rights, canIssue, options, select, reload }: Props) {
   const { memory, params, navigate, returnPath, replaceQuery, localReturn } = useNavigation()
   const id = targetParam(params, 'license') ?? ''
   const fromList = !!id && returnPath === '/console/licenses'
@@ -101,6 +106,7 @@ function ProductLicenses({ client, productId, product, rights, canIssue, options
   // Only unsigned terms and count stay in this product view. Never retain
   // a proof, an uncertain request, a key or a cutover attestation here.
   const [parked, park] = useState<Pick<LicenseChange, 'count' | 'terms'>>()
+  const [configuring, configure] = useState(false)
   const [uncertain, reconcile] = useState(false)
   const [plan, review] = useState<Plan>()
   const [excess, block] = useState<string[]>([])
@@ -210,6 +216,22 @@ function ProductLicenses({ client, productId, product, rights, canIssue, options
     return snapshot(await client.call('licensePreview', change)) === snapshot(impact)
   }
 
+  function setup() {
+    if (busy || !canConfigure || !product || !rights.includes('licenses.issue') || draft?.cutover || uncertain) return
+    if (draft?.terms) {
+      park({ count: draft.count, terms: draft.terms })
+      edit(undefined)
+    }
+    clear()
+    configure(true)
+  }
+  if (configuring) return <PolicySetup client={client} id={productId} done={async () => {
+    await reload()
+    if (client.signal.aborted) return
+    configure(false)
+    start('issue')
+  }} />
+
   return <>
     <div className={s.fields}>
       <label className={s.field}>当前产品<Select aria-label="当前产品" value={productId} showSearch={{ optionFilterProp: 'label' }}
@@ -230,7 +252,9 @@ function ProductLicenses({ client, productId, product, rights, canIssue, options
     {!productId && canIssue && <div className={s.muted}>签发新许可前，请先选择要授权的产品。</div>}
     {parked && !draft && !id && <Alert showIcon type="info" title="条款已暂存，尚未签发"
       description="暂存内容仅在当前页面保留。离开、刷新或切换产品后清除。"
-      action={<Button disabled={busy} onClick={() => discard(() => park(undefined), '清除后无法恢复暂存的条款。', '确认清除')}>清除暂存</Button>} />}
+      action={<div className={s.actions}>
+        {product && canConfigure && <Button disabled={busy} onClick={setup}>为本产品设置功能权益</Button>}
+        <Button disabled={busy} onClick={() => discard(() => park(undefined), '清除后无法恢复暂存的条款。', '确认清除')}>清除暂存</Button></div>} />}
     {notice && <Alert showIcon type="success" title={notice} />}
     {(failure || error) && <Alert showIcon type="error" title={failure || error} />}
     {excess.length > 0 && <Alert showIcon type="warning" title="绑定数超过新上限，请先明确解绑"
@@ -239,6 +263,7 @@ function ProductLicenses({ client, productId, product, rights, canIssue, options
       description="请使用原请求核对回执。已提交的操作不会再次执行，签发密钥也不会重新显示。"
       action={<Button loading={busy} disabled={busy} aria-label="核对原请求" aria-busy={busy} onClick={() => preview(draft)}>核对原请求</Button>} /> :
       draft ? <ConfigProvider componentDisabled={busy}><Editor draft={draft} product={product} current={detail?.license} busy={busy}
+        checking={checking} setup={canConfigure && product && !draft.cutover ? setup : undefined}
         park={() => {
           if (busy || !draft.terms || draft.cutover) return
           park({ count: draft.count, terms: draft.terms })
