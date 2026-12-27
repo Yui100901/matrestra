@@ -1,3 +1,4 @@
+import ServiceRepositories, { validServicePath } from './ServiceRepositories'
 import HostCheck from './HostCheck'
 import { useState } from 'react'
 import { Alert, Button, Input, InputNumber, Select, Tag } from 'antd'
@@ -133,7 +134,7 @@ export default function ServiceEditor({ client, initial, detail, saved, close }:
   const invalid = addresses.findIndex(row => !row.name.trim() || !webAddress(row.url.trim()))
   const duplicate = new Set(addresses.map(v => v.url.trim())).size < addresses.length
   const keyOK = /^[a-z][a-z0-9_]{0,39}$/.test(edit.service)
-  const valid = !!edit.name.trim() && keyOK && invalid < 0 && !duplicate && (!machine || selected)
+  const valid = !edit.repositories?.some(v => !validServicePath(v.path)) && !!edit.name.trim() && keyOK && invalid < 0 && !duplicate && (!machine || selected)
   const save = () => action.run(async () => {
     await client.call('projectServiceApply', { ...edit, name:edit.name.trim(),
       ...(selected && { machine:selected, requestId }) })
@@ -154,6 +155,8 @@ export default function ServiceEditor({ client, initial, detail, saved, close }:
         <div className={s.muted}>标识用作部署目录名，保存后固定。以小写字母开头，可含数字和下划线。</div>
         <label className={s.field}>说明<Input.TextArea aria-label="服务说明" autoSize={{ minRows:2, maxRows:6 }} value={edit.description}
           maxLength={500} onChange={e => set({ ...edit, description:e.target.value })} /></label>
+        <ServiceRepositories client={client} projectId={initial.projectId} rows={edit.repositories ?? []}
+          update={repositories => set({ ...edit, repositories })} />
         <label className={s.field}>关联产物<Select aria-label="关联产物" showSearch={{ optionFilterProp:'label' }} mode="multiple" value={edit.products ?? []}
           onChange={products => set({ ...edit, products })} placeholder="可选，按部署优先顺序选择"
           options={products.data?.items.map(({product:p}) => ({ value:p.name, label:p.name + ' · ' + p.path }))} /></label>

@@ -1,8 +1,9 @@
+import HostCheck from './HostCheck'
 import { useState } from 'react'
 import { Alert, Button, Checkbox, Input, InputNumber, Select } from 'antd'
 import { CodeOutlined, CopyOutlined, PlusOutlined } from '@ant-design/icons'
 import type { Client } from '../../api/client'
-import type { BuildHost, BuildProfile, Project, ProjectUse } from '../../api/generated'
+import type { BuildHost, BuildProfile, Project, ProjectService, ProjectUse } from '../../api/generated'
 import { copyProfile, productIssues, productLabel } from '../../api/productPorts'
 import { newRequestId } from '../../api/requestId'
 import EditorModal from '../../patterns/EditorModal'
@@ -18,7 +19,7 @@ import { VariableContext } from './VariableContext'
 import s from '../../patterns/Fields.module.css'
 
 type Draft = Omit<BuildProfile, 'machine'> & { machine?: ProjectUse }
-type Props = { client: Client; project: Project; profile?: BuildProfile; bind: (value: BuildProfile) => void }
+type Props = { client: Client; project: Project; services: ProjectService[]; profile?: BuildProfile; bind: (value: BuildProfile) => void }
 
 export default function ProjectChainsProfile(props: Props) {
   const { project, profile } = props
@@ -35,7 +36,7 @@ export default function ProjectChainsProfile(props: Props) {
   </>
 }
 
-function ProfileEditor({ client, project, initial, bind, close }: Props & { initial: Draft; close: () => void }) {
+function ProfileEditor({ client, project, services, initial, bind, close }: Props & { initial: Draft; close: () => void }) {
   const detail = useQuery(client, 'projectDetail', { id: project.id })
   const definitions = useQuery(client, 'deliveryProductDefinitions', { id: project.id })
   const [requestId] = useState(newRequestId)
@@ -89,8 +90,9 @@ function ProfileEditor({ client, project, initial, bind, close }: Props & { init
         {detail.data && draft.machine && !selected && <span role="alert">原服务器不可用或配置已变化，请重新选择。</span>}
       </div>
       {detail.error && <Alert type="error" title={detail.error} />}
+      {selected && <HostCheck client={client} machine={selected.use} />}
       {selected && <VariableContext client={client} machine={selected.use} />}
-      <ProjectBuildSources client={client} projectId={project.id} script={draft.script} change={script => edit({ ...draft, script })} />
+      <ProjectBuildSources client={client} services={services} projectId={project.id} script={draft.script} change={script => edit({ ...draft, script })} />
       <label className={s.field}>构建脚本
         <Input.TextArea rows={7} aria-label="构建脚本" spellCheck={false} value={draft.script} maxLength={32768}
           placeholder="填写工作目录内的构建命令，例如 ./build.sh。不要填入明文凭据。" onChange={e => edit({ ...draft, script: e.target.value })} />

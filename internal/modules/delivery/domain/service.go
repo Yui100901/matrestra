@@ -29,6 +29,18 @@ func NormalizeService(v *api.ProjectService) bool {
 		secret.MatchString(v.Description) || len(v.Addresses) > 100 || len(v.Products) > 100 {
 		return false
 	}
+	repos := make(map[string]bool)
+	for i := range v.Repositories {
+		r := &v.Repositories[i]
+		r.Path = strings.TrimSpace(r.Path)
+		if r.Path == "" {
+			r.Path = "."
+		}
+		if !Alias(r.Alias) || repos[r.Alias] || r.Path != "." && (!Relative(r.Path) || secret.MatchString(r.Path)) {
+			return false
+		}
+		repos[r.Alias] = true
+	}
 	products := make(map[string]bool)
 	for _, name := range v.Products {
 		if !Alias(name) || products[name] {

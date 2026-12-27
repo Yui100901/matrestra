@@ -96,6 +96,10 @@ export default function ProjectServices({ client, project, canCreateLogs, canCre
             <Tag color="blue">{serviceTypes[v.serviceType || 'API']}</Tag>
           </div>
           {v.description && <div className={s.muted}>{v.description}</div>}
+          {v.repositories?.map((r,i) => <div className={s.actions} key={r.alias}>
+            <span>{i ? '依赖' : '主仓库'}</span><ProjectLink {...link} panel="repos" extra={{ repository:r.alias }} label={r.alias} />
+            {r.path !== '.' && <code>{r.path}</code>}
+          </div>)}
           {!!v.products?.length && <div>关联产物　{v.products.map(p => <Tag key={p}>{p}</Tag>)}</div>}
           {!!v.addresses?.length && <div className={css.shortcuts}>{v.addresses.map(a =>
             <a key={a.url} href={a.url} title={a.url} target="_blank" rel="noopener noreferrer">{a.name} ↗</a>)}</div>}

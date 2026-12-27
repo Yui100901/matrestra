@@ -18,9 +18,24 @@ func TestDeliveryServiceRegistration(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := api.ProjectService{ProjectID: ref.ID, Name: "Database", Service: "db", ServiceType: "DOCKER_SERVICE", Description: "Internal", Products: []string{"bundle"},
-		Addresses: []api.ProjectServiceAddress{{Name: "Office", URL: "https://db.example.test"}, {Name: "Status", URL: "http://[::1]:81/ready"}}}
+		Repositories: []api.ServiceRepository{{Alias: "app", Path: "services/db"}},
+		Addresses:    []api.ProjectServiceAddress{{Name: "Office", URL: "https://db.example.test"}, {Name: "Status", URL: "http://[::1]:81/ready"}}}
 	save := func(v api.ProjectService) (api.ProjectService, error) {
 		return s.ApplyProjectService(c, api.ProjectServiceChange{ProjectService: v})
+	}
+	for _, r := range []struct {
+		repos []api.ServiceRepository
+		want  error
+	}{
+		{[]api.ServiceRepository{{Alias: "outside", Path: "."}}, access.ErrConflict},
+		{[]api.ServiceRepository{{Alias: "app", Path: "../outside"}}, access.ErrInvalid},
+		{[]api.ServiceRepository{{Alias: "app"}, {Alias: "app", Path: "src"}}, access.ErrInvalid},
+	} {
+		x := v
+		x.Repositories = r.repos
+		if _, err := save(x); !errors.Is(err, r.want) {
+			t.Fatalf("service repository %v: %v", r.repos, err)
+		}
 	}
 	machine := h.target.Machine
 	req := api.ProjectServiceChange{ProjectService: v, Machine: &machine, RequestID: "8482afba-6834-423f-aeac-ba926dcf41e1"}
@@ -45,6 +60,9 @@ func TestDeliveryServiceRegistration(t *testing.T) {
 		t.Fatal("readback", err)
 	}
 	service := page.Services[0]
+	if len(service.Repositories) != 1 || service.Repositories[0] != v.Repositories[0] {
+		t.Fatal("repository link not preserved", service.Repositories)
+	}
 	if service.ServiceType != v.ServiceType || service.Description != "Internal" || len(service.Products) != 1 || service.Products[0] != "bundle" ||
 		len(service.Addresses) != 2 || service.Addresses[1].Name != "Status" {
 		t.Fatal("profile not preserved", service)

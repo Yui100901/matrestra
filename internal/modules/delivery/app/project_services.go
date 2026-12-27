@@ -12,10 +12,11 @@ import (
 )
 
 type serviceProfile struct {
-	ServiceType string                      `json:"serviceType"`
-	Description string                      `json:"description"`
-	Addresses   []api.ProjectServiceAddress `json:"addresses"`
-	Products    []string                    `json:"products"`
+	Repositories []api.ServiceRepository     `json:"repositories"`
+	ServiceType  string                      `json:"serviceType"`
+	Description  string                      `json:"description"`
+	Addresses    []api.ProjectServiceAddress `json:"addresses"`
+	Products     []string                    `json:"products"`
 }
 
 func projectServices(ctx context.Context, tx *sql.Tx, space, project string) ([]api.ProjectService, error) {
@@ -36,6 +37,7 @@ func projectServices(ctx context.Context, tx *sql.Tx, space, project string) ([]
 			return nil, err
 		}
 		v.ServiceType, v.Description, v.Addresses, v.Products = p.ServiceType, p.Description, p.Addresses, p.Products
+		v.Repositories = p.Repositories
 		out = append(out, v)
 	}
 	return out, rows.Err()
@@ -55,6 +57,21 @@ func (s *Service) ApplyProjectService(ctx context.Context, input api.ProjectServ
 		}
 		if !domain.NormalizeService(&in) {
 			return access.ErrInvalid
+		}
+		if !in.Remove && len(in.Repositories) > 0 {
+			set, _, err := sources(ctx, tx, a.Space, in.ProjectID)
+			if err != nil {
+				return err
+			}
+			aliases := make(map[string]bool, len(set.Items))
+			for _, r := range set.Items {
+				aliases[r.Alias] = true
+			}
+			for _, r := range in.Repositories {
+				if !aliases[r.Alias] {
+					return access.ErrConflict
+				}
+			}
 		}
 		if input.Machine != nil {
 			if in.Revision != 0 || in.Remove || input.RequestID == "" {
@@ -109,7 +126,10 @@ func (s *Service) ApplyProjectService(ctx context.Context, input api.ProjectServ
 				}
 			}
 		}
-		raw, err := json.Marshal(serviceProfile{in.ServiceType, in.Description, in.Addresses, in.Products})
+		raw, err := json.Marshal(serviceProfile{
+			ServiceType: in.ServiceType, Description: in.Description, Addresses: in.Addresses,
+			Products: in.Products, Repositories: in.Repositories,
+		})
 		if err != nil {
 			return err
 		}

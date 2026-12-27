@@ -40,16 +40,24 @@ type ProjectServiceAddress struct {
 	URL  string `json:"url"`
 }
 
+// The first entry is the primary source. Path is relative to the
+// selected repository checkout, and "." denotes that checkout's root.
+type ServiceRepository struct {
+	Alias string `json:"alias"`
+	Path  string `json:"path"`
+}
+
 type ProjectService struct {
-	ServiceType string                  `json:"serviceType,omitempty"`
-	Description string                  `json:"description,omitempty"`
-	Addresses   []ProjectServiceAddress `json:"addresses,omitempty"`
-	Products    []string                `json:"products,omitempty"`
-	Remove      bool                    `json:"remove,omitempty"`
-	ProjectID   string                  `json:"projectId"`
-	Service     string                  `json:"service"`
-	Name        string                  `json:"name"`
-	Revision    int64                   `json:"revision"`
+	Repositories []ServiceRepository     `json:"repositories,omitempty"`
+	ServiceType  string                  `json:"serviceType,omitempty"`
+	Description  string                  `json:"description,omitempty"`
+	Addresses    []ProjectServiceAddress `json:"addresses,omitempty"`
+	Products     []string                `json:"products,omitempty"`
+	Remove       bool                    `json:"remove,omitempty"`
+	ProjectID    string                  `json:"projectId"`
+	Service      string                  `json:"service"`
+	Name         string                  `json:"name"`
+	Revision     int64                   `json:"revision"`
 }
 
 // ProjectServiceChange can register the first server instance atomically.
