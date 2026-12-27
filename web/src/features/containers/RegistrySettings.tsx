@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Alert, App, Button, Input, Select, Tag } from 'antd'
 import type { Client } from '../../api/client'
-import type { ContainerHost, RegistryConfig } from '../../api/generated'
+import type { ContainerHost, ContainerTarget, RegistryConfig } from '../../api/generated'
 import { LoadState, Panel } from '../../ui'
 import { PageLink } from '../../patterns/Navigation'
 import Sensitive from '../../patterns/Sensitive'
@@ -33,7 +33,7 @@ function RegistryCheck({ client, config }: { client: Client; config: RegistryCon
   </div>
 }
 
-function RegistryEditor({ client, host, initial, changed }: Pick<Props, 'client' | 'host' | 'changed'> & { initial: RegistryConfig }) {
+function RegistryEditor({ client, host, initial, changed }: Pick<Props, 'client' | 'changed'> & { initial: RegistryConfig; host?: ContainerHost }) {
   const { message } = App.useApp()
   const [draft, edit] = useState(initial)
   const [auth, authenticate] = useState(!!initial.username)
@@ -51,11 +51,15 @@ function RegistryEditor({ client, host, initial, changed }: Pick<Props, 'client'
     edit(v => ({ ...v, ...patch, credential: '', version: 0 }))
   }
   if (initial.readOnly) return <div className={s.stack}>
-    <Alert type="info" title="此仓库由安装配置管理" description={host.registry + ' · v' + host.registryVersion} />
-    <RegistryCheck client={client} config={initial} />
+    <Alert type="info" title={host ? '此仓库由安装配置管理' : '需要项目 Docker 接入权限才能修改仓库'}
+      description={initial.host && initial.host + '/' + initial.repository} />
+    {initial.host && <RegistryCheck client={client} config={initial} />}
   </div>
   return <div className={s.stack}>
-    <div className={s.note}>将 HTTPS 仓库关联到 {host.name} 所在的 Docker 引擎。同一项目使用该引擎的测试目标共享配置。</div>
+    <div className={s.note}>{host
+      ? initial.inherited ? '正在使用项目默认仓库。修改并保存后，此引擎的测试目标将使用单独配置。'
+        : '将 HTTPS 仓库关联到 ' + host.name + ' 所在的 Docker 引擎。同一项目使用该引擎的测试目标共享配置。'
+      : '先连接 HTTPS 镜像仓库，就可以查看标签和核验摘要。项目中的测试主机将自动使用它，已单独设置仓库的主机保持原配置。'}</div>
     <div className={s.fields}>
       <label className={s.field}>仓库地址
         <Input value={draft.host} autoComplete="off" maxLength={267} placeholder="registry.example.com:5443"
@@ -106,19 +110,20 @@ function RegistryEditor({ client, host, initial, changed }: Pick<Props, 'client'
       <Button type="primary" disabled={!dirty || !valid || !recipient.data || (auth && !selected)}
         onClick={() => confirm(config)}>保存仓库</Button>
       {dirty && <Button onClick={() => { authenticate(!!initial.username); edit(initial) }}>撤销修改</Button>}
-      {initial.host && <Button danger onClick={() => confirm({ ...initial, host: '', repository: '', privateIp: '', username: '', credential: '', version: 0 })}>解除关联</Button>}
+      {initial.host && !initial.inherited && <Button danger onClick={() => confirm({ ...initial, host: '', repository: '', privateIp: '', username: '', credential: '', version: 0 })}>解除关联</Button>}
     </div>
     {!!initial.host && !dirty && <RegistryCheck client={client} config={initial} />}
     {review && <Sensitive client={client} title={review.host ? '确认仓库配置' : '解除仓库关联'}
-      danger="变更将使当前引擎的旧操作预览失效。现有仓库、镜像和凭据均会保留。"
+      danger={(host ? review.host ? '修改该引擎的仓库。' : '移除该引擎的单独配置，如有项目默认仓库则改用默认仓库。'
+        : '变更将应用于使用默认仓库的测试主机。') + '旧操作预览将失效。现有仓库、镜像和凭据均会保留。'}
       close={() => confirm(undefined)} acknowledge={() => client.call('registryReview', review)}
       submit={async token => {
         await client.call('registryApply', { config: review, token })
         message.success(review.host ? '仓库已保存' : '已解除关联')
         changed()
       }}>
-      <div className={s.wrap}>{host.name} · {host.engine}</div>
-      {host.registry && <Code label="当前仓库" value={host.registry}/>}
+      <div className={s.wrap}>{host ? host.name + ' · ' + host.engine : '项目默认仓库 · ' + initial.target.projectId}</div>
+      {initial.host && <Code label="当前仓库" value={initial.host + '/' + initial.repository}/>}
       {review.host && <>
         <Code label="新仓库" value={review.host + '/' + review.repository} />
         <div className={s.wrap}>{review.username ? review.username + ' · 凭据版本 ' + review.version : '匿名只读'}</div>
@@ -128,19 +133,28 @@ function RegistryEditor({ client, host, initial, changed }: Pick<Props, 'client'
   </div>
 }
 
-function RegistryBrowser({ client, host, onPull }: Pick<Props, 'client' | 'host' | 'onPull'>) {
+type BrowseProps = {
+  client: Client
+  destination: ContainerTarget
+  policyRevision: number
+  registry: string
+  version: number
+  platform?: string
+  onPull?: Props['onPull']
+}
+function RegistryBrowser({ client, destination, policyRevision, registry, version, platform, onPull }: BrowseProps) {
   const [pages, page] = useState([''])
   const [search, filter] = useState('')
   const [tag, inspect] = useState('')
-  const list = useQuery(client, 'registryTags', { target: target(host), policyRevision: host.policyRevision, after: pages.at(-1) ?? '' })
-  const pin = useQuery(client, 'containerResolve', { target: target(host), tag }, !!tag)
+  const list = useQuery(client, 'registryTags', { target: destination, policyRevision, after: pages.at(-1) ?? '' })
+  const pin = useQuery(client, 'containerResolve', { target: destination, tag, policyRevision }, !!tag)
   const matching = list.data?.tags.filter(v => v.toLowerCase().includes(search.trim().toLowerCase()))
   function reset() { inspect(''); filter('') }
   function check(name: string) { inspect(name); pin.reload() }
   return <Panel title="仓库标签" extra={<Button onClick={() => { reset(); page(['']); list.reload() }}>刷新标签</Button>}>
     <div className={s.stack}>
       <div className={s.actions}>
-        <strong className={s.wrap}>{host.registry}</strong><Tag>{host.registryVersion ? '凭据 v' + host.registryVersion : '匿名只读'}</Tag>
+        <strong className={s.wrap}>{registry}</strong><Tag>{version ? '凭据 v' + version : '匿名只读'}</Tag>
       </div>
       <div className={s.actions}>
         <Input className={s.grow} value={search} allowClear aria-label="查找仓库标签" placeholder="筛选本页，或输入完整标签直接核验"
@@ -148,11 +162,12 @@ function RegistryBrowser({ client, host, onPull }: Pick<Props, 'client' | 'host'
         <Button disabled={!validTag.test(search.trim())} onClick={() => check(search.trim())}>核验指定标签</Button>
       </div>
       {!!tag && <div className={s.note} aria-live="polite">
-        <strong className={s.wrap}>{tag}</strong> · {host.platform}
+        <strong className={s.wrap}>{tag}</strong> {(platform || pin.data?.platform) && ' · ' + (platform || pin.data?.platform)}
         {pin.error ? <Alert type="error" title="无法核验此标签" description="请检查标签、凭据、平台及镜像格式。" /> :
           pin.data ? <>
             <Code label="清单摘要" value={pin.data.digest} />
-            <Button type="primary" onClick={() => onPull(tag, pin.data!.digest)}>拉取镜像</Button>
+            {onPull ? <Button type="primary" onClick={() => onPull(tag, pin.data!.digest)}>拉取镜像</Button> :
+              <span>拉取时请返回镜像管理，选择使用此仓库的测试主机。</span>}
           </> : <div>正在从仓库核验镜像内容…</div>}
       </div>}
       {list.error ? <Alert type="warning" title="无法列出标签，可输入已知标签直接核验"
@@ -178,7 +193,8 @@ export default function RegistrySettings(props: Props) {
   const config = useQuery(client, 'registryConfig', target(host), mode === 'settings' && canImage && host.stage === 'test')
   if (host.stage !== 'test') return <Alert type="info" title="请选择测试主机管理仓库。生产部署须走审批流程。" />
   if (!canImage) return <Alert type="info" title="需要项目镜像操作权限才能访问仓库。" />
-  if (mode === 'list') return host.registry ? <RegistryBrowser key={JSON.stringify(host)} {...props} /> :
+  if (mode === 'list') return host.registry ? <RegistryBrowser key={JSON.stringify(host)} client={client} destination={target(host)}
+    policyRevision={host.policyRevision} registry={host.registry} version={host.registryVersion} platform={host.platform} onPull={props.onPull} /> :
     <Alert type="info" title="请先在仓库配置中关联此主机的镜像仓库。" />
   return <Panel title="仓库配置">
     {config.error ? <Alert type="warning" title="无法读取仓库配置"
@@ -186,4 +202,18 @@ export default function RegistrySettings(props: Props) {
       config.data ? <RegistryEditor key={JSON.stringify(config.data)} client={client} host={host}
         initial={config.data} changed={() => { config.reload(); changed() }} /> : <LoadState state="loading" />}
   </Panel>
+}
+
+export function ProjectRegistry({ client, projectId, mode, changed }: Pick<Props, 'client' | 'mode' | 'changed'> & { projectId: string }) {
+  const config = useQuery(client, 'registryConfig', { projectId, targetId: '', revision: 0 })
+  const v = config.data
+  if (config.error) return <Alert type="warning" title="无法读取项目仓库" description={config.error} action={<Button onClick={config.reload}>重试</Button>} />
+  if (!v) return <LoadState state="loading" />
+  if (mode === 'settings') return <Panel title="项目默认仓库">
+    <RegistryEditor key={JSON.stringify(v)} client={client} initial={v} changed={() => { config.reload(); changed() }} />
+  </Panel>
+  if (!v.host) return <Alert type="info" title="尚未设置项目镜像仓库"
+    description={v.readOnly ? '请联系项目管理员关联仓库。' : '点击上方「项目仓库配置」填写地址和镜像路径。无需先接入服务器。'} />
+  return <RegistryBrowser key={JSON.stringify(v)} client={client} destination={v.target} policyRevision={v.policyRevision}
+    registry={v.host + '/' + v.repository} version={v.version} />
 }
