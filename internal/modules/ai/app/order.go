@@ -13,12 +13,12 @@ import (
 
 const configure = "ai.models.configure"
 
-func (s *Service) order(ctx context.Context, tx *sql.Tx, space string) (api.AssistantOrder, error) {
+func (s *Service) order(ctx context.Context, tx *sql.Tx, space, revision string) (api.AssistantOrder, error) {
 	var p api.AssistantOrder
 	var data []byte
 	err := tx.QueryRowContext(ctx, `SELECT revision,catalog,aliases,budget_ms FROM ai_model_order WHERE space_id=?`, space).Scan(&p.Revision, &p.Catalog, &data, &p.BudgetMS)
 	if errors.Is(err, sql.ErrNoRows) {
-		return api.AssistantOrder{Catalog: s.Models.Revision(), IDs: []string{}, BudgetMS: 20000}, nil
+		return api.AssistantOrder{Catalog: revision, IDs: []string{}, BudgetMS: 20000}, nil
 	}
 	if err == nil {
 		err = json.Unmarshal(data, &p.IDs)
@@ -29,11 +29,16 @@ func (s *Service) order(ctx context.Context, tx *sql.Tx, space string) (api.Assi
 func (s *Service) ModelSettings(ctx context.Context) (api.AssistantModels, error) {
 	var out api.AssistantModels
 	err := s.Run(ctx, "ai.models", "ai.use", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		order, err := s.order(ctx, tx, a.Space)
+		data, err := s.catalog(ctx, tx, a.Space)
 		if err != nil {
 			return err
 		}
-		out = api.AssistantModels{Order: order, Catalog: s.Models.Revision(), Available: s.Models.Models(), State: "configured"}
+		current := data.models
+		order, err := s.order(ctx, tx, a.Space, current.Revision())
+		if err != nil {
+			return err
+		}
+		out = api.AssistantModels{Order: order, Catalog: current.Revision(), Available: current.Models(), State: "configured"}
 		if len(out.Available) > 0 && s.Authority.Check(ctx, tx, "ai.manage") != nil {
 			// The alias is sufficient for reading the attempt history. Endpoint
 			// details and binding targets are for the catalog administrator.
@@ -42,7 +47,7 @@ func (s *Service) ModelSettings(ctx context.Context) (api.AssistantModels, error
 			}
 		}
 		switch {
-		case s.Models == nil:
+		case current == nil:
 			out.State = "invalid"
 		case out.Catalog != order.Catalog:
 			out.State = "stale"
@@ -64,14 +69,18 @@ type changeOrder struct {
 }
 
 func (s *Service) inspectOrder(ctx context.Context, tx *sql.Tx, a access.Subject, order api.AssistantOrder) (changeOrder, error) {
-	prior, err := s.order(ctx, tx, a.Space)
+	data, err := s.catalog(ctx, tx, a.Space)
 	if err != nil {
 		return changeOrder{}, err
 	}
-	if order.Revision != prior.Revision || order.Catalog != s.Models.Revision() {
+	prior, err := s.order(ctx, tx, a.Space, data.models.Revision())
+	if err != nil {
+		return changeOrder{}, err
+	}
+	if order.Revision != prior.Revision || order.Catalog != data.models.Revision() {
 		return changeOrder{}, access.ErrConflict
 	}
-	next, err := s.Models.Select(order)
+	next, err := data.models.Select(order)
 	if err != nil {
 		return changeOrder{}, access.ErrInvalid
 	}
@@ -79,7 +88,7 @@ func (s *Service) inspectOrder(ctx context.Context, tx *sql.Tx, a access.Subject
 	// might now refer to a completely different host.
 	current := []api.AssistantModel{}
 	if prior.Catalog == order.Catalog {
-		current, err = s.Models.Select(prior)
+		current, err = data.models.Select(prior)
 		if err != nil {
 			return changeOrder{}, access.ErrConflict
 		}

@@ -22,7 +22,7 @@ func (s *Service) request(ctx context.Context, p *lease, prompt agent.Prompt) (s
 			return s.validate(ctx, tx, p)
 		}, func(key []byte) error {
 			var err error
-			answer, err = s.Models.Complete(slot, m, prompt, key)
+			answer, err = p.catalog.Complete(slot, m, prompt, key)
 			return err
 		})
 		return answer, err
