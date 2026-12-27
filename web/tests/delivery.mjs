@@ -41,17 +41,58 @@ async function calculate(page) {
 }
 
 async function capacity(page) {
-  await text(page, '源码归档和构建产物各限 16 MiB').waitFor()
+  await page.getByText(/容量试算可跳过/).waitFor()
   await text(page, '试算交付容量').click()
   await button(page, '引用最近一次锁定').click()
   assert.equal(await field(page, '源码文件数').inputValue(), '2')
   assert.ok(Number(await field(page, '源码归档字节数').inputValue()) > 0)
-  assert.equal((await calculate(page)).blocked, false)
+  const report = await calculate(page)
+  assert.equal(report.blocked, false)
+  assert.equal(report.source, 'lock')
+  assert.ok(report.lockedAt && report.sampledAt)
+  await page.getByText(/源码来自仓库锁定.*试算于/).waitFor()
   await page.getByText(/产物合计 · 待实测/).waitFor()
   await field(page, '源码文件数').fill('4097')
   assert.equal(await text(page, '容量试算结果').count(), 0)
-  assert.equal((await calculate(page)).blocked, true)
-  await page.getByText(/源码文件数 · 4,097 .*超出 1 个。.*排除非构建目录/).waitFor()
+  await field(page, '源码归档字节数').fill('9007199254740993')
+  const manual = await calculate(page)
+  assert.equal(manual.blocked, false)
+  assert.equal(manual.source, 'manual')
+  assert.equal(manual.checks[0].exact, '9007199254740993')
+  await page.getByText(/源码归档 · 9,007,199,254,740,993 字节/).waitFor()
+  await page.getByText(/源码文件数 · 4,097 个/).waitFor()
+  await field(page, '源码文件数').fill('0')
+  await field(page, '源码归档字节数').clear()
+  await calculate(page)
+  await page.getByText(/源码归档 · 待实测/).waitFor()
+  await page.getByText(/源码文件数 · 0 个/).waitFor()
+  assert.doesNotMatch(await page.locator('main').innerText(), /上限|超出|拆分交付/)
+  await noOverflow(page)
+}
+
+// An old snapshot keeps its original decision. Recalculate through the real
+// endpoint without replacing the saved inventory or the comparison.
+async function historicalCapacity(page) {
+  const pattern = '**/api/v1/delivery/migrations/detail'
+  await page.route(pattern, async route => {
+    const response = await route.fetch()
+    const data = await response.json()
+    data.capacity = { blocked: true, checks: [{ code: 'source_files', used: 4097, limit: 4096, blocked: true, atLeast: false }] }
+    data.inventory.estimate = { sourceFiles: 4097, products: [] }
+    data.blockers = ['capacity']
+    data.state = 'blocked'
+    return route.fulfill({ response, json: data })
+  }, { times: 1 })
+  await button(page, '返回作业列表').click()
+  await button(page, '查看盘点').click()
+  await text(page, '历史容量试算').waitFor()
+  await text(page, '待重新对照').waitFor()
+  assert.equal(await text(page, '交接受阻').count(), 0)
+  await page.getByText(/源码文件数 · 4,097 个 .*当时上限 4,096 个，旧规则判定超限/).waitFor()
+  const [response] = await Promise.all([page.waitForResponse('**/delivery/capacity'), button(page, '按当前规则试算').click()])
+  assert.equal((await response.json()).blocked, false)
+  await text(page, '源码文件数 · 4,097 个').waitFor()
+  assert.ok(await button(page, '登记双跑结果').isEnabled())
   await noOverflow(page)
 }
 
@@ -79,21 +120,28 @@ async function migration(page, url) {
   await field(page, '产物 2 字节数').fill('8388608')
   await field(page, '产物 2 条目数').fill('2048')
   assert.equal((await calculate(page)).blocked, false)
-  await page.getByText(/产物合计 · 16,777,216 .*已达上限/).waitFor()
+  await text(page, '产物合计 · 16,777,216 字节').waitFor()
   await field(page, '产物 2 字节数').fill('8388609')
   await field(page, '产物 2 条目数').fill('2049')
+  await button(page, '添加试算产物').click()
+  await field(page, '产物 3 字节数').fill('67108865')
+  await field(page, '源码文件数').fill('4097')
+  const large = await calculate(page)
+  assert.equal(large.productCount, 3)
+  assert.equal(large.blocked, false)
+  await text(page, '产物 2 条目数 · 2,049 个').waitFor()
+  await text(page, '产物合计 · 83,886,082 字节').waitFor()
   await choose(page, '凭据用途', '作业授权')
   const preview = await calculate(page)
-  assert.deepEqual(preview.checks.filter(c => c.blocked).map(c => c.code), ['product_entries', 'product_bytes', 'build_credential'])
-  await page.getByText(/产物 2 条目数 · 2,049 .*超出 1 个/).waitFor()
-  await page.getByText(/产物合计 · 16,777,217 .*超出 1 字节。.*独立构建产出/).waitFor()
+  assert.deepEqual(preview.checks.filter(c => c.blocked).map(c => c.code), ['build_credential'])
   await page.getByText(/作业秘密与导出产物互斥/).waitFor()
   await noOverflow(page)
   await saveOnce(page, '保存盘点', 'delivery/migrations/apply')
   await button(page, '查看盘点').click()
   await text(page, '交接受阻').waitFor()
-  await text(page, '容量初筛发现阻断项').waitFor()
-  await page.getByText(/产物合计 · 16,777,217 .*超出 1 字节/).waitFor()
+  await text(page, '容量试算结果').waitFor()
+  await page.getByText(/作业盘点 · 试算于 .*产物 3 项/).waitFor()
+  await text(page, '产物合计 · 83,886,082 字节').waitFor()
   await page.getByText(/作业秘密与导出产物互斥/).waitFor()
   assert.equal(await button(page, '确认旧入口已停用').count(), 0)
   await button(page, '预览迁移草稿').click()
@@ -112,6 +160,7 @@ async function migration(page, url) {
   assert.ok(await button(page, '保存对照').isDisabled())
   await noOverflow(page)
   await button(page, '取消对照').click()
+  await historicalCapacity(page)
 }
 
 async function wizard(page, url, project) {
