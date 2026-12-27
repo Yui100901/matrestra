@@ -209,6 +209,12 @@ func (s *Service) graphPlan(ctx context.Context, tx *sql.Tx, t contract.Task) (d
 	if err != nil {
 		return deployment{}, err
 	}
+	if s.Graph == nil {
+		return deployment{}, access.ErrDenied
+	}
+	if err := s.Graph.CheckProjectScope(ctx, tx, t.Actor.Space, t.Run.GraphID, dst.Target.ProjectID); err != nil {
+		return deployment{}, err
+	}
 	artifact := argument(t, "artifact")
 	if err := s.Graph.GuardArtifact(ctx, tx, t, artifact); err != nil {
 		return deployment{}, err

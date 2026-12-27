@@ -52,6 +52,12 @@ func (s *Service) prepareBuild(ctx context.Context, tx *sql.Tx, t contract.Task)
 	if p.Definition.Revision != rev || len(missingOutputs(p.Definition, t.Uses)) > 0 {
 		return b, access.ErrConflict
 	}
+	if s.Graph == nil {
+		return b, access.ErrDenied
+	}
+	if err := s.Graph.CheckProjectScope(ctx, tx, t.Actor.Space, t.Run.GraphID, p.Definition.ProjectID); err != nil {
+		return b, err
+	}
 	if t.RetryExit75 && (!p.Definition.RetrySafe || argument(t, "credential") != "") {
 		return b, access.ErrDenied
 	}
