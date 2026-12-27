@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
+import { auditMatches } from './audit-matches.mjs'
 import { whole, api, assign, bootstrap, member, enable, button, box, text, check, field, choose, noOverflow, settledDialog } from './live.mjs'
 
 import { ScopeLabels, selectDimension, scopeKey } from '../src/features/authorization/scopeLabels.ts'
@@ -300,6 +301,7 @@ try {
     assert.deepEqual(errors, [])
     console.log('Live grants, scope cascade, bidirectional preview, direct denial and selective revocation at 320px passed')
   }, run => run('setup-code'), 'lab_full')
+  await auditMatches(browser)
 } finally {
   await browser.close()
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/iam/domain"
+	"github.com/Yui100901/matrestra/internal/platform/store"
 )
 
 func isPlatform(permission string) bool {
@@ -85,7 +86,7 @@ type memberTarget struct {
 
 func targetMember(ctx context.Context, tx *sql.Tx, a identity, id string) (memberTarget, error) {
 	var m memberTarget
-	err := tx.QueryRowContext(ctx, `SELECT p.id,coalesce(p.person_id,''),p.kind,m.enabled AND p.enabled,p.must_change,m.revision,p.epoch
+	err := store.Repeated(tx).QueryRowContext(ctx, `SELECT p.id,coalesce(p.person_id,''),p.kind,m.enabled AND p.enabled,p.must_change,m.revision,p.epoch
   FROM memberships m JOIN principals p ON m.principal_id=p.id WHERE m.space_id=? AND m.id=?`, a.space.ID, id).Scan(
 		&m.principal, &m.person, &m.kind, &m.enabled, &m.mustChange, &m.revision, &m.epoch)
 	if errors.Is(err, sql.ErrNoRows) {
