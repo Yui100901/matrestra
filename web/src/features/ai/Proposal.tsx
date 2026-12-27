@@ -36,7 +36,7 @@ function Summary({ item }: { item: AssistantProposal }) {
     <div>意图 · {item.question}</div>
     <div>发起成员 <span className={s.code}>{item.memberId}</span></div>
     {item.approvedBy && <div>审批成员 <span className={s.code}>{item.approvedBy}</span></div>}
-    <div>{item.tool.label} · {item.tool.risk === 'low' ? '低风险 · ' : ''}仅手动入口 · 策略修订 {item.policyRevision}</div>
+    <div>{item.tool.label} · {item.tool.risk === 'low' ? '低风险 · ' : ''}仅手动入口 · 策略修订 {item.policyRevision} · 提案修订 {item.revision}</div>
     <div className={s.code}>{item.tool.id} · v{item.tool.version} · {item.tool.permission}</div>
     <div>{date(item.createdAt)} 发起 · {date(item.expiresAt)} 到期</div>
   </div>
@@ -69,10 +69,11 @@ export default function Proposal({ client, detail, busy, recover }: {
         type={action === 'execute' || action === 'approve' ? 'primary' : 'default'}
         onClick={() => confirm({ id: item.id, action, revision: item.revision })}>{labels[action]}</Button>)}
       {!item.actions.some(a => a === 'approve' || a === 'execute') &&
-        <div className={s.muted}>如需继续，请由另一名有权成员审批，并由发起人在原登录会话保存。若权限、提案或目标已变化，请刷新核对。</div>}
+        <div className={s.muted}>请由发起人和本策略配置人以外的有权成员审批，再由发起人在原登录会话保存。若权限、提案或目标已变化，请刷新核对。</div>}
     </div>}
     {decision && <Sensitive client={client} title={labels[decision.action]!} danger={warnings[decision.action]!}
-      verify={proof => client.call('assistantDecisionReview', { decision, proof })}
+      acknowledge={() => client.call('assistantDecisionReview', { decision })}
+      unchanged={async () => JSON.stringify(await client.call('assistantProposal', { id: decision.id })) === JSON.stringify(detail)}
       submit={token => recover(decision, token)} close={() => confirm(undefined)}>
       <Summary item={item} />
       <div>{report.draft.nodes.length} 个步骤 · {report.draft.edges.length} 条连线</div>

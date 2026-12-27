@@ -19,7 +19,11 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
-const verification = "notifications.verify.request"
+const (
+	verification = "notifications.verify.request"
+	removeEmail  = "notifications.email.remove"
+	testEmail    = "notifications.test"
+)
 
 type profile struct {
 	Actor                               access.Subject
@@ -90,6 +94,15 @@ func (s *Service) address(p profile, pending bool) (string, error) {
 	return string(v), nil
 }
 
+func (s *Service) masked(p profile, pending bool) (string, error) {
+	addr, err := s.address(p, pending)
+	if err != nil {
+		return "", err
+	}
+	_, host, _ := strings.Cut(addr, "@")
+	return addr[:1] + "***@" + host, nil
+}
+
 // Codes are derived at dispatch and verification only. Neither the clear
 // code nor a reusable password appears in a queue item or a log.
 func (s *Service) code(p profile) string {
@@ -107,21 +120,21 @@ func (s *Service) Profile(ctx context.Context) (api.EmailProfile, error) {
 		if err != nil {
 			return err
 		}
-		_, err = s.liveChannel(ctx, tx, a.Space)
+		c, err := s.liveChannel(ctx, tx, a.Space)
 		if err != nil && !unavailable(err) {
 			return err
 		}
-		out = api.EmailProfile{Ready: err == nil, Revision: p.Revision, Devices: p.Devices, Services: p.Services, Verified: len(p.Verified) > 0}
+		out = api.EmailProfile{Ready: err == nil, Channel: c.Settings.Revision, Revision: p.Revision, Devices: p.Devices, Services: p.Services, Verified: len(p.Verified) > 0}
 		if p.Until > s.Bus.Now().UnixMilli() && p.Attempts < 5 {
 			out.PendingUntil = p.Until
-		}
-		if out.Verified {
-			addr, err := s.address(p, false)
+			out.PendingMasked, err = s.masked(p, true)
 			if err != nil {
 				return err
 			}
-			_, host, _ := strings.Cut(addr, "@")
-			out.Masked = addr[:1] + "***@" + host
+		}
+		if out.Verified {
+			out.Masked, err = s.masked(p, false)
+			return err
 		}
 		return nil
 	})
@@ -132,9 +145,10 @@ func (s *Service) Profile(ctx context.Context) (api.EmailProfile, error) {
 }
 
 type request struct {
-	Actor         access.Subject
-	Address       string
-	Channel, Last int64
+	Actor                   access.Subject
+	Address                 string
+	Channel, Last, Revision int64
+	Nonce                   string
 }
 
 func (s *Service) inspectRequest(ctx context.Context, tx *sql.Tx, a access.Subject, address string) (request, error) {
@@ -161,13 +175,39 @@ func (s *Service) inspectRequest(ctx context.Context, tx *sql.Tx, a access.Subje
 	if mine >= 5 || total >= 100 {
 		return request{}, access.ErrLimit
 	}
-	return request{a, address, c.Settings.Revision, p.Requested}, nil
+	return request{a, address, c.Settings.Revision, p.Requested, p.Revision, p.Nonce}, nil
+}
+
+func removal(p profile, revision int64) error {
+	if p.Revision != revision || len(p.Verified) == 0 && len(p.Pending) == 0 {
+		return access.ErrConflict
+	}
+	return nil
 }
 
 func (s *Service) ReviewEmail(ctx context.Context, in api.EmailReview) (api.Ticket, error) {
-	return s.Confirm(ctx, in.Proof, verification, receive, func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
-		return s.inspectRequest(ctx, tx, a, in.Address)
-	})
+	// The original address-only request remains valid. A test and a removal
+	// always use the caller's recorded profile, never a supplied recipient.
+	switch {
+	case in.Action == "" && in.Revision == 0:
+		return s.Acknowledge(ctx, verification, receive, func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+			return s.inspectRequest(ctx, tx, a, in.Address)
+		})
+	case in.Action == "test" && in.Address == "":
+		return s.Acknowledge(ctx, testEmail, manage, func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+			return s.inspectTest(ctx, tx, a, in.Revision)
+		})
+	case in.Action == "remove" && in.Address == "":
+		return s.Acknowledge(ctx, removeEmail, receive, func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+			p, err := personal(ctx, tx, a)
+			if err != nil {
+				return nil, err
+			}
+			return p, removal(p, in.Revision)
+		})
+	default:
+		return api.Ticket{}, access.ErrInvalid
+	}
 }
 func (s *Service) RequestEmail(ctx context.Context, in api.EmailRequest) (api.EmailProfile, error) {
 	err := s.Run(ctx, verification, receive, func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
@@ -175,7 +215,7 @@ func (s *Service) RequestEmail(ctx context.Context, in api.EmailRequest) (api.Em
 		if err != nil {
 			return err
 		}
-		if err = s.Consume(ctx, tx, in.Token, verification, req); err != nil {
+		if err = s.ConsumeImpact(ctx, tx, in.Token, verification, req); err != nil {
 			return err
 		}
 		p, err := personal(ctx, tx, a)
@@ -206,6 +246,31 @@ func (s *Service) VerifyEmail(ctx context.Context, in api.EmailVerify) (api.Emai
 			return err
 		}
 		if len(p.Pending) == 0 || p.Attempts >= 5 || p.Until <= s.Bus.Now().UnixMilli() {
+			return access.ErrDenied
+		}
+		c, err := s.liveChannel(ctx, tx, a.Space)
+		if err != nil {
+			return err
+		}
+		if c.Settings.Revision != p.Channel {
+			return access.ErrConflict
+		}
+		// Regranting the receive permission must not revive a code that was
+		// requested under a different authorization.
+		var stamp string
+		err = tx.QueryRowContext(ctx, `SELECT stamp FROM notification_mail WHERE space_id=? AND member_id=?
+ AND kind='verify' AND source_id=? AND channel=?`, a.Space, a.Member, p.Nonce, p.Channel).Scan(&stamp)
+		if errors.Is(err, sql.ErrNoRows) {
+			return access.ErrDenied
+		}
+		if err != nil {
+			return err
+		}
+		live, err := s.GrantStamp(ctx, tx, a, access.ObjectCheck{Point: receive})
+		if err != nil {
+			return err
+		}
+		if live != stamp {
 			return access.ErrDenied
 		}
 		if subtle.ConstantTimeCompare([]byte(s.code(p)), []byte(in.Code)) != 1 {
@@ -251,8 +316,17 @@ func (s *Service) Preferences(ctx context.Context, in api.EmailPreferences) (api
 			if in.Devices || in.Services {
 				return access.ErrInvalid
 			}
+			if err = removal(p, in.Revision); err != nil {
+				return err
+			}
+			if err = s.ConsumeImpact(ctx, tx, in.Token, removeEmail, p); err != nil {
+				return err
+			}
 			p.Verified, p.Pending, p.Nonce, p.Until = nil, nil, "", 0
 		} else {
+			if in.Token != "" {
+				return access.ErrInvalid
+			}
 			if len(p.Verified) == 0 {
 				return access.ErrDenied
 			}

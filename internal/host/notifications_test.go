@@ -24,6 +24,7 @@ type mailLab struct {
 	service           *mail.Service
 	worker            *work.Worker
 	sender, custodian context.Context
+	senderGrant       api.Binding
 	settings          api.SMTP
 	secret, result    string
 	sent              []transport.Message
@@ -43,7 +44,7 @@ func (h *mailLab) Send(_ context.Context, v api.SMTP, value []byte, m transport.
 func mailFixture(t *testing.T, h *roleLab) *mailLab {
 	t.Helper()
 	_, custodian, _ := h.operator(t, "keeper", "vault.manage")
-	actor, sender, _ := h.operator(t, "mailer", "vault.use", "notifications.manage", "notifications.receive", "platform.audit")
+	actor, sender, grant := h.operator(t, "mailer", "vault.use", "notifications.manage", "notifications.receive", "platform.audit")
 	v, err := vaultapp.New(h.runtime(), h.keyFor(t, vaultapp.KeyPurpose))
 	if err != nil {
 		t.Fatal(err)
@@ -52,7 +53,7 @@ func mailFixture(t *testing.T, h *roleLab) *mailLab {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := &mailLab{roleLab: h, service: s, sender: sender, custodian: custodian, secret: rand.Text(), result: transport.Accepted}
+	m := &mailLab{roleLab: h, service: s, sender: sender, senderGrant: grant, custodian: custodian, secret: rand.Text(), result: transport.Accepted}
 	s.Sender = m
 	m.worker = work.NewWorker(h.bus)
 	m.worker.OnError = func(e error) { t.Fatal("mail worker", e) }
@@ -101,7 +102,7 @@ func (h *mailLab) tick(t *testing.T) {
 }
 func (h *mailLab) request(t *testing.T, ctx context.Context, address string) string {
 	t.Helper()
-	ticket, err := h.service.ReviewEmail(ctx, api.EmailReview{Address: address, Proof: operatorProof()})
+	ticket, err := h.service.ReviewEmail(ctx, api.EmailReview{Address: address})
 	if err != nil {
 		t.Fatal("review address", err)
 	}
@@ -138,6 +139,24 @@ func (h *mailLab) verify(t *testing.T, ctx context.Context, address string) api.
 	}
 	return got
 }
+func (h *mailLab) testTicket(t *testing.T) api.SMTPTest {
+	t.Helper()
+	p, err := h.service.Profile(h.sender)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ticket, err := h.service.ReviewEmail(h.sender, api.EmailReview{Action: "test", Revision: p.Revision})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return api.SMTPTest{Revision: p.Revision, Token: ticket.Token}
+}
+
+func (h *mailLab) sendTest(t *testing.T) (api.MailItem, error) {
+	t.Helper()
+	return h.service.Test(h.sender, h.testTicket(t))
+}
+
 func (h *mailLab) latest(t *testing.T, ctx context.Context, state string) api.MailItem {
 	t.Helper()
 	page, err := h.service.History(ctx, api.MailQuery{})
@@ -153,7 +172,7 @@ func TestNotificationMailLifecycle(t *testing.T) {
 	if _, err := s.Settings(user); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("recipient saw channel", err)
 	}
-	if _, err := s.Test(h.sender); !errors.Is(err, access.ErrDenied) {
+	if _, err := s.Test(h.sender, api.SMTPTest{}); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("unverified test", err)
 	}
 	if _, err := s.History(user, api.MailQuery{All: true}); !errors.Is(err, access.ErrDenied) {
@@ -180,11 +199,11 @@ func TestNotificationMailLifecycle(t *testing.T) {
 	}
 	h.verify(t, h.sender, "team@example.org")
 	h.verify(t, user, address)
-	if _, err := s.Test(user); !errors.Is(err, access.ErrDenied) {
+	if _, err := s.Test(user, api.SMTPTest{}); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("recipient triggered test")
 	}
 	h.result = transport.Retry
-	v, err := s.Test(h.sender)
+	v, err := h.sendTest(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +220,7 @@ func TestNotificationMailLifecycle(t *testing.T) {
 	}
 	h.now = h.now.Add(time.Minute)
 	h.result = transport.Unknown
-	if _, err = s.Test(h.sender); err != nil {
+	if _, err = h.sendTest(t); err != nil {
 		t.Fatal(err)
 	}
 	h.tick(t)
@@ -213,11 +232,11 @@ func TestNotificationMailLifecycle(t *testing.T) {
 		t.Fatal("ambiguous delivery retried")
 	}
 	decision := api.MailDecision{ID: unknown.ID, Action: "retry"}
-	if _, err = s.ReviewDecision(h.sender, api.MailDecisionReview{Decision: decision, Proof: operatorProof()}); !errors.Is(err, access.ErrConflict) {
+	if _, err = s.ReviewDecision(h.sender, api.MailDecisionReview{Decision: decision}); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("unsafe retry", err)
 	}
 	decision.Action = "confirmed"
-	ticket, err := s.ReviewDecision(h.sender, api.MailDecisionReview{Decision: decision, Proof: operatorProof()})
+	ticket, err := s.ReviewDecision(h.sender, api.MailDecisionReview{Decision: decision})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +244,7 @@ func TestNotificationMailLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.latest(t, h.sender, "confirmed")
-	if _, err = s.Test(h.sender); err != nil {
+	if _, err = h.sendTest(t); err != nil {
 		t.Fatal(err)
 	}
 	h.save(api.VaultChange{Action: "rotate", ID: h.credential.ID, Revision: h.credential.Revision}, rand.Text())
@@ -279,7 +298,7 @@ func TestNotificationMailVerificationPriority(t *testing.T) {
 	h := mailFixture(t, featureFixture(t, vault.Bundle, notifications.Bundle))
 	_, recipient, _ := h.operator(t, "recipient", "notifications.receive")
 	h.verify(t, h.sender, "sender@example.org")
-	pending, err := h.service.Test(h.sender)
+	pending, err := h.sendTest(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,7 +326,7 @@ func TestNotificationMailVerificationPriority(t *testing.T) {
 func TestNotificationMailLostReceipt(t *testing.T) {
 	h := mailFixture(t, featureFixture(t, vault.Bundle, notifications.Bundle))
 	h.verify(t, h.sender, "test@example.org")
-	if _, err := h.service.Test(h.sender); err != nil {
+	if _, err := h.sendTest(t); err != nil {
 		t.Fatal(err)
 	}
 	ctx := t.Context()

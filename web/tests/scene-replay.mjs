@@ -29,6 +29,7 @@ function trace() {
       if (!/^(scenes\/(preview|review|apply|catalog|invoke)|engine\/version|nodes(\/types)?|projects\/detail)$/.test(path)) return
       const event = { n: events.length + 1, path, width: page.viewportSize().width }
       if (path === 'scenes/preview') event.input = summary(req.postDataJSON())
+      if (path === 'scenes/apply') event.input = summary(req.postDataJSON().change)
       if (path === 'engine/version') {
         const { id, version } = req.postDataJSON()
         event.graph = alias(id)

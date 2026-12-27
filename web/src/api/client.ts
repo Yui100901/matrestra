@@ -37,16 +37,17 @@ export class Client {
   constructor(private readonly space?: string, private readonly expire?: () => void) {}
   dispose() { this.controller.abort() }
 
-  async call<K extends keyof Requests>(key: K, input: Requests[K], id?: string): Promise<Responses[K]> {
+  async call<K extends keyof Requests>(key: K, input: Requests[K], id?: string, cancel?: AbortSignal): Promise<Responses[K]> {
     const endpoint = endpoints[key]
     if (!endpoint) throw new Failure(404, { code: 'not_installed', requestId: '' })
     const path = endpoint.path.replace('{id}', encodeURIComponent(id ?? ''))
     const headers = new Headers()
     if (this.space) headers.set('X-Matrestra-Space', this.space)
     if (input !== undefined) headers.set('Content-Type', 'application/json')
+    const signal = cancel ? AbortSignal.any([this.signal, cancel]) : this.signal
     const response = await fetch(path, {
       method: endpoint.method, credentials: 'same-origin', cache: 'no-store', redirect: 'error',
-      signal: this.signal, headers, body: input === undefined ? undefined : JSON.stringify(input),
+      signal, headers, body: input === undefined ? undefined : JSON.stringify(input),
     })
     // An upstream proxy may send HTML or an empty body on an outage.
     // Preserve the HTTP status, especially an expired session.
@@ -54,7 +55,7 @@ export class Client {
       if (response.ok) throw err
       return { code: response.status === 401 ? 'authentication_required' : 'unavailable' }
     })
-    this.signal.throwIfAborted()
+    signal.throwIfAborted()
     if (!response.ok) {
       if (response.status === 401) this.expire?.()
       throw new Failure(response.status, result ?? { code: 'unavailable' })

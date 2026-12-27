@@ -5,6 +5,7 @@ package host
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -22,7 +23,54 @@ import (
 	monitor "github.com/Yui100901/matrestra/internal/modules/services/app"
 	"github.com/Yui100901/matrestra/internal/modules/services/probe"
 	"github.com/Yui100901/matrestra/internal/modules/vault"
+	"github.com/Yui100901/matrestra/internal/platform/access"
 )
+
+func TestNotificationPreferences(t *testing.T) {
+	h := featureFixture(t, catalog.Bundle, services.Bundle, vault.Bundle, notifications.Bundle)
+	m := mailFixture(t, h)
+	ports := featurePorts{services: &monitor.Service{Runtime: h.runtime()}}
+	ports.attachNotifications(m.service)
+	person, user, _ := h.operator(t, "listener", "notifications.receive")
+	enable := api.EmailPreferences{Services: true}
+	if _, err := m.service.Preferences(user, enable); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("unverified subscription", err)
+	}
+	p := m.verify(t, user, "owned@example.org")
+	enable.Revision = p.Revision
+	if _, err := m.service.Preferences(user, enable); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("subscription without service access", err)
+	}
+	b := h.bind(t, person, h.create(t, "subscriber", "services.read"), domain.Whole)
+	saved, err := m.service.Preferences(user, enable)
+	if err != nil || !saved.Services || saved.Devices || saved.Revision != p.Revision+1 {
+		t.Fatal("subscription", err)
+	}
+	if _, err := m.service.Preferences(user, enable); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("stale subscription", err)
+	}
+	if err := h.s.Withdraw(h.admin, withdraw(b)); err != nil {
+		t.Fatal(err)
+	}
+	// Loss of read access must not prevent the member from opting out.
+	off, err := m.service.Preferences(user, api.EmailPreferences{Revision: saved.Revision})
+	if err != nil || off.Services || off.Revision != saved.Revision+1 {
+		t.Fatal("opt out", err)
+	}
+	enable.Revision = off.Revision
+	if _, err := m.service.Preferences(user, enable); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("resubscribed after revocation", err)
+	}
+	m.tick(t)
+	if len(m.sent) != 1 || m.sent[0].Kind != "verify" {
+		t.Fatal("preferences sent mail")
+	}
+	var count int
+	if err := h.db.Read().QueryRow(`SELECT count(*) FROM audit_records
+ WHERE target='notifications.preferences' AND action IN ('confirmation.issue','impact.issue')`).Scan(&count); err != nil || count != 0 {
+		t.Fatal("unnecessary preference review", count, err)
+	}
+}
 
 func TestNotificationSourcesDevice(t *testing.T) {
 	h := sensorFixture(t, events.Bundle, notices.Bundle, vault.Bundle, notifications.Bundle)
@@ -161,7 +209,7 @@ func TestNotificationSourcesService(t *testing.T) {
 	}
 	settings := m.settings
 	settings.Enabled = false
-	review, err := m.service.Review(m.sender, api.SMTPReview{Settings: settings, Proof: operatorProof()})
+	review, err := m.service.Review(m.sender, api.SMTPReview{Settings: settings})
 	if err != nil {
 		t.Fatal(err)
 	}

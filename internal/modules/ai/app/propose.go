@@ -18,6 +18,7 @@ type proposal struct {
 	api.AssistantProposal
 	owner, reviewer             access.Subject
 	session, snapshot, approval string
+	policyEditor                string
 	report                      api.AssistantDraft
 }
 

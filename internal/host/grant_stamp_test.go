@@ -209,3 +209,108 @@ func TestObjectStampDoesNotImpersonateOwner(t *testing.T) {
 		t.Fatal("membership restored a stale decision", err)
 	}
 }
+
+func TestWaveGrantReadsAreScopedToActorTimeAndWriter(t *testing.T) {
+	h := featureFixture(t, engine.Bundle)
+	m, owner := h.account(t, "dispatcher")
+	_, reader := h.account(t, "reader")
+	r := h.create(t, "narrow", "engine.read")
+	target := contract.Scope("one")
+	check := access.ObjectCheck{Point: "engine.read", Target: target}
+	req := grant(m, r, target)
+	req.EndsAt = h.now.Add(time.Minute).UnixMilli()
+	binding, err := h.s.Grant(h.admin, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spaceRole := h.create(t, "designer", "engine.create")
+	create := grant(m, spaceRole, domain.Whole)
+	create.EndsAt = req.EndsAt
+	spaceBinding, err := h.s.Grant(h.admin, create)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var first, second access.Subject
+	for _, rec := range []struct {
+		session context.Context
+		subject *access.Subject
+	}{{owner, &first}, {reader, &second}} {
+		if err := h.s.Run(rec.session, "engine.sample", "", func(_ context.Context, _ *sql.Tx, actor access.Subject) error {
+			*rec.subject = actor
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var prior context.Context
+	err = h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		plain, err := h.s.GrantStamp(ctx, tx, first, check)
+		if err != nil {
+			return err
+		}
+		if err := h.s.BackgroundSpace(ctx, tx, first, "engine.create"); err != nil {
+			return err
+		}
+		ctx = h.s.WithGrantReads(ctx, tx)
+		prior = context.WithoutCancel(ctx)
+		allowed := func() {
+			t.Helper()
+			if err := h.s.BackgroundSpace(ctx, tx, first, "engine.create"); err != nil {
+				t.Fatal("valid wave operator", err)
+			}
+			if got, err := h.s.GrantStamp(ctx, tx, first, check); err != nil || got != plain {
+				t.Fatal("unstable grant", err)
+			}
+		}
+		denied := func(a access.Subject, c access.ObjectCheck) {
+			t.Helper()
+			if _, err := h.s.GrantStamp(ctx, tx, a, c); !errors.Is(err, access.ErrDenied) {
+				t.Fatal("reused grant", err)
+			}
+		}
+		noSpace := func(actor access.Subject, point string) {
+			t.Helper()
+			if err := h.s.BackgroundSpace(ctx, tx, actor, point); !errors.Is(err, access.ErrDenied) {
+				t.Fatal("reused space permission", point, err)
+			}
+		}
+		allowed()
+		noSpace(second, "engine.create")
+		noSpace(first, "engine.read")
+		wrong := first
+		wrong.Principal = second.Principal
+		noSpace(wrong, "engine.create")
+		denied(second, check)
+		other := first
+		other.MemberRevision++
+		noSpace(other, "engine.create")
+		denied(other, check)
+		denied(first, access.ObjectCheck{Point: check.Point, Target: contract.Scope("two")})
+		denied(first, access.ObjectCheck{Point: "engine.run", Target: target})
+		allowed()
+		h.now = h.now.Add(time.Minute)
+		noSpace(first, "engine.create")
+		denied(first, check)
+		h.now = h.now.Add(-time.Minute)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.s.Withdraw(h.admin, withdraw(binding)); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.s.Withdraw(h.admin, withdraw(spaceBinding)); err != nil {
+		t.Fatal(err)
+	}
+	err = h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		if err := h.s.BackgroundSpace(prior, tx, first, "engine.create"); !errors.Is(err, access.ErrDenied) {
+			t.Fatal("reused revoked space permission in a later writer", err)
+		}
+		_, err := h.s.GrantStamp(prior, tx, first, check)
+		return err
+	})
+	if !errors.Is(err, access.ErrDenied) {
+		t.Fatal("reused revoked grant in a later writer", err)
+	}
+}

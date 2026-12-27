@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { api, assign, box, button, field, member, noOverflow, settledDialog, text, verify } from './live.mjs'
-import { commands } from './commerce.mjs'
+import { api, assign, box, button, field, member, noOverflow, settledDialog, text } from './live.mjs'
+import { randomUUID } from 'node:crypto'
 import { selectSceneOption } from './scene-preview.mjs'
 import { sizes } from './scene-replay.mjs'
 
@@ -40,7 +40,7 @@ export async function cancelBinding(source, url) {
   await page.close()
 }
 
-export async function sceneDirectory(browser, admin, source, url, owner) {
+export async function sceneDirectory(browser, admin, source, url) {
   const page = await source.context().newPage()
   page.setDefaultTimeout(12000)
   const { searchParams } = new URL(source.url())
@@ -48,34 +48,31 @@ export async function sceneDirectory(browser, admin, source, url, owner) {
   const directory = url + '/console/scenes?project=' + project
   const { templates: [template], instances: [v] } = await catalog(page, url, project)
   const detail = directory + '&scene=' + v.id
-  const save = commands(page, url, owner.password)
+  const save = (change, requestId) => api(page, url, 'scenes/apply', { change, requestId })
   const errors = [], reads = []
   page.on('pageerror', e => errors.push(e.name))
   page.on('request', r => {
     if (/\/scenes\/(get|history)$/.test(r.url())) reads.push(r.url())
   })
 
-  // A real concurrent version invalidates the review. The original nonsecret
+  // A concurrent version invalidates the original edit. The original nonsecret
   // name stays editable, and the previous operation remains bound to v1.
   await page.goto(directory + '&template=' + template.id)
   await button(page, '编辑新版模板').click()
   await field(page, '模板名称').fill('本地未保存')
-  await button(page, '预览变更').click()
-  const dialog = await verify(page, owner.password)
-  await save('scenes', { action: 'template', template: { ...template, name: '新版会议室' } })
+  await save({ action: 'template', template: { ...template, name: '新版会议室' } })
   const [conflict] = await Promise.all([
-    page.waitForResponse('**/api/v1/scenes/apply'), button(dialog, '确认执行').click(),
+    page.waitForResponse('**/api/v1/scenes/apply'), button(page, '保存').click(),
   ])
   assert.equal(conflict.status(), 409)
-  await button(dialog, '取消').click()
-  await dialog.waitFor({ state: 'hidden' })
+  assert.equal(await page.getByRole('dialog').count(), 0)
   assert.equal(await field(page, '模板名称').inputValue(), '本地未保存')
   await button(page, '取消').click()
   await button(page, '放弃并离开').click()
   await text(page, '模板详情').waitFor()
 
   for (let i = 1; i <= 13; i++) {
-    await save('scenes', { action: 'bind', instance: { ...v, id: '', revision: 0, name: '分会场 ' + i } })
+    await save({ action: 'bind', instance: { ...v, id: '', revision: 0, name: '分会场 ' + i } }, randomUUID())
   }
   const { instances } = await catalog(page, url, project)
   const last = instances.filter(item => item.name.startsWith('分会场')).at(-1)

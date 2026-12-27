@@ -6,7 +6,7 @@ import { useAction } from '../../patterns/useAction'
 import CopyableID from '../../patterns/CopyableID'
 import NameEditor from '../../patterns/NameEditor'
 import { useDraft } from '../../patterns/useDraft'
-import { useNavigation } from '../../patterns/Navigation'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import { useRead } from '../../patterns/useRead'
 import Sensitive from '../../patterns/Sensitive'
@@ -36,7 +36,7 @@ export default function Groups({ client, account }: Context) {
   const [chosen, view] = useState<Selection>()
   const [name, quick] = useState<string>()
   const [savedId, locate] = useState('')
-  const [draft, edit] = useState<NodeGroup | undefined>(() => canManage &&
+  const [draftValue, edit] = useState<NodeGroup | undefined>(() => canManage &&
     params.getAll('create').length === 1 && params.get('create') === '1' ? blank : undefined)
   const [plan, preview] = useState<GroupPlan>()
   const [requestId, nextRequest] = useState(newRequestId)
@@ -44,17 +44,24 @@ export default function Groups({ client, account }: Context) {
   const [freeze, confirm] = useState<NodeGroup>()
   const [notice, announce] = useState('')
   const { run, error, busy, clear } = useAction()
-  const original = draft?.id ? chosen?.group : blank
-  const membersChanged = JSON.stringify(draft?.members) !== JSON.stringify(original?.members)
-  const dirty = !!draft && (draft.name !== original?.name || membersChanged)
-  useDraft(dirty)
   const available = new Set(rights.data?.objects.filter(o => o.module === 'nodes' && o.actions.includes('nodes.manage')).map(o => o.id))
   const byId = new Map(nodes.data?.map(n => [n.id, n]))
   const label = (id: string) => byId.get(id)?.name ?? id
   const names = (ids: string[]) => ids.map(label).join('、') || '无'
   const mayEdit = (g: NodeGroup) => canManage && g.members.every(m => available.has(m.id))
-  const selected = targeted ? exact.data && !notice ? { group: exact.data.group, snapshots: [exact.data] } : undefined : chosen
-  const readError = list.error || nodes.error || rights.error || exact.error
+  const groupTarget = !targeted && !params.has('create') && params.has('group')
+  const id = groupTarget && params.getAll('group').length === 1 ? params.get('group') : ''
+  const linked = id ? list.data?.find(g => g.id === id) : undefined
+  const snapshots = useQuery(client, 'nodeSnapshots', { id: linked?.id ?? '' }, !!linked, String(linked?.revision))
+  const selected = targeted ? exact.data && !notice ? { group: exact.data.group, snapshots: [exact.data] } : undefined :
+    groupTarget ? linked && { group: linked, snapshots: snapshots.data ?? [] } : chosen
+  const linkedEditor = linked && params.get('edit') === '1' && mayEdit(linked) ? linked : undefined
+  const draft = draftValue ?? linkedEditor
+  const original = draft?.id ? selected?.group : blank
+  const membersChanged = JSON.stringify(draft?.members) !== JSON.stringify(original?.members)
+  const dirty = !!draft && (draft.name !== original?.name || membersChanged)
+  useDraft(dirty)
+  const readError = list.error || nodes.error || rights.error || exact.error || snapshots.error
   const selectedIDs = new Set(draft?.members.map(m => m.id))
   const members = (group: NodeGroup) => <GroupMembers group={group} nodes={byId} />
   function saved(group: NodeGroup) {
@@ -62,7 +69,8 @@ export default function Groups({ client, account }: Context) {
     locate(group.retired ? '' : group.id)
     edit(undefined)
     view(undefined)
-    if (params.get('create') === '1') replaceQuery(q => { q.delete('create'); q.delete('from') })
+    if (params.get('create') === '1') replaceQuery(q => { q.delete('create'); q.delete('from'); q.delete('edit') })
+    if (groupTarget) replaceQuery(q => { q.delete('edit'); if (group.retired) q.delete('group') })
     if (group.revision === 1) {
       nextRequest(newRequestId())
       if (returnGroup(group)) return
@@ -84,10 +92,12 @@ export default function Groups({ client, account }: Context) {
     })
   }
   async function select(group: NodeGroup) {
+    if (groupTarget) { snapshots.reload(); return }
     view(undefined)
     view({ group, snapshots: await client.call('nodeSnapshots', { id: group.id }) })
   }
   function refresh() {
+    if (groupTarget) snapshots.reload()
     clear()
     view(undefined)
     announce('')
@@ -95,13 +105,17 @@ export default function Groups({ client, account }: Context) {
     void nodes.reload()
     void rights.reload()
   }
+  if (groupTarget && list.data && !linked) return <div className={s.stack}>
+    <PageHeader title="节点分组" actions={<PageLink to="node-groups" label="全部分组" />} />
+    <Alert type="warning" title="原分组不可用或无查看权限" />
+  </div>
   if (!canRead) return <div className={s.stack}>
     <PageHeader title="节点分组" />
     <Alert type="info" title="查看分组需要组内全部节点的读取权限。请联系管理员分配可见范围。" />
   </div>
   return <div className={s.stack}>
     <PageHeader title="节点分组" description="场景角色仅描述节点用途。冻结后的高风险目标需要另一人审批。"
-      actions={canManage && !draft && <Button type="primary" disabled={busy} onClick={() => {
+      actions={canManage && !draft && !groupTarget && <Button type="primary" disabled={busy} onClick={() => {
         clear(); announce(''); locate('')
         if (fromBatches) edit(blank)
         else quick('')
@@ -139,13 +153,14 @@ export default function Groups({ client, account }: Context) {
             onClick={() => check({ ...draft, name: draft.name.trim() })}>
             {membersChanged || fromBatches ? '预览分组变更' : draft.id ? '保存组名' : '保存空组'}
           </Button>
-          <Button disabled={busy} onClick={() => { clear(); edit(undefined); replaceQuery(q => { q.delete('create'); q.delete('from') }) }}>取消</Button>
+          <Button disabled={busy} onClick={() => { clear(); edit(undefined); replaceQuery(q => { q.delete('create'); q.delete('from'); q.delete('edit') }) }}>取消</Button>
         </div>
       </div>
     </Panel> : <>
       {targeted ? (!snapshot || !reviewer ? <LoadState state="forbidden" /> :
         !exact.data && !exact.error && <LoadState state="loading" />) : <Panel title="可见分组" extra={<Button disabled={busy} onClick={refresh}>刷新</Button>}>
         {!list.data ? !list.error && <LoadState state="loading" /> : !list.data.length ? <LoadState state="empty" /> :
+          groupTarget ? <PageLink to="node-groups" label="全部分组" /> :
           list.data.map(g => <div className={s.row} key={g.id}>
             <div className={s.grow}><strong>{g.name}</strong> · {g.members.length} 个节点 · 修订 {g.revision}</div>
             <Button disabled={busy} autoFocus={savedId === g.id}
@@ -157,7 +172,7 @@ export default function Groups({ client, account }: Context) {
           {members(selected.group)}
           {mayEdit(selected.group) && <div className={s.actions}>
             <Button type="primary" disabled={busy || !selected.group.members.length} onClick={() => { confirm(selected.group); clear() }}>冻结目标</Button>
-            <Button disabled={busy} onClick={() => { clear(); edit(selected.group); announce('') }}>编辑分组</Button>
+            <Button disabled={busy} onClick={() => { clear(); edit(selected.group); announce(''); replaceQuery(q => { q.set('group', selected.group.id); q.set('edit', '1') }) }}>编辑分组</Button>
             <Button danger disabled={busy} onClick={() => check({ ...selected.group, members: [], retired: true })}>删除分组</Button>
           </div>}
           <div className={s.muted}>只显示与当前成员及修订一致的近期快照。复验通过后仍需单独核对动作权限和许可。</div>
@@ -196,6 +211,7 @@ export default function Groups({ client, account }: Context) {
         await client.call('nodeApproval', { id: approval.id, token })
         announce('已批准本次目标快照')
         view(undefined)
+        if (groupTarget) snapshots.reload()
       }}>
       <Details values={[['组名', approval.group.name], ['快照标识', approval.id], ['高风险', names(approval.highRisk)]]} />
       {members(approval.group)}

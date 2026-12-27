@@ -1,10 +1,10 @@
 package domain
 
 import (
-	"github.com/Yui100901/matrestra/api"
 	"slices"
-
 	"time"
+
+	"github.com/Yui100901/matrestra/api"
 
 	"github.com/Yui100901/matrestra/internal/platform/calendar"
 )
@@ -45,4 +45,42 @@ func ValidateBinding(plan api.GraphPlan, r api.RuleSpec) error {
 		return err
 	}
 	return ErrInput
+}
+
+// ComputationOnly examines the reachable steps in a validated, pinned
+// entry. A child call, a provider step or any new kind needs review even
+// if an input might skip that branch on some runs.
+func ComputationOnly(d api.GraphDraft, entry string) bool {
+	nodes := make(map[string]api.GraphNode, len(d.Nodes))
+	for _, n := range d.Nodes {
+		nodes[n.ID] = n
+	}
+	if nodes[entry].Type != "engine.start" {
+		return false
+	}
+	edges := make(map[string][]string)
+	for _, e := range d.Edges {
+		edges[e.From] = append(edges[e.From], e.To)
+	}
+	seen := map[string]bool{}
+	todo := []string{entry}
+	for len(todo) > 0 {
+		id := todo[0]
+		todo = todo[1:]
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		n := nodes[id]
+		if n.Version != 1 {
+			return false
+		}
+		switch n.Type {
+		case "engine.start", "engine.end", "engine.parallel", "engine.join", "engine.branch", "engine.switch", "engine.wait", "engine.add", "engine.greater", "engine.concat":
+		default:
+			return false
+		}
+		todo = append(todo, edges[id]...)
+	}
+	return true
 }
