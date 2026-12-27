@@ -45,7 +45,8 @@ export default function Telemetry({ client, account }: Context) {
   const { node: selected, selectNode, workspace, params, navigate, replaceQuery } = useNavigation()
   const feed = params.get('panel') === 'feed'
   const subscribing = feed && params.get('subscribe') === '1'
-  const directed = feed || params.get('panel') === 'inbox' || params.get('recover') === '1'
+  const recovering = params.get('recover') === '1'
+  const directed = feed || params.get('panel') === 'inbox' || recovering
   const [epoch, reset] = useState(0)
   const [comparing, compare] = useState(() => !directed && !selected && !!workspace.comparison?.open)
   const [denied, block] = useState(false)
@@ -102,9 +103,9 @@ export default function Telemetry({ client, account }: Context) {
           {comparing ? '返回单台观测' : '多设备对比'}</Button>}
         {(!comparing || denied || error) && <Button icon={<ReloadOutlined aria-hidden="true" />} onClick={() => void refresh()}>刷新观测</Button>}
       </>} />
-    {!denied && !error && caps.data && list.data && !comparing && (!directed || params.get('recover') === '1') &&
+    {!denied && !error && caps.data && list.data && !comparing && (!directed || recovering) &&
       account.scoped.includes('events.read') && (account.scoped.includes('events.manage') || account.scoped.includes('events.subscribe')) &&
-      <Recovery key={scope + ':' + epoch} client={client} direct={params.get('recover') === '1'} refresh={refresh} />}
+      <Recovery key={scope + ':' + epoch} client={client} direct={recovering} refresh={refresh} />}
     {denied ? <ErrorLine error="已清除对比数据。请检查所选设备的历史权限，再刷新观测。" retry={refresh} /> :
       error ? <ErrorLine error={error} retry={refresh} /> : !caps.data || canList && !list.data ? <LoadState state="loading" />
       : comparing ? <Comparison client={client} peers={peers} initial={chosen?.id} actions={actions} refresh={refresh} block={block} />

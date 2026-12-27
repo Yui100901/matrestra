@@ -148,7 +148,8 @@ export default function Modules({ client, account, accessCheck, refreshAccess }:
               {states[m.state]}
             </Status>
             {m.id === 'events' && m.state === 'enabled' && account.scoped.includes('events.read') &&
-              (account.scoped.includes('events.manage') || account.scoped.includes('events.subscribe')) &&
+              (account.scoped.includes('events.manage') && account.scoped.includes('telemetry.read') ||
+                account.scoped.includes('events.subscribe') && (account.scoped.includes('telemetry.read') || account.scoped.includes('telemetry.events'))) &&
               <PageLink to="telemetry" label="核对待恢复配置" params={{ recover: '1' }} />}
             <Button aria-expanded={selected === m.id} onClick={() => choose(selected === m.id ? '' : m.id)}>
               {selected === m.id ? '收起自检' : '查看自检'}

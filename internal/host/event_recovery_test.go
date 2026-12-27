@@ -96,7 +96,18 @@ func TestEventRecovery(t *testing.T) {
 	feed(2)
 	h.activate(t, "events", false)
 	h.activate(t, "events", true)
+	h.stop()
+	h.reopen()
+	h.s = newAccounts(t, h.lab)
+	s = eventService(h.runtime())
 	p = *list(owner, 1)[0].Window
+	stale := p
+	stale.NodeRevision++
+	stale.Enabled = true
+	if _, err := s.Configure(owner, stale); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("mismatched device revision", err)
+	}
+	list(owner, 1)
 	if _, err := s.Configure(owner, p); err != nil {
 		t.Fatal(err)
 	}
