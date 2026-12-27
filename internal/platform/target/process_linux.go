@@ -9,17 +9,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Capture keeps just one byte past the display limit but continues draining
-// the pipe. A verbose child must never stall waiting for a reader.
-const LogLimit = 16 << 10
-
-type Capture []byte
-
-func (w *Capture) Write(p []byte) (int, error) {
-	*w = append(*w, p[:min(len(p), LogLimit+1-len(*w))]...)
-	return len(p), nil
-}
-
 // Run kills the whole job on timeout and cleans up background children when
 // the leader exits. WNOWAIT reserves the leader PID until all group signals
 // are sent. WaitDelay bounds pipe draining even if a child left the group.
