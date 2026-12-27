@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
 import { checkGroupStart } from './grant-group-start.mjs'
+import { checkGroupDevice } from './grant-group-device.mjs'
 import { api, bootstrap, member, enable, assign, box, button, text, field, choose, noOverflow, settledDialog } from './live.mjs'
 
 const browser = await launch()
@@ -135,4 +136,5 @@ try {
     console.log('Group membership, multi-scope review, grants, delegation and 390px layout passed')
   }, run => run('setup-code'), 'lab_full')
   await checkGroupStart(browser)
+  await checkGroupDevice(browser)
 } finally { await browser.close() }
