@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { Alert, Button, Dropdown, Select } from 'antd'
+import { Alert, Button, Dropdown } from 'antd'
 import { AuditOutlined, HomeOutlined, IdcardOutlined, SearchOutlined, SolutionOutlined, BankOutlined, BlockOutlined, LogoutOutlined, SafetyOutlined, TeamOutlined, KeyOutlined, UserOutlined, DownOutlined, HistoryOutlined } from '@ant-design/icons'
 import type { Account } from '../../api/generated'
 import { Client, reason } from '../../api/client'
@@ -11,6 +11,7 @@ import { NavigationContext, nodeHref, PageLink, type WorkspaceSelection } from '
 import { useVisits } from '../../patterns/visits'
 import { LoadState } from '../../ui'
 import Security from './Security'
+import SpacePicker from './SpacePicker'
 import GlobalSearch from './GlobalSearch'
 import Home, { section } from './Home'
 import { workspaceMenu } from './menuLayout'
@@ -50,7 +51,7 @@ export type Context = {
   client: Client; account: Account; refresh: (notice?: string) => void
 }
 
-export default function Workspace(props: Context) {
+export default function Workspace(props: Context & { checking: boolean }) {
   const { client, account, refresh } = props
   const passwordPrompt = account.mustChange || account.passwordChangeRecommended
   const visible = (point: string) => !point || account.permissions.includes(point) || account.scoped.includes(point)
@@ -97,7 +98,7 @@ export default function Workspace(props: Context) {
   const menu = workspaceMenu(destinations, pageId ?? '')
 
   function switchSpace(id: string) {
-    if (id !== account.space.id && account.spaces.some(space => space.id === id)) {
+    if (!props.checking && id !== account.space.id && account.spaces.some(space => space.id === id)) {
       requestLeave(() => void leave(id), false)
     }
   }
@@ -140,9 +141,9 @@ export default function Workspace(props: Context) {
   const Search = links.find(v => v.Search && v.nodeTarget?.some(visible))?.Search
   return <Shell links={passwordPrompt ? destinations : menu.links} extraSearch={Search && ((term, go) =>
     <Search key={account.revision} client={client} term={term} go={go} />)} active={page?.id ?? ''} navigate={openSection} context={account.spaces.length > 1
-    ? <Select aria-label="切换空间" value={account.space.id} className={s.spaceSelect}
-      options={account.spaces.map(space => ({ value: space.id, label: space.name + ' · ' + space.slug }))}
-      onChange={switchSpace} />
+    // Never carry an open selection across a changed directory or session.
+    ? <SpacePicker key={JSON.stringify([account.viewKey, account.space.id, account.spaces, props.interrupted])}
+      account={account} checking={props.checking} select={switchSpace} />
     : <div className={s.space}>
       <span title={account.space.name + ' · ' + account.space.slug}>{account.space.name} · {account.space.slug}</span>
       {!passwordPrompt && (links.some(v => v.id === 'spaces')

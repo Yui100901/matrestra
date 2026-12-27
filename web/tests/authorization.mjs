@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { checkAssignmentReturn } from './assignment-return.mjs'
 import { launch, withHost } from './runtime.mjs'
 import { auditMatches } from './audit-matches.mjs'
 import { whole, api, assign, bootstrap, member, enable, button, box, text, check, field, choose, noOverflow, settledDialog } from './live.mjs'
@@ -167,6 +168,7 @@ try {
     await discardGrant.waitFor({ state: 'hidden' })
     await assignment.waitFor({ state: 'hidden' })
     await admin.waitForFunction(() => document.activeElement?.textContent === '分配角色')
+    await checkAssignmentReturn(admin, '分配角色')
     async function grant(role, project, node, resource) {
       await button(admin, '分配角色').click()
       assert.equal(await field(assignment, '开始时间').inputValue(), '')

@@ -38,13 +38,13 @@ function Records({ props, data, canWrite, error, reload }: {
   props: Context; data: Directory; canWrite: boolean; error: string; reload: () => Promise<void>
 }) {
   const { params } = useNavigation()
-  const assignment = useAssignment()
+  const permitted = canWrite && props.account.permissions.includes('iam.members')
+  const assignment = useAssignment(permitted ? data.state : undefined)
   const [context, focus] = useState(() => selection(params))
   const [draft, edit] = useState(() => start(data, context))
   const now = useGrantClock(data, props.account.member.id, draft.end ? Date.parse(draft.end) : 0, reload)
   const checking = data.state !== 'ready'
   const self = props.account.member.id
-  const permitted = canWrite && props.account.permissions.includes('iam.members')
   const members = data.members.filter(m => m.enabled && m.id !== self)
   const fixed = targetFor(data.targets, context)
   const fixedResource = !!(context.module || context.target)

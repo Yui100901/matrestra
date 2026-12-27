@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
+import { observeSpaces, switchAfterCheck } from './space-picker.mjs'
 import { api, apply, field, settledDialog, verify } from './live.mjs'
 import { launch, withHost } from './runtime.mjs'
 import { sessionSources } from './session-sources.mjs'
@@ -258,7 +259,10 @@ try {
     await text(east, '东区办公室').waitFor()
     const top = admin.locator('header')
     await text(top, '东区办公室 · east').waitFor()
+    await observeSpaces(admin)
     await admin.reload()
+    await admin.waitForFunction(() => window.spaceConnection)
+    await admin.evaluate(() => { window.holdSpaces = true })
     await text(east, '东区办公室').waitFor()
     await text(top, '东区办公室 · east').waitFor()
     await button(admin, '新建空间').click()
@@ -277,9 +281,7 @@ try {
     assert.equal(new URL(admin.url()).pathname, '/console/spaces')
     assert.deepEqual(spaceCalls(), [['/api/v1/spaces', ['name', 'slug']]])
     await text(top, '东区办公室 · east').waitFor()
-    await box.press('Enter')
-    await box.press('ArrowDown')
-    await box.press('Enter')
+    await switchAfterCheck(admin, url, box)
     await heading(admin, '工作台')
     await text(top, '西侧空间 · west').waitFor()
     assert.equal(await admin.getByRole('region', { name: '最近访问' }).count(), 0)
