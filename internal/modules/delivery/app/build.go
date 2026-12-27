@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io"
 	"slices"
 	"strconv"
 	"strings"
@@ -127,6 +128,19 @@ func capture(r *api.BuildResult, reply runner.Reply, private bool) {
 	}
 	r.Status = reply.Status
 	r.Exit = reply.Exit
+	if r.Status == "failed" && reply.Exit == -1 {
+		switch reply.Failure {
+		case "source_full":
+			r.Log = "构建机临时盘空间或配额不足。清理空间后可重试，未执行构建脚本。"
+		case "source_io":
+			r.Log = "构建机无法解包源码。请检查临时目录权限和文件系统路径支持后重试，未执行构建脚本。"
+		case "source_invalid":
+			r.Log = "源码归档传输或校验失败。请核对锁定记录并重新传输，未执行构建脚本。"
+		}
+		if r.Log != "" {
+			return
+		}
+	}
 	if private {
 		return
 	}
@@ -190,7 +204,17 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 	var reply runner.Reply
 	err := s.Connect(ctx, t.Actor, b.Target, guard, func(client *ssh.Client) error {
 		send := func(secret []byte) error {
-			request := runner.New(t, p, b.Sources.Meta, b.Sources.Content)
+			var source io.Reader
+			if b.Sources.Meta.ID != "" {
+				rc, err := b.Sources.key().Open(ctx, s.Bus.DB, b.Sources.Content)
+				if err != nil {
+					reply = runner.Reply{Status: "failed", Exit: -1, Failure: "source_invalid"}
+					return nil
+				}
+				defer rc.Close()
+				source = rc
+			}
+			request := runner.New(t, p, b.Sources.Meta, source)
 			request.Secret = secret
 			var err error
 			reply, err = runner.Build(client, request)
