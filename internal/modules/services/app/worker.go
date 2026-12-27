@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"slices"
 	"time"
 
 	"golang.org/x/sync/errgroup"
@@ -100,6 +101,15 @@ func (s *Service) Probe(ctx context.Context, in api.ServiceRef) (api.ServiceDeta
 		}
 		if r.policy.Revision != in.Revision {
 			return access.ErrConflict
+		}
+		if in.AddressID != "" {
+			// Only narrow the set of previously approved locations. Never
+			// take a URL or a host reference from a manual probe request.
+			i := slices.IndexFunc(r.policy.Addresses, func(a api.ServiceAddress) bool { return a.ID == in.AddressID })
+			if i < 0 {
+				return access.ErrInvalid
+			}
+			r.policy.Addresses = r.policy.Addresses[i : i+1]
 		}
 		x, err = s.begin(ctx, tx, a, r)
 		return err
