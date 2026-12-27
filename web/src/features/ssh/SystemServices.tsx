@@ -24,7 +24,8 @@ export default function SystemServices({ client, account }: Context) {
   const [result, report] = useState('')
   const servers = new Map(access.data?.map(v => [v.nodeId,v]))
   const options = nodes.data?.filter(n => n.kind==='server' && servers.has(n.id)).map(n=>({value:n.id,label:n.name}))
-  const node = params.get('node') ?? ''
+  const pinned = params.get('server')
+  const node = pinned ?? params.get('node') ?? ''
   const current = servers.get(node)
   const can = ['ssh.collect','ssh.use'].every(v=>account.scoped.includes(v)) && account.permissions.includes('vault.use')
   const ready = !!current && current.state==='trusted' && can
@@ -35,12 +36,12 @@ export default function SystemServices({ client, account }: Context) {
   return <Panel title="systemd 服务" extra={<Button icon={<ReloadOutlined />} disabled={!ready} loading={ready && !data && !error} onClick={reload}>刷新服务</Button>}>
     <div className={s.stack}>
       <div className={s.actions}>
-        <Select className={s.grow} style={{minWidth:160}} aria-label="服务所在服务器" placeholder="选择已核验 SSH 的服务器" showSearch={{optionFilterProp:'label'}}
+        {!pinned && <Select className={s.grow} style={{minWidth:160}} aria-label="服务所在服务器" placeholder="选择已核验 SSH 的服务器" showSearch={{optionFilterProp:'label'}}
           options={options} value={name ? node : undefined} onChange={id=>{
             report(''); search(''); select(''); review(undefined)
             replaceQuery(q=>{ q.set('node',id);q.set('view','systemd') })
-          }}/>
-        <PageLink to="ssh" label="管理 SSH 接入" />
+          }}/>}
+        <PageLink to="servers" params={node ? { server: node, tab: 'ssh' } : {}} label="管理 SSH 接入" />
         {name && account.permissions.includes('services.create') && <PageLink to="services" params={{node,register:'1'}} label="登记主机连通监控" />}
       </div>
       {nodes.error || access.error ? <Alert type="error" title={nodes.error || access.error}/> :

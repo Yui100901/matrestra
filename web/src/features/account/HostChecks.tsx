@@ -46,7 +46,7 @@ export function HostChecks({ item, target, read }: Props) {
   return <section aria-label="宿主环境配置">
     {delivery ? <>
       <strong>交付配置 · 当前空间</strong>
-      <div className={s.muted}>包含控制台登记和适用的安装预置。可在项目中直接添加仓库和设置服务器用途，保存后生效。计数不代表已连通。</div>
+      <div className={s.muted}>包含控制台登记和适用的安装预置。在项目中添加仓库，到服务器管理中设置主机用途，保存后生效。计数不代表已连通。</div>
     </> : managed ? <>
       <strong>在线配置 · 当前空间与系统预设</strong>
       <div className={s.muted}>可在控制台直接配置，保存后生效。这里只统计已登记的配置，不测试连接。</div>
@@ -66,10 +66,10 @@ export function HostChecks({ item, target, read }: Props) {
           <Summary id={item.id} check={c} />
           <div className={s.code}>{setting.variables}</div>
           {c.code === 'extra_networks' && <PageLink to="services" params={{networks:'1'}} label="内网放行" />}
-          {c.code === 'container_hosts' && <PageLink to="containers" label="管理 Docker 主机" />}
-          {delivery && <PageLink to="delivery" params={{ panel: c.code === 'git_sources' ? 'repos' : 'hosts',
-            ...(workspace.project && { project: workspace.project }) }}
-            label={c.code === 'git_sources' ? '配置 Git 仓库' : c.code === 'build_hosts' ? '设置构建主机' : '设置部署主机'} />}
+          {c.code === 'container_hosts' && <PageLink to="servers" label="管理 Docker 主机" />}
+          {delivery && (c.code === 'git_sources' ? <PageLink to="delivery" params={{ panel:'repos',
+            ...(workspace.project && { project: workspace.project }) }} label="配置 Git 仓库" /> :
+            <PageLink to="servers" label={c.code === 'build_hosts' ? '设置构建主机' : '设置部署主机'} />)}
         </div>
         <div className={s.grow}>{c.ready ? setting.yes : setting.no}</div>
         {current && !delivery && !managed && <div className={styles.steps}>

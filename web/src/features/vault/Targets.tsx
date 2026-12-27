@@ -63,7 +63,7 @@ export function ConnectionReturn({ account, client }: Pick<Context, 'account' | 
   const { params, hasReturn, returnPath, links } = useNavigation()
   const node = targetParam(params, 'node') ?? ''
   const endpoint = targetParam(params, 'endpoint') ?? ''
-  const enabled = !!node && !!endpoint && targetParam(params, 'from') === 'ssh' && has(account, 'nodes.read') && has(account, 'ssh.read') && links.some(v => v.id === 'ssh')
+  const enabled = !!node && !!endpoint && targetParam(params, 'from') === 'ssh' && has(account, 'nodes.read') && has(account, 'ssh.read') && links.some(v => v.id === 'servers')
   const access = useRead(client, 'capabilities', enabled)
   const allowed = access.data?.objects.some(o => o.id === node && o.module === 'ssh' && o.actions.includes('ssh.read')) &&
     access.data?.objects.some(o => o.id === node && o.module === 'nodes' && o.actions.includes('nodes.read'))
@@ -73,8 +73,8 @@ export function ConnectionReturn({ account, client }: Pick<Context, 'account' | 
   return <div className={s.note}>
     <div className={s.actions}>
       <strong className={s.grow}>{query.data.name} · {target.label} · {target.host} · 端口 {target.port}</strong>
-      {hasReturn && (returnPath === '/console/nodes' || returnPath === '/console/ssh') ? <Button onClick={() => history.back()}>返回 SSH 接入</Button> :
-        <PageLink to="nodes" label="返回 SSH 接入" params={{ node, endpoint, connect: '1' }} />}
+      {hasReturn && (returnPath === '/console/nodes' || returnPath === '/console/servers') ? <Button onClick={() => history.back()}>返回 SSH 接入</Button> :
+        <PageLink to="servers" label="返回 SSH 接入" params={{ server: node, endpoint, tab: 'ssh' }} />}
     </div>
     请选择连接用途的凭据，分配给实际使用人。核对影响前可直接填入来源页的目标。
   </div>

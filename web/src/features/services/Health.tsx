@@ -24,10 +24,10 @@ export const date = (t: number) => t ? new Date(t).toLocaleString() : '暂无记
 function Result({ data: o }: { data: ServiceObservation }) {
   return <>
     <div className={s.actions}>
-      <Tag color={o.cause ? 'orange' : 'green'}>{o.cause ? label(o.cause) : '健康'}</Tag>
+      <Tag color={o.cause ? 'orange' : o.quality === 'good' ? 'green' : 'default'}>{o.cause ? label(o.cause) : o.quality === 'good' ? '健康' : '服务状态未知'}</Tag>
       {!!o.status && <span>HTTP {o.status}</span>}<span>{o.value} {o.unit}</span>
     </div>
-    <div className={s.muted}>{date(o.at)} · {label(o.stage)} · 质量{label(o.quality)}</div>
+    <div className={s.muted}>{date(o.at)} · {label(o.stage)} · {o.quality === 'good' ? '采样有效' : o.quality === 'bad' ? '采样失败' : o.quality === 'unavailable' ? '无采样数据' : '采样质量未知'}</div>
     {o.source === 'https' && <div>证书{!o.certificate || o.certificate === 'none' ? '未取得' : label(o.certificate)}{o.expiresAt ? ' · 到期 ' + date(o.expiresAt) : ''}</div>}
   </>
 }
@@ -84,7 +84,7 @@ export default function Health({ detail: d, client, account, filter, change, bus
         </div>
         <div className={s.code}>{host ? host.name : a.target}</div>
         {host && <div className={s.actions}>
-          <PageLink to="nodes" params={{ node: host.id }} label="查看服务器" />
+          <PageLink to="servers" params={{ server: host.id }} label="查看服务器" />
           <PageLink to="services" params={{ view: 'systemd', node: host.id }} label="查看服务器服务" />
         </div>}
         <div>{latest ? <Result data={latest} /> : '等待首次探测'}</div>

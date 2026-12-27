@@ -15,10 +15,11 @@ import s from '../../patterns/Fields.module.css'
 const useTypeDraft = parkedForm(typeDraft, '只暂存类型名称、类别和字段定义，不保留预览结果。', mayDefine)
 
 export default function Definitions({ client, account }: Context) {
-  const list = useRead(client, 'nodeTypes')
+  const allTypes = useRead(client, 'nodeTypes')
+  const list = { ...allTypes, data: allTypes.data?.filter(t => t.kind !== 'server') }
   const [draft, edit] = useState<NodeType | undefined>(() => {
     const kind = new URLSearchParams(location.search).get('kind')
-    return mayDefine(account) && (kind === 'server' || kind === 'device') ? { ...blankType, kind } : undefined
+    return mayDefine(account) && kind === 'device' ? { ...blankType, kind } : undefined
   })
   const [detail, view] = useState<NodeType>()
   const editor = useTypeEditor(client)

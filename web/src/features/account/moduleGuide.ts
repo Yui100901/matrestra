@@ -28,7 +28,7 @@ const guides = new Map<string, Guide>([
   ['scenes', guide('场景模板', '把多个设备和操作组合成可复用的场景实例', 'scenes')],
   ['clients', guide('控制端授权', '管理外部应用、授权范围、调用与撤销', 'clients')],
   ['vault', guide('凭据库', '保存秘密并通过引用使用，避免在参数中复制密码', 'vault', 'references')],
-  ['ssh', guide('SSH 主机连接', '绑定连接、核验指纹并授权远程操作', 'ssh', 'nodes')],
+  ['ssh', guide('服务器管理', '接入服务器、核验指纹并授权远程操作', 'servers', 'nodes')],
   ['engine', guide('流程引擎', '编辑和发布执行图，手动启动、定时触发并查看任务', 'engine', 'tasks', 'calendar')],
   ['delivery', guide('代码交付', '在项目中管理仓库、执行链、产物和部署', 'projects', 'tasks')],
   ['containers', guide('容器与镜像', '管理容器、镜像仓库、离线镜像和应用迁移', 'containers', 'images')],
