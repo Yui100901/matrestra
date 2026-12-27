@@ -18,9 +18,7 @@ const kinds: Record<string, string> = {
 
 function destination(source: ReviewSource, task: ReviewTask): Record<string, string> {
   switch (source.id) {
-    case 'release': return { project: task.object, panel: 'releases', release: task.id }
     case 'freeze': return { snapshot: task.id }
-    case 'container': return { project: task.object, operation: task.id }
     case 'proposal': return { proposal: task.id }
     case 'control': return { control: task.id }
   }

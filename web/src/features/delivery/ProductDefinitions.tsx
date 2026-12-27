@@ -1,0 +1,77 @@
+import { useState } from 'react'
+import { Alert, Button, Input, Modal, Popconfirm, Select, Tag } from 'antd'
+import { PlusOutlined } from '@ant-design/icons'
+import type { Client } from '../../api/client'
+import type { ProductDefinition } from '../../api/generated'
+import { productIssues } from '../../api/productPorts'
+import { useQuery } from '../../patterns/useQuery'
+import { useAction } from '../../patterns/useAction'
+import { useDraft } from '../../patterns/useDraft'
+import { LoadState, Panel } from '../../ui'
+import s from '../../patterns/Fields.module.css'
+
+export default function ProductDefinitions({ client, projectId }: { client: Client; projectId: string }) {
+  const { data, error, reload } = useQuery(client, 'deliveryProductDefinitions', { id: projectId })
+  const [draft, edit] = useState<ProductDefinition>()
+  const [notice, notify] = useState('')
+  const action = useAction()
+  useDraft(!!draft || action.busy)
+  const p = draft?.product
+  const issue = p && productIssues([p])[0]
+  const duplicate = !draft?.revision && data?.items.some(v => v.product.name === p?.name)
+  const disabled = !!issue?.name || !!issue?.path || !!duplicate
+  function start(v?: ProductDefinition) {
+    action.clear(); notify('')
+    edit(v ?? { projectId, description:'', revision:0, product:{ name:'', kind:'file', path:'' } })
+  }
+  function apply(v: ProductDefinition, remove = false) {
+    return action.run(async () => {
+      await client.call('deliveryProductApply', { ...v, remove })
+      edit(undefined); reload()
+      notify((remove ? '已移除登记' : '已保存产物') + '「' + v.product.name + '」')
+    })
+  }
+  return <Panel title="产物登记" extra={data?.canManage && <Button type="primary" icon={<PlusOutlined />} onClick={() => start()}>登记产物</Button>}>
+    <div className={s.stack}>
+      {notice && <Alert type="success" title={notice} closable={{ onClose: () => notify('') }} />}
+      {(error || !draft && action.error) && <Alert type="error" title={error || action.error}
+        action={<Button onClick={() => { action.clear(); reload() }}>重新读取</Button>} />}
+      {!data && !error && <LoadState state="loading" />}
+      {!data?.items.length && data && <div className={s.muted}>登记文件或目录的相对路径后，可以在执行图的构建节点中选用。登记不会执行脚本。</div>}
+      {data?.items.map(v => <div className={s.row} key={v.product.name}>
+        <div className={s.grow}>
+          <strong>{v.product.name}</strong>　<Tag>{v.product.kind === 'directory' ? '目录' : '文件'}</Tag>
+          <div className={s.code}>{v.product.path}</div>
+          {v.description && <span className={s.muted}>{v.description}</span>}
+        </div>
+        {data.canManage && <div className={s.actions}>
+          <Button disabled={action.busy} onClick={() => start(v)}>编辑</Button>
+          <Popconfirm title={'移除「' + v.product.name + '」的登记？'} description="原有执行图和历史文件都会保留。"
+            okText="移除" cancelText="取消" onConfirm={() => apply(v, true)}>
+            <Button disabled={action.busy} type="text" danger>移除</Button>
+          </Popconfirm>
+        </div>}
+      </div>)}
+    </div>
+    {draft && p && <Modal open title={draft.revision ? '编辑产物' : '登记产物'} okText="保存产物" cancelText="取消"
+      onCancel={() => edit(undefined)} confirmLoading={action.busy} okButtonProps={{ disabled }} onOk={() => !disabled && apply(draft)}>
+      <div className={s.stack} inert={action.busy}>
+        <label className={s.field}>产物名称<Input autoFocus aria-label="产物名称" maxLength={40} placeholder="例如 web_app"
+          value={p.name} disabled={!!draft.revision} onChange={e => edit({ ...draft, product: { ...p, name:e.target.value.trim() } })} />
+          {duplicate && <span className={s.problem}>该名称已登记，请使用其他名称。</span>}
+          {p.name && issue?.name && <span className={s.problem}>{issue.name}</span>}
+        </label>
+        <div className={s.field}>类型<Select aria-label="产物类型" value={p.kind} options={[{ value:'file', label:'文件' }, { value:'directory', label:'目录' }]}
+          onChange={kind => edit({ ...draft, product:{ ...p, kind } })} /></div>
+        <label className={s.field}>工作区相对路径<Input aria-label="产物路径" value={p.path} placeholder={p.kind === 'directory' ? 'dist' : 'bin/app'}
+          onChange={e => edit({ ...draft, product:{ ...p, path:e.target.value } })} />
+          {p.path && issue?.path && <span className={s.problem}>{issue.path}</span>}
+        </label>
+        <label className={s.field}>说明<Input maxLength={100} aria-label="产物说明" value={draft.description} placeholder="可选"
+          onChange={e => edit({ ...draft, description:e.target.value })} /></label>
+        {!!draft.revision && <div className={s.muted}>已发布的执行图继续使用原路径。如需使用新路径，请在构建节点中重新选择。</div>}
+        {action.error && <Alert type="error" title={action.error} />}
+      </div>
+    </Modal>}
+  </Panel>
+}

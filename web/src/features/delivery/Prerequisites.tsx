@@ -1,7 +1,5 @@
 import { ProjectLink } from './ProjectLink'
-import type { ProjectDetail } from '../../api/generated'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
-import NextStep from '../../patterns/NextStep'
 
 export function useDeliveryScope(project: string) {
   const { params } = useNavigation()
@@ -9,15 +7,13 @@ export function useDeliveryScope(project: string) {
   return { project, ...(env && { environment: env }) }
 }
 
-const panels = { repos: '项目仓库', builds: '构建配置', wizard: '项目向导', artifacts: '产物台账', deploy: '跨机部署' }
+const panels = { repos: '项目仓库' }
 export function DeliveryLink({ project, panel }: { project: string; panel: keyof typeof panels }) {
   return <ProjectLink project={project} panel={panel} label={'前往' + panels[panel]} />
 }
 
 const checks = {
   git_sources: { panel: 'repos', label: '可信 Git 来源' },
-  build_hosts: { panel: 'builds', label: '构建主机策略' },
-  deploy_hosts: { panel: 'deploy', label: '部署主机策略' },
 }
 export function DeliveryCheck({ project, check }: { project: string; check: keyof typeof checks }) {
   const { links, replaceQuery } = useNavigation()
@@ -33,18 +29,4 @@ export function DeliveryCheck({ project, check }: { project: string; check: keyo
       params.set('panel', panel)
     })
   }} />
-}
-
-export function ServerSetup({ detail, purpose }: { detail: ProjectDetail; purpose: '构建' | '部署' }) {
-  const project = detail.project.id
-  return <NextStep kind="required" message={
-    (!detail.environments.length ? '先创建项目环境。' : '尚无可用于自动化的服务器引用。') +
-    '在项目服务器中选择或登记服务器，核验 SSH 后启用' + purpose + '用途。'}
-    action={<>
-      <ProjectLink project={project} panel="hosts" label="接入项目服务器" />
-      <PageLink to="projects" params={{ project, from: 'delivery' }} label="前往项目管理" />
-      <PageLink to="nodes" label="查看节点清单" />
-      <PageLink to="ssh" label="核对 SSH 接入" />
-      <DeliveryCheck project={project} check={purpose === '构建' ? 'build_hosts' : 'deploy_hosts'} />
-    </>} />
 }

@@ -114,7 +114,6 @@ export default function ProjectCollection({ client, account, deleted = false }: 
   return <div className={s.stack}>
     <PageHeader title="项目管理" description={section ? '选择一个项目，继续查看「' + projectPanels[section] + '」。' : undefined}
       actions={<>
-        {canCreate && canRead && <PageLink to="projects" params={{ create: 'setup', ...(back && { from: back.id }) }} label="初始化项目" />}
         {canCreate && <Button aria-label="新建项目" type="primary" icon={<PlusOutlined />} onClick={() => editing(create)}>新建项目</Button>}
       </>} />
     {back && <div className={s.actions}><PageLink to={back.id} label={'返回' + back.label} /></div>}

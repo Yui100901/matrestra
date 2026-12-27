@@ -4,7 +4,7 @@ import { PlusOutlined } from '@ant-design/icons'
 import type { Client } from '../../api/client'
 import type { Project, ProjectService } from '../../api/generated'
 import { LoadState, Panel } from '../../ui'
-import { useNavigation } from '../../patterns/Navigation'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import { useQuery } from '../../patterns/useQuery'
@@ -12,7 +12,8 @@ import { useRead } from '../../patterns/useRead'
 import RuntimeLogs from './RuntimeLogs'
 import { ProjectLink } from './ProjectLink'
 import { machines } from './machines'
-import { Targets } from './Deployments'
+import ServiceTarget from './ServiceTarget'
+import ProjectServerPicker from './ProjectServerPicker'
 import s from '../../patterns/Fields.module.css'
 import css from './Delivery.module.css'
 
@@ -37,7 +38,9 @@ export default function ProjectServices({ client, project, canCreateLogs }: {cli
   }, [following, refreshLogs])
   const canBind = withLogs && canCreateLogs && links.some(v=>v.id==='logs')
   const [binding, select] = useState<string | undefined>(() => params.get('project') === project.id && params.getAll('service').length === 1 ? params.get('service') || undefined : undefined)
-  const bind = (value?: string) => {
+  const [targetId, target] = useState('')
+  const bind = (value?: string, id = '') => {
+    target(id)
     select(value)
     if (!value && params.has('service')) replaceQuery(q => q.delete('service'))
   }
@@ -53,11 +56,11 @@ export default function ProjectServices({ client, project, canCreateLogs }: {cli
   }
   const options = machines(detail)
   const valid = !!edit && !!edit.name.trim() && /^[a-z][a-z0-9_]{0,39}$/.test(edit.service)
-  const selected = binding && data.canConfigure && options.length ? entries.get(binding) : undefined
+  const selected = binding && data.canConfigure ? entries.get(binding) : undefined
   const link = { project: project.id }
   return <div className={s.stack}>
     <Panel title="项目服务" extra={<div className={s.actions}>
-      <ProjectLink {...link} panel="hosts" label="项目服务器" />
+      {!selected && data.canConfigure && <ProjectServerPicker client={client} project={project} onBound={reload} />}
       {!edit && !selected && data.canConfigure && <Button type="primary" icon={<PlusOutlined />} onClick={() => {
         clear(); set({ projectId: project.id, name: '', service: '', revision: 0 })
       }}>登记服务</Button>}
@@ -90,25 +93,24 @@ export default function ProjectServices({ client, project, canCreateLogs }: {cli
             <code>{t.path}</code>
             {withLogs && logs.data && <RuntimeLogs client={client} target={t} logs={logs.data} changed={logs.reload}
               canCreate={canBind} start={configure===t.id} close={()=>setup('')} />}
-            <div className={s.actions}>{t.stage === 'test' ?
-              <><ProjectLink {...link} panel="chains" extra={{ targetId: t.id }} label="创建部署链" />
-              <ProjectLink {...link} panel="deploy" extra={{ targetId: t.id }} label="部署已有产物" /></> :
-              <ProjectLink {...link} panel="releases" label="生产审批" />}</div>
+            <div className={s.actions}>
+              <ProjectLink {...link} panel="chains" extra={{ targetId:t.id }} label="创建部署链" />
+              <ProjectLink {...link} panel="chains" extra={{ targetId:t.id, recipe:'HISTORY_DEPLOY' }} label="用历史产物建链" />
+              <PageLink to="servers" params={{ server:t.machine.target }} label="查看服务器" newTab />
+              {data.canConfigure && <Button onClick={() => bind(v.service, t.id)}>修改实例</Button>}
+            </div>
           </div>)}
           {!targets.length && <span className={s.muted}>尚未绑定部署目标</span>}
           <div className={s.actions}>
-            {data.canConfigure && (options.length ?
-              <Button onClick={() => bind(v.service)}>绑定服务器</Button> :
-              <ProjectLink {...link} panel="hosts" extra={{ service: v.service }} label="接入服务器" />)}
+            {data.canConfigure && <Button onClick={() => bind(v.service)}>绑定服务器</Button>}
             <ProjectLink {...link} panel="chains" label="项目执行链" />
           </div>
         </article>
       })}</div>}
-      {selected && <div className={s.actions}>为「{selected.name}」添加实例<Button onClick={() => bind(undefined)}>返回全部服务</Button></div>}
     </Panel>
-    {selected && <Targets key={selected.service} client={client} detail={detail} data={data} service={selected}
-      afterBind={canBind ? setup : undefined}
-      reload={() => { bind(undefined); reload() }} cancel={() => bind(undefined)} />}
+    {selected && <ServiceTarget key={selected.service + targetId} client={client} detail={detail} service={selected}
+      before={data.targets.find(v => v.id === targetId && v.service === selected.service)}
+      afterBind={canBind ? setup : undefined} refresh={reload} close={() => bind(undefined)} />}
     {withLogs && logs.error && <Alert type="warning" title="暂时无法读取此项目的日志来源" action={<Button onClick={logs.reload}>重试</Button>} />}
   </div>
 }
