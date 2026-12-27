@@ -21,17 +21,17 @@
 | #367 | devices/Devices.tsx | devicePreview | deviceReview | deviceApply | identity/app/manage.go#Review | identity/app/manage.go#Apply |
 | #367 | ssh/Connections.tsx | — | sshReview | sshApply | ssh/app/bindings.go#Review | ssh/app/bindings.go#Apply |
 | #367 | vault/Vault.tsx | vaultPreview | vaultReview | vaultApply | vault/app/change.go#Review | vault/app/change.go#Apply |
-| #368 | delivery/Repositories.tsx | — | repoReview | repoApply | delivery/app/repos.go#Review | delivery/app/repos.go#Apply |
-| #368 | delivery/Builds.tsx | — | deliveryBuildReview | deliveryBuildApply | delivery/app/profiles.go#ReviewBuild | delivery/app/profiles.go#ApplyBuild |
-| #368 | delivery/Deployments.tsx | — | targetReview | targetApply | delivery/app/targets.go#ReviewTarget | delivery/app/targets.go#ApplyTarget |
-| #368 | delivery/Hooks.tsx | — | repoHookReview | repoHookApply | delivery/app/hooks.go#HookReview | delivery/app/hooks.go#HookApply |
+| #368 | delivery/Repositories.tsx | repoPreview | repoReview | repoApply | delivery/app/repos.go#Review | delivery/app/repos.go#Apply |
+| #368 | delivery/Builds.tsx | deliveryBuildPreview | deliveryBuildReview | deliveryBuildApply | delivery/app/profiles.go#ReviewBuild | delivery/app/profiles.go#ApplyBuild |
+| #368 | delivery/Deployments.tsx | targetPreview | targetReview | targetApply | delivery/app/targets.go#ReviewTarget | delivery/app/targets.go#ApplyTarget |
+| #368 | delivery/Hooks.tsx | repoHookPreview | repoHookReview | repoHookApply | delivery/app/hooks.go#HookReview | delivery/app/hooks.go#HookApply |
 | #368 | delivery/Migrations.tsx | — | migrationReview | migrationApply | delivery/app/migration_change.go#ReviewMigration | delivery/app/migration_change.go#ApplyMigration |
 | #368 | delivery/Deployments.tsx | deployPreview | deployReview | deployApply | delivery/app/plan.go#ReviewDeploy | delivery/app/plan.go#ApplyDeploy |
 | #368 | delivery/Deployments.tsx | — | deployCheckReview | deployCheck | delivery/app/reconcile.go#ReviewReconcile | delivery/app/reconcile.go#Reconcile |
-| #368 | delivery/ReleaseRecord.tsx | releasePreview | releaseReview | releaseApply | delivery/app/release_actions.go#ReviewRelease | delivery/app/release_actions.go#ApplyRelease |
+| #368 | delivery/ReleaseRecord.tsx | releasePreview、releaseCheck | releaseReview | releaseApply | delivery/app/release_actions.go#ReviewRelease | delivery/app/release_actions.go#ApplyRelease |
 | #368 | delivery/Artifacts.tsx | — | deliveryPruneReview | deliveryPrune | delivery/app/artifacts.go#ReviewPrune | delivery/app/artifacts.go#Prune |
-| #368 | containers/Record.tsx | containerPreview | containerReview | containerApply | containers/app/decision.go#Review | containers/app/decision.go#Apply |
-| #368 | services/Services.tsx | — | serviceReview | serviceApply | services/app/policy.go#Review | services/app/policy.go#Apply |
+| #368 | containers/Record.tsx | containerPreview、containerDecisionPreview | containerReview | containerApply | containers/app/decision.go#Review | containers/app/decision.go#Apply |
+| #368 | services/Services.tsx | servicePreview | serviceReview | serviceApply | services/app/policy.go#Review | services/app/policy.go#Apply |
 | #368 | logs/Logs.tsx | — | logReview | logApply | logs/app/sources.go#Review | logs/app/sources.go#Apply |
 | #368 | ops/Ops.tsx | opsPreview | opsReview | opsApply | ops/app/preview.go#Review | ops/app/run.go#Apply |
 | #369 | actions/Actions.tsx | actionPreview | actionReview | actionApply | actions/app/plan.go#Review | actions/app/store.go#Apply |
@@ -212,7 +212,8 @@
 | containerReview | execute，restore 到生产目标 | 重验 | 在生产主机恢复应用 | 重验，生产数据恢复并启动真实服务 | 核对包摘要、目标卷及独立批准 | 待测 |
 | containerReview | inspect | 重验 | 对恢复或部署做只读核对并更新记录 | 直接，未重发执行 | 旧作业仍活跃拒绝，保留现场数据 | 待测 |
 | containerReview | abandon | 重验 | 结束跟踪，释放主机锁 | 确认，后续可再次操作该主机 | 核实旧任务已停，保留处置说明 | 待测 |
-| serviceReview | 新增或修改手动策略 | 重验 | 保存地址及探测规则 | 直接，无定时访问 | 目标不可越权，后台不发请求 | 待测 |
+| serviceReview | 新增或修改手动策略，没有改变存量告警 | 重验 | 保存地址及探测规则 | 直接，无定时访问 | 目标不可越权，后台不发请求 | 待测 |
+| serviceReview | 手动策略修改影响未闭合事件或有效静默时段 | 重验 | 升级、结束或改变静默，可能通知有权订阅者 | 确认，告警及通知状态可能变化 | 核对地址、事件编号、变更前后状态和通知范围，状态漂移不得沿用 | 待测 |
 | serviceReview | 启用或修改定时策略 | 重验 | 按当前成员授权定时访问目标 | 确认，真实网络请求 | 核对身份、地址、周期，撤权后停止 | 待测 |
 | serviceReview | 关闭定时策略 | 重验 | 转为手动 | 确认，中止原定时任务 | 旧任务不再派发 | 待测 |
 | serviceReview | serviceProbe | 无重验 | 立即发起一次探测 | 直接，显式单次检查 | 仅访问已授权地址，未启用定时 | 待测 |
