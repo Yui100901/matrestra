@@ -1,5 +1,5 @@
 // Package runner maps reviewed operations to fixed argv and a confined
-// file root. Neither the root nor an executable comes from an API request.
+// file root. Only policy administrators can configure executables and roots.
 package runner
 
 import (
@@ -47,6 +47,16 @@ func (c Config) Version() string {
 }
 func (c Config) Invoke(client remote.Session, call app.Call) (api.OpsResult, error) {
 	d := call.Definition
+	p := call.Policy
+	if p.Revision > 0 {
+		if p.Root != "" {
+			if !constraints.ValidRoot(p.Root) {
+				return api.OpsResult{}, remote.ErrRemote
+			}
+			c.Root = p.Root
+		}
+		c.Lifecycle = p.Lifecycle
+	}
 	request := wire.Request{
 		Kind: d.Kind, Root: c.Root, Path: d.Path, Content: d.Content, Expected: call.Before,
 		Baseline: d.Baseline, Check: call.Check, Timeout: 8,
@@ -58,7 +68,10 @@ func (c Config) Invoke(client remote.Session, call app.Call) (api.OpsResult, err
 		}
 	case "command":
 		request.Args, request.Timeout = c.arguments(d.Command, d.Preset)
-		if len(request.Args) == 0 {
+		if p.Revision > 0 && len(p.Args) > 0 {
+			request.Args, request.Timeout = p.Args, p.Timeout
+		}
+		if !constraints.ValidArgs(request.Args) || request.Timeout < 1 || request.Timeout > 8 {
 			return api.OpsResult{}, remote.ErrRemote
 		}
 		if simple(d.Command, d.Preset, request.Args, request.Timeout) {

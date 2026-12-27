@@ -98,12 +98,16 @@ func (s *Service) offer(ctx context.Context, tx *sql.Tx, a access.Subject, id st
 			return err
 		}
 	}
-	out.Commands, out.Version, out.Target = s.Catalog, s.ConfigVersion, &t.Binding.SSHRef
+	p, err := s.loadPolicy(ctx, tx, a.Space, id)
+	if err != nil {
+		return err
+	}
+	out.Commands, out.Version, out.Target = s.catalogFor(p), s.policyVersion(p), &t.Binding.SSHRef
 	return nil
 }
 
-func (s *Service) command(id, preset string) (api.OpsCommand, string, bool) {
-	for _, cmd := range s.Catalog {
+func command(catalog []api.OpsCommand, id, preset string) (api.OpsCommand, string, bool) {
+	for _, cmd := range catalog {
 		if cmd.ID != id {
 			continue
 		}
@@ -132,10 +136,14 @@ func (s *Service) hostCommand(ctx context.Context, tx *sql.Tx, a access.Subject,
 	if err := s.readHost(ctx, tx, a, in.Target.NodeID); err != nil {
 		return impact, false, err
 	}
-	if in.Version == "" || in.Version != s.ConfigVersion {
+	policy, err := s.loadPolicy(ctx, tx, a.Space, in.Target.NodeID)
+	if err != nil {
+		return impact, false, err
+	}
+	if in.Version == "" || in.Version != s.policyVersion(policy) {
 		return impact, false, access.ErrConflict
 	}
-	cmd, option, ok := s.command(in.Command, in.Preset)
+	cmd, option, ok := command(s.catalogFor(policy), in.Command, in.Preset)
 	if !ok {
 		return impact, false, access.ErrInvalid
 	}

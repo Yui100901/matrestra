@@ -48,7 +48,7 @@ func checkPoints(grants access.GrantLookup, tx *sql.Tx, id, kind string, schedul
 func (s *Service) expand(ctx context.Context, tx *sql.Tx, a access.Subject, in api.OpsGroupRequest) (api.OpsExpansion, error) {
 	var out api.OpsExpansion
 	point := domain.Point(in.Kind)
-	if (len(in.Nodes) == 0 && !domain.ID.MatchString(in.SnapshotID)) || point == "" || point == "ops.lifecycle" && (!s.Lifecycle || in.Scheduled) {
+	if (len(in.Nodes) == 0 && !domain.ID.MatchString(in.SnapshotID)) || point == "" || point == "ops.lifecycle" && in.Scheduled {
 		return out, access.ErrInvalid
 	}
 	if (len(in.Nodes) == 0 && s.RequireTargets == nil) || s.Candidate == nil || s.Protect == nil {
@@ -87,6 +87,7 @@ func (s *Service) expand(ctx context.Context, tx *sql.Tx, a access.Subject, in a
 	out.Group, out.Revision = f.Group.Name, f.Group.Revision
 	out.Targets, out.Excluded = []api.OpsCandidate{}, []api.OpsCandidate{}
 	hosts := map[string]string{}
+	selected := snapshot{Change: api.OpsChange{Definition: api.OpsDefinition{Kind: in.Kind, Command: in.Command, Preset: in.Preset}}}
 	for _, m := range f.Group.Members {
 		// Hand-picked IDs are untrusted. Do not resolve a node or disclose any
 		// of its metadata before both object-level read grants are established.
@@ -120,6 +121,29 @@ func (s *Service) expand(ctx context.Context, tx *sql.Tx, a access.Subject, in a
 			}
 			v.Reason = "permission"
 		} else {
+			policy, err := s.loadPolicy(ctx, tx, a.Space, n.ID)
+			if err != nil {
+				return api.OpsExpansion{}, err
+			}
+			var unavailable string
+			if point == "ops.lifecycle" && !policy.Lifecycle {
+				unavailable = "lifecycle_disabled"
+			}
+			if manual && point == "ops.command" {
+				catalog := s.catalogFor(policy)
+				if out.Commands == nil {
+					out.Commands = catalog
+				} else {
+					out.Commands = commonCommands(out.Commands, catalog)
+				}
+				if in.Command != "" {
+					if err := s.pinPolicy(&selected, policy); errors.Is(err, access.ErrConflict) {
+						unavailable = "command_mismatch"
+					} else if err != nil {
+						unavailable = "command_disabled"
+					}
+				}
+			}
 			t, reason, err := s.Candidate(ctx, tx, a, n.ID)
 			pin := t.Binding.Trusted.Fingerprint
 			switch {
@@ -136,6 +160,8 @@ func (s *Service) expand(ctx context.Context, tx *sql.Tx, a access.Subject, in a
 						return api.OpsExpansion{}, err
 					}
 					v.Reason = "production"
+				} else if unavailable != "" {
+					v.Reason = unavailable
 				} else if first, ok := hosts[pin]; ok {
 					v.Reason, v.DuplicateOf = "duplicate", first
 				} else {
@@ -151,6 +177,24 @@ func (s *Service) expand(ctx context.Context, tx *sql.Tx, a access.Subject, in a
 	}
 	out.TooMany = len(out.Targets) > domain.MaxHosts
 	return out, nil
+}
+
+func commonCommands(previous, current []api.OpsCommand) []api.OpsCommand {
+	out := []api.OpsCommand{}
+	for _, cmd := range previous {
+		if _, _, ok := command(current, cmd.ID, ""); !ok {
+			continue
+		}
+		presets := []api.OpsCommandPreset{}
+		for _, preset := range cmd.Presets {
+			if _, label, ok := command(current, cmd.ID, preset.ID); ok && label == preset.Label {
+				presets = append(presets, preset)
+			}
+		}
+		cmd.Presets = presets
+		out = append(out, cmd)
+	}
+	return out
 }
 
 // Reordering is explicit. Neither an omitted nor an extra host may slip

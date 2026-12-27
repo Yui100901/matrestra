@@ -104,7 +104,7 @@ func (s *Service) perform(ctx context.Context, j work.Job, r run, i int) (api.Op
 	started := time.Now()
 	call, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
-	out, err := s.Invoke(call, Call{Actor: r.Frozen.Actor, Target: r.Frozen.Hosts[i], Definition: r.Frozen.Change.Definition, Before: r.Frozen.Targets[i].Before}, guard)
+	out, err := s.Invoke(call, Call{Actor: r.Frozen.Actor, Target: r.Frozen.Hosts[i], Definition: r.Frozen.Change.Definition, Before: r.Frozen.Targets[i].Before, Policy: r.Frozen.Policies[r.Frozen.Hosts[i].Binding.NodeID]}, guard)
 	result.DurationMs = max(1, time.Since(started).Milliseconds())
 	switch {
 	case preflight.Code(err) != "":

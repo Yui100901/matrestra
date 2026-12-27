@@ -14,10 +14,12 @@
     "ops_plans",
     "ops_runs",
     "ops_events",
-    "ops_ticks"
+    "ops_ticks",
+    "ops_server_policies"
   ],
   "permissions": [
     {"id":"ops.read","label":"查看运维方案与历史","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"ops.configure","label":"管理服务器运维策略","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["ops.read"]},
     {"id":"ops.command","label":"执行已登记命令","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["ops.read"]},
     {"id":"ops.file_read","label":"读取限定目录文件","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["ops.read"]},
     {"id":"ops.file_write","label":"写入限定目录文件","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["ops.read"]},

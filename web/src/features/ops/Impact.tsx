@@ -68,7 +68,7 @@ export default function Impact({ review, actor }: { review: OpsPreview; actor: s
     </div>}
     {action === 'save' && d.cron && <div>保存后定时执行　{schedule(d)}</div>}
     {action === 'resolve' && <div className={s.note}>核对结论　{review.outcome === 'success' ? '已成功' : '确认失败'} · 依据 {review.evidence}</div>}
-    {(d.command || d.path) && <div className={s.code}>{d.command ? '固定命令　' + d.command : '相对路径　' + d.path}</div>}
+    {(d.command || d.path) && <div className={s.code}>{d.command ? '固定命令　' + d.command + (d.preset ? ' · 参数组 ' + d.preset : '') : '相对路径　' + d.path}</div>}
     {dispatch && <>
       <div>{effect(review)}</div>
       <div>本次涉及 {review.targets.length} 台 · 累计失败阈值 {d.threshold} · 结果未知时停批核对</div>

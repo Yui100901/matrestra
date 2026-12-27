@@ -44,13 +44,8 @@ func plans(ctx context.Context, tx *sql.Tx, space, node, except string) ([]strin
 func (s *Service) freeze(ctx context.Context, tx *sql.Tx, a access.Subject, ch api.OpsChange) (snapshot, error) {
 	f := snapshot{Actor: a, Change: ch, Config: s.ConfigVersion}
 	d := ch.Definition
-	if !domain.Valid(d, s.Commands, s.Lifecycle, s.Bus.Now()) {
+	if !domain.Valid(d, []string{d.Command}, true, s.Bus.Now()) {
 		return f, access.ErrInvalid
-	}
-	if d.Preset != "" {
-		if _, _, ok := s.command(d.Command, d.Preset); !ok {
-			return f, access.ErrInvalid
-		}
 	}
 	if err := s.Bus.Require(ctx, tx, "ops"); err != nil {
 		return f, access.ErrDenied
@@ -67,6 +62,15 @@ func (s *Service) freeze(ctx context.Context, tx *sql.Tx, a access.Subject, ch a
 		n, err := s.Resolve(ctx, tx, a.Space, id)
 		if err != nil || n.Kind != "server" || n.Retired || n.ID != id {
 			return f, access.ErrDenied
+		}
+		if ch.Action != "resolve" {
+			policy, err := s.loadPolicy(ctx, tx, a.Space, id)
+			if err != nil {
+				return f, err
+			}
+			if err := s.pinPolicy(&f, policy); err != nil {
+				return f, err
+			}
 		}
 		t, err := s.Freeze(ctx, tx, a, id)
 		if err != nil {
@@ -260,6 +264,11 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, ch 
 	}
 	if previous != nil {
 		previous.Change = ch
+		if ch.Action == "resolve" {
+			// A retired command cannot be dispatched again, but an operator
+			// still needs to record the outcome of a previous dispatch.
+			f.Policies = previous.Policies
+		}
 		if !same(*previous, f) {
 			return p, access.ErrConflict
 		}
@@ -314,7 +323,7 @@ func (s *Service) Preview(ctx context.Context, ch api.OpsChange) (api.OpsPreview
 				group.Go(func() error {
 					bounded, cancel := context.WithTimeout(gctx, 10*time.Second)
 					defer cancel()
-					v, err := s.Invoke(bounded, Call{Actor: f.Actor, Target: target, Definition: f.Change.Definition, Check: true}, func(ctx context.Context, tx *sql.Tx) error { return s.validate(ctx, tx, f) })
+					v, err := s.Invoke(bounded, Call{Actor: f.Actor, Target: target, Definition: f.Change.Definition, Policy: f.Policies[target.Binding.NodeID], Check: true}, func(ctx context.Context, tx *sql.Tx) error { return s.validate(ctx, tx, f) })
 					if preflight.Code(err) != "" {
 						return err
 					}

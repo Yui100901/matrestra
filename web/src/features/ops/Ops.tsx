@@ -15,6 +15,8 @@ import { useDraft } from '../../patterns/useDraft'
 import Sensitive from '../../patterns/Sensitive'
 import type { Context } from '../account/Workspace'
 import Directory from './Directory'
+import Settings from './Settings'
+import ServerLink from './ServerLink'
 import Order from './Order'
 import Plan, { Runs, Ticks } from './Plan'
 import GroupSource, { FixedList, reasons } from './GroupSource'
@@ -80,6 +82,8 @@ export default function Ops({ account, client }: Context) {
   const stalePause = paused && current && current.revision > detail.definition.revision
   useDraft(!!draft)
   const kinds = Object.keys(point).filter(k => account.scoped.includes(point[k] || '') && (point[k] !== 'ops.lifecycle' || list.data?.lifecycle))
+  const canConfigure = account.scoped.includes('ops.configure')
+  const settingsId = targetParam(params, 'settings')
   const canSelect = account.scoped.includes('nodes.read')
   const canGroup = canSelect && account.scoped.includes('nodes.manage') && account.permissions.includes('nodes.groups')
   const expanded = useQuery(client, 'opsExpand', {
@@ -113,7 +117,7 @@ export default function Ops({ account, client }: Context) {
   }
   useEffect(() => {
     if (!shortcut) { launch.current = ''; return }
-    if (!nodes.data || !list.data || !directory || draft || launch.current === params.toString()) return
+    if (settingsId !== undefined || !nodes.data || !list.data || !directory || draft || launch.current === params.toString()) return
     launch.current = params.toString()
     const kind = mode === undefined ? kinds[0] : mode
     const ids = startNodes[0]?.split(',') ?? []
@@ -223,9 +227,17 @@ export default function Ops({ account, client }: Context) {
       {!history && v.status === 'unknown' && account.scoped.includes('ops.reconcile') && <Button onClick={() => record({ node: v.node, outcome: 'success', evidence: '' })}>核对此主机</Button>}
     </div>
   }
+  if (settingsId !== undefined) {
+    if (!settingsId || !canConfigure || !canSelect || !directory || shortcut) return <Alert type="warning" title="运维设置不可用，请核对权限和链接。" />
+    if (!nodes.data) return nodes.error ? <NextStep kind="error" message={nodes.error} retry={nodes.reload} /> : <div>正在读取服务器…</div>
+    return <Settings client={client} nodes={nodes.data} canGroup={canGroup} initial={settingsId} />
+  }
   return <div className={s.stack}>
     <PageHeader title="分批运维" description="先验证一台，再按批推进。每次执行固定主机顺序、凭据修订与暂停阈值。"
-      actions={!draft && (directory ? kinds.length > 0 && hosts && <Button type="primary" onClick={create}>新建方案</Button> :
+      actions={!draft && (directory ? <div className={s.actions}>
+        {canConfigure && canSelect && <PageLink to="ops" params={{ settings: 'all' }} label="运维设置" />}
+        {kinds.length > 0 && hosts && <Button type="primary" onClick={create}>新建方案</Button>}
+      </div> :
         <Button disabled={busy} onClick={allPlans}>显示全部方案</Button>)} />
     {(list.error || nodes.error) && <NextStep kind="error" message={list.error || nodes.error}
       retry={() => { void list.reload(); void nodes.reload() }} />}
@@ -245,7 +257,7 @@ export default function Ops({ account, client }: Context) {
         }} />
         <Button onClick={() => choose(false)}>返回原清单</Button>
       </div> : <div className={s.stack} inert={busy}>
-        <Definition value={draft} change={edit} batch={batch} size={size} allowed={account.scoped} nodes={nodes.data || []} page={list.data}
+        <Definition catalog={check.data && draft.kind === 'command' ? (check.data.commands ?? []) : undefined} value={draft} change={edit} batch={batch} size={size} allowed={account.scoped} nodes={nodes.data || []} page={list.data}
           source={<>
             <div className={s.actions}>
               {canGroup && <Button disabled={busy} onClick={() => { clear(); choose(true) }}>从分组生成</Button>}
@@ -272,7 +284,9 @@ export default function Ops({ account, client }: Context) {
           {!!blocked.length && <Alert type="warning" title="以下主机未通过检查，未派发任务。请补齐配置后重新检查。" />}
           {blocked.map(v => <div className={s.row} key={v.node}>
             <div className={s.grow}>{draft.nodes.indexOf(v.node) + 1}. {v.name || '目标不可用'} · {v.duplicateOf ? '与另一台主机指纹重复' : reasons[v.reason ?? ''] || '未通过检查'}</div>
-            {v.name && <PageLink to="servers" params={{ server:v.node,tab:'ssh' }} label="核对接入" newTab />}
+            {v.name && (v.reason === 'command_disabled' || v.reason === 'command_mismatch' || v.reason === 'lifecycle_disabled' ?
+              canConfigure && <PageLink to="ops" params={{ settings: v.node }} label="核对运维设置" newTab /> :
+              <ServerLink id={v.node} tab="ssh" label="核对接入" newTab />)}
             {!draft.snapshotId && <Button size="small" onClick={() => removeTarget(v.node)}>移出清单</Button>}
           </div>)}
         </div>}
@@ -305,7 +319,7 @@ export default function Ops({ account, client }: Context) {
             <div>固定批次 {detail.definition.batches.join(' / ')} · 累计失败阈值 {detail.definition.threshold}</div>
             {detail.summary.hostNode && <>
               <HostTarget data={detail} />
-              <PageLink to="nodes" params={{ node: detail.summary.hostNode, commandRun: detail.summary.id }} label="在服务器详情查看" />
+              <ServerLink id={detail.summary.hostNode} run={detail.summary.id} label="在服务器详情查看" />
             </>}
             {detail.results.map((v, i) => result(v, i, false))}
             {paused && list.data && !current && <div className={s.note}>当前方案不可见。请刷新进度并核对权限，旧运行仍会保持暂停。</div>}
@@ -335,9 +349,9 @@ export default function Ops({ account, client }: Context) {
         {list.data?.plans.length === 0 && (!kinds.length || !canSelect ?
           <NextStep kind="readonly" message="创建方案需要节点读取和对应的运维操作权限，请联系管理员申请。" /> :
           hosts === false ? <NextStep kind="required" message={account.permissions.includes('nodes.create') ?
-            '请登记服务器（server）类型节点，配置 SSH 端点和连接凭据，核验主机指纹后再配置运维方案。' : '请联系管理员分配可见的服务器（server）节点，并核验 SSH 主机指纹。'}
-            action={<><PageLink to="nodes" label="查看节点" /><PageLink to="ssh" label="核对 SSH 接入" /></>} /> :
-          hosts && <NextStep kind="empty" message="请选择已核验 SSH 主机指纹的服务器（server），先预检一台，再按批执行。"
+            '请先登记服务器，配置 SSH 接入并核验主机指纹，再创建运维方案。' : '请联系管理员分配服务器并核验 SSH 主机指纹。'}
+            action={<><ServerLink label="前往服务器管理" /></>} /> :
+          hosts && <NextStep kind="empty" message="请选择已核验 SSH 主机指纹的服务器，先预检一台，再按批执行。"
             action={<Button onClick={create}>配置首个方案</Button>} />)}
         {!!list.data?.plans.length && <Directory page={list.data} />}
       </Panel>

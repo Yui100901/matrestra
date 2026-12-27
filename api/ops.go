@@ -250,6 +250,7 @@ type OpsSettings struct {
 	Name          string          `json:"name"`
 	Policy        OpsServerPolicy `json:"policy"`
 	Base          []OpsCommand    `json:"base"`
+	BaseRoot      string          `json:"baseRoot"`
 	BaseLifecycle bool            `json:"baseLifecycle"`
 }
 type OpsSettingsApply struct {

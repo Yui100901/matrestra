@@ -1,6 +1,6 @@
 import { Button } from 'antd'
 import type { Node, OpsDefinition, OpsTarget } from '../../api/generated'
-import { PageLink } from '../../patterns/Navigation'
+import ServerLink from './ServerLink'
 import RelatedLogs from '../../patterns/RelatedLogs'
 import CopyableID from '../../patterns/CopyableID'
 import { actions } from './Definition'
@@ -48,7 +48,7 @@ export default function Order({ definition: d, nodes, frozen, edit, canReadLogs 
                 <Button aria-label={'上移第 ' + (index + 1) + ' 台'} disabled={!index} onClick={() => move(index, -1)}>上移</Button>
                 <Button aria-label={'下移第 ' + (index + 1) + ' 台'} disabled={index + 1 === d.nodes.length} onClick={() => move(index, 1)}>下移</Button>
               </> : <>
-                {names.has(id) && <PageLink to="nodes" params={{ node: id }} label="查看主机" />}
+                {names.has(id) && <ServerLink id={id} label="查看主机" />}
                 {canReadLogs && <RelatedLogs kind="node" id={id} label="主机日志" />}
               </>}
             </div>
