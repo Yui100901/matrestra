@@ -12,6 +12,7 @@ import (
 	"time"
 
 	containershttp "github.com/Yui100901/matrestra/internal/modules/containers/http"
+	deliveryhttp "github.com/Yui100901/matrestra/internal/modules/delivery/http"
 	"github.com/Yui100901/matrestra/internal/modules/iam/domain"
 	iamhttp "github.com/Yui100901/matrestra/internal/modules/iam/http"
 	"github.com/Yui100901/matrestra/internal/modules/logs"
@@ -40,6 +41,7 @@ func TestContainerLogConsole(t *testing.T) {
 	mountIdentity(ctx, r, h.s, h.Manager, nil)
 	api := r.With(iamhttp.Protect(h.s))
 	projectshttp.Mount(api, h.projectLab.service)
+	deliveryhttp.Mount(api, h.svc)
 	containershttp.Mount(api, h.service)
 	logshttp.Mount(api, ports.logs)
 	dir := filepath.Join("..", "..", "web")
