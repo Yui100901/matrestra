@@ -20,7 +20,7 @@ import RegistrySettings, { ProjectRegistry } from './RegistrySettings'
 import s from '../../patterns/Fields.module.css'
 import css from './Images.module.css'
 
-const imageKinds = new Set(['export', 'import', 'pull', 'push', 'tag', 'untag', 'remove', 'build', 'deploy'])
+const imageKinds = new Set(['export', 'import', 'pull', 'push', 'tag', 'untag', 'remove', 'build', 'deploy', 'archive', 'create', 'protect_image','unprotect_image','protect_volume','unprotect_volume','remove_volume','recreate','recover'])
 const canImport = (item: ContainerOperation) => item.kind === 'export' && item.state === 'success' && !!item.packageId
 const views = ['local', 'registry', 'settings', 'records', 'project-registry', 'project-settings']
 const identifier = /^[A-Za-z0-9_.:-]{1,128}$/

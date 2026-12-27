@@ -26,7 +26,7 @@ func (d transition) direct() bool {
 // can stop a service and export application data even on a test host.
 func (d transition) requiresProof() bool {
 	return d.Change.Action == "execute" &&
-		(d.Before.Host.Stage != "test" || d.Before.Kind != "restore" && d.Before.Kind != "archive" && !control(d.Before.Kind) && !directImage(d.Before.Kind))
+		(d.Before.Host.Stage != "test" || d.Before.Kind != "restore" && d.Before.Kind != "archive" && !retentionKind(d.Before.Kind) && !control(d.Before.Kind) && !directImage(d.Before.Kind))
 }
 
 // Current grant sources, the exact machine and the policy
@@ -34,6 +34,9 @@ func (d transition) requiresProof() bool {
 func (s *Service) authorized(ctx context.Context, tx *sql.Tx, o operation) (Policy, error) {
 	if o.ExpiresAt <= s.Bus.Now().UnixMilli() {
 		return Policy{}, access.ErrConflict
+	}
+	if err := protection(ctx, tx, &o, false); err != nil {
+		return Policy{}, err
 	}
 	p, err := s.recheck(ctx, tx, o.Binding)
 	if err != nil {
@@ -159,6 +162,13 @@ func (s *Service) Apply(ctx context.Context, in api.ContainerApply) (api.Contain
 			o.State, o.Outcome = "abandoned", in.Change.Comment
 			o.FinishedAt = s.Bus.Now().UnixMilli()
 		case "execute", "inspect":
+			if retentionKind(o.Kind) && in.Change.Action == "execute" {
+				if err = saveProtection(ctx, tx, o); err != nil {
+					return err
+				}
+				o.State, o.Outcome, o.FinishedAt = "success", "verified", s.Bus.Now().UnixMilli()
+				break
+			}
 			if in.Change.Action == "execute" {
 				if err = reserve(ctx, tx, o); err != nil {
 					return err

@@ -191,6 +191,12 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 				return err
 			}
 			switch o.Kind {
+			case "remove_volume":
+				cleaner, ok := c.(volumeCleaner)
+				if !ok || d.lookup || b.ControlStamp == "" || b.Permission != "containers.image" {
+					return access.ErrDenied
+				}
+				return cleaner.RemoveVolume(call, o.Name, o.Configuration)
 			case "start", "stop", "restart":
 				controller, ok := c.(Controller)
 				if d.lookup || !ok || b.Permission != "containers.control" || o.Process.ID != o.ContainerID || o.Process.Name != o.Name || o.Process.Image != o.Image {
@@ -258,7 +264,7 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 			status, reason = "success", "verified"
 		} else if o.Kind == "export" {
 			status, reason = "failed", "export_failed"
-		} else if directImage(o.Kind) && errors.Is(err, engine.ErrImageChanged) {
+		} else if (directImage(o.Kind) || o.Kind == "remove_volume") && errors.Is(err, engine.ErrImageChanged) {
 			status, reason = "failed", "image_changed"
 		} else if control(o.Kind) && errors.Is(err, engine.ErrProcessChanged) {
 			// No write was sent. A stale plan does not hold the host lock.

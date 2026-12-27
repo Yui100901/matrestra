@@ -46,6 +46,7 @@ func (s *Service) planStep(ctx context.Context, tx *sql.Tx, t contract.Task, kin
 	switch kind {
 	case "build":
 		id := args["artifact"]
+		o.ArtifactID = id
 		if s.Graph.GuardArtifact(ctx, tx, t, id) != nil {
 			return d, access.ErrDenied
 		}

@@ -10,6 +10,7 @@ import { Code, kind, Summary } from './Common'
 import { ImageTools } from './ImageTools'
 import ImageAction, { type ImagePlan } from './ImageAction'
 import RuntimeList from './RuntimeList'
+import DockerReport, {Retention} from './Resources'
 import RecordView from './Record'
 import s from '../../patterns/Fields.module.css'
 
@@ -93,6 +94,7 @@ function Resources({client, connection:v, open}:Scope & {open:(id:string)=>void}
   if (!data) return <LoadState state="loading" />
   if (data.host.engine !== v.engine || data.host.revision !== v.config.revision) return <Alert type="warning" title="服务器设置已变化，请刷新页面。" />
   return <>
+    <div className={s.actions}><DockerReport client={client} host={data.host} open={open} images={v.canImage} control={v.canControl} /></div>
     <Tabs tabBarExtraContent={<Button onClick={reload}>刷新清单</Button>} items={[
       { key:'containers', label:'容器 ' + data.containers.length, children: data.containers.length ?
         <RuntimeList client={client} inventory={data} control={v.canControl} current={current} select={select} review={open} /> :
@@ -108,10 +110,11 @@ function Resources({client, connection:v, open}:Scope & {open:(id:string)=>void}
             {image.digests.map(d => <Code label="仓库摘要" key={d} value={d} />)}
           </div>
           {v.canImage && <div className={s.actions}>
+            <Retention client={client} host={data.host} open={open} item={image}/>
             <Button type="primary" onClick={() => prepare({kind:'create',image,host:data.host,canControl:v.canControl})}>创建容器</Button>
             {(['deploy','tag','untag','export','remove'] as const).map(action =>
             (action === 'untag' ? image.tags.length > 1 : action !== 'remove' || image.tags.length <= 1) &&
-            <Button key={action} danger={action==='remove' || action==='untag'}
+            <Button key={action} disabled={action==='remove' && (!!image.protected || data.containers.some(c=>c.image===image.id))} danger={action==='remove' || action==='untag'}
               onClick={() => prepare({kind:action, image, host:data.host})}>{kind[action]}</Button>)}</div>}
         </div>) : <LoadState state="empty" />}</div> },
       { key:'volumes', label:'卷 ' + data.volumes.length, children:data.volumes.length ? data.volumes.map(m =>

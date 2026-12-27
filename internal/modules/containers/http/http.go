@@ -16,6 +16,7 @@ func Mount(r chi.Router, s *app.Service) {
 	mountRegistry(r, s)
 	mountArchives(r, s)
 	r.Post(api.Path("containerList"), httpx.Post(s.List))
+	r.Post(api.Path("containerReport"), httpx.Post(s.Report))
 	r.Post(api.Path("containerInventory"), httpx.Post(s.Inventory))
 	r.Post(api.Path("containerPreview"), httpx.Post(s.Preview))
 	r.Post(api.Path("containerDecisionPreview"), httpx.Post(s.PreviewDecision))

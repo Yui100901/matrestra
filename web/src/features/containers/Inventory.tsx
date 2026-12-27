@@ -10,6 +10,7 @@ import { useQuery } from '../../patterns/useQuery'
 import { Code, Hosts, HostFacts, reference, status, target } from './Common'
 import s from '../../patterns/Fields.module.css'
 import RuntimeList from './RuntimeList'
+import Resources from './Resources'
 
 type Scope = { client: Client, host: ContainerHost }
 
@@ -39,8 +40,8 @@ function Registry({ client, host }: Scope) {
 
 type Capture = (host: ContainerHost, item: ContainerItem) => void
 
-function Live({ client, host, capture, registry, control, review, direct, select, current }: Scope & {
-  capture?: Capture; registry: boolean; control: boolean; review: (id: string) => void
+function Live({ client, host, hosts, capture, registry, control, review, direct, select, current }: Scope & {
+  hosts:ContainerHost[]; capture?: Capture; registry: boolean; control: boolean; review: (id: string) => void
   direct: boolean; current: string; select: (id: string) => void
 }) {
   const [read, enable] = useState(direct)
@@ -55,13 +56,14 @@ function Live({ client, host, capture, registry, control, review, direct, select
     <div className={s.actions}>
       <Button aria-label="刷新清单" type="primary" icon={<ReloadOutlined />} loading={read && !v && !info.error}
         onClick={() => { enable(true); info.reload() }}>刷新清单</Button>
+      <Resources client={client} host={host} open={review} images={registry} control={control}/>
       <span className={s.muted}>通过 SSH 查询 Docker。刷新可查看服务器上所有已创建的容器。</span>
     </div>
     {info.error && <Alert type="error" title="清单查询失败，已清空上次结果" description={info.error} />}
     {changed && <Alert type="warning" title="目标配置已变化，请重新加载项目记录。" />}
     {v && !changed && <Tabs items={[
       { key: 'containers', label: '容器 ' + v.containers.length, children: v.containers.length
-        ? <RuntimeList client={client} inventory={v} control={control} review={review} current={current} select={select}
+        ? <RuntimeList hosts={hosts} client={client} inventory={v} control={control} review={review} current={current} select={select}
             capture={capture && (item => capture(host, item))} />
         : <LoadState state="empty" /> },
       { key: 'images', label: '镜像 ' + v.images.length, children: v.images.length
@@ -109,7 +111,7 @@ export default function Inventory({ client, page, capture, project, review }: {
     <div className={s.stack}>
       <Hosts label="清单主机" hosts={page.targets} host={host} choose={id => choose(id)} />
       <PageLink to="images" params={{ project, target: host.targetId }} label="管理本机镜像与镜像仓库" />
-      <Live key={JSON.stringify(host)} client={client} host={host} capture={page.canCapture && !host.disabledTransfer ? capture : undefined} registry={page.canImage && !host.disabledImages}
+      <Live hosts={page.targets} key={JSON.stringify(host)} client={client} host={host} capture={page.canCapture && !host.disabledTransfer ? capture : undefined} registry={page.canImage && !host.disabledImages}
         control={page.canControl && !host.disabledControl} current={current} review={review} direct={!!targetId} select={id => choose(host.targetId, id)} />
     </div>
   </Panel>

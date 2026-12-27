@@ -3,6 +3,7 @@ import { Alert, Button, Input } from 'antd'
 import type { ContainerHost, ContainerDecision, ContainerImpact, ContainerOperation } from '../../api/generated'
 import type { Client } from '../../api/client'
 import { useAction } from '../../patterns/useAction'
+import { PageLink } from '../../patterns/Navigation'
 import { useDraft } from '../../patterns/useDraft'
 import Sensitive from '../../patterns/Sensitive'
 import ArchiveSave from './ArchiveSave'
@@ -29,6 +30,11 @@ const outcomes: Record<string, string> = {
 const needsComment = (action: string) => action === 'abandon'
 const runtimeImpact: Record<string, string> = {
   untag: '仅移除指定本地标签。执行前会重新核对全部标签和引用的镜像。',
+  protect_image:'为此引擎中的镜像设置保留保护。保护生效后无法在平台删除该镜像。',
+  unprotect_image:'允许再次发起删除预览，镜像内容保持不变。',
+  protect_volume:'为此引擎中的卷设置保留保护。保护生效后无法在平台删除该卷。',
+  unprotect_volume:'允许再次发起删除预览，卷数据保持不变。',
+  remove_volume:'将永久删除所选卷和其中的全部文件。仅允许没有容器引用、没有管理标签的本地卷，删除后无法撤销。',
   archive: '将镜像归档写入所选服务器的运维文件根目录。不会覆盖已有文件，也不会启动容器。',
   create: '将按所列配置在当前服务器新建容器，使用镜像入口及桥接网络。写入现有卷会影响其中的数据。',
   deploy: '使用镜像默认配置创建隔离测试容器并等待健康检查。根文件系统只读，无网络、端口映射和额外挂载。',
@@ -64,6 +70,11 @@ function Facts({ item: v }: { item: ContainerOperation }) {
       <Code label="源引擎" value={v.originEngine} />
     </div>}
     <HostFacts host={v.host} />
+    {v.kind==='build' && v.artifactId && <>
+      <Code label="来源产物" value={v.artifactId}/>
+      <Code label="产物摘要" value={v.digest}/>
+      <PageLink to="projects" label="从原产物重建" params={{project:v.projectId,tab:'delivery',panel:'chains',recipe:'BUILD_IMAGE',docker:v.host.targetId,artifact:v.artifactId}}/>
+    </>}
     {v.kind === 'archive' && <Code label="运维根目录下的文件" value={v.name} />}
     {v.create && <div className={s.note}>
       <strong>{v.create.start ? '创建后立即启动' : '仅创建，保持停止'}</strong>

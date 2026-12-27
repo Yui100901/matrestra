@@ -150,9 +150,9 @@ function Batch({client,host,hosts,inventory,open,changed,initial,close}: Props &
           options={[{value:'export',label:'导出为独立镜像包'},{value:'remove',label:'回收未使用镜像'}]} />
         <div className={s.muted}>{mode === 'remove' ? '仅可选择无容器引用且至多有一个标签的镜像。删除后无法撤销。' : '导出后可以下载归档，或导入项目内的其他服务器。'}</div>
         {images.map(item => {
-          const blocked = mode === 'remove' && (used.has(item.id) || item.tags.length > 1)
+          const blocked = mode === 'remove' && (item.protected || used.has(item.id) || item.tags.length > 1)
           return <Checkbox key={item.id} checked={picked.includes(item.id)} disabled={busy || blocked} onChange={() => toggle(item.id)}>
-            <span className={s.wrap}>{item.tags[0] || '无标签'} · {short(item.id)}</span>{blocked && <Tag>不可回收</Tag>}
+            <span className={s.wrap}>{item.tags[0] || '无标签'} · {short(item.id)}</span>{blocked && <Tag>{item.protected?'保留保护':used.has(item.id)?'容器引用中':'多个标签'}</Tag>}
           </Checkbox>
         })}
       </>}

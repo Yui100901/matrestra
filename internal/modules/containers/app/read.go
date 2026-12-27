@@ -125,7 +125,7 @@ func (s *Service) display(ctx context.Context, tx *sql.Tx, a access.Subject, o o
 func projectInventory(host api.ContainerHost, v engine.Inventory) api.ContainerInventory {
 	out := api.ContainerInventory{Host: host, Containers: []api.ContainerItem{}, Images: []api.ContainerImage{}, Volumes: []api.ContainerVolume{}}
 	for _, x := range v.Containers {
-		item := api.ContainerItem{Ports: append([]string{}, x.Ports...), StartedAt: x.StartedAt, FinishedAt: x.FinishedAt, RestartCount: x.RestartCount, ExitCode: x.ExitCode, AutoRemove: x.AutoRemove,
+		item := api.ContainerItem{Config: x.Config, Ports: append([]string{}, x.Ports...), StartedAt: x.StartedAt, FinishedAt: x.FinishedAt, RestartCount: x.RestartCount, ExitCode: x.ExitCode, AutoRemove: x.AutoRemove,
 			ID: x.ID, Name: x.Name, Image: x.Image, State: x.State, Health: x.Health, User: sanitize.Redact(x.User), WorkingDir: sanitize.Redact(x.WorkingDir),
 			Network: x.Network, Restart: x.Restart, ReadOnly: x.ReadOnly, Privileged: x.Privileged, Arguments: x.Arguments, Environment: x.Environment, Mounts: []api.ContainerMount{}}
 		for _, m := range x.Mounts {
@@ -134,7 +134,7 @@ func projectInventory(host api.ContainerHost, v engine.Inventory) api.ContainerI
 		out.Containers = append(out.Containers, item)
 	}
 	for _, i := range v.Images {
-		out.Images = append(out.Images, api.ContainerImage{ID: i.ID, Platform: i.Platform, Size: i.Size, CreatedAt: i.CreatedAt, Tags: append([]string{}, i.Tags...), Digests: append([]string{}, i.Digests...)})
+		out.Images = append(out.Images, api.ContainerImage{Layers: i.Layers, ID: i.ID, Platform: i.Platform, Size: i.Size, CreatedAt: i.CreatedAt, Tags: append([]string{}, i.Tags...), Digests: append([]string{}, i.Digests...)})
 	}
 	for _, m := range v.Volumes {
 		out.Volumes = append(out.Volumes, api.ContainerVolume{Name: m.Name, Driver: m.Driver, Local: m.Local})
@@ -176,6 +176,12 @@ func (s *Service) observe(ctx context.Context, ref api.ContainerTarget, point st
 }
 
 func (s *Service) Inventory(ctx context.Context, in api.ContainerTarget) (api.ContainerInventory, error) {
+	return s.inventory(ctx, in, false)
+}
+func (s *Service) Report(ctx context.Context, in api.ContainerTarget) (api.ContainerInventory, error) {
+	return s.inventory(ctx, in, true)
+}
+func (s *Service) inventory(ctx context.Context, in api.ContainerTarget, report bool) (api.ContainerInventory, error) {
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	var out api.ContainerInventory
@@ -184,8 +190,21 @@ func (s *Service) Inventory(ctx context.Context, in api.ContainerTarget) (api.Co
 			v, err := c.Inventory(ctx)
 			if err == nil {
 				out = projectInventory(b.Host, v)
+				if report {
+					reader, ok := c.(interface {
+						Report(context.Context) api.DockerReport
+					})
+					if !ok {
+						return access.ErrDenied
+					}
+					resources := reader.Report(ctx)
+					out.Report = &resources
+				}
 			}
-			return err
+			if err != nil {
+				return err
+			}
+			return s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error { return loadRetention(ctx, tx, b.Actor.Space, &out) })
 		})
 	})
 	if err != nil {

@@ -66,6 +66,9 @@ func validPreview(in api.ContainerPreview) bool {
 }
 
 func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.ContainerOperation, error) {
+	if retentionKind(in.Kind) || in.Kind == "remove_volume" {
+		return s.previewRetention(ctx, in)
+	}
 	if in.Kind == "archive" {
 		return s.previewArchive(ctx, in)
 	}
@@ -199,6 +202,9 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 			return access.ErrDenied
 		}
 		if _, err := s.recheck(ctx, tx, b); err != nil {
+			return err
+		}
+		if err := protection(ctx, tx, &o, true); err != nil {
 			return err
 		}
 		if err := s.save(ctx, tx, a, &o); err != nil {

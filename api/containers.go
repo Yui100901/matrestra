@@ -39,7 +39,26 @@ type ContainerMount struct {
 	Access      string `json:"access"`
 }
 
+// ContainerConfig exposes configuration keys and display-safe metadata only.
+type ContainerConfig struct {
+	ImageRef     string   `json:"imageRef"`
+	Project      string   `json:"project"`
+	Service      string   `json:"service"`
+	Entry        string   `json:"entry"`
+	PortBindings []string `json:"portBindings"`
+	Networks     []string `json:"networks"`
+	Environment  []string `json:"environment"`
+	Labels       []string `json:"labels"`
+	TTY          bool     `json:"tty"`
+	OpenStdin    bool     `json:"openStdin"`
+	Memory       int64    `json:"memory"`
+	NanoCPUs     int64    `json:"nanoCpus"`
+	Healthcheck  bool     `json:"healthcheck"`
+	Blocked      string   `json:"blocked"`
+}
+
 type ContainerItem struct {
+	Config       *ContainerConfig `json:"config,omitempty"`
 	Ports        []string         `json:"ports"`
 	RestartCount int              `json:"restartCount"`
 	StartedAt    int64            `json:"startedAt"`
@@ -63,6 +82,8 @@ type ContainerItem struct {
 }
 
 type ContainerImage struct {
+	Protected bool     `json:"protected,omitempty"`
+	Layers    []string `json:"layers,omitempty"`
 	Size      int64    `json:"size"`
 	CreatedAt int64    `json:"createdAt"`
 	ID        string   `json:"id"`
@@ -72,12 +93,36 @@ type ContainerImage struct {
 }
 
 type ContainerVolume struct {
-	Name   string `json:"name"`
-	Driver string `json:"driver"`
-	Local  bool   `json:"local"`
+	Protected bool   `json:"protected,omitempty"`
+	Name      string `json:"name"`
+	Driver    string `json:"driver"`
+	Local     bool   `json:"local"`
+}
+
+type DockerNetwork struct {
+	Name    string   `json:"name"`
+	Driver  string   `json:"driver"`
+	Subnets []string `json:"subnets"`
+}
+
+type DockerUsage struct {
+	ID         string `json:"id"`
+	Bytes      int64  `json:"bytes"`
+	References int64  `json:"references"`
+	Shared     int64  `json:"shared"`
+}
+
+type DockerReport struct {
+	Version     string          `json:"version"`
+	ObservedAt  int64           `json:"observedAt"`
+	Networks    []DockerNetwork `json:"networks"`
+	Images      []DockerUsage   `json:"images"`
+	Volumes     []DockerUsage   `json:"volumes"`
+	Unavailable []string        `json:"unavailable"`
 }
 
 type ContainerInventory struct {
+	Report     *DockerReport     `json:"report,omitempty"`
 	Host       ContainerHost     `json:"host"`
 	Containers []ContainerItem   `json:"containers"`
 	Images     []ContainerImage  `json:"images"`
@@ -90,39 +135,53 @@ type ContainerRef struct {
 	Revision  int64  `json:"revision"`
 }
 
+type ContainerRecreation struct {
+	Original      string   `json:"original"`
+	PreviousImage string   `json:"previousImage"`
+	BackupName    string   `json:"backupName"`
+	Candidate     string   `json:"candidate"`
+	CandidateName string   `json:"candidateName"`
+	Running       bool     `json:"running"`
+	Restored      bool     `json:"restored"`
+	Ports         []string `json:"ports"`
+	Networks      []string `json:"networks"`
+}
+
 type ContainerOperation struct {
 	ContainerRef
-	Create        *ContainerCreate `json:"create,omitempty"`
-	BeforeState   string           `json:"beforeState,omitempty"`
-	AfterState    string           `json:"afterState,omitempty"`
-	OriginHost    string           `json:"originHost"`
-	OriginEngine  string           `json:"originEngine"`
-	OriginName    string           `json:"originName"`
-	Host          ContainerHost    `json:"host"`
-	Kind          string           `json:"kind"`
-	State         string           `json:"state"`
-	Reason        string           `json:"reason"`
-	Comment       string           `json:"comment"`
-	Applicant     string           `json:"applicant"`
-	Approver      string           `json:"approver"`
-	ContainerID   string           `json:"containerId"`
-	Name          string           `json:"name"`
-	Image         string           `json:"image"`
-	Manifest      string           `json:"manifest"`
-	RegistryTag   string           `json:"registryTag"`
-	Stop          bool             `json:"stop"`
-	Configuration string           `json:"configuration"`
-	Health        string           `json:"health"`
-	Mounts        []ContainerMount `json:"mounts"`
-	PackageID     string           `json:"packageId"`
-	Digest        string           `json:"digest"`
-	Bytes         int64            `json:"bytes"`
-	RunID         string           `json:"runId"`
-	CreatedAt     int64            `json:"createdAt"`
-	ExpiresAt     int64            `json:"expiresAt"`
-	FinishedAt    int64            `json:"finishedAt"`
-	Outcome       string           `json:"outcome"`
-	Actions       []string         `json:"actions"`
+	Recreation    *ContainerRecreation `json:"recreation,omitempty"`
+	ArtifactID    string               `json:"artifactId,omitempty"`
+	Create        *ContainerCreate     `json:"create,omitempty"`
+	BeforeState   string               `json:"beforeState,omitempty"`
+	AfterState    string               `json:"afterState,omitempty"`
+	OriginHost    string               `json:"originHost"`
+	OriginEngine  string               `json:"originEngine"`
+	OriginName    string               `json:"originName"`
+	Host          ContainerHost        `json:"host"`
+	Kind          string               `json:"kind"`
+	State         string               `json:"state"`
+	Reason        string               `json:"reason"`
+	Comment       string               `json:"comment"`
+	Applicant     string               `json:"applicant"`
+	Approver      string               `json:"approver"`
+	ContainerID   string               `json:"containerId"`
+	Name          string               `json:"name"`
+	Image         string               `json:"image"`
+	Manifest      string               `json:"manifest"`
+	RegistryTag   string               `json:"registryTag"`
+	Stop          bool                 `json:"stop"`
+	Configuration string               `json:"configuration"`
+	Health        string               `json:"health"`
+	Mounts        []ContainerMount     `json:"mounts"`
+	PackageID     string               `json:"packageId"`
+	Digest        string               `json:"digest"`
+	Bytes         int64                `json:"bytes"`
+	RunID         string               `json:"runId"`
+	CreatedAt     int64                `json:"createdAt"`
+	ExpiresAt     int64                `json:"expiresAt"`
+	FinishedAt    int64                `json:"finishedAt"`
+	Outcome       string               `json:"outcome"`
+	Actions       []string             `json:"actions"`
 }
 
 type ContainerQuery struct {
