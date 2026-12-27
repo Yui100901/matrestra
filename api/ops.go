@@ -174,9 +174,23 @@ type OpsPlanPage struct {
 	Items []OpsSummary `json:"items"`
 	More  bool         `json:"more"`
 }
+
+// OpsSavedTarget is a personal selection rule, never a dispatch request.
+// Every use resolves to explicit live nodes before the ordinary preflight.
+type OpsSavedTarget struct {
+	OpsRef
+	Name      string   `json:"name"`
+	Tags      []string `json:"tags"`
+	Include   []string `json:"include"`
+	Exclude   []string `json:"exclude"`
+	RequestID string   `json:"requestId,omitempty"`
+	Remove    bool     `json:"remove,omitempty"`
+}
+
 type OpsPage struct {
-	Plans []OpsPlan    `json:"plans"`
-	Runs  []OpsSummary `json:"runs"`
+	SavedTargets []OpsSavedTarget `json:"savedTargets,omitempty"`
+	Plans        []OpsPlan        `json:"plans"`
+	Runs         []OpsSummary     `json:"runs"`
 	// Latest visible batch for each visible plan missing from the recent runs.
 	EarlierRuns []OpsSummary `json:"earlierRuns,omitempty"`
 	Ticks       []OpsTick    `json:"ticks"`

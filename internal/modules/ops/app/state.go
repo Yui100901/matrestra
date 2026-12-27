@@ -137,6 +137,10 @@ func (s *Service) List(ctx context.Context) (api.OpsPage, error) {
 		if err != nil {
 			return err
 		}
+		out.SavedTargets, err = s.savedTargets(ctx, tx, a, allow)
+		if err != nil {
+			return err
+		}
 		if !out.Lifecycle {
 			out.Lifecycle, err = s.hasLifecycle(ctx, tx, a, allow)
 			if err != nil {
