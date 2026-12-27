@@ -71,7 +71,7 @@ if [[ $suite != web ]]; then
     MATRESTRA_TEST_RELEASE_WEB="$tag" go test -count=1 -run '^TestReleaseConsole$' ../internal/host
   done
   for tag in containers complete; do
-    MATRESTRA_TEST_CONTAINER_WEB="$tag" go test -count=1 -run '^TestContainerConsole$' ../internal/host
+    MATRESTRA_TEST_CONTAINER_WEB="$tag" go test -count=1 -run '^TestContainer(Console|ImageConsole)$' ../internal/host
   done
   MATRESTRA_TEST_CONTAINER_WEB=complete go test -count=1 -tags complete -run '^TestContainerLogConsole$' ../internal/host
 fi

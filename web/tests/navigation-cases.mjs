@@ -98,6 +98,7 @@ export function paths({ node, server, endpoint, snapshot, graph, service, projec
     entry('engine', '执行图', 'engine.read', 'engine', undefined, { graph: graph.id }),
     entry('services', '服务监控', 'services.read', 'services', undefined, { service: service.id }),
     entry('containers', '容器管理', 'containers.read projects.read delivery.read delivery.artifacts', 'containers', { projectId: project.id }, target),
+    entry('images', '镜像管理', 'containers.read projects.read delivery.read delivery.artifacts', 'containers', { projectId: project.id }, target),
     // A former calendar target may already have been removed.
     entry('ops', '分批运维', 'ops.read', 'ops', undefined, { plan: 'retired-plan' }),
     entry('logs', '统一日志', 'logs.read', 'logs'),
@@ -117,7 +118,7 @@ export function paths({ node, server, endpoint, snapshot, graph, service, projec
     entry('security', '个人安全', '', 'me/sessions'),
     entry('capabilities', '我的权限', '', 'me/capabilities'),
   ]
-  assert.equal(legacy.length, 34)
+  assert.equal(legacy.length, 35)
   const all = [...legacy,
     entry('ssh', 'SSH 主机连接', 'ssh.read nodes.read', 'ssh/detail', { id: server.id }),
     entry('grant-groups', '授权组', binding, 'iam/authorization', undefined, { group: grant.id }),
@@ -126,6 +127,6 @@ export function paths({ node, server, endpoint, snapshot, graph, service, projec
     entry('notifications', '邮件通知', 'notifications.receive', 'notifications/email'),
     entry('device-overview', '设备总览', 'identity.read', 'devices/overview', {}),
   ]
-  assert.equal(new Set(all.map(p => p.id)).size, 40)
+  assert.equal(new Set(all.map(p => p.id)).size, 41)
   return all
 }
