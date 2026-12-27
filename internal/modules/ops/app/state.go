@@ -26,12 +26,14 @@ type Call struct {
 type Service struct {
 	access.Runtime
 	Commands       []string
+	Catalog        []api.OpsCommand
 	Lifecycle      bool
 	ConfigVersion  string
 	RequireTargets func(context.Context, *sql.Tx, access.Subject, string) (api.FrozenGroup, error)
 	CheckFrozen    func(context.Context, *sql.Tx, access.Subject, string) error
 	Candidate      func(context.Context, *sql.Tx, access.Subject, string) (contract.Target, string, error)
 	Freeze         func(context.Context, *sql.Tx, access.Subject, string) (contract.Target, error)
+	Trusted        func(context.Context, *sql.Tx, access.Subject, string) (api.SSHBinding, error)
 	Resolve        func(context.Context, *sql.Tx, string, string) (api.NodeDetail, error)
 	Impact         func(context.Context, *sql.Tx, access.Subject, string) ([]string, error)
 	Protect        func(context.Context, *sql.Tx, contract.Target, string) error
@@ -49,6 +51,8 @@ type confirmation struct {
 	Expires      int64
 	Frozen       snapshot
 	Previous     *api.OpsSchedule     `json:",omitempty"`
+	Replacement  *api.OpsPlan         `json:",omitempty"`
+	Bindings     []api.SSHBinding     `json:",omitempty"`
 	Affected     []api.OpsAffectedRun `json:",omitempty"`
 	PlanRevision int64                `json:",omitempty"`
 	Selected     []string             `json:",omitempty"`
@@ -59,6 +63,7 @@ type run struct {
 	Summary              api.OpsSummary
 	Results              []api.OpsResult
 	Job, Cause           string
+	Request              string `json:",omitempty"`
 	Active               []int
 	Failures, AfterBatch int
 	Retry, Prepared      bool
@@ -91,9 +96,9 @@ func (s *Service) save(ctx context.Context, tx *sql.Tx, r *run) error {
 	}
 	// A lost response may be followed by a fresh preflight of the same
 	// request. Roll back the enqueue in that transaction on first-write conflict.
-	result, err := tx.ExecContext(ctx, `INSERT INTO ops_runs(space_id,id,member,plan_id,due,status,started_at,snapshot) VALUES(?,?,?,?,?,?,?,?)
+	result, err := tx.ExecContext(ctx, `INSERT INTO ops_runs(space_id,id,member,plan_id,due,status,started_at,snapshot,host_node,request_key) VALUES(?,?,?,?,?,?,?,?,?,?)
  ON CONFLICT(space_id,id) DO UPDATE SET status=excluded.status,snapshot=excluded.snapshot WHERE ? > 1`,
-		r.Frozen.Actor.Space, v.ID, v.Member, v.PlanID, v.Due, v.Status, v.StartedAt, raw, v.Revision)
+		r.Frozen.Actor.Space, v.ID, v.Member, v.PlanID, v.Due, v.Status, v.StartedAt, raw, v.HostNode, r.Request, v.Revision)
 	if err != nil {
 		return err
 	}
@@ -152,11 +157,14 @@ func (s *Service) List(ctx context.Context) (api.OpsPage, error) {
 		if err = rows.Err(); err != nil {
 			return err
 		}
-		rows, err = tx.QueryContext(ctx, "SELECT snapshot FROM ops_runs WHERE space_id=? AND member=? ORDER BY started_at DESC,id LIMIT 100", a.Space, a.Member)
+		const limit = 100
+		rows, err = tx.QueryContext(ctx, "SELECT snapshot FROM ops_runs WHERE space_id=? AND member=? ORDER BY started_at DESC,id LIMIT ?", a.Space, a.Member, limit)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
+		count := 0
+		var oldest api.OpsSummary
 		for rows.Next() {
 			var raw []byte
 			var r run
@@ -166,12 +174,19 @@ func (s *Service) List(ctx context.Context) (api.OpsPage, error) {
 			if err = json.Unmarshal(raw, &r); err != nil {
 				return err
 			}
+			count++
+			oldest = r.Summary
 			if visible(allow, r.Frozen.Change.Definition) {
 				out.Runs = append(out.Runs, r.Summary)
 			}
 		}
 		if err = rows.Err(); err != nil {
 			return err
+		}
+		if count == limit {
+			if err = earlierPauses(ctx, tx, a, allow, out.Plans, oldest); err != nil {
+				return err
+			}
 		}
 		rows, err = tx.QueryContext(ctx, "SELECT plan_id,name,due,at,status,run_id FROM ops_ticks WHERE space_id=? AND member=? ORDER BY at DESC LIMIT 100", a.Space, a.Member)
 		if err != nil {
@@ -209,6 +224,23 @@ func (s *Service) Detail(ctx context.Context, in api.OpsRef) (api.OpsDetail, err
 			return access.ErrDenied
 		}
 		out.Summary, out.Definition, out.Results, out.Targets = r.Summary, r.Frozen.Change.Definition, r.Results, r.Frozen.Targets
+		if node := r.Summary.HostNode; node != "" {
+			if err := s.readHost(ctx, tx, a, node); err != nil {
+				return err
+			}
+			if len(r.Frozen.Hosts) != 1 || r.Frozen.Hosts[0].Binding.NodeID != node {
+				return access.ErrConflict
+			}
+			b := r.Frozen.Hosts[0].Binding
+			out.Host = &api.OpsHostIdentity{User: b.User, Address: b.Address, Fingerprint: b.Trusted.Fingerprint, Cause: r.Cause}
+		}
+		if r.Summary.Stopped > 0 {
+			// Preserve the original receipts in history, but even older
+			// clients must not offer to retry a closed run.
+			for i := range out.Results {
+				out.Results[i].Retryable = false
+			}
+		}
 		if out.Definition.Kind == "read" {
 			canRead, err := s.ScopeFilter(ctx, tx, "ops.file_read")
 			if err != nil || !visible(canRead, out.Definition) {

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { checkSSHOnboarding } from './ssh-onboarding.mjs'
+import { checkServerInfo } from './server-info.mjs'
 import { readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -79,7 +81,7 @@ try {
       await text(owner, '当前没有可见服务器。请先登记服务器节点，核对节点与 SSH 授权。').waitFor()
       assert.equal(await text(owner, '大厅灯具').count(), 0)
       await owner.getByRole('link', { name: '登记服务器' }).click()
-      await text(owner, '正在登记服务器节点，请添加 SSH 端点并填写地址和端口。').waitFor()
+      await text(owner, '正在登记服务器节点，可先建档，也可填写 SSH 地址和端口。').waitFor()
       await noOverflow(owner)
       const definition = await api(owner, url, 'nodes/types/publish', {
         definition: { name: '构建节点', kind: 'server', schema: { properties: [], events: [], actions: [] } },
@@ -118,12 +120,13 @@ try {
         ])
         assert.equal(detail.status(), 200, 'load scoped SSH detail')
         assert.equal(new URL(page.url()).searchParams.get('node'), node.id)
-        await text(page, '此类节点可作为静态资源使用，无需完成联网接入。').waitFor()
+        await text(page, 'SSH 接入').waitFor()
         await text(page, '最近连通测试 · 当前配置暂无测试记录').waitFor()
-        assert.deepEqual(requests, ['/api/v1/ssh/detail'])
-        await noOverflow(page)
-        await button(page, '查看 SSH 接入').click()
         await button(page, '刷新 SSH 接入').waitFor()
+        await noOverflow(page)
+        assert.equal(new URL(page.url()).searchParams.get('connect'), '1')
+        assert.ok(requests.every(path => path === '/api/v1/ssh/detail' ||
+          page === owner && path === '/api/v1/vault/references'), 'opening the guide must not operate the host')
         assert.equal(requests.filter(p => p === '/api/v1/ssh/detail').length, 1)
         page.off('request', trace)
       }
@@ -238,6 +241,8 @@ try {
       console.log(tag, 'SSH setup, replacement, scoped controls, first trust and changed pin passed')
     })
   }
+  await checkSSHOnboarding(browser)
+  await checkServerInfo(browser)
 } finally {
   await browser.close()
 }

@@ -65,6 +65,13 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 		descriptorChanged := c.Version != current.Version || !slices.EqualFunc(current.Endpoints, c.Endpoints, sameEndpoint)
 		x.Impact.RequiresConfirmation = c.Action == "retire" || descriptorChanged || x.Impact.Frozen || x.Dependencies.Links != ""
 		x.Impact.RequiresProof = x.Impact.RequiresConfirmation
+		x.Impact.CatalogReference = x.Dependencies.Links != ""
+		if x.Dependencies.Grouped {
+			x.Impact.Groups, err = s.groupEffects(ctx, tx, a, c.ID)
+			if err != nil {
+				return x, err
+			}
+		}
 		if c.Action == "retire" {
 			if c.Name != "" || c.TypeID != "" || c.Version != 0 || len(c.Endpoints) > 0 {
 				return x, access.ErrInvalid
@@ -175,6 +182,11 @@ func (s *Service) Save(ctx context.Context, in api.SaveNode) (api.Node, error) {
 }
 
 func (s *Service) persist(ctx context.Context, tx *sql.Tx, space string, v *api.NodeDetail) error {
+	if v.TypeID == serverTypeID && v.Revision == 1 {
+		if err := ensureServerType(ctx, tx, space, v.Version); err != nil {
+			return err
+		}
+	}
 	if v.Revision == 1 {
 		res, err := tx.ExecContext(ctx, `INSERT INTO node_instances(space_id,id,name,type_id,version,revision,retired)
  VALUES(?,?,?,?,?,?,0) ON CONFLICT(space_id,id) DO NOTHING`, space, v.ID, v.Name, v.TypeID, v.Version, v.Revision)

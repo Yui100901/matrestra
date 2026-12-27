@@ -82,6 +82,18 @@ def suggest(editor, graph, revision):
     return turn
 
 
+def check_editor_upgrade(before, after):
+    # The AI5 fixture creates an ordinary member. Its pre-approval build
+    # predates the installationRoot field. Never default the *new* response.
+    expected = {"installationRoot": False, **before["member"]}
+    require(expected["installationRoot"] is False and
+            after["member"].get("installationRoot") is False,
+            "ordinary editor lacks an explicit non-root status")
+    require(after["member"] == expected, "upgrade changed editor membership")
+    for key in ("permissions", "scoped"):
+        require(after[key] == before[key], f"upgrade changed editor {key}")
+
+
 def upgrade(previous, current):
     with fresh(previous) as (root, env, owner):
         with serve(previous, root, env, OPTIONS) as port:
@@ -95,8 +107,7 @@ def upgrade(previous, current):
             with serve(current, root, env, OPTIONS) as port:
                 editor = login(port, person)
                 now = editor("me")
-                require(all(now[k] == actor[k] for k in ("member", "permissions", "scoped")),
-                        "upgrade changed member or effective grants")
+                check_editor_upgrade(actor, now)
                 require(editor("engine/detail", dict(id=graph)) == baseline, "old draft changed")
                 report = editor("ai/session", dict(id=turn["sessionId"]))["turns"][-1]
                 require(report["id"] == turn["id"] and report["state"] in ("draft_ready", "restricted"),

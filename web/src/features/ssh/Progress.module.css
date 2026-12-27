@@ -1,0 +1,10 @@
+.steps {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(148px, 100%), 1fr));
+  gap: 8px; padding: 0; min-width: 0; margin: 0; list-style: none;
+}
+.steps li { background: var(--subtle); border-radius: 8px; padding: 10px; overflow-wrap: anywhere; }
+.steps li > div { margin-top: 4px; font-size: 13px; }
+@media (max-width: 500px) {
+  .steps li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  .steps li > div { margin-top: 0; }
+}

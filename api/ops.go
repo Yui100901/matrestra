@@ -13,6 +13,7 @@ type OpsDefinition struct {
 	Threshold  int      `json:"threshold"`
 	Kind       string   `json:"kind"`
 	Command    string   `json:"command"`
+	Preset     string   `json:"preset,omitempty"`
 	Path       string   `json:"path"`
 	Content    string   `json:"content"`
 	Baseline   string   `json:"baseline"`
@@ -81,6 +82,7 @@ type OpsPreview struct {
 	PlanRevision         int64            `json:"planRevision,omitempty"`
 	RequiresProof        bool             `json:"requiresProof"`
 	Previous             *OpsSchedule     `json:"previous,omitempty"`
+	Replacement          *OpsPlan         `json:"replacement,omitempty"`
 	Run                  *OpsRef          `json:"run,omitempty"`
 	Outcome              string           `json:"outcome,omitempty"`
 	Evidence             string           `json:"evidence,omitempty"`
@@ -104,25 +106,29 @@ type OpsReceipt struct {
 	RunID  string `json:"runId"`
 }
 type OpsPlan struct {
-	Definition OpsDefinition `json:"definition"`
-	Member     string        `json:"member"`
-	NextAt     int64         `json:"nextAt"`
+	Definition   OpsDefinition `json:"definition"`
+	Member       string        `json:"member"`
+	NextAt       int64         `json:"nextAt"`
+	EarlierPause *OpsRef       `json:"earlierPause,omitempty"`
 }
 type OpsResult struct {
-	Node      string `json:"node"`
-	Batch     int    `json:"batch"`
-	Status    string `json:"status"`
-	Attempt   int    `json:"attempt"`
-	Exit      int    `json:"exit"`
-	Retryable bool   `json:"retryable"`
-	Output    string `json:"output"`
-	Before    string `json:"before"`
-	After     string `json:"after"`
-	Changed   bool   `json:"changed"`
-	Evidence  string `json:"evidence"`
+	Node       string `json:"node"`
+	Batch      int    `json:"batch"`
+	Status     string `json:"status"`
+	Attempt    int    `json:"attempt"`
+	Exit       int    `json:"exit"`
+	Retryable  bool   `json:"retryable"`
+	Output     string `json:"output"`
+	Stderr     string `json:"stderr,omitempty"`
+	DurationMs int64  `json:"durationMs,omitempty"`
+	Before     string `json:"before"`
+	After      string `json:"after"`
+	Changed    bool   `json:"changed"`
+	Evidence   string `json:"evidence"`
 }
 type OpsSummary struct {
 	OpsRef
+	HostNode    string `json:"hostNode,omitempty"`
 	Name        string `json:"name"`
 	Kind        string `json:"kind"`
 	Status      string `json:"status"`
@@ -132,15 +138,17 @@ type OpsSummary struct {
 	Failed      int    `json:"failed"`
 	Unconfirmed int    `json:"unconfirmed"`
 	Pending     int    `json:"pending"`
+	Stopped     int    `json:"stopped,omitempty"`
 	PlanID      string `json:"planId"`
 	Due         int64  `json:"due"`
 }
 type OpsDetail struct {
-	Summary    OpsSummary    `json:"summary"`
-	Definition OpsDefinition `json:"definition"`
-	Targets    []OpsTarget   `json:"targets"`
-	Results    []OpsResult   `json:"results"`
-	History    []OpsResult   `json:"history"`
+	Host       *OpsHostIdentity `json:"host,omitempty"`
+	Summary    OpsSummary       `json:"summary"`
+	Definition OpsDefinition    `json:"definition"`
+	Targets    []OpsTarget      `json:"targets"`
+	Results    []OpsResult      `json:"results"`
+	History    []OpsResult      `json:"history"`
 }
 type OpsTick struct {
 	PlanID string `json:"planId"`
@@ -156,4 +164,47 @@ type OpsPage struct {
 	Ticks     []OpsTick    `json:"ticks"`
 	Commands  []string     `json:"commands"`
 	Lifecycle bool         `json:"lifecycle"`
+}
+
+// Host commands reference administrator-owned argument lists by ID. Neither
+// the executable nor any raw arguments are part of the HTTP contract.
+type OpsCommandPreset struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+type OpsCommand struct {
+	ID             string             `json:"id"`
+	Description    string             `json:"description"`
+	ReadOnly       bool               `json:"readOnly"`
+	TimeoutSeconds int                `json:"timeoutSeconds"`
+	Presets        []OpsCommandPreset `json:"presets"`
+}
+type OpsHostQuery struct {
+	NodeID string `json:"nodeId"`
+	Page   int    `json:"page"`
+}
+type OpsHostPage struct {
+	Commands []OpsCommand `json:"commands"`
+	Version  string       `json:"version,omitempty"`
+	Blocked  string       `json:"blocked,omitempty"`
+	Target   *SSHRef      `json:"target,omitempty"`
+	Runs     []OpsSummary `json:"runs"`
+	More     bool         `json:"more"`
+}
+type OpsHostCommand struct {
+	Target    SSHRef `json:"target"`
+	Command   string `json:"command"`
+	Preset    string `json:"preset,omitempty"`
+	Version   string `json:"version"`
+	RequestID string `json:"requestId"`
+}
+type OpsHostApply struct {
+	Change OpsHostCommand `json:"change"`
+	Token  string         `json:"token,omitempty"`
+}
+type OpsHostIdentity struct {
+	User        string `json:"user"`
+	Address     string `json:"address"`
+	Fingerprint string `json:"fingerprint"`
+	Cause       string `json:"cause"`
 }

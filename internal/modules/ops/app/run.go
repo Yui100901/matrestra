@@ -68,8 +68,18 @@ func (s *Service) start(ctx context.Context, tx *sql.Tx, f snapshot, due int64) 
 }
 
 func (s *Service) startWithCause(ctx context.Context, tx *sql.Tx, f snapshot, due int64, cause string) (string, error) {
+	return s.startRun(ctx, tx, f, due, cause, "")
+}
+
+func (s *Service) startRun(ctx context.Context, tx *sql.Tx, f snapshot, due int64, cause, request string) (string, error) {
 	d := f.Change.Definition
 	r := run{Frozen: f, Cause: cause, Summary: api.OpsSummary{OpsRef: api.OpsRef{ID: rand.Text()}, PlanID: d.ID, Due: due, Member: f.Actor.Member, StartedAt: s.Bus.Now().UnixMilli(), Name: d.Name, Kind: d.Kind}}
+	if request != "" {
+		r.Request, r.Summary.HostNode = request, f.Targets[0].Node
+		// This public run ID is also the exact audit link. Never use a
+		// caller-provided request key, a login session or a credential ID.
+		r.Cause = r.Summary.ID
+	}
 	for _, v := range f.Targets {
 		r.Results = append(r.Results, api.OpsResult{Node: v.Node, Batch: v.Batch, Status: "pending", Exit: -1, Before: v.Before})
 	}
@@ -112,13 +122,15 @@ func (s *Service) Apply(ctx context.Context, in api.OpsApply) (api.OpsReceipt, e
 			return s.Audit(ctx, tx, a, "ops.save", out.PlanID)
 		case "run":
 			out.RunID, err = s.start(ctx, tx, p.Frozen, 0)
-		case "resolve", "retry", "resume":
+		case "resolve", "retry", "resume", "retire":
 			r, e := load(ctx, tx, a.Space, ch.Run.ID)
 			if e != nil {
 				return e
 			}
 			out.RunID = r.Summary.ID
-			if ch.Action == "resolve" {
+			if ch.Action == "retire" {
+				err = s.stopRemaining(ctx, tx, &r, p)
+			} else if ch.Action == "resolve" {
 				for i, v := range r.Results {
 					if v.Node == ch.Node {
 						v.Status, v.Evidence, v.Retryable = ch.Outcome, ch.Evidence, false

@@ -27,6 +27,7 @@ type Config struct {
 	Root      string
 	Commands  map[string][]string
 	Lifecycle bool
+	Policies  map[string]commandPolicy `json:",omitempty"`
 }
 
 func New(root, extra string, lifecycle bool) (Config, error) {
@@ -40,22 +41,8 @@ func New(root, extra string, lifecycle bool) (Config, error) {
 	if path.Clean(root) != root || !strings.HasPrefix(root, "/") || !domain.Relative(strings.TrimPrefix(root, "/")) || strings.Count(root, "/") < 2 {
 		return c, invalid
 	}
-	if extra != "" {
-		var commands map[string][]string
-		if json.Unmarshal([]byte(extra), &commands) != nil {
-			return c, invalid
-		}
-		for name, argv := range commands {
-			if !domain.ID.MatchString(name) || len(argv) == 0 || len(argv) > 32 || !path.IsAbs(argv[0]) || path.Clean(argv[0]) != argv[0] || c.Commands[name] != nil {
-				return c, invalid
-			}
-			for _, arg := range argv {
-				if len(arg) > 512 || strings.ContainsAny(arg, "\x00\n\r") {
-					return c, invalid
-				}
-			}
-			c.Commands[name] = argv
-		}
+	if extra != "" && !c.extend(extra) {
+		return c, invalid
 	}
 	return c, nil
 }
@@ -71,14 +58,15 @@ func (c Config) Invoke(client *ssh.Client, call app.Call) (api.OpsResult, error)
 		Kind, Root, Path, Content, Expected, Baseline string
 		Check                                         bool
 		Args                                          []string
-	}{d.Kind, c.Root, d.Path, d.Content, call.Before, d.Baseline, call.Check, nil}
+		Timeout                                       int
+	}{d.Kind, c.Root, d.Path, d.Content, call.Before, d.Baseline, call.Check, nil, 8}
 	switch d.Kind {
 	case "read", "write":
 		if !domain.Relative(d.Path) {
 			return api.OpsResult{}, remote.ErrRemote
 		}
 	case "command":
-		request.Args = c.Commands[d.Command]
+		request.Args, request.Timeout = c.arguments(d.Command, d.Preset)
 		if len(request.Args) == 0 {
 			return api.OpsResult{}, remote.ErrRemote
 		}
