@@ -91,7 +91,8 @@
       "001_ssh.sql",
       "002_probe.sql",
       "003_collection.sql",
-      "004_metrics.sql"
+      "004_metrics.sql",
+      "005_inspection.sql"
     ],
     "page": {
       "title": "SSH 接入",

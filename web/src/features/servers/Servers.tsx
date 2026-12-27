@@ -133,7 +133,8 @@ export default function Servers(context: Context) {
       {!read ? <Alert type="info" title="可登记服务器，查看清单需要分配服务器读取权限。" /> :
         pending || inGroups && !teams.data && !teams.error ? <LoadState state="loading" /> :
         compare && Monitoring ? <Suspense fallback={<LoadState state="loading" />}>
-          <Monitoring client={client} servers={list} initial={initial} />
+          <Monitoring client={client} servers={list} initial={initial} ops={canOperate && has(account, 'ops.configure')}
+            delivery={has(account, 'platform.modules')} docker={has(account, 'containers.read')} />
         </Suspense> : inGroups ? <ServerGroups {...relation} edit={amend} /> : <>
           <div className={css.stats}>
             <span>全部服务器<strong>{list.length}</strong></span>

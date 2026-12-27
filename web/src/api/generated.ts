@@ -124,6 +124,17 @@ export interface ContainerHost {
   registry: string;
   registryVersion: number;
 }
+export interface ContainerRecreation {
+  original: string;
+  previousImage: string;
+  backupName: string;
+  candidate: string;
+  candidateName: string;
+  running: boolean;
+  restored: boolean;
+  ports: Array<string>;
+  networks: Array<string>;
+}
 export interface ContainerCreate {
   start: boolean;
   ports: Array<string>;
@@ -141,6 +152,8 @@ export interface ContainerOperation {
   projectId: string;
   id: string;
   revision: number;
+  recreation?: ContainerRecreation | null;
+  artifactId?: string;
   create?: ContainerCreate | null;
   beforeState?: string;
   afterState?: string;
@@ -192,7 +205,43 @@ export interface ContainerQuery {
   projectId: string;
   offset: number;
 }
+export interface DockerNetwork {
+  name: string;
+  driver: string;
+  subnets: Array<string>;
+}
+export interface DockerUsage {
+  id: string;
+  bytes: number;
+  references: number;
+  shared: number;
+}
+export interface DockerReport {
+  version: string;
+  observedAt: number;
+  networks: Array<DockerNetwork>;
+  images: Array<DockerUsage>;
+  volumes: Array<DockerUsage>;
+  unavailable: Array<string>;
+}
+export interface ContainerConfig {
+  imageRef: string;
+  project: string;
+  service: string;
+  entry: string;
+  portBindings: Array<string>;
+  networks: Array<string>;
+  environment: Array<string>;
+  labels: Array<string>;
+  tty: boolean;
+  openStdin: boolean;
+  memory: number;
+  nanoCpus: number;
+  healthcheck: boolean;
+  blocked: string;
+}
 export interface ContainerItem {
+  config?: ContainerConfig | null;
   ports: Array<string>;
   restartCount: number;
   startedAt: number;
@@ -215,6 +264,8 @@ export interface ContainerItem {
   mounts: Array<ContainerMount>;
 }
 export interface ContainerImage {
+  protected?: boolean;
+  layers?: Array<string>;
   size: number;
   createdAt: number;
   id: string;
@@ -223,11 +274,13 @@ export interface ContainerImage {
   digests: Array<string>;
 }
 export interface ContainerVolume {
+  protected?: boolean;
   name: string;
   driver: string;
   local: boolean;
 }
 export interface ContainerInventory {
+  report?: DockerReport | null;
   host: ContainerHost;
   containers: Array<ContainerItem>;
   images: Array<ContainerImage>;
@@ -735,17 +788,13 @@ export interface DeliveryActivity {
   id: string;
   status: string;
   at: number;
-  rollback?: boolean;
 }
 export interface DeliveryOverview {
   projectId: string;
   canBuild: boolean;
   canReadArtifacts: boolean;
-  canReadReleases: boolean;
-  canRollback: boolean;
   builds: Array<DeliveryActivity>;
   deployments: Array<DeliveryActivity>;
-  releases: Array<DeliveryActivity>;
 }
 export interface DeliveryOverviewQuery {
   projectId: string;
@@ -958,7 +1007,6 @@ export interface TargetImpact {
   target: DeployTarget;
   user: string;
   plans: number;
-  releases: number;
 }
 export interface DeployConfig {
   id: string;
@@ -1036,7 +1084,6 @@ export interface Deployment {
   createdAt: number;
   expiresAt: number;
   jobId: string;
-  releaseId: string;
   runId: string;
   phase: string;
   status: string;
@@ -2037,6 +2084,30 @@ export interface SSHDetail {
   binding: SSHBinding;
   history: Array<SSHVerification>;
 }
+export interface SSHInspectionSnapshot {
+  id: string;
+  createdAt: number;
+  scheduled: boolean;
+  collection: SSHCollection;
+  sample?: SSHServerSample | null;
+  baselineId?: string;
+  baseline?: SSHServerSample | null;
+}
+export interface SSHMaintenance {
+  id: string;
+  startsAt: number;
+  endsAt: number;
+  reason: string;
+  endedAt?: number;
+}
+export interface SSHInspections {
+  revision: number;
+  intervalHours: number;
+  nextAt?: number;
+  baseline?: SSHInspectionSnapshot | null;
+  maintenance?: SSHMaintenance | null;
+  history: Array<SSHInspectionSnapshot>;
+}
 export interface SSHMetricLimit {
   high: number;
   low: number;
@@ -2075,6 +2146,7 @@ export interface SSHMetricEvent {
   recovered?: number | null;
 }
 export interface SSHMetrics {
+  inspections: SSHInspections;
   settings: SSHMetricsSettings;
   nextAt?: number;
   canManage: boolean;
@@ -2083,6 +2155,24 @@ export interface SSHMetrics {
   sample?: SSHServerSample | null;
   points: Array<SSHMetricPoint>;
   events: Array<SSHMetricEvent>;
+}
+export interface SSHInspectionResult {
+  id: string;
+  count: number;
+}
+export interface SSHInspectionTarget {
+  target: SSHRef;
+  revision: number;
+  attemptedAt?: number;
+  snapshotId?: string;
+}
+export interface SSHInspectionRequest {
+  action: string;
+  targets: Array<SSHInspectionTarget>;
+  startsAt?: number;
+  endsAt?: number;
+  reason?: string;
+  intervalHours?: number;
 }
 export interface SSHStatus {
   usage?: ServerUsage | null;
@@ -4532,6 +4622,7 @@ export interface Requests {
   serverDockerRecords: ServerDockerQuery;
   containerList: ContainerQuery;
   containerInventory: ContainerTarget;
+  containerReport: ContainerTarget;
   containerPreview: ContainerPreview;
   containerDecisionPreview: ContainerDecision;
   containerReview: ContainerReview;
@@ -4655,6 +4746,7 @@ export interface Requests {
   sshDetail: NodeRef;
   sshMetrics: NodeRef;
   sshMetricsSettings: SSHMetricsSettings;
+  sshInspection: SSHInspectionRequest;
   sshStatuses: undefined;
   sshObserve: SSHRef;
   sshReview: SSHReview;
@@ -4884,6 +4976,7 @@ export interface Responses {
   serverDockerRecords: ContainerPage;
   containerList: ContainerPage;
   containerInventory: ContainerInventory;
+  containerReport: ContainerInventory;
   containerPreview: ContainerOperation;
   containerDecisionPreview: ContainerImpact;
   containerReview: Ticket;
@@ -5007,6 +5100,7 @@ export interface Responses {
   sshDetail: SSHDetail;
   sshMetrics: SSHMetrics;
   sshMetricsSettings: SSHMetrics;
+  sshInspection: SSHInspectionResult;
   sshStatuses: Array<SSHStatus>;
   sshObserve: SSHResult;
   sshReview: Ticket;
@@ -5236,6 +5330,7 @@ export const endpoints = {
   serverDockerRecords: { method: "POST", path: "/api/v1/containers/server/records" }, // ContainerPage
   containerList: { method: "POST", path: "/api/v1/containers" }, // ContainerPage
   containerInventory: { method: "POST", path: "/api/v1/containers/inventory" }, // ContainerInventory
+  containerReport: { method: "POST", path: "/api/v1/containers/report" }, // ContainerInventory
   containerPreview: { method: "POST", path: "/api/v1/containers/preview" }, // ContainerOperation
   containerDecisionPreview: { method: "POST", path: "/api/v1/containers/decision-preview" }, // ContainerImpact
   containerReview: { method: "POST", path: "/api/v1/containers/review" }, // Ticket
@@ -5359,6 +5454,7 @@ export const endpoints = {
   sshDetail: { method: "POST", path: "/api/v1/ssh/detail" }, // SSHDetail
   sshMetrics: { method: "POST", path: "/api/v1/ssh/metrics" }, // SSHMetrics
   sshMetricsSettings: { method: "POST", path: "/api/v1/ssh/metrics/settings" }, // SSHMetrics
+  sshInspection: { method: "POST", path: "/api/v1/ssh/inspection" }, // SSHInspectionResult
   sshStatuses: { method: "GET", path: "/api/v1/ssh/statuses" }, // Array<SSHStatus>
   sshObserve: { method: "POST", path: "/api/v1/ssh/observe" }, // SSHResult
   sshReview: { method: "POST", path: "/api/v1/ssh/review" }, // Ticket

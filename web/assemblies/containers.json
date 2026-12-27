@@ -99,7 +99,8 @@
       "001_ssh.sql",
       "002_probe.sql",
       "003_collection.sql",
-      "004_metrics.sql"
+      "004_metrics.sql",
+      "005_inspection.sql"
     ],
     "page": {
       "title": "SSH 接入",
@@ -132,7 +133,8 @@
       "001_transfers.sql",
       "002_hosts.sql",
       "003_registries.sql",
-      "004_servers.sql"
+      "004_servers.sql",
+      "005_retention.sql"
     ],
     "page": {
       "title": "容器与应用迁移",

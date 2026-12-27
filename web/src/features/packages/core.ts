@@ -31,7 +31,7 @@ export type Entry = {
   showOverview?: (account: Account) => boolean
   SettingPins?: ComponentType<SettingPinsProps>
   SettingBinding?: ComponentType<SettingControl>
-  ServerMonitoring?: ComponentType<{ client: Client; servers: Server[]; initial: string[] }>
+  ServerMonitoring?: ComponentType<{ client: Client; servers: Server[]; initial: string[]; ops?: boolean; delivery?: boolean; docker?: boolean }>
   ServerPanel?: ComponentType<{ client: Client; server: string }>
   ServerAccess?: ComponentType<Context & {
     node: NodeDetail; checking: boolean; section: string; changed: () => void; preferred?: string
