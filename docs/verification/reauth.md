@@ -39,14 +39,14 @@
 | #369 | batches/Composer.tsx | batchPreview | batchReview | batchApply | batches/app/preview.go#Review | batches/app/store.go#Apply |
 | #369 | scenes/Editor.tsx | scenePreview | sceneReview | sceneApply | scenes/app/change.go#Review | scenes/app/change.go#Apply |
 | #369 | engine/Rules.tsx | graphRulePreview | graphRuleReview | graphRuleApply | engine/app/rules.go#RuleReview | engine/app/rules.go#RuleApply |
-| #369 | notifications/Channel.tsx | — | smtpReview | smtpApply | notifications/app/channel.go#Review | notifications/app/channel.go#Apply |
+| #369 | notifications/Channel.tsx | smtpPreview | smtpReview | smtpApply | notifications/app/channel.go#Review | notifications/app/channel.go#Apply |
 | #369 | notifications/Notifications.tsx | — | emailReview | emailRequest | notifications/app/email.go#ReviewEmail | notifications/app/email.go#RequestEmail |
 | #369 | notifications/History.tsx | — | mailReview | mailApply | notifications/app/history.go#ReviewDecision | notifications/app/history.go#ApplyDecision |
-| #369 | ai/Models.tsx | — | assistantOrderReview | assistantOrderApply | ai/app/order.go#ReviewOrder | ai/app/order.go#ApplyOrder |
+| #369 | ai/Models.tsx | assistantOrderPreview | assistantOrderReview | assistantOrderApply | ai/app/order.go#ReviewOrder | ai/app/order.go#ApplyOrder |
 | #369 | ai/Tools.tsx | — | assistantPolicyReview | assistantPolicyApply | ai/app/tools.go#ReviewPolicy | ai/app/tools.go#ApplyPolicy |
 | #369 | ai/Proposal.tsx | — | assistantDecisionReview | assistantDecisionApply | ai/app/decision.go#ReviewDecision | ai/app/decision.go#ApplyDecision |
-| #369 | ai/ControlPolicies.tsx | — | controlPolicyReview | controlPolicyApply | ai/app/controls.go#ControlPolicyReview | ai/app/controls.go#ControlPolicyApply |
-| #369 | ai/Controls.tsx | — | controlDecisionReview | controlDecisionApply | ai/app/control_decision.go#ControlDecisionReview | ai/app/control_decision.go#ControlDecisionApply |
+| #369 | ai/ControlPolicies.tsx | controlPolicyPreview | controlPolicyReview | controlPolicyApply | ai/app/controls.go#ControlPolicyReview | ai/app/controls.go#ControlPolicyApply |
+| #369 | ai/Controls.tsx | controlDecisionPreview | controlDecisionReview | controlDecisionApply | ai/app/control_decision.go#ControlDecisionReview | ai/app/control_decision.go#ControlDecisionApply |
 | #370 | account/Maintenance.tsx | — | memberPasswordReview | memberPasswordApply | iam/app/maintenance.go#ReviewMemberPassword | iam/app/maintenance.go#ApplyMemberPassword |
 
 ## 怎么核对每一行
@@ -267,38 +267,39 @@
 | graphRuleReview | enable，CRON、UPSTREAM、FLOW_CALL、RESOURCE_EVENT、APP、WEBHOOK 可达子图、外部步骤或下游 | 重验 | 允许定时、上游或外部事件投递 | 重验，允许自动以业务身份调用外部步骤或跨图派发 | 触发前再查来源、策略、授权与版本，调用者不能自报来源降级 | 3A 通过，见[场景与规则证据](#场景与规则证据) |
 | graphRuleReview | disable | 重验 | 关闭规则并使旧修订失效 | 确认，停止未来投递 | 旧排队项不能沿用 | 3A 通过，见[场景与规则证据](#场景与规则证据) |
 | graphRuleReview | graphInvoke | 普通确认 | 手动调用 API 规则 | 确认，真实执行 | 限已启用规则，同键重试无重复运行 | 3A 通过，见[场景与规则证据](#场景与规则证据) |
-| smtpReview | 仅填通道资料 | 表单本地，不接受新增停用通道 | 尚未建立发送路径 | 直接，草稿不生效 | 无发信、无凭据调用 | 待测 |
-| smtpReview | 启用或更换 SMTP 配置 | 重验 | 改变外发主机和凭据，取消旧待发及待验证项 | 重验，错误路由可能向外部暴露邮件和认证信息 | 绑定主机、发件方、凭据版本，复查旧队列失效 | 待测 |
-| smtpReview | 停用 | 重验 | 关闭发送，取消待发和验证 | 确认，阻断通知 | 旧使用者撤权后仍能停用 | 待测 |
-| smtpReview | smtpTest | 无重验 | 向本人邮箱排入测试邮件 | 确认，明确收件人并外发 | 一分钟频限，未验证地址拒绝 | 待测 |
-| emailReview | emailRequest，初次或重发 | 重验 | 仅向待验证地址发送归属码 | 确认，展示接收地址，另验邮箱归属 | 频限、旧码和待验证地址变更分别测试 | 待测 |
-| emailReview | emailVerify | 独立邮箱码 | 替换已验证地址并重置订阅 | 直接，保留归属验证 | 过期或五次错误失效，新邮箱须重新订阅 | 待测 |
-| emailReview | emailPreferences，偏好 | 无重验 | 订阅或退出设备、服务告警 | 直接，仅限本人有权范围 | 无读取权、未验证或旧修订拒写 | 待测 |
-| emailReview | emailPreferences，remove | 普通确认 | 解绑并使待用验证码失效 | 确认，告警停止 | 取消保留，解绑后旧码无效 | 待测 |
-| mailReview | confirmed | 重验 | 将未知状态记为已确认 | 确认，改变历史结论 | 无重发，非 unknown 拒绝 | 待测 |
-| mailReview | abandoned | 重验 | 放弃未知投递核对 | 确认，终止后续处理 | 无外发，原记录保留 | 待测 |
-| mailReview | retry | 重验 | 原编号重新排队 | 确认，可能再次送达 | 限失败且尝试少于六次的非验证邮件，地址、授权或凭据变更时取消 | 待测 |
-| assistantOrderReview | 编辑模型选择 | 表单本地 | 未改变生效路由 | 直接，只更新草稿 | 无外发、未改变工具权限 | 待测 |
-| assistantOrderReview | 新增可用外部主机 | 重验 | 后续问答可送至新服务 | 重验，脱敏上下文改变外发目的地 | 列主机和顺序，目录修订漂移拒绝 | 待测 |
-| assistantOrderReview | 仅调预算、排序或移除部分模型 | 重验 | 调整已获准的路由与回退 | 确认，改变后续问答路径 | 比对新旧主机，无额外发信或工具授权 | 待测 |
-| assistantOrderReview | 清空顺序 | 重验 | 停止使用全部外部模型 | 确认，影响全空间问答 | 无隐式默认回退 | 待测 |
-| assistantPolicyReview | 启用或更新 graph.save_draft | 重验 | 允许成员就指定图提交写草稿提案 | 确认，仅能提案且须独立审批 | 无 engine.edit 不得保存，不能发布或运行 | 待测 |
-| assistantPolicyReview | 关闭草稿工具 | 重验 | 撤销尚未执行的相关提案 | 确认，旧批准失效 | 保留已提交回执 | 待测 |
-| assistantDecisionReview | assistantNominate | 无重验 | 提交候选草稿 | 直接，仅申请审批 | 目标图未改 | 待测 |
-| assistantDecisionReview | approve | 重验 | 独立批准一次保存 | 确认，限未发布草稿 | 自批拒绝，绑定编译摘要、策略和修订 | 待测 |
-| assistantDecisionReview | reject | 重验 | 驳回待审提案 | 确认，提案终止 | 无实际写图 | 待测 |
-| assistantDecisionReview | withdraw | 重验 | 撤回待审或已批提案 | 确认，批准随之撤销 | 限本人，旧批准不可执行 | 待测 |
-| assistantDecisionReview | execute | 重验 | DraftWorkspace.tsx 提交并覆盖目标草稿 | 确认，有损替换但无发布 | 限原会话和有效独立批准，过期、改图或改提案拒绝 | 待测 |
-| assistantDecisionReview | execute，已 committed | 原所有者取回执，不消费 | 已写入 | 直接，不重复保存 | 仅一次修订增加 | 待测 |
-| controlPolicyReview | 启用或变更受限工具 | 重验 | 授予成员固定目标和选项的提案资格 | 重验，开放受限执行路径，涉及运行或远端主机身份 | 绑定工具、目标、策略和成员修订，不替代原业务权限 | 待测 |
-| controlPolicyReview | 停用 | 重验 | 撤回未执行提案 | 确认，取消已有批准 | 已受理作业仍由原模块管理 | 待测 |
-| controlDecisionReview | controlRequest | 普通确认 | 提交固定操作提案 | 直接，仅提交审批 | 尚无运行，不能输入自由命令 | 待测 |
-| controlDecisionReview | approve | 重验 | 独立批准受限业务操作 | 重验，为指定受限执行放行 | 自批或换工具、换参数均拒绝 | 待测 |
-| controlDecisionReview | reject | 重验 | 驳回待审提案 | 确认，申请终止 | 拒绝后无作业 | 待测 |
-| controlDecisionReview | withdraw | 重验 | 本人撤回提案 | 确认，批准失效 | 旧批准和旧版本不能提交 | 待测 |
-| controlDecisionReview | execute，run_execution_flow | 重验 | 使用默认输入运行纯计算图一次 | 确认，仅生成计算记录 | 保留原会话和独立审批，不触发下游 | 待测 |
-| controlDecisionReview | execute，inspect_servers 或 execute_command | 重验 | 用主机身份派发单机巡检或固定只读命令 | 重验，经 AI 受限工具使用真实 SSH 执行身份 | 限 uptime、kernel、disk 对应选项，核验会话、批准和连接版本 | 待测 |
-| controlDecisionReview | 已 admitted 的 execute 或 controlReceipt | 原所有者取回执，无新消费 | 仅核对原业务状态 | 直接，无新运行 | 同编号只受理一次，结果未知回业务侧核对 | 待测 |
+| smtpReview | 仅填通道资料 | 表单本地，不接受新增停用通道 | 尚未建立发送路径 | 直接，草稿不生效 | 无发信、无凭据调用 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| smtpReview | 启用或更换 SMTP 配置 | 重验 | 改变外发主机和凭据，取消旧待发及待验证项 | 重验，错误路由可能向外部暴露邮件和认证信息 | 绑定主机、发件方、凭据版本，复查旧队列失效 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| smtpReview | 停用 | 重验 | 关闭发送，取消待发和验证 | 确认，阻断通知 | 旧使用者撤权后仍能停用 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| emailReview | smtpTest，action=test | 无重验 | 向本人邮箱排入测试邮件 | 确认，明确收件人并外发 | 一分钟频限，未验证地址拒绝 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| emailReview | emailRequest，初次或重发 | 重验 | 仅向待验证地址发送归属码 | 确认，展示接收地址，另验邮箱归属 | 频限、旧码和待验证地址变更分别测试 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| emailReview | emailVerify | 独立邮箱码 | 替换已验证地址并重置订阅 | 直接，保留归属验证 | 过期或五次错误失效，新邮箱须重新订阅 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| emailReview | emailPreferences，偏好 | 无重验 | 订阅或退出设备、服务告警 | 直接，仅限本人有权范围 | 无读取权、未验证或旧修订拒写 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| emailReview | 仅有待验证地址，action=remove | 无独立入口 | 取消待验证申请 | 确认，旧码立即失效 | 仅本人可操作，取消弹窗时申请不变 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| emailReview | emailPreferences，action=remove | 普通确认 | 解绑并使待用验证码失效 | 确认，告警停止 | 取消保留，解绑后旧码无效 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| mailReview | confirmed | 重验 | 将未知状态记为已确认 | 确认，改变历史结论 | 无重发，非 unknown 拒绝 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| mailReview | abandoned | 重验 | 放弃未知投递核对 | 确认，终止后续处理 | 无外发，原记录保留 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| mailReview | retry | 重验 | 原编号重新排队 | 确认，可能再次送达 | 限失败且尝试少于六次的非验证邮件，地址、授权或凭据变更时取消 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| assistantOrderReview | 编辑模型选择 | 表单本地 | 未改变生效路由 | 直接，只更新草稿 | 无外发、未改变工具权限 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| assistantOrderReview | 新增可用外部主机 | 重验 | 后续问答可送至新服务 | 重验，脱敏上下文改变外发目的地 | 列主机和顺序，目录修订漂移拒绝 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| assistantOrderReview | 仅调预算、排序或移除部分模型 | 重验 | 调整已获准的路由与回退 | 确认，改变后续问答路径 | 比对新旧主机，无额外发信或工具授权 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| assistantOrderReview | 清空顺序 | 重验 | 停止使用全部外部模型 | 确认，影响全空间问答 | 无隐式默认回退 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| assistantPolicyReview | 启用或更新 graph.save_draft | 重验 | 允许成员就指定图提交写草稿提案 | 确认，仅能提案且须独立审批 | 无 engine.edit 不得保存，不能发布或运行 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| assistantPolicyReview | 关闭草稿工具 | 重验 | 撤销尚未执行的相关提案 | 确认，旧批准失效 | 保留已提交回执 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| assistantDecisionReview | assistantNominate | 无重验 | 提交候选草稿 | 直接，仅申请审批 | 目标图未改 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| assistantDecisionReview | approve | 重验 | 独立批准一次保存 | 确认，限未发布草稿 | 自批拒绝，绑定编译摘要、策略和修订 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| assistantDecisionReview | reject | 重验 | 驳回待审提案 | 确认，提案终止 | 无实际写图 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| assistantDecisionReview | withdraw | 重验 | 撤回待审或已批提案 | 确认，批准随之撤销 | 限本人，旧批准不可执行 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| assistantDecisionReview | execute | 重验 | DraftWorkspace.tsx 提交并覆盖目标草稿 | 确认，有损替换但无发布 | 限原会话和有效独立批准，过期、改图或改提案拒绝 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| assistantDecisionReview | execute，已 committed | 原所有者取回执，不消费 | 已写入 | 直接，不重复保存 | 仅一次修订增加 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| controlPolicyReview | 启用或变更受限工具 | 重验 | 授予成员固定目标和选项的提案资格 | 重验，开放受限执行路径，涉及运行或远端主机身份 | 绑定工具、目标、策略和成员修订，不替代原业务权限 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| controlPolicyReview | 停用 | 重验 | 撤回未执行提案 | 确认，取消已有批准 | 已受理作业仍由原模块管理 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| controlDecisionReview | controlRequest | 普通确认 | 提交固定操作提案 | 直接，仅提交审批 | 尚无运行，不能输入自由命令 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| controlDecisionReview | approve | 重验 | 独立批准受限业务操作 | 重验，为指定受限执行放行 | 自批或换工具、换参数均拒绝 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| controlDecisionReview | reject | 重验 | 驳回待审提案 | 确认，申请终止 | 拒绝后无作业 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| controlDecisionReview | withdraw | 重验 | 本人撤回提案 | 确认，批准失效 | 旧批准和旧版本不能提交 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| controlDecisionReview | execute，run_execution_flow | 重验 | 使用默认输入运行纯计算图一次 | 确认，仅生成计算记录 | 保留原会话和独立审批，不触发下游 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| controlDecisionReview | execute，inspect_servers 或 execute_command | 重验 | 用主机身份派发单机巡检或固定只读命令 | 重验，经 AI 受限工具使用真实 SSH 执行身份 | 限 uptime、kernel、disk 对应选项，核验会话、批准和连接版本 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
+| controlDecisionReview | 已 admitted 的 execute 或 controlReceipt | 原所有者取回执，无新消费 | 仅核对原业务状态 | 直接，无新运行 | 同编号只受理一次，结果未知回业务侧核对 | 3A 通过，见[通知与 AI证据](#通知与智能助手证据) |
 
 ### #370 成员密码
 
@@ -474,6 +475,40 @@
 | web/src/features/batches/Composer.tsx | batchReview | #369 确认普通目标与排除项 |
 | web/src/features/scenes/Editor.tsx | sceneReview | #369 确认受影响实例和操作 |
 | web/src/features/engine/Rules.tsx | graphRuleReview | #369 依据只读预检确认启停及修订变化 |
+
+### 通知与智能助手证据
+
+- [通知宿主回归](../../internal/host/notifications_impact_test.go)核对 SMTP 启用和停用、本人测试、地址归属验证、撤销与异常回执。只有在创建或切换真实外发通道时才需要再次核实账号。邮箱验证码用来证明对地址的控制权。
+- [本地收件箱](../../web/tests/mail-receipt.mjs)与[通知控制台](../../web/tests/notifications.mjs)用合成收件人核对只取消待验证申请、偏好权限、撤权后退出、同一编号失败重发及未知结果处置。登记未知结果不触发外发。
+- [模型和工具宿主回归](../../internal/host/assistant_impact_test.go)核对新外发目的地、排序预算、工具授权、提案、批准与执行各自的确认类型及审计。[独立审批](../../internal/host/assistant_approval_guards_test.go)覆盖原策略配置人、提案人、审批人、目标换版、撤权、撤回和不确定回执。缺少原配置人证据的旧策略需要重新配置。
+- [模型与提案保存](../../web/tests/ai-saves.mjs)覆盖普通成员及安装管理员各自开启和关闭动态码的情况。[草稿审批](../../web/tests/ai-approval.mjs)和[受限控制](../../web/tests/ai-controls.mjs)核对拒绝、撤回、替换未发布草稿、计算图及主机操作，不展开高风险工具集合。
+
+## 3A 通知与 AI 增量登记
+
+| 文件或函数 | 记号 | 用途及工单 |
+| --- | --- | --- |
+| internal/modules/ai/app/control_decision.go#ControlDecisionApply | ConsumeImpact | #369 按提案、执行入口和当前授权核对决策 |
+| internal/modules/ai/app/control_decision.go#ControlDecisionReview | Acknowledge | #369 核对审批影响和纯计算执行，受限派发另验 |
+| internal/modules/ai/app/controls.go#ControlPolicyApply | ConsumeImpact | #369 只接受同一目标、当前策略和执行边界 |
+| internal/modules/ai/app/controls.go#ControlPolicyReview | Acknowledge | #369 核对流程授权范围和停用，受限授权另验 |
+| internal/modules/ai/app/decision.go#ApplyDecision | ConsumeImpact | #369 重查提案版本、审批独立性与历史回执 |
+| internal/modules/ai/app/decision.go#ReviewDecision | Acknowledge | #369 核对草稿审批、撤回及获准的保存 |
+| internal/modules/ai/app/order.go#ApplyOrder | ConsumeImpact | #369 复查模型清单修订及目标集合 |
+| internal/modules/ai/app/order.go#ReviewOrder | Acknowledge | #369 确认现有主机排序、预算、移除及清空 |
+| internal/modules/ai/app/tools.go#ApplyPolicy | ConsumeImpact | #369 配置人不得用授权变更绕过独立审批 |
+| internal/modules/ai/app/tools.go#ReviewPolicy | Acknowledge | #369 只授予提交草稿提案的资格 |
+| internal/modules/notifications/app/channel.go#Apply | ConsumeImpact | #369 核对当前队列、凭据引用及通道修订 |
+| internal/modules/notifications/app/channel.go#Review | Acknowledge | #369 停用通道先展示受影响投递 |
+| internal/modules/notifications/app/email.go#Preferences | ConsumeImpact | #369 仅本人可移除地址和停止接收 |
+| internal/modules/notifications/app/email.go#RequestEmail | ConsumeImpact | #369 对指定地址申请归属码，不能代替账号身份验证 |
+| internal/modules/notifications/app/email.go#ReviewEmail | Acknowledge Acknowledge Acknowledge | #369 分别核对测试发送、移除和申请验证码 |
+| internal/modules/notifications/app/history.go#ApplyDecision | ConsumeImpact | #369 绑定原邮件及处置，重复确认不得再次发送 |
+| internal/modules/notifications/app/history.go#ReviewDecision | Acknowledge | #369 核对接收范围、历史重发与结果登记 |
+| internal/modules/notifications/app/queue.go#Test | ConsumeImpact | #369 只允许向当前已核实的本人地址投递测试 |
+| web/src/features/ai/ControlPolicies.tsx | controlPolicyReview | #369 核对受限授权以外的策略变更 |
+| web/src/features/ai/Controls.tsx | controlDecisionReview | #369 按本次提案实际执行范围确认 |
+| web/src/features/ai/Models.tsx | assistantOrderReview | #369 旧外发目标集合内调整时确认 |
+| web/src/features/notifications/Channel.tsx | smtpReview | #369 停用前核对待发及待验证项 |
 
 ## 更新与复验
 
