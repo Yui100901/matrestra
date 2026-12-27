@@ -19,10 +19,10 @@ import LimitList, { LimitRow } from './LimitList'
 import Prerequisites from './Prerequisites'
 import { limitStatus } from './limitStatus'
 import { useGrantClock } from './useGrantClock'
-import { listOwner, parameter, useAssignment } from './accessObjects'
+import { listOwner, parameter, scopeBasis, useAssignment } from './accessObjects'
 import s from './access.module.css'
 
-type Draft = Period & { memberId: string; permission: string; scope: Scope; all: boolean; manual: boolean }
+type Draft = Period & { memberId: string; permission: string; scope: Scope; all: boolean; manual: boolean; basis?: string }
 type Pending = { basis: string; entry: Delegate; version: number; remove?: Limit }
 const initial: Draft = { memberId: '', permission: '', scope: emptyScope, all: false, manual: false, start: '', end: '' }
 const note = '委派上限不授予执行权。撤回上限会阻止依赖该上限的新委派，不影响已生效绑定。'
@@ -62,7 +62,8 @@ export default function Delegation(props: Context) {
   const { startsAt, endsAt, invalid } = times(draft)
   const scope = draft.all ? whole : draft.scope
   const complete = Object.values(scope).every(v => /^(?:[A-Za-z0-9_.:-]{1,128}|\*)$/.test(v))
-  const missing = complete && !draft.all && !draft.manual && !targets.some(t => scopeKey(t.scope) === scopeKey(scope))
+  const missing = complete && !draft.all && !draft.manual &&
+    (!targets.some(t => scopeKey(t.scope) === scopeKey(scope)) || draft.basis !== scopeBasis(targets, scope))
   const covered = point && complete && covers(data, self, point.id, scope, endsAt) && covers(data, self, 'iam.delegation', whole, endsAt)
   const valid = directory ? people.some(m => m.id === draft.memberId) :
     !!draft.memberId && draft.memberId !== self && (!member || member !== draft.memberId || known)
@@ -100,16 +101,16 @@ export default function Delegation(props: Context) {
     } finally { writing.current = false; pending(false) }
   }
 
-  const invalidRoute = params.has('create') && (!assignment.editing || !!detail || !canWrite || !known)
+  const invalidRoute = !checking && params.has('create') && (!assignment.editing || !!detail || !canWrite || !known)
   return <div className={s.stack}>
     <PageHeader title="委派上限" description={note}
-      actions={canWrite && !params.has('create') && !detail && <Button type="primary"
+      actions={canWrite && !params.has('create') && !detail && <Button id="start-assignment" type="primary"
         disabled={checking || busy || !known || !available.length || !holds(data.permissions.find(p => p.id === 'iam.delegation')) ||
           !!member && directory && !people.some(m => m.id === member)}
         onClick={() => { notify(''); edit({ ...initial, memberId: member }); assignment.open() }}>分配委派上限</Button>} />
     <ErrorPanel error={error} reload={reload} />
     {message && <Alert title={message} type="success" showIcon closable />}
-    {invalidRoute ? !checking && <Alert type="warning" title="当前不可分配委派上限，请重新选择"
+    {invalidRoute ? <Alert type="warning" title="当前不可分配委派上限，请重新选择"
       action={<PageLink to="delegation" label="查看委派记录" />} /> :
       assignment.editing ? <section aria-label="分配委派上限">
         <Panel title="分配委派上限">
@@ -117,19 +118,18 @@ export default function Delegation(props: Context) {
             <div className={s.fields}>
               {directory ? <label className={s.label}>目标成员<Select aria-label="目标成员" placeholder="其他已启用人员"
                 showSearch={{ optionFilterProp: 'label' }} options={people.map(m => ({ value: m.id, label: memberName(m) }))}
-                value={valid ? draft.memberId : undefined} disabled={checking} onChange={memberId => { inspect(false); edit({ ...draft, memberId }) }} /></label>
+                value={valid ? draft.memberId : undefined} onChange={memberId => { inspect(false); edit({ ...draft, memberId }) }} /></label>
                 : <label className={s.label}>目标成员编号<Input aria-label="目标成员编号" value={draft.memberId} placeholder="本空间其他人员编号"
                   disabled={checking} onChange={e => { inspect(false); edit({ ...draft, memberId: e.target.value.trim() }) }} /></label>}
               <label className={s.label}>业务权限点<Select aria-label="业务权限点" placeholder="选择已有委派资格的权限点"
                 showSearch={{ optionFilterProp: 'label' }} options={available.map(p => ({ value: p.id, label: p.label + ' · ' + p.id + ' v' + p.version }))}
-                value={point?.id} disabled={checking} onChange={permission => {
+                value={point?.id} onChange={permission => {
                   inspect(false)
                   edit({ ...draft, permission, all: false, manual: false, scope: emptyScope })
                 }} /></label>
             </div>
-            {checking && <DirectoryCheck data={data} reload={reload} />}
             {!checking && draft.permission && !point && <Alert type="warning" title="所选权限已停用或当前不可委派，请重新选择。" />}
-            {!checking && point && <>
+            {point && <>
               {!!point.requires.length && <Prerequisites open={inspecting} expand={inspect}
                 point={point} data={data} memberId={valid ? draft.memberId : ''} label={display(draft.memberId)} now={now}
                 scope={complete && !missing && !invalid ? scope : undefined} start={startsAt} end={endsAt} />}
@@ -141,7 +141,7 @@ export default function Delegation(props: Context) {
                 {draft.manual ? <div className={s.fields}>{dimensions.map(([key, name]) =>
                   <label className={s.label} key={key}>{name}<Input aria-label={name} maxLength={128} value={draft.scope[key]}
                     onChange={e => edit({ ...draft, scope: { ...draft.scope, [key]: e.target.value.trim() } })} /></label>)}</div> :
-                  targets.length ? <ScopePicker targets={targets} value={scope} change={scope => edit({ ...draft, scope })} /> :
+                  targets.length ? <ScopePicker targets={targets} value={scope} change={scope => edit({ ...draft, scope, basis: scopeBasis(targets, scope) })} /> :
                     <span>暂无可选资源，请核对权限或手工输入范围。</span>}
               </>)}
               {complete && (draft.all || draft.manual) && <ScopeDetails scope={scope} label={data.scopeLabels.text(scope, [draft.permission])} />}
@@ -149,6 +149,7 @@ export default function Delegation(props: Context) {
               {complete && !covered && <Alert type="warning" title="需有一条有效委派上限完整覆盖该范围及期限，请缩小范围或调整结束时间。" />}
             </>}
             <GrantPeriod value={draft} change={v => edit({ ...draft, ...v })} />
+            <DirectoryCheck data={data} reload={reload} />
             {!checking && !!draft.memberId && !valid && <Alert type="warning" title="请选择当前空间的其他在职人员。" />}
             <div className={s.controls}>
               <Button type="primary" disabled={!eligible || busy} onClick={() => {
@@ -179,7 +180,7 @@ export default function Delegation(props: Context) {
               reload={reload} withdraw={canWrite ? withdraw : undefined} />
             <div className={s.controls}>
               <PageLink to="roles" label="查看角色" />
-              <PageLink to="grants" params={member && known ? { member } : undefined} label="核对已有授权" />
+              {known && <PageLink to="grants" params={member ? { member } : undefined} label="核对已有授权" />}
             </div>
           </>}
     {review && canWrite && <Review open title={review.remove ? '撤回委派上限' : '分配委派上限'} action={review.remove ? '确认撤回' : '确认分配'}
