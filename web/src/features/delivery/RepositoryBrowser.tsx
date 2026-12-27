@@ -11,8 +11,8 @@ import s from '../../patterns/Fields.module.css'
 
 type Selection = Pick<RepoSpec, 'kind' | 'ref'>
 type Props = {
-  client: Client; page: RepoPage; item: RepoSpec; compact?: boolean
-  use: (ref: Selection) => void
+  client: Client; page: RepoPage; item: RepoSpec; compact?: boolean; runtime?: boolean
+  use: (ref: Selection, commit: string) => void
 }
 const labels: Record<string, string> = { branch: '分支', tag: '标签', sha: '提交' }
 const failures: Record<string, string> = {
@@ -28,7 +28,7 @@ export default function RepositoryBrowser(props: Props) {
   const [action, open] = useState('')
   if (!page.canCheckout) return null
   return <>
-    {page.canManage && <Button size="small" onClick={() => open('refs')}>{compact ? '选择分支或标签' : '测试连接与分支'}</Button>}
+    {page.canManage && <Button size="small" onClick={() => open('refs')}>{props.runtime ? '选择分支、标签或提交' : compact ? '选择分支或标签' : '测试连接与分支'}</Button>}
     {!compact && <>
       <Button size="small" onClick={() => open('tree')}>浏览文件</Button>
       <Button size="small" onClick={() => open('commits')}>提交记录</Button>
@@ -37,7 +37,7 @@ export default function RepositoryBrowser(props: Props) {
   </>
 }
 
-function Browser({ client, page, item, action, close, use: apply }: Props & { action: string; close: () => void }) {
+function Browser({ client, page, item, action, close, use: apply, runtime }: Props & { action: string; close: () => void }) {
   const base = { projectId: page.set.projectId, revision: page.set.revision, alias: item.alias }
   const [selection, select] = useState<Selection>({ kind: item.kind, ref: item.ref })
   const [query, browse] = useState<RepoBrowse>({ ...base, action })
@@ -54,11 +54,11 @@ function Browser({ client, page, item, action, close, use: apply }: Props & { ac
     select(target)
     browse({ ...base, action, path, kind: target.kind, ref: target.ref, commit })
   }
-  function choose(next: Selection) {
-    apply(next)
+  function choose(next: Selection, commit: string) {
+    apply(next, commit)
     close()
   }
-  const button = (value: Selection) => mayChoose && <Button size="small" onClick={() => choose(value)}>
+  const button = (value: Selection, commit = data?.commit) => mayChoose && commit && <Button size="small" onClick={() => choose(value, commit)}>
     {value.kind === 'sha' ? '固定此提交' : '选用' + labels[value.kind]}
   </Button>
   function move(by: number) {
@@ -68,15 +68,15 @@ function Browser({ client, page, item, action, close, use: apply }: Props & { ac
     if (query.commit) browse({ ...query, commit: undefined, offset: 0 })
     else reload()
   }
-  function find() { browse({ ...base, action: 'refs', query: search.trim() }) }
+  function find(refType = query.refType) { browse({ ...base, action: 'refs', query: search.trim(), refType }) }
   return <EditorModal title={item.alias + ' · 仓库浏览'} width={860} onCancel={close}
     footer={<div className={s.actions}>
-      <span className={s.grow}>{mayChoose ? '选用后回到配置草稿，保存仓库后生效。' : '仅显示项目当前绑定的引用。'}</span>
+      <span className={s.grow}>{runtime ? '仅用于本次锁定，不修改项目的默认引用。' : mayChoose ? '选用后回到配置草稿，保存仓库后生效。' : '仅显示项目当前绑定的引用。'}</span>
       <Button onClick={close}>关闭浏览</Button>
     </div>}>
     <div className={s.stack}>
       <div className={s.actions}>
-        {mayChoose && <Button type={refs ? 'primary' : 'default'} onClick={find}>分支与标签</Button>}
+        {mayChoose && <Button type={refs ? 'primary' : 'default'} onClick={() => find()}>分支与标签</Button>}
         <Button type={query.action === 'tree' || query.action === 'file' ? 'primary' : 'default'} onClick={() =>
           visit('tree', '', refs ? '' : data?.commit)}>文件</Button>
         <Button type={query.action === 'commits' ? 'primary' : 'default'} onClick={() =>
@@ -86,9 +86,15 @@ function Browser({ client, page, item, action, close, use: apply }: Props & { ac
       {refs ? <>
         <div className={s.actions}>
           <Input className={s.grow} aria-label="查找分支或标签" placeholder="按名称查找分支或标签" value={search}
-            maxLength={160} onChange={e => type(e.target.value)} onPressEnter={find} />
-          <Button disabled={loading} onClick={find}>查找</Button>
+            maxLength={160} onChange={e => type(e.target.value)} onPressEnter={() => find()} />
+          <Button disabled={loading} onClick={() => find()}>查找</Button>
         </div>
+        {data && (!data.failure || data.failure === 'reference') && <div className={s.actions}>
+          <Button size="small" type={!query.refType ? 'primary' : 'default'} onClick={() => find('')}>全部</Button>
+          <Button size="small" type={query.refType === 'branch' ? 'primary' : 'default'} onClick={() => find('branch')}>分支 {data.branches}</Button>
+          <Button size="small" type={query.refType === 'tag' ? 'primary' : 'default'} onClick={() => find('tag')}>标签 {data.tags}</Button>
+          <span className={s.code}>默认分支 · {data.defaultBranch || '未声明'}</span>
+        </div>}
         {data && !data.failure && <Alert type="success" title="仓库连接成功" showIcon
           description={'项目配置为' + labels[item.kind] + ' ' + item.ref + '。仅查询远程引用，未锁定代码或触发构建。'} />}
       </> : <div className={s.note}>
@@ -111,7 +117,7 @@ function Browser({ client, page, item, action, close, use: apply }: Props & { ac
             </div>
             <Button size="small" onClick={() => visit('tree', '', v.commit, target)}>浏览</Button>
             <Button size="small" onClick={() => visit('commits', '', v.commit, target)}>查看提交</Button>
-            {button(target)}
+            {button(target, v.commit)}
           </div>
         })}
       </> : !data.failure && query.action === 'commits' ? <>
@@ -124,7 +130,7 @@ function Browser({ client, page, item, action, close, use: apply }: Props & { ac
             <CopyableID value={v.commit} label="复制提交编号" />
           </div>
           {mayChoose && <Button size="small" onClick={() => visit('tree', '', v.commit, { kind: 'sha', ref: v.commit })}>查看文件</Button>}
-          {button({ kind: 'sha', ref: v.commit })}
+          {button({ kind: 'sha', ref: v.commit }, v.commit)}
         </div>)}
       </> : !data.failure && <>
         <div className={s.actions}>

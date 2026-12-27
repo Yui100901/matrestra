@@ -44,24 +44,23 @@ export function ArtifactSummary({ artifact }: { artifact: Artifact }) {
 }
 
 export async function verifySelections(client: Client, projectId: string, items: ResourceSelection[]) {
-  const source = items.some(v => v.kind === 'repository') ? await client.call('repositories', { id: projectId }) : undefined
   const rows = []
   let blocked = false
   for (const { kind, id, labels, executable, platforms } of items) {
-    const lock = kind === 'repository' ? source?.locks.find(v => v.id === id) : undefined
+    const lock = kind === 'repository' ? (await client.call('repoHistory', { projectId, offset: 0, id, forRun: true }))
+      .items.find(v => v.id === id && v.projectId === projectId) : undefined
     const artifact = kind === 'artifact' ? (await client.call('deliveryArtifacts', { projectId, offset: 0, id }))
       .items.find(v => v.id === id && v.projectId === projectId) : undefined
     let issue = ''
     if (kind === 'artifact' && !artifact) issue = '产物不可见或已清理，请返回重新选择。'
     else if (artifact && executable && (!artifact.executable || artifact.product.kind !== 'file')) issue = '构建镜像需要可执行文件。'
     else if (artifact && platforms.some(p => p !== artifact.platform)) issue = '产物与镜像构建服务器平台不符，请选择 ' + platforms.join('、') + ' 的产物。'
-    else if (lock && lock.revision !== source?.set.revision) issue = '仓库配置已变更，请重新锁定提交。'
+    else if (kind === 'repository' && !lock) issue = '仓库版本已变化或不属于当前操作人，请重新锁定提交。'
     if (issue) blocked = true
     rows.push(<div className={s.note} key={kind + '/' + id}>
       <strong>{kind === 'artifact' ? '历史产物' : '锁定提交'} · {labels.join('、')}</strong>
       {artifact && <ArtifactSummary artifact={artifact} />}
       {lock?.pins.map(p => <div key={p.alias} className={s.code}>{p.alias} · {p.ref} · {p.commit}</div>)}
-      {kind === 'repository' && !lock && <Alert type="warning" title="该编号不在最近 50 条锁定记录中。运行时将再次校验仓库版本和权限。" />}
       {issue && <Alert type="error" title={issue} />}
     </div>)
   }

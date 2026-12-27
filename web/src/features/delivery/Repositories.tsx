@@ -2,6 +2,8 @@ import { ProjectLink } from './ProjectLink'
 import GitSources from './GitSources'
 import GitCredential from './GitCredential'
 import RepositoryBrowser from './RepositoryBrowser'
+import { RepositoryCardRefs } from './RepositoryCheckout'
+import { useQuery } from '../../patterns/useQuery'
 import Capacity, { checkoutFailure } from './Capacity'
 import { useNavigation } from '../../patterns/Navigation'
 import NextStep from '../../patterns/NextStep'
@@ -69,6 +71,12 @@ function SourceFacts({ item: v, label }: { item: RepoSpec, label: string }) {
 export default function Repositories({ client, project, alias }: { client: Client, project: Project, alias: string }) {
   const { replaceQuery } = useNavigation()
   const [page, set] = useState<RepoPage>()
+  const [offset, move] = useState(0)
+  const [lockId, search] = useState('')
+  const exact = /^[A-Z2-7]{26}$/.test(lockId.trim()) ? lockId.trim() : ''
+  const paging = !!exact || !!offset || page?.locks.length === 50
+  const history = useQuery(client, 'repoHistory', { projectId: project.id, offset, id: exact }, paging, page?.locks[0]?.id)
+  const locks = paging ? history.data?.items : page?.locks
   const [draft, edit] = useState<RepoSet>()
   const [review, confirm] = useState<{ set: RepoSet, impact: RepoImpact }>()
   const [failure, fail] = useState('')
@@ -79,7 +87,10 @@ export default function Repositories({ client, project, alias }: { client: Clien
     void client.call('repositories', { id: project.id }).then(v => { if (active) set(v) }, err => { if (active) fail(reason(err)) })
     return () => { active = false }
   }, [client, project.id])
-  const reload = async () => set(await client.call('repositories', { id: project.id }))
+  const reload = async () => {
+    const next = await client.call('repositories', { id: project.id })
+    move(0); search(''); set(next); history.reload()
+  }
   const save = async (value: RepoSet, token?: string) => {
     const updated = await client.call('repoApply', { set: value, token })
     edit(undefined)
@@ -157,7 +168,9 @@ export default function Repositories({ client, project, alias }: { client: Clien
           </div>
         </> : <>
           {page.set.items.map(v => <div className={s.row} key={v.alias}>
-            <div className={s.grow}><strong>{v.alias}</strong> <Tag>{kinds[v.kind]}</Tag>{v.origin} · {v.ref} → {v.directory} {v.lfs && ' · LFS'} · 子模块 {v.submodules.length}</div>
+            <div className={s.grow}><strong>{v.alias}</strong> <Tag>{kinds[v.kind]}</Tag>{v.origin} · {v.ref} → {v.directory} {v.lfs && ' · LFS'} · 子模块 {v.submodules.length}
+              <RepositoryCardRefs key={page.set.revision} client={client} page={page} item={v} choose={value => selectReference(v, value)} />
+            </div>
             <div className={s.actions}>
               <Button size="small" onClick={() => replaceQuery(p => p.set('repository', v.alias))}>仓库详情</Button>
               <RepositoryBrowser client={client} page={page} item={v} use={value => selectReference(v, value)} />
@@ -175,19 +188,32 @@ export default function Repositories({ client, project, alias }: { client: Clien
       </div>
     </Panel>
     <Panel title="锁定记录">
-      {!page.locks.length && <NextStep kind={page.canCheckout ? 'required' : 'readonly'}
+      {!!page.locks.length && <div className={s.actions}>
+        <Input className={s.grow} allowClear aria-label="按锁定编号查找" placeholder="输入完整锁定编号查找历史版本"
+          value={lockId} onChange={e => { move(0); search(e.target.value) }} />
+        {lockId && !exact && <span className={s.muted}>请输入完整的 26 位编号</span>}
+      </div>}
+      {history.error && <Alert type="warning" title={history.error} action={<Button onClick={history.reload}>重试</Button>} />}
+      {paging && !history.data && !history.error && <LoadState state="loading" />}
+      {locks && !locks.length && (exact || !!offset) && <p>未找到匹配的历史版本。</p>}
+      {!page.locks.length && !exact && <NextStep kind={page.canCheckout ? 'required' : 'readonly'}
         message={page.canCheckout ? '先登记代码来源，再点击「锁定提交」生成提交摘要及锁定记录。' : '需要仓库检出权限。请联系有权限的成员登记来源并锁定提交。'} />}
-      {page.locks.map(m => <div key={m.id} className={s.row}>
+      {locks?.map(m => <div key={m.id} className={s.row}>
         <div className={s.grow}>
           <strong>{new Date(m.createdAt).toLocaleString()}</strong> · 仓库修订 {m.revision} · {m.bytes} 字节 · {m.files == null ? '文件数待实测' : m.files + ' 个文件'}
           <div>版本 <CopyableID value={m.id} label="复制仓库锁定编号" /></div>
           <div>SHA-256 <CopyableID value={m.digest} label="复制仓库锁定摘要" /></div>
           {m.pins.map(p => <div className={s.note} key={p.alias}>
-            <strong>{p.alias} · {p.origin}</strong> · {p.directory} {p.credentialVersion > 0 && ' · 凭据版本 ' + p.credentialVersion}
+            <strong>{p.alias} · {p.origin}</strong> · {p.directory} · {p.kind && kinds[p.kind]} {p.ref} {p.credentialVersion > 0 && ' · 凭据版本 ' + p.credentialVersion}
             <div>提交 <CopyableID value={p.commit} label="复制提交编号" /></div>
           </div>)}
         </div>
       </div>)}
+      {!exact && (!!offset || history.data?.more) && <div className={s.actions}>
+        <Button disabled={!offset} onClick={() => move(offset - 50)}>较新一页</Button>
+        <span>第 {offset / 50 + 1} 页</span>
+        <Button disabled={!history.data?.more} onClick={() => move(offset + 50)}>更早一页</Button>
+      </div>}
     </Panel>
     {review && <Sensitive client={client} title="确认仓库变更" danger="整组仓库将换版。旧锁定记录仅供查阅，构建前需重新锁定。已启用的变更入口需重新绑定。"
       acknowledge={() => client.call('repoReview', { set: review.set })}
