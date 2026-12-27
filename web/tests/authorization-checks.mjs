@@ -18,9 +18,31 @@ export async function observeDirectory(page) {
 const path = '**/api/v1/iam/authorization'
 export const recheck = page => page.evaluate(() => window.recheckAuthorization())
 
+// Delay just one parsed response. A subsequent request can fail while the
+// older successful response, including its display names, is still pending.
+export async function pauseResponse(page, suffix) {
+  await page.evaluate(path => {
+    const json = Response.prototype.json
+    Response.prototype.json = async function () {
+      if (!this.url.endsWith(path)) return json.call(this)
+      Response.prototype.json = json
+      const result = await json.call(this)
+      await new Promise(done => { window.finishInspection = done })
+      delete window.finishInspection
+      return result
+    }
+  }, suffix)
+}
+
+export async function resumeResponse(page) {
+  await page.evaluate(() => {
+    window.finishInspection()
+    return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+  })
+}
+
 export async function checkWhileReading(page, review, action, name, fail = false) {
   const submit = button(review, action)
-  const blocked = Promise.withResolvers()
   const writes = []
   function record(r) {
     if (r.method() === 'POST' && r.url().includes('/api/v1/iam/')) writes.push(new URL(r.url()).pathname)
@@ -32,14 +54,9 @@ export async function checkWhileReading(page, review, action, name, fail = false
   page.on('request', record)
   try {
     assert.ok((await review.innerText()).includes(name))
-    await page.route(path, async route => {
-      const response = await route.fetch()
-      await blocked.promise
-      await route.fulfill({ response })
-    }, { times: 1 })
-    const reading = page.waitForRequest(path)
+    await pauseResponse(page, '/iam/authorization')
     await recheck(page)
-    await reading
+    await page.waitForFunction(() => !!window.finishInspection)
     await review.getByText(/正在核对权限目录/).waitFor()
     await masked()
     await submit.click({ force: true })
@@ -51,18 +68,15 @@ export async function checkWhileReading(page, review, action, name, fail = false
       await recheck(page)
       const retry = button(review, '重试核对')
       await retry.waitFor()
-      const stale = page.waitForResponse(path)
-      blocked.resolve()
-      await (await stale).finished()
-      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+      await resumeResponse(page)
       await masked()
       await retry.click()
-    } else blocked.resolve()
+    } else await resumeResponse(page)
     await review.getByText(name, { exact: false }).first().waitFor()
     assert.ok(await submit.isEnabled())
     assert.deepEqual(writes, [])
   } finally {
-    blocked.resolve()
+    await page.evaluate(() => window.finishInspection?.())
     page.off('request', record)
   }
 }
