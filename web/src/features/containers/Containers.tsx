@@ -48,7 +48,7 @@ export function ProjectView({ client, project }: { client: Client, project: Proj
   }
   const item = data.items[0]
   if (plan) return <Transfer client={client} plan={plan} hosts={data.targets} back={() => prepare(undefined)} open={open} />
-  if (id && item) return <RecordView client={client} item={item} quick={control === item.id} consumed={() => confirm('')} back={back} reload={reload} restore={restore(item)} />
+  if (id && item) return <RecordView hosts={data.targets} open={open} client={client} item={item} quick={control === item.id} consumed={() => confirm('')} back={back} reload={reload} restore={restore(item)} />
   return <>
     <DockerAccess client={client} projectId={project.id} />
     <Inventory client={client} project={project.id} page={data} review={id => { confirm(id); open(id) }} capture={(source, item) => prepare({ kind: 'capture', source, item })} />

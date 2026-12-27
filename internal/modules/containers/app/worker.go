@@ -109,7 +109,7 @@ func (s *Service) begin(ctx context.Context, tx *sql.Tx, j work.Job) (dispatch, 
 	if d.policy, err = s.workerAccess(ctx, tx, o); err != nil {
 		return blocked("stale_or_denied")
 	}
-	if o.Kind == "import" {
+	if o.Kind == "import" || o.Kind == "archive" {
 		d.source, d.sealed, err = readPackage(ctx, tx, o.Binding, o.PackageID, "export")
 		if err != nil || d.source.Digest != o.Digest || d.source.Manifest != o.Manifest || d.source.Image != o.Image || d.source.Bytes != o.Bytes {
 			return blocked("invalid_package")
@@ -173,6 +173,13 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 		reason = "invalid_package"
 		if !d.lookup {
 			status = "failed"
+		}
+	} else if o.Kind == "archive" {
+		call, cancel := context.WithTimeout(ctx, 30*time.Minute)
+		defer cancel()
+		err = s.publishArchive(call, d, guard)
+		if err == nil {
+			status, reason = "success", "verified"
 		}
 	} else {
 		call, cancel := context.WithTimeout(ctx, 5*time.Minute)

@@ -17,7 +17,7 @@ case "$digest" in *[!0-9a-f]*) exit 1 ;; esac
 case "$arch" in amd64|arm64|arm|386|riscv64|ppc64le|s390x) ;; *) exit 1 ;; esac
 case "$action" in
     build|deploy) family=delivery ;;
-    logs|ops) family=ops ;;
+    logs|ops|archive) family=ops ;;
     *) exit 1 ;;
 esac
 base="${TMPDIR:-/tmp}"

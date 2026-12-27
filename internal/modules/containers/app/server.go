@@ -93,6 +93,7 @@ func (s *Service) ServerDocker(ctx context.Context, in api.NodeRef) (api.ServerD
 			out.CanControl = out.Ready && p.Config.Control && s.Demand(ctx, tx, "containers.control", serverScope(in.ID)) == nil
 			out.CanImage = out.Ready && p.Config.Images && s.Demand(ctx, tx, "containers.image", serverScope(in.ID)) == nil
 			out.CanArchive = out.CanImage && s.Demand(ctx, tx, "containers.archive", serverScope(in.ID)) == nil
+			out.CanWriteArchive = out.CanArchive && s.canPublish(ctx, tx, a, out.Target)
 		}
 		return nil
 	})

@@ -66,6 +66,9 @@ func validPreview(in api.ContainerPreview) bool {
 }
 
 func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.ContainerOperation, error) {
+	if in.Kind == "archive" {
+		return s.previewArchive(ctx, in)
+	}
 	if !validPreview(in) {
 		return api.ContainerOperation{}, access.ErrInvalid
 	}

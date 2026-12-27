@@ -61,8 +61,10 @@ type SSHConnect func(context.Context, access.Subject, remote.Target, Guard, func
 type Connect func(context.Context, access.Subject, remote.Target, Policy, Guard, func(Engine) error) error
 
 type Service struct {
-	Freeze   func(context.Context, *sql.Tx, access.Subject, string) (remote.Target, error)
-	Discover SSHConnect
+	ArchiveDestination ArchiveDestination
+	ArchiveSend        ArchiveSend
+	Freeze             func(context.Context, *sql.Tx, access.Subject, string) (remote.Target, error)
+	Discover           SSHConnect
 	access.Runtime
 	Policies []Policy
 	Project  func(context.Context, *sql.Tx, string, string) (api.Project, error)

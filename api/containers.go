@@ -16,6 +16,7 @@ type ContainerTarget struct {
 
 type ContainerHost struct {
 	ContainerTarget
+	CanWriteArchive   bool   `json:"canWriteArchive,omitempty"`
 	DisabledControl   bool   `json:"disabledControl,omitempty"`
 	DisabledImages    bool   `json:"disabledImages,omitempty"`
 	DisabledTransfer  bool   `json:"disabledTransfer,omitempty"`

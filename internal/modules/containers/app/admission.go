@@ -13,6 +13,8 @@ import (
 )
 
 type binding struct {
+	ArchivePath, ArchiveRoot  string
+	ArchiveRevision           int64
 	ControlStamp              string
 	Host                      api.ContainerHost
 	Actor                     access.Subject
@@ -127,6 +129,11 @@ func (s *Service) recheck(ctx context.Context, tx *sql.Tx, b binding) (Policy, e
 	}
 	if b.ControlStamp != "" {
 		if err = s.withControl(ctx, tx, &live); err != nil {
+			return Policy{}, err
+		}
+	}
+	if b.ArchivePath != "" {
+		if err = s.destination(ctx, tx, &live, b.ArchivePath); err != nil {
 			return Policy{}, err
 		}
 	}

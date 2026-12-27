@@ -140,7 +140,7 @@ function Main({ client, project, picker }: { client: Client; project: Project; p
       error ? <NextStep kind="error" message={error} retry={reload} /> :
       !page ? <LoadState state="loading" /> :
       item ? <>
-        <RecordView client={client} item={item} back={() => show('records', host)} reload={reload} quick={false} consumed={() => {}} />
+        <RecordView hosts={hosts} open={open} client={client} item={item} back={() => show('records', host)} reload={reload} quick={false} consumed={() => {}} />
         {page.canImage && canImport(item) &&
           <div><Button type="primary" onClick={() => prepare({ kind: 'import', source: item })}>导入到服务器</Button></div>}
       </> :

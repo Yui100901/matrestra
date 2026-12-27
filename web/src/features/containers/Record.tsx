@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input } from 'antd'
-import type { ContainerDecision, ContainerImpact, ContainerOperation } from '../../api/generated'
+import type { ContainerHost, ContainerDecision, ContainerImpact, ContainerOperation } from '../../api/generated'
 import type { Client } from '../../api/client'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import Sensitive from '../../patterns/Sensitive'
+import ArchiveSave from './ArchiveSave'
 import { ArchiveDownload } from './ImageTools'
 import { Panel } from '../../ui'
 import { active, Code, HostFacts, kind, Mounts, stamp, status, Summary } from './Common'
@@ -28,6 +29,7 @@ const outcomes: Record<string, string> = {
 const needsComment = (action: string) => action === 'abandon'
 const runtimeImpact: Record<string, string> = {
   untag: '仅移除指定本地标签。执行前会重新核对全部标签和引用的镜像。',
+  archive: '将镜像归档写入所选服务器的运维文件根目录。不会覆盖已有文件，也不会启动容器。',
   create: '将按所列配置在当前服务器新建容器，使用镜像入口及桥接网络。写入现有卷会影响其中的数据。',
   deploy: '使用镜像默认配置创建隔离测试容器并等待健康检查。根文件系统只读，无网络、端口映射和额外挂载。',
   tag: '为选定的镜像添加新标签，保留原有标签。',
@@ -62,6 +64,7 @@ function Facts({ item: v }: { item: ContainerOperation }) {
       <Code label="源引擎" value={v.originEngine} />
     </div>}
     <HostFacts host={v.host} />
+    {v.kind === 'archive' && <Code label="运维根目录下的文件" value={v.name} />}
     {v.create && <div className={s.note}>
       <strong>{v.create.start ? '创建后立即启动' : '仅创建，保持停止'}</strong>
       {v.create.ports?.map(p => <Code key={p} label="端口映射" value={p} />)}
@@ -90,8 +93,8 @@ function Facts({ item: v }: { item: ContainerOperation }) {
   </div>
 }
 
-export default function RecordView({ client, item: v, back, reload, restore, quick, consumed }: {
-  client: Client, item: ContainerOperation, quick: boolean, consumed: () => void, back: () => void, reload: () => void, restore?: () => void
+export default function RecordView({ client, item: v, back, reload, restore, quick, consumed, hosts, open }: {
+  client: Client, item: ContainerOperation, quick: boolean, consumed: () => void, back: () => void, reload: () => void, restore?: () => void, hosts:ContainerHost[], open:(id:string)=>void
 }) {
   const [comment, edit] = useState('')
   const [plan, confirm] = useState<{ change: ContainerDecision; impact: ContainerImpact }>()
@@ -136,6 +139,8 @@ export default function RecordView({ client, item: v, back, reload, restore, qui
           {factsTitle(v, action)}
         </Button>)}
         {v.kind === 'export' && v.state === 'success' && v.packageId && <ArchiveDownload client={client} item={v} />}
+        {v.kind === 'export' && v.state === 'success' && v.packageId &&
+          <ArchiveSave key={v.id} client={client} item={v} hosts={hosts} open={open} />}
         {restore && <Button type="primary" onClick={restore}>恢复到新主机</Button>}
         <Button disabled={busy} onClick={reload}>刷新状态</Button>
       </div>

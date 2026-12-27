@@ -129,7 +129,7 @@ function Connected({client, connection:v, saved}:Scope & {saved:()=>void}) {
   const [offset, move] = useState(0)
   const records = useQuery(client, 'serverDockerRecords', {serverId:server, id, offset:id ? 0 : offset}, !!v.config.revision)
   const item=records.data?.items[0]
-  if (id && item?.id === id) return <RecordView client={client} item={item} quick={quick} consumed={() => confirm(false)}
+  if (id && item?.id === id) return <RecordView open={select} hosts={[{...item.host, ...v.target, canWriteArchive:v.canWriteArchive}]} client={client} item={item} quick={quick} consumed={() => confirm(false)}
     back={() => select('')} reload={records.reload} />
   if (id) return records.error || records.data ? <Alert type="error" title={records.error || '无法读取此操作记录。'}
     action={<Button onClick={() => select('')}>返回</Button>} /> : <LoadState state="loading" />

@@ -41,6 +41,11 @@ func (s *Service) List(ctx context.Context, in api.ContainerQuery) (api.Containe
 		if err := s.projectServers(ctx, tx, a, in.ProjectID, &out); err != nil {
 			return err
 		}
+		for i, h := range out.Targets {
+			if !h.DisabledImages && s.Demand(ctx, tx, "containers.archive", sc) == nil {
+				out.Targets[i].CanWriteArchive = s.canPublish(ctx, tx, a, h.ContainerTarget)
+			}
+		}
 		return s.records(ctx, tx, a, in, "", &out)
 	})
 	if err != nil {

@@ -13,18 +13,19 @@ type ServerDockerConfig struct {
 }
 
 type ServerDocker struct {
-	CanArchive  bool               `json:"canArchive"`
-	Config      ServerDockerConfig `json:"config"`
-	Engine      string             `json:"engine"`
-	Platform    string             `json:"platform"`
-	User        string             `json:"user"`
-	Fingerprint string             `json:"fingerprint"`
-	CanBind     bool               `json:"canBind"`
-	CanControl  bool               `json:"canControl"`
-	CanImage    bool               `json:"canImage"`
-	Ready       bool               `json:"ready"`
-	Target      ContainerTarget    `json:"target"`
-	Preset      bool               `json:"preset"`
+	CanWriteArchive bool               `json:"canWriteArchive,omitempty"`
+	CanArchive      bool               `json:"canArchive"`
+	Config          ServerDockerConfig `json:"config"`
+	Engine          string             `json:"engine"`
+	Platform        string             `json:"platform"`
+	User            string             `json:"user"`
+	Fingerprint     string             `json:"fingerprint"`
+	CanBind         bool               `json:"canBind"`
+	CanControl      bool               `json:"canControl"`
+	CanImage        bool               `json:"canImage"`
+	Ready           bool               `json:"ready"`
+	Target          ContainerTarget    `json:"target"`
+	Preset          bool               `json:"preset"`
 }
 
 type ServerDockerReview struct {

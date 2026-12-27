@@ -152,6 +152,48 @@ func TestContainerServerWithoutProject(t *testing.T) {
 	if _, err = s.Preview(h.actor, api.ContainerPreview{Target: page.Targets[0].ContainerTarget, Kind: "import", PackageID: uploaded.ID, Reason: "load"}); err == nil {
 		t.Fatal("package crossed project boundary")
 	}
+	request := api.ContainerPreview{Target: server.Target, Kind: "archive", PackageID: uploaded.ID, Name: "images", Reason: "save tar"}
+	if _, err = s.Preview(h.actor, request); err == nil {
+		t.Fatal("exported without file policy")
+	}
+	root := "/srv/archives"
+	s.ArchiveDestination = func(_ context.Context, _ *sql.Tx, _ access.Subject, node, path string) (string, int64, error) {
+		if node != id || !strings.HasPrefix(path, "images/image-") || !strings.HasSuffix(path, ".tar") {
+			return "", 0, access.ErrDenied
+		}
+		return root, 1, nil
+	}
+	var writes int
+	s.ArchiveSend = func(_ *ssh.Client, guard func() error, dir, path, digest string, size int64, body io.Reader) error {
+		if err := guard(); err != nil {
+			return err
+		}
+		content, err := io.ReadAll(body)
+		if err != nil || int64(len(content)) != size || size != uploaded.Bytes || digest != uploaded.Digest || dir != root {
+			return access.ErrConflict
+		}
+		writes++
+		return nil
+	}
+	for _, changed := range []bool{true, false} {
+		archive, err := s.Preview(h.actor, request)
+		if err != nil || archive.Name != "images/image-"+archive.ID+".tar" {
+			t.Fatal("archive preview", err)
+		}
+		h.apply(t, archive, h.actor, "execute")
+		if changed {
+			root = "/srv/new"
+		}
+		h.worker.Cycle(t.Context())
+		records, err = s.ServerDockerRecords(h.actor, api.ServerDockerQuery{ServerID: id, ID: archive.ID})
+		if err != nil || len(records.Items) != 1 {
+			t.Fatal("archive record", err)
+		}
+		done := records.Items[0]
+		if changed && (writes != 0 || done.State != "failed") || !changed && (writes != 1 || done.State != "success") {
+			t.Fatal("archive dispatch", writes, done.State, done.Outcome)
+		}
+	}
 	cfg.Revision++
 	cfg.Enabled = false
 	save(cfg)
