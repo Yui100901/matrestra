@@ -1049,7 +1049,12 @@ export interface ArtifactApply {
   ref: ArtifactRef;
   token: string;
 }
+export interface BuildAliases {
+  artifact?: string;
+  secondary?: string;
+}
 export interface BuildProfile {
+  aliases?: BuildAliases | null;
   retrySafe?: boolean;
   products?: Array<BuildProduct>;
   id: string;
@@ -1067,6 +1072,8 @@ export interface ProductProgress {
   product: string;
 }
 export interface BuildResult {
+  productNames?: Array<string>;
+  aliases?: BuildAliases | null;
   progress?: ProductProgress | null;
   failure?: string;
   capacity?: DeliveryCheck | null;
@@ -1097,6 +1104,14 @@ export interface BuildPage {
   recent: Array<BuildResult>;
   canConfigure: boolean;
   canBuild: boolean;
+}
+export interface BuildProductSet {
+  profile: string;
+  aliases: BuildAliases;
+  products: Array<BuildProduct>;
+}
+export interface BuildProductQuery {
+  profiles: Array<string>;
 }
 export interface BatchParameter {
   key: string;
@@ -4260,6 +4275,7 @@ export interface Requests {
   deliveryPruneReview: ArtifactReview;
   deliveryPrune: ArtifactApply;
   deliveryBuilds: ProjectRef;
+  deliveryBuildProducts: BuildProductQuery;
   releaseReviews: ReviewQuery;
   deliveryTasks: TaskQuery;
   deliveryBuildDetail: ProjectBuildRef;
@@ -4588,6 +4604,7 @@ export interface Responses {
   deliveryPruneReview: Ticket;
   deliveryPrune: Done;
   deliveryBuilds: BuildPage;
+  deliveryBuildProducts: Array<BuildProductSet>;
   releaseReviews: ReviewPage;
   deliveryTasks: TaskPage;
   deliveryBuildDetail: BuildResult;
@@ -4916,6 +4933,7 @@ export const endpoints = {
   deliveryPruneReview: { method: "POST", path: "/api/v1/delivery/artifacts/review" }, // Ticket
   deliveryPrune: { method: "POST", path: "/api/v1/delivery/artifacts/prune" }, // Done
   deliveryBuilds: { method: "POST", path: "/api/v1/delivery/builds" }, // BuildPage
+  deliveryBuildProducts: { method: "POST", path: "/api/v1/delivery/builds/products" }, // Array<BuildProductSet>
   releaseReviews: { method: "POST", path: "/api/v1/delivery/reviews" }, // ReviewPage
   deliveryTasks: { method: "POST", path: "/api/v1/delivery/tasks" }, // TaskPage
   deliveryBuildDetail: { method: "POST", path: "/api/v1/delivery/builds/detail" }, // BuildResult

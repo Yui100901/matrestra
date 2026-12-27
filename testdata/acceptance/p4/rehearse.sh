@@ -83,8 +83,8 @@ PROBE
 done
 if [[ $mode == streams ]]; then
   export MATRESTRA_P4_FIXTURE="$root"
-  "$suite" -test.v -test.run '^TestOptInP4(Build|Artifacts|Deploy|Release|LargeSource|LargeProducts)$' -test.count=1 -test.timeout=10m | tee result.log
-  for case_name in Build Artifacts Deploy Release LargeSource LargeProducts; do
+  "$suite" -test.v -test.run '^TestOptInP4(Build|Artifacts|Deploy|Release|LargeSource|LargeProducts|NamedProducts)$' -test.count=1 -test.timeout=10m | tee result.log
+  for case_name in Build Artifacts Deploy Release LargeSource LargeProducts NamedProducts; do
     grep -q "^--- PASS: TestOptInP4$case_name " result.log
   done
   exit 0

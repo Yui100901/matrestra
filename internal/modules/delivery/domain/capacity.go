@@ -9,7 +9,7 @@ import (
 const (
 	MaxSourceBytes = 16 << 20
 	MaxSourceFiles = 4096
-	// Each of two values and their sum must stay exact in the console.
+	// Individual estimates must stay exact in the console.
 	MaxEstimate = 1<<52 - 1
 )
 
@@ -55,7 +55,7 @@ func validCount(n *int64) bool {
 // reading a secret or running any script. Runtime enforcement remains separate.
 func Assess(e api.DeliveryEstimate, credential bool) (api.DeliveryCapacity, bool) {
 	var result api.DeliveryCapacity
-	if len(e.Products) > 2 || !validCount(e.ArchiveBytes) || !validCount(e.SourceFiles) {
+	if !validCount(e.ArchiveBytes) || !validCount(e.SourceFiles) {
 		return result, false
 	}
 	result.Checks = []api.DeliveryCheck{
@@ -74,7 +74,12 @@ func Assess(e api.DeliveryEstimate, credential bool) (api.DeliveryCapacity, bool
 			if total == nil {
 				total = new(int64)
 			}
-			*total += *p.Bytes
+			if *total > (1<<53-1)-*p.Bytes {
+				// Preserve a representable lower bound for old clients.
+				partial = true
+			} else {
+				*total += *p.Bytes
+			}
 		}
 		result.Checks = append(result.Checks, measure("product_entries", p.Entries, MaxEntries, i+1, false))
 	}

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Alert, Button, Checkbox, Input, InputNumber, Select } from 'antd'
 import type { GraphDraft, GraphNode, StepSpec } from '../../api/generated'
 import type { Context } from '../account/Workspace'
+import { profilePin } from './products'
 import { Bindings, identifier, PinnedInputs, Ports } from './Ports'
 import { channels, named, remove, replace, specFor, title } from './model'
 import s from '../../patterns/Fields.module.css'
@@ -15,6 +16,7 @@ export default function Inspector({ context, draft, node: n, catalog, edit, choo
   const [to, target] = useState<string>()
   const [when, condition] = useState('')
   const spec = specFor(n, catalog)
+  const outputs = spec?.outputs.filter(p => !profilePin(n) || p.kind !== 'artifact') ?? []
   const start = n.type === 'engine.start', end = n.type === 'engine.end'
   const branch = n.type === 'engine.branch', multi = n.type === 'engine.switch'
   const signal = n.type === 'logs.window' || n.type === 'telemetry.quality'
@@ -45,7 +47,7 @@ export default function Inspector({ context, draft, node: n, catalog, edit, choo
         {signal && <div className={s.note}>{n.type === 'logs.window'
           ? '从统一日志复制设备日志源及修订。仅匹配脱敏文本和公开事件码。none 只统计，self 发给运行人，collector 仅发给已同意接收通知的采集人。'
           : '固定设备节点和修订。使用 quality 接入多路选择，区分缺失、异常、过期和正常。不会返回原始属性值。'}</div>}
-        {!start && <Bindings n={n} nodes={signal ? [] : draft.nodes} catalog={catalog} ports={end ? n.outputs ?? [] : spec.inputs}
+        {!start && <Bindings client={context.client} n={n} nodes={signal ? [] : draft.nodes} catalog={catalog} ports={end ? n.outputs ?? [] : spec.inputs}
           update={inputs => change({ inputs })} />}
         {canRepeat && <>
           {n.type === 'delivery.shell' && n.version === 1 && <>
@@ -57,7 +59,7 @@ export default function Inspector({ context, draft, node: n, catalog, edit, choo
             onChange={v => change({ repeat: v ?? 1 })} /></label>
           <Checkbox disabled={!!n.retryExit75} checked={!!n.continue} onChange={e => change({ continue: e.target.checked })}>失败后继续</Checkbox>
         </>}
-        {!!spec.outputs.length && <div className={s.note}>输出　{spec.outputs.map(p => p.name + ' (' + p.kind + ')').join('、')}</div>}
+        {!!outputs.length && <div className={s.note}>输出　{outputs.map(p => p.name + ' (' + p.kind + ')').join('、')}</div>}
         {!!spec.permissions.length && <div className={s.code}>需要　{spec.permissions.join('、')}</div>}
       </>}
       {!end && <>

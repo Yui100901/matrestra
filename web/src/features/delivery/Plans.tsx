@@ -1,3 +1,4 @@
+import { productLabel } from '../../api/productPorts'
 import CopyableID from '../../patterns/CopyableID'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Select, Tag } from 'antd'
@@ -36,7 +37,7 @@ export function ArtifactPicker({ client, projectId, selected, choose }: {
     {error && <Alert type="error" title={error} />}
     <div className={s.field}>历史版本<Select aria-label="选择历史产物" placeholder="按名称或标识查找本页版本" showSearch={{ optionFilterProp: 'label' }}
       value={selected?.id} loading={!page && !error} options={page?.items.map(v => ({
-        value: v.id, label: v.product.name + ' · ' + new Date(v.createdAt).toLocaleString() + ' · ' + v.id,
+        value: v.id, label: productLabel(v.product) + ' · ' + new Date(v.createdAt).toLocaleString() + ' · ' + v.id,
       }))} onChange={id => choose(page?.items.find(v => v.id === id))} /></div>
     {(!!offset || page?.more) && <div className={s.actions}>
       <Button disabled={!offset} onClick={() => { choose(); move(offset - 50) }}>上一批版本</Button>
@@ -54,7 +55,7 @@ export function PlanFacts({ plan: p }: { plan: DeployPlan }) {
     <div className={s.code}>执行成员 {p.member}{p.runAs && ' · SSH 账号 ' + p.runAs}</div>
     <div>目标修订 {p.target.revision} · 策略 {p.target.policyRevision} · 连接凭据 v{p.target.credentialVersion}</div>
     <div className={s.code}>基线 {p.before.slot || '首次部署'} {p.before.digest}</div>
-    <div className={s.code}>新原件 {p.artifact.product.name} · {p.artifact.id} · {p.artifact.digest}</div>
+    <div className={s.code}>新原件 {productLabel(p.artifact.product)} · {p.artifact.id} · {p.artifact.digest}</div>
     <div className={s.code}>图 {p.artifact.graphId} v{p.artifact.version} · 运行 {p.artifact.runId}</div>
     <div className={s.code}>封存输入 {p.artifact.inputDigest}</div>
     {p.artifact.pins.map(pin => <div className={s.code} key={pin.alias}>{pin.alias} · {pin.commit}</div>)}
