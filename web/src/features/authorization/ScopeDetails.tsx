@@ -14,7 +14,7 @@ export function useScopeExpansion() {
   return (record: string): Expansion => ({ record, keys: keys.current })
 }
 
-export function ScopeDetails({ scope, label, memory }: { scope: Scope; label?: string; memory?: Expansion }) {
+export function ScopeDetails({ scope, label, memory, unnamed }: { scope: Scope; label?: string; memory?: Expansion; unnamed?: boolean }) {
   const key = JSON.stringify([memory?.record, scopeKey(scope)])
   const [open, show] = useState(() => memory?.keys.has(key) ?? false)
   return <details className={s.scope} open={open} onToggle={event => {
@@ -23,7 +23,8 @@ export function ScopeDetails({ scope, label, memory }: { scope: Scope; label?: s
     else memory?.keys.delete(key)
     show(visible)
   }}>
-    <summary>{label && <><span>{label}</span> · </>}<span className={s.muted}>{wildcard(scope) && '含未来资源 · '}核对四维</span></summary>
+    <summary>{label && <><span>{label}</span> · </>}<span className={s.muted}>
+      {wildcard(scope) ? '含未来资源 · ' : unnamed && '当前不可查看名称，请按编号'}核对四维</span></summary>
     {open && <>
       {wildcard(scope) && <span className={s.muted}>* 包括该维度现有及未来的全部资源。</span>}
       {dimensions.map(([key, title]) => <span className={s.coordinate} key={key}>
@@ -41,5 +42,6 @@ export function ScopeList({ data, scopes, roleId, memory }: {
 }) {
   const permissions = data.roles.find(r => r.id === roleId)?.permissions ?? []
   return <>{scopes.map(sc =>
-    <ScopeDetails key={scopeKey(sc)} scope={sc} memory={memory} label={data.scopeLabels.text(sc, permissions)} />)}</>
+    <ScopeDetails key={scopeKey(sc)} scope={sc} memory={memory} label={data.scopeLabels.text(sc, permissions)}
+      unnamed={data.state === 'ready' && !data.scopeLabels.subject(sc, permissions)} />)}</>
 }

@@ -35,17 +35,17 @@
 | products | 产品与版本 | 产品列表 | product、version、installation | 产品与版本命名弹窗，策略和发布整页 | 原产品与版本 | products.read | #383 | 通过 | 指定产品、版本和安装 `products.mjs` |
 | licenses | 商业许可 | 跨产品许可列表 | product、license 与席位 | 许可与迁移整页 | 原产品与页码 | licenses.read | #383 | 通过 | 按产品范围分页和返回原许可 `licenses.mjs` |
 | members | 成员管理 | 成员与空间 · 成员 | 成员与授权 | 改名弹窗，授权整页 | 原成员 | iam.members | #384 | 通过 | 窄权限入口已验，成员管理待 #384 |
-| roles | 角色管理 | 角色与权限 · 角色 | 角色与权限树 | 角色配置整页 | 原角色或授予草稿 | iam.roles | #384 | 通过 | 角色页可单独访问，角色配置待 #384 |
-| grants | 授权记录 | 角色与权限 · 授权 | member 的授权范围 | 授予整页，撤销确认 | 原成员 | iam.roles iam.bindings | #384 | 通过 | 指定成员入口已验，授权流程待 #384 |
-| effective | 权限试算 | 角色与权限 · 试算 | member 的权限来源 | 当前页面试算 | 原成员与资源 | iam.roles iam.bindings iam.members | #384 | 通过 | 试算入口已验，成员与设备反查待 #384 |
+| roles | 角色管理 | 角色与权限 · 角色 | 角色与权限树 | 角色配置整页 | 原角色或授予草稿 | iam.roles | #384 | 通过 | 角色编号、权限组合搜索及返回定位 `permission-names.mjs` |
+| grants | 授权记录 | 角色与权限 · 授权 | member 的授权范围 | 授予整页，撤销确认 | 原成员 | iam.roles iam.bindings | #384 | 通过 | 按成员、角色、范围筛选与整页授予 `authorization.mjs` |
+| effective | 权限试算 | 角色与权限 · 试算 | member 的权限来源 | 当前页面试算 | 原成员与资源 | iam.roles iam.bindings iam.members | #384 | 通过 | 按成员和资源双向试算、单项只读 `authorization-read.mjs` |
 | audit | 空间审计 | 审计查询 | target、命中字段与精确关联记录 | 直接检索 | 原检索、页码与焦点 | platform.audit | #357 | 通过 | 匹配解释与精确关联返回 `audit-matches.mjs` |
 | spaces | 空间管理 | 成员与空间 · 空间 | 当前管理对象 | 新建和改名弹窗 | 原空间行 | platform.spaces | #384 | 通过 | 切换空间与隔离已验，空间管理待 #384 |
 | modules | 模块管理 | 模块列表 | module、check 诊断项 | 影响预览确认 | 原诊断项或业务入口 | platform.modules | #384 | 通过 | 停用与撤权已验，诊断项回跳待 #384 |
 | security | 个人安全 | 账号菜单 · 安全 | 本人账号与会话 | 当前页改密，撤销确认 | 原会话列表 | 登录 | #385 | 通过 | 临时密码、会话和退出 `accounts.mjs` |
 | capabilities | 我的权限 | 账号菜单 · 权限 | 当前对象能力 | 直接查看 | 原筛选与键盘焦点 | 登录 | #385 | 通过 | 搜索回跳保留筛选与焦点，跨空间清空 `navigation-search.mjs` |
 | ssh | SSH 主机连接 | 节点管理 · SSH | 服务器与端点 | 接入整页 | 原主机或节点 | ssh.read nodes.read | #362 | 通过 | 端点与读权已验，接入续办待 #362 |
-| grant-groups | 授权组 | 角色与权限 · 授权组 | group 指定的范围 | 成员和范围整页 | 原组或角色草稿 | iam.roles iam.bindings | #384 | 通过 | 指定授权组入口已验，编辑与范围待 #384 |
-| delegation | 委派上限 | 角色与权限 · 委派 | 委派来源与范围 | 分配整页，撤回确认 | 原筛选与成员 | iam.roles iam.bindings iam.delegation | #384 | 通过 | 最小授权入口已验，筛选和深链待 #384 |
+| grant-groups | 授权组 | 角色与权限 · 授权组 | group 指定的范围 | 成员和范围整页 | 原组或角色草稿 | iam.roles iam.bindings | #384 | 通过 | 设备反查与范围核对、返回草稿 `grant-groups.mjs` |
+| delegation | 委派上限 | 角色与权限 · 委派 | 委派来源与范围 | 分配整页，撤回确认 | 原筛选与成员 | iam.roles iam.bindings iam.delegation | #384 | 通过 | 首屏、筛选恢复、前置权限与边界 `delegation-filters.mjs` |
 | inbox | 通知与告警 | 收件箱 | 消息、告警与订阅 | 查看和退订确认 | 原事件与筛选 | notices.read | #356 | 通过 | 收件箱入口已验，订阅与事件区分待 #356 |
 | notifications | 邮件通知 | 账号菜单 · 邮件 | 本人地址与偏好 | 当前页验证邮箱 | 原偏好 | notifications.receive | #385 | 通过 | 个人邮箱验证和停用 `notifications.mjs` |
 | device-overview | 设备总览 | 设备管理 · 总览 | 状态摘要与设备 | 按设备进入接入 | 原状态与设备行 | identity.read | #380 | 通过 | 可见统计与撤权已验，实例联动待 #380 |
@@ -56,6 +56,10 @@
 - **登记、初始化、导入**　使用可刷新的整页地址。节点登记 `nodes?register=1` 选择已发布版本，按需增加端点和字段。导入 `nodes?import=1` 先预览再写入，回到原筛选，刷新后重新选择文件。分组的 `node-groups?create=1` 可选择成员与场景角色。编辑期间 `useDraft` 保护尚未保存的改动，敏感数据不进入历史记录。
 - **分步保存**　`projects?create=setup` 先创建项目，成功后地址增加已保存的项目编号。随后逐个添加环境，允许跳过。刷新重新验证该项目，失败后保留当前输入，已完成步骤无需重做。完成进入该项目，取消或返回不主动删除已保存的数据。
 - **领域表单**　复制时只带允许复用的字段并生成新对象，批量导入和跨对象选择在整页完成。危险操作另行展示影响及确认。上表按入口列出迁移目标，各领域验收时核对详情、列表位置和动作权限。上面的公共用例见 `projects.mjs`、`inventory.mjs`（含 `node-intake.mjs`）和 `node-table.mjs`。
+
+## 角色与权限的独立读取入口
+
+表中授权记录、委派和试算的权限列沿用旧管理入口的完整测试组合。另以三个独立账号分别授予 `iam.grants_read`、`iam.limits_read`、`iam.effective_read`。单击「角色与权限」直接落在唯一获准页面。仅有读取权限的成员在任一入口都看不到其他成员和写入按钮。见[只读路径实测](../web/tests/authorization-read.mjs)与[授权说明](roles.md)。
 
 ## 每行如何复验
 

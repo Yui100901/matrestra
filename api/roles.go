@@ -88,6 +88,13 @@ type Limit struct {
 	Automatic bool `json:"automatic"`
 	Revoked   bool `json:"revoked"`
 }
+
+// A view selects a read-only projection, never a member or space. The
+// service obtains both identities and the visible resources from the session.
+type AuthorizationViewQuery struct {
+	Page string `json:"page"`
+}
+
 type Authorization struct {
 	Targets     []PermissionTarget    `json:"targets"`
 	Groups      []GrantGroup          `json:"groups"`

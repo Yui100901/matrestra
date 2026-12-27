@@ -136,20 +136,36 @@ func (s *Service) Capabilities(ctx context.Context) (api.Capabilities, error) {
 	return out, nil
 }
 
-// A resource lookup never projects unrelated permissions or the identity of
-// someone with no matching authorization. Only managers who can see both
-// members and bindings can query another member. Preview never executes an
-// action, submits a job or changes an approval.
+// A member lookup needs both directory access and authority to inspect
+// effective permissions. Without the directory the separate read point
+// permits only self-inspection, including in resource-first queries.
 func (s *Service) EffectivePermissions(ctx context.Context, in api.PermissionQuery) ([]api.Capabilities, error) {
 	out := []api.Capabilities{}
-	err := s.run(ctx, "permissions.preview", "iam.bindings", func(ctx context.Context, tx *sql.Tx, a identity) error {
-		if err := s.authorize(ctx, tx, a, "iam.members"); err != nil {
+	err := s.run(ctx, "permissions.preview", "", func(ctx context.Context, tx *sql.Tx, a identity) error {
+		points, err := s.permissions(ctx, tx, a)
+		if err != nil {
 			return err
+		}
+		directory := slices.Contains(points, "iam.members")
+		manage := directory && slices.Contains(points, "iam.bindings")
+		if !manage && !slices.Contains(points, "iam.effective_read") {
+			return ErrDenied
 		}
 		if in.MemberID == "" && in.Target == nil {
 			return ErrInvalid
 		}
-		targets, err := s.grantTargets(ctx, tx, a)
+		if !directory {
+			if in.MemberID != "" && in.MemberID != a.member.ID {
+				return ErrDenied
+			}
+			in.MemberID = a.member.ID
+		}
+		var targets []api.PermissionTarget
+		if manage {
+			targets, err = s.grantTargets(ctx, tx, a)
+		} else {
+			targets, err = s.inspectionTargets(ctx, tx, a)
+		}
 		if err != nil {
 			return err
 		}

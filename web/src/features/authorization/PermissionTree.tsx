@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Alert, Button, Checkbox, Input, Select } from 'antd'
 import { CheckCircleFilled, MinusCircleOutlined, SearchOutlined } from '@ant-design/icons'
 import type { AvailablePermission } from '../../api/generated'
-import { businessWords } from '../../patterns/businessWords'
+import { searchPermissions } from './permissionSearch'
 import { moduleName } from '../account/moduleGuide'
 import { delegation } from './delegation'
 import { Review } from '../../patterns/Review'
@@ -11,7 +11,7 @@ import { LoadState, Status } from '../../ui'
 import { pointName, type Directory } from './shared'
 import s from './access.module.css'
 
-type Props = { data: Directory; selected: string[]; edit?: (points: string[]) => void }
+type Props = { data: Directory; selected: string[]; initialQuery?: string; edit?: (points: string[]) => void }
 
 function dependencies(ids: string[], points: AvailablePermission[]) {
   const seen = new Set(ids)
@@ -19,15 +19,15 @@ function dependencies(ids: string[], points: AvailablePermission[]) {
   return [...seen].filter(id => !ids.includes(id))
 }
 
-export default function PermissionTree({ data, selected, edit }: Props) {
-  const [query, search] = useState('')
+export default function PermissionTree({ data, selected, edit, initialQuery = '' }: Props) {
+  const [query, search] = useState(initialQuery)
   const [risk, high] = useState(false)
   const [only, filter] = useState(false)
   const [duty, choose] = useState<string>()
   const [pending, set] = useState<string[]>()
   const points = data.permissions
-  const visible = points.filter(p => (!risk || p.risk === 'high') && (!only || selected.includes(p.id)) &&
-    (!duty || p.duties.includes(duty)) && [p.id, p.label, ...businessWords(p.id)].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
+  const visible = searchPermissions(points, query).filter(p => (!risk || p.risk === 'high') && (!only || selected.includes(p.id)) &&
+    (!duty || p.duties.includes(duty)))
   const modules = [...new Set(visible.map(p => p.id.split('.')[0]!))]
   const missing = dependencies(selected, points)
   const unavailable = visible.filter(p => p.enabled && !p.assignable)
@@ -62,7 +62,7 @@ export default function PermissionTree({ data, selected, edit }: Props) {
       {edit && <span className={s.muted}>勾选模块只影响当前筛选中的可选项</span>}
     </div>
     <div className={s.fields}>
-      <Input allowClear aria-label="搜索权限" prefix={<SearchOutlined />} placeholder="搜索权限名称或标识" value={query} onChange={e => search(e.target.value)} />
+      <Input allowClear aria-label="搜索权限" prefix={<SearchOutlined />} placeholder="名称、说明或标识，空格组合" value={query} onChange={e => search(e.target.value)} />
       <Select allowClear aria-label="按职责筛选" placeholder="全部职责" value={duty} onChange={choose}
         options={data.roles.filter(r => r.builtin).map(r => ({ label: r.name, value: r.builtin }))} />
     </div>

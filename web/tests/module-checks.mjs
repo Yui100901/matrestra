@@ -305,8 +305,15 @@ try {
         async function defaults() {
           await viewer.goto(url + '/console/roles')
           await button(viewer, '新建角色').click()
-          await field(viewer, '搜索权限').fill('projects.defaults')
-          return group(viewer, 'projects')
+          const filter = field(viewer, '搜索权限')
+          const section = group(viewer, 'projects')
+          await filter.fill('projects.defaults')
+          await checkbox(viewer, '查看空间默认配置').waitFor()
+          assert.equal(await checkbox(viewer, '发布空间默认配置').count(), 0)
+          // A full permission ID selects only that point. A shared prefix
+          // still exercises the two sibling permissions and their limits.
+          await filter.fill('projects.default')
+          return section
         }
         const restrictedGroup = await defaults()
         await text(restrictedGroup, '匹配 2 · 可选 0 · 已选 0 · 不可委派 2').waitFor()

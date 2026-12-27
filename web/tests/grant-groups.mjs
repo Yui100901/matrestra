@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
 import { checkGroupStart } from './grant-group-start.mjs'
+import { checkGroupDevice } from './grant-group-device.mjs'
 import { api, bootstrap, member, enable, assign, box, button, text, field, choose, noOverflow, settledDialog } from './live.mjs'
 
 const browser = await launch()
@@ -108,6 +109,10 @@ try {
     await select('A', 'A1', 'alpha', reader)
     await button(reader, '添加范围').click()
     await button(reader, '预览组授权').click()
+    const scope = reader.getByRole('dialog').locator('dl > div').filter({ hasText: '提交后范围' })
+    await scope.getByText(/当前不可查看名称，请按编号/).click()
+    await scope.locator('code').first().waitFor()
+    assert.deepEqual(await scope.locator('code').allTextContents(), ['A', 'test', 'A1', 'alpha'])
     await confirm('确认提交', reader)
     await text(reader, '新建授权组已完成，已记录审计。').waitFor()
     const limited = (await api(reader, url, 'iam/authorization')).groups.find(g => g.ownerId === first.id)
@@ -135,4 +140,5 @@ try {
     console.log('Group membership, multi-scope review, grants, delegation and 390px layout passed')
   }, run => run('setup-code'), 'lab_full')
   await checkGroupStart(browser)
+  await checkGroupDevice(browser)
 } finally { await browser.close() }

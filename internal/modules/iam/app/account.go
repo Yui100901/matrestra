@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 
 	"github.com/Yui100901/matrestra/api"
@@ -15,6 +17,11 @@ func (s *Service) Me(ctx context.Context) (api.Account, error) {
 		if a.mustChange {
 			return nil
 		}
+		// The session's internal row ID rotates on sign-in and space change,
+		// including a switch back to the original membership. Use a separate
+		// display namespace. The client never supplies it as authority.
+		view := sha256.Sum256([]byte("matrestra/tab-view/" + a.session))
+		out.ViewKey = hex.EncodeToString(view[:16])
 		out.PasswordChangeRecommended = a.rootPrompt
 		permissions, err := s.permissions(ctx, tx, a)
 		if err != nil {

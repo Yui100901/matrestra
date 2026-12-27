@@ -3544,6 +3544,7 @@ export interface Space {
   name: string;
 }
 export interface Account {
+  viewKey: string;
   passwordChangeRecommended: boolean;
   scoped: Array<string>;
   member: Member;
@@ -3755,6 +3756,9 @@ export interface Authorization {
   roles: Array<Role>;
   bindings: Array<Binding>;
   limits: Array<Limit>;
+}
+export interface AuthorizationViewQuery {
+  page: string;
 }
 export interface ChangeImpact {
   added: Array<string>;
@@ -4274,6 +4278,7 @@ export interface Requests {
   operate: ObjectRef;
   capabilities: undefined;
   effectivePermissions: PermissionQuery;
+  authorizationView: AuthorizationViewQuery;
   authorization: undefined;
   previewChange: RoleChange;
   authenticator: undefined;
@@ -4592,6 +4597,7 @@ export interface Responses {
   operate: Operation;
   capabilities: Capabilities;
   effectivePermissions: Array<Capabilities>;
+  authorizationView: Authorization;
   authorization: Authorization;
   previewChange: ChangeImpact;
   authenticator: Authenticator;
@@ -4910,6 +4916,7 @@ export const endpoints = {
   operate: { method: "POST", path: "/api/v1/objects/operate" }, // Operation
   capabilities: { method: "GET", path: "/api/v1/me/capabilities" }, // Capabilities
   effectivePermissions: { method: "POST", path: "/api/v1/iam/effective-permissions/preview" }, // Array<Capabilities>
+  authorizationView: { method: "POST", path: "/api/v1/iam/authorization/view" }, // Authorization
   authorization: { method: "GET", path: "/api/v1/iam/authorization" }, // Authorization
   previewChange: { method: "POST", path: "/api/v1/iam/changes/preview" }, // ChangeImpact
   authenticator: { method: "GET", path: "/api/v1/me/authenticator" }, // Authenticator
