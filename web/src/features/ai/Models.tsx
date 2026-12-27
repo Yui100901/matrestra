@@ -40,6 +40,11 @@ export default function Models({ client, account, list, separate }: Context & { 
     const rank = (id: string) => ids.includes(id) ? ids.indexOf(id) : available.length
     return rank(a.id) - rank(b.id)
   })
+  function route(next: string[]) {
+    report('')
+    const change = { ...order, catalog, ids: next }
+    void run(async () => confirm({ order: change, impact: await client.call('assistantOrderPreview', change) }))
+  }
   function move(id: string, step: number) {
     if (!draft) return
     const next = ids.filter(v => v !== id)
@@ -60,7 +65,7 @@ export default function Models({ client, account, list, separate }: Context & { 
       {manage && <div className={s.note}>
         <strong>配置模型与凭据</strong>
         <ol>
-          <li>请部署管理员安装适配器，在服务端登记模型和服务地址，重启服务并检查适配器。</li>
+          <li>请先检查已安装的运行组件。在空间模型目录中登记服务地址，或选择安装时预置的模型。</li>
           <li>在凭据管理新建「模型」凭据，按下方绑定目标为每名使用人分配「连接」引用。使用人还需凭据使用权。</li>
           <li>回到这里调整主备顺序和整轮预算，复核后生效。</li>
         </ol>
@@ -69,7 +74,7 @@ export default function Models({ client, account, list, separate }: Context & { 
       {!manage && state !== 'configured' && <div>可在「问答与草稿」使用离线模板。没有入口时请申请执行图读取或创建权限。</div>}
       {manage && state === 'invalid' && <Alert type="error" showIcon title="主机模型清单无效，请联系部署管理员核对模型地址和清单格式。" />}
       {state === 'offline' && <Alert type="info" showIcon title="未配置外部模型，可继续在手工工作台操作。"
-        description="请由部署管理员在服务端的 AI 模型清单中登记允许使用的模型和服务地址，重启服务后点击「刷新模型清单」。获授权的成员可在这里选择主用模型、备用模型和连接凭据。" action={<Button onClick={() => void list.reload()}>刷新模型清单</Button>} />}
+        description="拥有模型目录权限的成员可以在本页添加模型、绑定凭据和测试连接。随后由有权成员设置主用模型和备用顺序。" action={<Button onClick={() => void list.reload()}>刷新模型清单</Button>} />}
       {(state === 'offline' || state === 'invalid') && <div>{account.permissions.includes('platform.modules')
         ? <PageLink newTab={separate} to="modules" params={{ module: 'ai', check: state === 'invalid' ? 'model_configuration' : 'model_catalog' }} label="查看模块自检" />
         : '请向平台管理员申请核对模型目录，无需提供地址或密钥。'}</div>}
@@ -89,6 +94,14 @@ export default function Models({ client, account, list, separate }: Context & { 
                 <PageLink to="vault" params={{ model: m.id }} label={'为 ' + m.id + ' 分配连接引用'} />
               </details>}
             </div>
+            {manage && !draft && !parked.pending && <div className={s.actions}>
+              {n!==0 && <Button aria-label={'设为主用 '+m.id} disabled={busy}
+                onClick={()=>route([m.id,...ids.filter(id=>id!==m.id)])}>设为主用</Button>}
+              {n<0 && !!ids.length && <Button aria-label={'设为备用 '+m.id} disabled={busy}
+                onClick={()=>route([...ids,m.id])}>设为备用</Button>}
+              {n>=0 && <Button aria-label={'停用模型 '+m.id} disabled={busy}
+                onClick={()=>route(ids.filter(id=>id!==m.id))}>停用模型</Button>}
+            </div>}
             {draft && <div className={s.actions}>
               {n >= 0 && <>
                 <Button disabled={busy || n === 0} aria-label={'上移 ' + m.id} onClick={() => move(m.id, -1)}>上移</Button>

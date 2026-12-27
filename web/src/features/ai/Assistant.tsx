@@ -1,6 +1,7 @@
 import Controls from './Controls'
 import DraftWorkspace from './DraftWorkspace'
 import Models from './Models'
+import Catalog from './Catalog'
 import { useState } from 'react'
 import { Alert, Button } from 'antd'
 import type { AssistantStatus } from '../../api/generated'
@@ -79,6 +80,8 @@ function AssistantHome(props: Context) {
           description={manager && account.permissions.includes('platform.modules') ? '自检将在新标签页中打开，关闭后可回到这里继续编辑。' : undefined}
           action={<Button onClick={() => open('chat')}>继续编辑问题</Button>} />}
         {section === 'models' && <AdapterCheck {...props} separate={unsent} />}
+        {section === 'models' && has('ai.catalog') && models.data &&
+          <Catalog {...props} models={models.data} changed={() => void models.reload()} />}
         <Models {...props} list={models} separate={unsent} />
       </div>
     </div>

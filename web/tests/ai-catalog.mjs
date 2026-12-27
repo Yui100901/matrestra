@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict'
+import { withHost } from './runtime.mjs'
+import { acknowledge, api, apply, assign, bootstrap, button, enable, member, noOverflow } from './live.mjs'
+
+export async function checkCatalog(browser, build = 'dist-ai') {
+  await withHost(build, async (url, code) => {
+    const admin = await browser.newPage()
+    const page = await browser.newPage({ viewport: { width: 360, height: 880 } })
+    const errors = []
+    page.on('pageerror', err => errors.push(err.name))
+    page.setDefaultTimeout(15000)
+    await bootstrap(admin, url, code)
+    await enable(admin, url, 'vault', 'ai')
+    const user = await member(admin, page, url)
+    await assign(admin, url, user.id, '模型目录', ['ai.use', 'ai.manage', 'ai.catalog'])
+    await page.goto(url + '/console/ai?section=models')
+    await button(page, '添加模型').click()
+    await page.getByPlaceholder('orders').fill('orders')
+    await page.getByPlaceholder('服务商提供的模型标识').fill('orders-v1')
+    const address = page.getByPlaceholder('https://models.example.com/v1/chat/completions')
+    await address.fill('https://key@example.test/chat')
+    assert.equal(await button(page, '核对并保存').isDisabled(), true)
+    await address.fill('https://models.example.com/v1/chat/completions')
+    await button(page, '核对并保存').click()
+    await acknowledge(page, '/ai/models/catalog/review')
+    const test = button(page, '测试连接 orders')
+    await test.waitFor()
+    assert.equal(await test.isDisabled(), true)
+    await noOverflow(page)
+    await button(page, '设为主用 orders').click()
+    await apply(page, user.password)
+    await button(page, '停用模型 orders').waitFor()
+    assert.deepEqual((await api(page,url,'ai/models')).order.ids, ['orders'])
+    assert.equal(await button(page, '移除模型 orders').count(), 0)
+    await button(page, '停用模型 orders').click()
+    await acknowledge(page, '/ai/models/review')
+    await button(page, '移除模型 orders').click()
+    await acknowledge(page, '/ai/models/catalog/review')
+    await page.getByText('模型已移除。').waitFor()
+    assert.equal((await api(page,url,'ai/models')).available.length, 0)
+    assert.deepEqual(errors, [])
+    await page.close()
+    await admin.close()
+  }, run => run('setup-code'), 'ai')
+}

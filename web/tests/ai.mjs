@@ -1,3 +1,4 @@
+import { checkCatalog } from './ai-catalog.mjs'
 import { checkEntry } from './ai-entry.mjs'
 import { checkControls } from './ai-controls.mjs'
 import { checkApproval } from './ai-approval.mjs'
@@ -154,6 +155,7 @@ try {
 
   await checkSaves(browser, models)
   await checkEntry(browser)
+  await checkCatalog(browser)
   await checkProvider(browser, installed)
   await withHost('dist-ai', async (url, code) => {
     const admin = await browser.newPage()
@@ -167,7 +169,7 @@ try {
     await text(page, 'Node.js 不可用').waitFor({ timeout: 10000 })
     await text(page, '未配置外部模型，可继续在手工工作台操作。').waitFor()
     assert.equal(await button(page, '调整顺序').count(), 0)
-    await page.getByText(/部署管理员在服务端的 AI 模型清单/).waitFor()
+    await page.getByText(/拥有模型目录权限的成员/).waitFor()
     await button(page, '刷新模型清单').click()
     assert.doesNotMatch(await page.locator('body').innerText(), /MATRESTRA_|worker\.js/)
     await button(page, '问答与草稿').click()
