@@ -7,6 +7,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"database/sql"
+	"io"
 
 	"golang.org/x/crypto/ssh"
 
@@ -22,7 +23,7 @@ const KeyPurpose = "containers/packages/aes-256-gcm"
 
 type Delivery interface {
 	VerifiedTarget(context.Context, *sql.Tx, access.Subject, string, string, int64, api.GraphRef) (api.DeployTarget, remote.Target, error)
-	VerifiedExecutable(context.Context, *sql.Tx, access.Subject, api.ArtifactRef) (api.Artifact, []byte, error)
+	VerifiedExecutable(context.Context, *sql.Tx, access.Subject, api.ArtifactRef) (api.Artifact, func(context.Context, io.Writer) error, error)
 	Targets(context.Context, api.ProjectRef) (api.TargetPage, error)
 }
 
@@ -43,7 +44,7 @@ type Engine interface {
 	PreviewRestore(context.Context, engine.Target, []byte) (engine.Receipt, error)
 	Restore(context.Context, engine.Target, []byte) (engine.Receipt, error)
 	Reconcile(context.Context, engine.Target, []byte) (engine.Receipt, error)
-	Build(context.Context, []byte, string, string) (string, error)
+	Build(context.Context, engine.Executable, string, string) (string, error)
 	Export(context.Context, string) (domain.Image, error)
 	Import(context.Context, domain.Image, domain.Pin) error
 	LocalID(context.Context, domain.Pin) (string, error)

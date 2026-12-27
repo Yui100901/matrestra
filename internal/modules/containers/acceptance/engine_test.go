@@ -2,6 +2,7 @@ package acceptance
 
 import (
 	"context"
+	"io"
 	"runtime"
 	"slices"
 	"strings"
@@ -27,7 +28,8 @@ func connect(t *testing.T) *engine.Client {
 func build(t *testing.T, c *engine.Client, data []byte, sha string) string {
 	t.Helper()
 	before := strings.Fields(docker(t, "image", "ls", "--all", "--no-trunc", "--quiet"))
-	id, err := c.Build(t.Context(), data, sha, c.Identity().Platform)
+	source := engine.Executable{Size: int64(len(data)), Write: func(_ context.Context, w io.Writer) error { _, err := w.Write(data); return err }}
+	id, err := c.Build(t.Context(), source, sha, c.Identity().Platform)
 	if err != nil {
 		t.Fatal(err)
 	}
