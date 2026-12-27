@@ -25,7 +25,7 @@ import { ProjectChainsInputs } from './ProjectChainsInputs'
 import ProjectChainsProfile from './ProjectChainsProfile'
 import ProjectChainsVariables from './ProjectChainsVariables'
 import ProjectChainsHooks from './ProjectChainsHooks'
-import { ProjectChainsAttempt, ProjectChainsSelection } from './ProjectChainsAttempt'
+import { ProjectChainsAttempt, verifySelections } from './ProjectChainsAttempt'
 import { machines } from './machines'
 import { fragment, supported } from './templates'
 import { VariableContext } from './VariableContext'
@@ -230,7 +230,7 @@ export default function ProjectChains(props: Props) {
     loading: !builds.data && !builds.error || canReadArtifacts && !targets.data && !targets.error,
     renderAttempt: (attempt, run, build) => <ProjectChainsAttempt key={attempt.operation} client={client} projectId={project.id}
       id={attempt.operation} run={run} build={build} iteration={attempt.iteration} />,
-    renderSelection: (kind, id) => <ProjectChainsSelection client={client} projectId={project.id} kind={kind} id={id} />,
+    verifySelections: selections => verifySelections(client, project.id, selections),
     renderVariables: (ports, action) => <ProjectChainsVariables client={client} projectId={project.id} ports={ports} {...action} />,
     machineName: machine => servers.find(v => v.value === machine.reference && v.use.target === machine.target)?.label ?? machine.target,
     refresh: () => { update(undefined); builds.reload(); targets.reload(); detail.reload(); docker.reload() },
@@ -264,6 +264,7 @@ export default function ProjectChains(props: Props) {
       q.delete('recipe')
       q.delete('docker')
       q.delete('artifact')
+      q.delete('step')
       if (next) q.set('chain', next)
       else q.delete('chain')
     })

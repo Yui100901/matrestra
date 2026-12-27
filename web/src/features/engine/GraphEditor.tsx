@@ -31,9 +31,11 @@ type Props = { context: Context; initialRecord: GraphRecord; catalog: StepSpec[]
 
 export default function GraphEditor({ context, initialRecord, catalog, create, firstRelease, close }: Props) {
   const project = useContext(ProjectScope)
-  const { hasReturn, localReturn, replaceQuery } = useNavigation()
+  const { hasReturn, localReturn, replaceQuery, params } = useNavigation()
+  const requestedStep = project && params.getAll('step').length === 1 ? params.get('step') : undefined
+  const destination = initialRecord.draft.nodes.find(n => n.id === requestedStep)
   function link(id: string) {
-    replaceQuery(q => { q.delete('run'); q.delete('rule'); q.set(project ? 'chain' : 'graph', id) })
+    replaceQuery(q => { q.delete('run'); q.delete('rule'); q.delete('step'); q.set(project ? 'chain' : 'graph', id) })
   }
   const wide = Grid.useBreakpoint().xl
   const directory = !!project || !hasReturn || !initialRecord.id
@@ -45,7 +47,7 @@ export default function GraphEditor({ context, initialRecord, catalog, create, f
   const [requestId, renew] = useState(newRequestId)
   const [base, saved] = useState(initialRecord)
   const [h, set] = useState(() => initial(initialRecord))
-  const [selected, choose] = useState('')
+  const [selected, choose] = useState(destination?.id ?? '')
   const sidebar = useRef<HTMLElement>(null)
   useEffect(() => { sidebar.current?.scrollTo(0, 0) }, [selected])
   const [step, select] = useState<string>()
@@ -55,7 +57,7 @@ export default function GraphEditor({ context, initialRecord, catalog, create, f
   const [conflict, stale] = useState<GraphRecord>()
   const [review, preview] = useState<Review>()
   const [runs, activity] = useState(false)
-  const [notice, announce] = useState('')
+  const [notice, announce] = useState(requestedStep ? destination ? '已定位当前草稿中的节点 ' + requestedStep + '，请与实际运行版本核对。' : '当前草稿已找不到对应的历史节点。' : '')
   const { run, busy, error, clear } = useAction()
   const { name, draft } = h.current
   const n = draft.nodes.find(n => n.id === selected)

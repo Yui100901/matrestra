@@ -1,17 +1,56 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { fragment } from '../src/features/delivery/templates.ts'
-import { fromEntry, projectPlan } from '../src/features/engine/projectPlan.ts'
+import { fromEntry, projectPlan, resourceSelections } from '../src/features/engine/projectPlan.ts'
 import { append, addition, delay } from '../src/features/engine/model.ts'
 import { asTemplate, duplicateNode, extract } from '../src/features/engine/fragments.ts'
 import { compatibleVariables, pinVariables, runVariables } from '../src/features/engine/variables.ts'
 import { dockerInputs, imageFromArtifact, imagePlan, withImage } from '../src/features/engine/dockerSteps.ts'
 import { batches, candidates } from '../src/features/delivery/ProjectChainsBatches.ts'
+import { matchingRuns, runEvidence, stepReason } from '../src/features/engine/runEvidence.ts'
+import { deliveryPanel } from '../src/features/projects/projectSections.ts'
 
 const chain = fragment({ recipe: 'BUILD_DISTRIBUTE', profile: 'compile@3', target: 'service@5', repository: true, product: 'product_web_id' })
 const target = { id: 'service', revision: 5, stage: 'production', machine: { target: 'server-b' } }
 const profile = { id: 'compile', revision: 3, machine: { target: 'server-a' }, products: [{ name: 'web' }] }
 const resources = { profiles: [profile], targets: [target], canBuild: true, canDeploy: false, canExecute: true }
+
+test('image rebuild links select one existing artifact without mixing detail pages', () => {
+  const id = 'A'.repeat(26)
+  const parse = extra => deliveryPanel(new URLSearchParams('panel=chains&artifact=' + id + extra))
+  assert.equal(parse('&recipe=BUILD_IMAGE'), 'chains')
+  assert.equal(parse(''), '')
+  assert.equal(parse('&recipe=BUILD_IMAGE&deployment=' + id), '')
+  assert.equal(parse('&recipe=BUILD_IMAGE&artifact=' + id), '')
+  assert.equal(parse('&recipe=BUILD_IMAGE&recipe=BUILD_IMAGE'), '')
+  assert.equal(deliveryPanel(new URLSearchParams({artifact: id})), 'artifacts')
+})
+
+test('run filters combine status, entry and version, export allows only evidence fields', () => {
+  const run = { id: 'run', entry: 'Build', status: 'success', version: 2, actor: 'private', inputs: ['private'] }
+  const history = [run, { ...run, version: 1 }, { ...run, status: 'failed' }]
+  assert.deepEqual(matchingRuns(history, ' bUilD ', 'success', 2), [run])
+  const json = runEvidence({ run, steps: [{ node: 'task', outputs: ['private'] }],
+    attempts: [{ operation: 'operation-id', logs: ['private'] }] })
+  assert.equal(json.attempts[0].operation, 'operation-id')
+  assert.doesNotMatch(JSON.stringify(json), /private|inputs|outputs|logs|actor/)
+  assert.match(stepReason('call_rejected', 1), /子流未启动/)
+  assert.match(stepReason('retry_exit_75', 2), /第 2 次/)
+})
+
+test('resource review checks the effective inputs once per artifact and distinguishes runtime outputs', () => {
+  const { nodes } = imageFromArtifact('project', { targetId: 'docker', revision: 2, platform: 'linux/amd64' })
+  const [entry] = nodes
+  entry.parameters[0].default = 'old'
+  nodes.push({ id: 'fixed', type: 'delivery.deploy', inputs: [{ name: 'artifact', value: 'fresh' }] })
+  assert.deepEqual(resourceSelections(nodes, entry, []).map(v => v.id), ['old', 'fresh'])
+  const [item, extra] = resourceSelections(nodes, entry, [{ name: 'artifact', value: 'fresh' }])
+  assert.equal(extra, undefined)
+  assert.equal(item.executable, true)
+  assert.deepEqual(item.platforms, ['linux/amd64'])
+  assert.deepEqual(item.labels, ['可执行产物', 'image', 'fixed'])
+  assert.deepEqual(resourceSelections(chain.nodes, chain.nodes[0], []), [])
+})
 
 test('project execution reviews only the selected entry and every reachable branch', () => {
   const both = append(chain, chain)

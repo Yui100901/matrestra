@@ -1,4 +1,4 @@
-import type { BuildProfile, DeployTarget, GraphDraft, GraphNode } from '../../api/generated'
+import type { BuildProfile, DeployTarget, GraphDraft, GraphNode, GraphValue } from '../../api/generated'
 import { portName } from '../../api/productPorts.ts'
 
 // A graph can contain several independent entries. Only review the part that
@@ -15,6 +15,37 @@ type Resources = {
 }
 const origin = (n: GraphNode, name: string) => n.inputs?.find(i => i.name === name)
 const pin = (v: BuildProfile | DeployTarget) => v.id + '@' + v.revision
+
+export type ResourceSelection = {
+  kind: string; id: string; labels: string[]; executable: boolean; platforms: string[]
+}
+
+// A historical artifact can be pinned on the node, inherited from the
+// entry default or supplied manually. Verify it once even for a whole batch.
+export function resourceSelections(nodes: GraphNode[], entry: GraphNode, inputs: GraphValue[]) {
+  const selected = new Map<string, ResourceSelection>()
+  const value = (name: string) => inputs.find(i => i.name === name)?.value ?? entry.parameters?.find(p => p.name === name)?.default
+  function add(kind: string, id: string | null | undefined, label: string, node?: GraphNode) {
+    if (!id || !['repository', 'artifact'].includes(kind)) return
+    const key = kind + '/' + id
+    const item: ResourceSelection = selected.get(key) ?? { kind, id, labels: [], executable: false, platforms: [] }
+    if (!item.labels.includes(label)) item.labels.push(label)
+    if (node?.type === 'containers.build') {
+      item.executable = true
+      const platform = origin(node, 'platform')?.value
+      if (platform && !item.platforms.includes(platform)) item.platforms.push(platform)
+    }
+    selected.set(key, item)
+  }
+  for (const p of entry.parameters ?? []) add(p.kind, value(p.name), p.label || p.name)
+  for (const node of nodes) {
+    const kind = node.type === 'delivery.shell' ? 'repository' : 'artifact'
+    if (!['delivery.shell', 'delivery.deploy', 'containers.build'].includes(node.type)) continue
+    const binding = origin(node, kind)
+    if (binding) add(kind, binding.from === entry.id && binding.port ? value(binding.port) : binding.value, node.label || node.id, node)
+  }
+  return [...selected.values()]
+}
 
 export function projectPlan(nodes: GraphNode[], resources: Resources) {
   return nodes.filter(n => n.type === 'delivery.shell' || n.type === 'delivery.deploy').map(node => {

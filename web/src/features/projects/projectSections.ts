@@ -8,7 +8,11 @@ const records: Record<string, string> = { build: 'builds', deployment: 'deploy',
 
 export function deliveryPanel(params: URLSearchParams) {
   const explicit = params.getAll('panel')
-  const inferred = Object.entries(records).filter(([key]) => params.has(key)).map(([, panel]) => panel)
+  // Image rebuild links carry a preselected input, not a second detail page.
+  const rebuild = explicit[0] === 'chains' && params.getAll('recipe').length === 1 &&
+    params.get('recipe') === 'BUILD_IMAGE' && params.getAll('artifact').length === 1 &&
+    /^[A-Z2-7]{26}$/.test(params.get('artifact')!)
+  const inferred = Object.entries(records).filter(([key]) => params.has(key) && !(rebuild && key === 'artifact')).map(([, panel]) => panel)
   if (params.has('release') || inferred.length > 1 || explicit.length > 1 ||
       explicit[0] && inferred.length && explicit[0] !== inferred[0]) return ''
   const value = explicit[0] ?? inferred[0] ?? 'chains'

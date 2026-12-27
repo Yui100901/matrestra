@@ -1,4 +1,5 @@
 import { createContext } from 'react'
+import type { ResourceSelection } from './projectPlan'
 import type { BuildProfile, ContainerHost, DeployTarget, GraphNode, GraphPort, GraphSummary, GraphValue, ProjectUse, RuleSpec, StepAttempt } from '../../api/generated'
 
 export type ChainScope = {
@@ -21,7 +22,7 @@ export type ChainScope = {
   machineName: (machine: ProjectUse) => string
   renderProfile?: (profile: BuildProfile | undefined, change: (value: string) => void) => React.ReactNode
   renderAttempt: (attempt: StepAttempt, run: string, build: boolean) => React.ReactNode
-  renderSelection: (kind: string, value: string) => React.ReactNode
+  verifySelections: (items: ResourceSelection[]) => Promise<{ blocked: boolean; rows: React.ReactNode }>
   renderVariables: (ports: GraphPort[], action: { bind: (ports: GraphPort[]) => void } |
     { inputs: GraphValue[]; fill: (inputs: GraphValue[]) => void; disabled: boolean }) => React.ReactNode
   renderResource: (port: GraphPort, value: string | undefined, change: (v?: string) => void, busy: boolean, executable?: boolean) => React.ReactNode

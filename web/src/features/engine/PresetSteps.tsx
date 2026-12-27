@@ -91,7 +91,8 @@ export default function PresetSteps({ draft, catalog, selected, edit, busy }: {
     }),
   }))
   return <div className={s.actions}>
-    <Dropdown trigger={['click']} disabled={busy || !edges.length} menu={{ items, style: { maxHeight: '60dvh', overflowY: 'auto' } }}>
+    <Dropdown trigger={['click']} disabled={busy || !edges.length}
+      menu={{ items, style: { maxHeight: 'min(390px, 42dvh)', overflowY: 'auto', overscrollBehavior: 'contain' } }}>
       <Button icon={<PlusOutlined />}>插入预设节点</Button>
     </Dropdown>
     <span className={s.muted}>{node && edges.length ? '在「' + title(node, catalog) + '」' + (before ? '前' : '后') + '自动连线' : '请选择已连接的节点'}</span>
