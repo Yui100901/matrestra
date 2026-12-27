@@ -18,16 +18,17 @@ import s from '../../patterns/Fields.module.css'
 function Draft({ client, item, canRead }: { client: Client, item: JobMigration, canRead: boolean }) {
   const [open, show] = useState(false)
   const [name, rename] = useState(item.inventory.name)
+  const [requestId, renew] = useState(newRequestId)
   const [graph, saved] = useState<GraphSummary>()
   const { busy, run, error, clear } = useAction()
   const draft = jobDraft(item.inventory)
   return <>
-    <Button onClick={() => show(true)}>预览迁移草稿</Button>
+    <Button onClick={() => { renew(newRequestId()); show(true) }}>预览迁移草稿</Button>
     {graph && <div className={s.note}>已保存草稿 · {graph.name}
       {canRead && <div><a href={'/console/engine?graph=' + encodeURIComponent(graph.id)}>继续编辑执行图</a></div>}</div>}
     {open && <Review open title="生成迁移草稿" action="仅保存草稿" disabled={busy || !name.trim()} error={error}
       close={() => { if (!busy) { clear(); show(false) } }} confirm={() => void run(async () => {
-        saved(await client.call('graphSave', { id: '', revision: 0, name: name.trim(), draft }))
+        saved(await client.call('graphSave', { id: '', revision: 0, name: name.trim(), draft, requestId }))
         show(false)
       })}>
       <label className={s.field}>草稿名称<Input aria-label="迁移草稿名称" maxLength={100} value={name} onChange={e => rename(e.target.value)} /></label>
