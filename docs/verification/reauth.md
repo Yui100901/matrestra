@@ -512,6 +512,9 @@
 | internal/modules/projects/app/change.go#Apply | ConsumeImpact | #366 同一事务复查目标、绑定、权限、版本与票据 |
 | internal/modules/projects/app/setting_change.go#ReviewSetting | Acknowledge | #366 生效配置确认继承关系和固定来源 |
 | internal/modules/projects/app/setting_change.go#ApplySetting | ConsumeImpact | #366 写入前再次解析当前有效值并消费票据 |
+| web/src/features/projects/VariableBatch.tsx | Sensitive variableReview | #519 批量导入、编辑与移除会影响继承值。预览新增、覆盖和恢复继承后确认一次，无需重复登录 |
+| internal/modules/projects/app/variables.go#ReviewVariables | Acknowledge | #519 复查变量范围、版本、有效值和继承影响，将确认票据绑定到整批变更 |
+| internal/modules/projects/app/variables.go#ApplyVariables | ConsumeImpact | #519 在写入事务中复核权限和预览，消费一次性票据，出现冲突时整批回滚 |
 
 ### 项目与配置证据
 
