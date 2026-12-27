@@ -367,6 +367,10 @@ func TestProductionReleaseRollbackRequiresNewApproval(t *testing.T) {
 		t.Fatal("wrong historical release")
 	}
 	input := releaseInput(h.file.ID, first.ID, h.target)
+	_, onlyRelease, _ := h.operator(t, "releaser", "delivery.read", "delivery.artifacts", "delivery.request", "delivery.execute", "projects.read", "projects.automate", "nodes.read", "ssh.read", "ssh.use", "vault.use")
+	if _, err := s.PreviewRelease(onlyRelease, input); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("missing rollback permission", err)
+	}
 	restore := h.previewRelease(t, input)
 	queued := h.transitionRelease(t, h.actor, restore, "request")
 	execute := api.ReleaseCommand{ReleaseRef: queued.ReleaseRef, Action: "execute"}
