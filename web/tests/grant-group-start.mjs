@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { withHost } from './runtime.mjs'
+import { changedTarget, checkWhileReading, observeDirectory } from './authorization-checks.mjs'
 import { api, assign, bootstrap, box, button, check, choose, enable, field, member, noOverflow, settledDialog, text, whole } from './live.mjs'
 
 const narrow = { width: 390, height: 844 }
@@ -20,7 +21,7 @@ async function noResources(browser) {
     assert.equal(await check(page, '登记节点').count(), 0)
     await check(page, '查看节点详情').check()
     await page.getByText(/没有可选的具体资源/).waitFor()
-    assert.ok(await button(page, '预览资源角色').isDisabled())
+    assert.ok(await button(page, '保存角色').isDisabled())
     await noOverflow(page)
     await button(page, '取消并返回授权组').click()
     assert.equal(await field(page, '组名称').inputValue(), '首组')
@@ -35,6 +36,7 @@ async function fromRole(browser) {
     const admin = await browser.newPage()
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
     const limited = await browser.newPage({ viewport: narrow })
+    await observeDirectory(page)
     const errors = [], grants = []
     for (const p of [page, limited]) {
       p.on('pageerror', e => errors.push(e.name))
@@ -83,11 +85,10 @@ async function fromRole(browser) {
       await check(page, '查看设备动作与业务回执').check()
       await text(page, '匹配 1 个具体资源').waitFor()
       await noOverflow(page)
-      await click('预览资源角色')
-      const review = await settledDialog(page, { name: '新建资源角色 · 核对影响' })
-      await button(review, '确认提交').click()
-      await review.waitFor({ state: 'hidden' })
+      await click('保存角色')
       await text(page, '新建资源角色已完成').waitFor()
+      assert.equal(await page.getByRole('dialog').count(), 0)
+      assert.equal(grants.length, 0)
       assert.equal(await field(page, '组名称').inputValue(), '灯光值班')
       assert.equal(await field(page, '结束时间').inputValue(), end)
     }
@@ -142,6 +143,18 @@ async function fromRole(browser) {
     await click('预览组授权')
     const review = await settledDialog(page, { name: '新建授权组 · 核对影响' })
     for (const name of people) assert.ok((await review.innerText()).includes(name))
+    await checkWhileReading(page, review, '确认提交', lamp.name, true)
+    await changedTarget(page, review, lamp.id)
+    assert.equal(await field(page, '组名称').inputValue(), '灯光值班')
+    assert.equal(await field(page, '结束时间').inputValue(), end)
+    assert.equal(grants.length, 0)
+    const fresh = page.waitForResponse('**/iam/authorization')
+    await click('刷新角色和范围')
+    await fresh
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await click('预览组授权')
+    await settledDialog(page, { name: '新建授权组 · 核对影响' })
+    await checkWhileReading(page, review, '确认提交', lamp.name)
     await button(review, '确认提交').click()
     await text(page, '新建授权组已完成，已记录审计。').waitFor()
     const result = await api(page, url, 'iam/authorization')
