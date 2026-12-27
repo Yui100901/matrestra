@@ -1294,10 +1294,15 @@ export interface OpsDefinition {
   zone: string;
   missed: string;
 }
+export interface OpsRef {
+  id: string;
+  revision: number;
+}
 export interface OpsPlan {
   definition: OpsDefinition;
   member: string;
   nextAt: number;
+  earlierPause?: OpsRef | null;
 }
 export interface OpsSummary {
   id: string;
@@ -1311,6 +1316,7 @@ export interface OpsSummary {
   failed: number;
   unconfirmed: number;
   pending: number;
+  stopped?: number;
   planId: string;
   due: number;
 }
@@ -1384,10 +1390,6 @@ export interface OpsSchedule {
   zone: string;
   missed: string;
 }
-export interface OpsRef {
-  id: string;
-  revision: number;
-}
 export interface OpsTarget {
   node: string;
   name: string;
@@ -1407,6 +1409,7 @@ export interface OpsPreview {
   planRevision?: number;
   requiresProof: boolean;
   previous?: OpsSchedule | null;
+  replacement?: OpsPlan | null;
   run?: OpsRef | null;
   outcome?: string;
   evidence?: string;

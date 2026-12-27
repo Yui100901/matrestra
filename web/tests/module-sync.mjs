@@ -49,9 +49,10 @@ try {
     const home = await context.newPage()
     const mine = await context.newPage()
     const draft = await context.newPage()
+    const review = await context.newPage()
     const reader = await browser.newPage({ viewport: { width: 320, height: 840 } })
     const outsider = await browser.newPage()
-    for (const page of [admin, home, mine, draft, reader, outsider]) {
+    for (const page of [admin, home, mine, draft, review, reader, outsider]) {
       page.setDefaultTimeout(15000)
       page.on('pageerror', error => errors.push(error.name))
     }
@@ -95,7 +96,9 @@ try {
     async function toggle(on) {
       const action = on ? '启用' : '停用'
       await button(group(admin), '预检' + action).click()
-      await button(admin, '确认' + action).click()
+      const dialog = admin.getByRole('dialog')
+      await dialog.getByText(/影响所有空间/).waitFor()
+      await button(dialog, '确认' + action).click()
       await text(group(admin), '已' + action).waitFor()
       await mail(group(admin)).waitFor({ state: on ? 'visible' : 'detached' })
       await mail(nav(admin)).waitFor({ state: on ? 'visible' : 'detached' })
@@ -116,7 +119,27 @@ try {
       assert.ok(calls.every(v => v.page === reader && v.path !== '/api/v1/modules'))
       await noOverflow(reader)
     }
+    // A late ready event must suspend an open confirmation during the read,
+    // then restore it if no module has changed. A real change in a second
+    // tab must invalidate the original plan instead.
+    const ready = Promise.withResolvers()
+    await review.route('**/api/v1/me/events', async route => { await ready.promise; await route.continue() }, { times: 1 })
+    await visit(review, url, 'modules?module=notifications&view=detail')
+    await button(group(review), '预检启用').click()
+    const dialog = review.getByRole('dialog')
+    const confirm = button(dialog, '确认启用')
+    await confirm.waitFor()
+    const finish = await delayRead(review, '**/api/v1/modules', () => ready.resolve())
+    try {
+      assert.ok(await confirm.isDisabled())
+    } finally { await finish() }
+    await text(group(review), '已停用').waitFor()
+    assert.ok(await confirm.isEnabled())
     await toggle(true)
+    await dialog.getByText(/模块状态或依赖已变更/).waitFor()
+    assert.ok(await confirm.isDisabled())
+    await button(dialog, '取消').click()
+    await review.close()
     const oldIdentity = await delayRead(mine, '**/api/v1/me', () => button(mine, '刷新权限').click())
     const oldCount = await delayRead(home, '**/api/v1/modules', () => button(home, '刷新模块状态').click())
     const oldMail = await delayRead(reader, '**/api/v1/notifications/email', () => button(reader, '刷新状态').click())
@@ -249,9 +272,15 @@ try {
     const { id } = await api(page, url, 'modules/notes/operations', {})
     await visit(page, url, 'modules')
     const notes = page.getByRole('group', { name: 'notes', exact: true })
-    await button(notes, '预检停用').click()
+    await button(notes, '查看自检').click()
+    const details = notes.getByRole('region', { name: '模块详情' })
+    await text(details, '启停影响所有空间').waitFor()
+    await button(details, '预检停用').click()
+    await text(page.getByRole('dialog'), '所有空间在途').waitFor()
     await button(page, '确认停用').click()
     await text(notes, '排空中').waitFor()
+    await details.getByText(/排空期间无法再次启停/).waitFor()
+    assert.equal(await notes.getByRole('button', { name: /预检/ }).count(), 0)
     assert.ok(!(await api(page, url, 'me')).permissions.includes('notes.read'))
     await api(page, url, 'modules/notes/operations', {}, 404)
     await api(page, url, 'modules/notes/receipts', { id })
