@@ -39,6 +39,13 @@ type SSHDetail struct {
 	Binding     SSHBinding        `json:"binding"`
 	History     []SSHVerification `json:"history"`
 }
+type SSHStatus struct {
+	NodeID       string `json:"nodeId"`
+	NodeRevision int64  `json:"nodeRevision"`
+	State        string `json:"state"`
+	ProbeStatus  string `json:"probeStatus,omitempty"`
+	ProbedAt     int64  `json:"probedAt,omitempty"`
+}
 type SSHChange struct {
 	SSHRef
 	Action   string      `json:"action"`

@@ -65,6 +65,13 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 		descriptorChanged := c.Version != current.Version || !slices.EqualFunc(current.Endpoints, c.Endpoints, sameEndpoint)
 		x.Impact.RequiresConfirmation = c.Action == "retire" || descriptorChanged || x.Impact.Frozen || x.Dependencies.Links != ""
 		x.Impact.RequiresProof = x.Impact.RequiresConfirmation
+		x.Impact.CatalogReference = x.Dependencies.Links != ""
+		if x.Dependencies.Grouped {
+			x.Impact.Groups, err = s.groupEffects(ctx, tx, a, c.ID)
+			if err != nil {
+				return x, err
+			}
+		}
 		if c.Action == "retire" {
 			if c.Name != "" || c.TypeID != "" || c.Version != 0 || len(c.Endpoints) > 0 {
 				return x, access.ErrInvalid
