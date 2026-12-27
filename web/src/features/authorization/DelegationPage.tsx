@@ -30,7 +30,7 @@ const note = '委派上限不授予执行权。撤回上限会阻止依赖该上
 export default function Delegation(props: Context) {
   const { data, reload, error, canWrite } = useDirectory(props, 'delegation')
   const { params } = useNavigation()
-  const assignment = useAssignment()
+  const assignment = useAssignment(canWrite ? data?.state : undefined)
   const member = parameter(params, 'member')
   const detail = parameter(params, 'limit')
   const [draft, edit] = useState<Draft>(() => ({ ...initial, memberId: member }))

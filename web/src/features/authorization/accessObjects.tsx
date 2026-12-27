@@ -5,7 +5,7 @@ import { useNavigation } from '../../patterns/Navigation'
 import { businessWords } from '../../patterns/businessWords'
 import { matchesSearch, nameTerms } from '../../patterns/search'
 import { describe } from '../account/moduleGuide'
-import { objectScope, scopeName } from './shared'
+import { type Directory, objectScope, scopeName } from './shared'
 import { dimensions, scopeKey } from './scopeLabels'
 import s from './access.module.css'
 
@@ -69,16 +69,35 @@ export function TargetFilter({ label, value, targets, disabled, select }: {
 
 // The form occupies this visit. Keep list controls in the existing memory,
 // and only the editing mode (never dates, scope or free text) in the URL.
-export function useAssignment() {
+export function useAssignment(state: Directory['state'] | undefined) {
   const { params, memory, replaceQuery, localReturn } = useNavigation()
   const editing = parameter(params, 'create') === '1'
   const added = useRef<string[]>([])
+  const returning = useRef(false)
   useLayoutEffect(() => {
     if (!editing) return
     localReturn(true)
     window.scrollTo(0, 0)
     return () => localReturn(false)
   }, [editing, localReturn])
+
+  // The list may still be masked or the action disabled when the form
+  // closes. Restore once, in the layout pass that renders the checked list.
+  useLayoutEffect(() => {
+    if (editing || !returning.current) return
+    function stop() { returning.current = false }
+    if (state !== 'checking') {
+      stop()
+      if (state === 'ready' && document.activeElement === document.body) {
+        document.getElementById('start-assignment')?.focus({ preventScroll: true })
+      }
+      return
+    }
+    // A new interaction during the read takes precedence over restoration.
+    const events = ['focusin', 'pointerdown', 'keydown', 'wheel', 'touchstart']
+    for (const event of events) window.addEventListener(event, stop, { capture: true, passive: true })
+    return () => { for (const event of events) window.removeEventListener(event, stop, true) }
+  }, [editing, state])
 
   function open(selection?: Record<string, string>) {
     memory.y = window.scrollY
@@ -93,11 +112,11 @@ export function useAssignment() {
     })
   }
   function close() {
+    returning.current = true
     replaceQuery(q => {
       q.delete('create')
       for (const key of added.current) q.delete(key)
     })
-    requestAnimationFrame(() => document.getElementById('start-assignment')?.focus({ preventScroll: true }))
   }
   return { editing, open, close }
 }
