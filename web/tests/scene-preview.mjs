@@ -59,7 +59,23 @@ export async function requireSelection(page, hint) {
 }
 
 export async function delayedPreview(page, label, next) {
-  assert.ok(await button(page, '预览变更').isEnabled())
+  const submit = button(page, '预览变更')
+  assert.ok(await submit.isEnabled())
+  // When the spinner leaves, its click wave can outlive the button's
+  // old dimensions for one frame. Sampling only after the reply misses it.
+  const toolbar = await submit.evaluateHandle(button => {
+    const bar = button.closest('header')
+    let frame, extra = 0
+    const sample = () => {
+      extra = Math.max(extra, bar.scrollWidth - bar.clientWidth)
+      frame = requestAnimationFrame(sample)
+    }
+    sample()
+    return () => {
+      cancelAnimationFrame(frame)
+      return extra
+    }
+  })
   const requests = []
   const listen = req => {
     const path = new URL(req.url()).pathname
@@ -72,9 +88,14 @@ export async function delayedPreview(page, label, next) {
     assert.equal(await field(page, label).inputValue(), next)
     assert.equal(await field(page, '当前登录密码').count(), 0)
     assert.deepEqual(requests, [])
+    await submit.locator('.ant-btn-loading-icon').waitFor({ state: 'detached' })
+    await submit.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
     await noOverflow(page)
+    const extra = await toolbar.evaluate(stop => stop())
+    assert.ok(extra <= 1, 'scene toolbar overflow by ' + extra + ' px')
   } finally {
     page.off('request', listen)
+    await toolbar.dispose()
   }
 }
 

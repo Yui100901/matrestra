@@ -1,10 +1,20 @@
 package api
 
+// GraphActivity is a list hint. Inputs, outputs and provider data require
+// the additional checks of the individual run endpoint.
+type GraphActivity struct {
+	ID        string `json:"id"`
+	Version   int64  `json:"version"`
+	Status    string `json:"status"`
+	StartedAt int64  `json:"startedAt"`
+}
 type GraphSummary struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Revision int64  `json:"revision"`
-	Latest   int64  `json:"latest"`
+	PublishedRevision int64          `json:"publishedRevision,omitempty"`
+	Recent            *GraphActivity `json:"recent,omitempty"`
+	ID                string         `json:"id"`
+	Name              string         `json:"name"`
+	Revision          int64          `json:"revision"`
+	Latest            int64          `json:"latest"`
 }
 type SaveGraph struct {
 	RequestID string     `json:"requestId,omitempty"`
