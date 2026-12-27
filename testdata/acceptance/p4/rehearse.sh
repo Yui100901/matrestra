@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
 # Recreate the five-account B1 rehearsal on an isolated Linux test host.
-# Usage: bash rehearse.sh /absolute/path/to/host.test
+# Usage: bash rehearse.sh /absolute/path/to/host.test [streams]
 set -euo pipefail
 umask 077
-[[ $EUID == 0 && $# == 1 && -x $1 ]] || { echo "Run as root with a host.test binary" >&2; exit 2; }
+if [[ $# == 2 && $2 == streams && -x $1 ]]; then
+  mode=streams
+elif [[ $EUID == 0 && $# == 1 && -x $1 ]]; then
+  mode=pilot
+else
+  echo "Supply a host.test binary and either run the pilot as root or select streams" >&2
+  exit 2
+fi
 suite=$(realpath "$1")
 source_dir=$(cd "$(dirname "$0")" && pwd -P)
 for tool in openssl docker python3 ssh-keygen git curl; do command -v "$tool" >/dev/null; done
-python3 -c 'import requests'
+if [[ $mode == pilot ]]; then python3 -c 'import requests'; fi
 [[ $(docker context inspect --format '{{.Endpoints.docker.Host}}') == unix://* ]]
 [[ -z ${DOCKER_HOST:-} || $DOCKER_HOST == unix://* ]]
 docker info >/dev/null
@@ -53,7 +60,9 @@ done
 
 docker build "${labels[@]}" -t "$image" - <pilot/Dockerfile
 docker network create --internal "${labels[@]}" "$LAB" >/dev/null
-for target in build test prod1 prod2; do
+targets=(build test)
+if [[ $mode == pilot ]]; then targets+=(prod1 prod2); fi
+for target in "${targets[@]}"; do
   openssl rand -hex 24 >"${target}.pwd"
   docker run --detach --name "$LAB-$target" --hostname "$target" --network "$LAB" --network-alias "$target" "${labels[@]}" --cpus=1 --memory 512m --pids-limit 100 "$image" sh -ec 'ssh-keygen -A; exec /usr/sbin/sshd -D -e -o PermitRootLogin=no -o AllowUsers=ci -o DisableForwarding=yes -o PasswordAuthentication=yes -o UsePAM=no -o HostKey=/etc/ssh/ssh_host_ed25519_key' >/dev/null
   printf 'ci:%s\n' "$(cat "${target}.pwd")" | docker exec -i "$LAB-$target" chpasswd
@@ -65,6 +74,14 @@ for target in build test prod1 prod2; do
   docker exec "$LAB-$target" ssh-keygen -lE sha256 -f /etc/ssh/ssh_host_ed25519_key.pub | awk '{print $2}' >"$target.pin"
   grep -q '^SHA256:' "$target.pin"
 done
+if [[ $mode == streams ]]; then
+  export MATRESTRA_P4_FIXTURE="$root"
+  "$suite" -test.v -test.run '^TestOptInP4(Build|Artifacts|Deploy|LargeSource)$' -test.count=1 -test.timeout=10m | tee result.log
+  for case_name in Build Artifacts Deploy LargeSource; do
+    grep -q "^--- PASS: TestOptInP4$case_name " result.log
+  done
+  exit 0
+fi
 for key in prod1 prod2; do
   docker exec -i "$LAB-$key" sh -ec 'cat >/usr/local/bin/check-release;chmod 755 /usr/local/bin/check-release' <<'PROBE'
 #!/bin/sh
