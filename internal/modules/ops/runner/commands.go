@@ -3,12 +3,12 @@ package runner
 import (
 	"bytes"
 	"encoding/json"
-	"path"
 	"slices"
 	"strings"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/ops/domain"
+	"github.com/Yui100901/matrestra/internal/modules/ops/domain/constraints"
 	"github.com/Yui100901/matrestra/internal/platform/sanitize"
 )
 
@@ -26,18 +26,6 @@ type preset struct {
 	Args  []string `json:"args"`
 }
 
-func validArgs(args []string) bool {
-	if len(args) == 0 || len(args) > 32 || !path.IsAbs(args[0]) || path.Clean(args[0]) != args[0] {
-		return false
-	}
-	for _, arg := range args {
-		if len(arg) > 512 || strings.ContainsAny(arg, "\x00\n\r") {
-			return false
-		}
-	}
-	return true
-}
-
 func label(v string) bool {
 	return strings.TrimSpace(v) != "" && len(v) <= 256 && v == sanitize.Redact(v)
 }
@@ -53,7 +41,7 @@ func (c *Config) extend(raw string) bool {
 		}
 		if data[0] == '[' {
 			var args []string
-			if json.Unmarshal(data, &args) != nil || !validArgs(args) {
+			if json.Unmarshal(data, &args) != nil || !constraints.ValidArgs(args) {
 				return false
 			}
 			// Keep the old config digest for already frozen runs and plans.
@@ -63,7 +51,7 @@ func (c *Config) extend(raw string) bool {
 		var cmd commandPolicy
 		d := json.NewDecoder(bytes.NewReader(data))
 		d.DisallowUnknownFields()
-		if d.Decode(&cmd) != nil || !validArgs(cmd.Args) || !label(cmd.Description) ||
+		if d.Decode(&cmd) != nil || !constraints.ValidArgs(cmd.Args) || !label(cmd.Description) ||
 			cmd.Timeout < 0 || cmd.Timeout > 8 || len(cmd.Presets) > 32 {
 			return false
 		}
@@ -73,7 +61,7 @@ func (c *Config) extend(raw string) bool {
 		seen := map[string]bool{}
 		for _, p := range cmd.Presets {
 			if !domain.ID.MatchString(p.ID) || seen[p.ID] || !label(p.Label) || len(p.Args) == 0 ||
-				!validArgs(slices.Concat(cmd.Args, p.Args)) {
+				!constraints.ValidArgs(slices.Concat(cmd.Args, p.Args)) {
 				return false
 			}
 			seen[p.ID] = true
