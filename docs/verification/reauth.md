@@ -169,13 +169,14 @@
 | 复核接口 | 动作和条件 | 基线 | 实际影响 | 拟议交互和理由 | 分支断言 | 结果 |
 | --- | --- | --- | --- | --- | --- | --- |
 | repoReview | 首次保存仓库集合 | 重验 | 记录来源、引用和子模块定义 | 直接，未拉取或执行 | 凭据按来源校验，无构建派发 | 待测 |
-| repoReview | 修订旧集合，增删或替换来源 | 重验 | 整组换版，旧锁定来源可能失效 | 确认，列差异及需要重新锁定的使用方 | 仅新增且无旧依赖时直接，旧修订拒写 | 待测 |
+| repoReview | 向无使用方的集合追加来源 | 重验 | 不替换或移除旧来源 | 直接，仅新增定义 | 复核旧来源及服务端映射，旧修订拒写 | 待测 |
+| repoReview | 删改旧来源、同别名实际地址变化或影响既有使用方 | 重验 | 整组换版，旧锁定来源可能失效 | 确认，列差异及需要重新锁定的使用方 | 重新核对来源、凭据与下游引用 | 待测 |
 | repoReview | repoLock | 无重验 | 拉取并固定提交 | 直接，明确仅锁定 | 来源或凭据变化拒收结果，未启动构建 | 待测 |
 | deliveryBuildReview | 新建构建定义 | 重验 | 保存主机、脚本与输出约束 | 直接，不启动构建 | 成功后任务队列不变 | 待测 |
 | deliveryBuildReview | 修改定义 | 重验 | 原修订失效 | 确认，影响已固定脚本或执行图 | 列主机和脚本差异，禁止静默替换运行版本 | 待测 |
 | targetReview | 新建部署目标 | 重验 | 登记服务器、服务与策略快照 | 直接，未切换任何版本 | 校验主机授权，无远端写入 | 待测 |
 | targetReview | 更新已用目标 | 重验 | 旧计划指向过时修订 | 确认，改变部署落点 | 旧计划不能转向新主机 | 待测 |
-| repoHookReview | 仅编辑触发器草稿 | 本地，新建要求 enabled | 无已保存的停用新入口 | 直接，草稿不产生运行资格 | 区分表单与启用动作，无投递 | 待测 |
+| repoHookReview | 保存未启用的触发器草稿 | 本地，新建要求 enabled | 仅记录停用定义 | 直接，草稿不产生运行资格 | 不要求激活用签名，无投递 | 待测 |
 | repoHookReview | hook，新建、修改或恢复启用 | 重验 | 外部推送可触发已发布版本 | 重验，允许外部事件借当前身份执行 | 绑定来源、签名凭据、规则版本，重复事件单次运行 | 待测 |
 | repoHookReview | poll，新建、修改或恢复启用 | 重验 | 周期拉取变化，可能触发执行 | 重验，允许无人值守触发远端作业 | 绑定间隔和版本，撤权后不运行 | 待测 |
 | repoHookReview | 停用 | 重验 | 阻止尚未开始的投递 | 确认，中止自动化 | 停用与投递并发不再新增运行 | 待测 |
@@ -352,6 +353,41 @@
 | internal/modules/iam/app/authenticator.go#matchingStep | ValidateCustom | #370 动态码时间窗校验，拒绝重复使用 |
 | internal/modules/iam/app/confirmations.go#Confirm | Verify claimFactor | #365 基线共用入口，验证当前密码及已启用的因素 |
 | internal/modules/iam/app/confirmations.go#issueConfirmation | claimFactor | #365 1A 抽取后的核验位置，仅身份重验分支核查动态码 |
+
+## 3A 交付、容器、服务与日志增量登记
+
+| 文件或函数 | 记号 | 用途及工单 |
+| --- | --- | --- |
+| internal/modules/containers/app/decision.go#Apply | ConsumeImpact | #368 复查审批人、操作、目标环境与运行状态 |
+| internal/modules/containers/app/decision.go#Review | Acknowledge | #368 复核撤回、驳回、测试恢复或解除占用 |
+| internal/modules/delivery/app/artifacts.go#Prune | ConsumeImpact | #368 绑定本次受保护和可清理的产物及数量 |
+| internal/modules/delivery/app/artifacts.go#ReviewPrune | Acknowledge | #368 核对可回收范围，不影响已发布或仍被引用的产物 |
+| internal/modules/delivery/app/dispatch.go#Poll | ConsumeImpact | #368 手工轮询只消费指定触发器的轮询确认 |
+| internal/modules/delivery/app/hooks.go#HookApply | ConsumeImpact | #368 停用确认不能用于轮询、恢复或更换执行授权 |
+| internal/modules/delivery/app/hooks.go#HookReview | Acknowledge Acknowledge | #368 手动轮询和停用各自核对当前配置 |
+| internal/modules/delivery/app/migration_change.go#ApplyMigration | ConsumeImpact | #368 交接及作废已有对照证据须匹配当前计划修订 |
+| internal/modules/delivery/app/migration_change.go#ReviewMigration | Acknowledge | #368 核对迁移影响，盘点不执行远端操作 |
+| internal/modules/delivery/app/plan.go#ApplyDeploy | ConsumeImpact | #368 复查测试部署方案、主机和目标状态 |
+| internal/modules/delivery/app/plan.go#ReviewDeploy | Acknowledge | #368 确认本次测试部署，生产分支仍独立审批 |
+| internal/modules/delivery/app/profiles.go#ApplyBuild | ConsumeImpact | #368 修改生效定义时核对当前构建主机 |
+| internal/modules/delivery/app/profiles.go#ReviewBuild | Acknowledge | #368 确认构建所在主机和修订的变动 |
+| internal/modules/delivery/app/reconcile.go#Reconcile | ConsumeImpact | #368 登记后不补发部署，不覆盖已知结果 |
+| internal/modules/delivery/app/reconcile.go#ReviewReconcile | Acknowledge | #368 核对操作编号及未知回执的处置结论 |
+| internal/modules/delivery/app/release_actions.go#ApplyRelease | ConsumeImpact | #368 核对申请修订及驳回或撤回的决定 |
+| internal/modules/delivery/app/release_actions.go#ReviewRelease | Acknowledge | #368 驳回或撤回前展示申请状态变化 |
+| internal/modules/delivery/app/repos.go#Apply | ConsumeImpact | #368 复查仓库修订、关联锁定、启用中的触发器和来源 |
+| internal/modules/delivery/app/repos.go#Review | Acknowledge | #368 显示受影响仓库及重新锁定范围 |
+| internal/modules/delivery/app/targets.go#ApplyTarget | ConsumeImpact | #368 复查原主机、部署路径及使用方修订 |
+| internal/modules/delivery/app/targets.go#ReviewTarget | Acknowledge | #368 修改目标时展示实际绑定变化 |
+| internal/modules/logs/app/sources.go#Apply | ConsumeImpact | #368 保存采集范围并复核通知接收权 |
+| internal/modules/logs/app/sources.go#Review | Acknowledge | #368 启停及改变采集目标时核对来源和投递 |
+| internal/modules/services/app/policy.go#Apply | ConsumeImpact | #368 复查策略、采集器版本和未闭合事件 |
+| internal/modules/services/app/policy.go#Review | Acknowledge | #368 确认调度与告警状态影响 |
+| web/src/features/containers/Record.tsx | containerReview | #368 只对需要确认而不重验的容器操作取票 |
+| web/src/features/delivery/DeploymentDetail.tsx | Sensitive | #368 将部署回执核对移入列表和详情共用组件 |
+| web/src/features/delivery/DeploymentDetail.tsx | deployCheckReview | #368 展示原操作与本次核对结果 |
+| web/src/features/delivery/Hooks.tsx | repoHookReview | #368 停用和手工轮询使用各自的确认 |
+| web/src/features/delivery/ReleaseRecord.tsx | releaseReview | #368 驳回或撤回前核对发布对象与回滚原件 |
 
 ## 2A 节点和接入回归
 
