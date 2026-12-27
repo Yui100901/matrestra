@@ -19,7 +19,9 @@ async function checkReferenceReturn(page, url, refs) {
   assert.ok(await inquiry.isDisabled())
   await verifyCopy(page, '复制引用编号', selected.referenceId)
   await noOverflow(page)
-  await filter.fill('node-A v2')
+  // The search also covers the opaque base32 reference ID. A random
+  // substring like V2 must not turn this wrong-version case into a hit.
+  await filter.fill('node-A v10')
   await text(page, '没有匹配的引用').waitFor()
   assert.equal(await button(page, '复制引用编号').count(), 0)
   await button(page, '清空筛选').click()
