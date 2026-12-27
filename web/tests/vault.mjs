@@ -19,7 +19,9 @@ async function checkReferenceReturn(page, url, refs) {
   assert.ok(await inquiry.isDisabled())
   await verifyCopy(page, '复制引用编号', selected.referenceId)
   await noOverflow(page)
-  await filter.fill('node-A v2')
+  // IDs are searchable too. A random ID may contain V2, but cannot
+  // contain a localized status. These two terms belong to different rows.
+  await filter.fill('node-A 已撤回')
   await text(page, '没有匹配的引用').waitFor()
   assert.equal(await button(page, '复制引用编号').count(), 0)
   await button(page, '清空筛选').click()
@@ -41,6 +43,21 @@ async function checkReferenceReturn(page, url, refs) {
   assert.equal(await inquiry.count(), 1)
   assert.equal(page.url(), url + '/console/references')
   await verifyCopy(page, '复制引用编号', earlier.referenceId)
+
+  // Both the v1 reference's ID and the v2 reference's version should
+  // match. Substitute only the IDs for this final read of the fixture.
+  const overlapping = 'ABCDEV2EFGHIJKLMNOPQR'
+  const fixed = refs.map(r => ({ ...r, referenceId: r.target === 'node-A' ? overlapping : 'QQQQRRRRSSSSTTTTUUUUU' }))
+  await page.route('**/api/v1/vault/references', route => route.fulfill({ json: fixed }), { times: 1 })
+  await page.reload()
+  await filter.fill('v2')
+  assert.equal(await inquiry.count(), 2)
+  await filter.fill('node-A v2')
+  await text(page, '已轮换').waitFor()
+  await verifyCopy(page, '复制引用编号', overlapping)
+  await filter.fill('node-A 已撤回')
+  await text(page, '没有匹配的引用').waitFor()
+  assert.equal(await button(page, '复制引用编号').count(), 0)
 }
 
 async function createCredential(page, name, value) {
