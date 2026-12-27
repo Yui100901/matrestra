@@ -115,7 +115,7 @@ try {
     await button(compare, '关闭记录').click()
     await button(samples, '收起并返回设备').click()
     await compare.getByRole('link', { name: '群组控制', exact: true }).click()
-    await button(compare, '冻结当前成员').waitFor()
+    await button(compare, '新建群控').waitFor()
     await compare.getByRole('link', { name: '设备管理', exact: true }).click()
     await compare.getByRole('link', { name: '设备观测', exact: true }).click()
     await compare.getByText(/最近有效值参与对比 3 \/ 3/).waitFor()
@@ -124,6 +124,8 @@ try {
     await noOverflow(compare)
 
     const group = await open(page.getByRole('link', { name: '群组控制' }))
+    await button(group, '新建群控').click()
+    await choose(group, '目标设备组', groups[0].name + ' · ' + groups[0].id)
     await button(group, '冻结当前成员').click()
     await field(group, 'brightness').fill('40')
     await group.locator('summary').filter({ hasText: '分批设置' }).click()

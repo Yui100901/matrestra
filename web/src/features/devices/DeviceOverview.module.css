@@ -48,7 +48,9 @@
 }
 .device:last-child { border-bottom: 0; }
 .identity { display: grid; min-width: 0; gap: 5px; justify-items: start; }
-.identity > a {
+.name { display: flex; gap: 8px; align-items: center; max-width: 100%; min-width: 0; }
+.name > a {
+  min-width: 0;
   height: auto;
   max-width: 100%;
   padding: 0;

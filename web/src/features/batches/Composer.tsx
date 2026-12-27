@@ -119,7 +119,9 @@ function Snapshots({ client, group, nodes, preview, fresh }: Omit<Plan, 'snapsho
   const [id, pick] = useState('')
   const [review, confirm] = useState(false)
   const { busy, error, run, clear } = useAction()
-  const mine = snapshots.data?.filter(v => v.mine && group.revision === v.group.revision) ?? []
+  const versions = new Map(group.members.map(m => [m.id, m.revision]))
+  const mine = snapshots.data?.filter(v => v.mine && group.revision === v.group.revision &&
+    v.group.members.length === versions.size && v.group.members.every(m => versions.get(m.id) === m.revision)) ?? []
   const current = id ? mine.find(v => v.id === id) : fresh ? undefined : mine[0]
   function freeze() {
     void run(async () => {
@@ -166,15 +168,15 @@ export default function Composer({ client, saved, account }: Editor & { account:
   const valid = params.getAll('group').length === 1 && params.getAll('revision').length === 1
   // A stale handoff must never silently select a different group or revision.
   const group = preset ? options?.find(v => valid && v.id === params.get('group') &&
-    String(v.revision) === params.get('revision')) : id ? options?.find(v => v.id === id) : options?.[0]
+    String(v.revision) === params.get('revision')) : options?.find(v => v.id === id)
   function clearPreset() {
-    replaceQuery(q => { q.delete('group'); q.delete('revision') })
+    replaceQuery(q => { q.delete('group'); q.delete('revision'); q.set('view', 'compose') })
   }
   const error = groups.error || devices.error
   const reload = () => void Promise.all([groups.reload(), devices.reload()])
   useDraft(!!plan)
   return <div className={s.stack}>
-    <Panel title="选择设备组" extra={<Button onClick={reload} disabled={!!plan}>更新成员</Button>}>
+    <Panel title="选择设备组" extra={<Button onClick={() => requestLeave(reload)} disabled={!!plan}>更新成员</Button>}>
       <div className={s.stack}>
         {error ? <ErrorLine error={error} retry={reload} /> : !groups.data || !devices.data ? <LoadState state="loading" /> :
           !options?.length ? account.scoped.includes('nodes.manage') ?
@@ -185,13 +187,17 @@ export default function Composer({ client, saved, account }: Editor & { account:
               </>} /> :
             <NextStep kind="readonly" message="请联系管理员创建含设备的分组，或申请对应节点的管理权限。群控需要冻结成员快照。" /> : <>
             {preset && !group && <Alert type="warning" title="指定分组已变化、不可用或链接不明确，请重新选择。" />}
-            <label className={s.field}>目标设备组<Select aria-label="目标设备组" disabled={!!plan} value={group?.id}
+            <label className={s.field}>目标设备组<Select aria-label="目标设备组" disabled={!!plan} value={group?.id} placeholder="请选择目标设备组"
               onChange={next => requestLeave(() => { clearPreset(); select(next) })} options={options.map(v => ({ value: v.id, label: v.name + ' · ' + v.id }))} /></label>
-            {!plan && group && <Snapshots key={group.id + group.revision} client={client} nodes={devices.data}
-              group={group} fresh={preset} preview={preview} />}
+            {group && <div hidden={!!plan} inert={!!plan}>
+              <div className={s.stack}>
+                <Snapshots key={JSON.stringify([group.id, group.revision, group.members])} client={client} nodes={devices.data}
+                  group={group} fresh={preset} preview={preview} />
+              </div>
+            </div>}
           </>}
       </div>
     </Panel>
-    {plan && <CheckBatch batch={plan} client={client} saved={v => { clearPreset(); saved(v) }} close={() => preview(undefined)} />}
+    {plan && <CheckBatch batch={plan} client={client} saved={saved} close={() => preview(undefined)} />}
   </div>
 }
