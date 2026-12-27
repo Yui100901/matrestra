@@ -11,6 +11,7 @@ const runState: Record<string, string> = { running: '执行中', paused: '已暂
 const outdated = (review: OpsPreview) => !!review.planRevision && review.planRevision !== review.definition.revision
 
 export function warning(review: OpsPreview) {
+  if (review.action === 'retire') return '永久结束这次旧运行的未派发项。不能继续或重试，保留已执行结果和历史。此次不会连接主机或补发命令。'
   if (outdated(review)) return '原运行引用的方案已更新。继续提交会被调度器阻断，不会向旧目标重发操作。重叠保护解除后，新定时计划可以继续调度。'
   const { action, definition: d, previous } = review
   switch (action) {
@@ -35,16 +36,30 @@ function effect({ definition: d }: OpsPreview) {
 }
 
 export default function Impact({ review, actor }: { review: OpsPreview; actor: string }) {
-  const { definition: d, action, previous } = review
-  const dispatch = !outdated(review) && action !== 'resolve' && (action !== 'save' || !!d.cron)
+  const { definition: d, action, previous, replacement } = review
+  const current = replacement?.definition
+  const dispatch = !outdated(review) && action !== 'resolve' && action !== 'retire' && (action !== 'save' || !!d.cron)
   return <div className={s.stack}>
     <div>{d.name} · {actions[d.kind]} · {actor}</div>
     {d.id && <div className={s.code}>方案 {d.id} · 修订 {d.revision}</div>}
     {outdated(review) && <div>当前方案修订 {review.planRevision}，与本次运行不一致。</div>}
     {review.run && <div className={s.code}>运行 {review.run.id} · 修订 {review.run.revision}</div>}
+    {action === 'retire' && replacement && current && <>
+      <div className={s.note}>
+        <strong>当前方案　{current.name} · 修订 {current.revision}</strong>
+        <div className={s.code}>{actions[current.kind]}　{current.command || current.path}</div>
+        <div className={s.code}>当前目标　{current.nodes.join('、')}</div>
+        {current.cron ? <>
+          <div>{schedule(current)} · 下次计划时间（本地）{new Date(replacement.nextAt).toLocaleString()}</div>
+          <div>仅解除本次运行的重叠保护。到时仍会核对其他未结束运行、权限、目标和凭据。</div>
+        </> : <div>当前为手动方案，结束旧运行不会启用定时计划。</div>}
+      </div>
+      <div className={s.code}>处置工单　{review.evidence}</div>
+      <strong>以下 {review.targets.length} 台不再派发旧操作</strong>
+    </>}
     {review.affected && <div className={s.note}>
       <strong>以下运行将不能继续派发或重试，已发出的操作不会自动撤销。结果未知时仍须登记核对依据。</strong>
-      {d.cron && <div>若旧运行仍在执行、暂停或待核对，新计划将跳过该次调度。凭据或目标改变后，旧运行可能无法继续，请先核对。</div>}
+      {d.cron && <div>若旧运行仍在执行、暂停或待核对，新计划将跳过该次调度。旧版暂停项需原运行人另行确认结束。</div>}
       {review.affected.map(r => <div key={r.id} className={s.code}>{r.name} · {r.id} · 运行修订 {r.revision} · 方案修订 {r.planRevision} · {runState[r.status]} · 涉及主机 {r.nodes.join('、')}</div>)}
     </div>}
     {previous && <div className={s.note}>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input, Select, Tag } from 'antd'
-import type { OpsChange, OpsDefinition, OpsDetail, OpsPreview, OpsResult } from '../../api/generated'
+import type { OpsChange, OpsDefinition, OpsDetail, OpsPreview, OpsResult, OpsSummary } from '../../api/generated'
 import { newRequestId } from '../../api/requestId'
 import NextStep from '../../patterns/NextStep'
 import CopyableID from '../../patterns/CopyableID'
@@ -20,7 +20,8 @@ import s from '../../patterns/Fields.module.css'
 
 const time = (at: number) => at ? new Date(at).toLocaleString() : '手动'
 const statuses: Record<string, string> = { pending: '未开始', inflight: '已派发', running: '执行中', review: '待核对', unknown: '结果未知', blocked: '已阻断', success: '已成功', failed: '已失败', paused: '已暂停', missed: '漏跑已跳过', catchup: '已补跑', overlap: '上次未结束', scheduled: '已调度' }
-const verbs: Record<string, string> = { save: '保存方案', run: '立即执行', retry: '重试明确失败项', resume: '继续未开始项', resolve: '登记核对结果' }
+const verbs: Record<string, string> = { save: '保存方案', run: '立即执行', retry: '重试明确失败项', resume: '继续未开始项', resolve: '登记核对结果', retire: '结束未派发项' }
+const runState = (v: OpsSummary) => v.stopped ? '已结束 · 未派发 ' + v.stopped : statuses[v.status]
 
 export default function Ops({ account, client }: Context) {
   const { params, replaceQuery } = useNavigation()
@@ -45,6 +46,10 @@ export default function Ops({ account, client }: Context) {
       }}>刷新</Button>
   }
   const [resolution, record] = useState({ node: '', outcome: 'success', evidence: '' })
+  const [evidence, setEvidence] = useState('')
+  const paused = detail?.summary.status === 'paused' && detail.summary.pending > 0 && !!detail.definition.id
+  const current = paused ? list.data?.plans.find(p => p.definition.id === detail.definition.id)?.definition : undefined
+  const stalePause = paused && current && current.revision > detail.definition.revision
   useDraft(!!draft)
   const kinds = Object.keys(point).filter(k => account.scoped.includes(point[k] || '') && (point[k] !== 'ops.lifecycle' || list.data?.lifecycle))
   const canSelect = account.scoped.includes('nodes.read')
@@ -70,6 +75,7 @@ export default function Ops({ account, client }: Context) {
   function load(id: string) {
     void run(async () => {
       record({ node: '', outcome: 'success', evidence: '' })
+      setEvidence('')
       show(await client.call('opsDetail', { id, revision: 0 }))
       await list.reload()
     })
@@ -82,7 +88,10 @@ export default function Ops({ account, client }: Context) {
   const initialRun = params.get('run')
   const linked = useQuery(client, 'opsDetail', { id: initialRun ?? '', revision: 0 }, !!initialRun)
   useEffect(() => {
-    if (!draft && linked.data?.summary.id === initialRun) show(linked.data)
+    if (!draft && linked.data?.summary.id === initialRun) {
+      setEvidence('')
+      show(linked.data)
+    }
   }, [initialRun, linked.data])
   const batches = batch.split(/[,，]/).map(v => Number(v.trim()))
   const split = draft && batches.every(n => Number.isInteger(n) && n > 0 && n <= 8) && batches.reduce((a, b) => a + b, 0) === draft.nodes.length
@@ -95,7 +104,8 @@ export default function Ops({ account, client }: Context) {
     edit(undefined)
     show(undefined)
     report(plan.action === 'save' ? '已保存' + (plan.definition.cron ? '定时' : '手动') + '方案 · ' + plan.definition.name :
-      plan.action === 'run' && plan.definition.kind === 'read' ? '已提交本次读取' : verbs[plan.action] + '已受理')
+      plan.action === 'retire' ? '已结束旧运行，未派发新操作' :
+        plan.action === 'run' && plan.definition.kind === 'read' ? '已提交本次读取' : verbs[plan.action] + '已受理')
     if (receipt.runId) track(receipt.runId)
     else {
       if (selected && selected !== receipt.planId) replaceQuery(p => p.set('plan', receipt.planId))
@@ -104,10 +114,10 @@ export default function Ops({ account, client }: Context) {
   }
   function prepare(action: string) {
     if (review) return
-    const definition = draft ? { ...draft, batches } : fresh()
+    const definition = draft ? { ...draft, batches } : action === 'retire' && detail ? detail.definition : fresh()
     const input: OpsChange = { action, definition, requestId: action === 'run' || action === 'save' && !draft?.id ? requestId : undefined,
       run: draft ? { id: '', revision: 0 } : { id: detail?.summary.id || '', revision: detail?.summary.revision || 0 },
-      ...(action === 'resolve' ? resolution : { node: '', outcome: '', evidence: '' }) }
+      ...(action === 'resolve' ? resolution : { node: '', outcome: '', evidence: action === 'retire' ? evidence : '' }) }
     void run(async () => {
       const plan = await client.call('opsPreview', input)
       if (plan.requiresConfirmation || plan.requiresProof) confirm(plan)
@@ -116,14 +126,15 @@ export default function Ops({ account, client }: Context) {
   }
   function result(v: OpsResult, i: number, history: boolean) {
     const name = detail?.targets.find(n => n.node === v.node)?.name
+    const stopped = v.status === 'blocked' && v.attempt === 0 && !!v.evidence
     return <div key={i} className={s.row}>
       <div className={s.grow}>
-        <strong>{name}</strong> · 第 {v.batch} 批 · 尝试 {v.attempt} 次 <Tag>{statuses[v.status]}</Tag>
-        {v.exit >= 0 && <div>退出码 {v.exit} {v.retryable && ' · 可重试'}</div>}
+        <strong>{name}</strong> · 第 {v.batch} 批 · 尝试 {v.attempt} 次 <Tag>{stopped ? '已结束，未派发' : statuses[v.status]}</Tag>
+        {v.exit >= 0 && <div>退出码 {v.exit} {v.retryable && !detail?.summary.stopped && (!paused || current && !stalePause) && ' · 可重试'}</div>}
         {v.before && <div className={s.code}>执行前　{v.before}</div>}
         {v.after && <div className={s.code}>执行后　{v.after} {v.changed && ' · 配置有差异'}</div>}
         {v.output && <pre className={s.wrap}>{v.output}</pre>}
-        {v.evidence && <div>核对依据　{v.evidence}</div>}
+        {v.evidence && <div className={s.code}>{stopped ? '处置工单' : '核对依据'}　{v.evidence}</div>}
       </div>
       {!history && v.status === 'unknown' && account.scoped.includes('ops.reconcile') && <Button onClick={() => record({ node: v.node, outcome: 'success', evidence: '' })}>核对此主机</Button>}
     </div>
@@ -192,6 +203,7 @@ export default function Ops({ account, client }: Context) {
             <div className={s.grow}><strong>{v.definition.name}</strong> · {v.definition.nodes.length} 台
               <div className={s.muted}>{time(v.nextAt)} {v.definition.zone}</div>
             </div>
+            {v.earlierPause && <Button disabled={busy} onClick={() => v.earlierPause && load(v.earlierPause.id)}>查看旧暂停项</Button>}
             <Button onClick={() => start(v.definition)}>查看方案</Button>
           </div>)}
         </Panel>
@@ -206,11 +218,20 @@ export default function Ops({ account, client }: Context) {
       <div className={s.stack}>
         {detail && <Panel title={detail.summary.name} extra={<Button disabled={busy} onClick={() => load(detail.summary.id)}>刷新进度</Button>}>
           <div className={s.stack}>
-            <div>{statuses[detail.summary.status]} · 失败 {detail.summary.failed} · 待核对 {detail.summary.unconfirmed} · 未开始 {detail.summary.pending}</div>
+            <div>{runState(detail.summary)} · 失败 {detail.summary.failed} · 待核对 {detail.summary.unconfirmed} · 未开始 {detail.summary.pending}</div>
             <div>运行 <CopyableID value={detail.summary.id} label="复制运行编号" /> · 成员 <CopyableID value={detail.summary.member} label="复制成员标识" /></div>
             <div>固定批次 {detail.definition.batches.join(' / ')} · 累计失败阈值 {detail.definition.threshold}</div>
             {detail.results.map((v, i) => result(v, i, false))}
-            {detail.summary.status !== 'running' && !detail.summary.unconfirmed && <div className={s.actions}>
+            {paused && list.data && !current && <div className={s.note}>当前方案不可见。请刷新进度并核对权限，旧运行仍会保持暂停。</div>}
+            {stalePause && !detail.summary.unconfirmed && !detail.results.some(v => v.status === 'inflight' || v.status === 'unknown') && <div className={s.stack} inert={busy}>
+              <div className={s.note}>方案已换版，本次运行无法继续或重试。{current.cron && '旧运行结束前，同一方案的定时任务仍会跳过。'}</div>
+              {account.scoped.includes('ops.retire') ? <>
+                <label className={s.field}>处置工单<Input maxLength={80} value={evidence} placeholder="例如 OPS-204" onChange={e => setEvidence(e.target.value)} /></label>
+                <div className={s.muted}>以英文字母或数字开头，可含点、短横线和下划线。</div>
+                <Button danger disabled={!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(evidence)} onClick={() => prepare('retire')}>{verbs.retire}</Button>
+              </> : <div>请申请相关主机的「结束旧版运行的未派发项」权限。</div>}
+            </div>}
+            {list.data && (!paused || current && !stalePause) && !detail.summary.stopped && detail.summary.status !== 'running' && !detail.summary.unconfirmed && <div className={s.actions}>
               {detail.results.some(v => v.retryable) && <Button onClick={() => prepare('retry')}>{verbs.retry}</Button>}
               {!!detail.summary.pending && <Button onClick={() => prepare('resume')}>{verbs.resume}</Button>}
             </div>}
@@ -226,7 +247,7 @@ export default function Ops({ account, client }: Context) {
         <Panel title="执行历史" extra={refreshButton('执行历史')}>
           {list.data?.runs.length === 0 && <NextStep kind="empty" message="执行过的批次会在这里显示进度和核对结果。" />}
           {list.data?.runs.map(v => <div key={v.id} className={s.row}>
-            <div className={s.grow}><strong>{v.name}</strong> · {statuses[v.status]} · 失败 {v.failed}
+            <div className={s.grow}><strong>{v.name}</strong> · {runState(v)} · 失败 {v.failed}
               <div className={s.muted}>{time(v.startedAt)} · {actions[v.kind]}</div>
             </div>
             <Button onClick={() => load(v.id)}>逐台结果</Button>

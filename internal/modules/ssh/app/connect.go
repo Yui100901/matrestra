@@ -85,17 +85,32 @@ func (s *Service) Candidate(ctx context.Context, tx *sql.Tx, a access.Subject, i
 	return s.assess(ctx, tx, a, id, "ssh.use")
 }
 
-func (s *Service) assess(ctx context.Context, tx *sql.Tx, a access.Subject, id, point string) (contract.Target, string, error) {
-	var t contract.Target
+func (s *Service) trusted(ctx context.Context, tx *sql.Tx, a access.Subject, id, point string) (api.SSHBinding, string, error) {
 	_, b, err := s.load(ctx, tx, a, id, point)
 	if err != nil {
-		return t, "permission", err
+		return api.SSHBinding{}, "permission", err
 	}
 	if b.State == "unconfigured" {
-		return t, "unconfigured", access.ErrConflict
+		return api.SSHBinding{}, "unconfigured", access.ErrConflict
 	}
 	if b.State != "trusted" || b.Trusted.Fingerprint == "" || b.Trusted != b.Observed {
-		return t, "untrusted", access.ErrConflict
+		return api.SSHBinding{}, "untrusted", access.ErrConflict
+	}
+	return b, "", nil
+}
+
+// TrustedBinding checks a recorded host for reconciliation only. It does
+// not resolve credentials or supply a Target suitable for Connect.
+func (s *Service) TrustedBinding(ctx context.Context, tx *sql.Tx, a access.Subject, id string) (api.SSHBinding, error) {
+	b, _, err := s.trusted(ctx, tx, a, id, "ssh.use")
+	return b, err
+}
+
+func (s *Service) assess(ctx context.Context, tx *sql.Tx, a access.Subject, id, point string) (contract.Target, string, error) {
+	var t contract.Target
+	b, reason, err := s.trusted(ctx, tx, a, id, point)
+	if err != nil {
+		return t, reason, err
 	}
 	t.Binding = b
 	t.Reference, err = s.reference(ctx, tx, a, b)

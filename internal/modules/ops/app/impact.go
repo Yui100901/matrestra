@@ -30,6 +30,9 @@ func (s *Service) affected(ctx context.Context, tx *sql.Tx, a access.Subject, d 
 			return nil, err
 		}
 		plan := r.Frozen.Change.Definition
+		if r.Summary.Stopped > 0 {
+			continue
+		}
 		overlap := d.Cron != "" && (r.Summary.Status == "running" || r.Summary.Status == "paused" || r.Summary.Status == "review")
 		if plan.OpsRef != d.OpsRef && !overlap {
 			continue
@@ -68,7 +71,7 @@ func (p confirmation) preview() api.OpsPreview {
 	f := p.Frozen
 	ch := f.Change
 	out := api.OpsPreview{ID: p.ID, Action: ch.Action, Definition: ch.Definition, Excluded: p.Excluded, Affected: p.Affected, PlanRevision: p.PlanRevision,
-		ExpiresAt: p.Expires, Previous: p.Previous, RequiresConfirmation: !p.direct(), RequiresProof: p.requiresProof()}
+		ExpiresAt: p.Expires, Previous: p.Previous, Replacement: p.Replacement, RequiresConfirmation: !p.direct(), RequiresProof: p.requiresProof()}
 	if ch.Run.ID != "" {
 		out.Run, out.Outcome, out.Evidence = &ch.Run, ch.Outcome, ch.Evidence
 	}
@@ -78,7 +81,9 @@ func (p confirmation) preview() api.OpsPreview {
 		if out.Run != nil && !slices.Contains(p.Selected, target.Node) {
 			continue
 		}
-		target.SSHUser = f.Hosts[i].Binding.User
+		if ch.Action != "retire" {
+			target.SSHUser = f.Hosts[i].Binding.User
+		}
 		out.Targets = append(out.Targets, target)
 	}
 	return out
