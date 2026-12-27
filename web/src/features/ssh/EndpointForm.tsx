@@ -31,6 +31,6 @@ export default function EndpointForm({ initial, existing, busy, save, close }: {
       <Button type="primary" disabled={!valid} loading={busy} onClick={() => save(draft)}>预览端点变更</Button>
       <Button disabled={busy} onClick={close}>取消端点编辑</Button>
     </div>
-    <span className={s.muted}>保存端点会更新节点修订。原配置需重新绑定并核对主机身份。</span>
+    <span className={s.muted}>保存会更新服务器的连接地址。原配置需重新绑定并核对主机身份。</span>
   </div>
 }

@@ -73,8 +73,8 @@ export default function ServerEditor({ client, server, endpoint, remove, close, 
     })
   }
   useEffect(() => {
-    if (remove) save()
-  }, [remove])
+    if (remove || endpoint) save()
+  }, [remove, endpoint])
   if (review) {
     const { impact, change } = review
     if (remove && impact.referenced) return <Review title="服务器仍在使用" open action="知道了" close={close} confirm={close}>
@@ -85,13 +85,13 @@ export default function ServerEditor({ client, server, endpoint, remove, close, 
       danger={remove ? '移除后不能再通过平台连接此服务器。不会删除远端文件。' : '修改连接信息会让原绑定失效，之后请重新核验 SSH 指纹。'}
       acknowledge={() => client.call('nodeReview', { change })}
       unchanged={async () => JSON.stringify(await client.call('nodePreview', change)) === JSON.stringify(impact)}
-      close={() => remove ? close() : ask(undefined)} submit={token => submit(change, token)}>
+      close={() => remove || endpoint ? close() : ask(undefined)} submit={token => submit(change, token)}>
       <Details values={[[remove ? '服务器' : '原服务器', server?.name], ['当前地址', <Addresses endpoints={server?.endpoints ?? []} />]]} />
       {!remove && <><strong>更新为 {change.name}</strong><Addresses endpoints={change.endpoints} /></>}
       <References impact={impact} retiring={!!remove} />
     </Sensitive>
   }
-  if (remove) return error ? <Review open title="无法核对引用" action="重试" confirm={() => save()} close={close} error={error} disabled={busy}>
+  if (remove || endpoint) return error ? <Review open title="无法核对引用" action="重试" confirm={() => save()} close={close} error={error} disabled={busy}>
     {name}<Addresses endpoints={endpoints} />
   </Review> : <span role="status">正在核对引用…</span>
   return <Modal open title={server ? '编辑服务器' : '接入服务器'} width={650}

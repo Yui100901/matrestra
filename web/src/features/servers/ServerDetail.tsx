@@ -51,7 +51,7 @@ export default function ServerDetail({ context, server, groups, status, manage, 
       </>}
     </>} />
     <div className={css.actions}><div className={css.endpoint}>{addresses(server) || '尚未登记地址'}</div>
-      <Access status={status} />
+      {tab !== 'ssh' && <Access status={status} />}
       {groups.map(v => <Tag className={css.tag} key={v.id} color="cyan">{v.name}</Tag>)}
       {server.profile.tags.map(v => <Tag className={css.tag} key={v}>{v}</Tag>)}
     </div>

@@ -119,6 +119,7 @@ export default function Servers(context: Context) {
         edit={(remove, endpoint) => open({ server: target, remove, endpoint })} /> : <>
       <PageHeader title="服务器管理" actions={<>
         {read && <Button icon={<ReloadOutlined />} onClick={refresh}>刷新</Button>}
+        {canOperate && <PageLink to="ops" params={{ view:'targets' }} label="常用目标" />}
         {editGroups && <Button onClick={() => amend({})}>新建分组</Button>}
         {create && <Button type="primary" icon={<PlusOutlined />} onClick={() => open({})}>接入服务器</Button>}
       </>} />
@@ -174,6 +175,7 @@ export default function Servers(context: Context) {
                 <strong>已选 {picked.length} 台</strong>
                 {Monitoring && !blocked && !overLimit && <PageLink to="servers" label="对比所选" params={{ view:'compare', nodes:picked.join(',') }} />}
                 {canGroup && <Button onClick={() => amend({ ids: picked })}>所选建组</Button>}
+                {canOperate && !overLimit && <PageLink to="ops" label="保存为常用目标" params={{ view:'targets', nodes:picked.join(',') }} />}
                 {!blocked && !overLimit && <PageLink to="ops" label="群体控制" params={{ nodes: picked.join(','), kind:'command' }} />}
                 <Button type="text" icon={<CloseOutlined />} onClick={() => select([])}>清空选择</Button>
               </>}

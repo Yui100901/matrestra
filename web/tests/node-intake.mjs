@@ -191,12 +191,11 @@ async function checkWidth(browser, viewport) {
     assert.equal(await limited.getByRole('link', { name: '查看新节点' }).count(), 0)
     assert.deepEqual(forbidden, [])
 
-    // The server committed, but the response was lost. No automatic replay.
-    await page.goto(url + '/console/ssh')
-    await page.getByRole('link', { name: '登记服务器' }).click()
-    await text(page, '服务器 · 服务器（内置） · 版本 1').waitFor()
+    // A type publication committed, but its response was lost. Never replay it.
+    await page.goto(url + '/console/devices')
+    await page.getByRole('link', { name: '登记设备节点' }).click()
     await fill('节点名称', '一号机')
-    await click('创建服务器类型')
+    await click('创建设备类型')
     assert.ok(await box(page, '节点类别').isDisabled())
     await fill('类型名称', '采集机')
     await click('比较并预览')
@@ -213,13 +212,13 @@ async function checkWidth(browser, viewport) {
     assert.equal(await field(page, '节点名称').inputValue(), '一号机')
     await choose(page, '选择节点类型', '采集机 · 版本 1')
     await click('添加端点')
-    assert.equal(await field(page, '端点1端口').inputValue(), '22')
-    await fill('端点1名称', 'SSH')
-    await fill('端点1主机', 'ssh.example.org')
+    await fill('端点1端口', '443')
+    await fill('端点1名称', '状态接口')
+    await fill('端点1主机', 'status.example.org')
     await click('保存节点')
     await text(page, '已保存 一号机 · 修订 1').waitFor()
     assert.equal(published.length, 2)
-    assert.equal(saves.at(-1).endpoints[0].transport, 'ssh')
+    assert.equal(saves.at(-1).endpoints[0].port, 443)
 
     // New releases cannot silently replace the selected contract, even if
     // they appear after selection. Preserve historical pins only after review.
@@ -250,13 +249,17 @@ async function checkWidth(browser, viewport) {
     await text(page, '设备 · 新流量表 · 版本 2').waitFor()
     await click('添加端点')
     await fill('端点1主机', 'old.example.org')
+    await choose(page, '端点1绑定能力', '属性 · flow')
+    await page.keyboard.press('Escape')
     await choose(page, '选择节点类型', '采集机 · 版本 1')
     await confirm('取消', '核对类型变化')
     assert.equal(await field(page, '端点1主机').inputValue(), 'old.example.org')
     await choose(page, '选择节点类型', '采集机 · 版本 1')
     await confirm('确认切换', '核对类型变化')
-    await text(page, '服务器 · 采集机 · 版本 1').waitFor()
-    assert.equal(await field(page, '端点1主机').count(), 0)
+    await text(page, '设备 · 采集机 · 版本 1').waitFor()
+    assert.equal(await field(page, '端点1主机').inputValue(), 'old.example.org')
+    await text(page, '属性 · flow').filter({ visible: true }).first().waitFor({ state: 'hidden' })
+    assert.equal(await page.locator('.ant-select-selection-item[title="属性 · flow"]').count(), 0)
     await click('取消')
 
     // An acknowledged HTTP write with a lost response must become visible

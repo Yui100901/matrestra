@@ -66,22 +66,23 @@ try {
       if (!rootFile) await assign(admin, url, user.id, '节点接入', ['nodes.types', 'nodes.define', 'nodes.create', 'nodes.read', 'vault.manage',
         'vault.use', 'ssh.read', 'ssh.manage', 'ssh.trust', 'ssh.observe', 'ssh.probe'])
       await assign(admin, url, reader.id, '只读 SSH', ['ssh.read'])
-      await visitor.goto(url + '/console/ssh')
+      await visitor.goto(url + '/console/servers')
       await text(visitor, '没有访问权限').waitFor()
-      assert.equal(await visitor.getByRole('link', { name: 'SSH 主机连接', exact: true }).count(), 0)
+      assert.equal(await visitor.getByRole('link', { name: '服务器管理', exact: true }).count(), 0)
       await assign(admin, url, reader.id, '查看节点', ['nodes.read', 'catalog.read'])
       const lamp = await api(owner, url, 'nodes/types/publish', {
         definition: { name: '基础灯具', kind: 'device', schema: { properties: [], events: [], actions: [] } },
       })
       await api(owner, url, 'nodes/save', { change: { action: 'create', name: '大厅灯具', typeId: lamp.id, version: 1, endpoints: [] } })
-      await visitor.goto(url + '/console/ssh')
-      await text(visitor, '请联系管理员登记服务器，并分配节点和 SSH 的查看权限。').waitFor()
+      await visitor.goto(url + '/console/servers')
+      await text(visitor, '请联系管理员分配可见的服务器。').waitFor()
       assert.equal(await visitor.getByRole('link', { name: /登记服务器|创建服务器类型|分配连接引用|前往 SSH 接入/ }).count(), 0)
-      await owner.goto(url + '/console/ssh')
-      await text(owner, '当前没有可见服务器。请先登记服务器节点，核对节点与 SSH 授权。').waitFor()
+      await owner.goto(url + '/console/servers')
+      await text(owner, '还没有服务器').waitFor()
       assert.equal(await text(owner, '大厅灯具').count(), 0)
-      await owner.getByRole('link', { name: '登记服务器' }).click()
-      await text(owner, '正在登记服务器节点，可先建档，也可填写 SSH 地址和端口。').waitFor()
+      await owner.getByRole('button', { name: /接入服务器$/ }).click()
+      await field(owner, '主机地址').waitFor()
+      await button(owner, '取消').click()
       await noOverflow(owner)
       const definition = await api(owner, url, 'nodes/types/publish', {
         definition: { name: '构建节点', kind: 'server', schema: { properties: [], events: [], actions: [] } },
@@ -106,8 +107,8 @@ try {
         await api(owner, url, 'me/authenticator/enable', { code: authenticatorCode(factor.secret) })
       }
       const open = async page => {
-        await page.goto(url + '/console/ssh')
-        await page.getByRole('heading', { name: 'SSH 主机连接', exact: true }).waitFor()
+        await page.goto(url + '/console/servers')
+        await page.getByRole('heading', { name: '服务器管理', exact: true }).waitFor()
         const requests = []
         const trace = r => {
           const path = new URL(r.url()).pathname
@@ -116,16 +117,16 @@ try {
         page.on('request', trace)
         const [detail] = await Promise.all([
           page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/ssh/detail'),
-          page.getByRole('link', { name: '前往 SSH 接入' }).click(),
+          page.getByRole('link', { name: 'SSH 接入', exact: true }).click(),
         ])
         assert.equal(detail.status(), 200, 'load scoped SSH detail')
-        assert.equal(new URL(page.url()).searchParams.get('node'), node.id)
-        await text(page, 'SSH 接入').waitFor()
+        assert.equal(new URL(page.url()).searchParams.get('server'), node.id)
+        await button(page, 'SSH 接入').waitFor()
         await text(page, '最近连通测试 · 当前配置暂无测试记录').waitFor()
         await button(page, '刷新 SSH 接入').waitFor()
         await noOverflow(page)
-        assert.equal(new URL(page.url()).searchParams.get('connect'), '1')
-        assert.ok(requests.every(path => path === '/api/v1/ssh/detail' ||
+        assert.equal(new URL(page.url()).searchParams.get('tab'), 'ssh')
+        assert.ok(requests.every(path => path === '/api/v1/ssh/detail' || path === '/api/v1/ssh/statuses' ||
           page === owner && path === '/api/v1/vault/references'), 'opening the guide must not operate the host')
         assert.equal(requests.filter(p => p === '/api/v1/ssh/detail').length, 1)
         page.off('request', trace)
@@ -171,27 +172,22 @@ try {
       await text(visitor, '等待观测').waitFor()
       for (const name of ['保存接入配置', '核对接入变更', '观测主机指纹', '核验主机指纹', '只读连通测试']) assert.equal(await button(visitor, name).count(), 0)
       const checkProfile = async () => {
-        await text(visitor, '等待观测').waitFor()
-        assert.equal(visitor.url(), url + '/console/nodes?node=' + node.id)
+        await visitor.waitForURL(url + '/console/servers?server=' + node.id)
+        await button(visitor, 'SSH 接入').click()
         const section = visitor.getByRole('region', { name: 'SSH 接入状态' })
         await text(section, 'runner@127.0.0.1:' + remote.port).waitFor()
         await section.getByText(/尚未核验/).waitFor()
-        await button(section, '查看 SSH 接入').waitFor()
         await noOverflow(visitor)
       }
       await visitor.goto(url + '/console/catalog')
       await visitor.getByRole('article', { name: node.name }).getByRole('link', { name: '节点详情' }).click()
       await checkProfile()
-      await visitor.goto(url + '/console/nodes')
-      await field(visitor, '搜索节点').fill(node.name)
-      await button(visitor, '节点详情').click()
+      await visitor.goto(url + '/console/servers')
+      await field(visitor, '搜索服务器').fill(node.name)
+      await button(visitor, '查看详情').click()
       await checkProfile()
       await visitor.setViewportSize({ width: 320, height: 844 })
-      await visitor.goto(url + '/console/home')
-      await button(visitor, '打开导航').click()
-      await field(visitor.getByRole('navigation', { name: '功能导航' }), '查找菜单').fill(node.name)
-      await button(visitor, '在节点中搜索').click()
-      await visitor.getByRole('link', { name: '节点详情 · ' + node.name + ' · ' + node.id }).click()
+      await visitor.goto(url + '/console/nodes?node=' + node.id)
       await checkProfile()
       const basic = await browser.newPage()
       const limited = await member(admin, basic, url, 'basic', '仅查看节点', space)
@@ -201,8 +197,8 @@ try {
         const path = new URL(r.url()).pathname
         if (/^\/api\/v1\/(ssh|vault)\//.test(path)) leaked.push(path)
       })
-      await basic.goto(visitor.url())
-      await text(basic, '此类节点可作为静态资源使用，无需完成联网接入。').waitFor()
+      await basic.goto(url + '/console/servers?server=' + node.id)
+      await text(basic, '服务器已登记').waitFor()
       assert.equal(await basic.getByRole('region', { name: 'SSH 接入状态' }).count(), 0)
       assert.deepEqual(leaked, [])
       await basic.close()
