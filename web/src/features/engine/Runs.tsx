@@ -107,6 +107,8 @@ export default function Runs({ context: { client }, base, close, tab }: {
       <label className={s.field}>手动入口<Select aria-label="手动入口" options={manual.map(n => ({ value: n.id, label: n.label || n.id }))}
         value={current.id} onChange={id => { if (!busy) { select(id); change([]); update(false); reset(requestKey()) } }} /></label>
       <PinnedInputs client={client} nodes={[current]} />
+      {project?.renderVariables(current.parameters ?? [], { inputs, disabled: busy || confirm,
+        fill: values => { change(values); update(true); reset(requestKey()) } })}
       <Parameters key={current.id} source="MANUAL" ports={current.parameters ?? []} inputs={inputs}
         renderResource={(p, v, update) => project?.renderResource(p, v, update, busy || confirm)}
         set={v => { if (!busy && !confirm) { change(v); update(!!v.length); reset(requestKey()) } }} />

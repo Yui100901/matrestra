@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent } from 'react'
 import { Button, Tooltip } from 'antd'
-import { ApartmentOutlined, BranchesOutlined, CheckOutlined, ClockCircleOutlined, ExclamationCircleOutlined, MinusOutlined, PlusOutlined, PlayCircleOutlined } from '@ant-design/icons'
+import { ApartmentOutlined, BranchesOutlined, CheckOutlined, ClockCircleOutlined, CodeOutlined, DeploymentUnitOutlined, ExclamationCircleOutlined, ForkOutlined, MinusOutlined, PlusOutlined, PlayCircleOutlined } from '@ant-design/icons'
 import type { GraphDraft, GraphNode, StepSpec } from '../../api/generated'
 import { coord, specFor, title } from './model'
 import c from './Editor.module.css'
@@ -21,14 +21,18 @@ function icon(type: string) {
     case 'engine.end': return <CheckOutlined />
     case 'engine.branch': case 'engine.switch': return <BranchesOutlined />
     case 'engine.wait': return <ClockCircleOutlined />
+    case 'delivery.shell': return <CodeOutlined />
+    case 'delivery.deploy': return <DeploymentUnitOutlined />
+    case 'engine.call': return <ForkOutlined />
     default: return <ApartmentOutlined />
   }
 }
 type Props = {
   draft: GraphDraft; catalog: StepSpec[]; selected?: string; choose?: (id: string) => void
+  marked?: Set<string>; toggle?: (id: string) => void
   update?: (node: GraphNode) => void; invalid?: Set<string>; fitKey?: number
 }
-export default function Canvas({ draft, catalog, selected, choose, update, invalid, fitKey }: Props) {
+export default function Canvas({ draft, catalog, selected, choose, update, invalid, fitKey, marked, toggle }: Props) {
   const root = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
   const [view, pan] = useState<View>(defaultView)
@@ -159,8 +163,8 @@ export default function Canvas({ draft, catalog, selected, choose, update, inval
         {Array.from(nodes.values()).map(n => {
           const error = invalid?.has(n.id) || !specFor(n, catalog)
           return <button type="button" className={c.node} key={n.id} style={{ left: n.x, top: n.y }}
-            aria-label={'节点 ' + n.id} aria-pressed={n.id === selected} data-kind={n.type} data-error={!!error}
-            onPointerDown={e => down(e, n)} onClick={() => choose?.(n.id)} onFocus={() => reveal(n)} onKeyDown={e => keys(e, n)}>
+            aria-label={'节点 ' + n.id} aria-pressed={marked ? marked.has(n.id) : n.id === selected} data-kind={n.type} data-error={!!error}
+            onPointerDown={e => down(e, n)} onClick={() => toggle ? toggle(n.id) : choose?.(n.id)} onFocus={() => reveal(n)} onKeyDown={e => keys(e, n)}>
             <span className={c.icon}>{error ? <ExclamationCircleOutlined /> : icon(n.type)}</span>
             <strong>{title(n, catalog)}</strong><small>{n.id} · v{n.version}{n.type === 'engine.start' && !n.sources?.length ? ' · 暂停' : ''}</small>
           </button>

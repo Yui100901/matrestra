@@ -1,5 +1,6 @@
 import CopyableID from '../../patterns/CopyableID'
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
+import { ProjectScope } from './ProjectScope'
 import { Alert, Button, Checkbox, Input, InputNumber, Select, Tag } from 'antd'
 import type { Client } from '../../api/client'
 import { newRequestId } from '../../api/requestId'
@@ -40,6 +41,8 @@ type RulesProps = {
   editing: (dirty: boolean) => void; client: Client; base: GraphRecord; entries: GraphNode[]; data: GraphRules; reload: () => Promise<void>
 }
 export default function Rules({ client, base, entries, data, reload, editing }: RulesProps) {
+  const project = useContext(ProjectScope)
+  const parents = project?.graphs.filter(g => g.id !== base.id && g.latest)
   const [selected, selectRule] = useState(() => new URLSearchParams(location.search).get('rule'))
   const [draft, edit] = useState<RuleChange>()
   useEffect(() => { editing(!!draft) }, [draft, editing])
@@ -97,7 +100,7 @@ export default function Rules({ client, base, entries, data, reload, editing }: 
       <strong className={s.grow}>触发规则 · {data.rules.length}</strong>
       {manage && !!allowed.length && !draft && <Button disabled={busy} onClick={() => start()}>新建规则</Button>}
     </div>
-    {!allowed.length && <span className={s.muted}>当前版本没有开放自动化来源。</span>}
+    {!allowed.length && <span className={s.muted}>当前版本没有开放自动化来源。请在画布的开始节点选择定时、上游完成或执行图调用等来源，保存并发布。</span>}
     {error && <Alert type="error" showIcon title={error} />}
     {draft && v && <div className={s.note} inert={busy}><div className={s.stack}>
       <label className={s.field}>入口与来源<Select aria-label="入口与来源" options={allowed}
@@ -110,6 +113,16 @@ export default function Rules({ client, base, entries, data, reload, editing }: 
             {formText('时区', v.zone, zone => patch({ zone }))}
           </>}
           {['FLOW_CALL', 'UPSTREAM'].includes(v.source) && <>
+            {parents && <div className={s.field}>选择项目父图
+              <Select aria-label="选择项目父图" showSearch={{ optionFilterProp: 'label' }} placeholder="按名称选择并固定最新发布版"
+                value={parents.find(g => g.id === v.upstream.id && g.latest === v.upstream.version)?.id}
+                options={parents.map(g => ({ value: g.id, label: g.name + ' · v' + g.latest }))}
+                onChange={id => {
+                  const parent = parents.find(g => g.id === id)
+                  if (parent) patch({ upstream: { id, version: parent.latest } })
+                }} />
+              {parents.some(g => g.id === v.upstream.id && g.latest !== v.upstream.version) && <span role="alert">父图版本已变化。选择最新版本后请重新保存和启用规则。</span>}
+            </div>}
             {formText('父图标识', v.upstream.id, id => patch({ upstream: { ...v.upstream, id } }))}
             {formNumber('父图版本', v.upstream.version, version => patch({ upstream: { ...v.upstream, version } }))}
           </>}
@@ -138,7 +151,8 @@ export default function Rules({ client, base, entries, data, reload, editing }: 
           </>}
         </div>}
         {chosen && <PinnedInputs client={client} nodes={[chosen]} />}
-        <Parameters ports={(chosen?.parameters ?? []).filter(p => p.name !== v.artifact?.parameter)} source={v.source} inputs={v.inputs} set={inputs => patch({ inputs })} />
+        <Parameters ports={(chosen?.parameters ?? []).filter(p => p.name !== v.artifact?.parameter)} source={v.source} inputs={v.inputs}
+          renderResource={(p, value, change) => project?.renderResource(p, value, change, busy)} set={inputs => patch({ inputs })} />
         <span className={s.muted}>规则中填写的是固定输入。试算校验完整输入，不创建运行。保存后的规则处于停用状态，需单独启用。</span>
       </>}
       {trial && <Alert showIcon type={trial.allowed ? 'success' : 'warning'} title={(reasons[trial.reason] ?? trial.reason) + (trial.nextAt ? ' · 下次 ' + time(trial.nextAt) : '')} />}

@@ -10,7 +10,7 @@ import type { ChainScope } from './ProjectScope'
 import s from '../../patterns/Fields.module.css'
 
 const presets = [
-  ['delivery.shell', 'Shell 构建'], ['delivery.deploy', '部署产物'],
+  ['delivery.shell', 'Shell 构建'], ['delivery.deploy', '部署产物'], ['engine.call', '调用子流'],
   ['engine.wait', '等待'], ['engine.branch', '条件分支'], ['engine.parallel', '并行与汇合'],
   ['engine.concat', '拼接文本'], ['engine.add', '数值相加'], ['engine.greater', '数值比较'],
 ] as const

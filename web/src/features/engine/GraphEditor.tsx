@@ -16,6 +16,7 @@ import Inspector from './Inspector'
 import { PinnedInputs } from './Ports'
 import Runs from './Runs'
 import PresetSteps from './PresetSteps'
+import ProjectTemplates from './ProjectTemplates'
 import { ProjectScope } from './ProjectScope'
 import { append, arrange, blank, freeId, initial, nodeOf, replace, specFor, templates, title, transition } from './model'
 import s from '../../patterns/Fields.module.css'
@@ -220,6 +221,8 @@ export default function GraphEditor({ context, initialRecord, catalog, create, c
       </div>
       <section className={c.sidebar} aria-label="步骤与节点属性" ref={sidebar}>
         {canEdit && <PresetSteps draft={draft} selected={n} catalog={catalog} busy={busy} edit={(next, id) => { edit(next, true); choose(id) }} />}
+        {canEdit && project && <ProjectTemplates client={client} project={project} name={name} draft={draft} selected={n} catalog={catalog}
+          busy={busy} create={create} saved={announce} edit={(next, id) => { edit(next, true); choose(id) }} />}
         {canEdit && <div className={c.add}>
           <Select aria-label="步骤目录" showSearch={{ optionFilterProp: 'label' }} value={step} onChange={select}
             placeholder="选择已安装步骤" options={choices.map(v => ({ value: v.type + '@' + v.version, label: v.title + ' · v' + v.version + ' · ' + v.provider }))} />
@@ -227,7 +230,8 @@ export default function GraphEditor({ context, initialRecord, catalog, create, c
         </div>}
         <label className={s.field}>节点导航<Select aria-label="节点导航" value={n?.id} placeholder="选择节点查看属性"
           options={draft.nodes.map(v => ({ label: title(v, catalog) + ' · ' + v.id, value: v.id }))} onChange={choose} /></label>
-        {n ? <Inspector key={n.id} context={context} draft={draft} node={n} catalog={catalog} edit={edit} choose={choose} readOnly={!canEdit || busy} /> :
+        {n ? <Inspector key={n.id} context={context} draft={draft} node={n} catalog={catalog}
+          edit={next => edit(next, next.nodes.length > draft.nodes.length)} choose={choose} readOnly={!canEdit || busy} /> :
           <div className={s.note}>在画布上选择节点，或从节点导航定位，查看端口、参数和连线。</div>}
         {base.id && <div className={s.muted}>执行图标识 <CopyableID value={base.id} label="复制执行图标识" /></div>}
       </section>

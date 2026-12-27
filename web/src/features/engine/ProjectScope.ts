@@ -1,10 +1,12 @@
 import { createContext } from 'react'
-import type { BuildProfile, DeployTarget, GraphPort, GraphSummary, ProjectUse, StepAttempt } from '../../api/generated'
+import type { BuildProfile, DeployTarget, GraphPort, GraphSummary, GraphValue, ProjectUse, StepAttempt } from '../../api/generated'
 
 export type ChainScope = {
   id: string
   name: string
   graphs: GraphSummary[]
+  current: string
+  refreshGraphs: () => void
   profiles: BuildProfile[]
   targets: DeployTarget[]
   canReadArtifacts: boolean
@@ -17,6 +19,8 @@ export type ChainScope = {
   renderProfile?: (profile: BuildProfile | undefined, change: (value: string) => void) => React.ReactNode
   renderAttempt: (attempt: StepAttempt, run: string, build: boolean) => React.ReactNode
   renderSelection: (kind: string, value: string) => React.ReactNode
+  renderVariables: (ports: GraphPort[], action: { bind: (ports: GraphPort[]) => void } |
+    { inputs: GraphValue[]; fill: (inputs: GraphValue[]) => void; disabled: boolean }) => React.ReactNode
   renderResource: (port: GraphPort, value: string | undefined, change: (v?: string) => void, busy: boolean) => React.ReactNode
 }
 export const ProjectScope = createContext<ChainScope | undefined>(undefined)

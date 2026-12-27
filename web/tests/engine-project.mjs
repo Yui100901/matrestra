@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { fragment } from '../src/features/delivery/templates.ts'
 import { fromEntry, projectPlan } from '../src/features/engine/projectPlan.ts'
-import { append } from '../src/features/engine/model.ts'
+import { append, addition, delay } from '../src/features/engine/model.ts'
+import { asTemplate, duplicateNode, extract } from '../src/features/engine/fragments.ts'
+import { compatibleVariables, pinVariables, runVariables } from '../src/features/engine/variables.ts'
 
 const chain = fragment({ recipe: 'BUILD_DISTRIBUTE', profile: 'compile@3', target: 'service@5', repository: true, product: 'product_web_id' })
 const target = { id: 'service', revision: 5, stage: 'production', machine: { target: 'server-b' } }
@@ -37,4 +39,64 @@ test('a changed revision or missing project permission is never silently accepte
   assert.match(issue({ canBuild: false })[0], /构建权限/)
   assert.match(issue({ canExecute: false, canDeploy: true })[1], /生产执行权限/)
   assert.match(issue({ targets: [{ ...target, stage: 'test' }] })[1], /测试部署权限/)
+})
+
+test('copying an entry or a project preset keeps activation and revisions isolated', () => {
+  const original = addition()
+  original.nodes[0].sources = ['MANUAL', 'CRON']
+  const template = asTemplate(original)
+  const copy = duplicateNode(original, original.nodes[0])
+  assert.deepEqual(template.nodes[0].sources, [])
+  assert.deepEqual(copy.draft.nodes.at(-1).sources, [])
+  assert.deepEqual(original.nodes[0].sources, ['MANUAL', 'CRON'])
+  assert.equal(copy.draft.nodes.length, original.nodes.length + 1)
+  assert.notEqual(copy.id, original.nodes[0].id)
+  assert.deepEqual(copy.draft.edges, original.edges)
+})
+
+test('extract a continuous selection with typed inputs and named outputs intact', () => {
+  const original = addition()
+  const catalog = [{ type: 'engine.add', version: 1, outputs: [{ name: 'value', kind: 'number', required: true }] }]
+  const { draft, error } = extract(original, ['plus'], catalog)
+  assert.equal(error, '')
+  assert.deepEqual(draft.nodes[0].parameters, original.nodes[0].parameters)
+  assert.deepEqual(draft.nodes[0].sources, ['MANUAL', 'FLOW_CALL'])
+  assert.equal(draft.nodes[1].inputs[0].from, draft.nodes[0].id)
+  assert.equal(draft.nodes[2].outputs[0].kind, 'number')
+  assert.equal(draft.nodes[2].inputs[0].from, 'plus')
+  assert.equal(original.nodes[1].inputs[0].from, 'start')
+  const split = append(delay(), delay())
+  assert.match(extract(split, ['delay', split.nodes[4].id], []).error, /连续/)
+  assert.match(extract(original, ['plus'], []).error, /无法解析/)
+})
+
+test('extracting deployment promotes the selected build product to a subflow input', () => {
+  const catalog = [{ type: 'delivery.deploy', version: 1, outputs: [{ name: 'deployment', kind: 'text' }] }]
+  const { draft } = extract(chain, ['deploy'], catalog)
+  const input = draft.nodes[0].parameters[0]
+  assert.equal(input.name, 'product_web_id')
+  assert.equal(input.kind, 'artifact')
+  assert.equal(draft.nodes[1].inputs[0].from, draft.nodes[0].id)
+})
+
+test('variable sets pin revisions only and cannot overwrite fixed or restricted inputs on a run', () => {
+  const ports = [
+    { name: 'PORT', kind: 'number', default: '80' },
+    { name: 'DEBUG', kind: 'boolean', setting: { id: 'debug', version: 2 } },
+    { name: 'BRANCH', kind: 'text', overrides: ['API'] },
+  ]
+  const settings = [
+    { name: 'PORT', kind: 'number', value: '8080', id: 'port', version: 4 },
+    { name: 'DEBUG', kind: 'boolean', value: 'true', id: 'debug', version: 3 },
+    { name: 'BRANCH', kind: 'text', value: 'dev', id: 'branch', version: 1 },
+    { name: 'REGION', kind: 'text', value: 'east', id: 'region', version: 1 },
+    { name: 'PASSWORD', kind: 'text', value: 'bad', id: 'hidden', version: 1 },
+  ]
+  const pinned = pinVariables(ports, compatibleVariables(settings, ports, true))
+  assert.equal(pinned.length, 4)
+  assert.equal(pinned[0].default, undefined)
+  assert.equal(pinned[1].setting.version, 3)
+  assert.equal(pinned[2].overrides, undefined)
+  assert.equal(JSON.stringify(pinned).includes('8080'), false)
+  assert.deepEqual(runVariables([], compatibleVariables(settings, ports, false)), [{ name: 'PORT', value: '8080' }])
 })

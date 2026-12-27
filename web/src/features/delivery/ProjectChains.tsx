@@ -12,13 +12,14 @@ import { useRead } from '../../patterns/useRead'
 import { useQuery } from '../../patterns/useQuery'
 import { useDraft } from '../../patterns/useDraft'
 import type { Context } from '../account/Workspace'
-import { delay, title } from '../engine/model'
+import { channels, delay, named, title } from '../engine/model'
 import { ProjectScope, pin, targetLabel } from '../engine/ProjectScope'
 import type { ChainScope } from '../engine/ProjectScope'
 import Runs from '../engine/Runs'
 import { ProjectLink } from './ProjectLink'
 import { ProjectChainsInputs } from './ProjectChainsInputs'
 import ProjectChainsProfile from './ProjectChainsProfile'
+import ProjectChainsVariables from './ProjectChainsVariables'
 import { ProjectChainsAttempt, ProjectChainsSelection } from './ProjectChainsAttempt'
 import { machines } from './machines'
 import { fragment, supported } from './templates'
@@ -49,6 +50,9 @@ function NewChain({ client, scope, project, steps, targetId, profileId, hasRepos
   const [recipe, choose] = useState<Recipe>(initialRecipe)
   const [name, rename] = useState<string>()
   const [repo, checkout] = useState(hasRepository)
+  const [lock, setLock] = useState<string>()
+  const [history, setHistory] = useState<string>()
+  const [sources, allow] = useState<string[]>([])
   const [profile, buildWith] = useState(initialProfile ? pin(initialProfile) : '')
   const [target, sendTo] = useState(initialTarget?.id ?? '')
   const [product, output] = useState<string>()
@@ -68,11 +72,15 @@ function NewChain({ client, scope, project, steps, targetId, profileId, hasRepos
     product: products.find(v => v.value === selected)?.value ?? '', target: destination ? pin(destination) : '',
   })
   for (const n of draft.nodes) {
-    if (n.type === 'engine.start') { n.sources = ['MANUAL']; n.label = '手动开始' }
+    if (n.type === 'engine.start') {
+      n.sources = ['MANUAL', ...sources]
+      n.label = sources.length ? '开始' : '手动开始'
+      for (const p of n.parameters ?? []) p.default = p.kind === 'repository' ? lock : history
+    }
     if (n.type === 'engine.wait') n.inputs = [{ name: 'seconds', value: '1' }]
   }
   const dirty = name != null || recipe !== initialRecipe || product != null || hasRepository !== repo ||
-    profileItem !== initialProfile || destination !== initialTarget
+    profileItem !== initialProfile || destination !== initialTarget || !!lock || !!history || !!sources.length
   const discard = useDraft(dirty)
   const needsBuild = build && !profileItem
   const needsTarget = deploy && !destination
@@ -102,12 +110,21 @@ function NewChain({ client, scope, project, steps, targetId, profileId, hasRepos
         <Checkbox checked={repo} disabled={busy} onChange={e => checkout(e.target.checked)}>运行时选择仓库提交</Checkbox>
         {!hasRepository && <ProjectLink project={project.id} panel="repos" label="登记项目仓库" />}
       </div>}
+      {draft.nodes[0]?.parameters?.map(p => <div className={s.field} key={p.name}>
+        默认{p.kind === 'repository' ? '仓库提交' : '部署产物'}（可留空，运行时选择）
+        {scope.renderResource(p, p.default ?? undefined, p.kind === 'repository' ? setLock : setHistory, busy)}
+      </div>)}
       {build && profileItem && <>
         <strong>构建服务器 · {scope.machineName(profileItem.machine)}</strong>
         {profileItem.script && <details><summary>构建脚本 · 超时 {profileItem.timeout} 秒</summary><pre className={s.wrap}>{profileItem.script}</pre></details>}
         <VariableContext client={client} machine={profileItem.machine} />
       </>}
       {deploy && destination && <VariableContext client={client} machine={destination.machine} deploy />}
+      <div className={s.field}>自动化触发来源（可选）
+        <Select aria-label="自动化触发来源" mode="multiple" value={sources} onChange={allow} disabled={busy}
+          options={named(channels).filter(v => v.value !== 'MANUAL')} placeholder="默认仅允许手动运行" />
+        {!!sources.length && <span className={s.muted}>发布后在触发规则中配置来源并启用。手动入口保留。</span>}
+      </div>
       <div className={s.note}>{draft.nodes.map(n => title(n, steps)).join(' → ')}
         {recipe === 'SIMPLE' && <div>无需仓库或服务器，可直接发布并手动运行。打开画布可插入更多步骤。</div>}
         {deploy && destination && <div>
@@ -161,12 +178,14 @@ export default function ProjectChains(props: Props) {
   const targets = useQuery(client, 'deployTargets', { id: project.id }, active && canReadArtifacts)
   const repos = useQuery(client, 'repositories', { id: project.id }, newForm)
   const scope: ChainScope = { id: project.id, name: project.name, graphs: items ?? [], profiles: profiles ?? builds.data?.profiles ?? [],
+    current: id, refreshGraphs: list.reload,
     targets: targets.data?.targets ?? [], canReadArtifacts,
     canBuild: !!builds.data?.canBuild, canDeploy: !!targets.data?.canDeploy, canExecute: !!targets.data?.canExecute,
     loading: !builds.data && !builds.error || canReadArtifacts && !targets.data && !targets.error,
     renderAttempt: (attempt, run, build) => <ProjectChainsAttempt key={attempt.operation} client={client} projectId={project.id}
       id={attempt.operation} run={run} build={build} iteration={attempt.iteration} />,
     renderSelection: (kind, id) => <ProjectChainsSelection client={client} projectId={project.id} kind={kind} id={id} />,
+    renderVariables: (ports, action) => <ProjectChainsVariables client={client} projectId={project.id} ports={ports} {...action} />,
     machineName: machine => servers.find(v => v.value === machine.reference && v.use.target === machine.target)?.label ?? machine.target,
     refresh: () => { update(undefined); builds.reload(); targets.reload(); detail.reload() },
     renderProfile: builds.data?.canConfigure ? (profile, change) =>
