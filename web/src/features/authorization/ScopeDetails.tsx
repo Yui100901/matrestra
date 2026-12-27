@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { Scope } from '../../api/generated'
 import CopyValue from '../../patterns/CopyValue'
 import type { Directory } from './shared'
@@ -7,11 +7,11 @@ import s from './access.module.css'
 
 type Expansion = { record: string; keys: Set<string> }
 
-// Name-based filtering can temporarily hide a row during revalidation.
-// Remember only the record and exact tuple for the lifetime of this page.
-export function useScopeExpansion() {
-  const keys = useRef(new Set<string>())
-  return (record: string): Expansion => ({ record, keys: keys.current })
+// Directory checks unmount the coordinates. A list remembers expanded
+// rows for this visit, a review only for the same pending operation.
+export function useScopeExpansion(review?: object) {
+  const keys = useMemo(() => new Set<string>(), [review])
+  return (record: string): Expansion => ({ record, keys })
 }
 
 export function ScopeDetails({ scope, label, memory, unnamed }: { scope: Scope; label?: string; memory?: Expansion; unnamed?: boolean }) {

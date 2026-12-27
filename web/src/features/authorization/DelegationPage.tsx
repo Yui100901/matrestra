@@ -12,7 +12,7 @@ import { DirectoryCheck, ErrorPanel, pointName, useDirectory, whole } from './sh
 import { delegationBasis } from './reviewBasis'
 import { GrantPeriod, type Period, covers, duration, times } from './GrantPeriod'
 import ScopePicker, { emptyScope } from './ScopePicker'
-import { ScopeDetails } from './ScopeDetails'
+import { ScopeDetails, useScopeExpansion } from './ScopeDetails'
 import { dimensions, scopeKey } from './scopeLabels'
 import { holds } from './delegation'
 import LimitList, { LimitRow } from './LimitList'
@@ -36,6 +36,7 @@ export default function Delegation(props: Context) {
   const [draft, edit] = useState<Draft>(() => ({ ...initial, memberId: member }))
   const [inspecting, inspect] = useState(false)
   const [review, prepare] = useState<Pending>()
+  const expansion = useScopeExpansion(review)
   const [busy, pending] = useState(false)
   const writing = useRef(false)
   const [message, notify] = useState('')
@@ -188,7 +189,8 @@ export default function Delegation(props: Context) {
       close={() => { if (!busy) { prepare(undefined); fail('') } }} confirm={() => void submit()}>
       <DirectoryCheck data={data} reload={reload} />
       {!checking && <Details values={[['目标成员', display(review.entry.memberId)], ['权限点', pointName(data, review.entry.permission) + ' · ' + review.entry.permission + ' v' + review.version],
-        ['委派范围', <ScopeDetails scope={review.entry.scope} label={data.scopeLabels.text(review.entry.scope, [review.entry.permission])}
+        ['委派范围', <ScopeDetails scope={review.entry.scope} memory={stale ? undefined : expansion('limit')}
+          label={data.scopeLabels.text(review.entry.scope, [review.entry.permission])}
           unnamed={!data.scopeLabels.subject(review.entry.scope, [review.entry.permission])} />],
         ['有效期', duration(review.entry.startsAt, review.entry.endsAt)]]} />}
     </Review>}

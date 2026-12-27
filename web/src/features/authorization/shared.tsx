@@ -6,7 +6,7 @@ import type { Authorization, ChangeImpact, Member, PermissionTarget, RoleChange 
 import { Details, Review } from '../../patterns/Review'
 import type { Context } from '../account/Workspace'
 import CopyableID from '../../patterns/CopyableID'
-import { ScopeList } from './ScopeDetails'
+import { ScopeList, useScopeExpansion } from './ScopeDetails'
 import { ScopeLabels } from './scopeLabels'
 import { changeBasis } from './reviewBasis'
 
@@ -174,6 +174,8 @@ export function useChange({ client }: Context, data: Directory | undefined, relo
   const stale = prepared && data?.state === 'ready' &&
     (data.revision !== prepared.change.revision || prepared.basis !== changeBasis(data, prepared.change, prepared.impact))
   const blocked = busy || unavailable || data?.state !== 'ready' || !!stale || !!error
+  const expansion = useScopeExpansion(prepared)
+  const memory = (record: string) => stale ? undefined : expansion(record)
   const withdrawal = data?.bindings.find(b => b.id === change?.withdraw?.id)
   const group = change?.createGroup ?? data?.groups.find(g => g.id === change?.updateGroup?.id)
   const next = change?.createGroup ?? change?.updateGroup
@@ -189,7 +191,7 @@ export function useChange({ client }: Context, data: Directory | undefined, relo
     return <section key={id}>
       <strong>{names([b.memberId])} · {roleName(data, b.roleId)}</strong>
       <br />{origin} · {deadline(b.endsAt)} · <CopyableID value={id} label="复制授权编号" />
-      <ScopeList data={data} roleId={b.roleId} scopes={b.scopes} />
+      <ScopeList data={data} roleId={b.roleId} scopes={b.scopes} memory={memory('binding/' + b.id)} />
     </section>
   })
   type Row = [string, ReactNode]
@@ -198,8 +200,8 @@ export function useChange({ client }: Context, data: Directory | undefined, relo
     ['新增成员', names(next.memberIds.filter(id => !before?.memberIds.includes(id)))],
     ['移除成员', names(before?.memberIds.filter(id => !next.memberIds.includes(id)) ?? [])],
     ['提交后成员', names(next.memberIds)],
-    ...(before ? [['原范围', <ScopeList data={data} roleId={group.roleId} scopes={before.scopes} />]] as Row[] : []),
-    ['提交后范围', <ScopeList data={data} roleId={group.roleId} scopes={next.scopes} />],
+    ...(before ? [['原范围', <ScopeList data={data} roleId={group.roleId} scopes={before.scopes} memory={memory('before')} />]] as Row[] : []),
+    ['提交后范围', <ScopeList data={data} roleId={group.roleId} scopes={next.scopes} memory={memory('after')} />],
     ['有效期', (group.startsAt ? deadline(group.startsAt) : '立即') + ' 至 ' + deadline(group.endsAt)],
   ] : []
   const effect = change?.grant ? '直接授权将角色权限授予所选成员，受下列范围与有效期限制。' :
@@ -212,20 +214,20 @@ export function useChange({ client }: Context, data: Directory | undefined, relo
       impact.added.some(id => data.permissions.some(p => p.id === id && p.risk === 'high')) ? '本次变更包含高风险权限' : undefined}>
     <DirectoryCheck data={data} reload={reload} />
     {effect && <span>{effect}</span>}
-    <Details values={[
+    {data.state === 'ready' && <Details values={[
       ['角色', change.create?.name ?? change.copy?.name ?? change.update?.name ??
         roleName(data, group?.roleId ?? change.grant?.roleId ?? withdrawal?.roleId ?? '')],
       ...groupRows,
       ['新增权限', impact.added.map(p => pointName(data, p)).join('、') || '无'],
       ['移除权限', impact.removed.map(p => pointName(data, p)).join('、') || '无'],
       ['涉及成员', names(impact.members)],
-      ...(change.grant ? [['授权范围', <ScopeList data={data} roleId={change.grant.roleId} scopes={change.grant.scopes} />],
+      ...(change.grant ? [['授权范围', <ScopeList data={data} roleId={change.grant.roleId} scopes={change.grant.scopes} memory={memory('grant')} />],
         ['有效期', (change.grant.startsAt ? deadline(change.grant.startsAt) : '立即') + ' 至 ' + deadline(change.grant.endsAt)]] as Row[] : []),
       [change.withdraw ? '撤回记录' : '受影响授权', bindings(change.withdraw ? [change.withdraw.id] : impact.affected)],
       ['其他保留授权', bindings(impact.remaining)],
       ['需复核审批', impact.reviews.map(r => r.module + ' / ' + r.id).join('、') || '无'],
       ['确认有效至', deadline(impact.expiresAt)],
-    ]} />
+    ]} />}
   </Review>
   const feedback = !prepared && error ? <Alert type="error" showIcon title={error} />
     : success ? <Alert showIcon type="success" title={success} closable onClose={reset} /> : null
