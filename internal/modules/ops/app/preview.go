@@ -143,10 +143,8 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, ch 
 	var p confirmation
 	var previous *snapshot
 	if ch.RequestID != "" {
-		query := "SELECT EXISTS(SELECT 1 FROM ops_runs WHERE space_id=? AND id=?)"
-		if ch.Action == "save" && ch.Definition.ID == "" {
-			query = "SELECT EXISTS(SELECT 1 FROM ops_plans WHERE space_id=? AND id=?)"
-		} else if ch.Action != "run" {
+		create := ch.Action == "save" && ch.Definition.ID == ""
+		if !create && ch.Action != "run" {
 			return p, access.ErrInvalid
 		}
 		id, err := access.CreationID(a, "ops."+ch.Action, ch.RequestID)
@@ -156,7 +154,12 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, ch 
 		// A previous receipt may have been lost. Reject reuse before
 		// another preflight or password challenge, and again at apply.
 		var used bool
-		if err = tx.QueryRowContext(ctx, query, a.Space, id).Scan(&used); err != nil {
+		if create {
+			err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM ops_plans WHERE space_id=? AND id=?)", a.Space, id).Scan(&used)
+		} else {
+			err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM ops_runs WHERE space_id=? AND id=?)", a.Space, id).Scan(&used)
+		}
+		if err != nil {
 			return p, err
 		}
 		if used {
