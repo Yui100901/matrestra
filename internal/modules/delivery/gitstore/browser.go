@@ -25,6 +25,7 @@ const previewBytes = 128 << 10
 func ValidBrowse(q api.RepoBrowse) bool {
 	if q.ProjectID == "" || q.Revision < 1 || !domain.Alias(q.Alias) ||
 		q.Offset < 0 || q.Offset > 1000000 || q.Offset%browserPage != 0 ||
+		q.RefType != "" && (q.Action != "refs" || q.RefType != "branch" && q.RefType != "tag") ||
 		(q.Kind != "" || q.Ref != "") && !domain.ValidRef(q.Kind, q.Ref) ||
 		q.Commit != "" && !domain.SHA(q.Commit) || len(q.Query) > 160 ||
 		q.Path != "" && !domain.Relative(q.Path) {
@@ -76,6 +77,7 @@ func (r Registry) Browse(ctx context.Context, space string, d api.RepoSpec, secr
 	if q.Action == "refs" {
 		if err := g.refs(ctx, d, q, &out); err != nil {
 			out.Refs, out.Commit, out.More, out.Failure = []api.RepoBrowserRef{}, "", false, browserFailure(g.diagnostic.b.String())
+			out.DefaultBranch, out.Branches, out.Tags = "", 0, 0
 		}
 		return out, nil
 	}
@@ -126,8 +128,17 @@ func (g repo) refs(ctx context.Context, d api.RepoSpec, q api.RepoBrowse, out *a
 				return ErrSource
 			}
 			sha, full, ok := strings.Cut(strings.TrimSpace(string(line)), "\t")
+			if ok && full == "HEAD" {
+				if ref, ok := strings.CutPrefix(sha, "ref: refs/heads/"); ok && domain.ValidRef("branch", ref) {
+					out.DefaultBranch = ref
+				}
+				continue
+			}
 			if !ok || !domain.SHA(sha) {
 				return ErrSource
+			}
+			if !strings.HasPrefix(full, "refs/heads/") && !strings.HasPrefix(full, "refs/tags/") {
+				continue
 			}
 			kind, name := "branch", strings.TrimPrefix(full, "refs/heads/")
 			if strings.HasPrefix(full, "refs/tags/") {
@@ -141,7 +152,14 @@ func (g repo) refs(ctx context.Context, d api.RepoSpec, q api.RepoBrowse, out *a
 			if d.Kind == kind && d.Ref == name {
 				out.Commit = sha
 			}
-			if !strings.Contains(strings.ToLower(name), query) {
+			if !peeled {
+				if kind == "branch" {
+					out.Branches++
+				} else {
+					out.Tags++
+				}
+			}
+			if q.RefType != "" && q.RefType != kind || !strings.Contains(strings.ToLower(name), query) {
 				continue
 			}
 			if peeled {
@@ -160,7 +178,7 @@ func (g repo) refs(ctx context.Context, d api.RepoSpec, q api.RepoBrowse, out *a
 			}
 			out.Refs = append(out.Refs, api.RepoBrowserRef{Kind: kind, Name: name, Commit: sha})
 		}
-	}, "ls-remote", "--sort=refname", "--heads", "--tags", "--", g.origin.URL)
+	}, "ls-remote", "--sort=refname", "--symref", "--", g.origin.URL, "HEAD", "refs/heads/*", "refs/tags/*")
 	if err == nil && d.Kind != "sha" && out.Commit == "" {
 		out.Failure = "reference"
 	}

@@ -33,6 +33,7 @@ type Service struct {
 	Variables func(context.Context, *sql.Tx, access.Subject, api.SettingScope) ([]api.Setting, error)
 }
 type sourceContext struct {
+	Choices         []api.RepoChoice `json:"Choices,omitempty"`
 	Actor           access.Subject
 	ProjectRevision int64
 	Set             api.RepoSet
@@ -316,10 +317,10 @@ func (s *Service) admit(ctx context.Context, tx *sql.Tx, a access.Subject, ref a
 	if f.Sources != stamp {
 		return empty, access.ErrConflict
 	}
-	return f, nil
+	return s.choices(ctx, tx, f, ref.Choices)
 }
 func (s *Service) check(ctx context.Context, tx *sql.Tx, f sourceContext) error {
-	live, err := s.admit(ctx, tx, f.Actor, api.RepoRef{ProjectID: f.Set.ProjectID, Revision: f.Set.Revision})
+	live, err := s.admit(ctx, tx, f.Actor, api.RepoRef{ProjectID: f.Set.ProjectID, Revision: f.Set.Revision, Choices: f.Choices})
 	if err != nil {
 		return err
 	}
@@ -395,9 +396,12 @@ func (s *Service) BrowseRepository(ctx context.Context, in api.RepoBrowse) (api.
 	return out, nil
 }
 
-// override is available only to a verified push. Other sources retain their
-// independently resolved branch, tag or full commit.
+// A verified push and an interactive checkout are distinct sources. Manual
+// choices are limited to the saved aliases and must match the preview SHA.
 func (s *Service) collect(ctx context.Context, f sourceContext, alias, override string) (bundle, error) {
+	if override != "" && len(f.Choices) > 0 {
+		return bundle{}, access.ErrInvalid
+	}
 	b := bundle{Context: f, Meta: api.RepoLock{ID: rand.Text(), ProjectID: f.Set.ProjectID, Revision: f.Set.Revision}}
 	// Resolve the exact registry in the authorization transaction before
 	// each checkout. Never re-read a different URL after releasing a secret.
@@ -425,6 +429,13 @@ func (s *Service) collect(ctx context.Context, f sourceContext, alias, override 
 	defer files.Close()
 	for i, v := range f.Set.Items {
 		spec := v
+		expected := ""
+		for _, choice := range f.Choices {
+			if choice.Alias == v.Alias {
+				spec.Kind, spec.Ref, expected = choice.Kind, choice.Ref, choice.Commit
+				break
+			}
+		}
 		if spec.Alias == alias && override != "" {
 			spec.Kind, spec.Ref = "sha", override
 		}
@@ -432,6 +443,9 @@ func (s *Service) collect(ctx context.Context, f sourceContext, alias, override 
 			pins, err := registry.Export(ctx, f.Actor.Space, spec, secret, files)
 			if err != nil {
 				return err
+			}
+			if expected != "" && (len(pins) == 0 || pins[0].Commit != expected) {
+				return access.ErrConflict
 			}
 			b.Meta.Pins = append(b.Meta.Pins, pins...)
 			return nil

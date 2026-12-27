@@ -47,11 +47,32 @@ type RepoApply struct {
 	Token string  `json:"token,omitempty"`
 }
 type RepoRef struct {
+	ProjectID string       `json:"projectId"`
+	Revision  int64        `json:"revision"`
+	Choices   []RepoChoice `json:"choices,omitempty"`
+}
+
+// A one-time checkout keeps the saved project definition and pins the user's
+// observed commit. Only the alias and revision can be selected, never a URL.
+type RepoChoice struct {
+	Alias  string `json:"alias"`
+	Kind   string `json:"kind"`
+	Ref    string `json:"ref"`
+	Commit string `json:"commit"`
+}
+type RepoHistoryQuery struct {
 	ProjectID string `json:"projectId"`
-	Revision  int64  `json:"revision"`
+	Offset    int    `json:"offset"`
+	ID        string `json:"id,omitempty"`
+	ForRun    bool   `json:"forRun,omitempty"`
+}
+type RepoHistoryPage struct {
+	Items []RepoLock `json:"items"`
+	More  bool       `json:"more"`
 }
 type RepoPin struct {
 	Alias             string `json:"alias"`
+	Kind              string `json:"kind,omitempty"`
 	Directory         string `json:"directory"`
 	Origin            string `json:"origin"`
 	Ref               string `json:"ref"`

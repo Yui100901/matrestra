@@ -223,7 +223,7 @@ func (r Registry) Export(ctx context.Context, space string, d api.RepoSpec, secr
 		}
 		return nil, err
 	}
-	pins := []api.RepoPin{{Alias: d.Alias, Origin: d.Origin, Directory: d.Directory, Ref: d.Ref, Commit: sha, CredentialVersion: d.Version}}
+	pins := []api.RepoPin{{Alias: d.Alias, Kind: d.Kind, Origin: d.Origin, Directory: d.Directory, Ref: d.Ref, Commit: sha, CredentialVersion: d.Version}}
 	for _, m := range d.Submodules {
 		sub, err := r.Export(ctx, space, api.RepoSpec{Alias: d.Alias, Directory: path.Join(d.Directory, m.Path), Origin: m.Origin, Kind: "sha", Ref: links[m.Path], LFS: d.LFS}, nil, w)
 		if err != nil {

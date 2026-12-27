@@ -32,8 +32,13 @@ func TestBrowser(t *testing.T) {
 		return got
 	}
 	r := read(api.RepoBrowse{Action: "refs"})
-	if len(r.Refs) != 3 || r.Failure != "" || r.Commit != head || r.Refs[2].Name != "v1.0" || r.Refs[2].Commit != previous {
+	if len(r.Refs) != 3 || r.Failure != "" || r.Commit != head || r.Refs[2].Name != "v1.0" || r.Refs[2].Commit != previous ||
+		r.DefaultBranch != "main" || r.Branches != 2 || r.Tags != 1 {
 		t.Fatalf("refs %#v", r)
+	}
+	r = read(api.RepoBrowse{Action: "refs", RefType: "tag"})
+	if len(r.Refs) != 1 || r.Refs[0].Commit != previous || r.Tags != 1 || r.Branches != 2 {
+		t.Fatalf("tags %#v", r)
 	}
 	r = read(api.RepoBrowse{Action: "refs", Query: "FEATURE"})
 	if len(r.Refs) != 1 || r.Refs[0].Name != "feature/demo" {
