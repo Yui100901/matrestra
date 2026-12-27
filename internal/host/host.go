@@ -92,6 +92,7 @@ func Serve(ctx context.Context, c config.Config, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	manager.CanSummarize = accounts.CanSummarize
 	if err := manager.Recover(ctx); err != nil {
 		return err
 	}

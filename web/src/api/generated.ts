@@ -3485,7 +3485,12 @@ export interface ModuleStatus {
   settings: Array<string>;
   checks?: Array<ModuleCheck>;
 }
+export interface ModuleConfiguration {
+  code: string;
+  count?: number | null;
+}
 export interface ModuleImpact {
+  configurations?: Array<ModuleConfiguration>;
   id: string;
   state: string;
   revision: number;

@@ -15,6 +15,8 @@ func moduleReply(w http.ResponseWriter, data any, err error) {
 	switch {
 	case err == nil:
 		httpx.JSON(w, 200, data)
+	case errors.Is(err, lifecycle.ErrImpact):
+		httpx.Fail(w, 500, "configuration_impact_unavailable")
 	case errors.Is(err, lifecycle.ErrDenied):
 		httpx.Fail(w, 403, "permission_denied")
 	case errors.Is(err, lifecycle.ErrNotInstalled), errors.Is(err, work.ErrUnavailable):

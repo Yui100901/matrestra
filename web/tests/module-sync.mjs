@@ -191,7 +191,7 @@ try {
       definition: { name: '室温', kind: 'device', schema: { actions: [], events: [],
         properties: [{ key: 'temperature', type: 'number', unit: '℃', freshSeconds: 120 }] } },
     })
-    await api(admin, url, 'nodes/save', {
+    const node = await api(admin, url, 'nodes/save', {
       change: { action: 'create', name: '走廊', typeId: type.id, version: 1, endpoints: [] },
     })
     const unread = list.getByRole('button', { name: /未读告警与恢复/ })
@@ -216,6 +216,26 @@ try {
     await unread.waitFor()
     await metric.getByText(/未读/).waitFor()
     assert.deepEqual([...reads.values()], [4, 3], 'initial read, one manual refresh and two source changes')
+    await list.close()
+    await home.close()
+    const off = await api(admin, url, 'modules/notices/preview', { enable: false })
+    await api(admin, url, 'modules/apply', { token: off.token })
+    const target = { nodeId: node.id, nodeRevision: node.revision, enabled: true }
+    await api(admin, url, 'events/window', { ...target, key: 'temperature', above: 30, below: 28, seconds: 60 })
+    await api(admin, url, 'events/follow', { ...target, field: 'property.temperature' })
+    await admin.setViewportSize({ width: 320, height: 840 })
+    await visit(admin, url, 'modules')
+    const events = admin.getByRole('group', { name: 'events', exact: true })
+    await button(events, '预检停用').click()
+    const dialog = admin.getByRole('dialog', { name: '变更影响预览' })
+    await text(dialog, '告警窗口 · 1').waitFor()
+    await text(dialog, '订阅 · 1').waitFor()
+    await noOverflow(admin)
+    await button(dialog, '取消').click()
+    await dialog.waitFor({ state: 'hidden' })
+    const current = () => api(admin, url, 'events/board', { id: node.id })
+    const active = await current()
+    assert.ok(active.windows[0].policy.enabled && active.follows[0].enabled)
     await context.close()
     console.log('Device list and dashboard dropped stale notices and restored only readable totals')
   }, undefined, 'complete')
