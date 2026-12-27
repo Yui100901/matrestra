@@ -112,6 +112,11 @@ func locations(addresses []api.ServiceAddress, latest []api.ServiceObservation) 
 	out := make([]api.ServiceAddressSummary, len(addresses))
 	for i, a := range addresses {
 		row := api.ServiceAddressSummary{ID: a.ID, Label: a.Label, Source: a.Source, Health: "pending"}
+		// Exact matches only, within the same services.read scope as Detail.
+		// Remote identifiers are not project web addresses.
+		if a.Source == "http" || a.Source == "https" {
+			row.Target = a.Target
+		}
 		for j, sample := range latest {
 			if sample.Target == a.ID {
 				row.Health, _ = health(1, latest[j:j+1])

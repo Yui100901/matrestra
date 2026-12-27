@@ -33,14 +33,14 @@ func TestLocationSummary(t *testing.T) {
 	addresses := []api.ServiceAddress{
 		{ID: "a", Label: "primary", Source: "https", Target: "https://internal.invalid"},
 		{ID: "b", Label: "backup", Source: "http"},
-		{ID: "c", Label: "host", Source: "ssh"},
+		{ID: "c", Label: "host", Source: "ssh", Target: "private-node-id"},
 	}
 	items := locations(addresses, []api.ServiceObservation{
 		{Target: "b", Quality: "bad", Cause: "status", Status: 503},
 		{Target: "removed", Quality: "bad", Cause: "timeout"},
 		{Target: "a", Quality: "good", Status: 200},
 	})
-	if len(items) != 3 || items[0].Health != "healthy" || items[0].Latest.Status != 200 ||
+	if len(items) != 3 || items[0].Target != addresses[0].Target || items[2].Target != "" || items[0].Health != "healthy" || items[0].Latest.Status != 200 ||
 		items[1].Health != "unhealthy" || items[1].Latest.Status != 503 ||
 		items[2].Health != "pending" || items[2].Latest != nil {
 		t.Fatal(items)

@@ -113,6 +113,7 @@ type ServiceEvent struct {
 	Muted      bool   `json:"muted"`
 }
 type ServiceAddressSummary struct {
+	Target string              `json:"target,omitempty"`
 	ID     string              `json:"id"`
 	Label  string              `json:"label"`
 	Source string              `json:"source"`

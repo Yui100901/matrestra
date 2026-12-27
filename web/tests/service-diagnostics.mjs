@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import { launch, withHost } from './runtime.mjs'
+import { api, assign, bootstrap, button, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
+
+const browser = await launch()
+let status = 200
+const requests = []
+const fixture = createServer((req, res) => {
+  requests.push(req.url)
+  res.writeHead(status)
+  res.end('private diagnostic response')
+})
+fixture.listen(0, '127.0.0.1')
+await once(fixture, 'listening')
+try {
+  await withHost('dist-complete', async (url, code) => {
+    const admin = await browser.newPage()
+    const page = await browser.newPage({ viewport: { width: 390, height: 850 } })
+    const reader = await browser.newPage()
+    const errors = []
+    page.on('pageerror', e => errors.push(e.name))
+    await bootstrap(admin, url, code)
+    await enable(admin, url, 'catalog', 'nodes', 'vault', 'ssh', 'projects', 'engine', 'delivery', 'services')
+    const editor = await member(admin, page, url, 'operator', '项目维护人')
+    const viewer = await member(admin, reader, url, 'visitor', '项目观察员')
+    const read = ['projects.read', 'delivery.read', 'delivery.artifacts', 'services.read']
+    await assign(admin, url, editor.id, '管理项目探测', [...read, 'projects.create', 'delivery.targets', 'services.create', 'services.manage', 'services.probe'])
+    await assign(admin, url, viewer.id, '观察项目探测', read)
+    const project = await api(page, url, 'projects/apply', { change: { action: 'create', name: '监控演示' } })
+    const base = 'http://127.0.0.1:' + fixture.address().port
+    const addresses = [
+      { name: '健康检查', url: base + '/health' },
+      { name: '带参数的入口', url: base + '/read?view=home' },
+      { name: '不同地址', url: base + '/other' },
+    ]
+    await api(page, url, 'delivery/services/apply', { projectId: project.id, service: 'web', name: '网站',
+      serviceType: 'WEB', revision: 0, products: [], addresses })
+    const link = url + '/console/projects?project=' + project.id + '&tab=delivery&panel=services'
+    await page.goto(link)
+    await button(page, '地址探测').click()
+    const dialog = await settledDialog(page)
+    await button(dialog, '登记并探测').waitFor()
+    await noOverflow(page)
+    assert.deepEqual(requests, [])
+    await choose(page, '访问地址', '带参数的入口 · ' + addresses[1].url)
+    await dialog.getByText(/仅支持不带账号/).waitFor()
+    assert.equal(await button(dialog, '登记并探测').count(), 0)
+    await choose(page, '访问地址', '健康检查 · ' + addresses[0].url)
+    await button(dialog, '登记并探测').click()
+    await text(dialog, 'HTTP 200').waitFor()
+    assert.deepEqual(requests, ['/health'])
+    status = 503
+    await button(dialog, '立即探测').click()
+    await text(dialog, 'HTTP 503').waitFor()
+    await text(dialog, '近期变化').click()
+    await dialog.getByText(/HTTP 200 · 有效/).waitFor()
+    assert.ok(!(await dialog.innerText()).includes('private diagnostic response'))
+    await noOverflow(page)
+    await field(dialog, '探测间隔').fill('600')
+    await button(dialog, '启用周期探测').click()
+    const review = page.getByRole('dialog', { name: '确认探测设置' })
+    await button(review, '确认执行').waitFor()
+    assert.equal(await field(review, '当前登录密码').count(), 0)
+    await button(review, '确认执行').click()
+    await review.waitFor({ state: 'hidden' })
+    await text(dialog, '每 600 秒').waitFor()
+    await button(dialog, '暂停周期探测').click()
+    await button(review, '确认执行').click()
+    await review.waitFor({ state: 'hidden' })
+    await text(dialog, '手动探测').waitFor()
+    await choose(page, '访问地址', '不同地址 · ' + addresses[2].url)
+    await button(dialog, '登记并探测').waitFor()
+    assert.equal(await button(dialog, '立即探测').count(), 0)
+    assert.equal((await api(page, url, 'services')).items.length, 1)
+    await reader.goto(link)
+    await button(reader, '地址探测').click()
+    const view = await settledDialog(reader)
+    await text(view, 'HTTP 503').waitFor()
+    assert.equal(await button(view, '立即探测').count(), 0)
+    assert.equal(await button(view, '启用周期探测').count(), 0)
+    assert.ok(requests.length >= 2 && requests.every(v => v === '/health'))
+    assert.deepEqual(errors, [])
+    console.log('Scoped project address selection, manual probe, recent changes, start/stop scheduling and read-only visibility passed')
+  }, run => run('setup-code'), 'complete', { monitorLoopback: true })
+} finally {
+  fixture.close()
+  await browser.close()
+}
