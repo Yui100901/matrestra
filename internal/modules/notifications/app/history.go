@@ -60,10 +60,10 @@ const reconcile = "notifications.reconcile"
 
 type decision struct {
 	Input api.MailDecision
-	Item  api.MailItem
+	Item  item
 }
 
-func review(ctx context.Context, tx *sql.Tx, a access.Subject, in api.MailDecision) (decision, error) {
+func (s *Service) review(ctx context.Context, tx *sql.Tx, a access.Subject, in api.MailDecision) (decision, error) {
 	v, err := readItem(ctx, tx, a.Space, in.ID)
 	if err != nil {
 		return decision{}, err
@@ -77,27 +77,37 @@ func review(ctx context.Context, tx *sql.Tx, a access.Subject, in api.MailDecisi
 		if !retryable(v.MailItem) {
 			return decision{}, access.ErrConflict
 		}
+		c, err := s.liveChannel(ctx, tx, a.Space)
+		if err != nil {
+			return decision{}, err
+		}
+		if c.Settings.Revision != v.Channel {
+			return decision{}, access.ErrConflict
+		}
+		if _, err := s.recipient(ctx, tx, v); err != nil {
+			return decision{}, err
+		}
 	default:
 		return decision{}, access.ErrInvalid
 	}
-	return decision{in, v.MailItem}, nil
+	return decision{in, v}, nil
 }
 func (s *Service) ReviewDecision(ctx context.Context, in api.MailDecisionReview) (api.Ticket, error) {
-	return s.Confirm(ctx, in.Proof, reconcile, manage, func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
-		return review(ctx, tx, a, in.Decision)
+	return s.Acknowledge(ctx, reconcile, manage, func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+		return s.review(ctx, tx, a, in.Decision)
 	})
 }
 func (s *Service) ApplyDecision(ctx context.Context, in api.MailDecisionApply) (api.MailItem, error) {
 	var out api.MailItem
 	err := s.Run(ctx, reconcile, manage, func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		d, err := review(ctx, tx, a, in.Decision)
+		d, err := s.review(ctx, tx, a, in.Decision)
 		if err != nil {
 			return err
 		}
-		if err = s.Consume(ctx, tx, in.Token, reconcile, d); err != nil {
+		if err = s.ConsumeImpact(ctx, tx, in.Token, reconcile, d); err != nil {
 			return err
 		}
-		out = d.Item
+		out = d.Item.MailItem
 		out.State, out.At, out.Reason = d.Input.Action, s.Bus.Now().UnixMilli(), "manual"
 		if out.State == "retry" {
 			out.State = "queued"

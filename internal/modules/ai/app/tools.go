@@ -177,7 +177,7 @@ func (s *Service) inspectPolicy(ctx context.Context, tx *sql.Tx, a access.Subjec
 }
 
 func (s *Service) ReviewPolicy(ctx context.Context, in api.AssistantPolicyReview) (api.Ticket, error) {
-	return s.Confirm(ctx, in.Proof, policyAction, "ai.tools", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+	return s.Acknowledge(ctx, policyAction, "ai.tools", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
 		return s.inspectPolicy(ctx, tx, a, in.Policy, in.TargetRevision)
 	})
 }
@@ -189,7 +189,7 @@ func (s *Service) ApplyPolicy(ctx context.Context, in api.AssistantPolicyApply) 
 		if err != nil {
 			return err
 		}
-		if err = s.Consume(ctx, tx, in.Token, policyAction, decision); err != nil {
+		if err = s.ConsumeImpact(ctx, tx, in.Token, policyAction, decision); err != nil {
 			return err
 		}
 		out = decision.Policy

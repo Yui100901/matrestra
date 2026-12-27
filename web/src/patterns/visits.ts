@@ -24,7 +24,7 @@ export type Filters = {
   calendar?: { day: string; zone: string; inactive: boolean; conflicts: boolean; page: number }
 }
 export type ListMemory = { filters?: Filters; lastBatch?: string; y?: number; row?: string }
-type Visit = { id: string; position: number; path: string; from?: string; memory: ListMemory }
+type Visit = { id: string; position: number; path: string; from?: string; memory: ListMemory; searchY?: number }
 
 function visit(href: string, position: number, from?: string): Visit {
   return { position, id: crypto.getRandomValues(new Uint32Array(4)).join('-'), path: href.split('?')[0]!, from, memory: {} }
@@ -90,6 +90,36 @@ export function useVisits() {
     }
   }, [historyMap, entry, route])
 
+  // Lists already restore their own filters and focus. A long detail page
+  // needs its previous height to come back after lazy code and data load.
+  useLayoutEffect(() => {
+    const y = entry.searchY
+    if (!y) return
+    delete entry.searchY
+    const observer = new ResizeObserver(restore)
+    const events = ['pointerdown', 'wheel', 'keydown', 'touchstart']
+    const timeout = window.setTimeout(stop, 5000)
+    function stop() {
+      window.clearTimeout(timeout)
+      observer.disconnect()
+      for (const event of events) window.removeEventListener(event, stop, true)
+    }
+    function restore() {
+      window.scrollTo(0, y!)
+      if (window.scrollY >= y! - 1) stop()
+    }
+    for (const event of events) window.addEventListener(event, stop, { capture: true, passive: true })
+    observer.observe(document.body)
+    restore()
+    return stop
+  }, [entry])
+  function openSearchResult(href: string) {
+    if (href === route) return
+    requestLeave(() => {
+      if (!entry.memory.filters) entry.searchY = window.scrollY
+      go(href, false)
+    })
+  }
   function navigate(href: string, replace = false) {
     if (href !== route) requestLeave(() => go(href, replace))
   }
@@ -116,7 +146,7 @@ export function useVisits() {
     // Back. The previous listener would mistake it for a cancelled traversal.
     flushSync(() => set({ route: href, entry: next }))
   }
-  return { route, entry, navigate, openSection, replaceQuery, returnPath: previous?.path }
+  return { route, entry, navigate, openSection, openSearchResult, replaceQuery, returnPath: previous?.path }
 }
 
 function capture(memory: ListMemory) {

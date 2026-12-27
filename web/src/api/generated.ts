@@ -271,7 +271,7 @@ export interface AssistantControls {
 }
 export interface ControlPolicyReview {
   policy: ControlPolicy;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface ControlPolicyApply {
   policy: ControlPolicy;
@@ -305,6 +305,10 @@ export interface ControlQuery {
   id?: string;
   before: number;
 }
+export interface ControlDecisionImpact {
+  record: ControlRecord;
+  requiresProof: boolean;
+}
 export interface AssistantDecision {
   id: string;
   action: string;
@@ -312,7 +316,7 @@ export interface AssistantDecision {
 }
 export interface AssistantDecisionReview {
   decision: AssistantDecision;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface AssistantDecisionApply {
   decision: AssistantDecision;
@@ -466,7 +470,7 @@ export interface AssistantTools {
 export interface AssistantPolicyReview {
   policy: AssistantPolicy;
   targetRevision: number;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface AssistantPolicyApply {
   policy: AssistantPolicy;
@@ -545,9 +549,15 @@ export interface AssistantModels {
   state: string;
   order: AssistantOrder;
 }
+export interface AssistantOrderImpact {
+  current: Array<AssistantModel>;
+  next: Array<AssistantModel>;
+  budgetMs: number;
+  requiresProof: boolean;
+}
 export interface AssistantOrderReview {
   order: AssistantOrder;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface AssistantOrderApply {
   order: AssistantOrder;
@@ -1486,6 +1496,11 @@ export interface RuleTrial {
   reason: string;
   nextAt: number;
 }
+export interface RuleImpact {
+  member: string;
+  confirmation: boolean;
+  verification: boolean;
+}
 export interface RuleChange {
   id: string;
   revision: number;
@@ -1494,11 +1509,12 @@ export interface RuleChange {
 }
 export interface RuleReview {
   change: RuleChange;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface RuleApply {
   change: RuleChange;
-  token: string;
+  token?: string;
+  requestId?: string;
 }
 export interface RuleOutcome {
   reason: string;
@@ -2544,6 +2560,8 @@ export interface SceneChange {
   ref: OperationRef | null;
 }
 export interface SceneImpact {
+  confirmation: boolean;
+  verification: boolean;
   next: SceneChange;
   previous: SceneChange | null;
   added: Array<SceneBinding>;
@@ -2552,11 +2570,12 @@ export interface SceneImpact {
 }
 export interface SceneReview {
   change: SceneChange;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface SceneApply {
   change: SceneChange;
-  token: string;
+  token?: string;
+  requestId?: string;
 }
 export interface BatchSummary {
   parameters?: Array<BatchParameter>;
@@ -2640,7 +2659,7 @@ export interface BatchChoice {
 }
 export interface BatchReview {
   choice: BatchChoice;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface BatchApply {
   choice: BatchChoice;
@@ -2779,7 +2798,7 @@ export interface ActionQuery {
 export interface ActionCheck {
   id: string;
   finding: string;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface ApplyCheck {
   id: string;
@@ -3802,9 +3821,16 @@ export interface SMTP {
   revision: number;
   enabled: boolean;
 }
+export interface SMTPImpact {
+  previous: SMTP;
+  subscribers: number;
+  queued: number;
+  sending: number;
+  pending: number;
+}
 export interface SMTPReview {
   settings: SMTP;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface SMTPApply {
   settings: SMTP;
@@ -3820,10 +3846,16 @@ export interface MailItem {
   nextAt: number;
   canRetry: boolean;
 }
+export interface SMTPTest {
+  revision: number;
+  token: string;
+}
 export interface EmailProfile {
   ready: boolean;
+  channel: number;
   verified: boolean;
   masked: string;
+  pendingMasked: string;
   pendingUntil: number;
   revision: number;
   devices: boolean;
@@ -3834,10 +3866,13 @@ export interface EmailPreferences {
   devices: boolean;
   services: boolean;
   remove: boolean;
+  token?: string;
 }
 export interface EmailReview {
-  address: string;
-  proof: Proof;
+  action?: string;
+  address?: string;
+  revision?: number;
+  proof?: Proof;
 }
 export interface EmailRequest {
   address: string;
@@ -3861,7 +3896,7 @@ export interface MailDecision {
 }
 export interface MailDecisionReview {
   decision: MailDecision;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface MailDecisionApply {
   decision: MailDecision;
@@ -3877,11 +3912,13 @@ export interface Requests {
   containerApply: ContainerApply;
   containerResolve: RegistryQuery;
   assistantControls: undefined;
+  controlPolicyPreview: ControlPolicy;
   controlPolicyReview: ControlPolicyReview;
   controlPolicyApply: ControlPolicyApply;
   controlRequest: ControlRequest;
   controlReviews: ReviewQuery;
   controlHistory: ControlQuery;
+  controlDecisionPreview: AssistantDecision;
   controlDecisionReview: AssistantDecisionReview;
   controlDecisionApply: AssistantDecisionApply;
   controlReceipt: ControlRef;
@@ -3898,6 +3935,7 @@ export interface Requests {
   assistantAsk: AssistantAsk;
   assistantSession: AssistantSessionRef;
   assistantModels: undefined;
+  assistantOrderPreview: AssistantOrder;
   assistantOrderReview: AssistantOrderReview;
   assistantOrderApply: AssistantOrderApply;
   assistantStatus: undefined;
@@ -3959,6 +3997,7 @@ export interface Requests {
   graphRules: GraphRef;
   graphWeek: WeekQuery;
   graphTrial: RuleSpec;
+  graphRulePreview: RuleChange;
   graphRuleReview: RuleReview;
   graphRuleApply: RuleApply;
   graphInvoke: RuleInvoke;
@@ -4161,9 +4200,10 @@ export interface Requests {
   memberPasswordApply: MemberPasswordApply;
   updateMember: UpdateMember;
   smtpSettings: undefined;
+  smtpPreview: SMTP;
   smtpReview: SMTPReview;
   smtpApply: SMTPApply;
-  smtpTest: undefined;
+  smtpTest: SMTPTest;
   emailProfile: undefined;
   emailPreferences: EmailPreferences;
   emailReview: EmailReview;
@@ -4183,11 +4223,13 @@ export interface Responses {
   containerApply: ContainerOperation;
   containerResolve: RegistryPin;
   assistantControls: AssistantControls;
+  controlPolicyPreview: ControlImpact;
   controlPolicyReview: Ticket;
   controlPolicyApply: ControlGrant;
   controlRequest: ControlRecord;
   controlReviews: ReviewPage;
   controlHistory: ControlHistory;
+  controlDecisionPreview: ControlDecisionImpact;
   controlDecisionReview: Ticket;
   controlDecisionApply: ControlRecord;
   controlReceipt: ControlRecord;
@@ -4204,6 +4246,7 @@ export interface Responses {
   assistantAsk: AssistantTurn;
   assistantSession: AssistantSession;
   assistantModels: AssistantModels;
+  assistantOrderPreview: AssistantOrderImpact;
   assistantOrderReview: Ticket;
   assistantOrderApply: AssistantOrder;
   assistantStatus: AssistantStatus;
@@ -4265,6 +4308,7 @@ export interface Responses {
   graphRules: GraphRules;
   graphWeek: ScheduleWeek;
   graphTrial: RuleTrial;
+  graphRulePreview: RuleImpact;
   graphRuleReview: Ticket;
   graphRuleApply: GraphRule;
   graphInvoke: RuleOutcome;
@@ -4467,6 +4511,7 @@ export interface Responses {
   memberPasswordApply: Done;
   updateMember: Done;
   smtpSettings: SMTP;
+  smtpPreview: SMTPImpact;
   smtpReview: Ticket;
   smtpApply: SMTP;
   smtpTest: MailItem;
@@ -4489,11 +4534,13 @@ export const endpoints = {
   containerApply: { method: "POST", path: "/api/v1/containers/apply" }, // ContainerOperation
   containerResolve: { method: "POST", path: "/api/v1/containers/resolve" }, // RegistryPin
   assistantControls: { method: "GET", path: "/api/v1/ai/controls" }, // AssistantControls
+  controlPolicyPreview: { method: "POST", path: "/api/v1/ai/controls/policy/preview" }, // ControlImpact
   controlPolicyReview: { method: "POST", path: "/api/v1/ai/controls/policy/review" }, // Ticket
   controlPolicyApply: { method: "POST", path: "/api/v1/ai/controls/policy/apply" }, // ControlGrant
   controlRequest: { method: "POST", path: "/api/v1/ai/controls/propose" }, // ControlRecord
   controlReviews: { method: "POST", path: "/api/v1/ai/controls/reviews" }, // ReviewPage
   controlHistory: { method: "POST", path: "/api/v1/ai/controls/history" }, // ControlHistory
+  controlDecisionPreview: { method: "POST", path: "/api/v1/ai/controls/preview" }, // ControlDecisionImpact
   controlDecisionReview: { method: "POST", path: "/api/v1/ai/controls/review" }, // Ticket
   controlDecisionApply: { method: "POST", path: "/api/v1/ai/controls/apply" }, // ControlRecord
   controlReceipt: { method: "POST", path: "/api/v1/ai/controls/reconcile" }, // ControlRecord
@@ -4510,6 +4557,7 @@ export const endpoints = {
   assistantAsk: { method: "POST", path: "/api/v1/ai/ask" }, // AssistantTurn
   assistantSession: { method: "POST", path: "/api/v1/ai/session" }, // AssistantSession
   assistantModels: { method: "GET", path: "/api/v1/ai/models" }, // AssistantModels
+  assistantOrderPreview: { method: "POST", path: "/api/v1/ai/models/preview" }, // AssistantOrderImpact
   assistantOrderReview: { method: "POST", path: "/api/v1/ai/models/review" }, // Ticket
   assistantOrderApply: { method: "POST", path: "/api/v1/ai/models/apply" }, // AssistantOrder
   assistantStatus: { method: "GET", path: "/api/v1/ai/status" }, // AssistantStatus
@@ -4571,6 +4619,7 @@ export const endpoints = {
   graphRules: { method: "POST", path: "/api/v1/engine/rules" }, // GraphRules
   graphWeek: { method: "POST", path: "/api/v1/engine/week" }, // ScheduleWeek
   graphTrial: { method: "POST", path: "/api/v1/engine/rules/trial" }, // RuleTrial
+  graphRulePreview: { method: "POST", path: "/api/v1/engine/rules/preview" }, // RuleImpact
   graphRuleReview: { method: "POST", path: "/api/v1/engine/rules/review" }, // Ticket
   graphRuleApply: { method: "POST", path: "/api/v1/engine/rules/apply" }, // GraphRule
   graphInvoke: { method: "POST", path: "/api/v1/engine/invoke" }, // RuleOutcome
@@ -4773,6 +4822,7 @@ export const endpoints = {
   memberPasswordApply: { method: "POST", path: "/api/v1/iam/members/password/apply" }, // Done
   updateMember: { method: "POST", path: "/api/v1/iam/members/status" }, // Done
   smtpSettings: { method: "GET", path: "/api/v1/notifications/smtp" }, // SMTP
+  smtpPreview: { method: "POST", path: "/api/v1/notifications/smtp/preview" }, // SMTPImpact
   smtpReview: { method: "POST", path: "/api/v1/notifications/smtp/review" }, // Ticket
   smtpApply: { method: "PUT", path: "/api/v1/notifications/smtp" }, // SMTP
   smtpTest: { method: "POST", path: "/api/v1/notifications/smtp/test" }, // MailItem
