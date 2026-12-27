@@ -1,7 +1,7 @@
 * { box-sizing: border-box }
 body { margin: 0; background: #f1f5f7; color: #142e3c; font: 16px/1.55 system-ui, sans-serif }
 main { margin: auto; max-width: 1060px; padding: clamp(14px, 3vw, 40px) }
-header, nav, .proof, .controls, form { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+header, nav, .controls, form { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
 header { justify-content: space-between }
 h1, h2 { margin: 0; line-height: 1.35 }
 h1 { font-size: 2rem; letter-spacing: .04em }
@@ -9,7 +9,7 @@ h2 { font-size: 1.18rem }
 p, small, dt, summary { color: #4a6271 }
 .tag { font-size: .78rem; letter-spacing: .16em; font-weight: 700; color: #126658 }
 nav, #lights { margin: 20px 0 }
-a, button, input { display: inline-block; text-align: center; font: inherit; font-size: .92rem; padding: 9px 12px;
+a, button { display: inline-block; text-align: center; font: inherit; font-size: .92rem; padding: 9px 12px;
   border: 1px solid #bbcad0; border-radius: 8px; color: #143e51; background: white; text-decoration: none }
 button, a, summary { cursor: pointer }
 button:hover:enabled, a:hover { background: #e5f4f2; color: #045b47 }
@@ -36,8 +36,6 @@ dd { margin: 0 0 6px; font-family: monospace }
 [role=alert] { color: #aa2c19 }
 ol { padding-left: 1.6rem }
 li { padding: 4px 0 }
-.proof { padding-top: 14px; border-top: 1px solid #d5e3e8 }
-input { width: 33ch; max-width: 100%; font-family: monospace }
 [hidden] { display: none }
 dialog { width: min(90%, 420px); color: inherit }
 dialog::backdrop { background: #142e3c77 }
