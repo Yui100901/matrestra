@@ -38,7 +38,12 @@ type opsLab struct {
 
 func operations(t *testing.T, optional ...module.Bundle) *opsLab {
 	t.Helper()
-	bundles := []module.Bundle{catalog.Bundle, nodes.Bundle, vault.Bundle, ssh.Bundle, services.Bundle, logs.Bundle, ops.Bundle}
+	return operationsWithManifest(t, ops.Bundle, optional...)
+}
+
+func operationsWithManifest(t *testing.T, installed module.Bundle, optional ...module.Bundle) *opsLab {
+	t.Helper()
+	bundles := []module.Bundle{catalog.Bundle, nodes.Bundle, vault.Bundle, ssh.Bundle, services.Bundle, logs.Bundle, installed}
 	h := featureFixture(t, append(bundles, optional...)...)
 	_, actor, binding := h.operator(t, "operator", "ops.read", "ops.command", "ops.file_read", "ops.file_write", "ops.lifecycle", "ops.schedule", "ops.reconcile", "ssh.read", "ssh.use")
 	r := &opsLab{roleLab: h, actor: actor, binding: binding, worker: work.NewWorker(h.bus), version: 1}
@@ -85,7 +90,7 @@ func applyOps(t *testing.T, s *op.Service, ctx context.Context, ch api.OpsChange
 	}
 	d := p.Definition
 	direct := ch.Action == "save" && d.Cron == "" && p.Previous == nil && len(p.Affected) == 0 || ch.Action == "run" && d.Kind == "read"
-	high := ch.Action != "save" && ch.Action != "resolve" && (d.Kind == "restart" || d.Kind == "offline")
+	high := (ch.Action == "run" || ch.Action == "resume" || ch.Action == "retry") && (d.Kind == "restart" || d.Kind == "offline")
 	if p.RequiresConfirmation == direct || p.RequiresProof != high {
 		t.Fatal("incorrect preview class", p.Action, d.Kind)
 	}
