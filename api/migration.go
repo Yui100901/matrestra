@@ -52,11 +52,12 @@ type MigrationChange struct {
 }
 type MigrationReview struct {
 	Change MigrationChange `json:"change"`
-	Proof  Proof           `json:"proof"`
+	Proof  Proof           `json:"proof,omitempty"`
 }
 type MigrationApply struct {
-	Change MigrationChange `json:"change"`
-	Token  string          `json:"token"`
+	RequestID string          `json:"requestId,omitempty"`
+	Change    MigrationChange `json:"change"`
+	Token     string          `json:"token,omitempty"`
 }
 type MigrationWitness struct {
 	RunID         string `json:"runId"`

@@ -22,6 +22,9 @@ func (s *Service) inspection(ctx context.Context, tx *sql.Tx, a access.Subject, 
 	if _, err := s.authorize(ctx, tx, a, ref.ProjectID, "delivery.reconcile"); err != nil {
 		return out, err
 	}
+	if _, err := s.authorize(ctx, tx, a, ref.ProjectID, "delivery.artifacts"); err != nil {
+		return out, err
+	}
 	d, err := loadDispatch(ctx, tx, a.Space, ref.ID)
 	if err != nil {
 		return out, err
@@ -50,7 +53,7 @@ func (s *Service) inspection(ctx context.Context, tx *sql.Tx, a access.Subject, 
 }
 
 func (s *Service) ReviewReconcile(ctx context.Context, in api.DeployReview) (api.Ticket, error) {
-	return s.Confirm(ctx, in.Proof, "delivery.reconcile", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+	return s.Acknowledge(ctx, "delivery.reconcile", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
 		return s.inspection(ctx, tx, a, in.Ref)
 	})
 }
@@ -65,7 +68,7 @@ func (s *Service) Reconcile(ctx context.Context, in api.DeployApply) (api.Deploy
 		if err != nil {
 			return err
 		}
-		if err = s.Consume(ctx, tx, in.Token, "delivery.reconcile", record); err != nil {
+		if err = s.ConsumeImpact(ctx, tx, in.Token, "delivery.reconcile", record); err != nil {
 			return err
 		}
 		return s.Audit(ctx, tx, a, "delivery.reconcile", in.Ref.ID)

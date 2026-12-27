@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -102,8 +101,39 @@ func (s *Service) inspectBuild(ctx context.Context, tx *sql.Tx, a access.Subject
 	return change{Profile: profile{Definition: v, Binding: t.Binding}, Actor: a, ProjectRevision: p.Revision, Use: t.Reference}, nil
 }
 
+// First revisions use a form-scoped creation ID when supplied. Replaying a
+// lost response must not create another resource or replace its first row.
+func insertRevision(ctx context.Context, tx *sql.Tx, query string, args ...any) error {
+	result, err := tx.ExecContext(ctx, query+" ON CONFLICT(space_id,id,revision) DO NOTHING", args...)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return access.ErrConflict
+	}
+	return nil
+}
+
+func (s *Service) PreviewBuild(ctx context.Context, in api.BuildProfile) (api.BuildHost, error) {
+	var out api.BuildHost
+	err := s.Run(ctx, "delivery.configure_preview", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		c, err := s.inspectBuild(ctx, tx, a, in)
+		if err != nil {
+			return err
+		}
+		b := c.Profile.Binding
+		out = api.BuildHost{User: b.User, Fingerprint: b.Trusted.Fingerprint, Revision: b.Revision, CredentialVersion: b.Version}
+		return nil
+	})
+	return out, err
+}
+
 func (s *Service) ReviewBuild(ctx context.Context, in api.BuildReview) (api.Ticket, error) {
-	return s.Confirm(ctx, in.Proof, "delivery.configure", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+	return s.Acknowledge(ctx, "delivery.configure", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
 		return s.inspectBuild(ctx, tx, a, in.Profile)
 	})
 }
@@ -114,12 +144,20 @@ func (s *Service) ApplyBuild(ctx context.Context, in api.BuildApply) (api.BuildP
 		if err != nil {
 			return err
 		}
-		if err = s.Consume(ctx, tx, in.Token, "delivery.configure", c); err != nil {
-			return err
-		}
 		out = c.Profile.Definition
+		if out.ID != "" || in.Token != "" {
+			if in.RequestID != "" {
+				return access.ErrInvalid
+			}
+			if err = s.ConsumeImpact(ctx, tx, in.Token, "delivery.configure", c); err != nil {
+				return err
+			}
+		}
 		if out.ID == "" {
-			out.ID = rand.Text()
+			out.ID, err = access.CreationID(a, "delivery.configure", in.RequestID)
+			if err != nil {
+				return err
+			}
 		}
 		out.Revision++
 		c.Profile.Definition = out
@@ -127,7 +165,7 @@ func (s *Service) ApplyBuild(ctx context.Context, in api.BuildApply) (api.BuildP
 		if err != nil {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, "INSERT INTO delivery_profiles(space_id,project_id,id,revision,snapshot) VALUES(?,?,?,?,?)", a.Space, out.ProjectID, out.ID, out.Revision, raw); err != nil {
+		if err = insertRevision(ctx, tx, "INSERT INTO delivery_profiles(space_id,project_id,id,revision,snapshot) VALUES(?,?,?,?,?)", a.Space, out.ProjectID, out.ID, out.Revision, raw); err != nil {
 			return err
 		}
 		return s.Audit(ctx, tx, a, "delivery.configure", out.ID+"."+strconv.FormatInt(out.Revision, 10))

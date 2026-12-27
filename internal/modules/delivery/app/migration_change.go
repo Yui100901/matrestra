@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"strconv"
@@ -18,6 +17,8 @@ type migrationUpdate struct {
 	Change          api.MigrationChange
 	Next            api.JobMigration
 	Gates           []handoverGate
+	Clears          *api.JobComparison
+	Witness         *api.MigrationWitness
 }
 
 func (s *Service) inspectMigration(ctx context.Context, tx *sql.Tx, a access.Subject, c api.MigrationChange) (migrationUpdate, error) {
@@ -28,6 +29,9 @@ func (s *Service) inspectMigration(ctx context.Context, tx *sql.Tx, a access.Sub
 	}
 	p, err := s.authorize(ctx, tx, a, c.ProjectID, point)
 	if err != nil {
+		return u, err
+	}
+	if _, err = s.authorize(ctx, tx, a, c.ProjectID, "delivery.artifacts"); err != nil {
 		return u, err
 	}
 	u = migrationUpdate{Actor: a, Change: c, ProjectRevision: p.Revision}
@@ -68,6 +72,7 @@ func (s *Service) inspectMigration(ctx context.Context, tx *sql.Tx, a access.Sub
 		j.Capacity = domain.InventoryCapacity(j.Inventory)
 		j.State = "inventory"
 		j.Blockers = append(domain.InventoryBlockers(j.Inventory), "comparison")
+		u.Clears, u.Witness = j.Comparison, j.Witness
 		j.Comparison, j.Witness = nil, nil
 	case "compare":
 		if !editable {
@@ -108,7 +113,7 @@ func (s *Service) inspectMigration(ctx context.Context, tx *sql.Tx, a access.Sub
 }
 
 func (s *Service) ReviewMigration(ctx context.Context, in api.MigrationReview) (api.Ticket, error) {
-	return s.Confirm(ctx, in.Proof, "delivery.migration", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+	return s.Acknowledge(ctx, "delivery.migration", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
 		return s.inspectMigration(ctx, tx, a, in.Change)
 	})
 }
@@ -120,12 +125,23 @@ func (s *Service) ApplyMigration(ctx context.Context, in api.MigrationApply) (ap
 		if err != nil {
 			return err
 		}
-		if err = s.Consume(ctx, tx, in.Token, "delivery.migration", u); err != nil {
-			return err
-		}
 		j := u.Next
+		if in.RequestID != "" && (j.ID != "" || in.Token != "") {
+			return access.ErrInvalid
+		}
+		// A fresh inventory or a comparison records evidence only. Replacing
+		// the inventory after comparison invalidates that handover evidence.
+		direct := u.Change.Action == "compare" || u.Change.Action == "save" && u.Clears == nil && u.Witness == nil
+		if !direct || in.Token != "" {
+			if err = s.ConsumeImpact(ctx, tx, in.Token, "delivery.migration", u); err != nil {
+				return err
+			}
+		}
 		if j.ID == "" {
-			j.ID = rand.Text()
+			j.ID, err = access.CreationID(a, "delivery.migration", in.RequestID)
+			if err != nil {
+				return err
+			}
 		}
 		j.Revision++
 		id := j.ID + "." + strconv.FormatInt(j.Revision, 10)
@@ -147,7 +163,7 @@ func (s *Service) ApplyMigration(ctx context.Context, in api.MigrationApply) (ap
 		if err != nil {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, "INSERT INTO delivery_migrations(space_id,project_id,id,revision,name,updated_at,snapshot) VALUES(?,?,?,?,?,?,?)", a.Space, j.ProjectID, j.ID, j.Revision, j.Inventory.Name, e.At, raw); err != nil {
+		if err = insertRevision(ctx, tx, "INSERT INTO delivery_migrations(space_id,project_id,id,revision,name,updated_at,snapshot) VALUES(?,?,?,?,?,?,?)", a.Space, j.ProjectID, j.ID, j.Revision, j.Inventory.Name, e.At, raw); err != nil {
 			return err
 		}
 		out = j
