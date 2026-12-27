@@ -17,14 +17,17 @@ type imageManager interface {
 
 func directImage(kind string) bool {
 	switch kind {
-	case "tag", "untag", "remove", "push", "pull", "export", "import", "deploy":
+	case "tag", "untag", "remove", "push", "pull", "export", "import", "deploy", "create":
 		return true
 	}
 	return false
 }
 
 func validImageRequest(in api.ContainerPreview) bool {
-	if in.Kind == "deploy" {
+	if in.Kind == "create" && (in.Create == nil || !engine.Launch(*in.Create).Valid()) {
+		return false
+	}
+	if in.Kind == "deploy" || in.Kind == "create" {
 		return domain.Name.MatchString(in.Name) && !domain.ContainerID.MatchString(in.Name) && domain.Digest(in.Image) && in.Tag == "" && in.ContainerID == "" && in.PackageID == "" && in.Manifest == ""
 	}
 	if in.Name != "" || in.ContainerID != "" {
@@ -54,6 +57,8 @@ func validImageRequest(in api.ContainerPreview) bool {
 // from this preview. A decision can only refer to a saved operation.
 func (s *Service) previewImage(ctx context.Context, c Engine, p Policy, o *operation) error {
 	switch o.Kind {
+	case "create":
+		return s.launch(ctx, c, o, true, false)
 	case "deploy":
 		plan, ok := c.(interface {
 			PreviewDeploy(context.Context, engine.Target) (engine.Receipt, error)
@@ -139,6 +144,8 @@ func (s *Service) runImage(ctx context.Context, c Engine, o *operation, d dispat
 		return nil, access.ErrDenied
 	}
 	switch o.Kind {
+	case "create":
+		return nil, s.launch(ctx, c, o, false, false)
 	case "deploy":
 		if o.Host.Stage != "test" || o.Image != o.Digest {
 			return nil, access.ErrDenied

@@ -46,7 +46,7 @@ func control(kind string) bool {
 }
 
 func validPreview(in api.ContainerPreview) bool {
-	if !explanation(in.Reason) {
+	if !explanation(in.Reason) || (in.Create != nil) != (in.Kind == "create") {
 		return false
 	}
 	if directImage(in.Kind) {
@@ -69,7 +69,7 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 	if !validPreview(in) {
 		return api.ContainerOperation{}, access.ErrInvalid
 	}
-	if in.Target.ProjectID == "" && !control(in.Kind) && in.Kind != "remove" && in.Kind != "tag" && in.Kind != "untag" && in.Kind != "deploy" && in.Kind != "import" && in.Kind != "export" {
+	if in.Target.ProjectID == "" && !control(in.Kind) && in.Kind != "remove" && in.Kind != "tag" && in.Kind != "untag" && in.Kind != "create" && in.Kind != "deploy" && in.Kind != "import" && in.Kind != "export" {
 		return api.ContainerOperation{}, access.ErrDenied
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
@@ -91,14 +91,24 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 		if err != nil {
 			return err
 		}
+		if in.Create != nil && in.Create.Start {
+			if err = s.withControl(ctx, tx, &b); err != nil {
+				return err
+			}
+		}
 		o = newOperation(b, rand.Text(), in.Kind, s.Bus.Now())
 		o.Reason = in.Reason
 		o.Image, o.RegistryTag, o.Manifest = in.Image, in.Tag, in.Manifest
-		if in.Kind == "deploy" {
+		if in.Kind == "deploy" || in.Kind == "create" {
 			if b.Host.Stage != "test" {
 				return access.ErrDenied
 			}
 			o.Name, o.Digest = in.Name, in.Image
+			if in.Create != nil {
+				if err = s.prepareLaunch(&o, *in.Create); err != nil {
+					return err
+				}
+			}
 		}
 		if in.Kind == "import" {
 			src, sealed, err = readPackage(ctx, tx, b, in.PackageID, "export")

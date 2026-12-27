@@ -59,6 +59,7 @@ type mountRequest struct {
 	VolumeOptions        *volumeOptions
 }
 type hostConfig struct {
+	PortBindings                                                           map[string][]portBinding
 	NetworkMode, PidMode, IpcMode, UTSMode, UsernsMode, CgroupnsMode       string
 	Privileged, AutoRemove, ReadonlyRootfs                                 bool
 	CapAdd, CapDrop, SecurityOpt, VolumesFrom, GroupAdd, DeviceCgroupRules []string

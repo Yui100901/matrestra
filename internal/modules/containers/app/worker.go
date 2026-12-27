@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/Yui100901/matrestra/internal/modules/containers/engine"
@@ -26,7 +27,11 @@ func (o operation) current() binding {
 func (s *Service) workerAccess(ctx context.Context, tx *sql.Tx, o operation) (Policy, error) {
 	if o.State == "inspecting" {
 		b := o.Inspector
-		if err := s.Background(ctx, tx, b.Actor, "delivery.reconcile", projects.Scope(o.ProjectID)); err != nil {
+		point, scope := "delivery.reconcile", projects.Scope(o.ProjectID)
+		if o.ProjectID == "" {
+			point, scope = "containers.bind", serverScope(strings.TrimPrefix(o.Host.TargetID, serverPrefix))
+		}
+		if err := s.Background(ctx, tx, b.Actor, point, scope); err != nil {
 			return Policy{}, err
 		}
 		return s.recheck(ctx, tx, b)
@@ -98,7 +103,7 @@ func (s *Service) begin(ctx context.Context, tx *sql.Tx, j work.Job) (dispatch, 
 		}
 		return dispatch{}, s.finish(ctx, tx, a, &o, status, reason, nil)
 	}
-	if d.lookup && o.Kind != "restore" && o.Kind != "deploy" {
+	if d.lookup && o.Kind != "restore" && o.Kind != "deploy" && o.Kind != "create" {
 		return blocked("lost_receipt")
 	}
 	if d.policy, err = s.workerAccess(ctx, tx, o); err != nil {
@@ -219,6 +224,11 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 				if receipt.Configuration != o.Configuration {
 					return access.ErrConflict
 				}
+			case "create":
+				if !d.lookup {
+					return access.ErrDenied
+				}
+				return s.launch(call, c, &o, false, true)
 			case "deploy":
 				if !d.lookup || b.Host.Stage != "test" {
 					return access.ErrDenied

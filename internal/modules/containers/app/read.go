@@ -97,7 +97,7 @@ func (s *Service) display(ctx context.Context, tx *sql.Tx, a access.Subject, o o
 	v.Actions = []string{}
 	if v.State == "review" || v.State == "running" || v.State == "queued" || v.State == "inspecting" {
 		if active, err := s.Bus.ActiveJob(ctx, tx, a.Space, o.Job); err == nil && !active && s.reconcile(ctx, tx, v.Host) == nil {
-			if v.Kind == "restore" || v.Kind == "deploy" {
+			if v.Kind == "restore" || v.Kind == "deploy" || v.Kind == "create" {
 				v.Actions = append(v.Actions, "inspect")
 			}
 			v.Actions = append(v.Actions, "abandon")

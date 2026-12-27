@@ -28,6 +28,7 @@ const outcomes: Record<string, string> = {
 const needsComment = (action: string) => action === 'abandon'
 const runtimeImpact: Record<string, string> = {
   untag: '仅移除指定本地标签。执行前会重新核对全部标签和引用的镜像。',
+  create: '将按所列配置在当前服务器新建容器，使用镜像入口及桥接网络。写入现有卷会影响其中的数据。',
   deploy: '使用镜像默认配置创建隔离测试容器并等待健康检查。根文件系统只读，无网络、端口映射和额外挂载。',
   tag: '为选定的镜像添加新标签，保留原有标签。',
   remove: '将删除所选镜像及其唯一标签。若容器仍在引用或镜像已变化，操作将停止。删除后无法撤销。',
@@ -61,6 +62,13 @@ function Facts({ item: v }: { item: ContainerOperation }) {
       <Code label="源引擎" value={v.originEngine} />
     </div>}
     <HostFacts host={v.host} />
+    {v.create && <div className={s.note}>
+      <strong>{v.create.start ? '创建后立即启动' : '仅创建，保持停止'}</strong>
+      {v.create.ports?.map(p => <Code key={p} label="端口映射" value={p} />)}
+      {v.create.volumes?.map(m => <Code key={m} label="命名卷" value={m} />)}
+      <Code label="环境变量名" value={v.create.environment.join('、')} />
+      {v.create.ports?.some(p => p.startsWith('0.0.0.0:')) && <Alert type="warning" title="已选择监听所有 IPv4 地址。" />}
+    </div>}
     {v.beforeState && <div>操作前 {status[v.beforeState] ?? v.beforeState}{v.afterState && ' → 核验结果 ' + (status[v.afterState] ?? v.afterState)}</div>}
     {(transfer || !!runtimeImpact[v.kind]) && v.state === 'preview' && <Alert type="warning" title={impact(v)} />}
     {v.kind === 'capture' && v.state === 'success' && <Alert type="info" title="应用包已加密保存，源容器保持停止。" />}

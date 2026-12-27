@@ -13,6 +13,7 @@ import (
 )
 
 type operation struct {
+	Options []byte
 	api.ContainerOperation
 	Binding   binding
 	Inspector binding

@@ -107,7 +107,9 @@ function Resources({client, connection:v, open}:Scope & {open:(id:string)=>void}
             <Code label="镜像 ID" value={image.id} />
             {image.digests.map(d => <Code label="仓库摘要" key={d} value={d} />)}
           </div>
-          {v.canImage && <div className={s.actions}>{(['deploy','tag','untag','export','remove'] as const).map(action =>
+          {v.canImage && <div className={s.actions}>
+            <Button type="primary" onClick={() => prepare({kind:'create',image,host:data.host,canControl:v.canControl})}>创建容器</Button>
+            {(['deploy','tag','untag','export','remove'] as const).map(action =>
             (action === 'untag' ? image.tags.length > 1 : action !== 'remove' || image.tags.length <= 1) &&
             <Button key={action} danger={action==='remove' || action==='untag'}
               onClick={() => prepare({kind:action, image, host:data.host})}>{kind[action]}</Button>)}</div>}

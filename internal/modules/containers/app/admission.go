@@ -13,6 +13,7 @@ import (
 )
 
 type binding struct {
+	ControlStamp              string
 	Host                      api.ContainerHost
 	Actor                     access.Subject
 	Machine                   remote.Target
@@ -123,6 +124,11 @@ func (s *Service) recheck(ctx context.Context, tx *sql.Tx, b binding) (Policy, e
 	live, p, err := s.bind(ctx, tx, b.Actor, b.Host.ContainerTarget, b.Permission, b.Graph, b.Registry.Target != "")
 	if err != nil {
 		return Policy{}, err
+	}
+	if b.ControlStamp != "" {
+		if err = s.withControl(ctx, tx, &live); err != nil {
+			return Policy{}, err
+		}
 	}
 	if live != b {
 		return Policy{}, access.ErrConflict
