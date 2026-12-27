@@ -21,7 +21,7 @@ func TestRestorePendingAuthority(t *testing.T) {
 	m.verify(t, m.sender, "verified@example.org")
 	h.now = h.now.Add(2 * time.Minute)
 	code := m.request(t, m.sender, "pending@example.org")
-	queued, err := m.service.Test(m.sender)
+	queued, err := m.sendTest(t)
 	if err != nil || queued.State != "queued" {
 		t.Fatal("mail not queued", err)
 	}

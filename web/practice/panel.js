@@ -61,25 +61,5 @@ async function refresh() {
 void refresh()
 setInterval(refresh, 600)
 
-const proof = find('#proof')
-const reveal = find('#reveal')
-let hideTimer
-function hide() {
-  clearTimeout(hideTimer)
-  proof.value = ''
-  proof.hidden = true
-  text(reveal, '显示练习员复核口令')
-  reveal.setAttribute('aria-expanded', 'false')
-}
-reveal.onclick = async () => {
-  if (!proof.hidden) return hide()
-  proof.value = await request('proof')
-  proof.hidden = false
-  proof.select()
-  text(reveal, '隐藏口令')
-  reveal.setAttribute('aria-expanded', 'true')
-  hideTimer = setTimeout(hide, 30000)
-}
-window.addEventListener('pagehide', hide)
 find('#end').onclick = () => find('dialog').showModal()
 find('#confirm').onclick = () => request('end')

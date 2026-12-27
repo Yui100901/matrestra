@@ -47,7 +47,7 @@ export default function DeviceSections(props: Target & { active: Section }) {
             navigate(href, replace && v.id !== 'nodes')
           }}>{v.label}</a>
       })}
-      {item && <PageLink to="effective" params={{ node, module: identify ? 'identity' : 'telemetry' }} label="核对设备角色" />}
+      {item && <PageLink to="effective" params={{ target: node, module: identify ? 'identity' : 'telemetry' }} label="核对设备角色" />}
     </nav>
   </section>
 }

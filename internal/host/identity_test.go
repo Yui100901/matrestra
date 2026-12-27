@@ -114,6 +114,55 @@ func TestOneTimeBootstrap(t *testing.T) {
 	}
 }
 
+func TestAccountViewKey(t *testing.T) {
+	_, s, admin := withOwner(t)
+	view := func(ctx context.Context) api.Account {
+		t.Helper()
+		a, err := s.Me(ctx)
+		if err != nil || len(a.ViewKey) != 32 {
+			t.Fatal("missing view key", err)
+		}
+		return a
+	}
+	first := view(admin)
+	if view(admin).ViewKey != first.ViewKey {
+		t.Fatal("reloading the same session lost its filter namespace")
+	}
+	second := view(mustLogin(t, s, "east", "admin", testSecret))
+	if second.Member.ID != first.Member.ID || second.ViewKey == first.ViewKey {
+		t.Fatal("independent logins shared a view key")
+	}
+	sessions, err := s.Sessions(admin)
+	if err != nil || len(sessions) != 2 {
+		t.Fatal(err)
+	}
+	for _, item := range sessions {
+		if item.ID == first.ViewKey || item.ID == second.ViewKey {
+			t.Fatal("view key reused a session management identifier")
+		}
+	}
+	west, err := s.CreateSpace(admin, api.CreateSpace{Slug: "west", Name: "西侧"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	switchTo := func(ctx context.Context, space string) context.Context {
+		t.Helper()
+		cookie, err := s.Switch(ctx, api.SwitchSpace{ID: space})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return app.WithSession(t.Context(), cookie)
+	}
+	other := switchTo(admin, west.ID)
+	if view(other).ViewKey == first.ViewKey {
+		t.Fatal("a different space retained a view key")
+	}
+	back := view(switchTo(other, first.Space.ID))
+	if back.Member.ID != first.Member.ID || back.ViewKey == first.ViewKey || back.ViewKey == second.ViewKey {
+		t.Fatal("switching back restored an obsolete filter namespace")
+	}
+}
+
 func TestAccountSpaces(t *testing.T) {
 	h, s, admin := withOwner(t)
 	east, err := s.Me(admin)

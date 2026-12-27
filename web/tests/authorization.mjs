@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
+import { auditMatches } from './audit-matches.mjs'
 import { whole, api, assign, bootstrap, member, enable, button, box, text, check, field, choose, noOverflow, settledDialog } from './live.mjs'
 
 import { ScopeLabels, selectDimension, scopeKey } from '../src/features/authorization/scopeLabels.ts'
@@ -59,6 +60,8 @@ try {
       await dialog.waitFor({ state: 'hidden' })
     }
     await admin.goto(url + '/console/roles')
+    await field(admin, '搜索角色').waitFor()
+    assert.equal(await field(admin, '搜索权限').count(), 0)
     await button(admin, '新建角色').click()
     assert.ok(await check(admin, '查看项目日志').isDisabled())
     await button(admin, '取消编辑').click()
@@ -99,10 +102,33 @@ try {
     await dialog.waitFor({ state: 'hidden' })
     await admin.waitForFunction(() => document.activeElement?.textContent === '授权记录')
     assert.equal(await name.inputValue(), longName)
-    const submit = button(admin, '预览变更')
+    const saveDefinition = async (label, title) => {
+      const [response] = await Promise.all([
+        admin.waitForResponse(url + '/api/v1/iam/changes/apply'),
+        button(admin, label).press('Enter'),
+      ])
+      assert.equal(response.status(), 200)
+      await button(admin, title).waitFor()
+      await field(admin, '角色名称').waitFor({ state: 'hidden' })
+      assert.equal(await dialog.count(), 0)
+      const { roleId } = await response.json()
+      assert.equal(new URL(admin.url()).searchParams.get('role'), roleId)
+      const directory = await api(admin, url, 'iam/authorization')
+      assert.ok(!directory.bindings.some(b => b.roleId === roleId))
+      return directory.roles.find(r => r.id === roleId)
+    }
+    // Saving an empty definition does not assign it to anyone. Changing
+    // its permissions still needs a cancellable, revision-bound review.
+    await check(admin, '查看项目日志').uncheck()
+    const empty = await saveDefinition('保存角色', longName)
+    assert.deepEqual(empty.permissions, [])
+    await button(admin, '编辑').click()
+    await check(admin, '查看项目日志').check()
+    const submit = button(admin, '保存变更')
     await submit.press('Enter')
     await button(dialog, '取消').click()
-    await admin.waitForFunction(() => document.activeElement?.textContent === '预览变更')
+    await admin.waitForFunction(() => document.activeElement?.textContent === '保存变更')
+    assert.deepEqual((await api(admin, url, 'iam/authorization')).roles.find(r => r.id === empty.id).permissions, [])
     await submit.click()
     await button(dialog, '确认提交').waitFor()
     await api(second, url, 'iam/roles', { name: '并发修订', permissions: [] })
@@ -118,26 +144,29 @@ try {
     await button(admin, '测试部署员').click()
     await button(admin, '复制').click()
     await name.fill('受限部署')
-    await submit.click()
     await noOverflow(admin)
-    await confirm()
-    await button(admin, '受限部署').waitFor()
+    const copy = await saveDefinition('保存角色', '受限部署')
     await button(admin, '编辑').click()
     await name.fill('项目测试部署')
-    await submit.click()
-    await confirm()
-    await button(admin, '项目测试部署').waitFor()
+    const renamed = await saveDefinition('保存变更', '项目测试部署')
+    assert.equal(renamed.id, copy.id)
+    assert.deepEqual(renamed.permissions, copy.permissions)
     console.log('Role creation, copy, rename, filtered keyboard selection, focus and two-session stale preview passed')
 
+    const { observeDirectory, checkWhileReading, pauseResponse, resumeResponse, recheck } = await import('./authorization-checks.mjs')
+    await observeDirectory(admin)
     await admin.goto(url + '/console/grants')
     await button(admin, '分配角色').click()
-    const assignment = admin.getByRole('dialog', { name: '分配角色', exact: true })
+    const assignment = admin.getByRole('region', { name: '分配角色', exact: true })
+    assert.equal(new URL(admin.url()).searchParams.get('create'), '1')
+    assert.equal(await admin.getByRole('dialog').count(), 0)
     await field(assignment, '开始时间').fill('2031-01-01T12:00')
     await admin.keyboard.press('Escape')
     const discardGrant = admin.getByRole('dialog', { name: '离开前处理未保存的修改' })
     await button(discardGrant, '放弃分配').click()
     await discardGrant.waitFor({ state: 'hidden' })
     await assignment.waitFor({ state: 'hidden' })
+    await admin.waitForFunction(() => document.activeElement?.textContent === '分配角色')
     async function grant(role, project, node, resource) {
       await button(admin, '分配角色').click()
       assert.equal(await field(assignment, '开始时间').inputValue(), '')
@@ -164,8 +193,11 @@ try {
       }
       const impact = await review()
       if (project === 'A') {
+        await checkWhileReading(admin, impact, '确认提交', '协作成员 · reader')
         await button(impact, '取消').click()
-        await settledDialog(admin, { name: '分配角色', exact: true })
+        await impact.waitFor({ state: 'hidden' })
+        await assignment.waitFor()
+        await admin.waitForFunction(() => document.activeElement?.textContent === '预览授权')
         assert.ok(await button(assignment, '预览授权').isEnabled())
         await review()
       }
@@ -182,6 +214,78 @@ try {
     await noOverflow(admin)
     const alpha = 'A / test / A1 / alpha'
     const beta = 'B / test / B1 / beta'
+    // A same-named person, another role and another module must not
+    // displace the selected member, binding or four-dimensional resource.
+    const snapshot = await api(admin, url, 'iam/authorization')
+    const roleId = snapshot.roles.find(r => r.name === '项目测试部署').id
+    const binding = snapshot.bindings.find(b => b.memberId === user.id && b.roleId === roleId)
+    const alphaTarget = snapshot.targets.find(t => t.module === 'notes' && t.scope.object === 'alpha')
+    await admin.goto(url + '/console/grants?role=' + roleId)
+    await text(admin, '授权明细 · 1').waitFor()
+    await choose(admin, '筛选成员', '协作成员 · reader')
+    await choose(admin, '筛选资源', 'notes · ' + beta)
+    await text(admin, '授权明细 · 0').waitFor()
+    await choose(admin, '筛选资源', 'notes · ' + alpha)
+    const selectedRow = admin.locator('[data-list-row="' + binding.id + '"]')
+    await selectedRow.getByRole('link', { name: '查看详情' }).click()
+    assert.equal(new URL(admin.url()).searchParams.get('binding'), binding.id)
+    await admin.reload()
+    await text(admin, '授权详情').waitFor()
+    await noOverflow(admin)
+    await admin.getByRole('link', { name: '查看角色', exact: true }).click()
+    assert.equal(new URL(admin.url()).searchParams.get('role'), roleId)
+    await admin.getByRole('link', { name: '查看角色授权', exact: true }).click()
+    await text(admin, '授权明细 · 1').waitFor()
+    await selectedRow.waitFor()
+    await choose(admin, '筛选成员', '协作成员 · reader')
+    await choose(admin, '筛选资源', 'notes · ' + alpha)
+    await admin.getByRole('link', { name: '试算此成员', exact: true }).click()
+    const resource = new URL(admin.url()).searchParams
+    assert.equal(resource.get('member'), user.id)
+    assert.equal(resource.get('module'), 'notes')
+    assert.equal(resource.get('target'), alphaTarget.id)
+    await button(admin, '试算权限').click()
+    await text(admin, '部署到测试环境').waitFor()
+    assert.equal(await text(admin, beta).count(), 0)
+
+    // A query started before a directory recheck cannot repopulate its
+    // previous result. The member and resource remain available to retry.
+    await pauseResponse(admin, '/iam/effective-permissions/preview')
+    await button(admin, '试算权限').click()
+    await admin.waitForFunction(() => !!window.finishInspection)
+    const renewed = admin.waitForResponse('**/api/v1/iam/authorization')
+    await recheck(admin)
+    await renewed
+    await button(admin, '试算权限').waitFor()
+    await resumeResponse(admin)
+    assert.equal(await field(admin, '筛选有效权限').count(), 0)
+    assert.ok(await button(admin, '试算权限').isEnabled())
+    await button(admin, '试算权限').click()
+    await text(admin, '部署到测试环境').waitFor()
+    await admin.goBack()
+    await text(admin, '授权明细 · 1').waitFor()
+    await selectedRow.waitFor()
+    await button(admin, '分配角色').click()
+    await text(assignment.locator('summary'), alpha).waitFor()
+    const pinned = new URL(admin.url()).searchParams
+    assert.equal(pinned.get('member'), user.id)
+    assert.equal(pinned.get('role'), roleId)
+    assert.equal(pinned.get('target'), alphaTarget.id)
+    await admin.reload()
+    await text(assignment.locator('summary'), alpha).waitFor()
+    assert.equal(await check(admin, '授予全空间范围（包括未来资源）').count(), 0)
+    await button(assignment, '取消分配').click()
+    await selectedRow.waitFor()
+    await admin.goto(url + '/console/grants?role=' + roleId + '&role=' + roleId)
+    await text(admin, '该角色不可用，请重新选择').waitFor()
+    assert.ok(await button(admin, '分配角色').isDisabled())
+    assert.equal(await admin.locator('[data-list-row]').count(), 0)
+    await admin.goto(url + '/console/grants?binding=missing')
+    await text(admin, '该授权记录不可用，请重新选择').waitFor()
+    assert.equal(await button(admin, '撤回').count(), 0)
+    await admin.goto(url + '/console/effective?member=' + user.id + '&module=notes')
+    await text(admin, '原资源不可用，请重新选择').waitFor()
+    assert.ok(await button(admin, '试算权限').isDisabled())
     await admin.goto(url + '/console/members')
     await field(admin, '搜索成员').fill('协作成员')
     await text(admin, '成员列表 · 2').waitFor()
@@ -212,6 +316,17 @@ try {
     await button(admin, '试算权限').click()
     await text(admin, '部署到测试环境').waitFor()
     assert.equal(await text(admin, beta).count(), 0)
+
+    // Whole-space coverage does not turn a module's space permissions
+    // into object permissions. A wildcard object action does match alpha.
+    await assign(admin, url, twin.id, '空间笔记阅读', ['notes.read'])
+    await admin.goto(url + '/console/grants?member=' + twin.id)
+    await text(admin, '授权明细 · 1').waitFor()
+    await choose(admin, '筛选资源', 'notes · ' + alpha)
+    await text(admin, '授权明细 · 0').waitFor()
+    const logs = await assign(admin, url, twin.id, '全部项目日志', ['notes.logs'])
+    await text(admin, '授权明细 · 1').waitFor()
+    await admin.locator('[data-list-row="' + logs.id + '"]').waitFor()
     await person.goto(url + '/console/roles')
     await text(person, '没有访问权限').waitFor()
     await person.goto(url + '/console/capabilities')
@@ -286,10 +401,10 @@ try {
     await button(person, '核对依赖').click()
     await button(person.getByRole('dialog'), '确认加入').click()
     assert.ok(await check(person, '查看示例笔记').isChecked())
-    assert.ok(await button(person, '预览变更').isEnabled())
+    assert.ok(await button(person, '保存角色').isEnabled())
     await api(admin, url, 'iam/delegation/revoke', { id: allowed.id, revision: allowed.revision })
     await text(person, '当前账号无法委派角色中的部分权限').waitFor()
-    assert.ok(await button(person, '预览变更').isDisabled())
+    assert.ok(await button(person, '保存角色').isDisabled())
     assert.ok(await write.isChecked())
     await check(person, '仅已选').check()
     const selected = person.getByRole('group', { name: 'notes', exact: true })
@@ -300,6 +415,7 @@ try {
     assert.deepEqual(errors, [])
     console.log('Live grants, scope cascade, bidirectional preview, direct denial and selective revocation at 320px passed')
   }, run => run('setup-code'), 'lab_full')
+  await auditMatches(browser)
 } finally {
   await browser.close()
 }

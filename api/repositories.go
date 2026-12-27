@@ -25,13 +25,26 @@ type RepoSet struct {
 	Revision  int64      `json:"revision"`
 	Items     []RepoSpec `json:"items"`
 }
+type RepoConsumer struct {
+	ID       string `json:"id"`
+	Revision int64  `json:"revision"`
+	Alias    string `json:"alias"`
+	Method   string `json:"method"`
+}
+type RepoImpact struct {
+	RequiresConfirmation bool           `json:"requiresConfirmation"`
+	RecentLocks          []string       `json:"recentLocks"`
+	OriginsChanged       bool           `json:"originsChanged"`
+	Locks                int            `json:"locks"`
+	Bindings             []RepoConsumer `json:"bindings"`
+}
 type RepoReview struct {
 	Set   RepoSet `json:"set"`
-	Proof Proof   `json:"proof"`
+	Proof Proof   `json:"proof,omitempty"`
 }
 type RepoApply struct {
 	Set   RepoSet `json:"set"`
-	Token string  `json:"token"`
+	Token string  `json:"token,omitempty"`
 }
 type RepoRef struct {
 	ProjectID string `json:"projectId"`

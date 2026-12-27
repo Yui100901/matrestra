@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { newRequestId } from '../../api/requestId'
 import { Alert, Button, Dropdown, Grid, Input, Modal, Select } from 'antd'
 import { ArrowLeftOutlined, DownOutlined, PlusOutlined, RedoOutlined, UndoOutlined } from '@ant-design/icons'
 import type { GraphDraft, GraphIssue, GraphPlan, GraphRecord, GraphSummary, PublishedGraph, StepSpec } from '../../api/generated'
@@ -82,6 +83,7 @@ function Editor({ context, initialRecord, catalog, create, close }: Props) {
     return () => localReturn(false)
   }, [directory, localReturn])
   const { client, account } = context
+  const [requestId, renew] = useState(newRequestId)
   const [base, saved] = useState(initialRecord)
   const [h, set] = useState(() => initial(initialRecord))
   const [selected, choose] = useState('')
@@ -143,9 +145,14 @@ function Editor({ context, initialRecord, catalog, create, close }: Props) {
     })
   }
   function save(copy = false) {
-    command(async () => record(await client.call('graphSave', {
-      id: copy ? '' : base.id, revision: copy ? 0 : base.revision, name, draft,
-    })))
+    command(async () => {
+      const create = copy || !base.id
+      const summary = await client.call('graphSave', create
+        ? { id: '', revision: 0, name, draft, requestId }
+        : { id: base.id, revision: base.revision, name, draft })
+      await record(summary)
+      if (create) renew(newRequestId())
+    })
   }
   function preflight() {
     command(async () => {

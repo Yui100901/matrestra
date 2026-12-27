@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { launch, recordBuild, withHost } from './runtime.mjs'
 import { batchAudit } from './audit-workflow.mjs'
 import { addWithoutRetargeting, createFromBatches, limitedGroups } from './node-groups.mjs'
-import { api, apply, assign, bootstrap, button, choose, enable, field, identifier, member, noOverflow, text, verifyCopy } from './live.mjs'
+import { acknowledge, api, assign, settledDialog, bootstrap, button, choose, enable, field, identifier, member, noOverflow, text, verifyCopy } from './live.mjs'
 import { checkDeviceModules, checkPreflight, deviceAssembly, eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
 const tag = deviceAssembly('iot')
@@ -77,9 +77,22 @@ try {
     assert.ok((await exclude.locator('..').locator('..').innerText()).includes(offline.id))
     await exclude.check()
     await noOverflow(page)
+    const submissions = []
+    const observe = r => {
+      const path = new URL(r.url()).pathname
+      if (/\/batches\/(review|apply)$|\/me\/authenticator$/.test(path)) submissions.push(path.split('/').at(-1))
+    }
+    page.on('request', observe)
     await commit().click()
     await noOverflow(page)
-    await apply(page, actor.password)
+    const cancel = await settledDialog(page)
+    await button(cancel, '取消').click()
+    await cancel.waitFor({ state: 'hidden' })
+    assert.deepEqual(submissions, [])
+    await commit().click()
+    await acknowledge(page, '/batches/review')
+    page.off('request', observe)
+    assert.deepEqual(submissions, ['review', 'apply'])
     await text(page, '等待投递').waitFor()
     const history = () => request('batches/list', {})
     const first = (await history()).items[0]
@@ -187,7 +200,7 @@ try {
     await text(page, '失败重试预检').waitFor()
     assert.equal(await page.locator('main article').count(), 1)
     await commit().click()
-    await apply(page, actor.password)
+    await acknowledge(page, '/batches/review')
     await text(page, '等待投递').waitFor()
     const retry = (await pull(a)).command
     assert.notEqual(retry.operationId, a.operationId)
@@ -241,7 +254,7 @@ try {
     await page.getByRole('checkbox', { name: '每批结束后暂停，手动继续' }).check()
     await button(page, '预检群组动作').click()
     await commit().click()
-    await apply(page, actor.password)
+    await acknowledge(page, '/batches/review')
     await progress('执行中')
     const final = (await history()).items[0]
     const { items } = await request('batches/get', { id: final.id })

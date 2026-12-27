@@ -54,7 +54,11 @@ func (c *controlLab) set(t *testing.T, on bool) {
 	t.Helper()
 	p := c.policy
 	p.Enabled = on
-	v, err := c.ControlPolicyReview(c.manager, api.ControlPolicyReview{Policy: p, Proof: operatorProof()})
+	in := api.ControlPolicyReview{Policy: p}
+	if on {
+		in.Proof = operatorProof()
+	}
+	v, err := c.ControlPolicyReview(c.manager, in)
 	if err != nil {
 		t.Fatal("policy", err)
 	}
@@ -83,7 +87,11 @@ func (c *controlLab) submit(t *testing.T) api.ControlRecord {
 }
 
 func controlDecision(p api.ControlRecord, action string) api.AssistantDecisionReview {
-	return api.AssistantDecisionReview{Decision: api.AssistantDecision{ID: p.ID, Action: action, Revision: p.Revision}, Proof: operatorProof()}
+	in := api.AssistantDecisionReview{Decision: api.AssistantDecision{ID: p.ID, Action: action, Revision: p.Revision}}
+	if action == "approve" || action == "execute" && p.Policy.Target.Tool != "run_execution_flow" {
+		in.Proof = operatorProof()
+	}
+	return in
 }
 
 func (c *controlLab) proof(t *testing.T, a context.Context, p api.ControlRecord, action string) api.AssistantDecisionApply {
@@ -164,6 +172,7 @@ func TestAssistantControlledRun(t *testing.T) {
 	if err := c.db.Read().QueryRow("SELECT count(*) FROM engine_runs WHERE graph_id=? AND cause=? AND source='MANUAL'", p.Policy.Target.ID, p.ID).Scan(&count); err != nil || count != 1 {
 		t.Fatal("missing or duplicate run", count, err)
 	}
+	checkAIConsumption(t, c.roleLab, "ai.control.execute", 1, 0)
 	c.activate(t, "ai", false)
 	if _, err := c.ControlReceipt(c.owner, api.ControlRef{ID: p.ID}); err == nil {
 		t.Fatal("disabled AI")
@@ -256,14 +265,28 @@ func TestAssistantControlHostReceipts(t *testing.T) {
 	m, who, _ := o.operator(t, "proposer", "ai.use", "ai.request", "nodes.read", "ops.read", "ops.command", "ssh.read", "ssh.use", "vault.use")
 	c.owner = who
 	_, c.reviewer, _ = o.operator(t, "revaudit", "ai.use", "ai.review", "nodes.read", "ops.read")
+	requireIdentity := func(r api.ControlRecord) {
+		t.Helper()
+		d := controlDecision(r, "execute").Decision
+		if v, err := c.ControlDecisionPreview(c.owner, d); err != nil || !v.RequiresProof || v.Record.Impact != r.Impact {
+			t.Fatal("wrong dispatch preview", r.Policy.Target.Tool, err)
+		}
+		if _, err := c.ControlDecisionReview(c.owner, api.AssistantDecisionReview{Decision: d}); err == nil {
+			t.Fatal("host dispatch without proof", r.Policy.Target.Tool)
+		}
+	}
 	id := rand.Text()
 	c.policy = api.ControlPolicy{MemberID: m.ID, MemberRevision: m.Revision, Target: api.ControlTarget{Tool: "inspect_servers", ID: id, Revision: 1, Option: "uptime"}}
 	c.set(t, true)
 	proposal := c.submit(t)
 	checkReview(t, c.ControlReviews, c.reviewer, proposal.ID, "inspect_servers", true, true)
 	rec := c.decide(t, c.reviewer, proposal, "approve")
+	requireIdentity(rec)
 	ticket := c.proof(t, c.owner, rec, "execute")
 	o.version++
+	if _, err := c.ControlDecisionPreview(c.owner, ticket.Decision); err == nil {
+		t.Fatal("asked for identity proof after credential change")
+	}
 	if _, err := c.ControlDecisionApply(c.owner, ticket); err == nil {
 		t.Fatal("used changed credential")
 	}
@@ -317,6 +340,7 @@ func TestAssistantControlHostReceipts(t *testing.T) {
 	proposal = c.submit(t)
 	checkReview(t, c.ControlReviews, c.reviewer, proposal.ID, "execute_command", true, true)
 	rec = c.decide(t, c.reviewer, proposal, "approve")
+	requireIdentity(rec)
 	req := c.proof(t, c.owner, rec, "execute")
 	first, err := c.ControlDecisionApply(c.owner, req)
 	if err != nil {
@@ -336,6 +360,7 @@ func TestAssistantControlHostReceipts(t *testing.T) {
 	if len(o.calls) != 2 {
 		t.Fatal("unknown command repeated", o.calls)
 	}
+	checkAIConsumption(t, c.roleLab, "ai.control.execute", 0, 2)
 	if _, err = c.ControlRequest(c.owner, api.ControlRequest{Key: rand.Text(), Policy: c.policy}); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("bypassed unknown", err)
 	}

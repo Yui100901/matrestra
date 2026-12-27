@@ -20,6 +20,9 @@ type Product struct {
 	Minimum  string           `json:"minimum"`
 	Grace    bool             `json:"grace"`
 	Features []ProductFeature `json:"features"`
+	// List-only summaries use publication order, never version label order.
+	LatestPublished     string `json:"latestPublished,omitempty"`
+	ActiveInstallations int    `json:"activeInstallations,omitempty"`
 }
 type ProductRef struct {
 	ID string `json:"id"`

@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"slices"
@@ -49,7 +48,10 @@ func (s *Service) Save(ctx context.Context, in api.SaveGraph) (api.GraphSummary,
 	err := s.Run(ctx, "engine.save", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		return s.saveGraph(ctx, tx, a, in, "", &out)
 	})
-	return out, err
+	if err != nil {
+		return api.GraphSummary{}, err
+	}
+	return out, nil
 }
 
 // saveGraph is the only graph draft writer. Host commands sharing a transaction
@@ -70,9 +72,21 @@ func (s *Service) saveGraph(ctx context.Context, tx *sql.Tx, a access.Subject, i
 		if err := s.Check(ctx, tx, "engine.create"); err != nil {
 			return err
 		}
-		out.ID = rand.Text()
-		_, err = tx.ExecContext(ctx, "INSERT INTO engine_graphs(space_id,id,name,revision,draft) VALUES(?,?,?,1,?)", a.Space, out.ID, out.Name, raw)
+		// A lost reply must not turn one create into another draft. The
+		// caller still needs current create authority on every attempt.
+		out.ID, err = access.CreationID(a, "engine.create", in.RequestID)
+		if err != nil {
+			return err
+		}
+		err = tx.QueryRowContext(ctx, `INSERT INTO engine_graphs(space_id,id,name,revision,draft)
+ VALUES(?,?,?,1,?) ON CONFLICT(space_id,id) DO NOTHING RETURNING id`, a.Space, out.ID, out.Name, raw).Scan(&out.ID)
+		if err == sql.ErrNoRows {
+			return access.ErrConflict
+		}
 	} else {
+		if in.RequestID != "" {
+			return access.ErrInvalid
+		}
 		if err := s.Demand(ctx, tx, "engine.edit", contract.Scope(in.ID)); err != nil {
 			return err
 		}
@@ -147,6 +161,9 @@ func (s *Service) Preview(ctx context.Context, in api.SaveGraph) (api.GraphPrevi
 // PreviewDraft is read-only and does not persist a candidate graph.
 func (s *Service) PreviewDraft(ctx context.Context, tx *sql.Tx, a access.Subject, in api.SaveGraph) (api.GraphPreview, error) {
 	var out api.GraphPreview
+	if in.RequestID != "" {
+		return out, access.ErrInvalid
+	}
 	if _, err := s.previewBase(ctx, tx, a, in.ID, in.Revision); err != nil {
 		return out, err
 	}

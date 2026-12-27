@@ -194,9 +194,9 @@ export interface ContainerPreview {
   name: string;
   reason: string;
 }
-export interface Ticket {
-  token: string;
-  expiresAt: number;
+export interface ContainerImpact {
+  requiresProof: boolean;
+  user?: string;
 }
 export interface ContainerDecision {
   projectId: string;
@@ -205,17 +205,21 @@ export interface ContainerDecision {
   action: string;
   comment: string;
 }
+export interface Ticket {
+  token: string;
+  expiresAt: number;
+}
 export interface Proof {
   code?: string;
   password: string;
 }
 export interface ContainerReview {
   change: ContainerDecision;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface ContainerApply {
   change: ContainerDecision;
-  token: string;
+  token?: string;
 }
 export interface RegistryPin {
   digest: string;
@@ -271,7 +275,7 @@ export interface AssistantControls {
 }
 export interface ControlPolicyReview {
   policy: ControlPolicy;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface ControlPolicyApply {
   policy: ControlPolicy;
@@ -305,6 +309,10 @@ export interface ControlQuery {
   id?: string;
   before: number;
 }
+export interface ControlDecisionImpact {
+  record: ControlRecord;
+  requiresProof: boolean;
+}
 export interface AssistantDecision {
   id: string;
   action: string;
@@ -312,7 +320,7 @@ export interface AssistantDecision {
 }
 export interface AssistantDecisionReview {
   decision: AssistantDecision;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface AssistantDecisionApply {
   decision: AssistantDecision;
@@ -458,7 +466,7 @@ export interface AssistantTools {
 export interface AssistantPolicyReview {
   policy: AssistantPolicy;
   targetRevision: number;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface AssistantPolicyApply {
   policy: AssistantPolicy;
@@ -537,9 +545,15 @@ export interface AssistantModels {
   state: string;
   order: AssistantOrder;
 }
+export interface AssistantOrderImpact {
+  current: Array<AssistantModel>;
+  next: Array<AssistantModel>;
+  budgetMs: number;
+  requiresProof: boolean;
+}
 export interface AssistantOrderReview {
   order: AssistantOrder;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface AssistantOrderApply {
   order: AssistantOrder;
@@ -700,11 +714,17 @@ export interface MigrationChange {
 }
 export interface MigrationReview {
   change: MigrationChange;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface MigrationApply {
+  requestId?: string;
   change: MigrationChange;
-  token: string;
+  token?: string;
+}
+export interface ReconcileInfo {
+  member: string;
+  user: string;
+  credentialVersion: number;
 }
 export interface DeployInput {
   projectId: string;
@@ -779,6 +799,8 @@ export interface DeployBaseline {
   executable: boolean;
 }
 export interface Deployment {
+  reconcile?: ReconcileInfo | null;
+  runAs?: string;
   id: string;
   input: DeployInput;
   target: DeployTarget;
@@ -851,6 +873,9 @@ export interface ReleaseInput {
   dataChange: boolean;
   restoreId: string;
 }
+export interface Done {
+  ok: boolean;
+}
 export interface ReleaseCommand {
   id: string;
   projectId: string;
@@ -860,7 +885,7 @@ export interface ReleaseCommand {
 }
 export interface ReleaseReview {
   change: ReleaseCommand;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface ProductionRelease {
   id: string;
@@ -887,7 +912,7 @@ export interface ProductionRelease {
 }
 export interface ReleaseApply {
   change: ReleaseCommand;
-  token: string;
+  token?: string;
 }
 export interface ReleaseRef {
   id: string;
@@ -915,6 +940,12 @@ export interface TargetPage {
 export interface ProjectRef {
   id: string;
 }
+export interface TargetImpact {
+  target: DeployTarget;
+  user: string;
+  plans: number;
+  releases: number;
+}
 export interface DeployConfig {
   id: string;
   revision: number;
@@ -925,13 +956,15 @@ export interface DeployConfig {
 }
 export interface TargetReview {
   config: DeployConfig;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface TargetApply {
+  requestId?: string;
   config: DeployConfig;
-  token: string;
+  token?: string;
 }
 export interface DeployPlan {
+  runAs?: string;
   id: string;
   input: DeployInput;
   target: DeployTarget;
@@ -947,7 +980,7 @@ export interface DeployRef {
 }
 export interface DeployReview {
   ref: DeployRef;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface DeployApply {
   ref: DeployRef;
@@ -994,6 +1027,7 @@ export interface ArtifactEntry {
   executable: boolean;
   checks: Array<ArtifactCheck>;
   retained: boolean;
+  retention?: string;
 }
 export interface ArtifactRef {
   projectId: string;
@@ -1001,10 +1035,7 @@ export interface ArtifactRef {
 }
 export interface ArtifactReview {
   ref: ArtifactRef;
-  proof: Proof;
-}
-export interface Done {
-  ok: boolean;
+  proof?: Proof;
 }
 export interface ArtifactApply {
   ref: ArtifactRef;
@@ -1099,13 +1130,20 @@ export interface ProjectBuildRef {
   projectId: string;
   id: string;
 }
+export interface BuildHost {
+  user: string;
+  fingerprint: string;
+  revision: number;
+  credentialVersion: number;
+}
 export interface BuildReview {
   profile: BuildProfile;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface BuildApply {
+  requestId?: string;
   profile: BuildProfile;
-  token: string;
+  token?: string;
 }
 export interface RuleRef {
   id: string;
@@ -1145,15 +1183,30 @@ export interface RepoLookup {
   projectId: string;
   delivery: string;
 }
-export interface RepoHookReview {
+export interface RepoHookImpact {
+  previousMember?: string;
+  member: string;
+  sourceRevision: number;
+  origin: string;
+  kind: string;
+  ref: string;
+  last: string;
+}
+export interface RepoHookCommand {
   trigger: RepoTrigger;
-  proof: Proof;
+  action?: string;
+}
+export interface RepoHookReview {
+  action?: string;
+  trigger: RepoTrigger;
+  proof?: Proof;
 }
 export interface RepoHookApply {
   trigger: RepoTrigger;
-  token: string;
+  token?: string;
 }
 export interface RepoHookRef {
+  token: string;
   id: string;
   revision: number;
 }
@@ -1199,13 +1252,26 @@ export interface RepoPage {
   canManage: boolean;
   canCheckout: boolean;
 }
+export interface RepoConsumer {
+  id: string;
+  revision: number;
+  alias: string;
+  method: string;
+}
+export interface RepoImpact {
+  requiresConfirmation: boolean;
+  recentLocks: Array<string>;
+  originsChanged: boolean;
+  locks: number;
+  bindings: Array<RepoConsumer>;
+}
 export interface RepoReview {
   set: RepoSet;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface RepoApply {
   set: RepoSet;
-  token: string;
+  token?: string;
 }
 export interface RepoRef {
   projectId: string;
@@ -1303,9 +1369,29 @@ export interface OpsGroupRequest {
   kind: string;
   scheduled: boolean;
 }
+export interface OpsAffectedRun {
+  id: string;
+  revision: number;
+  name: string;
+  planRevision: number;
+  status: string;
+  nodes: Array<string>;
+}
+export interface OpsSchedule {
+  name: string;
+  nodes: Array<string>;
+  cron: string;
+  zone: string;
+  missed: string;
+}
+export interface OpsRef {
+  id: string;
+  revision: number;
+}
 export interface OpsTarget {
   node: string;
   name: string;
+  sshUser?: string;
   nodeRevision: number;
   bindingRevision: number;
   credentialVersion: number;
@@ -1316,6 +1402,14 @@ export interface OpsTarget {
   changed: boolean;
 }
 export interface OpsPreview {
+  requiresConfirmation: boolean;
+  affected?: Array<OpsAffectedRun>;
+  planRevision?: number;
+  requiresProof: boolean;
+  previous?: OpsSchedule | null;
+  run?: OpsRef | null;
+  outcome?: string;
+  evidence?: string;
   excluded?: Array<OpsCandidate>;
   id: string;
   action: string;
@@ -1323,11 +1417,8 @@ export interface OpsPreview {
   targets: Array<OpsTarget>;
   expiresAt: number;
 }
-export interface OpsRef {
-  id: string;
-  revision: number;
-}
 export interface OpsChange {
+  requestId?: string;
   action: string;
   definition: OpsDefinition;
   run: OpsRef;
@@ -1337,7 +1428,7 @@ export interface OpsChange {
 }
 export interface OpsReview {
   id: string;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface OpsReceipt {
   planId: string;
@@ -1345,7 +1436,7 @@ export interface OpsReceipt {
 }
 export interface OpsApply {
   id: string;
-  token: string;
+  token?: string;
 }
 export interface OpsResult {
   node: string;
@@ -1401,11 +1492,11 @@ export interface LogSource {
 }
 export interface LogReview {
   source: LogSource;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface LogApply {
   source: LogSource;
-  token: string;
+  token?: string;
 }
 export interface LogRequest {
   id: string;
@@ -1478,6 +1569,11 @@ export interface RuleTrial {
   reason: string;
   nextAt: number;
 }
+export interface RuleImpact {
+  member: string;
+  confirmation: boolean;
+  verification: boolean;
+}
 export interface RuleChange {
   id: string;
   revision: number;
@@ -1486,11 +1582,12 @@ export interface RuleChange {
 }
 export interface RuleReview {
   change: RuleChange;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface RuleApply {
   change: RuleChange;
-  token: string;
+  token?: string;
+  requestId?: string;
 }
 export interface RuleOutcome {
   reason: string;
@@ -1584,13 +1681,27 @@ export interface ServiceRef {
   id: string;
   revision: number;
 }
+export interface ServiceIncidentChange {
+  current: ServiceIncident;
+  next: string;
+  notify: boolean;
+  windowChanged: boolean;
+}
+export interface ServiceImpact {
+  before?: ServicePolicy | null;
+  after: ServicePolicy;
+  incidents: Array<ServiceIncidentChange>;
+  requiresConfirmation: boolean;
+}
 export interface ServiceReview {
   policy: ServicePolicy;
-  proof: Proof;
+  requestId?: string;
+  proof?: Proof;
 }
 export interface ServiceApply {
   policy: ServicePolicy;
-  token: string;
+  requestId?: string;
+  token?: string;
 }
 export interface SSHIdentity {
   algorithm: string;
@@ -1941,6 +2052,7 @@ export interface GraphRecord {
   versions: Array<GraphVersion>;
 }
 export interface SaveGraph {
+  requestId?: string;
   id: string;
   name: string;
   revision: number;
@@ -1973,6 +2085,8 @@ export interface LicenseTerms {
   entitlements: Array<string>;
 }
 export interface License {
+  bound?: number;
+  occupied?: number;
   id: string;
   productId: string;
   revision: number;
@@ -1988,10 +2102,12 @@ export interface License {
   terms: LicenseTerms;
 }
 export interface LicensePage {
+  asOf: number;
   total: number;
   items: Array<License>;
 }
 export interface LicenseQuery {
+  allProducts?: boolean;
   productId: string;
   archived: boolean;
   match: string;
@@ -2110,6 +2226,8 @@ export interface Product {
   minimum: string;
   grace: boolean;
   features: Array<ProductFeature>;
+  latestPublished?: string;
+  activeInstallations?: number;
 }
 export interface Release {
   id: string;
@@ -2334,6 +2452,8 @@ export interface ClientApp {
   hasKey: boolean;
   keyVersion: number;
   createdAt: number;
+  grantCount?: number;
+  unrevoked?: number;
 }
 export interface ClientList {
   apps: Array<ClientApp>;
@@ -2342,6 +2462,7 @@ export interface ClientList {
 export interface ClientQuery {
   appId: string;
   after: string;
+  keyword?: string;
 }
 export interface ClientGrant {
   id: string;
@@ -2542,6 +2663,8 @@ export interface SceneChange {
   ref: OperationRef | null;
 }
 export interface SceneImpact {
+  confirmation: boolean;
+  verification: boolean;
   next: SceneChange;
   previous: SceneChange | null;
   added: Array<SceneBinding>;
@@ -2550,11 +2673,12 @@ export interface SceneImpact {
 }
 export interface SceneReview {
   change: SceneChange;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface SceneApply {
   change: SceneChange;
-  token: string;
+  token?: string;
+  requestId?: string;
 }
 export interface BatchSummary {
   parameters?: Array<BatchParameter>;
@@ -2638,7 +2762,7 @@ export interface BatchChoice {
 }
 export interface BatchReview {
   choice: BatchChoice;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface BatchApply {
   choice: BatchChoice;
@@ -2777,7 +2901,7 @@ export interface ActionQuery {
 export interface ActionCheck {
   id: string;
   finding: string;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface ApplyCheck {
   id: string;
@@ -3318,6 +3442,7 @@ export interface CatalogViewRef {
   revision: number;
 }
 export interface Credential {
+  referenceCount?: number;
   id: string;
   name: string;
   purpose: string;
@@ -3448,6 +3573,7 @@ export interface Space {
   name: string;
 }
 export interface Account {
+  viewKey: string;
   passwordChangeRecommended: boolean;
   scoped: Array<string>;
   member: Member;
@@ -3487,6 +3613,7 @@ export interface CreateSpace {
   name: string;
 }
 export interface AuditEntry {
+  matched?: Array<string>;
   subjectName?: string;
   targetName?: string;
   cause?: string;
@@ -3497,6 +3624,7 @@ export interface AuditEntry {
   at: number;
 }
 export interface AuditPage {
+  hasTrace?: boolean;
   items: Array<AuditEntry>;
   next: string;
 }
@@ -3661,6 +3789,9 @@ export interface Authorization {
   bindings: Array<Binding>;
   limits: Array<Limit>;
 }
+export interface AuthorizationViewQuery {
+  page: string;
+}
 export interface ChangeImpact {
   added: Array<string>;
   removed: Array<string>;
@@ -3818,9 +3949,16 @@ export interface SMTP {
   revision: number;
   enabled: boolean;
 }
+export interface SMTPImpact {
+  previous: SMTP;
+  subscribers: number;
+  queued: number;
+  sending: number;
+  pending: number;
+}
 export interface SMTPReview {
   settings: SMTP;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface SMTPApply {
   settings: SMTP;
@@ -3836,10 +3974,16 @@ export interface MailItem {
   nextAt: number;
   canRetry: boolean;
 }
+export interface SMTPTest {
+  revision: number;
+  token: string;
+}
 export interface EmailProfile {
   ready: boolean;
+  channel: number;
   verified: boolean;
   masked: string;
+  pendingMasked: string;
   pendingUntil: number;
   revision: number;
   devices: boolean;
@@ -3850,10 +3994,13 @@ export interface EmailPreferences {
   devices: boolean;
   services: boolean;
   remove: boolean;
+  token?: string;
 }
 export interface EmailReview {
-  address: string;
-  proof: Proof;
+  action?: string;
+  address?: string;
+  revision?: number;
+  proof?: Proof;
 }
 export interface EmailRequest {
   address: string;
@@ -3877,7 +4024,7 @@ export interface MailDecision {
 }
 export interface MailDecisionReview {
   decision: MailDecision;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface MailDecisionApply {
   decision: MailDecision;
@@ -3889,15 +4036,18 @@ export interface Requests {
   containerList: ContainerQuery;
   containerInventory: ContainerTarget;
   containerPreview: ContainerPreview;
+  containerDecisionPreview: ContainerDecision;
   containerReview: ContainerReview;
   containerApply: ContainerApply;
   containerResolve: RegistryQuery;
   assistantControls: undefined;
+  controlPolicyPreview: ControlPolicy;
   controlPolicyReview: ControlPolicyReview;
   controlPolicyApply: ControlPolicyApply;
   controlRequest: ControlRequest;
   controlReviews: ReviewQuery;
   controlHistory: ControlQuery;
+  controlDecisionPreview: AssistantDecision;
   controlDecisionReview: AssistantDecisionReview;
   controlDecisionApply: AssistantDecisionApply;
   controlReceipt: ControlRef;
@@ -3914,6 +4064,7 @@ export interface Requests {
   assistantAsk: AssistantAsk;
   assistantSession: AssistantSessionRef;
   assistantModels: undefined;
+  assistantOrderPreview: AssistantOrder;
   assistantOrderReview: AssistantOrderReview;
   assistantOrderApply: AssistantOrderApply;
   assistantStatus: undefined;
@@ -3925,11 +4076,13 @@ export interface Requests {
   migrationReview: MigrationReview;
   migrationApply: MigrationApply;
   releasePreview: ReleaseInput;
+  releaseCheck: ReleaseCommand;
   releaseReview: ReleaseReview;
   releaseApply: ReleaseApply;
   releaseDetail: ReleaseRef;
   releaseList: ReleaseQuery;
   deployTargets: ProjectRef;
+  targetPreview: DeployConfig;
   targetReview: TargetReview;
   targetApply: TargetApply;
   deployPreview: DeployInput;
@@ -3947,13 +4100,16 @@ export interface Requests {
   releaseReviews: ReviewQuery;
   deliveryTasks: TaskQuery;
   deliveryBuildDetail: ProjectBuildRef;
+  deliveryBuildPreview: BuildProfile;
   deliveryBuildReview: BuildReview;
   deliveryBuildApply: BuildApply;
   repoHooks: RepoLookup;
+  repoHookPreview: RepoHookCommand;
   repoHookReview: RepoHookReview;
   repoHookApply: RepoHookApply;
   repoPoll: RepoHookRef;
   repositories: ProjectRef;
+  repoPreview: RepoSet;
   repoReview: RepoReview;
   repoApply: RepoApply;
   repoLock: RepoRef;
@@ -3975,12 +4131,14 @@ export interface Requests {
   graphRules: GraphRef;
   graphWeek: WeekQuery;
   graphTrial: RuleSpec;
+  graphRulePreview: RuleChange;
   graphRuleReview: RuleReview;
   graphRuleApply: RuleApply;
   graphInvoke: RuleInvoke;
   serviceList: undefined;
   serviceWeek: WeekQuery;
   serviceDetail: ServiceRef;
+  servicePreview: ServicePolicy;
   serviceReview: ServiceReview;
   serviceApply: ServiceApply;
   serviceProbe: ServiceRef;
@@ -4153,6 +4311,7 @@ export interface Requests {
   operate: ObjectRef;
   capabilities: undefined;
   effectivePermissions: PermissionQuery;
+  authorizationView: AuthorizationViewQuery;
   authorization: undefined;
   previewChange: RoleChange;
   authenticator: undefined;
@@ -4178,9 +4337,10 @@ export interface Requests {
   memberPasswordApply: MemberPasswordApply;
   updateMember: UpdateMember;
   smtpSettings: undefined;
+  smtpPreview: SMTP;
   smtpReview: SMTPReview;
   smtpApply: SMTPApply;
-  smtpTest: undefined;
+  smtpTest: SMTPTest;
   emailProfile: undefined;
   emailPreferences: EmailPreferences;
   emailReview: EmailReview;
@@ -4196,15 +4356,18 @@ export interface Responses {
   containerList: ContainerPage;
   containerInventory: ContainerInventory;
   containerPreview: ContainerOperation;
+  containerDecisionPreview: ContainerImpact;
   containerReview: Ticket;
   containerApply: ContainerOperation;
   containerResolve: RegistryPin;
   assistantControls: AssistantControls;
+  controlPolicyPreview: ControlImpact;
   controlPolicyReview: Ticket;
   controlPolicyApply: ControlGrant;
   controlRequest: ControlRecord;
   controlReviews: ReviewPage;
   controlHistory: ControlHistory;
+  controlDecisionPreview: ControlDecisionImpact;
   controlDecisionReview: Ticket;
   controlDecisionApply: ControlRecord;
   controlReceipt: ControlRecord;
@@ -4221,6 +4384,7 @@ export interface Responses {
   assistantAsk: AssistantTurn;
   assistantSession: AssistantSession;
   assistantModels: AssistantModels;
+  assistantOrderPreview: AssistantOrderImpact;
   assistantOrderReview: Ticket;
   assistantOrderApply: AssistantOrder;
   assistantStatus: AssistantStatus;
@@ -4232,11 +4396,13 @@ export interface Responses {
   migrationReview: Ticket;
   migrationApply: JobMigration;
   releasePreview: ReleaseDetail;
+  releaseCheck: Done;
   releaseReview: Ticket;
   releaseApply: ProductionRelease;
   releaseDetail: ReleaseDetail;
   releaseList: ReleasePage;
   deployTargets: TargetPage;
+  targetPreview: TargetImpact;
   targetReview: Ticket;
   targetApply: DeployTarget;
   deployPreview: DeployPlan;
@@ -4254,13 +4420,16 @@ export interface Responses {
   releaseReviews: ReviewPage;
   deliveryTasks: TaskPage;
   deliveryBuildDetail: BuildResult;
+  deliveryBuildPreview: BuildHost;
   deliveryBuildReview: Ticket;
   deliveryBuildApply: BuildProfile;
   repoHooks: RepoHooks;
+  repoHookPreview: RepoHookImpact;
   repoHookReview: Ticket;
   repoHookApply: RepoTrigger;
   repoPoll: RepoReceipt;
   repositories: RepoPage;
+  repoPreview: RepoImpact;
   repoReview: Ticket;
   repoApply: RepoSet;
   repoLock: RepoLock;
@@ -4282,12 +4451,14 @@ export interface Responses {
   graphRules: GraphRules;
   graphWeek: ScheduleWeek;
   graphTrial: RuleTrial;
+  graphRulePreview: RuleImpact;
   graphRuleReview: Ticket;
   graphRuleApply: GraphRule;
   graphInvoke: RuleOutcome;
   serviceList: ServicesPage;
   serviceWeek: ScheduleWeek;
   serviceDetail: ServiceDetail;
+  servicePreview: ServiceImpact;
   serviceReview: Ticket;
   serviceApply: ServicePolicy;
   serviceProbe: ServiceDetail;
@@ -4460,6 +4631,7 @@ export interface Responses {
   operate: Operation;
   capabilities: Capabilities;
   effectivePermissions: Array<Capabilities>;
+  authorizationView: Authorization;
   authorization: Authorization;
   previewChange: ChangeImpact;
   authenticator: Authenticator;
@@ -4485,6 +4657,7 @@ export interface Responses {
   memberPasswordApply: Done;
   updateMember: Done;
   smtpSettings: SMTP;
+  smtpPreview: SMTPImpact;
   smtpReview: Ticket;
   smtpApply: SMTP;
   smtpTest: MailItem;
@@ -4503,15 +4676,18 @@ export const endpoints = {
   containerList: { method: "POST", path: "/api/v1/containers" }, // ContainerPage
   containerInventory: { method: "POST", path: "/api/v1/containers/inventory" }, // ContainerInventory
   containerPreview: { method: "POST", path: "/api/v1/containers/preview" }, // ContainerOperation
+  containerDecisionPreview: { method: "POST", path: "/api/v1/containers/decision-preview" }, // ContainerImpact
   containerReview: { method: "POST", path: "/api/v1/containers/review" }, // Ticket
   containerApply: { method: "POST", path: "/api/v1/containers/apply" }, // ContainerOperation
   containerResolve: { method: "POST", path: "/api/v1/containers/resolve" }, // RegistryPin
   assistantControls: { method: "GET", path: "/api/v1/ai/controls" }, // AssistantControls
+  controlPolicyPreview: { method: "POST", path: "/api/v1/ai/controls/policy/preview" }, // ControlImpact
   controlPolicyReview: { method: "POST", path: "/api/v1/ai/controls/policy/review" }, // Ticket
   controlPolicyApply: { method: "POST", path: "/api/v1/ai/controls/policy/apply" }, // ControlGrant
   controlRequest: { method: "POST", path: "/api/v1/ai/controls/propose" }, // ControlRecord
   controlReviews: { method: "POST", path: "/api/v1/ai/controls/reviews" }, // ReviewPage
   controlHistory: { method: "POST", path: "/api/v1/ai/controls/history" }, // ControlHistory
+  controlDecisionPreview: { method: "POST", path: "/api/v1/ai/controls/preview" }, // ControlDecisionImpact
   controlDecisionReview: { method: "POST", path: "/api/v1/ai/controls/review" }, // Ticket
   controlDecisionApply: { method: "POST", path: "/api/v1/ai/controls/apply" }, // ControlRecord
   controlReceipt: { method: "POST", path: "/api/v1/ai/controls/reconcile" }, // ControlRecord
@@ -4528,6 +4704,7 @@ export const endpoints = {
   assistantAsk: { method: "POST", path: "/api/v1/ai/ask" }, // AssistantTurn
   assistantSession: { method: "POST", path: "/api/v1/ai/session" }, // AssistantSession
   assistantModels: { method: "GET", path: "/api/v1/ai/models" }, // AssistantModels
+  assistantOrderPreview: { method: "POST", path: "/api/v1/ai/models/preview" }, // AssistantOrderImpact
   assistantOrderReview: { method: "POST", path: "/api/v1/ai/models/review" }, // Ticket
   assistantOrderApply: { method: "POST", path: "/api/v1/ai/models/apply" }, // AssistantOrder
   assistantStatus: { method: "GET", path: "/api/v1/ai/status" }, // AssistantStatus
@@ -4539,11 +4716,13 @@ export const endpoints = {
   migrationReview: { method: "POST", path: "/api/v1/delivery/migrations/review" }, // Ticket
   migrationApply: { method: "POST", path: "/api/v1/delivery/migrations/apply" }, // JobMigration
   releasePreview: { method: "POST", path: "/api/v1/delivery/releases/preview" }, // ReleaseDetail
+  releaseCheck: { method: "POST", path: "/api/v1/delivery/releases/check" }, // Done
   releaseReview: { method: "POST", path: "/api/v1/delivery/releases/review" }, // Ticket
   releaseApply: { method: "POST", path: "/api/v1/delivery/releases/apply" }, // ProductionRelease
   releaseDetail: { method: "POST", path: "/api/v1/delivery/releases/detail" }, // ReleaseDetail
   releaseList: { method: "POST", path: "/api/v1/delivery/releases" }, // ReleasePage
   deployTargets: { method: "POST", path: "/api/v1/delivery/targets" }, // TargetPage
+  targetPreview: { method: "POST", path: "/api/v1/delivery/targets/preview" }, // TargetImpact
   targetReview: { method: "POST", path: "/api/v1/delivery/targets/review" }, // Ticket
   targetApply: { method: "POST", path: "/api/v1/delivery/targets/apply" }, // DeployTarget
   deployPreview: { method: "POST", path: "/api/v1/delivery/deployments/preview" }, // DeployPlan
@@ -4561,13 +4740,16 @@ export const endpoints = {
   releaseReviews: { method: "POST", path: "/api/v1/delivery/reviews" }, // ReviewPage
   deliveryTasks: { method: "POST", path: "/api/v1/delivery/tasks" }, // TaskPage
   deliveryBuildDetail: { method: "POST", path: "/api/v1/delivery/builds/detail" }, // BuildResult
+  deliveryBuildPreview: { method: "POST", path: "/api/v1/delivery/builds/preview" }, // BuildHost
   deliveryBuildReview: { method: "POST", path: "/api/v1/delivery/builds/review" }, // Ticket
   deliveryBuildApply: { method: "POST", path: "/api/v1/delivery/builds/apply" }, // BuildProfile
   repoHooks: { method: "POST", path: "/api/v1/delivery/hooks" }, // RepoHooks
+  repoHookPreview: { method: "POST", path: "/api/v1/delivery/hooks/preview" }, // RepoHookImpact
   repoHookReview: { method: "POST", path: "/api/v1/delivery/hooks/review" }, // Ticket
   repoHookApply: { method: "POST", path: "/api/v1/delivery/hooks/apply" }, // RepoTrigger
   repoPoll: { method: "POST", path: "/api/v1/delivery/hooks/poll" }, // RepoReceipt
   repositories: { method: "POST", path: "/api/v1/delivery/repositories" }, // RepoPage
+  repoPreview: { method: "POST", path: "/api/v1/delivery/repositories/preview" }, // RepoImpact
   repoReview: { method: "POST", path: "/api/v1/delivery/repositories/review" }, // Ticket
   repoApply: { method: "POST", path: "/api/v1/delivery/repositories/apply" }, // RepoSet
   repoLock: { method: "POST", path: "/api/v1/delivery/repositories/lock" }, // RepoLock
@@ -4589,12 +4771,14 @@ export const endpoints = {
   graphRules: { method: "POST", path: "/api/v1/engine/rules" }, // GraphRules
   graphWeek: { method: "POST", path: "/api/v1/engine/week" }, // ScheduleWeek
   graphTrial: { method: "POST", path: "/api/v1/engine/rules/trial" }, // RuleTrial
+  graphRulePreview: { method: "POST", path: "/api/v1/engine/rules/preview" }, // RuleImpact
   graphRuleReview: { method: "POST", path: "/api/v1/engine/rules/review" }, // Ticket
   graphRuleApply: { method: "POST", path: "/api/v1/engine/rules/apply" }, // GraphRule
   graphInvoke: { method: "POST", path: "/api/v1/engine/invoke" }, // RuleOutcome
   serviceList: { method: "GET", path: "/api/v1/services" }, // ServicesPage
   serviceWeek: { method: "POST", path: "/api/v1/services/week" }, // ScheduleWeek
   serviceDetail: { method: "POST", path: "/api/v1/services/detail" }, // ServiceDetail
+  servicePreview: { method: "POST", path: "/api/v1/services/preview" }, // ServiceImpact
   serviceReview: { method: "POST", path: "/api/v1/services/review" }, // Ticket
   serviceApply: { method: "POST", path: "/api/v1/services/apply" }, // ServicePolicy
   serviceProbe: { method: "POST", path: "/api/v1/services/probe" }, // ServiceDetail
@@ -4767,6 +4951,7 @@ export const endpoints = {
   operate: { method: "POST", path: "/api/v1/objects/operate" }, // Operation
   capabilities: { method: "GET", path: "/api/v1/me/capabilities" }, // Capabilities
   effectivePermissions: { method: "POST", path: "/api/v1/iam/effective-permissions/preview" }, // Array<Capabilities>
+  authorizationView: { method: "POST", path: "/api/v1/iam/authorization/view" }, // Authorization
   authorization: { method: "GET", path: "/api/v1/iam/authorization" }, // Authorization
   previewChange: { method: "POST", path: "/api/v1/iam/changes/preview" }, // ChangeImpact
   authenticator: { method: "GET", path: "/api/v1/me/authenticator" }, // Authenticator
@@ -4792,6 +4977,7 @@ export const endpoints = {
   memberPasswordApply: { method: "POST", path: "/api/v1/iam/members/password/apply" }, // Done
   updateMember: { method: "POST", path: "/api/v1/iam/members/status" }, // Done
   smtpSettings: { method: "GET", path: "/api/v1/notifications/smtp" }, // SMTP
+  smtpPreview: { method: "POST", path: "/api/v1/notifications/smtp/preview" }, // SMTPImpact
   smtpReview: { method: "POST", path: "/api/v1/notifications/smtp/review" }, // Ticket
   smtpApply: { method: "PUT", path: "/api/v1/notifications/smtp" }, // SMTP
   smtpTest: { method: "POST", path: "/api/v1/notifications/smtp/test" }, // MailItem
