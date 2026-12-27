@@ -129,12 +129,9 @@ export function useVisits() {
     restore()
     return stop
   }, [entry])
-  function openSearchResult(href: string) {
+  function openSearchResult(href: string, originY: number) {
     if (href === route) return
-    requestLeave(() => {
-      if (!entry.memory.filters) entry.searchY = window.scrollY
-      go(href, false)
-    })
+    requestLeave(() => go(href, false, false, originY))
   }
   function navigate(href: string, replace = false) {
     if (href !== route) requestLeave(() => go(href, replace))
@@ -148,14 +145,15 @@ export function useVisits() {
     }
     requestLeave(() => go(href, false, true))
   }
-  function go(href: string, replace: boolean, primary = false) {
+  function go(href: string, replace: boolean, primary = false, searchY?: number) {
     href = projectRoute(href)
     if (replace) {
       history.replaceState({ visit: entry.id }, '', href)
       set({ route: href, entry: { ...entry, path: href.split('?')[0]! } })
       return
     }
-    capture(entry.memory)
+    if (searchY !== undefined && !entry.memory.filters) entry.searchY = searchY
+    capture(entry.memory, searchY)
     const next = visit(href, entry.position + 1, primary ? undefined : entry.id)
     history.pushState({ visit: next.id }, '', href)
     window.scrollTo(0, 0)
@@ -166,9 +164,9 @@ export function useVisits() {
   return { route, entry, navigate, openSection, openSearchResult, replaceQuery, returnPath: previous?.path, returnFromProjectList: previous?.projectList }
 }
 
-function capture(memory: ListMemory) {
+function capture(memory: ListMemory, y = window.scrollY) {
   if (!memory.filters) return
-  memory.y = window.scrollY
+  memory.y = y
   memory.row = document.activeElement?.closest<HTMLElement>('[data-list-row]')?.dataset.listRow
 }
 
