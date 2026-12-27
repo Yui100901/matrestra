@@ -6,7 +6,7 @@ import { api, box, button, choose, field, noOverflow, settledDialog, text, verif
 const coordinates = lamp => ({ project: 'inventory', environment: 'device', node: lamp.id, object: lamp.id })
 const caption = lamp => lamp.name + ' / 设备 · ' + shortID(lamp.id)
 
-export async function verifyScope(page, area, scope, label) {
+export async function verifyScope(page, area, scope, label, whileOpen) {
   const summary = area.locator('summary').filter({ hasText: label })
   await summary.click()
   // A session refresh can mask the display name between two reads. Resolve
@@ -14,6 +14,11 @@ export async function verifyScope(page, area, scope, label) {
   const detail = summary.locator('..').filter({ has: button(page, '复制完整范围') })
   const values = await detail.evaluate(el => [...el.querySelectorAll('code')].map(v => v.textContent))
   assert.deepEqual(values, Object.values(scope))
+  if (whileOpen) {
+    await whileOpen()
+    assert.ok(await summary.locator('..').evaluate(el => el.open))
+    assert.equal(await area.locator('details[open]').count(), 1)
+  }
   await verifyCopy(page, '复制完整范围', JSON.stringify(scope), detail)
   await verifyCopy(page, '复制资源编号', scope.object, detail)
   await noOverflow(page)
@@ -21,6 +26,11 @@ export async function verifyScope(page, area, scope, label) {
 }
 
 export const verifyLamp = (page, area, lamp) => verifyScope(page, area, coordinates(lamp), caption(lamp))
+
+function reviewLamp(page, review, lamp, action, fail = false) {
+  return verifyScope(page, review, coordinates(lamp), caption(lamp), () =>
+    checkWhileReading(page, review, action, [lamp.name, lamp.id], fail))
+}
 
 async function selectLamp(page, query, lamp, other) {
   await box(page, '查找具体资源').fill(query)
@@ -57,8 +67,7 @@ export async function namedGrants(page, url, visitor, selected, other) {
   await button(page, '预览授权').click()
   assert.deepEqual((await preview).postDataJSON().grant.scopes, [coordinates(other)])
   const review = await settledDialog(page)
-  await verifyLamp(page, review, other)
-  await checkWhileReading(page, review, '确认提交', other.name)
+  await reviewLamp(page, review, other, '确认提交')
   const apply = page.waitForRequest('**/iam/changes/apply')
   await button(review, '确认提交').click()
   assert.deepEqual((await apply).postDataJSON().change.grant.scopes, [coordinates(other)])
@@ -81,7 +90,7 @@ export async function namedGrants(page, url, visitor, selected, other) {
   await binding.locator('summary').click()
   await button(binding, '撤回').click()
   const withdrawal = await settledDialog(page)
-  await verifyLamp(page, withdrawal, other)
+  await reviewLamp(page, withdrawal, other, '确认提交', true)
   await verifyLamp(page, withdrawal, selected)
   await button(withdrawal, '确认提交').click()
   await text(page, '撤回授权已完成').waitFor()
@@ -108,8 +117,7 @@ export async function namedGrants(page, url, visitor, selected, other) {
   await selectLamp(page, other.id, other)
   await button(page, '核对委派').click()
   const delegate = await settledDialog(page)
-  await verifyLamp(page, delegate, other)
-  await checkWhileReading(page, delegate, '确认分配', other.name)
+  await reviewLamp(page, delegate, other, '确认分配')
   const pending = page.waitForResponse('**/iam/delegation')
   await button(delegate, '确认分配').click()
   const limit = await (await pending).json()
@@ -131,6 +139,15 @@ export async function namedGrants(page, url, visitor, selected, other) {
   await exact.click()
   await button(page, '撤回上限').click()
   const revoke = await settledDialog(page)
+  await reviewLamp(page, revoke, other, '确认撤回', true)
+  await revoke.locator('summary').click()
+  await button(revoke, '复制完整范围').waitFor()
+  await button(revoke, '取消').click()
+  await revoke.waitFor({ state: 'hidden' })
+  await button(page, '撤回上限').click()
+  await settledDialog(page)
+  await revoke.locator('summary').waitFor()
+  assert.equal(await revoke.locator('details[open]').count(), 0)
   await verifyLamp(page, revoke, other)
   const request = page.waitForRequest('**/iam/delegation/revoke')
   await button(revoke, '确认撤回').click()

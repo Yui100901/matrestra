@@ -62,6 +62,8 @@ export async function checkWhileReading(page, review, action, target, fail = fal
     assert.ok(await submit.isDisabled())
     const summary = await review.innerText()
     for (const name of names) assert.ok(!summary.includes(name))
+    assert.equal(await review.locator('details').count(), 0)
+    assert.equal(await button(review, '复制完整范围').count(), 0)
   }
   page.on('request', record)
   try {
@@ -93,6 +95,8 @@ export async function checkWhileReading(page, review, action, target, fail = fal
 }
 
 export async function changedTarget(page, review, id, action = '确认提交') {
+  await review.locator('summary').click()
+  await button(review, '复制完整范围').waitFor()
   await page.route(path, async route => {
     const response = await route.fetch()
     const json = await response.json()
@@ -102,6 +106,7 @@ export async function changedTarget(page, review, id, action = '确认提交') {
   await recheck(page)
   await review.getByText(/授权记录(?:已更新|、范围或有效期已变化)/).waitFor()
   assert.ok(await button(review, action).isDisabled())
+  assert.equal(await review.locator('details[open]').count(), 0)
   await button(review, '取消').click()
   await review.waitFor({ state: 'hidden' })
 }
