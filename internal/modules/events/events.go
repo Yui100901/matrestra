@@ -26,5 +26,5 @@ func stop(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
-var Bundle = module.Bundle{Manifest: manifest, Migrations: files, Page: page, OnDisable: stop, BeforeResume: stop,
+var Bundle = module.Bundle{Manifest: manifest, Migrations: files, Page: page, DisableImpact: inspectStop, OnDisable: stop, BeforeResume: stop,
 	Objects: &module.ObjectProvider{ScopeOnly: true, Read: "events.read", Source: "nodes"}}

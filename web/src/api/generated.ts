@@ -2390,6 +2390,26 @@ export interface Window {
   seconds: number;
   enabled: boolean;
 }
+export interface Follow {
+  nodeId: string;
+  nodeRevision: number;
+  field: string;
+  revision: number;
+  enabled: boolean;
+}
+export interface StoppedEvent {
+  name: string;
+  currentRevision: number;
+  window?: Window | null;
+  follow?: Follow | null;
+}
+export interface EventRecoveryPage {
+  items: Array<StoppedEvent>;
+  more: boolean;
+}
+export interface EventRecoveryQuery {
+  offset: number;
+}
 export interface WindowStatus {
   policy: Window;
   state: string;
@@ -2397,13 +2417,6 @@ export interface WindowStatus {
   nextAt: number;
   active: boolean;
   cycle: string;
-}
-export interface Follow {
-  nodeId: string;
-  nodeRevision: number;
-  field: string;
-  revision: number;
-  enabled: boolean;
 }
 export interface EventBoard {
   windows: Array<WindowStatus>;
@@ -3639,7 +3652,12 @@ export interface ModuleStatus {
   settings: Array<string>;
   checks?: Array<ModuleCheck>;
 }
+export interface ModuleConfiguration {
+  code: string;
+  count?: number | null;
+}
 export interface ModuleImpact {
+  configurations?: Array<ModuleConfiguration>;
   id: string;
   state: string;
   revision: number;
@@ -4311,6 +4329,7 @@ export interface Requests {
   productPreview: ProductChange;
   productReview: ProductReview;
   productApply: ApplyProduct;
+  eventRecovery: EventRecoveryQuery;
   eventBoard: NodeRef;
   eventSubscriptions: SubscriptionQuery;
   eventFeed: FeedQuery;
@@ -4637,6 +4656,7 @@ export interface Responses {
   productPreview: ProductImpact;
   productReview: Ticket;
   productApply: Product;
+  eventRecovery: EventRecoveryPage;
   eventBoard: EventBoard;
   eventSubscriptions: SubscriptionPage;
   eventFeed: EventPage;
@@ -4963,6 +4983,7 @@ export const endpoints = {
   productPreview: { method: "POST", path: "/api/v1/products/preview" }, // ProductImpact
   productReview: { method: "POST", path: "/api/v1/products/review" }, // Ticket
   productApply: { method: "POST", path: "/api/v1/products/apply" }, // Product
+  eventRecovery: { method: "POST", path: "/api/v1/events/recovery" }, // EventRecoveryPage
   eventBoard: { method: "POST", path: "/api/v1/events/board" }, // EventBoard
   eventSubscriptions: { method: "POST", path: "/api/v1/events/subscriptions" }, // SubscriptionPage
   eventFeed: { method: "POST", path: "/api/v1/events/feed" }, // EventPage

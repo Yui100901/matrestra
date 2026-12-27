@@ -20,6 +20,7 @@ export type Entry = {
   label: string
   keywords?: string[]
   accountLabel?: string
+  stopImpact?: { module: string; labels: Record<string, string>; note: string }
   icon: ReactNode
   permission: string | string[]
   available?: (account: Account) => boolean

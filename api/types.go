@@ -192,6 +192,7 @@ var Endpoints = []Endpoint{
 	{"productReview", "POST", "/api/v1/products/review", Ticket{}, ProductReview{}},
 	{"productApply", "POST", "/api/v1/products/apply", Product{}, ApplyProduct{}},
 
+	{"eventRecovery", "POST", "/api/v1/events/recovery", EventRecoveryPage{}, EventRecoveryQuery{}},
 	{"eventBoard", "POST", "/api/v1/events/board", EventBoard{}, NodeRef{}},
 	{"eventSubscriptions", "POST", "/api/v1/events/subscriptions", SubscriptionPage{}, SubscriptionQuery{}},
 	{"eventFeed", "POST", "/api/v1/events/feed", EventPage{}, FeedQuery{}},
