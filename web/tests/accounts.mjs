@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { api, apply, field, settledDialog, verify } from './live.mjs'
+import { memberSaves } from './member-saves.mjs'
 import { launch, withHost } from './runtime.mjs'
 
 const password = () => randomBytes(18).toString('hex')
@@ -314,6 +315,7 @@ try {
     await person.close()
     console.log('Space switch, cache isolation, rotated cookie and logout passed')
   }, run => run('setup-code'), 'lab_full')
+  await memberSaves(browser)
 } finally {
   await browser.close()
 }
