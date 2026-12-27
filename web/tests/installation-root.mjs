@@ -8,9 +8,7 @@ import { recheckInView, visibleRecheck } from './module-recheck.mjs'
 import { api, assign, button, choose, enable, field, identifier, member, newProjectFrom, noOverflow, secret, settledDialog, text, verifyCopy } from './live.mjs'
 
 const hostChecks = {
-  repos: ['项目仓库', 'git_sources', '可信 Git 来源'],
-  builds: ['构建配置', 'build_hosts', '构建主机'],
-  deploy: ['跨机部署', 'deploy_hosts', '部署主机'],
+  repos: ['仓库', 'git_sources', '可信 Git 来源'],
 }
 async function inspectHost(page, url, project, panel, reorder = false) {
   const [tab, check, label] = hostChecks[panel]
@@ -39,9 +37,8 @@ async function inspectHost(page, url, project, panel, reorder = false) {
     await api(page, url, 'projects/apply', { change: { action: 'create', name: 'A 新项目' } })
   }
   const restored = async () => {
-    if (panel === 'builds') await page.getByRole('navigation', { name: '项目分区' })
-      .getByRole('link', { name: '构建', exact: true }).and(page.locator('[aria-current=page]')).waitFor()
-    else await page.getByRole('tab', { name: tab, exact: true, selected: true }).waitFor()
+    await page.getByRole('navigation', { name: '项目分区' })
+      .getByRole('link', { name: tab, exact: true }).and(page.locator('[aria-current=page]')).waitFor()
     await identifier(page, project.id).first().waitFor()
     const params = new URL(page.url()).searchParams
     assert.equal(params.get('project'), project.id)
@@ -149,39 +146,24 @@ async function deliveryPrerequisites(page, url) {
   }
   await page.setViewportSize({ width: 320, height: 840 })
   await open('artifacts')
-  await check(/^产物由构建任务自动登记/, '前往构建配置')
-  await link('前往构建配置').click()
-  await check(/核验 SSH 后启用构建用途/, '接入项目服务器')
-  await inspectHost(page, url, project, 'builds')
-  assert.equal(await button(page, '新建构建配置').count(), 0)
-  assert.equal(new URL(page.url()).searchParams.get('project'), project.id)
-  await open('wizard')
-  await button(page, '生成交付草稿').click()
-  await check(/^可先保存草稿/, '前往构建配置')
-  await button(page, '取消向导').click()
-  await open('releases')
-  await check(/^先准备已核验的产物和生产部署目标/, '前往跨机部署')
-  await link('前往跨机部署').click()
-  await check(/核验 SSH 后启用部署用途/, '接入项目服务器')
-  await inspectHost(page, url, project, 'deploy')
-  await page.setViewportSize({ width: 390, height: 844 })
-  assert.equal(await button(page, '新建部署目标').count(), 0)
-  await open('migrations')
-  await check(/^先登记 Jenkins 作业及依赖/)
-  await open('hooks')
-  await check(/^新建绑定需要先在「项目仓库」登记/, '前往项目仓库')
-  await link('前往项目仓库').click()
-  await check(/^暂无可用的代码来源/)
+  await page.getByRole('heading', { name: '产物登记' }).waitFor()
+  await page.getByRole('button', { name: /登记产物$/ }).waitFor()
+  assert.equal(await page.getByRole('tab', { name: '跨机部署' }).count(), 0)
+  await noOverflow(page)
+  await open('services')
+  await button(page, '选择服务器').click()
+  await page.getByRole('link', { name: /服务器管理/ }).first().waitFor()
+  await noOverflow(page)
   await page.goto(url + '/console/containers?project=' + project.id)
-  await check(/^当前项目没有可用的容器主机/, '查看部署目标')
-  await link('查看部署目标').click()
-  await check(/核验 SSH 后启用部署用途/)
+  await check(/^当前项目没有可用的容器主机/, '前往服务器管理')
+  await link('前往服务器管理').click()
+  await check('还没有服务器')
   await page.goto(url + '/console/ops')
-  await check(/^请登记服务器（server）类型节点/, '核对 SSH 接入')
+  await check(/^请先登记服务器/, '前往服务器管理')
   assert.equal(await button(page, '新建方案').count(), 0)
-  await link('核对 SSH 接入').click()
-  await check(/^当前没有可见服务器/, '登记服务器')
-  console.log('Root with lights only, all eight delivery panels, container and ops prerequisites passed')
+  await link('前往服务器管理').click()
+  await check('还没有服务器')
+  console.log('Root with devices only, repository return, artifacts, server selection, Docker and ops prerequisites passed')
   return project
 }
 
@@ -204,7 +186,7 @@ async function projectDelivery(page, url, project) {
   const modules = await api(page, url, 'modules')
   assert.equal(modules.find(m => m.id === 'delivery').checks.find(c => c.code === 'git_sources').count, 1)
 
-  await section('项目服务')
+  await section('服务')
   await page.getByRole('button', { name: /登记服务$/ }).click()
   await field(page, '服务名称').fill('控制台前端')
   await field(page, '服务标识').fill('frontend')
@@ -212,7 +194,7 @@ async function projectDelivery(page, url, project) {
   await text(page, '控制台前端').waitFor()
   assert.equal((await api(page, url, 'delivery/targets', { id: project.id })).targets.length, 0)
 
-  await section('执行链')
+  await section('执行图')
   await page.getByRole('button', { name: /新建执行链$/ }).click()
   await field(page, '执行链名称').fill('项目试跑')
   await click('创建并编辑执行链')
@@ -356,11 +338,11 @@ try {
     const original = await createProject('原空间项目')
     await visit('projects?project=' + original.id)
     await identifier(page, original.id).waitFor()
-    await visit('delivery?project=' + original.id + '&panel=releases')
-    await button(page, '新建发布申请').click()
-    const reason = field(page, '申请理由')
+    await visit('delivery?project=' + original.id + '&panel=services')
+    await page.getByRole('button', { name: /登记服务$/ }).click()
+    const reason = field(page, '服务名称')
     await reason.fill('原空间待提交的草稿')
-    await page.getByRole('navigation', { name: '项目分区' }).getByRole('link', { name: '概览' }).click()
+    await page.getByRole('navigation', { name: '项目分区' }).getByRole('link', { name: '项目配置' }).click()
     await button(page, '继续编辑').click()
     await page.getByRole('dialog').waitFor({ state: 'hidden' })
     assert.equal(new URL(page.url()).searchParams.get('project'), original.id)
@@ -387,11 +369,11 @@ try {
     await identifier(page, second.id).waitFor()
     assert.equal(new URL(page.url()).searchParams.get('project'), second.id)
 
-    await visit('delivery?project=' + second.id + '&panel=releases')
-    await button(page, '新建发布申请').click()
+    await visit('delivery?project=' + second.id + '&panel=services')
+    await page.getByRole('button', { name: /登记服务$/ }).click()
     assert.equal(await reason.inputValue(), '')
     assert.equal((await page.content()).includes(original.id), false)
-    await button(page, '取消申请').click()
+    await button(page, '取消').click()
     await visit('security')
     await heading('个人安全')
     const next = secret()

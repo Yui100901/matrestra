@@ -4,78 +4,57 @@ import { button, identifier, noOverflow, text } from './live.mjs'
 const heading = (page, name) => page.getByRole('heading', { name, exact: true })
 const link = (page, name) => page.getByRole('link', { name, exact: true })
 const group = page => page.getByRole('navigation', { name: '项目分区' })
-const tab = (page, name) => page.getByRole('tab', { name, exact: true })
-const old = {
-  repos: ['代码来源', '项目仓库'], builds: ['Shell 构建'], hooks: ['变更入口', '变更触发'],
-  artifacts: ['历史产物', '产物台账'], deploy: ['部署记录', '跨机部署'],
-  releases: ['生产发布与回滚', '生产审批'], wizard: ['项目向导'], migrations: ['Jenkins 作业迁移'],
-}
+const sections = { repos:'代码来源', artifacts:'产物登记', services:'项目服务', hooks:'变更入口', migrations:'Jenkins 作业迁移' }
 
 async function expectPanel(page, panel, project) {
-  const [title, inner] = old[panel]
-  await heading(page, title).waitFor()
+  await heading(page, sections[panel]).waitFor()
   await identifier(page, project).first().waitFor()
   const query = new URL(page.url()).searchParams
   assert.equal(query.get('panel'), panel)
   assert.equal(query.get('project'), project)
-  if (inner) assert.equal(await tab(page, inner).getAttribute('aria-selected'), 'true')
-  else assert.equal(await page.getByRole('tab').count(), 0)
+  assert.equal(new URL(page.url()).pathname, '/console/projects')
   await noOverflow(page)
 }
 
 export async function deliveryFlow(page, url, project, other) {
   const base = url + '/console/delivery?project=' + project.id
+  const groupLink = name => link(group(page), name)
   for (const [width, height] of [[1440, 900], [390, 844], [320, 844]]) {
     await page.setViewportSize({ width, height })
     await page.goto(url + '/console/projects?project=' + project.id)
-    await heading(page, '交付概览').waitFor()
-    await heading(page, '资源引用').waitFor()
-    for (const name of ['近期构建', '近期部署', '生产审批']) await heading(page, name).waitFor()
+    await page.getByRole('heading', { name: /^项目执行链 ·/ }).waitFor()
+    assert.deepEqual(await group(page).getByRole('link').allTextContents(), ['执行图','服务','产物','仓库','环境变量','项目配置'])
     await noOverflow(page)
-    const groupLink = name => link(group(page), name)
-    for (const name of ['概览', '执行链', '项目服务', '仓库', '服务器', '构建', '产物与部署', '环境变量', '环境', '关联资源']) {
-      await groupLink(name).waitFor()
-    }
-    await link(page, '查看仓库').press('Enter')
-    await expectPanel(page, 'repos', project.id)
-    assert.equal(await page.getByRole('tab').count(), 2)
-    const builds = groupLink('构建')
-    const artifacts = groupLink('产物与部署')
-    await builds.focus()
+    await link(page,'构建产物记录').click()
+    await heading(page,'构建产物记录').waitFor()
+    assert.equal(await groupLink('执行图').getAttribute('aria-current'),'page')
+    await groupLink('服务').press('Enter')
+    await expectPanel(page,'services',project.id)
+    await groupLink('服务').focus()
     await page.keyboard.press('Tab')
-    assert.ok(await artifacts.evaluate(el => el === document.activeElement))
+    assert.ok(await groupLink('产物').evaluate(el => el === document.activeElement))
     await page.keyboard.press('Enter')
-    await expectPanel(page, 'artifacts', project.id)
-    assert.equal(await page.getByRole('tab').count(), 3)
-    await tab(page, '产物台账').press('ArrowRight')
-    await page.keyboard.press('Enter')
-    await expectPanel(page, 'deploy', project.id)
-    await tab(page, '跨机部署').press('ArrowRight')
-    await page.keyboard.press('Enter')
-    await expectPanel(page, 'releases', project.id)
-    await groupLink('概览').press('Enter')
-    await link(page, '项目向导').press('Enter')
-    await expectPanel(page, 'wizard', project.id)
-    await groupLink('概览').press('Enter')
-    await link(page, '作业迁移').press('Enter')
-    await expectPanel(page, 'migrations', project.id)
-    await builds.press('Enter')
-    await expectPanel(page, 'builds', project.id)
+    await expectPanel(page,'artifacts',project.id)
+    assert.equal(await heading(page,'构建产物记录').count(),0)
+    assert.equal(await page.getByRole('button',{ name:/新建构建配置|新建部署目标|申请生产|运行部署/ }).count(), 0)
     await groupLink('仓库').press('Enter')
-    await expectPanel(page, 'repos', project.id)
-    await tab(page, '项目仓库').press('ArrowRight')
-    await page.keyboard.press('Enter')
-    await expectPanel(page, 'hooks', project.id)
+    await expectPanel(page,'repos',project.id)
+    await link(page,'变更触发').first().press('Enter')
+    await expectPanel(page,'hooks',project.id)
     await page.goBack()
-    await expectPanel(page, 'repos', project.id)
+    await expectPanel(page,'repos',project.id)
     await page.goForward()
-    await expectPanel(page, 'hooks', project.id)
+    await expectPanel(page,'hooks',project.id)
+    await groupLink('项目配置').press('Enter')
+    await heading(page,'项目环境').waitFor()
+    await link(page,'作业迁移').click()
+    await expectPanel(page,'migrations',project.id)
   }
-  for (const panel of Object.keys(old)) {
+  for (const panel of Object.keys(sections)) {
     await page.goto(base + '&panel=' + panel)
-    await expectPanel(page, panel, project.id)
+    await expectPanel(page,panel,project.id)
     await page.reload()
-    await expectPanel(page, panel, project.id)
+    await expectPanel(page,panel,project.id)
   }
   await page.goto(base + '&panel=repos')
   await button(page, '配置仓库').click()
@@ -84,24 +63,16 @@ export async function deliveryFlow(page, url, project, other) {
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
   assert.equal(new URL(page.url()).searchParams.get('project'), project.id)
   await button(page, '保存仓库').waitFor()
-  await link(group(page), '产物与部署').click()
+  await groupLink('产物').click()
   await button(page, '继续编辑').click()
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
   await button(page, '返回项目列表').click()
   await button(page, '放弃并离开').click()
   await button(page, other.name).click()
-  await link(group(page), '仓库').click()
+  await groupLink('仓库').click()
   await button(page, '配置仓库').waitFor()
   await expectPanel(page, 'repos', other.id)
   assert.equal(await button(page, '保存仓库').count(), 0)
-
-  await page.goto(url + '/console/projects?tab=delivery&panel=builds')
-  await heading(page, '项目管理').waitFor()
-  assert.equal(await group(page).count(), 0)
-  await button(page, other.name).click()
-  await expectPanel(page, 'builds', other.id)
-  await button(page, '返回项目列表').click()
-  await heading(page, '项目管理').waitFor()
   const requests = []
   const log = r => {
     if (/\/delivery\/(builds\/detail|deployments\/inspect|releases\/detail)$/.test(r.url())) requests.push(r.url())
@@ -112,14 +83,13 @@ export async function deliveryFlow(page, url, project, other) {
     await page.getByText(/请重新选择项目/).waitFor()
     assert.equal(await group(page).count(), 0)
   }
-  for (const suffix of ['panel=repos&panel=builds', 'build=a&deployment=b', 'build=a&panel=deploy']) {
+  for (const suffix of ['panel=repos&panel=builds', 'build=a&deployment=b', 'build=a&panel=deploy',
+    'build=first&build=second','release=first&release=second','panel=releases','panel=deploy','panel=builds','panel=wizard']) {
     await page.goto(base + '&' + suffix)
-    await text(page, '交付链接不明确，请重新选择任务。').waitFor()
+    await text(page, '此项目链接已失效或当前账号未获授权。').waitFor()
+    await link(page, '返回执行图').waitFor()
+    assert.equal(await button(page,'新建构建配置').count(),0)
   }
-  await page.goto(base + '&build=first&build=second')
-  await text(page, '请通过有权查看的项目和构建编号打开详情。').waitFor()
-  await page.goto(base + '&release=first&release=second')
-  await text(page, '请通过有权查看的项目和申请编号打开详情。').waitFor()
   assert.deepEqual(requests, [])
   page.off('request', log)
 }

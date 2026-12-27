@@ -1,7 +1,10 @@
+//go:build delivery || complete
+
 package host
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -13,6 +16,7 @@ import (
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/delivery/domain"
 	deliveryhttp "github.com/Yui100901/matrestra/internal/modules/delivery/http"
+	graphs "github.com/Yui100901/matrestra/internal/modules/engine/app"
 	enginehttp "github.com/Yui100901/matrestra/internal/modules/engine/http"
 	"github.com/Yui100901/matrestra/internal/modules/iam/app"
 	iamhttp "github.com/Yui100901/matrestra/internal/modules/iam/http"
@@ -20,11 +24,11 @@ import (
 )
 
 // Run alongside TestReleaseConsole on both assembled consoles. The worker is
-// stopped after losing one stage receipt and until the browser finishes.
+// paused after losing a stage receipt. Only a graph start drives the worker.
 func deliverySavesConsole(t *testing.T, tag string) {
 	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Minute)
 	defer cancel()
-	h := newTransfers(t, "test", "delivery.configure", "delivery.build", "delivery.trigger", "delivery.migrate", "delivery.prune", "engine.read", "projects.automate", "catalog.read", "nodes.read", "ssh.use", "ssh.read", "vault.use")
+	h := newTransfers(t, "test", "delivery.configure", "delivery.build", "delivery.trigger", "delivery.migrate", "delivery.prune", "engine.read", "engine.create", "engine.edit", "engine.publish", "engine.run", "projects.manage", "projects.automate", "catalog.read", "nodes.read", "ssh.use", "ssh.read", "vault.use")
 	if err := h.s.InstallRoot(ctx, operatorProof().Password, true); err != nil {
 		t.Fatal(err)
 	}
@@ -50,6 +54,11 @@ func deliverySavesConsole(t *testing.T, tag string) {
 		ids = append(ids, h.changeProject(t, c).ID)
 	}
 	g := graphService(t, h.roleLab)
+	g.CheckProject = h.service.CheckGraphProject
+	if err := g.Install(graphs.Provider{Spec: domain.Shell(), Handler: buildStep{h.svc}}, graphs.Provider{Spec: domain.Deploy(), Handler: deployStep{h.svc}}); err != nil {
+		t.Fatal(err)
+	}
+	g.Register(h.worker)
 	h.svc.Graph = g
 	h.svc.Use = h.service.RequireUse
 	h.svc.Builders = []domain.Builder{{Space: h.space, User: "ci", Fingerprint: h.target.Fingerprint}}
@@ -84,7 +93,14 @@ func deliverySavesConsole(t *testing.T, tag string) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	srv := httptest.NewServer(r)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		r.ServeHTTP(w, req)
+		if req.URL.Path == api.Path("graphStart") && req.Method == http.MethodPost {
+			for range 8 {
+				h.worker.Cycle(ctx)
+			}
+		}
+	}))
 	defer srv.Close()
 	cmd := exec.CommandContext(ctx, "node", "tests/delivery-saves.mjs")
 	cmd.Dir = dir
@@ -111,10 +127,6 @@ func deliverySavesConsole(t *testing.T, tag string) {
 			t.Fatal(check.query, got, check.want, err)
 		}
 	}
-	if h.sends != 1 || h.switches != 0 {
-		t.Fatal("premature deployment")
-	}
-	h.worker.Cycle(ctx)
 	if h.sends != 2 || h.switches != 1 {
 		t.Fatal("expected one confirmed transfer and activation", h.sends, h.switches)
 	}

@@ -132,7 +132,7 @@ export async function newProjectFrom(page, url, from, label, name) {
   if (from === 'delivery') {
     await page.getByRole('heading', { level: 1, name, exact: true }).waitFor()
     await page.getByRole('navigation', { name: '项目分区' }).getByRole('link', { name: '仓库', exact: true }).click()
-    await page.getByRole('tab', { name: '项目仓库', selected: true }).waitFor()
+    await page.getByRole('heading', { name: '代码来源', exact: true }).waitFor()
     const { project } = await api(page, url, 'projects/detail', { id: new URL(page.url()).searchParams.get('project') })
     assert.equal(project.name, name)
     return project
@@ -242,8 +242,8 @@ export async function apply(page, password) {
 }
 
 // An impact confirmation must not quietly turn back into reauthentication.
-export async function acknowledge(page, path = '/review') {
-  const dialog = await settledDialog(page)
+export async function acknowledge(page, path = '/review', options) {
+  const dialog = await settledDialog(page,options)
   assert.equal(await dialog.locator('input[autocomplete="current-password"], input[autocomplete="one-time-code"]').count(), 0)
   assert.equal(await button(dialog, '验证身份').count(), 0)
   const [response] = await Promise.all([
