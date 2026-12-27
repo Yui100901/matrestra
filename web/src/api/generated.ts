@@ -2297,6 +2297,26 @@ export interface Window {
   seconds: number;
   enabled: boolean;
 }
+export interface Follow {
+  nodeId: string;
+  nodeRevision: number;
+  field: string;
+  revision: number;
+  enabled: boolean;
+}
+export interface StoppedEvent {
+  name: string;
+  currentRevision: number;
+  window?: Window | null;
+  follow?: Follow | null;
+}
+export interface EventRecoveryPage {
+  items: Array<StoppedEvent>;
+  more: boolean;
+}
+export interface EventRecoveryQuery {
+  offset: number;
+}
 export interface WindowStatus {
   policy: Window;
   state: string;
@@ -2304,13 +2324,6 @@ export interface WindowStatus {
   nextAt: number;
   active: boolean;
   cycle: string;
-}
-export interface Follow {
-  nodeId: string;
-  nodeRevision: number;
-  field: string;
-  revision: number;
-  enabled: boolean;
 }
 export interface EventBoard {
   windows: Array<WindowStatus>;
@@ -4154,6 +4167,7 @@ export interface Requests {
   productPreview: ProductChange;
   productReview: ProductReview;
   productApply: ApplyProduct;
+  eventRecovery: EventRecoveryQuery;
   eventBoard: NodeRef;
   eventFeed: FeedQuery;
   eventWindow: Window;
@@ -4473,6 +4487,7 @@ export interface Responses {
   productPreview: ProductImpact;
   productReview: Ticket;
   productApply: Product;
+  eventRecovery: EventRecoveryPage;
   eventBoard: EventBoard;
   eventFeed: EventPage;
   eventWindow: WindowStatus;
@@ -4792,6 +4807,7 @@ export const endpoints = {
   productPreview: { method: "POST", path: "/api/v1/products/preview" }, // ProductImpact
   productReview: { method: "POST", path: "/api/v1/products/review" }, // Ticket
   productApply: { method: "POST", path: "/api/v1/products/apply" }, // Product
+  eventRecovery: { method: "POST", path: "/api/v1/events/recovery" }, // EventRecoveryPage
   eventBoard: { method: "POST", path: "/api/v1/events/board" }, // EventBoard
   eventFeed: { method: "POST", path: "/api/v1/events/feed" }, // EventPage
   eventWindow: { method: "POST", path: "/api/v1/events/window" }, // WindowStatus
