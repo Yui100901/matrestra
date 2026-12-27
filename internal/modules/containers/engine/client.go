@@ -84,7 +84,7 @@ func (c *Client) request(ctx context.Context, method, route, mime string, body [
 	return c.requestStream(ctx, method, route, mime, bytes.NewReader(body), limit)
 }
 
-func (c *Client) requestStream(ctx context.Context, method, route, mime string, body io.Reader, limit int64) ([]byte, error) {
+func (c *Client) requestBody(ctx context.Context, method, route, mime string, body io.Reader) (*http.Response, error) {
 	if method != "GET" {
 		if err := c.check(ctx); err != nil {
 			return nil, err
@@ -104,11 +104,23 @@ func (c *Client) requestStream(ctx context.Context, method, route, mime string, 
 	if err != nil {
 		return nil, ErrReply
 	}
-	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusNotFound {
+		resp.Body.Close()
 		return nil, ErrMissing
 	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 || resp.ContentLength > limit {
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		resp.Body.Close()
+		return nil, ErrReply
+	}
+	return resp, nil
+}
+func (c *Client) requestStream(ctx context.Context, method, route, mime string, body io.Reader, limit int64) ([]byte, error) {
+	resp, err := c.requestBody(ctx, method, route, mime, body)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.ContentLength > limit {
 		return nil, ErrReply
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))

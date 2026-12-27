@@ -15,7 +15,6 @@ import (
 	"io/fs"
 	"os"
 	"regexp"
-	"runtime"
 
 	"github.com/Yui100901/matrestra/internal/platform/store"
 )
@@ -111,48 +110,26 @@ func (w *writer) Write(p []byte) (int, error) {
 // Put runs outside the database writer. Callers remove the file if the
 // referencing transaction does not commit. Never replace an existing stream.
 func (k Key) Put(ctx context.Context, db *store.DB, write func(io.Writer) error) ([]byte, error) {
-	root, err := db.Files(directory)
+	var w writer
+	err := db.PublishFile(directory, k.name(), func(file *os.File) error {
+		w = writer{ctx: ctx, file: file, sum: sha256.New(), buf: make([]byte, 0, chunkSize)}
+		if err := write(&w); err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := w.flush(); err != nil {
+			return err
+		}
+
+		return nil
+	})
 	if err != nil {
 		return nil, err
-	}
-	defer root.Close()
-	name := k.name()
-	file, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil {
-		return nil, err
-	}
-	keep := false
-	defer func() {
-		if !keep {
-			file.Close()
-			root.Remove(name)
-		}
-	}()
-	w := writer{ctx: ctx, file: file, sum: sha256.New(), buf: make([]byte, 0, chunkSize)}
-	if err := write(&w); err != nil {
-		return nil, err
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	if err := w.flush(); err != nil {
-		return nil, err
-	}
-	if err := errors.Join(file.Sync(), file.Close()); err != nil {
-		return nil, err
-	}
-	if runtime.GOOS != "windows" {
-		dir, err := root.Open(".")
-		if err != nil {
-			return nil, err
-		}
-		if err := errors.Join(dir.Sync(), dir.Close()); err != nil {
-			return nil, err
-		}
 	}
 	ref := append([]byte(magic), version)
 	ref = binary.BigEndian.AppendUint64(ref, uint64(w.size))
-	keep = true
 	return w.sum.Sum(ref), nil
 }
 
