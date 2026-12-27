@@ -32,6 +32,7 @@ type Service struct {
 	CheckFrozen    func(context.Context, *sql.Tx, access.Subject, string) error
 	Candidate      func(context.Context, *sql.Tx, access.Subject, string) (contract.Target, string, error)
 	Freeze         func(context.Context, *sql.Tx, access.Subject, string) (contract.Target, error)
+	Trusted        func(context.Context, *sql.Tx, access.Subject, string) (api.SSHBinding, error)
 	Resolve        func(context.Context, *sql.Tx, string, string) (api.NodeDetail, error)
 	Impact         func(context.Context, *sql.Tx, access.Subject, string) ([]string, error)
 	Protect        func(context.Context, *sql.Tx, contract.Target, string) error
@@ -49,6 +50,8 @@ type confirmation struct {
 	Expires      int64
 	Frozen       snapshot
 	Previous     *api.OpsSchedule     `json:",omitempty"`
+	Replacement  *api.OpsPlan         `json:",omitempty"`
+	Bindings     []api.SSHBinding     `json:",omitempty"`
 	Affected     []api.OpsAffectedRun `json:",omitempty"`
 	PlanRevision int64                `json:",omitempty"`
 	Selected     []string             `json:",omitempty"`
@@ -152,11 +155,14 @@ func (s *Service) List(ctx context.Context) (api.OpsPage, error) {
 		if err = rows.Err(); err != nil {
 			return err
 		}
-		rows, err = tx.QueryContext(ctx, "SELECT snapshot FROM ops_runs WHERE space_id=? AND member=? ORDER BY started_at DESC,id LIMIT 100", a.Space, a.Member)
+		const limit = 100
+		rows, err = tx.QueryContext(ctx, "SELECT snapshot FROM ops_runs WHERE space_id=? AND member=? ORDER BY started_at DESC,id LIMIT ?", a.Space, a.Member, limit)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
+		count := 0
+		var oldest api.OpsSummary
 		for rows.Next() {
 			var raw []byte
 			var r run
@@ -166,12 +172,19 @@ func (s *Service) List(ctx context.Context) (api.OpsPage, error) {
 			if err = json.Unmarshal(raw, &r); err != nil {
 				return err
 			}
+			count++
+			oldest = r.Summary
 			if visible(allow, r.Frozen.Change.Definition) {
 				out.Runs = append(out.Runs, r.Summary)
 			}
 		}
 		if err = rows.Err(); err != nil {
 			return err
+		}
+		if count == limit {
+			if err = earlierPauses(ctx, tx, a, allow, out.Plans, oldest); err != nil {
+				return err
+			}
 		}
 		rows, err = tx.QueryContext(ctx, "SELECT plan_id,name,due,at,status,run_id FROM ops_ticks WHERE space_id=? AND member=? ORDER BY at DESC LIMIT 100", a.Space, a.Member)
 		if err != nil {
@@ -209,6 +222,13 @@ func (s *Service) Detail(ctx context.Context, in api.OpsRef) (api.OpsDetail, err
 			return access.ErrDenied
 		}
 		out.Summary, out.Definition, out.Results, out.Targets = r.Summary, r.Frozen.Change.Definition, r.Results, r.Frozen.Targets
+		if r.Summary.Stopped > 0 {
+			// Preserve the original receipts in history, but even older
+			// clients must not offer to retry a closed run.
+			for i := range out.Results {
+				out.Results[i].Retryable = false
+			}
+		}
 		if out.Definition.Kind == "read" {
 			canRead, err := s.ScopeFilter(ctx, tx, "ops.file_read")
 			if err != nil || !visible(canRead, out.Definition) {
