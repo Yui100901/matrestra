@@ -1621,6 +1621,7 @@ export interface ServiceSummary {
   enabled: boolean;
   addresses: number;
   alerts: number;
+  health: string;
   lastAt: number;
 }
 export interface ServicesPage {
