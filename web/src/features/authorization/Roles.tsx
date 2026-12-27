@@ -25,7 +25,6 @@ export default function Roles(props: Context) {
   const path = useInstancePath('role')
   const [draft, edit] = useState<Draft | undefined>(() => path.creating ?
     { mode: 'create', name: '', state: 'active', permissions: [] } : undefined)
-  const editor = useRef<HTMLDivElement>(null)
   const editButton = useRef<HTMLButtonElement>(null)
   const copyButton = useRef<HTMLButtonElement>(null)
   const discard = useDraft(!!draft)
@@ -61,7 +60,6 @@ export default function Roles(props: Context) {
     action.reset()
     edit({ mode, name: mode === 'update' ? source.name : '', state: mode === 'update' ? source.state : 'active',
       permissions: source.permissions, original: source })
-    requestAnimationFrame(() => editor.current?.querySelector('input')?.focus())
   }
   function cancel() {
     action.reset()
@@ -113,7 +111,7 @@ export default function Roles(props: Context) {
             {hasRefs && <span className={s.muted}>{first ? data.scopeLabels.text(first, r.permissions) : '未分配范围'}{scopes.size > 1 && ' 等 ' + scopes.size + ' 个范围'}</span>}
           </>
         }} />
-      {(role || draft) && <div ref={editor} className={s.stack}>
+      {(role || draft) && <div className={s.stack}>
         <Panel title={draft ? labels[draft.mode] : role?.name} extra={!draft && role && role.state !== 'archived' && <div className={s.controls}>
           {role.builtin === 'installation_root' ? <span className={s.muted}>root 专属，随安装包更新</span> :
             <Button ref={copyButton} disabled={action.busy || action.checking} icon={<CopyOutlined aria-hidden="true" />} onClick={() => start('copy', role)}>复制</Button>}
@@ -126,7 +124,7 @@ export default function Roles(props: Context) {
               ? '安装超级管理员为只读角色，仅供安装账号使用，不能复制或修改。'
               : '内置角色只读。如需调整权限，可复制为自定义角色。'} />}
             {draft && <>
-              <label className={s.label}>角色名称<Input autoFocus={path.creating} aria-label="角色名称" maxLength={64} value={draft.name} onChange={e => edit({ ...draft, name: e.target.value })} /></label>
+              <label className={s.label}>角色名称<Input autoFocus aria-label="角色名称" maxLength={64} value={draft.name} onChange={e => edit({ ...draft, name: e.target.value })} /></label>
               {draft.mode === 'copy' && <Alert type="info" showIcon title={'复制自 ' + original?.name + '，保存后可单独编辑'} />}
               {draft.mode === 'update' && <label className={s.label}>角色状态
                 <Select aria-label="角色状态" value={draft.state} onChange={state => edit({ ...draft, state })}
