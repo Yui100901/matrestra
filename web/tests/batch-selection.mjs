@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, text } from './live.mjs'
+import { acknowledge, api, assign, bootstrap, button, choose, enable, field, member, noOverflow, text } from './live.mjs'
 import { registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
 export async function checkSelection(browser, tag) {
@@ -25,7 +25,7 @@ export async function checkSelection(browser, tag) {
     for (const name of ['会议室甲', '会议室乙', '门厅']) lights.push((await sensor(page, actor.password, runtime, url, type, name)).node)
     const all = lights.map(({ id, revision }) => ({ id, revision, sceneRole: '' }))
     const save = async group => {
-      const review = await request('nodes/groups/review', { group, proof: { password: actor.password } })
+      const review = await request('nodes/groups/review', { group })
       return request('nodes/groups/save', { group, token: review.token })
     }
     const full = await save({ name: '整层', members: all })
@@ -86,8 +86,13 @@ export async function checkSelection(browser, tag) {
     assert.deepEqual(writes, [])
     await button(page, '预览新分组').click()
     const stored = page.waitForResponse('**/api/v1/nodes/groups/save')
-    await apply(page, actor.password)
-    const group = await (await stored).json()
+    const [reviewed] = await Promise.all([
+      page.waitForRequest('**/api/v1/nodes/groups/review'), acknowledge(page, '/nodes/groups/review'),
+    ])
+    const response = await stored
+    assert.ok(reviewed.postDataJSON().requestId)
+    assert.equal(response.request().postDataJSON().requestId, reviewed.postDataJSON().requestId)
+    const group = await response.json()
     assert.deepEqual(group.members.map(m => m.id).sort(), all.slice(0, 2).map(m => m.id).sort())
     await page.getByText(/已预选「仅会议室」/).waitFor()
     await button(page, '返回设备总览').click()

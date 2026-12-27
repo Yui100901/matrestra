@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Alert, Button, Input } from 'antd'
 import type { Account, NodeGroup } from '../../api/generated'
+import { newRequestId } from '../../api/requestId'
 import type { Client } from '../../api/client'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
@@ -23,6 +24,7 @@ export default function BatchSelection({ client, account }: { client: Client; ac
   const access = useRead(client, 'capabilities', valid)
   const devices = useRead(client, 'actionNodes', valid)
   const groups = useRead(client, 'nodeGroups', valid)
+  const [requestId] = useState(newRequestId)
   const [name, rename] = useState('')
   const [plan, confirm] = useState<GroupPlan>()
   const { busy, run, error } = useAction()
@@ -62,7 +64,11 @@ export default function BatchSelection({ client, account }: { client: Client; ac
   }
   function inspect() {
     if (!group.name || plan) return
-    void run(async () => confirm({ group, impact: await client.call('nodeGroupPreview', group) }))
+    void run(async () => {
+      const impact = await client.call('nodeGroupPreview', group)
+      if (impact.requiresConfirmation) confirm({ group, impact, requestId })
+      else proceed(await client.call('nodeGroupSave', { group, requestId, token: '' }))
+    })
   }
   return <Panel title={'核对勾选设备 · ' + picked.size + ' 台'}>
     <div className={s.stack}>
