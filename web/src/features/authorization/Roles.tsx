@@ -47,7 +47,7 @@ export default function Roles(props: Context) {
     edit(undefined)
     path.open(id)
     window.scrollTo(0, 0)
-  })
+  }, !!stale || !!blocked)
   if (!data) return error ? <ErrorPanel error={error} reload={reload} /> : <LoadState state="loading" />
   const references = new Map<string, Binding[]>()
   if (hasRefs) for (const b of data.bindings) {
@@ -80,7 +80,7 @@ export default function Roles(props: Context) {
     else enter()
   }
   function prepare() {
-    if (!data || !draft || stale || blocked || action.busy || error || !draft.name.trim()) return
+    if (!data || !draft || action.checking || action.busy || !draft.name.trim()) return
     const { mode, name, permissions, state } = draft
     const change: RoleChange = { revision: data.revision }
     if (mode === 'create') change.create = { name: name.trim(), permissions }
@@ -93,12 +93,12 @@ export default function Roles(props: Context) {
     <PageHeader title="角色管理" description="选择角色查看权限和引用。新建或复制只保存角色定义，成员授权需单独办理。"
       actions={<div className={s.controls}>
         {path.targeted && !draft && <Button onClick={path.list}>全部角色</Button>}
-        <Button type="primary" icon={<PlusOutlined aria-hidden="true" />} disabled={!!draft || action.busy || !!error}
+        <Button type="primary" icon={<PlusOutlined aria-hidden="true" />} disabled={!!draft || action.busy || action.checking}
           onClick={path.start}>新建角色</Button>
       </div>} />
     <ErrorPanel error={error} reload={reload} />
     {action.feedback}
-    {path.targeted && !role && !draft && !action.busy && !error &&
+    {path.targeted && !role && !draft && !action.busy && !action.checking &&
       <Alert type="warning" showIcon title="角色不可用，请重新选择。" />}
     <div className={role || draft ? layout.withEditor : undefined}>
       <InstanceList label="角色" side={!!role || !!draft} items={data.roles} selected={role?.id} terms={r => [r.builtin, statusName[r.state] ?? '']}
@@ -116,8 +116,8 @@ export default function Roles(props: Context) {
       {(role || draft) && <div ref={editor} className={s.stack}>
         <Panel title={draft ? labels[draft.mode] : role?.name} extra={!draft && role && role.state !== 'archived' && <div className={s.controls}>
           {role.builtin === 'installation_root' ? <span className={s.muted}>root 专属，随安装包更新</span> :
-            <Button icon={<CopyOutlined aria-hidden="true" />} onClick={() => start('copy', role)}>复制</Button>}
-          {!role.builtin && <Button icon={<EditOutlined aria-hidden="true" />} onClick={() => start('update', role)}>编辑</Button>}
+            <Button disabled={action.busy || action.checking} icon={<CopyOutlined aria-hidden="true" />} onClick={() => start('copy', role)}>复制</Button>}
+          {!role.builtin && <Button disabled={action.busy || action.checking} icon={<EditOutlined aria-hidden="true" />} onClick={() => start('update', role)}>编辑</Button>}
         </div>}>
           <div className={s.stack} inert={action.busy}>
             {!draft && role && (hasRefs ? <RoleReferences data={data} role={role} references={references.get(role.id) ?? []} /> :
@@ -148,7 +148,7 @@ export default function Roles(props: Context) {
             <PermissionTree key={draft?.mode ?? role?.id} data={data} selected={active}
               edit={draft && draft.mode !== 'copy' ? permissions => edit({ ...draft, permissions }) : undefined} />
             {draft && <div className={s.controls}>
-              <Button type="primary" aria-busy={action.busy} disabled={action.busy || !!error || !draft.name.trim() || stale || !!blocked}
+              <Button type="primary" aria-busy={action.busy} disabled={action.busy || action.checking || !draft.name.trim()}
                 onClick={prepare}>{draft.mode === 'update' ? '保存变更' : '保存角色'}</Button>
               <Button disabled={action.busy} onClick={cancel}>取消编辑</Button>
             </div>}

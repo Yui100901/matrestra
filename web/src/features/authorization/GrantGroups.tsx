@@ -21,7 +21,7 @@ export default function GrantGroups(props: Context) {
   const path = useInstancePath('group')
   const { data, error, reload } = useDirectory(props)
   const [draft, edit] = useState<GroupDraft | undefined>(() => path.creating ? initial : undefined)
-  const [creating, create] = useState(false)
+  const [creating, create] = useState<string[]>()
   const [refreshing, refresh] = useState(false)
   const trigger = useRef<HTMLElement | null>(null)
   useDraft(!!draft)
@@ -35,7 +35,7 @@ export default function GrantGroups(props: Context) {
   const selection = data && draft && eligibility && validateGroup(data, draft, eligibility, me, directory, until, now)
   const canDelegate = !!eligibility?.resources.some(p => p.assignable)
   const canCreate = canDelegate && props.account.permissions.includes('iam.roles')
-  const roleBlocked = !canCreate || invalid || !!draft?.deviceFirst && !eligibility?.device
+  const unavailable = invalid || (creating ? !canCreate || !eligibility?.check(creating).choices.length : !!selection?.blocked)
   const action = useChange(props, data, reload, id => {
     if (!creating) {
       edit(undefined)
@@ -45,10 +45,10 @@ export default function GrantGroups(props: Context) {
       // Only the device-first flow has an independently chosen scope.
       edit(current => current && { ...current, role: { id, revision: 1 },
         scopes: current.device ? [current.device.scope] : [], scope: initial.scope })
-      create(false)
+      create(undefined)
     }
     window.scrollTo(0, 0)
-  })
+  }, unavailable)
   async function recheck() {
     refresh(true)
     try { await reload() } finally { refresh(false) }
@@ -67,7 +67,7 @@ export default function GrantGroups(props: Context) {
     else trigger.current?.focus()
   }
   function prepare() {
-    if (!draft || !data || !selection?.role || busy || error || invalid || selection.blocked) return
+    if (!draft || !data || !selection?.role || busy || action.checking) return
     const role = selection.role
     const next = { memberIds: draft.memberIds, scopes: draft.scopes, roleRevision: role.revision }
     void action.preview({ revision: data.revision, ...(old
@@ -79,15 +79,15 @@ export default function GrantGroups(props: Context) {
     <PageHeader title="授权组" description="先创建资源角色，再返回当前授权组。" />
     <ErrorPanel error={error} reload={recheck} />
     {action.feedback}
-    <ResourceRole data={data} eligibility={eligibility} busy={busy} blocked={!!error || roleBlocked}
+    <ResourceRole data={data} eligibility={eligibility} busy={busy} blocked={action.checking} selected={creating} select={create}
       initialQuery={draft.permissionQuery} deviceFirst={draft.deviceFirst}
       save={role => void action.preview({ revision: data.revision, create: role }, '新建资源角色')}
-      close={() => { action.reset(); create(false); void recheck(); window.scrollTo(0, 0) }} />
+      close={() => { action.reset(); create(undefined); void recheck(); window.scrollTo(0, 0) }} />
     {action.review}
   </div>
   return <div className={s.stack}>
     <PageHeader title="授权组" description="同一角色批量授予多名成员。每个范围都是独立的具体资源，不含未来资源。"
-      actions={!draft && <Button type="primary" disabled={busy || !!error || !canDelegate}
+      actions={!draft && <Button type="primary" disabled={busy || action.checking || !canDelegate}
         onClick={path.start}>新建授权组</Button>} />
     <div className={s.controls}>
       <Button disabled={busy} onClick={() => void recheck()}>刷新角色和范围</Button>
@@ -100,16 +100,16 @@ export default function GrantGroups(props: Context) {
     <ErrorPanel error={error} reload={recheck} />
     {action.feedback}
     {draft && selection ? <GrantGroupEditor data={data} draft={draft} edit={edit} eligibility={eligibility} selection={selection}
-      directory={directory} busy={busy} blocked={!!error || invalid} canCreate={canCreate} prepare={prepare}
-      create={() => { action.reset(); create(true); window.scrollTo(0, 0) }} cancel={cancel} /> :
-      group ? <GrantGroupDetail data={data} group={group} now={now} disabled={busy || !!error} edit={() => {
+      directory={directory} busy={busy} blocked={data.state !== 'ready' || invalid} canCreate={canCreate} prepare={prepare}
+      create={() => { action.reset(); create([]); window.scrollTo(0, 0) }} cancel={cancel} /> :
+      group ? <GrantGroupDetail data={data} group={group} now={now} disabled={busy || action.checking} edit={() => {
         trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
         action.reset()
         edit({ ...initial, original: group, name: group.name, role: { id: group.roleId, revision: group.roleRevision },
           memberIds: group.memberIds, scopes: group.scopes })
       }} /> :
       <>
-        {path.targeted && !busy && !error && <Alert type="warning" showIcon title="授权组不可用，请重新选择。" />}
+        {path.targeted && !busy && !action.checking && <Alert type="warning" showIcon title="授权组不可用，请重新选择。" />}
         <InstanceList label="授权组" items={data.groups} open={path.open}
           terms={g => [roleName(data, g.roleId), g.roleId, groupState(g, now)]}
           summary={g => <>

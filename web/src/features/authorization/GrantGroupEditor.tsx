@@ -52,7 +52,7 @@ export default function GrantGroupEditor({ data, eligibility, selection, draft, 
             tokenSeparators={[' ', ',', '，', '\n']} placeholder="输入本空间成员编号，按回车添加"
             onChange={ids => edit({ ...draft, memberIds: [...new Set(ids.map(id => id.trim()).filter(Boolean))] })} />}
       </label>
-      {staleMembers && <Alert type="warning" title="有成员已停用或不再可选，请移除或重新选择成员。" />}
+      {staleMembers && data.state === 'ready' && <Alert type="warning" title="有成员已停用或不再可选，请移除或重新选择成员。" />}
       {old && !draft.memberIds.length && <Alert showIcon type="warning" title="提交将撤回该组所有成员的组授权。" />}
       {!old && <>
         <GrantPeriod value={draft} change={v => edit({ ...draft, ...v })} />
@@ -61,7 +61,7 @@ export default function GrantGroupEditor({ data, eligibility, selection, draft, 
           <Button type={deviceFirst ? 'primary' : 'default'} aria-pressed={deviceFirst} onClick={() => switchMode(true)}>先选设备</Button>
           <span className={s.muted}>切换路径会清除已选角色和范围。</span>
         </div>
-        {deviceFirst && <DevicePicker eligibility={eligibility} stale={!!draft.device && !device}
+        {deviceFirst && data.state === 'ready' && <DevicePicker eligibility={eligibility} stale={!!draft.device && !device}
           query={draft.permissionQuery} search={permissionQuery => edit({ ...draft, permissionQuery })}
           choose={device => edit({ ...draft, device, role: undefined, scopes: device ? [device.scope] : [], scope: emptyScope })} />}
         {(!deviceFirst || device) && <>
@@ -99,7 +99,7 @@ export default function GrantGroupEditor({ data, eligibility, selection, draft, 
         </> : <Alert type="info" title={match?.summary ?? '角色已停用或不再适用，不能扩大组授权。'} />}
       </>}
       {tooMany && <Alert type="warning" title="成员数与范围数的乘积不能超过 1,000。" />}
-      {unavailable && <Alert type="warning" title="请核对角色状态、委派范围和有效期。扩大授权时也会复核原创建者资格。" />}
+      {unavailable && data.state === 'ready' && <Alert type="warning" title="请核对角色状态、委派范围和有效期。扩大授权时也会复核原创建者资格。" />}
       {stale && !busy && !blocked && <Alert type="warning" title={old ? '组或角色修订已变化，请取消后重新核对。' : '角色修订已变化或不可用，请重新选择角色和范围。'} />}
       <div className={s.controls}>
         <Button type="primary" loading={busy} onClick={prepare} disabled={blocked || selection.blocked}>预览组授权</Button>
