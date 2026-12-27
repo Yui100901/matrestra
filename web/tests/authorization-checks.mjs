@@ -32,7 +32,8 @@ export async function pauseResponse(page, suffix, { all = false } = {}) {
       if (!held.length) delete window.finishInspection
     }
     async function intercept() {
-      if (!this.url.endsWith(path)) return json.call(this)
+      // A newer failure must reach the app while earlier successes are held.
+      if (!this.url.endsWith(path) || (all && !this.ok)) return json.call(this)
       if (!all) Response.prototype.json = json
       const result = await json.call(this)
       if (all && Response.prototype.json !== intercept) return result
@@ -45,6 +46,16 @@ export async function pauseResponse(page, suffix, { all = false } = {}) {
     }
     Response.prototype.json = intercept
   }, { path: suffix, all })
+}
+
+// A change notification can overlap a connection ready event. Exercise
+// the overlap even when the real connection needs only one check.
+export async function holdDirectoryChecks(page) {
+  await pauseResponse(page, '/iam/authorization', { all: true })
+  for (const count of [1, 2]) {
+    await recheck(page)
+    await page.waitForFunction(n => window.finishInspection?.count >= n, count)
+  }
 }
 
 export async function resumeResponse(page, keep = 0) {
@@ -78,17 +89,22 @@ export async function checkWhileReading(page, review, action, target, fail = fal
     assert.equal(await review.locator('details').count(), 0)
     assert.equal(await button(review, '复制完整范围').count(), 0)
   }
-  page.on('request', record)
-  try {
-    await checkReviewLabels(review, action, names)
-    await pauseResponse(page, '/iam/authorization')
-    await recheck(page)
-    await page.waitForFunction(() => !!window.finishInspection)
-    await review.getByText(/正在核对权限目录/).waitFor()
+  async function checkBlockedInput() {
     await masked()
     await submit.click({ force: true })
     await page.keyboard.press('Enter')
     await noOverflow(page)
+    assert.deepEqual(writes, [])
+    await masked()
+  }
+  page.on('request', record)
+  try {
+    await checkReviewLabels(review, action, names)
+    // A newer success would legitimately enable the actual submit button.
+    // Keep every success pending while testing pointer and keyboard input.
+    await holdDirectoryChecks(page)
+    await review.getByText(/正在核对权限目录/).waitFor()
+    await checkBlockedInput()
     if (fail) {
       // A write notification can trigger another read in the same interval.
       // Keep the outage in effect until the older response has been discarded.
@@ -99,7 +115,7 @@ export async function checkWhileReading(page, review, action, target, fail = fal
         await recheck(page)
         await retry.waitFor()
         await resumeResponse(page)
-        await masked()
+        await checkBlockedInput()
       } finally {
         await page.unroute(path, unavailable)
       }

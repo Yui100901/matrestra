@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { withHost } from './runtime.mjs'
-import { changedTarget, checkWhileReading, observeDirectory, pauseResponse, recheck, resumeResponse } from './authorization-checks.mjs'
+import { changedTarget, checkWhileReading, holdDirectoryChecks, observeDirectory, resumeResponse } from './authorization-checks.mjs'
 import { api, assign, bootstrap, box, button, check, choose, enable, field, member, noOverflow, settledDialog, text, whole } from './live.mjs'
 
 const narrow = { width: 390, height: 844 }
@@ -46,9 +46,7 @@ async function roleDraftDuringCheck(page, people, end) {
     if (request.method() === 'POST' && request.url().includes('/api/v1/iam/')) writes.push(new URL(request.url()).pathname)
   }
   async function duringRead(inspect) {
-    await pauseResponse(page, '/iam/authorization', { all: true })
-    await recheck(page)
-    await page.waitForFunction(() => !!window.finishInspection)
+    await holdDirectoryChecks(page)
     try {
       await page.getByText(/正在核对权限目录/).waitFor()
       await inspect()
