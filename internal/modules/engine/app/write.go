@@ -171,7 +171,7 @@ func (s *Service) PreviewDraft(ctx context.Context, tx *sql.Tx, a access.Subject
 	if err != nil {
 		return out, err
 	}
-	plan, issues := s.compile(r, in.Draft)
+	plan, issues := s.compile(ctx, tx, a, r, in.Draft)
 	out.Issues = issues
 	if len(issues) == 0 {
 		if _, err := s.settings(ctx, tx, a, plan.Draft, ""); err != nil {
@@ -201,7 +201,7 @@ func (s *Service) Publish(ctx context.Context, in api.PublishGraph) (api.GraphVe
 		if err != nil {
 			return err
 		}
-		plan, issues := s.compile(r, d.Draft)
+		plan, issues := s.compile(ctx, tx, a, r, d.Draft)
 		if len(issues) > 0 {
 			return access.ErrInvalid
 		}
