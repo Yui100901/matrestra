@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { shortID } from '../src/patterns/identifier.ts'
 import { button, noOverflow } from './live.mjs'
 
 // Keep the real connection and repeat its ready notification only on demand.
@@ -106,8 +107,12 @@ export async function checkWhileReading(page, review, action, target, fail = fal
 }
 
 export async function changedTarget(page, review, id, action = '确认提交') {
-  await review.locator('summary').click()
-  await button(review, '复制完整范围').waitFor()
+  // The review can include retained whole-space grants alongside the target.
+  const summary = review.locator('summary').filter({ hasText: shortID(id) })
+  await summary.click()
+  const coordinates = summary.locator('..')
+  await button(coordinates, '复制完整范围').waitFor()
+  assert.ok((await coordinates.locator('code').allTextContents()).includes(id))
   await page.route(path, async route => {
     const response = await route.fetch()
     const json = await response.json()
