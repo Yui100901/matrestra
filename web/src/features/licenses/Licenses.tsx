@@ -251,10 +251,13 @@ function ProductLicenses({ client, productId, product, checking, canConfigure, r
     </div>
     {!productId && canIssue && <div className={s.muted}>签发新许可前，请先选择要授权的产品。</div>}
     {parked && !draft && !id && <Alert showIcon type="info" title="条款已暂存，尚未签发"
-      description="暂存内容仅在当前页面保留。离开、刷新或切换产品后清除。"
-      action={<div className={s.actions}>
-        {product && canConfigure && <Button disabled={busy} onClick={setup}>为本产品设置功能权益</Button>}
-        <Button disabled={busy} onClick={() => discard(() => park(undefined), '清除后无法恢复暂存的条款。', '确认清除')}>清除暂存</Button></div>} />}
+      description={<div className={s.stack}>
+        <span>暂存内容仅在当前页面保留。离开、刷新或切换产品后清除。</span>
+        <div className={s.actions}>
+          {product && canConfigure && <Button disabled={busy} onClick={setup}>为本产品设置功能权益</Button>}
+          <Button disabled={busy} onClick={() => discard(() => park(undefined), '清除后无法恢复暂存的条款。', '确认清除')}>清除暂存</Button>
+        </div>
+      </div>} />}
     {notice && <Alert showIcon type="success" title={notice} />}
     {(failure || error) && <Alert showIcon type="error" title={failure || error} />}
     {excess.length > 0 && <Alert showIcon type="warning" title="绑定数超过新上限，请先明确解绑"
