@@ -20,11 +20,12 @@ type TaskQuery struct {
 	ID     string `json:"id"`
 }
 
-// GraphTaskQuery accepts either the ordinary task feed or one exact run.
+// GraphTaskQuery accepts the feed, one exact run, or a page of exact IDs.
 // A hidden run produces the same empty page as a missing one.
 type GraphTaskQuery struct {
 	TaskQuery
-	RunID string `json:"runId,omitempty"`
+	RunID  string   `json:"runId,omitempty"`
+	RunIDs []string `json:"runIds,omitempty"`
 }
 
 type TaskPage struct {

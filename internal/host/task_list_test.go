@@ -66,6 +66,13 @@ func TestGraphTasksScopedAndPaged(t *testing.T) {
 	if p, err := s.Tasks(viewer, exact); err != nil || p.More || len(p.Items) != 1 || p.Items[0] != tail.Items[0] {
 		t.Fatal("run beyond first page", p, err)
 	}
+	batch := api.GraphTaskQuery{RunIDs: []string{exact.RunID, hidden.ID, "missing", page.Items[0].ID, exact.RunID}}
+	if p, err := s.Tasks(viewer, batch); err != nil || p.More || len(p.Items) != 2 || p.Items[0] != page.Items[0] || p.Items[1] != tail.Items[0] {
+		t.Fatal("exact page must deduplicate, scope, and ignore feed position", p, err)
+	}
+	if p, err := s.Tasks(viewer, api.GraphTaskQuery{RunIDs: []string{"missing", hidden.ID}}); err != nil || p.More || p.Items == nil || len(p.Items) != 0 {
+		t.Fatal("hidden batch", p, err)
+	}
 	for _, id := range []string{hidden.ID, "missing"} {
 		if p, err := s.Tasks(viewer, api.GraphTaskQuery{RunID: id}); err != nil || p.Items == nil || len(p.Items) != 0 || p.More {
 			t.Fatal("hidden or missing run", p, err)
@@ -81,6 +88,9 @@ func TestGraphTasksScopedAndPaged(t *testing.T) {
 		t.Fatal("start time changed with status", cancelled, err)
 	}
 	for _, invalid := range []api.GraphTaskQuery{
+		{RunIDs: []string{}}, {RunIDs: []string{""}}, {RunIDs: []string{strings.Repeat("x", 129)}},
+		{RunIDs: make([]string, tasklist.Size+1)}, {RunID: exact.RunID, RunIDs: batch.RunIDs},
+		{TaskQuery: after.TaskQuery, RunIDs: batch.RunIDs},
 		{TaskQuery: api.TaskQuery{State: "invalid"}}, {TaskQuery: api.TaskQuery{Before: 1}}, {TaskQuery: api.TaskQuery{ID: "fake"}},
 		{TaskQuery: after.TaskQuery, RunID: exact.RunID}, {TaskQuery: api.TaskQuery{State: "finished"}, RunID: exact.RunID}, {RunID: strings.Repeat("x", 129)},
 	} {
@@ -91,7 +101,7 @@ func TestGraphTasksScopedAndPaged(t *testing.T) {
 	if err := h.s.Withdraw(h.admin, withdraw(binding)); err != nil {
 		t.Fatal(err)
 	}
-	for _, query := range []api.GraphTaskQuery{after, exact} {
+	for _, query := range []api.GraphTaskQuery{after, exact, batch} {
 		if p, err := s.Tasks(viewer, query); !errors.Is(err, access.ErrDenied) || len(p.Items) != 0 {
 			t.Fatal("revoked access", p, err)
 		}

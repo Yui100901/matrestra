@@ -1999,6 +1999,7 @@ export interface GraphTaskQuery {
   before: number;
   id: string;
   runId?: string;
+  runIds?: Array<string>;
 }
 export interface RunStep {
   node: string;

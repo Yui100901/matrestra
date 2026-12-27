@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"strconv"
 
 	"github.com/Yui100901/matrestra/api"
@@ -27,7 +28,27 @@ func (s *Service) Tasks(ctx context.Context, in api.GraphTaskQuery) (api.TaskPag
  FROM engine_runs r JOIN engine_versions g ON g.space_id=r.space_id AND g.graph_id=r.graph_id AND g.version=r.version
  WHERE r.space_id=?1`
 		var rows *sql.Rows
-		if in.RunID != "" {
+		if in.RunIDs != nil {
+			// Resolve one visible page in a single parameterized query.
+			// An empty list must never fall through to the ordinary feed.
+			if q != (api.TaskQuery{}) || in.RunID != "" || len(in.RunIDs) == 0 || len(in.RunIDs) > tasklist.Size {
+				return access.ErrInvalid
+			}
+			for _, id := range in.RunIDs {
+				if id == "" || len(id) > 128 {
+					return access.ErrInvalid
+				}
+			}
+			ids, err := json.Marshal(in.RunIDs)
+			if err != nil {
+				return err
+			}
+			const batch = base + " AND r.id IN (SELECT value FROM json_each(?2)) ORDER BY r.updated_at DESC,r.id DESC"
+			rows, err = tx.QueryContext(ctx, batch, a.Space, string(ids))
+			if err != nil {
+				return err
+			}
+		} else if in.RunID != "" {
 			if q != (api.TaskQuery{}) || len(in.RunID) > 128 {
 				return access.ErrInvalid
 			}
