@@ -2,7 +2,11 @@
 
 可按需[试算交付容量](delivery-capacity.md)，了解源码归档和各项构建产物的占用。作业秘密与产物导出的隔离规则始终有效。
 
-安装 delivery 或 complete，启用依赖。系统管理员用 `MATRESTRA_BUILD_HOSTS` 显式登记隔离的 Linux 构建机，默认没有任何机器可运行 Shell。例中的空间标识和指纹应替换为安装环境的实际值。
+安装 delivery 或 complete 并启用依赖。在「项目交付 → 项目服务器」中，选择或新建项目环境，再登记服务器节点，配置 SSH、核验指纹并关联服务器。具有 `platform.modules` 权限的管理员在「设置用途」中勾选「构建」，保存后即可在「代码与构建 → 构建配置」中使用。管理员也需要该节点的 SSH 使用权限和本人有效的凭据引用。
+
+同一空间可在同一台机器上勾选「构建」和「部署 → 测试」。同账号运行的构建脚本可以改写该账号的部署文件，只应运行受信任的代码。也可为同一台测试机登记两个 SSH 节点，分别使用构建和部署账号。生产主机必须与构建机分离。
+
+仍可通过 `MATRESTRA_BUILD_HOSTS` 在安装时预置只读策略。例中的空间标识和指纹应替换为实际值。
 
 ```json
 [{"space":"space-id","fingerprint":"SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","user":"ci"}]
