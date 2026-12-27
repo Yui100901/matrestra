@@ -1359,15 +1359,6 @@ export interface OpsPage {
   commands: Array<string>;
   lifecycle: boolean;
 }
-export interface OpsPlanPage {
-  items: Array<OpsSummary>;
-  more: boolean;
-}
-export interface OpsPlanQuery {
-  plan: OpsRef;
-  before: number;
-  id: string;
-}
 export interface Schedule {
   id: string;
   parent: string;
@@ -1493,6 +1484,15 @@ export interface OpsDetail {
   targets: Array<OpsTarget>;
   results: Array<OpsResult>;
   history: Array<OpsResult>;
+}
+export interface OpsPlanPage {
+  items: Array<OpsSummary>;
+  more: boolean;
+}
+export interface OpsPlanQuery {
+  plan: OpsRef;
+  before: number;
+  id: string;
 }
 export interface LogCursor {
   token: string;
@@ -4145,13 +4145,13 @@ export interface Requests {
   repoApply: RepoApply;
   repoLock: RepoRef;
   opsList: undefined;
-  opsPlanRuns: OpsPlanQuery;
   opsWeek: WeekQuery;
   opsExpand: OpsGroupRequest;
   opsPreview: OpsChange;
   opsReview: OpsReview;
   opsApply: OpsApply;
   opsDetail: OpsRef;
+  opsPlanRuns: OpsPlanQuery;
   logRenew: LogCursor;
   logSources: undefined;
   logReview: LogReview;
@@ -4468,13 +4468,13 @@ export interface Responses {
   repoApply: RepoSet;
   repoLock: RepoLock;
   opsList: OpsPage;
-  opsPlanRuns: OpsPlanPage;
   opsWeek: ScheduleWeek;
   opsExpand: OpsExpansion;
   opsPreview: OpsPreview;
   opsReview: Ticket;
   opsApply: OpsReceipt;
   opsDetail: OpsDetail;
+  opsPlanRuns: OpsPlanPage;
   logRenew: Done;
   logSources: LogSources;
   logReview: Ticket;
@@ -4791,13 +4791,13 @@ export const endpoints = {
   repoApply: { method: "POST", path: "/api/v1/delivery/repositories/apply" }, // RepoSet
   repoLock: { method: "POST", path: "/api/v1/delivery/repositories/lock" }, // RepoLock
   opsList: { method: "GET", path: "/api/v1/ops" }, // OpsPage
-  opsPlanRuns: { method: "POST", path: "/api/v1/ops/plan-runs" }, // OpsPlanPage
   opsWeek: { method: "POST", path: "/api/v1/ops/week" }, // ScheduleWeek
   opsExpand: { method: "POST", path: "/api/v1/ops/expand" }, // OpsExpansion
   opsPreview: { method: "POST", path: "/api/v1/ops/preview" }, // OpsPreview
   opsReview: { method: "POST", path: "/api/v1/ops/review" }, // Ticket
   opsApply: { method: "POST", path: "/api/v1/ops/apply" }, // OpsReceipt
   opsDetail: { method: "POST", path: "/api/v1/ops/detail" }, // OpsDetail
+  opsPlanRuns: { method: "POST", path: "/api/v1/ops/plan-runs" }, // OpsPlanPage
   logRenew: { method: "POST", path: "/api/v1/logs/renew" }, // Done
   logSources: { method: "GET", path: "/api/v1/logs" }, // LogSources
   logReview: { method: "POST", path: "/api/v1/logs/review" }, // Ticket
