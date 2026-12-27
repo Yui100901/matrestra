@@ -141,7 +141,7 @@ def read_value(path):
         return stream.read(4098).decode("utf8").removesuffix("\n")
 
 
-def build(request, base):
+def build(request, base, archive):
     root = base / "work"
     try:
         root.mkdir()
@@ -178,24 +178,25 @@ def build(request, base):
         script = mount("step", request["Script"].encode())
         reply = execute(script, env, fds, request["Timeout"], private)
         if reply["Status"] == "success" and not private:
+            i = 0
             try:
                 reply["Output"] = read_value(output)
                 reply["Platform"] = platform_id()
-                budget = [PRODUCT_BYTES]
                 fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
                 try:
-                    products = []
-                    for i, v in enumerate(request.get("Products") or [], 1):
-                        products.append(read_content(fd, v["path"], v["kind"], budget))
-                    reply["Products"] = products
+                    products = request.get("Products") or []
+                    for i, v in enumerate(products, 1):
+                        scan_content(fd, v["path"], v["kind"], archive)
+                    archive.flush()
+                    archive.seek(0)
+                    reply["ProductCount"] = len(products)
                 finally:
                     os.close(fd)
-            except CapacityOverflow as error:
+            except (ValueError, OSError) as error:
                 reply.pop("Output", None)
-                reply["Capacity"] = dict(Code=error.code, Used=error.used, Product=i)
-                reply["Status"] = "failed"
-            except (ValueError, OSError):
-                reply["Status"] = "failed"
+                full = isinstance(error, OSError) and error.errno in (errno.ENOSPC, errno.EDQUOT)
+                reply.update(Status="failed", FailedProduct=i,
+                             Failure="product_full" if full else "product_capture")
         return reply
     finally:
         for fd in fds:
@@ -206,5 +207,11 @@ if os.geteuid() == 0 or sys.platform != "linux":
     raise ValueError()
 os.umask(0o077)
 with tempfile.TemporaryDirectory(dir="/tmp", prefix="matrestra-") as tmp:
-    result = build(json.loads(sys.stdin.buffer.readline()), Path(tmp))
-json.dump(result, sys.stdout)
+    # Capture to an anonymous local file. A later unsafe or unreadable
+    # output cannot leave a success reply and a partial set on the wire.
+    with tempfile.TemporaryFile(dir=tmp) as archive:
+        result = build(json.loads(sys.stdin.buffer.readline()), Path(tmp), archive)
+        sys.stdout.buffer.write(json.dumps(result).encode("utf-8") + b"\n")
+        if result.get("ProductCount"):
+            shutil.copyfileobj(archive, sys.stdout.buffer, 128 * 1024)
+        sys.stdout.buffer.flush()

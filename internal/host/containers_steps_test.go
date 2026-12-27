@@ -1,6 +1,7 @@
 package host
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -17,8 +18,9 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
-func (f *dockerFixture) Build(_ context.Context, b []byte, sha, platform string) (string, error) {
-	if domain.Sum(b) != sha || platform != "linux/amd64" {
+func (f *dockerFixture) Build(ctx context.Context, input docker.Executable, sha, platform string) (string, error) {
+	var b bytes.Buffer
+	if input.Write == nil || input.Write(ctx, &b) != nil || int64(b.Len()) != input.Size || domain.Sum(b.Bytes()) != sha || platform != "linux/amd64" {
 		return "", domain.ErrImage
 	}
 	return fixtureImage().Pin(platform).ID, nil

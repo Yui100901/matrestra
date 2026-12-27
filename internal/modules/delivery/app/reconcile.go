@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/Yui100901/matrestra/api"
-	"github.com/Yui100901/matrestra/internal/modules/delivery/domain"
 	remote "github.com/Yui100901/matrestra/internal/modules/ssh/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
@@ -90,7 +89,7 @@ func (s *Service) Reconcile(ctx context.Context, in api.DeployApply) (api.Deploy
 	req.Actor, req.Machine = record.Actor, record.Machine
 	call, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	reply, remoteErr := s.exchange(call, req, "reconcile", domain.Content{}, check)
+	reply, remoteErr := s.exchange(call, req, "reconcile", original{}, check)
 	d := record.Dispatch
 	err = s.Run(ctx, "delivery.reconciled", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if a != record.Actor {

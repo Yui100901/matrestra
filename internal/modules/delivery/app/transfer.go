@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"time"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/delivery/domain"
@@ -60,9 +59,9 @@ func (s *Service) routeGuard(ctx context.Context, tx *sql.Tx, d deployment, t *c
 
 // beginPhase is committed before SSH. Only queued and staged have no
 // unconfirmed remote write and may safely advance after a worker restart.
-func (s *Service) beginPhase(ctx context.Context, tx *sql.Tx, j work.Job, id string, t *contract.Task) (deployment, domain.Content, bool, error) {
+func (s *Service) beginPhase(ctx context.Context, tx *sql.Tx, j work.Job, id string, t *contract.Task) (deployment, original, bool, error) {
 	d, err := s.currentDispatch(ctx, tx, j, id)
-	var content domain.Content
+	var content original
 	if err != nil || d.Status != "running" {
 		return d, content, false, err
 	}
@@ -79,10 +78,7 @@ func (s *Service) beginPhase(ctx context.Context, tx *sql.Tx, j work.Job, id str
 	}
 	if d.Phase == "queued" {
 		d.Phase = "sending"
-		content = v.Content
-		if err = s.recordCheck(ctx, tx, d.Actor, d.Artifact.ID, "send", true); err != nil {
-			return d, content, false, err
-		}
+		content = v
 	} else {
 		d.Phase = "switching"
 	}
@@ -94,6 +90,16 @@ func acceptReceipt(d *deployment, r runner.Receipt, err error) {
 	d.Status, d.Reason = "review", "lost_receipt"
 	if err != nil {
 		return
+	}
+	if d.Phase == "sending" && (r.State == "aborted" && r.Actual == d.Before || r.State == "unknown") {
+		switch r.Reason {
+		case "target_full", "target_io", "incomplete", "invalid_content", "source_corrupt":
+			d.Reason = r.Reason
+			if r.State == "aborted" {
+				d.Status, d.Phase, d.After = "failed", "aborted", r.Actual
+			}
+			return
+		}
 	}
 	d.After = r.Actual
 	if r.State == "aborted" && r.Actual == d.Before {
@@ -120,7 +126,7 @@ func acceptReceipt(d *deployment, r runner.Receipt, err error) {
 func (s *Service) progressDeploy(ctx context.Context, j work.Job, id string, t *contract.Task) (api.Deployment, error) {
 	for {
 		var d deployment
-		var content domain.Content
+		var content original
 		var send bool
 		err := s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
 			var err error
@@ -145,9 +151,13 @@ func (s *Service) progressDeploy(ctx context.Context, j work.Job, id string, t *
 		if d.Phase == "switching" {
 			action = "activate"
 		}
-		call, cancel := context.WithTimeout(ctx, 90*time.Second)
-		reply, callErr := s.exchange(call, d, action, content, guard)
-		cancel()
+		var reply runner.Receipt
+		var callErr error
+		if action == "stage" && content.check(ctx, s, d.Actor.Space, nil) != nil {
+			reply = runner.Receipt{State: "aborted", Reason: "source_corrupt", Actual: d.Before}
+		} else {
+			reply, callErr = s.exchange(ctx, d, action, content, guard)
+		}
 		err = s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
 			live, err := s.currentDispatch(ctx, tx, j, id)
 			if err != nil {
@@ -160,6 +170,11 @@ func (s *Service) progressDeploy(ctx context.Context, j work.Job, id string, t *
 				d.Status, d.Reason = "review", "postcheck_failed"
 			} else {
 				acceptReceipt(&d, reply, callErr)
+			}
+			if action == "stage" {
+				if err := s.recordCheck(ctx, tx, d.Actor, d.Artifact.ID, "send", d.Phase == "staged"); err != nil {
+					return err
+				}
 			}
 			if d.Phase == "confirmed" {
 				if err := s.recordCheck(ctx, tx, d.Actor, d.Artifact.ID, "deployed", true); err != nil {

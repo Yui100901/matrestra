@@ -14,7 +14,9 @@ import (
 func TestDeploy(t *testing.T) {
 	c := connect(t)
 	ctx := t.Context()
-	app := executable(t, "probe")
+	// A Linux binary can include trailing data. Ensure the old artifact
+	// budget does not prevent a real build and health check over SSH.
+	app := append(executable(t, "probe"), make([]byte, 17<<20)...)
 	id := build(t, c, app, domain.Sum(app))
 	dst := engine.Target{Operation: rand.Text(), Name: name(), Digest: id}
 	t.Cleanup(func() {

@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"bytes"
 	"encoding/binary"
 	"errors"
 	"io"
@@ -110,29 +109,4 @@ func EndOfStream(r io.Reader) error {
 		return ErrFrame
 	}
 	return nil
-}
-
-// Decode is the adapter for the current in-memory deployment executor.
-// Persistent streams and transport share the same encoding.
-func Decode(r io.Reader, digest string) (Content, error) {
-	out := Content{Digest: digest, Files: []File{}}
-	err := Walk(r, func(e Entry, body io.Reader) error {
-		f := File{Path: e.Path, Executable: e.Executable, Directory: e.Directory}
-		if !e.Directory {
-			b := bytes.NewBuffer([]byte{})
-			if _, err := b.ReadFrom(body); err != nil {
-				return err
-			}
-			f.Data = b.Bytes()
-		}
-		out.Files = append(out.Files, f)
-		return nil
-	})
-	if err != nil {
-		return Content{}, err
-	}
-	if err := EndOfStream(r); err != nil {
-		return Content{}, err
-	}
-	return out, nil
 }

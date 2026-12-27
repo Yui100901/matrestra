@@ -1,17 +1,18 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"time"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/delivery/blob"
 	"github.com/Yui100901/matrestra/internal/modules/delivery/domain"
-	"github.com/Yui100901/matrestra/internal/modules/delivery/runner"
 	projects "github.com/Yui100901/matrestra/internal/modules/projects/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
@@ -20,63 +21,6 @@ type original struct {
 	Meta    api.Artifact
 	Content domain.Content
 	Ref     []byte
-}
-
-// All products must pass before the caller can register any of them.
-func receiveBuild(b build, r *api.BuildResult, reply runner.Reply) []original {
-	private := b.Credential != ""
-	capture(r, reply, private)
-	if r.Status != "success" {
-		if c := reply.Capacity; c != nil && !private && r.Status == "failed" && reply.Exit == 0 &&
-			len(reply.Products) == 0 && c.Product >= 1 && c.Product <= len(b.Definition.Products) {
-			r.Capacity = domain.OutputLimit(c.Code, c.Used, c.Product, true)
-		}
-		return nil
-	}
-	items, ok := intake(b, r, reply)
-	if !ok {
-		r.Status, r.Output = "failed", ""
-		return nil
-	}
-	return items
-}
-
-func intake(b build, r *api.BuildResult, reply runner.Reply) ([]original, bool) {
-	if reply.Capacity != nil || len(reply.Products) != len(b.Definition.Products) || b.Credential != "" && len(reply.Products) != 0 {
-		return nil, false
-	}
-	// Recount before verifying. Verify rejects oversized individual artifacts
-	// without returning their size, so doing it first would hide the cause.
-	var total int64
-	for i, c := range reply.Products {
-		if check := domain.OutputLimit("product_entries", int64(len(c.Files)), i+1, false); check != nil {
-			r.Capacity = check
-			return nil, false
-		}
-		for _, f := range c.Files {
-			total += int64(len(f.Data))
-		}
-	}
-	if check := domain.OutputLimit("product_bytes", total, 0, false); check != nil {
-		r.Capacity = check
-		return nil, false
-	}
-	var out []original
-	for i, c := range reply.Products {
-		p := b.Definition.Products[i]
-		n, ok := c.Verify(p.Kind)
-		if !ok || !domain.Platform(reply.Platform) {
-			return nil, false
-		}
-		v := api.Artifact{ID: rand.Text(), ProjectID: r.ProjectID, BuildID: r.ID, Product: p, NodeID: r.NodeID, GraphID: r.GraphID, Version: r.Version, RunID: r.RunID, Step: r.Step,
-			Repository: r.Repository, Pins: b.Sources.Meta.Pins, InputDigest: r.InputDigest, Platform: reply.Platform, Digest: c.Digest, Bytes: n, Entries: len(c.Files), Executable: p.Kind == "file" && c.Files[0].Executable}
-		if v.Pins == nil {
-			v.Pins = []api.RepoPin{}
-		}
-		v.Location = "delivery/" + v.ID
-		out = append(out, original{Meta: v, Content: c})
-	}
-	return out, true
 }
 
 func (s *Service) recordCheck(ctx context.Context, tx *sql.Tx, a access.Subject, id, action string, ok bool) error {
@@ -117,18 +61,15 @@ func (s *Service) readOriginal(ctx context.Context, tx *sql.Tx, space string, re
 		return original{}, access.ErrConflict
 	}
 	if blob.Inline(data) {
-		err = json.Unmarshal(data, &v.Content)
-	} else {
-		v.Ref = data
-		stream, e := v.key(space).Open(ctx, s.Bus.DB, data)
-		if e != nil {
+		if json.Unmarshal(data, &v.Content) != nil || !v.Content.Matches(v.Meta) {
 			return original{Meta: v.Meta}, access.ErrConflict
 		}
-		defer stream.Close()
-		v.Content, err = domain.Decode(stream, v.Meta.Digest)
-	}
-	if err != nil || !v.Content.Matches(v.Meta) {
-		return original{Meta: v.Meta}, access.ErrConflict
+	} else {
+		if _, _, err := blob.Describe(data); err != nil || !domain.Platform(v.Meta.Platform) || v.Meta.Bytes < 0 || v.Meta.Entries < 0 ||
+			v.Meta.Product.Kind == "file" && v.Meta.Entries != 1 || v.Meta.Product.Kind == "directory" && v.Meta.Executable {
+			return original{Meta: v.Meta}, access.ErrConflict
+		}
+		v.Ref = data
 	}
 	return v, nil
 }
@@ -197,15 +138,41 @@ func (s *Service) retention(ctx context.Context, tx *sql.Tx, space string, v api
 
 func (s *Service) Verify(ctx context.Context, in api.ArtifactRef) (api.ArtifactEntry, error) {
 	var out api.ArtifactEntry
-	err := s.Run(ctx, "delivery.verify", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	var first original
+	var actor access.Subject
+	var usable bool
+	read := func(ctx context.Context, tx *sql.Tx, a access.Subject) (original, bool, error) {
 		if _, err := s.authorize(ctx, tx, a, in.ProjectID, "delivery.artifacts"); err != nil {
-			return err
+			return original{}, false, err
 		}
 		v, err := s.readOriginal(ctx, tx, a.Space, in)
 		if err != nil && (v.Meta.ID == "" || !errors.Is(err, access.ErrConflict)) {
+			return original{}, false, err
+		}
+		return v, err == nil, nil
+	}
+	err := s.Run(ctx, "delivery.verify", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		var err error
+		actor = a
+		first, usable, err = read(ctx, tx, a)
+		return err
+	})
+	if err != nil {
+		return api.ArtifactEntry{}, err
+	}
+	valid := usable && first.check(ctx, s, actor.Space, nil) == nil
+	if err := ctx.Err(); err != nil {
+		return api.ArtifactEntry{}, err
+	}
+	err = s.Run(ctx, "delivery.verify", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		v, ok, err := read(ctx, tx, a)
+		if err != nil {
 			return err
 		}
-		out.Valid = err == nil
+		if a != actor || ok != usable || !reflect.DeepEqual(first.Meta, v.Meta) || !bytes.Equal(first.Ref, v.Ref) {
+			return access.ErrConflict
+		}
+		out.Valid = valid
 		out.Artifact = v.Meta
 		if err := s.recordCheck(ctx, tx, a, v.Meta.ID, "verify", out.Valid); err != nil {
 			return err

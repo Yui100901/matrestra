@@ -100,10 +100,19 @@ func baseline(ctx context.Context, tx *sql.Tx, d deployment) error {
 
 type check func(context.Context, *sql.Tx) error
 
-func (s *Service) exchange(ctx context.Context, d deployment, action string, v domain.Content, guard check) (runner.Receipt, error) {
+func (s *Service) exchange(ctx context.Context, d deployment, action string, v original, guard check) (runner.Receipt, error) {
 	var reply runner.Receipt
-	request := runner.Transfer{ID: d.ID, Action: action, Root: d.Policy.Root, Service: d.Target.Service, Probe: d.Policy.Probe, Before: d.Before, Expected: domain.Expected(d.ID, d.Artifact), Content: v}
+	request := runner.Transfer{ID: d.ID, Action: action, Root: d.Policy.Root, Service: d.Target.Service, Probe: d.Policy.Probe, Before: d.Before, Expected: domain.Expected(d.ID, d.Artifact)}
 	err := s.Connect(ctx, d.Actor, d.Machine, guard, func(client *ssh.Client) error {
+		if action == "stage" {
+			stream, err := v.open(ctx, s, d.Actor.Space)
+			if err != nil {
+				reply = runner.Receipt{State: "aborted", Reason: "source_corrupt", Actual: d.Before}
+				return nil
+			}
+			defer stream.Close()
+			request.Content = stream
+		}
 		var err error
 		if s.Transfer != nil {
 			reply, err = s.Transfer(client, request)
@@ -118,7 +127,7 @@ func (s *Service) exchange(ctx context.Context, d deployment, action string, v d
 func (s *Service) observeBaseline(ctx context.Context, d *deployment, t *contract.Task) error {
 	now := s.Bus.Now()
 	d.ID, d.CreatedAt, d.ExpiresAt = rand.Text(), now.UnixMilli(), now.Add(10*time.Minute).UnixMilli()
-	reply, err := s.exchange(ctx, *d, "inspect", domain.Content{}, func(ctx context.Context, tx *sql.Tx) error {
+	reply, err := s.exchange(ctx, *d, "inspect", original{}, func(ctx context.Context, tx *sql.Tx) error {
 		if t != nil {
 			if err := s.Graph.GuardTask(ctx, tx, *t); err != nil {
 				return err

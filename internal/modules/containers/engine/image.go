@@ -4,6 +4,8 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/url"
@@ -103,16 +105,63 @@ HEALTHCHECK --interval=2s --timeout=1s --retries=3 CMD ["/app","health"]
 ENTRYPOINT ["/app"]
 `
 
-func (c *Client) Build(ctx context.Context, artifact []byte, sha, platform string) (string, error) {
-	if platform != c.host.Platform || len(artifact) == 0 || len(artifact) > 16<<20 || domain.Sum(artifact) != sha {
+// Executable can be reopened without holding a SQL transaction or the
+// whole file in memory. The platform verifies the artifact before sending
+// anything to Docker, then checks the actual tar payload a second time.
+type Executable struct {
+	Size  int64
+	Write func(context.Context, io.Writer) error
+}
+
+type counter struct{ n int64 }
+
+func (w *counter) Write(p []byte) (int, error) { w.n += int64(len(p)); return len(p), nil }
+
+func (f Executable) copyTo(ctx context.Context, dst io.Writer, sha string) error {
+	h := sha256.New()
+	count := new(counter)
+	if f.Write == nil || f.Size < 1 {
+		return domain.ErrImage
+	}
+	if err := f.Write(ctx, io.MultiWriter(dst, h, count)); err != nil {
+		return err
+	}
+	if count.n != f.Size || "sha256:"+hex.EncodeToString(h.Sum(nil)) != sha {
+		return domain.ErrImage
+	}
+	return nil
+}
+
+func (f Executable) pack(ctx context.Context, dst io.Writer, sha string) error {
+	tw := tar.NewWriter(dst)
+	if err := domain.WriteFile(tw, "Dockerfile", []byte(recipe), 0600); err != nil {
+		return err
+	}
+	if err := tw.WriteHeader(&tar.Header{Name: "app", Mode: 0555, Size: f.Size, Typeflag: tar.TypeReg}); err != nil {
+		return err
+	}
+	if err := f.copyTo(ctx, tw, sha); err != nil {
+		return err
+	}
+	return tw.Close()
+}
+
+func (c *Client) Build(ctx context.Context, artifact Executable, sha, platform string) (string, error) {
+	if platform != c.host.Platform || !domain.Digest(sha) || artifact.copyTo(ctx, io.Discard, sha) != nil {
 		return "", domain.ErrImage
 	}
-	var buf bytes.Buffer
-	tw := tar.NewWriter(&buf)
-	if domain.WriteFile(tw, "Dockerfile", []byte(recipe), 0600) != nil || domain.WriteFile(tw, "app", artifact, 0555) != nil || tw.Close() != nil {
-		return "", domain.ErrImage
+	rd, wr := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		err := artifact.pack(ctx, wr, sha)
+		_ = wr.CloseWithError(err)
+		done <- err
+	}()
+	b, err := c.requestStream(ctx, "POST", "/build?version=1&networkmode=none&forcerm=1&platform="+url.QueryEscape(platform), "application/x-tar", rd, domain.MaxMeta)
+	_ = rd.Close()
+	if packErr := <-done; err == nil && packErr != nil {
+		err = domain.ErrImage
 	}
-	b, err := c.request(ctx, "POST", "/build?version=1&networkmode=none&forcerm=1&platform="+url.QueryEscape(platform), "application/x-tar", buf.Bytes(), domain.MaxMeta)
 	if err != nil {
 		return "", err
 	}
