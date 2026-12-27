@@ -3462,6 +3462,7 @@ export interface CreateSpace {
   name: string;
 }
 export interface AuditEntry {
+  matched?: Array<string>;
   subjectName?: string;
   targetName?: string;
   cause?: string;
@@ -3472,6 +3473,7 @@ export interface AuditEntry {
   at: number;
 }
 export interface AuditPage {
+  hasTrace?: boolean;
   items: Array<AuditEntry>;
   next: string;
 }
