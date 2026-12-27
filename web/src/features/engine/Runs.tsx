@@ -1,8 +1,9 @@
 import CopyableID from '../../patterns/CopyableID'
 import { useContext, useEffect, useState } from 'react'
-import { ProjectScope, targetLabel } from './ProjectScope'
-import { fromEntry, projectPlan, resourceSelections } from './projectPlan'
-import { hostLabel, imagePlan, imageSteps } from './dockerSteps'
+import { pin, ProjectScope, targetLabel } from './ProjectScope'
+import { deliveryInput, fromEntry, projectPlan, resolvedDelivery, resourceSelections } from './projectPlan'
+import { hostLabel, imagePlan } from './dockerSteps'
+import ProjectRunSteps, { ProjectRunLinks } from './ProjectRunSteps'
 import { useQuery } from '../../patterns/useQuery'
 import { productLabel } from '../../api/productPorts'
 import EditorModal from '../../patterns/EditorModal'
@@ -58,14 +59,13 @@ export default function Runs({ context: { client }, base, close, tab }: {
   const manual = entries.filter(n => n.sources?.includes('MANUAL'))
   const current = manual.find(n => n.id === entry) ?? manual[0]
   const selectedNodes = version && current ? fromEntry(version.plan.draft, current.id) : []
-  const plan = project ? projectPlan(selectedNodes, project) : []
+  const plan = project && current ? projectPlan(resolvedDelivery(selectedNodes, current, inputs), project) : []
   const images = project ? imagePlan(selectedNodes, project) : []
   const blocked = !!verified?.blocked || !!plan.length && (project?.loading || plan.some(v => v.issue)) ||
     !!images.length && (project?.dockerLoading || images.some(v => v.issue))
   const historic = useQuery(client, 'graphVersion', { id: base.id, version: detail?.run.version ?? 0 },
     !!project && !!detail && detail.run.version !== base.latest)
-  const steps = (detail?.run.version === base.latest ? version : historic.data)?.plan.draft.nodes
-  const jobs = [...new Map(detail?.attempts.map(a => [a.operation, a])).values()]
+  const executed = (detail?.run.version === base.latest ? version : historic.data)?.plan.draft
   const active = detail?.run.status === 'running' && project && !busy ? detail.run.id : ''
   useEffect(() => {
     if (!active) return
@@ -122,8 +122,25 @@ export default function Runs({ context: { client }, base, close, tab }: {
       {project?.renderVariables(current.parameters ?? [], { inputs, disabled: busy || confirm,
         fill: values => { change(values); update(true); reset(requestKey()) } })}
       <Parameters key={current.id} source="MANUAL" ports={current.parameters ?? []} inputs={inputs}
-        renderResource={(p, v, update) => project?.renderResource(p, v ?? p.default ?? undefined, update, busy || confirm,
-          selectedNodes.some(n => n.type === 'containers.build' && n.inputs?.some(i => i.name === 'artifact' && i.from === current.id && i.port === p.name)))}
+        renderResource={(p, v, update) => {
+          if (!project) return null
+          const binding = p.kind === 'text' && deliveryInput(selectedNodes, current.id, p.name)
+          const value = v ?? p.default ?? undefined
+          if (!binding) return project.renderResource(p, value, update, busy || confirm, selectedNodes.some(n =>
+            n.type === 'containers.build' && n.inputs?.some(i => i.name === 'artifact' && i.from === current.id && i.port === p.name)))
+          const build = binding === 'profile'
+          const options = build ? project.profiles.map(profile => ({ value: pin(profile),
+            label: profile.name + ' · ' + project.machineName(profile.machine) + ' · 修订 ' + profile.revision })) :
+            project.targets.map(t => ({ value: pin(t), label: targetLabel(t, project) + ' · 修订 ' + t.revision }))
+          return <>
+            <Select aria-label={build ? '本次构建配置' : '本次部署服务'} value={value} allowClear
+              options={options} placeholder="按名称或服务器选择" showSearch={{ optionFilterProp: 'label' }}
+              onChange={update} loading={project.loading} disabled={busy || confirm} />
+            {value && !project.loading && !options.some(o => o.value === value) &&
+              <span role="alert">原选择已不可见或修订已变更，请重新选择。</span>}
+            <div><Button size="small" onClick={project.refresh} disabled={busy || confirm}>刷新项目资源</Button></div>
+          </>
+        }}
         set={v => { if (!busy && !confirm) { change(v); update(!!v.length); reset(requestKey()) } }} />
       <div><Button type="primary" loading={busy && !confirm} disabled={busy || !acceptable(current.parameters ?? [], inputs, 'MANUAL')} onClick={() => void run(async () => {
         if (plan.length || images.length) project?.refresh()
@@ -141,6 +158,7 @@ export default function Runs({ context: { client }, base, close, tab }: {
       </>}
       <div>运行编号 <CopyableID value={detail.run.id} label="复制运行编号" /></div>
       {project && <div className={s.actions}>
+        <ProjectRunLinks project={project} current={detail.run} client={client} />
         <Button size="small" onClick={() => downloadEvidence(detail)}>导出运行记录</Button>
         <span className={s.muted}>仅包含本次运行的状态、时间、摘要与操作编号，不包含参数、输出和日志。</span>
       </div>}
@@ -152,19 +170,11 @@ export default function Runs({ context: { client }, base, close, tab }: {
       {project && ['failed', 'review', 'timeout'].includes(detail.run.status) && <Alert type="warning" showIcon
         title="先核对执行尝试和外部操作结果。重新启动会从入口执行，已完成的步骤也可能再次运行。"
         description="定位到草稿后请核对版本，修复后重新保存并发布。草稿可能已与本次运行不同。" />}
-      {detail.steps.map(v => {
-        const step = steps?.find(n => n.id === v.node)
+      {project && historic.error && <Alert type="warning" title="实际图版本暂不可见，以下仅显示运行记录。" action={<Button onClick={historic.reload}>重试</Button>} />}
+      {project ? <ProjectRunSteps key={detail.run.id} client={client} project={project} detail={detail} base={base} draft={executed} /> : detail.steps.map(v => {
+        const step = executed?.nodes.find(n => n.id === v.node)
         return <div key={v.node} className={s.row}>
           <strong>{step?.label || v.node}</strong><span>{runStatus(v.status)} {v.reason && stepReason(v.reason, v.iteration)}</span>
-          {project && step?.type === 'engine.call' && v.status === 'success' && <span>子流已启动，完成状态请查看子流运行记录。</span>}
-          {project && base.draft.nodes?.some(n => n.id === v.node && n.type === step?.type) &&
-            <PageLink to="projects" params={{ project: project.id, tab: 'delivery', panel: 'chains', chain: base.id, step: v.node }}
-              newTab label={'定位草稿节点 · ' + v.node} />}
-          {project && (step?.type === 'delivery.shell' || step?.type === 'delivery.deploy') &&
-            jobs.filter(a => a.node === v.node).map(a => project.renderAttempt(a, detail.run.id, step.type === 'delivery.shell'))}
-          {project && imageSteps.some(([key]) => key === step?.type) &&
-            jobs.filter(a => a.node === v.node).map(a => <PageLink key={a.operation} to="images"
-              params={{ project: project.id, operation: a.operation, view: 'records' }} label={'镜像操作 · 第 ' + a.iteration + ' 次'} newTab />)}
           {v.dueAt > 0 && <span>{new Date(v.dueAt).toLocaleString()}</span>}
           {v.outputs?.map(o => <span className={s.code} key={o.name}>{o.name} = {JSON.stringify(o.value)}</span>)}
         </div>

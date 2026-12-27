@@ -62,6 +62,10 @@
 .node[data-error=true] > small { color: var(--danger); }
 .icon { display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); border-radius: 6px; width: 25px; height: 25px; }
 .node[data-error=true] .icon { color: var(--danger); background: var(--subtle); }
+.node[data-status=success] { background: var(--accent-soft); }
+.node[data-status=running], .node[data-status=waiting] { background: #fff6de; border-color: #ce8f22; }
+.node[data-status=skipped], .node[data-status=cancelled] { background: var(--subtle); color: var(--muted); }
+.node[data-status][aria-pressed=true] { outline: 2px solid var(--accent); }
 .placeholder { position: absolute; inset: 24px; display: grid; place-content: center; text-align: center; color: var(--muted); gap: 8px; }
 .placeholder strong { color: var(--ink); font-size: 17px; }
 .ratio { min-width: 46px; text-align: center; font-variant-numeric: tabular-nums; }

@@ -1,5 +1,6 @@
 import type { DeployTarget, GraphDraft, GraphNode, NodeGroup } from '../../api/generated'
-import { arrange, nodeOf } from '../engine/model.ts'
+import { append, arrange, nodeOf } from '../engine/model.ts'
+import { fragment, type Selection } from './templates.ts'
 
 export const sameService = (a: DeployTarget, b: DeployTarget) => a.projectId === b.projectId && a.service === b.service &&
   a.stage === b.stage && a.machine.environment === b.machine.environment
@@ -10,6 +11,42 @@ export function candidates(first: DeployTarget, targets: DeployTarget[], group?:
   const members = group?.members.map(m => m.id)
   return targets.filter(t => t.id !== first.id && sameService(first, t) &&
     (!members || group?.servers && !group.retired && members.includes(t.machine.target)))
+}
+
+// Three independent entries share the selected build and deployment pins,
+// so running just a build never traverses either deployment branch.
+export function firstRelease(config: Selection, targets: DeployTarget[], size: number): GraphDraft {
+  const recipes = [['BUILD_DISTRIBUTE', '构建并部署'], ['BUILD_ONLY', '仅构建'], ['HISTORY_DEPLOY', '部署已有产物']] as const
+  let graph: GraphDraft = { nodes: [], edges: [] }
+  for (const [recipe, label] of recipes) {
+    const draft = batches(fragment({ ...config, recipe }), targets, size)
+    draft.nodes[0]!.label = label
+    graph = append(graph, draft)
+  }
+  return graph
+}
+
+export function runtimeChoices(draft: GraphDraft, profile: boolean, target: boolean): GraphDraft {
+  if (!profile && !target) return draft
+  const destinations = new Map<string, string>()
+  for (const start of draft.nodes.filter(n => n.type === 'engine.start')) {
+    const reachable = new Set([start.id])
+    for (const id of reachable) for (const e of draft.edges) if (e.from === id) reachable.add(e.to)
+    for (const id of reachable) destinations.set(id, start.id)
+  }
+  const nodes = draft.nodes.map(n => ({ ...n, parameters: n.parameters?.slice() }))
+  for (const n of nodes) {
+    const key = n.type === 'delivery.shell' && profile ? 'profile' : n.type === 'delivery.deploy' && target ? 'target' : ''
+    if (!key) continue
+    const entry = nodes.find(v => v.id === destinations.get(n.id))
+    if (!entry) continue
+    const fields = entry.parameters ??= []
+    const value = n.inputs?.find(i => i.name === key)?.value
+    if (!fields.some(p => p.name === key)) fields.push({ name: key, kind: 'text', required: true, default: value,
+      label: key === 'target' ? '部署服务' : '构建配置' })
+    n.inputs = [...(n.inputs ?? []).filter(i => i.name !== key), { name: key, from: entry.id, port: key }]
+  }
+  return { ...draft, nodes }
 }
 
 export function batches(template: GraphDraft, targets: DeployTarget[], size: number): GraphDraft {

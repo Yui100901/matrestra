@@ -4,6 +4,7 @@ import { Button, Tooltip } from 'antd'
 import { ApartmentOutlined, BranchesOutlined, CheckOutlined, ClockCircleOutlined, CodeOutlined, DeploymentUnitOutlined, ExclamationCircleOutlined, ForkOutlined, MinusOutlined, PlusOutlined, PlayCircleOutlined } from '@ant-design/icons'
 import type { GraphDraft, GraphNode, StepSpec } from '../../api/generated'
 import { coord, specFor, title } from './model'
+import { runStatus } from '../../patterns/runStatus'
 import c from './Editor.module.css'
 
 type View = { x: number; y: number; zoom: number }
@@ -30,9 +31,10 @@ function icon(type: string) {
 type Props = {
   draft: GraphDraft; catalog: StepSpec[]; selected?: string; choose?: (id: string) => void
   marked?: Set<string>; toggle?: (id: string) => void
+  states?: ReadonlyMap<string, string>
   update?: (node: GraphNode) => void; invalid?: Set<string>; fitKey?: number
 }
-export default function Canvas({ draft, catalog, selected, choose, update, invalid, fitKey, marked, toggle }: Props) {
+export default function Canvas({ draft, catalog, selected, choose, update, invalid, fitKey, marked, toggle, states }: Props) {
   const root = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
   const [view, pan] = useState<View>(defaultView)
@@ -161,12 +163,15 @@ export default function Canvas({ draft, catalog, selected, choose, update, inval
           })}
         </svg>
         {Array.from(nodes.values()).map(n => {
-          const error = invalid?.has(n.id) || !specFor(n, catalog)
+          const status = states?.get(n.id)
+          const error = states ? ['failed', 'review', 'timeout'].includes(status ?? '') : invalid?.has(n.id) || !specFor(n, catalog)
           return <button type="button" className={c.node} key={n.id} style={{ left: n.x, top: n.y }}
-            aria-label={'节点 ' + n.id} aria-pressed={marked ? marked.has(n.id) : n.id === selected} data-kind={n.type} data-error={!!error}
+            aria-label={(states ? '运行节点 ' : '节点 ') + n.id} aria-pressed={marked ? marked.has(n.id) : n.id === selected}
+            data-kind={n.type} data-error={!!error} data-status={status}
             onPointerDown={e => down(e, n)} onClick={() => toggle ? toggle(n.id) : choose?.(n.id)} onFocus={() => reveal(n)} onKeyDown={e => keys(e, n)}>
             <span className={c.icon}>{error ? <ExclamationCircleOutlined /> : icon(n.type)}</span>
-            <strong>{title(n, catalog)}</strong><small>{n.id} · v{n.version}{n.type === 'engine.start' && !n.sources?.length ? ' · 暂停' : ''}</small>
+            <strong>{title(n, catalog)}</strong><small>{states ? (status ? runStatus(status) : '未执行') + ' · ' + n.id :
+              n.id + ' · v' + n.version + (n.type === 'engine.start' && !n.sources?.length ? ' · 暂停' : '')}</small>
           </button>
         })}
       </div>

@@ -1,11 +1,12 @@
 import { createContext } from 'react'
 import type { ResourceSelection } from './projectPlan'
-import type { BuildProfile, ContainerHost, DeployTarget, GraphNode, GraphPort, GraphSummary, GraphValue, ProjectUse, RuleSpec, StepAttempt } from '../../api/generated'
+import type { BuildProfile, ContainerHost, DeployTarget, GraphNode, GraphPort, GraphSummary, GraphValue, ProjectUse, RuleSpec, StepAttempt, StepSpec } from '../../api/generated'
 
 export type ChainScope = {
   id: string
   name: string
   graphs: GraphSummary[]
+  catalog: StepSpec[]
   current: string
   refreshGraphs: () => void
   profiles: BuildProfile[]

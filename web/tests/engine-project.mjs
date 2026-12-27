@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { fragment } from '../src/features/delivery/templates.ts'
-import { fromEntry, projectPlan, resourceSelections } from '../src/features/engine/projectPlan.ts'
+import { deliveryInput, fromEntry, projectPlan, resolvedDelivery, resourceSelections } from '../src/features/engine/projectPlan.ts'
 import { append, addition, delay } from '../src/features/engine/model.ts'
 import { asTemplate, duplicateNode, extract } from '../src/features/engine/fragments.ts'
 import { compatibleVariables, pinVariables, runVariables } from '../src/features/engine/variables.ts'
 import { dockerInputs, imageFromArtifact, imagePlan, withImage } from '../src/features/engine/dockerSteps.ts'
-import { batches, candidates } from '../src/features/delivery/ProjectChainsBatches.ts'
+import { batches, candidates, firstRelease, runtimeChoices } from '../src/features/delivery/ProjectChainsBatches.ts'
 import { matchingRuns, runEvidence, stepReason } from '../src/features/engine/runEvidence.ts'
 import { deliveryPanel } from '../src/features/projects/projectSections.ts'
 
@@ -14,6 +14,38 @@ const chain = fragment({ recipe: 'BUILD_DISTRIBUTE', profile: 'compile@3', targe
 const target = { id: 'service', revision: 5, stage: 'production', machine: { target: 'server-b' } }
 const profile = { id: 'compile', revision: 3, machine: { target: 'server-a' }, products: [{ name: 'web' }] }
 const resources = { profiles: [profile], targets: [target], canBuild: true, canDeploy: false, canExecute: true }
+
+test('first release shares pins but isolates build, build-and-deploy and historical deployment', () => {
+  const graph = firstRelease({ profile: 'compile@3', target: 'service@5', product: 'product_web_id', repository: true }, [], 1)
+  const entries = graph.nodes.filter(n => n.type === 'engine.start')
+  assert.deepEqual(entries.map(v => v.label), ['构建并部署', '仅构建', '部署已有产物'])
+  assert.equal(new Set(graph.nodes.map(n => n.id)).size, graph.nodes.length)
+  assert.deepEqual(entries.map(v => fromEntry(graph, v.id).map(n => n.type)), [
+    ['engine.start', 'delivery.shell', 'delivery.deploy', 'engine.end'],
+    ['engine.start', 'delivery.shell', 'engine.end'],
+    ['engine.start', 'delivery.deploy', 'engine.end'],
+  ])
+  const selected = runtimeChoices(graph, true, true)
+  for (const entry of selected.nodes.filter(n => n.type === 'engine.start')) {
+    const available = fromEntry(selected, entry.id)
+    const ids = new Set(available.map(n => n.id))
+    const plan = projectPlan(resolvedDelivery(available, entry, []), resources)
+    assert.ok(plan.every(row => row.issue === ''))
+    for (const node of available) for (const input of node.inputs ?? []) {
+      if (input.from) assert.ok(ids.has(input.from))
+    }
+  }
+})
+
+test('run preview resolves manual target and profile references and catches stale revisions', () => {
+  const manual = runtimeChoices(chain, true, true)
+  assert.equal(deliveryInput(manual.nodes, 'start', 'target'), 'target')
+  assert.equal(deliveryInput(manual.nodes, 'start', 'profile'), 'profile')
+  const values = [{ name: 'target', value: 'service@2' }, { name: 'profile', value: 'compile@1' }]
+  const resolved = resolvedDelivery(manual.nodes, manual.nodes[0], values)
+  assert.ok(projectPlan(resolved, resources).every(v => /修订/.test(v.issue)))
+  assert.ok(projectPlan(chain.nodes, resources).every(v => !v.issue))
+})
 
 test('image rebuild links select one existing artifact without mixing detail pages', () => {
   const id = 'A'.repeat(26)

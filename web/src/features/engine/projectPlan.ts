@@ -20,6 +20,33 @@ export type ResourceSelection = {
   kind: string; id: string; labels: string[]; executable: boolean; platforms: string[]
 }
 
+function resourceBinding(node: GraphNode) {
+  return node.type === 'delivery.shell' ? 'profile' : node.type === 'delivery.deploy' ? 'target' : ''
+}
+
+// Resolve only direct entry references for the preview. An output from a
+// preceding step is not known until that step actually executes.
+export function deliveryInput(nodes: GraphNode[], entry: string, parameter: string) {
+  for (const node of nodes) {
+    const name = resourceBinding(node)
+    if (name && node.inputs?.some(i => i.name === name && i.from === entry && i.port === parameter)) return name
+  }
+  return ''
+}
+
+export function resolvedDelivery(nodes: GraphNode[], entry: GraphNode, inputs: GraphValue[]) {
+  return nodes.map(node => {
+    const name = resourceBinding(node)
+    if (!name) return node
+    return { ...node, inputs: node.inputs?.map(i => {
+      if (i.name !== name || i.from !== entry.id || !i.port) return i
+      const p = entry.parameters?.find(p => p.name === i.port)
+      if (!p || p.setting) return i
+      return { name, value: inputs.find(v => v.name === i.port)?.value ?? p.default }
+    }) }
+  })
+}
+
 // A historical artifact can be pinned on the node, inherited from the
 // entry default or supplied manually. Verify it once even for a whole batch.
 export function resourceSelections(nodes: GraphNode[], entry: GraphNode, inputs: GraphValue[]) {

@@ -17,7 +17,9 @@ import { PinnedInputs } from './Ports'
 import Runs from './Runs'
 import PresetSteps from './PresetSteps'
 import ProjectTemplates from './ProjectTemplates'
-import { ProjectScope } from './ProjectScope'
+import { ProjectScope, targetLabel } from './ProjectScope'
+import { projectPlan } from './projectPlan'
+import { hostLabel, imagePlan } from './dockerSteps'
 import { append, arrange, blank, freeId, initial, nodeOf, replace, specFor, templates, title, transition } from './model'
 import s from '../../patterns/Fields.module.css'
 import c from './Editor.module.css'
@@ -56,6 +58,8 @@ export default function GraphEditor({ context, initialRecord, catalog, create, f
   const [issues, report] = useState<GraphIssue[]>([])
   const [conflict, stale] = useState<GraphRecord>()
   const [review, preview] = useState<Review>()
+  const operations = project && review ? projectPlan(review.plan.draft.nodes, project) : []
+  const dockerSteps = project && review ? imagePlan(review.plan.draft.nodes, project) : []
   const [runs, activity] = useState(false)
   const [notice, announce] = useState(requestedStep ? destination ? '已定位当前草稿中的节点 ' + requestedStep + '，请与实际运行版本核对。' : '当前草稿已找不到对应的历史节点。' : '')
   const { run, busy, error, clear } = useAction()
@@ -120,6 +124,7 @@ export default function GraphEditor({ context, initialRecord, catalog, create, f
   }
   function preflight() {
     command(async () => {
+      if (draft.nodes.some(n => n.type.startsWith('delivery.') || n.type.startsWith('containers.'))) project?.refresh()
       const checked = await client.call('graphPreview', { id: base.id, revision: base.revision, name, draft })
       report(checked.issues)
       if (!checked.plan) { choose(checked.issues[0]?.node ?? ''); return }
@@ -262,6 +267,32 @@ export default function GraphEditor({ context, initialRecord, catalog, create, f
         <Alert type={dirty ? 'warning' : 'info'} showIcon title={dirty ? '请先保存草稿，再重新预检。' :
           base.versions[0]?.revision === base.revision ? '此修订已经发布。' : '发布不会启用自动化规则。新版本会阻止旧规则继续启动。'} />
         <strong>{review.prior?.release.name ?? '首次发布'} → {name} · 草稿修订 {base.revision}</strong>
+        {project && (!!operations.length || !!dockerSteps.length) && <div className={s.note}>
+          <strong>项目 · {project.name}</strong>
+          <div>发布后仍需单独启动。运行时选择的服务器和服务会在手动启动时再次核对。</div>
+          {operations.length > 0 && project.loading ? '正在读取构建与部署配置…' : operations.map(({ node, input, build, profile, target, transfer, product, issue }) =>
+            <div className={s.row} key={node.id}>
+              <div className={s.grow}>
+                <strong>{node.label || node.id} · {build ? '构建' : '部署'}</strong>
+                {profile && <><div>{profile.name} · 修订 {profile.revision} · {project.machineName(profile.machine)}</div>
+                  {profile.script && <details><summary>核对构建脚本</summary><pre className={s.wrap}>{profile.script}</pre></details>}</>}
+                {target && <div>{targetLabel(target, project)} · 修订 {target.revision}</div>}
+                {input?.from && <div>运行时输入 · {input.from}.{input.port}</div>}
+                {transfer} {product && ' · 产物 ' + product}
+                {issue && <div className={s.problem}>{issue}</div>}
+              </div>
+              <Button size="small" disabled={busy} onClick={() => { preview(undefined); choose(node.id) }}>查看节点</Button>
+            </div>)}
+          {dockerSteps.length > 0 && project.dockerLoading ? '正在读取镜像配置…' : dockerSteps.map(({ node, title, host, issue }) =>
+            <div className={s.row} key={node.id}>
+              <div className={s.grow}>
+                <strong>{node.label || node.id} · {title}</strong>
+                {host && <div>{hostLabel(host)}</div>}
+                {issue && <div className={s.problem}>{issue}</div>}
+              </div>
+              <Button size="small" disabled={busy} onClick={() => { preview(undefined); choose(node.id) }}>查看节点</Button>
+            </div>)}
+        </div>}
         {publishable && <div>将发布 v{base.latest + 1}。预检时使用当前发布版的启用规则有 {review.affected.length} 条。</div>}
         {publishable && review.affected.map(r => <div key={r.id}>
           {r.spec.entry} · v{r.spec.version} · 规则修订 {r.revision} <CopyableID value={r.id} label="复制规则编号" />
