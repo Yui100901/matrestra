@@ -12,6 +12,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/actions/contract"
 	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/store"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
@@ -157,7 +158,7 @@ func (s *Service) enqueue(ctx context.Context, tx *sql.Tx, p contract.Plan, orig
 			return out, access.ErrConflict
 		}
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO action_operations(id,space_id,member_id,request_id,source,parent,accepted_at,deadline,plan)
+	if _, err = store.Repeated(tx).ExecContext(ctx, `INSERT INTO action_operations(id,space_id,member_id,request_id,source,parent,accepted_at,deadline,plan)
  VALUES(?,?,?,?,?,?,?,?,?)`, id, a.Space, a.Member, key, origin.Source, origin.Parent, now.UnixMilli(), deadline, raw); err != nil {
 		return out, err
 	}
@@ -165,7 +166,7 @@ func (s *Service) enqueue(ctx context.Context, tx *sql.Tx, p contract.Plan, orig
 	if p.Spec.Confirm != "" {
 		confirm = "pending"
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO action_targets(operation_id,space_id,node_id,device_id,generation,state,deadline,confirm_key,confirmation)
+	if _, err = store.Repeated(tx).ExecContext(ctx, `INSERT INTO action_targets(operation_id,space_id,node_id,device_id,generation,state,deadline,confirm_key,confirmation)
  VALUES(?,?,?,?,?,'queued',?,?,?)`, id, a.Space, in.NodeID, p.DeviceID, p.View.Generation, deadline, p.Spec.Confirm, confirm); err != nil {
 		return out, err
 	}
@@ -178,7 +179,7 @@ func (s *Service) enqueue(ctx context.Context, tx *sql.Tx, p contract.Plan, orig
 			return out, err
 		}
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO action_dispatch(operation_id,space_id,device_id,channel,mode,due_at,job_id)
+	if _, err = store.Repeated(tx).ExecContext(ctx, `INSERT INTO action_dispatch(operation_id,space_id,device_id,channel,mode,due_at,job_id)
  VALUES(?,?,?,?,?,?,?)`, id, a.Space, p.DeviceID, p.View.Channel, mode, now.UnixMilli(), job); err != nil {
 		return out, err
 	}

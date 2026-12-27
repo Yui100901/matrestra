@@ -50,6 +50,8 @@ cd web
 MATRESTRA_SCENE_REPLAY=20 node tests/scenes.mjs
 ```
 
+复查单个视口时可同时指定 `MATRESTRA_SCENE_WIDTH=1440`（或 `320`、`390`），需要设置正整数轮数。保留原始失败记录并另存复跑结果。首次保存实例后会自动读取目录和该实例的调用历史，测试分别记录这些只读请求和保存请求，仍只允许一次写入。
+
 也可以在单独的 PowerShell 会话中从仓库根目录执行。两种装配默认分别编译。如果要复用已编译的临时主机程序，请将 `MATRESTRA_SCENE_PATH` 设为 `iot` 或 `flows`，同时把 `MATRESTRA_BIN` 设为相应程序的绝对路径，两个装配分别运行。
 
 ```powershell
