@@ -11,7 +11,7 @@ import { LoadState, Status } from '../../ui'
 import { pointName, type Directory } from './shared'
 import s from './access.module.css'
 
-type Props = { data: Directory; selected: string[]; initialQuery?: string; edit?: (points: string[]) => void }
+type Props = { data: Directory | undefined; selected: string[]; initialQuery?: string; edit?: (points: string[]) => void }
 
 function dependencies(ids: string[], points: AvailablePermission[]) {
   const seen = new Set(ids)
@@ -25,6 +25,8 @@ export default function PermissionTree({ data, selected, edit, initialQuery = ''
   const [only, filter] = useState(false)
   const [duty, choose] = useState<string>()
   const [pending, set] = useState<string[]>()
+  // Suspend the choices during a directory check without losing filters.
+  if (!data) return null
   const points = data.permissions
   const visible = searchPermissions(points, query).filter(p => (!risk || p.risk === 'high') && (!only || selected.includes(p.id)) &&
     (!duty || p.duties.includes(duty)))

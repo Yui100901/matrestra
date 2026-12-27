@@ -36,6 +36,7 @@ async function noResources(browser) {
 async function roleDraftDuringCheck(page, people, end) {
   const create = button(page, '创建资源角色并返回')
   const submit = button(page, '预览组授权')
+  const ready = page.getByRole('button', { name: '预览组授权', exact: true, disabled: false })
   const save = button(page, '保存角色')
   const search = field(page, '搜索权限')
   const name = field(page, '角色名称')
@@ -49,7 +50,9 @@ async function roleDraftDuringCheck(page, people, end) {
     await recheck(page)
     await page.waitForFunction(() => !!window.finishInspection)
     try {
+      await page.getByText(/正在核对权限目录/).waitFor()
       await inspect()
+      await text(page, '正在核对权限目录，完成后可选择权限并保存。').waitFor()
       await name.press('Enter')
       assert.equal(await search.count(), 0)
       assert.equal(await point.count(), 0)
@@ -60,7 +63,7 @@ async function roleDraftDuringCheck(page, people, end) {
   }
   page.on('request', record)
   try {
-    await page.getByRole('button', { name: '预览组授权', disabled: false }).waitFor()
+    await ready.waitFor()
     await create.hover()
     await page.mouse.down()
     await duringRead(async () => {
@@ -76,7 +79,7 @@ async function roleDraftDuringCheck(page, people, end) {
     assert.equal(await search.inputValue(), 'actions.read')
     assert.ok(await point.isChecked())
     await button(page, '取消并返回授权组').press('Enter')
-    await page.getByRole('button', { name: '预览组授权', disabled: false }).waitFor()
+    await ready.waitFor()
     await text(page, '角色 v2 · 查看设备动作与业务回执').waitFor()
     await text(page, '资源范围 · 已选 1 / 100').waitFor()
     assert.equal(await field(page, '组名称').inputValue(), '灯光值班')
