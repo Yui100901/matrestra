@@ -11,13 +11,20 @@ type BuildProfile struct {
 	Timeout   int            `json:"timeout"`
 	Machine   ProjectUse     `json:"machine"`
 }
+type BuildHost struct {
+	User              string `json:"user"`
+	Fingerprint       string `json:"fingerprint"`
+	Revision          int64  `json:"revision"`
+	CredentialVersion int64  `json:"credentialVersion"`
+}
 type BuildReview struct {
 	Profile BuildProfile `json:"profile"`
-	Proof   Proof        `json:"proof"`
+	Proof   Proof        `json:"proof,omitempty"`
 }
 type BuildApply struct {
-	Profile BuildProfile `json:"profile"`
-	Token   string       `json:"token"`
+	RequestID string       `json:"requestId,omitempty"`
+	Profile   BuildProfile `json:"profile"`
+	Token     string       `json:"token,omitempty"`
 }
 type BuildResult struct {
 	Capacity        *DeliveryCheck `json:"capacity,omitempty"`

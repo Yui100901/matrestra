@@ -117,7 +117,9 @@ func (s *Service) ReleaseDetail(ctx context.Context, ref api.ReleaseRef) (api.Re
 				if out.State == "approved" && accessPage.CanExecute && s.people(ctx, tx, r, true) == nil {
 					out.Actions = append(out.Actions, "execute")
 				}
-				out.Actions = append(out.Actions, "withdraw")
+				if s.Demand(ctx, tx, "delivery.request", projects.Scope(r.ProjectID)) == nil {
+					out.Actions = append(out.Actions, "withdraw")
+				}
 			}
 		} else if accessPage.CanDecide {
 			out.Actions = append(out.Actions, s.reviewActions(ctx, tx, a, r)...)

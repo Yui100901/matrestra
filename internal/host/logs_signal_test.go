@@ -81,7 +81,7 @@ func TestGraphDeviceLogSignals(t *testing.T) {
 	_, actor, _ := h.operator(t, "analysis", "engine.read", "engine.edit", "engine.create", "engine.publish", "engine.run", "logs.read", "logs.filter", "telemetry.events", "notices.read", "events.read", "events.subscribe")
 	s := &stream.Service{Runtime: h.runtime(), Providers: map[string]stream.Adapter{"device": deviceLogs(h.runtime())}}
 	save := func(v api.LogSource) api.LogSource {
-		review, err := s.Review(owner, api.LogReview{Source: v, Proof: operatorProof()})
+		review, err := s.Review(owner, api.LogReview{Source: v})
 		if err != nil {
 			t.Fatal(err)
 		}
