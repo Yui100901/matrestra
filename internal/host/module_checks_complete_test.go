@@ -38,7 +38,7 @@ func TestHostConfigurationSummary(t *testing.T) {
 		"GIT_SOURCES":     `{"sensitive":{"url":"https://private.invalid/org/secret.git","repository":"org/secret","username":"hiddenuser"},"excluded":{"space":"hidden","url":"https://private.invalid/org/hidden","repository":"org/hidden"}}`,
 		"BUILD_HOSTS":     `[{"space":"hidden","user":"builder","fingerprint":"` + build + `"},{"space":"east","user":"builder","fingerprint":"` + build + `"}]`,
 		"DEPLOY_HOSTS":    `[{"space":"hidden","user":"deploy","fingerprint":"` + deploy + `","root":"/srv/private","stage":"test","revision":1},{"space":"east","user":"deploy","fingerprint":"` + deploy + `","root":"/srv/private","stage":"test","revision":1}]`,
-		"CONTAINER_HOSTS": `[{"space":"hidden","project":"private","fingerprint":"` + deploy + `","engine":"private-engine","socket":"/run/private.sock","platform":"linux/amd64","revision":1}]`,
+		"CONTAINER_HOSTS": `[{"space":"hidden","project":"private","fingerprint":"` + deploy + `","engine":"private-engine","socket":"/run/private.sock","platform":"linux/amd64","revision":1},{"space":"east","project":"private","fingerprint":"` + build + `","engine":"private-east","socket":"/run/private.sock","platform":"linux/amd64","revision":1}]`,
 		"AI_MODELS":       `[{"id":"hidden","model":"private","endpoint":"https://hidden.invalid/model","timeoutMs":3000}]`,
 		"AGENT_PATH":      script, "AGENT_NODE": node,
 		"OPS_COMMANDS": `{"hiddencommand":["/usr/bin/true"]}`, "OPS_ROOT": "/srv/private", "OPS_LIFECYCLE": "1",
