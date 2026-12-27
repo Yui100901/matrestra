@@ -17,13 +17,14 @@ try {
     await enable(page, url, 'catalog', 'nodes', 'vault', 'ssh', 'projects', 'engine', 'delivery', 'containers')
     const project = await api(page, url, 'projects/apply', { change: { action: 'create', name: '构建与子流验证' } })
     const base = url + '/console/projects?project=' + project.id + '&tab=delivery&panel=chains'
-    await page.goto(base)
+    const direct = url + '/console/projects?project=' + project.id
+    await page.goto(direct)
     const skip = button(page, '跳过并进入工作台')
     const create = page.getByRole('button', { name: /新建执行链$/ })
     await skip.or(create).first().waitFor()
     if (await skip.isVisible()) {
       await skip.click()
-      await page.goto(base)
+      await page.goto(direct)
     }
     await create.click()
     const recipe = name => page.getByRole('group', { name: '执行链预设' }).getByText(name, { exact: true }).click()

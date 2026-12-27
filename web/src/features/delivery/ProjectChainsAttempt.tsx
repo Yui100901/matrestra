@@ -3,7 +3,7 @@ import { Alert, Button } from 'antd'
 import type { Client } from '../../api/client'
 import { productLabel } from '../../api/productPorts'
 import { useQuery } from '../../patterns/useQuery'
-import { runStatus } from '../../patterns/runStatus'
+import { BuildRecord } from './BuildRecord'
 import EditorModal from '../../patterns/EditorModal'
 import DeploymentDetail from './DeploymentDetail'
 import s from '../../patterns/Fields.module.css'
@@ -22,15 +22,7 @@ export function ProjectChainsAttempt({ client, projectId, id, run, build, iterat
         footer={<div className={s.actions}><Button onClick={result.reload}>刷新日志</Button><Button onClick={() => show(false)}>关闭日志</Button></div>}>
         {result.error ? <Alert type="warning" title={result.error} description="若构建在执行前被拒绝，请核对步骤失败原因和服务器授权。" /> :
           !v ? '正在读取…' : v.id !== id || v.projectId !== projectId || v.runId !== run ? '构建与本次运行不匹配。' :
-          <div className={s.stack}>
-            <strong>{v.step} · {runStatus(v.status)} · 退出码 {v.exit}</strong>
-            <span>第 {v.iteration} 次 · {new Date(v.startedAt).toLocaleString()}</span>
-            {v.failure && <Alert type="error" title={'产物登记失败 · ' + v.failure} />}
-            {v.progress && <div>接收产物 {v.progress.completed} / {v.progress.total} · {v.progress.product}</div>}
-            {v.output && <div className={s.code}>{v.output}</div>}
-            {v.artifacts?.map((item, i) => <div key={item}>{v.productNames?.[i] ?? '产物'} · {item}</div>)}
-            <pre className={s.wrap}>{v.log || '暂无可见日志。'}</pre>
-          </div>}
+          <BuildRecord v={v} expand />}
       </EditorModal>)}
   </>
 }
