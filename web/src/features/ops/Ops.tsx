@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input, Select, Tag } from 'antd'
 import type { OpsChange, OpsDefinition, OpsDetail, OpsPreview, OpsResult } from '../../api/generated'
+import { newRequestId } from '../../api/requestId'
 import NextStep from '../../patterns/NextStep'
 import CopyableID from '../../patterns/CopyableID'
 import { targetParam } from '../../patterns/targetParam'
@@ -12,7 +13,8 @@ import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import Sensitive from '../../patterns/Sensitive'
 import type { Context } from '../account/Workspace'
-import GroupSource, { Exclusions, FixedList } from './GroupSource'
+import GroupSource, { FixedList } from './GroupSource'
+import Impact, { warning } from './Impact'
 import Definition, { actions, fresh, point } from './Definition'
 import s from '../../patterns/Fields.module.css'
 
@@ -27,6 +29,8 @@ export default function Ops({ account, client }: Context) {
   const nodes = useRead(client, 'nodeList', account.scoped.includes('nodes.read'))
   const { busy, run, error, clear } = useAction()
   const [draft, edit] = useState<OpsDefinition>()
+  const [requestId, setRequest] = useState<string>()
+  const [accepted, track] = useState('')
   const [choosing, choose] = useState(false)
   const [batch, size] = useState('1')
   const [review, confirm] = useState<OpsPreview>()
@@ -40,7 +44,7 @@ export default function Ops({ account, client }: Context) {
         void list.reload().finally(() => refresh(''))
       }}>刷新</Button>
   }
-  const [proof, record] = useState({ node: '', outcome: 'success', evidence: '' })
+  const [resolution, record] = useState({ node: '', outcome: 'success', evidence: '' })
   useDraft(!!draft)
   const kinds = Object.keys(point).filter(k => account.scoped.includes(point[k] || '') && (point[k] !== 'ops.lifecycle' || list.data?.lifecycle))
   const canSelect = account.scoped.includes('nodes.read')
@@ -58,30 +62,57 @@ export default function Ops({ account, client }: Context) {
     clear()
     report('')
     choose(false)
+    setRequest(newRequestId())
     edit(v)
     size(v.batches.join(','))
     show(undefined)
   }
   function load(id: string) {
     void run(async () => {
+      record({ node: '', outcome: 'success', evidence: '' })
       show(await client.call('opsDetail', { id, revision: 0 }))
       await list.reload()
     })
   }
+  useEffect(() => {
+    if (!accepted || busy || review) return
+    track('')
+    load(accepted)
+  }, [accepted, busy, review])
   const initialRun = params.get('run')
   const linked = useQuery(client, 'opsDetail', { id: initialRun ?? '', revision: 0 }, !!initialRun)
   useEffect(() => {
-    if (linked.data?.summary.id === initialRun) show(linked.data)
+    if (!draft && linked.data?.summary.id === initialRun) show(linked.data)
   }, [initialRun, linked.data])
   const batches = batch.split(/[,，]/).map(v => Number(v.trim()))
   const split = draft && batches.every(n => Number.isInteger(n) && n > 0 && n <= 8) && batches.reduce((a, b) => a + b, 0) === draft.nodes.length
   const valid = draft?.name.trim() && split && draft.nodes.length <= 32 && (!draft.snapshotId || matches) &&
     draft.threshold <= draft.nodes.length && (!['read', 'write'].includes(draft.kind) || draft.path) && (!draft.missed || draft.cron && draft.zone)
+  const scheduled = draft?.id && list.data?.plans.find(p => p.definition.id === draft.id)?.definition.cron
+  const saveLabel = draft?.missed ? (scheduled ? '更新定时计划' : '保存并启用定时计划') : scheduled ? '保存并停用定时计划' : '保存方案'
+  async function submit(plan: OpsPreview, token?: string) {
+    const receipt = await client.call('opsApply', { id: plan.id, token })
+    edit(undefined)
+    show(undefined)
+    report(plan.action === 'save' ? '已保存' + (plan.definition.cron ? '定时' : '手动') + '方案 · ' + plan.definition.name :
+      plan.action === 'run' && plan.definition.kind === 'read' ? '已提交本次读取' : verbs[plan.action] + '已受理')
+    if (receipt.runId) track(receipt.runId)
+    else {
+      if (selected && selected !== receipt.planId) replaceQuery(p => p.set('plan', receipt.planId))
+      await list.reload()
+    }
+  }
   function prepare(action: string) {
+    if (review) return
     const definition = draft ? { ...draft, batches } : fresh()
-    const input: OpsChange = { action, definition, run: { id: detail?.summary.id || '', revision: detail?.summary.revision || 0 },
-      ...(action === 'resolve' ? proof : { node: '', outcome: '', evidence: '' }) }
-    void run(async () => confirm(await client.call('opsPreview', input)))
+    const input: OpsChange = { action, definition, requestId: action === 'run' || action === 'save' && !draft?.id ? requestId : undefined,
+      run: draft ? { id: '', revision: 0 } : { id: detail?.summary.id || '', revision: detail?.summary.revision || 0 },
+      ...(action === 'resolve' ? resolution : { node: '', outcome: '', evidence: '' }) }
+    void run(async () => {
+      const plan = await client.call('opsPreview', input)
+      if (plan.requiresConfirmation || plan.requiresProof) confirm(plan)
+      else await submit(plan)
+    })
   }
   function result(v: OpsResult, i: number, history: boolean) {
     const name = detail?.targets.find(n => n.node === v.node)?.name
@@ -102,7 +133,8 @@ export default function Ops({ account, client }: Context) {
       actions={!draft && kinds.length > 0 && hosts && <Button type="primary" onClick={create}>新建方案</Button>} />
     {(list.error || nodes.error) && <NextStep kind="error" message={list.error || nodes.error}
       retry={() => { void list.reload(); void nodes.reload() }} />}
-    {(error || linked.error) && <Alert type="error" showIcon title={error || linked.error} />}
+    {(error || linked.error) && <Alert type="error" showIcon title={error || linked.error}
+      description={draft && '若未收到提交回执，请先核对常用方案或执行历史，避免重复提交。'} />}
     {notice && <Alert type="success" showIcon title={notice} />}
     {draft && list.data ? <Panel title="目标与批次">
       {choosing && canGroup ? <div className={s.stack}>
@@ -116,7 +148,7 @@ export default function Ops({ account, client }: Context) {
           choose(false)
         }} />
         <Button onClick={() => choose(false)}>返回原清单</Button>
-      </div> : <div className={s.stack}>
+      </div> : <div className={s.stack} inert={busy}>
         <Definition value={draft} change={edit} batch={batch} size={size} allowed={account.scoped} nodes={nodes.data || []} page={list.data}
           source={<>
             <div className={s.actions}>
@@ -134,10 +166,11 @@ export default function Ops({ account, client }: Context) {
           </>} />
         {draft.nodes.length > 32 ? <Alert type="warning" title="单方案最多 32 台，请拆分方案。" /> :
           draft.nodes.length > 0 && !split && <Alert type="warning" title={'各批数量应为 1 到 8 的整数，合计 ' + draft.nodes.length + ' 台。'} />}
-        {detached && <Alert type="info" title="原方案来自分组。请先预览保存手选清单，再执行更新后的方案。" />}
+        {detached && <Alert type="info" title="原方案来自分组。请先保存手选清单，再执行更新后的方案。" />}
+        <div className={s.muted}>保存和执行前都会只读预检主机。{draft.missed ? '保存后将按定时设置执行。' : '保存方案不会派发执行任务。'}立即执行只运行一次，不会保存或启用计划。</div>
         <div className={s.actions}>
-          <Button loading={busy} disabled={!valid} onClick={() => prepare('save')}>预览保存</Button>
-          <Button loading={busy} type="primary" disabled={!valid || !!detached} onClick={() => prepare('run')}>预检执行</Button>
+          <Button loading={busy} disabled={!valid} onClick={() => prepare('save')}>{saveLabel}</Button>
+          <Button loading={busy} type="primary" disabled={!valid || !!detached} onClick={() => prepare('run')}>{draft.kind === 'read' ? '立即读取' : '预检执行'}</Button>
           <Button disabled={busy} onClick={() => edit(undefined)}>取消</Button>
         </div>
       </div>}
@@ -181,11 +214,11 @@ export default function Ops({ account, client }: Context) {
               {detail.results.some(v => v.retryable) && <Button onClick={() => prepare('retry')}>{verbs.retry}</Button>}
               {!!detail.summary.pending && <Button onClick={() => prepare('resume')}>{verbs.resume}</Button>}
             </div>}
-            {detail.results.some(v => v.node === proof.node && v.status === 'unknown') && <div className={s.stack}>
-              <div>请先核对主机实际状态　{proof.node}</div>
-              <Select aria-label="核对结果" value={proof.outcome} options={[{ value: 'success', label: '已成功' }, { value: 'failed', label: '确认失败，不再重发' }]} onChange={outcome => record({ ...proof, outcome })} />
-              <Input aria-label="核对依据" placeholder="工单标识" value={proof.evidence} onChange={e => record({ ...proof, evidence: e.target.value })} />
-              <Button disabled={!proof.evidence} onClick={() => prepare('resolve')}>{verbs.resolve}</Button>
+            {detail.results.some(v => v.node === resolution.node && v.status === 'unknown') && <div className={s.stack} inert={busy}>
+              <div>请先核对主机实际状态　{resolution.node}</div>
+              <Select aria-label="核对结果" value={resolution.outcome} options={[{ value: 'success', label: '已成功' }, { value: 'failed', label: '确认失败，不再重发' }]} onChange={outcome => record({ ...resolution, outcome })} />
+              <Input aria-label="核对依据" placeholder="工单标识" value={resolution.evidence} onChange={e => record({ ...resolution, evidence: e.target.value })} />
+              <Button disabled={!resolution.evidence.trim()} onClick={() => prepare('resolve')}>{verbs.resolve}</Button>
             </div>}
             <details><summary>逐次回执</summary>{detail.history.map((v, i) => result(v, i, true))}</details>
           </div>
@@ -201,32 +234,13 @@ export default function Ops({ account, client }: Context) {
         </Panel>
       </div>
     </div>}
-    {review && <Sensitive client={client} title={verbs[review.action] || '复核运维'}
-      danger={review.action === 'save' ? (review.definition.cron ? '保存并启用定时计划。' : '保存方案，已有定时计划将停用。') : review.action === 'resolve' ? '只登记核对结果，不会重发。' : '确认后按预览的目标和批次执行。'}
-      verify={proof => client.call('opsReview', { proof, id: review.id })}
-      submit={async token => {
-        const v = await client.call('opsApply', { token, id: review.id })
-        edit(undefined)
-        report(verbs[review.action] + '已受理')
-        await list.reload()
-        if (v.runId) load(v.runId)
-      }} close={() => confirm(undefined)}>
-      <div className={s.stack}>
-        <div>{actions[review.definition.kind]} · {review.definition.command || review.definition.path || review.definition.name}</div>
-        <div>批次 {review.definition.batches.join(' / ')} · 累计失败阈值 {review.definition.threshold} · 结果未知时停批核对</div>
-        {review.definition.snapshotId && <div className={s.code}>冻结快照 {review.definition.snapshotId}</div>}
-        <Exclusions rows={review.excluded} />
-        {review.definition.kind === 'write' && <pre className={s.wrap}>{review.definition.content || '将写入空文件'}</pre>}
-        {review.action === 'resolve' && <div>{proof.node} · {statuses[proof.outcome]} · {proof.evidence}</div>}
-        {review.targets.map(v => <div key={v.node} className={s.note}>
-          <strong>第 {v.batch} 批 · {v.name}</strong>
-          <div className={s.code}>{v.node}</div>
-          <div>主机修订 {v.nodeRevision} · 接入修订 {v.bindingRevision} · 凭据版本 {v.credentialVersion}</div>
-          {v.before && <div className={s.code}>当前摘要 {v.before} {v.changed && ' · 有差异'}</div>}
-          <div>影响服务　{v.services.join('、') || '无已关联服务'}</div>
-          <div>影响计划　{v.plans.join('、') || '无已关联计划'}</div>
-        </div>)}
-      </div>
+    {review && <Sensitive client={client} title={review.action === 'save' ? saveLabel : verbs[review.action] || '复核运维'}
+      danger={warning(review)}
+      {...(review.requiresProof
+        ? { verify: proof => client.call('opsReview', { proof, id: review.id }) }
+        : { acknowledge: () => client.call('opsReview', { id: review.id }) })}
+      submit={token => submit(review, token)} close={() => confirm(undefined)}>
+      <Impact review={review} actor={account.member.displayName + '（' + account.member.handle + '）'} />
     </Sensitive>}
   </div>
 }
