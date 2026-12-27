@@ -153,7 +153,7 @@ try {
     assert.deepEqual(renamed.permissions, copy.permissions)
     console.log('Role creation, copy, rename, filtered keyboard selection, focus and two-session stale preview passed')
 
-    const { observeDirectory, checkWhileReading } = await import('./authorization-checks.mjs')
+    const { observeDirectory, checkWhileReading, pauseResponse, resumeResponse, recheck } = await import('./authorization-checks.mjs')
     await observeDirectory(admin)
     await admin.goto(url + '/console/grants')
     await button(admin, '分配角色').click()
@@ -166,6 +166,7 @@ try {
     await button(discardGrant, '放弃分配').click()
     await discardGrant.waitFor({ state: 'hidden' })
     await assignment.waitFor({ state: 'hidden' })
+    await admin.waitForFunction(() => document.activeElement?.textContent === '分配角色')
     async function grant(role, project, node, resource) {
       await button(admin, '分配角色').click()
       assert.equal(await field(assignment, '开始时间').inputValue(), '')
@@ -246,10 +247,31 @@ try {
     await button(admin, '试算权限').click()
     await text(admin, '部署到测试环境').waitFor()
     assert.equal(await text(admin, beta).count(), 0)
+
+    // A query started before a directory recheck cannot repopulate its
+    // previous result. The member and resource remain available to retry.
+    await pauseResponse(admin, '/iam/effective-permissions/preview')
+    await button(admin, '试算权限').click()
+    await admin.waitForFunction(() => !!window.finishInspection)
+    const renewed = admin.waitForResponse('**/api/v1/iam/authorization')
+    await recheck(admin)
+    await renewed
+    await button(admin, '试算权限').waitFor()
+    await resumeResponse(admin)
+    assert.equal(await field(admin, '筛选有效权限').count(), 0)
+    assert.ok(await button(admin, '试算权限').isEnabled())
+    await button(admin, '试算权限').click()
+    await text(admin, '部署到测试环境').waitFor()
     await admin.goBack()
     await text(admin, '授权明细 · 1').waitFor()
     await selectedRow.waitFor()
     await button(admin, '分配角色').click()
+    await text(assignment.locator('summary'), alpha).waitFor()
+    const pinned = new URL(admin.url()).searchParams
+    assert.equal(pinned.get('member'), user.id)
+    assert.equal(pinned.get('role'), roleId)
+    assert.equal(pinned.get('target'), alphaTarget.id)
+    await admin.reload()
     await text(assignment.locator('summary'), alpha).waitFor()
     assert.equal(await check(admin, '授予全空间范围（包括未来资源）').count(), 0)
     await button(assignment, '取消分配').click()
