@@ -590,24 +590,34 @@ export interface DeliveryCheck {
   code: string;
   product?: number;
   used: number | null;
-  limit: number;
+  limit?: number;
+  exact?: string;
   atLeast: boolean;
   blocked: boolean;
 }
 export interface DeliveryCapacity {
+  source?: string;
+  sampledAt?: number;
+  lockedAt?: number;
+  productCount: number;
   checks: Array<DeliveryCheck>;
   blocked: boolean;
 }
 export interface OutputEstimate {
+  bytesExact?: string;
+  entriesExact?: string;
   bytes?: number | null;
   entries?: number | null;
 }
 export interface DeliveryEstimate {
+  archiveBytesExact?: string;
+  sourceFilesExact?: string;
   archiveBytes?: number | null;
   sourceFiles?: number | null;
   products: Array<OutputEstimate>;
 }
 export interface DeliveryCapacityQuery {
+  lockId?: string;
   projectId: string;
   estimate: DeliveryEstimate;
   jobCredential: boolean;

@@ -9,9 +9,6 @@ import (
 	"github.com/Yui100901/matrestra/api"
 )
 
-const MaxProductBytes = 16 << 20
-const MaxEntries = 2048
-
 type File struct {
 	Path       string `json:"path"`
 	Directory  bool   `json:"directory"`
