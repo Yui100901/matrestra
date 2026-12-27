@@ -30,23 +30,25 @@ func (f *restartFixture) Control(_ context.Context, before docker.Process, actio
 	return "running", nil
 }
 
+func enableRestartFixture(t *testing.T, h *containerLab) (*restartFixture, api.Binding) {
+	t.Helper()
+	restart := &restartFixture{Engine: h.runtime}
+	old := h.service.Connect
+	h.service.Connect = func(ctx context.Context, a access.Subject, v remote.Target, p control.Policy, guard control.Guard, do func(control.Engine) error) error {
+		return old(ctx, a, v, p, guard, func(control.Engine) error { return do(restart) })
+	}
+	return restart, h.bind(t, h.user, h.create(t, "control grant", "containers.read", "containers.control"), domain.Whole)
+}
+
 func TestContainerControlRequiresGrantAndIndependentProductionApproval(t *testing.T) {
 	for _, stage := range []string{"test", "production"} {
 		t.Run(stage, func(t *testing.T) {
 			h := newContainerLab(t, stage)
-			old := h.service.Connect
-			restart := &restartFixture{}
-			h.service.Connect = func(ctx context.Context, a access.Subject, v remote.Target, p control.Policy, guard control.Guard, do func(control.Engine) error) error {
-				return old(ctx, a, v, p, guard, func(c control.Engine) error {
-					restart.Engine = c
-					return do(restart)
-				})
-			}
 			in := api.ContainerPreview{Target: h.source, ContainerID: strings.Repeat("c", 64), Kind: "restart", Reason: "rollover"}
 			if _, err := h.service.Preview(h.actor, in); err == nil {
 				t.Fatal("other Docker grants allowed restart")
 			}
-			grant := h.bind(t, h.user, h.create(t, "control grant", "containers.read", "containers.control"), domain.Whole)
+			restart, grant := enableRestartFixture(t, h)
 			queue := func() string {
 				v, err := h.service.Preview(h.actor, in)
 				if err != nil || v.BeforeState != "running" {
