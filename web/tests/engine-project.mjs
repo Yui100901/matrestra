@@ -5,7 +5,8 @@ import { fromEntry, projectPlan } from '../src/features/engine/projectPlan.ts'
 import { append, addition, delay } from '../src/features/engine/model.ts'
 import { asTemplate, duplicateNode, extract } from '../src/features/engine/fragments.ts'
 import { compatibleVariables, pinVariables, runVariables } from '../src/features/engine/variables.ts'
-import { dockerInputs, imagePlan, withImage } from '../src/features/engine/dockerSteps.ts'
+import { dockerInputs, imageFromArtifact, imagePlan, withImage } from '../src/features/engine/dockerSteps.ts'
+import { batches, candidates } from '../src/features/delivery/ProjectChainsBatches.ts'
 
 const chain = fragment({ recipe: 'BUILD_DISTRIBUTE', profile: 'compile@3', target: 'service@5', repository: true, product: 'product_web_id' })
 const target = { id: 'service', revision: 5, stage: 'production', machine: { target: 'server-b' } }
@@ -128,4 +129,37 @@ test('executable artifacts feed Docker builds and never select a directory by ac
   assert.equal(offline.at(-1).port, 'package')
   const remote = dockerInputs('containers.pull', multiple, { type: 'containers.push', id: 'publish' })
   assert.equal(remote.at(-1).port, 'manifest')
+  const rebuilt = imageFromArtifact(project.id, server)
+  assert.equal(rebuilt.nodes[0].parameters[0].kind, 'artifact')
+  assert.equal(rebuilt.nodes[1].inputs.find(i => i.name === 'artifact').from, rebuilt.nodes[0].id)
+  assert.equal(imagePlan(rebuilt.nodes, project)[0].host, server)
+})
+
+test('server group selection expands only matching project, environment, stage and service instances', () => {
+  const a = { ...target, projectId: 'p', service: 'site', machine: { target: 'a', environment: 'prod' } }
+  const b = { ...a, id: 'b', machine: { target: 'b', environment: 'prod' } }
+  const group = { servers: true, members: [{ id: 'b' }, { id: 'c' }] }
+  const all = [a, b, { ...b, service: 'api' }, { ...b, projectId: 'other' }, { ...b, stage: 'test' },
+    { ...b, machine: { target: 'c', environment: 'other' } }, { ...b, machine: { target: 'd', environment: 'prod' } }]
+  assert.deepEqual(candidates(a, all, group), [b])
+  assert.deepEqual(candidates(a, all, { ...group, retired: true }), [])
+  assert.deepEqual(candidates(a, all, { ...group, servers: false }), [])
+})
+
+test('batch plans keep the build before every wave, join before continuing and never export a branch-local receipt', () => {
+  const hosts = Array.from({ length: 5 }, (_, i) => ({ ...target, name: 'service', id: 'host' + i }))
+  const plan = batches(chain, hosts, 2)
+  const deployments = plan.nodes.filter(n => n.type === 'delivery.deploy')
+  assert.equal(plan.nodes.filter(n => n.type === 'engine.parallel').length, 2)
+  assert.equal(plan.nodes.filter(n => n.type === 'engine.join').length, 2)
+  assert.equal(plan.nodes.filter(n => n.type === 'delivery.shell').length, 1)
+  assert.deepEqual(deployments.map(n => n.inputs.find(i => i.name === 'target').value), hosts.map(t => t.id + '@5'))
+  assert.equal(deployments.every(n => n.inputs.find(i => i.name === 'artifact').from === 'build'), true)
+  assert.deepEqual(plan.nodes.at(-1).outputs.map(p => p.name), ['build'])
+  assert.deepEqual(plan.edges.filter(e => e.from === 'join1'), [{ from: 'join1', to: 'batch2' }])
+  assert.deepEqual(plan.edges.filter(e => e.from === 'join2'), [{ from: 'join2', to: 'deploy5' }])
+  assert.equal(batches(chain, hosts, 1).nodes.some(n => n.type === 'engine.parallel'), false)
+  assert.equal(batches(chain, [target], 1), chain)
+  const history = batches(fragment({ recipe: 'HISTORY_DEPLOY', target: 'old@3' }), hosts, 3)
+  assert.ok(history.nodes.filter(n => n.type === 'delivery.deploy').every(n => n.inputs.find(i => i.name === 'artifact').from === 'start'))
 })

@@ -27,9 +27,9 @@ function normalized(record: GraphRecord) {
 }
 
 type Review = { plan: GraphPlan; prior?: PublishedGraph; affected: GraphRule[] }
-type Props = { context: Context; initialRecord: GraphRecord; catalog: StepSpec[]; create: boolean; close: () => void }
+type Props = { context: Context; initialRecord: GraphRecord; catalog: StepSpec[]; create: boolean; firstRelease?: boolean; close: () => void }
 
-export default function GraphEditor({ context, initialRecord, catalog, create, close }: Props) {
+export default function GraphEditor({ context, initialRecord, catalog, create, firstRelease, close }: Props) {
   const project = useContext(ProjectScope)
   const { hasReturn, localReturn, replaceQuery } = useNavigation()
   function link(id: string) {
@@ -69,6 +69,12 @@ export default function GraphEditor({ context, initialRecord, catalog, create, c
   const choices = empty && start ? [start, ...catalog.filter(spec => spec !== start)] : catalog
   const invalid = new Set(issues.map(v => v.node))
   const discard = useDraft(dirty)
+  const requested = useRef(false)
+  useEffect(() => {
+    if (!firstRelease || requested.current || initialRecord.latest) return
+    requested.current = true
+    preflight()
+  }, [firstRelease, initialRecord.latest])
   function change(value: Parameters<typeof transition>[1]) {
     if (busy || !canEdit) return
     set(v => transition(v, value)); report([]); announce(''); clear()

@@ -2,13 +2,13 @@ import { productLabel } from '../../api/productPorts'
 import CopyableID from '../../patterns/CopyableID'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Select, Tag } from 'antd'
-import type { Artifact, ArtifactPage, DeployPlan, Deployment } from '../../api/generated'
+import type { Artifact, ArtifactPage, Deployment } from '../../api/generated'
 import { Client, reason } from '../../api/client'
 import s from '../../patterns/Fields.module.css'
 
 export const stageName = (s: string) => s === 'production' ? '生产' : '测试'
 const phases: Record<string, string> = { skipped: '已跳过', planned: '计划中', queued: '排队中', sending: '传输中', staged: '传输完成', switching: '切换中', confirmed: '已确认', aborted: '已作废', blocked: '已阻止' }
-const statuses: Record<string, string> = { pending: '等待审批', running: '处理中', success: '成功', failed: '失败', review: '待核对' }
+const statuses: Record<string, string> = { pending: '等待执行', running: '处理中', success: '成功', failed: '失败', review: '待核对' }
 const reasons: Record<string, string> = {
   previous_batch_failed: '前一批未通过检查，本批未执行', health_failed: '未通过健康检查', postcheck_failed: '发送后复核失败', lost_receipt: '回执不明',
   executor_platform: '未找到匹配的执行器，请核对目标机系统、CPU 架构和控制端安装包。',
@@ -49,10 +49,10 @@ export function ArtifactPicker({ client, projectId, selected, choose }: {
   </div>
 }
 
-export function PlanFacts({ plan: p }: { plan: DeployPlan }) {
+export function PlanFacts({ plan: p }: { plan: Deployment }) {
   return <div className={s.note}>
     <strong>{p.target.name}</strong> · {stageName(p.target.stage)} · {p.artifact.platform} · {p.target.path}
-    <div className={s.code}>项目 {p.input.projectId} · 目标 {p.target.id} · 节点 {p.target.machine.target}</div>
+    <div className={s.code}>项目 {p.input.projectId} · 目标 {p.target.id} · 服务器 {p.target.machine.target}</div>
     <div className={s.code}>主机 {p.target.fingerprint}</div>
     <div className={s.code}>执行成员 {p.member}{p.runAs && ' · SSH 账号 ' + p.runAs}</div>
     <div>目标修订 {p.target.revision} · 策略 {p.target.policyRevision} · 连接凭据 v{p.target.credentialVersion}</div>
@@ -72,7 +72,6 @@ export function Progress({ item: v, compact }: { item: Deployment; compact?: boo
     {v.reason && <div>{reasons[v.reason] ?? v.reason}</div>}
     <div>部署 <CopyableID value={v.id} label="复制部署编号" /> · 作业 <CopyableID value={v.jobId} label="复制作业编号" /></div>
     {v.runId && <div>触发运行 <CopyableID value={v.runId} label="复制运行编号" /></div>}
-    {v.releaseId && <div>生产申请 <CopyableID value={v.releaseId} label="复制生产申请编号" /></div>}
     {!compact && <details><summary>查看版本与核验结果</summary>
       <PlanFacts plan={v} />
       <div className={s.code}>实际版本 {v.after.slot || '尚未确认'} {v.after.digest}</div>

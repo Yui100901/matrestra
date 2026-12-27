@@ -60,6 +60,18 @@ export function withImage(draft: GraphDraft, projectId: string, product: string,
   }
 }
 
+export function imageFromArtifact(projectId: string, host?: ContainerHost): GraphDraft {
+  const start = { ...nodeOf('start', 'engine.start', 0, 0),
+    parameters: [{ name: 'artifact', label: '可执行产物', kind: 'artifact', required: true }] }
+  const image = { ...nodeOf('image', 'containers.build', 245, 0), inputs: [
+    ...dockerBinding(projectId, host), { name: 'artifact', from: start.id, port: 'artifact' },
+  ] }
+  const end = { ...nodeOf('end', 'engine.end', 490, 0),
+    inputs: [{ name: 'image', from: image.id, port: 'image' }],
+    outputs: [{ name: 'image', label: '镜像摘要', kind: 'text', required: true }] }
+  return { nodes: [start, image, end], edges: [{ from: start.id, to: image.id }, { from: image.id, to: end.id }] }
+}
+
 export function imagePlan(nodes: GraphNode[], project: Project) {
   return nodes.filter(n => imageSteps.some(([type]) => n.type === type)).map(n => {
     const value = (name: string) => n.inputs?.find(i => i.name === name)?.value
