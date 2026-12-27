@@ -3,6 +3,8 @@
 package host
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -75,7 +77,8 @@ func TestOptInHostOps(t *testing.T) {
 	r := setupSSHFeatures(t, addr, os.Getenv("MATRESTRA_TEST_SSH_USER"), os.Getenv("MATRESTRA_TEST_SSH_PASSWORD"), []module.Bundle{services.Bundle, logs.Bundle, ops.Bundle}, "ssh.use", "ops.read", "ops.command", "ops.file_read", "ops.file_write")
 	r.observe(t, os.Getenv("MATRESTRA_TEST_SSH_PIN"))
 	r.applySSH(t, api.SSHChange{Action: "trust", Identity: r.binding.Observed})
-	const script = `umask 077
+	// Remove the exact saved-revision file too. Keep rmdir strict so any other side effects fail the test.
+	script := `umask 077
 IFS= read -r root
 IFS= read -r action
 if [ "$action" = init ]; then root=$(mktemp -d /tmp/matrestra-ops-XXXXXXXXXX); fi
@@ -85,7 +88,7 @@ test -d "$root" && test ! -L "$root" || exit 1
 case "$action" in
     init) ln -s /dev/null "$root/link" ;;
     edit) test ! -L "$root/demo.txt"; printf external >"$root/demo.txt" ;;
-    remove) rm -f "$root/demo.txt" "$root/link"; rmdir "$root" ;;
+    remove) rm -f "$root/demo.txt" "$root/link" "$root/.matrestra-before-` + fmt.Sprintf("%x", sha256.Sum256([]byte("demo.txt"))) + `" ; rmdir "$root" ;;
     *) exit 1 ;;
 esac
 printf %s "$root"`

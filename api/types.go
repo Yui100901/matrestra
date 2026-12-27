@@ -84,7 +84,6 @@ var Endpoints = []Endpoint{
 	{"migrationReview", "POST", "/api/v1/delivery/migrations/review", Ticket{}, MigrationReview{}},
 	{"migrationApply", "POST", "/api/v1/delivery/migrations/apply", JobMigration{}, MigrationApply{}},
 
-
 	{"deliveryProductDefinitions", "POST", "/api/v1/delivery/products", ProductDefinitions{}, ProjectRef{}},
 	{"deliveryProductApply", "POST", "/api/v1/delivery/products/apply", ProductDefinition{}, ProductDefinition{}},
 	{"projectServiceApply", "POST", "/api/v1/delivery/services/apply", ProjectService{}, ProjectServiceChange{}},
