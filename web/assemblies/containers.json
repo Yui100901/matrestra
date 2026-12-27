@@ -126,7 +126,8 @@
   {
     "id": "containers",
     "migrations": [
-      "001_transfers.sql"
+      "001_transfers.sql",
+      "002_hosts.sql"
     ],
     "page": {
       "title": "容器与应用迁移",

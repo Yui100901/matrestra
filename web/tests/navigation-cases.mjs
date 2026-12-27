@@ -97,7 +97,7 @@ export function paths({ node, server, endpoint, snapshot, graph, service, projec
     entry('settings', '全局变量', 'projects.defaults', 'projects/settings', { projectId: '', environment: '' }),
     entry('engine', '执行图', 'engine.read', 'engine', undefined, { graph: graph.id }),
     entry('services', '服务监控', 'services.read', 'services', undefined, { service: service.id }),
-    entry('containers', '容器与应用迁移', 'containers.read projects.read delivery.read delivery.artifacts', 'containers', { projectId: project.id }, target),
+    entry('containers', '容器管理', 'containers.read projects.read delivery.read delivery.artifacts', 'containers', { projectId: project.id }, target),
     // A former calendar target may already have been removed.
     entry('ops', '分批运维', 'ops.read', 'ops', undefined, { plan: 'retired-plan' }),
     entry('logs', '统一日志', 'logs.read', 'logs'),

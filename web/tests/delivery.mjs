@@ -492,7 +492,7 @@ try {
       await menu('项目管理')
       await button(page, other.name).click()
       await identifier(page, other.id).first().waitFor()
-      if (tag === 'complete') await menu('容器与应用迁移', other)
+      if (tag === 'complete') await menu('容器管理', other)
       await menu('项目管理')
       await button(page, other.name).click()
       await section('仓库').click()

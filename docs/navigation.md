@@ -20,7 +20,7 @@
 | --- | --- | --- |
 | 资源 | 资源目录、节点管理、凭据管理 | 节点管理 → 节点清单、节点类型、节点分组、SSH 主机连接 |
 | 设备运行 | 设备管理、群组控制、通知与告警 | 设备管理 → 设备总览、设备接入、设备观测、设备动作 |
-| 项目与交付 | 项目管理、容器与应用迁移 | 项目管理 → 项目卡片 → 仓库、执行链、服务器、项目服务、构建、产物与部署、环境变量等 |
+| 项目与交付 | 项目管理、容器管理 | 项目管理 → 项目卡片 → 仓库、执行链、服务器、项目服务、构建、产物与部署、环境变量等 |
 | 自动化 | 执行图、场景与操作、AI 助手 | 各自独立 |
 | 监控与运维 | 服务监控、统一日志、分批运维 | 各自独立 |
 | 应用与许可 | 控制端应用、产品与版本、商业许可 | 各自独立 |
@@ -62,7 +62,7 @@
 | 15 | 全局变量 | `settings` | bookmark | ✓ | ✓ | ✓ | ✓ `projects.defaults` | `POST projects/settings` | 403 / 403 | ✓ |
 | 16 | 执行图 | `engine` | graph | ✓ | ✓ | ✓ | ✓ `engine.read` | `GET engine` | 403 / 403 | ✓ |
 | 17 | 服务监控 | `services` | service | ✓ | ✓ | ✓ | ✓ `services.read` | `GET services` | 403 / 403 | ✓ |
-| 18 | 容器与应用迁移 | `containers` | project | ✓ | ✓ | ✓ | ✓ `containers.read` `projects.read` `delivery.read` `delivery.artifacts` | `POST containers` | 403 / 403 | ✓ |
+| 18 | 容器管理 | `containers` | project | ✓ | ✓ | ✓ | ✓ `containers.read` `projects.read` `delivery.read` `delivery.artifacts` | `POST containers` | 403 / 403 | ✓ |
 | 19 | 分批运维 | `ops` | plan | ✓ | ✓ | ✓ | ✓ `ops.read` | `GET ops` | 403 / 403 | ✓ |
 | 20 | 统一日志 | `logs` | bookmark | ✓ | ✓ | ✓ | ✓ `logs.read` | `GET logs` | 403 / 403 | ✓ |
 | 21 | AI 助手 | `ai` | section | ✓ | ✓ | ✓ | ✓ `ai.use` | `GET ai/status` | 403 / 403 | ✓ |

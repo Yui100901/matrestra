@@ -1818,6 +1818,15 @@ export interface ServicesPage {
   items: Array<ServiceSummary>;
   sources: Array<string>;
 }
+export interface ServiceNetworks {
+  revision: number;
+  networks: Array<string>;
+  installed: number;
+}
+export interface ServiceNetworkChange {
+  revision: number;
+  networks: Array<string>;
+}
 export interface ServiceAddress {
   sourceRevision: number;
   id: string;
@@ -4492,6 +4501,8 @@ export interface Requests {
   graphRuleApply: RuleApply;
   graphInvoke: RuleInvoke;
   serviceList: undefined;
+  serviceNetworks: undefined;
+  serviceNetworksApply: ServiceNetworkChange;
   serviceWeek: WeekQuery;
   serviceDetail: ServiceRef;
   servicePreview: ServicePolicy;
@@ -4834,6 +4845,8 @@ export interface Responses {
   graphRuleApply: GraphRule;
   graphInvoke: RuleOutcome;
   serviceList: ServicesPage;
+  serviceNetworks: ServiceNetworks;
+  serviceNetworksApply: ServiceNetworks;
   serviceWeek: ScheduleWeek;
   serviceDetail: ServiceDetail;
   servicePreview: ServiceImpact;
@@ -5176,6 +5189,8 @@ export const endpoints = {
   graphRuleApply: { method: "POST", path: "/api/v1/engine/rules/apply" }, // GraphRule
   graphInvoke: { method: "POST", path: "/api/v1/engine/invoke" }, // RuleOutcome
   serviceList: { method: "GET", path: "/api/v1/services" }, // ServicesPage
+  serviceNetworks: { method: "GET", path: "/api/v1/services/networks" }, // ServiceNetworks
+  serviceNetworksApply: { method: "POST", path: "/api/v1/services/networks/apply" }, // ServiceNetworks
   serviceWeek: { method: "POST", path: "/api/v1/services/week" }, // ScheduleWeek
   serviceDetail: { method: "POST", path: "/api/v1/services/detail" }, // ServiceDetail
   servicePreview: { method: "POST", path: "/api/v1/services/preview" }, // ServiceImpact

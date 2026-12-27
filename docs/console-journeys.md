@@ -25,7 +25,7 @@
 | settings | 全局变量 | 系统设置 · 全局变量 | 当前空间 | 单项编辑与 .env 导入预览 | 当前变量列表 | projects.defaults | #378 | 通过 | 全局变量与项目内覆盖 `projects.mjs` |
 | engine | 执行图 | 流程列表 | graph 与运行版本 | 画布整页，运行参数弹窗 | 流程与版本 | engine.read | #381 | 通过 | 原草稿书签已验，流程目录与版本返回待 #381 |
 | services | 服务监控 | 服务健康列表 | service 的健康历史 | 策略整页 | 筛选与服务行 | services.read | #382 | 通过 | 同名服务可直达，策略详情待 #382 |
-| containers | 容器与应用迁移 | 项目容器 | project、operation | 迁移整页 | 原容器与项目 | containers.read projects.read delivery.read delivery.artifacts | #378 | 通过 | 项目范围及项目回跳 `project-target.mjs` |
+| containers | 容器管理 | 项目容器 | project、operation | 迁移整页 | 原容器与项目 | containers.read projects.read delivery.read delivery.artifacts | #378 | 通过 | 项目范围及项目回跳 `project-target.mjs` |
 | ops | 分批运维 | 计划列表 | plan 固定的版本与批次 | 运维计划整页 | 原计划，失效时可重选 | ops.read | #382 | 通过 | 失效方案可返回，计划管理待 #382 |
 | logs | 统一日志 | 来源列表与跨源检索 | 来源和原运行 | 来源配置整页 | 原来源与时间段 | logs.read | #382 | 通过 | 原检索入口已验，来源管理待 #382 |
 | ai | AI 助手 | 会话与草稿 | section 提案或诊断 | 会话内输入，配置整页 | 原问题与焦点 | ai.use | #385 | 通过 | 设置回跳和离线任务 `ai-entry.mjs` |
