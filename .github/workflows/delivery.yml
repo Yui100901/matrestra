@@ -6,6 +6,9 @@ on:
       - 'internal/modules/delivery/**'
       - 'internal/host/delivery*'
       - 'internal/platform/remote/**'
+      - 'internal/platform/target/**'
+      - 'cmd/matrestra-delivery-exec/**'
+      - 'tools/executors/**'
       - 'testdata/acceptance/p4/**'
       - '.github/workflows/delivery.yml'
   workflow_dispatch:
@@ -27,5 +30,6 @@ jobs:
         run: |
           set -euo pipefail
           git lfs version
+          MATRESTRA_EXECUTOR_ARCHES=amd64 go run ./tools/executors
           CGO_ENABLED=0 go test -c -tags delivery -o "$RUNNER_TEMP/delivery.test" ./internal/host
           bash testdata/acceptance/p4/rehearse.sh "$RUNNER_TEMP/delivery.test" streams

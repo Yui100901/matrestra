@@ -17,11 +17,12 @@ func TestOptInP4TargetFull(t *testing.T) {
 	b.policy("test", "test", "")
 	const root = "/srv/limited"
 	b.svc.Hosts[len(b.svc.Hosts)-1].Root = root
-	var capacity int64
-	if err := b.machines["test"].helper(`import json,os,sys
-p=json.load(sys.stdin)
-v=os.statvfs(p)
-json.dump(v.f_frsize*v.f_blocks if os.path.ismount(p) and os.geteuid()!=0 else 0,sys.stdout)`, root, &capacity); err != nil || capacity != 2<<20 {
+	capacity, err := b.machines["test"].readFixture(`IFS= read -r root
+test "$(id -u)" != 0
+awk -v path="$root" '$5 == path {mounted=1} END {exit !mounted}' /proc/self/mountinfo
+set -- $(stat -f -c '%S %b' "$root")
+printf '%s' "$(($1 * $2))"`, root)
+	if err != nil || capacity != "2097152" {
 		t.Fatal("expected a separate 2 MiB test mount", capacity, err)
 	}
 
@@ -52,25 +53,23 @@ json.dump(v.f_frsize*v.f_blocks if os.path.ismount(p) and os.geteuid()!=0 else 0
 	}
 	// Check the real link and the failed slot on the SSH host. Only its
 	// terminal marker may remain, so activation cannot reuse partial bytes.
-	var clean bool
-	if err := b.machines["test"].helper(`import json,sys
-from pathlib import Path
-root,service,slot=json.load(sys.stdin)
-base=Path(root)/service
-failed=base/"versions"/slot
-json.dump((base/"current").read_bytes()==b"A" and [p.name for p in failed.iterdir()]==["aborted"],sys.stdout)`,
-		[]string{root, service, failed.ID}, &clean); err != nil || !clean {
+	if _, err := b.machines["test"].readFixture(`IFS= read -r root
+IFS= read -r service
+IFS= read -r slot
+base="$root/$service"
+test "$(wc -c < "$base/current")" = 1
+test "$(cat "$base/current")" = A
+test "$(ls -A "$base/versions/$slot")" = aborted`, root, service, failed.ID); err != nil {
 		t.Fatal("failed transfer changed current or left staging bytes", err)
 	}
 	next := deploy(files["next"], "success")
 	if next.Before != first.After || next.After.Digest != files["next"].Digest {
 		t.Fatal("fresh request did not advance from the original version")
 	}
-	var active string
-	if err := b.machines["test"].helper(`import json,sys
-from pathlib import Path
-root,service=json.load(sys.stdin)
-json.dump((Path(root)/service/"current").read_text(),sys.stdout)`, []string{root, service}, &active); err != nil || active != "C" {
+	active, err := b.machines["test"].readFixture(`IFS= read -r root
+IFS= read -r service
+cat "$root/$service/current"`, root, service)
+	if err != nil || active != "C" {
 		t.Fatal("new deployment not active", err)
 	}
 	t.Log("2 MiB disposable target, 3 MiB transfer: target_full, active version retained, staging removed, new request successful")

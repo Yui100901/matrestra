@@ -4,6 +4,7 @@ package host
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"strings"
@@ -66,7 +67,7 @@ func TestOptInQuoteRelease(t *testing.T) {
 	test := b.target(t, "test", "quote")
 	one, two := b.target(t, "prod1", "quote"), b.target(t, "prod2", "quote")
 	p := b.profile(t, api.BuildProfile{Name: "计价表校验", Products: []api.BuildProduct{{Name: "rates", Kind: "file", Path: "rates.json"}},
-		Script: "python3 -m json.tool src/demo.txt >/dev/null && cp src/demo.txt rates.json"})
+		Script: "/usr/local/bin/check-quote validate && cp src/demo.txt rates.json"})
 	a := b.rates(t, p, `{"version":"A","price":7}`)
 	ref := b.schedule(t, test, a)
 	b.worker.Cycle(t.Context())
@@ -188,24 +189,11 @@ func (b *buildLab) quote(t *testing.T, host, version, slot string, status, total
 		PID, Health, Status, Total int
 		Version, Disk, Slot        string
 	}
-	if err := b.machines[host].helper(`import http.client, json, sys
-from pathlib import Path
-json.load(sys.stdin)
-current = Path("/srv/releases/quote/current")
-disk = json.loads(current.read_text())["version"]
-link = str(current.readlink())
-def get(path):
-    c = http.client.HTTPConnection("127.0.0.1", 8181, timeout=3)
-    c.request("GET", path)
-    r = c.getresponse()
-    data = json.load(r)
-    c.close()
-    return r.status, data
-health, live = get("/health")
-status, result = get("/quote?units=3")
-if live["pid"] != result["pid"] or live["version"] != result["version"]:
-    raise ValueError("process changed")
-json.dump(dict(result, health=health, status=status, disk=disk, slot=link), sys.stdout)`, struct{}{}, &reply); err != nil {
+	raw, err := b.machines[host].readFixture("/usr/local/bin/check-quote observe")
+	if err != nil {
+		t.Fatal("probe", host, err)
+	}
+	if err = json.Unmarshal([]byte(raw), &reply); err != nil {
 		t.Fatal("probe", host, err)
 	}
 	if reply.Disk != version || reply.Slot != "versions/"+slot+"/payload" {

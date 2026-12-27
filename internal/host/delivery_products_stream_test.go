@@ -51,18 +51,15 @@ cp src/shared/demo.txt manifest
 printf 'A\n' > app
 truncate -s 68157441 app
 chmod +x app
-python3 - <<'PY'
-from pathlib import Path
-root = Path("public")
-(root / "empty").mkdir(parents=True)
-for i in range(2050):
-    (root / str(i)).write_bytes(b"s")
-deep = root.joinpath(*(["directory"] * 65))
-deep.mkdir(parents=True)
-file = deep / "probe"
-file.write_bytes(b"test")
-file.chmod(0o700)
-PY`})
+mkdir -p public/empty
+i=0
+while [ "$i" -lt 2050 ]; do printf s > "public/$i"; i=$((i+1)); done
+deep=public
+i=0
+while [ "$i" -lt 65 ]; do deep="$deep/directory"; i=$((i+1)); done
+mkdir -p "$deep"
+printf test > "$deep/probe"
+chmod 700 "$deep/probe"`})
 	file, site, record := b.deployLargeBuild(t, p, lock, dst)
 	if file.Repository != lock.ID || site.Repository != lock.ID {
 		t.Fatal("wrong checkout")
@@ -88,12 +85,14 @@ PY`})
 	if out := b.deployment(t, record, "success"); out.After.Digest != site.Digest || out.RunID != site.RunID {
 		t.Fatal("directory digest changed")
 	}
-	var checked bool
-	if err := b.machines["test"].helper(`import json,sys,os
-from pathlib import Path
-root=Path("/srv/releases")/json.load(sys.stdin)/"current"
-f=root.joinpath(*(["directory"]*65))/"probe"
-json.dump((root/"empty").is_dir() and os.access(f,os.X_OK) and f.read_bytes()==b"test",sys.stdout)`, service, &checked); err != nil || !checked {
+	if _, err := b.machines["test"].readFixture(`IFS= read -r service
+root="/srv/releases/$service/current"
+test -d "$root/empty"
+i=0
+while [ "$i" -lt 65 ]; do root="$root/directory"; i=$((i+1)); done
+test -x "$root/probe"
+test "$(wc -c < "$root/probe")" = 4
+test "$(cat "$root/probe")" = test`, service); err != nil {
 		t.Fatal("deep paths", err)
 	}
 	// The legacy observation is synthetic. The matching graph, source lock,
@@ -116,13 +115,12 @@ json.dump((root/"empty").is_dir() and os.access(f,os.X_OK) and f.read_bytes()==b
 	if restored.Targets[0].Before.Slot != paused.Targets[0].ID || restored.Targets[0].After.Digest != file.Digest {
 		t.Fatal("wrong rollback")
 	}
-	var actual string
-	if err := b.machines["prod1"].helper(`import json,sys,hashlib,os
-from pathlib import Path
-f=Path("/srv/releases")/json.load(sys.stdin)/"current"
-with f.open("rb") as r:
-    digest=hashlib.file_digest(r,"sha256").hexdigest()
-json.dump(str(f.stat().st_size)+":"+str(os.access(f,os.X_OK))+":"+digest,sys.stdout)`, service, &actual); err != nil || actual != fmt.Sprint(file.Bytes, ":True:", file.Digest) {
+	actual, err := b.machines["prod1"].readFixture(`IFS= read -r service
+file="/srv/releases/$service/current"
+test -x "$file"
+sum=$(sha256sum < "$file")
+printf '%s:%s' "$(wc -c < "$file")" "${sum%% *}"`, service)
+	if err != nil || actual != fmt.Sprint(file.Bytes, ":", file.Digest) {
 		t.Fatal("rollback on disk", actual, err)
 	}
 }
