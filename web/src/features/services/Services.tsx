@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
-import { Alert, Button } from 'antd'
+import { Suspense, useEffect, useState } from 'react'
+import { Alert, Button, Checkbox } from 'antd'
+import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import type { ServiceDetail, ServiceImpact, ServicePolicy, ServiceRef } from '../../api/generated'
 import { newRequestId } from '../../api/requestId'
 import { LoadState, PageHeader, Panel } from '../../ui'
@@ -13,11 +14,12 @@ import { parkedForm } from '../../patterns/parked'
 import { policyChanges, policyDraft } from './policyDraft'
 import Sensitive from '../../patterns/Sensitive'
 import type { Context } from '../account/Workspace'
-import Directory, { clearSelection, Status } from './Directory'
+import Directory, { clearSelection, Status, type Selection } from './Directory'
 import RelatedLogs from '../../patterns/RelatedLogs'
 import Health, { clearHistory, date, label } from './Health'
-import { Policy, createPolicy } from './Policy'
+import { Policy, createPolicy, validAddress } from './Policy'
 import s from '../../patterns/Fields.module.css'
+import css from './Monitor.module.css'
 
 const usePolicyDraft = parkedForm(policyDraft, '不暂存目标、口令或审批信息。未改动的目标按权限重新读取，新增和改过的目标需要重新填写。',
   async (me, saved, client) => {
@@ -29,7 +31,36 @@ const usePolicyDraft = parkedForm(policyDraft, '不暂存目标、口令或审�
       v.actions.includes('services.read') && v.actions.includes('services.manage'))
   })
 
-export default function Services({ account, client }: Context) {
+function Views({ runtime = false }: { runtime?: boolean }) {
+  const { links, navigate } = useNavigation()
+  const servers = links.find(v => v.id === 'ssh')?.ServiceRuntime
+  const containers = links.some(v => v.id === 'containers')
+  if (!servers && !containers) return null
+  return <nav aria-label="服务管理视图" className={css.views}>
+    <Button type={!runtime ? 'primary' : 'default'} aria-current={!runtime ? 'page' : undefined}
+      onClick={() => navigate('/console/services')}>已登记服务</Button>
+    {servers && <Button type={runtime ? 'primary' : 'default'} aria-current={runtime ? 'page' : undefined}
+      onClick={() => { if (!runtime) navigate('/console/services?view=systemd') }}>服务器服务</Button>}
+    <PageLink to="containers" label="Docker 容器" />
+  </nav>
+}
+
+export default function Services(props: Context) {
+  const { links, params } = useNavigation()
+  if (params.get('view') === 'systemd') {
+    const Runtime = links.find(v => v.id === 'ssh')?.ServiceRuntime
+    return <div className={s.stack}>
+      <PageHeader title="服务监控" />
+      <Views runtime />
+      {Runtime ? <Suspense fallback={<LoadState state="loading" />}><Runtime {...props} /></Suspense> :
+        <NextStep kind="readonly" message="当前账号或安装无法查看服务器服务。"
+          action={<PageLink to="services" label="返回已登记服务" />} />}
+    </div>
+  }
+  return <Registered {...props} />
+}
+
+function Registered({ account, client }: Context) {
   const { params, navigate, memory, replaceQuery, returnPath } = useNavigation()
   const focused = params.has('service')
   const selected = params.getAll('service').length === 1 ? params.get('service') : null
@@ -37,16 +68,19 @@ export default function Services({ account, client }: Context) {
   const canCreate = account.permissions.includes('services.create')
   const list = useRead(client, 'serviceList', canRead)
   const { run, busy, error, clear } = useAction()
-  const [selection, search] = useState(() => ({
+  const [selection, search] = useState<Selection>(() => ({
     keyword: memory.filters?.keyword ?? '', filter: memory.filters?.filter ?? '', offset: memory.filters?.offset ?? 0,
+    kind: memory.filters?.kind ?? '', order: memory.filters?.order ?? '',
   }))
+  const [auto, setAuto] = useState(true)
   const [period, setPeriod] = useState(memory.filters?.serviceHistory ?? clearHistory)
   const [detail, show] = useState<ServiceDetail>()
   // Policy edits always return a new object. The untouched registration
   // form has nothing to park or discard when returning to the directory.
-  const [blank] = useState(createPolicy)
+  const [blank] = useState(() => createPolicy())
+  const host = params.getAll('node').length === 1 && account.scoped.includes('ssh.read') ? params.get('node') : null
   const [draft, edit] = useState<ServicePolicy | undefined>(() => canCreate && !params.has('service') &&
-    params.getAll('register').length === 1 && params.get('register') === '1' ? blank : undefined)
+    params.getAll('register').length === 1 && params.get('register') === '1' ? host ? createPolicy(host) : blank : undefined)
   const [requestId, setRequest] = useState<string | undefined>(() => draft ? newRequestId() : undefined)
   const [plan, confirm] = useState<{ policy: ServicePolicy; impact: ServiceImpact }>()
   const review = plan?.impact.after
@@ -57,6 +91,15 @@ export default function Services({ account, client }: Context) {
   useEffect(() => {
     if (target && !busy && !draft && !current && !error) load(target, false, true)
   }, [target, busy, draft, current, error])
+  // Poll the authorized directory only. Actual probes run exclusively on
+  // demand or via a separately approved schedule on the host.
+  useEffect(() => {
+    if (!auto || !canRead || focused || draft || busy || !list.data?.items.length) return
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void list.reload()
+    }, 15000)
+    return () => window.clearInterval(timer)
+  }, [auto, canRead, focused, draft, busy, list.reload, list.data?.items.length])
   const ready = !canRead || !!list.error || !!list.data && (!target || !!current || !!error)
   useListPosition(memory, ready, draft ? undefined : { ...selection, serviceHistory: period })
   const parked = usePolicyDraft({ account, client, draft: draft === blank ? undefined : draft, locked: busy || !!review,
@@ -90,7 +133,11 @@ export default function Services({ account, client }: Context) {
   function emptyState() {
     if (focused) return <NextStep kind="readonly" message="当前列表中无法查看指定服务。可显示全部服务，或核对查看范围。" action={permissions} />
     if (parked.pending) return <NextStep kind="empty" message="可先处理上方的暂存草稿。" />
-    if (canCreate) return <NextStep kind="empty" message="选择上方的“登记服务”，填写负责人和第一个地址，即可保存手动策略。" />
+    if (canCreate) return <div className={css.empty}>
+      <strong>还没有登记服务</strong>
+      <span>登记网站、API 或健康检查地址。填写负责人和第一个地址后，可以先手动检测，再开启定时探测和连续异常告警。</span>
+      <Button onClick={() => start(blank)}>接入第一个服务</Button>
+    </div>
     return <NextStep kind="readonly" message="你可以浏览授权范围内的服务。登记新服务需要单独授权。" action={permissions} />
   }
   function refresh() {
@@ -98,13 +145,15 @@ export default function Services({ account, client }: Context) {
     show(undefined)
     void list.reload()
   }
-  function load(v: ServiceRef, probe = false, keepNotice = false) {
+  function load(v: ServiceRef, probe = false, keepNotice = false, modify = false) {
     void run(async () => {
       if (!keepNotice) report('')
       try {
-        const next = await client.call(probe ? 'serviceProbe' : 'serviceDetail', { id: v.id, revision: v.revision })
+        const next = await client.call(probe ? 'serviceProbe' : 'serviceDetail', { id: v.id, revision: v.revision, addressId: v.addressId })
         if (next.policy.id !== v.id) throw new Error('服务已变化，请刷新。')
         show(next)
+        if (modify && next.canManage) start(next.policy)
+        if (probe) report('已完成探测 · ' + next.policy.name + (v.addressId ? ' · ' + next.policy.addresses.find(a => a.id === v.addressId)?.label : ''))
         if (!keepNotice || next.policy.revision !== v.revision) await list.reload()
       } catch (e) {
         show(undefined)
@@ -121,11 +170,11 @@ export default function Services({ account, client }: Context) {
       setPeriod(clearHistory)
       replaceQuery(q => p.id ? q.set('service', p.id) : q.delete('service'))
     }
-    if (!p) replaceQuery(q => q.delete('register'))
+    if (!p) replaceQuery(q => { q.delete('register'); q.delete('node') })
     edit(p)
   }
   const valid = draft && draft.name.trim() && draft.owner.trim() && draft.addresses.length > 0 &&
-    draft.addresses.every(a => a.label.trim() && a.target.trim() && a.latencyMs <= a.timeoutMs) &&
+    draft.addresses.every(a => validAddress(a, draft.addresses)) &&
     ((!draft.windowStart && !draft.windowEnd) || (draft.windowStart > 0 && draft.windowEnd > draft.windowStart))
   async function save(policy: ServicePolicy, token?: string) {
     const p = await client.call('serviceApply', { policy, requestId, token })
@@ -137,6 +186,7 @@ export default function Services({ account, client }: Context) {
     // detail view or issue a read for the new identifier.
     replaceQuery(q => {
       q.delete('register')
+      q.delete('node')
       if (canRead) q.set('service', p.id)
     })
     await list.reload()
@@ -158,8 +208,13 @@ export default function Services({ account, client }: Context) {
     if (!canRead) return <NextStep kind="readonly" message="当前账号没有查看服务目录的权限。登记服务和查看服务需要分别授权。" action={permissions} />
     if (list.error) return <NextStep kind="error" message={list.error} retry={refresh} />
     if (!list.data) return <LoadState state="loading" />
-    if (!focused) return <Panel title="服务目录" extra={<Button disabled={busy} onClick={refresh}>刷新</Button>}>
-      {list.data.items.length ? <Directory items={list.data.items} selection={selection} change={search} /> : emptyState()}
+    if (!focused) return <Panel title="服务目录" extra={<div className={s.actions}>
+      {list.data.items.length > 0 && <Checkbox checked={auto} onChange={e => setAuto(e.target.checked)}>每 15 秒刷新</Checkbox>}
+      <Button icon={<ReloadOutlined />} aria-label="刷新" disabled={busy} onClick={refresh}>刷新</Button>
+    </div>}>
+      {list.data.items.length ? <Directory items={list.data.items} selection={selection} change={search} busy={busy}
+        probe={v => load(v, true)} edit={parked.pending ? undefined : v => load(v, false, false, true)}
+        logs={account.scoped.includes('logs.read')} /> : emptyState()}
     </Panel>
     if (!target) return emptyState()
     if (!current) return error ? <Button disabled={busy} onClick={refresh}>重新读取服务</Button> : <LoadState state="loading" />
@@ -173,19 +228,21 @@ export default function Services({ account, client }: Context) {
           {account.scoped.includes('logs.read') && <RelatedLogs kind="service" id={current.policy.id} label="查看服务日志" />}
         </div>
         <div>服务编号 <CopyableID value={current.policy.id} label="复制服务编号" /></div>
-        <Health detail={current} client={client} account={account} filter={period} change={setPeriod} />
+        <Health key={current.policy.id} detail={current} client={client} account={account} filter={period} change={setPeriod}
+          busy={busy} probe={addressId => load({ id: current.policy.id, revision: current.policy.revision, addressId }, true)} />
       </div>
     </Panel>
   }
   return <div className={s.stack}>
-    <PageHeader title="服务监控" description="逐个地址核对健康条件、证书和响应耗时。维护期间保留观测记录。"
+    <PageHeader title="服务监控"
       actions={!draft && <div className={s.actions}>
         {focused && canRead && <Button disabled={busy} onClick={() => {
           if (returnPath === '/console/services') history.back()
           else { clear(); show(undefined); report(''); setPeriod(clearHistory); navigate('/console/services', true) }
         }}>显示全部服务</Button>}
-        {!focused && !parked.pending && canCreate && <Button type="primary" disabled={busy} onClick={() => start(blank)}>登记服务</Button>}
+        {!focused && !parked.pending && canCreate && <Button aria-label="登记服务" icon={<PlusOutlined />} type="primary" disabled={busy} onClick={() => start(blank)}>登记服务</Button>}
       </div>} />
+    {!draft && !focused && <Views />}
     {parked.prompt}
     {parked.panel}
     {error && <Alert showIcon type="error" title={error} />}
@@ -193,7 +250,7 @@ export default function Services({ account, client }: Context) {
     {draft ? <Panel title="服务探测策略">
       <div className={s.stack} inert={busy}>
         {parked.restored && <div role="status" className={s.note}>已恢复名称、负责人、周期和探测条件。请逐项核对地址后保存。</div>}
-        <Policy value={draft} change={edit} restored={parked.restored} sources={list.data?.sources || ['http', 'https']} canProbe={detail?.canProbe ?? account.scoped.includes('services.probe')} />
+        <Policy client={client} account={account} value={draft} change={edit} restored={parked.restored} sources={list.data?.sources || ['http', 'https']} canProbe={detail?.canProbe ?? account.scoped.includes('services.probe')} />
         {parked.hint}
         <div className={s.actions}>
           <Button type="primary" loading={busy} disabled={!valid} onClick={submit}>
