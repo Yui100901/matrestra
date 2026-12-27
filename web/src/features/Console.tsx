@@ -55,17 +55,21 @@ function Session() {
             const interruption = { title: connectionMessage(err), retry: () => recheck('retry') }
             setView(old => old.state === 'active' && old.client === session ? { ...old, checkingModules: false, interruption } : old)
           }
-          const recheck = (kind: 'changed' | 'modules' | 'connection' | 'retry') => {
+          const recheck = (kind: 'changed' | 'modules' | 'spaces' | 'connection' | 'retry') => {
             if (session?.signal.aborted || (kind === 'retry' && retrying)) return
             if (kind === 'retry') {
               retrying = true
               setView(old => old.state === 'active' && old.client === session && old.interruption
                 ? { ...old, interruption: { ...old.interruption, busy: true } } : old)
             }
-            if (kind === 'modules') {
-              setView(old => old.state === 'active' && old.client === session ? { ...old, checkingModules: true } : old)
-            }
             const request = ++ticket
+            if (kind === 'modules' || kind === 'spaces') {
+              // Invalidate an open directory before waiting for /me. A
+              // target-space change must not discard unrelated drafts.
+              setView(old => old.state === 'active' && old.client === session ? {
+                ...old, checkingModules: true, accessCheck: kind === 'spaces' ? request : old.accessCheck,
+              } : old)
+            }
             // Module changes refresh capability-dependent reads, without
             // remounting every authorized page and discarding its draft.
             if (kind === 'changed') generation++
@@ -73,7 +77,7 @@ function Session() {
             // Retry transport failures via EventSource, and recheck identity.
             void session?.call('me', undefined).then(current => {
               if (request !== ticket || !session || session.signal.aborted) return
-              if (account.member.id !== current.member.id || account.space.id !== current.space.id) {
+              if (account.member.id !== current.member.id || account.space.id !== current.space.id || account.viewKey !== current.viewKey) {
                 refresh()
                 return
               }
@@ -96,6 +100,7 @@ function Session() {
           window.addEventListener('offline', pause, { signal: session.signal })
           events.addEventListener('changed', () => recheck('changed'))
           events.addEventListener('modules', refreshAccess)
+          events.addEventListener('spaces', () => recheck('spaces'))
           events.addEventListener('ready', () => recheck('connection'))
           events.onerror = () => recheck('connection')
           return

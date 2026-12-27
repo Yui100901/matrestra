@@ -187,6 +187,36 @@ func (s *Service) RecordRejection(ctx context.Context, action string) {
 type SessionVersion struct {
 	Identity string
 	Modules  int64
+	Spaces   string
+}
+
+// Only the viewer's own other active memberships can affect the space
+// selector or an open management target. Never observe another tenant's
+// global revision, roster, count, or other users' role changes.
+func (s *Service) otherSpaces(ctx context.Context, a identity, now int64) (string, error) {
+	if a.mustChange {
+		return "", nil
+	}
+	rows, err := s.bus.DB.Read().QueryContext(ctx, `SELECT m.id,z.name,EXISTS(`+adminBinding+`
+ AND b.space_id=m.space_id AND b.member_id=m.id)
+ FROM memberships m JOIN spaces z ON z.id=m.space_id
+ WHERE m.principal_id=? AND m.enabled=1 AND m.space_id<>? ORDER BY m.id`, now, now, a.principal, a.space.ID)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	var state strings.Builder
+	for rows.Next() {
+		var id, name string
+		var admin bool
+		if err := rows.Scan(&id, &name, &admin); err != nil {
+			return "", err
+		}
+		state.WriteString(strconv.Quote(id))
+		state.WriteString(strconv.Quote(name))
+		state.WriteString(strconv.FormatBool(admin))
+	}
+	return state.String(), rows.Err()
 }
 
 func (s *Service) SessionState(ctx context.Context) (SessionVersion, error) {
@@ -203,6 +233,10 @@ func (s *Service) SessionState(ctx context.Context) (SessionVersion, error) {
   FROM role_bindings WHERE space_id=? AND member_id=? AND revoked_at IS NULL`, now, now, a.space.ID, a.member.ID).Scan(&start, &end); err != nil {
 		return SessionVersion{}, err
 	}
+	spaces, err := s.otherSpaces(ctx, a, now)
+	if err != nil {
+		return SessionVersion{}, err
+	}
 	modules, err := s.bus.ModuleRevision(ctx)
 	if err != nil {
 		return SessionVersion{}, err
@@ -210,6 +244,7 @@ func (s *Service) SessionState(ctx context.Context) (SessionVersion, error) {
 	return SessionVersion{
 		Identity: a.version() + "." + strconv.FormatInt(start, 10) + "." + strconv.FormatInt(end, 10),
 		Modules:  modules,
+		Spaces:   spaces,
 	}, nil
 }
 

@@ -195,12 +195,13 @@ func events(shutdown context.Context, s *app.Service) http.HandlerFunc {
 					send("changed")
 					return
 				}
-				if current.Modules != version.Modules {
-					if !send("modules") {
-						return
-					}
-					version = current
+				if current.Modules != version.Modules && !send("modules") {
+					return
 				}
+				if current.Spaces != version.Spaces && !send("spaces") {
+					return
+				}
+				version = current
 				if i%10 == 0 && !send("keepalive") {
 					return
 				}

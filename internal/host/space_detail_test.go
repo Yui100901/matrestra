@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/iam/app"
@@ -103,6 +104,23 @@ func TestSpaceDetailBothDirectories(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	state := func() app.SessionVersion {
+		t.Helper()
+		v, err := h.s.SessionState(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	before := state()
+	// A different member's data in the target must not invalidate the
+	// source session, even when our own admin rights are current.
+	if _, err := h.s.AddMember(root, api.AddMember{Kind: "device", Handle: "unrelated", DisplayName: "其他空间设备"}); err != nil {
+		t.Fatal(err)
+	}
+	if state() != before {
+		t.Fatal("unrelated roster change disclosed")
+	}
 	for _, b := range snapshot.Bindings {
 		if b.MemberID == target.Member.ID && !b.Revoked {
 			if err := h.s.Withdraw(root, withdraw(b)); err != nil {
@@ -111,11 +129,42 @@ func TestSpaceDetailBothDirectories(t *testing.T) {
 		}
 	}
 	check(false, false)
+	inactive := state()
+	if inactive == before {
+		t.Fatal("target administration lost without invalidation")
+	}
+	for _, r := range snapshot.Roles {
+		if r.Builtin != "space_admin" {
+			continue
+		}
+		in := grant(target.Member, r, domain.Whole)
+		in.StartsAt = h.now.Add(time.Minute).UnixMilli()
+		in.EndsAt = h.now.Add(2 * time.Minute).UnixMilli()
+		if _, err := h.s.Grant(root, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if state() != inactive {
+		t.Fatal("future target grant disclosed")
+	}
+	h.now = h.now.Add(time.Minute)
+	if state() == inactive {
+		t.Fatal("target grant start was missed")
+	}
+	check(true, true)
+	h.now = h.now.Add(time.Minute)
+	check(false, false)
+	if state() != inactive {
+		t.Fatal("target grant expiry was missed")
+	}
 	if err := h.s.RenameSpace(ctx, api.RenameSpace{ID: space.ID, Previous: space.Name, Name: "不允许"}); !errors.Is(err, app.ErrDenied) {
 		t.Fatal(err)
 	}
 	if err := h.s.UpdateMember(root, api.UpdateMember{ID: target.Member.ID, Revision: target.Member.Revision}); err != nil {
 		t.Fatal(err)
+	}
+	if state() == inactive {
+		t.Fatal("disabled membership still displayed")
 	}
 	if _, err := h.s.SpaceDetail(ctx, query); !errors.Is(err, app.ErrDenied) {
 		t.Fatal(err)

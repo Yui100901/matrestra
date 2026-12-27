@@ -39,16 +39,21 @@ func (s *Service) RenameMember(ctx context.Context, in api.RenameMember) error {
 	})
 }
 
+// Both administrative reads and session invalidation use this exact
+// predicate. The caller supplies a space and member from the same account.
+const adminBinding = `SELECT 1 FROM role_bindings b
+ JOIN roles r ON r.id=b.role_id AND r.space_id=b.space_id JOIN binding_scopes c ON c.binding_id=b.id
+ WHERE r.builtin IN ('space_admin','installation_root')
+ AND r.state='active' AND b.revoked_at IS NULL AND b.starts_at<=? AND (b.ends_at=0 OR b.ends_at>?)
+ AND c.project='*' AND c.environment='*' AND c.node='*' AND c.object_id='*'`
+
 // Account recovery is reserved to the built-in space administrators. A
 // delegated directory editor must not be able to impersonate another user.
 func (s *Service) spaceAdministrator(ctx context.Context, tx *sql.Tx, space, member string) (bool, error) {
 	var ok bool
 	now := s.bus.Now().UnixMilli()
-	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM role_bindings b
- JOIN roles r ON r.id=b.role_id AND r.space_id=b.space_id JOIN binding_scopes c ON c.binding_id=b.id
- WHERE b.space_id=? AND b.member_id=? AND r.builtin IN ('space_admin','installation_root')
- AND r.state='active' AND b.revoked_at IS NULL AND b.starts_at<=? AND (b.ends_at=0 OR b.ends_at>?)
- AND c.project='*' AND c.environment='*' AND c.node='*' AND c.object_id='*')`, space, member, now, now).Scan(&ok)
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(`+adminBinding+`
+ AND b.space_id=? AND b.member_id=?)`, now, now, space, member).Scan(&ok)
 	return ok, err
 }
 
