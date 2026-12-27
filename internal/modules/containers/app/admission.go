@@ -95,13 +95,17 @@ func (s *Service) bind(ctx context.Context, tx *sql.Tx, a access.Subject, ref ap
 		if r == nil {
 			return binding{}, p, access.ErrDenied
 		}
+		if r.managed && r.Username == "" {
+			b.Registry.Target = "registry." + r.ID
+			return b, p, nil
+		}
 		b.Registry, err = s.Vault.Resolve(ctx, tx, a, r.Credential, api.VaultUse{Purpose: "delivery", Kind: "connection", Target: "registry." + r.ID, Version: r.Version})
 	}
 	return b, p, err
 }
 
 func (s *Service) recheck(ctx context.Context, tx *sql.Tx, b binding) (Policy, error) {
-	live, p, err := s.bind(ctx, tx, b.Actor, b.Host.ContainerTarget, b.Permission, b.Graph, b.Registry.ReferenceID != "")
+	live, p, err := s.bind(ctx, tx, b.Actor, b.Host.ContainerTarget, b.Permission, b.Graph, b.Registry.Target != "")
 	if err != nil {
 		return Policy{}, err
 	}

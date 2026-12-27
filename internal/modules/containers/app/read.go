@@ -185,10 +185,10 @@ func (s *Service) Inventory(ctx context.Context, in api.ContainerTarget) (api.Co
 }
 
 func (s *Service) private(ctx context.Context, b binding, p Policy, guard Guard, do func(*registry.Client, []byte) error) error {
-	if p.Registry == nil || b.Registry.ReferenceID == "" || b.Host.Stage != "test" {
+	if p.Registry == nil || b.Host.Stage != "test" || b.Registry.Target != "registry."+p.Registry.ID {
 		return access.ErrDenied
 	}
-	return s.Vault.WithConsumer(ctx, b.Actor, p.Registry.Credential, b.Registry, guard, func(secret []byte) error {
+	withRegistry := func(secret []byte) error {
 		c, err := registry.Open(p.Registry.server(), func(ctx context.Context) error { return s.Bus.DB.Write(ctx, guard) })
 		if err != nil {
 			return err
@@ -198,7 +198,14 @@ func (s *Service) private(ctx context.Context, b binding, p Policy, guard Guard,
 			return err
 		}
 		return do(c, secret)
-	})
+	}
+	if p.Registry.managed && p.Registry.Username == "" {
+		return withRegistry(nil)
+	}
+	if b.Registry.ReferenceID == "" {
+		return access.ErrDenied
+	}
+	return s.Vault.WithConsumer(ctx, b.Actor, p.Registry.Credential, b.Registry, guard, withRegistry)
 }
 
 func (s *Service) Resolve(ctx context.Context, in api.RegistryQuery) (api.RegistryPin, error) {

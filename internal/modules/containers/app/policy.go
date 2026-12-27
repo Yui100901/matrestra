@@ -25,11 +25,13 @@ type Registry struct {
 	CAFile     string `json:"caFile"`
 	Credential string `json:"credential"`
 	Version    int64  `json:"version"`
+	PrivateIP  string `json:"privateIp,omitempty"`
+	managed    bool
 	ca         []byte
 }
 
 func (r Registry) server() registry.Server {
-	return registry.Server{Host: r.Host, Repository: r.Repository, Username: r.Username, CA: r.ca}
+	return registry.Server{Host: r.Host, Repository: r.Repository, Username: r.Username, CA: r.ca, Managed: r.managed, PrivateIP: r.PrivateIP}
 }
 
 type Policy struct {
@@ -91,7 +93,7 @@ func Policies(raw string) ([]Policy, error) {
 		if r == nil {
 			continue
 		}
-		if !domain.Name.MatchString(r.ID) || len("registry."+r.ID) > 128 || !object.MatchString(r.Credential) || r.Version < 1 {
+		if !domain.Name.MatchString(r.ID) || strings.HasPrefix(r.ID, managedPrefix) || r.PrivateIP != "" || len("registry."+r.ID) > 128 || !object.MatchString(r.Credential) || r.Version < 1 {
 			return nil, fail
 		}
 		if r.CAFile != "" {
@@ -131,6 +133,11 @@ func (s *Service) host(ctx context.Context, tx *sql.Tx, space string, t api.Depl
 	for _, p := range policies {
 		if p.Space != space || p.Project != t.ProjectID || p.Fingerprint != t.Fingerprint {
 			continue
+		}
+		if t.Stage == "test" && p.Registry == nil {
+			if err := loadRegistry(ctx, tx, &p); err != nil {
+				return api.ContainerHost{}, Policy{}, err
+			}
 		}
 		h := api.ContainerHost{
 			ContainerTarget: api.ContainerTarget{ProjectID: t.ProjectID, TargetID: t.ID, Revision: t.Revision},
