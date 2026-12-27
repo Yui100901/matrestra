@@ -106,9 +106,19 @@ export async function checkWhileReading(page, review, action, target, fail = fal
     await review.getByText(/正在核对权限目录/).waitFor()
     await checkBlockedInput()
     if (fail) {
-      // A write notification can trigger another read in the same interval.
-      // Keep the outage in effect until the older response has been discarded.
-      const unavailable = route => route.fulfill({ status: 503, json: { code: 'unavailable' } })
+      // If a notification succeeds between locating the retry button and
+      // pressing Enter, the button legitimately disappears. Keep the outage
+      // until the actual activation, even if a new read replaces the button.
+      const outage = await review.evaluateHandle(dialog => {
+        const state = { retries: 0, events: new AbortController() }
+        dialog.addEventListener('click', event => {
+          if (event.target.closest('button')?.textContent === '重试核对') state.retries++
+        }, { capture: true, signal: state.events.signal })
+        return state
+      })
+      const retries = () => outage.evaluate(state => state.retries)
+      const unavailable = async route => await retries() ? route.fallback() :
+        route.fulfill({ status: 503, json: { code: 'unavailable' } })
       await page.route(path, unavailable)
       const retry = button(review, '重试核对')
       try {
@@ -116,17 +126,19 @@ export async function checkWhileReading(page, review, action, target, fail = fal
         await retry.waitFor()
         await resumeResponse(page)
         await checkBlockedInput()
+        assert.equal(await retries(), 0)
+        await retry.press('Enter')
+        await checkReviewLabels(review, action, names)
+        assert.equal(await retries(), 1)
       } finally {
         await page.unroute(path, unavailable)
+        await outage.evaluate(state => state.events.abort())
+        await outage.dispose()
       }
-      await retry.press('Enter')
-    } else await resumeResponse(page)
-    await checkReviewLabels(review, action, names)
-    if (fail) {
       assert.ok(await review.evaluate(el => el === document.activeElement))
       await page.keyboard.press('Enter')
-      await checkReviewLabels(review, action, names)
-    }
+    } else await resumeResponse(page)
+    await checkReviewLabels(review, action, names)
     assert.deepEqual(writes, [])
   } finally {
     await page.evaluate(() => window.finishInspection?.())
