@@ -75,7 +75,12 @@ func TestHostConfigurationSummary(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, m := range list {
+		seen := make(map[string]bool)
 		for _, check := range m.Checks {
+			if seen[check.Code] {
+				t.Errorf("duplicate configuration %s/%s", m.ID, check.Code)
+			}
+			seen[check.Code] = true
 			n, ok := want[check.Code]
 			if !ok {
 				continue
