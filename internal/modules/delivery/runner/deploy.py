@@ -1,4 +1,5 @@
 """Transfer and publish only verified payloads inside an operator-owned root."""
+import errno
 import fcntl
 import json
 import re
@@ -26,12 +27,11 @@ def put(parent, name, data, executable=False):
     os.fsync(parent)
 
 
-def inspect_slot(directory, slot):
-    meta = os.stat("payload", dir_fd=directory, follow_symlinks=False)
+def inspect_slot(directory, slot, leaf="payload"):
+    meta = os.stat(leaf, dir_fd=directory, follow_symlinks=False)
     kind = "directory" if stat.S_ISDIR(meta.st_mode) else "file"
-    actual = read_content(directory, "payload", kind, [16 << 20], include=False)
-    return dict(platform=platform_id(), slot=slot, kind=kind, digest=actual["digest"],
-                executable=kind == "file" and actual["files"][0]["executable"])
+    return dict(platform=platform_id(), slot=slot, kind=kind,
+                **scan_content(directory, leaf, kind))
 
 
 def empty():
@@ -54,26 +54,114 @@ def baseline(service):
         os.close(directory)
 
 
-def stage(fd, request):
-    files = request["Content"]["files"]
-    if request["Expected"]["kind"] == "file":
-        if len(files) != 1 or files[0]["path"] or files[0]["directory"]:
+def exact(source, length):
+    # Read only actual input. A forged path length cannot force a large
+    # initial allocation. Only the relative name is ever held in memory.
+    result = bytearray()
+    while length:
+        data = source.read(min(length, 128 * 1024))
+        if not data:
+            raise EOFError()
+        length -= len(data)
+        result.extend(data)
+    return bytes(result)
+
+
+def put_stream(parent, leaf, source, size, executable):
+    raw = os.open(leaf, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                  0o700 if executable else 0o600, dir_fd=parent)
+    with os.fdopen(raw, "wb") as dst:
+        while size:
+            data = source.read(min(size, 128 * 1024))
+            if not data:
+                raise EOFError()
+            dst.write(data)
+            size -= len(data)
+        dst.flush()
+        os.fsync(raw)
+    os.fsync(parent)
+
+
+def stage(fd, request, source):
+    kind = request["Expected"]["kind"]
+    if kind == "directory":
+        os.mkdir(".incoming", 0o700, dir_fd=fd)
+    elif kind != "file":
+        raise ValueError()
+    prior = None
+    while True:
+        mode = exact(source, 1)
+        if mode == b"E":
+            if (kind == "file" and prior is None) or source.read(1):
+                raise ValueError()
+            break
+        if mode not in (b"F", b"X", b"D"):
             raise ValueError()
-        put(fd, "payload", base64.b64decode(files[0]["data"], validate=True), files[0]["executable"])
-    else:
-        os.mkdir("payload", 0o700, dir_fd=fd)
-        for item in files:
-            parts = components(item["path"])
-            parent = walk_dirs(fd, ["payload"] + parts[:-1])
-            try:
-                if item["directory"]:
-                    os.mkdir(parts[-1], 0o700, dir_fd=parent)
-                else:
-                    put(parent, parts[-1], base64.b64decode(item["data"], validate=True), item["executable"])
+        length, size = struct.unpack(">QQ", exact(source, 16))
+        path = exact(source, length).decode("utf-8")
+        if prior is not None and path <= prior:
+            raise ValueError()
+        prior = path
+        if kind == "file":
+            if path or mode == b"D":
+                raise ValueError()
+            put_stream(fd, ".incoming", source, size, mode == b"X")
+            continue
+        parts = components(path)
+        parent = walk_dirs(fd, [".incoming"] + parts[:-1])
+        try:
+            if mode == b"D":
+                if size:
+                    raise ValueError()
+                os.mkdir(parts[-1], 0o700, dir_fd=parent)
                 os.fsync(parent)
-            finally:
-                os.close(parent)
+            else:
+                put_stream(parent, parts[-1], source, size, mode == b"X")
+        finally:
+            os.close(parent)
     os.fsync(fd)
+
+
+def discard(directory, name):
+    # Refuse symlink traversal even during cleanup. Remove only the
+    # incomplete slot owned by this attempt, in postorder.
+    stack = [([name], False)]
+    while stack:
+        parts, visited = stack.pop()
+        parent = walk_dirs(directory, parts[:-1])
+        try:
+            leaf = parts[-1]
+            try:
+                meta = os.stat(leaf, dir_fd=parent, follow_symlinks=False)
+            except FileNotFoundError:
+                continue
+            if not stat.S_ISDIR(meta.st_mode):
+                os.unlink(leaf, dir_fd=parent)
+            elif visited:
+                os.rmdir(leaf, dir_fd=parent)
+            else:
+                stack.append((parts, True))
+                sub = walk_dirs(parent, [leaf])
+                try:
+                    with os.scandir(sub) as listing:
+                        for child in listing:
+                            stack.append((parts + [child.name], False))
+                finally:
+                    os.close(sub)
+        finally:
+            os.close(parent)
+    os.fsync(directory)
+
+
+def failure(error):
+    if isinstance(error, OSError):
+        return "target_full" if error.errno in (errno.ENOSPC, errno.EDQUOT) else "target_io"
+    return "incomplete" if isinstance(error, EOFError) else "invalid_content"
+
+
+def drain():
+    while sys.stdin.buffer.read(128 * 1024):
+        pass
 
 
 def check(request):
@@ -130,17 +218,29 @@ def perform(request):
             return result("drift", active)
         # Persist a tombstone under the same lock before releasing a target.
         # Even a late stage/activate request now cannot change current.
+        discard(directory, ".incoming")
         if "aborted" not in markers:
             put(directory, "aborted", b"")
         return result("aborted", active)
     if "aborted" in markers:
         return result("aborted", active)
     if action == "stage":
-        stage(directory, request)
+        try:
+            stage(directory, request, sys.stdin.buffer)
+            if inspect_slot(directory, slot, ".incoming") != request["Expected"]:
+                raise ValueError()
+            os.rename(".incoming", "payload", src_dir_fd=directory, dst_dir_fd=directory)
+            os.fsync(directory)
+        except (ValueError, EOFError, OSError) as error:
+            discard(directory, ".incoming")
+            # Retain the slot as a fence. Activation also requires a valid
+            # payload, so even a failure to write the marker is fail-closed.
+            discard(directory, "payload")
+            put(directory, "aborted", b"")
+            return dict(State="aborted", Actual=active, Reason=failure(error))
+        return result("staged", active)
     if inspect_slot(directory, slot) != request["Expected"]:
         return result("mismatch", active)
-    if action == "stage":
-        return result("staged", active)
     if baseline(service) != active:
         return result("drift", baseline(service))
     pending = ".switch-" + slot
@@ -159,4 +259,17 @@ def perform(request):
 
 
 os.umask(0o077)
-json.dump(perform(json.load(sys.stdin)), sys.stdout)
+request = json.loads(sys.stdin.buffer.readline())
+if request["Action"] == "stage":
+    try:
+        response = perform(request)
+    except OSError as error:
+        # The staging operation cannot change the active link. If the
+        # baseline itself is unknown, keep the host fenced for reconciliation.
+        response = dict(State="unknown", Reason=failure(error))
+    drain()
+else:
+    if sys.stdin.buffer.read(1):
+        raise ValueError()
+    response = perform(request)
+json.dump(response, sys.stdout)

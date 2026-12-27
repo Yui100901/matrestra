@@ -1,11 +1,13 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"time"
 
 	"github.com/Yui100901/matrestra/api"
@@ -117,18 +119,15 @@ func (s *Service) readOriginal(ctx context.Context, tx *sql.Tx, space string, re
 		return original{}, access.ErrConflict
 	}
 	if blob.Inline(data) {
-		err = json.Unmarshal(data, &v.Content)
-	} else {
-		v.Ref = data
-		stream, e := v.key(space).Open(ctx, s.Bus.DB, data)
-		if e != nil {
+		if json.Unmarshal(data, &v.Content) != nil || !v.Content.Matches(v.Meta) {
 			return original{Meta: v.Meta}, access.ErrConflict
 		}
-		defer stream.Close()
-		v.Content, err = domain.Decode(stream, v.Meta.Digest)
-	}
-	if err != nil || !v.Content.Matches(v.Meta) {
-		return original{Meta: v.Meta}, access.ErrConflict
+	} else {
+		if _, _, err := blob.Describe(data); err != nil || !domain.Platform(v.Meta.Platform) || v.Meta.Bytes < 0 || v.Meta.Entries < 0 ||
+			v.Meta.Product.Kind == "file" && v.Meta.Entries != 1 || v.Meta.Product.Kind == "directory" && v.Meta.Executable {
+			return original{Meta: v.Meta}, access.ErrConflict
+		}
+		v.Ref = data
 	}
 	return v, nil
 }
@@ -197,15 +196,41 @@ func (s *Service) retention(ctx context.Context, tx *sql.Tx, space string, v api
 
 func (s *Service) Verify(ctx context.Context, in api.ArtifactRef) (api.ArtifactEntry, error) {
 	var out api.ArtifactEntry
-	err := s.Run(ctx, "delivery.verify", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	var first original
+	var actor access.Subject
+	var usable bool
+	read := func(ctx context.Context, tx *sql.Tx, a access.Subject) (original, bool, error) {
 		if _, err := s.authorize(ctx, tx, a, in.ProjectID, "delivery.artifacts"); err != nil {
-			return err
+			return original{}, false, err
 		}
 		v, err := s.readOriginal(ctx, tx, a.Space, in)
 		if err != nil && (v.Meta.ID == "" || !errors.Is(err, access.ErrConflict)) {
+			return original{}, false, err
+		}
+		return v, err == nil, nil
+	}
+	err := s.Run(ctx, "delivery.verify", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		var err error
+		actor = a
+		first, usable, err = read(ctx, tx, a)
+		return err
+	})
+	if err != nil {
+		return api.ArtifactEntry{}, err
+	}
+	valid := usable && first.check(ctx, s, actor.Space, nil) == nil
+	if err := ctx.Err(); err != nil {
+		return api.ArtifactEntry{}, err
+	}
+	err = s.Run(ctx, "delivery.verify", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		v, ok, err := read(ctx, tx, a)
+		if err != nil {
 			return err
 		}
-		out.Valid = err == nil
+		if a != actor || ok != usable || !reflect.DeepEqual(first.Meta, v.Meta) || !bytes.Equal(first.Ref, v.Ref) {
+			return access.ErrConflict
+		}
+		out.Valid = valid
 		out.Artifact = v.Meta
 		if err := s.recordCheck(ctx, tx, a, v.Meta.ID, "verify", out.Valid); err != nil {
 			return err

@@ -10,6 +10,11 @@ const phases: Record<string, string> = { skipped: '已跳过', planned: '计划�
 const statuses: Record<string, string> = { pending: '等待审批', running: '处理中', success: '成功', failed: '失败', review: '待核对' }
 const reasons: Record<string, string> = {
   previous_batch_failed: '前一批未通过检查，本批未执行', health_failed: '未通过健康检查', postcheck_failed: '发送后复核失败', lost_receipt: '回执不明',
+  target_full: '部署目标的磁盘或配额不足。请释放空间并核对当前版本后重试。',
+  target_io: '部署目标写入失败。请检查发布路径与写入权限，核对当前版本后重试。',
+  incomplete: '发送中断，临时文件未激活。请检查连接后重新部署。',
+  invalid_content: '部署目标收到的内容校验失败。请重新校验产物并检查目录结构。',
+  source_corrupt: '平台上的产物无法读取或校验失败。请核对存储、恢复内容或重新构建。',
   drift_or_mismatch: '基线或内容不一致', stale_or_denied: '版本、时效或授权已变更', not_active: '未生效',
 }
 
