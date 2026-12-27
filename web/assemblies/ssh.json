@@ -45,7 +45,8 @@
     "migrations": [
       "001_nodes.sql",
       "002_groups.sql",
-      "003_imports.sql"
+      "003_imports.sql",
+      "004_servers.sql"
     ],
     "page": {
       "title": "节点与类型",
@@ -67,7 +68,8 @@
     "migrations": [
       "001_ssh.sql",
       "002_probe.sql",
-      "003_collection.sql"
+      "003_collection.sql",
+      "004_metrics.sql"
     ],
     "page": {
       "title": "SSH 接入",

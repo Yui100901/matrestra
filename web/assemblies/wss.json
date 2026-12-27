@@ -45,7 +45,8 @@
     "migrations": [
       "001_nodes.sql",
       "002_groups.sql",
-      "003_imports.sql"
+      "003_imports.sql",
+      "004_servers.sql"
     ],
     "page": {
       "title": "节点与类型",

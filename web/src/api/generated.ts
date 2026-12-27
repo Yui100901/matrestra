@@ -78,6 +78,8 @@ export interface ContainerTarget {
   revision: number;
 }
 export interface ServerDocker {
+  canWriteArchive?: boolean;
+  canArchive: boolean;
   config: ServerDockerConfig;
   engine: string;
   platform: string;
@@ -108,6 +110,10 @@ export interface ContainerHost {
   projectId: string;
   targetId: string;
   revision: number;
+  canWriteArchive?: boolean;
+  disabledControl?: boolean;
+  disabledImages?: boolean;
+  disabledTransfer?: boolean;
   name: string;
   stage: string;
   fingerprint: string;
@@ -117,6 +123,12 @@ export interface ContainerHost {
   credentialVersion: number;
   registry: string;
   registryVersion: number;
+}
+export interface ContainerCreate {
+  start: boolean;
+  ports: Array<string>;
+  volumes: Array<string>;
+  environment: Array<string>;
 }
 export interface ContainerMount {
   sourceName: string;
@@ -129,6 +141,7 @@ export interface ContainerOperation {
   projectId: string;
   id: string;
   revision: number;
+  create?: ContainerCreate | null;
   beforeState?: string;
   afterState?: string;
   originHost: string;
@@ -221,6 +234,7 @@ export interface ContainerInventory {
   volumes: Array<ContainerVolume>;
 }
 export interface ContainerPreview {
+  create?: ContainerCreate | null;
   image?: string;
   tag?: string;
   manifest?: string;
@@ -882,16 +896,30 @@ export interface MigrationApply {
   change: MigrationChange;
   token?: string;
 }
-export interface ReconcileInfo {
-  member: string;
-  user: string;
-  credentialVersion: number;
+export interface BuildProduct {
+  name: string;
+  kind: string;
+  path: string;
 }
-export interface DeployInput {
+export interface ProductDefinition {
   projectId: string;
-  targetId: string;
+  product: BuildProduct;
+  description: string;
   revision: number;
-  artifactId: string;
+  remove?: boolean;
+}
+export interface ProductDefinitions {
+  items: Array<ProductDefinition>;
+  canManage: boolean;
+}
+export interface ProjectRef {
+  id: string;
+}
+export interface ProjectService {
+  projectId: string;
+  service: string;
+  name: string;
+  revision: number;
 }
 export interface ProjectUse {
   projectId: string;
@@ -918,10 +946,47 @@ export interface DeployTarget {
   credentialVersion: number;
   probe: boolean;
 }
-export interface BuildProduct {
+export interface TargetPage {
+  services: Array<ProjectService>;
+  targets: Array<DeployTarget>;
+  canConfigure: boolean;
+  canExecute: boolean;
+  canDeploy: boolean;
+  canReconcile: boolean;
+}
+export interface TargetImpact {
+  target: DeployTarget;
+  user: string;
+  plans: number;
+  releases: number;
+}
+export interface DeployConfig {
+  id: string;
+  revision: number;
+  projectId: string;
   name: string;
-  kind: string;
-  path: string;
+  machine: ProjectUse;
+  service: string;
+}
+export interface TargetReview {
+  config: DeployConfig;
+  proof?: Proof;
+}
+export interface TargetApply {
+  requestId?: string;
+  config: DeployConfig;
+  token?: string;
+}
+export interface ReconcileInfo {
+  member: string;
+  user: string;
+  credentialVersion: number;
+}
+export interface DeployInput {
+  projectId: string;
+  targetId: string;
+  revision: number;
+  artifactId: string;
 }
 export interface RepoPin {
   alias: string;
@@ -980,176 +1045,13 @@ export interface Deployment {
   healthy: boolean;
   finishedAt: number;
 }
-export interface ReleaseEvent {
-  id: string;
-  action: string;
-  at: number;
-  actor: string;
-  detail: string;
-}
-export interface ArtifactCheck {
-  id: string;
-  at: number;
-  actor: string;
-  action: string;
-  valid: boolean;
-}
-export interface ReleaseDetail {
-  id: string;
-  projectId: string;
-  revision: number;
-  artifactId: string;
-  state: string;
-  reason: string;
-  risk: string;
-  dataChange: boolean;
-  restoreId: string;
-  applicant: string;
-  approver: string;
-  executor: string;
-  decision: string;
-  comment: string;
-  jobId: string;
-  createdAt: number;
-  expiresAt: number;
-  requestedAt: number;
-  decidedAt: number;
-  startedAt: number;
-  finishedAt: number;
-  targets: Array<Deployment>;
-  events: Array<ReleaseEvent>;
-  checks: Array<ArtifactCheck>;
-  actions: Array<string>;
-}
-export interface ReleaseTarget {
-  id: string;
-  revision: number;
-}
-export interface ReleaseInput {
-  projectId: string;
-  artifactId: string;
-  targets: Array<ReleaseTarget>;
-  reason: string;
-  risk: string;
-  dataChange: boolean;
-  restoreId: string;
-}
-export interface ReleaseCommand {
-  id: string;
-  projectId: string;
-  revision: number;
-  action: string;
-  comment: string;
-}
-export interface ReleaseReview {
-  change: ReleaseCommand;
-  proof?: Proof;
-}
-export interface ProductionRelease {
-  id: string;
-  projectId: string;
-  revision: number;
-  artifactId: string;
-  state: string;
-  reason: string;
-  risk: string;
-  dataChange: boolean;
-  restoreId: string;
-  applicant: string;
-  approver: string;
-  executor: string;
-  decision: string;
-  comment: string;
-  jobId: string;
-  createdAt: number;
-  expiresAt: number;
-  requestedAt: number;
-  decidedAt: number;
-  startedAt: number;
-  finishedAt: number;
-}
-export interface ReleaseApply {
-  change: ReleaseCommand;
-  token?: string;
-}
-export interface ReleaseRef {
-  id: string;
-  projectId: string;
-  revision: number;
-}
-export interface ReleasePage {
-  items: Array<ProductionRelease>;
-  canRequest: boolean;
-  canRollback: boolean;
-  canDecide: boolean;
-  canExecute: boolean;
+export interface DeploymentPage {
+  items: Array<Deployment>;
   more: boolean;
 }
-export interface ReleaseQuery {
+export interface DeploymentQuery {
   projectId: string;
   offset: number;
-}
-export interface ProductDefinition {
-  projectId: string;
-  product: BuildProduct;
-  description: string;
-  revision: number;
-  remove?: boolean;
-}
-export interface ProductDefinitions {
-  items: Array<ProductDefinition>;
-  canManage: boolean;
-}
-export interface ProjectRef {
-  id: string;
-}
-export interface ProjectService {
-  projectId: string;
-  service: string;
-  name: string;
-  revision: number;
-}
-export interface TargetPage {
-  services: Array<ProjectService>;
-  targets: Array<DeployTarget>;
-  canConfigure: boolean;
-  canExecute: boolean;
-  canDeploy: boolean;
-  canReconcile: boolean;
-}
-export interface TargetImpact {
-  target: DeployTarget;
-  user: string;
-  plans: number;
-  releases: number;
-}
-export interface DeployConfig {
-  id: string;
-  revision: number;
-  projectId: string;
-  name: string;
-  machine: ProjectUse;
-  service: string;
-}
-export interface TargetReview {
-  config: DeployConfig;
-  proof?: Proof;
-}
-export interface TargetApply {
-  requestId?: string;
-  config: DeployConfig;
-  token?: string;
-}
-export interface DeployPlan {
-  runAs?: string;
-  id: string;
-  input: DeployInput;
-  target: DeployTarget;
-  artifact: Artifact;
-  before: DeployBaseline;
-  member: string;
-  createdAt: number;
-  expiresAt: number;
 }
 export interface DeployRef {
   projectId: string;
@@ -1163,14 +1065,6 @@ export interface DeployApply {
   ref: DeployRef;
   token: string;
 }
-export interface DeploymentPage {
-  items: Array<Deployment>;
-  more: boolean;
-}
-export interface DeploymentQuery {
-  projectId: string;
-  offset: number;
-}
 export interface ArtifactPage {
   items: Array<Artifact>;
   canPrune: boolean;
@@ -1180,6 +1074,13 @@ export interface ArtifactQuery {
   id?: string;
   projectId: string;
   offset: number;
+}
+export interface ArtifactCheck {
+  id: string;
+  at: number;
+  actor: string;
+  action: string;
+  valid: boolean;
 }
 export interface ArtifactEntry {
   valid: boolean;
@@ -1409,6 +1310,45 @@ export interface RepoHookRef {
   token: string;
   id: string;
   revision: number;
+}
+export interface RepoBrowserRef {
+  kind: string;
+  name: string;
+  commit: string;
+}
+export interface RepoBrowserFile {
+  name: string;
+  kind: string;
+  size: number;
+}
+export interface RepoCommit {
+  commit: string;
+  subject: string;
+  author: string;
+  at: number;
+}
+export interface RepoBrowser {
+  commit: string;
+  refs: Array<RepoBrowserRef>;
+  entries: Array<RepoBrowserFile>;
+  commits: Array<RepoCommit>;
+  more: boolean;
+  content: string;
+  binary: boolean;
+  truncated: boolean;
+  failure?: string;
+}
+export interface RepoBrowse {
+  projectId: string;
+  revision: number;
+  alias: string;
+  action: string;
+  kind?: string;
+  ref?: string;
+  commit?: string;
+  path?: string;
+  offset?: number;
+  query?: string;
 }
 export interface RepoModule {
   path: string;
@@ -2097,10 +2037,52 @@ export interface SSHDetail {
   binding: SSHBinding;
   history: Array<SSHVerification>;
 }
+export interface SSHMetricLimit {
+  high: number;
+  low: number;
+}
+export interface SSHMetricsSettings {
+  target: SSHRef;
+  revision: number;
+  enabled: boolean;
+  intervalSeconds: number;
+  consecutive: number;
+  cpu: SSHMetricLimit;
+  memory: SSHMetricLimit;
+  disk: SSHMetricLimit;
+}
 export interface ServerUsage {
   cpu?: number | null;
   memory?: number | null;
   disk?: number | null;
+}
+export interface SSHMetricPoint {
+  at: number;
+  status: string;
+  usage?: ServerUsage | null;
+  mount?: string;
+}
+export interface SSHMetricEvent {
+  id: string;
+  revision: number;
+  metric: string;
+  mount?: string;
+  limit: SSHMetricLimit;
+  consecutive: number;
+  openedAt: number;
+  triggered: number;
+  closedAt?: number;
+  recovered?: number | null;
+}
+export interface SSHMetrics {
+  settings: SSHMetricsSettings;
+  nextAt?: number;
+  canManage: boolean;
+  canCollect: boolean;
+  collection?: SSHCollection | null;
+  sample?: SSHServerSample | null;
+  points: Array<SSHMetricPoint>;
+  events: Array<SSHMetricEvent>;
 }
 export interface SSHStatus {
   usage?: ServerUsage | null;
@@ -2155,16 +2137,6 @@ export interface UnitCommand {
 }
 export interface UnitApply {
   command: UnitCommand;
-  token: string;
-}
-export interface DockerEndpoint {
-  target: ContainerTarget;
-  engine: string;
-  platform: string;
-  fingerprint: string;
-}
-export interface DockerBinding {
-  endpoint: DockerEndpoint;
   token: string;
 }
 export interface ProjectDeliveryCard {
@@ -2771,7 +2743,15 @@ export interface SubscriptionQuery {
   offset: number;
   keyword: string;
 }
+export interface AlarmSnapshot {
+  value: number;
+  unit: string;
+  above: number;
+  below: number;
+  seconds: number;
+}
 export interface DeviceEvent {
+  alarm?: AlarmSnapshot | null;
   id: string;
   cursor: number;
   nodeId: string;
@@ -2793,6 +2773,7 @@ export interface EventPage {
   next: number;
 }
 export interface FeedQuery {
+  eventIds?: Array<string>;
   all?: boolean;
   alertsOnly?: boolean;
   nodeId: string;
@@ -4600,12 +4581,6 @@ export interface Requests {
   migrationDetail: MigrationRef;
   migrationReview: MigrationReview;
   migrationApply: MigrationApply;
-  releasePreview: ReleaseInput;
-  releaseCheck: ReleaseCommand;
-  releaseReview: ReleaseReview;
-  releaseApply: ReleaseApply;
-  releaseDetail: ReleaseRef;
-  releaseList: ReleaseQuery;
   deliveryProductDefinitions: ProjectRef;
   deliveryProductApply: ProductDefinition;
   projectServiceApply: ProjectService;
@@ -4613,9 +4588,6 @@ export interface Requests {
   targetPreview: DeployConfig;
   targetReview: TargetReview;
   targetApply: TargetApply;
-  deployPreview: DeployInput;
-  deployReview: DeployReview;
-  deployApply: DeployApply;
   deployHistory: DeploymentQuery;
   deployInspect: DeployRef;
   deployCheckReview: DeployReview;
@@ -4626,7 +4598,6 @@ export interface Requests {
   deliveryPrune: ArtifactApply;
   deliveryBuilds: ProjectRef;
   deliveryBuildProducts: BuildProductQuery;
-  releaseReviews: ReviewQuery;
   deliveryTasks: TaskQuery;
   deliveryBuildDetail: ProjectBuildRef;
   deliveryBuildPreview: BuildProfile;
@@ -4637,6 +4608,7 @@ export interface Requests {
   repoHookReview: RepoHookReview;
   repoHookApply: RepoHookApply;
   repoPoll: RepoHookRef;
+  repoBrowse: RepoBrowse;
   repositories: ProjectRef;
   repoPreview: RepoSet;
   repoReview: RepoReview;
@@ -4681,6 +4653,8 @@ export interface Requests {
   serviceApply: ServiceApply;
   serviceProbe: ServiceRef;
   sshDetail: NodeRef;
+  sshMetrics: NodeRef;
+  sshMetricsSettings: SSHMetricsSettings;
   sshStatuses: undefined;
   sshObserve: SSHRef;
   sshReview: SSHReview;
@@ -4689,8 +4663,6 @@ export interface Requests {
   sshServiceList: NodeRef;
   sshServiceReview: UnitCommand;
   sshServiceControl: UnitApply;
-  dockerDetect: ContainerTarget;
-  dockerBind: DockerBinding;
   sshCollect: SSHRef;
   projectSearch: ProjectQuery;
   projectDetail: ProjectRef;
@@ -4961,12 +4933,6 @@ export interface Responses {
   migrationDetail: JobMigration;
   migrationReview: Ticket;
   migrationApply: JobMigration;
-  releasePreview: ReleaseDetail;
-  releaseCheck: Done;
-  releaseReview: Ticket;
-  releaseApply: ProductionRelease;
-  releaseDetail: ReleaseDetail;
-  releaseList: ReleasePage;
   deliveryProductDefinitions: ProductDefinitions;
   deliveryProductApply: ProductDefinition;
   projectServiceApply: ProjectService;
@@ -4974,9 +4940,6 @@ export interface Responses {
   targetPreview: TargetImpact;
   targetReview: Ticket;
   targetApply: DeployTarget;
-  deployPreview: DeployPlan;
-  deployReview: Ticket;
-  deployApply: Deployment;
   deployHistory: DeploymentPage;
   deployInspect: Deployment;
   deployCheckReview: Ticket;
@@ -4987,7 +4950,6 @@ export interface Responses {
   deliveryPrune: Done;
   deliveryBuilds: BuildPage;
   deliveryBuildProducts: Array<BuildProductSet>;
-  releaseReviews: ReviewPage;
   deliveryTasks: TaskPage;
   deliveryBuildDetail: BuildResult;
   deliveryBuildPreview: BuildHost;
@@ -4998,6 +4960,7 @@ export interface Responses {
   repoHookReview: Ticket;
   repoHookApply: RepoTrigger;
   repoPoll: RepoReceipt;
+  repoBrowse: RepoBrowser;
   repositories: RepoPage;
   repoPreview: RepoImpact;
   repoReview: Ticket;
@@ -5042,6 +5005,8 @@ export interface Responses {
   serviceApply: ServicePolicy;
   serviceProbe: ServiceDetail;
   sshDetail: SSHDetail;
+  sshMetrics: SSHMetrics;
+  sshMetricsSettings: SSHMetrics;
   sshStatuses: Array<SSHStatus>;
   sshObserve: SSHResult;
   sshReview: Ticket;
@@ -5050,8 +5015,6 @@ export interface Responses {
   sshServiceList: SystemUnits;
   sshServiceReview: Ticket;
   sshServiceControl: Done;
-  dockerDetect: DockerBinding;
-  dockerBind: Done;
   sshCollect: SSHCollection;
   projectSearch: ProjectPage;
   projectDetail: ProjectDetail;
@@ -5322,12 +5285,6 @@ export const endpoints = {
   migrationDetail: { method: "POST", path: "/api/v1/delivery/migrations/detail" }, // JobMigration
   migrationReview: { method: "POST", path: "/api/v1/delivery/migrations/review" }, // Ticket
   migrationApply: { method: "POST", path: "/api/v1/delivery/migrations/apply" }, // JobMigration
-  releasePreview: { method: "POST", path: "/api/v1/delivery/releases/preview" }, // ReleaseDetail
-  releaseCheck: { method: "POST", path: "/api/v1/delivery/releases/check" }, // Done
-  releaseReview: { method: "POST", path: "/api/v1/delivery/releases/review" }, // Ticket
-  releaseApply: { method: "POST", path: "/api/v1/delivery/releases/apply" }, // ProductionRelease
-  releaseDetail: { method: "POST", path: "/api/v1/delivery/releases/detail" }, // ReleaseDetail
-  releaseList: { method: "POST", path: "/api/v1/delivery/releases" }, // ReleasePage
   deliveryProductDefinitions: { method: "POST", path: "/api/v1/delivery/products" }, // ProductDefinitions
   deliveryProductApply: { method: "POST", path: "/api/v1/delivery/products/apply" }, // ProductDefinition
   projectServiceApply: { method: "POST", path: "/api/v1/delivery/services/apply" }, // ProjectService
@@ -5335,9 +5292,6 @@ export const endpoints = {
   targetPreview: { method: "POST", path: "/api/v1/delivery/targets/preview" }, // TargetImpact
   targetReview: { method: "POST", path: "/api/v1/delivery/targets/review" }, // Ticket
   targetApply: { method: "POST", path: "/api/v1/delivery/targets/apply" }, // DeployTarget
-  deployPreview: { method: "POST", path: "/api/v1/delivery/deployments/preview" }, // DeployPlan
-  deployReview: { method: "POST", path: "/api/v1/delivery/deployments/review" }, // Ticket
-  deployApply: { method: "POST", path: "/api/v1/delivery/deployments/apply" }, // Deployment
   deployHistory: { method: "POST", path: "/api/v1/delivery/deployments" }, // DeploymentPage
   deployInspect: { method: "POST", path: "/api/v1/delivery/deployments/inspect" }, // Deployment
   deployCheckReview: { method: "POST", path: "/api/v1/delivery/deployments/reconcile-review" }, // Ticket
@@ -5348,7 +5302,6 @@ export const endpoints = {
   deliveryPrune: { method: "POST", path: "/api/v1/delivery/artifacts/prune" }, // Done
   deliveryBuilds: { method: "POST", path: "/api/v1/delivery/builds" }, // BuildPage
   deliveryBuildProducts: { method: "POST", path: "/api/v1/delivery/builds/products" }, // Array<BuildProductSet>
-  releaseReviews: { method: "POST", path: "/api/v1/delivery/reviews" }, // ReviewPage
   deliveryTasks: { method: "POST", path: "/api/v1/delivery/tasks" }, // TaskPage
   deliveryBuildDetail: { method: "POST", path: "/api/v1/delivery/builds/detail" }, // BuildResult
   deliveryBuildPreview: { method: "POST", path: "/api/v1/delivery/builds/preview" }, // BuildHost
@@ -5359,6 +5312,7 @@ export const endpoints = {
   repoHookReview: { method: "POST", path: "/api/v1/delivery/hooks/review" }, // Ticket
   repoHookApply: { method: "POST", path: "/api/v1/delivery/hooks/apply" }, // RepoTrigger
   repoPoll: { method: "POST", path: "/api/v1/delivery/hooks/poll" }, // RepoReceipt
+  repoBrowse: { method: "POST", path: "/api/v1/delivery/repositories/browse" }, // RepoBrowser
   repositories: { method: "POST", path: "/api/v1/delivery/repositories" }, // RepoPage
   repoPreview: { method: "POST", path: "/api/v1/delivery/repositories/preview" }, // RepoImpact
   repoReview: { method: "POST", path: "/api/v1/delivery/repositories/review" }, // Ticket
@@ -5403,6 +5357,8 @@ export const endpoints = {
   serviceApply: { method: "POST", path: "/api/v1/services/apply" }, // ServicePolicy
   serviceProbe: { method: "POST", path: "/api/v1/services/probe" }, // ServiceDetail
   sshDetail: { method: "POST", path: "/api/v1/ssh/detail" }, // SSHDetail
+  sshMetrics: { method: "POST", path: "/api/v1/ssh/metrics" }, // SSHMetrics
+  sshMetricsSettings: { method: "POST", path: "/api/v1/ssh/metrics/settings" }, // SSHMetrics
   sshStatuses: { method: "GET", path: "/api/v1/ssh/statuses" }, // Array<SSHStatus>
   sshObserve: { method: "POST", path: "/api/v1/ssh/observe" }, // SSHResult
   sshReview: { method: "POST", path: "/api/v1/ssh/review" }, // Ticket
@@ -5411,8 +5367,6 @@ export const endpoints = {
   sshServiceList: { method: "POST", path: "/api/v1/ssh/services" }, // SystemUnits
   sshServiceReview: { method: "POST", path: "/api/v1/ssh/services/review" }, // Ticket
   sshServiceControl: { method: "POST", path: "/api/v1/ssh/services/control" }, // Done
-  dockerDetect: { method: "POST", path: "/api/v1/containers/detect" }, // DockerBinding
-  dockerBind: { method: "POST", path: "/api/v1/containers/bind" }, // Done
   sshCollect: { method: "POST", path: "/api/v1/ssh/collect" }, // SSHCollection
   projectSearch: { method: "POST", path: "/api/v1/projects/search" }, // ProjectPage
   projectDetail: { method: "POST", path: "/api/v1/projects/detail" }, // ProjectDetail

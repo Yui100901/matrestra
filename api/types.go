@@ -78,12 +78,6 @@ var Endpoints = []Endpoint{
 	{"migrationReview", "POST", "/api/v1/delivery/migrations/review", Ticket{}, MigrationReview{}},
 	{"migrationApply", "POST", "/api/v1/delivery/migrations/apply", JobMigration{}, MigrationApply{}},
 
-	{"releasePreview", "POST", "/api/v1/delivery/releases/preview", ReleaseDetail{}, ReleaseInput{}},
-	{"releaseCheck", "POST", "/api/v1/delivery/releases/check", Done{}, ReleaseCommand{}},
-	{"releaseReview", "POST", "/api/v1/delivery/releases/review", Ticket{}, ReleaseReview{}},
-	{"releaseApply", "POST", "/api/v1/delivery/releases/apply", ProductionRelease{}, ReleaseApply{}},
-	{"releaseDetail", "POST", "/api/v1/delivery/releases/detail", ReleaseDetail{}, ReleaseRef{}},
-	{"releaseList", "POST", "/api/v1/delivery/releases", ReleasePage{}, ReleaseQuery{}},
 
 	{"deliveryProductDefinitions", "POST", "/api/v1/delivery/products", ProductDefinitions{}, ProjectRef{}},
 	{"deliveryProductApply", "POST", "/api/v1/delivery/products/apply", ProductDefinition{}, ProductDefinition{}},
@@ -92,9 +86,6 @@ var Endpoints = []Endpoint{
 	{"targetPreview", "POST", "/api/v1/delivery/targets/preview", TargetImpact{}, DeployConfig{}},
 	{"targetReview", "POST", "/api/v1/delivery/targets/review", Ticket{}, TargetReview{}},
 	{"targetApply", "POST", "/api/v1/delivery/targets/apply", DeployTarget{}, TargetApply{}},
-	{"deployPreview", "POST", "/api/v1/delivery/deployments/preview", DeployPlan{}, DeployInput{}},
-	{"deployReview", "POST", "/api/v1/delivery/deployments/review", Ticket{}, DeployReview{}},
-	{"deployApply", "POST", "/api/v1/delivery/deployments/apply", Deployment{}, DeployApply{}},
 	{"deployHistory", "POST", "/api/v1/delivery/deployments", DeploymentPage{}, DeploymentQuery{}},
 	{"deployInspect", "POST", "/api/v1/delivery/deployments/inspect", Deployment{}, DeployRef{}},
 	{"deployCheckReview", "POST", "/api/v1/delivery/deployments/reconcile-review", Ticket{}, DeployReview{}},
@@ -107,7 +98,6 @@ var Endpoints = []Endpoint{
 
 	{"deliveryBuilds", "POST", "/api/v1/delivery/builds", BuildPage{}, ProjectRef{}},
 	{"deliveryBuildProducts", "POST", "/api/v1/delivery/builds/products", []BuildProductSet{}, BuildProductQuery{}},
-	{"releaseReviews", "POST", "/api/v1/delivery/reviews", ReviewPage{}, ReviewQuery{}},
 	{"deliveryTasks", "POST", "/api/v1/delivery/tasks", TaskPage{}, TaskQuery{}},
 	{"deliveryBuildDetail", "POST", "/api/v1/delivery/builds/detail", BuildResult{}, ProjectBuildRef{}},
 	{"deliveryBuildPreview", "POST", "/api/v1/delivery/builds/preview", BuildHost{}, BuildProfile{}},
@@ -120,6 +110,7 @@ var Endpoints = []Endpoint{
 	{"repoHookApply", "POST", "/api/v1/delivery/hooks/apply", RepoTrigger{}, RepoHookApply{}},
 	{"repoPoll", "POST", "/api/v1/delivery/hooks/poll", RepoReceipt{}, RepoHookRef{}},
 
+	{"repoBrowse", "POST", "/api/v1/delivery/repositories/browse", RepoBrowser{}, RepoBrowse{}},
 	{"repositories", "POST", "/api/v1/delivery/repositories", RepoPage{}, ProjectRef{}},
 	{"repoPreview", "POST", "/api/v1/delivery/repositories/preview", RepoImpact{}, RepoSet{}},
 	{"repoReview", "POST", "/api/v1/delivery/repositories/review", Ticket{}, RepoReview{}},
@@ -170,6 +161,8 @@ var Endpoints = []Endpoint{
 	{"serviceProbe", "POST", "/api/v1/services/probe", ServiceDetail{}, ServiceRef{}},
 
 	{"sshDetail", "POST", "/api/v1/ssh/detail", SSHDetail{}, NodeRef{}},
+	{"sshMetrics", "POST", "/api/v1/ssh/metrics", SSHMetrics{}, NodeRef{}},
+	{"sshMetricsSettings", "POST", "/api/v1/ssh/metrics/settings", SSHMetrics{}, SSHMetricsSettings{}},
 	{"sshStatuses", "GET", "/api/v1/ssh/statuses", []SSHStatus{}, nil},
 	{"sshObserve", "POST", "/api/v1/ssh/observe", SSHResult{}, SSHRef{}},
 	{"sshReview", "POST", "/api/v1/ssh/review", Ticket{}, SSHReview{}},
@@ -178,8 +171,6 @@ var Endpoints = []Endpoint{
 	{"sshServiceList", "POST", "/api/v1/ssh/services", SystemUnits{}, NodeRef{}},
 	{"sshServiceReview", "POST", "/api/v1/ssh/services/review", Ticket{}, UnitCommand{}},
 	{"sshServiceControl", "POST", "/api/v1/ssh/services/control", Done{}, UnitApply{}},
-	{"dockerDetect", "POST", "/api/v1/containers/detect", DockerBinding{}, ContainerTarget{}},
-	{"dockerBind", "POST", "/api/v1/containers/bind", Done{}, DockerBinding{}},
 	{"sshCollect", "POST", "/api/v1/ssh/collect", SSHCollection{}, SSHRef{}},
 
 	{"projectSearch", "POST", "/api/v1/projects/search", ProjectPage{}, ProjectQuery{}},

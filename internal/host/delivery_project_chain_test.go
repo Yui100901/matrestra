@@ -15,7 +15,18 @@ import (
 // Exercise the project-scoped engine and the real delivery worker. Only
 // the remote SSH and filesystem boundary is supplied by the transfer lab.
 func TestDeliveryProjectGraphDeploy(t *testing.T) {
-	h := newTransfers(t, "test", "engine.create", "engine.edit", "engine.publish", "engine.read", "engine.run", "projects.manage", "projects.automate", "ssh.read", "ssh.use")
+	for _, stage := range []string{"test", "production"} {
+		t.Run(stage, func(t *testing.T) { checkProjectDeployment(t, stage, true) })
+	}
+	t.Run("test role cannot publish to production", func(t *testing.T) { checkProjectDeployment(t, "production", false) })
+}
+
+func checkProjectDeployment(t *testing.T, stage string, allow bool) {
+	permissions := []string{"engine.create", "engine.edit", "engine.publish", "engine.read", "engine.run", "projects.manage", "projects.automate", "ssh.read", "ssh.use"}
+	if stage == "production" && allow {
+		permissions = append(permissions, "delivery.execute")
+	}
+	h := newTransfers(t, stage, permissions...)
 	g := graphService(t, h.roleLab)
 	g.CheckProject = h.service.CheckGraphProject
 	h.svc.Graph = g
@@ -49,11 +60,17 @@ func TestDeliveryProjectGraphDeploy(t *testing.T) {
 		h.worker.Cycle(t.Context())
 	}
 	detail, err := g.Progress(h.actor, api.RunRef{ID: run.ID})
+	if !allow {
+		if err != nil || detail.Run.Status == "success" || h.sends != 0 || h.switches != 0 {
+			t.Fatal("test grant reached production", detail.Run.Status, h.sends, h.switches, err)
+		}
+		return
+	}
 	if err != nil || detail.Run.Status != "success" || h.sends != 1 || h.switches != 1 {
 		t.Fatal("execution", detail.Run.Status, h.sends, h.switches, err)
 	}
 	page, err := h.svc.Deployments(h.actor, api.DeploymentQuery{ProjectID: h.target.ProjectID})
-	if err != nil || len(page.Items) != 1 || page.Items[0].RunID != run.ID || page.Items[0].Artifact.ID != h.file.ID {
+	if err != nil || len(page.Items) != 1 || page.Items[0].Target.Stage != stage || page.Items[0].ReleaseID != "" || page.Items[0].RunID != run.ID || page.Items[0].Artifact.ID != h.file.ID {
 		t.Fatal("deployment record", err)
 	}
 }

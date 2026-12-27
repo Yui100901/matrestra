@@ -40,7 +40,7 @@ func Expected(id string, v api.Artifact) api.DeployBaseline {
 }
 
 func Deploy() api.StepSpec {
-	return api.StepSpec{Provider: "delivery", Type: "delivery.deploy", Version: 1, Title: "测试机部署", Timeout: 300, Recovery: "query",
+	return api.StepSpec{Provider: "delivery", Type: "delivery.deploy", Version: 1, Title: "部署服务", Timeout: 300, Recovery: "query",
 		Permissions: []string{"delivery.deploy", "delivery.artifacts", "projects.automate", "ssh.use"},
 		Inputs:      []api.GraphPort{{Name: "target", Label: "部署目标标识@修订", Kind: "text", Required: true}, {Name: "artifact", Label: "所选产物", Kind: "artifact", Required: true}},
 		Outputs:     []api.GraphPort{{Name: "deployment", Label: "部署记录", Kind: "text", Required: true}}}
