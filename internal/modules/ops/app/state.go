@@ -17,12 +17,13 @@ import (
 
 type Guard func(context.Context, *sql.Tx) error
 type Call struct {
-	Actor      access.Subject
-	Target     contract.Target
-	Definition api.OpsDefinition
-	Before     string
-	Check      bool
-	Policy     InvocationPolicy
+	RunID, RestoreDigest string
+	Actor                access.Subject
+	Target               contract.Target
+	Definition           api.OpsDefinition
+	Before               string
+	Check                bool
+	Policy               InvocationPolicy
 }
 type Service struct {
 	access.Runtime

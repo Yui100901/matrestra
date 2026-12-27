@@ -100,10 +100,47 @@ func (s *Service) freeze(ctx context.Context, tx *sql.Tx, a access.Subject, ch a
 				return f, err
 			}
 		}
+		if d.RestoreRun != "" && ch.Action != "resolve" {
+			if ch.Action != "run" {
+				return f, access.ErrInvalid
+			}
+			original, err := load(ctx, tx, a.Space, d.RestoreRun)
+			if err != nil {
+				return f, err
+			}
+			prior, err := restoreDigest(original, f, t.Binding.NodeID)
+			if err != nil {
+				return f, err
+			}
+			j := slices.Index(original.Frozen.Change.Definition.Nodes, id)
+			if j < 0 || j >= len(original.Frozen.Hosts) || original.Frozen.Hosts[j] != t {
+				return f, access.ErrConflict
+			}
+			v.RestoreDigest = prior
+		}
 		f.Targets = append(f.Targets, v)
 		f.Hosts = append(f.Hosts, t)
 	}
 	return f, nil
+}
+
+// Only the original actor may undo a completed write, on the same path,
+// host identity, credential revision and directory policy.
+func restoreDigest(old run, live snapshot, node string) (string, error) {
+	d := live.Change.Definition
+	prior := old.Frozen.Change.Definition
+	if old.Frozen.Actor != live.Actor {
+		return "", access.ErrDenied
+	}
+	if old.Summary.ID != d.RestoreRun || old.Summary.Status == "running" || prior.Kind != "write" || prior.RestoreRun != "" || prior.Path != d.Path || old.Frozen.Config != live.Config || !reflect.DeepEqual(old.Frozen.Policies[node], live.Policies[node]) {
+		return "", access.ErrConflict
+	}
+	for _, v := range old.Results {
+		if v.Node == node && v.Status == "success" && v.Backup && v.Changed && v.Before != "" && v.After == d.Baseline && v.Before != v.After {
+			return v.Before, nil
+		}
+	}
+	return "", access.ErrConflict
 }
 
 func same(f, live snapshot) bool {
@@ -113,6 +150,9 @@ func same(f, live snapshot) bool {
 	for i := range live.Targets {
 		live.Targets[i].Before = f.Targets[i].Before
 		live.Targets[i].Changed = f.Targets[i].Changed
+		if live.Change.Action == "resolve" {
+			live.Targets[i].RestoreDigest = f.Targets[i].RestoreDigest
+		}
 	}
 	return reflect.DeepEqual(f, live)
 }
@@ -323,11 +363,14 @@ func (s *Service) Preview(ctx context.Context, ch api.OpsChange) (api.OpsPreview
 				group.Go(func() error {
 					bounded, cancel := context.WithTimeout(gctx, 10*time.Second)
 					defer cancel()
-					v, err := s.Invoke(bounded, Call{Actor: f.Actor, Target: target, Definition: f.Change.Definition, Policy: f.Policies[target.Binding.NodeID], Check: true}, func(ctx context.Context, tx *sql.Tx) error { return s.validate(ctx, tx, f) })
+					v, err := s.Invoke(bounded, Call{Actor: f.Actor, Target: target, Definition: f.Change.Definition, Policy: f.Policies[target.Binding.NodeID], Check: true, RestoreDigest: f.Targets[i].RestoreDigest}, func(ctx context.Context, tx *sql.Tx) error { return s.validate(ctx, tx, f) })
 					if preflight.Code(err) != "" {
 						return err
 					}
 					if err != nil || v.Status != "success" {
+						return access.ErrConflict
+					}
+					if d := f.Change.Definition; d.RestoreRun != "" && (v.Before != d.Baseline || !v.Changed) {
 						return access.ErrConflict
 					}
 					checks[i] = v

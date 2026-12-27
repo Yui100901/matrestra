@@ -63,6 +63,14 @@ func (c Config) Invoke(client remote.Session, call app.Call) (api.OpsResult, err
 	}
 	switch d.Kind {
 	case "read", "write":
+		if d.RestoreRun != "" {
+			if d.Kind != "write" || !constraints.ID.MatchString(d.RestoreRun) || call.RestoreDigest == "" || d.Baseline == "" || d.Content != "" {
+				return api.OpsResult{}, remote.ErrRemote
+			}
+			request.RestoreRun, request.RestoreDigest = d.RestoreRun, call.RestoreDigest
+		} else if d.Kind == "write" && !call.Check {
+			request.BackupRun = call.RunID
+		}
 		if !constraints.Relative(d.Path) {
 			return api.OpsResult{}, remote.ErrRemote
 		}

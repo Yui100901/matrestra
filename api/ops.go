@@ -6,6 +6,7 @@ type OpsRef struct {
 }
 type OpsDefinition struct {
 	OpsRef
+	RestoreRun string   `json:"restoreRun,omitempty"`
 	SnapshotID string   `json:"snapshotId,omitempty"`
 	Name       string   `json:"name"`
 	Nodes      []string `json:"nodes"`
@@ -31,6 +32,7 @@ type OpsChange struct {
 	Evidence   string        `json:"evidence"`
 }
 type OpsTarget struct {
+	RestoreDigest     string   `json:"restoreDigest,omitempty"`
 	Node              string   `json:"node"`
 	Name              string   `json:"name"`
 	SSHUser           string   `json:"sshUser,omitempty"`
@@ -116,6 +118,7 @@ type OpsPlan struct {
 	EarlierPause *OpsRef       `json:"earlierPause,omitempty"`
 }
 type OpsResult struct {
+	Backup     bool   `json:"backup,omitempty"`
 	Node       string `json:"node"`
 	Batch      int    `json:"batch"`
 	Status     string `json:"status"`

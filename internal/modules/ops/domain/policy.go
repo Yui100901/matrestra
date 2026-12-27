@@ -57,6 +57,9 @@ func Valid(v api.OpsDefinition, commands []string, lifecycle bool, now time.Time
 	if total != len(v.Nodes) {
 		return false
 	}
+	if v.RestoreRun != "" && (!ID.MatchString(v.RestoreRun) || v.ID != "" || v.Revision != 0 || len(v.Nodes) != 1 || v.Kind != "write" || v.Cron != "" || v.Content != "" || v.SnapshotID != "" || !digest.MatchString(v.Baseline)) {
+		return false
+	}
 	if v.Baseline != "" && !digest.MatchString(v.Baseline) {
 		return false
 	}
