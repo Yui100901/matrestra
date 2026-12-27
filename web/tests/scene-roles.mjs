@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, box, button, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
+import { api, assign, bootstrap, box, button, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
 import { selectSceneOption } from './scene-preview.mjs'
 import { sensorSchema } from './sensor-fixture.mjs'
 
@@ -10,13 +10,14 @@ try {
     const admin = await browser.newPage()
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
     const types = '/api/v1/nodes/types'
-    const requests = [], previews = [], errors = []
+    const requests = [], saves = [], errors = [], unexpected = []
     page.setDefaultTimeout(12000)
     page.on('pageerror', e => errors.push(e.name))
     page.on('request', r => {
       const path = new URL(r.url()).pathname
       if (path.startsWith(types)) requests.push(path)
-      if (path.endsWith('/scenes/preview')) previews.push(r.postDataJSON().template)
+      if (path.endsWith('/scenes/apply')) saves.push(r.postDataJSON().change.template)
+      if (/\/(scenes\/(preview|review)|me\/authenticator)$/.test(path)) unexpected.push(path)
     })
     await bootstrap(admin, url, code)
     await enable(admin, url, 'catalog', 'engine', 'projects', 'scenes')
@@ -25,21 +26,22 @@ try {
     const project = await api(page, url, 'projects/apply', { change: { action: 'create', name: '办公区' } })
     const path = url + '/console/scenes?project=' + project.id
     const click = name => button(page, name).click()
-    const submit = button(page, '预览变更')
-    async function open(edit = false) {
-      await page.goto(path)
+    const submit = button(page, '保存')
+    async function open(edit = false, location = path) {
+      await page.goto(location)
       await click(edit ? '编辑新版模板' : '新建模板')
       await settledDialog(page)
       await noOverflow(page)
     }
     async function pure(readable) {
-      await open()
+      const other = await api(page, url, 'projects/apply', { change: { action: 'create', name: '计算' + saves.length } })
+      await open(false, url + '/console/scenes?project=' + other.id)
       await field(page, '模板名称').fill('计算')
       assert.deepEqual(requests, [], 'a template without device roles must not fetch node types')
       assert.equal(await button(page, '添加设备角色').count(), readable ? 1 : 0)
       await submit.click()
-      await field(page, '当前登录密码').waitFor()
-      assert.deepEqual(previews.at(-1).roles, [])
+      await text(page, '已保存模板 v1').waitFor()
+      assert.deepEqual(saves.at(-1).roles, [])
       assert.deepEqual(requests, [])
       await page.goto('about:blank')
     }
@@ -64,11 +66,9 @@ try {
     await selectSceneOption(page, '角色1类型', '会议灯 · v1')
     await selectSceneOption(page, '角色1能力', '属性 · brightness')
     await submit.click()
-    await field(page, '当前登录密码').waitFor()
-    const roles = previews.at(-1).roles
-    assert.deepEqual(roles, [{ key: 'lamp', count: 1, typeId: def.id, capability: 1, fields: ['property.brightness'] }])
-    await apply(page, user.password)
     await text(page, '已保存模板 v1').waitFor()
+    const roles = saves.at(-1).roles
+    assert.deepEqual(roles, [{ key: 'lamp', count: 1, typeId: def.id, capability: 1, fields: ['property.brightness'] }])
 
     // A newer type must not replace the capability recorded in the template.
     await api(page, url, 'nodes/types/publish', { definition: { ...def, name: '新版会议灯' } })
@@ -86,8 +86,8 @@ try {
     await text(page, '会议灯 · v1').first().waitFor()
     assert.equal(await field(page, '模板名称').inputValue(), '保留输入')
     await submit.click()
-    await field(page, '当前登录密码').waitFor()
-    assert.deepEqual(previews.at(-1).roles, roles)
+    await text(page, '已保存模板 v2').waitFor()
+    assert.deepEqual(saves.at(-1).roles, roles)
     assert.ok(requests.includes(types + '/version'))
     await page.goto('about:blank')
 
@@ -104,6 +104,7 @@ try {
     assert.ok(await submit.isDisabled())
     assert.deepEqual(requests, [])
     assert.deepEqual(errors, [])
+    assert.deepEqual(unexpected, [])
     console.log('Complete scene roles passed with disabled, restricted, empty, published, failed, denied and pinned types')
   }, run => run('setup-code'), 'complete')
 } finally {

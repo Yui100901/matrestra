@@ -78,12 +78,41 @@ async function invokeRule(page, reason, result) {
   await review.waitFor({ state: 'hidden' })
   await text(page, result).waitFor()
 }
-async function proof(page, password) {
-  const active = page.getByRole('dialog', { name: /^(发布规则|启用规则|停用规则)$/ })
-  await field(active, '当前登录密码').fill(password)
-  await click(active, '验证身份')
-  await click(active, '确认执行')
+async function saveRule(page) {
+  const paths = []
+  const observe = r => {
+    const path = new URL(r.url()).pathname
+    if (path.includes('/engine/rules/') || path.endsWith('/me/authenticator')) paths.push(path.split('/').at(-1))
+  }
+  page.on('request', observe)
+  const [res] = await Promise.all([page.waitForResponse('**/api/v1/engine/rules/apply'), click(page, '保存规则')])
+  page.off('request', observe)
+  assert.deepEqual(paths, ['apply'])
+  const body = res.request().postDataJSON()
+  assert.ok(!body.proof && !body.token)
+  if (!body.change.id) assert.ok(body.requestId)
+  assert.equal(res.status(), 200)
+  const rule = await res.json()
+  assert.ok(!rule.enabled && !rule.nextAt)
+  await button(page, '保存规则').waitFor({ state: 'hidden' })
+}
+
+async function confirmRule(page, name, cancel = false) {
+  const requests = []
+  const onRequest = req => {
+    const path = new URL(req.url()).pathname
+    if (/\/engine\/rules\/(review|apply)$|\/me\/authenticator$/.test(path)) requests.push(req)
+  }
+  page.on('request', onRequest)
+  await click(page, name)
+  const active = await settledDialog(page, { name: name === '保存并停用' ? '保存并停用规则' : name })
+  await active.getByText(/规则修订 .* → /).waitFor()
+  assert.equal(await active.locator('input[autocomplete="current-password"],input[autocomplete="one-time-code"]').count(), 0)
+  await click(active, cancel ? '取消' : '确认执行')
   await active.waitFor({ state: 'hidden' })
+  page.off('request', onRequest)
+  assert.deepEqual(requests.map(r => new URL(r.url()).pathname.split('/').at(-1)), cancel ? [] : ['review', 'apply'])
+  assert.ok(requests.every(r => !('proof' in r.postDataJSON())))
 }
 async function publish(page) {
   await opaqueDialog(page, () => click(page, '发布预检'))
@@ -275,12 +304,15 @@ try {
       await click(page, '无副作用试算')
       await page.getByText(/试算通过，未产生运行/).waitFor()
       assert.equal((await api(page, url, 'engine/history', { id })).length, 2)
-      await click(page, '发布规则')
-      await proof(page, user.password)
-      await click(page, '启用规则')
-      await proof(page, user.password)
-      await click(page, '停用规则')
-      await proof(page, user.password)
+      await saveRule(page)
+      await click(page, '编辑规则')
+      await saveRule(page)
+      await confirmRule(page, '启用规则', true)
+      await confirmRule(page, '启用规则')
+      await click(page, '编辑规则')
+      await confirmRule(page, '保存并停用', true)
+      await click(page, '取消编辑')
+      await confirmRule(page, '停用规则')
       await click(page, '关闭面板')
       await dialog(page).waitFor({ state: 'hidden' })
       await graphViewport(page)
@@ -338,11 +370,9 @@ try {
       await page.getByRole('tab', { name: '触发规则' }).click()
       await click(page, '新建规则')
       await chooseOption(page, '入口与来源', 'start · 接口')
-      await click(page, '发布规则')
-      await proof(page, user.password)
+      await saveRule(page)
       assert.equal(await button(page, '发起调用').count(), 0)
-      await click(page, '启用规则')
-      await proof(page, user.password)
+      await confirmRule(page, '启用规则')
       await click(page, '发起调用')
       await field(page, '幂等键').fill('manual-check')
       await check(page, '填写 n').check()

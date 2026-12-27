@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Alert, Button, Checkbox, Tag } from 'antd'
-import type { MailDecision } from '../../api/generated'
+import type { MailDecision, MailItem } from '../../api/generated'
+import { Details } from '../../patterns/Review'
 import { useQuery } from '../../patterns/useQuery'
 import Sensitive from '../../patterns/Sensitive'
 import { Panel } from '../../ui'
@@ -19,7 +20,7 @@ export default function History({ client, manage }: Pick<Context, 'client'> & { 
   const [before, jump] = useState(0)
   const [failures, filter] = useState(false)
   const [all, everyone] = useState(false)
-  const [plan, review] = useState<MailDecision>()
+  const [plan, review] = useState<{ decision: MailDecision; item: MailItem }>()
   const { data, error, reload } = useQuery(client, 'mailHistory', { before, failures, all })
   return <Panel title="投递记录" extra={<Button onClick={reload}>刷新投递</Button>}>
     <div className={s.actions}>
@@ -38,19 +39,29 @@ export default function History({ client, manage }: Pick<Context, 'client'> & { 
       <Tag color={v.state === 'sent' ? 'green' : ['failed', 'unknown'].includes(v.state) ? 'orange' : 'default'}>{states[v.state]}</Tag>
       {manage && <div className={s.actions}>
         {(v.state === 'unknown' ? ['confirmed', 'abandoned'] : v.canRetry ? ['retry'] : []).map(action =>
-          <Button key={action} onClick={() => review({ id: v.id, action })}>{actions[action]}</Button>)}
+          <Button key={action} onClick={() => review({ decision: { id: v.id, action }, item: v })}>{actions[action]}</Button>)}
       </div>}
     </div>)}
     <div className={s.actions}>
       {!!before && <Button onClick={() => jump(0)}>返回最新</Button>}
       {!!data?.next && <Button onClick={() => jump(data.next)}>更早记录</Button>}
     </div>
-    {plan && <Sensitive client={client} title={actions[plan.action]!} close={() => review(undefined)}
-      danger={plan.action === 'retry' ? '按原编号和原授权重试。收件人或凭据版本已变化时自动取消。' :
+    {plan && <Sensitive client={client} title={actions[plan.decision.action]!} close={() => review(undefined)}
+      danger={plan.decision.action === 'retry' ? '按原编号重发一封，可能重复送达。原邮箱、授权、通道或凭据版本失效将停止投递。' :
         '请先通过邮件服务器的投递编号核实结果。本次只记录核对结论，不会重新发信。'}
-      verify={proof => client.call('mailReview', { decision: plan, proof })}
-      submit={async token => { await client.call('mailApply', { decision: plan, token }); reload() }}>
-      <div className={s.code}>投递编号 {plan.id}</div>
+      acknowledge={() => client.call('mailReview', { decision: plan.decision })}
+      unchanged={async () => {
+        const page = await client.call('mailHistory', { before, failures, all })
+        return page.items.some(item => item.id === plan.item.id && item.attempts === plan.item.attempts && item.state === plan.item.state)
+      }}
+      submit={async token => { await client.call('mailApply', { decision: plan.decision, token }); reload() }}>
+      <Details values={[
+        ['投递编号', plan.item.id], ['邮件类型', kinds[plan.item.kind]], ['当前状态', states[plan.item.state]],
+        ['最近处理', time(plan.item.at)], ['已尝试', plan.item.attempts + ' 次'],
+        ['接收范围', plan.decision.action !== 'retry' ? '不发信' : plan.item.kind === 'delivery' ?
+          '仅本编号原收件人一人的原验证邮箱' : '仅本人当时验证的邮箱'],
+        ['处理结果', plan.decision.action === 'retry' ? '原邮件重新排队' : states[plan.decision.action]],
+      ]} />
     </Sensitive>}
   </Panel>
 }
