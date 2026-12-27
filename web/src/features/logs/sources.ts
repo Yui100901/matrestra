@@ -4,8 +4,7 @@ export const labels: Record<string, string> = { service: '服务观测', file: '
 
 const targets: Record<string, [string, string[]]> = {
   service: ['该服务的日志源', ['service']], run: ['该运行的日志源', ['task']],
-  node: ['该主机的日志源', ['file', 'journal']], operation: ['该运维批次的日志源', ['operation']],
-  build: ['该构建的日志源', ['build']],
+  node: ['该主机的日志源', ['file', 'journal', 'operation']],
 }
 
 // A malformed or inaccessible target must never fall back to another source.

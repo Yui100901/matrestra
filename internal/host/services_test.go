@@ -60,6 +60,18 @@ func TestServiceMonitoringLifecycle(t *testing.T) {
 		}
 	}
 	save()
+	directory := func(want string, alerts int, observed bool) {
+		t.Helper()
+		page, err := s.List(reader)
+		if err != nil || len(page.Items) != 1 {
+			t.Fatal("directory", err)
+		}
+		item := page.Items[0]
+		if item.ID != policy.ID || item.Health != want || item.Alerts != alerts || (item.LastAt > 0) != observed {
+			t.Fatal(want, alerts, observed, item)
+		}
+	}
+	directory("pending", 0, false)
 	registry := &search.Registry{Runtime: h.runtime()}
 	registry.Register("services", s.FindServices, "service")
 	match := lookup(t, registry, reader, api.ResourceQuery{Keyword: "服务 门户"}, 1).Items[0]
@@ -92,6 +104,7 @@ func TestServiceMonitoringLifecycle(t *testing.T) {
 		return d
 	}
 	d := run()
+	directory("unhealthy", 0, true) // The first failure is below threshold.
 	if d.Latest[0].Cause != "status" || d.Latest[1].ExpiresAt == 0 || d.Latest[1].Cause != "" || d.Incidents[0].State != "pending" {
 		t.Fatal(d.Latest, d.Incidents)
 	}
@@ -120,6 +133,7 @@ func TestServiceMonitoringLifecycle(t *testing.T) {
 	if len(delivered) != 2 || len(d.Incidents) != 1 || d.Incidents[0].ID != incident || d.Incidents[0].State != "recovered" {
 		t.Fatal(d.Incidents, delivered)
 	}
+	directory("healthy", 0, true)
 	stale := ref()
 	policy.Name = "新门户"
 	save()
@@ -129,6 +143,14 @@ func TestServiceMonitoringLifecycle(t *testing.T) {
 	d, err = s.Detail(reader, ref())
 	if err != nil || d.CanManage || d.CanProbe {
 		t.Fatal(err)
+	}
+	directory("healthy", 0, true)
+	// A replacement address has no measurement even if the removed ones do.
+	policy.Addresses = []api.ServiceAddress{{Source: "http", Label: "新站", Target: bad.URL, ExpectedStatus: 200, TimeoutMS: 2000}}
+	save()
+	directory("pending", 0, false)
+	if d, err = s.Detail(reader, ref()); err != nil || len(d.Latest) != 0 || len(d.History) == 0 {
+		t.Fatal(err, d.Latest)
 	}
 	if err := h.s.Withdraw(h.admin, withdraw(binding)); err != nil {
 		t.Fatal(err)
@@ -170,6 +192,9 @@ func TestServiceCollectorShutdown(t *testing.T) {
 	d, err = s.Probe(actor, ref)
 	if err != nil || d.Latest[0].Status != 204 || d.Latest[0].Cause != "" || d.Latest[1].Quality != "unavailable" || len(d.Incidents) != 0 {
 		t.Fatal(err, d.Latest, d.Incidents)
+	}
+	if page, err := s.List(actor); err != nil || len(page.Items) != 1 || page.Items[0].Health != "unavailable" {
+		t.Fatal(page, err)
 	}
 }
 
