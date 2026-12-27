@@ -170,8 +170,9 @@ type ContainerApply struct {
 }
 
 type RegistryQuery struct {
-	Target ContainerTarget `json:"target"`
-	Tag    string          `json:"tag"`
+	PolicyRevision int64           `json:"policyRevision,omitempty"`
+	Target         ContainerTarget `json:"target"`
+	Tag            string          `json:"tag"`
 }
 
 type RegistryPin struct {

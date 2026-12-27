@@ -245,6 +245,7 @@ export interface RegistryConfig {
   credential: string;
   version: number;
   readOnly: boolean;
+  inherited?: boolean;
 }
 export interface RegistryRecipient {
   target: string;
@@ -279,6 +280,7 @@ export interface RegistryPin {
   platform: string;
 }
 export interface RegistryQuery {
+  policyRevision?: number;
   target: ContainerTarget;
   tag: string;
 }

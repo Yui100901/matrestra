@@ -9,7 +9,7 @@ import { useRead } from '../../patterns/useRead'
 import { PageLink } from '../../patterns/Navigation'
 import s from '../../patterns/Fields.module.css'
 
-export function DockerAccess({client,projectId,changed}: {client:Client;projectId:string;changed:()=>void}) {
+export function DockerAccess({client,projectId,changed,compact}: {client:Client;projectId:string;changed:()=>void;compact?:boolean}) {
   const { data } = useRead(client,'capabilities')
   const [open, show] = useState(false)
   const [target, choose] = useState('')
@@ -23,7 +23,7 @@ export function DockerAccess({client,projectId,changed}: {client:Client;projectI
   function close() { show(false); choose(''); confirm(undefined); clear() }
   return <div className={s.actions}>
     <Button icon={<ApiOutlined />} onClick={() => show(true)}>接入 Docker 主机</Button>
-    <span className={s.muted}>从项目已有的部署目标选择服务器，核对 Docker 引擎。</span>
+    {!compact && <span className={s.muted}>从项目已有的部署目标选择服务器，核对 Docker 引擎。</span>}
     {open && <Modal open title="接入 Docker 主机" footer={null} onCancel={() => !busy && close()}>
       <div className={s.stack}>
         <Select aria-label="Docker 部署目标" placeholder="选择部署目标" loading={!targets.data && !targets.error}

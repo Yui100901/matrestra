@@ -8,7 +8,7 @@ export const groups = [
     ['device-overview', 'devices', 'telemetry', 'actions'], ['batches'], ['inbox'],
   ] },
   { title: '项目与交付', rows: [
-    ['projects'], ['containers'],
+    ['projects'], ['containers'], ['images'],
   ] },
   { title: '自动化', rows: [
     ['engine'], ['scenes'], ['ai'],

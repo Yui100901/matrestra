@@ -11,17 +11,18 @@ import { requestLeave } from '../../patterns/useDraft'
 import { useQuery } from '../../patterns/useQuery'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import { stage, Summary } from './Common'
+import CopyableID from '../../patterns/CopyableID'
 import { DockerAccess } from './DockerAccess'
 import ImageAction, { type ImagePlan } from './ImageAction'
 import ImageInventory from './ImageInventory'
 import RecordView from './Record'
-import RegistrySettings from './RegistrySettings'
+import RegistrySettings, { ProjectRegistry } from './RegistrySettings'
 import s from '../../patterns/Fields.module.css'
 import css from './Images.module.css'
 
-const imageKinds = new Set(['export', 'import', 'pull', 'push', 'tag', 'remove', 'build', 'deploy'])
+const imageKinds = new Set(['export', 'import', 'pull', 'push', 'tag', 'untag', 'remove', 'build', 'deploy'])
 const canImport = (item: ContainerOperation) => item.kind === 'export' && item.state === 'success' && !!item.packageId
-const views = ['local', 'registry', 'settings', 'records']
+const views = ['local', 'registry', 'settings', 'records', 'project-registry', 'project-settings']
 const identifier = /^[A-Za-z0-9_.:-]{1,128}$/
 
 function Records({ page, offset, move, open, prepare, reload }: {
@@ -55,8 +56,9 @@ function Main({ client, project, picker }: { client: Client; project: Project; p
   const image = params.get('image') ?? ''
   const view = params.get('view') ?? 'local'
   const records = view === 'records' || !!id
+  const projectSource = view === 'project-settings' || view === 'project-registry'
   const invalid = ['operation', 'target', 'image', 'view'].some(k => params.getAll(k).length > 1) ||
-    !views.includes(view) || params.has('operation') && !identifier.test(id) ||
+    !views.includes(view) || projectSource && (params.has('target') || params.has('image') || params.has('operation')) || params.has('operation') && !identifier.test(id) ||
     params.has('target') && !identifier.test(targetId) ||
     params.has('image') && (!targetId || !/^sha256:[0-9a-f]{64}$/.test(image) || view !== 'local')
   const { data: page, error, reload } = useQuery(client, 'containerList', {
@@ -103,13 +105,18 @@ function Main({ client, project, picker }: { client: Client; project: Project; p
   return <>
     <PageHeader title="镜像管理" actions={<>
       <PageLink to="containers" label="容器与应用迁移" params={{ project: project.id, ...(host ? { target: host.targetId } : {}) }} />
-      {records ? <Button icon={<ArrowLeftOutlined />} onClick={() => show('local', host)}>返回镜像管理</Button> :
+      {!records && !projectSource && page?.canImage && <Button onClick={() => show('project-registry')}>项目镜像仓库</Button>}
+      {records || projectSource ? <Button icon={<ArrowLeftOutlined />} onClick={() => show('local', host)}>返回镜像管理</Button> :
         <Button icon={<HistoryOutlined />} onClick={() => { move(0); show('records', host) }}>操作记录</Button>}
     </>} />
     <Panel>
       <div className={css.sources}>
         {picker}
-        {!records && !!hosts.length && <>
+        {projectSource && page?.canImage && <div className={s.actions}>
+          <Button type={view === 'project-registry' ? 'primary' : 'default'} onClick={() => show('project-registry')}>浏览镜像仓库</Button>
+          <Button type={view === 'project-settings' ? 'primary' : 'default'} onClick={() => show('project-settings')}>项目仓库配置</Button>
+        </div>}
+        {!records && !projectSource && !!hosts.length && <>
           <div className={s.field}>镜像来源
             <Select aria-label="镜像来源" placeholder="选择服务器或镜像仓库" showSearch={{ optionFilterProp: 'label' }}
               options={sources} value={host && !badHost ? (view === 'registry' ? 'registry:' : 'local:') + host.targetId : undefined}
@@ -138,15 +145,25 @@ function Main({ client, project, picker }: { client: Client; project: Project; p
           <div><Button type="primary" onClick={() => prepare({ kind: 'import', source: item })}>导入到服务器</Button></div>}
       </> :
       records ? <Records page={page} offset={offset} move={move} open={open} prepare={prepare} reload={reload} /> :
-      !host ? <Panel title="接入第一台镜像服务器">
+      projectSource ? (page.canImage ?
+        <ProjectRegistry key={project.id + view} client={client} projectId={project.id}
+          mode={view === 'project-settings' ? 'settings' : 'list'}
+          changed={() => { go('project-registry'); reload() }} /> :
+        <NextStep kind="readonly" message="请先申请项目镜像管理权限。" />) :
+      !host ? <Panel title="接入镜像来源">
         <div className={s.stack}>
-          <div>当前项目还没有可用的 Docker 主机。已有部署目标时，可直接接入主机，查看服务器上现有的镜像和容器。</div>
+          {page.canImage && <><strong>镜像仓库</strong>
+            <div>先添加项目仓库，即可浏览标签、核验摘要。拉取或推送时再接入服务器。</div>
+            <div><Button type="primary" onClick={() => show('project-settings')}>配置项目镜像仓库</Button></div>
+          </>}
+          <strong>服务器镜像</strong>
+          <div>接入项目的 Docker 主机后，可以管理本机镜像、导入离线归档和分发镜像。</div>
           <div className={s.actions}>
             {access}
             <PageLink to="projects" params={{ project: project.id, tab: 'delivery', panel: 'hosts' }} label="接入项目服务器" />
             <PageLink to="projects" params={{ project: project.id, tab: 'delivery', panel: 'services' }} label="绑定部署目标" />
           </div>
-          <span className={s.muted}>接入后可切换服务器，按名称、标签或容器查找镜像。在测试服务器上配置仓库后，还可以核对和拉取仓库镜像。</span>
+          <span className={s.muted}>已绑定部署目标的服务器可直接接入 Docker。</span>
         </div>
       </Panel> :
       view === 'settings' || view === 'registry' ?
@@ -188,6 +205,7 @@ export default function Images({ client, account, generation }: Context) {
         replaceQuery(q => { q.delete('target'); q.delete('view'); q.delete('image') })
         selectProject(id)
       })} />
+    {project && <span className={s.muted}>项目编号 <CopyableID value={project.id} label="复制项目编号" /></span>}
     {error && <NextStep kind="error" message={error} retry={reload} />}
   </div>
   return <div className={s.stack}>

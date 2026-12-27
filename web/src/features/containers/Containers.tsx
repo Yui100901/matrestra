@@ -90,7 +90,7 @@ export default function Containers({ client, generation, account }: Context) {
   }, [keyword, data, target])
   const options = data?.items ?? []
   return <div className={s.stack}>
-    <PageHeader title="容器管理" description="按项目和服务器查看 Docker 容器、镜像与卷，管理启停和应用迁移。" />
+    <PageHeader title="容器管理" actions={<PageLink to="images" params={project ? { project:project.id } : {}} label="镜像管理" />} description="按项目和服务器查看 Docker 容器、镜像与卷，管理启停和应用迁移。" />
     <Panel title="项目范围">
       <div className={s.stack}>
         <Select aria-label="选择项目" showSearch={{ filterOption: false, onSearch: search }}

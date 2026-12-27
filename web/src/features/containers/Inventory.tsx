@@ -67,6 +67,7 @@ function Live({ client, host, capture, registry, control, review, direct, select
       { key: 'images', label: '镜像 ' + v.images.length, children: v.images.length
         ? v.images.map(x => <div className={s.row} key={x.id}><div className={s.grow}>
           <strong>{x.tags.join('、') || '无标签'}</strong> · {x.platform}
+          <PageLink to="images" params={{project: host.projectId, target:host.targetId, image:x.id}} label="查看镜像详情" />
           <Code label="本机摘要" value={x.id} />
           {x.digests.map(d => <Code key={d} label="仓库摘要" value={d} />)}
         </div></div>) : <LoadState state="empty" /> },
@@ -112,6 +113,7 @@ export default function Inventory({ client, page, capture, project, review }: {
   return <Panel title="主机清单">
     <div className={s.stack}>
       <Hosts label="清单主机" hosts={page.targets} host={host} choose={id => choose(id)} />
+      <PageLink to="images" params={{ project, target: host.targetId }} label="管理本机镜像与镜像仓库" />
       <Live key={JSON.stringify(host)} client={client} host={host} capture={page.canCapture ? capture : undefined} registry={page.canImage}
         control={page.canControl} current={current} review={review} direct={!!targetId} select={id => choose(host.targetId, id)} />
     </div>
