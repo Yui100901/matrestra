@@ -11,7 +11,7 @@ const storage = 'matrestra.delegation.filters.v1'
 export function savedFilters(owner: string): Filters | undefined {
   try {
     const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
-    if (nav?.type !== 'reload' || nav.name !== location.href) return
+    if (!owner || nav?.type !== 'reload' || nav.name !== location.href) return
     const raw = sessionStorage.getItem(storage)
     if (!raw || raw.length > 4096) return
     const { filter, keyword, delegation, offset } = JSON.parse(raw)
@@ -27,7 +27,7 @@ export function savedFilters(owner: string): Filters | undefined {
 export function useRefreshFilters(filters?: Filters) {
   useLayoutEffect(() => {
     try { sessionStorage.removeItem(storage) } catch { return }
-    if (!filters || !filters.keyword && filters.offset === 1 && !Object.values(filters.delegation ?? {}).some(Boolean)) return
+    if (!filters?.filter || !filters.keyword && filters.offset === 1 && !Object.values(filters.delegation ?? {}).some(Boolean)) return
     const persist = () => {
       try { sessionStorage.setItem(storage, JSON.stringify(filters)) } catch { /* tab storage is optional */ }
     }

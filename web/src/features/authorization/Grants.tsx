@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Alert, Button, Checkbox, Select } from 'antd'
-import type { PermissionTarget, Role, Scope } from '../../api/generated'
+import type { Role, Scope } from '../../api/generated'
 import { useDraft } from '../../patterns/useDraft'
 import { useNavigation } from '../../patterns/Navigation'
 import { memberName } from '../account/member'
@@ -11,24 +11,21 @@ import { GrantPeriod, type Period, covers, times } from './GrantPeriod'
 import ScopePicker, { emptyScope } from './ScopePicker'
 import { ScopeDetails } from './ScopeDetails'
 import { scopeKey, wildcard } from './scopeLabels'
-import { listOwner, targetFor, useAssignment } from './accessObjects'
+import { listOwner, scopeBasis, targetFor, useAssignment } from './accessObjects'
 import GrantList, { type Criteria, selection } from './GrantList'
 import { useGrantClock } from './useGrantClock'
 import s from './access.module.css'
 
 type Draft = Period & {
-  member: string; role?: Pick<Role, 'id' | 'revision'>; scope: Scope; all: boolean; basis?: string
+  member: string; role?: Pick<Role, 'id' | 'revision'>; scope: Scope; all: boolean; basis?: string; resource?: string
 }
 const initial: Draft = { member: '', scope: emptyScope, all: false, start: '', end: '' }
 
-function scopeBasis(targets: PermissionTarget[], scope: Scope) {
-  return JSON.stringify(targets.filter(t => scopeKey(t.scope) === scopeKey(scope))
-    .map(t => [t.module, t.id, t.revision]).sort())
-}
-
 function start(data: Directory, criteria: Criteria): Draft {
   const role = data.roles.find(r => r.id === criteria.role)
-  return { ...initial, member: criteria.member, role: role && { id: role.id, revision: role.revision } }
+  const fixed = targetFor(data.targets, criteria)
+  return { ...initial, member: criteria.member, role: role && { id: role.id, revision: role.revision },
+    resource: fixed && scopeBasis([fixed], fixed.scope) }
 }
 
 export default function Grants(props: Context) {
@@ -60,7 +57,8 @@ function Records({ props, data, canWrite, error, reload }: {
   const targets = data.targets.filter(t => points.some(p => p.id.startsWith(t.module + '.')))
   const scope = fixedResource ? fixed?.scope : draft.all ? whole : draft.scope
   const validScope = !!scope && (draft.all || !space && !wildcard(scope) && targets.some(t => scopeKey(t.scope) === scopeKey(scope)))
-  const staleScope = !!draft.basis && (!scope || draft.basis !== scopeBasis(targets, scope))
+  const staleScope = fixedResource ? !fixed || draft.resource !== scopeBasis([fixed], fixed.scope)
+    : !!draft.basis && (!scope || draft.basis !== scopeBasis(targets, scope))
   const { startsAt, endsAt, invalid } = times(draft)
   const covered = validScope && points.every(p => covers(data, self, p.id, scope, endsAt))
   const validMember = members.some(m => m.id === draft.member)
@@ -70,6 +68,7 @@ function Records({ props, data, canWrite, error, reload }: {
   const discard = useDraft(assignment.editing && permitted && changed)
 
   function close() {
+    if (!assignment.editing) return
     edit(initial)
     assignment.close()
   }
@@ -105,7 +104,7 @@ function Records({ props, data, canWrite, error, reload }: {
         action.reset()
         focus(criteria)
         edit(start(data, criteria))
-        assignment.open()
+        assignment.open(criteria)
       } : undefined}
       withdraw={canWrite ? b => {
         if (!checking && !action.busy) void action.preview({ revision: data.revision, withdraw: { id: b.id, revision: b.revision } }, '撤回授权')
@@ -122,21 +121,20 @@ function Records({ props, data, canWrite, error, reload }: {
           {action.feedback}
           <Panel title="成员、角色与授权范围">
             <div className={s.stack}>
-              <DirectoryCheck data={data} reload={reload} />
               <div className={s.fields}>
                 <label className={s.label}>成员
-                  <Select aria-label="成员" disabled={!!context.member || checking} placeholder="选择其他成员" showSearch={{ optionFilterProp: 'label' }}
+                  <Select aria-label="成员" disabled={!!context.member} placeholder="选择其他成员" showSearch={{ optionFilterProp: 'label' }}
                     value={validMember ? draft.member : undefined} onChange={member => edit({ ...draft, member })}
                     options={members.map(m => ({ value: m.id, label: memberName(m) }))} />
                 </label>
                 <label className={s.label}>角色
-                  <Select aria-label="角色" disabled={checking} placeholder="选择已启用的角色" showSearch={{ optionFilterProp: 'label' }} value={role?.id}
+                  <Select aria-label="角色" placeholder="选择已启用的角色" showSearch={{ optionFilterProp: 'label' }} value={role?.id}
                     onChange={chooseRole} options={usable.map(r => ({ value: r.id, label: r.name }))} />
                 </label>
               </div>
               {!checking && draft.member && !validMember && <Alert type="warning" title="该成员不可用，请重新选择" />}
               {!checking && draft.role && !role && <Alert type="warning" title="角色已变化、停用或没有权限，请重新选择并核对范围" />}
-              {!checking && role && <>
+              {role && <>
                 <div className={s.summary}>{points.map(p => p.label).join('、')}</div>
                 {fixedResource && fixed ? <ScopeDetails scope={fixed.scope} label={data.scopeLabels.text(fixed.scope, role.permissions)} /> :
                   <>
@@ -147,11 +145,12 @@ function Records({ props, data, canWrite, error, reload }: {
                       : <ScopePicker value={draft.scope} targets={targets} change={scope => edit({ ...draft, scope,
                         basis: scope.object ? scopeBasis(targets, scope) : undefined })} />)}
                   </>}
-                {staleScope && <Alert type="warning" title="原资源已变化，请重新选择" />}
+                {staleScope && <Alert type="warning" title={fixedResource ? '原资源已变化，请返回列表重新选择' : '原资源已变化，请重新选择'} />}
                 {fixedResource && space && <Alert type="warning" title="该角色包含空间级权限，不能仅授予当前资源。" />}
                 {validScope && !covered && <Alert type="warning" title="本人委派上限无法覆盖全部权限、范围和期限，请调整后重试。" />}
               </>}
               <GrantPeriod value={draft} change={v => edit({ ...draft, ...v })} />
+              <DirectoryCheck data={data} reload={reload} />
               <div className={s.controls}>
                 <Button type="primary" loading={action.busy} disabled={!eligible} onClick={preview}>预览授权</Button>
                 <Button disabled={action.busy} onClick={cancel}>取消分配</Button>
