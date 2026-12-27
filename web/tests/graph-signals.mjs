@@ -2,7 +2,7 @@
 // and durable inbox together, without a running interactive log reader.
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, secret, text } from './live.mjs'
+import { acknowledge, api, assign, bootstrap, button, choose, enable, field, member, noOverflow, secret, text } from './live.mjs'
 import { eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
 const browser = await launch()
@@ -33,6 +33,8 @@ try {
     await choose(page, '来源类型', '设备')
     await page.getByText(/当前账号无权查询设备/).waitFor()
     assert.equal(await page.getByRole('combobox', { name: '可选目标' }).count(), 0)
+    assert.ok(await consent.isDisabled())
+    await page.getByRole('switch', { name: '允许采集' }).click()
     await consent.check()
     await choose(page, '来源类型', '服务观测')
     await page.route(devices, r => r.fulfill({ status: 503, json: { code: 'unavailable' } }), { times: 1 })
@@ -45,8 +47,9 @@ try {
     assert.ok(!await consent.isChecked())
     await consent.check()
     await noOverflow(page)
-    await button(page, '复核采集').click()
-    await apply(page, user.password)
+    await button(page, '保存并启用').click()
+    await page.getByRole('dialog').getByText(/匹配的设备事件可通过执行图发送到你的站内收件箱/).waitFor()
+    await acknowledge(page, '/logs/review')
     await text(page, '采集人接收通知').waitFor()
     const [source] = (await api(page, url, 'logs')).items
     const reference = source.id + '@' + source.revision

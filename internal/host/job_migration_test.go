@@ -34,11 +34,18 @@ func sampleJob(name, recipe string) api.JobInventory {
 
 func (h *deliveryLab) migrate(t *testing.T, actor context.Context, c api.MigrationChange) api.JobMigration {
 	t.Helper()
-	ticket, err := h.svc.ReviewMigration(actor, api.MigrationReview{Change: c, Proof: operatorProof()})
-	if err != nil {
-		t.Fatal("review", c.Action, err)
+	in := api.MigrationApply{Change: c}
+	if c.Action != "save" && c.Action != "compare" {
+		ticket, err := h.svc.ReviewMigration(actor, api.MigrationReview{Change: c})
+		if err != nil {
+			t.Fatal("review", c.Action, err)
+		}
+		in.Token = ticket.Token
+		if _, err := h.svc.ApplyMigration(actor, api.MigrationApply{Change: c}); !errors.Is(err, access.ErrDenied) {
+			t.Fatal("handover without confirmation", c.Action, err)
+		}
 	}
-	v, err := h.svc.ApplyMigration(actor, api.MigrationApply{Change: c, Token: ticket.Token})
+	v, err := h.svc.ApplyMigration(actor, in)
 	if err != nil || v.Revision != c.Revision+1 {
 		t.Fatal(c.Action, err, v.Revision)
 	}
@@ -58,7 +65,7 @@ func TestJobMigrationHistoryAndRedaction(t *testing.T) {
 	c := api.MigrationChange{MigrationRef: api.MigrationRef{ProjectID: h.set.ProjectID}, Action: "save", Inventory: &in}
 	invalid := func() {
 		t.Helper()
-		if _, err := h.svc.ReviewMigration(h.actor, api.MigrationReview{Change: c, Proof: operatorProof()}); !errors.Is(err, access.ErrInvalid) {
+		if _, err := h.svc.ReviewMigration(h.actor, api.MigrationReview{Change: c}); !errors.Is(err, access.ErrInvalid) {
 			t.Fatal("unsafe inventory", err)
 		}
 	}
@@ -76,14 +83,14 @@ func TestJobMigrationHistoryAndRedaction(t *testing.T) {
 	if !slices.Contains(first.Blockers, "fact.plugins") || !slices.Contains(first.Blockers, "fact.dependencies") {
 		t.Fatal("missing blockers", first.Blockers)
 	}
-	if _, err := h.svc.ReviewMigration(h.actor, api.MigrationReview{Change: c, Proof: operatorProof()}); !errors.Is(err, access.ErrConflict) {
+	if _, err := h.svc.ReviewMigration(h.actor, api.MigrationReview{Change: c}); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("duplicate", err)
 	}
 	c.MigrationRef = first.MigrationRef
 	in.Facts[8].Mapping = "reuse"
 	in.Facts[9].Resolved = true
 	next := h.migrate(t, h.actor, c)
-	if _, err := h.svc.ReviewMigration(h.actor, api.MigrationReview{Change: c, Proof: operatorProof()}); !errors.Is(err, access.ErrConflict) {
+	if _, err := h.svc.ReviewMigration(h.actor, api.MigrationReview{Change: c}); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("stale version", err)
 	}
 	old, err := h.svc.MigrationDetail(h.actor, first.MigrationRef)
@@ -98,7 +105,7 @@ func TestJobMigrationHistoryAndRedaction(t *testing.T) {
 	if _, err = h.svc.MigrationDetail(other, first.MigrationRef); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("disclosed", err)
 	}
-	if _, err = h.svc.ReviewMigration(h.actor, api.MigrationReview{Change: jobCheck(next, "freeze_old", "rev", "ticket"), Proof: operatorProof()}); !errors.Is(err, access.ErrDenied) {
+	if _, err = h.svc.ReviewMigration(h.actor, api.MigrationReview{Change: jobCheck(next, "freeze_old", "rev", "ticket")}); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("handover without permission", err)
 	}
 }
@@ -149,7 +156,7 @@ func TestJobHandoverUsesSealedRun(t *testing.T) {
 	}
 	denied := func(change api.MigrationChange) {
 		t.Helper()
-		if _, err := h.svc.ReviewMigration(h.actor, api.MigrationReview{Change: change, Proof: operatorProof()}); err == nil {
+		if _, err := h.svc.ReviewMigration(h.actor, api.MigrationReview{Change: change}); err == nil {
 			t.Fatal("unexpected transition", v.State, change.Action)
 		}
 	}
@@ -163,6 +170,21 @@ func TestJobHandoverUsesSealedRun(t *testing.T) {
 	if v.State != "ready" || len(v.Blockers) != 0 {
 		t.Fatal("comparison", v.Blockers)
 	}
+	// Replacing inventory removes both the comparison and its witness.
+	replace := api.MigrationChange{MigrationRef: v.MigrationRef, Action: "save", Inventory: &in}
+	if _, err = h.svc.ApplyMigration(h.actor, api.MigrationApply{Change: replace}); err == nil {
+		t.Fatal("cleared evidence without confirmation")
+	}
+	ticket, err := h.svc.ReviewMigration(h.actor, api.MigrationReview{Change: replace})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err = h.svc.ApplyMigration(h.actor, api.MigrationApply{Change: replace, Token: ticket.Token})
+	if err != nil || v.Comparison != nil || v.Witness != nil || v.State == "ready" {
+		t.Fatal("retained invalid evidence", v.State, err)
+	}
+	denied(jobCheck(v, "freeze_old", commit, "cleared"))
+	compare()
 	denied(jobCheck(v, "enable_new", commit, "bypass"))
 	rules := &ruleLab{roleLab: h.roleLab, svc: g, operatorCtx: h.actor}
 	rule := rules.enable(t, api.RuleSpec{GraphID: ref.ID, Version: ref.Version, Entry: "start", Source: "WEBHOOK", Issuer: "isolated", MaxAgeSeconds: 120, Inputs: actual})
@@ -187,7 +209,7 @@ func TestJobHandoverUsesSealedRun(t *testing.T) {
 		}
 	}
 	latest, err := h.svc.MigrationDetail(h.actor, api.MigrationRef{ProjectID: v.ProjectID, ID: v.ID})
-	if err != nil || latest.State != "finished" || len(latest.History) != 8 || latest.History[0].Revision != 8 {
+	if err != nil || latest.State != "finished" || len(latest.History) != 10 || latest.History[0].Revision != 10 {
 		t.Fatal(err, latest.State, latest.History)
 	}
 }
@@ -199,7 +221,7 @@ func TestJobFreezeBlocksAliasAndLateReservation(t *testing.T) {
 		t.Fatal(err)
 	}
 	ref := api.DeployRef{ProjectID: v.Input.ProjectID, ID: v.ID}
-	proof, err := h.svc.ReviewDeploy(h.actor, api.DeployReview{Ref: ref, Proof: operatorProof()})
+	proof, err := h.svc.ReviewDeploy(h.actor, api.DeployReview{Ref: ref})
 	if err != nil {
 		t.Fatal(err)
 	}

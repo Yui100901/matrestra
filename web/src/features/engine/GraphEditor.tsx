@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Dropdown, Grid, Input, Modal, Select } from 'antd'
 import { ArrowLeftOutlined, DownOutlined, PlusOutlined, RedoOutlined, UndoOutlined } from '@ant-design/icons'
 import type { GraphDraft, GraphIssue, GraphPlan, GraphRecord, GraphRule, GraphSummary, PublishedGraph, StepSpec } from '../../api/generated'
+import { newRequestId } from '../../api/requestId'
 import { Failure } from '../../api/client'
 import CopyableID from '../../patterns/CopyableID'
 import { useDraft } from '../../patterns/useDraft'
@@ -37,6 +38,7 @@ export default function GraphEditor({ context, initialRecord, catalog, create, c
     return () => localReturn(false)
   }, [directory, localReturn])
   const { client, account } = context
+  const [requestId, renew] = useState(newRequestId)
   const [base, saved] = useState(initialRecord)
   const [h, set] = useState(() => initial(initialRecord))
   const [selected, choose] = useState('')
@@ -95,9 +97,14 @@ export default function GraphEditor({ context, initialRecord, catalog, create, c
     })
   }
   function save(copy = false) {
-    command(async () => record(await client.call('graphSave', {
-      id: copy ? '' : base.id, revision: copy ? 0 : base.revision, name, draft,
-    })))
+    command(async () => {
+      const isNew = copy || !base.id
+      const summary = await client.call('graphSave', isNew
+        ? { id: '', revision: 0, name, draft, requestId }
+        : { id: base.id, revision: base.revision, name, draft })
+      await record(summary)
+      if (isNew) renew(newRequestId())
+    })
   }
   function preflight() {
     command(async () => {

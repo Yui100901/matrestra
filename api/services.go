@@ -27,13 +27,27 @@ type ServiceRef struct {
 	ID       string `json:"id"`
 	Revision int64  `json:"revision"`
 }
+type ServiceIncidentChange struct {
+	Current       ServiceIncident `json:"current"`
+	Next          string          `json:"next"`
+	Notify        bool            `json:"notify"`
+	WindowChanged bool            `json:"windowChanged"`
+}
+type ServiceImpact struct {
+	Before               *ServicePolicy          `json:"before,omitempty"`
+	After                ServicePolicy           `json:"after"`
+	Incidents            []ServiceIncidentChange `json:"incidents"`
+	RequiresConfirmation bool                    `json:"requiresConfirmation"`
+}
 type ServiceReview struct {
-	Policy ServicePolicy `json:"policy"`
-	Proof  Proof         `json:"proof"`
+	Policy    ServicePolicy `json:"policy"`
+	RequestID string        `json:"requestId,omitempty"`
+	Proof     Proof         `json:"proof,omitempty"`
 }
 type ServiceApply struct {
-	Policy ServicePolicy `json:"policy"`
-	Token  string        `json:"token"`
+	Policy    ServicePolicy `json:"policy"`
+	RequestID string        `json:"requestId,omitempty"`
+	Token     string        `json:"token,omitempty"`
 }
 type ServiceObservation struct {
 	ID          string `json:"id"`

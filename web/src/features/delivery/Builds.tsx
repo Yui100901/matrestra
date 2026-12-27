@@ -3,8 +3,10 @@ import NextStep from '../../patterns/NextStep'
 import { DeliveryCheck, DeliveryLink, ServerSetup } from './Prerequisites'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Checkbox, Input, InputNumber, Select, Tag } from 'antd'
-import type { BuildProduct, BuildPage, BuildProfile, BuildResult, Project, ProjectDetail, ProjectUse } from '../../api/generated'
+import type { BuildHost, BuildProduct, BuildPage, BuildProfile, BuildResult, Project, ProjectDetail, ProjectUse } from '../../api/generated'
 import { Client, reason } from '../../api/client'
+import { newRequestId } from '../../api/requestId'
+import { useAction } from '../../patterns/useAction'
 import { LoadState, Panel } from '../../ui'
 import Sensitive from '../../patterns/Sensitive'
 import CopyableID from '../../patterns/CopyableID'
@@ -41,9 +43,12 @@ export default function Builds({ client, project, task = '' }: { client: Client,
   const [page, set] = useState<BuildPage>()
   const [detail, inspect] = useState<ProjectDetail>()
   const [draft, edit] = useState<BuildProfile>()
-  const [review, confirm] = useState<BuildProfile>()
+  const [proposal, confirm] = useState<{ profile: BuildProfile, host: BuildHost }>()
+  const review = proposal?.profile
   const [failure, fail] = useState('')
   const [revision, refresh] = useState(0)
+  const { busy, run, error, clear } = useAction()
+  const [requestId, renew] = useState(newRequestId)
   useDraft(!!draft)
   useEffect(() => {
     let active = true
@@ -71,10 +76,16 @@ export default function Builds({ client, project, task = '' }: { client: Client,
   const update = (i: number, item: BuildProduct) => { if (draft) edit({ ...draft, products: products.with(i, item) }) }
   const first = options[0]
   const machine = options.find(o => o.value === draft?.machine.reference)
+  const before = page.profiles.find(p => p.id === review?.id)
+  const save = async (profile: BuildProfile, token?: string) => {
+    await client.call('deliveryBuildApply', { profile, token, requestId: profile.id ? undefined : requestId })
+    edit(undefined)
+    refresh(v => v + 1)
+  }
   return <div className={s.stack}>
     {requested}
     <Panel title="Shell 构建" extra={<div className={s.actions}>
-      {!draft && page.canConfigure && first && <Button onClick={() => edit(blank(first.use))}>新建构建配置</Button>}
+      {!draft && page.canConfigure && first && <Button onClick={() => { clear(); renew(newRequestId()); edit(blank(first.use)) }}>新建构建配置</Button>}
       <Button disabled={!!draft} onClick={() => { refresh(revision + 1); if (task) exact.reload() }}>刷新构建</Button>
     </div>}>
       <div className={s.stack}>
@@ -92,7 +103,7 @@ export default function Builds({ client, project, task = '' }: { client: Client,
             <div>{options.find(o => o.value === v.machine.reference)?.label ?? '引用需复核'}</div>
             <div className={s.code}>{version(v)}</div>
           </div>
-          {page.canConfigure && <Button onClick={() => edit(v)}>编辑配置</Button>}
+          {page.canConfigure && <Button onClick={() => { clear(); edit(v) }}>编辑配置</Button>}
         </div>)}
         {draft && <div className={s.stack}>
           <div className={s.fields}>
@@ -122,11 +133,17 @@ export default function Builds({ client, project, task = '' }: { client: Client,
             <Button disabled={products.length >= 2} onClick={() => edit({ ...draft, products: [...products, { kind: 'file', path: '', name: '' }] })}>登记构建产物</Button>
             <span className={s.muted}>可选。添加后可在上方按产物顺序试算容量。</span>
           </div>
-          <div className={s.note}>仅在登记的隔离机上以非特权账号执行受信任脚本。工作目录、只读参数清单和输出路径见《项目 Shell 构建》部署说明。请勿写入明文凭据。</div>
+          <div className={s.note}>保存配置不会运行脚本。构建只使用登记的隔离机和非特权账号。工作目录、只读参数清单和输出路径见《项目 Shell 构建》部署说明。请勿写入明文凭据。</div>
           <div className={s.actions}>
-            <Button type="primary" disabled={!draft.name.trim() || !draft.script.trim() || !machine || products.some(v => !/^[a-z][a-z0-9_]{0,39}$/.test(v.name) || !v.path)}
-              onClick={() => machine && confirm({ ...draft, machine: machine.use })}>复核构建配置</Button>
-            <Button onClick={() => edit(undefined)}>取消</Button>
+            {error && <Alert type="error" title={error} />}
+            <Button type="primary" loading={busy} disabled={!draft.name.trim() || !draft.script.trim() || !machine || products.some(v => !/^[a-z][a-z0-9_]{0,39}$/.test(v.name) || !v.path)}
+              onClick={() => {
+                if (!machine) return
+                const profile = { ...draft, machine: machine.use }
+                if (profile.id) void run(async () => confirm({ profile, host: await client.call('deliveryBuildPreview', profile) }))
+                else void run(() => save(profile))
+              }}>{draft.id ? '预览配置变更' : '保存构建配置'}</Button>
+            <Button disabled={busy} onClick={() => edit(undefined)}>取消</Button>
           </div>
         </div>}
       </div>
@@ -137,16 +154,19 @@ export default function Builds({ client, project, task = '' }: { client: Client,
           action={<DeliveryLink project={project.id} panel="wizard" />} />}</>}
       {page.recent.filter(v => v.id !== task).map(v => <BuildRecord key={v.id} v={v} />)}
     </Panel>}
-    {review && <Sensitive client={client} title="确认构建配置" danger="配置变更会使原修订失效。再次发布执行图前请检查目标和脚本。"
-      verify={proof => client.call('deliveryBuildReview', { proof, profile: review })}
-      submit={async token => {
-        await client.call('deliveryBuildApply', { profile: review, token })
-        edit(undefined)
-        refresh(v => v + 1)
-      }} close={() => confirm(undefined)}>
-      <strong>{review.name} · {machine?.label} · {review.timeout} 秒</strong>
+    {proposal && review && before && <Sensitive client={client} title="确认构建配置变更" danger="固定旧修订的执行图将无法继续派发此构建。请核对新配置后另行更新和发布执行图。本次保存不会运行脚本。"
+      acknowledge={() => client.call('deliveryBuildReview', { profile: review })}
+      unchanged={async () => JSON.stringify(await client.call('deliveryBuildPreview', review)) === JSON.stringify(proposal.host)}
+      submit={token => save(review, token)} close={() => confirm(undefined)}>
+      <div className={s.code}>项目 {project.name} · 配置 {version(before)}</div>
+      <strong>原配置 · {before.name} · {before.timeout} 秒 · {before.retrySafe ? '允许重试' : '不重试'}</strong>
+      <div className={s.code}>节点 {before.machine.target} · 引用 {before.machine.reference}</div>
+      {before.products?.map(p => <div className={s.code} key={p.name}>{p.name} · {p.kind} · {p.path}</div>)}
+      {before.script === review.script ? <span>脚本未变</span> : <pre className={s.wrap}>{before.script}</pre>}
+      <strong>新配置 · {review.name} · {machine?.label} · {review.timeout} 秒 · {review.retrySafe ? '允许重试' : '不重试'}</strong>
+      <div className={s.code}>SSH 账号 {proposal.host.user} · 主机 {proposal.host.fingerprint} · 连接修订 {proposal.host.revision} · 凭据 v{proposal.host.credentialVersion}</div>
       {review.retrySafe && <Alert type="warning" title="允许执行图在退出码 75 后分别等待 1、2、4 秒，最多重试 3 次。" />}
-      <div className={s.code}>项目 {project.name} · 节点 {review.machine.target} · 修订 {review.revision + 1}</div>
+      <div className={s.code}>节点 {review.machine.target} · 引用 {review.machine.reference} · 修订 {review.revision + 1}</div>
       {review.products?.map(p => <div className={s.code} key={p.name}>{p.name} · {p.kind} · {p.path}</div>)}
       <pre className={s.wrap}>{review.script}</pre>
     </Sensitive>}

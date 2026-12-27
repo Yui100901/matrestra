@@ -23,9 +23,9 @@ export function InventorySummary({ value: v }: { value: JobInventory }) {
   </div>
 }
 
-type Props = { client: Client, initial?: JobInventory, current: MigrationRef, review: (v: MigrationChange) => void, close: () => void }
+type Props = { client: Client, initial?: JobInventory, current: MigrationRef, busy: boolean, compared: boolean, submit: (v: MigrationChange) => void, close: () => void }
 
-export default function InventoryForm({ client, initial, current, review, close }: Props) {
+export default function InventoryForm({ client, initial, current, submit, busy, compared, close }: Props) {
   const [v, edit] = useState(initial ?? emptyInventory)
   const set = (part: Partial<JobInventory>) => edit({ ...v, ...part })
   const fact = (area: string, fields: Partial<JobFact>) => set({ facts: v.facts.map(f => f.area === area ? { ...f, ...fields } : f) })
@@ -73,10 +73,10 @@ export default function InventoryForm({ client, initial, current, review, close 
       </div>)}</div>
       <Capacity client={client} projectId={current.projectId} inventory={{ value: v, change: estimate => set({ estimate }) }} />
       <div className={s.actions}>
-        <Button type="primary" disabled={!valid} onClick={() => review({ ...refOf(current), action: 'save', inventory: {
+        <Button type="primary" loading={busy} disabled={!valid} onClick={() => submit({ ...refOf(current), action: 'save', inventory: {
           ...v, name: v.name.trim(), owner: v.owner.trim(), facts: v.facts.map(f => ({ ...f, note: f.note.trim() })),
-        } })}>复核盘点</Button>
-        <Button onClick={close}>取消盘点</Button>
+        } })}>{compared ? '预览盘点变更' : '保存盘点'}</Button>
+        <Button disabled={busy} onClick={close}>取消盘点</Button>
       </div>
     </div>
   </Panel>

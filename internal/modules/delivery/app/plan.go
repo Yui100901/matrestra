@@ -66,6 +66,7 @@ func (s *Service) resolvePlan(ctx context.Context, tx *sql.Tx, a access.Subject,
 	}
 	d.Actor, d.Machine, d.Policy, d.ProjectRevision, d.Permission = a, t, dst.Policy, p.Revision, point
 	d.Target, d.Artifact, d.Member, d.Input = dst.Target, v.Meta, a.Member, in
+	d.RunAs = t.Binding.User
 	return d, v, nil
 }
 func (s *Service) validatePlan(ctx context.Context, tx *sql.Tx, d deployment) (original, error) {
@@ -202,10 +203,13 @@ func (s *Service) inspectDeploy(ctx context.Context, tx *sql.Tx, a access.Subjec
 	if err := baseline(ctx, tx, d); err != nil {
 		return d, err
 	}
+	if err := gateAllows(ctx, tx, targetResource(d.Target), a.Space, ref.ProjectID, d.Graph); err != nil {
+		return d, err
+	}
 	return d, free(ctx, tx, d)
 }
 func (s *Service) ReviewDeploy(ctx context.Context, in api.DeployReview) (api.Ticket, error) {
-	return s.Confirm(ctx, in.Proof, "delivery.deploy", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+	return s.Acknowledge(ctx, "delivery.deploy", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
 		return s.inspectDeploy(ctx, tx, a, in.Ref)
 	})
 }
@@ -217,7 +221,7 @@ func (s *Service) ApplyDeploy(ctx context.Context, in api.DeployApply) (api.Depl
 		if err != nil {
 			return err
 		}
-		if err = s.Consume(ctx, tx, in.Token, "delivery.deploy", d); err != nil {
+		if err = s.ConsumeImpact(ctx, tx, in.Token, "delivery.deploy", d); err != nil {
 			return err
 		}
 		if _, err = tx.ExecContext(ctx, "DELETE FROM delivery_plans WHERE space_id=? AND id=?", a.Space, d.ID); err != nil {

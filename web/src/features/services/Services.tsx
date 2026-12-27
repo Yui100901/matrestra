@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input, Tag } from 'antd'
-import type { ServiceDetail, ServicePolicy, ServiceRef } from '../../api/generated'
+import type { ServiceDetail, ServiceImpact, ServicePolicy, ServiceRef } from '../../api/generated'
+import { newRequestId } from '../../api/requestId'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import { useRead } from '../../patterns/useRead'
 import CopyableID from '../../patterns/CopyableID'
@@ -12,7 +13,7 @@ import { parkedForm } from '../../patterns/parked'
 import { policyChanges, policyDraft } from './policyDraft'
 import Sensitive from '../../patterns/Sensitive'
 import type { Context } from '../account/Workspace'
-import Health, { date } from './Health'
+import Health, { date, label } from './Health'
 import { Policy, createPolicy } from './Policy'
 import s from '../../patterns/Fields.module.css'
 
@@ -36,12 +37,22 @@ export default function Services({ account, client }: Context) {
   const [filter, search] = useState(memory.filters?.keyword ?? '')
   const [detail, show] = useState<ServiceDetail>()
   const [draft, edit] = useState<ServicePolicy>()
-  const [review, confirm] = useState<ServicePolicy>()
+  const [requestId, setRequest] = useState<string>()
+  const [plan, confirm] = useState<{ policy: ServicePolicy; impact: ServiceImpact }>()
+  const review = plan?.impact.after
+  const before = plan?.impact.before
+  const [saved, reveal] = useState<ServiceRef>()
   const [notice, report] = useState('')
   const target = selected ? list.data?.items.find(v => v.id === selected) : undefined
   useEffect(() => {
-    if (target) load(target)
+    if (target && !saved) load(target)
   }, [target])
+  useEffect(() => {
+    if (!saved || busy) return
+    reveal(undefined)
+    const item = list.data?.items.find(v => v.id === saved.id)
+    if (item) load(item, false, true)
+  }, [saved, busy, list.data])
   useListPosition(memory, !canRead || !!list.data || !!list.error, draft ? undefined : { keyword: filter })
   const parked = usePolicyDraft({ account, client, draft, locked: busy || !!review,
     close: () => start(undefined),
@@ -73,7 +84,7 @@ export default function Services({ account, client }: Context) {
     if (selected) return <NextStep kind="readonly" message="当前列表中无法查看指定服务。可显示全部服务，或核对查看范围。" action={permissions} />
     if (keyword) return <NextStep kind="filtered" clear={() => search('')} />
     if (parked.pending) return <NextStep kind="empty" message="可先处理上方的暂存草稿。" />
-    if (canCreate) return <NextStep kind="empty" message="选择上方的“登记服务”，填写负责人和第一个地址，再预览策略。" />
+    if (canCreate) return <NextStep kind="empty" message="选择上方的“登记服务”，填写负责人和第一个地址，即可保存手动策略。" />
     return <NextStep kind="readonly" message="你可以浏览授权范围内的服务。登记新服务需要单独授权。" action={permissions} />
   }
   function refresh() {
@@ -81,9 +92,9 @@ export default function Services({ account, client }: Context) {
     show(undefined)
     void list.reload()
   }
-  function load(v: ServiceRef, probe = false) {
+  function load(v: ServiceRef, probe = false, keepNotice = false) {
     void run(async () => {
-      report('')
+      if (!keepNotice) report('')
       show(await client.call(probe ? 'serviceProbe' : 'serviceDetail', { id: v.id, revision: v.revision }))
       if (probe) await list.reload()
     })
@@ -91,13 +102,36 @@ export default function Services({ account, client }: Context) {
   function start(p?: ServicePolicy) {
     clear()
     report('')
-    if (!p?.id) show(undefined)
+    if (p && !p.id) show(undefined)
+    setRequest(p && !p.id ? newRequestId() : undefined)
     if (p && selected && p.id !== selected) navigate('/console/services', true)
     edit(p)
   }
   const valid = draft && draft.name.trim() && draft.owner.trim() && draft.addresses.length > 0 &&
     draft.addresses.every(a => a.label.trim() && a.target.trim() && a.latencyMs <= a.timeoutMs) &&
     ((!draft.windowStart && !draft.windowEnd) || (draft.windowStart > 0 && draft.windowEnd > draft.windowStart))
+  async function save(policy: ServicePolicy, token?: string) {
+    const p = await client.call('serviceApply', { policy, requestId, token })
+    edit(undefined)
+    show(undefined)
+    report('已保存 ' + p.name + ' · 修订 ' + p.revision)
+    if (!policy.id) search('')
+    await list.reload()
+    if (canRead) reveal({ id: p.id, revision: p.revision })
+  }
+  function submit() {
+    if (!draft || !valid || plan) return
+    void run(async () => {
+      if (draft.id || draft.enabled) {
+        const impact = await client.call('servicePreview', draft)
+        if (impact.requiresConfirmation) {
+          confirm({ policy: draft, impact })
+          return
+        }
+      }
+      await save(draft)
+    })
+  }
   return <div className={s.stack}>
     <PageHeader title="服务监控" description="逐个地址核对健康条件、证书和响应耗时。维护期间保留观测记录。"
       actions={!draft && !parked.pending && canCreate && <Button type="primary" disabled={busy} onClick={() => start(createPolicy())}>登记服务</Button>} />
@@ -106,12 +140,14 @@ export default function Services({ account, client }: Context) {
     {error && <Alert showIcon type="error" title={error} />}
     {notice && <Alert showIcon type="success" title={notice} />}
     {draft ? <Panel title="服务探测策略">
-      <div className={s.stack}>
-        {parked.restored && <div role="status" className={s.note}>已恢复名称、负责人、周期和探测条件。请逐项核对地址后重新预览。</div>}
+      <div className={s.stack} inert={busy}>
+        {parked.restored && <div role="status" className={s.note}>已恢复名称、负责人、周期和探测条件。请逐项核对地址后保存。</div>}
         <Policy value={draft} change={edit} restored={parked.restored} sources={list.data?.sources || ['http', 'https']} canProbe={detail?.canProbe ?? account.scoped.includes('services.probe')} />
         {parked.hint}
         <div className={s.actions}>
-          <Button type="primary" disabled={!valid} onClick={() => confirm(draft)}>预览策略</Button>
+          <Button type="primary" loading={busy} disabled={!valid} onClick={submit}>
+            {draft.enabled ? (detail?.policy.enabled ? '更新定时探测' : '保存并启用定时探测') : detail?.policy.enabled ? '保存并关闭定时探测' : '保存手动策略'}
+          </Button>
           {parked.button}
           <Button onClick={() => start(undefined)}>取消</Button>
         </div>
@@ -143,26 +179,31 @@ export default function Services({ account, client }: Context) {
         </div>
       </Panel>}
     </div>}
-    {review && <Sensitive client={client} title="复核服务策略"
-      danger={review.enabled ? '后台将按当前成员的授权定时访问以下目标。' : '保存后仅手动访问目标，已有定时任务将失效。'}
-      verify={proof => client.call('serviceReview', { proof, policy: review })}
-      submit={async token => {
-        const p = await client.call('serviceApply', { token, policy: review })
-        edit(undefined)
-        show(undefined)
-        report('已保存 ' + p.name + ' · 修订 ' + p.revision)
-        if (!review.id) search('')
-        await list.reload()
-        if (canRead && !selected) load(p)
-      }} close={() => confirm(undefined)}>
+    {plan && review && <Sensitive client={client} title="确认服务策略"
+      danger={review.enabled ? '后台将按当前成员的授权定时访问以下目标，首次探测从下一次调度开始。' :
+        before?.enabled ? '保存后仅能手动探测，已有定时任务将失效。' : '保存会影响已有告警事件，仍须手动发起探测。'}
+      acknowledge={() => client.call('serviceReview', { policy: plan.policy, requestId })}
+      unchanged={async () => JSON.stringify(await client.call('servicePreview', plan.policy)) === JSON.stringify(plan.impact)}
+      submit={token => save(plan.policy, token)} close={() => confirm(undefined)}>
       <div className={s.stack}>
-        <div>{review.name} · {review.owner} · 周期 {review.intervalSeconds} 秒 · 连续 {review.failures} 次异常</div>
+        <div>{review.name} · 负责人 {review.owner} · 连续 {review.failures} 次异常</div>
+        {before && <div>原策略　{before.name} · 修订 {before.revision} · {before.enabled ? '每 ' + before.intervalSeconds + ' 秒探测' : '手动探测'}</div>}
+        {review.enabled && <div>定时探测人　{account.member.displayName}（{account.member.handle}） · 周期 {review.intervalSeconds} 秒</div>}
+        {before?.addresses.filter(a => !review.addresses.some(v => v.id === a.id)).map(a =>
+          <div className={s.note} key={a.id}>移除地址　{a.label}<div className={s.code}>{a.target}</div></div>)}
         {review.addresses.map(a => <div className={s.note} key={a.label + a.target}>
           <strong>{a.label} · {a.source.toUpperCase()}</strong><div className={s.code}>{a.target}</div>
           超时 {a.timeoutMs} ms · 耗时阈值 {a.latencyMs} ms{a.expectedStatus > 0 && ' · 期望 ' + a.expectedStatus}
           {a.warnDays > 0 && ' · 证书提前 ' + a.warnDays + ' 天预警'}
+          {a.sourceRevision > 0 && ' · 来源修订 ' + a.sourceRevision}
         </div>)}
         {review.windowStart > 0 && <div>静默　{date(review.windowStart)} 至 {date(review.windowEnd)}</div>}
+        {plan.impact.incidents.map(({ current, next, notify, windowChanged }) => <div className={s.note} key={current.id}>
+          <strong>{before?.addresses.find(a => a.id === current.target)?.label} · {label(current.state)} → {label(next)}</strong>
+          <div>告警 <CopyableID value={current.id} label="复制告警编号" /> · 连续 {current.count} 次异常</div>
+          {windowChanged && <div>维护窗口变化会影响此事件的静默时段。</div>}
+          {notify && <div>可能向有权订阅该服务的成员投递通知。</div>}
+        </div>)}
       </div>
     </Sensitive>}
   </div>
