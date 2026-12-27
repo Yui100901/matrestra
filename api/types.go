@@ -157,6 +157,11 @@ var Endpoints = []Endpoint{
 	{"sshReview", "POST", "/api/v1/ssh/review", Ticket{}, SSHReview{}},
 	{"sshApply", "POST", "/api/v1/ssh/apply", SSHBinding{}, SSHApply{}},
 	{"sshProbe", "POST", "/api/v1/ssh/probe", SSHResult{}, SSHRef{}},
+	{"sshServiceList", "POST", "/api/v1/ssh/services", SystemUnits{}, NodeRef{}},
+	{"sshServiceReview", "POST", "/api/v1/ssh/services/review", Ticket{}, UnitCommand{}},
+	{"sshServiceControl", "POST", "/api/v1/ssh/services/control", Done{}, UnitApply{}},
+	{"dockerDetect", "POST", "/api/v1/containers/detect", DockerBinding{}, ContainerTarget{}},
+	{"dockerBind", "POST", "/api/v1/containers/bind", Done{}, DockerBinding{}},
 	{"sshCollect", "POST", "/api/v1/ssh/collect", SSHCollection{}, SSHRef{}},
 
 	{"projectSearch", "POST", "/api/v1/projects/search", ProjectPage{}, ProjectQuery{}},

@@ -5,6 +5,10 @@ type LogRef struct {
 	Revision int64  `json:"revision"`
 }
 type LogSource struct {
+	Follow             bool   `json:"follow,omitempty"`
+	ProjectID          string `json:"projectId,omitempty"`
+	DeploymentID       string `json:"deploymentId,omitempty"`
+	DeploymentRevision int64  `json:"deploymentRevision,omitempty"`
 	LogRef
 	Name            string `json:"name"`
 	Kind            string `json:"kind"`
