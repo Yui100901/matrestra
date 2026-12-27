@@ -85,6 +85,10 @@ docker --host=unix:///run/user/1000/docker.sock version --format '{{.Server.Vers
 
 控制台通过 `/api/v1/containers/decision-preview` 校验审批意见和实时准入。需要凭证时，`/review` 根据已保存的目标与动作决定验证方式，`/apply` 在写事务中重新检查并消费凭证。跨对象、旧修订、失效会话或改变意见都不能沿用原凭证。
 
+## 通过统一日志查看容器输出
+
+使用 `complete` 装配并启用服务监控、统一日志及容器管理。在[统一日志](logs.md#容器日志)中选择所属项目、部署目标和容器，确认启用后查看脱敏输出。查询经原有 SSH 连接转发到已固定的 Docker Unix 套接字，只调用只读接口。无需开放 Docker TCP 端口或在目标机上传程序。按完整容器 ID 绑定，应用迁移或重建后需要重新登记。
+
 ## 私库
 
 使用独立的 HTTPS Distribution v2 仓库和最小权限 Basic 账号。`host` 只填主机名及可选端口，`repository` 填小写仓库路径。`caFile` 是主服务可读的绝对 PEM 路径，指定时只信任文件中的根证书，省略时使用系统信任库。不跟随重定向，不使用明文 HTTP、Bearer 质询或外部层。
