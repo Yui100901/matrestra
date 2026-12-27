@@ -3,6 +3,7 @@ import { Alert, Button, Select } from 'antd'
 import { NodeLink, PageLink, useNavigation } from '../../patterns/Navigation'
 import { ReloadOutlined } from '@ant-design/icons'
 import type { Context } from '../account/Workspace'
+import DeviceSections from '../devices/DeviceSections'
 import { useRead } from '../../patterns/useRead'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import { ErrorLine, type Selection } from './common'
@@ -14,7 +15,7 @@ import Recovery from './Recovery'
 import s from '../../patterns/Fields.module.css'
 
 function Views(props: Selection & { epoch: number }) {
-  const { params } = useNavigation()
+  const { params, replaceQuery, node } = useNavigation()
   const [active, select] = useState(params.get('panel') ?? '')
   const can = (point: string) => props.rights.includes(point)
   const tabs = [
@@ -28,7 +29,13 @@ function Views(props: Selection & { epoch: number }) {
   return <>
     <nav className={s.actions} aria-label="观测内容">
       {tabs.map(v => <Button key={v.id} type={view === v.id ? 'primary' : 'default'}
-        aria-pressed={view === v.id} onClick={() => select(v.id)}>{v.label}</Button>)}
+        aria-pressed={view === v.id} onClick={() => {
+          select(v.id)
+          if (node && !params.has('subscribe')) replaceQuery(q => {
+            q.set('panel', v.id)
+            if (v.id !== 'feed') q.delete('field')
+          })
+        }}>{v.label}</Button>)}
     </nav>
     {view === 'actual' && <Properties key={props.epoch} {...props} />}
     {(view === 'history' || view === 'raw') && <History key={view + props.epoch} {...props} events={view === 'raw'} />}
@@ -112,6 +119,8 @@ export default function Telemetry({ client, account }: Context) {
       : subscribing && !available.length ? <Alert type="info" showIcon title="暂无可订阅的设备"
         description="请向管理员申请同一设备的订阅、告警查看及属性或事件读取权限。" />
       : !available.length && !selected ? <LoadState state="empty" /> : <>
+        {chosen && selected && !subscribing && <DeviceSections caps={caps.data} name={chosen.name}
+          node={chosen.id} active={feed ? 'feed' : 'telemetry'} />}
         <Panel>
           <div className={s.stack}>
             <label className={s.field}>观测节点<Select aria-label="观测节点" showSearch={{ optionFilterProp: 'label' }}
@@ -125,7 +134,7 @@ export default function Telemetry({ client, account }: Context) {
             {chosen && canAct && <div className={s.actions}><NodeLink to="actions" node={chosen.id} label="查看此设备的动作" /></div>}
           </div>
         </Panel>
-        {chosen && <Views key={chosen.id} epoch={epoch} {...chosen} />}
+        {chosen && <Views key={chosen.id + ':' + params.get('panel') + ':' + params.get('field')} epoch={epoch} {...chosen} />}
       </>}
   </div>
 }

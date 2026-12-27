@@ -13,6 +13,7 @@ export type Filters = {
   includeRetired?: boolean
   offset?: number
   suggest?: boolean
+  devices?: { group: string; connection: string; expanded: boolean }
   nodeSelection?: { id: string; revision: number }[]
   clientCursors?: string[]
   catalogExpanded?: boolean

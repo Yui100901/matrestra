@@ -17,15 +17,22 @@ import s from './access.module.css'
 type Selection = NonNullable<Filters['effective']>
 type Result = { basis: Directory; rows?: Capabilities[]; error?: string }
 
+// Device bookmarks used "node" before the shared resource filter. Reject
+// ambiguous bookmarks instead of falling back to a member-wide query.
+function fromQuery(params: URLSearchParams, fallback: string): Selection {
+  const member = parameter(params, 'member') || fallback
+  const module = parameter(params, 'module')
+  if (!params.has('node')) return { member, module, target: parameter(params, 'target') }
+  const legacy = !params.has('target') && (module === 'identity' || module === 'telemetry')
+  return { member, module, target: legacy ? parameter(params, 'node') : '\0' }
+}
+
 export default function Effective(props: Context) {
   const { data, error, reload } = useDirectory(props, 'effective')
   const { params, memory, replaceQuery } = useNavigation()
   const directory = props.account.permissions.includes('iam.members')
   const self = props.account.member.id
-  const [selection, select] = useState<Selection>(() => memory.filters?.effective ?? {
-    member: parameter(params, 'member') || (directory ? '' : self),
-    module: parameter(params, 'module'), target: parameter(params, 'target'),
-  })
+  const [selection, select] = useState<Selection>(() => memory.filters?.effective ?? fromQuery(params, directory ? '' : self))
   const [snapshot, show] = useState<Result>()
   const ticket = useRef(0)
   const ready = data?.state === 'ready'
@@ -52,7 +59,10 @@ export default function Effective(props: Context) {
     ticket.current++
     show(undefined)
     select({ ...selection, ...changes })
-    replaceQuery(q => { for (const key of Object.keys(changes)) q.delete(key) })
+    replaceQuery(q => {
+      for (const key of Object.keys(changes)) q.delete(key)
+      if ('target' in changes) q.delete('node')
+    })
   }
   async function preview() {
     if (!data || blocked) return

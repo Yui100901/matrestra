@@ -2,7 +2,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(142px, 100%), 1fr));
   gap: 8px;
-  margin-bottom: 14px;
+  margin-bottom: 4px;
 }
 .summary button {
   border: 1px solid var(--line);
@@ -16,7 +16,8 @@
   cursor: pointer;
   overflow-wrap: anywhere;
 }
-.summary span { display: block; margin-bottom: 3px; }
+.summary span:first-child { display: block; margin-bottom: 3px; }
+.value { white-space: nowrap; }
 .summary b { font-size: 21px; color: var(--ink); }
 .summary [data-warn="true"] b { color: var(--warning); }
 .summary button:hover, .summary button:focus-visible, .summary [aria-pressed="true"] {
@@ -28,5 +29,50 @@
 .search { max-width: 360px; }
 @media (max-width: 480px) {
   .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .summary button { padding: 8px; }
+  .summary button { padding: 6px 8px; font-size: 13px; }
+  .summary b { font-size: 17px; }
+  .summary span:first-child { display: inline; margin-right: 6px; }
+  .summary { gap: 6px; }
+  .search { width: 100%; }
 }
+
+.select { width: min(100%, 220px); min-width: 0; }
+.device {
+  display: grid;
+  grid-template-columns: minmax(225px, 1fr) minmax(0, 2fr);
+  align-items: center;
+  gap: 12px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.device:last-child { border-bottom: 0; }
+.identity { display: grid; min-width: 0; gap: 5px; justify-items: start; }
+.identity > a {
+  height: auto;
+  max-width: 100%;
+  padding: 0;
+  white-space: normal;
+  text-align: left;
+  font-weight: 600;
+  color: var(--accent);
+  border: none;
+  box-shadow: none;
+}
+@media (max-width: 760px) {
+  .device { grid-template-columns: minmax(0, 1fr); }
+  .select { flex: 1 1 150px; }
+}
+
+.sections {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 14px;
+  font-size: 14px;
+  min-width: 0;
+}
+.sections > a, .sections > span { line-height: 30px; }
+.sections > a { color: var(--accent); text-decoration: none; }
+.sections > a:hover, .sections > a:focus-visible { text-decoration: underline; }
+.sections > span { box-shadow: inset 0 -2px var(--accent); font-weight: 600; }

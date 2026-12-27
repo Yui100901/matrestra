@@ -28,7 +28,7 @@ func (s *Service) FindNodes(ctx context.Context, tx *sql.Tx, a access.Subject, i
 }
 
 func (s *Service) FindGroups(ctx context.Context, tx *sql.Tx, a access.Subject, into *search.Collector) error {
-	items, err := s.visibleGroups(ctx, tx, a)
+	items, err := s.VisibleGroups(ctx, tx, a)
 	if err != nil {
 		return err
 	}

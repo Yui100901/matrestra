@@ -5,11 +5,12 @@ import type { ActionNode, ActionPreview, ActionSpec, DeviceAction } from '../../
 import { Failure, type Client } from '../../api/client'
 import { useAction } from '../../patterns/useAction'
 import CopyableID from '../../patterns/CopyableID'
+import DeviceSections from '../devices/DeviceSections'
 import { useRead } from '../../patterns/useRead'
 import { useQuery } from '../../patterns/useQuery'
 import { useListPosition } from '../../patterns/visits'
 import { useDraft } from '../../patterns/useDraft'
-import { NodeLink, PageLink, useNavigation } from '../../patterns/Navigation'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { Details, Review } from '../../patterns/Review'
 import Sensitive from '../../patterns/Sensitive'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
@@ -70,7 +71,7 @@ function Form({ client, item, spec, saved, blocked, refresh }: Target & Gate & {
   return <div className={s.stack}>
     <Inputs spec={spec.inputs} values={values} change={change} />
     <Preflight label="预检单台动作" preview={preview} busy={busy && !plan} reason={disabled} risk={spec.risk === 'high'}
-      target={node.name + ' · ' + actionName(spec.key)}
+      target={'单台设备 · ' + node.name + ' · ' + actionName(spec.key)}
       settings={'投递设置 · ' + (route ? '网关 ' + routes.find(v => v.id === route)?.label : '终端拉取') + ' · 超时 ' + seconds + ' 秒'}>
       <div className={s.fields}>
         <label className={s.field}>投递方式<Select aria-label="投递方式" value={route} onChange={target} options={[
@@ -225,7 +226,6 @@ export default function Actions({ client }: Context) {
   const operation = params.get('operation')
   const error = list.error || caps.error
   const item = list.data?.find(v => v.node.id === id)
-  const canObserve = item && caps.data?.objects.some(v => v.id === id && (v.module === 'telemetry' || v.module === 'notices'))
   const readValues = !!caps.data?.objects.some(v => v.id === id && v.module === 'telemetry' && v.actions.includes('telemetry.read'))
   const rights = caps.data?.objects.find(v => v.module === 'actions' && v.id === item?.node.id)?.actions
   const reload = () => void Promise.all([caps.reload(), list.reload()])
@@ -247,9 +247,7 @@ export default function Actions({ client }: Context) {
               options={list.data.map(v => ({ value: v.node.id,
                 label: v.node.name + ' · v' + v.node.version + ' · ' + v.node.id }))} /></label>
             {id && (!item || !rights) && <Alert type="warning" showIcon title="原节点不可用或无操作记录查看权限，请重新选择" />}
-            {item && caps.data?.objects.some(o => o.id === id && o.module === 'nodes' && o.actions.includes('nodes.read')) &&
-              <NodeLink to="nodes" node={id} label="节点详情" />}
-            {canObserve && <div className={s.actions}><NodeLink to="telemetry" node={id} label="查看此设备的状态" /></div>}
+            {item && rights && <DeviceSections node={item.node.id} name={item.node.name} caps={caps.data} active="actions" />}
           </div>
         </Panel>
         {item && rights && <ConsoleView readValues={readValues} key={item.node.id + ':' + item.node.revision} client={client} item={item} rights={rights} />}
