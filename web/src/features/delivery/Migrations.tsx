@@ -1,4 +1,4 @@
-import { CapacityNotice, CapacityResult } from './Capacity'
+import { CapacityNotice, SavedCapacity } from './Capacity'
 import NextStep from '../../patterns/NextStep'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input, Tag } from 'antd'
@@ -42,8 +42,28 @@ function Draft({ client, item, canRead }: { client: Client, item: JobMigration, 
   </>
 }
 
+// Old snapshots grouped credential conflicts and resource estimates under
+// one code. Only the credential condition remains actionable.
+function outstanding(item: JobMigration) {
+  const pending = item.blockers.filter(code => code !== 'capacity')
+  if (item.capacity?.checks.some(c => c.code === 'build_credential' && c.blocked) && !pending.includes('build_credential')) pending.push('build_credential')
+  return pending
+}
+
+function Status({ item, summary }: { item: JobMigration; summary?: boolean }) {
+  const pending = outstanding(item)
+  const recheck = item.state === 'blocked' && !pending.length && item.blockers.includes('capacity')
+  return <>
+    <Tag color={pending.length ? 'warning' : 'default'}>{recheck ? '待重新对照' : labels[item.state]}</Tag>
+    {summary && item.capacity && !item.capacity.source && <Tag>历史试算</Tag>}
+    {summary && pending.includes('build_credential') && <Tag color="warning">作业秘密与导出冲突</Tag>}
+    {summary && pending.length > 0 && <span className={s.muted}>{pending.length} 项待解决</span>}
+  </>
+}
+
 function Risks({ item }: { item: JobMigration }) {
-  return item.blockers.length ? <Alert type="warning" title="交接受阻" description={item.blockers.map(blocker).join('、')} /> : null
+  const pending = outstanding(item)
+  return pending.length ? <Alert type="warning" title="交接受阻" description={pending.map(blocker).join('、')} /> : null
 }
 type Mode = 'list' | 'view' | 'edit' | 'compare' | 'check'
 
@@ -96,10 +116,8 @@ export default function Migrations({ client, account, project }: Context & { pro
             '先登记 Jenkins 作业及依赖，再预览迁移草稿，保留原作业并行核验结果。' : '请申请作业盘点权限，或联系项目管理员登记迁移作业。'} /></>}
         {page?.items.map(v => <div key={v.id} className={s.row}>
           <div className={s.grow}>
-            <strong>{v.inventory.name}</strong>　<Tag color={v.blockers.length ? 'warning' : 'default'}>{labels[v.state]}</Tag>
+            <strong>{v.inventory.name}</strong>　<Status item={v} summary />
             <div>{recipes[v.inventory.recipe]} · {v.inventory.owner} · 修订 {v.revision}</div>
-            {v.capacity?.blocked && <Tag color="warning">容量初筛受阻</Tag>}
-            {!!v.blockers.length && <span className={s.muted}>{v.blockers.length} 项待解决</span>}
           </div>
           <Button disabled={busy} onClick={() => void view(v.id)}>查看盘点</Button>
         </div>)}
@@ -115,13 +133,13 @@ export default function Migrations({ client, account, project }: Context & { pro
     {mode === 'view' && item && <Panel title={item.inventory.name} extra={<Button onClick={reload}>返回作业列表</Button>}>
       <div className={s.stack}>
         <div className={s.row}>
-          <span className={s.grow}><Tag>{labels[item.state]}</Tag>修订 {item.revision}</span>
+          <span className={s.grow}><Status item={item} />修订 {item.revision}</span>
           {editable && <Button onClick={() => screen('edit')}>修订盘点</Button>}
           {account.permissions.includes('engine.create') && <Draft client={client} item={item} canRead={account.scoped.includes('engine.read')} />}
           {editable && <Button onClick={() => screen('compare')}>登记双跑结果</Button>}
         </div>
         <Risks item={item} />
-        {item.capacity ? <CapacityResult value={item.capacity} /> : <>
+        {item.capacity ? <SavedCapacity key={item.id + '.' + item.revision} value={item.capacity} inventory={item.inventory} projectId={projectId} client={client} /> : <>
           <CapacityNotice />
           <span className={s.muted}>容量待实测。修订盘点时可补填归档及产物计量。</span>
         </>}
