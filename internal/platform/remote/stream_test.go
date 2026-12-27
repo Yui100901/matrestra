@@ -1,14 +1,19 @@
 package remote
 
 import (
+	"bufio"
 	"bytes"
+	"compress/gzip"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io"
 	"net"
+	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -61,11 +66,14 @@ func echo(t *testing.T, status uint32) *ssh.Client {
 			return
 		}
 		var arg struct{ Command string }
-		if ssh.Unmarshal(exec.Payload, &arg) != nil || arg.Command != "python3 -I -c 'pass'" {
+		if ssh.Unmarshal(exec.Payload, &arg) != nil || arg.Command != Bootstrap() {
 			_ = exec.Reply(false, nil)
 			return
 		}
 		if err := exec.Reply(true, nil); err != nil {
+			return
+		}
+		if !fixtureHandshake(ch) {
 			return
 		}
 		_, _ = io.Copy(ch, ch)
@@ -80,7 +88,36 @@ func echo(t *testing.T, status uint32) *ssh.Client {
 	return c
 }
 
-func TestPythonStream(t *testing.T) {
+func mockBundle() *Bundle {
+	var data bytes.Buffer
+	z := gzip.NewWriter(&data)
+	_, _ = z.Write([]byte("test image"))
+	_ = z.Close()
+	return NewBundle(fstest.MapFS{"payload/amd64.gz": &fstest.MapFile{Data: data.Bytes()}})
+}
+func fixtureHandshake(ch ssh.Channel) bool {
+	_, _ = fmt.Fprintln(ch, "matrestra-v1 Linux x86_64")
+	r := bufio.NewReader(ch)
+	header := line(r)
+	if header != fmt.Sprintf("10 %x amd64 build", sha256.Sum256([]byte("test image"))) {
+		return false
+	}
+	raw := make([]byte, 10)
+	if _, err := io.ReadFull(r, raw); err != nil || string(raw) != "test image" {
+		return false
+	}
+	_, _ = fmt.Fprintln(ch, "matrestra-v1 amd64 build")
+	return true
+}
+func TestHandshakeStopsBeforeJob(t *testing.T) {
+	for _, reply := range []string{"", "bad\n", "matrestra-v1 Linux armv7l\n", "matrestra-v1 Linux x86_64\nmatrestra-v1 arm64 build\n", "matrestra-v1 Linux x86_64\nmatrestra-v1 amd64 ops\n"} {
+		if err := mockBundle().start("build", io.Discard, bufio.NewReader(strings.NewReader(reply))); err == nil {
+			t.Fatal("accepted mismatched reply")
+		}
+	}
+}
+func TestRunnerStream(t *testing.T) {
+	bundle := mockBundle()
 	payload := bytes.Repeat([]byte{0, 255, 42, 99}, 1<<16)
 	from, to := sha256.New(), sha256.New()
 	var readers []io.Reader
@@ -88,7 +125,7 @@ func TestPythonStream(t *testing.T) {
 		readers = append(readers, bytes.NewReader(payload))
 		from.Write(payload)
 	}
-	err := PythonStream(echo(t, 0), "pass", io.MultiReader(readers...), func(r io.Reader) error {
+	err := bundle.Stream(echo(t, 0), "build", io.MultiReader(readers...), func(r io.Reader) error {
 		_, err := io.Copy(to, r)
 		return err
 	})
@@ -102,7 +139,7 @@ func TestPythonStream(t *testing.T) {
 	}{
 		{1, int64(len(payload)), ErrRemote}, {0, 3, ErrRemote}, {0, -1, io.ErrUnexpectedEOF},
 	} {
-		err := PythonStream(echo(t, tc.code), "pass", bytes.NewReader(payload), func(r io.Reader) error {
+		err := bundle.Stream(echo(t, tc.code), "build", bytes.NewReader(payload), func(r io.Reader) error {
 			if tc.read < 0 {
 				return io.ErrUnexpectedEOF
 			}

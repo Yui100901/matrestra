@@ -25,7 +25,7 @@ func TestLinuxProducts(t *testing.T) {
 		{"directory", "touch a; mkdir b; ln -s /etc/hosts b/link", 0, 0, 0, true},
 		{"file", "touch a; ln a b", 0, 0, 0, true},
 	} {
-		c := linuxRunner(t, program)
+		c := linuxRunner(t)
 		req := Request{Script: tc.script, Env: map[string]string{}, Timeout: 30, Products: []api.BuildProduct{{Kind: "file", Path: "a"}, {Kind: tc.kind, Path: "b"}}}
 		var seen []domain.Measurement
 		reply, err := Build(c, req, func(i int, platform string, r io.Reader) error {

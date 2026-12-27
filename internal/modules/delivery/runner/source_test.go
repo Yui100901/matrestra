@@ -41,7 +41,7 @@ func TestArchiveWire(t *testing.T) {
 }
 
 func TestLargeSourceSSH(t *testing.T) {
-	c := linuxRunner(t, program)
+	c := linuxRunner(t)
 	f, err := os.CreateTemp(t.TempDir(), "source")
 	if err != nil {
 		t.Fatal(err)
@@ -89,7 +89,7 @@ type brokenArchive struct{}
 func (brokenArchive) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
 
 func TestBrokenSourceRead(t *testing.T) {
-	c := linuxRunner(t, program)
+	c := linuxRunner(t)
 	r := New(contract.Task{}, api.BuildProfile{Script: "exit 0", Timeout: 5}, api.RepoLock{ID: "broken", Bytes: 2048, Digest: strings.Repeat("a", 64)}, brokenArchive{})
 	out, err := Build(c, r, nil)
 	if err != nil || out.Status != "failed" || out.Failure != "source_invalid" {
@@ -100,7 +100,7 @@ func TestBrokenSourceRead(t *testing.T) {
 func TestSourceFailureBeforeExecution(t *testing.T) {
 	for _, kind := range []string{"truncated", "checksum", "extra", "traversal", "link", "duplicate"} {
 		t.Run(kind, func(t *testing.T) {
-			c := linuxRunner(t, program)
+			c := linuxRunner(t)
 			var raw bytes.Buffer
 			tw := tar.NewWriter(&raw)
 			h := tar.Header{Name: "src/file", Mode: 0644, Typeflag: tar.TypeReg}
@@ -133,8 +133,8 @@ func TestSourceFailureBeforeExecution(t *testing.T) {
 				data = append(data, 'z')
 			}
 			marker := t.TempDir() + "/ran"
-			r := New(contract.Task{}, api.BuildProfile{Script: "touch \"$MARKER\"", Timeout: 5}, lock, bytes.NewReader(data))
-			r.Env["MARKER"] = marker
+			r := New(contract.Task{}, api.BuildProfile{Script: "touch \"$MATRESTRA_PARAM_MARKER\"", Timeout: 5}, lock, bytes.NewReader(data))
+			r.Env["MATRESTRA_PARAM_MARKER"] = marker
 			out, err := Build(c, r, nil)
 			if err != nil || out.Status != "failed" || out.Exit != -1 || !strings.HasPrefix(out.Failure, "source_") {
 				t.Fatal(kind, err, out)

@@ -12,6 +12,8 @@ const descriptions: Record<string, string> = {
   action_pending_check: '该设备有结果不明的动作，请先到操作记录核对原操作',
   conflict: '标识已占用或内容已被修改，请重新核对',
   last_administrator: '须保留至少一位长期有效的管理员',
+  executor_platform: '未找到匹配的执行器，请核对目标机系统、CPU 架构和控制端安装包。',
+  executor_start: '执行器校验或启动失败，请检查目标机基础命令和临时目录执行权限。',
   retry_later: '请求过于频繁，请稍后重试',
   configuration_impact_unavailable: '无法核对受影响的配置，本次变更未生效。请稍后重新预检。',
   refresh_impact: '预检已过期或影响发生变化，请重新预览',

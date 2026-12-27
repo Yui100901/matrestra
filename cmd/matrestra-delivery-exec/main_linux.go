@@ -1,4 +1,4 @@
-// Command matrestra-delivery is the static, one-operation Linux executor.
+// Command matrestra-delivery-exec is the static, one-operation Linux executor.
 // It contains no controller, listener, database, SSH client or updater.
 package main
 

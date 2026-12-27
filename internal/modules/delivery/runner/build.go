@@ -5,7 +5,7 @@ package runner
 import (
 	"bufio"
 	"bytes"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"errors"
 	"io"
@@ -15,44 +15,25 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/delivery/domain"
+	"github.com/Yui100901/matrestra/internal/modules/delivery/wire"
 	"github.com/Yui100901/matrestra/internal/modules/engine/contract"
 	"github.com/Yui100901/matrestra/internal/platform/remote"
+	"github.com/Yui100901/matrestra/internal/platform/remote/preflight"
 	"golang.org/x/crypto/ssh"
 )
 
-//go:embed build.py
-var shell string
+//go:embed payload
+var images embed.FS
+var bundle = remote.NewBundle(images)
 
-//go:embed tree.py
-var tree string
-
-var program = tree + "\n" + shell
-
-type Request struct {
-	Products      []api.BuildProduct
-	Env           map[string]string
-	Parameters    map[string]any
-	Pins          []api.RepoPin
-	Script        string
-	Timeout       int
-	Archive       io.Reader `json:"-"`
-	ArchiveSize   int64
-	ArchiveDigest string
-	Secret        []byte
-}
+type Request wire.Build
 
 // ProductReceiver consumes exactly one frame stream and the 32-byte
 // sender digest following its end marker. Product order is the frozen
 // profile order. No product body is part of a control message.
 type ProductReceiver func(index int, platform string, body io.Reader) error
 
-type Reply struct {
-	Platform                    string
-	ProductCount, FailedProduct int
-	Status, Failure             string
-	Exit                        int
-	Output, Log                 string
-}
+type Reply = wire.Reply
 
 var errProduct = errors.New("invalid build product stream")
 
@@ -164,9 +145,13 @@ func Build(c *ssh.Client, r Request, receive ProductReceiver) (Reply, error) {
 	if err != nil {
 		return reply, err
 	}
-	err = remote.PythonStream(c, program, input, func(out io.Reader) error {
+	err = bundle.Stream(c, "build", input, func(out io.Reader) error {
 		return readReply(out, r, &reply, receive)
 	})
+	// A failed handshake never consumes even the first job byte.
+	if code := preflight.Code(err); code != "" {
+		return Reply{Status: "failed", Exit: -1, Failure: code}, nil
+	}
 	if errors.Is(err, errProduct) {
 		reply.Status, reply.Failure, reply.Output = "failed", "product_stream", ""
 		return reply, nil

@@ -10,6 +10,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/delivery/runner"
 	"github.com/Yui100901/matrestra/internal/modules/engine/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/remote/preflight"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
@@ -89,6 +90,11 @@ func (s *Service) beginPhase(ctx context.Context, tx *sql.Tx, j work.Job, id str
 func acceptReceipt(d *deployment, r runner.Receipt, err error) {
 	d.Status, d.Reason = "review", "lost_receipt"
 	if err != nil {
+		// A fresh connection can also fail while reconciling an older
+		// attempt. Keep the fence until the host has confirmed its state.
+		if code := preflight.Code(err); code != "" {
+			d.Reason = code
+		}
 		return
 	}
 	if d.Phase == "sending" && (r.State == "aborted" && r.Actual == d.Before || r.State == "unknown") {
