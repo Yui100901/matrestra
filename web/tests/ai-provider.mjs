@@ -81,7 +81,7 @@ export async function checkProvider(browser, installed) {
       await page.reload()
       await button(page, '读取最近会话').click()
       await text(page, label).waitFor()
-      await page.getByRole('link', { name: '打开手工工作台' }).click()
+      await page.getByRole('link', { name: '查看已有执行图' }).click()
       await page.getByRole('heading', { name: '执行图', exact: true }).waitFor()
       await page.close()
       await admin.close()
