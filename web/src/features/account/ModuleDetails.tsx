@@ -16,7 +16,7 @@ import { Button } from 'antd'
 
 const descriptions: Record<string, [string, string]> = {
   device_listener: ['设备 TLS 监听已启动，终端是否在线请到设备接入核对。', '缺少设备 TLS 监听。请由部署人员配置独立监听端口、证书和私钥后重启。'],
-  broker_config: ['已加载消息代理配置，尚未验证代理连接或终端在线。', '未配置 MQTT 消息代理。请由部署人员核对代理配置和认证文件后重启。'],
+  broker_config: ['已加载消息代理配置。连接和试连结果请到设备接入查看。', '未配置 MQTT 消息代理。请由安装超级管理员在设备接入中设置并试连。'],
   direct_http: ['已装配 HTTP 与 HTTPS 采集器。', '直接采集器不可用。'],
 }
 const channels = ['https', 'wss', 'mqtt']
