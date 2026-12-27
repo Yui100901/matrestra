@@ -8,12 +8,23 @@ import (
 	"maps"
 
 	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
 const (
 	rootBuiltin = "installation_root"
 	rootName    = "安装超级管理员"
 )
+
+// IsInstallationRoot checks the active, space-bound session. Installation-wide
+// listener and broker changes must not be authorized by a space admin alone.
+func (s *Service) IsInstallationRoot(ctx context.Context, tx *sql.Tx, actor access.Subject) (bool, error) {
+	a, err := s.current(ctx, tx)
+	if err != nil {
+		return false, err
+	}
+	return a.member.InstallationRoot && a.subject() == actor, nil
+}
 
 func spaceIDs(ctx context.Context, tx *sql.Tx) ([]string, error) {
 	rows, err := tx.QueryContext(ctx, "SELECT id FROM spaces ORDER BY id")
