@@ -65,6 +65,7 @@ func linuxRunner(t *testing.T) remote.Session {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = l.Close() })
+	home := t.TempDir()
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -100,6 +101,7 @@ func linuxRunner(t *testing.T) remote.Session {
 			return
 		}
 		cmd := exec.CommandContext(t.Context(), "/bin/sh", "-c", remote.Bootstrap())
+		cmd.Env = append(os.Environ(), "HOME="+home)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = ch, ch, ch.Stderr()
 		status := uint32(0)
 		if err := cmd.Run(); err != nil {

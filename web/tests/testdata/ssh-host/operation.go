@@ -63,7 +63,7 @@ func (f *fixture) operation(ch ssh.Channel) {
 // Consume and verify the program framing only. Never write or execute the
 // received bytes. The controller waits for this reply before sending JSON.
 func acceptProgram(ch ssh.Channel) bool {
-	if _, err := fmt.Fprintln(ch, "matrestra-v1 Linux x86_64"); err != nil {
+	if _, err := fmt.Fprintln(ch, "matrestra-v2 Linux x86_64"); err != nil {
 		return false
 	}
 	r := bufio.NewReader(ch)
@@ -74,6 +74,9 @@ func acceptProgram(ch ssh.Channel) bool {
 	var size int64
 	var digest, arch, mode string
 	if _, err = fmt.Sscan(string(header), &size, &digest, &arch, &mode); err != nil || size <= 0 || size > 16<<20 || arch != "amd64" || mode != "ops" {
+		return false
+	}
+	if _, err := fmt.Fprintln(ch, "matrestra-v2 upload", digest); err != nil {
 		return false
 	}
 	sum := sha256.New()
