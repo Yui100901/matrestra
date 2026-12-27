@@ -2,8 +2,38 @@ import assert from 'node:assert/strict'
 import { button, field, settledDialog } from './live.mjs'
 import { holdDirectoryChecks, resumeResponse } from './authorization-checks.mjs'
 
-// Discard while a real directory read is pending. Grant records hide the
-// trigger during the read, whereas delegation keeps it disabled.
+// An already available blank draft has no directory target to carry over.
+// Keep the real button under the pointer or keyboard through a new read.
+async function openDuringCheck(page, start, form, delegation, pointer) {
+  await start.scrollIntoViewIfNeeded()
+  if (pointer) {
+    await start.hover()
+    await page.mouse.down()
+  } else await start.focus()
+  await holdDirectoryChecks(page)
+  if (pointer) await page.mouse.up()
+  else {
+    assert.ok(await start.evaluate(el => el === document.activeElement))
+    await page.keyboard.press('Enter')
+  }
+
+  await form.getByText(/正在核对权限目录/).waitFor()
+  const fields = delegation ? ['目标成员', '业务权限点'] : ['成员', '角色']
+  for (const name of fields) assert.ok(await field(form, name).isDisabled())
+  const preview = button(form, delegation ? '核对委派' : '预览授权')
+  assert.ok(await preview.isDisabled())
+  const time = field(form, '开始时间')
+  await time.fill('2031-01-01T12:00')
+  await time.press('Enter')
+  await resumeResponse(page)
+  await form.getByText(/正在核对权限目录/).waitFor({ state: 'hidden' })
+  assert.equal(await time.inputValue(), '2031-01-01T12:00')
+  for (const name of fields) assert.ok(await field(form, name).isEnabled())
+  assert.ok(await preview.isDisabled())
+}
+
+// Returning to a masked list still waits for the current read before
+// enabling its trigger or restoring focus.
 export async function checkAssignmentReturn(page, title) {
   const start = page.getByRole('button', { name: title, exact: true, disabled: false })
   const form = page.getByRole('region', { name: title, exact: true })
@@ -15,8 +45,7 @@ export async function checkAssignmentReturn(page, title) {
   page.on('request', record)
   try {
     for (const move of [false, true]) {
-      await start.press('Enter')
-      await field(form, '开始时间').fill('2031-01-01T12:00')
+      await openDuringCheck(page, start, form, title === '分配委派上限', move)
       await button(form, '取消分配').press('Enter')
       const dialog = await settledDialog(page, { name: '离开前处理未保存的修改' })
       // Return to the list before letting the newer checks complete.
