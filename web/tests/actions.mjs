@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { launch, recordBuild, withHost } from './runtime.mjs'
 import { auditLinks } from './audit-links.mjs'
-import { api, apply, assign, bootstrap, button, choose, enable, field, identifier, member, noOverflow, settledDialog, text } from './live.mjs'
+import { acknowledge, api, apply, assign, bootstrap, button, choose, enable, field, identifier, member, noOverflow, settledDialog, text } from './live.mjs'
 import { checkDeviceModules, checkPreflight, deviceAssembly, eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
 const tag = deviceAssembly('sensors')
@@ -200,7 +200,12 @@ try {
     assert.equal(await button(reader, '记录核对结果').count(), 0)
     await choose(controller, '现场核对结论', '已执行')
     await button(controller, '记录核对结果').click()
-    await apply(controller, operator.password)
+    const cancel = await settledDialog(controller)
+    await button(cancel, '取消').click()
+    await cancel.waitFor({ state: 'hidden' })
+    assert.equal((await list()).items[0].finding, '')
+    await button(controller, '记录核对结果').click()
+    await acknowledge(controller, '/actions/check/review')
     await controller.getByText(/人工确认已执行/).waitFor()
     await api(controller, url, 'actions/preview', intent)
     await noOverflow(controller)
@@ -321,7 +326,7 @@ try {
     await steps.getByRole('link', { name: '核对接入' }).click()
     await text(steps, '已有可信读数 · 1 项').waitFor()
     await button(controller, '强制下线').click()
-    await apply(controller, operator.password)
+    await acknowledge(controller, '/devices/review')
     await text(steps, '已断开，请重新连接').waitFor()
     await text(steps, '已核验并准入').waitFor()
     const older = left.generation()

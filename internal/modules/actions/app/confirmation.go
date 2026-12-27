@@ -105,7 +105,7 @@ func (s *Service) check(ctx context.Context, tx *sql.Tx, a access.Subject, id, f
 	return check{ID: id, Finding: finding, LateOutcome: v.LateOutcome, LateAt: v.LateAt}, nil
 }
 func (s *Service) ReviewCheck(ctx context.Context, in api.ActionCheck) (api.Ticket, error) {
-	return s.Confirm(ctx, in.Proof, "actions.reconcile", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+	return s.Acknowledge(ctx, "actions.reconcile", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
 		return s.check(ctx, tx, a, in.ID, in.Finding)
 	})
 }
@@ -116,7 +116,7 @@ func (s *Service) CheckResult(ctx context.Context, in api.ApplyCheck) (api.Devic
 		if err != nil {
 			return err
 		}
-		if err = s.Consume(ctx, tx, in.Token, "actions.reconcile", v); err != nil {
+		if err = s.ConsumeImpact(ctx, tx, in.Token, "actions.reconcile", v); err != nil {
 			return err
 		}
 		if _, err = tx.ExecContext(ctx, "UPDATE action_targets SET checked_by=?,checked_at=?,finding=? WHERE operation_id=?", a.Member, s.Bus.Now().UnixMilli(), in.Finding, in.ID); err != nil {

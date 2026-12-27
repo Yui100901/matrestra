@@ -102,9 +102,9 @@ func end(ctx context.Context, tx *sql.Tx, space, id, reason string, now int64) e
 // Record the exact current targets for confirmation. A limit below the
 // existing bound count is previewable, but must be resolved explicitly.
 type bindingPlan struct {
-	Affected, OverLimit, Displaced []string
-	Destination                    *api.Installation
-	DeviceRevision                 int64
+	Affected, OverLimit, Occupied, Displaced []string
+	Destination                              *api.Installation
+	DeviceRevision                           int64
 }
 
 func (s *Service) planBindings(ctx context.Context, tx *sql.Tx, space string, o *operation) error {

@@ -87,7 +87,7 @@
 ## 容易误计的业务输入
 
 - [凭据管理](../web/src/features/vault/Vault.tsx)的“新凭据内容”交给目标业务。它与同一弹窗的“当前登录密码”用途不同。
-- [告警通知](../web/src/features/notifications/Notifications.tsx)的 8 位邮箱验证码通过 `/notifications/email/verify-confirm` 验证收件地址。申请发送时另有 `verify-review`、`verify-request` 复核流程。
+- [告警通知](../web/src/features/notifications/Notifications.tsx)的 8 位邮箱验证码通过 `/notifications/email/verify-confirm` 验证收件地址。申请发送时由 `verify-review`、`verify-request` 核对目标并确认投递。邮箱归属码只能验证对应收件地址，不使用登录密码或验证器动态码。
 - [应用管理](../web/src/features/clients/Clients.tsx)的“新机器密钥”只读展示 `/clients/apply` 返回的业务秘密。它不要求操作者在该框输入自己的登录密码。
 
 ## 复验方法

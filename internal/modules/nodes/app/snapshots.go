@@ -195,6 +195,11 @@ func (s *Service) inspectSnapshot(ctx context.Context, tx *sql.Tx, a access.Subj
 }
 
 func (s *Service) ApprovalReview(ctx context.Context, in api.FreezeReview) (api.Ticket, error) {
+	// Reject stale, unauthorized and self approvals before checking a
+	// credential. Confirmation and commit each inspect the snapshot again.
+	if _, err := s.FreezeDetail(ctx, api.FreezeRef{ID: in.ID}); err != nil {
+		return api.Ticket{}, err
+	}
 	return s.Confirm(ctx, in.Proof, "nodes.groups.approve", "nodes.approve", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
 		return s.inspectSnapshot(ctx, tx, a, in.ID, true)
 	})

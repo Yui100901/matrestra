@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Alert, Button, Input, Select, Tag } from 'antd'
+import { Failure } from '../../api/client'
 import type { NodeDetail, SSHChange, SSHConfig, SSHRef } from '../../api/generated'
 import { PageLink } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
@@ -16,7 +17,8 @@ const states: Record<string, string> = {
   stale: '节点已变更，请重新配置', connected: '只读连通测试通过', unreachable: '连接超时或不可达', authentication_failed: '认证失败，请核对用户名和凭据版本',
 }
 const events: Record<string, string> = { configure: '配置接入', observe: '观测主机', trust: '核验通过' }
-const empty: SSHConfig = { endpointId: '', user: '', method: 'key', credentialId: '', version: 0 }
+const empty: SSHConfig = { endpointId: '', user: '', method: '', credentialId: '', version: 0 }
+const methodName = (method: string) => method === 'key' ? '远端私钥' : '远端密码'
 type Props = Context & { node: NodeDetail }
 
 function Connection({ account, client, node }: Props) {
@@ -41,6 +43,10 @@ function Connection({ account, client, node }: Props) {
     r.purpose === 'connection' && r.target === config.endpointId)
   const selected = choices?.find(r => r.credentialId === config.credentialId && r.version === config.version)
   const ref: SSHRef = { nodeId: node.id, nodeRevision: node.revision, revision: b?.revision ?? 0 }
+  const initial = b?.state === 'unconfigured'
+  const changed = initial || b?.state === 'stale' || b?.endpointId !== config.endpointId || b.user !== config.user ||
+    b.method !== config.method || b.credentialId !== config.credentialId || b.version !== config.version
+  const validUser = /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/.test(config.user)
   function reload() {
     report('')
     edit(undefined)
@@ -52,6 +58,26 @@ function Connection({ account, client, node }: Props) {
       const result = await client.call(operation, ref)
       reload()
       if (operation === 'sshObserve') report(result.status)
+    })
+  }
+  function prepare(change: SSHChange) {
+    report('')
+    void run(async () => {
+      if (change.action === 'configure' && initial) {
+        await client.call('sshApply', { change, token: '' })
+        reload()
+        return
+      }
+      // Re-read the pin before prompting for identity. The server checks the
+      // same revision, observation and authority at review and application.
+      const fresh = await client.call('sshDetail', { id: change.nodeId })
+      if (!fresh.actions.includes(change.action === 'trust' ? 'ssh.trust' : 'ssh.manage')) {
+        throw new Failure(403, { code: 'permission_denied', requestId: '' })
+      }
+      if (JSON.stringify(fresh.binding) !== JSON.stringify(b)) {
+        throw new Failure(409, { code: 'refresh_impact', requestId: '' })
+      }
+      review(change)
     })
   }
   if (query.error || query.data && !detail) return <Alert type="warning" title="SSH 接入状态暂不可用"
@@ -67,7 +93,7 @@ function Connection({ account, client, node }: Props) {
       {b.address && b.state !== 'stale' ? <>
         <strong>{b.user}@{b.address}</strong> · 凭据 v{b.version} · 节点修订 {b.nodeRevision}
         <div className={s.code}>当前观测　{b.observed.algorithm} {b.observed.fingerprint || '尚未观测'}</div>
-        <div className={s.code}>已信任　{b.trusted.algorithm} {b.trusted.fingerprint || '尚未核验'}</div>
+        <div className={s.code}>{b.state === 'trusted' ? '已信任' : '上次信任'}　{b.trusted.algorithm} {b.trusted.fingerprint || '尚未核验'}</div>
       </> : endpoints.length ? endpoints.map(e =>
         <div className={s.code} key={e.id}>{e.label} · {e.host} · 端口 {e.port}</div>) : <div>尚未登记 SSH 端点</div>}
       <div>最近连通测试 · {detail.probedAt && detail.probeStatus ?
@@ -81,7 +107,7 @@ function Connection({ account, client, node }: Props) {
       <div className={s.actions}>
         {can('observe') && b.address && b.state !== 'stale' && <Button disabled={busy} onClick={() => connect('sshObserve')}>观测主机指纹</Button>}
         {can('trust') && ['changed', 'pending'].includes(b.state) &&
-          <Button disabled={busy} onClick={() => review({ ...ref, action: 'trust', identity: b.observed, config: empty })}>核验主机指纹</Button>}
+          <Button disabled={busy} onClick={() => prepare({ ...ref, action: 'trust', identity: b.observed, config: empty })}>核验主机指纹</Button>}
         {can('probe') && usable && b.state === 'trusted' &&
           <Button disabled={busy} onClick={() => connect('sshProbe')}>只读连通测试</Button>}
       </div>
@@ -90,9 +116,9 @@ function Connection({ account, client, node }: Props) {
         <div className={s.fields}>
           <label className={s.field}>节点端点<Select aria-label="SSH 端点" value={endpoint?.id} placeholder="选择端点"
             options={endpoints.map(e => ({ value: e.id, label: e.label + ' · ' + e.host + ' · ' + e.port }))}
-            onChange={endpointId => edit({ ...empty, endpointId })} /></label>
+            onChange={endpointId => edit({ ...empty, endpointId, method: 'key' })} /></label>
           <label className={s.field}>登录用户<Input aria-label="SSH 登录用户" maxLength={64} value={config.user} onChange={e => edit({ ...config, user: e.target.value })} /></label>
-          <label className={s.field}>认证方式<Select aria-label="SSH 认证方式" options={[{ value: 'key', label: '私钥' }, { value: 'password', label: '密码' }]}
+          <label className={s.field}>认证方式<Select aria-label="SSH 认证方式" options={[{ value: 'key', label: '远端私钥' }, { value: 'password', label: '远端密码' }]}
             value={config.method} onChange={method => edit({ ...config, method })} /></label>
           <label className={s.field}>我的凭据引用<Select aria-label="连接凭据" value={selected?.referenceId} placeholder="选择获准的版本"
             options={choices?.map(r => ({ value: r.referenceId, label: r.credentialId + ' · v' + r.version }))} onChange={id => {
@@ -102,7 +128,11 @@ function Connection({ account, client, node }: Props) {
         </div>
         {endpoint && !choices?.length && <div className={s.note}>请向凭据管理员申请此端点的连接引用，轮换后需重新选择版本。<div className={s.code}>{endpoint.id}</div>
           <PageLink to="vault" label="为此端点分配引用" params={{ endpoint: endpoint.id, node: node.id }} /></div>}
-        <div><Button disabled={busy || !selected || !config.user || !endpoint} onClick={() => review({ ...ref, action: 'configure', config, identity: { algorithm: '', fingerprint: '' } })}>预览接入配置</Button></div>
+        {config.user && !validUser && <Alert type="error" title="登录用户须以英文字母或下划线开头，后续可含字母、数字、点、下划线和连字符。" />}
+        <div className={s.note}>使用凭据库中获准的远端密码或私钥。保存不会发起连接。</div>
+        <div><Button disabled={busy || !selected || !validUser || !endpoint || !changed}
+          onClick={() => prepare({ ...ref, action: 'configure', config, identity: { algorithm: '', fingerprint: '' } })}>
+          {initial ? '保存接入配置' : '核对接入变更'}</Button></div>
       </>)}
       {!!detail.history.length && <details><summary>核验记录 · 最近 {detail.history.length} 条</summary>
         {detail.history.map(h => <div className={s.row} key={h.revision}>
@@ -113,15 +143,26 @@ function Connection({ account, client, node }: Props) {
       </details>}
     </>}
     {plan && <Sensitive client={client} title={plan.action === 'trust' ? '核验主机指纹' : '确认 SSH 接入配置'}
-      danger={plan.action === 'trust' ? '请与服务器控制台或独立可信记录核对完整指纹。' : '保存后旧快照失效。更换端点或节点修订后需重新核验。'}
-      verify={proof => client.call('sshReview', { proof, change: plan })}
+      danger={plan.action === 'configure' ? '旧绑定和测试结果将失效。更换端点或节点修订后需重新观测并核验主机。' :
+        b.state === 'changed' ? '换绑可能把远端认证信息发送给冒名主机。请通过独立可信渠道核对完整指纹，再验证本人身份。' :
+          '请与服务器控制台或独立可信记录核对完整指纹。确认后允许使用获准的凭据连接此主机。'}
+      {...(plan.action === 'trust' && b.state === 'changed' ? {
+        verify: proof => client.call('sshReview', { proof, change: plan }),
+      } : {
+        acknowledge: () => client.call('sshReview', { change: plan }),
+      })}
       submit={async token => { await client.call('sshApply', { token, change: plan }); reload() }}
       close={() => review(undefined)}>
       <div className={s.note}>{node.name} · 修订 {node.revision}
-        {plan.action === 'trust' ? <><div>{b?.address}</div><div className={s.code}>之前　{b?.trusted.fingerprint || '未信任'}</div>
+        <div className={s.code}>节点　{node.id}</div>
+        {plan.action === 'trust' ? <><div>{b.address}</div><div className={s.code}>之前　{b.trusted.algorithm} {b.trusted.fingerprint || '未信任'}</div>
           <div className={s.code}>待核验　{plan.identity.algorithm} {plan.identity.fingerprint}</div></> :
-          <><div>{plan.config.user}@{endpoint?.host} · 端口 {endpoint?.port} · {plan.config.method === 'key' ? '私钥' : '密码'}</div>
-            <div className={s.code}>{plan.config.credentialId} · v{plan.config.version}</div></>}
+          <><div className={s.code}>原配置　{b.user}@{b.address} · {methodName(b.method)}</div>
+            <div className={s.code}>端点　{b.endpointId}</div>
+            <div className={s.code}>凭据　{b.credentialId} · v{b.version}</div>
+            <div className={s.code}>新配置　{plan.config.user}@{endpoint?.host} · 端口 {endpoint?.port} · {methodName(plan.config.method)}</div>
+            <div className={s.code}>端点　{plan.config.endpointId}</div>
+            <div className={s.code}>凭据　{plan.config.credentialId} · v{plan.config.version}</div></>}
       </div>
     </Sensitive>}
   </section>

@@ -11,6 +11,7 @@ import { NavigationContext, nodeHref, PageLink, type WorkspaceSelection } from '
 import { useVisits } from '../../patterns/visits'
 import { LoadState } from '../../ui'
 import Security from './Security'
+import GlobalSearch from './GlobalSearch'
 import Home, { section } from './Home'
 import { workspaceMenu } from './menuLayout'
 import s from './account.module.css'
@@ -60,7 +61,7 @@ export default function Workspace(props: Context) {
     project: history.state?.reselectProject ? null : undefined,
   }), [client, account.space.id, account.member.id])
   const [recent, remember] = useState<string[]>([])
-  const { entry, route, navigate, openSection, replaceQuery, returnPath } = useVisits()
+  const { entry, route, navigate, openSection, openSearchResult, replaceQuery, returnPath } = useVisits()
   const previous = returnPath && links.find(v => v.href === returnPath ||
     (v.id === 'home' && ['/', '/console', '/console/'].includes(returnPath)))
   const [local, localReturn] = useState(false)
@@ -140,6 +141,8 @@ export default function Workspace(props: Context) {
         : <small>唯一可用空间</small>)}
     </div>}
     actions={<>
+      {!passwordPrompt && <GlobalSearch key={account.space.id + '/' + account.member.id + '/' + account.revision + '/' + props.generation + '/' + entry.id}
+        client={client} links={links} navigate={openSearchResult} />}
       {!passwordPrompt && <Dropdown trigger={['click']} menu={{
         items: menu.personal.map(p => ({
           key: p.href, icon: <span aria-hidden="true">{p.icon}</span>, label: p.accountLabel ?? p.label,
