@@ -79,7 +79,7 @@ try {
       await text(owner, '当前没有可见服务器。请先登记服务器节点，核对节点与 SSH 授权。').waitFor()
       assert.equal(await text(owner, '大厅灯具').count(), 0)
       await owner.getByRole('link', { name: '登记服务器' }).click()
-      await text(owner, '正在登记服务器节点，请添加 SSH 端点并填写地址和端口。').waitFor()
+      await text(owner, '正在登记服务器节点，可先建档，也可填写 SSH 地址和端口。').waitFor()
       await noOverflow(owner)
       const definition = await api(owner, url, 'nodes/types/publish', {
         definition: { name: '构建节点', kind: 'server', schema: { properties: [], events: [], actions: [] } },

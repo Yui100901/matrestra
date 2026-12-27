@@ -14,7 +14,7 @@ import { Review } from '../../patterns/Review'
 import Sensitive from '../../patterns/Sensitive'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
-import { has, kinds } from './labels'
+import { has, kinds, typeTitle } from './labels'
 import { Contract } from './Schema'
 import EndpointFields from './EndpointFields'
 import RegisterNode, { type Intake } from './RegisterNode'
@@ -97,6 +97,7 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
   useDraft(!!draft)
   const matches = list.data?.filter(n => (n.name + ' ' + n.id).toLowerCase().includes(keyword.trim().toLowerCase()))
   const latest = types.data?.find(v => v.id === draft?.typeId)
+  const pinned = types.data?.find(t => t.id === detail?.typeId && t.version === detail.version)
   const schema = latest && draft?.version === latest.version ? latest.schema : detail?.schema
   const manage = detail && manageable.has(detail.id)
   const close = () => { clear(); preview(undefined) }
@@ -137,6 +138,7 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
   return <div className={s.stack}>
     <PageHeader title={intake ? '登记节点' : '节点清单'} description="登记固定身份和多端点地址。保存节点时不会连接设备。"
       actions={!node && !draft && !intake && <>
+        {canCreate && <Button disabled={groupPreview.busy} onClick={() => navigate('/console/nodes?register=server')}>登记服务器</Button>}
         {account.permissions.includes('nodes.import') &&
           <Button disabled={groupPreview.busy} onClick={() => requestLeave(() => {
             replaceQuery(q => { q.delete('register'); q.set('import', '1') })
@@ -213,7 +215,7 @@ export default function Nodes({ nodePanel: Extension, ...context }: Context & { 
           {endpoints.actionReceipts && granted('actions', 'actions.read') && (detail.kind === 'device' || !!detail.schema.actions.length) &&
             <RecentActions key={detail.id} client={client} node={detail.id} />}
           <NodeProfile detail={detail} client={client} canReadType={has(account, 'nodes.types')}
-            typeName={types.data?.find(t => t.id === detail.typeId && t.version === detail.version)?.name} />
+            typeName={pinned && typeTitle(pinned)} />
           {canCreate && <div><Button disabled={busy} onClick={() => start(detail)}>按同类新增</Button></div>}
           {manage && <div className={s.actions}>
             <Button type="primary" disabled={busy} onClick={() => begin({ action: 'update', id: detail.id, revision: detail.revision, name: detail.name,

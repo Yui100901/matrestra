@@ -6,6 +6,7 @@ import CopyableID from '../../patterns/CopyableID'
 import { useQuery } from '../../patterns/useQuery'
 import { Details } from '../../patterns/Review'
 import { LoadState } from '../../ui'
+import { typeTitle } from './labels'
 import { Contract } from './Schema'
 import s from '../../patterns/Fields.module.css'
 
@@ -23,7 +24,7 @@ type TypeAccess = { client: Client; canReadType: boolean }
 export function NodeProfile({ detail, client, canReadType, typeName }: TypeAccess & { detail: NodeDetail; typeName?: string }) {
   // A node can pin an older version than the type directory currently shows.
   const definition = useQuery(client, 'nodeVersion', { id: detail.typeId, version: detail.version }, canReadType && !typeName)
-  const name = typeName || definition.data?.name
+  const name = typeName || (definition.data && typeTitle(definition.data))
   return <>
     <Details values={[
       ['节点类型', <>{name && <strong>{name} </strong>}<CopyableID value={detail.typeId} label="复制类型标识" /></>],
