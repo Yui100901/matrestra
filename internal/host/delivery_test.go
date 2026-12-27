@@ -83,11 +83,21 @@ func localRepository(t *testing.T, h *projectLab, id string, user api.Member, ac
 }
 func (h *deliveryLab) configure(t *testing.T, d api.RepoSet) api.RepoSet {
 	t.Helper()
-	review, err := h.svc.Review(h.actor, api.RepoReview{Set: d, Proof: operatorProof()})
-	if err != nil {
-		t.Fatal(err)
+	in := api.RepoApply{Set: d}
+	if d.Revision > 0 {
+		impact, err := h.svc.PreviewSources(h.actor, d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if impact.RequiresConfirmation {
+			review, err := h.svc.Review(h.actor, api.RepoReview{Set: d})
+			if err != nil {
+				t.Fatal(err)
+			}
+			in.Token = review.Token
+		}
 	}
-	v, err := h.svc.Apply(h.actor, api.RepoApply{Set: d, Token: review.Token})
+	v, err := h.svc.Apply(h.actor, in)
 	if err != nil {
 		t.Fatal(err)
 	}

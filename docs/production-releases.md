@@ -18,10 +18,13 @@
 | 根路径 | ReleaseQuery | 按项目分页，每页最多 50 条，未提交预览仅本人可见 |
 | `/preview` | ReleaseInput | 读取实际基线，固定原件元数据、主机、服务、策略、顺序与授权。只读预览不部署 |
 | `/detail` | ReleaseRef | 返回最新修订、可用操作、目标结果、最近 20 条原件核验和审计索引 |
-| `/review` | ReleaseReview | 对指定修订的操作、意见、账号与服务端快照二次验证 |
-| `/apply` | ReleaseApply | 原子消费确认票据，返回新的申请修订。执行还会入队并预占所有目标 |
+| `/check` | ReleaseCommand | 预检指定修订、权限和操作条件，不签发票据 |
+| `/review` | ReleaseReview | 批准与执行验证身份，拒绝与撤回仅确认影响。票据绑定本次操作、修订、意见、账号与服务端快照 |
+| `/apply` | ReleaseApply | 提交申请时直接写入，其余操作原子消费对应的一次性票据。返回新修订。只有执行会预占目标并入队 |
 
-- 提交 `request`，独立决定 `approve` 或 `reject` 时必须写明依据。原申请人可在执行前用 `withdraw` 撤回。批准后只有原申请人可以 `execute`，不允许换部署内容。变更用途、目标、输入或原件需新申请。
+- 只有预览人可直接「提交申请」（`request`）。此时仅送独立审批，无需再次验证身份，也不会开始部署。
+- 审批人必须写明依据。批准 `approve` 会授权后续切换，须核对目标顺序、原件、风险和意见，验证当前登录密码和已绑定的动态码。驳回 `reject` 只需确认一次。原申请人可在执行前选择「撤回申请」（`withdraw`），确认后原批准随之失效。
+- 批准后只有原申请人可 `execute`，生产发布和原件回滚都要单独验证身份。不能换部署内容。变更用途、目标、输入或原件需新申请。
 - 从预览开始 30 分钟内完成。执行前再读实际基线，在取得目标锁后和每次发送、切换前后重新核对。撤权再授、策略变化、超时或基线变化时旧批准失效。不可将服务端拒绝当成权限配置完成。
 - 每次按指定顺序最多 10 个不同的物理目标，每批一台。健康检查未通过会暂停，后续批次释放预占并记为跳过。暂停是本次申请的终态，不能重放批准。回执不明时先去「跨机部署」核对，严禁猜测实际状态。按申请标识、事件标识组成的审计索引关联执行和回执。
 
@@ -44,4 +47,8 @@
 
 - A 从 `db6914c38842ba2099a691e1de9db1710b33c26f` 构建。恢复前后原件 `LZOSISK67GHUAHQT37QFJ2FJJU`、构建 `22THQODQILXAC6VKDCUUWTUDEU`、SHA-256 `559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd` 一致。
 - B 对应 `e6d566c221fdbc2f7a8785198fa56ac75993338c`，构建 `EZPL2NUMLWKILCFTJVKPVWYQC7`，暂停索引 `ZQQNWUIABIM6TNV6WWHS3GRAKD.5Y6BLMLRBQXCGWJLCWKSEL3Z6U`。未执行数据库恢复、生产切换、容器应用或 AI 写操作。
-- `TestReleaseConsole` 在 delivery 与 complete 页面上使用两个独立真实浏览器会话、实际权限和 SQL 状态机，SSH 边界使用测试替身。`TestProductionRelease` 系列覆盖并发、身份、撤权、过期、凭据与目标修订、原件损坏或丢失、实际基线漂移、丢回执与重启。`TestOpsProductionBlockAtPreviewAndDispatch` 覆盖通用运维入口和排队后重验。
+
+## 控制台和服务端回归
+
+- `TestReleaseConsole` 在 delivery 与 complete 页面上使用独立浏览器会话、实际权限和 SQL 状态机，SSH 边界使用测试替身。子测试 `definition_saves` 验证普通授权成员和安装管理员各自在绑定动态码前后保存定义、取消和确认影响。子测试 `production_releases` 验证独立申请、审批和执行。先构建相应前端，再从仓库根目录运行 `MATRESTRA_TEST_RELEASE_WEB=delivery go test -count=1 -run '^TestReleaseConsole$' ./internal/host`，完整装配将变量设为 `complete`。
+- `TestProductionRelease` 系列覆盖并发、身份、撤权、过期、凭据与目标修订、原件损坏或丢失、实际基线漂移、丢回执与重启。`TestOpsProductionBlockAtPreviewAndDispatch` 覆盖通用运维入口和排队后重验。

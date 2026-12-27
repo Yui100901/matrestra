@@ -58,21 +58,31 @@ func (s *Service) fire(ctx context.Context, j work.Job) (work.Command, error) {
 	}, nil
 }
 
+func (s *Service) inspectPoll(ctx context.Context, tx *sql.Tx, a access.Subject, in api.RepoHookRef) (hook, error) {
+	h, err := loadHook(ctx, tx, in.ID)
+	if err != nil {
+		return h, err
+	}
+	if h.Sources.Actor != a || h.Config.Method != "poll" {
+		return h, access.ErrDenied
+	}
+	if h.Config.Revision != in.Revision {
+		return h, access.ErrConflict
+	}
+	return h, s.ready(ctx, tx, h)
+}
+
 func (s *Service) Poll(ctx context.Context, in api.RepoHookRef) (api.RepoReceipt, error) {
 	var h hook
 	err := s.Run(ctx, "delivery.poll", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		var err error
-		h, err = loadHook(ctx, tx, in.ID)
+		h, err = s.inspectPoll(ctx, tx, a, in)
 		if err != nil {
 			return err
 		}
-		if h.Sources.Actor != a || h.Config.Method != "poll" {
-			return access.ErrDenied
-		}
-		if h.Config.Revision != in.Revision {
-			return access.ErrConflict
-		}
-		return s.ready(ctx, tx, h)
+		// A manual poll may admit a graph run. Spend the ticket for this exact
+		// binding and baseline before fetching, then recheck both before admission.
+		return s.ConsumeImpact(ctx, tx, in.Token, "delivery.poll", h)
 	})
 	if err != nil {
 		return api.RepoReceipt{}, err

@@ -107,12 +107,19 @@ func same(f, live snapshot) bool {
 	return reflect.DeepEqual(f, live)
 }
 
-func (s *Service) validate(ctx context.Context, tx *sql.Tx, f snapshot) error {
+func planRevision(ctx context.Context, tx *sql.Tx, f snapshot) (int64, error) {
+	var revision int64
 	if d := f.Change.Definition; d.ID != "" {
-		var revision int64
-		if err := tx.QueryRowContext(ctx, "SELECT revision FROM ops_plans WHERE space_id=? AND id=? AND member=?", f.Actor.Space, d.ID, f.Actor.Member).Scan(&revision); err != nil || revision != d.Revision {
-			return access.ErrConflict
+		if err := tx.QueryRowContext(ctx, "SELECT revision FROM ops_plans WHERE space_id=? AND id=? AND member=?", f.Actor.Space, d.ID, f.Actor.Member).Scan(&revision); err != nil {
+			return 0, access.ErrConflict
 		}
+	}
+	return revision, nil
+}
+
+func (s *Service) validate(ctx context.Context, tx *sql.Tx, f snapshot) error {
+	if rev, err := planRevision(ctx, tx, f); err != nil || rev != f.Change.Definition.Revision {
+		return access.ErrConflict
 	}
 	if id := f.Change.Definition.SnapshotID; id != "" {
 		if s.CheckFrozen == nil {
@@ -135,8 +142,32 @@ func (s *Service) validate(ctx context.Context, tx *sql.Tx, f snapshot) error {
 func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, ch api.OpsChange) (confirmation, error) {
 	var p confirmation
 	var previous *snapshot
+	if ch.RequestID != "" {
+		create := ch.Action == "save" && ch.Definition.ID == ""
+		if !create && ch.Action != "run" {
+			return p, access.ErrInvalid
+		}
+		id, err := access.CreationID(a, "ops."+ch.Action, ch.RequestID)
+		if err != nil {
+			return p, err
+		}
+		// A previous receipt may have been lost. Reject reuse before
+		// another preflight or password challenge, and again at apply.
+		var used bool
+		if create {
+			err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM ops_plans WHERE space_id=? AND id=?)", a.Space, id).Scan(&used)
+		} else {
+			err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM ops_runs WHERE space_id=? AND id=?)", a.Space, id).Scan(&used)
+		}
+		if err != nil {
+			return p, err
+		}
+		if used {
+			return p, access.ErrConflict
+		}
+	}
 	if ch.Action == "run" || ch.Action == "save" {
-		if ch.Run.ID != "" || ch.Node != "" || ch.Outcome != "" || ch.Evidence != "" {
+		if ch.Run != (api.OpsRef{}) || ch.Node != "" || ch.Outcome != "" || ch.Evidence != "" {
 			return p, access.ErrInvalid
 		}
 		d := ch.Definition
@@ -150,12 +181,15 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, ch 
 			if old.Change.Definition.Revision != d.Revision || ch.Action == "run" && old.Change.Definition.SnapshotID != "" && d.SnapshotID == "" {
 				return p, access.ErrConflict
 			}
-			if old.Change.Definition.Cron != "" && ch.Action == "save" {
-				for _, node := range old.Change.Definition.Nodes {
-					if err := s.Demand(ctx, tx, "ops.schedule", scope(node)); err != nil {
-						return p, err
-					}
+			if ch.Action == "save" {
+				p.Affected, err = s.affected(ctx, tx, a, d)
+				if err != nil {
+					return p, err
 				}
+			}
+			if old.Change.Definition.Cron != "" && ch.Action == "save" {
+				prev := old.Change.Definition
+				p.Previous = &api.OpsSchedule{Name: prev.Name, Nodes: prev.Nodes, Cron: prev.Cron, Zone: prev.Zone, Missed: prev.Missed}
 			}
 		} else if d.Revision != 0 {
 			return p, access.ErrInvalid
@@ -168,18 +202,38 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, ch 
 		if r.Frozen.Actor != a {
 			return p, access.ErrDenied
 		}
-		if r.Summary.OpsRef != ch.Run || r.Summary.Status == "running" {
+		if r.Summary.OpsRef != ch.Run || r.Summary.Status == "running" || r.Summary.Stopped > 0 {
 			return p, access.ErrConflict
 		}
 		switch ch.Action {
+		case "retire":
+			return s.retirement(ctx, tx, a, r, ch)
 		case "resume", "retry":
-			if ch.Node != "" || ch.Outcome != "" || ch.Evidence != "" || r.Summary.Unconfirmed != 0 || len(domain.Next(r.Results, ch.Action == "retry")) == 0 {
+			if ch.Node != "" || ch.Outcome != "" || ch.Evidence != "" || r.Summary.Unconfirmed != 0 {
+				return p, access.ErrConflict
+			}
+			// An obsolete pause can only be released via explicit retirement.
+			// Do not enqueue a doomed job just to remove the overlap guard.
+			p.PlanRevision, err = planRevision(ctx, tx, r.Frozen)
+			if err != nil {
+				return p, err
+			}
+			if r.Summary.Status == "paused" && p.PlanRevision != r.Frozen.Change.Definition.Revision {
+				return p, access.ErrConflict
+			}
+			for _, v := range r.Results {
+				if domain.Eligible(v, ch.Action == "retry") {
+					p.Selected = append(p.Selected, v.Node)
+				}
+			}
+			if len(p.Selected) == 0 {
 				return p, access.ErrConflict
 			}
 		case "resolve":
 			if (ch.Outcome != "success" && ch.Outcome != "failed") || !domain.ID.MatchString(ch.Evidence) || !slices.ContainsFunc(r.Results, func(v api.OpsResult) bool { return v.Node == ch.Node && v.Status == "unknown" }) {
 				return p, access.ErrInvalid
 			}
+			p.Selected = []string{ch.Node}
 		default:
 			return p, access.ErrInvalid
 		}
@@ -205,8 +259,22 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, ch 
 		}
 	}
 	checks := []access.ObjectCheck{}
+	// Removing a target or the entire schedule needs live scheduling
+	// authority over every old target, even when the new list is disjoint.
+	if p.Previous != nil {
+		for _, node := range p.Previous.Nodes {
+			checks = append(checks, access.ObjectCheck{Point: "ops.read", Target: scope(node)}, access.ObjectCheck{Point: "ops.schedule", Target: scope(node)})
+		}
+	}
+	points := []string{"ops.read", domain.Point(ch.Definition.Kind), "ssh.use"}
+	if ch.Definition.Cron != "" {
+		points = append(points, "ops.schedule")
+	}
+	if ch.Action == "resolve" {
+		points = append(points, "ops.reconcile")
+	}
 	for _, node := range ch.Definition.Nodes {
-		for _, point := range []string{"ops.read", domain.Point(ch.Definition.Kind), "ssh.use"} {
+		for _, point := range points {
 			checks = append(checks, access.ObjectCheck{Point: point, Target: scope(node)})
 		}
 	}
@@ -276,7 +344,7 @@ func (s *Service) Preview(ctx context.Context, ch api.OpsChange) (api.OpsPreview
 	if err != nil {
 		return api.OpsPreview{}, err
 	}
-	return api.OpsPreview{ID: p.ID, Action: ch.Action, Definition: f.Change.Definition, Targets: f.Targets, Excluded: p.Excluded, ExpiresAt: p.Expires}, nil
+	return p.preview(), nil
 }
 
 func (s *Service) match(ctx context.Context, tx *sql.Tx, a access.Subject, p confirmation) error {
@@ -287,7 +355,9 @@ func (s *Service) match(ctx context.Context, tx *sql.Tx, a access.Subject, p con
 	if err != nil {
 		return err
 	}
-	if p.Stamp != live.Stamp || !slices.Equal(p.Excluded, live.Excluded) || !same(p.Frozen, live.Frozen) {
+	if p.Stamp != live.Stamp || !slices.Equal(p.Excluded, live.Excluded) || !slices.Equal(p.Selected, live.Selected) ||
+		!reflect.DeepEqual(p.Replacement, live.Replacement) || !slices.Equal(p.Bindings, live.Bindings) ||
+		p.PlanRevision != live.PlanRevision || !reflect.DeepEqual(p.Previous, live.Previous) || !reflect.DeepEqual(p.Affected, live.Affected) || !same(p.Frozen, live.Frozen) {
 		return access.ErrConflict
 	}
 	return nil
@@ -298,9 +368,4 @@ func (s *Service) ticket(ctx context.Context, tx *sql.Tx, a access.Subject, id s
 		return p, err
 	}
 	return p, s.match(ctx, tx, a, p)
-}
-func (s *Service) Review(ctx context.Context, in api.OpsReview) (api.Ticket, error) {
-	return s.Confirm(ctx, in.Proof, "ops.apply", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
-		return s.ticket(ctx, tx, a, in.ID)
-	})
 }

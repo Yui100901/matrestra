@@ -2,29 +2,50 @@ import NextStep from '../../patterns/NextStep'
 import { DeliveryCheck, DeliveryLink, ServerSetup, useDeliveryScope } from './Prerequisites'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input, Select, Tag } from 'antd'
-import type { Artifact, DeployConfig, DeployPlan, Deployment, DeploymentPage, Project, ProjectDetail, TargetPage } from '../../api/generated'
+import type { Artifact, DeployConfig, DeployPlan, DeployTarget, DeploymentPage, Project, ProjectDetail, TargetImpact, TargetPage } from '../../api/generated'
 import { Client, reason } from '../../api/client'
 import { LoadState, Panel } from '../../ui'
 import Sensitive from '../../patterns/Sensitive'
 import { requestLeave, useDraft } from '../../patterns/useDraft'
 import { useAction } from '../../patterns/useAction'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
-import DeploymentDetail, { validDeploymentId } from './DeploymentDetail'
+import { newRequestId } from '../../api/requestId'
+import DeploymentDetail, { Reconcile, validDeploymentId } from './DeploymentDetail'
 import { machines, version } from './machines'
 import { ArtifactPicker, PlanFacts, Progress, stageName } from './Plans'
 import s from '../../patterns/Fields.module.css'
 
 type TargetProps = { client: Client, detail: ProjectDetail, data: TargetPage, reload: () => void }
 
+function TargetFacts({ target: v, title }: { target: DeployTarget, title: string }) {
+  return <div className={s.note}>
+    <strong>{title} · {v.name}</strong> · {stageName(v.stage)} · {v.probe ? '健康检查' : '完整性核验'}
+    <div className={s.code}>节点 {v.machine.target} · 主机 {v.fingerprint}</div>
+    <div className={s.code}>服务 {v.service} · 目录 {v.path} · 策略 {v.policyRevision} · 凭据 v{v.credentialVersion}</div>
+  </div>
+}
+
 function Targets({ client, detail, data, reload }: TargetProps) {
   const [draft, edit] = useState<DeployConfig>()
-  const [review, confirm] = useState<DeployConfig>()
+  const [review, confirm] = useState<{ config: DeployConfig, impact: TargetImpact }>()
+  const before = data.targets.find(v => v.id === review?.config.id)
+  const { busy, run, error, clear } = useAction()
+  const [requestId, renew] = useState(newRequestId)
+  const save = async (config: DeployConfig, token?: string) => {
+    await client.call('targetApply', { config, token, requestId: config.id ? undefined : requestId })
+    edit(undefined)
+    reload()
+  }
   useDraft(!!draft)
   const options = machines(detail)
   const first = options[0]
   const selected = options.find(v => v.value === draft?.machine.reference)
   return <Panel title="部署目标" extra={!draft && data.canConfigure && first &&
-    <Button onClick={() => edit({ projectId: detail.project.id, name: '', service: '', id: '', revision: 0, machine: first.use })}>新建部署目标</Button>}>
+    <Button onClick={() => {
+      clear()
+      renew(newRequestId())
+      edit({ projectId: detail.project.id, name: '', service: '', id: '', revision: 0, machine: first.use })
+    }}>新建部署目标</Button>}>
     {!draft && data.canConfigure && !first && <ServerSetup detail={detail} purpose="部署" />}
     {!draft && !data.targets.length && (!data.canConfigure || first) && <NextStep kind={data.canConfigure ? 'empty' : 'readonly'}
       message={data.canConfigure ? '请新建部署目标并核对目标主机的部署目录和环境策略。' : '请申请目标配置权限或联系管理员准备部署目标。'}
@@ -35,9 +56,9 @@ function Targets({ client, detail, data, reload }: TargetProps) {
         <div className={s.code}>{v.path} · {version(v)}</div>
         <div className={s.code}>主机 {v.fingerprint} · 策略 {v.policyRevision}</div>
       </div>
-      {data.canConfigure && <Button onClick={() => edit({
+      {data.canConfigure && <Button onClick={() => { clear(); edit({
         id: v.id, revision: v.revision, name: v.name, machine: v.machine, projectId: v.projectId, service: v.service,
-      })}>编辑目标</Button>}
+      }) }}>编辑目标</Button>}
     </div>)}
     {draft && <div className={s.stack}>
       <div className={s.fields}>
@@ -48,17 +69,27 @@ function Targets({ client, detail, data, reload }: TargetProps) {
         }} /></div>
         <label className={s.field}>服务目录<Input aria-label="服务目录" maxLength={40} value={draft.service} placeholder="web_app" onChange={e => edit({ ...draft, service: e.target.value })} /></label>
       </div>
-      <div className={s.note}>服务目录使用小写字母开头，可含数字与下划线。根路径、生产保护和健康检查由主机策略决定。</div>
+      <div className={s.note}>保存只登记目标，不会连接服务器或切换版本。服务目录使用小写字母开头，可含数字与下划线。根路径、生产保护和健康检查由主机策略决定。</div>
+      {error && <Alert type="error" title={error} />}
       <div className={s.actions}>
-        <Button disabled={!selected || !draft.name.trim() || !/^[a-z][a-z0-9_]{0,39}$/.test(draft.service)} onClick={() => selected && confirm({ ...draft, machine: selected.use })}>复核目标</Button>
-        <Button onClick={() => edit(undefined)}>取消</Button>
+        <Button type="primary" loading={busy} disabled={!selected || !draft.name.trim() || !/^[a-z][a-z0-9_]{0,39}$/.test(draft.service)}
+          onClick={() => selected && void run(async () => {
+            const config = { ...draft, machine: selected.use }
+            if (config.id) confirm({ config, impact: await client.call('targetPreview', config) })
+            else await save(config)
+          })}>{draft.id ? '预览目标变更' : '保存部署目标'}</Button>
+        <Button disabled={busy} onClick={() => edit(undefined)}>取消</Button>
       </div>
     </div>}
-    {review && <Sensitive client={client} title="复核部署目标" danger="目标修订变更后旧计划无法继续。请核对项目、服务器和服务目录。"
-      verify={proof => client.call('targetReview', { proof, config: review })}
-      submit={async token => { await client.call('targetApply', { token, config: review }); edit(undefined); reload() }} close={() => confirm(undefined)}>
-      <div className={s.note}>{detail.project.name} · {selected?.label} · {review.service}</div>
-      <div className={s.code}>节点 {review.machine.target} · 目标 {review.name} · 修订 {review.revision + 1}</div>
+    {review && before && <Sensitive client={client} title="确认部署目标变更" danger="旧计划无法转向新目标。未执行的计划与申请需重新预览，固定旧修订的执行图也需更新。"
+      acknowledge={() => client.call('targetReview', { config: review.config })}
+      unchanged={async () => JSON.stringify(await client.call('targetPreview', review.config)) === JSON.stringify(review.impact)}
+      submit={token => save(review.config, token)} close={() => confirm(undefined)}>
+      <strong>{detail.project.name} · 目标 {before.id} · 修订 {before.revision} → {before.revision + 1}</strong>
+      <div>受影响的有效测试计划 {review.impact.plans} 个、生产申请和预览 {review.impact.releases} 个。</div>
+      <TargetFacts target={before} title="变更前" />
+      <TargetFacts target={review.impact.target} title="变更后" />
+      <span className={s.code}>SSH 账号 {review.impact.user}</span>
     </Sensitive>}
   </Panel>
 }
@@ -76,7 +107,6 @@ export default function Deployments({ client, project }: { client: Client, proje
   const [artifact, choose] = useState<Artifact>()
   const [targetId, target] = useState<string>()
   const [plan, preview] = useState<DeployPlan>()
-  const [review, inspect] = useState<Deployment>()
   const { run, busy, error: actionError } = useAction()
   const inspecting = invalid || opened !== null
   useDraft(!!artifact || !!targetId)
@@ -157,22 +187,17 @@ export default function Deployments({ client, project }: { client: Client, proje
       {history?.items.map(v => <div key={v.id} className={s.row}>
         <Progress item={v} />
         <PageLink to="delivery" params={address(v.id)} label="查看详情" />
-        {targets?.canReconcile && ['running', 'review'].includes(v.status) && <Button onClick={() => inspect(v)}>核对目标</Button>}
+        {targets?.canReconcile && ['running', 'review'].includes(v.status) && <Reconcile client={client} item={v} reload={reload} />}
       </div>)}
       {history && (!!offset || history.more) && <div className={s.actions}>
         <Button disabled={!offset} onClick={() => move(offset - 50)}>上一页</Button>
         <Button disabled={!history.more} onClick={() => move(offset + 50)}>下一页</Button>
       </div>}
     </Panel>
-    {plan && <Sensitive client={client} title="确认跨机部署" danger="传输核验后切换目标生效版本。若回执不明，请先核对目标。"
-      verify={proof => client.call('deployReview', { ref: toRef(plan), proof })}
+    {plan && <Sensitive client={client} title="确认跨机部署" danger="将传输原件并切换这台测试机的生效版本。健康检查失败不会自动恢复。回执不明时请先核对目标。"
+      acknowledge={() => client.call('deployReview', { ref: toRef(plan) })}
       submit={async token => { await client.call('deployApply', { ref: toRef(plan), token }); choose(undefined); target(undefined); reload() }} close={() => preview(undefined)}>
       <PlanFacts plan={plan} /><span>有效期至 {new Date(plan.expiresAt).toLocaleString()}</span>
-    </Sensitive>}
-    {review && <Sensitive client={client} title="核对部署回执" danger="需要先等待工作进程退出。未切换的版本会作废，已切换的版本将核对摘要与健康记录。"
-      verify={proof => client.call('deployCheckReview', { ref: toRef(review), proof })}
-      submit={async token => { await client.call('deployCheck', { ref: toRef(review), token }); reload() }} close={() => inspect(undefined)}>
-      <PlanFacts plan={review} />
     </Sensitive>}
   </div>
 }

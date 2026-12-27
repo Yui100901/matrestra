@@ -41,7 +41,7 @@ func TestLogSubscriptions(t *testing.T) {
 		})}}
 	save := func(v api.LogSource) api.LogSource {
 		t.Helper()
-		review, err := s.Review(owner, api.LogReview{Source: v, Proof: operatorProof()})
+		review, err := s.Review(owner, api.LogReview{Source: v})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -122,4 +122,105 @@ func TestLogSubscriptions(t *testing.T) {
 	if _, err := s.Poll(viewers[0], newer); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("collector revoked", err)
 	}
+}
+
+func TestLogSourceDraftAndCollectorImpact(t *testing.T) {
+	h := featureFixture(t, catalog.Bundle, services.Bundle, logs.Bundle)
+	member, actor, grant := h.operator(t, "collect", "services.read", "logs.read", "logs.create", "logs.collect", "logs.manage")
+	_, editor, _ := h.operator(t, "register", "services.read", "logs.create", "logs.manage", "logs.read")
+	second := mustLogin(t, h.s, "east", "collect", operatorProof().Password)
+	adapter := stream.Stored(h.runtime(), "services", func(_ context.Context, _ *sql.Tx, _ string, v api.LogSource) (access.ObjectCheck, error) {
+		if v.Target == "missing" {
+			return access.ObjectCheck{}, sql.ErrNoRows
+		}
+		return access.ObjectCheck{Point: "services.read", Target: service.Scope(v.Target)}, nil
+	}, func(context.Context, *sql.Tx, string, string, contract.Cursor) (contract.Batch, error) {
+		t.Fatal("saving a source must not read logs")
+		return contract.Batch{}, nil
+	})
+	s := &stream.Service{Runtime: h.runtime(), Providers: map[string]stream.Adapter{"task": adapter}}
+	v := api.LogSource{Name: "手动登记", Kind: "task", Target: "T-01"}
+	denied := func(ctx context.Context, source api.LogSource, token string, want error) {
+		t.Helper()
+		out, err := s.Apply(ctx, api.LogApply{Source: source, Token: token})
+		if !errors.Is(err, want) || out.ID != "" {
+			t.Fatal("unexpected outcome", source.Kind, err)
+		}
+	}
+	bad := v
+	bad.Target = "示例 错误编号"
+	denied(editor, bad, "", access.ErrInvalid)
+	bad.Target = "missing"
+	denied(editor, bad, "", access.ErrDenied)
+	bad = v
+	bad.NotifyCollector = true
+	denied(editor, bad, "", access.ErrInvalid)
+	saved, err := s.Apply(editor, api.LogApply{Source: v})
+	if err != nil || saved.Enabled || saved.Revision != 1 || saved.ID == "" {
+		t.Fatal(saved, err)
+	}
+	denied(editor, v, "", access.ErrConflict)
+	if _, err = s.Open(editor, api.LogRequest{LogRef: saved.LogRef, Position: "start"}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("draft opened", err)
+	}
+	saved.Name = "修改停用的来源"
+	v, err = s.Apply(editor, api.LogApply{Source: saved})
+	if err != nil || v.Revision != 2 {
+		t.Fatal(err)
+	}
+	denied(editor, saved, "", access.ErrConflict)
+	bad = v
+	bad.Target = "T-02"
+	denied(actor, bad, "", access.ErrInvalid)
+	bad = v
+	bad.Selector = "alternate"
+	denied(actor, bad, "", access.ErrInvalid)
+	v.Enabled = true
+	if _, err = s.Review(editor, api.LogReview{Source: v}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("issued without collector grant", err)
+	}
+	denied(actor, v, "", access.ErrDenied)
+	ticket := func() string {
+		t.Helper()
+		r, err := s.Review(actor, api.LogReview{Source: v})
+		if err != nil || r.Token == "" {
+			t.Fatal("impact", err)
+		}
+		return r.Token
+	}
+	ack := ticket()
+	denied(second, v, ack, access.ErrDenied)
+	changed := v
+	changed.Name = "改名"
+	denied(actor, changed, ack, access.ErrConflict)
+	if err = h.s.CancelConfirmation(actor, api.CancelTicket{Token: ack}); err != nil {
+		t.Fatal(err)
+	}
+	denied(actor, v, ack, access.ErrDenied)
+	ack = ticket()
+	h.now = h.now.Add(2 * time.Minute)
+	denied(actor, v, ack, access.ErrDenied)
+	ack = ticket()
+	enabled, err := s.Apply(actor, api.LogApply{Source: v, Token: ack})
+	if err != nil || !enabled.Enabled {
+		t.Fatal("activation", err)
+	}
+	denied(actor, v, ack, access.ErrConflict)
+	v = enabled
+	denied(actor, v, "", access.ErrDenied)
+	v.Enabled = false
+	denied(actor, v, "", access.ErrDenied)
+	ack = ticket()
+	if err = h.s.Withdraw(h.admin, withdraw(grant)); err != nil {
+		t.Fatal(err)
+	}
+	denied(actor, v, ack, access.ErrDenied)
+	var count int
+	for action, want := range map[string]int{"logs.save": 1, "impact.consume": 1, "confirmation.consume": 0} {
+		if err = h.db.Read().QueryRow("SELECT count(*) FROM audit_records WHERE action=? AND subject=? AND outcome='ok'", action, member.ID).Scan(&count); err != nil || count != want {
+			t.Fatal("audit", action, count, err)
+		}
+	}
+	h.now = h.now.Add(24 * time.Hour)
+	denied(editor, v, "", access.ErrSession)
 }
