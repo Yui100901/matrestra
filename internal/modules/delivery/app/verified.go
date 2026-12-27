@@ -45,7 +45,7 @@ func (s *Service) VerifiedExecutable(ctx context.Context, tx *sql.Tx, a access.S
 	if _, err := s.authorize(ctx, tx, a, ref.ProjectID, "delivery.artifacts"); err != nil {
 		return api.Artifact{}, nil, err
 	}
-	v, err := readOriginal(ctx, tx, a.Space, ref)
+	v, err := s.readOriginal(ctx, tx, a.Space, ref)
 	if err != nil || v.Meta.Product.Kind != "file" || !v.Meta.Executable || len(v.Content.Files) != 1 {
 		return api.Artifact{}, nil, access.ErrConflict
 	}

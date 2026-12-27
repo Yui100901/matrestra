@@ -60,7 +60,7 @@ func (s *Service) resolvePlan(ctx context.Context, tx *sql.Tx, a access.Subject,
 	if live != dst {
 		return d, v, access.ErrConflict
 	}
-	v, err = readOriginal(ctx, tx, a.Space, api.ArtifactRef{ProjectID: in.ProjectID, ID: in.ArtifactID})
+	v, err = s.readOriginal(ctx, tx, a.Space, api.ArtifactRef{ProjectID: in.ProjectID, ID: in.ArtifactID})
 	if err != nil {
 		return d, v, err
 	}
