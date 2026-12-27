@@ -4,7 +4,44 @@ import { join } from 'node:path'
 import { authenticatorCode } from './totp.mjs'
 import { credentialFiles } from './vault-files.mjs'
 import { launch, withHost } from './runtime.mjs'
-import { acknowledge, api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, secret, settledDialog, text, verify } from './live.mjs'
+import { acknowledge, api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, secret, settledDialog, text, verify, verifyCopy } from './live.mjs'
+
+async function checkReferenceReturn(page, url, refs) {
+  await page.setViewportSize({ width: 320, height: 720 })
+  await page.goto(url + '/console/references')
+  const filter = field(page, '筛选我的引用')
+  const inquiry = button(page, '检查引用')
+  await filter.waitFor()
+  assert.equal(await inquiry.count(), 2)
+  const selected = refs.find(r => r.target === 'node-B')
+  await filter.fill('node-b v2 已撤回')
+  assert.equal(await inquiry.count(), 1)
+  assert.ok(await inquiry.isDisabled())
+  await verifyCopy(page, '复制引用编号', selected.referenceId)
+  await noOverflow(page)
+  await filter.fill('node-A v2')
+  await text(page, '没有匹配的引用').waitFor()
+  assert.equal(await button(page, '复制引用编号').count(), 0)
+  await button(page, '清空筛选').click()
+  assert.equal(await inquiry.count(), 2)
+
+  const earlier = refs.find(r => r.target === 'node-A')
+  await filter.fill(earlier.referenceId)
+  await text(page, '已轮换').waitFor()
+  await filter.press('Control+k')
+  const dialog = page.getByRole('dialog', { name: '全局搜索' })
+  const query = field(dialog, '查找资源和功能')
+  await query.fill('个人安全')
+  await text(dialog.locator('[aria-selected=true]'), '个人安全').waitFor()
+  await query.press('Enter')
+  await page.waitForURL(url + '/console/security')
+  await page.goBack()
+  await filter.waitFor()
+  assert.equal(await filter.inputValue(), earlier.referenceId)
+  assert.equal(await inquiry.count(), 1)
+  assert.equal(page.url(), url + '/console/references')
+  await verifyCopy(page, '复制引用编号', earlier.referenceId)
+}
 
 async function createCredential(page, name, value) {
   const calls = []
@@ -216,6 +253,8 @@ try {
     await text(editor, '分配引用成功 · 合成连接 · v1').waitFor()
     await noOverflow(editor)
     await caller.goto(url + '/console/references')
+    const [granted] = await api(caller, url, 'vault/references')
+    await verifyCopy(caller, '复制引用编号', granted.referenceId)
     await button(caller, '检查引用').click()
     await text(caller, '本地检查通过 · node-A · v1').waitFor()
     await noOverflow(caller)
@@ -304,6 +343,7 @@ try {
     assert.equal(await dialog.getByText(/node-A/).count(), 0)
     await acknowledge(editor, '/vault/review')
     const refs = await api(caller, url, 'vault/references')
+    await checkReferenceReturn(caller, url, refs)
     assert.equal(refs.find(r => r.target === 'node-A').state, 'rotated')
     assert.equal(refs.find(r => r.target === 'node-B').state, 'revoked')
     await text(editor, '已撤回').waitFor()
