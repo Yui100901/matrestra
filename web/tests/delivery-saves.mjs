@@ -1,7 +1,7 @@
 // Invoked by TestReleaseConsole/definition_saves with an isolated loopback host.
 import assert from 'node:assert/strict'
 import { launch } from './runtime.mjs'
-import { acknowledge, api, box, button, choose, field, identifier, noOverflow, verifyCopy } from './live.mjs'
+import { acknowledge, api, box, button, choose, field, identifier, noOverflow, settledDialog, verifyCopy } from './live.mjs'
 import { cancelImpact, saveOnce } from './delivery-save.mjs'
 import { authenticatorCode } from './totp.mjs'
 import { areas } from '../src/features/delivery/job.ts'
@@ -130,7 +130,7 @@ async function reconcile(page, project) {
   const inspect = () => api(page, url, 'delivery/deployments/inspect', ref)
   await page.goto(url + '/console/delivery?project=' + project + '&panel=deploy&deployment=' + interrupted)
   await button(page, '核对目标').click()
-  const dialog = page.getByRole('dialog', { name: '核对部署回执' })
+  const dialog = await settledDialog(page, { name: '核对部署回执', exact: true })
   await identifier(dialog, interrupted).waitFor()
   await verifyCopy(page, '复制部署编号', interrupted, dialog)
   await cancelImpact(page, ['/srv/releases/interrupted', '将核对摘要', 'ci'], { name: '核对部署回执' })

@@ -8,16 +8,27 @@ export const button = (page, name) => page.getByRole('button', { name, exact: tr
 export const text = (page, value) => page.getByText(value, { exact: true })
 export const identifier = (page, value) => page.locator('code[title]').and(page.getByTitle(value, { exact: true }))
 
-// Exercise the full copy path without touching the system clipboard.
+// Count writes in the page. Keep copied IDs and summaries out of assertion logs.
 export async function verifyCopy(page, label, value, scope = page) {
-  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
-    configurable: true, value: { writeText: async v => { window.copied = v } },
-  }))
+  const result = await page.evaluateHandle(expected => {
+    const check = { writes: 0, matches: false }
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async text => {
+        check.writes++
+        check.matches = text === expected
+      } },
+    })
+    return check
+  }, value)
   try {
     await button(scope, label).click()
-    assert.equal(await page.evaluate(() => window.copied), value)
+    const { writes, matches } = await result.jsonValue()
+    assert.equal(writes, 1, label + ' 写入次数为 ' + writes)
+    assert.ok(matches, label + ' 内容与所选对象不符')
   } finally {
-    await page.evaluate(() => { delete navigator.clipboard; delete window.copied })
+    await result.dispose()
+    await page.evaluate(() => { delete navigator.clipboard })
   }
 }
 

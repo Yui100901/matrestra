@@ -87,6 +87,25 @@ try {
     assert.equal(await button(page, '清除筛选').count(), 1)
     await button(page, '清除筛选').click()
     await text(page, '匹配 3 项').waitFor()
+    async function leaveDraft(trigger, choice) {
+      const writes = []
+      const record = request => {
+        const path = new URL(request.url()).pathname
+        const mutation = path.startsWith('/api/v1/catalog/') &&
+          /\/(fields|review|apply|save|archive|pin|repin|unpin|remove)$/.test(path)
+        if (path === '/api/v1/me/authenticator' || mutation) writes.push(path)
+      }
+      page.on('request', record)
+      try {
+        await trigger.click()
+        const prompt = await settledDialog(page, { name: '离开前处理未保存的修改', exact: true })
+        await button(prompt, choice).click()
+        await prompt.waitFor({ state: 'hidden' })
+        assert.deepEqual(writes, [])
+      } finally {
+        page.off('request', record)
+      }
+    }
     async function define(name, type, values) {
       await button(page, '管理属性与标签').click()
       const dialog = page.locator('main')
@@ -119,13 +138,9 @@ try {
     assert.ok(await button(existing, '保存定义').isDisabled())
     await field(existing, '新增选项').fill(' 三楼 ')
     assert.ok(await button(existing, '保存定义').isEnabled())
-    await existing.getByRole('button', { name: /取\s*消/ }).click()
-    const guard = page.getByRole('dialog', { name: '离开前处理未保存的修改' })
-    await button(guard, '继续编辑').click()
-    await guard.waitFor({ state: 'hidden' })
+    await leaveDraft(existing.getByRole('button', { name: /取\s*消/ }), '继续编辑')
     assert.equal(await field(existing, '新增选项').inputValue(), ' 三楼 ')
-    await button(page, '返回资源目录').click()
-    await button(guard, '放弃并离开').click()
+    await leaveDraft(button(page, '返回资源目录'), '放弃并离开')
     await text(page, '匹配 3 项').waitFor()
     await define('重点巡检', '标签')
     const direct = []
@@ -273,10 +288,7 @@ try {
     await field(page, '本次修改说明').fill('首次登记')
     const upload = body => field(page, '附件').setInputFiles({ name: '接线.md', mimeType: 'text/plain', buffer: Buffer.from(body) })
     await upload('第一版接线图')
-    await button(page, '取消编辑').click()
-    const discard = page.getByRole('dialog', { name: '离开前处理未保存的修改' })
-    await button(discard, '继续编辑').click()
-    await discard.waitFor({ state: 'hidden' })
+    await leaveDraft(button(page, '取消编辑'), '继续编辑')
     assert.equal(await field(page, '文字说明').inputValue(), '断电后操作')
     await noOverflow(page)
     await button(page, '保存版本').click()

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { launch } from './runtime.mjs'
 import { deploymentBookmarks, restrictedBookmarks } from './delivery-bookmarks.mjs'
 import { cancelImpact, saveOnce } from './delivery-save.mjs'
-import { api, apply, box, button, choose, field, identifier, noOverflow, text, verifyCopy } from './live.mjs'
+import { api, apply, box, button, choose, field, identifier, noOverflow, settledDialog, text, verifyCopy } from './live.mjs'
 
 const { TEST_RELEASE_URL: url, TEST_RELEASE_LOGIN: password } = process.env
 assert.ok(url && new URL(url).hostname === '127.0.0.1' && password)
@@ -127,7 +127,8 @@ try {
   assert.ok(deep.searchParams.get('project') && deep.searchParams.get('deployment'))
   const ref = { projectId: deep.searchParams.get('project'), id: deep.searchParams.get('deployment') }
   const detail = await api(records, url, 'delivery/deployments/inspect', ref)
-  const panel = records.getByRole('dialog')
+  // The IDs can be visible while the zoom animation still moves the copy buttons.
+  const panel = await settledDialog(records, { name: '部署详情', exact: true })
   for (const [label, value] of [['复制部署编号', detail.id], ['复制作业编号', detail.jobId], ['复制生产申请编号', detail.releaseId]]) {
     assert.ok(value)
     await identifier(panel, value).waitFor()
