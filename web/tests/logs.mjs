@@ -1,3 +1,4 @@
+import { registeredRuns } from './log-registered-runs.mjs'
 import { monitorSaves } from './monitor-saves.mjs'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
@@ -257,6 +258,7 @@ async function targetLists(url, code) {
   await acknowledge(page, '/logs/review')
   await text(page, '已保存 运行采集 · 修订 1').waitFor()
   await text(page, selected.id).waitFor()
+  await registeredRuns(page, url, selected, recentRun, firstPage.items.slice(1, 11), checkRun)
   await api(admin, url, 'iam/bindings/revoke', { id: reader.id, revision: reader.revision })
   await start()
   queries.length = 0
