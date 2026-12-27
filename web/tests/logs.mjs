@@ -1,3 +1,4 @@
+import { searchSources } from './log-source-search.mjs'
 import { registeredRuns } from './log-registered-runs.mjs'
 import { monitorSaves } from './monitor-saves.mjs'
 import assert from 'node:assert/strict'
@@ -348,6 +349,7 @@ try {
     await button(page, '保存并停用').click()
     await acknowledge(page, '/logs/review')
     await text(page, '已停用').waitFor()
+    await searchSources(browser, admin, page, other, url, saved, policy)
     assert.deepEqual(errors, [])
     console.log('Standalone logs, pause, reconnect, filtered export, revoke, narrow layout passed')
   }, run => run('setup-code'), 'logs', { monitorLoopback: true })
