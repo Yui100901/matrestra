@@ -44,9 +44,12 @@ type OpsTarget struct {
 	Changed           bool     `json:"changed"`
 }
 type OpsGroupRequest struct {
-	SnapshotID string `json:"snapshotId"`
-	Kind       string `json:"kind"`
-	Scheduled  bool   `json:"scheduled"`
+	Nodes      []string `json:"nodes,omitempty"`
+	Command    string   `json:"command,omitempty"`
+	Preset     string   `json:"preset,omitempty"`
+	SnapshotID string   `json:"snapshotId"`
+	Kind       string   `json:"kind"`
+	Scheduled  bool     `json:"scheduled"`
 }
 type OpsCandidate struct {
 	Node         string `json:"node"`
@@ -56,6 +59,7 @@ type OpsCandidate struct {
 	DuplicateOf  string `json:"duplicateOf,omitempty"`
 }
 type OpsExpansion struct {
+	Commands []OpsCommand   `json:"commands,omitempty"`
 	Group    string         `json:"group"`
 	Revision int64          `json:"revision"`
 	Targets  []OpsCandidate `json:"targets"`
@@ -218,4 +222,37 @@ type OpsHostIdentity struct {
 	Address     string `json:"address"`
 	Fingerprint string `json:"fingerprint"`
 	Cause       string `json:"cause"`
+}
+
+// Only policy administrators receive argument vectors. Runners select a
+// policy by node and use immutable IDs for commands and parameter presets.
+type OpsPresetRule struct {
+	ID    string   `json:"id"`
+	Label string   `json:"label"`
+	Args  []string `json:"args"`
+}
+type OpsCommandRule struct {
+	ID             string          `json:"id"`
+	Description    string          `json:"description"`
+	Args           []string        `json:"args"`
+	TimeoutSeconds int             `json:"timeoutSeconds"`
+	Presets        []OpsPresetRule `json:"presets"`
+}
+type OpsServerPolicy struct {
+	NodeID    string           `json:"nodeId"`
+	Revision  int64            `json:"revision"`
+	Root      string           `json:"root"`
+	Lifecycle bool             `json:"lifecycle"`
+	Disabled  []string         `json:"disabled"`
+	Commands  []OpsCommandRule `json:"commands"`
+}
+type OpsSettings struct {
+	Name          string          `json:"name"`
+	Policy        OpsServerPolicy `json:"policy"`
+	Base          []OpsCommand    `json:"base"`
+	BaseLifecycle bool            `json:"baseLifecycle"`
+}
+type OpsSettingsApply struct {
+	Policy OpsServerPolicy `json:"policy"`
+	Token  string          `json:"token"`
 }
