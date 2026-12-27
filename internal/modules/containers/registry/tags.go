@@ -47,3 +47,33 @@ func (c *Client) Tags(ctx context.Context, secret []byte, after string) ([]strin
 	}
 	return tags, "", nil
 }
+
+// Platform inspects the verified manifest and its small pinned config only.
+// Browsing a project's registry never fetches layers or accesses a Docker daemon.
+func (c *Client) Platform(ctx context.Context, secret []byte, digest string) (string, error) {
+	if !domain.Digest(digest) {
+		return "", ErrRegistry
+	}
+	h, raw, err := c.request(ctx, secret, http.MethodGet, c.prefix+"manifests/"+digest, "", nil, http.StatusOK, domain.MaxMeta)
+	if err != nil || h.Get("Docker-Content-Digest") != digest {
+		return "", ErrRegistry
+	}
+	manifest, err := domain.ParseManifest(raw, digest)
+	if err != nil {
+		return "", ErrRegistry
+	}
+	_, config, err := c.request(ctx, secret, http.MethodGet, c.prefix+"blobs/"+manifest.Config.Digest, "", nil, http.StatusOK, manifest.Config.Size)
+	var meta struct {
+		OS      string `json:"os"`
+		Arch    string `json:"architecture"`
+		Variant string `json:"variant"`
+	}
+	if err != nil || !manifest.Config.Matches(config) || json.Unmarshal(config, &meta) != nil {
+		return "", ErrRegistry
+	}
+	platform := meta.OS + "/" + meta.Arch
+	if !domain.Platform(platform) || meta.Variant != "" && !(platform == "linux/arm64" && meta.Variant == "v8") {
+		return "", ErrRegistry
+	}
+	return platform, nil
+}

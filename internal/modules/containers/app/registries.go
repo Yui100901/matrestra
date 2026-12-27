@@ -68,6 +68,33 @@ func registryDestination(v api.RegistryConfig) (*Registry, error) {
 }
 
 func loadRegistry(ctx context.Context, tx *sql.Tx, p *Policy) error {
+	if err := loadRegistryRow(ctx, tx, p); err != nil {
+		return err
+	}
+	if p.Engine == "" || p.Registry != nil {
+		return nil
+	}
+	// An explicit per-engine registry takes precedence. Only a host without
+	// its own association follows changes to the project's default.
+	project := Policy{Space: p.Space, Project: p.Project}
+	if err := loadRegistryRow(ctx, tx, &project); err != nil {
+		return err
+	}
+	if project.Registry != nil {
+		project.Registry.inherited = true
+		p.Registry = project.Registry
+	}
+	// Encode the two independent revision counters without reusing a host
+	// generation when switching between the default and an override.
+	if project.Revision > 0 {
+		if p.Revision >= 1<<26 || project.Revision >= 1<<27 {
+			return access.ErrConflict
+		}
+		p.Revision += project.Revision << 26
+	}
+	return nil
+}
+func loadRegistryRow(ctx context.Context, tx *sql.Tx, p *Policy) error {
 	var rev int64
 	var raw []byte
 	err := tx.QueryRowContext(ctx, `SELECT revision,config FROM containers_registries
@@ -92,12 +119,59 @@ func loadRegistry(ctx context.Context, tx *sql.Tx, p *Policy) error {
 	return nil
 }
 
+// A repository is also useful before a deployment exists. This path never
+// resolves a machine, calls SSH, or authorizes a Docker operation.
+func (s *Service) projectRegistry(ctx context.Context, tx *sql.Tx, a access.Subject, ref api.ContainerTarget, consume bool) (binding, Policy, error) {
+	if ref.ProjectID == "" || ref.TargetID != "" || ref.Revision != 0 {
+		return binding{}, Policy{}, access.ErrInvalid
+	}
+	project, err := s.read(ctx, tx, a, ref.ProjectID)
+	if err != nil {
+		return binding{}, Policy{}, err
+	}
+	stamp, err := s.GrantStamp(ctx, tx, a, projectChecks(ref.ProjectID, "containers.image")...)
+	if err != nil {
+		return binding{}, Policy{}, err
+	}
+	p := Policy{Space: a.Space, Project: ref.ProjectID}
+	if err := loadRegistry(ctx, tx, &p); err != nil {
+		return binding{}, Policy{}, err
+	}
+	b := binding{Host: api.ContainerHost{ContainerTarget: ref, PolicyRevision: p.Revision}, Actor: a, ProjectRevision: project.Revision, Grant: stamp, Policy: p.stamp(), Permission: "containers.image"}
+	if consume {
+		if err := s.registryGrant(ctx, tx, &b, p); err != nil {
+			return binding{}, Policy{}, err
+		}
+	}
+	return b, p, nil
+}
+
+func (s *Service) registryGrant(ctx context.Context, tx *sql.Tx, b *binding, p Policy) error {
+	r := p.Registry
+	if r == nil {
+		return access.ErrDenied
+	}
+	b.Registry.Target = "registry." + r.ID
+	if r.managed && r.Username == "" {
+		return nil
+	}
+	var err error
+	b.Registry, err = s.Vault.Resolve(ctx, tx, b.Actor, r.Credential, api.VaultUse{Purpose: "delivery", Kind: "connection", Target: b.Registry.Target, Version: r.Version})
+	return err
+}
+
 func (s *Service) registryOwner(ctx context.Context, tx *sql.Tx, a access.Subject, ref api.ContainerTarget) (binding, Policy, error) {
+	if s.Demand(ctx, tx, "containers.bind", projects.Scope(ref.ProjectID)) != nil {
+		return binding{}, Policy{}, access.ErrDenied
+	}
+	if ref.TargetID == "" {
+		return s.projectRegistry(ctx, tx, a, ref, false)
+	}
 	b, p, err := s.bind(ctx, tx, a, ref, "containers.image", api.GraphRef{}, false)
 	if err != nil {
 		return binding{}, Policy{}, err
 	}
-	if b.Host.Stage != "test" || s.Demand(ctx, tx, "containers.bind", projects.Scope(ref.ProjectID)) != nil {
+	if b.Host.Stage != "test" {
 		return binding{}, Policy{}, access.ErrDenied
 	}
 	return b, p, nil
@@ -106,16 +180,24 @@ func (s *Service) registryOwner(ctx context.Context, tx *sql.Tx, a access.Subjec
 func (s *Service) RegistryConfig(ctx context.Context, ref api.ContainerTarget) (api.RegistryConfig, error) {
 	var out api.RegistryConfig
 	err := s.Run(ctx, "containers.registry_config", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		_, p, err := s.registryOwner(ctx, tx, a, ref)
+		var p Policy
+		var err error
+		if ref.TargetID == "" {
+			_, p, err = s.projectRegistry(ctx, tx, a, ref, false)
+			out.ReadOnly = s.Demand(ctx, tx, "containers.bind", projects.Scope(ref.ProjectID)) != nil
+		} else {
+			_, p, err = s.registryOwner(ctx, tx, a, ref)
+		}
 		if err != nil {
 			return err
 		}
 		out.Target, out.PolicyRevision = ref, p.Revision
 		if r := p.Registry; r != nil {
-			out.Host, out.Repository, out.Username, out.PrivateIP = r.Host, r.Repository, r.Username, r.PrivateIP
-			out.ReadOnly = !r.managed
-			if r.managed {
-				out.Credential, out.Version = r.Credential, r.Version
+			out.Host, out.Repository, out.Version = r.Host, r.Repository, r.Version
+			out.ReadOnly = out.ReadOnly || !r.managed
+			out.Inherited = r.inherited
+			if !out.ReadOnly {
+				out.Username, out.PrivateIP, out.Credential = r.Username, r.PrivateIP, r.Credential
 			}
 		}
 		return nil
@@ -159,7 +241,7 @@ func (s *Service) registryPlan(ctx context.Context, tx *sql.Tx, a access.Subject
 	}
 	change.Binding = b
 	if v.Host == "" {
-		if p.Registry == nil || v.Repository != "" || v.Username != "" || v.Credential != "" || v.PrivateIP != "" || v.Version != 0 {
+		if p.Registry == nil || p.Registry.inherited || v.Repository != "" || v.Username != "" || v.Credential != "" || v.PrivateIP != "" || v.Version != 0 {
 			return change, access.ErrInvalid
 		}
 		return change, nil
@@ -213,6 +295,9 @@ func (s *Service) RegistryApply(ctx context.Context, in api.RegistryApply) (api.
 		action := "containers.registry_set"
 		if change.Next == nil {
 			action = "containers.registry_clear"
+		}
+		if h.TargetID == "" {
+			return s.Audit(ctx, tx, a, action, h.ProjectID)
 		}
 		return s.Audit(ctx, tx, a, action, h.TargetID)
 	})

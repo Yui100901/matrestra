@@ -116,3 +116,94 @@ func TestContainerRegistrySettings(t *testing.T) {
 	}
 	save(api.RegistryConfig{Target: v.Target, PolicyRevision: v.PolicyRevision})
 }
+
+func TestContainerProjectRegistryWithoutMachine(t *testing.T) {
+	h := newStagedContainerLab(t, "test", "production")
+	s := h.service
+	ref := api.ContainerTarget{ProjectID: h.source.ProjectID}
+	// No SSH, delivery target privilege, granted connections or Docker required.
+	_, owner, _ := h.operator(t, "project_images", "projects.read", "delivery.read", "delivery.artifacts", "containers.read", "containers.image", "containers.bind")
+	delivery := s.Delivery
+	s.Delivery = nil
+	if _, err := s.RegistryConfig(owner, api.ContainerTarget{ProjectID: ref.ProjectID, Revision: 1}); !errors.Is(err, access.ErrInvalid) {
+		t.Fatal("ambiguous project target", err)
+	}
+	if _, err := s.RegistryConfig(h.reviewer, ref); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("reviewer read the registry", err)
+	}
+	v, err := s.RegistryConfig(owner, ref)
+	if err != nil || v.Target != ref || v.Host != "" || v.ReadOnly {
+		t.Fatal("first configuration", v, err)
+	}
+	v.Host, v.Repository = "registry.example", "team/app"
+	save := func(v api.RegistryConfig) {
+		t.Helper()
+		ctx := owner
+		if v.Target.TargetID != "" {
+			ctx = h.actor
+		}
+		ticket, err := s.RegistryReview(ctx, v)
+		if err != nil {
+			t.Fatal("registry review", err)
+		}
+		if _, err := s.RegistryApply(ctx, api.RegistryApply{Config: v, Token: ticket.Token}); err != nil {
+			t.Fatal("registry save", err)
+		}
+	}
+	save(v)
+	if _, err := s.RegistryTags(owner, api.RegistryTagQuery{Target: ref, PolicyRevision: 0}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("stale tag listing must not connect", err)
+	}
+	if _, err := s.Resolve(owner, api.RegistryQuery{Target: ref, Tag: "latest", PolicyRevision: 0}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("stale resolution must not connect", err)
+	}
+	view, err := s.RegistryConfig(h.actor, ref)
+	if err != nil || !view.ReadOnly || view.Host != v.Host || view.PolicyRevision != 1 {
+		t.Fatal("read-only registry view", view, err)
+	}
+	s.Delivery = delivery
+	h.bind(t, h.user, h.create(t, "dockeradmin", "containers.read", "containers.bind"), domain.Whole)
+	host := func() api.RegistryConfig {
+		t.Helper()
+		hc, err := s.RegistryConfig(h.actor, h.source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return hc
+	}
+	inherited := host()
+	if !inherited.Inherited || inherited.Host != v.Host {
+		t.Fatal("missing project default", inherited)
+	}
+	page, err := s.List(h.actor, api.ContainerQuery{ProjectID: ref.ProjectID})
+	if err != nil || len(page.Targets) != 2 {
+		t.Fatal("targets", err)
+	}
+	for _, target := range page.Targets {
+		if target.Stage == "production" && target.Registry != "" || target.Stage == "test" && target.Registry != "registry.example/team/app" {
+			t.Fatal("unexpected host registry", target)
+		}
+	}
+	override := inherited
+	override.Host = "private.example"
+	save(override)
+	explicit := host()
+	if explicit.Inherited || explicit.Host != override.Host || explicit.PolicyRevision == inherited.PolicyRevision {
+		t.Fatal("host override", explicit)
+	}
+	v.PolicyRevision = 1
+	v.Repository = "other/app"
+	save(v)
+	if host() != explicit {
+		t.Fatal("default overwrote host")
+	}
+	save(api.RegistryConfig{Target: h.source, PolicyRevision: explicit.PolicyRevision})
+	after := host()
+	if !after.Inherited || after.Repository != v.Repository || after.PolicyRevision == inherited.PolicyRevision {
+		t.Fatal("default not restored", after)
+	}
+	save(api.RegistryConfig{Target: ref, PolicyRevision: 2})
+	if host().Host != "" {
+		t.Fatal("cleared default still visible")
+	}
+}

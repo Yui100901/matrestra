@@ -27,6 +27,7 @@ type Registry struct {
 	Version    int64  `json:"version"`
 	PrivateIP  string `json:"privateIp,omitempty"`
 	managed    bool
+	inherited bool
 	ca         []byte
 }
 

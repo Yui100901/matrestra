@@ -144,6 +144,13 @@ func (s *Service) observe(ctx context.Context, ref api.ContainerTarget, point st
 	var p Policy
 	err := s.Run(ctx, "containers.observe", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		var err error
+		if useRegistry && ref.TargetID == "" && point == "containers.image" {
+			b, p, err = s.projectRegistry(ctx, tx, a, ref, true)
+			if err != nil {
+				return err
+			}
+			return s.Audit(ctx, tx, a, "containers.registry_read", ref.ProjectID)
+		}
 		b, p, err = s.bind(ctx, tx, a, ref, point, api.GraphRef{}, useRegistry)
 		if err != nil {
 			return err
@@ -185,7 +192,8 @@ func (s *Service) Inventory(ctx context.Context, in api.ContainerTarget) (api.Co
 }
 
 func (s *Service) private(ctx context.Context, b binding, p Policy, guard Guard, do func(*registry.Client, []byte) error) error {
-	if p.Registry == nil || b.Host.Stage != "test" || b.Registry.Target != "registry."+p.Registry.ID {
+	projectOnly := b.Host.TargetID == "" && b.Host.Revision == 0 && p.Engine == "" && p.Fingerprint == ""
+	if p.Registry == nil || (!projectOnly && b.Host.Stage != "test") || b.Registry.Target != "registry."+p.Registry.ID {
 		return access.ErrDenied
 	}
 	withRegistry := func(secret []byte) error {
@@ -213,10 +221,21 @@ func (s *Service) Resolve(ctx context.Context, in api.RegistryQuery) (api.Regist
 	defer cancel()
 	var out api.RegistryPin
 	err := s.observe(ctx, in.Target, "containers.image", true, func(b binding, p Policy, guard Guard) error {
+		if (in.Target.TargetID == "" || in.PolicyRevision != 0) && in.PolicyRevision != b.Host.PolicyRevision {
+			return access.ErrConflict
+		}
 		return s.private(ctx, b, p, guard, func(c *registry.Client, password []byte) error {
 			pin, err := c.Resolve(ctx, password, in.Tag)
 			if err != nil {
 				return err
+			}
+			if in.Target.TargetID == "" {
+				platform, err := c.Platform(ctx, password, pin)
+				if err != nil {
+					return err
+				}
+				out = api.RegistryPin{Digest: pin, Platform: platform}
+				return nil
 			}
 			img, err := c.Pull(ctx, password, pin, b.Host.Platform)
 			if err != nil {

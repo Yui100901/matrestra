@@ -1,6 +1,7 @@
 package api
 
 // RegistryConfig holds a destination and a vault reference, never secret bytes.
+// An empty target ID and zero target revision identify the project default.
 // An empty host removes the association. Environment-managed policies are read-only.
 type RegistryConfig struct {
 	Target         ContainerTarget `json:"target"`
@@ -12,6 +13,7 @@ type RegistryConfig struct {
 	Credential     string          `json:"credential"`
 	Version        int64           `json:"version"`
 	ReadOnly       bool            `json:"readOnly"`
+	Inherited      bool            `json:"inherited,omitempty"`
 }
 
 type RegistryRecipient struct {

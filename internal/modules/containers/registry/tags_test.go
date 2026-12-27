@@ -2,12 +2,15 @@ package registry
 
 import (
 	"context"
+	"encoding/json"
 	"encoding/pem"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/Yui100901/matrestra/internal/modules/containers/domain"
 )
 
 func TestTagsAndOptionalManifest(t *testing.T) {
@@ -83,5 +86,40 @@ func TestTagsAndOptionalManifest(t *testing.T) {
 	defer anon.Close()
 	if _, _, err := anon.Tags(t.Context(), nil, ""); err == nil {
 		t.Fatal("reached loopback")
+	}
+}
+
+func TestBrowsePinnedPlatformWithoutLayers(t *testing.T) {
+	config := []byte(`{"os":"linux","architecture":"arm64","variant":"v8"}`)
+	manifest := domain.Manifest{SchemaVersion: 2, MediaType: domain.OCI, Config: domain.Describe(domain.Config, config), Layers: []domain.Descriptor{domain.Describe(domain.Raw, []byte("unused"))}}
+	raw, _ := json.Marshal(manifest)
+	digest := domain.Sum(raw)
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v2/team/app/manifests/" + digest:
+			w.Header().Set("Docker-Content-Digest", digest)
+			_, _ = w.Write(raw)
+		case "/v2/team/app/blobs/" + manifest.Config.Digest:
+			if _, password, _ := r.BasicAuth(); password == "mismatch" {
+				_, _ = w.Write([]byte("bad"))
+				return
+			}
+			_, _ = w.Write(config)
+		default:
+			t.Error("unexpected request", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	s := Server{Host: strings.TrimPrefix(srv.URL, "https://"), Repository: "team/app", Username: "operator", CA: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})}
+	c, err := Open(s, func(context.Context) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if platform, err := c.Platform(t.Context(), []byte("fixture"), digest); err != nil || platform != "linux/arm64" {
+		t.Fatal("platform", platform, err)
+	}
+	if _, err := c.Platform(t.Context(), []byte("mismatch"), digest); err == nil {
+		t.Fatal("accepted wrong config")
 	}
 }
