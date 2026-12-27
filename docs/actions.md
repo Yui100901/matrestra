@@ -57,7 +57,15 @@
 
 ## 可选网关推送
 
-默认仅提供设备主动拉取。部署时可为可信网关提供以下四个环境变量。配置不完整或证书无效时启动失败。
+默认使用设备主动拉取。若要主动推送，给负责网关的成员分配空间权限 `actions.gateways`。该权限只管理当前空间的网关和凭据，提交动作仍需对应节点的权限。
+
+1. 在「设备动作」或「群组控制」打开「设备网关」，点击「添加网关」。填写 IP 与端口，例如 `192.168.1.10:9443`。当前仅支持 HTTPS 双向 TLS 1.3。
+2. 选择空间中已登记的凭据，或填写名称并选择网关 CA、客户端证书及私钥三个 PEM 文件。密钥对和有效期会先在本地核验。私钥只作为输入，成功启用后整组凭据按安装和空间加密保存，控制台仅显示名称、指纹和有效期。
+3. 「测试连接」会校验服务端 IP、信任链和客户端认证，使用 `OPTIONS *` 确认对端应答，不触发动作，也不保存凭据。点击「验证并启用」时重新探测。测试和切换失败都保留原路由。
+4. 在节点登记相同地址的 HTTPS 端点并绑定 `action.<键>`。设备通过 HTTPS 在线后，在单台动作的「投递设置」或群控路由中选择网关。控制台里的设备接入监听和主动推送网关使用各自的证书。
+5. 「轮换凭据」为当前地址切换凭据引用，不改动使用原凭据的其他网关。「撤销网关」会在本空间阻止该地址推送，包括相同地址的环境预置。需要时可重新配置或「恢复预置」。切换后，旧版本的预检需要重做，等待下发的旧命令会停止。已发送命令仍需核对回执。展开「空间凭据」可删除未引用的旧凭据。
+
+宿主自检只统计以下环境预置。没有预置也可完成控制台配置。环境预置配置不完整或证书无效时启动失败。
 
 | 变量 | 内容 |
 | --- | --- |
@@ -66,7 +74,7 @@
 | `MATRESTRA_GATEWAY_CERT` | 主机对网关出示的客户端证书路径 |
 | `MATRESTRA_GATEWAY_KEY` | 对应私钥路径，由服务进程在本机读取 |
 
-在节点登记 HTTPS 端点并显式绑定 `action.<键>`。使用与证书 IP 标识匹配的地址，选择服务端签发的端点 ID。网关须验证平台客户端证书，按原始操作号去重。平台仅向已登记且被部署允许的地址发送 `POST /device/v1/action`，TLS 1.3，正文为 [Command](../protocol/device/action.go)。不接受调用者提供的主机、回调路径或重定向。响应 2xx 只确认送达，运行结果需终端经签名设备会话独立提交。
+网关须验证平台客户端证书，按原始操作号去重。平台仅向已登记且被当前空间允许的地址发送 `POST /device/v1/action`，TLS 1.3，正文为 [Command](../protocol/device/action.go)。动作请求只能使用服务端签发的端点 ID，不接受请求中提供的主机、回调路径或重定向。响应 2xx 只确认送达，运行结果需终端经签名设备会话独立提交。
 
 网关在建立连接前和发送前分别复核。握手失败未写入任何命令时，最多共尝试三次，间隔一秒、两秒，受截止时间约束。写入发送意图后，无论丢失进程、租约或响应都只查询与核对。
 
@@ -75,7 +83,8 @@
 ```sh
 go test -count=1 ./protocol/device ./sdk/terminal ./internal/modules/nodes/domain
 go test -count=1 -tags sensors ./internal/host -run '^TestHTTPSActions'
-go test -count=1 -tags complete ./internal/host -run '^TestHTTPSActions'
+go test -count=1 -tags complete ./internal/host -run '^Test(HTTPSActions|ConsoleGateways)'
+(cd web && npm run build:complete && node tests/device-gateway.mjs)
 (cd web && npm ci && npm run build:sensors && npm run test:actions)
 ```
 
