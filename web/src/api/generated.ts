@@ -2334,6 +2334,7 @@ export interface SubscriptionItem {
   name: string;
   follow: Follow;
   state: string;
+  previousNodeRevision?: number;
 }
 export interface SubscriptionPage {
   items: Array<SubscriptionItem>;

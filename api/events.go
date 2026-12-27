@@ -74,6 +74,8 @@ type SubscriptionItem struct {
 	Name   string `json:"name"`
 	Follow Follow `json:"follow"`
 	State  string `json:"state"`
+	// Follow uses the current revision so the owner can still cancel.
+	PreviousNodeRevision int64 `json:"previousNodeRevision,omitempty"`
 }
 
 type SubscriptionPage struct {

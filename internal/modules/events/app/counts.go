@@ -97,20 +97,25 @@ func (s *Service) scanSubscriptions(ctx context.Context, tx *sql.Tx, a access.Su
 		if err != nil {
 			return err
 		}
-		state := "active"
-		switch {
-		case !enabled:
-			// Module shutdown advances the stored revision but keeps the
-			// last enabled payload. Never infer intent from a delivery.
-			if revision != f.Revision+1 {
-				continue
-			}
-			state = "paused"
-		case revision != f.Revision || f.NodeRevision != n.Revision || owner != a || !bytes.Equal(sub.Owner.Stamp, []byte(stamp)):
-			state = "changed"
+		// Only a module stop retains the enabled payload and advances its
+		// revision once. A subsequent device change still needs field review.
+		if !enabled && revision != f.Revision+1 {
+			continue
 		}
-		f.Revision, f.NodeRevision, f.Enabled = revision, n.Revision, state == "active"
-		visit(api.SubscriptionItem{Name: n.Name, Follow: f, State: state})
+		item := api.SubscriptionItem{Name: n.Name, Follow: f, State: "active"}
+		switch {
+		case f.NodeRevision != n.Revision:
+			item.State = "changed"
+			item.PreviousNodeRevision = f.NodeRevision
+		case !enabled:
+			item.State = "paused"
+		case revision != f.Revision || owner != a || !bytes.Equal(sub.Owner.Stamp, []byte(stamp)):
+			item.State = "changed"
+		}
+		item.Follow.Revision = revision
+		item.Follow.NodeRevision = n.Revision
+		item.Follow.Enabled = item.State == "active"
+		visit(item)
 	}
 	return rows.Err()
 }
