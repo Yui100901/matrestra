@@ -95,11 +95,7 @@ func (c channel) use() api.VaultUse {
 	return api.VaultUse{Purpose: "integration", Kind: "connection", Target: transport.Target(c.Settings), Version: c.Settings.Version, ReferenceID: c.Reference}
 }
 
-func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, v api.SMTP) (channel, error) {
-	old, err := readChannel(ctx, tx, a.Space)
-	if err != nil {
-		return channel{}, err
-	}
+func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, old channel, v api.SMTP) (channel, error) {
 	if v.Revision != old.Settings.Revision {
 		return channel{}, access.ErrConflict
 	}
@@ -111,6 +107,9 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, v a
 		}
 		c.Settings = old.Settings
 		c.Settings.Enabled = false
+		if c.Settings != v {
+			return channel{}, access.ErrConflict
+		}
 		return c, nil
 	}
 	if !transport.Valid(v) || v.Version <= 0 || v.CredentialID == "" {
@@ -135,7 +134,7 @@ func (s *Service) liveChannel(ctx context.Context, tx *sql.Tx, space string) (ch
 	if !c.Settings.Enabled || c.Owner.Space != space || c.Reference == "" {
 		return channel{}, access.ErrDenied
 	}
-	fresh, err := s.inspect(ctx, tx, c.Owner, c.Settings)
+	fresh, err := s.inspect(ctx, tx, c.Owner, c, c.Settings)
 	if err != nil {
 		return channel{}, err
 	}
@@ -157,19 +156,76 @@ func (s *Service) Settings(ctx context.Context) (api.SMTP, error) {
 	}
 	return out, nil
 }
-func (s *Service) Review(ctx context.Context, in api.SMTPReview) (api.Ticket, error) {
-	return s.Confirm(ctx, in.Proof, configure, manage, func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
-		return s.inspect(ctx, tx, a, in.Settings)
+
+type change struct {
+	Channel channel
+	Impact  api.SMTPImpact
+}
+
+// The channel applies to the entire space. Operators see the size of the
+// affected queues and opt-ins, never a list of other members or addresses.
+func (s *Service) inspectChange(ctx context.Context, tx *sql.Tx, a access.Subject, settings api.SMTP) (change, error) {
+	var d change
+	old, err := readChannel(ctx, tx, a.Space)
+	if err != nil {
+		return d, err
+	}
+	d.Channel, err = s.inspect(ctx, tx, a, old, settings)
+	if err != nil {
+		return d, err
+	}
+	d.Impact.Previous = old.Settings
+	err = tx.QueryRowContext(ctx, `SELECT count(CASE WHEN state='queued' THEN 1 END),count(CASE WHEN state='sending' THEN 1 END)
+ FROM notification_mail WHERE space_id=? AND state IN ('queued','sending')`, a.Space).Scan(&d.Impact.Queued, &d.Impact.Sending)
+	if err != nil {
+		return d, err
+	}
+	err = tx.QueryRowContext(ctx, `SELECT count(CASE WHEN verified IS NOT NULL AND (devices OR services) THEN 1 END),
+ count(CASE WHEN pending IS NOT NULL AND expires_at>? THEN 1 END) FROM notification_email WHERE space_id=?`,
+		s.Bus.Now().UnixMilli(), a.Space).Scan(&d.Impact.Subscribers, &d.Impact.Pending)
+	return d, err
+}
+
+func (s *Service) Preview(ctx context.Context, settings api.SMTP) (api.SMTPImpact, error) {
+	var d change
+	err := s.Run(ctx, "notifications.preview", manage, func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		var err error
+		d, err = s.inspectChange(ctx, tx, a, settings)
+		return err
 	})
+	if err != nil {
+		return api.SMTPImpact{}, err
+	}
+	return d.Impact, nil
+}
+
+func (s *Service) Review(ctx context.Context, in api.SMTPReview) (api.Ticket, error) {
+	inspect := func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+		return s.inspectChange(ctx, tx, a, in.Settings)
+	}
+	if !in.Settings.Enabled {
+		return s.Acknowledge(ctx, configure, manage, inspect)
+	}
+	// Resolve the destination and vault grant before spending a login proof.
+	if _, err := s.Preview(ctx, in.Settings); err != nil {
+		return api.Ticket{}, err
+	}
+	return s.Confirm(ctx, in.Proof, configure, manage, inspect)
 }
 func (s *Service) Apply(ctx context.Context, in api.SMTPApply) (api.SMTP, error) {
 	var out api.SMTP
 	err := s.Run(ctx, configure, manage, func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		c, err := s.inspect(ctx, tx, a, in.Settings)
+		d, err := s.inspectChange(ctx, tx, a, in.Settings)
 		if err != nil {
 			return err
 		}
-		if err = s.Consume(ctx, tx, in.Token, configure, c); err != nil {
+		c := d.Channel
+		if c.Settings.Enabled {
+			err = s.Consume(ctx, tx, in.Token, configure, d)
+		} else {
+			err = s.ConsumeImpact(ctx, tx, in.Token, configure, d)
+		}
+		if err != nil {
 			return err
 		}
 		c.Settings.Revision++

@@ -14,24 +14,39 @@ type SMTP struct {
 }
 type SMTPReview struct {
 	Settings SMTP  `json:"settings"`
-	Proof    Proof `json:"proof"`
+	Proof    Proof `json:"proof,omitempty"`
+}
+type SMTPImpact struct {
+	Previous    SMTP `json:"previous"`
+	Subscribers int  `json:"subscribers"`
+	Queued      int  `json:"queued"`
+	Sending     int  `json:"sending"`
+	Pending     int  `json:"pending"`
 }
 type SMTPApply struct {
 	Settings SMTP   `json:"settings"`
 	Token    string `json:"token"`
 }
+type SMTPTest struct {
+	Revision int64  `json:"revision"`
+	Token    string `json:"token"`
+}
 type EmailProfile struct {
-	Ready        bool   `json:"ready"`
-	Verified     bool   `json:"verified"`
-	Masked       string `json:"masked"`
-	PendingUntil int64  `json:"pendingUntil"`
-	Revision     int64  `json:"revision"`
-	Devices      bool   `json:"devices"`
-	Services     bool   `json:"services"`
+	Ready         bool   `json:"ready"`
+	Channel       int64  `json:"channel"`
+	Verified      bool   `json:"verified"`
+	Masked        string `json:"masked"`
+	PendingMasked string `json:"pendingMasked"`
+	PendingUntil  int64  `json:"pendingUntil"`
+	Revision      int64  `json:"revision"`
+	Devices       bool   `json:"devices"`
+	Services      bool   `json:"services"`
 }
 type EmailReview struct {
-	Address string `json:"address"`
-	Proof   Proof  `json:"proof"`
+	Action   string `json:"action,omitempty"`
+	Address  string `json:"address,omitempty"`
+	Revision int64  `json:"revision,omitempty"`
+	Proof    Proof  `json:"proof,omitempty"`
 }
 type EmailRequest struct {
 	Address string `json:"address"`
@@ -41,10 +56,11 @@ type EmailVerify struct {
 	Code string `json:"code"`
 }
 type EmailPreferences struct {
-	Revision int64 `json:"revision"`
-	Devices  bool  `json:"devices"`
-	Services bool  `json:"services"`
-	Remove   bool  `json:"remove"`
+	Revision int64  `json:"revision"`
+	Devices  bool   `json:"devices"`
+	Services bool   `json:"services"`
+	Remove   bool   `json:"remove"`
+	Token    string `json:"token,omitempty"`
 }
 type MailQuery struct {
 	Before   int64 `json:"before"`
@@ -71,7 +87,7 @@ type MailDecision struct {
 }
 type MailDecisionReview struct {
 	Decision MailDecision `json:"decision"`
-	Proof    Proof        `json:"proof"`
+	Proof    Proof        `json:"proof,omitempty"`
 }
 type MailDecisionApply struct {
 	Decision MailDecision `json:"decision"`

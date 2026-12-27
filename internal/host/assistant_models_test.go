@@ -16,7 +16,15 @@ import (
 
 func saveAIOrder(t *testing.T, s *assistant.Service, ctx context.Context, order api.AssistantOrder) api.AssistantOrder {
 	t.Helper()
-	ticket, err := s.ReviewOrder(ctx, api.AssistantOrderReview{Order: order, Proof: operatorProof()})
+	impact, err := s.OrderPreview(ctx, order)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := api.AssistantOrderReview{Order: order}
+	if impact.RequiresProof {
+		in.Proof = operatorProof()
+	}
+	ticket, err := s.ReviewOrder(ctx, in)
 	if err != nil {
 		t.Fatal(err)
 	}

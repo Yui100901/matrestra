@@ -201,10 +201,32 @@ func (s *Service) inspectControlPolicy(ctx context.Context, tx *sql.Tx, a access
 	return empty, access.ErrDenied
 }
 
-func (s *Service) ControlPolicyReview(ctx context.Context, in api.ControlPolicyReview) (api.Ticket, error) {
-	return s.Confirm(ctx, in.Proof, controlPolicyAction, controlManage, func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
-		return s.inspectControlPolicy(ctx, tx, a, in.Policy)
+func (s *Service) ControlPolicyPreview(ctx context.Context, p api.ControlPolicy) (api.ControlImpact, error) {
+	var plan controlPolicy
+	err := s.Run(ctx, "ai.control.policy.preview", controlManage, func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		var err error
+		plan, err = s.inspectControlPolicy(ctx, tx, a, p)
+		return err
 	})
+	// Revoking an obsolete policy does not require access to the target.
+	// In that case never return the old provider's snapshot.
+	if err != nil || !p.Enabled {
+		return api.ControlImpact{}, err
+	}
+	return plan.Impact, nil
+}
+
+func (s *Service) ControlPolicyReview(ctx context.Context, in api.ControlPolicyReview) (api.Ticket, error) {
+	inspect := func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+		return s.inspectControlPolicy(ctx, tx, a, in.Policy)
+	}
+	if !in.Policy.Enabled {
+		return s.Acknowledge(ctx, controlPolicyAction, controlManage, inspect)
+	}
+	if _, err := s.ControlPolicyPreview(ctx, in.Policy); err != nil {
+		return api.Ticket{}, err
+	}
+	return s.Confirm(ctx, in.Proof, controlPolicyAction, controlManage, inspect)
 }
 
 func (s *Service) ControlPolicyApply(ctx context.Context, in api.ControlPolicyApply) (api.ControlGrant, error) {
@@ -214,7 +236,12 @@ func (s *Service) ControlPolicyApply(ctx context.Context, in api.ControlPolicyAp
 		if err != nil {
 			return err
 		}
-		if err = s.Consume(ctx, tx, in.Token, controlPolicyAction, c); err != nil {
+		if c.Policy.Enabled {
+			err = s.Consume(ctx, tx, in.Token, controlPolicyAction, c)
+		} else {
+			err = s.ConsumeImpact(ctx, tx, in.Token, controlPolicyAction, c)
+		}
+		if err != nil {
 			return err
 		}
 		c.Policy.Revision++

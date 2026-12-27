@@ -42,7 +42,7 @@ export default function Tools({ client, account, tools, refreshTools }: Context 
       {!tool ? <div>未安装或未启用执行图工具。<PageLink to="modules" label="核对执行图模块" /></div> : <>
         <div className={s.actions}><Tag color="blue">{tool.risk === 'low' ? '低风险 · 需审批' : '需审批'}</Tag><strong>{tool.label}</strong>
           <span className={s.code}>{tool.id} · v{tool.version}</span></div>
-        <div className={s.muted}>默认关闭。每条策略只允许一名成员向一张图提交提案。保存仍需本人拥有编辑权、独立审批及二次验证。仅支持未停用的单一手动入口。</div>
+        <div className={s.muted}>默认关闭。每条策略只允许一名成员向一张图提交提案。保存仍需本人拥有编辑权、独立审批和原会话确认。仅支持未停用的单一手动入口。</div>
         {!tools.members.length && <div>没有可选发起人。请先分配「发起并提交已批准的草稿」（ai.propose）。</div>}
         {!read ? <div>选择授权执行图需要读取权（engine.read）。</div> :
           graphs.data?.length === 0 && <div>没有可见的执行图。请先创建或申请读取已有执行图。</div>}
@@ -79,14 +79,14 @@ export default function Tools({ client, account, tools, refreshTools }: Context 
       </>}
     </div>
     {change && <Sensitive client={client} title={change.policy.enabled ? '启用草稿工具' : '关闭草稿工具'}
-      danger={change.policy.enabled ? '允许该成员提交保存提案。审批后只能替换未发布的草稿，不能发布或启动。' : '立即撤销这条策略下所有尚未执行的提案，保留已有回执。'}
-      verify={proof => client.call('assistantPolicyReview', { policy: change.policy, targetRevision: change.targetRevision, proof })}
+      danger={change.policy.enabled ? '仅允许该成员提交保存提案。更新策略会撤销旧提案。独立审批后只能替换未发布草稿，不能发布或启动。' : '立即撤销这条策略下所有尚未执行的提案和批准，保留已有回执。'}
+      acknowledge={() => client.call('assistantPolicyReview', { policy: change.policy, targetRevision: change.targetRevision })}
       submit={async token => {
         const result = await client.call('assistantPolicyApply', { policy: change.policy, targetRevision: change.targetRevision, token })
         report((result.enabled ? '草稿工具已启用' : '草稿工具已关闭') + ' · 策略修订 ' + result.revision)
         await reload()
       }} close={() => confirm(undefined)}>
-      <div>{change.member} · 成员修订 {change.policy.memberRevision}</div>
+      <div>{account.space.name} · {change.member} · 成员修订 {change.policy.memberRevision}</div>
       <div className={s.code}>{change.policy.memberId}</div>
       <div>{change.graph}{change.policy.enabled && ' · 图修订 ' + change.targetRevision}</div>
       <div className={s.code}>{change.policy.graphId}</div>

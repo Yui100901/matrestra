@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/platform/access"
@@ -59,6 +60,7 @@ type changeOrder struct {
 	Subject access.Subject
 	Stamp   string
 	Order   api.AssistantOrder
+	Impact  api.AssistantOrderImpact
 }
 
 func (s *Service) inspectOrder(ctx context.Context, tx *sql.Tx, a access.Subject, order api.AssistantOrder) (changeOrder, error) {
@@ -69,17 +71,62 @@ func (s *Service) inspectOrder(ctx context.Context, tx *sql.Tx, a access.Subject
 	if order.Revision != prior.Revision || order.Catalog != s.Models.Revision() {
 		return changeOrder{}, access.ErrConflict
 	}
-	if _, err = s.Models.Select(order); err != nil {
+	next, err := s.Models.Select(order)
+	if err != nil {
 		return changeOrder{}, access.ErrInvalid
 	}
+	// A changed catalogue invalidates the previous route. The same alias
+	// might now refer to a completely different host.
+	current := []api.AssistantModel{}
+	if prior.Catalog == order.Catalog {
+		current, err = s.Models.Select(prior)
+		if err != nil {
+			return changeOrder{}, access.ErrConflict
+		}
+	}
+	impact := api.AssistantOrderImpact{Current: current, Next: next, BudgetMS: prior.BudgetMS}
+	for _, candidate := range next {
+		if !slices.ContainsFunc(current, func(m api.AssistantModel) bool { return m.Host == candidate.Host }) {
+			impact.RequiresProof = true
+			break
+		}
+	}
 	stamp, err := s.GrantStamp(ctx, tx, a, access.ObjectCheck{Point: "ai.manage"})
-	return changeOrder{Subject: a, Order: order, Stamp: stamp}, err
+	return changeOrder{Subject: a, Order: order, Stamp: stamp, Impact: impact}, err
+}
+
+func (s *Service) OrderPreview(ctx context.Context, order api.AssistantOrder) (api.AssistantOrderImpact, error) {
+	var plan changeOrder
+	err := s.Run(ctx, "ai.models.preview", "ai.manage", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		var err error
+		plan, err = s.inspectOrder(ctx, tx, a, order)
+		return err
+	})
+	if err != nil {
+		return api.AssistantOrderImpact{}, err
+	}
+	return plan.Impact, nil
 }
 
 func (s *Service) ReviewOrder(ctx context.Context, in api.AssistantOrderReview) (api.Ticket, error) {
-	return s.Confirm(ctx, in.Proof, configure, "ai.manage", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
-		return s.inspectOrder(ctx, tx, a, in.Order)
-	})
+	plan, err := s.OrderPreview(ctx, in.Order)
+	if err != nil {
+		return api.Ticket{}, err
+	}
+	inspect := func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+		cmd, err := s.inspectOrder(ctx, tx, a, in.Order)
+		if err != nil {
+			return nil, err
+		}
+		if plan.RequiresProof != cmd.Impact.RequiresProof {
+			return nil, access.ErrConflict
+		}
+		return cmd, nil
+	}
+	if plan.RequiresProof {
+		return s.Confirm(ctx, in.Proof, configure, "ai.manage", inspect)
+	}
+	return s.Acknowledge(ctx, configure, "ai.manage", inspect)
 }
 
 func (s *Service) ApplyOrder(ctx context.Context, in api.AssistantOrderApply) (api.AssistantOrder, error) {
@@ -89,7 +136,12 @@ func (s *Service) ApplyOrder(ctx context.Context, in api.AssistantOrderApply) (a
 		if err != nil {
 			return err
 		}
-		if err = s.Consume(ctx, tx, in.Token, configure, cmd); err != nil {
+		if cmd.Impact.RequiresProof {
+			err = s.Consume(ctx, tx, in.Token, configure, cmd)
+		} else {
+			err = s.ConsumeImpact(ctx, tx, in.Token, configure, cmd)
+		}
+		if err != nil {
 			return err
 		}
 		out = cmd.Order

@@ -54,7 +54,9 @@ func (s *Service) inspectControl(ctx context.Context, tx *sql.Tx, a access.Subje
 		if !r.Own {
 			return proof, access.ErrDenied
 		}
-		return proof, nil
+		checks := append(objectChecks(e.Policy.Target, false), access.ObjectCheck{Point: "ai.use"}, access.ObjectCheck{Point: request})
+		proof.Stamp, err = s.GrantStamp(ctx, tx, a, checks...)
+		return proof, err
 	case "execute":
 		if !r.Own || r.State != "approved" {
 			return proof, access.ErrDenied
@@ -80,19 +82,73 @@ func (s *Service) inspectControl(ctx context.Context, tx *sql.Tx, a access.Subje
 	return proof, nil
 }
 
-func (s *Service) ControlDecisionReview(ctx context.Context, in api.AssistantDecisionReview) (api.Ticket, error) {
-	d := in.Decision
+// Approval opens a restricted execution path. Only dispatch through the
+// server's SSH identity needs another proof at execution time. Flow runs
+// are limited by the provider to local computation without downstream work.
+func (p controlProof) requiresProof() bool {
+	return p.Decision.Action == "approve" || p.Decision.Action == "execute" && p.Evidence.Policy.Target.Tool != runFlow
+}
+
+func (s *Service) controlImpact(ctx context.Context, tx *sql.Tx, a access.Subject, d api.AssistantDecision) (api.ControlDecisionImpact, controlProof, error) {
+	r, err := s.visibleControl(ctx, tx, a, d.ID)
+	if err != nil {
+		return api.ControlDecisionImpact{}, controlProof{}, err
+	}
+	proof, err := s.inspectControl(ctx, tx, a, r, d)
+	if err != nil {
+		return api.ControlDecisionImpact{}, controlProof{}, err
+	}
+	if r.CanReview {
+		// Keep the same action flags as the history. Lost execution rights
+		// may prevent approval while an independent rejection remains valid.
+		r.CanApprove = d.Action == "approve"
+		if d.Action == "reject" {
+			d.Action = "approve"
+			_, err := s.inspectControl(ctx, tx, a, r, d)
+			r.CanApprove = err == nil
+		}
+	}
+	return api.ControlDecisionImpact{Record: r.ControlRecord, RequiresProof: proof.requiresProof()}, proof, nil
+}
+
+func (s *Service) ControlDecisionPreview(ctx context.Context, d api.AssistantDecision) (api.ControlDecisionImpact, error) {
 	point := controlPermission(d.Action)
 	if point == "" {
-		return api.Ticket{}, access.ErrInvalid
+		return api.ControlDecisionImpact{}, access.ErrInvalid
 	}
-	return s.Confirm(ctx, in.Proof, "ai.control."+d.Action, point, func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
-		r, err := s.visibleControl(ctx, tx, a, d.ID)
+	var plan api.ControlDecisionImpact
+	err := s.Run(ctx, "ai.control.preview", point, func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		var err error
+		plan, _, err = s.controlImpact(ctx, tx, a, d)
+		return err
+	})
+	if err != nil {
+		return api.ControlDecisionImpact{}, err
+	}
+	return plan, nil
+}
+
+func (s *Service) ControlDecisionReview(ctx context.Context, in api.AssistantDecisionReview) (api.Ticket, error) {
+	d := in.Decision
+	plan, err := s.ControlDecisionPreview(ctx, d)
+	if err != nil {
+		return api.Ticket{}, err
+	}
+	action, point := "ai.control."+d.Action, controlPermission(d.Action)
+	inspect := func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+		current, proof, err := s.controlImpact(ctx, tx, a, d)
 		if err != nil {
 			return nil, err
 		}
-		return s.inspectControl(ctx, tx, a, r, d)
-	})
+		if plan != current {
+			return nil, access.ErrConflict
+		}
+		return proof, nil
+	}
+	if plan.RequiresProof {
+		return s.Confirm(ctx, in.Proof, action, point, inspect)
+	}
+	return s.Acknowledge(ctx, action, point, inspect)
 }
 
 // Only a local operation or a formal ops queue admission is allowed inside
@@ -118,7 +174,12 @@ func (s *Service) ControlDecisionApply(ctx context.Context, in api.AssistantDeci
 		if err != nil {
 			return err
 		}
-		if err = s.Consume(ctx, tx, in.Token, action, proof); err != nil {
+		if proof.requiresProof() {
+			err = s.Consume(ctx, tx, in.Token, action, proof)
+		} else {
+			err = s.ConsumeImpact(ctx, tx, in.Token, action, proof)
+		}
+		if err != nil {
 			return err
 		}
 		state := ""

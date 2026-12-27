@@ -299,7 +299,7 @@ func (s *Service) preview(ctx context.Context, tx *sql.Tx, a access.Subject, id 
 }
 
 func (s *Service) Review(ctx context.Context, in api.ActionReview) (api.Ticket, error) {
-	return s.Confirm(ctx, in.Proof, "actions.high", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+	inspect := func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
 		p, err := s.preview(ctx, tx, a, in.PreviewID)
 		if err != nil {
 			return nil, err
@@ -308,7 +308,16 @@ func (s *Service) Review(ctx context.Context, in api.ActionReview) (api.Ticket, 
 			return nil, access.ErrInvalid
 		}
 		return p, nil
-	})
+	}
+	// A stale connection, a missing grant or a normal action must fail
+	// before attempting a password or consuming a second factor.
+	if err := s.Run(ctx, "actions.precheck", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		_, err := inspect(ctx, tx, a)
+		return err
+	}); err != nil {
+		return api.Ticket{}, err
+	}
+	return s.Confirm(ctx, in.Proof, "actions.high", "", inspect)
 }
 
 func (s *Service) Nodes(ctx context.Context) ([]api.ActionNode, error) {

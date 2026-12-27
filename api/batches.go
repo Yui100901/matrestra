@@ -23,7 +23,7 @@ type BatchChoice struct {
 
 type BatchReview struct {
 	Choice BatchChoice `json:"choice"`
-	Proof  Proof       `json:"proof"`
+	Proof  Proof       `json:"proof,omitempty"`
 }
 
 type BatchApply struct {
