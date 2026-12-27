@@ -2056,6 +2056,48 @@ export interface SettingScope {
   projectId: string;
   environment: string;
 }
+export interface SettingUse {
+  id: string;
+  name: string;
+  kind: string;
+  version: number;
+  pinned: number;
+}
+export interface SettingImpact {
+  fallback?: Setting | null;
+  before?: Setting | null;
+  value: string;
+  version: number;
+  inheriting: Array<string>;
+  more: boolean;
+  users: Array<SettingUse>;
+  stamp: string;
+}
+export interface VariablePreview {
+  impacts: Array<SettingImpact>;
+  stamp: string;
+}
+export interface VariableEdit {
+  base: SettingRef;
+  name: string;
+  kind: string;
+  value: string;
+  remove?: boolean;
+}
+export interface VariableBatch {
+  projectId: string;
+  environment: string;
+  items: Array<VariableEdit>;
+  change: string;
+}
+export interface VariableReview {
+  batch: VariableBatch;
+  stamp: string;
+}
+export interface VariableApply {
+  batch: VariableBatch;
+  token: string;
+}
 export interface SettingPin {
   id: string;
   version: number;
@@ -2073,25 +2115,9 @@ export interface SettingPins {
 export interface SettingPinQuery {
   refs: Array<SettingRef>;
 }
-export interface SettingUse {
-  id: string;
-  name: string;
-  kind: string;
-  version: number;
-  pinned: number;
-}
 export interface SettingHistory {
   versions: Array<Setting>;
   users: Array<SettingUse>;
-}
-export interface SettingImpact {
-  before?: Setting | null;
-  value: string;
-  version: number;
-  inheriting: Array<string>;
-  more: boolean;
-  users: Array<SettingUse>;
-  stamp: string;
 }
 export interface SettingChange {
   projectId: string;
@@ -4424,6 +4450,9 @@ export interface Requests {
   projectSearch: ProjectQuery;
   projectDetail: ProjectRef;
   projectSettings: SettingScope;
+  variablePreview: VariableBatch;
+  variableReview: VariableReview;
+  variableApply: VariableApply;
   settingPins: SettingPinQuery;
   settingHistory: SettingRef;
   settingPreview: SettingChange;
@@ -4758,6 +4787,9 @@ export interface Responses {
   projectSearch: ProjectPage;
   projectDetail: ProjectDetail;
   projectSettings: SettingsPage;
+  variablePreview: VariablePreview;
+  variableReview: Ticket;
+  variableApply: Done;
   settingPins: SettingPins;
   settingHistory: SettingHistory;
   settingPreview: SettingImpact;
@@ -5092,6 +5124,9 @@ export const endpoints = {
   projectSearch: { method: "POST", path: "/api/v1/projects/search" }, // ProjectPage
   projectDetail: { method: "POST", path: "/api/v1/projects/detail" }, // ProjectDetail
   projectSettings: { method: "POST", path: "/api/v1/projects/settings" }, // SettingsPage
+  variablePreview: { method: "POST", path: "/api/v1/projects/variables/preview" }, // VariablePreview
+  variableReview: { method: "POST", path: "/api/v1/projects/variables/review" }, // Ticket
+  variableApply: { method: "POST", path: "/api/v1/projects/variables/apply" }, // Done
   settingPins: { method: "POST", path: "/api/v1/projects/settings/pins" }, // SettingPins
   settingHistory: { method: "POST", path: "/api/v1/projects/settings/history" }, // SettingHistory
   settingPreview: { method: "POST", path: "/api/v1/projects/settings/preview" }, // SettingImpact

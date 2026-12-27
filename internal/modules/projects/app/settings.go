@@ -94,7 +94,7 @@ func (s *Service) effective(ctx context.Context, tx *sql.Tx, a access.Subject, s
 			return nil, err
 		}
 	}
-	const query = settingSelect + ` AND v.version=d.version AND (?4='' OR d.name=?4)
+	const query = settingSelect + ` AND d.active=1 AND v.version=d.version AND (?4='' OR d.name=?4)
  AND ((d.project_id=?2 AND (d.environment='' OR d.environment=?3)) OR (?5 AND d.project_id=''))
  ORDER BY d.name,(d.environment<>'') DESC,(d.project_id<>'') DESC`
 	rows, err := tx.QueryContext(ctx, query, a.Space, scope.ProjectID, scope.Environment, name, defaults)
@@ -139,7 +139,7 @@ func (s *Service) Settings(ctx context.Context, scope api.SettingScope) (api.Set
 func (s *Service) settingUsers(ctx context.Context, tx *sql.Tx, a access.Subject, id string) ([]api.SettingUse, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT d.id,d.name,d.version,v.source_version FROM project_settings d
  JOIN project_setting_versions v ON v.space_id=d.space_id AND v.id=d.id AND v.version=d.version
- WHERE d.space_id=? AND v.source_id=? ORDER BY d.name,d.id`, a.Space, id)
+ WHERE d.space_id=? AND d.active=1 AND v.source_id=? ORDER BY d.name,d.id`, a.Space, id)
 	if err != nil {
 		return nil, err
 	}
