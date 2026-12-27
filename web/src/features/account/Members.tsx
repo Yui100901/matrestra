@@ -158,7 +158,10 @@ export default function Members(context: Context) {
   const { params } = useNavigation()
   const ids = params.getAll('member')
   const { client, account, reconnect, accessCheck } = props
-  const { data, error, reload } = useRead(client, 'members', true, [account.viewKey, reconnect, accessCheck].join('/'))
+  // A write and its delayed event can report the same revision twice.
+  // A changed revision, authority or connection must invalidate the profile.
+  const scope = [account.viewKey, account.revision, reconnect, ...account.permissions].join('/')
+  const { data, error, reload } = useRead(client, 'members', true, scope, accessCheck)
   if (error) return <LoadState state="error" retry={reload} />
   if (!ids.length) return <MemberList {...props} members={data} />
   const member = ids.length === 1 && data?.find(m => m.id === ids[0])

@@ -9,7 +9,8 @@ const browser = await launch()
 try {
   await withHost('dist', async (url, code) => {
     const admin = await browser.newPage()
-    const viewer = await browser.newPage({ viewport: { width: 320, height: 800 } })
+    const readers = await browser.newContext({ viewport: { width: 320, height: 800 } })
+    const viewer = await readers.newPage()
     const errors = []
     for (const p of [admin, viewer]) {
       p.on('pageerror', e => errors.push(e.name))
@@ -130,11 +131,31 @@ try {
     await revoke(access)
     await text(viewer, '当前权限仅可维护成员资料，无法查看角色与有效权限').waitFor()
     assert.equal(await text(viewer, '东区日志查阅').count(), 0)
+    // A delayed event for a previous save can arrive during the next add.
+    // Keep the draft if the operator still has access, refresh the roster,
+    // and unmount both the create and the detail dialog on revocation.
+    const draft = await readers.newPage()
+    draft.on('pageerror', e => errors.push(e.name))
+    draft.setDefaultTimeout(15000)
+    await draft.goto(members)
+    await field(draft, '搜索成员').fill('added-live')
+    await button(draft, '添加成员').click()
+    const editor = await settledDialog(draft, { name: '添加成员' })
+    await field(editor, '账号').fill('pending-next')
+    await api(admin, url, 'iam/members', {
+      handle: 'added-live', displayName: '另一个会话添加的成员', kind: 'automation', initialPassword: '',
+    })
+    await text(draft, '另一个会话添加的成员').waitFor()
+    assert.equal(await field(editor, '账号').inputValue(), 'pending-next')
     await button(viewer, '禁用').click()
     await button(viewer, '确认禁用').waitFor()
     await revoke(directory)
     await text(viewer, '没有访问权限').waitFor()
     assert.equal(await button(viewer, '确认禁用').count(), 0)
+    await text(draft, '没有访问权限').waitFor()
+    assert.equal(await editor.count(), 0)
+    assert.equal(await text(draft, '另一个会话添加的成员').count(), 0)
+    await draft.close()
     assert.ok((await api(admin, url, 'iam/members')).find(m => m.id === target.id).enabled)
 
     await admin.goto(detail)
