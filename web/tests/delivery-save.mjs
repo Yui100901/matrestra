@@ -18,6 +18,11 @@ export async function saveOnce(page, label, endpoint, double = false) {
     const [response] = await Promise.all([page.waitForResponse('**' + path), double ?
       target.evaluate(el => { el.click(); el.click() }) : target.click()])
     assert.equal(response.status(), 200, endpoint)
+    if (endpoint === 'engine/save') {
+      const input = response.request().postDataJSON()
+      if (input.id) assert.equal(input.requestId, undefined)
+      else assert.match(input.requestId, /^[0-9a-f-]{36}$/)
+    }
     assert.deepEqual(writes, [path])
     assert.deepEqual(unexpected, [])
     assert.equal(await page.locator('input[type="password"], input[autocomplete="one-time-code"]').count(), 0)

@@ -1,6 +1,7 @@
 import NextStep from '../../patterns/NextStep'
 import { DeliveryLink } from './Prerequisites'
 import { useState } from 'react'
+import { newRequestId } from '../../api/requestId'
 import { Alert, Button, Checkbox, Input, Select } from 'antd'
 import type { BuildProfile, DeployTarget, GraphRecord, GraphSummary, Project, SaveGraph } from '../../api/generated'
 import { Panel } from '../../ui'
@@ -27,6 +28,7 @@ export default function Wizard({ client, account, project, canReadArtifacts }: C
   const [targets, setTargets] = useState<DeployTarget[]>([])
   const [profiles, setProfiles] = useState<BuildProfile[]>([])
   const [base, load] = useState<GraphRecord>()
+  const [requestId, renew] = useState(newRequestId)
   const [result, saved] = useState<GraphSummary>()
   const { busy, run, error, clear } = useAction()
   useDraft(open)
@@ -44,6 +46,7 @@ export default function Wizard({ client, account, project, canReadArtifacts }: C
       setTargets(p.targets.filter(t => t.stage === 'test'))
     }
     setProfiles(page.profiles)
+    renew(newRequestId())
     saved(undefined)
     load(create ? blank() : undefined)
     rename((project.name + ' · 构建').slice(0, 100))
@@ -66,7 +69,7 @@ export default function Wizard({ client, account, project, canReadArtifacts }: C
   }
   const save = () => run(async () => {
     if (!review) return
-    const value = await client.call('graphSave', review)
+    const value = await client.call('graphSave', review.id ? review : { ...review, requestId })
     show(false)
     saved(value)
     void list.reload()
