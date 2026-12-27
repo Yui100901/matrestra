@@ -1,8 +1,9 @@
+import { ProjectLink } from './ProjectLink'
 import NextStep from '../../patterns/NextStep'
 import { DeliveryCheck, DeliveryLink, ServerSetup, useDeliveryScope } from './Prerequisites'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input, Select, Tag } from 'antd'
-import type { Artifact, DeployConfig, DeployPlan, DeployTarget, DeploymentPage, Project, ProjectDetail, TargetImpact, TargetPage } from '../../api/generated'
+import type { Artifact, DeployConfig, DeployPlan, DeployTarget, DeploymentPage, Project, ProjectDetail, ProjectService, TargetImpact, TargetPage } from '../../api/generated'
 import { Client, reason } from '../../api/client'
 import { LoadState, Panel } from '../../ui'
 import Sensitive from '../../patterns/Sensitive'
@@ -15,7 +16,7 @@ import { machines, version } from './machines'
 import { ArtifactPicker, PlanFacts, Progress, stageName } from './Plans'
 import s from '../../patterns/Fields.module.css'
 
-type TargetProps = { client: Client, detail: ProjectDetail, data: TargetPage, reload: () => void }
+type TargetProps = { client: Client, detail: ProjectDetail, data: TargetPage, reload: () => void, service?: ProjectService, cancel?: () => void }
 
 function TargetFacts({ target: v, title }: { target: DeployTarget, title: string }) {
   return <div className={s.note}>
@@ -25,8 +26,11 @@ function TargetFacts({ target: v, title }: { target: DeployTarget, title: string
   </div>
 }
 
-function Targets({ client, detail, data, reload }: TargetProps) {
-  const [draft, edit] = useState<DeployConfig>()
+export function Targets({ client, detail, data, reload, service, cancel }: TargetProps) {
+  const options = machines(detail)
+  const first = options[0]
+  const [draft, edit] = useState<DeployConfig | undefined>(() => service && first && data.canConfigure ?
+    { projectId: detail.project.id, name: service.name, service: service.service, id: '', revision: 0, machine: first.use } : undefined)
   const [review, confirm] = useState<{ config: DeployConfig, impact: TargetImpact }>()
   const before = data.targets.find(v => v.id === review?.config.id)
   const { busy, run, error, clear } = useAction()
@@ -37,8 +41,6 @@ function Targets({ client, detail, data, reload }: TargetProps) {
     reload()
   }
   useDraft(!!draft)
-  const options = machines(detail)
-  const first = options[0]
   const selected = options.find(v => v.value === draft?.machine.reference)
   return <Panel title="部署目标" extra={!draft && data.canConfigure && first &&
     <Button onClick={() => {
@@ -56,6 +58,7 @@ function Targets({ client, detail, data, reload }: TargetProps) {
         <div className={s.code}>{v.path} · {version(v)}</div>
         <div className={s.code}>主机 {v.fingerprint} · 策略 {v.policyRevision}</div>
       </div>
+      {v.stage === 'test' && <ProjectLink project={detail.project.id} panel="chains" extra={{ targetId: v.id }} label="创建部署链" />}
       {data.canConfigure && <Button onClick={() => { clear(); edit({
         id: v.id, revision: v.revision, name: v.name, machine: v.machine, projectId: v.projectId, service: v.service,
       }) }}>编辑目标</Button>}
@@ -67,7 +70,7 @@ function Targets({ client, detail, data, reload }: TargetProps) {
           const option = options.find(v => v.value === id)
           if (option) edit({ ...draft, machine: option.use })
         }} /></div>
-        <label className={s.field}>服务目录<Input aria-label="服务目录" maxLength={40} value={draft.service} placeholder="web_app" onChange={e => edit({ ...draft, service: e.target.value })} /></label>
+        <label className={s.field}>服务目录<Input aria-label="服务目录" maxLength={40} disabled={!!service} value={draft.service} placeholder="web_app" onChange={e => edit({ ...draft, service: e.target.value })} /></label>
       </div>
       <div className={s.note}>保存只登记目标，不会连接服务器或切换版本。服务目录使用小写字母开头，可含数字与下划线。根路径、生产保护和健康检查由主机策略决定。</div>
       {error && <Alert type="error" title={error} />}
@@ -78,7 +81,7 @@ function Targets({ client, detail, data, reload }: TargetProps) {
             if (config.id) confirm({ config, impact: await client.call('targetPreview', config) })
             else await save(config)
           })}>{draft.id ? '预览目标变更' : '保存部署目标'}</Button>
-        <Button disabled={busy} onClick={() => edit(undefined)}>取消</Button>
+        <Button disabled={busy} onClick={() => { edit(undefined); cancel?.() }}>取消</Button>
       </div>
     </div>}
     {review && before && <Sensitive client={client} title="确认部署目标变更" danger="旧计划无法转向新目标。未执行的计划与申请需重新预览，固定旧修订的执行图也需更新。"
@@ -106,6 +109,7 @@ export default function Deployments({ client, project }: { client: Client, proje
   const [error, fail] = useState('')
   const [artifact, choose] = useState<Artifact>()
   const [targetId, target] = useState<string>()
+  const suggested = params.get('project') === project.id ? params.get('targetId') : null
   const [plan, preview] = useState<DeployPlan>()
   const { run, busy, error: actionError } = useAction()
   const inspecting = invalid || opened !== null
@@ -146,7 +150,7 @@ export default function Deployments({ client, project }: { client: Client, proje
   }, [client, projectId, offset, revision, inspecting])
   const { detail, targets, history } = page ?? {}
   const test = targets?.targets.filter(v => v.stage === 'test') ?? []
-  const dst = test.find(v => v.id === targetId)
+  const dst = test.find(v => v.id === (targetId ?? suggested))
   const toRef = (p: DeployPlan) => ({ projectId, id: p.id })
   if (inspecting) return <DeploymentDetail client={client} target={{ projectId, id: opened ?? '' }} close={() => {
     warn(false)

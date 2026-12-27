@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react'
+import { lazy, type ReactNode } from 'react'
 import { Alert, Button, Tabs } from 'antd'
-import { BranchesOutlined, DeploymentUnitOutlined, SafetyCertificateOutlined, ImportOutlined, PlusOutlined } from '@ant-design/icons'
+import { PartitionOutlined, CloudServerOutlined, AppstoreOutlined, BranchesOutlined, DeploymentUnitOutlined, SafetyCertificateOutlined, ImportOutlined, PlusOutlined } from '@ant-design/icons'
 import type { Project } from '../../api/generated'
 import { requestLeave } from '../../patterns/useDraft'
 import { useNavigation } from '../../patterns/Navigation'
@@ -18,9 +18,12 @@ import Wizard from './Wizard'
 import s from '../../patterns/Fields.module.css'
 import css from './Delivery.module.css'
 
+const ProjectChains = lazy(() => import('./ProjectChains'))
+const ProjectServices = lazy(() => import('./ProjectServices'))
+const DeliveryHosts = lazy(() => import('./DeliveryHosts'))
 const code = { repos: '项目仓库', builds: '构建配置', hooks: '变更触发' }
 const deploy = { artifacts: '产物台账', deploy: '跨机部署' }
-const panels = { ...code, ...deploy, releases: '生产审批', wizard: '项目向导', migrations: '作业迁移' }
+const panels = { chains: '项目执行链', services: '项目服务', hosts: '项目服务器', ...code, ...deploy, releases: '生产审批', wizard: '项目向导', migrations: '作业迁移' }
 const records = { build: 'builds', deployment: 'deploy', release: 'releases', artifact: 'artifacts', repository: 'repos' }
 
 export function deliveryPanel(params: URLSearchParams) {
@@ -42,7 +45,7 @@ export default function DeliveryFlow(props: Context & { project: Project; embedd
   const artifacts = data.canReadArtifacts
   const inCode = Object.hasOwn(code, panel)
   const inDeploy = Object.hasOwn(deploy, panel)
-  const available = inCode || panel === 'wizard' || (inDeploy || panel === 'migrations') && artifacts ||
+  const available = inCode || panel === 'chains' || panel === 'hosts' || panel === 'services' && artifacts || panel === 'wizard' || (inDeploy || panel === 'migrations') && artifacts ||
     panel === 'releases' && data.canReadReleases
   function href(key: string) {
     const next = new URLSearchParams({ project: project.id, panel: key })
@@ -58,7 +61,7 @@ export default function DeliveryFlow(props: Context & { project: Project; embedd
   function open(key: string) {
     if (!props.embedded) { navigate(href(key)); return }
     requestLeave(() => replaceQuery(q => {
-      for (const name of Object.keys(records)) q.delete(name)
+      for (const name of [...Object.keys(records), 'chain', 'targetId', 'service', 'profileId']) q.delete(name)
       q.set('panel', key)
     }))
   }
@@ -74,6 +77,9 @@ export default function DeliveryFlow(props: Context & { project: Project; embedd
       '当前项目未授权此项交付任务，请核对项目和权限。'} />
     const matches = (key: string) => params.getAll(key).length === 1 && params.get('project') === project.id &&
       /^[A-Za-z0-9_.:-]{1,128}$/.test(params.get(key) ?? '')
+    if (panel === 'chains') return <ProjectChains key={project.id} {...props} canReadArtifacts={artifacts} />
+    if (panel === 'services') return <ProjectServices key={project.id} client={client} project={project} />
+    if (panel === 'hosts') return <DeliveryHosts key={project.id} client={client} project={project} />
     if (panel === 'wizard') return <Wizard {...props} canReadArtifacts={artifacts} />
     if (panel === 'migrations') return <Migrations {...props} />
     if (panel === 'releases') {
@@ -100,8 +106,11 @@ export default function DeliveryFlow(props: Context & { project: Project; embedd
       items={Object.entries(tabs).map(([key, label]) => ({ key, label, children: key === panel && views[key] }))} />
   }
   return <div className={s.stack}>
-    <div className={css.tools}>
+    {(!props.embedded || !['chains', 'services', 'hosts'].includes(panel)) && <div className={css.tools}>
       <nav aria-label="交付任务" className={css.flow}>
+        {!props.embedded && link('chains', '项目执行链', panel === 'chains', <PartitionOutlined />)}
+        {!props.embedded && artifacts && link('services', '项目服务', panel === 'services', <AppstoreOutlined />)}
+        {!props.embedded && link('hosts', '项目服务器', panel === 'hosts', <CloudServerOutlined />)}
         {link('repos', '代码与构建', inCode, <BranchesOutlined />)}
         {artifacts && link('artifacts', '产物与部署', inDeploy, <DeploymentUnitOutlined />)}
         {data.canReadReleases && link('releases', '生产审批', panel === 'releases', <SafetyCertificateOutlined />)}
@@ -110,7 +119,7 @@ export default function DeliveryFlow(props: Context & { project: Project; embedd
         {link('wizard', '项目向导', panel === 'wizard', <PlusOutlined />)}
         {artifacts && link('migrations', '作业迁移', panel === 'migrations', <ImportOutlined />)}
       </div>
-    </div>
+    </div>}
     {content()}
   </div>
 }

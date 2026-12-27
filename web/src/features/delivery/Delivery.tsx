@@ -18,7 +18,7 @@ export default function Delivery(props: Context) {
   const { client, account } = props
   const { params, replaceQuery } = useNavigation()
   const canRead = account.scoped.includes('projects.read')
-  const record = ['deployment', 'build', 'release', 'repository', 'artifact'].some(key => params.has(key))
+  const record = ['deployment', 'build', 'release', 'repository', 'artifact', 'chain', 'targetId', 'profileId'].some(key => params.has(key))
   const [target, setTarget] = useProjectTarget(record || params.has('environment'))
   const exact = useQuery(client, 'projectDetail', { id: target ?? '' }, canRead && !!target)
   const verified = exact.data?.project
@@ -51,7 +51,7 @@ export default function Delivery(props: Context) {
     return () => { active = false; window.clearTimeout(timer) }
   }, [client, canRead, filter, target, revision])
   return <div className={s.stack}>
-    <PageHeader title="项目交付" description="先核对项目范围，再选择构建、部署或生产审批。"
+    <PageHeader title="项目交付" description="选择项目后可登记服务、连接仓库、编排执行链和部署。"
       actions={project && <PageLink to="projects" params={{ project: project.id, from: 'delivery', ...(environment && { environment: environment.id }) }} label="项目概览" />} />
     <Panel title="项目范围">
       {canRead && <div className={s.fields}>

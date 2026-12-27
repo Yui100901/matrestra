@@ -89,8 +89,16 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
   const Delivery = deliveryModule?.ProjectPanel
   const Containers = containers ? features.find(v => v.id === 'containers')?.ProjectPanel : undefined
 
+  const quick = delivery ? {
+    chains: '执行链', ...(allowed('delivery.artifacts') && { services: '项目服务' }),
+    repos: '仓库', hosts: '服务器', builds: '构建',
+  } : {}
+  const { overview: summaryLabel, ...rest } = sections
+  const navigation = { overview: summaryLabel, ...quick, ...rest }
+  const active = tab === 'delivery' && Object.hasOwn(quick, params.get('panel') || '') ? params.get('panel') : tab
   function address(next: string, value: string) {
     const q = new URLSearchParams({ project: pinned ?? '' })
+    if (Object.hasOwn(quick, next)) { q.set('panel', next); next = 'delivery' }
     if (next !== 'overview') q.set('tab', next)
     if (value) q.set('environment', value)
     if (back) q.set('from', back.id)
@@ -165,7 +173,7 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
         <label className={css.environment}>当前环境
           <Select aria-label="当前环境" value={invalid ? undefined : env} placeholder="请重新选择"
             options={[{ value: '', label: '项目默认' }, ...envs.map(e => ({ value: e.id, label: e.name }))]}
-            onChange={value => switchTo(tab || 'overview', value)} />
+            onChange={value => switchTo(active || 'overview', value)} />
         </label>
         {returnButton}
         {manage && <div className={s.actions}>
@@ -174,12 +182,12 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
         </div>}
       </div>
       <nav aria-label="项目分区" className={css.sections}>
-        {Object.entries(sections).filter(([key]) => !blocked(key)).map(([key, label]) => (
+        {Object.entries(navigation).filter(([key]) => !blocked(key)).map(([key, label]) => (
           <a key={key} href={'/console/projects?' + address(key, invalid ? '' : env)}
-            aria-current={key === tab ? 'page' : undefined} onClick={event => {
+            aria-current={key === active ? 'page' : undefined} onClick={event => {
               if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
               event.preventDefault()
-              if (key !== tab || invalid) switchTo(key, invalid ? '' : env)
+              if (key !== active || invalid) switchTo(key, invalid ? '' : env)
             }}>{label}</a>
         ))}
       </nav>
@@ -189,6 +197,7 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
           {overview && <div className={s.stack}>
             {current.description && <p className={s.wrap}>{current.description}</p>}
             <div className={s.actions}>
+              {delivery && <Button type="primary" onClick={() => switchTo('chains')}>进入项目执行链</Button>}
               <span>环境 {envs.length} 个 · 可见资源引用 {refs.length} 条</span>
               {settings && <PageLink to="settings" params={scope} label="查看配置" />}
               {containers && <PageLink to="containers" params={scope} />}
