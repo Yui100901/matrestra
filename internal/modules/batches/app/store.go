@@ -182,6 +182,10 @@ func (s *Service) Apply(ctx context.Context, in api.BatchApply) (api.Batch, erro
 			out = prior.view()
 			return nil
 		}
+		// Re-evaluate the saved preview in this writer. No grants, membership
+		// or module state can change between this check and the first wave.
+		// Admission still checks each live target and expiration separately.
+		ctx = s.WithGrantReads(ctx, tx)
 		r, err := s.review(ctx, tx, a, in.Choice)
 		if err != nil {
 			return err

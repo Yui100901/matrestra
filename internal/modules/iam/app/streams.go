@@ -99,9 +99,20 @@ type grantReads struct {
 // cannot change grants or module state. Each check still resolves the member,
 // checks the current time and matches the concrete scope independently.
 func (s *Service) WithGrantReads(ctx context.Context, tx *sql.Tx) context.Context {
+	if s.grantReadsFor(ctx, tx) != nil {
+		return ctx
+	}
 	return context.WithValue(ctx, readsKey{}, &grantReads{
 		service: s, tx: tx, actors: make(map[access.Subject]map[pointKey]sources),
 	})
+}
+
+func (s *Service) grantReadsFor(ctx context.Context, tx *sql.Tx) *grantReads {
+	reads, _ := ctx.Value(readsKey{}).(*grantReads)
+	if reads == nil || reads.service != s || reads.tx != tx {
+		return nil
+	}
+	return reads
 }
 
 // GrantLookup amortizes binding and module reads across a single preflight.
@@ -118,10 +129,12 @@ func (s *Service) GrantLookup(ctx context.Context, tx *sql.Tx, record access.Sub
 	if a.member.Kind != "person" || a.person != record.Person || a.principal != record.Principal {
 		return nil, ErrDenied
 	}
-	a.member.Revision = record.MemberRevision
-	reads, _ := ctx.Value(readsKey{}).(*grantReads)
+	if a.member.Revision != record.MemberRevision {
+		return nil, ErrDenied
+	}
+	reads := s.grantReadsFor(ctx, tx)
 	var candidates map[pointKey]sources
-	if reads != nil && reads.service == s && reads.tx == tx {
+	if reads != nil {
 		reads.mu.Lock()
 		candidates = reads.actors[record]
 		if candidates == nil {
@@ -130,7 +143,6 @@ func (s *Service) GrantLookup(ctx context.Context, tx *sql.Tx, record access.Sub
 		}
 		reads.mu.Unlock()
 	} else {
-		reads = nil
 		candidates = make(map[pointKey]sources)
 	}
 	return func(current *sql.Tx, checks ...access.ObjectCheck) (string, error) {
