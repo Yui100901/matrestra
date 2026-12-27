@@ -1,0 +1,192 @@
+// Standalone loopback fixture for the browser suite. It never opens a
+// shell, reads system files or contacts any other host.
+package main
+
+import (
+	"bufio"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"net"
+	"os"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"golang.org/x/crypto/ssh"
+)
+
+type fixture struct {
+	config                     atomic.Pointer[ssh.ServerConfig]
+	mode                       atomic.Value
+	collections                atomic.Int32
+	commands                   atomic.Int32
+	deny, stall                atomic.Bool
+	attempts, channels, probes atomic.Int32
+}
+
+// No shell is launched. Only a recognized request gets canned data.
+func (f *fixture) session(c ssh.NewChannel) {
+	if c.ChannelType() != "session" {
+		_ = c.Reject(ssh.Prohibited, "no forwarding")
+		return
+	}
+	ch, requests, err := c.Accept()
+	if err != nil {
+		return
+	}
+	defer ch.Close()
+	for r := range requests {
+		var req struct{ Command string }
+		if r.Type != "exec" || ssh.Unmarshal(r.Payload, &req) != nil {
+			_ = r.Reply(false, nil)
+			return
+		}
+		if strings.HasPrefix(req.Command, "python3 -I -c '") && strings.Contains(req.Command, "The management process supplies arguments.") {
+			_ = r.Reply(true, nil)
+			f.operation(ch)
+			return
+		}
+		if !strings.HasPrefix(req.Command, "# matrestra-linux-info-v1\n") {
+			_ = r.Reply(false, nil)
+			return
+		}
+		f.collections.Add(1)
+		mode, _ := f.mode.Load().(string)
+		_ = r.Reply(true, nil)
+		body := `linux
+before cpu 30 1 5 50 5 3 4 2 0 0
+kernel 6.5.2-fixture
+arch arm64
+system "Example OS 22.04"
+model Example 8 core processor
+cpus 8
+uptime 90060.02
+load 0 2.35 3.2
+MemTotal: 16777216
+MemAvailable: 4194304
+after cpu 40 2 10 115 15 6 8 4 9 1
+mounts
+Filesystem 1024-blocks Used Available Capacity Mounted on
+/dev/large 8589934592 4294967296 4294967296 50% /srv/build area
+tmpfs 1024 0 1024 0% /run
+`
+		switch mode {
+		case "partial":
+			body = "linux\nkernel 6.5.2-fixture\nMemTotal: 16777216\nmounts\ndisk_error\n"
+		case "unsupported":
+			body = "unsupported\n"
+		case "timeout":
+			for range requests {
+			}
+			return
+		case "hold":
+			until := time.Now().Add(9 * time.Second)
+			for f.mode.Load() == "hold" && time.Now().Before(until) {
+				time.Sleep(20 * time.Millisecond)
+			}
+		}
+		_, _ = ch.Write([]byte(body))
+		_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{0}))
+		return
+	}
+}
+
+func (f *fixture) rotate(password string) string {
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		panic(err)
+	}
+	key, err := ssh.NewSignerFromKey(private)
+	if err != nil {
+		panic(err)
+	}
+	config := &ssh.ServerConfig{PasswordCallback: func(m ssh.ConnMetadata, p []byte) (*ssh.Permissions, error) {
+		f.attempts.Add(1)
+		if !f.deny.Load() && m.User() == "fixture" && string(p) == password {
+			return nil, nil
+		}
+		return nil, errors.New("denied")
+	}}
+	config.AddHostKey(key)
+	f.config.Store(config)
+	return ssh.FingerprintSHA256(key.PublicKey())
+}
+
+func (f *fixture) serve(conn net.Conn) {
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(20 * time.Second))
+	if f.stall.Load() {
+		_, _ = conn.Read(make([]byte, 2048))
+		_, _ = conn.Read(make([]byte, 2048))
+		return
+	}
+	server, channels, requests, err := ssh.NewServerConn(conn, f.config.Load())
+	if err != nil {
+		return
+	}
+	defer server.Close()
+	go func() {
+		for c := range channels {
+			f.channels.Add(1)
+			go f.session(c)
+		}
+	}()
+	for r := range requests {
+		if r.Type == "keepalive@openssh.com" {
+			f.probes.Add(1)
+		}
+		_ = r.Reply(false, nil)
+	}
+}
+
+func main() {
+	in := bufio.NewScanner(os.Stdin)
+	if !in.Scan() || len(in.Text()) < 20 {
+		return
+	}
+	password := in.Text()
+	var f fixture
+	pin := f.rotate(password)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		panic(err)
+	}
+	defer listener.Close()
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go f.serve(conn)
+		}
+	}()
+	out := json.NewEncoder(os.Stdout)
+	for in.Scan() {
+		switch in.Text() {
+		case "rotate":
+			pin = f.rotate(password)
+		case "deny":
+			f.deny.Store(true)
+		case "stall":
+			f.stall.Store(true)
+		case "resume":
+			f.deny.Store(false)
+			f.stall.Store(false)
+			f.mode.Store("")
+		case "partial", "timeout", "unsupported", "hold", "disconnect", "nonzero":
+			f.mode.Store(in.Text())
+		case "state":
+		default:
+			return
+		}
+		if err := out.Encode(map[string]any{
+			"port": listener.Addr().(*net.TCPAddr).Port, "pin": pin, "attempts": f.attempts.Load(),
+			"channels": f.channels.Load(), "probes": f.probes.Load(), "collections": f.collections.Load(), "commands": f.commands.Load(),
+		}); err != nil {
+			return
+		}
+	}
+}

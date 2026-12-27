@@ -68,6 +68,10 @@ func TestInventoryGroupsFreezeAndRecheck(t *testing.T) {
 	if err != nil || !snap.Mine || !slices.Equal(snap.HighRisk, []string{a.ID}) {
 		t.Fatal(snap, err)
 	}
+	if effect, err := s.Preview(owner, retire); err != nil || len(effect.Groups) != 1 || effect.Groups[0].ID != g.ID ||
+		effect.Groups[0].Snapshots != 1 || effect.CatalogReference {
+		t.Fatal("visible group and matching freeze missing", effect, err)
+	}
 	validate := func(id string, want error) {
 		t.Helper()
 		v, err := s.Validate(owner, api.FreezeRef{ID: id})
@@ -122,6 +126,9 @@ func TestInventoryGroupsFreezeAndRecheck(t *testing.T) {
 	// Scene assignments do not create human permission or reveal hidden peers.
 	viewer, limited, _ := h.operator(t, "partial", "nodes.groups")
 	h.bind(t, viewer, h.create(t, "单灯", "nodes.read", "nodes.manage"), contract.Scope(a))
+	if effect, err := s.Preview(limited, retire); err != nil || !effect.Referenced || len(effect.Groups) != 0 {
+		t.Fatal("exposed group with hidden peer", err)
+	}
 	if groups, err := s.Groups(limited); err != nil || len(groups) != 0 {
 		t.Fatal("partial visibility", groups, err)
 	}

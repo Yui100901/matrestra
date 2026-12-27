@@ -9,8 +9,8 @@ import { useDraft } from '../../patterns/useDraft'
 import { useQuery } from '../../patterns/useQuery'
 import { Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
-import EndpointFields from './EndpointFields'
-import { has, kinds } from './labels'
+import EndpointFields, { ServerAddress } from './EndpointFields'
+import { has, kinds, typeTitle } from './labels'
 import { Contract } from './Schema'
 import TypeEditor, { blankType, mayDefine, useTypeEditor } from './TypeEditor'
 import s from '../../patterns/Fields.module.css'
@@ -22,7 +22,7 @@ function fresh(ref?: TypeRef): NodeChange {
   return { action: 'create', id: '', revision: 0, name: '', typeId: ref?.id ?? '', version: ref?.version ?? 0, endpoints: [] }
 }
 const versionKey = (t: TypeRef) => t.id + '/' + t.version
-const label = (t: NodeType) => t.name + ' · 版本 ' + t.version
+const label = (t: NodeType) => typeTitle(t) + ' · 版本 ' + t.version
 
 export default function RegisterNode({ client, account, intake: { kind, same }, close, saved }: Pick<Context, 'client' | 'account'> & {
   intake: Intake; close: (refresh: boolean) => void; saved: (node: Node, more: boolean) => void
@@ -52,6 +52,8 @@ export default function RegisterNode({ client, account, intake: { kind, same }, 
     const types = await client.call('nodeTypes', undefined)
     const choices = types.filter(t => !kind || t.kind === kind)
     list(choices)
+    const builtin = kind === 'server' && choices.find(t => t.builtin)
+    if (builtin) edit(current => current.typeId ? current : { ...current, typeId: builtin.id, version: builtin.version })
     return choices
   }
   useEffect(() => { void run(async () => { await refresh() }) }, [client])
@@ -134,7 +136,7 @@ export default function RegisterNode({ client, account, intake: { kind, same }, 
   </>
   return <Panel title="新节点">
     <div className={s.stack} inert={busy}>
-      {kind && <Alert type="info" title={'正在登记' + kinds[kind] + '节点' + (kind === 'server' ? '，请添加 SSH 端点并填写地址和端口。' : '。')} />}
+      {kind && <Alert type="info" title={'正在登记' + kinds[kind] + '节点' + (kind === 'server' ? '，可先建档，也可填写 SSH 地址和端口。' : '。')} />}
       {message && <Alert showIcon type="info" title={message} />}
       {uncertain ? <Alert type="warning" showIcon
         title={canRead ? '登记结果未确认，请先核对节点清单，避免重复登记。' : '登记结果未确认，请联系有查看权限的成员核对节点清单，避免重复登记。'}
@@ -174,8 +176,9 @@ export default function RegisterNode({ client, account, intake: { kind, same }, 
         <strong>{kinds[type.kind]} · {label(type)}</strong>
         <Contract value={type.schema} />
       </>}
-      <EndpointFields endpoints={draft.endpoints} schema={type?.schema} ssh={type?.kind === 'server' || kind === 'server'}
-        change={endpoints => edit({ ...draft, endpoints })} />
+      {type?.builtin ? <ServerAddress endpoints={draft.endpoints} change={endpoints => edit({ ...draft, endpoints })} /> :
+        <EndpointFields endpoints={draft.endpoints} schema={type?.schema} ssh={type?.kind === 'server' || kind === 'server'}
+          change={endpoints => edit({ ...draft, endpoints })} />}
       <div className={s.muted}>登记并继续只沿用类型和版本，不复制名称、端点或身份。</div>
       <div className={s.actions}>
         <Button type="primary" loading={busy} disabled={disabled} onClick={() => void run(() => submit(false))}>保存节点</Button>

@@ -10,8 +10,10 @@ import (
 
 func Mount(r chi.Router, s *app.Service) {
 	r.Post(api.Path("sshDetail"), httpx.Post(s.Detail))
+	r.Get(api.Path("sshStatuses"), httpx.Get(s.Statuses))
 	r.Post(api.Path("sshObserve"), httpx.Post(s.Observe))
 	r.Post(api.Path("sshReview"), httpx.Post(s.Review))
 	r.Post(api.Path("sshApply"), httpx.Post(s.Apply))
 	r.Post(api.Path("sshProbe"), httpx.Post(s.Probe))
+	r.Post(api.Path("sshCollect"), httpx.Post(s.Collect))
 }

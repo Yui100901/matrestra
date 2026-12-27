@@ -49,7 +49,7 @@ async function checkWidth(browser, viewport) {
       await noOverflow(page)
     }
 
-    // With no available types a registration-only user can refresh after
+    // With only the built-in type a registration-only user can refresh after
     // another operator publishes one. No protected list or editor is exposed.
     const forbidden = []
     limited.on('request', r => {
@@ -70,7 +70,10 @@ async function checkWidth(browser, viewport) {
     await field(limited, '节点名称').fill('')
     await limited.getByText(/没有发布类型权限/).waitFor()
     assert.equal(await button(limited, '新建类型').count(), 0)
-    await text(limited, '还没有已发布的节点类型').waitFor()
+    const [builtin] = await api(limited, url, 'nodes/types')
+    assert.equal(builtin.builtin, true)
+    assert.equal(builtin.kind, 'server')
+    await box(limited, '选择节点类型').waitFor()
     assert.ok(await button(limited, '保存节点').isDisabled())
 
     // Open from device onboarding in a genuinely empty space. Keep the node
@@ -165,8 +168,16 @@ async function checkWidth(browser, viewport) {
 
     // A registration-only principal may choose a released type without
     // reading nodes or reaching either publication endpoint.
-    await button(limited, '刷新类型').click()
-    await text(limited, '还没有已发布的节点类型').waitFor({ state: 'hidden' })
+    const [types] = await Promise.all([
+      limited.waitForResponse('**/api/v1/nodes/types'), button(limited, '刷新类型').click(),
+    ])
+    assert.ok((await types.json()).some(t => t.id === meter.id && t.version === meter.version))
+    // The built-in option keeps the picker mounted during refresh. Wait for
+    // the form to accept keyboard input before opening the new catalogue.
+    await limited.waitForFunction(() => {
+      const picker = document.querySelector('[aria-label="选择节点类型"]')
+      return picker && !picker.closest('[inert]')
+    })
     await choose(limited, '选择节点类型', '流量表 · 版本 1')
     await field(limited, '节点名称').fill('受限登记')
     await limited.route('**/api/v1/nodes/save', r => r.abort('failed'), { times: 1 })
@@ -183,7 +194,7 @@ async function checkWidth(browser, viewport) {
     // The server committed, but the response was lost. No automatic replay.
     await page.goto(url + '/console/ssh')
     await page.getByRole('link', { name: '登记服务器' }).click()
-    await text(page, '还没有已发布的服务器类型').waitFor()
+    await text(page, '服务器 · 服务器（内置） · 版本 1').waitFor()
     await fill('节点名称', '一号机')
     await click('创建服务器类型')
     assert.ok(await box(page, '节点类别').isDisabled())

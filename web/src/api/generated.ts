@@ -1287,6 +1287,7 @@ export interface OpsDefinition {
   threshold: number;
   kind: string;
   command: string;
+  preset?: string;
   path: string;
   content: string;
   baseline: string;
@@ -1307,6 +1308,7 @@ export interface OpsPlan {
 export interface OpsSummary {
   id: string;
   revision: number;
+  hostNode?: string;
   name: string;
   kind: string;
   status: string;
@@ -1334,6 +1336,49 @@ export interface OpsPage {
   ticks: Array<OpsTick>;
   commands: Array<string>;
   lifecycle: boolean;
+}
+export interface OpsCommandPreset {
+  id: string;
+  label: string;
+}
+export interface OpsCommand {
+  id: string;
+  description: string;
+  readOnly: boolean;
+  timeoutSeconds: number;
+  presets: Array<OpsCommandPreset>;
+}
+export interface SSHRef {
+  nodeId: string;
+  nodeRevision: number;
+  revision: number;
+}
+export interface OpsHostPage {
+  commands: Array<OpsCommand>;
+  version?: string;
+  blocked?: string;
+  target?: SSHRef | null;
+  runs: Array<OpsSummary>;
+  more: boolean;
+}
+export interface OpsHostQuery {
+  nodeId: string;
+  page: number;
+}
+export interface OpsHostCommand {
+  target: SSHRef;
+  command: string;
+  preset?: string;
+  version: string;
+  requestId: string;
+}
+export interface OpsReceipt {
+  planId: string;
+  runId: string;
+}
+export interface OpsHostApply {
+  change: OpsHostCommand;
+  token?: string;
 }
 export interface Schedule {
   id: string;
@@ -1433,13 +1478,15 @@ export interface OpsReview {
   id: string;
   proof?: Proof;
 }
-export interface OpsReceipt {
-  planId: string;
-  runId: string;
-}
 export interface OpsApply {
   id: string;
   token?: string;
+}
+export interface OpsHostIdentity {
+  user: string;
+  address: string;
+  fingerprint: string;
+  cause: string;
 }
 export interface OpsResult {
   node: string;
@@ -1449,12 +1496,15 @@ export interface OpsResult {
   exit: number;
   retryable: boolean;
   output: string;
+  stderr?: string;
+  durationMs?: number;
   before: string;
   after: string;
   changed: boolean;
   evidence: string;
 }
 export interface OpsDetail {
+  host?: OpsHostIdentity | null;
   summary: OpsSummary;
   definition: OpsDefinition;
   targets: Array<OpsTarget>;
@@ -1706,6 +1756,32 @@ export interface ServiceApply {
   requestId?: string;
   token?: string;
 }
+export interface SSHCollection {
+  status: string;
+  attemptedAt: number;
+  sampledAt?: number;
+  expiresAt?: number;
+}
+export interface SSHDisk {
+  mount: string;
+  totalBytes: number;
+  usedBytes: number;
+  availableBytes: number;
+}
+export interface SSHServerSample {
+  system?: string;
+  kernel?: string;
+  arch?: string;
+  uptimeSeconds?: number | null;
+  cpuModel?: string;
+  cpus?: number | null;
+  cpuPercent?: number | null;
+  load: Array<number>;
+  memoryBytes?: number | null;
+  availableBytes?: number | null;
+  disks: Array<SSHDisk>;
+  unavailable: Array<string>;
+}
 export interface SSHIdentity {
   algorithm: string;
   fingerprint: string;
@@ -1733,6 +1809,10 @@ export interface SSHVerification {
   revision: number;
 }
 export interface SSHDetail {
+  collection?: SSHCollection | null;
+  sample?: SSHServerSample | null;
+  staleCredential?: boolean;
+  referenceReady?: boolean;
   probeStatus?: string;
   probedAt?: number;
   actions: Array<string>;
@@ -1742,14 +1822,17 @@ export interface SSHDetail {
 export interface NodeRef {
   id: string;
 }
+export interface SSHStatus {
+  collection?: SSHCollection | null;
+  nodeId: string;
+  nodeRevision: number;
+  state: string;
+  probeStatus?: string;
+  probedAt?: number;
+}
 export interface SSHResult {
   status: string;
   binding: SSHBinding;
-}
-export interface SSHRef {
-  nodeId: string;
-  nodeRevision: number;
-  revision: number;
 }
 export interface SSHConfig {
   endpointId: string;
@@ -3185,6 +3268,7 @@ export interface NodeSchema {
   actions: Array<ActionSpec>;
 }
 export interface NodeType {
+  builtin?: boolean;
   id: string;
   name: string;
   kind: string;
@@ -3222,6 +3306,18 @@ export interface NodeDetail {
   endpoints: Array<NodeEndpoint>;
   schema: NodeSchema;
 }
+export interface NodeRevision {
+  revision: number;
+  version: number;
+  endpoints: number;
+  changedAt: number;
+}
+export interface NodeGroupEffect {
+  id: string;
+  name: string;
+  revision: number;
+  snapshots: number;
+}
 export interface NodeImpact {
   current: NodeDetail | null;
   breaking: Array<string>;
@@ -3229,6 +3325,8 @@ export interface NodeImpact {
   frozen: boolean;
   requiresConfirmation: boolean;
   requiresProof: boolean;
+  catalogReference?: boolean;
+  groups?: Array<NodeGroupEffect>;
 }
 export interface NodeChange {
   action: string;
@@ -4122,6 +4220,9 @@ export interface Requests {
   repoApply: RepoApply;
   repoLock: RepoRef;
   opsList: undefined;
+  opsHost: OpsHostQuery;
+  opsHostReview: OpsHostCommand;
+  opsHostApply: OpsHostApply;
   opsWeek: WeekQuery;
   opsExpand: OpsGroupRequest;
   opsPreview: OpsChange;
@@ -4151,10 +4252,12 @@ export interface Requests {
   serviceApply: ServiceApply;
   serviceProbe: ServiceRef;
   sshDetail: NodeRef;
+  sshStatuses: undefined;
   sshObserve: SSHRef;
   sshReview: SSHReview;
   sshApply: SSHApply;
   sshProbe: SSHRef;
+  sshCollect: SSHRef;
   projectSearch: ProjectQuery;
   projectDetail: ProjectRef;
   projectSettings: SettingScope;
@@ -4257,6 +4360,7 @@ export interface Requests {
   nodePublish: PublishNodeType;
   nodeList: undefined;
   nodeDetail: NodeRef;
+  nodeHistory: NodeRef;
   nodePreview: NodeChange;
   nodeReview: NodeReview;
   nodeSave: SaveNode;
@@ -4442,6 +4546,9 @@ export interface Responses {
   repoApply: RepoSet;
   repoLock: RepoLock;
   opsList: OpsPage;
+  opsHost: OpsHostPage;
+  opsHostReview: Ticket;
+  opsHostApply: OpsReceipt;
   opsWeek: ScheduleWeek;
   opsExpand: OpsExpansion;
   opsPreview: OpsPreview;
@@ -4471,10 +4578,12 @@ export interface Responses {
   serviceApply: ServicePolicy;
   serviceProbe: ServiceDetail;
   sshDetail: SSHDetail;
+  sshStatuses: Array<SSHStatus>;
   sshObserve: SSHResult;
   sshReview: Ticket;
   sshApply: SSHBinding;
   sshProbe: SSHResult;
+  sshCollect: SSHCollection;
   projectSearch: ProjectPage;
   projectDetail: ProjectDetail;
   projectSettings: SettingsPage;
@@ -4577,6 +4686,7 @@ export interface Responses {
   nodePublish: NodeType;
   nodeList: Array<Node>;
   nodeDetail: NodeDetail;
+  nodeHistory: Array<NodeRevision>;
   nodePreview: NodeImpact;
   nodeReview: Ticket;
   nodeSave: Node;
@@ -4762,6 +4872,9 @@ export const endpoints = {
   repoApply: { method: "POST", path: "/api/v1/delivery/repositories/apply" }, // RepoSet
   repoLock: { method: "POST", path: "/api/v1/delivery/repositories/lock" }, // RepoLock
   opsList: { method: "GET", path: "/api/v1/ops" }, // OpsPage
+  opsHost: { method: "POST", path: "/api/v1/ops/host" }, // OpsHostPage
+  opsHostReview: { method: "POST", path: "/api/v1/ops/host/review" }, // Ticket
+  opsHostApply: { method: "POST", path: "/api/v1/ops/host/apply" }, // OpsReceipt
   opsWeek: { method: "POST", path: "/api/v1/ops/week" }, // ScheduleWeek
   opsExpand: { method: "POST", path: "/api/v1/ops/expand" }, // OpsExpansion
   opsPreview: { method: "POST", path: "/api/v1/ops/preview" }, // OpsPreview
@@ -4791,10 +4904,12 @@ export const endpoints = {
   serviceApply: { method: "POST", path: "/api/v1/services/apply" }, // ServicePolicy
   serviceProbe: { method: "POST", path: "/api/v1/services/probe" }, // ServiceDetail
   sshDetail: { method: "POST", path: "/api/v1/ssh/detail" }, // SSHDetail
+  sshStatuses: { method: "GET", path: "/api/v1/ssh/statuses" }, // Array<SSHStatus>
   sshObserve: { method: "POST", path: "/api/v1/ssh/observe" }, // SSHResult
   sshReview: { method: "POST", path: "/api/v1/ssh/review" }, // Ticket
   sshApply: { method: "POST", path: "/api/v1/ssh/apply" }, // SSHBinding
   sshProbe: { method: "POST", path: "/api/v1/ssh/probe" }, // SSHResult
+  sshCollect: { method: "POST", path: "/api/v1/ssh/collect" }, // SSHCollection
   projectSearch: { method: "POST", path: "/api/v1/projects/search" }, // ProjectPage
   projectDetail: { method: "POST", path: "/api/v1/projects/detail" }, // ProjectDetail
   projectSettings: { method: "POST", path: "/api/v1/projects/settings" }, // SettingsPage
@@ -4897,6 +5012,7 @@ export const endpoints = {
   nodePublish: { method: "POST", path: "/api/v1/nodes/types/publish" }, // NodeType
   nodeList: { method: "GET", path: "/api/v1/nodes" }, // Array<Node>
   nodeDetail: { method: "POST", path: "/api/v1/nodes/detail" }, // NodeDetail
+  nodeHistory: { method: "POST", path: "/api/v1/nodes/history" }, // Array<NodeRevision>
   nodePreview: { method: "POST", path: "/api/v1/nodes/preview" }, // NodeImpact
   nodeReview: { method: "POST", path: "/api/v1/nodes/review" }, // Ticket
   nodeSave: { method: "POST", path: "/api/v1/nodes/save" }, // Node

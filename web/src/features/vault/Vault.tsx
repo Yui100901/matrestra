@@ -15,7 +15,7 @@ import Sensitive from '../../patterns/Sensitive'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { CredentialDetail, CredentialList, vaultPath } from './Credentials'
-import Targets from './Targets'
+import Targets, { ConnectionReturn } from './Targets'
 import CredentialFile, { maxBytes } from './CredentialFile'
 import { kinds, options, purposes, states } from './labels'
 import s from '../../patterns/Fields.module.css'
@@ -87,7 +87,7 @@ export default function Vault({ client, account, interrupted = false }: Context)
   const incomplete = !draft || !value || oversized || draft.action === 'create' && !draft.name.trim()
   const discard = useDraft(changed || !!plan)
   useEffect(() => {
-    // The original detail visit will read the new revision. Wait until the
+    // The original list or detail visit will read the new revision. Wait until the
     // review dialog and its leave guard are gone before traversing history.
     if (assigned && !plan) history.back()
   }, [assigned, plan])
@@ -123,7 +123,8 @@ export default function Vault({ client, account, interrupted = false }: Context)
     const result = await client.call('vaultApply', { change, token, value: secret })
     const notice = labels[change.action] + '成功 · ' + result.name + ' · v' + result.version
     edit(undefined)
-    if (change.action === 'attach' && returnPath === '/console/vault' && targetParam(params, 'from') === 'detail') {
+    const source = targetParam(params, 'from')
+    if (change.action === 'attach' && returnPath === '/console/vault' && (source === 'detail' || source === 'ssh')) {
       void message.success(notice)
       finishAssignment(true)
       return
@@ -208,6 +209,7 @@ export default function Vault({ client, account, interrupted = false }: Context)
         {!invalid && !id && <Button type="primary" disabled={blocked} icon={<PlusOutlined aria-hidden="true" />}
           onClick={() => start(command('create'))}>新建凭据</Button>}
       </div>} />
+    {!draft && <ConnectionReturn account={account} client={client} />}
     {(!draft || assigning) && error && <Alert type="error" showIcon title={error}
       action={<Button disabled={busy} onClick={() => { fail(''); reload() }}>重新加载</Button>} />}
     {notice && <Alert type="success" showIcon title={notice} />}

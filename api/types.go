@@ -110,6 +110,9 @@ var Endpoints = []Endpoint{
 	{"repoLock", "POST", "/api/v1/delivery/repositories/lock", RepoLock{}, RepoRef{}},
 
 	{"opsList", "GET", "/api/v1/ops", OpsPage{}, nil},
+	{"opsHost", "POST", "/api/v1/ops/host", OpsHostPage{}, OpsHostQuery{}},
+	{"opsHostReview", "POST", "/api/v1/ops/host/review", Ticket{}, OpsHostCommand{}},
+	{"opsHostApply", "POST", "/api/v1/ops/host/apply", OpsReceipt{}, OpsHostApply{}},
 	{"opsWeek", "POST", "/api/v1/ops/week", ScheduleWeek{}, WeekQuery{}},
 	{"opsExpand", "POST", "/api/v1/ops/expand", OpsExpansion{}, OpsGroupRequest{}},
 	{"opsPreview", "POST", "/api/v1/ops/preview", OpsPreview{}, OpsChange{}},
@@ -144,10 +147,12 @@ var Endpoints = []Endpoint{
 	{"serviceProbe", "POST", "/api/v1/services/probe", ServiceDetail{}, ServiceRef{}},
 
 	{"sshDetail", "POST", "/api/v1/ssh/detail", SSHDetail{}, NodeRef{}},
+	{"sshStatuses", "GET", "/api/v1/ssh/statuses", []SSHStatus{}, nil},
 	{"sshObserve", "POST", "/api/v1/ssh/observe", SSHResult{}, SSHRef{}},
 	{"sshReview", "POST", "/api/v1/ssh/review", Ticket{}, SSHReview{}},
 	{"sshApply", "POST", "/api/v1/ssh/apply", SSHBinding{}, SSHApply{}},
 	{"sshProbe", "POST", "/api/v1/ssh/probe", SSHResult{}, SSHRef{}},
+	{"sshCollect", "POST", "/api/v1/ssh/collect", SSHCollection{}, SSHRef{}},
 
 	{"projectSearch", "POST", "/api/v1/projects/search", ProjectPage{}, ProjectQuery{}},
 	{"projectDetail", "POST", "/api/v1/projects/detail", ProjectDetail{}, ProjectRef{}},
@@ -263,6 +268,7 @@ var Endpoints = []Endpoint{
 	{"nodePublish", "POST", "/api/v1/nodes/types/publish", NodeType{}, PublishNodeType{}},
 	{"nodeList", "GET", "/api/v1/nodes", []Node{}, nil},
 	{"nodeDetail", "POST", "/api/v1/nodes/detail", NodeDetail{}, NodeRef{}},
+	{"nodeHistory", "POST", "/api/v1/nodes/history", []NodeRevision{}, NodeRef{}},
 	{"nodePreview", "POST", "/api/v1/nodes/preview", NodeImpact{}, NodeChange{}},
 	{"nodeReview", "POST", "/api/v1/nodes/review", Ticket{}, NodeReview{}},
 	{"nodeSave", "POST", "/api/v1/nodes/save", Node{}, SaveNode{}},
