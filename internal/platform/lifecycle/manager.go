@@ -34,6 +34,10 @@ var (
 
 type Identity struct{ Space, Actor, Subject, Revision string }
 type Authorize func(context.Context, *sql.Tx, string, string) (Identity, error)
+
+// SpaceChecks are registered once at startup. They read local policy in
+// List's authorization transaction, without opening a network connection.
+type SpaceChecks map[string]func(context.Context, *sql.Tx, string) ([]api.ModuleCheck, error)
 type Manager struct {
 	bus       *work.Bus
 	defs      []module.Definition
@@ -41,12 +45,13 @@ type Manager struct {
 	authorize Authorize
 	// CanSummarize is optional. Without a scope check all totals stay hidden.
 	CanSummarize func(context.Context, *sql.Tx, []string) (bool, error)
+	SpaceChecks  SpaceChecks
 }
 type Status = api.ModuleStatus
 type Impact = api.ModuleImpact
 
 func New(ctx context.Context, b *work.Bus, installed []module.Bundle, auth Authorize) (*Manager, error) {
-	m := &Manager{bus: b, compiled: map[string]module.Bundle{}, authorize: auth}
+	m := &Manager{bus: b, compiled: map[string]module.Bundle{}, authorize: auth, SpaceChecks: SpaceChecks{}}
 	var defs []module.Definition
 	for _, bundle := range installed {
 		d, err := module.Parse(bundle.Manifest)
@@ -146,6 +151,12 @@ func (m *Manager) List(ctx context.Context) ([]Status, error) {
 		}
 		for _, d := range m.defs {
 			status := states[d.ID]
+			if check := m.SpaceChecks[d.ID]; check != nil {
+				status.Checks, err = check(ctx, tx, who.Space)
+				if err != nil {
+					return err
+				}
+			}
 			if d.ID == "platform" {
 				status.Checks = []api.ModuleCheck{
 					{Code: "review_jobs", Ready: jobs == 0, Count: &jobs},

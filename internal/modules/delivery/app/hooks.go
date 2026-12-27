@@ -162,7 +162,11 @@ func (s *Service) hookChange(ctx context.Context, tx *sql.Tx, a access.Subject, 
 	}
 	switch v.Method {
 	case "hook":
-		origin, ok := s.Origins.Lookup(a.Space, spec.Origin)
+		registry, err := s.registry(ctx, tx, a.Space)
+		if err != nil {
+			return u, err
+		}
+		origin, ok := registry.Lookup(a.Space, spec.Origin)
 		if !ok || origin.ID < 1 || v.Seconds != 0 {
 			return u, access.ErrInvalid
 		}

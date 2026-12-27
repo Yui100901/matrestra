@@ -103,7 +103,7 @@ func Serve(ctx context.Context, c config.Config, out io.Writer) error {
 	mountIdentity(ctx, r, accounts, manager, checks)
 	w := worker(bus)
 	accounts.RegisterObjectJobs(w)
-	if err := mountFeatures(ctx, r, accounts, startup{master: master, worker: w, checks: checks}); err != nil {
+	if err := mountFeatures(ctx, r, accounts, startup{master: master, worker: w, checks: checks, spaceChecks: manager.SpaceChecks}); err != nil {
 		return err
 	}
 	if c.WebDir != "" {

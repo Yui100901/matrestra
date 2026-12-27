@@ -38,13 +38,29 @@ func opsService(ctx context.Context, rt access.Runtime, init startup, c opsrunne
 	}
 	init.checks.snapshot("ops", configured("ops_commands", len(c.Commands)),
 		api.ModuleCheck{Code: "ops_root", Ready: os.Getenv("MATRESTRA_OPS_ROOT") != ""},
-		api.ModuleCheck{Code: "ops_lifecycle", Ready: c.Lifecycle},
-		configured("ops_host_policies", len(hosts)))
-	s.Protect = func(_ context.Context, _ *sql.Tx, t contract.Target, kind string) error {
-		if !hostpolicy.AllowsOperation(hosts, t.Binding.Trusted.Fingerprint, kind) {
-			return access.ErrDenied
+		api.ModuleCheck{Code: "ops_lifecycle", Ready: c.Lifecycle})
+	if init.spaceChecks != nil {
+		init.spaceChecks["ops"] = func(ctx context.Context, tx *sql.Tx, space string) ([]api.ModuleCheck, error) {
+			roles, err := hostpolicy.List(ctx, tx, space)
+			if err != nil {
+				return nil, err
+			}
+			n := 0
+			for _, h := range hosts {
+				if h.Space == space {
+					n++
+				}
+			}
+			for _, r := range roles {
+				if r.Stage != "" {
+					n++
+				}
+			}
+			return []api.ModuleCheck{configured("ops_host_policies", n)}, nil
 		}
-		return nil
+	}
+	s.Protect = func(ctx context.Context, tx *sql.Tx, t contract.Target, kind string) error {
+		return hostpolicy.CheckOperation(ctx, tx, hosts, t.Binding.Trusted.Fingerprint, kind)
 	}
 	s.Invoke = func(ctx context.Context, v ops.Call, guard ops.Guard) (api.OpsResult, error) {
 		var result api.OpsResult

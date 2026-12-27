@@ -11,6 +11,7 @@ import (
 	iamhttp "github.com/Yui100901/matrestra/internal/modules/iam/http"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/httpx"
+	"github.com/Yui100901/matrestra/internal/platform/lifecycle"
 	"github.com/Yui100901/matrestra/internal/platform/search"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
@@ -20,13 +21,14 @@ type catalogSource = func(context.Context, *sql.Tx, access.Subject, api.Resource
 // startup is valid only during registration. Services keep derived keys,
 // never the installer key, and share one instance with their job handlers.
 type startup struct {
-	master  []byte
-	worker  *work.Worker
-	public  chi.Router
-	ports   *featurePorts
-	checks  moduleChecks
-	search  *search.Registry
-	related map[string]catalogSource
+	master      []byte
+	worker      *work.Worker
+	public      chi.Router
+	ports       *featurePorts
+	checks      moduleChecks
+	spaceChecks lifecycle.SpaceChecks
+	search      *search.Registry
+	related     map[string]catalogSource
 }
 
 // All management groups use the same origin, space and session checks.

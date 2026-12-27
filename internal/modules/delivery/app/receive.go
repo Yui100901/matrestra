@@ -151,11 +151,16 @@ func (s *Service) Receive(ctx context.Context, in Push) api.HookReply {
 	}
 	digest := gitstore.Digest(in.Body)
 	var prior string
+	var registry gitstore.Registry
 	err = s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
 		if err := s.liveHook(ctx, tx, h); err != nil {
 			return err
 		}
 		var err error
+		registry, err = s.registry(ctx, tx, h.Sources.Actor.Space)
+		if err != nil {
+			return err
+		}
 		prior, err = duplicate(ctx, tx, h, in.Delivery, digest)
 		return err
 	})
@@ -169,7 +174,7 @@ func (s *Service) Receive(ctx context.Context, in Push) api.HookReply {
 		return api.HookReply{Tracking: prior, Decision: "duplicate"}
 	}
 	spec := h.spec()
-	src, ok := s.Origins.Lookup(h.Sources.Actor.Space, spec.Origin)
+	src, ok := registry.Lookup(h.Sources.Actor.Space, spec.Origin)
 	if !ok {
 		return reject("repository")
 	}

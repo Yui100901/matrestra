@@ -50,7 +50,17 @@ func TestPhysicalLocksAndPolicies(t *testing.T) {
 		}
 	}
 	raw, _ := json.Marshal([]Host{v})
+	shared := []Builder{{Space: v.Space, User: "ci", Fingerprint: v.Fingerprint}}
+	if _, err := Hosts(string(raw), shared); err != nil {
+		t.Fatal("test host cannot build in same space", err)
+	}
+	production := other
+	production.Space = v.Space
+	protected, _ := json.Marshal([]Host{production})
+	if _, err := Hosts(string(protected), shared); err == nil {
+		t.Fatal("production host can build")
+	}
 	if _, err := Hosts(string(raw), []Builder{{Space: "x", User: "ci", Fingerprint: v.Fingerprint}}); err == nil {
-		t.Fatal("same machine executes arbitrary builds")
+		t.Fatal("cross-space build on a deployment host")
 	}
 }
