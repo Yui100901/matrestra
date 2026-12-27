@@ -1,17 +1,17 @@
 package gitstore
 
 import (
-	"archive/tar"
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -19,249 +19,218 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/delivery/domain"
 )
 
-// CapacityError exposes counts only. It never includes path or Git output.
-type CapacityError struct{ Check api.DeliveryCheck }
-
-func (e *CapacityError) Error() string { return e.Check.Code }
-func (e *CapacityError) Unwrap() error { return ErrSource }
-
-type File struct {
-	Path string
-	Mode int64
-	Data []byte
-}
-type Export struct {
-	Pins  []api.RepoPin
-	Files []File
-}
 type object struct {
-	name, sha string
-	size      int
-	mode      int64
+	name, sha  string
+	size, mode int64
+}
+
+// Git emits NUL-delimited records. EOF inside a record is a failure, even
+// if the records received so far form a complete, valid-looking tree.
+func (g repo) records(ctx context.Context, accept func(string) error, args ...string) error {
+	return g.stream(ctx, nil, func(r *bufio.Reader) error {
+		for {
+			row, err := r.ReadString(0)
+			if err == io.EOF && row == "" {
+				return nil
+			}
+			if err != nil || len(row) <= 1 {
+				return ErrTree
+			}
+			if err := accept(row[:len(row)-1]); err != nil {
+				return err
+			}
+		}
+	}, args...)
 }
 
 func (g repo) tree(ctx context.Context, sha string) ([]object, map[string]string, error) {
-	raw, listErr := g.command(ctx, "", 2<<20, "ls-tree", "-rzl", sha)
-	files := []object{}
+	var files []object
 	links := map[string]string{}
-	total := 0
-	for _, line := range bytes.Split(raw, []byte{0}) {
-		if len(line) == 0 {
-			continue
-		}
-		fields, name, ok := strings.Cut(string(line), "\t")
+	err := g.records(ctx, func(line string) error {
+		fields, name, ok := strings.Cut(line, "\t")
 		cols := strings.Fields(fields)
 		if !ok || !domain.Relative(name) || len(cols) != 4 || !domain.SHA(cols[2]) {
-			return nil, nil, ErrSource
+			return ErrTree
 		}
 		if cols[0] == "160000" && cols[1] == "commit" {
+			if links[name] != "" {
+				return ErrTree
+			}
 			links[name] = cols[2]
-			continue
+			return nil
 		}
 		if (cols[0] != "100644" && cols[0] != "100755") || cols[1] != "blob" {
-			return nil, nil, ErrSource
+			return ErrTree
 		}
 		size, err := strconv.ParseInt(cols[3], 10, 64)
 		if err != nil || size < 0 {
-			return nil, nil, ErrSource
+			return ErrTree
 		}
-		if check := domain.SourceLimit(len(files)+1, int64(total)+min(size, domain.MaxEstimate), true); check != nil {
-			return nil, nil, &CapacityError{*check}
-		}
-		total += int(size)
 		mode := int64(0644)
 		if cols[0] == "100755" {
 			mode = 0755
 		}
-		files = append(files, object{name, cols[2], int(size), mode})
-	}
-	if listErr != nil {
-		return nil, nil, listErr
-	}
-	return files, links, nil
+		files = append(files, object{name, cols[2], size, mode})
+		return nil
+	}, "ls-tree", "-rzl", sha)
+	return files, links, err
 }
+
 func (g repo) modules(ctx context.Context, sha string, links map[string]string, allowed []api.RepoModule, origins Registry, space string) error {
 	if len(allowed) != len(links) {
-		return ErrSource
+		return ErrTree
 	}
 	if len(links) == 0 {
 		return nil
 	}
-	raw, err := g.command(ctx, "", 65536, "config", "--null", "--blob", sha+":.gitmodules", "--get-regexp", `^submodule\..*\.(path|url)$`)
-	if err != nil {
-		return err
-	}
 	values := map[string]string{}
-	for _, row := range bytes.Split(raw, []byte{0}) {
-		if len(row) == 0 {
-			continue
-		}
-		k, v, ok := strings.Cut(string(row), "\n")
+	err := g.records(ctx, func(row string) error {
+		k, v, ok := strings.Cut(row, "\n")
 		if !ok || v == "" || values[k] != "" {
-			return ErrSource
+			return ErrTree
 		}
 		values[k] = v
+		return nil
+	}, "config", "--null", "--blob", sha+":.gitmodules", "--get-regexp", "^submodule\\..*\\.(path|url)$")
+	if err != nil || len(values) != 2*len(links) {
+		return ErrTree
 	}
-	if len(values) != 2*len(links) {
-		return ErrSource
+	targets := make(map[string]string, len(links))
+	for k, p := range values {
+		if prefix, ok := strings.CutSuffix(k, ".path"); ok {
+			url := values[prefix+".url"]
+			if url == "" || targets[p] != "" {
+				return ErrTree
+			}
+			targets[p] = url
+		}
 	}
 	for _, m := range allowed {
 		o, ok := origins.Lookup(space, m.Origin)
-		if !ok || o.Username != "" || links[m.Path] == "" {
-			return ErrSource
+		if !ok || o.Username != "" || links[m.Path] == "" || targets[m.Path] != o.URL {
+			return ErrTree
 		}
-		match := false
-		for k, p := range values {
-			if strings.HasSuffix(k, ".path") && p == m.Path && values[strings.TrimSuffix(k, ".path")+".url"] == o.URL {
-				match = true
-			}
-		}
-		if !match {
-			return ErrSource
-		}
+		delete(targets, m.Path)
 	}
 	return nil
 }
-func (g repo) blobs(ctx context.Context, sha string, objects []object, prefix string, lfs bool) ([]File, error) {
-	var request strings.Builder
-	for _, o := range objects {
-		request.WriteString(o.sha + "\n")
+
+const prefixLFS = "version https://git-lfs.github.com/spec/v1\n"
+
+// A v1 pointer has exactly three fields. Bound the pointer syntax, never
+// the size of the object to which it refers.
+func (g repo) expand(ctx context.Context, sha, name string, o object, r *bufio.Reader, w *Workspace, fetched *bool) error {
+	if o.size > int64(len(prefixLFS+"oid sha256:")+64+len("\nsize ")+19+1) {
+		return ErrObject
 	}
-	raw, err := g.command(ctx, request.String(), MaxContent+1<<20, "cat-file", "--batch")
+	pointer := make([]byte, o.size)
+	if _, err := io.ReadFull(r, pointer); err != nil {
+		return ErrObject
+	}
+	parts := strings.Split(strings.TrimSuffix(string(pointer), "\n"), "\n")
+	if len(parts) != 3 || !strings.HasPrefix(parts[1], "oid sha256:") || !strings.HasPrefix(parts[2], "size ") {
+		return ErrObject
+	}
+	id := strings.TrimPrefix(parts[1], "oid sha256:")
+	n, e := strconv.ParseInt(strings.TrimPrefix(parts[2], "size "), 10, 64)
+	if _, err := hex.DecodeString(id); err != nil || len(id) != 64 || e != nil || n < 0 {
+		return ErrObject
+	}
+	if !*fetched {
+		if err := g.git(ctx, "lfs", "fetch", "origin", sha).Run(); err != nil {
+			return ErrObject
+		}
+		*fetched = true
+	}
+	f, err := os.Open(filepath.Join(g.root, "lfs", "objects", id[:2], id[2:4], id))
 	if err != nil {
-		return nil, err
+		return ErrObject
 	}
-	reader := bufio.NewReader(bytes.NewReader(raw))
-	files := make([]File, 0, len(objects))
-	fetched := false
-	total := 0
-	for _, o := range objects {
-		line, err := reader.ReadString('\n')
-		if err != nil || line != fmt.Sprintf("%s blob %d\n", o.sha, o.size) {
-			return nil, ErrSource
-		}
-		data := make([]byte, o.size)
-		if _, err := io.ReadFull(reader, data); err != nil {
-			return nil, ErrSource
-		}
-		if b, err := reader.ReadByte(); b != '\n' || err != nil {
-			return nil, ErrSource
-		}
-		if lfs && bytes.HasPrefix(data, []byte("version https://git-lfs.github.com/spec/v1\n")) {
-			parts := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
-			if len(parts) != 3 || !strings.HasPrefix(parts[1], "oid sha256:") || !strings.HasPrefix(parts[2], "size ") {
-				return nil, ErrSource
-			}
-			id := strings.TrimPrefix(parts[1], "oid sha256:")
-			n, e := strconv.ParseInt(strings.TrimPrefix(parts[2], "size "), 10, 64)
-			if _, err := hex.DecodeString(id); err != nil || len(id) != 64 || e != nil || n < 0 {
-				return nil, ErrSource
-			}
-			if check := domain.SourceLimit(0, int64(total)+min(n, domain.MaxEstimate), true); check != nil {
-				return nil, &CapacityError{*check}
-			}
-			if !fetched {
-				if _, err := g.command(ctx, "", 1<<20, "lfs", "fetch", "origin", sha); err != nil {
-					return nil, err
-				}
-				fetched = true
-			}
-			data, err = os.ReadFile(filepath.Join(g.root, "lfs", "objects", id[:2], id[2:4], id))
-			if err != nil || int64(len(data)) != n || Digest(data) != id {
-				return nil, ErrSource
-			}
-		}
-		total += len(data)
-		if check := domain.SourceLimit(0, int64(total), true); check != nil {
-			return nil, &CapacityError{*check}
-		}
-		files = append(files, File{path.Join(prefix, o.name), o.mode, data})
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() != n {
+		return ErrObject
 	}
-	return files, nil
+	h := sha256.New()
+	if err := w.add(name, o.mode, n, io.TeeReader(f, h)); err != nil {
+		return err
+	}
+	if hex.EncodeToString(h.Sum(nil)) != id {
+		return ErrObject
+	}
+	return nil
 }
 
-func (r Registry) Export(ctx context.Context, space string, d api.RepoSpec, secret []byte) (Export, error) {
-	var out Export
+func (g repo) blobs(ctx context.Context, sha string, objects []object, prefix string, lfs bool, w *Workspace) error {
+	var request strings.Builder
+	for _, o := range objects {
+		request.WriteString(o.sha)
+		request.WriteByte('\n')
+	}
+	fetched := false
+	return g.stream(ctx, strings.NewReader(request.String()), func(r *bufio.Reader) error {
+		for _, o := range objects {
+			line, err := r.ReadString('\n')
+			if err != nil || line != fmt.Sprintf("%s blob %d\n", o.sha, o.size) {
+				return ErrObject
+			}
+			name := path.Join(prefix, o.name)
+			var head []byte
+			if lfs && o.size >= int64(len(prefixLFS)) {
+				head, err = r.Peek(len(prefixLFS))
+				if err != nil {
+					return ErrObject
+				}
+			}
+			if bytes.Equal(head, []byte(prefixLFS)) {
+				err = g.expand(ctx, sha, name, o, r, w, &fetched)
+			} else {
+				err = w.add(name, o.mode, o.size, r)
+			}
+			if err != nil {
+				return err
+			}
+			if b, err := r.ReadByte(); b != '\n' || err != nil {
+				return ErrObject
+			}
+		}
+		return nil
+	}, "cat-file", "--batch")
+}
+
+func (r Registry) Export(ctx context.Context, space string, d api.RepoSpec, secret []byte, w *Workspace) ([]api.RepoPin, error) {
 	origin, ok := r.Lookup(space, d.Origin)
 	if !ok || (origin.Username == "") != (len(secret) == 0) || !domain.ValidSet(api.RepoSet{ProjectID: "project", Items: []api.RepoSpec{d}}) {
-		return out, ErrSource
+		return nil, ErrSource
 	}
 	root, err := os.MkdirTemp("", "matrestra-git-")
 	if err != nil {
-		return out, ErrSource
+		return nil, ErrScratch
 	}
 	defer os.RemoveAll(root)
 	g := repo{root: root, origin: origin, secret: secret}
 	sha, err := g.fetch(ctx, d.Kind, d.Ref)
 	if err != nil {
-		return out, err
+		return nil, err
 	}
 	files, links, err := g.tree(ctx, sha)
-	if err != nil {
-		return out, err
+	if err != nil || g.modules(ctx, sha, links, d.Submodules, r, space) != nil {
+		return nil, ErrTree
 	}
-	if err = g.modules(ctx, sha, links, d.Submodules, r, space); err != nil {
-		return out, err
+	if err = g.blobs(ctx, sha, files, d.Directory, d.LFS, w); err != nil {
+		if errors.Is(err, ErrSource) {
+			return nil, ErrObject
+		}
+		return nil, err
 	}
-	out.Files, err = g.blobs(ctx, sha, files, d.Directory, d.LFS)
-	if err != nil {
-		return Export{}, err
-	}
-	out.Pins = []api.RepoPin{{Alias: d.Alias, Origin: d.Origin, Directory: d.Directory, Ref: d.Ref, Commit: sha, CredentialVersion: d.Version}}
+	pins := []api.RepoPin{{Alias: d.Alias, Origin: d.Origin, Directory: d.Directory, Ref: d.Ref, Commit: sha, CredentialVersion: d.Version}}
 	for _, m := range d.Submodules {
-		sub, err := r.Export(ctx, space, api.RepoSpec{Alias: d.Alias, Directory: path.Join(d.Directory, m.Path), Origin: m.Origin, Kind: "sha", Ref: links[m.Path], LFS: d.LFS}, nil)
+		sub, err := r.Export(ctx, space, api.RepoSpec{Alias: d.Alias, Directory: path.Join(d.Directory, m.Path), Origin: m.Origin, Kind: "sha", Ref: links[m.Path], LFS: d.LFS}, nil, w)
 		if err != nil {
-			return Export{}, err
+			return nil, err
 		}
-		sub.Pins[0].Alias = d.Alias + "/" + m.Path
-		out.Pins = append(out.Pins, sub.Pins...)
-		out.Files = append(out.Files, sub.Files...)
+		sub[0].Alias = d.Alias + "/" + m.Path
+		pins = append(pins, sub...)
 	}
-	return out, nil
-}
-
-// Keep counting beyond the storage budget to include tar padding and the
-// closing blocks in the diagnostic without retaining an oversized archive.
-type archiveBuffer struct {
-	data bytes.Buffer
-	size int64
-}
-
-func (b *archiveBuffer) Write(p []byte) (int, error) {
-	b.size += int64(len(p))
-	if b.size > MaxContent {
-		return len(p), nil
-	}
-	return b.data.Write(p)
-}
-
-// Archive emits a deterministic, regular-file-only workspace.
-func Archive(files []File) ([]byte, error) {
-	if check := domain.SourceLimit(len(files), 0, false); check != nil {
-		return nil, &CapacityError{*check}
-	}
-	var data archiveBuffer
-	tw := tar.NewWriter(&data)
-	slices.SortFunc(files, func(a, b File) int { return strings.Compare(a.Path, b.Path) })
-	names := map[string]bool{}
-	for _, v := range files {
-		id := strings.ToLower(v.Path)
-		if names[id] || !domain.Relative(v.Path) || v.Mode != 0644 && v.Mode != 0755 {
-			return nil, ErrSource
-		}
-		names[id] = true
-		if err := tw.WriteHeader(&tar.Header{Name: v.Path, Typeflag: tar.TypeReg, Mode: v.Mode, Size: int64(len(v.Data))}); err != nil {
-			return nil, ErrSource
-		}
-		if _, err := tw.Write(v.Data); err != nil {
-			return nil, ErrSource
-		}
-	}
-	if err := tw.Close(); err != nil {
-		return nil, ErrSource
-	}
-	if check := domain.SourceLimit(len(files), data.size, false); check != nil {
-		return nil, &CapacityError{*check}
-	}
-	return data.data.Bytes(), nil
+	return pins, nil
 }

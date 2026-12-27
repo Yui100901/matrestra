@@ -1,14 +1,17 @@
 package host
 
 import (
+	"crypto/sha256"
 	"errors"
+	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/delivery/blob"
 	"github.com/Yui100901/matrestra/internal/modules/delivery/domain"
-	"github.com/Yui100901/matrestra/internal/modules/delivery/gitstore"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
@@ -19,16 +22,39 @@ func TestDeliveryCapacityLock(t *testing.T) {
 	if err != nil || locked.Files == nil || *locked.Files != 1 {
 		t.Fatal("recorded file count", err)
 	}
-	// Even a sub-limit payload can cause an oversized tar.
-	commitSource(t, h.dir, strings.Repeat("x", domain.MaxSourceBytes-1535))
-	_, err = h.svc.Lock(h.actor, ref)
-	var limit *gitstore.CapacityError
-	if !errors.As(err, &limit) || limit.Check.Code != "source_bytes" || *limit.Check.Used != domain.MaxSourceBytes+512 || limit.Check.AtLeast {
-		t.Fatal("lock threshold", err)
+	const size = (17 << 20) + 1
+	commitSource(t, h.dir, strings.Repeat("x", size))
+	next, err := h.svc.Lock(h.actor, ref)
+	if err != nil || next.Bytes <= size || next.Digest == locked.Digest || next.Files == nil || *next.Files != 1 {
+		t.Fatal("large lock", next, err)
 	}
 	page, err := h.svc.Repositories(h.actor, api.ProjectRef{ID: ref.ProjectID})
-	if err != nil || len(page.Locks) != 1 || page.Locks[0].ID != locked.ID {
-		t.Fatal("failed lock persisted", err)
+	if err != nil || len(page.Locks) != 2 {
+		t.Fatal("lock history", err)
+	}
+	me, err := h.s.Me(h.actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The fixture clock is frozen. Same-time locks sort by random ID.
+	for _, want := range []api.RepoLock{locked, next} {
+		if !slices.ContainsFunc(page.Locks, func(v api.RepoLock) bool { return v.ID == want.ID && v.Digest == want.Digest }) {
+			t.Fatal("missing lock")
+		}
+		var ref []byte
+		if err := h.db.Read().QueryRowContext(t.Context(), "SELECT content FROM delivery_locks WHERE space_id=? AND id=?", me.Space.ID, want.ID).Scan(&ref); err != nil {
+			t.Fatal(err)
+		}
+		r, err := (blob.Key{Space: me.Space.ID, ID: want.ID}).Open(t.Context(), h.db, ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.New()
+		n, err := io.Copy(sum, r)
+		_ = r.Close()
+		if err != nil || n != want.Bytes || fmt.Sprintf("%x", sum.Sum(nil)) != want.Digest {
+			t.Fatal("lock changed", n, err)
+		}
 	}
 }
 

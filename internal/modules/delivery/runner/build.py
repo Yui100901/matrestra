@@ -1,7 +1,10 @@
 """Fixed SSH entry point for a dedicated unprivileged Linux build account."""
 import base64
 import fcntl
-import io
+import errno
+import hashlib
+import shutil
+import unicodedata
 import json
 import os
 import selectors
@@ -25,21 +28,69 @@ def sealed(name, data):
     return fd
 
 
-def checkout(root, archive):
-    data = base64.b64decode(archive, validate=True)
-    if len(data) > 16 * 1024 * 1024:
+class SourceStream:
+    """Consume exactly the declared tar bytes, including the closing blocks."""
+    def __init__(self, source, size):
+        self.source = source
+        self.remaining = size
+        self.digest = hashlib.sha256()
+
+    def read(self, length):
+        if not self.remaining:
+            return b""
+        data = self.source.read(min(length, self.remaining))
+        if not data:
+            raise ValueError()
+        self.remaining -= len(data)
+        self.digest.update(data)
+        return data
+
+    def finish(self, expected):
+        while self.remaining:
+            self.read(128 * 1024)
+        if self.source.read(1) or self.digest.hexdigest() != expected:
+            raise ValueError()
+
+
+def checkout(root, source, size, digest):
+    if size == 0 and not digest:
+        if source.read(1):
+            raise ValueError()
+        return
+    if size < 1024 or size % 512 or not digest:
         raise ValueError()
-    with tarfile.open(fileobj=io.BytesIO(data), mode="r:") as files:
+    data = SourceStream(source, size)
+    with tarfile.open(fileobj=data, mode="r|", bufsize=128 * 1024) as files:
         for entry in files:
-            if (entry.type != tarfile.REGTYPE or entry.name.startswith("/") or
-                    any(part in ("", ".", "..") for part in entry.name.split("/")) or
-                    entry.size < 0 or entry.size > len(data)):
+            parts = entry.name.split("/")
+            if (entry.type != tarfile.REGTYPE or entry.size < 0 or entry.size > size or
+                    entry.sparse is not None or entry.mode not in (0o644, 0o755) or
+                    any(part in ("", ".", "..") or part.lower() in (".git", ".lfsconfig") or
+                        ":" in part or "\\" in part or part.endswith(".") or part.strip() != part or
+                        any(unicodedata.category(c) in ("Cc", "Cs") for c in part) for part in parts)):
                 raise ValueError()
-            name = root / entry.name
-            name.parent.mkdir(parents=True, exist_ok=True)
-            with name.open("xb") as out:
-                out.write(files.extractfile(entry).read())
-            name.chmod(0o700 if entry.mode & 0o111 else 0o600)
+            # Component-at-a-time opens keep paths relative to our private
+            # directory, including paths longer than a single OS path argument.
+            fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                for part in parts[:-1]:
+                    try:
+                        os.mkdir(part, 0o700, dir_fd=fd)
+                    except FileExistsError:
+                        pass
+                    child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+                    os.close(fd)
+                    fd = child
+                raw = os.open(parts[-1], os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW,
+                              0o700 if entry.mode & 0o111 else 0o600, dir_fd=fd)
+                with os.fdopen(raw, "wb") as out, files.extractfile(entry) as f:
+                    shutil.copyfileobj(f, out, 128 * 1024)
+                    if out.tell() != entry.size:
+                        raise ValueError()
+            finally:
+                os.close(fd)
+            files.members.clear()
+    data.finish(digest)
 
 
 def execute(cmd, env, fds, timeout, private):
@@ -92,16 +143,25 @@ def read_value(path):
 
 def build(request, base):
     root = base / "work"
-    root.mkdir()
-    if request.get("Archive"):
-        checkout(root, request["Archive"])
+    try:
+        root.mkdir()
+        checkout(root, sys.stdin.buffer, request.get("ArchiveSize", 0), request.get("ArchiveDigest"))
+    except (ValueError, EOFError, OSError, tarfile.TarError) as error:
+        # Keep the SSH writer from getting a broken pipe before it can
+        # receive this definite pre-execution failure.
+        while sys.stdin.buffer.read(128 * 1024):
+            pass
+        full = isinstance(error, OSError) and error.errno in (errno.ENOSPC, errno.EDQUOT)
+        reason = "source_full" if full else ("source_io" if isinstance(error, OSError) else "source_invalid")
+        return dict(Status="failed", Exit=-1, Failure=reason)
     output = base / "value"
     env = dict(request["Env"], HOME=str(base), TMPDIR=str(base), LANG="C.UTF-8",
                PATH="/usr/local/bin:/usr/bin:/bin", MATRESTRA_WORKSPACE=str(root),
                MATRESTRA_OUTPUT=str(output))
     pins = request["Pins"] or []
     for pin in pins:
-        env["MATRESTRA_REPO_" + pin["alias"].upper() + "_DIR"] = str(root / pin["directory"])
+        if "=" not in pin["alias"]:
+            env["MATRESTRA_REPO_" + pin["alias"].upper() + "_DIR"] = str(root / pin["directory"])
     manifest = json.dumps(dict(parameters=request["Parameters"], repositories=pins)).encode()
     fds = []
 
@@ -146,5 +206,5 @@ if os.geteuid() == 0 or sys.platform != "linux":
     raise ValueError()
 os.umask(0o077)
 with tempfile.TemporaryDirectory(dir="/tmp", prefix="matrestra-") as tmp:
-    result = build(json.load(sys.stdin), Path(tmp))
+    result = build(json.loads(sys.stdin.buffer.readline()), Path(tmp))
 json.dump(result, sys.stdout)

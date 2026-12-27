@@ -1,10 +1,12 @@
-// Package runner transports bounded, typed requests to the isolated Linux
+// Package runner streams typed requests to the isolated Linux
 // machine. The host never interpolates user input into an SSH command.
 package runner
 
 import (
+	"bytes"
 	_ "embed"
 	"encoding/json"
+	"io"
 	"regexp"
 	"strconv"
 	"strings"
@@ -25,13 +27,16 @@ var tree string
 var program = tree + "\n" + shell
 
 type Request struct {
-	Products        []api.BuildProduct
-	Env             map[string]string
-	Parameters      map[string]any
-	Pins            []api.RepoPin
-	Script          string
-	Timeout         int
-	Archive, Secret []byte
+	Products      []api.BuildProduct
+	Env           map[string]string
+	Parameters    map[string]any
+	Pins          []api.RepoPin
+	Script        string
+	Timeout       int
+	Archive       io.Reader `json:"-"`
+	ArchiveSize   int64
+	ArchiveDigest string
+	Secret        []byte
 }
 
 // Overflow is an untrusted hint from the sender. The host validates the
@@ -42,23 +47,23 @@ type Overflow struct {
 	Used    int64
 }
 type Reply struct {
-	Capacity    *Overflow
-	Platform    string
-	Products    []domain.Content
-	Status      string
-	Exit        int
-	Output, Log string
+	Capacity        *Overflow
+	Platform        string
+	Products        []domain.Content
+	Status, Failure string
+	Exit            int
+	Output, Log     string
 }
 
 var envName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
 
-func New(t contract.Task, v api.BuildProfile, snapshot api.RepoLock, archive []byte) Request {
+func New(t contract.Task, v api.BuildProfile, snapshot api.RepoLock, archive io.Reader) Request {
 	r := Request{Products: v.Products, Env: map[string]string{
 		"MATRESTRA_TASK_ID": t.Job.ID, "MATRESTRA_RUN_ID": t.Run.ID, "MATRESTRA_STEP_ID": t.Step,
 		"MATRESTRA_ITERATION": strconv.Itoa(t.Iteration), "MATRESTRA_UPSTREAM_RUN_ID": t.Run.Parent,
 		"MATRESTRA_GRAPH_ID": t.Run.GraphID, "MATRESTRA_GRAPH_VERSION": strconv.FormatInt(t.Run.Version, 10),
 		"MATRESTRA_SOURCE": t.Run.Source, "MATRESTRA_PROJECT_ID": v.ProjectID, "MATRESTRA_REPOSITORY_ID": snapshot.ID,
-	}, Parameters: map[string]any{}, Script: v.Script, Timeout: v.Timeout, Pins: snapshot.Pins, Archive: archive}
+	}, Parameters: map[string]any{}, Script: v.Script, Timeout: v.Timeout, Pins: snapshot.Pins, Archive: archive, ArchiveSize: snapshot.Bytes, ArchiveDigest: snapshot.Digest}
 	for _, p := range t.Ports {
 		for _, item := range t.Parameters {
 			if p.Name != item.Name || p.Kind == "credential" {
@@ -84,12 +89,63 @@ func New(t contract.Task, v api.BuildProfile, snapshot api.RepoLock, archive []b
 		}
 	}
 	for _, p := range snapshot.Pins {
-		r.Env["MATRESTRA_REPO_"+strings.ToUpper(p.Alias)+"_COMMIT"] = p.Commit
+		// A submodule path may contain "=". The manifest still carries the full pin.
+		if !strings.Contains(p.Alias, "=") {
+			r.Env["MATRESTRA_REPO_"+strings.ToUpper(p.Alias)+"_COMMIT"] = p.Commit
+		}
 	}
 	return r
 }
+func (r Request) input() (io.Reader, error) {
+	header, err := json.Marshal(r)
+	if err != nil {
+		return nil, err
+	}
+	control := bytes.NewReader(append(header, '\n'))
+	if r.Archive == nil {
+		return control, nil
+	}
+	return io.MultiReader(control, r.Archive), nil
+}
+
+// An interrupted local source cannot have reached the script: checkout
+// requires every byte and checks the digest before executing anything.
+type sourceReader struct {
+	read   int64
+	r      io.Reader
+	failed bool
+}
+
+func (s *sourceReader) Read(p []byte) (int, error) {
+	n, err := s.r.Read(p)
+	s.read += int64(n)
+	if err != nil && err != io.EOF {
+		s.failed = true
+	}
+	return n, err
+}
+
 func Build(c *ssh.Client, r Request) (Reply, error) {
+	var src sourceReader
+	if r.Archive != nil {
+		src.r = r.Archive
+		r.Archive = &src
+	}
 	var reply Reply
-	err := remote.PythonLimit(c, program, r, &reply, 32<<20)
+	input, err := r.input()
+	if err != nil {
+		return reply, err
+	}
+	err = remote.PythonStream(c, program, input, func(out io.Reader) error {
+		// Old product replies are still bounded until product streaming lands.
+		body, err := io.ReadAll(io.LimitReader(out, (32<<20)+1))
+		if err != nil || len(body) > 32<<20 || json.Unmarshal(body, &reply) != nil {
+			return remote.ErrRemote
+		}
+		return nil
+	})
+	if src.failed && src.read < r.ArchiveSize {
+		return Reply{Status: "failed", Exit: -1, Failure: "source_invalid"}, nil
+	}
 	return reply, err
 }

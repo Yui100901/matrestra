@@ -29,10 +29,22 @@ export function capacityMessage(c: DeliveryCheck) {
   return detail + (c.atLeast ? ' · 合计待实测' : c.used === c.limit ? ' · 已达上限' : '')
 }
 
+const checkoutErrors: Record<string, string> = {
+  source_fetch: '平台拉取仓库失败。请检查来源与只读凭据、提交、网络及平台临时盘空间后重新锁定。',
+  source_tree: '源码树或子模块校验失败。请检查相对路径、链接、子模块来源和提交后重新锁定。',
+  source_object: '读取 Git 或 LFS 对象失败。请检查对象完整性、LFS 可用性和临时盘空间后重新锁定。',
+  source_scratch: '平台暂存源码失败。请检查平台临时目录的可用空间与写入权限后重新锁定。',
+  source_store: '平台写入源码归档失败。请检查平台数据目录的可用空间和写入权限后重新锁定。',
+}
+
 // Only interactive checkouts have this error extension. Keep the request id
 // and never display arbitrary text or source paths from upstream responses.
 export function checkoutFailure(error: unknown): never {
   if (error instanceof Failure && error.status === 422) {
+    if (Object.hasOwn(checkoutErrors, error.code)) {
+      error.message = checkoutErrors[error.code] + (error.issue.requestId ? ' · ' + error.issue.requestId : '')
+      throw error
+    }
     const c = (error.issue as Problem & { capacity?: DeliveryCheck }).capacity
     if (c && c.code === error.code && ['source_bytes', 'source_files'].includes(c.code) && c.blocked &&
         Number.isSafeInteger(c.limit) && Number.isSafeInteger(c.used) && c.used != null && c.used > c.limit) {
