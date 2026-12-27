@@ -20,7 +20,7 @@ import (
 	"time"
 
 	"github.com/Yui100901/matrestra/api"
-	actions "github.com/Yui100901/matrestra/internal/modules/actions/app"
+	actions "github.com/Yui100901/matrestra/internal/modules/actions/contract"
 	"github.com/Yui100901/matrestra/protocol/device"
 )
 
@@ -29,6 +29,7 @@ var errConfig = errors.New("invalid device gateway configuration")
 type client struct {
 	allowed map[netip.AddrPort]bool
 	tls     *tls.Config
+	caUntil int64
 }
 
 func New(addresses, ca, cert, key string) (actions.Gateway, error) {
@@ -55,7 +56,7 @@ func New(addresses, ca, cert, key string) (actions.Gateway, error) {
 	if err != nil {
 		return nil, errConfig
 	}
-	return &client{allowed: allowed, tls: &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: pool, Certificates: []tls.Certificate{pair}, NextProtos: []string{"http/1.1"}}}, nil
+	return &client{allowed: allowed, caUntil: expiry(pem), tls: &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: pool, Certificates: []tls.Certificate{pair}, NextProtos: []string{"http/1.1"}}}, nil
 }
 
 // Readiness summarizes the admitted endpoints and client certificate only.
