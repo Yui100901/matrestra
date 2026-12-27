@@ -1,6 +1,14 @@
 package api
 
+// BuildAliases are assigned by the server and retained across revisions.
+// Older snapshots have no map and use their first two names.
+type BuildAliases struct {
+	Artifact  string `json:"artifact,omitempty"`
+	Secondary string `json:"secondary,omitempty"`
+}
+
 type BuildProfile struct {
+	Aliases   *BuildAliases  `json:"aliases,omitempty"`
 	RetrySafe bool           `json:"retrySafe,omitempty"`
 	Products  []BuildProduct `json:"products,omitempty"`
 	ID        string         `json:"id"`
@@ -33,6 +41,8 @@ type ProductProgress struct {
 	Product   string `json:"product"`
 }
 type BuildResult struct {
+	ProductNames    []string         `json:"productNames,omitempty"`
+	Aliases         *BuildAliases    `json:"aliases,omitempty"`
 	Progress        *ProductProgress `json:"progress,omitempty"`
 	Failure         string           `json:"failure,omitempty"`
 	Capacity        *DeliveryCheck   `json:"capacity,omitempty"`

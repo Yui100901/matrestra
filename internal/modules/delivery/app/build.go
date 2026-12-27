@@ -48,7 +48,7 @@ func (s *Service) prepareBuild(ctx context.Context, tx *sql.Tx, t contract.Task)
 	if err != nil {
 		return b, err
 	}
-	if p.Definition.Revision != rev {
+	if p.Definition.Revision != rev || len(missingOutputs(p.Definition, t.Uses)) > 0 {
 		return b, access.ErrConflict
 	}
 	if t.RetryExit75 && (!p.Definition.RetrySafe || argument(t, "credential") != "") {
@@ -252,6 +252,11 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 				return err
 			}
 			r.Artifacts = append(r.Artifacts, item.Meta.ID)
+			r.ProductNames = append(r.ProductNames, item.Meta.Product.Name)
+		}
+		if len(items) > 0 {
+			aliases := domain.OutputAliases(p)
+			r.Aliases = &aliases
 		}
 		r.FinishedAt = s.Bus.Now().UnixMilli()
 		raw, err := json.Marshal(r)
@@ -268,7 +273,7 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 		return s.Audit(ctx, tx, t.Actor, "delivery.build", r.ID+"."+r.Status)
 	})
 	if err != nil {
-		r.Artifacts = nil
+		r.Artifacts, r.ProductNames, r.Aliases = nil, nil, nil
 	} else if r.Status == "success" {
 		in.items = nil // ownership transferred to the committed artifact rows
 	}
@@ -280,10 +285,27 @@ func BuildOutputs(r api.BuildResult) []api.GraphValue {
 		return nil
 	}
 	out := []api.GraphValue{{Name: "build", Value: r.ID}, {Name: "exit", Value: strconv.Itoa(r.Exit)}, {Name: "value", Value: r.Output}}
-	for i, key := range []string{"artifact", "secondary"} {
-		if i < len(r.Artifacts) {
-			out = append(out, api.GraphValue{Name: key, Value: r.Artifacts[i]})
+	if len(r.ProductNames) == 0 {
+		// Durable results written before named outputs are queried after an upgrade.
+		for i, key := range []string{"artifact", "secondary"} {
+			if i < len(r.Artifacts) {
+				out = append(out, api.GraphValue{Name: key, Value: r.Artifacts[i]})
+			}
 		}
+		return out
+	}
+	if len(r.ProductNames) != len(r.Artifacts) || r.Aliases == nil {
+		return nil
+	}
+	for i, name := range r.ProductNames {
+		id := r.Artifacts[i]
+		if name == r.Aliases.Artifact {
+			out = append(out, api.GraphValue{Name: "artifact", Value: id})
+		}
+		if name == r.Aliases.Secondary {
+			out = append(out, api.GraphValue{Name: "secondary", Value: id})
+		}
+		out = append(out, api.GraphValue{Name: api.ProductPort(name), Value: id})
 	}
 	return out
 }

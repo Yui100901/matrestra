@@ -61,8 +61,12 @@ func ValueDigest(values []api.GraphValue) string {
 
 func values(ports []api.GraphPort, given []api.GraphValue, source string) ([]api.GraphValue, error) {
 	supplied := map[string]string{}
+	fields := make(map[string]api.GraphPort, len(ports))
+	for _, p := range ports {
+		fields[p.Name] = p
+	}
 	for _, in := range given {
-		p, ok := port(ports, in.Name)
+		p, ok := fields[in.Name]
 		if _, dup := supplied[in.Name]; dup || !ok || p.Setting != nil || !ValidValue(p, in.Value) || source != "" && len(p.Overrides) > 0 && !slices.Contains(p.Overrides, source) {
 			return nil, ErrInput
 		}
@@ -226,6 +230,13 @@ func (x *Execution) Accept(plan api.GraphPlan, d Dispatch, res Result) error {
 		ports := d.Step.Outputs
 		if d.Node.Type == "engine.end" {
 			ports = d.Node.Outputs
+		} else if d.Step.Type == "delivery.shell" {
+			ports = slices.Clone(ports)
+			for _, v := range res.Outputs {
+				if p, ok := productOutput(d.Step, v.Name); ok {
+					ports = append(ports, p)
+				}
+			}
 		}
 		outputs, err := values(ports, res.Outputs, "")
 		if err != nil {
