@@ -83,7 +83,8 @@ export default function ServerDetail({ context, server, groups, status, manage, 
             <SSH key={tab + server.revision} {...context} node={selected} checking={false} section={tab} changed={refresh}
               editEndpoint={manage ? endpoint => edit(false, endpoint) : undefined} />
           </Panel> : <LoadState state="loading" />)}
-      {tab === 'metrics' && Monitoring && <Monitoring client={client} servers={[server]} initial={[id]} />}
+      {tab === 'metrics' && Monitoring && <Monitoring client={client} servers={[server]} initial={[id]}
+        ops={canOperate && has(account, 'ops.configure')} delivery={!!Delivery} docker={!!Docker} />}
       {tab === 'systemd' && System && <System {...context} />}
       {tab === 'delivery' && Delivery && <Delivery client={client} server={id} />}
       {tab === 'containers' && Docker && <Docker client={client} server={id} />}

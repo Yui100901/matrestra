@@ -7,10 +7,11 @@ import { useAction } from '../../patterns/useAction'
 import { Panel } from '../../ui'
 import { bytes } from './ServerInfo'
 import Inspections from './Inspections'
+import DirectoryOwnership, { CapacityChange, type Sources } from './DirectoryOwnership'
 import s from '../../patterns/Fields.module.css'
 import css from './ServerMonitoring.module.css'
 
-type Props = { client: Client; servers: Server[]; initial: string[] }
+type Props = Sources & { client: Client; servers: Server[]; initial: string[] }
 type Metric = 'cpu' | 'memory' | 'disk'
 type Snapshot = { id: string; data?: SSHMetrics; error?: string }
 const keys: Metric[] = ['cpu', 'memory', 'disk']
@@ -90,7 +91,7 @@ function Editor({ client, data, name, close, refresh }: { client: Client; data: 
   </Modal>
 }
 
-function Detail({ client, server, data, refresh }: { client: Client; server: Server; data: SSHMetrics; refresh: () => void }) {
+function Detail({ client, server, data, refresh, sources }: { sources: Sources; client: Client; server: Server; data: SSHMetrics; refresh: () => void }) {
   const [edit, open] = useState(false)
   const [range, change] = useState(0)
   const { busy, run, error } = useAction()
@@ -143,17 +144,19 @@ function Detail({ client, server, data, refresh }: { client: Client; server: Ser
           <div className={s.grow}>
             <strong>{d.mount}</strong> · 可用 {bytes(d.availableBytes)}
             <div className={s.muted}>已用 {bytes(d.usedBytes)} · 总量 {bytes(d.totalBytes)}</div>
+            <CapacityChange data={data} disk={d} />
             <Progress percent={Math.round((ratio ?? 0) * 10) / 10} format={() => percent(ratio)}
               status={v.enabled && ratio != null && ratio > v.disk.high ? 'exception' : 'normal'} />
           </div>
         </div>
       })}
+      <DirectoryOwnership client={client} data={data} sources={sources} />
     </Panel>
     {edit && <Editor client={client} data={data} name={server.name} close={() => open(false)} refresh={refresh} />}
   </>
 }
 
-export default function ServerMonitoring({ client, servers, initial }: Props) {
+export default function ServerMonitoring({ client, servers, initial, ...sources }: Props) {
   const { params, replaceQuery } = useNavigation()
   const compare = params.get('view') === 'compare'
   const selected = [...new Set(initial)].filter(id => servers.some(v => v.id === id))
@@ -225,6 +228,6 @@ export default function ServerMonitoring({ client, servers, initial }: Props) {
       <Inspections client={client} key={key} refresh={refresh} rows={rows.map(v => ({ id: v.id, name: name(v.id), data: v.data! }))} />}
     {current?.error && <Alert type="warning" title="无法读取服务器监控" description={current.error}
       action={<PageLink to="servers" params={{ server: current.id, tab: 'ssh' }} label="核对 SSH 接入" />} />}
-    {chosen && current?.data && <Detail key={chosen.id} client={client} server={chosen} data={current.data} refresh={refresh} />}
+    {chosen && current?.data && <Detail sources={sources} key={chosen.id} client={client} server={chosen} data={current.data} refresh={refresh} />}
   </div>
 }
