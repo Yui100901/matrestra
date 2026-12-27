@@ -17,7 +17,7 @@ try {
     const who = await member(admin, page, url, 'operator', '灯光维护')
     const inspector = await member(admin, trial, url, 'inspector', '权限复核')
     const reads = ['nodes', 'identity', 'ssh', 'telemetry', 'events', 'ops', 'notices', 'actions', 'catalog'].map(k => k + '.read')
-    await assign(admin, url, who.id, '三灯维护', [...reads, 'nodes.types', 'nodes.define', 'nodes.create',
+    const operator = await assign(admin, url, who.id, '三灯维护', [...reads, 'nodes.types', 'nodes.define', 'nodes.create',
       'catalog.docs', 'catalog.docs_edit', 'catalog.edit', 'catalog.export'])
     await assign(admin, url, inspector.id, '试算人员', ['iam.members', 'iam.roles', 'iam.bindings'])
     const type = await api(page, url, 'nodes/types/publish', { definition: { name: '调光灯', kind: 'device',
@@ -89,7 +89,25 @@ try {
     await page.getByText(/资源授权 18 项/).waitFor()
     for (const v of [twin, left]) assert.equal(await text(page, v.id).count(), 9)
     console.log('Nine permission groups per lamp, source IDs, compact names, duplicate names and inspector revocation passed')
-    await admin.goto(url + '/console/roles')
+    const roles = url + '/console/roles'
+    for (const value of ['missing', operator.roleId + '&role=' + operator.roleId]) {
+      await admin.goto(roles + '?role=' + value)
+      await admin.getByText(/角色不可用，请重新选择/).waitFor()
+      assert.equal(await field(admin, '搜索权限').count(), 0)
+      assert.equal(await button(admin, '编辑').count(), 0)
+    }
+    await admin.goto(roles)
+    const filter = field(admin, '搜索角色')
+    await filter.fill('三灯维护')
+    await button(admin, '三灯维护').press('Enter')
+    await field(admin, '搜索权限').waitFor()
+    assert.equal(new URL(admin.url()).searchParams.get('role'), operator.roleId)
+    const grants = admin.getByRole('link', { name: '查看角色授权', exact: true })
+    assert.equal(await grants.getAttribute('href'), '/console/grants?role=' + operator.roleId)
+    await button(admin, '全部角色').click()
+    await button(admin, '三灯维护').waitFor()
+    assert.equal(await filter.inputValue(), '三灯维护')
+    assert.ok(await button(admin, '三灯维护').evaluate(el => document.activeElement === el))
     await button(admin, '新建角色').click()
     const query = field(admin, '搜索权限')
     const action = check(admin, '查看设备动作与业务回执')
