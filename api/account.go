@@ -59,6 +59,17 @@ type Account struct {
 type SwitchSpace struct {
 	ID string `json:"id"`
 }
+type SpaceDetailQuery struct {
+	ID string `json:"id"`
+}
+
+type SpaceDetail struct {
+	Space          Space    `json:"space"`
+	CanRename      bool     `json:"canRename"`
+	CanListMembers bool     `json:"canListMembers"`
+	Members        []Member `json:"members"`
+}
+
 type CreateSpace struct {
 	Slug string `json:"slug"`
 	Name string `json:"name"`

@@ -22,30 +22,37 @@ func insertMember(ctx context.Context, tx *sql.Tx, space, principal string, m ap
 	return nil
 }
 
-func (s *Service) Members(ctx context.Context) ([]api.Member, error) {
+// Only Members supplies the recovery map. Space details are read-only and
+// must never advertise a password operation in a different session scope.
+func directoryMembers(ctx context.Context, tx *sql.Tx, space string, eligible map[string]memberTarget) ([]api.Member, error) {
 	list := []api.Member{}
+	rows, err := tx.QueryContext(ctx, `SELECT m.id,m.handle,m.display_name,p.kind,m.enabled,m.revision,
+   p.id IS (SELECT root_principal FROM iam_setup WHERE singleton=1)
+   FROM memberships m JOIN principals p ON p.id=m.principal_id WHERE m.space_id=? ORDER BY m.handle`, space)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var m api.Member
+		if err := rows.Scan(&m.ID, &m.Handle, &m.DisplayName, &m.Kind, &m.Enabled, &m.Revision, &m.InstallationRoot); err != nil {
+			return nil, err
+		}
+		_, m.CanResetPassword = eligible[m.ID]
+		list = append(list, m)
+	}
+	return list, rows.Err()
+}
+
+func (s *Service) Members(ctx context.Context) ([]api.Member, error) {
+	var list []api.Member
 	err := s.run(ctx, "members.read", "iam.members", func(ctx context.Context, tx *sql.Tx, a identity) error {
 		eligible, err := s.recoverable(ctx, tx, a.subject(), "")
 		if err != nil {
 			return err
 		}
-
-		rows, err := tx.QueryContext(ctx, `SELECT m.id,m.handle,m.display_name,p.kind,m.enabled,m.revision,
-   p.id IS (SELECT root_principal FROM iam_setup WHERE singleton=1)
-   FROM memberships m JOIN principals p ON p.id=m.principal_id WHERE m.space_id=? ORDER BY m.handle`, a.space.ID)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var m api.Member
-			if err := rows.Scan(&m.ID, &m.Handle, &m.DisplayName, &m.Kind, &m.Enabled, &m.Revision, &m.InstallationRoot); err != nil {
-				return err
-			}
-			_, m.CanResetPassword = eligible[m.ID]
-			list = append(list, m)
-		}
-		return rows.Err()
+		list, err = directoryMembers(ctx, tx, a.space.ID, eligible)
+		return err
 	})
 	if err != nil {
 		return nil, err

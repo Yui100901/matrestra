@@ -52,33 +52,81 @@ func (s *Service) spaceAdministrator(ctx context.Context, tx *sql.Tx, space, mem
 	return ok, err
 }
 
+// The current platform permission does not confer any membership in
+// another space. Resolve the principal again, without changing its session.
+func (s *Service) managedSpace(ctx context.Context, tx *sql.Tx, a identity, id string) (api.Space, string, bool, error) {
+	var space api.Space
+	var member string
+	err := tx.QueryRowContext(ctx, `SELECT z.id,z.name,z.slug,m.id FROM spaces z JOIN memberships m ON m.space_id=z.id
+ WHERE z.id=? AND m.principal_id=? AND m.enabled=1`, id, a.principal).Scan(&space.ID, &space.Name, &space.Slug, &member)
+	if errors.Is(err, sql.ErrNoRows) {
+		return api.Space{}, "", false, ErrDenied
+	}
+	if err != nil {
+		return api.Space{}, "", false, err
+	}
+	canManage := id == a.space.ID
+	if !canManage {
+		canManage, err = s.spaceAdministrator(ctx, tx, id, member)
+	}
+	return space, member, canManage, err
+}
+
+func (s *Service) SpaceDetail(ctx context.Context, in api.SpaceDetailQuery) (api.SpaceDetail, error) {
+	out := api.SpaceDetail{Members: []api.Member{}}
+	err := s.run(ctx, "space.detail", "platform.spaces", func(ctx context.Context, tx *sql.Tx, a identity) error {
+		space, member, manage, err := s.managedSpace(ctx, tx, a, in.ID)
+		if err != nil {
+			return err
+		}
+		out.Space, out.CanRename = space, manage
+		if !manage {
+			return nil
+		}
+		// Show neither a roster nor a count without a directory grant on
+		// both sides of the boundary. Check in this same transaction.
+		if err := s.authorize(ctx, tx, a, "iam.members"); err != nil {
+			if errors.Is(err, ErrDenied) {
+				return nil
+			}
+			return err
+		}
+		if space.ID != a.space.ID {
+			target, err := liveMember(ctx, tx, space.ID, member)
+			if err != nil {
+				return err
+			}
+			if err := s.authorize(ctx, tx, target, "iam.members"); err != nil {
+				if errors.Is(err, ErrDenied) {
+					return nil
+				}
+				return err
+			}
+		}
+		out.CanListMembers = true
+		out.Members, err = directoryMembers(ctx, tx, space.ID, nil)
+		return err
+	})
+	if err != nil {
+		return api.SpaceDetail{}, err
+	}
+	return out, nil
+}
+
 func (s *Service) RenameSpace(ctx context.Context, in api.RenameSpace) error {
 	const action = "space.rename"
 	return s.run(ctx, action, "platform.spaces", func(ctx context.Context, tx *sql.Tx, a identity) error {
 		if !name(in.Name) || in.Name == in.Previous {
 			return ErrInvalid
 		}
-		var previous, member string
-		err := tx.QueryRowContext(ctx, `SELECT z.name,m.id FROM spaces z JOIN memberships m ON m.space_id=z.id
- WHERE z.id=? AND m.principal_id=? AND m.enabled=1`, in.ID, a.principal).Scan(&previous, &member)
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrDenied
-		}
+		space, member, manage, err := s.managedSpace(ctx, tx, a, in.ID)
 		if err != nil {
 			return err
 		}
-		// The creator is a space administrator of the new space, not
-		// automatically a platform administrator there.
-		if a.space.ID != in.ID {
-			ok, err := s.spaceAdministrator(ctx, tx, in.ID, member)
-			if err != nil {
-				return err
-			}
-			if !ok {
-				return ErrDenied
-			}
+		if !manage {
+			return ErrDenied
 		}
-		if previous != in.Previous {
+		if space.Name != in.Previous {
 			return ErrConflict
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE spaces SET name=?,revision=revision+1 WHERE id=?", in.Name, in.ID); err != nil {
