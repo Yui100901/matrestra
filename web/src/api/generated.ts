@@ -3678,6 +3678,7 @@ export interface PermissionLabel {
   label: string;
 }
 export interface Capabilities {
+  spaceValidUntil?: number;
   memberId: string;
   revision: number;
   permissions: Array<string>;

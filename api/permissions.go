@@ -26,9 +26,12 @@ type PermissionLabel struct {
 }
 
 type Capabilities struct {
-	MemberID    string            `json:"memberId"`
-	Revision    int64             `json:"revision"`
-	Permissions []string          `json:"permissions"`
-	Objects     []ObjectActions   `json:"objects"`
-	Labels      []PermissionLabel `json:"labels"`
+	// SpaceValidUntil is the earliest instant an included space permission
+	// could lose its last active source. Omitted when none has a deadline.
+	SpaceValidUntil int64             `json:"spaceValidUntil,omitempty"`
+	MemberID        string            `json:"memberId"`
+	Revision        int64             `json:"revision"`
+	Permissions     []string          `json:"permissions"`
+	Objects         []ObjectActions   `json:"objects"`
+	Labels          []PermissionLabel `json:"labels"`
 }
