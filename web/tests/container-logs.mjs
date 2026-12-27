@@ -60,6 +60,19 @@ try {
   assert.ok(!(await page.locator('body').innerText()).includes('password=private'))
   await noOverflow(page)
   await button(page, '关闭查看').click()
+
+  // A name link is not allowed to silently select the existing pinned ID.
+  const position = requests.length
+  await page.goto(url + '/console/logs?' + new URLSearchParams({ project: host.projectId, target: host.targetId, container: 'app' }))
+  await button(page, '为此目标设置来源').click()
+  assert.equal(await target.inputValue(), host.targetId)
+  assert.equal(await id.inputValue(), 'app')
+  await page.getByRole('switch', { name: '允许采集' }).click()
+  await page.getByRole('checkbox', { name: '后台自动采集' }).check()
+  await button(page, '保存并启用').click()
+  await (await settledDialog(page)).getByText(/name:app/).waitFor()
+  assert.equal(requests.slice(position).filter(v => !v.endsWith('/poll')).length, 0)
+  await noOverflow(page)
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

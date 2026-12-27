@@ -35,6 +35,7 @@ func TestContainerLogConsole(t *testing.T) {
 	h.runtime.Engine = docker
 	ports := &featurePorts{logs: &stream.Service{Runtime: h.roleLab.runtime(), Providers: map[string]stream.Adapter{}}}
 	ports.shareContainerLogs(h.service)
+	ports.deploymentLogs(ports.logs)
 	r := router(func() bool { return true })
 	mountIdentity(ctx, r, h.s, h.Manager, nil)
 	api := r.With(iamhttp.Protect(h.s))
