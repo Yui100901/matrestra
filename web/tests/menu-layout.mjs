@@ -15,7 +15,7 @@ export const domains = [
 export const pages = (page, label) => page.getByRole('navigation', { name: label + '页内导航', exact: true })
 const titles = ['资源', '设备运行', '项目与交付', '自动化', '监控与运维', '应用与许可', '空间管理']
 const top = ['home', 'tasks', 'calendar', 'servers', 'nodes', 'catalog', 'vault', 'device-overview', 'batches', 'inbox',
-  'projects', 'containers', 'engine', 'scenes', 'ai', 'services', 'logs', 'ops', 'clients', 'products',
+  'projects', 'containers', 'images', 'engine', 'scenes', 'ai', 'services', 'logs', 'ops', 'clients', 'products',
   'licenses', 'members', 'roles', 'audit', 'settings']
 
 export async function checkAccountMenu(page, expected) {
