@@ -41,7 +41,18 @@ export async function resumeResponse(page) {
   })
 }
 
-export async function checkWhileReading(page, review, action, name, fail = false) {
+// A real directory check can start between any two reads of the dialog.
+// Require all labels and an enabled submit button in the same render.
+export async function checkReviewLabels(review, action, names) {
+  const enabled = review.page().getByRole('button', { name: action, exact: true, disabled: false })
+  let ready = review.filter({ has: enabled })
+  for (const name of names) ready = ready.filter({ hasText: name })
+  const summary = await ready.innerText()
+  for (const name of names) assert.ok(summary.includes(name))
+}
+
+export async function checkWhileReading(page, review, action, target, fail = false) {
+  const names = Array.isArray(target) ? target : [target]
   const submit = button(review, action)
   const writes = []
   function record(r) {
@@ -49,11 +60,12 @@ export async function checkWhileReading(page, review, action, name, fail = false
   }
   async function masked() {
     assert.ok(await submit.isDisabled())
-    assert.ok(!(await review.innerText()).includes(name))
+    const summary = await review.innerText()
+    for (const name of names) assert.ok(!summary.includes(name))
   }
   page.on('request', record)
   try {
-    assert.ok((await review.innerText()).includes(name))
+    await checkReviewLabels(review, action, names)
     await pauseResponse(page, '/iam/authorization')
     await recheck(page)
     await page.waitForFunction(() => !!window.finishInspection)
@@ -72,8 +84,7 @@ export async function checkWhileReading(page, review, action, name, fail = false
       await masked()
       await retry.click()
     } else await resumeResponse(page)
-    await review.getByText(name, { exact: false }).first().waitFor()
-    assert.ok(await submit.isEnabled())
+    await checkReviewLabels(review, action, names)
     assert.deepEqual(writes, [])
   } finally {
     await page.evaluate(() => window.finishInspection?.())
