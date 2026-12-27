@@ -48,7 +48,8 @@ export function scope(params: URLSearchParams, items: LogSummary[]): Scope {
     title = '系统日志 · ' + selector
   } else if (keys.length === 1 && Object.hasOwn(targets, key)) {
     const [heading, kinds] = targets[key as keyof typeof targets]
-    return { items: items.filter(v => kinds.some(k => k === v.kind) && v.target === id),
+    return { items: items.filter(v => kinds.some(k => k === v.kind) && v.target === id ||
+      key === 'node' && v.kind === 'container' && v.target === 'server.' + id),
       title: heading, preset: { kind: kinds[0], target: id, selector: '' } }
   } else return bad
   const matches = items.filter(v => v.kind === preset.kind && v.target === preset.target && v.selector === preset.selector &&

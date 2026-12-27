@@ -79,24 +79,14 @@ func (s *Service) Networks(ctx context.Context) (api.ServiceNetworks, error) {
 func (s *Service) ApplyNetworks(ctx context.Context, in api.ServiceNetworkChange) (api.ServiceNetworks, error) {
 	var out api.ServiceNetworks
 	err := s.Run(ctx, "services.networks_apply", "platform.modules", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if s.Bus.Require(ctx, tx, "services") != nil {
-			return access.ErrDenied
-		}
-		current, err := s.networkPolicy(ctx, tx, a.Space)
+		plan, err := s.networkPlan(ctx, tx, a, in)
 		if err != nil {
 			return err
 		}
-		if current.Revision != in.Revision {
-			return access.ErrConflict
-		}
-		prefixes, err := approvedNetworks(in.Networks)
-		if err != nil {
+		if err = s.ConsumeImpact(ctx, tx, in.Token, networkAction, plan); err != nil {
 			return err
 		}
-		out = api.ServiceNetworks{Networks: []string{}, Revision: current.Revision + 1, Installed: current.Installed}
-		for _, p := range prefixes {
-			out.Networks = append(out.Networks, p.String())
-		}
+		out = api.ServiceNetworks{Networks: plan.Impact.Networks, Revision: plan.Revision + 1, Installed: len(plan.Installed)}
 		raw, err := json.Marshal(out.Networks)
 		if err != nil {
 			return err

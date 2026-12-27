@@ -5,7 +5,27 @@ type ServiceNetworks struct {
 	Networks  []string `json:"networks"`
 	Installed int      `json:"installed"`
 }
+type ServiceNetworkImpact struct {
+	Token     string                   `json:"token"`
+	Networks  []string                 `json:"networks"`
+	Added     []string                 `json:"added"`
+	Removed   []string                 `json:"removed"`
+	Overlaps  []string                 `json:"overlaps"`
+	Locations []ServiceNetworkLocation `json:"locations"`
+}
+
+type ServiceNetworkLocation struct {
+	ID        string `json:"id"`
+	Service   string `json:"service"`
+	Revision  int64  `json:"revision"`
+	AddressID string `json:"addressId"`
+	Label     string `json:"label"`
+	Host      string `json:"host"`
+	Effect    string `json:"effect"`
+}
+
 type ServiceNetworkChange struct {
+	Token    string   `json:"token,omitempty"`
 	Revision int64    `json:"revision"`
 	Networks []string `json:"networks"`
 }

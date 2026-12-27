@@ -13,7 +13,10 @@ import { acknowledge, api, assign, bootstrap, box, button, choose, enable, field
 {
   const journal = { kind: 'journal', target: 'server', selector: 'web@1.service' }
   const container = { kind: 'container', target: 'dest', selector: 'name:web', projectId: 'app' }
-  const match = query => scope(new URLSearchParams(query), [journal, container])
+  const local = { kind: 'container', target: 'server.server', selector: 'name:web' }
+  const match = query => scope(new URLSearchParams(query), [journal, container, local])
+  assert.deepEqual(match('node=server').items, [journal, local])
+  assert.deepEqual(match('node=dest').items, [])
   assert.equal(match('node=server&unit=web%401.service').source, journal)
   assert.equal(match('project=app&target=dest&container=web').source, container)
   assert.equal(match('project=other&target=dest&container=web').source, undefined)
