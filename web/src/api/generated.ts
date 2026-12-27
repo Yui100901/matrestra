@@ -1041,7 +1041,12 @@ export interface ArtifactApply {
   ref: ArtifactRef;
   token: string;
 }
+export interface BuildAliases {
+  artifact?: string;
+  secondary?: string;
+}
 export interface BuildProfile {
+  aliases?: BuildAliases | null;
   retrySafe?: boolean;
   products?: Array<BuildProduct>;
   id: string;
@@ -1059,6 +1064,8 @@ export interface ProductProgress {
   product: string;
 }
 export interface BuildResult {
+  productNames?: Array<string>;
+  aliases?: BuildAliases | null;
   progress?: ProductProgress | null;
   failure?: string;
   capacity?: DeliveryCheck | null;
