@@ -1,38 +1,78 @@
-import { Button, Tag } from 'antd'
+import { useState } from 'react'
+import { Button, Input, Tag } from 'antd'
 import type { ModuleCheck, ModuleStatus } from '../../api/generated'
 import { useNavigation } from '../../patterns/Navigation'
 import { moduleName } from './moduleGuide'
-import { settings, status, type CheckTarget } from './hostSettings'
+import { deploymentChecklist, hostSetting, status, type CheckTarget } from './hostSettings'
+import type { CheckRead } from './useModuleChecks'
+import styles from './Modules.module.css'
 import s from '../../patterns/Fields.module.css'
 
-function Summary({ check }: { check: ModuleCheck }) {
-  const setting = settings[check.code]
+function Summary({ id, check }: { id: string; check: ModuleCheck }) {
+  const setting = hostSetting(id, check)
   if (!setting) return null
   return <span>{setting.name} <Tag color={check.ready ? 'green' : setting.optional ? undefined : 'orange'}>{status(check)}</Tag></span>
 }
 
-export function HostChecks({ item, target }: { item: ModuleStatus; target?: CheckTarget }) {
+function CopyChecklist({ value }: { value: string }) {
+  const [state, set] = useState<'copying' | 'copied' | 'manual'>()
+  async function copy() {
+    if (state === 'copying') return
+    set('copying')
+    try {
+      await navigator.clipboard.writeText(value)
+      set('copied')
+    } catch { set('manual') }
+  }
+  return <>
+    <Button data-action="copy" onClick={() => void copy()}>复制处理清单</Button>
+    {state === 'copied' && <span role="status">已复制处理清单</span>}
+    {state === 'manual' && <label className={styles.manual}>
+      <span role="status">剪贴板不可用，请手动复制处理清单。</span>
+      <Input.TextArea aria-label="处理清单" data-action="manual" readOnly autoSize value={value}
+        onFocus={e => e.currentTarget.select()} />
+    </label>}
+  </>
+}
+
+type Props = { item: ModuleStatus; target?: CheckTarget; read: CheckRead }
+
+export function HostChecks({ item, target, read }: Props) {
   const { hasReturn } = useNavigation()
-  const rows = item.checks?.filter(c => settings[c.code]?.module === item.id)
+  const rows = item.checks?.filter(c => hostSetting(item.id, c))
   if (!rows?.length) return null
   return <section aria-label="宿主环境配置">
     <strong>宿主环境托管 · 只读</strong>
     <div className={s.muted}>由部署人员在进程环境配置并重启服务。此处只显示本机加载状态，不测试连接。</div>
     {rows.map(c => {
-      const setting = settings[c.code]!
+      const setting = hostSetting(item.id, c)!
       const current = target?.check === c.code
+      const pending = read.pending === c.code
+      const compared = read.compared?.module === item.id && read.compared.code === c.code ? read.compared : undefined
+      const checklist = deploymentChecklist(item.id, c)
       return <div key={c.code} role="group" aria-label={setting.name} aria-current={current || undefined}
-        className={current ? s.row + ' ' + s.note : s.row} tabIndex={current ? -1 : undefined}>
+        className={current ? s.row + ' ' + styles.current : s.row} tabIndex={current ? -1 : undefined}>
         <div className={s.grow}>
-          <Summary check={c} />
+          <Summary id={item.id} check={c} />
           <div className={s.code}>{setting.variables}</div>
         </div>
         <div className={s.grow}>{c.ready ? setting.yes : setting.no}</div>
-        {current && <div className={s.stack} style={{ flexBasis: '100%' }}>
-          <span>请由部署管理员在宿主进程环境中{target.instruction}。重启服务后点击「刷新」复核加载状态，再回到业务页核对可用性。</span>
-          {item.id === 'delivery' && <span className={s.muted}>数量为宿主加载总数，当前项目能使用的范围还取决于空间、项目配置和权限。</span>}
-          {hasReturn && <div><Button onClick={() => history.back()}>返回来源页</Button></div>}
+        {current && <div className={styles.steps}>
+          <span>请由部署管理员在宿主进程环境中{target.instruction}。如有修改，重启服务后点击「重新检查」复核加载状态，再回到业务页核对可用性。</span>
+          {item.id === 'delivery' && <span className={s.muted}>数量为宿主加载总数，当前项目可用范围还取决于空间、项目配置和权限。</span>}
         </div>}
+        <div className={styles.result} role={current || pending || compared ? 'status' : undefined} aria-atomic="true">
+          <span className={s.muted}>最近读取（本地时间）<time dateTime={new Date(read.time).toISOString()}>
+            {new Date(read.time).toLocaleString('zh-CN', { hour12: false })}</time></span>
+          {read.stale && <span className={s.problem}>上次检查失败，当前显示旧结果。</span>}
+          {pending ? <span>正在重新检查…</span> : compared &&
+            <span>{compared.changed ? '加载状态有变化' : '加载状态无变化'}</span>}
+        </div>
+        <div className={s.actions}>
+          {current && hasReturn && <Button data-action="return" onClick={() => history.back()}>返回来源页</Button>}
+          <Button type={current ? 'primary' : 'default'} data-action="recheck" onClick={() => read.recheck(item.id, c)}>重新检查</Button>
+          {!read.pending && !read.stale && checklist && <CopyChecklist key={read.time} value={checklist} />}
+        </div>
       </div>
     })}
   </section>
@@ -41,14 +81,14 @@ export function HostChecks({ item, target }: { item: ModuleStatus; target?: Chec
 const reviewLabels: Record<string, string> = { review_jobs: '待核对作业', review_events: '待核对事件', drain_receipts: '排空中待收回执' }
 
 export function HostOverview({ item, list, locate }: { item: ModuleStatus; list: ModuleStatus[]; locate: (id: string) => void }) {
-  const modules = list.filter(m => m.checks?.some(c => settings[c.code]))
+  const modules = list.filter(m => m.checks?.some(c => hostSetting(m.id, c)))
   return <>
     {!!modules.length && <section aria-label="宿主配置概览">
       <strong>宿主配置概览</strong>
       <div className={s.muted}>仅列出当前安装包。点击模块查看环境变量名称和用途。配置数量与启停状态分开核对。</div>
       {modules.map(m => <div className={s.row} key={m.id}>
         <Button size="small" onClick={() => locate(m.id)}>{moduleName(m.id)}</Button>
-        <div className={s.actions}>{m.checks?.map(c => <Summary key={c.code} check={c} />)}</div>
+        <div className={s.actions}>{m.checks?.map(c => <Summary key={c.code} id={m.id} check={c} />)}</div>
       </div>)}
     </section>}
     <section aria-label="当前空间待核对项目">
