@@ -103,8 +103,7 @@ func (s *Service) inspectBuild(ctx context.Context, tx *sql.Tx, a access.Subject
 
 // First revisions use a form-scoped creation ID when supplied. Replaying a
 // lost response must not create another resource or replace its first row.
-func insertRevision(ctx context.Context, tx *sql.Tx, query string, args ...any) error {
-	result, err := tx.ExecContext(ctx, query+" ON CONFLICT(space_id,id,revision) DO NOTHING", args...)
+func insertedRevision(result sql.Result, err error) error {
 	if err != nil {
 		return err
 	}
@@ -165,7 +164,7 @@ func (s *Service) ApplyBuild(ctx context.Context, in api.BuildApply) (api.BuildP
 		if err != nil {
 			return err
 		}
-		if err = insertRevision(ctx, tx, "INSERT INTO delivery_profiles(space_id,project_id,id,revision,snapshot) VALUES(?,?,?,?,?)", a.Space, out.ProjectID, out.ID, out.Revision, raw); err != nil {
+		if err = insertedRevision(tx.ExecContext(ctx, "INSERT INTO delivery_profiles(space_id,project_id,id,revision,snapshot) VALUES(?,?,?,?,?) ON CONFLICT(space_id,id,revision) DO NOTHING", a.Space, out.ProjectID, out.ID, out.Revision, raw)); err != nil {
 			return err
 		}
 		return s.Audit(ctx, tx, a, "delivery.configure", out.ID+"."+strconv.FormatInt(out.Revision, 10))

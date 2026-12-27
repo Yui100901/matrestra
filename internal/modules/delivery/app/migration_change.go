@@ -163,7 +163,7 @@ func (s *Service) ApplyMigration(ctx context.Context, in api.MigrationApply) (ap
 		if err != nil {
 			return err
 		}
-		if err = insertRevision(ctx, tx, "INSERT INTO delivery_migrations(space_id,project_id,id,revision,name,updated_at,snapshot) VALUES(?,?,?,?,?,?,?)", a.Space, j.ProjectID, j.ID, j.Revision, j.Inventory.Name, e.At, raw); err != nil {
+		if err = insertedRevision(tx.ExecContext(ctx, "INSERT INTO delivery_migrations(space_id,project_id,id,revision,name,updated_at,snapshot) VALUES(?,?,?,?,?,?,?) ON CONFLICT(space_id,id,revision) DO NOTHING", a.Space, j.ProjectID, j.ID, j.Revision, j.Inventory.Name, e.At, raw)); err != nil {
 			return err
 		}
 		out = j

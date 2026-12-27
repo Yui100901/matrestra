@@ -87,27 +87,40 @@ func (s *Service) inspectTarget(ctx context.Context, tx *sql.Tx, a access.Subjec
 	// Pending test plans and production requests are pinned to this exact
 	// version. Bind their identities privately, expose only counts.
 	now := s.Bus.Now().UnixMilli()
-	rows, err := tx.QueryContext(ctx, `SELECT id,0 FROM delivery_plans
+	rows, err := tx.QueryContext(ctx, `SELECT id,0,NULL FROM delivery_plans
  WHERE space_id=? AND expires_at>? AND json_extract(CAST(snapshot AS TEXT),'$.target.id')=?
  AND json_extract(CAST(snapshot AS TEXT),'$.target.revision')=?
- UNION ALL SELECT id,revision FROM delivery_releases
+ UNION ALL SELECT id,revision,snapshot FROM delivery_releases
  WHERE space_id=? AND project_id=? AND expires_at>? AND state IN ('preview','pending','approved')
- AND EXISTS(SELECT 1 FROM json_each(CAST(snapshot AS TEXT),'$.Steps') step
- WHERE json_extract(step.value,'$.target.id')=? AND json_extract(step.value,'$.target.revision')=?) ORDER BY 1`,
-		a.Space, now, c.ID, c.Revision, a.Space, c.ProjectID, now, c.ID, c.Revision)
+ ORDER BY 1,2`, a.Space, now, c.ID, c.Revision, a.Space, c.ProjectID, now)
 	if err != nil {
 		return out, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		ref := api.ReleaseRef{ProjectID: c.ProjectID}
-		if err = rows.Scan(&ref.ID, &ref.Revision); err != nil {
+		var raw []byte
+		if err = rows.Scan(&ref.ID, &ref.Revision, &raw); err != nil {
 			return out, err
 		}
-		if ref.Revision == 0 {
+		if raw == nil {
 			out.Plans = append(out.Plans, ref.ID)
-		} else {
-			out.Releases = append(out.Releases, ref)
+			continue
+		}
+		// Parse only the referenced revisions in each live release. A release
+		// that uses this target more than once counts as a single decision.
+		var frozen struct {
+			api.ReleaseRef
+			Steps []struct{ Target api.DeployConfig }
+		}
+		if json.Unmarshal(raw, &frozen) != nil || frozen.ReleaseRef != ref || len(frozen.Steps) == 0 {
+			return targetChange{}, access.ErrConflict
+		}
+		for _, step := range frozen.Steps {
+			if step.Target.ID == c.ID && step.Target.Revision == c.Revision {
+				out.Releases = append(out.Releases, ref)
+				break
+			}
 		}
 	}
 	return out, rows.Err()
@@ -158,7 +171,7 @@ func (s *Service) ApplyTarget(ctx context.Context, in api.TargetApply) (api.Depl
 		if err != nil {
 			return err
 		}
-		if err = insertRevision(ctx, tx, "INSERT INTO delivery_targets(space_id,project_id,id,revision,snapshot) VALUES(?,?,?,?,?)", a.Space, out.ProjectID, out.ID, out.Revision, raw); err != nil {
+		if err = insertedRevision(tx.ExecContext(ctx, "INSERT INTO delivery_targets(space_id,project_id,id,revision,snapshot) VALUES(?,?,?,?,?) ON CONFLICT(space_id,id,revision) DO NOTHING", a.Space, out.ProjectID, out.ID, out.Revision, raw)); err != nil {
 			return err
 		}
 		return s.Audit(ctx, tx, a, "delivery.targets", out.ID+"."+strconv.FormatInt(out.Revision, 10))
