@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
-import { api, assign, bootstrap, button, enable, field, identifier, member, noOverflow, secret, settledDialog, text } from './live.mjs'
+import { api, assign, bootstrap, button, enable, field, identifier, member, noOverflow, secret, settledDialog, settledMenu, text } from './live.mjs'
 
 const link = (page, name) => page.getByRole('link', { name, exact: true })
 const group = (page, name) => page.getByRole('group', { name, exact: true })
@@ -220,6 +220,11 @@ try {
     const monitor = await browser.newPage({ viewport: { width: 390, height: 844 } })
     monitor.on('pageerror', e => errors.push(e.name))
     await api(monitor, url, 'login', owner)
+    // Keep the picker mounted after west disappears. The next space must
+    // not inherit the former keyboard selection at the same position.
+    await api(monitor, url, 'spaces', { name: '候补空间', slug: 'zoffice' })
+    let switches = 0
+    monitor.on('request', r => { if (r.method() === 'POST' && r.url().endsWith('/me/switch')) switches++ })
     const keep = await browser.newPage()
     const second = await member(peer, keep, url, 'west-admin', '西区管理员', 'west')
     const targetAccess = await api(peer, url, 'iam/authorization')
@@ -241,11 +246,26 @@ try {
     await makeAdmin(keep, active.member.id)
     await group(monitor, target.handle).waitFor()
     const current = (await api(keep, url, 'iam/members')).find(m => m.id === active.member.id)
+    const picker = monitor.getByRole('combobox', { name: '切换空间' })
+    await picker.press('Enter')
+    const menu = await settledMenu(monitor, picker, '切换空间')
+    await monitor.keyboard.press('ArrowDown')
+    await menu.locator('.ant-select-item-option-active').getByText('西区复核 · west', { exact: true }).waitFor()
     await api(keep, url, 'iam/members/status', { id: current.id, revision: current.revision, enabled: false })
     await text(monitor, '该空间不可用，请重新选择').waitFor()
     await button(monitor, '切换到此空间').waitFor({ state: 'detached' })
     assert.equal(await group(monitor, target.handle).count(), 0)
+    await picker.and(monitor.locator('[aria-expanded=false]')).waitFor()
+    await monitor.keyboard.press('Enter')
+    assert.equal(switches, 0)
+    await picker.press('Enter')
+    const remaining = await settledMenu(monitor, picker, '切换空间')
+    await text(remaining, '候补空间 · zoffice').waitFor()
+    assert.equal(await text(remaining, '西区复核 · west').count(), 0)
+    await monitor.keyboard.press('Escape')
+    await picker.and(monitor.locator('[aria-expanded=false]')).waitFor()
     assert.equal((await api(monitor, url, 'me')).viewKey, viewKey)
+    assert.equal(switches, 0)
     await monitor.close()
     await keep.close()
     console.log('Target-side grant loss, reacquisition and membership removal invalidated the open directory')
