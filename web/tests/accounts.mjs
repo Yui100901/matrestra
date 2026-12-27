@@ -179,8 +179,23 @@ try {
     await fill(dialog, '新名称', '刘同学')
     await button(dialog, '保存名称').click()
     await text(selected, '刘同学').waitFor()
+    const preview = ['/api/v1/iam/members/password/preview', ['id', 'revision']]
     const resetCalls = observeRequests(admin)
+    // The directory can become stale after it is displayed. Hold the
+    // preflight and then return a conflict without ever seeing a secret.
+    const gate = Promise.withResolvers()
+    await admin.route('**' + preview[0], async route => {
+      await gate.promise
+      await route.fulfill({ status: 409, json: { code: 'conflict' } })
+    }, { times: 1 })
     await button(selected, '重置密码').click()
+    await text(dialog, '正在核对当前权限和成员状态…').waitFor()
+    assert.ok(await button(dialog, '重新核对').isDisabled())
+    assert.equal(await dialog.locator('input').count(), 0)
+    gate.resolve()
+    await text(dialog, '标识已占用或内容已被修改，请重新核对').waitFor()
+    assert.equal(await dialog.locator('input').count(), 0)
+    await button(dialog, '重新核对').click()
     await verify(admin, owner)
     const cancelled = await field(dialog, '一次性临时密码').inputValue()
     await button(dialog, '取消').click()
@@ -197,8 +212,8 @@ try {
     await heading(person, '登录')
     const review = ['/api/v1/iam/members/password/review', ['change', 'proof']]
     assert.deepEqual(resetCalls(), [
-      ['/api/v1/me/authenticator', []], review, ['/api/v1/me/confirmations/cancel', ['token']],
-      ['/api/v1/me/authenticator', []], review, ['/api/v1/iam/members/password/apply', ['change', 'token']],
+      preview, preview, ['/api/v1/me/authenticator', []], review, ['/api/v1/me/confirmations/cancel', ['token']],
+      preview, ['/api/v1/me/authenticator', []], review, ['/api/v1/iam/members/password/apply', ['change', 'token']],
     ])
     assert.equal((await admin.content()).includes(recovery), false)
     assert.equal(await admin.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage)), '{}{}')

@@ -4,6 +4,7 @@ import type { Member, Space } from '../../api/generated'
 import { Details, Review } from '../../patterns/Review'
 import Sensitive from '../../patterns/Sensitive'
 import { useAction } from '../../patterns/useAction'
+import { useQuery } from '../../patterns/useQuery'
 import type { Context } from './Workspace'
 import s from '../../patterns/Fields.module.css'
 
@@ -31,7 +32,22 @@ export function Rename({ client, refresh, close, target }: Props & { target: Mem
   </Review>
 }
 
-export function ResetPassword({ client, refresh, close, target }: Props & { target: Member }) {
+type ResetProps = Props & { target: Member }
+
+export function ResetPassword(props: ResetProps) {
+  const { client, close, target } = props
+  const { id, revision } = target
+  const preview = useQuery(client, 'memberPasswordPreview', { id, revision })
+  if (preview.data?.ok) return <IssuePassword key={id + '/' + revision} {...props} />
+  const error = preview.error || (preview.data ? '暂时无法重置该成员的密码' : '')
+  return <Review open title="核对密码重置资格" action="重新核对" close={close}
+    error={error} confirm={preview.reload} disabled={!error}>
+    <Details values={[[ '成员', target.displayName ], [ '账号', target.handle ]]} />
+    {!error && <span role="status">正在核对当前权限和成员状态…</span>}
+  </Review>
+}
+
+function IssuePassword({ client, refresh, close, target }: ResetProps) {
   // Generate once per dialog. Never put the value in a response, location,
   // persistent store, notification or clipboard.
   const [change] = useState(() => ({ id: target.id, revision: target.revision,
