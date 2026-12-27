@@ -55,10 +55,14 @@ func checked(err error) error {
 	}
 	return err
 }
-func readProduct(row scanner) (api.Product, error) {
+func readProduct(row scanner, summary bool) (api.Product, error) {
 	var p api.Product
 	var data []byte
-	if err := row.Scan(&p.ID, &p.Name, &p.Revision, &p.State, &p.Minimum, &p.Grace, &data); err != nil {
+	fields := []any{&p.ID, &p.Name, &p.Revision, &p.State, &p.Minimum, &p.Grace, &data}
+	if summary {
+		fields = append(fields, &p.LatestPublished, &p.ActiveInstallations)
+	}
+	if err := row.Scan(fields...); err != nil {
 		return p, checked(err)
 	}
 	if err := json.Unmarshal(data, &p.Features); err != nil || !domain.Features(p.Features) {
@@ -70,7 +74,7 @@ func readProduct(row scanner) (api.Product, error) {
 // Product is for trusted composition in a caller-owned transaction.
 func Product(ctx context.Context, tx *sql.Tx, space, id string) (api.Product, error) {
 	return readProduct(tx.QueryRowContext(ctx, `SELECT id,name,revision,state,minimum,grace,features
- FROM product_registry WHERE space_id=? AND id=?`, space, id))
+ FROM product_registry WHERE space_id=? AND id=?`, space, id), false)
 }
 func (s *Service) List(ctx context.Context) ([]api.Product, error) {
 	out := []api.Product{}
@@ -79,14 +83,18 @@ func (s *Service) List(ctx context.Context) ([]api.Product, error) {
 		if err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT id,name,revision,state,minimum,grace,features
- FROM product_registry WHERE space_id=? ORDER BY name,id`, a.Space)
+		rows, err := tx.QueryContext(ctx, `SELECT p.id,p.name,p.revision,p.state,p.minimum,p.grace,p.features,
+ coalesce((SELECT r.label FROM product_releases r
+   WHERE r.space_id=p.space_id AND r.product_id=p.id AND r.state='published' AND r.release_order>0
+   ORDER BY r.release_order DESC LIMIT 1),''),
+ (SELECT count(*) FROM product_installations i WHERE i.space_id=p.space_id AND i.product_id=p.id AND i.state='active')
+ FROM product_registry p WHERE p.space_id=? ORDER BY p.name,p.id`, a.Space)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
-			p, err := readProduct(rows)
+			p, err := readProduct(rows, true)
 			if err != nil {
 				return err
 			}
