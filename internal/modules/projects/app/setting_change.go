@@ -124,11 +124,11 @@ func (s *Service) inheriting(ctx context.Context, tx *sql.Tx, a access.Subject, 
 			continue
 		}
 		if previous != id && c.ProjectID == "" {
-			out.Inheriting = append(out.Inheriting, project+" 路 "+id)
+			out.Inheriting = append(out.Inheriting, project+" · "+id)
 		}
 		previous = id
 		if envID != "" && !overridden {
-			out.Inheriting = append(out.Inheriting, project+" / "+env+" 路 "+envID)
+			out.Inheriting = append(out.Inheriting, project+" / "+env+" · "+envID)
 		}
 		if len(out.Inheriting) > 100 {
 			out.Inheriting = out.Inheriting[:100]

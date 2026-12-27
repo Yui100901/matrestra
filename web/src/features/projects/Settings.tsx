@@ -4,48 +4,26 @@ import { Alert, Button, Input, Modal, Select, Switch } from 'antd'
 import type { Setting, SettingChange, SettingImpact, SettingRef, SettingScope, SettingUse } from '../../api/generated'
 import type { Client } from '../../api/client'
 import { parkedForm } from '../../patterns/parked'
-import { requestLeave } from '../../patterns/useDraft'
 import { PageLink } from '../../patterns/Navigation'
-import { useProjectTarget } from '../../patterns/projectTarget'
 import Sensitive from '../../patterns/Sensitive'
 import { useAction } from '../../patterns/useAction'
 import { useQuery } from '../../patterns/useQuery'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
-import SettingScopePicker, { layer, sameScope } from './SettingScopePicker'
+import { layer, sameScope } from './SettingScopePicker'
+import VariableBatch, { type BatchMode } from './VariableBatch'
+import { variableProblem } from './dotenv'
 import s from '../../patterns/Fields.module.css'
 
 const kinds: Record<string, string> = { text: '文本', number: '数字', boolean: '开关' }
 const ref = ({ id, version }: Setting): SettingRef => ({ id, version })
-const display = (kind: string, value: string) => kind === 'boolean' ? (value === 'true' ? '开启' : '关闭') : value
+const display = (kind: string, value: string) => kind === 'boolean' ? (value === 'true' ? '开启' : '关闭') : value || '（空）'
 const described = (v: Setting) => layer(v) + ' · v' + v.version + ' · ' + display(v.kind, v.value)
 
 export default function Settings({ client, account }: Context) {
-  const [target, select] = useProjectTarget()
-  const params = new URLSearchParams(location.search)
-  const [environment, setEnvironment] = useState(params.get('environment') ?? '')
-  const orphan = params.has('environment') && !params.has('project')
-  const scope = { projectId: orphan ? '' : target ?? '', environment }
-  const invalid = target === null || (params.has('environment') &&
-    (!environment || params.getAll('environment').length !== 1))
-  function change(next: SettingScope) {
-    requestLeave(() => {
-      select(next.projectId || undefined, next.environment)
-      setEnvironment(next.environment)
-    })
-  }
   return <div className={s.stack}>
-    <PageHeader title="分层配置" description="同名配置优先使用环境值，其次为项目值，最后为可读的空间默认值。" />
-    <div className={s.note}>仅用于普通配置。请将密码、令牌和密钥存入凭据库，在需要时选择凭据引用。
-      <PageLink to="vault" label="管理凭据" /></div>
-    {invalid ? <Alert type="warning" title="链接中的配置范围不明确，请重新选择。"
-      action={<Button onClick={() => change({ projectId: '', environment: '' })}>重新选择范围</Button>} /> :
-      <SettingScopePicker client={client} account={account} route={{ scope, change, syncAddress: true }}>
-        {(scope, label) => <>
-          {scope.projectId && <div>项目编号 <CopyableID value={scope.projectId} label="复制项目编号" /></div>}
-          <Values account={account} client={client} scope={scope} label={label} />
-        </>}
-      </SettingScopePicker>}
+    <PageHeader title="全局变量" description="在当前空间内共享。项目可覆盖全局变量，具体环境的同名变量优先生效。" />
+    <Values account={account} client={client} scope={{ projectId: '', environment: '' }} label="空间默认" />
   </div>
 }
 
@@ -60,6 +38,7 @@ export function Values({ account, client, scope, label }: ScopeProps) {
   const { data, error, reload } = useQuery(client, 'projectSettings', scope)
   const [filter, search] = useState('')
   const [edit, start] = useState<SettingChange>()
+  const [batch, setBatch] = useState<BatchMode>()
   const [history, show] = useState<Setting>()
   const [notice, notify] = useState('')
   const [impact, preview] = useState<SettingImpact>()
@@ -88,23 +67,28 @@ export function Values({ account, client, scope, label }: ScopeProps) {
   })
   if (!data) return <LoadState state={error ? 'error' : 'loading'} retry={reload} />
   const { editable, values } = data
-  const matches = values.filter(v => v.name.includes(filter.trim().toLowerCase()))
+  const matches = values.filter(v => v.name.toLowerCase().includes(filter.trim().toLowerCase()))
   function open(v?: Setting) {
     notify('')
     const source = v && sameScope(scope, v) ? v.source : undefined
-    start({ ...scope, name: v?.name ?? '', kind: v?.kind ?? 'number', value: source ? '' : v?.value ?? '',
+    start({ ...scope, name: v?.name ?? '', kind: v?.kind ?? 'text', value: source ? '' : v?.value ?? '',
       base: v ? ref(v) : { id: '', version: 0 }, source, change: '' })
   }
   return <Panel title={label} extra={<div className={s.actions}>
     <Button onClick={reload}>刷新</Button>
-    {editable && !parked.pending && <Button type="primary" onClick={() => open()}>新增配置</Button>}
+    {editable && !parked.pending && <>
+      <Button onClick={() => setBatch('import')}>导入 .env</Button>
+      <Button onClick={() => setBatch('edit')}>批量编辑</Button>
+      <Button type="primary" onClick={() => open()}>新增变量</Button>
+    </>}
   </div>}>
+    <div className={s.muted}>构建和部署时自动注入。普通变量为明文，请将密码、密钥和令牌存入凭据库。 <PageLink to="vault" label="管理凭据" /></div>
     {parked.prompt}
     {parked.panel}
     {notice && <Alert type="success" title={notice} />}
     {!editable && <div className={s.note}>当前范围只读，可查看历史和引用。</div>}
-    {values.length > 0 && <Input placeholder="按名称查找" aria-label="筛选配置" allowClear value={filter} onChange={e => search(e.target.value)} />}
-    {!matches.length && <p className={s.muted}>{values.length ? '没有匹配的配置，请清空筛选。' : '当前范围暂无可见配置。'}</p>}
+    {values.length > 0 && <Input placeholder="按名称查找" aria-label="筛选变量" allowClear value={filter} onChange={e => search(e.target.value)} />}
+    {!matches.length && <p className={s.muted}>{values.length ? '没有匹配的变量，请清空筛选。' : '当前范围还没有变量。'}</p>}
     {matches.map(v => <div key={v.id} className={s.row}>
       <div className={s.grow}><strong>{v.name}</strong> · {kinds[v.kind]}
         <div className={s.wrap}>{described(v)}</div>
@@ -112,10 +96,18 @@ export function Values({ account, client, scope, label }: ScopeProps) {
         <div className={s.muted}>{v.change}</div>
       </div>
       <Button onClick={() => show(v)}>历史与引用</Button>
-      {editable && !parked.pending && <Button onClick={() => open(v)}>{sameScope(scope, v) ? '发布新版' : '在本层覆盖'}</Button>}
+      {editable && !parked.pending && <>
+        <Button onClick={() => open(v)}>{sameScope(scope, v) ? '编辑' : '覆盖'}</Button>
+        {sameScope(scope, v) && <Button danger onClick={() => setBatch(v)}>移除</Button>}
+      </>}
     </div>)}
     {edit && editable && <Editor client={client} change={edit} set={start} label={label} values={values}
       impact={impact} preview={preview} action={action} parked={parked} close={close} />}
+    {batch && editable && <VariableBatch mode={batch} client={client} values={values} scope={scope} label={label}
+      close={message => {
+        setBatch(undefined)
+        if (message) { notify(message); search(''); reload() }
+      }} />}
     {history && <History client={client} item={history} close={() => show(undefined)} />}
   </Panel>
 }
@@ -160,18 +152,19 @@ function Editor({ client, change, set, label, values, close, impact, preview, ac
   const direct = !change.source
   const selected = sources.find(v => v.id === change.source?.id)
   const stale = !direct && selected?.version !== change.source?.version
-  const valid = !duplicate && !stale && /^[a-z][a-z0-9_]{0,39}$/.test(change.name) && !!change.change.trim() &&
-    (!direct || !!change.value.trim() && (change.kind !== 'number' || Number.isFinite(Number(change.value))))
-  if (impact) return <Sensitive client={client} title="发布配置" danger="未单独覆盖的下级范围会继承新值。"
-    acknowledge={() => client.call('settingReview', { change, stamp: impact.stamp })}
-    submit={async token => close(await client.call('settingApply', { change, token }))}
+  const problem = variableProblem(change.name, direct ? change.value : selected?.value ?? '', change.kind)
+  const valid = !duplicate && !stale && !problem
+  const publish = { ...change, change: change.change.trim() || (existing ? '修改变量' : '新增变量') }
+  if (impact) return <Sensitive client={client} title="保存变量" danger="未单独覆盖的下级范围会继承新值。"
+    acknowledge={() => client.call('settingReview', { change: publish, stamp: impact.stamp })}
+    submit={async token => close(await client.call('settingApply', { change: publish, token }))}
     close={() => preview(undefined)}>
     <div className={s.stack}>
       <strong className={s.wrap}>{label} · {change.name}</strong>
       <div className={s.wrap}>原值　{impact.before ? described(impact.before) : '未设置'}</div>
       <div className={s.wrap}>新值　{layer(change)} · v{impact.version} · {display(change.kind, impact.value)}</div>
       {change.source && <div>固定引用 {selected?.name} v{change.source.version}</div>}
-      <div className={s.wrap}>{change.change}</div>
+      <div className={s.wrap}>{publish.change}</div>
       <div className={s.note}>可见的继承范围{!impact.inheriting.length && '为空'}
         {impact.inheriting.map(v => <div key={v}>{v}</div>)}
         {impact.more && <div>仅展示前 100 项，另有更多范围。</div>}
@@ -179,20 +172,20 @@ function Editor({ client, change, set, label, values, close, impact, preview, ac
       <Users users={impact.users} />
     </div>
   </Sensitive>
-  return <Modal open title={(existing ? '发布配置' : '新增配置') + ' · ' + label}
+  return <Modal open title={(existing ? '保存变量' : '新增变量') + ' · ' + label}
     onCancel={() => { if (!action.busy) close() }} okText="预览变更" cancelText="取消"
     footer={(_, { OkBtn, CancelBtn }) => <div className={s.actions}>{parked.button}<CancelBtn /><OkBtn /></div>}
     confirmLoading={action.busy} okButtonProps={{ disabled: !valid }}
     onOk={() => action.run(async () => {
-      preview(await client.call('settingPreview', change))
+      preview(await client.call('settingPreview', publish))
     })}>
     <div className={s.stack} inert={action.busy}>
       {parked.hint}
-      <label className={s.field}>配置名称
-        <Input aria-label="配置名称" disabled={existing} maxLength={40} value={change.name} placeholder="例如 sampling_interval"
+      <label className={s.field}>变量名
+        <Input aria-label="变量名" disabled={existing} maxLength={128} value={change.name} placeholder="例如 NODE_ENV"
           onChange={e => set({ ...change, name: e.target.value })} />
       </label>
-      <div className={s.muted}>{duplicate ? '名称已存在，请从列表进入发布或覆盖。' : '以小写字母开头，允许小写字母、数字和下划线。'}</div>
+      <div className={s.muted}>{duplicate ? '名称已存在，请从列表进入编辑或覆盖。' : '区分大小写，可使用英文字母、数字和下划线，不能以数字开头。'}</div>
       <div className={s.field}>值类型
         <Select aria-label="值类型" disabled={existing} value={change.kind} options={Object.entries(kinds).map(([value, label]) => ({ value, label }))}
           onChange={kind => set({ ...change, kind, source: undefined, value: kind === 'boolean' ? 'false' : '' })} />
@@ -206,9 +199,10 @@ function Editor({ client, change, set, label, values, close, impact, preview, ac
       </div>}
       {direct && (change.kind === 'boolean' ?
         <div>配置开关　<Switch aria-label="配置开关" checked={change.value === 'true'} onChange={v => set({ ...change, value: String(v) })} /></div> :
-        <label className={s.field}>配置值<Input aria-label="配置值" maxLength={300} autoComplete="off" value={change.value}
+        <label className={s.field}>变量值<Input.TextArea aria-label="变量值" autoSize={{ minRows: 2, maxRows: 7 }} maxLength={4096} autoComplete="off" value={change.value}
           onChange={e => set({ ...change, value: e.target.value })} /></label>)}
-      <label className={s.field}>变更说明<Input aria-label="变更说明" maxLength={160} value={change.change}
+      {problem && change.name && <Alert type="warning" title={problem} />}
+      <label className={s.field}>变更说明（选填）<Input aria-label="变更说明" placeholder={publish.change} maxLength={160} value={change.change}
         onChange={e => set({ ...change, change: e.target.value })} /></label>
       {action.error && <Alert type="error" title={action.error + '。检查值、引用或关闭并刷新后重试。'} />}
     </div>

@@ -3,7 +3,6 @@ import { useRef, useState } from 'react'
 import { Button, Input, Modal } from 'antd'
 import type { Setting, SettingRef, SettingScope } from '../../api/generated'
 import type { Client } from '../../api/client'
-import { useNavigation } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import { LoadState } from '../../ui'
 import type { SettingControl } from '../packages/core'
@@ -11,9 +10,9 @@ import SettingScopePicker, { layer, sameScope } from './SettingScopePicker'
 import s from '../../patterns/Fields.module.css'
 
 export default function SettingBinding({ context, port, change }: SettingControl) {
-  const { links } = useNavigation()
+  const { account } = context
   const [open, show] = useState(false)
-  if (!links.some(v => v.id === 'settings')) {
+  if (!account.permissions.includes('projects.defaults') && !account.scoped.includes('projects.settings')) {
     return port.setting ? <div className={s.note}>已固定配置 v{port.setting.version}。请申请读取权限后再修改。</div> : null
   }
   function select({ id, version }: SettingRef) {
@@ -79,7 +78,7 @@ function Choices({ client, scope, label, kind, select }: {
   return <div>
     <p className={s.wrap}>{label} · 仅显示与参数同类型的可见配置</p>
     <Input aria-label="查找同类型配置" value={query} onChange={e => find(e.target.value)} allowClear placeholder="按名称查找" />
-    {!options.length && <p>当前范围没有匹配项，可先在「分层配置」发布。</p>}
+    {!options.length && <p>没有匹配项，可先在项目内或「系统设置 → 全局变量」中添加。</p>}
     {options.map(v => <div key={v.id} className={s.row}>
       <div className={s.grow}><strong>{describe(v)}</strong><div>{v.change}</div></div>
       <Button aria-label={'固定 ' + v.name + ' v' + v.version} onClick={() => select(v)}>选用此版</Button>
