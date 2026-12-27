@@ -60,6 +60,10 @@ type mountRequest struct {
 	VolumeOptions        *volumeOptions
 }
 type hostConfig struct {
+	Binds, Links, ExtraHosts, DNS, DNSOptions, DNSSearch                   []string
+	PublishAllPorts                                                        bool
+	Sysctls                                                                map[string]string
+	Ulimits                                                                []json.RawMessage
 	PortBindings                                                           map[string][]portBinding
 	NetworkMode, PidMode, IpcMode, UTSMode, UsernsMode, CgroupnsMode       string
 	Privileged, AutoRemove, ReadonlyRootfs                                 bool
@@ -82,9 +86,9 @@ type container struct {
 	State  state
 	Config struct {
 		domain.Runtime
-		Image          string
-		Tty, OpenStdin bool
-		Volumes        map[string]struct{}
+		Image                 string
+		Tty, OpenStdin        bool
+		Volumes, ExposedPorts map[string]struct{}
 	}
 	HostConfig hostConfig
 	Mounts     []mounted

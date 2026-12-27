@@ -52,10 +52,15 @@ func validPreview(in api.ContainerPreview) bool {
 	if directImage(in.Kind) {
 		return validImageRequest(in)
 	}
+	if in.Kind == "recreate" {
+		return in.Manifest == "" && in.Tag == "" && domain.ContainerID.MatchString(in.ContainerID) && domain.Digest(in.Image) && in.PackageID == "" && in.Name == ""
+	}
 	if in.Image != "" || in.Manifest != "" || in.Tag != "" {
 		return false
 	}
 	switch in.Kind {
+	case "recover":
+		return in.ContainerID == "" && object.MatchString(in.PackageID) && in.Name == ""
 	case "capture", "start", "stop", "restart":
 		return domain.ContainerID.MatchString(in.ContainerID) && in.PackageID == "" && in.Name == ""
 	case "restore":
@@ -75,7 +80,7 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 	if !validPreview(in) {
 		return api.ContainerOperation{}, access.ErrInvalid
 	}
-	if in.Target.ProjectID == "" && !control(in.Kind) && in.Kind != "remove" && in.Kind != "tag" && in.Kind != "untag" && in.Kind != "create" && in.Kind != "deploy" && in.Kind != "import" && in.Kind != "export" {
+	if in.Target.ProjectID == "" && !control(in.Kind) && !recreation(in.Kind) && in.Kind != "remove" && in.Kind != "tag" && in.Kind != "untag" && in.Kind != "create" && in.Kind != "deploy" && in.Kind != "import" && in.Kind != "export" {
 		return api.ContainerOperation{}, access.ErrDenied
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
@@ -90,14 +95,14 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 		if control(in.Kind) {
 			point = "containers.control"
 		}
-		if directImage(in.Kind) {
+		if directImage(in.Kind) || recreation(in.Kind) {
 			point = "containers.image"
 		}
 		b, p, err = s.bind(ctx, tx, a, in.Target, point, api.GraphRef{}, in.Kind == "push" || in.Kind == "pull")
 		if err != nil {
 			return err
 		}
-		if in.Create != nil && in.Create.Start {
+		if in.Create != nil && in.Create.Start || recreation(in.Kind) {
 			if err = s.withControl(ctx, tx, &b); err != nil {
 				return err
 			}
@@ -114,6 +119,15 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 				if err = s.prepareLaunch(&o, *in.Create); err != nil {
 					return err
 				}
+			}
+		}
+		if in.Kind == "recover" {
+			prior, err := load(ctx, tx, a.Space, in.PackageID)
+			if err != nil {
+				return err
+			}
+			if err = o.original(prior); err != nil {
+				return err
 			}
 		}
 		if in.Kind == "import" {
@@ -151,6 +165,9 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 	err = s.Connect(ctx, b.Actor, b.Machine, p, s.guard(b), func(c Engine) error {
 		if directImage(in.Kind) {
 			return s.previewImage(ctx, c, p, &o)
+		}
+		if recreation(in.Kind) {
+			return o.previewRecreation(ctx, c, in.ContainerID)
 		}
 		if control(in.Kind) {
 			controller, ok := c.(Controller)

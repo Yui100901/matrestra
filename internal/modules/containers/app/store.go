@@ -13,6 +13,7 @@ import (
 )
 
 type operation struct {
+	Swap              *engine.RecreatePlan `json:",omitempty"`
 	RetentionRevision int64
 	Options           []byte
 	api.ContainerOperation

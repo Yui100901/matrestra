@@ -63,7 +63,7 @@ function Live({ client, host, hosts, capture, registry, control, review, direct,
     {changed && <Alert type="warning" title="目标配置已变化，请重新加载项目记录。" />}
     {v && !changed && <Tabs items={[
       { key: 'containers', label: '容器 ' + v.containers.length, children: v.containers.length
-        ? <RuntimeList hosts={hosts} client={client} inventory={v} control={control} review={review} current={current} select={select}
+        ? <RuntimeList canImage={registry} hosts={hosts} client={client} inventory={v} control={control} review={review} current={current} select={select}
             capture={capture && (item => capture(host, item))} />
         : <LoadState state="empty" /> },
       { key: 'images', label: '镜像 ' + v.images.length, children: v.images.length

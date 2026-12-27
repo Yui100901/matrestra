@@ -191,6 +191,11 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 				return err
 			}
 			switch o.Kind {
+			case "recreate", "recover":
+				if d.lookup {
+					return access.ErrDenied
+				}
+				return o.runRecreation(call, c)
 			case "remove_volume":
 				cleaner, ok := c.(volumeCleaner)
 				if !ok || d.lookup || b.ControlStamp == "" || b.Permission != "containers.image" {
@@ -266,7 +271,9 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 			status, reason = "failed", "export_failed"
 		} else if (directImage(o.Kind) || o.Kind == "remove_volume") && errors.Is(err, engine.ErrImageChanged) {
 			status, reason = "failed", "image_changed"
-		} else if control(o.Kind) && errors.Is(err, engine.ErrProcessChanged) {
+		} else if o.Kind == "recreate" && errors.Is(err, engine.ErrRestored) {
+			status, reason = "failed", "restored_original"
+		} else if (control(o.Kind) || recreation(o.Kind)) && errors.Is(err, engine.ErrProcessChanged) {
 			// No write was sent. A stale plan does not hold the host lock.
 			status, reason = "failed", "process_changed"
 		}
@@ -282,7 +289,7 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 		if _, err = s.workerAccess(ctx, tx, live); err != nil {
 			status, reason = "review", "postcheck_failed"
 		}
-		if status != "success" {
+		if status != "success" && reason != "restored_original" {
 			o = live
 		}
 		return s.finish(ctx, tx, b.Actor, &o, status, reason, ciphertext)

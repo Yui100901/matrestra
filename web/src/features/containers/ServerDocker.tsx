@@ -97,7 +97,7 @@ function Resources({client, connection:v, open}:Scope & {open:(id:string)=>void}
     <div className={s.actions}><DockerReport client={client} host={data.host} open={open} images={v.canImage} control={v.canControl} /></div>
     <Tabs tabBarExtraContent={<Button onClick={reload}>刷新清单</Button>} items={[
       { key:'containers', label:'容器 ' + data.containers.length, children: data.containers.length ?
-        <RuntimeList client={client} inventory={data} control={v.canControl} current={current} select={select} review={open} /> :
+        <RuntimeList canImage={v.canImage} client={client} inventory={data} control={v.canControl} current={current} select={select} review={open} /> :
         <LoadState state="empty" /> },
       { key:'images', label:'镜像 ' + data.images.length, children:<div className={s.stack}>
         {v.canImage && <div className={s.actions}><ImageTools client={client} host={data.host} hosts={[data.host]} inventory={data}

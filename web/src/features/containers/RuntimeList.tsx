@@ -3,6 +3,7 @@ import { Alert, Button, Input, Select, Tag } from 'antd'
 import { CaretRightOutlined, RedoOutlined, SearchOutlined, StopOutlined } from '@ant-design/icons'
 import type { Client } from '../../api/client'
 import type { ContainerHost, ContainerInventory, ContainerItem } from '../../api/generated'
+import Recreate from './Recreate'
 import Config from './Config'
 import { PageLink } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
@@ -11,14 +12,14 @@ import s from '../../patterns/Fields.module.css'
 import c from './RuntimeList.module.css'
 
 type Props = {
-  client: Client; hosts?: ContainerHost[]; inventory: ContainerInventory; control: boolean
+  client: Client; hosts?: ContainerHost[]; inventory: ContainerInventory; control: boolean; canImage:boolean
   review: (record: string) => void; capture?: (item: ContainerItem) => void
   current: string; select: (id: string) => void
 }
 const affected = (v: ContainerItem) => v.health === 'unhealthy' || ['dead', 'restarting'].includes(v.state) ||
   v.state === 'exited' && v.exitCode !== 0
 
-export default function RuntimeList({ client, hosts, inventory, control, review, capture, current, select }: Props) {
+export default function RuntimeList({ client, hosts, inventory, control, canImage, review, capture, current, select }: Props) {
   const [query, search] = useState('')
   const [scope, filter] = useState('all')
   const { busy, error, run } = useAction()
@@ -76,6 +77,7 @@ export default function RuntimeList({ client, hosts, inventory, control, review,
           {v.state === 'exited' ? ' · 退出码 ' + v.exitCode : v.startedAt > 0 && ' · 启动于 ' + stamp(v.startedAt)}</small>
       </div>
       <div className={s.actions}>
+        {control && canImage && <Recreate client={client} inventory={inventory} item={v} open={review}/>}
         <Config client={client} item={v} hosts={hosts} inventory={inventory} />
         <PageLink to="logs" label="查看日志" params={host.targetId.startsWith('server.') ?
           { server: host.targetId.slice('server.'.length), container: v.name } :

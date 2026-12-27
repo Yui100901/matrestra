@@ -82,13 +82,27 @@ func (x container) recreationBlock() string {
 	if !x.State.known() || x.State.Status == "created" {
 		return "state"
 	}
-	if h.Privileged || h.AutoRemove || len(h.CapAdd)+len(h.Devices)+len(h.DeviceRequests)+len(h.DeviceCgroupRules)+len(h.VolumesFrom) > 0 || h.PidMode == "host" || h.IpcMode == "host" || h.UTSMode == "host" || h.CgroupnsMode == "host" {
+	if !domain.Name.MatchString(x.Name) || strings.HasPrefix(x.Name, "matrestra-old-") || strings.HasPrefix(x.Name, "matrestra-next-") {
+		return "reserved"
+	}
+	if h.PidMode != "" || h.IpcMode != "" && h.IpcMode != "private" || h.UTSMode != "" || h.UsernsMode != "" || h.CgroupnsMode != "" && h.CgroupnsMode != "private" || len(h.GroupAdd)+len(h.Sysctls)+len(h.Ulimits) > 0 {
 		return "security"
+	}
+	for _, opt := range h.SecurityOpt {
+		if opt != "no-new-privileges" && opt != "no-new-privileges=true" && opt != "no-new-privileges:true" {
+			return "security"
+		}
+	}
+	if h.Privileged || h.AutoRemove || len(h.CapAdd)+len(h.Devices)+len(h.DeviceRequests)+len(h.DeviceCgroupRules)+len(h.VolumesFrom) > 0 {
+		return "security"
+	}
+	if h.PublishAllPorts || len(h.Links)+len(h.ExtraHosts)+len(h.DNS)+len(h.DNSOptions)+len(h.DNSSearch) > 0 {
+		return "network"
 	}
 	if h.NetworkMode != "bridge" && h.NetworkMode != "none" && h.NetworkMode != "default" || len(x.NetworkSettings.Networks) > 1 {
 		return "network"
 	}
-	if _, err := x.mounts(); err != nil {
+	if _, err := x.mounts(); err != nil || len(x.Mounts) != len(h.Mounts) || len(h.Binds)+len(h.Tmpfs) > 0 {
 		return "mount"
 	}
 	if h.RestartPolicy.Name != "" && h.RestartPolicy.Name != "no" && h.RestartPolicy.Name != "unless-stopped" {

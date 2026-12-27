@@ -9,7 +9,7 @@ import Sensitive from '../../patterns/Sensitive'
 import ArchiveSave from './ArchiveSave'
 import { ArchiveDownload } from './ImageTools'
 import { Panel } from '../../ui'
-import { active, Code, HostFacts, kind, Mounts, stamp, status, Summary } from './Common'
+import { active, Code, HostFacts, kind, Mounts, stamp, status, Summary, target } from './Common'
 import s from '../../patterns/Fields.module.css'
 
 const actions: Record<string, string> = {
@@ -20,7 +20,8 @@ const warnings: Record<string, string> = {
 }
 const outcomes: Record<string, string> = {
   image_changed: '镜像或标签已改变，请重新预览。',
-  process_changed: '容器在预览后改变或已不可用，未发出启停指令。请重新读取清单。',
+  process_changed: '容器在预览后改变或已不可用，未发出更改指令。请重新读取清单。',
+  restored_original: '新容器未通过核验，已恢复原容器及其运行状态。候选容器保留在本机。',
   stale_or_denied: '权限、目标、有效期或策略已变化，请重新预览。',
   invalid_package: '应用包完整性或来源核验失败，请检查备份。',
   postcheck_failed: '完成时的授权核验未通过，请核对现场。',
@@ -34,6 +35,8 @@ const runtimeImpact: Record<string, string> = {
   unprotect_image:'允许再次发起删除预览，镜像内容保持不变。',
   protect_volume:'为此引擎中的卷设置保留保护。保护生效后无法在平台删除该卷。',
   unprotect_volume:'允许再次发起删除预览，卷数据保持不变。',
+  recreate:'原容器改名保留。将把原配置、环境变量和命名卷交给所选镜像。可写层不会复制。服务会短暂中断，卷内写入的变化无法回滚。',
+  recover:'将停用替换后的容器并恢复旧容器的名称及原运行状态。两份容器均保留。共用卷不会回滚。',
   remove_volume:'将永久删除所选卷和其中的全部文件。仅允许没有容器引用、没有管理标签的本地卷，删除后无法撤销。',
   archive: '将镜像归档写入所选服务器的运维文件根目录。不会覆盖已有文件，也不会启动容器。',
   create: '将按所列配置在当前服务器新建容器，使用镜像入口及桥接网络。写入现有卷会影响其中的数据。',
@@ -76,6 +79,17 @@ function Facts({ item: v }: { item: ContainerOperation }) {
       <PageLink to="projects" label="从原产物重建" params={{project:v.projectId,tab:'delivery',panel:'chains',recipe:'BUILD_IMAGE',docker:v.host.targetId,artifact:v.artifactId}}/>
     </>}
     {v.kind === 'archive' && <Code label="运维根目录下的文件" value={v.name} />}
+    {v.recreation && <div className={s.note}>
+      <strong>{v.recreation.restored ? '旧容器已恢复' : '重建与恢复范围'}</strong>
+      <Code label="原容器" value={v.recreation.original} />
+      <Code label="原镜像" value={v.recreation.previousImage} />
+      <Code label="旧容器保留名" value={v.recreation.backupName} />
+      <Code label="替换容器" value={v.recreation.candidate} />
+      <Code label="替换容器临时名" value={v.recreation.candidateName} />
+      <div>原运行状态　{v.recreation.running?'运行中':'已停止'} · 网络 {v.recreation.networks.join('、') || '默认'}</div>
+      <div>端口　{v.recreation.ports.join('、') || '未映射'}</div>
+      <Mounts items={v.mounts}/>
+    </div>}
     {v.create && <div className={s.note}>
       <strong>{v.create.start ? '创建后立即启动' : '仅创建，保持停止'}</strong>
       {v.create.ports?.map(p => <Code key={p} label="端口映射" value={p} />)}
@@ -94,7 +108,7 @@ function Facts({ item: v }: { item: ContainerOperation }) {
       <Code label="镜像摘要" value={v.image} />
       <Code label="清单摘要" value={v.manifest} />
       <Code label="配置摘要" value={v.configuration} />
-      <Code label={transfer ? '应用包' : '镜像包'} value={v.packageId} />
+      <Code label={v.kind==='recover' ? '原重建记录' : transfer ? '应用包' : '镜像包'} value={v.packageId} />
       <Code label={v.kind === 'build' ? '原件摘要' : '包摘要'} value={v.kind === 'deploy' ? '' : v.digest} />
       {v.bytes > 0 && <div className={s.muted}>包大小　{v.bytes.toLocaleString()} 字节</div>}
       <Code label="执行图运行" value={v.runId} />
@@ -122,6 +136,7 @@ export default function RecordView({ client, item: v, back, reload, restore, qui
     consumed()
     if (runtimeImpact[v.kind] && v.state === 'preview' && v.actions.includes('execute')) prepare('execute')
   }, [quick])
+  const current = hosts.find(h => h.targetId===v.host.targetId && h.engine===v.host.engine && !h.disabledImages && !h.disabledControl)
   const needsInput = v.actions.some(needsComment)
   const label = '现场处置说明'
   async function save(change: ContainerDecision, token?: string) {
@@ -152,6 +167,12 @@ export default function RecordView({ client, item: v, back, reload, restore, qui
         {v.kind === 'export' && v.state === 'success' && v.packageId && <ArchiveDownload client={client} item={v} />}
         {v.kind === 'export' && v.state === 'success' && v.packageId &&
           <ArchiveSave key={v.id} client={client} item={v} hosts={hosts} open={open} />}
+        {v.kind==='recreate' && v.state==='success' && current && <Button disabled={busy}
+          onClick={() => void run(async () => {
+            const plan = await client.call('containerPreview',{kind:'recover',target:target(current),image:'',packageId:v.id,
+              containerId:'',name:'',reason:'保留替换容器，恢复重建前的实例'})
+            open(plan.id)
+          })}>预览恢复旧容器</Button>}
         {restore && <Button type="primary" onClick={restore}>恢复到新主机</Button>}
         <Button disabled={busy} onClick={reload}>刷新状态</Button>
       </div>
