@@ -367,16 +367,31 @@ try {
         await acknowledge(page, '/delivery/hooks/review')
       }
       if (tag === 'complete') {
-        // Keep both payloads under the source limit. Tar metadata pushes
-        // the archive over it. The previous successful lock remains usable.
-        writeFileSync(join(a.cwd, 'app.txt'), Buffer.alloc(16777216 - 1536))
+        // The archive crosses both the former payload and tar limits.
+        const payload = 17 * 1024 * 1024 + 7
+        writeFileSync(join(a.cwd, 'app.txt'), Buffer.alloc(payload))
         a.git('add', 'app.txt')
-        a.git('commit', '-qm', 'archive capacity')
+        a.git('commit', '-qm', 'large repository')
         await page.goto(url + '/console/delivery?panel=repos')
-        const [failure] = await Promise.all([page.waitForResponse('**/delivery/repositories/lock'), button(page, '锁定提交').click()])
+        const lock = async () => (await Promise.all([page.waitForResponse('**/delivery/repositories/lock'), button(page, '锁定提交').click()]))[0]
+        const response = await lock()
+        assert.equal(response.status(), 200)
+        const large = await response.json()
+        assert.ok(large.bytes > payload)
+        assert.equal(large.files, 2)
+        assert.notEqual(large.digest, digest)
+        await identifier(page, a.git('rev-parse', 'HEAD')).waitFor()
+        // Use the Git index to build a link fixture on Windows as well.
+        writeFileSync(join(a.cwd, 'link-target'), 'app.txt')
+        const link = a.git('hash-object', '-w', 'link-target')
+        a.git('update-index', '--add', '--cacheinfo', '120000,' + link + ',unsafe')
+        a.git('commit', '-qm', 'reject link')
+        const failure = await lock()
         assert.equal(failure.status(), 422)
-        await page.getByText(/源码归档 · 16,778,240 .*超出 1,024 字节。.*拆分交付单元/).waitFor()
-        assert.equal((await api(page, url, 'delivery/repositories', { id: project.id })).locks.length, 1)
+        assert.equal((await failure.json()).code, 'source_tree')
+        await page.getByText(/源码树或子模块校验失败/).waitFor()
+        const pageData = await api(page, url, 'delivery/repositories', { id: project.id })
+        assert.deepEqual(pageData.locks.map(v => v.digest).sort(), [digest, large.digest].sort())
         await noOverflow(page)
       }
       // A stale summary may point to a build that can no longer be read.
