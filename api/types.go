@@ -316,6 +316,7 @@ var Endpoints = []Endpoint{
 	{"operate", "POST", "/api/v1/objects/operate", Operation{}, ObjectRef{}},
 	{"capabilities", "GET", "/api/v1/me/capabilities", Capabilities{}, nil},
 	{"effectivePermissions", "POST", "/api/v1/iam/effective-permissions/preview", []Capabilities{}, PermissionQuery{}},
+	{"authorizationView", "POST", "/api/v1/iam/authorization/view", Authorization{}, AuthorizationViewQuery{}},
 	{"authorization", "GET", "/api/v1/iam/authorization", Authorization{}, nil},
 	{"previewChange", "POST", "/api/v1/iam/changes/preview", ChangeImpact{}, RoleChange{}},
 	{"authenticator", "GET", "/api/v1/me/authenticator", Authenticator{}, nil},

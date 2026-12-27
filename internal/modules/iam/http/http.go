@@ -123,6 +123,7 @@ func Mount(ctx context.Context, r chi.Router, s *app.Service) {
 	}
 	r.Get(paths["capabilities"], httpx.Get(s.Capabilities))
 	r.Post(paths["effectivePermissions"], httpx.Post(s.EffectivePermissions))
+	r.Post(paths["authorizationView"], httpx.Post(s.AuthorizationView))
 	r.Get(paths["authorization"], httpx.Get(s.Authorization))
 	r.Post(paths["previewChange"], httpx.Post(s.PreviewChange))
 	r.Get(paths["authenticator"], httpx.Get(s.Authenticator))
