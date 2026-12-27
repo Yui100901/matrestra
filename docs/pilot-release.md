@@ -4,13 +4,14 @@
 
 在临时计价服务上，两个目标的磁盘内容、进程读数和业务响应均验证了 **A/A → B/A 停批 → A/A**。测试覆盖按文件切换、独立审批和原件恢复的服务。它支持先试用这类配置交付。二进制替换、有状态服务和需要跨引擎恢复的项目应保留原有切换流程，直到证明进程、流量和数据都能恢复。
 
-[演练](../internal/host/quote_release_test.go)使用独立的本地 Git 仓库、临时库和 4 个独立 SSH 容器，分别用于构建、测试、受保护的模拟生产 1 和模拟生产 2。主机指纹各不相同。每台目标运行同一[计价服务](../testdata/acceptance/p4/quote.py)，只监听容器内部回环地址。每个请求热读当前价表，健康探针与业务报价分别请求。模拟生产 1 对 B 注入不兼容故障，文件切换后两个接口均返回 503。
+[演练](../internal/host/quote_release_test.go)使用独立的本地 Git 仓库、临时库和 4 个独立 SSH 容器，分别用于构建、测试、受保护的模拟生产 1 和模拟生产 2。主机指纹各不相同。每台目标运行同一[计价服务](../testdata/acceptance/p4/quote.go)，只监听容器内部回环地址。每个请求热读当前价表，健康探针与业务报价分别请求。模拟生产 1 对 B 注入不兼容故障，文件切换后两个接口均返回 503。
 
 ## 复跑
 
 需要带本地 Docker 套接字的 Linux、Go、Git、OpenSSL、Node.js 24.13 以上的 24.x 和 Chromium。在仓库根目录执行。浏览器不在默认路径时设置 `CHROME`。
 
 ```sh
+go generate ./internal/host
 docker build -t matrestra-pilot:batch3 - < testdata/acceptance/p4/Dockerfile
 (cd web && npm ci && npm run build:complete)
 bash tools/pilot-release.sh

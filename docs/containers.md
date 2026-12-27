@@ -8,6 +8,7 @@
 
 ```sh
 mkdir -p out
+go generate ./internal/host
 CGO_ENABLED=0 go build -trimpath -tags containers -o out/matrestra-containers ./cmd/matrestra
 (cd web && npm ci && npm run check && npm run build:containers)
 out/matrestra-containers modules

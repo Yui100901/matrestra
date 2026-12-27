@@ -1,6 +1,6 @@
 # 跨机文件部署
 
-使用 delivery 或 complete。准备独立 Linux SSH 账号和它可写的专用根目录，根目录不能是符号链接。构建账号与部署账号所在机器必须分开。管理员将以下示例的空间和指纹替换为实际值，配置 `MATRESTRA_DEPLOY_HOSTS` 并重启服务。每次策略变更递增 revision，复核相关目标。未登记机器一律拒绝。
+使用 delivery、containers 或 complete。控制端通过 SSH 传送[预编译执行器](executors.md)，目标机无需安装 Python 或 Go。准备独立 Linux SSH 账号和它可写的专用根目录，根目录不能是符号链接。构建账号与部署账号所在机器必须分开。管理员将以下示例的空间和指纹替换为实际值，配置 `MATRESTRA_DEPLOY_HOSTS` 并重启服务。每次策略变更递增 revision，复核相关目标。未登记机器一律拒绝。
 
 ```json
 [{"space":"space-id","fingerprint":"SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","user":"ci","root":"/srv/releases","stage":"test","revision":1,"probe":"/usr/local/bin/check-release"}]
