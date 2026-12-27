@@ -71,7 +71,8 @@
     "id": "actions",
     "migrations": [
       "001_actions.sql",
-      "002_reading.sql"
+      "002_reading.sql",
+      "003_gateways.sql"
     ],
     "page": {
       "title": "设备动作",
@@ -97,7 +98,8 @@
       "004_suggestions.sql",
       "005_tools.sql",
       "006_proposals.sql",
-      "007_controls.sql"
+      "007_controls.sql",
+      "008_model_catalog.sql"
     ],
     "page": {
       "title": "AI 助手",
@@ -295,7 +297,9 @@
   },
   {
     "id": "mqtt",
-    "migrations": [],
+    "migrations": [
+      "001_broker.sql"
+    ],
     "page": {
       "title": "MQTT 5 设备通道",
       "path": "/console/devices"

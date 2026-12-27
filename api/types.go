@@ -64,6 +64,10 @@ var Endpoints = []Endpoint{
 	{"assistantAsk", "POST", "/api/v1/ai/ask", AssistantTurn{}, AssistantAsk{}},
 	{"assistantSession", "POST", "/api/v1/ai/session", AssistantSession{}, AssistantSessionRef{}},
 	{"assistantModels", "GET", "/api/v1/ai/models", AssistantModels{}, nil},
+	{"assistantCatalog", "GET", "/api/v1/ai/models/catalog", AssistantCatalog{}, nil},
+	{"assistantCatalogReview", "POST", "/api/v1/ai/models/catalog/review", Ticket{}, AssistantCatalogChange{}},
+	{"assistantCatalogApply", "POST", "/api/v1/ai/models/catalog/apply", AssistantCatalog{}, AssistantCatalogApply{}},
+	{"assistantModelTest", "POST", "/api/v1/ai/models/test", AssistantModelProbe{}, AssistantModelTest{}},
 	{"assistantOrderPreview", "POST", "/api/v1/ai/models/preview", AssistantOrderImpact{}, AssistantOrder{}},
 	{"assistantOrderReview", "POST", "/api/v1/ai/models/review", Ticket{}, AssistantOrderReview{}},
 	{"assistantOrderApply", "POST", "/api/v1/ai/models/apply", AssistantOrder{}, AssistantOrderApply{}},
@@ -153,6 +157,7 @@ var Endpoints = []Endpoint{
 
 	{"serviceList", "GET", "/api/v1/services", ServicesPage{}, nil},
 	{"serviceNetworks", "GET", "/api/v1/services/networks", ServiceNetworks{}, nil},
+	{"serviceNetworksPreview", "POST", "/api/v1/services/networks/preview", ServiceNetworkImpact{}, ServiceNetworkChange{}},
 	{"serviceNetworksApply", "POST", "/api/v1/services/networks/apply", ServiceNetworks{}, ServiceNetworkChange{}},
 	{"serviceWeek", "POST", "/api/v1/services/week", ScheduleWeek{}, WeekQuery{}},
 	{"serviceDetail", "POST", "/api/v1/services/detail", ServiceDetail{}, ServiceRef{}},
@@ -252,6 +257,9 @@ var Endpoints = []Endpoint{
 	{"batchControl", "POST", "/api/v1/batches/control", Batch{}, BatchControl{}},
 
 	{"actionNodes", "GET", "/api/v1/actions/nodes", []ActionNode{}, nil},
+	{"actionGateways", "GET", "/api/v1/actions/gateways", GatewayPage{}, nil},
+	{"actionGatewayCheck", "POST", "/api/v1/actions/gateways/check", GatewayResult{}, GatewayChange{}},
+	{"actionGatewayApply", "POST", "/api/v1/actions/gateways/apply", GatewayResult{}, GatewayChange{}},
 	{"actionPreview", "POST", "/api/v1/actions/preview", ActionPreview{}, ActionIntent{}},
 	{"actionReview", "POST", "/api/v1/actions/review", Ticket{}, ActionReview{}},
 	{"actionApply", "POST", "/api/v1/actions/apply", DeviceAction{}, ApplyAction{}},
@@ -270,6 +278,9 @@ var Endpoints = []Endpoint{
 	{"telemetryDesire", "POST", "/api/v1/telemetry/desire", DesiredValue{}, Desire{}},
 
 	{"deviceList", "GET", "/api/v1/devices", []Device{}, nil},
+	{"mqttStatus", "GET", "/api/v1/mqtt", MQTTStatus{}, nil},
+	{"mqttTest", "POST", "/api/v1/mqtt/test", MQTTStatus{}, MQTTChange{}},
+	{"mqttApply", "POST", "/api/v1/mqtt/apply", MQTTStatus{}, MQTTChange{}},
 	{"deviceOverview", "POST", "/api/v1/devices/overview", DeviceOverview{}, DeviceOverviewQuery{}},
 	{"devicePreview", "POST", "/api/v1/devices/preview", DeviceImpact{}, DeviceChange{}},
 	{"deviceReview", "POST", "/api/v1/devices/review", Ticket{}, DeviceReview{}},

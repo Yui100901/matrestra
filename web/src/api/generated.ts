@@ -716,6 +716,47 @@ export interface AssistantModels {
   state: string;
   order: AssistantOrder;
 }
+export interface AssistantCatalogItem {
+  id: string;
+  model: string;
+  endpoint: string;
+  adapter: string;
+  timeoutMs: number;
+  installed: boolean;
+  target: string;
+  version: number;
+}
+export interface AssistantCatalog {
+  catalog: string;
+  models: Array<AssistantCatalogItem>;
+  adapters: Array<string>;
+  invalidPreset: boolean;
+}
+export interface AssistantEndpoint {
+  id: string;
+  model: string;
+  endpoint: string;
+  adapter: string;
+  timeoutMs: number;
+}
+export interface AssistantCatalogChange {
+  catalog: string;
+  action: string;
+  item: AssistantEndpoint;
+}
+export interface AssistantCatalogApply {
+  change: AssistantCatalogChange;
+  token: string;
+}
+export interface AssistantModelProbe {
+  state: string;
+  durationMs: number;
+  version: number;
+}
+export interface AssistantModelTest {
+  catalog: string;
+  id: string;
+}
 export interface AssistantOrderImpact {
   current: Array<AssistantModel>;
   next: Array<AssistantModel>;
@@ -1467,6 +1508,7 @@ export interface RepoRef {
 export interface OpsDefinition {
   id: string;
   revision: number;
+  restoreRun?: string;
   snapshotId?: string;
   name: string;
   nodes: Array<string>;
@@ -1659,6 +1701,7 @@ export interface OpsSchedule {
   missed: string;
 }
 export interface OpsTarget {
+  restoreDigest?: string;
   node: string;
   name: string;
   sshUser?: string;
@@ -1712,6 +1755,7 @@ export interface OpsHostIdentity {
   cause: string;
 }
 export interface OpsResult {
+  backup?: boolean;
   node: string;
   batch: number;
   status: string;
@@ -1940,7 +1984,25 @@ export interface ServiceNetworks {
   networks: Array<string>;
   installed: number;
 }
+export interface ServiceNetworkLocation {
+  id: string;
+  service: string;
+  revision: number;
+  addressId: string;
+  label: string;
+  host: string;
+  effect: string;
+}
+export interface ServiceNetworkImpact {
+  token: string;
+  networks: Array<string>;
+  added: Array<string>;
+  removed: Array<string>;
+  overlaps: Array<string>;
+  locations: Array<ServiceNetworkLocation>;
+}
 export interface ServiceNetworkChange {
+  token?: string;
   revision: number;
   networks: Array<string>;
 }
@@ -3337,6 +3399,45 @@ export interface ActionNode {
   generation: number;
   channel: string;
 }
+export interface ActionGateway {
+  address: string;
+  protocol: string;
+  source: string;
+  revision: number;
+  enabled: boolean;
+  preset: boolean;
+  trustId: string;
+  clientUntil: number;
+  caUntil: number;
+  updatedAt: number;
+}
+export interface GatewayTrust {
+  id: string;
+  name: string;
+  fingerprint: string;
+  clientUntil: number;
+  caUntil: number;
+}
+export interface GatewayPage {
+  items: Array<ActionGateway>;
+  trusts: Array<GatewayTrust>;
+}
+export interface GatewayResult {
+  gateway: ActionGateway;
+  peerUntil: number;
+  failure?: string;
+}
+export interface GatewayChange {
+  action: string;
+  address: string;
+  protocol: string;
+  revision: number;
+  trustId?: string;
+  name?: string;
+  ca?: string;
+  certificate?: string;
+  privateKey?: string;
+}
 export interface ActionIntent {
   nodeId: string;
   nodeRevision: number;
@@ -3544,6 +3645,39 @@ export interface Device {
   reason: string;
   lastDenial: string;
   deniedAt: number;
+}
+export interface MQTTEndpoint {
+  source: string;
+  url?: string;
+  username?: string;
+  passwordRef?: string;
+  customCA: boolean;
+}
+export interface MQTTStatus {
+  revision: number;
+  canManage: boolean;
+  state: string;
+  current: MQTTEndpoint;
+  previous?: MQTTEndpoint | null;
+  preset: boolean;
+  connectedAt?: number;
+  receivedAt?: number;
+  sentAt?: number;
+  retries: number;
+  affected: number;
+  trial?: string;
+  candidate?: MQTTEndpoint | null;
+  token?: string;
+  expiresAt?: number;
+}
+export interface MQTTChange {
+  revision: number;
+  action?: string;
+  url?: string;
+  username?: string;
+  password?: string;
+  ca?: string;
+  token?: string;
 }
 export interface DeviceOverviewGroup {
   id: string;
@@ -4659,6 +4793,10 @@ export interface Requests {
   assistantAsk: AssistantAsk;
   assistantSession: AssistantSessionRef;
   assistantModels: undefined;
+  assistantCatalog: undefined;
+  assistantCatalogReview: AssistantCatalogChange;
+  assistantCatalogApply: AssistantCatalogApply;
+  assistantModelTest: AssistantModelTest;
   assistantOrderPreview: AssistantOrder;
   assistantOrderReview: AssistantOrderReview;
   assistantOrderApply: AssistantOrderApply;
@@ -4736,6 +4874,7 @@ export interface Requests {
   graphInvoke: RuleInvoke;
   serviceList: undefined;
   serviceNetworks: undefined;
+  serviceNetworksPreview: ServiceNetworkChange;
   serviceNetworksApply: ServiceNetworkChange;
   serviceWeek: WeekQuery;
   serviceDetail: ServiceRef;
@@ -4824,6 +4963,9 @@ export interface Requests {
   batchTasks: TaskQuery;
   batchControl: BatchControl;
   actionNodes: undefined;
+  actionGateways: undefined;
+  actionGatewayCheck: GatewayChange;
+  actionGatewayApply: GatewayChange;
   actionPreview: ActionIntent;
   actionReview: ActionReview;
   actionApply: ApplyAction;
@@ -4841,6 +4983,9 @@ export interface Requests {
   telemetryFields: ComparisonNodes;
   telemetryDesire: Desire;
   deviceList: undefined;
+  mqttStatus: undefined;
+  mqttTest: MQTTChange;
+  mqttApply: MQTTChange;
   deviceOverview: DeviceOverviewQuery;
   devicePreview: DeviceChange;
   deviceReview: DeviceReview;
@@ -5013,6 +5158,10 @@ export interface Responses {
   assistantAsk: AssistantTurn;
   assistantSession: AssistantSession;
   assistantModels: AssistantModels;
+  assistantCatalog: AssistantCatalog;
+  assistantCatalogReview: Ticket;
+  assistantCatalogApply: AssistantCatalog;
+  assistantModelTest: AssistantModelProbe;
   assistantOrderPreview: AssistantOrderImpact;
   assistantOrderReview: Ticket;
   assistantOrderApply: AssistantOrder;
@@ -5090,6 +5239,7 @@ export interface Responses {
   graphInvoke: RuleOutcome;
   serviceList: ServicesPage;
   serviceNetworks: ServiceNetworks;
+  serviceNetworksPreview: ServiceNetworkImpact;
   serviceNetworksApply: ServiceNetworks;
   serviceWeek: ScheduleWeek;
   serviceDetail: ServiceDetail;
@@ -5178,6 +5328,9 @@ export interface Responses {
   batchTasks: TaskPage;
   batchControl: Batch;
   actionNodes: Array<ActionNode>;
+  actionGateways: GatewayPage;
+  actionGatewayCheck: GatewayResult;
+  actionGatewayApply: GatewayResult;
   actionPreview: ActionPreview;
   actionReview: Ticket;
   actionApply: DeviceAction;
@@ -5195,6 +5348,9 @@ export interface Responses {
   telemetryFields: Array<ComparisonOptions>;
   telemetryDesire: DesiredValue;
   deviceList: Array<Device>;
+  mqttStatus: MQTTStatus;
+  mqttTest: MQTTStatus;
+  mqttApply: MQTTStatus;
   deviceOverview: DeviceOverview;
   devicePreview: DeviceImpact;
   deviceReview: Ticket;
@@ -5367,6 +5523,10 @@ export const endpoints = {
   assistantAsk: { method: "POST", path: "/api/v1/ai/ask" }, // AssistantTurn
   assistantSession: { method: "POST", path: "/api/v1/ai/session" }, // AssistantSession
   assistantModels: { method: "GET", path: "/api/v1/ai/models" }, // AssistantModels
+  assistantCatalog: { method: "GET", path: "/api/v1/ai/models/catalog" }, // AssistantCatalog
+  assistantCatalogReview: { method: "POST", path: "/api/v1/ai/models/catalog/review" }, // Ticket
+  assistantCatalogApply: { method: "POST", path: "/api/v1/ai/models/catalog/apply" }, // AssistantCatalog
+  assistantModelTest: { method: "POST", path: "/api/v1/ai/models/test" }, // AssistantModelProbe
   assistantOrderPreview: { method: "POST", path: "/api/v1/ai/models/preview" }, // AssistantOrderImpact
   assistantOrderReview: { method: "POST", path: "/api/v1/ai/models/review" }, // Ticket
   assistantOrderApply: { method: "POST", path: "/api/v1/ai/models/apply" }, // AssistantOrder
@@ -5444,6 +5604,7 @@ export const endpoints = {
   graphInvoke: { method: "POST", path: "/api/v1/engine/invoke" }, // RuleOutcome
   serviceList: { method: "GET", path: "/api/v1/services" }, // ServicesPage
   serviceNetworks: { method: "GET", path: "/api/v1/services/networks" }, // ServiceNetworks
+  serviceNetworksPreview: { method: "POST", path: "/api/v1/services/networks/preview" }, // ServiceNetworkImpact
   serviceNetworksApply: { method: "POST", path: "/api/v1/services/networks/apply" }, // ServiceNetworks
   serviceWeek: { method: "POST", path: "/api/v1/services/week" }, // ScheduleWeek
   serviceDetail: { method: "POST", path: "/api/v1/services/detail" }, // ServiceDetail
@@ -5532,6 +5693,9 @@ export const endpoints = {
   batchTasks: { method: "POST", path: "/api/v1/batches/tasks" }, // TaskPage
   batchControl: { method: "POST", path: "/api/v1/batches/control" }, // Batch
   actionNodes: { method: "GET", path: "/api/v1/actions/nodes" }, // Array<ActionNode>
+  actionGateways: { method: "GET", path: "/api/v1/actions/gateways" }, // GatewayPage
+  actionGatewayCheck: { method: "POST", path: "/api/v1/actions/gateways/check" }, // GatewayResult
+  actionGatewayApply: { method: "POST", path: "/api/v1/actions/gateways/apply" }, // GatewayResult
   actionPreview: { method: "POST", path: "/api/v1/actions/preview" }, // ActionPreview
   actionReview: { method: "POST", path: "/api/v1/actions/review" }, // Ticket
   actionApply: { method: "POST", path: "/api/v1/actions/apply" }, // DeviceAction
@@ -5549,6 +5713,9 @@ export const endpoints = {
   telemetryFields: { method: "POST", path: "/api/v1/telemetry/fields" }, // Array<ComparisonOptions>
   telemetryDesire: { method: "POST", path: "/api/v1/telemetry/desire" }, // DesiredValue
   deviceList: { method: "GET", path: "/api/v1/devices" }, // Array<Device>
+  mqttStatus: { method: "GET", path: "/api/v1/mqtt" }, // MQTTStatus
+  mqttTest: { method: "POST", path: "/api/v1/mqtt/test" }, // MQTTStatus
+  mqttApply: { method: "POST", path: "/api/v1/mqtt/apply" }, // MQTTStatus
   deviceOverview: { method: "POST", path: "/api/v1/devices/overview" }, // DeviceOverview
   devicePreview: { method: "POST", path: "/api/v1/devices/preview" }, // DeviceImpact
   deviceReview: { method: "POST", path: "/api/v1/devices/review" }, // Ticket

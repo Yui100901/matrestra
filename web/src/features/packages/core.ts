@@ -24,6 +24,8 @@ export type Entry = {
   icon: ReactNode
   permission: string | string[]
   available?: (account: Account) => boolean
+  MqttSettings?: ComponentType<Context>
+  GatewaySettings?: ComponentType<Context>
   ServiceRuntime?: ComponentType<Context>
   Page: ComponentType<Context>
   Search?: ComponentType<{ client: Client; term: string; go: (href: string) => void }>

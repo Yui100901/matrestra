@@ -45,7 +45,8 @@
       "004_suggestions.sql",
       "005_tools.sql",
       "006_proposals.sql",
-      "007_controls.sql"
+      "007_controls.sql",
+      "008_model_catalog.sql"
     ],
     "page": {
       "title": "AI 助手",

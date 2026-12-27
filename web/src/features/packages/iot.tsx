@@ -1,3 +1,4 @@
+import { withMQTT } from './with-mqtt'
 import { batchWords } from '../../patterns/businessWords'
 import { lazy } from 'react'
 import { ClusterOutlined } from '@ant-design/icons'
@@ -11,5 +12,5 @@ export const batches: Entry[] = [
     keywords: batchWords,
     Page: lazy(() => import('../batches/Batches')), Overview: lazy(() => import('../batches/Overview')) },
 ]
-export const devices: Entry[] = [...sensors, ...batches, ...projects, ...scenes]
+export const devices: Entry[] = withMQTT([...sensors, ...batches, ...projects, ...scenes])
 export const features = devices
