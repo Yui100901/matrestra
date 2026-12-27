@@ -7,7 +7,9 @@ import { nextChange } from './limitStatus'
 export function useGrantClock(data: Directory | undefined, me: string, end: number, reload: () => void) {
   const [tick, update] = useState(0)
   const now = Date.now()
-  let next = nextChange(data?.limits.filter(l => l.memberId === me) ?? [], now, end)
+  // The delegation list must also update every other visible member's limits.
+  const limits = me ? data?.limits.filter(l => l.memberId === me) : data?.limits
+  let next = nextChange(limits ?? [], now, end)
   for (const entries of [data?.bindings, data?.groups]) {
     for (const item of entries ?? []) {
       if ('revoked' in item && item.revoked) continue
