@@ -49,9 +49,10 @@ type VaultUse struct {
 }
 type VaultReference struct {
 	VaultUse
-	CredentialID string `json:"credentialId"`
-	MemberID     string `json:"memberId"`
-	State        string `json:"state"`
+	CredentialName string `json:"credentialName,omitempty"`
+	CredentialID   string `json:"credentialId"`
+	MemberID       string `json:"memberId"`
+	State          string `json:"state"`
 }
 type VaultVersion struct {
 	Version   int64 `json:"version"`

@@ -2,8 +2,9 @@ import { Suspense, useState } from 'react'
 import { features } from '@features'
 import { Alert, Button, Input, Select, Tag } from 'antd'
 import { Failure } from '../../api/client'
-import type { NodeEndpoint, SSHChange, SSHConfig, SSHRef } from '../../api/generated'
+import type { NodeEndpoint, SSHChange, SSHConfig, SSHRef, VaultReference } from '../../api/generated'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
+import { shortID } from '../../patterns/identifier'
 import { useAction } from '../../patterns/useAction'
 import { useQuery } from '../../patterns/useQuery'
 import { useRead } from '../../patterns/useRead'
@@ -22,6 +23,7 @@ const empty: SSHConfig = { endpointId: '', user: '', method: 'key', credentialId
 // This visit can resume a return from Vault. Never keep credential data
 // or any editor state in the URL, history entries or browser storage.
 const visits = new WeakMap<ListMemory, { node: string; revision: number; actor: number; endpointId: string; user: string; method: string }>()
+const refName = (r: VaultReference) => (r.credentialName || '获准引用') + ' · v' + r.version + ' · ' + shortID(r.referenceId)
 const methodName = (method: string) => method === 'key' ? '远端私钥' : '远端密码'
 
 export default function Connection({ account, client, node, checking, editEndpoint, preferred, section, changed: refresh }: ComponentProps<NonNullable<Entry['ServerAccess']>>) {
@@ -189,13 +191,16 @@ export default function Connection({ account, client, node, checking, editEndpoi
           <label className={s.field}>认证方式<Select aria-label="SSH 认证方式" options={[{ value: 'key', label: '远端私钥' }, { value: 'password', label: '远端密码' }]}
             value={config.method} onChange={method => edit({ ...config, method })} /></label>
           <label className={s.field}>我的凭据引用<Select aria-label="连接凭据" value={selected?.referenceId} placeholder="选择获准的版本"
-            options={choices?.map(r => ({ value: r.referenceId, label: r.credentialId + ' · v' + r.version }))} onChange={id => {
+            showSearch={{ optionFilterProp: 'label' }}
+            options={choices?.map(r => ({ value: r.referenceId, label: refName(r) }))} onChange={id => {
               const r = choices?.find(r => r.referenceId === id)
               if (r) edit({ ...config, credentialId: r.credentialId, version: r.version })
             }} /></label>
         </div>
-        {endpoint && usable && refs.data && !choices?.length && <div className={s.note}>
-          尚缺「{endpoint.label}」的连接引用。请凭据管理员为你的账号分配该端点的有效版本。
+        {endpoint && usable && refs.data && <div className={s.note}>
+          {!choices?.length ? <>尚缺「{endpoint.label}」的连接引用。请凭据管理员为你的账号分配该端点的有效版本。</> :
+            <>{visits.has(memory) && '已返回 SSH 接入。'}请核对「{endpoint.label}」的远端用户、认证方式和引用版本。刷新不会替换已有绑定。</>}
+          {config.credentialId && !selected && <div role="status">原引用已不可用，请重新选择获准的版本。</div>}
           <div className={s.actions}>
             <PageLink to="vault" label="为此端点分配引用" params={{ endpoint: endpoint.id, node: node.id, from: 'ssh' }} onVisit={resume} />
             <Button onClick={() => void refs.reload()} disabled={busy}>刷新我的引用</Button>
@@ -239,7 +244,7 @@ export default function Connection({ account, client, node, checking, editEndpoi
             <div className={s.code}>凭据　{b.credentialId} · v{b.version}</div>
             <div className={s.code}>新配置　{plan.config.user}@{endpoint?.host} · 端口 {endpoint?.port} · {methodName(plan.config.method)}</div>
             <div className={s.code}>端点　{plan.config.endpointId}</div>
-            <div className={s.code}>凭据　{plan.config.credentialId} · v{plan.config.version}</div></>}
+            <div className={s.code}>凭据　{selected && selected.credentialId === plan.config.credentialId && selected.version === plan.config.version ? refName(selected) : shortID(plan.config.credentialId) + ' · v' + plan.config.version}</div></>}
       </div>
     </Sensitive>}
   </section>
