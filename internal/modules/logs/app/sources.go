@@ -267,7 +267,8 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, v a
 	}
 	if v.Follow && v.Enabled && (!d.Before.Source.Follow || !d.Before.Source.Enabled) {
 		var count int
-		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM log_sources WHERE "+followers+" AND id<>?", v.ID).Scan(&count); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM log_sources
+WHERE json_extract(CAST(source AS TEXT),'$.follow')=1 AND json_extract(CAST(source AS TEXT),'$.enabled')=1 AND id<>?`, v.ID).Scan(&count); err != nil {
 			return d, err
 		}
 		// Reserve sixteen of the existing 64 windows for on-demand viewers.

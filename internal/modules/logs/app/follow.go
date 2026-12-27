@@ -10,8 +10,6 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
-const followers = "json_extract(CAST(source AS TEXT),'$.follow')=1 AND json_extract(CAST(source AS TEXT),'$.enabled')=1"
-
 type followRef struct{ space, id string }
 
 // Keep one private reader for each opted-in source. Its token never leaves
@@ -35,7 +33,9 @@ func (s *Service) followOnce(ctx context.Context, active map[followRef]string) {
 		if err := s.Bus.Require(ctx, tx, "logs"); err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, "SELECT space_id,id FROM log_sources WHERE "+followers+" ORDER BY attempted_at,space_id,id")
+		rows, err := tx.QueryContext(ctx, `SELECT space_id,id FROM log_sources
+WHERE json_extract(CAST(source AS TEXT),'$.follow')=1 AND json_extract(CAST(source AS TEXT),'$.enabled')=1
+ORDER BY attempted_at,space_id,id`)
 		if err != nil {
 			return err
 		}
