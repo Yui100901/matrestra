@@ -11,7 +11,7 @@ import NextStep from '../../patterns/NextStep'
 import Sensitive from '../../patterns/Sensitive'
 import { actions, download, exportRows, header, limit, writable } from './table'
 import { encodeFile } from '../../patterns/file'
-import { has, options } from './labels'
+import { has, options, typeTitle } from './labels'
 import s from '../../patterns/Fields.module.css'
 
 type Props = Pick<Context, 'client' | 'account'> & { close: () => void; refresh: () => Promise<void>; types: NodeType[]; matches: Node[] }
@@ -35,7 +35,7 @@ function Line({ row: r, types }: { row: NodeImportRow; types: NodeType[] }) {
     {r.problem ? <div className={s.problem}>{r.column} · {r.problem}</div> : <>
       <div>{r.action === 'update' && r.prior + ' → '}<strong>{r.name}</strong></div>
       <div className={s.code}>{r.id || r.key}{!!r.revision && ' · 修订 ' + r.revision}</div>
-      <span className={s.muted}>{type?.name ?? r.typeId} · 类型版本 {r.version}</span>
+      <span className={s.muted}>{type ? typeTitle(type) : r.typeId} · 类型版本 {r.version}</span>
       {r.frozen ? <div>此修订已冻结，改名后需要重新冻结目标。</div> :
         r.referenced && <div>此节点已有引用，改名后请核对使用旧修订的任务。</div>}
     </>}
@@ -140,7 +140,7 @@ export default function NodeImport({ account, client, types, matches, refresh, c
         <details>
           <summary>查看六列表头和可用类型</summary>
           <p>{header.join('、')}</p>
-          {types.map(t => <div className={s.row} key={t.id}>{t.name} · 版本 {t.version}<CopyableID value={t.id} label="复制类型标识" /></div>)}
+          {types.map(t => <div className={s.row} key={t.id}>{typeTitle(t)} · 版本 {t.version}<CopyableID value={t.id} label="复制类型标识" /></div>)}
         </details>
         <label className={s.field}>来源说明<Input value={source} disabled={busy} maxLength={80} placeholder="例如东区十二月盘点"
           onChange={e => { reset(); label(e.target.value) }} /></label>

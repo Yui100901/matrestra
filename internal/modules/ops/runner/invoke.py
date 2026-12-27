@@ -4,10 +4,12 @@ import hashlib
 import json
 import os
 import secrets
+import selectors
+import signal
 import stat
 import subprocess
 import sys
-import tempfile
+import time
 
 req = json.load(sys.stdin)
 result = {"status": "success", "exit": 0}
@@ -82,6 +84,15 @@ def files():
             pass
 
 
+def captured(data):
+    if len(data) > 16384:
+        return "[输出超限]"
+    try:
+        return data.decode()
+    except UnicodeDecodeError:
+        return "[已脱敏]"
+
+
 def command():
     args = req["Args"]
     if not os.access(args[0], os.X_OK):
@@ -89,14 +100,42 @@ def command():
         return
     if req["Check"]:
         return
-    with tempfile.TemporaryFile() as capture:
-        ended = subprocess.run(args, cwd="/", stdin=subprocess.DEVNULL, stdout=capture,
-                               stderr=subprocess.STDOUT, timeout=8, check=False,
-                               env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"})
-        capture.seek(0)
-        result.update(output=capture.read(16385).decode(errors="replace"), exit=ended.returncode)
-        if ended.returncode:
-            result.update(status="failed", retryable=ended.returncode == 75)
+    started = time.monotonic()
+    timeout = req.get("Timeout", 8)
+    deadline = started + timeout
+    stdout, stderr = bytearray(), bytearray()
+    with subprocess.Popen(args, cwd="/", stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, start_new_session=True,
+                          env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}) as proc:
+        # Drain both streams even after the display limit. Never buffer the
+        # full output on the remote disk or let a full stderr pipe deadlock.
+        try:
+            with selectors.DefaultSelector() as streams:
+                streams.register(proc.stdout, selectors.EVENT_READ, stdout)
+                streams.register(proc.stderr, selectors.EVENT_READ, stderr)
+                while streams.get_map():
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise subprocess.TimeoutExpired(args, timeout)
+                    for key, _ in streams.select(remaining):
+                        chunk = os.read(key.fd, 65536)
+                        if not chunk:
+                            streams.unregister(key.fileobj)
+                        else:
+                            key.data.extend(chunk[:16385 - len(key.data)])
+            code = proc.wait(timeout=max(0, deadline - time.monotonic()))
+            result.update(exit=code)
+            if code:
+                result.update(status="failed", retryable=code == 75)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.wait()
+            result.update(status="timeout", exit=-1)
+    result.update(output=captured(stdout), stderr=captured(stderr),
+                  durationMs=max(1, int((time.monotonic() - started) * 1000)))
 
 
 if req["Kind"] in ("read", "write"):

@@ -168,7 +168,8 @@
     "id": "ssh",
     "migrations": [
       "001_ssh.sql",
-      "002_probe.sql"
+      "002_probe.sql",
+      "003_collection.sql"
     ],
     "page": {
       "title": "SSH 接入",
@@ -309,7 +310,8 @@
   {
     "id": "ops",
     "migrations": [
-      "001_ops.sql"
+      "001_ops.sql",
+      "002_host.sql"
     ],
     "page": {
       "title": "分批运维",

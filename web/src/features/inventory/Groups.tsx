@@ -158,7 +158,12 @@ export default function Groups({ client, account }: Context) {
       </div>
     </Panel> : <>
       {targeted ? (!snapshot || !reviewer ? <LoadState state="forbidden" /> :
-        !exact.data && !exact.error && <LoadState state="loading" />) : <Panel title="可见分组" extra={<Button disabled={busy} onClick={refresh}>刷新</Button>}>
+        !exact.data && !exact.error && <LoadState state="loading" />) : groupTarget ? <div className={s.actions}>
+          <PageLink to="node-groups" label="全部分组" />
+          {linked && <PageLink to="nodes" params={{ group: linked.id }} label="筛选组内节点" />}
+          <Button disabled={busy} onClick={() => { refresh(); snapshots.reload() }}>刷新分组</Button>
+          {!linked && (list.data ? <Alert type="warning" title="原分组不可用或无查看权限" /> : !list.error && <LoadState state="loading" />)}
+        </div> : <Panel title="可见分组"  extra={<Button disabled={busy} onClick={refresh}>刷新</Button>}>
         {!list.data ? !list.error && <LoadState state="loading" /> : !list.data.length ? <LoadState state="empty" /> :
           groupTarget ? <PageLink to="node-groups" label="全部分组" /> :
           list.data.map(g => <div className={s.row} key={g.id}>

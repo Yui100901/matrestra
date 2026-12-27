@@ -7,7 +7,7 @@ import { parkedForm } from '../../patterns/parked'
 import { typeChanges, typeDraft } from './typeDraft'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
-import { kinds, summary } from './labels'
+import { kinds, summary, typeTitle } from './labels'
 import { Contract } from './Schema'
 import TypeEditor, { blankType, mayDefine, useTypeEditor } from './TypeEditor'
 import s from '../../patterns/Fields.module.css'
@@ -51,14 +51,15 @@ export default function Definitions({ client, account }: Context) {
         <Panel title="已发布类型" extra={<Button onClick={list.reload}>刷新</Button>}>
           {!list.data.length && <LoadState state="empty" />}
           {list.data.map(t => <div key={t.id} className={s.row}>
-            <div className={s.grow}><strong>{t.name}</strong> · {kinds[t.kind]} · 版本 {t.version}<div className={s.muted}>{summary(t.schema)}</div></div>
+            <div className={s.grow}><strong>{typeTitle(t)}</strong> · {kinds[t.kind]} · 版本 {t.version}<div className={s.muted}>{summary(t.schema)}</div></div>
             <Button disabled={busy} onClick={() => { view(t); clear() }}>查看版本</Button>
-            {canEdit && !parked.pending && <Button disabled={busy} onClick={() => { edit(t); view(undefined); clear() }}>起草新版本</Button>}
+            {canEdit && !t.builtin && !parked.pending && <Button disabled={busy} onClick={() => { edit(t); view(undefined); clear() }}>起草新版本</Button>}
           </div>)}
         </Panel>}
-      {detail && latest && <Panel title={detail.name + ' · 版本 ' + detail.version}>
+      {detail && latest && <Panel title={typeTitle(detail) + ' · 版本 ' + detail.version}>
         <div className={s.stack}>
           <div>类型编号 <CopyableID value={detail.id} label="复制类型标识" /></div>
+          {detail.builtin && <span>系统内置，只读。需要其他能力时可创建自己的服务器类型。</span>}
           <Contract value={detail.schema} />
           <div className={s.actions}>查看版本
             <InputNumber aria-label="查看版本号" min={1} max={latest.version} value={detail.version} precision={0} disabled={busy}

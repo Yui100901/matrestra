@@ -1,6 +1,7 @@
-import type { Account, NodeSchema } from '../../api/generated'
+import type { Account, NodeSchema, NodeType } from '../../api/generated'
 
 export const kinds: Record<string, string> = { server: '服务器', software: '软件实例', device: '设备', custom: '自定义' }
+export const typeTitle = (t: NodeType) => t.builtin ? t.name + '（内置）' : t.name === '服务器' ? '服务器（自定义）' : t.name
 export const options = (map: Record<string, string>) => Object.entries(map).map(([value, label]) => ({ value, label }))
 export const has = (a: Account, key: string) => a.permissions.includes(key) || a.scoped.includes(key)
 export const summary = (v: NodeSchema) => v.properties.length + ' 项属性 · ' + v.events.length + ' 个事件 · ' + v.actions.length + ' 个动作'
