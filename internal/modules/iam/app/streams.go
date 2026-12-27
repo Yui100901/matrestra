@@ -199,7 +199,7 @@ func (s *Service) grantState(ctx context.Context, tx *sql.Tx, a identity, checks
 		key := pointKey{check.Point, scope}
 		source, ok := cache[key]
 		if !ok {
-			grants, err := s.grantCandidates(ctx, tx, a, check.Point, scope)
+			grants, err := s.grantCandidates(ctx, tx, a, check.Point, scope, true)
 			if err != nil {
 				return nil, err
 			}
