@@ -19,7 +19,10 @@ type Endpoint struct {
 
 var Endpoints = []Endpoint{
 	{"resourceSearch", "POST", "/api/v1/resources/search", ResourceResults{}, ResourceQuery{}},
-	{"containerReviews", "POST", "/api/v1/containers/reviews", ReviewPage{}, ReviewQuery{}},
+	{"serverDocker", "POST", "/api/v1/containers/server", ServerDocker{}, NodeRef{}},
+	{"serverDockerReview", "POST", "/api/v1/containers/server/review", ServerDockerReview{}, ServerDockerConfig{}},
+	{"serverDockerApply", "POST", "/api/v1/containers/server/apply", Done{}, ServerDockerReview{}},
+	{"serverDockerRecords", "POST", "/api/v1/containers/server/records", ContainerPage{}, ServerDockerQuery{}},
 	{"containerList", "POST", "/api/v1/containers", ContainerPage{}, ContainerQuery{}},
 	{"containerInventory", "POST", "/api/v1/containers/inventory", ContainerInventory{}, ContainerTarget{}},
 	{"containerPreview", "POST", "/api/v1/containers/preview", ContainerOperation{}, ContainerPreview{}},
@@ -127,6 +130,9 @@ var Endpoints = []Endpoint{
 	{"opsHostApply", "POST", "/api/v1/ops/host/apply", OpsReceipt{}, OpsHostApply{}},
 	{"opsWeek", "POST", "/api/v1/ops/week", ScheduleWeek{}, WeekQuery{}},
 	{"opsExpand", "POST", "/api/v1/ops/expand", OpsExpansion{}, OpsGroupRequest{}},
+	{"opsSettings", "POST", "/api/v1/ops/settings", OpsSettings{}, NodeRef{}},
+	{"opsSettingsReview", "POST", "/api/v1/ops/settings/review", Ticket{}, OpsServerPolicy{}},
+	{"opsSettingsApply", "POST", "/api/v1/ops/settings/apply", OpsSettings{}, OpsSettingsApply{}},
 	{"opsPreview", "POST", "/api/v1/ops/preview", OpsPreview{}, OpsChange{}},
 	{"opsReview", "POST", "/api/v1/ops/review", Ticket{}, OpsReview{}},
 	{"opsApply", "POST", "/api/v1/ops/apply", OpsReceipt{}, OpsApply{}},

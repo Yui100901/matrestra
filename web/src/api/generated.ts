@@ -61,25 +61,48 @@ export interface ResourceQuery {
   offset: number;
   limit: number;
 }
-export interface ReviewTask {
-  id: string;
-  object: string;
-  name: string;
-  kind: string;
-  createdAt: number;
-  expiresAt: number;
-  canApprove: boolean;
-  canReject: boolean;
+export interface ServerDockerConfig {
+  serverId: string;
+  revision: number;
+  enabled: boolean;
+  socket: string;
+  runtimeUser: string;
+  control: boolean;
+  images: boolean;
+  transfer: boolean;
+  projectId: string;
 }
-export interface ReviewPage {
-  items: Array<ReviewTask>;
-  total: number;
-  more: boolean;
+export interface ContainerTarget {
+  projectId: string;
+  targetId: string;
+  revision: number;
 }
-export interface ReviewQuery {
-  before: number;
+export interface ServerDocker {
+  config: ServerDockerConfig;
+  engine: string;
+  platform: string;
+  user: string;
+  fingerprint: string;
+  canBind: boolean;
+  canControl: boolean;
+  canImage: boolean;
+  ready: boolean;
+  target: ContainerTarget;
+  preset: boolean;
+}
+export interface NodeRef {
   id: string;
-  summaryOnly: boolean;
+}
+export interface ServerDockerReview {
+  config: ServerDockerConfig;
+  engine: string;
+  platform: string;
+  user: string;
+  fingerprint: string;
+  token: string;
+}
+export interface Done {
+  ok: boolean;
 }
 export interface ContainerHost {
   projectId: string;
@@ -146,6 +169,11 @@ export interface ContainerPage {
   canRestore: boolean;
   canImage: boolean;
 }
+export interface ServerDockerQuery {
+  serverId: string;
+  id: string;
+  offset: number;
+}
 export interface ContainerQuery {
   id: string;
   projectId: string;
@@ -191,11 +219,6 @@ export interface ContainerInventory {
   containers: Array<ContainerItem>;
   images: Array<ContainerImage>;
   volumes: Array<ContainerVolume>;
-}
-export interface ContainerTarget {
-  projectId: string;
-  targetId: string;
-  revision: number;
 }
 export interface ContainerPreview {
   image?: string;
@@ -249,9 +272,6 @@ export interface RegistryConfig {
 }
 export interface RegistryRecipient {
   target: string;
-}
-export interface Done {
-  ok: boolean;
 }
 export interface RegistryApply {
   config: RegistryConfig;
@@ -355,6 +375,26 @@ export interface ControlRecord {
 export interface ControlRequest {
   policy: ControlPolicy;
   key: string;
+}
+export interface ReviewTask {
+  id: string;
+  object: string;
+  name: string;
+  kind: string;
+  createdAt: number;
+  expiresAt: number;
+  canApprove: boolean;
+  canReject: boolean;
+}
+export interface ReviewPage {
+  items: Array<ReviewTask>;
+  total: number;
+  more: boolean;
+}
+export interface ReviewQuery {
+  before: number;
+  id: string;
+  summaryOnly: boolean;
 }
 export interface ControlHistory {
   items: Array<ControlRecord>;
@@ -1558,6 +1598,7 @@ export interface OpsCandidate {
   duplicateOf?: string;
 }
 export interface OpsExpansion {
+  commands?: Array<OpsCommand>;
   group: string;
   revision: number;
   targets: Array<OpsCandidate>;
@@ -1565,9 +1606,42 @@ export interface OpsExpansion {
   tooMany: boolean;
 }
 export interface OpsGroupRequest {
+  nodes?: Array<string>;
+  command?: string;
+  preset?: string;
   snapshotId: string;
   kind: string;
   scheduled: boolean;
+}
+export interface OpsPresetRule {
+  id: string;
+  label: string;
+  args: Array<string>;
+}
+export interface OpsCommandRule {
+  id: string;
+  description: string;
+  args: Array<string>;
+  timeoutSeconds: number;
+  presets: Array<OpsPresetRule>;
+}
+export interface OpsServerPolicy {
+  nodeId: string;
+  revision: number;
+  root: string;
+  lifecycle: boolean;
+  disabled: Array<string>;
+  commands: Array<OpsCommandRule>;
+}
+export interface OpsSettings {
+  name: string;
+  policy: OpsServerPolicy;
+  base: Array<OpsCommand>;
+  baseLifecycle: boolean;
+}
+export interface OpsSettingsApply {
+  policy: OpsServerPolicy;
+  token: string;
 }
 export interface OpsAffectedRun {
   id: string;
@@ -2009,9 +2083,6 @@ export interface SSHDetail {
   actions: Array<string>;
   binding: SSHBinding;
   history: Array<SSHVerification>;
-}
-export interface NodeRef {
-  id: string;
 }
 export interface SSHStatus {
   collection?: SSHCollection | null;
@@ -4432,7 +4503,10 @@ export interface MailDecisionApply {
 }
 export interface Requests {
   resourceSearch: ResourceQuery;
-  containerReviews: ReviewQuery;
+  serverDocker: NodeRef;
+  serverDockerReview: ServerDockerConfig;
+  serverDockerApply: ServerDockerReview;
+  serverDockerRecords: ServerDockerQuery;
   containerList: ContainerQuery;
   containerInventory: ContainerTarget;
   containerPreview: ContainerPreview;
@@ -4530,6 +4604,9 @@ export interface Requests {
   opsHostApply: OpsHostApply;
   opsWeek: WeekQuery;
   opsExpand: OpsGroupRequest;
+  opsSettings: NodeRef;
+  opsSettingsReview: OpsServerPolicy;
+  opsSettingsApply: OpsSettingsApply;
   opsPreview: OpsChange;
   opsReview: OpsReview;
   opsApply: OpsApply;
@@ -4783,7 +4860,10 @@ export interface Requests {
 }
 export interface Responses {
   resourceSearch: ResourceResults;
-  containerReviews: ReviewPage;
+  serverDocker: ServerDocker;
+  serverDockerReview: ServerDockerReview;
+  serverDockerApply: Done;
+  serverDockerRecords: ContainerPage;
   containerList: ContainerPage;
   containerInventory: ContainerInventory;
   containerPreview: ContainerOperation;
@@ -4881,6 +4961,9 @@ export interface Responses {
   opsHostApply: OpsReceipt;
   opsWeek: ScheduleWeek;
   opsExpand: OpsExpansion;
+  opsSettings: OpsSettings;
+  opsSettingsReview: Ticket;
+  opsSettingsApply: OpsSettings;
   opsPreview: OpsPreview;
   opsReview: Ticket;
   opsApply: OpsReceipt;
@@ -5134,7 +5217,10 @@ export interface Responses {
 }
 export const endpoints = {
   resourceSearch: { method: "POST", path: "/api/v1/resources/search" }, // ResourceResults
-  containerReviews: { method: "POST", path: "/api/v1/containers/reviews" }, // ReviewPage
+  serverDocker: { method: "POST", path: "/api/v1/containers/server" }, // ServerDocker
+  serverDockerReview: { method: "POST", path: "/api/v1/containers/server/review" }, // ServerDockerReview
+  serverDockerApply: { method: "POST", path: "/api/v1/containers/server/apply" }, // Done
+  serverDockerRecords: { method: "POST", path: "/api/v1/containers/server/records" }, // ContainerPage
   containerList: { method: "POST", path: "/api/v1/containers" }, // ContainerPage
   containerInventory: { method: "POST", path: "/api/v1/containers/inventory" }, // ContainerInventory
   containerPreview: { method: "POST", path: "/api/v1/containers/preview" }, // ContainerOperation
@@ -5232,6 +5318,9 @@ export const endpoints = {
   opsHostApply: { method: "POST", path: "/api/v1/ops/host/apply" }, // OpsReceipt
   opsWeek: { method: "POST", path: "/api/v1/ops/week" }, // ScheduleWeek
   opsExpand: { method: "POST", path: "/api/v1/ops/expand" }, // OpsExpansion
+  opsSettings: { method: "POST", path: "/api/v1/ops/settings" }, // OpsSettings
+  opsSettingsReview: { method: "POST", path: "/api/v1/ops/settings/review" }, // Ticket
+  opsSettingsApply: { method: "POST", path: "/api/v1/ops/settings/apply" }, // OpsSettings
   opsPreview: { method: "POST", path: "/api/v1/ops/preview" }, // OpsPreview
   opsReview: { method: "POST", path: "/api/v1/ops/review" }, // Ticket
   opsApply: { method: "POST", path: "/api/v1/ops/apply" }, // OpsReceipt
