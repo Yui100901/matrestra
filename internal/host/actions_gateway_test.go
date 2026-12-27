@@ -190,6 +190,14 @@ func TestHTTPSActionsRetryOnlyBeforeSend(t *testing.T) {
 	s := controls(t, h.roleLab)
 	in := dim(h.node)
 	in.Action, in.InputsJSON, in.EndpointID = "reset", "{}", e.Endpoints[0].ID
+	// The shared inventory fixture names a DNS host. Even an injected
+	// transport cannot grant an address the gateway registry would reject.
+	s.Gateway = &controlledGateway{}
+	if _, err = s.Preview(ctx, in); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("accepted a DNS destination", err)
+	}
+	in.EndpointID = routeAction(t, h, "127.0.0.1", 443)
+	in.NodeRevision = h.node.Revision
 	w := actionWorker(t, h, s)
 	for _, never := range []bool{true, false} {
 		g := &controlledGateway{never: never}
