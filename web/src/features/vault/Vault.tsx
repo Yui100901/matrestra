@@ -39,7 +39,7 @@ const warnings: Record<string, string> = {
 const secretAutocomplete = 'new-password'
 const secretHint = '新凭据内容用于业务连接，例如远端密码、私钥或访问密钥。请勿填写 Matrestra 登录密码。多行内容请选择本地文件。保存后无法查看原文。'
 
-export default function Vault({ client, account, interrupted }: Context) {
+export default function Vault({ client, account, interrupted = false }: Context) {
   const { params, returnPath, navigate, replaceQuery } = useNavigation()
   const { message } = App.useApp()
   const [assigned, finishAssignment] = useState(false)
