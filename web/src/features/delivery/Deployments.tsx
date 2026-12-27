@@ -2,7 +2,7 @@ import { ProjectLink } from './ProjectLink'
 import NextStep from '../../patterns/NextStep'
 import { DeliveryCheck, DeliveryLink, ServerSetup, useDeliveryScope } from './Prerequisites'
 import { useEffect, useState } from 'react'
-import { Alert, Button, Input, Select, Tag } from 'antd'
+import { Alert, Button, Checkbox, Input, Select, Tag } from 'antd'
 import type { Artifact, DeployConfig, DeployPlan, DeployTarget, DeploymentPage, Project, ProjectDetail, ProjectService, TargetImpact, TargetPage } from '../../api/generated'
 import { Client, reason } from '../../api/client'
 import { LoadState, Panel } from '../../ui'
@@ -17,7 +17,7 @@ import { ArtifactPicker, PlanFacts, Progress, stageName } from './Plans'
 import { VariableContext } from './VariableContext'
 import s from '../../patterns/Fields.module.css'
 
-type TargetProps = { client: Client, detail: ProjectDetail, data: TargetPage, reload: () => void, service?: ProjectService, cancel?: () => void }
+type TargetProps = { client: Client, detail: ProjectDetail, data: TargetPage, reload: () => void, service?: ProjectService, cancel?: () => void, afterBind?: (id:string)=>void }
 
 function TargetFacts({ target: v, title }: { target: DeployTarget, title: string }) {
   return <div className={s.note}>
@@ -27,7 +27,8 @@ function TargetFacts({ target: v, title }: { target: DeployTarget, title: string
   </div>
 }
 
-export function Targets({ client, detail, data, reload, service, cancel }: TargetProps) {
+export function Targets({ client, detail, data, reload, service, cancel, afterBind }: TargetProps) {
+  const [configureLogs, setConfigureLogs] = useState(false)
   const options = machines(detail)
   const first = options[0]
   const [draft, edit] = useState<DeployConfig | undefined>(() => service && first && data.canConfigure ?
@@ -37,7 +38,8 @@ export function Targets({ client, detail, data, reload, service, cancel }: Targe
   const { busy, run, error, clear } = useAction()
   const [requestId, renew] = useState(newRequestId)
   const save = async (config: DeployConfig, token?: string) => {
-    await client.call('targetApply', { config, token, requestId: config.id ? undefined : requestId })
+    const saved = await client.call('targetApply', { config, token, requestId: config.id ? undefined : requestId })
+    if (configureLogs) afterBind?.(saved.id)
     edit(undefined)
     reload()
   }
@@ -74,6 +76,9 @@ export function Targets({ client, detail, data, reload, service, cancel }: Targe
         <label className={s.field}>服务目录<Input aria-label="服务目录" maxLength={40} disabled={!!service} value={draft.service} placeholder="web_app" onChange={e => edit({ ...draft, service: e.target.value })} /></label>
       </div>
       {selected && <VariableContext client={client} machine={selected.use} deploy />}
+      {afterBind && !draft.id && <Checkbox checked={configureLogs} onChange={e=>setConfigureLogs(e.target.checked)}>
+        保存后设置自动日志采集（Docker 容器名或 systemd 服务名）
+      </Checkbox>}
       <div className={s.note}>保存只登记目标，不会连接服务器或切换版本。服务目录使用小写字母开头，可含数字与下划线。根路径、生产保护和健康检查由主机策略决定。</div>
       {error && <Alert type="error" title={error} />}
       <div className={s.actions}>

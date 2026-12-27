@@ -48,7 +48,7 @@ export default function DeliveryFlow(props: Context & { project: Project; embedd
   const matches = (key: string) => params.getAll(key).length === 1 && params.get('project') === project.id &&
     /^[A-Za-z0-9_.:-]{1,128}$/.test(params.get(key) ?? '')
   if (panel === 'chains') return <ProjectChains key={project.id} {...props} canReadArtifacts={artifacts} />
-  if (panel === 'services') return <ProjectServices key={project.id} client={client} project={project} />
+  if (panel === 'services') return <ProjectServices key={project.id} client={client} project={project} canCreateLogs={props.account.permissions.includes('logs.create')} />
   if (panel === 'hosts') return <DeliveryHosts key={project.id} client={client} project={project} />
   if (panel === 'wizard') return <Wizard {...props} canReadArtifacts={artifacts} />
   if (panel === 'migrations') return <Migrations {...props} />
