@@ -18,7 +18,7 @@ var ref = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_./+-]{0,159}$`)
 func SHA(v string) bool   { return commit.MatchString(v) && strings.Trim(v, "0") != "" }
 func Alias(v string) bool { return alias.MatchString(v) }
 func Relative(p string) bool {
-	if len(p) > 512 || !utf8.ValidString(p) || p == "" || path.IsAbs(p) || path.Clean(p) != p || strings.ContainsAny(p, "\\:") || strings.IndexFunc(p, unicode.IsControl) >= 0 {
+	if !utf8.ValidString(p) || p == "" || path.IsAbs(p) || path.Clean(p) != p || strings.ContainsAny(p, "\\:") || strings.IndexFunc(p, unicode.IsControl) >= 0 {
 		return false
 	}
 	for _, part := range strings.Split(p, "/") {
@@ -47,11 +47,11 @@ func Overlap(a, b string) bool {
 	return strings.HasPrefix(a, b) || strings.HasPrefix(b, a)
 }
 func ValidSet(v api.RepoSet) bool {
-	if v.ProjectID == "" || len(v.Items) > 8 {
+	if v.ProjectID == "" {
 		return false
 	}
 	for i, r := range v.Items {
-		if !Alias(r.Alias) || !Alias(r.Origin) || !ValidRef(r.Kind, r.Ref) || !Relative(r.Directory) || len(r.Directory) > 128 || len(r.Submodules) > 8 {
+		if !Alias(r.Alias) || !Alias(r.Origin) || !ValidRef(r.Kind, r.Ref) || !Relative(r.Directory) {
 			return false
 		}
 		if r.Version < 0 || (r.CredentialID == "") != (r.Version == 0) {

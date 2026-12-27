@@ -1,8 +1,11 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"io"
+	"reflect"
 
 	"github.com/Yui100901/matrestra/api"
 	remote "github.com/Yui100901/matrestra/internal/modules/ssh/contract"
@@ -39,15 +42,31 @@ func (s *Service) VerifiedTarget(ctx context.Context, tx *sql.Tx, a access.Subje
 	return v, machine, nil
 }
 
-// VerifiedExecutable returns an immutable, verified single-file original
+// VerifiedExecutable defers IO until after the authorization transaction.
 // to an authorized in-process consumer. No workspace path or script escapes.
-func (s *Service) VerifiedExecutable(ctx context.Context, tx *sql.Tx, a access.Subject, ref api.ArtifactRef) (api.Artifact, []byte, error) {
+func (s *Service) VerifiedExecutable(ctx context.Context, tx *sql.Tx, a access.Subject, ref api.ArtifactRef) (api.Artifact, func(context.Context, io.Writer) error, error) {
 	if _, err := s.authorize(ctx, tx, a, ref.ProjectID, "delivery.artifacts"); err != nil {
 		return api.Artifact{}, nil, err
 	}
 	v, err := s.readOriginal(ctx, tx, a.Space, ref)
-	if err != nil || v.Meta.Product.Kind != "file" || !v.Meta.Executable || len(v.Content.Files) != 1 {
+	if err != nil || v.Meta.Product.Kind != "file" || !v.Meta.Executable || v.Meta.Entries != 1 || v.Meta.Bytes <= 0 {
 		return api.Artifact{}, nil, access.ErrConflict
 	}
-	return v.Meta, v.Content.Files[0].Data, nil
+	return v.Meta, func(call context.Context, dst io.Writer) error {
+		// Re-admit the exact record for every actual read, including the
+		// second pass which transfers a verified image build context.
+		if err := s.Bus.DB.Write(call, func(ctx context.Context, tx *sql.Tx) error {
+			if _, err := s.authorize(ctx, tx, a, ref.ProjectID, "delivery.artifacts"); err != nil {
+				return err
+			}
+			live, err := s.readOriginal(ctx, tx, a.Space, ref)
+			if err != nil || !reflect.DeepEqual(live.Meta, v.Meta) || !bytes.Equal(live.Ref, v.Ref) {
+				return access.ErrConflict
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		return v.check(call, s, a.Space, dst)
+	}, nil
 }

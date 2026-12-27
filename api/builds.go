@@ -26,29 +26,37 @@ type BuildApply struct {
 	Profile   BuildProfile `json:"profile"`
 	Token     string       `json:"token,omitempty"`
 }
+type ProductProgress struct {
+	Received  int64  `json:"received"`
+	Completed int    `json:"completed"`
+	Total     int    `json:"total"`
+	Product   string `json:"product"`
+}
 type BuildResult struct {
-	Capacity        *DeliveryCheck `json:"capacity,omitempty"`
-	Artifacts       []string       `json:"artifacts,omitempty"`
-	ID              string         `json:"id"`
-	ProjectID       string         `json:"projectId"`
-	ProfileID       string         `json:"profileId"`
-	ProfileRevision int64          `json:"profileRevision"`
-	NodeID          string         `json:"nodeId"`
-	GraphID         string         `json:"graphId"`
-	Version         int64          `json:"version"`
-	RunID           string         `json:"runId"`
-	Step            string         `json:"step"`
-	Iteration       int            `json:"iteration"`
-	Actor           string         `json:"actor"`
-	Repository      string         `json:"repository"`
-	InputDigest     string         `json:"inputDigest"`
-	Source          string         `json:"source"`
-	Status          string         `json:"status"`
-	StartedAt       int64          `json:"startedAt"`
-	FinishedAt      int64          `json:"finishedAt"`
-	Exit            int            `json:"exit"`
-	Log             string         `json:"log"`
-	Output          string         `json:"output"`
+	Progress        *ProductProgress `json:"progress,omitempty"`
+	Failure         string           `json:"failure,omitempty"`
+	Capacity        *DeliveryCheck   `json:"capacity,omitempty"`
+	Artifacts       []string         `json:"artifacts,omitempty"`
+	ID              string           `json:"id"`
+	ProjectID       string           `json:"projectId"`
+	ProfileID       string           `json:"profileId"`
+	ProfileRevision int64            `json:"profileRevision"`
+	NodeID          string           `json:"nodeId"`
+	GraphID         string           `json:"graphId"`
+	Version         int64            `json:"version"`
+	RunID           string           `json:"runId"`
+	Step            string           `json:"step"`
+	Iteration       int              `json:"iteration"`
+	Actor           string           `json:"actor"`
+	Repository      string           `json:"repository"`
+	InputDigest     string           `json:"inputDigest"`
+	Source          string           `json:"source"`
+	Status          string           `json:"status"`
+	StartedAt       int64            `json:"startedAt"`
+	FinishedAt      int64            `json:"finishedAt"`
+	Exit            int              `json:"exit"`
+	Log             string           `json:"log"`
+	Output          string           `json:"output"`
 }
 type BuildPage struct {
 	Profiles     []BuildProfile `json:"profiles"`

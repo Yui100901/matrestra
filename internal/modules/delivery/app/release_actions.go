@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 
 	"github.com/Yui100901/matrestra/api"
-	"github.com/Yui100901/matrestra/internal/modules/delivery/domain"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
@@ -137,7 +136,7 @@ func (s *Service) verifyReleaseTargets(ctx context.Context, c api.ReleaseCommand
 		return err
 	}
 	for _, d := range r.Steps {
-		reply, err := s.exchange(ctx, d, "inspect", domain.Content{}, func(ctx context.Context, tx *sql.Tx) error {
+		reply, err := s.exchange(ctx, d, "inspect", original{}, func(ctx context.Context, tx *sql.Tx) error {
 			current, err := readRelease(ctx, tx, r.Requester.Space, r.ID)
 			if err != nil {
 				return err

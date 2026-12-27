@@ -2,7 +2,9 @@ package gitstore
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"os/exec"
@@ -46,7 +48,19 @@ func commitFile(t *testing.T, dir, name, body string) string {
 	git(t, dir, "commit", "-q", "-m", "fixture")
 	return git(t, dir, "rev-parse", "HEAD")
 }
+func workspace(t testing.TB) *Workspace {
+	t.Helper()
+	w, err := NewWorkspace(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(w.Close)
+	return w
+}
+
 func TestLockedTrees(t *testing.T) {
+	w := workspace(t)
+
 	a, old, main := origin(t, "old")
 	b, tagged, lib := origin(t, "tag")
 	git(t, b, "tag", "-a", "v1", "-m", "release")
@@ -54,41 +68,47 @@ func TestLockedTrees(t *testing.T) {
 	r := Registry{"main": main, "lib": lib}
 	one := api.RepoSpec{Alias: "a", Origin: "main", Kind: "branch", Ref: "main", Directory: "src"}
 	two := api.RepoSpec{Alias: "b", Origin: "lib", Kind: "tag", Ref: "v1", Directory: "dep"}
-	left, err := r.Export(t.Context(), "east", one, nil)
-	if err != nil || left.Pins[0].Commit != old {
+	left, err := r.Export(t.Context(), "east", one, nil, w)
+	if err != nil || left[0].Commit != old {
 		t.Fatal("branch", err)
 	}
-	right, err := r.Export(t.Context(), "east", two, nil)
-	if err != nil || right.Pins[0].Commit != tagged {
+	right, err := r.Export(t.Context(), "east", two, nil, w)
+	if err != nil || right[0].Commit != tagged {
 		t.Fatal("tag", err)
 	}
-	locked, err := Archive(append(left.Files, right.Files...))
+	var stored bytes.Buffer
+	err = w.Archive(&stored)
+	locked := stored.Bytes()
 	if err != nil || !bytes.Contains(locked, []byte("dep/version")) || !bytes.Contains(locked, []byte("src/version")) {
 		t.Fatal("archive", err)
 	}
 	commitFile(t, a, "version", "moved")
 	one.Kind, one.Ref = "sha", old
-	again, err := r.Export(t.Context(), "east", one, nil)
-	if err != nil || string(again.Files[0].Data) != "old" {
+	next := workspace(t)
+	again, err := r.Export(t.Context(), "east", one, nil, next)
+	if err != nil || again[0].Commit != old {
 		t.Fatal("moved ref", err)
 	}
-	fresh, err := Archive(append(again.Files, right.Files...))
-	if err != nil || !bytes.Equal(fresh, locked) {
-		t.Fatal("unstable lock")
+	if _, err = r.Export(t.Context(), "east", two, nil, next); err != nil {
+		t.Fatal(err)
+	}
+	var fresh bytes.Buffer
+	if err := next.Archive(&fresh); err != nil || !bytes.Equal(fresh.Bytes(), locked) || !bytes.Contains(locked, []byte("old")) {
+		t.Fatal("unstable lock", err)
 	}
 	one.Kind, one.Ref = "branch", "main"
 	git(t, a, "update-index", "--add", "--cacheinfo", "160000,"+tagged+",shared")
 	commitFile(t, a, ".gitmodules", "[submodule \"shared\"]\n path = shared\n url = "+lib.URL+"\n")
-	if _, err = r.Export(t.Context(), "east", one, nil); err == nil {
+	if _, err = r.Export(t.Context(), "east", one, nil, workspace(t)); err == nil {
 		t.Fatal("unapproved submodule")
 	}
 	one.Submodules = []api.RepoModule{{Path: "shared", Origin: "lib"}}
-	allowed, err := r.Export(t.Context(), "east", one, nil)
-	if err != nil || len(allowed.Pins) != 2 || allowed.Pins[1].Commit != tagged {
+	allowed, err := r.Export(t.Context(), "east", one, nil, workspace(t))
+	if err != nil || len(allowed) != 2 || allowed[1].Commit != tagged {
 		t.Fatal("reviewed gitlink", err)
 	}
 	one.Submodules[0].Origin = "main"
-	if _, err = r.Export(t.Context(), "east", one, nil); err == nil {
+	if _, err = r.Export(t.Context(), "east", one, nil, workspace(t)); err == nil {
 		t.Fatal("URL mismatch")
 	}
 }
@@ -119,7 +139,7 @@ func TestLocalLFS(t *testing.T) {
 		t.Skip("git-lfs not installed")
 	}
 	dir, _, src := origin(t, "meta")
-	content := []byte("large-file-fixture")
+	content := bytes.Repeat([]byte("large-file-fixture"), 1<<20)
 	hash := Digest(content)
 	target := filepath.Join(dir, ".git", "lfs", "objects", hash[:2], hash[2:4], hash)
 	if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
@@ -132,13 +152,16 @@ func TestLocalLFS(t *testing.T) {
 	commitFile(t, dir, "large.bin", fmt.Sprintf("version https://git-lfs.github.com/spec/v1\noid sha256:%s\nsize %d\n", hash, len(content)))
 	reg := Registry{"demo": src}
 	pin := api.RepoSpec{Alias: "source", Origin: "demo", Kind: "branch", Ref: "main", Directory: "src", LFS: true}
-	out, err := reg.Export(t.Context(), "east", pin, nil)
-	if err != nil {
+	w := workspace(t)
+	if _, err := reg.Export(t.Context(), "east", pin, nil, w); err != nil {
 		t.Fatal(err)
 	}
-	for _, v := range out.Files {
-		if v.Path == "src/large.bin" && bytes.Equal(v.Data, content) {
-			return
+	for _, v := range w.files {
+		if v.name == "src/large.bin" && v.size == int64(len(content)) {
+			h := sha256.New()
+			if _, err := io.Copy(h, io.NewSectionReader(w.f, v.offset, v.size)); err == nil && fmt.Sprintf("%x", h.Sum(nil)) == hash {
+				return
+			}
 		}
 	}
 	t.Fatal("LFS content missing")

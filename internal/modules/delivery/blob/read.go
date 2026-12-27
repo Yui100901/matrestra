@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
+	"errors"
 	"hash"
 	"io"
 	"os"
@@ -33,24 +34,12 @@ func (k Key) Open(ctx context.Context, db *store.DB, ref []byte) (io.ReadCloser,
 	if err != nil {
 		return nil, err
 	}
-	root, err := db.Files(directory)
-	if err != nil {
-		return nil, err
-	}
-	defer root.Close()
-	name := k.name()
-	info, err := root.Lstat(name)
-	if err != nil || !info.Mode().IsRegular() {
+	file, err := db.OpenStored(directory, k.name())
+	if errors.Is(err, store.ErrIntegrity) {
 		return nil, ErrIntegrity
 	}
-	file, err := root.Open(name)
 	if err != nil {
 		return nil, err
-	}
-	actual, err := file.Stat()
-	if err != nil || !os.SameFile(info, actual) {
-		file.Close()
-		return nil, ErrIntegrity
 	}
 	r := &reader{ctx: ctx, file: file, remaining: size, expected: bytes.Clone(ref[RefSize-sha256.Size:]), sum: sha256.New(), chunk: make([]byte, chunkSize)}
 	if size == 0 {

@@ -31,6 +31,12 @@ export default function GrantGroupDetail({ data, group, now, editButton, edit, d
         <Status>{groupState(group, now)}</Status>
         <span>修订 {group.revision} · <CopyableID value={group.id} label="复制授权组编号" /></span>
       </div>
+      {/* The owner's name becomes an ID during checks and can wrap differently. */}
+      <div className={s.controls}>
+        <Button ref={editButton} disabled={disabled || !role} onClick={edit}>编辑授权组</Button>
+        <PageLink to="grants" params={{ group: group.id }} label="查看组授权" />
+        <PageLink to="audit" params={{ target: group.id }} label="组审计" />
+      </div>
       <div>归属人 {name(group.ownerId)} · {duration(group.startsAt, group.endsAt)}</div>
       <div className={s.bar}>
         <strong>{roleName(data, group.roleId)} v{group.roleRevision} · {role ? statusName[role.state] : '角色不可用'}</strong>
@@ -46,11 +52,6 @@ export default function GrantGroupDetail({ data, group, now, editButton, edit, d
         </div>)}
         <ScopeList data={data} roleId={group.roleId} scopes={group.scopes} />
       </details>
-      <div className={s.controls}>
-        <Button ref={editButton} disabled={disabled || !role} onClick={edit}>编辑授权组</Button>
-        <PageLink to="grants" params={{ group: group.id }} label="查看组授权" />
-        <PageLink to="audit" params={{ target: group.id }} label="组审计" />
-      </div>
     </div>
   </Panel>
 }

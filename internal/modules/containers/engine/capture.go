@@ -264,7 +264,7 @@ func (c *Client) Capture(ctx context.Context, expected Preview) (domain.Bundle, 
 	if !reflect.DeepEqual(now, expected) {
 		return domain.Bundle{}, fmt.Errorf("%w: source changed preflight", ErrUnsafe)
 	}
-	img, err := c.Export(ctx, now.Image)
+	img, err := c.downloadImage(ctx, now.Image, true)
 	if err != nil {
 		return domain.Bundle{}, err
 	}

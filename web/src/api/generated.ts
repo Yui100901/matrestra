@@ -1060,7 +1060,15 @@ export interface BuildProfile {
   timeout: number;
   machine: ProjectUse;
 }
+export interface ProductProgress {
+  received: number;
+  completed: number;
+  total: number;
+  product: string;
+}
 export interface BuildResult {
+  progress?: ProductProgress | null;
+  failure?: string;
   capacity?: DeliveryCheck | null;
   artifacts?: Array<string>;
   id: string;
