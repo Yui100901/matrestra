@@ -39,7 +39,7 @@ function BuildRecord({ v }: { v: BuildResult }) {
       <div>配置 <CopyableID value={v.profileId} label="复制配置编号" /> v{v.profileRevision} · {v.source} · 退出码 {v.exit}</div>
       {v.progress && <div>产物接收 · 已校验 {v.progress.completed} / {v.progress.total} 项 · {v.progress.received.toLocaleString('zh-CN')} 字节（含清单） · {v.progress.product}</div>}
       {v.failure && <Alert type="error" title={productErrors[v.failure] ?? '未能完成产物登记，请核对构建记录。'} />}
-      {v.capacity && <Alert type="error" title={capacityMessage(v.capacity)} />}
+      {v.capacity && <Alert type="info" title="历史构建记录" description={capacityMessage(v.capacity)} />}
       {v.artifacts?.map((id, i) => <div key={id}>{v.productNames?.[i] ?? (i ? '次产物' : '主产物')} <CopyableID value={id} label="复制产物编号" /></div>)}
       {v.repository && <div>仓库锁 <CopyableID value={v.repository} label="复制仓库锁定编号" /></div>}
       {v.status === 'review' && <span>执行中或回执未确认，核对实际副作用后再操作。</span>}
