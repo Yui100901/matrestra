@@ -33,10 +33,15 @@ func readRole(ctx context.Context, tx *sql.Tx, space, id string) (api.Role, erro
 }
 
 func readBindings(ctx context.Context, tx *sql.Tx, space, role string) ([]api.Binding, error) {
+	return bindingsFor(ctx, tx, space, role, "")
+}
+
+func bindingsFor(ctx context.Context, tx *sql.Tx, space, role, member string) ([]api.Binding, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT b.id,coalesce(b.group_id,''),b.member_id,b.role_id,r.revision,b.revision,b.starts_at,b.ends_at,b.revoked_at IS NOT NULL,
   sc.project,sc.environment,sc.node,sc.object_id FROM role_bindings b JOIN roles r ON r.id=b.role_id
   JOIN binding_scopes sc ON sc.binding_id=b.id
-  WHERE b.space_id=? AND (?='' OR b.role_id=?) ORDER BY b.id,sc.project,sc.environment,sc.node,sc.object_id`, space, role, role)
+  WHERE b.space_id=? AND r.space_id=b.space_id AND (?='' OR b.role_id=?) AND (?='' OR b.member_id=?)
+  ORDER BY b.id,sc.project,sc.environment,sc.node,sc.object_id`, space, role, role, member, member)
 	if err != nil {
 		return nil, err
 	}
