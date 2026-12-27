@@ -28,7 +28,8 @@ async function inspectHost(page, url, project, panel, reorder = false) {
   await text(row, '0 项').waitFor()
   const setup = row.getByRole('link', { name: panel === 'repos' ? '配置 Git 仓库' : '设置' + label, exact: true })
   const destination = new URL(await setup.getAttribute('href'), url)
-  assert.equal(destination.pathname, '/console/delivery')
+  assert.equal(destination.pathname, '/console/projects')
+  assert.equal(destination.searchParams.get('tab'), 'delivery')
   assert.equal(destination.searchParams.get('panel'), panel === 'repos' ? 'repos' : 'hosts')
   assert.equal(await row.getByText(/重启服务/).count(), 0)
   assert.equal(await field(page, '查找模块').inputValue(), 'delivery')
@@ -38,7 +39,9 @@ async function inspectHost(page, url, project, panel, reorder = false) {
     await api(page, url, 'projects/apply', { change: { action: 'create', name: 'A 新项目' } })
   }
   const restored = async () => {
-    await page.getByRole('tab', { name: tab, exact: true, selected: true }).waitFor()
+    if (panel === 'builds') await page.getByRole('navigation', { name: '项目分区' })
+      .getByRole('link', { name: '构建', exact: true }).and(page.locator('[aria-current=page]')).waitFor()
+    else await page.getByRole('tab', { name: tab, exact: true, selected: true }).waitFor()
     await identifier(page, project.id).first().waitFor()
     const params = new URL(page.url()).searchParams
     assert.equal(params.get('project'), project.id)
@@ -59,7 +62,7 @@ async function inspectHost(page, url, project, panel, reorder = false) {
     await verifyCopy(page, '复制处理清单', [
       '交付配置 · 可信 Git 来源',
       '当前空间 · 0 项。未登记可信仓库来源。',
-      '进入项目工作台 → 仓库，添加 Git 仓库并保存。',
+      '进入项目管理 → 选择项目 → 仓库，添加 Git 仓库并保存。',
       '保存后直接生效。请回到交付页面核对项目和使用权限。',
     ].join('\n'), row)
     await page.keyboard.press('Shift+Tab')
@@ -86,7 +89,7 @@ async function inspectHost(page, url, project, panel, reorder = false) {
     }
     await focused.waitFor()
     await focusReturn()
-    await button(page, '返回项目交付').click()
+    await button(page, '返回项目管理').click()
     await restored()
     // The host can lose a check after a restart into a different assembly.
     // Drop the old details but keep a keyboard path back to this exact tab.
@@ -135,8 +138,10 @@ async function deliveryPrerequisites(page, url) {
   }
   await page.setViewportSize({ width: 320, height: 840 })
   await page.goto(url + '/console/delivery')
+  await button(page, project.name).click()
+  await page.getByRole('navigation', { name: '项目分区' }).getByRole('link', { name: '仓库', exact: true }).click()
   await check(/^暂无可用的代码来源/, '查看模块自检')
-  assert.equal(new URL(page.url()).search, '')
+  assert.equal(new URL(page.url()).pathname, '/console/projects')
   await inspectHost(page, url, project, 'repos', true)
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 })
@@ -355,7 +360,7 @@ try {
     await button(page, '新建发布申请').click()
     const reason = field(page, '申请理由')
     await reason.fill('原空间待提交的草稿')
-    await choose(page, '选择项目', '交付引导')
+    await page.getByRole('navigation', { name: '项目分区' }).getByRole('link', { name: '概览' }).click()
     await button(page, '继续编辑').click()
     await page.getByRole('dialog').waitFor({ state: 'hidden' })
     assert.equal(new URL(page.url()).searchParams.get('project'), original.id)
@@ -374,7 +379,6 @@ try {
     assert.ok(other.member.installationRoot && other.permissions.includes('products.create'))
     const second = await createProject('第二空间项目')
     await page.getByRole('link', { name: '项目管理', exact: true }).click()
-    await page.getByText(/请重新选择项目/).waitFor()
     await button(page, second.name).waitFor()
     assert.equal(await button(page, '预览删除').count(), 0)
     assert.equal(await text(page, original.id).count(), 0)

@@ -3,7 +3,7 @@ import { groups, workspaceMenu } from '../src/features/account/menuLayout.ts'
 
 const rows = groups.flatMap(g => g.rows)
 assert.equal(groups.length, 7)
-assert.equal(rows.length, 22)
+assert.equal(rows.length, 21)
 const pinned = ['home', 'tasks', 'calendar']
 const personal = ['security', 'notifications', 'capabilities', 'references']
 const entries = [...pinned, ...rows.flat(), ...personal].map(id => ({
@@ -12,7 +12,7 @@ const entries = [...pinned, ...rows.flat(), ...personal].map(id => ({
 }))
 const ids = items => items.map(v => v.id)
 const hrefs = items => items.map(v => v.href).sort()
-assert.equal(entries.length, 41)
+assert.equal(entries.length, 40)
 assert.equal(new Set(ids(entries)).size, entries.length)
 
 function verify(items, current = '') {
@@ -27,11 +27,11 @@ function verify(items, current = '') {
 }
 
 const full = verify(entries, 'home')
-assert.equal(full.length, 25)
+assert.equal(full.length, 24)
 assert.deepEqual(ids(full), [...pinned, ...rows.map(row => row[0])])
 
 assert.deepEqual(full.filter(v => v.domain).map(v => v.domain.label),
-  ['节点管理', '设备管理', '项目管理', '成员与空间', '角色与权限'])
+  ['节点管理', '设备管理', '成员与空间', '角色与权限', '系统设置'])
 
 // The grants determine which groups exist. Missing groups have no placeholders.
 for (let mask = 0; mask < 2 ** groups.length; ++mask) {
@@ -67,4 +67,4 @@ assert.equal(members.section, '空间管理')
 assert.equal(members.searchSection, '')
 assert.ok(members.keywords.includes('空间与权限'))
 assert.deepEqual(ids(verify([{ id: 'future', section: '其他', href: '/console/future' }])), ['future'])
-console.log('Fixed 25-entry menu, authorized groups, independent grants and exact destinations passed')
+console.log('Fixed 24-entry menu, authorized groups, independent grants and exact destinations passed')

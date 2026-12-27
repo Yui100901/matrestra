@@ -8,15 +8,15 @@ const visible = page => nav(page).getByRole('link').evaluateAll(links => links.m
 export const domains = [
   ['节点管理', 'nodes', 'node-types', 'node-groups', 'ssh'],
   ['设备管理', 'device-overview', 'devices', 'telemetry', 'actions'],
-  ['项目管理', 'projects', 'settings'],
+  ['系统设置', 'settings', 'modules'],
   ['成员与空间', 'members', 'spaces'],
   ['角色与权限', 'roles', 'grants', 'grant-groups', 'delegation', 'effective'],
 ]
 export const pages = (page, label) => page.getByRole('navigation', { name: label + '页内导航', exact: true })
 const titles = ['资源', '设备运行', '项目与交付', '自动化', '监控与运维', '应用与许可', '空间管理']
 const top = ['home', 'tasks', 'calendar', 'catalog', 'nodes', 'vault', 'device-overview', 'batches', 'inbox',
-  'projects', 'delivery', 'containers', 'engine', 'scenes', 'ai', 'services', 'logs', 'ops', 'clients', 'products',
-  'licenses', 'members', 'roles', 'audit', 'modules']
+  'projects', 'containers', 'engine', 'scenes', 'ai', 'services', 'logs', 'ops', 'clients', 'products',
+  'licenses', 'members', 'roles', 'audit', 'settings']
 
 export async function checkAccountMenu(page, expected) {
   await button(page, '账号菜单').press('Enter')
@@ -63,7 +63,7 @@ export async function checkLayout(page, url) {
   }
   const calendar = link(page, '计划周历')
   const before = await calendar.boundingBox()
-  await link(page, '模块管理').scrollIntoViewIfNeeded()
+  await link(page, '系统设置').scrollIntoViewIfNeeded()
   assert.equal((await calendar.boundingBox()).y, before.y)
   await checkAccountMenu(page, ['我的凭据引用', '个人安全', '我的权限', '邮件通知'])
   await page.setViewportSize({ width: 390, height: 844 })
@@ -75,7 +75,7 @@ export async function checkLayout(page, url) {
   await button(page, '打开导航').press('Enter')
   await link(page, '节点管理').focus()
   await page.setViewportSize({ width: 844, height: 320 })
-  const last = link(page, '模块管理')
+  const last = link(page, '系统设置')
   await last.focus()
   const box = await last.boundingBox()
   const topField = await search(page).boundingBox()

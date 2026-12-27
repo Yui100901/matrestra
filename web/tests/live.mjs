@@ -119,11 +119,24 @@ export async function saveProject(page, click, action) {
 }
 
 export async function newProjectFrom(page, url, from, label, name) {
-  await page.goto(url + '/console/' + from)
-  await page.getByRole('link', { name: '前往创建项目' }).click()
+  if (from === 'delivery') {
+    await page.goto(url + '/console/projects')
+    await button(page, '新建项目').click()
+  } else {
+    await page.goto(url + '/console/' + from)
+    await page.getByRole('link', { name: '前往创建项目' }).click()
+  }
   const form = await settledDialog(page)
   await field(form, '项目名称').fill(name)
   await saveProject(page, () => button(form, '保存').click(), 'create')
+  if (from === 'delivery') {
+    await page.getByRole('heading', { level: 1, name, exact: true }).waitFor()
+    await page.getByRole('navigation', { name: '项目分区' }).getByRole('link', { name: '仓库', exact: true }).click()
+    await page.getByRole('tab', { name: '项目仓库', selected: true }).waitFor()
+    const { project } = await api(page, url, 'projects/detail', { id: new URL(page.url()).searchParams.get('project') })
+    assert.equal(project.name, name)
+    return project
+  }
   await text(page, '已选择「' + name + '」').waitFor()
   await noOverflow(page)
   await page.getByRole('link', { name: '返回' + label + '并选中' }).click()

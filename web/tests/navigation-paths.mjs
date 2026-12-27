@@ -24,10 +24,13 @@ async function rendered(page, label) {
 // Exercise target selection as well as the location bar. Some legacy
 // bookmarks open an editor, a selected row or an embedded detail panel.
 async function bookmarkReady(page, { id, label }) {
-  await rendered(page, label)
+  if (id === 'projects') {
+    await page.getByRole('heading', { level: 1, name: '复测项目', exact: true }).waitFor()
+    assert.equal(await page.title(), label + ' · Matrestra')
+  } else await rendered(page, label)
   const contents = {
     nodes: '门厅样本', 'node-types': '服务器', 'node-groups': '待独立审批', devices: '门厅样本', actions: '门厅样本',
-    projects: '复测项目', scenes: '复测项目', settings: '复测项目', delivery: '复测项目', containers: '复测项目',
+    projects: '复测项目', scenes: '复测项目', containers: '复测项目',
     services: '独立监控', products: '复测产品', licenses: '复测产品', grants: '复测成员', effective: '复测成员',
     'grant-groups': '只读成员组', audit: '门厅样本',
   }
