@@ -9,27 +9,28 @@ import { PageLink } from '../../patterns/Navigation'
 import NameEditor from '../../patterns/NameEditor'
 import { useAction } from '../../patterns/useAction'
 import { LoadState, Status } from '../../ui'
-import GroupChange, { type GroupPlan } from './GroupChange'
+import { newRequestId } from '../../api/requestId'
 import type { NodeDirectory } from './useNodeDirectory'
 import s from '../../patterns/Fields.module.css'
 import css from './Nodes.module.css'
 
 export function EmptyGroup({ client, saved, disabled }: { client: Client; saved: (v: NodeGroup) => void; disabled: boolean }) {
   const [name, enter] = useState<string>()
-  const [plan, review] = useState<GroupPlan>()
+  const [requestId, nextRequest] = useState(newRequestId)
   const { busy, run, error, clear } = useAction()
   return <>
     <Button disabled={disabled} onClick={() => { clear(); enter('') }}>新建分组</Button>
-    {name !== undefined && !plan && <NameEditor title="新建分组" label="组名" limit={80} value={name}
+    {name !== undefined && <NameEditor title="新建分组" label="组名" limit={80} value={name}
       change={value => { clear(); enter(value) }} busy={busy} error={error} close={() => enter(undefined)}
-      action="预览分组变更" submit={() => void run(async () => {
+      action="保存空组" submit={() => void run(async () => {
         const group = { id: '', name: name.trim(), revision: 0, members: [], retired: false }
-        review({ group, impact: await client.call('nodeGroupPreview', group) })
+        const value = await client.call('nodeGroupSave', { group, requestId, token: '' })
+        nextRequest(newRequestId())
+        enter(undefined)
+        saved(value)
       })}>
       <span className={s.muted}>稍后可在清单勾选节点加入此组。</span>
     </NameEditor>}
-    {plan && <GroupChange client={client} plan={plan} nodes={new Map()} close={() => review(undefined)}
-      saved={value => { enter(undefined); review(undefined); saved(value) }} />}
   </>
 }
 

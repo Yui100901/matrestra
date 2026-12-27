@@ -2,7 +2,10 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
+	"fmt"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/clients/domain"
@@ -14,6 +17,7 @@ type decision struct {
 	Actor             access.Subject
 	Permission, Stamp string
 	Affected          []string
+	SessionRevision   string
 }
 
 func permission(action string) string {
@@ -46,18 +50,24 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 		if c.Registration == nil || c != (api.ClientChange{Action: c.Action, Registration: c.Registration}) || !domain.Registration(*c.Registration) {
 			return d, out, access.ErrInvalid
 		}
-		if id := c.Registration.MachineID; id != "" {
+		// The writer serializes this check with insertion. Public clients may
+		// share a callback, but an exact retry must not create a second app.
+		r := c.Registration
+		var used bool
+		if id := r.MachineID; id != "" {
 			d.Stamp, err = s.ObjectStamp(ctx, tx, a.Space, id, "application")
 			if err != nil {
 				return d, out, err
 			}
-			var used bool
-			if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM client_apps WHERE space_id=? AND machine_id=?)", a.Space, id).Scan(&used); err != nil {
-				return d, out, err
-			}
-			if used {
-				return d, out, access.ErrConflict
-			}
+			err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM client_apps WHERE space_id=? AND machine_id=?)", a.Space, id).Scan(&used)
+		} else {
+			err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM client_apps WHERE space_id=? AND kind='public' AND name=? AND redirect_uri=?)", a.Space, r.Name, r.RedirectURI).Scan(&used)
+		}
+		if err != nil {
+			return d, out, err
+		}
+		if used {
+			return d, out, access.ErrConflict
 		}
 		out.Application = api.ClientApp{Registration: *c.Registration, Revision: 1}
 		return d, out, nil
@@ -77,6 +87,12 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 	case "enable":
 		if app.Enabled || app.Registration.Kind == "machine" && !app.HasKey {
 			return d, out, access.ErrConflict
+		}
+		if id := app.Registration.MachineID; id != "" {
+			d.Stamp, err = s.ObjectStamp(ctx, tx, a.Space, id, "application")
+			if err != nil {
+				return d, out, err
+			}
 		}
 		app.Enabled = true
 		app.Revision++
@@ -150,13 +166,49 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 		out.Grant = &v
 	}
 	if c.Action == "rotate" || c.Action == "disable" || c.Action == "revoke" {
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM client_sessions WHERE space_id=? AND app_id=? AND (?='' OR grant_id=?) AND kind='access' AND expires_at>?`, a.Space, app.ID, c.GrantID, c.GrantID, now).Scan(&out.AffectedSessions); err != nil {
+		if err := sessionImpact(ctx, tx, a.Space, c, now, &out); err != nil {
 			return d, out, err
 		}
+		d.SessionRevision = out.SessionRevision
 	}
 	out.Application = app
+	out.AffectedGrantIDs = d.Affected
 	out.AffectedGrants = int64(len(d.Affected))
 	return d, out, nil
+}
+
+// Replacing a session with another can leave the count unchanged. Bind
+// approval to the live set, exposing only counts and an opaque revision.
+func sessionImpact(ctx context.Context, tx *sql.Tx, space string, c api.ClientChange, now int64, out *api.ClientImpact) error {
+	rows, err := tx.QueryContext(ctx, `SELECT kind,id FROM client_sessions
+ WHERE space_id=?1 AND app_id=?2 AND (?3='' OR grant_id=?3) AND expires_at>?4
+ UNION ALL SELECT 'consent',hex(digest) FROM client_consents
+ WHERE space_id=?1 AND app_id=?2 AND (?3='' OR grant_id=?3) AND expires_at>?4 ORDER BY 1,2`, space, c.AppID, c.GrantID, now)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	h := sha256.New()
+	for rows.Next() {
+		var kind, id string
+		if err := rows.Scan(&kind, &id); err != nil {
+			return err
+		}
+		fmt.Fprintf(h, "%s:%s\n", kind, id)
+		switch kind {
+		case "access":
+			out.AffectedSessions++
+		case "code":
+			out.AffectedCodes++
+		case "consent":
+			out.AffectedConsents++
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	out.SessionRevision = hex.EncodeToString(h.Sum(nil))
+	return nil
 }
 
 func (s *Service) Preview(ctx context.Context, c api.ClientChange) (api.ClientImpact, error) {
@@ -172,9 +224,22 @@ func (s *Service) Preview(ctx context.Context, c api.ClientChange) (api.ClientIm
 	return out, nil
 }
 
+func impactOnly(action string) bool {
+	return action == "enable" || action == "disable" || action == "revoke"
+}
+
 func (s *Service) Review(ctx context.Context, in api.ClientReview) (api.Ticket, error) {
-	return s.Confirm(ctx, in.Proof, "clients.apply", "clients.read", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+	inspect := func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
 		d, _, err := s.inspect(ctx, tx, a, in.Change)
 		return d, err
-	})
+	}
+	if impactOnly(in.Change.Action) {
+		return s.Acknowledge(ctx, "clients.apply", "clients.read", inspect)
+	}
+	// Grant and rotation require identity proof. Keep the original register
+	// review available to clients that still explicitly request a ticket.
+	if _, err := s.Preview(ctx, in.Change); err != nil {
+		return api.Ticket{}, err
+	}
+	return s.Confirm(ctx, in.Proof, "clients.apply", "clients.read", inspect)
 }

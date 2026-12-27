@@ -20,7 +20,7 @@ import (
 )
 
 func nodeService(h *roleLab) *inventory.Service {
-	return &inventory.Service{Runtime: h.runtime(), Index: inventory.Index{Put: index.Index, Referenced: index.Referenced}}
+	return &inventory.Service{Runtime: h.runtime(), Index: inventory.Index{Put: index.Index, ReferenceDigest: index.ReferenceDigest}}
 }
 
 func sampleType(name string) api.NodeType {
@@ -126,10 +126,13 @@ func TestInventoryVersionPinningAndStableTargets(t *testing.T) {
 		t.Fatal("viewer changed node", err)
 	}
 	preview, err := s.Preview(writer, c)
-	if err != nil || !preview.RequiresProof || !slices.Equal(preview.Breaking, impact.Breaking) {
+	if err != nil || !preview.RequiresConfirmation || !preview.RequiresProof || !slices.Equal(preview.Breaking, impact.Breaking) {
 		t.Fatal("upgrade diagnostics", err)
 	}
-	token, err := s.Review(writer, api.NodeReview{Change: c, Proof: operatorProof()})
+	if _, err := s.Save(writer, api.SaveNode{Change: c}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("unconfirmed upgrade", err)
+	}
+	token, err := s.Review(writer, api.NodeReview{Change: c})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,14 +185,26 @@ func TestInventoryVersionPinningAndStableTargets(t *testing.T) {
 	if p, err := s.Preview(writer, retire); err != nil || !p.Referenced || !p.CatalogReference || len(p.Groups) != 0 {
 		t.Fatal("impact", err)
 	}
-	if _, err := s.Review(writer, api.NodeReview{Change: retire, Proof: operatorProof()}); !errors.Is(err, access.ErrConflict) {
+	if _, err := s.Review(writer, api.NodeReview{Change: retire}); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("active reference", err)
 	}
 	if err := h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error { return index.Unlink(ctx, tx, link) }); err != nil {
 		t.Fatal(err)
 	}
-	token, err = s.Review(writer, api.NodeReview{Change: retire, Proof: operatorProof()})
+	token, err = s.Review(writer, api.NodeReview{Change: retire})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Save(writer, api.SaveNode{Change: retire}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("unconfirmed retirement", err)
+	}
+	if err := h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error { return index.Link(ctx, tx, link) }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Save(writer, api.SaveNode{Change: retire, Token: token.Token}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("reference added after review", err)
+	}
+	if err := h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error { return index.Unlink(ctx, tx, link) }); err != nil {
 		t.Fatal(err)
 	}
 	gone, err := s.Save(writer, api.SaveNode{Change: retire, Token: token.Token})

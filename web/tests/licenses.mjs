@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, check, enable, field, member, noOverflow, text, verify } from './live.mjs'
+import { acknowledge, api, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, settledDialog, text, verify } from './live.mjs'
+import { licenseApprovals, parkTerms } from './license-approvals.mjs'
+import { authenticatorCode } from './totp.mjs'
 import { adminPoints, commands, grantRenewal, licenseCommand, product } from './commerce.mjs'
 
 const browser = await launch()
@@ -21,16 +23,16 @@ try {
     const p = await product(save, '绘图软件')
     const hidden = await product(save, '不可见产品')
     await grantRenewal(admin, url, user, p.id)
+    const factor = await api(operator, url, 'me/authenticator/begin', { password: user.password })
+    await api(operator, url, 'me/authenticator/enable', { code: authenticatorCode(factor.secret) })
     const list = url + '/console/licenses?product=' + p.id
     await editor.goto(list)
-    await button(editor, '签发许可').click()
-    await field(editor, '签发份数').fill('2')
-    await field(editor, '时长').fill('10')
-    await field(editor, '绑定上限').fill('0')
-    await field(editor, '并发上限').fill('2')
-    await check(editor, 'pro').check()
-    await noOverflow(editor)
-    await button(editor, '预览变更').click()
+    await parkTerms(editor, { '签发份数': '2', '时长': '10', '绑定上限': '0', '并发上限': '2' })
+    assert.equal((await api(editor, url, 'licenses/search', { productId: p.id, limit: 10 })).total, 0)
+    const [proposed] = await Promise.all([editor.waitForRequest('**/api/v1/licenses/preview'), button(editor, '预览变更').click()])
+    const issue = proposed.postDataJSON()
+    await api(editor, url, 'licenses/review', { change: issue }, 403)
+    await api(editor, url, 'licenses/apply', { change: issue }, 403)
     const preview = await verify(editor, author.password)
     await noOverflow(editor)
     await button(preview, '确认执行').click()
@@ -44,6 +46,11 @@ try {
     const q = { productId: p.id, limit: 10 }
     const page = await api(editor, url, 'licenses/search', q)
     assert.equal(page.total, 2)
+    const replay = await api(editor, url, 'licenses/apply', { change: issue })
+    assert.ok(replay.repeated && replay.ids.length === 2 && !replay.keys?.length)
+    await api(editor, url, 'licenses/review', { change: issue }, 409)
+    await api(editor, url, 'licenses/apply', { change: { ...issue, count: 3 } }, 409)
+    await api(operator, url, 'licenses/apply', { change: issue }, 403)
     const v = page.items[0]
     assert.equal(v.terms.bindingLimit, 0)
     assert.equal(v.terms.seatLimit, 2)
@@ -53,6 +60,13 @@ try {
 
     const ref = { productId: p.id, id: v.id }
     const deep = list + '&license=' + v.id
+    const unexpected = []
+    const reviews = []
+    operator.on('request', request => {
+      const path = new URL(request.url()).pathname
+      if (/\/(login|authenticator|password)(\/|$)/.test(path) || /"proof"\s*:/.test(request.postData() ?? '')) unexpected.push(path)
+      if (path.endsWith('/licenses/review')) reviews.push(request.postDataJSON().change.action)
+    })
     await operator.goto(deep)
     await button(operator, '续期').waitFor()
     for (const name of ['缩期', '吊销许可', '签发许可', '调整上限']) assert.equal(await button(operator, name).count(), 0)
@@ -71,7 +85,8 @@ try {
     await button(operator, '预览变更').tap()
     await text(operator, '11 小时 → 16 小时').waitFor()
     await noOverflow(operator)
-    const confirmation = await verify(operator, user.password)
+    const confirmation = await settledDialog(operator)
+    assert.equal(await confirmation.locator('input[type=password], input[autocomplete=one-time-code]').count(), 0)
     let stored = false
     await operator.route('**/api/v1/licenses/apply', async route => {
       const response = await route.fetch()
@@ -89,15 +104,26 @@ try {
     assert.equal(after.license.terms.durationSeconds, 57600)
     assert.equal(after.license.activatedAt, 0)
     assert.equal(after.events.length, 3)
+    assert.deepEqual(reviews, ['renew'])
+    assert.deepEqual(unexpected, [])
+    for (const path of [deep + '&license=other', url + '/console/licenses?license=missing']) {
+      await operator.goto(path)
+      await text(operator, '许可链接不明确，请重新选择产品。').waitFor()
+    }
     await operator.goto(url + '/console/licenses?product=' + hidden.id)
     await text(operator, '没有访问权限').waitFor()
 
     await editor.goto(deep)
     const approve = async name => {
       await button(editor, name).click()
-      await button(editor, '预览变更').click()
-      await apply(editor, author.password)
+      await acknowledge(editor, '/licenses/review')
     }
+    await button(editor, '吊销许可').click()
+    const cancel = await settledDialog(editor)
+    await text(cancel, v.id).waitFor()
+    await button(cancel, '取消').click()
+    await cancel.waitFor({ state: 'hidden' })
+    assert.equal((await api(editor, url, 'licenses/detail', ref)).license.revision, after.license.revision)
     await approve('吊销许可')
     await approve('归档')
     await button(editor, '返回当前许可').waitFor()
@@ -109,10 +135,17 @@ try {
     await text(editor, '共 1 份').waitFor()
     await button(editor, '许可详情').click()
     await text(editor, '已吊销').waitFor()
+    await approve('恢复许可')
+    await text(editor, '未激活').waitFor()
+    await approve('封禁许可')
+    await text(editor, '已封禁').waitFor()
+    await approve('解除封禁')
+    await text(editor, '已吊销').waitFor()
     await noOverflow(editor)
     await editor.goto(list)
     await button(editor, '签发许可').click()
     await check(editor, '旧许可转入').check()
+    assert.equal(await button(editor, '暂存条款').count(), 0)
     assert.equal(await field(editor, '时长').count(), 0)
     assert.equal(await field(editor, '签发份数').count(), 0)
     const reference = 'LC-1AD680F00B002003'
@@ -149,9 +182,24 @@ try {
     await text(editor, '旧许可转入记录').waitFor()
     await text(editor, reference).waitFor()
     await noOverflow(editor)
+    const second = await api(editor, url, 'me/authenticator/begin', { password: author.password })
+    await api(editor, url, 'me/authenticator/enable', { code: authenticatorCode(second.secret) })
+    await editor.goto(list)
+    await parkTerms(editor)
+    await button(editor, '暂存条款').click()
+    await choose(editor, '当前产品', hidden.name)
+    await button(editor, '清除并切换').click()
+    await editor.waitForURL(url + '/console/licenses?product=' + hidden.id)
+    await button(editor, '签发许可').waitFor()
+    await choose(editor, '当前产品', p.name)
+    await editor.waitForURL(list)
+    await button(editor, '签发许可').waitFor()
+    assert.equal(await button(editor, '继续编辑条款').count(), 0)
+    assert.equal((await api(editor, url, 'licenses/search', q)).total, 3)
     assert.deepEqual(errors, [])
     console.log('One-time issuance, scoped operator, renewal recovery, archived search, UTC cutover and 320 px license views passed')
   }, run => run('setup-code'), 'license')
+  await licenseApprovals(browser)
 } finally {
   await browser.close()
 }

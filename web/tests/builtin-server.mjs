@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { withHost } from './runtime.mjs'
-import { api, assign, bootstrap, button, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
+import { api, assign, bootstrap, button, enable, field, member, noOverflow, text } from './live.mjs'
 
 export async function checkBuiltinServer(browser) {
   await withHost('dist-inventory', async (url, code, runtime) => {
@@ -29,13 +29,11 @@ export async function checkBuiltinServer(browser) {
     await field(page, '服务器地址').fill('server.example.org')
     assert.equal(await field(page, 'SSH 端口').inputValue(), '22')
     await noOverflow(page)
-    await button(page, '预览登记影响').click()
-    await button(await settledDialog(page), '登记并继续').click()
+    await button(page, '登记并继续').click()
     await page.getByText(/已登记「主机甲」/).waitFor()
     assert.equal(await field(page, '服务器地址').inputValue(), '')
     await field(page, '节点名称').fill('主机乙')
-    await button(page, '预览登记影响').click()
-    await button(await settledDialog(page), '确认登记').click()
+    await button(page, '保存节点').click()
     await text(page, '已保存 主机乙 · 修订 1').waitFor()
     assert.equal(writes.length, 2)
     assert.equal(writes[0].endpoints[0].port, 22)

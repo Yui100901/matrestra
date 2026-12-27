@@ -2,9 +2,15 @@ import type { ProjectDetail } from '../../api/generated'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import NextStep from '../../patterns/NextStep'
 
+export function useDeliveryScope(project: string) {
+  const { params } = useNavigation()
+  const env = params.get('project') === project && params.getAll('environment').length === 1 && params.get('environment')
+  return { project, ...(env && { environment: env }) }
+}
+
 const panels = { repos: '项目仓库', builds: '构建配置', wizard: '项目向导', artifacts: '产物台账', deploy: '跨机部署' }
 export function DeliveryLink({ project, panel }: { project: string; panel: keyof typeof panels }) {
-  return <PageLink to="delivery" params={{ project, panel }} label={'前往' + panels[panel]} />
+  return <PageLink to="delivery" params={{ ...useDeliveryScope(project), panel }} label={'前往' + panels[panel]} />
 }
 
 const checks = {

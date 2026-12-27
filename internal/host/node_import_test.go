@@ -83,13 +83,13 @@ func TestNodeTableHundredRowsAndReplay(t *testing.T) {
 	}
 	bad := selection
 	bad.Lines = []int{2, 101}
-	if _, err := s.ReviewTable(editor, api.NodeImportReview{Selection: bad, Proof: operatorProof()}); err == nil {
+	if _, err := s.ReviewTable(editor, api.NodeImportReview{Selection: bad}); err == nil {
 		t.Fatal("selected invalid row")
 	}
 	if _, err := s.ApplyTable(editor, api.NodeImportApply{Selection: selection}); err == nil {
-		t.Fatal("missing proof")
+		t.Fatal("missing impact confirmation")
 	}
-	review, err := s.ReviewTable(editor, api.NodeImportReview{Selection: selection, Proof: operatorProof()})
+	review, err := s.ReviewTable(editor, api.NodeImportReview{Selection: selection})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,12 +138,12 @@ func TestNodeImportAuthorizationAndConcurrentEdit(t *testing.T) {
 		t.Fatal(exported, err)
 	}
 	selection := api.NodeSelection{Table: table, Lines: []int{2}}
-	proof, err := s.ReviewTable(user, api.NodeImportReview{Selection: selection, Proof: operatorProof()})
+	proof, err := s.ReviewTable(user, api.NodeImportReview{Selection: selection})
 	if err != nil {
 		t.Fatal(err)
 	}
 	adminChoice := api.NodeSelection{Table: nodeSheet(fmt.Sprintf(",%s,1,更新后,,\n", a.ID)), Lines: []int{2}}
-	ticket, err := s.ReviewTable(admin, api.NodeImportReview{Selection: adminChoice, Proof: operatorProof()})
+	ticket, err := s.ReviewTable(admin, api.NodeImportReview{Selection: adminChoice})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,5 +164,69 @@ func TestNodeImportAuthorizationAndConcurrentEdit(t *testing.T) {
 	}
 	if rows, err := s.ExportTable(user, api.NodeTableExport{IDs: []string{a.ID}}); !errors.Is(err, access.ErrDenied) || len(rows) != 0 {
 		t.Fatal(rows, err)
+	}
+}
+
+func TestNodeImportSelectedEffectsOnly(t *testing.T) {
+	h := featureFixture(t, catalog.Bundle, nodes.Bundle)
+	s := nodeService(h)
+	_, editor, grant := h.operator(t, "editor", "nodes.types", "nodes.create", "nodes.read", "nodes.manage", "nodes.define", "nodes.import", "nodes.groups")
+	ty := nodeType(t, s, editor, "测试")
+	v := addNode(t, s, editor, ty, "旧灯")
+	table := nodeSheet(fmt.Sprintf("A,,,新增甲,%s,1\n,%s,1,新灯,,\nB,,,新增乙,%s,1\n,,,,,\n", ty.ID, v.ID, ty.ID))
+	selection := func(lines ...int) api.NodeSelection { return api.NodeSelection{Table: table, Lines: lines} }
+	for _, invalid := range [][]int{nil, {2, 2}, {2, 5}, {1}, {2, 99}} {
+		if _, err := s.ApplyTable(editor, api.NodeImportApply{Selection: selection(invalid...)}); err == nil {
+			t.Fatal("invalid selection", invalid)
+		}
+	}
+	add := api.NodeImportApply{Selection: selection(4), Token: "invalid"}
+	if _, err := s.ApplyTable(editor, add); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("ignored ticket", err)
+	}
+	add.Token = ""
+	report := oneInventoryWrite(t, func() (api.NodeImportReport, error) { return s.ApplyTable(editor, add) })
+	if len(report.Rows) != 1 || report.Rows[0].Action != "create" || report.Rows[0].Key != "B" {
+		t.Fatal("unselected rename")
+	}
+	if _, err := s.ApplyTable(editor, api.NodeImportApply{Selection: selection(2, 4)}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("selected skip", err)
+	}
+	if _, err := s.ApplyTable(editor, api.NodeImportApply{Selection: selection(3)}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("unconfirmed rename", err)
+	}
+	mixed := selection(2, 3)
+	ack := func() api.NodeImportApply {
+		t.Helper()
+		ticket, err := s.ReviewTable(editor, api.NodeImportReview{Selection: mixed})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return api.NodeImportApply{Selection: mixed, Token: ticket.Token}
+	}
+	pending := ack()
+	if _, err := s.ApplyTable(editor, api.NodeImportApply{Selection: selection(2), Token: pending.Token}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("substituted additions", err)
+	}
+	g := saveGroup(t, s, editor, api.NodeGroup{Name: "待冻结", Members: []api.NodePlacement{{ID: v.ID, Revision: 1}}})
+	if _, err := s.Freeze(editor, g); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ApplyTable(editor, pending); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("snapshot added during confirmation", err)
+	}
+	if rows, err := s.PreviewTable(editor, table); err != nil || len(rows) != 4 || rows[0].Action != "create" || !rows[1].Frozen || !rows[1].Referenced {
+		t.Fatal("missing changed dependencies", err)
+	}
+	pending = ack()
+	if err := h.s.Withdraw(h.admin, withdraw(grant)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ApplyTable(editor, pending); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("revoked import", err)
+	}
+	var rows int
+	if err := h.db.Read().QueryRow("SELECT count(*) FROM node_import_rows").Scan(&rows); err != nil || rows != 1 {
+		t.Fatal("partial import", rows, err)
 	}
 }

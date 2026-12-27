@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
+import { acknowledge, api, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
 
 export async function checkNodeDirectory(browser, capture) {
   await withHost('dist-inventory', async (url, code) => {
@@ -18,7 +18,7 @@ export async function checkNodeDirectory(browser, capture) {
       nodes.push(await call('nodes/save', { change: { action: 'create', name, typeId: type.id, version: 1, endpoints: [] } }))
     }
     const group = { name: '机房', members: nodes.slice(0, 14).map(({ id, revision }) => ({ id, revision, sceneRole: '主机' })) }
-    const { token } = await call('nodes/groups/review', { group, proof: { password: user.password } })
+    const { token } = await call('nodes/groups/review', { group })
     const room = await call('nodes/groups/save', { group, token })
     await call('nodes/groups/freeze', room)
     const last = nodes.at(-1), target = nodes.at(-2)
@@ -96,7 +96,7 @@ export async function checkNodeDirectory(browser, capture) {
     await choose(page, '已有分组', room.name + ' · ' + room.id, room.name)
     await text(page, '移出 1 个成员，保留其余节点和角色。不会删除节点。').waitFor()
     await button(page, '预览分组变更').click()
-    await apply(page, user.password)
+    await acknowledge(page, '/nodes/groups/review')
     await button(page, '机房 · 13').waitFor()
     const [changed] = await call('nodes/groups')
     assert.ok(changed.members.every(m => m.id !== target.id && m.sceneRole === '主机'))
@@ -106,12 +106,13 @@ export async function checkNodeDirectory(browser, capture) {
     await field(page, '节点名称').waitFor()
     await page.reload()
     await field(page, '节点名称').fill('新名称')
-    await button(page, '预览登记影响').click()
-    await apply(page, user.password)
+    await button(page, '保存节点').click()
     await text(page, '已保存 新名称 · 修订 2').waitFor()
     await link('查看关联资源').click()
-    await text(page, '匹配 1 项').waitFor()
-    await page.getByRole('article', { name: '新名称' }).waitFor()
+    await text(page, '资源详情').waitFor()
+    await text(page, '新名称').waitFor()
+    assert.equal(new URL(page.url()).searchParams.get('resource'), last.id)
+    await page.getByText(/服务器 · 节点管理 · 修订 2/).waitFor()
     await page.goto(url + '/console/nodes')
     await button(page, '未分组 · 2').click()
     await choose(page, '筛选节点类型', '服务器（内置）')
@@ -123,19 +124,18 @@ export async function checkNodeDirectory(browser, capture) {
     await button(dialog, '取消').click()
     assert.equal((await call('nodes')).length, 15)
     await menu(target, '删除节点')
-    await apply(page, user.password)
+    await acknowledge(page, '/nodes/review')
     await text(page, '已删除 ' + target.name + ' · 修订 2').waitFor()
     await row(target).waitFor({ state: 'hidden' })
     assert.equal((await call('nodes')).length, 14)
     await button(page, '清除筛选').click()
     await button(page, '新建分组').click()
     await field(await settledDialog(page), '组名').fill('预留组')
-    await button(page, '预览分组变更').click()
-    await apply(page, user.password)
+    await button(page, '保存空组').click()
     await text(page, '预留组 · 0 个节点').waitFor()
     await link('成员与快照').click()
     await button(page, '删除分组').click()
-    await apply(page, user.password)
+    await acknowledge(page, '/nodes/groups/review')
     await text(page, '已删除分组 预留组 · 修订 2').waitFor()
     assert.equal((await call('nodes/groups')).length, 1)
     assert.equal((await call('nodes')).length, 14)

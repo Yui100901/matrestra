@@ -4,7 +4,10 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"regexp"
 	"strings"
@@ -45,13 +48,13 @@ func Index(ctx context.Context, tx *sql.Tx, space string, v api.Resource) error 
 	// Keys, kind, owning module and the full authorization tuple cannot be
 	// rebound. A tombstone cannot be overwritten by a late projection.
 	res, err := tx.ExecContext(ctx, `INSERT INTO catalog_entries
- (space_id,id,owner,kind,name,project,environment,node,object_id,revision,retired)
- VALUES(?,?,?,?,?,?,?,?,?,?,?)
- ON CONFLICT(space_id,id) DO UPDATE SET name=excluded.name,revision=excluded.revision,retired=excluded.retired
+ (space_id,id,owner,kind,name,project,environment,node,object_id,revision,retired,updated_at)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+ ON CONFLICT(space_id,id) DO UPDATE SET name=excluded.name,revision=excluded.revision,retired=excluded.retired,updated_at=excluded.updated_at
  WHERE catalog_entries.retired=0 AND catalog_entries.revision<excluded.revision
  AND catalog_entries.owner=excluded.owner AND catalog_entries.kind=excluded.kind
  AND catalog_entries.project=excluded.project AND catalog_entries.environment=excluded.environment
- AND catalog_entries.node=excluded.node AND catalog_entries.object_id=excluded.object_id`, space, v.ID, v.Owner, v.Kind, v.Name, sc.Project, sc.Environment, sc.Node, sc.Object, v.Revision, v.Retired)
+ AND catalog_entries.node=excluded.node AND catalog_entries.object_id=excluded.object_id`, space, v.ID, v.Owner, v.Kind, v.Name, sc.Project, sc.Environment, sc.Node, sc.Object, v.Revision, v.Retired, v.UpdatedAt)
 	if err != nil {
 		return err
 	}
@@ -105,4 +108,34 @@ func Referenced(ctx context.Context, tx *sql.Tx, space, target string) (bool, er
 	var yes bool
 	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM catalog_links WHERE space_id=? AND target=?)`, space, target).Scan(&yes)
 	return yes, err
+}
+
+// ReferenceDigest pins the incoming links for a writer that must detect
+// a replaced link even when Referenced stays true. Empty means unreferenced.
+// The digest stays inside the review transaction and ticket binding.
+func ReferenceDigest(ctx context.Context, tx *sql.Tx, space, target string) (string, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT owner,kind,id,revision FROM catalog_links
+ WHERE space_id=? AND target=? ORDER BY owner,kind,id`, space, target)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	h := sha256.New()
+	enc := json.NewEncoder(h)
+	found := false
+	for rows.Next() {
+		var owner, kind, id string
+		var revision int64
+		if err := rows.Scan(&owner, &kind, &id, &revision); err != nil {
+			return "", err
+		}
+		if err := enc.Encode([]any{owner, kind, id, revision}); err != nil {
+			return "", err
+		}
+		found = true
+	}
+	if !found || rows.Err() != nil {
+		return "", rows.Err()
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }

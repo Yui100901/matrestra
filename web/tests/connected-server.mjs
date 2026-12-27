@@ -22,7 +22,12 @@ export async function withConnectedServer(browser, tag, test, modules = [], opti
       await assign(admin, url, reader.id, '查看审计', ['platform.audit'])
       const call = (route, input, status) => api(page, url, route, input, status)
       const change = async (module, change, extra = {}) => {
-        const { token } = await call(module + '/review', { change, proof: { password: user.password }, ...extra })
+        if ((module === 'vault' && change.action === 'create') ||
+          (module === 'ssh' && change.action === 'configure' && change.revision === 0)) {
+          return call(module + '/apply', { change, ...extra })
+        }
+        const proof = module === 'vault' ? { password: user.password } : undefined
+        const { token } = await call(module + '/review', { change, proof, ...extra })
         return call(module + '/apply', { change, token, ...extra })
       }
       const node = await call('nodes/save', { change: { action: 'create', typeId: 'builtin.server', version: 1,

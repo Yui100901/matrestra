@@ -36,6 +36,8 @@ function Line({ row: r, types }: { row: NodeImportRow; types: NodeType[] }) {
       <div>{r.action === 'update' && r.prior + ' → '}<strong>{r.name}</strong></div>
       <div className={s.code}>{r.id || r.key}{!!r.revision && ' · 修订 ' + r.revision}</div>
       <span className={s.muted}>{type ? typeTitle(type) : r.typeId} · 类型版本 {r.version}</span>
+      {r.frozen ? <div>此修订已冻结，改名后需要重新冻结目标。</div> :
+        r.referenced && <div>此节点已有引用，改名后请核对使用旧修订的任务。</div>}
     </>}
   </div>
 }
@@ -43,7 +45,7 @@ function Line({ row: r, types }: { row: NodeImportRow; types: NodeType[] }) {
 export default function NodeImport({ account, client, types, matches, refresh, close }: Props) {
   const history = useRead(client, 'nodeTableHistory')
   const { busy, error, run, clear } = useAction()
-  const [operation, begin] = useState<'export' | 'preview'>()
+  const [operation, begin] = useState<'export' | 'preview' | 'apply'>()
   const exporting = busy && operation === 'export'
   const previewing = busy && operation === 'preview'
   const [pasted, paste] = useState('')
@@ -64,6 +66,8 @@ export default function NodeImport({ account, client, types, matches, refresh, c
   const errors = rows.filter(r => r.problem)
   const filtered = rows.filter(v => !filter || v.action === filter)
   const picked = valid.filter(v => selected.includes(v.line))
+  const overwrites = picked.filter(v => v.action === 'update')
+  const additionsOnly = picked.length > 0 && !overwrites.length
   const eligible = filtered.filter(writable)
   const hidden = picked.filter(v => filter && v.action !== filter)
   const matched = picked.length - hidden.length
@@ -93,6 +97,20 @@ export default function NodeImport({ account, client, types, matches, refresh, c
       if (!data.length || data.length > limit) { explain('清单不能为空或超过 512 KiB。'); return }
       const table = { source: source.trim(), format, content: encodeFile(data) }
       show({ table, rows: await client.call('nodeTablePreview', table) })
+    })
+  }
+  async function submit(selection: NodeSelection, token = '') {
+    const result = await client.call('nodeTableApply', { selection, token })
+    reset(); paste(''); upload(undefined); label(''); saved(result)
+    await Promise.all([history.reload(), refresh()])
+  }
+  function applySelection() {
+    if (!plan || !picked.length) return
+    const next = { table: plan.table, lines: picked.map(v => v.line) }
+    if (!additionsOnly) { review(next); return }
+    void run(async () => {
+      begin('apply')
+      await submit(next)
     })
   }
   function exportList() {
@@ -149,41 +167,46 @@ export default function NodeImport({ account, client, types, matches, refresh, c
       <div className={s.stack}>
         <strong>{counts}</strong>
         <div className={s.actions}>
-          <Select aria-label="筛选差异" value={filter} options={options({ '': '全部差异', ...actions })}
+          <Select disabled={busy} aria-label="筛选差异" value={filter} options={options({ '': '全部差异', ...actions })}
             onChange={v => { change(v); to(1) }} />
           {!!errors.length && <Button onClick={() => download('导入错误', [['原行号', '列名', '修正提示'],
             ...errors.map(r => [r.line, r.column, r.problem])])}>下载错误清单</Button>}
         </div>
         {!!valid.length && <>
           <div className={s.actions}>
-            <Checkbox disabled={!eligible.length} checked={matched > 0 && matched === eligible.length}
+            <Checkbox disabled={busy || !eligible.length} checked={matched > 0 && matched === eligible.length}
               indeterminate={matched > 0 && matched < eligible.length} onChange={e => selectMatches(e.target.checked)}>
               全选当前筛选可写行（{eligible.length}）</Checkbox>
             {eligible.length > 15 && <span className={s.muted}>包含当前筛选下的所有分页</span>}
-            {eligible.length > 0 && eligible.length < valid.length && <Button disabled={picked.length === valid.length}
+            {eligible.length > 0 && eligible.length < valid.length && <Button disabled={busy || picked.length === valid.length}
               onClick={() => select(valid.map(v => v.line))}>选择整份清单的可写行（{valid.length}）</Button>}
           </div>
           {!!hidden.length && <div className={s.note}>
             <div className={s.actions}>
               <strong role="status">已选 {picked.length} 行，当前筛选隐藏 {hidden.length} 行</strong>
-              <Button onClick={() => select(picked.filter(v => v.action === filter).map(v => v.line))}>移除隐藏选择</Button>
+              <Button disabled={busy} onClick={() => select(picked.filter(v => v.action === filter).map(v => v.line))}>移除隐藏选择</Button>
             </div>
             <details><summary>查看隐藏的已选行</summary>
               {hidden.map(row => <div className={s.row} key={row.line}><Line row={row} types={types} /></div>)}
             </details>
           </div>}
+          {additionsOnly && <details>
+            <summary>查看全部拟新增节点（{picked.length}）</summary>
+            {picked.map(row => <div key={row.line} className={s.row}><Line row={row} types={types} /></div>)}
+          </details>}
           <div className={s.actions}>
-            <Button type="primary" disabled={!picked.length} onClick={() => review({ table: plan.table, lines: picked.map(v => v.line) })}>
-              核对选中行（{picked.length}）</Button>
+            <Button type="primary" disabled={busy || !picked.length} loading={busy && operation === 'apply'}
+              aria-busy={busy && operation === 'apply'} onClick={applySelection}>
+              {additionsOnly ? '提交新增' : '核对选中行'}（{picked.length}）</Button>
           </div>
         </>}
         {filtered.slice((page - 1) * 15, page * 15).map(r => <div className={s.row} key={r.line}>
-          {writable(r) && <Checkbox aria-label={'选择第' + r.line + '行'} checked={selected.includes(r.line)}
+          {writable(r) && <Checkbox disabled={busy} aria-label={'选择第' + r.line + '行'} checked={selected.includes(r.line)}
             onChange={e => select(e.target.checked ? [...selected, r.line] : selected.filter(n => n !== r.line))} />}
           <Line row={r} types={types} />
         </div>)}
         {!filtered.length && <NextStep kind="filtered" clear={() => { change(''); to(1) }} />}
-        <Pagination simple hideOnSinglePage total={filtered.length} pageSize={15} current={page} onChange={to} />
+        <Pagination disabled={busy} simple hideOnSinglePage total={filtered.length} pageSize={15} current={page} onChange={to} />
       </div>
     </Panel>}
     <Panel title="我的近期导入">
@@ -194,15 +217,16 @@ export default function NodeImport({ account, client, types, matches, refresh, c
       </div>
     </Panel>
     {selection && <Sensitive client={client} title="确认写入节点" danger="任何一行的修订、授权或外部编号发生变化，本次提交都会停止。"
-      verify={proof => client.call('nodeTableReview', { selection, proof })}
-      submit={async token => {
-        const result = await client.call('nodeTableApply', { selection, token })
-        reset(); paste(''); upload(undefined); label(''); saved(result)
-        await Promise.all([history.reload(), refresh()])
-      }} close={() => review(undefined)}>
+      acknowledge={() => client.call('nodeTableReview', { selection })}
+      unchanged={async () => {
+        const latest = await client.call('nodeTablePreview', selection.table)
+        return JSON.stringify(latest.filter(r => selection.lines.includes(r.line))) === JSON.stringify(picked)
+      }}
+      submit={token => submit(selection, token)} close={() => review(undefined)}>
       <strong>{selection.table.source} · 将写入 {selection.lines.length} 行</strong>
+      <span>第 {overwrites.map(r => r.line).join('、')} 行将覆盖已有名称并提升节点修订，类型和端点保持不变。</span>
       {!!hidden.length && <Alert type="warning" title={'包含当前筛选隐藏的 ' + hidden.length + ' 行，请逐行核对。'} />}
-      {rows.filter(row => selection.lines.includes(row.line)).map(row => <div className={s.row} key={row.line}><Line row={row} types={types} /></div>)}
+      {picked.map(row => <div className={s.row} key={row.line}><Line row={row} types={types} /></div>)}
     </Sensitive>}
   </div>
 }

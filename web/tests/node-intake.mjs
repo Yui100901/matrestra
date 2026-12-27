@@ -11,12 +11,19 @@ async function checkWidth(browser, viewport) {
     const admin = await browser.newPage()
     const page = await browser.newPage({ viewport })
     const limited = await browser.newPage({ viewport })
-    const errors = [], published = [], saves = []
+    const errors = [], published = [], saves = [], keys = [], unexpected = []
     for (const p of [page, limited]) {
       p.on('pageerror', e => errors.push(e.name))
       p.on('request', r => {
         if (r.url().endsWith('/nodes/types/publish')) published.push(r.postDataJSON().definition)
-        if (r.url().endsWith('/nodes/save')) saves.push(r.postDataJSON().change)
+        const path = new URL(r.url()).pathname
+        if (path.endsWith('/nodes/save')) {
+          const input = r.postDataJSON()
+          if (input.token || 'proof' in input) unexpected.push(path)
+          saves.push(input.change)
+          keys.push(input.requestId)
+        }
+        if (/\/(nodes\/(review|preview)|me\/authenticator)$/.test(path)) unexpected.push(path)
       })
     }
     await bootstrap(admin, url, code)
@@ -35,14 +42,10 @@ async function checkWidth(browser, viewport) {
       await button(dialog, name).click()
       await dialog.waitFor({ state: 'hidden' })
     }
-    const preview = async () => {
-      await click('预览登记影响')
-      await page.getByRole('dialog', { name: '登记预览' }).waitFor()
-    }
     const empty = async () => {
       assert.equal(await field(page, '节点名称').inputValue(), '')
       assert.equal(await field(page, '端点1主机').count(), 0)
-      assert.ok(await button(page, '预览登记影响').isDisabled())
+      assert.ok(await button(page, '保存节点').isDisabled())
       await noOverflow(page)
     }
 
@@ -71,7 +74,7 @@ async function checkWidth(browser, viewport) {
     assert.equal(builtin.builtin, true)
     assert.equal(builtin.kind, 'server')
     await box(limited, '选择节点类型').waitFor()
-    assert.ok(await button(limited, '预览登记影响').isDisabled())
+    assert.ok(await button(limited, '保存节点').isDisabled())
 
     // Open from device onboarding in a genuinely empty space. Keep the node
     // draft alive through a local type definition and an interrupted save.
@@ -99,55 +102,54 @@ async function checkWidth(browser, viewport) {
     await choose(page, '端点1绑定能力', '属性 · flow')
     await page.keyboard.press('Escape')
     await fill('端点1主机', 'https://one.example.org/path')
-    await click('预览登记影响')
+    const [invalid] = await Promise.all([page.waitForResponse('**/api/v1/nodes/save'), click('保存节点')])
+    assert.equal(invalid.status(), 400)
     await page.getByText(/请检查输入内容和长度/).waitFor()
     assert.equal(published.length, 1)
-    assert.equal(saves.length, 0)
+    assert.equal(saves.length, 1)
+    assert.deepEqual(await api(page, url, 'nodes'), [])
     await fill('端点1主机', 'one.example.org')
     for (let i = 2; i <= 14; i++) {
       await click('添加端点')
       await fill('端点' + i + '名称', '备用连接' + i)
       await fill('端点' + i + '主机', 'endpoint-' + i + '.' + 'l'.repeat(40) + '.example.org')
     }
-    await preview()
-    const plan = await settledDialog(page, { name: '登记预览' })
-    const body = plan.locator('.ant-modal-body')
-    assert.ok(await body.evaluate(el => el.scrollHeight > el.clientHeight))
-    for (const end of [false, true]) {
-      await body.evaluate((el, end) => { el.scrollTop = end ? el.scrollHeight : 0 }, end)
-      for (const name of ['取消', '登记并继续', '确认登记']) {
-        const rect = await button(plan, name).boundingBox()
-        assert.ok(rect.y >= 0 && rect.y + rect.height <= viewport.height)
-      }
-      assert.equal(await body.evaluate(el => el.scrollTop > 0), end)
-      await noOverflow(page)
+    // Even a long endpoint list stays on the form, without a second
+    // modal masking corrections or the two available save actions.
+    assert.equal(await page.getByRole('dialog').count(), 0)
+    for (const name of ['取消', '登记并继续', '保存节点']) {
+      await button(page, name).scrollIntoViewIfNeeded()
+      const rect = await button(page, name).boundingBox()
+      assert.ok(rect.y >= 0 && rect.y + rect.height <= viewport.height)
     }
+    await noOverflow(page)
     await page.route('**/api/v1/nodes/save', r => r.abort('failed'), { times: 1 })
-    await confirm('登记并继续', '登记预览')
+    await click('登记并继续')
     const warning = page.getByText(/登记结果未确认/)
     await warning.waitFor()
     const bounds = await warning.boundingBox()
     assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= viewport.height)
     assert.equal(await field(page, '节点名称').inputValue(), '一号表')
     assert.deepEqual(await api(page, url, 'nodes'), [])
-    assert.ok(await button(page, '预览登记影响').isDisabled())
+    assert.ok(await button(page, '保存节点').isDisabled())
     await click('已核实未登记')
-    await preview()
-    await confirm('登记并继续', '登记预览')
+    await click('登记并继续')
     await page.getByText(/已登记「一号表」/).waitFor()
     await empty()
     await fill('节点名称', '二号表')
-    await preview()
-    await confirm('确认登记', '登记预览')
+    await click('保存节点')
     await text(page, '已保存 二号表 · 修订 1').waitFor()
     assert.equal(new URL(page.url()).searchParams.has('register'), false)
     assert.equal(published.length, 1)
-    assert.equal(saves.length, 3)
-    assert.deepEqual(saves[0], saves[1])
-    assert.equal(saves[1].endpoints.length, 14)
+    assert.equal(saves.length, 4)
+    assert.deepEqual(saves[1], saves[2])
+    assert.equal(saves[2].endpoints.length, 14)
+    assert.match(keys[1], /^[0-9a-f-]{36}$/)
+    assert.equal(keys[1], keys[2], 'network retry changed the creation key')
+    assert.notEqual(keys[2], keys[3], 'next node reused the key')
     const [meter] = await api(page, url, 'nodes/types')
     assert.equal(meter.version, 1)
-    assert.deepEqual(saves[2], { action: 'create', id: '', revision: 0, name: '二号表', typeId: meter.id, version: 1, endpoints: [] })
+    assert.deepEqual(saves[3], { action: 'create', id: '', revision: 0, name: '二号表', typeId: meter.id, version: 1, endpoints: [] })
     const nodes = await api(page, url, 'nodes')
     assert.equal(nodes.length, 2)
     assert.notEqual(nodes[0].id, nodes[1].id)
@@ -169,16 +171,13 @@ async function checkWidth(browser, viewport) {
     await button(limited, '刷新类型').click()
     await choose(limited, '选择节点类型', '流量表 · 版本 1')
     await field(limited, '节点名称').fill('受限登记')
-    await button(limited, '预览登记影响').click()
-    const review = await settledDialog(limited, { name: '登记预览' })
     await limited.route('**/api/v1/nodes/save', r => r.abort('failed'), { times: 1 })
-    await button(review, '确认登记').click()
+    await button(limited, '保存节点').click()
     await limited.getByText(/请联系有查看权限的成员/).waitFor()
     await noOverflow(limited)
     assert.equal(await button(limited, '返回核对').count(), 0)
     await button(limited, '已核实未登记').click()
-    await button(limited, '预览登记影响').click()
-    await button(await settledDialog(limited, { name: '登记预览' }), '确认登记').click()
+    await button(limited, '保存节点').click()
     await text(limited, '已保存 受限登记 · 修订 1').waitFor()
     assert.equal(await limited.getByRole('link', { name: '查看新节点' }).count(), 0)
     assert.deepEqual(forbidden, [])
@@ -208,29 +207,26 @@ async function checkWidth(browser, viewport) {
     assert.equal(await field(page, '端点1端口').inputValue(), '22')
     await fill('端点1名称', 'SSH')
     await fill('端点1主机', 'ssh.example.org')
-    await preview()
-    await confirm('确认登记', '登记预览')
+    await click('保存节点')
     await text(page, '已保存 一号机 · 修订 1').waitFor()
     assert.equal(published.length, 2)
     assert.equal(saves.at(-1).endpoints[0].transport, 'ssh')
 
     // New releases cannot silently replace the selected contract, even if
-    // they appear after preview. Preserve historical pins only after review.
+    // they appear after selection. Preserve historical pins only after review.
     const row = page.locator('[data-list-row]').filter({ has: text(page, '一号表') })
     await button(row, '按同类新增').click()
     await text(page, '设备 · 流量表 · 版本 1').waitFor()
     await empty()
     await fill('节点名称', '三号表')
-    await preview()
     const before = saves.length
     await api(page, url, 'nodes/types/publish', { definition: { ...meter, name: '新流量表' } })
-    await confirm('确认登记', '登记预览')
+    await click('保存节点')
     await page.getByText(/原选版本 1，最新版本 2/).waitFor()
     assert.equal(saves.length, before)
-    assert.ok(await button(page, '预览登记影响').isDisabled())
+    assert.ok(await button(page, '保存节点').isDisabled())
     await click('沿用版本 1')
-    await preview()
-    await confirm('确认登记', '登记预览')
+    await click('保存节点')
     await text(page, '已保存 三号表 · 修订 1').waitFor()
     assert.equal(saves.at(-1).version, 1)
     await page.route('**/api/v1/nodes/types/version', r => r.fulfill({
@@ -240,7 +236,7 @@ async function checkWidth(browser, viewport) {
     await page.getByText(/无法核对原版本/).waitFor()
     await fill('节点名称', '准备切换')
     assert.equal(await button(page, '沿用版本 1').count(), 0)
-    assert.ok(await button(page, '预览登记影响').isDisabled())
+    assert.ok(await button(page, '保存节点').isDisabled())
     await click('改用版本 2')
     await text(page, '设备 · 新流量表 · 版本 2').waitFor()
     await click('添加端点')
@@ -259,15 +255,14 @@ async function checkWidth(browser, viewport) {
     await button(row, '按同类新增').click()
     await click('改用版本 2')
     await fill('节点名称', '回执丢失')
-    await preview()
     await page.route('**/api/v1/nodes/save', async r => {
       const response = await r.fetch()
       assert.equal(response.status(), 200)
       await r.abort('failed')
     }, { times: 1 })
-    await confirm('确认登记', '登记预览')
+    await click('保存节点')
     await page.getByText(/登记结果未确认/).waitFor()
-    assert.ok(await button(page, '预览登记影响').isDisabled())
+    assert.ok(await button(page, '保存节点').isDisabled())
     await click('返回核对')
     await text(page, '回执丢失').waitFor()
     assert.equal(saves.filter(v => v.name === '回执丢失').length, 1)
@@ -307,6 +302,7 @@ async function checkWidth(browser, viewport) {
       await page.goBack()
       await restored()
     }
+    assert.deepEqual(unexpected, [])
     assert.deepEqual(errors, [])
     await Promise.all([admin, page, limited].map(p => p.close()))
     console.log('Node intake at ' + viewport.width + ' px passed with two devices, SSH, retries, restrictions, pinned versions and list return')
