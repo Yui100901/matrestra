@@ -1,5 +1,5 @@
 import { useNavigation } from '../../patterns/Navigation'
-import ProductDefinitions from './ProductDefinitions'
+import { ProjectLink } from './ProjectLink'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Tag } from 'antd'
 import type { ArtifactEntry, ArtifactPage, Project } from '../../api/generated'
@@ -14,12 +14,13 @@ const stamp = (n: number) => new Date(n).toLocaleString()
 const labels: Record<string, string> = { file: '文件', directory: '目录', receive: '登记', verify: '复核', send: '发送前', deployed: '部署后' }
 
 const retention: Record<string, string> = {
-  age: '原件尚在 30 天保留期内', held: '原件已有部署、发布或迁移记录引用', plan: '有效的测试部署计划正在使用原件',
+  age: '原件尚在 30 天保留期内', held: '原件已有部署或迁移记录引用', plan: '有效的测试部署计划正在使用原件',
   graph: '执行图、规则或运行记录仍在引用原件',
 }
 
 export default function Artifacts({ client, project, id }: { client: Client, project: Project, id: string }) {
   const { replaceQuery } = useNavigation()
+  const showOutputs = () => replaceQuery(p => { p.delete('artifact'); p.set('panel','outputs') })
   const [page, set] = useState<ArtifactPage>()
   const [offset, move] = useState(0)
   const [selected, choose] = useState<ArtifactEntry>()
@@ -44,13 +45,11 @@ export default function Artifacts({ client, project, id }: { client: Client, pro
   const reload = () => { move(0); refresh(v => v + 1) }
   const ref = review && { projectId, id: review.id }
   return <div className={s.stack}>
-    {!id && <ProductDefinitions client={client} projectId={projectId} />}
+    <div className={s.actions}><ProjectLink project={projectId} panel="chains" label="返回执行图" /></div>
     {id && <div className={s.actions}><strong>指定产物</strong>
-      <Button onClick={() => replaceQuery(p => p.delete('artifact'))}>全部产物</Button>
+      <Button onClick={() => showOutputs()}>全部产物</Button>
     </div>}
-    <details open={!!id || undefined}>
-      <summary>历史产物</summary>
-    <Panel title="构建登记记录" extra={<Button disabled={busy} onClick={reload}>刷新台账</Button>}>
+    <Panel title="构建产物记录" extra={<Button disabled={busy} onClick={reload}>刷新台账</Button>}>
       {(failure || error) && <Alert type="error" title={failure || error} />}
       {!page && !failure && <LoadState state="loading" />}
       {page && <>
@@ -91,13 +90,12 @@ export default function Artifacts({ client, project, id }: { client: Client, pro
         {page?.canPrune && !selected.retained && selected.valid && <Button danger onClick={() => confirm(selected)}>清理原件</Button>}
       </div>
     </Panel>}
-    </details>
     {review && ref && <Sensitive client={client} title="确认清理原件" danger="永久删除以下原件，无法再用它部署或恢复。保留核验和审计记录。"
       acknowledge={() => client.call('deliveryPruneReview', { ref })}
       submit={async token => {
         await client.call('deliveryPrune', { ref, token })
         choose(undefined)
-        if (id) replaceQuery(p => p.delete('artifact'))
+        if (id) showOutputs()
         reload()
       }} close={() => confirm(undefined)}>
       <div className={s.note}>

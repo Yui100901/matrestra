@@ -100,7 +100,7 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
     ...quick, ...(settings && { settings: '环境变量' }), overview: '项目配置',
   }
   const panel = tab === 'delivery' ? deliveryPanel(params) : ''
-  const active = mainSection(panel || tab)
+  const active = panel === 'artifacts' && params.has('artifact') ? 'chains' : mainSection(panel || tab)
   function address(next: string, value: string) {
     const q = new URLSearchParams({ project: pinned ?? '' })
     if (!sections.includes(next)) { q.set('panel', next); next = 'delivery' }
@@ -214,6 +214,8 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
             <div className={s.actions}>
               <Button onClick={() => switchTo('resources')}>关联资源 · {refs.length}</Button>
               <PageLink to="servers" label="服务器管理" newTab />
+              {artifacts && allowed('delivery.protect') &&
+                <PageLink to="projects" params={{ project:current.id, tab:'delivery', panel:'protection' }} label="数据保护" />}
               {artifacts && allowed('delivery.migrate') &&
                 <PageLink to="projects" params={{ project:current.id, tab:'delivery', panel:'migrations' }} label="作业迁移" />}
             </div>

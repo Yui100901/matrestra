@@ -2,7 +2,7 @@
 // execution, approvals, host administration or a second project picker.
 export const projectPanels = {
   chains: '执行图', services: '服务', artifacts: '产物', repos: '仓库',
-  hooks: '变更触发', migrations: '作业迁移', builds: '构建记录', deploy: '部署记录',
+  protection: '数据保护', outputs: '构建产物记录', hooks: '变更触发', migrations: '作业迁移', builds: '构建记录', deploy: '部署记录',
 }
 const records: Record<string, string> = { build: 'builds', deployment: 'deploy', artifact: 'artifacts', repository: 'repos' }
 
@@ -29,7 +29,7 @@ export function requestedSection(params: URLSearchParams) {
 
 export function mainSection(name: string) {
   if (name === 'hooks') return 'repos'
-  if (name === 'builds' || name === 'deploy') return 'chains'
-  if (['resources', 'environments', 'migrations'].includes(name)) return 'overview'
+  if (name === 'builds' || name === 'deploy' || name === 'outputs') return 'chains'
+  if (['resources', 'environments', 'migrations', 'protection'].includes(name)) return 'overview'
   return name
 }

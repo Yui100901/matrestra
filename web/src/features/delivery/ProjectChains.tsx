@@ -337,6 +337,7 @@ export default function ProjectChains(props: Props) {
           <span>匹配当前草稿或最新发布版的固定目标和入口默认值。运行记录包含整条链的所有入口，实际落点请核对部署详情。</span>
         </div>}
         {!newForm && <Panel title={'项目执行链 · ' + (items?.length ?? 0)} extra={<div className={s.actions}>
+          {canReadArtifacts && <ProjectLink project={project.id} panel="outputs" label="构建产物记录" />}
           {create && !newForm && <Button type="primary" icon={<PlusOutlined />} onClick={() => start(true)}>新建执行链</Button>}
           <Button onClick={() => { void list.reload(); if (serviceTarget) { links.reload(); targets.reload() } }}>刷新</Button>
         </div>}>
