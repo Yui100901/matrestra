@@ -35,7 +35,7 @@ export default function Confirmation({ client, plan, detail, close, save }: Prop
       ? { verify: proof => client.call('productReview', { change: plan.change, proof }) }
       : { acknowledge: () => client.call('productReview', { change: plan.change }) })}
     submit={token => save(plan.change, token)}>
-    <Details values={[...summary(detail, plan.change),
+    <Details values={[...summary(detail, plan.change, plan.impact.deviceName),
       ['产品修订', plan.change.revision + ' → ' + plan.impact.nextRevision],
       ['影响安装', plan.impact.affected.length ? plan.impact.affected.join('、') : plan.impact.restored?.length ? '仅恢复准入' : '无现有安装受影响'],
       ...plan.impact.restored?.length ? [['恢复准入的安装', plan.impact.restored.join('、')] as [string, string]] : []]} />

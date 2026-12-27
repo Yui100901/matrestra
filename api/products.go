@@ -64,12 +64,14 @@ type ProductChange struct {
 	InstallationID string           `json:"installationId,omitempty"`
 }
 type ProductImpact struct {
-	Restored       []string `json:"restored,omitempty"`
-	RequiresProof  bool     `json:"requiresProof"`
-	Current        *Product `json:"current"`
-	Affected       []string `json:"affected"`
-	DeviceRevision int64    `json:"deviceRevision"`
-	NextRevision   int64    `json:"nextRevision"`
+	DeviceName         string   `json:"deviceName,omitempty"`
+	DeviceNodeRevision int64    `json:"deviceNodeRevision,omitempty"`
+	Restored           []string `json:"restored,omitempty"`
+	RequiresProof      bool     `json:"requiresProof"`
+	Current            *Product `json:"current"`
+	Affected           []string `json:"affected"`
+	DeviceRevision     int64    `json:"deviceRevision"`
+	NextRevision       int64    `json:"nextRevision"`
 }
 type ProductReview struct {
 	Change ProductChange `json:"change"`

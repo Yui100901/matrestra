@@ -4,7 +4,7 @@ import { generateKeyPairSync } from 'node:crypto'
 import { commands } from './commerce.mjs'
 import { productSaves } from './product-saves.mjs'
 import { launch, withHost } from './runtime.mjs'
-import { acknowledge, api, apply, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, text } from './live.mjs'
+import { acknowledge, api, apply, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, settledDialog, text, verifyCopy } from './live.mjs'
 
 const browser = await launch()
 try {
@@ -32,6 +32,11 @@ try {
     const pub = generateKeyPairSync('ed25519').publicKey.export({ format: 'jwk' }).x
     const { device } = await save('devices', { action: 'enroll', nodeId: node.id, nodeRevision: node.revision,
       publicKey: pub, minutes: 10 })
+    const twin = await api(editor, url, 'nodes/save', {
+      change: { action: 'create', name: '工作站甲', typeId: definition.id, version: 1, endpoints: [] },
+    })
+    await save('devices', { action: 'enroll', nodeId: twin.id, nodeRevision: twin.revision,
+      publicKey: generateKeyPairSync('ed25519').publicKey.export({ format: 'jwk' }).x, minutes: 10 })
     const hidden = await save('products', { action: 'create', name: '隐藏产品' })
     const confirm = async (identity = false) => {
       await button(editor, '预览变更').click()
@@ -67,7 +72,16 @@ try {
     await choose(editor, '接入设备', '工作站甲 · ' + device.id)
     await noOverflow(editor)
     await choose(editor, '目标版本', '2.0')
-    await confirm()
+    const [installation] = await Promise.all([editor.waitForRequest('**/api/v1/products/preview'), button(editor, '预览变更').click()])
+    const selected = installation.postDataJSON()
+    assert.equal(selected.deviceId, device.id)
+    const installReview = await settledDialog(editor)
+    await installReview.getByText('工作站甲', { exact: false }).waitFor()
+    await verifyCopy(editor, '复制产品编号', selected.id, installReview)
+    await verifyCopy(editor, '复制版本编号', selected.releaseId, installReview)
+    await verifyCopy(editor, '复制设备编号', device.id, installReview)
+    await noOverflow(editor)
+    await acknowledge(editor, '/products/review')
     await text(editor, '已安装').waitFor()
     assert.equal(await button(editor, '节点详情').count(), 0)
     await api(editor, url, 'nodes/detail', { id: node.id }, 403)

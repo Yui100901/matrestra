@@ -255,6 +255,12 @@ func (s *Service) validateInstallation(ctx context.Context, tx *sql.Tx, space st
 	}
 	x.Install.NodeID = device.NodeID
 	x.Impact.DeviceRevision = device.Revision
+	// Only the selected device, after the same identity.read check as the
+	// enrollment picker. Bind node renames to both preview and consumption.
+	if c.Action == "install" {
+		x.Impact.DeviceName = n.Name
+		x.Impact.DeviceNodeRevision = n.Revision
+	}
 	if c.Action == "uninstall" {
 		return nil
 	}
