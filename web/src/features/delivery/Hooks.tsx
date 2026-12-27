@@ -3,7 +3,7 @@ import { DeliveryLink } from './Prerequisites'
 import { PageLink } from '../../patterns/Navigation'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input, InputNumber, Select, Tag } from 'antd'
-import type { GraphRule, Project, RepoHooks, RepoTrigger } from '../../api/generated'
+import type { GraphRule, Project, Proof, RepoHookCommand, RepoHookImpact, RepoHooks, RepoTrigger } from '../../api/generated'
 import { Client } from '../../api/client'
 import { LoadState, Panel } from '../../ui'
 import { useAction } from '../../patterns/useAction'
@@ -21,7 +21,7 @@ const states: Record<string, string> = {
   unchanged: '提交无变化', baseline: '已记录基线', age: '事件过期', cooldown: '处于冷却期', running: '运行中',
 }
 const blank = (projectId: string, alias: string): RepoTrigger => ({
-  projectId, id: '', revision: 0, rule: { id: '', revision: 0 }, alias, enabled: true, input: '', credentialId: '', version: 1, method: 'hook', seconds: 0,
+  projectId, id: '', revision: 0, rule: { id: '', revision: 0 }, alias, enabled: false, input: '', credentialId: '', version: 1, method: 'hook', seconds: 0,
 })
 
 export default function Hooks({ client, project }: { client: Client, project: Project }) {
@@ -29,11 +29,14 @@ export default function Hooks({ client, project }: { client: Client, project: Pr
   const [needle, search] = useState('')
   const [aliases, options] = useState<string[]>([])
   const [draft, edit] = useState<RepoTrigger>()
-  const [review, confirm] = useState<RepoTrigger>()
+  const [review, confirm] = useState<{ command: RepoHookCommand, impact: RepoHookImpact }>()
+  const trigger = review?.command.trigger
+  const poll = review?.command.action === 'poll'
+  const enabling = trigger?.enabled && !poll
   useDraft(!!draft)
   const [rules, list] = useState<GraphRule[]>([])
   const [notice, report] = useState('')
-  const { busy, run, error } = useAction()
+  const { busy, run, error, clear } = useAction()
   const graphs = useRead(client, 'graphList', !!draft)
   async function reload(delivery = needle) {
     const hooks = await client.call('repoHooks', { projectId: project.id, delivery })
@@ -42,6 +45,16 @@ export default function Hooks({ client, project }: { client: Client, project: Pr
     set(hooks)
   }
   useEffect(() => { void run(() => reload('')) }, [project.id, client])
+  const prepare = (command: RepoHookCommand) => run(async () => {
+    report('')
+    confirm({ command, impact: await client.call('repoHookPreview', command) })
+  })
+  const save = async (value: RepoTrigger, token?: string) => {
+    const updated = await client.call('repoHookApply', { trigger: value, token })
+    edit(undefined)
+    report(updated.enabled ? '变更入口已启用。' : '已保存停用配置，不会受理新投递或定时轮询。')
+    await reload()
+  }
   const issuer = 'git.' + project.id + '.' + (draft?.alias || '')
   function update(change: Partial<RepoTrigger>) {
     if (draft) edit({ ...draft, ...change })
@@ -49,7 +62,7 @@ export default function Hooks({ client, project }: { client: Client, project: Pr
   return <div className={s.stack}>
     {error && <Alert type="error" title={error} />}
     {notice && <Alert type="info" title={notice} />}
-    <Panel title="变更入口" extra={data?.canManage && !draft && <Button disabled={!aliases.length} onClick={() => { list([]); edit(blank(project.id, aliases[0] || '')) }}>新建绑定</Button>}>
+    <Panel title="变更入口" extra={data?.canManage && !draft && <Button disabled={!aliases.length} onClick={() => { clear(); report(''); list([]); edit(blank(project.id, aliases[0] || '')) }}>新建绑定</Button>}>
       {data?.canManage && !draft && !aliases.length && <NextStep kind="required"
         message="新建绑定需要先在「项目仓库」登记跟踪分支或标签的仓库。固定提交不会触发变更。"
         action={<DeliveryLink project={project.id} panel="repos" />} />}
@@ -61,7 +74,8 @@ export default function Hooks({ client, project }: { client: Client, project: Pr
             onChange={method => update({ method, version: method === 'hook' ? 1 : 0, seconds: method === 'hook' ? 0 : 60, credentialId: '' })} /></div>
         </div>
         <div className={s.note}>
-          先在执行图中发布并启用 WEBHOOK 规则，设置来源标识
+          {draft.enabled ? '当前绑定仍在运行。只想保存草稿时，请先取消编辑并暂停绑定。' : '可先保存停用草稿，稍后补充规则和签名凭据。保存不会运行或授权。'}
+          <div>启用前请在执行图中发布并启用 WEBHOOK 规则，设置来源标识</div>
           <div className={s.code}>{issuer}</div>
           {draft.method === 'hook' && <div className={s.code}>签名凭据　integration · job · hook.{project.id}.{draft.alias}</div>}
         </div>
@@ -71,36 +85,37 @@ export default function Hooks({ client, project }: { client: Client, project: Pr
               list((await client.call('graphRules', { id, version: 0 })).rules)
               update({ rule: { id: '', revision: 0 } })
             })} /></div>
-          <div className={s.field}>匹配规则<Select aria-label="匹配规则" value={draft.rule.id || undefined}
+          <div className={s.field}>匹配规则<Select aria-label="匹配规则" allowClear value={draft.rule.id || undefined}
             options={rules.filter(r => r.enabled && r.spec.source === 'WEBHOOK' && r.spec.issuer === issuer).map(r => ({ label: r.spec.entry + ' · v' + r.spec.version + ' · ' + r.id, value: r.id }))}
-            onChange={id => update({ rule: { id, revision: rules.find(r => r.id === id)?.revision || 0 } })} /></div>
+            onChange={id => update({ rule: { id: id || '', revision: rules.find(r => r.id === id)?.revision || 0 } })} /></div>
           <label className={s.field}>接收锁定版本的入口参数<Input placeholder="可选" value={draft.input} onChange={e => update({ input: e.target.value })} /></label>
           {draft.method === 'hook' ? <>
             <label className={s.field}>签名凭据标识<Input value={draft.credentialId} onChange={e => update({ credentialId: e.target.value })} /></label>
-            <div className={s.field}>凭据版本<InputNumber aria-label="凭据版本" min={1} precision={0} value={draft.version} onChange={v => update({ version: v || 1 })} /></div>
+            <div className={s.field}>凭据版本<InputNumber aria-label="凭据版本" min={1} precision={0} value={draft.version || 1} onChange={v => update({ version: v || 1 })} /></div>
           </> : <div className={s.field}>轮询间隔（秒）<InputNumber aria-label="轮询间隔" min={30} max={86400} precision={0} value={draft.seconds} onChange={v => update({ seconds: v || 60 })} /></div>}
         </div>
         <div className={s.actions}>
-          <Button type="primary" disabled={!draft.rule.id || draft.method === 'hook' && !draft.credentialId} onClick={() => confirm({ ...draft, enabled: true })}>复核启用</Button>
-          <Button onClick={() => edit(undefined)}>取消</Button>
+          {!draft.enabled && <Button type="primary" loading={busy} disabled={!draft.alias || !!draft.input && !draft.rule.id}
+            onClick={() => void run(() => save({ ...draft, version: draft.credentialId ? draft.version || 1 : 0 }))}>保存停用草稿</Button>}
+          <Button danger disabled={busy || !draft.rule.id || draft.method === 'hook' && !draft.credentialId}
+            onClick={() => void prepare({ trigger: { ...draft, version: draft.credentialId ? draft.version || 1 : 0, enabled: true } })}>
+            {draft.enabled ? '更新并启用' : '保存并启用'}
+          </Button>
+          <Button disabled={busy} onClick={() => { clear(); edit(undefined) }}>取消</Button>
         </div>
       </div> : data?.triggers.length ? data.triggers.map(v => <div key={v.id} className={s.row}>
         <div className={s.grow}>
           <strong>{v.alias}</strong> · {v.method === 'hook' ? 'Gitea Hook' : '每 ' + v.seconds + ' 秒轮询'} <Tag>{v.enabled ? '已启用' : '已暂停'}</Tag>
-          {v.method === 'hook' && data.canManage && <div className={s.code}>/hooks/gitea/{v.id}</div>}
-          <div>规则 <CopyableID value={v.rule.id} label="复制规则编号" /> · 修订 {v.rule.revision}</div>
+          {v.method === 'hook' && v.enabled && data.canManage && <div className={s.code}>/hooks/gitea/{v.id}</div>}
+          {v.rule.id ? <div>规则 <CopyableID value={v.rule.id} label="复制规则编号" /> · 修订 {v.rule.revision}</div> : <span>尚未绑定规则</span>}
         </div>
         {data.canManage && <>
-          {v.method === 'poll' && v.enabled && <Button loading={busy} onClick={() => void run(async () => {
-            const row = await client.call('repoPoll', { id: v.id, revision: v.revision }).catch(checkoutFailure)
-            report(states[row.decision] || row.decision)
-            await reload()
-          })}>立即轮询</Button>}
-          {v.enabled && <Button aria-label="暂停" onClick={() => confirm({ ...v, enabled: false })}>暂停</Button>}
-          <Button onClick={() => { list([]); edit(v) }}>修改绑定</Button>
+          {v.method === 'poll' && v.enabled && <Button disabled={busy} onClick={() => void prepare({ trigger: v, action: 'poll' })}>立即轮询</Button>}
+          {v.enabled && <Button disabled={busy} aria-label="暂停" onClick={() => void prepare({ trigger: { ...v, enabled: false } })}>暂停</Button>}
+          <Button disabled={busy} onClick={() => { clear(); report(''); list([]); edit(v) }}>修改绑定</Button>
         </>}
       </div>) : data && (!data.canManage || !!aliases.length) && <NextStep kind={data.canManage ? 'required' : 'readonly'}
-        message={data.canManage ? '为该仓库准备已启用的 Webhook 执行图规则，再新建绑定。' : '请向项目管理员申请变更入口管理权限。'}
+        message={data.canManage ? '可先保存停用草稿。启用前需准备匹配的 Webhook 执行图规则。' : '请向项目管理员申请变更入口管理权限。'}
         action={data.canManage && <PageLink to="engine" label="前往执行图" />} />}
     </Panel>
     <Panel title="投递与运行">
@@ -119,14 +134,31 @@ export default function Hooks({ client, project }: { client: Client, project: Pr
         </div>
       </div>)}
     </Panel>
-    {review && <Sensitive client={client} title="复核变更入口" danger={review.enabled ? '匹配的事件将按当前身份触发已发布版本。' : '停用后未开始的投递将被阻断。'}
-      verify={proof => client.call('repoHookReview', { trigger: review, proof })}
+    {review && trigger && <Sensitive client={client} title={poll ? '确认立即轮询' : enabling ? '启用自动执行' : '暂停变更入口'}
+      danger={poll ? '现在拉取代码。首次只记录基线，此后检测到变化时可能启动真实流程。'
+        : enabling ? '匹配的推送或定时轮询将以当前成员身份触发已发布的执行图，可能派发远端作业。启用轮询时将重新建立基线。'
+          : '停止受理新投递和定时轮询。已受理但尚未开始的投递将被阻止，已运行的作业不受影响。'}
+      {...(enabling
+        ? { verify: (proof: Proof) => client.call('repoHookReview', { ...review.command, proof }) }
+        : { acknowledge: () => client.call('repoHookReview', review.command) })}
+      unchanged={async () => JSON.stringify(await client.call('repoHookPreview', review.command)) === JSON.stringify(review.impact)}
       submit={async token => {
-        await client.call('repoHookApply', { trigger: review, token })
-        edit(undefined)
+        if (!poll) return save(trigger, token)
+        const row = await client.call('repoPoll', { id: trigger.id, revision: trigger.revision, token }).catch(checkoutFailure)
+        report(states[row.decision] || row.decision)
         await reload()
       }} close={() => confirm(undefined)}>
-      <div className={s.note}>{review.alias} · {review.method} · 规则 {review.rule.id} · 修订 {review.rule.revision}</div>
+      <div className={s.note}>
+        <strong>{project.name} · {trigger.alias} · {trigger.method === 'hook' ? 'Gitea Hook' : '每 ' + trigger.seconds + ' 秒轮询'}</strong>
+        <div>仓库修订 {review.impact.sourceRevision} · {review.impact.origin} · {review.impact.kind} {review.impact.ref}</div>
+        {trigger.id && <div>绑定 {trigger.id} · 修订 {trigger.revision}</div>}
+        <div>执行成员 {review.impact.member}</div>
+        {review.impact.previousMember && review.impact.member !== review.impact.previousMember && <div>原绑定成员 {review.impact.previousMember}</div>}
+        <div>规则 {trigger.rule.id} · 修订 {trigger.rule.revision}</div>
+        {trigger.input && <div>锁定版本入口参数 {trigger.input}</div>}
+        {trigger.credentialId && <div>签名凭据 {trigger.credentialId} · 版本 {trigger.version}</div>}
+        {poll && <div>当前基线 {review.impact.last || '尚未建立'}</div>}
+      </div>
     </Sensitive>}
   </div>
 }
