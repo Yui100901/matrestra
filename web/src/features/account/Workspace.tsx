@@ -36,7 +36,7 @@ const pages: (Entry & { href: string })[] = [
   { id: 'grant-groups', label: '授权组', icon: <TeamOutlined />, permission: 'iam.bindings', Page: GrantGroups },
   { id: 'delegation', label: '委派上限', icon: <KeyOutlined />, permission: ['iam.delegation', 'iam.limits_read'], Page: Delegation },
   { id: 'effective', label: '权限试算', icon: <SearchOutlined />, permission: ['iam.bindings', 'iam.effective_read'], Page: Effective,
-    available: account => account.permissions.includes('iam.effective_read') ||
+    available: (account: Account) => account.permissions.includes('iam.effective_read') ||
       account.permissions.includes('iam.bindings') && account.permissions.includes('iam.members') },
   { id: 'audit', label: '空间审计', icon: <HistoryOutlined />, permission: 'platform.audit', Page: Audit },
   { id: 'spaces', label: '空间管理', icon: <BankOutlined />, permission: 'platform.spaces', Page: Spaces },
