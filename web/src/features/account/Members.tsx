@@ -143,7 +143,7 @@ function Profile(props: Person) {
     </Panel>
     <MemberAccess {...props} />
     {edit === 'name' && <Rename client={client} refresh={refresh} target={m} close={close} />}
-    {edit === 'password' && m.canResetPassword && <ResetPassword client={client} refresh={refresh} target={m} close={close} />}
+    {edit === 'password' && m.canResetPassword && <ResetPassword client={client} refresh={refresh} space={space} target={m} close={close} />}
     <Review title={m.enabled ? '禁用成员' : '启用成员'} action={m.enabled ? '确认禁用' : '确认启用'}
       open={edit === 'status'} close={close} danger={m.enabled ? '将立即撤销该成员在当前空间的会话' : undefined}
       disabled={busy} error={error} confirm={() => void run(update)}>

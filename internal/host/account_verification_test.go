@@ -258,3 +258,87 @@ func TestHTTPGrantPreviewRechecksAuthority(t *testing.T) {
 		}
 	}
 }
+
+func TestMemberRecoveryChecksTargetBeforeProof(t *testing.T) {
+	h := rolesFixture(t)
+	target, session := h.account(t, "target")
+	in := api.MemberPasswordReview{
+		Change: api.MemberPassword{ID: target.ID, Revision: target.Revision + 1, Temporary: testSecret + "-temporary"},
+		Proof:  api.Proof{Password: testSecret + "-wrong"},
+	}
+	// This command is stale regardless of the identity proof. Reject it
+	// without treating the stale view as a failed account verification.
+	if _, err := h.s.ReviewMemberPassword(h.admin, in); !errors.Is(err, app.ErrConflict) {
+		t.Fatal("stale target should take precedence", err)
+	}
+	in.Change.Revision = target.Revision
+	in.Change.Temporary = ""
+	if _, err := h.s.ReviewMemberPassword(h.admin, in); !errors.Is(err, app.ErrInvalid) {
+		t.Fatal("invalid temporary password", err)
+	}
+	in.Change.Temporary = testSecret + "-temporary"
+	_, editor, _ := h.operator(t, "editor", "iam.members")
+	if _, err := h.s.ReviewMemberPassword(editor, in); !errors.Is(err, app.ErrDenied) {
+		t.Fatal("directory editor could review a reset", err)
+	}
+	var attempts int
+	if err := h.db.Read().QueryRow("SELECT count(*) FROM sign_in_limits").Scan(&attempts); err != nil || attempts != 0 {
+		t.Fatal("unexpected proof attempt", attempts, err)
+	}
+	if _, err := h.s.Me(session); err != nil {
+		t.Fatal("target lost its session", err)
+	}
+}
+
+func TestHTTPMemberRecoveryPreview(t *testing.T) {
+	h := rolesFixture(t)
+	target, session := h.account(t, "target")
+	editor, actor, _ := h.operator(t, "editor", "iam.members")
+	if _, err := h.s.CreateSpace(h.admin, api.CreateSpace{Slug: "west", Name: "西部"}); err != nil {
+		t.Fatal(err)
+	}
+	c := h.server(t)
+	c.secrets = append(c.secrets, testSecret)
+	_, admin := c.send("/api/v1/login", api.Login{Space: "east", Handle: "admin", Password: testSecret}, "", 200)
+	_, west := c.send("/api/v1/login", api.Login{Space: "west", Handle: "admin", Password: testSecret}, "", 200)
+	const path = "/api/v1/iam/members/password/preview"
+	in := api.MemberPasswordTarget{ID: target.ID, Revision: target.Revision}
+	c.send(path, in, "", 401)
+	c.send(path, in, west, 403)
+	c.send(path, in, admin, 401, "X-Matrestra-Space", "stale")
+	c.send(path, api.MemberPasswordTarget{ID: target.ID}, admin, 400)
+	c.send(path, api.MemberPasswordTarget{Revision: target.Revision}, admin, 400)
+	c.send(path, api.MemberPasswordTarget{ID: target.ID, Revision: target.Revision + 1}, admin, 409)
+	c.send(path, api.MemberPasswordTarget{ID: editor.ID, Revision: editor.Revision}, admin, 403)
+	// Preview must not accept either an operator proof or a temporary password.
+	for _, key := range []string{"temporary", "proof", "token"} {
+		c.send(path, map[string]any{"id": in.ID, "revision": in.Revision, key: "unused"}, admin, 400)
+	}
+	before := h.snapshot(t).Revision
+	data, _ := c.send(path, in, admin, 200)
+	var fields map[string]any
+	if err := json.Unmarshal(data, &fields); err != nil || len(fields) != 1 || fields["ok"] != true {
+		t.Fatal("preview should only return eligibility", err)
+	}
+	if got := h.snapshot(t).Revision; got != before {
+		t.Fatal("preview changed space revision")
+	}
+	var tickets int
+	if err := h.db.Read().QueryRow("SELECT count(*) FROM iam_confirmations").Scan(&tickets); err != nil || tickets != 0 {
+		t.Fatal("preview issued a ticket", tickets, err)
+	}
+	if err := h.s.PreviewMemberPassword(actor, in); !errors.Is(err, app.ErrDenied) {
+		t.Fatal("directory-only preview", err)
+	}
+	// Receipt of a valid preview cannot prevent a protected assignment from
+	// taking effect before the administrator submits their proof.
+	h.bind(t, target, h.builtin(t, "space_admin"), domain.Whole)
+	c.send(path, in, admin, 403)
+	cmd := api.MemberPassword{ID: in.ID, Revision: in.Revision, Temporary: testSecret + "-new"}
+	c.send("/api/v1/iam/members/password/review", api.MemberPasswordReview{
+		Change: cmd, Proof: api.Proof{Password: testSecret},
+	}, admin, 403)
+	if _, err := h.s.Me(session); err != nil {
+		t.Fatal("preview revoked a session", err)
+	}
+}

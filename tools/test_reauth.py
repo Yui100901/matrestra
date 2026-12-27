@@ -1,4 +1,4 @@
-"""Report additions to the review inventory without freezing historical call counts."""
+"""Track the live review inventory separately from its historical baseline."""
 import re
 import unittest
 from collections import Counter, defaultdict
@@ -10,6 +10,8 @@ INVENTORY = ROOT / "docs/verification/reauth.md"
 AUTH_CALLS = {
     "bootstrap", "login", "password", "skipPasswordPrompt", "addMember", "emailVerify",
     "beginAuthenticator", "enableAuthenticator", "disableAuthenticator", "cancelAuthenticator",
+    "authenticator", "memberPasswordPreview", "memberPasswordApply", "cancelConfirmation",
+    "sessions", "revoke", "switchSpace", "logout", "updateMember",
 }
 GATES = {
     "Confirm", "Consume", "Acknowledge", "ConsumeImpact", "claimFactor", "setFactor",
@@ -49,7 +51,9 @@ def web_marks(source):
     yield from re.findall(r'"(current-password|new-password|one-time-code)"', code)
     for _ in re.finditer(r'\b(?:value|name)\s*=\s*[{"]\s*(?:code|totp|otp|oneTimeCode)\b', code, re.I):
         yield "code"
-    for action in re.findall(r'\.\s*call\s*\(\s*"(\w+)"', code):
+    actions = re.findall(r'\.\s*call\s*\(\s*"(\w+)"', code)
+    actions += re.findall(r'\buse(?:Query|Read)\s*\(\s*[\w.]+\s*,\s*"(\w+)"', code)
+    for action in actions:
         if action.endswith(("Review", "ReviewCheck")) or action in AUTH_CALLS:
             yield action
 
@@ -103,15 +107,23 @@ def tables(document):
 
 
 def registrations(rows):
+    # Keep retired baseline locations legible in the inventory, but never
+    # let them silently authorize a new occurrence in the same function.
+    def active(value):
+        return not (value.startswith("~~") and value.endswith("~~"))
+
     known = Counter()
     for _, page, _, review, _, issue, consume in rows["工单"]:
-        path = "web/src/features/" + page
-        known[path, "Sensitive"] += 1
-        known[path, review] += 1
-        known["internal/modules/" + issue, "Confirm"] += 1
-        known["internal/modules/" + consume, "Consume"] += 1
+        if active(page):
+            path = "web/src/features/" + page
+            known[path, "Sensitive"] += 1
+            known[path, review] += 1
+        if active(issue):
+            known["internal/modules/" + issue, "Confirm"] += 1
+        if active(consume):
+            known["internal/modules/" + consume, "Consume"] += 1
     for site, marks, _ in rows["文件或函数"]:
-        known.update((site, mark) for mark in marks.split())
+        known.update((site, mark) for mark in marks.split() if active(mark))
     return known
 
 
@@ -135,12 +147,41 @@ class ReauthInventoryTest(unittest.TestCase):
             self.assertTrue(all(row), row)
         for review, action, before, effect, target, check, result in branches:
             self.assertTrue(target.startswith(("直接", "预览", "确认", "重验", "阻止")), (review, action))
+            if target.startswith("重验"):
+                self.assertRegex(target, r"^重验，\S+", (review, action))
 
-    def test_new_sites_need_review(self):
-        additions = scan() - registrations(self.rows)
-        if additions:
-            lines = [f"{site}  {mark}  +{n}" for (site, mark), n in sorted(additions.items())]
-            self.fail("未登记的验证入口，请核对动作和风险并更新 docs/verification/reauth.md\n" + "\n".join(lines))
+    def test_summary_matches_actions(self):
+        review_issue = {row[3]: row[0] for row in self.rows["工单"]}
+        counts = Counter((review_issue[row[0]], row[4][:2]) for row in self.rows["复核接口"])
+        summary = self.rows["领域"]
+        self.assertEqual({row[0].split()[0] for row in summary[:-1]}, set(review_issue.values()))
+        for label, *totals in summary[:-1]:
+            issue = label.split()[0]
+            actions = [counts[issue, kind] for kind in ("直接", "预览", "确认", "重验", "阻止")]
+            pairs = sum(owner == issue for owner in review_issue.values())
+            self.assertEqual(list(map(int, totals)), [pairs, *actions, sum(actions)], issue)
+        sums = [sum(int(row[i]) for row in summary[:-1]) for i in range(1, 8)]
+        self.assertEqual(list(map(int, summary[-1][1:])), sums)
+
+    def test_retired_baseline_is_not_an_allowance(self):
+        rows = {
+            "工单": [["#1", "~~Old.tsx~~", "—", "itemReview", "save",
+                    "~~old.go#Review~~", "live.go#Apply"]],
+            "文件或函数": [["file.go#Verify", "Verify ~~claimFactor~~", "moved"]],
+        }
+        self.assertEqual(registrations(rows), {
+            ("internal/modules/live.go#Apply", "Consume"): 1,
+            ("file.go#Verify", "Verify"): 1,
+        })
+
+    def test_sites_match_inventory(self):
+        # A stale allowance could hide a future addition at the same site.
+        changes = scan()
+        changes.subtract(registrations(self.rows))
+        lines = [f"{site}  {mark}  {n:+d}" for (site, mark), n in sorted(changes.items()) if n]
+        if lines:
+            self.fail("验证入口变动，请登记新增项（+）或标记已退出的位置（-），"
+                      "并复核 docs/verification/reauth.md 中的动作和风险\n" + "\n".join(lines))
 
     def test_web_detection(self):
         marks = Counter(web_marks("""
@@ -155,10 +196,15 @@ class ReauthInventoryTest(unittest.TestCase):
             <input autoComplete="one-time-code" value={code} />
             <Input.OTP />
             <IdentityReview /> <ImpactReview />
+            useRead(client, 'authenticator')
+            useQuery(props.client, 'memberPasswordPreview', target)
+            api.call('cancelConfirmation', {token})
+            useRead(client, 'members')
         """))
         self.assertEqual(marks, {
             "Sensitive": 2, "firstReview": 1, "Password": 2, "current-password": 1,
             "one-time-code": 1, "code": 2, "IdentityReview": 1, "ImpactReview": 1,
+            "authenticator": 1, "memberPasswordPreview": 1, "cancelConfirmation": 1,
         })
 
     def test_independent_checks(self):

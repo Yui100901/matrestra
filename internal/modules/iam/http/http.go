@@ -146,6 +146,7 @@ func Mount(ctx context.Context, r chi.Router, s *app.Service) {
 	r.Get(paths["members"], httpx.Get(s.Members))
 	r.Post(paths["addMember"], httpx.Post(s.AddMember))
 	r.Post(paths["renameMember"], httpx.Change(s.RenameMember))
+	r.Post(paths["memberPasswordPreview"], httpx.Change(s.PreviewMemberPassword))
 	r.Post(paths["memberPasswordReview"], httpx.Post(s.ReviewMemberPassword))
 	r.Post(paths["memberPasswordApply"], httpx.Change(s.ApplyMemberPassword))
 	r.Post(paths["updateMember"], httpx.Change(s.UpdateMember))

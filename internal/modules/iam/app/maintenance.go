@@ -158,25 +158,55 @@ type recovery struct {
 	Epoch     int64
 }
 
+func (s *Service) recoveryTarget(ctx context.Context, tx *sql.Tx, a access.Subject, id string, revision int64) (memberTarget, error) {
+	if id == "" || revision < 1 {
+		return memberTarget{}, ErrInvalid
+	}
+	targets, err := s.recoverable(ctx, tx, a, id)
+	if err != nil {
+		return memberTarget{}, err
+	}
+	m, ok := targets[id]
+	if !ok {
+		return memberTarget{}, ErrDenied
+	}
+	if m.revision != revision {
+		return memberTarget{}, ErrConflict
+	}
+	return m, nil
+}
+
+func (s *Service) PreviewMemberPassword(ctx context.Context, in api.MemberPasswordTarget) error {
+	return s.run(ctx, "members.password.preview", "iam.members", func(ctx context.Context, tx *sql.Tx, a identity) error {
+		_, err := s.recoveryTarget(ctx, tx, a.subject(), in.ID, in.Revision)
+		return err
+	})
+}
+
 func (s *Service) recovery(ctx context.Context, tx *sql.Tx, a access.Subject, in api.MemberPassword) (recovery, error) {
-	if in.ID == "" || !validPassword(in.Temporary) {
+	if !validPassword(in.Temporary) {
 		return recovery{}, ErrInvalid
 	}
-	targets, err := s.recoverable(ctx, tx, a, in.ID)
+	m, err := s.recoveryTarget(ctx, tx, a, in.ID, in.Revision)
 	if err != nil {
 		return recovery{}, err
-	}
-	m, ok := targets[in.ID]
-	if !ok {
-		return recovery{}, ErrDenied
-	}
-	if m.revision != in.Revision {
-		return recovery{}, ErrConflict
 	}
 	return recovery{Change: in, Principal: m.principal, Epoch: m.epoch}, nil
 }
 
+// Check the actual command before either password derivation. The
+// preview is optional and an earlier success is never used as authority.
+func (s *Service) checkRecovery(ctx context.Context, action string, change api.MemberPassword) error {
+	return s.run(ctx, action, "iam.members", func(ctx context.Context, tx *sql.Tx, a identity) error {
+		_, err := s.recovery(ctx, tx, a.subject(), change)
+		return err
+	})
+}
+
 func (s *Service) ReviewMemberPassword(ctx context.Context, in api.MemberPasswordReview) (api.Ticket, error) {
+	if err := s.checkRecovery(ctx, "members.password.review", in.Change); err != nil {
+		return api.Ticket{}, err
+	}
 	return s.Confirm(ctx, in.Proof, resetPassword, "iam.members", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
 		return s.recovery(ctx, tx, a, in.Change)
 	})
@@ -185,10 +215,7 @@ func (s *Service) ReviewMemberPassword(ctx context.Context, in api.MemberPasswor
 func (s *Service) ApplyMemberPassword(ctx context.Context, in api.MemberPasswordApply) error {
 	// Run Argon2 outside the writer, after checking access. Revalidate
 	// the actor, the exact command and both identity revisions at commit.
-	if err := s.run(ctx, resetPassword, "iam.members", func(ctx context.Context, tx *sql.Tx, a identity) error {
-		_, err := s.recovery(ctx, tx, a.subject(), in.Change)
-		return err
-	}); err != nil {
+	if err := s.checkRecovery(ctx, resetPassword, in.Change); err != nil {
 		return err
 	}
 	salt, hash, err := s.password(ctx, in.Change.Temporary)

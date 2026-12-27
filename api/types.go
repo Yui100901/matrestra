@@ -353,6 +353,7 @@ var Endpoints = []Endpoint{
 	{"members", "GET", "/api/v1/iam/members", []Member{}, nil},
 	{"addMember", "POST", "/api/v1/iam/members", Member{}, AddMember{}},
 	{"renameMember", "POST", "/api/v1/iam/members/rename", Done{}, RenameMember{}},
+	{"memberPasswordPreview", "POST", "/api/v1/iam/members/password/preview", Done{}, MemberPasswordTarget{}},
 	{"memberPasswordReview", "POST", "/api/v1/iam/members/password/review", Ticket{}, MemberPasswordReview{}},
 	{"memberPasswordApply", "POST", "/api/v1/iam/members/password/apply", Done{}, MemberPasswordApply{}},
 	{"updateMember", "POST", "/api/v1/iam/members/status", Done{}, UpdateMember{}},

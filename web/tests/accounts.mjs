@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { observeSpaces, switchAfterCheck } from './space-picker.mjs'
 import { api, apply, field, settledDialog, verify } from './live.mjs'
+import { memberSaves } from './member-saves.mjs'
 import { launch, withHost } from './runtime.mjs'
 
 const password = () => randomBytes(18).toString('hex')
@@ -41,18 +42,44 @@ function observeRequests(page) {
 }
 
 async function checkSessionRevocation(person, other, url) {
-  const calls = observeRequests(person)
-  const dialog = person.getByRole('dialog', { name: '撤销登录会话' })
-  await button(person, '撤销').click()
-  await button(dialog, '取消').click()
-  await dialog.waitFor({ state: 'hidden' })
+  const sessions = () => api(person, url, 'me/sessions')
+  const before = await sessions()
+  assert.equal(before.length, 2)
+  const current = before.find(item => item.current)
+  const target = before.find(item => !item.current)
+  assert.ok(current && target && target.id !== current.id)
+  const open = async () => {
+    await button(person, '撤销').click()
+    const dialog = await settledDialog(person, { name: '撤销登录会话', exact: true })
+    await text(dialog, '该会话将立即失效').waitFor()
+    await noOverflow(person)
+    return dialog
+  }
+  const cancelled = observeRequests(person)
+  const first = await open()
+  await button(first, '取消').click()
+  await first.waitFor({ state: 'hidden' })
+  assert.deepEqual(cancelled(), [])
   assert.equal((await api(other, url, 'me')).member.handle, 'reader')
-  await button(person, '撤销').click()
-  await button(dialog, '确认撤销').click()
+
+  // Check the response separately from the list so that a missed click,
+  // a rejected command and a stale render fail at different assertions.
+  const submitted = observeRequests(person)
+  const second = await open()
+  const [reply] = await Promise.all([
+    person.waitForResponse(url + '/api/v1/me/sessions/revoke'),
+    button(second, '确认撤销').click(),
+  ])
+  assert.equal(reply.status(), 200)
+  assert.ok(reply.request().postDataJSON().id === target.id, 'must revoke exactly the selected session')
+  await second.waitFor({ state: 'hidden' })
   await button(person, '撤销').waitFor({ state: 'hidden' })
-  assert.deepEqual(calls(), [['/api/v1/me/sessions/revoke', ['id']]])
+  assert.deepEqual(submitted(), [['/api/v1/me/sessions/revoke', ['id']]])
   await api(other, url, 'me', undefined, 401)
   await text(person, '当前会话').waitFor()
+  const after = await sessions()
+  assert.equal(after.length, 1)
+  assert.ok(after[0].current && after[0].id === current.id)
 }
 
 const browser = await launch()
@@ -198,9 +225,32 @@ try {
     await fill(dialog, '新名称', '刘同学')
     await button(dialog, '保存名称').click()
     await text(selected, '刘同学').waitFor()
+    const preview = ['/api/v1/iam/members/password/preview', ['id', 'revision']]
     const resetCalls = observeRequests(admin)
+    const memberId = new URL(admin.url()).searchParams.get('member')
+    assert.ok(memberId)
+    async function checkTarget() {
+      for (const label of ['东侧空间 · east', '刘同学', 'reader', memberId]) await text(dialog, label).waitFor()
+      await noOverflow(admin)
+    }
+    // The directory can become stale after it is displayed. Hold the
+    // preflight and then return a conflict without ever seeing a secret.
+    const gate = Promise.withResolvers()
+    await admin.route('**' + preview[0], async route => {
+      await gate.promise
+      await route.fulfill({ status: 409, json: { code: 'conflict' } })
+    }, { times: 1 })
     await button(selected, '重置密码').click()
+    await text(dialog, '正在核对当前权限和成员状态…').waitFor()
+    await checkTarget()
+    assert.ok(await button(dialog, '重新核对').isDisabled())
+    assert.equal(await dialog.locator('input').count(), 0)
+    gate.resolve()
+    await text(dialog, '标识已占用或内容已被修改，请重新核对').waitFor()
+    assert.equal(await dialog.locator('input').count(), 0)
+    await button(dialog, '重新核对').click()
     await verify(admin, owner)
+    await checkTarget()
     const cancelled = await field(dialog, '一次性临时密码').inputValue()
     await button(dialog, '取消').click()
     await dialog.waitFor({ state: 'hidden' })
@@ -216,8 +266,8 @@ try {
     await heading(person, '登录')
     const review = ['/api/v1/iam/members/password/review', ['change', 'proof']]
     assert.deepEqual(resetCalls(), [
-      ['/api/v1/me/authenticator', []], review, ['/api/v1/me/confirmations/cancel', ['token']],
-      ['/api/v1/me/authenticator', []], review, ['/api/v1/iam/members/password/apply', ['change', 'token']],
+      preview, preview, ['/api/v1/me/authenticator', []], review, ['/api/v1/me/confirmations/cancel', ['token']],
+      preview, ['/api/v1/me/authenticator', []], review, ['/api/v1/iam/members/password/apply', ['change', 'token']],
     ])
     assert.equal((await admin.content()).includes(recovery), false)
     assert.equal(await admin.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage)), '{}{}')
@@ -301,6 +351,7 @@ try {
     await person.close()
     console.log('Space switch, cache isolation, rotated cookie and logout passed')
   }, run => run('setup-code'), 'lab_full')
+  await memberSaves(browser)
 } finally {
   await browser.close()
 }

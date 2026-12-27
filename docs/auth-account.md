@@ -1,6 +1,6 @@
 # 账号、授权与安装管理的再次验证清单
 
-本页对应 #365、#370 的账号专项。核对基线为 `761679a`。本批仅增加回归测试，账号交互和服务端策略保持原样。下文按动作区分现状和后续需要复查的项，不能从 `Sensitive` 的出现次数推断全站验证范围。安装和恢复步骤见[身份与会话](identity.md)，授权规则见[角色与委派](roles.md)。
+本页对应 #365、#370 的账号专项。核对基线为 `761679a`。下文按实际动作记录验证条件，涵盖普通保存、授权影响、独立密码框、动态码和票据。跨模块结果见[逐项核对表](verification/reauth.md)。安装和恢复步骤见[身份与会话](identity.md)，授权规则见[角色与委派](roles.md)。
 
 登录后，**本人改密、开始配对验证器、停用验证器和重置他人密码**需要再次输入本人的登录密码。停用验证器必须同时提供动态码，重置他人密码按操作者的绑定状态要求动态码。完成配对时仅提交新验证器的首个动态码。
 
@@ -47,7 +47,7 @@
 | [成员管理](../web/src/features/account/Members.tsx)新增人员，登记应用、设备或自动化账号 | GET `/iam/members`、`/iam/members` | `iam.members`，一次添加写入一次，返回成员列表。人员的 `initialPassword` 是新成员的初始密码，新成员首次登录必须修改。非人员不收密码。均不自动授予业务权限。 | `TestAccountSpaces`、`accounts.mjs` |
 | 修改成员显示名 | `/iam/members/rename` | `iam.members`，一次保存，比较本空间成员修订及旧名称，保留账号、身份修订及会话。安装身份不可改名。 | `TestMemberRecoveryAndNames`、`TestMemberRecoveryBoundaries` |
 | 禁用、禁用自己、重新启用 | `/iam/members/status` | `iam.members`，核对成员和空间后确认一次。按成员修订更新，限制安装账号并保护最后一位长期管理员。禁用会撤销本空间该成员会话，重新启用不能恢复旧会话。 | `TestRevocationAndAudit`、`TestR5LastAdministrator`、`accounts.mjs` |
-| [重置他人密码](../web/src/features/account/Maintenance.tsx) | `/iam/members/password/review`、`/iam/members/password/apply` | 操作者可以替他人取得登录能力，保留当前密码、已绑定时的动态码及针对本次命令的一次性票据。确认后该成员旧会话失效，原验证器保留。 | `TestHTTPMemberRecoveryTicket`、`TestMemberRecoveryRechecksPasswordAndAdministrator`、`accounts.mjs` |
+| [重置他人密码](../web/src/features/account/Maintenance.tsx) | `/iam/members/password/preview`、`review`、`apply` | 操作者可以替他人取得登录能力，保留当前密码、已绑定时的动态码及针对本次命令的一次性票据。确认后该成员旧会话失效，原验证器保留。 | `TestHTTPMemberRecoveryTicket`、`TestMemberRecoveryRechecksPasswordAndAdministrator`、`accounts.mjs` |
 | [空间管理](../web/src/features/account/Spaces.tsx)创建空间 | `/spaces` | `platform.spaces`，一次保存写入一次，留在原空间的空间管理页。普通创建者获得新空间的内置空间管理权，已安装的 root 同步到新空间。后续风险复查须计入初始授权。 | `TestAccountSpaces`、`TestInstallationRootExistingSpacesAndProtection`、`accounts.mjs` |
 | 查看空间详情与成员 | `/spaces/detail` | `platform.spaces`，只接受本人启用的成员身份所在空间。查看目录还需要两侧的 `iam.members`，非当前空间另查目标内置管理员资格。无目录权限时不返回成员和数量。保持会话、空间与操作身份不变。 | `TestSpaceDetailDoesNotSwitchSession`、`TestSpaceDetailBothDirectories`、`member-spaces.mjs` |
 | 修改空间显示名 | `/spaces/rename` | `platform.spaces`，比较旧名称，仅更改显示名。操作其他空间还需目标空间启用成员身份和有效内置空间管理员或安装管理员资格。 | `TestMemberRecoveryAndNames`、`TestMemberRecoveryBoundaries` |
@@ -57,10 +57,11 @@
 这是 #370 中使用通用 `Sensitive` 和 `s.Confirm` 的唯一动作。详见[确认交互](../web/src/patterns/Sensitive.tsx)、[成员维护](../internal/modules/iam/app/maintenance.go)和[确认票据](../internal/modules/iam/app/confirmations.go)。
 
 1. 成员详情按目录中的 `canResetPassword` 提示资格。需 `iam.members` 且持有完整范围的有效内置空间管理员或安装管理员绑定。只可处理本空间启用的单一空间人员，排除本人、安装账号、管理员、具有身份管理或平台管理职责者、委派人及受保护的审批、复核、配置和交接职责，包含尚未开始的受保护绑定。
-2. 弹窗显示本次新生成的只读临时密码和目标信息。另填操作者当前登录密码，已绑定验证器时还要填写动态码。`review` 收到 `change` 和 `proof`，执行 `Verify`、事务内权限和动态码检查，再核对实际目标。**当前没有单独的重置预检接口。** 成员列表加载后若资格发生变化，仍可能在输入密码后才收到拒绝。
+2. 打开弹窗先请求 `preview`，只传目标成员编号与修订。通过时只返回 `ok`，不签发票据。等待、拒绝和修订冲突期间不显示密码框、不查询动态码状态，可取消或重新核对。通过后浏览器为本次操作生成只读临时密码，持续显示空间名称、标识、成员姓名、账号和成员编号。操作者再提供自己的当前登录密码和已绑定的动态码。
+   `review` 收到 `change` 和 `proof` 后先独立核对临时密码格式、目标、修订与资格，再执行 `Verify`。事务内重查权限、动态码和实际目标。预检结果不能代替任何检查，检查后发生的撤权仍会阻止操作。
 3. 票据最长两分钟且不超过会话到期时间。服务端绑定会话、主体、空间、授权修订、动作 `members.password.reset`、目标成员编号和修订、目标主体和密码修订、完整临时密码。取消已验证操作调用 `/me/confirmations/cancel`，只能取消本会话的票据。
 4. `apply` 仅收同一 `change` 和 `token`。计算临时密码派生值前及写事务内均重查资格，再由 `Consume` 复核并消费票据。消费、重置、递增修订、撤销会话、管理员保护和审计同一事务提交。失败时不留下部分写入。该临时密码 24 小时内只能登录一次，区别于新增人员时设置的初始密码。
-5. `TestMemberRecoveryAndNames` 覆盖替换临时密码、并发登录、强制轮换和审计脱敏。`TestMemberRecoveryBoundaries` 和 `TestMemberRecoveryProtectsControlDuties` 补充跨空间、受保护人员及 24 小时到期。`TestSensitiveConfirmationFences` 覆盖动作替换、事务回滚和并发消费。
+5. `TestHTTPMemberRecoveryPreview`、`TestMemberRecoveryChecksTargetBeforeProof` 和 `accounts.mjs` 验证预检无票据、旧修订不误计口令失败、目标受保护时拒绝及预检重试。`TestMemberRecoveryAndNames` 覆盖替换临时密码、并发登录、强制轮换和审计脱敏。`TestMemberRecoveryBoundaries` 和 `TestMemberRecoveryProtectsControlDuties` 补充跨空间、受保护人员及 24 小时到期。`TestSensitiveConfirmationFences` 覆盖动作替换、事务回滚和并发消费。
 
 ## 角色、授权与委派
 
@@ -73,9 +74,11 @@
 | `/grants` 分配角色、撤回绑定 | `/iam/changes/apply`。单项 `/iam/bindings`、`/iam/bindings/revoke` | `iam.bindings`，分配时查成员、角色版本、完整范围、时段及委派上限。授予内置管理员会同步委派上限。撤回按绑定修订处理，其他授权来源可继续有效。 | `TestHTTPGrantPreviewRechecksAuthority`、`TestChangePreviewRoleGrantAndWithdrawal`、`TestRoleSpaceIsolation`、`authorization.mjs` |
 | `/grant-groups` 创建组、调整成员或范围 | `/iam/groups`、`/iam/groups/update` 携带 `confirmation`，亦支持 `/iam/changes/apply` | `iam.bindings`，只接受可解析的具体资源范围。增员或替换范围要复核操作者和组创建者资格。纯移除与扩权分开处理。 | `TestConfirmedGroupEndpoints`、`TestGroupPreviewChangesOnlyReviewedRecipients`、`grant-groups.mjs` |
 | `/delegation` 分配、撤回委派上限 | `/iam/delegation`、`/iam/delegation/revoke` | 页面核对一次。服务端检查 `iam.delegation`，分配时核对自身上限、目标人员、业务权限、范围和期限。撤回时核对签发人或相应上限及记录修订。上限只决定能否再授权，撤回不直接收回已有绑定。 | `TestR3SeparateDelegation`、`TestDelegationWindowAndDependencies`、`TestManualLimitVersionAndSelfDenial`、`grant-groups.mjs` |
-| 本人权限、授权目录、权限试算 | GET `/me/capabilities`、GET `/iam/authorization`、`/iam/effective-permissions/preview` | 只读。目录要求 `iam.roles`，他人权限试算需 `iam.bindings` 和 `iam.members`。试算结果不产生任何执行凭据。 | `TestPermissionPreviewUsesExecutionScope`、`TestCapabilitiesPolicyAndIndependence` |
+| 本人权限、授权目录、权限试算 | GET `/me/capabilities`、GET `/iam/authorization`、`/iam/authorization/view`、`/iam/effective-permissions/preview` | 完整目录要求 `iam.roles`。授权记录、委派上限和试算分别支持 `iam.grants_read`、`iam.limits_read`、`iam.effective_read`。他人试算需成员目录及试算或绑定管理权限。仅返回获准的资源，试算不产生执行凭据。 | `TestPermissionPreviewUsesExecutionScope`、`TestCapabilitiesPolicyAndIndependence`、`authorization-read.mjs`、`authorization-validity.mjs` |
 
-**兼容接口也要纳入风险判断。** [角色](../internal/modules/iam/app/roles.go)、[绑定](../internal/modules/iam/app/bindings.go)单项接口可以直接提交，[授权组](../internal/modules/iam/app/groups.go)的 `confirmation` 可以省略。[委派](../internal/modules/iam/app/limits.go)也直接提交。它们各自校验实时业务权限，但没有强制要求出示影响签名。勾选高风险权限时的“确认加入”仅修改角色草稿。目前实际授予高权限也没有密码或动态码步骤。后续应把单纯定义或改名与实际扩权分开评估，涉及管理员席位、批量扩权和再委派时同步核对所有写入口。
+**角色定义和实际授权分开。** 勾选高风险权限时的“确认加入”只改草稿。新建空角色、复制和改名均不授予权限。对已有成员扩权、批量变更和委派，在页面核对成员、权限、范围和期限后确认。服务端按当前授权上限逐项判断，不能给自己授予权限或绑定安装超级管理员。授予内置管理员只允许已完成改密的人员，每一项随附上限也要在操作者的完整可委派范围和期限内。
+
+[角色](../internal/modules/iam/app/roles.go)、[绑定](../internal/modules/iam/app/bindings.go)和[委派](../internal/modules/iam/app/limits.go)保留单项接口，[授权组](../internal/modules/iam/app/groups.go)的 `confirmation` 可省略。单项接口不依赖控制台签名来证明权限。它们沿用有效会话和上述业务授权检查，不额外请求密码或动态码。这保留了既有委派协议。应保护管理员会话并按最小范围设置上限，及时撤销不再使用的会话。
 
 ## 安装和模块管理
 
@@ -93,12 +96,12 @@
 
 ## 复验方法
 
-本批复验通过 54 个 Go 测试和下列 4 个浏览器脚本。从仓库根目录运行以下命令可以复验。浏览器用例需要本机 Chromium 和临时主机。`accounts.mjs` 只记录请求路径及字段名，检查新增成员和空间各一次提交、无验证器查询、返回原页面，改密本地校验失败零请求，撤销其他会话、禁用成员和重置密码可取消，确认后各写一次。
+从仓库根目录运行以下命令可复验账号、安装、授权和独立密码框。浏览器用例需要本机 Chromium 和临时主机。`accounts.mjs` 只记录请求路径及字段名，检查新增成员和空间各一次提交、无验证器查询、返回原页面，改密本地校验失败零请求，撤销其他会话、禁用成员和重置密码可取消，确认后各写一次。
 
 [账号专项测试](../internal/host/account_verification_test.go)使用临时库和可控时钟。`TestHTTPMemberRecoveryTicket` 让管理员与成员分别绑定验证器，核对跨会话、跨对象、过期、取消和消费，再用成员原验证器确认重置后仍能正常验证。`TestHTTPGrantPreviewRechecksAuthority` 分别撤回委派上限、令授权人的管理权限先于预览到期，检查预览提交和直接接口都不能写入。
 
 ```sh
-go test -count=1 ./internal/modules/iam/app ./internal/host -run '^Test(AccountSpaces|Authenticator|AuthorizationAudit|CapabilitiesPolicy|ChangePreview|ConfirmedGroup|DelegationWindow|GroupPreview|HTTPAccount|HTTPGrantPreview|HTTPMemberRecovery|HTTPModuleSession|HTTPPasswordChange|IdentityTransport|InstallationRoot|LimitAndResume|ManualLimit|MemberRecovery|OneTimeBootstrap|PermissionPreview|PlanFence|R[1-7]|Reauthentication|RealModuleAuthorization|RestorePendingAuthority|RevocationAndAudit|RoleSpaceIsolation|SensitiveConfirmation|UnassignedRole)'
+go test -count=1 ./internal/modules/iam/app ./internal/host -run '^Test(AccountSpaces|AccountViewKey|Authenticator|AuthorizationAudit|AuthorizationView|CapabilitiesPolicy|ChangePreview|ConfirmedGroup|DelegationWindow|EffectiveView|GroupPreview|HTTPAccount|HTTPGrantPreview|HTTPMemberRecovery|HTTPModuleSession|HTTPPasswordChange|IdentityTransport|InstallationRoot|LimitAndResume|ManualLimit|MemberPreviewPassword|MemberRecovery|ObjectOnlyPreviewOmitsSpaceValidity|OneTimeBootstrap|PermissionPreview|PlanFence|R[1-7]|Reauthentication|RealModuleAuthorization|RestorePendingAuthority|RevocationAndAudit|RoleSpaceIsolation|SensitiveConfirmation|SeparateAuthorization|SpaceDetail|SpacePermissionValidity|UnassignedRole)'
 cd web
 npm ci --no-audit --no-fund
 npm run build
@@ -106,6 +109,10 @@ npm run build:inventory
 npm run build:complete
 npm run build:resources
 node tests/accounts.mjs
+node tests/member-spaces.mjs
+node tests/installation-root.mjs
+node tests/authorization-read.mjs
+node tests/authorization-validity.mjs
 node tests/authorization.mjs
 node tests/grant-groups.mjs
 node tests/vault.mjs
