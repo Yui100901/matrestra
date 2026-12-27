@@ -1,3 +1,5 @@
+//go:build delivery || containers || complete
+
 package host
 
 import (
