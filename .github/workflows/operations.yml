@@ -5,6 +5,18 @@ on:
     paths:
       - 'api/ops.go'
       - 'internal/modules/ops/**'
+      - 'internal/modules/logs/**'
+      - 'internal/platform/remote/**'
+      - 'internal/platform/target/**'
+      - 'cmd/matrestra-ops-exec/**'
+      - 'internal/host/host_logs_test.go'
+      - 'internal/host/host_ops_test.go'
+      - 'internal/host/logs_ssh.go'
+      - 'internal/host/ssh_helper_test.go'
+      - 'internal/host/features_ops.go'
+      - 'tools/executors/**'
+      - 'tools/pilot-host.sh'
+      - 'web/tests/testdata/ssh-host/**'
       - 'internal/host/ops*'
       - 'web/src/features/ops/**'
       - 'web/tests/ops*.mjs'
@@ -19,6 +31,8 @@ jobs:
   ops-ssh:
     runs-on: ubuntu-24.04
     timeout-minutes: 18
+    env:
+      MATRESTRA_EXECUTOR_ARCHES: amd64
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -32,7 +46,11 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Build disposable SSH hosts
-        run: docker build -t matrestra-pilot:ops - < testdata/acceptance/p4/Dockerfile
+        run: |
+          docker build -t matrestra-pilot:ops - < testdata/acceptance/p4/Dockerfile
+          docker build --target journal -t matrestra-pilot:journal - < testdata/acceptance/p4/Dockerfile
+      - name: Check file and journal cursors, approved operations and diagnostic receipts
+        run: bash tools/pilot-host.sh
       - name: Check batches and manual plans in both console builds
         working-directory: web
         env:
