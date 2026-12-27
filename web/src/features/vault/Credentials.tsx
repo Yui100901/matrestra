@@ -21,6 +21,9 @@ export function vaultPath(source: URLSearchParams, credential?: string, assign =
   if (assign) {
     query.set('section', 'assign')
     if (credential && targetParam(source, 'credential') === credential) query.set('from', 'detail')
+    // Go back to the originating list after assignment so the next Back
+    // resumes the SSH editor without copying its state into a URL.
+    else if (targetParam(source, 'from') === 'ssh' && query.has('node') && query.has('endpoint')) query.set('from', 'ssh')
   }
   return '/console/vault' + (query.size ? '?' + query : '')
 }
