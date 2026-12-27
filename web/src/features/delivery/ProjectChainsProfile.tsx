@@ -12,6 +12,7 @@ import { useDraft } from '../../patterns/useDraft'
 import { useQuery } from '../../patterns/useQuery'
 import { machines } from './machines'
 import ProductEditor from './ProductEditor'
+import ProjectBuildSources from './ProjectBuildSources'
 import ProjectServerPicker from './ProjectServerPicker'
 import { VariableContext } from './VariableContext'
 import s from '../../patterns/Fields.module.css'
@@ -89,6 +90,7 @@ function ProfileEditor({ client, project, initial, bind, close }: Props & { init
       </div>
       {detail.error && <Alert type="error" title={detail.error} />}
       {selected && <VariableContext client={client} machine={selected.use} />}
+      <ProjectBuildSources client={client} projectId={project.id} script={draft.script} change={script => edit({ ...draft, script })} />
       <label className={s.field}>构建脚本
         <Input.TextArea rows={7} aria-label="构建脚本" spellCheck={false} value={draft.script} maxLength={32768}
           placeholder="填写工作目录内的构建命令，例如 ./build.sh。不要填入明文凭据。" onChange={e => edit({ ...draft, script: e.target.value })} />
