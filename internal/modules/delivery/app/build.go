@@ -130,6 +130,12 @@ func capture(r *api.BuildResult, reply runner.Reply, private bool) {
 	r.Exit = reply.Exit
 	if r.Status == "failed" && reply.Exit == -1 {
 		switch reply.Failure {
+		case "executor_platform":
+			r.Log = "控制端未包含适用于该系统和架构的交付执行器。请核对构建机架构及安装包，未执行构建脚本。"
+		case "executor_start":
+			r.Log = "交付执行器启动或校验失败。请检查非 root 账号、基础命令和临时目录执行权限，未执行构建脚本。"
+		case "seal_unavailable":
+			r.Log = "构建机无法封存输入。请检查 Linux memfd、文件封存权限和 /proc，未执行构建脚本。"
 		case "source_full":
 			r.Log = "构建机临时盘空间或配额不足。清理空间后可重试，未执行构建脚本。"
 		case "source_io":

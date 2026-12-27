@@ -79,13 +79,12 @@ func (b *buildLab) reconcile(t *testing.T, ref api.DeployRef) api.Deployment {
 }
 func (b *buildLab) readCurrent(t *testing.T, key, service, suffix string) string {
 	t.Helper()
-	var out string
-	if err := b.machines[key].helper(`import json,sys
-from pathlib import Path
-service,suffix=json.load(sys.stdin)
-path=Path("/srv/releases")/service/"current"
-if suffix: path=path/suffix
-json.dump(path.read_text(),sys.stdout)`, []string{service, suffix}, &out); err != nil {
+	out, err := b.machines[key].readFixture(`IFS= read -r service
+IFS= read -r suffix
+file="/srv/releases/$service/current"
+if [ -n "$suffix" ]; then file="$file/$suffix"; fi
+cat "$file"`, service, suffix)
+	if err != nil {
 		t.Fatal("read back", err)
 	}
 	return out

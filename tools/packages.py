@@ -38,6 +38,15 @@ def check(package, tag, expected, archive=None):
         subprocess.run(["go", "build", "-trimpath", *flags, "-o", bin_path, "./cmd/matrestra"],
                        env=env, check=True)
         image = bin_path.read_bytes()
+        if any(dep.endswith("/tools/executors/pack") for dep in linked):
+            raise RuntimeError(f"{package}: linked a build tool into the controller")
+        for module, folder in (("delivery", "internal/modules/delivery/runner/payload"),):
+            payloads = sorted((ROOT / folder).glob("*.gz"))
+            if module in expected and not payloads:
+                raise RuntimeError(f"{package}: run go generate ./internal/host before packaging")
+            for payload in payloads:
+                if (payload.read_bytes() in image) != (module in expected):
+                    raise RuntimeError(f"{package}: wrong {module} executor selection for {payload.name}")
         entries = json.loads(subprocess.check_output([bin_path, "modules"], cwd=root))
         if [entry["id"] for entry in entries] != expected:
             raise RuntimeError(f"{package}: manifest mismatch")

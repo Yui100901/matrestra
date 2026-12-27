@@ -13,7 +13,7 @@ else
 fi
 suite=$(realpath "$1")
 source_dir=$(cd "$(dirname "$0")" && pwd -P)
-for tool in openssl docker python3 ssh-keygen git curl; do command -v "$tool" >/dev/null; done
+for tool in openssl docker ssh-keygen git curl; do command -v "$tool" >/dev/null; done
 if [[ $mode == pilot ]]; then python3 -c 'import requests'; fi
 [[ $(docker context inspect --format '{{.Endpoints.docker.Host}}') == unix://* ]]
 [[ -z ${DOCKER_HOST:-} || $DOCKER_HOST == unix://* ]]
@@ -58,7 +58,7 @@ for name in Dockerfile jobs.groovy receive.sh site.sh catalog.sh pilot.py; do
   sed 's/\r$//' "$source_dir/$name" >"pilot/$name"
 done
 
-docker build "${labels[@]}" -t "$image" - <pilot/Dockerfile
+docker build --build-arg SSH_BASE=debian:bookworm-slim "${labels[@]}" -t "$image" - <pilot/Dockerfile
 docker network create --internal "${labels[@]}" "$LAB" >/dev/null
 targets=(build test prod1 prod2)
 for target in "${targets[@]}"; do
@@ -68,6 +68,7 @@ for target in "${targets[@]}"; do
     mounts=(--tmpfs /srv/limited:rw,nosuid,nodev,noexec,size=2m,mode=0700)
   fi
   docker run --detach "${mounts[@]}" --name "$LAB-$target" --hostname "$target" --network "$LAB" --network-alias "$target" "${labels[@]}" --cpus=1 --memory 512m --pids-limit 100 "$image" sh -ec 'ssh-keygen -A; exec /usr/sbin/sshd -D -e -o PermitRootLogin=no -o AllowUsers=ci -o DisableForwarding=yes -o PasswordAuthentication=yes -o UsePAM=no -o HostKey=/etc/ssh/ssh_host_ed25519_key' >/dev/null
+  docker exec "$LAB-$target" sh -ec 'for program in python python3 go; do if command -v "$program"; then exit 1; fi; done'
   printf 'ci:%s\n' "$(cat "${target}.pwd")" | docker exec -i "$LAB-$target" chpasswd
   if (( ${#mounts[@]} )); then
     docker exec "$LAB-$target" chown ci:ci /srv/limited

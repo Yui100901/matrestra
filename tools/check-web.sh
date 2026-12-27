@@ -10,6 +10,7 @@ fi
 if [[ $suite != web-integration ]]; then
   node tools/device-vectors.mjs
 fi
+go run ./tools/executors
 cd web
 npm ci --no-audit --no-fund
 

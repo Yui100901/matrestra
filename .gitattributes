@@ -1,2 +1,3 @@
 # Embedded migration history must not depend on the checkout's core.autocrlf.
 internal/**/migrations/*.sql text eol=lf
+internal/platform/remote/bootstrap.sh text eol=lf

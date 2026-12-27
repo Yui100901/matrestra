@@ -10,6 +10,7 @@ import (
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/delivery/domain"
 	"github.com/Yui100901/matrestra/internal/modules/delivery/runner"
+	"github.com/Yui100901/matrestra/internal/platform/remote/preflight"
 )
 
 func TestReadProductBoundaries(t *testing.T) {
@@ -76,6 +77,31 @@ func TestAtomicProductIntake(t *testing.T) {
 		}
 		if r.Failure != cause || r.Status != "failed" || r.Progress == nil || r.Progress.Product != "two" || len(r.Artifacts) != 0 {
 			t.Fatal(cause, r)
+		}
+	}
+}
+
+func TestBuildPreflightDiagnostics(t *testing.T) {
+	for _, code := range []string{"executor_platform", "executor_start", "seal_unavailable"} {
+		for _, private := range []bool{true, false} {
+			var result api.BuildResult
+			capture(&result, runner.Reply{Status: "failed", Exit: -1, Failure: code, Log: "untrusted detail", Output: "untrusted output"}, private)
+			if result.Status != "failed" || result.Log == "" || result.Log == "untrusted detail" || result.Output != "" {
+				t.Fatal(code, private)
+			}
+		}
+	}
+}
+
+func TestDeployPreflightKeepsFence(t *testing.T) {
+	for err, reason := range map[error]string{preflight.ErrPlatform: "executor_platform", preflight.ErrBootstrap: "executor_start", io.ErrUnexpectedEOF: "lost_receipt"} {
+		for _, phase := range []string{"sending", "switching"} {
+			var d deployment
+			d.Phase = phase
+			acceptReceipt(&d, runner.Receipt{}, err)
+			if d.Phase != phase || d.Status != "review" || d.Reason != reason {
+				t.Fatal(phase, d.Status, d.Reason)
+			}
 		}
 	}
 }

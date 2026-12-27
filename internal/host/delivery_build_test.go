@@ -189,7 +189,7 @@ test "$MATRESTRA_SOURCE" = MANUAL
 test "$MATRESTRA_PARAM_count" = 0
 test "$MATRESTRA_PARAM_debug" = false
 test "$MATRESTRA_PARAM_note" = ""
-python3 -c 'import json,os; assert json.load(open(os.environ["MATRESTRA_MANIFEST"]))["parameters"]["suites"]==["unit","e2e"]'
+grep -Fq '"suites":["unit","e2e"]' "$MATRESTRA_MANIFEST"
 printf '%s:%s\n' password hidden
 printf '%s' "$MATRESTRA_STEP_ID" >"$MATRESTRA_OUTPUT"`})
 	src := api.GraphInput{Name: "repository", From: "entry", Port: "src"}

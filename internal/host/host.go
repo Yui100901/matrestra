@@ -2,6 +2,7 @@
 package host
 
 //go:generate go run ../../tools/assembly
+//go:generate go run ../../tools/executors
 
 import (
 	"context"

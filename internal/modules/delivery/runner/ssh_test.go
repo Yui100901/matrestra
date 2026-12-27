@@ -9,16 +9,34 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
-	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
+	"github.com/Yui100901/matrestra/internal/platform/remote"
+	"github.com/Yui100901/matrestra/tools/executors/pack"
 	"golang.org/x/crypto/ssh"
 )
 
+// A direct go test on a clean checkout builds the native fixture on the
+// test driver. Release and integration builds exercise the actual assets.
+func TestMain(m *testing.M) {
+	if runtime.GOOS == "linux" && os.Geteuid() != 0 {
+		key := "payload/" + runtime.GOARCH + ".gz"
+		if _, err := images.ReadFile(key); os.IsNotExist(err) {
+			img, err := pack.Image("matrestra-delivery-exec", runtime.GOARCH)
+			if err != nil {
+				panic(err)
+			}
+			bundle = remote.NewBundle(fstest.MapFS{key: &fstest.MapFile{Data: img}})
+		}
+	}
+	os.Exit(m.Run())
+}
+
 // One authenticated, one-shot SSH channel, bound to loopback, for exactly
 // the embedded program. Never pass the peer's command line to the shell.
-func linuxRunner(t *testing.T, helper string) *ssh.Client {
+func linuxRunner(t *testing.T) *ssh.Client {
 	t.Helper()
 	if runtime.GOOS != "linux" || os.Geteuid() == 0 {
 		t.Skip("requires non-root Linux")
@@ -75,13 +93,13 @@ func linuxRunner(t *testing.T, helper string) *ssh.Client {
 		req, ok := <-reqs
 		var arg struct{ Command string }
 		if !ok || req.Type != "exec" || ssh.Unmarshal(req.Payload, &arg) != nil ||
-			arg.Command != "python3 -I -c '"+strings.ReplaceAll(helper, "'", "'\"'\"'")+"'" {
+			arg.Command != remote.Bootstrap() {
 			return
 		}
 		if req.Reply(true, nil) != nil {
 			return
 		}
-		cmd := exec.CommandContext(t.Context(), "python3", "-I", "-c", helper)
+		cmd := exec.CommandContext(t.Context(), "/bin/sh", "-c", remote.Bootstrap())
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = ch, ch, ch.Stderr()
 		status := uint32(0)
 		if err := cmd.Run(); err != nil {

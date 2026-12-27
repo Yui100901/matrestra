@@ -8,7 +8,7 @@
 [{"space":"space-id","fingerprint":"SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","user":"ci"}]
 ```
 
-要求 Python 3.10+、/bin/sh、可用的 /proc 和 memfd 封印。拒绝 root。使用低权限独立执行账号和独立网络，按需要进一步隔离到一次性虚拟机，限制进程、CPU、磁盘与外网。只允许运行受信任代码。临时工作目录和固定命令保护控制端，无法阻止同一账号的恶意程序访问其他同账号文件或主动外传数据。不要把生产权限、容器套接字、共享 SSH 密钥交给构建机。避免从不受信任的分支执行脚本。
+使用 [Linux 交付执行器](executors.md)，要求 `/bin/sh`、可用的 `/proc` 和 memfd 文件封存能力。拒绝 root。构建机无需安装 Python 或 Go，项目步骤依赖的工具由项目自行准备。使用低权限独立执行账号和独立网络，按需要进一步隔离到一次性虚拟机，限制进程、CPU、磁盘与外网。只允许运行受信任代码。临时工作目录和固定命令保护控制端，无法阻止同一账号的恶意程序访问其他同账号文件或主动外传数据。不要把生产权限、容器套接字、共享 SSH 密钥交给构建机。避免从不受信任的分支执行脚本。
 
 1. 将已核对指纹的服务器以含 `summary` 的引用关联至项目环境。执行账号需要项目与资源读权、`projects.automate`、`nodes.read`、`ssh.read`、`ssh.use`、`vault.use` 和对应连接引用。授予维护人员 `delivery.configure`，授予运行人员 `delivery.build` 和图运行权限，均需要 `delivery.read`。
 2. 「保存构建配置」直接登记项目引用、SSH 配置、脚本和超时（1–1800 秒），不会排队或运行脚本。修改时在「预览配置变更」中比对原配置与新配置，包括主机、脚本、重试条件和产物。确认一次后生成新修订，无需再次验证身份。构建图使用 `delivery.shell@1` 的 `profile` 输入，值为配置标识加 `@修订号`。修订变化或连接更新后，旧图拒绝发送。重新检查配置并明确发布更新的图。
@@ -46,7 +46,7 @@
 
 ```sh
 cd "$MATRESTRA_REPO_APP_DIR"
-python3 -c 'import json,os; print(json.load(open(os.environ["MATRESTRA_MANIFEST"]))["parameters"]["suites"])'
+test -r "$MATRESTRA_MANIFEST"
 ./test.sh
 printf '%s\n' "$MATRESTRA_TASK_ID" >"$MATRESTRA_OUTPUT"
 ```

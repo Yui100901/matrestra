@@ -4,6 +4,7 @@ package host
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"strings"
@@ -66,7 +67,7 @@ func TestOptInQuoteRelease(t *testing.T) {
 	test := b.target(t, "test", "quote")
 	one, two := b.target(t, "prod1", "quote"), b.target(t, "prod2", "quote")
 	p := b.profile(t, api.BuildProfile{Name: "计价表校验", Products: []api.BuildProduct{{Name: "rates", Kind: "file", Path: "rates.json"}},
-		Script: "python3 -m json.tool src/demo.txt >/dev/null && cp src/demo.txt rates.json"})
+		Script: "/usr/local/bin/check-quote validate && cp src/demo.txt rates.json"})
 	a := b.rates(t, p, `{"version":"A","price":7}`)
 	ref := b.schedule(t, test, a)
 	b.worker.Cycle(t.Context())
@@ -138,11 +139,11 @@ func (b *buildLab) rates(t *testing.T, profile api.BuildProfile, source string) 
 	}
 	expected := map[string]int64{"source_bytes": archive, "source_files": files, "product_bytes": size, "product_entries": entries}
 	for _, c := range report.Checks {
-		if n, ok := expected[c.Code]; !ok || c.Used == nil || *c.Used != n || c.AtLeast || c.Blocked || *c.Used > c.Limit {
+		if n, ok := expected[c.Code]; !ok || c.Used == nil || *c.Used != n || c.AtLeast || c.Blocked || c.Limit != 0 {
 			t.Fatal("missing or invalid measurement", c.Code)
 		}
 		delete(expected, c.Code)
-		t.Log("preflight", c.Code, *c.Used, "/", c.Limit)
+		t.Log("measurement", c.Code, *c.Used)
 	}
 	lock, err := b.svc.Lock(b.actor, api.RepoRef{ProjectID: b.set.ProjectID, Revision: b.set.Revision})
 	if err != nil || lock.Files == nil || int64(*lock.Files) != files || lock.Bytes != archive || len(lock.Pins) != 1 || lock.Pins[0].Commit != sha {
@@ -188,24 +189,11 @@ func (b *buildLab) quote(t *testing.T, host, version, slot string, status, total
 		PID, Health, Status, Total int
 		Version, Disk, Slot        string
 	}
-	if err := b.machines[host].helper(`import http.client, json, sys
-from pathlib import Path
-json.load(sys.stdin)
-current = Path("/srv/releases/quote/current")
-disk = json.loads(current.read_text())["version"]
-link = str(current.readlink())
-def get(path):
-    c = http.client.HTTPConnection("127.0.0.1", 8181, timeout=3)
-    c.request("GET", path)
-    r = c.getresponse()
-    data = json.load(r)
-    c.close()
-    return r.status, data
-health, live = get("/health")
-status, result = get("/quote?units=3")
-if live["pid"] != result["pid"] or live["version"] != result["version"]:
-    raise ValueError("process changed")
-json.dump(dict(result, health=health, status=status, disk=disk, slot=link), sys.stdout)`, struct{}{}, &reply); err != nil {
+	raw, err := b.machines[host].readFixture("/usr/local/bin/check-quote observe")
+	if err != nil {
+		t.Fatal("probe", host, err)
+	}
+	if err = json.Unmarshal([]byte(raw), &reply); err != nil {
 		t.Fatal("probe", host, err)
 	}
 	if reply.Disk != version || reply.Slot != "versions/"+slot+"/payload" {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/remote/preflight"
 )
 
 func Reply(w http.ResponseWriter, result any, err error) {
@@ -27,6 +28,8 @@ func Reply(w http.ResponseWriter, result any, err error) {
 		Fail(w, 409, "last_administrator")
 	case errors.Is(err, access.ErrLimit):
 		Fail(w, 429, "retry_later")
+	case preflight.Code(err) != "":
+		Fail(w, http.StatusUnprocessableEntity, preflight.Code(err))
 	default:
 		Fail(w, 500, "internal_error")
 	}

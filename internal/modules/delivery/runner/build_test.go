@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"runtime"
 	"strings"
 	"testing"
@@ -44,13 +43,9 @@ func TestLinuxShell(t *testing.T) {
 		{`exit 7`, "failed", "", ""},
 		{`sleep 10`, "timeout", "", ""},
 	} {
-		raw, _ := json.Marshal(Request{Script: tc.script, Env: map[string]string{}, Timeout: 1, Secret: []byte(tc.secret)})
-		cmd := exec.Command("python3", "-I", "-c", program)
-		cmd.Stdin = bytes.NewReader(raw)
-		var out Reply
-		b, err := cmd.CombinedOutput()
-		if err != nil || json.Unmarshal(b, &out) != nil || out.Status != tc.status || out.Output != tc.value || tc.secret != "" && out.Log != "" {
-			t.Fatal(string(b), err)
+		out, err := Build(linuxRunner(t), Request{Script: tc.script, Env: map[string]string{}, Timeout: 1, Secret: []byte(tc.secret)}, nil)
+		if err != nil || out.Status != tc.status || out.Output != tc.value || tc.secret != "" && out.Log != "" {
+			t.Fatal("shell result", out.Status, err)
 		}
 	}
 }

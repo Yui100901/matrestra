@@ -3,11 +3,9 @@ package runner
 import (
 	"bytes"
 	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -34,7 +32,7 @@ func fixtureProduct(t *testing.T, slot string, files []domain.File, kind string)
 func applyFixture(t *testing.T, r Transfer, action, state string) Receipt {
 	t.Helper()
 	r.Action = action
-	out, err := Deploy(linuxRunner(t, tree+"\n"+deployProgram), r)
+	out, err := Deploy(linuxRunner(t), r)
 	if err != nil || out.State != state {
 		t.Fatal(action, state, out, err)
 	}
@@ -84,7 +82,7 @@ func TestSSHStageAndRollback(t *testing.T) {
 		t.Fatal("rollback", err)
 	}
 
-	for i, kind := range []string{"truncated", "corrupt", "escape", "space", "trailing", "hardlink"} {
+	for i, kind := range []string{"truncated", "corrupt", "escape", "trailing"} {
 		t.Run(kind, func(t *testing.T) {
 			slot := strings.Repeat(string(rune('D'+i)), 26)
 			expected, data := fixtureProduct(t, slot, []domain.File{{Data: []byte("next")}}, "file")
@@ -103,36 +101,9 @@ func TestSSHStageAndRollback(t *testing.T) {
 				data = illegal.Bytes()
 			}
 			r := Transfer{Root: root, Service: "demo", ID: slot, Expected: expected, Before: prior, Content: bytes.NewReader(data), Action: "stage"}
-			var out Receipt
-			if kind == "space" || kind == "hardlink" {
-				source := tree + "\n" + deployProgram
-				replace := func(needle, fault string) {
-					t.Helper()
-					if strings.Count(source, needle) != 1 {
-						t.Fatalf("expected one injection site for %q", needle)
-					}
-					source = strings.Replace(source, needle, fault, 1)
-				}
-				if kind == "space" {
-					// Fail after a payload write. The marker writer also calls
-					// dst.write(data) but does not run during a successful stage.
-					replace("dst.write(data)\n            size -= len(data)", "dst.write(data)\n            raise OSError(errno.ENOSPC, 'full')")
-				} else {
-					replace("if inspect_slot(directory, slot, \".incoming\")", "os.link('.incoming', 'link', src_dir_fd=directory, dst_dir_fd=directory)\n            if inspect_slot(directory, slot, \".incoming\")")
-				}
-				cmd := exec.CommandContext(t.Context(), "python3", "-I", "-c", source)
-				header, err := json.Marshal(r)
-				if err != nil {
-					t.Fatal(err)
-				}
-				cmd.Stdin = io.MultiReader(bytes.NewReader(append(header, '\n')), r.Content)
-				raw, err := cmd.CombinedOutput()
-				if err != nil || json.Unmarshal(raw, &out) != nil || out.State != "aborted" || kind == "space" && out.Reason != "target_full" {
-					t.Fatal(string(raw), err)
-				}
-			} else {
-				out = applyFixture(t, r, "stage", "aborted")
-			}
+			// Mid-write ENOSPC and hardlink injection now run against the Go
+			// receiver in executor.TestStageWriteFailureAndLink.
+			out := applyFixture(t, r, "stage", "aborted")
 			if out.Actual != prior {
 				t.Fatal("changed baseline")
 			}
