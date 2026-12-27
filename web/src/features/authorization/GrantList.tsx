@@ -7,7 +7,7 @@ import CopyableID from '../../patterns/CopyableID'
 import { useNavigation, PageLink } from '../../patterns/Navigation'
 import { useListPosition, type Filters } from '../../patterns/visits'
 import { matchesSearch } from '../../patterns/search'
-import { memberName } from '../account/member'
+import { canInspect, memberName } from '../account/member'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import { deadline, type Directory, roleName, who } from './shared'
 import { ScopeList, useScopeExpansion } from './ScopeDetails'
@@ -95,7 +95,7 @@ export default function GrantList({ account, data, now, busy, feedback, owner, a
           <div className={s.controls}>
             <PageLink to="roles" params={{ role: b.roleId }} label="查看角色" />
             <PageLink to="delegation" params={{ member: b.memberId }} label="核对委派上限" />
-            <PageLink to="effective" params={{ member: b.memberId }} label="试算此成员" />
+            {canInspect(byId.get(b.memberId)) && <PageLink to="effective" params={{ member: b.memberId }} label="试算此成员" />}
           </div>
         </div>}
       </div>
@@ -121,7 +121,7 @@ export default function GrantList({ account, data, now, busy, feedback, owner, a
     <div className={s.controls}>
       <PageLink to="grant-groups" label="管理授权组" />
       {!invalid && <PageLink to="delegation" params={member ? { member } : undefined} label="核对委派上限" />}
-      {member && !invalid && <PageLink to="effective" params={target ? { member, module: target.module, target: target.id } : { member }} label="试算此成员" />}
+      {canInspect(subject) && !invalid && <PageLink to="effective" params={target ? { member, module: target.module, target: target.id } : { member }} label="试算此成员" />}
       {group && !invalid && <><strong>{selectedGroup?.name ?? '组授权'}</strong><Button onClick={() => change({ group: '' })}>取消组筛选</Button></>}
     </div>
     {feedback}

@@ -3526,6 +3526,7 @@ export interface Login {
   password: string;
 }
 export interface Member {
+  passwordChangeRequired?: boolean;
   canResetPassword?: boolean;
   installationRoot: boolean;
   id: string;

@@ -180,3 +180,50 @@ func TestSpaceDetailBothDirectories(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestMemberPreviewPasswordBoundary(t *testing.T) {
+	_, s, admin := withOwner(t)
+	target, err := s.AddMember(admin, api.AddMember{Handle: "newperson", DisplayName: "新同事", Kind: "person", InitialPassword: testSecret})
+	if err != nil || !target.PasswordChangeRequired {
+		t.Fatal(target, err)
+	}
+	check := func(wait bool) int64 {
+		t.Helper()
+		me, err := s.Me(admin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		list, err := s.Members(admin)
+		if err != nil || !slices.ContainsFunc(list, func(m api.Member) bool {
+			return m.ID == target.ID && m.Enabled && m.PasswordChangeRequired == wait
+		}) {
+			t.Fatal(list, err)
+		}
+		got, err := s.EffectivePermissions(admin, api.PermissionQuery{MemberID: target.ID})
+		if wait {
+			if !errors.Is(err, app.ErrDenied) || len(got) != 0 {
+				t.Fatal("temporary password granted permission preview", err)
+			}
+		} else if err != nil || len(got) != 1 || got[0].MemberID != target.ID || len(got[0].Permissions) != 0 {
+			t.Fatal(got, err)
+		}
+		return me.Revision
+	}
+	before := check(true)
+	first := mustLogin(t, s, "east", target.Handle, testSecret)
+	const next = testSecret + "-new"
+	if err := s.ChangePassword(first, api.PasswordChange{Current: testSecret, Next: next}); err != nil {
+		t.Fatal(err)
+	}
+	ready := check(false)
+	if ready != before+1 {
+		t.Fatal("directory not invalidated exactly once", before, ready)
+	}
+	normal := mustLogin(t, s, "east", target.Handle, next)
+	if err := s.ChangePassword(normal, api.PasswordChange{Current: next, Next: next + "-again"}); err != nil {
+		t.Fatal(err)
+	}
+	if check(false) != ready {
+		t.Fatal("ordinary password rotation changed other members' directory")
+	}
+}

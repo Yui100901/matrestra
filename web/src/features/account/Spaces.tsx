@@ -10,6 +10,7 @@ import { useQuery } from '../../patterns/useQuery'
 import type { CreateSpace, Space } from '../../api/generated'
 import { Rename } from './Maintenance'
 import { useDirectoryPage } from './directoryPage'
+import MemberState from './MemberState'
 import { matchesMember } from './member'
 import type { Context } from './Workspace'
 import { accountRule } from './rules'
@@ -96,7 +97,7 @@ function SpaceView({ client, account, refresh, space, accessCheck, reconnect }: 
       {!rows?.length ? <LoadState state="empty" /> : rows.map(m =>
         <div key={m.id} role="group" aria-label={m.handle} data-list-row={m.id} className={s.item}>
           <div><strong>{m.displayName}</strong><div className={s.muted}>{m.handle}</div></div>
-          <Status tone={m.enabled ? 'success' : 'danger'}>{m.enabled ? '已启用' : '已禁用'}</Status>
+          <MemberState member={m} />
           {active && <PageLink to="members" label="查看成员" params={{ member: m.id }} />}
         </div>)}
       {pages}

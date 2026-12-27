@@ -7,6 +7,7 @@ import { useQuery } from '../../patterns/useQuery'
 import { useRead } from '../../patterns/useRead'
 import { delegation, holds } from '../authorization/delegation'
 import { accessSummary, type FeatureCheck } from './readiness'
+import { canInspect } from './member'
 import { describe } from './moduleGuide'
 import s from '../../patterns/Fields.module.css'
 
@@ -20,7 +21,7 @@ export default function FeatureReadiness({ client, account, item, list, checks }
   const ready = item.state === 'enabled' && !absent.length
   const roles = useRead(client, 'authorization', canDesign)
   const members = useRead(client, 'members', inspect)
-  const target = members.data?.find(v => v.id === id && v.enabled)
+  const target = members.data?.find(v => v.id === id && canInspect(v))
   const mine = useRead(client, 'capabilities', !id && ready)
   const member = useQuery(client, 'effectivePermissions', { memberId: id }, !!target && ready)
   const failed = !!(id ? members.error || member.error || members.data && !target || member.data && !member.data.length : mine.error)
@@ -32,7 +33,7 @@ export default function FeatureReadiness({ client, account, item, list, checks }
       '依赖未就绪 · ' + absent.map(dep => describe(dep).title).join('、') : '依赖已满足'}</div>
     {inspect ? <label className={s.field}>核对成员<Select aria-label="核对成员" showSearch={{ optionFilterProp: 'label' }}
       value={id} onChange={select} options={[{ value: '', label: '本人' }, ...(members.data ?? [])
-        .filter(v => v.enabled && v.id !== account.member.id).map(v => ({ value: v.id, label: v.displayName + ' · ' + v.handle }))]} /></label>
+        .filter(v => canInspect(v) && v.id !== account.member.id).map(v => ({ value: v.id, label: v.displayName + ' · ' + v.handle }))]} /></label>
       : <div>仅核对本人。查看其他成员需要成员管理和权限试算权限。</div>}
     {members.error && <div>无法读取成员，请重新核对权限。</div>}
     {checks.map(v => {

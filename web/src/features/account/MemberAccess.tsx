@@ -9,6 +9,7 @@ import { Decisions } from '../authorization/Capabilities'
 import { bindingStatus } from '../authorization/bindingStatus'
 import { deadline } from '../authorization/shared'
 import { useGrantClock } from '../authorization/useGrantClock'
+import { canInspect } from './member'
 import type { Context } from './Workspace'
 import s from './account.module.css'
 
@@ -22,7 +23,7 @@ export default function MemberAccess({ account, client, generation, reconnect, a
   const effective = manage || account.permissions.includes('iam.effective_read')
   const history = useQuery(client, manage ? 'authorization' : 'authorizationView',
     manage ? undefined : { page: 'grants' }, records, scope)
-  const capabilities = useQuery(client, 'effectivePermissions', { memberId: member.id }, member.enabled && effective, scope)
+  const capabilities = useQuery(client, 'effectivePermissions', { memberId: member.id }, canInspect(member) && effective, scope)
   const result = capabilities.data?.find(v => v.memberId === member.id)
   const directory = history.data
   const roles = new Map(directory?.roles.map(r => [r.id, r]))
@@ -34,12 +35,13 @@ export default function MemberAccess({ account, client, generation, reconnect, a
   }
   const now = useGrantClock(directory, member.id, end, refresh)
   const ready = (!records || !!directory || !!history.error) &&
-    (!member.enabled || !effective || !!capabilities.data || !!capabilities.error)
+    (!canInspect(member) || !effective || !!capabilities.data || !!capabilities.error)
   // Register this detail visit too. Its role rows have their own return focus.
   useListPosition(memory, ready, { keyword: '' })
   return <>
     {effective && <Panel title="有效权限" extra={<Button onClick={refresh}>重新核对</Button>}>
       {!member.enabled ? <Alert type="info" title="成员已禁用，当前不能使用授权" /> :
+        member.passwordChangeRequired ? <span>当前仅可登录并修改临时密码。</span> :
         capabilities.error ? <Alert type="warning" title="暂时无法试算，请核对账号状态和权限" /> :
           !result ? <LoadState state="loading" /> :
             <div className={s.stack}>

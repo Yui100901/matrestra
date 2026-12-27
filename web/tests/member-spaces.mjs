@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
-import { api, assign, bootstrap, button, enable, field, identifier, member, noOverflow, text } from './live.mjs'
+import { api, assign, bootstrap, button, enable, field, identifier, member, noOverflow, secret, text } from './live.mjs'
 
 const link = (page, name) => page.getByRole('link', { name, exact: true })
 const group = (page, name) => page.getByRole('group', { name, exact: true })
@@ -65,6 +65,41 @@ try {
       assert.equal(await admin.evaluate(() => JSON.stringify(history.state).includes('同名同事')), false)
       console.log('Member details, role, simulation and return focus passed at', width)
     }
+
+    // An enabled member can still be restricted to an initial password
+    // change. Never send a preview for such a member, even via a deep link.
+    const initial = secret()
+    const pending = await api(admin, url, 'iam/members', {
+      handle: 'pending', displayName: '新成员', kind: 'person', initialPassword: initial,
+    })
+    assert.equal(pending.passwordChangeRequired, true)
+    const queries = []
+    const preview = request => {
+      if (request.url().endsWith('/iam/effective-permissions/preview')) queries.push(request.postDataJSON().memberId)
+    }
+    admin.on('request', preview)
+    await admin.goto(url + '/console/effective?member=' + pending.id)
+    const notice = text(admin, '等待成员修改临时密码，完成后才能试算权限')
+    await notice.waitFor()
+    assert.ok(await button(admin, '试算权限').isDisabled())
+    await admin.goto(members + '?member=' + pending.id)
+    await notice.waitFor()
+    await text(admin, '待改密').waitFor()
+    await text(admin, '暂无授权记录').waitFor()
+    assert.equal(await link(admin, '试算此成员').count(), 0)
+    assert.deepEqual(queries, [])
+    await api(admin, url, 'iam/effective-permissions/preview', { memberId: pending.id }, 403)
+    const first = await browser.newPage()
+    await api(first, url, 'login', { space: 'east', handle: pending.handle, password: initial })
+    await api(first, url, 'me/password', { current: initial, next: secret() })
+    await text(admin, '已启用').waitFor()
+    await link(admin, '试算此成员').waitFor()
+    await text(admin, '空间权限 0 项 · 可见资源 0 项').waitFor()
+    assert.ok(queries.length > 0 && queries.every(id => id === pending.id))
+    assert.equal(await notice.count(), 0)
+    admin.off('request', preview)
+    await first.close()
+    console.log('Mandatory password change gated previews and updated the open profile on completion')
 
     const reads = []
     viewer.on('request', r => {

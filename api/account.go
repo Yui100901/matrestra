@@ -28,14 +28,15 @@ type PasswordChange struct {
 	Next    string `json:"next"`
 }
 type Member struct {
-	CanResetPassword bool   `json:"canResetPassword,omitempty"`
-	InstallationRoot bool   `json:"installationRoot"`
-	ID               string `json:"id"`
-	Handle           string `json:"handle"`
-	DisplayName      string `json:"displayName"`
-	Kind             string `json:"kind"`
-	Enabled          bool   `json:"enabled"`
-	Revision         int64  `json:"revision"`
+	PasswordChangeRequired bool   `json:"passwordChangeRequired,omitempty"`
+	CanResetPassword       bool   `json:"canResetPassword,omitempty"`
+	InstallationRoot       bool   `json:"installationRoot"`
+	ID                     string `json:"id"`
+	Handle                 string `json:"handle"`
+	DisplayName            string `json:"displayName"`
+	Kind                   string `json:"kind"`
+	Enabled                bool   `json:"enabled"`
+	Revision               int64  `json:"revision"`
 }
 type Space struct {
 	ID   string `json:"id"`

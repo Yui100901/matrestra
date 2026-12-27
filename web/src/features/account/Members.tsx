@@ -4,7 +4,7 @@ import { PlusOutlined } from '@ant-design/icons'
 import type { AddMember, Member } from '../../api/generated'
 import CopyableID from '../../patterns/CopyableID'
 import EditorModal from '../../patterns/EditorModal'
-import { LoadState, PageHeader, Panel, Status } from '../../ui'
+import { LoadState, PageHeader, Panel } from '../../ui'
 import { Details, Review } from '../../patterns/Review'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
@@ -12,7 +12,8 @@ import { useRead } from '../../patterns/useRead'
 import { Rename, ResetPassword } from './Maintenance'
 import { useDirectoryPage } from './directoryPage'
 import MemberAccess from './MemberAccess'
-import { matchesMember } from './member'
+import MemberState from './MemberState'
+import { canInspect, matchesMember } from './member'
 import type { Context } from './Workspace'
 import { accountRule, secretRules } from './rules'
 import s from './account.module.css'
@@ -69,15 +70,11 @@ function Identity({ account, member }: Person) {
   </div>
 }
 
-function State({ member }: { member: Member }) {
-  return <Status tone={member.enabled ? 'success' : 'danger'}>{member.enabled ? '已启用' : '已禁用'}</Status>
-}
-
 function Links({ member }: Person) {
   const params = { member: member.id }
   return <>
     <PageLink to="grants" params={params} label="查看授权" />
-    {member.enabled && <PageLink to="effective" params={params} label="试算此成员" />}
+    {canInspect(member) && <PageLink to="effective" params={params} label="试算此成员" />}
   </>
 }
 
@@ -93,7 +90,7 @@ function MemberList({ members, ...props }: Context & { members?: Member[] }) {
         <div key={m.id} role="group" aria-label={m.handle} data-list-row={m.id} className={s.member}>
           <Identity {...props} member={m} />
           <span className={s.muted}>{kinds[m.kind]}</span>
-          <State member={m} />
+          <MemberState member={m} />
           <div className={s.memberLinks}>
             <PageLink to="members" params={{ member: m.id }} label="查看成员" />
             <Links {...props} member={m} />
@@ -121,9 +118,10 @@ function Profile(props: Person) {
     refresh(m.enabled ? '已禁用成员' : '已启用成员')
   }
   return <>
-    <Panel title={location} extra={<State member={m} />}>
+    <Panel title={location} extra={<MemberState member={m} />}>
       <div role="group" aria-label={m.handle} data-list-row={m.id} className={s.stack}>
         <Identity {...props} />
+        {m.enabled && m.passwordChangeRequired && <Alert type="info" title="等待成员修改临时密码，完成后才能试算权限" />}
         <div>{kinds[m.kind]} · 成员编号 <CopyableID value={m.id} label="复制成员编号" /></div>
         <div className={s.memberLinks}>
           <PageLink to="spaces" params={{ space: space.id }} label="所属空间" />

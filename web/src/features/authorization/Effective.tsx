@@ -7,7 +7,7 @@ import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { useListPosition, type Filters } from '../../patterns/visits'
-import { memberName } from '../account/member'
+import { canInspect, memberName } from '../account/member'
 import { Decisions } from './Capabilities'
 import { type Directory, ErrorPanel, useDirectory } from './shared'
 import { parameter, targetFor, TargetFilter } from './accessObjects'
@@ -48,10 +48,11 @@ export default function Effective(props: Context) {
   }, [current, reload])
   if (!data || !ready) return error ? <ErrorPanel error={error} reload={reload} /> : <LoadState state="loading" />
 
-  const members = directory ? data.members.filter(m => m.enabled) : [props.account.member]
+  const members = directory ? data.members.filter(canInspect) : [props.account.member]
   const member = selection.member || (directory ? '' : self)
   const target = targetFor(data.targets, selection)
   const missing = !!(selection.module || selection.target) && !target
+  const pendingPassword = directory && data.members.some(m => m.id === member && m.enabled && m.passwordChangeRequired)
   const unavailable = !!member && !members.some(m => m.id === member)
   const blocked = unavailable || missing || busy || !member && !target
   function update(changes: Partial<Selection>) {
@@ -89,7 +90,7 @@ export default function Effective(props: Context) {
         </div>
         {missing && <Alert type="warning" title="原资源不可用，请重新选择"
           action={<Button onClick={() => update({ module: '', target: '' })}>清除资源</Button>} />}
-        {unavailable && <Alert type="warning" title="该成员不可用，请重新选择"
+        {unavailable && <Alert type="warning" title={pendingPassword ? '等待成员修改临时密码，完成后才能试算权限' : '该成员不可用，请重新选择'}
           action={<Button onClick={() => update({ member: self })}>选择本人</Button>} />}
         <div><Button type="primary" loading={busy} icon={<SearchOutlined aria-hidden="true" />}
           disabled={blocked} onClick={() => void preview()}>试算权限</Button></div>

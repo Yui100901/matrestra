@@ -202,6 +202,8 @@ try {
     ])
     assert.equal((await admin.content()).includes(recovery), false)
     assert.equal(await admin.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage)), '{}{}')
+    await text(admin, '待改密').waitFor()
+    assert.equal(await link(selected, '试算此成员').count(), 0)
     await login(person, 'reader', recovery)
     await heading(person, '首次登录，请修改密码')
     const renewed = password()
@@ -212,6 +214,10 @@ try {
     await login(person, 'reader', renewed)
     await text(person, '当前会话').waitFor()
     await admin.setViewportSize({ width: 1366, height: 900 })
+    // The password change invalidates the old directory snapshot. Act
+    // on the new member details, after the other session sees the update.
+    await text(admin, '已启用').waitFor()
+    await link(selected, '试算此成员').waitFor()
     const statusCalls = observeRequests(admin)
     await button(selected, '禁用').click()
     await button(dialog, '取消').click()
