@@ -66,6 +66,13 @@ func TestGraphTasksScopedAndPaged(t *testing.T) {
 	if p, err := s.Tasks(viewer, exact); err != nil || p.More || len(p.Items) != 1 || p.Items[0] != tail.Items[0] {
 		t.Fatal("run beyond first page", p, err)
 	}
+	var full api.GraphTaskQuery
+	for _, v := range page.Items {
+		full.RunIDs = append(full.RunIDs, v.ID)
+	}
+	if p, err := s.Tasks(viewer, full); err != nil || p.More || len(p.Items) != tasklist.Size || p.Items[tasklist.Size-1] != last {
+		t.Fatal("full exact page", len(p.Items), err)
+	}
 	batch := api.GraphTaskQuery{RunIDs: []string{exact.RunID, hidden.ID, "missing", page.Items[0].ID, exact.RunID}}
 	if p, err := s.Tasks(viewer, batch); err != nil || p.More || len(p.Items) != 2 || p.Items[0] != page.Items[0] || p.Items[1] != tail.Items[0] {
 		t.Fatal("exact page must deduplicate, scope, and ignore feed position", p, err)

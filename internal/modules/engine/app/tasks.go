@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"strconv"
 
 	"github.com/Yui100901/matrestra/api"
@@ -34,20 +33,22 @@ func (s *Service) Tasks(ctx context.Context, in api.GraphTaskQuery) (api.TaskPag
 			if q != (api.TaskQuery{}) || in.RunID != "" || len(in.RunIDs) == 0 || len(in.RunIDs) > tasklist.Size {
 				return access.ErrInvalid
 			}
-			for _, id := range in.RunIDs {
+			// Bind one task page and leave unused slots NULL. This keeps the
+			// lookup on the indexed table without a JSON virtual table.
+			args := make([]any, tasklist.Size+1)
+			args[0] = a.Space
+			for i, id := range in.RunIDs {
 				if id == "" || len(id) > 128 {
 					return access.ErrInvalid
 				}
+				args[i+1] = id
 			}
-			ids, err := json.Marshal(in.RunIDs)
-			if err != nil {
-				return err
-			}
-			const batch = base + " AND r.id IN (SELECT value FROM json_each(?2)) ORDER BY r.updated_at DESC,r.id DESC"
-			rows, err = tx.QueryContext(ctx, batch, a.Space, string(ids))
-			if err != nil {
-				return err
-			}
+			const batch = base + ` AND r.id IN (
+   ?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,
+   ?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,
+   ?22,?23,?24,?25,?26,?27,?28,?29,?30,?31)
+ ORDER BY r.updated_at DESC,r.id DESC`
+			rows, err = tx.QueryContext(ctx, batch, args...)
 		} else if in.RunID != "" {
 			if q != (api.TaskQuery{}) || len(in.RunID) > 128 {
 				return access.ErrInvalid
