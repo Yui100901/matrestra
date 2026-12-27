@@ -53,6 +53,11 @@ try {
     const address = url + '/console/catalog?resource=' + lamp.id
     await viewer.goto(address)
     await text(viewer, '东厅灯').waitFor()
+    await viewer.goto(address + '&section=documents')
+    await text(viewer, '当前无法查看该资源的文档。').waitFor()
+    assert.equal(await button(viewer, '新增文档').count(), 0)
+    await button(viewer, '关闭文档').click()
+    await text(viewer, '东厅灯').waitFor()
     assert.equal(await viewer.getByText('机架甲').count(), 0)
     assert.equal(await viewer.getByRole('button', { name: '设置属性' }).count(), 0)
     for (const target of [address + '&resource=' + lamp.id, url + '/console/catalog?resource=unknown']) {
@@ -73,7 +78,7 @@ try {
     await page.setViewportSize({ width: 1440, height: 900 })
     const thirdBox = await rows.nth(2).boundingBox()
     assert.ok(thirdBox.y + thirdBox.height <= 900)
-    const tops = await row(page, '东厅灯').locator('button:not([title]), a').evaluateAll(els => els.map(el => el.getBoundingClientRect().top))
+    const tops = await row(page, '东厅灯').getByRole('group', { name: '资源操作' }).locator('button:not([title]), a').evaluateAll(els => els.map(el => el.getBoundingClientRect().top))
     assert.ok(tops.length >= 2 && Math.max(...tops) - Math.min(...tops) < 3)
     await page.setViewportSize({ width: 320, height: 844 })
     await filters.click()
@@ -85,7 +90,7 @@ try {
     await text(page, '匹配 3 项').waitFor()
     async function define(name, type, values) {
       await button(page, '管理属性与标签').click()
-      const dialog = await settledDialog(page)
+      const dialog = page.locator('main')
       await field(dialog, '字段名称').fill(name)
       if (values) {
         const choices = field(dialog, '新增选项')
@@ -102,11 +107,13 @@ try {
       await noOverflow(page)
       await button(dialog, '保存定义').click()
       await text(page, '已保存空间字段「' + name + '」').waitFor()
-      await dialog.waitFor({ state: 'hidden' })
+      await field(page, '字段名称').waitFor()
+      await button(page, '返回资源目录').click()
+      await text(page, '匹配 3 项').waitFor()
     }
     await define('楼层', '下拉选项', '一楼\n二楼')
     await button(page, '管理属性与标签').click()
-    const existing = await settledDialog(page)
+    const existing = page.locator('main')
     await choose(page, '管理已有字段', '楼层')
     await field(existing, '新增选项').fill('\n 二楼 ')
     await text(existing, '第 2 行与已有选项「二楼」重复').waitFor()
@@ -114,7 +121,13 @@ try {
     await field(existing, '新增选项').fill(' 三楼 ')
     assert.ok(await button(existing, '保存定义').isEnabled())
     await existing.getByRole('button', { name: /取\s*消/ }).click()
-    await existing.waitFor({ state: 'hidden' })
+    const guard = page.getByRole('dialog', { name: '离开前处理未保存的修改' })
+    await button(guard, '继续编辑').click()
+    await guard.waitFor({ state: 'hidden' })
+    assert.equal(await field(existing, '新增选项').inputValue(), ' 三楼 ')
+    await button(page, '返回资源目录').click()
+    await button(guard, '放弃并离开').click()
+    await text(page, '匹配 3 项').waitFor()
     await define('重点巡检', '标签')
     const direct = []
     const recordDirect = request => {
@@ -247,11 +260,12 @@ try {
     assert.deepEqual(await post('catalog/views'), [])
     async function docs(name) {
       await button(row(page, name), '文档与附件').click()
-      return settledDialog(page)
+      await page.getByRole('heading', { level: 1, name: '文档与附件' }).waitFor()
+      assert.equal(new URL(page.url()).searchParams.get('section'), 'documents')
     }
     async function closeDocs() {
       await button(page, '关闭文档').click()
-      await page.getByRole('dialog').waitFor({ state: 'hidden' })
+      await row(page, '东厅灯').waitFor()
     }
     await docs('东厅灯')
     await button(page, '新增文档').click()
@@ -383,6 +397,53 @@ try {
     await acknowledge(page, '/catalog/review')
     await text(page, '属性已保存 · 变更 1 项').waitFor()
     assert.equal(await text(row(page, '东厅灯二'), '重点巡检').count(), 0)
+
+    // Reuse the archived attachment from the first resource. Names sorting
+    // before the original force both the original and its sibling onto page 2.
+    for (let i = 0; i < 20; i++) {
+      await post('nodes/save', { change: {
+        action: 'create', name: String(i).padStart(2, '0') + '东厅灯', typeId: lamp.typeId, version: 1, endpoints: [],
+      } })
+    }
+    await page.goto(url + '/console/catalog')
+    await filters.click()
+    await field(page, '关键词').fill('东厅灯')
+    await button(page, '搜索').click()
+    await text(page, '匹配 22 项').waitFor()
+    await page.locator('.ant-pagination-next').click()
+    const source = row(page, '东厅灯')
+    await source.getByRole('link', { name: '东厅灯', exact: true }).press('Enter')
+    await page.getByRole('heading', { level: 1, name: '资源详情' }).waitFor()
+    assert.equal(new URL(page.url()).searchParams.get('resource'), lamp.id)
+    await page.getByText(/^更新于 /).waitFor()
+    await page.getByRole('link', { name: '节点详情' }).waitFor()
+    await button(page, '设置属性').click()
+    await settledDialog(page)
+    await choose(page, '管理字段', '重点巡检')
+    await button(page, '保存属性').click()
+    await text(page, '重点巡检').waitFor()
+    await button(page, '文档与附件').click()
+    await text(page, '查看历史版本（1）').click()
+    await text(page, '首次登记').waitFor()
+    await noOverflow(page)
+    await button(page, '关闭文档').click()
+    await page.getByRole('heading', { level: 1, name: '资源详情' }).waitFor()
+    await button(page, '返回资源目录').click()
+    await text(source, '重点巡检').waitFor()
+    assert.equal(await field(page, '关键词').inputValue(), '东厅灯')
+    assert.equal(await source.evaluate(el => document.activeElement === el), true)
+    assert.equal(await page.getByRole('article').count(), 2)
+    await noOverflow(page)
+
+    for (const [name, path, label] of [['登记节点', 'nodes', '节点名称'], ['登记服务', 'services', '服务名称']]) {
+      await button(page, '登记资源').click()
+      await page.getByRole('menuitem', { name }).click()
+      await page.waitForURL(url + '/console/' + path + '?register=1')
+      await field(page, label).waitFor()
+      await button(page, '返回资源目录').click()
+      await source.waitFor()
+      assert.equal(await field(page, '关键词').inputValue(), '东厅灯')
+    }
     assert.deepEqual(errors, [])
     console.log('Shared metadata across a device, host and service, batch review, export scope and 320 px layout passed')
   }, run => run('setup-code'), 'complete')
