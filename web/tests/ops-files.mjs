@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { button, field, noOverflow, text } from './live.mjs'
+
+// Synthetic read receipts let the browser exercise two divergent hosts and
+// stale baselines. Never create a file, connect to SSH or dispatch a job.
+export async function compareFiles(page, url, first, second) {
+  const id = 'ops-read-fixture'
+  const targets = [{ node: first.id, name: '参考机' }, { node: second.id, name: '目标机' }]
+  const definition = { name: '配置对照', nodes: targets.map(v => v.node), kind: 'read', path: 'app/demo.conf',
+    threshold: 1, batches: [2], command: '', content: '', cron: '', missed: '', zone: '', baseline: '' }
+  const digest = value => createHash('sha256').update(value).digest('hex')
+  const results = ['enabled=true\n', 'enabled=false\n'].map((output, i) => ({
+    node: targets[i].node, batch: 1, exit: 0, attempt: 1, status: 'success', output, before: digest(output), after: digest(output),
+  }))
+  const summary = { id, status: 'success', member: 'fixture', startedAt: Date.now(), name: definition.name, failed: 0, unconfirmed: 0, pending: 0 }
+  const paths = ['detail', 'expand', 'preview', 'apply'].map(key => url + '/api/v1/ops/' + key)
+  let submitted = 0
+  await page.route(paths[0], route => route.fulfill({ json: { targets, definition, results, summary, history: [] } }))
+  await page.route(paths[1], route => route.fulfill({ json: { targets: [targets[1]], excluded: [] } }))
+  await page.route(paths[2], route => route.fulfill({ json: { targets: [{ ...targets[1], before: digest('different') }] } }))
+  await page.route(paths[3], route => { submitted++; return route.abort() })
+  try {
+    await page.goto(url + '/console/ops?run=' + id)
+    await field(page, '选择 目标机').check()
+    await page.getByText(/逐行对照 · 1 行显示差异/).click()
+    await noOverflow(page)
+    await button(page, '向所选服务器分发（1）').click()
+    assert.equal(await field(page, '新文件内容').inputValue(), 'enabled=true\n')
+    assert.equal(await field(page, '相对文件路径').inputValue(), 'app/demo.conf')
+    await button(page, '预检执行').click()
+    await text(page, '目标文件自上次对比后已变化，请重新读取和对比。未提交本次写入。').waitFor()
+    assert.equal(submitted, 0)
+    await button(page, '取消').click()
+    results[0].output = '[已脱敏]'
+    await page.reload()
+    await text(page, '空文件或无法验证原文完整性，仅供对照，不能作为下发内容。').waitFor()
+    assert.equal(await field(page, '选择 目标机').count(), 0)
+  } finally {
+    for (const path of paths) await page.unroute(path)
+  }
+}

@@ -9,7 +9,7 @@ const options = { opsCommands: { clock: {
 } } }
 const modules = ['services', 'logs', 'ops']
 export async function checkHostCommands(browser, capture) {
-  await withConnectedServer(browser, 'ops', async ({ admin, page, guest, host, user, reader, url, call, target, link, change, config, detail }) => {
+  await withConnectedServer(browser, 'ops', async ({ admin, page, guest, host, user, reader, url, call, target, change, config, detail }) => {
     const nodeId = target.nodeId
     const query = { nodeId, page: 1 }
     const history = () => call('ops/host', query)
@@ -18,9 +18,9 @@ export async function checkHostCommands(browser, capture) {
     const forged = { target, version: 'unset', command: 'kernel', requestId: randomUUID() }
     await call('ops/host', query, 403)
     await invoke(forged, 403)
-    await page.goto(link)
+    await page.goto(url + '/console/servers?server=' + nodeId)
     await button(page, '获取服务器信息').waitFor()
-    assert.equal(await button(page, '查看单机命令').count(), 0)
+    assert.equal(await button(page, '运维命令').count(), 0)
     // Use the same registered endpoint from the first sample through command
     // dispatch. Neither a refresh nor a command should start another collection.
     await button(page, '获取服务器信息').click()
@@ -65,7 +65,7 @@ export async function checkHostCommands(browser, capture) {
       return runId
     }
     await page.reload()
-    await button(page, '查看单机命令').click()
+    await button(page, '运维命令').click()
     await host.control('hold')
     const first = await run()
     await text(receipt, '运行中').waitFor()
@@ -152,7 +152,8 @@ export async function checkHostCommands(browser, capture) {
     await call('ops/detail', { id: first }, 403)
     await invoke(action, 403)
     await page.reload()
-    await button(page, '查看 SSH 接入').waitFor()
+    await button(page, 'SSH 接入').waitFor()
+    assert.equal(await button(page, '运维命令').count(), 0)
     assert.equal(await panel.count(), 0)
     const space = await api(admin, url, 'spaces', { slug: 'west', name: '西侧' })
     await api(admin, url, 'me/switch', { id: space.id })

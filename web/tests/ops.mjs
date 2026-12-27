@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
 import { checkHostCommands } from './server-commands.mjs'
+import { checkOnlineCommand } from './ops-online.mjs'
+import { compareFiles } from './ops-files.mjs'
 import { api, assign, bootstrap, button, choose, enable, field, member, noOverflow, text } from './live.mjs'
 
 const browser = await launch()
@@ -54,8 +56,18 @@ try {
     await noOverflow(page)
     await choose(page, '操作类型', '写入文件')
     await field(page, '相对文件路径').fill('app/demo.conf')
-    await field(page, '新文件内容').fill('value=2')
+    await field(page, '导入配置文件').setInputFiles({ name: 'demo.conf', mimeType: 'text/plain', buffer: Buffer.from('value=2') })
+    await text(page, '已导入 demo.conf').waitFor()
+    await field(page, '导入配置文件').setInputFiles({ name: 'bad', mimeType: 'application/octet-stream', buffer: Buffer.from([255, 0]) })
+    await text(page, '无法读取，请选择 UTF-8 编码的文本文件。').waitFor()
+    assert.equal(await field(page, '新文件内容').inputValue(), 'value=2')
+    await button(page, '单批执行').click()
+    assert.equal(await field(page, '各批数量').inputValue(), '2')
+    await button(page, '逐台执行').click()
+    assert.equal(await field(page, '各批数量').inputValue(), '1,1')
     await page.getByRole('switch', { name: '启用定时计划' }).click()
+    await button(page, '周一至周五 09:00').click()
+    assert.equal(await field(page, '五段 Cron').inputValue(), '0 9 * * 1-5')
     await choose(page, '漏跑策略', '合并补跑一次')
     await noOverflow(page)
     await text(page, '主机检查未通过').waitFor()
@@ -153,10 +165,12 @@ try {
     assert.equal(await read.getByRole('switch', { name: '启用定时计划' }).count(), 0)
     assert.equal(await button(read, '从分组生成').count(), 0)
     assert.equal(groupReads, 0)
+    await compareFiles(page, url, host, second)
     assert.deepEqual(errors, [])
     console.log('Ops target selection, permissions, batch validation, denied preflight and narrow layout passed')
   }, run => run('setup-code'), 'ops')
   await checkHostCommands(browser)
+  await checkOnlineCommand(browser)
 } finally {
   await browser.close()
 }

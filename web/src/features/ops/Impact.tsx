@@ -77,6 +77,11 @@ export default function Impact({ review, actor }: { review: OpsPreview; actor: s
     </>}
     {d.snapshotId && <div className={s.code}>冻结快照 {d.snapshotId}</div>}
     <Exclusions rows={review.excluded} />
+    {dispatch && d.kind === 'write' && <div className={s.note}>
+      预检结果 · 新建 {review.targets.filter(v => v.before === 'missing').length} 个文件，
+      替换 {review.targets.filter(v => v.before !== 'missing' && v.changed).length} 个文件，
+      无需修改 {review.targets.filter(v => v.before !== 'missing' && !v.changed).length} 个文件
+    </div>}
     {review.targets.map(v => <div key={v.node} className={s.note}>
       <strong>第 {v.batch} 批 · {v.name}</strong>
       <div className={s.code}>{v.node}</div>

@@ -1,0 +1,124 @@
+import { useEffect, useRef, useState } from 'react'
+import { Alert, Button, Checkbox, Input, Select } from 'antd'
+import type { OpsDetail, OpsResult } from '../../api/generated'
+import CopyValue from '../../patterns/CopyValue'
+import s from '../../patterns/Fields.module.css'
+
+const limit = 16384
+export const validContent = (content: string) => !content.includes('\0') && new TextEncoder().encode(content).length <= limit
+
+export function LocalFile({ content, update }: { content: string; update: (content: string) => void }) {
+  const [error, report] = useState('')
+  const [filename, identify] = useState('')
+  const [loading, wait] = useState(false)
+  const mounted = useRef(false)
+  const latest = useRef(update)
+  latest.current = update
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
+  async function read(file: File) {
+    report('')
+    identify('')
+    if (file.size > limit) { report('文件超过 16 KiB，请选择较小的配置文件。'); return }
+    wait(true)
+    try {
+      const value = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer())
+      if (!mounted.current) return
+      if (!validContent(value)) throw new Error('invalid')
+      latest.current(value)
+      identify(file.name)
+    } catch {
+      if (mounted.current) report('无法读取，请选择 UTF-8 编码的文本文件。')
+    } finally {
+      if (mounted.current) wait(false)
+    }
+  }
+  return <>
+    <label className={s.field}>从本地导入（可选）
+      <input type="file" aria-label="导入配置文件" disabled={loading} onChange={e => {
+        const file = e.target.files?.[0]
+        e.target.value = ''
+        if (file) void read(file)
+      }} />
+    </label>
+    {error && <Alert type="error" title={error} />}
+    {filename && <div className={s.code}>已导入 {filename}</div>}
+    <label className={s.field}>新文件内容<Input.TextArea aria-label="新文件内容" disabled={loading} rows={7} value={content}
+      placeholder="仅限非敏感文本，空内容将清空文件。" onChange={e => { identify(''); update(e.target.value) }} /></label>
+    <div className={validContent(content) ? s.muted : s.problem}>
+      当前 {new TextEncoder().encode(content).length} / {limit} 字节 · 仅允许 UTF-8 文本，禁止包含密钥或密码。
+    </div>
+    {!content && <Alert type="warning" title="当前内容为空，写入将清空文件。" />}
+  </>
+}
+
+export type FileBaseline = { path: string; source: string; hashes: Map<string, string> }
+
+async function unchanged(v: OpsResult) {
+  if (!crypto.subtle || !validContent(v.output)) return false
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v.output))
+  return Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('') === v.after
+}
+
+function Difference({ source, other }: { source: string; other: string }) {
+  const a = source.split('\n'), b = other.split('\n')
+  const lines: string[] = []
+  let total = 0
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if (a[i] === b[i]) continue
+    total++
+    if (total > 60) continue
+    if (b[i] !== undefined) lines.push('− ' + (i + 1) + ' │ ' + b[i])
+    if (a[i] !== undefined) lines.push('+ ' + (i + 1) + ' │ ' + a[i])
+  }
+  return <details>
+    <summary>逐行对照 · {total} 行显示差异{total > 60 ? '（仅显示前 60 行）' : ''}</summary>
+    <div className={s.muted}>减号为目标原文，加号为参考内容。回执可能已经脱敏。</div>
+    <pre className={s.wrap}>{lines.join('\n') || '显示内容相同，原文件摘要不同。'}</pre>
+  </details>
+}
+
+export function FileComparison({ data, prepare }: {
+  data: OpsDetail
+  prepare?: (nodes: string[], content: string, baseline: FileBaseline) => void
+}) {
+  const files = data.results.filter(v => v.status === 'success' && /^[a-f0-9]{64}$/.test(v.after))
+  const [choice, choose] = useState('')
+  const [selected, pick] = useState<string[]>([])
+  const [verified, verify] = useState<OpsResult>()
+  const name = (id: string) => data.targets.find(t => t.node === id)?.name ?? id
+  const source = files.find(v => v.node === choice) ?? files[0]
+  useEffect(() => {
+    let live = true
+    if (source) void unchanged(source).then(ok => { if (live) verify(ok ? source : undefined) }, () => { if (live) verify(undefined) })
+    return () => { live = false }
+  }, [source])
+  if (!source) return null
+  const path = data.definition.path
+  const targets = files.filter(v => v.after !== source.after && selected.includes(v.node))
+  const canUse = source === verified && !!source.output
+  return <section className={s.note} aria-label="配置文件对比">
+    <div className={s.stack}>
+      <strong>配置文件对比 · {path}</strong>
+      <div className={s.field}>参考服务器<Select aria-label="参考服务器" value={source.node} onChange={v => { choose(v); pick([]) }}
+        options={files.map(v => ({ value: v.node, label: name(v.node) + ' · ' + v.node.slice(0, 6) }))} /></div>
+      <div className={s.code}>参考摘要 {source.after}</div>
+      <div>已读取 {files.length} 台 · 与参考文件不同 {files.filter(v => v.after !== source.after).length} 台 · 未读取 {data.results.length - files.length} 台</div>
+      {!canUse && <div className={s.muted}>空文件或无法验证原文完整性，仅供对照，不能作为下发内容。</div>}
+      {files.filter(v => v.node !== source.node).map(v => <div key={v.node}>
+        <div className={s.actions}>
+          {prepare && canUse && v.after !== source.after && <Checkbox aria-label={'选择 ' + name(v.node)} checked={selected.includes(v.node)}
+            onChange={e => pick(e.target.checked ? [...selected, v.node] : selected.filter(id => id !== v.node))} />}
+          <strong>{name(v.node)}</strong>
+          <span>{v.after === source.after ? '相同' : '有差异'}</span>
+          <CopyValue compact label="复制文件摘要" value={v.after} />
+        </div>
+        {v.after !== source.after && <Difference source={source.output} other={v.output} />}
+      </div>)}
+      {prepare && <div className={s.actions}>
+        <Button disabled={!canUse || !targets.length} onClick={() => prepare(targets.map(v => v.node), source.output,
+          { path, source: name(source.node), hashes: new Map(targets.map(v => [v.node, v.after])) })}>向所选服务器分发（{targets.length}）</Button>
+        <span className={s.muted}>先生成写入草稿，重新预检目标文件后再确认。</span>
+      </div>}
+    </div>
+  </section>
+}

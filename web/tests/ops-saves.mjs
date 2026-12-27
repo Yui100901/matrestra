@@ -7,6 +7,7 @@ import { withHost } from './runtime.mjs'
 import { authenticatorCode } from './totp.mjs'
 
 export async function directOps(page, label) {
+  await page.getByText('主机检查通过', { exact: true }).waitFor()
   const calls = []
   const observe = req => {
     const path = new URL(req.url()).pathname
@@ -80,7 +81,8 @@ async function serviceHost(page, url, node, label) {
   await page.goto(url + '/console/services?service=' + policy.id)
   await open.click()
   await button(page, '返回服务监控').waitFor()
-  assert.equal(new URL(page.url()).searchParams.get('node'), node.id)
+  assert.equal(new URL(page.url()).pathname, '/console/servers')
+  assert.equal(new URL(page.url()).searchParams.get('server'), node.id)
   await button(page, '返回服务监控').click()
   await open.waitFor()
   assert.equal(new URL(page.url()).searchParams.get('service'), policy.id)

@@ -42,7 +42,7 @@ export default function Order({ definition: d, nodes, frozen, edit, canReadLogs 
             return <div className={s.row} key={id}>
               <div className={s.grow}>
                 {index + 1}. {name ?? '主机'}　<CopyableID value={id} label="复制目标主机编号" />
-                {snapshot && <div className={s.muted}>节点修订 {snapshot.nodeRevision} · 接入修订 {snapshot.bindingRevision} · 凭据版本 {snapshot.credentialVersion}</div>}
+                {snapshot && <div className={s.muted}>服务器修订 {snapshot.nodeRevision} · 接入修订 {snapshot.bindingRevision} · 凭据版本 {snapshot.credentialVersion}</div>}
               </div>
               {edit ? <>
                 <Button aria-label={'上移第 ' + (index + 1) + ' 台'} disabled={!index} onClick={() => move(index, -1)}>上移</Button>

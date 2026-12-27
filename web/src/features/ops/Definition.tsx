@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
-import { Input, InputNumber, Select, Switch } from 'antd'
+import { Button, Input, InputNumber, Select, Switch } from 'antd'
 import type { Node, OpsCommand, OpsDefinition, OpsPage } from '../../api/generated'
 import s from '../../patterns/Fields.module.css'
+import { LocalFile } from './FileSource'
 
 export const actions: Record<string, string> = { command: '固定命令', read: '读取文件', write: '写入文件', restart: '重启主机', offline: '下线主机' }
 export const point: Record<string, string> = { command: 'ops.command', read: 'ops.file_read', write: 'ops.file_write', restart: 'ops.lifecycle', offline: 'ops.lifecycle' }
@@ -44,9 +45,15 @@ export default function Definition({ catalog, source, value: d, change, nodes, p
         <label className={s.field}>基线 SHA-256<Input placeholder="可选" value={d.baseline} onChange={e => update({ baseline: e.target.value })} /></label>
       </>}
     </div>
-    {d.kind === 'write' && <label className={s.field}>新文件内容<Input.TextArea aria-label="新文件内容" rows={5} maxLength={16384} value={d.content} placeholder="仅限非敏感文本，空内容将清空文件。" onChange={e => update({ content: e.target.value })} /></label>}
+    {d.kind === 'write' && <LocalFile content={d.content} update={content => update({ content })} />}
     {allowed.includes('ops.schedule') && point[d.kind] !== 'ops.lifecycle' && <div className={s.actions}>
       启用定时计划<Switch aria-label="启用定时计划" checked={!!d.missed} onChange={on => update(on ? { cron: '0 9 * * *', zone: 'Asia/Shanghai', missed: 'skip' } : { cron: '', zone: '', missed: '' })} />
+    </div>}
+    {d.missed && <div className={s.actions}>
+      <span>常用周期</span>
+      <Button size="small" onClick={() => update({ cron: '0 * * * *' })}>每小时整点</Button>
+      <Button size="small" onClick={() => update({ cron: '0 9 * * *' })}>每天 09:00</Button>
+      <Button size="small" onClick={() => update({ cron: '0 9 * * 1-5' })}>周一至周五 09:00</Button>
     </div>}
     {d.missed && <div className={s.fields}>
       <label className={s.field}>五段 Cron<Input value={d.cron} onChange={e => update({ cron: e.target.value })} /></label>

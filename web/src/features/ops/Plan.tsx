@@ -61,10 +61,14 @@ export default function Plan({ client, page, plan, nodes, edit, canReadLogs, sta
       <div className={s.stack}>
         <div>方案 <CopyableID value={d.id} label="复制方案编号" /> · 修订 {d.revision} · {d.snapshotId ? '分组固定清单' : '手选主机'}</div>
         <Schedule plan={plan} />
+        <div className={s.code}>{actions[d.kind]} · {d.command || d.path || '主机操作'}{d.preset && ' · 参数组 ' + d.preset}</div>
+        <div>每批 {d.batches.join(' / ')} 台 · 累计失败 {d.threshold} 台后暂停</div>
         {d.cron && <span>漏跑策略 · {d.missed === 'once' ? '合并补跑一次' : '记录并跳过'}</span>}
         <Recent run={latest} />
         <div className={s.actions}>
           {edit && <Button type="primary" onClick={() => edit(d)}>编辑与执行</Button>}
+          {edit && <Button onClick={() => edit({ ...d, id: '', revision: 0, name: (d.name.slice(0, 40) + ' 副本'),
+            cron: '', zone: '', missed: '' })}>复制为手动方案</Button>}
           <OldPause plan={plan} />
           {latest && <PageLink to="ops" params={{ run: latest.id }} label="查看最近批次" />}
         </div>

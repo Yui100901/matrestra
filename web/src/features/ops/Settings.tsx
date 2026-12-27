@@ -142,7 +142,7 @@ export default function Settings({ client, nodes, initial, canGroup }: { client:
       actions={<PageLink to="ops" label="返回分批运维" />} />
     <div className={s.fields}>
       {canGroup && <div className={s.field}>服务器分组<Select aria-label="服务器分组" allowClear value={group} placeholder="全部分组"
-        options={groups.data?.filter(g => !g.retired).map(g => ({ value: g.id, label: g.name }))}
+        options={groups.data?.filter(g => !g.retired && g.servers).map(g => ({ value: g.id, label: g.name }))}
         onChange={v => requestLeave(() => { select(v); pick() })} /></div>}
       <div className={s.field}>选择服务器<Select aria-label="选择服务器" showSearch={{ optionFilterProp: 'label' }} value={id} placeholder="请选择服务器"
         options={hosts.map(n => ({ value: n.id, label: n.name + ' · ' + n.id.slice(0, 6) }))}

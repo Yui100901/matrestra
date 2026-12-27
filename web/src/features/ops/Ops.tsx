@@ -17,12 +17,14 @@ import type { Context } from '../account/Workspace'
 import Directory from './Directory'
 import Settings from './Settings'
 import ServerLink from './ServerLink'
+import { FileComparison, type FileBaseline, validContent } from './FileSource'
 import Order from './Order'
 import Plan, { Runs, Ticks } from './Plan'
 import GroupSource, { FixedList, reasons } from './GroupSource'
 import Impact, { warning } from './Impact'
 import Definition, { actions, fresh, point } from './Definition'
 import CommandOutput from './CommandOutput'
+import BatchResults, { useBatchReceipt } from './BatchResults'
 import { HostTarget } from './HostReceipt'
 import s from '../../patterns/Fields.module.css'
 
@@ -40,18 +42,19 @@ export default function Ops({ account, client }: Context) {
   const { params, replaceQuery } = useNavigation()
   const selected = targetParam(params, 'plan')
   const list = useRead(client, 'opsList')
-  const nodes = useRead(client, 'nodeList', account.scoped.includes('nodes.read'))
+  const nodes = useRead(client, 'serverList', account.scoped.includes('nodes.read'))
   const { busy, run, error, clear } = useAction()
   const [draft, edit] = useState<OpsDefinition>()
   const [requestId, setRequest] = useState<string>()
   const [choosing, choose] = useState(false)
   const [batch, size] = useState('1')
+  const [baseline, compare] = useState<FileBaseline>()
   const [review, confirm] = useState<OpsPreview>()
   const initialRun = targetParam(params, 'run')
   const invalid = initialRun === null || selected === null || (selected !== undefined && initialRun !== undefined)
   const directory = selected === undefined && initialRun === undefined
   const plan = list.data?.plans.find(p => p.definition.id === selected)
-  const linked = useQuery(client, 'opsDetail', { id: initialRun ?? '', revision: 0 }, !!initialRun && !invalid && !draft)
+  const linked = useBatchReceipt(client, initialRun && !invalid && !draft ? initialRun : undefined)
   const detail = linked.data?.summary.id === initialRun ? linked.data : undefined
   const canReadLogs = account.scoped.includes('logs.read')
   const mounted = useRef(false)
@@ -101,7 +104,8 @@ export default function Ops({ account, client }: Context) {
     fixed.targets.every(v => draft.nodes.includes(v.node))
   const hosts = nodes.data?.some(v => v.kind === 'server' && !v.retired)
   const create = () => start(fresh(kinds[0]))
-  function start(v: OpsDefinition) {
+  function start(v: OpsDefinition, source?: FileBaseline) {
+    compare(source)
     clear()
     report('')
     failedCheck('')
@@ -154,11 +158,13 @@ export default function Ops({ account, client }: Context) {
     resetRun()
     clear()
     report('')
+    void list.reload()
     replaceQuery(p => { p.delete('plan'); p.delete('run') })
   }
   const batches = batch.split(/[,，]/).map(v => Number(v.trim()))
   const split = draft && batches.every(n => Number.isInteger(n) && n > 0 && n <= 8) && batches.reduce((a, b) => a + b, 0) === draft.nodes.length
-  const valid = draft?.name.trim() && split && draft.nodes.length <= 32 && (!draft.snapshotId || matches) &&
+  const samePath = !baseline || draft?.kind === 'write' && draft.path === baseline.path && draft.nodes.every(id => baseline.hashes.has(id))
+  const valid = samePath && (draft?.kind !== 'write' || validContent(draft.content)) && draft?.name.trim() && split && draft.nodes.length <= 32 && (!draft.snapshotId || matches) &&
     draft.threshold <= draft.nodes.length && (!['read', 'write'].includes(draft.kind) || draft.path) && (!draft.missed || draft.cron && draft.zone)
   const scheduled = draft?.id && list.data?.plans.find(p => p.definition.id === draft.id)?.definition.cron
   const saveLabel = draft?.missed ? (scheduled ? '更新定时计划' : '保存并启用定时计划') : scheduled ? '保存并停用定时计划' : '保存方案'
@@ -205,6 +211,10 @@ export default function Ops({ account, client }: Context) {
         throw err
       })
       if (!plan) return
+      if (draft && baseline && plan.targets.some(v => baseline.hashes.get(v.node) !== v.before)) {
+        failedCheck('目标文件自上次对比后已变化，请重新读取和对比。未提交本次写入。')
+        return
+      }
       if (plan.requiresConfirmation || plan.requiresProof) confirm(plan)
       else await submit(plan)
     })
@@ -213,7 +223,7 @@ export default function Ops({ account, client }: Context) {
     const name = detail?.targets.find(n => n.node === v.node)?.name
     const stopped = v.status === 'blocked' && v.attempt === 0 && !!v.evidence
     const retryable = v.retryable && !detail?.summary.stopped && (!paused || current && !stalePause)
-    return <div key={i} className={s.row}>
+    return <div key={history ? i : v.node} className={s.row}>
       <div className={s.grow}>
         <strong>{name}</strong> · 第 {v.batch} 批 · 尝试 {v.attempt} 次 <Tag>{stopped ? '已结束，未派发' : statuses[v.status]}</Tag>
         {!stopped && detail?.definition.kind === 'command' && !['pending', 'inflight'].includes(v.status) ?
@@ -248,7 +258,7 @@ export default function Ops({ account, client }: Context) {
     {draft && list.data ? <Panel title="目标与批次">
       {choosing && canGroup ? <div className={s.stack}>
         <strong>{actions[draft.kind]} · {draft.missed ? '定时' : '手动'}</strong>
-        <GroupSource initialGroup={group || undefined} client={client} draft={draft} adopt={(snapshotId, value) => {
+        <GroupSource servers={nodes.data ?? []} initialGroup={group || undefined} client={client} draft={draft} adopt={(snapshotId, value) => {
           const ids = value.targets.map(v => v.node)
           const counts = splitHosts(ids.length)
           edit({ ...draft, snapshotId, nodes: ids, batches: counts, threshold: Math.min(draft.threshold, ids.length) })
@@ -257,6 +267,8 @@ export default function Ops({ account, client }: Context) {
         }} />
         <Button onClick={() => choose(false)}>返回原清单</Button>
       </div> : <div className={s.stack} inert={busy}>
+        {baseline && <Alert type={samePath ? 'info' : 'warning'} title={'参考服务器 · ' + baseline.source}
+          description={samePath ? '已固定原始对比摘要，目标文件变化后会阻断本次写入。' : '对比草稿只允许修改原路径和已选服务器的文件，请取消并重新选择。'} />}
         <Definition catalog={check.data && draft.kind === 'command' ? (check.data.commands ?? []) : undefined} value={draft} change={edit} batch={batch} size={size} allowed={account.scoped} nodes={nodes.data || []} page={list.data}
           source={<>
             <div className={s.actions}>
@@ -272,6 +284,12 @@ export default function Ops({ account, client }: Context) {
                 title="原清单未变。请核对组权限、成员修订与 SSH 状态，重新冻结或展开后再预检。" />}
             </>}
           </>} />
+        {!!draft.nodes.length && draft.nodes.length <= 32 && <div className={s.actions}>
+          <span>快速分批</span>
+          <Button size="small" onClick={() => size(splitHosts(draft.nodes.length).join(','))}>首台验证后每批 8 台</Button>
+          <Button size="small" onClick={() => size(draft.nodes.map(() => 1).join(','))}>逐台执行</Button>
+          <Button size="small" disabled={draft.nodes.length > 8} onClick={() => size(String(draft.nodes.length))}>单批执行</Button>
+        </div>}
         {draft.nodes.length > 32 ? <Alert type="warning" title="单方案最多 32 台，请拆分方案。" /> :
           draft.nodes.length > 0 && !split && <Alert type="warning" title={'各批数量应为 1 到 8 的整数，合计 ' + draft.nodes.length + ' 台。'} />}
         {split && !draft.snapshotId && <Order definition={{ ...draft, batches }} nodes={nodes.data ?? []} edit={edit} />}
@@ -321,7 +339,10 @@ export default function Ops({ account, client }: Context) {
               <HostTarget data={detail} />
               <ServerLink id={detail.summary.hostNode} run={detail.summary.id} label="在服务器详情查看" />
             </>}
-            {detail.results.map((v, i) => result(v, i, false))}
+            {detail.definition.kind === 'read' && detail.summary.status !== 'running' && <FileComparison key={detail.summary.id + '/files'} data={detail}
+              prepare={canSelect && kinds.includes('write') ? (ids, content, source) => start({ ...fresh('write'), nodes: ids, content,
+                name: '配置分发 · ' + source.path.slice(-30), path: source.path, batches: splitHosts(ids.length) }, source) : undefined} />}
+            <BatchResults key={detail.summary.id} data={detail} render={result} />
             {paused && list.data && !current && <div className={s.note}>当前方案不可见。请刷新进度并核对权限，旧运行仍会保持暂停。</div>}
             {stalePause && !detail.summary.unconfirmed && !detail.results.some(v => v.status === 'inflight' || v.status === 'unknown') && <div className={s.stack} inert={busy}>
               <div className={s.note}>方案已换版，本次运行无法继续或重试。{current.cron && '旧运行结束前，同一方案的定时任务仍会跳过。'}</div>
@@ -347,7 +368,7 @@ export default function Ops({ account, client }: Context) {
       </> : <>
       <Panel title="常用方案" extra={refreshButton('常用方案')}>
         {list.data?.plans.length === 0 && (!kinds.length || !canSelect ?
-          <NextStep kind="readonly" message="创建方案需要节点读取和对应的运维操作权限，请联系管理员申请。" /> :
+          <NextStep kind="readonly" message="创建方案需要服务器读取和对应的运维操作权限，请联系管理员申请。" /> :
           hosts === false ? <NextStep kind="required" message={account.permissions.includes('nodes.create') ?
             '请先登记服务器，配置 SSH 接入并核验主机指纹，再创建运维方案。' : '请联系管理员分配服务器并核验 SSH 主机指纹。'}
             action={<><ServerLink label="前往服务器管理" /></>} /> :

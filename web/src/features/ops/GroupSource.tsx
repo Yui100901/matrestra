@@ -64,7 +64,8 @@ export function FixedList({ draft, batches, nodes, value, change }: {
 type Props = {
   client: Client
   draft: OpsDefinition
-  initialGroup?:string
+  initialGroup?: string
+  servers: Node[]
   adopt: (snapshot: string, value: OpsExpansion) => void
 }
 
@@ -114,12 +115,13 @@ function Snapshots({ client, draft, group, adopt }: Props & { group: NodeGroup }
 export default function GroupSource(props: Props) {
   const groups = useRead(props.client, 'nodeGroups')
   const [id, pick] = useState<string>(props.initialGroup || '')
-  const options = groups.data?.filter(v => !v.retired && v.members.length)
+  const servers = new Set(props.servers.map(v => v.id))
+  const options = groups.data?.filter(v => !v.retired && v.members.some(m => servers.has(m.id)))
   const group = options?.find(v => v.id === id)
   return <>
-    <div className={s.muted}>冻结不下发命令。按节点编号展开，同一已核验指纹只保留首个符合条件的节点。采用后可调整顺序。</div>
+    <div className={s.muted}>冻结不下发命令。按编号展开，每个已核验的 SSH 主机只保留首个符合条件的服务器。采用后可调整顺序。</div>
     {groups.error ? <Alert type="error" title={groups.error} /> : !options ? <LoadState state="loading" /> :
-      !options.length ? <div>还没有包含成员的分组。<PageLink to="node-groups" label="前往节点分组" /></div> :
+      !options.length ? <div>还没有包含成员的分组。<PageLink to="servers" params={{ view: 'groups' }} label="前往服务器分组" /></div> :
         <div className={s.field}>来源分组<Select aria-label="来源分组" value={id} onChange={pick} placeholder="请选择分组"
           options={options.map(v => ({ value: v.id, label: v.name }))} /></div>}
     {group && <Snapshots {...props} key={group.id} group={group} />}
