@@ -2,7 +2,8 @@ import CopyableID from '../../patterns/CopyableID'
 import { useState } from 'react'
 import { Alert, Button, Checkbox, Input, InputNumber, Select, Tag } from 'antd'
 import type { Client } from '../../api/client'
-import type { GraphNode, GraphRecord, GraphRule, GraphRules, GraphValue, RuleOutcome, ProjectUse, RuleChange, RuleSpec, RuleTrial } from '../../api/generated'
+import { newRequestId } from '../../api/requestId'
+import type { GraphNode, GraphRecord, GraphRule, GraphRules, GraphValue, RuleOutcome, ProjectUse, RuleImpact, RuleChange, RuleSpec, RuleTrial } from '../../api/generated'
 import { useAction } from '../../patterns/useAction'
 import Sensitive from '../../patterns/Sensitive'
 import { PageLink } from '../../patterns/Navigation'
@@ -24,7 +25,7 @@ const reasons: Record<string, string> = {
   duplicate: '重复投递', revision: '规则修订不符', missed: '错过定时时刻', cooldown: '冷却中', resource: '资源或事件不匹配',
   key_conflict: '请求标识冲突', input: '输入校验失败', cycle: '调用循环或过深', parent: '父运行无效',
 }
-const actions: Record<string, string> = { enable: '启用规则', disable: '停用规则', publish: '发布规则' }
+const actions: Record<string, string> = { enable: '启用规则', disable: '停用规则', publish: '保存并停用规则' }
 const time = (v: number) => v ? new Date(v).toLocaleString() : '—'
 const fields: [keyof ProjectUse, string][] = [
   ['projectId', '项目标识'], ['environment', '环境标识'], ['reference', '引用标识'], ['target', '资源标识'],
@@ -41,7 +42,9 @@ type RulesProps = {
 export default function Rules({ client, base, entries, data, reload }: RulesProps) {
   const [selected, selectRule] = useState(() => new URLSearchParams(location.search).get('rule'))
   const [draft, edit] = useState<RuleChange>()
-  const [plan, review] = useState<RuleChange>()
+  const [requestId, newSave] = useState(newRequestId)
+  const [pending, review] = useState<{ plan: RuleChange; impact: RuleImpact }>()
+  const plan = pending?.plan
   const [trial, result] = useState<RuleTrial>()
   const { run, busy, error, clear } = useAction()
   const v = draft?.spec
@@ -54,6 +57,7 @@ export default function Rules({ client, base, entries, data, reload }: RulesProp
     label: n.id + ' · ' + channels[source], value: n.id + '.' + source, entry: n.id, source,
   })))
   function start(rule?: GraphRule) {
+    newSave(newRequestId)
     result(undefined); clear()
     edit({ id: rule?.id ?? '', revision: rule?.revision ?? 0, action: 'publish',
       spec: { ...(rule?.spec ?? blank()), inputs: rule?.spec.inputs ?? [], graphId: base.id, version: base.latest } })
@@ -72,15 +76,29 @@ export default function Rules({ client, base, entries, data, reload }: RulesProp
     if (source === 'RESOURCE_EVENT') { next.event = 'event'; next.project = { ...emptyProject(), entry, purpose: 'AUTOMATE' } }
     patch(next)
   }
-  const effective = plan?.action === 'publish' ? plan.spec : data.rules.find(r => r.id === plan?.id)?.spec
+  const prior = data.rules.find(r => r.id === plan?.id)
+  const effective = plan?.action === 'publish' ? plan.spec : prior?.spec
+  const replaces = data.rules.some(r => r.enabled && r.id === draft?.id)
+  function prepare(change: RuleChange) {
+    void run(async () => {
+      if (change.action === 'publish' && !replaces) {
+        await client.call('graphRuleApply', { change, requestId: change.id ? undefined : requestId })
+        edit(undefined)
+        await reload()
+      } else {
+        const impact = await client.call('graphRulePreview', change)
+        review({ plan: change, impact })
+      }
+    })
+  }
   return <div className={s.stack}>
     <div className={s.actions}>
       <strong className={s.grow}>触发规则 · {data.rules.length}</strong>
-      {manage && !!allowed.length && !draft && <Button onClick={() => start()}>新建规则</Button>}
+      {manage && !!allowed.length && !draft && <Button disabled={busy} onClick={() => start()}>新建规则</Button>}
     </div>
     {!allowed.length && <span className={s.muted}>当前版本没有开放自动化来源。</span>}
     {error && <Alert type="error" showIcon title={error} />}
-    {draft && v && <div className={s.note}><div className={s.stack}>
+    {draft && v && <div className={s.note} inert={busy}><div className={s.stack}>
       <label className={s.field}>入口与来源<Select aria-label="入口与来源" options={allowed}
         value={v.source ? v.entry + '.' + v.source : undefined} onChange={select} placeholder="选择已发布入口允许的来源" /></label>
       {v.source && <>
@@ -120,12 +138,12 @@ export default function Rules({ client, base, entries, data, reload }: RulesProp
         </div>}
         {chosen && <PinnedInputs client={client} nodes={[chosen]} />}
         <Parameters ports={(chosen?.parameters ?? []).filter(p => p.name !== v.artifact?.parameter)} source={v.source} inputs={v.inputs} set={inputs => patch({ inputs })} />
-        <span className={s.muted}>规则中填写的是固定输入。试算校验完整输入，不创建运行。规则发布后默认停用。</span>
+        <span className={s.muted}>规则中填写的是固定输入。试算校验完整输入，不创建运行。保存后的规则处于停用状态，需单独启用。</span>
       </>}
       {trial && <Alert showIcon type={trial.allowed ? 'success' : 'warning'} title={(reasons[trial.reason] ?? trial.reason) + (trial.nextAt ? ' · 下次 ' + time(trial.nextAt) : '')} />}
       <div className={s.actions}>
         <Button disabled={!v.source || busy} onClick={() => void run(async () => result(await client.call('graphTrial', v)))}>无副作用试算</Button>
-        <Button disabled={!v.source || busy} onClick={() => review(draft)}>发布规则</Button>
+        <Button disabled={!v.source || busy} onClick={() => prepare(draft)}>{replaces ? '保存并停用' : '保存规则'}</Button>
         <Button onClick={() => { edit(undefined); clear() }}>取消编辑</Button>
       </div>
     </div></div>}
@@ -144,8 +162,8 @@ export default function Rules({ client, base, entries, data, reload }: RulesProp
       {canInvoke && r.enabled && r.spec.source === 'API' && r.spec.version === base.latest && !draft &&
         <Button onClick={() => open(invoke === r.id ? '' : r.id)}>{invoke === r.id ? '收起调用' : '发起调用'}</Button>}
       {manage && !draft && <>
-        <Button onClick={() => start(r)}>编辑规则</Button>
-        <Button disabled={!r.enabled && r.spec.version !== base.latest} onClick={() => review({ id: r.id, revision: r.revision, action: r.enabled ? 'disable' : 'enable', spec: blank() })}>
+        <Button disabled={busy} onClick={() => start(r)}>编辑规则</Button>
+        <Button disabled={busy || (!r.enabled && r.spec.version !== base.latest)} onClick={() => prepare({ id: r.id, revision: r.revision, action: r.enabled ? 'disable' : 'enable', spec: blank() })}>
           {r.enabled ? '停用规则' : '启用规则'}
         </Button>
       </>}
@@ -162,14 +180,21 @@ export default function Rules({ client, base, entries, data, reload }: RulesProp
         </div>
       </div>)}
     </details>
-    {plan && effective && <Sensitive client={client} title={actions[plan.action] ?? '复核规则'}
+    {pending && plan && effective && <Sensitive client={client} title={actions[plan.action] ?? '复核规则'}
       danger={plan.action === 'enable' ? '启用后按当前成员授权接收真实投递。' : '旧修订和排队中的旧投递将失效。'}
-      verify={proof => client.call('graphRuleReview', { change: plan, proof })}
+      unchanged={async () => JSON.stringify(await client.call('graphRulePreview', plan)) === JSON.stringify(pending.impact)}
+      {...(pending.impact.verification ? { verify: proof => client.call('graphRuleReview', { change: plan, proof }) } :
+        { acknowledge: () => client.call('graphRuleReview', { change: plan }) })}
       submit={async token => { await client.call('graphRuleApply', { change: plan, token }); edit(undefined); await reload() }}
       close={() => review(undefined)}>
+      <div>执行图 · {base.name} <CopyableID value={effective.graphId} label="复制执行图编号" /></div>
+      <div>规则修订 {plan.revision} → {plan.revision + 1} <CopyableID value={plan.id} label="复制规则编号" /></div>
+      {plan.action === 'publish' && prior && <div>将停用 {prior.spec.entry} · {channels[prior.spec.source]} · v{prior.spec.version}，新修订需另行启用。</div>}
+      {plan.action === 'enable' && <div>启用人 <CopyableID value={pending.impact.member} label="复制启用人编号" /></div>}
+      {pending.impact.verification && <div>自动投递可能调用其他执行图或触发外部操作，请核对授权范围。</div>}
       <strong>{effective.entry} · {channels[effective.source]} · v{effective.version}</strong>
       {effective.artifact && <div className={s.note}>上游产物 {effective.artifact.end}.{effective.artifact.output} → {effective.artifact.parameter}</div>}
-      <div className={s.note}>{effective.cron} {effective.zone} {effective.issuer} {effective.upstream.id} · 冷却 {effective.cooldownSeconds} 秒
+      <div className={s.note}>{effective.cron} {effective.zone} {effective.issuer} {effective.event} {effective.upstream.id && effective.upstream.id + ' v' + effective.upstream.version} · 冷却 {effective.cooldownSeconds} 秒
         {effective.project.reference && <div>资源引用　{effective.project.reference} · {effective.project.field}</div>}
         {effective.inputs?.map(v => <div key={v.name}>{v.name} = {JSON.stringify(v.value)}</div>)}
       </div>

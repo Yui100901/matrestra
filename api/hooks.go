@@ -13,15 +13,30 @@ type RepoTrigger struct {
 	Seconds      int     `json:"seconds"`
 	Enabled      bool    `json:"enabled"`
 }
-type RepoHookReview struct {
+type RepoHookCommand struct {
 	Trigger RepoTrigger `json:"trigger"`
-	Proof   Proof       `json:"proof"`
+	Action  string      `json:"action,omitempty"`
+}
+type RepoHookImpact struct {
+	PreviousMember string `json:"previousMember,omitempty"`
+	Member         string `json:"member"`
+	SourceRevision int64  `json:"sourceRevision"`
+	Origin         string `json:"origin"`
+	Kind           string `json:"kind"`
+	Ref            string `json:"ref"`
+	Last           string `json:"last"`
+}
+type RepoHookReview struct {
+	Action  string      `json:"action,omitempty"`
+	Trigger RepoTrigger `json:"trigger"`
+	Proof   Proof       `json:"proof,omitempty"`
 }
 type RepoHookApply struct {
 	Trigger RepoTrigger `json:"trigger"`
-	Token   string      `json:"token"`
+	Token   string      `json:"token,omitempty"`
 }
 type RepoHookRef struct {
+	Token    string `json:"token"`
 	ID       string `json:"id"`
 	Revision int64  `json:"revision"`
 }

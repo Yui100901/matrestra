@@ -13,9 +13,8 @@ import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import { describe } from '../account/moduleGuide'
 import type { Context } from '../account/Workspace'
 import { has, kinds, options } from './labels'
-import { FieldEditor, labeledValues, Labels, ProfileEditor } from './CatalogFields'
+import { labeledValues, Labels, ProfileEditor } from './CatalogFields'
 import { Conditions, SavedViews, useViews } from './CatalogViews'
-import Documents from './Documents'
 import s from '../../patterns/Fields.module.css'
 
 const initial: CatalogQuery = { keyword: '', kind: '', includeRetired: false, offset: 0, limit: 20 }
@@ -81,11 +80,9 @@ function Directory({ client, account, prior, invalid, views }: Context & {
   const [error, fail] = useState('')
   const [saving, save] = useState(false)
   const exportRequest = useRef(0)
-  const [defining, define] = useState(false)
   const [selected, select] = useState<string[]>([])
   const [targets, change] = useState<string[]>([])
   const [notice, notify] = useState('')
-  const [resource, open] = useState('')
   const count = [q.keyword, q.kind, suggest, q.includeRetired].filter(Boolean).length + (q.conditions?.length ?? 0)
   const filtered = count > 0
   const createLinks = links.filter(v => (v.id === 'nodes' && has(account, 'nodes.create')) ||
@@ -109,7 +106,6 @@ function Directory({ client, account, prior, invalid, views }: Context & {
     let active = true
     show(undefined)
     fail('')
-    define(false)
     void client.call(suggest ? 'catalogSuggest' : 'catalogSearch', q).then(v => {
       if (!active) return
       if (!v.items.length && q.offset > 0 && q.offset >= v.total) {
@@ -158,8 +154,14 @@ function Directory({ client, account, prior, invalid, views }: Context & {
   return <div className={s.stack}>
     <PageHeader title="资源目录" description="按名称或标识搜索。历史记录只保留摘要，不能作为新引用目标。"
       actions={<>
+        {!!createLinks.length && <Dropdown trigger={['click']} menu={{ items: createLinks.map(v => ({
+          key: v.id, label: v.id === 'nodes' ? '登记节点' : '登记服务',
+          onClick: () => navigate(v.href + '?register=1'),
+        })) }}>
+          <Button type="primary">登记资源<DownOutlined aria-hidden="true" /></Button>
+        </Dropdown>}
         {schema && account.permissions.includes('catalog.define') &&
-          <Button onClick={() => define(true)}>管理属性与标签</Button>}
+          <Button onClick={() => navigate('/console/catalog?section=fields')}>管理属性与标签</Button>}
         {has(account, 'catalog.export') && !suggest && <Button icon={<DownloadOutlined aria-hidden="true" />} disabled={pending || !page?.items.length}
           loading={saving} onClick={() => void download()}>导出本页 JSON</Button>}
       </>} />
@@ -214,18 +216,24 @@ function Directory({ client, account, prior, invalid, views }: Context & {
         {profiles.get(item.id)?.editable && <Checkbox disabled={pending} aria-label={'选择' + item.name} checked={selected.includes(item.id)}
           onChange={e => select(e.target.checked ? [...selected, item.id] : selected.filter(id => id !== item.id))} />}
         <div className={c.identity}>
-          <strong>{item.name}</strong>
+          <a className={c.title} href={'/console/catalog?' + new URLSearchParams({ resource: item.id })} onClick={e => {
+            if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+            e.preventDefault()
+            navigate(e.currentTarget.pathname + e.currentTarget.search)
+          }}>{item.name}</a>
           <CopyableID value={item.id} />
           {schema && <Labels schema={schema} values={profiles.get(item.id)?.values ?? []} />}
         </div>
         <span className={s.muted} title={describe(item.owner).title}>
           {item.kind === 'service' ? '服务' : kinds[item.kind] ?? item.kind}
           <span className={c.origin}> · {describe(item.owner).title}</span> · 修订 {item.revision}
+          <span className={c.updated}>{item.updatedAt ? '更新于 ' + new Date(item.updatedAt).toLocaleString() : '更新时间未知'}</span>
         </span>
         <Status>{item.retired ? '已删除' : item.historical ? '历史摘要' : '在册'}</Status>
-        <div className={c.actions}>
+        <div className={c.actions} role="group" aria-label="资源操作">
           {profiles.get(item.id)?.editable && <Button disabled={pending} onClick={() => change([item.id])}>设置属性</Button>}
-          {page.documentTargets?.includes(item.id) && <Button onClick={() => open(item.id)}>文档与附件</Button>}
+          {page.documentTargets?.includes(item.id) && <Button onClick={() => navigate('/console/catalog?' +
+            new URLSearchParams({ resource: item.id, section: 'documents' }))}>文档与附件</Button>}
           {item.historical || item.retired ? <span className={s.muted}>历史记录不能打开当前详情</span> :
             item.owner === 'nodes' && related(item.id)}
         </div>
@@ -233,8 +241,6 @@ function Directory({ client, account, prior, invalid, views }: Context & {
       <Pagination simple hideOnSinglePage disabled={pending} total={page.total} pageSize={q.limit} current={q.offset / q.limit + 1}
         onChange={n => search({ ...q, offset: (n - 1) * q.limit })} />
     </Panel>}
-    {schema && defining && <FieldEditor client={client} schema={schema} close={() => define(false)} saved={saved} />}
-    {resource && <Documents client={client} account={account} resource={resource} close={() => open('')} />}
     {schema && page && targets.length > 0 && <ProfileEditor client={client} page={page} schema={schema}
       items={page.items.filter(v => targets.includes(v.id))} close={() => change([])} saved={saved} />}
   </div>

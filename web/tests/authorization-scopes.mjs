@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
+import { changedTarget, checkWhileReading, observeDirectory, recheck } from './authorization-checks.mjs'
 import { shortID } from '../src/patterns/identifier.ts'
-import { checkDirectory, enableRechecks } from './directory-review.mjs'
 import { api, box, button, choose, field, noOverflow, settledDialog, text, verifyCopy } from './live.mjs'
 
 const coordinates = lamp => ({ project: 'inventory', environment: 'device', node: lamp.id, object: lamp.id })
@@ -46,19 +46,19 @@ export async function namedGrants(page, url, visitor, selected, other) {
   // Assign the second of two same-named lamps directly. The first remains
   // independently visible in the retained authorizations at withdrawal.
   await page.setViewportSize({ width: 1440, height: 960 })
-  await enableRechecks(page)
+  await observeDirectory(page)
   await page.goto(url + '/console/grants')
   await button(page, '分配角色').click()
   await choose(page, '成员', '设备值班员 · observer')
   await choose(page, '角色', '设备查看员')
   await selectLamp(page, other.name, other, selected)
-  await verifyLamp(page, page.getByRole('dialog'), other)
+  await verifyLamp(page, page.getByRole('region', { name: '分配角色', exact: true }), other)
   const preview = page.waitForRequest('**/iam/changes/preview')
   await button(page, '预览授权').click()
   assert.deepEqual((await preview).postDataJSON().grant.scopes, [coordinates(other)])
   const review = await settledDialog(page)
   await verifyLamp(page, review, other)
-  await checkDirectory(page, review, other, '确认提交')
+  await checkWhileReading(page, review, '确认提交', other.name)
   const apply = page.waitForRequest('**/iam/changes/apply')
   await button(review, '确认提交').click()
   assert.deepEqual((await apply).postDataJSON().change.grant.scopes, [coordinates(other)])
@@ -109,7 +109,7 @@ export async function namedGrants(page, url, visitor, selected, other) {
   await button(page, '核对委派').click()
   const delegate = await settledDialog(page)
   await verifyLamp(page, delegate, other)
-  await checkDirectory(page, delegate, other, '确认分配')
+  await checkWhileReading(page, delegate, '确认分配', other.name)
   const pending = page.waitForResponse('**/iam/delegation')
   await button(delegate, '确认分配').click()
   const limit = await (await pending).json()
@@ -140,6 +140,7 @@ export async function namedGrants(page, url, visitor, selected, other) {
 }
 
 export async function revokeName(admin, page, url, access, lamp) {
+  await observeDirectory(page)
   await page.goto(url + '/console/grants')
   await button(page, '分配角色').click()
   await choose(page, '成员', '灯光维护 · operator')
@@ -148,13 +149,24 @@ export async function revokeName(admin, page, url, access, lamp) {
   await button(page, '预览授权').click()
   const dialog = await settledDialog(page)
   await verifyLamp(page, dialog, lamp)
+  await checkWhileReading(page, dialog, '确认提交', lamp.name, true)
+  await changedTarget(page, dialog, lamp.id)
+  await text(page, '原资源已变化，请重新选择').waitFor()
+  assert.ok(await button(page, '预览授权').isDisabled())
+  const checked = page.waitForResponse('**/api/v1/iam/authorization')
+  await recheck(page)
+  await checked
+  await button(page, '预览授权').click()
+  await settledDialog(page)
+  await verifyLamp(page, dialog, lamp)
   await api(admin, url, 'iam/bindings/revoke', { id: access.id, revision: access.revision })
   await dialog.getByText(/授权记录已更新/).waitFor()
   assert.ok(await button(dialog, '确认提交').isDisabled())
   assert.ok(!(await dialog.innerText()).includes(lamp.name))
+  await dialog.getByText(/当前不可查看名称，请按编号/).first().waitFor()
   await verifyScope(page, dialog, coordinates(lamp), shortID(lamp.id))
   await button(dialog, '取消').click()
-  const draft = page.getByRole('dialog', { name: '分配角色', exact: true })
+  const draft = page.getByRole('region', { name: '分配角色', exact: true })
   await draft.waitFor()
   assert.ok(!(await draft.innerText()).includes(lamp.name))
   await button(draft, '取消分配').click()

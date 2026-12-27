@@ -79,6 +79,13 @@ func (s *Service) BackgroundSpace(ctx context.Context, tx *sql.Tx, record access
 	if p.Policy != "ordinary" || p.Scope != "space" {
 		return ErrDenied
 	}
+	// A wave also rechecks its operator and reviewer for each target. Read
+	// only this ordinary whole-space point in the scoped writer. GrantStamp
+	// validates the live member and the time window even on a cache hit.
+	if s.grantReadsFor(ctx, tx) != nil {
+		_, err := s.GrantStamp(ctx, tx, record, access.ObjectCheck{Point: permission})
+		return err
+	}
 	_, err := s.recorded(ctx, tx, record, permission, "")
 	return err
 }

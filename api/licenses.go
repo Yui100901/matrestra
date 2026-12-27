@@ -10,6 +10,9 @@ type LicenseTerms struct {
 }
 
 type License struct {
+	// Search-only totals exclude ended bindings and stale sessions.
+	Bound       int          `json:"bound,omitempty"`
+	Occupied    int          `json:"occupied,omitempty"`
 	ID          string       `json:"id"`
 	ProductID   string       `json:"productId"`
 	Revision    int64        `json:"revision"`
@@ -37,14 +40,16 @@ type LicenseRef struct {
 	ProductID string `json:"productId"`
 }
 type LicenseQuery struct {
-	ProductID string `json:"productId"`
-	Archived  bool   `json:"archived"`
-	Match     string `json:"match"`
-	State     string `json:"state"`
-	Offset    int    `json:"offset"`
-	Limit     int    `json:"limit"`
+	AllProducts bool   `json:"allProducts,omitempty"`
+	ProductID   string `json:"productId"`
+	Archived    bool   `json:"archived"`
+	Match       string `json:"match"`
+	State       string `json:"state"`
+	Offset      int    `json:"offset"`
+	Limit       int    `json:"limit"`
 }
 type LicensePage struct {
+	AsOf  int64     `json:"asOf"`
 	Total int       `json:"total"`
 	Items []License `json:"items"`
 }

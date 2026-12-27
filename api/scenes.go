@@ -107,19 +107,22 @@ type SceneChange struct {
 }
 
 type SceneImpact struct {
-	Next     SceneChange    `json:"next"`
-	Previous *SceneChange   `json:"previous"`
-	Added    []SceneBinding `json:"added"`
-	Removed  []SceneBinding `json:"removed"`
-	Affected []OperationRef `json:"affected"`
+	Confirmation bool           `json:"confirmation"`
+	Verification bool           `json:"verification"`
+	Next         SceneChange    `json:"next"`
+	Previous     *SceneChange   `json:"previous"`
+	Added        []SceneBinding `json:"added"`
+	Removed      []SceneBinding `json:"removed"`
+	Affected     []OperationRef `json:"affected"`
 }
 
 type SceneReview struct {
 	Change SceneChange `json:"change"`
-	Proof  Proof       `json:"proof"`
+	Proof  Proof       `json:"proof,omitempty"`
 }
 
 type SceneApply struct {
-	Change SceneChange `json:"change"`
-	Token  string      `json:"token"`
+	Change    SceneChange `json:"change"`
+	Token     string      `json:"token,omitempty"`
+	RequestID string      `json:"requestId,omitempty"`
 }

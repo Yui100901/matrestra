@@ -1,20 +1,29 @@
 // Invoked from TestContainerConsole on a disposable loopback host.
 import assert from 'node:assert/strict'
 import { launch } from './runtime.mjs'
-import { api, apply, button, choose, field, noOverflow, text } from './live.mjs'
+import { acknowledge, api, apply, button, choose, field, noOverflow, settledDialog, text } from './live.mjs'
 
 const { TEST_CONTAINER_URL: url, TEST_CONTAINER_LOGIN: password } = process.env
 assert.ok(url && new URL(url).hostname === '127.0.0.1' && password)
 const browser = await launch()
 const errors = []
 const home = url + '/console/containers'
-const source = '服务 · 生产 · linux/amd64'
-const destination = 'destination · 生产 · linux/amd64'
+const production = process.env.TEST_CONTAINER_STAGE === 'production'
+const suffix = production ? ' · 生产 · linux/amd64' : ' · 测试 · linux/amd64'
+const source = '服务' + suffix
+const destination = 'destination' + suffix
+const decisions = []
 
 async function login(handle, width) {
   const page = await browser.newPage({ viewport: { width, height: 880 } })
   page.setDefaultTimeout(12000)
   page.on('pageerror', err => errors.push(err.name))
+  page.on('request', req => {
+    const path = new URL(req.url()).pathname
+    if (!/\/containers\/(review|apply)$/.test(path)) return
+    const body = req.postDataJSON()
+    decisions.push([path.split('/').pop(), body.change.action, 'proof' in body, 'token' in body])
+  })
   await api(page, url, 'login', { space: 'east', handle, password })
   return page
 }
@@ -44,16 +53,26 @@ async function inventory(page) {
   await button(page, '刷新清单').click()
 }
 
-async function authorize(owner, reviewer, label, execute) {
-  await field(owner, '操作理由与恢复安排').fill('停写期间排空请求，验证卷内容和健康状态')
-  await noOverflow(owner)
-  await button(owner, '预览影响').click()
+async function cancelImpact(page, action) {
+  const count = decisions.length
+  await button(page, action).click()
+  const modal = await settledDialog(page)
+  assert.equal(await field(modal, '当前登录密码').count(), 0)
+  assert.equal(await button(modal, '验证身份').count(), 0)
+  await button(modal, '取消').click()
+  await modal.waitFor({ state: 'hidden' })
+  assert.equal(decisions.length, count)
+}
+
+async function approve(owner, reviewer, label, execute) {
   await button(owner, '提交申请').waitFor()
   assert.equal(await button(owner, execute).count(), 0)
   await noOverflow(owner)
-  await button(owner, '提交申请').click()
-  await apply(owner, password)
+  await button(owner, '提交申请').evaluate(b => { b.click(); b.click() })
   await text(owner, '待独立审批').waitFor()
+  assert.deepEqual(decisions, [['apply', 'request', false, false]])
+  assert.equal(await owner.getByRole('dialog').count(), 0)
+  await cancelImpact(owner, '撤回申请')
   assert.equal(await button(owner, '批准').count(), 0)
   await reviewer.goto(home)
   const pending = reviewer.locator('div').filter({ has: text(reviewer, '待独立审批') })
@@ -79,15 +98,32 @@ async function authorize(owner, reviewer, label, execute) {
     await text(reviewer, 'engine-destination').waitFor()
   }
   await field(reviewer, '审批意见').fill('批准已核实的隔离范围')
+  await cancelImpact(reviewer, '驳回')
   await button(reviewer, '批准').click()
   await apply(reviewer, password)
   await text(reviewer, '待申请人执行').waitFor()
   assert.equal(await button(reviewer, execute).count(), 0)
   await noOverflow(reviewer)
   await button(owner, '刷新状态').click()
+  assert.deepEqual(decisions.slice(1), [['review', 'approve', true, false], ['apply', 'approve', false, true]])
+}
+
+async function authorize(owner, reviewer, label, execute) {
+  decisions.length = 0
+  await field(owner, '操作理由与恢复安排').fill('停写期间排空请求，验证卷内容和健康状态')
+  await noOverflow(owner)
+  await button(owner, '预览影响').click()
+  if (production) await approve(owner, reviewer, label, execute)
+  const high = production || execute === '停写并打包'
+  if (!high) await cancelImpact(owner, execute)
   await button(owner, execute).click()
-  await apply(owner, password)
+  const dialog = await settledDialog(owner)
+  await dialog.getByText(/SSH 用户 ci/).waitFor()
+  await dialog.getByText(execute === '执行恢复' ? /old → new/ : /打包范围/).waitFor()
+  if (high) await apply(owner, password)
+  else await acknowledge(owner, '/containers/review')
   await text(owner, '核验通过').waitFor()
+  assert.deepEqual(decisions.slice(production ? 3 : 0), [['review', 'execute', high, false], ['apply', 'execute', false, true]])
   await noOverflow(owner)
   assert.ok(!/private-volume-content|unprinted-value|PRIVATE=/.test(await owner.locator('body').innerText()))
 }

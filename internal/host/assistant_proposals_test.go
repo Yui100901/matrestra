@@ -29,7 +29,7 @@ func (h *toolLab) submit(t *testing.T, method string) api.AssistantProposal {
 }
 
 func proposalReview(p api.AssistantProposal, action string) api.AssistantDecisionReview {
-	return api.AssistantDecisionReview{Decision: api.AssistantDecision{ID: p.ID, Action: action, Revision: p.Revision}, Proof: operatorProof()}
+	return api.AssistantDecisionReview{Decision: api.AssistantDecision{ID: p.ID, Action: action, Revision: p.Revision}}
 }
 
 func (h *toolLab) ticket(t *testing.T, ctx context.Context, p api.AssistantProposal, action string) api.AssistantDecisionApply {
@@ -117,6 +117,7 @@ func TestAssistantProposal(t *testing.T) {
 	}
 	wg.Wait()
 	h.verifyDraft(t, 2)
+	checkAIConsumption(t, h.roleLab, "ai.proposal.execute", 1, 0)
 	h.configure(t, false)
 	for _, ctx := range []context.Context{h.reviewer, h.editor} {
 		after, err := h.Proposal(ctx, ref)

@@ -7,9 +7,10 @@ package api
 func init() {
 	Endpoints = append(Endpoints, []Endpoint{
 		{"smtpSettings", "GET", "/api/v1/notifications/smtp", SMTP{}, nil},
+		{"smtpPreview", "POST", "/api/v1/notifications/smtp/preview", SMTPImpact{}, SMTP{}},
 		{"smtpReview", "POST", "/api/v1/notifications/smtp/review", Ticket{}, SMTPReview{}},
 		{"smtpApply", "PUT", "/api/v1/notifications/smtp", SMTP{}, SMTPApply{}},
-		{"smtpTest", "POST", "/api/v1/notifications/smtp/test", MailItem{}, nil},
+		{"smtpTest", "POST", "/api/v1/notifications/smtp/test", MailItem{}, SMTPTest{}},
 		{"emailProfile", "GET", "/api/v1/notifications/email", EmailProfile{}, nil},
 		{"emailPreferences", "PUT", "/api/v1/notifications/email", EmailProfile{}, EmailPreferences{}},
 		{"emailReview", "POST", "/api/v1/notifications/email/verify-review", Ticket{}, EmailReview{}},

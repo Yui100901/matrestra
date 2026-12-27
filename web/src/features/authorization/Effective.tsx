@@ -1,85 +1,118 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Select } from 'antd'
 import { SearchOutlined } from '@ant-design/icons'
 import { reason } from '../../api/client'
-import type { Capabilities, PermissionTarget } from '../../api/generated'
+import type { Capabilities } from '../../api/generated'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
-import { businessWords } from '../../patterns/businessWords'
-import { matchesSearch, nameTerms } from '../../patterns/search'
-import { describe } from '../account/moduleGuide'
-import { useNavigation } from '../../patterns/Navigation'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
+import { useListPosition, type Filters } from '../../patterns/visits'
 import { memberName } from '../account/member'
 import { Decisions } from './Capabilities'
-import { ErrorPanel, objectScope, scopeName, useDirectory } from './shared'
+import { type Directory, ErrorPanel, useDirectory } from './shared'
+import { parameter, targetFor, TargetFilter } from './accessObjects'
 import s from './access.module.css'
 
-const key = (t: PermissionTarget) => JSON.stringify([t.module, t.id])
-function option(t: PermissionTarget) {
-  const label = t.name ? t.name + ' · ' + describe(t.module).title + ' · ' + t.module + ' · ' + objectScope(t) :
-    t.module + ' · ' + objectScope(t)
-  return { value: key(t), label, words: [label, ...nameTerms(t.name), t.id, scopeName(t.scope), describe(t.module).title, ...businessWords(t.module)] }
+type Selection = NonNullable<Filters['effective']>
+type Result = { basis: Directory; rows?: Capabilities[]; error?: string }
+
+// Device bookmarks used "node" before the shared resource filter. Reject
+// ambiguous bookmarks instead of falling back to a member-wide query.
+function fromQuery(params: URLSearchParams, fallback: string): Selection {
+  const member = parameter(params, 'member') || fallback
+  const module = parameter(params, 'module')
+  if (!params.has('node')) return { member, module, target: parameter(params, 'target') }
+  const legacy = !params.has('target') && (module === 'identity' || module === 'telemetry')
+  return { member, module, target: legacy ? parameter(params, 'node') : '\0' }
 }
 
 export default function Effective(props: Context) {
-  const { data, error, reload } = useDirectory(props)
-  const { params } = useNavigation()
-  const [member, select] = useState<string | undefined>(params.get('member') || undefined)
-  const [object, pick] = useState<string | undefined>(() => {
-    if (!params.has('node')) return undefined
-    const module = params.get('module')
-    const node = params.get('node')
-    return params.getAll('node').length === 1 && params.getAll('module').length === 1 &&
-      node && (module === 'identity' || module === 'telemetry') ? JSON.stringify([module, node]) : ''
-  })
-  const [snapshot, show] = useState<{ access: number; rows: Capabilities[] }>()
-  const rows = !error && snapshot?.access === props.accessCheck ? snapshot.rows : undefined
-  const [busy, pending] = useState(false)
-  const [problem, fail] = useState('')
-  if (!data) return error ? <ErrorPanel error={error} reload={reload} /> : <LoadState state="loading" />
-  const members = data.members.filter(m => m.enabled)
-  const target = data.targets.find(t => key(t) === object)
-  const missing = object !== undefined && !target
+  const { data, error, reload } = useDirectory(props, 'effective')
+  const { params, memory, replaceQuery } = useNavigation()
+  const directory = props.account.permissions.includes('iam.members')
+  const self = props.account.member.id
+  const [selection, select] = useState<Selection>(() => memory.filters?.effective ?? fromQuery(params, directory ? '' : self))
+  const [snapshot, show] = useState<Result>()
+  const ticket = useRef(0)
+  const ready = data?.state === 'ready'
+  const current = ready && snapshot?.basis === data ? snapshot : undefined
+  const busy = !!current && !current.rows && !current.error
+  useListPosition(memory, ready, { keyword: '', effective: selection })
+  useEffect(() => {
+    // A replacement directory invalidates old results and pending requests,
+    // including a module update at an unchanged IAM revision.
+    return () => { ticket.current++ }
+  }, [data])
+  useEffect(() => {
+    if (!current?.rows) return
+    let next = Infinity
+    for (const row of current.rows) for (const object of row.objects) {
+      for (const source of object.sources) if (source.endsAt) next = Math.min(next, source.endsAt)
+    }
+    if (!Number.isFinite(next)) return
+    const timer = window.setTimeout(reload, Math.min(2_147_483_647, Math.max(0, next - Date.now())))
+    return () => window.clearTimeout(timer)
+  }, [current, reload])
+  if (!data || !ready) return error ? <ErrorPanel error={error} reload={reload} /> : <LoadState state="loading" />
+
+  const members = directory ? data.members.filter(m => m.enabled) : [props.account.member]
+  const member = selection.member || (directory ? '' : self)
+  const target = targetFor(data.targets, selection)
+  const missing = !!(selection.module || selection.target) && !target
   const unavailable = !!member && !members.some(m => m.id === member)
-  async function preview() {
-    if (!data || busy || unavailable || missing) return
-    pending(true)
+  const blocked = unavailable || missing || busy || !member && !target
+  function update(changes: Partial<Selection>) {
+    ticket.current++
     show(undefined)
-    fail('')
+    select({ ...selection, ...changes })
+    replaceQuery(q => {
+      for (const key of Object.keys(changes)) q.delete(key)
+      if ('target' in changes) q.delete('node')
+    })
+  }
+  async function preview() {
+    if (!data || blocked) return
+    const request = ++ticket.current
+    show({ basis: data })
     try {
-      const result = await props.client.call('effectivePermissions', { memberId: member ?? '',
+      const rows = await props.client.call('effectivePermissions', { memberId: member,
         target: target && { module: target.module, id: target.id } })
-      show({ access: props.accessCheck, rows: result })
-    } catch (err) { fail(reason(err)) } finally { pending(false) }
+      if (request === ticket.current) show({ basis: data, rows })
+    } catch (err) {
+      if (request === ticket.current) show({ basis: data, error: reason(err) })
+    }
   }
 
   return <div className={s.stack}>
-    <PageHeader title="权限试算" description="按成员查可用资源，按资源查授权成员。试算不会发起操作。" />
+    <PageHeader title="权限试算" description={directory ? '按成员查可用资源，按资源查授权成员。试算不会发起操作。' :
+      '仅试算本人在当前空间的权限。试算不会发起操作。'} />
     <Panel title="查询条件">
       <div className={s.stack}>
         <div className={s.fields}>
           <label className={s.label}>成员
-            <Select allowClear disabled={busy} aria-label="查询成员" placeholder="全部成员" showSearch={{ optionFilterProp: 'label' }}
-              value={unavailable ? undefined : member} onChange={v => { select(v); show(undefined) }} options={members
+            <Select allowClear={directory} disabled={busy || !directory} aria-label="查询成员"
+              placeholder={directory ? '全部成员' : '仅本人'} showSearch={{ optionFilterProp: 'label' }}
+              value={unavailable ? undefined : member || undefined} onChange={v => update({ member: v ?? '' })} options={members
                 .map(m => ({ value: m.id, label: memberName(m) }))} />
           </label>
-          <label className={s.label}>资源
-            <Select allowClear disabled={busy} aria-label="查询资源" placeholder="设备名、模块或完整范围" showSearch={{ filterOption: (q, v) => matchesSearch(q, ...(v?.words ?? [])) }}
-              value={missing ? undefined : object} onChange={v => { pick(v); show(undefined) }}
-              options={data.targets.map(option)} />
-          </label>
+          <TargetFilter label="查询资源" value={target} disabled={busy} targets={data.targets} select={update} />
         </div>
-        {missing && <Alert type="warning" title="原资源不可用，请重新选择" />}
-        {unavailable && <Alert type="warning" title="该成员不可用，请重新选择" />}
+        {missing && <Alert type="warning" title="原资源不可用，请重新选择"
+          action={<Button onClick={() => update({ module: '', target: '' })}>清除资源</Button>} />}
+        {unavailable && <Alert type="warning" title="该成员不可用，请重新选择"
+          action={<Button onClick={() => update({ member: self })}>选择本人</Button>} />}
         <div><Button type="primary" loading={busy} icon={<SearchOutlined aria-hidden="true" />}
-          disabled={unavailable || missing || !member && object === undefined} onClick={() => void preview()}>试算权限</Button></div>
+          disabled={blocked} onClick={() => void preview()}>试算权限</Button></div>
       </div>
     </Panel>
-    {problem && <Alert showIcon type="error" title={problem} />}
-    {rows && !rows.length && <Alert type="info" showIcon title="没有成员获准操作该资源" />}
-    {rows?.map(r => {
-      const owner = data.members.find(m => m.id === r.memberId)
-      return <Panel title={owner ? memberName(owner) : r.memberId} key={r.memberId}><Decisions data={data} result={r} /></Panel>
+    {current?.error && <Alert showIcon type="error" title={current.error} />}
+    {current?.rows && !current.rows.length && <Alert type="info" showIcon title="没有成员获准操作该资源" />}
+    {current?.rows?.map(r => {
+      const owner = members.find(m => m.id === r.memberId)
+      if (!owner) return null
+      return <Panel title={memberName(owner)} key={r.memberId} extra={<PageLink to="grants"
+        params={target ? { member: r.memberId, module: target.module, target: target.id } : { member: r.memberId }}
+        label="查看授权记录" />}><Decisions data={data} result={r} /></Panel>
     })}
   </div>
 }
