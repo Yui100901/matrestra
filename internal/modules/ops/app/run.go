@@ -112,13 +112,15 @@ func (s *Service) Apply(ctx context.Context, in api.OpsApply) (api.OpsReceipt, e
 			return s.Audit(ctx, tx, a, "ops.save", out.PlanID)
 		case "run":
 			out.RunID, err = s.start(ctx, tx, p.Frozen, 0)
-		case "resolve", "retry", "resume":
+		case "resolve", "retry", "resume", "retire":
 			r, e := load(ctx, tx, a.Space, ch.Run.ID)
 			if e != nil {
 				return e
 			}
 			out.RunID = r.Summary.ID
-			if ch.Action == "resolve" {
+			if ch.Action == "retire" {
+				err = s.stopRemaining(ctx, tx, &r, p)
+			} else if ch.Action == "resolve" {
 				for i, v := range r.Results {
 					if v.Node == ch.Node {
 						v.Status, v.Evidence, v.Retryable = ch.Outcome, ch.Evidence, false

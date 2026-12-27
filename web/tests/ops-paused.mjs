@@ -1,0 +1,87 @@
+// Invoked by TestOpsRetireConsole against its disposable loopback database.
+import assert from 'node:assert/strict'
+import { launch } from './runtime.mjs'
+import { acknowledge, api, button, field, noOverflow, settledDialog, text } from './live.mjs'
+
+const { TEST_OPS_URL: url, TEST_OPS_LOGIN: password, TEST_OPS_RUN: id } = process.env
+assert.ok(url && new URL(url).hostname === '127.0.0.1' && password && id)
+const browser = await launch()
+try {
+  const admin = await browser.newPage()
+  await api(admin, url, 'login', { space: 'east', handle: 'admin', password: process.env.TEST_OPS_ADMIN_LOGIN })
+  const { permissions } = await api(admin, url, 'iam/authorization')
+  const permission = permissions.find(v => v.id === 'ops.retire')
+  assert.ok(permission.enabled && permission.assignable)
+  assert.deepEqual(permission.requires, ['ops.read'])
+  assert.equal(permission.risk, 'high')
+  assert.equal(permission.version, 1)
+  assert.equal(permissions.find(v => v.id === 'ops.reconcile').label, '核对失联结果')
+  await admin.close()
+  const page = await browser.newPage({ viewport: { width: 320, height: 860 } })
+  page.setDefaultTimeout(11000)
+  const errors = [], calls = []
+  page.on('pageerror', err => errors.push(err.name))
+  await api(page, url, 'login', { space: 'east', handle: 'operator', password })
+  assert.ok((await api(page, url, 'me')).scoped.includes('ops.retire'))
+  const detail = () => api(page, url, 'ops/detail', { id, revision: 0 })
+  const original = await detail()
+  const before = await api(page, url, 'ops')
+  assert.equal(before.runs.length, 100)
+  assert.equal(before.plans[0].earlierPause.id, id)
+  assert.ok(!before.runs.some(v => v.id === id))
+  await page.goto(url + '/console/ops')
+  await button(page, '查看旧暂停项').click()
+  const input = field(page, '处置工单')
+  await input.waitFor()
+  await noOverflow(page)
+  await page.goto(url + '/console/ops?run=' + encodeURIComponent(id))
+  await input.waitFor()
+  page.on('request', req => {
+    const path = new URL(req.url()).pathname
+    if (path.endsWith('/authenticator')) calls.push(['authenticator'])
+    if (!/\/ops\/(preview|review|apply)$/.test(path)) return
+    const body = req.postDataJSON()
+    calls.push([path.split('/').pop(), body.action || '', 'proof' in body, !!body.token])
+  })
+  const close = button(page, '结束未派发项')
+  assert.ok(await close.isDisabled())
+  await input.fill('not valid')
+  assert.ok(await close.isDisabled())
+  await input.fill('case-426')
+  for (const label of ['继续未开始项', '重试明确失败项']) assert.equal(await button(page, label).count(), 0)
+  await noOverflow(page)
+  await close.click()
+  const modal = await settledDialog(page)
+  await modal.getByText(/当前方案.*换版定时方案.*修订 2/).waitFor()
+  await modal.getByText(/下次计划时间/).waitFor()
+  await modal.getByText(/处置工单.*case-426/).waitFor()
+  await modal.getByText(/以下 4 台不再派发旧操作/).waitFor()
+  for (const name of ['b', 'c', 'd', 'e']) await text(modal, name).waitFor()
+  assert.equal(await text(modal, 'a').count(), 0)
+  assert.equal(await field(modal, '当前登录密码').count(), 0)
+  await noOverflow(page)
+  await button(modal, '取消').click()
+  await modal.waitFor({ state: 'hidden' })
+  assert.deepEqual(calls, [['preview', 'retire', false, false]])
+  assert.deepEqual(await detail(), original)
+  assert.deepEqual(await api(page, url, 'ops'), before)
+  await close.click()
+  await acknowledge(page, '/ops/review')
+  await text(page, '已结束旧运行，未派发新操作').waitFor()
+  await page.getByText(/已结束 · 未派发 4 · 失败 1 · 待核对 0/).waitFor()
+  await button(page, '查看旧暂停项').waitFor({ state: 'hidden' })
+  assert.deepEqual(calls, [
+    ['preview', 'retire', false, false], ['preview', 'retire', false, false],
+    ['review', '', false, false], ['apply', '', false, true],
+  ])
+  for (const label of ['结束未派发项', '继续未开始项', '重试明确失败项']) assert.equal(await button(page, label).count(), 0)
+  const after = await detail()
+  assert.equal(after.history.length, 5)
+  assert.deepEqual(after.history.at(-1), original.history[0])
+  assert.equal(after.results.filter(v => v.evidence === 'case-426' && !v.attempt).length, 4)
+  await text(page, '逐次回执').click()
+  await noOverflow(page)
+  assert.deepEqual(errors, [])
+} finally {
+  await browser.close()
+}
