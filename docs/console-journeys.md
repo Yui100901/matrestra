@@ -39,8 +39,8 @@
 | grants | 授权记录 | 角色与权限 · 授权 | member 的授权范围 | 授予整页，撤销确认 | 原成员 | iam.roles iam.bindings | #384 | 通过 | 按成员、角色、范围筛选与整页授予 `authorization.mjs` |
 | effective | 权限试算 | 角色与权限 · 试算 | member 的权限来源 | 当前页面试算 | 原成员与资源 | iam.roles iam.bindings iam.members | #384 | 通过 | 按成员和资源双向试算、单项只读 `authorization-read.mjs` |
 | audit | 空间审计 | 审计查询 | target、命中字段与精确关联记录 | 直接检索 | 原检索、页码与焦点 | platform.audit | #357 | 通过 | 匹配解释与精确关联返回 `audit-matches.mjs` |
-| spaces | 空间管理 | 成员与空间 · 空间 | space 指定的管理目标 | 新建和改名弹窗 | 原空间行 | platform.spaces | #384 | 通过 | 双侧目录校验与显式切换 `member-spaces.mjs` |
-| modules | 模块管理 | 模块列表 | module、check 诊断项 | 影响预览确认 | 原诊断项或业务入口 | platform.modules | #384 | 通过 | 停用与撤权已验，诊断项回跳待 #384 |
+| spaces | 空间管理 | 成员与空间 · 空间 | space 指定的管理目标 | 新建和改名弹窗 | 原空间行 | platform.spaces | #384 | 通过 | 双侧目录校验、改名返回与显式切换 `member-spaces.mjs` |
+| modules | 模块管理 | 模块列表 | module、check 诊断项 | 影响预览确认 | 原诊断项或业务入口 | platform.modules | #384 | 通过 | 诊断定位、原位重查、跨会话撤权与回跳 `module-checks.mjs` |
 | security | 个人安全 | 账号菜单 · 安全 | 本人账号与会话 | 当前页改密，撤销确认 | 原会话列表 | 登录 | #385 | 通过 | 临时密码、会话和退出 `accounts.mjs` |
 | capabilities | 我的权限 | 账号菜单 · 权限 | 当前对象能力 | 直接查看 | 原筛选与键盘焦点 | 登录 | #385 | 通过 | 搜索回跳保留筛选与焦点，跨空间清空 `navigation-search.mjs` |
 | ssh | SSH 主机连接 | 节点管理 · SSH | 服务器与端点 | 接入整页 | 原主机或节点 | ssh.read nodes.read | #362 | 通过 | 端点与读权已验，接入续办待 #362 |

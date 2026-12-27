@@ -84,7 +84,9 @@ export default function Workspace(props: Context) {
   const node = page?.nodeTarget ? params.get('node') ?? '' : ''
   // These editors revalidate access in place so unrelated grants do not
   // discard a draft. Losing page access still unmounts the editor.
-  const pageKey = page && (['roles', 'grants', 'grant-groups', 'delegation', 'devices'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation)
+  const keepEditor = (pageId === 'spaces' && !params.has('space')) ||
+    ['members', 'roles', 'grants', 'grant-groups', 'delegation', 'devices'].includes(pageId ?? '')
+  const pageKey = page && (keepEditor ? page.id : page.id + '-' + account.revision + '-' + props.generation)
   // An explicit project tool link retains the current object. Shell strips
   // object parameters on the domain link, which always opens the collection.
   const project = ['delivery', 'containers', 'settings', 'scenes'].includes(pageId ?? '') &&

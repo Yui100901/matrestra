@@ -4,7 +4,9 @@ import { Client, reason } from '../api/client'
 
 type Query = { [K in keyof Requests]: Requests[K] extends undefined ? K : never }[keyof Requests]
 
-export function useRead<K extends Query>(client: Client, key: K, enabled = true, scope = '') {
+// Changing scope immediately hides old data. A new refreshKey within
+// that scope requests a fresh read without tearing down the current form.
+export function useRead<K extends Query>(client: Client, key: K, enabled = true, scope = '', refreshKey?: number) {
   const [result, set] = useState<{
     client: Client; key: K; scope: string; data?: Responses[K]; error?: string
   }>()
@@ -30,7 +32,7 @@ export function useRead<K extends Query>(client: Client, key: K, enabled = true,
     currentScope.current = scope
     void reload()
     return () => { version.current++ }
-  }, [reload, scope])
+  }, [reload, scope, refreshKey])
   // Never expose pre-outage data between restoring a session and receiving
   // fresh results. Ordinary refreshes within one connection keep their data.
   const current = enabled && result?.client === client && result.key === key && result.scope === scope

@@ -65,3 +65,24 @@ export function status(check: ModuleCheck) {
   if (check.code === 'ops_lifecycle') return '已关闭'
   return check.count == null ? '未就绪' : '0 项'
 }
+
+// The host response may acquire other fields over time. Only these public
+// labels, boolean readiness and optional non-negative counts enter a handoff.
+export function hostSetting(module: string, check: ModuleCheck) {
+  if (!Object.hasOwn(settings, check.code) || typeof check.ready !== 'boolean' ||
+    (check.count != null && (!Number.isSafeInteger(check.count) || check.count < 0))) return
+  const setting = settings[check.code]
+  return setting?.module === module ? setting : undefined
+}
+
+export function deploymentChecklist(module: string, check: ModuleCheck) {
+  const setting = hostSetting(module, check)
+  if (!setting) return
+  const step = linkedChecks.get(check.code)
+  return [
+    '宿主配置自检 · ' + setting.name,
+    '加载状态 · ' + status(check) + '。' + (check.ready ? setting.yes : setting.no),
+    '请部署管理员在宿主进程环境中' + (step ?? '核对配置') + '（' + setting.variables + '）。',
+    '如有修改，重启服务后在此项点击「重新检查」。这里只读取加载状态，不测试外部连接。请回到业务页核对可用范围。',
+  ].join('\n')
+}
