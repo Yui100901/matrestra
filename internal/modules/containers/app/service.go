@@ -39,6 +39,7 @@ type Graph interface {
 
 type Engine interface {
 	Inventory(context.Context) (engine.Inventory, error)
+	Logs(context.Context, string, engine.LogPosition) (engine.LogPage, error)
 	Preview(context.Context, string) (engine.Preview, error)
 	Capture(context.Context, engine.Preview) (domain.Bundle, error)
 	PreviewRestore(context.Context, engine.Target, []byte) (engine.Receipt, error)

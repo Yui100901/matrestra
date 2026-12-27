@@ -13,11 +13,12 @@ import { useDraft } from '../../patterns/useDraft'
 import Sensitive from '../../patterns/Sensitive'
 import type { Context } from '../account/Workspace'
 import Targets from './Targets'
+import ContainerTarget, { validContainerID } from './ContainerTarget'
 import { RunSummary, validRunTarget } from './RunTarget'
 import Viewer from './Viewer'
 import s from '../../patterns/Fields.module.css'
 
-const picks: Record<string, string> = { file: '/var/log/app/main.log', journal: 'example.service', device: '日志事件键，例如 log', container: '容器标识' }
+const picks: Record<string, string> = { file: '/var/log/app/main.log', journal: 'example.service', device: '日志事件键，例如 log', container: '完整容器 ID' }
 const fresh = (): LogSource => ({ id: '', revision: 0, name: '', kind: 'service', target: '', selector: '', enabled: false })
 
 export default function Logs({ account, client }: Context) {
@@ -54,7 +55,10 @@ export default function Logs({ account, client }: Context) {
   }
   const previous = draft?.id && list.data?.items.find(v => v.id === draft.id)
   const invalidRun = draft?.kind === 'task' && !validRunTarget(draft.target)
-  const valid = draft?.name.trim() && draft.target.trim() && !invalidRun && (!picks[draft.kind] || draft.selector.trim())
+  // Keep the inventory picker out of builds without a container provider.
+  const container = import.meta.env.MODE === 'complete' && draft?.kind === 'container'
+  const invalidContainer = container && !validContainerID(draft.selector)
+  const valid = draft?.name.trim() && draft.target.trim() && !invalidRun && !invalidContainer && (!picks[draft.kind] || draft.selector.trim())
   async function save(source: LogSource, token?: string) {
     const v = await client.call('logApply', { source, token })
     edit(undefined)
@@ -81,19 +85,27 @@ export default function Logs({ account, client }: Context) {
           <div className={s.field}>来源类型<Select aria-label="来源类型" disabled={!!draft.id} value={draft.kind}
             options={list.data?.kinds.map(value => ({ value, label: labels[value] }))}
             onChange={kind => edit({ ...draft, kind, target: '', selector: '', notifyCollector: undefined })} /></div>
-          {!draft.id && <Targets key={draft.kind} reviewing={!!review} account={account} client={client} kind={draft.kind} target={draft.target} pick={target => edit({ ...draft, target })} />}
+          {!draft.id && (container ?
+            <ContainerTarget account={account} client={client} target={draft.target} selector={draft.selector}
+              pick={(target, selector) => edit({ ...draft, target, selector })} /> :
+            <Targets key={draft.kind} reviewing={!!review} account={account} client={client} kind={draft.kind} target={draft.target} pick={target => edit({ ...draft, target })} />)}
           <div className={s.field}>
-            <label>目标标识<Input disabled={!!draft.id || busy} value={draft.target} placeholder={draft.kind === 'service' ? '服务 ID' : draft.kind === 'task' ? '运行 ID' : '目标 ID'}
+            <label>目标标识<Input disabled={!!draft.id || busy} value={draft.target} placeholder={container ? '部署目标 ID' : draft.kind === 'service' ? '服务 ID' : draft.kind === 'task' ? '运行 ID' : '目标 ID'}
               aria-describedby={invalidRun ? 'log-run-format' : undefined} aria-invalid={invalidRun}
               status={invalidRun && draft.target ? 'error' : undefined}
-              onChange={e => edit({ ...draft, target: e.target.value.trim() })} /></label>
+              onChange={e => edit({ ...draft, target: e.target.value.trim(), selector: container ? '' : draft.selector })} /></label>
             {invalidRun && <div id="log-run-format" className={draft.target ? s.problem : s.muted}>
               请输入 1 至 64 位运行编号，以英文字母或数字开头，后续可用英文字母、数字、点、下划线和连字符。
             </div>}
           </div>
           {picks[draft.kind] && <label className={s.field}>采集位置<Input disabled={!!draft.id} placeholder={picks[draft.kind]} value={draft.selector}
+            aria-describedby={container ? 'log-container-format' : undefined} aria-invalid={invalidContainer}
+            status={invalidContainer && draft.selector ? 'error' : undefined}
             onChange={e => edit({ ...draft, selector: e.target.value.trim() })} /></label>}
         </div>
+        {container && <div id="log-container-format" className={invalidContainer && draft.selector ? s.problem : s.muted}>
+          目标标识填写部署目标 ID，采集位置填写 64 位小写十六进制容器 ID。可手填或查询清单。容器重建后需登记新来源。
+        </div>}
         {!review && draft.kind === 'task' && !invalidRun && <RunSummary account={account} client={client} target={draft.target} />}
         <div className={s.actions}>允许采集<Switch aria-label="允许采集" disabled={busy} checked={draft.enabled}
           onChange={enabled => edit({ ...draft, enabled, notifyCollector: undefined })} /></div>

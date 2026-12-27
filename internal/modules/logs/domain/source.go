@@ -12,6 +12,7 @@ import (
 )
 
 var target = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+var containerID = regexp.MustCompile(`^[a-f0-9]{64}$`)
 var journal = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.@-]{0,100}\.service$`)
 
 func Valid(s api.LogSource) bool {
@@ -24,7 +25,9 @@ func Valid(s api.LogSource) bool {
 	switch s.Kind {
 	case "service", "task", "build", "operation":
 		return s.Selector == ""
-	case "container", "device":
+	case "container":
+		return containerID.MatchString(s.Selector)
+	case "device":
 		return target.MatchString(s.Selector)
 	default:
 		return ValidHost(s.Kind, s.Selector)

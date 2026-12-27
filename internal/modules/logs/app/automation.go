@@ -22,12 +22,12 @@ func (s *Service) SignalSource(ctx context.Context, tx *sql.Tx, a access.Subject
 	if err = s.collectible(ctx, tx, c); err != nil {
 		return Collection{}, err
 	}
-	target, err := s.Providers[c.Source.Kind].Resource(ctx, tx, a.Space, c.Source)
+	resources, err := s.Providers[c.Source.Kind].checks(ctx, tx, a.Space, c.Source)
 	if err != nil {
 		return Collection{}, err
 	}
 	scope := contract.Scope(c.Source)
-	checks := []access.ObjectCheck{{Point: "logs.read", Target: scope}, {Point: "logs.filter", Target: scope}, target}
+	checks := append([]access.ObjectCheck{{Point: "logs.read", Target: scope}, {Point: "logs.filter", Target: scope}}, resources...)
 	if _, err = s.GrantStamp(ctx, tx, a, checks...); err != nil {
 		return Collection{}, err
 	}

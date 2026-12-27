@@ -36,6 +36,9 @@ func mountContainers(ctx context.Context, r chi.Router, rt access.Runtime, init 
 		return err
 	}
 	s.Delivery, s.Project, s.Vault, s.Graph = d, d.Project, d.Vault, init.ports.engine
+	if ports, ok := any(init.ports).(interface{ shareContainerLogs(*app.Service) }); ok {
+		ports.shareContainerLogs(s)
+	}
 	if err = containersteps.Install(init.ports.engine, s); err != nil {
 		return err
 	}

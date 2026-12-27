@@ -27,9 +27,9 @@ func attachHostLogs(ctx context.Context, s *logs.Service, init startup) error {
 	if err != nil {
 		return err
 	}
-	p := logs.Adapter{Module: "ssh", Resource: func(ctx context.Context, tx *sql.Tx, space string, v api.LogSource) (access.ObjectCheck, error) {
+	p := logs.Adapter{Module: "ssh", Resources: func(ctx context.Context, tx *sql.Tx, space string, v api.LogSource) ([]access.ObjectCheck, error) {
 		n, err := remote.Resolve(ctx, tx, space, v.Target)
-		return access.ObjectCheck{Point: "nodes.read", Target: nodes.Scope(n.Node)}, err
+		return []access.ObjectCheck{{Point: "nodes.read", Target: nodes.Scope(n.Node)}}, err
 	},
 		Freeze: func(ctx context.Context, tx *sql.Tx, a access.Subject, v api.LogSource) (string, error) {
 			t, err := remote.Freeze(ctx, tx, a, v.Target)
