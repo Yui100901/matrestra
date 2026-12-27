@@ -67,6 +67,31 @@ export function TargetFilter({ label, value, targets, disabled, select }: {
   </label>
 }
 
+// Rechecking must not blur an active search. Keep just the local input,
+// never a selected label or choices from the previous directory.
+export function AssignmentSelect({ state, label, placeholder, value, options, disabled, onChange }: {
+  state: Directory['state']; label: string; placeholder: string; value?: string; disabled?: boolean
+  options: { value: string; label: string }[]; onChange: (id: string) => void
+}) {
+  const [focused, setFocused] = useState(false)
+  const ready = state === 'ready'
+  const searchable = ready || focused && state === 'checking'
+  return <label className={s.label} onKeyDownCapture={e => {
+    // Enter on an empty Select would close the search and discard its text.
+    if (!ready && e.key === 'Enter' && !e.nativeEvent.isComposing) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+  }}>{label}
+    <Select aria-label={label} placeholder={placeholder} showSearch={{ optionFilterProp: 'label' }}
+      disabled={disabled || !searchable}
+      onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+      notFoundContent={ready ? undefined : '正在核对权限目录…'}
+      value={ready ? value : undefined} options={ready ? options : []}
+      onChange={id => { if (ready && !disabled) onChange(id) }} />
+  </label>
+}
+
 // Only an available, untargeted action on this list can stay active
 // during a check. A return from the editor mounts a new button, which
 // must wait for its own successful read before receiving focus.

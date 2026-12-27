@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Alert, Button, Checkbox, Select } from 'antd'
+import { Alert, Button, Checkbox } from 'antd'
 import type { Role, Scope } from '../../api/generated'
 import { useDraft } from '../../patterns/useDraft'
 import { useNavigation } from '../../patterns/Navigation'
@@ -11,7 +11,7 @@ import { GrantPeriod, type Period, covers, times } from './GrantPeriod'
 import ScopePicker, { emptyScope } from './ScopePicker'
 import { ScopeDetails } from './ScopeDetails'
 import { scopeKey, wildcard } from './scopeLabels'
-import { listOwner, scopeBasis, targetFor, useAssignment } from './accessObjects'
+import { AssignmentSelect, listOwner, scopeBasis, targetFor, useAssignment } from './accessObjects'
 import GrantList, { type Criteria, selection } from './GrantList'
 import { useGrantClock } from './useGrantClock'
 import s from './access.module.css'
@@ -122,15 +122,11 @@ function Records({ props, data, canWrite, error, reload }: {
           <Panel title="成员、角色与授权范围">
             <div className={s.stack}>
               <div className={s.fields}>
-                <label className={s.label}>成员
-                  <Select aria-label="成员" disabled={checking || !!context.member} placeholder="选择其他成员" showSearch={{ optionFilterProp: 'label' }}
-                    value={validMember ? draft.member : undefined} onChange={member => edit({ ...draft, member })}
-                    options={members.map(m => ({ value: m.id, label: memberName(m) }))} />
-                </label>
-                <label className={s.label}>角色
-                  <Select aria-label="角色" disabled={checking} placeholder="选择已启用的角色" showSearch={{ optionFilterProp: 'label' }} value={role?.id}
-                    onChange={chooseRole} options={usable.map(r => ({ value: r.id, label: r.name }))} />
-                </label>
+                <AssignmentSelect state={data.state} label="成员" disabled={!!context.member} placeholder="选择其他成员"
+                  value={validMember ? draft.member : undefined} onChange={member => edit({ ...draft, member })}
+                  options={members.map(m => ({ value: m.id, label: memberName(m) }))} />
+                <AssignmentSelect state={data.state} label="角色" placeholder="选择已启用的角色" value={role?.id}
+                  onChange={chooseRole} options={usable.map(r => ({ value: r.id, label: r.name }))} />
               </div>
               {!checking && draft.member && !validMember && <Alert type="warning" title="该成员不可用，请重新选择" />}
               {!checking && draft.role && !role && <Alert type="warning" title="角色已变化、停用或没有权限，请重新选择并核对范围" />}

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Alert, Button, Checkbox, Input, Select } from 'antd'
+import { Alert, Button, Checkbox, Input } from 'antd'
 import type { Delegate, Limit, Scope } from '../../api/generated'
 import { reason } from '../../api/client'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
@@ -19,7 +19,7 @@ import LimitList, { LimitRow } from './LimitList'
 import Prerequisites from './Prerequisites'
 import { limitStatus } from './limitStatus'
 import { useGrantClock } from './useGrantClock'
-import { AssignmentButton, listOwner, parameter, scopeBasis, useAssignment } from './accessObjects'
+import { AssignmentButton, AssignmentSelect, listOwner, parameter, scopeBasis, useAssignment } from './accessObjects'
 import s from './access.module.css'
 
 type Draft = Period & { memberId: string; permission: string; scope: Scope; all: boolean; manual: boolean; basis?: string }
@@ -117,17 +117,17 @@ export default function Delegation(props: Context) {
         <Panel title="分配委派上限">
           <div className={s.stack}>
             <div className={s.fields}>
-              {directory ? <label className={s.label}>目标成员<Select aria-label="目标成员" disabled={checking} placeholder="其他已启用人员"
-                showSearch={{ optionFilterProp: 'label' }} options={people.map(m => ({ value: m.id, label: memberName(m) }))}
-                value={valid ? draft.memberId : undefined} onChange={memberId => { inspect(false); edit({ ...draft, memberId }) }} /></label>
+              {directory ? <AssignmentSelect state={data.state} label="目标成员" placeholder="其他已启用人员"
+                options={people.map(m => ({ value: m.id, label: memberName(m) }))}
+                value={valid ? draft.memberId : undefined} onChange={memberId => { inspect(false); edit({ ...draft, memberId }) }} />
                 : <label className={s.label}>目标成员编号<Input aria-label="目标成员编号" value={draft.memberId} placeholder="本空间其他人员编号"
                   disabled={checking} onChange={e => { inspect(false); edit({ ...draft, memberId: e.target.value.trim() }) }} /></label>}
-              <label className={s.label}>业务权限点<Select aria-label="业务权限点" disabled={checking} placeholder="选择已有委派资格的权限点"
-                showSearch={{ optionFilterProp: 'label' }} options={available.map(p => ({ value: p.id, label: p.label + ' · ' + p.id + ' v' + p.version }))}
+              <AssignmentSelect state={data.state} label="业务权限点" placeholder="选择已有委派资格的权限点"
+                options={available.map(p => ({ value: p.id, label: p.label + ' · ' + p.id + ' v' + p.version }))}
                 value={point?.id} onChange={permission => {
                   inspect(false)
                   edit({ ...draft, permission, all: false, manual: false, scope: emptyScope })
-                }} /></label>
+                }} />
             </div>
             {!checking && draft.permission && !point && <Alert type="warning" title="所选权限已停用或当前不可委派，请重新选择。" />}
             {point && <>
