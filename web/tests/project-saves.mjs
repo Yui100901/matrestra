@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
-import { acknowledge, api, assign, button, enable, field, member, noOverflow, saveProject, settledDialog, text } from './live.mjs'
+import { acknowledge, api, assign, button, enable, field, member, noOverflow, saveProject, settledDialog, text, verifyCopy } from './live.mjs'
 import { withHost } from './runtime.mjs'
 import { authenticatorCode } from './totp.mjs'
 
@@ -91,4 +92,42 @@ export async function projectSaves(browser) {
     await admin.close()
     console.log('Project saves for member and installation root with and without MFA, deletion, revocation and isolation passed')
   }, undefined, 'projects')
+}
+
+// A flow-only instance depends on its project even without a resource
+// reference. It belongs in the impact summary, but must not block deletion.
+export async function checkProjectScenes(browser, admin, limited, url, projectId) {
+  await enable(admin, url, 'scenes')
+  const page = await browser.newPage({ viewport: { width: 320, height: 844 } })
+  try {
+    const author = await member(admin, page, url, 'designer', '场景设计人')
+    await assign(admin, url, author.id, '独立场景', ['projects.read', 'projects.manage', 'scenes.read', 'scenes.define', 'scenes.bind'])
+    const detail = () => api(page, url, 'projects/detail', { id: projectId })
+    const saved = await detail()
+    const environment = saved.environments[0].id
+    const create = change => api(page, url, 'scenes/apply', { change, requestId: randomUUID() })
+    const { template } = await create({ action: 'template', template: { projectId, name: '流程模板', roles: [], inputs: [], outputs: [] } })
+    const { instance } = await create({ action: 'bind', instance: { projectId, name: '独立场景', environment,
+      templateId: template.id, templateVersion: template.version, bindings: [] } })
+
+    for (const actor of [limited, page]) {
+      await actor.goto(url + '/console/projects?project=' + projectId)
+      await button(actor, '预览删除').click()
+      const dialog = await settledDialog(actor)
+      assert.equal(await button(dialog, '复制场景编号').count(), actor === page ? 1 : 0)
+      assert.equal(await dialog.getByText(/以下可见场景/).count(), actor === page ? 1 : 0)
+      if (actor === page) await verifyCopy(actor, '复制场景编号', instance.id, dialog)
+      assert.ok(await button(dialog, '确认执行').isEnabled())
+      await noOverflow(actor)
+      await button(dialog, '取消').click()
+      await dialog.waitFor({ state: 'hidden' })
+      assert.deepEqual(await detail(), saved)
+    }
+    await button(page, '预览删除').click()
+    await acknowledge(page, '/projects/review')
+    await text(page, '已删除项目，共享资源已保留').waitFor()
+    console.log('Project deletion includes only visible standalone scenes, cancellation intact and no extra verification')
+  } finally {
+    await page.close()
+  }
 }

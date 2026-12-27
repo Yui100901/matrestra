@@ -125,3 +125,17 @@ func TestSceneFlowPublicationAndIndependentRights(t *testing.T) {
 		t.Fatal("selective disable", err)
 	}
 }
+
+func TestSceneProjectDeletionFollowsPublishedOperations(t *testing.T) {
+	h, operation := pureFlow(t)
+	del := api.ProjectChange{Action: "delete", ProjectID: h.area.ProjectID, Revision: h.area.Revision}
+	before, approved := h.prepare(t, del)
+	op := h.publish(t, operation)
+	h.checkDeletionChanged(t, before, approved)
+	live, approved := h.prepare(t, del)
+	if len(live.Scenes) != 1 || live.Scenes[0] != op.Ref.InstanceID || live.Blocked {
+		t.Fatal("operation must not duplicate or block the instance", live)
+	}
+	h.change(t, api.SceneChange{Action: "disable", Ref: &op.Ref})
+	h.checkDeletionChanged(t, live, approved)
+}

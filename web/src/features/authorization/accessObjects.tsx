@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef } from 'react'
-import { Select } from 'antd'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Button, Select } from 'antd'
 import type { Account, PermissionTarget, Scope } from '../../api/generated'
 import { useNavigation } from '../../patterns/Navigation'
 import { businessWords } from '../../patterns/businessWords'
@@ -65,6 +65,46 @@ export function TargetFilter({ label, value, targets, disabled, select }: {
         select({ module: next?.module ?? '', target: next?.id ?? '' })
       }} />
   </label>
+}
+
+// Rechecking must not blur an active search. Keep just the local input,
+// never a selected label or choices from the previous directory.
+export function AssignmentSelect({ state, label, placeholder, value, options, disabled, onChange }: {
+  state: Directory['state']; label: string; placeholder: string; value?: string; disabled?: boolean
+  options: { value: string; label: string }[]; onChange: (id: string) => void
+}) {
+  const [focused, setFocused] = useState(false)
+  const ready = state === 'ready'
+  const searchable = ready || focused && state === 'checking'
+  return <label className={s.label} onKeyDownCapture={e => {
+    // Enter on an empty Select would close the search and discard its text.
+    if (!ready && e.key === 'Enter' && !e.nativeEvent.isComposing) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+  }}>{label}
+    <Select aria-label={label} placeholder={placeholder} showSearch={{ optionFilterProp: 'label' }}
+      disabled={disabled || !searchable}
+      onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+      notFoundContent={ready ? undefined : '正在核对权限目录…'}
+      value={ready ? value : undefined} options={ready ? options : []}
+      onChange={id => { if (ready && !disabled) onChange(id) }} />
+  </label>
+}
+
+// Only an available, untargeted action on this list can stay active
+// during a check. A return from the editor mounts a new button, which
+// must wait for its own successful read before receiving focus.
+export function AssignmentButton({ state, blank, disabled, icon, onClick, children }: {
+  state: Directory['state']; blank: boolean; disabled: boolean; icon?: ReactNode; onClick: () => void; children: string
+}) {
+  const [available, setAvailable] = useState(false)
+  useLayoutEffect(() => {
+    if (state !== 'checking') setAvailable(state === 'ready' && blank && !disabled)
+  }, [state, blank, disabled])
+  const enabled = state === 'ready' || state === 'checking' && blank && available
+  return <Button id="start-assignment" type="primary" icon={icon} disabled={disabled || !enabled}
+    onClick={onClick}>{children}</Button>
 }
 
 // The form occupies this visit. Keep list controls in the existing memory,

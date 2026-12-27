@@ -1,0 +1,9 @@
+.name {
+  color: var(--accent);
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.name:hover, .name:focus-visible { color: var(--accent); text-decoration-color: currentColor; }

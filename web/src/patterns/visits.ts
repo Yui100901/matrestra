@@ -6,6 +6,7 @@ import { requestLeave } from './useDraft'
 // a random key, never the user's search text, API responses or form values.
 export type Filters = {
   keyword: string
+  serviceHistory?: { from: string; to: string; events: boolean; history: boolean }
   filter?: string
   order?: string
   kind?: string

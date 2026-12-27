@@ -12,6 +12,7 @@ import { runStatus } from '../../patterns/runStatus'
 import { acceptable, channels, requestKey } from './model'
 import { Parameters, PinnedInputs } from './Ports'
 import Rules from './Rules'
+import RelatedLogs from '../../patterns/RelatedLogs'
 import s from '../../patterns/Fields.module.css'
 
 const signalReasons: Record<string, string> = { window_incomplete: '日志窗口过大，请缩短回看时间', event_unavailable: '未找到对应修订的事件，未发送通知' }
@@ -96,6 +97,7 @@ export default function Runs({ context: { client }, base, close, tab }: {
       <div>业务关联号 <CopyableID value={detail.run.cause} label="复制业务关联号" />
         <span className={s.muted}> 在空间审计中查找同一业务过程的操作。</span>
       </div>
+      <RelatedLogs kind="run" id={detail.run.id} label="查看运行日志" />
       {detail.run.parent && <div>上级运行 <CopyableID value={detail.run.parent} label="复制上级运行编号" /></div>}
       {detail.steps.map(v => <div key={v.node} className={s.row}>
         <strong>{v.node}</strong><span>{runStatus(v.status)} {v.reason === 'retry_exit_75' ? '退出码 75，等待第 ' + v.iteration + ' 次构建' : v.reason && (signalReasons[v.reason] ?? v.reason)}</span>

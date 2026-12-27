@@ -11,7 +11,7 @@ import { canInspect, memberName } from '../account/member'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import { deadline, type Directory, roleName, who } from './shared'
 import { ScopeList, useScopeExpansion } from './ScopeDetails'
-import { coversResource, parameter, targetFor, TargetFilter } from './accessObjects'
+import { AssignmentButton, coversResource, parameter, targetFor, TargetFilter } from './accessObjects'
 import s from './access.module.css'
 
 const size = 20
@@ -65,7 +65,13 @@ export default function GrantList({ account, data, now, busy, feedback, owner, a
   const current = ready ? Math.min(page, Math.max(1, Math.ceil(filtered.length / size))) : page
   useListPosition(memory, ready, { filter: owner, keyword: query, grants: criteria, offset: current })
   useEffect(() => { if (current !== page) flip(current) }, [current, page])
-  if (!ready) return data.state === 'checking' ? <LoadState state="loading" /> : null
+  const header = <PageHeader title="授权记录" description="每条授权都独立记录角色、完整资源范围和有效期。"
+    actions={assign && <AssignmentButton state={data.state} blank={!Object.values(criteria).some(Boolean)}
+      icon={<PlusOutlined aria-hidden="true" />}
+      disabled={busy || !!invalid || !!member && (!subject?.enabled || member === account.member.id)}
+      onClick={() => assign(criteria)}>分配角色</AssignmentButton>} />
+  if (!ready) return data.state === 'checking' ?
+    <div className={s.stack}>{!detail && header}<LoadState state="loading" /></div> : null
 
   function change(next: Partial<Criteria>) {
     set({ ...criteria, ...next })
@@ -114,10 +120,7 @@ export default function GrantList({ account, data, now, busy, feedback, owner, a
   </div>
 
   return <div className={s.stack}>
-    <PageHeader title="授权记录" description="每条授权都独立记录角色、完整资源范围和有效期。"
-      actions={assign && <Button id="start-assignment" type="primary" icon={<PlusOutlined aria-hidden="true" />}
-        disabled={busy || !!invalid || !!member && (!subject?.enabled || member === account.member.id)}
-        onClick={() => assign(criteria)}>分配角色</Button>} />
+    {header}
     <div className={s.controls}>
       <PageLink to="grant-groups" label="管理授权组" />
       {!invalid && <PageLink to="delegation" params={member ? { member } : undefined} label="核对委派上限" />}

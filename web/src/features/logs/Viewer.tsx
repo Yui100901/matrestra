@@ -9,9 +9,9 @@ import css from './Viewer.module.css'
 
 const notices: Record<string, string> = { rotation: '来源已轮转', truncated: '文件已截断', gap: '记录有缺口' }
 const format = (lines: LogLine[]) => lines.map(v => new Date(v.at).toISOString() + '  ' + (notices[v.notice] || v.text)).join('\n')
-type Props = { client: Client, source: LogSummary, close: () => void }
+type Props = { client: Client, source: LogSummary, close: () => void, reload: () => Promise<void> }
 
-export default function Viewer({ client, source, close }: Props) {
+export default function Viewer({ client, source, close, reload }: Props) {
   const [filter, type] = useState('')
   const [position, choose] = useState('tail')
   const [request, open] = useState({ filter: '', position: 'tail' })
@@ -27,6 +27,11 @@ export default function Viewer({ client, source, close }: Props) {
 
   useEffect(() => {
     let stopped = false
+    let state = ''
+    function changed(next: string) {
+      if (state !== next) void reload()
+      state = next
+    }
     let timer: number
     let current: LogCursor | undefined
     const release = (v: LogCursor) => { void client.call('logClose', v).catch(() => {}) }
@@ -45,6 +50,7 @@ export default function Viewer({ client, source, close }: Props) {
         const page = await client.call('logPoll', current)
         if (stopped) return
         fail('')
+        changed('ok')
         if (!hold.current) {
           cursor.current = current = page.cursor
           if (page.gap) mark(true)
@@ -53,6 +59,7 @@ export default function Viewer({ client, source, close }: Props) {
         timer = window.setTimeout(read, page.more ? 250 : 1500)
       } catch (err) {
         if (stopped || client.signal.aborted) return
+        changed('error')
         if (err instanceof Failure && [400, 401, 403, 404, 409].includes(err.status)) {
           set([])
           cursor.current = undefined
@@ -71,7 +78,7 @@ export default function Viewer({ client, source, close }: Props) {
       cursor.current = undefined
       if (current) release(current)
     }
-  }, [source, client, request])
+  }, [source.id, source.revision, client, request, reload])
   useEffect(() => {
     if (region.current && !paused) region.current.scrollTop = region.current.scrollHeight
   }, [lines, paused])

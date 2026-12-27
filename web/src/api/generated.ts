@@ -598,24 +598,34 @@ export interface DeliveryCheck {
   code: string;
   product?: number;
   used: number | null;
-  limit: number;
+  limit?: number;
+  exact?: string;
   atLeast: boolean;
   blocked: boolean;
 }
 export interface DeliveryCapacity {
+  source?: string;
+  sampledAt?: number;
+  lockedAt?: number;
+  productCount: number;
   checks: Array<DeliveryCheck>;
   blocked: boolean;
 }
 export interface OutputEstimate {
+  bytesExact?: string;
+  entriesExact?: string;
   bytes?: number | null;
   entries?: number | null;
 }
 export interface DeliveryEstimate {
+  archiveBytesExact?: string;
+  sourceFilesExact?: string;
   archiveBytes?: number | null;
   sourceFiles?: number | null;
   products: Array<OutputEstimate>;
 }
 export interface DeliveryCapacityQuery {
+  lockId?: string;
   projectId: string;
   estimate: DeliveryEstimate;
   jobCredential: boolean;
@@ -1364,6 +1374,7 @@ export interface OpsTick {
 export interface OpsPage {
   plans: Array<OpsPlan>;
   runs: Array<OpsSummary>;
+  earlierRuns?: Array<OpsSummary>;
   ticks: Array<OpsTick>;
   commands: Array<string>;
   lifecycle: boolean;
@@ -1542,6 +1553,15 @@ export interface OpsDetail {
   results: Array<OpsResult>;
   history: Array<OpsResult>;
 }
+export interface OpsPlanPage {
+  items: Array<OpsSummary>;
+  more: boolean;
+}
+export interface OpsPlanQuery {
+  plan: OpsRef;
+  before: number;
+  id: string;
+}
 export interface LogCursor {
   token: string;
   after: number;
@@ -1555,6 +1575,9 @@ export interface LogSummary {
   selector: string;
   enabled: boolean;
   notifyCollector?: boolean;
+  collectionState: string;
+  attemptedAt?: number;
+  collectedAt?: number;
   canFilter: boolean;
   canExport: boolean;
   canManage: boolean;
@@ -1691,6 +1714,7 @@ export interface ServiceSummary {
   enabled: boolean;
   addresses: number;
   alerts: number;
+  health: string;
   lastAt: number;
 }
 export interface ServicesPage {
@@ -2105,6 +2129,7 @@ export interface GraphTaskQuery {
   before: number;
   id: string;
   runId?: string;
+  runIds?: Array<string>;
 }
 export interface RunStep {
   node: string;
@@ -4302,6 +4327,7 @@ export interface Requests {
   opsReview: OpsReview;
   opsApply: OpsApply;
   opsDetail: OpsRef;
+  opsPlanRuns: OpsPlanQuery;
   logRenew: LogCursor;
   logSources: undefined;
   logReview: LogReview;
@@ -4631,6 +4657,7 @@ export interface Responses {
   opsReview: Ticket;
   opsApply: OpsReceipt;
   opsDetail: OpsDetail;
+  opsPlanRuns: OpsPlanPage;
   logRenew: Done;
   logSources: LogSources;
   logReview: Ticket;
@@ -4960,6 +4987,7 @@ export const endpoints = {
   opsReview: { method: "POST", path: "/api/v1/ops/review" }, // Ticket
   opsApply: { method: "POST", path: "/api/v1/ops/apply" }, // OpsReceipt
   opsDetail: { method: "POST", path: "/api/v1/ops/detail" }, // OpsDetail
+  opsPlanRuns: { method: "POST", path: "/api/v1/ops/plan-runs" }, // OpsPlanPage
   logRenew: { method: "POST", path: "/api/v1/logs/renew" }, // Done
   logSources: { method: "GET", path: "/api/v1/logs" }, // LogSources
   logReview: { method: "POST", path: "/api/v1/logs/review" }, // Ticket

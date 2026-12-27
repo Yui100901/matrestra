@@ -6,9 +6,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
+	"github.com/Yui100901/matrestra/api"
 	iamhttp "github.com/Yui100901/matrestra/internal/modules/iam/http"
 	nodeshttp "github.com/Yui100901/matrestra/internal/modules/nodes/http"
 	opshttp "github.com/Yui100901/matrestra/internal/modules/ops/http"
@@ -28,6 +30,27 @@ func TestOpsRetireConsole(t *testing.T) {
 	ch := h.pauseSchedule(t)
 	h.replaceSchedule(t, true)
 	h.fillRecentHistory(t)
+	// Drive both the directory and a same-timestamp page boundary without
+	// relying on the order of randomly assigned plan IDs.
+	for i := range 11 {
+		d := api.OpsDefinition{Name: "分页手动" + strconv.Itoa(i), Kind: "read", Path: "app.conf", Nodes: []string{"another"}, Batches: []int{1}, Threshold: 1}
+		applyOps(t, h.svc, h.actor, api.OpsChange{Action: "save", Definition: d})
+	}
+	page, err := h.svc.List(h.actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var last api.OpsDefinition
+	for _, p := range page.Plans {
+		if p.Definition.Kind == "read" {
+			last = p.Definition
+		}
+	}
+	h.now = h.now.Add(time.Second)
+	for range 21 {
+		id := applyOps(t, h.svc, h.actor, api.OpsChange{Action: "run", Definition: last}).RunID
+		h.cycle(t, id)
+	}
 	calls := len(h.calls)
 	r := router(func() bool { return true })
 	mountIdentity(ctx, r, h.s, h.Manager, nil)

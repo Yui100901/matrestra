@@ -11,7 +11,10 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func attachProjectScenes(s *projects.Service) { s.Scenes = scenes.References }
+func attachProjectScenes(s *projects.Service) {
+	s.Scenes = scenes.References
+	s.ProjectScenes = scenes.ProjectScenes
+}
 
 func sceneService(rt access.Runtime, init startup) *scenes.Service {
 	s := &scenes.Service{Runtime: rt, Workspace: projects.Workspace, Environment: projects.Environment, Use: projectService(rt).RequireUse}

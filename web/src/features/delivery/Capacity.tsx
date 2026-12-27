@@ -1,32 +1,31 @@
 import { useState } from 'react'
 import { Alert, Button, Checkbox, InputNumber } from 'antd'
 import { Client, Failure } from '../../api/client'
-import type { BuildProduct, DeliveryCapacity, DeliveryCheck, DeliveryEstimate, JobInventory, Problem, RepoLock } from '../../api/generated'
+import type { BuildProduct, DeliveryCapacity, DeliveryCheck, DeliveryEstimate, JobInventory, RepoLock } from '../../api/generated'
 import { useQuery } from '../../patterns/useQuery'
 import s from '../../patterns/Fields.module.css'
 
 const numbers = new Intl.NumberFormat('zh-CN')
-const amount = (v: number | null | undefined) => v == null ? '待实测' : numbers.format(v)
-const dimensions: Record<string, [string, string, string]> = {
-  source_files: ['源码文件数', '个', '在 Git 中排除非构建目录，或按服务拆分交付单元。'],
-  source_bytes: ['源码归档', '字节', '在 Git 中排除非构建目录，或拆分交付单元。更改检出目录不会减少文件。'],
-  product_entries: ['条目数', '个', '移除缓存和临时目录，或拆成两个不重叠的产物，合计仍受 16 MiB 限制。'],
-  product_bytes: ['产物合计', '字节', '仅保留运行必需文件，或使用独立构建产出。改成同一次构建的两项产物仍会合计。'],
+const amount = (value?: number | null, exact?: string) => exact ? numbers.format(BigInt(exact)) : value == null ? '待实测' : numbers.format(value)
+const dimensions: Record<string, [string, string]> = {
+  source_files: ['源码文件数', '个'],
+  source_bytes: ['源码归档', '字节'],
+  product_entries: ['条目数', '个'],
+  product_bytes: ['产物合计', '字节'],
 }
 
 export function capacityMessage(c: DeliveryCheck) {
   if (c.code === 'build_credential') return c.blocked
-    ? '作业秘密与导出产物互斥。把需用秘密的操作移到单独步骤，导出步骤不要传入 credential。'
+    ? '作业秘密与导出产物互斥。请将需要秘密的操作放在单独步骤，导出步骤不要传入 credential。'
     : '构建步骤使用作业秘密，不能导出产物。'
   const rule = dimensions[c.code]
-  if (!rule) return '请核对交付容量'
-  const [name, unit, advice] = rule
+  if (!rule) return '请核对原记录'
+  const [name, unit] = rule
   const label = (c.product ? '产物 ' + c.product + ' ' : '') + name
-  const used = (c.atLeast ? '至少 ' : '') + amount(c.used) + (c.used == null ? '' : ' ' + unit)
-  const detail = label + ' · ' + used + ' / 上限 ' + amount(c.limit) + ' ' + unit
-  if (c.used == null) return detail
-  if (c.blocked) return detail + '，' + (c.atLeast ? '至少' : '') + '超出 ' + amount(c.used - c.limit) + ' ' + unit + '。' + advice
-  return detail + (c.atLeast ? ' · 合计待实测' : c.used === c.limit ? ' · 已达上限' : '')
+  const used = (c.atLeast ? '至少 ' : '') + amount(c.used, c.exact) + (c.used == null && !c.exact ? '' : ' ' + unit)
+  const sample = label + ' · ' + used + (c.atLeast ? ' · 合计待实测' : '')
+  if (!c.limit) return sample
+  return sample + ' · 当时上限 ' + amount(c.limit) + ' ' + unit + (c.blocked ? '，旧规则判定超限' : '') + '。当前仅供参考。'
 }
 
 const checkoutErrors: Record<string, string> = {
@@ -45,47 +44,75 @@ export function checkoutFailure(error: unknown): never {
       error.message = checkoutErrors[error.code] + (error.issue.requestId ? ' · ' + error.issue.requestId : '')
       throw error
     }
-    const c = (error.issue as Problem & { capacity?: DeliveryCheck }).capacity
-    if (c && c.code === error.code && ['source_bytes', 'source_files'].includes(c.code) && c.blocked &&
-        Number.isSafeInteger(c.limit) && Number.isSafeInteger(c.used) && c.used != null && c.used > c.limit) {
-      error.message = capacityMessage(c) + (error.issue.requestId ? ' · ' + error.issue.requestId : '')
-    }
   }
   throw error
 }
 
+const stamp = (value: number) => new Date(value).toLocaleString()
+
 export function CapacityResult({ value }: { value: DeliveryCapacity }) {
+  const historical = !value.source
+  const credential = value.checks.some(c => c.code === 'build_credential' && c.blocked)
+  const source = value.source === 'lock' && value.lockedAt ? '源码来自仓库锁定（' + stamp(value.lockedAt) + '），产物按填写值'
+    : value.source === 'inventory' ? '作业盘点' : '手工填写'
   return <div aria-live="polite" className={s.note}>
-    <strong>{value.blocked ? '容量初筛发现阻断项' : '容量试算结果'}</strong>
-    {value.checks.map(c => <div key={c.code + c.product} className={c.blocked ? s.problem : undefined}>{capacityMessage(c)}</div>)}
-    <div className={s.muted}>仅核对已填数值，最终以实际锁定、构建和产物登记为准。</div>
+    <strong>{historical ? '历史容量试算' : '容量试算结果'}</strong>
+    {historical ? <div>原记录保留当时的判断。当前交付不按这些数值拦截，凭据规则仍然有效。</div> :
+      <div>{source} · {value.sampledAt && '试算于 ' + stamp(value.sampledAt)} · 产物 {value.productCount} 项</div>}
+    {value.checks.map(c => <div key={c.code + c.product} className={c.code === 'build_credential' && credential ? s.problem : undefined}>{capacityMessage(c)}</div>)}
+    <div className={s.muted}>请按实际占用预留构建机、平台存储和部署目标的空间。</div>
   </div>
 }
 
+// Recalculate a historical snapshot without overwriting handover evidence.
+export function SavedCapacity({ value, inventory, client, projectId }: {
+  value: DeliveryCapacity; inventory: JobInventory; client: Client; projectId: string
+}) {
+  const [enabled, set] = useState(false)
+  const result = useQuery(client, 'deliveryCapacity', {
+    projectId, estimate: inventory.estimate ?? { products: [] }, jobCredential: usesSecret(inventory),
+  }, enabled)
+  return <>
+    <CapacityResult value={value} />
+    {!value.source && inventory.estimate && <div className={s.actions}>
+      <Button loading={enabled && !result.error && !result.data}
+        onClick={() => enabled ? result.reload() : set(true)}>按当前规则试算</Button>
+      <span className={s.muted}>保留原盘点和双跑证据。登记新的双跑结果时会重新判断。</span>
+    </div>}
+    {result.error && <Alert type="error" title={result.error} />}
+    {result.data && <CapacityResult value={result.data} />}
+  </>
+}
+
 export function CapacityNotice() {
-  return <div className={s.note}>
-    <strong>源码归档和构建产物各限 16 MiB</strong>
-    <div>旧容量试算按 4,096 个源码文件、产物合计 16 MiB、每项 2,048 个条目计算。试算可留空。</div>
-    <div>禁止写入明文秘密。仅用只读凭据检出仓库可导出产物，给构建步骤传入作业秘密（credential）则不能导出。</div>
-  </div>
+  return <div className={s.muted}>容量试算可跳过，按实际机器和存储空间安排交付。只读检出凭据可用于导出，构建步骤传入作业秘密时不能导出产物。</div>
 }
 
 export function EstimateSummary({ value: e }: { value: DeliveryEstimate }) {
   return <div className={s.note}>
-    <div>归档字节数 {amount(e.archiveBytes)} · 源码文件数 {amount(e.sourceFiles)}</div>
-    {e.products?.map((p, i) => <div key={i}>产物 {i + 1} · 字节数 {amount(p.bytes)} · 条目数 {amount(p.entries)}</div>)}
+    <div>归档字节数 {amount(e.archiveBytes, e.archiveBytesExact)} · 源码文件数 {amount(e.sourceFiles, e.sourceFilesExact)}</div>
+    {e.products?.map((p, i) => <div key={i}>产物 {i + 1} · 字节数 {amount(p.bytes, p.bytesExact)} · 条目数 {amount(p.entries, p.entriesExact)}</div>)}
     {!e.products?.length && <div>构建产物待实测</div>}
   </div>
 }
 
-function Count({ label, value, edit, fixed }: {
-  label: string, value?: number | null, edit: (v: number | null) => void, fixed?: boolean
+function Count({ label, value, exact, edit, fixed }: {
+  label: string; value?: number | null; exact?: string; edit: (v?: number, exact?: string) => void; fixed?: boolean
 }) {
   return <div className={s.field}>{label}
-    <InputNumber aria-label={label} controls={false} min={0} max={2 ** 52 - 1} precision={0}
-      value={value ?? null} placeholder="待实测" disabled={fixed} onChange={edit} style={{ width: '100%' }} />
+    <InputNumber<string> stringMode aria-label={label} controls={false} min="0" precision={0}
+      value={exact ?? (value == null ? null : String(value))} placeholder="待实测" disabled={fixed}
+      onChange={raw => {
+        if (raw == null) return edit()
+        if (!/^\d+$/.test(raw)) return
+        const n = Number(raw)
+        if (Number.isSafeInteger(n)) edit(n)
+        else edit(undefined, raw.replace(/^0+/, ''))
+      }} style={{ width: '100%' }} />
   </div>
 }
+
+const usesSecret = (v: JobInventory) => v.facts.some(f => f.area === 'credentials' && f.note === 'delivery')
 
 type Props = {
   client: Client, projectId: string, lock?: RepoLock, declared?: BuildProduct[],
@@ -96,17 +123,19 @@ export default function Capacity({ client, projectId, lock, declared, inventory 
   const [local, change] = useState<DeliveryEstimate>({ products: [] })
   const [secret, setSecret] = useState(false)
   const [submitted, submit] = useState('')
+  const [lockId, reference] = useState<string>()
   const initial = inventory?.value.estimate ?? local
   const [order, track] = useState<BuildProduct[]>([])
   const estimates = new Map(order.map((item, index) => [item, initial.products?.[index]]))
-  const products = declared?.map(p => p.kind === 'file' ? { ...estimates.get(p), entries: 1 } : estimates.get(p) ?? {}) ?? initial.products ?? []
+  const products = declared?.map(p => p.kind === 'file' ? { ...estimates.get(p), entries: 1, entriesExact: undefined } : estimates.get(p) ?? {}) ?? initial.products ?? []
   const estimate = { ...initial, products }
-  const jobCredential = inventory ? inventory.value.facts.some(f => f.area === 'credentials' && f.note === 'delivery') : secret
-  const input = { projectId, estimate, jobCredential }
+  const jobCredential = inventory ? usesSecret(inventory.value) : secret
+  const input = { projectId, estimate, jobCredential, lockId }
   const key = JSON.stringify(input)
   const result = useQuery(client, 'deliveryCapacity', input, key === submitted)
-  const edit = (patch: Partial<DeliveryEstimate>) => {
+  const edit = (patch: Partial<DeliveryEstimate>, id?: string) => {
     submit('')
+    if ('archiveBytes' in patch || 'sourceFiles' in patch) reference(id)
     if (declared) track(declared)
     const update = inventory?.change ?? change
     update({ ...estimate, ...patch })
@@ -119,17 +148,21 @@ export default function Capacity({ client, projectId, lock, declared, inventory 
         <div>填写已知的整数，未知留空。1 MiB 为 1,048,576 字节。试算不会拉取仓库或执行脚本。</div>
         <div className={s.muted}>多仓库、子模块和拉取后的 LFS 文件合并计算。请填完整 tar 大小，含文件头、填充和结尾。检出目录只决定放置位置。</div>
         {lock && <div className={s.actions}>
-          <Button onClick={() => edit({ archiveBytes: lock.bytes, sourceFiles: lock.files })}>引用最近一次锁定</Button>
-          <span className={s.muted}>修订 {lock.revision} · {new Date(lock.createdAt).toLocaleString()}，仅供对照</span>
+          <Button onClick={() => edit({ archiveBytes: lock.bytes, sourceFiles: lock.files, archiveBytesExact: undefined, sourceFilesExact: undefined }, lock.id)}>引用最近一次锁定</Button>
+          <span className={s.muted}>修订 {lock.revision} · {new Date(lock.createdAt).toLocaleString()}，{lockId === lock.id ? '已引用，修改源码数值后按手工填写试算' : '仅供对照'}</span>
         </div>}
         <div className={s.fields}>
-          <Count label="源码归档字节数" value={estimate.archiveBytes} edit={archiveBytes => edit({ archiveBytes })} />
-          <Count label="源码文件数" value={estimate.sourceFiles} edit={sourceFiles => edit({ sourceFiles })} />
+          <Count label="源码归档字节数" value={estimate.archiveBytes} exact={estimate.archiveBytesExact}
+            edit={(archiveBytes, archiveBytesExact) => edit({ archiveBytes, archiveBytesExact })} />
+          <Count label="源码文件数" value={estimate.sourceFiles} exact={estimate.sourceFilesExact}
+            edit={(sourceFiles, sourceFilesExact) => edit({ sourceFiles, sourceFilesExact })} />
         </div>
         {products.map((p, i) => <div key={i} className={s.fields}>
           {declared?.[i]?.name && <strong className={s.code}>{declared[i]!.name}</strong>}
-          <Count label={'产物 ' + (i + 1) + ' 字节数'} value={p.bytes} edit={bytes => edit({ products: products.with(i, { ...p, bytes }) })} />
-          <Count label={'产物 ' + (i + 1) + ' 条目数'} fixed={declared?.[i]?.kind === 'file'} value={p.entries} edit={entries => edit({ products: products.with(i, { ...p, entries }) })} />
+          <Count label={'产物 ' + (i + 1) + ' 字节数'} value={p.bytes} exact={p.bytesExact}
+            edit={(bytes, bytesExact) => edit({ products: products.with(i, { ...p, bytes, bytesExact }) })} />
+          <Count label={'产物 ' + (i + 1) + ' 条目数'} fixed={declared?.[i]?.kind === 'file'} value={p.entries} exact={p.entriesExact}
+            edit={(entries, entriesExact) => edit({ products: products.with(i, { ...p, entries, entriesExact }) })} />
           {!declared && <Button onClick={() => edit({ products: products.filter((_, j) => j !== i) })}>移除试算产物 {i + 1}</Button>}
         </div>)}
         <div className={s.actions}>

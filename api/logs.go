@@ -15,10 +15,15 @@ type LogSource struct {
 }
 type LogSummary struct {
 	LogSource
-	CanFilter bool `json:"canFilter"`
-	CanExport bool `json:"canExport"`
-	CanManage bool `json:"canManage"`
-	Available bool `json:"available"`
+	// Latest provider attempt for this exact source revision. Cached reads,
+	// opens and subscription renewals never advance these timestamps.
+	CollectionState string `json:"collectionState"`
+	AttemptedAt     int64  `json:"attemptedAt,omitempty"`
+	CollectedAt     int64  `json:"collectedAt,omitempty"`
+	CanFilter       bool   `json:"canFilter"`
+	CanExport       bool   `json:"canExport"`
+	CanManage       bool   `json:"canManage"`
+	Available       bool   `json:"available"`
 }
 type LogSources struct {
 	Items []LogSummary `json:"items"`

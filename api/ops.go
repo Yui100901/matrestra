@@ -158,12 +158,23 @@ type OpsTick struct {
 	Status string `json:"status"`
 	RunID  string `json:"runId"`
 }
+type OpsPlanQuery struct {
+	Plan   OpsRef `json:"plan"`
+	Before int64  `json:"before"`
+	ID     string `json:"id"`
+}
+type OpsPlanPage struct {
+	Items []OpsSummary `json:"items"`
+	More  bool         `json:"more"`
+}
 type OpsPage struct {
-	Plans     []OpsPlan    `json:"plans"`
-	Runs      []OpsSummary `json:"runs"`
-	Ticks     []OpsTick    `json:"ticks"`
-	Commands  []string     `json:"commands"`
-	Lifecycle bool         `json:"lifecycle"`
+	Plans []OpsPlan    `json:"plans"`
+	Runs  []OpsSummary `json:"runs"`
+	// Latest visible batch for each visible plan missing from the recent runs.
+	EarlierRuns []OpsSummary `json:"earlierRuns,omitempty"`
+	Ticks       []OpsTick    `json:"ticks"`
+	Commands    []string     `json:"commands"`
+	Lifecycle   bool         `json:"lifecycle"`
 }
 
 // Host commands reference administrator-owned argument lists by ID. Neither

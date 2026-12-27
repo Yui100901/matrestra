@@ -98,7 +98,7 @@ docker --host=unix:///run/user/1000/docker.sock version --format '{{.Server.Vers
 
 | 步骤 | 其他输入 | 输出 |
 | --- | --- | --- |
-| `containers.build` | `artifact`，同项目同平台的单个可执行文件原件 | `image`，本机镜像摘要 |
+| `containers.build` | `artifact`，同项目同平台的单个可执行文件原件，流式生成构建上下文 | `image`，本机镜像摘要 |
 | `containers.push` | `image` 和发布标签 `tag` | `manifest`，上传后核实的清单摘要 |
 | `containers.pull` | `manifest`，完整的 `sha256:` 摘要 | `image` |
 | `containers.export` | `image` | `package`，已加密的项目镜像导出记录 |

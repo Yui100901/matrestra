@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button, Select } from 'antd'
-import type { TaskSummary } from '../../api/generated'
+import type { LogSummary, TaskSummary } from '../../api/generated'
 import CopyableID from '../../patterns/CopyableID'
 import { shortID } from '../../patterns/identifier'
 import { PageLink } from '../../patterns/Navigation'
@@ -47,12 +47,42 @@ export function RunSummary({ client, account, target }: Props) {
   if (!validRunTarget(target)) return null
   if (result.data && !result.run) return <div className={s.muted}>{missing}</div>
   if (!result.run) return <div className={s.muted}>正在核对运行编号…</div>
+  return <RunCard run={result.run} />
+}
+
+function RunCard({ run }: { run: TaskSummary }) {
   return <div role="group" aria-label="目标运行" className={s.note}>
     <div className={s.actions}>
-      <div className={s.grow}><RunInfo run={result.run} /></div>
-      <PageLink to="engine" params={{ graph: result.run.object, run: result.run.id }} label="查看原运行" newTab />
+      <div className={s.grow}><RunInfo run={run} /></div>
+      <PageLink to="engine" params={{ graph: run.object, run: run.id }} label="查看原运行" newTab />
     </div>
   </div>
+}
+
+// Load only the currently displayed page, without requesting a history feed.
+// The query key includes source revisions as well as exact target IDs.
+export function useSavedRuns({ client, account }: Pick<Context, 'client' | 'account'>, rows: LogSummary[]) {
+  const allowed = has(account, 'engine.read')
+  const tasks = rows.filter(v => v.kind === 'task' && validRunTarget(v.target))
+  const runIds = [...new Set(tasks.map(v => v.target))]
+  const scope = JSON.stringify(tasks.map(v => [v.id, v.revision]))
+  const result = useQuery(client, 'graphTasks', { ...first, state: '', runIds }, allowed && runIds.length > 0, scope)
+  const running = result.data?.items.some(v => runIds.includes(v.id) && v.state === 'running')
+  useEffect(() => {
+    if (!running) return
+    const timer = window.setTimeout(result.reload, 5000)
+    return () => window.clearTimeout(timer)
+  }, [result.data, running])
+  return { ...result, allowed }
+}
+
+export function SavedRun({ target, batch }: { target: string; batch: ReturnType<typeof useSavedRuns> }) {
+  if (!batch.allowed || batch.denied) return <div className={s.muted}>{denied}</div>
+  if (!validRunTarget(target)) return <div className={s.muted}>运行编号不可用，请核对来源。</div>
+  if (batch.error) return <NextStep kind="error" message={'运行摘要读取失败。' + batch.error} retry={batch.reload} />
+  if (!batch.data) return <div className={s.muted}>正在核对运行编号…</div>
+  const run = batch.data.items.find(v => v.id === target)
+  return run ? <RunCard run={run} /> : <div className={s.muted}>{missing}</div>
 }
 
 export function RunPicker({ client, account, target, pick, reviewing }: Props & { reviewing: boolean; pick: (value: string) => void }) {

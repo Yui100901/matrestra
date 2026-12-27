@@ -66,6 +66,7 @@ func (s *Service) inspectMigration(ctx context.Context, tx *sql.Tx, a access.Sub
 			return u, access.ErrConflict
 		}
 		j.Inventory = *c.Inventory
+		j.Inventory.Estimate = domain.StoredEstimate(c.Inventory.Estimate)
 		if j.Inventory.Parameters == nil {
 			j.Inventory.Parameters = []api.JobParameter{}
 		}
@@ -85,6 +86,8 @@ func (s *Service) inspectMigration(ctx context.Context, tx *sql.Tx, a access.Sub
 		if err != nil {
 			return u, err
 		}
+		// Refresh an old threshold-based report when recording new evidence.
+		j.Capacity = domain.InventoryCapacity(j.Inventory)
 		j.Comparison, j.Witness = c.Comparison, &w
 		if j.Comparison.Parameters == nil {
 			j.Comparison.Parameters = []api.GraphValue{}
@@ -149,6 +152,9 @@ func (s *Service) ApplyMigration(ctx context.Context, in api.MigrationApply) (ap
 			return err
 		}
 		e := api.MigrationEvent{Revision: j.Revision, Actor: a.Member, At: s.Bus.Now().UnixMilli(), Action: in.Change.Action, State: j.State}
+		if j.Capacity != nil && (e.Action == "save" || e.Action == "compare") {
+			j.Capacity.SampledAt = e.At
+		}
 		if c := in.Change.Comparison; c != nil {
 			e.Version, e.Evidence = c.Commit, c.Report
 			if _, err = tx.ExecContext(ctx, "INSERT INTO delivery_holds(space_id,artifact_id,consumer) VALUES(?,?,?)", a.Space, c.ArtifactID, "migration."+id); err != nil {
