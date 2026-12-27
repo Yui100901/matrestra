@@ -41,18 +41,44 @@ function observeRequests(page) {
 }
 
 async function checkSessionRevocation(person, other, url) {
-  const calls = observeRequests(person)
-  const dialog = person.getByRole('dialog', { name: '撤销登录会话' })
-  await button(person, '撤销').click()
-  await button(dialog, '取消').click()
-  await dialog.waitFor({ state: 'hidden' })
+  const sessions = () => api(person, url, 'me/sessions')
+  const before = await sessions()
+  assert.equal(before.length, 2)
+  const current = before.find(item => item.current)
+  const target = before.find(item => !item.current)
+  assert.ok(current && target && target.id !== current.id)
+  const open = async () => {
+    await button(person, '撤销').click()
+    const dialog = await settledDialog(person, { name: '撤销登录会话', exact: true })
+    await text(dialog, '该会话将立即失效').waitFor()
+    await noOverflow(person)
+    return dialog
+  }
+  const cancelled = observeRequests(person)
+  const first = await open()
+  await button(first, '取消').click()
+  await first.waitFor({ state: 'hidden' })
+  assert.deepEqual(cancelled(), [])
   assert.equal((await api(other, url, 'me')).member.handle, 'reader')
-  await button(person, '撤销').click()
-  await button(dialog, '确认撤销').click()
+
+  // Check the response separately from the list so that a missed click,
+  // a rejected command and a stale render fail at different assertions.
+  const submitted = observeRequests(person)
+  const second = await open()
+  const [reply] = await Promise.all([
+    person.waitForResponse(url + '/api/v1/me/sessions/revoke'),
+    button(second, '确认撤销').click(),
+  ])
+  assert.equal(reply.status(), 200)
+  assert.ok(reply.request().postDataJSON().id === target.id, 'must revoke exactly the selected session')
+  await second.waitFor({ state: 'hidden' })
   await button(person, '撤销').waitFor({ state: 'hidden' })
-  assert.deepEqual(calls(), [['/api/v1/me/sessions/revoke', ['id']]])
+  assert.deepEqual(submitted(), [['/api/v1/me/sessions/revoke', ['id']]])
   await api(other, url, 'me', undefined, 401)
   await text(person, '当前会话').waitFor()
+  const after = await sessions()
+  assert.equal(after.length, 1)
+  assert.ok(after[0].current && after[0].id === current.id)
 }
 
 const browser = await launch()
