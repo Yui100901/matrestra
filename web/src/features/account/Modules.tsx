@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, App, Button, Input, Select } from 'antd'
+import { features } from '@features'
 import { reason } from '../../api/client'
 import type { ModuleImpact, ModuleStatus } from '../../api/generated'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
@@ -22,6 +23,7 @@ function clearAddress(params: URLSearchParams) {
 export default function Modules({ client, account, accessCheck, refreshAccess }: Context) {
   const { data: list, error: failed } = useRead(client, 'modules', true, String(accessCheck))
   const [plan, setPlan] = useState<ModuleImpact>()
+  const impact = plan && features.find(v => v.stopImpact?.module === plan.id)?.stopImpact
   const [busy, setBusy] = useState(false)
   const { memory, params, replaceQuery } = useNavigation()
   const [request, address] = useState(() => requestedCheck(params))
@@ -178,10 +180,10 @@ export default function Modules({ client, account, accessCheck, refreshAccess }:
         {plan.configurations?.length ? <Alert type="warning" showIcon title="将停用的配置 · 当前空间"
           description={<>
             {plan.configurations.map(item => <div key={item.code}>
-              {item.code === 'event_windows' ? '告警窗口' : item.code === 'event_subscriptions' ? '订阅' : item.code}
+              {impact?.labels[item.code] ?? item.code}
               {' · '}{item.count === undefined ? '无权查看总数' : item.count}
             </div>)}
-            <div>其他空间也会停用。重新启用后，管理员需逐项恢复窗口，订阅者需自行重新确认。停用期间不补发。</div>
+            {impact && <div>{impact.note}</div>}
           </>} /> : null}
         {plan.blockedBy.length > 0
           ? <Alert type="warning" showIcon title={'阻塞项 · ' + plan.blockedBy.join('、')}
