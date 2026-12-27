@@ -94,6 +94,12 @@ export default function Workspace(props: Context) {
       p.href + '?' + new URLSearchParams({ project }) : p.href }))
   const menu = workspaceMenu(destinations, pageId ?? '')
 
+  function switchSpace(id: string) {
+    if (id !== account.space.id && account.spaces.some(space => space.id === id)) {
+      requestLeave(() => void leave(id), false)
+    }
+  }
+
   function selectNode(id: string) {
     if (page?.nodeTarget && node !== id) navigate(nodeHref(page.href, id), true)
   }
@@ -134,7 +140,7 @@ export default function Workspace(props: Context) {
     <Search key={account.revision} client={client} term={term} go={go} />)} active={page?.id ?? ''} navigate={openSection} context={account.spaces.length > 1
     ? <Select aria-label="切换空间" value={account.space.id} className={s.spaceSelect}
       options={account.spaces.map(space => ({ value: space.id, label: space.name + ' · ' + space.slug }))}
-      onChange={value => requestLeave(() => void leave(value), false)} />
+      onChange={switchSpace} />
     : <div className={s.space}>
       <span title={account.space.name + ' · ' + account.space.slug}>{account.space.name} · {account.space.slug}</span>
       {!passwordPrompt && (links.some(v => v.id === 'spaces')
@@ -156,7 +162,7 @@ export default function Workspace(props: Context) {
       </Dropdown>}
       <Button icon={<LogoutOutlined aria-hidden="true" />} onClick={() => requestLeave(() => void leave(), false)}>退出</Button>
     </>}>
-    <NavigationContext.Provider value={{ workspace, links, recent, navigate, replaceQuery, params, node, selectNode, memory: entry.memory, hasReturn, returnPath, localReturn }}>
+    <NavigationContext.Provider value={{ workspace, links, recent, navigate, replaceQuery, params, node, selectNode, switchSpace, memory: entry.memory, hasReturn, returnPath, localReturn }}>
       {previous && hasReturn && !local && <div className={s.back}>
         <Button type="link" onClick={() => history.back()}>返回{previous.label}</Button>
       </div>}

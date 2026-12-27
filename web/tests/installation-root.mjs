@@ -243,6 +243,8 @@ try {
     await visit('licenses')
     await heading('商业许可')
     await visit('spaces')
+    await button(page, '新建空间').click()
+    await settledDialog(page)
     await field(page, '空间标识').fill('other')
     await field(page, '空间名称').fill('第二空间')
     await button(page, '创建空间').click()
