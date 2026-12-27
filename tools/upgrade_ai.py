@@ -126,11 +126,6 @@ def upgrade(previous, current):
           "suggestion", report["state"])
 
 
-def confirmed(call, person, path, **change):
-    ticket = call(path + "/review", dict(change, proof=dict(password=person["password"])))
-    return call(path + "/apply", dict(change, token=ticket["token"]))
-
-
 def acknowledged(call, path, **change):
     ticket = call(path + "/review", change)
     return call(path + "/apply", dict(change, token=ticket["token"]))
