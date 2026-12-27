@@ -161,36 +161,67 @@ func (w *Worker) execute(ctx context.Context, j Job) error {
 	return w.Bus.Finish(ctx, j, commit)
 }
 
-func (w *Worker) report(err error) {
+// CycleError identifies a failed phase without exposing a command, SQL,
+// job target or event payload. Unwrap preserves cancellation and lease checks.
+type CycleError struct {
+	phase string
+	cause error
+}
+
+func (e *CycleError) Error() string { return "worker " + e.phase + " failed" }
+func (e *CycleError) Phase() string { return e.phase }
+func (e *CycleError) Unwrap() error { return e.cause }
+
+func (w *Worker) report(phase string, err error) {
 	if err != nil && w.OnError != nil && !errors.Is(err, context.Canceled) {
-		w.OnError(err)
+		w.OnError(&CycleError{phase, err})
 	}
+}
+
+// A negative hint can delay newly committed work until the next poll.
+// The writer always rechecks availability, permissions and the lease.
+func (w *Worker) pending(ctx context.Context, phase, query string, args ...any) bool {
+	var ready bool
+	if err := w.Bus.DB.Read().QueryRowContext(ctx, query, args...).Scan(&ready); err != nil {
+		w.report(phase, err)
+		return false
+	}
+	return ready
 }
 
 // Cycle admits at most one queued job and one message per consumer. A lost
 // receipt is fenced by the durable lease, even if cancellation is delayed.
 func (w *Worker) Cycle(ctx context.Context) {
 	for _, s := range w.Timers {
-		w.report(w.Bus.Tick(ctx, s))
+		w.report("schedule", w.Bus.Tick(ctx, s))
 	}
 	for r, f := range w.Consumers {
+		if !w.pending(ctx, "poll_events", `SELECT EXISTS(SELECT 1 FROM outbox WHERE consumer=? AND module=? AND state='pending' AND available_at<=?)`, r.Name, r.Module, w.Bus.Now().UnixMilli()) {
+			continue
+		}
 		_, err := w.Bus.Deliver(ctx, r.Module, r.Name, f)
 		if !errors.Is(err, ErrUnavailable) {
-			w.report(err)
+			w.report("deliver", err)
 		}
 	}
 	w.one(ctx)
 	if w.AfterCycle != nil {
-		w.report(w.AfterCycle(ctx))
+		w.report("maintenance", w.AfterCycle(ctx))
 	}
 }
 
 func (w *Worker) one(ctx context.Context) {
+	now := w.Bus.Now().UnixMilli()
+	if !w.pending(ctx, "poll_jobs", `SELECT EXISTS(SELECT 1 FROM jobs WHERE state='leased' AND lease_until<=?)
+ OR EXISTS(SELECT 1 FROM jobs WHERE state='queued' AND due_at<=? AND NOT EXISTS
+ (SELECT 1 FROM module_states s WHERE s.module=jobs.module AND s.state!='enabled'))`, now, now) {
+		return
+	}
 	j, err := w.Bus.Claim(ctx, w.Holder, w.Lease)
 	if err == nil {
-		w.report(w.execute(ctx, j))
+		w.report("execute", w.execute(ctx, j))
 	} else if !errors.Is(err, sql.ErrNoRows) {
-		w.report(err)
+		w.report("claim", err)
 	}
 }
 
