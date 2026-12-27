@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/Yui100901/matrestra/api"
@@ -63,6 +64,17 @@ func (s *Service) ApplyProductDefinition(ctx context.Context, in api.ProductDefi
 		}
 		if removed && in.Revision != 0 || !removed && in.Revision != previous {
 			return access.ErrConflict
+		}
+		if in.Remove {
+			services, err := projectServices(ctx, tx, a.Space, in.ProjectID)
+			if err != nil {
+				return err
+			}
+			for _, v := range services {
+				if slices.Contains(v.Products, in.Product.Name) {
+					return access.ErrConflict
+				}
+			}
 		}
 		in.Revision = previous + 1
 		err = insertedRevision(tx.ExecContext(ctx, `INSERT INTO delivery_product_definitions

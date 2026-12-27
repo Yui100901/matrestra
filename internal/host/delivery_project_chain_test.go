@@ -4,7 +4,9 @@ package host
 
 import (
 	"crypto/rand"
-	"strconv"
+	"errors"
+	relay "github.com/Yui100901/matrestra/internal/modules/delivery/runner"
+	sshexec "github.com/Yui100901/matrestra/internal/platform/remote"
 	"testing"
 
 	"github.com/Yui100901/matrestra/api"
@@ -16,12 +18,16 @@ import (
 // the remote SSH and filesystem boundary is supplied by the transfer lab.
 func TestDeliveryProjectGraphDeploy(t *testing.T) {
 	for _, stage := range []string{"test", "production"} {
-		t.Run(stage, func(t *testing.T) { checkProjectDeployment(t, stage, true) })
+		t.Run(stage, func(t *testing.T) { checkProjectDeployment(t, stage, true, false, false) })
 	}
-	t.Run("test role cannot publish to production", func(t *testing.T) { checkProjectDeployment(t, "production", false) })
+	t.Run("test role cannot publish to production", func(t *testing.T) { checkProjectDeployment(t, "production", false, false, false) })
 }
 
-func checkProjectDeployment(t *testing.T, stage string, allow bool) {
+func TestDeliveryProjectGraphMultiTarget(t *testing.T) {
+	t.Run("complete", func(t *testing.T) { checkProjectDeployment(t, "test", true, true, false) })
+	t.Run("first failure stops rollout", func(t *testing.T) { checkProjectDeployment(t, "test", true, true, true) })
+}
+func checkProjectDeployment(t *testing.T, stage string, allow, multi, fail bool) {
 	permissions := []string{"engine.create", "engine.edit", "engine.publish", "engine.read", "engine.run", "projects.manage", "projects.automate", "ssh.read", "ssh.use"}
 	if stage == "production" && allow {
 		permissions = append(permissions, "delivery.execute")
@@ -35,11 +41,32 @@ func checkProjectDeployment(t *testing.T, stage string, allow bool) {
 	}
 	g.Register(h.worker)
 	h.worker.OnError = func(err error) { t.Error(err) }
-	target := h.target.ID + "@" + strconv.FormatInt(h.target.Revision, 10)
-	d := graphSequence(api.GraphNode{ID: "deploy", Type: "delivery.deploy", Version: 1, Inputs: []api.GraphInput{
-		{Name: "target", Value: &target}, {Name: "artifact", From: "entry", Port: "file"},
-	}})
-	d.Nodes[0].Parameters = []api.GraphPort{{Name: "file", Kind: "artifact", Required: true}}
+	targets := []api.DeployTarget{h.target}
+	if multi {
+		config := h.target.DeployConfig
+		config.ID = ""
+		config.Revision = 0
+		config.Name = "第二实例"
+		config.Service = "other"
+		config.Machine.Target = "otherServer"
+		config.Machine.Reference = "otherReference"
+		next, err := h.svc.ApplyTarget(h.actor, api.TargetApply{Config: config})
+		if err != nil {
+			t.Fatal(err)
+		}
+		targets = append(targets, next)
+		h.svc.Transfer = func(session sshexec.Session, r relay.Transfer) (relay.Receipt, error) {
+			if fail && r.Action == "stage" {
+				h.sends++
+				return relay.Receipt{}, errors.New("unavailable")
+			}
+			if r.Action == "inspect" || r.Action == "observe" {
+				h.state = api.DeployBaseline{Platform: "linux/amd64"}
+			}
+			return h.remote(session, r)
+		}
+	}
+	d := deploymentChain(targets...)
 	saved, err := g.Save(h.actor, api.SaveGraph{Name: "deliver app", ProjectID: h.target.ProjectID, Draft: d})
 	if err != nil {
 		t.Fatal("save", err)
@@ -56,7 +83,7 @@ func checkProjectDeployment(t *testing.T, stage string, allow bool) {
 	if err != nil {
 		t.Fatal("start", err)
 	}
-	for range 3 {
+	for range 9 {
 		h.worker.Cycle(t.Context())
 	}
 	detail, err := g.Progress(h.actor, api.RunRef{ID: run.ID})
@@ -66,11 +93,17 @@ func checkProjectDeployment(t *testing.T, stage string, allow bool) {
 		}
 		return
 	}
-	if err != nil || detail.Run.Status != "success" || h.sends != 1 || h.switches != 1 {
+	if fail {
+		if err != nil || detail.Run.Status == "success" || h.sends != 1 || h.switches != 0 {
+			t.Fatal("advanced past failed target", detail.Run.Status, h.sends, h.switches, err)
+		}
+		return
+	}
+	if err != nil || detail.Run.Status != "success" || h.sends != len(targets) || h.switches != len(targets) {
 		t.Fatal("execution", detail.Run.Status, h.sends, h.switches, err)
 	}
 	page, err := h.svc.Deployments(h.actor, api.DeploymentQuery{ProjectID: h.target.ProjectID})
-	if err != nil || len(page.Items) != 1 || page.Items[0].Target.Stage != stage || page.Items[0].RunID != run.ID || page.Items[0].Artifact.ID != h.file.ID {
+	if err != nil || len(page.Items) != len(targets) || page.Items[0].Target.Stage != stage || page.Items[0].RunID != run.ID || page.Items[0].Artifact.ID != h.file.ID {
 		t.Fatal("deployment record", err)
 	}
 }
