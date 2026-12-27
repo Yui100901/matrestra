@@ -2181,6 +2181,8 @@ export interface LicenseTerms {
   entitlements: Array<string>;
 }
 export interface License {
+  bound?: number;
+  occupied?: number;
   id: string;
   productId: string;
   revision: number;
@@ -2196,10 +2198,12 @@ export interface License {
   terms: LicenseTerms;
 }
 export interface LicensePage {
+  asOf: number;
   total: number;
   items: Array<License>;
 }
 export interface LicenseQuery {
+  allProducts?: boolean;
   productId: string;
   archived: boolean;
   match: string;
@@ -2318,6 +2322,8 @@ export interface Product {
   minimum: string;
   grace: boolean;
   features: Array<ProductFeature>;
+  latestPublished?: string;
+  activeInstallations?: number;
 }
 export interface Release {
   id: string;
@@ -2542,6 +2548,8 @@ export interface ClientApp {
   hasKey: boolean;
   keyVersion: number;
   createdAt: number;
+  grantCount?: number;
+  unrevoked?: number;
 }
 export interface ClientList {
   apps: Array<ClientApp>;
@@ -2550,6 +2558,7 @@ export interface ClientList {
 export interface ClientQuery {
   appId: string;
   after: string;
+  keyword?: string;
 }
 export interface ClientGrant {
   id: string;
@@ -3557,6 +3566,7 @@ export interface CatalogViewRef {
   revision: number;
 }
 export interface Credential {
+  referenceCount?: number;
   id: string;
   name: string;
   purpose: string;
@@ -3726,6 +3736,7 @@ export interface CreateSpace {
   name: string;
 }
 export interface AuditEntry {
+  matched?: Array<string>;
   subjectName?: string;
   targetName?: string;
   cause?: string;
@@ -3736,6 +3747,7 @@ export interface AuditEntry {
   at: number;
 }
 export interface AuditPage {
+  hasTrace?: boolean;
   items: Array<AuditEntry>;
   next: string;
 }

@@ -49,14 +49,19 @@ async function routine(page, url, prefix, mfa) {
     assert.equal(response.status(), status, action)
     assert.deepEqual(writes.slice(before), [action])
     assert.deepEqual(unexpected, [])
-    assert.equal(await page.locator('[role=dialog], input[type=password], input[autocomplete=one-time-code]').count(), 0)
+    const editor = page.getByRole('dialog')
+    if (status === 200) await editor.waitFor({ state: 'hidden' })
+    else assert.equal(await editor.count(), 1)
+    assert.equal(await page.locator('input[type=password], input[autocomplete=one-time-code]').count(), 0)
     return response.json()
   }
 
   let product
   for (let n = 1; n <= 3; n++) {
     await create.click()
+    await page.getByRole('dialog', { name: '新建产品' }).waitFor()
     await name.fill('   ')
+    await name.press('Tab')
     await text(page, '请填写产品名称').waitFor()
     assert.ok(await save.isDisabled())
     const value = prefix + ' ' + n
@@ -81,6 +86,8 @@ async function routine(page, url, prefix, mfa) {
   assert.equal(await name.inputValue(), product.name)
   assert.equal((await list()).length, start + 3)
   await button(page, '取消').click()
+  await button(page, '放弃编辑').click()
+  await page.getByRole('dialog', { name: '新建产品' }).waitFor({ state: 'hidden' })
   await identifier(page, product.id).waitFor()
 
   await button(page, '修改名称').click()

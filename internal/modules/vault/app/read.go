@@ -42,14 +42,17 @@ func New(rt access.Runtime, key []byte) (*Service, error) {
 func (s *Service) List(ctx context.Context) ([]api.Credential, error) {
 	out := []api.Credential{}
 	err := s.Run(ctx, "vault.list", manage, func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		rows, err := tx.QueryContext(ctx, `SELECT id,name,purpose,version,revision,state FROM vault_credentials WHERE space_id=? ORDER BY name,id`, a.Space)
+		rows, err := tx.QueryContext(ctx, `SELECT c.id,c.name,c.purpose,c.version,c.revision,c.state,
+ (SELECT count(*) FROM vault_references r WHERE r.space_id=c.space_id
+ AND r.credential_id=c.id AND r.version=c.version AND r.revoked_at IS NULL)
+ FROM vault_credentials c WHERE c.space_id=? ORDER BY c.name,c.id`, a.Space)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var v api.Credential
-			if err := rows.Scan(&v.ID, &v.Name, &v.Purpose, &v.Version, &v.Revision, &v.State); err != nil {
+			if err := rows.Scan(&v.ID, &v.Name, &v.Purpose, &v.Version, &v.Revision, &v.State, &v.ReferenceCount); err != nil {
 				return err
 			}
 			out = append(out, v)

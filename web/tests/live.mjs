@@ -25,13 +25,7 @@ export const check = (page, name) => page.getByRole('checkbox', { name, exact: t
 export const box = (page, name) => page.getByRole('combobox', { name, exact: true })
 export const field = (page, name) => page.getByLabel(name, { exact: true })
 
-export async function choose(page, name, value, search = value) {
-  const select = box(page, name)
-  // Finish scrolling the editor before the popup is positioned.
-  await select.scrollIntoViewIfNeeded()
-  // In an open multi-select Enter toggles the highlighted option before the search.
-  if (await select.getAttribute('aria-expanded') !== 'true') await select.press('Enter')
-  if (await select.evaluate(el => el.tagName === 'INPUT' && !el.readOnly)) await select.fill(search)
+export async function settledMenu(page, select, name) {
   // Node and resource can have identical labels while the previous list is closing.
   const list = await select.getAttribute('aria-controls')
   assert.ok(list, name + ' must have an open list')
@@ -48,6 +42,17 @@ export async function choose(page, name, value, search = value) {
       Math.min(Math.abs(a.bottom - b.top), Math.abs(a.top - b.bottom)) < 16 &&
       popup.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2))
   }, list)
+  return menu
+}
+
+export async function choose(page, name, value, search = value) {
+  const select = box(page, name)
+  // Finish scrolling the editor before the popup is positioned.
+  await select.scrollIntoViewIfNeeded()
+  // In an open multi-select Enter toggles the highlighted option before the search.
+  if (await select.getAttribute('aria-expanded') !== 'true') await select.press('Enter')
+  if (await select.evaluate(el => el.tagName === 'INPUT' && !el.readOnly)) await select.fill(search)
+  const menu = await settledMenu(page, select, name)
 
   // Only painted options, never the virtual accessibility copy. Playwright's
   // automatic alignment can scroll both the popup and the page, removing the
