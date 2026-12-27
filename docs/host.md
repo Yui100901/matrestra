@@ -25,5 +25,5 @@ out/matrestra serve --data ./data --key-file ./master.key --listen 127.0.0.1:733
 - `api` 描述端点与 JSON 类型，`go generate ./api` 更新 `web/src/api/generated.ts`，提交生成物。管理端静态资源和可选 Agent 分别构建，服务端无需 Node、旧仓库、旧网关或外部模型。
 - `internal/platform` 不导入业务实现。`internal/modules/<id>` 声明 manifest、domain、app、store、http、contract，按需要创建各层。领域和应用不依赖 HTTP，跨模块只能引入契约，通过 `internal/host` 装配。更换可选清单后先运行依赖检查。必需依赖决定顺序，可选依赖不主动安装。新增实现须重新编译。
 - `internal/architecture` 检查各构建标签下的 Go 源、模块 SQL 文件和 SQL 字面量。表名在 manifest 中声明，跨模块只容许指向直接硬依赖的外键。使用静态参数化 SQL，禁止动态拼接标识符。SQL 解析器只用于检查，不随主程序运行。静态检查不能证明所有运行时行为，需同时审阅新契约和反例。
-- 从源码打包含交付模块的控制端前，先在构建机运行 `go generate ./internal/host` 准备[目标机执行器](executors.md)。执行器随控制端交付，远端不进行编译。
+- 从源码打包含交付或 SSH 运维模块的控制端前，先在构建机运行 `go generate ./internal/host` 准备[目标机执行器](executors.md)。执行器随控制端交付，远端不进行编译。
 - Linux x86_64 上运行 `bash tools/check.sh` 需要 Python 3.11+、Bash、Go、Git 和 sqlc 1.31.1。数据库迁移按模块分目录，`sqlc generate` 生成 `dbgen`，验证时一同检查。它执行来源与夹具测试、格式、生成物比对、架构反例、Go 回归、Linux 和 Windows amd64 无 CGO 构建，并在 PATH 为空的临时目录验证 Linux 进程。交叉编译不代表实际 Windows 启动测试。
