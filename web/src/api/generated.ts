@@ -1359,9 +1359,29 @@ export interface OpsGroupRequest {
   kind: string;
   scheduled: boolean;
 }
+export interface OpsAffectedRun {
+  id: string;
+  revision: number;
+  name: string;
+  planRevision: number;
+  status: string;
+  nodes: Array<string>;
+}
+export interface OpsSchedule {
+  name: string;
+  nodes: Array<string>;
+  cron: string;
+  zone: string;
+  missed: string;
+}
+export interface OpsRef {
+  id: string;
+  revision: number;
+}
 export interface OpsTarget {
   node: string;
   name: string;
+  sshUser?: string;
   nodeRevision: number;
   bindingRevision: number;
   credentialVersion: number;
@@ -1372,6 +1392,14 @@ export interface OpsTarget {
   changed: boolean;
 }
 export interface OpsPreview {
+  requiresConfirmation: boolean;
+  affected?: Array<OpsAffectedRun>;
+  planRevision?: number;
+  requiresProof: boolean;
+  previous?: OpsSchedule | null;
+  run?: OpsRef | null;
+  outcome?: string;
+  evidence?: string;
   excluded?: Array<OpsCandidate>;
   id: string;
   action: string;
@@ -1379,11 +1407,8 @@ export interface OpsPreview {
   targets: Array<OpsTarget>;
   expiresAt: number;
 }
-export interface OpsRef {
-  id: string;
-  revision: number;
-}
 export interface OpsChange {
+  requestId?: string;
   action: string;
   definition: OpsDefinition;
   run: OpsRef;
@@ -1393,7 +1418,7 @@ export interface OpsChange {
 }
 export interface OpsReview {
   id: string;
-  proof: Proof;
+  proof?: Proof;
 }
 export interface OpsReceipt {
   planId: string;
@@ -1401,7 +1426,7 @@ export interface OpsReceipt {
 }
 export interface OpsApply {
   id: string;
-  token: string;
+  token?: string;
 }
 export interface OpsResult {
   node: string;
