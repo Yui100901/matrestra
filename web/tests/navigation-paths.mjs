@@ -3,6 +3,7 @@ import { launch, withHost } from './runtime.mjs'
 import { button, field, noOverflow, text } from './live.mjs'
 import { domains, pages } from './menu-layout.mjs'
 import { fixtures, paths } from './navigation-cases.mjs'
+import { homeReturn } from './navigation-return.mjs'
 
 const nav = page => page.getByRole('navigation', { name: '功能导航' })
 const choice = (page, label) => nav(page).getByRole('link', { name: label, exact: true })
@@ -141,6 +142,7 @@ try {
       })
       const page = await context.newPage()
       await page.goto(url + '/console/home')
+      if (width === 320 && selected.some(item => item.id === 'home')) await homeReturn(page, url)
       for (const item of selected) {
         try {
           await visit(page, url, item)
