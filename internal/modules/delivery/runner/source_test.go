@@ -78,7 +78,7 @@ func TestLargeSourceSSH(t *testing.T) {
 	}
 	script := fmt.Sprintf("set -eu\ntest -x src/sub/thing\ntest \"$(find dep -type f | wc -l)\" = 1\ntest \"$(find src -type f | wc -l)\" = 4102\necho '%x  src/lfs.bin' | sha256sum -c -\nprintf verified > \"$MATRESTRA_OUTPUT\"", largeHash.Sum(nil))
 	r := New(contract.Task{}, api.BuildProfile{Script: script, Timeout: 30}, api.RepoLock{ID: "freeze", Bytes: n, Digest: fmt.Sprintf("%x", hash.Sum(nil))}, io.NewSectionReader(f, 0, n))
-	out, err := Build(c, r)
+	out, err := Build(c, r, nil)
 	if err != nil || out.Status != "success" || out.Output != "verified" {
 		t.Fatal("build", err, out.Status, out.Failure, out.Log)
 	}
@@ -91,7 +91,7 @@ func (brokenArchive) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
 func TestBrokenSourceRead(t *testing.T) {
 	c := linuxRunner(t, program)
 	r := New(contract.Task{}, api.BuildProfile{Script: "exit 0", Timeout: 5}, api.RepoLock{ID: "broken", Bytes: 2048, Digest: strings.Repeat("a", 64)}, brokenArchive{})
-	out, err := Build(c, r)
+	out, err := Build(c, r, nil)
 	if err != nil || out.Status != "failed" || out.Failure != "source_invalid" {
 		t.Fatal(err, out)
 	}
@@ -135,7 +135,7 @@ func TestSourceFailureBeforeExecution(t *testing.T) {
 			marker := t.TempDir() + "/ran"
 			r := New(contract.Task{}, api.BuildProfile{Script: "touch \"$MARKER\"", Timeout: 5}, lock, bytes.NewReader(data))
 			r.Env["MARKER"] = marker
-			out, err := Build(c, r)
+			out, err := Build(c, r, nil)
 			if err != nil || out.Status != "failed" || out.Exit != -1 || !strings.HasPrefix(out.Failure, "source_") {
 				t.Fatal(kind, err, out)
 			}

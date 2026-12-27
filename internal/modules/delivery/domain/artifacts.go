@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"path"
-	"strings"
 
 	"github.com/Yui100901/matrestra/api"
 )
@@ -54,11 +53,8 @@ func digest(data []byte) string {
 // canonical order, explicit parents and exact executable bits, including empty
 // directories. Links and special files have no representation in the format.
 func (c Content) Verify(kind string) (int64, bool) {
-	if len(c.Files) > MaxEntries {
-		return 0, false
-	}
 	if kind == "file" {
-		if len(c.Files) != 1 || c.Files[0].Directory || c.Files[0].Path != "" || c.Files[0].Data == nil || len(c.Files[0].Data) > MaxProductBytes {
+		if len(c.Files) != 1 || c.Files[0].Directory || c.Files[0].Path != "" || c.Files[0].Data == nil {
 			return 0, false
 		}
 		return int64(len(c.Files[0].Data)), digest(c.Files[0].Data) == c.Digest
@@ -72,7 +68,7 @@ func (c Content) Verify(kind string) (int64, bool) {
 	var prior string
 	var size int64
 	for _, f := range c.Files {
-		if !Relative(f.Path) || !dirs[path.Dir(f.Path)] || f.Path <= prior || len(strings.Split(f.Path, "/")) > 32 {
+		if !Relative(f.Path) || !dirs[path.Dir(f.Path)] || f.Path <= prior {
 			return 0, false
 		}
 		prior = f.Path
@@ -84,7 +80,7 @@ func (c Content) Verify(kind string) (int64, bool) {
 			fmt.Fprintf(tree, "D\x00%s\x00", f.Path)
 		} else {
 			size += int64(len(f.Data))
-			if f.Data == nil || size > MaxProductBytes {
+			if f.Data == nil {
 				return 0, false
 			}
 			mode := "F"
