@@ -26,6 +26,14 @@ var Endpoints = []Endpoint{
 	{"containerDecisionPreview", "POST", "/api/v1/containers/decision-preview", ContainerImpact{}, ContainerDecision{}},
 	{"containerReview", "POST", "/api/v1/containers/review", Ticket{}, ContainerReview{}},
 	{"containerApply", "POST", "/api/v1/containers/apply", ContainerOperation{}, ContainerApply{}},
+	{"registryConfig", "POST", "/api/v1/containers/registry/config", RegistryConfig{}, ContainerTarget{}},
+	{"registryTarget", "POST", "/api/v1/containers/registry/target", RegistryRecipient{}, RegistryConfig{}},
+	{"registryReview", "POST", "/api/v1/containers/registry/review", Ticket{}, RegistryConfig{}},
+	{"registryApply", "POST", "/api/v1/containers/registry/apply", Done{}, RegistryApply{}},
+	{"registryTags", "POST", "/api/v1/containers/registry/tags", RegistryTags{}, RegistryTagQuery{}},
+	// The tar stream is the body of the upload request or download response.
+	{"imageArchiveUpload", "POST", "/api/v1/containers/archive/upload", ContainerOperation{}, ImageArchiveInput{}},
+	{"imageArchiveDownload", "POST", "/api/v1/containers/archive/download", BinaryFile{}, ContainerRef{}},
 	{"containerResolve", "POST", "/api/v1/containers/resolve", RegistryPin{}, RegistryQuery{}},
 
 	{"assistantControls", "GET", "/api/v1/ai/controls", AssistantControls{}, nil},

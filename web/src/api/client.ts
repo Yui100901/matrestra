@@ -46,12 +46,27 @@ export class Client {
     const path = endpoint.path.replace('{id}', encodeURIComponent(id ?? ''))
     const headers = new Headers()
     if (this.space) headers.set('X-Matrestra-Space', this.space)
-    if (input !== undefined) headers.set('Content-Type', 'application/json')
+    let body: Blob | string | undefined
+    if (key === 'imageArchiveUpload') {
+      const upload = input as Requests['imageArchiveUpload']
+      headers.set('X-Matrestra-Target', JSON.stringify(upload.target))
+      headers.set('Content-Type', 'application/x-tar')
+      body = upload.file
+    } else if (input !== undefined) {
+      headers.set('Content-Type', 'application/json')
+      body = JSON.stringify(input)
+    }
     const signal = cancel ? AbortSignal.any([this.signal, cancel]) : this.signal
     const response = await fetch(path, {
       method: endpoint.method, credentials: 'same-origin', cache: 'no-store', redirect: 'error',
-      signal, headers, body: input === undefined ? undefined : JSON.stringify(input),
+      signal, headers, body,
     })
+    if (key === 'imageArchiveDownload' && response.ok) {
+      if (response.headers.get('Content-Type') !== 'application/x-tar') throw new Error('archive type')
+      const archive = await response.blob()
+      signal.throwIfAborted()
+      return archive as Responses[K]
+    }
     // An upstream proxy may send HTML or an empty body on an outage.
     // Preserve the HTTP status, especially an expired session.
     const result = await response.json().catch(err => {

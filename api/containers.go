@@ -1,5 +1,13 @@
 package api
 
+// BinaryFile indicates an octet stream in the request or response body.
+type BinaryFile struct{}
+
+type ImageArchiveInput struct {
+	Target ContainerTarget `json:"target"`
+	File   BinaryFile      `json:"file"`
+}
+
 type ContainerTarget struct {
 	ProjectID string `json:"projectId"`
 	TargetID  string `json:"targetId"`
@@ -51,10 +59,12 @@ type ContainerItem struct {
 }
 
 type ContainerImage struct {
-	ID       string   `json:"id"`
-	Platform string   `json:"platform"`
-	Tags     []string `json:"tags"`
-	Digests  []string `json:"digests"`
+	Size      int64    `json:"size"`
+	CreatedAt int64    `json:"createdAt"`
+	ID        string   `json:"id"`
+	Platform  string   `json:"platform"`
+	Tags      []string `json:"tags"`
+	Digests   []string `json:"digests"`
 }
 
 type ContainerVolume struct {
@@ -127,6 +137,9 @@ type ContainerPage struct {
 }
 
 type ContainerPreview struct {
+	Image       string          `json:"image,omitempty"`
+	Tag         string          `json:"tag,omitempty"`
+	Manifest    string          `json:"manifest,omitempty"`
 	Target      ContainerTarget `json:"target"`
 	Kind        string          `json:"kind"`
 	ContainerID string          `json:"containerId"`

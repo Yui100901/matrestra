@@ -174,6 +174,8 @@ export interface ContainerItem {
   mounts: Array<ContainerMount>;
 }
 export interface ContainerImage {
+  size: number;
+  createdAt: number;
   id: string;
   platform: string;
   tags: Array<string>;
@@ -196,6 +198,9 @@ export interface ContainerTarget {
   revision: number;
 }
 export interface ContainerPreview {
+  image?: string;
+  tag?: string;
+  manifest?: string;
   target: ContainerTarget;
   kind: string;
   containerId: string;
@@ -229,6 +234,45 @@ export interface ContainerReview {
 export interface ContainerApply {
   change: ContainerDecision;
   token?: string;
+}
+export interface RegistryConfig {
+  target: ContainerTarget;
+  policyRevision: number;
+  host: string;
+  privateIp: string;
+  repository: string;
+  username: string;
+  credential: string;
+  version: number;
+  readOnly: boolean;
+}
+export interface RegistryRecipient {
+  target: string;
+}
+export interface Done {
+  ok: boolean;
+}
+export interface RegistryApply {
+  config: RegistryConfig;
+  token: string;
+}
+export interface RegistryTags {
+  tags: Array<string>;
+  next: string;
+}
+export interface RegistryTagQuery {
+  target: ContainerTarget;
+  policyRevision: number;
+  after: string;
+}
+export interface ImageArchiveInput {
+  target: ContainerTarget;
+  file: Blob;
+}
+export interface ContainerRef {
+  projectId: string;
+  id: string;
+  revision: number;
 }
 export interface RegistryPin {
   digest: string;
@@ -947,9 +991,6 @@ export interface ReleaseInput {
   risk: string;
   dataChange: boolean;
   restoreId: string;
-}
-export interface Done {
-  ok: boolean;
 }
 export interface ReleaseCommand {
   id: string;
@@ -4396,6 +4437,13 @@ export interface Requests {
   containerDecisionPreview: ContainerDecision;
   containerReview: ContainerReview;
   containerApply: ContainerApply;
+  registryConfig: ContainerTarget;
+  registryTarget: RegistryConfig;
+  registryReview: RegistryConfig;
+  registryApply: RegistryApply;
+  registryTags: RegistryTagQuery;
+  imageArchiveUpload: ImageArchiveInput;
+  imageArchiveDownload: ContainerRef;
   containerResolve: RegistryQuery;
   assistantControls: undefined;
   controlPolicyPreview: ControlPolicy;
@@ -4740,6 +4788,13 @@ export interface Responses {
   containerDecisionPreview: ContainerImpact;
   containerReview: Ticket;
   containerApply: ContainerOperation;
+  registryConfig: RegistryConfig;
+  registryTarget: RegistryRecipient;
+  registryReview: Ticket;
+  registryApply: Done;
+  registryTags: RegistryTags;
+  imageArchiveUpload: ContainerOperation;
+  imageArchiveDownload: Blob;
   containerResolve: RegistryPin;
   assistantControls: AssistantControls;
   controlPolicyPreview: ControlImpact;
@@ -5084,6 +5139,13 @@ export const endpoints = {
   containerDecisionPreview: { method: "POST", path: "/api/v1/containers/decision-preview" }, // ContainerImpact
   containerReview: { method: "POST", path: "/api/v1/containers/review" }, // Ticket
   containerApply: { method: "POST", path: "/api/v1/containers/apply" }, // ContainerOperation
+  registryConfig: { method: "POST", path: "/api/v1/containers/registry/config" }, // RegistryConfig
+  registryTarget: { method: "POST", path: "/api/v1/containers/registry/target" }, // RegistryRecipient
+  registryReview: { method: "POST", path: "/api/v1/containers/registry/review" }, // Ticket
+  registryApply: { method: "POST", path: "/api/v1/containers/registry/apply" }, // Done
+  registryTags: { method: "POST", path: "/api/v1/containers/registry/tags" }, // RegistryTags
+  imageArchiveUpload: { method: "POST", path: "/api/v1/containers/archive/upload" }, // ContainerOperation
+  imageArchiveDownload: { method: "POST", path: "/api/v1/containers/archive/download" }, // Blob
   containerResolve: { method: "POST", path: "/api/v1/containers/resolve" }, // RegistryPin
   assistantControls: { method: "GET", path: "/api/v1/ai/controls" }, // AssistantControls
   controlPolicyPreview: { method: "POST", path: "/api/v1/ai/controls/policy/preview" }, // ControlImpact
