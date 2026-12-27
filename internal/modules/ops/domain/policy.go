@@ -140,7 +140,7 @@ func Next(items []api.OpsResult, retry bool) []int {
 	return out
 }
 func Count(p *api.OpsSummary, results []api.OpsResult) {
-	p.Failed, p.Unconfirmed, p.Pending = 0, 0, 0
+	p.Failed, p.Unconfirmed, p.Pending, p.Stopped = 0, 0, 0, 0
 	for _, v := range results {
 		switch v.Status {
 		case "pending":
@@ -148,7 +148,11 @@ func Count(p *api.OpsSummary, results []api.OpsResult) {
 		case "unknown":
 			p.Unconfirmed++
 		case "failed", "blocked":
-			p.Failed++
+			if v.Status == "blocked" && v.Attempt == 0 && v.Evidence != "" {
+				p.Stopped++
+			} else {
+				p.Failed++
+			}
 		}
 	}
 }
