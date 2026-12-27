@@ -6,7 +6,8 @@
       "002_work.sql",
       "003_lifecycle.sql",
       "004_archives.sql",
-      "005_audit_page.sql"
+      "005_audit_page.sql",
+      "006_host_roles.sql"
     ]
   },
   {
@@ -60,7 +61,8 @@
       "004_output.sql",
       "005_reviewed.sql",
       "006_tasks.sql",
-      "007_settings.sql"
+      "007_settings.sql",
+      "008_project.sql"
     ],
     "page": {
       "title": "执行图",

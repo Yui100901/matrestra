@@ -6,7 +6,8 @@
       "002_work.sql",
       "003_lifecycle.sql",
       "004_archives.sql",
-      "005_audit_page.sql"
+      "005_audit_page.sql",
+      "006_host_roles.sql"
     ]
   },
   {
@@ -118,7 +119,8 @@
     "migrations": [
       "001_projects.sql",
       "002_settings.sql",
-      "003_project_cards.sql"
+      "003_project_cards.sql",
+      "004_variables.sql"
     ],
     "page": {
       "title": "项目工作台",
@@ -158,7 +160,8 @@
       "004_output.sql",
       "005_reviewed.sql",
       "006_tasks.sql",
-      "007_settings.sql"
+      "007_settings.sql",
+      "008_project.sql"
     ],
     "page": {
       "title": "执行图",
@@ -187,7 +190,9 @@
       "005_deployments.sql",
       "006_releases.sql",
       "007_migrations.sql",
-      "008_tasks.sql"
+      "008_tasks.sql",
+      "009_settings.sql",
+      "010_services.sql"
     ],
     "page": {
       "title": "项目交付",
