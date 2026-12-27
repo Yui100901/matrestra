@@ -18,7 +18,10 @@ export function vaultPath(source: URLSearchParams, credential?: string, assign =
     if (id) query.set(key, id)
   }
   if (credential) query.set('credential', credential)
-  if (assign) query.set('section', 'assign')
+  if (assign) {
+    query.set('section', 'assign')
+    if (credential && targetParam(source, 'credential') === credential) query.set('from', 'detail')
+  }
   return '/console/vault' + (query.size ? '?' + query : '')
 }
 
@@ -50,8 +53,9 @@ export function CredentialList({ data, error, retry }: {
   </Panel>
 }
 
-export function CredentialDetail({ detail, owner, blocked, act }: {
+export function CredentialDetail({ detail, owner, blocked, act, rotateFile }: {
   detail: VaultImpact; owner: (id: string) => string; blocked: boolean
+  rotateFile: () => void
   act: (action: 'rotate' | 'pause' | 'withdraw', reference?: string) => void
 }) {
   const { navigate, params } = useNavigation()
@@ -69,6 +73,7 @@ export function CredentialDetail({ detail, owner, blocked, act }: {
           {active && <Button type="primary" disabled={blocked}
             onClick={() => navigate(vaultPath(params, item.id, true))}>分配引用</Button>}
           <Button disabled={blocked} onClick={() => act('rotate')}>轮换</Button>
+          <Button disabled={blocked} onClick={rotateFile}>从文件轮换</Button>
           {active && <Button danger disabled={blocked} onClick={() => act('pause')}>暂停</Button>}
         </div>
       </div>

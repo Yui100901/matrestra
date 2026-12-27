@@ -22,7 +22,7 @@ type VaultChange struct {
 type VaultReview struct {
 	Change VaultChange `json:"change"`
 	Value  string      `json:"value"`
-	Proof  Proof       `json:"proof"`
+	Proof  Proof       `json:"proof,omitempty"`
 }
 type VaultApply struct {
 	Change VaultChange `json:"change"`

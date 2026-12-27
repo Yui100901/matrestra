@@ -88,12 +88,26 @@ export async function noOverflow(page) {
   assert.deepEqual(issues, [])
 }
 
+export async function saveProject(page, click, action) {
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/projects/apply'),
+    click(),
+  ])
+  assert.equal(response.status(), 200, action)
+  const inFlight = response.request().postDataJSON()
+  assert.equal(inFlight.change.action, action)
+  assert.equal(Object.hasOwn(inFlight, 'proof') || !!inFlight.token, false)
+  if (action === 'create') assert.match(inFlight.requestId, /^[0-9a-f-]{36}$/)
+  else assert.equal(Object.hasOwn(inFlight, 'requestId'), false)
+  return response.json()
+}
+
 export async function newProjectFrom(page, url, from, label, name) {
   await page.goto(url + '/console/' + from)
   await page.getByRole('link', { name: '前往创建项目' }).click()
   const form = await settledDialog(page)
   await field(form, '项目名称').fill(name)
-  await button(form, '保存').click()
+  await saveProject(page, () => button(form, '保存').click(), 'create')
   await text(page, '已选择「' + name + '」').waitFor()
   await noOverflow(page)
   await page.getByRole('link', { name: '返回' + label + '并选中' }).click()
