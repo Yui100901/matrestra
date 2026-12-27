@@ -1,6 +1,6 @@
 # 账号、授权与安装管理的再次验证清单
 
-本页对应 #365、#370 的账号专项。核对基线为 `761679a`。本批仅增加回归测试，账号交互和服务端策略保持原样。下文按动作区分现状和后续需要复查的项，不能从 `Sensitive` 的出现次数推断全站验证范围。安装和恢复步骤见[身份与会话](identity.md)，授权规则见[角色与委派](roles.md)。
+本页对应 #365、#370 的账号专项。核对基线为 `761679a`。下文按实际动作记录验证条件，涵盖普通保存、授权影响、独立密码框、动态码和票据。跨模块结果见[逐项核对表](verification/reauth.md)。安装和恢复步骤见[身份与会话](identity.md)，授权规则见[角色与委派](roles.md)。
 
 登录后，**本人改密、开始配对验证器、停用验证器和重置他人密码**需要再次输入本人的登录密码。停用验证器必须同时提供动态码，重置他人密码按操作者的绑定状态要求动态码。完成配对时仅提交新验证器的首个动态码。
 
@@ -74,9 +74,11 @@
 | `/grants` 分配角色、撤回绑定 | `/iam/changes/apply`。单项 `/iam/bindings`、`/iam/bindings/revoke` | `iam.bindings`，分配时查成员、角色版本、完整范围、时段及委派上限。授予内置管理员会同步委派上限。撤回按绑定修订处理，其他授权来源可继续有效。 | `TestHTTPGrantPreviewRechecksAuthority`、`TestChangePreviewRoleGrantAndWithdrawal`、`TestRoleSpaceIsolation`、`authorization.mjs` |
 | `/grant-groups` 创建组、调整成员或范围 | `/iam/groups`、`/iam/groups/update` 携带 `confirmation`，亦支持 `/iam/changes/apply` | `iam.bindings`，只接受可解析的具体资源范围。增员或替换范围要复核操作者和组创建者资格。纯移除与扩权分开处理。 | `TestConfirmedGroupEndpoints`、`TestGroupPreviewChangesOnlyReviewedRecipients`、`grant-groups.mjs` |
 | `/delegation` 分配、撤回委派上限 | `/iam/delegation`、`/iam/delegation/revoke` | 页面核对一次。服务端检查 `iam.delegation`，分配时核对自身上限、目标人员、业务权限、范围和期限。撤回时核对签发人或相应上限及记录修订。上限只决定能否再授权，撤回不直接收回已有绑定。 | `TestR3SeparateDelegation`、`TestDelegationWindowAndDependencies`、`TestManualLimitVersionAndSelfDenial`、`grant-groups.mjs` |
-| 本人权限、授权目录、权限试算 | GET `/me/capabilities`、GET `/iam/authorization`、`/iam/effective-permissions/preview` | 只读。目录要求 `iam.roles`，他人权限试算需 `iam.bindings` 和 `iam.members`。试算结果不产生任何执行凭据。 | `TestPermissionPreviewUsesExecutionScope`、`TestCapabilitiesPolicyAndIndependence` |
+| 本人权限、授权目录、权限试算 | GET `/me/capabilities`、GET `/iam/authorization`、`/iam/authorization/view`、`/iam/effective-permissions/preview` | 完整目录要求 `iam.roles`。授权记录、委派上限和试算分别支持 `iam.grants_read`、`iam.limits_read`、`iam.effective_read`。他人试算需成员目录及试算或绑定管理权限。仅返回获准的资源，试算不产生执行凭据。 | `TestPermissionPreviewUsesExecutionScope`、`TestCapabilitiesPolicyAndIndependence`、`authorization-read.mjs`、`authorization-validity.mjs` |
 
-**兼容接口也要纳入风险判断。** [角色](../internal/modules/iam/app/roles.go)、[绑定](../internal/modules/iam/app/bindings.go)单项接口可以直接提交，[授权组](../internal/modules/iam/app/groups.go)的 `confirmation` 可以省略。[委派](../internal/modules/iam/app/limits.go)也直接提交。它们各自校验实时业务权限，但没有强制要求出示影响签名。勾选高风险权限时的“确认加入”仅修改角色草稿。目前实际授予高权限也没有密码或动态码步骤。后续应把单纯定义或改名与实际扩权分开评估，涉及管理员席位、批量扩权和再委派时同步核对所有写入口。
+**角色定义和实际授权分开。** 勾选高风险权限时的“确认加入”只改草稿。新建空角色、复制和改名均不授予权限。对已有成员扩权、批量变更和委派，在页面核对成员、权限、范围和期限后确认。服务端按当前授权上限逐项判断，不能给自己授予权限或绑定安装超级管理员。授予内置管理员只允许已完成改密的人员，每一项随附上限也要在操作者的完整可委派范围和期限内。
+
+[角色](../internal/modules/iam/app/roles.go)、[绑定](../internal/modules/iam/app/bindings.go)和[委派](../internal/modules/iam/app/limits.go)保留单项接口，[授权组](../internal/modules/iam/app/groups.go)的 `confirmation` 可省略。单项接口不依赖控制台签名来证明权限。它们沿用有效会话和上述业务授权检查，不额外请求密码或动态码。这保留了既有委派协议。应保护管理员会话并按最小范围设置上限，及时撤销不再使用的会话。
 
 ## 安装和模块管理
 
@@ -94,12 +96,12 @@
 
 ## 复验方法
 
-本批复验通过 54 个 Go 测试和下列 4 个浏览器脚本。从仓库根目录运行以下命令可以复验。浏览器用例需要本机 Chromium 和临时主机。`accounts.mjs` 只记录请求路径及字段名，检查新增成员和空间各一次提交、无验证器查询、返回原页面，改密本地校验失败零请求，撤销其他会话、禁用成员和重置密码可取消，确认后各写一次。
+从仓库根目录运行以下命令可复验账号、安装、授权和独立密码框。浏览器用例需要本机 Chromium 和临时主机。`accounts.mjs` 只记录请求路径及字段名，检查新增成员和空间各一次提交、无验证器查询、返回原页面，改密本地校验失败零请求，撤销其他会话、禁用成员和重置密码可取消，确认后各写一次。
 
 [账号专项测试](../internal/host/account_verification_test.go)使用临时库和可控时钟。`TestHTTPMemberRecoveryTicket` 让管理员与成员分别绑定验证器，核对跨会话、跨对象、过期、取消和消费，再用成员原验证器确认重置后仍能正常验证。`TestHTTPGrantPreviewRechecksAuthority` 分别撤回委派上限、令授权人的管理权限先于预览到期，检查预览提交和直接接口都不能写入。
 
 ```sh
-go test -count=1 ./internal/modules/iam/app ./internal/host -run '^Test(AccountSpaces|Authenticator|AuthorizationAudit|CapabilitiesPolicy|ChangePreview|ConfirmedGroup|DelegationWindow|GroupPreview|HTTPAccount|HTTPGrantPreview|HTTPMemberRecovery|HTTPModuleSession|HTTPPasswordChange|IdentityTransport|InstallationRoot|LimitAndResume|ManualLimit|MemberRecovery|OneTimeBootstrap|PermissionPreview|PlanFence|R[1-7]|Reauthentication|RealModuleAuthorization|RestorePendingAuthority|RevocationAndAudit|RoleSpaceIsolation|SensitiveConfirmation|UnassignedRole)'
+go test -count=1 ./internal/modules/iam/app ./internal/host -run '^Test(AccountSpaces|AccountViewKey|Authenticator|AuthorizationAudit|AuthorizationView|CapabilitiesPolicy|ChangePreview|ConfirmedGroup|DelegationWindow|EffectiveView|GroupPreview|HTTPAccount|HTTPGrantPreview|HTTPMemberRecovery|HTTPModuleSession|HTTPPasswordChange|IdentityTransport|InstallationRoot|LimitAndResume|ManualLimit|MemberPreviewPassword|MemberRecovery|ObjectOnlyPreviewOmitsSpaceValidity|OneTimeBootstrap|PermissionPreview|PlanFence|R[1-7]|Reauthentication|RealModuleAuthorization|RestorePendingAuthority|RevocationAndAudit|RoleSpaceIsolation|SensitiveConfirmation|SeparateAuthorization|SpaceDetail|SpacePermissionValidity|UnassignedRole)'
 cd web
 npm ci --no-audit --no-fund
 npm run build
@@ -107,6 +109,10 @@ npm run build:inventory
 npm run build:complete
 npm run build:resources
 node tests/accounts.mjs
+node tests/member-spaces.mjs
+node tests/installation-root.mjs
+node tests/authorization-read.mjs
+node tests/authorization-validity.mjs
 node tests/authorization.mjs
 node tests/grant-groups.mjs
 node tests/vault.mjs
