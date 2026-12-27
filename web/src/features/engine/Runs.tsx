@@ -2,6 +2,7 @@ import CopyableID from '../../patterns/CopyableID'
 import { useContext, useEffect, useState } from 'react'
 import { ProjectScope, targetLabel } from './ProjectScope'
 import { fromEntry, projectPlan } from './projectPlan'
+import { hostLabel, imagePlan, imageSteps } from './dockerSteps'
 import { useQuery } from '../../patterns/useQuery'
 import { productLabel } from '../../api/productPorts'
 import EditorModal from '../../patterns/EditorModal'
@@ -30,6 +31,7 @@ export default function Runs({ context: { client }, base, close, tab }: {
   const { run, busy, error, clear } = useAction()
   const [confirm, review] = useState(false)
   const [editing, mark] = useState(false)
+  const [section, open] = useState(tab ?? 'runs')
   const [changed, update] = useState(false)
   const discard = useDraft(editing || changed)
   function leave() {
@@ -54,7 +56,9 @@ export default function Runs({ context: { client }, base, close, tab }: {
   const current = manual.find(n => n.id === entry) ?? manual[0]
   const selectedNodes = version && current ? fromEntry(version.plan.draft, current.id) : []
   const plan = project ? projectPlan(selectedNodes, project) : []
-  const blocked = !!plan.length && (project?.loading || plan.some(v => v.issue))
+  const images = project ? imagePlan(selectedNodes, project) : []
+  const blocked = !!plan.length && (project?.loading || plan.some(v => v.issue)) ||
+    !!images.length && (project?.dockerLoading || images.some(v => v.issue))
   const historic = useQuery(client, 'graphVersion', { id: base.id, version: detail?.run.version ?? 0 },
     !!project && !!detail && detail.run.version !== base.latest)
   const steps = (detail?.run.version === base.latest ? version : historic.data)?.plan.draft.nodes
@@ -113,7 +117,7 @@ export default function Runs({ context: { client }, base, close, tab }: {
         renderResource={(p, v, update) => project?.renderResource(p, v, update, busy || confirm)}
         set={v => { if (!busy && !confirm) { change(v); update(!!v.length); reset(requestKey()) } }} />
       <div><Button type="primary" disabled={busy || !acceptable(current.parameters ?? [], inputs, 'MANUAL')} onClick={() => {
-        if (plan.length) project?.refresh()
+        if (plan.length || images.length) project?.refresh()
         clear(); review(true)
       }}>手动启动</Button></div>
     </> : version && <Alert showIcon type="info" title={version.available ? '当前没有获准的手动入口。' : '发布版所需步骤不可用，请恢复对应模块或发布修复版本。'} />)}
@@ -137,6 +141,9 @@ export default function Runs({ context: { client }, base, close, tab }: {
           <strong>{step?.label || v.node}</strong><span>{runStatus(v.status)} {v.reason === 'retry_exit_75' ? '退出码 75，等待第 ' + v.iteration + ' 次构建' : v.reason && (signalReasons[v.reason] ?? v.reason)}</span>
           {project && (step?.type === 'delivery.shell' || step?.type === 'delivery.deploy') &&
             jobs.filter(a => a.node === v.node).map(a => project.renderAttempt(a, detail.run.id, step.type === 'delivery.shell'))}
+          {project && imageSteps.some(([key]) => key === step?.type) &&
+            jobs.filter(a => a.node === v.node).map(a => <PageLink key={a.operation} to="images"
+              params={{ project: project.id, operation: a.operation, view: 'records' }} label={'镜像操作 · 第 ' + a.iteration + ' 次'} newTab />)}
           {v.dueAt > 0 && <span>{new Date(v.dueAt).toLocaleString()}</span>}
           {v.outputs?.map(o => <span className={s.code} key={o.name}>{o.name} = {JSON.stringify(o.value)}</span>)}
         </div>
@@ -162,9 +169,10 @@ export default function Runs({ context: { client }, base, close, tab }: {
     base.name + ' · 发布版 v' + base.latest} width={760} onCancel={leave}
     footer={<Button disabled={busy} onClick={leave}>关闭面板</Button>}>
     {error && <Alert type="error" title={error} showIcon />}
-    <Tabs defaultActiveKey={tab ?? 'runs'} items={[
+    <Tabs activeKey={section} onChange={open} items={[
       { key: 'runs', label: '运行记录', children: summary },
-      { key: 'rules', label: '触发规则', children: data && <Rules client={client} base={base} entries={entries} data={data} reload={reload} editing={mark} /> },
+      { key: 'rules', label: '触发规则', children: data && <Rules client={client} base={base} entries={entries} data={data} reload={reload} editing={mark}
+        manual={current && canRun ? () => open('runs') : undefined} /> },
       { key: 'versions', label: '发布历史', children: base.versions.map(v => <div className={s.row} key={v.version}>
         <div className={s.grow}><strong>v{v.version} · {v.name}</strong> · 草稿修订 {v.revision} · {new Date(v.publishedAt).toLocaleString()}
           <div>版本摘要 <CopyableID value={v.digest} label="复制版本摘要" /></div>
@@ -193,6 +201,14 @@ export default function Runs({ context: { client }, base, close, tab }: {
             {input?.from && <div>来自 {input.from}.{input.port}</div>}
             {issue && <Alert type="error" title={issue} />}
           </div>))}
+      {project && (project.dockerLoading && images.length ? '正在核对 Docker 服务器…' :
+        images.map(({ node, host, title, issue }) => <div key={node.id} className={s.note}>
+          <strong>{title} · {node.label || node.id}</strong>
+          <div>{host ? hostLabel(host) : '运行时指定服务器'}</div>
+          {node.inputs?.filter(i => !['project', 'target', 'platform'].includes(i.name)).map(i =>
+            <div key={i.name} className={s.code}>{i.name} · {i.from ? i.from + '.' + i.port : i.value}</div>)}
+          {issue && <Alert type="error" title={issue} />}
+        </div>))}
       {(current.parameters ?? []).map(port => {
         const given = inputs.find(i => i.name === port.name)
         const value = given?.value ?? port.default

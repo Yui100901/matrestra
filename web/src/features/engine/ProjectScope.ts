@@ -1,5 +1,5 @@
 import { createContext } from 'react'
-import type { BuildProfile, DeployTarget, GraphPort, GraphSummary, GraphValue, ProjectUse, StepAttempt } from '../../api/generated'
+import type { BuildProfile, ContainerHost, DeployTarget, GraphNode, GraphPort, GraphSummary, GraphValue, ProjectUse, RuleSpec, StepAttempt } from '../../api/generated'
 
 export type ChainScope = {
   id: string
@@ -8,6 +8,8 @@ export type ChainScope = {
   current: string
   refreshGraphs: () => void
   profiles: BuildProfile[]
+  docker: ContainerHost[]
+  dockerLoading: boolean
   targets: DeployTarget[]
   canReadArtifacts: boolean
   canBuild: boolean
@@ -15,13 +17,14 @@ export type ChainScope = {
   canExecute: boolean
   loading: boolean
   refresh: () => void
+  renderHook: (rule: RuleSpec, entry?: GraphNode, patch?: (value: Partial<RuleSpec>) => void) => React.ReactNode
   machineName: (machine: ProjectUse) => string
   renderProfile?: (profile: BuildProfile | undefined, change: (value: string) => void) => React.ReactNode
   renderAttempt: (attempt: StepAttempt, run: string, build: boolean) => React.ReactNode
   renderSelection: (kind: string, value: string) => React.ReactNode
   renderVariables: (ports: GraphPort[], action: { bind: (ports: GraphPort[]) => void } |
     { inputs: GraphValue[]; fill: (inputs: GraphValue[]) => void; disabled: boolean }) => React.ReactNode
-  renderResource: (port: GraphPort, value: string | undefined, change: (v?: string) => void, busy: boolean) => React.ReactNode
+  renderResource: (port: GraphPort, value: string | undefined, change: (v?: string) => void, busy: boolean, executable?: boolean) => React.ReactNode
 }
 export const ProjectScope = createContext<ChainScope | undefined>(undefined)
 export const pin = (v: { id: string; revision: number }) => v.id + '@' + v.revision

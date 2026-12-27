@@ -6,6 +6,7 @@ import type { Client } from '../../api/client'
 import { newRequestId } from '../../api/requestId'
 import type { GraphNode, GraphRecord, GraphRule, GraphRules, GraphValue, RuleOutcome, ProjectUse, RuleImpact, RuleChange, RuleSpec, RuleTrial } from '../../api/generated'
 import { useAction } from '../../patterns/useAction'
+import { useQuery } from '../../patterns/useQuery'
 import Sensitive from '../../patterns/Sensitive'
 import { PageLink } from '../../patterns/Navigation'
 import { Review } from '../../patterns/Review'
@@ -38,9 +39,18 @@ const formNumber = (name: string, value: number, change: (v: number) => void, mi
   <label className={s.field}>{name}<InputNumber aria-label={name} value={value} min={min} max={max} precision={0} onChange={v => change(v ?? min)} /></label>
 
 type RulesProps = {
+  manual?: () => void
   editing: (dirty: boolean) => void; client: Client; base: GraphRecord; entries: GraphNode[]; data: GraphRules; reload: () => Promise<void>
 }
-export default function Rules({ client, base, entries, data, reload, editing }: RulesProps) {
+const triggerNames: Record<string, string> = {
+  CRON: '计划运行', WEBHOOK: 'Git 推送与轮询', UPSTREAM: '上游成功后运行', FLOW_CALL: '由父图调用', API: '认证 API',
+}
+const schedules = [
+  { label: '每小时整点', value: '0 * * * *' }, { label: '每日 02:00', value: '0 2 * * *' },
+  { label: '工作日 09:00', value: '0 9 * * 1-5' }, { label: '每周一 09:00', value: '0 9 * * 1' },
+]
+
+export default function Rules({ client, base, entries, data, reload, editing, manual }: RulesProps) {
   const project = useContext(ProjectScope)
   const parents = project?.graphs.filter(g => g.id !== base.id && g.latest)
   const [selected, selectRule] = useState(() => new URLSearchParams(location.search).get('rule'))
@@ -52,6 +62,11 @@ export default function Rules({ client, base, entries, data, reload, editing }: 
   const [trial, result] = useState<RuleTrial>()
   const { run, busy, error, clear } = useAction()
   const v = draft?.spec
+  const upstream = useQuery(client, 'graphVersion', v?.upstream ?? { id: '', version: 0 }, !!project &&
+    v?.source === 'UPSTREAM' && !!parents?.some(g => g.id === v.upstream.id && g.latest === v.upstream.version))
+  const publishedOutputs = upstream.data?.plan.draft.nodes.filter(n => n.type === 'engine.end').flatMap(n =>
+    (n.outputs ?? []).filter(p => p.kind === 'artifact').map(p => ({ end: n.id, output: p.name,
+      label: (n.label || n.id) + ' → ' + (p.label || p.name), value: n.id + '.' + p.name }))) ?? []
   const chosen = entries.find(n => n.id === v?.entry)
   const artifacts = (chosen?.parameters ?? []).filter(p => p.kind === 'artifact' && (!p.overrides?.length || p.overrides.includes('UPSTREAM')))
   const canInvoke = base.actions.includes('engine.invoke') && base.actions.includes('engine.run')
@@ -60,25 +75,27 @@ export default function Rules({ client, base, entries, data, reload, editing }: 
   const allowed = entries.flatMap(n => (n.sources ?? []).filter(source => source !== 'MANUAL').map(source => ({
     label: n.id + ' · ' + channels[source], value: n.id + '.' + source, entry: n.id, source,
   })))
-  function start(rule?: GraphRule) {
+  function start(rule?: GraphRule, preset?: string) {
     newSave(newRequestId)
     result(undefined); clear()
+    const choice = allowed.find(o => o.source === preset)
     edit({ id: rule?.id ?? '', revision: rule?.revision ?? 0, action: 'publish',
-      spec: { ...(rule?.spec ?? blank()), inputs: rule?.spec.inputs ?? [], graphId: base.id, version: base.latest } })
+      spec: { ...(rule?.spec ?? (choice ? defaults(choice) : blank())), inputs: rule?.spec.inputs ?? [], graphId: base.id, version: base.latest } })
   }
   function patch(value: Partial<RuleSpec>) {
     if (!draft) return
     result(undefined); clear(); edit({ ...draft, spec: { ...draft.spec, ...value } })
   }
-  function select(channel: string) {
-    const picked = allowed.find(v => v.value === channel)
-    if (!picked) return
-    const { entry, source } = picked
+  function defaults({ entry, source }: { entry: string; source: string }) {
     const next = { ...blank(), graphId: base.id, version: base.latest, entry, source }
     if (source === 'CRON') { next.zone = Intl.DateTimeFormat().resolvedOptions().timeZone; next.cron = '0 9 * * 1-5' }
     if (['APP', 'RESOURCE_EVENT', 'WEBHOOK'].includes(source)) next.maxAgeSeconds = 60
     if (source === 'RESOURCE_EVENT') { next.event = 'event'; next.project = { ...emptyProject(), entry, purpose: 'AUTOMATE' } }
-    patch(next)
+    return next
+  }
+  function select(channel: string) {
+    const picked = allowed.find(v => v.value === channel)
+    if (picked) patch(defaults(picked))
   }
   const prior = data.rules.find(r => r.id === plan?.id)
   const effective = plan?.action === 'publish' ? plan.spec : prior?.spec
@@ -100,12 +117,29 @@ export default function Rules({ client, base, entries, data, reload, editing }: 
       <strong className={s.grow}>触发规则 · {data.rules.length}</strong>
       {manage && !!allowed.length && !draft && <Button disabled={busy} onClick={() => start()}>新建规则</Button>}
     </div>
+    {project && !draft && <div className={s.note}>
+      <div className={s.actions}>
+        {manual && <Button onClick={manual}>手动运行</Button>}
+        {manage && Object.entries(triggerNames).filter(([key]) => allowed.some(v => v.source === key)).map(([key, label]) =>
+          <Button key={key} disabled={busy} onClick={() => start(undefined, key)}>{label}</Button>)}
+      </div>
+      {!!allowed.length && <span>只显示已发布入口允许的触发方式。要增加来源，请修改开始节点并重新发布。</span>}
+    </div>}
     {!allowed.length && <span className={s.muted}>当前版本没有开放自动化来源。请在画布的开始节点选择定时、上游完成或执行图调用等来源，保存并发布。</span>}
     {error && <Alert type="error" showIcon title={error} />}
     {draft && v && <div className={s.note} inert={busy}><div className={s.stack}>
       <label className={s.field}>入口与来源<Select aria-label="入口与来源" options={allowed}
         value={v.source ? v.entry + '.' + v.source : undefined} onChange={select} placeholder="选择已发布入口允许的来源" /></label>
       {v.source && <>
+        {project && v.source === 'WEBHOOK' && project.renderHook(v, chosen, patch)}
+        {project && v.source === 'API' && <span>启用后可在当前页发起调用，或通过认证接口 POST /api/v1/engine/invoke 调用已启用的规则。</span>}
+        {project && v.source === 'CRON' && <div className={s.field}>计划预设
+          <Select aria-label="计划预设" value={schedules.find(item => item.value === v.cron)?.value}
+            options={schedules} placeholder="自定义表达式" onChange={cron => patch({ cron })} />
+          <span>按所选时区触发。使用固定仓库提交会重复构建同一版本，跟踪最新代码请配置 Git 变更轮询。</span>
+        </div>}
+        {project && v.source === 'UPSTREAM' && <span>仅上游成功完成时触发，可将上游结束节点的命名产物交给本次运行。</span>}
+        {project && v.source === 'FLOW_CALL' && <span>在父图中添加“调用子流”步骤。启用时请核对父图版本和运行账号，同一入口只启用一条匹配规则。</span>}
         <div className={s.fields}>
           {formNumber('冷却时间（秒）', v.cooldownSeconds, cooldownSeconds => patch({ cooldownSeconds }), 0, 604800)}
           {v.source === 'CRON' && <>
@@ -143,9 +177,19 @@ export default function Rules({ client, base, entries, data, reload, editing }: 
         {v.source === 'UPSTREAM' && !!artifacts.length && <div className={s.fields}>
           <div className={s.field}>接收上游产物<Select aria-label="接收上游产物" value={v.artifact?.parameter ?? ''}
             options={[{ value: '', label: '不传递' }, ...artifacts.map(p => ({ value: p.name, label: p.label || p.name }))]}
-            onChange={parameter => patch({ artifact: parameter ? { end: 'end', output: 'artifact', parameter } : undefined,
+            onChange={parameter => patch({ artifact: parameter ? { end: publishedOutputs[0]?.end ?? 'end', output: publishedOutputs[0]?.output ?? 'artifact', parameter } : undefined,
               inputs: v.inputs.filter(i => i.name !== parameter) })} /></div>
           {v.artifact && <>
+            {project && <div className={s.field}>选择上游产物
+              <Select aria-label="选择上游产物" options={publishedOutputs} value={publishedOutputs.find(o =>
+                o.end === v.artifact?.end && o.output === v.artifact.output)?.value} placeholder="选择结束节点的命名产物"
+                onChange={value => {
+                  const item = publishedOutputs.find(o => o.value === value)
+                  if (item) patch({ artifact: { ...v.artifact!, end: item.end, output: item.output } })
+                }} />
+              {upstream.error && <span role="alert">{upstream.error}</span>}
+              {upstream.data && !publishedOutputs.length && <span>上游尚未声明产物输出。请在上游结束节点绑定构建产物后重新发布。</span>}
+            </div>}
             {formText('上游结束节点', v.artifact.end, end => patch({ artifact: { ...v.artifact!, end } }))}
             {formText('上游产物输出名', v.artifact.output, output => patch({ artifact: { ...v.artifact!, output } }))}
           </>}
@@ -183,6 +227,7 @@ export default function Rules({ client, base, entries, data, reload, editing }: 
         </Button>
       </>}
       </div>
+      {project && !draft && manage && r.spec.source === 'WEBHOOK' && project.renderHook(r.spec, entries.find(n => n.id === r.spec.entry))}
       {invoke === r.id && canInvoke && !draft && r.enabled && r.spec.source === 'API' && r.spec.version === base.latest &&
         <Invoke key={r.revision} client={client} rule={r} entry={entries.find(n => n.id === r.spec.entry)} manage={manage} reload={reload} />}
     </div>)}
@@ -220,6 +265,7 @@ export default function Rules({ client, base, entries, data, reload, editing }: 
 function Invoke({ client, rule, entry, manage, reload }: {
   client: Client; rule: GraphRule; entry?: GraphNode; manage: boolean; reload: () => Promise<void>
 }) {
+  const project = useContext(ProjectScope)
   const [key, reset] = useState(requestKey)
   const [inputs, set] = useState<GraphValue[]>([])
   const [review, confirm] = useState(false)
@@ -251,7 +297,8 @@ function Invoke({ client, rule, entry, manage, reload }: {
     <div><Button disabled={busy} onClick={() => { update(); reset(requestKey()) }}>生成新键</Button></div>
     {fixed.length > 0 && <span>规则已固定 {fixed.map(p => p.name).join('、')}，调用时不可覆盖。</span>}
     {!manage && <span>规则可能包含固定输入，最终以服务端校验为准。</span>}
-    <Parameters ports={ports} inputs={inputs} source="API" set={v => { if (!busy) { update(); set(v) } }} />
+    <Parameters ports={ports} inputs={inputs} source="API" renderResource={(p, value, change) => project?.renderResource(p, value, change, busy)}
+      set={v => { if (!busy) { update(); set(v) } }} />
     {error && <Alert type="error" title={error} />}
     {outcome && <Alert type={accepted ? 'success' : 'warning'} showIcon
       title={outcome.reason === 'duplicate' ? '重复请求，已返回原运行' : outcome.reason === 'key_conflict' ? '幂等键对应的输入或版本不同，未启动' :

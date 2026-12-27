@@ -13,6 +13,7 @@ import { useQuery } from '../../patterns/useQuery'
 import { useDraft } from '../../patterns/useDraft'
 import type { Context } from '../account/Workspace'
 import { channels, delay, named, title } from '../engine/model'
+import { hostLabel, hostPin, withImage } from '../engine/dockerSteps'
 import { ProjectScope, pin, targetLabel } from '../engine/ProjectScope'
 import type { ChainScope } from '../engine/ProjectScope'
 import Runs from '../engine/Runs'
@@ -20,6 +21,7 @@ import { ProjectLink } from './ProjectLink'
 import { ProjectChainsInputs } from './ProjectChainsInputs'
 import ProjectChainsProfile from './ProjectChainsProfile'
 import ProjectChainsVariables from './ProjectChainsVariables'
+import ProjectChainsHooks from './ProjectChainsHooks'
 import { ProjectChainsAttempt, ProjectChainsSelection } from './ProjectChainsAttempt'
 import { machines } from './machines'
 import { fragment, supported } from './templates'
@@ -31,6 +33,7 @@ const GraphEditor = lazy(() => import('../engine/GraphEditor'))
 const presets = {
   SIMPLE: { title: '普通执行链', desc: '手动开始 → 等待 1 秒 → 结束', icon: <BranchesOutlined /> },
   BUILD_ONLY: { title: '构建', desc: '可选仓库 → Shell 构建 → 输出产物', icon: <CodeOutlined /> },
+  BUILD_IMAGE: { title: '构建镜像', desc: 'Shell 构建 → 可执行产物 → 测试服务器镜像', icon: <CodeOutlined /> },
   BUILD_DISTRIBUTE: { title: '构建并部署', desc: '构建 → 传递产物 → 同机或跨机部署', icon: <DeploymentUnitOutlined /> },
   HISTORY_DEPLOY: { title: '部署已有产物', desc: '选择历史产物 → 部署到指定服务', icon: <HistoryOutlined /> },
 }
@@ -44,7 +47,8 @@ type NewProps = Props & {
 function NewChain({ client, scope, project, steps, targetId, profileId, hasRepository, saved, cancel }: NewProps) {
   const { profiles, targets, canReadArtifacts } = scope
   const { params } = useNavigation()
-  const initialRecipe = targetId ? params.get('recipe') === 'HISTORY_DEPLOY' ? 'HISTORY_DEPLOY' : 'BUILD_DISTRIBUTE' : profileId ? 'BUILD_ONLY' : 'SIMPLE'
+  const initialRecipe = targetId ? params.get('recipe') === 'HISTORY_DEPLOY' ? 'HISTORY_DEPLOY' : 'BUILD_DISTRIBUTE' :
+    params.get('recipe') === 'BUILD_IMAGE' ? 'BUILD_IMAGE' : profileId ? 'BUILD_ONLY' : 'SIMPLE'
   const initialProfile = profileId ? profiles.find(v => v.id === profileId) : profiles.length === 1 ? profiles[0] : undefined
   const initialTarget = targetId ? targets.find(v => v.id === targetId) : targets.length === 1 ? targets[0] : undefined
   const [recipe, choose] = useState<Recipe>(initialRecipe)
@@ -56,21 +60,25 @@ function NewChain({ client, scope, project, steps, targetId, profileId, hasRepos
   const [profile, buildWith] = useState(initialProfile ? pin(initialProfile) : '')
   const [target, sendTo] = useState(initialTarget?.id ?? '')
   const [product, output] = useState<string>()
+  const [host, chooseHost] = useState<string>()
   const [requestId] = useState(newRequestId)
   const { run, error, busy } = useAction()
   const current = presets[recipe]
-  const build = recipe === 'BUILD_ONLY' || recipe === 'BUILD_DISTRIBUTE'
+  const image = recipe === 'BUILD_IMAGE'
+  const docker = scope.docker.find(h => host == null ? h.targetId === params.get('docker') : hostPin(h) === host)
+  const build = recipe === 'BUILD_ONLY' || recipe === 'BUILD_DISTRIBUTE' || image
   const deploy = recipe === 'HISTORY_DEPLOY' || recipe === 'BUILD_DISTRIBUTE'
   const profileItem = profiles.find(v => pin(v) === profile)
-  const products = productOptions(profileItem?.products)
-  const selected = product ?? (products.length === 1 ? products[0]!.value : '')
+  const products = productOptions(profileItem?.products?.filter(p => !image || p.kind === 'file'))
+  const selected = products.some(p => p.value === product) ? product! : products.length === 1 && product !== '' ? products[0]!.value : ''
   const destination = targets.find(t => t.id === target)
   const label = name ?? [(deploy && destination?.name) || project.name, current.title].join(' · ').slice(0, 100)
-  const available = { ...supported(steps), SIMPLE: true }
-  const draft: GraphDraft = recipe === 'SIMPLE' ? delay() : fragment({
-    recipe, profile: profileItem ? pin(profileItem) : '', repository: repo,
+  const available = { ...supported(steps), SIMPLE: true, BUILD_IMAGE: supported(steps).BUILD_ONLY && steps.some(s => s.type === 'containers.build' && s.version === 1) }
+  const base: GraphDraft = recipe === 'SIMPLE' ? delay() : fragment({
+    recipe: recipe === 'BUILD_IMAGE' ? 'BUILD_ONLY' : recipe, profile: profileItem ? pin(profileItem) : '', repository: repo,
     product: products.find(v => v.value === selected)?.value ?? '', target: destination ? pin(destination) : '',
   })
+  const draft = image ? withImage(base, project.id, selected, docker) : base
   for (const n of draft.nodes) {
     if (n.type === 'engine.start') {
       n.sources = ['MANUAL', ...sources]
@@ -80,11 +88,11 @@ function NewChain({ client, scope, project, steps, targetId, profileId, hasRepos
     if (n.type === 'engine.wait') n.inputs = [{ name: 'seconds', value: '1' }]
   }
   const dirty = name != null || recipe !== initialRecipe || product != null || hasRepository !== repo ||
-    profileItem !== initialProfile || destination !== initialTarget || !!lock || !!history || !!sources.length
+    profileItem !== initialProfile || destination !== initialTarget || !!lock || !!history || !!sources.length || !!host
   const discard = useDraft(dirty)
   const needsBuild = build && !profileItem
   const needsTarget = deploy && !destination
-  const needsProduct = build && deploy && !selected
+  const needsProduct = build && (deploy || image) && !selected
   return <Panel title="新建执行链">
     <div className={s.stack}>
       <div className={c.templates} role="group" aria-label="执行链预设">
@@ -100,7 +108,12 @@ function NewChain({ client, scope, project, steps, targetId, profileId, hasRepos
           options={profiles.map(v => ({ value: pin(v), label: v.name + ' · ' + scope.machineName(v.machine) + ' · 修订 ' + v.revision }))}
           onChange={v => { buildWith(v || ''); output(undefined) }} /></div>}
         {build && <div className={s.field}>构建产物<Select aria-label="执行链构建产物" value={selected || undefined} disabled={!products.length || busy}
-          placeholder={deploy ? '部署时必选' : '可选'} options={products} allowClear onChange={v => output(v || '')} /></div>}
+          placeholder={image ? '选择可执行文件' : deploy ? '部署时必选' : '可选'} options={products} allowClear onChange={v => output(v || '')} /></div>}
+        {image && <div className={s.field}>Docker 服务器
+          <Select aria-label="镜像构建服务器" allowClear showSearch={{ optionFilterProp: 'label' }} value={docker ? hostPin(docker) : undefined}
+            loading={scope.dockerLoading} disabled={busy} placeholder="选择测试服务器" onChange={v => chooseHost(v || '')}
+            options={scope.docker.map(h => ({ value: hostPin(h), label: hostLabel(h) }))} />
+        </div>}
         {deploy && <div className={s.field}>部署服务<Select aria-label="执行链部署服务" value={destination?.id}
           allowClear placeholder="可在画布中补充" disabled={busy} showSearch={{ optionFilterProp: 'label' }}
           options={targets.map(v => ({ value: v.id, label: targetLabel(v, scope) }))} onChange={v => sendTo(v || '')} /></div>}
@@ -121,7 +134,7 @@ function NewChain({ client, scope, project, steps, targetId, profileId, hasRepos
       </>}
       {deploy && destination && <VariableContext client={client} machine={destination.machine} deploy />}
       <div className={s.field}>自动化触发来源（可选）
-        <Select aria-label="自动化触发来源" mode="multiple" value={sources} onChange={allow} disabled={busy}
+        <Select aria-label="自动化触发来源" mode="multiple" showSearch={{ optionFilterProp: 'label' }} value={sources} onChange={allow} disabled={busy}
           options={named(channels).filter(v => v.value !== 'MANUAL')} placeholder="默认仅允许手动运行" />
         {!!sources.length && <span className={s.muted}>发布后在触发规则中配置来源并启用。手动入口保留。</span>}
       </div>
@@ -132,6 +145,8 @@ function NewChain({ client, scope, project, steps, targetId, profileId, hasRepos
           {build && profileItem && (destination.machine.target === profileItem.machine.target ? '同机部署' : '跨机部署')}{' '}
           {scope.machineName(destination.machine)} → {destination.path}
         </div>}
+        {image && <div>请选择与目标平台匹配的可执行文件。构建镜像后，可继续插入推送、导出或部署测试容器步骤。
+          {!docker && '发布前请绑定支持镜像操作的测试服务器。'}</div>}
       </div>
       {(needsBuild || needsTarget || needsProduct) && <div className={s.actions}>
         <span>可以先创建草稿。发布前请补齐{[needsBuild && '构建配置', needsProduct && '构建产物', needsTarget && '部署服务'].filter(Boolean).join('、')}。</span>
@@ -139,6 +154,8 @@ function NewChain({ client, scope, project, steps, targetId, profileId, hasRepos
         {needsTarget && canReadArtifacts && <ProjectLink project={project.id} panel="services" label="管理项目服务" />}
       </div>}
       {targetId && deploy && !initialTarget && !destination && <Alert type="warning" title="指定服务不在当前可用目标中，请重新选择。" />}
+      {image && !available.BUILD_IMAGE && <Alert type="warning" title="当前未安装镜像构建步骤。" />}
+      {image && params.has('docker') && !scope.dockerLoading && !docker && <Alert type="warning" title="指定 Docker 服务器当前不可用，请重新选择。" />}
       {profileId && build && !initialProfile && !profileItem && <Alert type="warning" title="指定构建配置已不可用，请重新选择。" />}
       {error && <Alert type="error" title={error} />}
       <div className={s.actions}>
@@ -160,7 +177,7 @@ export default function ProjectChains(props: Props) {
   const create = !!grants.data?.objects.some(o => o.module === 'projects' && o.id === project.id && o.actions.includes('projects.manage'))
   const list = useRead(client, 'graphList', read)
   const [modal, show] = useState<{ id: string; tab: string }>()
-  const [creating, start] = useState(params.has('profileId') || params.has('targetId') && canReadArtifacts)
+  const [creating, start] = useState(params.has('profileId') || (params.has('targetId') || params.get('recipe') === 'BUILD_IMAGE') && canReadArtifacts)
   const profileId = params.getAll('profileId').length === 1 ? params.get('profileId')! : ''
   const targetId = params.getAll('targetId').length === 1 ? params.get('targetId')! : ''
   const chain = params.getAll('chain').length === 1 ? params.get('chain')! : ''
@@ -170,15 +187,20 @@ export default function ProjectChains(props: Props) {
   const items = list.data?.filter(v => v.projectId === project.id)
   const newForm = !id && create && creating
   const active = read && (!!id || newForm)
-  const catalog = useRead(client, 'graphSteps', active && !modal)
+  const catalog = useRead(client, 'graphSteps', active)
   const builds = useQuery(client, 'deliveryBuilds', { id: project.id }, active)
   const [profiles, update] = useState<BuildProfile[]>()
   const detail = useQuery(client, 'projectDetail', { id: project.id }, active)
   const servers = detail.data ? machines(detail.data) : []
   const targets = useQuery(client, 'deployTargets', { id: project.id }, active && canReadArtifacts)
+  const hasDocker = active && canReadArtifacts && !!catalog.data?.some(step => step.type === 'containers.build')
+  const docker = useQuery(client, 'containerList', { projectId: project.id, offset: 0, id: '' }, hasDocker)
   const repos = useQuery(client, 'repositories', { id: project.id }, newForm)
   const scope: ChainScope = { id: project.id, name: project.name, graphs: items ?? [], profiles: profiles ?? builds.data?.profiles ?? [],
     current: id, refreshGraphs: list.reload,
+    docker: docker.data?.canImage ? docker.data.targets.filter(h => h.stage === 'test' && !h.disabledImages && h.projectId === project.id) : [],
+    dockerLoading: hasDocker && !docker.data && !docker.error,
+    renderHook: (rule, entry, patch) => <ProjectChainsHooks client={client} projectId={project.id} rule={rule} entry={entry} patch={patch} />,
     targets: targets.data?.targets ?? [], canReadArtifacts,
     canBuild: !!builds.data?.canBuild, canDeploy: !!targets.data?.canDeploy, canExecute: !!targets.data?.canExecute,
     loading: !builds.data && !builds.error || canReadArtifacts && !targets.data && !targets.error,
@@ -187,17 +209,20 @@ export default function ProjectChains(props: Props) {
     renderSelection: (kind, id) => <ProjectChainsSelection client={client} projectId={project.id} kind={kind} id={id} />,
     renderVariables: (ports, action) => <ProjectChainsVariables client={client} projectId={project.id} ports={ports} {...action} />,
     machineName: machine => servers.find(v => v.value === machine.reference && v.use.target === machine.target)?.label ?? machine.target,
-    refresh: () => { update(undefined); builds.reload(); targets.reload(); detail.reload() },
+    refresh: () => { update(undefined); builds.reload(); targets.reload(); detail.reload(); docker.reload() },
     renderProfile: builds.data?.canConfigure ? (profile, change) =>
       <ProjectChainsProfile client={client} project={project} profile={profile} bind={saved => {
         update([...scope.profiles.filter(v => v.id !== saved.id), saved])
         detail.reload()
         change(pin(saved))
       }} /> : undefined,
-    renderResource: (port, value, change, busy) => (port.kind === 'repository' || port.kind === 'artifact' && canReadArtifacts) &&
-      <ProjectChainsInputs client={client} projectId={project.id} port={port} value={value} change={change} busy={busy} /> }
+    renderResource: (port, value, change, busy, executable) => (port.kind === 'repository' || port.kind === 'artifact' && canReadArtifacts) &&
+      <ProjectChainsInputs client={client} projectId={project.id} port={port} value={value} change={change} busy={busy} executable={executable} /> }
   const keys = ['chain', 'targetId', 'profileId'].filter(key => params.has(key))
-  const invalid = keys.length > 0 && (params.getAll('project').length !== 1 || params.get('project') !== project.id ||
+  const invalid = params.getAll('recipe').length > 1 || params.getAll('docker').length > 1 ||
+    params.has('docker') && params.get('recipe') !== 'BUILD_IMAGE' ||
+    params.get('recipe') === 'BUILD_IMAGE' && (!canReadArtifacts || params.has('targetId') || params.has('chain')) ||
+    keys.length > 0 && (params.getAll('project').length !== 1 || params.get('project') !== project.id ||
     params.has('chain') && keys.length > 1 || params.has('targetId') && !canReadArtifacts ||
     keys.some(key => params.getAll(key).length !== 1 || !/^[A-Z2-7]{26}$/.test(params.get(key)!)))
   const error = invalid ? '执行链或部署目标链接不明确。' : query.error || catalog.error || list.error
@@ -211,6 +236,7 @@ export default function ProjectChains(props: Props) {
       q.delete('targetId')
       q.delete('profileId')
       q.delete('recipe')
+      q.delete('docker')
       if (next) q.set('chain', next)
       else q.delete('chain')
     })

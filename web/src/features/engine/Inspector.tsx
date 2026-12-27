@@ -52,7 +52,7 @@ export default function Inspector({ context, draft, node: n, catalog, edit, choo
         <label className={s.field}>节点标识<Input aria-label="节点标识" maxLength={64} value={name} onChange={e => rename(e.target.value)} /></label>
         {name !== n.id && <Button disabled={!validId} onClick={() => { change({ id: name }); choose(name) }}>同步更新标识与引用</Button>}
         {start && <>
-          <label className={s.field}>允许的入口来源<Select aria-label="入口来源" mode="multiple" options={named(channels)} value={n.sources ?? []}
+          <label className={s.field}>允许的入口来源<Select aria-label="入口来源" mode="multiple" showSearch={{ optionFilterProp: 'label' }} options={named(channels)} value={n.sources ?? []}
             placeholder="空选即暂停" onChange={sources => change({ sources })} /></label>
           {!Array.isArray(n.sources) && <Button onClick={() => change({ sources: [] })}>明确暂停此入口</Button>}
           {project?.renderVariables(n.parameters ?? [], { bind: parameters => change({ parameters }) })}

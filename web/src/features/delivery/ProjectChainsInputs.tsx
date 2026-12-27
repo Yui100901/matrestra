@@ -10,10 +10,10 @@ import s from '../../patterns/Fields.module.css'
 
 type Props = {
   client: Client; projectId: string; port: GraphPort; value?: string
-  change: (v?: string) => void; busy: boolean
+  change: (v?: string) => void; busy: boolean; executable?: boolean
 }
 
-export function ProjectChainsInputs({ client, projectId, port, value, change, busy }: Props) {
+export function ProjectChainsInputs({ client, projectId, port, value, change, busy, executable }: Props) {
   const repo = port.kind === 'repository'
   const [offset, move] = useState(0)
   const source = useQuery(client, 'repositories', { id: projectId }, repo)
@@ -26,7 +26,9 @@ export function ProjectChainsInputs({ client, projectId, port, value, change, bu
   }, [change])
   const options = repo ? source.data?.locks.filter(v => v.revision === source.data?.set.revision).map(v => ({
     value: v.id, label: v.pins.map(p => p.alias + ' · ' + p.ref + '@' + p.commit.slice(0, 8)).join('，') + ' · ' + new Date(v.createdAt).toLocaleString(),
-  })) : artifacts.data?.items.map(v => ({ value: v.id, label: productLabel(v.product) + ' · ' + new Date(v.createdAt).toLocaleString() + ' · ' + v.id }))
+  })) : artifacts.data?.items.filter(v => !executable || v.executable).map(v => ({
+    value: v.id, label: productLabel(v.product) + ' · ' + new Date(v.createdAt).toLocaleString() + ' · ' + v.id,
+  }))
   const error = action.error || source.error || artifacts.error
   const refresh = repo ? source.reload : artifacts.reload
   const disabled = busy || action.busy

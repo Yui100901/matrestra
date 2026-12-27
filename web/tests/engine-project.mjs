@@ -5,6 +5,7 @@ import { fromEntry, projectPlan } from '../src/features/engine/projectPlan.ts'
 import { append, addition, delay } from '../src/features/engine/model.ts'
 import { asTemplate, duplicateNode, extract } from '../src/features/engine/fragments.ts'
 import { compatibleVariables, pinVariables, runVariables } from '../src/features/engine/variables.ts'
+import { dockerInputs, imagePlan, withImage } from '../src/features/engine/dockerSteps.ts'
 
 const chain = fragment({ recipe: 'BUILD_DISTRIBUTE', profile: 'compile@3', target: 'service@5', repository: true, product: 'product_web_id' })
 const target = { id: 'service', revision: 5, stage: 'production', machine: { target: 'server-b' } }
@@ -99,4 +100,32 @@ test('variable sets pin revisions only and cannot overwrite fixed or restricted 
   assert.equal(pinned[2].overrides, undefined)
   assert.equal(JSON.stringify(pinned).includes('8080'), false)
   assert.deepEqual(runVariables([], compatibleVariables(settings, ports, false)), [{ name: 'PORT', value: '8080' }])
+})
+
+test('executable artifacts feed Docker builds and never select a directory by accident', () => {
+  const server = { projectId: 'project', targetId: 'server.direct', revision: 3, platform: 'linux/amd64' }
+  const project = { id: server.projectId, docker: [server], profiles: [{ ...profile, products: [
+    { name: 'web', kind: 'directory' }, { name: 'app', kind: 'file' },
+  ] }] }
+  const base = fragment({ recipe: 'BUILD_ONLY', profile: 'compile@3', product: 'product_app_id' })
+  const image = withImage(base, project.id, 'product_app_id', server)
+  const step = image.nodes[2]
+  assert.equal(step.type, 'containers.build')
+  assert.deepEqual(step.inputs, dockerInputs(step.type, project, base.nodes[1]))
+  assert.equal(step.inputs.find(i => i.name === 'artifact').port, 'product_app_id')
+  assert.equal(image.nodes.at(-1).inputs.at(-1).from, 'image')
+  assert.equal(imagePlan(image.nodes, project)[0].issue, '')
+  assert.match(imagePlan(image.nodes, { ...project, docker: [{ ...server, revision: 4 }] })[0].issue, /版本/)
+  const destination = { ...server, targetId: 'other' }
+  const multiple = { ...project, docker: [server, destination] }
+  for (const type of ['deploy', 'push', 'export']) {
+    const inputs = dockerInputs('containers.' + type, multiple, step)
+    assert.equal(inputs.find(i => i.name === 'target').value, 'server.direct@3')
+    assert.deepEqual(inputs.at(-1), { name: 'image', from: 'image', port: 'image' })
+  }
+  const offline = dockerInputs('containers.import', multiple, { type: 'containers.export', id: 'archive' })
+  assert.equal(offline.some(v => v.name === 'target'), false)
+  assert.equal(offline.at(-1).port, 'package')
+  const remote = dockerInputs('containers.pull', multiple, { type: 'containers.push', id: 'publish' })
+  assert.equal(remote.at(-1).port, 'manifest')
 })
