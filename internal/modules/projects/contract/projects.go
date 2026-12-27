@@ -17,8 +17,10 @@ type Facts struct {
 	GroupsDigest string
 }
 
-// SceneUse is supplied by the scene provider for project deletion only.
+// SceneUse is supplied by the scene provider for deletion and unlink previews.
+// Name is exposed only after the same scope checks as the scene identifier.
 type SceneUse struct {
+	Name       string
 	Scope      api.Scope
 	Revision   int64
 	Operations []api.OperationRef

@@ -109,10 +109,13 @@ func TestSceneBindingsPinRolesAndRecheckChanges(t *testing.T) {
 	if err != nil || !in.Blocked || in.HiddenReferences || len(in.Scenes) != 1 || in.Scenes[0] != b.ID {
 		t.Fatal("usage", in, err)
 	}
+	if len(in.SceneDetails) != 1 || in.SceneDetails[0] != (api.ProjectSceneImpact{ID: b.ID, Name: b.Name, Environment: b.Environment}) {
+		t.Fatal("missing blocked scene details", in)
+	}
 	_, restricted, _ := h.operator(t, "projectonly", "projects.read", "projects.link", "projects.manage")
 	for _, change := range []api.ProjectChange{unlink, {Action: "delete", ProjectID: b.ProjectID, Revision: h.area.Revision}} {
 		hidden, err := h.service.Preview(restricted, change)
-		if err != nil || !hidden.Blocked || len(hidden.Scenes) != 0 || !hidden.HiddenReferences || len(hidden.References) != 0 || len(hidden.Removals) != 0 {
+		if err != nil || !hidden.Blocked || len(hidden.Scenes) != 0 || len(hidden.SceneDetails) != 0 || !hidden.HiddenReferences || len(hidden.References) != 0 || len(hidden.Removals) != 0 {
 			t.Fatal("restricted preview exposed dependencies or lost the block", hidden, err)
 		}
 		if _, err := h.service.Review(restricted, api.ProjectReview{Change: change, Stamp: hidden.Stamp}); !errors.Is(err, access.ErrConflict) {

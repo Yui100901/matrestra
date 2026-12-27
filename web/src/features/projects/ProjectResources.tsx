@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Alert, Button, Input, Modal, Select } from 'antd'
-import type { Capabilities, Project, ProjectChange, ProjectDetail, ProjectLink, Resource } from '../../api/generated'
-import { LoadState, Panel, Status } from '../../ui'
-import CopyableID from '../../patterns/CopyableID'
+import { Alert, Button, Input, Select } from 'antd'
+import type { Project, ProjectChange, ProjectDetail, Resource } from '../../api/generated'
+import { Panel, Status } from '../../ui'
+import ReferenceAccess from './ReferenceAccess'
 import { useAction } from '../../patterns/useAction'
 import { useNavigation } from '../../patterns/Navigation'
 import { requestLeave, useDraft } from '../../patterns/useDraft'
@@ -28,7 +28,8 @@ export default function ProjectResources({ client, account, detail, env, canLink
   const action = useAction()
   const [term, setTerm] = useState('')
   const [review, setReview] = useState<Review>()
-  const [lookup, setLookup] = useState<Capabilities[]>()
+  const [lookup, setLookup] = useState('')
+  const selected = has('iam.members') && has('iam.bindings') && references.find(r => r.id === lookup)
   const [options, setOptions] = useState<Resource[]>([])
   const [target, setTarget] = useState('')
   const [entry, setEntry] = useState('panel')
@@ -38,9 +39,6 @@ export default function ProjectResources({ client, account, detail, env, canLink
   function preview(actionName: string, patch: Partial<ProjectChange>) {
     const change: ProjectChange = { action: actionName, projectId: current.id, revision: current.revision, ...patch }
     void action.run(async () => setReview({ change, impact: await client.call('projectPreview', change) }))
-  }
-  function lookupReference(r: ProjectLink) {
-    void action.run(async () => setLookup(await client.call('effectivePermissions', { memberId: '', target: { module: 'projects', id: r.id } })))
   }
   const resource = options.find(r => r.id === target)
   return <>
@@ -54,7 +52,7 @@ export default function ProjectResources({ client, account, detail, env, canLink
           <p className={s.code}>{r.fields.join(' · ')}</p>
           <Status>{r.resource.historical ? '提供方已离线' : r.purposes.map(p => labels[p]).join('、') || '仅引用'}</Status>
         </div>
-        {has('iam.members') && has('iam.bindings') && <Button onClick={() => lookupReference(r)}>反查授权</Button>}
+        {has('iam.members') && has('iam.bindings') && <Button onClick={() => setLookup(r.id)}>反查授权</Button>}
         {canLink && <Button danger disabled={action.busy} onClick={() => preview('unlink', { reference: r.id })}>预览解绑</Button>}
       </div>)}
     </Panel>}
@@ -82,11 +80,8 @@ export default function ProjectResources({ client, account, detail, env, canLink
         </>}
       </div>
     </Panel>}
-    {lookup && <Modal open title="引用授权" footer={null} onCancel={() => setLookup(undefined)}>
-      {!lookup.length && <LoadState state="empty" />}
-      {lookup.map(m => <div className={s.row} key={m.memberId}><CopyableID value={m.memberId} label="复制成员编号" />
-        {m.objects.flatMap(o => o.actions).join('、')}</div>)}
-    </Modal>}
+    {selected && <ReferenceAccess key={selected.id} client={client} link={selected}
+      environment={detail.environments.find(e => e.id === selected.environment)?.name} close={() => setLookup('')} />}
     {review && <ProjectReview client={client} project={current} review={review}
       close={() => setReview(undefined)} saved={p => { if (adding) close(); saved(p) }} />}
   </>
