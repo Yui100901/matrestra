@@ -2820,6 +2820,7 @@ export interface PropertyState {
 export interface PropertyView {
   node: Node;
   properties: Array<PropertyState>;
+  waitingForReport?: boolean;
 }
 export interface ObservationPage {
   items: Array<Reading>;

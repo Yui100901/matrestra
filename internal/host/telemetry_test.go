@@ -119,6 +119,21 @@ func TestHTTPSObservationConfirmationAndScope(t *testing.T) {
 	if _, err := h.svc.Events(reader, q); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("events leaked", err)
 	}
+	checkWaiting := func(want bool) {
+		t.Helper()
+		v, err := h.svc.Properties(reader, api.NodeRef{ID: h.node.ID})
+		if err != nil || v.WaitingForReport != want {
+			t.Fatal("waiting for this connection's first report", v.WaitingForReport, want, err)
+		}
+		if want {
+			for _, p := range v.Properties {
+				if p.Actual != nil {
+					t.Fatal("previous session visible without history permission")
+				}
+			}
+		}
+	}
+	checkWaiting(false)
 	if _, err := h.svc.Properties(h.manager, api.NodeRef{ID: h.node.ID}); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("registration grants readings", err)
 	}
@@ -154,6 +169,7 @@ func TestHTTPSObservationConfirmationAndScope(t *testing.T) {
 	if v := h.field(t, "brightness"); v.Actual != nil || v.Desired == nil || v.Desired.Confirmed || v.Desired.ValueJSON != "60" {
 		t.Fatal("old session confirmed the target", v)
 	}
+	checkWaiting(true)
 	if page, err := h.svc.History(h.viewer, q); err != nil || len(page.Items) != 3 || page.Items[0].ID != previous.ID {
 		t.Fatal("previous reading missing from history", err)
 	}
@@ -162,7 +178,9 @@ func TestHTTPSObservationConfirmationAndScope(t *testing.T) {
 	if v := h.field(t, "brightness"); v.Actual == nil || v.Actual.Generation <= previous.Generation || !v.Desired.Confirmed {
 		t.Fatal("new session confirmation", v)
 	}
+	checkWaiting(false)
 	h.advance(15 * time.Second)
+	checkWaiting(false)
 	if v := h.field(t, "brightness"); !v.Actual.Stale || v.Desired.Confirmed {
 		t.Fatal("expired value", v)
 	}

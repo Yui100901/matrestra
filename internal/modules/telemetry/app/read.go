@@ -37,14 +37,24 @@ func Latest(ctx context.Context, tx *sql.Tx, space string, n api.Node, kind, key
 // CurrentProperty scopes the display value to the authorized node's current
 // connection. Latest still provides ingestion ordering across reconnects.
 func CurrentProperty(ctx context.Context, tx *sql.Tx, space string, n api.Node, key string, generation, now int64) (*api.Reading, error) {
+	r, _, err := sessionProperty(ctx, tx, space, n, key, generation, now)
+	return r, err
+}
+
+// Distinguish a reconnect from a device that has never reported, without
+// exposing any values, timestamps or identifiers from earlier sessions.
+func sessionProperty(ctx context.Context, tx *sql.Tx, space string, n api.Node, key string, generation, now int64) (*api.Reading, bool, error) {
 	if generation <= 0 {
-		return nil, nil
+		return nil, false, nil
 	}
 	r, err := Latest(ctx, tx, space, n, "property", key, now)
-	if err != nil || r == nil || r.Generation != generation {
-		return nil, err
+	if err != nil || r == nil {
+		return nil, false, err
 	}
-	return r, nil
+	if r.Generation != generation {
+		return nil, true, nil
+	}
+	return r, false, nil
 }
 
 func (s *Service) authorized(ctx context.Context, tx *sql.Tx, a access.Subject, id, point string) (api.NodeDetail, error) {
@@ -114,17 +124,21 @@ func (s *Service) Properties(ctx context.Context, in api.NodeRef) (api.PropertyV
 		}
 		out = api.PropertyView{Node: n.Node, Properties: []api.PropertyState{}}
 		now := s.Bus.Now().UnixMilli()
+		var prior, current bool
 		for _, field := range n.Schema.Properties {
-			actual, err := CurrentProperty(ctx, tx, a.Space, n.Node, field.Key, generation, now)
+			actual, previous, err := sessionProperty(ctx, tx, a.Space, n.Node, field.Key, generation, now)
 			if err != nil {
 				return err
 			}
+			prior = prior || previous
+			current = current || actual != nil
 			target, err := desired(ctx, tx, a.Space, n.Node, field.Key, actual)
 			if err != nil {
 				return err
 			}
 			out.Properties = append(out.Properties, api.PropertyState{Field: field, Actual: actual, Desired: target})
 		}
+		out.WaitingForReport = prior && !current
 		return nil
 	})
 	if err != nil {
