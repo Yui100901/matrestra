@@ -15,6 +15,7 @@ export async function credentialFiles(page, caller, url, password) {
   const markers = [filename, first.split('\n')[1], next.split('\r\n')[1], prefix.slice(1)]
   const escaped = body => markers.some(marker => body.includes(marker) || body.includes(encodeURIComponent(marker)))
   const calls = []
+  const inspections = []
   const responses = []
   const problems = []
   let expected = first
@@ -28,8 +29,9 @@ export async function credentialFiles(page, caller, url, password) {
       return
     }
     const action = path.split('/').at(-1)
-    calls.push(action)
     const data = request.postDataJSON()
+    if (action === 'preview' && data.action === 'inspect') inspections.push(data.id)
+    else calls.push(action)
     if (action === 'preview') {
       if ('value' in data || escaped(body)) problems.push('secret in preview')
     } else if (data.value !== expected || escaped(JSON.stringify(data.change)) ||
@@ -145,7 +147,11 @@ export async function credentialFiles(page, caller, url, password) {
     const current = (await api(page, url, 'vault')).find(c => c.name === name)
     const change = { action: 'rotate', id: current.id, revision: current.revision }
     await api(caller, url, 'vault/apply', { change, value: next }, 403)
-    await button(row, '轮换').click()
+    assert.deepEqual(inspections, [])
+    await row.getByRole('link', { name, exact: true }).click()
+    await button(page, '轮换').waitFor()
+    assert.deepEqual(inspections, [current.id])
+    await button(page, '轮换').click()
     await settledDialog(page)
     await paste()
     assert.deepEqual(calls.splice(0), ['preview', 'authenticator'])
@@ -158,14 +164,14 @@ export async function credentialFiles(page, caller, url, password) {
     await dialog.waitFor({ state: 'hidden' })
     assert.deepEqual(calls.splice(0), ['preview', 'authenticator', 'review'])
     assert.equal((await api(page, url, 'vault')).find(c => c.name === name).version, 1)
-    await button(row, '从文件轮换').click()
+    await button(page, '从文件轮换').click()
     await review(next)
     await field(dialog, '当前登录密码').fill(secret())
     await button(dialog, '验证身份').click()
     await page.getByText(/再重新选择凭据文件/).waitFor()
     assert.deepEqual(calls.splice(0), ['preview', 'authenticator', 'review'])
     // Simulate reaching the local expiry deadline on a real ticket.
-    await button(row, '从文件轮换').click()
+    await button(page, '从文件轮换').click()
     await review(next)
     await page.route('**/vault/review', async route => {
       const result = await route.fetch()
@@ -178,10 +184,12 @@ export async function credentialFiles(page, caller, url, password) {
     await page.getByText(/复核已失效，请重新选择凭据文件/).waitFor()
     assert.equal((await expired).status(), 200)
     assert.deepEqual(calls.splice(0), ['preview', 'authenticator', 'review'])
-    await button(row, '从文件轮换').click()
+    await button(page, '从文件轮换').click()
     await review(next)
     await apply(page, password)
     await text(page, '轮换凭据成功 · ' + name + ' · v2').waitFor()
+    await text(page, 'v2').waitFor()
+    assert.ok(inspections.length >= 2 && inspections.every(id => id === current.id))
     assert.deepEqual(calls, ['preview', 'authenticator', 'review', 'apply'])
     await redacted()
     assert.ok(!(await Promise.all(responses)).some(Boolean))
