@@ -232,6 +232,17 @@ try {
       await button(page, '清空条件').click()
       assert.equal(await field(page, '查找项目').inputValue(), '')
       await button(page, '配置仓库').click()
+      if (tag === 'delivery') {
+        await button(page, '添加仓库').click()
+        for (let i = 0; i < 9; i++) await button(page, '添加子模块').click()
+        await field(page, '仓库1子模块目录9').fill('modules/extra')
+        for (let i = 1; i < 9; i++) await button(page, '添加仓库').click()
+        await field(page, '仓库9目录').fill('dir/'.repeat(135) + 'last')
+        await noOverflow(page)
+        await button(page, '取消').click()
+        await button(page, '配置仓库').click()
+        assert.equal(await field(page, '仓库9目录').count(), 0)
+      }
       for (const [i, name] of ['app', 'shared'].entries()) {
         await button(page, '添加仓库').click()
         const prefix = '仓库' + (i + 1)
@@ -356,16 +367,31 @@ try {
         await acknowledge(page, '/delivery/hooks/review')
       }
       if (tag === 'complete') {
-        // Keep both payloads under the source limit. Tar metadata pushes
-        // the archive over it. The previous successful lock remains usable.
-        writeFileSync(join(a.cwd, 'app.txt'), Buffer.alloc(16777216 - 1536))
+        // The archive crosses both the former payload and tar limits.
+        const payload = 17 * 1024 * 1024 + 7
+        writeFileSync(join(a.cwd, 'app.txt'), Buffer.alloc(payload))
         a.git('add', 'app.txt')
-        a.git('commit', '-qm', 'archive capacity')
+        a.git('commit', '-qm', 'large repository')
         await page.goto(url + '/console/delivery?panel=repos')
-        const [failure] = await Promise.all([page.waitForResponse('**/delivery/repositories/lock'), button(page, '锁定提交').click()])
+        const lock = async () => (await Promise.all([page.waitForResponse('**/delivery/repositories/lock'), button(page, '锁定提交').click()]))[0]
+        const response = await lock()
+        assert.equal(response.status(), 200)
+        const large = await response.json()
+        assert.ok(large.bytes > payload)
+        assert.equal(large.files, 2)
+        assert.notEqual(large.digest, digest)
+        await identifier(page, a.git('rev-parse', 'HEAD')).waitFor()
+        // Use the Git index to build a link fixture on Windows as well.
+        writeFileSync(join(a.cwd, 'link-target'), 'app.txt')
+        const link = a.git('hash-object', '-w', 'link-target')
+        a.git('update-index', '--add', '--cacheinfo', '120000,' + link + ',unsafe')
+        a.git('commit', '-qm', 'reject link')
+        const failure = await lock()
         assert.equal(failure.status(), 422)
-        await page.getByText(/源码归档 · 16,778,240 .*超出 1,024 字节。.*拆分交付单元/).waitFor()
-        assert.equal((await api(page, url, 'delivery/repositories', { id: project.id })).locks.length, 1)
+        assert.equal((await failure.json()).code, 'source_tree')
+        await page.getByText(/源码树或子模块校验失败/).waitFor()
+        const pageData = await api(page, url, 'delivery/repositories', { id: project.id })
+        assert.deepEqual(pageData.locks.map(v => v.digest).sort(), [digest, large.digest].sort())
         await noOverflow(page)
       }
       // A stale summary may point to a build that can no longer be read.

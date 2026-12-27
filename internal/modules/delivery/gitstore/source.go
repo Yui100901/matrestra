@@ -3,6 +3,7 @@
 package gitstore
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -10,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/url"
 	"os"
 	"os/exec"
@@ -22,8 +24,6 @@ import (
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/delivery/domain"
 )
-
-const MaxContent = domain.MaxSourceBytes
 
 var ErrSource = errors.New("repository unavailable or not admitted")
 
@@ -43,7 +43,7 @@ func Parse(raw string) (Registry, error) {
 	}
 	decoder := json.NewDecoder(strings.NewReader(raw))
 	decoder.DisallowUnknownFields()
-	if !json.Valid([]byte(raw)) || decoder.Decode(&sources) != nil || len(sources) > 128 {
+	if !json.Valid([]byte(raw)) || decoder.Decode(&sources) != nil {
 		return nil, ErrSource
 	}
 	for key, s := range sources {
@@ -105,14 +105,12 @@ func (r Registry) Version(space string, d api.RepoSet) (string, error) {
 }
 
 type buffer struct {
-	b        bytes.Buffer
-	limit    int
-	overflow bool
+	b     bytes.Buffer
+	limit int
 }
 
 func (b *buffer) Write(data []byte) (int, error) {
 	if len(data) > b.limit-b.b.Len() {
-		b.overflow = true
 		return 0, ErrSource
 	}
 	return b.b.Write(data)
@@ -124,10 +122,8 @@ type repo struct {
 	secret []byte
 }
 
-func (g repo) command(ctx context.Context, input string, limit int, args ...string) ([]byte, error) {
-	bounded, cancel := context.WithTimeout(ctx, 45*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(bounded, "git", args...)
+func (g repo) git(ctx context.Context, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = g.root
 	cmd.WaitDelay = 2 * time.Second
 	protocol := "https"
@@ -145,20 +141,48 @@ func (g repo) command(ctx context.Context, input string, limit int, args ...stri
 	} else {
 		cmd.Env = append(cmd.Env, "GIT_CONFIG_COUNT=3")
 	}
+	return cmd
+}
+
+// Only tiny control responses (such as rev-parse) use a bounded buffer.
+// The tree, object data and LFS output never pass through it.
+func (g repo) command(ctx context.Context, input string, limit int, args ...string) ([]byte, error) {
+	cmd := g.git(ctx, args...)
 	cmd.Stdin = strings.NewReader(input)
 	out := buffer{limit: limit}
 	cmd.Stdout = &out
 	if err := cmd.Run(); err != nil {
-		// A very large tree can fill the bounded listing buffer. Allow only
-		// complete records to explain the failure, never to admit the tree.
-		if out.overflow && args[0] == "ls-tree" {
-			raw := out.b.Bytes()
-			return raw[:bytes.LastIndexByte(raw, 0)+1], ErrSource
-		}
 		return nil, ErrSource
 	}
 	return out.b.Bytes(), nil
 }
+
+func (g repo) stream(ctx context.Context, in io.Reader, read func(*bufio.Reader) error, args ...string) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	cmd := g.git(ctx, args...)
+	cmd.Stdin = in
+	pipe, err := cmd.StdoutPipe()
+	if err != nil || cmd.Start() != nil {
+		return ErrSource
+	}
+	r := bufio.NewReaderSize(pipe, 64<<10)
+	err = read(r)
+	if err == nil {
+		if _, end := r.ReadByte(); end != io.EOF {
+			err = ErrSource
+		}
+	}
+	if err != nil {
+		cancel()
+		_ = pipe.Close()
+	}
+	if wait := cmd.Wait(); err == nil && wait != nil {
+		err = ErrSource
+	}
+	return err
+}
+
 func (g repo) fetch(ctx context.Context, kind, ref string) (string, error) {
 	if !domain.ValidRef(kind, ref) {
 		return "", ErrSource
@@ -176,8 +200,8 @@ func (g repo) fetch(ctx context.Context, kind, ref string) (string, error) {
 	case "tag":
 		want = "refs/tags/" + ref
 	}
-	if _, err := g.command(ctx, "", 4096, "fetch", "--quiet", "--depth=1", "--no-tags", "--no-recurse-submodules", "origin", want); err != nil {
-		return "", err
+	if err := g.git(ctx, "fetch", "--quiet", "--depth=1", "--no-tags", "--no-recurse-submodules", "origin", want).Run(); err != nil {
+		return "", ErrSource
 	}
 	raw, err := g.command(ctx, "", 256, "rev-parse", "--verify", "FETCH_HEAD^{commit}")
 	sha := strings.TrimSpace(string(raw))

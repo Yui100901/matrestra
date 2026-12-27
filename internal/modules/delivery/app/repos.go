@@ -8,10 +8,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"io"
 	"reflect"
 	"slices"
-	"time"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/delivery/blob"
@@ -322,65 +320,51 @@ func (s *Service) check(ctx context.Context, tx *sql.Tx, f sourceContext) error 
 // independently resolved branch, tag or full commit.
 func (s *Service) collect(ctx context.Context, f sourceContext, alias, override string) (bundle, error) {
 	b := bundle{Context: f, Meta: api.RepoLock{ID: rand.Text(), ProjectID: f.Set.ProjectID, Revision: f.Set.Revision}}
-	call, cancel := context.WithTimeout(ctx, 90*time.Second)
-	defer cancel()
 	guard := func(ctx context.Context, tx *sql.Tx) error { return s.check(ctx, tx, f) }
-	// Revalidate the same authorization and snapshot before exposing even
-	// numeric measurements from a failed checkout.
+	// Disclose only the failing stage and only while the caller can
+	// still lock this exact source definition.
 	failure := func(err error) error {
-		var limit *gitstore.CapacityError
-		if errors.As(err, &limit) {
-			if check := s.Bus.DB.Write(call, guard); check != nil {
-				return check
-			}
-			return limit
-		}
-		if errors.Is(err, gitstore.ErrSource) {
-			return access.ErrConflict
+		if check := s.Bus.DB.Write(ctx, guard); check != nil {
+			return check
 		}
 		return err
 	}
-	var files []gitstore.File
-	var total int64
+	files, err := gitstore.NewWorkspace(ctx)
+	if err != nil {
+		return bundle{}, failure(err)
+	}
+	defer files.Close()
 	for i, v := range f.Set.Items {
 		spec := v
 		if spec.Alias == alias && override != "" {
 			spec.Kind, spec.Ref = "sha", override
 		}
 		fetch := func(secret []byte) error {
-			tree, err := s.Origins.Export(call, f.Actor.Space, spec, secret)
+			pins, err := s.Origins.Export(ctx, f.Actor.Space, spec, secret, files)
 			if err != nil {
 				return err
 			}
-			for _, file := range tree.Files {
-				total += int64(len(file.Data))
-			}
-			if check := domain.SourceLimit(len(files)+len(tree.Files), total, true); check != nil {
-				return &gitstore.CapacityError{Check: *check}
-			}
-			b.Meta.Pins = append(b.Meta.Pins, tree.Pins...)
-			files = append(files, tree.Files...)
+			b.Meta.Pins = append(b.Meta.Pins, pins...)
 			return nil
 		}
 		var err error
 		if v.CredentialID != "" {
-			err = s.Vault.WithConsumer(call, f.Actor, v.CredentialID, f.Uses[i], guard, fetch)
-		} else if err = s.Bus.DB.Write(call, guard); err == nil {
+			err = s.Vault.WithConsumer(ctx, f.Actor, v.CredentialID, f.Uses[i], guard, fetch)
+		} else if err = s.Bus.DB.Write(ctx, guard); err == nil {
 			err = fetch(nil)
 		}
 		if err != nil {
 			return bundle{}, failure(err)
 		}
 	}
-	data, err := gitstore.Archive(files)
-	if err != nil {
-		return bundle{}, failure(err)
-	}
-	count := len(files)
+	count := files.Count()
 	b.Meta.Files = &count
-	b.Content, err = b.key().Put(call, s.Bus.DB, func(w io.Writer) error { _, err := w.Write(data); return err })
+	b.Content, err = b.key().Put(ctx, s.Bus.DB, files.Archive)
 	if err != nil {
-		return bundle{}, err
+		if !errors.Is(err, gitstore.ErrTree) {
+			err = gitstore.ErrArchive
+		}
+		return bundle{}, failure(err)
 	}
 	b.Meta.Bytes, b.Meta.Digest, err = blob.Describe(b.Content)
 	if err != nil {
@@ -451,19 +435,17 @@ func (s *Service) workspace(ctx context.Context, tx *sql.Tx, a access.Subject, p
 	if err = s.check(ctx, tx, b.Context); err != nil {
 		return bundle{}, err
 	}
-	if !blob.Inline(b.Content) {
-		r, err := b.key().Open(ctx, s.Bus.DB, b.Content)
-		if err != nil {
+	if blob.Inline(b.Content) {
+		if b.Meta.Bytes != int64(len(b.Content)) || gitstore.Digest(b.Content) != b.Meta.Digest {
 			return bundle{}, access.ErrConflict
 		}
-		defer r.Close()
-		b.Content, err = io.ReadAll(r)
-		if err != nil {
+	} else {
+		// Keep the full archive outside the writer. The stream verifies
+		// every chunk, total length and digest again before execution.
+		size, digest, err := blob.Describe(b.Content)
+		if err != nil || size != b.Meta.Bytes || digest != b.Meta.Digest {
 			return bundle{}, access.ErrConflict
 		}
-	}
-	if b.Meta.Bytes != int64(len(b.Content)) || gitstore.Digest(b.Content) != b.Meta.Digest {
-		return bundle{}, access.ErrConflict
 	}
 	return b, nil
 }
