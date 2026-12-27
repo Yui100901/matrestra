@@ -34,8 +34,9 @@ type PropertyState struct {
 	Desired *DesiredValue `json:"desired,omitempty"`
 }
 type PropertyView struct {
-	Node       Node            `json:"node"`
-	Properties []PropertyState `json:"properties"`
+	Node             Node            `json:"node"`
+	Properties       []PropertyState `json:"properties"`
+	WaitingForReport bool            `json:"waitingForReport,omitempty"`
 }
 type ObservationsQuery struct {
 	NodeID string `json:"nodeId"`

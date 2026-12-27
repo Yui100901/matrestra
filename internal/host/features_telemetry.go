@@ -21,7 +21,7 @@ import (
 )
 
 func telemetryService(rt access.Runtime) *telemetry.Service {
-	return &telemetry.Service{Runtime: rt, Inventory: nodes.Inventory, Resolve: nodes.Resolve, Forward: eventService(rt).Observe,
+	return &telemetry.Service{Runtime: rt, Inventory: nodes.Inventory, Resolve: nodes.Resolve, Generation: identities.Generation, Forward: eventService(rt).Observe,
 		Policy: func(s api.NodeSchema, kind, key string, v json.RawMessage) (int64, bool, bool) {
 			p, ok := schema.Report(s, kind, key, v)
 			return p.FreshSeconds, p.Licensed, ok

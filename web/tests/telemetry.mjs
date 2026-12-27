@@ -5,6 +5,8 @@ import { checkDeviceModules, deviceAssembly, eventually, registrarPoints, sensor
 
 import { subscriptionLifecycle } from './subscription-lifecycle.mjs'
 import { subscriptionStart } from './subscription-start.mjs'
+import { deviceRebind } from './device-rebind.mjs'
+import { alertResume } from './alert-resume.mjs'
 import { checkWindows } from './alert-window.mjs'
 import { unreadDevice, pendingDevices } from './device-overview.mjs'
 import { atTime, numeric, valueAxis } from '../src/features/telemetry/readingTrend.ts'
@@ -344,6 +346,8 @@ try {
     console.log('Sensor HTTPS, actual 35 and target 60, event-only role, expiry, threshold, retry, inbox, confirmation and 320px passed')
   }, run => run('setup-code'), tag, { devices: true })
   await subscriptionLifecycle(browser, tag)
+  await alertResume(browser, tag)
+  await deviceRebind(browser, tag)
 } finally {
   await browser.close()
 }

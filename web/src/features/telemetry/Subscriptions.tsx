@@ -79,17 +79,20 @@ export default function Subscriptions({ client, query, keyword, search, offset, 
           {!data.items.length && <NextStep kind="filtered" clear={clear} />}
           {data.items.map(item => {
             const f = item.follow
+            const revised = item.previousNodeRevision !== undefined
             const id = f.nodeId + '-' + f.field
             return <div key={id} data-list-row={'subscription-' + id} className={s.row}>
               <div className={s.grow}>
                 <strong>{item.name}</strong> <Status tone={f.enabled ? 'success' : 'warning'}>
-                  {f.enabled ? '生效中' : item.state === 'paused' ? '模块停用后待恢复' : '设备或授权已变更，待确认'}
+                  {f.enabled ? '生效中' : revised ? '设备已变更' : item.state === 'paused' ? '模块停用后待恢复' : '设备或授权已变更，待确认'}
                 </Status>
                 <div>{label(f.field)}</div>
+                {revised && <div>设备修订已从 {item.previousNodeRevision} 变为 {f.nodeRevision}，请重新核对字段。</div>}
                 <div className={s.code}>{f.nodeId}</div>
               </div>
-              <PageLink to="telemetry" label="查看字段" params={{ node: f.nodeId, panel: 'feed', field: f.field, subscribe: '1' }} />
-              {!f.enabled && <Button disabled={action.busy} onClick={() => choose(item, true)}>核对恢复</Button>}
+              <PageLink to="telemetry" label={revised ? '查看当前字段' : '查看字段'}
+                params={{ node: f.nodeId, panel: 'feed', field: f.field, subscribe: '1' }} />
+              {!f.enabled && !revised && <Button disabled={action.busy} onClick={() => choose(item, true)}>核对恢复</Button>}
               <Button disabled={action.busy} onClick={() => choose(item, false)}>取消订阅</Button>
             </div>
           })}

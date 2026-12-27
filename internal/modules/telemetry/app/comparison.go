@@ -80,7 +80,7 @@ func comparisonUnit(n api.NodeDetail, key string) string {
 	return ""
 }
 
-func sampleWindow(ctx context.Context, tx *sql.Tx, space string, n api.Node, ref api.ObservationSource, from, now int64) (api.ReadingSeries, error) {
+func sampleWindow(ctx context.Context, tx *sql.Tx, space string, n api.Node, ref api.ObservationSource, generation, from, now int64) (api.ReadingSeries, error) {
 	line := api.ReadingSeries{ObservationSource: ref, Name: n.Name, Samples: []api.Reading{}}
 	rows, err := tx.QueryContext(ctx, `SELECT id,seq,type_id,capability,field,kind,value_json,sampled_at,received_at,fresh_until,quality,generation,sequence,disposition,reason
  FROM telemetry_records WHERE space_id=? AND node_id=? AND type_id=? AND capability=? AND kind='property' AND field=?
@@ -102,7 +102,8 @@ func sampleWindow(ctx context.Context, tx *sql.Tx, space string, n api.Node, ref
 		// Backfills, retained and out-of-order reports are visible but never
 		// displace a current sample. A newer bad sample invalidates comparison
 		// until a trusted report arrives, even when the old value is still fresh.
-		if line.Current == nil && (item.Disposition == "current" || item.Reason == "quality" || item.Reason == "stale") {
+		if line.Current == nil && generation > 0 && item.Generation == generation &&
+			(item.Disposition == "current" || item.Reason == "quality" || item.Reason == "stale") {
 			line.Current = &item
 		}
 	}
@@ -114,11 +115,11 @@ func sampleWindow(ctx context.Context, tx *sql.Tx, space string, n api.Node, ref
 	}
 	// The display cap must not make a current reading disappear when a
 	// device sends a burst of retained or historical observations.
-	if line.Current == nil && line.More {
+	if line.Current == nil && line.More && generation > 0 {
 		row := tx.QueryRowContext(ctx, `SELECT id,seq,type_id,capability,field,kind,value_json,sampled_at,received_at,fresh_until,quality,generation,sequence,disposition,reason
  FROM telemetry_records WHERE space_id=? AND node_id=? AND type_id=? AND capability=? AND kind='property' AND field=?
- AND sampled_at>=? AND sampled_at<=? AND (disposition='current' OR reason IN ('quality','stale'))
- ORDER BY sampled_at DESC,seq DESC LIMIT 1`, space, n.ID, n.TypeID, n.Version, ref.Key, from, now)
+ AND generation=? AND sampled_at>=? AND sampled_at<=? AND (disposition='current' OR reason IN ('quality','stale'))
+ ORDER BY sampled_at DESC,seq DESC LIMIT 1`, space, n.ID, n.TypeID, n.Version, ref.Key, generation, from, now)
 		item, err := read(row, now)
 		if err == nil {
 			line.Current = &item
@@ -176,7 +177,11 @@ func (s *Service) Compare(ctx context.Context, q api.CompareReadings) (api.Readi
 				return access.ErrInvalid
 			}
 			out.Unit = unit
-			line, err := sampleWindow(ctx, tx, a.Space, n.Node, source, out.From, now)
+			generation, err := s.Generation(ctx, tx, a.Space, n.Node)
+			if err != nil {
+				return err
+			}
+			line, err := sampleWindow(ctx, tx, a.Space, n.Node, source, generation, out.From, now)
 			if err != nil {
 				return err
 			}
