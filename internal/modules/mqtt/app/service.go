@@ -290,7 +290,11 @@ func (s *Service) change(ctx context.Context, in api.MQTTChange, apply bool) (ap
 				pending = trial{token: rand.Text(), action: action, actor: actor, expires: s.Bus.Now().Add(2 * time.Minute).UnixMilli(), data: sealed}
 			}
 		}
-		return s.Bus.Audit(ctx, tx, a.Trace("mqtt"), "mqtt."+verb+"."+action, result)
+		outcome := "failed"
+		if accepted {
+			outcome = "ok"
+		}
+		return s.Bus.Audit(ctx, tx, a.Trace("mqtt"), "mqtt."+verb+"."+action+"."+result, outcome)
 	})
 	if err != nil {
 		return empty, err

@@ -18,6 +18,7 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/iam/app"
+	iamhttp "github.com/Yui100901/matrestra/internal/modules/iam/http"
 
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/config"
@@ -128,7 +129,7 @@ func Serve(ctx context.Context, c config.Config, out io.Writer) error {
 	checks.devices(devicePort != nil, false)
 	var serveBroker func(context.Context)
 	if brokerGateway != nil {
-		serveBroker, err = brokerGateway(ctx, c, access.Runtime{Bus: bus, Authority: accounts}, master, brokerOptions{routes: r, checks: checks})
+		serveBroker, err = brokerGateway(ctx, c, access.Runtime{Bus: bus, Authority: accounts}, master, brokerOptions{routes: r.With(iamhttp.Protect(accounts)), checks: checks})
 		if err != nil {
 			return err
 		}
