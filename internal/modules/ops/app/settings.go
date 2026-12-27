@@ -37,6 +37,35 @@ func (s *Service) loadPolicy(ctx context.Context, tx *sql.Tx, space, id string) 
 	return p, nil
 }
 
+// ArchiveRoot is for host adapters only. Resolve the same live SSH target,
+// permissions and deployment protection as a normal file-write operation.
+func (s *Service) ArchiveRoot(ctx context.Context, tx *sql.Tx, a access.Subject, nodeID string) (string, int64, error) {
+	if !domain.ID.MatchString(nodeID) || s.Bus.Require(ctx, tx, "ops") != nil || s.Protect == nil || s.Freeze == nil {
+		return "", 0, access.ErrDenied
+	}
+	for _, point := range []string{"nodes.read", "ops.read", "ops.file_write"} {
+		if s.Background(ctx, tx, a, point, scope(nodeID)) != nil {
+			return "", 0, access.ErrDenied
+		}
+	}
+	t, err := s.Freeze(ctx, tx, a, nodeID)
+	if err != nil || t.Binding.NodeID != nodeID || t.Binding.Trusted.Fingerprint == "" || s.Protect(ctx, tx, t, "write") != nil {
+		return "", 0, access.ErrDenied
+	}
+	p, err := s.loadPolicy(ctx, tx, a.Space, nodeID)
+	if err != nil {
+		return "", 0, access.ErrDenied
+	}
+	root := p.Root
+	if root == "" {
+		root = s.BaseRoot
+	}
+	if !constraints.ValidRoot(root) {
+		return "", 0, access.ErrDenied
+	}
+	return root, p.Revision, nil
+}
+
 func (s *Service) hasLifecycle(ctx context.Context, tx *sql.Tx, a access.Subject, allow access.Filter) (bool, error) {
 	rows, err := tx.QueryContext(ctx, "SELECT node_id FROM ops_server_policies WHERE space_id=? AND json_extract(CAST(policy AS TEXT),'$.lifecycle')=1", a.Space)
 	if err != nil {
