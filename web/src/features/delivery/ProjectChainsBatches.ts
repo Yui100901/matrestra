@@ -1,9 +1,17 @@
 import type { DeployTarget, GraphDraft, GraphNode, NodeGroup } from '../../api/generated'
 import { append, arrange, nodeOf } from '../engine/model.ts'
 import { fragment, type Selection } from './templates.ts'
+import { productPort } from '../../api/productPorts.ts'
 
 export const sameService = (a: DeployTarget, b: DeployTarget) => a.projectId === b.projectId && a.service === b.service &&
   a.stage === b.stage && a.machine.environment === b.machine.environment
+
+export function preferredProduct(choices: { value: string }[], names: string[], explicit?: string) {
+  const available = (id: string) => choices.some(v => v.value === id)
+  if (explicit !== undefined && (!explicit || available(explicit))) return explicit
+  if (names.length) return names.map(productPort).find(available) ?? ''
+  return choices.length === 1 ? choices[0]!.value : ''
+}
 
 // Expand a group only against this project's authorized service instances.
 // Membership isn't retained as a live selector in a published deployment.

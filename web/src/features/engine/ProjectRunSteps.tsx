@@ -32,8 +32,10 @@ export function ProjectRunLinks({ project, current, client }: { project: ChainSc
 // Intermediate outputs are intentionally private. Resolve children through
 // their independently authorized histories, never by exposing call outputs.
 function ChildRuns({ client, graph, project, parent }: { client: Client; graph: string; project: ChainScope; parent: string }) {
-  const history = useQuery(client, 'graphHistory', { id: graph, version: 0 })
-  const rows = history.data?.filter(r => r.graphId === graph && r.parent === parent && r.source === 'FLOW_CALL')
+  const [before, page] = useState<string[]>([])
+  const history = useQuery(client, 'graphHistoryPage', { id: graph, parent, before: before.at(-1) })
+  const older = history.data?.items.at(-1)?.id
+  const rows = history.data?.items.filter(r => r.graphId === graph && r.parent === parent && r.source === 'FLOW_CALL')
   const active = rows?.some(r => r.status === 'running')
   useEffect(() => {
     if (!active) return
@@ -42,9 +44,11 @@ function ChildRuns({ client, graph, project, parent }: { client: Client; graph: 
   }, [active, history.data])
   return <div className={s.actions}>
     <strong>子流 · {project.graphs.find(g => g.id === graph)?.name}</strong>
-    {history.error || rows && !rows.length && '最近 100 条记录中未找到对应的子运行。'}
+    {history.error || rows && !rows.length && '未找到对应的子运行。'}
     {rows?.map(r => <span key={r.id}>{r.entry} · {runStatus(r.status)}{' '}
       <PageLink to="projects" params={route(project.id, graph, r.id)} label="查看子流运行" newTab /></span>)}
+    {!!before.length && <Button onClick={() => page(before.slice(0, -1))}>较新的子运行</Button>}
+    {older && history.data?.more && <Button onClick={() => page([...before, older])}>更早的子运行</Button>}
   </div>
 }
 

@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { launch, withHost } from './runtime.mjs'
 import { api, button, choose, enable, field, noOverflow } from './live.mjs'
+import { addition } from '../src/features/engine/model.ts'
+import { fragment } from '../src/features/delivery/templates.ts'
 
 const browser = await launch()
 try {
@@ -82,10 +84,10 @@ try {
     assert.equal('actor' in record.run, false)
     const lookup = field(page, '搜索运行记录')
     await lookup.fill('unknown')
-    await page.getByText(/最近 100 条中匹配 0 条/).waitFor()
+    await page.getByText(/本页匹配 0 条/).waitFor()
     await lookup.fill(record.run.id)
     await click('按运行编号直查')
-    await page.getByText(/最近 100 条中匹配 1 条/).waitFor()
+    await page.getByText(/本页匹配 1 条/).waitFor()
     await click('查看运行图')
     const runningNode = button(page, '运行节点 delay')
     await runningNode.click()
@@ -211,7 +213,41 @@ try {
     await page.goto(base + '&recipe=BUILD_IMAGE&artifact=' + 'A'.repeat(26))
     await page.getByText('指定产物不存在或已清理，请重新选择。').waitFor()
     await noOverflow(page)
-    console.log('Project chain editor, image wizard, subflow, template reuse, manual run and trigger setup passed')
+    const target = 'B'.repeat(26)
+    await api(page, url, 'engine/save', { name: '服务匹配验证', projectId: project.id,
+      draft: fragment({ recipe: 'HISTORY_DEPLOY', target: target + '@1' }) })
+    await page.goto(base + '&serviceTarget=' + target)
+    await page.getByText('服务匹配验证', { exact: true }).waitFor()
+    await page.getByText('草稿关联', { exact: true }).waitFor()
+    assert.equal(await page.getByText('原始链', { exact: true }).count(), 0)
+    await click('全部执行链')
+    await page.getByText('原始链', { exact: true }).waitFor()
+    const draft = addition()
+    draft.nodes[0].sources = ['MANUAL']
+    const name = '历史分页'
+    const graph = await api(page, url, 'engine/save', { name, projectId: project.id, draft })
+    const { id, revision } = graph
+    const checked = await api(page, url, 'engine/preview', { id, revision, name, draft })
+    await api(page, url, 'engine/publish', { id, revision, digest: checked.plan.digest })
+    let oldest
+    for (let i = 0; i < 26; i++) {
+      const run = await api(page, url, 'engine/start', { id, version: 1, entry: 'start', key: 'archive-' + i, inputs: [] })
+      oldest ??= run.id
+    }
+    await page.goto(base + '&chain=' + id + '&view=history')
+    await page.getByText(/第 1 页 · 本页匹配 25 条/).waitFor()
+    await click('更早一页')
+    await page.getByText(/第 2 页 · 本页匹配 1 条/).waitFor()
+    await click('运行详情')
+    await page.getByText('运行结果 · 成功', { exact: true }).waitFor()
+    const permanent = await page.getByRole('link', { name: '本次运行固定链接' }).getAttribute('href')
+    assert.equal(new URL(permanent, url).searchParams.get('run'), oldest)
+    await click('较新一页')
+    await field(page, '搜索运行记录').fill(oldest)
+    await page.getByText(/第 1 页 · 本页匹配 1 条/).waitFor()
+    await noOverflow(page)
+    assert.deepEqual(errors, [])
+    console.log('Project release entries, service links, image wizard, template reuse, parent and child runs, history paging and triggers passed')
   }, undefined, 'complete')
 } finally {
   await browser.close()

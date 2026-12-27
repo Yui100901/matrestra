@@ -6,7 +6,7 @@ import { append, addition, delay } from '../src/features/engine/model.ts'
 import { asTemplate, duplicateNode, extract } from '../src/features/engine/fragments.ts'
 import { compatibleVariables, pinVariables, runVariables } from '../src/features/engine/variables.ts'
 import { dockerInputs, imageFromArtifact, imagePlan, withImage } from '../src/features/engine/dockerSteps.ts'
-import { batches, candidates, firstRelease, runtimeChoices } from '../src/features/delivery/ProjectChainsBatches.ts'
+import { batches, candidates, firstRelease, preferredProduct, runtimeChoices } from '../src/features/delivery/ProjectChainsBatches.ts'
 import { matchingRuns, runEvidence, stepReason } from '../src/features/engine/runEvidence.ts'
 import { deliveryPanel } from '../src/features/projects/projectSections.ts'
 
@@ -14,6 +14,15 @@ const chain = fragment({ recipe: 'BUILD_DISTRIBUTE', profile: 'compile@3', targe
 const target = { id: 'service', revision: 5, stage: 'production', machine: { target: 'server-b' } }
 const profile = { id: 'compile', revision: 3, machine: { target: 'server-a' }, products: [{ name: 'web' }] }
 const resources = { profiles: [profile], targets: [target], canBuild: true, canDeploy: false, canExecute: true }
+
+test('service output preference respects named order, explicit overrides and missing matches', () => {
+  const options = [{ value: 'product_web_id' }, { value: 'product_web2_id' }]
+  assert.equal(preferredProduct(options, ['web2', 'web']), 'product_web2_id')
+  assert.equal(preferredProduct(options, ['web2'], 'product_web_id'), 'product_web_id')
+  assert.equal(preferredProduct(options, ['web2'], ''), '')
+  assert.equal(preferredProduct(options.slice(0,1), ['web2']), '')
+  assert.equal(preferredProduct(options.slice(0,1), []), 'product_web_id')
+})
 
 test('first release shares pins but isolates build, build-and-deploy and historical deployment', () => {
   const graph = firstRelease({ profile: 'compile@3', target: 'service@5', product: 'product_web_id', repository: true }, [], 1)

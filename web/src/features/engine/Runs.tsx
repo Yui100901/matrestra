@@ -47,6 +47,16 @@ export default function Runs({ context: { client }, base, close, tab }: {
   const [search, find] = useState('')
   const [status, filter] = useState<string>()
   const [revision, narrow] = useState<number>()
+  const [query, commitQuery] = useState('')
+  const [before, page] = useState<string[]>([])
+  const paged = !!project && !pinned
+  useEffect(() => {
+    if (search === query) return
+    const timer = window.setTimeout(() => { page([]); commitQuery(search) }, 200)
+    return () => window.clearTimeout(timer)
+  }, [query, search])
+  const archive = useQuery(client, 'graphHistoryPage',
+    { id: base.id, version: revision, status, search: query, before: before.at(-1) }, paged)
   const [detail, show] = useState<RunDetail>()
   const [invalid, mismatch] = useState(false)
   const [entry, select] = useState('')
@@ -74,20 +84,21 @@ export default function Runs({ context: { client }, base, close, tab }: {
       void client.call('graphProgress', { id: active }).then(next => {
         if (!live || next.run.id !== active || next.run.graphId !== base.id || next.run.version !== detail?.run.version) return
         show(next)
-        list(old => old.map(row => row.id === active ? next.run : row))
+        if (next.run.status !== 'running') archive.reload()
       }).catch(() => { /* The explicit refresh remains available after a failed poll. */ })
     }, 1500)
     return () => { live = false; window.clearTimeout(timer) }
   }, [active, client, base.id, detail])
-  async function reload() {
-    const [config, runs] = await Promise.all([client.call('graphRules', graph), client.call('graphHistory', { ...graph, version: 0 })])
+  async function reload(refresh = true) {
+    if (paged && refresh) archive.reload()
+    const [config, runs] = await Promise.all([client.call('graphRules', graph), project ? [] : client.call('graphHistory', { ...graph, version: 0 })])
     rules(config); list(runs)
   }
   useEffect(() => {
     void run(async () => {
       if (pinned) await progress(pinned)
       publish(await client.call('graphVersion', graph))
-      await reload()
+      await reload(false)
     })
   }, [base.id, base.latest, pinned])
   async function progress(id: string) {
@@ -107,7 +118,8 @@ export default function Runs({ context: { client }, base, close, tab }: {
     })
   }
   const actual = base.versions.find(v => v.version === detail?.run.version)
-  const match = matchingRuns(history, search, status, revision)
+  const match = project ? matchingRuns(archive.data?.items ?? [], search, status, revision) : history
+  const older = archive.data?.items.at(-1)?.id
   function lookup() {
     const id = search.trim()
     if (!busy && /^[A-Z2-7]{26}$/.test(id)) void run(() => progress(id))
@@ -167,7 +179,7 @@ export default function Runs({ context: { client }, base, close, tab }: {
       </div>
       <RelatedLogs kind="run" id={detail.run.id} label="查看运行日志" />
       {detail.run.parent && <div>上级运行 <CopyableID value={detail.run.parent} label="复制上级运行编号" /></div>}
-      {project && ['failed', 'review', 'timeout'].includes(detail.run.status) && <Alert type="warning" showIcon
+      {project && ['failed', 'partial', 'review', 'timeout'].includes(detail.run.status) && <Alert type="warning" showIcon
         title="先核对执行尝试和外部操作结果。重新启动会从入口执行，已完成的步骤也可能再次运行。"
         description="定位到草稿后请核对版本，修复后重新保存并发布。草稿可能已与本次运行不同。" />}
       {project && historic.error && <Alert type="warning" title="实际图版本暂不可见，以下仅显示运行记录。" action={<Button onClick={historic.reload}>重试</Button>} />}
@@ -186,21 +198,23 @@ export default function Runs({ context: { client }, base, close, tab }: {
       </details>
       {canRun && detail.run.status === 'running' && <Button danger onClick={() => stop(detail.run.id)}>取消运行</Button>}
     </div>}
-    <div className={s.actions}><strong className={s.grow}>运行历史 · {history.length}</strong>
+    <div className={s.actions}><strong className={s.grow}>{pinned && project ? '查看单次运行' : '运行历史 · ' + match.length}</strong>
       <Button disabled={busy} onClick={() => void run(async () => { await reload(); if (detail) await progress(detail.run.id) })}>刷新运行</Button></div>
     {project && !pinned && <>
       <div className={s.fields}>
-        <Select aria-label="筛选运行状态" placeholder="全部状态" value={status} onChange={filter} allowClear
-          options={[...new Set(history.map(r => r.status))].map(value => ({ value, label: runStatus(value) }))} />
-        <Select aria-label="筛选运行版本" placeholder="全部版本" value={revision} onChange={narrow} allowClear
-          options={[...new Set(history.map(r => r.version))].map(value => ({ value, label: 'v' + value }))} />
+        <Select aria-label="筛选运行状态" placeholder="全部状态" value={status} onChange={v => { page([]); filter(v) }} allowClear
+          options={['running', 'success', 'failed', 'partial', 'review', 'cancelled', 'timeout'].map(value => ({ value, label: runStatus(value) }))} />
+        <Select aria-label="筛选运行版本" placeholder="全部版本" value={revision} onChange={v => { page([]); narrow(v) }} allowClear
+          options={base.versions.map(v => ({ value: v.version, label: 'v' + v.version }))} />
       </div>
       <div className={s.actions}>
         <Input aria-label="搜索运行记录" className={s.grow} value={search} allowClear maxLength={128} onChange={e => find(e.target.value)}
           onPressEnter={lookup} placeholder="入口、运行编号或业务关联号" />
         <Button disabled={busy || !/^[A-Z2-7]{26}$/.test(search.trim())} onClick={lookup}>按运行编号直查</Button>
       </div>
-      <div className={s.muted}>最近 100 条中匹配 {match.length} 条。输入完整运行编号可直查更早的记录。</div>
+      {archive.error ? <Alert type="error" title={archive.error} action={<Button onClick={() => { page([]); archive.reload() }}>返回最新</Button>} /> :
+        !archive.data || search !== query ? '正在查询历史运行…' :
+        <div className={s.muted}>第 {before.length + 1} 页 · 本页匹配 {match.length} 条。输入完整编号可直接定位运行。</div>}
     </>}
     {match.map(v => <div className={s.row} key={v.id}>
       <div className={s.grow}>
@@ -211,6 +225,12 @@ export default function Runs({ context: { client }, base, close, tab }: {
       {tab && !project ? <PageLink to="engine" params={{ graph: base.id, run: v.id }} label="运行详情" /> :
         <Button disabled={busy} onClick={() => void run(() => progress(v.id))}>运行详情</Button>}
     </div>)}
+    {paged && (!!before.length || archive.data?.more) && <div className={s.actions}>
+      <Button disabled={busy || !before.length} onClick={() => page(before.slice(0, -1))}>较新一页</Button>
+      <Button disabled={busy || !archive.data?.more || !older || search !== query}
+        onClick={() => { if (older) page([...before, older]) }}>更早一页</Button>
+      <Button disabled={busy || !before.length} onClick={() => page([])}>返回最新</Button>
+    </div>}
   </div>
   return <EditorModal title={pinned ? actual ? actual.name + ' · 运行版本 v' + actual.version : '运行详情' :
     base.name + ' · 发布版 v' + base.latest} width={760} onCancel={leave}
