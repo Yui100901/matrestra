@@ -7,7 +7,7 @@ export const recipes = {
   HISTORY_DEPLOY: '仅部署历史产物',
 } as const
 export type Recipe = keyof typeof recipes
-export type Selection = { recipe: Recipe, profile: string, repository: boolean, target: string, product: 'artifact' | 'secondary' }
+export type Selection = { recipe: Recipe, profile: string, repository: boolean, target: string, product: string }
 
 export function supported(steps: StepSpec[]) {
   const has = (type: string) => steps.some(s => s.type === type && s.version === 1)
@@ -33,14 +33,14 @@ export function fragment({ recipe, profile, repository, target, product }: Selec
     nodes.push({ ...nodeOf('build', 'delivery.shell', 245, 0), inputs: bindings })
     outputs.push({ name: 'build', label: '构建标识', kind: 'text', required: true })
     inputs.push({ name: 'build', from: 'build', port: 'build' })
-    if (!deploy) {
+    if (!deploy && product) {
       outputs.push({ name: 'artifact', label: '所选产物', kind: 'artifact', required: false })
       inputs.push({ name: 'artifact', from: 'build', port: product })
     }
   } else fields.push({ name: 'artifact', label: '历史产物', kind: 'artifact', required: true })
   if (deploy) {
     nodes.push({ ...nodeOf('deploy', 'delivery.deploy', nodes.length * 245, 0), inputs: [
-      { name: 'artifact', from: build ? 'build' : 'start', port: build ? product : 'artifact' },
+      ...(!build || product ? [{ name: 'artifact', from: build ? 'build' : 'start', port: build ? product : 'artifact' }] : []),
       ...(target ? [{ name: 'target', value: target }] : []),
     ] })
     outputs.push({ name: 'deployment', label: '部署记录', kind: 'text', required: true })

@@ -25,6 +25,7 @@ type Providers struct {
 	Link, Unlink  func(context.Context, *sql.Tx, catalog.Link) error
 	Facts         func(context.Context, *sql.Tx, string, api.Resource) (contract.Facts, error)
 	Scenes        func(context.Context, *sql.Tx, string, []string) ([]api.Scope, error)
+	ProjectScenes func(context.Context, *sql.Tx, string, string) ([]contract.SceneUse, error)
 }
 
 type Service struct {

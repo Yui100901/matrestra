@@ -11,11 +11,16 @@ import (
 	delivery "github.com/Yui100901/matrestra/internal/modules/delivery/app"
 	specs "github.com/Yui100901/matrestra/internal/modules/delivery/domain"
 	graphs "github.com/Yui100901/matrestra/internal/modules/engine/app"
+	"github.com/Yui100901/matrestra/internal/modules/engine/contract"
 	"github.com/Yui100901/matrestra/internal/modules/engine/domain"
+	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
 type buildStep struct{ service *delivery.Service }
 
+func (b buildStep) CheckOutputs(ctx context.Context, tx *sql.Tx, a access.Subject, n api.GraphNode, uses []contract.OutputUse) []api.GraphIssue {
+	return b.service.CheckBuildOutputs(ctx, tx, a, n, uses)
+}
 func (b buildStep) Authorize(ctx context.Context, tx *sql.Tx, op graphs.Operation) error {
 	return b.service.AuthorizeBuild(ctx, tx, op.Task)
 }

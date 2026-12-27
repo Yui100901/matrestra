@@ -1,97 +1,129 @@
 package domain
 
 import (
+	"math/big"
 	"slices"
+	"strconv"
 
 	"github.com/Yui100901/matrestra/api"
 )
 
-const (
-	MaxSourceBytes = 16 << 20
-	MaxSourceFiles = 4096
-	// Each of two values and their sum must stay exact in the console.
-	MaxEstimate = 1<<52 - 1
-)
+// Keep the JSON number fields for old inventories. New clients can submit a
+// decimal string if a count would lose precision in the browser.
+const maxExactJSON = 1<<53 - 1
 
-func measure(code string, used *int64, limit int64, product int, partial bool) api.DeliveryCheck {
-	return api.DeliveryCheck{Code: code, Used: used, Limit: limit, Product: product,
-		AtLeast: partial, Blocked: used != nil && *used > limit}
+func decimal(value *int64, exact string) (*big.Int, bool) {
+	if exact == "" {
+		if value == nil {
+			return nil, true
+		}
+		return big.NewInt(*value), *value >= 0
+	}
+	if value != nil || len(exact) > 1 && exact[0] == '0' {
+		return nil, false
+	}
+	for i := range len(exact) {
+		if exact[i] < '0' || exact[i] > '9' {
+			return nil, false
+		}
+	}
+	return new(big.Int).SetString(exact, 10)
 }
 
-func SourceLimit(files int, size int64, partial bool) *api.DeliveryCheck {
-	if files > MaxSourceFiles {
-		count := int64(files)
-		check := measure("source_files", &count, MaxSourceFiles, 0, partial)
-		return &check
+func measurement(code string, n *big.Int, product int) api.DeliveryCheck {
+	c := api.DeliveryCheck{Code: code, Product: product}
+	if n != nil {
+		if n.IsInt64() {
+			v := n.Int64()
+			c.Used = &v
+		}
+		if c.Used == nil || *c.Used > maxExactJSON {
+			c.Exact = n.String()
+		}
 	}
-	if size > MaxSourceBytes {
-		check := measure("source_bytes", &size, MaxSourceBytes, 0, partial)
-		return &check
-	}
-	return nil
+	return c
 }
 
-// OutputLimit only accepts known dimensions. Limits come from the host, not
-// the remote sender. Bytes share one budget, entries are per product.
-func OutputLimit(code string, used int64, product int, partial bool) *api.DeliveryCheck {
-	var check api.DeliveryCheck
-	switch code {
-	case "product_bytes":
-		check = measure(code, &used, MaxProductBytes, 0, partial)
-	case "product_entries":
-		check = measure(code, &used, MaxEntries, product, partial)
-	}
-	if !check.Blocked || !validCount(&used) {
+// Keep a large numeric API input exact on the next browser edit. Do not
+// change the request used by the review and idempotency checks.
+func StoredEstimate(e *api.DeliveryEstimate) *api.DeliveryEstimate {
+	if e == nil {
 		return nil
 	}
-	return &check
+	out := *e
+	out.Products = slices.Clone(e.Products)
+	preserve := func(n **int64, exact *string) {
+		if *n != nil && **n > maxExactJSON {
+			*exact = strconv.FormatInt(**n, 10)
+			*n = nil
+		}
+	}
+	preserve(&out.ArchiveBytes, &out.ArchiveBytesExact)
+	preserve(&out.SourceFiles, &out.SourceFilesExact)
+	for i := range out.Products {
+		p := &out.Products[i]
+		preserve(&p.Bytes, &p.BytesExact)
+		preserve(&p.Entries, &p.EntriesExact)
+	}
+	return &out
 }
 
-func validCount(n *int64) bool {
-	return n == nil || *n >= 0 && *n <= MaxEstimate
-}
-
-// Assess evaluates counts supplied by the user without opening a repository,
-// reading a secret or running any script. Runtime enforcement remains separate.
+// Assess is informational. The only conflict is exporting artifacts from
+// a build that receives job credentials, independent of their byte counts.
 func Assess(e api.DeliveryEstimate, credential bool) (api.DeliveryCapacity, bool) {
-	var result api.DeliveryCapacity
-	if len(e.Products) > 2 || !validCount(e.ArchiveBytes) || !validCount(e.SourceFiles) {
-		return result, false
+	var empty api.DeliveryCapacity
+	archive, ok := decimal(e.ArchiveBytes, e.ArchiveBytesExact)
+	if !ok {
+		return empty, false
 	}
-	result.Checks = []api.DeliveryCheck{
-		measure("source_bytes", e.ArchiveBytes, MaxSourceBytes, 0, false),
-		measure("source_files", e.SourceFiles, MaxSourceFiles, 0, false),
+	files, ok := decimal(e.SourceFiles, e.SourceFilesExact)
+	if !ok {
+		return empty, false
 	}
-	var total *int64
+	result := api.DeliveryCapacity{Source: "manual", ProductCount: len(e.Products), Checks: []api.DeliveryCheck{
+		measurement("source_bytes", archive, 0), measurement("source_files", files, 0),
+	}}
+	var total *big.Int
 	partial := false
 	for i, p := range e.Products {
-		if !validCount(p.Entries) || !validCount(p.Bytes) {
-			return api.DeliveryCapacity{}, false
+		entries, ok := decimal(p.Entries, p.EntriesExact)
+		if !ok {
+			return empty, false
 		}
-		if p.Bytes == nil {
+		size, ok := decimal(p.Bytes, p.BytesExact)
+		if !ok {
+			return empty, false
+		}
+		if size == nil {
 			partial = true
 		} else {
 			if total == nil {
-				total = new(int64)
+				total = new(big.Int)
 			}
-			*total += *p.Bytes
+			total.Add(total, size)
 		}
-		result.Checks = append(result.Checks, measure("product_entries", p.Entries, MaxEntries, i+1, false))
+		result.Checks = append(result.Checks, measurement("product_entries", entries, i+1))
 	}
-	result.Checks = append(result.Checks, measure("product_bytes", total, MaxProductBytes, 0, partial && total != nil))
+	bytes := measurement("product_bytes", total, 0)
+	bytes.AtLeast = partial && total != nil
+	result.Checks = append(result.Checks, bytes)
 	if credential {
 		count := int64(len(e.Products))
-		result.Checks = append(result.Checks, measure("build_credential", &count, 0, 0, false))
+		result.Blocked = count != 0
+		result.Checks = append(result.Checks, api.DeliveryCheck{Code: "build_credential", Used: &count, Blocked: result.Blocked})
 	}
-	result.Blocked = slices.ContainsFunc(result.Checks, func(c api.DeliveryCheck) bool { return c.Blocked })
 	return result, true
+}
+
+func jobCredential(v api.JobInventory) bool {
+	return slices.ContainsFunc(v.Facts, func(f api.JobFact) bool { return f.Area == "credentials" && f.Note == "delivery" })
 }
 
 func InventoryCapacity(v api.JobInventory) *api.DeliveryCapacity {
 	if v.Estimate == nil {
 		return nil
 	}
-	secret := slices.ContainsFunc(v.Facts, func(f api.JobFact) bool { return f.Area == "credentials" && f.Note == "delivery" })
-	result, _ := Assess(*v.Estimate, secret) // ValidInventory has checked the numeric inputs.
+	result, _ := Assess(*v.Estimate, jobCredential(v)) // ValidInventory checked all counts.
+	result.Source = "inventory"
 	return &result
 }

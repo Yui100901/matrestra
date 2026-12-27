@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"math"
 	"testing"
 
 	"github.com/Yui100901/matrestra/api"
@@ -8,49 +9,67 @@ import (
 
 func TestCapacityEstimates(t *testing.T) {
 	n := func(x int64) *int64 { return &x }
-	proposal := api.DeliveryEstimate{ArchiveBytes: n(1 << 24), SourceFiles: n(4096),
-		Products: []api.OutputEstimate{{Bytes: n(8 << 20), Entries: n(2048)}, {Bytes: n(8 << 20), Entries: n(2048)}}}
+	proposal := api.DeliveryEstimate{ArchiveBytes: n(1<<24 + 1), SourceFiles: n(4097),
+		Products: []api.OutputEstimate{{Bytes: n(8 << 20), Entries: n(2048)}, {Bytes: n(8<<20 + 1), Entries: n(2049)}, {Bytes: n(65 << 20)}, {Bytes: n(0)}}}
 	report, ok := Assess(proposal, false)
-	if !ok || report.Blocked || len(report.Checks) != 5 {
-		t.Fatalf("inclusive limits: %+v", report)
+	if !ok || report.Source != "manual" || report.Blocked || report.ProductCount != 4 || len(report.Checks) != 7 {
+		t.Fatal(report)
 	}
-	for _, c := range report.Checks {
-		if c.Used == nil || *c.Used != c.Limit || c.AtLeast || c.Blocked {
-			t.Fatal("inclusive", c)
+	for i, want := range []*int64{n(1<<24 + 1), n(4097), n(2048), n(2049), nil, nil, n(81<<20 + 1)} {
+		c := report.Checks[i]
+		if c.Limit != 0 || c.Blocked || c.AtLeast || (c.Used == nil) != (want == nil) || want != nil && *c.Used != *want {
+			t.Fatal(i, c)
 		}
 	}
-	*proposal.ArchiveBytes++
-	*proposal.SourceFiles++
-	*proposal.Products[1].Bytes++
-	*proposal.Products[1].Entries++
-	report, ok = Assess(proposal, true)
-	if !ok || !report.Blocked || len(report.Checks) != 6 {
-		t.Fatal("multiple blockers", report)
+	secret, ok := Assess(proposal, true)
+	if !ok || !secret.Blocked || len(secret.Checks) != 8 {
+		t.Fatal(secret)
 	}
-	for i, code := range []string{"source_bytes", "source_files", "product_entries", "product_entries", "product_bytes", "build_credential"} {
-		c := report.Checks[i]
-		if c.Code != code || c.Blocked != (i != 2) || c.Used == nil || c.Blocked != (*c.Used > c.Limit) || i == 3 && c.Product != 2 {
-			t.Fatal("blocker", c)
+	for _, c := range secret.Checks {
+		if c.Blocked != (c.Code == "build_credential") {
+			t.Fatal(c)
 		}
 	}
 	empty, ok := Assess(api.DeliveryEstimate{}, true)
-	if !ok || empty.Blocked || empty.Checks[2].Used != nil {
-		t.Fatal("unknown output treated as zero or blocked", empty)
+	if !ok || empty.Blocked || empty.Checks[2].Used != nil || empty.ProductCount != 0 {
+		t.Fatal(empty)
 	}
-	for _, v := range []int64{0, MaxProductBytes, MaxProductBytes + 1} {
+	for _, v := range []int64{0, 1 << 24, 1<<24 + 1, 1 << 52, math.MaxInt64} {
 		result, ok := Assess(api.DeliveryEstimate{Products: []api.OutputEstimate{{Bytes: n(v)}, {}}}, false)
 		last := result.Checks[len(result.Checks)-1]
-		if !ok || !last.AtLeast || last.Used == nil || *last.Used != v || result.Blocked != (v > MaxProductBytes) {
+		if !ok || !last.AtLeast || last.Used == nil || *last.Used != v || result.Blocked {
 			t.Fatal("partial", v, result)
 		}
 	}
 	for _, e := range []api.DeliveryEstimate{
-		{SourceFiles: n(-1)}, {ArchiveBytes: n(MaxEstimate + 1)},
+		{SourceFiles: n(-1)}, {ArchiveBytesExact: "-1"}, {SourceFilesExact: "1e9"},
+		{SourceFiles: n(1), SourceFilesExact: "1"},
 		{Products: []api.OutputEstimate{{Bytes: n(-1)}}}, {Products: []api.OutputEstimate{{Entries: n(-1)}}},
-		{Products: []api.OutputEstimate{{}, {}, {}}},
+		{Products: []api.OutputEstimate{{BytesExact: "00"}}}, {Products: []api.OutputEstimate{{EntriesExact: "1.0"}}},
 	} {
 		if _, ok := Assess(e, false); ok {
 			t.Fatal("invalid estimate accepted", e)
+		}
+	}
+}
+
+func TestCapacityBeyondJSONPrecision(t *testing.T) {
+	const exact = "9223372036854775807"
+	v := int64(math.MaxInt64)
+	input := api.DeliveryEstimate{ArchiveBytes: &v, SourceFilesExact: "9007199254740993",
+		Products: []api.OutputEstimate{{Bytes: &v, Entries: &v}, {BytesExact: exact}, {BytesExact: "18446744073709551616"}}}
+	copy := StoredEstimate(&input)
+	if copy.ArchiveBytes != nil || copy.ArchiveBytesExact != exact || copy.Products[0].BytesExact != exact || input.Products[0].Bytes == nil || input.Products[0].BytesExact != "" {
+		t.Fatal("changed original or rounded", copy)
+	}
+	for _, e := range []*api.DeliveryEstimate{&input, copy} {
+		r, ok := Assess(*e, false)
+		if !ok || r.Blocked || r.Checks[0].Exact != exact || r.Checks[1].Exact != input.SourceFilesExact || r.Checks[2].Exact != exact {
+			t.Fatal(r)
+		}
+		total := r.Checks[len(r.Checks)-1]
+		if total.Used != nil || total.AtLeast || total.Exact != "36893488147419103230" {
+			t.Fatal(total)
 		}
 	}
 }

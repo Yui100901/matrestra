@@ -80,7 +80,7 @@ export default function GrantGroups(props: Context) {
     <PageHeader title="授权组" description="先创建资源角色，再返回当前授权组。" />
     <ErrorPanel error={error} reload={recheck} />
     {action.feedback}
-    <ResourceRole data={data} eligibility={eligibility} busy={busy} blocked={action.checking} selected={creating} select={create}
+    <ResourceRole data={data} eligibility={eligibility} busy={busy} blocked={action.checking} canCreate={canCreate} selected={creating} select={create}
       initialQuery={draft.permissionQuery} deviceFirst={draft.deviceFirst}
       save={role => void action.preview({ revision: data.revision, create: role }, '新建资源角色')}
       close={() => { action.reset(); create(undefined); void recheck(); window.scrollTo(0, 0) }} />
@@ -101,7 +101,7 @@ export default function GrantGroups(props: Context) {
     <ErrorPanel error={error} reload={recheck} />
     {action.feedback}
     {draft && selection ? <GrantGroupEditor data={data} draft={draft} edit={edit} eligibility={eligibility} selection={selection}
-      directory={directory} busy={old ? action.busy : busy} blocked={data.state !== 'ready' || invalid} canCreate={canCreate} prepare={prepare}
+      directory={directory} busy={old ? action.busy : busy} invalid={invalid} canCreate={canCreate} prepare={prepare}
       create={() => { action.reset(); create([]); window.scrollTo(0, 0) }} cancel={cancel} /> :
       group ? <GrantGroupDetail data={data} group={group} now={now} editButton={editButton} disabled={action.busy} edit={() => {
         // Opening a local draft must not lose a click or focus when the

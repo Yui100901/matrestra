@@ -20,7 +20,7 @@ func snapshot(j work.Job, x *execution, plan api.GraphPlan, d domain.Dispatch) (
 	for _, n := range plan.Draft.Nodes {
 		if n.ID == x.Entry && n.Type == "engine.start" {
 			return contract.Task{Job: j, Actor: x.ActorRecord, Run: x.GraphRun, Step: d.Node.ID, Iteration: d.Iteration,
-				RetryExit75: d.Node.RetryExit75, Ports: n.Parameters, Parameters: slices.Clone(entry.Outputs), Inputs: slices.Clone(d.Inputs)}, nil
+				RetryExit75: d.Node.RetryExit75, Uses: outputUses(plan.Draft, d.Node.ID), Ports: n.Parameters, Parameters: slices.Clone(entry.Outputs), Inputs: slices.Clone(d.Inputs)}, nil
 		}
 	}
 	return contract.Task{}, work.ErrLease
@@ -89,12 +89,34 @@ func (s *Service) Install(providers ...Provider) error {
 	return nil
 }
 
+type outputChecker interface {
+	CheckOutputs(context.Context, *sql.Tx, access.Subject, api.GraphNode, []contract.OutputUse) []api.GraphIssue
+}
+
+func outputUses(d api.GraphDraft, id string) []contract.OutputUse {
+	var uses []contract.OutputUse
+	for _, n := range d.Nodes {
+		for _, in := range n.Inputs {
+			if in.Value != nil || in.From != id {
+				continue
+			}
+			optional := n.Type == "engine.end" && slices.ContainsFunc(n.Outputs, func(p api.GraphPort) bool { return p.Name == in.Name && !p.Required })
+			uses = append(uses, contract.OutputUse{Node: n.ID, Input: in.Name, Port: in.Port, Optional: optional})
+		}
+	}
+	return uses
+}
+
 // Validate provider-specific limits before preview or publication. Enabling
 // a module later must never turn a dynamic binding into a fixed authority.
-func (s *Service) compile(r *domain.Registry, d api.GraphDraft) (api.GraphPlan, []api.GraphIssue) {
+func (s *Service) compile(ctx context.Context, tx *sql.Tx, a access.Subject, r *domain.Registry, d api.GraphDraft) (api.GraphPlan, []api.GraphIssue) {
 	plan, issues := r.Compile(d)
 	for _, n := range plan.Draft.Nodes {
-		if local, ok := s.handlers[versionKey{n.Type, n.Version}].(localAdapter); ok {
+		handler := s.handlers[versionKey{n.Type, n.Version}]
+		if checker, ok := handler.(outputChecker); ok {
+			issues = append(issues, checker.CheckOutputs(ctx, tx, a, n, outputUses(plan.Draft, n.ID))...)
+		}
+		if local, ok := handler.(localAdapter); ok {
 			if reason := local.Validate(n); reason != "" {
 				issues = append(issues, api.GraphIssue{Node: n.ID, Field: "inputs", Reason: reason})
 			}

@@ -1,0 +1,48 @@
+name: Operations
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'api/ops.go'
+      - 'internal/modules/ops/**'
+      - 'internal/host/ops*'
+      - 'web/src/features/ops/**'
+      - 'web/tests/ops*.mjs'
+      - 'web/tests/pilot-ops*.mjs'
+      - 'testdata/acceptance/p4/Dockerfile'
+      - '.github/workflows/operations.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  ops-ssh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build disposable SSH hosts
+        run: docker build -t matrestra-pilot:ops - < testdata/acceptance/p4/Dockerfile
+      - name: Check batches and manual plans in both console builds
+        working-directory: web
+        env:
+          MATRESTRA_TEST_OPS_IMAGE: matrestra-pilot:ops
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build:ops
+          (cd .. && MATRESTRA_TEST_OPS_WEB=ops go test -tags ops -count=1 ./internal/host -run '^TestOpsRetireConsole$')
+          node tests/pilot-ops.mjs
+          npm run build:complete
+          (cd .. && MATRESTRA_TEST_OPS_WEB=complete go test -tags complete -count=1 ./internal/host -run '^TestOpsRetireConsole$')
+          MATRESTRA_TEST_OPS_TAG=complete node tests/pilot-ops.mjs --node-list

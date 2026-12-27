@@ -33,6 +33,8 @@ try {
     })
     const host = await api(page, url, 'nodes/save', { change: { action: 'create', name: '待核验', typeId: definition.id, version: 1,
       endpoints: [{ label: '主连接', host: '127.0.0.1', port: 22, transport: 'ssh', capabilities: [] }] } })
+    const second = await api(page, url, 'nodes/save', { change: { action: 'create', name: '第二台', typeId: definition.id, version: 1,
+      endpoints: [{ label: '主连接', host: '127.0.0.2', port: 22, transport: 'ssh', capabilities: [] }] } })
     await page.goto(url + '/console/ops')
     await button(page, '新建方案').click()
     await field(page, '方案名称').fill('首台验证')
@@ -40,7 +42,15 @@ try {
     await page.keyboard.press('Escape')
     await field(page, '各批数量').fill('1,2,2')
     assert.ok(await button(page, '预检执行').isDisabled())
-    await field(page, '各批数量').fill('1')
+    await choose(page, '运维主机', '第二台 · ' + second.id.slice(0, 6))
+    await page.keyboard.press('Escape')
+    await field(page, '各批数量').fill('1,1')
+    const order = page.getByRole('group', { name: '派发顺序' })
+    const ids = () => order.locator('code[title]').evaluateAll(c => c.map(el => el.title))
+    assert.deepEqual(await ids(), [host.id, second.id])
+    await button(order, '下移第 1 台').click()
+    assert.deepEqual(await ids(), [second.id, host.id])
+    await noOverflow(page)
     await choose(page, '操作类型', '写入文件')
     await field(page, '相对文件路径').fill('app/demo.conf')
     await field(page, '新文件内容').fill('value=2')
@@ -55,6 +65,18 @@ try {
     // A permissions refresh may remount the console at any time afterwards.
     await button(page, '取消').click()
     await button(page, '新建方案').waitFor()
+    // Invalid deep links must never open the first available result or
+    // let one valid target hide a conflicting one.
+    const calls = []
+    page.on('request', r => { if (/\/ops\/(detail|plan-runs|apply|preview)$/.test(r.url())) calls.push(r.url()) })
+    for (const query of ['?plan=a&plan=b', '?plan=a&run=b', '?run=a&run=a']) {
+      await page.goto(url + '/console/ops' + query)
+      await text(page, '无法定位方案或运行，请检查链接。').waitFor()
+      await button(page, '显示全部方案').click()
+      await button(page, '新建方案').waitFor()
+      assert.equal(new URL(page.url()).search, '')
+    }
+    assert.deepEqual(calls, [])
     await assign(admin, url, user.id, '维护分组', ['nodes.read', 'nodes.manage', 'nodes.groups', 'ssh.read', 'ssh.use'])
     const device = await api(page, url, 'nodes/types/publish', {
       definition: { name: '演示设备', kind: 'device', schema: { properties: [], events: [], actions: [] } },

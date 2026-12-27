@@ -3,8 +3,10 @@ import NextStep from '../../patterns/NextStep'
 import { DeliveryCheck, DeliveryLink, ServerSetup } from './Prerequisites'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Checkbox, Input, InputNumber, Select, Tag } from 'antd'
-import type { BuildHost, BuildProduct, BuildPage, BuildProfile, BuildResult, Project, ProjectDetail, ProjectUse } from '../../api/generated'
+import type { BuildHost, BuildPage, BuildProfile, BuildResult, Project, ProjectDetail, ProjectUse } from '../../api/generated'
 import { Client, reason } from '../../api/client'
+import { copyProfile, productIssues, productLabel } from '../../api/productPorts'
+import ProductEditor from './ProductEditor'
 import { newRequestId } from '../../api/requestId'
 import { useAction } from '../../patterns/useAction'
 import { LoadState, Panel } from '../../ui'
@@ -37,8 +39,8 @@ function BuildRecord({ v }: { v: BuildResult }) {
       <div>配置 <CopyableID value={v.profileId} label="复制配置编号" /> v{v.profileRevision} · {v.source} · 退出码 {v.exit}</div>
       {v.progress && <div>产物接收 · 已校验 {v.progress.completed} / {v.progress.total} 项 · {v.progress.received.toLocaleString('zh-CN')} 字节（含清单） · {v.progress.product}</div>}
       {v.failure && <Alert type="error" title={productErrors[v.failure] ?? '未能完成产物登记，请核对构建记录。'} />}
-      {v.capacity && <Alert type="error" title={capacityMessage(v.capacity)} />}
-      {v.artifacts?.map((id, i) => <div key={id}>{i ? '次产物' : '主产物'} <CopyableID value={id} label="复制产物编号" /></div>)}
+      {v.capacity && <Alert type="info" title="历史构建记录" description={capacityMessage(v.capacity)} />}
+      {v.artifacts?.map((id, i) => <div key={id}>{v.productNames?.[i] ?? (i ? '次产物' : '主产物')} <CopyableID value={id} label="复制产物编号" /></div>)}
       {v.repository && <div>仓库锁 <CopyableID value={v.repository} label="复制仓库锁定编号" /></div>}
       {v.status === 'review' && <span>执行中或回执未确认，核对实际副作用后再操作。</span>}
       {v.output && <div className={s.code}>输出 {v.output}</div>}
@@ -83,7 +85,8 @@ export default function Builds({ client, project, task = '' }: { client: Client,
   </div>
   const options = machines(detail)
   const products = draft?.products ?? []
-  const update = (i: number, item: BuildProduct) => { if (draft) edit({ ...draft, products: products.with(i, item) }) }
+  const issues = productIssues(products)
+  const original = page.profiles.find(p => p.id === draft?.id)
   const first = options[0]
   const machine = options.find(o => o.value === draft?.machine.reference)
   const before = page.profiles.find(p => p.id === review?.id)
@@ -99,7 +102,7 @@ export default function Builds({ client, project, task = '' }: { client: Client,
       <Button disabled={!!draft} onClick={() => { refresh(revision + 1); if (task) exact.reload() }}>刷新构建</Button>
     </div>}>
       <div className={s.stack}>
-        <Capacity key={draft ? 'draft-' + products.map(p => p.kind).join() : 'preview'} client={client} projectId={project.id}
+        <Capacity key={draft ? 'draft-' + draft.id : 'preview'} client={client} projectId={project.id}
           declared={draft ? products : undefined} />
         {!page.canConfigure && !page.profiles.length && <NextStep kind="readonly" message="需要项目构建配置权限才能新建配置，请联系项目管理员。"
           action={<DeliveryCheck project={project.id} check="build_hosts" />} />}
@@ -112,8 +115,15 @@ export default function Builds({ client, project, task = '' }: { client: Client,
             {v.retrySafe && <Tag>允许安全重试</Tag>}
             <div>{options.find(o => o.value === v.machine.reference)?.label ?? '引用需复核'}</div>
             <div className={s.code}>{version(v)}</div>
+            {v.products?.length ? <details>
+              <summary>{v.products.length} 项产物 · {v.products.map(p => p.name).slice(0, 3).join('、')}{v.products.length > 3 && '…'}</summary>
+              {v.products.map(p => <div key={p.name} className={s.code}>{productLabel(p)}</div>)}
+            </details> : <span className={s.muted}>不导出产物</span>}
           </div>
-          {page.canConfigure && <Button onClick={() => { clear(); edit(v) }}>编辑配置</Button>}
+          {page.canConfigure && <div className={s.actions}>
+            <Button onClick={() => { clear(); edit(v) }}>编辑配置</Button>
+            <Button onClick={() => { clear(); renew(newRequestId()); edit(copyProfile(v)) }}>复制配置</Button>
+          </div>}
         </div>)}
         {draft && <div className={s.stack}>
           <div className={s.fields}>
@@ -132,23 +142,14 @@ export default function Builds({ client, project, task = '' }: { client: Client,
             已核实脚本可安全重复执行，允许执行图为退出码 75 启用重试
           </Checkbox>
           {draft.retrySafe && <Alert type="warning" title="仅用于无外部副作用的构建。请勿用于发布、数据写入或凭据作业。执行图中还需单独启用。" />}
-          {products.map((p, i) => <div key={i} className={s.fields}>
-            <label className={s.field}>{i ? '次产物' : '主产物'}别名<Input aria-label={'产物别名' + i} placeholder="app" value={p.name} maxLength={40} onChange={e => update(i, { ...p, name: e.target.value })} /></label>
-            <div className={s.field}>类型<Select aria-label={'产物类型' + i} options={[{ value: 'file', label: '文件' }, { value: 'directory', label: '目录' }]}
-              value={p.kind} onChange={kind => update(i, { ...p, kind })} /></div>
-            <label className={s.field}>工作区相对路径<Input aria-label={'产物路径' + i} value={p.path} placeholder="out/app" onChange={e => update(i, { ...p, path: e.target.value })} /></label>
-            <Button onClick={() => edit({ ...draft, products: products.filter((_, j) => i !== j) })}>移除产物</Button>
-          </div>)}
-          <div className={s.actions}>
-            <Button disabled={products.length >= 2} onClick={() => edit({ ...draft, products: [...products, { kind: 'file', path: '', name: '' }] })}>登记构建产物</Button>
-            <span className={s.muted}>可选。添加后可在上方按产物顺序试算容量。</span>
-          </div>
+          <ProductEditor products={products} previous={original?.products} issues={issues}
+            update={products => edit({ ...draft, products })} />
           <div className={s.note}>保存配置不会运行脚本。构建只使用登记的隔离机和非特权账号。工作目录、只读参数清单和输出路径见《项目 Shell 构建》部署说明。请勿写入明文凭据。</div>
           <div className={s.actions}>
             {error && <Alert type="error" title={error} />}
-            <Button type="primary" loading={busy} disabled={!draft.name.trim() || !draft.script.trim() || !machine || products.some(v => !/^[a-z][a-z0-9_]{0,39}$/.test(v.name) || !v.path)}
+            <Button type="primary" loading={busy} disabled={!draft.name.trim() || !draft.script.trim() || !machine || issues.some(v => v.name || v.path)}
               onClick={() => {
-                if (!machine) return
+                if (!machine || issues.some(v => v.name || v.path)) return
                 const profile = { ...draft, machine: machine.use }
                 if (profile.id) void run(async () => confirm({ profile, host: await client.call('deliveryBuildPreview', profile) }))
                 else void run(() => save(profile))

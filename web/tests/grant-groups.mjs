@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
+import { checkWhileReading, observeDirectory } from './authorization-checks.mjs'
 import { checkGroupStart } from './grant-group-start.mjs'
 import { checkGroupDevice } from './grant-group-device.mjs'
 import { api, bootstrap, member, enable, assign, box, button, text, field, choose, noOverflow, settledDialog } from './live.mjs'
@@ -31,6 +32,7 @@ try {
       await button(dialog, name).click()
       await dialog.waitFor({ state: 'hidden' })
     }
+    await observeDirectory(admin)
     await admin.goto(url + '/console/grants')
     await admin.getByRole('link', { name: '管理授权组', exact: true }).click()
     await button(admin, '新建授权组').click()
@@ -74,6 +76,15 @@ try {
     await button(admin, '移除范围').first().click()
     await noOverflow(admin)
     await button(admin, '预览组授权').click()
+    // Beta appears in the original, proposed and affected scopes. Restore
+    // only the row the operator opened, even after a failed check and retry.
+    const impact = await settledDialog(admin)
+    const proposed = impact.locator('dl > div').filter({ hasText: '提交后范围' })
+    await proposed.locator('summary').click()
+    await button(proposed, '复制完整范围').waitFor()
+    await checkWhileReading(admin, impact, '确认提交', ['一线支持', 'beta'], true)
+    assert.equal(await impact.locator('details[open]').count(), 1)
+    assert.deepEqual(await proposed.locator('code').allTextContents(), ['B', 'test', 'B1', 'beta'])
     const update = admin.waitForResponse(url + '/api/v1/iam/groups/update')
     await confirm('确认提交')
     assert.equal((await update).status(), 200)

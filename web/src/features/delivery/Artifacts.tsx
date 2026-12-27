@@ -59,6 +59,7 @@ export default function Artifacts({ client, project, id }: { client: Client, pro
         {page.items.map(v => <div key={v.id} className={s.row}>
           <div className={s.grow}>
             <strong>{v.product.name}</strong>　<Tag>{labels[v.product.kind]}</Tag>{v.platform}
+            <div className={s.code}>{v.product.path}</div>
             <div>{v.bytes} 字节 · {stamp(v.createdAt)}</div>
             <div>产物 <CopyableID value={v.id} label="复制产物编号" /></div>
             <div>SHA-256 <CopyableID value={v.digest} label="复制产物摘要" /></div>
@@ -100,7 +101,7 @@ export default function Artifacts({ client, project, id }: { client: Client, pro
         reload()
       }} close={() => confirm(undefined)}>
       <div className={s.note}>
-        <strong>{project.name} · {review.product.name}</strong> · {review.bytes} 字节 · {stamp(review.createdAt)}
+        <strong>{project.name} · {review.product.name} · {review.product.path}</strong> · {review.bytes} 字节 · {stamp(review.createdAt)}
         <div className={s.code}>位置 {review.location} · 构建 {review.buildId}</div>
         <div className={s.code}>原件 {review.id} · SHA-256 {review.digest}</div>
       </div>

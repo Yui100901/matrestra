@@ -192,6 +192,7 @@ try {
     await viewer.waitForURL(url + '/console/services')
     await button(viewer, '服务详情').click()
     await text(viewer, '已恢复').waitFor()
+    await button(viewer, '返回服务监控').click()
     await field(viewer, '筛选服务').fill('不存在的负责人')
     await text(viewer, '当前条件没有匹配结果').waitFor()
     assert.equal(await button(viewer, '刷新观测').count(), 0)

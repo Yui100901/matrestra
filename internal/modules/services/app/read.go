@@ -75,6 +75,37 @@ func get(ctx context.Context, tx *sql.Tx, space, id string) (record, error) {
 	return r, nil
 }
 
+// Directory health reflects each current address's last observation. An
+// incident may still be below threshold or muted during maintenance, so
+// counting alerts alone is not enough. A newly added address is pending.
+func health(total int, observations []api.ServiceObservation) (string, int64) {
+	var last int64
+	failed, offline, unavailable := false, false, false
+	for _, v := range observations {
+		last = max(last, v.At)
+		switch {
+		case v.Quality == "unavailable":
+			unavailable = true
+		case v.Cause == "unreachable":
+			offline = true
+		case v.Quality != "good" || v.Cause != "":
+			failed = true
+		}
+	}
+	switch {
+	case offline:
+		return "offline", last
+	case failed:
+		return "unhealthy", last
+	case unavailable:
+		return "unavailable", last
+	case len(observations) < total || total == 0:
+		return "pending", last
+	default:
+		return "healthy", last
+	}
+}
+
 func (s *Service) List(ctx context.Context) (api.ServicesPage, error) {
 	out := api.ServicesPage{Items: []api.ServiceSummary{}, Sources: []string{"http", "https"}}
 	err := s.Run(ctx, "services.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
@@ -90,16 +121,19 @@ func (s *Service) List(ctx context.Context) (api.ServicesPage, error) {
 		slices.Sort(out.Sources)
 		rows, err := tx.QueryContext(ctx, `SELECT s.policy,
   (SELECT count(*) FROM service_incidents i WHERE i.space_id=s.space_id AND i.service_id=s.id AND i.closed_at=0 AND json_extract(i.incident,'$.state') IN ('open','muted')),
-  COALESCE((SELECT max(o.at) FROM service_observations o WHERE o.space_id=s.space_id AND o.service_id=s.id),0)
+  (SELECT json_group_array(json(CAST(o.sample AS TEXT))) FROM service_observations o
+   WHERE o.seq IN (
+    SELECT max(r.seq) FROM service_observations r
+    WHERE r.space_id=s.space_id AND r.service_id=s.id GROUP BY r.target))
   FROM service_records s WHERE s.space_id=? ORDER BY s.name,s.id`, a.Space)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var raw []byte
+			var raw, samples []byte
 			var summary api.ServiceSummary
-			if err := rows.Scan(&raw, &summary.Alerts, &summary.LastAt); err != nil {
+			if err := rows.Scan(&raw, &summary.Alerts, &samples); err != nil {
 				return err
 			}
 			var v api.ServicePolicy
@@ -109,6 +143,16 @@ func (s *Service) List(ctx context.Context) (api.ServicesPage, error) {
 			if !allow(contract.Scope(v.ID)) {
 				continue
 			}
+			var latest []api.ServiceObservation
+			if err := json.Unmarshal(samples, &latest); err != nil {
+				return err
+			}
+			// Keep prior addresses in history but exclude them from the current
+			// health and time. IDs are immutable for an address and never reused.
+			current := slices.DeleteFunc(latest, func(o api.ServiceObservation) bool {
+				return !slices.ContainsFunc(v.Addresses, func(addr api.ServiceAddress) bool { return addr.ID == o.Target })
+			})
+			summary.Health, summary.LastAt = health(len(v.Addresses), current)
 			summary.ID, summary.Name, summary.Owner = v.ID, v.Name, v.Owner
 			summary.Addresses, summary.Revision, summary.Enabled = len(v.Addresses), v.Revision, v.Enabled
 			out.Items = append(out.Items, summary)

@@ -70,18 +70,38 @@ async function completed(page, url, runId) {
   assert.fail('run timed out')
 }
 
+async function serviceHost(page, url, node, label) {
+  const policy = await api(page, url, 'services/apply', { policy: {
+    name: label + '连通性', owner: '运维', intervalSeconds: 60, failures: 2, enabled: false,
+    addresses: [{ source: 'ssh', label: '手动探测', target: node.id, timeoutMs: 2000 }],
+  } })
+  assert.ok(policy.addresses[0].sourceRevision > 0)
+  const open = page.getByRole('link', { name: '查看服务器', exact: true })
+  await page.goto(url + '/console/services?service=' + policy.id)
+  await open.click()
+  await button(page, '返回服务监控').waitFor()
+  assert.equal(new URL(page.url()).searchParams.get('node'), node.id)
+  await button(page, '返回服务监控').click()
+  await open.waitFor()
+  assert.equal(new URL(page.url()).searchParams.get('service'), policy.id)
+  await noOverflow(page)
+}
+
 async function routine(page, url, node, name) {
   await start(page, url, name, node)
   const before = await api(page, url, 'ops')
   const { receipt: { planId } } = await directOps(page, '保存方案')
   assert.ok(planId)
+  await page.getByText('当前没有可见的批次。保存手动方案不会自动执行。', { exact: true }).waitFor()
+  assert.equal(new URL(page.url()).searchParams.get('plan'), planId)
+  await noOverflow(page)
   const current = async () => (await api(page, url, 'ops')).plans.find(p => p.definition.id === planId)
   const open = async () => {
     await page.goto(url + '/console/ops?plan=' + planId)
-    await button(page, '查看方案').click()
+    await button(page, '编辑与执行').click()
   }
   assert.equal((await current()).nextAt, 0)
-  await open()
+  await button(page, '编辑与执行').click()
   await field(page, '方案名称').fill(name + '修改')
   await directOps(page, '保存方案')
   assert.equal((await current()).definition.revision, 2)
@@ -150,7 +170,7 @@ export async function manualOps(browser, host, tag, enrollment) {
     const actor = await member(root, user, url, 'opsmember', '模拟维护员', 'default')
     await assign(root, url, actor.id, '维护排班', ['nodes.types', 'nodes.define', 'nodes.create', 'nodes.read', 'nodes.manage',
       'ssh.read', 'ssh.manage', 'ssh.use', 'ssh.observe', 'ssh.trust', 'vault.use', 'vault.manage',
-      'ops.read', 'ops.command', 'ops.file_read', 'ops.schedule'])
+      'services.read', 'services.create', 'ssh.probe', 'ops.read', 'ops.command', 'ops.file_read', 'ops.schedule'])
     const errors = []
     for (const [page, login, label] of [[user, actor.password, '普通成员'], [root, password, '安装管理员']]) {
       page.setDefaultTimeout(25000)
@@ -160,6 +180,7 @@ export async function manualOps(browser, host, tag, enrollment) {
       const { register } = await enrollment(page, url, { id: member.id, password: login }, label)
       const name = label + '主机'
       const node = { name, id: await register(name, host) }
+      await serviceHost(page, url, node, label)
       assert.equal((await api(page, url, 'me/authenticator')).enabled, false)
       await routine(page, url, node, label)
       const { secret } = await api(page, url, 'me/authenticator/begin', { password: login })

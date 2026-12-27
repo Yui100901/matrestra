@@ -53,9 +53,15 @@ func Targets(ctx context.Context, tx *sql.Tx, space string) ([]module.Target, er
 	return out, rows.Err()
 }
 func get(ctx context.Context, tx *sql.Tx, space, id string) (Collection, error) {
+	return getSummary(ctx, tx, space, id, &api.LogSummary{})
+}
+
+// Keep activity outside Collection. It is not part of the frozen authority
+// shared by subscriptions and must not invalidate a live cursor.
+func getSummary(ctx context.Context, tx *sql.Tx, space, id string, v *api.LogSummary) (Collection, error) {
 	var c Collection
 	var raw, actor []byte
-	err := tx.QueryRowContext(ctx, "SELECT source,actor,identity FROM log_sources WHERE space_id=? AND id=?", space, id).Scan(&raw, &actor, &c.Identity)
+	err := tx.QueryRowContext(ctx, "SELECT source,actor,identity,attempted_at,collected_at,collection_state FROM log_sources WHERE space_id=? AND id=?", space, id).Scan(&raw, &actor, &c.Identity, &v.AttemptedAt, &v.CollectedAt, &v.CollectionState)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, access.ErrDenied
 	}
@@ -122,11 +128,13 @@ func (s *Service) List(ctx context.Context) (api.LogSources, error) {
 			if !allow(sc) {
 				continue
 			}
-			c, err := get(ctx, tx, a.Space, t.Object.ID)
+			var v api.LogSummary
+			c, err := getSummary(ctx, tx, a.Space, t.Object.ID, &v)
 			if err != nil {
 				return err
 			}
-			v := api.LogSummary{LogSource: c.Source, CanManage: s.Demand(ctx, tx, "logs.manage", sc) == nil}
+			v.LogSource = c.Source
+			v.CanManage = s.Demand(ctx, tx, "logs.manage", sc) == nil
 			p, err := s.provider(ctx, tx, c.Source.Kind)
 			if err == nil {
 				check, err := p.Resource(ctx, tx, a.Space, c.Source)
@@ -136,6 +144,19 @@ func (s *Service) List(ctx context.Context) (api.LogSources, error) {
 				v.Available = s.collectible(ctx, tx, c) == nil
 			} else if !v.CanManage {
 				continue
+			}
+			switch {
+			case !v.Enabled:
+				v.CollectionState = "disabled"
+			case err != nil:
+				v.CollectionState = "unavailable"
+			case !v.Available:
+				v.CollectionState = "denied"
+			case v.CollectionState == "":
+				v.CollectionState = "pending"
+			}
+			if !v.Available {
+				v.AttemptedAt, v.CollectedAt = 0, 0
 			}
 			v.CanFilter = s.Demand(ctx, tx, "logs.filter", sc) == nil
 			v.CanExport = s.Demand(ctx, tx, "logs.export", sc) == nil
@@ -263,7 +284,7 @@ func (s *Service) Apply(ctx context.Context, in api.LogApply) (api.LogSource, er
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO log_sources(space_id,id,revision,kind,target,selector,source,actor,identity) VALUES(?,?,?,?,?,?,?,?,?)
- ON CONFLICT(space_id,id) DO UPDATE SET revision=excluded.revision,source=excluded.source,actor=excluded.actor,identity=excluded.identity`, a.Space, out.ID, out.Revision, out.Kind, out.Target, out.Selector, raw, actor, d.After.Identity)
+ ON CONFLICT(space_id,id) DO UPDATE SET revision=excluded.revision,source=excluded.source,actor=excluded.actor,identity=excluded.identity,attempted_at=0,collected_at=0,collection_state=''`, a.Space, out.ID, out.Revision, out.Kind, out.Target, out.Selector, raw, actor, d.After.Identity)
 		if err != nil {
 			return err
 		}

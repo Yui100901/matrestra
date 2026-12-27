@@ -63,8 +63,15 @@ docker network create --internal "${labels[@]}" "$LAB" >/dev/null
 targets=(build test prod1 prod2)
 for target in "${targets[@]}"; do
   openssl rand -hex 24 >"${target}.pwd"
-  docker run --detach --name "$LAB-$target" --hostname "$target" --network "$LAB" --network-alias "$target" "${labels[@]}" --cpus=1 --memory 512m --pids-limit 100 "$image" sh -ec 'ssh-keygen -A; exec /usr/sbin/sshd -D -e -o PermitRootLogin=no -o AllowUsers=ci -o DisableForwarding=yes -o PasswordAuthentication=yes -o UsePAM=no -o HostKey=/etc/ssh/ssh_host_ed25519_key' >/dev/null
+  mounts=()
+  if [[ $mode == streams && $target == test ]]; then
+    mounts=(--tmpfs /srv/limited:rw,nosuid,nodev,noexec,size=2m,mode=0700)
+  fi
+  docker run --detach "${mounts[@]}" --name "$LAB-$target" --hostname "$target" --network "$LAB" --network-alias "$target" "${labels[@]}" --cpus=1 --memory 512m --pids-limit 100 "$image" sh -ec 'ssh-keygen -A; exec /usr/sbin/sshd -D -e -o PermitRootLogin=no -o AllowUsers=ci -o DisableForwarding=yes -o PasswordAuthentication=yes -o UsePAM=no -o HostKey=/etc/ssh/ssh_host_ed25519_key' >/dev/null
   printf 'ci:%s\n' "$(cat "${target}.pwd")" | docker exec -i "$LAB-$target" chpasswd
+  if (( ${#mounts[@]} )); then
+    docker exec "$LAB-$target" chown ci:ci /srv/limited
+  fi
   docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}:22' "$LAB-$target" >"$target.addr"
   for attempt in {1..50}; do
     docker exec "$LAB-$target" test -f /etc/ssh/ssh_host_ed25519_key.pub && break
@@ -83,8 +90,8 @@ PROBE
 done
 if [[ $mode == streams ]]; then
   export MATRESTRA_P4_FIXTURE="$root"
-  "$suite" -test.v -test.run '^TestOptInP4(Build|Artifacts|Deploy|Release|LargeSource|LargeProducts)$' -test.count=1 -test.timeout=10m | tee result.log
-  for case_name in Build Artifacts Deploy Release LargeSource LargeProducts; do
+  "$suite" -test.v -test.run '^TestOptInP4(Build|Artifacts|Deploy|Release|LargeSource|LargeProducts|NamedProducts|TargetFull)$' -test.count=1 -test.timeout=10m | tee result.log
+  for case_name in Build Artifacts Deploy Release LargeSource LargeProducts NamedProducts TargetFull; do
     grep -q "^--- PASS: TestOptInP4$case_name " result.log
   done
   exit 0

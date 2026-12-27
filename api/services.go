@@ -89,6 +89,7 @@ type ServiceSummary struct {
 	Enabled   bool   `json:"enabled"`
 	Addresses int    `json:"addresses"`
 	Alerts    int    `json:"alerts"`
+	Health    string `json:"health"`
 	LastAt    int64  `json:"lastAt"`
 }
 type ServicesPage struct {

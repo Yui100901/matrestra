@@ -1,6 +1,9 @@
 import { useState } from 'react'
-import { Alert, Button, Checkbox, Input, Select, Switch, Tag } from 'antd'
-import CopyableID from '../../patterns/CopyableID'
+import { Alert, Button, Checkbox, Input, Select, Switch } from 'antd'
+import Directory from './Directory'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
+import { labels, scope } from './sources'
+import { SourceDetail } from './Source'
 import type { LogSource, LogSummary } from '../../api/generated'
 import NextStep from '../../patterns/NextStep'
 import { LoadState, PageHeader, Panel } from '../../ui'
@@ -14,16 +17,31 @@ import { RunSummary, validRunTarget } from './RunTarget'
 import Viewer from './Viewer'
 import s from '../../patterns/Fields.module.css'
 
-const labels: Record<string, string> = { service: '服务观测', file: '主机文件', journal: '系统日志', task: '执行图任务', operation: '运维输出', build: '构建输出', container: '容器', device: '设备' }
 const picks: Record<string, string> = { file: '/var/log/app/main.log', journal: 'example.service', device: '日志事件键，例如 log', container: '容器标识' }
 const fresh = (): LogSource => ({ id: '', revision: 0, name: '', kind: 'service', target: '', selector: '', enabled: false })
 
 export default function Logs({ account, client }: Context) {
+  const { params, returnPath } = useNavigation()
   const create = account.permissions.includes('logs.create')
-  const list = useRead(client, 'logSources')
+  const [revision, refresh] = useState(0)
+  const list = useRead(client, 'logSources', true, String(revision))
   const { busy, run, error, clear } = useAction()
   const [draft, edit] = useState<LogSource>()
-  const [source, watch] = useState<LogSummary>()
+  const [reading, watch] = useState<Pick<LogSummary, 'id' | 'revision'>>()
+  const { items, source, title, missing } = scope(params, list.data?.items ?? [])
+  const shortcut = items.find(v => v.id === reading?.id)
+  const detail = source ?? shortcut
+  const viewing = detail?.available && detail.id === reading?.id && detail.revision === reading.revision
+  const scoped = !!title || params.has('source') || missing
+  function view(item: LogSummary) {
+    watch({ id: item.id, revision: item.revision })
+    report('')
+    window.scrollTo(0, 0)
+  }
+  function stop() {
+    watch(undefined)
+    void list.reload()
+  }
   const [review, confirm] = useState<LogSource>()
   const [status, report] = useState('')
   useDraft(!!draft)
@@ -50,7 +68,10 @@ export default function Logs({ account, client }: Context) {
   }
   return <div className={s.stack}>
     <PageHeader title="统一日志" description="多人共享同一采集源，按当前账号权限显示脱敏记录。"
-      actions={!draft && create && <Button type="primary" onClick={() => start(fresh())}>登记日志源</Button>} />
+      actions={!draft && <div className={s.actions}>
+        {list.data && scoped && returnPath !== '/console/logs' && <PageLink to="logs" label="全部日志源" />}
+        {!detail && create && !missing && <Button type="primary" onClick={() => start(fresh())}>登记日志源</Button>}
+      </div>} />
     {list.error && <NextStep kind="error" message={list.error} retry={list.reload} />}
     {status && <Alert showIcon type="success" title={status} />}
     {draft ? <Panel title="采集设置">
@@ -91,25 +112,27 @@ export default function Logs({ account, client }: Context) {
           <Button disabled={busy} onClick={() => edit(undefined)}>取消</Button>
         </div>
       </div>
-    </Panel> : <div className={s.columns}>
-      <Panel title="日志来源" extra={<Button onClick={() => { watch(undefined); void list.reload() }}>刷新</Button>}>
-        {list.data ? list.data.items.length ? list.data.items.map(v => <div key={v.id} className={s.row}>
-          <div className={s.grow}>
-            <strong>{v.name}</strong> · {labels[v.kind]}
-            <div className={s.code}>{v.target} {v.selector}</div>
-            {v.kind === 'device' && v.available && v.canFilter && <div>执行图引用 <CopyableID value={v.id + '@' + v.revision} label="复制日志源及修订" />
-              {v.notifyCollector && <Tag>采集人接收通知</Tag>}</div>}
-            {!v.available && <Tag color="orange">{v.enabled ? '请核对采集授权或模块' : '已停用'}</Tag>}
-          </div>
-          {v.available && <Button onClick={() => watch(v)}>查看日志</Button>}
-          {v.canManage && <Button onClick={() => start(v)}>设置</Button>}
-        </div>) : create ?
-          <NextStep kind="empty" message="先选择来源类型，再选择有权查看的目标或填写标识。可先保存，之后再启用采集。"
-            action={<Button onClick={() => start(fresh())}>设置第一个来源</Button>} /> :
-          <NextStep kind="readonly" message="请联系管理员分配日志读取范围，登记来源还需要日志源登记权限。" /> : !list.error && <LoadState state="loading" />}
+    </Panel> : <>
+      <Panel title={detail ? '日志源详情' : title ?? '日志来源'}
+        extra={<Button onClick={() => { watch(undefined); refresh(n => n + 1) }}>刷新</Button>}>
+        {!list.data ? !list.error && <LoadState state="loading" /> : missing ?
+          <NextStep kind="readonly" message="未找到可见日志源，请核对链接、采集范围与读取权限。" /> :
+          detail ? <div className={s.stack}>
+            <SourceDetail item={detail} client={client} account={account} />
+            <div className={s.actions}>
+              {detail.available && !viewing && <Button type="primary" onClick={() => view(detail)}>查看日志</Button>}
+              {detail.canManage && <Button onClick={() => start(detail)}>设置</Button>}
+              {!source && !viewing && <Button onClick={stop}>返回来源列表</Button>}
+            </div>
+          </div> :
+          items.length ? <Directory items={items} watch={view} edit={start} client={client} account={account} /> : create ?
+            <NextStep kind="empty" message="先选择来源类型，再选择有权查看的目标或填写标识。可先保存，之后再启用采集。"
+              action={<Button onClick={() => start(fresh())}>设置第一个来源</Button>} /> :
+            <NextStep kind="readonly" message="请联系管理员分配日志读取范围，登记来源还需要日志源登记权限。" />}
       </Panel>
-      {source && <Viewer key={source.id} client={client} source={source} close={() => watch(undefined)} />}
-    </div>}
+      {detail && viewing && <Viewer key={detail.id + '@' + detail.revision} client={client} source={detail}
+        close={stop} reload={list.reload} />}
+    </>}
     {review && <Sensitive client={client} title="确认日志来源"
       danger={review.enabled ? '同时有日志及目标读取权的成员可通过你的采集身份读取脱敏内容。' : '停用后所有订阅失效，重新授权后才能读取。'}
       acknowledge={() => client.call('logReview', { source: review })}

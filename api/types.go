@@ -90,6 +90,7 @@ var Endpoints = []Endpoint{
 	{"deliveryPrune", "POST", "/api/v1/delivery/artifacts/prune", Done{}, ArtifactApply{}},
 
 	{"deliveryBuilds", "POST", "/api/v1/delivery/builds", BuildPage{}, ProjectRef{}},
+	{"deliveryBuildProducts", "POST", "/api/v1/delivery/builds/products", []BuildProductSet{}, BuildProductQuery{}},
 	{"releaseReviews", "POST", "/api/v1/delivery/reviews", ReviewPage{}, ReviewQuery{}},
 	{"deliveryTasks", "POST", "/api/v1/delivery/tasks", TaskPage{}, TaskQuery{}},
 	{"deliveryBuildDetail", "POST", "/api/v1/delivery/builds/detail", BuildResult{}, ProjectBuildRef{}},
@@ -116,6 +117,7 @@ var Endpoints = []Endpoint{
 	{"opsReview", "POST", "/api/v1/ops/review", Ticket{}, OpsReview{}},
 	{"opsApply", "POST", "/api/v1/ops/apply", OpsReceipt{}, OpsApply{}},
 	{"opsDetail", "POST", "/api/v1/ops/detail", OpsDetail{}, OpsRef{}},
+	{"opsPlanRuns", "POST", "/api/v1/ops/plan-runs", OpsPlanPage{}, OpsPlanQuery{}},
 
 	{"logRenew", "POST", "/api/v1/logs/renew", Done{}, LogCursor{}},
 
