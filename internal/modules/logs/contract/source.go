@@ -2,7 +2,11 @@
 // never contain provider coordinates, file names or journal positions.
 package contract
 
-import "github.com/Yui100901/matrestra/api"
+import (
+	"strings"
+
+	"github.com/Yui100901/matrestra/api"
+)
 
 func Scope(v api.LogSource) api.Scope {
 	return api.Scope{Project: "logs", Environment: v.Kind, Node: v.Target, Object: v.ID}
@@ -16,6 +20,13 @@ type Cursor struct {
 	Offset          int64
 	Epoch, Bookmark string
 }
+
+// ValidHost validates the stored checkpoint before either SSH transport uses it.
+func (c Cursor) ValidHost() bool {
+	return c.Offset >= 0 && len(c.Epoch) <= 256 && len(c.Bookmark) <= 1024 &&
+		!strings.ContainsAny(c.Bookmark, "\x00\r\n")
+}
+
 type Entry struct {
 	At   int64
 	Text string

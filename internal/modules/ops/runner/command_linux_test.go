@@ -48,3 +48,38 @@ func TestLocalCommandStreams(t *testing.T) {
 		t.Fatal("missing timeout receipt")
 	}
 }
+
+func TestFixedDiagnostic(t *testing.T) {
+	for _, tool := range []string{"timeout", "env"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip("optional tool missing", tool)
+		}
+	}
+	p := Diagnostic()
+	for _, tc := range []struct {
+		body string
+		exit int
+	}{
+		{"run kernel\n", 0}, {"check kernel\n", 0},
+		{"run kernel; echo forged\n", 125}, {"run kernel\nrun disk\n", 125},
+		{"run kernel\npartial", 125}, {"run /usr/bin/date\n", 125}, {"bad kernel\n", 125},
+	} {
+		cmd := exec.CommandContext(t.Context(), "/bin/sh", "-c", p.Command())
+		cmd.Stdin = strings.NewReader(tc.body)
+		out, err := cmd.Output()
+		if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != tc.exit {
+			t.Fatal("unexpected exit", tc.body, err)
+		}
+		want := p.Ready + "\n"
+		if tc.body == "run kernel\n" {
+			kernel, err := exec.Command("/usr/bin/uname", "-sr").Output()
+			if err != nil {
+				t.Fatal(err)
+			}
+			want += string(kernel)
+		}
+		if string(out) != want {
+			t.Fatal("unexpected diagnostic output", tc.body, string(out))
+		}
+	}
+}

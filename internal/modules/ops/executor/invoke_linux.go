@@ -8,7 +8,6 @@ import (
 	"os/exec"
 	"slices"
 	"time"
-	"unicode/utf8"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/ops/domain/constraints"
@@ -53,16 +52,6 @@ func Invoke(input io.Reader, output io.Writer) error {
 	return json.NewEncoder(output).Encode(result)
 }
 
-func captured(data []byte) string {
-	if len(data) > target.LogLimit {
-		return "[输出超限]"
-	}
-	if !utf8.Valid(data) {
-		return "[已脱敏]"
-	}
-	return string(data)
-}
-
 func command(req wire.Request, result *api.OpsResult) error {
 	if unix.Access(req.Args[0], unix.X_OK) != nil {
 		result.Status, result.Exit = "blocked", -1
@@ -87,7 +76,7 @@ func command(req wire.Request, result *api.OpsResult) error {
 	} else if code != 0 {
 		result.Status, result.Retryable = "failed", code == 75
 	}
-	result.Output, result.Stderr = captured(stdout), captured(stderr)
+	result.Output, result.Stderr = stdout.Text(), stderr.Text()
 	result.DurationMs = max(1, time.Since(started).Milliseconds())
 	return nil
 }

@@ -53,3 +53,21 @@ func TestCommandOptionsAndFrozenCompatibility(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyBuiltinsUseShell(t *testing.T) {
+	cfg, err := New("", `{"custom":{"args":["/usr/bin/uname","-sr"],"readOnly":true,"description":"custom"}}`, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range cfg.Names() {
+		args, timeout := cfg.arguments(id, "")
+		if simple(id, "", args, timeout) != (id != "custom") ||
+			simple(id, "extra", args, timeout) || simple(id, "", args, 1) ||
+			simple(id, "", append(args, "-a"), timeout) {
+			t.Fatal("wrong transport for", id)
+		}
+	}
+	if simple("kernel", "", nil, 8) || simple("unknown", "", nil, 8) {
+		t.Fatal("empty argv routed to shell")
+	}
+}

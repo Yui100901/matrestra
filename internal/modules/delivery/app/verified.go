@@ -12,6 +12,17 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
+// TargetScope only locates a target's resources for an in-process permission
+// check. It grants no access. A collector must still use VerifiedTarget.
+func TargetScope(ctx context.Context, tx *sql.Tx, space, id string) (api.DeployConfig, error) {
+	dst, err := loadDestination(ctx, tx, space, id)
+	if err != nil {
+		return api.DeployConfig{}, access.ErrDenied
+	}
+	v := dst.Target
+	return api.DeployConfig{ID: v.ID, Revision: v.Revision, ProjectID: v.ProjectID, Machine: api.ProjectUse{Target: v.Machine.Target}}, nil
+}
+
 // VerifiedTarget is for trusted host adapters. Resolve an existing target
 // under the same handover, project, SSH identity and credential gates as a
 // file deployment. The consumer must also enforce its own stage policy.

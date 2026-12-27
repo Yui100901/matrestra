@@ -29,9 +29,7 @@ func New(root, extra string, lifecycle bool) (Config, error) {
 	if root == "" {
 		root = "/var/lib/matrestra/ops"
 	}
-	c := Config{Root: root, Lifecycle: lifecycle, Commands: map[string][]string{
-		"uptime": {"/usr/bin/uptime"}, "kernel": {"/usr/bin/uname", "-sr"}, "disk": {"/usr/bin/df", "-Pk", "/"},
-	}}
+	c := Config{Root: root, Lifecycle: lifecycle, Commands: builtins()}
 	invalid := errors.New("invalid operations policy")
 	if !constraints.ValidRoot(root) {
 		return c, invalid
@@ -62,6 +60,12 @@ func (c Config) Invoke(client remote.Session, call app.Call) (api.OpsResult, err
 		request.Args, request.Timeout = c.arguments(d.Command, d.Preset)
 		if len(request.Args) == 0 {
 			return api.OpsResult{}, remote.ErrRemote
+		}
+		if simple(d.Command, d.Preset, request.Args, request.Timeout) {
+			result, err := diagnose(client, d.Command, call.Check)
+			if err != remote.ErrUnavailable {
+				return result, err
+			}
 		}
 	case "restart", "offline":
 		if !c.Lifecycle {

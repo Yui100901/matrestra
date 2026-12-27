@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"os"
 	"path"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -71,10 +72,10 @@ name="$root/app.log"
 test ! -L "$name"
 case "$action" in
     init) set -C; printf 'first\npassword=unsafe\n' >"$name" ;;
-    event1|event2)
+    event1|event2|burst)
         unit="${root##*/}.service"
         if [ "$journal_fixture" = 1 ]; then
-            # Isolated container without a service manager. Import two
+            # Isolated container without a service manager. Import fixed
             # records for the real journalctl to read by unit and cursor.
             /usr/local/bin/matrestra-test-journal "$unit" "$action"
         else
@@ -82,7 +83,14 @@ case "$action" in
         fi ;;
     rotate) mv "$name" "$root/previous.log"; set -C; printf 'second\n' >"$name" ;;
     truncate) printf 'ok\n' >"$name" ;;
-    remove) rm -f "$name" "$root/previous.log"; rmdir "$root" ;;
+    unsafe)
+        ln -s previous.log "$root/link"
+        ln -s . "$root/alias"
+        ln "$name" "$root/other"
+        mkfifo "$root/pipe" ;;
+    remove)
+        rm -f "$name" "$root/previous.log" "$root/link" "$root/alias" "$root/other" "$root/pipe"
+        rmdir "$root" ;;
     *) exit 1 ;;
 esac
 printf %s "$root"`
@@ -143,6 +151,32 @@ printf %s "$root"`
 		}
 		active = p.Cursor
 	}
+	if os.Getenv("MATRESTRA_TEST_SSH_JOURNAL_FIXTURE") == "1" {
+		if err := fixture("burst"); err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for range 5 {
+			r.now = r.now.Add(2 * time.Second)
+			page, err := s.Poll(r.actor, active)
+			if err != nil || page.Gap {
+				t.Fatal("journal backlog", n, err)
+			}
+			for _, line := range page.Lines {
+				if line.Text != "test-burst-"+strconv.Itoa(n) {
+					t.Fatal("missing or repeated journal row", n)
+				}
+				n++
+			}
+			active = page.Cursor
+		}
+		if n != 300 {
+			t.Fatal("wrong number of journal rows", n)
+		}
+		if _, err := r.readFixture(`test ! -e "$HOME/.matrestra-executors-v1"`); err != nil {
+			t.Fatal("native journal should not have downloaded an executor", err)
+		}
+	}
 	if err := s.Close(r.actor, active); err != nil {
 		t.Fatal(err)
 	}
@@ -165,5 +199,27 @@ printf %s "$root"`
 	}
 	if err := s.Close(r.actor, c); err != nil {
 		t.Fatal(err)
+	}
+	if os.Getenv("MATRESTRA_TEST_SSH_JOURNAL_FIXTURE") != "1" {
+		return
+	}
+	if err := fixture("unsafe"); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"link", "alias/previous.log", "other", "pipe"} {
+		cur := test("file", root+"/"+name)
+		if page, err := s.Poll(r.actor, cur); err == nil || len(page.Lines) != 0 {
+			t.Fatalf("accepted unsafe log %s", name)
+		}
+		if err := s.Close(r.actor, cur); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Each upload rotates current to previous. The same version must have
+	// served every file poll without a second transfer or leftover stages.
+	if _, err := r.readFixture(`set -- "$HOME"/.matrestra-executors-v1/ops-*
+test "$#" = 1 && test -f "$1/current" && test ! -e "$1/previous" &&
+test "$(stat -c %a "$1/current")" = 600`); err != nil {
+		t.Fatal("expected one private cached file reader", err)
 	}
 }

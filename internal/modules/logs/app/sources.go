@@ -18,11 +18,11 @@ import (
 // Adapter separates a viewer's permission to see the underlying resource
 // from the reviewed collector's permission to read it on their behalf.
 type Adapter struct {
-	local    func(context.Context, *sql.Tx, string, string, contract.Cursor) (contract.Batch, error)
-	Module   string
-	Resource func(context.Context, *sql.Tx, string, api.LogSource) (access.ObjectCheck, error)
-	Freeze   func(context.Context, *sql.Tx, access.Subject, api.LogSource) (string, error)
-	Read     func(context.Context, Collection, contract.Cursor, func(context.Context, *sql.Tx) error) (contract.Batch, error)
+	local     func(context.Context, *sql.Tx, string, string, contract.Cursor) (contract.Batch, error)
+	Module    string
+	Resources func(context.Context, *sql.Tx, string, api.LogSource) ([]access.ObjectCheck, error)
+	Freeze    func(context.Context, *sql.Tx, access.Subject, api.LogSource) (string, error)
+	Read      func(context.Context, Collection, contract.Cursor, func(context.Context, *sql.Tx) error) (contract.Batch, error)
 }
 type Collection struct {
 	Generations [2]int64
@@ -82,10 +82,33 @@ func getSummary(ctx context.Context, tx *sql.Tx, space, id string, v *api.LogSum
 
 func (s *Service) provider(ctx context.Context, tx *sql.Tx, kind string) (Adapter, error) {
 	p, ok := s.Providers[kind]
-	if !ok || p.Resource == nil || p.Freeze == nil || p.Read == nil || s.Bus.Require(ctx, tx, p.Module) != nil {
+	if !ok || p.Resources == nil || p.Freeze == nil || p.Read == nil || s.Bus.Require(ctx, tx, p.Module) != nil {
 		return Adapter{}, access.ErrDenied
 	}
 	return p, nil
+}
+
+// Every underlying resource must remain visible. The same checks are
+// stamped into the viewer's subscription, including after a cache hit.
+func (p Adapter) checks(ctx context.Context, tx *sql.Tx, space string, v api.LogSource) ([]access.ObjectCheck, error) {
+	checks, err := p.Resources(ctx, tx, space, v)
+	if err != nil || len(checks) == 0 {
+		return nil, access.ErrDenied
+	}
+	return checks, nil
+}
+
+func (s *Service) visible(ctx context.Context, tx *sql.Tx, p Adapter, space string, v api.LogSource) bool {
+	checks, err := p.checks(ctx, tx, space, v)
+	if err != nil {
+		return false
+	}
+	for _, check := range checks {
+		if s.Demand(ctx, tx, check.Point, check.Target) != nil {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Service) collectible(ctx context.Context, tx *sql.Tx, c Collection) error {
@@ -137,12 +160,13 @@ func (s *Service) List(ctx context.Context) (api.LogSources, error) {
 			v.CanManage = s.Demand(ctx, tx, "logs.manage", sc) == nil
 			p, err := s.provider(ctx, tx, c.Source.Kind)
 			if err == nil {
-				check, err := p.Resource(ctx, tx, a.Space, c.Source)
-				if err != nil || s.Demand(ctx, tx, check.Point, check.Target) != nil {
+				if !s.visible(ctx, tx, p, a.Space, c.Source) {
 					continue
 				}
 				v.Available = s.collectible(ctx, tx, c) == nil
-			} else if !v.CanManage {
+			} else if !v.CanManage || c.Source.Kind == "container" {
+				// A disabled or absent container provider cannot establish
+				// visibility of the project and the full container ID.
 				continue
 			}
 			switch {
@@ -211,8 +235,7 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, v a
 	}
 	// Check visibility before reporting duplicates, including for manually
 	// entered task IDs. A missing target is indistinguishable from a hidden one.
-	check, err := p.Resource(ctx, tx, a.Space, v)
-	if err != nil || s.Demand(ctx, tx, check.Point, check.Target) != nil {
+	if !s.visible(ctx, tx, p, a.Space, v) {
 		return d, access.ErrDenied
 	}
 	if v.Enabled {
