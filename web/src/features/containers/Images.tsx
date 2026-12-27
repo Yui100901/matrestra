@@ -1,0 +1,205 @@
+import { useEffect, useState } from 'react'
+import { Alert, Button, Select } from 'antd'
+import { ArrowLeftOutlined, HistoryOutlined, SettingOutlined } from '@ant-design/icons'
+import type { Client } from '../../api/client'
+import type { ContainerHost, ContainerOperation, ContainerPage, Project } from '../../api/generated'
+import type { Context } from '../account/Workspace'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
+import NextStep from '../../patterns/NextStep'
+import { useProjectAddress, useProjectTarget } from '../../patterns/projectTarget'
+import { requestLeave } from '../../patterns/useDraft'
+import { useQuery } from '../../patterns/useQuery'
+import { LoadState, PageHeader, Panel } from '../../ui'
+import { stage, Summary } from './Common'
+import { DockerAccess } from './DockerAccess'
+import ImageAction, { type ImagePlan } from './ImageAction'
+import ImageInventory from './ImageInventory'
+import RecordView from './Record'
+import RegistrySettings from './RegistrySettings'
+import s from '../../patterns/Fields.module.css'
+import css from './Images.module.css'
+
+const imageKinds = new Set(['export', 'import', 'pull', 'push', 'tag', 'remove', 'build', 'deploy'])
+const canImport = (item: ContainerOperation) => item.kind === 'export' && item.state === 'success' && !!item.packageId
+const views = ['local', 'registry', 'settings', 'records']
+const identifier = /^[A-Za-z0-9_.:-]{1,128}$/
+
+function Records({ page, offset, move, open, prepare, reload }: {
+  page: ContainerPage; offset: number; move: (n: number) => void
+  open: (id: string) => void; prepare: (v: ImagePlan) => void; reload: () => void
+}) {
+  const rows = page.items.filter(item => imageKinds.has(item.kind))
+  return <Panel title="镜像操作记录" extra={<Button onClick={reload}>刷新记录</Button>}>
+    <div className={s.stack}>
+      {!rows.length && <span className={s.muted}>{offset || page.more ? '这一批项目记录中没有镜像操作。' : '此项目还没有镜像操作。'}</span>}
+      <div>{rows.map(item => <div className={s.row} key={item.id}>
+        <Summary item={item} />
+        {page.canImage && canImport(item) &&
+          <Button onClick={() => prepare({ kind: 'import', source: item })}>导入到服务器</Button>}
+        <Button onClick={() => open(item.id)}>查看详情</Button>
+      </div>)}</div>
+      {(!!offset || page.more) && <div className={s.actions}>
+        <Button disabled={!offset} onClick={() => move(offset - 50)}>上一批</Button>
+        <Button disabled={!page.more} onClick={() => move(offset + 50)}>下一批</Button>
+      </div>}
+    </div>
+  </Panel>
+}
+
+function Main({ client, project, picker }: { client: Client; project: Project; picker: React.ReactNode }) {
+  const { params, replaceQuery } = useNavigation()
+  const [offset, move] = useState(0)
+  const [plan, prepare] = useState<ImagePlan>()
+  const id = params.get('operation') ?? ''
+  const targetId = params.get('target') ?? ''
+  const image = params.get('image') ?? ''
+  const view = params.get('view') ?? 'local'
+  const records = view === 'records' || !!id
+  const invalid = ['operation', 'target', 'image', 'view'].some(k => params.getAll(k).length > 1) ||
+    !views.includes(view) || params.has('operation') && !identifier.test(id) ||
+    params.has('target') && !identifier.test(targetId) ||
+    params.has('image') && (!targetId || !/^sha256:[0-9a-f]{64}$/.test(image) || view !== 'local')
+  const { data: page, error, reload } = useQuery(client, 'containerList', {
+    projectId: project.id, id, offset: view === 'records' && !id ? offset : 0,
+  }, !invalid)
+
+  const hosts = page?.targets ?? []
+  const host = targetId ? hosts.find(h => h.targetId === targetId) : hosts[0]
+  const item = id ? page?.items[0] : undefined
+  const canUseRegistry = host?.stage === 'test' && page?.canImage
+  const badHost = !records && page && (targetId && !host || (view === 'registry' || view === 'settings') &&
+    (!targetId || !canUseRegistry || view === 'registry' && !host?.registry))
+  const badRecord = id && page && (!item || item.id !== id || !imageKinds.has(item.kind))
+  const access = <DockerAccess compact client={client} projectId={project.id} changed={reload} />
+
+  function go(mode: string, server?: ContainerHost, selected = '', operation = '') {
+    prepare(undefined)
+    replaceQuery(q => {
+      for (const k of ['operation', 'image', 'target', 'view']) q.delete(k)
+      q.set('project', project.id)
+      if (mode !== 'local') q.set('view', mode)
+      if (server) q.set('target', server.targetId)
+      if (selected) q.set('image', selected)
+      if (operation) q.set('operation', operation)
+    })
+  }
+  function open(value: string) {
+    go('records', host, '', value)
+    if (id === value) reload()
+  }
+  function show(mode: string, next?: ContainerHost) {
+    requestLeave(() => go(mode, next))
+  }
+  const registries = hosts.filter(h => h.registry && h.stage === 'test' && page?.canImage)
+  const sources = [
+    { label: '服务器', options: hosts.map(h => ({
+      value: 'local:' + h.targetId, label: '服务器 · ' + h.name + ' · ' + stage(h),
+    })) },
+    ...(registries.length ? [{ label: '镜像仓库', options: registries.map(h => ({
+      value: 'registry:' + h.targetId, label: '仓库 · ' + h.registry + ' → ' + h.name,
+    })) }] : []),
+  ]
+
+  return <>
+    <PageHeader title="镜像管理" actions={<>
+      <PageLink to="containers" label="容器与应用迁移" params={{ project: project.id, ...(host ? { target: host.targetId } : {}) }} />
+      {records ? <Button icon={<ArrowLeftOutlined />} onClick={() => show('local', host)}>返回镜像管理</Button> :
+        <Button icon={<HistoryOutlined />} onClick={() => { move(0); show('records', host) }}>操作记录</Button>}
+    </>} />
+    <Panel>
+      <div className={css.sources}>
+        {picker}
+        {!records && !!hosts.length && <>
+          <div className={s.field}>镜像来源
+            <Select aria-label="镜像来源" placeholder="选择服务器或镜像仓库" showSearch={{ optionFilterProp: 'label' }}
+              options={sources} value={host && !badHost ? (view === 'registry' ? 'registry:' : 'local:') + host.targetId : undefined}
+              onChange={(value: string) => {
+                const server = hosts.find(h => h.targetId === value.slice(value.indexOf(':') + 1))
+                if (server) show(value.startsWith('registry:') ? 'registry' : 'local', server)
+              }} />
+          </div>
+          <div className={s.actions}>
+            {access}
+            {canUseRegistry && (view === 'settings'
+              ? <Button onClick={() => show('local', host)}>返回服务器</Button>
+              : <Button icon={<SettingOutlined />} onClick={() => show('settings', host)}>仓库配置</Button>)}
+          </div>
+        </>}
+      </div>
+    </Panel>
+    {invalid || badHost || badRecord ?
+      <Alert type="warning" title="镜像来源或记录不可用，请重新选择。"
+        action={<Button onClick={() => go('local')}>重选来源</Button>} /> :
+      error ? <NextStep kind="error" message={error} retry={reload} /> :
+      !page ? <LoadState state="loading" /> :
+      item ? <>
+        <RecordView client={client} item={item} back={() => show('records', host)} reload={reload} quick={false} consumed={() => {}} />
+        {page.canImage && canImport(item) &&
+          <div><Button type="primary" onClick={() => prepare({ kind: 'import', source: item })}>导入到服务器</Button></div>}
+      </> :
+      records ? <Records page={page} offset={offset} move={move} open={open} prepare={prepare} reload={reload} /> :
+      !host ? <Panel title="接入第一台镜像服务器">
+        <div className={s.stack}>
+          <div>当前项目还没有可用的 Docker 主机。已有部署目标时，可直接接入主机，查看服务器上现有的镜像和容器。</div>
+          <div className={s.actions}>
+            {access}
+            <PageLink to="projects" params={{ project: project.id, tab: 'delivery', panel: 'hosts' }} label="接入项目服务器" />
+            <PageLink to="projects" params={{ project: project.id, tab: 'delivery', panel: 'services' }} label="绑定部署目标" />
+          </div>
+          <span className={s.muted}>接入后可切换服务器，按名称、标签或容器查找镜像。在测试服务器上配置仓库后，还可以核对和拉取仓库镜像。</span>
+        </div>
+      </Panel> :
+      view === 'settings' || view === 'registry' ?
+        <RegistrySettings key={JSON.stringify([host, view])} client={client} host={host} canImage={page.canImage}
+          changed={() => { go('local', host); reload() }} mode={view === 'registry' ? 'list' : 'settings'}
+          onPull={(tag, manifest) => prepare({ kind: 'pull', host, tag, manifest })} /> :
+        <ImageInventory key={JSON.stringify(host)} client={client} page={page} host={host}
+          open={open} changed={reload} current={image} select={next => go('local', host, next)}
+          registry={settings => show(settings || !host.registry ? 'settings' : 'registry', host)} prepare={prepare} />}
+    {page?.canImage && plan && <ImageAction client={client} plan={plan} hosts={hosts} close={() => prepare(undefined)} open={open} />}
+  </>
+}
+
+export default function Images({ client, account, generation }: Context) {
+  const { params, replaceQuery } = useNavigation()
+  const canRead = account.scoped.includes('projects.read')
+  const [target, selectProject] = useProjectTarget(['target', 'image', 'operation', 'view'].some(k => params.has(k)))
+  const detail = useQuery(client, 'projectDetail', { id: target ?? '' }, !!target && canRead)
+  useProjectAddress(target, detail.data?.project, !canRead || !!detail.error)
+  const [initial, choose] = useState<Project>()
+  const [filter, search] = useState('')
+  const [keyword, find] = useState('')
+  const { data, error, reload } = useQuery(client, 'projectSearch', { keyword, offset: 0, limit: 100 }, canRead)
+  useEffect(() => {
+    const timer = window.setTimeout(() => find(filter.trim()), 200)
+    return () => window.clearTimeout(timer)
+  }, [filter])
+  useEffect(() => {
+    if (target === undefined && !keyword && data) choose(old => old ?? data.items[0])
+  }, [target, keyword, data])
+  const project = target === undefined ? initial : detail.data?.project
+  const options = data?.items ?? []
+  const picker = <div className={s.field}>所属项目
+    <Select aria-label="选择项目" placeholder="查找已授权的项目" value={project?.id}
+      loading={canRead && !data && !error} showSearch={{ filterOption: false, onSearch: search }}
+      options={(project && !options.some(v => v.id === project.id) ? [project, ...options] : options)
+        .map(v => ({ value: v.id, label: v.name }))}
+      onChange={id => requestLeave(() => {
+        replaceQuery(q => { q.delete('target'); q.delete('view'); q.delete('image') })
+        selectProject(id)
+      })} />
+    {error && <NextStep kind="error" message={error} retry={reload} />}
+  </div>
+  return <div className={s.stack}>
+    {project && !project.retired ? <Main key={project.id + ':' + generation} client={client} project={project} picker={picker} /> :
+      <>
+        <PageHeader title="镜像管理" />
+        <Panel>{picker}</Panel>
+        {!canRead || target === null || detail.error || project?.retired ?
+          <NextStep kind="readonly" message="项目不可用，请重新选择并核对项目与容器权限。" /> :
+          !!target || !data && !error ? <LoadState state="loading" /> :
+          <NextStep kind="required" message="请选择一个已授权的项目，在项目内接入 Docker 主机。"
+            action={<PageLink to="projects" label="前往项目管理" />} />}
+      </>}
+  </div>
+}
