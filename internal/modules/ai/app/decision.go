@@ -25,12 +25,19 @@ type decisionProof struct {
 	Actor, Owner, Reviewer    access.Subject
 	Target                    api.GraphSummary
 	Snapshot, Stamp, Approval string
+	PolicyEditor              string
 	Tool                      api.AssistantTool
 	ExpiresAt, PolicyRevision int64
 }
 
 func (s *Service) reviewerStamp(ctx context.Context, tx *sql.Tx, p *proposal, a access.Subject) (string, error) {
 	if a.Space != p.owner.Space || a.Member == p.owner.Member || a.Principal == p.owner.Principal || a.Person == p.owner.Person {
+		return "", access.ErrDenied
+	}
+	// Apply the task list's separation rule to direct decisions and to
+	// approvals recorded before an upgrade. Only the current policy editor
+	// is retained, so a different revision cannot establish independence.
+	if !nonce.MatchString(p.policyEditor) || p.policyEditor == a.Member {
 		return "", access.ErrDenied
 	}
 	if err := s.BackgroundSpace(ctx, tx, a, "ai.approve"); err != nil {
@@ -42,7 +49,8 @@ func (s *Service) reviewerStamp(ctx context.Context, tx *sql.Tx, p *proposal, a 
 // A preview is not an authority. Rebuild the same typed decision before
 // consuming the ticket, in the transaction that will apply the command.
 func (s *Service) inspectDecision(ctx context.Context, tx *sql.Tx, a access.Subject, p *proposal, d api.AssistantDecision) (decisionProof, error) {
-	proof := decisionProof{Decision: d, Actor: a, Owner: p.owner, Reviewer: p.reviewer, Target: p.Target, Snapshot: p.snapshot, Approval: p.approval, Tool: p.Tool, ExpiresAt: p.ExpiresAt, PolicyRevision: p.PolicyRevision}
+	proof := decisionProof{Decision: d, Actor: a, Owner: p.owner, Reviewer: p.reviewer, Target: p.Target, Snapshot: p.snapshot,
+		Approval: p.approval, Tool: p.Tool, ExpiresAt: p.ExpiresAt, PolicyRevision: p.PolicyRevision, PolicyEditor: p.policyEditor}
 	permission := decisionPermission(d.Action)
 	if permission == "" || d.ID != p.ID || p.Revision != d.Revision || p.Receipt.State != "not_sent" || (p.State != "pending" && p.State != "approved") || p.ExpiresAt <= s.Bus.Now().UnixMilli() {
 		return proof, access.ErrConflict

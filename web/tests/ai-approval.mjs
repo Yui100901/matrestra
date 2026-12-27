@@ -61,6 +61,16 @@ export async function checkApproval(browser, tag) {
     const { id, turnId } = queue.items[0]
     assert.equal(await button(editor, '批准提案').count(), 0)
     await api(manager, url, 'ai/proposals/detail', { id }, 403)
+    await assign(admin, url, m.id, '兼任审批人', [...common, 'ai.approve'])
+    assert.equal((await api(manager, url, 'ai/proposals/reviews', { summaryOnly: true })).total, 0)
+    await manager.goto(url + '/console/ai?proposal=' + id)
+    await text(manager, '保存命令未发出').waitFor()
+    for (const label of ['批准提案', '驳回提案']) assert.equal(await button(manager, label).count(), 0)
+    for (const action of ['approve', 'reject']) {
+      const decision = { id, action, revision: 1 }
+      await api(manager, url, 'ai/proposals/apply', { decision, token: '' }, 403)
+    }
+    await manager.goto(url + '/console/ai?section=tools')
     await api(reviewer, url, 'ai/proposals/submit', { tool, turnId }, 403)
     await api(editor, url, 'ai/proposals/submit', { tool, turnId, draft: {}, graphId: graph.id }, 400)
     await api(editor, url, 'ai/proposals/submit', { tool: 'graph.publish', turnId }, 400)
@@ -77,7 +87,11 @@ export async function checkApproval(browser, tag) {
     await text(reviewer, '已批准，等待发起人保存').first().waitFor()
     assert.equal(await button(reviewer, '保存未发布草稿').count(), 0)
     assert.equal((await api(reviewer, url, 'engine/detail', target)).revision, 1)
-    await button(editor, '刷新提案').click()
+    // Grant changes refresh open workspaces. Reopen this exact operation
+    // in the original browser session, without proposing it a second time.
+    await editor.goto(url + '/console/ai?section=reviews')
+    await field(editor, '操作编号').fill(id)
+    await button(editor, '查询原回执').click()
     await button(editor, '保存未发布草稿').click()
     const confirm = await verify(editor, e.password)
     await noOverflow(editor)
