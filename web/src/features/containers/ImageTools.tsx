@@ -3,6 +3,7 @@ import { Alert, Button, Checkbox, Modal, Select, Tag } from 'antd'
 import { DownloadOutlined, UploadOutlined } from '@ant-design/icons'
 import { reason, type Client } from '../../api/client'
 import type { ContainerHost, ContainerInventory, ContainerOperation, ContainerPreview } from '../../api/generated'
+import { useQuery } from '../../patterns/useQuery'
 import { useRead } from '../../patterns/useRead'
 import { useAction } from '../../patterns/useAction'
 import { active, Code, kind, stage, target } from './Common'
@@ -18,9 +19,10 @@ type Row = { label: string; op?: ContainerOperation; status: string }
 const short = (v:string) => v.replace(/^sha256:/, '').slice(0,12)
 
 export function ArchiveDownload({ client, item }: { client: Client; item: ContainerOperation }) {
-  const grants = useRead(client, 'capabilities')
+  const grants = useRead(client, 'capabilities', !!item.projectId)
+  const server = useQuery(client,'serverDocker',{id:item.host.targetId.slice('server.'.length)}, !item.projectId)
   const { run, busy, error } = useAction()
-  if (!grants.data?.objects.some(v => v.module === 'containers' && v.id === item.projectId && v.actions.includes('containers.archive'))) return null
+  if (item.projectId ? !grants.data?.objects.some(v => v.module === 'containers' && v.id === item.projectId && v.actions.includes('containers.archive')) : !server.data?.canArchive) return null
   return <>
     <Button icon={<DownloadOutlined aria-hidden />} loading={busy} onClick={() => void run(async () => {
       const blob = await client.call('imageArchiveDownload', { projectId:item.projectId, id:item.id, revision:item.revision })
@@ -54,7 +56,7 @@ function Batch({client,host,hosts,inventory,open,changed,initial,close}: Props &
   const [complete, done] = useState(false)
   const { run, busy, error, clear } = useAction()
   const importing = mode === 'import'
-  const locations = hosts.filter(v => v.platform === host.platform && (host.stage !== 'production' || v.stage === 'production'))
+  const locations = hosts.filter(v => !v.disabledImages && v.platform === host.platform && (host.stage !== 'production' || v.stage === 'production'))
   const selected = locations.filter(v => picked.includes(v.targetId))
   const images = inventory?.images ?? []
   const used = new Set(inventory?.containers.map(v => v.image))
@@ -77,7 +79,7 @@ function Batch({client,host,hosts,inventory,open,changed,initial,close}: Props &
         name:'', containerId:'', reason:importing ? '导入已核验的离线镜像' : '批量' + kind[mode] }
       try {
         const op = await client.call('containerPreview', req)
-        list.push({ label:v.label, op, status:op.host.stage === 'production' ? '待独立审批' : '待确认' })
+        list.push({ label:v.label, op, status:op.host.stage === 'production' ? '待逐项确认' : '待确认' })
       } catch (e) {
         list.push({ label:v.label, status:reason(e) })
       }
@@ -107,7 +109,8 @@ function Batch({client,host,hosts,inventory,open,changed,initial,close}: Props &
         // Do not submit another mutation on this engine until its lock is released.
         for (let n = 0; active(v) && n < 60; n++) {
           await new Promise(resolve => window.setTimeout(resolve, 1000))
-          const page = await client.call('containerList', { projectId:op.projectId, id:op.id, offset:0 })
+          const page = op.projectId ? await client.call('containerList', { projectId:op.projectId, id:op.id, offset:0 })
+            : await client.call('serverDockerRecords', { serverId:op.host.targetId.slice('server.'.length), id:op.id, offset:0 })
           if (!page.items[0]) throw new Error('operation unavailable')
           v = page.items[0]
         }
@@ -129,7 +132,7 @@ function Batch({client,host,hosts,inventory,open,changed,initial,close}: Props &
       <div><strong>{host.name}</strong> · {host.platform} · {stage(host)}</div>
       {!!rows.length ? <>
         <Alert type={mode === 'remove' ? 'warning' : 'info'} title={kind[mode] + ' · ' + rows.length + ' 项'}
-          description={complete ? '可到操作记录查看每项结果。' : '确认后按顺序提交已通过预览的测试目标。生产目标需逐项打开详情提交审批。'} />
+          description={complete ? '可到操作记录查看每项结果。' : '确认后按顺序提交已通过预览的测试目标。生产目标需逐项打开详情确认执行。'} />
         {source && <Code label="镜像摘要" value={source.image} />}
         {rows.map((row, i) => <div key={i} className={s.row}>
           <div className={s.grow}><strong className={s.wrap}>{row.label}</strong><div>{row.status}</div></div>

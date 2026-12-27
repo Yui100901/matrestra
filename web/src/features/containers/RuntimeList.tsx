@@ -75,7 +75,9 @@ export default function RuntimeList({ client, inventory, control, review, captur
           {v.state === 'exited' ? ' · 退出码 ' + v.exitCode : v.startedAt > 0 && ' · 启动于 ' + stamp(v.startedAt)}</small>
       </div>
       <div className={s.actions}>
-        <PageLink to="logs" label="查看日志" params={{ project: host.projectId, target: host.targetId, container: v.name }} />
+        <PageLink to="logs" label="查看日志" params={host.targetId.startsWith('server.') ?
+          { server: host.targetId.slice('server.'.length), container: v.name } :
+          { project: host.projectId, target: host.targetId, container: v.name }} />
         {control && !v.autoRemove && <>
           {v.state === 'running' && <>
             <Button aria-label="重启" icon={<RedoOutlined />} disabled={busy} onClick={() => prepare(v, 'restart')}>重启</Button>

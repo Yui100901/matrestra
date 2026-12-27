@@ -68,11 +68,11 @@ function Main({ client, project, picker }: { client: Client; project: Project; p
   const hosts = page?.targets ?? []
   const host = targetId ? hosts.find(h => h.targetId === targetId) : hosts[0]
   const item = id ? page?.items[0] : undefined
-  const canUseRegistry = host?.stage === 'test' && page?.canImage
+  const canUseRegistry = host?.stage === 'test' && !host.disabledImages && page?.canImage
   const badHost = !records && page && (targetId && !host || (view === 'registry' || view === 'settings') &&
     (!targetId || !canUseRegistry || view === 'registry' && !host?.registry))
   const badRecord = id && page && (!item || item.id !== id || !imageKinds.has(item.kind))
-  const access = <DockerAccess compact client={client} projectId={project.id} changed={reload} />
+  const access = <DockerAccess client={client} projectId={project.id} />
 
   function go(mode: string, server?: ContainerHost, selected = '', operation = '') {
     prepare(undefined)
@@ -92,7 +92,7 @@ function Main({ client, project, picker }: { client: Client; project: Project; p
   function show(mode: string, next?: ContainerHost) {
     requestLeave(() => go(mode, next))
   }
-  const registries = hosts.filter(h => h.registry && h.stage === 'test' && page?.canImage)
+  const registries = hosts.filter(h => !h.disabledImages && h.registry && h.stage === 'test' && page?.canImage)
   const sources = [
     { label: '服务器', options: hosts.map(h => ({
       value: 'local:' + h.targetId, label: '服务器 · ' + h.name + ' · ' + stage(h),
@@ -160,10 +160,9 @@ function Main({ client, project, picker }: { client: Client; project: Project; p
           <div>接入项目的 Docker 主机后，可以管理本机镜像、导入离线归档和分发镜像。</div>
           <div className={s.actions}>
             {access}
-            <PageLink to="projects" params={{ project: project.id, tab: 'delivery', panel: 'hosts' }} label="接入项目服务器" />
-            <PageLink to="projects" params={{ project: project.id, tab: 'delivery', panel: 'services' }} label="绑定部署目标" />
+            <PageLink to="servers" label="服务器管理" />
           </div>
-          <span className={s.muted}>已绑定部署目标的服务器可直接接入 Docker。</span>
+          <span className={s.muted}>在服务器的 Docker 接入设置中关联当前项目，无需先创建部署目标。</span>
         </div>
       </Panel> :
       view === 'settings' || view === 'registry' ?
@@ -216,8 +215,8 @@ export default function Images({ client, account, generation }: Context) {
         {!canRead || target === null || detail.error || project?.retired ?
           <NextStep kind="readonly" message="项目不可用，请重新选择并核对项目与容器权限。" /> :
           !!target || !data && !error ? <LoadState state="loading" /> :
-          <NextStep kind="required" message="请选择一个已授权的项目，在项目内接入 Docker 主机。"
-            action={<PageLink to="projects" label="前往项目管理" />} />}
+          <NextStep kind="required" message="选择项目管理镜像仓库，或直接进入服务器管理查看本机镜像。"
+            action={<><PageLink to="servers" label="服务器管理" /><PageLink to="projects" label="前往项目管理" /></>} />}
       </>}
   </div>
 }

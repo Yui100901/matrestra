@@ -11,12 +11,9 @@ import { active, Code, HostFacts, kind, Mounts, stamp, status, Summary } from '.
 import s from '../../patterns/Fields.module.css'
 
 const actions: Record<string, string> = {
-  request: '提交申请', approve: '批准', reject: '驳回', withdraw: '撤回申请', inspect: '只读核对', abandon: '结束跟踪',
+  inspect: '只读核对', abandon: '结束跟踪',
 }
 const warnings: Record<string, string> = {
-  approve: '批准后允许原申请人在生产主机执行本次变更。请核对数据范围、停写窗口和恢复安排。',
-  reject: '驳回后本次申请结束。',
-  withdraw: '撤回后本次批准失效。',
   abandon: '解除主机操作锁。现场数据与容器将原样保留。请先通过独立渠道确认旧任务已经停止。',
 }
 const outcomes: Record<string, string> = {
@@ -28,13 +25,13 @@ const outcomes: Record<string, string> = {
   export_failed: '未生成可用的导出包，请核对固定摘要和镜像大小。',
   lost_receipt: '未取得可信的完成回执，操作可能已部分生效。请先核对主机，避免重复写入。',
 }
-const needsComment = (action: string) => ['approve', 'reject', 'abandon'].includes(action)
+const needsComment = (action: string) => action === 'abandon'
 const runtimeImpact: Record<string, string> = {
   untag: '仅移除指定本地标签。执行前会重新核对全部标签和引用的镜像。',
   deploy: '使用镜像默认配置创建隔离测试容器并等待健康检查。根文件系统只读，无网络、端口映射和额外挂载。',
   tag: '为选定的镜像添加新标签，保留原有标签。',
   remove: '将删除所选镜像及其唯一标签。若容器仍在引用或镜像已变化，操作将停止。删除后无法撤销。',
-  export: '将镜像导出为项目内的加密镜像包，完成后可下载或导入其他服务器。',
+  export: '将镜像导出为加密镜像包。具备归档下载权限的成员可在操作详情中下载。',
   import: '将核验过的镜像包加载到此服务器。导入不会自动创建或启动容器。',
   pull: '按清单摘要从已配置的仓库拉取镜像并加载到服务器。',
   push: '将选定镜像推送到所示仓库和标签。请确认覆盖标签的影响。',
@@ -56,9 +53,8 @@ function Facts({ item: v }: { item: ContainerOperation }) {
   return <div className={s.stack}>
     <div className={s.note}>
       <Summary item={v} />
-      <div>申请人 {v.applicant}{(transfer || !!runtimeImpact[v.kind]) && v.expiresAt > 0 && ['preview', 'approved', 'pending'].includes(v.state) && ' · 有效期至 ' + stamp(v.expiresAt)}</div>
+      <div>操作人 {v.applicant}{(transfer || !!runtimeImpact[v.kind]) && v.expiresAt > 0 && v.state === 'preview' && ' · 有效期至 ' + stamp(v.expiresAt)}</div>
       {v.reason && <div>理由与安排　{v.reason}</div>}
-      {v.approver && <div>审批人 {v.approver} · {v.comment}</div>}
       {v.finishedAt > 0 && <div>结束时间　{stamp(v.finishedAt)}</div>}
     </div>
     {v.originEngine && <div className={s.note}>来源 · {v.originHost} / {v.originName}
@@ -66,7 +62,7 @@ function Facts({ item: v }: { item: ContainerOperation }) {
     </div>}
     <HostFacts host={v.host} />
     {v.beforeState && <div>操作前 {status[v.beforeState] ?? v.beforeState}{v.afterState && ' → 核验结果 ' + (status[v.afterState] ?? v.afterState)}</div>}
-    {(transfer || !!runtimeImpact[v.kind]) && ['preview', 'pending', 'approved'].includes(v.state) && <Alert type="warning" title={impact(v)} />}
+    {(transfer || !!runtimeImpact[v.kind]) && v.state === 'preview' && <Alert type="warning" title={impact(v)} />}
     {v.kind === 'capture' && v.state === 'success' && <Alert type="info" title="应用包已加密保存，源容器保持停止。" />}
     {v.health && <Alert type={v.health === 'healthy' ? 'success' : 'warning'} title={'容器健康状态 · ' + v.health} />}
     {v.outcome && v.outcome !== 'verified' && <Alert type={v.state === 'abandoned' ? 'info' : 'warning'}
@@ -105,7 +101,7 @@ export default function RecordView({ client, item: v, back, reload, restore, qui
     if (runtimeImpact[v.kind] && v.state === 'preview' && v.actions.includes('execute')) prepare('execute')
   }, [quick])
   const needsInput = v.actions.some(needsComment)
-  const label = v.actions.includes('abandon') ? '现场处置说明' : '审批意见'
+  const label = '现场处置说明'
   async function save(change: ContainerDecision, token?: string) {
     await client.call('containerApply', { change, token })
     reload()
@@ -113,21 +109,20 @@ export default function RecordView({ client, item: v, back, reload, restore, qui
   function prepare(action: string) {
     const change = { projectId: v.projectId, id: v.id, revision: v.revision, action, comment: needsComment(action) ? comment.trim() : '' }
     void run(async () => {
-      if (action === 'request' || action === 'inspect') await save(change)
+      if (action === 'inspect') await save(change)
       else confirm({ change, impact: await client.call('containerDecisionPreview', change) })
     })
   }
-  return <Panel title="操作详情" extra={<Button disabled={busy} onClick={back}>返回项目记录</Button>}>
+  return <Panel title="操作详情" extra={<Button disabled={busy} onClick={back}>{v.projectId ? '返回项目记录' : '返回服务器清单'}</Button>}>
     <div className={s.stack}>
       <Facts item={v} />
-      {v.actions.includes('request') && <div>提交申请只送交独立审批，批准后仍须由申请人执行。</div>}
       {v.actions.includes('inspect') && <div>只读核对会查询容器状态并更新记录，不会再次部署或恢复。</div>}
       {error && <Alert type="error" showIcon title={error} description="请先刷新状态核对操作记录，避免重复提交。" />}
       {needsInput && <label className={s.field}>{label}<Input.TextArea disabled={busy} aria-label={label} rows={3} value={comment}
         maxLength={500} onChange={e => edit(e.target.value)} placeholder="请填写依据，避免包含敏感信息。" /></label>}
       <div className={s.actions}>
         {v.actions.map(action => <Button key={action} aria-label={factsTitle(v, action)}
-          type={['reject', 'withdraw', 'abandon'].includes(action) ? 'default' : 'primary'} danger={['execute', 'abandon', 'reject'].includes(action)}
+          type={action === 'abandon' ? 'default' : 'primary'} danger={['execute', 'abandon'].includes(action)}
           disabled={busy || needsComment(action) && !comment.trim()}
           onClick={() => prepare(action)}>
           {factsTitle(v, action)}
@@ -145,7 +140,7 @@ export default function RecordView({ client, item: v, back, reload, restore, qui
         submit={token => save(change, token)}
         close={() => confirm(undefined)}>
         <Facts item={v} />
-        {plan.impact.user && <div>执行身份　申请人 {v.applicant} · SSH 用户 {plan.impact.user}</div>}
+        {plan.impact.user && <div>执行身份　操作人 {v.applicant} · SSH 用户 {plan.impact.user}</div>}
         {change.comment && <div className={s.note}>{label}　{change.comment}</div>}
       </Sensitive>}
     </div>

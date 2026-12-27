@@ -29,7 +29,7 @@ export default function ImageAction({ client, plan, hosts, close, open }: {
   }, [])
   useDraft(!!reason || !!tag || !!destination)
   const source = plan.kind === 'import' ? plan.source : undefined
-  const options = source ? hosts.filter(h => h.projectId === source.projectId && h.platform === source.host.platform &&
+  const options = source ? hosts.filter(h => !h.disabledImages && h.projectId === source.projectId && h.platform === source.host.platform &&
     (source.host.stage !== 'production' || h.stage === 'production')) : []
   const host = plan.kind === 'import' ? options.find(h => h.targetId === destination) : plan.host
   const image = 'image' in plan ? plan.image : undefined

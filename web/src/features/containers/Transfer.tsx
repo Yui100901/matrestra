@@ -20,7 +20,7 @@ export default function Transfer({ client, plan, hosts, back, open }: {
   const [error, fail] = useState('')
   useDraft(!!name || !!note)
   const { source, item } = plan
-  const options = hosts.filter(h => h.engine !== source.engine && h.platform === source.platform &&
+  const options = hosts.filter(h => !h.disabledTransfer && h.engine !== source.engine && h.platform === source.platform &&
     (source.stage !== 'production' || h.stage === 'production'))
   const host = plan.kind === 'capture' ? source : options.find(h => h.targetId === destination)
   const ok = plan.kind === 'capture' || /^[a-zA-Z0-9][a-zA-Z0-9_.-]{1,119}$/.test(name) && !/^[a-f0-9]{64}$/.test(name)
@@ -57,7 +57,7 @@ export default function Transfer({ client, plan, hosts, back, open }: {
           <span className={s.muted}>仅使用字母、数字、点、下划线和短横线。已有容器和卷不会被覆盖。</span>
         </>}
       {host && <HostFacts host={host} />}
-      {host?.stage === 'production' && <Alert type="warning" title="生产操作需由另一人审批，再由申请人执行。" />}
+      {host?.stage === 'production' && <Alert type="warning" title="将影响生产主机，执行前请核对停写窗口和恢复安排。" />}
       <label className={s.field}>操作理由与恢复安排
         <Input.TextArea aria-label="操作理由与恢复安排" rows={3} maxLength={500} value={note}
           placeholder="说明停写窗口、核验方式和异常处置。请勿填写敏感信息。" onChange={e => edit(e.target.value)} />

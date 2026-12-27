@@ -191,7 +191,7 @@ function RegistryBrowser({ client, destination, policyRevision, registry, versio
 export default function RegistrySettings(props: Props) {
   const { client, host, mode, changed, canImage } = props
   const config = useQuery(client, 'registryConfig', target(host), mode === 'settings' && canImage && host.stage === 'test')
-  if (host.stage !== 'test') return <Alert type="info" title="请选择测试主机管理仓库。生产部署须走审批流程。" />
+  if (host.stage !== 'test') return <Alert type="info" title="请选择测试主机管理仓库。生产主机不开放直接拉取和推送。" />
   if (!canImage) return <Alert type="info" title="需要项目镜像操作权限才能访问仓库。" />
   if (mode === 'list') return host.registry ? <RegistryBrowser key={JSON.stringify(host)} client={client} destination={target(host)}
     policyRevision={host.policyRevision} registry={host.registry} version={host.registryVersion} platform={host.platform} onPull={props.onPull} /> :

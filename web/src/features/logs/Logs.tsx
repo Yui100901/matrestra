@@ -82,6 +82,7 @@ export default function Logs({ account, client }: Context) {
   const invalidRun = draft?.kind === 'task' && !validRunTarget(draft.target)
   // Keep the inventory picker out of builds without a container provider.
   const container = import.meta.env.MODE === 'complete' && draft?.kind === 'container'
+  const serverTarget = container && !!preset?.target.startsWith('server.') && preset.target === draft.target
   const byName = !!container && named(draft.selector)
   const invalidContainer = container && !(byName ? validContainerName.test(locationName(draft.selector)) : validContainerID(draft.selector))
   const journal = draft?.kind === 'journal'
@@ -123,14 +124,14 @@ export default function Logs({ account, client }: Context) {
           <div className={s.field}>来源类型<Select aria-label="来源类型" disabled={!!draft.id} value={draft.kind}
             options={list.data?.kinds.map(value => ({ value, label: labels[value] }))}
             onChange={kind => edit({ ...fresh(), name: draft.name, enabled: draft.enabled, kind })} /></div>
-          {!draft.id && (container ?
+          {!draft.id && !serverTarget && (container ?
             <ContainerTarget account={account} client={client} target={draft.target} selector={draft.selector}
               initialProject={preset?.project} linked={!!draft.deploymentId}
               pick={(target, selector, host) => edit({ ...draft, target, selector,
                 projectId: host?.projectId, deploymentId: host?.targetId, deploymentRevision: host?.revision })} /> :
             <Targets key={draft.kind} reviewing={!!review} account={account} client={client} kind={draft.kind} target={draft.target} pick={target => edit({ ...draft, target, selector: journal ? '' : draft.selector })} />)}
           <div className={s.field}>
-            <label>目标标识<Input disabled={!!draft.id || busy} value={draft.target} placeholder={container ? '部署目标 ID' : draft.kind === 'service' ? '服务 ID' : draft.kind === 'task' ? '运行 ID' : '目标 ID'}
+            <label>目标标识<Input disabled={!!draft.id || busy || serverTarget} value={draft.target} placeholder={container ? '部署目标 ID' : draft.kind === 'service' ? '服务 ID' : draft.kind === 'task' ? '运行 ID' : '目标 ID'}
               aria-describedby={invalidRun ? 'log-run-format' : undefined} aria-invalid={invalidRun}
               status={invalidRun && draft.target ? 'error' : undefined}
               onChange={e => edit({ ...draft, target: e.target.value.trim(), selector: container ? byName ? 'name:' : '' : journal ? '' : draft.selector,
