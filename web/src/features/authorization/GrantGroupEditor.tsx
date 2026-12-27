@@ -18,7 +18,7 @@ type Props = {
   draft: GroupDraft
   directory: boolean
   busy: boolean
-  blocked: boolean
+  invalid: boolean
   canCreate: boolean
   edit: (v: GroupDraft) => void
   prepare: () => void
@@ -26,11 +26,15 @@ type Props = {
   cancel: () => void
 }
 
-export default function GrantGroupEditor({ data, eligibility, selection, draft, directory, busy, blocked, canCreate,
+export default function GrantGroupEditor({ data, eligibility, selection, draft, directory, busy, invalid, canCreate,
   edit, prepare, create, cancel }: Props) {
   const { original: old, deviceFirst } = draft
   const { role, members, stale, staleMembers, match, choices, tooMany, unavailable, changedTargets, expands } = selection
   const { device, basis } = eligibility
+  const blocked = invalid || data.state !== 'ready'
+  // A role-first draft starts blank. The device-first path must first
+  // revalidate the chosen device and its available permissions.
+  const blockDraft = invalid || data.state === 'failed' || deviceFirst && (blocked || !eligibility.permissions.length)
   const changedScope = !!role && !!draft.pending && draft.pending !== basis(draft.scope, role.permissions)
   const options = eligibility.roles.filter(v => !deviceFirst || device && v.choices.length)
   function switchMode(first: boolean) {
@@ -55,17 +59,6 @@ export default function GrantGroupEditor({ data, eligibility, selection, draft, 
         <div>本次仅调整成员和范围。更换范围会重新生成组内绑定，直接授权不受影响。</div></div> :
         <label className={s.label}>组名称<Input autoFocus aria-label="组名称" maxLength={64} value={draft.name}
           onChange={e => edit({ ...draft, name: e.target.value })} /></label>}
-      <label className={s.label}>组成员 · 最多 100 人
-        {directory ? <Select mode="multiple" aria-label="组成员" maxCount={100} showSearch={{ optionFilterProp: 'label' }}
-          value={draft.memberIds} options={members.map(m => ({ label: memberName(m), value: m.id }))}
-          labelRender={({ value }) => names.get(String(value)) ?? String(value)}
-          onChange={memberIds => edit({ ...draft, memberIds })} placeholder="可选多名成员" /> :
-          <Select mode="tags" aria-label="组成员编号" maxCount={100} value={draft.memberIds}
-            tokenSeparators={[' ', ',', '，', '\n']} placeholder="输入本空间成员编号，按回车添加"
-            onChange={ids => edit({ ...draft, memberIds: [...new Set(ids.map(id => id.trim()).filter(Boolean))] })} />}
-      </label>
-      {staleMembers && data.state === 'ready' && <Alert type="warning" title="有成员已停用或不再可选，请移除或重新选择成员。" />}
-      {old && !draft.memberIds.length && <Alert showIcon type="warning" title="提交将撤回该组所有成员的组授权。" />}
       {!old && <>
         <GrantPeriod value={draft} change={v => edit({ ...draft, ...v })} />
         <div role="group" aria-label="选择授权路径" className={s.controls}>
@@ -89,13 +82,26 @@ export default function GrantGroupEditor({ data, eligibility, selection, draft, 
           </label>
           {device && !options.length && <span>没有能覆盖此设备和有效期的已有角色。</span>}
           <div className={s.controls}>
-            {canCreate ? <Button disabled={blocked || deviceFirst && !eligibility.permissions.length} onClick={create}>创建资源角色并返回</Button> :
+            {canCreate ? <Button disabled={blockDraft} onClick={create}>创建资源角色并返回</Button> :
               <span>请联系管理员创建资源角色并分配对应的委派上限。</span>}
             {stale && busy && <span>正在重新核对角色和成员</span>}
           </div>
         </>}
       </>}
       {role && <div>角色 v{role.revision} · {role.permissions.map(id => pointName(data, id)).join('、')}</div>}
+      {/* Redacting a member name can wrap its tag. Keep these tags below
+          the role controls so a directory check cannot move a pressed button. */}
+      <label className={s.label}>组成员 · 最多 100 人
+        {directory ? <Select mode="multiple" aria-label="组成员" maxCount={100} showSearch={{ optionFilterProp: 'label' }}
+          value={draft.memberIds} options={members.map(m => ({ label: memberName(m), value: m.id }))}
+          labelRender={({ value }) => names.get(String(value)) ?? String(value)}
+          onChange={memberIds => edit({ ...draft, memberIds })} placeholder="可选多名成员" /> :
+          <Select mode="tags" aria-label="组成员编号" maxCount={100} value={draft.memberIds}
+            tokenSeparators={[' ', ',', '，', '\n']} placeholder="输入本空间成员编号，按回车添加"
+            onChange={ids => edit({ ...draft, memberIds: [...new Set(ids.map(id => id.trim()).filter(Boolean))] })} />}
+      </label>
+      {staleMembers && data.state === 'ready' && <Alert type="warning" title="有成员已停用或不再可选，请移除或重新选择成员。" />}
+      {old && !draft.memberIds.length && <Alert showIcon type="warning" title="提交将撤回该组所有成员的组授权。" />}
       {role && !deviceFirst && <>
         <strong>资源范围 · 已选 {draft.scopes.length} / 100</strong>
         {draft.scopes.map(sc => <div key={scopeKey(sc)} className={s.bar}>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { withHost } from './runtime.mjs'
-import { changedTarget, checkWhileReading, observeDirectory } from './authorization-checks.mjs'
+import { changedTarget, checkWhileReading, holdDirectoryChecks, observeDirectory, resumeResponse } from './authorization-checks.mjs'
 import { api, assign, bootstrap, box, button, check, choose, enable, field, member, noOverflow, settledDialog, text, whole } from './live.mjs'
 
 const narrow = { width: 390, height: 844 }
@@ -29,6 +29,65 @@ async function noResources(browser) {
     await page.close()
     console.log('Space-only roles, absent resources and cancellation with an intact group draft passed')
   }, run => run('setup-code'), 'inventory')
+}
+
+// A directory check may start between pressing and releasing the button.
+// Opening or cancelling a local draft must not send a role or group change.
+async function roleDraftDuringCheck(page, people, end) {
+  const create = button(page, '创建资源角色并返回')
+  const submit = button(page, '预览组授权')
+  const ready = page.getByRole('button', { name: '预览组授权', exact: true, disabled: false })
+  const save = button(page, '保存角色')
+  const search = field(page, '搜索权限')
+  const name = field(page, '角色名称')
+  const point = check(page, '查看设备动作与业务回执')
+  const writes = []
+  function record(request) {
+    if (request.method() === 'POST' && request.url().includes('/api/v1/iam/')) writes.push(new URL(request.url()).pathname)
+  }
+  async function duringRead(inspect) {
+    await holdDirectoryChecks(page)
+    try {
+      await page.getByText(/正在核对权限目录/).waitFor()
+      await inspect()
+      await text(page, '正在核对权限目录，完成后可选择权限并保存。').waitFor()
+      await name.press('Enter')
+      assert.equal(await search.count(), 0)
+      assert.equal(await point.count(), 0)
+      assert.ok(await save.isDisabled())
+    } finally {
+      await resumeResponse(page)
+    }
+  }
+  page.on('request', record)
+  try {
+    await ready.waitFor()
+    await create.hover()
+    await page.mouse.down()
+    await duringRead(async () => {
+      assert.ok(await submit.isDisabled())
+      assert.ok(await create.isEnabled())
+      await page.mouse.up()
+      await name.fill('临时草稿')
+    })
+    await search.fill('actions.read')
+    await point.check()
+    await page.getByRole('button', { name: '保存角色', disabled: false }).waitFor()
+    await duringRead(async () => assert.equal(await name.inputValue(), '临时草稿'))
+    assert.equal(await search.inputValue(), 'actions.read')
+    assert.ok(await point.isChecked())
+    await button(page, '取消并返回授权组').press('Enter')
+    await ready.waitFor()
+    await text(page, '角色 v2 · 查看设备动作与业务回执').waitFor()
+    await text(page, '资源范围 · 已选 1 / 100').waitFor()
+    assert.equal(await field(page, '组名称').inputValue(), '灯光值班')
+    assert.equal(await field(page, '结束时间').inputValue(), end)
+    const tags = page.locator('label').filter({ has: box(page, '组成员') }).locator('.ant-select-selection-item-content')
+    assert.deepEqual((await tags.allTextContents()).sort(), people.toSorted())
+    assert.deepEqual(writes, [])
+  } finally {
+    page.off('request', record)
+  }
 }
 
 async function fromRole(browser) {
@@ -133,6 +192,7 @@ async function fromRole(browser) {
     await choose(page, '资源角色', '已修订角色')
     await addLamp()
     await page.setViewportSize(narrow)
+    await roleDraftDuringCheck(page, people, end)
     await role('单灯动作查看')
     await text(page, '角色 v1 · 查看设备动作与业务回执').waitFor()
     await text(page, '资源范围 · 已选 0 / 100').waitFor()
