@@ -31,6 +31,7 @@ export default function Notifications(props: Context) {
   const [epoch, reset] = useState(0)
   const { run, error, busy, clear } = useAction()
   const p = profile.data
+  const pendingOnly = plan?.action === 'remove' && !plan.profile.verified
   const device = has(account, 'notices.read') && has(account, 'events.subscribe')
   const service = has(account, 'services.read')
   function updated(message = '') {
@@ -97,8 +98,8 @@ export default function Notifications(props: Context) {
       </div>
     </Panel>}
     <History key={epoch} client={client} manage={manage} />
-    {plan && <Sensitive client={client} title={titles[plan.action]} close={() => review(undefined)}
-      danger={effects[plan.action]}
+    {plan && <Sensitive client={client} title={pendingOnly ? '取消邮箱验证' : titles[plan.action]} close={() => review(undefined)}
+      danger={pendingOnly ? '取消这份验证申请。未使用的邮箱验证码立即失效，已发出的邮件无法撤回。' : effects[plan.action]}
       acknowledge={() => client.call('emailReview', plan.action === 'verify' ? { address: plan.address } :
         { action: plan.action, revision: plan.profile.revision })}
       unchanged={async () => JSON.stringify(await client.call('emailProfile', undefined)) === JSON.stringify(plan.profile)}
@@ -110,7 +111,7 @@ export default function Notifications(props: Context) {
         } else if (plan.action === 'remove') {
           await client.call('emailPreferences', { revision, token, devices: false, services: false, remove: true })
           enter('')
-          updated('已解除邮箱绑定')
+          updated(pendingOnly ? '已取消邮箱验证' : '已解除邮箱绑定')
         } else {
           await client.call('emailRequest', { address: plan.address, token })
           edit(''); enter(''); updated('验证邮件已排队，请查收或查看投递记录')
