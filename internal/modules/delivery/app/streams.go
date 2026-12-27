@@ -66,20 +66,6 @@ func (v original) check(ctx context.Context, s *Service, space string, dst io.Wr
 	return nil
 }
 
-// prepareProducts finishes all disk writes before the short publication
-// transaction. A later error cannot publish just a prefix of a build.
-func (s *Service) prepareProducts(ctx context.Context, space string, items []original) error {
-	for i := range items {
-		v := &items[i]
-		ref, err := v.key(space).Put(ctx, s.Bus.DB, func(w io.Writer) error { return v.Content.Encode(w) })
-		if err != nil {
-			return err
-		}
-		v.Ref = ref
-	}
-	return nil
-}
-
 func (s *Service) discardProducts(space string, items []original) {
 	for _, v := range items {
 		if v.Ref != nil {

@@ -60,8 +60,7 @@ done
 
 docker build "${labels[@]}" -t "$image" - <pilot/Dockerfile
 docker network create --internal "${labels[@]}" "$LAB" >/dev/null
-targets=(build test)
-if [[ $mode == pilot ]]; then targets+=(prod1 prod2); fi
+targets=(build test prod1 prod2)
 for target in "${targets[@]}"; do
   openssl rand -hex 24 >"${target}.pwd"
   docker run --detach --name "$LAB-$target" --hostname "$target" --network "$LAB" --network-alias "$target" "${labels[@]}" --cpus=1 --memory 512m --pids-limit 100 "$image" sh -ec 'ssh-keygen -A; exec /usr/sbin/sshd -D -e -o PermitRootLogin=no -o AllowUsers=ci -o DisableForwarding=yes -o PasswordAuthentication=yes -o UsePAM=no -o HostKey=/etc/ssh/ssh_host_ed25519_key' >/dev/null
@@ -74,14 +73,6 @@ for target in "${targets[@]}"; do
   docker exec "$LAB-$target" ssh-keygen -lE sha256 -f /etc/ssh/ssh_host_ed25519_key.pub | awk '{print $2}' >"$target.pin"
   grep -q '^SHA256:' "$target.pin"
 done
-if [[ $mode == streams ]]; then
-  export MATRESTRA_P4_FIXTURE="$root"
-  "$suite" -test.v -test.run '^TestOptInP4(Build|Artifacts|Deploy|LargeSource)$' -test.count=1 -test.timeout=10m | tee result.log
-  for case_name in Build Artifacts Deploy LargeSource; do
-    grep -q "^--- PASS: TestOptInP4$case_name " result.log
-  done
-  exit 0
-fi
 for key in prod1 prod2; do
   docker exec -i "$LAB-$key" sh -ec 'cat >/usr/local/bin/check-release;chmod 755 /usr/local/bin/check-release' <<'PROBE'
 #!/bin/sh
@@ -90,6 +81,14 @@ test -f "$1"
 grep -q '^A' "$1"
 PROBE
 done
+if [[ $mode == streams ]]; then
+  export MATRESTRA_P4_FIXTURE="$root"
+  "$suite" -test.v -test.run '^TestOptInP4(Build|Artifacts|Deploy|Release|LargeSource|LargeProducts)$' -test.count=1 -test.timeout=10m | tee result.log
+  for case_name in Build Artifacts Deploy Release LargeSource LargeProducts; do
+    grep -q "^--- PASS: TestOptInP4$case_name " result.log
+  done
+  exit 0
+fi
 
 test "$(docker network inspect -f '{{.Internal}}' "$LAB")" = true
 gw=$(docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' "$LAB")
