@@ -96,6 +96,7 @@ func (s *Service) poll(ctx context.Context, h hook, job *work.Job) (api.RepoRece
 	}
 	v := api.RepoReceipt{Tracking: rand.Text(), Delivery: "poll." + rand.Text(), Alias: h.Config.Alias, Method: "poll", At: s.Bus.Now().UnixMilli(), Commit: pin(b, h.Config.Alias)}
 	if v.Commit == "" {
+		_ = b.key().Remove(s.Bus.DB)
 		return api.RepoReceipt{}, access.ErrConflict
 	}
 	err = s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
@@ -132,6 +133,9 @@ func (s *Service) poll(ctx context.Context, h hook, job *work.Job) (api.RepoRece
 		v, err = s.queue(ctx, tx, h, b, v, gitstore.Digest([]byte(v.Delivery+v.Commit)))
 		return err
 	})
+	if err != nil || v.LockID != b.Meta.ID {
+		_ = b.key().Remove(s.Bus.DB)
+	}
 	if err != nil {
 		return api.RepoReceipt{}, err
 	}

@@ -84,7 +84,9 @@ export default function Workspace(props: Context) {
   const node = page?.nodeTarget ? params.get('node') ?? '' : ''
   // These editors revalidate access in place so unrelated grants do not
   // discard a draft. Losing page access still unmounts the editor.
-  const pageKey = page && (['roles', 'grants', 'grant-groups', 'delegation', 'devices'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation)
+  const keepEditor = (pageId === 'spaces' && !params.has('space')) ||
+    ['members', 'roles', 'grants', 'grant-groups', 'delegation', 'devices'].includes(pageId ?? '')
+  const pageKey = page && (keepEditor ? page.id : page.id + '-' + account.revision + '-' + props.generation)
   // An explicit project tool link retains the current object. Shell strips
   // object parameters on the domain link, which always opens the collection.
   const project = ['delivery', 'containers', 'settings', 'scenes'].includes(pageId ?? '') &&
@@ -93,6 +95,12 @@ export default function Workspace(props: Context) {
     p.id === 'projects' && project && project.trim() === project ?
       p.href + '?' + new URLSearchParams({ project }) : p.href }))
   const menu = workspaceMenu(destinations, pageId ?? '')
+
+  function switchSpace(id: string) {
+    if (id !== account.space.id && account.spaces.some(space => space.id === id)) {
+      requestLeave(() => void leave(id), false)
+    }
+  }
 
   function selectNode(id: string) {
     if (page?.nodeTarget && node !== id) navigate(nodeHref(page.href, id), true)
@@ -134,7 +142,7 @@ export default function Workspace(props: Context) {
     <Search key={account.revision} client={client} term={term} go={go} />)} active={page?.id ?? ''} navigate={openSection} context={account.spaces.length > 1
     ? <Select aria-label="切换空间" value={account.space.id} className={s.spaceSelect}
       options={account.spaces.map(space => ({ value: space.id, label: space.name + ' · ' + space.slug }))}
-      onChange={value => requestLeave(() => void leave(value), false)} />
+      onChange={switchSpace} />
     : <div className={s.space}>
       <span title={account.space.name + ' · ' + account.space.slug}>{account.space.name} · {account.space.slug}</span>
       {!passwordPrompt && (links.some(v => v.id === 'spaces')
@@ -156,7 +164,7 @@ export default function Workspace(props: Context) {
       </Dropdown>}
       <Button icon={<LogoutOutlined aria-hidden="true" />} onClick={() => requestLeave(() => void leave(), false)}>退出</Button>
     </>}>
-    <NavigationContext.Provider value={{ workspace, links, recent, navigate, replaceQuery, params, node, selectNode, memory: entry.memory, hasReturn, returnPath, localReturn }}>
+    <NavigationContext.Provider value={{ workspace, links, recent, navigate, replaceQuery, params, node, selectNode, switchSpace, memory: entry.memory, hasReturn, returnPath, localReturn }}>
       {previous && hasReturn && !local && <div className={s.back}>
         <Button type="link" onClick={() => history.back()}>返回{previous.label}</Button>
       </div>}

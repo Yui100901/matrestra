@@ -21,6 +21,7 @@ type Navigation = {
   replaceQuery: (edit: (params: URLSearchParams) => void) => void
   node: string
   selectNode: (id: string) => void
+  switchSpace?: (id: string) => void
   hasReturn: boolean
   returnPath?: string
   localReturn: (visible: boolean) => void

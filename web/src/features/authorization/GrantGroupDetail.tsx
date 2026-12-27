@@ -4,7 +4,7 @@ import type { GrantGroup } from '../../api/generated'
 import CopyableID from '../../patterns/CopyableID'
 import { PageLink } from '../../patterns/Navigation'
 import { Panel, Status } from '../../ui'
-import { memberName } from '../account/member'
+import { canInspect, memberName } from '../account/member'
 import { duration } from './GrantPeriod'
 import { ScopeList } from './ScopeDetails'
 import { pointName, roleName, statusName, type Directory } from './shared'
@@ -42,7 +42,7 @@ export default function GrantGroupDetail({ data, group, now, editButton, edit, d
         <summary>核对成员和范围</summary>
         {group.memberIds.map(id => <div key={id} className={s.line}>
           <span className={s.grow}>{name(id)}</span>
-          {members.has(id) && <PageLink to="effective" params={{ member: id }} label="试算此成员" />}
+          {canInspect(members.get(id)) && <PageLink to="effective" params={{ member: id }} label="试算此成员" />}
         </div>)}
         <ScopeList data={data} roleId={group.roleId} scopes={group.scopes} />
       </details>

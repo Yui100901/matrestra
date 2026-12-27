@@ -7,7 +7,8 @@ import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { useListPosition, type Filters } from '../../patterns/visits'
-import { memberName } from '../account/member'
+import { canInspect, memberName } from '../account/member'
+import { useCapabilityClock } from './useCapabilityClock'
 import { Decisions } from './Capabilities'
 import { type Directory, ErrorPanel, useDirectory } from './shared'
 import { parameter, targetFor, TargetFilter } from './accessObjects'
@@ -43,22 +44,15 @@ export default function Effective(props: Context) {
     // including a module update at an unchanged IAM revision.
     return () => { ticket.current++ }
   }, [data])
-  useEffect(() => {
-    if (!current?.rows) return
-    let next = Infinity
-    for (const row of current.rows) for (const object of row.objects) {
-      for (const source of object.sources) if (source.endsAt) next = Math.min(next, source.endsAt)
-    }
-    if (!Number.isFinite(next)) return
-    const timer = window.setTimeout(reload, Math.min(2_147_483_647, Math.max(0, next - Date.now())))
-    return () => window.clearTimeout(timer)
-  }, [current, reload])
+  const { expired } = useCapabilityClock(current?.rows)
+  const rows = expired ? undefined : current?.rows
   if (!data || !ready) return error ? <ErrorPanel error={error} reload={reload} /> : <LoadState state="loading" />
 
-  const members = directory ? data.members.filter(m => m.enabled) : [props.account.member]
+  const members = directory ? data.members.filter(canInspect) : [props.account.member]
   const member = selection.member || (directory ? '' : self)
   const target = targetFor(data.targets, selection)
   const missing = !!(selection.module || selection.target) && !target
+  const pendingPassword = directory && data.members.some(m => m.id === member && m.enabled && m.passwordChangeRequired)
   const unavailable = !!member && !members.some(m => m.id === member)
   const blocked = unavailable || missing || busy || !member && !target
   function update(changes: Partial<Selection>) {
@@ -99,15 +93,16 @@ export default function Effective(props: Context) {
         </div>
         {missing && <Alert type="warning" title="原资源不可用，请重新选择"
           action={<Button onClick={() => update({ module: '', target: '' })}>清除资源</Button>} />}
-        {unavailable && <Alert type="warning" title="该成员不可用，请重新选择"
+        {unavailable && <Alert type="warning" title={pendingPassword ? '等待成员修改临时密码，完成后才能试算权限' : '该成员不可用，请重新选择'}
           action={<Button onClick={() => update({ member: self })}>选择本人</Button>} />}
         <div><Button type="primary" loading={busy} icon={<SearchOutlined aria-hidden="true" />}
           disabled={blocked} onClick={() => void preview()}>试算权限</Button></div>
       </div>
     </Panel>
     {current?.error && <Alert showIcon type="error" title={current.error} />}
-    {current?.rows && !current.rows.length && <Alert type="info" showIcon title="没有成员获准操作该资源" />}
-    {current?.rows?.map(r => {
+    {expired && <Alert type="info" showIcon title="试算结果已过期，请重新试算" />}
+    {rows && !rows.length && <Alert type="info" showIcon title="没有成员获准操作该资源" />}
+    {rows?.map(r => {
       const owner = members.find(m => m.id === r.memberId)
       if (!owner) return null
       return <Panel title={memberName(owner)} key={r.memberId} extra={<PageLink to="grants"

@@ -8,11 +8,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io"
 	"reflect"
 	"slices"
 	"time"
 
 	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/delivery/blob"
 	"github.com/Yui100901/matrestra/internal/modules/delivery/domain"
 	"github.com/Yui100901/matrestra/internal/modules/delivery/gitstore"
 	"github.com/Yui100901/matrestra/internal/modules/projects/contract"
@@ -376,7 +378,15 @@ func (s *Service) collect(ctx context.Context, f sourceContext, alias, override 
 	}
 	count := len(files)
 	b.Meta.Files = &count
-	b.Meta.Digest, b.Meta.Bytes, b.Content = gitstore.Digest(data), int64(len(data)), data
+	b.Content, err = b.key().Put(call, s.Bus.DB, func(w io.Writer) error { _, err := w.Write(data); return err })
+	if err != nil {
+		return bundle{}, err
+	}
+	b.Meta.Bytes, b.Meta.Digest, err = blob.Describe(b.Content)
+	if err != nil {
+		_ = b.key().Remove(s.Bus.DB)
+		return bundle{}, err
+	}
 	b.Meta.CreatedAt = s.Bus.Now().UnixMilli()
 	return b, nil
 }
@@ -422,6 +432,7 @@ func (s *Service) Lock(ctx context.Context, in api.RepoRef) (api.RepoLock, error
 		return s.store(ctx, tx, b)
 	})
 	if err != nil {
+		_ = b.key().Remove(s.Bus.DB)
 		return api.RepoLock{}, err
 	}
 	return b.Meta, nil
@@ -439,6 +450,17 @@ func (s *Service) workspace(ctx context.Context, tx *sql.Tx, a access.Subject, p
 	}
 	if err = s.check(ctx, tx, b.Context); err != nil {
 		return bundle{}, err
+	}
+	if !blob.Inline(b.Content) {
+		r, err := b.key().Open(ctx, s.Bus.DB, b.Content)
+		if err != nil {
+			return bundle{}, access.ErrConflict
+		}
+		defer r.Close()
+		b.Content, err = io.ReadAll(r)
+		if err != nil {
+			return bundle{}, access.ErrConflict
+		}
 	}
 	if b.Meta.Bytes != int64(len(b.Content)) || gitstore.Digest(b.Content) != b.Meta.Digest {
 		return bundle{}, access.ErrConflict
