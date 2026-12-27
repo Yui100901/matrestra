@@ -202,6 +202,8 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 		return s.Audit(ctx, tx, t.Actor, "delivery.start", r.ID)
 	}
 	var reply runner.Reply
+	in := intake{s: s, b: b, result: &r, space: t.Actor.Space, guard: guard}
+	defer func() { s.discardProducts(t.Actor.Space, in.items) }()
 	err := s.Connect(ctx, t.Actor, b.Target, guard, func(client *ssh.Client) error {
 		send := func(secret []byte) error {
 			var source io.Reader
@@ -217,7 +219,7 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 			request := runner.New(t, p, b.Sources.Meta, source)
 			request.Secret = secret
 			var err error
-			reply, err = runner.Build(client, request)
+			reply, err = runner.Build(client, request, in.receiver(ctx))
 			return err
 		}
 		if b.Credential != "" {
@@ -231,14 +233,13 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 	if err != nil {
 		return s.LookupBuild(ctx, t)
 	}
-	items := receiveBuild(b, &r, reply)
+	in.finish(reply)
 	if r.Status == "review" {
 		return r, nil
 	}
-	if err := s.prepareProducts(ctx, t.Actor.Space, items); err != nil {
-		s.discardProducts(t.Actor.Space, items)
-		items = nil
-		r.Status, r.Output = "failed", ""
+	var items []original
+	if r.Status == "success" {
+		items = in.items
 	}
 	err = s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
 		if len(items) > 0 {
@@ -267,8 +268,9 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 		return s.Audit(ctx, tx, t.Actor, "delivery.build", r.ID+"."+r.Status)
 	})
 	if err != nil {
-		s.discardProducts(t.Actor.Space, items)
 		r.Artifacts = nil
+	} else if r.Status == "success" {
+		in.items = nil // ownership transferred to the committed artifact rows
 	}
 	return r, err
 }

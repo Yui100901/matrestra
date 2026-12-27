@@ -7,6 +7,7 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/containers/domain"
+	"github.com/Yui100901/matrestra/internal/modules/containers/engine"
 	"github.com/Yui100901/matrestra/internal/modules/containers/registry"
 	"github.com/Yui100901/matrestra/internal/modules/engine/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
@@ -17,6 +18,7 @@ type step struct {
 	op, source operation
 	policy     Policy
 	artifact   api.Artifact
+	input      engine.Executable
 	data       []byte
 }
 
@@ -47,10 +49,11 @@ func (s *Service) planStep(ctx context.Context, tx *sql.Tx, t contract.Task, kin
 		if s.Graph.GuardArtifact(ctx, tx, t, id) != nil {
 			return d, access.ErrDenied
 		}
-		d.artifact, d.data, err = s.Delivery.VerifiedExecutable(ctx, tx, t.Actor, api.ArtifactRef{ID: id, ProjectID: ref.ProjectID})
+		d.artifact, d.input.Write, err = s.Delivery.VerifiedExecutable(ctx, tx, t.Actor, api.ArtifactRef{ID: id, ProjectID: ref.ProjectID})
 		if err != nil || d.artifact.Platform != b.Host.Platform || t.Run.Source == "UPSTREAM" && d.artifact.RunID != t.Run.Parent {
 			return d, access.ErrDenied
 		}
+		d.input.Size = d.artifact.Bytes
 		o.Digest = "sha256:" + d.artifact.Digest
 	case "push", "export", "deploy":
 		o.Image = args["image"]
@@ -131,7 +134,7 @@ func (s *Service) executeImage(ctx context.Context, c Engine, d *step, guard Gua
 	var err error
 	switch o.Kind {
 	case "build":
-		o.Image, err = c.Build(ctx, d.data, o.Digest, platform)
+		o.Image, err = c.Build(ctx, d.input, o.Digest, platform)
 	case "deploy":
 		result, e := c.Deploy(ctx, o.target(), false)
 		if e != nil {

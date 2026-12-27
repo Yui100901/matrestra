@@ -81,6 +81,10 @@ func (c *Client) check(ctx context.Context) error {
 // All mutating requests check both the live daemon and caller's admission.
 // Neither raw response bodies nor transport errors cross this boundary.
 func (c *Client) request(ctx context.Context, method, route, mime string, body []byte, limit int64) ([]byte, error) {
+	return c.requestStream(ctx, method, route, mime, bytes.NewReader(body), limit)
+}
+
+func (c *Client) requestStream(ctx context.Context, method, route, mime string, body io.Reader, limit int64) ([]byte, error) {
 	if method != "GET" {
 		if err := c.check(ctx); err != nil {
 			return nil, err
@@ -89,7 +93,7 @@ func (c *Client) request(ctx context.Context, method, route, mime string, body [
 			return nil, err
 		}
 	}
-	req, err := http.NewRequestWithContext(ctx, method, base+route, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, method, base+route, body)
 	if err != nil {
 		return nil, ErrReply
 	}
