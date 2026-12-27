@@ -87,7 +87,10 @@ func (d Dir) StatAt(name string) (unix.Stat_t, error) {
 
 func Stat(f *os.File) (unix.Stat_t, error) {
 	var st unix.Stat_t
-	err := unix.Fstat(int(f.Fd()), &st)
+	// Use the same stat ABI for both sides of the identity check. Some
+	// Linux compatibility layers (notably s390x user-mode emulation)
+	// omit ctime nanoseconds in fstat but preserve them in fstatat.
+	err := unix.Fstatat(int(f.Fd()), "", &st, unix.AT_EMPTY_PATH)
 	return st, err
 }
 
