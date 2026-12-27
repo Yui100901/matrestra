@@ -13,7 +13,7 @@ import { ScopeDetails } from './ScopeDetails'
 import { scopeKey, wildcard } from './scopeLabels'
 import { listOwner, targetFor, useAssignment } from './accessObjects'
 import GrantList, { type Criteria, selection } from './GrantList'
-import { useRecordClock } from './useRecordClock'
+import { useGrantClock } from './useGrantClock'
 import s from './access.module.css'
 
 type Draft = Period & {
@@ -44,7 +44,7 @@ function Records({ props, data, canWrite, error, reload }: {
   const assignment = useAssignment()
   const [context, focus] = useState(() => selection(params))
   const [draft, edit] = useState(() => start(data, context))
-  const now = useRecordClock(data.limits, draft.end, reload, data.bindings)
+  const now = useGrantClock(data, props.account.member.id, draft.end ? Date.parse(draft.end) : 0, reload)
   const checking = data.state !== 'ready'
   const self = props.account.member.id
   const permitted = canWrite && props.account.permissions.includes('iam.members')
@@ -113,7 +113,10 @@ function Records({ props, data, canWrite, error, reload }: {
       unavailable && !checking ? <Alert type="warning" title="当前不可分配角色，请重新选择"
         action={<Button onClick={cancel}>返回授权记录</Button>} /> :
         <section aria-label="分配角色" className={s.stack} onKeyDown={e => {
-          if (e.key === 'Escape' && !e.defaultPrevented && !action.review && !(e.target as HTMLElement).closest('.ant-select-open')) cancel()
+          if (e.key !== 'Escape' || e.defaultPrevented || action.review || (e.target as HTMLElement).closest('.ant-select-open')) return
+          e.preventDefault()
+          e.stopPropagation()
+          cancel()
         }}>
           <PageHeader title="分配角色" description="只分配已有角色。授权仅在确认影响后生效。" />
           {action.feedback}

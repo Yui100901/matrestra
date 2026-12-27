@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Alert, Button, Checkbox, Input, Select } from 'antd'
 import type { Delegate, Limit, Scope } from '../../api/generated'
 import { reason } from '../../api/client'
@@ -18,7 +18,7 @@ import { holds } from './delegation'
 import LimitList, { LimitRow } from './LimitList'
 import Prerequisites from './Prerequisites'
 import { limitStatus } from './limitStatus'
-import { useRecordClock } from './useRecordClock'
+import { useGrantClock } from './useGrantClock'
 import { listOwner, parameter, useAssignment } from './accessObjects'
 import s from './access.module.css'
 
@@ -37,11 +37,12 @@ export default function Delegation(props: Context) {
   const [inspecting, inspect] = useState(false)
   const [review, prepare] = useState<Pending>()
   const [busy, pending] = useState(false)
+  const writing = useRef(false)
   const [message, notify] = useState('')
   const [failure, fail] = useState('')
   const changed = !!(draft.memberId !== member || draft.permission || draft.start || draft.end)
   const discard = useDraft(assignment.editing && changed && canWrite)
-  const now = useRecordClock(data?.limits, draft.end, reload)
+  const now = useGrantClock(data, '', draft.end ? Date.parse(draft.end) : 0, reload)
   if (!data) return error ? <ErrorPanel error={error} reload={reload} /> : <LoadState state="loading" />
   const self = props.account.member.id
   const directory = props.account.permissions.includes('iam.members')
@@ -81,7 +82,8 @@ export default function Delegation(props: Context) {
     prepare({ basis: delegationBasis(data, l), entry: l, version: l.version, remove: l })
   }
   async function submit() {
-    if (!review || blocked) return
+    if (!review || blocked || writing.current || props.client.signal.aborted) return
+    writing.current = true
     pending(true)
     fail('')
     try {
@@ -95,7 +97,7 @@ export default function Delegation(props: Context) {
     } catch (e) {
       fail(reason(e))
       void reload()
-    } finally { pending(false) }
+    } finally { writing.current = false; pending(false) }
   }
 
   const invalidRoute = params.has('create') && (!assignment.editing || !!detail || !canWrite || !known)
