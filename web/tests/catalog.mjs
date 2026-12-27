@@ -418,10 +418,15 @@ try {
     await page.getByText(/^更新于 /).waitFor()
     await page.getByRole('link', { name: '节点详情' }).waitFor()
     await button(page, '设置属性').click()
-    await settledDialog(page)
+    const detailEditor = await settledDialog(page)
     await choose(page, '管理字段', '重点巡检')
-    await button(page, '保存属性').click()
-    await text(page, '重点巡检').waitFor()
+    await button(detailEditor, '保存属性').click()
+    await detailEditor.waitFor({ state: 'hidden' })
+    // The closing select portal also contains this label. Only the freshly
+    // loaded resource itself proves that the saved tag is visible.
+    const detailBody = page.getByRole('main')
+    await text(detailBody, '属性已保存 · 变更 1 项').waitFor()
+    await text(detailBody, '重点巡检').waitFor()
     await button(page, '文档与附件').click()
     await text(page, '查看历史版本（1）').click()
     await text(page, '首次登记').waitFor()
