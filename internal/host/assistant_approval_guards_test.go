@@ -95,7 +95,7 @@ func (h *toolLab) refuse(t *testing.T, in api.AssistantDecisionApply) {
 	if _, err := h.ApplyDecision(h.editor, in); err == nil {
 		t.Fatal("obsolete proposal executed")
 	}
-	if _, err := h.ReviewDecision(h.editor, api.AssistantDecisionReview{Decision: in.Decision, Proof: operatorProof()}); err == nil {
+	if _, err := h.ReviewDecision(h.editor, api.AssistantDecisionReview{Decision: in.Decision}); err == nil {
 		t.Fatal("new ticket for obsolete proposal")
 	}
 }
@@ -197,7 +197,7 @@ func TestAssistantProposalChanges(t *testing.T) {
 	if err != nil || len(list.Policies) != 1 || list.Policies[0].Enabled || list.Policies[0].Revision != h.policy.Revision+1 {
 		t.Fatal("stale policy after restart", list, err)
 	}
-	if _, err = h.ReviewPolicy(h.manager, api.AssistantPolicyReview{Policy: h.policy, TargetRevision: h.target.Revision, Proof: operatorProof()}); err == nil {
+	if _, err = h.ReviewPolicy(h.manager, api.AssistantPolicyReview{Policy: h.policy, TargetRevision: h.target.Revision}); err == nil {
 		t.Fatal("old revision accepted")
 	}
 	h.policy = list.Policies[0]

@@ -105,7 +105,7 @@ func (s *Service) ReviewDecision(ctx context.Context, in api.AssistantDecisionRe
 	if permission == "" {
 		return api.Ticket{}, access.ErrInvalid
 	}
-	return s.Confirm(ctx, in.Proof, "ai.proposal."+d.Action, permission, func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+	return s.Acknowledge(ctx, "ai.proposal."+d.Action, permission, func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
 		p, err := s.loadProposal(ctx, tx, a, d.ID)
 		if err != nil {
 			return nil, err
@@ -136,7 +136,7 @@ func (s *Service) ApplyDecision(ctx context.Context, in api.AssistantDecisionApp
 		if err != nil {
 			return err
 		}
-		if err = s.Consume(ctx, tx, in.Token, action, proof); err != nil {
+		if err = s.ConsumeImpact(ctx, tx, in.Token, action, proof); err != nil {
 			return err
 		}
 		var state, reviewer, approval string

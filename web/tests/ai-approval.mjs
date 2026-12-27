@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, settledDialog, text, verify } from './live.mjs'
+import { acknowledge, api, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
 
 export async function checkApproval(browser, tag) {
   await withHost('dist-' + tag, async (url, code, runtime) => {
@@ -39,7 +39,7 @@ export async function checkApproval(browser, tag) {
     await choose(manager, '发起成员', '图编辑者 · ' + e.id.slice(-6))
     await choose(manager, '授权执行图', '预发布检查 · 修订 1')
     await button(manager, '启用草稿工具').click()
-    await apply(manager, m.password)
+    await acknowledge(manager, '/ai/tools/review')
     await text(manager, '草稿工具已启用 · 策略修订 1').waitFor()
     await noOverflow(manager)
 
@@ -49,11 +49,12 @@ export async function checkApproval(browser, tag) {
     await choose(editor, '核对目标图', '预发布检查 · 修订 1')
     await field(editor, '本轮问题').fill('并行等待，汇合后结束')
     await button(editor, '生成并检查').click()
-    await button(editor, '提交保存提案').click()
-    const dialog = await settledDialog(editor)
-    await noOverflow(editor)
-    await button(dialog, '提交审批').click()
-    await dialog.waitFor({ state: 'hidden' })
+    const [submission] = await Promise.all([
+      editor.waitForResponse(r => r.url().endsWith('/ai/proposals/submit')),
+      button(editor, '提交保存提案').click(),
+    ])
+    assert.equal(submission.status(), 200)
+    assert.deepEqual(Object.keys(submission.request().postDataJSON()).sort(), ['tool', 'turnId'])
     await text(editor, '保存命令未发出').waitFor()
     await noOverflow(editor)
     const queue = await api(editor, url, 'ai/proposals')
@@ -68,6 +69,7 @@ export async function checkApproval(browser, tag) {
     for (const label of ['批准提案', '驳回提案']) assert.equal(await button(manager, label).count(), 0)
     for (const action of ['approve', 'reject']) {
       const decision = { id, action, revision: 1 }
+      await api(manager, url, 'ai/proposals/review', { decision }, 403)
       await api(manager, url, 'ai/proposals/apply', { decision, token: '' }, 403)
     }
     await manager.goto(url + '/console/ai?section=tools')
@@ -83,7 +85,12 @@ export async function checkApproval(browser, tag) {
     await reviewer.getByRole('link', { name: '前往审批' }).click()
     assert.ok(new URL(reviewer.url()).searchParams.get('proposal'))
     await button(reviewer, '批准提案').click()
-    await apply(reviewer, r.password)
+    const preview = await settledDialog(reviewer)
+    await button(preview, '取消').click()
+    await preview.waitFor({ state: 'hidden' })
+    assert.equal((await api(reviewer, url, 'ai/proposals/detail', { id })).proposal.state, 'pending')
+    await button(reviewer, '批准提案').click()
+    await acknowledge(reviewer, '/ai/proposals/review')
     await text(reviewer, '已批准，等待发起人保存').first().waitFor()
     assert.equal(await button(reviewer, '保存未发布草稿').count(), 0)
     assert.equal((await api(reviewer, url, 'engine/detail', target)).revision, 1)
@@ -93,7 +100,6 @@ export async function checkApproval(browser, tag) {
     await field(editor, '操作编号').fill(id)
     await button(editor, '查询原回执').click()
     await button(editor, '保存未发布草稿').click()
-    const confirm = await verify(editor, e.password)
     await noOverflow(editor)
 
     // Let the real handler commit, then drop the response. The UI must query
@@ -105,14 +111,14 @@ export async function checkApproval(browser, tag) {
       assert.equal(response.status(), 200)
       await route.abort('failed')
     })
-    await button(confirm, '确认执行').click()
+    await acknowledge(editor, '/ai/proposals/review')
     await text(editor, '已保存未发布草稿 · 修订 2').waitFor()
     await editor.getByText('已按操作编号重新查询', { exact: false }).waitFor()
     await noOverflow(editor)
     assert.equal(submits, 1)
     assert.equal(await button(editor, '保存未发布草稿').count(), 0)
     await button(manager, '关闭草稿工具').click()
-    await apply(manager, m.password)
+    await acknowledge(manager, '/ai/tools/review')
     await text(manager, '草稿工具已关闭 · 策略修订 2').waitFor()
     await runtime.restart()
     await editor.reload()

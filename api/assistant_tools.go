@@ -27,7 +27,7 @@ type AssistantTools struct {
 type AssistantPolicyReview struct {
 	Policy         AssistantPolicy `json:"policy"`
 	TargetRevision int64           `json:"targetRevision"`
-	Proof          Proof           `json:"proof"`
+	Proof          Proof           `json:"proof,omitempty"`
 }
 type AssistantPolicyApply struct {
 	Policy         AssistantPolicy `json:"policy"`
