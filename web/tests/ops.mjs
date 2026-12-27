@@ -58,9 +58,11 @@ try {
     await page.getByRole('switch', { name: '启用定时计划' }).click()
     await choose(page, '漏跑策略', '合并补跑一次')
     await noOverflow(page)
-    const [blocked] = await Promise.all([page.waitForResponse(r => r.url().endsWith('/ops/preview')), button(page, '预检执行').click()])
-    assert.equal(blocked.status(), 403)
-    await page.getByText(/当前账号无权/).waitFor()
+    await text(page, '主机检查未通过').waitFor()
+    assert.equal(await page.getByText(/缺少操作或 SSH 权限/).count(), 2)
+    assert.ok(await button(page, '预检执行').isDisabled())
+    await button(page, '移出清单').first().click()
+    assert.deepEqual(await ids(), [host.id])
     assert.equal(await field(page, '新文件内容').inputValue(), 'value=2')
     // Finish the draft before changing the signed-in user's grants.
     // A permissions refresh may remount the console at any time afterwards.
@@ -79,6 +81,17 @@ try {
     }
     assert.deepEqual(calls, [])
     await assign(admin, url, user.id, '维护分组', ['nodes.read', 'nodes.manage', 'nodes.groups', 'ssh.read', 'ssh.use'])
+    await page.goto(url + '/console/ops?nodes=' + second.id + ',' + host.id + '&kind=command')
+    await text(page, '主机检查未通过').waitFor()
+    assert.equal(await page.getByText(/未配置 SSH 接入/).count(), 2)
+    assert.deepEqual(await ids(), [second.id, host.id])
+    assert.ok(await button(page, '预检执行').isDisabled())
+    await button(page, '移出清单').first().click()
+    assert.deepEqual(await ids(), [host.id])
+    await button(page, '取消').click()
+    await button(page, '新建方案').waitFor()
+    assert.equal(new URL(page.url()).search, '')
+    assert.deepEqual(calls, [])
     const device = await api(page, url, 'nodes/types/publish', {
       definition: { name: '演示设备', kind: 'device', schema: { properties: [], events: [], actions: [] } },
     })

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Input, Select, Tag } from 'antd'
 import type { OpsChange, OpsDefinition, OpsPreview, OpsResult, OpsSummary } from '../../api/generated'
+import { Failure } from '../../api/client'
 import { newRequestId } from '../../api/requestId'
 import NextStep from '../../patterns/NextStep'
 import CopyableID from '../../patterns/CopyableID'
@@ -16,13 +17,18 @@ import type { Context } from '../account/Workspace'
 import Directory from './Directory'
 import Order from './Order'
 import Plan, { Runs, Ticks } from './Plan'
-import GroupSource, { FixedList } from './GroupSource'
+import GroupSource, { FixedList, reasons } from './GroupSource'
 import Impact, { warning } from './Impact'
 import Definition, { actions, fresh, point } from './Definition'
 import CommandOutput from './CommandOutput'
 import { HostTarget } from './HostReceipt'
 import s from '../../patterns/Fields.module.css'
 
+function splitHosts(count: number) {
+  const batches = [1]
+  for (let remaining = count - 1; remaining > 0; remaining -= 8) batches.push(Math.min(8, remaining))
+  return batches
+}
 const time = (at: number) => at ? new Date(at).toLocaleString() : '手动'
 const statuses: Record<string, string> = { pending: '未开始', inflight: '已派发', running: '执行中', review: '待核对', unknown: '结果未知', blocked: '已阻断', success: '已成功', failed: '已失败', timeout: '已超时', paused: '已暂停', missed: '漏跑已跳过', catchup: '已补跑', overlap: '上次未结束', scheduled: '已调度' }
 const verbs: Record<string, string> = { save: '保存方案', run: '立即执行', retry: '重试明确失败项', resume: '继续未开始项', resolve: '登记核对结果', retire: '结束未派发项' }
@@ -52,6 +58,13 @@ export default function Ops({ account, client }: Context) {
     return () => { mounted.current = false }
   }, [])
   const [notice, report] = useState('')
+  const [missingReceipt, uncertain] = useState(false)
+  const [preflight, failedCheck] = useState('')
+  const launch = useRef('')
+  const group = targetParam(params, 'group')
+  const startNodes = params.getAll('nodes')
+  const mode = targetParam(params, 'kind')
+  const shortcut = group !== undefined || !!startNodes.length
   const [refreshing, refresh] = useState('')
   function refreshButton(label: string) {
     return <Button aria-label={'刷新' + label} loading={refreshing === label} disabled={busy || !!refreshing}
@@ -72,6 +85,12 @@ export default function Ops({ account, client }: Context) {
   const expanded = useQuery(client, 'opsExpand', {
     snapshotId: draft?.snapshotId || '', kind: draft?.kind || '', scheduled: !!draft?.missed,
   }, !!draft?.snapshotId && canGroup && !choosing)
+  const check = useQuery(client, 'opsExpand', {
+    snapshotId: '', nodes: draft?.nodes ?? [], kind: draft?.kind || '', scheduled: !!draft?.missed,
+    command: draft?.command, preset: draft?.preset,
+  }, !!draft?.nodes.length && draft.nodes.length <= 32 && !choosing)
+  const blocked = check.data?.excluded ?? []
+  const checked = !!draft && check.data?.targets.length === draft.nodes.length && !blocked.length
   const fixed = expanded.data
   const detached = draft?.id && !draft.snapshotId && list.data?.plans.some(v => v.definition.id === draft.id && v.definition.snapshotId)
   const matches = draft && fixed && !fixed.tooMany && draft.nodes.length === fixed.targets.length &&
@@ -81,11 +100,41 @@ export default function Ops({ account, client }: Context) {
   function start(v: OpsDefinition) {
     clear()
     report('')
+    failedCheck('')
+    uncertain(false)
     choose(false)
     setRequest(newRequestId())
     edit(v)
     size(v.batches.join(','))
     window.scrollTo(0, 0)
+  }
+  function clearShortcut(q: URLSearchParams) {
+    for (const k of ['nodes', 'group', 'kind']) q.delete(k)
+  }
+  useEffect(() => {
+    if (!shortcut) { launch.current = ''; return }
+    if (!nodes.data || !list.data || !directory || draft || launch.current === params.toString()) return
+    launch.current = params.toString()
+    const kind = mode === undefined ? kinds[0] : mode
+    const ids = startNodes[0]?.split(',') ?? []
+    const unknown = ids.some(id => !nodes.data?.some(n => n.id === id && n.kind === 'server' && !n.retired))
+    if (!kind || !kinds.includes(kind) || !canSelect || group === null ||
+      (group && (ids.length || !canGroup)) || startNodes.length > 1 ||
+      ids.length > 32 || new Set(ids).size !== ids.length || unknown) {
+      failedCheck('目标不可用或入口参数不明确，请返回服务器列表重新选择。')
+      return
+    }
+    start({ ...fresh(kind), name: actions[kind] + ' · ' + (group ? '按组' : ids.length + ' 台服务器'),
+      nodes: ids, batches: splitHosts(ids.length) })
+    choose(!!group)
+  }, [params, directory, nodes.data, list.data, draft])
+  function removeTarget(id: string) {
+    if (!draft) return
+    const ids = draft.nodes.filter(n => n !== id)
+    const counts = splitHosts(ids.length)
+    edit({ ...draft, nodes: ids, batches: counts, threshold: Math.max(1, Math.min(draft.threshold, ids.length)) })
+    size(counts.join(','))
+    clear()
   }
   function resetRun() {
     record({ node: '', outcome: 'success', evidence: '' })
@@ -110,7 +159,10 @@ export default function Ops({ account, client }: Context) {
   const scheduled = draft?.id && list.data?.plans.find(p => p.definition.id === draft.id)?.definition.cron
   const saveLabel = draft?.missed ? (scheduled ? '更新定时计划' : '保存并启用定时计划') : scheduled ? '保存并停用定时计划' : '保存方案'
   async function submit(plan: OpsPreview, token?: string) {
-    const receipt = await client.call('opsApply', { id: plan.id, token })
+    const receipt = await client.call('opsApply', { id: plan.id, token }).catch(err => {
+      uncertain(!(err instanceof Failure) || err.status >= 500)
+      throw err
+    })
     if (!mounted.current || client.signal.aborted) return
     // Refresh the plan before displaying its new revision and history.
     await list.reload()
@@ -121,6 +173,7 @@ export default function Ops({ account, client }: Context) {
       plan.action === 'retire' ? '已结束旧运行，未派发新操作' :
         plan.action === 'run' && plan.definition.kind === 'read' ? '已提交本次读取' : verbs[plan.action] + '已受理')
     replaceQuery(p => {
+      clearShortcut(p)
       p.delete('plan')
       p.delete('run')
       if (receipt.runId) p.set('run', receipt.runId)
@@ -130,13 +183,24 @@ export default function Ops({ account, client }: Context) {
     window.scrollTo(0, 0)
   }
   function prepare(action: string) {
-    if (review) return
+    if (review || draft && !checked) return
+    uncertain(false)
+    failedCheck('')
     const definition = draft ? { ...draft, batches } : action === 'retire' && detail ? detail.definition : fresh()
     const input: OpsChange = { action, definition, requestId: action === 'run' || action === 'save' && !draft?.id ? requestId : undefined,
       run: draft ? { id: '', revision: 0 } : { id: detail?.summary.id || '', revision: detail?.summary.revision || 0 },
       ...(action === 'resolve' ? resolution : { node: '', outcome: '', evidence: action === 'retire' ? evidence : '' }) }
     void run(async () => {
-      const plan = await client.call('opsPreview', input)
+      const plan = await client.call('opsPreview', input).catch(err => {
+        if (err instanceof Failure && err.code === 'conflict' && draft) {
+          failedCheck('预检未通过。请核对目标修订、连接状态和文件基线，再重新检查。')
+          check.reload()
+          nodes.reload()
+          return undefined
+        }
+        throw err
+      })
+      if (!plan) return
       if (plan.requiresConfirmation || plan.requiresProof) confirm(plan)
       else await submit(plan)
     })
@@ -166,15 +230,15 @@ export default function Ops({ account, client }: Context) {
     {(list.error || nodes.error) && <NextStep kind="error" message={list.error || nodes.error}
       retry={() => { void list.reload(); void nodes.reload() }} />}
     {error && <Alert type="error" showIcon title={error}
-      description={draft && '若未收到提交回执，请先核对常用方案或执行历史，避免重复提交。'} />}
+      description={missingReceipt && '未收到确定的提交回执，请先核对常用方案或执行历史，避免重复提交。'} />}
+    {preflight && <Alert type="warning" title={preflight} closable={{onClose: () => failedCheck('')}} />}
     {notice && <Alert type="success" showIcon title={notice} />}
     {draft && list.data ? <Panel title="目标与批次">
       {choosing && canGroup ? <div className={s.stack}>
         <strong>{actions[draft.kind]} · {draft.missed ? '定时' : '手动'}</strong>
-        <GroupSource client={client} draft={draft} adopt={(snapshotId, value) => {
+        <GroupSource initialGroup={group || undefined} client={client} draft={draft} adopt={(snapshotId, value) => {
           const ids = value.targets.map(v => v.node)
-          const counts = [1]
-          for (let rest = ids.length - 1; rest > 0; rest -= 8) counts.push(Math.min(rest, 8))
+          const counts = splitHosts(ids.length)
           edit({ ...draft, snapshotId, nodes: ids, batches: counts, threshold: Math.min(draft.threshold, ids.length) })
           size(counts.join(','))
           choose(false)
@@ -199,12 +263,25 @@ export default function Ops({ account, client }: Context) {
         {draft.nodes.length > 32 ? <Alert type="warning" title="单方案最多 32 台，请拆分方案。" /> :
           draft.nodes.length > 0 && !split && <Alert type="warning" title={'各批数量应为 1 到 8 的整数，合计 ' + draft.nodes.length + ' 台。'} />}
         {split && !draft.snapshotId && <Order definition={{ ...draft, batches }} nodes={nodes.data ?? []} edit={edit} />}
+        {!!draft.nodes.length && draft.nodes.length <= 32 && <div className={s.stack}>
+          <div className={s.actions}>
+            <strong>{check.error ? '未能检查' : !check.data ? '正在核对主机…' : checked ? '主机检查通过' : '主机检查未通过'}</strong>
+            <Button size="small" onClick={() => { check.reload(); nodes.reload(); if (draft.snapshotId) expanded.reload() }}>重新检查主机</Button>
+          </div>
+          {check.error && <Alert type="error" title={check.error} />}
+          {!!blocked.length && <Alert type="warning" title="以下主机未通过检查，未派发任务。请补齐配置后重新检查。" />}
+          {blocked.map(v => <div className={s.row} key={v.node}>
+            <div className={s.grow}>{draft.nodes.indexOf(v.node) + 1}. {v.name || '目标不可用'} · {v.duplicateOf ? '与另一台主机指纹重复' : reasons[v.reason ?? ''] || '未通过检查'}</div>
+            {v.name && <PageLink to="servers" params={{ server:v.node,tab:'ssh' }} label="核对接入" newTab />}
+            {!draft.snapshotId && <Button size="small" onClick={() => removeTarget(v.node)}>移出清单</Button>}
+          </div>)}
+        </div>}
         {detached && <Alert type="info" title="原方案来自分组。请先保存手选清单，再执行更新后的方案。" />}
         <div className={s.muted}>保存和执行前都会只读预检主机。{draft.missed ? '保存后将按定时设置执行。' : '保存方案不会派发执行任务。'}立即执行只运行一次，不会保存或启用计划。</div>
         <div className={s.actions}>
-          <Button loading={busy} disabled={!valid} onClick={() => prepare('save')}>{saveLabel}</Button>
-          <Button loading={busy} type="primary" disabled={!valid || !!detached} onClick={() => prepare('run')}>{draft.kind === 'read' ? '立即读取' : '预检执行'}</Button>
-          <Button disabled={busy} onClick={() => { clear(); edit(undefined); window.scrollTo(0, 0) }}>取消</Button>
+          <Button loading={busy} disabled={!valid || !checked} onClick={() => prepare('save')}>{saveLabel}</Button>
+          <Button loading={busy} type="primary" disabled={!valid || !checked || !!detached} onClick={() => prepare('run')}>{draft.kind === 'read' ? '立即读取' : '预检执行'}</Button>
+          <Button disabled={busy} onClick={() => { clear(); failedCheck(''); if (shortcut) replaceQuery(clearShortcut); edit(undefined); window.scrollTo(0, 0) }}>取消</Button>
         </div>
       </div>}
     </Panel> : invalid ? <Alert type="warning" showIcon title="无法定位方案或运行，请检查链接。" /> :

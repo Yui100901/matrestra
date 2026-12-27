@@ -10,7 +10,7 @@ import { PageLink } from '../../patterns/Navigation'
 import { LoadState } from '../../ui'
 import s from '../../patterns/Fields.module.css'
 
-const reasons: Record<string, string> = {
+export const reasons: Record<string, string> = {
   not_server: '非服务器节点', unconfigured: '未配置 SSH 接入', untrusted: 'SSH 指纹未核验或接入已失效',
   permission: '缺少操作或 SSH 权限', credential: '缺少可用的连接凭据引用', production: '生产保护，仅允许受控读取',
 }
@@ -62,6 +62,7 @@ export function FixedList({ draft, batches, nodes, value, change }: {
 type Props = {
   client: Client
   draft: OpsDefinition
+  initialGroup?:string
   adopt: (snapshot: string, value: OpsExpansion) => void
 }
 
@@ -110,7 +111,7 @@ function Snapshots({ client, draft, group, adopt }: Props & { group: NodeGroup }
 
 export default function GroupSource(props: Props) {
   const groups = useRead(props.client, 'nodeGroups')
-  const [id, pick] = useState<string>()
+  const [id, pick] = useState<string>(props.initialGroup || "")
   const options = groups.data?.filter(v => !v.retired && v.members.length)
   const group = options?.find(v => v.id === id)
   return <>

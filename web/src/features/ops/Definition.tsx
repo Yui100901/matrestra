@@ -17,7 +17,7 @@ export default function Definition({ source, value: d, change, nodes, page, allo
       <label className={s.field}>方案名称<Input value={d.name} maxLength={48} onChange={e => update({ name: e.target.value })} /></label>
       <div className={s.field}>操作类型<Select aria-label="操作类型" value={d.kind}
         options={Object.entries(actions).filter(([key]) => allowed.includes(point[key] || '') && (point[key] !== 'ops.lifecycle' || page.lifecycle)).map(([value, label]) => ({ value, label }))}
-        onChange={kind => update({ kind, path: '', content: '', baseline: '', command: kind === 'command' ? 'uptime' : '', cron: '', zone: '', missed: '' })} /></div>
+        onChange={kind => update({ kind, preset:undefined, path: '', content: '', baseline: '', command: kind === 'command' ? 'uptime' : '', cron: '', zone: '', missed: '' })} /></div>
     </div>
     {source}
     {!d.snapshotId && <div className={s.field}>按批次顺序选择主机<Select aria-label="运维主机" mode="multiple" showSearch={{ optionFilterProp: 'label' }} value={d.nodes}
