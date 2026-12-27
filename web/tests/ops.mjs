@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
+import { checkHostCommands } from './server-commands.mjs'
 import { api, assign, bootstrap, button, choose, enable, field, member, noOverflow, text } from './live.mjs'
 
 const browser = await launch()
@@ -116,6 +117,7 @@ try {
     assert.deepEqual(errors, [])
     console.log('Ops target selection, permissions, batch validation, denied preflight and narrow layout passed')
   }, run => run('setup-code'), 'ops')
+  await checkHostCommands(browser)
 } finally {
   await browser.close()
 }

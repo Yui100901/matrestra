@@ -21,6 +21,7 @@ type fixture struct {
 	config                     atomic.Pointer[ssh.ServerConfig]
 	mode                       atomic.Value
 	collections                atomic.Int32
+	commands                   atomic.Int32
 	deny, stall                atomic.Bool
 	attempts, channels, probes atomic.Int32
 }
@@ -38,7 +39,16 @@ func (f *fixture) session(c ssh.NewChannel) {
 	defer ch.Close()
 	for r := range requests {
 		var req struct{ Command string }
-		if r.Type != "exec" || ssh.Unmarshal(r.Payload, &req) != nil || !strings.HasPrefix(req.Command, "# matrestra-linux-info-v1\n") {
+		if r.Type != "exec" || ssh.Unmarshal(r.Payload, &req) != nil {
+			_ = r.Reply(false, nil)
+			return
+		}
+		if strings.HasPrefix(req.Command, "python3 -I -c '") && strings.Contains(req.Command, "The management process supplies arguments.") {
+			_ = r.Reply(true, nil)
+			f.operation(ch)
+			return
+		}
+		if !strings.HasPrefix(req.Command, "# matrestra-linux-info-v1\n") {
 			_ = r.Reply(false, nil)
 			return
 		}
@@ -166,7 +176,7 @@ func main() {
 			f.deny.Store(false)
 			f.stall.Store(false)
 			f.mode.Store("")
-		case "partial", "timeout", "unsupported", "hold":
+		case "partial", "timeout", "unsupported", "hold", "disconnect", "nonzero":
 			f.mode.Store(in.Text())
 		case "state":
 		default:
@@ -174,7 +184,7 @@ func main() {
 		}
 		if err := out.Encode(map[string]any{
 			"port": listener.Addr().(*net.TCPAddr).Port, "pin": pin, "attempts": f.attempts.Load(),
-			"channels": f.channels.Load(), "probes": f.probes.Load(), "collections": f.collections.Load(),
+			"channels": f.channels.Load(), "probes": f.probes.Load(), "collections": f.collections.Load(), "commands": f.commands.Load(),
 		}); err != nil {
 			return
 		}

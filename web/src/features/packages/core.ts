@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { Context } from '../account/Workspace'
 import type { Client } from '../../api/client'
-import type { Account, GraphPort, Project } from '../../api/generated'
+import type { Account, GraphPort, NodeDetail, Project, SSHDetail } from '../../api/generated'
 
 export type SettingControl = {
   context: Context
@@ -30,6 +30,7 @@ export type Entry = {
   showOverview?: (account: Account) => boolean
   SettingPins?: ComponentType<SettingPinsProps>
   SettingBinding?: ComponentType<SettingControl>
+  HostCommands?: ComponentType<{ client: Client; node: NodeDetail; detail: SSHDetail; disabled: boolean }>
   ProjectPanel?: ComponentType<Context & { project: Project; embedded: boolean }>
   ProjectSummary?: ComponentType<{ client: Client; projectId: string; environment?: string }>
 }

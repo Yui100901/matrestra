@@ -1320,6 +1320,7 @@ export interface OpsDefinition {
   threshold: number;
   kind: string;
   command: string;
+  preset?: string;
   path: string;
   content: string;
   baseline: string;
@@ -1340,6 +1341,7 @@ export interface OpsPlan {
 export interface OpsSummary {
   id: string;
   revision: number;
+  hostNode?: string;
   name: string;
   kind: string;
   status: string;
@@ -1368,6 +1370,49 @@ export interface OpsPage {
   ticks: Array<OpsTick>;
   commands: Array<string>;
   lifecycle: boolean;
+}
+export interface OpsCommandPreset {
+  id: string;
+  label: string;
+}
+export interface OpsCommand {
+  id: string;
+  description: string;
+  readOnly: boolean;
+  timeoutSeconds: number;
+  presets: Array<OpsCommandPreset>;
+}
+export interface SSHRef {
+  nodeId: string;
+  nodeRevision: number;
+  revision: number;
+}
+export interface OpsHostPage {
+  commands: Array<OpsCommand>;
+  version?: string;
+  blocked?: string;
+  target?: SSHRef | null;
+  runs: Array<OpsSummary>;
+  more: boolean;
+}
+export interface OpsHostQuery {
+  nodeId: string;
+  page: number;
+}
+export interface OpsHostCommand {
+  target: SSHRef;
+  command: string;
+  preset?: string;
+  version: string;
+  requestId: string;
+}
+export interface OpsReceipt {
+  planId: string;
+  runId: string;
+}
+export interface OpsHostApply {
+  change: OpsHostCommand;
+  token?: string;
 }
 export interface Schedule {
   id: string;
@@ -1467,13 +1512,15 @@ export interface OpsReview {
   id: string;
   proof?: Proof;
 }
-export interface OpsReceipt {
-  planId: string;
-  runId: string;
-}
 export interface OpsApply {
   id: string;
   token?: string;
+}
+export interface OpsHostIdentity {
+  user: string;
+  address: string;
+  fingerprint: string;
+  cause: string;
 }
 export interface OpsResult {
   node: string;
@@ -1483,12 +1530,15 @@ export interface OpsResult {
   exit: number;
   retryable: boolean;
   output: string;
+  stderr?: string;
+  durationMs?: number;
   before: string;
   after: string;
   changed: boolean;
   evidence: string;
 }
 export interface OpsDetail {
+  host?: OpsHostIdentity | null;
   summary: OpsSummary;
   definition: OpsDefinition;
   targets: Array<OpsTarget>;
@@ -1830,11 +1880,6 @@ export interface SSHStatus {
 export interface SSHResult {
   status: string;
   binding: SSHBinding;
-}
-export interface SSHRef {
-  nodeId: string;
-  nodeRevision: number;
-  revision: number;
 }
 export interface SSHConfig {
   endpointId: string;
@@ -4220,6 +4265,9 @@ export interface Requests {
   repoApply: RepoApply;
   repoLock: RepoRef;
   opsList: undefined;
+  opsHost: OpsHostQuery;
+  opsHostReview: OpsHostCommand;
+  opsHostApply: OpsHostApply;
   opsWeek: WeekQuery;
   opsExpand: OpsGroupRequest;
   opsPreview: OpsChange;
@@ -4547,6 +4595,9 @@ export interface Responses {
   repoApply: RepoSet;
   repoLock: RepoLock;
   opsList: OpsPage;
+  opsHost: OpsHostPage;
+  opsHostReview: Ticket;
+  opsHostApply: OpsReceipt;
   opsWeek: ScheduleWeek;
   opsExpand: OpsExpansion;
   opsPreview: OpsPreview;
@@ -4874,6 +4925,9 @@ export const endpoints = {
   repoApply: { method: "POST", path: "/api/v1/delivery/repositories/apply" }, // RepoSet
   repoLock: { method: "POST", path: "/api/v1/delivery/repositories/lock" }, // RepoLock
   opsList: { method: "GET", path: "/api/v1/ops" }, // OpsPage
+  opsHost: { method: "POST", path: "/api/v1/ops/host" }, // OpsHostPage
+  opsHostReview: { method: "POST", path: "/api/v1/ops/host/review" }, // Ticket
+  opsHostApply: { method: "POST", path: "/api/v1/ops/host/apply" }, // OpsReceipt
   opsWeek: { method: "POST", path: "/api/v1/ops/week" }, // ScheduleWeek
   opsExpand: { method: "POST", path: "/api/v1/ops/expand" }, // OpsExpansion
   opsPreview: { method: "POST", path: "/api/v1/ops/preview" }, // OpsPreview

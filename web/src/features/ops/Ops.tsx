@@ -19,10 +19,12 @@ import Plan, { Runs, Ticks } from './Plan'
 import GroupSource, { FixedList } from './GroupSource'
 import Impact, { warning } from './Impact'
 import Definition, { actions, fresh, point } from './Definition'
+import CommandOutput from './CommandOutput'
+import { HostTarget } from './HostReceipt'
 import s from '../../patterns/Fields.module.css'
 
 const time = (at: number) => at ? new Date(at).toLocaleString() : '手动'
-const statuses: Record<string, string> = { pending: '未开始', inflight: '已派发', running: '执行中', review: '待核对', unknown: '结果未知', blocked: '已阻断', success: '已成功', failed: '已失败', paused: '已暂停', missed: '漏跑已跳过', catchup: '已补跑', overlap: '上次未结束', scheduled: '已调度' }
+const statuses: Record<string, string> = { pending: '未开始', inflight: '已派发', running: '执行中', review: '待核对', unknown: '结果未知', blocked: '已阻断', success: '已成功', failed: '已失败', timeout: '已超时', paused: '已暂停', missed: '漏跑已跳过', catchup: '已补跑', overlap: '上次未结束', scheduled: '已调度' }
 const verbs: Record<string, string> = { save: '保存方案', run: '立即执行', retry: '重试明确失败项', resume: '继续未开始项', resolve: '登记核对结果', retire: '结束未派发项' }
 const runState = (v: OpsSummary) => v.stopped ? '已结束 · 未派发 ' + v.stopped : statuses[v.status]
 
@@ -142,13 +144,16 @@ export default function Ops({ account, client }: Context) {
   function result(v: OpsResult, i: number, history: boolean) {
     const name = detail?.targets.find(n => n.node === v.node)?.name
     const stopped = v.status === 'blocked' && v.attempt === 0 && !!v.evidence
+    const retryable = v.retryable && !detail?.summary.stopped && (!paused || current && !stalePause)
     return <div key={i} className={s.row}>
       <div className={s.grow}>
         <strong>{name}</strong> · 第 {v.batch} 批 · 尝试 {v.attempt} 次 <Tag>{stopped ? '已结束，未派发' : statuses[v.status]}</Tag>
-        {v.exit >= 0 && <div>退出码 {v.exit} {v.retryable && !detail?.summary.stopped && (!paused || current && !stalePause) && ' · 可重试'}</div>}
+        {!stopped && detail?.definition.kind === 'command' && !['pending', 'inflight'].includes(v.status) ?
+          <CommandOutput result={v} allowRetry={!!retryable} /> :
+          v.exit >= 0 && <div>退出码 {v.exit} {retryable && ' · 可重试'}</div>}
         {v.before && <div className={s.code}>执行前　{v.before}</div>}
         {v.after && <div className={s.code}>执行后　{v.after} {v.changed && ' · 配置有差异'}</div>}
-        {v.output && <pre className={s.wrap}>{v.output}</pre>}
+        {v.output && detail?.definition.kind !== 'command' && <pre className={s.wrap}>{v.output}</pre>}
         {v.evidence && <div className={s.code}>{stopped ? '处置工单' : '核对依据'}　{v.evidence}</div>}
       </div>
       {!history && v.status === 'unknown' && account.scoped.includes('ops.reconcile') && <Button onClick={() => record({ node: v.node, outcome: 'success', evidence: '' })}>核对此主机</Button>}
@@ -221,6 +226,10 @@ export default function Ops({ account, client }: Context) {
             <div>{runState(detail.summary)} · 失败 {detail.summary.failed} · 待核对 {detail.summary.unconfirmed} · 未开始 {detail.summary.pending}</div>
             <div>运行 <CopyableID value={detail.summary.id} label="复制运行编号" /> · 成员 <CopyableID value={detail.summary.member} label="复制成员标识" /></div>
             <div>固定批次 {detail.definition.batches.join(' / ')} · 累计失败阈值 {detail.definition.threshold}</div>
+            {detail.summary.hostNode && <>
+              <HostTarget data={detail} />
+              <PageLink to="nodes" params={{ node: detail.summary.hostNode, commandRun: detail.summary.id }} label="在服务器详情查看" />
+            </>}
             {detail.results.map((v, i) => result(v, i, false))}
             {paused && list.data && !current && <div className={s.note}>当前方案不可见。请刷新进度并核对权限，旧运行仍会保持暂停。</div>}
             {stalePause && !detail.summary.unconfirmed && !detail.results.some(v => v.status === 'inflight' || v.status === 'unknown') && <div className={s.stack} inert={busy}>

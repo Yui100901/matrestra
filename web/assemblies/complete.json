@@ -312,7 +312,8 @@
   {
     "id": "ops",
     "migrations": [
-      "001_ops.sql"
+      "001_ops.sql",
+      "002_host.sql"
     ],
     "page": {
       "title": "分批运维",
