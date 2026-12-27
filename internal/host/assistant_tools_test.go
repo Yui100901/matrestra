@@ -61,7 +61,7 @@ func (h *toolLab) policyTicket(t *testing.T, enabled bool) api.AssistantPolicyAp
 	if enabled {
 		rev = h.target.Revision
 	}
-	ticket, err := h.ReviewPolicy(h.manager, api.AssistantPolicyReview{Policy: p, TargetRevision: rev, Proof: operatorProof()})
+	ticket, err := h.ReviewPolicy(h.manager, api.AssistantPolicyReview{Policy: p, TargetRevision: rev})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +164,7 @@ func TestAssistantCannotRestorePausedManualSource(t *testing.T) {
 	p := h.policy
 	p.GraphID = next.ID
 	p.Enabled = true
-	if _, err = h.ReviewPolicy(h.manager, api.AssistantPolicyReview{Policy: p, TargetRevision: next.Revision, Proof: operatorProof()}); !errors.Is(err, access.ErrDenied) {
+	if _, err = h.ReviewPolicy(h.manager, api.AssistantPolicyReview{Policy: p, TargetRevision: next.Revision}); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("active manual source is paused", err)
 	}
 }

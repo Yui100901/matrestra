@@ -26,11 +26,7 @@ func TestWeekSharedMachineAndStaleBinding(t *testing.T) {
 	start := time.Date(2026, 12, 22, 18, 0, 0, 0, time.UTC)
 	p := api.ServicePolicy{Name: d.Name, Owner: "东区", WindowStart: start.UnixMilli(), WindowEnd: start.Add(time.Hour).UnixMilli(),
 		Addresses: []api.ServiceAddress{{Source: "ssh", Target: "a", Label: "机器甲", TimeoutMS: 1000}}, IntervalSeconds: 60, Failures: 2}
-	ticket, err := s.Review(actor, api.ServiceReview{Policy: p, Proof: operatorProof()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	saved, err := s.Apply(actor, api.ServiceApply{Policy: p, Token: ticket.Token})
+	saved, err := s.Apply(actor, api.ServiceApply{Policy: p})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -17,7 +17,7 @@ type AssistantDecision struct {
 }
 type AssistantDecisionReview struct {
 	Decision AssistantDecision `json:"decision"`
-	Proof    Proof             `json:"proof"`
+	Proof    Proof             `json:"proof,omitempty"`
 }
 type AssistantDecisionApply struct {
 	Decision AssistantDecision `json:"decision"`

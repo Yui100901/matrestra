@@ -27,7 +27,13 @@ type AssistantModels struct {
 }
 type AssistantOrderReview struct {
 	Order AssistantOrder `json:"order"`
-	Proof Proof          `json:"proof"`
+	Proof Proof          `json:"proof,omitempty"`
+}
+type AssistantOrderImpact struct {
+	Current       []AssistantModel `json:"current"`
+	Next          []AssistantModel `json:"next"`
+	BudgetMS      int              `json:"budgetMs"`
+	RequiresProof bool             `json:"requiresProof"`
 }
 type AssistantOrderApply struct {
 	Order AssistantOrder `json:"order"`

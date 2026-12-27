@@ -44,7 +44,9 @@ export function ArtifactPicker({ client, projectId, selected, choose }: {
 export function PlanFacts({ plan: p }: { plan: DeployPlan }) {
   return <div className={s.note}>
     <strong>{p.target.name}</strong> · {stageName(p.target.stage)} · {p.artifact.platform} · {p.target.path}
+    <div className={s.code}>项目 {p.input.projectId} · 目标 {p.target.id} · 节点 {p.target.machine.target}</div>
     <div className={s.code}>主机 {p.target.fingerprint}</div>
+    <div className={s.code}>执行成员 {p.member}{p.runAs && ' · SSH 账号 ' + p.runAs}</div>
     <div>目标修订 {p.target.revision} · 策略 {p.target.policyRevision} · 连接凭据 v{p.target.credentialVersion}</div>
     <div className={s.code}>基线 {p.before.slot || '首次部署'} {p.before.digest}</div>
     <div className={s.code}>新原件 {p.artifact.product.name} · {p.artifact.id} · {p.artifact.digest}</div>

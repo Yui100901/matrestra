@@ -1,0 +1,206 @@
+// Invoked by TestReleaseConsole/definition_saves with an isolated loopback host.
+import assert from 'node:assert/strict'
+import { launch } from './runtime.mjs'
+import { acknowledge, api, box, button, choose, field, identifier, noOverflow, verifyCopy } from './live.mjs'
+import { cancelImpact, saveOnce } from './delivery-save.mjs'
+import { authenticatorCode } from './totp.mjs'
+import { areas } from '../src/features/delivery/job.ts'
+
+const { TEST_DELIVERY_URL: url, TEST_DELIVERY_LOGIN: password, TEST_DELIVERY_PROJECTS: projects,
+  TEST_DELIVERY_OLD: old, TEST_DELIVERY_FRESH: fresh, TEST_DELIVERY_INTERRUPTED: interrupted } = process.env
+assert.ok(url && new URL(url).hostname === '127.0.0.1' && password)
+const ids = projects.split(',')
+const browser = await launch()
+const errors = []
+
+async function definitions(page, project, edit) {
+  const base = url + '/console/delivery?project=' + project + '&panel='
+  const read = name => api(page, url, 'delivery/' + name, { id: project })
+  await page.goto(base + 'repos')
+  await button(page, '配置仓库').click()
+  await button(page, '添加仓库').click()
+  await field(page, '仓库1别名').fill('app')
+  await field(page, '仓库1目录').fill('src')
+  const repo = await saveOnce(page, '保存仓库', 'delivery/repositories/apply', true)
+  assert.equal(repo.projectId, project)
+  assert.equal(repo.revision, 1)
+  await button(page, '配置仓库').waitFor()
+  assert.equal((await read('repositories')).locks.length, 0)
+  if (edit) {
+    await button(page, '配置仓库').click()
+    await field(page, '仓库1目录').fill('next')
+    await button(page, '保存仓库').click()
+    await cancelImpact(page, ['变更前', '变更后', 'src', 'next'])
+    assert.equal((await read('repositories')).set.revision, 1)
+    await button(page, '保存仓库').click()
+    await acknowledge(page, '/delivery/repositories/review')
+    assert.equal((await read('repositories')).set.revision, 2)
+  }
+
+  await page.goto(base + 'builds')
+  await button(page, '新建构建配置').click()
+  await field(page, '构建配置名').fill('本地验证')
+  await field(page, '构建脚本').fill('printf first')
+  const build = await saveOnce(page, '保存构建配置', 'delivery/builds/apply', true)
+  assert.equal(build.revision, 1)
+  await button(page, '编辑配置').waitFor()
+  assert.equal((await read('builds')).recent.length, 0)
+  if (edit) {
+    await button(page, '编辑配置').click()
+    await field(page, '构建脚本').fill('printf second')
+    await button(page, '预览配置变更').click()
+    await cancelImpact(page, [build.id, 'printf first', 'printf second'])
+    assert.equal((await read('builds')).profiles[0].revision, 1)
+    await button(page, '预览配置变更').click()
+    await acknowledge(page, '/delivery/builds/review')
+    assert.equal((await read('builds')).profiles[0].revision, 2)
+  }
+
+  await page.goto(base + 'deploy')
+  await button(page, '新建部署目标').click()
+  await field(page, '目标名称').fill('测试服务')
+  await field(page, '服务目录').fill('service')
+  const dst = await saveOnce(page, '保存部署目标', 'delivery/targets/apply', true)
+  assert.equal(dst.stage, 'test')
+  await button(page, '编辑目标').waitFor()
+  await noOverflow(page)
+  if (edit) {
+    await button(page, '编辑目标').click()
+    await field(page, '服务目录').fill('newpath')
+    await button(page, '预览目标变更').click()
+    await cancelImpact(page, [dst.id, '/srv/releases/service', '/srv/releases/newpath'])
+    assert.equal((await read('targets')).targets[0].revision, 1)
+    await button(page, '预览目标变更').click()
+    await acknowledge(page, '/delivery/targets/review')
+    assert.equal((await read('targets')).targets[0].revision, 2)
+  }
+
+  await page.goto(base + 'hooks')
+  await button(page, '新建绑定').click()
+  assert.ok(await button(page, '保存并启用').isDisabled())
+  const draft = await saveOnce(page, '保存停用草稿', 'delivery/hooks/apply', true)
+  assert.equal(draft.enabled, false)
+  assert.equal(draft.rule.id, '')
+  await button(page, '新建绑定').waitFor()
+  assert.equal(await button(page, '暂停').count(), 0)
+  await noOverflow(page)
+
+  await page.goto(base + 'migrations')
+  await button(page, '登记作业').click()
+  await field(page, '作业名称').fill('inventory-job')
+  await field(page, '作业负责人').fill('example team')
+  for (const [id, label] of Object.entries(areas)) {
+    if (id !== 'credentials') await field(page, label).fill('sample ' + id)
+  }
+  const job = await saveOnce(page, '保存盘点', 'delivery/migrations/apply', true)
+  assert.equal(job.revision, 1)
+  await button(page, '查看盘点').waitFor()
+  await noOverflow(page)
+}
+
+// The server commits but the browser loses the reply. Retry the same form,
+// keeping its creation key even after an apparent transport failure.
+async function lostBuildReply(page, project) {
+  await page.goto(url + '/console/delivery?project=' + project + '&panel=builds')
+  await button(page, '新建构建配置').click()
+  await field(page, '构建配置名').fill('重试验证')
+  await field(page, '构建脚本').fill('printf retry')
+  const path = '**/api/v1/delivery/builds/apply'
+  let first
+  await page.route(path, async route => {
+    const reply = await route.fetch()
+    assert.equal(reply.status(), 200)
+    first = route.request().postDataJSON()
+    await route.abort('connectionreset')
+  }, { times: 1 })
+  await button(page, '保存构建配置').click()
+  await page.getByText(/连接失败，请检查网络后重试/).waitFor()
+  assert.match(first.requestId, /^[0-9a-f-]{36}$/)
+  assert.equal(await field(page, '构建脚本').inputValue(), 'printf retry')
+  const [retry] = await Promise.all([page.waitForResponse(path), button(page, '保存构建配置').click()])
+  assert.equal(retry.status(), 409)
+  assert.deepEqual(retry.request().postDataJSON(), first)
+  const builds = await api(page, url, 'delivery/builds', { id: project })
+  assert.equal(builds.profiles.filter(v => v.name === '重试验证').length, 1)
+  assert.equal(builds.recent.length, 0)
+}
+
+async function reconcile(page, project) {
+  const ref = { id: interrupted, projectId: project }
+  const inspect = () => api(page, url, 'delivery/deployments/inspect', ref)
+  await page.goto(url + '/console/delivery?project=' + project + '&panel=deploy&deployment=' + interrupted)
+  await button(page, '核对目标').click()
+  const dialog = page.getByRole('dialog', { name: '核对部署回执' })
+  await identifier(dialog, interrupted).waitFor()
+  await verifyCopy(page, '复制部署编号', interrupted, dialog)
+  await cancelImpact(page, ['/srv/releases/interrupted', '将核对摘要', 'ci'], { name: '核对部署回执' })
+  assert.equal((await inspect()).status, 'review')
+  await button(page, '关闭详情').click()
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
+  await button(page, '核对目标').click()
+  await acknowledge(page, '/delivery/deployments/reconcile-review')
+  await page.getByText(/已作废/).first().waitFor()
+  const after = await inspect()
+  assert.equal(after.status, 'failed')
+  assert.equal(after.phase, 'aborted')
+  assert.equal(after.reconcile, undefined)
+}
+
+async function deployAndPrune(page, project) {
+  const base = url + '/console/delivery?project=' + project + '&panel='
+  await page.goto(base + 'artifacts&artifact=' + fresh)
+  await button(page, '核验原件').click()
+  await page.getByText(/30 天保留期/).waitFor()
+  assert.equal(await button(page, '清理原件').count(), 0)
+  await page.goto(base + 'artifacts&artifact=' + old)
+  await button(page, '核验原件').click()
+  await button(page, '清理原件').click()
+  await cancelImpact(page, [old, 'SHA-256', '永久删除'])
+  const artifacts = () => api(page, url, 'delivery/artifacts', { projectId: project, offset: 0 })
+  assert.equal((await artifacts()).items.length, 2)
+  await button(page, '清理原件').click()
+  await acknowledge(page, '/delivery/artifacts/review')
+  await page.waitForURL(u => !u.searchParams.has('artifact'))
+  assert.deepEqual((await artifacts()).items.map(v => v.id), [fresh])
+  await page.goto(base + 'deploy')
+  const picker = box(page, '选择历史产物')
+  await picker.press('Enter')
+  await picker.fill(fresh)
+  await page.locator('.ant-select-item-option:visible').filter({ hasText: fresh }).click()
+  await choose(page, '选择测试目标', '测试服务 · /srv/releases/newpath')
+  await button(page, '预览跨机计划').click()
+  await cancelImpact(page, [fresh, '/srv/releases/newpath', 'ci'])
+  const history = () => api(page, url, 'delivery/deployments', { projectId: project, offset: 0 })
+  assert.equal((await history()).items.length, 0)
+  await button(page, '预览跨机计划').click()
+  await acknowledge(page, '/delivery/deployments/review')
+  await page.getByText(/排队中/).first().waitFor()
+  const jobs = (await history()).items
+  assert.equal(jobs.length, 1)
+  assert.equal(jobs[0].phase, 'queued')
+}
+
+try {
+  for (const [i, handle] of ['integrator', 'root'].entries()) {
+    const page = await browser.newPage({ viewport: { width: i ? 1366 : 320, height: 880 } })
+    page.setDefaultTimeout(20000)
+    page.on('pageerror', err => errors.push(err.name))
+    await api(page, url, 'login', { space: 'east', handle, password })
+    if (i) await api(page, url, 'me/password/skip', {})
+    assert.equal((await api(page, url, 'me')).member.installationRoot, !!i)
+    assert.equal((await api(page, url, 'me/authenticator')).enabled, false)
+    await definitions(page, ids[2 * i], false)
+    const { secret } = await api(page, url, 'me/authenticator/begin', { password })
+    await api(page, url, 'me/authenticator/enable', { code: authenticatorCode(secret) })
+    assert.equal((await api(page, url, 'me/authenticator')).enabled, true)
+    await definitions(page, ids[2 * i + 1], true)
+    if (!i) {
+      await reconcile(page, ids[4])
+      await deployAndPrune(page, ids[1])
+    } else await lostBuildReply(page, ids[3])
+    await page.close()
+  }
+  assert.deepEqual(errors, [])
+} finally {
+  await browser.close()
+}

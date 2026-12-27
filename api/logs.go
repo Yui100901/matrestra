@@ -26,11 +26,11 @@ type LogSources struct {
 }
 type LogReview struct {
 	Source LogSource `json:"source"`
-	Proof  Proof     `json:"proof"`
+	Proof  Proof     `json:"proof,omitempty"`
 }
 type LogApply struct {
 	Source LogSource `json:"source"`
-	Token  string    `json:"token"`
+	Token  string    `json:"token,omitempty"`
 }
 type LogRequest struct {
 	LogRef

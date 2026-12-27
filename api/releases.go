@@ -72,9 +72,9 @@ type ReleaseCommand struct {
 }
 type ReleaseReview struct {
 	Change ReleaseCommand `json:"change"`
-	Proof  Proof          `json:"proof"`
+	Proof  Proof          `json:"proof,omitempty"`
 }
 type ReleaseApply struct {
 	Change ReleaseCommand `json:"change"`
-	Token  string         `json:"token"`
+	Token  string         `json:"token,omitempty"`
 }

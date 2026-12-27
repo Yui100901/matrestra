@@ -46,8 +46,7 @@ try {
     const policy = { name: '入口服务', owner: '东区', intervalSeconds: 30, failures: 2, enabled: false, addresses: [
       { source: 'http', label: '主地址', target: 'http://127.0.0.1:8099/health', timeoutMs: 2000, expectedStatus: 200 },
     ] }
-    const { token } = await post('services/review', { policy, proof: { password: actor.password } })
-    await post('services/apply', { policy, token })
+    await post('services/apply', { policy })
     const initial = await post('catalog/search', {})
     await assign(admin, url, reader.id, '查看一盏灯', ['catalog.read'], initial.items.find(v => v.id === lamp.id).scope)
     const address = url + '/console/catalog?resource=' + lamp.id
