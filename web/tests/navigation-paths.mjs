@@ -29,7 +29,7 @@ async function bookmarkReady(page, { id, label }) {
     assert.equal(await page.title(), label + ' · Matrestra')
   } else await rendered(page, label)
   const contents = {
-    nodes: '门厅样本', 'node-types': '服务器', 'node-groups': '待独立审批', devices: '门厅样本', actions: '门厅样本',
+    nodes: '门厅样本', 'node-types': '设备', servers: '服务器分组', 'node-groups': '待独立审批', devices: '门厅样本', actions: '门厅样本',
     projects: '复测项目', scenes: '复测项目', containers: '复测项目', images: '复测项目',
     services: '独立监控', products: '复测产品', licenses: '复测产品', grants: '复测成员', effective: '复测成员',
     'grant-groups': '只读成员组', audit: '门厅样本',
@@ -92,7 +92,7 @@ async function visit(page, url, item) {
   else assert.equal(await choice(page, domain?.[0] ?? label).getAttribute('aria-current'), 'page')
   const alternate = id === 'home' ? '任务中心' : '工作台'
   async function confirmLeave() {
-    // The legacy kind=server bookmark opens a new, unsaved type editor.
+    // The legacy kind=device bookmark opens a new, unsaved type editor.
     if (id === 'node-types') await button(page, '放弃并离开').click()
     await rendered(page, alternate)
   }

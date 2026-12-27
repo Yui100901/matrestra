@@ -43,7 +43,7 @@
 | modules | 模块管理 | 模块列表 | module、check 诊断项 | 影响预览确认 | 原诊断项或业务入口 | platform.modules | #384 | 通过 | 诊断定位、原位重查、跨会话撤权与回跳 `module-checks.mjs` |
 | security | 个人安全 | 账号菜单 · 安全 | 本人账号与会话 | 当前页改密，撤销确认 | 原会话列表 | 登录 | #385 | 通过 | 临时密码、会话和退出 `accounts.mjs` |
 | capabilities | 我的权限 | 账号菜单 · 权限 | 当前对象能力 | 直接查看 | 原筛选与键盘焦点 | 登录 | #385 | 通过 | 搜索回跳保留筛选与焦点，跨空间清空 `navigation-search.mjs` |
-| ssh | SSH 主机连接 | 节点管理 · SSH | 服务器与端点 | 接入整页 | 原主机或节点 | ssh.read nodes.read | #362 | 通过 | 端点与读权已验，接入续办待 #362 |
+| servers | 服务器管理 | 资源 → 服务器管理 | 服务器、分组与资源对比 | 登记弹窗，连接与用途在详情页 | 原筛选或项目 | nodes.read | #505 | 通过 | `servers-project-live.mjs` |
 | grant-groups | 授权组 | 角色与权限 · 授权组 | group 指定的范围 | 成员和范围整页 | 原组或角色草稿 | iam.roles iam.bindings | #384 | 通过 | 设备反查与范围核对、返回草稿 `grant-groups.mjs` |
 | delegation | 委派上限 | 角色与权限 · 委派 | 委派来源与范围 | 分配整页，撤回确认 | 原筛选与成员 | iam.roles iam.bindings iam.delegation | #384 | 通过 | 首屏、筛选恢复、前置权限与边界 `delegation-filters.mjs` |
 | inbox | 通知与告警 | 收件箱 | 消息、告警与订阅 | 查看和退订确认 | 原事件与筛选 | notices.read | #356 | 通过 | 收件箱入口已验，订阅与事件区分待 #356 |
@@ -74,7 +74,7 @@
 
 | 跟踪 | 从哪里开始 | 还要核对的操作 |
 | --- | --- | --- |
-| [#360](https://github.com/Yui100901/matrestra/issues/360)、[#362](https://github.com/Yui100901/matrestra/issues/362) | 节点管理 → 分组 → 服务器 | 按分组筛选、从服务器详情续办 SSH，再返回原分组。另用无 SSH 读取权限的账号确认能保留节点页。 |
+| [#360](https://github.com/Yui100901/matrestra/issues/360)、[#362](https://github.com/Yui100901/matrestra/issues/362) | 服务器管理 → 服务器分组 → 服务器 | 按分组筛选、从服务器详情续办 SSH，再返回原分组。另用无 SSH 读取权限的账号确认能保留节点页。 |
 | [#380](https://github.com/Yui100901/matrestra/issues/380) | 设备总览 → 异常设备 | 从同一设备依次打开接入、观测、动作与告警，核对设备编号，再检查批次冻结清单。 |
 | [#356](https://github.com/Yui100901/matrestra/issues/356) | 收件箱 → 订阅 | 分别准备无订阅、已订阅无事件和有事件的账号。切换视图后检查提示、字段和返回位置。 |
 | [#381](https://github.com/Yui100901/matrestra/issues/381) | 执行图或场景 → 一条旧运行 | 同一实例发布两次，旧运行仍打开当时的修订。清空选择后检查列表没有请求任意实例。 |

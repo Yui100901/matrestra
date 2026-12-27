@@ -78,7 +78,7 @@ async function deactivate(admin, url, runtime) {
   const active = {
     ops: 'ops', notifications: 'notifications', logs: 'logs', services: 'services', licenses: 'licenses',
     products: 'products', events: 'inbox', telemetry: 'telemetry', containers: 'containers',
-    ssh: 'ssh', engine: 'calendar', clients: 'clients', scenes: 'scenes', projects: 'settings', batches: 'batches',
+    engine: 'calendar', clients: 'clients', scenes: 'scenes', projects: 'settings', batches: 'batches',
     ai: 'ai', vault: 'references', actions: 'actions', identity: 'device-overview', nodes: 'tasks', catalog: 'catalog',
   }
   const live = await admin.context().newPage()
@@ -91,7 +91,7 @@ async function deactivate(admin, url, runtime) {
     }
     if (id === 'delivery') {
       await live.goto(url + '/console/projects?project=' + data.project.id + '&tab=delivery&panel=repos')
-      await live.getByRole('tab', { name: '项目仓库' }).waitFor()
+      await live.getByRole('navigation', { name: '项目分区' }).getByRole('link', { name: '仓库', exact: true }).waitFor()
     }
     const current = all.find(p => p.id === active[id])
     if (current) {
@@ -103,7 +103,7 @@ async function deactivate(admin, url, runtime) {
     await api(admin, url, 'modules/apply', { token })
     if (id === 'delivery') {
       await live.getByText('此项目分区不可用或未授权，请重新选择。').waitFor()
-      assert.equal(await live.getByRole('tab', { name: '项目仓库' }).count(), 0)
+      assert.equal(await live.getByRole('navigation', { name: '项目分区' }).getByRole('link', { name: '仓库', exact: true }).count(), 0)
       await api(live, url, 'delivery/overview', { projectId: data.project.id }, 403)
     }
     if (current) {
@@ -253,15 +253,15 @@ async function partial(page, admin, url, user, data, all) {
   await status(page, url, container, 403)
   await unavailable(page, url, container)
   await page.goto(url + '/console/projects?project=' + data.project.id + '&tab=delivery&panel=repos')
-  await page.getByRole('tab', { name: '项目仓库' }).waitFor()
+  await page.getByRole('navigation', { name: '项目分区' }).getByRole('link', { name: '仓库', exact: true }).waitFor()
   await remove(view)
   // Let the live revocation unmount the delivery view and its debounced
   // project search before recording the next direct visit.
   await denied(page)
 
   const host = await give('仅主机', ['ssh.read'])
-  await unavailable(page, url, entry('ssh'))
-  await status(page, url, entry('ssh'), 403)
+  await unavailable(page, url, entry('servers'))
+  await status(page, url, entry('servers'), 403)
   await remove(host)
   const node = await give('单节点', ['nodes.read'], data.scope)
   await visit('nodes')

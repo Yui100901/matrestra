@@ -14,11 +14,11 @@
 
 ## 在哪里打开
 
-侧栏统一使用一套布局。完整安装、全部启用且有全部权限时，共显示 25 项。工作台、任务中心、计划周历常驻，下方七组共 22 项。分组标题、页内导航和账号菜单不计入总数。
+侧栏统一使用一套布局。完整安装、全部启用且有全部权限时，共显示 26 项。工作台、任务中心、计划周历常驻，下方七组共 23 项。分组标题、页内导航和账号菜单不计入总数。
 
 | 分组 | 侧栏入口 | 页内导航 |
 | --- | --- | --- |
-| 资源 | 资源目录、节点管理、凭据管理 | 节点管理 → 节点清单、节点类型、节点分组、SSH 主机连接 |
+| 资源 | 服务器管理、节点管理、资源目录、凭据管理 | 节点管理 → 节点清单、节点类型、节点分组。SSH 接入在服务器详情中 |
 | 设备运行 | 设备管理、群组控制、通知与告警 | 设备管理 → 设备总览、设备接入、设备观测、设备动作 |
 | 项目与交付 | 项目管理、容器管理、镜像管理 | 项目管理 → 项目卡片 → 仓库、执行链、服务器、项目服务、构建、产物与部署、环境变量等 |
 | 自动化 | 执行图、场景与操作、AI 助手 | 各自独立 |
@@ -79,7 +79,7 @@
 | 32 | 模块管理 | `modules` | module、check | ✓ | ✓ | ✓ | ✓ `platform.modules` | `GET modules` | 内置 / 403 | ✓ |
 | 33 | 个人安全 | `security` | bookmark | ✓ | ✓ | ✓ | ✓ 已登录 | `GET me/sessions` | 内置 / 401 | ✓ |
 | 34 | 我的权限 | `capabilities` | bookmark | ✓ | ✓ | ✓ | ✓ 已登录 | `GET me/capabilities` | 内置 / 401 | ✓ |
-| 35 | SSH 主机连接 | `ssh` | bookmark | ✓ | ✓ | ✓ | ✓ `ssh.read` `nodes.read` | `POST ssh/detail` | 403 / 403 | ✓ |
+| 35 | 服务器管理 | `servers` | view | ✓ | ✓ | ✓ | ✓ `nodes.read` | `GET nodes/servers` | 403 / 403 | ✓ |
 | 36 | 授权组 | `grant-groups` | group | ✓ | ✓ | ✓ | ✓ `iam.roles` `iam.bindings` | `GET iam/authorization` | 内置 / 403 | ✓ |
 | 37 | 委派上限 | `delegation` | bookmark | ✓ | ✓ | ✓ | ✓ `iam.roles` `iam.bindings` `iam.delegation` | `GET iam/authorization` | 内置 / 403 | ✓ |
 | 38 | 通知与告警 | `inbox` | bookmark | ✓ | ✓ | ✓ | ✓ `notices.read` | `POST notices/list` | 403 / 403 | ✓ |
