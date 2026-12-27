@@ -9,6 +9,10 @@ import (
 )
 
 func Mount(r chi.Router, s *app.Service) {
+	r.Post(api.Path("protectionPage"), httpx.Post(s.ProtectionPage))
+	r.Post(api.Path("protectionSave"), httpx.Post(s.ProtectionSave))
+	r.Post(api.Path("protectionStart"), httpx.Post(s.ProtectionStart))
+	r.Post(api.Path("protectionPin"), httpx.Post(s.ProtectionPin))
 	r.Post(api.Path("deliverySettings"), httpx.Post(s.Settings))
 	r.Post(api.Path("deliverySettingsApply"), httpx.Post(s.ApplySettings))
 	r.Post(api.Path("deliveryOverview"), httpx.Post(s.Overview))

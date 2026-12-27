@@ -11,6 +11,7 @@
     "project_delivery"
   ],
   "tables": [
+    "delivery_protection", "delivery_protection_copies", "delivery_protection_jobs",
     "delivery_sources",
     "delivery_locks", "delivery_hooks", "delivery_receipts", "delivery_replies", "delivery_aliases",
     "delivery_profiles", "delivery_builds", "delivery_artifacts", "delivery_checks", "delivery_holds",
@@ -19,6 +20,7 @@
     "delivery_migrations", "delivery_handover", "delivery_services", "delivery_product_definitions", "delivery_settings", "delivery_origins"
   ],
   "permissions": [
+    {"id":"delivery.protect","label":"维护项目数据库备份与隔离恢复演练","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["delivery.artifacts"]},
     {"id":"delivery.migrate","label":"盘点迁移作业与核对双跑结果","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["delivery.artifacts"]},
     {"id":"delivery.handover","label":"复核和冻结隔离交接演练","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["delivery.migrate"]},
     {"id":"delivery.execute","label":"执行图部署到生产服务器","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["delivery.artifacts"]},
