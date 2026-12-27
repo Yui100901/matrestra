@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -208,4 +209,159 @@ func TestObjectStampDoesNotImpersonateOwner(t *testing.T) {
 	if after, err := stamp(space, "application", check); err != nil || after == before {
 		t.Fatal("membership restored a stale decision", err)
 	}
+}
+
+func TestWaveGrantReadsAreScopedToActorTimeAndWriter(t *testing.T) {
+	h := featureFixture(t, engine.Bundle)
+	m, owner := h.account(t, "dispatcher")
+	_, reader := h.account(t, "reader")
+	r := h.create(t, "narrow", "engine.read")
+	target := contract.Scope("one")
+	check := access.ObjectCheck{Point: "engine.read", Target: target}
+	req := grant(m, r, target)
+	req.EndsAt = h.now.Add(time.Minute).UnixMilli()
+	binding, err := h.s.Grant(h.admin, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spaceRole := h.create(t, "designer", "engine.create")
+	create := grant(m, spaceRole, domain.Whole)
+	create.EndsAt = req.EndsAt
+	spaceBinding, err := h.s.Grant(h.admin, create)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var first, second access.Subject
+	for _, rec := range []struct {
+		session context.Context
+		subject *access.Subject
+	}{{owner, &first}, {reader, &second}} {
+		if err := h.s.Run(rec.session, "engine.sample", "", func(_ context.Context, _ *sql.Tx, actor access.Subject) error {
+			*rec.subject = actor
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var prior context.Context
+	err = h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		plain, err := h.s.GrantStamp(ctx, tx, first, check)
+		if err != nil {
+			return err
+		}
+		if err := h.s.BackgroundSpace(ctx, tx, first, "engine.create"); err != nil {
+			return err
+		}
+		ctx = h.s.WithGrantReads(ctx, tx)
+		prior = context.WithoutCancel(ctx)
+		allowed := func() {
+			t.Helper()
+			if err := h.s.BackgroundSpace(ctx, tx, first, "engine.create"); err != nil {
+				t.Fatal("valid wave operator", err)
+			}
+			if got, err := h.s.GrantStamp(ctx, tx, first, check); err != nil || got != plain {
+				t.Fatal("unstable grant", err)
+			}
+		}
+		denied := func(a access.Subject, c access.ObjectCheck) {
+			t.Helper()
+			if _, err := h.s.GrantStamp(ctx, tx, a, c); !errors.Is(err, access.ErrDenied) {
+				t.Fatal("reused grant", err)
+			}
+		}
+		noSpace := func(actor access.Subject, point string) {
+			t.Helper()
+			if err := h.s.BackgroundSpace(ctx, tx, actor, point); !errors.Is(err, access.ErrDenied) {
+				t.Fatal("reused space permission", point, err)
+			}
+		}
+		allowed()
+		noSpace(second, "engine.create")
+		noSpace(first, "engine.read")
+		wrong := first
+		wrong.Principal = second.Principal
+		noSpace(wrong, "engine.create")
+		denied(second, check)
+		other := first
+		other.MemberRevision++
+		noSpace(other, "engine.create")
+		denied(other, check)
+		denied(first, access.ObjectCheck{Point: check.Point, Target: contract.Scope("two")})
+		denied(first, access.ObjectCheck{Point: "engine.run", Target: target})
+		allowed()
+		h.now = h.now.Add(time.Minute)
+		noSpace(first, "engine.create")
+		denied(first, check)
+		h.now = h.now.Add(-time.Minute)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.s.Withdraw(h.admin, withdraw(binding)); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.s.Withdraw(h.admin, withdraw(spaceBinding)); err != nil {
+		t.Fatal(err)
+	}
+	err = h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		if err := h.s.BackgroundSpace(prior, tx, first, "engine.create"); !errors.Is(err, access.ErrDenied) {
+			t.Fatal("reused revoked space permission in a later writer", err)
+		}
+		_, err := h.s.GrantStamp(prior, tx, first, check)
+		return err
+	})
+	if !errors.Is(err, access.ErrDenied) {
+		t.Fatal("reused revoked grant in a later writer", err)
+	}
+}
+
+func TestWaveGrantReadsTrackStartBoundary(t *testing.T) {
+	h := featureFixture(t, engine.Bundle)
+	m, owner := h.account(t, "scheduler")
+	check := access.ObjectCheck{Point: "engine.read", Target: contract.Scope("one")}
+	h.bind(t, m, h.create(t, "early", "engine.read"), check.Target)
+	in := grant(m, h.create(t, "later", "engine.read", "engine.create", "engine.edit"), domain.Whole)
+	in.StartsAt = h.now.Add(time.Second).UnixMilli()
+	if _, err := h.s.Grant(h.admin, in); err != nil {
+		t.Fatal(err)
+	}
+	checkMenu := func(active bool) {
+		t.Helper()
+		current, err := h.s.Me(owner)
+		if err != nil || slices.Contains(current.Permissions, "engine.create") != active || slices.Contains(current.Scoped, "engine.edit") != active {
+			t.Fatal("scheduled menu permission", active, err)
+		}
+	}
+	checkMenu(false)
+	err := h.s.Run(owner, "engine.sample", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		wave := h.s.WithGrantReads(ctx, tx)
+		first, err := h.s.GrantStamp(wave, tx, a, check)
+		if err != nil {
+			return err
+		}
+		if err := h.s.BackgroundSpace(wave, tx, a, "engine.create"); !errors.Is(err, access.ErrDenied) {
+			t.Fatal("premature grant", err)
+		}
+		other := access.ObjectCheck{Point: check.Point, Target: contract.Scope("two")}
+		if _, err := h.s.GrantStamp(wave, tx, a, other); !errors.Is(err, access.ErrDenied) {
+			t.Fatal("premature object scope", err)
+		}
+		h.now = h.now.Add(time.Second)
+		if _, err := h.s.GrantStamp(wave, tx, a, other); err != nil {
+			t.Fatal("scheduled scope not active", err)
+		}
+		fresh, err := h.s.GrantStamp(ctx, tx, a, check)
+		if err != nil || first == fresh {
+			t.Fatal("new source not included in fresh check", err)
+		}
+		if got, err := h.s.GrantStamp(wave, tx, a, check); err != nil || got != fresh {
+			t.Fatal("source became active during admission", err)
+		}
+		return h.s.BackgroundSpace(wave, tx, a, "engine.create")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkMenu(true)
 }
