@@ -132,11 +132,11 @@ func (s *Service) List(ctx context.Context) (api.ServicesPage, error) {
 			return err
 		}
 		canManage, err := s.ScopeFilter(ctx, tx, "services.manage")
-		if err != nil {
+		if err != nil && !errors.Is(err, access.ErrDenied) {
 			return err
 		}
 		canProbe, err := s.ScopeFilter(ctx, tx, "services.probe")
-		if err != nil {
+		if err != nil && !errors.Is(err, access.ErrDenied) {
 			return err
 		}
 		for id := range s.Optional {
@@ -181,7 +181,8 @@ func (s *Service) List(ctx context.Context) (api.ServicesPage, error) {
 			summary.Health, summary.LastAt = health(len(v.Addresses), current)
 			summary.Locations = locations(v.Addresses, current)
 			summary.IntervalSeconds = v.IntervalSeconds
-			summary.CanProbe, summary.CanManage = canProbe(contract.Scope(v.ID)), canManage(contract.Scope(v.ID))
+			summary.CanProbe = canProbe != nil && canProbe(contract.Scope(v.ID))
+			summary.CanManage = canManage != nil && canManage(contract.Scope(v.ID))
 			summary.ID, summary.Name, summary.Owner = v.ID, v.Name, v.Owner
 			summary.Addresses, summary.Revision, summary.Enabled = len(v.Addresses), v.Revision, v.Enabled
 			out.Items = append(out.Items, summary)
