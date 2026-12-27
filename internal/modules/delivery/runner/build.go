@@ -19,7 +19,6 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/engine/contract"
 	"github.com/Yui100901/matrestra/internal/platform/remote"
 	"github.com/Yui100901/matrestra/internal/platform/remote/preflight"
-	"golang.org/x/crypto/ssh"
 )
 
 //go:embed payload
@@ -134,7 +133,7 @@ func (s *sourceReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func Build(c *ssh.Client, r Request, receive ProductReceiver) (Reply, error) {
+func Build(c remote.Session, r Request, receive ProductReceiver) (Reply, error) {
 	var src sourceReader
 	if r.Archive != nil {
 		src.r = r.Archive

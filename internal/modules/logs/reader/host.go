@@ -1,8 +1,6 @@
 package reader
 
 import (
-	"golang.org/x/crypto/ssh"
-
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/logs/contract"
 	"github.com/Yui100901/matrestra/internal/modules/logs/domain"
@@ -11,7 +9,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/remote/operations"
 )
 
-func Host(client *ssh.Client, v api.LogSource, cur contract.Cursor) (contract.Batch, error) {
+func Host(client remote.Session, v api.LogSource, cur contract.Cursor) (contract.Batch, error) {
 	var out contract.Batch
 	if (v.Kind != "file" && v.Kind != "journal") || !domain.Valid(v) {
 		return out, access.ErrInvalid

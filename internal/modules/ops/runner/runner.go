@@ -16,7 +16,6 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/ops/wire"
 	"github.com/Yui100901/matrestra/internal/platform/remote"
 	"github.com/Yui100901/matrestra/internal/platform/remote/operations"
-	"golang.org/x/crypto/ssh"
 )
 
 type Config struct {
@@ -48,7 +47,7 @@ func (c Config) Version() string {
 	digest := sha256.Sum256(raw)
 	return hex.EncodeToString(digest[:])
 }
-func (c Config) Invoke(client *ssh.Client, call app.Call) (api.OpsResult, error) {
+func (c Config) Invoke(client remote.Session, call app.Call) (api.OpsResult, error) {
 	d := call.Definition
 	request := wire.Request{
 		Kind: d.Kind, Root: c.Root, Path: d.Path, Content: d.Content, Expected: call.Before,

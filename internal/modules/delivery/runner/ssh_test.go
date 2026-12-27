@@ -36,7 +36,7 @@ func TestMain(m *testing.M) {
 
 // One authenticated, one-shot SSH channel, bound to loopback, for exactly
 // the embedded program. Never pass the peer's command line to the shell.
-func linuxRunner(t *testing.T) *ssh.Client {
+func linuxRunner(t *testing.T) remote.Session {
 	t.Helper()
 	if runtime.GOOS != "linux" || os.Geteuid() == 0 {
 		t.Skip("requires non-root Linux")
@@ -113,5 +113,5 @@ func linuxRunner(t *testing.T) *ssh.Client {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = client.Close(); <-done })
-	return client
+	return remote.Session{Client: client, Recheck: func() error { return nil }}
 }

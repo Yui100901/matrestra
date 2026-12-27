@@ -14,7 +14,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/delivery/domain"
 	relay "github.com/Yui100901/matrestra/internal/modules/delivery/runner"
 	"github.com/Yui100901/matrestra/internal/platform/access"
-	"golang.org/x/crypto/ssh"
+	sshexec "github.com/Yui100901/matrestra/internal/platform/remote"
 )
 
 func (b *buildLab) policy(key, stage, probe string) {
@@ -114,7 +114,7 @@ func TestOptInP4Deploy(t *testing.T) {
 	}
 	t.Log("cross-host", x.ID, x.After.Digest)
 	sent := 0
-	b.svc.Transfer = func(c *ssh.Client, r relay.Transfer) (relay.Receipt, error) {
+	b.svc.Transfer = func(c sshexec.Session, r relay.Transfer) (relay.Receipt, error) {
 		reply, err := relay.Deploy(c, r)
 		if r.Action == "activate" && err == nil {
 			sent++
@@ -131,7 +131,7 @@ func TestOptInP4Deploy(t *testing.T) {
 	if got := b.reconcile(t, lost); got.Status != "success" || sent != 1 || got.Before.Slot != x.ID || b.readCurrent(t, "test", service, "") != "first" {
 		t.Fatal("lost ack", got.Status, sent)
 	}
-	b.svc.Transfer = func(c *ssh.Client, r relay.Transfer) (relay.Receipt, error) {
+	b.svc.Transfer = func(c sshexec.Session, r relay.Transfer) (relay.Receipt, error) {
 		if r.Action == "stage" {
 			return relay.Receipt{}, errors.New("interrupted")
 		}

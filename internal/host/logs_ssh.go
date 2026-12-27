@@ -19,6 +19,7 @@ import (
 	sshcontract "github.com/Yui100901/matrestra/internal/modules/ssh/contract"
 	"github.com/Yui100901/matrestra/internal/modules/ssh/transport"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	sshexec "github.com/Yui100901/matrestra/internal/platform/remote"
 )
 
 func attachHostLogs(ctx context.Context, s *logs.Service, init startup) error {
@@ -55,7 +56,8 @@ func attachHostLogs(ctx context.Context, s *logs.Service, init startup) error {
 			}
 			err = remote.Connect(ctx, c.Actor, t, guard, func(client *ssh.Client) error {
 				var err error
-				b, err = reader.Host(client, c.Source, cur)
+				session := sshexec.Session{Client: client, Recheck: func() error { return s.Bus.DB.Write(ctx, guard) }}
+				b, err = reader.Host(session, c.Source, cur)
 				return err
 			})
 			if errors.Is(err, transport.ErrNetwork) || errors.Is(err, context.DeadlineExceeded) {

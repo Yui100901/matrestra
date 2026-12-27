@@ -9,7 +9,6 @@ import (
 	"io"
 
 	"github.com/Yui100901/matrestra/internal/platform/remote"
-	"golang.org/x/crypto/ssh"
 )
 
 //go:embed payload
@@ -18,7 +17,7 @@ var bundle = remote.NewBundle(images)
 
 // Invoke waits for both a complete bounded receipt and a successful SSH
 // exit before publishing any result. Never retry an ambiguous outcome.
-func Invoke(client *ssh.Client, mode string, request, response any) error {
+func Invoke(client remote.Session, mode string, request, response any) error {
 	raw, err := json.Marshal(request)
 	if err != nil {
 		return err

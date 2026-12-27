@@ -13,6 +13,7 @@ import (
 	relay "github.com/Yui100901/matrestra/internal/modules/delivery/runner"
 	remote "github.com/Yui100901/matrestra/internal/modules/ssh/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	sshexec "github.com/Yui100901/matrestra/internal/platform/remote"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 	"golang.org/x/crypto/ssh"
 )
@@ -64,7 +65,7 @@ func prepareTransfers(t *testing.T, h *deliveryLab, stage string) *transferLab {
 	s.Register(lab.worker)
 	return lab
 }
-func (h *transferLab) remote(_ *ssh.Client, r relay.Transfer) (relay.Receipt, error) {
+func (h *transferLab) remote(_ sshexec.Session, r relay.Transfer) (relay.Receipt, error) {
 	reply := relay.Receipt{State: "observed", Actual: h.state}
 	if r.Action == h.interrupt {
 		h.now = h.now.Add(2 * time.Second)

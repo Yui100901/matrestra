@@ -13,7 +13,7 @@ import (
 	"github.com/Yui100901/matrestra/api"
 	relay "github.com/Yui100901/matrestra/internal/modules/delivery/runner"
 	"github.com/Yui100901/matrestra/internal/platform/access"
-	"golang.org/x/crypto/ssh"
+	sshexec "github.com/Yui100901/matrestra/internal/platform/remote"
 )
 
 // A transient-looking check failure must not restart an external build or
@@ -162,7 +162,7 @@ func (b *buildLab) lostReply(t *testing.T, target api.DeployTarget, file api.Art
 	original := b.svc.Transfer
 	defer func() { b.svc.Transfer = original }()
 	switched := 0
-	b.svc.Transfer = func(c *ssh.Client, r relay.Transfer) (relay.Receipt, error) {
+	b.svc.Transfer = func(c sshexec.Session, r relay.Transfer) (relay.Receipt, error) {
 		out, err := relay.Deploy(c, r)
 		if r.Action == "activate" && err == nil {
 			switched++

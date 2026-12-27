@@ -17,6 +17,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/engine/contract"
 	remote "github.com/Yui100901/matrestra/internal/modules/ssh/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	sshexec "github.com/Yui100901/matrestra/internal/platform/remote"
 	"github.com/Yui100901/matrestra/internal/platform/sanitize"
 	"golang.org/x/crypto/ssh"
 )
@@ -225,7 +226,8 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 			request := runner.New(t, p, b.Sources.Meta, source)
 			request.Secret = secret
 			var err error
-			reply, err = runner.Build(client, request, in.receiver(ctx))
+			session := sshexec.Session{Client: client, Recheck: func() error { return s.Bus.DB.Write(ctx, guard) }}
+			reply, err = runner.Build(session, request, in.receiver(ctx))
 			return err
 		}
 		if b.Credential != "" {
