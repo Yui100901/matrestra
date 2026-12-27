@@ -76,7 +76,7 @@ export function Targets({ client, detail, data, reload, service, cancel, afterBi
         <label className={s.field}>服务目录<Input aria-label="服务目录" maxLength={40} disabled={!!service} value={draft.service} placeholder="web_app" onChange={e => edit({ ...draft, service: e.target.value })} /></label>
       </div>
       {selected && <VariableContext client={client} machine={selected.use} deploy />}
-      {afterBind && !draft.id && <Checkbox checked={configureLogs} onChange={e=>setConfigureLogs(e.target.checked)}>
+      {import.meta.env.MODE === 'complete' && afterBind && !draft.id && <Checkbox checked={configureLogs} onChange={e=>setConfigureLogs(e.target.checked)}>
         保存后设置自动日志采集（Docker 容器名或 systemd 服务名）
       </Checkbox>}
       <div className={s.note}>保存只登记目标，不会连接服务器或切换版本。服务目录使用小写字母开头，可含数字与下划线。根路径、生产保护和健康检查由主机策略决定。</div>

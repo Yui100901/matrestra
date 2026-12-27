@@ -55,7 +55,7 @@ function SSHLocation({ client, account, value, set, index }: Pick<Context, 'clie
     <div className={s.muted}>只检测 SSH 连接。服务器换钥或接入信息变更后，请重新选择并保存。</div>
     {(nodes.error || caps.error) && <Alert type="error" title={nodes.error || caps.error} />}
     {!selected && (!canRead || !!nodes.data && !!caps.data) && <div className={s.actions}>
-      <span>需要节点读取、SSH 读取及只读连通测试权限。</span>
+      <span>需要节点读取、SSH 读取和 SSH 连通探测权限。</span>
       <PageLink to="ssh" label="查看 SSH 接入" />
     </div>}
     {selected && value.id && <div><Button size="small" onClick={() => set(changeTarget(value, value.target))}>重新绑定当前接入</Button></div>}
