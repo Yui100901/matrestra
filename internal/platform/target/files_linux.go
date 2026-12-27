@@ -98,6 +98,16 @@ func Same(a, b unix.Stat_t) bool {
 // Open only directories and single-link regular files. Check both before and
 // after open to reject replacement and avoid opening a named pipe for blocking IO.
 func (d Dir) Open(name string) (*os.File, unix.Stat_t, error) {
+	return d.open(name, false)
+}
+
+// OpenLog allows the size and timestamps of a live file to advance between
+// stat and open. It still requires the same single-link regular inode.
+func (d Dir) OpenLog(name string) (*os.File, unix.Stat_t, error) {
+	return d.open(name, true)
+}
+
+func (d Dir) open(name string, log bool) (*os.File, unix.Stat_t, error) {
 	st, err := d.StatAt(name)
 	if err != nil {
 		return nil, st, err
@@ -105,6 +115,9 @@ func (d Dir) Open(name string) (*os.File, unix.Stat_t, error) {
 	flags := unix.O_RDONLY | unix.O_CLOEXEC | unix.O_NOFOLLOW | unix.O_NONBLOCK
 	switch st.Mode & unix.S_IFMT {
 	case unix.S_IFDIR:
+		if log {
+			return nil, st, ErrUnsafe
+		}
 		flags |= unix.O_DIRECTORY
 	case unix.S_IFREG:
 		if st.Nlink != 1 {
@@ -119,6 +132,9 @@ func (d Dir) Open(name string) (*os.File, unix.Stat_t, error) {
 	}
 	f := os.NewFile(uintptr(fd), name)
 	actual, err := Stat(f)
+	if log {
+		st.Size, st.Ctim = actual.Size, actual.Ctim
+	}
 	if err != nil || !Same(st, actual) {
 		f.Close()
 		return nil, st, ErrUnsafe

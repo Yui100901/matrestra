@@ -26,18 +26,26 @@ func Valid(s api.LogSource) bool {
 		return s.Selector == ""
 	case "container", "device":
 		return target.MatchString(s.Selector)
+	default:
+		return ValidHost(s.Kind, s.Selector)
+	}
+}
+
+// ValidHost is shared by the controller and the Linux reader.
+func ValidHost(kind, selector string) bool {
+	switch kind {
 	case "file":
-		if path.Clean(s.Selector) != s.Selector || !strings.HasPrefix(s.Selector, "/var/log/") || len(s.Selector) > 240 {
+		if path.Clean(selector) != selector || !strings.HasPrefix(selector, "/var/log/") || len(selector) > 240 {
 			return false
 		}
-		for _, part := range strings.Split(s.Selector[9:], "/") {
+		for _, part := range strings.Split(selector[9:], "/") {
 			if !target.MatchString(part) {
 				return false
 			}
 		}
 		return true
 	case "journal":
-		return journal.MatchString(s.Selector)
+		return journal.MatchString(selector)
 	}
 	return false
 }
