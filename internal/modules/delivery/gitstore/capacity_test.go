@@ -1,67 +1,160 @@
 package gitstore
 
 import (
+	"archive/tar"
+	"bytes"
+	"context"
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"strings"
 	"testing"
 
+	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/delivery/domain"
 )
 
-func TestGitTreeCapacity(t *testing.T) {
-	// Use Git objects directly so the test does not need to create thousands
-	// of physical files or install git-lfs. Oversize pointers stop before fetch.
-	dir, sha, source := origin(t, fmt.Sprintf("version https://git-lfs.github.com/spec/v1\noid sha256:%s\nsize %d\n", Digest(nil), MaxContent+1))
+func TestStreamLargeTree(t *testing.T) {
+	// Real Git objects, with a >2 MiB NUL-delimited listing, without
+	// requiring thousands of physical files or long Windows filenames.
+	dir, sha, source := origin(t, "git-data")
 	g := repo{root: dir, origin: source}
 	objects, _, err := g.tree(t.Context(), sha)
 	if err != nil || len(objects) != 1 {
-		t.Fatal("pointer", err)
-	}
-	var limit *CapacityError
-	if _, err := g.blobs(t.Context(), sha, objects, "src", true); !errors.As(err, &limit) || limit.Check.Code != "source_bytes" || !limit.Check.AtLeast || *limit.Check.Used != MaxContent+1 {
-		t.Fatal("expanded LFS count", err)
+		t.Fatal("git data", err)
 	}
 	var input strings.Builder
-	for i := 0; i <= domain.MaxSourceFiles; i++ {
-		fmt.Fprintf(&input, "100644 blob %s\tf%04d\n", objects[0].sha, i)
+	const count = 9000
+	for i := range count {
+		fmt.Fprintf(&input, "100755 blob %s\t%s%05d\n", objects[0].sha, strings.Repeat("k", 199), i)
 	}
 	raw, err := g.command(t.Context(), input.String(), 128, "mktree")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := g.tree(t.Context(), strings.TrimSpace(string(raw))); !errors.As(err, &limit) || limit.Check.Code != "source_files" || !limit.Check.AtLeast || *limit.Check.Used != 4097 {
-		t.Fatal("early file count", err)
+	sha = strings.TrimSpace(string(raw))
+	all, _, err := g.tree(t.Context(), sha)
+	if err != nil || len(all) != count {
+		t.Fatal("listing", len(all), err)
+	}
+	w := workspace(t)
+	prefix := strings.Repeat("deeper/", 80) + "src"
+	if err := g.blobs(t.Context(), sha, all, prefix, true, w); err != nil || w.Count() != count {
+		t.Fatal("capture", w.Count(), err)
+	}
+	rd, wr := io.Pipe()
+	defer rd.Close()
+	go func() { _ = wr.CloseWithError(w.Archive(wr)) }()
+	tr := tar.NewReader(rd)
+	for i := range count {
+		h, err := tr.Next()
+		if err != nil || h.Name != prefix+"/"+all[i].name || h.Mode != 0755 || h.Size != 8 {
+			t.Fatal("header", i, err)
+		}
+		b, err := io.ReadAll(tr)
+		if err != nil || string(b) != "git-data" {
+			t.Fatal("content", i, err)
+		}
+	}
+	if _, err := tr.Next(); err != io.EOF {
+		t.Fatal("end", err)
+	}
+	if _, err := rd.Read(make([]byte, 1)); err != io.EOF {
+		t.Fatal("producer", err)
 	}
 }
 
-func TestSourceCapacity(t *testing.T) {
-	reject := func(files []File, code string, used int64) {
-		t.Helper()
-		data, err := Archive(files)
-		var limit *CapacityError
-		if data != nil || !errors.Is(err, ErrSource) || !errors.As(err, &limit) {
-			t.Fatal("missing diagnostic", len(data), err)
-		}
-		c := limit.Check
-		if !c.Blocked || c.Code != code || c.AtLeast || c.Used == nil || *c.Used != used {
-			t.Fatal(c)
+func TestArchiveInterleavedNamesAndFailures(t *testing.T) {
+	w := workspace(t)
+	scratch := w.f.Name()
+	for _, name := range []string{"source/b", "dep/a", "source/b-1"} {
+		if err := w.add(name, 0644, 1, strings.NewReader("x")); err != nil {
+			t.Fatal(err)
 		}
 	}
-	// One regular short name has a 512-byte header and a 1,024-byte
-	// trailer. One more byte forces the payload into another 512-byte block.
-	file := File{"src/v", 0644, make([]byte, MaxContent-1536)}
-	if data, err := Archive([]File{file}); err != nil || len(data) != MaxContent {
-		t.Fatal("inclusive archive boundary", len(data), err)
+	var old, streamed bytes.Buffer
+	tw := tar.NewWriter(&old)
+	for _, name := range []string{"dep/a", "source/b", "source/b-1"} {
+		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0644, Typeflag: tar.TypeReg, Size: 1}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write([]byte("x")); err != nil {
+			t.Fatal(err)
+		}
 	}
-	file.Data = append(file.Data, 'x')
-	reject([]File{file}, "source_bytes", MaxContent+512)
-	files := make([]File, domain.MaxSourceFiles+1)
-	for i := range files {
-		files[i] = File{fmt.Sprintf("unit%d/f%d", i%2, i), 0644, nil}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := Archive(files[:domain.MaxSourceFiles]); err != nil {
-		t.Fatal("inclusive file count", err)
+	if err := w.Archive(&streamed); err != nil || !bytes.Equal(old.Bytes(), streamed.Bytes()) {
+		t.Fatal("legacy tar changed", err)
 	}
-	reject(files, "source_files", 4097)
+	if err := w.Archive(failingSink{}); !errors.Is(err, ErrArchive) {
+		t.Fatal("full", err)
+	}
+	if err := w.add("src/../oops", 0644, 0, strings.NewReader("")); err != ErrTree {
+		t.Fatal(err)
+	}
+	if err := w.add("src/broken", 0644, 10, strings.NewReader("x")); err != ErrObject {
+		t.Fatal(err)
+	}
+	if err := w.add("SOURCE/b/file", 0644, 1, strings.NewReader("n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Archive(io.Discard); err != ErrTree {
+		t.Fatal("file ancestor", err)
+	}
+	w.Close()
+	if _, err := os.Stat(scratch); !os.IsNotExist(err) {
+		t.Fatal("scratch retained", err)
+	}
+}
+
+type failingSink struct{}
+
+func (failingSink) Write([]byte) (int, error) { return 0, errors.New("disk full") }
+
+func TestNoCheckoutCardinalityLimit(t *testing.T) {
+	set := api.RepoSet{ProjectID: "project"}
+	for i := range 12 {
+		spec := api.RepoSpec{Alias: fmt.Sprintf("repo%d", i), Directory: fmt.Sprintf("d%d/", i) + strings.Repeat("a/", 260) + "src", Origin: "src", Kind: "branch", Ref: "main"}
+		for j := range 10 {
+			spec.Submodules = append(spec.Submodules, api.RepoModule{Path: fmt.Sprintf("dep%d", j), Origin: "dep"})
+		}
+		set.Items = append(set.Items, spec)
+	}
+	if !domain.ValidSet(set) {
+		t.Fatal("old checkout limit")
+	}
+	set.Items[11].Submodules[9].Path = "dep7/child"
+	if domain.ValidSet(set) {
+		t.Fatal("overlapping gitlinks")
+	}
+}
+
+type zeros struct{}
+
+func (zeros) Read(p []byte) (int, error) { clear(p); return len(p), nil }
+
+func BenchmarkSourceSpool(b *testing.B) {
+	for _, mib := range []int64{1, 65} {
+		b.Run(fmt.Sprintf("%dMiB", mib), func(b *testing.B) {
+			b.ReportAllocs()
+			b.SetBytes(mib << 20)
+			for b.Loop() {
+				w, err := NewWorkspace(context.Background())
+				if err != nil {
+					b.Fatal(err)
+				}
+				err = w.add("src/blob", 0644, mib<<20, zeros{})
+				if err == nil {
+					err = w.Archive(io.Discard)
+				}
+				w.Close()
+				if err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
 }
