@@ -316,6 +316,17 @@ try {
     await button(admin, '试算权限').click()
     await text(admin, '部署到测试环境').waitFor()
     assert.equal(await text(admin, beta).count(), 0)
+
+    // Whole-space coverage does not turn a module's space permissions
+    // into object permissions. A wildcard object action does match alpha.
+    await assign(admin, url, twin.id, '空间笔记阅读', ['notes.read'])
+    await admin.goto(url + '/console/grants?member=' + twin.id)
+    await text(admin, '授权明细 · 1').waitFor()
+    await choose(admin, '筛选资源', 'notes · ' + alpha)
+    await text(admin, '授权明细 · 0').waitFor()
+    const logs = await assign(admin, url, twin.id, '全部项目日志', ['notes.logs'])
+    await text(admin, '授权明细 · 1').waitFor()
+    await admin.locator('[data-list-row="' + logs.id + '"]').waitFor()
     await person.goto(url + '/console/roles')
     await text(person, '没有访问权限').waitFor()
     await person.goto(url + '/console/capabilities')

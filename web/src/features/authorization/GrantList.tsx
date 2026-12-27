@@ -44,6 +44,10 @@ export default function GrantList({ account, data, now, busy, feedback, owner, a
   }
   const roles = new Map(data.roles.map(r => [r.id, r]))
   const target = targetFor(data.targets, criteria)
+  // A module can expose space permissions as well as object actions.
+  // Only the latter can match a concrete target, even for a whole-space grant.
+  const objectPoints = target && new Set(data.permissions.filter(p => p.scope === 'object' &&
+    p.id.startsWith(target.module + '.')).map(p => p.id))
   const subject = byId.get(member)
   const selectedGroup = data.groups.find(g => g.id === group)
   const invalid = member && !people.has(member) ? '该成员不可用，请重新选择' :
@@ -54,7 +58,7 @@ export default function GrantList({ account, data, now, busy, feedback, owner, a
   const filtered = !ready || invalid ? [] : data.bindings.filter(b => {
     if (detail && b.id !== detail || group && b.groupId !== group || member && b.memberId !== member || role && b.roleId !== role) return false
     const permissions = roles.get(b.roleId)?.permissions ?? []
-    if (target && (!permissions.some(id => id.startsWith(target.module + '.')) || !b.scopes.some(sc => coversResource(sc, target)))) return false
+    if (target && (!permissions.some(id => objectPoints?.has(id)) || !b.scopes.some(sc => coversResource(sc, target)))) return false
     return !query.trim() || matchesSearch(query, people.get(b.memberId) ?? '', b.memberId, b.id, b.roleId, roleName(data, b.roleId),
       ...b.scopes.flatMap(sc => data.scopeLabels.terms(sc, permissions)))
   }).sort((a, b) => b.startsAt - a.startsAt || a.id.localeCompare(b.id))
