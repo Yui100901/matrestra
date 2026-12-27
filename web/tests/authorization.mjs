@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { checkAssignmentReturn, checkAssignmentSearch, checkBoundAssignment } from './assignment-return.mjs'
 import { launch, withHost } from './runtime.mjs'
 import { auditMatches } from './audit-matches.mjs'
+import { checkDefinitionFocus } from './role-definition.mjs'
+import { observeDirectory, checkWhileReading, pauseResponse, resumeResponse, recheck } from './authorization-checks.mjs'
 import { whole, api, assign, bootstrap, member, enable, button, box, text, check, field, choose, noOverflow, settledDialog } from './live.mjs'
 
 import { ScopeLabels, selectDimension, scopeKey } from '../src/features/authorization/scopeLabels.ts'
@@ -60,6 +62,7 @@ try {
       assert.equal(response.status(), 200, 'reviewed IAM change')
       await dialog.waitFor({ state: 'hidden' })
     }
+    await observeDirectory(admin)
     await admin.goto(url + '/console/roles')
     await field(admin, '搜索角色').waitFor()
     assert.equal(await field(admin, '搜索权限').count(), 0)
@@ -103,15 +106,26 @@ try {
     await dialog.waitFor({ state: 'hidden' })
     await admin.waitForFunction(() => document.activeElement?.textContent === '授权记录')
     assert.equal(await name.inputValue(), longName)
+    const definitionCalls = []
+    function observeChanges(r) {
+      const path = new URL(r.url()).pathname
+      if (r.method() === 'POST' && path.startsWith('/api/v1/iam/changes/')) definitionCalls.push(path.split('/').pop())
+    }
+    admin.on('request', observeChanges)
     const saveDefinition = async (label, title) => {
-      const [response] = await Promise.all([
+      definitionCalls.length = 0
+      const save = admin.getByRole('button', { name: label, exact: true, disabled: false })
+      const [preview, response] = await Promise.all([
+        admin.waitForResponse(url + '/api/v1/iam/changes/preview'),
         admin.waitForResponse(url + '/api/v1/iam/changes/apply'),
-        button(admin, label).press('Enter'),
+        save.press('Enter'),
       ])
+      assert.equal(preview.status(), 200)
       assert.equal(response.status(), 200)
       await button(admin, title).waitFor()
       await field(admin, '角色名称').waitFor({ state: 'hidden' })
       assert.equal(await dialog.count(), 0)
+      assert.deepEqual(definitionCalls, ['preview', 'apply'])
       const { roleId } = await response.json()
       assert.equal(new URL(admin.url()).searchParams.get('role'), roleId)
       const directory = await api(admin, url, 'iam/authorization')
@@ -150,12 +164,12 @@ try {
     await button(admin, '编辑').click()
     await name.fill('项目测试部署')
     const renamed = await saveDefinition('保存变更', '项目测试部署')
+    admin.off('request', observeChanges)
     assert.equal(renamed.id, copy.id)
     assert.deepEqual(renamed.permissions, copy.permissions)
     console.log('Role creation, copy, rename, filtered keyboard selection, focus and two-session stale preview passed')
 
-    const { observeDirectory, checkWhileReading, pauseResponse, resumeResponse, recheck } = await import('./authorization-checks.mjs')
-    await observeDirectory(admin)
+    await checkDefinitionFocus(admin)
     await admin.goto(url + '/console/grants')
     await button(admin, '分配角色').click()
     const assignment = admin.getByRole('region', { name: '分配角色', exact: true })
