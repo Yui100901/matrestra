@@ -1,5 +1,15 @@
 package api
 
+type ServiceNetworks struct {
+	Revision  int64    `json:"revision"`
+	Networks  []string `json:"networks"`
+	Installed int      `json:"installed"`
+}
+type ServiceNetworkChange struct {
+	Revision int64    `json:"revision"`
+	Networks []string `json:"networks"`
+}
+
 type ServiceAddress struct {
 	SourceRevision int64  `json:"sourceRevision"`
 	ID             string `json:"id"`

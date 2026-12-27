@@ -10,7 +10,8 @@
     "service_records",
     "service_observations",
     "service_incidents",
-    "service_events"
+    "service_events",
+    "service_networks"
   ],
   "permissions": [
     {"id":"services.read","label":"查看服务与告警","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},

@@ -18,6 +18,7 @@ import Directory, { clearSelection, Status, type Selection } from './Directory'
 import RelatedLogs from '../../patterns/RelatedLogs'
 import Health, { clearHistory, date, label } from './Health'
 import { Policy, createPolicy, validAddress } from './Policy'
+import Networks from './Networks'
 import s from '../../patterns/Fields.module.css'
 import css from './Monitor.module.css'
 
@@ -47,6 +48,7 @@ function Views({ runtime = false }: { runtime?: boolean }) {
 
 export default function Services(props: Context) {
   const { links, params } = useNavigation()
+  if (params.get('networks') === '1') return <Networks client={props.client} allowed={props.account.permissions.includes('platform.modules')} />
   if (params.get('view') === 'systemd') {
     const Runtime = links.find(v => v.id === 'ssh')?.ServiceRuntime
     return <div className={s.stack}>
@@ -240,6 +242,7 @@ function Registered({ account, client }: Context) {
           if (returnPath === '/console/services') history.back()
           else { clear(); show(undefined); report(''); setPeriod(clearHistory); navigate('/console/services', true) }
         }}>显示全部服务</Button>}
+        {!focused && account.permissions.includes('platform.modules') && <PageLink to="services" params={{ networks: '1' }} label="内网放行" />}
         {!focused && !parked.pending && canCreate && <Button aria-label="登记服务" icon={<PlusOutlined />} type="primary" disabled={busy} onClick={() => start(blank)}>登记服务</Button>}
       </div>} />
     {!draft && !focused && <Views />}

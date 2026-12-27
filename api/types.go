@@ -144,6 +144,8 @@ var Endpoints = []Endpoint{
 	{"graphInvoke", "POST", "/api/v1/engine/invoke", RuleOutcome{}, RuleInvoke{}},
 
 	{"serviceList", "GET", "/api/v1/services", ServicesPage{}, nil},
+	{"serviceNetworks", "GET", "/api/v1/services/networks", ServiceNetworks{}, nil},
+	{"serviceNetworksApply", "POST", "/api/v1/services/networks/apply", ServiceNetworks{}, ServiceNetworkChange{}},
 	{"serviceWeek", "POST", "/api/v1/services/week", ScheduleWeek{}, WeekQuery{}},
 	{"serviceDetail", "POST", "/api/v1/services/detail", ServiceDetail{}, ServiceRef{}},
 	{"servicePreview", "POST", "/api/v1/services/preview", ServiceImpact{}, ServicePolicy{}},

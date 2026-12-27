@@ -88,7 +88,10 @@ export default function Health({ detail: d, client, account, filter, change, bus
           <PageLink to="services" params={{ view: 'systemd', node: host.id }} label="查看服务器服务" />
         </div>}
         <div>{latest ? <Result data={latest} /> : '等待首次探测'}</div>
-        {latest?.cause === 'blocked' && <div className={s.problem}>请核对监控网络范围和服务地址。内网目标需要在服务探测策略中获准。</div>}
+        {latest?.cause === 'blocked' && <div className={s.problem}>
+          请核对服务地址，内网目标需要管理员授权。
+          {account.permissions.includes('platform.modules') && <PageLink to="services" params={{ networks: '1' }} label="内网放行" />}
+        </div>}
         <div className={s.muted}>
           <div>超时 {a.timeoutMs} ms{a.expectedStatus > 0 ? ' · 期望 ' + a.expectedStatus : ''}
             {a.latencyMs > 0 && ' · 耗时阈值 ' + a.latencyMs + ' ms'}{a.warnDays ? ' · 提前 ' + a.warnDays + ' 天预警' : ''}</div>
