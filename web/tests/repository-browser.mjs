@@ -38,6 +38,7 @@ try {
     await skip.or(button(page, '配置仓库')).first().waitFor()
     if (await skip.isVisible()) {
       await skip.click()
+      await page.waitForURL('**/console/home')
       await page.goto(base)
     }
     await click('配置仓库')
