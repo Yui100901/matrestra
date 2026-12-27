@@ -106,10 +106,19 @@ func TestSSHStageAndRollback(t *testing.T) {
 			var out Receipt
 			if kind == "space" || kind == "hardlink" {
 				source := tree + "\n" + deployProgram
+				replace := func(needle, fault string) {
+					t.Helper()
+					if strings.Count(source, needle) != 1 {
+						t.Fatalf("expected one injection site for %q", needle)
+					}
+					source = strings.Replace(source, needle, fault, 1)
+				}
 				if kind == "space" {
-					source = strings.Replace(source, "dst.write(data)", "raise OSError(errno.ENOSPC, 'full')", 1)
+					// Fail after a payload write. The marker writer also calls
+					// dst.write(data) but does not run during a successful stage.
+					replace("dst.write(data)\n            size -= len(data)", "dst.write(data)\n            raise OSError(errno.ENOSPC, 'full')")
 				} else {
-					source = strings.Replace(source, "if inspect_slot(directory, slot, \".incoming\")", "os.link('.incoming', 'link', src_dir_fd=directory, dst_dir_fd=directory)\n            if inspect_slot(directory, slot, \".incoming\")", 1)
+					replace("if inspect_slot(directory, slot, \".incoming\")", "os.link('.incoming', 'link', src_dir_fd=directory, dst_dir_fd=directory)\n            if inspect_slot(directory, slot, \".incoming\")")
 				}
 				cmd := exec.CommandContext(t.Context(), "python3", "-I", "-c", source)
 				header, err := json.Marshal(r)
