@@ -257,9 +257,14 @@ func (b *buildLab) products(t *testing.T, p api.BuildProfile) []api.Artifact {
 func (b *buildLab) productsFromLock(t *testing.T, p api.BuildProfile, lock api.RepoLock) []api.Artifact {
 	t.Helper()
 	d := graphSequence(buildNode(p, "make", api.GraphInput{Name: "repository", Value: &lock.ID}))
-	for i, key := range []string{"artifact", "secondary"} {
-		if i >= len(p.Products) {
-			break
+	aliases := spec.OutputAliases(p)
+	for _, item := range p.Products {
+		key := api.ProductPort(item.Name)
+		switch item.Name {
+		case aliases.Artifact:
+			key = "artifact"
+		case aliases.Secondary:
+			key = "secondary"
 		}
 		d.Nodes[2].Outputs = append(d.Nodes[2].Outputs, api.GraphPort{Name: key, Kind: "artifact", Required: true})
 		d.Nodes[2].Inputs = append(d.Nodes[2].Inputs, api.GraphInput{Name: key, From: "make", Port: key})
@@ -293,7 +298,14 @@ printf '%s' info >info.txt`})
 	p.Script = `mkdir -p dist/empty
 cp src/demo.txt dist/index
 chmod +x dist/index`
-	tree := b.products(t, b.profile(t, p))
+	site := b.profile(t, p)
+	// Replacing both names must invalidate the previous positional binding.
+	// The next graph deliberately chooses the new directory by name.
+	stale, err := b.graph.Preview(b.actor, api.SaveGraph{Draft: namedBuildPlan(site, "artifact")})
+	if err != nil || stale.Plan != nil || len(stale.Issues) != 1 || stale.Issues[0].Node != "end" || stale.Issues[0].Field != "inputs.selected0" {
+		t.Fatal("rebound old alias", err, stale.Issues)
+	}
+	tree := b.products(t, site)
 	if tree[0].Entries != 2 || tree[0].Bytes != 5 {
 		t.Fatal(tree)
 	}
