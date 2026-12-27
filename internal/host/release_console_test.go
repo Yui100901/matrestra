@@ -26,6 +26,11 @@ func TestReleaseConsole(t *testing.T) {
 	if tag != "delivery" && tag != "complete" {
 		t.Fatal("unknown assembly")
 	}
+	t.Run("definition saves", func(t *testing.T) { deliverySavesConsole(t, tag) })
+	t.Run("production releases", func(t *testing.T) { productionReleaseConsole(t, tag) })
+}
+
+func productionReleaseConsole(t *testing.T, tag string) {
 	ctx, cancel := context.WithTimeout(t.Context(), 120*time.Second)
 	defer cancel()
 	h := newApproval(t)

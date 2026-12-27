@@ -1,9 +1,10 @@
 import Capacity, { checkoutFailure } from './Capacity'
+import { useNavigation } from '../../patterns/Navigation'
 import NextStep from '../../patterns/NextStep'
 import { DeliveryCheck } from './Prerequisites'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input, InputNumber, Select, Switch, Tag } from 'antd'
-import type { Project, RepoPage, RepoSet, RepoSpec } from '../../api/generated'
+import type { Project, RepoImpact, RepoPage, RepoSet, RepoSpec } from '../../api/generated'
 import { Client, reason } from '../../api/client'
 import { LoadState, Panel } from '../../ui'
 import Sensitive from '../../patterns/Sensitive'
@@ -48,10 +49,19 @@ function Repository({ value: r, index, page, edit, remove }: Row) {
   </div>
 }
 
-export default function Repositories({ client, project }: { client: Client, project: Project }) {
+function SourceFacts({ item: v, label }: { item: RepoSpec, label: string }) {
+  return <div className={s.note}>
+    <strong>{label} · {v.alias}</strong> · {v.origin} · {kinds[v.kind]} {v.ref} → {v.directory}
+    {v.lfs && ' · LFS'} {v.credentialId && ' · 凭据 ' + v.credentialId + ' v' + v.version}
+    {v.submodules.map(m => <div key={m.path}>子模块 {m.path} · {m.origin}</div>)}
+  </div>
+}
+
+export default function Repositories({ client, project, alias }: { client: Client, project: Project, alias: string }) {
+  const { replaceQuery } = useNavigation()
   const [page, set] = useState<RepoPage>()
   const [draft, edit] = useState<RepoSet>()
-  const [review, confirm] = useState<RepoSet>()
+  const [review, confirm] = useState<{ set: RepoSet, impact: RepoImpact }>()
   const [failure, fail] = useState('')
   const { busy, run, error, clear } = useAction()
   useDraft(!!draft)
@@ -61,8 +71,34 @@ export default function Repositories({ client, project }: { client: Client, proj
     return () => { active = false }
   }, [client, project.id])
   const reload = async () => set(await client.call('repositories', { id: project.id }))
+  const save = async (value: RepoSet, token?: string) => {
+    const updated = await client.call('repoApply', { set: value, token })
+    edit(undefined)
+    set(current => current && { ...current, set: updated })
+  }
+  const prepare = (value: RepoSet) => run(async () => {
+    if (value.revision) {
+      const impact = await client.call('repoPreview', value)
+      if (impact.requiresConfirmation) {
+        confirm({ set: value, impact })
+        return
+      }
+    }
+    await save(value)
+  })
   if (failure) return <Alert type="error" title={failure} />
   if (!page) return <LoadState state="loading" />
+  if (alias) {
+    const item = page.set.projectId === project.id && page.set.items.find(v => v.alias === alias)
+    return <Panel title="仓库详情" extra={<Button onClick={() => replaceQuery(p => p.delete('repository'))}>全部仓库</Button>}>
+      {item ? <div className={s.stack}>
+        <strong className={s.wrap}>{item.alias}</strong>
+        <div className={s.wrap}>来源 {item.origin} · {kinds[item.kind]} {item.ref}</div>
+        <div className={s.wrap}>检出目录 {item.directory} · 子模块 {item.submodules.length} 个</div>
+        <div className={s.muted}>仓库配置修订 {page.set.revision} · 锁定与配置操作会影响整组仓库。</div>
+      </div> : <Alert type="warning" title="当前仓库不可用，请重新选择仓库。" />}
+    </Panel>
+  }
   const valid = draft && page.origins.length > 0 && (draft.items.length > 0 || page.set.items.length > 0) &&
     draft.items.every(r => {
       const origin = page.origins.find(o => o.name === r.origin)
@@ -79,12 +115,13 @@ export default function Repositories({ client, project }: { client: Client, proj
           action={<DeliveryCheck project={project.id} check="git_sources" />} />}
         {draft ? <>
           {!!page.origins.length && !page.set.items.length && !draft.items.length && <span className={s.muted}>请先添加仓库并填写别名、来源和检出目录。</span>}
+          <span className={s.muted}>保存只登记来源。锁定提交会另外拉取代码，两项操作都不会启动构建。</span>
           {draft.items.map((v, i) => <Repository key={i} value={v} index={i} page={page} edit={r => edit({ ...draft, items: draft.items.with(i, r) })}
             remove={() => edit({ ...draft, items: draft.items.filter((_, j) => i !== j) })} />)}
           <div className={s.actions}>
-            <Button disabled={!page.origins.length || draft.items.length >= 8} onClick={() => edit({ ...draft, items: [...draft.items, empty(page.origins[0]?.name || '')] })}>添加仓库</Button>
-            <Button type="primary" disabled={!valid || !draft.items.length && !page.set.items.length} onClick={() => confirm(draft)}>预览登记</Button>
-            <Button onClick={() => edit(undefined)}>取消</Button>
+            <Button disabled={busy || !page.origins.length || draft.items.length >= 8} onClick={() => edit({ ...draft, items: [...draft.items, empty(page.origins[0]?.name || '')] })}>添加仓库</Button>
+            <Button type="primary" loading={busy} disabled={!valid} onClick={() => void prepare(draft)}>保存仓库</Button>
+            <Button disabled={busy} onClick={() => { clear(); edit(undefined) }}>取消</Button>
           </div>
         </> : <>
           {page.set.items.map(v => <div className={s.row} key={v.alias}>
@@ -116,20 +153,30 @@ export default function Repositories({ client, project }: { client: Client, proj
         </div>
       </div>)}
     </Panel>
-    {review && <Sensitive client={client} title="复核仓库配置" danger="变更将使旧来源修订失效，需要重新锁定后再构建。"
-      verify={proof => client.call('repoReview', { proof, set: review })}
-      submit={async token => {
-        await client.call('repoApply', { token, set: review })
-        edit(undefined)
-        await reload()
-      }} close={() => confirm(undefined)}>
+    {review && <Sensitive client={client} title="确认仓库变更" danger="整组仓库将换版。旧锁定记录仅供查阅，构建前需重新锁定。已启用的变更入口需重新绑定。"
+      acknowledge={() => client.call('repoReview', { set: review.set })}
+      unchanged={async () => JSON.stringify(await client.call('repoPreview', review.set)) === JSON.stringify(review.impact)}
+      submit={token => save(review.set, token)} close={() => confirm(undefined)}>
       <div className={s.stack}>
-        <div>{project.name} · 仓库修订 {review.revision} → {review.revision + 1}</div>
-        {!review.items.length && '将清空所有仓库配置'}
-        {review.items.map((v, i) => <div className={s.note} key={i}>
-          {v.alias} · {v.origin} · {kinds[v.kind]} {v.ref} → {v.directory} {v.lfs && ' · LFS'} {v.credentialId && ' · 凭据版本 ' + v.version}
-          {v.submodules.map((m, j) => <div key={j}>子模块 {m.path} · {m.origin}</div>)}
-        </div>)}
+        <strong>{project.name} · 仓库修订 {review.set.revision} → {review.set.revision + 1}</strong>
+        {review.impact.originsChanged && <Alert type="warning" title="已有来源的服务端登记发生变化，请重新核对实际仓库及子模块。" />}
+        <div>本修订有 {review.impact.locks} 条锁定记录、{review.impact.bindings.length} 个启用中的入口。</div>
+        {review.impact.locks > 0 && <details>
+          <summary>查看需重新锁定的记录（最近 50 条内）</summary>
+          {review.impact.recentLocks.map(id => <div key={id} className={s.code}>{id}</div>)}
+        </details>}
+        {review.impact.bindings.map(v => <div className={s.code} key={v.id}>{v.alias} · {v.method === 'poll' ? '轮询' : 'Gitea Hook'} · {v.id} 修订 {v.revision}</div>)}
+        {!review.set.items.length && <strong>将清空所有仓库配置</strong>}
+        {page.set.items.map(v => {
+          const next = review.set.items.find(n => n.alias === v.alias)
+          if (!next) return <SourceFacts key={v.alias} item={v} label="移除" />
+          if (JSON.stringify(next) === JSON.stringify(v)) return <SourceFacts key={v.alias} item={v} label="保留" />
+          return <div key={v.alias} className={s.stack}>
+            <SourceFacts item={v} label="变更前" /><SourceFacts item={next} label="变更后" />
+          </div>
+        })}
+        {review.set.items.filter(v => !page.set.items.some(old => old.alias === v.alias))
+          .map(v => <SourceFacts key={v.alias} item={v} label="新增" />)}
       </div>
     </Sensitive>}
   </div>

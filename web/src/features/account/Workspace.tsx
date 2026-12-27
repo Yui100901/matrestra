@@ -11,6 +11,7 @@ import { NavigationContext, nodeHref, PageLink, type WorkspaceSelection } from '
 import { useVisits } from '../../patterns/visits'
 import { LoadState } from '../../ui'
 import Security from './Security'
+import GlobalSearch from './GlobalSearch'
 import Home, { section } from './Home'
 import { workspaceMenu } from './menuLayout'
 import s from './account.module.css'
@@ -31,10 +32,12 @@ const pages: (Entry & { href: string })[] = [
   { id: 'members', label: '成员管理', icon: <TeamOutlined />, permission: 'iam.members', Page: Members },
   { id: 'capabilities', label: '我的权限', icon: <SolutionOutlined />, permission: '', Page: Capabilities },
   { id: 'roles', label: '角色管理', icon: <IdcardOutlined />, permission: 'iam.roles', Page: Roles },
-  { id: 'grants', label: '授权记录', icon: <AuditOutlined />, permission: 'iam.bindings', Page: Grants },
+  { id: 'grants', label: '授权记录', icon: <AuditOutlined />, permission: ['iam.bindings', 'iam.grants_read'], Page: Grants },
   { id: 'grant-groups', label: '授权组', icon: <TeamOutlined />, permission: 'iam.bindings', Page: GrantGroups },
-  { id: 'delegation', label: '委派上限', icon: <KeyOutlined />, permission: 'iam.delegation', Page: Delegation },
-  { id: 'effective', label: '权限试算', icon: <SearchOutlined />, permission: 'iam.bindings', Page: Effective },
+  { id: 'delegation', label: '委派上限', icon: <KeyOutlined />, permission: ['iam.delegation', 'iam.limits_read'], Page: Delegation },
+  { id: 'effective', label: '权限试算', icon: <SearchOutlined />, permission: ['iam.bindings', 'iam.effective_read'], Page: Effective,
+    available: (account: Account) => account.permissions.includes('iam.effective_read') ||
+      account.permissions.includes('iam.bindings') && account.permissions.includes('iam.members') },
   { id: 'audit', label: '空间审计', icon: <HistoryOutlined />, permission: 'platform.audit', Page: Audit },
   { id: 'spaces', label: '空间管理', icon: <BankOutlined />, permission: 'platform.spaces', Page: Spaces },
   { id: 'modules', label: '模块管理', icon: <BlockOutlined />, permission: 'platform.modules', Page: Modules },
@@ -54,13 +57,12 @@ export default function Workspace(props: Context) {
   const links = pages.filter(p => (Array.isArray(p.permission) ? p.permission.some(visible) : visible(p.permission))
     && (!p.requires || p.requires.every(visible))
     && (!p.available || p.available(account))
-    && (p.id !== 'effective' || account.permissions.includes('iam.members'))
     && (!passwordPrompt || p.id === 'security')).map(p => ({ ...p, section: section(p.id) }))
   const workspace = useMemo<WorkspaceSelection>(() => ({
     project: history.state?.reselectProject ? null : undefined,
   }), [client, account.space.id, account.member.id])
   const [recent, remember] = useState<string[]>([])
-  const { entry, route, navigate, openSection, replaceQuery, returnPath } = useVisits()
+  const { entry, route, navigate, openSection, openSearchResult, replaceQuery, returnPath } = useVisits()
   const previous = returnPath && links.find(v => v.href === returnPath ||
     (v.id === 'home' && ['/', '/console', '/console/'].includes(returnPath)))
   const [local, localReturn] = useState(false)
@@ -83,7 +85,13 @@ export default function Workspace(props: Context) {
   // These editors revalidate access in place so unrelated grants do not
   // discard a draft. Losing page access still unmounts the editor.
   const pageKey = page && (['roles', 'grants', 'grant-groups', 'delegation', 'devices'].includes(page.id) ? page.id : page.id + '-' + account.revision + '-' + props.generation)
-  const destinations = links.map(p => ({ ...p, href: p.nodeTarget ? nodeHref(p.href, node) : p.href }))
+  // An explicit project tool link retains the current object. Shell strips
+  // object parameters on the domain link, which always opens the collection.
+  const project = ['delivery', 'containers', 'settings', 'scenes'].includes(pageId ?? '') &&
+    params.getAll('project').length === 1 && params.get('project')
+  const destinations = links.map(p => ({ ...p, href: p.nodeTarget ? nodeHref(p.href, node) :
+    p.id === 'projects' && project && project.trim() === project ?
+      p.href + '?' + new URLSearchParams({ project }) : p.href }))
   const menu = workspaceMenu(destinations, pageId ?? '')
 
   function selectNode(id: string) {
@@ -134,6 +142,8 @@ export default function Workspace(props: Context) {
         : <small>唯一可用空间</small>)}
     </div>}
     actions={<>
+      {!passwordPrompt && <GlobalSearch key={account.space.id + '/' + account.member.id + '/' + account.revision + '/' + props.generation + '/' + entry.id}
+        client={client} links={links} navigate={openSearchResult} />}
       {!passwordPrompt && <Dropdown trigger={['click']} menu={{
         items: menu.personal.map(p => ({
           key: p.href, icon: <span aria-hidden="true">{p.icon}</span>, label: p.accountLabel ?? p.label,
@@ -146,7 +156,7 @@ export default function Workspace(props: Context) {
       </Dropdown>}
       <Button icon={<LogoutOutlined aria-hidden="true" />} onClick={() => requestLeave(() => void leave(), false)}>退出</Button>
     </>}>
-    <NavigationContext.Provider value={{ workspace, links, recent, navigate, replaceQuery, params, node, selectNode, memory: entry.memory, hasReturn, localReturn }}>
+    <NavigationContext.Provider value={{ workspace, links, recent, navigate, replaceQuery, params, node, selectNode, memory: entry.memory, hasReturn, returnPath, localReturn }}>
       {previous && hasReturn && !local && <div className={s.back}>
         <Button type="link" onClick={() => history.back()}>返回{previous.label}</Button>
       </div>}

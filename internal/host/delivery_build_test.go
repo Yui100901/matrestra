@@ -127,11 +127,15 @@ func (b *buildLab) profile(t *testing.T, p api.BuildProfile) api.BuildProfile {
 	if p.Timeout == 0 {
 		p.Timeout = 30
 	}
-	ticket, err := b.svc.ReviewBuild(b.actor, api.BuildReview{Profile: p, Proof: operatorProof()})
-	if err != nil {
-		t.Fatal("review profile", err)
+	in := api.BuildApply{Profile: p}
+	if p.ID != "" {
+		ticket, err := b.svc.ReviewBuild(b.actor, api.BuildReview{Profile: p})
+		if err != nil {
+			t.Fatal("review profile", err)
+		}
+		in.Token = ticket.Token
 	}
-	out, err := b.svc.ApplyBuild(b.actor, api.BuildApply{Profile: p, Token: ticket.Token})
+	out, err := b.svc.ApplyBuild(b.actor, in)
 	if err != nil {
 		t.Fatal("apply profile", err)
 	}
@@ -236,7 +240,7 @@ cat "$MATRESTRA_SECRET_FILE" >"$MATRESTRA_OUTPUT"`
 		t.Fatal(v)
 	}
 	p.Script = "password=placeholder"
-	if _, err := b.svc.ReviewBuild(b.actor, api.BuildReview{Profile: p, Proof: operatorProof()}); !errors.Is(err, access.ErrInvalid) {
+	if _, err := b.svc.ReviewBuild(b.actor, api.BuildReview{Profile: p}); !errors.Is(err, access.ErrInvalid) {
 		t.Fatal("plaintext", err)
 	}
 }

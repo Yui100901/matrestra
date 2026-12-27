@@ -124,14 +124,14 @@ func readOriginal(ctx context.Context, tx *sql.Tx, space string, ref api.Artifac
 func (s *Service) Artifacts(ctx context.Context, in api.ArtifactQuery) (api.ArtifactPage, error) {
 	out := api.ArtifactPage{Items: []api.Artifact{}}
 	err := s.Run(ctx, "delivery.artifacts", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if in.Offset < 0 {
+		if in.Offset < 0 || len(in.ID) > 128 || (in.ID != "" && in.Offset != 0) {
 			return access.ErrInvalid
 		}
 		if _, err := s.authorize(ctx, tx, a, in.ProjectID, "delivery.artifacts"); err != nil {
 			return err
 		}
 		out.CanPrune = s.Demand(ctx, tx, "delivery.prune", projects.Scope(in.ProjectID)) == nil
-		rows, err := tx.QueryContext(ctx, "SELECT metadata FROM delivery_artifacts WHERE space_id=? AND project_id=? ORDER BY created_at DESC,id LIMIT 51 OFFSET ?", a.Space, in.ProjectID, in.Offset)
+		rows, err := tx.QueryContext(ctx, "SELECT metadata FROM delivery_artifacts WHERE space_id=? AND project_id=? AND (?='' OR id=?) ORDER BY created_at DESC,id LIMIT 51 OFFSET ?", a.Space, in.ProjectID, in.ID, in.ID, in.Offset)
 		if err != nil {
 			return err
 		}
@@ -146,7 +146,7 @@ func (s *Service) Artifacts(ctx context.Context, in api.ArtifactQuery) (api.Arti
 			if err := rows.Scan(&raw); err != nil {
 				return err
 			}
-			if err := json.Unmarshal(raw, &v); err != nil || v.ProjectID != in.ProjectID {
+			if err := json.Unmarshal(raw, &v); err != nil || v.ProjectID != in.ProjectID || (in.ID != "" && v.ID != in.ID) {
 				return access.ErrConflict
 			}
 			out.Items = append(out.Items, v)
@@ -159,21 +159,28 @@ func (s *Service) Artifacts(ctx context.Context, in api.ArtifactQuery) (api.Arti
 	return out, nil
 }
 
-func (s *Service) retained(ctx context.Context, tx *sql.Tx, space string, v api.Artifact) (bool, error) {
-	if v.CreatedAt > s.Bus.Now().Add(-30*24*time.Hour).UnixMilli() {
-		return true, nil
+func (s *Service) retention(ctx context.Context, tx *sql.Tx, space string, v api.Artifact) (string, error) {
+	now := s.Bus.Now()
+	if v.CreatedAt > now.Add(-30*24*time.Hour).UnixMilli() {
+		return "age", nil
 	}
-	var held bool
-	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM delivery_holds WHERE space_id=? AND artifact_id=?) OR EXISTS(SELECT 1 FROM delivery_plans WHERE space_id=? AND artifact_id=? AND expires_at>?) OR EXISTS(SELECT 1 FROM delivery_releases WHERE space_id=? AND artifact_id=? AND state='preview' AND expires_at>?)", space, v.ID, space, v.ID, s.Bus.Now().UnixMilli(), space, v.ID, s.Bus.Now().UnixMilli()).Scan(&held); err != nil {
-		return true, err
-	}
-	if held {
-		return true, nil
+	var reason string
+	err := tx.QueryRowContext(ctx, `SELECT CASE
+ WHEN EXISTS(SELECT 1 FROM delivery_holds WHERE space_id=? AND artifact_id=?) THEN 'held'
+ WHEN EXISTS(SELECT 1 FROM delivery_plans WHERE space_id=? AND artifact_id=? AND expires_at>?) THEN 'plan'
+ WHEN EXISTS(SELECT 1 FROM delivery_releases WHERE space_id=? AND artifact_id=? AND state='preview' AND expires_at>?) THEN 'release'
+ ELSE '' END`, space, v.ID, space, v.ID, now.UnixMilli(), space, v.ID, now.UnixMilli()).Scan(&reason)
+	if err != nil || reason != "" {
+		return reason, err
 	}
 	if s.Graph == nil {
-		return true, access.ErrDenied
+		return "", access.ErrDenied
 	}
-	return s.Graph.ArtifactReferenced(ctx, tx, space, v.ID, v.RunID)
+	linked, err := s.Graph.ArtifactReferenced(ctx, tx, space, v.ID, v.RunID)
+	if linked {
+		return "graph", err
+	}
+	return "", err
 }
 
 func (s *Service) Verify(ctx context.Context, in api.ArtifactRef) (api.ArtifactEntry, error) {
@@ -191,7 +198,8 @@ func (s *Service) Verify(ctx context.Context, in api.ArtifactRef) (api.ArtifactE
 		if err := s.recordCheck(ctx, tx, a, v.Meta.ID, "verify", out.Valid); err != nil {
 			return err
 		}
-		out.Retained, err = s.retained(ctx, tx, a.Space, v.Meta)
+		out.Retention, err = s.retention(ctx, tx, a.Space, v.Meta)
+		out.Retained = out.Retention != ""
 		if err != nil {
 			return err
 		}
@@ -211,21 +219,24 @@ func (s *Service) inspectPrune(ctx context.Context, tx *sql.Tx, a access.Subject
 	if _, err := s.authorize(ctx, tx, a, ref.ProjectID, "delivery.prune"); err != nil {
 		return api.Artifact{}, err
 	}
+	if _, err := s.authorize(ctx, tx, a, ref.ProjectID, "delivery.artifacts"); err != nil {
+		return api.Artifact{}, err
+	}
 	v, err := readOriginal(ctx, tx, a.Space, ref)
 	if err != nil {
 		return api.Artifact{}, err
 	}
-	protected, err := s.retained(ctx, tx, a.Space, v.Meta)
+	protected, err := s.retention(ctx, tx, a.Space, v.Meta)
 	if err != nil {
 		return api.Artifact{}, err
 	}
-	if protected {
+	if protected != "" {
 		return api.Artifact{}, access.ErrConflict
 	}
 	return v.Meta, nil
 }
 func (s *Service) ReviewPrune(ctx context.Context, in api.ArtifactReview) (api.Ticket, error) {
-	return s.Confirm(ctx, in.Proof, "delivery.prune", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+	return s.Acknowledge(ctx, "delivery.prune", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
 		return s.inspectPrune(ctx, tx, a, in.Ref)
 	})
 }
@@ -235,7 +246,7 @@ func (s *Service) Prune(ctx context.Context, in api.ArtifactApply) error {
 		if err != nil {
 			return err
 		}
-		if err = s.Consume(ctx, tx, in.Token, "delivery.prune", v); err != nil {
+		if err = s.ConsumeImpact(ctx, tx, in.Token, "delivery.prune", v); err != nil {
 			return err
 		}
 		if _, err = tx.ExecContext(ctx, "DELETE FROM delivery_artifacts WHERE space_id=? AND project_id=? AND id=? AND digest=?", a.Space, v.ProjectID, v.ID, v.Digest); err != nil {

@@ -1,3 +1,4 @@
+import { useNavigation } from '../../patterns/Navigation'
 import NextStep from '../../patterns/NextStep'
 import { DeliveryLink } from './Prerequisites'
 import { useEffect, useState } from 'react'
@@ -13,7 +14,13 @@ import s from '../../patterns/Fields.module.css'
 const stamp = (n: number) => new Date(n).toLocaleString()
 const labels: Record<string, string> = { file: '文件', directory: '目录', receive: '登记', verify: '复核', send: '发送前', deployed: '部署后' }
 
-export default function Artifacts({ client, project }: { client: Client, project: Project }) {
+const retention: Record<string, string> = {
+  age: '原件尚在 30 天保留期内', held: '原件已有部署、发布或迁移记录引用', plan: '有效的测试部署计划正在使用原件',
+  release: '有效的生产发布预览正在使用原件', graph: '执行图、规则或运行记录仍在引用原件',
+}
+
+export default function Artifacts({ client, project, id }: { client: Client, project: Project, id: string }) {
+  const { replaceQuery } = useNavigation()
   const [page, set] = useState<ArtifactPage>()
   const [offset, move] = useState(0)
   const [selected, choose] = useState<ArtifactEntry>()
@@ -25,14 +32,22 @@ export default function Artifacts({ client, project }: { client: Client, project
   useEffect(() => {
     let active = true
     set(undefined); choose(undefined)
-    void client.call('deliveryArtifacts', { projectId, offset }).then(p => {
-      if (active) { set(p); fail('') }
+    void client.call('deliveryArtifacts', { projectId, offset, ...(id && { id }) }).then(p => {
+      if (!active) return
+      if (id && (p.items.length !== 1 || p.items[0]?.id !== id || p.items[0]?.projectId !== projectId)) {
+        fail('当前产物不可用，请重新选择产物。')
+        return
+      }
+      set(p); fail('')
     }, err => { if (active) fail(reason(err)) })
     return () => { active = false }
-  }, [client, projectId, offset, revision])
+  }, [client, projectId, offset, revision, id])
   const reload = () => { move(0); refresh(v => v + 1) }
   const ref = review && { projectId, id: review.id }
   return <div className={s.stack}>
+    {id && <div className={s.actions}><strong>指定产物</strong>
+      <Button onClick={() => replaceQuery(p => p.delete('artifact'))}>全部产物</Button>
+    </div>}
     <Panel title="历史产物" extra={<Button disabled={busy} onClick={reload}>刷新台账</Button>}>
       {(failure || error) && <Alert type="error" title={failure || error} />}
       {!page && !failure && <LoadState state="loading" />}
@@ -72,14 +87,23 @@ export default function Artifacts({ client, project }: { client: Client, project
         {selected.checks.map(c => <div className={s.row} key={c.id}>
           <Tag>{c.valid ? '通过' : '异常'}</Tag>{labels[c.action] ?? c.action} · {stamp(c.at)} · {c.actor}
         </div>)}
-        {selected.retained && <span>处于 30 天保留期或仍有引用，禁止清理。</span>}
+        {selected.retained && <span>{retention[selected.retention ?? ''] ?? '原件仍受保护'}，禁止清理。</span>}
         {page?.canPrune && !selected.retained && selected.valid && <Button danger onClick={() => confirm(selected)}>清理原件</Button>}
       </div>
     </Panel>}
-    {review && ref && <Sensitive client={client} title="复核清理" danger="此操作会删除指定原件。请确认不再需要该历史版本。"
-      verify={proof => client.call('deliveryPruneReview', { proof, ref })}
-      submit={async token => { await client.call('deliveryPrune', { ref, token }); reload() }} close={() => confirm(undefined)}>
-      <div className={s.note}>{review.product.name} · {review.id}<div className={s.code}>{review.digest}</div></div>
+    {review && ref && <Sensitive client={client} title="确认清理原件" danger="永久删除以下原件，无法再用它部署或恢复。保留核验和审计记录。"
+      acknowledge={() => client.call('deliveryPruneReview', { ref })}
+      submit={async token => {
+        await client.call('deliveryPrune', { ref, token })
+        choose(undefined)
+        if (id) replaceQuery(p => p.delete('artifact'))
+        reload()
+      }} close={() => confirm(undefined)}>
+      <div className={s.note}>
+        <strong>{project.name} · {review.product.name}</strong> · {review.bytes} 字节 · {stamp(review.createdAt)}
+        <div className={s.code}>位置 {review.location} · 构建 {review.buildId}</div>
+        <div className={s.code}>原件 {review.id} · SHA-256 {review.digest}</div>
+      </div>
     </Sensitive>}
   </div>
 }

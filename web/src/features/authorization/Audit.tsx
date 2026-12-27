@@ -54,6 +54,8 @@ for (const [tool, label] of Object.entries({ run_execution_flow: '运行纯计�
   }
 }
 
+const receipt = /^[a-zA-Z0-9_.:-]{1,128}$/
+const matched: Record<string, string> = { action: '操作命中', subject: '主体命中', target: '目标命中', cause: '关联号命中' }
 const initial = { category: 'people', query: '', field: '', start: '', end: '', outcome: '' }
 const time = (v: number) => new Date(v).toLocaleString('zh-CN', { hour12: false })
 const tracePath = (cause: string) => '/console/audit?' + new URLSearchParams({ cause })
@@ -88,7 +90,7 @@ export default function Audit({ client }: Context) {
   // Same identifier alphabet as the audit writer. A well-formed ID still
   // has to resolve through the current space's authorized business records.
   const badLink = causes.length + targets.length > 1 ||
-    [...causes, ...targets].some(id => !/^[a-zA-Z0-9_.:-]{1,128}$/.test(id))
+    [...causes, ...targets].some(id => !receipt.test(id))
   const saved = memory.filters
   const [filter, set] = useState(() => {
     if (badLink) return initial
@@ -125,6 +127,9 @@ export default function Audit({ client }: Context) {
     outcome, category, start: from, end: until,
   }, !badLink && !invalid && !missing && filter.query === term)
   const results = data?.items
+  // Only an exact, server-confirmed business receipt may leave this visit.
+  // The title of an action might have been translated to another query.
+  const shortcut = !field && !alias && data?.hasTrace && receipt.test(word)
   useListPosition(memory, !!data, { keyword: filter.query, audit: { category, field, start, end, outcome, pages, expanded: more } })
   return <div className={s.stack}>
     <PageHeader title="空间审计" description="默认查看人员操作，切换到全部可检索所有留存记录。时间按本地时区，每页最多 100 条。"
@@ -169,6 +174,13 @@ export default function Audit({ client }: Context) {
       error ? <NextStep kind="error" message={error} retry={reload} /> :
       !data || !results ? <LoadState state="loading" /> :
         <Panel title={'第 ' + (pages.length + 1) + ' 页 · 本页 ' + results.length + ' 条'}>
+          {!field && word && <div className={a.searchNote}>
+            <span>普通检索会查找操作、主体、目标和关联号。同一条记录只计一次。</span>
+            {shortcut && <div className={s.actions}>
+              <Button data-list-row="exact-trace" onClick={() => navigate(tracePath(word))}>仅看精确关联</Button>
+              <span>按写入顺序查看该编号的全部记录，返回后保留当前筛选。</span>
+            </div>}
+          </div>}
           {!results.length ? <NextStep kind="empty"
             message="名称只匹配当前有权读取的节点和成员。可清除筛选，或使用完整的操作号或群控号查找。"
             action={<>
@@ -188,7 +200,12 @@ export default function Audit({ client }: Context) {
             <details>
               <summary>
                 <time dateTime={new Date(row.at).toISOString()}>{time(row.at)}</time>
-                <strong>{names.get(row.action) ?? row.action}</strong>
+                <span>
+                  <strong>{names.get(row.action) ?? row.action}</strong>
+                  {!!row.matched?.length && <span className={a.matches}>
+                    {row.matched.map(key => matched[key] && <span key={key}>{matched[key]}</span>)}
+                  </span>}
+                </span>
                 <span>{row.subjectName || shortID(row.subject) || '—'}</span>
                 <span>{row.targetName || shortID(row.target) || '—'}</span>
                 <span><Status tone={row.outcome === 'ok' ? 'success' : row.outcome === 'denied' ? 'warning' : 'neutral'}>

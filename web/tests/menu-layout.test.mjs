@@ -19,7 +19,7 @@ function verify(items, current = '') {
   const menu = workspaceMenu(items, current)
   assert.deepEqual(hrefs(menu.links), hrefs(items), 'search set')
   const visible = menu.links.filter(v => !v.searchOnly)
-  const reachable = [...visible.flatMap(v => [v, ...(v.related ?? [])]), ...menu.personal]
+  const reachable = [...visible.flatMap(v => v.domain?.pages ?? [v]), ...menu.personal]
   assert.deepEqual(hrefs(reachable), hrefs(items), 'authorized destinations')
   assert.deepEqual(ids(menu.personal), ids(items).filter(id => personal.includes(id)))
   assert.deepEqual(ids(visible.filter(v => v.pinned)), pinned.filter(id => items.some(v => v.id === id)))
@@ -29,6 +29,9 @@ function verify(items, current = '') {
 const full = verify(entries, 'home')
 assert.equal(full.length, 25)
 assert.deepEqual(ids(full), [...pinned, ...rows.map(row => row[0])])
+
+assert.deepEqual(full.filter(v => v.domain).map(v => v.domain.label),
+  ['节点管理', '设备管理', '项目管理', '成员与空间', '角色与权限'])
 
 // The grants determine which groups exist. Missing groups have no placeholders.
 for (let mask = 0; mask < 2 ** groups.length; ++mask) {
@@ -43,10 +46,15 @@ for (const row of rows) {
     const items = entries.filter(v => allowed.includes(v.id))
     // A stale URL cannot bring a revoked peer back into the row.
     for (const id of ['', ...row]) {
-      const head = allowed.includes(id) ? id : allowed[0]
       const visible = verify(items, id)
-      assert.deepEqual(ids(visible), [head])
-      assert.deepEqual(visible[0].related?.map(v => v.id), allowed.length > 1 ? allowed.filter(v => v !== head) : undefined)
+      assert.deepEqual(ids(visible), [allowed[0]])
+      if (row.length > 1) {
+        const domain = visible[0].domain
+        assert.equal(domain.label, full.find(v => v.id === row[0]).domain.label)
+        assert.equal(domain.current, allowed.includes(id))
+        assert.deepEqual(ids(domain.pages), allowed)
+        assert.ok(visible[0].keywords.includes(domain.label))
+      } else assert.equal(visible[0].domain, undefined)
     }
   }
 }

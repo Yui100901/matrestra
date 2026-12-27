@@ -20,6 +20,9 @@ type Product struct {
 	Minimum  string           `json:"minimum"`
 	Grace    bool             `json:"grace"`
 	Features []ProductFeature `json:"features"`
+	// List-only summaries use publication order, never version label order.
+	LatestPublished     string `json:"latestPublished,omitempty"`
+	ActiveInstallations int    `json:"activeInstallations,omitempty"`
 }
 type ProductRef struct {
 	ID string `json:"id"`
@@ -61,6 +64,8 @@ type ProductChange struct {
 	InstallationID string           `json:"installationId,omitempty"`
 }
 type ProductImpact struct {
+	Restored       []string `json:"restored,omitempty"`
+	RequiresProof  bool     `json:"requiresProof"`
 	Current        *Product `json:"current"`
 	Affected       []string `json:"affected"`
 	DeviceRevision int64    `json:"deviceRevision"`
@@ -68,7 +73,7 @@ type ProductImpact struct {
 }
 type ProductReview struct {
 	Change ProductChange `json:"change"`
-	Proof  Proof         `json:"proof"`
+	Proof  Proof         `json:"proof,omitempty"`
 }
 type ApplyProduct struct {
 	Change ProductChange `json:"change"`

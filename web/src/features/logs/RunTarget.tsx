@@ -16,7 +16,7 @@ type Cursor = { before: number; id: string }
 const first = { before: 0, id: '' }
 const denied = '当前账号无权查询执行图任务。请申请对应执行图的读取权限。'
 const missing = '未找到可见运行，请核对完整编号或申请读取权限。'
-const valid = (id: string) => /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id)
+export const validRunTarget = (id: string) => /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id)
 
 // Wait for a pause in manual entry. Never reuse a result for the previous ID.
 function useRun(client: Context['client'], id: string) {
@@ -25,7 +25,7 @@ function useRun(client: Context['client'], id: string) {
     const timer = window.setTimeout(() => update(id), 250)
     return () => window.clearTimeout(timer)
   }, [id])
-  const query = useQuery(client, 'graphTasks', { ...first, state: '', runId: id }, valid(id) && settled === id)
+  const query = useQuery(client, 'graphTasks', { ...first, state: '', runId: id }, validRunTarget(id) && settled === id)
   return { ...query, run: query.data?.items.find(v => v.id === id) }
 }
 
@@ -44,7 +44,8 @@ export function RunSummary({ client, account, target }: Props) {
   const result = useRun(client, allowed ? target : '')
   if (!allowed || result.denied) return <div className={s.muted}>{denied}</div>
   if (result.error) return <NextStep kind="error" message={'运行摘要读取失败。' + result.error} retry={result.reload} />
-  if (!valid(target) || result.data && !result.run) return <div className={s.muted}>{missing}</div>
+  if (!validRunTarget(target)) return null
+  if (result.data && !result.run) return <div className={s.muted}>{missing}</div>
   if (!result.run) return <div className={s.muted}>正在核对运行编号…</div>
   return <div role="group" aria-label="目标运行" className={s.note}>
     <div className={s.actions}>
@@ -64,13 +65,13 @@ export function RunPicker({ client, account, target, pick, reviewing }: Props & 
   const term = search.trim()
   const local = rows?.filter(v => [v.id, shortID(v.id), v.name, runStatus(v.status)].some(
     field => field.toLowerCase().includes(term.toLowerCase())))
-  const exact = !!rows && valid(term) && !local?.some(v => v.id === term) && (!local?.length || term.length >= 20)
+  const exact = !!rows && validRunTarget(term) && !local?.some(v => v.id === term) && (!local?.length || term.length >= 20)
   const lookup = useRun(client, exact ? term : '')
   // The review reads its own summary. Discard the old options and refresh
   // the same cursor on return, even when access changed during review.
   if (reviewing) return null
   const options = lookup.run ? [lookup.run] : local
-  if (!allowed || tasks.denied || lookup.denied) return <div className={s.muted}>{denied} 可手填运行编号，复核时会检查采集授权。</div>
+  if (!allowed || tasks.denied || lookup.denied) return <div className={s.muted}>{denied} 可手填运行编号，保存时会检查目标及权限。</div>
   if (tasks.error) return <NextStep kind="error" message={'运行列表读取失败。' + tasks.error} retry={tasks.reload} />
   if (!pages.length && rows?.length === 0) return <div className={s.muted}>暂无可见运行。请先运行执行图，或核对可读范围。 <PageLink to="engine" label="前往执行图" newTab /></div>
   const loading = !rows || exact && !lookup.data && !lookup.error

@@ -26,7 +26,7 @@ export async function fixtures(admin, url, runtime) {
   })
   const { node } = await sensor(admin, password, runtime, url, type, '门厅样本')
   const spec = { name: '复测组', members: [{ id: node.id, revision: node.revision, sceneRole: '测点' }] }
-  const { token } = await api(admin, url, 'nodes/groups/review', { group: spec, proof: { password } })
+  const { token } = await api(admin, url, 'nodes/groups/review', { group: spec })
   const group = await api(admin, url, 'nodes/groups/save', { group: spec, token })
   const serverType = await api(admin, url, 'nodes/types/publish', {
     definition: { name: '复测主机', kind: 'server', schema: { properties: [], actions: [], events: [] } },
@@ -53,8 +53,7 @@ export async function fixtures(admin, url, runtime) {
   } })
   const policy = { name: '独立监控', owner: '值班室', intervalSeconds: 30, failures: 2, enabled: false,
     addresses: [{ source: 'http', label: '本机', target: url + '/readyz', timeoutMs: 2000, expectedStatus: 200 }] }
-  const review = await api(admin, url, 'services/review', { policy, proof: { password } })
-  const service = await api(admin, url, 'services/apply', { policy, token: review.token })
+  const service = await api(admin, url, 'services/apply', { policy })
   const otherProject = await api(admin, url, 'projects/apply', { change: { action: 'create', name: 'A 其他项目' } })
   const project = await api(admin, url, 'projects/apply', { change: { action: 'create', name: '复测项目' } })
   const product = await commands(admin, url, password)('products', { action: 'create', name: '复测产品' })

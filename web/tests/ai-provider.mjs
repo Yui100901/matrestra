@@ -48,6 +48,7 @@ export async function checkProvider(browser, installed) {
       const { token } = await api(page, url, 'ai/models/review', { order, proof })
       await api(page, url, 'ai/models/apply', { order, token })
       const use = async (change, value = '') => {
+        if (change.action === 'create') return api(page, url, 'vault/apply', { change, value })
         const { token } = await api(page, url, 'vault/review', { change, value, proof })
         return api(page, url, 'vault/apply', { change, value, token })
       }

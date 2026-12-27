@@ -29,6 +29,7 @@ func mountScenes(ctx context.Context, r chi.Router, rt access.Runtime, init star
 	}
 	init.ports.scenes = s
 	s.Register(init.worker)
+	init.search.Register("scenes", s.FindScenes, "scene")
 	sceneshttp.Mount(r, s)
 	return nil
 }

@@ -36,7 +36,11 @@ func TestCatalogUpgradeFromIndexOnly(t *testing.T) {
 	h := newLab(t, old)
 	v := resource("existing", "已有主机")
 	if err = h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
-		return index.Index(ctx, tx, "east", v)
+		// Seed the legacy column set, before updated_at exists.
+		_, err := tx.ExecContext(ctx, `INSERT INTO catalog_entries
+ (space_id,id,owner,kind,name,project,environment,node,object_id,revision,retired)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?)`, "east", v.ID, v.Owner, v.Kind, v.Name, v.Scope.Project, v.Scope.Environment, v.Scope.Node, v.Scope.Object, v.Revision, v.Retired)
+		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -44,8 +48,8 @@ func TestCatalogUpgradeFromIndexOnly(t *testing.T) {
 	for range 2 {
 		h.reopen()
 		var name string
-		var revision, profiles int
-		if err = h.db.Read().QueryRow("SELECT name,revision,(SELECT count(*) FROM catalog_profiles) FROM catalog_entries WHERE id='existing'").Scan(&name, &revision, &profiles); err != nil || name != v.Name || revision != 1 || profiles != 0 {
+		var revision, profiles, updated int
+		if err = h.db.Read().QueryRow("SELECT name,revision,updated_at,(SELECT count(*) FROM catalog_profiles) FROM catalog_entries WHERE id='existing'").Scan(&name, &revision, &updated, &profiles); err != nil || name != v.Name || revision != 1 || profiles != 0 || updated != 0 {
 			t.Fatal("legacy catalog data changed", name, revision, profiles, err)
 		}
 	}
@@ -121,10 +125,13 @@ func TestCatalogFieldsSharedAcrossKindsAndIsolated(t *testing.T) {
 	if err != nil || len(preview) != 3 || len(preview[0].Before) != 0 || preview[2].After[2].Value != "0" {
 		t.Fatal("preview", preview, err)
 	}
-	if _, err = s.Apply(editor, api.CatalogApply{Change: change}); err == nil {
-		t.Fatal("unreviewed batch")
+	if preview[0].RequiresConfirmation {
+		t.Fatal("new values require confirmation")
 	}
-	ticket, err := s.Review(editor, api.CatalogReview{Change: change, Proof: operatorProof()})
+	if _, err = s.Apply(editor, api.CatalogApply{Change: change, Token: "invalid"}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("ignored invalid ticket on additions", err)
+	}
+	ticket, err := s.Review(editor, api.CatalogReview{Change: change})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +140,7 @@ func TestCatalogFieldsSharedAcrossKindsAndIsolated(t *testing.T) {
 	if _, err = s.Apply(editor, api.CatalogApply{Change: bad, Token: ticket.Token}); err == nil {
 		t.Fatal("changed batch")
 	}
-	ticket, err = s.Review(editor, api.CatalogReview{Change: change, Proof: operatorProof()})
+	ticket, err = s.Review(editor, api.CatalogReview{Change: change})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,20 +153,28 @@ func TestCatalogFieldsSharedAcrossKindsAndIsolated(t *testing.T) {
 	if _, err = s.Apply(editor, api.CatalogApply{Change: change, Token: ticket.Token}); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("stale last item", err)
 	}
+	changed, err := s.Search(editor, api.CatalogQuery{ID: rows[2].ID})
+	if err != nil || len(changed.Items) != 1 || changed.Items[0].UpdatedAt == 0 {
+		t.Fatal("profile update did not stamp the resource", changed, err)
+	}
 	page, err := s.Search(reader, api.CatalogQuery{})
 	if err != nil || page.Total != 1 || len(page.Profiles) != 1 || page.Profiles[0].Revision != 0 || page.Profiles[0].Editable {
 		t.Fatal("partial update or hidden object", page, err)
 	}
 	change.Targets[2].ProfileRevision = 1
-	ticket, err = s.Review(editor, api.CatalogReview{Change: change, Proof: operatorProof()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = s.Apply(editor, api.CatalogApply{Change: change, Token: ticket.Token}); err != nil {
+	// Adding missing fields across multiple resources takes no ticket.
+	if _, err = s.Apply(editor, api.CatalogApply{Change: change}); err != nil {
 		t.Fatal(err)
 	}
 	page, err = s.Search(editor, api.CatalogQuery{})
-	if err != nil || !slices.Equal(page.Items, rows) || len(page.Profiles) != 3 {
+	sameResource := func(got, want api.Resource) bool {
+		if got.UpdatedAt <= 0 {
+			return false
+		}
+		want.UpdatedAt = got.UpdatedAt
+		return got == want
+	}
+	if err != nil || !slices.EqualFunc(page.Items, rows, sameResource) || len(page.Profiles) != 3 {
 		t.Fatal("identity or capability changed", page, err)
 	}
 	for _, profile := range page.Profiles {
@@ -182,7 +197,14 @@ func TestCatalogFieldsSharedAcrossKindsAndIsolated(t *testing.T) {
 	}
 	single.Targets[0].Revision = 2
 	single.Patch = []api.CatalogValue{{Field: f.ID}}
-	if v, err := s.Apply(editor, api.CatalogApply{Change: single}); err != nil || len(v) != 1 || len(v[0].After) != 3 {
+	if _, err := s.Apply(editor, api.CatalogApply{Change: single}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("removed a value without confirmation", err)
+	}
+	ticket, err = s.Review(editor, api.CatalogReview{Change: single})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, err := s.Apply(editor, api.CatalogApply{Change: single, Token: ticket.Token}); err != nil || len(v) != 1 || !v[0].RequiresConfirmation || len(v[0].After) != 3 {
 		t.Fatal("remove one", v, err)
 	}
 }
@@ -239,11 +261,14 @@ func TestCatalogMixedPatchRechecksEntireSelection(t *testing.T) {
 	}
 	issue := func() api.CatalogApply {
 		t.Helper()
-		ticket, err := service.Review(operator, api.CatalogReview{Change: change, Proof: operatorProof()})
+		ticket, err := service.Review(operator, api.CatalogReview{Change: change})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return api.CatalogApply{Change: change, Token: ticket.Token}
+	}
+	if _, err := service.Apply(operator, api.CatalogApply{Change: change}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("unconfirmed overwrite", err)
 	}
 	cancelled := issue()
 	if err := h.s.CancelConfirmation(operator, api.CancelTicket{Token: cancelled.Token}); err != nil {
@@ -274,7 +299,7 @@ func TestCatalogMixedPatchRechecksEntireSelection(t *testing.T) {
 		t.Fatal("revoked last target")
 	}
 	untouched()
-	ticket, err := service.Review(admin, api.CatalogReview{Change: change, Proof: operatorProof()})
+	ticket, err := service.Review(admin, api.CatalogReview{Change: change})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,5 +311,85 @@ func TestCatalogMixedPatchRechecksEntireSelection(t *testing.T) {
 		if !slices.Equal(row.After, []api.CatalogValue{value(0, "东厅"), value(2, row.ID), value(3, "true")}) {
 			t.Fatal("target values merged", row)
 		}
+	}
+}
+
+func TestCatalogRiskFollowsNormalizedChanges(t *testing.T) {
+	h := featureFixture(t, catalog.Bundle)
+	_, editor, _ := h.operator(t, "editor", "catalog.read", "catalog.edit", "catalog.define")
+	s := index.Service{Runtime: h.runtime()}
+	me, err := h.s.Me(editor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := s.Define(editor, api.CatalogDefine{Field: api.CatalogField{Name: "楼层", Type: "number"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err = s.Define(editor, api.CatalogDefine{Revision: current.Revision, Field: api.CatalogField{Name: "巡检", Type: "tag"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := api.CatalogEdit{SchemaRevision: current.Revision}
+	for _, id := range []string{"A", "B"} {
+		if err := h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+			return index.Index(ctx, tx, me.Space.ID, resource(id, id))
+		}); err != nil {
+			t.Fatal(err)
+		}
+		change.Targets = append(change.Targets, api.CatalogTarget{ID: id, Revision: 1})
+	}
+	initial := api.CatalogValue{Field: current.Fields[0].ID, Value: "3"}
+	tag := api.CatalogValue{Field: current.Fields[1].ID, Value: "true"}
+	change.Patch = []api.CatalogValue{initial}
+	oneInventoryWrite(t, func() ([]api.CatalogDelta, error) { return s.Apply(editor, api.CatalogApply{Change: change}) })
+	for i := range change.Targets {
+		change.Targets[i].ProfileRevision++
+	}
+	change.Patch[0].Value = "3.0"
+	if _, err := s.Review(editor, api.CatalogReview{Change: change}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("issued for equivalent values", err)
+	}
+	if _, err := s.Apply(editor, api.CatalogApply{Change: change}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("no-op", err)
+	}
+	single := change
+	single.Targets = change.Targets[:1]
+	single.Patch = []api.CatalogValue{tag}
+	if _, err := s.Apply(editor, api.CatalogApply{Change: single}); err != nil {
+		t.Fatal("add tag", err)
+	}
+	change.Targets[0].ProfileRevision++
+	tag.Value = ""
+	change.Patch = append(change.Patch, tag)
+	rows, err := s.Preview(editor, change)
+	if err != nil || len(rows) != 2 || !rows[0].RequiresConfirmation || rows[1].RequiresConfirmation || !slices.Equal(rows[1].Before, rows[1].After) {
+		t.Fatal("mixed tag removal", err)
+	}
+	if _, err := s.Apply(editor, api.CatalogApply{Change: change}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("unticketed removal", err)
+	}
+	ticket, err := s.Review(editor, api.CatalogReview{Change: change})
+	if err != nil {
+		t.Fatal(err)
+	}
+	save := api.CatalogApply{Change: change, Token: ticket.Token}
+	if _, err := s.Apply(editor, save); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Apply(editor, save); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("replay", err)
+	}
+	change.Targets[0].ProfileRevision++
+	change.Patch[0].Value = "4"
+	ticket, err = s.Review(editor, api.CatalogReview{Change: change})
+	if err != nil {
+		t.Fatal("unchanged target was revised", err)
+	}
+	if _, err := s.Define(editor, api.CatalogDefine{Revision: current.Revision, Field: api.CatalogField{Name: "楼栋", Type: "text"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Apply(editor, api.CatalogApply{Change: change, Token: ticket.Token}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("stale schema", err)
 	}
 }

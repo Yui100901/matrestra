@@ -36,8 +36,9 @@ type ArtifactCheck struct {
 type ArtifactEntry struct {
 	Valid bool `json:"valid"`
 	Artifact
-	Checks   []ArtifactCheck `json:"checks"`
-	Retained bool            `json:"retained"`
+	Checks    []ArtifactCheck `json:"checks"`
+	Retained  bool            `json:"retained"`
+	Retention string          `json:"retention,omitempty"`
 }
 type ArtifactPage struct {
 	Items    []Artifact `json:"items"`
@@ -45,6 +46,7 @@ type ArtifactPage struct {
 	More     bool       `json:"more"`
 }
 type ArtifactQuery struct {
+	ID        string `json:"id,omitempty"`
 	ProjectID string `json:"projectId"`
 	Offset    int    `json:"offset"`
 }
@@ -54,7 +56,7 @@ type ArtifactRef struct {
 }
 type ArtifactReview struct {
 	Ref   ArtifactRef `json:"ref"`
-	Proof Proof       `json:"proof"`
+	Proof Proof       `json:"proof,omitempty"`
 }
 type ArtifactApply struct {
 	Ref   ArtifactRef `json:"ref"`

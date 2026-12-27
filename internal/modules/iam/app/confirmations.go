@@ -79,6 +79,13 @@ func (s *Service) BackgroundSpace(ctx context.Context, tx *sql.Tx, record access
 	if p.Policy != "ordinary" || p.Scope != "space" {
 		return ErrDenied
 	}
+	// A wave also rechecks its operator and reviewer for each target. Read
+	// only this ordinary whole-space point in the scoped writer. GrantStamp
+	// validates the live member and the time window even on a cache hit.
+	if s.grantReadsFor(ctx, tx) != nil {
+		_, err := s.GrantStamp(ctx, tx, record, access.ObjectCheck{Point: permission})
+		return err
+	}
 	_, err := s.recorded(ctx, tx, record, permission, "")
 	return err
 }
@@ -142,9 +149,25 @@ func (s *Service) Demand(ctx context.Context, tx *sql.Tx, point string, target a
 	return nil
 }
 
-func (s *Service) commandMAC(a identity, action string, command any) ([]byte, error) {
+// Bind the purpose even when a service has the same operation name and
+// command shape for both a routine change and a privileged one.
+type confirmationKind string
+
+const (
+	identityProof confirmationKind = "sensitive-v1"
+	impactReview  confirmationKind = "impact-v1"
+)
+
+func (kind confirmationKind) audit(action string) string {
+	if kind == impactReview {
+		return "impact." + action
+	}
+	return "confirmation." + action
+}
+
+func (s *Service) commandMAC(a identity, kind confirmationKind, action string, command any) ([]byte, error) {
 	h := hmac.New(sha256.New, s.impactKey)
-	if err := json.NewEncoder(h).Encode([]any{"sensitive-v1", a.version(), a.subject(), action, command}); err != nil {
+	if err := json.NewEncoder(h).Encode([]any{kind, a.version(), a.subject(), action, command}); err != nil {
 		return nil, err
 	}
 	return h.Sum(nil), nil
@@ -153,23 +176,38 @@ func (s *Service) commandMAC(a identity, action string, command any) ([]byte, er
 // Confirm verifies the password outside the writer. The original session,
 // authority and typed command are checked again under the single writer.
 func (s *Service) Confirm(ctx context.Context, proof api.Proof, action, permission string, inspect access.Inspect) (api.Ticket, error) {
-	var out api.Ticket
 	if action == "" || inspect == nil {
-		return out, ErrInvalid
+		return api.Ticket{}, ErrInvalid
 	}
 	if err := s.Verify(ctx, proof.Password); err != nil {
-		return out, err
+		return api.Ticket{}, err
 	}
-	err := s.run(ctx, "confirmation.issue", permission, func(ctx context.Context, tx *sql.Tx, a identity) error {
-		ok, err := s.claimFactor(ctx, tx, a, proof.Code, false)
-		if err != nil || !ok {
-			return err
+	return s.issueConfirmation(ctx, identityProof, proof.Code, action, permission, inspect)
+}
+
+// Acknowledge is deliberately not an HTTP endpoint. The feature must select
+// this path from trusted operation semantics and inspect the live effects.
+func (s *Service) Acknowledge(ctx context.Context, action, permission string, inspect access.Inspect) (api.Ticket, error) {
+	if action == "" || inspect == nil {
+		return api.Ticket{}, ErrInvalid
+	}
+	return s.issueConfirmation(ctx, impactReview, "", action, permission, inspect)
+}
+
+func (s *Service) issueConfirmation(ctx context.Context, kind confirmationKind, code, action, permission string, inspect access.Inspect) (api.Ticket, error) {
+	var out api.Ticket
+	err := s.run(ctx, kind.audit("issue"), permission, func(ctx context.Context, tx *sql.Tx, a identity) error {
+		if kind == identityProof {
+			ok, err := s.claimFactor(ctx, tx, a, code, false)
+			if err != nil || !ok {
+				return err
+			}
 		}
 		body, err := inspect(ctx, tx, a.subject())
 		if err != nil {
 			return err
 		}
-		mac, err := s.commandMAC(a, action, body)
+		mac, err := s.commandMAC(a, kind, action, body)
 		if err != nil {
 			return err
 		}
@@ -189,7 +227,7 @@ func (s *Service) Confirm(ctx context.Context, proof api.Proof, action, permissi
 		if _, err := tx.ExecContext(ctx, "INSERT INTO iam_confirmations VALUES(?,?,?,?,?,?)", key[:], a.session, action, permission, mac, out.ExpiresAt); err != nil {
 			return err
 		}
-		return s.bus.Audit(ctx, tx, a.trace(action), "confirmation.issue", "ok")
+		return s.bus.Audit(ctx, tx, a.trace(action), kind.audit("issue"), "ok")
 	})
 	if err != nil {
 		return api.Ticket{}, err
@@ -201,6 +239,14 @@ func (s *Service) Confirm(ctx context.Context, proof api.Proof, action, permissi
 }
 
 func (s *Service) Consume(ctx context.Context, tx *sql.Tx, token, action string, command any) error {
+	return s.consumeConfirmation(ctx, tx, identityProof, token, action, command)
+}
+
+func (s *Service) ConsumeImpact(ctx context.Context, tx *sql.Tx, token, action string, command any) error {
+	return s.consumeConfirmation(ctx, tx, impactReview, token, action, command)
+}
+
+func (s *Service) consumeConfirmation(ctx context.Context, tx *sql.Tx, kind confirmationKind, token, action string, command any) error {
 	if token == "" || len(token) > 128 {
 		return ErrDenied
 	}
@@ -211,7 +257,7 @@ func (s *Service) Consume(ctx context.Context, tx *sql.Tx, token, action string,
 	if a.mustChange {
 		return ErrDenied
 	}
-	mac, err := s.commandMAC(a, action, command)
+	mac, err := s.commandMAC(a, kind, action, command)
 	if err != nil {
 		return err
 	}
@@ -237,7 +283,7 @@ func (s *Service) Consume(ctx context.Context, tx *sql.Tx, token, action string,
 	if _, err := tx.ExecContext(ctx, "DELETE FROM iam_confirmations WHERE token_hash=?", key[:]); err != nil {
 		return err
 	}
-	return s.bus.Audit(ctx, tx, a.trace(action), "confirmation.consume", "ok")
+	return s.bus.Audit(ctx, tx, a.trace(action), kind.audit("consume"), "ok")
 }
 
 func (s *Service) CancelConfirmation(ctx context.Context, in api.CancelTicket) error {

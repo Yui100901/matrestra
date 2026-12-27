@@ -24,11 +24,7 @@ func (b *buildLab) policy(key, stage, probe string) {
 func (b *buildLab) target(t *testing.T, key, service string) api.DeployTarget {
 	t.Helper()
 	in := api.DeployConfig{Name: key + " " + service, Service: service, ProjectID: b.set.ProjectID, Machine: b.uses[key]}
-	review, err := b.svc.ReviewTarget(b.actor, api.TargetReview{Config: in, Proof: operatorProof()})
-	if err != nil {
-		t.Fatal("review target", err)
-	}
-	dst, err := b.svc.ApplyTarget(b.actor, api.TargetApply{Config: in, Token: review.Token})
+	dst, err := b.svc.ApplyTarget(b.actor, api.TargetApply{Config: in})
 	if err != nil {
 		t.Fatal("target", err)
 	}
@@ -47,7 +43,7 @@ func (b *buildLab) schedule(t *testing.T, dst api.DeployTarget, v api.Artifact) 
 		t.Fatal("plan", err)
 	}
 	ref := deploymentRef(p)
-	ticket, err := b.svc.ReviewDeploy(b.actor, api.DeployReview{Ref: ref, Proof: operatorProof()})
+	ticket, err := b.svc.ReviewDeploy(b.actor, api.DeployReview{Ref: ref})
 	if err != nil {
 		t.Fatal("verify", err)
 	}
@@ -71,7 +67,7 @@ func (b *buildLab) deployment(t *testing.T, ref api.DeployRef, want string) api.
 }
 func (b *buildLab) reconcile(t *testing.T, ref api.DeployRef) api.Deployment {
 	t.Helper()
-	review, err := b.svc.ReviewReconcile(b.actor, api.DeployReview{Ref: ref, Proof: operatorProof()})
+	review, err := b.svc.ReviewReconcile(b.actor, api.DeployReview{Ref: ref})
 	if err != nil {
 		t.Fatal("review recovery", err)
 	}

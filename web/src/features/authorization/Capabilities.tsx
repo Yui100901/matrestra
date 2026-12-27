@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Alert, Button, Input } from 'antd'
 import type { Capabilities } from '../../api/generated'
-import { NodeLink } from '../../patterns/Navigation'
+import { NodeLink, useNavigation } from '../../patterns/Navigation'
+import { useListPosition } from '../../patterns/visits'
 import { businessWords } from '../../patterns/businessWords'
 import { matchesSearch, nameTerms } from '../../patterns/search'
 import { describe } from '../account/moduleGuide'
@@ -12,8 +13,16 @@ import { ScopeDetails } from './ScopeDetails'
 import { deadline, objectScope, pointName, roleName, scopeName, type Directory } from './shared'
 import s from './access.module.css'
 
-export function Decisions({ result, data }: { result: Capabilities; data?: Directory }) {
+type DecisionProps = { result: Capabilities; data?: Directory }
+
+// Permission simulations can show several members at once. Only the
+// personal page shares its filter with a specific console history entry.
+export function Decisions(props: DecisionProps) {
   const [query, search] = useState('')
+  return <PermissionList {...props} query={query} search={search} />
+}
+
+function PermissionList({ result, data, query, search }: DecisionProps & { query: string; search: (value: string) => void }) {
   const q = query.trim().toLowerCase()
   const labels = new Map(result.labels?.map(p => [p.id, p.label]))
   const name = (id: string) => labels.get(id) || (data ? pointName(data, id) : id)
@@ -34,7 +43,7 @@ export function Decisions({ result, data }: { result: Capabilities; data?: Direc
   const modules = [...new Set(space.map(id => id.split('.')[0]!))]
   const few = objects.length <= 3
   return <div className={s.stack}>
-    <Input allowClear aria-label="筛选有效权限" placeholder="设备名、中文动作、权限键或授权编号"
+    <Input allowClear data-list-row={data ? undefined : 'permission-filter'} aria-label="筛选有效权限" placeholder="设备名、中文动作、权限键或授权编号"
       value={query} onChange={e => search(e.target.value)} />
     <span className={s.muted}>设备名称按你的节点读取范围显示。未显示名称或遇到重名时，请用对象编号核对。</span>
     <div className={s.summary}>空间权限 {space.length} 项 · 资源授权 {objects.length} 项
@@ -76,12 +85,15 @@ export function Decisions({ result, data }: { result: Capabilities; data?: Direc
 }
 
 export default function Mine({ client, accessCheck, refreshAccess }: Context) {
+  const { memory } = useNavigation()
+  const [query, search] = useState(memory.filters?.keyword ?? '')
   const { data, error } = useRead(client, 'capabilities', true, String(accessCheck))
+  useListPosition(memory, !!data, { keyword: query })
   return <>
     <PageHeader title="我的权限" description="仅列出当前空间允许的动作。操作时会再次核对授权和审批状态。"
       actions={<Button onClick={refreshAccess}>刷新权限</Button>} />
     <Panel title="当前有效权限">
-      {error ? <Alert showIcon type="error" title={error} /> : data ? <Decisions result={data} /> : <LoadState state="loading" />}
+      {error ? <Alert showIcon type="error" title={error} /> : data ? <PermissionList result={data} query={query} search={search} /> : <LoadState state="loading" />}
     </Panel>
   </>
 }

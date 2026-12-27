@@ -54,11 +54,22 @@ func (h *softwareLab) submit(t *testing.T, p api.Product, c api.ProductChange) a
 	if err != nil || v.NextRevision != c.Revision+1 {
 		t.Fatal("preview", c.Action, err)
 	}
-	ticket, err := h.products.Review(h.manager, api.ProductReview{Change: c, Proof: operatorProof()})
-	if err != nil {
-		t.Fatal("review", c.Action, err)
+	input := api.ApplyProduct{Change: c}
+	if c.Action != "create" && c.Action != "rename" && c.Action != "draft" {
+		review := api.ProductReview{Change: c}
+		if v.RequiresProof {
+			if c.Action != "policy" {
+				t.Fatal("unexpected identity check", c.Action)
+			}
+			review.Proof = operatorProof()
+		}
+		ticket, err := h.products.Review(h.manager, review)
+		if err != nil || ticket.Token == "" {
+			t.Fatal("review", c.Action, err)
+		}
+		input.Token = ticket.Token
 	}
-	out, err := h.products.Apply(h.manager, api.ApplyProduct{Change: c, Token: ticket.Token})
+	out, err := h.products.Apply(h.manager, input)
 	if err != nil || out.ID == "" || out.Revision != v.NextRevision {
 		t.Fatal("apply", c.Action, out.Revision, err)
 	}
@@ -188,9 +199,15 @@ func TestProductReleaseAdmissionAndIsolation(t *testing.T) {
 	}
 	member, reader := h.account(t, "scoped")
 	h.bind(t, member, h.create(t, "产品 A", "products.read", "products.publish"), contract.Scope(p.ID))
-	if list, err := h.products.List(reader); err != nil || len(list) != 1 || list[0].ID != p.ID {
-		t.Fatal("product visibility", err)
+	checkSummary := func(release string, installs int) {
+		t.Helper()
+		list, err := h.products.List(reader)
+		if err != nil || len(list) != 1 || list[0].ID != p.ID || list[0].LatestPublished != release || list[0].ActiveInstallations != installs {
+			t.Fatalf("product summaries: got %+v, %v", list, err)
+		}
 	}
+	// 1.9 was published after 2.0. Draft 3.0 and another product must not win.
+	checkSummary("1.9", 1)
 	view, err := h.products.Detail(reader, api.ProductRef{ID: p.ID})
 	if err != nil || len(view.Installations) != 1 || view.Installations[0].NodeID != "" || view.Installations[0].DeviceID != "" {
 		t.Fatal("device scope leaked", err)
@@ -213,6 +230,7 @@ func TestProductReleaseAdmissionAndIsolation(t *testing.T) {
 	p = h.submit(t, p, api.ProductChange{Action: "resume"})
 	check(false, v19, true)
 	p = h.submit(t, p, api.ProductChange{Action: "deprecate", ReleaseID: v19})
+	checkSummary("2.0", 1)
 	check(false, v19, false)
 	p = h.submit(t, p, api.ProductChange{Action: "upgrade", ReleaseID: v2, InstallationID: i.ID})
 	check(false, v2, true)
@@ -223,6 +241,7 @@ func TestProductReleaseAdmissionAndIsolation(t *testing.T) {
 	if h.details(t, p).Installations[0].State != "disabled" {
 		t.Fatal("installation remains active")
 	}
+	checkSummary("2.0", 0)
 }
 
 func TestProductScheduleRestartAndRevoke(t *testing.T) {

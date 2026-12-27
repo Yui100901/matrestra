@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Input, Select, type InputRef } from 'antd'
 import type { Node, NodeChange, NodeType, TypeRef } from '../../api/generated'
+import { newRequestId } from '../../api/requestId'
 import { Failure } from '../../api/client'
-import EditorModal from '../../patterns/EditorModal'
 import { Review } from '../../patterns/Review'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
@@ -11,7 +11,6 @@ import { Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
 import EndpointFields from './EndpointFields'
 import { has, kinds } from './labels'
-import { Addresses } from './NodeProfile'
 import { Contract } from './Schema'
 import TypeEditor, { blankType, mayDefine, useTypeEditor } from './TypeEditor'
 import s from '../../patterns/Fields.module.css'
@@ -29,12 +28,13 @@ export default function RegisterNode({ client, account, intake: { kind, same }, 
   intake: Intake; close: (refresh: boolean) => void; saved: (node: Node, more: boolean) => void
 }) {
   const [draft, edit] = useState(() => fresh(same))
+  const [initial, reset] = useState(same)
   const [catalog, list] = useState<NodeType[]>()
   const [definition, define] = useState<NodeType>()
   const editor = useTypeEditor(client)
   const { run, busy, error, clear } = useAction()
   const [switchTo, ask] = useState<NodeType>()
-  const [review, show] = useState(false)
+  const [requestId, nextRequest] = useState(newRequestId)
   const [uncertain, warn] = useState(false)
   const [checked, acknowledge] = useState<number>()
   const [message, note] = useState('')
@@ -42,7 +42,11 @@ export default function RegisterNode({ client, account, intake: { kind, same }, 
   const nextEntry = useRef(false)
   const canDefine = mayDefine(account)
   const canRead = has(account, 'nodes.read')
-  useDraft(true)
+  const latest = catalog?.find(t => t.id === draft.typeId)
+  const typeChanged = draft.typeId !== (initial?.id ?? '') || draft.version !== (initial?.version ?? 0)
+  const typeDraft = definition && (definition.name || definition.kind !== (kind ?? latest?.kind ?? blankType.kind) ||
+    definition.schema.properties.length || definition.schema.events.length || definition.schema.actions.length)
+  useDraft(!!(draft.name || draft.endpoints.length || typeChanged || typeDraft || uncertain || editor.uncertain))
 
   async function refresh() {
     const types = await client.call('nodeTypes', undefined)
@@ -58,7 +62,6 @@ export default function RegisterNode({ client, account, intake: { kind, same }, 
       window.scrollTo(0, 0)
     }
   }, [busy])
-  const latest = catalog?.find(t => t.id === draft.typeId)
   const selectedKey = versionKey({ id: draft.typeId, version: draft.version })
   const previous = !!latest && draft.version !== latest.version
   const pinned = useQuery(client, 'nodeVersion', { id: draft.typeId, version: draft.version }, previous)
@@ -91,39 +94,35 @@ export default function RegisterNode({ client, account, intake: { kind, same }, 
     const current = (await refresh()).find(t => t.id === latest.id)
     if (!current || current.version !== latest.version || current.kind !== latest.kind) {
       acknowledge(undefined)
-      show(false)
       note('可用类型已经变化，请重新核对版本。')
       window.scrollTo(0, 0)
       return false
     }
     return true
   }
-  async function preview() {
-    if (!await verify()) return
-    await client.call('nodePreview', draft)
-    show(true)
-  }
   async function submit(more: boolean) {
     if (!await verify()) return
     let result: Node
     try {
-      result = await client.call('nodeSave', { change: draft, token: '' })
+      result = await client.call('nodeSave', { change: draft, requestId, token: '' })
     } catch (err) {
-      show(false)
       warn(!(err instanceof Failure) || err.status >= 500)
       window.scrollTo(0, 0)
       throw err
     }
-    show(false)
     if (more) {
-      edit(fresh({ id: result.typeId, version: result.version }))
+      nextRequest(newRequestId())
+      const preset = { id: result.typeId, version: result.version }
+      reset(preset)
+      edit(fresh(preset))
       note('已登记「' + result.name + '」。已保留类型和版本，请填写下一台节点。')
       nextEntry.current = true
     }
     saved(result, more)
   }
+  const disabled = busy || !draft.name.trim() || !ready || uncertain
   if (definition && canDefine) return <>
-    <div className={s.note}>当前节点资料已保留。发布新类型后返回登记，仍需单独确认节点。</div>
+    <div className={s.note}>当前节点资料已保留。发布新类型后返回登记，再保存节点。</div>
     <TypeEditor editor={editor} draft={definition} edit={define} fixedKind={!!kind}
       close={() => { define(undefined); void run(async () => { await refresh() }) }}
       published={next => {
@@ -142,7 +141,7 @@ export default function RegisterNode({ client, account, intake: { kind, same }, 
         description={<div className={s.actions}>
           {canRead && <Button onClick={() => close(true)}>返回核对</Button>}
           <Button onClick={() => { warn(false); clear() }}>已核实未登记</Button>
-        </div>} /> : error && !review && <Alert type="error" title={error} showIcon />}
+        </div>} /> : error && <Alert type="error" title={error} showIcon />}
       <div className={s.fields}>
         <label className={s.field}>节点名称<Input ref={name} aria-label="节点名称" maxLength={80} value={draft.name}
           onChange={e => edit({ ...draft, name: e.target.value })} /></label>
@@ -177,8 +176,10 @@ export default function RegisterNode({ client, account, intake: { kind, same }, 
       </>}
       <EndpointFields endpoints={draft.endpoints} schema={type?.schema} ssh={type?.kind === 'server' || kind === 'server'}
         change={endpoints => edit({ ...draft, endpoints })} />
+      <div className={s.muted}>登记并继续只沿用类型和版本，不复制名称、端点或身份。</div>
       <div className={s.actions}>
-        <Button type="primary" loading={busy} disabled={!draft.name.trim() || !ready || uncertain} onClick={() => void run(preview)}>预览登记影响</Button>
+        <Button type="primary" loading={busy} disabled={disabled} onClick={() => void run(() => submit(false))}>保存节点</Button>
+        <Button disabled={disabled} onClick={() => void run(() => submit(true))}>登记并继续</Button>
         <Button disabled={busy} onClick={() => close(uncertain)}>取消</Button>
       </div>
     </div>
@@ -186,18 +187,5 @@ export default function RegisterNode({ client, account, intake: { kind, same }, 
       danger={changingKind ? '切换类别会清空本次填写的所有端点。' : '切换类型后需要重新绑定端点能力。'}>
       {kinds[switchTo.kind]} · {label(switchTo)}
     </Review>}
-    {review && type && <EditorModal title="登记预览" confirmLoading={busy} onCancel={() => { if (!busy) { clear(); show(false) } }}
-      footer={<div className={s.actions}>
-        <Button disabled={busy} onClick={() => { clear(); show(false) }}>取消</Button>
-        <Button disabled={busy} onClick={() => void run(() => submit(true))}>登记并继续</Button>
-        <Button disabled={busy} type="primary" onClick={() => void run(() => submit(false))}>确认登记</Button>
-      </div>}>
-      <div className={s.stack}>
-        <strong>{draft.name} · {kinds[type.kind]} · {label(type)}</strong>
-        <Addresses endpoints={draft.endpoints} />
-        <div>登记并继续只沿用类型和版本，不复制名称、端点或身份。</div>
-        {error && <Alert type="error" title={error} showIcon />}
-      </div>
-    </EditorModal>}
   </Panel>
 }

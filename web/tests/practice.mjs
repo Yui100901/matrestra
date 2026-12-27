@@ -2,12 +2,12 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { withRoom } from '../practice/lamps.mjs'
 import { panel } from '../practice/panel.mjs'
-import { api, apply, button, choose, field, identifier, noOverflow, text, verifyCopy } from './live.mjs'
+import { acknowledge, api, button, choose, field, identifier, noOverflow, settledDialog, text, verifyCopy } from './live.mjs'
 import { eventually } from './sensor-fixture.mjs'
 import { launch } from './runtime.mjs'
 
 const browser = await launch()
-let first, password, root
+let first, operator, root
 try {
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 320, height: 840 } })
   context.setDefaultTimeout(14000)
@@ -29,7 +29,8 @@ try {
     }
     const lamps = list()
     first = lamps[0]
-    password = room.password
+    operator = (await get('me')).member.id
+    assert.ok(operator && !('password' in room))
     const card = page.getByRole('article', { name: first.name })
     await text(card, '25%').waitFor()
     assert.deepEqual(lamps.map(v => v.level), [25, 50, 75])
@@ -52,15 +53,10 @@ try {
     await assert.rejects(control(0, 'enroll'))
     const origin = await context.request.get(url + '/practice')
     assert.equal(origin.status(), 404)
-    const contents = await page.content()
-    assert.ok(!contents.includes(password) && !contents.includes('PRIVATE KEY'))
-    const proof = field(page, '本轮复核口令')
-    await button(page, '显示练习员复核口令').click()
-    await proof.waitFor()
-    assert.ok(await proof.inputValue() === password)
+    assert.ok(!(await page.content()).includes('PRIVATE KEY'))
+    assert.equal(await page.locator('#reveal, #proof, input[type=password]').count(), 0)
+    await assert.rejects(page.evaluate(() => window.practice('proof', 0)))
     await noOverflow(page)
-    await button(page, '隐藏口令').click()
-    assert.ok(!(await proof.inputValue()))
     await card.locator('summary').click()
     await text(card, first.device).waitFor()
     const detail = await open(card.getByRole('link', { name: '查看接入详情' }))
@@ -120,7 +116,7 @@ try {
     await button(samples, '收起并返回设备').click()
     await compare.getByRole('link', { name: '群组控制', exact: true }).click()
     await button(compare, '冻结当前成员').waitFor()
-    await button(compare, '设备总览的相关入口').click()
+    await compare.getByRole('link', { name: '设备管理', exact: true }).click()
     await compare.getByRole('link', { name: '设备观测', exact: true }).click()
     await compare.getByText(/最近有效值参与对比 3 \/ 3/).waitFor()
     await text(compare, '最大差值 25 个百分点').waitFor()
@@ -133,8 +129,21 @@ try {
     await group.locator('summary').filter({ hasText: '分批设置' }).click()
     await field(group, '每批台数').fill('2')
     await button(group, '预检群组动作').click()
+    const calls = []
+    group.on('request', req => {
+      const path = new URL(req.url()).pathname
+      if (/\/batches\/(review|apply)$|\/me\/authenticator$/.test(path)) calls.push(path.split('/').at(-1))
+    })
     await button(group, '复核并下发').click()
-    await apply(group, password)
+    const review = await settledDialog(group)
+    await noOverflow(group)
+    await button(review, '取消').click()
+    await review.waitFor({ state: 'hidden' })
+    assert.deepEqual(calls, [])
+    assert.deepEqual(list().map(l => l.level), [60, 50, 75])
+    await button(group, '复核并下发').click()
+    await acknowledge(group, '/batches/review')
+    assert.deepEqual(calls, ['review', 'apply'])
     await text(group, '已结束 · 全部执行成功').waitFor()
     const batch = (await get('batches/list', {})).items[0]
     const { items } = await get('batches/get', { id: batch.id })
@@ -187,7 +196,7 @@ try {
     assert.equal(await button(task, '预检单台动作').count(), 0)
     await choose(task, '现场核对结论', '已执行')
     await button(task, '记录核对结果').click()
-    await apply(task, password)
+    await acknowledge(task, '/actions/check/review')
     await task.getByText(/人工确认已执行/).waitFor()
     await button(task, '返回任务中心').click()
     await text(task, '任务记录 · 0').waitFor()
@@ -213,7 +222,9 @@ try {
   assert.ok(!existsSync(root))
   const other = await browser.newContext({ serviceWorkers: 'block' })
   await withRoom('dist-iot', other, async (room, dir) => {
-    assert.ok(dir !== root && room.password !== password)
+    assert.notEqual(dir, root)
+    assert.notEqual((await api(other, room.url, 'me')).member.id, operator)
+    assert.ok(!('password' in room))
     root = dir
     assert.ok(!room.list().some(v => v.device === first.device || v.id === first.id))
     assert.deepEqual(room.list().map(v => v.level), [25, 50, 75])

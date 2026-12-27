@@ -18,10 +18,12 @@ func (s *Service) loadProposal(ctx context.Context, tx *sql.Tx, a access.Subject
 		return p, access.ErrInvalid
 	}
 	err := tx.QueryRowContext(ctx, `SELECT p.id,p.tool,p.tool_spec,p.turn_id,p.member_id,p.actor,p.graph_id,p.graph_revision,p.graph_name,p.latest,
- p.policy_revision,p.actor_session,p.snapshot,p.reviewer,p.approval,p.revision,p.state,p.created_at,p.expires_at,t.question
+ p.policy_revision,p.actor_session,p.snapshot,p.reviewer,p.approval,p.revision,p.state,p.created_at,p.expires_at,t.question,coalesce(g.updated_by,'')
  FROM ai_proposals p JOIN ai_turns t ON t.space_id=p.space_id AND t.id=p.turn_id AND t.member_id=p.member_id
+ LEFT JOIN ai_tool_policies g ON g.space_id=p.space_id AND g.tool=p.tool AND g.member_id=p.member_id
+ AND g.graph_id=p.graph_id AND g.revision=p.policy_revision AND g.enabled=1
  WHERE p.space_id=? AND p.id=?`, a.Space, id).Scan(&p.ID, &tool, &spec, &p.TurnID, &p.MemberID, &owner, &p.Target.ID, &p.Target.Revision, &p.Target.Name, &p.Target.Latest,
-		&p.PolicyRevision, &p.session, &p.snapshot, &reviewer, &p.approval, &p.Revision, &p.State, &p.CreatedAt, &p.ExpiresAt, &p.Question)
+		&p.PolicyRevision, &p.session, &p.snapshot, &reviewer, &p.approval, &p.Revision, &p.State, &p.CreatedAt, &p.ExpiresAt, &p.Question, &p.policyEditor)
 	if errors.Is(err, sql.ErrNoRows) {
 		return proposal{}, access.ErrDenied
 	}

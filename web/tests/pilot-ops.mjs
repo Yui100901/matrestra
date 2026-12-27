@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, secret } from './live.mjs'
+import { acknowledge, api, assign, bootstrap, button, choose, enable, field, member, noOverflow, secret, settledDialog } from './live.mjs'
+import { directOps, manualOps } from './ops-saves.mjs'
 import { launch, withHost } from './runtime.mjs'
 import { appendFromList, createFromList } from './pilot-ops-groups.mjs'
 
@@ -37,22 +38,24 @@ async function host() {
   return { port: Number(address.split(':')[1]), password, pin, exec }
 }
 
-async function setup(admin, page, url, code, hosts) {
-  await bootstrap(admin, url, code)
-  await enable(admin, url, 'catalog', 'nodes', 'vault', 'ssh', 'services', 'logs', 'ops')
-  const actor = await member(admin, page, url, 'planner', '模拟维护员')
-  await assign(admin, url, actor.id, '分批运维模拟', ['nodes.types', 'nodes.define', 'nodes.create', 'nodes.read',
-    'nodes.manage', 'nodes.groups', 'ssh.read', 'ssh.manage', 'ssh.use', 'ssh.observe', 'ssh.trust',
-    'vault.use', 'vault.manage', 'ops.read', 'ops.file_write', 'ops.file_read', ...(fromList ? ['ssh.probe'] : [])])
+async function enrollment(page, url, actor, suffix = '') {
   const call = (path, body, status) => api(page, url, path, body, status)
   const save = async (path, body) => {
-    const { token } = await call(path + '/review', { ...body, proof: { password: actor.password } })
+    const action = body.change?.action
+    if ((path === 'vault' && action === 'create') || (path === 'ssh' && action === 'configure' && !body.change.revision)) {
+      return call(path + '/apply', body)
+    }
+    // The isolated servers have just been enrolled. Their first observed
+    // keys are checked against independently read fingerprints below.
+    const impact = path === 'nodes/groups' || (path === 'ssh' && action === 'trust') ||
+      (path === 'vault' && action === 'pause')
+    const { token } = await call(path + '/review', impact ? body : { ...body, proof: { password: actor.password } })
     return call(path + (path === 'nodes/groups' ? '/save' : '/apply'), { ...body, token })
   }
   const type = (name, kind) => call('nodes/types/publish', {
     definition: { name, kind, schema: { properties: [], events: [], actions: [] } },
   })
-  const server = await type('隔离服务器', 'server'), device = await type('非服务器', 'device')
+  const server = await type('隔离服务器' + suffix, 'server'), device = await type('非服务器' + suffix, 'device')
   const nodes = []
   async function register(name, host, state) {
     const endpoints = host ? [{ label: 'SSH', transport: 'ssh', host: '127.0.0.1', port: host.port, capabilities: [] }] : []
@@ -77,6 +80,17 @@ async function setup(admin, page, url, code, hosts) {
     }
     return node.id
   }
+  return { call, save, register, nodes }
+}
+
+async function setup(admin, page, url, code, hosts) {
+  await bootstrap(admin, url, code)
+  await enable(admin, url, 'catalog', 'nodes', 'vault', 'ssh', 'services', 'logs', 'ops')
+  const actor = await member(admin, page, url, 'planner', '模拟维护员')
+  await assign(admin, url, actor.id, '分批运维模拟', ['nodes.types', 'nodes.define', 'nodes.create', 'nodes.read',
+    'nodes.manage', 'nodes.groups', 'ssh.read', 'ssh.manage', 'ssh.use', 'ssh.observe', 'ssh.trust',
+    'vault.use', 'vault.manage', 'ops.read', 'ops.file_write', 'ops.file_read', ...(fromList ? ['ssh.probe'] : [])])
+  const { register, call, save, nodes } = await enrollment(page, url, actor)
   for (const [i, host] of hosts.slice(0, 4).entries()) await register('隔离主机' + (i + 1), host)
   const protectedId = await register('保护主机', hosts[4])
   await register('第一台别名', hosts[0])
@@ -85,17 +99,17 @@ async function setup(admin, page, url, code, hosts) {
   await register('无配置', hosts[3], 'unconfigured')
   await register('设备')
   if (fromList) {
-    const group = await createFromList(page, url, actor.password, nodes, hosts[0].pin)
+    const group = await createFromList(page, url, nodes, hosts[0].pin)
     assert.deepEqual(await call('nodes/groups/snapshots', { id: group.id }), [])
     const extra = { name: '备用服务器', host: await host() }
     assert.ok(!hosts.some(v => v.pin === extra.host.pin))
     extra.id = await register(extra.name, extra.host)
     console.log('selected 10 across filters, one explicit SSH probe, no automatic freeze or execution')
-    return { actor, protectedId, call, save, group, extra }
+    return { protectedId, call, save, group, extra }
   }
   const members = nodes.map(({ id, revision }) => ({ id, revision, sceneRole: '' }))
   const group = await save('nodes/groups', { group: { name: '隔离演练', members } })
-  return { actor, protectedId, call, save, group }
+  return { protectedId, call, save, group }
 }
 
 async function pilot(browser, hosts, url, code) {
@@ -104,7 +118,7 @@ async function pilot(browser, hosts, url, code) {
   page.setDefaultTimeout(18000)
   const errors = []
   page.on('pageerror', err => errors.push(err.name))
-  const { actor, protectedId, call, save, group, extra } = await setup(admin, page, url, code, hosts)
+  const { protectedId, call, save, group, extra } = await setup(admin, page, url, code, hosts)
   const response = async (path, action) => {
     const [r] = await Promise.all([page.waitForResponse(v => v.url().endsWith(path)), action()])
     assert.equal(r.status(), 200, path)
@@ -135,24 +149,34 @@ async function pilot(browser, hosts, url, code) {
   await noOverflow(page)
   const order = expanded.targets.map(t => t.node)
   order.unshift(order.splice(1, 1)[0])
-  const preview = await response('/ops/preview', () => button(page, '预览保存').click())
+  const { preview, receipt: { planId } } = await directOps(page, '保存方案')
   assert.deepEqual(preview.targets.map(v => v.node), order)
   assert.deepEqual(preview.targets.map(v => v.batch), [1, 2, 2, 3])
   assert.deepEqual(preview.excluded, expanded.excluded)
   assert.equal(preview.definition.threshold, 2)
   assert.ok(preview.targets.every(v => v.before === 'missing' && v.nodeRevision === 1))
-  const dialog = page.getByRole('dialog')
-  await dialog.getByText(/累计失败阈值 2/).waitFor()
-  await dialog.getByText(/同一 SSH 主机/).waitFor()
-  const { planId } = await response('/ops/apply', () => apply(page, actor.password))
   assert.ok(planId)
+  assert.deepEqual((await call('ops')).runs, [])
   console.log('fixed plan', JSON.stringify({ selected: order.length, reasons, batches: [1, 2, 1], threshold: 2 }))
   await button(page, '查看方案').click()
   const reviewed = await response('/ops/preview', () => button(page, '预检执行').click())
   assert.equal(reviewed.definition.id, planId)
   assert.deepEqual(reviewed.definition.nodes, order)
   assert.deepEqual(reviewed.excluded, expanded.excluded)
-  const { runId } = await response('/ops/apply', () => apply(page, actor.password))
+  assert.equal(reviewed.requiresConfirmation, true)
+  assert.equal(reviewed.requiresProof, false)
+  const dialog = await settledDialog(page)
+  await dialog.getByText(/累计失败阈值 2/).waitFor()
+  await dialog.getByText(/同一 SSH 主机/).waitFor()
+  await dialog.getByText(/替换受控目录内的文件/).waitFor()
+  assert.equal(await dialog.getByText(/SSH 用户 ci/).count(), 4)
+  await noOverflow(page)
+  await button(dialog, '取消').click()
+  await dialog.waitFor({ state: 'hidden' })
+  assert.deepEqual((await call('ops')).runs, [])
+  for (const h of hosts.slice(0, 4)) h.exec('test', '!', '-e', '/var/lib/matrestra/ops/' + path)
+  await button(page, '预检执行').click()
+  const { runId } = await response('/ops/apply', () => acknowledge(page, '/ops/review'))
   async function complete(id) {
     for (let attempt = 0; attempt < 120; attempt++) {
       const detail = await call('ops/detail', { id })
@@ -174,13 +198,16 @@ async function pilot(browser, hosts, url, code) {
   const fixed = { ...reviewed.definition, id: '', revision: 0, snapshotId: '' }
   await call('ops/preview', { action: 'run', definition: { ...fixed, nodes: [protectedId], batches: [1], threshold: 1 } }, 403)
   hosts[4].exec('test', '!', '-e', '/var/lib/matrestra/ops/' + path)
+  // Read uses an explicit list. Re-expanding the write group for reads
+  // would also include the protected host.
   const read = await call('ops/preview', { action: 'run', definition: { ...fixed, kind: 'read', content: '', baseline: digest } })
-  const receipt = await save('ops', { id: read.id })
+  assert.equal(read.requiresConfirmation, false)
+  const receipt = await call('ops/apply', { id: read.id })
   const result = await complete(receipt.runId)
   assert.ok(result.results.every(v => !v.changed && v.output === content))
   console.log('SSH write + read', JSON.stringify({ digest, matched: 4, protectedWrite: 403 }))
   if (extra) {
-    const changed = await appendFromList(page, url, actor.password, group, extra)
+    const changed = await appendFromList(page, url, group, extra)
     assert.deepEqual(await call('nodes/groups/snapshots', { id: group.id }), [])
     const frozen = await call('nodes/groups/freeze', changed)
     assert.notEqual(frozen.id, reviewed.definition.snapshotId)
@@ -209,6 +236,7 @@ try {
   const deployHosts = [{ space: 'isolated', fingerprint: hosts[4].pin, stage: 'production', user: 'ci',
     revision: 1, root: '/srv/releases', probe: '/opt/probe' }]
   await withHost('dist-' + tag, (url, code) => pilot(browser, hosts, url, code), run => run('setup-code'), tag, { deployHosts })
+  if (!fromList) await manualOps(browser, hosts[0], tag, enrollment)
 } finally {
   try { await browser.close() }
   finally { if (containers.length) docker(['stop', '--time=1', ...containers]) }

@@ -5,9 +5,13 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
+
+	"github.com/pquerna/otp/totp"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/catalog"
+	"github.com/Yui100901/matrestra/internal/modules/iam/app"
 	"github.com/Yui100901/matrestra/internal/modules/nodes"
 	inventory "github.com/Yui100901/matrestra/internal/modules/nodes/app"
 	"github.com/Yui100901/matrestra/internal/modules/nodes/contract"
@@ -16,7 +20,7 @@ import (
 
 func saveGroup(t *testing.T, s *inventory.Service, ctx context.Context, g api.NodeGroup) api.NodeGroup {
 	t.Helper()
-	ticket, err := s.GroupReview(ctx, api.NodeGroupReview{Group: g, Proof: operatorProof()})
+	ticket, err := s.GroupReview(ctx, api.NodeGroupReview{Group: g})
 	if err != nil {
 		t.Fatal("review", err)
 	}
@@ -57,7 +61,7 @@ func TestInventoryGroupsFreezeAndRecheck(t *testing.T) {
 	if v, err := s.Preview(owner, retire); err != nil || !v.Referenced {
 		t.Fatal("missing reference", err)
 	}
-	if _, err := s.Review(owner, api.NodeReview{Change: retire, Proof: operatorProof()}); !errors.Is(err, access.ErrConflict) {
+	if _, err := s.Review(owner, api.NodeReview{Change: retire}); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("deleted member", err)
 	}
 	snap, err := s.Freeze(owner, g)
@@ -89,7 +93,7 @@ func TestInventoryGroupsFreezeAndRecheck(t *testing.T) {
 	if err != nil || !slices.Equal(impact.Added, []string{b.ID}) || len(impact.HighRisk) != 2 {
 		t.Fatal(impact, err)
 	}
-	old, err := s.GroupReview(owner, api.NodeGroupReview{Group: next, Proof: operatorProof()})
+	old, err := s.GroupReview(owner, api.NodeGroupReview{Group: next})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +163,23 @@ func TestInventoryNormalTargetsStaleOnNodeChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	change := api.NodeChange{Action: "update", ID: a.ID, Revision: 1, Name: "新灯", TypeID: a.TypeID, Version: a.Version, Endpoints: v.Endpoints}
-	ticket, err := s.Review(owner, api.NodeReview{Change: change, Proof: operatorProof()})
+	if p, err := s.Preview(owner, change); err != nil || !p.Frozen || !p.RequiresConfirmation {
+		t.Fatal("missing live snapshot", err)
+	}
+	if _, err := s.Save(owner, api.SaveNode{Change: change}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("renamed a frozen target without confirmation", err)
+	}
+	ticket, err := s.Review(owner, api.NodeReview{Change: change})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Freeze(owner, g); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Save(owner, api.SaveNode{Change: change, Token: ticket.Token}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("additional snapshot was not rechecked", err)
+	}
+	ticket, err = s.Review(owner, api.NodeReview{Change: change})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,5 +191,183 @@ func TestInventoryNormalTargetsStaleOnNodeChange(t *testing.T) {
 	}
 	if _, err := s.Freeze(owner, g); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("node revision", err)
+	}
+}
+
+func TestInventoryGroupChangesAndLegacyTickets(t *testing.T) {
+	h := featureFixture(t, catalog.Bundle, nodes.Bundle)
+	s := nodeService(h)
+	_, actor, grant := h.operator(t, "editor", "nodes.types", "nodes.define", "nodes.create", "nodes.read", "nodes.manage", "nodes.groups")
+	ty := nodeType(t, s, actor, "开关")
+	a := addNode(t, s, actor, ty, "开关一")
+	first := api.NodePlacement{ID: a.ID, Revision: 1, SceneRole: "主开关"}
+	group := api.NodeGroup{Name: "客厅", Members: []api.NodePlacement{first}}
+	blockDirect := func(g api.NodeGroup) api.NodeGroupImpact {
+		t.Helper()
+		p, err := s.GroupPreview(actor, g)
+		if err != nil || !p.RequiresConfirmation {
+			t.Fatal("missing impact", err)
+		}
+		if _, err := s.GroupSave(actor, api.SaveNodeGroup{Group: g}); !errors.Is(err, access.ErrDenied) {
+			t.Fatal("group change without ticket", err)
+		}
+		return p
+	}
+	if p := blockDirect(group); !slices.Equal(p.Added, []string{a.ID}) || !slices.Equal(p.HighRisk, p.Added) {
+		t.Fatal("added targets")
+	}
+	ticket, err := s.GroupReview(actor, api.NodeGroupReview{Group: group, RequestID: nodeCreationKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.GroupSave(actor, api.SaveNodeGroup{Group: group, Token: ticket.Token}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("removed creation key", err)
+	}
+	group, err = s.GroupSave(actor, api.SaveNodeGroup{Group: group, Token: ticket.Token, RequestID: nodeCreationKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := s.Detail(actor, api.NodeRef{ID: a.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rename := api.NodeChange{Action: "update", ID: a.ID, Revision: 1, Name: "开关二", TypeID: ty.ID, Version: 1, Endpoints: d.Endpoints}
+	// A live group without a frozen target follows a direct rename.
+	if _, err := s.Save(actor, api.SaveNode{Change: rename}); err != nil {
+		t.Fatal("rename", err)
+	}
+	group.Name = "走廊"
+	if _, err := s.GroupSave(actor, api.SaveNodeGroup{Group: group}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("stale group member", err)
+	}
+	group.Members[0].Revision++
+	if group, err = s.GroupSave(actor, api.SaveNodeGroup{Group: group}); err != nil {
+		t.Fatal("pure group rename", err)
+	}
+	group.Members[0].SceneRole = "备开关"
+	if p := blockDirect(group); !slices.Equal(p.Reassigned, []string{a.ID}) {
+		t.Fatal("missing changed role")
+	}
+	group = saveGroup(t, s, actor, group)
+	group.Members = []api.NodePlacement{}
+	if p := blockDirect(group); !slices.Equal(p.Removed, []string{a.ID}) {
+		t.Fatal("missing removals")
+	}
+	group = saveGroup(t, s, actor, group)
+	group.Retired = true
+	blockDirect(group)
+	ticket, err = s.GroupReview(actor, api.NodeGroupReview{Group: group})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = h.s.CancelConfirmation(actor, api.CancelTicket{Token: ticket.Token}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.GroupSave(actor, api.SaveNodeGroup{Group: group, Token: ticket.Token}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("cancelled retirement", err)
+	}
+	legacy := api.NodeGroup{Name: "空组", Members: []api.NodePlacement{}}
+	ack, err := s.GroupReview(actor, api.NodeGroupReview{Group: legacy, Proof: api.Proof{Password: "unused"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := api.SaveNodeGroup{Group: legacy, Token: ack.Token}
+	if _, err = s.GroupSave(actor, input); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.GroupSave(actor, input); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("reused optional ticket", err)
+	}
+	ticket, err = s.GroupReview(actor, api.NodeGroupReview{Group: group})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.s.Withdraw(h.admin, withdraw(grant)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.GroupSave(actor, api.SaveNodeGroup{Group: group, Token: ticket.Token}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("revoked group action", err)
+	}
+}
+
+func TestInventoryApprovalNeedsIndependentCurrentFactor(t *testing.T) {
+	h := featureFixture(t, catalog.Bundle, nodes.Bundle)
+	s := nodeService(h)
+	_, owner, _ := h.operator(t, "planner", "nodes.types", "nodes.define", "nodes.create", "nodes.read", "nodes.manage", "nodes.groups", "nodes.approve")
+	_, reviewer, _ := h.operator(t, "witness", "nodes.read", "nodes.manage", "nodes.groups", "nodes.approve")
+	ty := nodeType(t, s, owner, "开关")
+	n := addNode(t, s, owner, ty, "客厅")
+	g := saveGroup(t, s, owner, api.NodeGroup{Name: "客厅", Members: []api.NodePlacement{{ID: n.ID, Revision: n.Revision}}})
+	freeze := func() api.FrozenGroup {
+		t.Helper()
+		v, err := s.Freeze(owner, g)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	a, b := freeze(), freeze()
+	if err := h.s.ConfigureAuthenticator(h.keyFor(t, app.AuthenticatorKey)); err != nil {
+		t.Fatal(err)
+	}
+	factor, err := h.s.BeginAuthenticator(reviewer, operatorProof())
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := func() string {
+		t.Helper()
+		v, err := totp.GenerateCode(factor.Secret, h.now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	if err := h.s.EnableAuthenticator(reviewer, api.ActivateAuthenticator{Code: code()}); err != nil {
+		t.Fatal(err)
+	}
+	proof := api.FreezeReview{ID: a.ID, Proof: operatorProof()}
+	if ticket, err := s.ApprovalReview(reviewer, proof); !errors.Is(err, access.ErrDenied) || ticket.Token != "" {
+		t.Fatal("missing code", err)
+	}
+	h.now = h.now.Add(30 * time.Second)
+	proof.Proof.Code = code()
+	// Creating a group and acknowledging an edit must not spend the code.
+	empty, err := s.GroupSave(reviewer, api.SaveNodeGroup{Group: api.NodeGroup{Name: "灯组", Members: []api.NodePlacement{}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty.Members = g.Members
+	ticket, err := s.GroupReview(reviewer, api.NodeGroupReview{Group: empty, Proof: proof.Proof})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Approve(reviewer, api.ApproveGroup{ID: a.ID, Token: ticket.Token}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("approved with impact ticket", err)
+	}
+	if _, err := s.GroupSave(reviewer, api.SaveNodeGroup{Group: empty, Token: ticket.Token}); err != nil {
+		t.Fatal(err)
+	}
+	ticket, err = s.ApprovalReview(reviewer, proof)
+	if err != nil {
+		t.Fatal("approve with fresh code", err)
+	}
+	if t2, err := s.ApprovalReview(reviewer, proof); !errors.Is(err, access.ErrDenied) || t2.Token != "" {
+		t.Fatal("code reuse", err)
+	}
+	if err := s.Approve(reviewer, api.ApproveGroup{ID: b.ID, Token: ticket.Token}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("changed snapshot", err)
+	}
+	input := api.ApproveGroup{ID: a.ID, Token: ticket.Token}
+	if err := s.Approve(reviewer, input); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Approve(reviewer, input); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("replayed approval", err)
+	}
+	if _, err := s.Validate(owner, api.FreezeRef{ID: a.ID}); err != nil {
+		t.Fatal("missing eligibility", err)
+	}
+	if _, err := s.Validate(owner, api.FreezeRef{ID: b.ID}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("approval crossed snapshots", err)
 	}
 }

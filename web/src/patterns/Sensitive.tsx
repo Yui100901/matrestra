@@ -6,20 +6,79 @@ import { useRead } from './useRead'
 import { Review } from './Review'
 import s from './Fields.module.css'
 
-type Props = {
+type Operation = {
   client: Client
   title: string
   danger: string
   children: ReactNode
-  secretLabel?: string
-  verify: (proof: Proof, value: string) => Promise<Ticket>
+  // Compare live dependencies with the visible preview. The server still
+  // binds and consumes the exact operation within the write transaction.
+  unchanged?: () => Promise<boolean>
   submit: (token: string, value: string) => Promise<void>
   close: () => void
 }
 
+type Identity = Operation & {
+  secretLabel?: string
+  verify: (proof: Proof, value: string) => Promise<Ticket>
+  acknowledge?: never
+}
+
+type Impact = Operation & {
+  acknowledge: () => Promise<Ticket>
+  verify?: never
+  secretLabel?: never
+}
+
+export default function Sensitive(props: Identity | Impact) {
+  // Keep the authenticator request and credential state out of this path.
+  return props.acknowledge ? <ImpactReview {...props} /> : <IdentityReview {...props} />
+}
+
+function ImpactReview({ client, title, danger, children, acknowledge, unchanged, submit, close }: Impact) {
+  const [error, fail] = useState('')
+  const [busy, pending] = useState(false)
+  const started = useRef(false)
+  const active = useRef(true)
+  useEffect(() => {
+    active.current = true
+    return () => { active.current = false }
+  }, [client])
+
+  async function confirm() {
+    if (started.current) return
+    started.current = true
+    pending(true)
+    let token = ''
+    try {
+      token = (await acknowledge()).token
+      if (!active.current) return
+      if (unchanged && !await unchanged()) {
+        fail('影响已变化，请取消并重新预览。')
+        return
+      }
+      if (!active.current || client.signal.aborted) return
+      await submit(token, '')
+      token = ''
+      if (active.current) close()
+    } catch (err) {
+      if (active.current) fail(reason(err) + '。请取消并重新核对。')
+    } finally {
+      if (token && !client.signal.aborted) {
+        await client.call('cancelConfirmation', { token }).catch(() => {})
+      }
+      if (active.current) pending(false)
+    }
+  }
+  return <Review open title={title} danger={danger} action="确认执行" error={error}
+    disabled={busy || !!error} close={() => { if (!busy) close() }} confirm={() => void confirm()}>
+    {children}
+  </Review>
+}
+
 // Mount for one immutable operation. No shared cache, URL or browser
 // storage ever holds the password, command value or confirmation token.
-export default function Sensitive({ client, title, danger, children, secretLabel, verify, submit, close }: Props) {
+function IdentityReview({ client, title, danger, children, secretLabel, verify, unchanged, submit, close }: Identity) {
   const factor = useRead(client, 'authenticator')
   const [code, setCode] = useState('')
   const [password, setPassword] = useState('')
@@ -29,6 +88,7 @@ export default function Sensitive({ client, title, danger, children, secretLabel
   const [busy, pending] = useState(false)
   const [expired, expire] = useState(false)
   const token = useRef('')
+  const running = useRef(false)
   const active = useRef(true)
   useEffect(() => {
     active.current = true
@@ -61,10 +121,23 @@ export default function Sensitive({ client, title, danger, children, secretLabel
     }
     close()
   }
+  async function currentPreview() {
+    if (!unchanged) return true
+    try {
+      if (await unchanged()) return true
+      fail('影响已变化，请取消并重新预览。')
+    } catch (err) {
+      fail(reason(err) + '。请取消并重新核对影响。')
+    }
+    expire(true)
+    return false
+  }
   async function run() {
-    if (busy || expired) return
+    if (running.current || busy || expired) return
+    running.current = true
     pending(true)
     fail('')
+    let issued = ''
     try {
       if (ticket) {
         await submit(ticket.token, value)
@@ -72,21 +145,28 @@ export default function Sensitive({ client, title, danger, children, secretLabel
         setValue('')
         close()
       } else {
+        if (!await currentPreview() || !active.current || client.signal.aborted) return
         const next = await verify({ password, code }, value)
-        if (!active.current) {
-          if (!client.signal.aborted) await client.call('cancelConfirmation', { token: next.token })
-          return
-        }
+        issued = next.token
+        if (!active.current || client.signal.aborted) return
+        // A dependency may change between the last read and the server
+        // issuing a ticket. Never offer execution against a different plan.
+        if (!await currentPreview() || !active.current || client.signal.aborted) return
         token.current = next.token
+        issued = ''
         setTicket(next)
       }
     } catch (err) {
-      if (ticket) expire(true)
+      if (ticket || issued) expire(true)
       fail(err instanceof Failure && err.status === 403
         ? '验证或授权未通过。请检查登录密码、未使用的动态码和操作权限。' : reason(err))
     } finally {
       setCode('')
       setPassword('')
+      if (issued && !client.signal.aborted) {
+        await client.call('cancelConfirmation', { token: issued }).catch(() => {})
+      }
+      running.current = false
       pending(false)
     }
   }

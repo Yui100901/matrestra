@@ -152,7 +152,7 @@ try {
     await noOverflow(page)
 
     await page.setViewportSize(desktop)
-    await link(nav(page), '角色管理').click()
+    await link(nav(page), '角色与权限').click()
     const directory = page.getByRole('complementary', { name: '角色列表' })
     await button(directory, '安装超级管理员').click()
     await page.getByText(/安装超级管理员为只读角色/).waitFor()
@@ -254,7 +254,7 @@ try {
     await page.goto(url + '/console/delivery?project=' + project.id)
     await button(page, '配置仓库').click()
     assert.equal(await button(page, '添加仓库').isDisabled(), true)
-    assert.equal(await button(page, '预览登记').isDisabled(), true)
+    assert.equal(await button(page, '保存仓库').isDisabled(), true)
     await page.getByText(/暂无可用的代码来源/).waitFor()
     assert.ok(!(await page.locator('body').innerText()).includes('MATRESTRA_'))
     await button(page, '取消').click()

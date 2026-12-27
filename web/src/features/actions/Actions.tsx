@@ -95,17 +95,22 @@ function Form({ client, item, spec, saved, blocked, refresh }: Target & Gate & {
 
 function Reconcile({ client, item, saved }: { client: Client; item: DeviceAction; saved: () => void }) {
   const [finding, set] = useState('')
-  const [review, open] = useState(false)
-  const label = finding === 'executed' ? '已执行' : '未执行'
+  const [review, open] = useState<{ item: DeviceAction; finding: string }>()
+  const label = review?.finding === 'executed' ? '已执行' : '未执行'
   return <div className={s.actions}>
     <Select aria-label="现场核对结论" placeholder="现场核对结论" value={finding || undefined} onChange={set}
       options={[{ value: 'executed', label: '已执行' }, { value: 'not_executed', label: '未执行' }]} />
-    <Button disabled={!finding} onClick={() => open(true)}>记录核对结果</Button>
+    <Button disabled={!finding} onClick={() => open({ item, finding })}>记录核对结果</Button>
     {review && <Sensitive client={client} title="人工核对" danger="只在有现场证据时登记。结论将保留在审计中，不能覆盖设备结果，也不会重发。"
-      close={() => open(false)} verify={proof => client.call('actionReviewCheck', { id: item.id, finding, proof })}
-      submit={async token => { await client.call('actionCheck', { id: item.id, finding, token }); saved() }}>
-      <Details values={[[ '原操作号', item.id ], ['设备', item.preview.nodeName], ['动作', actionName(item.preview.intent.action)],
-        ['迟到回执', item.lateOutcome || '无'], ['核对结论', label]]} />
+      close={() => open(undefined)}
+      acknowledge={() => client.call('actionReviewCheck', { id: review.item.id, finding: review.finding })}
+      unchanged={async () => {
+        const fresh = await client.call('actionGet', { id: review.item.id })
+        return fresh.state === 'unknown' && !fresh.finding && fresh.lateAt === review.item.lateAt && fresh.lateOutcome === review.item.lateOutcome
+      }}
+      submit={async token => { await client.call('actionCheck', { id: review.item.id, finding: review.finding, token }); saved() }}>
+      <Details values={[[ '原操作号', review.item.id ], ['设备', review.item.preview.nodeName], ['动作', actionName(review.item.preview.intent.action)],
+        ['迟到回执', review.item.lateOutcome || '无'], ['核对结论', label]]} />
     </Sensitive>}
   </div>
 }
@@ -231,7 +236,7 @@ export default function Actions({ client }: Context) {
         <Original operation={operation} batch={params.get('batch')} readValues={readValues} client={client} item={item} rights={rights} />}
   </div>
   return <div className={s.stack}>
-    <PageHeader title="设备动作" description="预检固定版本的单台动作，按操作号跟踪送达、回执与状态确认。"
+    <PageHeader title="设备动作" description={item ? undefined : '预检固定版本的单台动作，按操作号跟踪送达、回执与状态确认。'}
       actions={<Button icon={<ReloadOutlined />} onClick={reload}>刷新连接状态</Button>} />
     {error ? <ErrorLine error={error} retry={reload} /> : !caps.data || !list.data ? <LoadState state="loading" /> :
       !list.data.length && !id ? <LoadState state="empty" /> : <>
