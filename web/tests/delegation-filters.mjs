@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { checkAssignmentReturn } from './assignment-return.mjs'
 import { api, assign, button, check, choose, enable, field, member as register, noOverflow, text, whole } from './live.mjs'
 import { observeDirectory, checkWhileReading } from './authorization-checks.mjs'
 import { limitStatus, nextChange } from '../src/features/authorization/limitStatus.ts'
@@ -211,6 +212,8 @@ export async function delegationFilters(admin, trial, url, inspector, scope) {
   await button(page, '放弃分配').click()
   await search.waitFor()
   await page.waitForFunction(() => document.activeElement?.textContent === '分配委派上限')
+  assert.equal(await search.inputValue(), '权限复核 actions.read')
+  await checkAssignmentReturn(page, '分配委派上限')
   assert.equal(await search.inputValue(), '权限复核 actions.read')
   await expand(page)
   await button(page, '已撤回 2').waitFor()
