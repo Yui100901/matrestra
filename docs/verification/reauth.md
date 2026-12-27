@@ -41,7 +41,7 @@
 
 | 工单 | 页面 | 预览 | 复核接口 | 提交 | Confirm | Consume |
 | --- | --- | --- | --- | --- | --- | --- |
-| #366 | products/Products.tsx | productPreview | productReview | productApply | products/app/change.go#Review | products/app/change.go#Apply |
+| #366 | products/Confirmation.tsx | productPreview | productReview | productApply | products/app/change.go#Review | products/app/change.go#Apply |
 | #366 | ~~projects/Projects.tsx~~ | projectPreview | projectReview | projectApply | ~~projects/app/change.go#Review~~ | ~~projects/app/change.go#Apply~~ |
 | #366 | projects/Settings.tsx | settingPreview | settingReview | settingApply | ~~projects/app/setting_change.go#ReviewSetting~~ | ~~projects/app/setting_change.go#ApplySetting~~ |
 | #366 | clients/Editor.tsx | clientPreview | clientReview | clientApply | clients/app/change.go#Review | clients/app/apply.go#Apply |
@@ -488,7 +488,7 @@
 
 | 文件或函数 | 记号 | 用途及工单 |
 | --- | --- | --- |
-| web/src/features/products/Products.tsx | productReview | #366 普通影响确认，不提交身份字段 |
+| web/src/features/products/Confirmation.tsx | productReview | #366 普通影响确认，不提交身份字段 |
 | web/src/patterns/Sensitive.tsx | IdentityReview ImpactReview | #365 公共组件分流，普通确认不加载验证器 |
 | internal/modules/products/app/change.go#Review | Acknowledge | #366 依据当前影响签发普通确认票据 |
 | internal/modules/products/app/change.go#Apply | ConsumeImpact | #366 在业务事务中校验并消费普通影响票据 |
@@ -642,6 +642,17 @@
 | web/src/features/ops/Settings.tsx | Sensitive opsSettingsReview | #510 核对服务器运维权限、命令和文件目录变化 |
 | internal/modules/ops/app/settings.go#SettingsReview | Acknowledge | #510 核对主机用途与目录、命令和生命周期 |
 | internal/modules/ops/app/settings.go#SettingsApply | ConsumeImpact | #510 写入时重新核对授权和原修订 |
+
+| 文件或函数 | 记号 | 用途及工单 |
+| --- | --- | --- |
+| internal/modules/ai/app/catalog.go#ReviewCatalog | Acknowledge | #515 核对模型、上下文能力及计费显示变更 |
+| internal/modules/ai/app/catalog.go#ApplyCatalog | ConsumeImpact | #515 核对模型目录修订并消费确认票据 |
+| internal/modules/services/app/network_impact.go#PreviewNetworks | Acknowledge | #511 核对监测请求可访问范围和已有检查的影响 |
+| internal/modules/services/app/networks.go#ApplyNetworks | ConsumeImpact | #511 重新验证权限、修订与网络变更 |
+| web/src/features/ai/Catalog.tsx | Sensitive assistantCatalogReview | #515 显示模型目录变更影响 |
+| web/src/features/delivery/AddressProbe.tsx | Sensitive serviceReview | #507 核对关联监控的地址和可探测范围 |
+| web/src/features/delivery/ProjectServices.tsx | targetReview | #507 解绑实例前核对受影响的目标和项目 |
+| web/src/features/devices/MqttSettings.tsx | Password new-password | #513 配置接入密钥，不要求重输登录密码 |
 
 ## 更新与复验
 

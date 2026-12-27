@@ -2,8 +2,8 @@
 set -euo pipefail
 
 suite=${1-all}
-if (( $# > 1 )) || [[ $suite != all && $suite != web && $suite != web-integration ]]; then
-  echo 'Usage: bash tools/check-web.sh [web|web-integration]' >&2
+if (( $# > 1 )) || [[ $suite != all && $suite != web && $suite != web-integration && $suite != web-management ]]; then
+  echo 'Usage: bash tools/check-web.sh [all|web|web-integration|web-management]' >&2
   exit 2
 fi
 
@@ -17,6 +17,22 @@ export MATRESTRA_TEST_BIN_DIR="$test_bins"
 trap 'rm -rf -- "$test_bins"' EXIT
 cd web
 npm ci --no-audit --no-fund
+
+# Management flows have an isolated runner, database and executable cache.
+check_graph_release() {
+  local tag
+  for tag in delivery complete; do
+    MATRESTRA_TEST_RELEASE_WEB="$tag" go test -tags "$tag" -count=1 -run '^TestReleaseConsole$' ../internal/host
+  done
+}
+if [[ $suite == web-management ]]; then
+  for tag in ssh sensors mqtt delivery complete; do
+    npm run "build:$tag"
+  done
+  npm run test:management
+  check_graph_release
+  exit 0
+fi
 
 # The browser inventory requires every build. The integration worker starts
 # clean and only builds the variants used by its adapter, browser and Go tests.
@@ -71,9 +87,9 @@ if [[ $suite != web ]]; then
   for tag in notifications complete; do
     MATRESTRA_TEST_NOTIFICATION_WEB="$tag" go test -tags "$tag" -count=1 -run '^TestNotificationConsole$' ../internal/host
   done
-  for tag in delivery complete; do
-    MATRESTRA_TEST_RELEASE_WEB="$tag" go test -count=1 -run '^TestReleaseConsole$' ../internal/host
-  done
+  if [[ $suite == all ]]; then
+    check_graph_release
+  fi
   for tag in containers complete; do
     MATRESTRA_TEST_CONTAINER_WEB="$tag" go test -count=1 -run '^TestContainer(Console|ImageConsole)$' ../internal/host
   done
