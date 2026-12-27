@@ -125,17 +125,16 @@ func Serve(ctx context.Context, c config.Config, out io.Writer) error {
 		}
 		defer devicePort.Close()
 	}
+	checks.devices(devicePort != nil, false)
 	var serveBroker func(context.Context)
-	if c.MQTTURL != "" {
-		if brokerGateway == nil {
-			return errors.New("broker adapter not installed")
-		}
-		serveBroker, err = brokerGateway(ctx, c, access.Runtime{Bus: bus, Authority: accounts}, master)
+	if brokerGateway != nil {
+		serveBroker, err = brokerGateway(ctx, c, access.Runtime{Bus: bus, Authority: accounts}, master, brokerOptions{routes: r, checks: checks})
 		if err != nil {
 			return err
 		}
+	} else if c.MQTTURL != "" {
+		return errors.New("broker adapter not installed")
 	}
-	checks.devices(devicePort != nil, serveBroker != nil)
 	clear(master)
 	ln, err := net.Listen("tcp", c.Listen)
 	if err != nil {
@@ -162,7 +161,12 @@ func run(ctx context.Context, ln net.Listener, h http.Handler, drain func()) err
 	return serveListener(ctx, ln, h, drain, false)
 }
 
-type featureBroker func(context.Context, config.Config, access.Runtime, []byte) (func(context.Context), error)
+type brokerOptions struct {
+	routes chi.Router
+	checks moduleChecks
+}
+
+type featureBroker func(context.Context, config.Config, access.Runtime, []byte, ...brokerOptions) (func(context.Context), error)
 
 type featureGateway func(context.Context, config.Config, access.Runtime, []byte) (net.Listener, http.Handler, error)
 

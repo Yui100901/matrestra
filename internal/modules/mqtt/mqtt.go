@@ -1,8 +1,9 @@
-// Package mqtt registers the stateless MQTT 5 broker adapter.
+// Package mqtt registers the MQTT 5 broker adapter.
 package mqtt
 
 import (
-	_ "embed"
+	"embed"
+
 	"github.com/Yui100901/matrestra/internal/platform/module"
 )
 
@@ -12,4 +13,7 @@ var manifest []byte
 //go:embed page.json
 var page []byte
 
-var Bundle = module.Bundle{Manifest: manifest, Page: page}
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+var Bundle = module.Bundle{Manifest: manifest, Page: page, Migrations: migrations}

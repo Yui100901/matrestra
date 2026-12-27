@@ -46,6 +46,14 @@ func (s *Service) StreamReady(ctx context.Context, channel, link string) bool {
  WHERE channel=? AND link=? AND ended_at IS NULL AND detached_at=0 AND idle_until>? LIMIT 1`, channel, link, s.Bus.Now().UnixMilli()).Scan(&one) == nil
 }
 
+// MQTTConnections counts live sessions for the installation-level bridge
+// impact preview. No identities or space metadata leave this service.
+func (s *Service) MQTTConnections(ctx context.Context, tx *sql.Tx) (int, error) {
+	var count int
+	err := tx.QueryRowContext(ctx, "SELECT count(*) FROM device_sessions WHERE channel='mqtt' AND ended_at IS NULL AND detached_at=0 AND idle_until>?", s.Bus.Now().UnixMilli()).Scan(&count)
+	return count, err
+}
+
 // Detach changes transport availability only. The current generation is
 // replaced through a new proof. A delayed close never detaches its successor.
 // An empty link is reserved for recovery before accepting any new streams.
