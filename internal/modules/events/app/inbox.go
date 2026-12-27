@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"math"
 	"strings"
@@ -103,6 +104,10 @@ func (s *Service) subscribed(ctx context.Context, tx *sql.Tx, a access.Subject, 
 	if err != nil {
 		return err
 	}
+	ids, err := json.Marshal(q.EventIDs)
+	if err != nil {
+		return err
+	}
 	last := int64(math.MaxInt64)
 	if q.Before > 0 {
 		last = q.Before - 1
@@ -111,7 +116,8 @@ func (s *Service) subscribed(ctx context.Context, tx *sql.Tx, a access.Subject, 
  CASE WHEN ? AND f.kind='event' THEN NULL ELSE f.body END
  FROM event_deliveries d JOIN event_feed f ON f.seq=d.event_seq AND f.space_id=d.space_id AND f.id=d.event_id
  WHERE d.space_id=? AND d.member_id=? AND d.event_seq<=?
- ORDER BY d.event_seq DESC`, q.AlertsOnly, a.Space, a.Member, last)
+ AND (?=0 OR d.event_id IN (SELECT value FROM json_each(?)))
+ ORDER BY d.event_seq DESC`, q.AlertsOnly, a.Space, a.Member, last, len(q.EventIDs), string(ids))
 	if err != nil {
 		return err
 	}
@@ -142,7 +148,8 @@ func (s *Service) subscribed(ctx context.Context, tx *sql.Tx, a access.Subject, 
 		if e.NodeID != id || e.Field != field {
 			return access.ErrInvalid
 		}
-		// Measurements stay on the separately authorized node detail page.
+		// Only numeric alarm snapshots are included in a subscription
+		// summary. Raw device payloads stay on the authorized detail page.
 		e.ValueJSON = ""
 		out.Items = append(out.Items, e)
 	}

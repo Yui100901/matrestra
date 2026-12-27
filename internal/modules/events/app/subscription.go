@@ -202,7 +202,16 @@ func eventAt(cursor int64, raw []byte) (api.DeviceEvent, error) {
 func (s *Service) Feed(ctx context.Context, q api.FeedQuery) (api.EventPage, error) {
 	out := api.EventPage{Items: []api.DeviceEvent{}}
 	err := s.Run(ctx, "events.feed", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if q.Before < 0 || q.AlertsOnly && !q.All {
+		if q.Before < 0 || q.AlertsOnly && !q.All || len(q.EventIDs) > 50 || len(q.EventIDs) > 0 && q.Before != 0 {
+			return access.ErrInvalid
+		}
+		for _, id := range q.EventIDs {
+			if id == "" || len(id) > 80 {
+				return access.ErrInvalid
+			}
+		}
+		ids, err := json.Marshal(q.EventIDs)
+		if err != nil {
 			return access.ErrInvalid
 		}
 		if q.All {
@@ -221,7 +230,8 @@ func (s *Service) Feed(ctx context.Context, q api.FeedQuery) (api.EventPage, err
 		rows, err := tx.QueryContext(ctx, `SELECT f.seq,f.body FROM event_feed f
  WHERE f.space_id=? AND f.node_id=? AND f.field=? AND (?=0 OR f.seq<?)
  AND (?=0 OR EXISTS(SELECT 1 FROM event_deliveries d WHERE d.space_id=f.space_id AND d.event_id=f.id AND d.member_id=?))
- ORDER BY f.seq DESC LIMIT 51`, a.Space, n.ID, q.Field, q.Before, q.Before, q.Mine, a.Member)
+ AND (?=0 OR f.id IN (SELECT value FROM json_each(?)))
+ ORDER BY f.seq DESC LIMIT 51`, a.Space, n.ID, q.Field, q.Before, q.Before, q.Mine, a.Member, len(q.EventIDs), string(ids))
 		if err != nil {
 			return err
 		}

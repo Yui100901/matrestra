@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Alert, Button, Checkbox, Select } from 'antd'
 import { ReviewFollow } from './Subscriptions'
 import WindowEditor from './WindowEditor'
+import AlarmSnapshot from './AlarmSnapshot'
 import { useNavigation } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
 import CopyableID from '../../patterns/CopyableID'
@@ -18,8 +19,15 @@ const labels: Record<string, string> = {
 function Feed({ node, field }: { node: Selection; field: string }) {
   const [before, jump] = useState(0)
   const [mine, filter] = useState(false)
-  const { data, error, reload } = useQuery(node.client, 'eventFeed', { nodeId: node.id, field, before, mine })
+  const { params, replaceQuery } = useNavigation()
+  const event = params.get('field') === field && params.getAll('event').length === 1 ? params.get('event') : undefined
+  const { data, error, reload } = useQuery(node.client, 'eventFeed', { nodeId: node.id, field, before, mine,
+    eventIds: event ? [event] : undefined })
   return <Panel title="告警与事件记录" extra={<Button onClick={reload}>刷新记录</Button>}>
+    {event && <div className={s.actions}>
+      <span>已定位到一条历史事件</span>
+      <Button onClick={() => replaceQuery(q => q.delete('event'))}>显示全部事件</Button>
+    </div>}
     {node.rights.includes('events.subscribe') && <Checkbox checked={mine}
       onChange={e => { filter(e.target.checked); jump(0) }}>仅看我的订阅</Checkbox>}
     {error ? <ErrorLine error={error} retry={reload} /> : !data ? <LoadState state="loading" /> : <>
@@ -27,6 +35,7 @@ function Feed({ node, field }: { node: Selection; field: string }) {
       {data.items.map(v => <div key={v.id} className={s.row}>
         <div className={s.grow}>
           <strong>{kinds[v.kind] ?? v.kind}</strong> · {time(v.at)}
+          <AlarmSnapshot event={v} />
           <div className={s.muted}>采样 {time(v.sampledAt)} · 事件 <CopyableID value={v.id} label="复制事件编号" /></div>
           {v.cycle && <div>周期 <CopyableID value={v.cycle} label="复制周期编号" /></div>}
         </div>

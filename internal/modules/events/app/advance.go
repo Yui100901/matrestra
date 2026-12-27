@@ -18,11 +18,33 @@ import (
 
 const consumer = "devices.events"
 
-func (s *Service) emit(ctx context.Context, tx *sql.Tx, space string, n api.Node, change domain.Change, revision int64) error {
+func (s *Service) emit(ctx context.Context, tx *sql.Tx, space string, n api.Node, change domain.Change, policy *api.Window) error {
 	r := change.Reading
 	v := api.DeviceEvent{ID: rand.Text(), NodeID: n.ID, NodeRevision: n.Revision, Capability: n.Version, Field: r.Kind + "." + r.Key,
 		Kind: change.Kind, At: s.Bus.Now().UnixMilli(), SampledAt: r.SampledAt, FreshUntil: r.FreshUntil, RecordID: r.ID, ValueJSON: r.ValueJSON,
-		Cycle: change.Cycle, PolicyRevision: revision}
+		Cycle: change.Cycle}
+	if policy != nil {
+		v.PolicyRevision = policy.Revision
+	}
+	if policy != nil && (change.Kind == "sustained" || change.Kind == "recovery") {
+		value, err := strconv.ParseFloat(r.ValueJSON, 64)
+		if err != nil {
+			return err
+		}
+		detail, err := s.Resolve(ctx, tx, space, n.ID)
+		if err != nil {
+			return err
+		}
+		if detail.ID != n.ID || detail.Revision != n.Revision || detail.Version != n.Version {
+			return access.ErrConflict
+		}
+		for _, field := range detail.Schema.Properties {
+			if field.Key == r.Key {
+				v.Alarm = &api.AlarmSnapshot{Value: value, Unit: field.Unit, Above: policy.Above, Below: policy.Below, Seconds: policy.Seconds}
+				break
+			}
+		}
+	}
 	body, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -54,7 +76,7 @@ func (s *Service) Observe(ctx context.Context, tx *sql.Tx, f contract.Fact) erro
 		return nil
 	}
 	if r.Kind == "event" && r.Disposition == "event" {
-		return s.emit(ctx, tx, f.Space, f.Node, domain.Change{Kind: "event", Reading: r}, 0)
+		return s.emit(ctx, tx, f.Space, f.Node, domain.Change{Kind: "event", Reading: r}, nil)
 	}
 	if r.Kind != "property" || r.Disposition != "current" {
 		return nil
@@ -100,7 +122,7 @@ func (s *Service) advance(ctx context.Context, tx *sql.Tx, space string, w watch
 		changes = w.Window.Observe(*r, value, now)
 	}
 	for _, change := range changes {
-		if err := s.emit(ctx, tx, space, n, change, p.Revision); err != nil {
+		if err := s.emit(ctx, tx, space, n, change, &p); err != nil {
 			return err
 		}
 	}

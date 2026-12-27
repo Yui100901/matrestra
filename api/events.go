@@ -40,21 +40,32 @@ type WindowStatus struct {
 	Cycle  string `json:"cycle"`
 }
 
+// AlarmSnapshot records the numeric observation, unit and rule in force at
+// transition time. Missing historical snapshots are never reconstructed.
+type AlarmSnapshot struct {
+	Value   float64 `json:"value"`
+	Unit    string  `json:"unit"`
+	Above   float64 `json:"above"`
+	Below   float64 `json:"below"`
+	Seconds int64   `json:"seconds"`
+}
+
 type DeviceEvent struct {
-	ID             string `json:"id"`
-	Cursor         int64  `json:"cursor"`
-	NodeID         string `json:"nodeId"`
-	NodeRevision   int64  `json:"nodeRevision"`
-	Capability     int64  `json:"capability"`
-	Field          string `json:"field"`
-	Kind           string `json:"kind"`
-	At             int64  `json:"at"`
-	SampledAt      int64  `json:"sampledAt"`
-	FreshUntil     int64  `json:"freshUntil"`
-	RecordID       string `json:"recordId"`
-	ValueJSON      string `json:"valueJson"`
-	Cycle          string `json:"cycle"`
-	PolicyRevision int64  `json:"policyRevision"`
+	Alarm          *AlarmSnapshot `json:"alarm,omitempty"`
+	ID             string         `json:"id"`
+	Cursor         int64          `json:"cursor"`
+	NodeID         string         `json:"nodeId"`
+	NodeRevision   int64          `json:"nodeRevision"`
+	Capability     int64          `json:"capability"`
+	Field          string         `json:"field"`
+	Kind           string         `json:"kind"`
+	At             int64          `json:"at"`
+	SampledAt      int64          `json:"sampledAt"`
+	FreshUntil     int64          `json:"freshUntil"`
+	RecordID       string         `json:"recordId"`
+	ValueJSON      string         `json:"valueJson"`
+	Cycle          string         `json:"cycle"`
+	PolicyRevision int64          `json:"policyRevision"`
 }
 
 type Follow struct {
@@ -92,12 +103,13 @@ type EventBoard struct {
 	Fields  []string       `json:"fields"`
 }
 type FeedQuery struct {
-	All        bool   `json:"all,omitempty"`
-	AlertsOnly bool   `json:"alertsOnly,omitempty"`
-	NodeID     string `json:"nodeId"`
-	Field      string `json:"field"`
-	Before     int64  `json:"before"`
-	Mine       bool   `json:"mine"`
+	EventIDs   []string `json:"eventIds,omitempty"`
+	All        bool     `json:"all,omitempty"`
+	AlertsOnly bool     `json:"alertsOnly,omitempty"`
+	NodeID     string   `json:"nodeId"`
+	Field      string   `json:"field"`
+	Before     int64    `json:"before"`
+	Mine       bool     `json:"mine"`
 }
 type EventPage struct {
 	OtherEvents bool          `json:"otherEvents,omitempty"`

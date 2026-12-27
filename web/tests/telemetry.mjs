@@ -144,6 +144,9 @@ try {
     await operator.goto(url + '/console/inbox')
     await check(operator, '仅看未读').waitFor()
     await operator.getByRole('link', { name: '查看节点告警' }).waitFor()
+    const alarmRow = operator.locator('[data-list-row^="notice-"]').first()
+    await alarmRow.getByText(/温度 31.*连续 1 秒高于/).waitFor()
+    await alarmRow.getByRole('link', { name: '定位历史事件' }).waitFor()
     await noOverflow(operator)
     for (const kind of ['notice', 'event']) {
       const row = operator.locator('[data-list-row^="' + kind + '-"]').first()
