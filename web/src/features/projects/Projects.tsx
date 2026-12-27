@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Alert, Button, Select } from 'antd'
-import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
+import { ApartmentOutlined, AppstoreOutlined, ArrowLeftOutlined, BranchesOutlined, CloudServerOutlined,
+  CodeOutlined, ControlOutlined, DeploymentUnitOutlined, FolderOpenOutlined, LinkOutlined, PlusOutlined,
+  ReloadOutlined, SettingOutlined, TableOutlined, ContainerOutlined } from '@ant-design/icons'
 import { features } from '@features'
 import type { Project, ProjectChange, ProjectEnvironment } from '../../api/generated'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
@@ -14,6 +16,8 @@ import NameEditor from '../../patterns/NameEditor'
 import NextStep from '../../patterns/NextStep'
 import CopyableID from '../../patterns/CopyableID'
 import type { Context } from '../account/Workspace'
+import { deliveryPanel, mainSection } from './projectSections'
+import { VariableScope } from './VariableScope'
 import ProjectCollection from './ProjectCollection'
 import ProjectReview, { type Review } from './ProjectReview'
 import ProjectSetup from './ProjectSetup'
@@ -22,8 +26,11 @@ import css from './Workspace.module.css'
 
 const Resources = lazy(() => import('./ProjectResources'))
 const Values = lazy(() => import('./Settings').then(m => ({ default: m.Values })))
-const sections = {
-  overview: '概览', environments: '环境', resources: '关联资源', settings: '配置', delivery: '交付', containers: '容器',
+const sections = ['overview', 'environments', 'resources', 'settings', 'delivery', 'containers']
+const icons = {
+  overview: <TableOutlined />, chains: <ApartmentOutlined />, services: <AppstoreOutlined />, repos: <BranchesOutlined />,
+  hosts: <CloudServerOutlined />, builds: <CodeOutlined />, artifacts: <DeploymentUnitOutlined />, settings: <ControlOutlined />,
+  environments: <SettingOutlined />, resources: <LinkOutlined />, containers: <ContainerOutlined />,
 }
 type Edit = { action: 'rename' | 'environment'; title: string; name: string; env?: ProjectEnvironment }
 
@@ -51,7 +58,7 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
   const { client } = props
   const { params, links, navigate, replaceQuery, returnPath, localReturn } = useNavigation()
   const source = params.getAll('from').length === 1 && params.get('from')
-  const back = links.find(v => (source === 'scenes' || source === 'delivery') && v.id === source)
+  const back = links.find(v => source === 'scenes' && v.id === source)
   const fromList = returnPath === '/console/projects' && !back
   useEffect(() => {
     if (fromList) localReturn(true)
@@ -74,13 +81,13 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
     o.module === point.split('.')[0] && o.id === pinned && o.actions.includes(point))
   const manage = allowed('projects.manage')
   const present = (id: string) => links.some(v => v.id === id)
-  const settings = present('settings') && allowed('projects.settings')
+  const settings = allowed('projects.settings')
   const delivery = present('delivery') && allowed('delivery.read')
   const containers = delivery && allowed('delivery.artifacts') && present('containers') && allowed('containers.read')
   const blocked = (key: string) => key === 'settings' && !settings ||
     key === 'delivery' && !delivery || key === 'containers' && !containers
   const area = params.get('tab') ?? 'overview'
-  const tab = params.getAll('tab').length <= 1 && Object.hasOwn(sections, area) && !blocked(area) ? area : ''
+  const tab = params.getAll('tab').length <= 1 && sections.includes(area) && !blocked(area) ? area : ''
   const env = params.get('environment') ?? ''
   const environment = detail?.environments.find(e => e.id === env)
   const invalid = params.has('environment') && (params.getAll('environment').length !== 1 || !environment)
@@ -89,16 +96,22 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
   const Delivery = deliveryModule?.ProjectPanel
   const Containers = containers ? features.find(v => v.id === 'containers')?.ProjectPanel : undefined
 
+  const artifacts = delivery && allowed('delivery.artifacts')
   const quick = delivery ? {
-    chains: '执行链', ...(allowed('delivery.artifacts') && { services: '项目服务' }),
+    ...(props.account.scoped.includes('engine.read') && { chains: '执行链' }),
+    ...(artifacts && { services: '项目服务' }),
     repos: '仓库', hosts: '服务器', builds: '构建',
+    ...(artifacts && { artifacts: '产物与部署' }),
   } : {}
-  const { overview: summaryLabel, ...rest } = sections
-  const navigation = { overview: summaryLabel, ...quick, ...rest }
-  const active = tab === 'delivery' && Object.hasOwn(quick, params.get('panel') || '') ? params.get('panel') : tab
+  const navigation = {
+    overview: '概览', ...quick, ...(settings && { settings: '环境变量' }),
+    environments: '环境', resources: '关联资源', ...(containers && { containers: '容器' }),
+  }
+  const panel = tab === 'delivery' ? deliveryPanel(params) : ''
+  const active = panel ? mainSection(panel) : tab
   function address(next: string, value: string) {
     const q = new URLSearchParams({ project: pinned ?? '' })
-    if (Object.hasOwn(quick, next)) { q.set('panel', next); next = 'delivery' }
+    if (!sections.includes(next)) { q.set('panel', next); next = 'delivery' }
     if (next !== 'overview') q.set('tab', next)
     if (value) q.set('environment', value)
     if (back) q.set('from', back.id)
@@ -140,17 +153,15 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
     void action.run(async () => setReview({ change, impact: await client.call('projectPreview', change) }))
   }
 
-  const returnButton = <Button onClick={() => fromList ? history.back() : navigate('/console/projects')}>返回项目列表</Button>
+  const returnButton = <Button type="text" aria-label="返回项目列表" title="返回项目列表" icon={<ArrowLeftOutlined />}
+    onClick={() => fromList ? history.back() : navigate('/console/projects')}>返回项目列表</Button>
   const overview = tab === 'overview'
   const scope = { project: pinned ?? '', ...(env && { environment: env }) }
   const refs = detail?.references.filter(r => !env || r.environment === env) ?? []
   const envs = detail?.environments ?? []
   const visibleEnvs = overview ? environment ? [environment] : envs.slice(0, 3) : envs
   return <div className={s.stack}>
-    <PageHeader title="项目工作台" actions={<>
-      {(!current || !grants.data) && returnButton}
-      <Button aria-label="刷新项目" title="刷新项目" icon={<ReloadOutlined />} onClick={() => requestLeave(refresh)} />
-    </>} />
+    {(!current || !grants.data) && <PageHeader title="项目工作台" actions={returnButton} />}
     {notice && <Alert type="success" title={notice} closable={{ onClose: () => notify('') }} />}
     {back && <div className={s.actions}>
       {current && <span className={s.wrap}>已选择「{current.name}」</span>}
@@ -162,73 +173,99 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
     {action.error && !edit && <Alert type="error" title={action.error} />}
     {(!current || !grants.data) && !error && !grants.error && <LoadState state="loading" />}
     {current && detail && grants.data && <>
-      <div className={css.context}>
-        <div className={css.project}>
-          <h2 title={current.name}>{current.name}</h2>
-          <div className={s.actions}>
-            <CopyableID value={current.id} label="复制项目编号" />
-            <Status>{manage ? '可管理' : '可查看'} · 修订 {current.revision}</Status>
+      <header className={css.context}>
+        <div className={css.top}>
+          {returnButton}
+          <div className={css.actions}>
+            {manage && overview && <>
+              <Button type="text" onClick={() => setEdit({ action: 'rename', title: '修改项目名称', name: current.name })}>重命名</Button>
+              <Button type="text" danger onClick={() => remove(current)}>预览删除</Button>
+            </>}
+            <Button type="text" aria-label="刷新项目" title="刷新项目" icon={<ReloadOutlined />} onClick={() => requestLeave(refresh)} />
           </div>
         </div>
-        <label className={css.environment}>当前环境
-          <Select aria-label="当前环境" value={invalid ? undefined : env} placeholder="请重新选择"
-            options={[{ value: '', label: '项目默认' }, ...envs.map(e => ({ value: e.id, label: e.name }))]}
-            onChange={value => switchTo(active || 'overview', value)} />
-        </label>
-        {returnButton}
-        {manage && <div className={s.actions}>
-          <Button onClick={() => setEdit({ action: 'rename', title: '修改项目名称', name: current.name })}>重命名</Button>
-          <Button danger onClick={() => remove(current)}>预览删除</Button>
-        </div>}
-      </div>
-      <nav aria-label="项目分区" className={css.sections}>
-        {Object.entries(navigation).filter(([key]) => !blocked(key)).map(([key, label]) => (
-          <a key={key} href={'/console/projects?' + address(key, invalid ? '' : env)}
-            aria-current={key === active ? 'page' : undefined} onClick={event => {
-              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-              event.preventDefault()
-              if (key !== active || invalid) switchTo(key, invalid ? '' : env)
-            }}>{label}</a>
-        ))}
-      </nav>
+        <div className={css.header}>
+          <div className={css.project}>
+            <span className={css.avatar}><FolderOpenOutlined /></span>
+            <div>
+              <h1 title={current.name}>{current.name}</h1>
+              <div className={css.actions}>
+                <CopyableID value={current.id} label="复制项目编号" />
+                <span>{manage ? '可管理' : '可查看'} · 修订 {current.revision}</span>
+              </div>
+            </div>
+          </div>
+          <label className={css.environment}>当前环境
+            <Select aria-label="当前环境" value={invalid ? undefined : env} placeholder="请重新选择"
+              options={[{ value: '', label: '项目默认' }, ...envs.map(e => ({ value: e.id, label: e.name }))]}
+              onChange={value => switchTo(panel || tab || 'overview', value)} />
+          </label>
+        </div>
+        <nav aria-label="项目分区" className={css.sections}>
+          {Object.entries(navigation).map(([key, label]) => (
+            <a key={key} href={'/console/projects?' + address(key, invalid ? '' : env)} aria-label={label}
+              aria-current={key === active ? 'page' : undefined} onClick={event => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                event.preventDefault()
+                if (key !== active || invalid || (panel && panel !== key) || params.has('chain')) switchTo(key, invalid ? '' : env)
+              }}>{icons[key as keyof typeof icons]}<span>{label}</span></a>
+          ))}
+        </nav>
+      </header>
       {invalid || !tab ? <Alert type="warning" showIcon title={invalid ?
         '链接中的环境不存在或不明确，请重新选择环境。' : '此项目分区不可用或未授权，请重新选择。'} /> :
         <Suspense fallback={<LoadState state="loading" />}>
-          {overview && <div className={s.stack}>
-            {current.description && <p className={s.wrap}>{current.description}</p>}
-            <div className={s.actions}>
-              {delivery && <Button type="primary" onClick={() => switchTo('chains')}>进入项目执行链</Button>}
-              <span>环境 {envs.length} 个 · 可见资源引用 {refs.length} 条</span>
-              {settings && <PageLink to="settings" params={scope} label="查看配置" />}
-              {containers && <PageLink to="containers" params={scope} />}
+          {overview && <>
+            {current.description && <p className={css.description}>{current.description}</p>}
+            <div className={css.summary}>
+              <div className={css.counts}>
+                <span>环境 <strong>{envs.length}</strong></span>
+                <span>关联资源 <strong>{refs.length}</strong></span>
+                <span>服务器 <strong>{new Set(refs.filter(v => v.resource.kind === 'server' && !v.resource.retired && !v.resource.historical).map(v => v.resource.id)).size}</strong></span>
+              </div>
+              <div className={s.actions}>
+                {settings && <PageLink to="projects" params={{ ...scope, tab: 'settings' }} label="查看变量" />}
+                {Object.hasOwn(quick, 'chains') && <Button type="primary" onClick={() => switchTo('chains')}>进入项目执行链</Button>}
+              </div>
             </div>
+            {DeliverySummary && <DeliverySummary client={client} projectId={current.id} environment={env} />}
+          </>}
+          {(overview || tab === 'environments') && <div className={overview ? css.overview : s.stack}>
+            <Panel title="项目环境" extra={manage &&
+              <Button aria-label="新增环境" icon={<PlusOutlined />} onClick={() => setEdit({ action: 'environment', title: '新增环境', name: '' })}>新增环境</Button>}>
+              {!envs.length && <p className={s.muted}>创建测试或生产环境后，可以分别设置变量和关联服务器。</p>}
+              {visibleEnvs.map(e => <div className={s.row} key={e.id}>
+                <div className={s.grow}><strong>{e.name}</strong><div className={s.muted}>环境修订 {e.revision}</div></div>
+                {e.id === env ? <Status>当前环境</Status> : <Button onClick={() => switchTo(tab, e.id)}>选择环境</Button>}
+                {settings && <Button onClick={() => switchTo('settings', e.id)}>管理变量</Button>}
+                {manage && <Button onClick={() => setEdit({ action: 'environment', title: '编辑环境', name: e.name, env: e })}>编辑环境</Button>}
+              </div>)}
+              {visibleEnvs.length < envs.length && <Button onClick={() => switchTo('environments')}>查看全部环境</Button>}
+            </Panel>
+            {overview && <Panel title="资源引用" extra={<Button onClick={() => switchTo('resources')}>查看关联资源</Button>}>
+              {refs.slice(0, 3).map(r => <div key={r.id} className={s.row}>{r.resource.name} · {r.entry}</div>)}
+              {!refs.length && <span className={s.muted}>暂无可见的资源引用</span>}
+            </Panel>}
           </div>}
-          {(overview || tab === 'environments') && <Panel title="项目环境" extra={manage &&
-            <Button aria-label="新增环境" icon={<PlusOutlined />} onClick={() => setEdit({ action: 'environment', title: '新增环境', name: '' })}>新增环境</Button>}>
-            {!envs.length && <p className={s.muted}>暂无环境。添加环境后可关联资源并单独设置配置值。</p>}
-            {visibleEnvs.map(e => <div className={s.row} key={e.id}>
-              <div className={s.grow}><strong>{e.name}</strong><div className={s.muted}>环境修订 {e.revision}</div></div>
-              {e.id === env ? <Status>当前环境</Status> : <Button onClick={() => switchTo(tab, e.id)}>选择环境</Button>}
-              {manage && <Button onClick={() => setEdit({ action: 'environment', title: '编辑环境', name: e.name, env: e })}>编辑环境</Button>}
-            </div>)}
-            {visibleEnvs.length < envs.length && <Button onClick={() => switchTo('environments')}>查看全部环境</Button>}
-          </Panel>}
-          {overview && DeliverySummary && <DeliverySummary client={client} projectId={current.id} environment={env} />}
-          {overview && <Panel title="资源引用" extra={<Button onClick={() => switchTo('resources')}>查看关联资源</Button>}>
-            {refs.slice(0, 3).map(r => <div key={r.id} className={s.row}>{r.resource.name} · {r.entry}</div>)}
-            {!refs.length && <span className={s.muted}>暂无可见的资源引用</span>}
-          </Panel>}
           {tab === 'resources' && <Resources key={JSON.stringify([env, params.get('create')])} client={client} account={props.account} detail={detail}
             env={env} changeEnvironment={v => switchTo(tab, v, true)} canLink={allowed('projects.link')} saved={changed} />}
           {tab === 'settings' && <div className={s.stack}>
-            <div className={s.note}>普通配置按环境、项目、空间的顺序继承。请将密码和令牌存入凭据库。</div>
+            <div className={css.variableScope}>
+              <strong>{environment ? '环境变量 · ' + environment.name : '项目变量'}</strong>
+              <span className={s.muted}>{environment ? '此环境的同名变量优先于项目默认值。' :
+                '当前值对项目各环境生效。切换上方环境可单独覆盖。'}</span>
+              {environment && <Button onClick={() => switchTo('settings', '')}>项目变量</Button>}
+              {manage && !envs.length && <Button onClick={() => setEdit({ action: 'environment', title: '新增环境', name: '' })}>新增环境</Button>}
+            </div>
             <Values key={env} account={props.account} client={client} scope={{ projectId: current.id, environment: env }}
               label={current.name + ' / ' + (environment?.name ?? '项目默认')} />
           </div>}
           {(tab === 'delivery' || tab === 'containers') && environment && <div className={s.note}>
-            当前查看「{current.name}」的整个项目。来源环境为「{environment.name}」，实际操作以选定的主机和目标为准。
+            当前环境为「{environment.name}」，构建和部署使用所选服务器或目标所属环境的变量。
           </div>}
-          {tab === 'delivery' && Delivery && <Delivery key={env} {...props} project={current} embedded />}
+          {tab === 'delivery' && Delivery && <VariableScope.Provider value={{ settings, environments: envs }}>
+            <Delivery key={env} {...props} project={current} embedded />
+          </VariableScope.Provider>}
           {tab === 'containers' && Containers && <Containers key={env} {...props} project={current} embedded />}
         </Suspense>}
     </>}
