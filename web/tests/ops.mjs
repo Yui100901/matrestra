@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
 import { checkHostCommands } from './server-commands.mjs'
 import { checkOnlineCommand } from './ops-online.mjs'
+import { savedTargets } from './ops-targets.mjs'
 import { compareFiles } from './ops-files.mjs'
 import { api, assign, bootstrap, button, choose, enable, field, member, noOverflow, text } from './live.mjs'
 
@@ -166,6 +167,7 @@ try {
     assert.equal(await button(read, '从分组生成').count(), 0)
     assert.equal(groupReads, 0)
     await compareFiles(page, url, host, second)
+    await savedTargets(page, read, url, host, second)
     assert.deepEqual(errors, [])
     console.log('Ops target selection, permissions, batch validation, denied preflight and narrow layout passed')
   }, run => run('setup-code'), 'ops')

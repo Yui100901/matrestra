@@ -16,6 +16,7 @@ import Sensitive from '../../patterns/Sensitive'
 import type { Context } from '../account/Workspace'
 import Directory from './Directory'
 import TargetSources from './TargetSources'
+import SavedTargets from './SavedTargets'
 import Settings from './Settings'
 import ServerLink from './ServerLink'
 import { FileComparison, type FileBaseline, validContent } from './FileSource'
@@ -70,7 +71,8 @@ export default function Ops({ account, client }: Context) {
   const group = targetParam(params, 'group')
   const startNodes = params.getAll('nodes')
   const mode = targetParam(params, 'kind')
-  const shortcut = group !== undefined || !!startNodes.length
+  const targetsPage = targetParam(params, 'view') === 'targets'
+  const shortcut = !targetsPage && (group !== undefined || !!startNodes.length)
   const [refreshing, refresh] = useState('')
   function refreshButton(label: string) {
     return <Button aria-label={'刷新' + label} loading={refreshing === label} disabled={busy || !!refreshing}
@@ -251,6 +253,22 @@ export default function Ops({ account, client }: Context) {
       {!history && v.status === 'unknown' && account.scoped.includes('ops.reconcile') && <Button onClick={() => record({ node: v.node, outcome: 'success', evidence: '' })}>核对此主机</Button>}
     </div>
   }
+  if (targetsPage) {
+    const initial = startNodes[0]?.split(',')
+    if (!canSelect || !directory || group !== undefined || mode !== undefined || settingsId !== undefined ||
+      startNodes.length > 1 || initial && (!initial.length || initial.length > 32 || new Set(initial).size !== initial.length)) {
+      return <Alert type="warning" title="常用目标不可用，请核对权限和链接。" />
+    }
+    const reloadTargets = async () => { await Promise.all([nodes.reload(), list.reload()]) }
+    if (nodes.error || list.error) return <NextStep kind="error" message={nodes.error || list.error} retry={reloadTargets} />
+    if (!nodes.data || !list.data) return <div>正在读取常用目标…</div>
+    if (initial?.some(id => !nodes.data?.some(n => n.id === id && !n.retired))) {
+      return <Alert type="warning" title="所选服务器已不可用，请返回服务器管理重新选择。"
+        action={<PageLink to="servers" label="服务器管理" />} />
+    }
+    return <SavedTargets client={client} rules={list.data.savedTargets ?? []} servers={nodes.data} initial={initial}
+      kinds={kinds} reload={reloadTargets} />
+  }
   if (settingsId !== undefined) {
     if (!settingsId || !canConfigure || !canSelect || !directory || shortcut) return <Alert type="warning" title="运维设置不可用，请核对权限和链接。" />
     if (!nodes.data) return nodes.error ? <NextStep kind="error" message={nodes.error} retry={nodes.reload} /> : <div>正在读取服务器…</div>
@@ -259,6 +277,7 @@ export default function Ops({ account, client }: Context) {
   return <div className={s.stack}>
     <PageHeader title="分批运维" description="先验证一台，再按批推进。每次执行固定主机顺序、凭据修订与暂停阈值。"
       actions={!draft && (directory ? <div className={s.actions}>
+        {canSelect && <PageLink to="ops" params={{ view: 'targets' }} label="常用目标" />}
         {canConfigure && canSelect && <PageLink to="ops" params={{ settings: 'all' }} label="运维设置" />}
         {kinds.length > 0 && hosts && <Button type="primary" onClick={create}>新建方案</Button>}
       </div> :
@@ -285,7 +304,7 @@ export default function Ops({ account, client }: Context) {
           description={samePath ? '已固定原始对比摘要，目标文件变化后会阻断本次写入。' : '对比草稿只允许修改原路径和已选服务器的文件，请取消并重新选择。'} />}
         <Definition catalog={check.data && draft.kind === 'command' ? (check.data.commands ?? []) : undefined} value={draft} change={edit} batch={batch} size={size} allowed={account.scoped} nodes={nodes.data || []} page={list.data}
           source={<>
-            {!baseline && !draft.snapshotId && <TargetSources servers={nodes.data ?? []} plans={list.data.plans} apply={ids => {
+            {!baseline && !draft.snapshotId && <TargetSources servers={nodes.data ?? []} plans={list.data.plans} saved={list.data.savedTargets ?? []} apply={ids => {
               const counts = splitHosts(ids.length)
               edit({ ...draft, nodes: ids, batches: counts, threshold: Math.min(draft.threshold, ids.length) })
               size(counts.join(','))
