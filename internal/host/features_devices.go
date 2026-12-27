@@ -34,6 +34,8 @@ func mountDevices(ctx context.Context, r chi.Router, rt access.Runtime, init sta
 	if err != nil {
 		return err
 	}
+	init.related["identity"] = service.RelatedDevices
+	init.search.Register("identity", service.FindDevices, "device")
 	devicehttp.Mount(r, service)
 	return nil
 }

@@ -35,6 +35,9 @@ func productService(rt access.Runtime) *products.Service {
 func mountProducts(_ context.Context, r chi.Router, rt access.Runtime, init startup) error {
 	s := productService(rt)
 	s.Register(init.worker)
+	init.search.RegisterNames("products", s.ProductNames)
+	init.related["products"] = s.RelatedProducts
+	init.search.Register("products", s.FindProducts, "product", "version")
 	productshttp.Mount(r, s)
 	return nil
 }

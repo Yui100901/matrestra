@@ -111,7 +111,12 @@ func (r *sshLab) attach(t *testing.T) {
 func (r *sshLab) applySSH(t *testing.T, c api.SSHChange) {
 	t.Helper()
 	c.SSHRef = r.binding.SSHRef
-	review, err := r.svc.Review(r.actor, api.SSHReview{Change: c, Proof: operatorProof()})
+	in := api.SSHReview{Change: c}
+	// Keep exercising the old client's first-setup ticket as well.
+	if c.Revision == 0 || c.Action == "trust" && r.binding.State == "changed" {
+		in.Proof = operatorProof()
+	}
+	review, err := r.svc.Review(r.actor, in)
 	if err != nil {
 		t.Fatal(c.Action, err)
 	}
@@ -226,13 +231,25 @@ func TestHostSSHAdmissionAndRotation(t *testing.T) {
 		t.Fatal("untrusted", err)
 	}
 	trust := api.SSHChange{Action: "trust", Identity: r.binding.Observed, SSHRef: r.binding.SSHRef}
-	if _, err := r.svc.Review(reader, api.SSHReview{Change: trust, Proof: operatorProof()}); !errors.Is(err, access.ErrDenied) {
+	if _, err := r.svc.Review(reader, api.SSHReview{Change: trust}); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("reader could trust", err)
 	}
+	if _, err := r.svc.Apply(r.actor, api.SSHApply{Change: trust}); err == nil {
+		t.Fatal("trusted without confirming fingerprint")
+	}
+	ack, err := r.svc.Review(r.actor, api.SSHReview{Change: trust})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The configuration form defaults to key authentication. Trust may only
+	// carry the observed identity, even with a valid impact ticket.
 	extra := trust
 	extra.Config.Method = "key"
-	if _, err := r.svc.Review(r.actor, api.SSHReview{Change: extra, Proof: operatorProof()}); !errors.Is(err, access.ErrConflict) {
-		t.Fatal("trust accepted a configuration", err)
+	if _, err := r.svc.Review(r.actor, api.SSHReview{Change: extra}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("review accepted configuration during host verification", err)
+	}
+	if _, err := r.svc.Apply(r.actor, api.SSHApply{Change: extra, Token: ack.Token}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("apply accepted configuration during host verification", err)
 	}
 	r.applySSH(t, trust)
 	if _, err := r.svc.Review(r.actor, api.SSHReview{Change: trust, Proof: operatorProof()}); !errors.Is(err, access.ErrConflict) {
@@ -262,7 +279,19 @@ func TestHostSSHAdmissionAndRotation(t *testing.T) {
 	if _, err := r.svc.Probe(r.actor, r.binding.SSHRef); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("changed pin", err)
 	}
-	r.applySSH(t, api.SSHChange{Action: "trust", Identity: r.binding.Observed})
+	replacement := api.SSHChange{Action: "trust", Identity: r.binding.Observed, SSHRef: r.binding.SSHRef}
+	if ticket, err := r.svc.Review(r.actor, api.SSHReview{Change: replacement}); err == nil || ticket.Token != "" {
+		t.Fatal("changed pin without identity")
+	}
+	if _, err := r.svc.Apply(r.actor, api.SSHApply{Change: replacement, Token: ack.Token}); err == nil {
+		t.Fatal("used first trust to replace a pin")
+	}
+	forged := replacement
+	forged.Identity = r.binding.Trusted
+	if _, err := r.svc.Review(r.actor, api.SSHReview{Change: forged, Proof: operatorProof()}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("password substituted for fingerprint comparison", err)
+	}
+	r.applySSH(t, replacement)
 	checkProbe("")
 	r.probe(t, "authentication_failed")
 	checkProbe("authentication_failed")
@@ -299,17 +328,135 @@ func TestHostSSHAdmissionAndRotation(t *testing.T) {
 	}
 	node.Endpoints[0].Port++
 	change := api.NodeChange{Action: "update", ID: node.ID, Revision: node.Revision, Name: node.Name, TypeID: node.TypeID, Version: node.Version, Endpoints: node.Endpoints}
-	proof, err := nodeService(r.roleLab).Review(r.actor, api.NodeReview{Change: change, Proof: operatorProof()})
+	nodeAck, err := nodeService(r.roleLab).Review(r.actor, api.NodeReview{Change: change})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := nodeService(r.roleLab).Save(r.actor, api.SaveNode{Change: change, Token: proof.Token}); err != nil {
+	if _, err := nodeService(r.roleLab).Save(r.actor, api.SaveNode{Change: change, Token: nodeAck.Token}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.svc.Probe(r.actor, r.binding.SSHRef); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("moved node", err)
 	}
 	checkProbe("")
+
+	// Neither a node edit nor reconfiguration may downgrade key replacement
+	// to first trust. Restore the original loopback address, then observe.
+	change.Revision++
+	change.Endpoints[0].Port--
+	nodeAck, err = nodeService(r.roleLab).Review(r.actor, api.NodeReview{Change: change})
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved, err := nodeService(r.roleLab).Save(r.actor, api.SaveNode{Change: change, Token: nodeAck.Token})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.binding.NodeRevision = moved.Revision
+	r.applySSH(t, api.SSHChange{Action: "configure", Config: r.config})
+	if r.binding.State != "unverified" || r.binding.Trusted.Fingerprint != second {
+		t.Fatal("previous pin lost on reconfiguration")
+	}
+	r.observe(t, second)
+	stale := api.SSHChange{Action: "trust", Identity: r.binding.Observed, SSHRef: r.binding.SSHRef}
+	pending, err := r.svc.Review(r.actor, api.SSHReview{Change: stale})
+	if err != nil {
+		t.Fatal(err)
+	}
+	third := rotate(next)
+	seen, err := r.svc.Observe(r.actor, r.binding.SSHRef)
+	if err != nil || seen.Status != "changed" || seen.Binding.Observed.Fingerprint != third {
+		t.Fatal("wrong risk after reconfiguration", err)
+	}
+	if _, err := r.svc.Apply(r.actor, api.SSHApply{Change: stale, Token: pending.Token}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("trusted an old observation", err)
+	}
+	last := api.SSHChange{Action: "trust", Identity: seen.Binding.Observed, SSHRef: seen.Binding.SSHRef}
+	if ticket, err := r.svc.Review(r.actor, api.SSHReview{Change: last}); err == nil || ticket.Token != "" {
+		t.Fatal("reconfigured pin without identity")
+	}
+	if _, err := r.svc.Probe(r.actor, seen.Binding.SSHRef); !errors.Is(err, access.ErrConflict) || attempts.Load() != 3 {
+		t.Fatal("authenticated before verifying the new pin", err)
+	}
+}
+
+func TestHostSSHSetupAndReplacement(t *testing.T) {
+	r := setupSSH(t, "127.0.0.1:2201", "runner", rand.Text())
+	inv := nodeService(r.roleLab)
+	node, err := inv.Detail(r.actor, api.NodeRef{ID: r.binding.NodeID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := inv.Save(r.actor, api.SaveNode{Change: api.NodeChange{
+		Action: "create", Name: "第二台", TypeID: node.TypeID, Version: node.Version,
+		Endpoints: []api.NodeEndpoint{{Label: "SSH", Transport: "ssh", Host: "127.0.0.1", Port: 2202, Capabilities: []string{}}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, err := inv.Detail(r.actor, api.NodeRef{ID: created.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	setup := api.SSHChange{SSHRef: api.SSHRef{NodeID: server.ID, NodeRevision: server.Revision}, Action: "configure", Config: r.config}
+	setup.Config.EndpointID = server.Endpoints[0].ID
+	if _, err := r.svc.Apply(r.actor, api.SSHApply{Change: setup}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("unassigned endpoint", err)
+	}
+	r.changeSecret(t, api.VaultChange{Action: "attach", Kind: "connection", Target: setup.Config.EndpointID, MemberID: r.user.ID}, "")
+	if _, err := r.svc.Apply(r.actor, api.SSHApply{Change: setup, Token: "invalid"}); err == nil {
+		t.Fatal("ignored old client ticket")
+	}
+	attempts := make(chan error, 2)
+	for range 2 {
+		go func() {
+			_, err := r.svc.Apply(r.actor, api.SSHApply{Change: setup})
+			attempts <- err
+		}()
+	}
+	for range 2 {
+		if err := <-attempts; err != nil && !errors.Is(err, access.ErrConflict) {
+			t.Fatal(err)
+		}
+	}
+	detail, err := r.svc.Detail(r.actor, api.NodeRef{ID: server.ID})
+	if err != nil || len(detail.History) != 1 || detail.Binding.State != "unverified" || detail.Binding.Revision != 1 {
+		t.Fatal("first save did not produce exactly one unverified binding", err)
+	}
+	change := setup
+	change.SSHRef = detail.Binding.SSHRef
+	if _, err := r.svc.Review(r.actor, api.SSHReview{Change: change}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("reviewed a no-op", err)
+	}
+	change.Config.User = "worker"
+	if _, err := r.svc.Apply(r.actor, api.SSHApply{Change: change}); err == nil {
+		t.Fatal("changed login without acknowledgment")
+	}
+	ticket, err := r.svc.Review(r.actor, api.SSHReview{Change: change})
+	if err != nil {
+		t.Fatal(err)
+	}
+	alternate := change
+	alternate.Config.Method = "key"
+	if _, err := r.svc.Apply(r.actor, api.SSHApply{Change: alternate, Token: ticket.Token}); err == nil {
+		t.Fatal("changed authentication method after review")
+	}
+	refs, err := r.secrets.References(r.actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range refs {
+		if ref.Target == setup.Config.EndpointID {
+			r.changeSecret(t, api.VaultChange{Action: "withdraw", ReferenceID: ref.ReferenceID}, "")
+		}
+	}
+	if _, err := r.svc.Apply(r.actor, api.SSHApply{Change: change, Token: ticket.Token}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("used a withdrawn reference", err)
+	}
+	final, err := r.svc.Detail(r.actor, api.NodeRef{ID: server.ID})
+	if err != nil || final.Binding != detail.Binding || len(final.History) != 1 {
+		t.Fatal("failed request changed binding", err)
+	}
 }
 
 func TestOptInHostWithVault(t *testing.T) {

@@ -66,6 +66,7 @@ type decision struct {
 	Change          api.LicenseChange
 	Current         *api.License
 	ProductRevision int64
+	NextState       string
 }
 type operation struct {
 	decision
@@ -77,7 +78,9 @@ type operation struct {
 }
 
 func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c api.LicenseChange) (operation, error) {
-	o := operation{decision: decision{Change: c, bindingPlan: bindingPlan{Affected: []string{}, OverLimit: []string{}, Displaced: []string{}}}}
+	o := operation{decision: decision{Change: c, bindingPlan: bindingPlan{
+		Affected: []string{}, OverLimit: []string{}, Occupied: []string{}, Displaced: []string{},
+	}}}
 	if !valid(c) {
 		return o, access.ErrInvalid
 	}
@@ -150,6 +153,8 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 	}
 	o.Current = &v
 	o.next = &next
+	// A delayed shortening can cross from keeping access to immediate expiry.
+	o.NextState = next.State
 	if err := planDisplacement(ctx, tx, a.Space, &o); err != nil {
 		return o, err
 	}
@@ -166,7 +171,15 @@ func (s *Service) Preview(ctx context.Context, c api.LicenseChange) (api.License
 		if err != nil {
 			return err
 		}
-		out = api.LicenseImpact{Affected: o.Affected, OverLimit: o.OverLimit, Displaced: o.Displaced, Current: o.Current, Next: o.next, ProductRevision: o.ProductRevision, AsOf: o.now, Repeated: o.receipt != nil}
+		out = api.LicenseImpact{
+			Affected: o.Affected, OverLimit: o.OverLimit, Occupied: o.Occupied, Displaced: o.Displaced,
+			Current: o.Current, Next: o.next, ProductRevision: o.ProductRevision,
+			AsOf: o.now, Repeated: o.receipt != nil,
+		}
+		if o.Destination != nil {
+			out.DestinationRevision = o.Destination.Revision
+			out.DeviceRevision = o.DeviceRevision
+		}
 		if c.Cutover != nil {
 			out.CutoverSeconds = o.terms.DurationSeconds
 		}
@@ -179,7 +192,8 @@ func (s *Service) Review(ctx context.Context, in api.LicenseReview) (api.Ticket,
 	if !valid(in.Change) {
 		return api.Ticket{}, access.ErrInvalid
 	}
-	return s.Confirm(ctx, in.Proof, "licenses."+in.Change.Action, "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+	op := "licenses." + in.Change.Action
+	inspect := func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
 		o, err := s.inspect(ctx, tx, a, in.Change)
 		if err != nil {
 			return nil, err
@@ -188,7 +202,20 @@ func (s *Service) Review(ctx context.Context, in api.LicenseReview) (api.Ticket,
 			return nil, access.ErrConflict
 		}
 		return o.decision, nil
-	})
+	}
+	if in.Change.Action != "issue" {
+		return s.Acknowledge(ctx, op, "", inspect)
+	}
+	// Only issuing (including a cutover) exposes a redeemable key. Reject
+	// invalid terms, denied access and public receipt retries before proof.
+	impact, err := s.Preview(ctx, in.Change)
+	if err != nil {
+		return api.Ticket{}, err
+	}
+	if impact.Repeated {
+		return api.Ticket{}, access.ErrConflict
+	}
+	return s.Confirm(ctx, in.Proof, op, "", inspect)
 }
 
 func (s *Service) Apply(ctx context.Context, in api.ApplyLicense) (api.LicenseResult, error) {
@@ -208,12 +235,15 @@ func (s *Service) Apply(ctx context.Context, in api.ApplyLicense) (api.LicenseRe
 			return access.ErrConflict
 		}
 		op := "licenses." + in.Change.Action
-		if err := s.Consume(ctx, tx, in.Token, op, o.decision); err != nil {
-			return err
-		}
 		if in.Change.Action == "issue" {
+			if err := s.Consume(ctx, tx, in.Token, op, o.decision); err != nil {
+				return err
+			}
 			out, err = s.issue(ctx, tx, a, o)
 		} else {
+			if err := s.ConsumeImpact(ctx, tx, in.Token, op, o.decision); err != nil {
+				return err
+			}
 			if err := s.applyBindings(ctx, tx, a.Space, o); err != nil {
 				return err
 			}

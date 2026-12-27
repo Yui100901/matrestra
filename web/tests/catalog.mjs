@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, settledDialog, text, verify } from './live.mjs'
+import { acknowledge, api, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
 
 import { checkChoices } from '../src/features/inventory/choices.ts'
 
@@ -50,6 +50,16 @@ try {
     await post('services/apply', { policy, token })
     const initial = await post('catalog/search', {})
     await assign(admin, url, reader.id, '查看一盏灯', ['catalog.read'], initial.items.find(v => v.id === lamp.id).scope)
+    const address = url + '/console/catalog?resource=' + lamp.id
+    await viewer.goto(address)
+    await text(viewer, '东厅灯').waitFor()
+    assert.equal(await viewer.getByText('机架甲').count(), 0)
+    assert.equal(await viewer.getByRole('button', { name: '设置属性' }).count(), 0)
+    for (const target of [address + '&resource=' + lamp.id, url + '/console/catalog?resource=unknown']) {
+      await viewer.goto(target)
+      await text(viewer, '当前资源不可用或链接不明确，请重新选择资源。').waitFor()
+      assert.equal(await viewer.getByText('东厅灯').count(), 0)
+    }
     const row = (p, name) => p.getByRole('article', { name, exact: true })
     await page.goto(url + '/console/catalog')
     await text(page, '匹配 3 项').waitFor()
@@ -106,6 +116,16 @@ try {
     await existing.getByRole('button', { name: /取\s*消/ }).click()
     await existing.waitFor({ state: 'hidden' })
     await define('重点巡检', '标签')
+    const direct = []
+    const recordDirect = request => {
+      const path = new URL(request.url()).pathname
+      if (path.endsWith('/me/authenticator')) direct.push(['authenticator'])
+      if (/\/catalog\/(preview|review|apply)$/.test(path)) {
+        const input = request.postDataJSON()
+        direct.push([path.split('/').at(-1), 'proof' in input, !!input.token])
+      }
+    }
+    page.on('request', recordDirect)
     await check(page, '选择本页可编辑项').check()
     await button(page, '批量设置属性（3）').click()
     await settledDialog(page)
@@ -114,15 +134,18 @@ try {
     await button(page, '预览属性变更').click()
     await text(page, '楼层 · 变更 3 项，保持原值 0 项').waitFor()
     await noOverflow(page)
-    await apply(page, actor.password)
+    assert.equal(await page.getByRole('dialog').locator('input[type="password"]').count(), 0)
+    await button(page, '保存属性').click()
     await text(page, '属性已保存 · 变更 3 项').waitFor()
     for (const name of ['东厅灯', '机架甲', '入口服务']) await text(row(page, name), '楼层 · 二楼').waitFor()
     await button(row(page, '东厅灯'), '设置属性').click()
     await settledDialog(page)
     await choose(page, '管理字段', '重点巡检')
-    await button(page, '预览属性变更').click()
+    assert.equal(await button(page, '预览属性变更').count(), 0)
     await button(page, '保存属性').click()
     await text(row(page, '东厅灯'), '重点巡检').waitFor()
+    page.off('request', recordDirect)
+    assert.deepEqual(direct, ['preview', 'apply', 'preview', 'apply'].map(action => [action, false, false]))
     await noOverflow(page)
     const download = page.waitForEvent('download')
     await button(page, '导出本页 JSON').click()
@@ -317,8 +340,10 @@ try {
     await text(page, '重点巡检 · 已添加 → 未设置').waitFor()
     await text(page, '重点巡检 · 未设置（保持原值）').waitFor()
     await noOverflow(page)
-    const verified = await verify(page, actor.password)
-    await verified.getByRole('button', { name: /取\s*消/ }).click()
+    const reviewBatch = await settledDialog(page)
+    assert.equal(await text(reviewBatch, '覆盖或清除已有值').count(), 2)
+    assert.equal(await reviewBatch.locator('input[type="password"]').count(), 0)
+    await reviewBatch.getByRole('button', { name: /取\s*消/ }).click()
     await button(page, '预览属性变更').waitFor()
     const unchanged = (await post('catalog/search', {})).profiles.find(v => v.id === lamp.id)
     assert.equal(unchanged.values.length, 2)
@@ -334,7 +359,7 @@ try {
     }
     page.on('request', record)
     await button(page, '预览属性变更').click()
-    await apply(page, actor.password)
+    await acknowledge(page, '/catalog/review')
     await text(page, '属性已保存 · 变更 2 项').waitFor()
     page.off('request', record)
     assert.deepEqual(commands.map(v => v[0]), ['preview', 'review', 'apply'])
@@ -347,6 +372,17 @@ try {
     assert.equal(await text(row(page, '东厅灯'), '重点巡检').count(), 0)
     await text(row(page, '东厅灯二'), '重点巡检').waitFor()
     await text(row(page, '入口服务'), '楼层 · 二楼').waitFor()
+    await button(row(page, '东厅灯二'), '设置属性').click()
+    await settledDialog(page)
+    await choose(page, '管理字段', '重点巡检')
+    await check(page, '移除标签').check()
+    await button(page, '保存属性').click()
+    const removal = await settledDialog(page)
+    await text(removal, '重点巡检 · 已添加 → 未设置').waitFor()
+    await text(removal, extra.id).waitFor()
+    await acknowledge(page, '/catalog/review')
+    await text(page, '属性已保存 · 变更 1 项').waitFor()
+    assert.equal(await text(row(page, '东厅灯二'), '重点巡检').count(), 0)
     assert.deepEqual(errors, [])
     console.log('Shared metadata across a device, host and service, batch review, export scope and 320 px layout passed')
   }, run => run('setup-code'), 'complete')

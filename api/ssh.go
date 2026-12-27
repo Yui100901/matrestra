@@ -56,7 +56,7 @@ type SSHChange struct {
 }
 type SSHReview struct {
 	Change SSHChange `json:"change"`
-	Proof  Proof     `json:"proof"`
+	Proof  Proof     `json:"proof,omitempty"`
 }
 type SSHApply struct {
 	Change SSHChange `json:"change"`

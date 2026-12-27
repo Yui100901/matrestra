@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Input } from 'antd'
 import type { ProductChange, ProductDetail, ProductImpact } from '../../api/generated'
 import { Failure, reason } from '../../api/client'
+import { useNavigation } from '../../patterns/Navigation'
+import { targetParam } from '../../patterns/targetParam'
 import { useRead } from '../../patterns/useRead'
 import CopyableID from '../../patterns/CopyableID'
 import { useAction } from '../../patterns/useAction'
@@ -28,6 +30,8 @@ const warnings: Record<string, string> = {
 }
 
 export default function Products({ account, client }: Context) {
+  const { params, replaceQuery } = useNavigation()
+  const version = targetParam(params, 'version')
   const canRead = account.scoped.includes('products.read')
   const deviceRead = account.scoped.includes('identity.read')
   const list = useRead(client, 'productList', canRead)
@@ -46,8 +50,9 @@ export default function Products({ account, client }: Context) {
   // A live IAM change remounts this page. Keep only a stable product ID in
   // the link, then check its current scope again before rendering details.
   useEffect(() => {
-    const id = new URLSearchParams(location.search).get('product')
-    if (canRead && id) void open(id)
+    const id = targetParam(params, 'product')
+    if (id === null || version === null || version && !id) fail('产品或版本链接不明确，请重新选择产品。')
+    else if (canRead && id) void open(id)
     return () => { sequence.current++ }
   }, [client, canRead])
 
@@ -59,7 +64,11 @@ export default function Products({ account, client }: Context) {
     try {
       const row = await client.call('productDetail', { id })
       if (request !== sequence.current) return
-      history.replaceState(history.state, '', '/console/products?product=' + encodeURIComponent(row.product.id))
+      if (row.product.id !== id) { fail('当前产品不可用。'); return }
+      replaceQuery(q => {
+        if (q.get('product') !== id) q.delete('version')
+        q.set('product', id)
+      })
       show(row)
     } catch (err) {
       if (request !== sequence.current) return
@@ -85,7 +94,7 @@ export default function Products({ account, client }: Context) {
     if (created) {
       search('')
       show(undefined)
-      history.replaceState(history.state, '', '/console/products')
+      replaceQuery(q => { q.delete('product'); q.delete('version') })
     }
     announce({ message: actions[change.action] + '成功 · ' + p.name + ' · 修订 ' + p.revision, id: p.id })
     await refresh(p.id, created)
@@ -108,7 +117,7 @@ export default function Products({ account, client }: Context) {
   return <div className={s.stack}>
     <PageHeader title="产品与版本" description="按产品管理发布顺序、功能访问和安装实例。发布版本不会执行项目部署。"
       actions={!draft && <>
-        {detail && <Button disabled={busy} onClick={() => { sequence.current++; history.replaceState(history.state, '', '/console/products'); show(undefined); announce(undefined); clear() }}>全部产品</Button>}
+        {detail && <Button disabled={busy} onClick={() => { sequence.current++; replaceQuery(q => { q.delete('product'); q.delete('version') }); show(undefined); announce(undefined); clear() }}>全部产品</Button>}
         <Button disabled={busy} onClick={() => void run(() => refresh(detail?.product.id))}>刷新状态</Button>
         {account.permissions.includes('products.create') && <Button type="primary" disabled={busy} onClick={() => start('create')}>新建产品</Button>}
       </>} />
@@ -118,7 +127,8 @@ export default function Products({ account, client }: Context) {
     {draft ? <Editor data={draft.action === 'create' ? undefined : detail} draft={draft} busy={busy} devices={devices.data}
       edit={value => { clear(); fail(''); edit(value) }} submit={() => submit(draft)}
       latest={() => void run(() => refresh(draft.id))} /> : detail ?
-      <Overview data={detail} deviceRead={deviceRead} rights={rights} busy={busy} start={start}
+      <Overview data={detail} version={version ?? undefined} allVersions={() => replaceQuery(q => q.delete('version'))}
+        deviceRead={deviceRead} rights={rights} busy={busy} start={start}
         canReadType={account.permissions.includes('nodes.types') || account.scoped.includes('nodes.types')}
         nodeClient={account.scoped.includes('nodes.read') ? client : undefined} /> :
       canRead ? <Panel title="产品清单">
@@ -135,10 +145,10 @@ export default function Products({ account, client }: Context) {
       danger={plan.impact.requiresProof ? '将扩大可用功能或放宽准入条件。请核对权益变更并验证身份。'
         : warnings[plan.change.action] ?? '请核对目标和变更范围。操作会记录审计。'}
       close={() => review(undefined)}
+      unchanged={async () => JSON.stringify(await client.call('productPreview', plan.change)) === JSON.stringify(plan.impact)}
       {...(plan.impact.requiresProof
         ? { verify: proof => client.call('productReview', { change: plan.change, proof }) }
-        : { acknowledge: () => client.call('productReview', { change: plan.change }),
-            unchanged: async () => JSON.stringify(await client.call('productPreview', plan.change)) === JSON.stringify(plan.impact) })}
+        : { acknowledge: () => client.call('productReview', { change: plan.change }) })}
       submit={token => save(plan.change, token)}>
       <Details values={[...summary(detail, plan.change),
         ['产品修订', plan.change.revision + ' → ' + plan.impact.nextRevision],
