@@ -9,15 +9,16 @@ import (
 	"errors"
 
 	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/platform/denial"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
 var (
 	ErrClosed    = errors.New("setup unavailable")
 	ErrLastAdmin = errors.New("last administrator")
-	ErrDenied    = errors.New("permission denied")
-	ErrConflict  = errors.New("stale revision or conflict")
-	ErrInvalid   = errors.New("invalid input")
+	ErrDenied    = denial.ErrDenied
+	ErrConflict  = denial.ErrConflict
+	ErrInvalid   = denial.ErrInvalid
 	ErrSession   = errors.New("authentication required")
 	ErrLimit     = errors.New("too many attempts")
 )
