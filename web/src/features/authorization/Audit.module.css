@@ -2,6 +2,8 @@
 .more { display: none; }
 .sources { display: flex; gap: 10px; justify-content: space-between; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
 .filters input { width: 100%; min-width: 0; }
+.searchNote { display: grid; gap: 8px; margin-bottom: 12px; color: var(--muted); }
+.matches { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-top: 3px; font-size: 13px; color: var(--accent); }
 .row { border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .row:last-child { border-bottom: 0; }
 .row summary, .header { display: grid; grid-template-columns: minmax(150px, 1.1fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.2fr) 90px 16px;
