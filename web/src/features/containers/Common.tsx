@@ -7,9 +7,14 @@ export const reference = (host: ContainerHost) => host.targetId + '@' + host.rev
 export const stage = (host: ContainerHost) => host.stage === 'production' ? '生产' : '测试'
 export const stamp = (time: number) => new Date(time).toLocaleString()
 export const active = (item: ContainerOperation) => ['queued', 'running', 'inspecting'].includes(item.state)
+export const status: Record<string, string> = {
+  running: '运行中', created: '已创建', exited: '已退出', paused: '已暂停', restarting: '重启中',
+  healthy: '健康', unhealthy: '异常', starting: '启动中', dead: '已终止',
+}
 export const kind: Record<string, string> = {
+  start: '启动容器', stop: '停止容器', restart: '重启容器',
   capture: '应用打包', restore: '应用恢复', build: '构建镜像', push: '推送镜像', pull: '拉取镜像',
-  export: '导出镜像', import: '导入镜像', deploy: '部署测试容器',
+  tag: '添加镜像标签', untag: '移除镜像标签', remove: '删除镜像', export: '导出镜像', import: '导入镜像', deploy: '部署测试容器',
 }
 const states: Record<string, string> = {
   preview: '待确认', pending: '待独立审批', approved: '待申请人执行', rejected: '已驳回', withdrawn: '已撤回',

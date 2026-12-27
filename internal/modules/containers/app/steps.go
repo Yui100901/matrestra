@@ -62,7 +62,7 @@ func (s *Service) planStep(ctx context.Context, tx *sql.Tx, t contract.Task, kin
 		}
 		if kind == "push" {
 			o.RegistryTag = args["tag"]
-			if !registry.ValidTag(o.RegistryTag) {
+			if b.Host.RegistryVersion <= 0 || !registry.ValidTag(o.RegistryTag) {
 				return d, access.ErrDenied
 			}
 		}
@@ -156,7 +156,16 @@ func (s *Service) executeImage(ctx context.Context, c Engine, d *step, guard Gua
 		}
 		o.Manifest = pin.Manifest
 		if o.Kind == "push" {
-			err = s.private(ctx, b, p, guard, func(r *registry.Client, secret []byte) error { return r.Push(ctx, secret, o.RegistryTag, image, pin) })
+			err = s.private(ctx, b, p, guard, func(r *registry.Client, secret []byte) error {
+				if b.Graph.ID == "" {
+					current, err := r.ResolveOptional(ctx, secret, o.RegistryTag)
+					if err != nil || current != o.BeforeState {
+						return engine.ErrImageChanged
+					}
+					return r.PushChecked(ctx, secret, o.RegistryTag, image, pin, o.BeforeState)
+				}
+				return r.Push(ctx, secret, o.RegistryTag, image, pin)
+			})
 		} else {
 			return s.sealImage(ctx, o, image, pin)
 		}
@@ -166,6 +175,12 @@ func (s *Service) executeImage(ctx context.Context, c Engine, d *step, guard Gua
 			image, err = s.openImage(ctx, d.source, d.data)
 		} else {
 			err = s.private(ctx, b, p, guard, func(r *registry.Client, secret []byte) error {
+				if b.Graph.ID == "" {
+					current, err := r.Resolve(ctx, secret, o.RegistryTag)
+					if err != nil || current != o.Manifest {
+						return engine.ErrImageChanged
+					}
+				}
 				var e error
 				image, e = r.Pull(ctx, secret, o.Manifest, platform)
 				return e

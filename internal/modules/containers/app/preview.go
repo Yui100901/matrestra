@@ -41,12 +41,22 @@ func mounts(all []domain.Mount) []api.ContainerMount {
 	}
 	return result
 }
+func control(kind string) bool {
+	return kind == "start" || kind == "stop" || kind == "restart"
+}
+
 func validPreview(in api.ContainerPreview) bool {
 	if !explanation(in.Reason) {
 		return false
 	}
+	if directImage(in.Kind) {
+		return validImageRequest(in)
+	}
+	if in.Image != "" || in.Manifest != "" || in.Tag != "" {
+		return false
+	}
 	switch in.Kind {
-	case "capture":
+	case "capture", "start", "stop", "restart":
 		return domain.ContainerID.MatchString(in.ContainerID) && in.PackageID == "" && in.Name == ""
 	case "restore":
 		return in.ContainerID == "" && object.MatchString(in.PackageID) && domain.Name.MatchString(in.Name)
@@ -67,12 +77,34 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 	err := s.Run(ctx, "containers.preview", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		var b binding
 		var err error
-		b, p, err = s.bind(ctx, tx, a, in.Target, "containers."+in.Kind, api.GraphRef{}, false)
+		point := "containers." + in.Kind
+		if control(in.Kind) {
+			point = "containers.control"
+		}
+		if directImage(in.Kind) {
+			point = "containers.image"
+		}
+		b, p, err = s.bind(ctx, tx, a, in.Target, point, api.GraphRef{}, in.Kind == "push" || in.Kind == "pull")
 		if err != nil {
 			return err
 		}
 		o = newOperation(b, rand.Text(), in.Kind, s.Bus.Now())
 		o.Reason = in.Reason
+		o.Image, o.RegistryTag, o.Manifest = in.Image, in.Tag, in.Manifest
+		if in.Kind == "deploy" {
+			if b.Host.Stage != "test" {
+				return access.ErrDenied
+			}
+			o.Name, o.Digest = in.Name, in.Image
+		}
+		if in.Kind == "import" {
+			src, sealed, err = readPackage(ctx, tx, b, in.PackageID, "export")
+			if err != nil {
+				return err
+			}
+			o.Image, o.Manifest, o.Digest, o.Bytes, o.PackageID = src.Image, src.Manifest, src.Digest, src.Bytes, src.ID
+			o.OriginHost, o.OriginEngine, o.OriginName = src.Host.Name, src.Host.Engine, src.Name
+		}
 		if in.Kind == "restore" {
 			src, sealed, err = readPackage(ctx, tx, b, in.PackageID, "capture")
 			if err != nil {
@@ -87,6 +119,7 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 	if err != nil {
 		return api.ContainerOperation{}, err
 	}
+	defer clear(sealed)
 	var data []byte
 	if in.Kind == "restore" {
 		data, err = s.open(src, sealed)
@@ -97,7 +130,25 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 	}
 	b := o.Binding
 	err = s.Connect(ctx, b.Actor, b.Machine, p, s.guard(b), func(c Engine) error {
-		if in.Kind == "capture" {
+		if directImage(in.Kind) {
+			return s.previewImage(ctx, c, p, &o)
+		}
+		if control(in.Kind) {
+			controller, ok := c.(Controller)
+			if !ok {
+				return access.ErrInvalid
+			}
+			plan, err := controller.PlanControl(ctx, in.ContainerID, in.Kind)
+			if err != nil {
+				return err
+			}
+			if plan.ID != in.ContainerID || plan.Generation == "" {
+				return access.ErrConflict
+			}
+			o.Process = plan
+			o.ContainerID, o.Name, o.Image = plan.ID, plan.Name, plan.Image
+			o.BeforeState, o.Stop = plan.Status, in.Kind != "start"
+		} else if in.Kind == "capture" {
 			plan, err := c.Preview(ctx, in.ContainerID)
 			if err != nil {
 				return err

@@ -57,7 +57,7 @@ func (s *Service) bind(ctx context.Context, tx *sql.Tx, a access.Subject, ref ap
 		machine.Binding.NodeID != v.Machine.Target || v.Machine.ProjectID != v.ProjectID {
 		return b, Policy{}, access.ErrDenied
 	}
-	host, p, err := s.host(a.Space, v)
+	host, p, err := s.host(ctx, tx, a.Space, v)
 	if err != nil {
 		return b, p, err
 	}
@@ -66,7 +66,9 @@ func (s *Service) bind(ctx context.Context, tx *sql.Tx, a access.Subject, ref ap
 		points = append(points, point)
 	}
 	if v.Stage == "production" {
-		if g.ID != "" || registry || point == "containers.image" || !v.Probe {
+		// Local image operations join the existing approval workflow.
+		// Graph jobs and registry transfers are still test-only.
+		if g.ID != "" || registry || !v.Probe {
 			return b, p, access.ErrDenied
 		}
 		if point != "containers.read" {
@@ -89,17 +91,23 @@ func (s *Service) bind(ctx context.Context, tx *sql.Tx, a access.Subject, ref ap
 	}
 	b = binding{Host: host, Actor: a, Machine: machine, ProjectRevision: project.Revision, Grant: stamp, Policy: p.stamp(), Permission: point, Graph: g}
 	if registry {
-		r := p.Registry
-		if r == nil {
-			return binding{}, p, access.ErrDenied
-		}
-		b.Registry, err = s.Vault.Resolve(ctx, tx, a, r.Credential, api.VaultUse{Purpose: "delivery", Kind: "connection", Target: "registry." + r.ID, Version: r.Version})
+		err = s.registryGrant(ctx, tx, &b, p)
 	}
 	return b, p, err
 }
 
 func (s *Service) recheck(ctx context.Context, tx *sql.Tx, b binding) (Policy, error) {
-	live, p, err := s.bind(ctx, tx, b.Actor, b.Host.ContainerTarget, b.Permission, b.Graph, b.Registry.ReferenceID != "")
+	if b.Host.TargetID == "" && b.Registry.Target != "" {
+		live, p, err := s.projectRegistry(ctx, tx, b.Actor, b.Host.ContainerTarget, true)
+		if err != nil {
+			return Policy{}, err
+		}
+		if live != b {
+			return Policy{}, access.ErrConflict
+		}
+		return p, nil
+	}
+	live, p, err := s.bind(ctx, tx, b.Actor, b.Host.ContainerTarget, b.Permission, b.Graph, b.Registry.Target != "")
 	if err != nil {
 		return Policy{}, err
 	}

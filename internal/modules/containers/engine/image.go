@@ -15,6 +15,8 @@ import (
 )
 
 type ImageInfo struct {
+	Size                          int64
+	Created                       string
 	ID, OS, Architecture, Variant string
 	RepoTags, RepoDigests         []string
 	Config                        struct {

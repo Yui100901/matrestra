@@ -18,7 +18,11 @@ func mountLogs(ctx context.Context, r chi.Router, rt access.Runtime, init startu
 	if err := attachLogs(ctx, s, init); err != nil {
 		return err
 	}
+	if link, ok := any(init.ports).(interface{ deploymentLogs(*logs.Service) }); ok {
+		link.deploymentLogs(s)
+	}
 	go s.RunCleanup(ctx)
+	go s.RunFollowers(ctx)
 	logshttp.Mount(r, s)
 	return nil
 }

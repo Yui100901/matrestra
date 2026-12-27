@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"os"
@@ -24,11 +25,14 @@ type Registry struct {
 	CAFile     string `json:"caFile"`
 	Credential string `json:"credential"`
 	Version    int64  `json:"version"`
+	PrivateIP  string `json:"privateIp,omitempty"`
+	managed    bool
+	inherited  bool
 	ca         []byte
 }
 
 func (r Registry) server() registry.Server {
-	return registry.Server{Host: r.Host, Repository: r.Repository, Username: r.Username, CA: r.ca}
+	return registry.Server{Host: r.Host, Repository: r.Repository, Username: r.Username, CA: r.ca, Managed: r.managed, PrivateIP: r.PrivateIP}
 }
 
 type Policy struct {
@@ -90,7 +94,7 @@ func Policies(raw string) ([]Policy, error) {
 		if r == nil {
 			continue
 		}
-		if !domain.Name.MatchString(r.ID) || len("registry."+r.ID) > 128 || !object.MatchString(r.Credential) || r.Version < 1 {
+		if !domain.Name.MatchString(r.ID) || strings.HasPrefix(r.ID, managedPrefix) || r.PrivateIP != "" || len("registry."+r.ID) > 128 || !object.MatchString(r.Credential) || r.Version < 1 {
 			return nil, fail
 		}
 		if r.CAFile != "" {
@@ -112,10 +116,29 @@ func Policies(raw string) ([]Policy, error) {
 	return list, nil
 }
 
-func (s *Service) host(space string, t api.DeployTarget) (api.ContainerHost, Policy, error) {
-	for _, p := range s.Policies {
+func (s *Service) host(ctx context.Context, tx *sql.Tx, space string, t api.DeployTarget) (api.ContainerHost, Policy, error) {
+	policies := s.Policies
+	var db Policy
+	err := tx.QueryRowContext(ctx, "SELECT project_id,engine,platform FROM containers_hosts WHERE space_id=? AND fingerprint=?", space, t.Fingerprint).Scan(&db.Project, &db.Engine, &db.Platform)
+	if err == nil {
+		for _, p := range policies {
+			if p.Fingerprint == t.Fingerprint || p.Engine == db.Engine {
+				return api.ContainerHost{}, Policy{}, access.ErrConflict
+			}
+		}
+		db.Space, db.Fingerprint, db.Socket, db.Revision = space, t.Fingerprint, "/var/run/docker.sock", 1
+		policies = []Policy{db}
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return api.ContainerHost{}, Policy{}, err
+	}
+	for _, p := range policies {
 		if p.Space != space || p.Project != t.ProjectID || p.Fingerprint != t.Fingerprint {
 			continue
+		}
+		if t.Stage == "test" && p.Registry == nil {
+			if err := loadRegistry(ctx, tx, &p); err != nil {
+				return api.ContainerHost{}, Policy{}, err
+			}
 		}
 		h := api.ContainerHost{
 			ContainerTarget: api.ContainerTarget{ProjectID: t.ProjectID, TargetID: t.ID, Revision: t.Revision},

@@ -202,7 +202,9 @@
   {
     "id": "containers",
     "migrations": [
-      "001_transfers.sql"
+      "001_transfers.sql",
+      "002_hosts.sql",
+      "003_registries.sql"
     ],
     "page": {
       "title": "容器与应用迁移",
@@ -266,7 +268,8 @@
   {
     "id": "services",
     "migrations": [
-      "001_services.sql"
+      "001_services.sql",
+      "002_networks.sql"
     ],
     "page": {
       "title": "服务监控",

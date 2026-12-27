@@ -5,12 +5,14 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"slices"
 	"time"
 
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/services/contract"
+	"github.com/Yui100901/matrestra/internal/modules/services/probe"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
@@ -26,14 +28,21 @@ func boundary(p api.ServicePolicy, now int64) int64 {
 }
 
 type attempt struct {
-	actor      access.Subject
-	policy     api.ServicePolicy
-	generation int64
+	actor           access.Subject
+	policy          api.ServicePolicy
+	generation      int64
+	direct          probe.HTTP
+	networkRevision int64
 }
 
 func (s *Service) begin(ctx context.Context, tx *sql.Tx, a access.Subject, r record) (attempt, error) {
-	x := attempt{a, r.policy, r.generation + 1}
+	x := attempt{actor: a, policy: r.policy, generation: r.generation + 1}
 	if err := s.Background(ctx, tx, a, "services.probe", contract.Scope(r.policy.ID)); err != nil {
+		return x, err
+	}
+	var err error
+	x.direct, x.networkRevision, err = s.directForSpace(ctx, tx, a.Space)
+	if err != nil {
 		return x, err
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE service_records SET generation=? WHERE space_id=? AND id=?", x.generation, a.Space, r.policy.ID); err != nil {
@@ -53,6 +62,13 @@ func (s *Service) validate(ctx context.Context, tx *sql.Tx, x attempt) error {
 	if x.generation != r.generation || x.policy.Revision != r.policy.Revision {
 		return access.ErrConflict
 	}
+	var revision int64
+	if err = tx.QueryRowContext(ctx, "SELECT COALESCE((SELECT revision FROM service_networks WHERE space_id=?),0)", x.actor.Space).Scan(&revision); err != nil {
+		return err
+	}
+	if revision != x.networkRevision {
+		return access.ErrConflict
+	}
 	return s.Background(ctx, tx, x.actor, "services.probe", contract.Scope(x.policy.ID))
 }
 
@@ -69,7 +85,7 @@ func (s *Service) collect(ctx context.Context, x attempt) ([]api.ServiceObservat
 			var o api.ServiceObservation
 			switch v.Source {
 			case "http", "https":
-				o = s.Direct.Collect(ctx, v)
+				o = x.direct.Collect(ctx, v)
 			default:
 				o = api.ServiceObservation{Stage: "collector", Cause: "inactive", Quality: "unavailable"}
 				if c, ok := s.Optional[v.Source]; ok && c.Collect != nil {
@@ -100,6 +116,15 @@ func (s *Service) Probe(ctx context.Context, in api.ServiceRef) (api.ServiceDeta
 		}
 		if r.policy.Revision != in.Revision {
 			return access.ErrConflict
+		}
+		if in.AddressID != "" {
+			// Only narrow the set of previously approved locations. Never
+			// take a URL or a host reference from a manual probe request.
+			i := slices.IndexFunc(r.policy.Addresses, func(a api.ServiceAddress) bool { return a.ID == in.AddressID })
+			if i < 0 {
+				return access.ErrInvalid
+			}
+			r.policy.Addresses = r.policy.Addresses[i : i+1]
 		}
 		x, err = s.begin(ctx, tx, a, r)
 		return err

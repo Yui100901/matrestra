@@ -30,7 +30,7 @@ type LogReader struct {
 // FreezeLogs is transaction-local. Registration and discovery never connect
 // to a daemon or reveal whether it contains a particular container.
 func (s *Service) FreezeLogs(ctx context.Context, tx *sql.Tx, a access.Subject, v api.DeployConfig, id string) (LogReader, error) {
-	if !domain.ContainerID.MatchString(id) {
+	if !engine.ValidLogSelector(id) {
 		return LogReader{}, access.ErrInvalid
 	}
 	ref := api.ContainerTarget{ProjectID: v.ProjectID, TargetID: v.ID, Revision: v.Revision}

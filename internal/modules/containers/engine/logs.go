@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -17,6 +18,7 @@ import (
 // LogPosition is private to one immutable container ID on one pinned engine.
 // Docker's since is inclusive. Count distinguishes records at the same instant.
 type LogPosition struct {
+	Epoch string // Resolved instance for a source explicitly tracking a name.
 	Stamp string
 	Count int64
 }
@@ -37,28 +39,56 @@ const (
 	logBudget = 1 << 20
 )
 
-// Resolve the exact ID before and after reading. Docker also accepts names
-// and prefixes on the same URL. Neither can substitute for the reviewed ID.
-func (c *Client) logTarget(ctx context.Context, id string) (bool, error) {
+// Only a name: selector may follow replacement instances. Bare names and ID
+// prefixes remain invalid so callers cannot silently change an ID binding.
+func ValidLogSelector(selector string) bool {
+	name, byName := strings.CutPrefix(selector, "name:")
+	if byName {
+		return domain.Name.MatchString(name)
+	}
+	return domain.ContainerID.MatchString(selector)
+}
+
+func (c *Client) logTarget(ctx context.Context, selector string) (string, bool, error) {
+	name, byName := strings.CutPrefix(selector, "name:")
 	var x struct {
-		ID         string
+		ID, Name   string
 		Config     struct{ Tty *bool }
 		HostConfig struct{ LogConfig struct{ Type string } }
 	}
-	if err := c.read(ctx, "/containers/"+id+"/json", &x); err != nil {
-		return false, err
+	if err := c.read(ctx, "/containers/"+name+"/json", &x); err != nil {
+		return "", false, err
 	}
-	if x.ID != id || x.Config.Tty == nil || x.HostConfig.LogConfig.Type == "" || x.HostConfig.LogConfig.Type == "none" {
-		return false, ErrUnsafe
+	// Docker resolves prefixes too. Never accept a partial match, a different
+	// name, or an alias. Only the full instance ID reaches /logs.
+	if !domain.ContainerID.MatchString(x.ID) || byName && x.Name != "/"+name || !byName && x.ID != selector ||
+		x.Config.Tty == nil || x.HostConfig.LogConfig.Type == "" || x.HostConfig.LogConfig.Type == "none" {
+		return "", false, ErrUnsafe
 	}
-	return *x.Config.Tty, nil
+	return x.ID, *x.Config.Tty, nil
 }
 
 // Logs uses the same SSH-forwarded Unix socket as inventory. Do not follow
 // streams, request labels or relay an engine error body to a viewer.
-func (c *Client) Logs(ctx context.Context, id string, cur LogPosition) (LogPage, error) {
-	if !domain.ContainerID.MatchString(id) || cur.Count < 0 || cur.Count > logBudget || (cur.Stamp == "") != (cur.Count == 0) {
+func (c *Client) Logs(ctx context.Context, selector string, cur LogPosition) (LogPage, error) {
+	if !ValidLogSelector(selector) || cur.Count < 0 || cur.Count > logBudget || (cur.Stamp == "") != (cur.Count == 0) ||
+		cur.Epoch != "" && !domain.ContainerID.MatchString(cur.Epoch) {
 		return LogPage{}, ErrUnsafe
+	}
+	if err := c.guard(ctx); err != nil {
+		return LogPage{}, err
+	}
+	id, tty, err := c.logTarget(ctx, selector)
+	if err != nil {
+		return LogPage{}, err
+	}
+	rotated := cur.Epoch != "" && cur.Epoch != id
+	byName := strings.HasPrefix(selector, "name:")
+	if rotated {
+		if !byName {
+			return LogPage{}, ErrUnsafe
+		}
+		cur = LogPosition{}
 	}
 	query := "tail=64"
 	if cur.Stamp != "" {
@@ -69,13 +99,6 @@ func (c *Client) Logs(ctx context.Context, id string, cur LogPosition) (LogPage,
 		query = fmt.Sprintf("since=%d.%09d", t.Unix(), t.Nanosecond())
 	}
 	if err := c.guard(ctx); err != nil {
-		return LogPage{}, err
-	}
-	tty, err := c.logTarget(ctx, id)
-	if err != nil {
-		return LogPage{}, err
-	}
-	if err = c.guard(ctx); err != nil {
 		return LogPage{}, err
 	}
 	route := "/containers/" + id + "/logs?stdout=1&stderr=1&timestamps=1&" + query
@@ -91,12 +114,15 @@ func (c *Client) Logs(ctx context.Context, id string, cur LogPosition) (LogPage,
 	if err = c.guard(ctx); err != nil {
 		return LogPage{}, err
 	}
-	again, err := c.logTarget(ctx, id)
-	if err != nil || again != tty || c.check(ctx) != nil {
+	after, again, err := c.logTarget(ctx, selector)
+	if err != nil || after != id || again != tty || c.check(ctx) != nil {
 		return LogPage{}, ErrUnsafe
 	}
 	if err = c.guard(ctx); err != nil {
 		return LogPage{}, err
+	}
+	if byName {
+		page.Next.Epoch = id
 	}
 	return page, nil
 }

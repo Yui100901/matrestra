@@ -12,6 +12,7 @@ import (
 	"github.com/Yui100901/matrestra/api"
 	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/hostpolicy"
 )
 
 type Vault interface {
@@ -20,6 +21,7 @@ type Vault interface {
 	WithConsumer(context.Context, access.Subject, string, api.VaultUse, func(context.Context, *sql.Tx) error, func([]byte) error) error
 }
 type Service struct {
+	Protected []hostpolicy.Host
 	access.Runtime
 	Resolve   func(context.Context, *sql.Tx, string, string) (api.NodeDetail, error)
 	Inventory func(context.Context, *sql.Tx, string) ([]api.Node, error)

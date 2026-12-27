@@ -106,6 +106,8 @@ export interface ContainerOperation {
   projectId: string;
   id: string;
   revision: number;
+  beforeState?: string;
+  afterState?: string;
   originHost: string;
   originEngine: string;
   originName: string;
@@ -136,6 +138,7 @@ export interface ContainerOperation {
   actions: Array<string>;
 }
 export interface ContainerPage {
+  canControl: boolean;
   targets: Array<ContainerHost>;
   items: Array<ContainerOperation>;
   more: boolean;
@@ -149,6 +152,12 @@ export interface ContainerQuery {
   offset: number;
 }
 export interface ContainerItem {
+  ports: Array<string>;
+  restartCount: number;
+  startedAt: number;
+  finishedAt: number;
+  exitCode: number;
+  autoRemove: boolean;
   id: string;
   name: string;
   image: string;
@@ -165,6 +174,8 @@ export interface ContainerItem {
   mounts: Array<ContainerMount>;
 }
 export interface ContainerImage {
+  size: number;
+  createdAt: number;
   id: string;
   platform: string;
   tags: Array<string>;
@@ -187,6 +198,9 @@ export interface ContainerTarget {
   revision: number;
 }
 export interface ContainerPreview {
+  image?: string;
+  tag?: string;
+  manifest?: string;
   target: ContainerTarget;
   kind: string;
   containerId: string;
@@ -221,11 +235,52 @@ export interface ContainerApply {
   change: ContainerDecision;
   token?: string;
 }
+export interface RegistryConfig {
+  target: ContainerTarget;
+  policyRevision: number;
+  host: string;
+  privateIp: string;
+  repository: string;
+  username: string;
+  credential: string;
+  version: number;
+  readOnly: boolean;
+  inherited?: boolean;
+}
+export interface RegistryRecipient {
+  target: string;
+}
+export interface Done {
+  ok: boolean;
+}
+export interface RegistryApply {
+  config: RegistryConfig;
+  token: string;
+}
+export interface RegistryTags {
+  tags: Array<string>;
+  next: string;
+}
+export interface RegistryTagQuery {
+  target: ContainerTarget;
+  policyRevision: number;
+  after: string;
+}
+export interface ImageArchiveInput {
+  target: ContainerTarget;
+  file: Blob;
+}
+export interface ContainerRef {
+  projectId: string;
+  id: string;
+  revision: number;
+}
 export interface RegistryPin {
   digest: string;
   platform: string;
 }
 export interface RegistryQuery {
+  policyRevision?: number;
   target: ContainerTarget;
   tag: string;
 }
@@ -939,9 +994,6 @@ export interface ReleaseInput {
   dataChange: boolean;
   restoreId: string;
 }
-export interface Done {
-  ok: boolean;
-}
 export interface ReleaseCommand {
   id: string;
   projectId: string;
@@ -1622,6 +1674,10 @@ export interface LogCursor {
   after: number;
 }
 export interface LogSummary {
+  follow?: boolean;
+  projectId?: string;
+  deploymentId?: string;
+  deploymentRevision?: number;
   id: string;
   revision: number;
   name: string;
@@ -1643,6 +1699,10 @@ export interface LogSources {
   kinds: Array<string>;
 }
 export interface LogSource {
+  follow?: boolean;
+  projectId?: string;
+  deploymentId?: string;
+  deploymentRevision?: number;
   id: string;
   revision: number;
   name: string;
@@ -1761,6 +1821,27 @@ export interface RuleInvoke {
   key: string;
   inputs: Array<GraphValue>;
 }
+export interface ServiceObservation {
+  id: string;
+  source: string;
+  target: string;
+  at: number;
+  unit: string;
+  value: number;
+  quality: string;
+  stage: string;
+  cause: string;
+  status: number;
+  certificate: string;
+  expiresAt: number;
+}
+export interface ServiceAddressSummary {
+  id: string;
+  label: string;
+  source: string;
+  health: string;
+  latest?: ServiceObservation | null;
+}
 export interface ServiceSummary {
   id: string;
   revision: number;
@@ -1771,10 +1852,23 @@ export interface ServiceSummary {
   alerts: number;
   health: string;
   lastAt: number;
+  locations: Array<ServiceAddressSummary>;
+  intervalSeconds: number;
+  canProbe: boolean;
+  canManage: boolean;
 }
 export interface ServicesPage {
   items: Array<ServiceSummary>;
   sources: Array<string>;
+}
+export interface ServiceNetworks {
+  revision: number;
+  networks: Array<string>;
+  installed: number;
+}
+export interface ServiceNetworkChange {
+  revision: number;
+  networks: Array<string>;
 }
 export interface ServiceAddress {
   sourceRevision: number;
@@ -1798,20 +1892,6 @@ export interface ServicePolicy {
   windowStart: number;
   windowEnd: number;
   addresses: Array<ServiceAddress>;
-}
-export interface ServiceObservation {
-  id: string;
-  source: string;
-  target: string;
-  at: number;
-  unit: string;
-  value: number;
-  quality: string;
-  stage: string;
-  cause: string;
-  status: number;
-  certificate: string;
-  expiresAt: number;
 }
 export interface ServiceIncident {
   id: string;
@@ -1843,6 +1923,7 @@ export interface ServiceDetail {
 export interface ServiceRef {
   id: string;
   revision: number;
+  addressId?: string;
 }
 export interface ServiceIncidentChange {
   current: ServiceIncident;
@@ -1965,6 +2046,35 @@ export interface SSHReview {
 }
 export interface SSHApply {
   change: SSHChange;
+  token: string;
+}
+export interface SystemUnit {
+  unit: string;
+  active: string;
+  sub: string;
+  description: string;
+}
+export interface SystemUnits {
+  items: Array<SystemUnit>;
+  canControl: boolean;
+}
+export interface UnitCommand {
+  nodeId: string;
+  unit: string;
+  action: string;
+}
+export interface UnitApply {
+  command: UnitCommand;
+  token: string;
+}
+export interface DockerEndpoint {
+  target: ContainerTarget;
+  engine: string;
+  platform: string;
+  fingerprint: string;
+}
+export interface DockerBinding {
+  endpoint: DockerEndpoint;
   token: string;
 }
 export interface ProjectDeliveryCard {
@@ -4329,6 +4439,13 @@ export interface Requests {
   containerDecisionPreview: ContainerDecision;
   containerReview: ContainerReview;
   containerApply: ContainerApply;
+  registryConfig: ContainerTarget;
+  registryTarget: RegistryConfig;
+  registryReview: RegistryConfig;
+  registryApply: RegistryApply;
+  registryTags: RegistryTagQuery;
+  imageArchiveUpload: ImageArchiveInput;
+  imageArchiveDownload: ContainerRef;
   containerResolve: RegistryQuery;
   assistantControls: undefined;
   controlPolicyPreview: ControlPolicy;
@@ -4434,6 +4551,8 @@ export interface Requests {
   graphRuleApply: RuleApply;
   graphInvoke: RuleInvoke;
   serviceList: undefined;
+  serviceNetworks: undefined;
+  serviceNetworksApply: ServiceNetworkChange;
   serviceWeek: WeekQuery;
   serviceDetail: ServiceRef;
   servicePreview: ServicePolicy;
@@ -4446,6 +4565,11 @@ export interface Requests {
   sshReview: SSHReview;
   sshApply: SSHApply;
   sshProbe: SSHRef;
+  sshServiceList: NodeRef;
+  sshServiceReview: UnitCommand;
+  sshServiceControl: UnitApply;
+  dockerDetect: ContainerTarget;
+  dockerBind: DockerBinding;
   sshCollect: SSHRef;
   projectSearch: ProjectQuery;
   projectDetail: ProjectRef;
@@ -4666,6 +4790,13 @@ export interface Responses {
   containerDecisionPreview: ContainerImpact;
   containerReview: Ticket;
   containerApply: ContainerOperation;
+  registryConfig: RegistryConfig;
+  registryTarget: RegistryRecipient;
+  registryReview: Ticket;
+  registryApply: Done;
+  registryTags: RegistryTags;
+  imageArchiveUpload: ContainerOperation;
+  imageArchiveDownload: Blob;
   containerResolve: RegistryPin;
   assistantControls: AssistantControls;
   controlPolicyPreview: ControlImpact;
@@ -4771,6 +4902,8 @@ export interface Responses {
   graphRuleApply: GraphRule;
   graphInvoke: RuleOutcome;
   serviceList: ServicesPage;
+  serviceNetworks: ServiceNetworks;
+  serviceNetworksApply: ServiceNetworks;
   serviceWeek: ScheduleWeek;
   serviceDetail: ServiceDetail;
   servicePreview: ServiceImpact;
@@ -4783,6 +4916,11 @@ export interface Responses {
   sshReview: Ticket;
   sshApply: SSHBinding;
   sshProbe: SSHResult;
+  sshServiceList: SystemUnits;
+  sshServiceReview: Ticket;
+  sshServiceControl: Done;
+  dockerDetect: DockerBinding;
+  dockerBind: Done;
   sshCollect: SSHCollection;
   projectSearch: ProjectPage;
   projectDetail: ProjectDetail;
@@ -5003,6 +5141,13 @@ export const endpoints = {
   containerDecisionPreview: { method: "POST", path: "/api/v1/containers/decision-preview" }, // ContainerImpact
   containerReview: { method: "POST", path: "/api/v1/containers/review" }, // Ticket
   containerApply: { method: "POST", path: "/api/v1/containers/apply" }, // ContainerOperation
+  registryConfig: { method: "POST", path: "/api/v1/containers/registry/config" }, // RegistryConfig
+  registryTarget: { method: "POST", path: "/api/v1/containers/registry/target" }, // RegistryRecipient
+  registryReview: { method: "POST", path: "/api/v1/containers/registry/review" }, // Ticket
+  registryApply: { method: "POST", path: "/api/v1/containers/registry/apply" }, // Done
+  registryTags: { method: "POST", path: "/api/v1/containers/registry/tags" }, // RegistryTags
+  imageArchiveUpload: { method: "POST", path: "/api/v1/containers/archive/upload" }, // ContainerOperation
+  imageArchiveDownload: { method: "POST", path: "/api/v1/containers/archive/download" }, // Blob
   containerResolve: { method: "POST", path: "/api/v1/containers/resolve" }, // RegistryPin
   assistantControls: { method: "GET", path: "/api/v1/ai/controls" }, // AssistantControls
   controlPolicyPreview: { method: "POST", path: "/api/v1/ai/controls/policy/preview" }, // ControlImpact
@@ -5108,6 +5253,8 @@ export const endpoints = {
   graphRuleApply: { method: "POST", path: "/api/v1/engine/rules/apply" }, // GraphRule
   graphInvoke: { method: "POST", path: "/api/v1/engine/invoke" }, // RuleOutcome
   serviceList: { method: "GET", path: "/api/v1/services" }, // ServicesPage
+  serviceNetworks: { method: "GET", path: "/api/v1/services/networks" }, // ServiceNetworks
+  serviceNetworksApply: { method: "POST", path: "/api/v1/services/networks/apply" }, // ServiceNetworks
   serviceWeek: { method: "POST", path: "/api/v1/services/week" }, // ScheduleWeek
   serviceDetail: { method: "POST", path: "/api/v1/services/detail" }, // ServiceDetail
   servicePreview: { method: "POST", path: "/api/v1/services/preview" }, // ServiceImpact
@@ -5120,6 +5267,11 @@ export const endpoints = {
   sshReview: { method: "POST", path: "/api/v1/ssh/review" }, // Ticket
   sshApply: { method: "POST", path: "/api/v1/ssh/apply" }, // SSHBinding
   sshProbe: { method: "POST", path: "/api/v1/ssh/probe" }, // SSHResult
+  sshServiceList: { method: "POST", path: "/api/v1/ssh/services" }, // SystemUnits
+  sshServiceReview: { method: "POST", path: "/api/v1/ssh/services/review" }, // Ticket
+  sshServiceControl: { method: "POST", path: "/api/v1/ssh/services/control" }, // Done
+  dockerDetect: { method: "POST", path: "/api/v1/containers/detect" }, // DockerBinding
+  dockerBind: { method: "POST", path: "/api/v1/containers/bind" }, // Done
   sshCollect: { method: "POST", path: "/api/v1/ssh/collect" }, // SSHCollection
   projectSearch: { method: "POST", path: "/api/v1/projects/search" }, // ProjectPage
   projectDetail: { method: "POST", path: "/api/v1/projects/detail" }, // ProjectDetail

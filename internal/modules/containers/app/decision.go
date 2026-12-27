@@ -27,7 +27,7 @@ func (d transition) direct() bool {
 // can stop a service and export application data even on a test host.
 func (d transition) requiresProof() bool {
 	return d.Change.Action == "approve" || d.Change.Action == "execute" &&
-		(d.Before.Kind != "restore" || d.Before.Host.Stage != "test")
+		(d.Before.Host.Stage != "test" || d.Before.Kind != "restore" && !control(d.Before.Kind) && !directImage(d.Before.Kind))
 }
 
 // Both actors' current grant sources, the exact machine and the policy

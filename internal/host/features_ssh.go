@@ -4,6 +4,8 @@ package host
 
 import (
 	"context"
+	"github.com/Yui100901/matrestra/internal/platform/hostpolicy"
+	"os"
 
 	"github.com/go-chi/chi/v5"
 
@@ -23,6 +25,10 @@ func sshService(ctx context.Context, rt access.Runtime, master []byte) (*sshapp.
 func mountSSH(ctx context.Context, r chi.Router, rt access.Runtime, init startup) error {
 	master := init.master
 	svc, err := sshService(ctx, rt, master)
+	if err != nil {
+		return err
+	}
+	svc.Protected, err = hostpolicy.Hosts(os.Getenv("MATRESTRA_DEPLOY_HOSTS"), nil)
 	if err != nil {
 		return err
 	}

@@ -60,6 +60,38 @@ try {
   assert.ok(!(await page.locator('body').innerText()).includes('password=private'))
   await noOverflow(page)
   await button(page, '关闭查看').click()
+
+  // A name link is not allowed to silently select the existing pinned ID.
+  const position = requests.length
+  await page.goto(url + '/console/logs?' + new URLSearchParams({ project: host.projectId, target: host.targetId, container: 'app' }))
+  await button(page, '为此目标设置来源').click()
+  assert.equal(await target.inputValue(), host.targetId)
+  assert.equal(await id.inputValue(), 'app')
+  await page.getByRole('switch', { name: '允许采集' }).click()
+  await page.getByRole('checkbox', { name: '后台自动采集' }).check()
+  await button(page, '保存并启用').click()
+  await (await settledDialog(page)).getByText(/name:app/).waitFor()
+  assert.equal(requests.slice(position).filter(v => !v.endsWith('/poll')).length, 0)
+  await noOverflow(page)
+  // The same named source can be set up and stopped from the deployment card.
+  await page.goto(url + '/console/projects?project=' + host.projectId + '&tab=delivery&panel=services')
+  await page.getByRole('button', { name: '设置自动日志' }).first().click()
+  await field(page, '日志匹配名称').fill('orders-api')
+  await noOverflow(page)
+  await button(page, '预览采集设置').click()
+  await (await settledDialog(page)).getByText(/orders-api/).first().waitFor()
+  const [save] = await Promise.all([
+    page.waitForResponse(r => r.url().endsWith('/api/v1/logs/apply')), acknowledge(page, '/logs/review'),
+  ])
+  const source = await save.json()
+  assert.equal(source.projectId, host.projectId)
+  assert.equal(source.target, source.deploymentId)
+  assert.equal(source.selector, 'name:orders-api')
+  assert.equal(source.follow, true)
+  await button(page, '停用采集').click()
+  await acknowledge(page, '/logs/review')
+  await button(text(page, 'orders-api').locator('..'), '开启自动采集').waitFor()
+  await noOverflow(page)
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

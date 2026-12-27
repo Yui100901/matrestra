@@ -36,7 +36,7 @@ func (s *Service) ContainerReviews(ctx context.Context, q api.ReviewQuery) (api.
 			if err != nil {
 				return v, err
 			}
-			if o.Host.Stage != "production" || o.ProjectID != project || (o.Kind != "capture" && o.Kind != "restore") {
+			if o.Host.Stage != "production" || o.ProjectID != project || (o.Kind != "capture" && o.Kind != "restore" && !control(o.Kind) && !directImage(o.Kind)) {
 				return v, nil
 			}
 			actions := s.display(ctx, tx, a, o).Actions

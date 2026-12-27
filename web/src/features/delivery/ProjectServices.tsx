@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert, Button, Input, Tag } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import type { Client } from '../../api/client'
@@ -8,17 +8,34 @@ import { useNavigation } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import { useQuery } from '../../patterns/useQuery'
+import { useRead } from '../../patterns/useRead'
+import RuntimeLogs from './RuntimeLogs'
 import { ProjectLink } from './ProjectLink'
 import { machines } from './machines'
 import { Targets } from './Deployments'
 import s from '../../patterns/Fields.module.css'
 import css from './Delivery.module.css'
 
-export default function ProjectServices({ client, project }: {client: Client; project: Project}) {
+// The complete console is the only assembly combining project delivery and logs.
+const withLogs = import.meta.env.MODE === 'complete'
+
+export default function ProjectServices({ client, project, canCreateLogs }: {client: Client; project: Project;canCreateLogs:boolean}) {
   const list = useQuery(client, 'deployTargets', { id: project.id })
   const context = useQuery(client, 'projectDetail', { id: project.id })
   const [edit, set] = useState<ProjectService>()
-  const { params, replaceQuery } = useNavigation()
+  const { params, replaceQuery, links } = useNavigation()
+  const logs = useRead(client, 'logSources', withLogs && links.some(v=>v.id==='logs') && !!list.data?.targets.length)
+  const [configure, setup] = useState('')
+  const following = logs.data?.items.some(v => v.projectId === project.id && v.follow && v.enabled)
+  const refreshLogs = logs.reload
+  useEffect(() => {
+    if (!following) return
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refreshLogs()
+    }, 12000)
+    return () => window.clearInterval(id)
+  }, [following, refreshLogs])
+  const canBind = withLogs && canCreateLogs && links.some(v=>v.id==='logs')
   const [binding, select] = useState<string | undefined>(() => params.get('project') === project.id && params.getAll('service').length === 1 ? params.get('service') || undefined : undefined)
   const bind = (value?: string) => {
     select(value)
@@ -71,6 +88,8 @@ export default function ProjectServices({ client, project }: {client: Client; pr
             <div><Tag color={t.stage === 'production' ? 'orange' : 'green'}>{t.stage === 'production' ? '生产' : '测试'}</Tag>{t.name}</div>
             <div className={s.muted}>{options.find(o => o.value === t.machine.reference)?.label}</div>
             <code>{t.path}</code>
+            {withLogs && logs.data && <RuntimeLogs client={client} target={t} logs={logs.data} changed={logs.reload}
+              canCreate={canBind} start={configure===t.id} close={()=>setup('')} />}
             <div className={s.actions}>{t.stage === 'test' ?
               <><ProjectLink {...link} panel="chains" extra={{ targetId: t.id }} label="创建部署链" />
               <ProjectLink {...link} panel="deploy" extra={{ targetId: t.id }} label="部署已有产物" /></> :
@@ -88,6 +107,8 @@ export default function ProjectServices({ client, project }: {client: Client; pr
       {selected && <div className={s.actions}>为「{selected.name}」添加实例<Button onClick={() => bind(undefined)}>返回全部服务</Button></div>}
     </Panel>
     {selected && <Targets key={selected.service} client={client} detail={detail} data={data} service={selected}
+      afterBind={canBind ? setup : undefined}
       reload={() => { bind(undefined); reload() }} cancel={() => bind(undefined)} />}
+    {withLogs && logs.error && <Alert type="warning" title="暂时无法读取此项目的日志来源" action={<Button onClick={logs.reload}>重试</Button>} />}
   </div>
 }

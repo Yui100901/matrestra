@@ -12,6 +12,7 @@ import { useQuery } from '../../patterns/useQuery'
 import type { Context } from '../account/Workspace'
 import { Summary } from './Common'
 import Inventory from './Inventory'
+import { DockerAccess } from './DockerAccess'
 import RecordView from './Record'
 import Transfer, { type Plan } from './Transfer'
 import s from '../../patterns/Fields.module.css'
@@ -23,6 +24,7 @@ export function ProjectView({ client, project }: { client: Client, project: Proj
   const invalid = params.has('operation') && (params.get('project') !== project.id ||
     params.getAll('operation').length !== 1 || !/^[A-Za-z0-9_.:-]{1,128}$/.test(id))
   const [plan, prepare] = useState<Plan>()
+  const [control, confirm] = useState('')
   const { data, error, reload } = useQuery(client, 'containerList', { projectId: project.id, offset: id ? 0 : offset, id }, !invalid)
   function open(next: string) {
     prepare(undefined)
@@ -46,11 +48,12 @@ export function ProjectView({ client, project }: { client: Client, project: Proj
   }
   const item = data.items[0]
   if (plan) return <Transfer client={client} plan={plan} hosts={data.targets} back={() => prepare(undefined)} open={open} />
-  if (id && item) return <RecordView client={client} item={item} back={back} reload={reload} restore={restore(item)} />
+  if (id && item) return <RecordView client={client} item={item} quick={control === item.id} consumed={() => confirm('')} back={back} reload={reload} restore={restore(item)} />
   return <>
-    <Inventory client={client} project={project.id} page={data} capture={(source, item) => prepare({ kind: 'capture', source, item })} />
+    <DockerAccess client={client} projectId={project.id} changed={reload} />
+    <Inventory client={client} project={project.id} page={data} review={id => { confirm(id); open(id) }} capture={(source, item) => prepare({ kind: 'capture', source, item })} />
     <Panel title="项目记录" extra={<Button onClick={reload}>刷新项目记录</Button>}>
-      {!data.items.length && <span className={s.muted}>暂无迁移或镜像记录</span>}
+      {!data.items.length && <span className={s.muted}>暂无容器操作、迁移或镜像记录</span>}
       {data.items.map(v => {
         const usePackage = restore(v)
         return <div key={v.id} className={s.row}>
@@ -69,8 +72,8 @@ export function ProjectView({ client, project }: { client: Client, project: Proj
 
 export default function Containers({ client, generation, account }: Context) {
   const canRead = account.scoped.includes('projects.read')
-  const { params } = useNavigation()
-  const [target, selectProject] = useProjectTarget(params.has('operation'))
+  const { params, replaceQuery } = useNavigation()
+  const [target, selectProject] = useProjectTarget(['operation', 'container', 'target'].some(k => params.has(k)))
   const detail = useQuery(client, 'projectDetail', { id: target ?? '' }, !!target && canRead)
   useProjectAddress(target, detail.data?.project, !canRead || !!detail.error)
   const [initial, choose] = useState<Project>()
@@ -87,7 +90,7 @@ export default function Containers({ client, generation, account }: Context) {
   }, [keyword, data, target])
   const options = data?.items ?? []
   return <div className={s.stack}>
-    <PageHeader title="容器与应用迁移" description="查看主机清单，核对停写影响，或从项目记录中选择应用包恢复。" />
+    <PageHeader title="容器管理" actions={<PageLink to="images" params={project ? { project:project.id } : {}} label="镜像管理" />} description="按项目和服务器查看 Docker 容器、镜像与卷，管理启停和应用迁移。" />
     <Panel title="项目范围">
       <div className={s.stack}>
         <Select aria-label="选择项目" showSearch={{ filterOption: false, onSearch: search }}
@@ -95,7 +98,10 @@ export default function Containers({ client, generation, account }: Context) {
           options={(project && !options.some(v => v.id === project.id) ? [project, ...options] : options)
             .map(v => ({ label: v.name, value: v.id }))}
           onChange={id => {
-            requestLeave(() => selectProject(id))
+            requestLeave(() => {
+              replaceQuery(q => { q.delete('target'); q.delete('container') })
+              selectProject(id)
+            })
           }} />
         {error && <Alert type="error" title={error} action={<Button onClick={reload}>重试</Button>} />}
         {(!canRead || target === null || detail.error) && <Alert type="warning" title="当前项目不可用或链接不明确，请重新选择项目。" />}
@@ -104,7 +110,7 @@ export default function Containers({ client, generation, account }: Context) {
     </Panel>
     {!project && (data || !canRead) && (!canRead || !account.permissions.includes('projects.create') ?
       <NextStep kind="readonly" message="请先申请可读项目、容器主机及项目服务器的访问权限。" /> :
-      <NextStep kind="required" message="启用容器模块并配置容器主机后，请先准备项目环境、服务器引用、SSH 指纹核验和部署目标，再刷新清单。"
+      <NextStep kind="required" message="请先创建项目并接入服务器。核验 SSH 后，选择部署目标并连接 Docker 引擎。"
         action={<><PageLink to="projects" label="前往项目管理" /><PageLink to="ssh" label="核对 SSH 接入" /></>} />)}
     {project && <ProjectView key={project.id + ':' + generation} client={client} project={project} />}
   </div>

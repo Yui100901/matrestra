@@ -28,11 +28,12 @@ func (s *Service) List(ctx context.Context, in api.ContainerQuery) (api.Containe
 			return err
 		}
 		sc := projects.Scope(in.ProjectID)
+		out.CanControl = s.Demand(ctx, tx, "containers.control", sc) == nil
 		out.CanCapture = s.Demand(ctx, tx, "containers.capture", sc) == nil
 		out.CanRestore = s.Demand(ctx, tx, "containers.restore", sc) == nil
 		out.CanImage = s.Demand(ctx, tx, "containers.image", sc) == nil
 		for _, v := range targets.Targets {
-			if host, _, err := s.host(a.Space, v); err == nil && host.ProjectID == in.ProjectID {
+			if host, _, err := s.host(ctx, tx, a.Space, v); err == nil && host.ProjectID == in.ProjectID {
 				out.Targets = append(out.Targets, host)
 			}
 		}
@@ -121,7 +122,8 @@ func (s *Service) display(ctx context.Context, tx *sql.Tx, a access.Subject, o o
 func projectInventory(host api.ContainerHost, v engine.Inventory) api.ContainerInventory {
 	out := api.ContainerInventory{Host: host, Containers: []api.ContainerItem{}, Images: []api.ContainerImage{}, Volumes: []api.ContainerVolume{}}
 	for _, x := range v.Containers {
-		item := api.ContainerItem{ID: x.ID, Name: x.Name, Image: x.Image, State: x.State, Health: x.Health, User: sanitize.Redact(x.User), WorkingDir: sanitize.Redact(x.WorkingDir),
+		item := api.ContainerItem{Ports: append([]string{}, x.Ports...), StartedAt: x.StartedAt, FinishedAt: x.FinishedAt, RestartCount: x.RestartCount, ExitCode: x.ExitCode, AutoRemove: x.AutoRemove,
+			ID: x.ID, Name: x.Name, Image: x.Image, State: x.State, Health: x.Health, User: sanitize.Redact(x.User), WorkingDir: sanitize.Redact(x.WorkingDir),
 			Network: x.Network, Restart: x.Restart, ReadOnly: x.ReadOnly, Privileged: x.Privileged, Arguments: x.Arguments, Environment: x.Environment, Mounts: []api.ContainerMount{}}
 		for _, m := range x.Mounts {
 			item.Mounts = append(item.Mounts, api.ContainerMount{Type: m.Type, Name: m.Name, Destination: m.Destination, Access: m.Access})
@@ -129,7 +131,7 @@ func projectInventory(host api.ContainerHost, v engine.Inventory) api.ContainerI
 		out.Containers = append(out.Containers, item)
 	}
 	for _, i := range v.Images {
-		out.Images = append(out.Images, api.ContainerImage{ID: i.ID, Platform: i.Platform, Tags: append([]string{}, i.Tags...), Digests: append([]string{}, i.Digests...)})
+		out.Images = append(out.Images, api.ContainerImage{ID: i.ID, Platform: i.Platform, Size: i.Size, CreatedAt: i.CreatedAt, Tags: append([]string{}, i.Tags...), Digests: append([]string{}, i.Digests...)})
 	}
 	for _, m := range v.Volumes {
 		out.Volumes = append(out.Volumes, api.ContainerVolume{Name: m.Name, Driver: m.Driver, Local: m.Local})
@@ -142,6 +144,13 @@ func (s *Service) observe(ctx context.Context, ref api.ContainerTarget, point st
 	var p Policy
 	err := s.Run(ctx, "containers.observe", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		var err error
+		if useRegistry && ref.TargetID == "" && point == "containers.image" {
+			b, p, err = s.projectRegistry(ctx, tx, a, ref, true)
+			if err != nil {
+				return err
+			}
+			return s.Audit(ctx, tx, a, "containers.registry_read", ref.ProjectID)
+		}
 		b, p, err = s.bind(ctx, tx, a, ref, point, api.GraphRef{}, useRegistry)
 		if err != nil {
 			return err
@@ -183,10 +192,11 @@ func (s *Service) Inventory(ctx context.Context, in api.ContainerTarget) (api.Co
 }
 
 func (s *Service) private(ctx context.Context, b binding, p Policy, guard Guard, do func(*registry.Client, []byte) error) error {
-	if p.Registry == nil || b.Registry.ReferenceID == "" || b.Host.Stage != "test" {
+	projectOnly := b.Host.TargetID == "" && b.Host.Revision == 0 && p.Engine == "" && p.Fingerprint == ""
+	if p.Registry == nil || (!projectOnly && b.Host.Stage != "test") || b.Registry.Target != "registry."+p.Registry.ID {
 		return access.ErrDenied
 	}
-	return s.Vault.WithConsumer(ctx, b.Actor, p.Registry.Credential, b.Registry, guard, func(secret []byte) error {
+	withRegistry := func(secret []byte) error {
 		c, err := registry.Open(p.Registry.server(), func(ctx context.Context) error { return s.Bus.DB.Write(ctx, guard) })
 		if err != nil {
 			return err
@@ -196,7 +206,14 @@ func (s *Service) private(ctx context.Context, b binding, p Policy, guard Guard,
 			return err
 		}
 		return do(c, secret)
-	})
+	}
+	if p.Registry.managed && p.Registry.Username == "" {
+		return withRegistry(nil)
+	}
+	if b.Registry.ReferenceID == "" {
+		return access.ErrDenied
+	}
+	return s.Vault.WithConsumer(ctx, b.Actor, p.Registry.Credential, b.Registry, guard, withRegistry)
 }
 
 func (s *Service) Resolve(ctx context.Context, in api.RegistryQuery) (api.RegistryPin, error) {
@@ -204,10 +221,21 @@ func (s *Service) Resolve(ctx context.Context, in api.RegistryQuery) (api.Regist
 	defer cancel()
 	var out api.RegistryPin
 	err := s.observe(ctx, in.Target, "containers.image", true, func(b binding, p Policy, guard Guard) error {
+		if (in.Target.TargetID == "" || in.PolicyRevision != 0) && in.PolicyRevision != b.Host.PolicyRevision {
+			return access.ErrConflict
+		}
 		return s.private(ctx, b, p, guard, func(c *registry.Client, password []byte) error {
 			pin, err := c.Resolve(ctx, password, in.Tag)
 			if err != nil {
 				return err
+			}
+			if in.Target.TargetID == "" {
+				platform, err := c.Platform(ctx, password, pin)
+				if err != nil {
+					return err
+				}
+				out = api.RegistryPin{Digest: pin, Platform: platform}
+				return nil
 			}
 			img, err := c.Pull(ctx, password, pin, b.Host.Platform)
 			if err != nil {

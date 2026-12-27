@@ -43,7 +43,8 @@
   {
     "id": "services",
     "migrations": [
-      "001_services.sql"
+      "001_services.sql",
+      "002_networks.sql"
     ],
     "page": {
       "title": "服务监控",

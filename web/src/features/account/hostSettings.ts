@@ -40,6 +40,8 @@ export const hostTerms = (id: string) => id === 'platform' ?
 // A link can select only these public checks, never an arbitrary setting,
 // module, search term or return address supplied by a caller.
 const linkedChecks = new Map([
+  ['extra_networks', '进入服务监控设置内网放行范围'],
+  ['container_hosts', '在容器管理中选择项目和部署目标，检测并接入 Docker 主机'],
   ['git_sources', '登记本空间允许使用的 Git 仓库来源'],
   ['build_hosts', '登记允许执行构建的隔离主机及策略'],
   ['deploy_hosts', '登记允许部署的目标主机及环境策略'],
@@ -84,6 +86,11 @@ export function deploymentChecklist(module: string, check: ModuleCheck) {
     check.code === 'git_sources' ? '进入项目管理 → 选择项目 → 仓库，添加 Git 仓库并保存。' :
       '进入项目管理 → 选择项目 → 服务器，核验 SSH、关联项目并设置' + (check.code === 'build_hosts' ? '构建' : '部署') + '用途。',
     '保存后直接生效。请回到交付页面核对项目和使用权限。',
+  ].join('\n')
+  if (module === 'services' || module === 'containers') return [
+    '在线配置 · ' + setting.name,
+    '当前空间与系统预设 · ' + status(check) + '。' + (check.ready ? setting.yes : setting.no),
+    linkedChecks.get(check.code) + '。保存后直接生效。',
   ].join('\n')
   const step = linkedChecks.get(check.code)
   return [

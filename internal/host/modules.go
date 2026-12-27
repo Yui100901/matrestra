@@ -3,6 +3,7 @@ package host
 import (
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/platform/httpx"
@@ -61,7 +62,13 @@ func mountModules(r chi.Router, m *lifecycle.Manager, checks moduleChecks) {
 			if err == nil {
 				for i, item := range data {
 					if check := checks[item.ID]; check != nil {
-						data[i].Checks = append(data[i].Checks, check()...)
+						// A live space check replaces the same startup check.
+						// Never append a second, cross-space count to the response.
+						for _, value := range check() {
+							if !slices.ContainsFunc(data[i].Checks, func(c api.ModuleCheck) bool { return c.Code == value.Code }) {
+								data[i].Checks = append(data[i].Checks, value)
+							}
+						}
 					}
 				}
 			}

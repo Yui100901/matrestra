@@ -121,7 +121,20 @@ func (s *stagedLayers) metadata(ctx context.Context, v segment) ([]byte, error) 
 // only the verified objects. The same manifest pin works on containerd and
 // on classic Docker stores that expose the config ID instead.
 func StageArchive(ctx context.Context, src io.Reader, id, platform string) (Image, error) {
-	if !Digest(id) || !Platform(platform) {
+	if !Digest(id) {
+		return Image{}, ErrImage
+	}
+	return stageArchive(ctx, src, id, platform)
+}
+
+// StageUpload derives a new local identity from an untrusted docker-save
+// archive. It never takes a repository name or a tag from that archive.
+func StageUpload(ctx context.Context, src io.Reader, platform string) (Image, error) {
+	return stageArchive(ctx, src, "", platform)
+}
+
+func stageArchive(ctx context.Context, src io.Reader, id, platform string) (Image, error) {
+	if !Platform(platform) {
 		return Image{}, ErrImage
 	}
 	s, err := newLayers()
@@ -182,7 +195,7 @@ func StageArchive(ctx context.Context, src io.Reader, id, platform string) (Imag
 		s.layers = append(s.layers, part)
 		m.Layers = append(m.Layers, part.descriptor)
 	}
-	if id == m.Config.Digest {
+	if id == "" || id == m.Config.Digest {
 		img.Manifest, err = json.Marshal(m)
 	} else {
 		img.Manifest, err = s.metadata(ctx, files[blobName(id)])

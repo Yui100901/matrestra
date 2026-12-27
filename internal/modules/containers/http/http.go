@@ -9,6 +9,10 @@ import (
 )
 
 func Mount(r chi.Router, s *app.Service) {
+	mountRegistry(r, s)
+	mountArchives(r, s)
+	r.Post(api.Path("dockerDetect"), httpx.Post(s.DetectDocker))
+	r.Post(api.Path("dockerBind"), httpx.Post(s.BindDocker))
 	r.Post(api.Path("containerReviews"), httpx.Post(s.ContainerReviews))
 	r.Post(api.Path("containerList"), httpx.Post(s.List))
 	r.Post(api.Path("containerInventory"), httpx.Post(s.Inventory))

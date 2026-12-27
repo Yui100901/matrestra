@@ -106,11 +106,37 @@ func health(total int, observations []api.ServiceObservation) (string, int64) {
 	}
 }
 
+// Only publish the location label and measured data in the directory.
+// Network addresses and server identifiers stay in the selected detail.
+func locations(addresses []api.ServiceAddress, latest []api.ServiceObservation) []api.ServiceAddressSummary {
+	out := make([]api.ServiceAddressSummary, len(addresses))
+	for i, a := range addresses {
+		row := api.ServiceAddressSummary{ID: a.ID, Label: a.Label, Source: a.Source, Health: "pending"}
+		for j, sample := range latest {
+			if sample.Target == a.ID {
+				row.Health, _ = health(1, latest[j:j+1])
+				row.Latest = &latest[j]
+				break
+			}
+		}
+		out[i] = row
+	}
+	return out
+}
+
 func (s *Service) List(ctx context.Context) (api.ServicesPage, error) {
 	out := api.ServicesPage{Items: []api.ServiceSummary{}, Sources: []string{"http", "https"}}
 	err := s.Run(ctx, "services.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		allow, err := s.ScopeFilter(ctx, tx, "services.read")
 		if err != nil {
+			return err
+		}
+		canManage, err := s.ScopeFilter(ctx, tx, "services.manage")
+		if err != nil && !errors.Is(err, access.ErrDenied) {
+			return err
+		}
+		canProbe, err := s.ScopeFilter(ctx, tx, "services.probe")
+		if err != nil && !errors.Is(err, access.ErrDenied) {
 			return err
 		}
 		for id := range s.Optional {
@@ -153,6 +179,10 @@ func (s *Service) List(ctx context.Context) (api.ServicesPage, error) {
 				return !slices.ContainsFunc(v.Addresses, func(addr api.ServiceAddress) bool { return addr.ID == o.Target })
 			})
 			summary.Health, summary.LastAt = health(len(v.Addresses), current)
+			summary.Locations = locations(v.Addresses, current)
+			summary.IntervalSeconds = v.IntervalSeconds
+			summary.CanProbe = canProbe != nil && canProbe(contract.Scope(v.ID))
+			summary.CanManage = canManage != nil && canManage(contract.Scope(v.ID))
 			summary.ID, summary.Name, summary.Owner = v.ID, v.Name, v.Owner
 			summary.Addresses, summary.Revision, summary.Enabled = len(v.Addresses), v.Revision, v.Enabled
 			out.Items = append(out.Items, summary)
@@ -203,12 +233,16 @@ func (s *Service) Detail(ctx context.Context, in api.ServiceRef) (api.ServiceDet
 		if err != nil {
 			return err
 		}
-		for _, addr := range out.Policy.Addresses {
-			for _, o := range out.History {
-				if o.Target == addr.ID {
-					out.Latest = append(out.Latest, o)
-					break
-				}
+		// A frequently rechecked location can fill the whole history window.
+		// Look up each current location's last retained observation separately.
+		latest, err := history[api.ServiceObservation](tx.QueryContext(ctx, `SELECT sample FROM service_observations
+ WHERE seq IN (SELECT max(seq) FROM service_observations WHERE space_id=? AND service_id=? GROUP BY target)`, a.Space, in.ID))
+		if err != nil {
+			return err
+		}
+		for _, location := range locations(out.Policy.Addresses, latest) {
+			if location.Latest != nil {
+				out.Latest = append(out.Latest, *location.Latest)
 			}
 		}
 		out.Incidents, err = history[api.ServiceIncident](tx.QueryContext(ctx, "SELECT incident FROM service_incidents WHERE space_id=? AND service_id=? ORDER BY (closed_at=0) DESC,seq DESC LIMIT 60", a.Space, in.ID))

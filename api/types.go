@@ -26,6 +26,14 @@ var Endpoints = []Endpoint{
 	{"containerDecisionPreview", "POST", "/api/v1/containers/decision-preview", ContainerImpact{}, ContainerDecision{}},
 	{"containerReview", "POST", "/api/v1/containers/review", Ticket{}, ContainerReview{}},
 	{"containerApply", "POST", "/api/v1/containers/apply", ContainerOperation{}, ContainerApply{}},
+	{"registryConfig", "POST", "/api/v1/containers/registry/config", RegistryConfig{}, ContainerTarget{}},
+	{"registryTarget", "POST", "/api/v1/containers/registry/target", RegistryRecipient{}, RegistryConfig{}},
+	{"registryReview", "POST", "/api/v1/containers/registry/review", Ticket{}, RegistryConfig{}},
+	{"registryApply", "POST", "/api/v1/containers/registry/apply", Done{}, RegistryApply{}},
+	{"registryTags", "POST", "/api/v1/containers/registry/tags", RegistryTags{}, RegistryTagQuery{}},
+	// The tar stream is the body of the upload request or download response.
+	{"imageArchiveUpload", "POST", "/api/v1/containers/archive/upload", ContainerOperation{}, ImageArchiveInput{}},
+	{"imageArchiveDownload", "POST", "/api/v1/containers/archive/download", BinaryFile{}, ContainerRef{}},
 	{"containerResolve", "POST", "/api/v1/containers/resolve", RegistryPin{}, RegistryQuery{}},
 
 	{"assistantControls", "GET", "/api/v1/ai/controls", AssistantControls{}, nil},
@@ -144,6 +152,8 @@ var Endpoints = []Endpoint{
 	{"graphInvoke", "POST", "/api/v1/engine/invoke", RuleOutcome{}, RuleInvoke{}},
 
 	{"serviceList", "GET", "/api/v1/services", ServicesPage{}, nil},
+	{"serviceNetworks", "GET", "/api/v1/services/networks", ServiceNetworks{}, nil},
+	{"serviceNetworksApply", "POST", "/api/v1/services/networks/apply", ServiceNetworks{}, ServiceNetworkChange{}},
 	{"serviceWeek", "POST", "/api/v1/services/week", ScheduleWeek{}, WeekQuery{}},
 	{"serviceDetail", "POST", "/api/v1/services/detail", ServiceDetail{}, ServiceRef{}},
 	{"servicePreview", "POST", "/api/v1/services/preview", ServiceImpact{}, ServicePolicy{}},
@@ -157,6 +167,11 @@ var Endpoints = []Endpoint{
 	{"sshReview", "POST", "/api/v1/ssh/review", Ticket{}, SSHReview{}},
 	{"sshApply", "POST", "/api/v1/ssh/apply", SSHBinding{}, SSHApply{}},
 	{"sshProbe", "POST", "/api/v1/ssh/probe", SSHResult{}, SSHRef{}},
+	{"sshServiceList", "POST", "/api/v1/ssh/services", SystemUnits{}, NodeRef{}},
+	{"sshServiceReview", "POST", "/api/v1/ssh/services/review", Ticket{}, UnitCommand{}},
+	{"sshServiceControl", "POST", "/api/v1/ssh/services/control", Done{}, UnitApply{}},
+	{"dockerDetect", "POST", "/api/v1/containers/detect", DockerBinding{}, ContainerTarget{}},
+	{"dockerBind", "POST", "/api/v1/containers/bind", Done{}, DockerBinding{}},
 	{"sshCollect", "POST", "/api/v1/ssh/collect", SSHCollection{}, SSHRef{}},
 
 	{"projectSearch", "POST", "/api/v1/projects/search", ProjectPage{}, ProjectQuery{}},

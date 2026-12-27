@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 
 	"github.com/Yui100901/matrestra/api"
 	containers "github.com/Yui100901/matrestra/internal/modules/containers/app"
@@ -42,7 +43,8 @@ func (p *featurePorts) shareContainerLogs(s *containers.Service) {
 			return reader.Identity(), err
 		},
 		Read: func(ctx context.Context, c logs.Collection, cur contract.Cursor, guard func(context.Context, *sql.Tx) error) (contract.Batch, error) {
-			if cur != (contract.Cursor{}) && cur.Epoch != c.Source.Selector {
+			byName := strings.HasPrefix(c.Source.Selector, "name:")
+			if !byName && cur != (contract.Cursor{}) && cur.Epoch != c.Source.Selector {
 				return contract.Batch{}, access.ErrDenied
 			}
 			var reader containers.LogReader
@@ -60,7 +62,7 @@ func (p *featurePorts) shareContainerLogs(s *containers.Service) {
 			if err != nil {
 				return contract.Batch{}, err
 			}
-			page, err := reader.Read(ctx, engine.LogPosition{Stamp: cur.Bookmark, Count: cur.Offset}, guard)
+			page, err := reader.Read(ctx, engine.LogPosition{Epoch: cur.Epoch, Stamp: cur.Bookmark, Count: cur.Offset}, guard)
 			if errors.Is(err, transport.ErrNetwork) || errors.Is(err, context.DeadlineExceeded) {
 				return contract.Batch{}, logs.ErrOffline
 			}
@@ -68,6 +70,12 @@ func (p *featurePorts) shareContainerLogs(s *containers.Service) {
 				return contract.Batch{}, err
 			}
 			b := contract.Batch{More: page.More, Next: contract.Cursor{Epoch: c.Source.Selector, Bookmark: page.Next.Stamp, Offset: page.Next.Count}}
+			if byName {
+				b.Next.Epoch = page.Next.Epoch
+				if cur.Epoch != "" && b.Next.Epoch != cur.Epoch {
+					b.Notice = "rotation"
+				}
+			}
 			if page.Gap {
 				b.Notice = "gap"
 			}

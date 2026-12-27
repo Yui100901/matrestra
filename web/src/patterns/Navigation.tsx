@@ -3,7 +3,9 @@ import { createContext, useContext, type ReactNode } from 'react'
 import { Button } from 'antd'
 import type { Filters, ListMemory } from './visits'
 
-export type Destination = { id: string; label: string; href: string; icon: ReactNode; section?: string; nodeTarget?: string[] }
+import type { Entry } from '../features/packages/core'
+
+export type Destination = { ServiceRuntime?: Entry['ServiceRuntime']; id: string; label: string; href: string; icon: ReactNode; section?: string; nodeTarget?: string[] }
 export type WorkspaceSelection = {
   project?: string | null
   calendar?: Filters['calendar']

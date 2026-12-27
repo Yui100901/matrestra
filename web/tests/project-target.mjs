@@ -112,7 +112,7 @@ try {
       await button(page, other.name).click()
       await at(page, other)
       const copy = await page.context().newPage()
-      for (const name of ['仓库', '环境变量', ...(tag === 'complete' ? ['场景与操作', '容器与应用迁移'] : []), '项目管理']) {
+      for (const name of ['仓库', '环境变量', ...(tag === 'complete' ? ['场景与操作', '容器管理', '镜像管理'] : []), '项目管理']) {
         if (name === '环境变量') {
           await section(name).click()
           await text(page, other.name + ' / 项目默认').waitFor()

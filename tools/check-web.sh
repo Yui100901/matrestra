@@ -11,6 +11,10 @@ if [[ $suite != web-integration ]]; then
   node tools/device-vectors.mjs
 fi
 go run ./tools/executors
+# Build one host per assembly. Never carry it over to another checkout.
+test_bins=$(mktemp -d)
+export MATRESTRA_TEST_BIN_DIR="$test_bins"
+trap 'rm -rf -- "$test_bins"' EXIT
 cd web
 npm ci --no-audit --no-fund
 
@@ -71,7 +75,7 @@ if [[ $suite != web ]]; then
     MATRESTRA_TEST_RELEASE_WEB="$tag" go test -count=1 -run '^TestReleaseConsole$' ../internal/host
   done
   for tag in containers complete; do
-    MATRESTRA_TEST_CONTAINER_WEB="$tag" go test -count=1 -run '^TestContainerConsole$' ../internal/host
+    MATRESTRA_TEST_CONTAINER_WEB="$tag" go test -count=1 -run '^TestContainer(Console|ImageConsole)$' ../internal/host
   done
   MATRESTRA_TEST_CONTAINER_WEB=complete go test -count=1 -tags complete -run '^TestContainerLogConsole$' ../internal/host
 fi

@@ -36,6 +36,10 @@ func containerConsole(t *testing.T, tag, stage string) {
 	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Second)
 	defer cancel()
 	h := newContainerLab(t, stage)
+	var restart *restartFixture
+	if stage == "test" {
+		restart, _ = enableRestartFixture(t, h)
+	}
 	r := router(func() bool { return true })
 	mountIdentity(ctx, r, h.s, h.Manager, nil)
 	api := r.With(iamhttp.Protect(h.s))
@@ -72,6 +76,9 @@ func containerConsole(t *testing.T, tag, stage string) {
 	<-done
 	if err != nil {
 		t.Fatalf("console %s: %v\n%s", tag, err, data)
+	}
+	if restart != nil && restart.writes != 1 {
+		t.Fatal("expected one confirmed restart")
 	}
 	if h.runtime.captures != 1 || h.runtime.restores != 1 {
 		t.Fatal("expected one capture and one restore")

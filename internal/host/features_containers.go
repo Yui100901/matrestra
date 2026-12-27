@@ -4,10 +4,12 @@ package host
 
 import (
 	"context"
+	"database/sql"
 	"os"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/host/containersteps"
 	"github.com/Yui100901/matrestra/internal/modules/containers/app"
 	containershttp "github.com/Yui100901/matrestra/internal/modules/containers/http"
@@ -22,6 +24,20 @@ func mountContainers(ctx context.Context, r chi.Router, rt access.Runtime, init 
 		return err
 	}
 	init.checks.snapshot("containers", configured("container_hosts", len(policies)))
+	if init.spaceChecks != nil {
+		init.spaceChecks["containers"] = func(ctx context.Context, tx *sql.Tx, space string) ([]api.ModuleCheck, error) {
+			var n int
+			if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM containers_hosts WHERE space_id=?", space).Scan(&n); err != nil {
+				return nil, err
+			}
+			for _, p := range policies {
+				if p.Space == space {
+					n++
+				}
+			}
+			return []api.ModuleCheck{configured("container_hosts", n)}, nil
+		}
+	}
 	key, err := rt.Bus.DB.Subkey(ctx, init.master, app.KeyPurpose)
 	if err != nil {
 		return err

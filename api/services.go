@@ -1,5 +1,15 @@
 package api
 
+type ServiceNetworks struct {
+	Revision  int64    `json:"revision"`
+	Networks  []string `json:"networks"`
+	Installed int      `json:"installed"`
+}
+type ServiceNetworkChange struct {
+	Revision int64    `json:"revision"`
+	Networks []string `json:"networks"`
+}
+
 type ServiceAddress struct {
 	SourceRevision int64  `json:"sourceRevision"`
 	ID             string `json:"id"`
@@ -24,8 +34,9 @@ type ServicePolicy struct {
 	Addresses       []ServiceAddress `json:"addresses"`
 }
 type ServiceRef struct {
-	ID       string `json:"id"`
-	Revision int64  `json:"revision"`
+	ID        string `json:"id"`
+	Revision  int64  `json:"revision"`
+	AddressID string `json:"addressId,omitempty"`
 }
 type ServiceIncidentChange struct {
 	Current       ServiceIncident `json:"current"`
@@ -81,16 +92,27 @@ type ServiceEvent struct {
 	Cause      string `json:"cause"`
 	Muted      bool   `json:"muted"`
 }
+type ServiceAddressSummary struct {
+	ID     string              `json:"id"`
+	Label  string              `json:"label"`
+	Source string              `json:"source"`
+	Health string              `json:"health"`
+	Latest *ServiceObservation `json:"latest,omitempty"`
+}
 type ServiceSummary struct {
-	ID        string `json:"id"`
-	Revision  int64  `json:"revision"`
-	Name      string `json:"name"`
-	Owner     string `json:"owner"`
-	Enabled   bool   `json:"enabled"`
-	Addresses int    `json:"addresses"`
-	Alerts    int    `json:"alerts"`
-	Health    string `json:"health"`
-	LastAt    int64  `json:"lastAt"`
+	ID              string                  `json:"id"`
+	Revision        int64                   `json:"revision"`
+	Name            string                  `json:"name"`
+	Owner           string                  `json:"owner"`
+	Enabled         bool                    `json:"enabled"`
+	Addresses       int                     `json:"addresses"`
+	Alerts          int                     `json:"alerts"`
+	Health          string                  `json:"health"`
+	LastAt          int64                   `json:"lastAt"`
+	Locations       []ServiceAddressSummary `json:"locations"`
+	IntervalSeconds int                     `json:"intervalSeconds"`
+	CanProbe        bool                    `json:"canProbe"`
+	CanManage       bool                    `json:"canManage"`
 }
 type ServicesPage struct {
 	Items   []ServiceSummary `json:"items"`

@@ -5,8 +5,9 @@ import type { Client } from '../../api/client'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import Sensitive from '../../patterns/Sensitive'
+import { ArchiveDownload } from './ImageTools'
 import { Panel } from '../../ui'
-import { active, Code, HostFacts, Mounts, stamp, Summary } from './Common'
+import { active, Code, HostFacts, kind, Mounts, stamp, status, Summary } from './Common'
 import s from '../../patterns/Fields.module.css'
 
 const actions: Record<string, string> = {
@@ -19,6 +20,8 @@ const warnings: Record<string, string> = {
   abandon: '解除主机操作锁。现场数据与容器将原样保留。请先通过独立渠道确认旧任务已经停止。',
 }
 const outcomes: Record<string, string> = {
+  image_changed: '镜像或标签已改变，请重新预览。',
+  process_changed: '容器在预览后改变或已不可用，未发出启停指令。请重新读取清单。',
   stale_or_denied: '权限、目标、有效期或策略已变化，请重新预览。',
   invalid_package: '应用包完整性或来源核验失败，请检查备份。',
   postcheck_failed: '完成时的授权核验未通过，请核对现场。',
@@ -26,10 +29,24 @@ const outcomes: Record<string, string> = {
   lost_receipt: '未取得可信的完成回执，操作可能已部分生效。请先核对主机，避免重复写入。',
 }
 const needsComment = (action: string) => ['approve', 'reject', 'abandon'].includes(action)
-const impact = (v: ContainerOperation) => v.kind === 'capture'
+const runtimeImpact: Record<string, string> = {
+  untag: '仅移除指定本地标签。执行前会重新核对全部标签和引用的镜像。',
+  deploy: '使用镜像默认配置创建隔离测试容器并等待健康检查。根文件系统只读，无网络、端口映射和额外挂载。',
+  tag: '为选定的镜像添加新标签，保留原有标签。',
+  remove: '将删除所选镜像及其唯一标签。若容器仍在引用或镜像已变化，操作将停止。删除后无法撤销。',
+  export: '将镜像导出为项目内的加密镜像包，完成后可下载或导入其他服务器。',
+  import: '将核验过的镜像包加载到此服务器。导入不会自动创建或启动容器。',
+  pull: '按清单摘要从已配置的仓库拉取镜像并加载到服务器。',
+  push: '将选定镜像推送到所示仓库和标签。请确认覆盖标签的影响。',
+  start: '将在目标主机启动已有容器，沿用原镜像、网络与挂载配置。',
+  stop: '停止容器将中断服务。Docker 最多等待 15 秒，超时会强制终止进程。容器与挂载保留。',
+  restart: '重启期间服务会短暂中断。Docker 最多等待 15 秒，超时会强制终止旧进程。',
+}
+const impact = (v: ContainerOperation) => runtimeImpact[v.kind] ?? (v.kind === 'capture'
   ? (v.stop ? '执行会停止源容器。' : '源容器已停止。') + '检查写入者后导出镜像、运行配置和卷数据。源容器不会自动重启。'
-  : '执行会导入固定镜像、创建新卷并启动隔离容器。健康检查未通过时须人工核对。'
+  : '执行会导入固定镜像、创建新卷并启动隔离容器。健康检查未通过时须人工核对。')
 function factsTitle(v: ContainerOperation, action: string) {
+  if (action === 'execute' && runtimeImpact[v.kind]) return kind[v.kind]!
   if (action === 'execute') return v.kind === 'capture' ? '停写并打包' : '执行恢复'
   return actions[action] ?? action
 }
@@ -39,7 +56,7 @@ function Facts({ item: v }: { item: ContainerOperation }) {
   return <div className={s.stack}>
     <div className={s.note}>
       <Summary item={v} />
-      <div>申请人 {v.applicant}{transfer && ' · 有效期至 ' + stamp(v.expiresAt)}</div>
+      <div>申请人 {v.applicant}{(transfer || !!runtimeImpact[v.kind]) && v.expiresAt > 0 && ['preview', 'approved', 'pending'].includes(v.state) && ' · 有效期至 ' + stamp(v.expiresAt)}</div>
       {v.reason && <div>理由与安排　{v.reason}</div>}
       {v.approver && <div>审批人 {v.approver} · {v.comment}</div>}
       {v.finishedAt > 0 && <div>结束时间　{stamp(v.finishedAt)}</div>}
@@ -48,7 +65,8 @@ function Facts({ item: v }: { item: ContainerOperation }) {
       <Code label="源引擎" value={v.originEngine} />
     </div>}
     <HostFacts host={v.host} />
-    {transfer && ['preview', 'pending', 'approved'].includes(v.state) && <Alert type="warning" title={impact(v)} />}
+    {v.beforeState && <div>操作前 {status[v.beforeState] ?? v.beforeState}{v.afterState && ' → 核验结果 ' + (status[v.afterState] ?? v.afterState)}</div>}
+    {(transfer || !!runtimeImpact[v.kind]) && ['preview', 'pending', 'approved'].includes(v.state) && <Alert type="warning" title={impact(v)} />}
     {v.kind === 'capture' && v.state === 'success' && <Alert type="info" title="应用包已加密保存，源容器保持停止。" />}
     {v.health && <Alert type={v.health === 'healthy' ? 'success' : 'warning'} title={'容器健康状态 · ' + v.health} />}
     {v.outcome && v.outcome !== 'verified' && <Alert type={v.state === 'abandoned' ? 'info' : 'warning'}
@@ -62,14 +80,14 @@ function Facts({ item: v }: { item: ContainerOperation }) {
       <Code label={v.kind === 'build' ? '原件摘要' : '包摘要'} value={v.kind === 'deploy' ? '' : v.digest} />
       {v.bytes > 0 && <div className={s.muted}>包大小　{v.bytes.toLocaleString()} 字节</div>}
       <Code label="执行图运行" value={v.runId} />
-      <Code label="推送标签" value={v.registryTag} />
+      <Code label={['tag', 'untag'].includes(v.kind) ? '本地标签' : '仓库标签'} value={v.registryTag} />
     </div>
     {transfer && <div><strong>{v.kind === 'restore' ? '源卷 → 目标卷' : '打包范围'}</strong><Mounts items={v.mounts} /></div>}
   </div>
 }
 
-export default function RecordView({ client, item: v, back, reload, restore }: {
-  client: Client, item: ContainerOperation, back: () => void, reload: () => void, restore?: () => void
+export default function RecordView({ client, item: v, back, reload, restore, quick, consumed }: {
+  client: Client, item: ContainerOperation, quick: boolean, consumed: () => void, back: () => void, reload: () => void, restore?: () => void
 }) {
   const [comment, edit] = useState('')
   const [plan, confirm] = useState<{ change: ContainerDecision; impact: ContainerImpact }>()
@@ -81,6 +99,11 @@ export default function RecordView({ client, item: v, back, reload, restore }: {
     const timer = window.setTimeout(reload, 2000)
     return () => window.clearTimeout(timer)
   }, [v, change, reload])
+  useEffect(() => {
+    if (!quick) return
+    consumed()
+    if (runtimeImpact[v.kind] && v.state === 'preview' && v.actions.includes('execute')) prepare('execute')
+  }, [quick])
   const needsInput = v.actions.some(needsComment)
   const label = v.actions.includes('abandon') ? '现场处置说明' : '审批意见'
   async function save(change: ContainerDecision, token?: string) {
@@ -109,6 +132,7 @@ export default function RecordView({ client, item: v, back, reload, restore }: {
           onClick={() => prepare(action)}>
           {factsTitle(v, action)}
         </Button>)}
+        {v.kind === 'export' && v.state === 'success' && v.packageId && <ArchiveDownload client={client} item={v} />}
         {restore && <Button type="primary" onClick={restore}>恢复到新主机</Button>}
         <Button disabled={busy} onClick={reload}>刷新状态</Button>
       </div>

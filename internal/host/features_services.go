@@ -4,6 +4,7 @@ package host
 
 import (
 	"context"
+	"database/sql"
 	"os"
 
 	"github.com/go-chi/chi/v5"
@@ -26,6 +27,15 @@ func mountServices(ctx context.Context, r chi.Router, rt access.Runtime, init st
 		return err
 	}
 	init.checks.snapshot("services", api.ModuleCheck{Code: "direct_http", Ready: true}, configured("extra_networks", len(direct.Allowed)))
+	if init.spaceChecks != nil {
+		init.spaceChecks["services"] = func(ctx context.Context, tx *sql.Tx, space string) ([]api.ModuleCheck, error) {
+			n, err := s.NetworkCount(ctx, tx, space)
+			if err != nil {
+				return nil, err
+			}
+			return []api.ModuleCheck{{Code: "direct_http", Ready: true}, configured("extra_networks", n)}, nil
+		}
+	}
 	if sink, ok := any(init.ports).(interface{ shareServices(*services.Service) }); ok {
 		sink.shareServices(s)
 	}

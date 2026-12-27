@@ -17,6 +17,9 @@ type generator struct {
 }
 
 func (g *generator) describe(t reflect.Type) string {
+	if t == reflect.TypeOf(api.BinaryFile{}) {
+		return "Blob"
+	}
 	switch t.Kind() {
 	case reflect.Struct:
 		if t.Name() == "" {

@@ -31,7 +31,7 @@ const guides = new Map<string, Guide>([
   ['ssh', guide('SSH 主机连接', '绑定连接、核验指纹并授权远程操作', 'ssh', 'nodes')],
   ['engine', guide('流程引擎', '编辑和发布执行图，手动启动、定时触发并查看任务', 'engine', 'tasks', 'calendar')],
   ['delivery', guide('代码交付', '在项目中管理仓库、执行链、产物和部署', 'projects', 'tasks')],
-  ['containers', guide('容器与迁移', '按目标安排容器部署和应用迁移', 'containers')],
+  ['containers', guide('容器与镜像', '管理容器、镜像仓库、离线镜像和应用迁移', 'containers', 'images')],
   ['services', guide('服务监控', 'HTTP 探测、采集来源、健康记录和维护时段', 'services', 'calendar')],
   ['logs', guide('集中日志', '查询和跟随可读的主机或服务日志', 'logs')],
   ['ops', guide('批量运维', '按批执行主机操作，安排定时计划和维护窗口', 'ops', 'calendar')],

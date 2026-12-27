@@ -11,12 +11,14 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/Yui100901/matrestra/internal/modules/containers/domain"
+	"github.com/Yui100901/matrestra/internal/platform/egress"
 )
 
 var (
@@ -29,6 +31,10 @@ var (
 type Server struct {
 	Host, Repository, Username string
 	CA                         []byte
+	// Console entries use the egress guard. Environment entries retain their
+	// installation-specific trust and network setup.
+	Managed   bool
+	PrivateIP string
 }
 
 type Client struct {
@@ -41,7 +47,7 @@ type Client struct {
 func Open(s Server, guard func(context.Context) error) (*Client, error) {
 	u, err := url.Parse("https://" + s.Host)
 	if err != nil || u.Host != s.Host || u.User != nil || u.Hostname() == "" || u.Path != "" || u.RawQuery != "" ||
-		!repository.MatchString(s.Repository) || len(s.Repository) > 255 || len(s.Username) == 0 || len(s.Username) > 256 ||
+		!repository.MatchString(s.Repository) || len(s.Repository) > 255 || (len(s.Username) == 0 && !s.Managed) || len(s.Username) > 256 ||
 		strings.ContainsAny(s.Username, ":\r\n\x00") || guard == nil {
 		return nil, ErrRegistry
 	}
@@ -52,8 +58,20 @@ func Open(s Server, guard func(context.Context) error) (*Client, error) {
 			return nil, ErrRegistry
 		}
 	}
+	transport := &http.Transport{TLSClientConfig: cfg, DisableCompression: true, IdleConnTimeout: 15 * time.Second, MaxResponseHeaderBytes: 32768}
+	if s.Managed {
+		d := egress.Dialer{}
+		if s.PrivateIP != "" {
+			ip, err := netip.ParseAddr(s.PrivateIP)
+			if err != nil || !ip.Is4() || !ip.IsPrivate() {
+				return nil, ErrRegistry
+			}
+			d.Allowed = []netip.Prefix{netip.PrefixFrom(ip, 32)}
+		}
+		transport.DialContext = d.DialContext
+	}
 	return &Client{origin: u, prefix: "/v2/" + s.Repository + "/", user: s.Username, guard: guard, client: &http.Client{
-		Transport: &http.Transport{TLSClientConfig: cfg, DisableCompression: true, IdleConnTimeout: 15 * time.Second},
+		Transport: transport,
 		Timeout:   2 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}, nil
 }
@@ -62,7 +80,19 @@ func (c *Client) Close() { c.client.CloseIdleConnections() }
 
 // Never return raw network errors, upload URLs, auth challenges or bodies.
 func (c *Client) open(ctx context.Context, password []byte, method, path, mime string, body io.Reader, size int64, status int) (*http.Response, error) {
-	if len(password) < 1 || len(password) > 65536 || !strings.HasPrefix(path, "/v2/") {
+	resp, err := c.send(ctx, password, method, path, mime, body, size)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != status {
+		resp.Body.Close()
+		return nil, ErrRegistry
+	}
+	return resp, nil
+}
+
+func (c *Client) send(ctx context.Context, password []byte, method, path, mime string, body io.Reader, size int64) (*http.Response, error) {
+	if (len(password) == 0) != (c.user == "") || c.user == "" && method != http.MethodGet || len(password) > 65536 || !strings.HasPrefix(path, "/v2/") {
 		return nil, ErrRegistry
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.origin.String()+path, body)
@@ -79,13 +109,11 @@ func (c *Client) open(ctx context.Context, password []byte, method, path, mime s
 	if err = c.guard(ctx); err != nil {
 		return nil, err
 	}
-	req.SetBasicAuth(c.user, string(password))
+	if c.user != "" {
+		req.SetBasicAuth(c.user, string(password))
+	}
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return nil, ErrRegistry
-	}
-	if resp.StatusCode != status {
-		resp.Body.Close()
 		return nil, ErrRegistry
 	}
 	return resp, nil
@@ -117,14 +145,35 @@ func (c *Client) Login(ctx context.Context, password []byte) error {
 
 // Resolution is only for preview. Execution always GETs by immutable digest.
 func (c *Client) Resolve(ctx context.Context, password []byte, ref string) (string, error) {
+	pin, err := c.ResolveOptional(ctx, password, ref)
+	if err == nil && pin == "" {
+		return "", ErrRegistry
+	}
+	return pin, err
+}
+
+// ResolveOptional distinguishes a verified missing tag from every other
+// failure, so that a denied read can never authorize replacement.
+func (c *Client) ResolveOptional(ctx context.Context, password []byte, ref string) (string, error) {
 	if !ValidTag(ref) {
 		return "", ErrRegistry
 	}
-	h, data, err := c.request(ctx, password, "GET", c.prefix+"manifests/"+ref, "", nil, http.StatusOK, domain.MaxMeta)
+	resp, err := c.send(ctx, password, "GET", c.prefix+"manifests/"+ref, "", nil, 0)
 	if err != nil {
 		return "", err
 	}
-	pin := h.Get("Docker-Content-Digest")
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return "", nil
+	}
+	if resp.StatusCode != http.StatusOK || resp.ContentLength > domain.MaxMeta {
+		return "", ErrRegistry
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, domain.MaxMeta+1))
+	if err != nil {
+		return "", ErrRegistry
+	}
+	pin := resp.Header.Get("Docker-Content-Digest")
 	if _, err := domain.ParseManifest(data, pin); err != nil {
 		return "", ErrRegistry
 	}
@@ -195,6 +244,19 @@ func (c *Client) pushBlob(ctx context.Context, password []byte, d domain.Descrip
 }
 
 func (c *Client) Push(ctx context.Context, password []byte, ref string, img domain.Image, p domain.Pin) error {
+	return c.push(ctx, password, ref, img, p, nil)
+}
+
+// PushChecked also verifies the approved destination after uploading blobs.
+// An empty previous digest requires the tag to remain absent.
+func (c *Client) PushChecked(ctx context.Context, password []byte, ref string, img domain.Image, p domain.Pin, previous string) error {
+	if previous != "" && !domain.Digest(previous) {
+		return ErrRegistry
+	}
+	return c.push(ctx, password, ref, img, p, &previous)
+}
+
+func (c *Client) push(ctx context.Context, password []byte, ref string, img domain.Image, p domain.Pin, previous *string) error {
 	if !ValidTag(ref) {
 		return ErrRegistry
 	}
@@ -206,6 +268,12 @@ func (c *Client) Push(ctx context.Context, password []byte, ref string, img doma
 	m, err := domain.ParseManifest(img.Manifest, p.Manifest)
 	if err != nil {
 		return ErrRegistry
+	}
+	if previous != nil {
+		live, err := c.ResolveOptional(ctx, password, ref)
+		if err != nil || live != *previous {
+			return ErrRegistry
+		}
 	}
 	h, _, err := c.request(ctx, password, "PUT", c.prefix+"manifests/"+ref, m.MediaType, img.Manifest, http.StatusCreated, 4096)
 	if err != nil || h.Get("Docker-Content-Digest") != p.Manifest {
