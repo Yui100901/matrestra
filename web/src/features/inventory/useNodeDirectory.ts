@@ -14,7 +14,7 @@ const statuses: Record<string, string> = {
 const sshLabels: Record<string, string> = {
   unconfigured: 'SSH 未配置', unverified: '等待观测指纹', pending: '待核验指纹', trusted: '指纹已信任',
   changed: '指纹变化，已阻断', stale: '接入配置已失效', connected: '上次测试通过',
-  unreachable: '连接超时或不可达', authentication_failed: '认证失败',
+  unreachable: '连接超时或不可达', authentication_failed: '认证失败', credential_expired: '凭据版本不可用',
 }
 type Summary = { state: string; label: string; at?: number }
 function summary(n: Node, ssh: SSHStatus | undefined, device: Device | undefined, now: number): Summary {

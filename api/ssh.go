@@ -33,11 +33,13 @@ type SSHVerification struct {
 	Revision int64       `json:"revision"`
 }
 type SSHDetail struct {
-	ProbeStatus string            `json:"probeStatus,omitempty"`
-	ProbedAt    int64             `json:"probedAt,omitempty"`
-	Actions     []string          `json:"actions"`
-	Binding     SSHBinding        `json:"binding"`
-	History     []SSHVerification `json:"history"`
+	StaleCredential bool              `json:"staleCredential,omitempty"`
+	ReferenceReady  bool              `json:"referenceReady,omitempty"`
+	ProbeStatus     string            `json:"probeStatus,omitempty"`
+	ProbedAt        int64             `json:"probedAt,omitempty"`
+	Actions         []string          `json:"actions"`
+	Binding         SSHBinding        `json:"binding"`
+	History         []SSHVerification `json:"history"`
 }
 type SSHStatus struct {
 	NodeID       string `json:"nodeId"`

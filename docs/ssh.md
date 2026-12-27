@@ -4,7 +4,7 @@
 
 从仓库根目录运行 `CGO_ENABLED=0 go build -trimpath -tags ssh -o out/matrestra ./cmd/matrestra`。在 `web` 运行 `npm ci` 和 `npm run build:ssh`，启动时指定 `--web-dir web/dist-ssh`。按[身份与会话](identity.md)初始化，启用 `catalog`、`nodes`、`vault`、`ssh`。无需安装项目、设备代理、授权中心、编排或运维模块。升级时按[角色说明](roles.md)复核委派上限。
 
-从「节点清单」或「SSH 主机连接」选择「登记服务器」，预选内置类型，填写地址和端口，或只填名称先建档。保存后在节点详情补充或核对 SSH 端点。复制端点标识给[凭据管理员](vault.md)，使用连接用途、连接类别，目标填这个标识。每位操作人都需要本人当前成员修订的有效引用。使用专用低权限账号、限定来源和主机侧权限，管理界面通过 HTTPS 访问，禁止记录接口请求体。
+从「节点清单」或「SSH 主机连接」选择「登记服务器」，预选内置类型，填写地址和端口，或只填名称先建档。保存后点「继续 SSH 接入」。旧节点可从「SSH 主机连接」点「前往 SSH 接入」，或从节点详情点「查看 SSH 接入」。维护员可就地补充地址和端口，复用或编辑现有端点。没有连接引用时，请[凭据管理员](vault.md)选择服务器和端点分配引用。有管理权限的成员可点「为此端点分配引用」，核对使用人，点「填入来源页的目标」和「返回 SSH 接入」，无需复制内部编号。每位操作人都需要本人当前成员修订的有效引用。使用专用低权限账号、限定来源和主机侧权限，管理界面通过 HTTPS 访问，禁止记录接口请求体。
 
 | 操作 | 需要的授权 |
 | --- | --- |
@@ -15,7 +15,7 @@
 | 发起一次只读连通测试 | 另需 `ssh.probe`、`vault.use` 和本人的同版本引用 |
 | 由业务模块执行其受限操作 | 另需 `ssh.use`、`vault.use`、本人引用与该操作全部业务权限 |
 
-在「节点详情」查看当前绑定端点、观测和信任的指纹，以及最近一次主动连通测试的结果与时间。历史测试成功不代表现在一定可达。更换配置后清除旧测试记录，节点修订失配时隐藏旧结果。读取摘要不会探测主机或读取凭据引用列表。点「查看 SSH 接入」后按授权继续配置或测试。
+在「节点详情」查看当前绑定端点、观测和信任的指纹，以及最近一次主动连通测试的结果与时间。历史测试成功不代表现在一定可达。更换配置后清除旧测试记录，节点修订失配、凭据轮换或暂停时隐藏旧结果。只有本人引用有效才可发起测试。读取摘要不会探测主机或读取凭据引用列表。点「查看 SSH 接入」后按授权继续配置或测试。
 
 ## 初次接入与恢复
 
@@ -29,6 +29,6 @@
 
 ## 验证
 
-`go test ./internal/modules/ssh/... ./internal/host -run 'TestHostSSH|TestReadOnlyAndHostChange|TestCancelDuringHandshake'` 覆盖真实回环协议交互、并发保存、未信任与换钥阻断、凭据撤权和轮换、成员隔离、端点变化和连接关闭。在 `web` 构建 ssh 与 complete 后运行 `node tests/ssh.mjs`，用普通成员及已绑定验证器的安装管理员验证直接保存、取消和确认替换、首次核验与指纹变化。临时回环主机拒绝所有登录。
+`go test ./internal/modules/ssh/... ./internal/host -run 'TestHostSSH|TestReadOnlyAndHostChange|TestCancelDuringHandshake'` 覆盖真实回环协议交互、并发保存、未信任与换钥阻断、凭据撤权和轮换、成员隔离、端点变化和连接关闭。在 `web` 构建 ssh 与 complete 后运行 `node tests/ssh.mjs`，用普通成员及已绑定验证器的安装管理员验证直接保存、取消和确认替换、首次核验与指纹变化。临时回环主机拒绝所有登录。另用本机隔离的测试服务核对换钥、超时恢复、撤权与只读测试的会话通道计数。无需连接真实主机。
 
 实机验证为可选项。通过受限的临时环境注入 `MATRESTRA_TEST_SSH_ADDRESS`（含端口）、`MATRESTRA_TEST_SSH_USER`、`MATRESTRA_TEST_SSH_PASSWORD` 和从独立可信来源获取的 `MATRESTRA_TEST_SSH_PIN`。运行 `go test -count=1 ./internal/host ./internal/modules/ssh/transport -run TestOptInHost` 后清除环境。该测试使用临时本地数据库，不在远端落盘或安装服务。

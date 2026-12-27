@@ -38,6 +38,10 @@ func (s *Service) Statuses(ctx context.Context) ([]api.SSHStatus, error) {
 		if len(out) == 0 {
 			return nil
 		}
+		current, err := s.Vault.ConnectionVersions(ctx, tx, a.Space, "")
+		if err != nil {
+			return err
+		}
 		rows, err := tx.QueryContext(ctx, `SELECT node_id,binding,probe_status,probed_at FROM ssh_bindings WHERE space_id=?`, a.Space)
 		if err != nil {
 			return err
@@ -60,6 +64,13 @@ func (s *Service) Statuses(ctx context.Context) ([]api.SSHStatus, error) {
 			}
 			if b.NodeID != id || b.NodeRevision != out[i].NodeRevision {
 				out[i].State = "stale"
+				continue
+			}
+			if current[b.CredentialID] != b.Version {
+				out[i].State = "credential_expired"
+				if b.State == "changed" {
+					out[i].State = "changed"
+				}
 				continue
 			}
 			out[i].State, out[i].ProbeStatus, out[i].ProbedAt = b.State, status, at

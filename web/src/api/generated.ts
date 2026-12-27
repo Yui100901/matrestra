@@ -1780,6 +1780,8 @@ export interface SSHVerification {
   revision: number;
 }
 export interface SSHDetail {
+  staleCredential?: boolean;
+  referenceReady?: boolean;
   probeStatus?: string;
   probedAt?: number;
   actions: Array<string>;
