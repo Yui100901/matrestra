@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/denial"
 )
 
 // Role binds the selected node to a verified SSH identity. A non-empty
@@ -61,7 +61,7 @@ func query(ctx context.Context, tx *sql.Tx, where, key string) ([]Role, error) {
 			return nil, err
 		}
 		if !r.valid() {
-			return nil, access.ErrDenied
+			return nil, denial.ErrDenied
 		}
 		out = append(out, r)
 	}
@@ -80,7 +80,7 @@ func Resolve(ctx context.Context, tx *sql.Tx, installed []Role, space, node, pin
 	for _, r := range roles {
 		for _, old := range installed {
 			if !r.compatible(old) {
-				return false, Host{}, access.ErrDenied
+				return false, Host{}, denial.ErrDenied
 			}
 		}
 		if r.Space == space && r.NodeID == node && r.User == user {
@@ -103,7 +103,7 @@ func Resolve(ctx context.Context, tx *sql.Tx, installed []Role, space, node, pin
 
 func Save(ctx context.Context, tx *sql.Tx, installed []Role, r Role) error {
 	if !r.valid() {
-		return access.ErrInvalid
+		return denial.ErrInvalid
 	}
 	roles, err := query(ctx, tx, "fingerprint=?", r.Fingerprint)
 	if err != nil {
@@ -121,7 +121,7 @@ func Save(ctx context.Context, tx *sql.Tx, installed []Role, r Role) error {
 			continue
 		}
 		if !r.compatible(other) {
-			return access.ErrConflict
+			return denial.ErrConflict
 		}
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO platform_host_roles(space_id,node_id,fingerprint,ssh_user,build,stage,root_path,probe,revision) VALUES(?,?,?,?,?,?,?,?,?)
@@ -141,14 +141,14 @@ func Remove(ctx context.Context, tx *sql.Tx, space, node string) error {
 		return err
 	}
 	if n != 1 {
-		return access.ErrConflict
+		return denial.ErrConflict
 	}
 	return nil
 }
 
 func CheckOperation(ctx context.Context, tx *sql.Tx, hosts []Host, pin, kind string) error {
 	if !AllowsOperation(hosts, pin, kind) {
-		return access.ErrDenied
+		return denial.ErrDenied
 	}
 	if kind == "read" {
 		return nil
@@ -158,7 +158,7 @@ func CheckOperation(ctx context.Context, tx *sql.Tx, hosts []Host, pin, kind str
 		return err
 	}
 	if protected {
-		return access.ErrDenied
+		return denial.ErrDenied
 	}
 	return nil
 }
