@@ -1,0 +1,49 @@
+package registry
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strings"
+
+	"github.com/Yui100901/matrestra/internal/modules/containers/domain"
+)
+
+// Tags always constructs a fresh path under the pinned repository. A registry's
+// Link header may point elsewhere and never becomes a request destination.
+func (c *Client) Tags(ctx context.Context, secret []byte, after string) ([]string, string, error) {
+	if after != "" && !ValidTag(after) {
+		return nil, "", ErrRegistry
+	}
+	path := c.prefix + "tags/list?n=51"
+	if after != "" {
+		path += "&last=" + after
+	}
+	h, b, err := c.request(ctx, secret, http.MethodGet, path, "", nil, http.StatusOK, domain.MaxMeta)
+	if err != nil {
+		return nil, "", err
+	}
+	var p struct {
+		Name string   `json:"name"`
+		Tags []string `json:"tags"`
+	}
+	if json.Unmarshal(b, &p) != nil || p.Name != strings.TrimSuffix(strings.TrimPrefix(c.prefix, "/v2/"), "/") {
+		return nil, "", ErrRegistry
+	}
+	tags := []string{}
+	seen := make(map[string]bool)
+	for _, tag := range p.Tags {
+		if !ValidTag(tag) || seen[tag] || tag == after {
+			return nil, "", ErrRegistry
+		}
+		seen[tag] = true
+		if len(tags) == 50 {
+			return tags, tags[len(tags)-1], nil
+		}
+		tags = append(tags, tag)
+	}
+	if len(tags) > 0 && h.Get("Link") != "" {
+		return tags, tags[len(tags)-1], nil
+	}
+	return tags, "", nil
+}
