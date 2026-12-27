@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { Select } from 'antd'
 import type { Account, PermissionTarget, Scope } from '../../api/generated'
 import { useNavigation } from '../../patterns/Navigation'
@@ -6,10 +6,11 @@ import { businessWords } from '../../patterns/businessWords'
 import { matchesSearch, nameTerms } from '../../patterns/search'
 import { describe } from '../account/moduleGuide'
 import { objectScope, scopeName } from './shared'
-import { dimensions } from './scopeLabels'
+import { dimensions, scopeKey } from './scopeLabels'
 import s from './access.module.css'
 
 export function listOwner(account: Account, canWrite: boolean) {
+  if (!account.viewKey) return ''
   return JSON.stringify([account.viewKey, account.space.id, account.member.id,
     account.permissions.includes('iam.members'), canWrite])
 }
@@ -26,6 +27,14 @@ export function targetFor(targets: PermissionTarget[], selection: { module: stri
   return targets.find(t => t.module === selection.module && t.id === selection.target)
 }
 
+// A picker selects a whole tuple, sometimes shared by several providers.
+// Replacing a target at the same tuple invalidates that explicit choice.
+export function scopeBasis(targets: PermissionTarget[], scope: Scope) {
+  const key = scopeKey(scope)
+  const selected = targets.filter(t => scopeKey(t.scope) === key).map(t => [t.module, t.id, t.revision])
+  return JSON.stringify([key, selected.sort()])
+}
+
 export const coversResource = (sc: Scope, target: PermissionTarget) =>
   dimensions.every(([key]) => sc[key] === '*' || sc[key] === target.scope[key])
 
@@ -40,10 +49,16 @@ export function TargetFilter({ label, value, targets, disabled, select }: {
   label: string; value?: PermissionTarget; targets: PermissionTarget[]; disabled?: boolean
   select: (next: { module: string; target: string }) => void
 }) {
+  const choices = targets.map(option)
+  const names = new Map<string, number>()
+  for (const { label } of choices) names.set(label, (names.get(label) ?? 0) + 1)
+  choices.forEach((item, i) => {
+    if (names.get(item.label)! > 1) item.label += ' · ' + targets[i]!.id
+  })
   return <label className={s.label}>{label}
     <Select allowClear disabled={disabled} aria-label={label} placeholder="设备名、模块或完整范围"
       showSearch={{ filterOption: (q, v) => matchesSearch(q, ...(v?.words ?? [])) }}
-      value={value && key(value)} options={targets.map(option)}
+      value={value && key(value)} options={choices}
       optionRender={v => <span className={s.scopeOption}>{v.label}</span>}
       onChange={id => {
         const next = targets.find(t => key(t) === id)
@@ -57,6 +72,7 @@ export function TargetFilter({ label, value, targets, disabled, select }: {
 export function useAssignment() {
   const { params, memory, replaceQuery, localReturn } = useNavigation()
   const editing = parameter(params, 'create') === '1'
+  const added = useRef<string[]>([])
   useLayoutEffect(() => {
     if (!editing) return
     localReturn(true)
@@ -64,12 +80,24 @@ export function useAssignment() {
     return () => localReturn(false)
   }, [editing, localReturn])
 
-  function open() {
+  function open(selection?: Record<string, string>) {
     memory.y = window.scrollY
-    replaceQuery(q => q.set('create', '1'))
+    replaceQuery(q => {
+      q.set('create', '1')
+      added.current = []
+      if (selection) for (const [key, value] of Object.entries(selection)) {
+        if (!value || q.has(key)) continue
+        added.current.push(key)
+        q.set(key, value)
+      }
+    })
   }
   function close() {
-    replaceQuery(q => q.delete('create'))
+    replaceQuery(q => {
+      q.delete('create')
+      for (const key of added.current) q.delete(key)
+    })
+    requestAnimationFrame(() => document.getElementById('start-assignment')?.focus({ preventScroll: true }))
   }
   return { editing, open, close }
 }

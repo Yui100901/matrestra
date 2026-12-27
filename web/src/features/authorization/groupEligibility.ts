@@ -1,4 +1,5 @@
-import type { PermissionTarget } from '../../api/generated'
+import type { PermissionTarget, Scope } from '../../api/generated'
+import { scopeBasis } from './accessObjects'
 import { moduleName } from '../account/moduleGuide'
 import { delegation } from './delegation'
 import { covers } from './GrantPeriod'
@@ -14,6 +15,7 @@ export function groupEligibility(data: Directory, member: string, end: number, s
   const byId = new Map(data.permissions.map(p => [p.id, p]))
   const byModule = new Map<string, Map<string, PermissionTarget>>()
   const named = new Map<string, PermissionTarget | null>()
+  const byScope = new Map<string, PermissionTarget[]>()
   for (const target of data.targets) {
     const { scope, id, name } = target
     if (dimensions.some(([key]) => !scope[key] || scope[key] === '*')) continue
@@ -21,11 +23,20 @@ export function groupEligibility(data: Directory, member: string, end: number, s
     if (!scopes) byModule.set(target.module, scopes = new Map())
     const key = scopeKey(scope)
     scopes.set(key, target)
+    const providers = byScope.get(key) ?? []
+    providers.push(target)
+    byScope.set(key, providers)
     if (!name || scope.project !== 'inventory' || scope.environment !== 'device' ||
         scope.node !== id || scope.object !== id) continue
     const prior = named.get(key)
     if (prior === undefined) named.set(key, target)
     else if (prior && (prior.revision !== target.revision || prior.name !== name)) named.set(key, null)
+  }
+  // A tuple can be reused by a different revision. Keep only IDs and
+  // revisions for the role's providers, so labels alone never invalidate it.
+  function basis(scope: Scope, ids: string[]) {
+    const providers = byScope.get(scopeKey(scope)) ?? []
+    return scopeBasis(providers.filter(t => ids.some(id => id.startsWith(t.module + '.'))), scope)
   }
   const devices = [...named.values()].filter(t => t !== null)
   const current = selected && named.get(scopeKey(selected.scope))
@@ -87,5 +98,5 @@ export function groupEligibility(data: Directory, member: string, end: number, s
   const permissions = selected ? resources.filter(p => check(requirements(p.id)!).choices.length) : resources
   const roles = data.roles.filter(r => r.state === 'active' && r.permissions.length && r.builtin !== 'installation_root' &&
     r.permissions.every(id => byId.get(id)?.scope === 'object')).map(role => ({ role, ...check(role.permissions) }))
-  return { devices, device, resources, permissions, roles, check }
+  return { devices, device, resources, permissions, roles, check, basis }
 }

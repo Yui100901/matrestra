@@ -111,12 +111,12 @@ export default function GrantList({ account, data, now, busy, feedback, owner, a
 
   return <div className={s.stack}>
     <PageHeader title="授权记录" description="每条授权都独立记录角色、完整资源范围和有效期。"
-      actions={assign && <Button type="primary" icon={<PlusOutlined aria-hidden="true" />}
+      actions={assign && <Button id="start-assignment" type="primary" icon={<PlusOutlined aria-hidden="true" />}
         disabled={busy || !!invalid || !!member && (!subject?.enabled || member === account.member.id)}
         onClick={() => assign(criteria)}>分配角色</Button>} />
     <div className={s.controls}>
       <PageLink to="grant-groups" label="管理授权组" />
-      <PageLink to="delegation" params={member && !invalid ? { member } : undefined} label="核对委派上限" />
+      {!invalid && <PageLink to="delegation" params={member ? { member } : undefined} label="核对委派上限" />}
       {member && !invalid && <PageLink to="effective" params={target ? { member, module: target.module, target: target.id } : { member }} label="试算此成员" />}
       {group && !invalid && <><strong>{selectedGroup?.name ?? '组授权'}</strong><Button onClick={() => change({ group: '' })}>取消组筛选</Button></>}
     </div>

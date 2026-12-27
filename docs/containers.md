@@ -73,12 +73,16 @@ docker --host=unix:///run/user/1000/docker.sock version --format '{{.Server.Vers
 | 读取项目记录 | 同一项目的 `projects.read`、`delivery.read`、`delivery.artifacts`、`containers.read` |
 | 连接引擎 | 另需项目目标的 `projects.automate`、节点的 `nodes.read`、`ssh.read`、`ssh.use` 及 `vault.use` 和本人可用的当前 SSH 凭据引用 |
 | 镜像和私库 | 另需 `containers.image` 及相应执行图权限。私库操作还须有本人的指定版本引用。限测试目标 |
-| 停写打包或恢复 | 分别增加 `containers.capture` 或 `containers.restore`。每项操作均需重新验证身份 |
+| 停写打包或恢复 | 分别增加 `containers.capture` 或 `containers.restore`。所有打包和生产恢复执行时验证身份，测试恢复只需确认实际影响 |
 | 申请和执行生产变更 | 另需 `delivery.request`、`delivery.execute`，仅限人员账号。由原申请人执行一次 |
 | 独立审批 | 项目读取权限加 `containers.approve`、`delivery.approve`。审批人须具有不同的人员、成员和主体标识 |
 | 核对中断结果 | 项目读取权限加 `delivery.reconcile`。只读核对还需目标连接权限，解除锁前必须独立核实现场 |
 
 生产目标在部署策略中设置 `stage` 为 `production`，并按文件部署规程登记管理员控制的 `probe`。容器本身以 Docker HEALTHCHECK 判定健康。生产变更逐次预览、提交、审批、执行，打包和恢复分开审批。预览自创建起有效 30 分钟，排队不会延长有效期。执行时重验申请人、审批人、授权来源、主机与项目修订。执行图不能替代生产审批。生产包只能恢复到生产目标。
+
+清单查询和预览只读。提交申请不执行远端操作，直接送交独立审批。批准生产操作会授权原申请人执行，需要核验审批人身份。打包可能中止写入并导出业务数据，生产恢复会启动生产负载，执行人需在本次操作中验证身份。驳回、撤回、恢复到测试目标和结束跟踪均展示实际对象与后果，可取消或确认一次，无需登录密码。核对不明结果时，「只读核对」直接查询并更新记录，不会重发操作，旧任务仍活跃时不能核对或结束跟踪。
+
+控制台通过 `/api/v1/containers/decision-preview` 校验审批意见和实时准入。需要凭证时，`/review` 根据已保存的目标与动作决定验证方式，`/apply` 在写事务中重新检查并消费凭证。跨对象、旧修订、失效会话或改变意见都不能沿用原凭证。
 
 ## 私库
 

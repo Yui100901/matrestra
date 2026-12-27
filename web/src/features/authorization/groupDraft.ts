@@ -11,12 +11,14 @@ export type GroupDraft = Period & {
   memberIds: string[]
   scopes: Scope[]
   scope: Scope
+  basis: Record<string, string>
+  pending?: string
   deviceFirst: boolean
   device?: DeviceRef
   permissionQuery: string
 }
 export const initial: GroupDraft = {
-  name: '', memberIds: [], scopes: [], scope: emptyScope, start: '', end: '', deviceFirst: false, permissionQuery: '',
+  name: '', memberIds: [], scopes: [], scope: emptyScope, basis: {}, start: '', end: '', deviceFirst: false, permissionQuery: '',
 }
 export const hasScope = (list: Scope[], target: Scope) => list.some(sc => scopeKey(sc) === scopeKey(target))
 
@@ -34,6 +36,8 @@ export function validateGroup(data: Directory, draft: GroupDraft, eligibility: R
   const changed = expands || draft.memberIds.length !== old?.memberIds.length
   // The owner can still remove existing members after a ceiling expires.
   // Replacing scopes, even with a smaller set, regenerates bindings.
+  const changedTargets = new Set(!draft.deviceFirst && role ? draft.scopes.filter(sc =>
+    draft.basis[scopeKey(sc)] !== eligibility.basis(sc, role.permissions)).map(scopeKey) : [])
   const unavailable = expands && !!role && (!match || (!!until && until <= now) ||
     draft.scopes.some(sc => !choices.some(t => scopeKey(t.scope) === scopeKey(sc))))
   const staleMembers = expands && draft.memberIds.some(id => id === me || id === old?.ownerId ||
@@ -42,6 +46,6 @@ export function validateGroup(data: Directory, draft: GroupDraft, eligibility: R
   const wrongDevice = draft.deviceFirst && (!eligibility.device || draft.scopes.length !== 1 ||
     !hasScope(draft.scopes, eligibility.device.scope))
   const blocked = !draft.name.trim() || !role || !changed || !draft.scopes.length || !old && !draft.memberIds.length ||
-    stale || staleMembers || tooMany || unavailable || wrongDevice
-  return { role, match, choices, members, stale, staleMembers, tooMany, unavailable, blocked }
+    stale || staleMembers || tooMany || unavailable || wrongDevice || expands && changedTargets.size > 0
+  return { role, match, choices, members, stale, staleMembers, tooMany, unavailable, changedTargets, expands, blocked }
 }
