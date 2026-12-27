@@ -73,4 +73,5 @@ if [[ $suite != web ]]; then
   for tag in containers complete; do
     MATRESTRA_TEST_CONTAINER_WEB="$tag" go test -count=1 -run '^TestContainerConsole$' ../internal/host
   done
+  MATRESTRA_TEST_CONTAINER_WEB=complete go test -count=1 -tags complete -run '^TestContainerLogConsole$' ../internal/host
 fi
