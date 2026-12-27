@@ -104,6 +104,12 @@ func (s *Service) begin(ctx context.Context, tx *sql.Tx, j work.Job) (dispatch, 
 	if d.policy, err = s.workerAccess(ctx, tx, o); err != nil {
 		return blocked("stale_or_denied")
 	}
+	if o.Kind == "import" {
+		d.source, d.sealed, err = readPackage(ctx, tx, o.Binding, o.PackageID, "export")
+		if err != nil || d.source.Digest != o.Digest || d.source.Manifest != o.Manifest || d.source.Image != o.Image || d.source.Bytes != o.Bytes {
+			return blocked("invalid_package")
+		}
+	}
 	if o.Kind == "restore" {
 		d.source, d.sealed, err = readPackage(ctx, tx, o.Binding, o.PackageID, "capture")
 		if err != nil || d.source.Digest != o.Digest || d.source.Image != o.Image {
@@ -147,6 +153,7 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 	if err != nil || d.op.ID == "" {
 		return nil, err
 	}
+	defer clear(d.sealed)
 	o := d.op
 	b := o.current()
 	guard := s.workerGuard(j, o)
@@ -166,6 +173,11 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 		call, cancel := context.WithTimeout(ctx, 5*time.Minute)
 		defer cancel()
 		err = s.Connect(call, b.Actor, b.Machine, d.policy, guard, func(c Engine) error {
+			if directImage(o.Kind) {
+				var err error
+				ciphertext, err = s.runImage(call, c, &o, d, guard)
+				return err
+			}
 			switch o.Kind {
 			case "start", "stop", "restart":
 				controller, ok := c.(Controller)
@@ -227,6 +239,10 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 		})
 		if err == nil {
 			status, reason = "success", "verified"
+		} else if o.Kind == "export" {
+			status, reason = "failed", "export_failed"
+		} else if directImage(o.Kind) && errors.Is(err, engine.ErrImageChanged) {
+			status, reason = "failed", "image_changed"
 		} else if control(o.Kind) && errors.Is(err, engine.ErrProcessChanged) {
 			// No write was sent. A stale plan does not hold the host lock.
 			status, reason = "failed", "process_changed"
@@ -248,5 +264,8 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 		}
 		return s.finish(ctx, tx, b.Actor, &o, status, reason, ciphertext)
 	})
+	if o.Kind == "export" && ciphertext != nil && (err != nil || status != "success") {
+		s.discardImage(o)
+	}
 	return nil, err
 }

@@ -49,6 +49,12 @@ func validPreview(in api.ContainerPreview) bool {
 	if !explanation(in.Reason) {
 		return false
 	}
+	if directImage(in.Kind) {
+		return validImageRequest(in)
+	}
+	if in.Image != "" || in.Manifest != "" || in.Tag != "" {
+		return false
+	}
 	switch in.Kind {
 	case "capture", "start", "stop", "restart":
 		return domain.ContainerID.MatchString(in.ContainerID) && in.PackageID == "" && in.Name == ""
@@ -75,12 +81,24 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 		if control(in.Kind) {
 			point = "containers.control"
 		}
-		b, p, err = s.bind(ctx, tx, a, in.Target, point, api.GraphRef{}, false)
+		if directImage(in.Kind) {
+			point = "containers.image"
+		}
+		b, p, err = s.bind(ctx, tx, a, in.Target, point, api.GraphRef{}, in.Kind == "push" || in.Kind == "pull")
 		if err != nil {
 			return err
 		}
 		o = newOperation(b, rand.Text(), in.Kind, s.Bus.Now())
 		o.Reason = in.Reason
+		o.Image, o.RegistryTag, o.Manifest = in.Image, in.Tag, in.Manifest
+		if in.Kind == "import" {
+			src, sealed, err = readPackage(ctx, tx, b, in.PackageID, "export")
+			if err != nil {
+				return err
+			}
+			o.Image, o.Manifest, o.Digest, o.Bytes, o.PackageID = src.Image, src.Manifest, src.Digest, src.Bytes, src.ID
+			o.OriginHost, o.OriginEngine, o.OriginName = src.Host.Name, src.Host.Engine, src.Name
+		}
 		if in.Kind == "restore" {
 			src, sealed, err = readPackage(ctx, tx, b, in.PackageID, "capture")
 			if err != nil {
@@ -95,6 +113,7 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 	if err != nil {
 		return api.ContainerOperation{}, err
 	}
+	defer clear(sealed)
 	var data []byte
 	if in.Kind == "restore" {
 		data, err = s.open(src, sealed)
@@ -105,6 +124,9 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 	}
 	b := o.Binding
 	err = s.Connect(ctx, b.Actor, b.Machine, p, s.guard(b), func(c Engine) error {
+		if directImage(in.Kind) {
+			return s.previewImage(ctx, c, p, &o)
+		}
 		if control(in.Kind) {
 			controller, ok := c.(Controller)
 			if !ok {

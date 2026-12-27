@@ -20,6 +20,7 @@ type operation struct {
 	Approval, Job string
 	Source        engine.Preview
 	Process       engine.Process
+	Mutation      engine.ImageMutation
 }
 
 func load(ctx context.Context, tx *sql.Tx, space, id string) (operation, error) {
