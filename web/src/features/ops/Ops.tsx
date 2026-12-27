@@ -15,6 +15,7 @@ import { useDraft } from '../../patterns/useDraft'
 import Sensitive from '../../patterns/Sensitive'
 import type { Context } from '../account/Workspace'
 import Directory from './Directory'
+import TargetSources from './TargetSources'
 import Settings from './Settings'
 import ServerLink from './ServerLink'
 import { FileComparison, type FileBaseline, validContent } from './FileSource'
@@ -267,10 +268,15 @@ export default function Ops({ account, client }: Context) {
         }} />
         <Button onClick={() => choose(false)}>返回原清单</Button>
       </div> : <div className={s.stack} inert={busy}>
-        {baseline && <Alert type={samePath ? 'info' : 'warning'} title={'参考服务器 · ' + baseline.source}
+        {baseline && <Alert type={samePath ? 'info' : 'warning'} title={'参考来源 · ' + baseline.source}
           description={samePath ? '已固定原始对比摘要，目标文件变化后会阻断本次写入。' : '对比草稿只允许修改原路径和已选服务器的文件，请取消并重新选择。'} />}
         <Definition catalog={check.data && draft.kind === 'command' ? (check.data.commands ?? []) : undefined} value={draft} change={edit} batch={batch} size={size} allowed={account.scoped} nodes={nodes.data || []} page={list.data}
           source={<>
+            {!baseline && !draft.snapshotId && <TargetSources servers={nodes.data ?? []} plans={list.data.plans} apply={ids => {
+              const counts = splitHosts(ids.length)
+              edit({ ...draft, nodes: ids, batches: counts, threshold: Math.min(draft.threshold, ids.length) })
+              size(counts.join(','))
+            }} />}
             <div className={s.actions}>
               {canGroup && <Button disabled={busy} onClick={() => { clear(); choose(true) }}>从分组生成</Button>}
               {draft.snapshotId && <Button disabled={busy} onClick={() => {

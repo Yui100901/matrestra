@@ -6,6 +6,7 @@ import { useAction } from '../../patterns/useAction'
 import { useNavigation } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import Sensitive from '../../patterns/Sensitive'
+import CommandInput from './CommandInput'
 import HostReceipt from './HostReceipt'
 import { results } from './CommandOutput'
 import s from '../../patterns/Fields.module.css'
@@ -72,10 +73,10 @@ export default function HostCommands({ client, node, detail, disabled }: {
       history.reload()
     }
   }
-  function execute() {
-    if (!choice || busy || disabled) return
-    if (!choice.item.readOnly) review(choice)
-    else void run(() => submit(choice.change))
+  function execute(next?: Choice) {
+    if (!next || busy || disabled || plan) return
+    if (!next.item.readOnly) review(next)
+    else void run(() => submit(next.change))
   }
   if (history.denied) return null
   if (history.error) return <Alert type="warning" title="单机命令暂不可用" action={<Button onClick={history.reload}>重试读取</Button>} />
@@ -93,6 +94,10 @@ export default function HostCommands({ client, node, detail, disabled }: {
       {error && <Alert showIcon type="error" title={error} description="请先核对执行历史，避免重复操作。" />}
       {!data ? <span>正在读取授权与历史…</span> : data.blocked ? <div className={s.muted}>{reasons[data.blocked] ?? '当前无法执行命令。'}</div> :
         !current ? <Alert type="warning" title="服务器接入已变化，请刷新 SSH 接入。" /> : <>
+          {dedicated && !!data.commands.length && <CommandInput key={data.version} commands={data.commands}
+            disabled={busy || disabled || !!plan} submit={(item, preset) => {
+              if (data.version) execute({ item, change: { target, command: item.id, preset, version: data.version, requestId: crypto.randomUUID() } })
+            }} />}
           {dedicated && <div className={s.actions}>
             {data.commands.filter(v => v.readOnly).slice(0, 6).map(v =>
               <Button key={v.id} disabled={busy || disabled} onClick={() => reset(v.id)}>{v.description}</Button>)}
@@ -108,7 +113,7 @@ export default function HostCommands({ client, node, detail, disabled }: {
           </div>
           {choice && <>
             <Impact node={node} detail={detail} choice={choice} />
-            <div><Button type="primary" disabled={disabled || !!plan} loading={busy} onClick={execute}>
+            <div><Button type="primary" disabled={disabled || !!plan} loading={busy} onClick={() => execute(choice)}>
               {item?.readOnly ? '运行只读命令' : '核对运行影响'}</Button></div>
           </>}
         </>}

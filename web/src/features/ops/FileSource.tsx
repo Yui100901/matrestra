@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Checkbox, Input, Select } from 'antd'
-import type { OpsDetail, OpsResult } from '../../api/generated'
+import type { OpsDetail } from '../../api/generated'
 import CopyValue from '../../patterns/CopyValue'
 import s from '../../patterns/Fields.module.css'
 
@@ -53,10 +53,14 @@ export function LocalFile({ content, update }: { content: string; update: (conte
 
 export type FileBaseline = { path: string; source: string; hashes: Map<string, string> }
 
-async function unchanged(v: OpsResult) {
-  if (!crypto.subtle || !validContent(v.output)) return false
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v.output))
-  return Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('') === v.after
+async function fileDigest(value: string) {
+  if (!crypto.subtle || !validContent(value)) return ''
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
+  return Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('')
+}
+
+function validJSON(value: string) {
+  try { JSON.parse(value); return true } catch { return false }
 }
 
 function Difference({ source, other }: { source: string; other: string }) {
@@ -84,23 +88,36 @@ export function FileComparison({ data, prepare }: {
   const files = data.results.filter(v => v.status === 'success' && /^[a-f0-9]{64}$/.test(v.after))
   const [choice, choose] = useState('')
   const [selected, pick] = useState<string[]>([])
-  const [verified, verify] = useState<OpsResult>()
+  const [local, toggle] = useState(false)
+  const [content, change] = useState('')
+  const [validate, check] = useState(false)
+  const [verified, verify] = useState<{ value: string; digest: string }>()
   const name = (id: string) => data.targets.find(t => t.node === id)?.name ?? id
-  const source = files.find(v => v.node === choice) ?? files[0]
+  const remote = files.find(v => v.node === choice) ?? files[0]
+  const value = local ? content : remote?.output ?? ''
   useEffect(() => {
     let live = true
-    if (source) void unchanged(source).then(ok => { if (live) verify(ok ? source : undefined) }, () => { if (live) verify(undefined) })
+    void fileDigest(value).then(digest => { if (live) verify({ value, digest }) }, () => { if (live) verify(undefined) })
     return () => { live = false }
-  }, [source])
-  if (!source) return null
+  }, [value])
+  if (!remote) return null
+  const digest = verified?.value === value ? verified.digest : ''
+  const source = local ? { node: '', output: value, after: digest } : remote
   const path = data.definition.path
   const targets = files.filter(v => v.after !== source.after && selected.includes(v.node))
-  const canUse = source === verified && !!source.output
+  const canUse = !!digest && source.after === digest && !!value
+  const valid = !validate || validJSON(value)
   return <section className={s.note} aria-label="配置文件对比">
     <div className={s.stack}>
       <strong>配置文件对比 · {path}</strong>
+      <div className={s.actions}>
+        <Checkbox checked={local} onChange={e => { toggle(e.target.checked); pick([]) }}>使用本地参考文件</Checkbox>
+        <Checkbox checked={validate} onChange={e => check(e.target.checked)}>检查 JSON 语法</Checkbox>
+      </div>
+      {local ? <LocalFile content={content} update={v => { change(v); pick([]) }} /> :
       <div className={s.field}>参考服务器<Select aria-label="参考服务器" value={source.node} onChange={v => { choose(v); pick([]) }}
-        options={files.map(v => ({ value: v.node, label: name(v.node) + ' · ' + v.node.slice(0, 6) }))} /></div>
+        options={files.map(v => ({ value: v.node, label: name(v.node) + ' · ' + v.node.slice(0, 6) }))} /></div>}
+      {validate && <span className={valid ? s.muted : s.problem}>{valid ? 'JSON 语法通过' : '请先修正参考文件的 JSON 语法。'}</span>}
       <div className={s.code}>参考摘要 {source.after}</div>
       <div>已读取 {files.length} 台 · 与参考文件不同 {files.filter(v => v.after !== source.after).length} 台 · 未读取 {data.results.length - files.length} 台</div>
       {!canUse && <div className={s.muted}>空文件或无法验证原文完整性，仅供对照，不能作为下发内容。</div>}
@@ -115,8 +132,8 @@ export function FileComparison({ data, prepare }: {
         {v.after !== source.after && <Difference source={source.output} other={v.output} />}
       </div>)}
       {prepare && <div className={s.actions}>
-        <Button disabled={!canUse || !targets.length} onClick={() => prepare(targets.map(v => v.node), source.output,
-          { path, source: name(source.node), hashes: new Map(targets.map(v => [v.node, v.after])) })}>向所选服务器分发（{targets.length}）</Button>
+        <Button disabled={!valid || !canUse || !targets.length} onClick={() => prepare(targets.map(v => v.node), source.output,
+          { path, source: local ? '本地参考文件' : name(source.node), hashes: new Map(targets.map(v => [v.node, v.after])) })}>向所选服务器分发（{targets.length}）</Button>
         <span className={s.muted}>先生成写入草稿，重新预检目标文件后再确认。</span>
       </div>}
     </div>
