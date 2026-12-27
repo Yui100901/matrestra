@@ -112,7 +112,7 @@ func (s *Service) stepGuard(t contract.Task, o operation) Guard {
 		if err = owns(ctx, tx, live); err != nil {
 			return err
 		}
-		if _, err = s.authorized(ctx, tx, live, true); err != nil {
+		if _, err = s.authorized(ctx, tx, live); err != nil {
 			return err
 		}
 		if o.Kind == "build" {

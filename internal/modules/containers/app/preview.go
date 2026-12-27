@@ -28,7 +28,7 @@ func newOperation(b binding, id, kind string, now time.Time) operation {
 }
 
 func (o operation) target() engine.Target {
-	return engine.Target{Operation: o.ID, Name: o.Name, Digest: o.Digest}
+	return engine.Target{Operation: o.ID, Name: o.Name, Digest: o.Digest, RuntimeUser: o.Binding.RuntimeUser}
 }
 func mounts(all []domain.Mount) []api.ContainerMount {
 	result := []api.ContainerMount{}
@@ -68,6 +68,9 @@ func validPreview(in api.ContainerPreview) bool {
 func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.ContainerOperation, error) {
 	if !validPreview(in) {
 		return api.ContainerOperation{}, access.ErrInvalid
+	}
+	if in.Target.ProjectID == "" && !control(in.Kind) && in.Kind != "remove" && in.Kind != "tag" && in.Kind != "untag" && in.Kind != "deploy" {
+		return api.ContainerOperation{}, access.ErrDenied
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()

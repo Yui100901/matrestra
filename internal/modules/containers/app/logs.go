@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"strings"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/containers/domain"
@@ -12,10 +13,25 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
+func ServerLogTarget(ctx context.Context, tx *sql.Tx, space, target string) (api.DeployConfig, error) {
+	id, ok := strings.CutPrefix(target, serverPrefix)
+	if !ok || !object.MatchString(id) {
+		return api.DeployConfig{}, access.ErrInvalid
+	}
+	v, err := serverSetting(ctx, tx, space, id)
+	if err != nil || !v.Config.Enabled {
+		return api.DeployConfig{}, access.ErrDenied
+	}
+	return api.DeployConfig{ID: target, Revision: v.Config.Revision, Machine: api.ProjectUse{Target: id}}, nil
+}
+
 // LogChecks is the viewer's read scope. The collector separately needs the
 // current SSH, vault and project reference grants checked by bind.
 func LogChecks(v api.DeployConfig) []access.ObjectCheck {
 	node := nodes.Scope(api.Node{ID: v.Machine.Target, Kind: "server"})
+	if v.ProjectID == "" {
+		return []access.ObjectCheck{{Point: "nodes.read", Target: node}, {Point: "ssh.read", Target: node}, {Point: "containers.read", Target: node}}
+	}
 	return append(projectChecks(v.ProjectID), access.ObjectCheck{Point: "nodes.read", Target: node})
 }
 

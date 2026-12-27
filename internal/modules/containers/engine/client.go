@@ -75,7 +75,14 @@ func (c *Client) check(ctx context.Context) error {
 
 // Discover uses the same fixed Engine endpoint as Open. It never mutates the daemon.
 func Discover(ctx context.Context, dial Dial) (Identity, error) {
-	c := newClient("/var/run/docker.sock", dial, Identity{}, nil)
+	return DiscoverSocket(ctx, dial, "/var/run/docker.sock")
+}
+
+func DiscoverSocket(ctx context.Context, dial Dial, socket string) (Identity, error) {
+	if !ValidSocket(socket) {
+		return Identity{}, ErrEndpoint
+	}
+	c := newClient(socket, dial, Identity{}, nil)
 	defer c.Close()
 	return c.identify(ctx)
 }

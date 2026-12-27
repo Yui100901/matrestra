@@ -4,9 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"slices"
+	"strings"
 
 	"github.com/Yui100901/matrestra/api"
-	projects "github.com/Yui100901/matrestra/internal/modules/projects/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
@@ -15,24 +15,23 @@ type transition struct {
 	Before    operation
 	Change    api.ContainerDecision
 	Actor     access.Subject
-	Approval  string
 	Inspector binding
 }
 
 func (d transition) direct() bool {
-	return d.Change.Action == "request" || d.Change.Action == "inspect"
+	return d.Change.Action == "inspect"
 }
 
-// A production approval authorizes another member to execute. Captures
+// Production changes require fresh proof. Captures
 // can stop a service and export application data even on a test host.
 func (d transition) requiresProof() bool {
-	return d.Change.Action == "approve" || d.Change.Action == "execute" &&
+	return d.Change.Action == "execute" &&
 		(d.Before.Host.Stage != "test" || d.Before.Kind != "restore" && !control(d.Before.Kind) && !directImage(d.Before.Kind))
 }
 
-// Both actors' current grant sources, the exact machine and the policy
+// Current grant sources, the exact machine and the policy
 // snapshot must survive until the last remote effect.
-func (s *Service) authorized(ctx context.Context, tx *sql.Tx, o operation, execute bool) (Policy, error) {
+func (s *Service) authorized(ctx context.Context, tx *sql.Tx, o operation) (Policy, error) {
 	if o.ExpiresAt <= s.Bus.Now().UnixMilli() {
 		return Policy{}, access.ErrConflict
 	}
@@ -40,28 +39,29 @@ func (s *Service) authorized(ctx context.Context, tx *sql.Tx, o operation, execu
 	if err != nil {
 		return Policy{}, err
 	}
-	if execute && o.Host.Stage == "production" {
-		stamp, err := s.approver(ctx, tx, o.Binding, o.Reviewer)
-		if err != nil || stamp == "" || stamp != o.Approval || o.Approver != o.Reviewer.Member {
-			return Policy{}, access.ErrDenied
-		}
-	}
 	return p, nil
 }
 
 func (s *Service) decision(ctx context.Context, tx *sql.Tx, a access.Subject, in api.ContainerDecision) (transition, error) {
 	var d transition
-	if _, err := s.read(ctx, tx, a, in.ProjectID); err != nil {
-		return d, err
-	}
 	o, err := load(ctx, tx, a.Space, in.ID)
 	if err != nil || o.ContainerRef != in.ContainerRef {
 		return d, access.ErrConflict
 	}
+	if in.ProjectID != "" {
+		_, err = s.read(ctx, tx, a, in.ProjectID)
+	} else if id, ok := strings.CutPrefix(o.Host.TargetID, serverPrefix); ok {
+		err = s.serverRead(ctx, tx, a, id)
+	} else {
+		return d, access.ErrDenied
+	}
+	if err != nil {
+		return d, err
+	}
 	if !slices.Contains(s.display(ctx, tx, a, o).Actions, in.Action) {
 		return d, access.ErrDenied
 	}
-	comment := in.Action == "approve" || in.Action == "reject" || in.Action == "abandon"
+	comment := in.Action == "abandon"
 	if comment && !explanation(in.Comment) || !comment && in.Comment != "" {
 		return d, access.ErrInvalid
 	}
@@ -71,7 +71,7 @@ func (s *Service) decision(ctx context.Context, tx *sql.Tx, a access.Subject, in
 		if err = owns(ctx, tx, o); err != nil {
 			return d, err
 		}
-		if err = s.Demand(ctx, tx, "delivery.reconcile", projects.Scope(o.ProjectID)); err != nil {
+		if err = s.reconcile(ctx, tx, o.Host); err != nil {
 			return d, err
 		}
 		if in.Action == "inspect" {
@@ -81,21 +81,14 @@ func (s *Service) decision(ctx context.Context, tx *sql.Tx, a access.Subject, in
 			}
 		}
 		return d, nil
-	case "approve", "reject":
-		d.Approval, err = s.approver(ctx, tx, o.Binding, a)
-		if err != nil || in.Action == "reject" {
-			return d, err
-		}
-	case "withdraw":
-		return d, nil
-	case "request", "execute":
+	case "execute":
 		if a != o.Binding.Actor {
 			return d, access.ErrDenied
 		}
 	default:
 		return d, access.ErrInvalid
 	}
-	_, err = s.authorized(ctx, tx, o, in.Action == "execute")
+	_, err = s.authorized(ctx, tx, o)
 	if err == nil && in.Action == "execute" {
 		// Surface a known lock before requesting credentials. reserve still
 		// arbitrates concurrent plans atomically at the point of dispatch.
@@ -116,7 +109,6 @@ func (s *Service) PreviewDecision(ctx context.Context, in api.ContainerDecision)
 			return err
 		}
 		out.RequiresProof = d.requiresProof()
-		// A reviewer may see the applicant but has no implicit SSH grant.
 		if in.Action == "execute" {
 			out.User = d.Before.Binding.Machine.Binding.User
 		}
@@ -160,16 +152,6 @@ func (s *Service) Apply(ctx context.Context, in api.ContainerApply) (api.Contain
 		}
 		o := d.Before
 		switch in.Change.Action {
-		case "request":
-			o.State = "pending"
-		case "withdraw":
-			o.State = "withdrawn"
-		case "reject", "approve":
-			o.Approver, o.Comment, o.Reviewer, o.Approval = a.Member, in.Change.Comment, a, d.Approval
-			o.State = "approved"
-			if in.Change.Action == "reject" {
-				o.State = "rejected"
-			}
 		case "abandon":
 			if err = release(ctx, tx, o); err != nil {
 				return err

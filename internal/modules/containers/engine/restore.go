@@ -18,6 +18,7 @@ var ErrHealth = errors.New("container health not confirmed")
 
 type Target struct {
 	Operation, Name, Digest string
+	RuntimeUser             string
 }
 
 func (t Target) valid() bool {
@@ -268,6 +269,9 @@ func (c *Client) deployment(ctx context.Context, t Target) (application, error) 
 		return application{}, err
 	}
 	r := img.Config.Runtime
+	if t.RuntimeUser != "" {
+		r.User = t.RuntimeUser
+	}
 	if len(r.Labels) == 0 {
 		r.Labels = nil
 	}

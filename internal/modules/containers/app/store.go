@@ -14,13 +14,12 @@ import (
 
 type operation struct {
 	api.ContainerOperation
-	Binding       binding
-	Inspector     binding
-	Reviewer      access.Subject
-	Approval, Job string
-	Source        engine.Preview
-	Process       engine.Process
-	Mutation      engine.ImageMutation
+	Binding   binding
+	Inspector binding
+	Job       string
+	Source    engine.Preview
+	Process   engine.Process
+	Mutation  engine.ImageMutation
 }
 
 func load(ctx context.Context, tx *sql.Tx, space, id string) (operation, error) {

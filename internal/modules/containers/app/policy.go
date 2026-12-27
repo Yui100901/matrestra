@@ -44,6 +44,9 @@ type Policy struct {
 	Platform    string    `json:"platform"`
 	Revision    int64     `json:"revision"`
 	Registry    *Registry `json:"registry,omitempty"`
+	serverUser  string
+	ssh         api.SSHRef
+	Server      *api.ServerDockerConfig `json:"server,omitempty"`
 }
 
 var (
@@ -74,7 +77,7 @@ func Policies(raw string) ([]Policy, error) {
 		return nil, fail
 	}
 	for i, p := range list {
-		if p.Space == "" || p.Project == "" || !fingerprint.MatchString(p.Fingerprint) || !engineID.MatchString(p.Engine) ||
+		if p.Server != nil || p.Space == "" || p.Project == "" || !fingerprint.MatchString(p.Fingerprint) || !engineID.MatchString(p.Engine) ||
 			!engine.ValidSocket(p.Socket) || !domain.Platform(p.Platform) || p.Revision < 1 {
 			return nil, fail
 		}
@@ -117,6 +120,18 @@ func Policies(raw string) ([]Policy, error) {
 }
 
 func (s *Service) host(ctx context.Context, tx *sql.Tx, space string, t api.DeployTarget) (api.ContainerHost, Policy, error) {
+	if t.Machine.Target != "" && s.Freeze != nil {
+		stored, err := serverSetting(ctx, tx, space, t.Machine.Target)
+		if err != nil {
+			return api.ContainerHost{}, Policy{}, err
+		}
+		if stored.Config.Revision != 0 {
+			if stored.Fingerprint != t.Fingerprint || stored.Config.ProjectID != t.ProjectID {
+				return api.ContainerHost{}, Policy{}, access.ErrDenied
+			}
+			return s.serverHost(ctx, tx, space, stored, api.ContainerTarget{ProjectID: t.ProjectID, TargetID: t.ID, Revision: t.Revision}, t.Name, t.Stage, t.CredentialVersion)
+		}
+	}
 	policies := s.Policies
 	var db Policy
 	err := tx.QueryRowContext(ctx, "SELECT project_id,engine,platform FROM containers_hosts WHERE space_id=? AND fingerprint=?", space, t.Fingerprint).Scan(&db.Project, &db.Engine, &db.Platform)

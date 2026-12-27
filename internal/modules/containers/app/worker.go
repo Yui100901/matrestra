@@ -31,7 +31,7 @@ func (s *Service) workerAccess(ctx context.Context, tx *sql.Tx, o operation) (Po
 		}
 		return s.recheck(ctx, tx, b)
 	}
-	return s.authorized(ctx, tx, o, true)
+	return s.authorized(ctx, tx, o)
 }
 
 func (s *Service) leased(ctx context.Context, tx *sql.Tx, j work.Job) (operation, error) {

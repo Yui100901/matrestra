@@ -40,7 +40,7 @@ func enableRestartFixture(t *testing.T, h *containerLab) (*restartFixture, api.B
 	return restart, h.bind(t, h.user, h.create(t, "control grant", "containers.read", "containers.control"), domain.Whole)
 }
 
-func TestContainerControlRequiresGrantAndIndependentProductionApproval(t *testing.T) {
+func TestContainerControlRequiresGrantAndConfirmation(t *testing.T) {
 	for _, stage := range []string{"test", "production"} {
 		t.Run(stage, func(t *testing.T) {
 			h := newContainerLab(t, stage)
@@ -54,16 +54,8 @@ func TestContainerControlRequiresGrantAndIndependentProductionApproval(t *testin
 				if err != nil || v.BeforeState != "running" {
 					t.Fatal("plan", err, v)
 				}
-				if stage == "production" {
-					if !slices.Equal(v.Actions, []string{"request"}) {
-						t.Fatal(v.Actions)
-					}
-					pending := h.apply(t, v, h.actor, "request")
-					if slices.Contains(pending.Actions, "approve") {
-						t.Fatal("self approval")
-					}
-					h.apply(t, pending, h.reviewer, "approve")
-					v = h.get(t, v.ID)
+				if !slices.Equal(v.Actions, []string{"execute"}) {
+					t.Fatal(v.Actions)
 				}
 				return h.apply(t, v, h.actor, "execute").ID
 			}

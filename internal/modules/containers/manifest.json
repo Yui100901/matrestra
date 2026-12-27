@@ -2,15 +2,15 @@
   "id": "containers",
   "requires": ["projects", "engine", "ssh", "nodes", "vault", "delivery"],
   "provides": ["container_delivery", "application_transfer"],
-  "tables": ["containers_operations", "containers_packages", "containers_locks", "containers_hosts", "containers_registries"],
+  "tables": ["containers_operations", "containers_packages", "containers_locks", "containers_hosts", "containers_registries", "containers_servers"],
   "permissions": [
-    {"id":"containers.read","label":"查看项目容器与镜像清单","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
-    {"id":"containers.bind","label":"接入项目 Docker 引擎","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["containers.read"]},
-    {"id":"containers.image","label":"构建、传输和部署测试镜像","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["containers.read"]},
+    {"id":"containers.read","label":"查看容器与镜像清单","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"containers.bind","label":"接入服务器 Docker 引擎","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["containers.read"]},
+    {"id":"containers.image","label":"构建、传输和部署镜像","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["containers.read"]},
     {"id":"containers.archive","label":"下载项目镜像归档","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["containers.image"]},
-    {"id":"containers.control","label":"启动、停止和重启项目容器","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["containers.read"]},
+    {"id":"containers.control","label":"启动、停止和重启容器","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["containers.read"]},
     {"id":"containers.capture","label":"停止应用并备份命名卷","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["containers.read"]},
     {"id":"containers.restore","label":"在隔离目标恢复应用","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["containers.read"]},
-    {"id":"containers.approve","label":"独立审批生产容器操作","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["containers.read"]}
+    {"id":"containers.approve","label":"历史权限（已停用）","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["containers.read"]}
   ]
 }
