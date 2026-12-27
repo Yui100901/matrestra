@@ -120,7 +120,7 @@ function Session() {
 
   if (view.state === 'active') return <>
     <div hidden={!!view.interruption} inert={view.checkingModules}>
-      <Workspace generation={view.generation} reconnect={reconnect} interrupted={!!view.interruption}
+      <Workspace generation={view.generation} reconnect={reconnect} interrupted={!!view.interruption} checking={!!view.checkingModules}
         account={view.account} client={view.client} refresh={refresh}
         accessCheck={view.accessCheck} refreshAccess={view.refreshAccess} />
     </div>
