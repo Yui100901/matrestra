@@ -57,8 +57,8 @@ func ValidInventory(v api.JobInventory) bool {
 
 func InventoryBlockers(v api.JobInventory) []string {
 	blockers := []string{}
-	if capacity := InventoryCapacity(v); capacity != nil && capacity.Blocked {
-		blockers = append(blockers, "capacity")
+	if v.Estimate != nil && len(v.Estimate.Products) > 0 && jobCredential(v) {
+		blockers = append(blockers, "build_credential")
 	}
 	for _, f := range v.Facts {
 		if f.Mapping == "unsupported" || f.Mapping != "reuse" && !f.Resolved {

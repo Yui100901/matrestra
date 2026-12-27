@@ -57,6 +57,21 @@ func TestOptInP4LargeSource(t *testing.T) {
 		t.Fatal("legacy read")
 	}
 
+	lock, digest := b.largeSources(t)
+	p = b.profile(t, api.BuildProfile{Name: "混合源码", Products: p.Products, Script: fmt.Sprintf(`set -eu
+echo '%s  src/asset.bin' | sha256sum -c -
+test "$(find src/many -type f | wc -l)" = 4100
+test "$(cat src/shared/demo.txt)" = library
+cmp src/shared/demo.txt dependency/demo.txt
+cp src/shared/demo.txt copy`, digest)})
+	if out := b.productsFromLock(t, p, lock); out[0].Digest != gitstore.Digest([]byte("library")) {
+		t.Fatal("submodule snapshot")
+	}
+	t.Log("pinned entries", *lock.Files, "archive bytes", lock.Bytes, "lock digest", lock.Digest)
+}
+
+func (b *buildLab) largeSources(t *testing.T) (api.RepoLock, string) {
+	t.Helper()
 	lib := t.TempDir()
 	fixtureGit(t, lib, "init", "--initial-branch=main", "-q")
 	commit := commitSource(t, lib, "library")
@@ -93,7 +108,7 @@ func TestOptInP4LargeSource(t *testing.T) {
 	set.Items[0].Submodules = []api.RepoModule{{Path: "shared", Origin: "lib"}}
 	set.Items = append(set.Items, api.RepoSpec{Alias: "lib", Directory: "dependency", Kind: "branch", Ref: "main", Origin: "lib"})
 	b.set = b.configure(t, set)
-	ref.Revision = b.set.Revision
+	ref := api.RepoRef{ProjectID: b.set.ProjectID, Revision: b.set.Revision}
 	lock, err := b.svc.Lock(b.actor, ref)
 	if err != nil || len(lock.Pins) != 3 || lock.Bytes <= 17<<20 || lock.Files == nil || *lock.Files != 4106 {
 		t.Fatal("expanded sources", err, lock)
@@ -103,14 +118,6 @@ func TestOptInP4LargeSource(t *testing.T) {
 		t.Fatal("non-reproducible lock", err)
 	}
 	commitSource(t, lib, "moved")
-	p = b.profile(t, api.BuildProfile{Name: "混合源码", Products: p.Products, Script: fmt.Sprintf(`set -eu
-echo '%s  src/asset.bin' | sha256sum -c -
-test "$(find src/many -type f | wc -l)" = 4100
-test "$(cat src/shared/demo.txt)" = library
-cmp src/shared/demo.txt dependency/demo.txt
-cp src/shared/demo.txt copy`, digest)})
-	if out := b.productsFromLock(t, p, lock); out[0].Digest != gitstore.Digest([]byte("library")) {
-		t.Fatal("submodule snapshot")
-	}
-	t.Log("pinned entries", *lock.Files, "archive bytes", lock.Bytes, "lock digest", lock.Digest)
+
+	return lock, digest
 }
