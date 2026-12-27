@@ -14,17 +14,17 @@
 
 ## 在哪里打开
 
-侧栏统一使用一套布局。完整安装、全部启用且有全部权限时，共显示 25 项。工作台、任务中心、计划周历常驻，下方七组共 22 项。分组标题、页内导航和账号菜单不计入总数。
+侧栏统一使用一套布局。完整安装、全部启用且有全部权限时，共显示 24 项。工作台、任务中心、计划周历常驻，下方七组共 21 项。分组标题、页内导航和账号菜单不计入总数。
 
 | 分组 | 侧栏入口 | 页内导航 |
 | --- | --- | --- |
 | 资源 | 资源目录、节点管理、凭据管理 | 节点管理 → 节点清单、节点类型、节点分组、SSH 主机连接 |
 | 设备运行 | 设备管理、群组控制、通知与告警 | 设备管理 → 设备总览、设备接入、设备观测、设备动作 |
-| 项目与交付 | 项目管理、项目交付、容器与应用迁移 | 项目管理 → 项目工作台、分层配置 |
+| 项目与交付 | 项目管理、容器与应用迁移 | 项目管理 → 项目卡片 → 仓库、执行链、服务器、项目服务、构建、产物与部署、环境变量等 |
 | 自动化 | 执行图、场景与操作、AI 助手 | 各自独立 |
 | 监控与运维 | 服务监控、统一日志、分批运维 | 各自独立 |
 | 应用与许可 | 控制端应用、产品与版本、商业许可 | 各自独立 |
-| 空间管理 | 成员与空间、角色与权限、空间审计、模块管理 | 成员与空间 → 成员管理、空间管理。角色与权限 → 角色管理、授权记录、授权组、委派上限、权限试算 |
+| 空间管理 | 成员与空间、角色与权限、空间审计、系统设置 | 系统设置 → 全局变量、模块管理。成员与空间 → 成员管理、空间管理。角色与权限 → 角色管理、授权记录、授权组、委派上限、权限试算 |
 
 - 单击整行或按 Enter 打开该领域第一个有权页面。切换页内导航，侧栏的入口、名称和选中状态不变。页内链接可用键盘激活或在新标签页中打开。栏目标题仍可折叠。
 - 按当前空间、安装包及成员授权决定候选页。只有一页时省略页内导航，整组不可见时隐藏入口。业务权限和对象范围仍由服务端校验。
@@ -36,11 +36,11 @@
 
 ## 逐项记录
 
-2026-12-27 在临时主机和独立 Chromium 会话中复核。表内前 35 项覆盖从工作台到我的权限的原入口，36 为 SSH，37–40 为后补入口，41 为新增设备总览。以下权限是本次专项账号实际持有的组合。支持多种授权方式的页面只列其中一组，附加边界见表后。
+2026-12-27 在临时主机和独立 Chromium 会话中复核。项目交付已纳入项目管理，原交付书签会打开对应项目，独立入口共 40 个。以下权限是本次专项账号实际持有的组合。支持多种授权方式的页面只列其中一组，附加边界见表后。
 
 - 路径均在 `/console/` 下，接口均在 `/api/v1/` 下。三列宽度分别对应 1440×900、390×844、320×844，检查真实页面标题、主体和横向溢出。按原中文名找到实际链接，按 Enter 打开并检查目标。每个尺寸都验证直达、复制到另一标签页、刷新、后退和前进。
 - 「参数」列为主用例中的查询键。`bookmark` 是保留中文和转义字符的兼容性标记，只检查原样保留。节点、冻结审批、执行图、项目等业务链接使用临时主机生成的真实标识，并核查目标内容。
-- 「停用 / 撤权」为接口预期状态码。完整包先启用全部模块，再按依赖逆序停用 26 个可选模块。精简包另测全部 41 条，标为「内置」的页面仍按权限可用，其他页面不可见，直达被拒，接口返回 404。撤权时先确认当前页自动失效，再用原链接重新打开，断言拒绝页没有业务请求。登录即用的三项改验退出登录和 401。
+- 「停用 / 撤权」为接口预期状态码。完整包先启用全部模块，再按依赖逆序停用 26 个可选模块。精简包另测全部 40 条，标为「内置」的页面仍按权限可用，其他页面不可见，直达被拒，接口返回 404。撤权时先确认当前页自动失效，再用原链接重新打开，断言拒绝页没有业务请求。登录即用的三项改验退出登录和 401。
 - 表中 ✓ 表示通过。专项账号先核对权限集合、菜单与直达页，接口应返回 200。空间管理用重名创建请求探测授权，已授权得到 409，撤权得到 403，不新增空间。
 
 | # | 查找旧名 | 路径 | 参数 | 1440 | 390 | 320 | 专项权限 | 接口 | 停用 / 撤权 | 键盘 |
@@ -58,38 +58,37 @@
 | 11 | 设备动作 | `actions` | node | ✓ | ✓ | ✓ | ✓ `actions.read` | `GET actions/nodes` | 403 / 403 | ✓ |
 | 12 | 群组控制 | `batches` | view | ✓ | ✓ | ✓ | ✓ `batches.read` | `POST batches/list` | 403 / 403 | ✓ |
 | 13 | 场景与操作 | `scenes` | project | ✓ | ✓ | ✓ | ✓ `scenes.read` `projects.read` | `POST scenes/catalog` | 403 / 403 | ✓ |
-| 14 | 项目工作台 | `projects` | project | ✓ | ✓ | ✓ | ✓ `projects.read` | `POST projects/search` | 403 / 403 | ✓ |
-| 15 | 分层配置 | `settings` | project | ✓ | ✓ | ✓ | ✓ `projects.defaults` | `POST projects/settings` | 403 / 403 | ✓ |
+| 14 | 项目管理 | `projects` | project | ✓ | ✓ | ✓ | ✓ `projects.read` | `POST projects/search` | 403 / 403 | ✓ |
+| 15 | 全局变量 | `settings` | bookmark | ✓ | ✓ | ✓ | ✓ `projects.defaults` | `POST projects/settings` | 403 / 403 | ✓ |
 | 16 | 执行图 | `engine` | graph | ✓ | ✓ | ✓ | ✓ `engine.read` | `GET engine` | 403 / 403 | ✓ |
 | 17 | 服务监控 | `services` | service | ✓ | ✓ | ✓ | ✓ `services.read` | `GET services` | 403 / 403 | ✓ |
 | 18 | 容器与应用迁移 | `containers` | project | ✓ | ✓ | ✓ | ✓ `containers.read` `projects.read` `delivery.read` `delivery.artifacts` | `POST containers` | 403 / 403 | ✓ |
-| 19 | 项目交付 | `delivery` | project、panel | ✓ | ✓ | ✓ | ✓ `delivery.read` `projects.read` | `POST delivery/overview` | 403 / 403 | ✓ |
-| 20 | 分批运维 | `ops` | plan | ✓ | ✓ | ✓ | ✓ `ops.read` | `GET ops` | 403 / 403 | ✓ |
-| 21 | 统一日志 | `logs` | bookmark | ✓ | ✓ | ✓ | ✓ `logs.read` | `GET logs` | 403 / 403 | ✓ |
-| 22 | AI 助手 | `ai` | section | ✓ | ✓ | ✓ | ✓ `ai.use` | `GET ai/status` | 403 / 403 | ✓ |
-| 23 | 控制端应用 | `clients` | bookmark | ✓ | ✓ | ✓ | ✓ `clients.read` | `POST clients/list` | 403 / 403 | ✓ |
-| 24 | 我的引用 | `references` | bookmark | ✓ | ✓ | ✓ | ✓ `vault.use` | `GET vault/references` | 403 / 403 | ✓ |
-| 25 | 产品与版本 | `products` | product | ✓ | ✓ | ✓ | ✓ `products.read` | `GET products` | 403 / 403 | ✓ |
-| 26 | 商业许可 | `licenses` | product | ✓ | ✓ | ✓ | ✓ `licenses.read` | `POST licenses/search` | 403 / 403 | ✓ |
-| 27 | 成员管理 | `members` | bookmark | ✓ | ✓ | ✓ | ✓ `iam.members` | `GET iam/members` | 内置 / 403 | ✓ |
-| 28 | 角色管理 | `roles` | bookmark | ✓ | ✓ | ✓ | ✓ `iam.roles` | `GET iam/authorization` | 内置 / 403 | ✓ |
-| 29 | 授权记录 | `grants` | member | ✓ | ✓ | ✓ | ✓ `iam.roles` `iam.bindings` | `GET iam/authorization` | 内置 / 403 | ✓ |
-| 30 | 权限试算 | `effective` | member | ✓ | ✓ | ✓ | ✓ `iam.roles` `iam.bindings` `iam.members` | `POST iam/effective-permissions/preview` | 内置 / 403 | ✓ |
-| 31 | 空间审计 | `audit` | target | ✓ | ✓ | ✓ | ✓ `platform.audit` | `POST iam/audit/search` | 内置 / 403 | ✓ |
-| 32 | 空间管理 | `spaces` | bookmark | ✓ | ✓ | ✓ | ✓ `platform.spaces` | `POST spaces` | 内置 / 403 | ✓ |
-| 33 | 模块管理 | `modules` | module、check | ✓ | ✓ | ✓ | ✓ `platform.modules` | `GET modules` | 内置 / 403 | ✓ |
-| 34 | 个人安全 | `security` | bookmark | ✓ | ✓ | ✓ | ✓ 已登录 | `GET me/sessions` | 内置 / 401 | ✓ |
-| 35 | 我的权限 | `capabilities` | bookmark | ✓ | ✓ | ✓ | ✓ 已登录 | `GET me/capabilities` | 内置 / 401 | ✓ |
-| 36 | SSH 主机连接 | `ssh` | bookmark | ✓ | ✓ | ✓ | ✓ `ssh.read` `nodes.read` | `POST ssh/detail` | 403 / 403 | ✓ |
-| 37 | 授权组 | `grant-groups` | group | ✓ | ✓ | ✓ | ✓ `iam.roles` `iam.bindings` | `GET iam/authorization` | 内置 / 403 | ✓ |
-| 38 | 委派上限 | `delegation` | bookmark | ✓ | ✓ | ✓ | ✓ `iam.roles` `iam.bindings` `iam.delegation` | `GET iam/authorization` | 内置 / 403 | ✓ |
-| 39 | 通知与告警 | `inbox` | bookmark | ✓ | ✓ | ✓ | ✓ `notices.read` | `POST notices/list` | 403 / 403 | ✓ |
-| 40 | 邮件通知 | `notifications` | bookmark | ✓ | ✓ | ✓ | ✓ `notifications.receive` | `GET notifications/email` | 404 / 403 | ✓ |
-| 41 | 设备总览 | `device-overview` | bookmark | ✓ | ✓ | ✓ | ✓ `identity.read` | `POST devices/overview` | 403 / 403 | ✓ |
+| 19 | 分批运维 | `ops` | plan | ✓ | ✓ | ✓ | ✓ `ops.read` | `GET ops` | 403 / 403 | ✓ |
+| 20 | 统一日志 | `logs` | bookmark | ✓ | ✓ | ✓ | ✓ `logs.read` | `GET logs` | 403 / 403 | ✓ |
+| 21 | AI 助手 | `ai` | section | ✓ | ✓ | ✓ | ✓ `ai.use` | `GET ai/status` | 403 / 403 | ✓ |
+| 22 | 控制端应用 | `clients` | bookmark | ✓ | ✓ | ✓ | ✓ `clients.read` | `POST clients/list` | 403 / 403 | ✓ |
+| 23 | 我的引用 | `references` | bookmark | ✓ | ✓ | ✓ | ✓ `vault.use` | `GET vault/references` | 403 / 403 | ✓ |
+| 24 | 产品与版本 | `products` | product | ✓ | ✓ | ✓ | ✓ `products.read` | `GET products` | 403 / 403 | ✓ |
+| 25 | 商业许可 | `licenses` | product | ✓ | ✓ | ✓ | ✓ `licenses.read` | `POST licenses/search` | 403 / 403 | ✓ |
+| 26 | 成员管理 | `members` | bookmark | ✓ | ✓ | ✓ | ✓ `iam.members` | `GET iam/members` | 内置 / 403 | ✓ |
+| 27 | 角色管理 | `roles` | bookmark | ✓ | ✓ | ✓ | ✓ `iam.roles` | `GET iam/authorization` | 内置 / 403 | ✓ |
+| 28 | 授权记录 | `grants` | member | ✓ | ✓ | ✓ | ✓ `iam.roles` `iam.bindings` | `GET iam/authorization` | 内置 / 403 | ✓ |
+| 29 | 权限试算 | `effective` | member | ✓ | ✓ | ✓ | ✓ `iam.roles` `iam.bindings` `iam.members` | `POST iam/effective-permissions/preview` | 内置 / 403 | ✓ |
+| 30 | 空间审计 | `audit` | target | ✓ | ✓ | ✓ | ✓ `platform.audit` | `POST iam/audit/search` | 内置 / 403 | ✓ |
+| 31 | 空间管理 | `spaces` | bookmark | ✓ | ✓ | ✓ | ✓ `platform.spaces` | `POST spaces` | 内置 / 403 | ✓ |
+| 32 | 模块管理 | `modules` | module、check | ✓ | ✓ | ✓ | ✓ `platform.modules` | `GET modules` | 内置 / 403 | ✓ |
+| 33 | 个人安全 | `security` | bookmark | ✓ | ✓ | ✓ | ✓ 已登录 | `GET me/sessions` | 内置 / 401 | ✓ |
+| 34 | 我的权限 | `capabilities` | bookmark | ✓ | ✓ | ✓ | ✓ 已登录 | `GET me/capabilities` | 内置 / 401 | ✓ |
+| 35 | SSH 主机连接 | `ssh` | bookmark | ✓ | ✓ | ✓ | ✓ `ssh.read` `nodes.read` | `POST ssh/detail` | 403 / 403 | ✓ |
+| 36 | 授权组 | `grant-groups` | group | ✓ | ✓ | ✓ | ✓ `iam.roles` `iam.bindings` | `GET iam/authorization` | 内置 / 403 | ✓ |
+| 37 | 委派上限 | `delegation` | bookmark | ✓ | ✓ | ✓ | ✓ `iam.roles` `iam.bindings` `iam.delegation` | `GET iam/authorization` | 内置 / 403 | ✓ |
+| 38 | 通知与告警 | `inbox` | bookmark | ✓ | ✓ | ✓ | ✓ `notices.read` | `POST notices/list` | 403 / 403 | ✓ |
+| 39 | 邮件通知 | `notifications` | bookmark | ✓ | ✓ | ✓ | ✓ `notifications.receive` | `GET notifications/email` | 404 / 403 | ✓ |
+| 40 | 设备总览 | `device-overview` | bookmark | ✓ | ✓ | ✓ | ✓ `identity.read` | `POST devices/overview` | 403 / 403 | ✓ |
 
 ## 额外边界
 
-- 按七个分组的 128 种授权组合、行内各入口的授权子集和四个账号入口的 16 种组合核对可达地址。浏览器带着旧版及混合布局偏好刷新后仍显示相同的 25 项，另验原分组名、五个领域的整行入口与页内链接、Esc 焦点、抽屉转横屏及取消离开时的角色草稿。
+- 按七个分组的 128 种授权组合、行内各入口的授权子集和四个账号入口的 16 种组合核对可达地址。浏览器带着旧版及混合布局偏好刷新后仍显示相同的 24 项，另验原分组名、五个领域的整行入口与页内链接、Esc 焦点、抽屉转横屏及取消离开时的角色草稿。
 - 仅有成员管理权限时，搜「空间与权限」只显示成员管理，搜「空间管理」无结果。在成员页撤掉空间管理权限，空间管理链接和只剩一项的页内导航应立即消失，接口返回 403，成员管理仍可用。
 - `iam.bindings` 依赖 `iam.roles`，`iam.delegation` 又依赖 `iam.bindings`。后端拒绝省略依赖的角色创建请求（400）。实际专项账号不授予 `iam.members` 仍可核对授权组、委派上限，不能读取成员名单。仅提供单个菜单候选的情况另用纯函数测试，未放宽服务端约束。
 - 只有分组维护权而无节点读取权时，显示申请权限的提示，不加载节点或分组列表。仅能查看单个节点的账号不能读取其他主机。只有 SSH 权限不能绕过节点授权。撤掉设备接入后仍可查看已授权的遥测总览。

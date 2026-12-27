@@ -18,6 +18,7 @@ import (
 
 type Service struct {
 	access.Runtime
+	CheckProject   func(context.Context, *sql.Tx, access.Subject, string, bool) error
 	CheckPinned    func(context.Context, *sql.Tx, access.Subject, contract.Pinned) error
 	Automation     func(context.Context, *sql.Tx, access.Subject, api.ProjectUse) error
 	ResolveSetting func(context.Context, *sql.Tx, access.Subject, api.SettingRef) (api.Setting, error)
@@ -127,7 +128,7 @@ func (s *Service) List(ctx context.Context) ([]api.GraphSummary, error) {
 		}
 		// Use the same ordering and visibility as History. The engine_history
 		// index finds the latest run without fetching drafts or run snapshots.
-		rows, err := tx.QueryContext(ctx, `SELECT g.id,g.name,g.revision,g.latest,COALESCE(v.revision,0),
+		rows, err := tx.QueryContext(ctx, `SELECT g.id,g.name,g.revision,g.latest,g.project_id,COALESCE(v.revision,0),
  COALESCE(r.id,''),COALESCE(r.version,0),COALESCE(r.status,''),COALESCE(r.started_at,0)
  FROM engine_graphs g LEFT JOIN engine_versions v
  ON v.space_id=g.space_id AND v.graph_id=g.id AND v.version=g.latest
@@ -142,7 +143,7 @@ func (s *Service) List(ctx context.Context) ([]api.GraphSummary, error) {
 		for rows.Next() {
 			var v api.GraphSummary
 			var recent api.GraphActivity
-			if err := rows.Scan(&v.ID, &v.Name, &v.Revision, &v.Latest, &v.PublishedRevision,
+			if err := rows.Scan(&v.ID, &v.Name, &v.Revision, &v.Latest, &v.ProjectID, &v.PublishedRevision,
 				&recent.ID, &recent.Version, &recent.Status, &recent.StartedAt); err != nil {
 				return err
 			}
@@ -154,7 +155,20 @@ func (s *Service) List(ctx context.Context) ([]api.GraphSummary, error) {
 			}
 			out = append(out, v)
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		// A project can be retired, disabled or outside this graph reader's scope.
+		visible := map[string]bool{"": false}
+		for i, graph := range out {
+			if _, seen := visible[graph.ProjectID]; !seen {
+				visible[graph.ProjectID] = s.CheckProject != nil && s.CheckProject(ctx, tx, a, graph.ProjectID, false) == nil
+			}
+			if !visible[graph.ProjectID] {
+				out[i].ProjectID = ""
+			}
+		}
+		return nil
 	})
 	return out, err
 }
@@ -164,6 +178,21 @@ func checked(err error) error {
 		return access.ErrDenied
 	}
 	return err
+}
+
+// CheckProjectScope limits delivery steps to the graph's originating project.
+// Unassigned graphs predate this directory and may refer to different projects.
+// The caller must still authorize the actor, task and referenced resource.
+func (s *Service) CheckProjectScope(ctx context.Context, tx *sql.Tx, space, graph, project string) error {
+	var assigned string
+	err := tx.QueryRowContext(ctx, "SELECT project_id FROM engine_graphs WHERE space_id=? AND id=?", space, graph).Scan(&assigned)
+	if err != nil {
+		return checked(err)
+	}
+	if project == "" || assigned != "" && assigned != project {
+		return access.ErrDenied
+	}
+	return nil
 }
 
 func draft(ctx context.Context, tx *sql.Tx, space, id string) (api.GraphRecord, error) {
@@ -187,6 +216,15 @@ func (s *Service) Detail(ctx context.Context, in api.GraphRef) (api.GraphRecord,
 		d, err = draft(ctx, tx, a.Space, in.ID)
 		if err != nil {
 			return err
+		}
+		if s.CheckProject != nil {
+			var project string
+			if err = tx.QueryRowContext(ctx, "SELECT project_id FROM engine_graphs WHERE space_id=? AND id=?", a.Space, in.ID).Scan(&project); err != nil {
+				return err
+			}
+			if project != "" && s.CheckProject(ctx, tx, a, project, false) == nil {
+				d.ProjectID = project
+			}
 		}
 		d.Actions = []string{}
 		for _, point := range []string{"engine.edit", "engine.publish", "engine.run", "engine.rules", "engine.invoke"} {

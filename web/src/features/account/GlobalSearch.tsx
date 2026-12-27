@@ -8,18 +8,22 @@ import { pageSize, useResourceSearch } from './useResourceSearch'
 import s from './GlobalSearch.module.css'
 
 type Page = Destination & { keywords?: string[] }
-type Props = { client: Client; links: Page[]; navigate: (href: string) => void }
+type Props = { client: Client; links: Page[]; navigate: (href: string, originY: number) => void }
 type Choice = { name: string; href: string; label: string; icon: ReactNode; context?: string; id?: string; status?: string }
 
 export default function GlobalSearch({ client, links, navigate }: Props) {
   const [open, show] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const origin = useRef<HTMLElement | null>(null)
+  const originY = useRef(0)
   const next = useRef('')
   const input = useRef<HTMLInputElement>(null)
   function start() {
     if (open || client.signal.aborted) return
     const active = document.activeElement
+    // Layout and scroll anchoring can move the list behind the modal.
+    // Back should restore the position the user saw when opening search.
+    originY.current = window.scrollY
     origin.current = active instanceof HTMLElement && active !== document.body ? active : trigger.current
     next.current = ''
     show(true)
@@ -46,10 +50,11 @@ export default function GlobalSearch({ client, links, navigate }: Props) {
       afterOpenChange={visible => {
         if (visible) { input.current?.focus(); return }
         const href = next.current
+        const y = originY.current
         next.current = ''
         const element = origin.current?.isConnected ? origin.current : trigger.current
         element?.focus({ preventScroll: true })
-        if (href) queueMicrotask(() => { if (!client.signal.aborted && element?.isConnected) navigate(href) })
+        if (href) queueMicrotask(() => { if (!client.signal.aborted && element?.isConnected) navigate(href, y) })
       }}>
       {open && <Picker client={client} links={links} input={input} pick={href => { next.current = href; show(false) }} />}
     </Modal>
@@ -71,6 +76,7 @@ function Picker({ client, links, input, pick }: Omit<Props, 'navigate'> & {
   const { data, error, loading, retry } = useResourceSearch(client, remote ? keyword : '', kind, offset)
   const words = keyword.toLowerCase().split(/\s+/)
   const menus: Choice[] = !keyword || kind && kind !== 'menu' || offset ? [] : links.filter(link => {
+    if (link.id === 'delivery') return false
     const target = [link.id, link.label, ...(link.keywords ?? [])].join(' ').toLowerCase()
     return words.every(word => target.includes(word))
   }).map(link => ({ name: link.label, href: link.href, icon: link.icon, label: link.section ?? '功能' }))

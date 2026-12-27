@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { Alert, Button, Dropdown, Grid, Input, Modal, Select } from 'antd'
 import { ArrowLeftOutlined, DownOutlined, PlusOutlined, RedoOutlined, UndoOutlined } from '@ant-design/icons'
 import type { GraphDraft, GraphIssue, GraphPlan, GraphRecord, GraphRule, GraphSummary, PublishedGraph, StepSpec } from '../../api/generated'
@@ -15,6 +15,8 @@ import Compare from './Compare'
 import Inspector from './Inspector'
 import { PinnedInputs } from './Ports'
 import Runs from './Runs'
+import PresetSteps from './PresetSteps'
+import { ProjectScope } from './ProjectScope'
 import { append, arrange, blank, freeId, initial, nodeOf, replace, specFor, templates, title, transition } from './model'
 import s from '../../patterns/Fields.module.css'
 import c from './Editor.module.css'
@@ -27,12 +29,13 @@ type Review = { plan: GraphPlan; prior?: PublishedGraph; affected: GraphRule[] }
 type Props = { context: Context; initialRecord: GraphRecord; catalog: StepSpec[]; create: boolean; close: () => void }
 
 export default function GraphEditor({ context, initialRecord, catalog, create, close }: Props) {
+  const project = useContext(ProjectScope)
   const { hasReturn, localReturn, replaceQuery } = useNavigation()
   function link(id: string) {
-    replaceQuery(q => { q.delete('run'); q.delete('rule'); q.set('graph', id) })
+    replaceQuery(q => { q.delete('run'); q.delete('rule'); q.set(project ? 'chain' : 'graph', id) })
   }
   const wide = Grid.useBreakpoint().xl
-  const directory = !hasReturn || !initialRecord.id
+  const directory = !!project || !hasReturn || !initialRecord.id
   useEffect(() => {
     localReturn(directory)
     return () => localReturn(false)
@@ -100,7 +103,7 @@ export default function GraphEditor({ context, initialRecord, catalog, create, c
     command(async () => {
       const isNew = copy || !base.id
       const summary = await client.call('graphSave', isNew
-        ? { id: '', revision: 0, name, draft, requestId }
+        ? { id: '', revision: 0, name, draft, requestId, projectId: project?.id }
         : { id: base.id, revision: base.revision, name, draft })
       await record(summary)
       if (isNew) renew(newRequestId())
@@ -125,6 +128,7 @@ export default function GraphEditor({ context, initialRecord, catalog, create, c
       const fresh = await load(base.id)
       saved(fresh); set(initial(fresh))
       announce('已发布 v' + result.version + '，自动化规则需单独启用。')
+      if (project && fresh.actions.includes('engine.run')) activity(true)
     })
   }
   function insert(spec = catalog.find(v => v.type + '@' + v.version === step)) {
@@ -152,7 +156,7 @@ export default function GraphEditor({ context, initialRecord, catalog, create, c
         announce('已取回修订 ' + base.replaced.revision + ' 到当前画布。核对后保存草稿才会写入新修订。')
       },
     }] : [],
-    ...base.latest ? [{ key: 'runs', label: '运行与规则', disabled: busy, onClick: () => activity(true) }] : [],
+    ...base.latest && !project ? [{ key: 'runs', label: '运行与规则', disabled: busy, onClick: () => activity(true) }] : [],
   ]
   return <div className={c.frame} data-workspace="canvas" onKeyDown={event => {
     if (!canEdit || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'z') return
@@ -161,7 +165,8 @@ export default function GraphEditor({ context, initialRecord, catalog, create, c
     change(event.shiftKey ? 'redo' : 'undo')
   }}>
     <div className={c.toolbar}>
-      {directory && <Button aria-label="返回目录" title="返回目录" icon={<ArrowLeftOutlined aria-hidden="true" />} disabled={busy} onClick={leave} />}
+      {directory && <Button aria-label={project ? '返回项目执行链' : '返回目录'} title={project ? '返回项目执行链' : '返回目录'}
+        icon={<ArrowLeftOutlined aria-hidden="true" />} disabled={busy} onClick={leave} />}
       <div className={c.identity}>
         <Input aria-label="执行图名称" placeholder="执行图名称" maxLength={100} readOnly={!canEdit || busy}
           value={name} onChange={e => change({ draft, name: e.target.value })} />
@@ -172,6 +177,7 @@ export default function GraphEditor({ context, initialRecord, catalog, create, c
           aria-label={tool.label} title={tool.label} icon={'icon' in tool ? tool.icon : undefined}>{'icon' in tool ? null : tool.label}</Button>)}
         {canEdit && <Button type="primary" disabled={!name.trim() || busy || !dirty || !!conflict} onClick={() => save()}>保存草稿</Button>}
         <Button disabled={!name.trim() || busy || !!conflict} onClick={preflight}>发布预检</Button>
+        {project && !!base.latest && <Button disabled={busy} onClick={() => activity(true)}>运行与记录</Button>}
         {!wide && tools.length > 0 && <Dropdown trigger={['click']} menu={{ items: tools }}>
           <Button aria-label="更多工具">更多<DownOutlined aria-hidden="true" /></Button>
         </Dropdown>}
@@ -213,6 +219,7 @@ export default function GraphEditor({ context, initialRecord, catalog, create, c
         </div>}
       </div>
       <section className={c.sidebar} aria-label="步骤与节点属性" ref={sidebar}>
+        {canEdit && <PresetSteps draft={draft} selected={n} catalog={catalog} busy={busy} edit={(next, id) => { edit(next, true); choose(id) }} />}
         {canEdit && <div className={c.add}>
           <Select aria-label="步骤目录" showSearch={{ optionFilterProp: 'label' }} value={step} onChange={select}
             placeholder="选择已安装步骤" options={choices.map(v => ({ value: v.type + '@' + v.version, label: v.title + ' · v' + v.version + ' · ' + v.provider }))} />

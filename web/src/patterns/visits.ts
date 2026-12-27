@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { projectRoute } from './projectRoute'
 import { requestLeave } from './useDraft'
 
 // Store only list controls in this mounted workspace. Browser history gets
@@ -36,17 +37,19 @@ export type ListMemory = {
   row?: string
   home?: { key: string; top: number }
 }
-type Visit = { id: string; position: number; path: string; from?: string; memory: ListMemory; searchY?: number }
+type Visit = { id: string; position: number; path: string; projectList?: boolean; from?: string; memory: ListMemory; searchY?: number }
 
 function visit(href: string, position: number, from?: string): Visit {
-  return { position, id: crypto.getRandomValues(new Uint32Array(4)).join('-'), path: href.split('?')[0]!, from, memory: {} }
+  const [path, query] = href.split('?')
+  const projectList = path === '/console/projects' && !new URLSearchParams(query).has('project')
+  return { position, id: crypto.getRandomValues(new Uint32Array(4)).join('-'), path: path!, projectList, from, memory: {} }
 }
 
 export function useVisits() {
   const replay = useRef<{ id?: string; href: string } | undefined>(undefined)
   const [historyMap] = useState(() => new Map<string, Visit>())
   const [current, set] = useState(() => {
-    const route = location.pathname + location.search
+    const route = projectRoute(location.pathname + location.search)
     return { route, entry: visit(route, 0) }
   })
   const { route, entry } = current
@@ -63,13 +66,14 @@ export function useVisits() {
   useLayoutEffect(() => {
     const mode = history.scrollRestoration
     history.scrollRestoration = 'manual'
-    history.replaceState({ visit: entry.id }, '')
+    const current = location.pathname + location.search
+    history.replaceState({ visit: entry.id }, '', projectRoute(current) + location.hash)
     historyMap.set(entry.id, entry)
     if (historyMap.size > 60) historyMap.delete(historyMap.keys().next().value!)
     function back(e: PopStateEvent) {
       const id = e.state?.visit
       if (id === entry.id) return // Restoring the current visit while the dialog is open.
-      const href = location.pathname + location.search
+      const href = projectRoute(location.pathname + location.search)
       const found = historyMap.get(id)
       const delta = found ? found.position - entry.position : -1
       function enter() {
@@ -125,12 +129,9 @@ export function useVisits() {
     restore()
     return stop
   }, [entry])
-  function openSearchResult(href: string) {
+  function openSearchResult(href: string, originY: number) {
     if (href === route) return
-    requestLeave(() => {
-      if (!entry.memory.filters) entry.searchY = window.scrollY
-      go(href, false)
-    })
+    requestLeave(() => go(href, false, false, originY))
   }
   function navigate(href: string, replace = false) {
     if (href !== route) requestLeave(() => go(href, replace))
@@ -144,13 +145,15 @@ export function useVisits() {
     }
     requestLeave(() => go(href, false, true))
   }
-  function go(href: string, replace: boolean, primary = false) {
+  function go(href: string, replace: boolean, primary = false, searchY?: number) {
+    href = projectRoute(href)
     if (replace) {
       history.replaceState({ visit: entry.id }, '', href)
       set({ route: href, entry: { ...entry, path: href.split('?')[0]! } })
       return
     }
-    capture(entry.memory)
+    if (searchY !== undefined && !entry.memory.filters) entry.searchY = searchY
+    capture(entry.memory, searchY)
     const next = visit(href, entry.position + 1, primary ? undefined : entry.id)
     history.pushState({ visit: next.id }, '', href)
     window.scrollTo(0, 0)
@@ -158,12 +161,12 @@ export function useVisits() {
     // Back. The previous listener would mistake it for a cancelled traversal.
     flushSync(() => set({ route: href, entry: next }))
   }
-  return { route, entry, navigate, openSection, openSearchResult, replaceQuery, returnPath: previous?.path }
+  return { route, entry, navigate, openSection, openSearchResult, replaceQuery, returnPath: previous?.path, returnFromProjectList: previous?.projectList }
 }
 
-function capture(memory: ListMemory) {
+function capture(memory: ListMemory, y = window.scrollY) {
   if (!memory.filters) return
-  memory.y = window.scrollY
+  memory.y = y
   memory.row = document.activeElement?.closest<HTMLElement>('[data-list-row]')?.dataset.listRow
 }
 

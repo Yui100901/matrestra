@@ -58,6 +58,8 @@ var Endpoints = []Endpoint{
 	{"assistantStatus", "GET", "/api/v1/ai/status", AssistantStatus{}, nil},
 	{"assistantCheck", "POST", "/api/v1/ai/check", AssistantStatus{}, AssistantCheck{}},
 
+	{"deliverySettings", "POST", "/api/v1/delivery/settings", DeliverySettings{}, DeliverySettingsQuery{}},
+	{"deliverySettingsApply", "POST", "/api/v1/delivery/settings/apply", DeliverySettings{}, DeliverySettingsChange{}},
 	{"deliveryOverview", "POST", "/api/v1/delivery/overview", DeliveryOverview{}, DeliveryOverviewQuery{}},
 	{"deliveryCapacity", "POST", "/api/v1/delivery/capacity", DeliveryCapacity{}, DeliveryCapacityQuery{}},
 	{"migrationList", "POST", "/api/v1/delivery/migrations", MigrationPage{}, MigrationQuery{}},
@@ -72,6 +74,7 @@ var Endpoints = []Endpoint{
 	{"releaseDetail", "POST", "/api/v1/delivery/releases/detail", ReleaseDetail{}, ReleaseRef{}},
 	{"releaseList", "POST", "/api/v1/delivery/releases", ReleasePage{}, ReleaseQuery{}},
 
+	{"projectServiceApply", "POST", "/api/v1/delivery/services/apply", ProjectService{}, ProjectService{}},
 	{"deployTargets", "POST", "/api/v1/delivery/targets", TargetPage{}, ProjectRef{}},
 	{"targetPreview", "POST", "/api/v1/delivery/targets/preview", TargetImpact{}, DeployConfig{}},
 	{"targetReview", "POST", "/api/v1/delivery/targets/review", Ticket{}, TargetReview{}},
@@ -159,6 +162,9 @@ var Endpoints = []Endpoint{
 	{"projectSearch", "POST", "/api/v1/projects/search", ProjectPage{}, ProjectQuery{}},
 	{"projectDetail", "POST", "/api/v1/projects/detail", ProjectDetail{}, ProjectRef{}},
 	{"projectSettings", "POST", "/api/v1/projects/settings", SettingsPage{}, SettingScope{}},
+	{"variablePreview", "POST", "/api/v1/projects/variables/preview", VariablePreview{}, VariableBatch{}},
+	{"variableReview", "POST", "/api/v1/projects/variables/review", Ticket{}, VariableReview{}},
+	{"variableApply", "POST", "/api/v1/projects/variables/apply", Done{}, VariableApply{}},
 	{"settingPins", "POST", "/api/v1/projects/settings/pins", SettingPins{}, SettingPinQuery{}},
 	{"settingHistory", "POST", "/api/v1/projects/settings/history", SettingHistory{}, SettingRef{}},
 	{"settingPreview", "POST", "/api/v1/projects/settings/preview", SettingImpact{}, SettingChange{}},

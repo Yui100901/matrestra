@@ -80,7 +80,7 @@ export default function ProjectSetup({ client }: Context) {
     </div>
   </div>
   return <div className={s.stack}>
-    <PageHeader title="初始化项目" description="创建项目后可以逐个添加环境。每步单独保存，离开后已保存的内容仍会保留。" />
+    <PageHeader title="初始化项目" description="创建项目并添加运行环境，随后可在项目中管理变量、仓库和执行链。" />
     {first ? <Panel title="1 · 项目基本信息">{form}</Panel> :
       !read ? <Alert type="warning" title="项目链接不明确或没有读取权限，请返回项目列表。" /> :
       detail.error || grants.error ? <Alert type="error" title={detail.error || grants.error}
@@ -91,7 +91,7 @@ export default function ProjectSetup({ client }: Context) {
           {saved && <Alert type="success" title={saved} showIcon />}
           {detail.data.environments.map(e => <div key={e.id} className={s.wrap}>{e.name}</div>)}
           {canManage ? form : <p className={s.muted}>添加环境需要这个项目的管理权限。</p>}
-          <p className={s.muted}>可以直接完成，稍后在项目内配置环境和资源。</p>
+          <p className={s.muted}>所有环境都可继承项目变量。需要独立取值时，在项目的「环境变量」中切换相应环境。</p>
           <div className={s.actions}>
             <Button disabled={busy} onClick={() => finish(true)}>完成并查看项目</Button>
           </div>

@@ -1,3 +1,4 @@
+import { ProjectLink } from './ProjectLink'
 import Capacity, { capacityMessage } from './Capacity'
 import NextStep from '../../patterns/NextStep'
 import { DeliveryCheck, DeliveryLink, ServerSetup } from './Prerequisites'
@@ -16,6 +17,7 @@ import { useDraft } from '../../patterns/useDraft'
 import { useNavigation } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import { machines, version } from './machines'
+import { VariableContext } from './VariableContext'
 import s from '../../patterns/Fields.module.css'
 
 const labels: Record<string, string> = { success: '成功', failed: '失败', timeout: '超时', review: '尚未确认' }
@@ -98,6 +100,7 @@ export default function Builds({ client, project, task = '' }: { client: Client,
   return <div className={s.stack}>
     {requested}
     <Panel title="Shell 构建" extra={<div className={s.actions}>
+      {!draft && page.canConfigure && <ProjectLink project={project.id} panel="hosts" label="设置构建主机" />}
       {!draft && page.canConfigure && first && <Button onClick={() => { clear(); renew(newRequestId()); edit(blank(first.use)) }}>新建构建配置</Button>}
       <Button disabled={!!draft} onClick={() => { refresh(revision + 1); if (task) exact.reload() }}>刷新构建</Button>
     </div>}>
@@ -121,6 +124,7 @@ export default function Builds({ client, project, task = '' }: { client: Client,
             </details> : <span className={s.muted}>不导出产物</span>}
           </div>
           {page.canConfigure && <div className={s.actions}>
+            <ProjectLink project={project.id} panel="chains" extra={{ profileId: v.id }} label="创建构建链" />
             <Button onClick={() => { clear(); edit(v) }}>编辑配置</Button>
             <Button onClick={() => { clear(); renew(newRequestId()); edit(copyProfile(v)) }}>复制配置</Button>
           </div>}
@@ -134,6 +138,13 @@ export default function Builds({ client, project, task = '' }: { client: Client,
             }} /></div>
             <div className={s.field}>超时秒数<InputNumber aria-label="构建超时" precision={0} min={1} max={1800} value={draft.timeout} onChange={timeout => edit({ ...draft, timeout: timeout ?? 300 })} /></div>
           </div>
+          {machine && <VariableContext client={client} machine={machine.use} />}
+          {!draft.script && !products.length && <div className={s.actions}>
+            <Button onClick={() => edit({ ...draft, name: draft.name || '示例静态站点',
+              script: "mkdir -p dist\nprintf '%s\\n' '<h1>Matrestra</h1>' > dist/index.html",
+              products: [{ name: 'site', kind: 'directory', path: 'dist' }] })}>填入静态站点示例</Button>
+            <span className={s.muted}>生成一个网页并导出 dist 目录，可用于首次测试部署。</span>
+          </div>}
           <label className={s.field}>构建脚本
             <Input.TextArea rows={8} aria-label="构建脚本" spellCheck={false} value={draft.script} maxLength={32768}
               placeholder="填写已核验的构建命令，例如 ./build.sh" onChange={e => edit({ ...draft, script: e.target.value })} />
@@ -144,7 +155,7 @@ export default function Builds({ client, project, task = '' }: { client: Client,
           {draft.retrySafe && <Alert type="warning" title="仅用于无外部副作用的构建。请勿用于发布、数据写入或凭据作业。执行图中还需单独启用。" />}
           <ProductEditor products={products} previous={original?.products} issues={issues}
             update={products => edit({ ...draft, products })} />
-          <div className={s.note}>保存配置不会运行脚本。构建只使用登记的隔离机和非特权账号。工作目录、只读参数清单和输出路径见《项目 Shell 构建》部署说明。请勿写入明文凭据。</div>
+          <div className={s.note}>保存配置不会运行脚本。构建只使用已授权主机和非特权账号。工作目录、只读参数清单和输出路径见《项目 Shell 构建》部署说明。请勿写入明文凭据。</div>
           <div className={s.actions}>
             {error && <Alert type="error" title={error} />}
             <Button type="primary" loading={busy} disabled={!draft.name.trim() || !draft.script.trim() || !machine || issues.some(v => v.name || v.path)}

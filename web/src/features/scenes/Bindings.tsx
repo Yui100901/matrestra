@@ -104,7 +104,7 @@ export function Bindings({ client, catalog, detail, draft, update }: Edit) {
           onChange={refs => set({ bindings: [...rest, ...eligible.filter(l => refs.includes(l.id)).map(l =>
             ({ role: r.key, reference: l.id, entry: l.entry, target: l.resource.id, targetRevision: l.resource.revision }))] })} />
         <span className={s.muted}>{r.fields.join(' · ')}</span>
-        {nodes.data && eligible.length < r.count && <Alert type="warning" title="可选设备不足。请到项目工作台核对引用、字段、设备版本和读取权限。" />}
+        {nodes.data && eligible.length < r.count && <Alert type="warning" title="可选设备不足。请到项目管理核对引用、字段、设备版本和读取权限。" />}
       </div>
     })}
   </div>

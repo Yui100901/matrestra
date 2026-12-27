@@ -4,14 +4,16 @@ package host
 
 import (
 	"context"
-	"github.com/go-chi/chi/v5"
+	"database/sql"
 	"os"
 
+	"github.com/Yui100901/matrestra/api"
 	delivery "github.com/Yui100901/matrestra/internal/modules/delivery/app"
 	"github.com/Yui100901/matrestra/internal/modules/delivery/gitstore"
 	deliveryhttp "github.com/Yui100901/matrestra/internal/modules/delivery/http"
 	projects "github.com/Yui100901/matrestra/internal/modules/projects/app"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/go-chi/chi/v5"
 )
 
 func mountDelivery(ctx context.Context, r chi.Router, rt access.Runtime, init startup) error {
@@ -24,13 +26,22 @@ func mountDelivery(ctx context.Context, r chi.Router, rt access.Runtime, init st
 		return err
 	}
 	s := &delivery.Service{Runtime: rt, Vault: vault, Origins: sources, Project: projects.Workspace, Graph: init.ports.engine}
+	s.Variables = projectService(rt).DeliveryVariables
 	if err := s.RecoverStreams(ctx); err != nil {
 		return err
 	}
 	if err := attachDelivery(ctx, s, init); err != nil {
 		return err
 	}
-	init.checks.snapshot("delivery", configured("git_sources", len(s.Origins)), configured("build_hosts", len(s.Machines.Builders)), configured("deploy_hosts", len(s.Machines.Hosts)))
+	if init.spaceChecks != nil {
+		init.spaceChecks["delivery"] = func(ctx context.Context, tx *sql.Tx, space string) ([]api.ModuleCheck, error) {
+			git, build, deploy, err := s.SettingsCounts(ctx, tx, space)
+			if err != nil {
+				return nil, err
+			}
+			return []api.ModuleCheck{configured("git_sources", git), configured("build_hosts", build), configured("deploy_hosts", deploy)}, nil
+		}
+	}
 	init.ports.delivery = s
 	s.Register(init.worker)
 	init.search.Register("delivery", s.FindRepositories, "repository")

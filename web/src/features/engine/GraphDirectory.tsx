@@ -64,6 +64,7 @@ export default function GraphDirectory({ context, create }: { context: Context; 
                 <span className={s.muted}>{new Date(g.recent.startedAt).toLocaleString('zh-CN')}</span>
               </> : <span className={s.muted}>暂无运行记录</span>}</div>
               <div className={s.actions}>
+                {g.projectId && <PageLink to="projects" params={{ project: g.projectId, tab: 'delivery', panel: 'chains', chain: g.id }} label="在项目中打开" />}
                 <PageLink to="engine" params={{ graph: g.id, view: 'overview' }} label="打开执行图" />
                 {g.recent && <PageLink to="engine" params={{ graph: g.id, run: g.recent.id }} label="最近运行" />}
               </div>

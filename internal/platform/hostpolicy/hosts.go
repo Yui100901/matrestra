@@ -30,11 +30,15 @@ func Builders(raw string) ([]Builder, error) {
 		return nil, errors.New("invalid builder settings")
 	}
 	for _, v := range out {
-		if v.Space == "" || !fingerprint.MatchString(v.Fingerprint) || !unixUser.MatchString(v.User) || v.User == "root" {
+		if !validIdentity(v.Space, v.Fingerprint, v.User) {
 			return nil, errors.New("invalid builder identity")
 		}
 	}
 	return out, nil
+}
+
+func validIdentity(space, pin, user string) bool {
+	return space != "" && fingerprint.MatchString(pin) && unixUser.MatchString(user) && user != "root"
 }
 
 // Host is server policy, never accepted as part of a project change.
@@ -51,6 +55,19 @@ type Host struct {
 
 var managedPath = regexp.MustCompile(`^/[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_][a-zA-Z0-9_.-]*)+$`)
 
+func validHost(v Host) bool {
+	return validIdentity(v.Space, v.Fingerprint, v.User) &&
+		managedPath.MatchString(v.Root) && len(v.Root) <= 256 && slices.Contains([]string{"test", "production"}, v.Stage) && v.Revision > 0 &&
+		(v.Probe == "" || (managedPath.MatchString(v.Probe) && v.Probe != v.Root && !strings.HasPrefix(v.Probe, v.Root+"/"))) &&
+		(v.Stage != "production" || v.Probe != "")
+}
+
+// Only an explicitly registered test host in the builder's own space
+// can run project scripts. A different SSH user is not a trust boundary.
+func sharesBuilder(v Host, builder Builder) bool {
+	return v.Fingerprint != builder.Fingerprint || v.Stage == "test" && v.Space == builder.Space
+}
+
 func Hosts(raw string, builders []Builder) ([]Host, error) {
 	if raw == "" {
 		return nil, nil
@@ -63,9 +80,7 @@ func Hosts(raw string, builders []Builder) ([]Host, error) {
 		return nil, invalid
 	}
 	for i, v := range hosts {
-		if v.Space == "" || !fingerprint.MatchString(v.Fingerprint) || !unixUser.MatchString(v.User) || v.User == "root" ||
-			!managedPath.MatchString(v.Root) || len(v.Root) > 256 || !slices.Contains([]string{"test", "production"}, v.Stage) || v.Revision < 1 ||
-			(v.Probe != "" && (!managedPath.MatchString(v.Probe) || strings.HasPrefix(v.Probe, v.Root+"/"))) || v.Stage == "production" && v.Probe == "" {
+		if !validHost(v) {
 			return nil, invalid
 		}
 		for _, other := range hosts[:i] {
@@ -74,7 +89,7 @@ func Hosts(raw string, builders []Builder) ([]Host, error) {
 			}
 		}
 		for _, builder := range builders {
-			if v.Fingerprint == builder.Fingerprint {
+			if !sharesBuilder(v, builder) {
 				return nil, invalid
 			}
 		}

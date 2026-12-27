@@ -18,6 +18,7 @@ import (
 )
 
 type Graphs interface {
+	CheckProjectScope(context.Context, *sql.Tx, string, string, string) error
 	Evidence(context.Context, *sql.Tx, access.Subject, contract.Comparison) (contract.Observation, error)
 	Quiescent(context.Context, *sql.Tx, access.Subject, api.GraphRef, bool) error
 	GuardArtifact(context.Context, *sql.Tx, contract.Task, string) error
@@ -162,7 +163,11 @@ func (s *Service) hookChange(ctx context.Context, tx *sql.Tx, a access.Subject, 
 	}
 	switch v.Method {
 	case "hook":
-		origin, ok := s.Origins.Lookup(a.Space, spec.Origin)
+		registry, err := s.registry(ctx, tx, a.Space)
+		if err != nil {
+			return u, err
+		}
+		origin, ok := registry.Lookup(a.Space, spec.Origin)
 		if !ok || origin.ID < 1 || v.Seconds != 0 {
 			return u, access.ErrInvalid
 		}

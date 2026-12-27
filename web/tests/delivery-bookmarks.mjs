@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import { api, button, choose, field, identifier, noOverflow, text } from './live.mjs'
+import { api, button, field, identifier, noOverflow, text } from './live.mjs'
 
 const heading = (page, name) => page.getByRole('heading', { name, exact: true })
-const group = page => page.getByRole('navigation', { name: '交付任务' })
+const group = page => page.getByRole('navigation', { name: '项目分区' })
 const params = page => new URL(page.url()).searchParams
 const projectHome = (url, project) => url + '/console/projects?project=' + project
 const exact = (page, name) => page.getByRole('link', { name, exact: true })
@@ -25,11 +25,11 @@ export async function restrictedBookmarks(reviewer, builder, url, direct) {
   for (const name of ['新建发布申请', '执行已批准变更', '提交申请']) assert.equal(await button(review, name).count(), 0)
   await noOverflow(review)
   await field(review, '审批意见').fill('不应跨任务保留的意见')
-  await exact(group(review), '代码与构建').click()
+  await exact(group(review), '仓库').click()
   await button(review, '继续编辑').click()
   await review.getByRole('dialog').waitFor({ state: 'hidden' })
   assert.equal(await field(review, '审批意见').inputValue(), '不应跨任务保留的意见')
-  await exact(group(review), '代码与构建').click()
+  await exact(group(review), '仓库').click()
   await button(review, '放弃并离开').click()
   await heading(review, '代码来源').waitFor()
   assert.ok(!params(review).has('release'))
@@ -58,7 +58,7 @@ export async function restrictedBookmarks(reviewer, builder, url, direct) {
     await identifier(builder, 'saved-build').first().waitFor()
     assert.equal(params(builder).get('project'), project)
     assert.equal(params(builder).get('build'), 'saved-build')
-    assert.equal(await group(builder).getByRole('link').count(), 1)
+    assert.deepEqual(await group(builder).getByRole('link').allTextContents(), ['概览', '仓库', '服务器', '构建', '环境', '关联资源'])
     assert.equal(await button(builder, '编辑配置').count(), 0)
     await noOverflow(builder)
   }
@@ -122,7 +122,7 @@ export async function deploymentBookmarks(records, url, deep, detail) {
     await dialog.waitFor({ state: 'hidden' })
     assert.equal(params(page).get('panel'), 'deploy')
     assert.ok(!params(page).has('deployment'))
-    await exact(group(page), '生产审批').click()
+    await page.getByRole('tab', { name: '生产审批', exact: true }).click()
     await heading(page, '生产发布与回滚').waitFor()
     assert.ok(!params(page).has('deployment'))
   }
@@ -137,7 +137,8 @@ export async function deploymentBookmarks(records, url, deep, detail) {
   assert.equal(await text(dialog, '部署后基线').count(), 0)
   await button(page, '关闭详情').click()
   await dialog.waitFor({ state: 'hidden' })
-  await choose(page, '选择项目', '对照项目')
+  await button(page, '返回项目列表').click()
+  await button(page, '对照项目').click()
   await page.waitForURL(u => u.searchParams.get('project') !== project)
   assert.ok(!params(page).has('deployment'))
   const other = params(page).get('project')

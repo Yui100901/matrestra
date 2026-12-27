@@ -23,7 +23,7 @@ try {
   for (const release of releases) {
     for (const original of release.targets) {
       const { id, before, after, artifact, target } = original
-      const deep = url + '/console/delivery?' + new URLSearchParams({ project, panel: 'deploy', deployment: id })
+      const deep = url + '/console/projects?' + new URLSearchParams({ project, tab: 'delivery', panel: 'deploy', deployment: id })
       const ref = { projectId: project, id }
       const detail = await api(manager, url, 'delivery/deployments/inspect', ref)
       assert.equal(detail.releaseId, release.id)
@@ -44,11 +44,15 @@ try {
         assert.ok(value && summary.includes(value), 'missing historical release evidence')
       }
       const link = await panel.getByRole('link', { name: '关联构建' }).getAttribute('href')
-      assert.equal(new URL(link, url).searchParams.get('build'), artifact.buildId)
+      const build = new URL(link, url)
+      assert.equal(build.pathname, '/console/projects')
+      assert.equal(build.searchParams.get('tab'), 'delivery')
+      assert.equal(build.searchParams.get('project'), project)
+      assert.equal(build.searchParams.get('build'), artifact.buildId)
       await noOverflow(manager)
       await api(reader, url, 'delivery/deployments/inspect', ref, 403)
       if (original.reason === 'health_failed') {
-        // Older bookmarks supplied only a project and deployment number.
+        // The deployment number can also select the correct project subpanel.
         const legacy = new URL(deep)
         legacy.searchParams.delete('panel')
         await manager.goto(legacy.href)
@@ -64,7 +68,7 @@ try {
         await manager.getByText(/无法查看该部署/).waitFor()
         assert.equal(await text(manager, '部署后基线').count(), 0)
         await reader.goto(deep)
-        await reader.getByText(/请通过有权查看的项目和部署编号打开详情|无法查看该部署/).waitFor()
+        await text(reader, '当前项目未授权此项交付任务，请核对项目和权限。').waitFor()
         const body = await reader.content()
         for (const value of [target.fingerprint, before.digest, after.digest]) assert.ok(value && !body.includes(value))
         assert.equal(await text(reader, '部署后基线').count(), 0)

@@ -53,17 +53,17 @@ try {
       await choose(page, '当前环境', '项目联调区')
       const env = new URL(page.url()).searchParams.get('environment')
       assert.ok(env)
-      await section('配置').click()
+      await section('环境变量').click()
       await text(page, other.name + ' / 项目联调区').waitFor()
       assert.deepEqual(reads, [['projects/settings', { projectId: other.id, environment: env }]])
-      assert.equal(await button(page, '新增配置').count(), 0)
+      assert.equal(await button(page, '新增变量').count(), 0)
       await section('关联资源').click()
       await text(page, '暂无可见的资源引用').waitFor()
       assert.equal(reads.length, 1)
-      await section('交付').click()
+      await section('仓库').click()
       await page.getByRole('heading', { name: '代码来源', exact: true }).waitFor()
       assert.ok(reads.some(([name, body]) => name === 'delivery/repositories' && body.id === other.id))
-      await page.getByRole('tab', { name: '构建配置' }).click()
+      await section('构建').click()
       await page.getByRole('heading', { name: 'Shell 构建', exact: true }).waitFor()
       const copied = new URL(page.url())
       assert.equal(copied.pathname, '/console/projects')
@@ -73,7 +73,7 @@ try {
       await page.getByRole('heading', { name: 'Shell 构建', exact: true }).waitFor()
       if (tag === 'complete') {
         await page.setViewportSize({ width: 320, height: 720 })
-        await page.getByRole('navigation', { name: '交付任务' }).getByRole('link', { name: '产物与部署' }).click()
+        await section('产物与部署').click()
         await page.getByRole('tab', { name: '跨机部署' }).click()
         await field(page, '按部署编号查询详情').fill('missing-operation')
         await button(page, '查询详情').click()
@@ -112,24 +112,32 @@ try {
       await button(page, other.name).click()
       await at(page, other)
       const copy = await page.context().newPage()
-      for (const name of ['项目交付', '分层配置', ...(tag === 'complete' ? ['场景与操作', '容器与应用迁移'] : []), '项目工作台']) {
-        if (name === '分层配置') {
-          // The list and the detail can resolve independently. A pending
-          // selection must never display an unverified raw ID as its label.
+      for (const name of ['仓库', '环境变量', ...(tag === 'complete' ? ['场景与操作', '容器与应用迁移'] : []), '项目管理']) {
+        if (name === '环境变量') {
+          await section(name).click()
+          await text(page, other.name + ' / 项目默认').waitFor()
+          // A copied link must verify the project before displaying any of its details.
           const release = Promise.withResolvers()
-          await page.route('**/api/v1/projects/detail', async route => {
+          await copy.route('**/api/v1/projects/detail', async route => {
             await release.promise
             await route.continue()
           }, { times: 1 })
-          const pending = page.waitForRequest('**/api/v1/projects/detail')
+          const pending = copy.waitForRequest('**/api/v1/projects/detail')
           try {
-            await visit(name)
+            await copy.goto(page.url())
             await pending
-            assert.equal(await text(page.locator('main'), other.id).count(), 0)
-            assert.equal(await identifier(page.locator('main'), other.id).count(), 0)
-            await text(page, '正在核对项目…').waitFor()
+            assert.equal(await text(copy.locator('main'), other.id).count(), 0)
+            assert.equal(await identifier(copy.locator('main'), other.id).count(), 0)
+            assert.equal(await copy.getByRole('navigation', { name: '项目分区' }).count(), 0)
           } finally { release.resolve() }
-        } else await visit(name)
+          await at(copy, other)
+        } else if (name === '仓库') {
+          await section(name).click()
+          await page.getByRole('heading', { name: '代码来源', exact: true }).waitFor()
+        } else {
+          await visit(name)
+          if (name === '项目管理') await button(page, other.name).click()
+        }
         await at(page, other)
         await copy.goto(page.url())
         await at(copy, other)
@@ -141,21 +149,24 @@ try {
       const edit = await settledDialog(page)
       assert.equal(await field(edit, '项目名称').inputValue(), other.name)
       await button(edit, '取消').click()
-      await visit('项目交付')
+      await section('仓库').click()
       await at(page, other)
-      await choose(page, '选择项目', first.name)
+      await button(page, '返回项目列表').click()
+      await button(page, first.name).click()
       await at(page, first)
       await page.goBack()
-      await at(page, other)
+      await button(page, other.name).waitFor()
+      assert.equal(new URL(page.url()).searchParams.has('project'), false)
       await page.goForward()
       await at(page, first)
       await page.goto(url + '/console/delivery?project=' + other.id + '&environment=' + env + '&panel=builds')
-      await text(page, '来源环境 · 项目联调区').waitFor()
+      await page.getByText(/当前环境为「项目联调区」/).waitFor()
       await page.getByRole('heading', { name: 'Shell 构建', exact: true }).waitFor()
       await page.goto(url + '/console/delivery?project=' + other.id + '&build=stale&deployment=old&environment=old')
       await at(page, other)
-      await button(page, '只查看项目交付').waitFor()
-      await choose(page, '选择项目', first.name)
+      await page.getByText(/链接中的环境不存在/).waitFor()
+      await button(page, '返回项目列表').click()
+      await button(page, first.name).click()
       await at(page, first)
       for (const key of ['build', 'deployment', 'environment']) assert.ok(!new URL(page.url()).searchParams.has(key))
       const reselect = async () => {
@@ -171,11 +182,11 @@ try {
       }
       await page.goto(projects + '?project=' + first.id + '&project=' + other.id)
       await reselect()
-      await visit('项目交付')
+      await page.goto(url + '/console/delivery?project=' + first.id + '&project=' + other.id)
       await reselect()
       await page.reload()
       await reselect()
-      await visit('项目工作台')
+      await visit('项目管理')
       await button(page, other.name).click()
       await at(page, other)
       await button(page, '预览删除').click()

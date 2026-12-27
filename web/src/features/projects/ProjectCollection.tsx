@@ -13,6 +13,7 @@ import { useListPosition } from '../../patterns/visits'
 import type { Context } from '../account/Workspace'
 import ProjectCard, { type ProjectAction } from './ProjectCard'
 import ProjectReview, { type Review } from './ProjectReview'
+import { projectPanels, requestedSection } from './projectSections'
 import { useCreateProject } from './useCreateProject'
 import s from '../../patterns/Fields.module.css'
 import c from './Collection.module.css'
@@ -30,11 +31,12 @@ const limit = 12
 export default function ProjectCollection({ client, account, deleted = false }: Context & { deleted?: boolean }) {
   const { params, links, memory, workspace, replaceQuery, navigate } = useNavigation()
   const source = params.getAll('from').length === 1 && params.get('from')
-  const back = links.find(v => (source === 'scenes' || source === 'delivery') && v.id === source)
+  const back = links.find(v => source === 'scenes' && v.id === source)
   const canRead = account.scoped.includes('projects.read')
   const canCreate = account.permissions.includes('projects.create')
   const starting = canCreate && !!back && params.getAll('create').length === 1 && params.get('create') === '1'
-  const invalid = params.has('project') || workspace.project === null
+  const section = requestedSection(params)
+  const invalid = !deleted && (params.has('project') || section === '')
   const [layout, display] = useState(preferred)
   const [edit, setEdit] = useState<Edit | undefined>(() => starting ? create : undefined)
   const [review, setReview] = useState<(Review & { project: Project })>()
@@ -45,6 +47,8 @@ export default function ProjectCollection({ client, account, deleted = false }: 
   }))
   const [keyword, type] = useState(query.keyword)
   const list = useQuery(client, 'projectSearch', { ...query, limit, cards: true }, canRead)
+  const graphs = useRead(client, 'graphList', canRead && account.scoped.includes('engine.read') &&
+    !!list.data?.items.some(v => v.card?.delivery))
   const grants = useRead(client, 'capabilities', canRead && account.scoped.includes('projects.manage'))
   const manageable = new Set(grants.data?.objects.filter(o =>
     o.module === 'projects' && o.actions.includes('projects.manage')).map(o => o.id))
@@ -67,6 +71,7 @@ export default function ProjectCollection({ client, account, deleted = false }: 
   function filter(next: Partial<typeof query>) { search(q => ({ ...q, offset: 0, ...next })) }
   function open(p: Project) {
     const q = new URLSearchParams({ project: p.id })
+    if (section) { q.set('tab', 'delivery'); q.set('panel', section) }
     if (back) q.set('from', back.id)
     navigate('/console/projects?' + q)
   }
@@ -89,7 +94,7 @@ export default function ProjectCollection({ client, account, deleted = false }: 
     const name = edit.name.trim()
     const p = edit.project
     if (!p || edit.action === 'create') {
-      void action.run(() => creation.create(name, saved))
+      void action.run(() => creation.create(name, saved, edit.description?.trim()))
       return
     }
     const change: ProjectChange = { action: edit.action, projectId: p.id, revision: p.revision, name,
@@ -107,9 +112,8 @@ export default function ProjectCollection({ client, account, deleted = false }: 
   }
 
   return <div className={s.stack}>
-    <PageHeader title="项目工作台" description="选择项目后管理环境、资源和配置。"
+    <PageHeader title="项目管理" description={section ? '选择一个项目，继续查看「' + projectPanels[section] + '」。' : undefined}
       actions={<>
-        {canRead && <Button aria-label="刷新" title="刷新" icon={<ReloadOutlined />} onClick={refresh} />}
         {canCreate && canRead && <PageLink to="projects" params={{ create: 'setup', ...(back && { from: back.id }) }} label="初始化项目" />}
         {canCreate && <Button aria-label="新建项目" type="primary" icon={<PlusOutlined />} onClick={() => editing(create)}>新建项目</Button>}
       </>} />
@@ -125,26 +129,29 @@ export default function ProjectCollection({ client, account, deleted = false }: 
           options={[{ value: '', label: '全部项目' }, { value: 'configured', label: '已有环境' }, { value: 'empty', label: '暂无环境' }]} />
         <Select aria-label="项目排序" value={query.order} onChange={order => filter({ order })}
           options={[{ value: 'updated', label: '最近更新' }, { value: 'name', label: '名称升序' }, { value: 'name_desc', label: '名称降序' }]} />
-      </div>
-      <div className={c.view}>
-        <span className={s.muted} role="status">{list.data && '可见项目 ' + list.data.total + ' 个'}</span>
+        <Button aria-label="刷新" title="刷新" icon={<ReloadOutlined />} onClick={refresh} />
         <Segmented aria-label="项目显示方式" value={layout} onChange={value => {
           display(value)
           try { localStorage.setItem(preference, value) } catch { /* Current view still works. */ }
         }} options={[{ label: '卡片', value: 'cards' }, { label: '列表', value: 'list' }]} />
+      </div>
+      <div className={c.view}>
+        <span className={s.muted} role="status">{list.data && '可见项目 ' + list.data.total + ' 个'}</span>
+        {graphs.error && <Button type="link" size="small" onClick={graphs.reload}>重新加载执行链</Button>}
       </div>
       {(list.error || grants.error) && <NextStep kind="error" message={list.error || grants.error} retry={refresh} />}
       {(!list.data || outOfRange) && !list.error && <LoadState state="loading" />}
       {list.data && !outOfRange && (list.data.items.length ? <>
         <div className={layout === 'list' ? c.list : c.cards}>
           {list.data.items.map(p => <ProjectCard key={p.id} project={p} manage={manageable.has(p.id)}
+            chains={p.card?.delivery ? graphs.data?.filter(v => v.projectId === p.id) : undefined}
             busy={action.busy} open={() => open(p)} action={key => operate(p, key)} />)}
         </div>
         <Pagination simple hideOnSinglePage total={list.data.total} current={query.offset / limit + 1}
           pageSize={limit} showSizeChanger={false} onChange={n => filter({ offset: (n - 1) * limit })} />
       </> : query.keyword || query.filter ?
         <NextStep kind="filtered" clear={() => { type(''); filter({ keyword: '', filter: '' }) }} /> :
-        canCreate ? <NextStep kind="empty" message="创建项目后可添加环境和引用资源。"
+        canCreate ? <NextStep kind="empty" message="新建项目后即可登记仓库、配置环境变量和关联资源。"
           action={<Button onClick={() => editing(create)}>创建第一个项目</Button>} /> :
           <NextStep kind="readonly" message="请联系管理员分配可读项目，或申请创建项目权限。" />)}
     </>}
@@ -152,7 +159,7 @@ export default function ProjectCollection({ client, account, deleted = false }: 
       change={name => editing({ ...edit, name })} busy={action.busy} error={action.error}
       action={creation.duplicate ? '仍然创建同名项目' : '保存'} submit={save} close={() => editing()}>
       {creation.duplicate && <Alert type="warning" showIcon title="已有同名项目。可以换个名称，或保留同名并通过编号区分。" />}
-      {edit.action === 'edit' && <label className={s.field}>项目说明
+      {edit.action !== 'rename' && <label className={s.field}>项目说明
         <Input aria-label="项目说明" maxLength={500} value={edit.description ?? ''} disabled={action.busy}
           onChange={e => editing({ ...edit, description: e.target.value })} />
       </label>}

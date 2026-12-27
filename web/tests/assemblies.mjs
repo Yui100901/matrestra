@@ -45,7 +45,7 @@ const markers = {
   // “登记服务” also occurs in the SSH action “登记服务器”.
   services: ['登记服务和查看服务需要分别授权', '服务探测策略', '按当前成员权限定时探测'],
   ssh: ['核验主机指纹','只读连通测试'],
-  projects: ['项目工作台','新增环境','在本层覆盖'],
+  projects: ['项目工作台','新增环境','导入 .env'],
   catalog: ['/api/v1/catalog/search'], nodes: ['/api/v1/nodes/detail'],
   identity: ['/api/v1/devices/review'], vault: ['/api/v1/vault', '我的引用', '新建凭据'],
   products: ['/api/v1/products/detail', '设置最低版本'],

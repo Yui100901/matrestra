@@ -14,6 +14,7 @@ import (
 	projects "github.com/Yui100901/matrestra/internal/modules/projects/contract"
 	remote "github.com/Yui100901/matrestra/internal/modules/ssh/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/hostpolicy"
 	sshexec "github.com/Yui100901/matrestra/internal/platform/remote"
 	"golang.org/x/crypto/ssh"
 )
@@ -52,7 +53,11 @@ func (s *Service) builder(ctx context.Context, tx *sql.Tx, a access.Subject, v a
 	if err != nil {
 		return t, err
 	}
-	if t.Binding.User == "root" || !slices.Contains(s.Builders, domain.Builder{Space: a.Space, Fingerprint: t.Binding.Trusted.Fingerprint, User: t.Binding.User}) {
+	build, _, err := hostpolicy.Resolve(ctx, tx, s.installedRoles(), a.Space, v.Target, t.Binding.Trusted.Fingerprint, t.Binding.User)
+	if err != nil {
+		return remote.Target{}, err
+	}
+	if t.Binding.User == "root" || !build {
 		return remote.Target{}, access.ErrDenied
 	}
 	return t, nil

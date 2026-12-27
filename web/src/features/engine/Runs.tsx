@@ -1,5 +1,6 @@
 import CopyableID from '../../patterns/CopyableID'
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
+import { pin, ProjectScope } from './ProjectScope'
 import EditorModal from '../../patterns/EditorModal'
 import { Alert, Button, Select, Tabs, Tag } from 'antd'
 import type { GraphRecord, GraphRules, GraphRun, GraphValue, PublishedGraph, RunDetail } from '../../api/generated'
@@ -21,6 +22,7 @@ export default function Runs({ context: { client }, base, close, tab }: {
   context: Context; base: GraphRecord; close: () => void; tab?: string
 }) {
   const { params } = useNavigation()
+  const project = useContext(ProjectScope)
   const pinned = params.get('run')
   const { run, busy, error, clear } = useAction()
   const [confirm, review] = useState(false)
@@ -47,6 +49,19 @@ export default function Runs({ context: { client }, base, close, tab }: {
   const entries = version?.plan.draft.nodes.filter(n => n.type === 'engine.start') ?? []
   const manual = entries.filter(n => n.sources?.includes('MANUAL'))
   const current = manual.find(n => n.id === entry) ?? manual[0]
+  const active = detail?.run.status === 'running' && project && !busy ? detail.run.id : ''
+  useEffect(() => {
+    if (!active) return
+    let live = true
+    const timer = window.setTimeout(() => {
+      void client.call('graphProgress', { id: active }).then(next => {
+        if (!live || next.run.id !== active || next.run.graphId !== base.id || next.run.version !== detail?.run.version) return
+        show(next)
+        list(old => old.map(row => row.id === active ? next.run : row))
+      }).catch(() => { /* The explicit refresh remains available after a failed poll. */ })
+    }, 1500)
+    return () => { live = false; window.clearTimeout(timer) }
+  }, [active, client, base.id, detail])
   async function reload() {
     const [config, runs] = await Promise.all([client.call('graphRules', graph), client.call('graphHistory', { ...graph, version: 0 })])
     rules(config); list(runs)
@@ -82,7 +97,9 @@ export default function Runs({ context: { client }, base, close, tab }: {
       <label className={s.field}>手动入口<Select aria-label="手动入口" options={manual.map(n => ({ value: n.id, label: n.label || n.id }))}
         value={current.id} onChange={id => { if (!busy) { select(id); change([]); update(false); reset(requestKey()) } }} /></label>
       <PinnedInputs client={client} nodes={[current]} />
-      <Parameters source="MANUAL" ports={current.parameters ?? []} inputs={inputs} set={v => { if (!busy) { change(v); update(!!v.length); reset(requestKey()) } }} />
+      <Parameters key={current.id} source="MANUAL" ports={current.parameters ?? []} inputs={inputs}
+        renderResource={(p, v, update) => project?.renderResource(p, v, update, busy || confirm)}
+        set={v => { if (!busy && !confirm) { change(v); update(!!v.length); reset(requestKey()) } }} />
       <div><Button type="primary" disabled={busy || !acceptable(current.parameters ?? [], inputs, 'MANUAL')} onClick={() => { clear(); review(true) }}>手动启动</Button></div>
     </> : version && <Alert showIcon type="info" title={version.available ? '当前没有获准的手动入口。' : '发布版所需步骤不可用，请恢复对应模块或发布修复版本。'} />)}
     {detail && <div className={s.note}>
@@ -102,7 +119,11 @@ export default function Runs({ context: { client }, base, close, tab }: {
       {detail.steps.map(v => <div key={v.node} className={s.row}>
         <strong>{v.node}</strong><span>{runStatus(v.status)} {v.reason === 'retry_exit_75' ? '退出码 75，等待第 ' + v.iteration + ' 次构建' : v.reason && (signalReasons[v.reason] ?? v.reason)}</span>
         {v.dueAt > 0 && <span>{new Date(v.dueAt).toLocaleString()}</span>}
-        {v.outputs?.map(o => <span className={s.code} key={o.name}>{o.name} = {JSON.stringify(o.value)}</span>)}
+        {v.outputs?.map(o => <span className={s.code} key={o.name}>{o.name} = {JSON.stringify(o.value)}
+          {project && ['build', 'deployment'].includes(o.name) && /^[A-Z2-7]{26}$/.test(o.value) &&
+            <PageLink to="projects" params={{ project: project.id, tab: 'delivery', panel: o.name === 'build' ? 'builds' : 'deploy', [o.name]: o.value }}
+              label={o.name === 'build' ? '查看构建日志' : '查看部署详情'} />}
+        </span>)}
       </div>)}
       <details><summary>执行尝试 · {detail.attempts.length}</summary>
         {detail.attempts.map(v => <div key={v.operation + v.generation} className={s.code}>{v.node} · 第 {v.iteration} 次 · 第 {v.generation} 代 · {v.status} · <CopyableID value={v.operation} label="复制操作编号" /></div>)}
@@ -117,7 +138,7 @@ export default function Runs({ context: { client }, base, close, tab }: {
         v{v.version} · {v.entry} · {channels[v.source]} · {new Date(v.startedAt).toLocaleString()}
         <div><CopyableID value={v.id} label="复制运行编号" /></div>
       </div>
-      {tab ? <PageLink to="engine" params={{ graph: base.id, run: v.id }} label="运行详情" /> :
+      {tab && !project ? <PageLink to="engine" params={{ graph: base.id, run: v.id }} label="运行详情" /> :
         <Button disabled={busy} onClick={() => void run(() => progress(v.id))}>运行详情</Button>}
     </div>)}
   </div>
@@ -139,6 +160,17 @@ export default function Runs({ context: { client }, base, close, tab }: {
       danger="确认后立即运行，可能触发设备动作或外部服务。已发生的操作无法自动撤回。">
       <strong>{version.release.name} · v{version.release.version} · 草稿修订 {version.release.revision}</strong>
       <div>入口 {current.id} · 手动 · {version.plan.draft.nodes.length} 个流程节点</div>
+      {project && version.plan.draft.nodes.map(node => {
+        const build = node.type === 'delivery.shell'
+        if (!build && node.type !== 'delivery.deploy') return null
+        const ref = node.inputs?.find(i => i.name === (build ? 'profile' : 'target'))
+        const config = build ? project.profiles.find(v => pin(v) === ref?.value) : project.targets.find(v => pin(v) === ref?.value)
+        return <div key={node.id} className={s.note}>
+          {build ? '构建配置' : '部署服务'} · {config ? config.name + ' · 修订 ' + config.revision :
+            ref?.value ?? (ref?.from + '.' + ref?.port)}
+          {config && 'path' in config && <div>部署路径 · {config.path}</div>}
+        </div>
+      })}
       {(current.parameters ?? []).map(port => {
         const given = inputs.find(i => i.name === port.name)
         return <div key={port.name} className={s.code}>{port.label || port.name} · {given ? JSON.stringify(given.value) :

@@ -3,13 +3,20 @@ import assert from 'node:assert/strict'
 import { launch } from './runtime.mjs'
 import { deploymentBookmarks, restrictedBookmarks } from './delivery-bookmarks.mjs'
 import { cancelImpact, saveOnce } from './delivery-save.mjs'
-import { api, apply, box, button, choose, field, identifier, noOverflow, settledDialog, text, verifyCopy } from './live.mjs'
+import { api, apply, box, button, field, identifier, noOverflow, settledDialog, text, verifyCopy } from './live.mjs'
 
 const { TEST_RELEASE_URL: url, TEST_RELEASE_LOGIN: password } = process.env
 assert.ok(url && new URL(url).hostname === '127.0.0.1' && password)
 const browser = await launch()
 const errors = []
-const home = url + '/console/delivery?panel=releases'
+function projectPanel(page, project, panel) {
+  const current = new URL(page.url())
+  assert.equal(current.pathname, '/console/projects')
+  assert.equal(current.searchParams.get('project'), project)
+  assert.equal(current.searchParams.get('tab'), 'delivery')
+  assert.equal(current.searchParams.get('panel'), panel)
+  return current
+}
 async function session(handle, width) {
   const context = await browser.newContext({ viewport: { width, height: 880 } })
   const page = await context.newPage()
@@ -45,7 +52,13 @@ async function first(page, name) {
 try {
   const applicant = await session('integrator', 320)
   const reviewer = await session('releaseonly', 1366)
-  await applicant.goto(home)
+  await applicant.goto(url + '/console/projects?tab=delivery&panel=releases')
+  await button(applicant, 'demo').click()
+  await button(applicant, '新建发布申请').waitFor()
+  const project = new URL(applicant.url()).searchParams.get('project')
+  assert.ok(project)
+  const home = projectPanel(applicant, project, 'releases').href
+  const deploy = url + '/console/projects?' + new URLSearchParams({ project, tab: 'delivery', panel: 'deploy' })
   await button(applicant, '新建发布申请').click()
   await first(applicant, '选择历史产物')
   await first(applicant, '选择生产目标')
@@ -78,8 +91,8 @@ try {
   await reviewLink.waitFor()
   await reviewLink.click()
   await field(reviewer, '审批意见').waitFor()
-  const direct = new URL(reviewer.url())
-  assert.ok(direct.searchParams.get('project') && direct.searchParams.get('release'))
+  const direct = projectPanel(reviewer, project, 'releases')
+  assert.equal(direct.searchParams.get('release'), sent.id)
   await restrictedBookmarks(reviewer, await session('buildonly', 320), url, direct)
   await button(reviewer, '返回任务中心').click()
   await reviewLink.waitFor()
@@ -118,13 +131,13 @@ try {
   assert.equal(await box(applicant, '选择历史产物').count(), 0)
   await noOverflow(applicant)
   const records = await session('integrator', 390)
-  await records.goto(url + '/console/delivery?panel=deploy')
+  await records.goto(deploy)
   await records.getByRole('link', { name: '查看详情', exact: true }).first().click()
   await text(records, '部署前基线').waitFor()
   await text(records, '部署后基线').waitFor()
   await noOverflow(records)
-  const deep = new URL(records.url())
-  assert.ok(deep.searchParams.get('project') && deep.searchParams.get('deployment'))
+  const deep = projectPanel(records, project, 'deploy')
+  assert.ok(deep.searchParams.get('deployment'))
   const ref = { projectId: deep.searchParams.get('project'), id: deep.searchParams.get('deployment') }
   const detail = await api(records, url, 'delivery/deployments/inspect', ref)
   // The IDs can be visible while the zoom animation still moves the copy buttons.
@@ -150,7 +163,7 @@ try {
   assert.equal(await reader.getByRole('link', { name: '前往审批' }).count(), 0)
   assert.deepEqual(readerCalls, [])
   await reader.goto(deep.toString())
-  await text(reader, '请通过有权查看的项目和部署编号打开详情。').waitFor()
+  await text(reader, '没有访问权限').waitFor()
   assert.equal((await reader.content()).includes(detail.target.fingerprint), false)
   assert.equal(await text(reader, '部署后基线').count(), 0)
   await api(reader, url, 'delivery/deployments/inspect', ref, 403)
@@ -175,19 +188,19 @@ try {
     await panel.waitFor({ state: 'hidden' })
     assert.ok(!new URL(records.url()).searchParams.has('deployment'))
   }
-  // An automatically selected project has no URL parameter yet. Even a failed
-  // history read must allow the same authorized detail as a normal row link.
+  // The project stays pinned when history fails. Looking up a deployment
+  // directly must still open the same authorized detail as a normal row link.
   await records.setViewportSize({ width: 320, height: 880 })
   await records.route(history, route => route.abort('connectionreset'), { times: 1 })
-  await records.goto(url + '/console/delivery?panel=deploy')
+  await records.goto(deploy)
   await text(records, '连接失败，请检查网络后重试').waitFor()
-  assert.ok(!new URL(records.url()).searchParams.has('project'))
+  projectPanel(records, project, 'deploy')
   assert.ok(await lookup.isDisabled())
   await number.fill('  ' + ref.id + '  ')
   await number.press('Enter')
   await text(panel, '部署前基线').waitFor()
   await text(panel, '部署后基线').waitFor()
-  assert.equal(records.url(), deep.href)
+  assert.equal(projectPanel(records, project, 'deploy').searchParams.get('deployment'), ref.id)
   await noOverflow(records)
   await close()
   // Only vary the list. Inspection still goes to the real host, including
@@ -203,7 +216,7 @@ try {
     await number.fill(ref.id)
     await lookup.click()
     await identifier(panel, ref.id).waitFor()
-    assert.equal(records.url(), deep.href)
+    assert.equal(projectPanel(records, project, 'deploy').searchParams.get('deployment'), ref.id)
     await close()
     await noOverflow(records)
   }
@@ -233,7 +246,10 @@ try {
     await lookup.click()
     await pending
     await close()
-    await choose(records, '选择项目', '对照项目')
+    await button(records, '返回项目列表').click()
+    await button(records, '对照项目').click()
+    await records.getByRole('navigation', { name: '项目分区' }).getByRole('link', { name: '产物与部署' }).click()
+    await records.getByRole('tab', { name: '跨机部署' }).click()
     await text(records, '暂无部署记录').waitFor()
     assert.equal(await number.inputValue(), '')
     assert.ok(await lookup.isDisabled())

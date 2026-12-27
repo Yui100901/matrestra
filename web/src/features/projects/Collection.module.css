@@ -1,15 +1,17 @@
-.toolbar, .view, .metrics, .meta, .top {
+.toolbar, .view, .metrics, .meta, .top, .activity {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 12px;
   min-width: 0;
 }
-.toolbar > :first-child { flex: 1 1 240px; }
-.view { justify-content: space-between; }
+.toolbar { padding: 12px; background: white; border: 1px solid var(--line); border-radius: var(--radius); }
+.toolbar > :first-child { flex: 1 1 240px; min-width: 0; }
 .toolbar > :global(.ant-select) { min-width: min(140px, 100%); }
+.view, .activity, .meta { justify-content: space-between; }
+.view { font-size: 14px; }
 .cards, .list { display: grid; gap: var(--gap); min-width: 0; grid-template-columns: minmax(0, 1fr); }
-.cards { grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr)); }
+.cards { grid-template-columns: repeat(auto-fill, minmax(min(328px, 100%), 1fr)); }
 .project {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -23,42 +25,69 @@
   border-radius: 12px;
   background: var(--surface, #fff);
   overflow-wrap: anywhere;
+  transition: border-color .15s, box-shadow .15s;
 }
 .cards .project { grid-template-rows: auto 1fr auto auto; }
-.project:hover, .project:focus-within, .project:focus { border-color: var(--accent); }
+.project:hover, .project:focus-within, .project:focus {
+  border-color: var(--accent);
+  box-shadow: 0 4px 14px rgb(20 50 65 / 7%);
+}
 .project:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .top { flex-wrap: nowrap; }
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 21px;
+}
 .open {
   background: transparent;
   text-align: left;
   border: 0;
+  margin: 0;
   padding: 0;
   font: inherit;
   font-size: 1.12em;
   font-weight: 650;
-  color: var(--accent);
+  color: inherit;
   cursor: pointer;
   overflow-wrap: anywhere;
   flex: 1;
   min-width: 0;
   min-height: 40px;
 }
+.open:hover { color: var(--accent); }
 .open::after { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: 12px; }
 .open:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
 .open:focus-visible { outline: 0; }
-.top > :global(.ant-btn), .meta button { position: relative; z-index: 2; }
-.meta, .description { color: var(--muted); min-width: 0; font-size: .9em; }
+.top > :global(.ant-btn), .meta button, .activity a { position: relative; z-index: 2; }
+.meta, .description, .activity { color: var(--muted); min-width: 0; font-size: 14px; }
+.metrics { font-size: 14px; gap: 8px 16px; }
+.metrics > span { display: inline-flex; align-items: center; gap: 6px; }
+.metrics :global(.anticon) { color: var(--muted); }
+.activity { gap: 8px; font-size: 13px; }
+.activity a { margin-inline-start: auto; font-size: 13px; height: 32px; padding-inline: 10px; }
+.last { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1 0 64px; }
 .description { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.meta { border-top: 1px solid var(--line); padding-top: 10px; }
+.meta { border-top: 1px solid var(--line); padding-top: 10px; font-size: 13px; }
 .list { gap: 6px; }
 .list .project { gap: 6px 16px; padding-block: 10px; }
-@media (min-width: 920px) {
+@media (min-width: 1100px) {
   .list .project { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
-  .list .meta { grid-column: 1 / -1; padding-top: 0; border: 0; }
+  .list .activity { grid-column: span 2; justify-content: flex-start; }
+  .list .last { flex: none; max-width: 55%; }
+  .list .activity a { margin-inline-start: 0; }
+  .list .meta { padding: 0; border: 0; }
 }
-@media (max-width: 680px) {
-  .toolbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 730px) {
+  .toolbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 8px; }
   .toolbar > :first-child { grid-column: 1 / -1; }
   .toolbar > :global(.ant-select) { min-width: 0; }
-  .view > :global(.ant-segmented) { max-width: 100%; }
+  .toolbar > :global(.ant-segmented) { justify-self: end; max-width: 100%; }
+  .toolbar > :global(.ant-btn) { justify-self: start; }
 }

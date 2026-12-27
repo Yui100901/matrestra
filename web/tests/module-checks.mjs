@@ -223,7 +223,7 @@ try {
         await group(admin, 'batches').waitFor()
         await query.fill('计划周历')
         for (const id of ['ops', 'engine', 'services']) await group(admin, id).waitFor()
-        await query.fill('项目交付')
+        await query.fill('代码交付')
         await group(admin, 'delivery').waitFor()
         const ai = await diagnostic(admin, '模型对话', 'ai')
         await ai.getByText(/已找到适配器文件/).waitFor()

@@ -8,7 +8,7 @@ export const groups = [
     ['device-overview', 'devices', 'telemetry', 'actions'], ['batches'], ['inbox'],
   ] },
   { title: '项目与交付', rows: [
-    ['projects', 'settings'], ['delivery'], ['containers'],
+    ['projects'], ['containers'],
   ] },
   { title: '自动化', rows: [
     ['engine'], ['scenes'], ['ai'],
@@ -20,7 +20,7 @@ export const groups = [
     ['clients'], ['products'], ['licenses'],
   ] },
   { title: '空间管理', rows: [
-    ['members', 'spaces'], ['roles', 'grants', 'grant-groups', 'delegation', 'effective'], ['audit'], ['modules'],
+    ['members', 'spaces'], ['roles', 'grants', 'grant-groups', 'delegation', 'effective'], ['audit'], ['settings', 'modules'],
   ] },
 ] as const
 
@@ -31,7 +31,7 @@ const pinned = ['home', 'tasks', 'calendar']
 export const domains: Readonly<Record<string, string>> = {
   nodes: '节点管理',
   'device-overview': '设备管理',
-  projects: '项目管理',
+  settings: '系统设置',
   members: '成员与空间',
   roles: '角色与权限',
 }
@@ -43,6 +43,9 @@ type Item = {
 
 export function workspaceMenu<T extends Item>(items: T[], active: string) {
   const byId = new Map(items.map(v => [v.id, v]))
+  // Delivery is a project capability. Its resource links remain available
+  // without exposing a second project picker or a second navigation row.
+  byId.delete('delivery')
   const personal = items.filter(v => v.section === '个人' || v.id === 'references')
   // The flat search list is also used to resolve menu navigation. Preserve
   // the exact authorized href, including the current node where applicable.

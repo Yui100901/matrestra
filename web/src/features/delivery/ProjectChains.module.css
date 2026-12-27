@@ -1,0 +1,12 @@
+.templates { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 10px; }
+.template {
+  padding: 15px; border: 1px solid var(--line); border-radius: 10px; display: grid;
+  gap: 6px; text-align: left; align-content: start; color: var(--ink); background: white; font: inherit; cursor: pointer;
+}
+.template > span { color: var(--muted); font-size: 13px; }
+.template:hover, .template[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
+.template[aria-pressed=true] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.editor { display: flex; min-width: 0; height: clamp(620px, 82dvh, 1070px); }
+@media (max-width: 800px) {
+  .editor { height: max(760px, 93dvh); }
+}

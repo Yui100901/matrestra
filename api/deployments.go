@@ -32,11 +32,21 @@ type DeployTarget struct {
 	CredentialVersion int64  `json:"credentialVersion"`
 	Probe             bool   `json:"probe"`
 }
+
+// ProjectService can be registered before a server is available. Its stable
+// key is also the service directory on each deploy target in this project.
+type ProjectService struct {
+	ProjectID string `json:"projectId"`
+	Service   string `json:"service"`
+	Name      string `json:"name"`
+	Revision  int64  `json:"revision"`
+}
 type TargetPage struct {
-	Targets      []DeployTarget `json:"targets"`
-	CanConfigure bool           `json:"canConfigure"`
-	CanDeploy    bool           `json:"canDeploy"`
-	CanReconcile bool           `json:"canReconcile"`
+	Services     []ProjectService `json:"services"`
+	Targets      []DeployTarget   `json:"targets"`
+	CanConfigure bool             `json:"canConfigure"`
+	CanDeploy    bool             `json:"canDeploy"`
+	CanReconcile bool             `json:"canReconcile"`
 }
 type DeployInput struct {
 	ProjectID  string `json:"projectId"`

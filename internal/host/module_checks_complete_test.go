@@ -35,9 +35,9 @@ func TestHostConfigurationSummary(t *testing.T) {
 	build := "SHA256:" + strings.Repeat("a", 43)
 	deploy := "SHA256:" + strings.Repeat("b", 43)
 	for key, value := range map[string]string{
-		"GIT_SOURCES":     `{"sensitive":{"url":"https://private.invalid/org/secret.git","repository":"org/secret","username":"hiddenuser"}}`,
-		"BUILD_HOSTS":     `[{"space":"hidden","user":"builder","fingerprint":"` + build + `"}]`,
-		"DEPLOY_HOSTS":    `[{"space":"hidden","user":"deploy","fingerprint":"` + deploy + `","root":"/srv/private","stage":"test","revision":1}]`,
+		"GIT_SOURCES":     `{"sensitive":{"url":"https://private.invalid/org/secret.git","repository":"org/secret","username":"hiddenuser"},"excluded":{"space":"hidden","url":"https://private.invalid/org/hidden","repository":"org/hidden"}}`,
+		"BUILD_HOSTS":     `[{"space":"hidden","user":"builder","fingerprint":"` + build + `"},{"space":"east","user":"builder","fingerprint":"` + build + `"}]`,
+		"DEPLOY_HOSTS":    `[{"space":"hidden","user":"deploy","fingerprint":"` + deploy + `","root":"/srv/private","stage":"test","revision":1},{"space":"east","user":"deploy","fingerprint":"` + deploy + `","root":"/srv/private","stage":"test","revision":1}]`,
 		"CONTAINER_HOSTS": `[{"space":"hidden","project":"private","fingerprint":"` + deploy + `","engine":"private-engine","socket":"/run/private.sock","platform":"linux/amd64","revision":1}]`,
 		"AI_MODELS":       `[{"id":"hidden","model":"private","endpoint":"https://hidden.invalid/model","timeoutMs":3000}]`,
 		"AGENT_PATH":      script, "AGENT_NODE": node,
@@ -51,7 +51,7 @@ func TestHostConfigurationSummary(t *testing.T) {
 	checks := moduleChecks{}
 	r := router(func() bool { return true })
 	mountModules(r, h.Manager, checks)
-	if err := mountFeatures(t.Context(), r, rt, startup{master: h.key, worker: work.NewWorker(h.bus), checks: checks}); err != nil {
+	if err := mountFeatures(t.Context(), r, rt, startup{master: h.key, worker: work.NewWorker(h.bus), checks: checks, spaceChecks: h.Manager.SpaceChecks}); err != nil {
 		t.Fatal(err)
 	}
 	// Read loaded policy, not arbitrary environment edits after startup.

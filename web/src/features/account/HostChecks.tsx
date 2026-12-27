@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Button, Input, Tag } from 'antd'
 import type { ModuleCheck, ModuleStatus } from '../../api/generated'
-import { useNavigation } from '../../patterns/Navigation'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { moduleName } from './moduleGuide'
 import { deploymentChecklist, hostSetting, status, type CheckTarget } from './hostSettings'
 import type { CheckRead } from './useModuleChecks'
@@ -38,12 +38,18 @@ function CopyChecklist({ value }: { value: string }) {
 type Props = { item: ModuleStatus; target?: CheckTarget; read: CheckRead }
 
 export function HostChecks({ item, target, read }: Props) {
-  const { hasReturn } = useNavigation()
+  const { hasReturn, workspace } = useNavigation()
+  const delivery = item.id === 'delivery'
   const rows = item.checks?.filter(c => hostSetting(item.id, c))
   if (!rows?.length) return null
   return <section aria-label="宿主环境配置">
-    <strong>宿主环境托管 · 只读</strong>
-    <div className={s.muted}>由部署人员在进程环境配置并重启服务。此处只显示本机加载状态，不测试连接。</div>
+    {delivery ? <>
+      <strong>交付配置 · 当前空间</strong>
+      <div className={s.muted}>包含控制台登记和适用的安装预置。可在项目中直接添加仓库和设置服务器用途，保存后生效。计数不代表已连通。</div>
+    </> : <>
+      <strong>宿主环境托管 · 只读</strong>
+      <div className={s.muted}>由部署人员在进程环境配置并重启服务。此处只显示本机加载状态，不测试连接。</div>
+    </>}
     {rows.map(c => {
       const setting = hostSetting(item.id, c)!
       const current = target?.check === c.code
@@ -55,11 +61,13 @@ export function HostChecks({ item, target, read }: Props) {
         <div className={s.grow}>
           <Summary id={item.id} check={c} />
           <div className={s.code}>{setting.variables}</div>
+          {delivery && <PageLink to="delivery" params={{ panel: c.code === 'git_sources' ? 'repos' : 'hosts',
+            ...(workspace.project && { project: workspace.project }) }}
+            label={c.code === 'git_sources' ? '配置 Git 仓库' : c.code === 'build_hosts' ? '设置构建主机' : '设置部署主机'} />}
         </div>
         <div className={s.grow}>{c.ready ? setting.yes : setting.no}</div>
-        {current && <div className={styles.steps}>
+        {current && !delivery && <div className={styles.steps}>
           <span>请由部署管理员在宿主进程环境中{target.instruction}。如有修改，重启服务后点击「重新检查」复核加载状态，再回到业务页核对可用性。</span>
-          {item.id === 'delivery' && <span className={s.muted}>数量为宿主加载总数，当前项目可用范围还取决于空间、项目配置和权限。</span>}
         </div>}
         <div className={styles.result} role={current || pending || compared ? 'status' : undefined} aria-atomic="true">
           <span className={s.muted}>最近读取（本地时间）<time dateTime={new Date(read.time).toISOString()}>
@@ -85,7 +93,7 @@ export function HostOverview({ item, list, locate }: { item: ModuleStatus; list:
   return <>
     {!!modules.length && <section aria-label="宿主配置概览">
       <strong>宿主配置概览</strong>
-      <div className={s.muted}>仅列出当前安装包。点击模块查看环境变量名称和用途。配置数量与启停状态分开核对。</div>
+      <div className={s.muted}>仅列出当前安装包。点击模块查看配置来源和用途。配置数量与启停状态分开核对。</div>
       {modules.map(m => <div className={s.row} key={m.id}>
         <Button size="small" onClick={() => locate(m.id)}>{moduleName(m.id)}</Button>
         <div className={s.actions}>{m.checks?.map(c => <Summary key={c.code} id={m.id} check={c} />)}</div>

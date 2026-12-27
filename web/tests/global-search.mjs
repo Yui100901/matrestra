@@ -6,18 +6,20 @@ import { resourceTarget } from '../src/features/account/searchDestinations.ts'
 const cases = {
   server: 'nodes?node=x', node: 'nodes?node=x', group: 'node-groups?group=x', device: 'devices?node=p',
   project: 'projects?project=x', environment: 'projects?project=p&tab=environments&environment=x',
-  service: 'services?service=x', resource: 'catalog?resource=x', repository: 'delivery?project=p&repository=x',
-  build: 'delivery?project=p&build=x', artifact: 'delivery?project=p&artifact=x',
+  service: 'services?service=x', resource: 'catalog?resource=x', repository: 'projects?project=p&repository=x&tab=delivery',
+  build: 'projects?project=p&build=x&tab=delivery', artifact: 'projects?project=p&artifact=x&tab=delivery',
   container: 'containers?project=p&operation=x', graph: 'engine?graph=x', scene: 'scenes?project=p&scene=x',
   plan: 'ops?plan=x', client: 'clients?app=x', product: 'products?product=x',
   version: 'products?product=p&version=x', license: 'licenses?product=p&license=x',
 }
 for (const [kind, url] of Object.entries(cases)) {
   const hit = { kind, id: 'x', parentId: 'p' }
-  const id = url.split('?')[0]
+  // The unified workspace still requires the delivery module for its records.
+  const id = url.endsWith('&tab=delivery') ? 'delivery' : url.split('?')[0]
   const installed = [{ id, href: '/console/' + id }]
   assert.equal(resourceTarget(hit, installed).href, '/console/' + url)
   assert.equal(resourceTarget(hit, []), undefined)
+  if (id === 'delivery') assert.equal(resourceTarget(hit, [{ id: 'projects', href: '/console/projects' }]), undefined)
   if (url.includes('=p')) assert.equal(resourceTarget({ ...hit, parentId: '' }, installed), undefined)
 }
 assert.equal(resourceTarget({ kind: 'server', catalog: true, id: 'a&resource=b' },
@@ -105,6 +107,10 @@ try {
     assert.equal(requests.at(-1).offset, 10)
     assert.equal(await results.count(), 2)
     await noOverflow(page)
+    // Reproduce scroll anchoring when cards finish laying out behind the
+    // dialog, independent of browser font metrics and network timing.
+    const shifted = await page.evaluate(y => { scrollTo(0, y + 16); return scrollY }, saved)
+    assert.ok(shifted > saved)
     const id = await results.first().locator('code').innerText()
     await query.press('Enter')
     await button(page, '新增环境').waitFor()

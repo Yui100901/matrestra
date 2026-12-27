@@ -63,7 +63,7 @@ export default function Workspace(props: Context & { checking: boolean }) {
     project: history.state?.reselectProject ? null : undefined,
   }), [client, account.space.id, account.member.id])
   const [recent, remember] = useState<string[]>([])
-  const { entry, route, navigate, openSection, openSearchResult, replaceQuery, returnPath } = useVisits()
+  const { entry, route, navigate, openSection, openSearchResult, replaceQuery, returnPath, returnFromProjectList } = useVisits()
   const previous = returnPath && links.find(v => v.href === returnPath ||
     (v.id === 'home' && ['/', '/console', '/console/'].includes(returnPath)))
   const [local, localReturn] = useState(false)
@@ -81,20 +81,17 @@ export default function Workspace(props: Context & { checking: boolean }) {
   }, [pageId, passwordPrompt])
   const params = new URLSearchParams(route.slice(path.length))
   const hasReturn = !!previous && !!page && !passwordPrompt &&
-    !(page.id === 'projects' && ['delivery', 'scenes'].includes(params.get('from') ?? ''))
+    !(page.id === 'projects' && (previous.id === 'projects' || ['delivery', 'scenes'].includes(params.get('from') ?? '')))
   const node = page?.nodeTarget ? params.get('node') ?? '' : ''
   // These editors revalidate access in place so unrelated grants do not
   // discard a draft. Losing page access still unmounts the editor.
   const keepEditor = (pageId === 'spaces' && !params.has('space')) ||
     ['members', 'roles', 'grants', 'grant-groups', 'delegation', 'devices'].includes(pageId ?? '')
   const pageKey = page && (keepEditor ? page.id : page.id + '-' + account.revision + '-' + props.generation)
-  // An explicit project tool link retains the current object. Shell strips
-  // object parameters on the domain link, which always opens the collection.
-  const project = ['delivery', 'containers', 'settings', 'scenes'].includes(pageId ?? '') &&
-    params.getAll('project').length === 1 && params.get('project')
-  const destinations = links.map(p => ({ ...p, href: p.nodeTarget ? nodeHref(p.href, node) :
-    p.id === 'projects' && project && project.trim() === project ?
-      p.href + '?' + new URLSearchParams({ project }) : p.href }))
+  const delivery = links.find(p => p.id === 'delivery')
+  const destinations = links.map(p => ({ ...p,
+    keywords: p.id === 'projects' && delivery ? [...(p.keywords ?? []), delivery.id, delivery.label, ...(delivery.keywords ?? [])] : p.keywords,
+    href: p.nodeTarget ? nodeHref(p.href, node) : p.href }))
   const menu = workspaceMenu(destinations, pageId ?? '')
 
   function switchSpace(id: string) {
@@ -152,7 +149,7 @@ export default function Workspace(props: Context & { checking: boolean }) {
     </div>}
     actions={<>
       {!passwordPrompt && <GlobalSearch key={account.space.id + '/' + account.member.id + '/' + account.revision + '/' + props.generation + '/' + entry.id}
-        client={client} links={links} navigate={openSearchResult} />}
+        client={client} links={destinations.map(p => ({ ...p, href: '/console/' + p.id }))} navigate={openSearchResult} />}
       {!passwordPrompt && <Dropdown trigger={['click']} menu={{
         items: menu.personal.map(p => ({
           key: p.href, icon: <span aria-hidden="true">{p.icon}</span>, label: p.accountLabel ?? p.label,
@@ -165,7 +162,7 @@ export default function Workspace(props: Context & { checking: boolean }) {
       </Dropdown>}
       <Button icon={<LogoutOutlined aria-hidden="true" />} onClick={() => requestLeave(() => void leave(), false)}>退出</Button>
     </>}>
-    <NavigationContext.Provider value={{ workspace, links, recent, navigate, replaceQuery, params, node, selectNode, switchSpace, memory: entry.memory, hasReturn, returnPath, localReturn }}>
+    <NavigationContext.Provider value={{ workspace, links, recent, navigate, replaceQuery, params, node, selectNode, switchSpace, memory: entry.memory, hasReturn, returnPath, returnFromProjectList, localReturn }}>
       {previous && hasReturn && !local && <div className={s.back}>
         <Button type="link" onClick={() => history.back()}>返回{previous.label}</Button>
       </div>}

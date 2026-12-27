@@ -65,6 +65,7 @@ type SettingPins struct {
 	Items []SettingPin `json:"items"`
 }
 type SettingImpact struct {
+	Fallback   *Setting     `json:"fallback,omitempty"`
 	Before     *Setting     `json:"before,omitempty"`
 	Value      string       `json:"value"`
 	Version    int64        `json:"version"`
@@ -78,6 +79,34 @@ type SettingReview struct {
 	Stamp  string        `json:"stamp"`
 	Proof  Proof         `json:"proof,omitempty"`
 }
+
+// Variables in one edit share a scope and are applied atomically. Referenced
+// versions in each base are checked against the currently effective layer.
+type VariableEdit struct {
+	Base   SettingRef `json:"base"`
+	Name   string     `json:"name"`
+	Kind   string     `json:"kind"`
+	Value  string     `json:"value"`
+	Remove bool       `json:"remove,omitempty"`
+}
+type VariableBatch struct {
+	SettingScope
+	Items  []VariableEdit `json:"items"`
+	Change string         `json:"change"`
+}
+type VariablePreview struct {
+	Impacts []SettingImpact `json:"impacts"`
+	Stamp   string          `json:"stamp"`
+}
+type VariableReview struct {
+	Batch VariableBatch `json:"batch"`
+	Stamp string        `json:"stamp"`
+}
+type VariableApply struct {
+	Batch VariableBatch `json:"batch"`
+	Token string        `json:"token"`
+}
+
 type SettingApply struct {
 	Change SettingChange `json:"change"`
 	Token  string        `json:"token"`

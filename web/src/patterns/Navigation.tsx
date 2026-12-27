@@ -1,3 +1,4 @@
+import { projectRoute } from './projectRoute'
 import { createContext, useContext, type ReactNode } from 'react'
 import { Button } from 'antd'
 import type { Filters, ListMemory } from './visits'
@@ -24,6 +25,7 @@ type Navigation = {
   switchSpace?: (id: string) => void
   hasReturn: boolean
   returnPath?: string
+  returnFromProjectList?: boolean
   localReturn: (visible: boolean) => void
 }
 
@@ -53,7 +55,7 @@ export function PageLink({ to, params, label, onVisit, newTab }: {
   const { links, navigate } = useNavigation()
   const page = links.find(v => v.id === to)
   if (!page) return null
-  const href = page.href + (params ? '?' + new URLSearchParams(params) : '')
+  const href = projectRoute(page.href + (params ? '?' + new URLSearchParams(params) : ''))
   if (newTab) return <Button href={href} target="_blank" rel="noopener noreferrer">{label ?? page.label}</Button>
   return <Button href={href} onClick={e => {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return

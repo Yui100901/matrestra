@@ -8,7 +8,7 @@ const display = (kind: string, value: string) => kind === 'boolean' ? value === 
 
 export default function SettingPins({ client, pins }: SettingPinsProps) {
   const { links } = useNavigation()
-  const allowed = links.some(v => v.id === 'settings')
+  const allowed = links.some(v => v.id === 'settings' || v.id === 'projects')
   const refs = pins.map(v => v.port.setting!)
   const { data, error, reload } = useQuery(client, 'settingPins', { refs }, allowed)
   if (!allowed) return <div className={s.note}>已固定配置。请申请对应范围的配置读取权限后核对取值。</div>

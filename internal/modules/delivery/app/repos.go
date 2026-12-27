@@ -27,9 +27,10 @@ type Service struct {
 	Machines
 	Graph Graphs
 	access.Runtime
-	Vault   Vault
-	Origins gitstore.Registry
-	Project func(context.Context, *sql.Tx, string, string) (api.Project, error)
+	Vault     Vault
+	Origins   gitstore.Registry
+	Project   func(context.Context, *sql.Tx, string, string) (api.Project, error)
+	Variables func(context.Context, *sql.Tx, access.Subject, api.SettingScope) ([]api.Setting, error)
 }
 type sourceContext struct {
 	Actor           access.Subject
@@ -86,7 +87,11 @@ func (s *Service) Repositories(ctx context.Context, in api.ProjectRef) (api.Repo
 		if err != nil {
 			return err
 		}
-		out.Origins = s.Origins.Options(a.Space)
+		registry, err := s.registry(ctx, tx, a.Space)
+		if err != nil {
+			return err
+		}
+		out.Origins = registry.Options(a.Space)
 		sc := contract.Scope(in.ID)
 		out.CanCheckout = s.Demand(ctx, tx, "delivery.checkout", sc) == nil
 		out.CanManage = s.Demand(ctx, tx, "delivery.sources", sc) == nil
@@ -124,7 +129,11 @@ func (s *Service) resolve(ctx context.Context, tx *sql.Tx, a access.Subject, d a
 	if !domain.ValidSet(d) {
 		return f, access.ErrInvalid
 	}
-	f.Sources, err = s.Origins.Version(a.Space, d)
+	registry, err := s.registry(ctx, tx, a.Space)
+	if err != nil {
+		return f, err
+	}
+	f.Sources, err = registry.Version(a.Space, d)
 	if err != nil {
 		return f, access.ErrDenied
 	}
@@ -189,7 +198,11 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, v a
 	}
 	// Reusing an alias after an administrator replaced its origin is a
 	// source change even if the submitted definitions only add a repository.
-	current, lookupErr := s.Origins.Version(a.Space, old)
+	registry, err := s.registry(ctx, tx, a.Space)
+	if err != nil {
+		return c, err
+	}
+	current, lookupErr := registry.Version(a.Space, old)
 	c.Impact.OriginsChanged = lookupErr != nil || current != stamp
 	c.Impact.RequiresConfirmation = c.Impact.OriginsChanged || len(v.Items) <= len(old.Items) || preserved != len(old.Items)
 	locks, err := tx.QueryContext(ctx, `SELECT id,COUNT(*) OVER () FROM delivery_locks
@@ -320,7 +333,17 @@ func (s *Service) check(ctx context.Context, tx *sql.Tx, f sourceContext) error 
 // independently resolved branch, tag or full commit.
 func (s *Service) collect(ctx context.Context, f sourceContext, alias, override string) (bundle, error) {
 	b := bundle{Context: f, Meta: api.RepoLock{ID: rand.Text(), ProjectID: f.Set.ProjectID, Revision: f.Set.Revision}}
-	guard := func(ctx context.Context, tx *sql.Tx) error { return s.check(ctx, tx, f) }
+	// Resolve the exact registry in the authorization transaction before
+	// each checkout. Never re-read a different URL after releasing a secret.
+	var registry gitstore.Registry
+	guard := func(ctx context.Context, tx *sql.Tx) error {
+		if err := s.check(ctx, tx, f); err != nil {
+			return err
+		}
+		var err error
+		registry, err = s.registry(ctx, tx, f.Actor.Space)
+		return err
+	}
 	// Disclose only the failing stage and only while the caller can
 	// still lock this exact source definition.
 	failure := func(err error) error {
@@ -340,7 +363,7 @@ func (s *Service) collect(ctx context.Context, f sourceContext, alias, override 
 			spec.Kind, spec.Ref = "sha", override
 		}
 		fetch := func(secret []byte) error {
-			pins, err := s.Origins.Export(ctx, f.Actor.Space, spec, secret, files)
+			pins, err := registry.Export(ctx, f.Actor.Space, spec, secret, files)
 			if err != nil {
 				return err
 			}

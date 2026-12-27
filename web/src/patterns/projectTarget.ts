@@ -7,6 +7,7 @@ import { useNavigation } from './Navigation'
 type Target = string | undefined | null
 
 function write(params: URLSearchParams, id: Target, environment = '') {
+  for (const key of ['chain', 'targetId', 'profileId', 'service']) params.delete(key)
   params.delete('repository')
   params.delete('artifact')
   params.delete('scene')

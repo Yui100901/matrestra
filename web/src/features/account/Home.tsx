@@ -15,9 +15,9 @@ const sections = [
   ['日程与任务', ['tasks', 'calendar']],
   ['资源与接入', ['catalog', 'nodes', 'node-types', 'node-groups', 'devices', 'ssh', 'vault']],
   ['设备与控制', ['device-overview', 'telemetry', 'inbox', 'actions', 'batches', 'scenes']],
-  ['项目与运维', ['projects', 'settings', 'engine', 'services', 'containers', 'delivery', 'ops', 'logs', 'ai']],
+  ['项目与运维', ['projects', 'engine', 'services', 'containers', 'delivery', 'ops', 'logs', 'ai']],
   ['应用与许可', ['clients', 'references', 'products', 'licenses']],
-  ['空间与权限', ['members', 'roles', 'grants', 'grant-groups', 'delegation', 'effective', 'audit', 'spaces', 'modules']],
+  ['空间与权限', ['settings', 'members', 'roles', 'grants', 'grant-groups', 'delegation', 'effective', 'audit', 'spaces', 'modules']],
   ['个人', ['security', 'notifications', 'capabilities']],
 ] as const
 
@@ -52,7 +52,7 @@ function Modules({ client, accessCheck, refreshAccess }: Context) {
 export default function Home(props: Context) {
   const restore = useHomeReturn()
   const { links, recent, navigate } = useNavigation()
-  const visible = new Map(links.filter(v => v.id !== 'home').map(v => [v.id, v]))
+  const visible = new Map(links.filter(v => v.id !== 'home' && v.id !== 'delivery').map(v => [v.id, v]))
   const picks = (ids: string[]) => ids.flatMap(id => visible.get(id) ?? [])
   const candidates = picks([...new Set(['tasks', 'calendar', 'catalog', 'projects', 'telemetry', 'nodes', 'actions', 'batches',
     'devices', 'scenes', 'members', 'audit', 'modules', 'grants',

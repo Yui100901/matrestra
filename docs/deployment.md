@@ -1,6 +1,20 @@
-# 跨机文件部署
+# 项目服务与文件部署
 
-使用 delivery、containers 或 complete。控制端通过 SSH 传送[预编译执行器](executors.md)，目标机无需安装 Python 或 Go。准备独立 Linux SSH 账号和它可写的专用根目录，根目录不能是符号链接。构建账号与部署账号所在机器必须分开。管理员将以下示例的空间和指纹替换为实际值，配置 `MATRESTRA_DEPLOY_HOSTS` 并重启服务。每次策略变更递增 revision，复核相关目标。未登记机器一律拒绝。
+使用 delivery、containers 或 complete。控制端通过 SSH 传送[预编译执行器](executors.md)，目标机无需安装 Python 或 Go。准备非 root Linux SSH 账号和它可写的专用根目录，根目录不能是符号链接。
+
+## 从项目中完成首次部署
+
+1. 从「项目管理」打开项目卡片，在「项目服务 → 登记服务」填写服务名称和固定标识，例如 `orders_api`。可以先登记，再准备主机。
+2. 在「服务器」选择或创建环境，登记并关联服务器，配置 SSH 并核对主机指纹。具有 `platform.modules` 权限和该服务器有效 SSH 使用授权的管理员点击「设置用途」，勾选「部署」，选择「测试」，填写专用根目录，例如 `/srv/releases`。同一空间可再勾选「构建」，直接使用这台测试机完成构建和部署。生产主机禁止兼任构建机。
+3. 回到「项目服务」，点击「绑定服务器」，保存部署目标。服务可绑定多个环境中的目标。既有目标按服务标识归组，可用「补全登记」补充名称。
+4. 要发布已有文件，选择该测试目标的「部署已有产物」。要让构建后自动部署，先在「仓库」和「构建」中配置[仓库](repositories.md)和[构建步骤](builds.md)，声明待部署的文件或目录。再从服务卡片点击「创建部署链」，选择构建配置、构建产物和测试目标，进入画布核对、发布并运行。项目执行链只能使用本项目的构建配置和部署目标。
+5. 在「产物与部署 → 跨机部署」核对部署结果。同机测试部署也记录在这里。平台将上述示例的生效文件切到 `/srv/releases/orders_api/current`。程序的启动和重载须由目标机上的服务管理器另行安排。
+
+主机用途按空间保存，修改后立即生效。切换部署策略、SSH 身份或主机指纹后，请复核并更新现有目标和引用它的执行链。单独保存用途不会发送部署任务。
+
+## 可选的安装预置
+
+部署人员也可以将以下示例中的空间和指纹替换为实际值，配置只读预置 `MATRESTRA_DEPLOY_HOSTS` 并重启服务。每次修改预置策略需递增 revision，复核相关目标。未登记机器一律拒绝。
 
 ```json
 [{"space":"space-id","fingerprint":"SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","user":"ci","root":"/srv/releases","stage":"test","revision":1,"probe":"/usr/local/bin/check-release"}]
@@ -21,9 +35,17 @@
 
 管理接口均使用当前登录会话 POST。新建目标时直接调用 `/api/v1/delivery/targets/apply`。修改时用同目录下的 `/preview` 核对目标变更，确认后使用 `/review` 取得一次性票据，随 `config` 提交到 `/apply`。测试部署用 `/api/v1/delivery/deployments/preview` 返回的计划编号和项目编号申请 `/review` 票据，再调用 `/apply`。回执核对则使用该目录下的 `/reconcile-review` 和 `/reconcile`，两种票据不能互用。
 
+## 让服务读取部署变量
+
+部署按目标服务器所关联的环境读取[有权使用的变量](builds.md#变量字典)，同名项优先采用环境值，其次是项目值，最后是全局值。预览后若有效变量版本发生变化，需要重新预览。再次部署历史产物也按本次目标取值。
+
+每次发布在 `根目录/服务/versions/部署标识/.env` 自动生成权限为 `0600` 的文件，与 `payload` 同级，保留原产物内容。没有变量时生成空文件。执行器在切换前和健康检查后核对文件摘要。预装的只读健康检查程序可以通过 `MATRESTRA_ENV_FILE` 获取路径，业务变量不会覆盖检查程序自身的环境。
+
+以 `orders_api` 为例，宿主上的服务管理器可以用 `dirname "$(readlink -f /srv/releases/orders_api/current)"` 定位当前版本目录，按该目录内的 `.env` 启动应用。使用 systemd 实例单元时，可将部署标识作为实例名，在 `[Service]` 下设置 `EnvironmentFile=/srv/releases/orders_api/versions/%i/.env`，让程序和变量读取同一版本。文件中的值按双引号字面量转义，使用配置解析器读取，避免用 `source` 或 `eval` 执行文件内容。文件部署不会自动重启已运行的进程。
+
 ## 按部署编号核对
 
-在「项目交付 → 产物与部署 → 跨机部署」的记录中点「查看详情」，可复制当前链接留作核对。链接格式为 `/console/delivery?project=项目编号&panel=deploy&deployment=部署编号`。同时指定项目和部署编号时可以省略 `panel=deploy`。打开详情时只核对指定记录，关闭后才加载当前项目的目标和历史列表。刷新后重新向 `POST /api/v1/delivery/deployments/inspect` 查询单条记录，适用于不在当前页的部署。查看者仍需项目、产物和对应服务器引用的有效授权。
+在项目的「产物与部署 → 跨机部署」的记录中点「查看详情」，可复制当前链接留作核对。链接格式为 `/console/projects?project=项目编号&tab=delivery&panel=deploy&deployment=部署编号`。同时指定项目和部署编号时可以省略 `panel=deploy`。打开详情时只核对指定记录，关闭后才加载当前项目的目标和历史列表。刷新后重新向 `POST /api/v1/delivery/deployments/inspect` 查询单条记录，适用于不在当前页的部署。查看者仍需项目、产物和对应服务器引用的有效授权。
 
 逐项比较部署前后平台、类型、版本槽、摘要和可执行标记，并核对主机指纹、目标修订、策略、原件、关联构建、生产申请和作业回执。没有回执时不要将待确认的版本当作已生效版本。失效编号或授权不足时不展示基线和主机信息。
 

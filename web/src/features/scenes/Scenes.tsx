@@ -145,7 +145,7 @@ export default function Scenes({ client, account }: Context) {
         <strong>项目与环境 → 场景模板 → 场景实例 → 发布操作</strong>
         <span>先选择项目并添加环境，再定义模板。创建实例时选择环境、绑定资源，最后发布可调用的操作。</span>
         {id && info.data?.project.id === id && (has(account, 'projects.manage') || has(account, 'projects.create')) && <div>
-          <PageLink to="projects" label="前往项目工作台" params={{ project: id, from: 'scenes' }} />
+          <PageLink to="projects" label="前往项目管理" params={{ project: id, from: 'scenes' }} />
         </div>}
       </div>
     </Panel>}

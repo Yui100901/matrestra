@@ -77,7 +77,7 @@ async function deactivate(admin, url, runtime) {
   const inbox = all.find(p => p.id === 'inbox')
   const active = {
     ops: 'ops', notifications: 'notifications', logs: 'logs', services: 'services', licenses: 'licenses',
-    products: 'products', events: 'inbox', telemetry: 'telemetry', containers: 'containers', delivery: 'delivery',
+    products: 'products', events: 'inbox', telemetry: 'telemetry', containers: 'containers',
     ssh: 'ssh', engine: 'calendar', clients: 'clients', scenes: 'scenes', projects: 'settings', batches: 'batches',
     ai: 'ai', vault: 'references', actions: 'actions', identity: 'device-overview', nodes: 'tasks', catalog: 'catalog',
   }
@@ -89,6 +89,10 @@ async function deactivate(admin, url, runtime) {
       await button(live, '刷新通知').waitFor()
       await button(live, '刷新订阅').waitFor()
     }
+    if (id === 'delivery') {
+      await live.goto(url + '/console/projects?project=' + data.project.id + '&tab=delivery&panel=repos')
+      await live.getByRole('tab', { name: '项目仓库' }).waitFor()
+    }
     const current = all.find(p => p.id === active[id])
     if (current) {
       await live.goto(url + current.path)
@@ -97,6 +101,11 @@ async function deactivate(admin, url, runtime) {
     const { token } = await api(admin, url, 'modules/' + id + '/preview', { enable: false })
     assert.ok(token, 'cannot disable ' + id)
     await api(admin, url, 'modules/apply', { token })
+    if (id === 'delivery') {
+      await live.getByText('此项目分区不可用或未授权，请重新选择。').waitFor()
+      assert.equal(await live.getByRole('tab', { name: '项目仓库' }).count(), 0)
+      await api(live, url, 'delivery/overview', { projectId: data.project.id }, 403)
+    }
     if (current) {
       await denied(live)
       await find(live, current, false)
@@ -243,7 +252,8 @@ async function partial(page, admin, url, user, data, all) {
   await find(page, container, false)
   await status(page, url, container, 403)
   await unavailable(page, url, container)
-  await visit('delivery')
+  await page.goto(url + '/console/projects?project=' + data.project.id + '&tab=delivery&panel=repos')
+  await page.getByRole('tab', { name: '项目仓库' }).waitFor()
   await remove(view)
   // Let the live revocation unmount the delivery view and its debounced
   // project search before recording the next direct visit.

@@ -6,7 +6,8 @@
       "002_work.sql",
       "003_lifecycle.sql",
       "004_archives.sql",
-      "005_audit_page.sql"
+      "005_audit_page.sql",
+      "006_host_roles.sql"
     ]
   },
   {
@@ -92,7 +93,8 @@
     "migrations": [
       "001_projects.sql",
       "002_settings.sql",
-      "003_project_cards.sql"
+      "003_project_cards.sql",
+      "004_variables.sql"
     ],
     "page": {
       "title": "项目工作台",

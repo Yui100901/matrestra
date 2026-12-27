@@ -12,6 +12,7 @@ import (
 	projects "github.com/Yui100901/matrestra/internal/modules/projects/contract"
 	remote "github.com/Yui100901/matrestra/internal/modules/ssh/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/hostpolicy"
 )
 
 type destination struct {
@@ -33,10 +34,13 @@ func (s *Service) destination(ctx context.Context, tx *sql.Tx, a access.Subject,
 	if err != nil {
 		return destination{}, t, err
 	}
-	for _, p := range s.Hosts {
-		if p.Space == a.Space && p.User == t.Binding.User && p.Fingerprint == t.Binding.Trusted.Fingerprint {
-			return destination{Target: p.Target(c, t.Binding), Binding: t.Binding, Policy: p}, t, nil
-		}
+	_, policy, err := hostpolicy.Resolve(ctx, tx, s.installedRoles(), a.Space, c.Machine.Target, t.Binding.Trusted.Fingerprint, t.Binding.User)
+	if err != nil {
+		return destination{}, t, err
+	}
+	if policy.Stage != "" {
+		p := domain.Host(policy)
+		return destination{Target: p.Target(c, t.Binding), Binding: t.Binding, Policy: p}, t, nil
 	}
 	return destination{}, t, access.ErrDenied
 }
@@ -189,6 +193,11 @@ func (s *Service) Targets(ctx context.Context, in api.ProjectRef) (api.TargetPag
 		}
 		sc := projects.Scope(in.ID)
 		out.CanConfigure = s.Demand(ctx, tx, "delivery.targets", sc) == nil
+		var err error
+		out.Services, err = projectServices(ctx, tx, a.Space, in.ID)
+		if err != nil {
+			return err
+		}
 		out.CanDeploy = s.Demand(ctx, tx, "delivery.deploy", sc) == nil
 		out.CanReconcile = s.Demand(ctx, tx, "delivery.reconcile", sc) == nil
 		rows, err := tx.QueryContext(ctx, `SELECT snapshot FROM delivery_targets p WHERE space_id=? AND project_id=? AND revision=(SELECT MAX(revision) FROM delivery_targets WHERE space_id=p.space_id AND id=p.id) ORDER BY id`, a.Space, in.ID)
