@@ -1,53 +1,66 @@
 # 再次验证逐项核对表
 
-#365 跟踪体验与服务端约束，#370 跟踪独立入口及全站回归。以下是 `761679a` 的**源码基线和验收计划**。拟议交互不代表已上线，结果列的“待测”表示尚无该分支的新行为证据。每次落地在对应行记录提交、用例与结果或链接，保留基线供对照。
+#365 按动作的实际影响决定是否再次验证，#370 覆盖账号和独立输入。下表对照 `761679a` 的 40 处前端 `Sensitive` 与 40 处后端 `Confirm`，记录逐项复核结果。每条条件按主要交互计一次。部分动作在特定条件下会提高风险等级，执行时以该行的具体条件和服务端实时判断为准。
+
+| 领域 | 基线入口对数 | 直接 | 预览 | 确认 | 重验 | 阻止 | 条件合计 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| #366 产品、项目和许可 | 5 | 11 | 0 | 33 | 5 | 2 | 51 |
+| #367 节点、设备与凭据 | 8 | 10 | 4 | 17 | 7 | 4 | 42 |
+| #368 交付与运维 | 13 | 17 | 5 | 35 | 9 | 1 | 67 |
+| #369 自动化、通知和 AI | 13 | 15 | 3 | 37 | 9 | 0 | 64 |
+| #370 成员密码 | 1 | 0 | 0 | 0 | 1 | 0 | 1 |
+| 本轮合计 | 40 | 53 | 12 | 122 | 31 | 7 | 225 |
+
+一次确认和身份重验共用前端组件。第五批复核时，服务端仍有 20 处身份票据签发和 20 处消费，另有 40 处影响确认签发和 40 处消费。单个调用点可能处理多种动作。保留重验的具体条件和理由见各表的「现行交互和理由」列。登录、改密、验证器及其他独立入口见[账号专项](../auth-account.md)。
 
 ## 调用位置
 
 按复核接口关联下方动作、页面、服务端和工单。接口名是 [API 客户端](../../web/src/api/generated.ts) 中可直接查到请求方法与路径的 operationId。页面相对 `web/src/features/`，Go 位置相对 `internal/modules/`，`#` 后为调用者函数。预览栏的“—”指无独立预览接口，页面可能先取详情、做本地检查或展示已有计划。表内顺序不表示每个分支都调用全部接口。
 
+删除线保留原位置作历史对照，表示该位置已不再调用列出的记号。一个函数可能仍在原处处理影响确认。新调用位置在后面的增量表单独登记。例如部署核对迁至 `DeploymentDetail.tsx`，运维签发迁至 `ops/app/impact.go`，动态码校验集中到 `issueConfirmation` 的身份分支。
+
 | 工单 | 页面 | 预览 | 复核接口 | 提交 | Confirm | Consume |
 | --- | --- | --- | --- | --- | --- | --- |
 | #366 | products/Products.tsx | productPreview | productReview | productApply | products/app/change.go#Review | products/app/change.go#Apply |
-| #366 | projects/ProjectReview.tsx | projectPreview | projectReview | projectApply | projects/app/change.go#Review | projects/app/change.go#Apply |
-| #366 | projects/Settings.tsx | settingPreview | settingReview | settingApply | projects/app/setting_change.go#ReviewSetting | projects/app/setting_change.go#ApplySetting |
+| #366 | projects/ProjectReview.tsx | projectPreview | projectReview | projectApply | ~~projects/app/change.go#Review~~ | ~~projects/app/change.go#Apply~~ |
+| #366 | projects/Settings.tsx | settingPreview | settingReview | settingApply | ~~projects/app/setting_change.go#ReviewSetting~~ | ~~projects/app/setting_change.go#ApplySetting~~ |
 | #366 | clients/Editor.tsx | clientPreview | clientReview | clientApply | clients/app/change.go#Review | clients/app/apply.go#Apply |
 | #366 | licenses/Licenses.tsx | licensePreview | licenseReview | licenseApply | licenses/app/manage.go#Review | licenses/app/manage.go#Apply |
-| #367 | inventory/Nodes.tsx | nodePreview | nodeReview | nodeSave | nodes/app/write.go#Review | nodes/app/write.go#Save |
-| #367 | inventory/GroupChange.tsx | nodeGroupPreview | nodeGroupReview | nodeGroupSave | nodes/app/groups.go#GroupReview | nodes/app/groups.go#GroupSave |
+| #367 | inventory/Nodes.tsx | nodePreview | nodeReview | nodeSave | ~~nodes/app/write.go#Review~~ | ~~nodes/app/write.go#Save~~ |
+| #367 | inventory/GroupChange.tsx | nodeGroupPreview | nodeGroupReview | nodeGroupSave | ~~nodes/app/groups.go#GroupReview~~ | ~~nodes/app/groups.go#GroupSave~~ |
 | #367 | inventory/Groups.tsx | — | nodeApprovalReview | nodeApproval | nodes/app/snapshots.go#ApprovalReview | nodes/app/snapshots.go#Approve |
-| #367 | inventory/NodeImport.tsx | nodeTablePreview | nodeTableReview | nodeTableApply | nodes/app/import_apply.go#ReviewTable | nodes/app/import_apply.go#ApplyTable |
-| #367 | inventory/CatalogFields.tsx | catalogPreview | catalogReview | catalogApply | catalog/app/profiles.go#Review | catalog/app/profiles.go#Apply |
+| #367 | inventory/NodeImport.tsx | nodeTablePreview | nodeTableReview | nodeTableApply | ~~nodes/app/import_apply.go#ReviewTable~~ | ~~nodes/app/import_apply.go#ApplyTable~~ |
+| #367 | inventory/CatalogFields.tsx | catalogPreview | catalogReview | catalogApply | ~~catalog/app/profiles.go#Review~~ | ~~catalog/app/profiles.go#Apply~~ |
 | #367 | devices/Devices.tsx | devicePreview | deviceReview | deviceApply | identity/app/manage.go#Review | identity/app/manage.go#Apply |
 | #367 | ssh/Connections.tsx | — | sshReview | sshApply | ssh/app/bindings.go#Review | ssh/app/bindings.go#Apply |
 | #367 | vault/Vault.tsx | vaultPreview | vaultReview | vaultApply | vault/app/change.go#Review | vault/app/change.go#Apply |
-| #368 | delivery/Repositories.tsx | repoPreview | repoReview | repoApply | delivery/app/repos.go#Review | delivery/app/repos.go#Apply |
-| #368 | delivery/Builds.tsx | deliveryBuildPreview | deliveryBuildReview | deliveryBuildApply | delivery/app/profiles.go#ReviewBuild | delivery/app/profiles.go#ApplyBuild |
-| #368 | delivery/Deployments.tsx | targetPreview | targetReview | targetApply | delivery/app/targets.go#ReviewTarget | delivery/app/targets.go#ApplyTarget |
+| #368 | delivery/Repositories.tsx | repoPreview | repoReview | repoApply | ~~delivery/app/repos.go#Review~~ | ~~delivery/app/repos.go#Apply~~ |
+| #368 | delivery/Builds.tsx | deliveryBuildPreview | deliveryBuildReview | deliveryBuildApply | ~~delivery/app/profiles.go#ReviewBuild~~ | ~~delivery/app/profiles.go#ApplyBuild~~ |
+| #368 | delivery/Deployments.tsx | targetPreview | targetReview | targetApply | ~~delivery/app/targets.go#ReviewTarget~~ | ~~delivery/app/targets.go#ApplyTarget~~ |
 | #368 | delivery/Hooks.tsx | repoHookPreview | repoHookReview | repoHookApply | delivery/app/hooks.go#HookReview | delivery/app/hooks.go#HookApply |
-| #368 | delivery/Migrations.tsx | — | migrationReview | migrationApply | delivery/app/migration_change.go#ReviewMigration | delivery/app/migration_change.go#ApplyMigration |
-| #368 | delivery/Deployments.tsx | deployPreview | deployReview | deployApply | delivery/app/plan.go#ReviewDeploy | delivery/app/plan.go#ApplyDeploy |
-| #368 | delivery/Deployments.tsx | — | deployCheckReview | deployCheck | delivery/app/reconcile.go#ReviewReconcile | delivery/app/reconcile.go#Reconcile |
+| #368 | delivery/Migrations.tsx | — | migrationReview | migrationApply | ~~delivery/app/migration_change.go#ReviewMigration~~ | ~~delivery/app/migration_change.go#ApplyMigration~~ |
+| #368 | delivery/Deployments.tsx | deployPreview | deployReview | deployApply | ~~delivery/app/plan.go#ReviewDeploy~~ | ~~delivery/app/plan.go#ApplyDeploy~~ |
+| #368 | ~~delivery/Deployments.tsx~~ | — | deployCheckReview | deployCheck | ~~delivery/app/reconcile.go#ReviewReconcile~~ | ~~delivery/app/reconcile.go#Reconcile~~ |
 | #368 | delivery/ReleaseRecord.tsx | releasePreview、releaseCheck | releaseReview | releaseApply | delivery/app/release_actions.go#ReviewRelease | delivery/app/release_actions.go#ApplyRelease |
-| #368 | delivery/Artifacts.tsx | — | deliveryPruneReview | deliveryPrune | delivery/app/artifacts.go#ReviewPrune | delivery/app/artifacts.go#Prune |
+| #368 | delivery/Artifacts.tsx | — | deliveryPruneReview | deliveryPrune | ~~delivery/app/artifacts.go#ReviewPrune~~ | ~~delivery/app/artifacts.go#Prune~~ |
 | #368 | containers/Record.tsx | containerPreview、containerDecisionPreview | containerReview | containerApply | containers/app/decision.go#Review | containers/app/decision.go#Apply |
-| #368 | services/Services.tsx | servicePreview | serviceReview | serviceApply | services/app/policy.go#Review | services/app/policy.go#Apply |
-| #368 | logs/Logs.tsx | — | logReview | logApply | logs/app/sources.go#Review | logs/app/sources.go#Apply |
-| #368 | ops/Ops.tsx | opsPreview | opsReview | opsApply | ops/app/preview.go#Review | ops/app/run.go#Apply |
+| #368 | services/Services.tsx | servicePreview | serviceReview | serviceApply | ~~services/app/policy.go#Review~~ | ~~services/app/policy.go#Apply~~ |
+| #368 | logs/Logs.tsx | — | logReview | logApply | ~~logs/app/sources.go#Review~~ | ~~logs/app/sources.go#Apply~~ |
+| #368 | ops/Ops.tsx | opsPreview | opsReview | opsApply | ~~ops/app/preview.go#Review~~ | ops/app/run.go#Apply |
 | #369 | actions/Actions.tsx | actionPreview | actionReview | actionApply | actions/app/plan.go#Review | actions/app/store.go#Apply |
-| #369 | actions/Actions.tsx | — | actionReviewCheck | actionCheck | actions/app/confirmation.go#ReviewCheck | actions/app/confirmation.go#CheckResult |
+| #369 | actions/Actions.tsx | — | actionReviewCheck | actionCheck | ~~actions/app/confirmation.go#ReviewCheck~~ | ~~actions/app/confirmation.go#CheckResult~~ |
 | #369 | batches/Composer.tsx | batchPreview | batchReview | batchApply | batches/app/preview.go#Review | batches/app/store.go#Apply |
 | #369 | scenes/Editor.tsx | scenePreview | sceneReview | sceneApply | scenes/app/change.go#Review | scenes/app/change.go#Apply |
 | #369 | engine/Rules.tsx | graphRulePreview | graphRuleReview | graphRuleApply | engine/app/rules.go#RuleReview | engine/app/rules.go#RuleApply |
 | #369 | notifications/Channel.tsx | smtpPreview | smtpReview | smtpApply | notifications/app/channel.go#Review | notifications/app/channel.go#Apply |
-| #369 | notifications/Notifications.tsx | — | emailReview | emailRequest | notifications/app/email.go#ReviewEmail | notifications/app/email.go#RequestEmail |
-| #369 | notifications/History.tsx | — | mailReview | mailApply | notifications/app/history.go#ReviewDecision | notifications/app/history.go#ApplyDecision |
+| #369 | notifications/Notifications.tsx | — | emailReview | emailRequest | ~~notifications/app/email.go#ReviewEmail~~ | ~~notifications/app/email.go#RequestEmail~~ |
+| #369 | notifications/History.tsx | — | mailReview | mailApply | ~~notifications/app/history.go#ReviewDecision~~ | ~~notifications/app/history.go#ApplyDecision~~ |
 | #369 | ai/Models.tsx | assistantOrderPreview | assistantOrderReview | assistantOrderApply | ai/app/order.go#ReviewOrder | ai/app/order.go#ApplyOrder |
-| #369 | ai/Tools.tsx | — | assistantPolicyReview | assistantPolicyApply | ai/app/tools.go#ReviewPolicy | ai/app/tools.go#ApplyPolicy |
-| #369 | ai/Proposal.tsx | — | assistantDecisionReview | assistantDecisionApply | ai/app/decision.go#ReviewDecision | ai/app/decision.go#ApplyDecision |
+| #369 | ai/Tools.tsx | — | assistantPolicyReview | assistantPolicyApply | ~~ai/app/tools.go#ReviewPolicy~~ | ~~ai/app/tools.go#ApplyPolicy~~ |
+| #369 | ai/Proposal.tsx | — | assistantDecisionReview | assistantDecisionApply | ~~ai/app/decision.go#ReviewDecision~~ | ~~ai/app/decision.go#ApplyDecision~~ |
 | #369 | ai/ControlPolicies.tsx | controlPolicyPreview | controlPolicyReview | controlPolicyApply | ai/app/controls.go#ControlPolicyReview | ai/app/controls.go#ControlPolicyApply |
 | #369 | ai/Controls.tsx | controlDecisionPreview | controlDecisionReview | controlDecisionApply | ai/app/control_decision.go#ControlDecisionReview | ai/app/control_decision.go#ControlDecisionApply |
-| #370 | account/Maintenance.tsx | — | memberPasswordReview | memberPasswordApply | iam/app/maintenance.go#ReviewMemberPassword | iam/app/maintenance.go#ApplyMemberPassword |
+| #370 | account/Maintenance.tsx | memberPasswordPreview | memberPasswordReview | memberPasswordApply | iam/app/maintenance.go#ReviewMemberPassword | iam/app/maintenance.go#ApplyMemberPassword |
 
 ## 怎么核对每一行
 
@@ -63,7 +76,7 @@
 
 ### #366 产品、项目、配置、应用和许可
 
-| 复核接口 | 动作和条件 | 基线 | 实际影响 | 拟议交互和理由 | 分支断言 | 结果 |
+| 复核接口 | 动作和条件 | 基线 | 实际影响 | 现行交互和理由 | 分支断言 | 结果 |
 | --- | --- | --- | --- | --- | --- | --- |
 | productReview | create | 重验 | 建产品，修订 0→1 | 直接，仅建档 | 连建三次分别定位，空名或重名拒写 | 1A 通过，见[产品证据](#产品证据) |
 | productReview | rename | 重验 | 改名称和修订 | 直接，不改变安装准入 | 编号、安装与权益不变 | 1A 通过，见[产品证据](#产品证据) |
@@ -83,7 +96,7 @@
 | productReview | upgrade | 重验 | 切换或恢复安装版本 | 确认，原安装状态或绑定会变 | 核对设备修订、旧新版本与失效项 | 1A 通过，见[产品证据](#产品证据) |
 | productReview | uninstall | 重验 | 禁用安装并解除引用 | 确认，安装失效 | 取消保留绑定，确认只处理指定实例 | 1A 通过，见[产品证据](#产品证据) |
 | projectReview | create，列表或交付、场景引导 | 直交 projectApply | 新建项目 | 直接，项目暂为空 | 分别返回项目、交付或场景来源 | 2A 通过，见[项目与配置证据](#项目与配置证据) |
-| projectReview | rename、edit | 直交 | 改项目名或说明 | 直接，引用未变 | 原编号和环境不变 | #396 验证列表编辑与跨页目标 |
+| projectReview | rename、edit | 直交 | 改项目名或说明 | 直接，引用未变 | 原编号和环境不变 | 5A 通过，[列表编辑](../../web/tests/project-collection.mjs)与[跨页目标](../../web/tests/project-target.mjs) |
 | projectReview | environment，空 ID | 直交 | 添加空环境 | 直接，未增加执行目标 | 同项目重名拒写 | 2A 通过，见[项目与配置证据](#项目与配置证据) |
 | projectReview | environment，已有 ID | 直交 | 改环境名 | 直接，仅改资料 | 项目和环境任一修订过时均拒绝 | 2A 通过，见[项目与配置证据](#项目与配置证据) |
 | projectReview | link | 重验 | 引用资源并限定能力、入口和字段 | 确认，改变项目可选目标 | 复查资源权限、分组和能力版本 | 2A 通过，见[项目与配置证据](#项目与配置证据) |
@@ -119,7 +132,7 @@
 
 ### #367 节点、目录、设备、SSH 和凭据
 
-| 复核接口 | 动作和条件 | 基线 | 实际影响 | 拟议交互和理由 | 分支断言 | 结果 |
+| 复核接口 | 动作和条件 | 基线 | 实际影响 | 现行交互和理由 | 分支断言 | 结果 |
 | --- | --- | --- | --- | --- | --- | --- |
 | nodeReview | create，RegisterNode.tsx | 预览再确认，免验 | 建节点和端点，不连接设备 | 直接，资料登记 | 登记并继续只沿用类型版本，空 token，未签发身份 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
 | nodeReview | update，仅名称且无依赖变化 | 重验 | 提升修订 | 直接，仅改资料 | 编号、端点和能力不变 | 2A 通过，见[节点与目录证据](#节点与目录证据) |
@@ -166,7 +179,7 @@
 
 ### #368 交付、容器、服务、日志和运维
 
-| 复核接口 | 动作和条件 | 基线 | 实际影响 | 拟议交互和理由 | 分支断言 | 结果 |
+| 复核接口 | 动作和条件 | 基线 | 实际影响 | 现行交互和理由 | 分支断言 | 结果 |
 | --- | --- | --- | --- | --- | --- | --- |
 | repoReview | 首次保存仓库集合 | 重验 | 记录来源、引用和子模块定义 | 直接，未拉取或执行 | 凭据按来源校验，无构建派发 | 3A 通过，见[交付证据](#交付证据) |
 | repoReview | 向无使用方的集合追加来源 | 重验 | 不替换或移除旧来源 | 直接，仅新增定义 | 复核旧来源及服务端映射，旧修订拒写 | 3A 通过，见[交付证据](#交付证据) |
@@ -238,7 +251,7 @@
 
 ### #369 动作、批次、场景、规则、通知与 AI
 
-| 复核接口 | 动作和条件 | 基线 | 实际影响 | 拟议交互和理由 | 分支断言 | 结果 |
+| 复核接口 | 动作和条件 | 基线 | 实际影响 | 现行交互和理由 | 分支断言 | 结果 |
 | --- | --- | --- | --- | --- | --- | --- |
 | actionReview | 编辑参数、actionPreview | 无重验 | 固定节点、能力、通道和输入 | 预览，不投递 | 校验权限、许可与待核对记录 | 3A 通过，见[设备动作和批次证据](#设备动作和批次证据) |
 | actionReview | normal | 普通确认 | 真实单机动作 | 确认，设备可能立即执行 | 不消费票据，非空 token 拒绝，回执与结果分开 | 3A 通过，见[设备动作和批次证据](#设备动作和批次证据) |
@@ -307,9 +320,9 @@
 
 ### #370 成员密码
 
-| 复核接口 | 动作和条件 | 基线 | 实际影响 | 拟议交互和理由 | 分支断言 | 结果 |
+| 复核接口 | 动作和条件 | 基线 | 实际影响 | 现行交互和理由 | 分支断言 | 结果 |
 | --- | --- | --- | --- | --- | --- | --- |
-| memberPasswordReview | 重置他人密码 | 重验 | 签发一次性临时密码，撤销旧会话，保留原验证器 | 重验，可接管另一成员账号 | 绑定目标、修订、临时值，拒绝跨对象、撤权、过期或已用票据 | 1A 通过，见[成员恢复](../auth-account.md) |
+| memberPasswordReview | 重置他人密码 | 重验 | 签发一次性临时密码，撤销旧会话，保留原验证器 | 重验，可接管另一成员账号 | 绑定目标、修订、临时值，拒绝跨对象、撤权、过期或已用票据 | 5A 通过，见[成员恢复](../auth-account.md)和下方复验 |
 
 ## 1A 相对基线的调用变化
 
@@ -356,7 +369,7 @@
 | internal/modules/iam/app/authenticator.go#DisableAuthenticator | Verify setFactor | #370 停用会降低账号保护，须验证原有因素 |
 | internal/modules/iam/app/authenticator.go#setFactor | claimFactor | #370 分开检查启用与停用，变更后旧票据失效 |
 | internal/modules/iam/app/authenticator.go#matchingStep | ValidateCustom | #370 动态码时间窗校验，拒绝重复使用 |
-| internal/modules/iam/app/confirmations.go#Confirm | Verify claimFactor | #365 基线共用入口，验证当前密码及已启用的因素 |
+| internal/modules/iam/app/confirmations.go#Confirm | Verify ~~claimFactor~~ | #365 验证当前密码，动态码迁至签发事务 |
 | internal/modules/iam/app/confirmations.go#issueConfirmation | claimFactor | #365 1A 抽取后的核验位置，仅身份重验分支核查动态码 |
 
 ## 3A 交付、容器、服务、日志与运维增量登记
@@ -567,9 +580,24 @@
 | web/src/features/ai/Models.tsx | assistantOrderReview | #369 旧外发目标集合内调整时确认 |
 | web/src/features/notifications/Channel.tsx | smtpReview | #369 停用前核对待发及待验证项 |
 
+## 5A 账号与独立入口复验
+
+[成员建档](../../web/tests/member-saves.mjs)在仅有 `iam.members` 的普通成员和安装管理员各自启用动态码前后，分别添加人员和自动化账号。8 次均为一次保存、一次写入，返回原列表和筛选。只有人员带新成员临时密码，自动化账号无临时密码输入。未请求操作者密码、动态码或验证器状态。目录维护员不能重置他人密码，撤权和退出后再提交分别返回 403 和 401。
+
+[账号流程](../../web/tests/accounts.mjs)复验本人改密与会话撤销、禁用取消及一次写入。重置他人密码先按目标编号和修订预检。等待和冲突时不显示口令框，重查通过后才生成临时值。验证后取消撤销本次票据，重新打开生成新值。提交后旧会话失效，目标必须先改密。[主机用例](../../internal/host/account_verification_test.go)覆盖身份和会话绑定、过期和消费、验证器保留、跨空间及已受保护目标。预检不发票据，调用复核时再次校验权限、参数与修订，旧修订不记为密码失败。
+
+| 文件或函数 | 记号 | 用途及工单 |
+| --- | --- | --- |
+| web/src/features/account/Maintenance.tsx | memberPasswordPreview memberPasswordApply | #370 资格预检与一次性票据消费各自独立 |
+| web/src/features/account/Authenticator.tsx | authenticator | #370 本人查询验证器状态 |
+| web/src/features/account/Members.tsx | updateMember | #370 启停确认与会话撤销 |
+| web/src/features/account/Security.tsx | sessions revoke | #370 仅列本人会话，按会话标识撤销 |
+| web/src/features/account/Workspace.tsx | switchSpace logout | #370 切换后轮换会话，退出清理访问上下文 |
+| web/src/patterns/Sensitive.tsx | authenticator cancelConfirmation cancelConfirmation cancelConfirmation cancelConfirmation | #365 仅重验读取因素，取消、失败或卸载清理本次票据 |
+
 ## 更新与复验
 
 1. 在仓库根目录运行 `python3 -B -m unittest discover -s tools -p 'test_reauth.py'`。`tools/check.sh` 中现有的全量 unittest 发现也会执行它。
-2. 新复核链在首表登记一次页面、复核接口、签发和消费函数，在所属工单下为每个动作或不同效果的条件补一行。新分支沿用旧接口时仍要人工补行。写出明确的风险、拟议交互、验证断言和结果，完成后把“待测”替换为实测记录或证据链接。
-3. 拆函数、搬页面或改为普通影响确认时，在增量表按测试报告补充新位置、记号、动作与工单，例如同一业务的 `Acknowledge` 和 `ConsumeImpact` 分别按调用者登记。保留原位置作为历史对照。旧调用可以减少或移除，新增位置和同一位置增加的次数都要复查。
+2. 新复核链在首表登记一次页面、复核接口、签发和消费函数，在所属工单下为每个动作或不同效果的条件补一行。新分支沿用旧接口时仍要人工补行。写出明确的风险、交互、验证断言和结果，同步更新领域统计。完成后把“待测”替换为实测记录或证据链接。
+3. 拆函数、搬页面或改为普通影响确认时，在增量表按测试报告补充新位置、记号、动作与工单，例如同一业务的 `Acknowledge` 和 `ConsumeImpact` 分别按调用者登记。已退出的位置在首表给对应的页面或 Go 函数加删除线，增量表给退出的记号加删除线。原位置重新出现、移到别处或增加次数都将提示复查。
 4. 静态检查按文件与记号计数，Go 另按调用者函数区分。它能发现直接调用和常见身份控件，不能推断任意动态调用、包装组件、旧接口中新加的动作，或证明服务端策略正确。每次变更仍须检查实际网络请求、权限、写入、审批、审计和派发结果。
