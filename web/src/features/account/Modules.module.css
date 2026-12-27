@@ -1,0 +1,6 @@
+.detail, .manual, .steps, .result { min-width: 0; flex-basis: 100%; }
+.detail { padding: 14px; background: var(--subtle); border-radius: 8px; overflow-wrap: anywhere; }
+.current { background: var(--accent-soft); border-inline-start: 3px solid var(--accent); padding: 12px; margin: 8px 0; border-radius: 8px; }
+.current:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.steps, .manual { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.result { display: flex; flex-wrap: wrap; gap: 6px 16px; }

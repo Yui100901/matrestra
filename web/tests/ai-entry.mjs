@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { withHost } from './runtime.mjs'
+import { recheckInView } from './module-recheck.mjs'
 import { api, assign, button, enable, field, member, noOverflow, text } from './live.mjs'
 
 const link = (page, name) => page.getByRole('link', { name, exact: true })
@@ -121,6 +122,9 @@ export async function checkEntry(browser) {
       await popup.waitForURL(url + '/console/modules?module=ai&check=' + check)
       await popup.locator('main [role=group][aria-current=true]:focus').waitFor()
       assert.ok(await popup.evaluate(() => window.opener === null))
+      const item = popup.locator('main [role=group][aria-current=true]')
+      assert.equal(await button(item, '返回来源页').count(), 0)
+      await recheckInView(popup, item)
       for (const view of [admin, popup]) {
         assert.ok(!decodeURIComponent(view.url()).includes(unsent))
         assert.equal(await view.evaluate(value =>
@@ -163,7 +167,9 @@ export async function checkEntry(browser) {
       u.searchParams.get('check') === 'model_catalog')
     const focused = admin.locator('main [role=group][aria-current=true]:focus')
     await text(focused, 'MATRESTRA_AI_MODELS').waitFor()
-    await button(focused, '返回来源页').click()
+    const item = admin.locator('main [role=group][aria-current=true]')
+    await recheckInView(admin, item)
+    await button(item, '返回来源页').click()
     await text(admin, '配置模型与凭据').waitFor()
     await link(admin, '查看适配器自检').click()
     await text(focused, 'MATRESTRA_AGENT_PATH').waitFor()
