@@ -120,9 +120,14 @@ def confirmed(call, person, path, **change):
     return call(path + "/apply", dict(change, token=ticket["token"]))
 
 
-def decision(call, person, proposal, action):
+def acknowledged(call, path, **change):
+    ticket = call(path + "/review", change)
+    return call(path + "/apply", dict(change, token=ticket["token"]))
+
+
+def decision(call, proposal, action):
     change = dict(id=proposal["id"], action=action, revision=proposal["revision"])
-    return confirmed(call, person, "ai/proposals", decision=change)
+    return acknowledged(call, "ai/proposals", decision=change)
 
 
 def check_isolation(current):
@@ -174,17 +179,17 @@ def check_restore(current):
             member = editor("me")["member"]
             policy = dict(tool=TOOL, graphId=graph, memberId=member["id"],
                           memberRevision=member["revision"], revision=0, enabled=True)
-            confirmed(manage, manager, "ai/tools", policy=policy, targetRevision=1)
+            acknowledged(manage, "ai/tools", policy=policy, targetRevision=1)
 
             def approve(revision):
                 turn = suggest(editor, graph, revision)
                 item = editor("ai/proposals/submit", dict(tool=TOOL, turnId=turn["id"]))
-                return decision(review, auditor, item, "approve")
+                return decision(review, item, "approve")
 
-            saved = decision(editor, author, approve(1), "execute")
+            saved = decision(editor, approve(1), "execute")
             pending = approve(2)
             stale = dict(id=pending["id"], action="execute", revision=pending["revision"])
-            before = editor("ai/proposals/review", dict(decision=stale, proof=dict(password=author["password"])))
+            before = editor("ai/proposals/review", dict(decision=stale))
             require(saved["receipt"]["state"] == "committed" and pending["state"] == "approved",
                     "invalid recovery fixture")
 
@@ -213,8 +218,7 @@ def check_restore(current):
             require(len(policies) == 1 and not policies[0]["enabled"] and policies[0]["revision"] == 2,
                     "restored manager policy was not reset")
             editor("ai/proposals/apply", dict(decision=stale, token=before["token"]), status=409)
-            editor("ai/proposals/review", dict(decision=stale, proof=dict(password=author["password"])),
-                   status=409)
+            editor("ai/proposals/review", dict(decision=stale), status=409)
             require(editor("engine/detail", dict(id=graph))["revision"] == 2, "restored write replayed")
             require(not editor("engine/history", dict(id=graph)), "restoration started a run")
     print("AI restore retained the original receipt, revoked pending approval and disabled draft writes")

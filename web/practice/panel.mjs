@@ -20,7 +20,6 @@ export async function panel(context, room, finish) {
   await page.exposeBinding('practice', ({ frame }, op, index) => {
     if (frame !== page.mainFrame() || frame.url() !== home) throw new Error('Practice tab required')
     if (op === 'list') return room.list()
-    if (op === 'proof') return room.password
     if (op === 'end') return finish()
     return room.control(index, op)
   })

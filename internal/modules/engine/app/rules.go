@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -241,10 +240,13 @@ type ruleDecision struct {
 	Command     api.RuleChange
 	Spec        api.RuleSpec
 	PriorMember string
+	Impact      api.RuleImpact
+	Digest      string
+	Downstream  []api.RuleRef
 }
 
 func (s *Service) inspectRule(ctx context.Context, tx *sql.Tx, a access.Subject, c api.RuleChange) (ruleDecision, error) {
-	d := ruleDecision{Command: c, Spec: c.Spec}
+	d := ruleDecision{Command: c, Spec: c.Spec, Impact: api.RuleImpact{Member: a.Member}}
 	if c.ID == "" {
 		if c.Action != "publish" || c.Revision != 0 {
 			return d, access.ErrInvalid
@@ -261,6 +263,7 @@ func (s *Service) inspectRule(ctx context.Context, tx *sql.Tx, a access.Subject,
 			return d, access.ErrConflict
 		}
 		d.PriorMember = r.Member
+		d.Impact.Confirmation = r.Enabled || c.Action == "enable"
 		switch c.Action {
 		case "publish":
 			if c.Spec.GraphID != r.Spec.GraphID {
@@ -281,15 +284,60 @@ func (s *Service) inspectRule(ctx context.Context, tx *sql.Tx, a access.Subject,
 			return d, access.ErrInvalid
 		}
 	}
-	_, err := s.validateRule(ctx, tx, a, d.Spec)
-	return d, err
+	plan, err := s.validateRule(ctx, tx, a, d.Spec)
+	if err != nil {
+		return d, err
+	}
+	d.Digest = plan.Digest
+	if c.Action != "enable" || d.Spec.Source == "API" {
+		return d, nil
+	}
+	// Successful runs also emit UPSTREAM deliveries. Bind the actual
+	// enabled revisions without disclosing other graphs to this operator.
+	d.Downstream, err = downstreamRules(ctx, tx, a.Space, d.Spec.GraphID, d.Spec.Version)
+	if err != nil {
+		return d, err
+	}
+	d.Impact.Verification = len(d.Downstream) > 0 || !domain.ComputationOnly(plan.Draft, d.Spec.Entry)
+	return d, nil
+}
+
+func (s *Service) precheckRule(ctx context.Context, c api.RuleChange) (ruleDecision, error) {
+	var out ruleDecision
+	err := s.Run(ctx, "engine.rule_preview", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		var err error
+		out, err = s.inspectRule(ctx, tx, a, c)
+		return err
+	})
+	if err != nil {
+		return ruleDecision{}, err
+	}
+	return out, nil
+}
+
+func (s *Service) RulePreview(ctx context.Context, c api.RuleChange) (api.RuleImpact, error) {
+	d, err := s.precheckRule(ctx, c)
+	return d.Impact, err
 }
 
 func (s *Service) RuleReview(ctx context.Context, in api.RuleReview) (api.Ticket, error) {
-	return s.Confirm(ctx, in.Proof, "engine.rule", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
-		return s.inspectRule(ctx, tx, a, in.Change)
-	})
+	preview, err := s.precheckRule(ctx, in.Change)
+	if err != nil {
+		return api.Ticket{}, err
+	}
+	inspect := func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+		d, err := s.inspectRule(ctx, tx, a, in.Change)
+		if err == nil && !reflect.DeepEqual(preview, d) {
+			return nil, access.ErrConflict
+		}
+		return d, err
+	}
+	if preview.Impact.Verification {
+		return s.Confirm(ctx, in.Proof, "engine.rule", "", inspect)
+	}
+	return s.Acknowledge(ctx, "engine.rule", "", inspect)
 }
+
 func (s *Service) RuleApply(ctx context.Context, in api.RuleApply) (api.GraphRule, error) {
 	var out api.GraphRule
 	err := s.Run(ctx, "engine.rule", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
@@ -298,12 +346,23 @@ func (s *Service) RuleApply(ctx context.Context, in api.RuleApply) (api.GraphRul
 		if err != nil {
 			return err
 		}
-		if err := s.Consume(ctx, tx, in.Token, "engine.rule", d); err != nil {
+		if c.ID != "" && in.RequestID != "" {
+			return access.ErrInvalid
+		}
+		if d.Impact.Verification {
+			err = s.Consume(ctx, tx, in.Token, "engine.rule", d)
+		} else if d.Impact.Confirmation || in.Token != "" {
+			err = s.ConsumeImpact(ctx, tx, in.Token, "engine.rule", d)
+		}
+		if err != nil {
 			return err
 		}
 		out = api.GraphRule{RuleRef: api.RuleRef{ID: c.ID, Revision: c.Revision + 1}, Member: a.Member, Spec: d.Spec, Enabled: c.Action == "enable"}
 		if out.ID == "" {
-			out.ID = rand.Text()
+			out.ID, err = access.CreationID(a, "engine.rule_publish", in.RequestID)
+			if err != nil {
+				return err
+			}
 		}
 		now := s.Bus.Now()
 		if out.Enabled && d.Spec.Source == "CRON" {
@@ -320,13 +379,19 @@ func (s *Service) RuleApply(ctx context.Context, in api.RuleApply) (api.GraphRul
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO engine_rules(space_id,id,graph_id,version,revision,source,upstream,upstream_version,spec,enabled,actor,next_at,last_at,enabled_at)
+		result, err := tx.ExecContext(ctx, `INSERT INTO engine_rules(space_id,id,graph_id,version,revision,source,upstream,upstream_version,spec,enabled,actor,next_at,last_at,enabled_at)
    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0,?) ON CONFLICT(space_id,id) DO UPDATE SET version=excluded.version,revision=excluded.revision,
    source=excluded.source,upstream=excluded.upstream,upstream_version=excluded.upstream_version,spec=excluded.spec,
-   enabled=excluded.enabled,actor=excluded.actor,next_at=excluded.next_at,enabled_at=excluded.enabled_at`,
+   enabled=excluded.enabled,actor=excluded.actor,next_at=excluded.next_at,enabled_at=excluded.enabled_at
+   WHERE excluded.revision>1 AND engine_rules.revision=excluded.revision-1`,
 			a.Space, out.ID, d.Spec.GraphID, d.Spec.Version, out.Revision, d.Spec.Source, d.Spec.Upstream.ID, d.Spec.Upstream.Version, spec, out.Enabled, actor, out.NextAt, now.UnixMilli())
 		if err != nil {
 			return err
+		}
+		if n, err := result.RowsAffected(); err != nil {
+			return err
+		} else if n != 1 {
+			return access.ErrConflict
 		}
 		live, err := readRule(ctx, tx, a.Space, out.ID)
 		if err != nil {

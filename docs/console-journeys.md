@@ -1,52 +1,54 @@
 # 控制台入口、表单与返回位置
 
-用于 #385 的逐页迁移与回归。旧入口均保留 `/console/<路径>`。无实例参数时从列表进入，有明确参数就定位原对象。对象不存在、参数重复或读权丢失时提示重新选择，不代选相邻对象。切换空间后丢弃上一个空间的记录。
+#385 逐项核对原有的 41 个入口。路径均在 `/console/` 下。资源页从列表进入，指定实例链接由目标页重新检查权限。工作台、时间视图、查询和个人设置仍直接进入原任务。
 
-**如何读表**　“入口与首屏”到“返回”列是各工单应交付的交互。每行的路径也是 [浏览器用例](../web/tests/navigation-cases.mjs) 的唯一编号。[原始测试记录](navigation.md#逐项记录) 按相同编号列出书签参数、三种宽度、接口、停用与撤权结果。下表给出复跑该路径的一组授权，其他可用组合仍由模块和对象权限决定。业务操作的写入权限另验。
+**入口回归**　以路径作为[浏览器用例](../web/tests/navigation-cases.mjs)的编号。在 1440、390、320 像素分别验证导航、书签、复制到新标签、刷新、后退、前进，再检查精简安装、模块停用、按表授权与撤权。只需登录的路径另验退出。每条路径的请求、参数和状态码见[逐项记录](navigation.md#逐项记录)。
 
-| 路径 | 原入口 | 入口与首屏 | 详情或操作目标 | 新增和编辑方式 | 返回 | 用例授权 | 跟踪 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| home | 工作台 | 工作台摘要 | 待办或资源 | 直接打开 | 原摘要 | 登录 | #385 |
-| tasks | 任务中心 | 待办与审批 | 来源、状态、目标记录 | 业务页预览确认 | 原筛选与游标 | actions.read | #385 |
-| calendar | 计划周历 | 当前周计划 | 日期、时区、页码和计划 | 来源页编辑 | 原周与冲突筛选 | services.read | #385 |
-| catalog | 资源目录 | 分类与搜索结果 | 资源、属性、文档与历史 | 简单标签弹窗，批量或附件配置整页 | 视图与原行 | catalog.read | #379 |
-| nodes | 节点清单 | 节点管理 · 节点列表 | node 指定的节点 | 登记与导入整页，改名弹窗 | 原分组与节点行 | nodes.read | #360 |
-| node-types | 节点类型 | 节点管理 · 类型 | 类型版本或 kind 预填 | 字段定义整页 | 登记草稿或类型列表 | nodes.types | #360 |
-| node-groups | 节点分组 | 节点管理 · 分组 | 组成员或 snapshot 审批 | 名称弹窗，成员与范围整页 | 原分组或群控草稿 | nodes.groups nodes.read | #360 |
-| devices | 设备接入 | 设备管理 · 接入 | node 指定的设备 | 接入整页，身份变更按影响确认 | 原设备 | identity.read | #380 |
-| vault | 凭据管理 | 凭据列表 | 版本或 node、endpoint 引用 | 分配与轮换整页 | 原凭据或连接 | vault.manage | #379 |
-| telemetry | 设备观测 | 设备管理 · 观测 | node、panel、field 或对比 | 告警窗口弹窗 | 原字段与时间 | telemetry.read | #380 |
-| actions | 设备动作 | 设备管理 · 动作 | node 的动作记录 | 参数与预览整页 | 原设备与动作 | actions.read | #380 |
-| batches | 群组控制 | 批次列表 | view 历史、冻结目标 | 批次编排整页 | 原批次或分组 | batches.read | #380 |
-| scenes | 场景与操作 | 项目下的实例与模板 | project 下的实例 | 命名弹窗，绑定与发布整页 | 原项目与实例 | scenes.read projects.read | #381 |
-| projects | 项目工作台 | 项目管理 · 项目集合 | project 指定的项目 | 名称弹窗，初始化整页 | 原项目行或业务引导 | projects.read | #377 |
-| settings | 分层配置 | 项目管理 · 配置 | project、环境或空间默认值 | 配置与影响预览整页 | 原作用域与项目 | projects.defaults | #378 |
-| engine | 执行图 | 流程列表 | graph 与运行版本 | 画布整页，运行参数弹窗 | 流程与版本 | engine.read | #381 |
-| services | 服务监控 | 服务健康列表 | service 的健康历史 | 策略整页 | 筛选与服务行 | services.read | #382 |
-| containers | 容器与应用迁移 | 项目容器 | project、operation | 迁移整页 | 原容器与项目 | containers.read projects.read delivery.read delivery.artifacts | #378 |
-| delivery | 项目交付 | 项目交付摘要 | project、panel、运行编号 | 向导及构建配置整页 | 原项目与页签 | delivery.read projects.read | #378 |
-| ops | 分批运维 | 计划列表 | plan 固定的版本与批次 | 运维计划整页 | 原计划，失效时可重选 | ops.read | #382 |
-| logs | 统一日志 | 来源列表与跨源检索 | 来源和原运行 | 来源配置整页 | 原来源与时间段 | logs.read | #382 |
-| ai | AI 助手 | 会话与草稿 | section 提案或诊断 | 会话内输入，配置整页 | 原问题与焦点 | ai.use | #385 |
-| clients | 控制端应用 | 应用列表 | 应用与授权范围 | 应用配置整页，密钥一次性展示 | 原应用行 | clients.read | #383 |
-| references | 我的引用 | 账号菜单 · 我的凭据引用 | 获准的用途与版本 | 查看与复制 | 原引用 | vault.use | #385 |
-| products | 产品与版本 | 产品列表 | product、版本与安装 | 新建弹窗，版本发布整页 | 原产品与版本 | products.read | #383 |
-| licenses | 商业许可 | 许可列表 | product 下的许可与席位 | 许可与迁移整页 | 原产品与页码 | licenses.read | #383 |
-| members | 成员管理 | 成员与空间 · 成员 | 成员与授权 | 改名弹窗，授权整页 | 原成员 | iam.members | #384 |
-| roles | 角色管理 | 角色与权限 · 角色 | 角色与权限树 | 角色配置整页 | 原角色或授予草稿 | iam.roles | #384 |
-| grants | 授权记录 | 角色与权限 · 授权 | member 的授权范围 | 授予整页，撤销确认 | 原成员 | iam.roles iam.bindings | #384 |
-| effective | 权限试算 | 角色与权限 · 试算 | member 的权限来源 | 当前页面试算 | 原成员与资源 | iam.roles iam.bindings iam.members | #384 |
-| audit | 空间审计 | 审计查询 | target 与精确关联记录 | 直接检索 | 原检索与页码 | platform.audit | #357 |
-| spaces | 空间管理 | 成员与空间 · 空间 | 当前管理对象 | 新建和改名弹窗 | 原空间行 | platform.spaces | #384 |
-| modules | 模块管理 | 模块列表 | module、check 诊断项 | 影响预览确认 | 原诊断项或业务入口 | platform.modules | #384 |
-| security | 个人安全 | 账号菜单 · 安全 | 本人账号与会话 | 当前页改密，撤销确认 | 原会话列表 | 登录 | #385 |
-| capabilities | 我的权限 | 账号菜单 · 权限 | 当前对象能力 | 直接查看 | 原筛选 | 登录 | #385 |
-| ssh | SSH 主机连接 | 节点管理 · SSH | 服务器与端点 | 接入整页 | 原主机或节点 | ssh.read nodes.read | #362 |
-| grant-groups | 授权组 | 角色与权限 · 授权组 | group 指定的范围 | 成员和范围整页 | 原组或角色草稿 | iam.roles iam.bindings | #384 |
-| delegation | 委派上限 | 角色与权限 · 委派 | 委派来源与范围 | 分配整页，撤回确认 | 原筛选与成员 | iam.roles iam.bindings iam.delegation | #384 |
-| inbox | 通知与告警 | 收件箱 | 消息、告警与订阅 | 查看和退订确认 | 原事件与筛选 | notices.read | #356 |
-| notifications | 邮件通知 | 账号菜单 · 邮件 | 本人地址与偏好 | 当前页验证邮箱 | 原偏好 | notifications.receive | #385 |
-| device-overview | 设备总览 | 设备管理 · 总览 | 状态摘要与设备 | 按设备进入接入 | 原状态与设备行 | identity.read | #380 |
+**业务复测**　中间各列列出目标交互和一组可用授权。最后一列给出已验证的动作与专项用例，或仍需跟进的工单。“待”表示剩余的领域功能仍需专项验收。入口通过不代表整个领域已经改版，也不代表该账号有写入权限。
+
+| 路径 | 原入口 | 入口与首屏 | 详情或操作目标 | 新增和编辑方式 | 返回 | 用例授权 | 跟踪 | 入口回归 | 业务复测 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| home | 工作台 | 工作台摘要 | 待办或资源 | 直接打开 | 原摘要 | 登录 | #385 | 通过 | 摘要、会话和异步入口返回 `navigation-return.mjs` |
+| tasks | 任务中心 | 待办与审批 | 来源、状态、目标记录 | 业务页预览确认 | 原筛选与游标 | actions.read | #385 | 通过 | 任务来源与待审记录直达 `inventory.mjs` |
+| calendar | 计划周历 | 当前周计划 | 日期、时区、页码和计划 | 来源页编辑 | 原周与冲突筛选 | services.read | #385 | 通过 | 时区、日期、分页和失败重试 `services.mjs` |
+| catalog | 资源目录 | 分类与搜索结果 | resource 指定的资源、文档与历史 | 属性值弹窗，字段定义与文档整页 | 视图与原行 | catalog.read | #379 | 通过 | 目录、附件、历史和视图返回 `catalog.mjs` |
+| nodes | 节点清单 | 节点管理 · 节点列表 | node 指定的节点 | 登记与导入整页，改名弹窗 | 原分组与节点行 | nodes.read | #360 | 通过 | 登记与目录直达已验，实例清单待 #360 |
+| node-types | 节点类型 | 节点管理 · 类型 | 类型版本或 kind 预填 | 字段定义整页 | 登记草稿或类型列表 | nodes.types | #360 | 通过 | 登记中建类型已验，类型管理待 #360 |
+| node-groups | 节点分组 | 节点管理 · 分组 | 组成员或 snapshot 审批 | 名称弹窗，成员与范围整页 | 原分组或群控草稿 | nodes.groups nodes.read | #360 | 通过 | 分组直达、取消和改名已验，成员范围待 #360 |
+| devices | 设备接入 | 设备管理 · 接入 | node 指定的设备 | 接入整页，身份变更按影响确认 | 原设备 | identity.read | #380 | 通过 | 接入书签已验，设备详情待 #380 |
+| vault | 凭据管理 | 凭据列表 | credential、版本或 node、endpoint 引用 | 建档与轮换弹窗，分配引用整页 | 原凭据或连接 | vault.manage | #379 | 通过 | 版本、引用和分配后的单次返回 `vault.mjs` |
+| telemetry | 设备观测 | 设备管理 · 观测 | node、panel、field 或对比 | 告警窗口弹窗 | 原字段与时间 | telemetry.read | #380 | 通过 | 历史字段直达已验，跨设备切换待 #380 |
+| actions | 设备动作 | 设备管理 · 动作 | node 的动作记录 | 参数与预览整页 | 原设备与动作 | actions.read | #380 | 通过 | 动作页直达已验，设备内操作待 #380 |
+| batches | 群组控制 | 批次列表 | view 历史、冻结目标 | 批次编排整页 | 原批次或分组 | batches.read | #380 | 通过 | 历史直达已验，完整批次编排待 #380 |
+| scenes | 场景与操作 | 项目下的实例与模板 | project 下的实例 | 命名弹窗，绑定与发布整页 | 原项目与实例 | scenes.read projects.read | #381 | 通过 | 项目范围已验，实例、模板和绑定待 #381 |
+| projects | 项目工作台 | 项目管理 · 项目集合 | project 指定的项目 | 名称弹窗，初始化整页 | 原项目行或业务引导 | projects.read | #377 | 通过 | 卡片、同名项目、环境及来源恢复 `projects.mjs` |
+| settings | 分层配置 | 项目管理 · 配置 | project、环境或空间默认值 | 配置与影响预览整页 | 原作用域与项目 | projects.defaults | #378 | 通过 | 空间默认值和项目预选 `projects.mjs` |
+| engine | 执行图 | 流程列表 | graph 与运行版本 | 画布整页，运行参数弹窗 | 流程与版本 | engine.read | #381 | 通过 | 原草稿书签已验，流程目录与版本返回待 #381 |
+| services | 服务监控 | 服务健康列表 | service 的健康历史 | 策略整页 | 筛选与服务行 | services.read | #382 | 通过 | 同名服务可直达，策略详情待 #382 |
+| containers | 容器与应用迁移 | 项目容器 | project、operation | 迁移整页 | 原容器与项目 | containers.read projects.read delivery.read delivery.artifacts | #378 | 通过 | 项目范围及项目回跳 `project-target.mjs` |
+| delivery | 项目交付 | 项目交付摘要 | project、panel、运行编号 | 向导及构建配置整页 | 原项目与页签 | delivery.read projects.read | #378 | 通过 | 保留项目与交付页签 `project-target.mjs` |
+| ops | 分批运维 | 计划列表 | plan 固定的版本与批次 | 运维计划整页 | 原计划，失效时可重选 | ops.read | #382 | 通过 | 失效方案可返回，计划管理待 #382 |
+| logs | 统一日志 | 来源列表与跨源检索 | 来源和原运行 | 来源配置整页 | 原来源与时间段 | logs.read | #382 | 通过 | 原检索入口已验，来源管理待 #382 |
+| ai | AI 助手 | 会话与草稿 | section 提案或诊断 | 会话内输入，配置整页 | 原问题与焦点 | ai.use | #385 | 通过 | 设置回跳和离线任务 `ai-entry.mjs` |
+| clients | 控制端应用 | 应用列表 | app 指定的应用与授权范围 | 登记弹窗，授权整页，密钥一次性展示 | 原应用行 | clients.read | #383 | 通过 | 应用、授权、停用和列表返回 `clients.mjs` |
+| references | 我的引用 | 账号菜单 · 我的凭据引用 | 获准的用途与版本 | 筛选与复制编号 | 原筛选与引用 | vault.use | #385 | 通过 | 按目标、版本和状态筛选，核对复制内容 `vault.mjs` |
+| products | 产品与版本 | 产品列表 | product、version、installation | 产品与版本命名弹窗，策略和发布整页 | 原产品与版本 | products.read | #383 | 通过 | 指定产品、版本和安装 `products.mjs` |
+| licenses | 商业许可 | 跨产品许可列表 | product、license 与席位 | 许可与迁移整页 | 原产品与页码 | licenses.read | #383 | 通过 | 按产品范围分页和返回原许可 `licenses.mjs` |
+| members | 成员管理 | 成员与空间 · 成员 | 成员与授权 | 改名弹窗，授权整页 | 原成员 | iam.members | #384 | 通过 | 窄权限入口已验，成员管理待 #384 |
+| roles | 角色管理 | 角色与权限 · 角色 | 角色与权限树 | 角色配置整页 | 原角色或授予草稿 | iam.roles | #384 | 通过 | 角色页可单独访问，角色配置待 #384 |
+| grants | 授权记录 | 角色与权限 · 授权 | member 的授权范围 | 授予整页，撤销确认 | 原成员 | iam.roles iam.bindings | #384 | 通过 | 指定成员入口已验，授权流程待 #384 |
+| effective | 权限试算 | 角色与权限 · 试算 | member 的权限来源 | 当前页面试算 | 原成员与资源 | iam.roles iam.bindings iam.members | #384 | 通过 | 试算入口已验，成员与设备反查待 #384 |
+| audit | 空间审计 | 审计查询 | target、命中字段与精确关联记录 | 直接检索 | 原检索、页码与焦点 | platform.audit | #357 | 通过 | 匹配解释与精确关联返回 `audit-matches.mjs` |
+| spaces | 空间管理 | 成员与空间 · 空间 | 当前管理对象 | 新建和改名弹窗 | 原空间行 | platform.spaces | #384 | 通过 | 切换空间与隔离已验，空间管理待 #384 |
+| modules | 模块管理 | 模块列表 | module、check 诊断项 | 影响预览确认 | 原诊断项或业务入口 | platform.modules | #384 | 通过 | 停用与撤权已验，诊断项回跳待 #384 |
+| security | 个人安全 | 账号菜单 · 安全 | 本人账号与会话 | 当前页改密，撤销确认 | 原会话列表 | 登录 | #385 | 通过 | 临时密码、会话和退出 `accounts.mjs` |
+| capabilities | 我的权限 | 账号菜单 · 权限 | 当前对象能力 | 直接查看 | 原筛选与键盘焦点 | 登录 | #385 | 通过 | 搜索回跳保留筛选与焦点，跨空间清空 `navigation-search.mjs` |
+| ssh | SSH 主机连接 | 节点管理 · SSH | 服务器与端点 | 接入整页 | 原主机或节点 | ssh.read nodes.read | #362 | 通过 | 端点与读权已验，接入续办待 #362 |
+| grant-groups | 授权组 | 角色与权限 · 授权组 | group 指定的范围 | 成员和范围整页 | 原组或角色草稿 | iam.roles iam.bindings | #384 | 通过 | 指定授权组入口已验，编辑与范围待 #384 |
+| delegation | 委派上限 | 角色与权限 · 委派 | 委派来源与范围 | 分配整页，撤回确认 | 原筛选与成员 | iam.roles iam.bindings iam.delegation | #384 | 通过 | 最小授权入口已验，筛选和深链待 #384 |
+| inbox | 通知与告警 | 收件箱 | 消息、告警与订阅 | 查看和退订确认 | 原事件与筛选 | notices.read | #356 | 通过 | 收件箱入口已验，订阅与事件区分待 #356 |
+| notifications | 邮件通知 | 账号菜单 · 邮件 | 本人地址与偏好 | 当前页验证邮箱 | 原偏好 | notifications.receive | #385 | 通过 | 个人邮箱验证和停用 `notifications.mjs` |
+| device-overview | 设备总览 | 设备管理 · 总览 | 状态摘要与设备 | 按设备进入接入 | 原状态与设备行 | identity.read | #380 | 通过 | 可见统计与撤权已验，实例联动待 #380 |
 
 ## 表单选择与返回
 
@@ -57,11 +59,39 @@
 
 ## 每行如何复验
 
-1. 在 `web` 下执行 `npm run build` 和 `npm run build:complete`，再运行 `npm run test:navigation`。清单检查对齐路径、旧名、用例权限及菜单集合。路径测试按 1440、390、320 像素逐项输出结果，单独复跑可用 `node tests/navigation-paths.mjs nodes projects`。
+1. 在 `web` 下执行 `npm run build` 和 `npm run build:complete`，再运行 `npm run test:navigation`。清单检查对齐路径、旧名、用例权限、菜单、书签参数与请求。路径测试按 1440、390、320 像素逐项输出结果，单独复跑可用 `node tests/navigation-paths.mjs nodes projects`。
 2. `navigation-access.mjs` 分别验证精简包、停用、专项授权、撤权及未登录直达。对仅获同组一个入口的用户核对可达页和实际请求。切换空间后不得带入原实例、列表搜索内容或草稿。
 3. 每次迁移额外检查鼠标和键盘进入、取消和失败后保留输入、保存后定位、浏览器返回与刷新、无权和失效链接。只在当前会话记住筛选和焦点。复制链接只携带允许公开的目标参数。登录密码、验证码、业务密钥和私人搜索词不得写入地址或持久草稿。
 4. 旧路径基线和新业务验收分开记录。基线通过只说明旧入口仍能访问。新表单、实例操作和跨页面返回须在对应工单提供实测结果。
 
+## 领域改版的复查入口
+
+下表按对应工单复跑实例操作。保留旧入口可以在领域改版合入前后使用相同的书签和授权。
+
+| 跟踪 | 从哪里开始 | 还要核对的操作 |
+| --- | --- | --- |
+| [#360](https://github.com/Yui100901/matrestra/issues/360)、[#362](https://github.com/Yui100901/matrestra/issues/362) | 节点管理 → 分组 → 服务器 | 按分组筛选、从服务器详情续办 SSH，再返回原分组。另用无 SSH 读取权限的账号确认能保留节点页。 |
+| [#380](https://github.com/Yui100901/matrestra/issues/380) | 设备总览 → 异常设备 | 从同一设备依次打开接入、观测、动作与告警，核对设备编号，再检查批次冻结清单。 |
+| [#356](https://github.com/Yui100901/matrestra/issues/356) | 收件箱 → 订阅 | 分别准备无订阅、已订阅无事件和有事件的账号。切换视图后检查提示、字段和返回位置。 |
+| [#381](https://github.com/Yui100901/matrestra/issues/381) | 执行图或场景 → 一条旧运行 | 同一实例发布两次，旧运行仍打开当时的修订。清空选择后检查列表没有请求任意实例。 |
+| [#382](https://github.com/Yui100901/matrestra/issues/382) | 服务监控 → 异常服务 → 统一日志 | 返回原服务和时间范围，另从周历打开运维计划，核对已失效方案的返回入口。 |
+| [#384](https://github.com/Yui100901/matrestra/issues/384) | 成员与空间 → 成员 → 角色与权限 | 核对同名成员、角色、授权组、试算与委派对象，返回原页。模块检查从原诊断项复查。 |
+
 ## 独立入口
 
-登录与初始化按 `tests/accounts.mjs`、`tests/console.mjs` 检查登录、首次密码要求和账号菜单。匿名服务状态由 `navigation-paths.mjs` 在三个视口核对。OAuth 授权及回调按 `tests/oauth.mjs` 检查。这些入口不计入上表的 41 条。
+以下四项单独检查，不计入 41 条控制台路径。全部使用临时数据库和隔离浏览器。回调使用本地测试端点。
+
+| 入口 | 验证内容 | 用例 | 结果 |
+| --- | --- | --- | --- |
+| 登录 | 未登录直达、临时密码更换、退出后拒绝访问 | `console.mjs`、`accounts.mjs` | 通过 |
+| 初始化 | 一次性初始化、安装管理员首次提示、跳过和重启 | `accounts.mjs`、`installation-root.mjs` | 通过 |
+| 独立状态 | 三种宽度匿名查看就绪状态，无账号菜单 | `navigation-paths.mjs` | 通过 |
+| OAuth 授权 | 窄屏同意与拒绝、回调、兑换和撤销、停用收回已打开的授权页 | `oauth.mjs` | 通过 |
+
+## 搜索返回与空间隔离
+
+- 从工作台底部检查会话或查看模块状态。返回时应能继续操作刚才的入口。模块统计仍在加载时，用户若已转移焦点或滚动页面，加载结束后保持新位置。复跑 `node tests/navigation-paths.mjs home capabilities`。
+- 在“我的权限”输入筛选，再按 Ctrl / ⌘ K。输入同一个名称，按类型和编号区分项目、服务和服务器。只有目录读取权时，服务器进入该条目录记录，不发节点详情请求。
+- 选择应用、产品、版本和许可，核对目标编号。使用返回按钮或浏览器后退，原筛选与键盘焦点应恢复，输入框仍可通过 Tab 到达。筛选只保留在当前工作区的访问记录中。
+- 选中版本后撤回产品权限，旧结果应关闭。单独保留许可读取权时，可以按许可编号查看详情，结果不含未授权的产品名称。撤回许可读取权后再次直达，无业务详情请求。
+- 从筛选过的个人页前往其他页面，切换空间后按浏览器后退。旧筛选不得出现在新空间或浏览器历史状态中。复跑 `node tests/navigation-search.mjs`。
