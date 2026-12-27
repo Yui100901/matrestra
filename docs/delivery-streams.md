@@ -24,4 +24,22 @@ go test ./internal/modules/delivery/blob ./internal/modules/delivery/domain ./in
 go test -tags delivery ./internal/host -run 'TestDeliveryStreamOwners|TestDeliveryRepositoryLocks|TestArtifactVerificationAndRetention'
 ```
 
-上述用例覆盖跨空间隔离、写入中断、损坏及截断、旧记录、清理、真实备份恢复和 SSH 回环传输。共用底层落地后，源码和产物执行器分批改用流式处理，容量试算最后切换。现阶段完整链路以各执行器的测试结果为准。
+上述用例覆盖跨空间隔离、写入中断、损坏及截断、旧记录、清理、真实备份恢复和 SSH 回环传输。
+
+## 从 Git 到构建机
+
+锁定按登记来源拉取指定提交，校验 Git 树、子模块映射和 LFS 大小与摘要。列树读取完整的 NUL 分隔记录，文件内容逐段写入平台临时目录，内存中保留路径、模式、位置和长度。随后按完整相对路径排序，写出旧格式的确定性 tar，沿用原锁定摘要算法。归档与锁定都不依赖预估值。工作目录层数和仓库项数由实际项目决定。别名、引用、来源授权、相对路径和文件类型仍需校验。
+
+请为 Git 拉取、展开的 LFS 内容、临时文件和最终归档安排磁盘空间。平台临时目录要能容纳正在检出的 Git 仓库和已展开的源码文件，数据目录要能容纳 tar、分块摘要和锁定记录。构建机要能在私有临时目录展开文件。Git、系统的路径或磁盘错误、取回对象失败均拒绝本次锁定，原锁定保留。可检查相应机器的空间、权限和来源后重新锁定。
+
+SSH 先发送一行 JSON 作业参数，再发送确切长度的 tar 字节。构建机逐层打开目录，拒绝链接、特殊文件、重复条目和越界路径。解包后读完填充块，核对完整长度、文件结尾和 SHA-256，然后才允许运行脚本。没有收到明确执行结果时仍须核对作业状态，避免重复执行。旧内联锁定可用同一协议传输。
+
+### 可重复验证
+
+```sh
+go test -count=1 ./internal/modules/delivery/gitstore -bench BenchmarkSourceSpool -benchtime=3x -benchmem
+go test -tags delivery ./internal/host -run '^TestDeliveryCapacityLock$'
+go test -count=1 ./internal/modules/delivery/runner -run 'Source|ArchiveWire' -v
+```
+
+Go 测试使用本机独立 Git 目录。安装 git-lfs 可运行展开测试。完整执行器用例在非 root Linux 运行，只监听一次性回环 SSH 并只执行随程序嵌入的助手。测试包含 9,000 个 Git 条目、超过 2 MiB 的清单、17 MiB 以上的文件、长路径、文件总数超过 4,096 的解包、摘要错误、截断与非法成员。这些数值用于复现旧问题。单文件基准只反映临时文件写入和归档，不代表整个服务的常驻内存。文件数增多时清单索引仍需相应空间。

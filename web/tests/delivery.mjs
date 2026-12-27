@@ -232,6 +232,17 @@ try {
       await button(page, '清空条件').click()
       assert.equal(await field(page, '查找项目').inputValue(), '')
       await button(page, '配置仓库').click()
+      if (tag === 'delivery') {
+        await button(page, '添加仓库').click()
+        for (let i = 0; i < 9; i++) await button(page, '添加子模块').click()
+        await field(page, '仓库1子模块目录9').fill('modules/extra')
+        for (let i = 1; i < 9; i++) await button(page, '添加仓库').click()
+        await field(page, '仓库9目录').fill('dir/'.repeat(135) + 'last')
+        await noOverflow(page)
+        await button(page, '取消').click()
+        await button(page, '配置仓库').click()
+        assert.equal(await field(page, '仓库9目录').count(), 0)
+      }
       for (const [i, name] of ['app', 'shared'].entries()) {
         await button(page, '添加仓库').click()
         const prefix = '仓库' + (i + 1)
