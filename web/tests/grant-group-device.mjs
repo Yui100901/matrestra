@@ -37,13 +37,17 @@ async function checkEditDuringRead(page, writes, remove) {
   const focused = () => edit.evaluate(el => document.activeElement === el)
   const before = writes.length
   await edit.hover()
+  const { x, y, width, height } = await edit.boundingBox()
   await page.mouse.down()
   await holdReads(page, directoryPath, async () => {
     const request = page.waitForRequest(directoryPath)
     await recheck(page)
     await request
     const enabled = await edit.isEnabled()
+    const hit = await edit.evaluate((el, point) => el.contains(document.elementFromPoint(...point)),
+      [x + width / 2, y + height / 2])
     await page.mouse.up()
+    assert.ok(hit, 'hiding a name must not move the button out from under the pointer')
     assert.ok(enabled, 'directory reads must not disable local editing')
     await cancel.waitFor()
     await page.getByText(/正在核对权限目录/).waitFor()
@@ -320,7 +324,12 @@ export async function checkGroupDevice(browser) {
     await click('编辑授权组')
     await click('取消编辑')
     assert.ok(await button(page, '编辑授权组').evaluate(el => document.activeElement === el))
-    await checkEditDuringRead(page, writes, people[1])
+    // The owner's fallback ID wraps onto an additional line at 320 px.
+    const original = page.viewportSize()
+    for (const size of [{ width: 320, height: 760 }, desktop, original]) {
+      await page.setViewportSize(size)
+      await checkEditDuringRead(page, writes, people[1])
+    }
     await page.goBack()
     await button(page, title).waitFor()
     assert.equal(await filter.inputValue(), '两人')

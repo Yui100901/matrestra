@@ -42,14 +42,15 @@ export default function GrantGroupEditor({ data, eligibility, selection, draft, 
     <Button disabled={busy} onClick={cancel}>取消编辑</Button>
   </div>
   if (old && data.state !== 'ready') return <Panel title="编辑授权组">
-    <div className={s.stack}>
-      <span role="status">{data.state === 'checking' ? '正在核对权限目录，完成后可编辑成员和范围。' : '权限目录读取失败，请重试或取消编辑。'}</span>
+    <div className={s.stack} inert={busy}>
       {controls}
+      <span role="status">{data.state === 'checking' ? '正在核对权限目录，完成后可编辑成员和范围。' : '权限目录读取失败，请重试或取消编辑。'}</span>
     </div>
   </Panel>
   const names = new Map(members.map(m => [m.id, memberName(m)]))
   return <Panel title={old ? '编辑授权组' : '新建授权组'}>
     <div className={s.stack} inert={busy}>
+      {old && controls}
       {old ? <div className={s.summary}>{old.name} · {role?.name} v{old.roleRevision} · {duration(old.startsAt, old.endsAt)}
         <div>本次仅调整成员和范围。更换范围会重新生成组内绑定，直接授权不受影响。</div></div> :
         <label className={s.label}>组名称<Input autoFocus aria-label="组名称" maxLength={64} value={draft.name}
@@ -117,7 +118,7 @@ export default function GrantGroupEditor({ data, eligibility, selection, draft, 
       {tooMany && <Alert type="warning" title="成员数与范围数的乘积不能超过 1,000。" />}
       {unavailable && data.state === 'ready' && <Alert type="warning" title="请核对角色状态、委派范围和有效期。扩大授权时也会复核原创建者资格。" />}
       {stale && !busy && !blocked && <Alert type="warning" title={old ? '组或角色修订已变化，请取消后重新核对。' : '角色修订已变化或不可用，请重新选择角色和范围。'} />}
-      {controls}
+      {!old && controls}
     </div>
   </Panel>
 }
