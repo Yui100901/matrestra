@@ -28,6 +28,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/vault"
 	vaultapp "github.com/Yui100901/matrestra/internal/modules/vault/app"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/module"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
@@ -46,9 +47,10 @@ func newContainerLab(t *testing.T, stage string) *containerLab {
 	return newStagedContainerLab(t, stage, stage)
 }
 
-func newStagedContainerLab(t *testing.T, stage, destinationStage string) *containerLab {
+func newStagedContainerLab(t *testing.T, stage, destinationStage string, extras ...module.Bundle) *containerLab {
 	t.Helper()
-	lab := newProjectLab(t, nodes.Bundle, vault.Bundle, sshmod.Bundle, engine.Bundle, delivery.Bundle, containers.Bundle)
+	bundles := []module.Bundle{nodes.Bundle, vault.Bundle, sshmod.Bundle, engine.Bundle, delivery.Bundle, containers.Bundle}
+	lab := newProjectLab(t, append(bundles, extras...)...)
 	project := lab.changeProject(t, api.ProjectChange{Action: "create", Name: "container project"}).ID
 	user, actor, role := lab.operator(t, "integrator", "projects.read", "projects.automate", "delivery.read", "delivery.artifacts", "delivery.deploy", "delivery.targets", "delivery.reconcile",
 		"delivery.sources", "delivery.checkout", "nodes.read", "ssh.read", "ssh.use", "vault.use", "delivery.request", "delivery.approve", "delivery.execute",

@@ -39,6 +39,8 @@ jobs:
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
       - name: Verify all six graph steps and registry credential rotation
         run: go test -count=1 -race -v -run '^TestContainerGraphOnEngine$' ./internal/host
+      - name: Verify live project, node and collector permissions on container logs
+        run: go test -count=1 -race -tags complete -run '^TestContainerLog' ./internal/host
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: synthetic-application
