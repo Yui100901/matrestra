@@ -51,6 +51,7 @@ export default function Instance({ data, item: v, edit, history, invocation }: {
     {!history && <Panel title="项目操作" extra={!v.disabled && publish && t && <Button type="primary"
         disabled={!catalog.flows && !t.roles?.some(r => r.count === 1 && r.fields.some(f => f.startsWith('action.')))}
         onClick={() => edit({ ...empty,action: 'publish', operation: fresh(v,t,catalog.devices) })}>新建操作</Button>}>
+        {!catalog.flows && publish && !v.disabled && <p className={s.muted}>当前安装未提供执行图。发布固定流程操作需要先安装并启用执行图模块。</p>}
         {!items.length && <p className={s.muted}>可按调用来源发布独立的操作版本。</p>}
         {items.map(o => {
           const active = current(v,o)

@@ -1,14 +1,16 @@
 import CopyableID from '../../patterns/CopyableID'
-import { useLayoutEffect, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Alert, Button, ConfigProvider } from 'antd'
 import { newRequestId } from '../../api/requestId'
-import type { SceneBinding, SceneChange, SceneImpact, SceneOperation } from '../../api/generated'
+import type { Account, SceneBinding, SceneChange, SceneImpact, SceneOperation } from '../../api/generated'
 import { useDraft } from '../../patterns/useDraft'
 import { useAction } from '../../patterns/useAction'
 import Sensitive from '../../patterns/Sensitive'
 import { Bindings, Template } from './Bindings'
 import { useRoleTypes } from './useRoleTypes'
 import Operation from './Operation'
+import { parkFlow } from './flowDraft'
+import { useFlow } from './useFlow'
 import { keyOf, schema, sources, templateFor, titles, version, type Data } from './common'
 import s from '../../patterns/Fields.module.css'
 import EditorModal from '../../patterns/EditorModal'
@@ -71,8 +73,10 @@ function incomplete({ catalog }: Data, { action, instance, operation, template }
   }
 }
 
-export default function Editor({ data, initial, saved, close, canReadTypes, back }: {
+export default function Editor({ data, initial, saved, close, canReadTypes, back, account, resumed }: {
   back?: boolean
+  account: Account
+  resumed: boolean
   canReadTypes: boolean
   data: Data; initial: SceneChange; saved: (next: SceneChange) => void; close: () => void
 }) {
@@ -90,13 +94,28 @@ export default function Editor({ data, initial, saved, close, canReadTypes, back
   const types = useRoleTypes(data.client, original.template, canReadTypes, !!draft.template?.roles?.length)
   const impact = preview?.change === draft && !types.message ? preview.result : undefined
   const hint = types.message ? undefined : incomplete(data, draft)
-  const blocked = !!types.message || !!hint
+  const availability = useFlow(data, account, draft.operation)
+  const blocked = !!types.message || !!hint || !!availability.issue
   const { busy, run, error, clear } = useAction()
   const { client, detail } = data
   const params = { ...data, draft, update }
   const stop = ['disable', 'retire'].includes(draft.action)
-  const discard = useDraft(draft !== original || !!impact)
-  const { localReturn } = useNavigation()
+  const leaving = useRef(false)
+  const discard = useDraft(resumed || draft !== original || !!impact, proceed => {
+    if (leaving.current) proceed()
+    else discard(proceed)
+  })
+  const { localReturn, memory, navigate } = useNavigation()
+  function prepare() {
+    const href = availability.prepare
+    const o = draft.operation
+    if (busy || !o || !href || !target) return
+    discard(() => {
+      parkFlow(memory, account, target, o)
+      leaving.current = true
+      try { navigate(href) } finally { leaving.current = false }
+    }, '仅在本次会话暂存操作名称、标识和调用来源。其他配置需重新填写。发布执行图后，返回此实例继续编辑。刷新页面会清除暂存。', '暂存并去准备')
+  }
   useLayoutEffect(() => {
     if (stop) return
     localReturn(true)
@@ -110,7 +129,7 @@ export default function Editor({ data, initial, saved, close, canReadTypes, back
   function cancel() {
     if (busy) return
     if (back) { history.back(); return }
-    if (draft === original) close()
+    if (!resumed && draft === original) close()
     else discard(close)
   }
   function inspect() {
@@ -147,8 +166,9 @@ export default function Editor({ data, initial, saved, close, canReadTypes, back
         <div className={s.muted}>{detail.project.name} · {draft.instance?.id ? '原绑定修订 ' + draft.instance.revision :
           draft.operation ? '绑定修订 ' + draft.operation.bindingRevision : '保存后可继续配置场景'}</div>
         {feedback}
+        {resumed && <Alert type="info" title="已恢复暂存操作，请重新选择流程、版本和入口，并核对其他配置。" />}
         <ConfigProvider componentDisabled={busy && direct}>
-          {draft.template ? <Template {...params} types={types} /> : draft.instance ? <Bindings {...params} /> : <Operation {...params} />}
+          {draft.template ? <Template {...params} types={types} /> : draft.instance ? <Bindings {...params} /> : <Operation {...params} availability={availability} prepare={!busy && availability.prepare ? prepare : undefined} />}
         </ConfigProvider>
         {hintLine}
       </div>

@@ -3,7 +3,7 @@ import { Alert, Button, Input, InputNumber, Select } from 'antd'
 import type { Client } from '../../api/client'
 import type { FieldSpec, GraphNode, SceneChild, SceneEffect, SceneInstance, SceneOperation, SceneRole, SceneTemplate } from '../../api/generated'
 import { useQuery } from '../../patterns/useQuery'
-import { useRead } from '../../patterns/useRead'
+import type { useFlow } from './useFlow'
 import { Arguments, Projection } from './Parameters'
 import { current, keyOf, option, ProjectChoice, replaceAt, sources, templateFor, version, type Edit } from './common'
 import s from '../../patterns/Fields.module.css'
@@ -107,16 +107,15 @@ export function fresh(v: SceneInstance, t: SceneTemplate, devices: boolean): Sce
   }
 }
 
-export default function Operation({ client, catalog, draft, update, detail }: Edit) {
+export default function Operation({ client, catalog, draft, update, detail, availability, prepare }: Edit & {
+  availability: ReturnType<typeof useFlow>
+  prepare?: () => void
+}) {
   const o = draft.operation!
   const instance = catalog.instances.find(i => i.id === o.ref.instanceId)!
   const t = templateFor(catalog.templates,instance)!
   const flow = o.kind === 'flow'
-  const graphs = useRead(client,'graphList',flow && catalog.flows)
-  const graph = useQuery(client,'graphVersion',{ id: o.graphId, version: o.graphVersion },flow && !!o.graphId && o.graphVersion > 0)
-  const nodes = graph.data?.plan.draft.nodes ?? []
-  const entries = nodes.filter(n => n.type === 'engine.start' && n.sources?.includes(o.source))
-  const ends = nodes.filter(n => n.type === 'engine.end')
+  const { versions, entries, ends, issue, guide, loading, pending, retry } = availability
   const output = { ends, outputs: o.outputs ?? [] }
   const effects = o.effects ?? []
   const children = o.children ?? []
@@ -133,7 +132,7 @@ export default function Operation({ client, catalog, draft, update, detail }: Ed
       <label className={s.field}>操作名称<Input aria-label="操作名称" value={o.name} maxLength={80} onChange={e => set({ name: e.target.value })} /></label>
       <label className={s.field}>操作标识 · 发布 v{o.ref.version}<Input aria-label="操作标识" placeholder="例如 meeting" value={o.ref.key} maxLength={48} onChange={e => reference(e.target.value)} /></label>
       <label className={s.field}>调用来源<Select aria-label="调用来源" value={o.source} options={Object.entries(sources).filter(([k]) => k !== 'RESOURCE_EVENT' || catalog.devices).map(([k,v]) => option(k,v))}
-        onChange={source => set({ source, trigger: null, callerProject: '', entry: flow ? '' : o.entry, inputs: source === 'RESOURCE_EVENT' ? [] : t.inputs ?? [] })} /></label>
+        onChange={source => set({ source, trigger: null, callerProject: '', ...(flow && { entry: '', effects: [], children: [] }), inputs: source === 'RESOURCE_EVENT' ? [] : t.inputs ?? [] })} /></label>
       <label className={s.field}>操作类型<Select aria-label="操作类型" value={o.kind} options={kinds}
         onChange={kind => set({ kind, entry: '', effects: kind === 'action' ? [blankEffect()] : [], children: [], graphId: '', graphVersion: 0 })} /></label>
     </div>
@@ -142,15 +141,21 @@ export default function Operation({ client, catalog, draft, update, detail }: Ed
     {flow && <>
       <div className={s.fields}>
         <label className={s.field}>固定流程<Select aria-label="固定流程" value={o.graphId || undefined} placeholder="选择已发布流程"
-          options={graphs.data?.filter(v => v.latest > 0).map(v => option(v.id,v.name + ' · 最新 v' + v.latest))}
-          onChange={graphId => set({ graphId, graphVersion: graphs.data?.find(v => v.id === graphId)?.latest ?? 0, entry: '', effects: [], children: [] })} /></label>
+          loading={loading} disabled={!versions.length} options={versions.map(v => option(v.id,v.name + ' · 最新 v' + v.latest))}
+          onChange={graphId => set({ graphId, graphVersion: versions.find(v => v.id === graphId)?.latest ?? 0, entry: '', effects: [], children: [] })} /></label>
         <label className={s.field}>流程版本<InputNumber aria-label="流程版本" min={1} precision={0} disabled={!o.graphId} value={o.graphVersion || null}
-          max={graphs.data?.find(g => g.id === o.graphId)?.latest} onChange={v => set({ graphVersion: v ?? 0, entry: '', effects: [], children: [] })} /></label>
+          max={versions.find(g => g.id === o.graphId)?.latest} onChange={v => set({ graphVersion: v ?? 0, entry: '', effects: [], children: [] })} /></label>
         <label className={s.field}>固定入口<Select aria-label="固定入口" value={o.entry || undefined} placeholder="选择匹配来源的入口"
-          options={entries.map(n => option(n.id,n.label || n.id))} onChange={entry => set({ entry })} /></label>
+          disabled={!entries.length} loading={pending} options={entries.map(n => option(n.id,n.label || n.id))} onChange={entry => set({ entry })} /></label>
       </div>
-      {(graphs.error || graph.error) && <Alert type="error" title={graphs.error || graph.error} />}
-      {graph.data && !entries.length && <Alert type="warning" title="此版本没有匹配调用来源的入口。" />}
+      {issue && <Alert type={retry ? 'error' : loading || pending ? 'info' : 'warning'} title={issue}
+        description={guide || retry ? <div className={s.stack}>
+          {guide && <div>{guide}{!prepare && '请联系有发布权限的成员准备流程。'}</div>}
+          <div className={s.actions}>
+            {retry && <Button onClick={retry}>重新读取流程</Button>}
+            {guide && prepare && <Button onClick={prepare}>去准备执行图</Button>}
+          </div>
+        </div> : undefined} />}
     </>}
     <div className={s.fields}>
       {o.source !== 'RESOURCE_EVENT' && <Projection label="开放输入" all={t.inputs ?? []} specs={o.inputs ?? []} change={inputs => set({ inputs })} />}
