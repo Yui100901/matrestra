@@ -47,7 +47,18 @@ func TestTaskTargetAndCollectorConsent(t *testing.T) {
 		t.Fatal("device notification")
 	}
 	v.Kind = "container"
+	v.Selector = strings.Repeat("a", 64)
 	if Valid(v) {
 		t.Fatal("non-device notification")
+	}
+	v.NotifyCollector = false
+	if !Valid(v) {
+		t.Fatal("full container ID")
+	}
+	for _, id := range []string{"web", v.Selector[:12], v.Selector + "f", strings.Repeat("A", 64), strings.Repeat("z", 64)} {
+		v.Selector = id
+		if Valid(v) {
+			t.Fatal("mutable or invalid container selector")
+		}
 	}
 }
