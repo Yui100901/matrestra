@@ -58,7 +58,7 @@ export async function restrictedBookmarks(reviewer, builder, url, direct) {
     await identifier(builder, 'saved-build').first().waitFor()
     assert.equal(params(builder).get('project'), project)
     assert.equal(params(builder).get('build'), 'saved-build')
-    assert.equal(await group(builder).getByRole('link').count(), 1)
+    assert.deepEqual(await group(builder).getByRole('link').allTextContents(), ['项目执行链', '项目服务器', '代码与构建'])
     assert.equal(await button(builder, '编辑配置').count(), 0)
     await noOverflow(builder)
   }

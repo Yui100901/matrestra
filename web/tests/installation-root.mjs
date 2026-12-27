@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { namedGrants, verifyLamp } from './authorization-scopes.mjs'
 import { launch, withHost } from './runtime.mjs'
 import { recheckInView, visibleRecheck } from './module-recheck.mjs'
@@ -25,7 +26,11 @@ async function inspectHost(page, url, project, panel, reorder = false) {
   console.log('Host recheck', check, page.viewportSize().width + 'px viewport, top', top + 'px')
   await text(row, 'MATRESTRA_' + check.toUpperCase()).waitFor()
   await text(row, '0 项').waitFor()
-  await row.getByText(/请由部署管理员.*重启服务后点击「重新检查」/).waitFor()
+  const setup = row.getByRole('link', { name: panel === 'repos' ? '配置 Git 仓库' : '设置' + label, exact: true })
+  const destination = new URL(await setup.getAttribute('href'), url)
+  assert.equal(destination.pathname, '/console/delivery')
+  assert.equal(destination.searchParams.get('panel'), panel === 'repos' ? 'repos' : 'hosts')
+  assert.equal(await row.getByText(/重启服务/).count(), 0)
   assert.equal(await field(page, '查找模块').inputValue(), 'delivery')
   await noOverflow(page)
   if (reorder) {
@@ -40,17 +45,22 @@ async function inspectHost(page, url, project, panel, reorder = false) {
     assert.equal(params.get('panel'), panel)
     await link.waitFor()
   }
-  await page.keyboard.press('Tab')
-  assert.ok(await button(row, '返回来源页').evaluate(el => el === document.activeElement))
+  async function focusReturn() {
+    await page.keyboard.press('Tab')
+    assert.ok(await setup.evaluate(el => el === document.activeElement))
+    await page.keyboard.press('Tab')
+    assert.ok(await button(row, '返回来源页').evaluate(el => el === document.activeElement))
+  }
+  await focusReturn()
   await page.keyboard.press('Tab')
   assert.ok(await button(row, '重新检查').evaluate(el => el === document.activeElement))
   await recheckInView(page, row)
   if (panel === 'repos') {
     await verifyCopy(page, '复制处理清单', [
-      '宿主配置自检 · 可信 Git 来源',
-      '加载状态 · 0 项。未登记可信仓库来源。',
-      '请部署管理员在宿主进程环境中登记本空间允许使用的 Git 仓库来源（MATRESTRA_GIT_SOURCES）。',
-      '如有修改，重启服务后在此项点击「重新检查」。这里只读取加载状态，不测试外部连接。请回到业务页核对可用范围。',
+      '交付配置 · 可信 Git 来源',
+      '当前空间 · 0 项。未登记可信仓库来源。',
+      '进入项目工作台 → 仓库，添加 Git 仓库并保存。',
+      '保存后直接生效。请回到交付页面核对项目和使用权限。',
     ].join('\n'), row)
     await page.keyboard.press('Shift+Tab')
     assert.ok(await button(row, '重新检查').evaluate(el => el === document.activeElement))
@@ -75,8 +85,7 @@ async function inspectHost(page, url, project, panel, reorder = false) {
       gate.resolve()
     }
     await focused.waitFor()
-    await page.keyboard.press('Tab')
-    assert.ok(await button(row, '返回来源页').evaluate(el => el === document.activeElement))
+    await focusReturn()
     await button(page, '返回项目交付').click()
     await restored()
     // The host can lose a check after a restart into a different assembly.
@@ -105,6 +114,7 @@ async function requestChecks(admin, viewer, url, visitor, project) {
     await viewer.goto(url + '/console/delivery?project=' + project.id + '&panel=' + panel)
     await viewer.getByText('请向平台管理员申请核对' + label).waitFor()
     assert.equal(await viewer.getByRole('link', { name: '查看模块自检' }).count(), 0)
+    assert.equal(await viewer.getByRole('button', { name: /添加 Git 仓库$/ }).count(), 0)
     assert.equal(await viewer.getByText(/MATRESTRA_/).count(), 0)
     await noOverflow(viewer)
   }
@@ -136,7 +146,7 @@ async function deliveryPrerequisites(page, url) {
   await open('artifacts')
   await check(/^产物由构建任务自动登记/, '前往构建配置')
   await link('前往构建配置').click()
-  await check(/由管理员配置构建主机策略/, '前往项目工作台')
+  await check(/核验 SSH 后启用构建用途/, '接入项目服务器')
   await inspectHost(page, url, project, 'builds')
   assert.equal(await button(page, '新建构建配置').count(), 0)
   assert.equal(new URL(page.url()).searchParams.get('project'), project.id)
@@ -147,7 +157,7 @@ async function deliveryPrerequisites(page, url) {
   await open('releases')
   await check(/^先准备已核验的产物和生产部署目标/, '前往跨机部署')
   await link('前往跨机部署').click()
-  await check(/由管理员配置部署主机策略/, '核对 SSH 接入')
+  await check(/核验 SSH 后启用部署用途/, '接入项目服务器')
   await inspectHost(page, url, project, 'deploy')
   await page.setViewportSize({ width: 390, height: 844 })
   assert.equal(await button(page, '新建部署目标').count(), 0)
@@ -160,7 +170,7 @@ async function deliveryPrerequisites(page, url) {
   await page.goto(url + '/console/containers?project=' + project.id)
   await check(/^当前项目没有可用的容器主机/, '查看部署目标')
   await link('查看部署目标').click()
-  await check(/由管理员配置部署主机策略/)
+  await check(/核验 SSH 后启用部署用途/)
   await page.goto(url + '/console/ops')
   await check(/^请登记服务器（server）类型节点/, '核对 SSH 接入')
   assert.equal(await button(page, '新建方案').count(), 0)
@@ -168,6 +178,55 @@ async function deliveryPrerequisites(page, url) {
   await check(/^当前没有可见服务器/, '登记服务器')
   console.log('Root with lights only, all eight delivery panels, container and ops prerequisites passed')
   return project
+}
+
+// Registration stores metadata only. No Git fetch, SSH connection or external
+// service is required to run the ordinary project chain.
+async function projectDelivery(page, url, project) {
+  const section = name => page.getByRole('navigation', { name: '项目分区' }).getByRole('link', { name, exact: true }).click()
+  const click = name => button(page, name).click()
+  await page.goto(url + '/console/projects?project=' + project.id)
+  await section('仓库')
+  await page.getByRole('button', { name: /添加 Git 仓库$/ }).click()
+  await field(page, 'Git 仓库地址').fill('https://git.example.test/team/frontend.git')
+  await click('保存并选用')
+  assert.equal(await field(page, '仓库1别名').inputValue(), 'frontend')
+  await click('保存仓库')
+  await button(page, '锁定提交').waitFor()
+  const sources = await api(page, url, 'delivery/repositories', { id: project.id })
+  assert.equal(sources.set.items[0].origin, 'frontend')
+  assert.equal(sources.locks.length, 0)
+  const modules = await api(page, url, 'modules')
+  assert.equal(modules.find(m => m.id === 'delivery').checks.find(c => c.code === 'git_sources').count, 1)
+
+  await section('项目服务')
+  await page.getByRole('button', { name: /登记服务$/ }).click()
+  await field(page, '服务名称').fill('控制台前端')
+  await field(page, '服务标识').fill('frontend')
+  await click('保存服务')
+  await text(page, '控制台前端').waitFor()
+  assert.equal((await api(page, url, 'delivery/targets', { id: project.id })).targets.length, 0)
+
+  await section('执行链')
+  await page.getByRole('button', { name: /新建执行链$/ }).click()
+  await field(page, '执行链名称').fill('项目试跑')
+  await click('创建并编辑执行链')
+  await click('发布预检')
+  await click('确认发布')
+  await click('手动启动')
+  const [response] = await Promise.all([page.waitForResponse('**/api/v1/engine/start'), click('确认启动')])
+  assert.equal(response.status(), 200)
+  const { id, graphId } = await response.json()
+  const graph = await api(page, url, 'engine/detail', { id: graphId })
+  assert.equal(graph.projectId, project.id)
+  for (let i = 0; i < 40; i++) {
+    const { run } = await api(page, url, 'engine/progress', { id })
+    if (run.status === 'success') break
+    assert.equal(run.status, 'running')
+    await delay(250)
+  }
+  await click('刷新运行')
+  await text(page, '运行结果 · 成功').waitFor()
 }
 
 const browser = await launch()
@@ -273,6 +332,7 @@ try {
     await requestChecks(page, viewer, url, visitor, project)
     await viewer.close()
     await page.setViewportSize({ width: 1440, height: 960 })
+    await projectDelivery(page, url, project)
     await visit('products')
     await button(page, '新建产品').click()
     await field(page, '产品名称').fill('个人订阅工具')

@@ -35,7 +35,8 @@ export async function deliveryFlow(page, url, project, other) {
     await noOverflow(page)
     await link(page, '进入项目交付').press('Enter')
     await heading(page, '代码来源').waitFor()
-    assert.equal(await group(page).getByRole('link').count(), 3)
+    assert.deepEqual(await group(page).getByRole('link').allTextContents(),
+      ['项目执行链', '项目服务', '项目服务器', '代码与构建', '产物与部署', '生产审批'])
     assert.equal(await actions(page).getByRole('link').count(), 2)
     assert.equal(await page.getByRole('tab').count(), 3)
     const code = link(group(page), '代码与构建')
