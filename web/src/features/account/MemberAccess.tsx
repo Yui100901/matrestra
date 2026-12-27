@@ -8,7 +8,7 @@ import { LoadState, Panel, Status } from '../../ui'
 import { Decisions } from '../authorization/Capabilities'
 import { bindingStatus } from '../authorization/bindingStatus'
 import { deadline } from '../authorization/shared'
-import { useGrantClock } from '../authorization/useGrantClock'
+import { useCapabilityClock } from '../authorization/useCapabilityClock'
 import { canInspect } from './member'
 import type { Context } from './Workspace'
 import s from './account.module.css'
@@ -29,11 +29,7 @@ export default function MemberAccess({ account, client, generation, reconnect, a
   const roles = new Map(directory?.roles.map(r => [r.id, r]))
   const bindings = (directory?.bindings ?? []).filter(b => b.memberId === member.id)
     .sort((a, b) => Number(a.revoked) - Number(b.revoked) || b.startsAt - a.startsAt || a.id.localeCompare(b.id))
-  let end = 0
-  for (const object of result?.objects ?? []) for (const source of object.sources) {
-    if (source.endsAt && (!end || source.endsAt < end)) end = source.endsAt
-  }
-  const now = useGrantClock(directory, member.id, end, refresh)
+  const { now, expired } = useCapabilityClock(result, refresh, directory && { ...directory, bindings, limits: [], groups: [] })
   const ready = (!records || !!directory || !!history.error) &&
     (!canInspect(member) || !effective || !!capabilities.data || !!capabilities.error)
   // Register this detail visit too. Its role rows have their own return focus.
@@ -43,11 +39,12 @@ export default function MemberAccess({ account, client, generation, reconnect, a
       {!member.enabled ? <Alert type="info" title="成员已禁用，当前不能使用授权" /> :
         member.passwordChangeRequired ? <span>当前仅可登录并修改临时密码。</span> :
         capabilities.error ? <Alert type="warning" title="暂时无法试算，请核对账号状态和权限" /> :
-          !result ? <LoadState state="loading" /> :
-            <div className={s.stack}>
-              <div>空间权限 {result.permissions.length} 项 · 可见资源 {result.objects.length} 项</div>
-              <details><summary>展开权限与来源</summary><Decisions result={result} /></details>
-            </div>}
+          expired ? <Alert type="info" title="试算结果已过期，请重新核对" /> :
+            !result ? <LoadState state="loading" /> :
+              <div className={s.stack}>
+                <div>空间权限 {result.permissions.length} 项 · 可见资源 {result.objects.length} 项</div>
+                <details><summary>展开权限与来源</summary><Decisions result={result} /></details>
+              </div>}
     </Panel>}
     {records && <Panel title="角色与授权" extra={<PageLink to="grants" params={{ member: member.id }} label="全部授权记录" />}>
       {history.error ? <LoadState state="error" retry={refresh} /> : !directory ? <LoadState state="loading" /> :

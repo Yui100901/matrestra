@@ -5,6 +5,7 @@ import type { Account, ModuleStatus } from '../../api/generated'
 import { PageLink } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import { useRead } from '../../patterns/useRead'
+import { useCapabilityClock } from '../authorization/useCapabilityClock'
 import { delegation, holds } from '../authorization/delegation'
 import { accessSummary, type FeatureCheck } from './readiness'
 import { canInspect } from './member'
@@ -26,6 +27,7 @@ export default function FeatureReadiness({ client, account, item, list, checks }
   const member = useQuery(client, 'effectivePermissions', { memberId: id }, !!target && ready)
   const failed = !!(id ? members.error || member.error || members.data && !target || member.data && !member.data.length : mine.error)
   const actual = id ? member.data?.find(v => v.memberId === id) : mine.data
+  const { expired } = useCapabilityClock(actual, id ? member.reload : mine.reload)
   const refresh = () => { roles.reload(); members.reload(); mine.reload(); member.reload() }
   return <section aria-label="功能授权自检" className={s.stack}>
     <div className={s.actions}><strong>功能授权自检</strong><Button onClick={refresh}>重新核对权限</Button></div>
@@ -45,7 +47,7 @@ export default function FeatureReadiness({ client, account, item, list, checks }
         !roles.data ? '核对中…' : problems.length ? '不可委派 · ' + problems.join('、') :
           available.some(p => p?.delegation === 'limited') ? '仅限委派范围和有效期' : '具备所需委派上限'
       const use = !ready ? '模块和依赖启用后再检查' : failed ?
-        '无法试算，请核对成员或权限' : actual ? accessSummary(actual, v, !!id) : '核对中…'
+        '无法试算，请核对成员或权限' : expired ? '试算结果已过期，请重新核对' : actual ? accessSummary(actual, v, !!id) : '核对中…'
       return <article className={s.stack} key={v.name} aria-label={v.name}>
         <strong>{v.name}</strong>
         <div className={s.code}>{points.join(' · ')}</div>
