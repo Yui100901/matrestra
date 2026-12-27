@@ -66,19 +66,27 @@ func load(ctx context.Context, tx *sql.Tx, space string, ref api.LicenseRef, now
 func (s *Service) Search(ctx context.Context, q api.LicenseQuery) (api.LicensePage, error) {
 	out := api.LicensePage{Items: []api.License{}}
 	q.Match = strings.TrimSpace(q.Match)
-	if q.ProductID == "" || len(q.Match) > 64 || q.Limit < 1 || q.Limit > 100 || q.Offset < 0 ||
+	if (q.ProductID == "") != q.AllProducts || len(q.Match) > 64 || q.Limit < 1 || q.Limit > 100 || q.Offset < 0 ||
 		!slices.Contains([]string{"", "inactive", "active", "expired", "revoked", "banned"}, q.State) {
 		return out, access.ErrInvalid
 	}
 	err := s.Run(ctx, "licenses.search", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if err := s.Demand(ctx, tx, "licenses.read", products.Scope(q.ProductID)); err != nil {
+		var allow access.Filter
+		if q.AllProducts {
+			var err error
+			allow, err = s.ScopeFilter(ctx, tx, "licenses.read")
+			if err != nil {
+				return err
+			}
+		} else if err := s.Demand(ctx, tx, "licenses.read", products.Scope(q.ProductID)); err != nil {
 			return err
 		}
 		now := s.Bus.Now().UnixMilli()
+		out.AsOf = now
 		rows, err := tx.QueryContext(ctx, `SELECT id,product_id,revision,generation,status,key_version,hint,issued_at,changed_at,activated_at,
  expires_at,archived_at,duration_seconds,binding_limit,seat_limit,entitlements
- FROM license_registry WHERE space_id=? AND product_id=? AND status!='cleaned' AND (archived_at>0)=?
- AND (instr(id,?)>0 OR instr(hint,?)>0) ORDER BY issued_at DESC,id`, a.Space, q.ProductID, q.Archived, q.Match, q.Match)
+ FROM license_registry WHERE space_id=? AND (? OR product_id=?) AND status!='cleaned' AND (archived_at>0)=?
+ AND (instr(id,?)>0 OR instr(hint,?)>0) ORDER BY issued_at DESC,id`, a.Space, q.AllProducts, q.ProductID, q.Archived, q.Match, q.Match)
 		if err != nil {
 			return err
 		}
@@ -88,6 +96,9 @@ func (s *Service) Search(ctx context.Context, q api.LicenseQuery) (api.LicensePa
 			if err != nil {
 				return err
 			}
+			if q.AllProducts && (allow == nil || !allow(products.Scope(v.ProductID))) {
+				continue
+			}
 			if q.State != "" && v.State != q.State {
 				continue
 			}
@@ -96,7 +107,13 @@ func (s *Service) Search(ctx context.Context, q api.LicenseQuery) (api.LicensePa
 			}
 			out.Total++
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+		return s.usage(ctx, tx, a.Space, out.Items, now)
 	})
 	if err != nil {
 		return api.LicensePage{}, err

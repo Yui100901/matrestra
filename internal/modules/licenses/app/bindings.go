@@ -66,8 +66,8 @@ func (s *Service) bindingView(ctx context.Context, tx *sql.Tx, space, id string,
 		if err != nil {
 			return nil, err
 		}
-		b.Online = d.State == "active" && d.SessionID != "" && d.IdleUntil > now
-		if l, ok := seats[b.ID]; ok && b.Online && d.Generation == l.session && d.KeyVersion == l.version {
+		b.Online = online(d, now)
+		if l, ok := seats[b.ID]; ok && currentSeat(d, l.session, l.version, now) {
 			b.SeatSince, b.LastHeartbeat, b.SeatUntil = l.since, l.last, l.until
 			if l.grace > now {
 				b.GraceUntil = l.grace
