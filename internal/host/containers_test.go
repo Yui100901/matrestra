@@ -70,11 +70,7 @@ func newStagedContainerLab(t *testing.T, stage, destinationStage string) *contai
 	}
 	cfg := h.target.DeployConfig
 	cfg.ID, cfg.Revision, cfg.Machine.Target, cfg.Name = "", 0, "destination", "destination"
-	ticket, err := h.svc.ReviewTarget(actor, api.TargetReview{Config: cfg, Proof: operatorProof()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	dest, err := h.svc.ApplyTarget(actor, api.TargetApply{Config: cfg, Token: ticket.Token})
+	dest, err := h.svc.ApplyTarget(actor, api.TargetApply{Config: cfg})
 	if err != nil {
 		t.Fatal(err)
 	}
