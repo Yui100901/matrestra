@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
-import { api, assign, bootstrap, button, enable, field, identifier, member, noOverflow, secret, text } from './live.mjs'
+import { api, assign, bootstrap, button, enable, field, identifier, member, noOverflow, secret, settledDialog, text } from './live.mjs'
 
 const link = (page, name) => page.getByRole('link', { name, exact: true })
 const group = (page, name) => page.getByRole('group', { name, exact: true })
@@ -57,6 +57,14 @@ try {
       await button(admin, '返回成员管理').click()
       await identifier(admin, target.id).waitFor()
       await row.and(admin.locator(':focus')).waitFor()
+      if (width === 320) {
+        // Saving inside this visit must retain the list visit behind it.
+        await button(row, '修改显示名称').click()
+        const rename = await settledDialog(admin, { name: '修改显示名称' })
+        await field(rename, '新名称').fill('同名同事复核')
+        await button(rename, '保存名称').click()
+        await text(row, '同名同事复核').waitFor()
+      }
       await admin.goBack()
       await row.and(admin.locator(':focus')).waitFor()
       assert.equal(await field(admin, '搜索成员').inputValue(), '同名同事')
@@ -161,9 +169,18 @@ try {
     await identifier(admin, west.id).waitFor()
     assert.equal(await link(admin, '查看成员').count(), 0)
     assert.equal((await api(admin, url, 'me')).viewKey, east.viewKey)
+    await field(admin, '搜索空间成员').fill(target.handle)
+    await button(admin, '重命名').click()
+    const renameSpace = await settledDialog(admin, { name: '空间重命名' })
+    await field(renameSpace, '新名称').fill('西区复核')
+    await button(renameSpace, '保存名称').click()
+    await text(admin, '西区复核 · west').waitFor()
+    assert.equal(await field(admin, '搜索空间成员').inputValue(), target.handle)
+    assert.equal((await api(admin, url, 'me')).viewKey, east.viewKey)
     await noOverflow(admin)
     await admin.goBack()
     await westRow.and(admin.locator(':focus')).waitFor()
+    await text(westRow, '西区复核').waitFor()
     assert.equal(await field(admin, '搜索空间').inputValue(), west.slug)
     await link(westRow, '查看空间').click()
     await button(admin, '切换到此空间').click()
