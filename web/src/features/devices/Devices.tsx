@@ -72,7 +72,7 @@ function Receipt({ result, space, open, close }: { result: DeviceResult; space: 
 
 export default function Devices(context: Context) {
   const { client, account, generation, reconnect = 0, interrupted } = context
-  const { MqttSettings } = features.find(entry => entry.id === 'devices') ?? {}
+  const { MqttSettings, DeviceTLSSettings } = features.find(entry => entry.id === 'devices') ?? {}
   const { GatewaySettings } = features.find(entry => entry.id === 'actions') ?? {}
   const scope = [generation, account.revision, reconnect].join(':')
   const list = useRead(client, 'deviceList', !interrupted, scope)
@@ -136,6 +136,8 @@ export default function Devices(context: Context) {
       actions={!draft && !readError && <>
         {!detail && !interrupted && <Suspense fallback={null}>
           {GatewaySettings && <GatewaySettings {...context} />}
+          {DeviceTLSSettings && account.member.installationRoot && account.permissions.includes('identity.listener') &&
+            <DeviceTLSSettings {...context} />}
           {MqttSettings && <MqttSettings {...context} />}
         </Suspense>}
         {!detail && <PageLink to="device-overview" />}

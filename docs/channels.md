@@ -35,7 +35,17 @@
 | `mqtt` | `npm run build:mqtt` | `mqtt.Dial` |
 | `complete` | `npm run build:complete` | 可单独启用各通道 |
 
-HTTPS 与原生 WSS 两个入站适配器共享独立的设备 TLS 监听地址和证书。按 [HTTPS 说明](device-v1.md) 设置 `--device-listen`、`--device-cert`、`--device-key` 并完成迁移。在模块页启用目录、节点、身份和所需通道。普通观测与动作分别启用 telemetry 与 actions。单装 WSS 时没有 HTTPS 交换路径。管理登录凭据不应出现在设备端口。
+HTTPS 与原生 WSS 两个入站适配器共享独立的设备 TLS 监听地址和证书。完成迁移后可以直接在控制台配置，也可以按 [HTTPS 说明](device-v1.md) 使用 `--device-listen`、`--device-cert`、`--device-key` 预置。在模块页启用目录、节点、身份和所需通道。普通观测与动作分别启用 telemetry 与 actions。单装 WSS 时没有 HTTPS 交换路径。管理登录凭据不应出现在设备端口。
+
+### 在线管理设备监听
+
+1. 使用安装超级管理员登录「设备接入」，打开「HTTPS / WSS 接入」。操作要求 `identity.listener` 权限和安装超级管理员身份。设备端口仅接受已装配的设备协议，控制台登录和网关连接使用各自的配置。
+2. 输入本机 IP 与独立端口，例如 `127.0.0.1:9443`，按需填写设备实际使用的域名或 IP。上传 PEM 证书链和对应的未加口令 PEM 私钥。证书链从服务器证书开始，随后按顺序包含中间证书。提交私钥时请使用可信的本机或加密管理连接。服务端使用独立密钥密封存储，状态接口只返回引用、域名、有效期和 SHA-256 指纹。
+3. 点击「检查证书与监听」。本机核对地址占用、证书与私钥匹配、有效期和域名，并用本地管道完成 TLS 1.3 握手。该检查无法验证外部防火墙、DNS 解析或设备的 CA 信任。按设备实际部署单独确认这些条件。
+4. 核对会话数量和目标入口，在两分钟内确认。切换前再次核验权限和证书并预留新端口。端口冲突或核验失败时旧入口继续服务。同址轮换对新握手生效。改址或停用会断开旧连接，设备用原身份与私钥重新连接。保存后的监听配置在重启后仍有效，端口占用时可用管理控制台改址。
+5. 「回退至上一版」恢复最近一次变更前的配置，「恢复宿主预置」指向进程启动时加载的证书和地址。预置来自 `MATRESTRA_DEVICE_LISTEN`、`MATRESTRA_DEVICE_CERT` 和 `MATRESTRA_DEVICE_KEY` 或等效参数。控制台配置与主动停用优先，预置文件不会复制进设置表。调整预置文件后需要重启以重新载入。
+
+### 原生 WSS
 
 原生 WSS 使用 TLS 1.3、路径 `/device/v1/stream` 和唯一子协议 `matrestra.device.v1`。完整紧凑 JWS 用一条二进制消息承载，响应为一条 UTF-8 JSON 二进制消息。逐条请求应答，拒绝 Origin、Cookie、Authorization、附加参数、文本帧和超长消息。[WebSocket 库](https://pkg.go.dev/github.com/coder/websocket)负责分帧和控制帧。握手不能替代设备的持有证明。
 
@@ -53,7 +63,9 @@ return client.Renew(ctx)
 
 ## MQTT 5 及 MQTT over WSS
 
-主机与终端分别作为客户端连接外部 Broker。`mqtt` 包不需要设备入站端口。使用 `--mqtt-url mqtts://broker.example.test:8883` 或 `--mqtt-url wss://broker.example.test/mqtt`，同时传入 `--mqtt-user` 和 `--mqtt-password-file`。私有 CA 通过 `--mqtt-ca` 提供。对应环境变量为 `MATRESTRA_MQTT_URL`、`MATRESTRA_MQTT_USER`、`MATRESTRA_MQTT_PASSWORD_FILE`、`MATRESTRA_MQTT_CA`。密码文件置于数据和静态资源目录之外，在 Unix 下仅允许属主访问。禁止在 URL 中携带账号、密码、查询串或片段。两种承载均验证 TLS 1.3 证书，后者必须协商 `mqtt` 子协议。
+主机与终端分别作为客户端连接外部 Broker。`mqtt` 包不需要设备入站端口。安装超级管理员可在「设备接入 → MQTT 接入」填写代理地址、服务账号、密码和可选的 CA 证书。点击「试连并核对影响」，通过 TLS、认证和四个请求主题的订阅检查后，在两分钟内确认切换。试连不会处理业务消息。密封保存在线配置，密码只返回引用。切换后检查连接状态与最后收发时间，终端应重新接入。失败时原配置保留。支持回退一版、停用和恢复宿主预置。控制台配置与主动停用优先于预置。查看状态需要 `mqtt.read`，切换还需 `mqtt.manage` 与安装超级管理员身份。
+
+如需宿主预置，使用 `--mqtt-url mqtts://broker.example.test:8883` 或 `--mqtt-url wss://broker.example.test/mqtt`，同时传入 `--mqtt-user` 和 `--mqtt-password-file`。私有 CA 通过 `--mqtt-ca` 提供。对应环境变量为 `MATRESTRA_MQTT_URL`、`MATRESTRA_MQTT_USER`、`MATRESTRA_MQTT_PASSWORD_FILE`、`MATRESTRA_MQTT_CA`。密码文件置于数据和静态资源目录之外，在 Unix 下仅允许属主访问。禁止在 URL 中携带账号、密码、查询串或片段。两种承载均验证 TLS 1.3 证书，后者必须协商 `mqtt` 子协议。
 
 在控制台启用 mqtt。停用模块会拒绝新请求并断开桥接。连接异常时主机按最长 10 秒间隔重新建立干净会话。设备仍需重新认证。Broker 是可信的消息中转方，能看到登记材料和许可数据。需独立管控其运维权限、日志、持久化与备份，关闭匿名访问、离线队列、跨租户共享和保留发布。使用[MQTT 5 标准](https://docs.oasis-open.org/mqtt/mqtt/v5.0/os/mqtt-v5.0-os.html)与 [Paho Go 客户端](https://pkg.go.dev/github.com/eclipse/paho.golang/paho)。[Mochi](https://pkg.go.dev/github.com/mochi-mqtt/server/v2) 仅供回环联调。
 

@@ -25,6 +25,7 @@ export type Entry = {
   permission: string | string[]
   available?: (account: Account) => boolean
   MqttSettings?: ComponentType<Context>
+  DeviceTLSSettings?: ComponentType<Context>
   GatewaySettings?: ComponentType<Context>
   ServiceRuntime?: ComponentType<Context>
   Page: ComponentType<Context>
