@@ -44,3 +44,21 @@
 先构建通知包及完整包，运行 `node tests/notifications.mjs` 检查普通授权成员和安装管理员在两种验证器状态下的暂存、取消和通道启停。回到仓库根目录执行 `MATRESTRA_TEST_NOTIFICATION_WEB=notifications go test -tags notifications -count=1 ./internal/host -run '^TestNotificationConsole$'`，将本机模拟收件箱中的验证码交给浏览器，验证绑定、测试发信、明确失败后取消及确认重试、回执丢失、人工核实及解除绑定。模拟通道只收到一次验证码邮件，以及同一编号、同一收件人的首次测试和一次人工重试。核对结果不明的回执不会再次发送。
 
 协议回归见 `internal/modules/notifications/transport/smtp_test.go`。主机侧可执行 `go test -tags complete ./internal/host -run '^TestNotification'`。测试分别使用本地 TLS 服务器、可控发信适配器和真实的设备与服务事件，均无需公网发信账号。
+
+## #277 停用、重启与精简安装复核
+
+| 操作 | 如何判断 |
+| --- | --- |
+| 新装基础包 | 接口清单与路由中无 SMTP，访问返回 404，未挂载邮件定时器，数据库没有通知表。 |
+| 模块已安装但停用 | SMTP 设置和本人邮箱接口返回 404，调度时钟移除。保留配置、凭据引用、已验证邮箱密文和历史回执。清除待验证地址及个人偏好，排队邮件变为已取消，在途邮件变为结果不明。 |
+| 投递期间停用，且提交回执前崩溃 | 重启和租约到期均不会重新发信。模块先处于排空状态，失联的调度任务进入待核对。按宿主离线核对流程处理该任务，完成后才能重新启用。调度任务和邮件投递是两条记录，核对任务不会代替核对邮件。 |
+| 重新启用 | 读取原发件配置时通道仍关闭，已验证邮箱显示本人掩码。重新复核通道、成员自行重新选择偏好。旧队列不补发，新发测试邮件生成新编号。 |
+| 将已安装的数据库交给缺少通知模块的包 | 迁移历史不符，启动检查拒绝。切换回正确装配仍可打开原库。通知模块也未声明支持离线归档。 |
+
+以上按 [D3](decisions.md) 区分未安装和可恢复停用。当前没有物理卸载通知模块的命令。若要求删除已安装表，需要先确定备份、凭据引用与回执保留策略，再单独设计受控卸载。运行时停用不会删除审计记录。
+
+本地回归使用隔离数据库、模拟发件器和回环服务，不向外部发信。基础包运行 `go test ./internal/host -run '^TestNotification(CorePackage|AssemblyBoundary)$'`，通知包运行 `go test -tags notifications ./internal/host -run '^TestNotificationSuspendRestart$'`。完整包的 `TestNotificationSourcesDevice` 与 `TestNotificationSourcesService` 同时检查恢复后不会继承原订阅，暂停邮件不会阻止服务监测。
+
+### 与 Veyops 的范围差异
+
+对照 Veyops 的 `Notifications.tsx`、`notification_mail.go` 与 `bootstrap/config.go`，两边均支持邮箱归属校验、测试发信、后台排队和投递结果不明时停止自动重发。阵序将邮件作为可选通道，按现有服务和设备读取范围发出简短提示。Veyops 的个人最低等级、按项目及阶段订阅自动执行结果、挂载容量与地址探测通知、邮件任务详情链接尚未在该邮件模块提供。站内通知与邮件模块分别管理。
