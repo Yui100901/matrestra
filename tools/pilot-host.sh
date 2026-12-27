@@ -34,8 +34,21 @@ cat >/usr/local/bin/matrestra-test-journal <<'IMPORT'
 #!/bin/sh
 set -eu
 id=$(cat /etc/machine-id)
-printf '__REALTIME_TIMESTAMP=%s\n_BOOT_ID=%s\n_MACHINE_ID=%s\n_SYSTEMD_UNIT=%s\nMESSAGE=test-%s\n\n' \
-    "$(date +%s%6N)" "$id" "$id" "$1" "$2" |
+at=$(date +%s%6N)
+emit() {
+    printf '__REALTIME_TIMESTAMP=%s\n_BOOT_ID=%s\n_MACHINE_ID=%s\n_SYSTEMD_UNIT=%s\nMESSAGE=test-%s\n\n' \
+        "$at" "$id" "$id" "$1" "$2"
+}
+if [ "$2" = burst ]; then
+    i=0
+    while [ "$i" -lt 300 ]; do
+        emit "$1" "burst-$i"
+        at=$((at+1))
+        i=$((i+1))
+    done
+else
+    emit "$1" "$2"
+fi |
     /lib/systemd/systemd-journal-remote --output="/run/log/journal/$id/system.journal" -
 IMPORT
 chmod 755 /usr/local/bin/matrestra-test-journal

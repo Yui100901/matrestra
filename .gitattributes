@@ -2,3 +2,4 @@
 internal/**/migrations/*.sql text eol=lf
 internal/platform/remote/bootstrap.sh text eol=lf
 internal/modules/ops/runner/diagnostic.sh text eol=lf
+internal/modules/logs/reader/*.sh text eol=lf
