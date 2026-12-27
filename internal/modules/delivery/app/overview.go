@@ -18,7 +18,7 @@ const recentLimit = 3
 func (s *Service) Overview(ctx context.Context, q api.DeliveryOverviewQuery) (api.DeliveryOverview, error) {
 	out := api.DeliveryOverview{
 		ProjectID: q.ProjectID, Builds: []api.DeliveryActivity{},
-		Deployments: []api.DeliveryActivity{}, Releases: []api.DeliveryActivity{},
+		Deployments: []api.DeliveryActivity{},
 	}
 	err := s.Run(ctx, "delivery.overview", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if _, err := s.authorize(ctx, tx, a, q.ProjectID, ""); err != nil {
@@ -27,14 +27,6 @@ func (s *Service) Overview(ctx context.Context, q api.DeliveryOverviewQuery) (ap
 		scope := projects.Scope(q.ProjectID)
 		out.CanBuild = s.Demand(ctx, tx, "delivery.build", scope) == nil
 		out.CanReadArtifacts = s.Demand(ctx, tx, "delivery.artifacts", scope) == nil
-		if out.CanReadArtifacts {
-			page, err := s.releaseAccess(ctx, tx, a, q.ProjectID)
-			if err != nil && !errors.Is(err, access.ErrDenied) {
-				return err
-			}
-			out.CanReadReleases = err == nil
-			out.CanRollback = err == nil && page.CanRollback
-		}
 		if q.AccessOnly {
 			return nil
 		}
@@ -47,9 +39,6 @@ func (s *Service) Overview(ctx context.Context, q api.DeliveryOverviewQuery) (ap
 			if err := s.recentDeployments(ctx, tx, a, &out); err != nil {
 				return err
 			}
-		}
-		if out.CanReadReleases {
-			return s.recentReleases(ctx, tx, a, &out)
 		}
 		return nil
 	})
@@ -118,31 +107,6 @@ func (s *Service) recentDeployments(ctx context.Context, tx *sql.Tx, a access.Su
 		if visible[machine] {
 			out.Deployments = append(out.Deployments, api.DeliveryActivity{ID: d.ID, Status: d.Status, At: d.CreatedAt})
 		}
-	}
-	return rows.Err()
-}
-
-func (s *Service) recentReleases(ctx context.Context, tx *sql.Tx, a access.Subject, out *api.DeliveryOverview) error {
-	// Unsaved previews are not approvals, even for their creator.
-	rows, err := tx.QueryContext(ctx, `SELECT id,snapshot FROM delivery_releases
- WHERE space_id=? AND project_id=? AND state!='preview' ORDER BY created_at DESC,rowid DESC LIMIT ?`,
-		a.Space, out.ProjectID, recentLimit)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id string
-		var raw []byte
-		var r release
-		if err = rows.Scan(&id, &raw); err != nil {
-			return err
-		}
-		if json.Unmarshal(raw, &r) != nil || r.ID != id || r.ProjectID != out.ProjectID || r.Requester.Space != a.Space || r.State == "preview" {
-			return access.ErrConflict
-		}
-		v := s.releaseStatus(r)
-		out.Releases = append(out.Releases, api.DeliveryActivity{ID: v.ID, Status: v.State, At: v.CreatedAt, Rollback: v.RestoreID != ""})
 	}
 	return rows.Err()
 }

@@ -14,7 +14,6 @@ import (
 )
 
 func (s *Service) Register(w *work.Worker) {
-	w.Handlers[work.Route{Module: "delivery", Name: "release"}] = s.releaseJob
 	w.Handlers[work.Route{Module: "delivery", Name: "deploy"}] = s.deployJob
 	w.Handlers[work.Route{Module: "delivery", Name: "dispatch"}] = s.fire
 	w.Handlers[work.Route{Module: "delivery", Name: "poll"}] = s.scheduled

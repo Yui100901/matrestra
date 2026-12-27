@@ -26,7 +26,6 @@ type targetChange struct {
 	ProjectRevision int64
 	Reference       api.VaultUse
 	Plans           []string
-	Releases        []api.ReleaseRef
 }
 
 func (s *Service) destination(ctx context.Context, tx *sql.Tx, a access.Subject, c api.DeployConfig) (destination, remote.Target, error) {
@@ -88,44 +87,19 @@ func (s *Service) inspectTarget(ctx context.Context, tx *sql.Tx, a access.Subjec
 	if c.ID == "" {
 		return out, nil
 	}
-	// Pending test plans and production requests are pinned to this exact
-	// version. Bind their identities privately, expose only counts.
-	now := s.Bus.Now().UnixMilli()
-	rows, err := tx.QueryContext(ctx, `SELECT id,0,NULL FROM delivery_plans
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM delivery_plans
  WHERE space_id=? AND expires_at>? AND json_extract(CAST(snapshot AS TEXT),'$.target.id')=?
- AND json_extract(CAST(snapshot AS TEXT),'$.target.revision')=?
- UNION ALL SELECT id,revision,snapshot FROM delivery_releases
- WHERE space_id=? AND project_id=? AND expires_at>? AND state IN ('preview','pending','approved')
- ORDER BY 1,2`, a.Space, now, c.ID, c.Revision, a.Space, c.ProjectID, now)
+ AND json_extract(CAST(snapshot AS TEXT),'$.target.revision')=? ORDER BY id`, a.Space, s.Bus.Now().UnixMilli(), c.ID, c.Revision)
 	if err != nil {
 		return out, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		ref := api.ReleaseRef{ProjectID: c.ProjectID}
-		var raw []byte
-		if err = rows.Scan(&ref.ID, &ref.Revision, &raw); err != nil {
+		var id string
+		if err = rows.Scan(&id); err != nil {
 			return out, err
 		}
-		if raw == nil {
-			out.Plans = append(out.Plans, ref.ID)
-			continue
-		}
-		// Parse only the referenced revisions in each live release. A release
-		// that uses this target more than once counts as a single decision.
-		var frozen struct {
-			api.ReleaseRef
-			Steps []struct{ Target api.DeployConfig }
-		}
-		if json.Unmarshal(raw, &frozen) != nil || frozen.ReleaseRef != ref || len(frozen.Steps) == 0 {
-			return targetChange{}, access.ErrConflict
-		}
-		for _, step := range frozen.Steps {
-			if step.Target.ID == c.ID && step.Target.Revision == c.Revision {
-				out.Releases = append(out.Releases, ref)
-				break
-			}
-		}
+		out.Plans = append(out.Plans, id)
 	}
 	return out, rows.Err()
 }
@@ -137,7 +111,7 @@ func (s *Service) PreviewTarget(ctx context.Context, in api.DeployConfig) (api.T
 		if err != nil {
 			return err
 		}
-		out = api.TargetImpact{Target: c.Destination.Target, User: c.Destination.Binding.User, Plans: len(c.Plans), Releases: len(c.Releases)}
+		out = api.TargetImpact{Target: c.Destination.Target, User: c.Destination.Binding.User, Plans: len(c.Plans)}
 		return nil
 	})
 	return out, err

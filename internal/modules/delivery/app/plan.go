@@ -51,7 +51,7 @@ func (s *Service) resolvePlan(ctx context.Context, tx *sql.Tx, a access.Subject,
 		return d, v, access.ErrConflict
 	}
 	test := point == "delivery.deploy" && dst.Policy.Stage == "test"
-	production := (point == "delivery.execute" || point == "delivery.request") && dst.Policy.Stage == "production" && dst.Policy.Probe != ""
+	production := point == "delivery.execute" && dst.Policy.Stage == "production" && dst.Policy.Probe != ""
 	if !test && !production {
 		return d, v, access.ErrDenied
 	}

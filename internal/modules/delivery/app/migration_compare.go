@@ -62,7 +62,7 @@ func (s *Service) compareJob(ctx context.Context, tx *sql.Tx, a access.Subject, 
 	if err != nil {
 		return w, nil, err
 	}
-	if d.Input.ProjectID != j.ProjectID || d.Target.Stage != "test" || d.ReleaseID != "" || d.RunID == "" || s.Use == nil || s.Use(ctx, tx, a, d.Target.Machine) != nil {
+	if d.Input.ProjectID != j.ProjectID || d.Target.Stage != "test" || d.RunID == "" || s.Use == nil || s.Use(ctx, tx, a, d.Target.Machine) != nil {
 		return w, nil, access.ErrDenied
 	}
 	w.DeploymentID, w.TargetID, w.DeployRunID = d.ID, d.Target.ID, d.RunID

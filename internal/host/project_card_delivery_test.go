@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/Yui100901/matrestra/api"
 	projects "github.com/Yui100901/matrestra/internal/modules/projects/contract"
@@ -36,14 +35,14 @@ func TestProjectCollectionMachineVisibility(t *testing.T) {
 }
 
 func TestProjectCollectionDelivery(t *testing.T) {
-	h := newApproval(t)
+	h := newTransfers(t, "test")
 	h.service.DeliveryCards = h.svc.ProjectCards
 	h.builderBookmark(t)
 	id := h.target.ProjectID
 	other := h.changeProject(t, api.ProjectChange{Action: "create", Name: "unrelated"})
 	m, one := h.account(t, "cardreviewer")
 	h.bind(t, m, h.create(t, "只看项目", "projects.read"), projects.Scope(other.ID))
-	bind := h.bind(t, m, h.create(t, "可见单个项目交付", "projects.read", "delivery.read", "delivery.artifacts", "delivery.approve"), projects.Scope(id))
+	bind := h.bind(t, m, h.create(t, "可见单个项目交付", "projects.read", "delivery.read", "delivery.artifacts"), projects.Scope(id))
 	_, read, _ := h.operator(t, "cardreader", "projects.read", "delivery.read")
 	cards := func(ctx context.Context) *api.ProjectDeliveryCard {
 		t.Helper()
@@ -61,26 +60,22 @@ func TestProjectCollectionDelivery(t *testing.T) {
 		}
 		return card
 	}
-	p := h.previewRelease(t, releaseInput(h.file.ID, "", h.target))
 	if v := cards(one); v == nil || v.Repositories != 1 || v.LatestKind != "" {
 		t.Fatal("preview", v)
 	}
-	r := h.transitionRelease(t, h.actor, p, "request")
-	if v := cards(one); v == nil || v.LatestKind != "release" || v.LatestStatus != "pending" || v.LatestAt != r.CreatedAt {
+	ref := h.enqueue(t)
+	h.worker.Cycle(t.Context())
+	if v := cards(one); v == nil || v.LatestKind != "deployment" || v.LatestStatus != "success" || v.LatestAt == 0 {
 		t.Fatal(v)
 	}
 	if v := cards(read); v == nil || v.Repositories != 1 || v.LatestKind != "" {
-		t.Fatal("unauthorized release", v)
+		t.Fatal("unauthorized deployment", v)
 	}
 	if v := cards(h.ctx); v != nil {
 		t.Fatal("no delivery grant", v)
 	}
-	h.now = h.now.Add(31 * time.Minute)
-	if v := cards(one); v == nil || v.LatestStatus != "expired" {
-		t.Fatal(v)
-	}
 	raw, _ := json.Marshal(cards(one))
-	for _, s := range []string{r.ID, r.Applicant, r.ArtifactID, r.Risk, r.Reason, "local", "fingerprint"} {
+	for _, s := range []string{ref.ID, h.file.ID, h.target.Machine.Target, "local", "fingerprint"} {
 		if s != "" && strings.Contains(string(raw), s) {
 			t.Fatal("unexpected metadata", s)
 		}
@@ -88,7 +83,7 @@ func TestProjectCollectionDelivery(t *testing.T) {
 	if err := h.s.Withdraw(h.admin, withdraw(bind)); err != nil {
 		t.Fatal(err)
 	}
-	if cards(one) != nil || h.sends != 0 || h.switches != 0 {
+	if cards(one) != nil || h.sends != 1 || h.switches != 1 {
 		t.Fatal("revoked or side effect")
 	}
 }

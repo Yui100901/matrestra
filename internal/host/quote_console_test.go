@@ -12,14 +12,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Yui100901/matrestra/api"
 	deliveryhttp "github.com/Yui100901/matrestra/internal/modules/delivery/http"
 	iamhttp "github.com/Yui100901/matrestra/internal/modules/iam/http"
 	projectshttp "github.com/Yui100901/matrestra/internal/modules/projects/http"
 )
 
 // Inspect the original releases through the same store after rolling back.
-func (b *buildLab) quoteConsole(t *testing.T, releases []api.ReleaseDetail) {
+func (b *buildLab) quoteConsole(t *testing.T, releases []graphReceipt) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 120*time.Second)
 	defer cancel()

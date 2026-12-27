@@ -8,19 +8,15 @@ type DeliveryOverviewQuery struct {
 }
 
 type DeliveryActivity struct {
-	ID       string `json:"id"`
-	Status   string `json:"status"`
-	At       int64  `json:"at"`
-	Rollback bool   `json:"rollback,omitempty"`
+	ID     string `json:"id"`
+	Status string `json:"status"`
+	At     int64  `json:"at"`
 }
 
 type DeliveryOverview struct {
 	ProjectID        string             `json:"projectId"`
 	CanBuild         bool               `json:"canBuild"`
 	CanReadArtifacts bool               `json:"canReadArtifacts"`
-	CanReadReleases  bool               `json:"canReadReleases"`
-	CanRollback      bool               `json:"canRollback"`
 	Builds           []DeliveryActivity `json:"builds"`
 	Deployments      []DeliveryActivity `json:"deployments"`
-	Releases         []DeliveryActivity `json:"releases"`
 }

@@ -11,9 +11,8 @@ import (
 	projects "github.com/Yui100901/matrestra/internal/modules/projects/contract"
 )
 
-// Exercise the delivery-only role through the same host and SSH fixture as
-// release approval. No configuration, release, or artifact rights are granted.
-func (h *approvalLab) builderBookmark(t *testing.T) {
+// The build-only role has no configuration, deployment or artifact rights.
+func (h *transferLab) builderBookmark(t *testing.T) {
 	t.Helper()
 	member, actor := h.account(t, "buildonly")
 	role := h.create(t, "仅构建", "projects.read", "delivery.read", "delivery.build")

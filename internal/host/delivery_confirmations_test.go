@@ -230,7 +230,7 @@ func TestDeliveryTargetConfirmationIncludesTestPlans(t *testing.T) {
 	cfg := h.target.DeployConfig
 	cfg.Service = "changed"
 	effects, err := s.PreviewTarget(h.actor, cfg)
-	if err != nil || effects.Plans != 1 || effects.Releases != 0 || effects.Target.Path != "/srv/releases/changed" || effects.User != "ci" {
+	if err != nil || effects.Plans != 1 || effects.Target.Path != "/srv/releases/changed" || effects.User != "ci" {
 		t.Fatal("target impact", effects, err)
 	}
 	if _, err = s.ApplyTarget(h.actor, api.TargetApply{Config: cfg}); err == nil {

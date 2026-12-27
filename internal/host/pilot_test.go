@@ -201,8 +201,8 @@ func (p *pilotTeam) compare(t *testing.T, j *pilotJob, r jenkinsReceipt) {
 		if _, err := p.svc.PreviewDeploy(p.dev, deployInput(p.test, a)); !errors.Is(err, access.ErrDenied) {
 			t.Fatal("developer deploy", err)
 		}
-		for _, actor := range []context.Context{p.qa, p.dev, p.reviewer, p.admin} {
-			if _, err := p.svc.PreviewRelease(actor, releaseInput(a.ID, "", p.one)); !errors.Is(err, access.ErrDenied) {
+		for _, actor := range []context.Context{p.qa, p.dev, p.admin} {
+			if page, err := p.svc.Targets(actor, api.ProjectRef{ID: p.one.ProjectID}); err == nil && page.CanExecute {
 				t.Fatal("publication boundary", err)
 			}
 		}

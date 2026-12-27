@@ -9,10 +9,9 @@ type DeployConfig struct {
 	Service   string     `json:"service"`
 }
 type TargetImpact struct {
-	Target   DeployTarget `json:"target"`
-	User     string       `json:"user"`
-	Plans    int          `json:"plans"`
-	Releases int          `json:"releases"`
+	Target DeployTarget `json:"target"`
+	User   string       `json:"user"`
+	Plans  int          `json:"plans"`
 }
 type TargetReview struct {
 	Config DeployConfig `json:"config"`
@@ -97,7 +96,6 @@ type Deployment struct {
 	Reconcile *ReconcileInfo `json:"reconcile,omitempty"`
 	DeployPlan
 	JobID      string         `json:"jobId"`
-	ReleaseID  string         `json:"releaseId"`
 	RunID      string         `json:"runId"`
 	Phase      string         `json:"phase"`
 	Status     string         `json:"status"`

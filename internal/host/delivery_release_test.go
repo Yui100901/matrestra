@@ -3,9 +3,9 @@
 package host
 
 import (
-	"context"
 	"crypto/rand"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -13,42 +13,73 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
-func (b *buildLab) runRelease(t *testing.T, reviewer context.Context, in api.ReleaseInput, want string) api.ReleaseDetail {
+type graphReceipt struct {
+	ID      string           `json:"id"`
+	Targets []api.Deployment `json:"targets"`
+}
+
+func deploymentChain(targets ...api.DeployTarget) api.GraphDraft {
+	draft := api.GraphDraft{Nodes: []api.GraphNode{{ID: "entry", Type: "engine.start", Version: 1, Sources: []string{"MANUAL"},
+		Parameters: []api.GraphPort{{Name: "file", Kind: "artifact", Required: true}}}}}
+	last := "entry"
+	for i, target := range targets {
+		id := "deploy" + strconv.Itoa(i+1)
+		binding := target.ID + "@" + strconv.FormatInt(target.Revision, 10)
+		draft.Nodes = append(draft.Nodes, api.GraphNode{ID: id, Type: "delivery.deploy", Version: 1,
+			Inputs: []api.GraphInput{{Name: "target", Value: &binding}, {Name: "artifact", From: "entry", Port: "file"}}})
+		draft.Edges = append(draft.Edges, api.GraphEdge{From: last, To: id})
+		last = id
+	}
+	draft.Nodes = append(draft.Nodes, api.GraphNode{ID: "end", Type: "engine.end", Version: 1})
+	draft.Edges = append(draft.Edges, api.GraphEdge{From: last, To: "end"})
+	return draft
+}
+
+// The same artifact may be selected again for recovery. A failed health
+// check must stop the chain before the next machine starts.
+func (b *buildLab) runDeployment(t *testing.T, file, want string, targets ...api.DeployTarget) graphReceipt {
 	t.Helper()
-	draft := b.previewRelease(t, in)
-	requested := b.transitionRelease(t, b.actor, draft, "request")
-	self := api.ReleaseCommand{ReleaseRef: requested.ReleaseRef, Action: "approve", Comment: "尝试自批"}
-	if _, err := b.svc.ReviewRelease(b.actor, api.ReleaseReview{Change: self, Proof: operatorProof()}); !errors.Is(err, access.ErrDenied) {
-		t.Fatal("applicant could approve", err)
+	detail := b.run(t, deploymentChain(targets...), api.GraphValue{Name: "file", Value: file})
+	if detail.Run.Status != want {
+		t.Fatal("graph", detail.Run.Status, want)
 	}
-	approved := b.transitionRelease(t, reviewer, requested, "approve")
-	execute := api.ReleaseCommand{ReleaseRef: approved.ReleaseRef, Action: "execute"}
-	if _, err := b.svc.ReviewRelease(reviewer, api.ReleaseReview{Change: execute, Proof: operatorProof()}); !errors.Is(err, access.ErrDenied) {
-		t.Fatal("approver could execute", err)
+	result := graphReceipt{ID: detail.Run.ID}
+	page, err := b.svc.Deployments(b.actor, api.DeploymentQuery{ProjectID: targets[0].ProjectID})
+	if err != nil {
+		t.Fatal(err)
 	}
-	start := b.transitionRelease(t, b.actor, approved, "execute")
-	t.Log("denied self-approval and substitute execution", start.ID)
-	if start.JobID == "" || start.Executor != start.Applicant || start.Executor == start.Approver {
-		t.Fatal("unverified release", start.State)
+	rows := map[string]api.Deployment{}
+	for _, v := range page.Items {
+		if v.RunID != detail.Run.ID {
+			continue
+		}
+		if v.Artifact.ID != file || rows[v.Target.ID].ID != "" {
+			t.Fatal("unexpected graph output", v.ID)
+		}
+		rows[v.Target.ID] = v
 	}
-	b.worker.Cycle(t.Context())
-	end, err := b.svc.ReleaseDetail(reviewer, start.ReleaseRef)
-	if err != nil || end.State != want || len(end.Events) != 4+len(in.Targets) || len(end.Checks) == 0 {
-		t.Fatal("production", err, end.State, end.Events)
+	for i, dst := range targets {
+		v := rows[dst.ID]
+		if v.ID == "" || v.Target.Revision != dst.Revision {
+			t.Fatal("missing deployment", dst.ID)
+		}
+		result.Targets = append(result.Targets, v)
+		t.Log("graph", v.RunID, "target", v.ID, v.Status, v.Phase, v.Before.Slot, v.After.Slot, v.After.Digest)
+		if v.Status != "success" {
+			if want != "failed" || i != 0 || v.Reason != "health_failed" {
+				t.Fatal("unexpected failure", v)
+			}
+			break
+		}
 	}
-	t.Log("release", end.ID, "applicant", end.Applicant, "approver", end.Approver, "job", end.JobID, "artifact", end.ArtifactID, "restores", end.RestoreID)
-	for _, e := range end.Events {
-		t.Log("audit", end.ID+"."+e.ID, e.At, e.Action, e.Detail)
+	if len(rows) != len(result.Targets) {
+		t.Fatal("deployment after chain stopped")
 	}
-	for _, d := range end.Targets {
-		t.Log("target", d.ID, d.Status, d.Phase, d.Before.Slot, d.After.Slot, d.After.Digest)
-	}
-	return end
+	return result
 }
 
 func TestOptInP4Release(t *testing.T) {
-	b := newBuildLab(t, []string{"build", "test", "prod1", "prod2"}, "delivery.artifacts", "delivery.deploy", "delivery.targets", "delivery.request", "delivery.execute", "delivery.rollback")
-	_, reviewer, _ := b.operator(t, "reviewer", "projects.read", "delivery.read", "delivery.artifacts", "delivery.approve")
+	b := newBuildLab(t, []string{"build", "test", "prod1", "prod2"}, "delivery.artifacts", "delivery.deploy", "delivery.targets", "delivery.execute")
 	b.policy("prod1", "production", "/usr/local/bin/check-release")
 	b.policy("prod2", "production", "/usr/local/bin/check-release")
 	service := "app" + strings.ToLower(rand.Text())
@@ -59,35 +90,27 @@ func TestOptInP4Release(t *testing.T) {
 	if _, err := b.svc.PreviewDeploy(b.actor, deployInput(one, a)); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("test path reached production", err)
 	}
-	first := b.runRelease(t, reviewer, releaseInput(a.ID, "", one, two), "success")
+	first := b.runDeployment(t, a.ID, "success", one, two)
 	if a.Pins[0].Commit != shaA || !first.Targets[1].Healthy || b.readCurrent(t, "prod1", service, "") != "A" || b.readCurrent(t, "prod2", service, "") != "A" {
 		t.Fatal("first release")
 	}
 	shaB := commitSource(t, b.dir, "B")
 	bad := b.products(t, p)[0]
-	in := releaseInput(bad.ID, "", one, two)
-	in.DataChange = true
-	paused := b.runRelease(t, reviewer, in, "paused")
-	if bad.Pins[0].Commit != shaB || !paused.DataChange || paused.Targets[0].Reason != "health_failed" || paused.Targets[1].Phase != "skipped" || b.readCurrent(t, "prod1", service, "") != "B" || b.readCurrent(t, "prod2", service, "") != "A" {
+	paused := b.runDeployment(t, bad.ID, "failed", one, two)
+	if bad.Pins[0].Commit != shaB || paused.Targets[0].Reason != "health_failed" || len(paused.Targets) != 1 || b.readCurrent(t, "prod1", service, "") != "B" || b.readCurrent(t, "prod2", service, "") != "A" {
 		t.Fatal("batch did not pause")
 	}
-	if _, err := b.svc.PreviewRelease(b.actor, releaseInput(a.ID, "", one)); !errors.Is(err, access.ErrConflict) {
-		t.Fatal("rollback as ordinary release", err)
-	}
-	if _, err := b.svc.PreviewRelease(b.actor, releaseInput(a.ID, paused.ID, one)); !errors.Is(err, access.ErrConflict) {
-		t.Fatal("wrong history", err)
-	}
-	restored := b.runRelease(t, reviewer, releaseInput(a.ID, first.ID, one), "success")
+	restored := b.runDeployment(t, a.ID, "success", one)
 	d := restored.Targets[0]
 	if d.Before.Slot != paused.Targets[0].ID || d.Before.Digest != bad.Digest || d.After.Digest != a.Digest || d.Artifact.BuildID != a.BuildID || d.Artifact.RunID != a.RunID || b.readCurrent(t, "prod1", service, "") != "A" || b.readCurrent(t, "prod2", service, "") != "A" {
 		t.Fatal("not restored")
 	}
 	// A link to a single deployment must retain its historical evidence
 	// after a newer release changes the same machine's active slot.
-	for _, release := range []api.ReleaseDetail{first, paused, restored} {
+	for _, release := range []graphReceipt{first, paused, restored} {
 		original := release.Targets[0]
 		got, err := b.svc.InspectDeployment(b.actor, api.DeployRef{ProjectID: one.ProjectID, ID: original.ID})
-		if err != nil || got.ReleaseID != release.ID || got.ID != original.ID || got.Artifact.BuildID != original.Artifact.BuildID ||
+		if err != nil || got.RunID != release.ID || got.ID != original.ID || got.Artifact.BuildID != original.Artifact.BuildID ||
 			got.Target.Fingerprint != b.machines["prod1"].binding.Trusted.Fingerprint || got.Target.PolicyRevision != one.PolicyRevision ||
 			got.Before != original.Before || got.After != original.After || got.Status != original.Status || got.Reason != original.Reason {
 			t.Fatal("single deployment lost original release evidence", original.ID, err)

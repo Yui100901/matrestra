@@ -26,7 +26,7 @@ try {
       const deep = url + '/console/projects?' + new URLSearchParams({ project, tab: 'delivery', panel: 'deploy', deployment: id })
       const ref = { projectId: project, id }
       const detail = await api(manager, url, 'delivery/deployments/inspect', ref)
-      assert.equal(detail.releaseId, release.id)
+      assert.equal(detail.runId, release.id)
       assert.equal(detail.artifact.buildId, artifact.buildId)
       assert.deepEqual(detail.before, before)
       assert.deepEqual(detail.after, after)
@@ -77,9 +77,9 @@ try {
       seen++
     }
   }
-  assert.equal(seen, 5)
+  assert.equal(seen, 4)
   assert.deepEqual(errors, [])
-  console.log('five deployment bookmarks after rollback, original slots, pins, policies and build links; restricted reader denied')
+  console.log('four deployment bookmarks after rollback, original slots, pins, policies and build links; restricted reader denied')
 } finally {
   await browser.close()
 }

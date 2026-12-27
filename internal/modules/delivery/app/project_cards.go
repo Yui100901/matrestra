@@ -20,7 +20,7 @@ func (s *Service) ProjectCards(ctx context.Context, tx *sql.Tx, a access.Subject
 		return nil, nil
 	}
 	allow := map[string]access.Filter{}
-	for _, point := range []string{"projects.read", "delivery.read", "delivery.build", "delivery.artifacts", "delivery.execute", "delivery.approve", "delivery.request"} {
+	for _, point := range []string{"projects.read", "delivery.read", "delivery.build", "delivery.artifacts"} {
 		filter, err := s.ScopeFilter(ctx, tx, point)
 		if errors.Is(err, access.ErrDenied) {
 			filter = func(api.Scope) bool { return false }
@@ -30,7 +30,7 @@ func (s *Service) ProjectCards(ctx context.Context, tx *sql.Tx, a access.Subject
 		allow[point] = filter
 	}
 	cards := map[string]*api.ProjectDeliveryCard{}
-	var repositories, builds, deployments, releases []string
+	var repositories, builds, deployments []string
 	for _, id := range ids {
 		scope := projects.Scope(id)
 		if !allow["projects.read"](scope) || !allow["delivery.read"](scope) {
@@ -47,9 +47,6 @@ func (s *Service) ProjectCards(ctx context.Context, tx *sql.Tx, a access.Subject
 		if s.Use != nil {
 			deployments = append(deployments, id)
 		}
-		if allow["delivery.approve"](scope) || allow["delivery.execute"](scope) || allow["delivery.request"](scope) {
-			releases = append(releases, id)
-		}
 	}
 	// ACL checks on a machine are shared across activity rows, but never
 	// across transactions, spaces or members.
@@ -65,7 +62,6 @@ func (s *Service) ProjectCards(ctx context.Context, tx *sql.Tx, a access.Subject
 		kind string
 	}{
 		{repositories, "repository"},
-		{releases, "release"},
 		{deployments, "deployment"},
 		{builds, "build"},
 	} {
@@ -80,8 +76,6 @@ func (s *Service) ProjectCards(ctx context.Context, tx *sql.Tx, a access.Subject
 			switch category.kind {
 			case "repository":
 				rows, err = tx.QueryContext(ctx, cardRepositories, args...)
-			case "release":
-				rows, err = tx.QueryContext(ctx, cardReleases, args...)
 			case "deployment":
 				rows, err = tx.QueryContext(ctx, cardDeployments, args...)
 			case "build":
@@ -92,7 +86,7 @@ func (s *Service) ProjectCards(ctx context.Context, tx *sql.Tx, a access.Subject
 			if err != nil {
 				return nil, err
 			}
-			err = s.readProjectCards(rows, a.Space, category.kind, cards, canUse, len(batch))
+			err = s.readProjectCards(rows, category.kind, cards, canUse, len(batch))
 			rows.Close()
 			if err != nil {
 				return nil, err
@@ -104,9 +98,6 @@ func (s *Service) ProjectCards(ctx context.Context, tx *sql.Tx, a access.Subject
 
 const cardRepositories = `SELECT project_id,project_id,0,'',definition,'' FROM delivery_sources
  WHERE space_id=? AND project_id IN (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
-const cardReleases = `SELECT project_id,id,created_at,state,snapshot,'' FROM delivery_releases
- WHERE space_id=? AND project_id IN (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) AND state!='preview'
- ORDER BY created_at DESC,rowid DESC`
 const cardDeployments = `SELECT project_id,id,created_at,status,snapshot,'' FROM delivery_deployments
  WHERE space_id=? AND project_id IN (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
  ORDER BY created_at DESC,id`
@@ -124,7 +115,7 @@ const cardBuilds = `SELECT b.project_id,b.id,b.started_at,b.status,p.snapshot,
  AND json_extract(CAST(p.snapshot AS TEXT),'$.Definition.id')=p.id
  ORDER BY b.started_at DESC,b.id`
 
-func (s *Service) readProjectCards(rows *sql.Rows, space, kind string, cards map[string]*api.ProjectDeliveryCard, canUse func(api.ProjectUse) bool, count int) error {
+func (s *Service) readProjectCards(rows *sql.Rows, kind string, cards map[string]*api.ProjectDeliveryCard, canUse func(api.ProjectUse) bool, count int) error {
 	seen := map[string]bool{}
 	for len(seen) < count && rows.Next() {
 		var project, id, state, node string
@@ -149,12 +140,6 @@ func (s *Service) readProjectCards(rows *sql.Rows, space, kind string, cards map
 				card.Repositories = len(repo.Items)
 			}
 			continue
-		case "release":
-			var r release
-			if json.Unmarshal(data, &r) != nil || r.ID != id || r.ProjectID != project || r.Requester.Space != space || r.State == "preview" || r.CreatedAt != at {
-				continue
-			}
-			state = s.releaseStatus(r).State
 		case "deployment":
 			var d deployment
 			if json.Unmarshal(data, &d) != nil || d.ID != id || d.Input.ProjectID != project || d.CreatedAt != at ||

@@ -154,7 +154,7 @@ func TestDeliveryTasksMatchMachineAndProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	overview, err := h.svc.Overview(h.actor, api.DeliveryOverviewQuery{ProjectID: project})
-	if err != nil || !overview.CanBuild || overview.CanReadArtifacts || overview.CanReadReleases ||
+	if err != nil || !overview.CanBuild || overview.CanReadArtifacts ||
 		len(overview.Builds) != 2 || overview.Builds[0].ID != "held" || overview.Builds[1].ID != "ok" {
 		t.Fatal("build overview", overview, err)
 	}

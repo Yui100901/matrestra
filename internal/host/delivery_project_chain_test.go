@@ -70,7 +70,7 @@ func checkProjectDeployment(t *testing.T, stage string, allow bool) {
 		t.Fatal("execution", detail.Run.Status, h.sends, h.switches, err)
 	}
 	page, err := h.svc.Deployments(h.actor, api.DeploymentQuery{ProjectID: h.target.ProjectID})
-	if err != nil || len(page.Items) != 1 || page.Items[0].Target.Stage != stage || page.Items[0].ReleaseID != "" || page.Items[0].RunID != run.ID || page.Items[0].Artifact.ID != h.file.ID {
+	if err != nil || len(page.Items) != 1 || page.Items[0].Target.Stage != stage || page.Items[0].RunID != run.ID || page.Items[0].Artifact.ID != h.file.ID {
 		t.Fatal("deployment record", err)
 	}
 }

@@ -11,7 +11,7 @@ import type { Context } from './Workspace'
 import s from '../../patterns/Fields.module.css'
 
 const kinds: Record<string, string> = {
-  release: '生产发布', rollback: '生产回滚', freeze: '高风险分组冻结', capture: '生产容器打包', restore: '生产容器恢复',
+  freeze: '高风险分组冻结',
   run_execution_flow: 'AI · 运行纯计算图', inspect_servers: 'AI · 单机巡检', execute_command: 'AI · 固定只读命令',
   'graph.save_draft': 'AI · 保存执行图草稿',
 }
