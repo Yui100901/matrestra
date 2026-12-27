@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Alert, Button } from 'antd'
 import { Failure, reason } from '../../api/client'
 import { shortID } from '../../patterns/identifier'
@@ -8,9 +8,14 @@ import type { Context } from '../account/Workspace'
 import CopyableID from '../../patterns/CopyableID'
 import { ScopeList } from './ScopeDetails'
 import { ScopeLabels } from './scopeLabels'
+import { changeBasis } from './reviewBasis'
 
 export { scopeName } from './scopeLabels'
-export type Directory = Authorization & { members: Member[]; scopeLabels: ScopeLabels }
+export type Directory = Authorization & {
+  members: Member[]
+  scopeLabels: ScopeLabels
+  state: 'checking' | 'ready' | 'failed'
+}
 export const whole = { project: '*', environment: '*', node: '*', object: '*' }
 // Use only the display name supplied for this viewer, never a name
 // inferred from another record, module or the inspected member.
@@ -25,41 +30,81 @@ export const roleName = (data: Directory, id: string) => data.roles.find(r => r.
 export const pointName = (data: Directory, id: string) => data.permissions.find(p => p.id === id)?.label ?? id
 export const statusName: Record<string, string> = { active: '已启用', disabled: '已停用', archived: '已归档' }
 
-export function useDirectory({ client, account, generation, reconnect, accessCheck }: Context) {
-  const [snapshot, set] = useState<{ client: Context['client']; version: string; data: Directory }>()
-  const version = [account.revision, generation, reconnect, accessCheck].join('/')
-  const [error, setError] = useState('')
-  const ticket = useRef(0)
+type View = 'grants' | 'delegation' | 'effective'
+
+export function useDirectory({ client, account, generation, reconnect, accessCheck }: Context, view?: View) {
   const members = account.permissions.includes('iam.members')
-  // Changes to access must hide stale names immediately, including when
-  // the replacement request fails. Keep the editor and its ID-only draft.
-  const data = useMemo(() => {
-    if (!snapshot || snapshot.client !== client) return
-    if (!error && snapshot.version === version) return snapshot.data
+  const bindings = account.permissions.includes('iam.bindings')
+  const manage = view === 'grants' ? bindings : view === 'delegation' ? account.permissions.includes('iam.delegation')
+    : view === 'effective' ? bindings && members : account.permissions.includes('iam.roles')
+  const projected = !manage ? view : undefined
+  const self = projected && !members ? account.member : undefined
+  const source = [view, projected, account.viewKey, account.space.id, account.member.id].join('/')
+  const version = [account.revision, generation, reconnect, accessCheck, members].join('/')
+  const [snapshot, set] = useState<{ client: Context['client']; source: string; version: string; data: Directory }>()
+  const [request, setRequest] = useState<{ source: string; version: string; error?: string }>()
+  const error = request?.version === version && request.source === source ? request.error ?? '' : ''
+  const ticket = useRef(0)
+  // A newly read-only account must lose the management projection in the
+  // very first render. Editors keep coordinates, never stale labels.
+  const data = useMemo<Directory | undefined>(() => {
+    if (!snapshot || snapshot.client !== client || snapshot.source !== source) return
+    if (!request && snapshot.version === version) return snapshot.data
+    if (projected) return
     const targets = snapshot.data.targets.map(t => ({ ...t, name: undefined }))
-    return { ...snapshot.data, members: members ? snapshot.data.members : [], targets, scopeLabels: new ScopeLabels(targets) }
-  }, [client, snapshot, version, error, members])
+    return { ...snapshot.data, state: error ? 'failed' : 'checking',
+      members: [], targets, scopeLabels: new ScopeLabels(targets) }
+  }, [client, snapshot, source, version, request, error, projected])
   const reload = useCallback(async () => {
     const id = ++ticket.current
+    setRequest({ source, version })
     try {
-      const [result, list] = await Promise.all([client.call('authorization', undefined),
-        members ? client.call('members', undefined) : Promise.resolve([])])
-      if (ticket.current !== id) return
-      set({ client, version, data: { ...result, members: list, scopeLabels: new ScopeLabels(result.targets) } })
-      setError('')
+      const [result, list] = await Promise.all([
+        projected ? client.call('authorizationView', { page: projected }) : client.call('authorization', undefined),
+        members ? client.call('members', undefined) : Promise.resolve(self ? [self] : []),
+      ])
+      if (ticket.current !== id || client.signal.aborted) return
+      set({ client, source, version, data: { ...result, state: 'ready', members: list, scopeLabels: new ScopeLabels(result.targets) } })
+      setRequest(undefined)
     } catch (err) {
-      if (ticket.current === id && !client.signal.aborted) setError(reason(err))
+      if (ticket.current === id && !client.signal.aborted) setRequest({ source, version, error: reason(err) })
     }
-  }, [client, members, version])
+  }, [client, source, version, projected, members, self])
   useEffect(() => {
     void reload()
     return () => { ticket.current++ }
   }, [reload])
-  return { data, error, reload }
+  const state: Directory['state'] = data?.state ?? (error ? 'failed' : 'checking')
+  return { data, error, state, reload, canWrite: manage && view !== 'effective' }
 }
 
-type Change = { change: RoleChange; impact: ChangeImpact; label: string }
-export function useChange({ client }: Context, data: Directory | undefined, reload: () => Promise<void>, onSaved: (id: string) => void) {
+export function DirectoryCheck({ data, reload }: { data: Directory; reload: () => void }) {
+  if (data.state === 'checking') return <Alert showIcon type="info" role="status" title="正在核对权限目录，请稍候再确认。" />
+  if (data.state === 'failed') return <Alert showIcon type="error" title="权限目录读取失败，请重试或取消。"
+    action={<Button onClick={reload}>重试核对</Button>} />
+  return null
+}
+
+type Change = { change: RoleChange; impact: ChangeImpact; label: string; basis: string }
+// Definitions do not grant the role. Even a one-click save goes through
+// the signed preview so a concurrent revision or approval blocks the write.
+function saveDefinition(data: Directory, { change, impact }: Change) {
+  if (impact.affected.length || impact.members.length || impact.reviews.length) return false
+  if (change.create || change.copy) return true
+  const edit = change.update
+  const role = data.roles.find(r => r.id === edit?.id)
+  return !!edit && !!role && role.state === edit.state && edit.permissions.length === role.permissions.length &&
+    edit.permissions.every(point => role.permissions.includes(point))
+}
+
+export function useChange({ client }: Context, data: Directory | undefined, reload: () => Promise<void>,
+  onSaved: (id: string) => void, unavailable = false) {
+  const writing = useRef(false)
+  const live = useRef<Directory | undefined>(undefined)
+  useLayoutEffect(() => {
+    live.current = unavailable || data?.state !== 'ready' ? undefined : data
+    return () => { live.current = undefined }
+  }, [data, unavailable])
   const trigger = useRef<HTMLElement | null>(null)
   const [prepared, set] = useState<Change>()
   const [busy, pending] = useState(false)
@@ -71,38 +116,53 @@ export function useChange({ client }: Context, data: Directory | undefined, relo
       if (err instanceof Failure && err.status === 409) void reload()
     }
   }
-  async function preview(change: RoleChange, label: string) {
-    if (busy) return
-    trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  async function apply({ change, impact, label }: Change) {
+    const { token, expiresAt } = impact
+    const confirmation = { spaceRevision: change.revision, token, expiresAt }
+    let id: string
+    if (change.createGroup) {
+      id = (await client.call('createGroup', { ...change.createGroup, confirmation })).id
+    } else if (change.updateGroup) {
+      id = (await client.call('updateGroup', { ...change.updateGroup, confirmation })).id
+    } else {
+      const result = await client.call('applyChange', { change, token, expiresAt })
+      id = result.roleId || result.bindingId
+    }
+    if (client.signal.aborted) return
+    set(undefined)
+    notice(label + '已完成' + (change.createGroup || change.updateGroup ? '，已记录审计。' : ''))
+    onSaved(id)
+    await reload()
+  }
+  async function start(action: () => Promise<void>) {
+    if (writing.current || !live.current || client.signal.aborted) return
+    writing.current = true
     pending(true)
     fail('')
     notice('')
-    try {
+    try { await action() } catch (err) { handle(err) } finally {
+      writing.current = false
+      pending(false)
+    }
+  }
+  async function preview(change: RoleChange, label: string) {
+    if (prepared || data?.state !== 'ready' || unavailable) return
+    trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    await start(async () => {
       const impact = await client.call('previewChange', change)
-      set({ change, impact, label })
-    } catch (err) { handle(err) } finally { pending(false) }
+      const plan = { change, impact, label, basis: changeBasis(data, change, impact) }
+      if (saveDefinition(data, plan)) {
+        const current = live.current
+        if (!current || current.revision !== change.revision || plan.basis !== changeBasis(current, change, impact)) {
+          fail('授权目录已变化，请核对当前选择后再保存。')
+          return
+        }
+        await apply(plan)
+      } else if (!client.signal.aborted) set(plan)
+    })
   }
   async function commit() {
-    if (!prepared || busy) return
-    const { change, impact, label } = prepared
-    pending(true)
-    fail('')
-    try {
-      const { token, expiresAt } = impact
-      const confirmation = { spaceRevision: change.revision, token, expiresAt }
-      let id: string
-      if (change.createGroup) {
-        id = (await client.call('createGroup', { ...change.createGroup, confirmation })).id
-      } else if (change.updateGroup) {
-        id = (await client.call('updateGroup', { ...change.updateGroup, confirmation })).id
-      } else {
-        id = (await client.call('applyChange', { change, token, expiresAt })).roleId
-      }
-      set(undefined)
-      notice(label + '已完成' + (change.createGroup || change.updateGroup ? '，已记录审计。' : ''))
-      onSaved(id)
-      await reload()
-    } catch (err) { handle(err) } finally { pending(false) }
+    if (prepared && !blocked) await start(() => apply(prepared))
   }
   function cancel() {
     if (busy) return
@@ -111,7 +171,9 @@ export function useChange({ client }: Context, data: Directory | undefined, relo
   }
   function reset() { set(undefined); fail(''); notice('') }
   const { impact, change } = prepared ?? {}
-  const stale = data?.revision !== change?.revision
+  const stale = prepared && data?.state === 'ready' &&
+    (data.revision !== prepared.change.revision || prepared.basis !== changeBasis(data, prepared.change, prepared.impact))
+  const blocked = busy || unavailable || data?.state !== 'ready' || !!stale || !!error
   const withdrawal = data?.bindings.find(b => b.id === change?.withdraw?.id)
   const group = change?.createGroup ?? data?.groups.find(g => g.id === change?.updateGroup?.id)
   const next = change?.createGroup ?? change?.updateGroup
@@ -145,9 +207,10 @@ export function useChange({ client }: Context, data: Directory | undefined, relo
     withdrawal ? (withdrawal.groupId ? '仅撤回该成员的这条组授权。' : '仅撤回这条直接授权。') + '其他保留授权仍可能提供相同权限。' : ''
   const review = prepared && impact && data && change && <Review open title={prepared.label + ' · 核对影响'}
     action="确认提交" close={cancel} confirm={() => void commit()}
-    disabled={busy || stale || !!error} error={stale ? '授权记录已更新，请取消并重新预览。草稿已保留。' : error}
+    disabled={blocked} error={stale ? '授权记录已更新，请取消并重新预览。草稿已保留。' : error}
     danger={impact.removed.length || impact.reviews.length || change.withdraw ? '变更可能使在途操作失效' :
       impact.added.some(id => data.permissions.some(p => p.id === id && p.risk === 'high')) ? '本次变更包含高风险权限' : undefined}>
+    <DirectoryCheck data={data} reload={reload} />
     {effect && <span>{effect}</span>}
     <Details values={[
       ['角色', change.create?.name ?? change.copy?.name ?? change.update?.name ??
@@ -166,7 +229,7 @@ export function useChange({ client }: Context, data: Directory | undefined, relo
   </Review>
   const feedback = !prepared && error ? <Alert type="error" showIcon title={error} />
     : success ? <Alert showIcon type="success" title={success} closable onClose={reset} /> : null
-  return { preview, busy, feedback, review, reset }
+  return { preview, busy, checking: unavailable || data?.state !== 'ready', feedback, review, reset }
 }
 
 export function ErrorPanel({ error, reload }: { error: string; reload: () => void }) {
