@@ -14,7 +14,7 @@ export async function subscriptionLifecycle(browser, tag) {
     const a = await member(admin, page, url, 'first', '甲')
     const b = await member(admin, peer, url, 'second', '乙')
     const permissions = ['events.read', 'events.subscribe', 'telemetry.read', 'notices.read']
-    await assign(admin, url, a.id, '灯具管理', [...registrarPoints, ...permissions])
+    await assign(admin, url, a.id, '灯具管理', [...registrarPoints, 'nodes.manage', ...permissions])
     await assign(admin, url, b.id, '个人订阅', permissions)
     const type = await api(page, url, 'nodes/types/publish', { definition: { name: '测试灯', kind: 'device', schema: sensorSchema } })
     const lamp = await api(page, url, 'nodes/save', { change: { action: 'create', name: '主灯', typeId: type.id, version: 1, endpoints: [] } })
@@ -72,9 +72,46 @@ export async function subscriptionLifecycle(browser, tag) {
     await done.promise
     assert.equal(await text(page, '1 项有效订阅').count(), 0)
     await text(page, '0 项有效订阅').waitFor()
+
+    // A rename changes the device revision for both the active subscription
+    // and the one still waiting after the module restart.
+    const editor = await browser.newPage()
+    await api(editor, url, 'login', { space: 'east', handle: 'first', password: a.password })
+    const revised = await api(editor, url, 'nodes/save', { change: { action: 'update', id: lamp.id, name: '改名主灯',
+      typeId: lamp.typeId, version: lamp.version, revision: lamp.revision } })
+    for (const actor of [editor, peer]) {
+      const list = await api(actor, url, 'events/subscriptions', {})
+      assert.equal(list.active, 0)
+      assert.equal(list.pending, 1)
+      assert.equal(list.items[0].state, 'changed')
+      assert.equal(list.items[0].previousNodeRevision, lamp.revision)
+      assert.equal(list.items[0].follow.nodeRevision, revised.revision)
+    }
+    await page.setViewportSize({ width: 320, height: 840 })
+    await button(page, '刷新订阅').click()
+    await text(row, '设备修订已从 ' + lamp.revision + ' 变为 ' + revised.revision + '，请重新核对字段。').waitFor()
+    assert.equal(await button(row, '核对恢复').count(), 0)
+    await button(row, '取消订阅').waitFor()
+    await noOverflow(page)
+    await row.getByRole('link', { name: '查看当前字段', exact: true }).click()
+    await button(page, '订阅此字段').waitFor()
+    const target = new URL(page.url()).searchParams
+    assert.equal(target.get('node'), lamp.id)
+    assert.equal(target.get('field'), input.field)
+    assert.equal((await api(peer, url, 'events/subscriptions', {})).active, 0)
+    const update = page.waitForResponse('**/api/v1/events/follow')
+    await button(page, '订阅此字段').click()
+    const response = await update
+    assert.equal(response.status(), 200)
+    assert.deepEqual(response.request().postDataJSON(), { ...theirs.items[0].follow, enabled: true, nodeRevision: revised.revision })
+    assert.equal((await api(peer, url, 'events/subscriptions', {})).active, 1)
+    assert.deepEqual((await api(peer, url, 'events/recovery', {})).items, [])
+    assert.equal((await api(editor, url, 'events/subscriptions', {})).active, 0)
+    await noOverflow(page)
+    await editor.close()
     await page.close()
     await peer.close()
     await admin.close()
-    console.log('Subscriptions: module disable and explicit owner restore, manual cancellation, account isolation passed')
+    console.log('Subscriptions: module disable and explicit owner restore, manual cancellation, account isolation and changed revision passed')
   }, run => run('setup-code'), tag, { devices: true })
 }
