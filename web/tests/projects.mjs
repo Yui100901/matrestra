@@ -147,7 +147,8 @@ for (const tag of ['projects', 'complete']) {
       await acknowledge(editor, '/projects/review')
       await text(editor, '已删除项目，共享资源已保留').waitFor()
       assert.equal((await api(editor, url, 'projects/search', {})).total, 0)
-      await editor.getByText(/请重新选择项目/).waitFor()
+      await button(editor, '创建第一个项目').waitFor()
+      assert.equal(await editor.getByText(/请重新选择项目/).count(), 0)
       assert.equal(await button(editor, '预览删除').count(), 0)
       await assign(admin, url, user.id, '配置发布员', ['projects.read', 'projects.settings', 'projects.settings_edit',
         'projects.defaults', 'projects.defaults_edit'])
