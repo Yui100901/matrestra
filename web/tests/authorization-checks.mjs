@@ -19,27 +19,39 @@ export async function observeDirectory(page) {
 const path = '**/api/v1/iam/authorization'
 export const recheck = page => page.evaluate(() => window.recheckAuthorization())
 
-// Delay just one parsed response. A subsequent request can fail while the
-// older successful response, including its display names, is still pending.
-export async function pauseResponse(page, suffix) {
-  await page.evaluate(path => {
+// Delay one parsed response unless the test explicitly needs multiple
+// in-flight reads. Keep their complete bodies inside the browser.
+export async function pauseResponse(page, suffix, { all = false } = {}) {
+  await page.evaluate(({ path, all }) => {
     const json = Response.prototype.json
-    Response.prototype.json = async function () {
+    const held = []
+    function finish(keep = 0) {
+      if (Response.prototype.json === intercept) Response.prototype.json = json
+      for (const release of held.splice(keep)) release()
+      finish.count = held.length
+      if (!held.length) delete window.finishInspection
+    }
+    async function intercept() {
       if (!this.url.endsWith(path)) return json.call(this)
-      Response.prototype.json = json
+      if (!all) Response.prototype.json = json
       const result = await json.call(this)
-      await new Promise(done => { window.finishInspection = done })
-      delete window.finishInspection
+      if (all && Response.prototype.json !== intercept) return result
+      await new Promise(done => {
+        held.push(done)
+        finish.count = held.length
+        window.finishInspection = finish
+      })
       return result
     }
-  }, suffix)
+    Response.prototype.json = intercept
+  }, { path: suffix, all })
 }
 
-export async function resumeResponse(page) {
-  await page.evaluate(() => {
-    window.finishInspection()
+export async function resumeResponse(page, keep = 0) {
+  await page.evaluate(count => {
+    window.finishInspection(count)
     return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
-  })
+  }, keep)
 }
 
 // A real directory check can start between any two reads of the dialog.
