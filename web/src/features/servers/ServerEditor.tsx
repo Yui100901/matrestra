@@ -15,6 +15,7 @@ import css from './Servers.module.css'
 
 type Props = {
   client: Client
+  seeSSH: boolean
   server?: Server
   endpoint?: NodeEndpoint
   remove?: boolean
@@ -27,7 +28,7 @@ function updateEndpoint(list: NodeEndpoint[], value?: NodeEndpoint) {
   return value.id ? list.map(v => v.id === value.id ? value : v) : [...list, value]
 }
 
-export default function ServerEditor({ client, server, endpoint, remove, close, saved }: Props) {
+export default function ServerEditor({ client, seeSSH, server, endpoint, remove, close, saved }: Props) {
   const [requestId, request] = useState(newRequestId)
   const [name, rename] = useState(server?.name ?? '')
   const [endpoints, edit] = useState(() => updateEndpoint(server?.endpoints ?? [], endpoint))
@@ -118,7 +119,7 @@ export default function ServerEditor({ client, server, endpoint, remove, close, 
         value={profile.tags} placeholder="输入后按回车，可使用逗号分隔" onChange={tags => describe({ ...profile, tags })} /></div>
       <label className={s.field}>说明<Input.TextArea aria-label="服务器说明" maxLength={500} rows={2} value={profile.description}
         onChange={e => describe({ ...profile, description: e.target.value })} placeholder="用途、位置或维护人，请勿填写密码" /></label>
-      {!server && <span className={s.muted}>保存后可在 SSH 接入中选择登录用户和凭据，核验主机指纹并测试连接。</span>}
+      {!server && seeSSH && <span className={s.muted}>保存后可在 SSH 接入中选择登录用户和凭据，核对指纹并测试连接。</span>}
     </div>
   </Modal>
 }

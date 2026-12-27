@@ -197,7 +197,7 @@ export default function Servers(context: Context) {
           </div>
         </>}
     </>}
-    {edit && <ServerEditor {...edit} client={client} close={close} saved={(n, more) => {
+    {edit && <ServerEditor {...edit} client={client} seeSSH={seeSSH} close={close} saved={(n, more) => {
       refresh()
       if (more) return
       close()

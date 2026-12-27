@@ -74,7 +74,7 @@ export default function ServerDetail({ context, server, groups, status, manage, 
         {has(account, 'ops.configure') && <PageLink to="ops" params={{ settings: id }} label="运维设置" />}
         <PageLink to="ops" params={{ nodes: id, kind: 'read' }} label="读取配置文件" />
         <PageLink to="ops" params={{ nodes: id, kind: 'write' }} label="下发文件" />
-        <PageLink to="ops" params={{ nodes: id, kind: 'command' }} label="分批运维" />
+        <PageLink to="ops" params={{ nodes: id, kind: 'command' }} label="执行运维命令" />
       </div>}
       {SSH && (tab === 'ssh' || tab === 'overview' || tab === 'ops' && canOperate) &&
         (detail.error || detail.data && !selected ? <Alert type="warning" title={detail.error || '服务器已更新，请刷新后重新核对。'}
