@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { checkAssignmentReturn, checkBoundAssignment } from './assignment-return.mjs'
+import { checkAssignmentReturn, checkAssignmentSearch, checkBoundAssignment } from './assignment-return.mjs'
 import { api, assign, button, check, choose, enable, field, member as register, noOverflow, text, whole } from './live.mjs'
 import { observeDirectory, checkWhileReading } from './authorization-checks.mjs'
 import { limitStatus, nextChange } from '../src/features/authorization/limitStatus.ts'
@@ -176,8 +176,11 @@ export async function delegationFilters(admin, trial, url, inspector, scope) {
   await page.getByRole('region', { name: '分配委派上限' }).waitFor()
   assert.equal(new URL(page.url()).search, '?create=1')
   assert.equal(await search.count(), 0)
+  await checkAssignmentSearch(page, '目标成员', member, '核对委派')
   await choose(page, '目标成员', member)
-  await choose(page, '业务权限点', '向单台设备发送动作 · actions.run v1')
+  const permission = '向单台设备发送动作 · actions.run v1'
+  await checkAssignmentSearch(page, '业务权限点', permission, '核对委派')
+  await choose(page, '业务权限点', permission)
   const all = check(page, '全空间范围（包括未来资源）')
   await all.check()
   await field(page, '结束时间').fill('2099-12-31T12:00')

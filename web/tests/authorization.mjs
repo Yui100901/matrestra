@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { checkAssignmentReturn, checkBoundAssignment } from './assignment-return.mjs'
+import { checkAssignmentReturn, checkAssignmentSearch, checkBoundAssignment } from './assignment-return.mjs'
 import { launch, withHost } from './runtime.mjs'
 import { auditMatches } from './audit-matches.mjs'
 import { whole, api, assign, bootstrap, member, enable, button, box, text, check, field, choose, noOverflow, settledDialog } from './live.mjs'
@@ -172,7 +172,9 @@ try {
     async function grant(role, project, node, resource) {
       await button(admin, '分配角色').click()
       assert.equal(await field(assignment, '开始时间').inputValue(), '')
+      if (project === 'A') await checkAssignmentSearch(admin, '成员', '协作成员 · reader', '预览授权')
       await choose(admin, '成员', '协作成员 · reader')
+      if (project === 'B') await checkAssignmentSearch(admin, '角色', role, '预览授权')
       await choose(admin, '角色', role)
       if (project === 'A') {
         await choose(admin, '项目', 'B')
