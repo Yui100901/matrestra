@@ -45,6 +45,7 @@ type TargetPage struct {
 	Services     []ProjectService `json:"services"`
 	Targets      []DeployTarget   `json:"targets"`
 	CanConfigure bool             `json:"canConfigure"`
+	CanExecute   bool             `json:"canExecute"`
 	CanDeploy    bool             `json:"canDeploy"`
 	CanReconcile bool             `json:"canReconcile"`
 }

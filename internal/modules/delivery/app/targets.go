@@ -198,6 +198,7 @@ func (s *Service) Targets(ctx context.Context, in api.ProjectRef) (api.TargetPag
 		if err != nil {
 			return err
 		}
+		out.CanExecute = s.Demand(ctx, tx, "delivery.execute", sc) == nil
 		out.CanDeploy = s.Demand(ctx, tx, "delivery.deploy", sc) == nil
 		out.CanReconcile = s.Demand(ctx, tx, "delivery.reconcile", sc) == nil
 		rows, err := tx.QueryContext(ctx, `SELECT snapshot FROM delivery_targets p WHERE space_id=? AND project_id=? AND revision=(SELECT MAX(revision) FROM delivery_targets WHERE space_id=p.space_id AND id=p.id) ORDER BY id`, a.Space, in.ID)

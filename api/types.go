@@ -85,6 +85,8 @@ var Endpoints = []Endpoint{
 	{"releaseDetail", "POST", "/api/v1/delivery/releases/detail", ReleaseDetail{}, ReleaseRef{}},
 	{"releaseList", "POST", "/api/v1/delivery/releases", ReleasePage{}, ReleaseQuery{}},
 
+	{"deliveryProductDefinitions", "POST", "/api/v1/delivery/products", ProductDefinitions{}, ProjectRef{}},
+	{"deliveryProductApply", "POST", "/api/v1/delivery/products/apply", ProductDefinition{}, ProductDefinition{}},
 	{"projectServiceApply", "POST", "/api/v1/delivery/services/apply", ProjectService{}, ProjectService{}},
 	{"deployTargets", "POST", "/api/v1/delivery/targets", TargetPage{}, ProjectRef{}},
 	{"targetPreview", "POST", "/api/v1/delivery/targets/preview", TargetImpact{}, DeployConfig{}},

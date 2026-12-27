@@ -16,7 +16,7 @@
     "delivery_profiles", "delivery_builds", "delivery_artifacts", "delivery_checks", "delivery_holds",
     "delivery_targets", "delivery_plans", "delivery_deployments", "delivery_mutex", "delivery_live",
     "delivery_releases", "delivery_decisions", "delivery_release_log", "delivery_verified",
-    "delivery_migrations", "delivery_handover", "delivery_services", "delivery_settings", "delivery_origins"
+    "delivery_migrations", "delivery_handover", "delivery_services", "delivery_product_definitions", "delivery_settings", "delivery_origins"
   ],
   "permissions": [
     {"id":"delivery.migrate","label":"盘点迁移作业与核对双跑结果","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["delivery.artifacts"]},

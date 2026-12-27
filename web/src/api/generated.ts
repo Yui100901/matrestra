@@ -1089,6 +1089,20 @@ export interface ReleaseQuery {
   projectId: string;
   offset: number;
 }
+export interface ProductDefinition {
+  projectId: string;
+  product: BuildProduct;
+  description: string;
+  revision: number;
+  remove?: boolean;
+}
+export interface ProductDefinitions {
+  items: Array<ProductDefinition>;
+  canManage: boolean;
+}
+export interface ProjectRef {
+  id: string;
+}
 export interface ProjectService {
   projectId: string;
   service: string;
@@ -1099,11 +1113,9 @@ export interface TargetPage {
   services: Array<ProjectService>;
   targets: Array<DeployTarget>;
   canConfigure: boolean;
+  canExecute: boolean;
   canDeploy: boolean;
   canReconcile: boolean;
-}
-export interface ProjectRef {
-  id: string;
 }
 export interface TargetImpact {
   target: DeployTarget;
@@ -4564,6 +4576,8 @@ export interface Requests {
   releaseApply: ReleaseApply;
   releaseDetail: ReleaseRef;
   releaseList: ReleaseQuery;
+  deliveryProductDefinitions: ProjectRef;
+  deliveryProductApply: ProductDefinition;
   projectServiceApply: ProjectService;
   deployTargets: ProjectRef;
   targetPreview: DeployConfig;
@@ -4921,6 +4935,8 @@ export interface Responses {
   releaseApply: ProductionRelease;
   releaseDetail: ReleaseDetail;
   releaseList: ReleasePage;
+  deliveryProductDefinitions: ProductDefinitions;
+  deliveryProductApply: ProductDefinition;
   projectServiceApply: ProjectService;
   deployTargets: TargetPage;
   targetPreview: TargetImpact;
@@ -5278,6 +5294,8 @@ export const endpoints = {
   releaseApply: { method: "POST", path: "/api/v1/delivery/releases/apply" }, // ProductionRelease
   releaseDetail: { method: "POST", path: "/api/v1/delivery/releases/detail" }, // ReleaseDetail
   releaseList: { method: "POST", path: "/api/v1/delivery/releases" }, // ReleasePage
+  deliveryProductDefinitions: { method: "POST", path: "/api/v1/delivery/products" }, // ProductDefinitions
+  deliveryProductApply: { method: "POST", path: "/api/v1/delivery/products/apply" }, // ProductDefinition
   projectServiceApply: { method: "POST", path: "/api/v1/delivery/services/apply" }, // ProjectService
   deployTargets: { method: "POST", path: "/api/v1/delivery/targets" }, // TargetPage
   targetPreview: { method: "POST", path: "/api/v1/delivery/targets/preview" }, // TargetImpact
