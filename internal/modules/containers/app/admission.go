@@ -57,7 +57,7 @@ func (s *Service) bind(ctx context.Context, tx *sql.Tx, a access.Subject, ref ap
 		machine.Binding.NodeID != v.Machine.Target || v.Machine.ProjectID != v.ProjectID {
 		return b, Policy{}, access.ErrDenied
 	}
-	host, p, err := s.host(a.Space, v)
+	host, p, err := s.host(ctx, tx, a.Space, v)
 	if err != nil {
 		return b, p, err
 	}

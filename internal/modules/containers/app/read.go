@@ -33,7 +33,7 @@ func (s *Service) List(ctx context.Context, in api.ContainerQuery) (api.Containe
 		out.CanRestore = s.Demand(ctx, tx, "containers.restore", sc) == nil
 		out.CanImage = s.Demand(ctx, tx, "containers.image", sc) == nil
 		for _, v := range targets.Targets {
-			if host, _, err := s.host(a.Space, v); err == nil && host.ProjectID == in.ProjectID {
+			if host, _, err := s.host(ctx, tx, a.Space, v); err == nil && host.ProjectID == in.ProjectID {
 				out.Targets = append(out.Targets, host)
 			}
 		}

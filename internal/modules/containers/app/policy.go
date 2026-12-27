@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"os"
@@ -112,8 +113,22 @@ func Policies(raw string) ([]Policy, error) {
 	return list, nil
 }
 
-func (s *Service) host(space string, t api.DeployTarget) (api.ContainerHost, Policy, error) {
-	for _, p := range s.Policies {
+func (s *Service) host(ctx context.Context, tx *sql.Tx, space string, t api.DeployTarget) (api.ContainerHost, Policy, error) {
+	policies := s.Policies
+	var db Policy
+	err := tx.QueryRowContext(ctx, "SELECT project_id,engine,platform FROM containers_hosts WHERE space_id=? AND fingerprint=?", space, t.Fingerprint).Scan(&db.Project, &db.Engine, &db.Platform)
+	if err == nil {
+		for _, p := range policies {
+			if p.Fingerprint == t.Fingerprint || p.Engine == db.Engine {
+				return api.ContainerHost{}, Policy{}, access.ErrConflict
+			}
+		}
+		db.Space, db.Fingerprint, db.Socket, db.Revision = space, t.Fingerprint, "/var/run/docker.sock", 1
+		policies = []Policy{db}
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return api.ContainerHost{}, Policy{}, err
+	}
+	for _, p := range policies {
 		if p.Space != space || p.Project != t.ProjectID || p.Fingerprint != t.Fingerprint {
 			continue
 		}

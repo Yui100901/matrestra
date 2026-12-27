@@ -61,6 +61,7 @@ type SSHConnect func(context.Context, access.Subject, remote.Target, Guard, func
 type Connect func(context.Context, access.Subject, remote.Target, Policy, Guard, func(Engine) error) error
 
 type Service struct {
+	Discover SSHConnect
 	access.Runtime
 	Policies []Policy
 	Project  func(context.Context, *sql.Tx, string, string) (api.Project, error)
@@ -83,7 +84,7 @@ func New(rt access.Runtime, key []byte, policies []Policy, connect SSHConnect) (
 	if err != nil {
 		return nil, err
 	}
-	s := &Service{Runtime: rt, Policies: policies, box: box}
+	s := &Service{Runtime: rt, Policies: policies, box: box, Discover: connect}
 	s.Connect = func(ctx context.Context, a access.Subject, t remote.Target, p Policy, guard Guard, do func(Engine) error) error {
 		return connect(ctx, a, t, guard, func(client *ssh.Client) error {
 			e, err := engine.Open(ctx, p.Socket, client.DialContext, engine.Identity{ID: p.Engine, Platform: p.Platform}, func(ctx context.Context) error {

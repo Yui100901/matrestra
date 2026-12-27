@@ -44,13 +44,7 @@ func Open(ctx context.Context, socket string, dial Dial, expected Identity, guar
 	if !ValidSocket(socket) || dial == nil || expected.ID == "" || !domain.Platform(expected.Platform) || guard == nil {
 		return nil, ErrEndpoint
 	}
-	tr := &http.Transport{
-		DialContext:        func(ctx context.Context, _, _ string) (net.Conn, error) { return dial(ctx, "unix", socket) },
-		DisableCompression: true, MaxIdleConnsPerHost: 1, IdleConnTimeout: 15 * time.Second,
-	}
-	c := &Client{host: expected, guard: guard, http: &http.Client{
-		Transport: tr, Timeout: 2 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}}
+	c := newClient(socket, dial, expected, guard)
 	if err := c.check(ctx); err != nil {
 		c.Close()
 		return nil, err
@@ -58,13 +52,38 @@ func Open(ctx context.Context, socket string, dial Dial, expected Identity, guar
 	return c, nil
 }
 
+func newClient(socket string, dial Dial, expected Identity, guard Guard) *Client {
+	tr := &http.Transport{
+		DialContext:        func(ctx context.Context, _, _ string) (net.Conn, error) { return dial(ctx, "unix", socket) },
+		DisableCompression: true, MaxIdleConnsPerHost: 1, IdleConnTimeout: 15 * time.Second,
+	}
+	return &Client{host: expected, guard: guard, http: &http.Client{
+		Transport: tr, Timeout: 2 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}}
+}
+
 func (c *Client) Close()             { c.http.CloseIdleConnections() }
 func (c *Client) Identity() Identity { return c.host }
 
 func (c *Client) check(ctx context.Context) error {
+	id, err := c.identify(ctx)
+	if err != nil || id != c.host {
+		return ErrEndpoint
+	}
+	return nil
+}
+
+// Discover uses the same fixed Engine endpoint as Open. It never mutates the daemon.
+func Discover(ctx context.Context, dial Dial) (Identity, error) {
+	c := newClient("/var/run/docker.sock", dial, Identity{}, nil)
+	defer c.Close()
+	return c.identify(ctx)
+}
+
+func (c *Client) identify(ctx context.Context) (Identity, error) {
 	var info struct{ ID, OSType, Architecture string }
 	if c.read(ctx, "/info", &info) != nil {
-		return ErrEndpoint
+		return Identity{}, ErrEndpoint
 	}
 	switch info.Architecture {
 	case "x86_64":
@@ -72,10 +91,7 @@ func (c *Client) check(ctx context.Context) error {
 	case "aarch64":
 		info.Architecture = "arm64"
 	}
-	if info.ID != c.host.ID || info.OSType+"/"+info.Architecture != c.host.Platform {
-		return ErrEndpoint
-	}
-	return nil
+	return Identity{ID: info.ID, Platform: info.OSType + "/" + info.Architecture}, nil
 }
 
 // All mutating requests check both the live daemon and caller's admission.
