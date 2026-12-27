@@ -2110,6 +2110,8 @@ export interface Product {
   minimum: string;
   grace: boolean;
   features: Array<ProductFeature>;
+  latestPublished?: string;
+  activeInstallations?: number;
 }
 export interface Release {
   id: string;
