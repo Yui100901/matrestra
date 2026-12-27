@@ -1,0 +1,281 @@
+import assert from 'node:assert/strict'
+import { launch, withHost } from './runtime.mjs'
+import { api, assign, bootstrap, button, enable, field, identifier, member, noOverflow, secret, settledDialog, text } from './live.mjs'
+
+const link = (page, name) => page.getByRole('link', { name, exact: true })
+const group = (page, name) => page.getByRole('group', { name, exact: true })
+const heading = (page, name) => page.getByRole('heading', { name, exact: true })
+const browser = await launch()
+try {
+  await withHost('dist', async (url, code) => {
+    const admin = await browser.newPage()
+    const readers = await browser.newContext({ viewport: { width: 320, height: 800 } })
+    const viewer = await readers.newPage()
+    const errors = []
+    for (const p of [admin, viewer]) {
+      p.on('pageerror', e => errors.push(e.name))
+      p.setDefaultTimeout(20000)
+    }
+    const owner = await bootstrap(admin, url, code)
+    await enable(admin, url, 'notes')
+    const east = await api(admin, url, 'me')
+    const target = await member(admin, await browser.newPage(), url, 'staff-zz', '同名同事')
+    const operator = await member(admin, viewer, url, 'manager', '目录维护员')
+    for (let n = 0; n < 10; n++) {
+      await api(admin, url, 'iam/members', {
+        handle: 'staff-0' + n, displayName: '同名同事', kind: 'automation', initialPassword: '',
+      })
+    }
+    const binding = await assign(admin, url, target.id, '东区日志查阅', ['notes.logs'])
+    const directory = await assign(admin, url, operator.id, '仅维护目录', ['iam.members'])
+    const revoke = b => api(admin, url, 'iam/bindings/revoke', { id: b.id, revision: b.revision })
+    const members = url + '/console/members'
+    const detail = members + '?member=' + target.id
+    const auth = group(admin, '东区日志查阅')
+    const row = group(admin, target.handle)
+    for (const width of [1440, 390, 320]) {
+      await admin.setViewportSize({ width, height: 800 })
+      await admin.goto(members)
+      await field(admin, '搜索成员').fill('同名同事')
+      await text(admin, '成员列表 · 11').waitFor()
+      assert.equal(await row.count(), 0)
+      await admin.locator('.ant-pagination-next button').click()
+      await link(row, '查看成员').press('Enter')
+      await admin.waitForURL(detail)
+      await identifier(admin, target.id).waitFor()
+      await text(auth, '授权中').waitFor()
+      await noOverflow(admin)
+      await link(auth, '查看角色').press('Enter')
+      await field(admin, '搜索权限').waitFor()
+      assert.equal(new URL(admin.url()).searchParams.get('role'), binding.roleId)
+      await admin.goBack()
+      await admin.waitForURL(detail)
+      await auth.and(admin.locator(':focus')).waitFor()
+      await link(row, '试算此成员').press('Enter')
+      await button(admin, '试算权限').click()
+      assert.equal(new URL(admin.url()).searchParams.get('member'), target.id)
+      await field(admin, '筛选有效权限').waitFor()
+      await button(admin, '返回成员管理').click()
+      await identifier(admin, target.id).waitFor()
+      await row.and(admin.locator(':focus')).waitFor()
+      if (width === 320) {
+        // Saving inside this visit must retain the list visit behind it.
+        await button(row, '修改显示名称').click()
+        const rename = await settledDialog(admin, { name: '修改显示名称' })
+        await field(rename, '新名称').fill('同名同事复核')
+        await button(rename, '保存名称').click()
+        await text(row, '同名同事复核').waitFor()
+      }
+      await admin.goBack()
+      await row.and(admin.locator(':focus')).waitFor()
+      assert.equal(await field(admin, '搜索成员').inputValue(), '同名同事')
+      assert.equal(await admin.locator('[data-list-row]').count(), 3)
+      await noOverflow(admin)
+      assert.equal(await admin.evaluate(() => JSON.stringify(history.state).includes('同名同事')), false)
+      console.log('Member details, role, simulation and return focus passed at', width)
+    }
+
+    // An enabled member can still be restricted to an initial password
+    // change. Never send a preview for such a member, even via a deep link.
+    const initial = secret()
+    const pending = await api(admin, url, 'iam/members', {
+      handle: 'pending', displayName: '新成员', kind: 'person', initialPassword: initial,
+    })
+    assert.equal(pending.passwordChangeRequired, true)
+    const queries = []
+    const preview = request => {
+      if (request.url().endsWith('/iam/effective-permissions/preview')) queries.push(request.postDataJSON().memberId)
+    }
+    admin.on('request', preview)
+    await admin.goto(url + '/console/effective?member=' + pending.id)
+    const notice = text(admin, '等待成员修改临时密码，完成后才能试算权限')
+    await notice.waitFor()
+    assert.ok(await button(admin, '试算权限').isDisabled())
+    await admin.goto(members + '?member=' + pending.id)
+    await notice.waitFor()
+    await text(admin, '待改密').waitFor()
+    await text(admin, '暂无授权记录').waitFor()
+    assert.equal(await link(admin, '试算此成员').count(), 0)
+    assert.deepEqual(queries, [])
+    await api(admin, url, 'iam/effective-permissions/preview', { memberId: pending.id }, 403)
+    const first = await browser.newPage()
+    await api(first, url, 'login', { space: 'east', handle: pending.handle, password: initial })
+    await api(first, url, 'me/password', { current: initial, next: secret() })
+    await text(admin, '已启用').waitFor()
+    await link(admin, '试算此成员').waitFor()
+    await text(admin, '空间权限 0 项 · 可见资源 0 项').waitFor()
+    assert.ok(queries.length > 0 && queries.every(id => id === pending.id))
+    assert.equal(await notice.count(), 0)
+    admin.off('request', preview)
+    await first.close()
+    console.log('Mandatory password change gated previews and updated the open profile on completion')
+
+    const reads = []
+    viewer.on('request', r => {
+      const path = new URL(r.url()).pathname
+      if (/^\/api\/v1\/iam\/(authorization|effective-permissions)/.test(path)) reads.push(path)
+    })
+    await viewer.goto(detail)
+    await text(viewer, '当前权限仅可维护成员资料，无法查看角色与有效权限').waitFor()
+    for (const name of ['查看授权', '试算此成员', '所属空间', '查看委派上限', '管理我的会话']) {
+      assert.equal(await link(viewer, name).count(), 0)
+    }
+    assert.equal(await button(viewer, '重置密码').count(), 0)
+    assert.equal(await text(viewer, '东区日志查阅').count(), 0)
+    assert.deepEqual(reads, [])
+    const access = await assign(admin, url, operator.id, '单项授权查询', ['iam.grants_read'])
+    await text(viewer, '东区日志查阅').waitFor()
+    assert.equal(await link(viewer, '查看角色').count(), 0)
+    assert.equal(await link(viewer, '试算此成员').count(), 0)
+    assert.ok(reads.length > 0 && reads.every(path => path.endsWith('/authorization/view')))
+    await revoke(access)
+    await text(viewer, '当前权限仅可维护成员资料，无法查看角色与有效权限').waitFor()
+    assert.equal(await text(viewer, '东区日志查阅').count(), 0)
+    // A delayed event for a previous save can arrive during the next add.
+    // Keep the draft if the operator still has access, refresh the roster,
+    // and unmount both the create and the detail dialog on revocation.
+    const draft = await readers.newPage()
+    draft.on('pageerror', e => errors.push(e.name))
+    draft.setDefaultTimeout(15000)
+    await draft.goto(members)
+    await field(draft, '搜索成员').fill('added-live')
+    await button(draft, '添加成员').click()
+    const editor = await settledDialog(draft, { name: '添加成员' })
+    await field(editor, '账号').fill('pending-next')
+    await api(admin, url, 'iam/members', {
+      handle: 'added-live', displayName: '另一个会话添加的成员', kind: 'automation', initialPassword: '',
+    })
+    await text(draft, '另一个会话添加的成员').waitFor()
+    assert.equal(await field(editor, '账号').inputValue(), 'pending-next')
+    await button(viewer, '禁用').click()
+    await button(viewer, '确认禁用').waitFor()
+    await revoke(directory)
+    await text(viewer, '没有访问权限').waitFor()
+    assert.equal(await button(viewer, '确认禁用').count(), 0)
+    await text(draft, '没有访问权限').waitFor()
+    assert.equal(await editor.count(), 0)
+    assert.equal(await text(draft, '另一个会话添加的成员').count(), 0)
+    await draft.close()
+    assert.ok((await api(admin, url, 'iam/members')).find(m => m.id === target.id).enabled)
+
+    await admin.goto(detail)
+    await text(auth, '授权中').waitFor()
+    await revoke(binding)
+    await text(auth, '已撤回').waitFor()
+    await admin.goto(members + '?member=' + east.member.id)
+    await link(admin, '管理我的会话').click()
+    await text(admin, '当前会话').waitFor()
+    await admin.goto(detail + '&member=' + target.id)
+    await text(admin, '该成员不可用，请重新选择').waitFor()
+    assert.equal(await button(admin, '禁用').count(), 0)
+
+    const west = await api(admin, url, 'spaces', { name: east.space.name, slug: 'west' })
+    const peer = await browser.newPage()
+    await api(peer, url, 'login', { ...owner, space: west.slug })
+    const twin = await api(peer, url, 'iam/members', {
+      handle: target.handle, displayName: target.displayName, kind: 'device', initialPassword: '',
+    })
+    await admin.goto(members + '?member=' + twin.id)
+    await text(admin, '该成员不可用，请重新选择').waitFor()
+    await admin.goto(url + '/console/spaces?space=' + west.id + '&space=' + east.space.id)
+    await text(admin, '该空间不可用，请重新选择').waitFor()
+    assert.equal(await button(admin, '切换到此空间').count(), 0)
+    await admin.goto(url + '/console/spaces')
+    assert.equal(await field(admin, '空间名称').count(), 0)
+    const westRow = group(admin, west.slug)
+    await field(admin, '搜索空间').fill(west.slug)
+    await link(westRow, '查看空间').press('Enter')
+    await text(admin, '空间成员 · 2').waitFor()
+    await row.waitFor()
+    await identifier(admin, west.id).waitFor()
+    assert.equal(await link(admin, '查看成员').count(), 0)
+    assert.equal((await api(admin, url, 'me')).viewKey, east.viewKey)
+    await field(admin, '搜索空间成员').fill(target.handle)
+    await button(admin, '重命名').click()
+    const renameSpace = await settledDialog(admin, { name: '空间重命名' })
+    await field(renameSpace, '新名称').fill('西区复核')
+    await button(renameSpace, '保存名称').click()
+    await text(admin, '西区复核 · west').waitFor()
+    assert.equal(await field(admin, '搜索空间成员').inputValue(), target.handle)
+    assert.equal((await api(admin, url, 'me')).viewKey, east.viewKey)
+    await noOverflow(admin)
+    await admin.goBack()
+    await westRow.and(admin.locator(':focus')).waitFor()
+    await text(westRow, '西区复核').waitFor()
+    assert.equal(await field(admin, '搜索空间').inputValue(), west.slug)
+    await link(westRow, '查看空间').click()
+    await button(admin, '切换到此空间').click()
+    await heading(admin, '工作台').waitFor()
+    const active = await api(admin, url, 'me')
+    assert.equal(active.space.id, west.id)
+    assert.notEqual(active.viewKey, east.viewKey)
+    await admin.goto(detail)
+    await text(admin, '该成员不可用，请重新选择').waitFor()
+    await admin.goto(members + '?member=' + twin.id)
+    await identifier(admin, twin.id).waitFor()
+    assert.equal(await text(admin, '东区日志查阅').count(), 0)
+    await noOverflow(admin)
+    // Revoke the viewer's administration in the inspected space. The
+    // currently logged-in space is deliberately untouched throughout.
+    const monitor = await browser.newPage({ viewport: { width: 390, height: 844 } })
+    monitor.on('pageerror', e => errors.push(e.name))
+    await api(monitor, url, 'login', owner)
+    const keep = await browser.newPage()
+    const second = await member(peer, keep, url, 'west-admin', '西区管理员', 'west')
+    const targetAccess = await api(peer, url, 'iam/authorization')
+    const local = targetAccess.roles.find(r => r.builtin === 'space_admin')
+    const b = targetAccess.bindings.find(b => !b.revoked && b.roleId === local.id && b.memberId === active.member.id)
+    const makeAdmin = (p, memberId) => api(p, url, 'iam/bindings', {
+      memberId, roleId: local.id, roleRevision: local.revision, scopes: b.scopes,
+    })
+    await makeAdmin(peer, second.id)
+    await monitor.goto(url + '/console/spaces?space=' + west.id)
+    await text(monitor, '空间成员 · 3').waitFor()
+    await group(monitor, target.handle).waitFor()
+    const viewKey = (await api(monitor, url, 'me')).viewKey
+    await api(keep, url, 'iam/bindings/revoke', { id: b.id, revision: b.revision })
+    await text(monitor, '当前权限不能查看此空间的成员目录').waitFor()
+    assert.equal(await group(monitor, target.handle).count(), 0)
+    assert.equal(await button(monitor, '重命名').count(), 0)
+    assert.equal(await text(monitor, '空间成员 · 3').count(), 0)
+    await makeAdmin(keep, active.member.id)
+    await group(monitor, target.handle).waitFor()
+    const current = (await api(keep, url, 'iam/members')).find(m => m.id === active.member.id)
+    await api(keep, url, 'iam/members/status', { id: current.id, revision: current.revision, enabled: false })
+    await text(monitor, '该空间不可用，请重新选择').waitFor()
+    await button(monitor, '切换到此空间').waitFor({ state: 'detached' })
+    assert.equal(await group(monitor, target.handle).count(), 0)
+    assert.equal((await api(monitor, url, 'me')).viewKey, viewKey)
+    await monitor.close()
+    await keep.close()
+    console.log('Target-side grant loss, reacquisition and membership removal invalidated the open directory')
+
+    // An interruption within one session may preserve a draft. A replacement
+    // cookie for the same user and tenant must discard that draft instead.
+    const reconnect = await browser.newPage()
+    reconnect.on('pageerror', e => errors.push(e.name))
+    await api(reconnect, url, 'login', owner)
+    await reconnect.route('**/api/v1/me/events', route => route.fulfill({ status: 204 }))
+    await reconnect.goto(url + '/console/delegation')
+    await button(reconnect, '分配委派上限').click()
+    const end = field(reconnect, '结束时间')
+    const retry = button(reconnect, '重试连接')
+    await end.fill('2099-12-31T12:00')
+    for (const replace of [false, true]) {
+      await reconnect.context().setOffline(true)
+      await retry.waitFor()
+      await reconnect.context().setOffline(false)
+      if (replace) await api(reconnect, url, 'login', owner)
+      await retry.click()
+      await retry.waitFor({ state: 'hidden' })
+      await end.waitFor()
+      assert.equal(await end.inputValue(), replace ? '' : '2099-12-31T12:00')
+    }
+    await reconnect.close()
+    console.log('Only the original signed-in session retained its delegation draft')
+    assert.deepEqual(errors, [])
+    console.log('Authorized member projection, pending revocation, namesakes and explicit space switch passed')
+  }, run => run('setup-code'), 'lab_full')
+} finally {
+  await browser.close()
+}

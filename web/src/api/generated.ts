@@ -3547,6 +3547,7 @@ export interface Login {
   password: string;
 }
 export interface Member {
+  passwordChangeRequired?: boolean;
   canResetPassword?: boolean;
   installationRoot: boolean;
   id: string;
@@ -3593,6 +3594,15 @@ export interface RenameSpace {
   id: string;
   previous: string;
   name: string;
+}
+export interface SpaceDetail {
+  space: Space;
+  canRename: boolean;
+  canListMembers: boolean;
+  members: Array<Member>;
+}
+export interface SpaceDetailQuery {
+  id: string;
 }
 export interface CreateSpace {
   slug: string;
@@ -3690,6 +3700,7 @@ export interface PermissionLabel {
   label: string;
 }
 export interface Capabilities {
+  spaceValidUntil?: number;
   memberId: string;
   revision: number;
   permissions: Array<string>;
@@ -4283,6 +4294,7 @@ export interface Requests {
   revoke: RevokeSession;
   switchSpace: SwitchSpace;
   renameSpace: RenameSpace;
+  spaceDetail: SpaceDetailQuery;
   createSpace: CreateSpace;
   audit: undefined;
   auditSearch: AuditQuery;
@@ -4603,6 +4615,7 @@ export interface Responses {
   revoke: Done;
   switchSpace: Done;
   renameSpace: Done;
+  spaceDetail: SpaceDetail;
   createSpace: Space;
   audit: Array<AuditEntry>;
   auditSearch: AuditPage;
@@ -4923,6 +4936,7 @@ export const endpoints = {
   revoke: { method: "POST", path: "/api/v1/me/sessions/revoke" }, // Done
   switchSpace: { method: "POST", path: "/api/v1/me/switch" }, // Done
   renameSpace: { method: "POST", path: "/api/v1/spaces/rename" }, // Done
+  spaceDetail: { method: "POST", path: "/api/v1/spaces/detail" }, // SpaceDetail
   createSpace: { method: "POST", path: "/api/v1/spaces" }, // Space
   audit: { method: "GET", path: "/api/v1/iam/audit" }, // Array<AuditEntry>
   auditSearch: { method: "POST", path: "/api/v1/iam/audit/search" }, // AuditPage

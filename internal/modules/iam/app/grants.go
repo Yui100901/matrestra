@@ -27,62 +27,81 @@ func (c catalog) currentPoint(versions map[string]int64, id string) bool {
 
 // Only unrestricted bindings can authorize actions on a whole space.
 func (s *Service) permissions(ctx context.Context, tx *sql.Tx, a identity) ([]string, error) {
-	return s.whole(ctx, tx, a, "")
+	points, _, err := s.whole(ctx, tx, a, "")
+	return points, err
 }
 
-func (s *Service) whole(ctx context.Context, tx *sql.Tx, a identity, admitted string) ([]string, error) {
+// Calculate one horizon from the same active sources and current revisions
+// used for authorization. A zero end denotes a permanent source. Future,
+// disabled and superseded grants must never shorten a visible result.
+func (s *Service) whole(ctx context.Context, tx *sql.Tx, a identity, admitted string) ([]string, int64, error) {
 	now := s.bus.Now().UnixMilli()
-	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT r.id,p.permission,p.capability_version
- FROM role_bindings b JOIN roles r ON r.id=b.role_id AND r.space_id=b.space_id
- JOIN role_permissions p ON p.role_id=r.id AND p.revision=r.revision
- JOIN binding_scopes scope ON scope.binding_id=b.id
- WHERE b.member_id=? AND b.space_id=? AND r.state='active' AND b.revoked_at IS NULL
+	rows, err := tx.QueryContext(ctx, `SELECT r.id,p.permission,p.capability_version,b.ends_at
+ FROM (
+ SELECT b.space_id,b.role_id,CASE WHEN MIN(b.ends_at)=0 THEN 0 ELSE MAX(b.ends_at) END AS ends_at
+ FROM role_bindings b JOIN binding_scopes scope ON scope.binding_id=b.id
+ WHERE b.member_id=? AND b.space_id=? AND b.revoked_at IS NULL
  AND b.starts_at<=? AND (b.ends_at=0 OR b.ends_at>?)
  AND scope.project='*' AND scope.environment='*' AND scope.node='*' AND scope.object_id='*'
- ORDER BY p.permission`, a.member.ID, a.space.ID, now, now)
+ GROUP BY b.space_id,b.role_id
+ ) b JOIN roles r ON r.id=b.role_id AND r.space_id=b.space_id
+ JOIN role_permissions p ON p.role_id=r.id AND p.revision=r.revision
+ WHERE r.state='active'`, a.member.ID, a.space.ID, now, now)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
-	byRole := map[string]map[string]int64{}
+	type activeRole struct {
+		versions map[string]int64
+		end      int64
+	}
+	byRole := map[string]activeRole{}
 	for rows.Next() {
 		var role, value string
-		var version int64
-		if err := rows.Scan(&role, &value, &version); err != nil {
-			return nil, err
+		var version, end int64
+		if err := rows.Scan(&role, &value, &version, &end); err != nil {
+			return nil, 0, err
 		}
-		if byRole[role] == nil {
-			byRole[role] = map[string]int64{}
+		if byRole[role].versions == nil {
+			byRole[role] = activeRole{versions: map[string]int64{}, end: end}
 		}
-		byRole[role][value] = version
+		byRole[role].versions[value] = version
 	}
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	eligible := map[string]bool{}
-	for _, versions := range byRole {
-		for value := range versions {
+	eligible := map[string]int64{}
+	for _, role := range byRole {
+		for value := range role.versions {
 			p := s.catalog.byID[value]
-			if p.Scope == "space" && p.Policy == "ordinary" && s.catalog.currentPoint(versions, value) {
-				eligible[value] = true
+			if p.Scope != "space" || p.Policy != "ordinary" || !s.catalog.currentPoint(role.versions, value) {
+				continue
+			}
+			if until, ok := eligible[value]; !ok || until != 0 && (role.end == 0 || role.end > until) {
+				eligible[value] = role.end
 			}
 		}
 	}
 	out := []string{}
+	var validUntil int64
 	for _, value := range s.catalog.ids {
-		if !eligible[value] {
+		until, ok := eligible[value]
+		if !ok {
 			continue
 		}
 		if owner(value) != admitted {
 			if enabled, err := s.enabled(ctx, tx, value); err != nil {
-				return nil, err
+				return nil, 0, err
 			} else if !enabled {
 				continue
 			}
 		}
 		out = append(out, value)
+		if until != 0 && (validUntil == 0 || until < validUntil) {
+			validUntil = until
+		}
 	}
-	return out, nil
+	return out, validUntil, nil
 }
 
 func (s *Service) authorize(ctx context.Context, tx *sql.Tx, a identity, permission string) error {
@@ -110,7 +129,7 @@ func (s *Service) Authorize(ctx context.Context, tx *sql.Tx, permission, module 
 	}
 	// The lifecycle manager already gated this specific module and entry,
 	// including receipt-only admission during drain.
-	points, err := s.whole(ctx, tx, a, module)
+	points, _, err := s.whole(ctx, tx, a, module)
 	if err != nil {
 		return lifecycle.Identity{}, err
 	}

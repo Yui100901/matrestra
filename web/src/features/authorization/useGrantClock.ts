@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import type { Directory } from './shared'
+import type { Authorization } from '../../api/generated'
 import { nextChange } from './limitStatus'
 
 // Changes at a time boundary do not emit a directory revision. Refresh
 // once for the next boundary instead of polling or waiting for user input.
-export function useGrantClock(data: Directory | undefined, me: string, end: number, reload: () => void) {
+export function useGrantClock(data: Authorization | undefined, me: string, end: number, reload: () => void) {
   const [tick, update] = useState(0)
   const now = Date.now()
   // The delegation list must also update every other visible member's limits.

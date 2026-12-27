@@ -7,7 +7,7 @@ import { Details, Review } from '../../patterns/Review'
 import { useDraft } from '../../patterns/useDraft'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
-import { memberName } from '../account/member'
+import { canInspect, memberName } from '../account/member'
 import { DirectoryCheck, ErrorPanel, pointName, useDirectory, whole } from './shared'
 import { delegationBasis } from './reviewBasis'
 import { GrantPeriod, type Period, covers, duration, times } from './GrantPeriod'
@@ -172,7 +172,7 @@ export default function Delegation(props: Context) {
           <div className={s.controls}>
             <PageLink to="delegation" params={{ member: selected.memberId }} label="该成员的委派上限" />
             <PageLink to="grants" params={{ member: selected.memberId }} label="核对已有授权" />
-            <PageLink to="effective" params={{ member: selected.memberId }} label="试算此成员" />
+            {canInspect(byId.get(selected.memberId)) && <PageLink to="effective" params={{ member: selected.memberId }} label="试算此成员" />}
           </div>
         </Panel> : <Alert type="warning" title="该委派记录不可用，请重新选择" action={<PageLink to="delegation" label="查看全部上限" />} />) :
           <>
