@@ -9,6 +9,7 @@ export default function ProjectBuildSources({ client, projectId, script, change 
 }) {
   const repos = useQuery(client, 'repositories', { id: projectId })
   const entries = repos.data?.set.items
+  const directory = entries?.find(v => script.startsWith('cd "$MATRESTRA_REPO_' + v.alias.toUpperCase() + '_DIR"'))?.directory || entries?.[0]?.directory
   // The runner injects absolute paths. Never interpolate Git paths or branch
   // names into shell commands, and only replace an exact generated first line.
   const prefix = /^cd "\$MATRESTRA_REPO_[A-Z][A-Z_0-9]*_DIR"\n/
@@ -33,8 +34,8 @@ export default function ProjectBuildSources({ client, projectId, script, change 
         </Button>
       </div>
     })}
-    <div className={s.muted}>{entries?.length
-      ? '选择后在脚本开头插入 cd，需为构建节点绑定仓库提交。产物路径始终相对于工作目录，例如 ' + (entries.find(v => script.startsWith('cd "$MATRESTRA_REPO_' + v.alias.toUpperCase() + '_DIR"')) ?? entries[0]).directory + '/dist。'
+    <div className={s.muted}>{directory
+      ? '选择后在脚本开头插入 cd，需为构建节点绑定仓库提交。产物路径始终相对于工作目录，例如 ' + directory + '/dist。'
       : '脚本默认从 $MATRESTRA_WORKSPACE 运行。需要源码时请先登记仓库，再为节点绑定提交。'}</div>
   </div>
 }
