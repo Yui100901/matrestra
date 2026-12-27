@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Alert, Button, Tag } from 'antd'
-import type { AssistantDecision, ControlGrant, ControlRecord } from '../../api/generated'
+import type { AssistantDecision, ControlDecisionImpact, ControlGrant, ControlRecord } from '../../api/generated'
 import { reason } from '../../api/client'
 import { Panel } from '../../ui'
-import { Details, Review } from '../../patterns/Review'
+import { Details } from '../../patterns/Review'
 import { PageLink } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
 import { useQuery } from '../../patterns/useQuery'
@@ -31,7 +31,7 @@ const notes: Record<string, string> = {
   withdraw: '撤回后已有批准失效，无法继续执行。',
 }
 const date = (v: number) => new Date(v).toLocaleString('zh-CN', { hour12: false })
-type Plan = { record: ControlRecord; decision: AssistantDecision }
+type Plan = { impact: ControlDecisionImpact; decision: AssistantDecision }
 
 function Impact({ item: { policy: p, impact: v } }: { item: ControlGrant | ControlRecord }) {
   return <Details values={[
@@ -39,7 +39,7 @@ function Impact({ item: { policy: p, impact: v } }: { item: ControlGrant | Contr
     ['发起人', p.memberId + ' · 修订 ' + p.memberRevision], ['目标', v.name + ' · ' + p.target.id],
     ['当前状态', '目标修订 ' + p.target.revision + ' · 策略修订 ' + p.revision],
     ['执行影响', v.published ? '新增一次版本 ' + v.published + ' 的计算记录，共 ' + v.steps + ' 步。使用原默认值，不改变草稿或触发下游。' :
-      '新建一条单机只读作业，保留原业务记录。主机配置和凭据保持不变。'],
+      '以发起人的 SSH 身份派发一次单机只读作业，保留原业务记录。主机配置和凭据保持不变。'],
     ...(v.binding ? [['连接版本', 'SSH 绑定 ' + v.binding + ' · 凭据 ' + v.credentialVersion] as [string, string]] : []),
   ]} />
 }
@@ -52,7 +52,7 @@ export default function Controls(props: Context & { focus?: string; policies?: b
   const config = useRead(client, 'assistantControls', manager || request)
   const [before, jump] = useState(0)
   const list = useQuery(client, 'controlHistory', { before, id: props.focus }, history)
-  const [proposal, propose] = useState<{ grant: ControlGrant; key: string }>()
+  const requests = useRef(new Map<string, string>())
   const [plan, review] = useState<Plan>()
   const [notice, report] = useState('')
   const { run, busy, error, clear } = useAction()
@@ -63,16 +63,27 @@ export default function Controls(props: Context & { focus?: string; policies?: b
     await config.reload()
   }
   function decide(r: ControlRecord, action: string) {
-    review({ record: r, decision: { action, id: r.id, revision: r.revision } })
-  }
-  function submit() {
-    if (!proposal) return
+    const decision = { action, id: r.id, revision: r.revision }
     void run(async () => {
-      await client.call('controlRequest', { policy: proposal.grant.policy, key: proposal.key })
-      propose(undefined)
-      jump(0)
-      list.reload()
-      report('已提交受限提案，等待其他人员独立复核')
+      const impact = await client.call('controlDecisionPreview', decision)
+      review({ decision, impact })
+    })
+  }
+  function submit({ policy }: ControlGrant) {
+    void run(async () => {
+      // A manual retry after losing the response must find the same proposal.
+      const id = keyOf(policy) + '.' + policy.revision
+      const key = requests.current.get(id) ?? requestKey()
+      requests.current.set(id, key)
+      report('')
+      try {
+        const saved = await client.call('controlRequest', { policy, key })
+        requests.current.delete(id)
+        report(saved.state === 'pending' ? '已提交受限提案，等待其他人员独立复核' : '已核对原提案 · ' + states[saved.state])
+      } finally {
+        jump(0)
+        list.reload()
+      }
     })
   }
   return <>
@@ -81,13 +92,16 @@ export default function Controls(props: Context & { focus?: string; policies?: b
     {history && <Panel title="受限提案与回执" extra={<Button disabled={busy} onClick={() => void refresh()}>刷新受限提案</Button>}>
       <div className={s.stack}>
         {notice && <Alert type="info" showIcon title={notice} />}
-        {(list.error || error && !proposal) && <Alert type="error" title={list.error || error} />}
+        {(list.error || error) && <Alert type="error" title={list.error || error} />}
         {request && <div className={s.note}>
           <strong>可发起的操作</strong>
           {!available?.length && <p>暂无已授权的受限动作。请联系策略配置人，检查成员、目标与业务权限。</p>}
+          {!!available?.length && <p>现在只提交提案，十分钟内有效。复核通过后，需本人在原会话中另行执行。</p>}
           {available?.map(g => <div className={s.row} key={keyOf(g.policy)}>
-            <div className={s.grow}>{operation(g.policy.target)}<div>{g.impact.name} · 修订 {g.policy.target.revision}</div></div>
-            <Button onClick={() => { clear(); propose({ grant: g, key: requestKey() }) }}>预览受限操作</Button>
+            <div className={s.grow}>{operation(g.policy.target)}<div>{g.impact.name} · 修订 {g.policy.target.revision}</div>
+              <details><summary>预览受限操作</summary><Impact item={g} /></details>
+            </div>
+            <Button disabled={busy} onClick={() => submit(g)}>提交独立复核</Button>
           </div>)}
         </div>}
         {list.data && !list.data.items.length && <div className={s.muted}>本页暂无可见的提案</div>}
@@ -125,14 +139,11 @@ export default function Controls(props: Context & { focus?: string; policies?: b
         </div>
       </div>
     </Panel>}
-    {proposal && <Review open title="受限操作预览" action="提交独立复核" disabled={busy} error={error}
-      close={() => { if (!busy) { clear(); propose(undefined) } }} confirm={submit}
-      danger="仅提交提案，十分钟内有效。复核通过后由本人再次验证并执行。">
-      <Impact item={proposal.grant} />
-    </Review>}
     {plan && <Sensitive client={client} title={actions[plan.decision.action]!} danger={notes[plan.decision.action]!}
       close={() => review(undefined)}
-      verify={proof => client.call('controlDecisionReview', { decision: plan.decision, proof })}
+      unchanged={async () => JSON.stringify(await client.call('controlDecisionPreview', plan.decision)) === JSON.stringify(plan.impact)}
+      {...(plan.impact.requiresProof ? { verify: proof => client.call('controlDecisionReview', { decision: plan.decision, proof }) } :
+        { acknowledge: () => client.call('controlDecisionReview', { decision: plan.decision }) })}
       submit={async token => {
         try {
           await client.call('controlDecisionApply', { decision: plan.decision, token })
@@ -142,9 +153,10 @@ export default function Controls(props: Context & { focus?: string; policies?: b
         }
         list.reload()
       }}>
-      <Impact item={plan.record} />
-      <div className={s.code}>提案 {plan.record.id}</div>
-      <div>截止 {date(plan.record.expiresAt)}</div>
+      <Impact item={plan.impact.record} />
+      <div className={s.code}>提案 {plan.decision.id} · 修订 {plan.decision.revision}</div>
+      {plan.impact.record.reviewer && <div className={s.code}>复核人 {plan.impact.record.reviewer}</div>}
+      <div>截止 {date(plan.impact.record.expiresAt)}</div>
     </Sensitive>}
   </>
 }

@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"time"
 
@@ -100,85 +101,190 @@ func (s *Service) liveHook(ctx context.Context, tx *sql.Tx, h hook) error {
 	return s.ready(ctx, tx, current)
 }
 
-func (s *Service) hookChange(ctx context.Context, tx *sql.Tx, a access.Subject, v api.RepoTrigger) (hook, error) {
-	h := hook{Config: v}
+type hookUpdate struct {
+	Binding        hook
+	Before         api.RepoTrigger
+	PreviousMember string
+}
+
+func (s *Service) hookChange(ctx context.Context, tx *sql.Tx, a access.Subject, v api.RepoTrigger) (hookUpdate, error) {
+	u := hookUpdate{Binding: hook{Config: v}}
+	h := &u.Binding
 	if _, err := s.authorize(ctx, tx, a, v.ProjectID, "delivery.trigger"); err != nil {
-		return h, err
+		return u, err
 	}
 	if v.ID != "" {
 		old, err := loadHook(ctx, tx, v.ID)
 		if err != nil {
-			return h, err
+			return u, err
 		}
 		if old.Sources.Actor.Space != a.Space || old.Config.ProjectID != v.ProjectID || old.Config.Alias != v.Alias || old.Config.Method != v.Method {
-			return h, access.ErrDenied
+			return u, access.ErrDenied
 		}
 		if old.Config.Revision != v.Revision {
-			return h, access.ErrConflict
+			return u, access.ErrConflict
 		}
-		if !v.Enabled {
+		u.Before, u.PreviousMember = old.Config, old.Sources.Actor.Member
+		if old.Config.Enabled && !v.Enabled {
+			// Stopping remains possible even if the credential, rule or source
+			// is no longer available. A stop cannot silently edit the binding.
 			old.Config.Enabled = false
-			return old, nil
+			if old.Config != v {
+				return u, access.ErrInvalid
+			}
+			u.Binding = old
+			return u, nil
 		}
-	} else if !v.Enabled || v.Revision != 0 {
-		return h, access.ErrInvalid
+	} else if v.Revision != 0 {
+		return u, access.ErrInvalid
 	}
-	if !domain.Alias(v.Alias) || v.Rule.ID == "" || v.Rule.Revision < 1 || len(v.Input) > 64 {
-		return h, access.ErrInvalid
+	if !domain.Alias(v.Alias) || len(v.Input) > 64 {
+		return u, access.ErrInvalid
 	}
 	var n int
 	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM delivery_hooks WHERE space_id=? AND project_id=? AND alias=? AND method=? AND id<>?", a.Space, v.ProjectID, v.Alias, v.Method, v.ID).Scan(&n); err != nil {
-		return h, err
+		return u, err
 	}
 	if n > 0 {
-		return h, access.ErrConflict
+		return u, access.ErrConflict
 	}
 	set, _, err := sources(ctx, tx, a.Space, v.ProjectID)
 	if err != nil {
-		return h, err
+		return u, err
 	}
 	h.Sources, err = s.admit(ctx, tx, a, api.RepoRef{ProjectID: v.ProjectID, Revision: set.Revision})
 	if err != nil {
-		return h, err
+		return u, err
 	}
 	spec := h.spec()
 	if spec.Alias == "" || spec.Kind == "sha" {
-		return h, access.ErrInvalid
+		return u, access.ErrInvalid
 	}
 	switch v.Method {
 	case "hook":
 		origin, ok := s.Origins.Lookup(a.Space, spec.Origin)
-		if !ok || origin.ID < 1 || v.CredentialID == "" || v.Version < 1 || v.Seconds != 0 {
-			return h, access.ErrInvalid
+		if !ok || origin.ID < 1 || v.Seconds != 0 {
+			return u, access.ErrInvalid
 		}
-		h.Use, err = s.Vault.Resolve(ctx, tx, a, v.CredentialID, api.VaultUse{Purpose: "integration", Kind: "job", Target: "hook." + v.ProjectID + "." + v.Alias, Version: v.Version})
-		if err != nil {
-			return h, err
+		if v.CredentialID == "" {
+			if v.Enabled || v.Version != 0 {
+				return u, access.ErrInvalid
+			}
+		} else {
+			if v.Version < 1 {
+				return u, access.ErrInvalid
+			}
+			h.Use, err = s.Vault.Resolve(ctx, tx, a, v.CredentialID, api.VaultUse{Purpose: "integration", Kind: "job", Target: "hook." + v.ProjectID + "." + v.Alias, Version: v.Version})
+			if err != nil {
+				return u, err
+			}
 		}
 	case "poll":
 		if v.Seconds < 30 || v.Seconds > 86400 || v.CredentialID != "" || v.Version != 0 {
-			return h, access.ErrInvalid
+			return u, access.ErrInvalid
 		}
 	default:
-		return h, access.ErrInvalid
+		return u, access.ErrInvalid
 	}
-	return h, s.ready(ctx, tx, h)
+	// The optional fields may be left blank in a draft. If supplied, they
+	// must still resolve for this member, issuer, rule and exact revision.
+	if !v.Enabled && v.Rule == (api.RuleRef{}) && v.Input == "" {
+		return u, nil
+	}
+	if v.Rule.ID == "" || v.Rule.Revision < 1 || s.Graph == nil {
+		return u, access.ErrInvalid
+	}
+	if !v.Enabled {
+		return u, s.Graph.CheckWebhook(ctx, tx, a, h.signal("check", "AAAAAAAAAAAAAAAAAAAAAAAAAA", s.Bus.Now().UnixMilli()))
+	}
+	return u, s.ready(ctx, tx, *h)
+}
+
+func (s *Service) inspectHook(ctx context.Context, tx *sql.Tx, a access.Subject, c api.RepoHookCommand) (hookUpdate, error) {
+	switch c.Action {
+	case "":
+		return s.hookChange(ctx, tx, a, c.Trigger)
+	case "poll":
+		h, err := s.inspectPoll(ctx, tx, a, api.RepoHookRef{ID: c.Trigger.ID, Revision: c.Trigger.Revision})
+		if err != nil {
+			return hookUpdate{}, err
+		}
+		if h.Config != c.Trigger {
+			return hookUpdate{}, access.ErrConflict
+		}
+		return hookUpdate{Binding: h}, nil
+	default:
+		return hookUpdate{}, access.ErrInvalid
+	}
+}
+
+func (s *Service) previewHook(ctx context.Context, c api.RepoHookCommand) (hookUpdate, error) {
+	var plan hookUpdate
+	err := s.Run(ctx, "delivery.trigger_preview", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		var err error
+		plan, err = s.inspectHook(ctx, tx, a, c)
+		return err
+	})
+	return plan, err
+}
+
+func (s *Service) PreviewHook(ctx context.Context, c api.RepoHookCommand) (api.RepoHookImpact, error) {
+	plan, err := s.previewHook(ctx, c)
+	if err != nil {
+		return api.RepoHookImpact{}, err
+	}
+	h := plan.Binding
+	spec := h.spec()
+	return api.RepoHookImpact{Member: h.Sources.Actor.Member, PreviousMember: plan.PreviousMember, SourceRevision: h.Sources.Set.Revision,
+		Origin: spec.Origin, Kind: spec.Kind, Ref: spec.Ref, Last: h.Last}, nil
 }
 
 func (s *Service) HookReview(ctx context.Context, in api.RepoHookReview) (api.Ticket, error) {
+	c := api.RepoHookCommand{Action: in.Action, Trigger: in.Trigger}
+	if c.Action == "poll" {
+		return s.Acknowledge(ctx, "delivery.poll", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+			u, err := s.inspectHook(ctx, tx, a, c)
+			return u.Binding, err
+		})
+	}
+	if !c.Trigger.Enabled {
+		return s.Acknowledge(ctx, "delivery.trigger", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+			return s.inspectHook(ctx, tx, a, c)
+		})
+	}
+	// Enabling an unattended trigger delegates future runs to the event
+	// source. Resolve the source, credential and graph before checking MFA.
+	plan, err := s.previewHook(ctx, c)
+	if err != nil {
+		return api.Ticket{}, err
+	}
 	return s.Confirm(ctx, in.Proof, "delivery.trigger", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
-		return s.hookChange(ctx, tx, a, in.Trigger)
+		live, err := s.inspectHook(ctx, tx, a, c)
+		if err != nil {
+			return nil, err
+		}
+		if !reflect.DeepEqual(live, plan) {
+			return nil, access.ErrConflict
+		}
+		return live, nil
 	})
 }
 
 func (s *Service) HookApply(ctx context.Context, in api.RepoHookApply) (api.RepoTrigger, error) {
 	var v api.RepoTrigger
 	err := s.Run(ctx, "delivery.trigger", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		h, err := s.hookChange(ctx, tx, a, in.Trigger)
+		u, err := s.hookChange(ctx, tx, a, in.Trigger)
 		if err != nil {
 			return err
 		}
-		if err = s.Consume(ctx, tx, in.Token, "delivery.trigger", h); err != nil {
+		h := u.Binding
+		switch {
+		case h.Config.Enabled:
+			err = s.Consume(ctx, tx, in.Token, "delivery.trigger", u)
+		case u.Before.Enabled || in.Token != "":
+			err = s.ConsumeImpact(ctx, tx, in.Token, "delivery.trigger", u)
+		}
+		if err != nil {
 			return err
 		}
 		v = h.Config

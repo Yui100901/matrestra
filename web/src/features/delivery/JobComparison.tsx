@@ -29,7 +29,7 @@ export function ComparisonFacts({ value: c, witness: w }: { value: JobComparison
 
 type Props = { item: JobMigration, review: (change: MigrationChange) => void, close: () => void }
 
-export function ComparisonForm({ client, item, review, close }: Props & { client: Client }) {
+export function ComparisonForm({ client, item, review, close, busy }: Props & { client: Client, busy: boolean }) {
   const [artifact, choose] = useState<Artifact>()
   const [draft, set] = useState<JobComparison>({
     alias: '', commit: '', jenkinsBuild: 0, digest: '', artifactId: '', deploymentId: '',
@@ -48,7 +48,7 @@ export function ComparisonForm({ client, item, review, close }: Props & { client
   useDraft(!!(artifact || draft.jenkinsBuild || draft.report || draft.commit || draft.digest || draft.parameters.some(p => p.value)))
   return <Panel title="登记同提交双跑">
     <div className={s.stack}>
-      <Alert type="info" title="只填写已实际执行的对照" description="Jenkins 数据由负责人核对。阵序会读取实际原件、封存输入和目标回执。差异可以登记，解决前不能交接。" />
+      <Alert type="info" title="只填写已实际执行的对照" description="Jenkins 数据由负责人核对。阵序会读取实际原件、封存输入和目标回执。登记后保留所选原件，不会启动任务。差异解决前不能交接。" />
       <div className={s.fields}>
         <label className={s.field}>Jenkins 构建号<Input aria-label="Jenkins 构建号" type="number" min={1} value={draft.jenkinsBuild || ''}
           onChange={e => edit({ jenkinsBuild: Number(e.target.value) })} /></label>
@@ -71,17 +71,16 @@ export function ComparisonForm({ client, item, review, close }: Props & { client
       <Checkbox checked={draft.businessPassed} onChange={e => edit({ businessPassed: e.target.checked })}>业务检查一致且通过</Checkbox>
       <label className={s.field}>检查结果与差异<Input aria-label="检查结果与差异" maxLength={240} value={draft.report} onChange={e => edit({ report: e.target.value })} /></label>
       <div className={s.actions}>
-        <Button type="primary" disabled={!matched} onClick={() => artifact && review({ ...refOf(item), action: 'compare',
-          comparison: { ...draft, artifactId: artifact.id, report: draft.report.trim() } })}>复核对照</Button>
-        <Button onClick={close}>取消对照</Button>
+        <Button type="primary" loading={busy} disabled={!matched} onClick={() => artifact && review({ ...refOf(item), action: 'compare',
+          comparison: { ...draft, artifactId: artifact.id, report: draft.report.trim() } })}>保存对照</Button>
+        <Button disabled={busy} onClick={close}>取消对照</Button>
       </div>
     </div>
   </Panel>
 }
 
 export const notices: Record<string, string> = {
-  save: '修订后须重新核对双跑结果，不会启动任何任务。',
-  compare: '本次证据将保留所选原件。仅登记实际测量，不能通过填写结论消除摘要差异。',
+  save: '修订后将清除当前对照和见证。原证据保留在历史修订中，重新对照前不能交接。本次保存不会启动任务。',
   freeze_old: '先在 Jenkins 停用触发和作业、排空队列，撤销旧写权。两个入口都必须保持停用。',
   enable_new: '核实 Jenkins 已停用且无写权。只放行核验过的隔离执行图。启用新规则和外部写权须另行办理。',
   freeze_new: '立即阻止新构建或分发。已发出的操作可能继续，请停用触发、排空任务、撤销写权并核对实态。',

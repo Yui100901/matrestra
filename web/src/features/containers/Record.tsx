@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input } from 'antd'
-import type { ContainerDecision, ContainerOperation } from '../../api/generated'
+import type { ContainerDecision, ContainerImpact, ContainerOperation } from '../../api/generated'
 import type { Client } from '../../api/client'
+import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import Sensitive from '../../patterns/Sensitive'
 import { Panel } from '../../ui'
@@ -12,11 +13,9 @@ const actions: Record<string, string> = {
   request: '提交申请', approve: '批准', reject: '驳回', withdraw: '撤回申请', inspect: '只读核对', abandon: '结束跟踪',
 }
 const warnings: Record<string, string> = {
-  request: '提交后由另一名有权限的人员审批。批准后仅原申请人能执行。',
-  approve: '请核对目标、数据范围、停写窗口和恢复安排。批准仅适用于本次变更。',
+  approve: '批准后允许原申请人在生产主机执行本次变更。请核对数据范围、停写窗口和恢复安排。',
   reject: '驳回后本次申请结束。',
   withdraw: '撤回后本次批准失效。',
-  inspect: '仅查询容器身份、配置、镜像和健康状态，保留运行期间产生的新数据。',
   abandon: '解除主机操作锁。现场数据与容器将原样保留。请先通过独立渠道确认旧任务已经停止。',
 }
 const outcomes: Record<string, string> = {
@@ -28,7 +27,7 @@ const outcomes: Record<string, string> = {
 }
 const needsComment = (action: string) => ['approve', 'reject', 'abandon'].includes(action)
 const impact = (v: ContainerOperation) => v.kind === 'capture'
-  ? (v.stop ? '执行会停止源容器。' : '源容器已停止。') + '重新检查所有写入者并打包，完成后保持停写。'
+  ? (v.stop ? '执行会停止源容器。' : '源容器已停止。') + '检查写入者后导出镜像、运行配置和卷数据。源容器不会自动重启。'
   : '执行会导入固定镜像、创建新卷并启动隔离容器。健康检查未通过时须人工核对。'
 function factsTitle(v: ContainerOperation, action: string) {
   if (action === 'execute') return v.kind === 'capture' ? '停写并打包' : '执行恢复'
@@ -73,7 +72,9 @@ export default function RecordView({ client, item: v, back, reload, restore }: {
   client: Client, item: ContainerOperation, back: () => void, reload: () => void, restore?: () => void
 }) {
   const [comment, edit] = useState('')
-  const [change, confirm] = useState<ContainerDecision>()
+  const [plan, confirm] = useState<{ change: ContainerDecision; impact: ContainerImpact }>()
+  const { busy, run, error } = useAction()
+  const change = plan?.change
   useDraft(!!comment)
   useEffect(() => {
     if (!active(v) || change || v.actions.length) return
@@ -82,26 +83,45 @@ export default function RecordView({ client, item: v, back, reload, restore }: {
   }, [v, change, reload])
   const needsInput = v.actions.some(needsComment)
   const label = v.actions.includes('abandon') ? '现场处置说明' : '审批意见'
-  return <Panel title="操作详情" extra={<Button onClick={back}>返回项目记录</Button>}>
+  async function save(change: ContainerDecision, token?: string) {
+    await client.call('containerApply', { change, token })
+    reload()
+  }
+  function prepare(action: string) {
+    const change = { projectId: v.projectId, id: v.id, revision: v.revision, action, comment: needsComment(action) ? comment.trim() : '' }
+    void run(async () => {
+      if (action === 'request' || action === 'inspect') await save(change)
+      else confirm({ change, impact: await client.call('containerDecisionPreview', change) })
+    })
+  }
+  return <Panel title="操作详情" extra={<Button disabled={busy} onClick={back}>返回项目记录</Button>}>
     <div className={s.stack}>
       <Facts item={v} />
-      {needsInput && <label className={s.field}>{label}<Input.TextArea aria-label={label} rows={3} value={comment}
+      {v.actions.includes('request') && <div>提交申请只送交独立审批，批准后仍须由申请人执行。</div>}
+      {v.actions.includes('inspect') && <div>只读核对会查询容器状态并更新记录，不会再次部署或恢复。</div>}
+      {error && <Alert type="error" showIcon title={error} description="请先刷新状态核对操作记录，避免重复提交。" />}
+      {needsInput && <label className={s.field}>{label}<Input.TextArea disabled={busy} aria-label={label} rows={3} value={comment}
         maxLength={500} onChange={e => edit(e.target.value)} placeholder="请填写依据，避免包含敏感信息。" /></label>}
       <div className={s.actions}>
         {v.actions.map(action => <Button key={action} aria-label={factsTitle(v, action)}
           type={['reject', 'withdraw', 'abandon'].includes(action) ? 'default' : 'primary'} danger={['execute', 'abandon', 'reject'].includes(action)}
-          disabled={needsComment(action) && !comment.trim()}
-          onClick={() => confirm({ projectId: v.projectId, id: v.id, revision: v.revision, action, comment: needsComment(action) ? comment.trim() : '' })}>
+          disabled={busy || needsComment(action) && !comment.trim()}
+          onClick={() => prepare(action)}>
           {factsTitle(v, action)}
         </Button>)}
         {restore && <Button type="primary" onClick={restore}>恢复到新主机</Button>}
-        <Button onClick={reload}>刷新状态</Button>
+        <Button disabled={busy} onClick={reload}>刷新状态</Button>
       </div>
-      {change && <Sensitive client={client} title={factsTitle(v, change.action)}
-        danger={warnings[change.action] ?? impact(v)} verify={proof => client.call('containerReview', { change, proof })}
-        submit={async token => { await client.call('containerApply', { change, token }); reload() }}
+      {plan && change && <Sensitive client={client} title={factsTitle(v, change.action)}
+        danger={warnings[change.action] ?? impact(v)}
+        {...(plan.impact.requiresProof
+          ? { verify: proof => client.call('containerReview', { change, proof }) }
+          : { acknowledge: () => client.call('containerReview', { change }) })}
+        unchanged={async () => JSON.stringify(await client.call('containerDecisionPreview', change)) === JSON.stringify(plan.impact)}
+        submit={token => save(change, token)}
         close={() => confirm(undefined)}>
         <Facts item={v} />
+        {plan.impact.user && <div>执行身份　申请人 {v.applicant} · SSH 用户 {plan.impact.user}</div>}
         {change.comment && <div className={s.note}>{label}　{change.comment}</div>}
       </Sensitive>}
     </div>

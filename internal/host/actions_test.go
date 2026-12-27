@@ -360,7 +360,7 @@ func TestHTTPSActionsRecoveryAndLateResult(t *testing.T) {
 	if err != nil || state.State != "unknown" {
 		t.Fatal(state, err)
 	}
-	ticket, err := s.ReviewCheck(actor, api.ActionCheck{ID: o.ID, Finding: "executed", Proof: operatorProof()})
+	ticket, err := s.ReviewCheck(actor, api.ActionCheck{ID: o.ID, Finding: "executed"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -386,14 +386,23 @@ func TestHTTPSActionsRecoveryAndLateResult(t *testing.T) {
 	if _, err := s.CheckResult(actor, apply); err == nil {
 		t.Fatal("ignored new evidence")
 	}
-	ticket, err = s.ReviewCheck(actor, api.ActionCheck{ID: o.ID, Finding: "executed", Proof: operatorProof()})
+	ticket, err = s.ReviewCheck(actor, api.ActionCheck{ID: o.ID, Finding: "executed"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if _, err := s.CheckResult(actor, api.ApplyCheck{ID: o.ID, Finding: "executed"}); err == nil {
+		t.Fatal("missing impact consent")
+	}
+	if _, err := s.CheckResult(actor, api.ApplyCheck{ID: o.ID, Finding: "not_executed", Token: ticket.Token}); err == nil {
+		t.Fatal("finding not bound")
 	}
 	apply.Token = ticket.Token
 	v, err := s.CheckResult(actor, apply)
 	if err != nil || v.LateOutcome != "succeeded" || v.State != "unknown" || v.Finding != "executed" || v.Attempts != 1 {
 		t.Fatal(v, err)
+	}
+	if _, err := s.CheckResult(actor, apply); err == nil {
+		t.Fatal("replayed finding")
 	}
 	if page, err := s.Tasks(actor, api.TaskQuery{State: "pending"}); err != nil || page.Total != 0 {
 		t.Fatal(page, err)
