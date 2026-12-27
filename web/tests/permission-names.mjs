@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { delegationFilters } from './delegation-filters.mjs'
 import { revokeName } from './authorization-scopes.mjs'
 import { launch, withHost } from './runtime.mjs'
-import { api, assign, bootstrap, button, enable, field, member, noOverflow, text } from './live.mjs'
+import { api, assign, bootstrap, button, check, enable, field, member, noOverflow, text } from './live.mjs'
 
 const browser = await launch()
 try {
@@ -89,6 +89,24 @@ try {
     await page.getByText(/资源授权 18 项/).waitFor()
     for (const v of [twin, left]) assert.equal(await text(page, v.id).count(), 9)
     console.log('Nine permission groups per lamp, source IDs, compact names, duplicate names and inspector revocation passed')
+    await admin.goto(url + '/console/roles')
+    await button(admin, '新建角色').click()
+    const query = field(admin, '搜索权限')
+    const action = check(admin, '查看设备动作与业务回执')
+    for (const phrase of ['动作 回执', '  回执　动作  ', '预检 ACTIONS.read', 'actions.read']) {
+      await query.fill(phrase)
+      await action.waitFor()
+      assert.ok(!await action.isChecked())
+    }
+    assert.equal(await check(admin, '向单台设备发送动作').count(), 0)
+    await query.fill('回执 无此权限')
+    assert.equal(await action.count(), 0)
+    await query.fill('CATALOG.DOCS')
+    await check(admin, '查看资源资料及下载附件').waitFor()
+    assert.equal(await check(admin, '维护资源资料及版本引用').count(), 0)
+    assert.ok(!new URL(admin.url()).search.includes('CATALOG'))
+    await button(admin, '取消编辑').click()
+    console.log('Permission terms intersect across names, descriptions and IDs, with exact ID precedence')
     await delegationFilters(admin, trial, url, inspector, scope)
   }, run => run('setup-code'), 'complete')
 } finally {
