@@ -29,6 +29,8 @@ func Mount(r chi.Router, s *nodesapp.Service) {
 	r.Post(api.Path("nodeVersion"), httpx.Post(s.Version))
 	r.Post(api.Path("nodeCompare"), httpx.Post(s.Compare))
 	r.Post(api.Path("nodePublish"), httpx.Post(s.Publish))
+	r.Get(api.Path("serverList"), httpx.Get(s.Servers))
+	r.Post(api.Path("serverSave"), httpx.Post(s.SaveServer))
 	r.Get(api.Path("nodeList"), httpx.Get(s.List))
 	r.Post(api.Path("nodeDetail"), httpx.Post(s.Detail))
 	r.Post(api.Path("nodeHistory"), httpx.Post(s.History))

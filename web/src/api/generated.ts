@@ -1649,6 +1649,7 @@ export interface OpsSettings {
   name: string;
   policy: OpsServerPolicy;
   base: Array<OpsCommand>;
+  baseRoot: string;
   baseLifecycle: boolean;
 }
 export interface OpsSettingsApply {
@@ -2096,7 +2097,13 @@ export interface SSHDetail {
   binding: SSHBinding;
   history: Array<SSHVerification>;
 }
+export interface ServerUsage {
+  cpu?: number | null;
+  memory?: number | null;
+  disk?: number | null;
+}
 export interface SSHStatus {
+  usage?: ServerUsage | null;
   collection?: SSHCollection | null;
   nodeId: string;
   nodeRevision: number;
@@ -3569,6 +3576,7 @@ export interface NodePlacement {
   sceneRole: string;
 }
 export interface NodeGroup {
+  servers?: boolean;
   id: string;
   revision: number;
   name: string;
@@ -3652,6 +3660,37 @@ export interface NodeEndpoint {
   port: number;
   capabilities: Array<string>;
 }
+export interface ServerProfile {
+  revision: number;
+  tags: Array<string>;
+  description: string;
+}
+export interface Server {
+  id: string;
+  revision: number;
+  name: string;
+  kind: string;
+  typeId: string;
+  version: number;
+  retired: boolean;
+  endpoints: Array<NodeEndpoint>;
+  profile: ServerProfile;
+}
+export interface NodeChange {
+  action: string;
+  id: string;
+  revision: number;
+  name: string;
+  typeId: string;
+  version: number;
+  endpoints: Array<NodeEndpoint>;
+}
+export interface SaveServer {
+  requestId?: string;
+  change: NodeChange;
+  token: string;
+  profile: ServerProfile;
+}
 export interface NodeDetail {
   id: string;
   revision: number;
@@ -3684,15 +3723,6 @@ export interface NodeImpact {
   requiresProof: boolean;
   catalogReference?: boolean;
   groups?: Array<NodeGroupEffect>;
-}
-export interface NodeChange {
-  action: string;
-  id: string;
-  revision: number;
-  name: string;
-  typeId: string;
-  version: number;
-  endpoints: Array<NodeEndpoint>;
 }
 export interface NodeReview {
   change: NodeChange;
@@ -4766,6 +4796,8 @@ export interface Requests {
   nodeVersion: TypeRef;
   nodeCompare: NodeType;
   nodePublish: PublishNodeType;
+  serverList: undefined;
+  serverSave: SaveServer;
   nodeList: undefined;
   nodeDetail: NodeRef;
   nodeHistory: NodeRef;
@@ -5125,6 +5157,8 @@ export interface Responses {
   nodeVersion: NodeType;
   nodeCompare: TypeImpact;
   nodePublish: NodeType;
+  serverList: Array<Server>;
+  serverSave: Node;
   nodeList: Array<Node>;
   nodeDetail: NodeDetail;
   nodeHistory: Array<NodeRevision>;
@@ -5484,6 +5518,8 @@ export const endpoints = {
   nodeVersion: { method: "POST", path: "/api/v1/nodes/types/version" }, // NodeType
   nodeCompare: { method: "POST", path: "/api/v1/nodes/types/compare" }, // TypeImpact
   nodePublish: { method: "POST", path: "/api/v1/nodes/types/publish" }, // NodeType
+  serverList: { method: "GET", path: "/api/v1/nodes/servers" }, // Array<Server>
+  serverSave: { method: "POST", path: "/api/v1/nodes/servers/save" }, // Node
   nodeList: { method: "GET", path: "/api/v1/nodes" }, // Array<Node>
   nodeDetail: { method: "POST", path: "/api/v1/nodes/detail" }, // NodeDetail
   nodeHistory: { method: "POST", path: "/api/v1/nodes/history" }, // Array<NodeRevision>

@@ -44,6 +44,7 @@ type SSHDetail struct {
 	History         []SSHVerification `json:"history"`
 }
 type SSHStatus struct {
+	Usage        *ServerUsage   `json:"usage,omitempty"`
 	Collection   *SSHCollection `json:"collection,omitempty"`
 	NodeID       string         `json:"nodeId"`
 	NodeRevision int64          `json:"nodeRevision"`

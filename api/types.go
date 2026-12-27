@@ -298,6 +298,8 @@ var Endpoints = []Endpoint{
 	{"nodeVersion", "POST", "/api/v1/nodes/types/version", NodeType{}, TypeRef{}},
 	{"nodeCompare", "POST", "/api/v1/nodes/types/compare", TypeImpact{}, NodeType{}},
 	{"nodePublish", "POST", "/api/v1/nodes/types/publish", NodeType{}, PublishNodeType{}},
+	{"serverList", "GET", "/api/v1/nodes/servers", []Server{}, nil},
+	{"serverSave", "POST", "/api/v1/nodes/servers/save", Node{}, SaveServer{}},
 	{"nodeList", "GET", "/api/v1/nodes", []Node{}, nil},
 	{"nodeDetail", "POST", "/api/v1/nodes/detail", NodeDetail{}, NodeRef{}},
 	{"nodeHistory", "POST", "/api/v1/nodes/history", []NodeRevision{}, NodeRef{}},

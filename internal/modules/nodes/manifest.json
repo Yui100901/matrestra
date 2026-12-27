@@ -9,7 +9,7 @@
   "tables": [
     "node_types",
     "node_releases",
-    "node_instances",
+    "node_instances", "node_server_profiles",
     "node_revisions",
     "node_endpoints", "node_groups", "node_members", "node_snapshots",
     "node_import_keys", "node_import_rows"

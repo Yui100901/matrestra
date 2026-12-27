@@ -51,7 +51,7 @@ func (s *Service) Statuses(ctx context.Context) ([]api.SSHStatus, error) {
 		if err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT node_id,binding,probe_status,probed_at,collection_status,attempted_at,sampled_at
+		rows, err := tx.QueryContext(ctx, `SELECT node_id,binding,probe_status,probed_at,collection_status,attempted_at,sampled_at,sample
  FROM ssh_bindings WHERE space_id=?`, a.Space)
 		if err != nil {
 			return err
@@ -59,10 +59,10 @@ func (s *Service) Statuses(ctx context.Context) ([]api.SSHStatus, error) {
 		defer rows.Close()
 		for rows.Next() {
 			var id, status string
-			var data []byte
+			var data, sample []byte
 			var at int64
 			var c api.SSHCollection
-			if err := rows.Scan(&id, &data, &status, &at, &c.Status, &c.AttemptedAt, &c.SampledAt); err != nil {
+			if err := rows.Scan(&id, &data, &status, &at, &c.Status, &c.AttemptedAt, &c.SampledAt, &sample); err != nil {
 				return err
 			}
 			i, ok := index[id]
@@ -87,6 +87,13 @@ func (s *Service) Statuses(ctx context.Context) ([]api.SSHStatus, error) {
 			out[i].State, out[i].ProbeStatus, out[i].ProbedAt = b.State, status, at
 			if show[id] && b.State == "trusted" {
 				out[i].Collection = s.summary(c)
+				if c.SampledAt != 0 {
+					var v api.SSHServerSample
+					if err := json.Unmarshal(sample, &v); err != nil {
+						return err
+					}
+					out[i].Usage = usage(v)
+				}
 			}
 		}
 		return rows.Err()
@@ -95,4 +102,23 @@ func (s *Service) Statuses(ctx context.Context) ([]api.SSHStatus, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+// Disk reports the busiest mount. Exclude pseudo filesystems without a
+// reported size and leave unavailable counters unset, never a synthetic zero.
+func usage(v api.SSHServerSample) *api.ServerUsage {
+	u := &api.ServerUsage{CPU: v.CPUPercent}
+	if v.MemoryBytes != nil && v.AvailableBytes != nil && *v.MemoryBytes > 0 && *v.AvailableBytes >= 0 && *v.AvailableBytes <= *v.MemoryBytes {
+		n := float64(*v.MemoryBytes-*v.AvailableBytes) * 100 / float64(*v.MemoryBytes)
+		u.Memory = &n
+	}
+	for _, d := range v.Disks {
+		if d.TotalBytes > 0 && d.UsedBytes >= 0 && d.UsedBytes <= d.TotalBytes {
+			n := float64(d.UsedBytes) * 100 / float64(d.TotalBytes)
+			if u.Disk == nil || n > *u.Disk {
+				u.Disk = &n
+			}
+		}
+	}
+	return u
 }

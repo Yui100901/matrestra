@@ -8,6 +8,7 @@ type NodePlacement struct {
 	SceneRole string `json:"sceneRole"`
 }
 type NodeGroup struct {
+	Servers  bool            `json:"servers,omitempty"`
 	ID       string          `json:"id"`
 	Revision int64           `json:"revision"`
 	Name     string          `json:"name"`
