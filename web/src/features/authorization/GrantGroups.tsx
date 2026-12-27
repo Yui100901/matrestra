@@ -81,7 +81,7 @@ export default function GrantGroups(props: Context) {
     <PageHeader title="授权组" description="先创建资源角色，再返回当前授权组。" />
     <ErrorPanel error={error} reload={recheck} />
     {action.feedback}
-    <ResourceRole data={data} eligibility={eligibility} busy={busy} blocked={!!error || !canCreate || invalid}
+    <ResourceRole data={data} eligibility={eligibility} busy={busy} blocked={action.checking || !canCreate || invalid}
       preview={role => void action.preview({ revision: data.revision, create: role }, '新建资源角色')}
       close={() => { action.reset(); create(false); void recheck(); window.scrollTo(0, 0) }} />
     {action.review}
@@ -159,7 +159,7 @@ export default function GrantGroups(props: Context) {
         {stale && !busy && !error && <Alert type="warning" title={old ? '组或角色修订已变化，请取消后重新核对。' : '角色修订已变化或不可用，请重新选择角色和范围。'} />}
         <div className={s.controls}>
           <Button type="primary" loading={busy} onClick={prepare} disabled={!draft.name.trim() || !role || !changed ||
-            !draft.scopes.length || !old && !draft.memberIds.length || invalid || stale || staleMembers || tooMany || !!unavailable || !!error}>预览组授权</Button>
+            !draft.scopes.length || !old && !draft.memberIds.length || invalid || stale || staleMembers || tooMany || !!unavailable || action.checking}>预览组授权</Button>
           <Button disabled={busy} onClick={() => { edit(undefined); action.reset() }}>取消编辑</Button>
         </div>
       </div>

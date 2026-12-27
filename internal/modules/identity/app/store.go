@@ -92,6 +92,19 @@ func scan(row interface{ Scan(...any) error }, now int64) (record, error) {
 	}
 	return v, nil
 }
+
+// Generation returns the durable session generation for an already authorized
+// node. It does not require a live transport or expose registration details.
+func Generation(ctx context.Context, tx *sql.Tx, space string, n api.Node) (int64, error) {
+	var generation int64
+	err := tx.QueryRowContext(ctx, `SELECT generation FROM device_identities
+ WHERE space_id=? AND node_id=? AND type_id=?`, space, n.ID, n.TypeID).Scan(&generation)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return generation, err
+}
+
 func load(ctx context.Context, tx *sql.Tx, space string, n api.Node, now int64) (record, error) {
 	v, err := scan(tx.QueryRowContext(ctx, projection, space, n.ID, n.ID), now)
 	if errors.Is(err, sql.ErrNoRows) {

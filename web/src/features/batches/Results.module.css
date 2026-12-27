@@ -41,3 +41,6 @@
   .totals strong { font-size: 17px; }
   .target { padding: 10px; }
 }
+.records.directory { max-height: none; overflow: visible; }
+.search { width: min(100%, 320px); }
+.filter { width: min(100%, 175px); }

@@ -2404,6 +2404,22 @@ export interface EventBoard {
   follows: Array<Follow>;
   fields: Array<string>;
 }
+export interface SubscriptionItem {
+  name: string;
+  follow: Follow;
+  state: string;
+}
+export interface SubscriptionPage {
+  items: Array<SubscriptionItem>;
+  active: number;
+  pending: number;
+  matched: number;
+  next: number;
+}
+export interface SubscriptionQuery {
+  offset: number;
+  keyword: string;
+}
 export interface DeviceEvent {
   id: string;
   cursor: number;
@@ -2421,6 +2437,7 @@ export interface DeviceEvent {
   policyRevision: number;
 }
 export interface EventPage {
+  otherEvents?: boolean;
   items: Array<DeviceEvent>;
   next: number;
 }
@@ -2760,6 +2777,8 @@ export interface SceneApply {
   requestId?: string;
 }
 export interface BatchSummary {
+  frozenAt?: number;
+  approvedAt?: number;
   parameters?: Array<BatchParameter>;
   id: string;
   cursor: number;
@@ -2852,6 +2871,8 @@ export interface BatchPage {
   next: number;
 }
 export interface BatchQuery {
+  keyword?: string;
+  state?: string;
   before: number;
   groupId: string;
 }
@@ -3098,6 +3119,12 @@ export interface Device {
   lastDenial: string;
   deniedAt: number;
 }
+export interface DeviceOverviewGroup {
+  id: string;
+  name: string;
+  revision: number;
+  targets?: number;
+}
 export interface DeviceAccessTotals {
   pending: number;
   active: number;
@@ -3123,6 +3150,10 @@ export interface DeviceUnread {
   alerts: number;
 }
 export interface DeviceOverviewItem {
+  lastReportedAt?: number | null;
+  canReadActions?: boolean;
+  canReadAlarms?: boolean;
+  selectionRevision?: number;
   canReadNode?: boolean;
   nodeId: string;
   name?: string;
@@ -3135,6 +3166,8 @@ export interface DeviceOverviewItem {
   subscriptions?: number | null;
 }
 export interface DeviceOverview {
+  groups?: Array<DeviceOverviewGroup>;
+  abnormal?: number | null;
   at: number;
   devices: number;
   access?: DeviceAccessTotals | null;
@@ -3147,6 +3180,9 @@ export interface DeviceOverview {
   next: number;
 }
 export interface DeviceOverviewQuery {
+  groupId?: string;
+  nodeId?: string;
+  connection?: string;
   filter: string;
   keyword: string;
   offset: number;
@@ -3666,6 +3702,9 @@ export interface PasswordChange {
   next: string;
 }
 export interface ActiveSession {
+  marker: string;
+  system?: string;
+  browser?: string;
   id: string;
   createdAt: number;
   expiresAt: number;
@@ -4256,6 +4295,7 @@ export interface Requests {
   productReview: ProductReview;
   productApply: ApplyProduct;
   eventBoard: NodeRef;
+  eventSubscriptions: SubscriptionQuery;
   eventFeed: FeedQuery;
   eventWindow: Window;
   eventFollow: Follow;
@@ -4580,6 +4620,7 @@ export interface Responses {
   productReview: Ticket;
   productApply: Product;
   eventBoard: EventBoard;
+  eventSubscriptions: SubscriptionPage;
   eventFeed: EventPage;
   eventWindow: WindowStatus;
   eventFollow: Follow;
@@ -4904,6 +4945,7 @@ export const endpoints = {
   productReview: { method: "POST", path: "/api/v1/products/review" }, // Ticket
   productApply: { method: "POST", path: "/api/v1/products/apply" }, // Product
   eventBoard: { method: "POST", path: "/api/v1/events/board" }, // EventBoard
+  eventSubscriptions: { method: "POST", path: "/api/v1/events/subscriptions" }, // SubscriptionPage
   eventFeed: { method: "POST", path: "/api/v1/events/feed" }, // EventPage
   eventWindow: { method: "POST", path: "/api/v1/events/window" }, // WindowStatus
   eventFollow: { method: "POST", path: "/api/v1/events/follow" }, // Follow

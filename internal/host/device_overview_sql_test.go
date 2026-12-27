@@ -71,6 +71,9 @@ func TestHTTPSDeviceOverviewQueryCount(t *testing.T) {
 	service := nodeService(h.roleLab)
 	ty := api.NodeType{ID: h.node.TypeID, Version: h.node.Version}
 	small := 0
+	measured := *journal
+	measured.Authority = measuredOverview{journal.Authority, reader}
+	subscriptionQueries := 0
 	for i := 1; i <= 64; i++ {
 		n := h.node
 		if i > 1 {
@@ -81,6 +84,17 @@ func TestHTTPSDeviceOverviewQueryCount(t *testing.T) {
 		}
 		if i != 2 && i != 64 {
 			continue
+		}
+		c.queries = 0
+		subs, err := measured.MySubscriptions(actor, api.SubscriptionQuery{})
+		if err != nil || subs.Active != i || subs.Matched != i || len(subs.Items) != min(i, 12) || (subs.Next > 0) != (i > 12) {
+			t.Fatal(i, subs, err)
+		}
+		t.Logf("%d subscriptions: %d SQL queries", i, c.queries)
+		if i == 2 {
+			subscriptionQueries = c.queries
+		} else if c.queries != subscriptionQueries || subscriptionQueries < 4 {
+			t.Fatal("subscription query growth", subscriptionQueries, c.queries)
 		}
 		c.queries = 0
 		p, err := s.Overview(actor, api.DeviceOverviewQuery{})
@@ -96,6 +110,10 @@ func TestHTTPSDeviceOverviewQueryCount(t *testing.T) {
 		} else if c.queries != small || p.Next != 30 {
 			t.Fatal("device-dependent SQL or pagination", small, c.queries, p.Next)
 		}
+	}
+	last, err := measured.MySubscriptions(actor, api.SubscriptionQuery{Offset: 60})
+	if err != nil || last.Active != 64 || last.Next != 0 || len(last.Items) != 4 {
+		t.Fatal(last, err)
 	}
 	p, err := s.Overview(actor, api.DeviceOverviewQuery{Offset: 60})
 	if err != nil || p.Next != 0 || p.Matched != 64 || len(p.Items) != 4 || *p.Subscriptions != 64 {

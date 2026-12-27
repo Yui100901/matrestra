@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { shortID } from '../src/patterns/identifier.ts'
+import { checkDirectory, enableRechecks } from './directory-review.mjs'
 import { api, box, button, choose, field, noOverflow, settledDialog, text, verifyCopy } from './live.mjs'
 
 const coordinates = lamp => ({ project: 'inventory', environment: 'device', node: lamp.id, object: lamp.id })
@@ -45,6 +46,7 @@ export async function namedGrants(page, url, visitor, selected, other) {
   // Assign the second of two same-named lamps directly. The first remains
   // independently visible in the retained authorizations at withdrawal.
   await page.setViewportSize({ width: 1440, height: 960 })
+  await enableRechecks(page)
   await page.goto(url + '/console/grants')
   await button(page, '分配角色').click()
   await choose(page, '成员', '设备值班员 · observer')
@@ -56,6 +58,7 @@ export async function namedGrants(page, url, visitor, selected, other) {
   assert.deepEqual((await preview).postDataJSON().grant.scopes, [coordinates(other)])
   const review = await settledDialog(page)
   await verifyLamp(page, review, other)
+  await checkDirectory(page, review, other, '确认提交')
   const apply = page.waitForRequest('**/iam/changes/apply')
   await button(review, '确认提交').click()
   assert.deepEqual((await apply).postDataJSON().change.grant.scopes, [coordinates(other)])
@@ -106,6 +109,7 @@ export async function namedGrants(page, url, visitor, selected, other) {
   await button(page, '核对委派').click()
   const delegate = await settledDialog(page)
   await verifyLamp(page, delegate, other)
+  await checkDirectory(page, delegate, other, '确认分配')
   const pending = page.waitForResponse('**/iam/delegation')
   await button(delegate, '确认分配').click()
   const limit = await (await pending).json()

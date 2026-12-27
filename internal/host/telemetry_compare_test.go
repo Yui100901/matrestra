@@ -78,6 +78,17 @@ func TestHTTPSComparison(t *testing.T) {
 	if line := compare(3, "0").Series[1]; len(line.Samples) != 60 || !line.More || line.Current.ValueJSON != "55" {
 		t.Fatal("retained burst")
 	}
+	// The fallback lookup behind the display cap must also respect a
+	// reconnect, even while the previous reading is still fresh.
+	if err := clients[1].Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if line := compare(2, "0").Series[1]; line.Current != nil || line.Excluded != "history" || !line.More || len(line.Samples) != 60 {
+		t.Fatal("old session included by fallback", line.Excluded)
+	}
+	h.advance(time.Second)
+	submit(1, h.value("brightness", "51", 1))
+	compare(3, "4")
 	h.advance(12 * time.Second)
 	if out := compare(1, ""); out.Series[0].Excluded != "stale" || out.Series[2].Excluded != "stale" {
 		t.Fatal("stale")

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { withHost } from './runtime.mjs'
+import { changedTarget, checkDirectory, enableRechecks } from './directory-review.mjs'
 import { api, assign, bootstrap, box, button, check, choose, enable, field, member, noOverflow, settledDialog, text, whole } from './live.mjs'
 
 const narrow = { width: 390, height: 844 }
@@ -62,6 +63,7 @@ async function fromRole(browser) {
       await api(admin, url, 'iam/delegation', { memberId: maker.id, permission, scope: whole })
     }
     await api(admin, url, 'iam/roles', { name: '两个模块', permissions: ['projects.read', 'actions.read'] })
+    await enableRechecks(page)
     await page.goto(url + route)
     await page.getByText(/模块未启用，请联系管理员启用/).first().waitFor()
     await page.getByText(/跨模块权限没有共同范围/).waitFor()
@@ -142,6 +144,17 @@ async function fromRole(browser) {
     await click('预览组授权')
     const review = await settledDialog(page, { name: '新建授权组 · 核对影响' })
     for (const name of people) assert.ok((await review.innerText()).includes(name))
+    await checkDirectory(page, review, lamp, '确认提交', true)
+    await changedTarget(page, review, lamp)
+    assert.equal(await field(page, '组名称').inputValue(), '灯光值班')
+    assert.equal(grants.length, 0)
+    const checked = page.waitForResponse('**/iam/authorization')
+    await click('刷新角色和范围')
+    await checked
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await click('预览组授权')
+    await settledDialog(page, { name: '新建授权组 · 核对影响' })
+    await checkDirectory(page, review, lamp, '确认提交')
     await button(review, '确认提交').click()
     await text(page, '新建授权组已完成，已记录审计。').waitFor()
     const result = await api(page, url, 'iam/authorization')

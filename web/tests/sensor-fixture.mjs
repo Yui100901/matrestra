@@ -36,36 +36,44 @@ export const sensorSchema = {
 
 // All addresses and one-time credentials come from the temporary host.
 export async function sensor(page, password, runtime, url, definition, name) {
-  const { publicKey, privateKey } = generateKeyPairSync('ed25519')
-  const { space } = await api(page, url, 'me')
   const node = await api(page, url, 'nodes/save', {
     change: { action: 'create', name, typeId: definition.id, version: 1, endpoints: [] },
   })
+  return connectSensor(page, password, runtime, url, node)
+}
+
+// Rotate an existing node in place, leaving the first test client intact
+// so old-session rejections can be checked against the same host.
+export async function connectSensor(page, password, runtime, url, node, revision = 0) {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519')
+  const { space } = await api(page, url, 'me')
   const save = commands(page, url, password)
-  const invite = await save('devices', { action: 'enroll', nodeId: node.id, nodeRevision: node.revision,
+  const invite = await save('devices', { action: revision ? 'rotate' : 'enroll', revision, nodeId: node.id, nodeRevision: node.revision,
     publicKey: publicKey.export({ format: 'jwk' }).x, minutes: 10 })
-  async function send(q, expected = 'ok', operation = 'identity', sampledAt) {
+  async function send(q, expected = 'ok', operation = 'identity', sampledAt, retiredKey = false) {
     const { response, data, trusted } = await exchange(runtime, q.packet)
     assert.ok(trusted && response.statusCode === 200)
     const r = JSON.parse(data)
-    assert.equal(r.correlation, q.id)
+    // An unknown key is rejected before the request ID can be trusted.
+    assert.equal(r.correlation, retiredKey ? '' : q.id)
     // Keep signed payloads, one-time codes and device sessions out of CI logs.
     const timing = Number.isFinite(sampledAt) ? ', serverTime - sampledAt = ' + (r.serverTime - sampledAt) + ' ms' : ''
     assert.equal(r.code, expected, operation + ' expected ' + expected + ', received ' + r.code + timing)
     return r
   }
+  const { keyVersion } = invite.device
   await send(envelope(privateKey, 'enroll.' + invite.code.split('.')[0], 'enroll',
-    { space: space.id, code: invite.code, typeId: definition.id }))
-  const sign = (op, body, fields) => envelope(privateKey, 'device.' + invite.device.id, op, body, fields)
+    { space: space.id, code: invite.code, typeId: node.typeId }, { keyVersion }))
+  const sign = (op, body, fields) => envelope(privateKey, 'device.' + invite.device.id, op, body, { keyVersion, ...fields })
   let live
   async function reconnect() {
     const probe = await send(sign('probe', {}))
     live = await send(sign('connect', { nonce: probe.body.nonce }, { generation: probe.generation }))
   }
   await reconnect()
-  const call = async (op, body, expected) => {
+  const call = async (op, body, expected, retiredKey = false) => {
     const request = sign(op, body, { session: live.session, generation: live.generation })
-    return (await send(request, expected, op === 'action' ? 'action/' + body?.mode : op, body?.sampledAt)).body
+    return (await send(request, expected, op === 'action' ? 'action/' + body?.mode : op, body?.sampledAt, retiredKey)).body
   }
   let sequence = 0
   const report = async (key, value, fields = {}, op = 'property') => {

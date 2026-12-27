@@ -108,6 +108,8 @@ try {
     await select('A', 'A1', 'alpha', reader)
     await button(reader, '添加范围').click()
     await button(reader, '预览组授权').click()
+    await reader.getByRole('dialog').locator('dl > div').filter({ hasText: '提交后范围' })
+      .getByText(/当前不可查看名称，请按编号/).waitFor()
     await confirm('确认提交', reader)
     await text(reader, '新建授权组已完成，已记录审计。').waitFor()
     const limited = (await api(reader, url, 'iam/authorization')).groups.find(g => g.ownerId === first.id)

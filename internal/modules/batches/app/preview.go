@@ -66,7 +66,7 @@ func (s *Service) build(ctx context.Context, tx *sql.Tx, a access.Subject, in ap
 		}
 		routes[route.NodeID] = route.EndpointID
 	}
-	r.Header = header{Actor: a, Stamp: stamp, Intent: in, Summary: api.BatchSummary{State: "preview", GroupID: g.ID, GroupName: g.Name, GroupRevision: g.Revision, SnapshotID: frozen.ID, Owner: a.Member, Action: in.Action, RetryOf: prior}}
+	r.Header = header{Actor: a, Stamp: stamp, Intent: in, Summary: api.BatchSummary{FrozenAt: frozen.CreatedAt, ApprovedAt: frozen.ApprovedAt, State: "preview", GroupID: g.ID, GroupName: g.Name, GroupRevision: g.Revision, SnapshotID: frozen.ID, Owner: a.Member, Action: in.Action, RetryOf: prior}}
 	var eligible int64
 	for _, m := range g.Members {
 		endpoint := routes[m.ID]

@@ -64,7 +64,7 @@ func issue[I any](fn func(context.Context, I) (string, error)) http.HandlerFunc 
 		if !httpx.Decode(w, r, &in) {
 			return
 		}
-		token, err := fn(r.Context(), in)
+		token, err := fn(app.WithSessionSource(r.Context(), r.UserAgent()), in)
 		if err == nil {
 			cookie(w, r, token)
 		}

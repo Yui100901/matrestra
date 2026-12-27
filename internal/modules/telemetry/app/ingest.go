@@ -20,10 +20,11 @@ import (
 
 type Service struct {
 	access.Runtime
-	Inventory func(context.Context, *sql.Tx, string) ([]api.Node, error)
-	Resolve   func(context.Context, *sql.Tx, string, string) (api.NodeDetail, error)
-	Policy    func(api.NodeSchema, string, string, json.RawMessage) (freshSeconds int64, licensed, valid bool)
-	Grant     func(context.Context, *sql.Tx, identity.Subject, device.Authorization) (device.Code, error)
+	Inventory  func(context.Context, *sql.Tx, string) ([]api.Node, error)
+	Resolve    func(context.Context, *sql.Tx, string, string) (api.NodeDetail, error)
+	Generation func(context.Context, *sql.Tx, string, api.Node) (int64, error)
+	Policy     func(api.NodeSchema, string, string, json.RawMessage) (freshSeconds int64, licensed, valid bool)
+	Grant      func(context.Context, *sql.Tx, identity.Subject, device.Authorization) (device.Code, error)
 	// Forward receives only live, new facts. It may persist work, never do I/O.
 	Forward func(context.Context, *sql.Tx, contract.Fact) error
 }

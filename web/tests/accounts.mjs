@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { api, apply, field, settledDialog, verify } from './live.mjs'
 import { launch, withHost } from './runtime.mjs'
+import { sessionSources } from './session-sources.mjs'
 
 const password = () => randomBytes(18).toString('hex')
 const button = (p, name) => p.getByRole('button', { name, exact: true })
@@ -95,6 +96,7 @@ try {
     const session = (await admin.context().cookies()).find(c => c.name === 'matrestra_session')
     assert.ok(session?.httpOnly && session.sameSite === 'Strict')
     console.log('One-time setup, explicit grants and secure cookie passed')
+    await sessionSources(browser, admin, url, owner)
 
     await admin.setViewportSize({ width: 1366, height: 900 })
     await link(admin, '工作台').click()

@@ -6,7 +6,12 @@ func pending(v api.DeviceOverviewItem) bool {
 	return v.State == "new" || v.State == "invited" || v.State == "pending"
 }
 
+func abnormal(v api.DeviceOverviewItem) bool {
+	return v.Connection == "offline" || v.Connection == "disconnected" || v.Freshness == "stale" || v.ActiveAlerts != nil && *v.ActiveAlerts > 0
+}
+
 var overviewFilters = map[string]func(api.DeviceOverviewItem) bool{
+	"abnormal":      abnormal,
 	"":              func(api.DeviceOverviewItem) bool { return true },
 	"pending":       pending,
 	"active":        func(v api.DeviceOverviewItem) bool { return v.State == "active" },
@@ -26,6 +31,14 @@ var overviewFilters = map[string]func(api.DeviceOverviewItem) bool{
 
 func tally(out *api.DeviceOverview, v api.DeviceOverviewItem) {
 	out.Devices++
+	if v.State != "" || v.Freshness != "" || v.ActiveAlerts != nil {
+		if out.Abnormal == nil {
+			out.Abnormal = new(int)
+		}
+		if abnormal(v) {
+			*out.Abnormal++
+		}
+	}
 	if v.State != "" {
 		if out.Access == nil {
 			out.Access = &api.DeviceAccessTotals{}

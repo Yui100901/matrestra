@@ -8,9 +8,14 @@ import type { Context } from '../account/Workspace'
 import CopyableID from '../../patterns/CopyableID'
 import { ScopeList } from './ScopeDetails'
 import { ScopeLabels } from './scopeLabels'
+import { changeBasis } from './reviewBasis'
 
 export { scopeName } from './scopeLabels'
-export type Directory = Authorization & { members: Member[]; scopeLabels: ScopeLabels }
+export type Directory = Authorization & {
+  members: Member[]
+  scopeLabels: ScopeLabels
+  state: 'checking' | 'ready' | 'failed'
+}
 export const whole = { project: '*', environment: '*', node: '*', object: '*' }
 // Use only the display name supplied for this viewer, never a name
 // inferred from another record, module or the inspected member.
@@ -28,27 +33,30 @@ export const statusName: Record<string, string> = { active: '已启用', disable
 export function useDirectory({ client, account, generation, reconnect, accessCheck }: Context) {
   const [snapshot, set] = useState<{ client: Context['client']; version: string; data: Directory }>()
   const version = [account.revision, generation, reconnect, accessCheck].join('/')
-  const [error, setError] = useState('')
+  const [request, setRequest] = useState<{ version: string; error?: string }>()
+  const error = request?.version === version ? request.error ?? '' : ''
   const ticket = useRef(0)
   const members = account.permissions.includes('iam.members')
   // Changes to access must hide stale names immediately, including when
   // the replacement request fails. Keep the editor and its ID-only draft.
-  const data = useMemo(() => {
+  const data = useMemo<Directory | undefined>(() => {
     if (!snapshot || snapshot.client !== client) return
-    if (!error && snapshot.version === version) return snapshot.data
+    if (!request && snapshot.version === version) return snapshot.data
     const targets = snapshot.data.targets.map(t => ({ ...t, name: undefined }))
-    return { ...snapshot.data, members: members ? snapshot.data.members : [], targets, scopeLabels: new ScopeLabels(targets) }
-  }, [client, snapshot, version, error, members])
+    return { ...snapshot.data, state: error ? 'failed' : 'checking',
+      members: members ? snapshot.data.members : [], targets, scopeLabels: new ScopeLabels(targets) }
+  }, [client, snapshot, version, request, error, members])
   const reload = useCallback(async () => {
     const id = ++ticket.current
+    setRequest({ version })
     try {
       const [result, list] = await Promise.all([client.call('authorization', undefined),
         members ? client.call('members', undefined) : Promise.resolve([])])
       if (ticket.current !== id) return
-      set({ client, version, data: { ...result, members: list, scopeLabels: new ScopeLabels(result.targets) } })
-      setError('')
+      set({ client, version, data: { ...result, state: 'ready', members: list, scopeLabels: new ScopeLabels(result.targets) } })
+      setRequest(undefined)
     } catch (err) {
-      if (ticket.current === id && !client.signal.aborted) setError(reason(err))
+      if (ticket.current === id && !client.signal.aborted) setRequest({ version, error: reason(err) })
     }
   }, [client, members, version])
   useEffect(() => {
@@ -58,7 +66,14 @@ export function useDirectory({ client, account, generation, reconnect, accessChe
   return { data, error, reload }
 }
 
-type Change = { change: RoleChange; impact: ChangeImpact; label: string }
+export function DirectoryCheck({ data, reload }: { data: Directory; reload: () => void }) {
+  if (data.state === 'checking') return <Alert showIcon type="info" role="status" title="正在核对权限目录，请稍候再确认。" />
+  if (data.state === 'failed') return <Alert showIcon type="error" title="权限目录读取失败，请重试或取消。"
+    action={<Button onClick={reload}>重试核对</Button>} />
+  return null
+}
+
+type Change = { change: RoleChange; impact: ChangeImpact; label: string; basis: string }
 export function useChange({ client }: Context, data: Directory | undefined, reload: () => Promise<void>, onSaved: (id: string) => void) {
   const trigger = useRef<HTMLElement | null>(null)
   const [prepared, set] = useState<Change>()
@@ -72,18 +87,18 @@ export function useChange({ client }: Context, data: Directory | undefined, relo
     }
   }
   async function preview(change: RoleChange, label: string) {
-    if (busy) return
+    if (busy || data?.state !== 'ready') return
     trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     pending(true)
     fail('')
     notice('')
     try {
       const impact = await client.call('previewChange', change)
-      set({ change, impact, label })
+      set({ change, impact, label, basis: changeBasis(data, change, impact) })
     } catch (err) { handle(err) } finally { pending(false) }
   }
   async function commit() {
-    if (!prepared || busy) return
+    if (!prepared || blocked) return
     const { change, impact, label } = prepared
     pending(true)
     fail('')
@@ -111,7 +126,9 @@ export function useChange({ client }: Context, data: Directory | undefined, relo
   }
   function reset() { set(undefined); fail(''); notice('') }
   const { impact, change } = prepared ?? {}
-  const stale = data?.revision !== change?.revision
+  const stale = prepared && data?.state === 'ready' &&
+    (data.revision !== prepared.change.revision || prepared.basis !== changeBasis(data, prepared.change, prepared.impact))
+  const blocked = busy || data?.state !== 'ready' || !!stale || !!error
   const withdrawal = data?.bindings.find(b => b.id === change?.withdraw?.id)
   const group = change?.createGroup ?? data?.groups.find(g => g.id === change?.updateGroup?.id)
   const next = change?.createGroup ?? change?.updateGroup
@@ -145,9 +162,10 @@ export function useChange({ client }: Context, data: Directory | undefined, relo
     withdrawal ? (withdrawal.groupId ? '仅撤回该成员的这条组授权。' : '仅撤回这条直接授权。') + '其他保留授权仍可能提供相同权限。' : ''
   const review = prepared && impact && data && change && <Review open title={prepared.label + ' · 核对影响'}
     action="确认提交" close={cancel} confirm={() => void commit()}
-    disabled={busy || stale || !!error} error={stale ? '授权记录已更新，请取消并重新预览。草稿已保留。' : error}
+    disabled={blocked} error={stale ? '授权记录已更新，请取消并重新预览。草稿已保留。' : error}
     danger={impact.removed.length || impact.reviews.length || change.withdraw ? '变更可能使在途操作失效' :
       impact.added.some(id => data.permissions.some(p => p.id === id && p.risk === 'high')) ? '本次变更包含高风险权限' : undefined}>
+    <DirectoryCheck data={data} reload={reload} />
     {effect && <span>{effect}</span>}
     <Details values={[
       ['角色', change.create?.name ?? change.copy?.name ?? change.update?.name ??
@@ -166,7 +184,7 @@ export function useChange({ client }: Context, data: Directory | undefined, relo
   </Review>
   const feedback = !prepared && error ? <Alert type="error" showIcon title={error} />
     : success ? <Alert showIcon type="success" title={success} closable onClose={reset} /> : null
-  return { preview, busy, feedback, review, reset }
+  return { preview, busy, checking: data?.state !== 'ready', feedback, review, reset }
 }
 
 export function ErrorPanel({ error, reload }: { error: string; reload: () => void }) {
