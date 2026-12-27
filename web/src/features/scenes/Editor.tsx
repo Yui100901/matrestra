@@ -140,7 +140,7 @@ export default function Editor({ data, initial, saved, close, canReadTypes, back
         <h1>{title}</h1>
         <div className={s.actions}>
           <Button disabled={busy} onClick={cancel}>取消</Button>
-          <Button type="primary" disabled={blocked || !!impact} loading={busy} onClick={inspect}>{direct ? '保存' : '预览变更'}</Button>
+          <Button className={direct ? undefined : css.preview} type="primary" disabled={blocked || !!impact} loading={busy} onClick={inspect}>{direct ? '保存' : '预览变更'}</Button>
         </div>
       </header>
       <div className={s.stack}>
