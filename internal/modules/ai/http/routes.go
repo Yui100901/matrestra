@@ -10,11 +10,13 @@ import (
 
 func Mount(r chi.Router, s *app.Service) {
 	r.Get(api.Path("assistantControls"), httpx.Get(s.AssistantControls))
+	r.Post(api.Path("controlPolicyPreview"), httpx.Post(s.ControlPolicyPreview))
 	r.Post(api.Path("controlPolicyReview"), httpx.Post(s.ControlPolicyReview))
 	r.Post(api.Path("controlPolicyApply"), httpx.Post(s.ControlPolicyApply))
 	r.Post(api.Path("controlRequest"), httpx.Post(s.ControlRequest))
 	r.Post(api.Path("controlReviews"), httpx.Post(s.ControlReviews))
 	r.Post(api.Path("controlHistory"), httpx.Post(s.ControlHistory))
+	r.Post(api.Path("controlDecisionPreview"), httpx.Post(s.ControlDecisionPreview))
 	r.Post(api.Path("controlDecisionReview"), httpx.Post(s.ControlDecisionReview))
 	r.Post(api.Path("controlDecisionApply"), httpx.Post(s.ControlDecisionApply))
 	r.Post(api.Path("controlReceipt"), httpx.Post(s.ControlReceipt))
@@ -31,6 +33,7 @@ func Mount(r chi.Router, s *app.Service) {
 	r.Post(api.Path("assistantSession"), httpx.Post(s.Session))
 	r.Post(api.Path("assistantAsk"), httpx.Post(s.Ask))
 	r.Get(api.Path("assistantModels"), httpx.Get(s.ModelSettings))
+	r.Post(api.Path("assistantOrderPreview"), httpx.Post(s.OrderPreview))
 	r.Post(api.Path("assistantOrderReview"), httpx.Post(s.ReviewOrder))
 	r.Post(api.Path("assistantOrderApply"), httpx.Post(s.ApplyOrder))
 	r.Get(api.Path("assistantStatus"), httpx.Get(s.Status))

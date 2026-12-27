@@ -45,10 +45,14 @@ type snapshot struct {
 	Config  string
 }
 type confirmation struct {
-	ID, Stamp string
-	Expires   int64
-	Frozen    snapshot
-	Excluded  []api.OpsCandidate `json:",omitempty"`
+	ID, Stamp    string
+	Expires      int64
+	Frozen       snapshot
+	Previous     *api.OpsSchedule     `json:",omitempty"`
+	Affected     []api.OpsAffectedRun `json:",omitempty"`
+	PlanRevision int64                `json:",omitempty"`
+	Selected     []string             `json:",omitempty"`
+	Excluded     []api.OpsCandidate   `json:",omitempty"`
 }
 type run struct {
 	Frozen               snapshot
@@ -85,9 +89,20 @@ func (s *Service) save(ctx context.Context, tx *sql.Tx, r *run) error {
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO ops_runs(space_id,id,member,plan_id,due,status,started_at,snapshot) VALUES(?,?,?,?,?,?,?,?)
- ON CONFLICT(space_id,id) DO UPDATE SET status=excluded.status,snapshot=excluded.snapshot`, r.Frozen.Actor.Space, v.ID, v.Member, v.PlanID, v.Due, v.Status, v.StartedAt, raw)
-	return err
+	// A lost response may be followed by a fresh preflight of the same
+	// request. Roll back the enqueue in that transaction on first-write conflict.
+	result, err := tx.ExecContext(ctx, `INSERT INTO ops_runs(space_id,id,member,plan_id,due,status,started_at,snapshot) VALUES(?,?,?,?,?,?,?,?)
+ ON CONFLICT(space_id,id) DO UPDATE SET status=excluded.status,snapshot=excluded.snapshot WHERE ? > 1`,
+		r.Frozen.Actor.Space, v.ID, v.Member, v.PlanID, v.Due, v.Status, v.StartedAt, raw, v.Revision)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil {
+		return err
+	} else if n != 1 {
+		return access.ErrConflict
+	}
+	return nil
 }
 func (s *Service) event(ctx context.Context, tx *sql.Tx, r *run, v api.OpsResult) error {
 	raw, err := json.Marshal(v)

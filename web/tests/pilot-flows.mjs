@@ -26,14 +26,6 @@ const draft = {
     { from: 'route', to: 'request', when: 'prod' }, { from: 'route', to: 'test', when: 'default' },
   ],
 }
-async function confirmRule(page, name, password) {
-  await button(page, name).click()
-  const dialog = await settledDialog(page, { name })
-  await field(dialog, '当前登录密码').fill(password)
-  await button(dialog, '验证身份').click()
-  await button(dialog, '确认执行').click()
-  await dialog.waitFor({ state: 'hidden' })
-}
 async function invoke(page, reason) {
   await button(page, '核对调用').click()
   const review = await settledDialog(page, { name: '确认调用 API 规则' })
@@ -98,9 +90,16 @@ try {
     await button(page, '无副作用试算').click()
     await page.getByText(/试算通过，未产生运行/).waitFor()
     assert.equal((await history()).length, 0)
-    await confirmRule(page, '发布规则', user.password)
+    const [ruleSaved] = await Promise.all([page.waitForResponse('**/api/v1/engine/rules/apply'), button(page, '保存规则').click()])
+    assert.equal(ruleSaved.status(), 200)
+    assert.equal((await ruleSaved.json()).enabled, false)
+    assert.equal('token' in ruleSaved.request().postDataJSON(), false)
     assert.equal(await button(page, '发起调用').count(), 0)
-    await confirmRule(page, '启用规则', user.password)
+    await button(page, '启用规则').click()
+    const impact = await settledDialog(page, { name: '启用规则' })
+    assert.equal(await field(impact, '当前登录密码').count(), 0)
+    await button(impact, '确认执行').click()
+    await impact.waitFor({ state: 'hidden' })
     await button(page, '发起调用').click()
     const rules = await api(page, url, 'engine/rules', ref)
     assert.equal(rules.rules.length, 1)

@@ -8,13 +8,20 @@ type DeployConfig struct {
 	Machine   ProjectUse `json:"machine"`
 	Service   string     `json:"service"`
 }
+type TargetImpact struct {
+	Target   DeployTarget `json:"target"`
+	User     string       `json:"user"`
+	Plans    int          `json:"plans"`
+	Releases int          `json:"releases"`
+}
 type TargetReview struct {
 	Config DeployConfig `json:"config"`
-	Proof  Proof        `json:"proof"`
+	Proof  Proof        `json:"proof,omitempty"`
 }
 type TargetApply struct {
-	Config DeployConfig `json:"config"`
-	Token  string       `json:"token"`
+	RequestID string       `json:"requestId,omitempty"`
+	Config    DeployConfig `json:"config"`
+	Token     string       `json:"token,omitempty"`
 }
 type DeployTarget struct {
 	DeployConfig
@@ -45,6 +52,7 @@ type DeployBaseline struct {
 	Executable bool   `json:"executable"`
 }
 type DeployPlan struct {
+	RunAs     string         `json:"runAs,omitempty"`
 	ID        string         `json:"id"`
 	Input     DeployInput    `json:"input"`
 	Target    DeployTarget   `json:"target"`
@@ -60,13 +68,22 @@ type DeployRef struct {
 }
 type DeployReview struct {
 	Ref   DeployRef `json:"ref"`
-	Proof Proof     `json:"proof"`
+	Proof Proof     `json:"proof,omitempty"`
 }
 type DeployApply struct {
 	Ref   DeployRef `json:"ref"`
 	Token string    `json:"token"`
 }
+
+// ReconcileInfo is returned only when inspecting a deployment. Never
+// persist an authorization decision in a deployment or a release plan.
+type ReconcileInfo struct {
+	Member            string `json:"member"`
+	User              string `json:"user"`
+	CredentialVersion int64  `json:"credentialVersion"`
+}
 type Deployment struct {
+	Reconcile *ReconcileInfo `json:"reconcile,omitempty"`
 	DeployPlan
 	JobID      string         `json:"jobId"`
 	ReleaseID  string         `json:"releaseId"`

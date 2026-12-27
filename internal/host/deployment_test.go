@@ -57,11 +57,7 @@ func prepareTransfers(t *testing.T, h *deliveryLab, stage string) *transferLab {
 	}
 	s.Transfer = lab.remote
 	c := api.DeployConfig{ProjectID: h.set.ProjectID, Name: "服务", Service: "app", Machine: api.ProjectUse{ProjectID: h.set.ProjectID, Environment: "prod", Reference: "host", Target: "remote", Purpose: "AUTOMATE", Field: "summary"}}
-	ticket, err := s.ReviewTarget(h.actor, api.TargetReview{Config: c, Proof: operatorProof()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	lab.target, err = s.ApplyTarget(h.actor, api.TargetApply{Config: c, Token: ticket.Token})
+	lab.target, err = s.ApplyTarget(h.actor, api.TargetApply{Config: c})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +96,7 @@ func (h *transferLab) enqueue(t *testing.T) api.DeployRef {
 		t.Fatal(err)
 	}
 	ref := api.DeployRef{ProjectID: h.file.ProjectID, ID: v.ID}
-	c, err := h.svc.ReviewDeploy(h.actor, api.DeployReview{Ref: ref, Proof: operatorProof()})
+	c, err := h.svc.ReviewDeploy(h.actor, api.DeployReview{Ref: ref})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,36 +106,53 @@ func (h *transferLab) enqueue(t *testing.T) api.DeployRef {
 	return ref
 }
 
+func (h *transferLab) loseReceipt(t *testing.T, action string) api.DeployRef {
+	t.Helper()
+	h.interrupt = action
+	ref := h.enqueue(t)
+	j, err := h.bus.Claim(t.Context(), "before", time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = h.svc.ReviewReconcile(h.actor, api.DeployReview{Ref: ref}); err == nil {
+		t.Fatal("active worker")
+	}
+	handle := h.worker.Handlers[work.Route{Module: "delivery", Name: "deploy"}]
+	if _, err := handle(t.Context(), j); !errors.Is(err, work.ErrLease) {
+		t.Fatal("expired", err)
+	}
+	restart := work.NewWorker(h.bus)
+	h.svc.Register(restart)
+	restart.OnError = func(err error) { t.Error(err) }
+	restart.Cycle(t.Context())
+	v, err := h.svc.InspectDeployment(h.actor, ref)
+	if err != nil || v.Status != "review" || v.Reconcile == nil || h.sends != 1 {
+		t.Fatal(v.Status, err, h.sends)
+	}
+	h.interrupt = ""
+	return ref
+}
+
 func TestDeployLossUsesJournalInsteadOfReplayingWrites(t *testing.T) {
 	for _, action := range []string{"stage", "activate"} {
 		t.Run(action, func(t *testing.T) {
 			h := newTransfers(t, "test")
-			h.interrupt = action
-			ref := h.enqueue(t)
-			j, err := h.bus.Claim(t.Context(), "before", time.Second)
-			if err != nil {
-				t.Fatal(err)
-			}
-			handle := h.worker.Handlers[work.Route{Module: "delivery", Name: "deploy"}]
-			if _, err := handle(t.Context(), j); !errors.Is(err, work.ErrLease) {
-				t.Fatal("expired", err)
-			}
-			restart := work.NewWorker(h.bus)
-			h.svc.Register(restart)
-			restart.OnError = func(err error) { t.Error(err) }
-			restart.Cycle(t.Context())
-			v, err := h.svc.InspectDeployment(h.actor, ref)
-			if err != nil || v.Status != "review" || h.sends != 1 {
-				t.Fatal(v.Status, err, h.sends)
-			}
+			ref := h.loseReceipt(t, action)
+			var err error
 			if _, err = h.svc.PreviewDeploy(h.actor, h.input()); !errors.Is(err, access.ErrConflict) {
 				t.Fatal("released lock", err)
 			}
-			proof, err := h.svc.ReviewReconcile(h.actor, api.DeployReview{Ref: ref, Proof: operatorProof()})
+			if _, err = h.svc.Reconcile(h.actor, api.DeployApply{Ref: ref}); err == nil {
+				t.Fatal("unconfirmed recovery")
+			}
+			proof, err := h.svc.ReviewReconcile(h.actor, api.DeployReview{Ref: ref})
 			if err != nil {
 				t.Fatal(err)
 			}
-			v, err = h.svc.Reconcile(h.actor, api.DeployApply{Ref: ref, Token: proof.Token})
+			v, err := h.svc.Reconcile(h.actor, api.DeployApply{Ref: ref, Token: proof.Token})
+			if _, again := h.svc.Reconcile(h.actor, api.DeployApply{Ref: ref, Token: proof.Token}); again == nil {
+				t.Fatal("replayed recovery")
+			}
 			if err != nil || h.sends != 1 || action == "stage" && (h.switches != 0 || v.Status != "failed") || action == "activate" && (h.switches != 1 || v.Status != "success") {
 				t.Fatal(v.Status, err, h.sends, h.switches)
 			}

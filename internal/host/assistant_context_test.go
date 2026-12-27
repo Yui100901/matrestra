@@ -62,7 +62,7 @@ func TestAssistantDiagnostics(t *testing.T) {
 			return contract.Batch{Lines: []contract.Entry{{At: 100, Text: "error private-token"}, {At: 101, Text: "normal"}}}, nil
 		})}}
 	source := api.LogSource{Name: "watch", Kind: "service", Target: "example", Enabled: true}
-	ticket, err := events.Review(owner, api.LogReview{Source: source, Proof: operatorProof()})
+	ticket, err := events.Review(owner, api.LogReview{Source: source})
 	if err != nil {
 		t.Fatal(err)
 	}
