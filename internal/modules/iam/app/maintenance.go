@@ -39,42 +39,11 @@ func (s *Service) RenameMember(ctx context.Context, in api.RenameMember) error {
 	})
 }
 
-// Both administrative reads and session invalidation use this exact
-// predicate. The caller supplies a space and member from the same account.
-const adminBinding = `SELECT 1 FROM role_bindings b
- JOIN roles r ON r.id=b.role_id AND r.space_id=b.space_id JOIN binding_scopes c ON c.binding_id=b.id
- WHERE r.builtin IN ('space_admin','installation_root')
- AND r.state='active' AND b.revoked_at IS NULL AND b.starts_at<=? AND (b.ends_at=0 OR b.ends_at>?)
- AND c.project='*' AND c.environment='*' AND c.node='*' AND c.object_id='*'`
-
-// Account recovery is reserved to the built-in space administrators. A
-// delegated directory editor must not be able to impersonate another user.
-func (s *Service) spaceAdministrator(ctx context.Context, tx *sql.Tx, space, member string) (bool, error) {
-	var ok bool
-	now := s.bus.Now().UnixMilli()
-	err := tx.QueryRowContext(ctx, `SELECT EXISTS(`+adminBinding+`
- AND b.space_id=? AND b.member_id=?)`, now, now, space, member).Scan(&ok)
-	return ok, err
-}
-
 // The current platform permission does not confer any membership in
-// another space. Resolve the principal again, without changing its session.
+// another space. Resolve the principal again without changing its session.
 func (s *Service) managedSpace(ctx context.Context, tx *sql.Tx, a identity, id string) (api.Space, string, bool, error) {
-	var space api.Space
-	var member string
-	err := tx.QueryRowContext(ctx, `SELECT z.id,z.name,z.slug,m.id FROM spaces z JOIN memberships m ON m.space_id=z.id
- WHERE z.id=? AND m.principal_id=? AND m.enabled=1`, id, a.principal).Scan(&space.ID, &space.Name, &space.Slug, &member)
-	if errors.Is(err, sql.ErrNoRows) {
-		return api.Space{}, "", false, ErrDenied
-	}
-	if err != nil {
-		return api.Space{}, "", false, err
-	}
-	canManage := id == a.space.ID
-	if !canManage {
-		canManage, err = s.spaceAdministrator(ctx, tx, id, member)
-	}
-	return space, member, canManage, err
+	space, member, admin, err := s.spaceMembership(ctx, tx, a.principal, id)
+	return space, member, err == nil && (id == a.space.ID || admin), err
 }
 
 func (s *Service) SpaceDetail(ctx context.Context, in api.SpaceDetailQuery) (api.SpaceDetail, error) {
@@ -149,8 +118,9 @@ const resetPassword = "members.password.reset"
 // an administrator, a delegated grantor, an independent reviewer or a
 // controlled operation's configurator. Include future bindings so a temporary password cannot inherit a reserved seat.
 func (s *Service) recoverable(ctx context.Context, tx *sql.Tx, a access.Subject, id string) (map[string]memberTarget, error) {
-	admin, err := s.spaceAdministrator(ctx, tx, a.Space, a.Member)
-	if err != nil || !admin {
+	// Directory access alone never authorizes account recovery.
+	_, member, admin, err := s.spaceMembership(ctx, tx, a.Principal, a.Space)
+	if err != nil || member != a.Member || !admin {
 		return nil, err
 	}
 	now := s.bus.Now().UnixMilli()

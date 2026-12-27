@@ -190,6 +190,33 @@ type SessionVersion struct {
 	Spaces   string
 }
 
+// Read only the caller's enabled memberships. The last two parameters
+// select a single target (id, "") or all other spaces (nil, current).
+// The same complete administrator predicate governs both management
+// operations and the change notifications that invalidate open details.
+const visibleMemberships = `SELECT m.id,z.id,z.name,z.slug,EXISTS(
+ SELECT 1 FROM role_bindings b JOIN roles r ON r.id=b.role_id AND r.space_id=b.space_id
+ JOIN binding_scopes c ON c.binding_id=b.id
+ WHERE b.space_id=m.space_id AND b.member_id=m.id AND r.builtin IN ('space_admin','installation_root')
+ AND r.state='active' AND b.revoked_at IS NULL AND b.starts_at<=? AND (b.ends_at=0 OR b.ends_at>?)
+ AND c.project='*' AND c.environment='*' AND c.node='*' AND c.object_id='*')
+ FROM memberships m JOIN spaces z ON z.id=m.space_id
+ WHERE m.principal_id=? AND m.enabled=1 AND m.space_id=coalesce(?,m.space_id) AND m.space_id<>?
+ ORDER BY m.id`
+
+func (s *Service) spaceMembership(ctx context.Context, tx *sql.Tx, principal, id string) (api.Space, string, bool, error) {
+	var space api.Space
+	var member string
+	var admin bool
+	now := s.bus.Now().UnixMilli()
+	err := tx.QueryRowContext(ctx, visibleMemberships, now, now, principal, id, "").
+		Scan(&member, &space.ID, &space.Name, &space.Slug, &admin)
+	if errors.Is(err, sql.ErrNoRows) {
+		return api.Space{}, "", false, ErrDenied
+	}
+	return space, member, admin, err
+}
+
 // Only the viewer's own other active memberships can affect the space
 // selector or an open management target. Never observe another tenant's
 // global revision, roster, count, or other users' role changes.
@@ -197,23 +224,21 @@ func (s *Service) otherSpaces(ctx context.Context, a identity, now int64) (strin
 	if a.mustChange {
 		return "", nil
 	}
-	rows, err := s.bus.DB.Read().QueryContext(ctx, `SELECT m.id,z.name,EXISTS(`+adminBinding+`
- AND b.space_id=m.space_id AND b.member_id=m.id)
- FROM memberships m JOIN spaces z ON z.id=m.space_id
- WHERE m.principal_id=? AND m.enabled=1 AND m.space_id<>? ORDER BY m.id`, now, now, a.principal, a.space.ID)
+	rows, err := s.bus.DB.Read().QueryContext(ctx, visibleMemberships, now, now, a.principal, nil, a.space.ID)
 	if err != nil {
 		return "", err
 	}
 	defer rows.Close()
 	var state strings.Builder
 	for rows.Next() {
-		var id, name string
+		var member string
+		var space api.Space
 		var admin bool
-		if err := rows.Scan(&id, &name, &admin); err != nil {
+		if err := rows.Scan(&member, &space.ID, &space.Name, &space.Slug, &admin); err != nil {
 			return "", err
 		}
-		state.WriteString(strconv.Quote(id))
-		state.WriteString(strconv.Quote(name))
+		state.WriteString(strconv.Quote(member))
+		state.WriteString(strconv.Quote(space.Name))
 		state.WriteString(strconv.FormatBool(admin))
 	}
 	return state.String(), rows.Err()
