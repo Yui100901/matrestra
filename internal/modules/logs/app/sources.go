@@ -17,12 +17,14 @@ import (
 
 // Adapter separates a viewer's permission to see the underlying resource
 // from the reviewed collector's permission to read it on their behalf.
+type DeploymentChecks func(context.Context, *sql.Tx, string, api.LogSource, bool) ([]access.ObjectCheck, error)
 type Adapter struct {
-	local     func(context.Context, *sql.Tx, string, string, contract.Cursor) (contract.Batch, error)
-	Module    string
-	Resources func(context.Context, *sql.Tx, string, api.LogSource) ([]access.ObjectCheck, error)
-	Freeze    func(context.Context, *sql.Tx, access.Subject, api.LogSource) (string, error)
-	Read      func(context.Context, Collection, contract.Cursor, func(context.Context, *sql.Tx) error) (contract.Batch, error)
+	deployment DeploymentChecks
+	local      func(context.Context, *sql.Tx, string, string, contract.Cursor) (contract.Batch, error)
+	Module     string
+	Resources  func(context.Context, *sql.Tx, string, api.LogSource) ([]access.ObjectCheck, error)
+	Freeze     func(context.Context, *sql.Tx, access.Subject, api.LogSource) (string, error)
+	Read       func(context.Context, Collection, contract.Cursor, func(context.Context, *sql.Tx) error) (contract.Batch, error)
 }
 type Collection struct {
 	Generations [2]int64
@@ -32,8 +34,9 @@ type Collection struct {
 }
 type Service struct {
 	access.Runtime
-	Providers map[string]Adapter
-	pool      registry
+	Providers  map[string]Adapter
+	Deployment DeploymentChecks
+	pool       registry
 }
 
 func Targets(ctx context.Context, tx *sql.Tx, space string) ([]module.Target, error) {
@@ -85,21 +88,38 @@ func (s *Service) provider(ctx context.Context, tx *sql.Tx, kind string) (Adapte
 	if !ok || p.Resources == nil || p.Freeze == nil || p.Read == nil || s.Bus.Require(ctx, tx, p.Module) != nil {
 		return Adapter{}, access.ErrDenied
 	}
+	p.deployment = s.Deployment
 	return p, nil
 }
 
 // Every underlying resource must remain visible. The same checks are
 // stamped into the viewer's subscription, including after a cache hit.
 func (p Adapter) checks(ctx context.Context, tx *sql.Tx, space string, v api.LogSource) ([]access.ObjectCheck, error) {
+	return p.resourceChecks(ctx, tx, space, v, false)
+}
+
+// Authorized managers may still see the name of a stale binding in the list
+// to stop or reapprove it. Reading and saving always require the current revision.
+func (p Adapter) resourceChecks(ctx context.Context, tx *sql.Tx, space string, v api.LogSource, summary bool) ([]access.ObjectCheck, error) {
 	checks, err := p.Resources(ctx, tx, space, v)
 	if err != nil || len(checks) == 0 {
 		return nil, access.ErrDenied
 	}
+	if v.DeploymentID != "" {
+		if p.deployment == nil {
+			return nil, access.ErrDenied
+		}
+		extra, err := p.deployment(ctx, tx, space, v, summary)
+		if err != nil || len(extra) == 0 {
+			return nil, access.ErrDenied
+		}
+		checks = append(checks, extra...)
+	}
 	return checks, nil
 }
 
-func (s *Service) visible(ctx context.Context, tx *sql.Tx, p Adapter, space string, v api.LogSource) bool {
-	checks, err := p.checks(ctx, tx, space, v)
+func (s *Service) visible(ctx context.Context, tx *sql.Tx, p Adapter, space string, v api.LogSource, summary bool) bool {
+	checks, err := p.resourceChecks(ctx, tx, space, v, summary)
 	if err != nil {
 		return false
 	}
@@ -121,6 +141,17 @@ func (s *Service) collectible(ctx context.Context, tx *sql.Tx, c Collection) err
 	}
 	if err = s.Background(ctx, tx, c.Actor, "logs.collect", contract.Scope(c.Source)); err != nil {
 		return err
+	}
+	if c.Source.DeploymentID != "" {
+		checks, err := p.checks(ctx, tx, c.Actor.Space, c.Source)
+		if err != nil {
+			return err
+		}
+		for _, check := range checks {
+			if err = s.Background(ctx, tx, c.Actor, check.Point, check.Target); err != nil {
+				return err
+			}
+		}
 	}
 	identity, err := p.Freeze(ctx, tx, c.Actor, c.Source)
 	if err != nil || identity == "" || identity != c.Identity {
@@ -160,11 +191,11 @@ func (s *Service) List(ctx context.Context) (api.LogSources, error) {
 			v.CanManage = s.Demand(ctx, tx, "logs.manage", sc) == nil
 			p, err := s.provider(ctx, tx, c.Source.Kind)
 			if err == nil {
-				if !s.visible(ctx, tx, p, a.Space, c.Source) {
+				if !s.visible(ctx, tx, p, a.Space, c.Source, v.CanManage) {
 					continue
 				}
 				v.Available = s.collectible(ctx, tx, c) == nil
-			} else if !v.CanManage || c.Source.Kind == "container" {
+			} else if !v.CanManage || c.Source.Kind == "container" || c.Source.DeploymentID != "" {
 				// A disabled or absent container provider cannot establish
 				// visibility of the project and the full container ID.
 				continue
@@ -198,7 +229,10 @@ type change struct{ Before, After Collection }
 
 func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, v api.LogSource) (change, error) {
 	d := change{After: Collection{Source: v, Actor: a}}
-	if !domain.Valid(v) {
+	bound := v.DeploymentID != "" || v.ProjectID != "" || v.DeploymentRevision != 0
+	if (v.Follow || bound) && v.Kind != "container" && v.Kind != "journal" ||
+		bound && (v.DeploymentID == "" || v.ProjectID == "" || v.DeploymentRevision <= 0) ||
+		!domain.Valid(v) {
 		return d, access.ErrInvalid
 	}
 	if v.ID == "" {
@@ -219,7 +253,9 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, v a
 		if old.Source.Revision != v.Revision {
 			return d, access.ErrConflict
 		}
-		if v.Kind != old.Source.Kind || v.Target != old.Source.Target || v.Selector != old.Source.Selector {
+		if v.Kind != old.Source.Kind || v.Target != old.Source.Target || v.Selector != old.Source.Selector ||
+			old.Source.DeploymentID != "" && (v.DeploymentID != old.Source.DeploymentID || v.ProjectID != old.Source.ProjectID) ||
+			!v.Enabled && (v.DeploymentID != old.Source.DeploymentID || v.ProjectID != old.Source.ProjectID || v.DeploymentRevision != old.Source.DeploymentRevision) {
 			return d, access.ErrInvalid
 		}
 		d.Before = old
@@ -229,13 +265,23 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, v a
 			return d, nil
 		}
 	}
+	if v.Follow && v.Enabled && (!d.Before.Source.Follow || !d.Before.Source.Enabled) {
+		var count int
+		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM log_sources WHERE "+followers+" AND id<>?", v.ID).Scan(&count); err != nil {
+			return d, err
+		}
+		// Reserve sixteen of the existing 64 windows for on-demand viewers.
+		if count >= 48 {
+			return d, access.ErrLimit
+		}
+	}
 	p, err := s.provider(ctx, tx, v.Kind)
 	if err != nil {
 		return d, err
 	}
 	// Check visibility before reporting duplicates, including for manually
 	// entered task IDs. A missing target is indistinguishable from a hidden one.
-	if !s.visible(ctx, tx, p, a.Space, v) {
+	if !s.visible(ctx, tx, p, a.Space, v, false) {
 		return d, access.ErrDenied
 	}
 	if v.Enabled {

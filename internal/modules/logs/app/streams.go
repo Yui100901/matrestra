@@ -136,9 +136,7 @@ func (s *Service) read(ctx context.Context, in api.LogCursor, mode string) (api.
 				return access.ErrDenied
 			}
 			if outcome != "" {
-				_, err = tx.ExecContext(ctx, `UPDATE log_sources SET attempted_at=?1,collection_state=?2,
- collected_at=CASE WHEN ?2='ok' THEN ?1 ELSE collected_at END
- WHERE space_id=?3 AND id=?4 AND revision=?5 AND attempted_at<=?1`, sampledAt, outcome, a.Space, c.Source.ID, c.Source.Revision)
+				err = recordAttempt(ctx, tx, c, sampledAt, outcome)
 				if err != nil {
 					return err
 				}
@@ -159,31 +157,7 @@ func (s *Service) read(ctx context.Context, in api.LogCursor, mode string) (api.
 	if err == nil {
 		w := sub.window
 		c := w.collection
-		started := s.Bus.Now()
-		attempted := false
-		err = s.pool.pull(ctx, started, w, func(ctx context.Context, cur contract.Cursor) (contract.Batch, error) {
-			attempted = true
-			return s.Providers[c.Source.Kind].Read(ctx, c, cur, func(ctx context.Context, tx *sql.Tx) error {
-				live, err := s.live(ctx, tx, c.Actor.Space, c.Source.ID)
-				if err != nil || c != live {
-					return access.ErrDenied
-				}
-				return s.collectible(ctx, tx, c)
-			})
-		})
-		// The pulling reader owns the measurement. Waiting subscribers and
-		// cached pages do not write. Recheck authority on failure as well.
-		if attempted && !errors.Is(err, access.ErrDenied) && !errors.Is(err, context.Canceled) {
-			sampledAt = started.UnixMilli()
-			switch {
-			case err == nil:
-				outcome = "ok"
-			case errors.Is(err, ErrOffline):
-				outcome = "offline"
-			default:
-				outcome = "failed"
-			}
-		}
+		sampledAt, outcome, err = s.pullSource(ctx, w, c)
 	}
 	if err == nil {
 		err = validate(true)
@@ -201,7 +175,7 @@ func (s *Service) read(ctx context.Context, in api.LogCursor, mode string) (api.
 	return page, nil
 }
 
-// Run never starts a collector. It only releases orphaned subscriptions and
+// Cleanup releases orphaned subscriptions and
 // invalidates the shared cache when the source or its authority goes away.
 func (s *Service) RunCleanup(ctx context.Context) {
 	ticker := time.NewTicker(5 * time.Second)
@@ -250,4 +224,35 @@ func (s *Service) reap(ctx context.Context) {
 			s.pool.Unlock()
 		}
 	}
+}
+
+// Background and interactive reads use the same authority, cursor, redaction
+// and in-flight request. Readers never get a separate copy of host output.
+func (s *Service) pullSource(ctx context.Context, w *window, c Collection) (sampledAt int64, outcome string, err error) {
+	started := s.Bus.Now()
+	attempted := false
+	err = s.pool.pull(ctx, started, w, func(ctx context.Context, cur contract.Cursor) (contract.Batch, error) {
+		attempted = true
+		return s.Providers[c.Source.Kind].Read(ctx, c, cur, func(ctx context.Context, tx *sql.Tx) error {
+			live, err := s.live(ctx, tx, c.Actor.Space, c.Source.ID)
+			if err != nil || c != live {
+				return access.ErrDenied
+			}
+			return s.collectible(ctx, tx, c)
+		})
+	})
+	// The pulling reader owns the measurement. Waiting subscribers and
+	// cached pages do not write. Recheck authority on failure as well.
+	if attempted && !errors.Is(err, access.ErrDenied) && !errors.Is(err, context.Canceled) {
+		sampledAt = started.UnixMilli()
+		switch {
+		case err == nil:
+			outcome = "ok"
+		case errors.Is(err, ErrOffline):
+			outcome = "offline"
+		default:
+			outcome = "failed"
+		}
+	}
+	return
 }
