@@ -7,10 +7,11 @@ type GraphSummary struct {
 	Latest   int64  `json:"latest"`
 }
 type SaveGraph struct {
-	ID       string     `json:"id"`
-	Name     string     `json:"name"`
-	Revision int64      `json:"revision"`
-	Draft    GraphDraft `json:"draft"`
+	RequestID string     `json:"requestId,omitempty"`
+	ID        string     `json:"id"`
+	Name      string     `json:"name"`
+	Revision  int64      `json:"revision"`
+	Draft     GraphDraft `json:"draft"`
 }
 type GraphRef struct {
 	ID      string `json:"id"`

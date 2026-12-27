@@ -4,7 +4,13 @@
 
 在仓库根目录运行 `CGO_ENABLED=0 go build -trimpath -tags services -o out/matrestra ./cmd/matrestra`。在 `web` 目录运行 `npm ci` 和 `npm run build:services`，启动时使用 `--web-dir web/dist-services`。初始化后启用 `catalog` 和 `services`。该包没有 SSH、项目、执行图和交付模块。
 
-在 `/console/services` 管理服务。`services.read` 允许查看授权范围内的策略、观测和告警，`services.create` 用于登记服务，`services.manage` 用于编辑，`services.probe` 用于立即探测和开启定时任务。保存策略需要复核。负责人是业务标签，不产生授权。项目可通过资源目录显式引用服务，引用不会给成员增加采集、修改策略或主机控制权。
+在 `/console/services` 管理服务。`services.read` 允许查看授权范围内的策略、观测和告警，`services.create` 用于登记服务，`services.manage` 用于编辑，`services.probe` 用于立即探测和开启定时任务。负责人是业务标签，不产生授权。项目可通过资源目录显式引用服务，引用不会给成员增加采集、修改策略或主机控制权。
+
+- 默认「保存手动策略」一次登记，不发出探测请求。在详情选择「立即探测」只访问一次，不改变定时设置。
+- 启用、更新或关闭定时探测时，一次确认当前成员、地址、周期和原任务的变化。启用后最早在下一次调度访问目标。取消不改变策略。
+- 手动编辑一般直接保存。如果删除地址、修改规则或静默时段会改变已有告警，先核对受影响的地址、事件状态和潜在通知。修改负责人等普通资料不额外确认。所有这些操作均无需登录密码或动态码。
+
+创建表单按次生成 `requestId`，响应丢失后请先检查服务目录。同一成员在本空间重复提交相同创建编号不会覆盖已登记的策略。`POST /api/v1/services/preview` 只读检查输入、来源和事件，`/review` 为需要确认的变更签发一次性影响凭证，`/apply` 重新判断实际影响并写入。来源修订、告警或授权发生变化时请重新核对。
 
 - 每个服务可配置 1 至 8 个独立位置。目标是完整 HTTP 或 HTTPS URL，禁止用户名、密码、查询参数、片段和含秘密的路径。仅使用适合只读 GET 的健康端点。探测不走代理，不跟随重定向，不采集返回的请求头、响应体或 Cookie。
 - 管理端解析 DNS，逐一检查解析结果并固定到实际拨号地址。默认阻止内网、回环和链路本地目标。确需访问内部服务时，由部署人设置 `MATRESTRA_MONITOR_CIDRS`，例如 `10.1.2.30/32,fd00:12::30/128`，重启后生效。只开必需的目标，配合网络出口规则限制可访问端口。链路本地地址始终拒绝。
@@ -21,4 +27,4 @@
 
 先从失败阶段区分地址被阻止、DNS 失败、连接超时、证书失败、状态码异常和响应过慢。检查管理端出口、目标白名单、系统时间和信任根，再核对期望状态、周期与静默窗口。定时任务不更新时核对策略保存人的授权、模块状态和后台任务报告，必要时由有权成员重新保存策略。
 
-`go test ./internal/modules/services/... ./internal/host -run 'TestService|TestPinAll|TestCertificateExpiry'` 覆盖回环 HTTP/TLS、证书预警、超时、禁止重定向、调度撤权、维护和告警闭合。`web/tests/services.mjs` 以两个回环地址验证最小安装与只读授权。
+`go test ./internal/modules/services/... ./internal/host -run 'TestService|TestPinAll|TestCertificateExpiry'` 覆盖回环 HTTP/TLS、证书预警、超时、禁止重定向、重复保存、调度撤权、维护和告警闭合。`web/tests/services.mjs` 以两个回环地址验证最小安装与只读授权。`web/tests/logs.mjs` 包含 `monitor-saves.mjs`，验证授权成员和安装管理员在绑定与未绑定动态码时直接保存服务、登记停用日志源、取消和确认、响应丢失后重试以及空间隔离。

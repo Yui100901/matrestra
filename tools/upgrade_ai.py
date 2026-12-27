@@ -150,7 +150,7 @@ def check_isolation(current):
             # Manual probes only, so a timer cannot race the history check.
             config = dict(name="host", owner="watcher", intervalSeconds=60, failures=2,
                           enabled=False, addresses=[address])
-            policy = confirmed(call, user, "services", policy=config)
+            policy = call("services/apply", dict(policy=config))
             ref = dict(id=policy["id"], revision=policy["revision"])
             first = call("services/probe", ref)
             require(first["latest"][0]["status"] == 200, "probe failed without Node")

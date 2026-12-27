@@ -14,7 +14,9 @@
 | 设备 | 选择有权限的设备节点，采集位置填写已发布的结构化日志事件键。采集人和查看者均需对应节点的 `telemetry.events`。 |
 | 运维输出 | 选择同时具备 `nodes.read` 和 `ops.read` 的服务器。登记时还会核对这台主机是否已有运维事件。 |
 
-1. 登记来源需要 `logs.create`，编辑已有来源需要 `logs.manage`。采集者还需要目标的读取权限和 `logs.collect`。保存前使用当前口令复核。空间内每个来源类型、目标和采集位置只能登记一次，后续可以停用或重新复核身份。
+手填运行编号时，首位须为英文字母或数字，其他位置可用英文字母、数字、点、下划线和连字符，总长 1 至 64 位。格式有误时先在「目标标识」旁修正。格式通过仅表示可以提交。查不到可见运行时，请核实完整编号与执行图读取权限。
+
+1. 登记来源需要 `logs.create`，编辑需要 `logs.manage`。默认停用，「保存日志源」直接登记，无法订阅读取。每种来源的目标和采集位置在空间内唯一，保存后固定。勾选「允许采集」后，选择「保存并启用」或「更新采集授权」，核对当前采集人、目标、查看范围和通知去向后确认一次。采集人还需要目标读取权限和 `logs.collect`。更新或停用会使原订阅失效，取消则保留原状态。以上均无需登录密码或动态码。
 2. 服务只显示状态、观测值和原因码。任务记录由引擎随步骤完成写入，提供节点、迭代、结果和输出数，参数和输出原值留在受控的运行详情。查看者需分别具备 `services.read` 或 `engine.read`。
 3. 主机查看者需要 `nodes.read`。采集者另需 `ssh.read`、`ssh.use`、`vault.use`、本人绑定的连接凭据，以及已核对的主机指纹。更换凭据、连接配置或目标后需复核。Linux 目标需要 Python 3，journal 还需要 journalctl。使用只读系统账号，并通过系统权限限定可读范围。文件只接收 `/var/log/` 内的普通文件，逐级禁止符号链接，拒绝硬链接。journal 仅接收单个服务单元，例如 `example.service`。
 4. 每次订阅、续读和复制复核本人的 `logs.read` 及目标权限。筛选还需要 `logs.filter`，按脱敏后的单行做忽略大小写的字面匹配。导出当前共享窗口需要 `logs.export`，会产生审计记录。订阅令牌不跨会话、空间和模块启停周期，授权改变时重新进入页面。
@@ -38,6 +40,6 @@
 
 ## 复验
 
-`go test ./internal/modules/logs/... ./internal/host -run 'TestLog|TestSlowSubscriber|TestOnlyBounded'` 验证五个账号、独立筛选和导出、两空间同名来源、慢消费者与回收。构建前端后运行 `node tests/logs.mjs` 验证真实断线、窄屏和服务装配。
+`go test ./internal/modules/logs/... ./internal/host -run 'TestLog|TestSlowSubscriber|TestOnlyBounded|TestTaskTargetAndCollectorConsent'` 验证未启用来源、授权变更、票据重放、独立筛选和导出、慢消费者与回收。构建日志包与完整包后运行 `node tests/logs.mjs` 验证运行编号边界、旧响应、确认与取消、真实断线和窄屏。设备通知另见 `node tests/graph-signals.mjs`。
 
 隔离 Linux 主机可以沿用 [SSH 测试](ssh.md) 的环境变量，另外显式设置 `MATRESTRA_TEST_SSH_LOGS=1`，运行 `go test -tags complete ./internal/host -run TestOptInHostLogs -count=1`。测试需允许创建临时日志目录和一次性 systemd 单元，结束时删除本次生成的文件及目录。

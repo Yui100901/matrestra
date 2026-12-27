@@ -80,7 +80,7 @@ export async function deliveryFlow(page, url, project, other) {
   await button(page, '继续编辑').click()
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
   assert.equal(new URL(page.url()).searchParams.get('project'), project.id)
-  await button(page, '预览登记').waitFor()
+  await button(page, '保存仓库').waitFor()
   await link(group(page), '产物与部署').click()
   await button(page, '继续编辑').click()
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
@@ -88,7 +88,7 @@ export async function deliveryFlow(page, url, project, other) {
   await button(page, '放弃并离开').click()
   await button(page, '配置仓库').waitFor()
   await expectPanel(page, 'repos', other.id)
-  assert.equal(await button(page, '预览登记').count(), 0)
+  assert.equal(await button(page, '保存仓库').count(), 0)
 
   const requests = []
   const log = r => {

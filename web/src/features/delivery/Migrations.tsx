@@ -5,6 +5,7 @@ import { Alert, Button, Input, Tag } from 'antd'
 import type { GraphSummary, JobMigration, MigrationChange, MigrationPage, Project } from '../../api/generated'
 import { Client, reason } from '../../api/client'
 import { LoadState, Panel } from '../../ui'
+import { newRequestId } from '../../api/requestId'
 import { useAction } from '../../patterns/useAction'
 import { Review } from '../../patterns/Review'
 import Sensitive from '../../patterns/Sensitive'
@@ -17,16 +18,17 @@ import s from '../../patterns/Fields.module.css'
 function Draft({ client, item, canRead }: { client: Client, item: JobMigration, canRead: boolean }) {
   const [open, show] = useState(false)
   const [name, rename] = useState(item.inventory.name)
+  const [requestId, renew] = useState(newRequestId)
   const [graph, saved] = useState<GraphSummary>()
   const { busy, run, error, clear } = useAction()
   const draft = jobDraft(item.inventory)
   return <>
-    <Button onClick={() => show(true)}>预览迁移草稿</Button>
+    <Button onClick={() => { renew(newRequestId()); show(true) }}>预览迁移草稿</Button>
     {graph && <div className={s.note}>已保存草稿 · {graph.name}
       {canRead && <div><a href={'/console/engine?graph=' + encodeURIComponent(graph.id)}>继续编辑执行图</a></div>}</div>}
-    {open && <Review open title="核对作业映射" action="仅保存草稿" disabled={busy || !name.trim()} error={error}
+    {open && <Review open title="生成迁移草稿" action="仅保存草稿" disabled={busy || !name.trim()} error={error}
       close={() => { if (!busy) { clear(); show(false) } }} confirm={() => void run(async () => {
-        saved(await client.call('graphSave', { id: '', revision: 0, name: name.trim(), draft }))
+        saved(await client.call('graphSave', { id: '', revision: 0, name: name.trim(), draft, requestId }))
         show(false)
       })}>
       <label className={s.field}>草稿名称<Input aria-label="迁移草稿名称" maxLength={100} value={name} onChange={e => rename(e.target.value)} /></label>
@@ -53,6 +55,7 @@ export default function Migrations({ client, account, project }: Context & { pro
   const [action, step] = useState('')
   const [item, select] = useState<JobMigration>()
   const [change, review] = useState<MigrationChange>()
+  const [requestId, renew] = useState(newRequestId)
   const [revision, refresh] = useState(0)
   const [failure, fail] = useState('')
   const { busy, error, run, clear } = useAction()
@@ -65,7 +68,16 @@ export default function Migrations({ client, account, project }: Context & { pro
     return () => { active = false }
   }, [client, offset, projectId, revision])
   const reload = () => { clear(); select(undefined); screen('list'); refresh(v => v + 1) }
-  const back = () => screen(item ? 'view' : 'list')
+  const back = () => { clear(); screen(item ? 'view' : 'list') }
+  const save = async (command: MigrationChange, token?: string) => {
+    await client.call('migrationApply', { change: command, token, requestId: command.id ? undefined : requestId })
+    move(0)
+    reload()
+  }
+  const inventory = (command: MigrationChange) => {
+    if (item?.comparison || item?.witness) review(command)
+    else void run(() => save(command))
+  }
   const view = (id: string) => run(async () => {
     select(await client.call('migrationDetail', { projectId, id, revision: 0 }))
     screen('view')
@@ -77,7 +89,7 @@ export default function Migrations({ client, account, project }: Context & { pro
       <div className={s.stack}>
         <div className={s.note}>逐作业盘点、生成草稿、核对双跑，再进行隔离交接演练。旧入口与外部写权由作业负责人操作，系统不会登录 Jenkins。</div>
         <CapacityNotice />
-        {page?.canEdit && <div className={s.actions}><Button type="primary" onClick={() => { select(undefined); screen('edit') }}>登记作业</Button></div>}
+        {page?.canEdit && <div className={s.actions}><Button type="primary" onClick={() => { clear(); renew(newRequestId()); select(undefined); screen('edit') }}>登记作业</Button></div>}
         {!page && !failure && <LoadState state="loading" />}
         {page && !page.items.length && <><span className={s.muted}>暂无作业盘点</span>
           <NextStep kind={page.canEdit ? 'empty' : 'readonly'} message={page.canEdit ?
@@ -97,8 +109,8 @@ export default function Migrations({ client, account, project }: Context & { pro
         </div>}
       </div>
     </Panel>}
-    {mode === 'edit' && <InventoryForm client={client} initial={item?.inventory} current={item ?? { projectId, id: '', revision: 0 }} close={back} review={review} />}
-    {mode === 'compare' && item && <ComparisonForm client={client} item={item} close={back} review={review} />}
+    {mode === 'edit' && <InventoryForm client={client} initial={item?.inventory} current={item ?? { projectId, id: '', revision: 0 }} close={back} submit={inventory} busy={busy} compared={!!(item?.comparison || item?.witness)} />}
+    {mode === 'compare' && item && <ComparisonForm client={client} item={item} close={back} busy={busy} review={command => void run(() => save(command))} />}
     {mode === 'check' && item && <HandoverForm item={item} action={action} close={back} review={review} />}
     {mode === 'view' && item && <Panel title={item.inventory.name} extra={<Button onClick={reload}>返回作业列表</Button>}>
       <div className={s.stack}>
@@ -133,17 +145,13 @@ export default function Migrations({ client, account, project }: Context & { pro
       </div>
     </Panel>}
     {change && <Sensitive client={client} title={labels[change.action] ?? '复核作业'} danger={notices[change.action] ?? '核对操作范围。'}
-      verify={proof => client.call('migrationReview', { change, proof })}
-      submit={async token => {
-        await client.call('migrationApply', { change, token })
-        move(0)
-        reload()
-      }} close={() => review(undefined)}>
-      <strong>{project.name} · {change.inventory?.name ?? item?.inventory.name} · 修订 {change.revision + 1}</strong>
+      acknowledge={() => client.call('migrationReview', { change })}
+      submit={token => save(change, token)} close={() => review(undefined)}>
+      <strong>{project.name} · {item?.inventory.name} · 修订 {change.revision} → {change.revision + 1}</strong>
+      <div className={s.code}>迁移作业 {change.id}</div>
+      {item?.comparison && <ComparisonFacts value={item.comparison} witness={item.witness} />}
       {change.inventory && <InventorySummary value={change.inventory} />}
-      {change.comparison && <ComparisonFacts value={change.comparison} />}
       {change.check && <div className={s.note}>实际版本 {change.check.version} · 证据 {change.check.evidence}</div>}
-      {item?.witness && !change.comparison && !change.inventory && item.comparison && <ComparisonFacts value={item.comparison} witness={item.witness} />}
     </Sensitive>}
   </div>
 }
