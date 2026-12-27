@@ -1973,6 +1973,8 @@ export interface LicenseTerms {
   entitlements: Array<string>;
 }
 export interface License {
+  bound?: number;
+  occupied?: number;
   id: string;
   productId: string;
   revision: number;
@@ -1988,10 +1990,12 @@ export interface License {
   terms: LicenseTerms;
 }
 export interface LicensePage {
+  asOf: number;
   total: number;
   items: Array<License>;
 }
 export interface LicenseQuery {
+  allProducts?: boolean;
   productId: string;
   archived: boolean;
   match: string;
