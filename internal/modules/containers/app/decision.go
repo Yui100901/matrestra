@@ -19,6 +19,17 @@ type transition struct {
 	Inspector binding
 }
 
+func (d transition) direct() bool {
+	return d.Change.Action == "request" || d.Change.Action == "inspect"
+}
+
+// A production approval authorizes another member to execute. Captures
+// can stop a service and export application data even on a test host.
+func (d transition) requiresProof() bool {
+	return d.Change.Action == "approve" || d.Change.Action == "execute" &&
+		(d.Before.Kind != "restore" || d.Before.Host.Stage != "test")
+}
+
 // Both actors' current grant sources, the exact machine and the policy
 // snapshot must survive until the last remote effect.
 func (s *Service) authorized(ctx context.Context, tx *sql.Tx, o operation, execute bool) (Policy, error) {
@@ -85,13 +96,51 @@ func (s *Service) decision(ctx context.Context, tx *sql.Tx, a access.Subject, in
 		return d, access.ErrInvalid
 	}
 	_, err = s.authorized(ctx, tx, o, in.Action == "execute")
+	if err == nil && in.Action == "execute" {
+		// Surface a known lock before requesting credentials. reserve still
+		// arbitrates concurrent plans atomically at the point of dispatch.
+		var busy bool
+		err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM containers_locks WHERE engine=?)", o.Host.Engine).Scan(&busy)
+		if err == nil && busy {
+			return d, access.ErrConflict
+		}
+	}
 	return d, err
 }
 
-func (s *Service) Review(ctx context.Context, in api.ContainerReview) (api.Ticket, error) {
-	return s.Confirm(ctx, in.Proof, "containers.decision", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
-		return s.decision(ctx, tx, a, in.Change)
+func (s *Service) PreviewDecision(ctx context.Context, in api.ContainerDecision) (api.ContainerImpact, error) {
+	var out api.ContainerImpact
+	err := s.Run(ctx, "containers.decision_preview", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		d, err := s.decision(ctx, tx, a, in)
+		if err != nil {
+			return err
+		}
+		out.RequiresProof = d.requiresProof()
+		// A reviewer may see the applicant but has no implicit SSH grant.
+		if in.Action == "execute" {
+			out.User = d.Before.Binding.Machine.Binding.User
+		}
+		return nil
 	})
+	return out, err
+}
+
+func (s *Service) Review(ctx context.Context, in api.ContainerReview) (api.Ticket, error) {
+	impact, err := s.PreviewDecision(ctx, in.Change)
+	if err != nil {
+		return api.Ticket{}, err
+	}
+	inspect := func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+		d, err := s.decision(ctx, tx, a, in.Change)
+		if err == nil && d.requiresProof() != impact.RequiresProof {
+			return nil, access.ErrConflict
+		}
+		return d, err
+	}
+	if impact.RequiresProof {
+		return s.Confirm(ctx, in.Proof, "containers.decision", "", inspect)
+	}
+	return s.Acknowledge(ctx, "containers.decision", "", inspect)
 }
 
 func (s *Service) Apply(ctx context.Context, in api.ContainerApply) (api.ContainerOperation, error) {
@@ -101,7 +150,12 @@ func (s *Service) Apply(ctx context.Context, in api.ContainerApply) (api.Contain
 		if err != nil {
 			return err
 		}
-		if err = s.Consume(ctx, tx, in.Token, "containers.decision", d); err != nil {
+		if d.requiresProof() {
+			err = s.Consume(ctx, tx, in.Token, "containers.decision", d)
+		} else if !d.direct() || in.Token != "" {
+			err = s.ConsumeImpact(ctx, tx, in.Token, "containers.decision", d)
+		}
+		if err != nil {
 			return err
 		}
 		o := d.Before

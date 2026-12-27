@@ -2,6 +2,7 @@ package domain
 
 import (
 	"github.com/Yui100901/matrestra/api"
+	"strings"
 	"testing"
 )
 
@@ -23,5 +24,30 @@ func TestOnlyBoundedSources(t *testing.T) {
 		if Redact(s) != "[已脱敏]" {
 			t.Fatal(s)
 		}
+	}
+}
+
+func TestTaskTargetAndCollectorConsent(t *testing.T) {
+	for _, id := range []string{"", " ", "a b", ".first", "示例 错误编号", strings.Repeat("a", 65)} {
+		if Valid(api.LogSource{Name: "任务", Kind: "task", Target: id}) {
+			t.Fatal("invalid task target", id)
+		}
+	}
+	for _, id := range []string{"1", "a.b_c-d", strings.Repeat("A", 64)} {
+		if !Valid(api.LogSource{Name: "任务", Kind: "task", Target: id}) {
+			t.Fatal("valid task target", id)
+		}
+	}
+	v := api.LogSource{Name: "事件", Kind: "device", Target: "sensor", Selector: "logs", NotifyCollector: true}
+	if Valid(v) {
+		t.Fatal("disabled source accepted notifications")
+	}
+	v.Enabled = true
+	if !Valid(v) {
+		t.Fatal("device notification")
+	}
+	v.Kind = "container"
+	if Valid(v) {
+		t.Fatal("non-device notification")
 	}
 }

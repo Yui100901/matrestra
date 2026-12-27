@@ -130,7 +130,6 @@ async function provision(url, code, runtime, context, lamps) {
     await assign(admin, url, actor.id, '练习调光和复核', ['nodes.read', 'nodes.groups', 'nodes.manage', 'identity.read',
       'catalog.read', 'telemetry.read', 'telemetry.history', 'actions.read', 'actions.run', 'actions.reconcile',
       'batches.read', 'batches.run'])
-    return actor.password
   } finally {
     await Promise.all([admin.request.dispose(), setup.request.dispose()])
   }
@@ -141,7 +140,7 @@ export async function withRoom(build, context, use) {
   return withHost(build, async (url, code, runtime) => {
     const lamps = []
     try {
-      const password = await provision(url, code, runtime, context, lamps)
+      await provision(url, code, runtime, context, lamps)
       const list = () => lamps.map(l => l.snapshot())
       async function control(index, op) {
         assert.ok(Number.isInteger(index) && index >= 0 && index < lamps.length)
@@ -149,7 +148,7 @@ export async function withRoom(build, context, use) {
         await lamps[index].perform(op)
         return list()
       }
-      return await use({ url, password, list, control }, runtime.root)
+      return await use({ url, list, control }, runtime.root)
     } finally {
       await Promise.all(lamps.map(v => v.stop()))
     }

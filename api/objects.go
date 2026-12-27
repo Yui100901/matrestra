@@ -39,14 +39,15 @@ type Operation struct {
 	Sources []Source `json:"sources"`
 }
 type AuditEntry struct {
-	SubjectName string `json:"subjectName,omitempty"`
-	TargetName  string `json:"targetName,omitempty"`
-	Cause       string `json:"cause,omitempty"`
-	Subject     string `json:"subject"`
-	Target      string `json:"target"`
-	Action      string `json:"action"`
-	Outcome     string `json:"outcome"`
-	At          int64  `json:"at"`
+	Matched     []string `json:"matched,omitempty"`
+	SubjectName string   `json:"subjectName,omitempty"`
+	TargetName  string   `json:"targetName,omitempty"`
+	Cause       string   `json:"cause,omitempty"`
+	Subject     string   `json:"subject"`
+	Target      string   `json:"target"`
+	Action      string   `json:"action"`
+	Outcome     string   `json:"outcome"`
+	At          int64    `json:"at"`
 }
 
 // AuditQuery uses a space-local opaque cursor. Times are Unix milliseconds,
@@ -62,6 +63,7 @@ type AuditQuery struct {
 }
 
 type AuditPage struct {
-	Items []AuditEntry `json:"items"`
-	Next  string       `json:"next"`
+	HasTrace bool         `json:"hasTrace,omitempty"`
+	Items    []AuditEntry `json:"items"`
+	Next     string       `json:"next"`
 }

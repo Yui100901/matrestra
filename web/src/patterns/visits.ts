@@ -13,8 +13,10 @@ export type Filters = {
   offset?: number
   suggest?: boolean
   nodeSelection?: { id: string; revision: number }[]
+  clientCursors?: string[]
   catalogExpanded?: boolean
   catalogView?: { id: string; revision: number; access: number }
+  licenseList?: { productId: string; archived: boolean; state: string; offset: number }
   conditions?: { field: string; value: string }[]
   reviews?: { source: string; cursors: { before: number; id: string }[] }
   cursors?: { before: number; id: string }[]
@@ -23,7 +25,13 @@ export type Filters = {
   delegation?: { member: string; permission: string; source: string; status: string }
   calendar?: { day: string; zone: string; inactive: boolean; conflicts: boolean; page: number }
 }
-export type ListMemory = { filters?: Filters; lastBatch?: string; y?: number; row?: string }
+export type ListMemory = {
+  filters?: Filters
+  lastBatch?: string
+  y?: number
+  row?: string
+  home?: { key: string; top: number }
+}
 type Visit = { id: string; position: number; path: string; from?: string; memory: ListMemory; searchY?: number }
 
 function visit(href: string, position: number, from?: string): Visit {
@@ -179,7 +187,8 @@ export function useListPosition(memory: ListMemory, ready: boolean, filters?: Fi
       .find(v => v.dataset.listRow === memory.row)
     stop()
     if (row) {
-      row.tabIndex = -1
+      // Keep inputs and links in the natural tab order after returning.
+      if (row.tabIndex < 0) row.tabIndex = -1
       row.focus({ preventScroll: true })
       row.scrollIntoView({ block: 'nearest' })
     }

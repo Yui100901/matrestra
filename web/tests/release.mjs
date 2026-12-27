@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { launch } from './runtime.mjs'
 import { deploymentBookmarks, restrictedBookmarks } from './delivery-bookmarks.mjs'
+import { cancelImpact, saveOnce } from './delivery-save.mjs'
 import { api, apply, box, button, choose, field, identifier, noOverflow, text, verifyCopy } from './live.mjs'
 
 const { TEST_RELEASE_URL: url, TEST_RELEASE_LOGIN: password } = process.env
@@ -53,8 +54,11 @@ try {
   await button(applicant, '预览生产变更').click()
   await button(applicant, '提交申请').waitFor()
   await noOverflow(applicant)
-  await button(applicant, '提交申请').click()
-  await apply(applicant, password)
+  const sent = await saveOnce(applicant, '提交申请', 'delivery/releases/apply', true)
+  assert.equal(sent.state, 'pending')
+  assert.equal(sent.jobId, '')
+  await button(applicant, '撤回申请').click()
+  await cancelImpact(applicant, [sent.id, sent.artifactId, '本次申请终止'])
   await text(applicant, '待独立审批').waitFor()
   assert.equal(await button(applicant, '批准').count(), 0)
   const reads = taskRequests(reviewer)
@@ -95,6 +99,8 @@ try {
   await field(reviewer, '审批意见').waitFor()
   assert.ok(await button(reviewer, '批准').isDisabled())
   await field(reviewer, '审批意见').fill('已核对原件和目标')
+  await button(reviewer, '驳回').click()
+  await cancelImpact(reviewer, [sent.id, '已核对原件和目标', '不能继续执行'])
   await button(reviewer, '批准').click()
   await apply(reviewer, password)
   await text(reviewer, '待本人执行').waitFor()

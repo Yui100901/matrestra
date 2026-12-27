@@ -1,3 +1,4 @@
+import NameEditor from '../../patterns/NameEditor'
 import { Alert, Button, Input, Select } from 'antd'
 import type { Device, ProductChange, ProductDetail } from '../../api/generated'
 import { Details } from '../../patterns/Review'
@@ -10,6 +11,7 @@ type Props = {
   data?: ProductDetail
   devices?: Device[]
   draft: ProductChange
+  error: string
   edit: (draft?: ProductChange) => void
   submit: () => void
   latest: () => void
@@ -38,7 +40,7 @@ export function summary(d: ProductDetail | undefined, c: ProductChange): [string
   return rows
 }
 
-export default function Editor({ draft: c, data, devices, edit, submit, busy, latest }: Props) {
+export default function Editor({ draft: c, data, devices, edit, submit, busy, latest, error }: Props) {
   const patch = (fields: Partial<ProductChange>) => edit({ ...c, ...fields })
   const eligible = data?.releases.filter(v => c.action === 'minimum' ? v.state === 'published' : available(data, v))
     .map(v => ({ label: v.label, value: v.id })) ?? []
@@ -46,19 +48,28 @@ export default function Editor({ draft: c, data, devices, edit, submit, busy, la
     !data?.installations.some(i => i.deviceId === v.id)).map(v => ({ label: v.node.name + ' · ' + v.id, value: v.id }))
   const stale = data && data.product.revision !== c.revision
   const validation = problem(c, data)
-  const action = directSave(c.action) ? '保存' : '预览变更'
+  const action = '预览变更'
+  const updateRevision = data && <div className={s.actions}>
+    <Button disabled={busy} onClick={latest}>核对最新修订</Button>
+  </div>
+  const revision = stale && data && <Alert type="warning" showIcon title={'修订已从 ' + c.revision + ' 变为 ' + data.product.revision}
+    description={<><Details values={summary(data, c)} /><Button disabled={busy}
+      onClick={() => patch({ revision: data.product.revision })}>核对后使用新修订</Button></>} />
+  if (directSave(c.action)) {
+    const release = c.action === 'draft'
+    const value = (release ? c.label : c.name) ?? ''
+    return <NameEditor title={actions[c.action]!} label={release ? '版本名称' : '产品名称'}
+      value={value} limit={80} busy={busy} error={error} disabled={!!validation || !!stale}
+      change={v => patch(release ? { label: v } : { name: v })} submit={submit} close={() => edit()}>
+      {release && <div className={s.muted}>保存后为草稿，发布后才可安装。</div>}
+      {!!value.trim() && validation && <div role="status" className={s.muted}>{validation}</div>}
+      {revision}
+      {updateRevision}
+    </NameEditor>
+  }
   return <Panel title={actions[c.action] + (data ? ' · ' + data.product.name : '')}>
     <div className={s.stack}>
-      {stale && data && <Alert type="warning" showIcon title={'修订已从 ' + c.revision + ' 变为 ' + data.product.revision}
-        description={<><Details values={summary(data, c)} /><Button disabled={busy}
-          onClick={() => patch({ revision: data.product.revision })}>核对后使用新修订</Button></>} />}
-      {['create', 'rename'].includes(c.action) && <label className={s.field}>产品名称
-        <Input aria-label="产品名称" maxLength={80} disabled={busy} value={c.name ?? ''} onChange={e => patch({ name: e.target.value })} /></label>}
-      {c.action === 'draft' && <>
-        <label className={s.field}>版本名称
-          <Input aria-label="版本名称" maxLength={80} disabled={busy} value={c.label ?? ''} onChange={e => patch({ label: e.target.value })} /></label>
-        <div className={s.muted}>保存后为草稿，发布后才可安装。</div>
-      </>}
+      {revision}
       {c.action === 'policy' && <Features change={c} update={patch} />}
       {c.action === 'schedule' && <>
         <label className={s.field}>发布时间（本地时间）
