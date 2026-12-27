@@ -21,7 +21,7 @@ import (
 
 	"github.com/Yui100901/matrestra/internal/platform/store/dbgen"
 	"github.com/gofrs/flock"
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
 )
 
 const (
@@ -34,6 +34,7 @@ var (
 	ErrInUse     = errors.New("data directory is already in use")
 	ErrKey       = errors.New("master key missing or mismatched")
 	ErrIntegrity = errors.New("database integrity check failed")
+	ErrBusy      = errors.New("storage temporarily busy")
 )
 
 //go:embed bootstrap.sql
@@ -206,8 +207,39 @@ func (db *DB) Frozen(ctx context.Context) (bool, error) {
 	return row.Frozen != 0, err
 }
 
+// IsBusy also recognizes extended SQLite result codes. Keep the driver
+// and potentially sensitive database errors inside the storage layer.
+func IsBusy(err error) bool {
+	if errors.Is(err, ErrBusy) {
+		return true
+	}
+	var driver *sqlite.Error
+	if errors.As(err, &driver) {
+		switch driver.Code() & 255 {
+		case 5, 6: // SQLITE_BUSY, SQLITE_LOCKED
+			return true
+		}
+	}
+	return false
+}
+
+// View uses the read-only WAL connection pool. Session, permissions and
+// response data are taken from one snapshot without reserving the writer.
+func (db *DB) View(ctx context.Context, fn func(context.Context, *sql.Tx) error) error {
+	tx, err := db.reader.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err = fn(ctx, tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // Write never retries a callback. A timeout, cancellation or panic rolls back.
 func (db *DB) Write(ctx context.Context, fn func(context.Context, *sql.Tx) error) (err error) {
+	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, WriteTimeout)
 	defer cancel()
 	defer func() {
@@ -217,6 +249,9 @@ func (db *DB) Write(ctx context.Context, fn func(context.Context, *sql.Tx) error
 	}()
 	tx, err := db.writer.BeginTx(ctx, nil)
 	if err != nil {
+		if parent.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
+			return ErrBusy
+		}
 		return err
 	}
 	defer tx.Rollback()

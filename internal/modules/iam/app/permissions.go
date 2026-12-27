@@ -125,7 +125,7 @@ func (s *Service) grantTargets(ctx context.Context, tx *sql.Tx, a identity) ([]a
 
 func (s *Service) Capabilities(ctx context.Context) (api.Capabilities, error) {
 	var out api.Capabilities
-	err := s.run(ctx, "capabilities.read", "", func(ctx context.Context, tx *sql.Tx, a identity) error {
+	err := s.view(ctx, "capabilities.read", "", func(ctx context.Context, tx *sql.Tx, a identity) error {
 		var err error
 		out, err = s.capabilities(ctx, tx, a, nil, false)
 		return err
