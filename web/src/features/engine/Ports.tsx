@@ -1,4 +1,6 @@
+import { useContext } from 'react'
 import { useQuery } from '../../patterns/useQuery'
+import { pin, ProjectScope } from './ProjectScope'
 import { portName, productPort } from '../../api/productPorts'
 import { outputChoices, profilePin, referencedProfiles, shell } from './products'
 import CopyableID from '../../patterns/CopyableID'
@@ -63,6 +65,7 @@ export function Bindings({ client, n, ports, nodes, catalog, update }: {
   client: Client
   n: GraphNode; ports: GraphPort[]; nodes: GraphNode[]; catalog: StepSpec[]; update: (inputs: GraphInput[]) => void
 }) {
+  const project = useContext(ProjectScope)
   const inputs = n.inputs ?? []
   const profiles = referencedProfiles(nodes, catalog)
   const active = features.some(item => item.id === 'delivery') && profiles.length > 0 && (shell(n) || ports.some(p => p.kind === 'artifact'))
@@ -84,6 +87,25 @@ export function Bindings({ client, n, ports, nodes, catalog, update }: {
       const parameter = isProduct && dynamic.find(v => v.id === binding?.from && binding.port?.startsWith('product_'))
       const mode = parameter ? 'dynamic:' + parameter.id : binding ? binding.value != null ? 'literal' : binding.from + '.' + binding.port : 'absent'
       const missing = isProduct && binding?.from && !parameter && !references.some(v => v.value === mode) && (!active || result.data || result.error)
+      const build = n.type === 'delivery.shell' && p.name === 'profile'
+      const deploy = n.type === 'delivery.deploy' && p.name === 'target'
+      if (project && (build || deploy) && !binding?.from) {
+        const label = build ? '构建配置' : '部署服务'
+        const options = build ? project.profiles.map(v => ({ value: pin(v), label: v.name + ' · 修订 ' + v.revision })) :
+          project.targets.map(v => ({ value: pin(v), label: v.name + ' · ' + v.path + ' · 修订 ' + v.revision }))
+        return <div className={s.field} key={p.name}>
+          <span>{label} · 必填</span>
+          <Select aria-label={'项目' + label} allowClear showSearch={{ optionFilterProp: 'label' }}
+            value={binding?.value || undefined} options={options} placeholder={'选择当前项目的' + label}
+            onChange={value => set(value ? { name: p.name, value } : undefined)} />
+          {binding?.value && !options.some(v => v.value === binding.value) && <span role="alert">原绑定已过期或不可见，请重新选择。</span>}
+          <div className={s.actions}>
+            <a href={'/console/projects?tab=delivery&project=' + encodeURIComponent(project.id) + '&panel=' + (build ? 'builds' : 'services')}
+              target="_blank" rel="noopener noreferrer">在新标签页管理{label}</a>
+            <Button size="small" onClick={project.refresh}>刷新项目资源</Button>
+          </div>
+        </div>
+      }
       return <div className={s.field} key={i}>
         <span>{p.label || p.name} · {kinds[p.kind]}{p.required && ' · 必填'}</span>
         <Select aria-label={'绑定 ' + p.name} value={mode} showSearch={isProduct ? { optionFilterProp: 'label' } : false} options={[
@@ -122,8 +144,9 @@ export function PinnedInputs({ client, nodes }: { client: Client; nodes: GraphNo
     <Pins key={i} client={client} pins={pins.slice(i * 32, i * 32 + 32)} />)}</>
 }
 
-export function Parameters({ ports, source, inputs, set }: {
+export function Parameters({ ports, source, inputs, set, renderResource }: {
   ports: GraphPort[]; source: string; inputs: GraphValue[]; set: (v: GraphValue[]) => void
+  renderResource?: (port: GraphPort, value: string | undefined, change: (v?: string) => void) => React.ReactNode
 }) {
   return <>{ports.map(p => {
     if (p.setting) return <div className={s.note} key={p.name}>
@@ -134,12 +157,13 @@ export function Parameters({ ports, source, inputs, set }: {
     const value = inputs.find(v => v.name === p.name)
     const change = (v?: string) => set([...inputs.filter(i => i.name !== p.name), ...(v != null ? [{ name: p.name, value: v }] : [])])
     const allowed = !p.overrides?.length || p.overrides.includes(source)
+    const resource = allowed && renderResource?.(p, value?.value, change)
     return <div key={p.name} className={s.note}>
       <div className={s.field}>
         <strong>{p.label || p.name} · {kinds[p.kind]} · {p.required ? '必填' : '可选'}</strong>
         <span>默认值　{explain(p.default)}</span>
-        {allowed ? <Checkbox checked={!!value} onChange={e => change(e.target.checked ? first(p) : undefined)}>填写 {p.name}</Checkbox> : <span>此来源不可覆盖</span>}
-        {value && allowed && <Value port={p} label={'参数 ' + p.name} value={value.value} set={change} />}
+        {resource || (allowed ? <Checkbox checked={!!value} onChange={e => change(e.target.checked ? first(p) : undefined)}>填写 {p.name}</Checkbox> : <span>此来源不可覆盖</span>)}
+        {!resource && value && allowed && <Value port={p} label={'参数 ' + p.name} value={value.value} set={change} />}
       </div>
     </div>
   })}</>

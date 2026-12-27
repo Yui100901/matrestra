@@ -92,6 +92,7 @@ export default function GraphOverview({ context, id }: { context: Context; id: s
       ' · 已发布 v' + latest.version + (graph.revision !== latest.revision ? ' · 有新草稿' : '') : ' · 未发布')}
       actions={<>
         {directory}
+        {graph.projectId && <PageLink to="projects" params={{ project: graph.projectId, tab: 'delivery', panel: 'chains', chain: id }} label="在项目中打开" />}
         <PageLink to="engine" params={{ graph: id, view: edit ? 'edit' : 'canvas' }} label={edit ? '编辑画布' : '查看画布'} />
         {edit && <Button onClick={() => show(true)}>重命名</Button>}
       </>} />

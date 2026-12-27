@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { Alert, Button, Checkbox, Input, InputNumber, Select } from 'antd'
 import type { GraphDraft, GraphNode, StepSpec } from '../../api/generated'
 import type { Context } from '../account/Workspace'
 import { profilePin } from './products'
+import { ProjectScope } from './ProjectScope'
 import { Bindings, identifier, PinnedInputs, Ports } from './Ports'
 import { channels, named, remove, replace, specFor, title } from './model'
 import s from '../../patterns/Fields.module.css'
@@ -15,6 +16,11 @@ export default function Inspector({ context, draft, node: n, catalog, edit, choo
   const [name, rename] = useState(n.id)
   const [to, target] = useState<string>()
   const [when, condition] = useState('')
+  const project = useContext(ProjectScope)
+  const entries = draft.nodes.filter(v => v.type === 'engine.start')
+  const entry = entries.length === 1 ? entries[0] : undefined
+  const params = entry?.parameters ?? []
+  const repo = params.find(p => p.kind === 'repository' && p.required)
   const spec = specFor(n, catalog)
   const outputs = spec?.outputs.filter(p => !profilePin(n) || p.kind !== 'artifact') ?? []
   const start = n.type === 'engine.start', end = n.type === 'engine.end'
@@ -47,6 +53,13 @@ export default function Inspector({ context, draft, node: n, catalog, edit, choo
         {signal && <div className={s.note}>{n.type === 'logs.window'
           ? '从统一日志复制设备日志源及修订。仅匹配脱敏文本和公开事件码。none 只统计，self 发给运行人，collector 仅发给已同意接收通知的采集人。'
           : '固定设备节点和修订。使用 quality 接入多路选择，区分缺失、异常、过期和正常。不会返回原始属性值。'}</div>}
+        {project && entry && n.type === 'delivery.shell' && !n.inputs?.some(i => i.name === 'repository') &&
+          (repo || params.length < 32 && !params.some(p => p.name === 'repository')) &&
+          <Button onClick={() => {
+            const port = repo ?? { name: 'repository', label: '仓库提交', kind: 'repository', required: true }
+            const next = repo ? draft : replace(draft, entry.id, { ...entry, parameters: [...params, port] })
+            edit(replace(next, n.id, { ...n, inputs: [...(n.inputs ?? []), { name: 'repository', from: entry.id, port: port.name }] }))
+          }}>绑定运行时仓库提交</Button>}
         {!start && <Bindings client={context.client} n={n} nodes={signal ? [] : draft.nodes} catalog={catalog} ports={end ? n.outputs ?? [] : spec.inputs}
           update={inputs => change({ inputs })} />}
         {canRepeat && <>
