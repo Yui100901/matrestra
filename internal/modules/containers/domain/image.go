@@ -5,6 +5,7 @@ package domain
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -15,6 +16,7 @@ import (
 )
 
 const (
+	// MaxImage applies only to inline application snapshots.
 	MaxImage     = 64 << 20
 	MaxMeta      = 1 << 20
 	OCI          = "application/vnd.oci.image.manifest.v1+json"
@@ -50,7 +52,7 @@ func Describe(kind string, data []byte) Descriptor {
 }
 
 func (d Descriptor) valid(kinds ...string) bool {
-	return slices.Contains(kinds, d.MediaType) && len(d.URLs) == 0 && Digest(d.Digest) && d.Size > 0 && d.Size <= MaxImage
+	return slices.Contains(kinds, d.MediaType) && len(d.URLs) == 0 && Digest(d.Digest) && d.Size > 0
 }
 
 func (d Descriptor) Matches(b []byte) bool { return int64(len(b)) == d.Size && Sum(b) == d.Digest }
@@ -69,10 +71,8 @@ func ParseManifest(data []byte, pin string) (Manifest, error) {
 		!m.Config.valid(Config, DockerConfig) || m.Config.Size > MaxMeta || len(m.Layers) < 1 || len(m.Layers) > 128 {
 		return Manifest{}, ErrImage
 	}
-	n := m.Config.Size
 	for _, d := range m.Layers {
-		n += d.Size
-		if !d.valid(Raw, Gzip, DockerLayer) || n > MaxImage {
+		if !d.valid(Raw, Gzip, DockerLayer) {
 			return Manifest{}, ErrImage
 		}
 	}
@@ -83,6 +83,7 @@ type Image struct {
 	Manifest []byte
 	Config   []byte
 	Layers   [][]byte
+	staged   *stagedLayers
 }
 
 type Pin struct {
@@ -95,11 +96,27 @@ func (i Image) Pin(platform string) Pin {
 	return Pin{ID: Sum(i.Config), Manifest: Sum(i.Manifest), Platform: platform}
 }
 
-// Verify both the transferred blobs and the uncompressed diff IDs. A
-// compressed size bound alone would allow unbounded expansion on load.
-func (i Image) Verify(p Pin) error {
+// Verify both the transferred blobs and the uncompressed diff IDs. The
+// in-memory application snapshot format retains its independent limits.
+func (i Image) Verify(p Pin) error { return i.VerifyContext(context.Background(), p) }
+
+func (i Image) layer(ctx context.Context, k int) (io.Reader, int64) {
+	if i.staged == nil {
+		return bytes.NewReader(i.Layers[k]), int64(len(i.Layers[k]))
+	}
+	v := i.staged.layers[k]
+	return i.staged.open(ctx, v), v.descriptor.Size
+}
+func (i Image) VerifyContext(ctx context.Context, p Pin) error {
 	m, err := ParseManifest(i.Manifest, p.Manifest)
-	if err != nil || m.Config.Digest != p.ID || !m.Config.Matches(i.Config) || len(i.Layers) != len(m.Layers) || !Platform(p.Platform) {
+	n := len(i.Layers)
+	if i.staged != nil {
+		if i.staged.file == nil || n != 0 {
+			return ErrImage
+		}
+		n = len(i.staged.layers)
+	}
+	if err != nil || m.Config.Digest != p.ID || !m.Config.Matches(i.Config) || n != len(m.Layers) || !Platform(p.Platform) {
 		return ErrImage
 	}
 	var config struct {
@@ -114,27 +131,72 @@ func (i Image) Verify(p Pin) error {
 		config.RootFS.Type != "layers" || len(config.RootFS.IDs) != len(m.Layers) {
 		return ErrImage
 	}
-	remaining := int64(MaxImage)
+	wire, plain := int64(MaxImage)-m.Config.Size, int64(MaxImage)
 	for k, d := range m.Layers {
-		b := i.Layers[k]
-		if !d.Matches(b) {
+		r, size := i.layer(ctx, k)
+		if d.Size != size || i.staged == nil && size > wire {
 			return ErrImage
 		}
-		var r io.Reader = bytes.NewReader(b)
+		stored := sha256.New()
+		r = io.TeeReader(r, stored)
+		var gz *gzip.Reader
 		if d.MediaType != Raw {
-			gz, e := gzip.NewReader(r)
+			var e error
+			gz, e = gzip.NewReader(r)
 			if e != nil {
 				return ErrImage
 			}
-			defer gz.Close()
 			r = gz
 		}
-		h := sha256.New()
-		n, e := io.Copy(h, io.LimitReader(r, remaining+1))
-		if e != nil || n < 1 || n > remaining || "sha256:"+hex.EncodeToString(h.Sum(nil)) != config.RootFS.IDs[k] {
+		if i.staged == nil {
+			r = io.LimitReader(r, plain+1)
+		}
+		expanded := sha256.New()
+		count, e := io.Copy(expanded, cancellable{ctx, r})
+		if gz != nil {
+			_ = gz.Close()
+		}
+		if e != nil || count < 1 || i.staged == nil && count > plain || "sha256:"+hex.EncodeToString(stored.Sum(nil)) != d.Digest ||
+			"sha256:"+hex.EncodeToString(expanded.Sum(nil)) != config.RootFS.IDs[k] {
 			return ErrImage
 		}
-		remaining -= n
+		if i.staged == nil {
+			wire -= size
+			plain -= count
+		}
 	}
-	return nil
+	return ctx.Err()
+}
+
+type cancellable struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (r cancellable) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.r.Read(p)
+}
+
+// VisitBlobs supplies a fresh reader per verified object in manifest order.
+func (i Image) VisitBlobs(ctx context.Context, p Pin, visit func(Descriptor, io.Reader) error) error {
+	if err := i.VerifyContext(ctx, p); err != nil {
+		return err
+	}
+	m, err := ParseManifest(i.Manifest, p.Manifest)
+	if err != nil {
+		return err
+	}
+	if err = visit(m.Config, bytes.NewReader(i.Config)); err != nil {
+		return err
+	}
+	for k, d := range m.Layers {
+		r, _ := i.layer(ctx, k)
+		if err = visit(d, r); err != nil {
+			return err
+		}
+	}
+	return ctx.Err()
 }

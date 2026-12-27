@@ -3,6 +3,9 @@ package domain
 import (
 	"archive/tar"
 	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"path"
@@ -93,42 +96,64 @@ func blobName(d string) string { return "blobs/sha256/" + d[7:] }
 // A tagless OCI layout and the compatible docker-save row share the same
 // blobs. This preserves the exact manifest across Engine storage backends.
 func (i Image) Archive(p Pin) ([]byte, error) {
-	if err := i.Verify(p); err != nil {
+	if i.staged != nil {
+		return nil, ErrImage
+	}
+	var b bytes.Buffer
+	if err := i.WriteArchive(context.Background(), &b, p); err != nil {
 		return nil, err
 	}
-	var buf bytes.Buffer
-	tw := tar.NewWriter(&buf)
-	entry := row{Config: blobName(p.ID), RepoTags: []string{}}
+	return b.Bytes(), nil
+}
+
+func (i Image) WriteArchive(ctx context.Context, w io.Writer, p Pin) error {
+	if err := i.VerifyContext(ctx, p); err != nil {
+		return err
+	}
 	m, err := ParseManifest(i.Manifest, p.Manifest)
 	if err != nil {
-		return nil, err
+		return err
 	}
+	tw := tar.NewWriter(w)
+	entry := row{Config: blobName(p.ID), RepoTags: []string{}}
 	index, _ := json.Marshal(struct {
 		Version   int          `json:"schemaVersion"`
 		Manifests []Descriptor `json:"manifests"`
 	}{2, []Descriptor{Describe(m.MediaType, i.Manifest)}})
-	if WriteFile(tw, "oci-layout", []byte(`{"imageLayoutVersion":"1.0.0"}`), 0600) != nil ||
-		WriteFile(tw, "index.json", index, 0600) != nil ||
-		WriteFile(tw, blobName(p.Manifest), i.Manifest, 0600) != nil {
-		return nil, ErrImage
+	for _, file := range []struct {
+		name string
+		body []byte
+	}{
+		{"oci-layout", []byte(`{"imageLayoutVersion":"1.0.0"}`)}, {"index.json", index},
+		{blobName(p.Manifest), i.Manifest}, {entry.Config, i.Config},
+	} {
+		if err := WriteFile(tw, file.name, file.body, 0600); err != nil {
+			return err
+		}
 	}
-	if err := WriteFile(tw, entry.Config, i.Config, 0600); err != nil {
-		return nil, err
-	}
-	written := map[string]bool{}
-	for _, b := range i.Layers {
-		name := blobName(Sum(b))
-		if !written[name] {
-			if err := WriteFile(tw, name, b, 0600); err != nil {
-				return nil, err
+	written := map[string]bool{p.ID: true, p.Manifest: true}
+	for k, d := range m.Layers {
+		name := blobName(d.Digest)
+		if !written[d.Digest] {
+			r, _ := i.layer(ctx, k)
+			if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0600, Typeflag: tar.TypeReg, Size: d.Size}); err != nil {
+				return err
 			}
-			written[name] = true
+			h := sha256.New()
+			n, err := io.Copy(io.MultiWriter(tw, h), r)
+			if err != nil {
+				return err
+			}
+			if n != d.Size || "sha256:"+hex.EncodeToString(h.Sum(nil)) != d.Digest {
+				return ErrImage
+			}
+			written[d.Digest] = true
 		}
 		entry.Layers = append(entry.Layers, name)
 	}
 	data, _ := json.Marshal([]row{entry})
-	if WriteFile(tw, "manifest.json", data, 0600) != nil || tw.Close() != nil {
-		return nil, ErrImage
+	if err := WriteFile(tw, "manifest.json", data, 0600); err != nil {
+		return err
 	}
-	return buf.Bytes(), nil
+	return tw.Close()
 }
