@@ -57,24 +57,60 @@ func (s *Service) CheckBuildOutputs(ctx context.Context, tx *sql.Tx, a access.Su
 		return nil
 	}
 	unavailable := []api.GraphIssue{{Node: n.ID, Field: "inputs.profile", Reason: "构建配置版本不可用，请重新选择有权查看的配置并核对下游产物"}}
-	id, rev, ok := domain.Version(ref)
+	p, ok := s.visibleBuild(ctx, tx, a, ref)
 	if !ok {
 		return unavailable
 	}
+	return missingOutputs(p, uses)
+}
+
+func (s *Service) visibleBuild(ctx context.Context, tx *sql.Tx, a access.Subject, ref string) (api.BuildProfile, bool) {
+	id, rev, ok := domain.Version(ref)
+	if !ok {
+		return api.BuildProfile{}, false
+	}
 	saved, err := currentProfile(ctx, tx, a.Space, id)
 	if err != nil || saved.Definition.Revision != rev {
-		return unavailable
+		return api.BuildProfile{}, false
 	}
 	p := saved.Definition
 	if _, err := s.authorize(ctx, tx, a, p.ProjectID, ""); err != nil {
-		return unavailable
+		return api.BuildProfile{}, false
 	}
 	scope := projects.Scope(p.ProjectID)
 	if s.Demand(ctx, tx, "delivery.build", scope) != nil && s.Demand(ctx, tx, "delivery.configure", scope) != nil {
-		return unavailable
+		return api.BuildProfile{}, false
 	}
 	if s.Use == nil || s.Use(ctx, tx, a, p.Machine) != nil {
-		return unavailable
+		return api.BuildProfile{}, false
 	}
-	return missingOutputs(p, uses)
+	return p, true
+}
+
+// One request for the pins in a single draft. Never include scripts, SSH
+// bindings, run data or a distinction between missing and invisible pins.
+func (s *Service) BuildProducts(ctx context.Context, q api.BuildProductQuery) ([]api.BuildProductSet, error) {
+	out := []api.BuildProductSet{}
+	err := s.Run(ctx, "delivery.builds", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		if len(q.Profiles) > 256 {
+			return access.ErrInvalid
+		}
+		seen := map[string]bool{}
+		for _, ref := range q.Profiles {
+			if seen[ref] {
+				continue
+			}
+			seen[ref] = true
+			p, ok := s.visibleBuild(ctx, tx, a, ref)
+			if !ok {
+				continue
+			}
+			out = append(out, api.BuildProductSet{Profile: ref, Aliases: domain.OutputAliases(p), Products: append([]api.BuildProduct{}, p.Products...)})
+		}
+		return ctx.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }

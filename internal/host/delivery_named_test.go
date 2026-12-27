@@ -123,6 +123,16 @@ func TestOptInP4NamedProducts(t *testing.T) {
 			t.Log("verified product", i+1, want, entry.Digest)
 		}
 	}
+	ref := p.ID + "@1"
+	q := api.BuildProductQuery{Profiles: []string{ref, ref, p.ID + "@2", rand.Text() + "@1"}}
+	list, err := b.svc.BuildProducts(b.actor, q)
+	if err != nil || len(list) != 1 || list[0].Profile != ref || !slices.Equal(list[0].Products, p.Products) {
+		t.Fatal("incomplete visible products", err)
+	}
+	_, reader, _ := b.operator(t, "reader", "projects.read", "delivery.read")
+	if denied, err := b.svc.BuildProducts(reader, q); err != nil || len(denied) > 0 {
+		t.Fatal("unexpected products", err)
+	}
 	verify(p, true)
 	slices.Reverse(p.Products)
 	p.Aliases = &api.BuildAliases{Artifact: "notes", Secondary: "migrate"}
