@@ -168,7 +168,16 @@ async function checkWidth(browser, viewport) {
 
     // A registration-only principal may choose a released type without
     // reading nodes or reaching either publication endpoint.
-    await button(limited, '刷新类型').click()
+    const [types] = await Promise.all([
+      limited.waitForResponse('**/api/v1/nodes/types'), button(limited, '刷新类型').click(),
+    ])
+    assert.ok((await types.json()).some(t => t.id === meter.id && t.version === meter.version))
+    // The built-in option keeps the picker mounted during refresh. Wait for
+    // the form to accept keyboard input before opening the new catalogue.
+    await limited.waitForFunction(() => {
+      const picker = document.querySelector('[aria-label="选择节点类型"]')
+      return picker && !picker.closest('[inert]')
+    })
     await choose(limited, '选择节点类型', '流量表 · 版本 1')
     await field(limited, '节点名称').fill('受限登记')
     await limited.route('**/api/v1/nodes/save', r => r.abort('failed'), { times: 1 })
