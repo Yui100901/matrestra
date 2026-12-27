@@ -199,19 +199,24 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, ch 
 		if r.Frozen.Actor != a {
 			return p, access.ErrDenied
 		}
-		if r.Summary.OpsRef != ch.Run || r.Summary.Status == "running" {
+		if r.Summary.OpsRef != ch.Run || r.Summary.Status == "running" || r.Summary.Stopped > 0 {
 			return p, access.ErrConflict
 		}
 		switch ch.Action {
+		case "retire":
+			return s.retirement(ctx, tx, a, r, ch)
 		case "resume", "retry":
 			if ch.Node != "" || ch.Outcome != "" || ch.Evidence != "" || r.Summary.Unconfirmed != 0 {
 				return p, access.ErrConflict
 			}
-			// Show and bind the live plan revision. The worker still blocks
-			// an obsolete run before dispatch, as it does for queued work.
+			// An obsolete pause can only be released via explicit retirement.
+			// Do not enqueue a doomed job just to remove the overlap guard.
 			p.PlanRevision, err = planRevision(ctx, tx, r.Frozen)
 			if err != nil {
 				return p, err
+			}
+			if r.Summary.Status == "paused" && p.PlanRevision != r.Frozen.Change.Definition.Revision {
+				return p, access.ErrConflict
 			}
 			for _, v := range r.Results {
 				if domain.Eligible(v, ch.Action == "retry") {
@@ -348,6 +353,7 @@ func (s *Service) match(ctx context.Context, tx *sql.Tx, a access.Subject, p con
 		return err
 	}
 	if p.Stamp != live.Stamp || !slices.Equal(p.Excluded, live.Excluded) || !slices.Equal(p.Selected, live.Selected) ||
+		!reflect.DeepEqual(p.Replacement, live.Replacement) || !slices.Equal(p.Bindings, live.Bindings) ||
 		p.PlanRevision != live.PlanRevision || !reflect.DeepEqual(p.Previous, live.Previous) || !reflect.DeepEqual(p.Affected, live.Affected) || !same(p.Frozen, live.Frozen) {
 		return access.ErrConflict
 	}
