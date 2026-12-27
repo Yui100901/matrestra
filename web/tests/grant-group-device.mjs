@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { observeDirectory, recheck } from './authorization-checks.mjs'
 import { withHost } from './runtime.mjs'
 import { api, assign, bootstrap, box, button, check, choose, enable, field, member, noOverflow,
   settledDialog, settledMenu, text, whole } from './live.mjs'
@@ -7,6 +8,52 @@ const coordinates = node => ({ project: 'inventory', environment: 'device', node
 const desktop = { width: 1440, height: 900 }
 const mobile = { width: 320, height: 850 }
 const route = '/console/grant-groups'
+
+// Hold all directory reads, including a real SSE reconnect that might
+// overtake the requested refresh. No membership change should be sent.
+async function checkEditDuringRead(page, writes) {
+  const path = '**/api/v1/iam/authorization'
+  const edit = button(page, '编辑授权组'), cancel = button(page, '取消编辑')
+  const preview = button(page, '预览组授权')
+  const focused = () => edit.evaluate(el => document.activeElement === el)
+  const before = writes.length
+  const gate = Promise.withResolvers()
+  const pending = []
+  const hold = route => {
+    const response = gate.promise.then(() => route.continue())
+    pending.push(response)
+    return response
+  }
+  await edit.hover()
+  await page.mouse.down()
+  await page.route(path, hold)
+  try {
+    const request = page.waitForRequest(path)
+    await recheck(page)
+    await request
+    const enabled = await edit.isEnabled()
+    await page.mouse.up()
+    assert.ok(enabled, 'directory reads must not disable local editing')
+    await cancel.waitFor()
+    await page.getByText(/正在核对权限目录/).waitFor()
+    assert.ok(await preview.isDisabled())
+    assert.equal(await box(page, '组成员').count(), 0)
+    await cancel.click()
+    assert.ok(await focused())
+    await edit.press('Enter')
+    await cancel.waitFor()
+    assert.ok(await preview.isDisabled())
+  } finally {
+    gate.resolve()
+    await Promise.all(pending)
+    await page.unroute(path, hold)
+  }
+  await box(page, '组成员').waitFor()
+  await cancel.click()
+  assert.ok(await focused())
+  assert.equal(writes.length, before)
+  console.log('Pointer and keyboard edits survived a directory refresh, with preview blocked and cancel focus restored')
+}
 
 export async function checkGroupDevice(browser) {
   await withHost('dist-complete', async (url, code) => {
@@ -53,6 +100,7 @@ export async function checkGroupDevice(browser) {
     const existing = await api(admin, url, 'iam/roles', { name: '灯具回执', permissions: ['actions.read'] })
     await api(admin, url, 'iam/roles', { name: '另一台的动作', permissions: ['actions.read', 'actions.run'] })
     await api(admin, url, 'iam/roles', { name: '跨模块无交集', permissions: ['projects.read', 'actions.read'] })
+    await observeDirectory(page)
     await page.goto(url + route)
     const click = name => button(page, name).click()
     await field(page, '搜索授权组').waitFor()
@@ -223,6 +271,7 @@ export async function checkGroupDevice(browser) {
     await click('编辑授权组')
     await click('取消编辑')
     assert.ok(await button(page, '编辑授权组').evaluate(el => document.activeElement === el))
+    await checkEditDuringRead(page, writes)
     await page.goBack()
     await button(page, title).waitFor()
     assert.equal(await filter.inputValue(), '两人')
