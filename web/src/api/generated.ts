@@ -3426,6 +3426,7 @@ export interface Space {
   name: string;
 }
 export interface Account {
+  viewKey: string;
   passwordChangeRecommended: boolean;
   scoped: Array<string>;
   member: Member;
