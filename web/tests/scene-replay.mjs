@@ -65,7 +65,8 @@ export async function exercise(browser, paths) {
           await paths[tag](viewport, log ? log.watch : () => {})
         } catch (err) {
           if (!rounds) throw err
-          failed = { type: err.name, at: err.stack?.match(/(?:scenes|scene-preview|live)\.mjs:\d+/)?.[0] }
+          const frames = err.stack?.match(/(?:scenes|scene-preview|live)\.mjs:\d+/g) ?? []
+          failed = { type: err.name, at: frames[0], callers: frames.slice(1, 4) }
           failures++
           await Promise.all(browser.contexts().map(c => c.close()))
         }
