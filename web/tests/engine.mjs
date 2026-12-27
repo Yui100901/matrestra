@@ -245,7 +245,10 @@ try {
       await click(page, '节点 start')
       await chooseOption(page, '入口来源', '手动', false)
       await chooseOption(page, '入口来源', '定时')
-      await click(page, '保存草稿')
+      const [created] = await Promise.all([
+        page.waitForResponse('**/api/v1/engine/save'), click(page, '保存草稿'),
+      ])
+      assert.match(created.request().postDataJSON().requestId, /^[0-9a-f-]{36}$/)
       await text(page, '草稿已保存 · 修订 1').waitFor()
       const path = page.url()
       const id = new URL(path).searchParams.get('graph')
@@ -378,14 +381,20 @@ try {
         await text(page, '此步骤版本不可用').waitFor()
         await field(page, '执行图名称').fill('本地修改')
         await api(page, url, 'engine/save', { name: '异地修改', id: legacy.id, revision: 1, draft: unknown })
-        await click(page, '保存草稿')
+        const [conflict] = await Promise.all([
+          page.waitForResponse('**/api/v1/engine/save'), click(page, '保存草稿'),
+        ])
+        assert.equal(conflict.request().postDataJSON().requestId, undefined)
         await page.getByText(/修订冲突，已保留本地输入/).waitFor()
         assert.equal(await field(page, '执行图名称').inputValue(), '本地修改')
         await click(page, '放弃本地修改')
         await button(await settledDialog(page), '继续编辑').click()
         await dialog(page).waitFor({ state: 'hidden' })
         assert.equal(await field(page, '执行图名称').inputValue(), '本地修改')
-        await click(page, '另存为新图')
+        const [copied] = await Promise.all([
+          page.waitForResponse('**/api/v1/engine/save'), click(page, '另存为新图'),
+        ])
+        assert.match(copied.request().postDataJSON().requestId, /^[0-9a-f-]{36}$/)
         await text(page, '草稿已保存 · 修订 1').waitFor()
         const copy = await api(page, url, 'engine/detail', { id: new URL(page.url()).searchParams.get('graph') })
         assert.equal(copy.draft.nodes[1].type, 'missing.preview')

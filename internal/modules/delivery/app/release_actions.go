@@ -59,11 +59,15 @@ func (s *Service) inspectRelease(ctx context.Context, tx *sql.Tx, a access.Subje
 			if r.State != "approved" {
 				return item, access.ErrConflict
 			}
+			if err := confirmDecision(ctx, tx, r); err != nil {
+				return item, err
+			}
 		case "withdraw":
 			if r.State != "approved" && r.State != "pending" {
 				return item, access.ErrConflict
 			}
-			return item, nil
+			_, err = s.authorize(ctx, tx, a, c.ProjectID, "delivery.request")
+			return item, err
 		default:
 			return item, access.ErrInvalid
 		}
@@ -71,10 +75,27 @@ func (s *Service) inspectRelease(ctx context.Context, tx *sql.Tx, a access.Subje
 	return item, s.checkRelease(ctx, tx, r, c.Action == "execute")
 }
 
-func (s *Service) ReviewRelease(ctx context.Context, in api.ReleaseReview) (api.Ticket, error) {
-	return s.Confirm(ctx, in.Proof, "delivery.release", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
-		return s.inspectRelease(ctx, tx, a, in.Change)
+// CheckRelease validates the exact version, role and proposed decision
+// without requesting credentials, issuing a ticket, or contacting a host.
+func (s *Service) CheckRelease(ctx context.Context, c api.ReleaseCommand) error {
+	return s.Run(ctx, "delivery.release_check", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		_, err := s.inspectRelease(ctx, tx, a, c)
+		return err
 	})
+}
+
+func (s *Service) ReviewRelease(ctx context.Context, in api.ReleaseReview) (api.Ticket, error) {
+	inspect := func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+		return s.inspectRelease(ctx, tx, a, in.Change)
+	}
+	if in.Change.Action == "approve" || in.Change.Action == "execute" {
+		// Only approval and execution grant or exercise production write access.
+		if err := s.CheckRelease(ctx, in.Change); err != nil {
+			return api.Ticket{}, err
+		}
+		return s.Confirm(ctx, in.Proof, "delivery.release", "", inspect)
+	}
+	return s.Acknowledge(ctx, "delivery.release", "", inspect)
 }
 
 func (s *Service) event(ctx context.Context, tx *sql.Tx, a access.Subject, id, action, detail string) error {
@@ -143,6 +164,9 @@ func (s *Service) verifyReleaseTargets(ctx context.Context, c api.ReleaseCommand
 func (s *Service) ApplyRelease(ctx context.Context, in api.ReleaseApply) (api.ProductionRelease, error) {
 	c := in.Change
 	if c.Action == "execute" {
+		if in.Token == "" {
+			return api.ProductionRelease{}, access.ErrDenied
+		}
 		if err := s.verifyReleaseTargets(ctx, c); err != nil {
 			return api.ProductionRelease{}, err
 		}
@@ -153,7 +177,12 @@ func (s *Service) ApplyRelease(ctx context.Context, in api.ReleaseApply) (api.Pr
 		if err != nil {
 			return err
 		}
-		if err = s.Consume(ctx, tx, in.Token, "delivery.release", item); err != nil {
+		if c.Action == "approve" || c.Action == "execute" {
+			err = s.Consume(ctx, tx, in.Token, "delivery.release", item)
+		} else if c.Action != "request" || in.Token != "" {
+			err = s.ConsumeImpact(ctx, tx, in.Token, "delivery.release", item)
+		}
+		if err != nil {
 			return err
 		}
 		r := item.Before
@@ -180,9 +209,6 @@ func (s *Service) ApplyRelease(ctx context.Context, in api.ReleaseApply) (api.Pr
 				return err
 			}
 		case "execute":
-			if err := confirmDecision(ctx, tx, r); err != nil {
-				return err
-			}
 			r.JobID, err = s.Bus.Enqueue(ctx, tx, work.Trace{Space: a.Space, Actor: a.Principal, Subject: a.Member, Target: r.ID, Cause: r.ID}, work.Spec{Module: "delivery", Kind: "release", Recovery: work.Retry}, s.Bus.Now())
 			if err != nil {
 				return err

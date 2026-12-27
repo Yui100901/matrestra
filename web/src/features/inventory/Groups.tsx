@@ -97,6 +97,7 @@ export default function Groups({ client, account }: Context) {
     view({ group, snapshots: await client.call('nodeSnapshots', { id: group.id }) })
   }
   function refresh() {
+    if (groupTarget) snapshots.reload()
     clear()
     view(undefined)
     announce('')
@@ -104,6 +105,10 @@ export default function Groups({ client, account }: Context) {
     void nodes.reload()
     void rights.reload()
   }
+  if (groupTarget && list.data && !linked) return <div className={s.stack}>
+    <PageHeader title="节点分组" actions={<PageLink to="node-groups" label="全部分组" />} />
+    <Alert type="warning" title="原分组不可用或无查看权限" />
+  </div>
   if (!canRead) return <div className={s.stack}>
     <PageHeader title="节点分组" />
     <Alert type="info" title="查看分组需要组内全部节点的读取权限。请联系管理员分配可见范围。" />
@@ -160,6 +165,7 @@ export default function Groups({ client, account }: Context) {
           {!linked && (list.data ? <Alert type="warning" title="原分组不可用或无查看权限" /> : !list.error && <LoadState state="loading" />)}
         </div> : <Panel title="可见分组"  extra={<Button disabled={busy} onClick={refresh}>刷新</Button>}>
         {!list.data ? !list.error && <LoadState state="loading" /> : !list.data.length ? <LoadState state="empty" /> :
+          groupTarget ? <PageLink to="node-groups" label="全部分组" /> :
           list.data.map(g => <div className={s.row} key={g.id}>
             <div className={s.grow}><strong>{g.name}</strong> · {g.members.length} 个节点 · 修订 {g.revision}</div>
             <Button disabled={busy} autoFocus={savedId === g.id}

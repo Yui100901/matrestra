@@ -95,7 +95,7 @@ func TestNotificationSourcesService(t *testing.T) {
 	defer endpoint.Close()
 	policy := api.ServicePolicy{Name: "入口", Owner: "甲", IntervalSeconds: 30, Failures: 1, Enabled: true,
 		Addresses: []api.ServiceAddress{{Source: "http", Label: "主站", Target: endpoint.URL, ExpectedStatus: 200, TimeoutMS: 2000}}}
-	ticket, err := s.Review(actor, api.ServiceReview{Policy: policy, Proof: operatorProof()})
+	ticket, err := s.Review(actor, api.ServiceReview{Policy: policy})
 	if err != nil {
 		t.Fatal(err)
 	}

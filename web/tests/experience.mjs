@@ -254,7 +254,7 @@ try {
     await page.goto(url + '/console/delivery?project=' + project.id)
     await button(page, '配置仓库').click()
     assert.equal(await button(page, '添加仓库').isDisabled(), true)
-    assert.equal(await button(page, '预览登记').isDisabled(), true)
+    assert.equal(await button(page, '保存仓库').isDisabled(), true)
     await page.getByText(/暂无可用的代码来源/).waitFor()
     assert.ok(!(await page.locator('body').innerText()).includes('MATRESTRA_'))
     await button(page, '取消').click()

@@ -117,12 +117,19 @@ func Batch(sizes []int, index int) int {
 	return 0
 }
 
+func Eligible(v api.OpsResult, retry bool) bool {
+	if retry {
+		return v.Status == "failed" && v.Retryable
+	}
+	return v.Status == "pending"
+}
+
 // Next considers only the requested class. A retry never implicitly resumes
 // previously untouched hosts.
 func Next(items []api.OpsResult, retry bool) []int {
 	var out []int
 	for i, v := range items {
-		if retry && (v.Status != "failed" || !v.Retryable) || !retry && v.Status != "pending" {
+		if !Eligible(v, retry) {
 			continue
 		}
 		if len(out) > 0 && items[out[0]].Batch != v.Batch {
@@ -133,7 +140,7 @@ func Next(items []api.OpsResult, retry bool) []int {
 	return out
 }
 func Count(p *api.OpsSummary, results []api.OpsResult) {
-	p.Failed, p.Unconfirmed, p.Pending = 0, 0, 0
+	p.Failed, p.Unconfirmed, p.Pending, p.Stopped = 0, 0, 0, 0
 	for _, v := range results {
 		switch v.Status {
 		case "pending":
@@ -141,7 +148,11 @@ func Count(p *api.OpsSummary, results []api.OpsResult) {
 		case "unknown":
 			p.Unconfirmed++
 		case "failed", "blocked", "timeout":
-			p.Failed++
+			if v.Status == "blocked" && v.Attempt == 0 && v.Evidence != "" {
+				p.Stopped++
+			} else {
+				p.Failed++
+			}
 		}
 	}
 }

@@ -72,7 +72,11 @@ func hooksFixture(t *testing.T) *hookLab {
 }
 func (h *hookLab) bindHook(t *testing.T, v api.RepoTrigger) api.RepoTrigger {
 	t.Helper()
-	ticket, err := h.svc.HookReview(h.actor, api.RepoHookReview{Trigger: v, Proof: operatorProof()})
+	review := api.RepoHookReview{Trigger: v}
+	if v.Enabled {
+		review.Proof = operatorProof()
+	}
+	ticket, err := h.svc.HookReview(h.actor, review)
 	if err != nil {
 		t.Fatal("hook review", err)
 	}
@@ -146,15 +150,32 @@ func TestGiteaReceiptAndFailure(t *testing.T) {
 	if h.effect.calls.Load() != 1 {
 		t.Fatal("repeated")
 	}
+	// The worker has not claimed this accepted push. Stopping the binding
+	// first must fence its old revision even if the delivery was valid.
+	next := commitSource(t, h.dir, "queued")
+	queued := h.send(t, "queued", ref, next, h.secret, 202, "accepted")
 	h.push.Enabled = false
 	h.push = h.bindHook(t, h.push)
+	h.worker.Cycle(t.Context())
+	rows = h.receipts(t, queued.Tracking)
+	if len(rows) != 1 || rows[0].Result != "inactive" || rows[0].RunID != "" || h.effect.calls.Load() != 1 {
+		t.Fatal("paused delivery", rows)
+	}
 	h.send(t, "paused", ref, sha, h.secret, http.StatusConflict, "paused")
 }
 func TestGiteaPollAndWithdraw(t *testing.T) {
 	h := hooksFixture(t)
 	p := h.bindHook(t, api.RepoTrigger{ProjectID: h.set.ProjectID, Alias: "app", Method: "poll", Rule: h.push.Rule, Seconds: 30, Enabled: true})
 	poll := func(decision string) {
-		v, err := h.svc.Poll(h.actor, api.RepoHookRef{ID: p.ID, Revision: p.Revision})
+		ticket, err := h.svc.HookReview(h.actor, api.RepoHookReview{Trigger: p, Action: "poll"})
+		if err != nil {
+			t.Fatal("review", err)
+		}
+		in := api.RepoHookRef{ID: p.ID, Revision: p.Revision, Token: ticket.Token}
+		v, err := h.svc.Poll(h.actor, in)
+		if _, err := h.svc.Poll(h.actor, in); err == nil {
+			t.Fatal("poll replay")
+		}
 		if err != nil || v.Decision != decision {
 			t.Fatal(decision, v, err)
 		}

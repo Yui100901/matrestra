@@ -19,7 +19,11 @@ var sweep = work.Spec{Module: "ops", Kind: "sweep", Recovery: work.Retry}
 func (s *Service) savePlan(ctx context.Context, tx *sql.Tx, f snapshot) (string, error) {
 	d := &f.Change.Definition
 	if d.ID == "" {
-		d.ID = rand.Text()
+		id, err := access.CreationID(f.Actor, "ops.save", f.Change.RequestID)
+		if err != nil {
+			return "", err
+		}
+		d.ID, f.Change.RequestID = id, ""
 	}
 	d.Revision++
 	var next int64
@@ -34,9 +38,18 @@ func (s *Service) savePlan(ctx context.Context, tx *sql.Tx, f snapshot) (string,
 	if err != nil {
 		return "", err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO ops_plans(space_id,id,revision,member,next_at,snapshot) VALUES(?,?,?,?,?,?)
- ON CONFLICT(space_id,id) DO UPDATE SET revision=excluded.revision,next_at=excluded.next_at,snapshot=excluded.snapshot`, f.Actor.Space, d.ID, d.Revision, f.Actor.Member, next, raw)
-	return d.ID, err
+	result, err := tx.ExecContext(ctx, `INSERT INTO ops_plans(space_id,id,revision,member,next_at,snapshot) VALUES(?,?,?,?,?,?)
+ ON CONFLICT(space_id,id) DO UPDATE SET revision=excluded.revision,next_at=excluded.next_at,snapshot=excluded.snapshot
+ WHERE ops_plans.member=excluded.member AND ops_plans.revision=excluded.revision-1`, f.Actor.Space, d.ID, d.Revision, f.Actor.Member, next, raw)
+	if err != nil {
+		return "", err
+	}
+	if n, err := result.RowsAffected(); err != nil {
+		return "", err
+	} else if n != 1 {
+		return "", access.ErrConflict
+	}
+	return d.ID, nil
 }
 
 func (s *Service) enqueue(ctx context.Context, tx *sql.Tx, r *run) error {
@@ -70,6 +83,15 @@ func (s *Service) startRun(ctx context.Context, tx *sql.Tx, f snapshot, due int6
 	for _, v := range f.Targets {
 		r.Results = append(r.Results, api.OpsResult{Node: v.Node, Batch: v.Batch, Status: "pending", Exit: -1, Before: v.Before})
 	}
+	// Only a new, explicit run has a browser request key. Scheduled and
+	// controlled operations retain their own dispatch identity.
+	if f.Change.RequestID != "" {
+		id, err := access.CreationID(f.Actor, "ops.run", f.Change.RequestID)
+		if err != nil {
+			return "", err
+		}
+		r.Summary.ID, r.Frozen.Change.RequestID = id, ""
+	}
 	return r.Summary.ID, s.enqueue(ctx, tx, &r)
 }
 func (s *Service) Apply(ctx context.Context, in api.OpsApply) (api.OpsReceipt, error) {
@@ -79,7 +101,12 @@ func (s *Service) Apply(ctx context.Context, in api.OpsApply) (api.OpsReceipt, e
 		if err != nil {
 			return err
 		}
-		if err = s.Consume(ctx, tx, in.Token, "ops.apply", p); err != nil {
+		if p.requiresProof() {
+			err = s.Consume(ctx, tx, in.Token, "ops.apply", p)
+		} else if !p.direct() || in.Token != "" {
+			err = s.ConsumeImpact(ctx, tx, in.Token, "ops.apply", p)
+		}
+		if err != nil {
 			return err
 		}
 		if _, err = tx.ExecContext(ctx, "DELETE FROM ops_previews WHERE id=?", in.ID); err != nil {
@@ -95,13 +122,15 @@ func (s *Service) Apply(ctx context.Context, in api.OpsApply) (api.OpsReceipt, e
 			return s.Audit(ctx, tx, a, "ops.save", out.PlanID)
 		case "run":
 			out.RunID, err = s.start(ctx, tx, p.Frozen, 0)
-		case "resolve", "retry", "resume":
+		case "resolve", "retry", "resume", "retire":
 			r, e := load(ctx, tx, a.Space, ch.Run.ID)
 			if e != nil {
 				return e
 			}
 			out.RunID = r.Summary.ID
-			if ch.Action == "resolve" {
+			if ch.Action == "retire" {
+				err = s.stopRemaining(ctx, tx, &r, p)
+			} else if ch.Action == "resolve" {
 				for i, v := range r.Results {
 					if v.Node == ch.Node {
 						v.Status, v.Evidence, v.Retryable = ch.Outcome, ch.Evidence, false

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"time"
 
 	"github.com/Yui100901/matrestra/api"
@@ -139,22 +140,108 @@ func (s *Service) resolve(ctx context.Context, tx *sql.Tx, a access.Subject, d a
 	}
 	return f, nil
 }
-func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, v api.RepoSet) (sourceContext, error) {
-	f, err := s.resolve(ctx, tx, a, v, "delivery.sources")
+
+type sourceChange struct {
+	sourceContext
+	Before api.RepoSet
+	Impact api.RepoImpact
+}
+
+// A source change advances the whole set. Even adding one repository
+// invalidates every checkout and active trigger fixed to this revision.
+func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, v api.RepoSet) (sourceChange, error) {
+	var c sourceChange
+	var err error
+	c.sourceContext, err = s.resolve(ctx, tx, a, v, "delivery.sources")
 	if err != nil {
-		return f, err
+		return c, err
 	}
-	old, _, err := sources(ctx, tx, a.Space, v.ProjectID)
+	old, stamp, err := sources(ctx, tx, a.Space, v.ProjectID)
 	if err != nil {
-		return f, err
+		return c, err
 	}
 	if old.Revision != v.Revision {
-		return f, access.ErrConflict
+		return c, access.ErrConflict
 	}
-	return f, nil
+	c.Before = old
+	c.Impact.Bindings = []api.RepoConsumer{}
+	c.Impact.RecentLocks = []string{}
+	if v.Revision == 0 {
+		if len(v.Items) == 0 {
+			return c, access.ErrInvalid
+		}
+		return c, nil
+	}
+	// Ignore only the wire difference between an absent and empty list
+	// of submodules. An addition must preserve the other definitions.
+	preserved := 0
+	for _, next := range v.Items {
+		if preserved == len(old.Items) {
+			break
+		}
+		prior := old.Items[preserved]
+		if len(next.Submodules) == 0 && len(prior.Submodules) == 0 {
+			next.Submodules = prior.Submodules
+		}
+		if reflect.DeepEqual(prior, next) {
+			preserved++
+		}
+	}
+	// Reusing an alias after an administrator replaced its origin is a
+	// source change even if the submitted definitions only add a repository.
+	current, lookupErr := s.Origins.Version(a.Space, old)
+	c.Impact.OriginsChanged = lookupErr != nil || current != stamp
+	c.Impact.RequiresConfirmation = c.Impact.OriginsChanged || len(v.Items) <= len(old.Items) || preserved != len(old.Items)
+	locks, err := tx.QueryContext(ctx, `SELECT id,COUNT(*) OVER () FROM delivery_locks
+ WHERE space_id=? AND project_id=? AND json_extract(CAST(metadata AS TEXT),'$.revision')=?
+ ORDER BY created_at DESC,id LIMIT 50`, a.Space, v.ProjectID, v.Revision)
+	if err != nil {
+		return c, err
+	}
+	defer locks.Close()
+	for locks.Next() {
+		var id string
+		if err = locks.Scan(&id, &c.Impact.Locks); err != nil {
+			return c, err
+		}
+		c.Impact.RecentLocks = append(c.Impact.RecentLocks, id)
+	}
+	if err = locks.Err(); err != nil {
+		return c, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id,revision,alias,method FROM delivery_hooks
+ WHERE space_id=? AND project_id=? AND json_extract(CAST(snapshot AS TEXT),'$.Sources.Set.revision')=?
+ AND json_extract(CAST(snapshot AS TEXT),'$.Config.enabled')=1 ORDER BY alias,method`, a.Space, v.ProjectID, v.Revision)
+	if err != nil {
+		return c, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var binding api.RepoConsumer
+		if err = rows.Scan(&binding.ID, &binding.Revision, &binding.Alias, &binding.Method); err != nil {
+			return c, err
+		}
+		c.Impact.Bindings = append(c.Impact.Bindings, binding)
+	}
+	c.Impact.RequiresConfirmation = c.Impact.RequiresConfirmation || c.Impact.Locks > 0 || len(c.Impact.Bindings) > 0
+	return c, rows.Err()
 }
+
+func (s *Service) PreviewSources(ctx context.Context, in api.RepoSet) (api.RepoImpact, error) {
+	var out api.RepoImpact
+	err := s.Run(ctx, "delivery.sources_preview", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		c, err := s.inspect(ctx, tx, a, in)
+		if err != nil {
+			return err
+		}
+		out = c.Impact
+		return nil
+	})
+	return out, err
+}
+
 func (s *Service) Review(ctx context.Context, in api.RepoReview) (api.Ticket, error) {
-	return s.Confirm(ctx, in.Proof, "delivery.sources", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+	return s.Acknowledge(ctx, "delivery.sources", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
 		return s.inspect(ctx, tx, a, in.Set)
 	})
 }
@@ -165,10 +252,13 @@ func (s *Service) Apply(ctx context.Context, in api.RepoApply) (api.RepoSet, err
 		if err != nil {
 			return err
 		}
-		if err = s.Consume(ctx, tx, in.Token, "delivery.sources", f); err != nil {
-			return err
+		if f.Impact.RequiresConfirmation || in.Token != "" {
+			if err = s.ConsumeImpact(ctx, tx, in.Token, "delivery.sources", f); err != nil {
+				return err
+			}
 		}
 		out = f.Set
+		out.Items = slices.Clone(out.Items)
 		out.Revision++
 		if out.Items == nil {
 			out.Items = []api.RepoSpec{}
