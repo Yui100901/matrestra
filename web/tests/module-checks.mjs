@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { launch, withHost } from './runtime.mjs'
 import { api, assign, bootstrap, button, check as checkbox, choose, enable, field, member, noOverflow, text, whole } from './live.mjs'
 import { sensorModules } from './sensor-fixture.mjs'
+import { exerciseChecks } from './module-recheck.mjs'
 
 async function checkLinks(admin, viewer, url, full) {
   const base = url + '/console/modules'
@@ -71,7 +72,8 @@ async function checkLinks(admin, viewer, url, full) {
 
   for (const query of ['module=delivery&check=model_catalog', 'module=ai&check=constructor',
     'module=ai&check=model_catalog&check=agent_file', 'module=ai&module=delivery&check=agent_file',
-    'module=ai', 'check=agent_file', 'module=ai&check=model_catalog&return=private-value']) {
+    'module=ai', 'check=agent_file', 'view=detail', 'module=ai&view=detail&view=detail',
+    'module=ai&view=detail&check=agent_file', 'module=ai&check=model_catalog&return=private-value']) {
     await admin.goto(base + '?' + query)
     await text(admin, '自检链接不明确，请重新选择模块。').waitFor()
     await admin.waitForURL(base)
@@ -117,6 +119,7 @@ try {
         if (path.startsWith('/api/') && (req.method() !== 'GET' || /^\/api\/v1\/(ai|services|devices)(\/|$)/.test(path))) requests.push(path)
       })
       await checkLinks(admin, viewer, url, full)
+      if (full) await exerciseChecks(admin, viewer, url, observer, runtime)
       await admin.goto(url + '/console/modules')
       const group = (page, id) => page.getByRole('group', { name: id, exact: true })
       const diagnostic = async (page, keyword, id) => {
@@ -154,10 +157,24 @@ try {
       const channel = await diagnostic(admin, '短连接', 'https')
       await channel.getByText(full ? /缺少设备 TLS 监听/ : /设备 TLS 监听已启动/).waitFor()
       await noOverflow(admin)
-      await button(channel, '设备身份 · 未启用').click()
+      const details = channel.getByRole('region', { name: '模块详情' })
+      await details.getByText(/已安装 · 修订/).waitFor()
+      await text(details, '启停影响所有空间').waitFor()
+      assert.equal(new URL(admin.url()).search, '?module=https&view=detail')
+      await button(details, '设备身份 · 未启用').click()
       await text(group(admin, 'identity'), '可选接入通道').waitFor()
       await admin.locator('[role="group"][aria-label="identity"]:focus').waitFor()
       const query = field(admin, '查找模块')
+      await admin.goBack()
+      await button(channel, '收起自检').waitFor()
+      assert.equal(await query.inputValue(), '短连接')
+      await channel.and(admin.locator(':focus')).waitFor()
+      await admin.reload()
+      await button(channel, '收起自检').waitFor()
+      assert.equal(await admin.getByRole('region', { name: '模块详情' }).count(), 1)
+      await admin.goto(url + '/console/modules?module=missing&view=detail')
+      await text(admin, '指定模块当前不可见，请重新选择模块。').waitFor()
+      assert.equal(await admin.getByRole('region', { name: '模块详情' }).count(), 0)
       await query.fill('无此功能zz')
       await admin.getByText(/没有匹配的模块/).waitFor()
       await query.fill('hTtPs')
