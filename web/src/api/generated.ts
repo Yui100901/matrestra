@@ -329,7 +329,15 @@ export interface AssistantDecisionApply {
 export interface ControlRef {
   id: string;
 }
+export interface GraphActivity {
+  id: string;
+  version: number;
+  status: string;
+  startedAt: number;
+}
 export interface GraphSummary {
+  publishedRevision?: number;
+  recent?: GraphActivity | null;
   id: string;
   name: string;
   revision: number;
@@ -2178,6 +2186,8 @@ export interface GraphVersion {
 export interface GraphRecord {
   replaced?: ReplacedDraft | null;
   actions: Array<string>;
+  publishedRevision?: number;
+  recent?: GraphActivity | null;
   id: string;
   name: string;
   revision: number;
