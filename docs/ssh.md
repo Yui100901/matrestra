@@ -13,6 +13,7 @@
 | 不提交登录凭据，仅观测主机身份 | 另需 `ssh.observe` |
 | 人工核对并固定算法与 SHA-256 指纹 | 另需 `ssh.trust`。首次信任确认一次，发现主机换钥后还须验证本人身份 |
 | 发起一次只读连通测试 | 另需 `ssh.probe`、`vault.use` 和本人的同版本引用 |
+| 查看服务器读数并主动采集 | 另需目标的 `ssh.collect`。发起采集还需要 `vault.use`、本人引用和当前绑定的成功连通记录 |
 | 由业务模块执行其受限操作 | 另需 `ssh.use`、`vault.use`、本人引用与该操作全部业务权限 |
 
 在「节点详情」查看当前绑定端点、观测和信任的指纹，以及最近一次主动连通测试的结果与时间。历史测试成功不代表现在一定可达。更换配置后清除旧测试记录，节点修订失配、凭据轮换或暂停时隐藏旧结果。只有本人引用有效才可发起测试。读取摘要不会探测主机或读取凭据引用列表。点「查看 SSH 接入」后按授权继续配置或测试。
@@ -27,8 +28,16 @@
 
 `POST /api/v1/ssh/apply` 仅在当前确实没有绑定且目标、修订、授权和凭据引用有效时可直接配置。旧客户端传入的票据仍需核对和消费。其他操作先在 `/api/v1/ssh/review` 确认，服务端按现有绑定和观测结果决定是否验证身份。写入时重新核对操作、绑定、冻结的指纹或引用。权限、引用、节点修订或观测结果变化后，请刷新接入详情再操作。
 
+## 按需读取 Linux 服务器信息
+
+从服务器详情选择「获取服务器信息」，之后可点「刷新服务器信息」。浏览列表、查看详情、只读连通测试和刷新页面均不会发起采集。每次操作使用已核验的主机指纹、当前节点和凭据版本重新登录。采集授权独立于 `ssh.use` 和 `ops.command`，接口仅接受节点编号、节点修订和绑定修订。
+
+采集需要 Linux、可用的 POSIX shell、`uname`、`awk`、`sleep` 和 `df -Pk`，无需安装代理或提权。系统名称从 `/etc/os-release` 读取。逻辑核数来自 `/proc/stat`，CPU 使用率按间隔约 1 秒的两次前八列计数差计算，空闲部分包括 idle 和 iowait。1、5、15 分钟负载为独立读数。可用内存采用 `MemAvailable`，已用为 `MemTotal` 减去可用量。挂载点的已用和可用分别取自文件系统读数，预留块可能使二者之和小于总量。KiB、MiB、GiB、TiB 等单位按 1024 进位。
+
+一次采集最多等待 12 秒，输出超过 256 KiB 整次拒收，最多展示 1024 个有效挂载点。部分读数不可用时会列明缺项，完全失败时保留上次成功读数与时间，5 分钟后标为过期。标记过期不会自动刷新。并发请求共用正在进行的采集。重新配置、核验或发现主机身份变化后清除旧数据。节点或凭据版本失效时隐藏原数据。审计通过同一关联编号记录发起、目标、操作者和结果，不记录原始输出。
+
 ## 验证
 
-`go test ./internal/modules/ssh/... ./internal/host -run 'TestHostSSH|TestReadOnlyAndHostChange|TestCancelDuringHandshake'` 覆盖真实回环协议交互、并发保存、未信任与换钥阻断、凭据撤权和轮换、成员隔离、端点变化和连接关闭。在 `web` 构建 ssh 与 complete 后运行 `node tests/ssh.mjs`，用普通成员及已绑定验证器的安装管理员验证直接保存、取消和确认替换、首次核验与指纹变化。临时回环主机拒绝所有登录。另用本机隔离的测试服务核对换钥、超时恢复、撤权与只读测试的会话通道计数。无需连接真实主机。
+`go test -tags ssh ./internal/modules/ssh/... ./internal/host -run 'TestHostSSH|TestReadOnlyAndHostChange|TestCancel|Linux|Readings'` 覆盖真实回环协议交互、并发保存、未信任与换钥阻断、凭据撤权和轮换、成员隔离、端点变化和连接关闭。在 `web` 构建 ssh 与 complete 后运行 `node tests/ssh.mjs`，用普通成员及已绑定验证器的安装管理员验证直接保存、取消和确认替换、首次核验与指纹变化。临时回环主机拒绝所有登录。另用本机隔离的测试服务核对换钥、采集与连通的区分、超时恢复、并发、撤权和会话通道计数。Linux 运行器还会用本机的 /proc 和 statfs 对照读数。无需连接真实主机。
 
 实机验证为可选项。通过受限的临时环境注入 `MATRESTRA_TEST_SSH_ADDRESS`（含端口）、`MATRESTRA_TEST_SSH_USER`、`MATRESTRA_TEST_SSH_PASSWORD` 和从独立可信来源获取的 `MATRESTRA_TEST_SSH_PIN`。运行 `go test -count=1 ./internal/host ./internal/modules/ssh/transport -run TestOptInHost` 后清除环境。该测试使用临时本地数据库，不在远端落盘或安装服务。

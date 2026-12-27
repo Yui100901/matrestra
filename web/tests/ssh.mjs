@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { checkSSHOnboarding } from './ssh-onboarding.mjs'
+import { checkServerInfo } from './server-info.mjs'
 import { readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -241,6 +242,7 @@ try {
     })
   }
   await checkSSHOnboarding(browser)
+  await checkServerInfo(browser)
 } finally {
   await browser.close()
 }

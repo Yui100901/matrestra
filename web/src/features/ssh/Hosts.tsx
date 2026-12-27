@@ -3,6 +3,7 @@ import { Input } from 'antd'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { useListPosition } from '../../patterns/visits'
 import { states } from './Progress'
+import CollectionStatus from '../inventory/CollectionStatus'
 import NextStep from '../../patterns/NextStep'
 import { useRead } from '../../patterns/useRead'
 import { LoadState, PageHeader, Panel } from '../../ui'
@@ -54,6 +55,7 @@ export default function Hosts({ account, client }: Context) {
                   {b && b.nodeRevision === n.revision && <span className={s.muted}>
                     {states[b.probeStatus || b.state]}{!!b.probedAt && ' · ' + new Date(b.probedAt).toLocaleString('zh-CN')}
                   </span>}
+                  {b?.nodeRevision === n.revision && b.collection && <CollectionStatus value={b.collection} />}
                 </div>
                 <PageLink to="nodes" params={{ node: n.id, connect: '1' }} label="前往 SSH 接入" />
               </div>

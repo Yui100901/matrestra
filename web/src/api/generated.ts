@@ -1753,6 +1753,32 @@ export interface ServiceApply {
   requestId?: string;
   token?: string;
 }
+export interface SSHCollection {
+  status: string;
+  attemptedAt: number;
+  sampledAt?: number;
+  expiresAt?: number;
+}
+export interface SSHDisk {
+  mount: string;
+  totalBytes: number;
+  usedBytes: number;
+  availableBytes: number;
+}
+export interface SSHServerSample {
+  system?: string;
+  kernel?: string;
+  arch?: string;
+  uptimeSeconds?: number | null;
+  cpuModel?: string;
+  cpus?: number | null;
+  cpuPercent?: number | null;
+  load: Array<number>;
+  memoryBytes?: number | null;
+  availableBytes?: number | null;
+  disks: Array<SSHDisk>;
+  unavailable: Array<string>;
+}
 export interface SSHIdentity {
   algorithm: string;
   fingerprint: string;
@@ -1780,6 +1806,8 @@ export interface SSHVerification {
   revision: number;
 }
 export interface SSHDetail {
+  collection?: SSHCollection | null;
+  sample?: SSHServerSample | null;
   staleCredential?: boolean;
   referenceReady?: boolean;
   probeStatus?: string;
@@ -1792,6 +1820,7 @@ export interface NodeRef {
   id: string;
 }
 export interface SSHStatus {
+  collection?: SSHCollection | null;
   nodeId: string;
   nodeRevision: number;
   state: string;
@@ -4226,6 +4255,7 @@ export interface Requests {
   sshReview: SSHReview;
   sshApply: SSHApply;
   sshProbe: SSHRef;
+  sshCollect: SSHRef;
   projectSearch: ProjectQuery;
   projectDetail: ProjectRef;
   projectSettings: SettingScope;
@@ -4552,6 +4582,7 @@ export interface Responses {
   sshReview: Ticket;
   sshApply: SSHBinding;
   sshProbe: SSHResult;
+  sshCollect: SSHCollection;
   projectSearch: ProjectPage;
   projectDetail: ProjectDetail;
   projectSettings: SettingsPage;
@@ -4878,6 +4909,7 @@ export const endpoints = {
   sshReview: { method: "POST", path: "/api/v1/ssh/review" }, // Ticket
   sshApply: { method: "POST", path: "/api/v1/ssh/apply" }, // SSHBinding
   sshProbe: { method: "POST", path: "/api/v1/ssh/probe" }, // SSHResult
+  sshCollect: { method: "POST", path: "/api/v1/ssh/collect" }, // SSHCollection
   projectSearch: { method: "POST", path: "/api/v1/projects/search" }, // ProjectPage
   projectDetail: { method: "POST", path: "/api/v1/projects/detail" }, // ProjectDetail
   projectSettings: { method: "POST", path: "/api/v1/projects/settings" }, // SettingsPage

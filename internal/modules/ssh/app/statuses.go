@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 
 	"github.com/Yui100901/matrestra/api"
 	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/contract"
@@ -23,16 +24,24 @@ func (s *Service) Statuses(ctx context.Context) ([]api.SSHStatus, error) {
 		if err != nil {
 			return err
 		}
+		collect, err := s.ScopeFilter(ctx, tx, "ssh.collect")
+		if errors.Is(err, access.ErrDenied) {
+			collect = func(api.Scope) bool { return false }
+		} else if err != nil {
+			return err
+		}
 		list, err := s.Inventory(ctx, tx, a.Space)
 		if err != nil {
 			return err
 		}
 		index := map[string]int{}
+		show := map[string]bool{}
 		for _, n := range list {
 			if n.Kind != "server" || !read(nodes.Scope(n)) || !see(nodes.Scope(n)) {
 				continue
 			}
 			index[n.ID] = len(out)
+			show[n.ID] = collect(nodes.Scope(n))
 			out = append(out, api.SSHStatus{NodeID: n.ID, NodeRevision: n.Revision, State: "unconfigured"})
 		}
 		if len(out) == 0 {
@@ -42,7 +51,8 @@ func (s *Service) Statuses(ctx context.Context) ([]api.SSHStatus, error) {
 		if err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT node_id,binding,probe_status,probed_at FROM ssh_bindings WHERE space_id=?`, a.Space)
+		rows, err := tx.QueryContext(ctx, `SELECT node_id,binding,probe_status,probed_at,collection_status,attempted_at,sampled_at
+ FROM ssh_bindings WHERE space_id=?`, a.Space)
 		if err != nil {
 			return err
 		}
@@ -51,7 +61,8 @@ func (s *Service) Statuses(ctx context.Context) ([]api.SSHStatus, error) {
 			var id, status string
 			var data []byte
 			var at int64
-			if err := rows.Scan(&id, &data, &status, &at); err != nil {
+			var c api.SSHCollection
+			if err := rows.Scan(&id, &data, &status, &at, &c.Status, &c.AttemptedAt, &c.SampledAt); err != nil {
 				return err
 			}
 			i, ok := index[id]
@@ -74,6 +85,9 @@ func (s *Service) Statuses(ctx context.Context) ([]api.SSHStatus, error) {
 				continue
 			}
 			out[i].State, out[i].ProbeStatus, out[i].ProbedAt = b.State, status, at
+			if show[id] && b.State == "trusted" {
+				out[i].Collection = s.summary(c)
+			}
 		}
 		return rows.Err()
 	})

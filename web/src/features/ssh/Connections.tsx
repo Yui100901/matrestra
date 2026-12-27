@@ -13,6 +13,7 @@ import Nodes, { type NodePanelProps } from '../inventory/Nodes'
 import s from '../../patterns/Fields.module.css'
 import EndpointForm from './EndpointForm'
 import Progress, { states } from './Progress'
+import ServerInfo from './ServerInfo'
 import type { ListMemory } from '../../patterns/visits'
 
 const events: Record<string, string> = { configure: '配置接入', observe: '观测主机', trust: '核验通过' }
@@ -33,6 +34,7 @@ function Connection({ account, client, node, checking, editEndpoint, preferred }
   const [editing, change] = useState<{ initial?: NodeEndpoint }>()
   const [plan, review] = useState<SSHChange>()
   const [notice, report] = useState('')
+  const [collecting, sample] = useState(false)
   const { run, busy: pending, error, clear } = useAction()
   const busy = checking || pending
   const query = useQuery(client, 'sshDetail', { id: node.id })
@@ -75,6 +77,17 @@ function Connection({ account, client, node, checking, editEndpoint, preferred }
   function expand() {
     open(true)
     replaceQuery(q => q.set('connect', '1'))
+  }
+  function collect() {
+    void run(async () => {
+      sample(true)
+      try {
+        await client.call('sshCollect', ref)
+      } finally {
+        sample(false)
+        query.reload()
+      }
+    })
   }
   function connect(operation: 'sshObserve' | 'sshProbe') {
     report('')
@@ -137,6 +150,8 @@ function Connection({ account, client, node, checking, editEndpoint, preferred }
     {b.state === 'stale' && <Alert type="warning" title="当前端点或节点修订已变化，请重新绑定并核对指纹。" />}
     {(error || refs.error) && <Alert showIcon type="error" title={error || refs.error} />}
     {notice === 'unreachable' && <Alert showIcon type="error" title={states[notice]} />}
+    {can('collect') && <ServerInfo detail={detail} busy={busy || !!editing} collecting={collecting}
+      collect={collect} reload={query.reload} />}
     {expanded && <>
       <div className={s.actions}>
         {can('observe') && b.address && b.state !== 'stale' && <Button disabled={busy || !!editing}

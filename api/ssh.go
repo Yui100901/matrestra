@@ -33,6 +33,8 @@ type SSHVerification struct {
 	Revision int64       `json:"revision"`
 }
 type SSHDetail struct {
+	Collection      *SSHCollection    `json:"collection,omitempty"`
+	Sample          *SSHServerSample  `json:"sample,omitempty"`
 	StaleCredential bool              `json:"staleCredential,omitempty"`
 	ReferenceReady  bool              `json:"referenceReady,omitempty"`
 	ProbeStatus     string            `json:"probeStatus,omitempty"`
@@ -42,11 +44,12 @@ type SSHDetail struct {
 	History         []SSHVerification `json:"history"`
 }
 type SSHStatus struct {
-	NodeID       string `json:"nodeId"`
-	NodeRevision int64  `json:"nodeRevision"`
-	State        string `json:"state"`
-	ProbeStatus  string `json:"probeStatus,omitempty"`
-	ProbedAt     int64  `json:"probedAt,omitempty"`
+	Collection   *SSHCollection `json:"collection,omitempty"`
+	NodeID       string         `json:"nodeId"`
+	NodeRevision int64          `json:"nodeRevision"`
+	State        string         `json:"state"`
+	ProbeStatus  string         `json:"probeStatus,omitempty"`
+	ProbedAt     int64          `json:"probedAt,omitempty"`
 }
 type SSHChange struct {
 	SSHRef
@@ -65,4 +68,34 @@ type SSHApply struct {
 type SSHResult struct {
 	Status  string     `json:"status"`
 	Binding SSHBinding `json:"binding"`
+}
+
+// A failed attempt keeps the previous sample and its original expiry.
+type SSHCollection struct {
+	Status      string `json:"status"`
+	AttemptedAt int64  `json:"attemptedAt"`
+	SampledAt   int64  `json:"sampledAt,omitempty"`
+	ExpiresAt   int64  `json:"expiresAt,omitempty"`
+}
+
+type SSHServerSample struct {
+	System         string    `json:"system,omitempty"`
+	Kernel         string    `json:"kernel,omitempty"`
+	Arch           string    `json:"arch,omitempty"`
+	UptimeSeconds  *int64    `json:"uptimeSeconds,omitempty"`
+	CPUModel       string    `json:"cpuModel,omitempty"`
+	CPUs           *int      `json:"cpus,omitempty"`
+	CPUPercent     *float64  `json:"cpuPercent,omitempty"`
+	Load           []float64 `json:"load"`
+	MemoryBytes    *int64    `json:"memoryBytes,omitempty"`
+	AvailableBytes *int64    `json:"availableBytes,omitempty"`
+	Disks          []SSHDisk `json:"disks"`
+	Unavailable    []string  `json:"unavailable"`
+}
+
+type SSHDisk struct {
+	Mount          string `json:"mount"`
+	TotalBytes     int64  `json:"totalBytes"`
+	UsedBytes      int64  `json:"usedBytes"`
+	AvailableBytes int64  `json:"availableBytes"`
 }
