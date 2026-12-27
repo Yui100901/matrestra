@@ -6,13 +6,13 @@ export const results: Record<string, string> = {
   blocked: '已阻断', success: '执行成功', failed: '执行失败', timeout: '已超时',
 }
 
-export default function CommandOutput({ result: v }: { result: OpsResult }) {
+export default function CommandOutput({ result: v, allowRetry = true }: { result: OpsResult; allowRetry?: boolean }) {
   return <div className={s.stack}>
     <div className={s.actions}>
       {v.exit >= 0 ? <span>退出码 {v.exit}</span> :
         v.status === 'failed' ? <span>因信号 {-v.exit} 结束</span> : <span>无退出码</span>}
       {v.durationMs != null && <span>耗时 {v.durationMs} 毫秒</span>}
-      {v.retryable && <span>可重试</span>}
+      {v.retryable && allowRetry && <span>可重试</span>}
     </div>
     {v.status === 'unknown' && <div className={s.problem}>派发后未收到有效回执。请通过独立渠道核对，在分批运维登记结果。系统不会自动重发。</div>}
     {v.status === 'timeout' && <div className={s.problem}>主机已终止超时命令。请核对已发生的影响。</div>}

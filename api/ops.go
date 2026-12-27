@@ -82,6 +82,7 @@ type OpsPreview struct {
 	PlanRevision         int64            `json:"planRevision,omitempty"`
 	RequiresProof        bool             `json:"requiresProof"`
 	Previous             *OpsSchedule     `json:"previous,omitempty"`
+	Replacement          *OpsPlan         `json:"replacement,omitempty"`
 	Run                  *OpsRef          `json:"run,omitempty"`
 	Outcome              string           `json:"outcome,omitempty"`
 	Evidence             string           `json:"evidence,omitempty"`
@@ -105,9 +106,10 @@ type OpsReceipt struct {
 	RunID  string `json:"runId"`
 }
 type OpsPlan struct {
-	Definition OpsDefinition `json:"definition"`
-	Member     string        `json:"member"`
-	NextAt     int64         `json:"nextAt"`
+	Definition   OpsDefinition `json:"definition"`
+	Member       string        `json:"member"`
+	NextAt       int64         `json:"nextAt"`
+	EarlierPause *OpsRef       `json:"earlierPause,omitempty"`
 }
 type OpsResult struct {
 	Node       string `json:"node"`
@@ -136,6 +138,7 @@ type OpsSummary struct {
 	Failed      int    `json:"failed"`
 	Unconfirmed int    `json:"unconfirmed"`
 	Pending     int    `json:"pending"`
+	Stopped     int    `json:"stopped,omitempty"`
 	PlanID      string `json:"planId"`
 	Due         int64  `json:"due"`
 }
