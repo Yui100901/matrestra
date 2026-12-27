@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { Alert, Button, Checkbox, Input, Modal, Select, Tag } from 'antd'
 import type { CatalogDelta, CatalogEdit, CatalogField, CatalogPage, CatalogSchema, CatalogValue, Resource } from '../../api/generated'
 import type { Client } from '../../api/client'
+import { useDraft } from '../../patterns/useDraft'
 import { Review } from '../../patterns/Review'
 import Sensitive from '../../patterns/Sensitive'
 import { useAction } from '../../patterns/useAction'
@@ -19,11 +20,18 @@ export function FieldEditor({ client, schema, close, saved }: Actions & { schema
   const [lines, fill] = useState('')
   const help = useId()
   const initial = schema.fields.find(f => f.id === value.id)
+  const changed = !!lines || value.name !== (initial?.name ?? '') || value.type !== (initial?.type ?? blank.type)
+  const discard = useDraft(changed || busy)
   const choices = checkChoices(initial?.options ?? [], lines)
   const field = { ...value, name: value.name.trim(), options: choices.options }
   const invalid = !field.name || (field.type === 'choice' && (!field.options.length || !!choices.problems.length)) ||
     (!initial && schema.fields.length >= 32)
-  function choose(v: CatalogField) { edit(v); fill(''); clear() }
+  function choose(v: CatalogField) {
+    if (busy) return
+    function reset() { edit(v); fill(''); clear() }
+    if (changed) discard(reset)
+    else reset()
+  }
   function submit() {
     if (invalid) return
     void run(async () => {
@@ -31,8 +39,7 @@ export function FieldEditor({ client, schema, close, saved }: Actions & { schema
       saved('已保存空间字段「' + field.name + '」')
     })
   }
-  return <Modal open title="管理属性与标签" onCancel={close} onOk={submit} confirmLoading={busy}
-    cancelText="取消" okText="保存定义" okButtonProps={{ disabled: invalid }}>
+  return (
     <div className={s.stack}>
       <p>本空间共用，已定义 {schema.fields.length} / 32 项。修改名称会同步改变所有资源的显示。不要填写秘密。</p>
       <label className={s.field}>管理已有字段
@@ -57,8 +64,12 @@ export function FieldEditor({ client, schema, close, saved }: Actions & { schema
       </>}
       {field.type === 'tag' && <span className={s.muted}>定义后可为任意获准的资源添加或移除这个标签。</span>}
       {error && <Alert type="error" title={error} />}
+      <div className={s.actions}>
+        <Button type="primary" disabled={invalid || !changed} loading={busy} onClick={submit}>保存定义</Button>
+        <Button disabled={busy} onClick={close}>取消</Button>
+      </div>
     </div>
-  </Modal>
+  )
 }
 
 export function labeledValues(schema: CatalogSchema, values: CatalogValue[]) {

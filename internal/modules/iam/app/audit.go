@@ -45,8 +45,17 @@ func (s *Service) SearchAudit(ctx context.Context, in api.AuditQuery) (api.Audit
 		if err != nil {
 			return err
 		}
+		if filter.Field == "" && filter.Query != "" {
+			out.HasTrace, err = s.bus.HasBusinessTrace(ctx, tx, a.space.ID, filter.Query)
+			if err != nil {
+				return err
+			}
+		}
 		for _, r := range list {
-			out.Items = append(out.Items, api.AuditEntry{SubjectName: directory[r.Subject], TargetName: directory[r.Target], Cause: r.Cause, Subject: r.Subject, Target: r.Target, Action: r.Action, Outcome: r.Outcome, At: r.At})
+			out.Items = append(out.Items, api.AuditEntry{
+				SubjectName: directory[r.Subject], TargetName: directory[r.Target], Matched: r.Matched,
+				Cause: r.Cause, Subject: r.Subject, Target: r.Target, Action: r.Action, Outcome: r.Outcome, At: r.At,
+			})
 		}
 		out.Next = next
 		return nil
