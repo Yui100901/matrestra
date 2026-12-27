@@ -3286,6 +3286,7 @@ export interface CatalogViewRef {
   revision: number;
 }
 export interface Credential {
+  referenceCount?: number;
   id: string;
   name: string;
   purpose: string;
