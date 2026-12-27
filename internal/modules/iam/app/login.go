@@ -137,6 +137,13 @@ func (s *Service) ChangePassword(ctx context.Context, in api.PasswordChange) err
 		if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE member_id IN (SELECT id FROM memberships WHERE principal_id=?)", a.principal); err != nil {
 			return err
 		}
+		// Clearing a mandatory change makes the member eligible for a live
+		// permission preview. An ordinary rotation has no directory effect.
+		if a.mustChange {
+			if err := bump(ctx, tx, a.space.ID); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.ExecContext(ctx, "UPDATE iam_setup SET root_prompt=0 WHERE root_principal=?", a.principal); err != nil {
 			return err
 		}

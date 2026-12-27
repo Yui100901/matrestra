@@ -232,11 +232,12 @@ func (s *Service) capabilities(ctx context.Context, tx *sql.Tx, a identity, filt
 		}
 	}
 	if !objectOnly {
-		points, err := s.permissions(ctx, tx, a)
+		points, until, err := s.whole(ctx, tx, a, "")
 		if err != nil {
 			return out, err
 		}
 		out.Permissions = points
+		out.SpaceValidUntil = until
 	}
 	for _, id := range slices.Sorted(maps.Keys(s.objects)) {
 		p := s.objects[id]

@@ -314,6 +314,7 @@ var Endpoints = []Endpoint{
 	{"revoke", "POST", "/api/v1/me/sessions/revoke", Done{}, RevokeSession{}},
 	{"switchSpace", "POST", "/api/v1/me/switch", Done{}, SwitchSpace{}},
 	{"renameSpace", "POST", "/api/v1/spaces/rename", Done{}, RenameSpace{}},
+	{"spaceDetail", "POST", "/api/v1/spaces/detail", SpaceDetail{}, SpaceDetailQuery{}},
 	{"createSpace", "POST", "/api/v1/spaces", Space{}, CreateSpace{}},
 	{"audit", "GET", "/api/v1/iam/audit", []AuditEntry{}, nil},
 	{"auditSearch", "POST", "/api/v1/iam/audit/search", AuditPage{}, AuditQuery{}},

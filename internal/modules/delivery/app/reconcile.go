@@ -101,7 +101,7 @@ func (s *Service) Reconcile(ctx context.Context, in api.DeployApply) (api.Deploy
 		}
 		acceptReceipt(&d, reply, remoteErr)
 		if d.Phase == "confirmed" {
-			if _, err := readOriginal(ctx, tx, a.Space, api.ArtifactRef{ProjectID: in.Ref.ProjectID, ID: d.Artifact.ID}); err != nil {
+			if _, err := s.readOriginal(ctx, tx, a.Space, api.ArtifactRef{ProjectID: in.Ref.ProjectID, ID: d.Artifact.ID}); err != nil {
 				return err
 			}
 			if err := s.recordCheck(ctx, tx, a, d.Artifact.ID, "reconciled", true); err != nil {

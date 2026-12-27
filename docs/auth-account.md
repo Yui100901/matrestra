@@ -49,13 +49,14 @@
 | 禁用、禁用自己、重新启用 | `/iam/members/status` | `iam.members`，核对成员和空间后确认一次。按成员修订更新，限制安装账号并保护最后一位长期管理员。禁用会撤销本空间该成员会话，重新启用不能恢复旧会话。 | `TestRevocationAndAudit`、`TestR5LastAdministrator`、`accounts.mjs` |
 | [重置他人密码](../web/src/features/account/Maintenance.tsx) | `/iam/members/password/review`、`/iam/members/password/apply` | 操作者可以替他人取得登录能力，保留当前密码、已绑定时的动态码及针对本次命令的一次性票据。确认后该成员旧会话失效，原验证器保留。 | `TestHTTPMemberRecoveryTicket`、`TestMemberRecoveryRechecksPasswordAndAdministrator`、`accounts.mjs` |
 | [空间管理](../web/src/features/account/Spaces.tsx)创建空间 | `/spaces` | `platform.spaces`，一次保存写入一次，留在原空间的空间管理页。普通创建者获得新空间的内置空间管理权，已安装的 root 同步到新空间。后续风险复查须计入初始授权。 | `TestAccountSpaces`、`TestInstallationRootExistingSpacesAndProtection`、`accounts.mjs` |
+| 查看空间详情与成员 | `/spaces/detail` | `platform.spaces`，只接受本人启用的成员身份所在空间。查看目录还需要两侧的 `iam.members`，非当前空间另查目标内置管理员资格。无目录权限时不返回成员和数量。保持会话、空间与操作身份不变。 | `TestSpaceDetailDoesNotSwitchSession`、`TestSpaceDetailBothDirectories`、`member-spaces.mjs` |
 | 修改空间显示名 | `/spaces/rename` | `platform.spaces`，比较旧名称，仅更改显示名。操作其他空间还需目标空间启用成员身份和有效内置空间管理员或安装管理员资格。 | `TestMemberRecoveryAndNames`、`TestMemberRecoveryBoundaries` |
 
 ### 重置他人密码的签发、取消和消费
 
 这是 #370 中使用通用 `Sensitive` 和 `s.Confirm` 的唯一动作。详见[确认交互](../web/src/patterns/Sensitive.tsx)、[成员维护](../internal/modules/iam/app/maintenance.go)和[确认票据](../internal/modules/iam/app/confirmations.go)。
 
-1. 成员列表以 `canResetPassword` 提示资格。需 `iam.members` 且持有完整范围的有效内置空间管理员或安装管理员绑定。只可处理本空间启用的单一空间人员，排除本人、安装账号、管理员、具有身份管理或平台管理职责者、委派人及受保护的审批、复核、配置和交接职责，包含尚未开始的受保护绑定。
+1. 成员详情按目录中的 `canResetPassword` 提示资格。需 `iam.members` 且持有完整范围的有效内置空间管理员或安装管理员绑定。只可处理本空间启用的单一空间人员，排除本人、安装账号、管理员、具有身份管理或平台管理职责者、委派人及受保护的审批、复核、配置和交接职责，包含尚未开始的受保护绑定。
 2. 弹窗显示本次新生成的只读临时密码和目标信息。另填操作者当前登录密码，已绑定验证器时还要填写动态码。`review` 收到 `change` 和 `proof`，执行 `Verify`、事务内权限和动态码检查，再核对实际目标。**当前没有单独的重置预检接口。** 成员列表加载后若资格发生变化，仍可能在输入密码后才收到拒绝。
 3. 票据最长两分钟且不超过会话到期时间。服务端绑定会话、主体、空间、授权修订、动作 `members.password.reset`、目标成员编号和修订、目标主体和密码修订、完整临时密码。取消已验证操作调用 `/me/confirmations/cancel`，只能取消本会话的票据。
 4. `apply` 仅收同一 `change` 和 `token`。计算临时密码派生值前及写事务内均重查资格，再由 `Consume` 复核并消费票据。消费、重置、递增修订、撤销会话、管理员保护和审计同一事务提交。失败时不留下部分写入。该临时密码 24 小时内只能登录一次，区别于新增人员时设置的初始密码。

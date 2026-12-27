@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/delivery/blob"
 	"github.com/Yui100901/matrestra/internal/modules/delivery/domain"
 	"github.com/Yui100901/matrestra/internal/modules/delivery/runner"
 	projects "github.com/Yui100901/matrestra/internal/modules/projects/contract"
@@ -18,6 +19,7 @@ import (
 type original struct {
 	Meta    api.Artifact
 	Content domain.Content
+	Ref     []byte
 }
 
 // All products must pass before the caller can register any of them.
@@ -88,18 +90,17 @@ func (s *Service) register(ctx context.Context, tx *sql.Tx, a access.Subject, v 
 	if err != nil {
 		return err
 	}
-	data, err := json.Marshal(v.Content)
-	if err != nil {
+	if _, _, err := blob.Describe(v.Ref); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO delivery_artifacts(space_id,project_id,id,build_id,created_at,digest,metadata,content) VALUES(?,?,?,?,?,?,?,?)", a.Space, v.Meta.ProjectID, v.Meta.ID, v.Meta.BuildID, v.Meta.CreatedAt, v.Meta.Digest, raw, data)
+	_, err = tx.ExecContext(ctx, "INSERT INTO delivery_artifacts(space_id,project_id,id,build_id,created_at,digest,metadata,content) VALUES(?,?,?,?,?,?,?,?)", a.Space, v.Meta.ProjectID, v.Meta.ID, v.Meta.BuildID, v.Meta.CreatedAt, v.Meta.Digest, raw, v.Ref)
 	if err != nil {
 		return err
 	}
 	return s.recordCheck(ctx, tx, a, v.Meta.ID, "receive", true)
 }
 
-func readOriginal(ctx context.Context, tx *sql.Tx, space string, ref api.ArtifactRef) (original, error) {
+func (s *Service) readOriginal(ctx context.Context, tx *sql.Tx, space string, ref api.ArtifactRef) (original, error) {
 	var v original
 	var raw, data []byte
 	var digest, buildID string
@@ -115,7 +116,18 @@ func readOriginal(ctx context.Context, tx *sql.Tx, space string, ref api.Artifac
 		v.Meta.CreatedAt != at || v.Meta.Location != "delivery/"+ref.ID || !domain.Products([]api.BuildProduct{v.Meta.Product}) {
 		return original{}, access.ErrConflict
 	}
-	if json.Unmarshal(data, &v.Content) != nil || !v.Content.Matches(v.Meta) {
+	if blob.Inline(data) {
+		err = json.Unmarshal(data, &v.Content)
+	} else {
+		v.Ref = data
+		stream, e := v.key(space).Open(ctx, s.Bus.DB, data)
+		if e != nil {
+			return original{Meta: v.Meta}, access.ErrConflict
+		}
+		defer stream.Close()
+		v.Content, err = domain.Decode(stream, v.Meta.Digest)
+	}
+	if err != nil || !v.Content.Matches(v.Meta) {
 		return original{Meta: v.Meta}, access.ErrConflict
 	}
 	return v, nil
@@ -189,7 +201,7 @@ func (s *Service) Verify(ctx context.Context, in api.ArtifactRef) (api.ArtifactE
 		if _, err := s.authorize(ctx, tx, a, in.ProjectID, "delivery.artifacts"); err != nil {
 			return err
 		}
-		v, err := readOriginal(ctx, tx, a.Space, in)
+		v, err := s.readOriginal(ctx, tx, a.Space, in)
 		if err != nil && (v.Meta.ID == "" || !errors.Is(err, access.ErrConflict)) {
 			return err
 		}
@@ -222,7 +234,7 @@ func (s *Service) inspectPrune(ctx context.Context, tx *sql.Tx, a access.Subject
 	if _, err := s.authorize(ctx, tx, a, ref.ProjectID, "delivery.artifacts"); err != nil {
 		return api.Artifact{}, err
 	}
-	v, err := readOriginal(ctx, tx, a.Space, ref)
+	v, err := s.readOriginal(ctx, tx, a.Space, ref)
 	if err != nil {
 		return api.Artifact{}, err
 	}
@@ -241,7 +253,8 @@ func (s *Service) ReviewPrune(ctx context.Context, in api.ArtifactReview) (api.T
 	})
 }
 func (s *Service) Prune(ctx context.Context, in api.ArtifactApply) error {
-	return s.Run(ctx, "delivery.prune", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	var key blob.Key
+	err := s.Run(ctx, "delivery.prune", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		v, err := s.inspectPrune(ctx, tx, a, in.Ref)
 		if err != nil {
 			return err
@@ -252,8 +265,14 @@ func (s *Service) Prune(ctx context.Context, in api.ArtifactApply) error {
 		if _, err = tx.ExecContext(ctx, "DELETE FROM delivery_artifacts WHERE space_id=? AND project_id=? AND id=? AND digest=?", a.Space, v.ProjectID, v.ID, v.Digest); err != nil {
 			return err
 		}
+		key = blob.Key{Space: a.Space, ID: v.ID, Artifact: true}
 		return s.Audit(ctx, tx, a, "delivery.prune", v.ID)
 	})
+	if err == nil {
+		// The owner is gone. A locked file is collected on the next startup.
+		_ = key.Remove(s.Bus.DB)
+	}
+	return err
 }
 
 func artifactChecks(ctx context.Context, tx *sql.Tx, space, id string) ([]api.ArtifactCheck, error) {

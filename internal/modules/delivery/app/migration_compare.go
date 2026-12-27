@@ -17,7 +17,7 @@ func (s *Service) compareJob(ctx context.Context, tx *sql.Tx, a access.Subject, 
 	if s.Graph == nil || !domain.ValidComparison(j.Inventory, c) {
 		return w, nil, access.ErrInvalid
 	}
-	v, err := readOriginal(ctx, tx, a.Space, api.ArtifactRef{ProjectID: j.ProjectID, ID: c.ArtifactID})
+	v, err := s.readOriginal(ctx, tx, a.Space, api.ArtifactRef{ProjectID: j.ProjectID, ID: c.ArtifactID})
 	if err != nil {
 		return w, nil, err
 	}

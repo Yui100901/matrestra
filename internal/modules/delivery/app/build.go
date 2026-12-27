@@ -211,7 +211,17 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 	if r.Status == "review" {
 		return r, nil
 	}
+	if err := s.prepareProducts(ctx, t.Actor.Space, items); err != nil {
+		s.discardProducts(t.Actor.Space, items)
+		items = nil
+		r.Status, r.Output = "failed", ""
+	}
 	err = s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		if len(items) > 0 {
+			if err := guard(ctx, tx); err != nil {
+				return err
+			}
+		}
 		for _, item := range items {
 			if err := s.register(ctx, tx, t.Actor, item); err != nil {
 				return err
@@ -232,6 +242,10 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 		}
 		return s.Audit(ctx, tx, t.Actor, "delivery.build", r.ID+"."+r.Status)
 	})
+	if err != nil {
+		s.discardProducts(t.Actor.Space, items)
+		r.Artifacts = nil
+	}
 	return r, err
 }
 
