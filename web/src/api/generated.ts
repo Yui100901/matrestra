@@ -1354,9 +1354,19 @@ export interface OpsTick {
 export interface OpsPage {
   plans: Array<OpsPlan>;
   runs: Array<OpsSummary>;
+  earlierRuns?: Array<OpsSummary>;
   ticks: Array<OpsTick>;
   commands: Array<string>;
   lifecycle: boolean;
+}
+export interface OpsPlanPage {
+  items: Array<OpsSummary>;
+  more: boolean;
+}
+export interface OpsPlanQuery {
+  plan: OpsRef;
+  before: number;
+  id: string;
 }
 export interface Schedule {
   id: string;
@@ -4135,6 +4145,7 @@ export interface Requests {
   repoApply: RepoApply;
   repoLock: RepoRef;
   opsList: undefined;
+  opsPlanRuns: OpsPlanQuery;
   opsWeek: WeekQuery;
   opsExpand: OpsGroupRequest;
   opsPreview: OpsChange;
@@ -4457,6 +4468,7 @@ export interface Responses {
   repoApply: RepoSet;
   repoLock: RepoLock;
   opsList: OpsPage;
+  opsPlanRuns: OpsPlanPage;
   opsWeek: ScheduleWeek;
   opsExpand: OpsExpansion;
   opsPreview: OpsPreview;
@@ -4779,6 +4791,7 @@ export const endpoints = {
   repoApply: { method: "POST", path: "/api/v1/delivery/repositories/apply" }, // RepoSet
   repoLock: { method: "POST", path: "/api/v1/delivery/repositories/lock" }, // RepoLock
   opsList: { method: "GET", path: "/api/v1/ops" }, // OpsPage
+  opsPlanRuns: { method: "POST", path: "/api/v1/ops/plan-runs" }, // OpsPlanPage
   opsWeek: { method: "POST", path: "/api/v1/ops/week" }, // ScheduleWeek
   opsExpand: { method: "POST", path: "/api/v1/ops/expand" }, // OpsExpansion
   opsPreview: { method: "POST", path: "/api/v1/ops/preview" }, // OpsPreview

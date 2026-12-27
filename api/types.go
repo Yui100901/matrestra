@@ -111,6 +111,7 @@ var Endpoints = []Endpoint{
 	{"repoLock", "POST", "/api/v1/delivery/repositories/lock", RepoLock{}, RepoRef{}},
 
 	{"opsList", "GET", "/api/v1/ops", OpsPage{}, nil},
+	{"opsPlanRuns", "POST", "/api/v1/ops/plan-runs", OpsPlanPage{}, OpsPlanQuery{}},
 	{"opsWeek", "POST", "/api/v1/ops/week", ScheduleWeek{}, WeekQuery{}},
 	{"opsExpand", "POST", "/api/v1/ops/expand", OpsExpansion{}, OpsGroupRequest{}},
 	{"opsPreview", "POST", "/api/v1/ops/preview", OpsPreview{}, OpsChange{}},
