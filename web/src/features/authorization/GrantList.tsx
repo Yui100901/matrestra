@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Alert, Button, Input, Pagination, Select } from 'antd'
 import { PlusOutlined, SearchOutlined } from '@ant-design/icons'
 import type { Account, Binding } from '../../api/generated'
+import { bindingStatus } from './bindingStatus'
 import CopyableID from '../../patterns/CopyableID'
 import { useNavigation, PageLink } from '../../patterns/Navigation'
 import { useListPosition, type Filters } from '../../patterns/visits'
@@ -73,9 +74,7 @@ export default function GrantList({ account, data, now, busy, feedback, owner, a
     const installation = role?.builtin === 'installation_root'
     const selfAdmin = b.memberId === account.member.id && (role?.builtin === 'space_admin' || role?.builtin === 'platform_admin')
     const label = roleName(data, b.roleId)
-    const state = b.revoked ? '已撤回' : b.endsAt && b.endsAt <= now ? '已过期' :
-      b.startsAt > now ? '待生效' : role?.state !== 'active' ? '角色停用' :
-      byId.get(b.memberId)?.enabled === false ? '成员禁用' : '授权中'
+    const state = bindingStatus(b, role, byId.get(b.memberId)?.enabled, now)
     const stopped = role?.permissions.some(id => data.permissions.some(p => p.id === id && !p.enabled))
     return <div key={b.id} role="group" aria-label={person + ' · ' + label} className={s.line} data-list-row={b.id}>
       <div className={s.grow}>

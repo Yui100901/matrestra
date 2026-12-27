@@ -25,6 +25,9 @@ function observeRequests(page) {
   const calls = []
   const record = request => {
     const path = new URL(request.url()).pathname
+    // The detail page also re-reads this member's effective permissions on
+    // directory changes. Keep the command trace specific to mutations.
+    if (path === '/api/v1/iam/effective-permissions/preview') return
     if (request.method() === 'POST' || path === '/api/v1/me/authenticator') {
       calls.push([path, Object.keys(request.postDataJSON() ?? {}).sort()])
     }
@@ -169,6 +172,8 @@ try {
     await noOverflow(person)
     await admin.setViewportSize({ width: 390, height: 844 })
     const selected = admin.getByRole('group', { name: 'reader', exact: true })
+    await link(selected, '查看成员').click()
+    await heading(admin, '成员详情')
     await button(selected, '修改显示名称').click()
     await settledDialog(admin)
     await fill(dialog, '新名称', '刘同学')

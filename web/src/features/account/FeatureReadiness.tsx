@@ -14,7 +14,8 @@ type Props = { client: Client; account: Account; item: ModuleStatus; list: Modul
 export default function FeatureReadiness({ client, account, item, list, checks }: Props) {
   const [id, select] = useState('')
   const canDesign = account.permissions.includes('iam.roles')
-  const inspect = account.permissions.includes('iam.members') && account.permissions.includes('iam.bindings')
+  const inspect = account.permissions.includes('iam.members') &&
+    (account.permissions.includes('iam.bindings') || account.permissions.includes('iam.effective_read'))
   const absent = item.requires.filter(dep => !list.some(v => v.id === dep && v.state === 'enabled'))
   const ready = item.state === 'enabled' && !absent.length
   const roles = useRead(client, 'authorization', canDesign)
@@ -32,7 +33,7 @@ export default function FeatureReadiness({ client, account, item, list, checks }
     {inspect ? <label className={s.field}>核对成员<Select aria-label="核对成员" showSearch={{ optionFilterProp: 'label' }}
       value={id} onChange={select} options={[{ value: '', label: '本人' }, ...(members.data ?? [])
         .filter(v => v.enabled && v.id !== account.member.id).map(v => ({ value: v.id, label: v.displayName + ' · ' + v.handle }))]} /></label>
-      : <div>仅核对本人。查看其他成员需要成员管理和授权记录权限。</div>}
+      : <div>仅核对本人。查看其他成员需要成员管理和权限试算权限。</div>}
     {members.error && <div>无法读取成员，请重新核对权限。</div>}
     {checks.map(v => {
       const points = [...v.points, ...v.objects]
