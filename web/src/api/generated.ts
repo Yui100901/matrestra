@@ -336,6 +336,7 @@ export interface GraphActivity {
   startedAt: number;
 }
 export interface GraphSummary {
+  projectId?: string;
   publishedRevision?: number;
   recent?: GraphActivity | null;
   id: string;
@@ -573,6 +574,53 @@ export interface AssistantStatus {
 }
 export interface AssistantCheck {
   protocol: number;
+}
+export interface DeliverySource {
+  name: string;
+  url: string;
+  username: string;
+  repository: string;
+  id: number;
+  managed: boolean;
+}
+export interface DeliveryHost {
+  nodeId: string;
+  user: string;
+  fingerprint: string;
+  build: boolean;
+  deploy: boolean;
+  root: string;
+  stage: string;
+  probe: string;
+  managed: boolean;
+}
+export interface DeliverySettings {
+  canManage: boolean;
+  revision: number;
+  sources: Array<DeliverySource>;
+  hosts: Array<DeliveryHost>;
+}
+export interface DeliverySettingsQuery {
+}
+export interface DeliverySourceInput {
+  name: string;
+  url: string;
+  username?: string;
+  id?: number;
+}
+export interface DeliveryHostInput {
+  nodeId: string;
+  build: boolean;
+  deploy: boolean;
+  root?: string;
+  stage?: string;
+  probe?: string;
+}
+export interface DeliverySettingsChange {
+  revision: number;
+  source?: DeliverySourceInput | null;
+  host?: DeliveryHostInput | null;
+  remove?: boolean;
 }
 export interface DeliveryActivity {
   id: string;
@@ -949,7 +997,14 @@ export interface ReleaseQuery {
   projectId: string;
   offset: number;
 }
+export interface ProjectService {
+  projectId: string;
+  service: string;
+  name: string;
+  revision: number;
+}
 export interface TargetPage {
+  services: Array<ProjectService>;
   targets: Array<DeployTarget>;
   canConfigure: boolean;
   canDeploy: boolean;
@@ -2186,6 +2241,7 @@ export interface GraphVersion {
 export interface GraphRecord {
   replaced?: ReplacedDraft | null;
   actions: Array<string>;
+  projectId?: string;
   publishedRevision?: number;
   recent?: GraphActivity | null;
   id: string;
@@ -2196,6 +2252,7 @@ export interface GraphRecord {
   versions: Array<GraphVersion>;
 }
 export interface SaveGraph {
+  projectId?: string;
   requestId?: string;
   id: string;
   name: string;
@@ -4276,6 +4333,8 @@ export interface Requests {
   assistantOrderApply: AssistantOrderApply;
   assistantStatus: undefined;
   assistantCheck: AssistantCheck;
+  deliverySettings: DeliverySettingsQuery;
+  deliverySettingsApply: DeliverySettingsChange;
   deliveryOverview: DeliveryOverviewQuery;
   deliveryCapacity: DeliveryCapacityQuery;
   migrationList: MigrationQuery;
@@ -4288,6 +4347,7 @@ export interface Requests {
   releaseApply: ReleaseApply;
   releaseDetail: ReleaseRef;
   releaseList: ReleaseQuery;
+  projectServiceApply: ProjectService;
   deployTargets: ProjectRef;
   targetPreview: DeployConfig;
   targetReview: TargetReview;
@@ -4607,6 +4667,8 @@ export interface Responses {
   assistantOrderApply: AssistantOrder;
   assistantStatus: AssistantStatus;
   assistantCheck: AssistantStatus;
+  deliverySettings: DeliverySettings;
+  deliverySettingsApply: DeliverySettings;
   deliveryOverview: DeliveryOverview;
   deliveryCapacity: DeliveryCapacity;
   migrationList: MigrationPage;
@@ -4619,6 +4681,7 @@ export interface Responses {
   releaseApply: ProductionRelease;
   releaseDetail: ReleaseDetail;
   releaseList: ReleasePage;
+  projectServiceApply: ProjectService;
   deployTargets: TargetPage;
   targetPreview: TargetImpact;
   targetReview: Ticket;
@@ -4938,6 +5001,8 @@ export const endpoints = {
   assistantOrderApply: { method: "POST", path: "/api/v1/ai/models/apply" }, // AssistantOrder
   assistantStatus: { method: "GET", path: "/api/v1/ai/status" }, // AssistantStatus
   assistantCheck: { method: "POST", path: "/api/v1/ai/check" }, // AssistantStatus
+  deliverySettings: { method: "POST", path: "/api/v1/delivery/settings" }, // DeliverySettings
+  deliverySettingsApply: { method: "POST", path: "/api/v1/delivery/settings/apply" }, // DeliverySettings
   deliveryOverview: { method: "POST", path: "/api/v1/delivery/overview" }, // DeliveryOverview
   deliveryCapacity: { method: "POST", path: "/api/v1/delivery/capacity" }, // DeliveryCapacity
   migrationList: { method: "POST", path: "/api/v1/delivery/migrations" }, // MigrationPage
@@ -4950,6 +5015,7 @@ export const endpoints = {
   releaseApply: { method: "POST", path: "/api/v1/delivery/releases/apply" }, // ProductionRelease
   releaseDetail: { method: "POST", path: "/api/v1/delivery/releases/detail" }, // ReleaseDetail
   releaseList: { method: "POST", path: "/api/v1/delivery/releases" }, // ReleasePage
+  projectServiceApply: { method: "POST", path: "/api/v1/delivery/services/apply" }, // ProjectService
   deployTargets: { method: "POST", path: "/api/v1/delivery/targets" }, // TargetPage
   targetPreview: { method: "POST", path: "/api/v1/delivery/targets/preview" }, // TargetImpact
   targetReview: { method: "POST", path: "/api/v1/delivery/targets/review" }, // Ticket

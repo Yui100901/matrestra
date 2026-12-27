@@ -28,7 +28,11 @@ func (v Host) Target(c api.DeployConfig, b api.SSHBinding) api.DeployTarget {
 func Physical(v api.DeployTarget) string { return digest([]byte(v.Fingerprint + "\x00" + v.Path)) }
 func ValidTarget(c api.DeployConfig) bool {
 	return (c.ID == "" && c.Revision == 0 || objectID.MatchString(c.ID) && c.Revision > 0) && c.ProjectID != "" && c.Machine.ProjectID == c.ProjectID &&
-		c.Machine.Purpose == "AUTOMATE" && c.Machine.Field == "summary" && Alias(c.Service) && strings.TrimSpace(c.Name) != "" && utf8.RuneCountInString(c.Name) <= 100 && !strings.ContainsAny(c.Name, "\x00\r\n") && !secret.MatchString(c.Name)
+		c.Machine.Purpose == "AUTOMATE" && c.Machine.Field == "summary" && ValidService(c.Service, c.Name)
+}
+
+func ValidService(key, name string) bool {
+	return Alias(key) && strings.TrimSpace(name) != "" && utf8.RuneCountInString(name) <= 100 && !strings.ContainsAny(name, "\x00\r\n") && !secret.MatchString(name)
 }
 
 func Expected(id string, v api.Artifact) api.DeployBaseline {
