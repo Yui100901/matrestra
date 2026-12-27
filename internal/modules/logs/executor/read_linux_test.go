@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/Yui100901/matrestra/internal/modules/logs/contract"
+	"github.com/Yui100901/matrestra/internal/modules/logs/records"
 	"golang.org/x/sys/unix"
 )
 
@@ -147,7 +148,7 @@ func TestJournalResumeAndRotation(t *testing.T) {
 		{first + journalLine(2, "boot1", `"`+strings.Repeat("中", 2049)+`"`), "", "s=2", []string{masked}},
 	} {
 		b := contract.Batch{Next: contract.Cursor{Epoch: "boot1", Bookmark: "s=1"}}
-		err := journalRows(strings.NewReader(tc.raw), &b)
+		err := records.Journal(strings.NewReader(tc.raw), &b)
 		if err != nil || b.Notice != tc.notice || b.Next.Bookmark != tc.cursor || !reflect.DeepEqual(messages(b), tc.want) || b.More {
 			t.Fatal("cursor", err, b.Notice, b.Next)
 		}
@@ -168,11 +169,11 @@ func TestJournalLookahead(t *testing.T) {
 		raw.WriteString(journalLine(i, "boot", `"record"`))
 	}
 	b := contract.Batch{Next: contract.Cursor{Bookmark: "s=0"}}
-	if err := journalRows(strings.NewReader(raw.String()), &b); err != nil || !b.More || len(b.Lines) != 128 || b.Next.Bookmark != "s=128" {
+	if err := records.Journal(strings.NewReader(raw.String()), &b); err != nil || !b.More || len(b.Lines) != 128 || b.Next.Bookmark != "s=128" {
 		t.Fatal(err, b.Next, len(b.Lines))
 	}
 	for _, raw := range []string{`{"MESSAGE":"oops"}`, strings.Repeat("x", maxChunk+1), `{"__CURSOR":"a","__REALTIME_TIMESTAMP":"bad"}`} {
-		if journalRows(strings.NewReader(raw), &contract.Batch{}) == nil {
+		if records.Journal(strings.NewReader(raw), &contract.Batch{}) == nil {
 			t.Fatal("bad record accepted")
 		}
 	}
