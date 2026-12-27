@@ -56,39 +56,44 @@ type attempt struct {
 	actor  access.Subject
 	target contract.Target
 	trace  work.Trace
+	job    *work.Job
+}
+
+func (s *Service) beginSample(ctx context.Context, tx *sql.Tx, a access.Subject, in api.SSHRef, task *attempt, out *api.SSHCollection) error {
+	t, err := s.freeze(ctx, tx, a, in.NodeID, "ssh.collect")
+	if err != nil {
+		return err
+	}
+	if t.Binding.SSHRef != in {
+		return access.ErrConflict
+	}
+	var probe string
+	if err = tx.QueryRowContext(ctx, `SELECT probe_status,collection_status,attempted_at,sampled_at FROM ssh_bindings
+ WHERE space_id=? AND node_id=? AND revision=?`, a.Space, in.NodeID, in.Revision).
+		Scan(&probe, &out.Status, &out.AttemptedAt, &out.SampledAt); err != nil {
+		return err
+	}
+	if probe != "connected" {
+		return access.ErrConflict
+	}
+	if c := s.summary(*out); c != nil && c.Status == "running" {
+		*out = *c
+		return nil // Share the current attempt. Never open a second channel.
+	}
+	task.actor, task.target, task.trace = a, t, a.Trace(in.NodeID)
+	out.Status, out.AttemptedAt = "running", s.Bus.Now().UnixMilli()
+	if _, err = tx.ExecContext(ctx, `UPDATE ssh_bindings SET collection_id=?,collection_status='running',attempted_at=?
+ WHERE space_id=? AND node_id=? AND revision=?`, task.trace.Cause, out.AttemptedAt, a.Space, in.NodeID, in.Revision); err != nil {
+		return err
+	}
+	return s.Bus.Audit(ctx, tx, task.trace, "ssh.collect_start", "ok")
 }
 
 func (s *Service) Collect(ctx context.Context, in api.SSHRef) (api.SSHCollection, error) {
 	var task attempt
 	var out api.SSHCollection
 	err := s.Run(ctx, "ssh.collect", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		t, err := s.freeze(ctx, tx, a, in.NodeID, "ssh.collect")
-		if err != nil {
-			return err
-		}
-		if t.Binding.SSHRef != in {
-			return access.ErrConflict
-		}
-		var probe string
-		if err = tx.QueryRowContext(ctx, `SELECT probe_status,collection_status,attempted_at,sampled_at FROM ssh_bindings
- WHERE space_id=? AND node_id=? AND revision=?`, a.Space, in.NodeID, in.Revision).
-			Scan(&probe, &out.Status, &out.AttemptedAt, &out.SampledAt); err != nil {
-			return err
-		}
-		if probe != "connected" {
-			return access.ErrConflict
-		}
-		if c := s.summary(out); c != nil && c.Status == "running" {
-			out = *c
-			return nil // Share the current attempt. Never open a second channel.
-		}
-		task = attempt{a, t, a.Trace(in.NodeID)}
-		out.Status, out.AttemptedAt = "running", s.Bus.Now().UnixMilli()
-		if _, err = tx.ExecContext(ctx, `UPDATE ssh_bindings SET collection_id=?,collection_status='running',attempted_at=?
- WHERE space_id=? AND node_id=? AND revision=?`, task.trace.Cause, out.AttemptedAt, a.Space, in.NodeID, in.Revision); err != nil {
-			return err
-		}
-		return s.Bus.Audit(ctx, tx, task.trace, "ssh.collect_start", "ok")
+		return s.beginSample(ctx, tx, a, in, &task, &out)
 	})
 	if err != nil {
 		return api.SSHCollection{}, err
@@ -121,7 +126,11 @@ func (s *Service) sample(ctx context.Context, task attempt) (*api.SSHServerSampl
 	var data *api.SSHServerSample
 	var status string
 	guard := func(ctx context.Context, tx *sql.Tx) error {
-		if err := s.Check(ctx, tx, "vault.use"); err != nil {
+		if task.job != nil {
+			if err := s.checkMetricJob(ctx, tx, *task.job, task.actor); err != nil {
+				return err
+			}
+		} else if err := s.Check(ctx, tx, "vault.use"); err != nil {
 			return err
 		}
 		var active bool
@@ -157,36 +166,43 @@ func (s *Service) sample(ctx context.Context, task attempt) (*api.SSHServerSampl
 
 func (s *Service) finish(ctx context.Context, task attempt, out *api.SSHCollection, sample *api.SSHServerSample) error {
 	return s.Run(ctx, "ssh.collect_result", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		live, err := s.freeze(ctx, tx, a, task.trace.Target, "ssh.collect")
-		if err != nil {
-			return err
-		}
-		if a != task.actor || live != task.target {
-			return access.ErrConflict
-		}
-		var raw []byte
-		if sample != nil {
-			raw, err = json.Marshal(sample)
-			if err != nil {
-				return err
-			}
-			out.SampledAt = s.Bus.Now().UnixMilli()
-		}
-		res, err := tx.ExecContext(ctx, `UPDATE ssh_bindings SET collection_status=?,sampled_at=?,sample=coalesce(?,sample)
- WHERE space_id=? AND node_id=? AND revision=? AND collection_id=? AND collection_status='running'`,
-			out.Status, out.SampledAt, raw, a.Space, task.trace.Target, live.Binding.Revision, task.trace.Cause)
-		if err != nil {
-			return err
-		}
-		if n, err := res.RowsAffected(); err != nil || n != 1 {
-			return access.ErrConflict
-		}
-		outcome := "failed"
-		if sample != nil {
-			outcome = "ok"
-		}
-		return s.Bus.Audit(ctx, tx, task.trace, "ssh.collect_result."+out.Status, outcome)
+		return s.saveSample(ctx, tx, a, task, out, sample)
 	})
+}
+
+func (s *Service) saveSample(ctx context.Context, tx *sql.Tx, a access.Subject, task attempt, out *api.SSHCollection, sample *api.SSHServerSample) error {
+	live, err := s.freeze(ctx, tx, a, task.trace.Target, "ssh.collect")
+	if err != nil {
+		return err
+	}
+	if a != task.actor || live != task.target {
+		return access.ErrConflict
+	}
+	var raw []byte
+	if sample != nil {
+		raw, err = json.Marshal(sample)
+		if err != nil {
+			return err
+		}
+		out.SampledAt = s.Bus.Now().UnixMilli()
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE ssh_bindings SET collection_status=?,sampled_at=?,sample=coalesce(?,sample)
+ WHERE space_id=? AND node_id=? AND revision=? AND collection_id=? AND collection_status='running'`,
+		out.Status, out.SampledAt, raw, a.Space, task.trace.Target, live.Binding.Revision, task.trace.Cause)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return access.ErrConflict
+	}
+	outcome := "failed"
+	if sample != nil {
+		outcome = "ok"
+	}
+	if err := s.recordMetric(ctx, tx, task, *out, sample); err != nil {
+		return err
+	}
+	return s.Bus.Audit(ctx, tx, task.trace, "ssh.collect_result."+out.Status, outcome)
 }
 
 func (s *Service) discard(ctx context.Context, task attempt) error {

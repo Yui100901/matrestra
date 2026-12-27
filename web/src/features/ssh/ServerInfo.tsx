@@ -23,7 +23,7 @@ const missing: Record<string, string> = {
   memory: '未读到 MemTotal', available: 'MemAvailable 缺失或超出总量',
   disks: '部分或全部挂载点不可读、数据无效或超过 1024 项',
 }
-function bytes(value?: number | null) {
+export function bytes(value?: number | null) {
   if (value == null) return '未知'
   const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB', 'EiB']
   let i = 0

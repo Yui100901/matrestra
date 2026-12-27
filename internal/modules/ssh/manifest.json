@@ -9,7 +9,10 @@
   ],
   "tables": [
     "ssh_bindings",
-    "ssh_verifications"
+    "ssh_verifications",
+    "ssh_metric_policies",
+    "ssh_metric_samples",
+    "ssh_metric_events"
   ],
   "permissions": [
     {"id":"ssh.read","label":"查看 SSH 接入","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
