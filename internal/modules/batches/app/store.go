@@ -10,6 +10,7 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/store"
 )
 
 func loadHeader(ctx context.Context, tx *sql.Tx, space, id string) (header, error) {
@@ -17,7 +18,7 @@ func loadHeader(ctx context.Context, tx *sql.Tx, space, id string) (header, erro
 	var raw []byte
 	var state string
 	var seq int64
-	err := tx.QueryRowContext(ctx, "SELECT seq,state,header FROM batch_runs WHERE space_id=? AND id=?", space, id).Scan(&seq, &state, &raw)
+	err := store.Repeated(tx).QueryRowContext(ctx, "SELECT seq,state,header FROM batch_runs WHERE space_id=? AND id=?", space, id).Scan(&seq, &state, &raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return h, access.ErrDenied
 	}
@@ -43,7 +44,7 @@ func loadHeader(ctx context.Context, tx *sql.Tx, space, id string) (header, erro
 func target(ctx context.Context, tx *sql.Tx, batch, id string) (entry, error) {
 	var e entry
 	var raw []byte
-	err := tx.QueryRowContext(ctx, "SELECT detail FROM batch_targets WHERE run_id=? AND operation_id=?", batch, id).Scan(&raw)
+	err := store.Repeated(tx).QueryRowContext(ctx, "SELECT detail FROM batch_targets WHERE run_id=? AND operation_id=?", batch, id).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return e, access.ErrDenied
 	}
@@ -107,7 +108,7 @@ func saveItem(ctx context.Context, tx *sql.Tx, e entry) error {
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "UPDATE batch_targets SET detail=? WHERE operation_id=?", raw, e.Item.OperationID)
+	_, err = store.Repeated(tx).ExecContext(ctx, "UPDATE batch_targets SET detail=? WHERE operation_id=?", raw, e.Item.OperationID)
 	return err
 }
 
@@ -138,11 +139,11 @@ func (s *Service) insert(ctx context.Context, tx *sql.Tx, id string, r *run) err
 		if err != nil {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO batch_targets(operation_id,run_id,node_id,kind,planned,position,detail) VALUES(?,?,?,?,?,?,?)`, e.Item.OperationID, id, e.Item.NodeID, e.Item.Kind, e.Plan != nil, i, data); err != nil {
+		if _, err = store.Repeated(tx).ExecContext(ctx, `INSERT INTO batch_targets(operation_id,run_id,node_id,kind,planned,position,detail) VALUES(?,?,?,?,?,?,?)`, e.Item.OperationID, id, e.Item.NodeID, e.Item.Kind, e.Plan != nil, i, data); err != nil {
 			return err
 		}
 		if e.Item.RetryOf != "" && e.Plan != nil {
-			if _, err = tx.ExecContext(ctx, `INSERT INTO batch_retries(prior_id,next_id,run_id) VALUES(?,?,?)`, e.Item.RetryOf, e.Item.OperationID, id); err != nil {
+			if _, err = store.Repeated(tx).ExecContext(ctx, `INSERT INTO batch_retries(prior_id,next_id,run_id) VALUES(?,?,?)`, e.Item.RetryOf, e.Item.OperationID, id); err != nil {
 				return err
 			}
 			if err := s.Bus.Audit(ctx, tx, h.trace(e.Item.RetryOf), "batches.retry", "ok"); err != nil {
@@ -185,7 +186,7 @@ func (s *Service) Apply(ctx context.Context, in api.BatchApply) (api.Batch, erro
 		// Re-evaluate the saved preview in this writer. No grants, membership
 		// or module state can change between this check and the first wave.
 		// Admission still checks each live target and expiration separately.
-		ctx = s.WithGrantReads(ctx, tx)
+		ctx = s.WithGrantReads(store.WithStatements(ctx, tx), tx)
 		r, err := s.review(ctx, tx, a, in.Choice)
 		if err != nil {
 			return err

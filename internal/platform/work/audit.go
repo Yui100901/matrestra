@@ -91,7 +91,7 @@ func (b *Bus) Audit(ctx context.Context, tx *sql.Tx, t Trace, action, outcome st
 	if !valid(t.Space, t.Actor, t.Subject, t.Target, t.Cause, action) {
 		return ErrInvalid
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO audit_records(id,space_id,actor,subject,target,cause,action,outcome,at)
+	_, err := store.Repeated(tx).ExecContext(ctx, `INSERT INTO audit_records(id,space_id,actor,subject,target,cause,action,outcome,at)
  VALUES(?,?,?,?,?,?,?,?,?)`, rand.Text(), t.Space, t.Actor, t.Subject, t.Target, t.Cause, action, outcome, b.Now().UnixMilli())
 	return err
 }

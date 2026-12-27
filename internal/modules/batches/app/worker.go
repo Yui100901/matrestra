@@ -10,6 +10,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/actions/contract"
 	"github.com/Yui100901/matrestra/internal/modules/batches/domain"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/store"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
@@ -121,7 +122,7 @@ func (s *Service) release(ctx context.Context, tx *sql.Tx, r *run, start bool) e
 	}
 	// Only admission within this wave shares reads. The worker and the
 	// transport each start fresh in their next transaction, even for retries.
-	ctx = s.WithGrantReads(ctx, tx)
+	ctx = s.WithGrantReads(store.WithStatements(ctx, tx), tx)
 	remaining := releaseLimit
 	for i := range r.Entries {
 		e := &r.Entries[i]
