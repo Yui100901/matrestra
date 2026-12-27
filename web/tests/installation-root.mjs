@@ -22,7 +22,7 @@ async function inspectHost(page, url, project, panel) {
   await focused.waitFor()
   await text(row, 'MATRESTRA_' + check.toUpperCase()).waitFor()
   await text(row, '0 项').waitFor()
-  await row.getByText(/请由部署管理员.*重启服务后点击「刷新」/).waitFor()
+  await row.getByText(/请由部署管理员.*重启服务后点击「重新检查」/).waitFor()
   assert.equal(await field(page, '查找模块').inputValue(), 'delivery')
   await noOverflow(page)
   if (panel === 'repos') {
