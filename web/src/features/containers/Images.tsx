@@ -14,6 +14,7 @@ import { stage, Summary } from './Common'
 import CopyableID from '../../patterns/CopyableID'
 import { DockerAccess } from './DockerAccess'
 import ImageAction, { type ImagePlan } from './ImageAction'
+import { ArchiveDistribution } from './ImageTools'
 import ImageInventory from './ImageInventory'
 import RecordView from './Record'
 import RegistrySettings, { ProjectRegistry } from './RegistrySettings'
@@ -25,9 +26,9 @@ const canImport = (item: ContainerOperation) => item.kind === 'export' && item.s
 const views = ['local', 'registry', 'settings', 'records', 'project-registry', 'project-settings']
 const identifier = /^[A-Za-z0-9_.:-]{1,128}$/
 
-function Records({ page, offset, move, open, prepare, reload }: {
+function Records({ page, offset, move, open, client, reload }: {
   page: ContainerPage; offset: number; move: (n: number) => void
-  open: (id: string) => void; prepare: (v: ImagePlan) => void; reload: () => void
+  open: (id: string) => void; client: Client; reload: () => void
 }) {
   const rows = page.items.filter(item => imageKinds.has(item.kind))
   return <Panel title="镜像操作记录" extra={<Button onClick={reload}>刷新记录</Button>}>
@@ -36,7 +37,7 @@ function Records({ page, offset, move, open, prepare, reload }: {
       <div>{rows.map(item => <div className={s.row} key={item.id}>
         <Summary item={item} />
         {page.canImage && canImport(item) &&
-          <Button onClick={() => prepare({ kind: 'import', source: item })}>导入到服务器</Button>}
+          <ArchiveDistribution client={client} item={item} hosts={page.targets} open={open} changed={reload}/>}
         <Button onClick={() => open(item.id)}>查看详情</Button>
       </div>)}</div>
       {(!!offset || page.more) && <div className={s.actions}>
@@ -142,9 +143,9 @@ function Main({ client, project, picker }: { client: Client; project: Project; p
       item ? <>
         <RecordView hosts={hosts} open={open} client={client} item={item} back={() => show('records', host)} reload={reload} quick={false} consumed={() => {}} />
         {page.canImage && canImport(item) &&
-          <div><Button type="primary" onClick={() => prepare({ kind: 'import', source: item })}>导入到服务器</Button></div>}
+          <div><ArchiveDistribution key={item.id} client={client} open={open} hosts={hosts} item={item} changed={reload}/></div>}
       </> :
-      records ? <Records page={page} offset={offset} move={move} open={open} prepare={prepare} reload={reload} /> :
+      records ? <Records page={page} offset={offset} move={move} open={open} client={client} reload={reload} /> :
       projectSource ? (page.canImage ?
         <ProjectRegistry key={project.id + view} client={client} projectId={project.id}
           mode={view === 'project-settings' ? 'settings' : 'list'}
@@ -172,7 +173,7 @@ function Main({ client, project, picker }: { client: Client; project: Project; p
         <ImageInventory key={JSON.stringify(host)} client={client} page={page} host={host}
           open={open} changed={reload} current={image} select={next => go('local', host, next)}
           registry={settings => show(settings || !host.registry ? 'settings' : 'registry', host)} prepare={prepare} />}
-    {page?.canImage && plan && <ImageAction client={client} plan={plan} hosts={hosts} close={() => prepare(undefined)} open={open} />}
+    {page?.canImage && plan && <ImageAction client={client} plan={plan} close={() => prepare(undefined)} open={open} />}
   </>
 }
 

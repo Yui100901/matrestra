@@ -120,7 +120,7 @@ function Resources({client, connection:v, open}:Scope & {open:(id:string)=>void}
       { key:'volumes', label:'卷 ' + data.volumes.length, children:data.volumes.length ? data.volumes.map(m =>
         <div key={m.name} className={s.row}><div className={s.code}>{m.name} · {m.driver}</div></div>) : <LoadState state="empty" /> },
     ]} />
-    {plan && <ImageAction client={client} plan={plan} hosts={[data.host]} close={() => prepare(undefined)} open={open} />}
+    {plan && <ImageAction client={client} plan={plan} close={() => prepare(undefined)} open={open} />}
   </>
 }
 
