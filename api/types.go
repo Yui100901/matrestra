@@ -75,6 +75,7 @@ var Endpoints = []Endpoint{
 	{"assistantCheck", "POST", "/api/v1/ai/check", AssistantStatus{}, AssistantCheck{}},
 
 	{"deliverySettings", "POST", "/api/v1/delivery/settings", DeliverySettings{}, DeliverySettingsQuery{}},
+	{"serviceVersionCheck", "POST", "/api/v1/delivery/services/version", ServiceVersionResult{}, ServiceVersionTarget{}},
 	{"deliverySettingsApply", "POST", "/api/v1/delivery/settings/apply", DeliverySettings{}, DeliverySettingsChange{}},
 	{"deliveryOverview", "POST", "/api/v1/delivery/overview", DeliveryOverview{}, DeliveryOverviewQuery{}},
 	{"deliveryCapacity", "POST", "/api/v1/delivery/capacity", DeliveryCapacity{}, DeliveryCapacityQuery{}},
@@ -87,6 +88,10 @@ var Endpoints = []Endpoint{
 	{"deliveryProductDefinitions", "POST", "/api/v1/delivery/products", ProductDefinitions{}, ProjectRef{}},
 	{"deliveryProductApply", "POST", "/api/v1/delivery/products/apply", ProductDefinition{}, ProductDefinition{}},
 	{"projectServiceApply", "POST", "/api/v1/delivery/services/apply", ProjectService{}, ProjectServiceChange{}},
+	{"protectionPage", "POST", "/api/v1/delivery/protection", ProtectionPage{}, ProtectionQuery{}},
+	{"protectionSave", "POST", "/api/v1/delivery/protection/save", ProtectionConfig{}, ProtectionConfig{}},
+	{"protectionStart", "POST", "/api/v1/delivery/protection/start", ProtectionJob{}, ProtectionCommand{}},
+	{"protectionPin", "POST", "/api/v1/delivery/protection/pin", ProtectionCopy{}, ProtectionPin{}},
 	{"deployTargets", "POST", "/api/v1/delivery/targets", TargetPage{}, ProjectRef{}},
 	{"targetPreview", "POST", "/api/v1/delivery/targets/preview", TargetImpact{}, DeployConfig{}},
 	{"targetReview", "POST", "/api/v1/delivery/targets/review", Ticket{}, TargetReview{}},
@@ -116,6 +121,8 @@ var Endpoints = []Endpoint{
 	{"repoPoll", "POST", "/api/v1/delivery/hooks/poll", RepoReceipt{}, RepoHookRef{}},
 
 	{"repoBrowse", "POST", "/api/v1/delivery/repositories/browse", RepoBrowser{}, RepoBrowse{}},
+	{"repoHistory", "POST", "/api/v1/delivery/repositories/history", RepoHistoryPage{}, RepoHistoryQuery{}},
+	{"deliveryHostCheck", "POST", "/api/v1/delivery/host-check", DeliveryHostCheck{}, ProjectUse{}},
 	{"repositories", "POST", "/api/v1/delivery/repositories", RepoPage{}, ProjectRef{}},
 	{"repoPreview", "POST", "/api/v1/delivery/repositories/preview", RepoImpact{}, RepoSet{}},
 	{"repoReview", "POST", "/api/v1/delivery/repositories/review", Ticket{}, RepoReview{}},
@@ -281,6 +288,9 @@ var Endpoints = []Endpoint{
 	{"telemetryDesire", "POST", "/api/v1/telemetry/desire", DesiredValue{}, Desire{}},
 
 	{"deviceList", "GET", "/api/v1/devices", []Device{}, nil},
+	{"deviceTLSStatus", "GET", "/api/v1/device-tls", DeviceTLSStatus{}, nil},
+	{"deviceTLSTest", "POST", "/api/v1/device-tls/test", DeviceTLSStatus{}, DeviceTLSChange{}},
+	{"deviceTLSApply", "POST", "/api/v1/device-tls/apply", DeviceTLSStatus{}, DeviceTLSChange{}},
 	{"mqttStatus", "GET", "/api/v1/mqtt", MQTTStatus{}, nil},
 	{"mqttTest", "POST", "/api/v1/mqtt/test", MQTTStatus{}, MQTTChange{}},
 	{"mqttApply", "POST", "/api/v1/mqtt/apply", MQTTStatus{}, MQTTChange{}},

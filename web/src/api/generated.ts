@@ -805,6 +805,28 @@ export interface DeliverySettings {
 }
 export interface DeliverySettingsQuery {
 }
+export interface DeployBaseline {
+  platform: string;
+  slot: string;
+  kind: string;
+  digest: string;
+  executable: boolean;
+}
+export interface ServiceVersionResult {
+  checkedAt: number;
+  state: string;
+  platform: string;
+  expected?: DeployBaseline | null;
+  actual?: DeployBaseline | null;
+  deployedAt?: number;
+  artifactId?: string;
+  healthy: boolean;
+}
+export interface ServiceVersionTarget {
+  projectId: string;
+  targetId: string;
+  revision: number;
+}
 export interface DeliverySourceInput {
   name: string;
   url: string;
@@ -1005,11 +1027,16 @@ export interface ProductDefinitions {
 export interface ProjectRef {
   id: string;
 }
+export interface ServiceRepository {
+  alias: string;
+  path: string;
+}
 export interface ProjectServiceAddress {
   name: string;
   url: string;
 }
 export interface ProjectService {
+  repositories?: Array<ServiceRepository>;
   serviceType?: string;
   description?: string;
   addresses?: Array<ProjectServiceAddress>;
@@ -1032,6 +1059,7 @@ export interface ProjectUse {
   field: string;
 }
 export interface ProjectServiceChange {
+  repositories?: Array<ServiceRepository>;
   serviceType?: string;
   description?: string;
   addresses?: Array<ProjectServiceAddress>;
@@ -1043,6 +1071,84 @@ export interface ProjectServiceChange {
   revision: number;
   machine?: ProjectUse | null;
   requestId?: string;
+}
+export interface ProtectionDatabase {
+  machine: ProjectUse;
+  database: string;
+  port: number;
+  user: string;
+  credentialId: string;
+  version: number;
+}
+export interface ProtectionConfig {
+  projectId: string;
+  service: string;
+  revision: number;
+  source: ProtectionDatabase;
+  storage: ProjectUse;
+  directory: string;
+  verify?: ProtectionDatabase | null;
+  checkSchema?: string;
+  checkTable?: string;
+  requireRows: boolean;
+  retentionDays: number;
+  autoCleanup: boolean;
+  cron: string;
+  timeZone: string;
+}
+export interface ProtectionCopy {
+  id: string;
+  status: string;
+  createdAt: number;
+  sourceId: string;
+  database: string;
+  storageId: string;
+  path: string;
+  size: number;
+  sha256: string;
+  pinned: boolean;
+  removable: boolean;
+  lastVerifiedAt: number;
+}
+export interface ProtectionJob {
+  id: string;
+  kind: string;
+  trigger: string;
+  status: string;
+  copyId?: string;
+  createdAt: number;
+  finishedAt: number;
+  reason?: string;
+  verificationDb?: string;
+}
+export interface ProtectionPage {
+  config?: ProtectionConfig | null;
+  nextAt: number;
+  stale: boolean;
+  copies: Array<ProtectionCopy>;
+  copyCount: number;
+  jobs: Array<ProtectionJob>;
+  jobCount: number;
+}
+export interface ProtectionQuery {
+  projectId: string;
+  service: string;
+  copyOffset: number;
+  jobOffset: number;
+}
+export interface ProtectionCommand {
+  projectId: string;
+  service: string;
+  revision: number;
+  requestId: string;
+  kind: string;
+  copyId?: string;
+}
+export interface ProtectionPin {
+  projectId: string;
+  service: string;
+  copyId: string;
+  pinned: boolean;
 }
 export interface DeployTarget {
   remove?: boolean;
@@ -1103,6 +1209,7 @@ export interface DeployInput {
 }
 export interface RepoPin {
   alias: string;
+  kind?: string;
   directory: string;
   origin: string;
   ref: string;
@@ -1128,13 +1235,6 @@ export interface Artifact {
   bytes: number;
   entries: number;
   createdAt: number;
-  executable: boolean;
-}
-export interface DeployBaseline {
-  platform: string;
-  slot: string;
-  kind: string;
-  digest: string;
   executable: boolean;
 }
 export interface Deployment {
@@ -1440,6 +1540,9 @@ export interface RepoCommit {
   at: number;
 }
 export interface RepoBrowser {
+  defaultBranch?: string;
+  branches: number;
+  tags: number;
   commit: string;
   refs: Array<RepoBrowserRef>;
   entries: Array<RepoBrowserFile>;
@@ -1451,6 +1554,7 @@ export interface RepoBrowser {
   failure?: string;
 }
 export interface RepoBrowse {
+  refType?: string;
   projectId: string;
   revision: number;
   alias: string;
@@ -1461,6 +1565,30 @@ export interface RepoBrowse {
   path?: string;
   offset?: number;
   query?: string;
+}
+export interface RepoLock {
+  id: string;
+  projectId: string;
+  revision: number;
+  createdAt: number;
+  digest: string;
+  bytes: number;
+  files?: number | null;
+  pins: Array<RepoPin>;
+}
+export interface RepoHistoryPage {
+  items: Array<RepoLock>;
+  more: boolean;
+}
+export interface RepoHistoryQuery {
+  projectId: string;
+  offset: number;
+  id?: string;
+  forRun?: boolean;
+}
+export interface DeliveryHostCheck {
+  build: string;
+  deploy: string;
 }
 export interface RepoModule {
   path: string;
@@ -1486,16 +1614,6 @@ export interface RepoOrigin {
   name: string;
   repository: string;
   private: boolean;
-}
-export interface RepoLock {
-  id: string;
-  projectId: string;
-  revision: number;
-  createdAt: number;
-  digest: string;
-  bytes: number;
-  files?: number | null;
-  pins: Array<RepoPin>;
 }
 export interface RepoPage {
   set: RepoSet;
@@ -1525,9 +1643,16 @@ export interface RepoApply {
   set: RepoSet;
   token?: string;
 }
+export interface RepoChoice {
+  alias: string;
+  kind: string;
+  ref: string;
+  commit: string;
+}
 export interface RepoRef {
   projectId: string;
   revision: number;
+  choices?: Array<RepoChoice>;
 }
 export interface OpsSavedTarget {
   id: string;
@@ -1989,6 +2114,7 @@ export interface ServiceObservation {
   expiresAt: number;
 }
 export interface ServiceAddressSummary {
+  target?: string;
   id: string;
   label: string;
   source: string;
@@ -2869,6 +2995,8 @@ export interface ProductRef {
   id: string;
 }
 export interface ProductImpact {
+  deviceName?: string;
+  deviceNodeRevision?: number;
   restored?: Array<string>;
   requiresProof: boolean;
   current: Product | null;
@@ -3707,6 +3835,39 @@ export interface Device {
   reason: string;
   lastDenial: string;
   deniedAt: number;
+}
+export interface DeviceTLSEndpoint {
+  source: string;
+  listen?: string;
+  serverName?: string;
+  domains?: Array<string>;
+  notBefore?: number;
+  notAfter?: number;
+  fingerprint?: string;
+  keyRef?: string;
+}
+export interface DeviceTLSStatus {
+  revision: number;
+  current: DeviceTLSEndpoint;
+  previous?: DeviceTLSEndpoint | null;
+  candidate?: DeviceTLSEndpoint | null;
+  preset: boolean;
+  state: string;
+  httpsPath?: string;
+  wssPath?: string;
+  affected: number;
+  trial?: string;
+  token?: string;
+  expiresAt?: number;
+}
+export interface DeviceTLSChange {
+  revision: number;
+  action?: string;
+  listen?: string;
+  serverName?: string;
+  certificate?: string;
+  privateKey?: string;
+  token?: string;
 }
 export interface MQTTEndpoint {
   source: string;
@@ -4865,6 +5026,7 @@ export interface Requests {
   assistantStatus: undefined;
   assistantCheck: AssistantCheck;
   deliverySettings: DeliverySettingsQuery;
+  serviceVersionCheck: ServiceVersionTarget;
   deliverySettingsApply: DeliverySettingsChange;
   deliveryOverview: DeliveryOverviewQuery;
   deliveryCapacity: DeliveryCapacityQuery;
@@ -4875,6 +5037,10 @@ export interface Requests {
   deliveryProductDefinitions: ProjectRef;
   deliveryProductApply: ProductDefinition;
   projectServiceApply: ProjectServiceChange;
+  protectionPage: ProtectionQuery;
+  protectionSave: ProtectionConfig;
+  protectionStart: ProtectionCommand;
+  protectionPin: ProtectionPin;
   deployTargets: ProjectRef;
   targetPreview: DeployConfig;
   targetReview: TargetReview;
@@ -4900,6 +5066,8 @@ export interface Requests {
   repoHookApply: RepoHookApply;
   repoPoll: RepoHookRef;
   repoBrowse: RepoBrowse;
+  repoHistory: RepoHistoryQuery;
+  deliveryHostCheck: ProjectUse;
   repositories: ProjectRef;
   repoPreview: RepoSet;
   repoReview: RepoReview;
@@ -5048,6 +5216,9 @@ export interface Requests {
   telemetryFields: ComparisonNodes;
   telemetryDesire: Desire;
   deviceList: undefined;
+  deviceTLSStatus: undefined;
+  deviceTLSTest: DeviceTLSChange;
+  deviceTLSApply: DeviceTLSChange;
   mqttStatus: undefined;
   mqttTest: MQTTChange;
   mqttApply: MQTTChange;
@@ -5233,6 +5404,7 @@ export interface Responses {
   assistantStatus: AssistantStatus;
   assistantCheck: AssistantStatus;
   deliverySettings: DeliverySettings;
+  serviceVersionCheck: ServiceVersionResult;
   deliverySettingsApply: DeliverySettings;
   deliveryOverview: DeliveryOverview;
   deliveryCapacity: DeliveryCapacity;
@@ -5243,6 +5415,10 @@ export interface Responses {
   deliveryProductDefinitions: ProductDefinitions;
   deliveryProductApply: ProductDefinition;
   projectServiceApply: ProjectService;
+  protectionPage: ProtectionPage;
+  protectionSave: ProtectionConfig;
+  protectionStart: ProtectionJob;
+  protectionPin: ProtectionCopy;
   deployTargets: TargetPage;
   targetPreview: TargetImpact;
   targetReview: Ticket;
@@ -5268,6 +5444,8 @@ export interface Responses {
   repoHookApply: RepoTrigger;
   repoPoll: RepoReceipt;
   repoBrowse: RepoBrowser;
+  repoHistory: RepoHistoryPage;
+  deliveryHostCheck: DeliveryHostCheck;
   repositories: RepoPage;
   repoPreview: RepoImpact;
   repoReview: Ticket;
@@ -5416,6 +5594,9 @@ export interface Responses {
   telemetryFields: Array<ComparisonOptions>;
   telemetryDesire: DesiredValue;
   deviceList: Array<Device>;
+  deviceTLSStatus: DeviceTLSStatus;
+  deviceTLSTest: DeviceTLSStatus;
+  deviceTLSApply: DeviceTLSStatus;
   mqttStatus: MQTTStatus;
   mqttTest: MQTTStatus;
   mqttApply: MQTTStatus;
@@ -5601,6 +5782,7 @@ export const endpoints = {
   assistantStatus: { method: "GET", path: "/api/v1/ai/status" }, // AssistantStatus
   assistantCheck: { method: "POST", path: "/api/v1/ai/check" }, // AssistantStatus
   deliverySettings: { method: "POST", path: "/api/v1/delivery/settings" }, // DeliverySettings
+  serviceVersionCheck: { method: "POST", path: "/api/v1/delivery/services/version" }, // ServiceVersionResult
   deliverySettingsApply: { method: "POST", path: "/api/v1/delivery/settings/apply" }, // DeliverySettings
   deliveryOverview: { method: "POST", path: "/api/v1/delivery/overview" }, // DeliveryOverview
   deliveryCapacity: { method: "POST", path: "/api/v1/delivery/capacity" }, // DeliveryCapacity
@@ -5611,6 +5793,10 @@ export const endpoints = {
   deliveryProductDefinitions: { method: "POST", path: "/api/v1/delivery/products" }, // ProductDefinitions
   deliveryProductApply: { method: "POST", path: "/api/v1/delivery/products/apply" }, // ProductDefinition
   projectServiceApply: { method: "POST", path: "/api/v1/delivery/services/apply" }, // ProjectService
+  protectionPage: { method: "POST", path: "/api/v1/delivery/protection" }, // ProtectionPage
+  protectionSave: { method: "POST", path: "/api/v1/delivery/protection/save" }, // ProtectionConfig
+  protectionStart: { method: "POST", path: "/api/v1/delivery/protection/start" }, // ProtectionJob
+  protectionPin: { method: "POST", path: "/api/v1/delivery/protection/pin" }, // ProtectionCopy
   deployTargets: { method: "POST", path: "/api/v1/delivery/targets" }, // TargetPage
   targetPreview: { method: "POST", path: "/api/v1/delivery/targets/preview" }, // TargetImpact
   targetReview: { method: "POST", path: "/api/v1/delivery/targets/review" }, // Ticket
@@ -5636,6 +5822,8 @@ export const endpoints = {
   repoHookApply: { method: "POST", path: "/api/v1/delivery/hooks/apply" }, // RepoTrigger
   repoPoll: { method: "POST", path: "/api/v1/delivery/hooks/poll" }, // RepoReceipt
   repoBrowse: { method: "POST", path: "/api/v1/delivery/repositories/browse" }, // RepoBrowser
+  repoHistory: { method: "POST", path: "/api/v1/delivery/repositories/history" }, // RepoHistoryPage
+  deliveryHostCheck: { method: "POST", path: "/api/v1/delivery/host-check" }, // DeliveryHostCheck
   repositories: { method: "POST", path: "/api/v1/delivery/repositories" }, // RepoPage
   repoPreview: { method: "POST", path: "/api/v1/delivery/repositories/preview" }, // RepoImpact
   repoReview: { method: "POST", path: "/api/v1/delivery/repositories/review" }, // Ticket
@@ -5784,6 +5972,9 @@ export const endpoints = {
   telemetryFields: { method: "POST", path: "/api/v1/telemetry/fields" }, // Array<ComparisonOptions>
   telemetryDesire: { method: "POST", path: "/api/v1/telemetry/desire" }, // DesiredValue
   deviceList: { method: "GET", path: "/api/v1/devices" }, // Array<Device>
+  deviceTLSStatus: { method: "GET", path: "/api/v1/device-tls" }, // DeviceTLSStatus
+  deviceTLSTest: { method: "POST", path: "/api/v1/device-tls/test" }, // DeviceTLSStatus
+  deviceTLSApply: { method: "POST", path: "/api/v1/device-tls/apply" }, // DeviceTLSStatus
   mqttStatus: { method: "GET", path: "/api/v1/mqtt" }, // MQTTStatus
   mqttTest: { method: "POST", path: "/api/v1/mqtt/test" }, // MQTTStatus
   mqttApply: { method: "POST", path: "/api/v1/mqtt/apply" }, // MQTTStatus

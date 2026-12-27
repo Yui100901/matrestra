@@ -26,26 +26,27 @@ const paths = new Set(Object.values(endpoints).map(e => e.path))
 const optional = new Map([
   ['notifications', 'notifications'], ['ai', 'ai'],
   ['containers', 'containers'],
-  ['projects', 'projects'], ['ssh', 'ssh'], ['services', 'services'], ['logs', 'logs'], ['ops', 'ops'], ['delivery', 'delivery'], ['engine', 'engine'], ['catalog', 'catalog'], ['nodes', 'nodes'], ['devices', 'identity'], ['telemetry', 'telemetry'], ['events', 'events'], ['notices', 'notices'], ['actions', 'actions'], ['batches', 'batches'], ['scenes', 'scenes'], ['clients', 'clients'], ['vault', 'vault'],
+  ['projects', 'projects'], ['ssh', 'ssh'], ['services', 'services'], ['logs', 'logs'], ['ops', 'ops'], ['delivery', 'delivery'], ['engine', 'engine'], ['catalog', 'catalog'], ['nodes', 'nodes'], ['devices', 'identity'], ['mqtt', 'mqtt'], ['telemetry', 'telemetry'], ['events', 'events'], ['notices', 'notices'], ['actions', 'actions'], ['batches', 'batches'], ['scenes', 'scenes'], ['clients', 'clients'], ['vault', 'vault'],
   ['products', 'products'], ['licenses', 'licenses'], ['objects', 'notes'],
 ])
 const markers = {
   clients: ['授予实例范围', '登记控制端应用', '确认应用授权', '同意并返回应用'],
   scenes: ['查询调用进度', '新建模板', '场景与操作'],
   batches: ['预检群组动作','查询群控进度'],
+  mqtt: ['/api/v1/mqtt/test'],
   actions: ['预检单台动作','投递与回执详情'],
   notifications: ['邮件通道设置', '发送验证码'],
   ai: ['检查适配器', '等待检查', '/api/v1/ai/status'],
   telemetry: ['设备观测','记录期望值'], events: ['告警窗口','我的订阅','event_windows','event_subscriptions'], notices: ['本节点通知'],
-  containers: ['容器与应用迁移', '停写并打包'],
-  delivery: ['锁定提交','项目仓库'],
+  containers: ['管理启停和应用迁移', '停写并打包'],
+  delivery: ['锁定提交','产物登记'],
   ops: ['分批运维','暂停阈值'],
   logs: ['日志来源','跟随日志'],
   engine: ['执行图画布','追加模板'],
   // “登记服务” also occurs in the SSH action “登记服务器”.
   services: ['登记服务和查看服务需要分别授权', '服务探测策略', '按当前成员权限定时探测'],
   ssh: ['核验主机指纹','只读连通测试'],
-  projects: ['项目工作台','新增环境','导入 .env'],
+  projects: ['筛选项目','新增环境','导入 .env'],
   catalog: ['/api/v1/catalog/search'], nodes: ['/api/v1/nodes/detail'],
   identity: ['/api/v1/devices/review'], vault: ['/api/v1/vault', '我的引用', '新建凭据'],
   products: ['/api/v1/products/detail', '设置最低版本'],
@@ -65,7 +66,8 @@ for (const [folder, name] of builds) {
   for (const path of paths) {
     const owner = optional.get(path.split('/')[3])
     const shipped = chunks.some(code => ['"', "'", '`'].some(q => code.includes(q + path + q)))
-    assert.equal(shipped, !owner || installed.has(owner), folder + ' path ' + path)
+    const expected = path.startsWith('/api/v1/device-tls') ? installed.has('https') || installed.has('wss') : !owner || installed.has(owner)
+    assert.equal(shipped, expected, folder + ' path ' + path)
   }
   for (const [owner, values] of Object.entries(markers)) {
     for (const value of values) {

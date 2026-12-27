@@ -121,7 +121,8 @@
       "009_settings.sql",
       "010_services.sql",
       "011_product_definitions.sql",
-      "012_service_details.sql"
+      "012_service_details.sql",
+      "013_protection.sql"
     ],
     "page": {
       "title": "项目交付",

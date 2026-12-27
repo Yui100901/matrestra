@@ -14,6 +14,7 @@ func Mount(r chi.Router, s *app.Service) {
 	r.Post(api.Path("protectionStart"), httpx.Post(s.ProtectionStart))
 	r.Post(api.Path("protectionPin"), httpx.Post(s.ProtectionPin))
 	r.Post(api.Path("deliverySettings"), httpx.Post(s.Settings))
+	r.Post(api.Path("serviceVersionCheck"), httpx.Post(s.ServiceVersionCheck))
 	r.Post(api.Path("deliverySettingsApply"), httpx.Post(s.ApplySettings))
 	r.Post(api.Path("deliveryOverview"), httpx.Post(s.Overview))
 	r.Post(api.Path("deliveryCapacity"), httpx.Post(s.Capacity))
@@ -54,4 +55,6 @@ func Mount(r chi.Router, s *app.Service) {
 	r.Post(api.Path("repoApply"), httpx.Post(s.Apply))
 	r.Post(api.Path("repoLock"), checkout(s.Lock))
 	r.Post(api.Path("repoBrowse"), httpx.Post(s.BrowseRepository))
+	r.Post(api.Path("repoHistory"), httpx.Post(s.RepositoryHistory))
+	r.Post(api.Path("deliveryHostCheck"), httpx.Post(s.HostCheck))
 }

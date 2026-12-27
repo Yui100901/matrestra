@@ -45,6 +45,7 @@ export function routesFor(mode: string) {
   return Object.fromEntries(Object.entries(endpoints).filter(([, e]) => {
     if (e.path === '/readyz' || e.path === '/healthz') return true
     const family = e.path.split('/')[3]
+    if (family === 'device-tls') return installed.has('https') || installed.has('wss')
     const owner = family && owners.get(family)
     if (!owner) throw new Error('Missing module for endpoint ' + e.path)
     return installed.has(owner)
