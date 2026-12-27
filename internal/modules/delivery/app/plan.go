@@ -28,6 +28,7 @@ type deployment struct {
 	Actor           access.Subject
 	Machine         remote.Target
 	Policy          domain.Host
+	Variables       variableStamp
 	ProjectRevision int64
 	Permission      string
 }
@@ -61,6 +62,11 @@ func (s *Service) resolvePlan(ctx context.Context, tx *sql.Tx, a access.Subject,
 	if live != dst {
 		return d, v, access.ErrConflict
 	}
+	variables, err := s.environment(ctx, tx, a, dst.Target.Machine)
+	if err != nil {
+		return d, v, err
+	}
+	d.Variables = variables.stamp
 	v, err = s.readOriginal(ctx, tx, a.Space, api.ArtifactRef{ProjectID: in.ProjectID, ID: in.ArtifactID})
 	if err != nil {
 		return d, v, err
@@ -75,7 +81,7 @@ func (s *Service) validatePlan(ctx context.Context, tx *sql.Tx, d deployment) (o
 	if err != nil {
 		return original{}, err
 	}
-	if live.Target != d.Target || live.ProjectRevision != d.ProjectRevision || live.Machine != d.Machine || live.Policy != d.Policy || !reflect.DeepEqual(live.Artifact, d.Artifact) {
+	if live.Target != d.Target || live.ProjectRevision != d.ProjectRevision || live.Machine != d.Machine || live.Policy != d.Policy || live.Variables != d.Variables || !reflect.DeepEqual(live.Artifact, d.Artifact) {
 		return original{}, access.ErrConflict
 	}
 	return v, nil
@@ -104,8 +110,23 @@ type check func(context.Context, *sql.Tx) error
 func (s *Service) exchange(ctx context.Context, d deployment, action string, v original, guard check) (runner.Receipt, error) {
 	var reply runner.Receipt
 	request := runner.Transfer{ID: d.ID, Action: action, Root: d.Policy.Root, Service: d.Target.Service, Probe: d.Policy.Probe, Before: d.Before, Expected: domain.Expected(d.ID, d.Artifact)}
+	request.EnvironmentDigest, request.EnvironmentSize = d.Variables.Content, d.Variables.Size
 	err := s.Connect(ctx, d.Actor, d.Machine, guard, func(client *ssh.Client) error {
 		if action == "stage" {
+			err := s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+				env, err := s.environment(ctx, tx, d.Actor, d.Target.Machine)
+				if err != nil {
+					return err
+				}
+				if env.stamp != d.Variables {
+					return access.ErrConflict
+				}
+				request.Variables = env.values
+				return nil
+			})
+			if err != nil {
+				return err
+			}
 			stream, err := v.open(ctx, s, d.Actor.Space)
 			if err != nil {
 				reply = runner.Receipt{State: "aborted", Reason: "source_corrupt", Actual: d.Before}

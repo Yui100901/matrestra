@@ -23,11 +23,12 @@ import (
 )
 
 type build struct {
-	Definition api.BuildProfile
-	Target     remote.Target
-	Sources    bundle
-	Credential string
-	Secret     api.VaultUse
+	Environment environment
+	Definition  api.BuildProfile
+	Target      remote.Target
+	Sources     bundle
+	Credential  string
+	Secret      api.VaultUse
 }
 
 func argument(t contract.Task, name string) string {
@@ -74,6 +75,10 @@ func (s *Service) prepareBuild(ctx context.Context, tx *sql.Tx, t contract.Task)
 	}
 	if b.Target.Binding != p.Binding {
 		return b, access.ErrConflict
+	}
+	b.Environment, err = s.environment(ctx, tx, t.Actor, p.Definition.Machine)
+	if err != nil {
+		return b, err
 	}
 	if repo := argument(t, "repository"); repo != "" {
 		b.Sources, err = s.workspace(ctx, tx, t.Actor, p.Definition.ProjectID, repo)
@@ -193,7 +198,7 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 		if err != nil {
 			return err
 		}
-		if live.Target != b.Target || live.Secret != b.Secret || live.Sources.Meta.Digest != b.Sources.Meta.Digest {
+		if live.Target != b.Target || live.Secret != b.Secret || live.Sources.Meta.Digest != b.Sources.Meta.Digest || live.Environment.stamp != b.Environment.stamp {
 			return access.ErrConflict
 		}
 		return nil
@@ -230,6 +235,7 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 				source = rc
 			}
 			request := runner.New(t, p, b.Sources.Meta, source)
+			request.Variables = b.Environment.values
 			request.Secret = secret
 			var err error
 			session := sshexec.Session{Client: client, Recheck: func() error { return s.Bus.DB.Write(ctx, guard) }}

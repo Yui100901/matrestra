@@ -11,6 +11,7 @@ import (
 type Build struct {
 	Products      []api.BuildProduct
 	Env           map[string]string
+	Variables     map[string]string
 	Parameters    map[string]any
 	Pins          []api.RepoPin
 	Script        string
@@ -30,6 +31,9 @@ type Reply struct {
 }
 
 type Transfer struct {
+	Variables                        map[string]string
+	EnvironmentDigest                string
+	EnvironmentSize                  int64
 	Action, ID, Root, Service, Probe string
 	Before, Expected                 api.DeployBaseline
 	Content                          io.Reader `json:"-"`

@@ -27,9 +27,10 @@ type Service struct {
 	Machines
 	Graph Graphs
 	access.Runtime
-	Vault   Vault
-	Origins gitstore.Registry
-	Project func(context.Context, *sql.Tx, string, string) (api.Project, error)
+	Vault     Vault
+	Origins   gitstore.Registry
+	Project   func(context.Context, *sql.Tx, string, string) (api.Project, error)
+	Variables func(context.Context, *sql.Tx, access.Subject, api.SettingScope) ([]api.Setting, error)
 }
 type sourceContext struct {
 	Actor           access.Subject

@@ -38,7 +38,7 @@ func (s *Service) guardRelease(ctx context.Context, tx *sql.Tx, d deployment) er
 }
 
 func samePlan(a, b deployment) bool {
-	return reflect.DeepEqual(a.DeployPlan, b.DeployPlan) && a.Actor == b.Actor && a.Machine == b.Machine && a.Policy == b.Policy && a.ProjectRevision == b.ProjectRevision && a.Permission == b.Permission && a.ReleaseID == b.ReleaseID
+	return reflect.DeepEqual(a.DeployPlan, b.DeployPlan) && a.Actor == b.Actor && a.Machine == b.Machine && a.Policy == b.Policy && a.Variables == b.Variables && a.ProjectRevision == b.ProjectRevision && a.Permission == b.Permission && a.ReleaseID == b.ReleaseID
 }
 
 func releaseForJob(ctx context.Context, tx *sql.Tx, j work.Job) (release, error) {

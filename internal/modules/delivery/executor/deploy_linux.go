@@ -62,9 +62,14 @@ func check(r wire.Transfer) bool {
 	}
 	cmd := exec.Command(r.Probe, path.Join(r.Root, r.Service, "current"))
 	cmd.Dir = "/"
-	cmd.Env = []string{"PATH=/usr/bin:/bin"}
+	cmd.Env = []string{"PATH=/usr/bin:/bin", "MATRESTRA_ENV_FILE=" + path.Join(r.Root, r.Service, "versions", r.ID, ".env")}
 	code, timeout, err := target.Run(cmd, 20*time.Second)
 	return err == nil && !timeout && code == 0
+}
+
+func environmentMatches(dir target.Dir, r wire.Transfer) bool {
+	data, err := dir.ReadFile(".env", r.EnvironmentSize)
+	return err == nil && int64(len(data)) == r.EnvironmentSize && domain.EnvironmentDigest(data) == r.EnvironmentDigest
 }
 
 func activate(service, dir target.Dir, r wire.Transfer, active api.DeployBaseline) (wire.Receipt, error) {
@@ -72,7 +77,7 @@ func activate(service, dir target.Dir, r wire.Transfer, active api.DeployBaselin
 	if err != nil {
 		return wire.Receipt{}, err
 	}
-	if staged != r.Expected {
+	if staged != r.Expected || !environmentMatches(dir, r) {
 		return wire.Receipt{State: "mismatch", Actual: active}, nil
 	}
 	current, err := baseline(service)
@@ -108,7 +113,7 @@ func activate(service, dir target.Dir, r wire.Transfer, active api.DeployBaselin
 	if err != nil {
 		return wire.Receipt{}, err
 	}
-	if current != observed {
+	if current != observed || !environmentMatches(dir, r) {
 		return wire.Receipt{State: "mismatch", Actual: current}, nil
 	}
 	if err = marker(dir, state); err != nil {
@@ -193,6 +198,9 @@ func perform(r wire.Transfer, source io.Reader) (wire.Receipt, error) {
 	}
 	if r.Action == "reconcile" {
 		if active == r.Expected {
+			if !environmentMatches(dir, r) {
+				return result("mismatch"), nil
+			}
 			if _, err = dir.StatAt("healthy"); errors.Is(err, os.ErrNotExist) {
 				return result("unchecked"), nil
 			}
@@ -202,6 +210,9 @@ func perform(r wire.Transfer, source io.Reader) (wire.Receipt, error) {
 			return result("drift"), nil
 		}
 		if err = discard(dir, ".incoming"); err != nil {
+			return empty, err
+		}
+		if err = discard(dir, ".env"); err != nil {
 			return empty, err
 		}
 		if !aborted {
@@ -215,7 +226,7 @@ func perform(r wire.Transfer, source io.Reader) (wire.Receipt, error) {
 		return result("aborted"), nil
 	}
 	if r.Action == "stage" {
-		return stage(dir, r.Expected, active, source)
+		return stage(dir, r, active, source)
 	}
 	return activate(service, dir, r, active)
 }

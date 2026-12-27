@@ -12,6 +12,7 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/delivery/wire"
+	"github.com/Yui100901/matrestra/internal/platform/runtimeenv"
 	"github.com/Yui100901/matrestra/internal/platform/target"
 	"golang.org/x/sys/unix"
 )
@@ -65,6 +66,12 @@ func execute(r wire.Build, base string, mount func(string, []byte) (*os.File, er
 		if strings.HasPrefix(key, "MATRESTRA_") && !strings.Contains(key, "=") {
 			cmd.Env = append(cmd.Env, key+"="+value)
 		}
+	}
+	for name, value := range r.Variables {
+		if !runtimeenv.Valid(name, value) {
+			return wire.Reply{Status: "failed", Exit: -1, Failure: "invalid_variable"}
+		}
+		cmd.Env = append(cmd.Env, name+"="+value)
 	}
 	for _, p := range r.Pins {
 		if !strings.Contains(p.Alias, "=") {

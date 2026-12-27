@@ -134,13 +134,22 @@ func discard(slot target.Dir, name string) error {
 	return slot.Sync()
 }
 
-func stage(d target.Dir, expected, active api.DeployBaseline, source io.Reader) (wire.Receipt, error) {
+func stage(d target.Dir, request wire.Transfer, active api.DeployBaseline, source io.Reader) (wire.Receipt, error) {
+	expected := request.Expected
 	err := unpack(d, expected.Kind, source)
 	if err == nil {
 		var got api.DeployBaseline
 		got, err = inspect(d, expected.Slot, ".incoming")
 		if err == nil && got != expected {
 			err = target.ErrUnsafe
+		}
+	}
+	if err == nil {
+		body, ok := domain.EnvironmentFile(request.Variables)
+		if !ok || int64(len(body)) != request.EnvironmentSize || domain.EnvironmentDigest([]byte(body)) != request.EnvironmentDigest {
+			err = target.ErrUnsafe
+		} else {
+			err = d.Write(".env", strings.NewReader(body), request.EnvironmentSize, false, true)
 		}
 	}
 	if err == nil {
@@ -155,7 +164,7 @@ func stage(d target.Dir, expected, active api.DeployBaseline, source io.Reader) 
 
 	// Keep the slot as a fence even on failed transmission. An abort is
 	// definitive only after cleanup and a durable tombstone.
-	for _, path := range []string{".incoming", "payload"} {
+	for _, path := range []string{".incoming", "payload", ".env"} {
 		if e := discard(d, path); e != nil {
 			return wire.Receipt{}, e
 		}
