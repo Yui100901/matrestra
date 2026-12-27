@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { api, assign, button, choose, field, member, secret, settledDialog, text } from './live.mjs'
+import { pauseResponse, resumeResponse } from './authorization-checks.mjs'
 import { withHost } from './runtime.mjs'
 import { authenticatorCode } from './totp.mjs'
 
@@ -69,6 +70,51 @@ async function routine(page, url, prefix, root, mfa) {
   await button(review, '取消').click()
   await review.waitFor({ state: 'hidden' })
   assert.equal((await list()).find(m => m.id === entry.id).revision, entry.revision)
+  return entry
+}
+
+// Let the real server approve the preview. Deliver its result to the
+// component only after cancellation or a change from a second session.
+async function stalePreview(admin, editor, url, { id, revision }) {
+  const preview = '/api/v1/iam/members/password/preview'
+  const calls = []
+  const record = request => {
+    const path = new URL(request.url()).pathname
+    if (path.startsWith('/api/v1/iam/members/password/') || path === '/api/v1/me/authenticator') calls.push(path)
+  }
+  const reset = button(admin, '重置密码')
+  admin.on('request', record)
+  try {
+    for (const disable of [false, true]) {
+      await pauseResponse(admin, preview)
+      const [reply] = await Promise.all([admin.waitForResponse(url + preview), reset.click()])
+      assert.equal(reply.status(), 200)
+      await admin.waitForFunction(() => !!window.finishInspection)
+      const pending = await settledDialog(admin, { name: '核对密码重置资格' })
+      await text(pending, id).waitFor()
+      assert.equal(await pending.locator('input').count(), 0)
+      if (disable) {
+        await api(editor, url, 'iam/members/status', { id, revision, enabled: false })
+        await button(admin, '启用').waitFor()
+      } else await button(pending, '取消').click()
+      await pending.waitFor({ state: 'hidden' })
+      await resumeResponse(admin)
+      assert.equal(await admin.getByRole('dialog').count(), 0)
+      assert.deepEqual(calls.splice(0), [preview])
+    }
+    assert.equal(await reset.count(), 0)
+    const disabled = (await api(admin, url, 'iam/members')).find(m => m.id === id)
+    assert.ok(!disabled.enabled && !disabled.canResetPassword && disabled.revision === revision + 1)
+    await api(admin, url, 'iam/members/password/preview', { id, revision: disabled.revision }, 403)
+    await api(editor, url, 'iam/members/status', { id, revision: disabled.revision, enabled: true })
+    await reset.waitFor()
+    assert.equal(await admin.getByRole('dialog').count(), 0)
+    assert.deepEqual(calls, [])
+  } finally {
+    admin.off('request', record)
+    await admin.evaluate(() => window.finishInspection?.())
+  }
+  console.log('Delayed recovery eligibility ignored after cancellation, disable and re-enable')
 }
 
 export async function memberSaves(browser) {
@@ -94,7 +140,8 @@ export async function memberSaves(browser) {
       const { secret } = await api(page, url, 'me/authenticator/begin', { password: current })
       await api(page, url, 'me/authenticator/enable', { code: authenticatorCode(secret) })
       assert.equal((await api(page, url, 'me/authenticator')).enabled, true)
-      await routine(page, url, name + '-mfa', page === admin, true)
+      const target = await routine(page, url, name + '-mfa', page === admin, true)
+      if (page === admin) await stalePreview(admin, editor, url, target)
     }
     const denied = { handle: 'unused', displayName: '未授权', kind: 'automation' }
     await api(admin, url, 'iam/bindings/revoke', { id: binding.id, revision: binding.revision })
