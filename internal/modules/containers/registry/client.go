@@ -61,28 +61,42 @@ func Open(s Server, guard func(context.Context) error) (*Client, error) {
 func (c *Client) Close() { c.client.CloseIdleConnections() }
 
 // Never return raw network errors, upload URLs, auth challenges or bodies.
-func (c *Client) request(ctx context.Context, password []byte, method, path, mime string, b []byte, status int, limit int64) (http.Header, []byte, error) {
+func (c *Client) open(ctx context.Context, password []byte, method, path, mime string, body io.Reader, size int64, status int) (*http.Response, error) {
 	if len(password) < 1 || len(password) > 65536 || !strings.HasPrefix(path, "/v2/") {
-		return nil, nil, ErrRegistry
+		return nil, ErrRegistry
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.origin.String()+path, bytes.NewReader(b))
+	req, err := http.NewRequestWithContext(ctx, method, c.origin.String()+path, body)
 	if err != nil || req.URL.Host != c.origin.Host {
-		return nil, nil, ErrRegistry
+		return nil, ErrRegistry
+	}
+	if size > 0 {
+		req.ContentLength = size
 	}
 	req.Header.Set("Accept", domain.OCI+", "+domain.Schema2+", application/octet-stream")
 	if mime != "" {
 		req.Header.Set("Content-Type", mime)
 	}
 	if err = c.guard(ctx); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	req.SetBasicAuth(c.user, string(password))
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return nil, nil, ErrRegistry
+		return nil, ErrRegistry
+	}
+	if resp.StatusCode != status {
+		resp.Body.Close()
+		return nil, ErrRegistry
+	}
+	return resp, nil
+}
+func (c *Client) exchange(ctx context.Context, password []byte, method, path, mime string, body io.Reader, size int64, status int, limit int64) (http.Header, []byte, error) {
+	resp, err := c.open(ctx, password, method, path, mime, body, size, status)
+	if err != nil {
+		return nil, nil, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != status || resp.ContentLength > limit {
+	if resp.ContentLength > limit {
 		return nil, nil, ErrRegistry
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
@@ -90,6 +104,10 @@ func (c *Client) request(ctx context.Context, password []byte, method, path, mim
 		return nil, nil, ErrRegistry
 	}
 	return resp.Header, data, nil
+}
+
+func (c *Client) request(ctx context.Context, password []byte, method, path, mime string, b []byte, status int, limit int64) (http.Header, []byte, error) {
+	return c.exchange(ctx, password, method, path, mime, bytes.NewReader(b), int64(len(b)), status, limit)
 }
 
 func (c *Client) Login(ctx context.Context, password []byte) error {
@@ -121,23 +139,22 @@ func (c *Client) Pull(ctx context.Context, password []byte, pin, platform string
 	if err != nil {
 		return domain.Image{}, err
 	}
-	m, err := domain.ParseManifest(data, pin)
+	_, err = domain.ParseManifest(data, pin)
 	if err != nil || h.Get("Docker-Content-Digest") != pin {
 		return domain.Image{}, ErrRegistry
 	}
-	img := domain.Image{Manifest: data}
-	for k, d := range append([]domain.Descriptor{m.Config}, m.Layers...) {
-		_, b, err := c.request(ctx, password, "GET", c.prefix+"blobs/"+d.Digest, "", nil, http.StatusOK, d.Size)
-		if err != nil || !d.Matches(b) {
-			return domain.Image{}, ErrRegistry
+	img, err := domain.StageRegistry(ctx, data, pin, platform, func(d domain.Descriptor) (io.ReadCloser, error) {
+		resp, e := c.open(ctx, password, "GET", c.prefix+"blobs/"+d.Digest, "", nil, 0, http.StatusOK)
+		if e != nil {
+			return nil, e
 		}
-		if k == 0 {
-			img.Config = b
-		} else {
-			img.Layers = append(img.Layers, b)
+		if resp.ContentLength >= 0 && resp.ContentLength != d.Size {
+			resp.Body.Close()
+			return nil, ErrRegistry
 		}
-	}
-	if img.Verify(domain.Pin{ID: m.Config.Digest, Manifest: pin, Platform: platform}) != nil {
+		return resp.Body, nil
+	})
+	if err != nil {
 		return domain.Image{}, ErrRegistry
 	}
 	return img, nil
@@ -160,17 +177,17 @@ func (c *Client) location(value, digest string) (string, error) {
 	return u.Path + "?" + q.Encode(), nil
 }
 
-func (c *Client) pushBlob(ctx context.Context, password, b []byte) error {
+func (c *Client) pushBlob(ctx context.Context, password []byte, d domain.Descriptor, src io.Reader) error {
 	h, _, err := c.request(ctx, password, "POST", c.prefix+"blobs/uploads/", "application/octet-stream", nil, http.StatusAccepted, 4096)
 	if err != nil {
 		return err
 	}
-	digest := domain.Sum(b)
+	digest := d.Digest
 	loc, err := c.location(h.Get("Location"), digest)
 	if err != nil {
 		return err
 	}
-	h, _, err = c.request(ctx, password, "PUT", loc, "application/octet-stream", b, http.StatusCreated, 4096)
+	h, _, err = c.exchange(ctx, password, "PUT", loc, "application/octet-stream", src, d.Size, http.StatusCreated, 4096)
 	if err != nil || h.Get("Docker-Content-Digest") != digest {
 		return ErrRegistry
 	}
@@ -178,13 +195,13 @@ func (c *Client) pushBlob(ctx context.Context, password, b []byte) error {
 }
 
 func (c *Client) Push(ctx context.Context, password []byte, ref string, img domain.Image, p domain.Pin) error {
-	if !ValidTag(ref) || img.Verify(p) != nil {
+	if !ValidTag(ref) {
 		return ErrRegistry
 	}
-	for _, b := range append([][]byte{img.Config}, img.Layers...) {
-		if err := c.pushBlob(ctx, password, b); err != nil {
-			return err
-		}
+	if err := img.VisitBlobs(ctx, p, func(d domain.Descriptor, r io.Reader) error {
+		return c.pushBlob(ctx, password, d, r)
+	}); err != nil {
+		return ErrRegistry
 	}
 	m, err := domain.ParseManifest(img.Manifest, p.Manifest)
 	if err != nil {
