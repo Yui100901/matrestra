@@ -28,20 +28,26 @@ type ContainerMount struct {
 }
 
 type ContainerItem struct {
-	ID          string           `json:"id"`
-	Name        string           `json:"name"`
-	Image       string           `json:"image"`
-	State       string           `json:"state"`
-	Health      string           `json:"health"`
-	User        string           `json:"user"`
-	WorkingDir  string           `json:"workingDir"`
-	Network     string           `json:"network"`
-	Restart     string           `json:"restart"`
-	ReadOnly    bool             `json:"readOnly"`
-	Privileged  bool             `json:"privileged"`
-	Arguments   int              `json:"arguments"`
-	Environment int              `json:"environment"`
-	Mounts      []ContainerMount `json:"mounts"`
+	Ports        []string         `json:"ports"`
+	RestartCount int              `json:"restartCount"`
+	StartedAt    int64            `json:"startedAt"`
+	FinishedAt   int64            `json:"finishedAt"`
+	ExitCode     int              `json:"exitCode"`
+	AutoRemove   bool             `json:"autoRemove"`
+	ID           string           `json:"id"`
+	Name         string           `json:"name"`
+	Image        string           `json:"image"`
+	State        string           `json:"state"`
+	Health       string           `json:"health"`
+	User         string           `json:"user"`
+	WorkingDir   string           `json:"workingDir"`
+	Network      string           `json:"network"`
+	Restart      string           `json:"restart"`
+	ReadOnly     bool             `json:"readOnly"`
+	Privileged   bool             `json:"privileged"`
+	Arguments    int              `json:"arguments"`
+	Environment  int              `json:"environment"`
+	Mounts       []ContainerMount `json:"mounts"`
 }
 
 type ContainerImage struct {
@@ -72,6 +78,8 @@ type ContainerRef struct {
 
 type ContainerOperation struct {
 	ContainerRef
+	BeforeState   string           `json:"beforeState,omitempty"`
+	AfterState    string           `json:"afterState,omitempty"`
 	OriginHost    string           `json:"originHost"`
 	OriginEngine  string           `json:"originEngine"`
 	OriginName    string           `json:"originName"`
@@ -109,6 +117,7 @@ type ContainerQuery struct {
 }
 
 type ContainerPage struct {
+	CanControl bool                 `json:"canControl"`
 	Targets    []ContainerHost      `json:"targets"`
 	Items      []ContainerOperation `json:"items"`
 	More       bool                 `json:"more"`

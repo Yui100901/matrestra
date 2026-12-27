@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -70,8 +72,12 @@ type hostConfig struct {
 }
 type container struct {
 	ID, Name, Image string
-	State           state
-	Config          struct {
+	RestartCount    int
+	NetworkSettings struct {
+		Ports map[string][]struct{ HostIP, HostPort string }
+	}
+	State  state
+	Config struct {
 		domain.Runtime
 		Tty, OpenStdin bool
 		Volumes        map[string]struct{}
@@ -179,6 +185,10 @@ type Attachment struct {
 	Type, Name, Destination, Access string
 }
 type Item struct {
+	Ports                                                              []string
+	RestartCount, ExitCode                                             int
+	StartedAt, FinishedAt                                              int64
+	AutoRemove                                                         bool
 	ID, Name, Image, State, Health, User, WorkingDir, Network, Restart string
 	ReadOnly, Privileged                                               bool
 	Arguments, Environment                                             int
@@ -198,6 +208,39 @@ type Inventory struct {
 	Volumes    []VolumeItem
 }
 
+func at(value string) int64 {
+	t, err := time.Parse(time.RFC3339Nano, value)
+	if err != nil || t.IsZero() {
+		return 0
+	}
+	return t.UnixMilli()
+}
+
+func port(value string) bool {
+	n, err := strconv.ParseUint(value, 10, 16)
+	return err == nil && n > 0
+}
+
+// Only project published ports. Never include the daemon's network
+// configuration, sandbox paths, aliases or private environment values.
+func (x container) published() []string {
+	var ports []string
+	for key, bindings := range x.NetworkSettings.Ports {
+		number, proto, _ := strings.Cut(key, "/")
+		if !port(number) || (proto != "tcp" && proto != "udp" && proto != "sctp") {
+			continue
+		}
+		for _, b := range bindings {
+			ip := net.ParseIP(b.HostIP)
+			if ip != nil && port(b.HostPort) {
+				ports = append(ports, net.JoinHostPort(ip.String(), b.HostPort)+" → "+key)
+			}
+		}
+	}
+	slices.Sort(ports)
+	return ports
+}
+
 func (c *Client) Inventory(ctx context.Context) (Inventory, error) {
 	var result Inventory
 	v, err := c.scan(ctx)
@@ -206,8 +249,12 @@ func (c *Client) Inventory(ctx context.Context) (Inventory, error) {
 	}
 	for _, x := range v.all {
 		item := Item{ID: x.ID, Name: x.Name, Image: x.Image, State: x.State.Status, Health: x.State.Health.Status,
+			Ports: x.published(), RestartCount: x.RestartCount, StartedAt: at(x.State.StartedAt), FinishedAt: at(x.State.FinishedAt), AutoRemove: x.HostConfig.AutoRemove,
 			User: x.Config.User, WorkingDir: x.Config.WorkingDir, Network: x.HostConfig.NetworkMode, Restart: x.HostConfig.RestartPolicy.Name,
 			ReadOnly: x.HostConfig.ReadonlyRootfs, Privileged: x.HostConfig.Privileged, Arguments: len(x.Config.Cmd) + len(x.Config.Entrypoint), Environment: len(x.Config.Env)}
+		if x.State.ExitCode != nil {
+			item.ExitCode = *x.State.ExitCode
+		}
 		for _, m := range x.Mounts {
 			mode := "unknown"
 			if m.RW != nil {

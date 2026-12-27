@@ -19,6 +19,7 @@ type operation struct {
 	Reviewer      access.Subject
 	Approval, Job string
 	Source        engine.Preview
+	Process       engine.Process
 }
 
 func load(ctx context.Context, tx *sql.Tx, space, id string) (operation, error) {

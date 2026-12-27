@@ -41,12 +41,16 @@ func mounts(all []domain.Mount) []api.ContainerMount {
 	}
 	return result
 }
+func control(kind string) bool {
+	return kind == "start" || kind == "stop" || kind == "restart"
+}
+
 func validPreview(in api.ContainerPreview) bool {
 	if !explanation(in.Reason) {
 		return false
 	}
 	switch in.Kind {
-	case "capture":
+	case "capture", "start", "stop", "restart":
 		return domain.ContainerID.MatchString(in.ContainerID) && in.PackageID == "" && in.Name == ""
 	case "restore":
 		return in.ContainerID == "" && object.MatchString(in.PackageID) && domain.Name.MatchString(in.Name)
@@ -67,7 +71,11 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 	err := s.Run(ctx, "containers.preview", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		var b binding
 		var err error
-		b, p, err = s.bind(ctx, tx, a, in.Target, "containers."+in.Kind, api.GraphRef{}, false)
+		point := "containers." + in.Kind
+		if control(in.Kind) {
+			point = "containers.control"
+		}
+		b, p, err = s.bind(ctx, tx, a, in.Target, point, api.GraphRef{}, false)
 		if err != nil {
 			return err
 		}
@@ -97,7 +105,22 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 	}
 	b := o.Binding
 	err = s.Connect(ctx, b.Actor, b.Machine, p, s.guard(b), func(c Engine) error {
-		if in.Kind == "capture" {
+		if control(in.Kind) {
+			controller, ok := c.(Controller)
+			if !ok {
+				return access.ErrInvalid
+			}
+			plan, err := controller.PlanControl(ctx, in.ContainerID, in.Kind)
+			if err != nil {
+				return err
+			}
+			if plan.ID != in.ContainerID || plan.Generation == "" {
+				return access.ErrConflict
+			}
+			o.Process = plan
+			o.ContainerID, o.Name, o.Image = plan.ID, plan.Name, plan.Image
+			o.BeforeState, o.Stop = plan.Status, in.Kind != "start"
+		} else if in.Kind == "capture" {
 			plan, err := c.Preview(ctx, in.ContainerID)
 			if err != nil {
 				return err

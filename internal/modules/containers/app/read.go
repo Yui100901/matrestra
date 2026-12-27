@@ -28,6 +28,7 @@ func (s *Service) List(ctx context.Context, in api.ContainerQuery) (api.Containe
 			return err
 		}
 		sc := projects.Scope(in.ProjectID)
+		out.CanControl = s.Demand(ctx, tx, "containers.control", sc) == nil
 		out.CanCapture = s.Demand(ctx, tx, "containers.capture", sc) == nil
 		out.CanRestore = s.Demand(ctx, tx, "containers.restore", sc) == nil
 		out.CanImage = s.Demand(ctx, tx, "containers.image", sc) == nil
@@ -121,7 +122,8 @@ func (s *Service) display(ctx context.Context, tx *sql.Tx, a access.Subject, o o
 func projectInventory(host api.ContainerHost, v engine.Inventory) api.ContainerInventory {
 	out := api.ContainerInventory{Host: host, Containers: []api.ContainerItem{}, Images: []api.ContainerImage{}, Volumes: []api.ContainerVolume{}}
 	for _, x := range v.Containers {
-		item := api.ContainerItem{ID: x.ID, Name: x.Name, Image: x.Image, State: x.State, Health: x.Health, User: sanitize.Redact(x.User), WorkingDir: sanitize.Redact(x.WorkingDir),
+		item := api.ContainerItem{Ports: append([]string{}, x.Ports...), StartedAt: x.StartedAt, FinishedAt: x.FinishedAt, RestartCount: x.RestartCount, ExitCode: x.ExitCode, AutoRemove: x.AutoRemove,
+			ID: x.ID, Name: x.Name, Image: x.Image, State: x.State, Health: x.Health, User: sanitize.Redact(x.User), WorkingDir: sanitize.Redact(x.WorkingDir),
 			Network: x.Network, Restart: x.Restart, ReadOnly: x.ReadOnly, Privileged: x.Privileged, Arguments: x.Arguments, Environment: x.Environment, Mounts: []api.ContainerMount{}}
 		for _, m := range x.Mounts {
 			item.Mounts = append(item.Mounts, api.ContainerMount{Type: m.Type, Name: m.Name, Destination: m.Destination, Access: m.Access})

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/Yui100901/matrestra/internal/modules/containers/engine"
@@ -166,6 +167,14 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 		defer cancel()
 		err = s.Connect(call, b.Actor, b.Machine, d.policy, guard, func(c Engine) error {
 			switch o.Kind {
+			case "start", "stop", "restart":
+				controller, ok := c.(Controller)
+				if d.lookup || !ok || b.Permission != "containers.control" || o.Process.ID != o.ContainerID || o.Process.Name != o.Name || o.Process.Image != o.Image {
+					return access.ErrDenied
+				}
+				var err error
+				o.AfterState, err = controller.Control(call, o.Process, o.Kind)
+				return err
 			case "capture":
 				if d.lookup {
 					return access.ErrDenied
@@ -218,6 +227,9 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 		})
 		if err == nil {
 			status, reason = "success", "verified"
+		} else if control(o.Kind) && errors.Is(err, engine.ErrProcessChanged) {
+			// No write was sent. A stale plan does not hold the host lock.
+			status, reason = "failed", "process_changed"
 		}
 	}
 	err = s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {

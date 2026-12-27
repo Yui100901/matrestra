@@ -37,6 +37,11 @@ type Graph interface {
 	GuardArtifact(context.Context, *sql.Tx, contract.Task, string) error
 }
 
+type Controller interface {
+	PlanControl(context.Context, string, string) (engine.Process, error)
+	Control(context.Context, engine.Process, string) (string, error)
+}
+
 type Engine interface {
 	Inventory(context.Context) (engine.Inventory, error)
 	Logs(context.Context, string, engine.LogPosition) (engine.LogPage, error)
