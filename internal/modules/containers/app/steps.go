@@ -149,6 +149,7 @@ func (s *Service) executeImage(ctx context.Context, c Engine, d *step, guard Gua
 		if e != nil {
 			return nil, e
 		}
+		defer image.Close()
 		pin := image.Pin(platform)
 		if o.Image != pin.ID && o.Image != pin.Manifest {
 			return nil, access.ErrConflict
@@ -157,22 +158,12 @@ func (s *Service) executeImage(ctx context.Context, c Engine, d *step, guard Gua
 		if o.Kind == "push" {
 			err = s.private(ctx, b, p, guard, func(r *registry.Client, secret []byte) error { return r.Push(ctx, secret, o.RegistryTag, image, pin) })
 		} else {
-			raw, e := image.Archive(pin)
-			if e != nil {
-				return nil, e
-			}
-			defer clear(raw)
-			return s.seal(o, raw)
+			return s.sealImage(ctx, o, image, pin)
 		}
 	case "import", "pull":
 		var image domain.Image
 		if o.Kind == "import" {
-			raw, e := s.open(d.source, d.data)
-			if e != nil {
-				return nil, e
-			}
-			defer clear(raw)
-			image, err = domain.ReadArchive(raw, d.source.Image, platform)
+			image, err = s.openImage(ctx, d.source, d.data)
 		} else {
 			err = s.private(ctx, b, p, guard, func(r *registry.Client, secret []byte) error {
 				var e error
@@ -183,6 +174,7 @@ func (s *Service) executeImage(ctx context.Context, c Engine, d *step, guard Gua
 		if err != nil {
 			return nil, err
 		}
+		defer image.Close()
 		pin := image.Pin(platform)
 		if pin.Manifest != o.Manifest {
 			return nil, access.ErrConflict
@@ -240,6 +232,9 @@ func (s *Service) RunStep(ctx context.Context, t contract.Task, kind string) (ap
 		}
 		return s.finish(ctx, tx, t.Actor, &d.op, "success", "verified", ciphertext)
 	})
+	if kind == "export" && ciphertext != nil && (err != nil || d.op.State != "success") {
+		s.discardImage(d.op)
+	}
 	return d.op.ContainerOperation, err
 }
 

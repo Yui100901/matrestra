@@ -20,6 +20,7 @@ func TestPrivate(t *testing.T) {
 		data := []byte(rand.Text())
 		id := build(t, c, data, domain.Sum(data))
 		img, err := c.Export(ctx, id)
+		defer img.Close()
 		if err != nil {
 			t.Fatal("export", err)
 		}
@@ -72,6 +73,7 @@ func TestPrivate(t *testing.T) {
 				t.Fatal("tag did not move")
 			}
 			got, err := r.Pull(ctx, pass, pin.Manifest, platform)
+			defer got.Close()
 			if err != nil || got.Pin(platform) != pin {
 				t.Fatal("pinned pull", err)
 			}

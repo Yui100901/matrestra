@@ -209,9 +209,11 @@ func (s *Service) Resolve(ctx context.Context, in api.RegistryQuery) (api.Regist
 			if err != nil {
 				return err
 			}
-			if _, err = c.Pull(ctx, password, pin, b.Host.Platform); err != nil {
+			img, err := c.Pull(ctx, password, pin, b.Host.Platform)
+			if err != nil {
 				return err
 			}
+			defer img.Close()
 			out = api.RegistryPin{Digest: pin, Platform: b.Host.Platform}
 			return nil
 		})
