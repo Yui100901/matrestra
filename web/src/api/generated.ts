@@ -329,7 +329,15 @@ export interface AssistantDecisionApply {
 export interface ControlRef {
   id: string;
 }
+export interface GraphActivity {
+  id: string;
+  version: number;
+  status: string;
+  startedAt: number;
+}
 export interface GraphSummary {
+  publishedRevision?: number;
+  recent?: GraphActivity | null;
   id: string;
   name: string;
   revision: number;
@@ -2130,6 +2138,8 @@ export interface GraphVersion {
 export interface GraphRecord {
   replaced?: ReplacedDraft | null;
   actions: Array<string>;
+  publishedRevision?: number;
+  recent?: GraphActivity | null;
   id: string;
   name: string;
   revision: number;
@@ -2659,6 +2669,12 @@ export interface SceneHistory {
   instanceId: string;
   before: number;
 }
+export interface SceneAccess {
+  instanceId: string;
+  publish: boolean;
+  disable: boolean;
+  run: boolean;
+}
 export interface SceneRole {
   key: string;
   typeId: string;
@@ -2735,6 +2751,9 @@ export interface SceneOperation {
   disabled: boolean;
 }
 export interface SceneCatalog {
+  canDefine: boolean;
+  canBind: boolean;
+  access: Array<SceneAccess>;
   templates: Array<SceneTemplate>;
   instances: Array<SceneInstance>;
   operations: Array<SceneOperation>;

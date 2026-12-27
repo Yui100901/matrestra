@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
 import { acknowledge, api, assign, bootstrap, box, button, enable, field, member, newProjectFrom, noOverflow, saveProject, settledDialog, text } from './live.mjs'
 import { delayedPreview, pinnedEntry, requireSelection, selectSceneOption } from './scene-preview.mjs'
+import { cancelBinding, sceneDirectory } from './scene-directory.mjs'
 import { exercise, sizes } from './scene-replay.mjs'
 import { definitionSaves } from './definition-saves.mjs'
 import { commands } from './commerce.mjs'
@@ -13,7 +14,8 @@ const rights = ['projects.read','projects.manage','projects.create','projects.li
 
 async function fixture(browser, url, code, tag, viewport, watch) {
   const admin = await browser.newPage()
-  const page = await browser.newPage({ viewport })
+  const context = await browser.newContext({ viewport })
+  const page = await context.newPage()
   watch(page)
   page.setDefaultTimeout(12000)
   const errors = []
@@ -61,7 +63,11 @@ async function fixture(browser, url, code, tag, viewport, watch) {
   const click = name => button(page,name).click()
   const edit = async name => {
     await click(name)
-    await settledDialog(page)
+    if (['停用操作', '停用实例', '调用操作'].includes(name)) await settledDialog(page)
+    else {
+      await page.getByRole('region', { name: '场景配置' }).waitFor()
+      assert.equal(await page.getByRole('dialog').count(), 0)
+    }
   }
   const preview = async (inspect = async () => {}) => {
     const [r] = await Promise.all([
@@ -156,10 +162,10 @@ async function fixture(browser, url, code, tag, viewport, watch) {
       await restricted.close()
     }
     assert.deepEqual(errors,[])
-    await page.close()
+    await context.close()
     await admin.close()
   }
-  return { page,request,owner,link,select,click,edit,preview,enter,instance,publish,finish }
+  return { admin,page,request,owner,link,select,click,edit,preview,enter,instance,publish,finish }
 }
 
 async function blockedRemoval(page, url, id, visible) {
@@ -205,24 +211,24 @@ async function iot(viewport, watch) {
       await click('添加输入参数')
       await click('添加输出字段')
     }
-    const form = await settledDialog(page)
+    const form = page.getByRole('region', { name: '场景配置' })
     for (const viewport of [...sizes].reverse()) {
       await page.setViewportSize(viewport)
-      const body = form.locator('.ant-modal-body')
-      assert.ok(await body.evaluate(el => el.scrollHeight > el.clientHeight))
+      assert.ok(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight))
       for (const end of [false, true]) {
-        await body.evaluate((el, end) => { el.scrollTop = end ? el.scrollHeight : 0 }, end)
-        for (const el of [text(form, '保存场景模板'), form.locator('.ant-modal-close'), button(form, '保存'), button(form, '取消')]) {
+        await page.evaluate(end => window.scrollTo(0, end ? document.documentElement.scrollHeight : 0), end)
+        for (const el of [text(form, '保存场景模板'), button(form, '保存'), button(form, '取消')]) {
           const rect = await el.boundingBox()
           assert.ok(rect.y >= 0 && rect.y + rect.height <= viewport.height)
         }
-        assert.equal(await body.evaluate(el => el.scrollTop > 0), end)
+        assert.equal(await page.evaluate(() => scrollY > 0), end)
         await noOverflow(page)
       }
       const bounds = await Promise.all(['下限','上限'].map(name => field(form, '输入参数1' + name).boundingBox()))
       assert.ok(Math.abs(bounds[0].width - bounds[1].width) < 2)
     }
     await page.setViewportSize(viewport)
+    await page.evaluate(() => window.scrollTo(0, 0))
     for (const i of [2, 1]) {
       await click('移除输入参数' + i)
       await click('移除输出字段' + i)
@@ -248,6 +254,7 @@ async function iot(viewport, watch) {
     await click('查询调用进度')
     await text(page,'状态已确认').waitFor()
     assert.deepEqual(page.viewportSize(), viewport)
+    if (!Number(process.env.MATRESTRA_SCENE_REPLAY)) await cancelBinding(page, url)
     await edit('编辑绑定')
     const binding = box(page,'绑定 lamp')
     await binding.press('Backspace')
@@ -270,7 +277,7 @@ async function iot(viewport, watch) {
 
 async function flows(viewport, watch) {
   await withHost('dist-flows',async (url,code) => {
-    const {page,request,click,enter,select,instance,publish,finish} = await fixture(browser,url,code,'flows',viewport,watch)
+    const {admin,page,request,click,enter,select,instance,publish,finish} = await fixture(browser,url,code,'flows',viewport,watch)
     for (const [name, id] of [['较早选择','previous'],['本地计算','start']]) {
       const draft = {nodes:[{id,type:'engine.start',version:1,sources:['API']},{id:'end',type:'engine.end',version:1}],edges:[{from:id,to:'end'}]}
       const saved = await request('engine/save',{name,draft})
@@ -288,6 +295,7 @@ async function flows(viewport, watch) {
     await click('确认调用')
     await text(page,'执行成功').first().waitFor()
     await page.getByText(/^流程运行 /).waitFor()
+    if (!Number(process.env.MATRESTRA_SCENE_REPLAY)) await sceneDirectory(browser, admin, page, url)
     await finish()
     console.log('flows scene editor, pinned entry, graph result, disabled history and no device requests passed')
   },run => run('setup-code'),'flows')
