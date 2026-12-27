@@ -1364,6 +1364,7 @@ export interface OpsTick {
 export interface OpsPage {
   plans: Array<OpsPlan>;
   runs: Array<OpsSummary>;
+  earlierRuns?: Array<OpsSummary>;
   ticks: Array<OpsTick>;
   commands: Array<string>;
   lifecycle: boolean;
@@ -1493,6 +1494,15 @@ export interface OpsDetail {
   targets: Array<OpsTarget>;
   results: Array<OpsResult>;
   history: Array<OpsResult>;
+}
+export interface OpsPlanPage {
+  items: Array<OpsSummary>;
+  more: boolean;
+}
+export interface OpsPlanQuery {
+  plan: OpsRef;
+  before: number;
+  id: string;
 }
 export interface LogCursor {
   token: string;
@@ -4156,6 +4166,7 @@ export interface Requests {
   opsReview: OpsReview;
   opsApply: OpsApply;
   opsDetail: OpsRef;
+  opsPlanRuns: OpsPlanQuery;
   logRenew: LogCursor;
   logSources: undefined;
   logReview: LogReview;
@@ -4478,6 +4489,7 @@ export interface Responses {
   opsReview: Ticket;
   opsApply: OpsReceipt;
   opsDetail: OpsDetail;
+  opsPlanRuns: OpsPlanPage;
   logRenew: Done;
   logSources: LogSources;
   logReview: Ticket;
@@ -4800,6 +4812,7 @@ export const endpoints = {
   opsReview: { method: "POST", path: "/api/v1/ops/review" }, // Ticket
   opsApply: { method: "POST", path: "/api/v1/ops/apply" }, // OpsReceipt
   opsDetail: { method: "POST", path: "/api/v1/ops/detail" }, // OpsDetail
+  opsPlanRuns: { method: "POST", path: "/api/v1/ops/plan-runs" }, // OpsPlanPage
   logRenew: { method: "POST", path: "/api/v1/logs/renew" }, // Done
   logSources: { method: "GET", path: "/api/v1/logs" }, // LogSources
   logReview: { method: "POST", path: "/api/v1/logs/review" }, // Ticket
