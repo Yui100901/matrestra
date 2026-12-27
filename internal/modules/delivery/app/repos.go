@@ -329,6 +329,72 @@ func (s *Service) check(ctx context.Context, tx *sql.Tx, f sourceContext) error 
 	return nil
 }
 
+// BrowseRepository never accepts a URL or a credential from the browser.
+// Checking out the configured ref and selecting another ref are separate
+// capabilities. Revalidate both before releasing credentials and on return.
+func (s *Service) BrowseRepository(ctx context.Context, in api.RepoBrowse) (api.RepoBrowser, error) {
+	if !gitstore.ValidBrowse(in) {
+		return api.RepoBrowser{}, access.ErrInvalid
+	}
+	var f sourceContext
+	var registry gitstore.Registry
+	var index int
+	guard := func(ctx context.Context, tx *sql.Tx) error {
+		if err := s.check(ctx, tx, f); err != nil {
+			return err
+		}
+		item := f.Set.Items[index]
+		if in.Action == "refs" || in.Kind != "" && (item.Kind != in.Kind || item.Ref != in.Ref) {
+			if _, err := s.authorize(ctx, tx, f.Actor, in.ProjectID, "delivery.sources"); err != nil {
+				return err
+			}
+		}
+		var err error
+		registry, err = s.registry(ctx, tx, f.Actor.Space)
+		return err
+	}
+	err := s.Run(ctx, "delivery.browse", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		var err error
+		f, err = s.admit(ctx, tx, a, api.RepoRef{ProjectID: in.ProjectID, Revision: in.Revision})
+		if err != nil {
+			return err
+		}
+		index = slices.IndexFunc(f.Set.Items, func(v api.RepoSpec) bool { return v.Alias == in.Alias })
+		if index < 0 {
+			return access.ErrDenied
+		}
+		return guard(ctx, tx)
+	})
+	if err != nil {
+		return api.RepoBrowser{}, err
+	}
+	item := f.Set.Items[index]
+	var out api.RepoBrowser
+	read := func(secret []byte) error {
+		var err error
+		out, err = registry.Browse(ctx, f.Actor.Space, item, secret, in)
+		return err
+	}
+	if item.CredentialID != "" {
+		err = s.Vault.WithConsumer(ctx, f.Actor, item.CredentialID, f.Uses[index], guard, read)
+	} else {
+		err = read(nil)
+	}
+	if err != nil {
+		return api.RepoBrowser{}, err
+	}
+	err = s.Run(ctx, "delivery.browse", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		if a != f.Actor {
+			return access.ErrDenied
+		}
+		return guard(ctx, tx)
+	})
+	if err != nil {
+		return api.RepoBrowser{}, err
+	}
+	return out, nil
+}
+
 // override is available only to a verified push. Other sources retain their
 // independently resolved branch, tag or full commit.
 func (s *Service) collect(ctx context.Context, f sourceContext, alias, override string) (bundle, error) {
