@@ -35,15 +35,15 @@ func (s *Service) permissions(ctx context.Context, tx *sql.Tx, a identity) ([]st
 // disabled and superseded grants must never shorten a visible result.
 func (s *Service) whole(ctx context.Context, tx *sql.Tx, a identity, admitted string) ([]string, int64, error) {
 	now := s.bus.Now().UnixMilli()
-	rows, err := tx.QueryContext(ctx, `WITH active AS (
+	rows, err := tx.QueryContext(ctx, `SELECT r.id,p.permission,p.capability_version,b.ends_at
+ FROM (
  SELECT b.space_id,b.role_id,CASE WHEN MIN(b.ends_at)=0 THEN 0 ELSE MAX(b.ends_at) END AS ends_at
  FROM role_bindings b JOIN binding_scopes scope ON scope.binding_id=b.id
  WHERE b.member_id=? AND b.space_id=? AND b.revoked_at IS NULL
  AND b.starts_at<=? AND (b.ends_at=0 OR b.ends_at>?)
  AND scope.project='*' AND scope.environment='*' AND scope.node='*' AND scope.object_id='*'
- GROUP BY b.space_id,b.role_id)
- SELECT r.id,p.permission,p.capability_version,b.ends_at
- FROM active b JOIN roles r ON r.id=b.role_id AND r.space_id=b.space_id
+ GROUP BY b.space_id,b.role_id
+ ) b JOIN roles r ON r.id=b.role_id AND r.space_id=b.space_id
  JOIN role_permissions p ON p.role_id=r.id AND p.revision=r.revision
  WHERE r.state='active'`, a.member.ID, a.space.ID, now, now)
 	if err != nil {
