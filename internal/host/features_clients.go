@@ -20,6 +20,7 @@ func clientService(s *scenes.Service) *clients.Service {
 
 func mountClients(ctx context.Context, r chi.Router, rt access.Runtime, init startup) error {
 	s := clientService(init.ports.scenes)
+	init.search.Register("clients", s.FindClients, "client")
 	clientshttp.Mount(r, s)
 	clientshttp.Open(ctx, init.public, s)
 	return nil

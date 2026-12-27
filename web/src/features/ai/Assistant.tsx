@@ -44,6 +44,7 @@ function AssistantHome(props: Context) {
   const { params, replaceQuery } = useNavigation()
   const has = (key: string) => account.permissions.includes(key)
   const manager = has('ai.manage')
+  const [unsent, keep] = useState(false)
   const readGraph = has('engine.read') || account.scoped.includes('engine.read')
   const drafts = readGraph && (has('ai.propose') || has('ai.approve'))
   const controls = has('ai.request') || has('ai.review')
@@ -71,17 +72,20 @@ function AssistantHome(props: Context) {
     </div>
     {(section === 'reviews' && controls || section === 'tools' && has('ai.configure')) &&
       <Controls {...props} policies={section === 'tools'} />}
-    <DraftWorkspace {...props} section={section} open={open} offline={offline} />
+    <DraftWorkspace {...props} section={section} open={open} offline={offline} onDraft={keep} />
     <div hidden={section !== 'models'}>
       <div className={s.stack}>
-        {section === 'models' && <AdapterCheck {...props} />}
-        <Models {...props} list={models} />
+        {unsent && <Alert showIcon type="info" title="问题已保留在本页"
+          description={manager && account.permissions.includes('platform.modules') ? '自检将在新标签页中打开，关闭后可回到这里继续编辑。' : undefined}
+          action={<Button onClick={() => open('chat')}>继续编辑问题</Button>} />}
+        {section === 'models' && <AdapterCheck {...props} separate={unsent} />}
+        <Models {...props} list={models} separate={unsent} />
       </div>
     </div>
   </div>
 }
 
-function AdapterCheck({ client, account }: Context) {
+function AdapterCheck({ client, account, separate }: Context & { separate: boolean }) {
   const manager = account.permissions.includes('ai.manage')
   const status = useRead(client, 'assistantStatus')
   const [probe, setProbe] = useState<AssistantStatus>()
@@ -100,7 +104,7 @@ function AdapterCheck({ client, account }: Context) {
               <span className={s.muted}> · 协议 v{result.protocol}</span>
               <div>{hint}</div>
               {check && (account.permissions.includes('platform.modules') ?
-                <PageLink to="modules" params={{ module: 'ai', check }} label="查看适配器自检" /> :
+                <PageLink newTab={separate} to="modules" params={{ module: 'ai', check }} label="查看适配器自检" /> :
                 <span>请向平台管理员申请核对适配器和运行环境，无需提供安装路径。</span>)}
             </> : result.state !== 'ready' && <div>需要在线问答时，请联系管理员检查模型与适配器。</div>}
           </div>

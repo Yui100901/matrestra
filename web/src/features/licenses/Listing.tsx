@@ -30,7 +30,7 @@ export default function Listing({ canIssue, query, data, busy, failed, update, o
       {!data.items.length && (query.match || query.state || query.offset ?
         <NextStep kind="filtered" clear={() => update({ match: '', state: '', offset: 0 })} /> :
         query.archived ? <NextStep kind="empty" message="此产品没有可见的归档许可，可返回当前许可查看。" /> :
-        canIssue ? <NextStep kind="empty" message="该产品暂无当前许可。点击「签发许可」设置有效期和设备数量。" /> :
+        canIssue ? <NextStep kind="empty" message="该产品暂无当前许可。签发前请设置有效期和设备数量。" /> :
         <NextStep kind="readonly" message="该产品暂无当前许可。需要签发时，请联系有许可签发权限的成员。" />)}
       {data.items.map(v => <div className={s.row} key={v.id}>
         <div className={s.grow}><strong>…{v.hint}</strong><div><CopyableID value={v.id} label="复制许可编号" /></div>

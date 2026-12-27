@@ -22,6 +22,10 @@ func (s *Service) observed(ctx context.Context, tx *sql.Tx, a access.Subject, ol
 		b.State = "pending"
 	case b.Observed != b.Trusted || old.State == "changed":
 		b.State = "changed"
+	case old.State == "unverified" || old.State == "pending":
+		// Reconfiguring a moved endpoint invalidates trust even if the
+		// observed fingerprint still matches the historical pin.
+		b.State = "pending"
 	default:
 		b.State = "trusted"
 	}

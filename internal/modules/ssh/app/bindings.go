@@ -165,6 +165,21 @@ type decision struct {
 	Reference     api.VaultUse
 }
 
+func (d decision) initial() bool {
+	return d.Change.Action == "configure" && d.Before.State == "unconfigured" && d.Before.Revision == 0
+}
+
+func (d decision) impactOnly() bool {
+	switch d.Change.Action {
+	case "configure":
+		return !d.initial()
+	case "trust":
+		return d.Before.State == "pending" &&
+			(d.Before.Trusted.Fingerprint == "" || d.Before.Trusted == d.After.Trusted)
+	}
+	return false
+}
+
 var login = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]{0,63}$`)
 
 func (s *Service) reference(ctx context.Context, tx *sql.Tx, a access.Subject, b api.SSHBinding) (api.VaultUse, error) {
@@ -196,12 +211,17 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 			return d, access.ErrConflict
 		}
 		if b.State == "stale" || b.EndpointID != cfg.EndpointID || b.Address != addr {
-			b = api.SSHBinding{SSHRef: c.SSHRef, State: "unverified"}
+			// Keep the previous pin for comparison only. A changed endpoint
+			// must not turn key replacement into first-time verification.
+			b = api.SSHBinding{SSHRef: c.SSHRef, State: "unverified", Trusted: b.Trusted}
 		}
 		b.Address, b.SSHConfig = addr, cfg
 		d.Reference, err = s.reference(ctx, tx, a, b)
 		if err != nil {
 			return d, err
+		}
+		if b == d.Before {
+			return d, access.ErrConflict
 		}
 	case "trust":
 		if c.Config != (api.SSHConfig{}) || b.State != "pending" && b.State != "changed" || b.Observed != c.Identity || c.Identity.Fingerprint == "" {
@@ -217,9 +237,30 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 }
 
 func (s *Service) Review(ctx context.Context, in api.SSHReview) (api.Ticket, error) {
-	return s.Confirm(ctx, in.Proof, "ssh.change", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
-		return s.inspect(ctx, tx, a, in.Change)
+	var plan decision
+	err := s.Run(ctx, "ssh.preview", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		var err error
+		plan, err = s.inspect(ctx, tx, a, in.Change)
+		return err
 	})
+	if err != nil {
+		return api.Ticket{}, err
+	}
+	inspect := func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+		d, err := s.inspect(ctx, tx, a, in.Change)
+		if err != nil {
+			return nil, err
+		}
+		if d != plan {
+			return nil, access.ErrConflict
+		}
+		return d, nil
+	}
+	if plan.impactOnly() {
+		return s.Acknowledge(ctx, "ssh.change", "", inspect)
+	}
+	// Older clients may still request an identity ticket for first setup.
+	return s.Confirm(ctx, in.Proof, "ssh.change", "", inspect)
 }
 
 func (s *Service) Apply(ctx context.Context, in api.SSHApply) (api.SSHBinding, error) {
@@ -229,7 +270,12 @@ func (s *Service) Apply(ctx context.Context, in api.SSHApply) (api.SSHBinding, e
 		if err != nil {
 			return err
 		}
-		if err = s.Consume(ctx, tx, in.Token, "ssh.change", d); err != nil {
+		if d.impactOnly() {
+			err = s.ConsumeImpact(ctx, tx, in.Token, "ssh.change", d)
+		} else if !d.initial() || in.Token != "" {
+			err = s.Consume(ctx, tx, in.Token, "ssh.change", d)
+		}
+		if err != nil {
 			return err
 		}
 		out = d.After

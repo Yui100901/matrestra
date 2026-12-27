@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"net/url"
 	"strings"
 	"sync"
@@ -15,6 +16,7 @@ import (
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/clients"
 	clientapp "github.com/Yui100901/matrestra/internal/modules/clients/app"
+	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
 func TestClientConsentAndCodeExchange(t *testing.T) {
@@ -184,11 +186,26 @@ func TestClientOldSessionsMustRemainDead(t *testing.T) {
 	code := w.authorize(t, cookie, a, one)
 	c := appChange(a, "revoke")
 	c.GrantID = one.ID
-	impact, _ := h.previewClient(t, c)
-	if impact.AffectedSessions != 1 || impact.AffectedGrants != 1 {
+	q, _ := authorization(a, one)
+	prompt := api.ClientPrompt{RequestID: w.begin(t, q)}
+	impact, old := h.previewClient(t, c)
+	if impact.AffectedSessions != 1 || impact.AffectedGrants != 1 || impact.AffectedCodes != 1 || impact.AffectedConsents != 1 ||
+		len(impact.AffectedGrantIDs) != 1 || impact.AffectedGrantIDs[0] != one.ID || impact.SessionRevision == "" {
 		t.Fatal("scope impact")
 	}
+	// Replace the only live token. The counts in the dialog stay identical.
+	w.oauth(t, "revoke", url.Values{"token": {ta}, "client_id": {a.ID}}, "", "").expect(t, 200, nil)
+	ta = w.exchange(t, cookie, a, one)
+	recheck, err := h.registry.Preview(h.ctx, c)
+	if err != nil || recheck.AffectedSessions != 1 || recheck.SessionRevision == impact.SessionRevision {
+		t.Fatal("stale session set", err)
+	}
+	if _, err := h.registry.Apply(h.ctx, old); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("approved a different session set", err)
+	}
+	w.bearer(t, ta, true)
 	h.edit(t, c)
+	w.browser(t, cookie, "consent", prompt).expect(t, 403, nil)
 	w.bearer(t, ta, false)
 	w.oauth(t, "token", code, "", "").expect(t, 400, nil)
 	w.bearer(t, tb, true)

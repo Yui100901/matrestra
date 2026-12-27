@@ -240,6 +240,17 @@ try {
       await view.goto(url + '/console/delivery')
       await identifier(view, a.sha).waitFor()
       for (const label of ['配置仓库', '锁定提交']) assert.equal(await button(view, label).count(), 0)
+      const repoUrl = url + '/console/delivery?project=' + project.id + '&panel=repos&repository='
+      await view.goto(repoUrl + 'shared')
+      await view.getByText(/检出目录 src\/shared/).waitFor()
+      assert.ok(!(await view.locator('main').innerText()).includes('src/app'))
+      await button(view, '全部仓库').click()
+      await identifier(view, a.sha).waitFor()
+      await view.goto(repoUrl + 'missing')
+      await text(view, '当前仓库不可用，请重新选择仓库。').waitFor()
+      await view.goto(repoUrl + 'shared&repository=app')
+      await view.getByText(/编号不明确，请重新选择/).waitFor()
+      assert.equal(await button(view, '全部仓库').count(), 0)
       await api(view, url, 'delivery/releases', { projectId: project.id, offset: 0 }, 403)
       await api(view, url, 'delivery/repositories/lock', { projectId: project.id, revision: 1 }, 403)
       await wizard(page, url, project)
@@ -252,7 +263,9 @@ try {
           return api(page, url, base + '/apply', { change, value, token })
         }
         const key = secret()
-        const cred = await sensitive('vault', { action: 'create', name: '投递凭据', purpose: 'integration' }, key)
+        const cred = await api(page, url, 'vault/apply', {
+          change: { action: 'create', name: '投递凭据', purpose: 'integration' }, value: key,
+        })
         await sensitive('vault', { action: 'attach', id: cred.id, revision: cred.revision, kind: 'job', memberId: user.id, target: 'hook.' + project.id + '.app' }, '')
         const draft = { nodes: [{ id: 'start', type: 'engine.start', version: 1, sources: ['WEBHOOK'] },
           { id: 'end', type: 'engine.end', version: 1 }], edges: [{ from: 'start', to: 'end' }] }

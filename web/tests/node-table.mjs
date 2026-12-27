@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { launch, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
+import { acknowledge, api, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
 import { csvCell, header } from '../src/features/inventory/table.ts'
 
 assert.equal(csvCell('=3-1'), '"\'=3-1"')
@@ -34,6 +34,15 @@ try {
     await button(page, '导入节点清单').click()
     assert.equal(new URL(page.url()).searchParams.get('import'), '1')
     await page.reload()
+    const writes = []
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname
+      if (path.endsWith('/me/authenticator')) writes.push(['authenticator'])
+      if (/\/nodes\/import\/(review|apply)$/.test(path)) {
+        const input = request.postDataJSON()
+        writes.push([path.split('/').at(-1), input.selection.lines, 'proof' in input, !!input.token])
+      }
+    })
     const exportList = button(page, '导出可改名清单')
     const preview = button(page, '预览导入')
     // Keep the real request pending so the loading state is observable even
@@ -92,17 +101,17 @@ try {
     const all = n => check(page, '全选当前筛选可写行（' + n + '）')
     await filter('新增')
     await all(2).check()
-    await button(page, '核对选中行（2）').click()
-    const onlyNew = await settledDialog(page)
-    assert.ok((await onlyNew.innerText()).includes('大厅灯'))
-    assert.ok(!(await onlyNew.innerText()).includes('走廊改名'))
-    await button(onlyNew, '取消').click()
-    await page.getByRole('dialog').waitFor({ state: 'hidden' })
+    await button(page, '提交新增（2）').waitFor()
+    const onlyNew = page.locator('details').filter({ hasText: '查看全部拟新增节点（2）' })
+    await onlyNew.locator('summary').click()
+    await text(onlyNew, '大厅灯').waitFor()
+    assert.equal(await text(onlyNew, '走廊改名').count(), 0)
+    await onlyNew.locator('summary').click()
     await filter('错误')
     assert.ok(await all(0).isDisabled())
     await text(page, '已选 2 行，当前筛选隐藏 2 行').waitFor()
     await text(page, '查看隐藏的已选行').click()
-    await text(page, '备用灯').waitFor()
+    await text(page.locator('details').filter({ hasText: '查看隐藏的已选行' }), '备用灯').waitFor()
     await noOverflow(page)
     await button(page, '移除隐藏选择').click()
     assert.ok(await button(page, '核对选中行（0）').isDisabled())
@@ -115,6 +124,7 @@ try {
     const combined = await settledDialog(page)
     await text(combined, '包含当前筛选隐藏的 2 行，请逐行核对。').waitFor()
     await text(combined, '走廊改名').waitFor()
+    await text(combined, '第 4 行将覆盖已有名称并提升节点修订，类型和端点保持不变。').waitFor()
     await button(combined, '取消').click()
     await page.getByRole('dialog').waitFor({ state: 'hidden' })
     await filter('全部差异')
@@ -125,9 +135,11 @@ try {
     await button(await settledDialog(page), '取消').click()
     await page.getByRole('dialog').waitFor({ state: 'hidden' })
     assert.equal((await api(page, url, 'nodes')).length, 1)
+    assert.deepEqual(writes, [])
     await button(page, '核对选中行（2）').click()
     await noOverflow(page)
-    await apply(page, editor.password)
+    await acknowledge(page, '/nodes/import/review')
+    assert.deepEqual(writes, [['review', [2, 4], false, false], ['apply', [2, 4], false, true]])
     await text(page, '导入完成 · 已写入 2 行').waitFor()
     await noOverflow(page)
     assert.deepEqual((await api(page, url, 'nodes')).map(v => v.name).sort(), ['大厅灯', '走廊改名'].sort())
@@ -158,11 +170,18 @@ try {
     await page.locator('.ant-pagination-next button').click()
     assert.ok(await check(page, '选择第17行').isChecked())
     await check(page, '选择第17行').uncheck()
-    await button(page, '核对选中行（15）').click()
-    const across = await settledDialog(page)
+    const across = page.locator('details').filter({ hasText: '查看全部拟新增节点（15）' })
+    await across.locator('summary').click()
     assert.equal(await text(across, '灯15').count(), 0)
     assert.equal(await text(across, '走廊三').count(), 0)
     await noOverflow(page)
+    await pending('apply', button(page, '提交新增（15）'), preview)
+    await text(page, '导入完成 · 已写入 15 行').waitFor()
+    assert.deepEqual(writes.slice(2), [['apply', Array.from({ length: 15 }, (_, i) => i + 2), false, false]])
+    const live = await api(page, url, 'nodes')
+    assert.equal(live.length, 17)
+    assert.ok(!live.some(n => ['灯15', '走廊三'].includes(n.name)))
+    assert.equal(live.find(n => n.id === first.id).revision, 2)
     assert.deepEqual(errors, [])
     console.log('Node table paste, CSV, formula rejection, scoped export, selection, cancel, history and narrow layout passed')
   }, run => run('setup-code'), 'inventory')

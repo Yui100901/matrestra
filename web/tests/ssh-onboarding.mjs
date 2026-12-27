@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { withHost } from './runtime.mjs'
 import { withSSHFixture } from './local-ssh.mjs'
-import { api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
+import { acknowledge, api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
 
 export async function checkSSHOnboarding(browser, capture) {
   await withHost('dist-ssh', (url, code, runtime) => withSSHFixture(runtime.root, async host => {
@@ -19,6 +19,7 @@ export async function checkSSHOnboarding(browser, capture) {
     await assign(admin, url, peer.id, '接入复核', ['platform.audit'])
     const call = (path, body, status) => api(page, url, path, body, status)
     const vault = async (change, value = '') => {
+      if (change.action === 'create') return call('vault/apply', { change, value })
       const { token } = await call('vault/review', { change, value, proof: { password: user.password } })
       return call('vault/apply', { change, token, value })
     }
@@ -39,17 +40,16 @@ export async function checkSSHOnboarding(browser, capture) {
     await page.goto(url + '/console/nodes')
     await click('登记服务器')
     await field(page, '节点名称').fill('空白服务器')
-    await click('预览登记影响')
-    await button(await settledDialog(page), '确认登记').click()
+    await click('保存节点')
     await link('继续 SSH 接入').click()
     await click('新增 SSH 端点')
     await field(page, '服务器地址').fill('127.0.0.1')
     await field(page, 'SSH 端口').fill(String(host.port))
     await noOverflow(page)
     await click('预览端点变更')
-    await apply(page, user.password)
+    await acknowledge(page, '/nodes/review')
     await field(page, 'SSH 登录用户').fill('fixture')
-    await choose(page, 'SSH 认证方式', '密码')
+    await choose(page, 'SSH 认证方式', '远端密码')
     const [node] = await call('nodes')
     const { endpoints } = await call('nodes/detail', { id: node.id })
     assert.equal(node.revision, 2)
@@ -67,20 +67,25 @@ export async function checkSSHOnboarding(browser, capture) {
     const detail = () => call('ssh/detail', { id: node.id })
     const configure = async version => {
       await choose(page, '连接凭据', credential.id + ' · v' + version)
-      await click('预览接入配置')
-      await apply(page, user.password)
+      const posted = page.waitForRequest('**/api/v1/ssh/apply')
+      await click(version === 1 ? '保存接入配置' : '核对接入变更')
+      if (version !== 1) await acknowledge(page, '/ssh/review')
+      assert.equal(!!(await posted).postDataJSON().token, version !== 1)
       await button(page, '观测主机指纹').waitFor()
     }
     await configure(1)
     await page.reload()
     await button(page, '观测主机指纹').waitFor()
-    assert.ok(await button(page, '预览接入配置').isDisabled())
-    const trust = async pin => {
+    assert.ok(await button(page, '核对接入变更').isDisabled())
+    const trust = async (pin, changed = false) => {
       await click('核验主机指纹')
       await (await settledDialog(page)).getByText(pin, { exact: false }).waitFor()
       const proof = page.waitForRequest(r => r.url().endsWith('/ssh/review'))
-      await apply(page, user.password)
-      const change = (await proof).postDataJSON().change
+      if (changed) await apply(page, user.password)
+      else await acknowledge(page, '/ssh/review')
+      const payload = (await proof).postDataJSON()
+      assert.equal(!!payload.proof, changed)
+      const { change } = payload
       assert.equal(change.action, 'trust')
       assert.deepEqual(change.config, { endpointId: '', user: '', method: '', credentialId: '', version: 0 })
       await button(page, '只读连通测试').waitFor()
@@ -108,7 +113,7 @@ export async function checkSSHOnboarding(browser, capture) {
     const connection = await detail()
     await guest.goto(page.url())
     await text(guest, '测试需要当前账号对绑定端点和凭据版本的使用授权。').waitFor()
-    for (const label of ['只读连通测试', '新增 SSH 端点', '预览接入配置']) assert.equal(await button(guest, label).count(), 0)
+    for (const label of ['只读连通测试', '新增 SSH 端点', '保存接入配置', '核对接入变更']) assert.equal(await button(guest, label).count(), 0)
     const ref = b => ({ nodeId: node.id, nodeRevision: node.revision, revision: b.revision })
     await api(guest, url, 'ssh/probe', ref(connection.binding), 403)
     await host.control('deny')
@@ -122,7 +127,7 @@ export async function checkSSHOnboarding(browser, capture) {
     assert.equal((await host.control()).attempts, changed.attempts, 'rejected a changed key before authentication')
     assert.equal(await button(page, '只读连通测试').count(), 0)
     await page.reload()
-    await trust(changed.pin)
+    await trust(changed.pin, true)
     await host.control('stall')
     await probe('unreachable')
     await host.control('resume')

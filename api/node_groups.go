@@ -15,20 +15,23 @@ type NodeGroup struct {
 	Retired  bool            `json:"retired"`
 }
 type NodeGroupImpact struct {
-	Current    *NodeGroup `json:"current"`
-	Next       NodeGroup  `json:"next"`
-	Added      []string   `json:"added"`
-	Removed    []string   `json:"removed"`
-	Reassigned []string   `json:"reassigned"`
-	HighRisk   []string   `json:"highRisk"`
+	RequiresConfirmation bool       `json:"requiresConfirmation"`
+	Current              *NodeGroup `json:"current"`
+	Next                 NodeGroup  `json:"next"`
+	Added                []string   `json:"added"`
+	Removed              []string   `json:"removed"`
+	Reassigned           []string   `json:"reassigned"`
+	HighRisk             []string   `json:"highRisk"`
 }
 type NodeGroupReview struct {
-	Group NodeGroup `json:"group"`
-	Proof Proof     `json:"proof"`
+	RequestID string    `json:"requestId,omitempty"`
+	Group     NodeGroup `json:"group"`
+	Proof     Proof     `json:"proof,omitempty"`
 }
 type SaveNodeGroup struct {
-	Group NodeGroup `json:"group"`
-	Token string    `json:"token"`
+	RequestID string    `json:"requestId,omitempty"`
+	Group     NodeGroup `json:"group"`
+	Token     string    `json:"token"`
 }
 type FrozenGroup struct {
 	ID         string    `json:"id"`

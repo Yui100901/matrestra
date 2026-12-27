@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { Alert, Button, Input, Modal, Select } from 'antd'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import type { ClientApp, ClientChange, ClientResult } from '../../api/generated'
+import { useNavigation } from '../../patterns/Navigation'
+import { targetParam } from '../../patterns/targetParam'
 import { useQuery } from '../../patterns/useQuery'
 import NextStep from '../../patterns/NextStep'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
@@ -81,7 +83,11 @@ function Application({ app: v, account, edit }: Info) {
 
 export default function Clients({ client, account }: Context) {
   const [after, page] = useState('')
-  const [selected, choose] = useState('')
+  const { params, replaceQuery } = useNavigation()
+  const selected = targetParam(params, 'app')
+  function choose(value: string) {
+    replaceQuery(q => { if (value) q.set('app', value); else q.delete('app') })
+  }
   const [draft, edit] = useState<ClientChange>()
   const [secret, show] = useState('')
   const clearSecret = useCallback(() => show(''), [])
@@ -89,8 +95,8 @@ export default function Clients({ client, account }: Context) {
   const [refresh, update] = useState(0)
   const list = useQuery(client, 'clientList', { appId:'', after })
   const local = list.data?.apps.find(v => v.id === selected)
-  const exact = useQuery(client, 'clientList', { appId:selected, after:'' }, !!selected && !!list.data && !local)
-  const app = selected ? local ?? exact.data?.apps[0] : list.data?.apps[0]
+  const exact = useQuery(client, 'clientList', { appId:selected ?? '', after:'' }, !!selected && !!list.data && !local)
+  const app = selected === undefined ? list.data?.apps[0] : local ?? exact.data?.apps.find(v => v.id === selected)
   const canCreate = has(account, 'clients.create')
   const register = () => edit(change('register'))
   const controls = { client, account, edit }
@@ -114,7 +120,10 @@ export default function Clients({ client, account }: Context) {
           onClick={register}>登记控制端应用</Button>}
       </>} />
     {message && <Alert type="success" showIcon title={message} />}
-    {error ? <NextStep kind="error" message={error} retry={reload} /> : !list.data ? <LoadState state="loading" /> :
+    {selected === null || !!selected && (exact.error || exact.data && !app) ?
+      <Alert type="warning" title="当前应用不可用或链接不明确，请重新选择应用。"
+        action={<Button onClick={() => choose('')}>返回应用列表</Button>} /> :
+      error ? <NextStep kind="error" message={error} retry={reload} /> : !list.data ? <LoadState state="loading" /> :
       !list.data.apps.length && !after && !selected ? (canCreate ?
         <NextStep kind="empty" message="选择交互应用或机器应用，登记后再单独启用。"
           action={<Button onClick={register}>开始登记</Button>} /> :

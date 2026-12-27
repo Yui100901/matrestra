@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { build } from 'vite'
 import { launch, withHost } from './runtime.mjs'
-import { api, assign, bootstrap, button, enable, field, member, noOverflow, text, verify } from './live.mjs'
+import { api, assign, bootstrap, button, enable, field, member, noOverflow, settledDialog, text, verify } from './live.mjs'
 import { deviceAssembly, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
 // Swap two real Vite outputs on the same origin, retaining the temporary
@@ -177,18 +177,23 @@ try {
 
     // The confirmation dialog lives outside the page. Neither a verified
     // ticket nor its original preview may be reused after an interruption.
-    await button(page, '强制下线').click()
+    await button(page, '轮换密钥').click()
+    await input.fill(draft)
+    await button(page, '预览接入影响').click()
     await verify(page, actor.password)
     await context.setOffline(true)
     await text(page, '当前网络已断开').waitFor()
     await button(page, '确认执行').waitFor({ state: 'hidden' })
     await context.setOffline(false)
     await slowReconnect()
-    await ready()
+    await input.waitFor()
+    assert.ok(await input.inputValue() === draft)
     await page.getByText(/原预览已关闭/).waitFor()
     assert.equal(await button(page, '确认执行').count(), 0)
     assert.deepEqual(writes.splice(0), ['/api/v1/devices/preview', '/api/v1/devices/review'])
     await button(page, '知道了').click()
+    await button(page, '取消').click()
+    await ready()
 
     // Delay a committed result past reconnect on a different device. The
     // late refresh must use the new connection and leave a newer draft alone.
@@ -196,7 +201,8 @@ try {
     await page.goto(url + '/console/devices?node=' + other.id)
     await text(page, other.name).first().waitFor()
     await button(page, '强制下线').click()
-    const late = await verify(page, actor.password)
+    const late = await settledDialog(page)
+    assert.equal(await button(late, '验证身份').count(), 0)
     const completed = Promise.withResolvers()
     const release = Promise.withResolvers()
     const applyPath = '**/api/v1/devices/apply'
@@ -223,20 +229,21 @@ try {
     assert.ok(await input.inputValue() === draft)
     await button(page, '取消').click()
     await text(page, '离线').waitFor()
-    assert.deepEqual(writes.splice(0), ['/api/v1/devices/preview', '/api/v1/devices/review', '/api/v1/devices/apply'])
+    const disconnect = ['/api/v1/devices/preview', '/api/v1/devices/review', '/api/v1/devices/preview', '/api/v1/devices/apply']
+    assert.deepEqual(writes.splice(0), disconnect)
     await page.goto(saved)
     await ready()
 
     // The host commits a real change. Lose only the response to the browser.
     await button(page, '强制下线').click()
-    const confirm = await verify(page, actor.password)
+    const confirm = await settledDialog(page)
     let applied
     await page.route('**/api/v1/devices/apply', async route => {
       applied = (await route.fetch()).status()
       await route.abort('connectionreset')
     }, { times: 1 })
     await button(confirm, '确认执行').click()
-    await text(confirm, '连接失败，请检查网络后重试').waitFor()
+    await text(confirm, '连接失败，请检查网络后重试。请取消并重新核对。').waitFor()
     assert.equal(applied, 200)
     assert.ok(await button(confirm, '确认执行').isDisabled())
     const count = navigations
@@ -248,7 +255,7 @@ try {
     await page.reload()
     await ready()
     await text(page, '离线').waitFor()
-    assert.deepEqual(writes, ['/api/v1/devices/preview', '/api/v1/devices/review', '/api/v1/devices/apply'])
+    assert.deepEqual(writes.splice(0), disconnect)
 
     // A fresh server-side authentication check must win over a retained page.
     await context.clearCookies()
@@ -287,7 +294,7 @@ try {
     await api(admin, url, 'iam/bindings/revoke', { id: reader.id, revision: reader.revision })
     await text(page, '没有访问权限').waitFor()
     assert.equal(await text(page, target.name).count(), 0)
-    assert.equal(writes.length, 3)
+    assert.deepEqual(writes, [])
     console.log('Offline, lost apply response without replay, expiry, login and revoked access passed')
   }, run => run('setup-code'), tag, { devices: true })
 } finally {

@@ -122,6 +122,15 @@ func TestResourceSearchDirectory(t *testing.T) {
 		t.Fatal(p)
 	}
 	lookup(t, r, editor, api.ResourceQuery{Keyword: "地面"}, 1)
+	for _, id := range []string{"local", "foreign", "dead", "loc"} {
+		page, err := s.Search(editor, api.CatalogQuery{ID: id, Limit: 1})
+		if err != nil || (id == "local") != (page.Total == 1) {
+			t.Fatal("exact lookup", id, page, err)
+		}
+	}
+	if _, err := s.SaveView(editor, api.CatalogView{Name: "not a filter", Query: api.CatalogQuery{ID: "local"}}); !errors.Is(err, access.ErrInvalid) {
+		t.Fatal(err)
+	}
 	for _, v := range []string{"内部文本", "私有字段", "foreign"} {
 		lookup(t, r, editor, api.ResourceQuery{Keyword: v}, 0)
 	}

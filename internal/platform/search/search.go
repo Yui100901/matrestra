@@ -30,9 +30,23 @@ type source struct {
 	kinds  []string
 }
 
+// Names provides a space-scoped dictionary under the parent's own read
+// rules. Providers never have to query another module's tables.
+type Names func(context.Context, *sql.Tx, access.Subject) (map[string]string, error)
+
 type Registry struct {
 	access.Runtime
 	sources []source
+	parents map[string]Names
+}
+
+// RegisterNames supplies optional parent titles (e.g. the project of a
+// repository). A dictionary is evaluated at most once per successful search.
+func (r *Registry) RegisterNames(module string, names Names) {
+	if r.parents == nil {
+		r.parents = make(map[string]Names)
+	}
+	r.parents[module] = names
 }
 
 // Register is called only by the host at assembly time. A directory match
@@ -103,6 +117,8 @@ func (h *best) keep(v ranked, size int) {
 }
 
 type Collector struct {
+	// Parents returns a read-only map for this request and transaction only.
+	Parents       func(string) (map[string]string, error)
 	terms         []string
 	keyword, kind string
 	size          int
@@ -155,6 +171,7 @@ func (r *Registry) Search(ctx context.Context, q api.ResourceQuery) (api.Resourc
 	err := r.Run(ctx, "resources.search", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		size := q.Offset + q.Limit
 		known := map[key]struct{}{}
+		labels := make(map[string]map[string]string)
 		var top best
 		for _, p := range r.sources {
 			if q.Kind != "" && !slices.Contains(p.kinds, q.Kind) {
@@ -164,6 +181,23 @@ func (r *Registry) Search(ctx context.Context, q api.ResourceQuery) (api.Resourc
 			// Use one policy snapshot. A provider timeout discards its own
 			// uncommitted page and leaves other sources available for retry.
 			sub, cancel := context.WithTimeout(ctx, 750*time.Millisecond)
+			col.Parents = func(module string) (map[string]string, error) {
+				if cached, ok := labels[module]; ok {
+					return cached, nil
+				}
+				load := r.parents[module]
+				if load == nil {
+					return nil, work.ErrUnavailable
+				}
+				if err := r.Bus.Require(sub, tx, module); err != nil {
+					return nil, err
+				}
+				names, err := load(sub, tx, a)
+				if err == nil {
+					labels[module] = names
+				}
+				return names, err
+			}
 			err := r.Bus.Require(sub, tx, p.module)
 			if err == nil {
 				err = p.find(sub, tx, a, &col)

@@ -106,8 +106,21 @@ func TestSceneBindingsPinRolesAndRecheckChanges(t *testing.T) {
 	h.publish(t, second)
 	unlink := api.ProjectChange{ProjectID: b.ProjectID, Revision: h.area.Revision, Action: "unlink", Reference: b.Bindings[0].Reference}
 	in, err := h.service.Preview(h.ctx, unlink)
-	if err != nil || len(in.Scenes) != 1 || in.Scenes[0] != b.ID {
+	if err != nil || !in.Blocked || in.HiddenReferences || len(in.Scenes) != 1 || in.Scenes[0] != b.ID {
 		t.Fatal("usage", in, err)
+	}
+	_, restricted, _ := h.operator(t, "projectonly", "projects.read", "projects.link", "projects.manage")
+	for _, change := range []api.ProjectChange{unlink, {Action: "delete", ProjectID: b.ProjectID, Revision: h.area.Revision}} {
+		hidden, err := h.service.Preview(restricted, change)
+		if err != nil || !hidden.Blocked || len(hidden.Scenes) != 0 || !hidden.HiddenReferences || len(hidden.References) != 0 || len(hidden.Removals) != 0 {
+			t.Fatal("restricted preview exposed dependencies or lost the block", hidden, err)
+		}
+		if _, err := h.service.Review(restricted, api.ProjectReview{Change: change, Stamp: hidden.Stamp}); !errors.Is(err, access.ErrConflict) {
+			t.Fatal("confirmation issued for blocked removal", err)
+		}
+		if _, err := h.service.Apply(restricted, api.ApplyProject{Change: change}); !errors.Is(err, access.ErrConflict) {
+			t.Fatal("ignored hidden dependency", err)
+		}
 	}
 	if _, err := h.service.Apply(h.ctx, api.ApplyProject{Change: unlink}); err == nil {
 		t.Fatal("removed an active binding")

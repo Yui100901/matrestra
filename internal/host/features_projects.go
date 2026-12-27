@@ -23,6 +23,8 @@ func projectService(rt access.Runtime) *projects.Service {
 func mountProjects(_ context.Context, r chi.Router, rt access.Runtime, init startup) error {
 	s := projectService(rt)
 	attachProjectCards(s, init.ports)
+	init.related["projects"] = s.RelatedProjects
+	init.search.RegisterNames("projects", s.ProjectNames)
 	init.search.Register("projects", s.FindProjects, "project", "environment")
 	projectshttp.Mount(r, s)
 	return nil
