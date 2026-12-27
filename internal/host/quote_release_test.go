@@ -138,11 +138,11 @@ func (b *buildLab) rates(t *testing.T, profile api.BuildProfile, source string) 
 	}
 	expected := map[string]int64{"source_bytes": archive, "source_files": files, "product_bytes": size, "product_entries": entries}
 	for _, c := range report.Checks {
-		if n, ok := expected[c.Code]; !ok || c.Used == nil || *c.Used != n || c.AtLeast || c.Blocked || *c.Used > c.Limit {
+		if n, ok := expected[c.Code]; !ok || c.Used == nil || *c.Used != n || c.AtLeast || c.Blocked || c.Limit != 0 {
 			t.Fatal("missing or invalid measurement", c.Code)
 		}
 		delete(expected, c.Code)
-		t.Log("preflight", c.Code, *c.Used, "/", c.Limit)
+		t.Log("measurement", c.Code, *c.Used)
 	}
 	lock, err := b.svc.Lock(b.actor, api.RepoRef{ProjectID: b.set.ProjectID, Revision: b.set.Revision})
 	if err != nil || lock.Files == nil || int64(*lock.Files) != files || lock.Bytes != archive || len(lock.Pins) != 1 || lock.Pins[0].Commit != sha {
