@@ -61,6 +61,7 @@ export function PlanFacts({ plan: p }: { plan: DeployPlan }) {
     <div className={s.code}>图 {p.artifact.graphId} v{p.artifact.version} · 运行 {p.artifact.runId}</div>
     <div className={s.code}>封存输入 {p.artifact.inputDigest}</div>
     {p.artifact.pins.map(pin => <div className={s.code} key={pin.alias}>{pin.alias} · {pin.commit}</div>)}
+    <div className={s.code}>变量文件 · {p.target.path}/versions/部署编号/.env，需由服务加载</div>
     <div>{p.target.probe ? '切换后执行健康检查' : '仅核验完整性'}</div>
   </div>
 }

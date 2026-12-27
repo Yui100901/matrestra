@@ -19,6 +19,7 @@ import Runs from '../engine/Runs'
 import { ProjectLink } from './ProjectLink'
 import { ProjectChainsInputs } from './ProjectChainsInputs'
 import { fragment, supported } from './templates'
+import { VariableContext } from './VariableContext'
 import s from '../../patterns/Fields.module.css'
 import c from './ProjectChains.module.css'
 
@@ -96,6 +97,8 @@ function NewChain({ client, scope, project, steps, targetId, profileId, hasRepos
         <Checkbox checked={repo} disabled={busy} onChange={e => checkout(e.target.checked)}>运行时选择仓库提交</Checkbox>
         {!hasRepository && <ProjectLink project={project.id} panel="repos" label="登记项目仓库" />}
       </div>}
+      {build && profileItem && <VariableContext client={client} machine={profileItem.machine} />}
+      {deploy && destination && <VariableContext client={client} machine={destination.machine} deploy />}
       <div className={s.note}>{draft.nodes.map(n => title(n, steps)).join(' → ')}
         {recipe === 'SIMPLE' && <div>无需仓库或服务器，可直接发布并手动运行。打开画布可插入更多步骤。</div>}
         {deploy && <div>执行链只直接部署到测试服务，生产环境请使用生产审批。</div>}

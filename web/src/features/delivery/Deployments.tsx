@@ -14,6 +14,7 @@ import { newRequestId } from '../../api/requestId'
 import DeploymentDetail, { Reconcile, validDeploymentId } from './DeploymentDetail'
 import { machines, version } from './machines'
 import { ArtifactPicker, PlanFacts, Progress, stageName } from './Plans'
+import { VariableContext } from './VariableContext'
 import s from '../../patterns/Fields.module.css'
 
 type TargetProps = { client: Client, detail: ProjectDetail, data: TargetPage, reload: () => void, service?: ProjectService, cancel?: () => void }
@@ -72,6 +73,7 @@ export function Targets({ client, detail, data, reload, service, cancel }: Targe
         }} /></div>
         <label className={s.field}>服务目录<Input aria-label="服务目录" maxLength={40} disabled={!!service} value={draft.service} placeholder="web_app" onChange={e => edit({ ...draft, service: e.target.value })} /></label>
       </div>
+      {selected && <VariableContext client={client} machine={selected.use} deploy />}
       <div className={s.note}>保存只登记目标，不会连接服务器或切换版本。服务目录使用小写字母开头，可含数字与下划线。根路径、生产保护和健康检查由主机策略决定。</div>
       {error && <Alert type="error" title={error} />}
       <div className={s.actions}>

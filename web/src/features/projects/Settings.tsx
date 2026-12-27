@@ -82,13 +82,18 @@ export function Values({ account, client, scope, label }: ScopeProps) {
       <Button type="primary" onClick={() => open()}>新增变量</Button>
     </>}
   </div>}>
-    <div className={s.muted}>构建和部署时自动注入。普通变量为明文，请将密码、密钥和令牌存入凭据库。 <PageLink to="vault" label="管理凭据" /></div>
-    {parked.prompt}
-    {parked.panel}
-    {notice && <Alert type="success" title={notice} />}
-    {!editable && <div className={s.note}>当前范围只读，可查看历史和引用。</div>}
-    {values.length > 0 && <Input placeholder="按名称查找" aria-label="筛选变量" allowClear value={filter} onChange={e => search(e.target.value)} />}
-    {!matches.length && <p className={s.muted}>{values.length ? '没有匹配的变量，请清空筛选。' : '当前范围还没有变量。'}</p>}
+    <div className={s.stack}>
+      <div className={s.actions}>
+        <span className={s.muted}>构建和部署会自动注入普通变量，值以明文显示。密码、密钥和令牌请存入凭据库。</span>
+        <PageLink to="vault" label="管理凭据" />
+      </div>
+      {parked.prompt}
+      {parked.panel}
+      {notice && <Alert type="success" title={notice} />}
+      {!editable && <div className={s.note}>当前范围只读，可查看历史和引用。</div>}
+      {values.length > 0 && <Input placeholder="按名称查找" aria-label="筛选变量" allowClear value={filter} onChange={e => search(e.target.value)} />}
+      {!matches.length && <p className={s.muted}>{values.length ? '没有匹配的变量，请清空筛选。' : '当前范围还没有变量。'}</p>}
+    </div>
     {matches.map(v => <div key={v.id} className={s.row}>
       <div className={s.grow}><strong>{v.name}</strong> · {kinds[v.kind]}
         <div className={s.wrap}>{described(v)}</div>

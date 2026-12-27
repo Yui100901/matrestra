@@ -17,6 +17,7 @@ import { useDraft } from '../../patterns/useDraft'
 import { useNavigation } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import { machines, version } from './machines'
+import { VariableContext } from './VariableContext'
 import s from '../../patterns/Fields.module.css'
 
 const labels: Record<string, string> = { success: '成功', failed: '失败', timeout: '超时', review: '尚未确认' }
@@ -137,6 +138,7 @@ export default function Builds({ client, project, task = '' }: { client: Client,
             }} /></div>
             <div className={s.field}>超时秒数<InputNumber aria-label="构建超时" precision={0} min={1} max={1800} value={draft.timeout} onChange={timeout => edit({ ...draft, timeout: timeout ?? 300 })} /></div>
           </div>
+          {machine && <VariableContext client={client} machine={machine.use} />}
           {!draft.script && !products.length && <div className={s.actions}>
             <Button onClick={() => edit({ ...draft, name: draft.name || '示例静态站点',
               script: "mkdir -p dist\nprintf '%s\\n' '<h1>Matrestra</h1>' > dist/index.html",
