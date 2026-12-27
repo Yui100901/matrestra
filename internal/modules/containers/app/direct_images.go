@@ -17,13 +17,16 @@ type imageManager interface {
 
 func directImage(kind string) bool {
 	switch kind {
-	case "tag", "remove", "push", "pull", "export", "import":
+	case "tag", "untag", "remove", "push", "pull", "export", "import", "deploy":
 		return true
 	}
 	return false
 }
 
 func validImageRequest(in api.ContainerPreview) bool {
+	if in.Kind == "deploy" {
+		return domain.Name.MatchString(in.Name) && !domain.ContainerID.MatchString(in.Name) && domain.Digest(in.Image) && in.Tag == "" && in.ContainerID == "" && in.PackageID == "" && in.Manifest == ""
+	}
 	if in.Name != "" || in.ContainerID != "" {
 		return false
 	}
@@ -37,7 +40,7 @@ func validImageRequest(in api.ContainerPreview) bool {
 		return false
 	}
 	switch in.Kind {
-	case "tag":
+	case "tag", "untag":
 		return engine.ValidImageTag(in.Tag)
 	case "push":
 		return registry.ValidTag(in.Tag)
@@ -51,7 +54,23 @@ func validImageRequest(in api.ContainerPreview) bool {
 // from this preview. A decision can only refer to a saved operation.
 func (s *Service) previewImage(ctx context.Context, c Engine, p Policy, o *operation) error {
 	switch o.Kind {
-	case "tag", "remove":
+	case "deploy":
+		plan, ok := c.(interface {
+			PreviewDeploy(context.Context, engine.Target) (engine.Receipt, error)
+		})
+		if !ok || o.Host.Stage != "test" {
+			return access.ErrDenied
+		}
+		preview, err := plan.PreviewDeploy(ctx, o.target())
+		if err != nil {
+			return err
+		}
+		if preview.Image != o.Image || preview.Configuration == "" {
+			return access.ErrConflict
+		}
+		o.Configuration = preview.Configuration
+		return nil
+	case "tag", "untag", "remove":
 		manager, ok := c.(imageManager)
 		if !ok {
 			return access.ErrInvalid
@@ -120,7 +139,11 @@ func (s *Service) runImage(ctx context.Context, c Engine, o *operation, d dispat
 		return nil, access.ErrDenied
 	}
 	switch o.Kind {
-	case "remove", "tag":
+	case "deploy":
+		if o.Host.Stage != "test" || o.Image != o.Digest {
+			return nil, access.ErrDenied
+		}
+	case "remove", "untag", "tag":
 		manager, ok := c.(imageManager)
 		if !ok || o.Mutation.ID != o.Image || o.Mutation.Tag != o.RegistryTag || o.Mutation.Action != o.Kind {
 			return nil, access.ErrDenied

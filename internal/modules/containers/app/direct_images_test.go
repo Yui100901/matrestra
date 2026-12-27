@@ -13,6 +13,8 @@ func TestDirectImageScope(t *testing.T) {
 	pkg := strings.Repeat("A", 26)
 	for _, v := range []api.ContainerPreview{
 		{Kind: "tag", Image: id, Tag: "project/orders:v2"},
+		{Kind: "untag", Image: id, Tag: "orders:v1"},
+		{Kind: "deploy", Image: id, Name: "orders-test"},
 		{Kind: "remove", Image: id},
 		{Kind: "export", Image: id},
 		{Kind: "import", PackageID: pkg},
@@ -41,6 +43,10 @@ func TestDirectImageScope(t *testing.T) {
 	}
 	for _, v := range []api.ContainerPreview{
 		{Kind: "tag", Image: "repository:latest", Tag: "team/orders:old"},
+		{Kind: "untag", Image: id, Tag: ""},
+		{Kind: "deploy", Image: id, Name: strings.Repeat("a", 64)},
+		{Kind: "deploy", Image: id, Name: "with space"},
+		{Kind: "deploy", Image: id, Name: "ok", Tag: "tag"},
 		{Kind: "tag", Image: id, Tag: "implicit"},
 		{Kind: "push", Image: id, Tag: "other.example/team/orders:bad"},
 		{Kind: "pull", Tag: "unverified"},

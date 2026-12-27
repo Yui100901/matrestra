@@ -173,7 +173,7 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 		call, cancel := context.WithTimeout(ctx, 5*time.Minute)
 		defer cancel()
 		err = s.Connect(call, b.Actor, b.Machine, d.policy, guard, func(c Engine) error {
-			if directImage(o.Kind) {
+			if directImage(o.Kind) && !d.lookup {
 				var err error
 				ciphertext, err = s.runImage(call, c, &o, d, guard)
 				return err

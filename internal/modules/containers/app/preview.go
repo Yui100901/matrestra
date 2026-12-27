@@ -91,6 +91,12 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 		o = newOperation(b, rand.Text(), in.Kind, s.Bus.Now())
 		o.Reason = in.Reason
 		o.Image, o.RegistryTag, o.Manifest = in.Image, in.Tag, in.Manifest
+		if in.Kind == "deploy" {
+			if b.Host.Stage != "test" {
+				return access.ErrDenied
+			}
+			o.Name, o.Digest = in.Name, in.Image
+		}
 		if in.Kind == "import" {
 			src, sealed, err = readPackage(ctx, tx, b, in.PackageID, "export")
 			if err != nil {

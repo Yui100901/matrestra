@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/Yui100901/matrestra/internal/modules/containers/domain"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/Yui100901/matrestra/internal/modules/containers/domain"
 )
 
 func TestLocalImageMutation(t *testing.T) {
@@ -18,6 +20,7 @@ func TestLocalImageMutation(t *testing.T) {
 	const tag = "registry.test:5000/project/orders:v2"
 	var tagged, removed, used, multiple, drift, ignore atomic.Bool
 	var writes atomic.Int32
+	var healthy, volume atomic.Bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "GET" {
 			writes.Add(1)
@@ -31,6 +34,13 @@ func TestLocalImageMutation(t *testing.T) {
 				return
 			}
 			info := ImageInfo{ID: id, OS: "linux", Architecture: "amd64"}
+			if healthy.Load() {
+				info.Config.Entrypoint = []string{"/app"}
+				info.Config.Healthcheck = &domain.Healthcheck{Test: []string{"CMD", "/health"}}
+			}
+			if volume.Load() {
+				info.Config.Volumes = map[string]struct{}{"/data": {}}
+			}
 			if tagged.Load() {
 				info.RepoTags = []string{tag}
 			}
@@ -41,6 +51,14 @@ func TestLocalImageMutation(t *testing.T) {
 				info.RepoDigests = []string{"other@" + domain.Sum(nil)}
 			}
 			json.NewEncoder(w).Encode(info)
+		case "/v1.48/containers/orders/json":
+			w.WriteHeader(404)
+		case "/v1.48/images/" + tag:
+			if r.Method != "DELETE" || r.URL.Query().Get("force") != "false" || r.URL.Query().Get("noprune") != "true" || !multiple.Load() {
+				t.Error("unsafe untag")
+			}
+			tagged.Store(false)
+			json.NewEncoder(w).Encode([]map[string]string{{"Untagged": tag}})
 		case "/v1.48/containers/json":
 			if r.URL.Query().Get("all") != "1" {
 				t.Error("must include stopped containers")
@@ -82,6 +100,19 @@ func TestLocalImageMutation(t *testing.T) {
 			t.Fatal("unsafe tag", v)
 		}
 	}
+	target := Target{Operation: strings.Repeat("B", 26), Name: "orders", Digest: id}
+	if _, err = c.PreviewDeploy(ctx, target); !errors.Is(err, ErrUnsafe) {
+		t.Fatal("missing health check", err)
+	}
+	healthy.Store(true)
+	volume.Store(true)
+	if _, err = c.PreviewDeploy(ctx, target); !errors.Is(err, ErrUnsafe) {
+		t.Fatal("volume accepted", err)
+	}
+	volume.Store(false)
+	if preview, err := c.PreviewDeploy(ctx, target); err != nil || preview.Image != id || preview.Configuration == "" || writes.Load() != 0 {
+		t.Fatal("unverified deploy preview", err)
+	}
 	p, err := c.PlanImage(ctx, id, "tag", tag)
 	if err != nil {
 		t.Fatal(err)
@@ -92,6 +123,26 @@ func TestLocalImageMutation(t *testing.T) {
 	if err = c.ChangeImage(ctx, p); !errors.Is(err, ErrImageChanged) {
 		t.Fatal("unexpected overwrite", err)
 	}
+	if _, err = c.PlanImage(ctx, id, "untag", tag); err == nil {
+		t.Fatal("allowed removal of last tag")
+	}
+	multiple.Store(true)
+	untag, err := c.PlanImage(ctx, id, "untag", tag)
+	if err != nil || untag.Previous != "other:v2" {
+		t.Fatal("retained tag", err)
+	}
+	normal := c.guard
+	c.guard = func(context.Context) error { multiple.Store(false); return nil }
+	if err = c.ChangeImage(ctx, untag); !errors.Is(err, ErrImageChanged) || writes.Load() != 1 {
+		t.Fatal("tag changed while checking lease", err)
+	}
+	c.guard = normal
+	multiple.Store(true)
+	if err = c.ChangeImage(ctx, untag); err != nil || tagged.Load() || removed.Load() {
+		t.Fatal("untag", err)
+	}
+	multiple.Store(false)
+	tagged.Store(true)
 	p, err = c.PlanImage(ctx, id, "remove", "")
 	if err != nil || p.Previous != tag {
 		t.Fatal("missing old tag", err)
@@ -103,7 +154,7 @@ func TestLocalImageMutation(t *testing.T) {
 		}
 		flag.Store(false)
 	}
-	if writes.Load() != 1 {
+	if writes.Load() != 2 {
 		t.Fatal("mutation on stale plan", writes.Load())
 	}
 	ignore.Store(true)

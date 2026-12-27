@@ -1,12 +1,14 @@
 package host
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/containers/domain"
+	docker "github.com/Yui100901/matrestra/internal/modules/containers/engine"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
@@ -62,5 +64,35 @@ func TestContainerDirectImageTransfer(t *testing.T) {
 	}
 	if _, err = h.service.Preview(h.actor, api.ContainerPreview{Target: h.source, Kind: "import", PackageID: prod.ID, Reason: "backflow"}); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("production package leaked", err)
+	}
+}
+
+func (f *dockerFixture) PreviewDeploy(_ context.Context, t docker.Target) (docker.Receipt, error) {
+	if t.Digest != fixtureImage().Pin("linux/amd64").ID || t.Name == "app" {
+		return docker.Receipt{}, docker.ErrConflict
+	}
+	return docker.Receipt{Image: t.Digest, Configuration: domain.Sum([]byte("runtime"))}, nil
+}
+func TestContainerDirectDeploy(t *testing.T) {
+	h := newStagedContainerLab(t, "test", "production")
+	v := api.ContainerPreview{Kind: "deploy", Target: h.destination, Name: "orders", Image: fixtureImage().Pin("linux/amd64").ID, Reason: "deploy"}
+	if _, err := h.service.Preview(h.actor, v); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("production accepted", err)
+	}
+	v.Target = h.source
+	v.Name = "app"
+	if _, err := h.service.Preview(h.actor, v); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("existing container accepted", err)
+	}
+	v.Name = "orders"
+	plan, err := h.service.Preview(h.actor, v)
+	if err != nil || plan.Name != v.Name || plan.Image != v.Image || h.runtime.deployments != 0 {
+		t.Fatal("preview", err)
+	}
+	h.apply(t, plan, h.actor, "execute")
+	h.worker.Cycle(t.Context())
+	done := h.get(t, plan.ID)
+	if done.State != "success" || done.Image != v.Image || done.Health != "healthy" || done.ContainerID == "" || h.runtime.deployments != 1 {
+		t.Fatal("deployment failed", done.State, done.Outcome)
 	}
 }

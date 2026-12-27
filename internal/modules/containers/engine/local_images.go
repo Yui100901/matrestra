@@ -56,9 +56,32 @@ func (c *Client) PlanImage(ctx context.Context, id, action, tag string) (ImageMu
 		return zero, err
 	}
 	plan := ImageMutation{ID: id, Action: action, Tag: tag}
+	slices.Sort(info.RepoTags)
+	slices.Sort(info.RepoDigests)
 	switch action {
 	case "tag":
 		if _, err := c.imageByTag(ctx, tag); err != ErrMissing {
+			return zero, ErrUnsafe
+		}
+	case "untag":
+		if !slices.Contains(info.RepoTags, tag) {
+			return zero, ErrUnsafe
+		}
+		for _, sibling := range info.RepoTags {
+			if sibling != tag && ValidImageTag(sibling) {
+				plan.Previous = sibling
+				break
+			}
+		}
+		if plan.Previous == "" {
+			return zero, ErrUnsafe
+		}
+		selected, err := c.imageByTag(ctx, tag)
+		if err != nil || selected.ID != id {
+			return zero, ErrUnsafe
+		}
+		slices.Sort(selected.RepoTags)
+		if !slices.Equal(info.RepoTags, selected.RepoTags) {
 			return zero, ErrUnsafe
 		}
 	case "remove":
@@ -81,8 +104,6 @@ func (c *Client) PlanImage(ctx context.Context, id, action, tag string) (ImageMu
 	default:
 		return zero, ErrUnsafe
 	}
-	slices.Sort(info.RepoTags)
-	slices.Sort(info.RepoDigests)
 	raw, err := json.Marshal([]any{info.RepoTags, info.RepoDigests})
 	if err != nil {
 		return zero, err
@@ -105,6 +126,40 @@ func (c *Client) ChangeImage(ctx context.Context, plan ImageMutation) error {
 			return err
 		}
 		if info, err := c.imageByTag(ctx, plan.Tag); err != nil || info.ID != plan.ID {
+			return ErrReply
+		}
+	case "untag":
+		// Docker only accepts a mutable name for untag. Repeat the comparison
+		// after the lease/permission check, immediately before DELETE. The worker
+		// holds the engine lock. Never fall back to deleting by ID or forcing.
+		checked := *c
+		checked.guard = func(ctx context.Context) error {
+			if err := c.guard(ctx); err != nil {
+				return err
+			}
+			current, err := c.PlanImage(ctx, plan.ID, plan.Action, plan.Tag)
+			if err != nil || current != plan {
+				return ErrImageChanged
+			}
+			return nil
+		}
+		var result []struct{ Deleted, Untagged string }
+		if err = checked.change(ctx, "DELETE", "/images/"+plan.Tag+"?force=false&noprune=true", nil, &result); err != nil {
+			return err
+		}
+		if len(result) == 0 {
+			return ErrReply
+		}
+		for _, item := range result {
+			if item.Deleted != "" || item.Untagged == "" {
+				return ErrReply
+			}
+		}
+		after, err := c.InspectImage(ctx, plan.ID)
+		if err != nil || !slices.Contains(after.RepoTags, plan.Previous) || slices.Contains(after.RepoTags, plan.Tag) {
+			return ErrReply
+		}
+		if _, err = c.imageByTag(ctx, plan.Tag); err != ErrMissing {
 			return ErrReply
 		}
 	case "remove":

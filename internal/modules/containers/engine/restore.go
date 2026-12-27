@@ -259,22 +259,40 @@ func (c *Client) Reconcile(ctx context.Context, t Target, data []byte) (Receipt,
 	return c.healthy(ctx, a, "")
 }
 
-func (c *Client) Deploy(ctx context.Context, t Target, lookup bool) (Receipt, error) {
+func (c *Client) deployment(ctx context.Context, t Target) (application, error) {
 	if !t.valid() {
-		return Receipt{}, ErrConflict
+		return application{}, ErrConflict
 	}
 	img, err := c.InspectImage(ctx, t.Digest)
 	if err != nil {
-		return Receipt{}, err
+		return application{}, err
 	}
 	r := img.Config.Runtime
 	if len(r.Labels) == 0 {
 		r.Labels = nil
 	}
 	if !r.Valid() || len(img.Config.Volumes) > 0 {
-		return Receipt{}, ErrUnsafe
+		return application{}, ErrUnsafe
 	}
-	a := application{Target: t, image: t.Digest, content: t.Digest, runtime: r}
+	return application{Target: t, image: t.Digest, content: t.Digest, runtime: r}, nil
+}
+
+func (c *Client) PreviewDeploy(ctx context.Context, t Target) (Receipt, error) {
+	a, err := c.deployment(ctx, t)
+	if err != nil {
+		return Receipt{}, err
+	}
+	if err = c.free(ctx, a); err != nil {
+		return Receipt{}, err
+	}
+	return Receipt{Image: a.image, Configuration: fingerprint(a.runtime)}, nil
+}
+
+func (c *Client) Deploy(ctx context.Context, t Target, lookup bool) (Receipt, error) {
+	a, err := c.deployment(ctx, t)
+	if err != nil {
+		return Receipt{}, err
+	}
 	if lookup {
 		return c.healthy(ctx, a, "")
 	}
