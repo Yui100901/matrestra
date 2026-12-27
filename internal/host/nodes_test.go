@@ -152,6 +152,13 @@ func TestInventoryVersionPinningAndStableTargets(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	checkCatalogName(out.Name)
+	if rows, err := s.History(reader, api.NodeRef{ID: v.ID}); err != nil || len(rows) != 2 || rows[0].Revision != 2 ||
+		rows[0].Endpoints != 2 || rows[0].Version != 2 || rows[1].Version != 1 || rows[0].ChangedAt < rows[1].ChangedAt {
+		t.Fatal("revision summary", rows, err)
+	}
+	if rows, err := s.History(reader, api.NodeRef{ID: hidden.ID}); !errors.Is(err, access.ErrDenied) || len(rows) != 0 {
+		t.Fatal("ungranted revision summary", err)
+	}
 	if _, err := s.Save(writer, api.SaveNode{Change: c, Token: token.Token}); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("stale node", err)
 	}
@@ -175,7 +182,7 @@ func TestInventoryVersionPinningAndStableTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 	retire := api.NodeChange{Action: "retire", ID: v.ID, Revision: out.Revision}
-	if p, err := s.Preview(writer, retire); err != nil || !p.Referenced {
+	if p, err := s.Preview(writer, retire); err != nil || !p.Referenced || !p.CatalogReference || len(p.Groups) != 0 {
 		t.Fatal("impact", err)
 	}
 	if _, err := s.Review(writer, api.NodeReview{Change: retire}); !errors.Is(err, access.ErrConflict) {
@@ -207,6 +214,9 @@ func TestInventoryVersionPinningAndStableTargets(t *testing.T) {
 	checkCatalogName("")
 	if _, err := s.Detail(reader, api.NodeRef{ID: v.ID}); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("retired detail", err)
+	}
+	if rows, err := s.History(reader, api.NodeRef{ID: v.ID}); !errors.Is(err, access.ErrDenied) || len(rows) != 0 {
+		t.Fatal("retired revision summary", err)
 	}
 	h.activate(t, "nodes", false)
 	if _, err := s.List(writer); !errors.Is(err, access.ErrDenied) {

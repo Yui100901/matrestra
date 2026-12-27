@@ -1619,6 +1619,8 @@ export interface SSHVerification {
   revision: number;
 }
 export interface SSHDetail {
+  staleCredential?: boolean;
+  referenceReady?: boolean;
   probeStatus?: string;
   probedAt?: number;
   actions: Array<string>;
@@ -1627,6 +1629,13 @@ export interface SSHDetail {
 }
 export interface NodeRef {
   id: string;
+}
+export interface SSHStatus {
+  nodeId: string;
+  nodeRevision: number;
+  state: string;
+  probeStatus?: string;
+  probedAt?: number;
 }
 export interface SSHResult {
   status: string;
@@ -3030,6 +3039,7 @@ export interface NodeSchema {
   actions: Array<ActionSpec>;
 }
 export interface NodeType {
+  builtin?: boolean;
   id: string;
   name: string;
   kind: string;
@@ -3067,6 +3077,18 @@ export interface NodeDetail {
   endpoints: Array<NodeEndpoint>;
   schema: NodeSchema;
 }
+export interface NodeRevision {
+  revision: number;
+  version: number;
+  endpoints: number;
+  changedAt: number;
+}
+export interface NodeGroupEffect {
+  id: string;
+  name: string;
+  revision: number;
+  snapshots: number;
+}
 export interface NodeImpact {
   current: NodeDetail | null;
   breaking: Array<string>;
@@ -3074,6 +3096,8 @@ export interface NodeImpact {
   frozen: boolean;
   requiresConfirmation: boolean;
   requiresProof: boolean;
+  catalogReference?: boolean;
+  groups?: Array<NodeGroupEffect>;
 }
 export interface NodeChange {
   action: string;
@@ -3962,6 +3986,7 @@ export interface Requests {
   serviceApply: ServiceApply;
   serviceProbe: ServiceRef;
   sshDetail: NodeRef;
+  sshStatuses: undefined;
   sshObserve: SSHRef;
   sshReview: SSHReview;
   sshApply: SSHApply;
@@ -4067,6 +4092,7 @@ export interface Requests {
   nodePublish: PublishNodeType;
   nodeList: undefined;
   nodeDetail: NodeRef;
+  nodeHistory: NodeRef;
   nodePreview: NodeChange;
   nodeReview: NodeReview;
   nodeSave: SaveNode;
@@ -4268,6 +4294,7 @@ export interface Responses {
   serviceApply: ServicePolicy;
   serviceProbe: ServiceDetail;
   sshDetail: SSHDetail;
+  sshStatuses: Array<SSHStatus>;
   sshObserve: SSHResult;
   sshReview: Ticket;
   sshApply: SSHBinding;
@@ -4373,6 +4400,7 @@ export interface Responses {
   nodePublish: NodeType;
   nodeList: Array<Node>;
   nodeDetail: NodeDetail;
+  nodeHistory: Array<NodeRevision>;
   nodePreview: NodeImpact;
   nodeReview: Ticket;
   nodeSave: Node;
@@ -4574,6 +4602,7 @@ export const endpoints = {
   serviceApply: { method: "POST", path: "/api/v1/services/apply" }, // ServicePolicy
   serviceProbe: { method: "POST", path: "/api/v1/services/probe" }, // ServiceDetail
   sshDetail: { method: "POST", path: "/api/v1/ssh/detail" }, // SSHDetail
+  sshStatuses: { method: "GET", path: "/api/v1/ssh/statuses" }, // Array<SSHStatus>
   sshObserve: { method: "POST", path: "/api/v1/ssh/observe" }, // SSHResult
   sshReview: { method: "POST", path: "/api/v1/ssh/review" }, // Ticket
   sshApply: { method: "POST", path: "/api/v1/ssh/apply" }, // SSHBinding
@@ -4679,6 +4708,7 @@ export const endpoints = {
   nodePublish: { method: "POST", path: "/api/v1/nodes/types/publish" }, // NodeType
   nodeList: { method: "GET", path: "/api/v1/nodes" }, // Array<Node>
   nodeDetail: { method: "POST", path: "/api/v1/nodes/detail" }, // NodeDetail
+  nodeHistory: { method: "POST", path: "/api/v1/nodes/history" }, // Array<NodeRevision>
   nodePreview: { method: "POST", path: "/api/v1/nodes/preview" }, // NodeImpact
   nodeReview: { method: "POST", path: "/api/v1/nodes/review" }, // Ticket
   nodeSave: { method: "POST", path: "/api/v1/nodes/save" }, // Node

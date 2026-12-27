@@ -9,6 +9,28 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
+// ConnectionVersions is for the host's connection adapter only. Historical
+// status must expire on rotation or suspension even for a read-only viewer.
+// This is not an authorization check. Use Resolve again for each operation.
+func (s *Service) ConnectionVersions(ctx context.Context, tx *sql.Tx, space, credential string) (map[string]int64, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id,version FROM vault_credentials
+ WHERE space_id=? AND purpose='connection' AND state='active' AND (?='' OR id=?)`, space, credential, credential)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	current := map[string]int64{}
+	for rows.Next() {
+		var id string
+		var version int64
+		if err := rows.Scan(&id, &version); err != nil {
+			return nil, err
+		}
+		current[id] = version
+	}
+	return current, rows.Err()
+}
+
 // Resolve returns one live consumer reference for the recorded actor. A
 // reference granted to the person configuring a module never transfers.
 func (s *Service) Resolve(ctx context.Context, tx *sql.Tx, a access.Subject, credential string, in api.VaultUse) (api.VaultUse, error) {

@@ -80,7 +80,7 @@ func registerSSH(t *testing.T, h *roleLab, member api.Member, actor context.Cont
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &sshLab{roleLab: h, actor: actor, user: member, svc: &sshapp.Service{Runtime: h.runtime(), Resolve: inventory.Resolve, Vault: v}, secrets: v}
+	r := &sshLab{roleLab: h, actor: actor, user: member, svc: &sshapp.Service{Runtime: h.runtime(), Resolve: inventory.Resolve, Inventory: inventory.Inventory, Vault: v}, secrets: v}
 	r.config = api.SSHConfig{EndpointID: node.Endpoints[0].ID, Method: "password", User: user}
 	r.binding.SSHRef = api.SSHRef{NodeID: n.ID, NodeRevision: n.Revision}
 	r.changeSecret(t, api.VaultChange{Action: "create", Name: "受控连接" + alias, Purpose: "connection"}, password)
@@ -209,9 +209,24 @@ func TestHostSSHAdmissionAndRotation(t *testing.T) {
 		if err != nil || item.ProbeStatus != status || (item.ProbedAt > 0) != (status != "") {
 			t.Fatal("last explicit probe", item.ProbeStatus, item.ProbedAt, err)
 		}
+		rows, err := r.svc.Statuses(reader)
+		if err != nil || len(rows) != 1 || rows[0].NodeID != r.binding.NodeID || rows[0].State != item.Binding.State ||
+			rows[0].ProbeStatus != status || rows[0].ProbedAt != item.ProbedAt {
+			t.Fatal("batch status disagrees with detail", rows, err)
+		}
 	}
 	r.observe(t, first)
 	checkProbe("")
+	if d, err := r.svc.Detail(reader, api.NodeRef{ID: r.binding.NodeID}); err != nil || d.ReferenceReady {
+		t.Fatal("reference transferred to reader", err)
+	}
+	if d, err := r.svc.Detail(r.actor, api.NodeRef{ID: r.binding.NodeID}); err != nil || !d.ReferenceReady {
+		t.Fatal("own reference unavailable", err)
+	}
+	if _, err := r.svc.Review(r.actor, api.SSHReview{Change: api.SSHChange{SSHRef: r.binding.SSHRef,
+		Action: "configure", Config: r.config}, Proof: operatorProof()}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("accepted duplicate configuration", err)
+	}
 	if _, err := r.svc.Probe(r.actor, r.binding.SSHRef); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("untrusted", err)
 	}
@@ -237,6 +252,9 @@ func TestHostSSHAdmissionAndRotation(t *testing.T) {
 		t.Fatal("apply accepted configuration during host verification", err)
 	}
 	r.applySSH(t, trust)
+	if _, err := r.svc.Review(r.actor, api.SSHReview{Change: trust, Proof: operatorProof()}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("stale trust request", err)
+	}
 	if _, err := r.svc.Probe(reader, r.binding.SSHRef); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("reused another member's credential", err)
 	}
@@ -279,6 +297,14 @@ func TestHostSSHAdmissionAndRotation(t *testing.T) {
 	checkProbe("authentication_failed")
 	old := r.binding
 	r.changeSecret(t, api.VaultChange{Action: "rotate"}, next)
+	if d, err := r.svc.Detail(r.actor, api.NodeRef{ID: old.NodeID}); err != nil || !d.StaleCredential ||
+		d.ProbeStatus != "" || d.ProbedAt != 0 || d.ReferenceReady {
+		t.Fatal("kept verification after rotation", err)
+	}
+	if rows, err := r.svc.Statuses(reader); err != nil || len(rows) != 1 || rows[0].ProbeStatus != "" ||
+		rows[0].ProbedAt != 0 || rows[0].State != "credential_expired" {
+		t.Fatal("list kept verification after rotation", err)
+	}
 	if _, err := r.svc.Probe(r.actor, old.SSHRef); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("old version", err)
 	}

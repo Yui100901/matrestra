@@ -21,6 +21,7 @@ export function vaultPath(source: URLSearchParams, credential?: string, assign =
   if (assign) {
     query.set('section', 'assign')
     if (credential && targetParam(source, 'credential') === credential) query.set('from', 'detail')
+    else if (query.has('node') && query.has('endpoint') && targetParam(source, 'from') === 'ssh') query.set('from', 'ssh')
   }
   return '/console/vault' + (query.size ? '?' + query : '')
 }

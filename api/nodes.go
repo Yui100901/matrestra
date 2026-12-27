@@ -37,6 +37,7 @@ type NodeSchema struct {
 	Actions    []ActionSpec `json:"actions"`
 }
 type NodeType struct {
+	Builtin bool       `json:"builtin,omitempty"`
 	ID      string     `json:"id"`
 	Name    string     `json:"name"`
 	Kind    string     `json:"kind"`
@@ -97,7 +98,21 @@ type NodeImpact struct {
 	RequiresConfirmation bool        `json:"requiresConfirmation"`
 	// Deprecated: clients that gate the Review call on requiresProof need
 	// a ticket for the same changes. Node edits never request identity.
-	RequiresProof bool `json:"requiresProof"`
+	RequiresProof    bool              `json:"requiresProof"`
+	CatalogReference bool              `json:"catalogReference,omitempty"`
+	Groups           []NodeGroupEffect `json:"groups,omitempty"`
+}
+type NodeGroupEffect struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Revision  int64  `json:"revision"`
+	Snapshots int    `json:"snapshots"`
+}
+type NodeRevision struct {
+	Revision  int64 `json:"revision"`
+	Version   int64 `json:"version"`
+	Endpoints int   `json:"endpoints"`
+	ChangedAt int64 `json:"changedAt"`
 }
 type NodeReview struct {
 	Change NodeChange `json:"change"`

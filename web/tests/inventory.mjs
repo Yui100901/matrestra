@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { launch, withHost } from './runtime.mjs'
 import { checkIntake } from './node-intake.mjs'
+import { checkNodeDirectory } from './node-directory.mjs'
+import { checkBuiltinServer } from './builtin-server.mjs'
 import { nodeSaves } from './node-saves.mjs'
 import { typeDraft } from '../src/features/inventory/typeDraft.ts'
 import { acknowledge, api, apply, assign, bootstrap, button, check, choose, enable, field, identifier, member, noOverflow, text, verifyCopy } from './live.mjs'
@@ -267,7 +269,12 @@ try {
     await button(editor, '删除节点').click()
     await acknowledge(editor, '/nodes/review')
     await text(editor, '已删除 退场设备 · 修订 2').waitFor()
+    await field(editor, '搜索节点').waitFor()
+    assert.equal(new URL(editor.url()).searchParams.has('node'), false)
+    assert.equal(await text(editor, retired.name).count(), 0)
+    await editor.goto(url + '/console/nodes?node=' + retired.id)
     await text(editor, '原节点不可用或无详情权限').waitFor()
+    assert.equal(await button(editor, '编辑节点').count(), 0)
     await editor.goto(url + '/console/catalog')
     await editor.getByRole('button', { name: /筛选条件（已选 0 项）/ }).click()
     await check(editor, '包含已删除').check()
@@ -354,6 +361,8 @@ try {
     console.log('Typed publication, endpoint editing, independent review, stale snapshots, scoped export and 320 px UI passed')
   }, run => run('setup-code'), 'inventory')
   await checkIntake(browser)
+  await checkBuiltinServer(browser)
+  await checkNodeDirectory(browser)
   await nodeSaves(browser)
 } finally {
   await browser.close()

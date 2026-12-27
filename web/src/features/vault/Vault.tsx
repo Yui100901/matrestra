@@ -15,7 +15,7 @@ import Sensitive from '../../patterns/Sensitive'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { CredentialDetail, CredentialList, vaultPath } from './Credentials'
-import Targets from './Targets'
+import Targets, { ConnectionReturn } from './Targets'
 import CredentialFile, { maxBytes } from './CredentialFile'
 import { kinds, options, purposes, states } from './labels'
 import s from '../../patterns/Fields.module.css'
@@ -123,7 +123,7 @@ export default function Vault({ client, account, interrupted = false }: Context)
     const result = await client.call('vaultApply', { change, token, value: secret })
     const notice = labels[change.action] + '成功 · ' + result.name + ' · v' + result.version
     edit(undefined)
-    if (change.action === 'attach' && returnPath === '/console/vault' && targetParam(params, 'from') === 'detail') {
+    if (change.action === 'attach' && returnPath === '/console/vault' && ['detail', 'ssh'].includes(targetParam(params, 'from') ?? '')) {
       void message.success(notice)
       finishAssignment(true)
       return
@@ -208,6 +208,7 @@ export default function Vault({ client, account, interrupted = false }: Context)
         {!invalid && !id && <Button type="primary" disabled={blocked} icon={<PlusOutlined aria-hidden="true" />}
           onClick={() => start(command('create'))}>新建凭据</Button>}
       </div>} />
+    {!invalid && !id && !draft && <ConnectionReturn account={account} client={client} />}
     {(!draft || assigning) && error && <Alert type="error" showIcon title={error}
       action={<Button disabled={busy} onClick={() => { fail(''); reload() }}>重新加载</Button>} />}
     {notice && <Alert type="success" showIcon title={notice} />}
