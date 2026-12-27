@@ -1,11 +1,24 @@
 import { useState } from 'react'
-import { Input, Pagination } from 'antd'
+import { App, Input, Pagination } from 'antd'
 import { SearchOutlined } from '@ant-design/icons'
 import { useListPosition } from '../../patterns/visits'
 import { useNavigation } from '../../patterns/Navigation'
+import type { Context } from './Workspace'
 import s from './account.module.css'
 
 const size = 8
+
+// A successful directory write needs fresh account and directory reads,
+// not a new workspace. Keep visit memory only while /me reports the same
+// session and space. Expiry or an identity change still clears it all.
+export function useDirectoryContext(context: Context): Context {
+  const { message } = App.useApp()
+  return { ...context, refresh(notice) {
+    if (context.client.signal.aborted) return
+    if (notice) void message.success(notice)
+    context.refreshAccess()
+  } }
+}
 
 // Keep search and position in this visit only. Recompute the last page from
 // the current authorized rows, including after a rename or access change.

@@ -9,7 +9,7 @@ import { useAction } from '../../patterns/useAction'
 import { useQuery } from '../../patterns/useQuery'
 import type { CreateSpace, Space } from '../../api/generated'
 import { Rename } from './Maintenance'
-import { useDirectoryPage } from './directoryPage'
+import { useDirectoryContext, useDirectoryPage } from './directoryPage'
 import MemberState from './MemberState'
 import { matchesMember } from './member'
 import type { Context } from './Workspace'
@@ -106,7 +106,8 @@ function SpaceView({ client, account, refresh, space, accessCheck, reconnect }: 
   </>
 }
 
-export default function Spaces(props: Context) {
+export default function Spaces(context: Context) {
+  const props = useDirectoryContext(context)
   const { params } = useNavigation()
   const ids = params.getAll('space')
   if (!ids.length) return <SpaceList {...props} />

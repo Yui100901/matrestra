@@ -10,7 +10,7 @@ import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
 import { useRead } from '../../patterns/useRead'
 import { Rename, ResetPassword } from './Maintenance'
-import { useDirectoryPage } from './directoryPage'
+import { useDirectoryContext, useDirectoryPage } from './directoryPage'
 import MemberAccess from './MemberAccess'
 import MemberState from './MemberState'
 import { canInspect, matchesMember } from './member'
@@ -153,7 +153,8 @@ function Profile(props: Person) {
   </>
 }
 
-export default function Members(props: Context) {
+export default function Members(context: Context) {
+  const props = useDirectoryContext(context)
   const { params } = useNavigation()
   const ids = params.getAll('member')
   const { client, account, reconnect, accessCheck } = props
