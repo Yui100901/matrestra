@@ -9,6 +9,7 @@ type GraphActivity struct {
 	StartedAt int64  `json:"startedAt"`
 }
 type GraphSummary struct {
+	ProjectID         string         `json:"projectId,omitempty"`
 	PublishedRevision int64          `json:"publishedRevision,omitempty"`
 	Recent            *GraphActivity `json:"recent,omitempty"`
 	ID                string         `json:"id"`
@@ -17,6 +18,7 @@ type GraphSummary struct {
 	Latest            int64          `json:"latest"`
 }
 type SaveGraph struct {
+	ProjectID string     `json:"projectId,omitempty"`
 	RequestID string     `json:"requestId,omitempty"`
 	ID        string     `json:"id"`
 	Name      string     `json:"name"`

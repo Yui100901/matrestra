@@ -72,19 +72,28 @@ func (s *Service) saveGraph(ctx context.Context, tx *sql.Tx, a access.Subject, i
 		if err := s.Check(ctx, tx, "engine.create"); err != nil {
 			return err
 		}
+		if in.ProjectID != "" {
+			if s.CheckProject == nil {
+				return access.ErrDenied
+			}
+			if err := s.CheckProject(ctx, tx, a, in.ProjectID, true); err != nil {
+				return err
+			}
+			out.ProjectID = in.ProjectID
+		}
 		// A lost reply must not turn one create into another draft. The
 		// caller still needs current create authority on every attempt.
 		out.ID, err = access.CreationID(a, "engine.create", in.RequestID)
 		if err != nil {
 			return err
 		}
-		err = tx.QueryRowContext(ctx, `INSERT INTO engine_graphs(space_id,id,name,revision,draft)
- VALUES(?,?,?,1,?) ON CONFLICT(space_id,id) DO NOTHING RETURNING id`, a.Space, out.ID, out.Name, raw).Scan(&out.ID)
+		err = tx.QueryRowContext(ctx, `INSERT INTO engine_graphs(space_id,id,name,revision,draft,project_id)
+ VALUES(?,?,?,1,?,?) ON CONFLICT(space_id,id) DO NOTHING RETURNING id`, a.Space, out.ID, out.Name, raw, out.ProjectID).Scan(&out.ID)
 		if err == sql.ErrNoRows {
 			return access.ErrConflict
 		}
 	} else {
-		if in.RequestID != "" {
+		if in.RequestID != "" || in.ProjectID != "" {
 			return access.ErrInvalid
 		}
 		if err := s.Demand(ctx, tx, "engine.edit", contract.Scope(in.ID)); err != nil {
@@ -161,7 +170,7 @@ func (s *Service) Preview(ctx context.Context, in api.SaveGraph) (api.GraphPrevi
 // PreviewDraft is read-only and does not persist a candidate graph.
 func (s *Service) PreviewDraft(ctx context.Context, tx *sql.Tx, a access.Subject, in api.SaveGraph) (api.GraphPreview, error) {
 	var out api.GraphPreview
-	if in.RequestID != "" {
+	if in.RequestID != "" || in.ProjectID != "" {
 		return out, access.ErrInvalid
 	}
 	if _, err := s.previewBase(ctx, tx, a, in.ID, in.Revision); err != nil {

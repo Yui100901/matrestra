@@ -16,4 +16,5 @@ func attachRules(s *graphs.Service, init startup) {
 	project := projectService(s.Runtime)
 	s.Automation = project.RequireUse
 	s.ResolveSetting = project.ResolveSetting
+	s.CheckProject = project.CheckGraphProject
 }
