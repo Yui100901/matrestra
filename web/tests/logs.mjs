@@ -1,4 +1,5 @@
 import { searchSources } from './log-source-search.mjs'
+import { scope } from '../src/features/logs/sources.ts'
 import { registeredRuns } from './log-registered-runs.mjs'
 import { monitorSaves } from './monitor-saves.mjs'
 import assert from 'node:assert/strict'
@@ -7,6 +8,21 @@ import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { launch, withHost } from './runtime.mjs'
 import { acknowledge, api, assign, bootstrap, box, button, choose, enable, field, identifier, member, noOverflow, settledDialog, text, verifyCopy } from './live.mjs'
+
+// Only exact project, target and selector matches can open a runtime log.
+{
+  const journal = { kind: 'journal', target: 'server', selector: 'web@1.service' }
+  const container = { kind: 'container', target: 'dest', selector: 'name:web', projectId: 'app' }
+  const match = query => scope(new URLSearchParams(query), [journal, container])
+  assert.equal(match('node=server&unit=web%401.service').source, journal)
+  assert.equal(match('project=app&target=dest&container=web').source, container)
+  assert.equal(match('project=other&target=dest&container=web').source, undefined)
+  assert.equal(match('node=server&unit=web.service').preset.selector, 'web.service')
+  for (const query of ['node=server&unit=*.service', 'node=server&unit=web.service&unit=test.service',
+    'project=app&target=dest&container=../web', 'service=bad&unit=web.service', 'target=dest&container=web']) {
+    assert.equal(match(query).missing, true)
+  }
+}
 
 async function graphRun(page, url, name) {
   const draft = {
@@ -326,6 +342,10 @@ try {
     await button(page, '跟随日志').click()
     await page.getByText(/正在从上次位置重连/).waitFor()
     await records.getByText(/status=200/).nth(1).waitFor()
+    await choose(page, '按日志级别筛选', '错误')
+    await records.getByText(/当前窗口没有/).waitFor()
+    await button(page, '重置范围').click()
+    await records.getByText(/status=200/).nth(1).waitFor()
     await field(page, '筛选日志').fill('good')
     await button(page, '重新订阅').click()
     await records.getByText(/status=200/).nth(1).waitFor()
@@ -333,8 +353,8 @@ try {
     const data = readFileSync(await file.path(), 'utf8')
     assert.equal(data.split('\n').length, 2)
     assert.ok(data.includes('status=200') && !data.includes('secret body') && !data.includes('/health'))
-    await other.goto(url + '/console/logs')
-    await button(other, '查看日志').click()
+    const active = (await api(page, url, 'logs')).items[0]
+    await other.goto(url + '/console/logs?source=' + active.id + '&open=1')
     await other.getByText(/status=200/).first().waitFor()
     assert.equal(await button(other, '导出窗口').count(), 0)
     assert.equal(await field(other, '筛选日志').count(), 0)

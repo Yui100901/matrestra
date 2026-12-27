@@ -3,7 +3,7 @@ import type { LogSummary } from '../../api/generated'
 import CopyableID from '../../patterns/CopyableID'
 import { PageLink } from '../../patterns/Navigation'
 import ResourceName from '../../patterns/ResourceName'
-import { labels } from './sources'
+import { labels, locationName, named } from './sources'
 import { SavedRun, useSavedRuns } from './RunTarget'
 import type { Context } from '../account/Workspace'
 import s from '../../patterns/Fields.module.css'
@@ -24,11 +24,12 @@ export function Activity({ item, detail }: { item: LogSummary; detail?: boolean 
   const color = state === 'ok' ? 'green' : ['pending', 'disabled'].includes(state) ? undefined : 'orange'
   return <>
     <div className={s.actions}>
+      {item.follow && <Tag color="blue">后台自动采集</Tag>}
       <Tag color={color}>{collection[state] ?? '待核对'}</Tag>
       {item.collectedAt && <span className={s.muted}>最近采集 {when(item.collectedAt)}</span>}
       {item.attemptedAt && state !== 'ok' && <span className={s.muted}>最近尝试 {when(item.attemptedAt)}</span>}
     </div>
-    {detail && hint[state] && <div className={s.muted}>{hint[state]}</div>}
+    {detail && hint[state] && <div className={s.muted}>{state === 'pending' && item.follow ? '等待后台首次采集。' : hint[state]}</div>}
   </>
 }
 
@@ -37,7 +38,11 @@ export function Description({ item, batch, detail }: {
 }) {
   return <div className={s.grow}>
     {detail ? <strong>{item.name}</strong> : <ResourceName to="logs" name={item.name} params={{ source: item.id }} />} · {labels[item.kind]}
-    <div className={s.code}>{item.target} {item.selector}</div>
+    {item.selector && <div className={s.code}>
+      {item.kind === 'container' && (named(item.selector) ? '跟随同名容器 · ' : '固定容器 · ')}
+      {locationName(item.selector)}
+    </div>}
+    <div className={s.muted}>目标 <CopyableID value={item.target} label="复制采集目标编号" /></div>
     {item.kind === 'task' && <SavedRun target={item.target} batch={batch} />}
     {item.kind === 'device' && item.available && item.canFilter && <div>执行图引用 <CopyableID value={item.id + '@' + item.revision} label="复制日志源及修订" />
       {item.notifyCollector && <Tag>采集人接收通知</Tag>}</div>}
@@ -51,6 +56,7 @@ export function SourceDetail({ item, client, account }: Pick<Context, 'client' |
     <div className={s.row}><Description item={item} batch={batch} detail /></div>
     <div className={s.actions}>
       日志源 <CopyableID value={item.id} label="复制日志源编号" /> · 修订 {item.revision}
+      {item.projectId && item.deploymentId && <PageLink to="projects" params={{ project: item.projectId, tab: 'delivery', panel: 'services' }} label="项目服务" />}
       {item.kind === 'service' && item.collectionState !== 'unavailable' && account.scoped.includes('services.read') &&
         <PageLink to="services" params={{ service: item.target }} label="查看服务" />}
     </div>

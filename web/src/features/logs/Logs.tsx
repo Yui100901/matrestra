@@ -1,9 +1,11 @@
-import { useState } from 'react'
-import { Alert, Button, Checkbox, Input, Select, Switch } from 'antd'
+import { useEffect, useRef, useState } from 'react'
+import { Alert, Button, Checkbox, Input, Segmented, Select, Switch } from 'antd'
 import Directory from './Directory'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
-import { labels, scope } from './sources'
-import { SourceDetail } from './Source'
+import { has } from '../inventory/labels'
+import UnitPicker from './UnitPicker'
+import { labels, scope, locationName, named, validContainerName, validUnit } from './sources'
+import { Activity, SourceDetail } from './Source'
 import type { LogSource, LogSummary } from '../../api/generated'
 import NextStep from '../../patterns/NextStep'
 import { LoadState, PageHeader, Panel } from '../../ui'
@@ -21,6 +23,14 @@ import s from '../../patterns/Fields.module.css'
 const picks: Record<string, string> = { file: '/var/log/app/main.log', journal: 'example.service', device: '日志事件键，例如 log', container: '完整容器 ID' }
 const fresh = (): LogSource => ({ id: '', revision: 0, name: '', kind: 'service', target: '', selector: '', enabled: false })
 
+function DescriptionBar({ item }: { item: LogSummary }) {
+  return <div className={s.actions}>
+    <strong>{labels[item.kind]}</strong>
+    {item.selector && <span className={s.code}>{locationName(item.selector)}</span>}
+    <Activity item={item} />
+  </div>
+}
+
 export default function Logs({ account, client }: Context) {
   const { params, returnPath } = useNavigation()
   const create = account.permissions.includes('logs.create')
@@ -29,11 +39,17 @@ export default function Logs({ account, client }: Context) {
   const { busy, run, error, clear } = useAction()
   const [draft, edit] = useState<LogSource>()
   const [reading, watch] = useState<Pick<LogSummary, 'id' | 'revision'>>()
-  const { items, source, title, missing } = scope(params, list.data?.items ?? [])
+  const { items, source, title, missing, preset } = scope(params, list.data?.items ?? [])
   const shortcut = items.find(v => v.id === reading?.id)
   const detail = source ?? shortcut
   const viewing = detail?.available && detail.id === reading?.id && detail.revision === reading.revision
   const scoped = !!title || params.has('source') || missing
+  const opened = useRef(false)
+  useEffect(() => {
+    if (opened.current || !list.data) return
+    opened.current = true
+    if (source?.available && params.get('open') === '1') watch({ id: source.id, revision: source.revision })
+  }, [list.data, params, source])
   function view(item: LogSummary) {
     watch({ id: item.id, revision: item.revision })
     report('')
@@ -47,18 +63,40 @@ export default function Logs({ account, client }: Context) {
   const [status, report] = useState('')
   useDraft(!!draft)
   function start(v: LogSource) {
-    const { id, revision, name, kind, target, selector, enabled } = v
+    const { id, revision, name, kind, target, selector, enabled, follow, projectId, deploymentId, deploymentRevision } = v
     clear()
     watch(undefined)
     report('')
-    edit({ id, revision, name, kind, target, selector, enabled })
+    edit({ id, revision, name, kind, target, selector, enabled, follow, projectId, deploymentId, deploymentRevision })
+  }
+  function createSource(kind = preset?.kind ?? 'service') {
+    const v = { ...fresh(), kind }
+    if (preset && kind === preset.kind) {
+      v.target = preset.target
+      v.selector = preset.selector
+      v.name = locationName(preset.selector).slice(0, 80)
+    }
+    start(v)
   }
   const previous = draft?.id && list.data?.items.find(v => v.id === draft.id)
   const invalidRun = draft?.kind === 'task' && !validRunTarget(draft.target)
   // Keep the inventory picker out of builds without a container provider.
   const container = import.meta.env.MODE === 'complete' && draft?.kind === 'container'
-  const invalidContainer = container && !validContainerID(draft.selector)
-  const valid = draft?.name.trim() && draft.target.trim() && !invalidRun && !invalidContainer && (!picks[draft.kind] || draft.selector.trim())
+  const byName = !!container && named(draft.selector)
+  const invalidContainer = container && !(byName ? validContainerName.test(locationName(draft.selector)) : validContainerID(draft.selector))
+  const journal = draft?.kind === 'journal'
+  const invalidUnit = journal && !!draft.selector && !validUnit.test(draft.selector)
+  const canFollow = container || journal
+  const needsMatchingHost = container && !draft.id && !!preset?.project && !draft.deploymentId
+  const valid = !needsMatchingHost && draft?.name.trim() && draft.target.trim() && !invalidRun && !invalidContainer && !invalidUnit && (!picks[draft.kind] || draft.selector.trim())
+  const supported = !preset || list.data?.kinds.includes(preset.kind)
+  const autoCount = list.data?.items.filter(v => v.follow && v.enabled).length ?? 0
+  useEffect(() => {
+    if (!autoCount || draft || viewing) return
+    const timer = window.setInterval(() => { if (!document.hidden) void list.reload() }, 15000)
+    return () => window.clearInterval(timer)
+  }, [autoCount, !!draft, viewing, list.reload])
+  const canStart = !!list.data && create && !missing && supported
   async function save(source: LogSource, token?: string) {
     const v = await client.call('logApply', { source, token })
     edit(undefined)
@@ -71,10 +109,10 @@ export default function Logs({ account, client }: Context) {
     else void run(() => save(draft))
   }
   return <div className={s.stack}>
-    <PageHeader title="统一日志" description="多人共享同一采集源，按当前账号权限显示脱敏记录。"
+    <PageHeader title="统一日志" description="定位服务或服务器，查看脱敏记录与采集状态。"
       actions={!draft && <div className={s.actions}>
         {list.data && scoped && returnPath !== '/console/logs' && <PageLink to="logs" label="全部日志源" />}
-        {!detail && create && !missing && <Button type="primary" onClick={() => start(fresh())}>登记日志源</Button>}
+        {!detail && canStart && <Button type="primary" onClick={() => createSource()}>登记日志源</Button>}
       </div>} />
     {list.error && <NextStep kind="error" message={list.error} retry={list.reload} />}
     {status && <Alert showIcon type="success" title={status} />}
@@ -84,31 +122,52 @@ export default function Logs({ account, client }: Context) {
           <label className={s.field}>来源名称<Input maxLength={80} value={draft.name} onChange={e => edit({ ...draft, name: e.target.value })} /></label>
           <div className={s.field}>来源类型<Select aria-label="来源类型" disabled={!!draft.id} value={draft.kind}
             options={list.data?.kinds.map(value => ({ value, label: labels[value] }))}
-            onChange={kind => edit({ ...draft, kind, target: '', selector: '', notifyCollector: undefined })} /></div>
+            onChange={kind => edit({ ...fresh(), name: draft.name, enabled: draft.enabled, kind })} /></div>
           {!draft.id && (container ?
             <ContainerTarget account={account} client={client} target={draft.target} selector={draft.selector}
-              pick={(target, selector) => edit({ ...draft, target, selector })} /> :
-            <Targets key={draft.kind} reviewing={!!review} account={account} client={client} kind={draft.kind} target={draft.target} pick={target => edit({ ...draft, target })} />)}
+              initialProject={preset?.project} linked={!!draft.deploymentId}
+              pick={(target, selector, host) => edit({ ...draft, target, selector,
+                projectId: host?.projectId, deploymentId: host?.targetId, deploymentRevision: host?.revision })} /> :
+            <Targets key={draft.kind} reviewing={!!review} account={account} client={client} kind={draft.kind} target={draft.target} pick={target => edit({ ...draft, target, selector: journal ? '' : draft.selector })} />)}
           <div className={s.field}>
             <label>目标标识<Input disabled={!!draft.id || busy} value={draft.target} placeholder={container ? '部署目标 ID' : draft.kind === 'service' ? '服务 ID' : draft.kind === 'task' ? '运行 ID' : '目标 ID'}
               aria-describedby={invalidRun ? 'log-run-format' : undefined} aria-invalid={invalidRun}
               status={invalidRun && draft.target ? 'error' : undefined}
-              onChange={e => edit({ ...draft, target: e.target.value.trim(), selector: container ? '' : draft.selector })} /></label>
+              onChange={e => edit({ ...draft, target: e.target.value.trim(), selector: container ? byName ? 'name:' : '' : journal ? '' : draft.selector,
+                projectId: undefined, deploymentId: undefined, deploymentRevision: undefined })} /></label>
             {invalidRun && <div id="log-run-format" className={draft.target ? s.problem : s.muted}>
               请输入 1 至 64 位运行编号，以英文字母或数字开头，后续可用英文字母、数字、点、下划线和连字符。
             </div>}
           </div>
-          {picks[draft.kind] && <label className={s.field}>采集位置<Input disabled={!!draft.id} placeholder={picks[draft.kind]} value={draft.selector}
-            aria-describedby={container ? 'log-container-format' : undefined} aria-invalid={invalidContainer}
-            status={invalidContainer && draft.selector ? 'error' : undefined}
-            onChange={e => edit({ ...draft, selector: e.target.value.trim() })} /></label>}
+          {container && <div className={s.field}>跟踪方式
+            <Segmented aria-label="容器跟踪方式" disabled={!!draft.id} value={byName ? 'name' : 'id'}
+              options={[{ value: 'name', label: '按名称' }, { value: 'id', label: '固定 ID' }]}
+              onChange={mode => edit({ ...draft, selector: mode === 'name' ? 'name:' : '' })} />
+          </div>}
+          {(import.meta.env.MODE === 'complete' || import.meta.env.MODE === 'ops') && journal && !draft.id && draft.target &&
+            has(account, 'ssh.read') && has(account, 'ssh.use') && <UnitPicker key={draft.target} client={client} node={draft.target}
+              selector={draft.selector} choose={selector => edit({ ...draft, selector, name: draft.name || selector.slice(0, 80) })} />}
+          {picks[draft.kind] && <label className={s.field}>采集位置
+            <Input disabled={!!draft.id} placeholder={byName ? '如 orders-api' : picks[draft.kind]}
+              value={byName ? locationName(draft.selector) : draft.selector}
+              aria-describedby={container ? 'log-container-format' : undefined} aria-invalid={invalidContainer || invalidUnit}
+              status={(invalidContainer && locationName(draft.selector) || invalidUnit) ? 'error' : undefined}
+              onChange={e => edit({ ...draft, selector: (byName ? 'name:' : '') + e.target.value.trim() })} /></label>}
         </div>
-        {container && <div id="log-container-format" className={invalidContainer && draft.selector ? s.problem : s.muted}>
-          目标标识填写部署目标 ID，采集位置填写 64 位小写十六进制容器 ID。可手填或查询清单。容器重建后需登记新来源。
+        {container && <div id="log-container-format" className={invalidContainer && locationName(draft.selector) ? s.problem : s.muted}>
+          {byName ? '输入完整容器名称，支持字母、数字、点、横线与下划线。重建后自动跟随同名容器。' :
+            '固定 ID 只查看同一实例。可查询容器清单或填写 64 位小写十六进制 ID。需要跟随重建时请选择「按名称」。'}
         </div>}
+        {journal && <div className={invalidUnit ? s.problem : s.muted}>填写完整的 systemd 服务单元，如 orders.service。</div>}
+        {draft.kind === 'file' && <div className={s.muted}>可读取 /var/log/ 下的普通文件，如 /var/log/nginx/access.log。</div>}
         {!review && draft.kind === 'task' && !invalidRun && <RunSummary account={account} client={client} target={draft.target} />}
         <div className={s.actions}>允许采集<Switch aria-label="允许采集" disabled={busy} checked={draft.enabled}
-          onChange={enabled => edit({ ...draft, enabled, notifyCollector: undefined })} /></div>
+          onChange={enabled => edit({ ...draft, enabled, notifyCollector: undefined, follow: enabled ? draft.follow : undefined })} /></div>
+        {canFollow && <div className={s.actions}>
+          <Checkbox disabled={!draft.enabled || busy} checked={!!draft.follow}
+            onChange={e => edit({ ...draft, follow: e.target.checked || undefined })}>后台自动采集</Checkbox>
+          <span className={s.muted}>启用后即使未打开日志页，平台也会定期连接目标并读取日志。</span>
+        </div>}
         {draft.kind === 'device' && <>
           <div className={s.note}>采集位置填写设备已发布的事件键。事件须包含必填文本 level 和 message，可另传公开事件码 code。</div>
           <Checkbox disabled={!draft.enabled || busy} checked={!!draft.notifyCollector} onChange={e => edit({ ...draft, notifyCollector: e.target.checked })}>
@@ -130,16 +189,22 @@ export default function Logs({ account, client }: Context) {
         {!list.data ? !list.error && <LoadState state="loading" /> : missing ?
           <NextStep kind="readonly" message="未找到可见日志源，请核对链接、采集范围与读取权限。" /> :
           detail ? <div className={s.stack}>
-            <SourceDetail item={detail} client={client} account={account} />
+            {viewing ? <DescriptionBar item={detail} /> : <SourceDetail item={detail} client={client} account={account} />}
             <div className={s.actions}>
               {detail.available && !viewing && <Button type="primary" onClick={() => view(detail)}>查看日志</Button>}
               {detail.canManage && <Button onClick={() => start(detail)}>设置</Button>}
               {!source && !viewing && <Button onClick={stop}>返回来源列表</Button>}
             </div>
           </div> :
-          items.length ? <Directory items={items} watch={view} edit={start} client={client} account={account} /> : create ?
-            <NextStep kind="empty" message="先选择来源类型，再选择有权查看的目标或填写标识。可先保存，之后再启用采集。"
-              action={<Button onClick={() => start(fresh())}>设置第一个来源</Button>} /> :
+          items.length ? <Directory items={items} watch={view} edit={start} client={client} account={account} /> : !supported ?
+            <NextStep kind="readonly" message="该来源类型未启用，请核对模块。" /> : create ?
+            <NextStep kind="empty" message={preset ? '此目标暂无可见日志源。登记后可按权限采集并查看。' :
+              '先选择要查看的日志类型。只登记来源不会连接主机。'}
+              action={<div className={s.actions}>
+                <Button onClick={() => createSource()}>{preset ? '为此目标设置来源' : '设置第一个来源'}</Button>
+                {!preset && list.data.kinds.filter(v => ['journal', 'container', 'file', 'service'].includes(v)).map(kind =>
+                  <Button key={kind} onClick={() => createSource(kind)}>{kind === 'journal' ? 'systemd 服务' : labels[kind]}</Button>)}
+              </div>} /> :
             <NextStep kind="readonly" message="请联系管理员分配日志读取范围，登记来源还需要日志源登记权限。" />}
       </Panel>
       {detail && viewing && <Viewer key={detail.id + '@' + detail.revision} client={client} source={detail}
@@ -150,6 +215,8 @@ export default function Logs({ account, client }: Context) {
       acknowledge={() => client.call('logReview', { source: review })}
       submit={token => save(review, token)} close={() => confirm(undefined)}>
       <div className={s.note}>{review.name} · {labels[review.kind]}<div className={s.code}>{review.target} {review.selector}</div></div>
+      {review.follow && <div>后台自动采集 · 关闭页面后仍会读取此来源。</div>}
+      {review.kind === 'container' && named(review.selector) && <div>跟随同名容器，替换实例后将从新容器最近的记录开始读取。</div>}
       {review.enabled && <div>采集人　{account.member.displayName}（{account.member.handle}）</div>}
       {review.id && <div>当前修订 {review.revision} · 更新后原订阅失效{review.kind === 'device' && '，执行图需要更新固定引用'}</div>}
       {review.kind === 'task' && <RunSummary account={account} client={client} target={review.target} />}
