@@ -101,7 +101,12 @@ export function certificate(root) {
 
 export async function withHost(build, test, init = () => undefined, tags = '', { devices = false, monitorLoopback = false, gitSources, agent, deployHosts, opsCommands } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'matrestra-web-'))
-  const bin = process.env.MATRESTRA_BIN ? resolve(process.env.MATRESTRA_BIN) : join(root, process.platform === 'win32' ? 'matrestra.exe' : 'matrestra')
+  // Each suite gets a fresh, private directory. Reuse the immutable host for
+  // that tag only within this build. Data, keys and cookies stay per fixture.
+  const shared = process.env.MATRESTRA_TEST_BIN_DIR
+  const key = createHash('sha256').update(tags).digest('hex').slice(0, 20)
+  const name = 'matrestra' + (shared ? '-' + key : '') + (process.platform === 'win32' ? '.exe' : '')
+  const bin = process.env.MATRESTRA_BIN ? resolve(process.env.MATRESTRA_BIN) : resolve(shared || root, name)
   const env = { PATH: '', HOME: root, TMPDIR: root }
   if (agent) {
     env.MATRESTRA_AGENT_NODE = agent.node
@@ -131,7 +136,7 @@ export async function withHost(build, test, init = () => undefined, tags = '', {
     if (code !== 0) throw new Error('Host did not exit cleanly')
   }
   try {
-    if (!process.env.MATRESTRA_BIN) {
+    if (!process.env.MATRESTRA_BIN && (!shared || !existsSync(bin))) {
       execFileSync('go', ['build', '-trimpath', ...(tags ? ['-tags', tags] : []), '-o', bin, './cmd/matrestra'], {
         cwd: '..', env: { ...process.env, CGO_ENABLED: '0' },
       })
