@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Yui100901/matrestra/api"
+	projects "github.com/Yui100901/matrestra/internal/modules/projects/contract"
 	"github.com/Yui100901/matrestra/internal/modules/scenes/contract"
 	"github.com/Yui100901/matrestra/internal/platform/module"
 )
@@ -54,4 +55,36 @@ func References(ctx context.Context, tx *sql.Tx, space string, refs []string) ([
 	}
 	slices.SortFunc(out, func(l, r api.Scope) int { return strings.Compare(l.Object, r.Object) })
 	return slices.Compact(out), nil
+}
+
+// ProjectScenes also covers active instances without resource references.
+// Keep the binding revision and unrevoked operation versions in the server's
+// confirmation, never the definitions, payloads or caller identities.
+func ProjectScenes(ctx context.Context, tx *sql.Tx, space, project string) ([]projects.SceneUse, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT i.id,i.environment,i.revision,ifnull(o.name,''),ifnull(o.version,0)
+ FROM scene_instances i LEFT JOIN scene_operations o
+ ON o.space_id=i.space_id AND o.instance_id=i.id AND o.disabled=0
+ WHERE i.space_id=? AND i.project_id=? AND i.disabled=0
+ ORDER BY i.id,o.name,o.version`, space, project)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []projects.SceneUse
+	for rows.Next() {
+		v := api.SceneInstance{ProjectID: project}
+		var op api.OperationRef
+		if err := rows.Scan(&v.ID, &v.Environment, &v.Revision, &op.Key, &op.Version); err != nil {
+			return nil, err
+		}
+		if len(out) == 0 || out[len(out)-1].Scope.Object != v.ID {
+			out = append(out, projects.SceneUse{Scope: contract.Scope(v), Revision: v.Revision})
+		}
+		if op.Version > 0 {
+			op.InstanceID = v.ID
+			current := &out[len(out)-1]
+			current.Operations = append(current.Operations, op)
+		}
+	}
+	return out, rows.Err()
 }

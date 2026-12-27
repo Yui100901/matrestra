@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Yui100901/matrestra/api"
+	scenes "github.com/Yui100901/matrestra/internal/modules/scenes/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
@@ -65,4 +66,36 @@ func TestSceneProjectDeletionWithoutResourceLinks(t *testing.T) {
 	if _, err := h.service.Detail(h.ctx, api.ProjectRef{ID: h.area.ProjectID}); err != nil {
 		t.Fatal("unrelated project", err)
 	}
+}
+
+func TestSceneProjectDeletionScopedVisibility(t *testing.T) {
+	h := roomFixture(t, nil)
+	who, limited, _ := h.operator(t, "partial", "projects.read", "projects.manage")
+	del := api.ProjectChange{Action: "delete", ProjectID: h.area.ProjectID, Revision: h.area.Revision}
+	layout := h.layout(t, nil, nil, nil)
+	a := h.room(t, layout, "同名")
+	b := h.room(t, layout, "同名")
+	want := []string{a.ID, b.ID}
+	slices.Sort(want)
+	all, err := h.service.Preview(h.ctx, del)
+	if err != nil || all.Blocked || !slices.Equal(all.Scenes, want) {
+		t.Fatal("same-name instances", all, err)
+	}
+	binding := h.bind(t, who, h.create(t, "单个场景", "scenes.read"), scenes.Scope(b))
+	check := func(ids ...string) {
+		t.Helper()
+		impact, err := h.service.Preview(limited, del)
+		if err != nil || impact.Blocked || !slices.Equal(impact.Scenes, ids) || impact.Scenes == nil {
+			t.Fatal("wrong project scene projection", impact, err)
+		}
+	}
+	check(b.ID)
+	h.activate(t, "scenes", false)
+	check()
+	h.activate(t, "scenes", true)
+	check(b.ID)
+	if err := h.s.Withdraw(h.admin, withdraw(binding)); err != nil {
+		t.Fatal(err)
+	}
+	check()
 }

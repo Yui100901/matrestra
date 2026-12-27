@@ -16,3 +16,10 @@ type Facts struct {
 	Fields       []string
 	GroupsDigest string
 }
+
+// SceneUse is supplied by the scene provider for project deletion only.
+type SceneUse struct {
+	Scope      api.Scope
+	Revision   int64
+	Operations []api.OperationRef
+}
