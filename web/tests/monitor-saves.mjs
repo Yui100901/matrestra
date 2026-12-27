@@ -5,9 +5,9 @@ import { acknowledge, api, assign, button, check, choose, enable, field, member,
 import { withHost } from './runtime.mjs'
 import { authenticatorCode } from './totp.mjs'
 
-async function enter(page, url, name) {
-  await page.goto(url + '/console/services')
-  await button(page, '登记服务').click()
+async function enter(page, url, name, viaLink = false) {
+  await page.goto(url + '/console/services' + (viaLink ? '?register=1' : ''))
+  if (!viaLink) await button(page, '登记服务').click()
   await field(page, '服务名称').fill(name)
   await field(page, '负责人').fill('东区')
   await choose(page, '地址1协议', 'HTTP')
@@ -15,7 +15,7 @@ async function enter(page, url, name) {
   await field(page, '地址1目标').fill(url + '/readyz')
 }
 
-async function routine(page, url, name) {
+async function routine(page, url, name, viaLink = false) {
   const calls = [], unexpected = []
   const observe = req => {
     const path = new URL(req.url()).pathname
@@ -28,13 +28,17 @@ async function routine(page, url, name) {
     const path = '/api/v1/' + feature + '/apply'
     const [r] = await Promise.all([page.waitForResponse('**' + path), button(page, label).evaluate(b => { b.click(); b.click() })])
     assert.equal(r.status(), 200)
+    if (feature === 'services' && !r.request().postDataJSON().policy.id) {
+      assert.match(r.request().postDataJSON().requestId, /^[0-9a-f-]{36}$/)
+    }
     assert.deepEqual(calls.splice(0), [path])
     assert.ok(!Object.hasOwn(r.request().postDataJSON(), 'token'))
     assert.equal(await page.getByRole('dialog').count(), 0)
     return r.json()
   }
-  await enter(page, url, name)
+  await enter(page, url, name, viaLink)
   let policy = await save('保存手动策略', 'services')
+  await page.waitForURL(url => !url.searchParams.has('register'))
   await button(page, '编辑策略').click()
   await field(page, '负责人').fill('轮值')
   policy = await save('保存手动策略', 'services')
@@ -109,7 +113,7 @@ async function routine(page, url, name) {
 }
 
 async function lostReceipt(page, url) {
-  await enter(page, url, '回执丢失')
+  await enter(page, url, '回执丢失', true)
   let firstKey
   const save = button(page, '保存手动策略')
   await page.route('**/api/v1/services/apply', async route => {
@@ -126,6 +130,10 @@ async function lostReceipt(page, url) {
   assert.equal(retry.status(), 409)
   assert.equal((await api(page, url, 'services')).items.filter(v => v.name === '回执丢失').length, 1)
   await button(page, '取消').click()
+  await page.waitForURL(url => !url.searchParams.has('register'))
+  await page.reload()
+  await button(page, '登记服务').waitFor()
+  assert.equal(await field(page, '服务名称').count(), 0)
 }
 
 export async function monitorSaves(browser) {
@@ -154,7 +162,7 @@ export async function monitorSaves(browser) {
       const { secret } = await api(page, url, 'me/authenticator/begin', { password: login })
       await api(page, url, 'me/authenticator/enable', { code: authenticatorCode(secret) })
       assert.equal((await api(page, url, 'me/authenticator')).enabled, true)
-      original = await routine(page, url, name + '已绑定')
+      original = await routine(page, url, name + '已绑定', true)
     }
     await lostReceipt(writer, url)
     await api(root, url, 'iam/bindings/revoke', { id: grant.id, revision: grant.revision })

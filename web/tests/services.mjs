@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { launch, withHost } from './runtime.mjs'
 import { policyDraft } from '../src/features/services/policyDraft.ts'
-import { api, assign, bootstrap, box, button, check, choose, enable, field, identifier, member, noOverflow, opaqueDialog, settledDialog, text, verifyCopy } from './live.mjs'
+import { api, assign, bootstrap, box, button, check, choose, enable, field, identifier, member, noOverflow, opaqueDialog, settledDialog, settledMenu, text, verifyCopy } from './live.mjs'
 import { calendarDays, dateIn, moveDate, readCalendar, visibleDay } from '../src/features/account/week.ts'
 
 assert.equal(moveDate('2026-12-28', 7), '2027-01-04')
@@ -327,12 +327,15 @@ try {
     await text(button(viewer, '2026-12-29'), '共 0 项').waitFor()
     const zone = box(viewer, '显示时区')
     await zone.press('Enter')
-    const rows = viewer.locator('.ant-select-dropdown .ant-select-item-option')
-    const active = viewer.locator('.ant-select-dropdown:visible .ant-select-item-option-active:visible')
+    const menu = await settledMenu(viewer, zone, '显示时区')
+    const rows = menu.locator('.ant-select-item-option')
+    const active = menu.locator('.ant-select-item-option-active:visible')
     const shanghai = text(rows, 'Asia/Shanghai')
     await shanghai.waitFor()
     await text(active, 'UTC').waitFor()
+    // Wait for the highlighted row before wrapping back to the virtual list's end.
     await zone.press('ArrowUp')
+    await text(active, 'Pacific/Apia').waitFor()
     await zone.press('ArrowUp')
     await text(active, 'Australia/Sydney').waitFor()
     await shanghai.waitFor({ state: 'detached' })

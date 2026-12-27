@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/Yui100901/matrestra/api"
@@ -163,6 +164,96 @@ func TestAuditBusinessReferences(t *testing.T) {
 	}
 }
 
+func TestAuditMatchSources(t *testing.T) {
+	h := rolesFixture(t)
+	m, ctx := h.account(t, "reader")
+	binding := h.bind(t, m, h.builtin(t, "audit_viewer"), domain.Whole)
+	me, err := h.s.Me(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const op = "light-001"
+	err = h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		insert := func(id, space, subject, target, cause, action string, at int) error {
+			_, err := tx.ExecContext(ctx, `INSERT INTO audit_records(id,space_id,actor,subject,target,cause,action,outcome,at)
+ VALUES(?,?,'internal',?,?,?,?,'ok',?)`, id, space, subject, target, cause, action, at)
+			return err
+		}
+		for i, action := range []string{"actions.accept", "job.start", "actions.sent", "actions.result.ok", "job.done"} {
+			if err := insert(fmt.Sprintf("event-%d", i), me.Space.ID, "member", "lamp", op, action, i+1); err != nil {
+				return err
+			}
+		}
+		// Both extra rows have a private trace, even though another space
+		// has an accept receipt with that identifier.
+		if err := insert("foreign", "elsewhere", "member", "lamp", "private-trace", "actions.accept", 1); err != nil {
+			return err
+		}
+		for i := range 2 {
+			if err := insert(fmt.Sprintf("extra-%d", i), me.Space.ID, "member", op, "private-trace", "identity.exchange", i+6); err != nil {
+				return err
+			}
+		}
+		// One event matches all four fields. Newer target-only rows fill
+		// the first page without the receipt appearing in it.
+		if err := insert("all-fields", me.Space.ID, "accept", "accept", "accept", "actions.accept", 8); err != nil {
+			return err
+		}
+		for i := range 100 {
+			if err := insert(fmt.Sprintf("new-%d", i), me.Space.ID, "member", "accept", "private-trace", "job.start", 10+i); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(q api.AuditQuery, count int, trace bool) api.AuditPage {
+		t.Helper()
+		page, err := h.s.SearchAudit(ctx, q)
+		if err != nil || len(page.Items) != count || page.HasTrace != trace {
+			t.Fatal(q, len(page.Items), page.HasTrace, err)
+		}
+		return page
+	}
+	page := check(api.AuditQuery{Query: "  " + op + " "}, 7, true)
+	for i, event := range page.Items {
+		want, cause := "cause", op
+		if i < 2 {
+			want, cause = "target", ""
+		}
+		if !slices.Equal(event.Matched, []string{want}) || event.Cause != cause || event.At != int64(7-i) {
+			t.Fatal(i, event)
+		}
+	}
+	exact := check(api.AuditQuery{Query: op, Field: "cause"}, 5, false)
+	for i, event := range exact.Items {
+		if event.At != int64(i+1) || event.Cause != op || len(event.Matched) != 0 {
+			t.Fatal(i, event)
+		}
+	}
+	check(api.AuditQuery{Query: op, Category: "devices"}, 2, true)
+	check(api.AuditQuery{Query: "LIGHT-001"}, 2, false)
+	check(api.AuditQuery{Query: "private-trace"}, 0, false)
+	check(api.AuditQuery{Query: "a name"}, 0, false)
+	page = check(api.AuditQuery{Query: "accept", Start: 8}, 100, true)
+	if page.Next == "" || !slices.Equal(page.Items[0].Matched, []string{"target"}) {
+		t.Fatal("shortcut should also be available on a page of target hits")
+	}
+	next := api.AuditQuery{Query: "accept", Start: 8, Before: page.Next}
+	tail := check(next, 1, true)
+	if tail.Next != "" || !slices.Equal(tail.Items[0].Matched, []string{"action", "subject", "target", "cause"}) {
+		t.Fatal(tail)
+	}
+	if err := h.s.Withdraw(h.admin, withdraw(binding)); err != nil {
+		t.Fatal(err)
+	}
+	if page, err := h.s.SearchAudit(ctx, next); !errors.Is(err, app.ErrDenied) || page.HasTrace || len(page.Items) > 0 {
+		t.Fatal("revoked reader received search information", page, err)
+	}
+}
+
 func TestAuditDirectoryAndCategories(t *testing.T) {
 	h := rolesFixture(t)
 	auditor, ctx := h.account(t, "history")
@@ -212,6 +303,15 @@ func TestAuditDirectoryAndCategories(t *testing.T) {
 		v, err := h.s.SearchAudit(ctx, q)
 		if err != nil || len(v.Items) != 2 || v.Items[0].Subject != two.ID || v.Items[1].Subject != one.ID || v.Items[1].SubjectName != "值班员" {
 			t.Fatal(word, v, err)
+		}
+		field := "action"
+		if word == "值班员" {
+			field = "subject"
+		}
+		for _, row := range v.Items {
+			if !slices.Equal(row.Matched, []string{field}) || v.HasTrace {
+				t.Fatal("directory/alias attribution", word, row)
+			}
 		}
 	}
 	if err := h.s.Withdraw(h.admin, withdraw(binding)); err != nil {
