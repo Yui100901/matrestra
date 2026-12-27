@@ -25,8 +25,6 @@ func (f *fixture) operation(ch ssh.Channel) {
 	}
 	output := ""
 	switch strings.Join(input.Args, " ") {
-	case "/usr/bin/uname -sr":
-		output = "Linux 6.5.2-fixture"
 	case "/usr/bin/date -u":
 		if input.Timeout != 3 {
 			return
@@ -42,22 +40,43 @@ func (f *fixture) operation(ch ssh.Channel) {
 		f.commands.Add(1)
 		result["output"] = output + "\npassword=fixture-hidden"
 		result["stderr"] = "fixture note\ntoken=not-public"
+	}
+	_ = json.NewEncoder(ch).Encode(result)
+	_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{0}))
+}
+
+// Only the exact fixed script and a closed stdin request receive a reply.
+// A disconnect after output must never trigger a second dispatch.
+func (f *fixture) diagnostic(ch ssh.Channel) {
+	_, _ = fmt.Fprintln(ch, "matrestra-sh-v1 diagnostic")
+	data, err := io.ReadAll(io.LimitReader(ch, 64))
+	if err != nil {
+		return
+	}
+	var status uint32
+	switch string(data) {
+	case "check kernel\n":
+	case "run kernel\n":
+		f.commands.Add(1)
+		_, _ = io.WriteString(ch, "Linux 6.5.2-fixture\npassword=fixture-hidden")
+		_, _ = io.WriteString(ch.Stderr(), "fixture note\ntoken=not-public")
 		switch f.mode.Load() {
 		case "disconnect":
 			return
 		case "nonzero":
-			result["status"], result["exit"] = "failed", 7
+			status = 7
 		case "timeout":
-			result["status"], result["exit"] = "timeout", -1
+			status = 137
 		case "hold":
 			until := time.Now().Add(9 * time.Second)
 			for f.mode.Load() == "hold" && time.Now().Before(until) {
 				time.Sleep(20 * time.Millisecond)
 			}
 		}
+	default:
+		return
 	}
-	_ = json.NewEncoder(ch).Encode(result)
-	_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{0}))
+	_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{status}))
 }
 
 // Consume and verify the program framing only. Never write or execute the
