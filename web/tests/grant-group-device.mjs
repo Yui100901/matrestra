@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { observeDirectory, pauseResponse, recheck, resumeResponse } from './authorization-checks.mjs'
+import { checkReviewLabels, observeDirectory, pauseResponse, recheck, resumeResponse } from './authorization-checks.mjs'
 import { withHost } from './runtime.mjs'
 import { api, assign, bootstrap, box, button, check, choose, enable, field, member, noOverflow,
   settledDialog, settledMenu, text, whole } from './live.mjs'
@@ -188,10 +188,7 @@ export async function checkGroupDevice(browser) {
       assert.equal(intent.roleRevision, role.revision)
       assert.equal(intent.endsAt, await field(page, '结束时间').evaluate(input => Date.parse(input.value)))
       const review = await settledDialog(page, { name: '新建授权组 · 核对影响' })
-      // During a directory check the dialog is open but labels are masked.
-      await review.getByText(main.name, { exact: false }).first().waitFor()
-      const summary = await review.innerText()
-      for (const name of [...people, main.name]) assert.ok(summary.includes(name))
+      await checkReviewLabels(review, '确认提交', [...people, main.name])
       await noOverflow(page)
       return review
     }
