@@ -2193,6 +2193,8 @@ export interface Product {
   minimum: string;
   grace: boolean;
   features: Array<ProductFeature>;
+  latestPublished?: string;
+  activeInstallations?: number;
 }
 export interface Release {
   id: string;
@@ -2400,6 +2402,8 @@ export interface ClientApp {
   hasKey: boolean;
   keyVersion: number;
   createdAt: number;
+  grantCount?: number;
+  unrevoked?: number;
 }
 export interface ClientList {
   apps: Array<ClientApp>;
@@ -2408,6 +2412,7 @@ export interface ClientList {
 export interface ClientQuery {
   appId: string;
   after: string;
+  keyword?: string;
 }
 export interface ClientGrant {
   id: string;
@@ -3384,6 +3389,7 @@ export interface CatalogViewRef {
   revision: number;
 }
 export interface Credential {
+  referenceCount?: number;
   id: string;
   name: string;
   purpose: string;
