@@ -248,7 +248,7 @@ try {
       // Also cover the frame in which the confirmation is fading away.
       assert.equal(await blocked(), false)
       await page.getByRole('dialog', { name: '离开前处理未保存的修改' }).waitFor({ state: 'hidden' })
-      await page.getByRole('dialog', { name: '保存场景模板' }).waitFor({ state: 'hidden' })
+      await page.getByRole('region', { name: '场景配置' }).waitFor({ state: 'hidden' })
       assert.equal(await blocked(), false)
     }
     await page.goto(url + '/console/delivery?project=' + project.id)

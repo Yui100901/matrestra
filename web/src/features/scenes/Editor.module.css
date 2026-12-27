@@ -9,3 +9,23 @@
   .bounds { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .bounds > :last-child { grid-column: 1 / -1; }
 }
+
+.editor { min-width: 0; }
+.editor > div { padding: var(--pad); background: white; border: 1px solid var(--line); border-radius: var(--radius); }
+.toolbar {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  position: sticky; top: 0; z-index: 5; background: white; gap: 8px;
+  padding: 10px var(--pad); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: var(--gap);
+}
+.toolbar h1 { font-size: 19px; margin: 0; }
+.directory { display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr)); }
+.card { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 9px; display: grid; align-content: start; gap: 8px; }
+.card h3 { margin: 0; font-size: 16px; }
+.search { width: min(100%, 320px); }
+.filter { width: min(100%, 155px); }
+@media(max-width: 600px) {
+  .toolbar { padding: 8px 10px; }
+  .toolbar h1 { font-size: 16px; }
+  .card { padding: 12px; }
+  .search { width: 100%; }
+}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/engine"
+	scenecontract "github.com/Yui100901/matrestra/internal/modules/scenes/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/module"
 )
@@ -104,8 +105,22 @@ func TestSceneFlowPublicationAndIndependentRights(t *testing.T) {
 	if err != nil || !catalog.Flows || len(catalog.Operations) != 2 || catalog.Operations[1].Ref != o.Ref {
 		t.Fatal("catalog", err)
 	}
+	if catalog.CanBind || catalog.CanDefine || len(catalog.Access) != 1 || catalog.Access[0] != (api.SceneAccess{InstanceID: o.Ref.InstanceID}) {
+		t.Fatal("reader", catalog.Access)
+	}
+	m, caller := h.account(t, "restricted-runner")
+	h.bind(t, m, h.create(t, "read-project", "projects.read"), api.Scope{Project: "*", Environment: "*", Node: "*", Object: "*"})
+	h.bind(t, m, h.create(t, "one-instance", "scenes.read", "scenes.run"), scenecontract.Scope(catalog.Instances[0]))
+	h.bind(t, m, h.create(t, "different-object", "scenes.read", "scenes.publish", "scenes.automate", "scenes.define", "scenes.bind"), api.Scope{Project: "other", Environment: "*", Node: "*", Object: "*"})
+	local, err := h.ops.Catalog(caller, ref)
+	if err != nil || local.CanDefine || local.CanBind || len(local.Access) != 1 || local.Access[0] != (api.SceneAccess{InstanceID: o.Ref.InstanceID, Run: true}) {
+		t.Fatal("scoped controls", err, local.Access)
+	}
 	h.change(t, api.SceneChange{Action: "disable", Ref: &o.Ref})
 	c, err := h.ops.Catalog(h.ctx, ref)
+	if err != nil || !c.CanDefine || !c.CanBind || len(c.Access) != 1 || !c.Access[0].Run || !c.Access[0].Disable || !c.Access[0].Publish {
+		t.Fatal("owner", err, c.Access)
+	}
 	if err != nil || !c.Operations[1].Disabled || c.Operations[0].Disabled {
 		t.Fatal("selective disable", err)
 	}

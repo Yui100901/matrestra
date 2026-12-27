@@ -2730,6 +2730,12 @@ export interface SceneHistory {
   instanceId: string;
   before: number;
 }
+export interface SceneAccess {
+  instanceId: string;
+  publish: boolean;
+  disable: boolean;
+  run: boolean;
+}
 export interface SceneRole {
   key: string;
   typeId: string;
@@ -2806,6 +2812,9 @@ export interface SceneOperation {
   disabled: boolean;
 }
 export interface SceneCatalog {
+  canDefine: boolean;
+  canBind: boolean;
+  access: Array<SceneAccess>;
   templates: Array<SceneTemplate>;
   instances: Array<SceneInstance>;
   operations: Array<SceneOperation>;
