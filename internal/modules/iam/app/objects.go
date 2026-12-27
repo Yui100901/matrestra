@@ -53,12 +53,14 @@ func (s *Service) HasObjects() bool {
 // grantsForObject obtains candidates in a single transaction, never cached
 // between calls. Each row is one permission at one revision of one binding.
 func (s *Service) grantsForObject(ctx context.Context, tx *sql.Tx, a identity, point string) ([]api.Source, error) {
-	return s.grantCandidates(ctx, tx, a, point, "object")
+	return s.grantCandidates(ctx, tx, a, point, "object", false)
 }
 
 // Match the declared scope before loading binding revisions. Space grants
-// must also be filtered to domain.Whole by the caller.
-func (s *Service) grantCandidates(ctx context.Context, tx *sql.Tx, a identity, point, scope string) ([]api.Source, error) {
+// must also be filtered to domain.Whole by the caller. Only grantState
+// includes scheduled bindings and checks both time bounds on each use.
+// Account hints and object filters must never see a future grant.
+func (s *Service) grantCandidates(ctx context.Context, tx *sql.Tx, a identity, point, scope string, includeScheduled bool) ([]api.Source, error) {
 	p, ok := s.catalog.byID[point]
 	if !ok || p.Scope != scope || a.mustChange {
 		return nil, ErrDenied
@@ -76,8 +78,8 @@ func (s *Service) grantCandidates(ctx context.Context, tx *sql.Tx, a identity, p
  JOIN role_permissions p ON p.role_id=r.id AND p.revision=r.revision
  JOIN binding_scopes sc ON sc.binding_id=b.id
  WHERE b.space_id=? AND b.member_id=? AND p.permission=? AND p.capability_version=?
- AND r.state='active' AND b.revoked_at IS NULL AND b.starts_at<=? AND (b.ends_at=0 OR b.ends_at>?)
- ORDER BY b.id,sc.project,sc.environment,sc.node,sc.object_id`, a.space.ID, a.member.ID, point, p.Version, now, now)
+ AND r.state='active' AND b.revoked_at IS NULL AND (? OR b.starts_at<=?) AND (b.ends_at=0 OR b.ends_at>?)
+ ORDER BY b.id,sc.project,sc.environment,sc.node,sc.object_id`, a.space.ID, a.member.ID, point, p.Version, includeScheduled, now, now)
 	if err != nil {
 		return nil, err
 	}
