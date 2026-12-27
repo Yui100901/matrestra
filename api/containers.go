@@ -132,14 +132,19 @@ type ContainerDecision struct {
 	Comment string `json:"comment"`
 }
 
+type ContainerImpact struct {
+	RequiresProof bool   `json:"requiresProof"`
+	User          string `json:"user,omitempty"`
+}
+
 type ContainerReview struct {
 	Change ContainerDecision `json:"change"`
-	Proof  Proof             `json:"proof"`
+	Proof  Proof             `json:"proof,omitempty"`
 }
 
 type ContainerApply struct {
 	Change ContainerDecision `json:"change"`
-	Token  string            `json:"token"`
+	Token  string            `json:"token,omitempty"`
 }
 
 type RegistryQuery struct {

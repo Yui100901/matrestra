@@ -200,9 +200,44 @@ func (s *Service) review(ctx context.Context, tx *sql.Tx, a access.Subject, in a
 	}
 	return r, nil
 }
+
+// Use only the executable, server-resolved plans. Excluded targets can
+// neither raise the risk of a safe retry nor hide a high-risk action.
+func (r *run) requiresProof() bool {
+	for _, e := range r.Entries {
+		if e.Plan != nil && e.Plan.Spec.Risk != "normal" {
+			return true
+		}
+	}
+	return false
+}
+
+type acceptance struct {
+	Choice api.BatchChoice
+	Plan   run
+}
+
 func (s *Service) Review(ctx context.Context, in api.BatchReview) (api.Ticket, error) {
-	return s.Confirm(ctx, in.Proof, "batches.apply", "batches.run", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
-		_, err := s.review(ctx, tx, a, in.Choice)
-		return in.Choice, err
-	})
+	var high bool
+	if err := s.Run(ctx, "batches.precheck", "batches.run", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		r, err := s.review(ctx, tx, a, in.Choice)
+		high = r.requiresProof()
+		return err
+	}); err != nil {
+		return api.Ticket{}, err
+	}
+	inspect := func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+		r, err := s.review(ctx, tx, a, in.Choice)
+		if err != nil {
+			return nil, err
+		}
+		if high != r.requiresProof() {
+			return nil, access.ErrConflict
+		}
+		return acceptance{in.Choice, r}, nil
+	}
+	if high {
+		return s.Confirm(ctx, in.Proof, "batches.apply", "batches.run", inspect)
+	}
+	return s.Acknowledge(ctx, "batches.apply", "batches.run", inspect)
 }

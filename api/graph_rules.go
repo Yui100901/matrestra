@@ -38,13 +38,19 @@ type RuleChange struct {
 	Action string   `json:"action"`
 	Spec   RuleSpec `json:"spec"`
 }
+type RuleImpact struct {
+	Member       string `json:"member"`
+	Confirmation bool   `json:"confirmation"`
+	Verification bool   `json:"verification"`
+}
 type RuleReview struct {
 	Change RuleChange `json:"change"`
-	Proof  Proof      `json:"proof"`
+	Proof  Proof      `json:"proof,omitempty"`
 }
 type RuleApply struct {
-	Change RuleChange `json:"change"`
-	Token  string     `json:"token"`
+	Change    RuleChange `json:"change"`
+	Token     string     `json:"token,omitempty"`
+	RequestID string     `json:"requestId,omitempty"`
 }
 type RuleInvoke struct {
 	RuleRef

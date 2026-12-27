@@ -39,20 +39,32 @@ func (s *Service) registerRules(w *work.Worker) {
 	}
 }
 
-// Freeze the applicable rule revisions at completion, in the same transaction.
-// A new rule never consumes a completion from before it was enabled.
-func (s *Service) downstream(ctx context.Context, tx *sql.Tx, x *execution) error {
+func downstreamRules(ctx context.Context, tx *sql.Tx, space, graphID string, version int64) ([]api.RuleRef, error) {
+	var out []api.RuleRef
 	rows, err := tx.QueryContext(ctx, `SELECT id,revision FROM engine_rules WHERE space_id=? AND enabled=1 AND source='UPSTREAM'
- AND upstream=? AND upstream_version=? ORDER BY id`, x.ActorRecord.Space, x.GraphID, x.Version)
+ AND upstream=? AND upstream_version=? ORDER BY id`, space, graphID, version)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var ref api.RuleRef
 		if err := rows.Scan(&ref.ID, &ref.Revision); err != nil {
-			return err
+			return nil, err
 		}
+		out = append(out, ref)
+	}
+	return out, rows.Err()
+}
+
+// Freeze the applicable rule revisions at completion, in the same transaction.
+// A new rule never consumes a completion from before it was enabled.
+func (s *Service) downstream(ctx context.Context, tx *sql.Tx, x *execution) error {
+	refs, err := downstreamRules(ctx, tx, x.ActorRecord.Space, x.GraphID, x.Version)
+	if err != nil {
+		return err
+	}
+	for _, ref := range refs {
 		id, err := s.Bus.Enqueue(ctx, tx, x.trace(), work.Spec{Module: "engine", Kind: "upstream", Recovery: work.Retry}, s.Bus.Now())
 		if err != nil {
 			return err
@@ -61,7 +73,7 @@ func (s *Service) downstream(ctx context.Context, tx *sql.Tx, x *execution) erro
 			return err
 		}
 	}
-	return rows.Err()
+	return nil
 }
 
 // External operations must pass their original rule and live actor checks

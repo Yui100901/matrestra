@@ -67,7 +67,7 @@
 
 | 页面和动作 | 提交接口及兼容路径 | 当前校验与实际影响 | 回归证据 |
 | --- | --- | --- | --- |
-| `/roles` 新建、复制，`/grant-groups` 内创建资源角色 | `/iam/changes/apply`。单项 `/iam/roles`、`/iam/roles/copy` | `iam.roles`，检查权限依赖、启用状态和委派上限，复制还查来源修订。只创建定义，不复制成员或绑定。控制台当前仍需预览和确认两步。 | `TestR1RoleVersions`、`TestChangePreviewFencesAndReplay`、`authorization.mjs`、`grant-groups.mjs` |
+| `/roles` 新建、复制，`/grant-groups` 内创建资源角色 | `/iam/changes/apply`。单项 `/iam/roles`、`/iam/roles/copy` | `iam.roles`，检查权限依赖、启用状态和委派上限，复制还查来源修订。只创建定义，不复制成员或绑定。无影响的定义单击保存，客户端先取影响签名。涉及已有授权或待复核审批时须确认。 | `TestR1RoleVersions`、`TestChangePreviewFencesAndReplay`、`authorization.mjs`、`grant-groups.mjs` |
 | `/roles` 改名、增减权限、启停、归档 | `/iam/changes/apply`。单项 `/iam/roles/update` | 校验角色修订，内置角色只读。存在有效或未来绑定时还查 `iam.bindings`、绑定范围和期限，禁止借修改给自己扩权。归档不可逆，扩权或重新启用会影响已有成员。 | `TestR3SeparateDelegation`、`TestR6LiveBindingsAndReceipts`、`TestChangePreviewIncludesOpenReviews` |
 | `/grants` 分配角色、撤回绑定 | `/iam/changes/apply`。单项 `/iam/bindings`、`/iam/bindings/revoke` | `iam.bindings`，分配时查成员、角色版本、完整范围、时段及委派上限。授予内置管理员会同步委派上限。撤回按绑定修订处理，其他授权来源可继续有效。 | `TestHTTPGrantPreviewRechecksAuthority`、`TestChangePreviewRoleGrantAndWithdrawal`、`TestRoleSpaceIsolation`、`authorization.mjs` |
 | `/grant-groups` 创建组、调整成员或范围 | `/iam/groups`、`/iam/groups/update` 携带 `confirmation`，亦支持 `/iam/changes/apply` | `iam.bindings`，只接受可解析的具体资源范围。增员或替换范围要复核操作者和组创建者资格。纯移除与扩权分开处理。 | `TestConfirmedGroupEndpoints`、`TestGroupPreviewChangesOnlyReviewedRecipients`、`grant-groups.mjs` |
@@ -87,7 +87,7 @@
 ## 容易误计的业务输入
 
 - [凭据管理](../web/src/features/vault/Vault.tsx)的“新凭据内容”交给目标业务。它与同一弹窗的“当前登录密码”用途不同。
-- [告警通知](../web/src/features/notifications/Notifications.tsx)的 8 位邮箱验证码通过 `/notifications/email/verify-confirm` 验证收件地址。申请发送时另有 `verify-review`、`verify-request` 复核流程。
+- [告警通知](../web/src/features/notifications/Notifications.tsx)的 8 位邮箱验证码通过 `/notifications/email/verify-confirm` 验证收件地址。申请发送时由 `verify-review`、`verify-request` 核对目标并确认投递。邮箱归属码只能验证对应收件地址，不使用登录密码或验证器动态码。
 - [应用管理](../web/src/features/clients/Clients.tsx)的“新机器密钥”只读展示 `/clients/apply` 返回的业务秘密。它不要求操作者在该框输入自己的登录密码。
 
 ## 复验方法

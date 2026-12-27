@@ -1,12 +1,12 @@
 import NextStep from '../../patterns/NextStep'
 import { DeliveryLink } from './Prerequisites'
 import { useState } from 'react'
+import { newRequestId } from '../../api/requestId'
 import { Alert, Button, Checkbox, Input, Select } from 'antd'
 import type { BuildProfile, DeployTarget, GraphRecord, GraphSummary, Project, SaveGraph } from '../../api/generated'
 import { Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { append, blank, title } from '../engine/model'
-import { Review } from '../../patterns/Review'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import { useRead } from '../../patterns/useRead'
@@ -28,7 +28,7 @@ export default function Wizard({ client, account, project, canReadArtifacts }: C
   const [targets, setTargets] = useState<DeployTarget[]>([])
   const [profiles, setProfiles] = useState<BuildProfile[]>([])
   const [base, load] = useState<GraphRecord>()
-  const [review, preview] = useState<SaveGraph>()
+  const [requestId, renew] = useState(newRequestId)
   const [result, saved] = useState<GraphSummary>()
   const { busy, run, error, clear } = useAction()
   useDraft(open)
@@ -46,6 +46,7 @@ export default function Wizard({ client, account, project, canReadArtifacts }: C
       setTargets(p.targets.filter(t => t.stage === 'test'))
     }
     setProfiles(page.profiles)
+    renew(newRequestId())
     saved(undefined)
     load(create ? blank() : undefined)
     rename((project.name + ' · 构建').slice(0, 100))
@@ -62,17 +63,20 @@ export default function Wizard({ client, account, project, canReadArtifacts }: C
     deploy && build && selection.profile && !profiles.find(v => version(v) === selection.profile)?.products?.[selection.product === 'artifact' ? 0 : 1] && '这份构建配置没有登记所选产物，部署前请更换或修订配置。',
     deploy && !selection.target && '尚未绑定部署目标，请先完成目标配置。',
   ].filter(Boolean)
+  const review: SaveGraph | undefined = base && {
+    id: base.id, revision: base.revision, name: base.id ? base.name : name.trim(),
+    draft: append({ nodes: base.draft.nodes ?? [], edges: base.draft.edges ?? [] }, next),
+  }
   const save = () => run(async () => {
     if (!review) return
-    const value = await client.call('graphSave', review)
-    preview(undefined)
+    const value = await client.call('graphSave', review.id ? review : { ...review, requestId })
     show(false)
     saved(value)
     void list.reload()
   })
   return <Panel title="项目向导">
     <div className={s.stack}>
-      {(error || catalog.error || list.error) && !review && <Alert type="error" title={error || catalog.error || list.error} />}
+      {(error || catalog.error || list.error) && <Alert type="error" title={error || catalog.error || list.error} />}
       {!open && <>
         <div>从项目资源生成可编辑的执行图。新入口保持暂停，发布、授权和触发规则需另行设置。</div>
         {result && <div className={s.note}>已保存草稿 · {result.name} · 修订 {result.revision}
@@ -102,24 +106,21 @@ export default function Wizard({ client, account, project, canReadArtifacts }: C
           action={<>{build && !profiles.length && <DeliveryLink project={project.id} panel="builds" />}
             {deploy && !targets.length && canReadArtifacts && <DeliveryLink project={project.id} panel="deploy" />}</>} />}
         {issues.map(v => <span className={s.muted} key={String(v)}>{v}</span>)}
+        {review && <div className={s.stack}>
+          <strong>{review.name} · {review.id ? '追加到修订 ' + review.revision : '新建'}</strong>
+          <div>保留原有节点，仅新增以下步骤。新增入口来源为空。保存不会发布、授权、启用触发或运行。</div>
+          {review.draft.nodes.slice(-next.nodes.length).map(n => <div className={s.note} key={n.id}>
+            <strong>{n.id} · {title(n, steps)}</strong>
+            {n.parameters?.map(p => <div key={p.name}>入口参数 {p.label}</div>)}
+            {n.inputs?.map(v => <div key={v.name} className={s.code}>{v.name} ← {v.value ?? v.from + '.' + v.port}</div>)}
+          </div>)}
+        </div>}
         <div className={s.actions}>
-          <Button disabled={busy || !base || !edit || !(base.id || name.trim()) || !available[selection.recipe]}
-            onClick={() => base && preview({ id: base.id, revision: base.revision, name: base.id ? base.name : name.trim(), draft: append({
-              nodes: base.draft.nodes ?? [], edges: base.draft.edges ?? [],
-            }, next) })}>预览交付草稿</Button>
+          <Button type="primary" loading={busy} disabled={!base || !edit || !(base.id || name.trim()) || !available[selection.recipe]}
+            onClick={() => void save()}>仅保存草稿</Button>
           <Button disabled={busy} onClick={() => { clear(); show(false) }}>取消向导</Button>
         </div>
       </>}
-      {review && <Review open title="核对交付草稿" action="仅保存草稿" disabled={busy} error={error} close={() => { if (!busy) { clear(); preview(undefined) } }} confirm={() => void save()}>
-        <strong>{review.name} · {review.id ? '追加到修订 ' + review.revision : '新建'}</strong>
-        <div>保留原有节点。仅新增以下步骤，入口来源为空。不会发布、授权、启用触发或运行。</div>
-        {review.draft.nodes.slice(-next.nodes.length).map(n => <div className={s.note} key={n.id}>
-          <strong>{n.id} · {title(n, steps)}</strong>
-          {n.parameters?.map(p => <div key={p.name}>入口参数 {p.label}</div>)}
-          {n.inputs?.map(v => <div key={v.name} className={s.code}>{v.name} ← {v.value ?? v.from + '.' + v.port}</div>)}
-        </div>)}
-        {issues.map(v => <span key={String(v)}>{v}</span>)}
-      </Review>}
     </div>
   </Panel>
 }

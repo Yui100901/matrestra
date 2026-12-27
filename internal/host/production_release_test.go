@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/iam/app"
 	"github.com/Yui100901/matrestra/internal/modules/ssh/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/work"
@@ -48,7 +49,14 @@ func (h *deliveryLab) releaseTicket(t *testing.T, actor context.Context, r api.P
 	if action == "approve" || action == "reject" {
 		c.Comment = "已核对基线与风险"
 	}
-	issue, err := h.svc.ReviewRelease(actor, api.ReleaseReview{Change: c, Proof: operatorProof()})
+	if action == "request" {
+		return api.ReleaseApply{Change: c}
+	}
+	review := api.ReleaseReview{Change: c}
+	if action == "approve" || action == "execute" {
+		review.Proof = operatorProof()
+	}
+	issue, err := h.svc.ReviewRelease(actor, review)
 	if err != nil {
 		t.Fatal("confirmation", action, err)
 	}
@@ -137,7 +145,7 @@ func TestProductionReleaseInvalidation(t *testing.T) {
 			case "target":
 				config := h.target.DeployConfig
 				config.Service = "changed"
-				proof, err := h.svc.ReviewTarget(h.actor, api.TargetReview{Config: config, Proof: operatorProof()})
+				proof, err := h.svc.ReviewTarget(h.actor, api.TargetReview{Config: config})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -224,7 +232,7 @@ func TestProductionReleaseRecoveryPauses(t *testing.T) {
 		t.Fatal(err, end.State, end.Events, h.switches)
 	}
 	ref := api.DeployRef{ProjectID: r.ProjectID, ID: end.Targets[0].ID}
-	review, err := h.svc.ReviewReconcile(h.actor, api.DeployReview{Ref: ref, Proof: operatorProof()})
+	review, err := h.svc.ReviewReconcile(h.actor, api.DeployReview{Ref: ref})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,5 +260,132 @@ func TestProductionReleaseRejectAndAlias(t *testing.T) {
 	d, err := h.svc.ReleaseDetail(h.actor, r.ReleaseRef)
 	if err != nil || len(d.Actions) > 0 || len(d.Events) != 2 || d.JobID != "" {
 		t.Fatal("rejection", d.State, err)
+	}
+}
+
+func TestProductionReleaseRequestAndDecisionClasses(t *testing.T) {
+	h := newApproval(t)
+	s := h.svc
+	if err := h.s.ConfigureAuthenticator(h.keyFor(t, app.AuthenticatorKey)); err != nil {
+		t.Fatal(err)
+	}
+	applicant := deliveryFactor(t, h.roleLab, h.actor)
+	reviewer := deliveryFactor(t, h.roleLab, h.reviewer)
+	p := h.previewRelease(t, releaseInput(h.file.ID, "", h.target))
+	cfg := h.target.DeployConfig
+	cfg.Service = "replacement"
+	effect, err := s.PreviewTarget(h.actor, cfg)
+	if err != nil || effect.Releases != 1 || effect.Plans != 0 {
+		t.Fatal("production impact", effect, err)
+	}
+	ack, err := s.ReviewTarget(h.actor, api.TargetReview{Config: cfg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := h.releaseTicket(t, h.actor, p, "request")
+	if _, err = s.ApplyRelease(h.reviewer, request); err == nil {
+		t.Fatal("not applicant")
+	}
+	pending := oneInventoryWrite(t, func() (api.ProductionRelease, error) { return s.ApplyRelease(h.actor, request) })
+	if _, err = s.ApplyTarget(h.actor, api.TargetApply{Config: cfg, Token: ack.Token}); err == nil {
+		t.Fatal("pending request replaced preview")
+	}
+	if _, err = s.ReviewRelease(h.reviewer, api.ReleaseReview{Change: api.ReleaseCommand{ReleaseRef: pending.ReleaseRef, Action: "approve"}}); !errors.Is(err, access.ErrInvalid) {
+		t.Fatal("empty reason before verification", err)
+	}
+	reject := h.releaseTicket(t, h.reviewer, pending, "reject")
+	if _, err = s.ApplyRelease(h.reviewer, api.ReleaseApply{Change: reject.Change}); err == nil {
+		t.Fatal("silent rejection")
+	}
+	reject.Change.Action = "approve"
+	if _, err = s.ApplyRelease(h.reviewer, reject); err == nil {
+		t.Fatal("rejection ticket granted approval")
+	}
+	verified := func(actor context.Context, c api.ReleaseCommand, code string) api.ReleaseApply {
+		t.Helper()
+		r := api.ReleaseReview{Change: c, Proof: operatorProof()}
+		if _, err := s.ReviewRelease(actor, r); !errors.Is(err, access.ErrDenied) {
+			t.Fatal("missing factor", c.Action, err)
+		}
+		r.Proof.Code = code
+		ticket, err := s.ReviewRelease(actor, r)
+		if err != nil {
+			t.Fatal(c.Action, err)
+		}
+		return api.ReleaseApply{Change: c, Token: ticket.Token}
+	}
+	h.now = h.now.Add(30 * time.Second)
+	approved, err := s.ApplyRelease(h.reviewer, verified(h.reviewer, reject.Change, reviewer()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	withdraw := h.releaseTicket(t, h.actor, approved, "withdraw")
+	if _, err = s.ApplyRelease(h.actor, api.ReleaseApply{Change: withdraw.Change}); err == nil {
+		t.Fatal("silent withdrawal")
+	}
+	execute := withdraw
+	execute.Change.Action = "execute"
+	if _, err = s.ApplyRelease(h.actor, execute); err == nil {
+		t.Fatal("withdrawal ticket used to execute")
+	}
+	old := verified(h.actor, execute.Change, applicant())
+	if _, err = s.ApplyRelease(h.actor, withdraw); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.ApplyRelease(h.actor, old); err == nil {
+		t.Fatal("withdrawn release still executable")
+	}
+	h.worker.Cycle(t.Context())
+	if h.sends+h.switches != 0 {
+		t.Fatal("request or withdrawal triggered deployment")
+	}
+}
+
+func TestProductionReleaseRollbackRequiresNewApproval(t *testing.T) {
+	h := newApproval(t)
+	s := h.svc
+	deploy := func(in api.ReleaseInput) api.ProductionRelease {
+		t.Helper()
+		approved := h.approvedRelease(t, h.reviewer, in)
+		h.transitionRelease(t, h.actor, approved, "execute")
+		h.worker.Cycle(t.Context())
+		h.worker.Cycle(t.Context())
+		v, err := s.ReleaseDetail(h.actor, approved.ReleaseRef)
+		if err != nil || v.State != "success" {
+			t.Fatal(v.State, err)
+		}
+		return v.ProductionRelease
+	}
+	first := deploy(releaseInput(h.file.ID, "", h.target))
+	initial := h.state.Digest
+	second := h.seedArtifactData(t, h.space, 0, []byte("next"))
+	newer := deploy(releaseInput(second.ID, "", h.target))
+	if initial == h.state.Digest {
+		t.Fatal("replacement not installed")
+	}
+	if _, err := s.PreviewRelease(h.actor, releaseInput(h.file.ID, newer.ID, h.target)); err == nil {
+		t.Fatal("wrong historical release")
+	}
+	input := releaseInput(h.file.ID, first.ID, h.target)
+	_, onlyRelease, _ := h.operator(t, "releaser", "delivery.read", "delivery.artifacts", "delivery.request", "delivery.execute", "projects.read", "projects.automate", "nodes.read", "ssh.read", "ssh.use", "vault.use")
+	if _, err := s.PreviewRelease(onlyRelease, input); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("missing rollback permission", err)
+	}
+	restore := h.previewRelease(t, input)
+	queued := h.transitionRelease(t, h.actor, restore, "request")
+	execute := api.ReleaseCommand{ReleaseRef: queued.ReleaseRef, Action: "execute"}
+	if _, err := s.ReviewRelease(h.actor, api.ReleaseReview{Change: execute, Proof: operatorProof()}); err == nil {
+		t.Fatal("missing rollback approval")
+	}
+	approved := h.transitionRelease(t, h.reviewer, queued, "approve")
+	execute.ReleaseRef = approved.ReleaseRef
+	if _, err := s.ApplyRelease(h.actor, api.ReleaseApply{Change: execute}); err == nil {
+		t.Fatal("rollback without proof")
+	}
+	h.transitionRelease(t, h.actor, approved, "execute")
+	h.worker.Cycle(t.Context())
+	h.worker.Cycle(t.Context())
+	if h.state.Digest != initial || h.sends != 3 || h.switches != 3 {
+		t.Fatal("expected one restoration of the original", h.sends, h.switches)
 	}
 }

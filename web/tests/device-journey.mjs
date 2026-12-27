@@ -39,6 +39,7 @@ export async function deviceJourney(browser, tag) {
     await viewer.goto(overview)
     const link = (scope, name) => scope.getByRole('link', { name, exact: true })
     await link(viewer, node.name).click()
+    assert.equal(await link(viewer, '核对设备角色').count(), 0)
     await link(viewer, '观测与历史').click()
     await button(viewer, '实际与期望').waitFor()
     assert.equal(await link(viewer, '接入资料').count(), 0)
@@ -93,6 +94,34 @@ export async function deviceJourney(browser, tag) {
     await page.getByText(/设备链接不明确/).waitFor()
     assert.equal(await link(page, '单台动作').count(), 0)
     assert.deepEqual(writes, [])
+    await assign(admin, url, owner.id, '仅读本人试算', ['iam.effective_read'])
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(overview + '?node=' + node.id)
+    const inspect = link(page, '核对设备角色')
+    await inspect.click()
+    const target = new URL(page.url()).searchParams
+    assert.equal(target.get('target'), node.id)
+    assert.equal(target.get('module'), 'identity')
+    const base = url + '/console/effective?module='
+    const submit = button(page, '试算权限')
+    for (const module of ['identity', 'telemetry']) {
+      if (module === 'telemetry') await page.goto(base + module + '&node=' + node.id)
+      const response = page.waitForResponse('**/iam/effective-permissions/preview')
+      await submit.click()
+      const preview = await response
+      assert.equal(preview.status(), 200)
+      assert.deepEqual(preview.request().postDataJSON(), { memberId: owner.id, target: { module, id: node.id } })
+      await field(page, '筛选有效权限').waitFor()
+      await noOverflow(page)
+    }
+    for (const query of ['identity&node=' + node.id + '&node=' + other.id,
+      'telemetry&node=' + node.id + '&target=' + other.id, 'nodes&node=' + node.id]) {
+      await page.goto(base + query)
+      await text(page, '原资源不可用，请重新选择').waitFor()
+      assert.ok(await submit.isDisabled())
+    }
+    await button(page, '清除资源').click()
+    await page.waitForURL(url + '/console/effective')
     assert.deepEqual(errors, [])
     await page.close()
     await viewer.close()

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/platform/access"
@@ -12,16 +13,20 @@ import (
 
 type scanner interface{ Scan(...any) error }
 
-func scanApp(row scanner) (api.ClientApp, error) {
+func scanApp(row scanner, counts bool) (api.ClientApp, error) {
 	var v api.ClientApp
 	p := &v.Registration
-	err := row.Scan(&v.ID, &p.Name, &p.Kind, &p.RedirectURI, &p.MachineID, &v.Enabled, &v.Revision, &v.CreatedAt, &v.KeyVersion, &v.HasKey)
+	fields := []any{&v.ID, &p.Name, &p.Kind, &p.RedirectURI, &p.MachineID, &v.Enabled, &v.Revision, &v.CreatedAt, &v.KeyVersion, &v.HasKey}
+	if counts {
+		fields = append(fields, &v.GrantCount, &v.Unrevoked)
+	}
+	err := row.Scan(fields...)
 	return v, exposed(err)
 }
 
 func application(ctx context.Context, tx *sql.Tx, space, id string) (api.ClientApp, error) {
 	return scanApp(tx.QueryRowContext(ctx, `SELECT id,name,kind,redirect_uri,coalesce(machine_id,''),enabled,revision,created_at,key_version,secret_hash IS NOT NULL
- FROM client_apps WHERE space_id=? AND id=?`, space, id))
+ FROM client_apps WHERE space_id=? AND id=?`, space, id), false)
 }
 
 func scanGrant(row scanner, space string) (record, error) {
@@ -47,7 +52,8 @@ func load(ctx context.Context, tx *sql.Tx, space, app, id string) (record, error
 func (s *Service) List(ctx context.Context, in api.ClientQuery) (api.ClientList, error) {
 	out := api.ClientList{Apps: []api.ClientApp{}}
 	err := s.Run(ctx, "clients.list", "clients.read", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if len(in.After) > 128 || len(in.AppID) > 128 || (in.AppID != "" && in.After != "") {
+		term := strings.TrimSpace(in.Keyword)
+		if len(in.After) > 128 || len(in.AppID) > 128 || len(in.Keyword) > 512 || (in.AppID != "" && (in.After != "" || term != "")) {
 			return access.ErrInvalid
 		}
 		if in.AppID != "" {
@@ -55,11 +61,20 @@ func (s *Service) List(ctx context.Context, in api.ClientQuery) (api.ClientList,
 			if err != nil {
 				return err
 			}
+			err = tx.QueryRowContext(ctx, `SELECT count(*), count(CASE WHEN revoked_at=0 THEN 1 END)
+ FROM client_grants WHERE space_id=? AND app_id=?`, a.Space, v.ID).Scan(&v.GrantCount, &v.Unrevoked)
+			if err != nil {
+				return err
+			}
 			out.Apps = append(out.Apps, v)
 			return nil
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT id,name,kind,redirect_uri,coalesce(machine_id,''),enabled,revision,created_at,key_version,secret_hash IS NOT NULL
- FROM client_apps WHERE space_id=? AND id>? ORDER BY id LIMIT 51`, a.Space, in.After)
+		rows, err := tx.QueryContext(ctx, `SELECT a.id,a.name,a.kind,a.redirect_uri,coalesce(a.machine_id,''),a.enabled,a.revision,a.created_at,a.key_version,a.secret_hash IS NOT NULL,
+ (SELECT count(*) FROM client_grants g WHERE g.space_id=a.space_id AND g.app_id=a.id),
+ (SELECT count(*) FROM client_grants g WHERE g.space_id=a.space_id AND g.app_id=a.id AND g.revoked_at=0)
+ FROM client_apps a WHERE a.space_id=? AND a.id>? AND
+ (?='' OR instr(lower(a.name),lower(?))>0 OR instr(lower(a.id),lower(?))>0)
+ ORDER BY a.id LIMIT 51`, a.Space, in.After, term, term, term)
 		if err != nil {
 			return err
 		}
@@ -69,7 +84,7 @@ func (s *Service) List(ctx context.Context, in api.ClientQuery) (api.ClientList,
 				out.Next = out.Apps[49].ID
 				break
 			}
-			v, err := scanApp(rows)
+			v, err := scanApp(rows, true)
 			if err != nil {
 				return err
 			}
@@ -86,7 +101,7 @@ func (s *Service) List(ctx context.Context, in api.ClientQuery) (api.ClientList,
 func (s *Service) Grants(ctx context.Context, in api.ClientQuery) (api.ClientGrants, error) {
 	out := api.ClientGrants{Items: []api.ClientGrant{}}
 	err := s.Run(ctx, "clients.grants", "clients.read", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if in.AppID == "" || len(in.After) > 128 {
+		if in.AppID == "" || len(in.After) > 128 || in.Keyword != "" {
 			return access.ErrInvalid
 		}
 		app, err := application(ctx, tx, a.Space, in.AppID)

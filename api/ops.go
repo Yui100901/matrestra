@@ -21,6 +21,7 @@ type OpsDefinition struct {
 	Missed     string   `json:"missed"`
 }
 type OpsChange struct {
+	RequestID  string        `json:"requestId,omitempty"`
 	Action     string        `json:"action"`
 	Definition OpsDefinition `json:"definition"`
 	Run        OpsRef        `json:"run"`
@@ -31,6 +32,7 @@ type OpsChange struct {
 type OpsTarget struct {
 	Node              string   `json:"node"`
 	Name              string   `json:"name"`
+	SSHUser           string   `json:"sshUser,omitempty"`
 	NodeRevision      int64    `json:"nodeRevision"`
 	BindingRevision   int64    `json:"bindingRevision"`
 	CredentialVersion int64    `json:"credentialVersion"`
@@ -59,21 +61,43 @@ type OpsExpansion struct {
 	Excluded []OpsCandidate `json:"excluded"`
 	TooMany  bool           `json:"tooMany"`
 }
+type OpsSchedule struct {
+	Name   string   `json:"name"`
+	Nodes  []string `json:"nodes"`
+	Cron   string   `json:"cron"`
+	Zone   string   `json:"zone"`
+	Missed string   `json:"missed"`
+}
+type OpsAffectedRun struct {
+	OpsRef
+	Name         string   `json:"name"`
+	PlanRevision int64    `json:"planRevision"`
+	Status       string   `json:"status"`
+	Nodes        []string `json:"nodes"`
+}
 type OpsPreview struct {
-	Excluded   []OpsCandidate `json:"excluded,omitempty"`
-	ID         string         `json:"id"`
-	Action     string         `json:"action"`
-	Definition OpsDefinition  `json:"definition"`
-	Targets    []OpsTarget    `json:"targets"`
-	ExpiresAt  int64          `json:"expiresAt"`
+	RequiresConfirmation bool             `json:"requiresConfirmation"`
+	Affected             []OpsAffectedRun `json:"affected,omitempty"`
+	PlanRevision         int64            `json:"planRevision,omitempty"`
+	RequiresProof        bool             `json:"requiresProof"`
+	Previous             *OpsSchedule     `json:"previous,omitempty"`
+	Run                  *OpsRef          `json:"run,omitempty"`
+	Outcome              string           `json:"outcome,omitempty"`
+	Evidence             string           `json:"evidence,omitempty"`
+	Excluded             []OpsCandidate   `json:"excluded,omitempty"`
+	ID                   string           `json:"id"`
+	Action               string           `json:"action"`
+	Definition           OpsDefinition    `json:"definition"`
+	Targets              []OpsTarget      `json:"targets"`
+	ExpiresAt            int64            `json:"expiresAt"`
 }
 type OpsReview struct {
 	ID    string `json:"id"`
-	Proof Proof  `json:"proof"`
+	Proof Proof  `json:"proof,omitempty"`
 }
 type OpsApply struct {
 	ID    string `json:"id"`
-	Token string `json:"token"`
+	Token string `json:"token,omitempty"`
 }
 type OpsReceipt struct {
 	PlanID string `json:"planId"`
