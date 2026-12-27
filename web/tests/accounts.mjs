@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
+import { observeSpaces, switchAfterCheck } from './space-picker.mjs'
 import { api, apply, field, settledDialog, verify } from './live.mjs'
 import { launch, withHost } from './runtime.mjs'
-import { observeSpaces, switchAfterCheck } from './space-picker.mjs'
 
 const password = () => randomBytes(18).toString('hex')
 const button = (p, name) => p.getByRole('button', { name, exact: true })
