@@ -1,18 +1,18 @@
 // Optional #297 handoff. Keep the fixed-list pilot usable before the
 // node list supports selection across filters.
 import assert from 'node:assert/strict'
-import { apply, button, choose, field, noOverflow, text } from './live.mjs'
+import { acknowledge, button, choose, field, noOverflow, text } from './live.mjs'
 
 async function pick(page, name) {
   await field(page, '搜索节点').fill(name)
   await page.getByRole('checkbox', { name: '选择节点 ' + name, exact: true }).check()
 }
 
-async function save(page, password) {
+async function save(page) {
   await button(page, '预览分组变更').click()
   await page.getByRole('dialog', { name: '核对分组变更' }).waitFor()
   const submitted = page.waitForResponse('**/api/v1/nodes/groups/save')
-  await apply(page, password)
+  await acknowledge(page, '/nodes/groups/review')
   const response = await submitted
   assert.equal(response.status(), 200)
   return response.json()
@@ -33,7 +33,7 @@ function observe(page) {
   }
 }
 
-export async function createFromList(page, url, password, nodes, pin) {
+export async function createFromList(page, url, nodes, pin) {
   const done = observe(page)
   await page.goto(url + '/console/nodes')
   for (const node of nodes) await pick(page, node.name)
@@ -58,14 +58,14 @@ export async function createFromList(page, url, password, nodes, pin) {
   await total.waitFor()
   await button(page, '新建分组').click()
   await field(page, '组名').fill('隔离演练')
-  const group = await save(page, password)
+  const group = await save(page)
   assert.equal(group.name, '隔离演练')
   assert.deepEqual(group.members.map(m => m.id).sort(), nodes.map(m => m.id).sort())
   assert.deepEqual(effects(), ['/api/v1/ssh/probe'])
   return group
 }
 
-export async function appendFromList(page, url, password, group, extra) {
+export async function appendFromList(page, url, group, extra) {
   const done = observe(page)
   await page.goto(url + '/console/nodes')
   await pick(page, '隔离主机1')
@@ -73,7 +73,7 @@ export async function appendFromList(page, url, password, group, extra) {
   await button(page, '加入已有分组').click()
   await choose(page, '已有分组', group.name + ' · ' + group.id)
   await text(page, '保留原有 10 个成员和角色，本次新增 1 个。').waitFor()
-  const next = await save(page, password)
+  const next = await save(page)
   assert.equal(next.id, group.id)
   assert.equal(next.revision, group.revision + 1)
   assert.equal(next.members.length, 11)

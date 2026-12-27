@@ -84,7 +84,7 @@ func (s *Service) SaveView(ctx context.Context, in api.CatalogView) (api.Catalog
 		}
 		q := in.Query
 		q.Keyword = strings.TrimSpace(q.Keyword)
-		if !label(in.Name, 48) || q.IncludeRetired || q.Offset != 0 || q.Limit != 0 ||
+		if !label(in.Name, 48) || q.ID != "" || q.IncludeRetired || q.Offset != 0 || q.Limit != 0 ||
 			q.Kind != "" && !valid(q.Kind) || q.Keyword != "" && !label(q.Keyword, 128) {
 			return access.ErrInvalid
 		}

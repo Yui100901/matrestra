@@ -10,10 +10,14 @@ import (
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/module"
+	"github.com/Yui100901/matrestra/internal/platform/search"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
-type Service struct{ access.Runtime }
+type Service struct {
+	access.Runtime
+	Related map[string]func(context.Context, *sql.Tx, access.Subject, api.Resource) ([]api.CatalogRelation, error)
+}
 
 func walk(ctx context.Context, tx *sql.Tx, space string, visit func(api.Resource)) error {
 	return walkPage(ctx, tx, space, false, func(v api.Resource, _ string) { visit(v) })
@@ -23,11 +27,11 @@ func walkPage(ctx context.Context, tx *sql.Tx, space string, fields bool, visit 
 	var rows *sql.Rows
 	var err error
 	if fields {
-		rows, err = tx.QueryContext(ctx, `SELECT id,name,kind,owner,project,environment,node,object_id,revision,retired,
+		rows, err = tx.QueryContext(ctx, `SELECT id,name,kind,owner,project,environment,node,object_id,revision,retired,updated_at,
  COALESCE((SELECT properties FROM catalog_profiles p WHERE p.space_id=e.space_id AND p.id=e.id),'')
  FROM catalog_entries e WHERE space_id=? ORDER BY name,id`, space)
 	} else {
-		rows, err = tx.QueryContext(ctx, `SELECT id,name,kind,owner,project,environment,node,object_id,revision,retired,''
+		rows, err = tx.QueryContext(ctx, `SELECT id,name,kind,owner,project,environment,node,object_id,revision,retired,updated_at,''
  FROM catalog_entries WHERE space_id=? ORDER BY name,id`, space)
 	}
 	if err != nil {
@@ -38,7 +42,7 @@ func walkPage(ctx context.Context, tx *sql.Tx, space string, fields bool, visit 
 		var v api.Resource
 		var data string
 		sc := &v.Scope
-		if err := rows.Scan(&v.ID, &v.Name, &v.Kind, &v.Owner, &sc.Project, &sc.Environment, &sc.Node, &sc.Object, &v.Revision, &v.Retired, &data); err != nil {
+		if err := rows.Scan(&v.ID, &v.Name, &v.Kind, &v.Owner, &sc.Project, &sc.Environment, &sc.Node, &sc.Object, &v.Revision, &v.Retired, &v.UpdatedAt, &data); err != nil {
 			return err
 		}
 		visit(v, data)
@@ -82,10 +86,13 @@ func (s *Service) page(ctx context.Context, q api.CatalogQuery, action, point st
 	if q.Limit == 0 {
 		q.Limit = 50
 	}
+	if q.ID != "" && (action != "catalog.search" || !valid(q.ID) || q.Offset != 0) {
+		return out, access.ErrInvalid
+	}
 	if q.Limit < 1 || q.Limit > 200 || q.Offset < 0 || utf8.RuneCountInString(q.Keyword) > 128 || q.Kind != "" && !valid(q.Kind) {
 		return out, access.ErrInvalid
 	}
-	parts := strings.Fields(strings.ToLower(q.Keyword))
+	parts := search.Terms(q.Keyword)
 	err := s.Run(ctx, action, "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		allow, err := s.ScopeFilter(ctx, tx, point)
 		if err != nil {
@@ -98,7 +105,7 @@ func (s *Service) page(ctx context.Context, q api.CatalogQuery, action, point st
 		offline := map[string]bool{}
 		var gateErr error
 		if err := walkPage(ctx, tx, a.Space, len(conditions) > 0, func(v api.Resource, data string) {
-			if !allow(v.Scope) || v.Retired && !q.IncludeRetired || q.Kind != "" && q.Kind != v.Kind {
+			if !allow(v.Scope) || q.ID != "" && q.ID != v.ID || v.Retired && !q.IncludeRetired || q.Kind != "" && q.Kind != v.Kind {
 				return
 			}
 			if gateErr != nil {
@@ -120,11 +127,8 @@ func (s *Service) page(ctx context.Context, q api.CatalogQuery, action, point st
 			if action == "catalog.suggest" && v.Historical {
 				return
 			}
-			haystack := strings.ToLower(strings.Join([]string{v.ID, v.Name, v.Kind, v.Owner}, " "))
-			for _, p := range parts {
-				if !strings.Contains(haystack, p) {
-					return
-				}
+			if !search.Includes(strings.Join([]string{v.ID, v.Name, v.Kind, v.Owner}, " "), parts) {
+				return
 			}
 			if len(conditions) > 0 {
 				ok, err := matches(data, conditions)
@@ -150,6 +154,9 @@ func (s *Service) page(ctx context.Context, q api.CatalogQuery, action, point st
 			if err := s.profiles(ctx, tx, a.Space, &out, point == "catalog.export"); err != nil {
 				return err
 			}
+		}
+		if q.ID != "" && len(out.Items) == 1 && !out.Items[0].Historical {
+			return s.destinations(ctx, tx, a, &out)
 		}
 		if point == "catalog.export" {
 			return s.Audit(ctx, tx, a, action, "catalog")

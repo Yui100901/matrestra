@@ -124,14 +124,14 @@ func readOriginal(ctx context.Context, tx *sql.Tx, space string, ref api.Artifac
 func (s *Service) Artifacts(ctx context.Context, in api.ArtifactQuery) (api.ArtifactPage, error) {
 	out := api.ArtifactPage{Items: []api.Artifact{}}
 	err := s.Run(ctx, "delivery.artifacts", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if in.Offset < 0 {
+		if in.Offset < 0 || len(in.ID) > 128 || (in.ID != "" && in.Offset != 0) {
 			return access.ErrInvalid
 		}
 		if _, err := s.authorize(ctx, tx, a, in.ProjectID, "delivery.artifacts"); err != nil {
 			return err
 		}
 		out.CanPrune = s.Demand(ctx, tx, "delivery.prune", projects.Scope(in.ProjectID)) == nil
-		rows, err := tx.QueryContext(ctx, "SELECT metadata FROM delivery_artifacts WHERE space_id=? AND project_id=? ORDER BY created_at DESC,id LIMIT 51 OFFSET ?", a.Space, in.ProjectID, in.Offset)
+		rows, err := tx.QueryContext(ctx, "SELECT metadata FROM delivery_artifacts WHERE space_id=? AND project_id=? AND (?='' OR id=?) ORDER BY created_at DESC,id LIMIT 51 OFFSET ?", a.Space, in.ProjectID, in.ID, in.ID, in.Offset)
 		if err != nil {
 			return err
 		}
@@ -146,7 +146,7 @@ func (s *Service) Artifacts(ctx context.Context, in api.ArtifactQuery) (api.Arti
 			if err := rows.Scan(&raw); err != nil {
 				return err
 			}
-			if err := json.Unmarshal(raw, &v); err != nil || v.ProjectID != in.ProjectID {
+			if err := json.Unmarshal(raw, &v); err != nil || v.ProjectID != in.ProjectID || (in.ID != "" && v.ID != in.ID) {
 				return access.ErrConflict
 			}
 			out.Items = append(out.Items, v)

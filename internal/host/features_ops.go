@@ -68,6 +68,7 @@ func mountOps(ctx context.Context, r chi.Router, rt access.Runtime, init startup
 		ports.shareOps(s)
 	}
 	s.Register(init.worker)
+	init.search.Register("ops", s.FindPlans, "plan")
 	opshttp.Mount(r, s)
 	return nil
 }

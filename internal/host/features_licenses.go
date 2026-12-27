@@ -29,6 +29,7 @@ func mountLicenses(ctx context.Context, r chi.Router, rt access.Runtime, init st
 	if err != nil {
 		return err
 	}
+	init.search.Register("licenses", service.FindLicenses, "license")
 	licensehttp.Mount(r, service)
 	return nil
 }

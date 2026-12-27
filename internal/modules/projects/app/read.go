@@ -19,11 +19,12 @@ import (
 )
 
 type Providers struct {
-	SettingUsers func(context.Context, *sql.Tx, access.Subject, string) ([]api.SettingUse, error)
-	Summaries    func(context.Context, *sql.Tx, string, []string, access.Filter) (map[string]api.Resource, error)
-	Link, Unlink func(context.Context, *sql.Tx, catalog.Link) error
-	Facts        func(context.Context, *sql.Tx, string, api.Resource) (contract.Facts, error)
-	Scenes       func(context.Context, *sql.Tx, string, []string) ([]string, error)
+	DeliveryCards func(context.Context, *sql.Tx, access.Subject, []string) (map[string]*api.ProjectDeliveryCard, error)
+	SettingUsers  func(context.Context, *sql.Tx, access.Subject, string) ([]api.SettingUse, error)
+	Summaries     func(context.Context, *sql.Tx, string, []string, access.Filter) (map[string]api.Resource, error)
+	Link, Unlink  func(context.Context, *sql.Tx, catalog.Link) error
+	Facts         func(context.Context, *sql.Tx, string, api.Resource) (contract.Facts, error)
+	Scenes        func(context.Context, *sql.Tx, string, []string) ([]api.Scope, error)
 }
 
 type Service struct {
@@ -57,7 +58,9 @@ func (s *Service) Search(ctx context.Context, q api.ProjectQuery) (api.ProjectPa
 	if q.Limit == 0 {
 		q.Limit = 50
 	}
-	if q.Offset < 0 || q.Limit < 1 || q.Limit > 200 || len(q.Keyword) > 512 {
+	if q.Offset < 0 || q.Limit < 1 || q.Limit > 200 || len(q.Keyword) > 512 ||
+		!slices.Contains([]string{"", "name", "name_desc", "updated"}, q.Order) ||
+		!slices.Contains([]string{"", "configured", "empty"}, q.Filter) {
 		return out, access.ErrInvalid
 	}
 	err := s.Run(ctx, "projects.search", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
@@ -65,28 +68,97 @@ func (s *Service) Search(ctx context.Context, q api.ProjectQuery) (api.ProjectPa
 		if err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, "SELECT id,name,revision FROM project_workspaces WHERE space_id=? AND retired=0 ORDER BY name,id", a.Space)
+		const collection = `SELECT id,name,revision,description,updated_at
+ FROM project_workspaces w WHERE space_id=?1 AND retired=0
+ AND (?2='' OR EXISTS(SELECT 1 FROM project_environments e
+   WHERE e.space_id=w.space_id AND e.project_id=w.id)=(?2='configured'))
+ ORDER BY CASE WHEN ?3='updated' THEN updated_at END DESC,
+          CASE WHEN ?3='name_desc' THEN name END DESC,
+          CASE WHEN ?3 IN ('','name') THEN name END,id`
+		rows, err := tx.QueryContext(ctx, collection, a.Space, q.Filter, q.Order)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		keyword := strings.ToLower(strings.TrimSpace(q.Keyword))
+		var ids []string
 		for rows.Next() {
 			var p api.Project
-			if err := rows.Scan(&p.ID, &p.Name, &p.Revision); err != nil {
+			var description string
+			var updated int64
+			if err := rows.Scan(&p.ID, &p.Name, &p.Revision, &description, &updated); err != nil {
 				return err
 			}
-			if !allow(contract.Scope(p.ID)) || !strings.Contains(strings.ToLower(p.Name), keyword) {
+			if !allow(contract.Scope(p.ID)) || (!strings.Contains(strings.ToLower(p.Name), keyword) &&
+				!strings.Contains(strings.ToLower(p.ID), keyword)) {
 				continue
 			}
 			if out.Total >= q.Offset && len(out.Items) < q.Limit {
+				if q.Cards {
+					p.Description, p.UpdatedAt = description, updated
+					p.Card = &api.ProjectCard{}
+					ids = append(ids, p.ID)
+				}
 				out.Items = append(out.Items, p)
 			}
 			out.Total++
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if len(ids) == 0 {
+			return nil
+		}
+		return s.cards(ctx, tx, a, ids, out.Items)
 	})
-	return out, err
+	if err != nil {
+		return api.ProjectPage{}, err
+	}
+	return out, nil
+}
+
+// Environments share the workspace's read scope. Other domains independently
+// narrow the already authorized page before returning any activity or totals.
+func (s *Service) cards(ctx context.Context, tx *sql.Tx, a access.Subject, ids []string, items []api.Project) error {
+	byID := make(map[string]*api.ProjectCard, len(items))
+	for _, item := range items {
+		byID[item.ID] = item.Card
+	}
+	for batch := range slices.Chunk(ids, 16) {
+		args := make([]any, 17)
+		args[0] = a.Space
+		for i, id := range batch {
+			args[i+1] = id
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT project_id,count(*) FROM project_environments
+ WHERE space_id=? AND project_id IN (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) GROUP BY project_id`, args...)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var id string
+			var count int
+			if err = rows.Scan(&id, &count); err != nil {
+				rows.Close()
+				return err
+			}
+			byID[id].Environments = count
+		}
+		rows.Close()
+		if err = rows.Err(); err != nil {
+			return err
+		}
+	}
+	if s.DeliveryCards != nil {
+		delivery, err := s.DeliveryCards(ctx, tx, a, ids)
+		if err != nil {
+			return err
+		}
+		for _, item := range items {
+			item.Card.Delivery = delivery[item.ID]
+		}
+	}
+	return nil
 }
 
 type link struct {
@@ -107,7 +179,7 @@ func checked(err error) error {
 }
 func workspace(ctx context.Context, tx *sql.Tx, space, id string) (api.Project, error) {
 	p := api.Project{ID: id}
-	err := tx.QueryRowContext(ctx, "SELECT name,revision FROM project_workspaces WHERE space_id=? AND id=? AND retired=0", space, id).Scan(&p.Name, &p.Revision)
+	err := tx.QueryRowContext(ctx, "SELECT name,revision,description,updated_at FROM project_workspaces WHERE space_id=? AND id=? AND retired=0", space, id).Scan(&p.Name, &p.Revision, &p.Description, &p.UpdatedAt)
 	return p, checked(err)
 }
 
