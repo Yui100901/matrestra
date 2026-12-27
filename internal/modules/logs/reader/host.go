@@ -11,14 +11,20 @@ import (
 
 func Host(client remote.Session, v api.LogSource, cur contract.Cursor) (contract.Batch, error) {
 	var out contract.Batch
-	if (v.Kind != "file" && v.Kind != "journal") || !domain.Valid(v) {
+	if (v.Kind != "file" && v.Kind != "journal") || !domain.Valid(v) || !cur.ValidHost() {
 		return out, access.ErrInvalid
+	}
+	if v.Kind == "journal" {
+		b, err := journal(client, v.Selector, cur)
+		if err != remote.ErrUnavailable {
+			return b, err
+		}
 	}
 	err := operations.Invoke(client, "logs", contract.HostRequest{Kind: v.Kind, Selector: v.Selector, Cursor: cur}, &out)
 	if err != nil {
 		return contract.Batch{}, err
 	}
-	if len(out.Lines) > 128 || out.Next.Offset < 0 || len(out.Next.Bookmark) > 1024 || len(out.Next.Epoch) > 256 {
+	if len(out.Lines) > 128 || !out.Next.ValidHost() {
 		return contract.Batch{}, remote.ErrRemote
 	}
 	return out, nil
