@@ -23,7 +23,7 @@ export default function GrantGroups(props: Context) {
   const [draft, edit] = useState<GroupDraft | undefined>(() => path.creating ? initial : undefined)
   const [creating, create] = useState<string[]>()
   const [refreshing, refresh] = useState(false)
-  const trigger = useRef<HTMLElement | null>(null)
+  const editButton = useRef<HTMLButtonElement>(null)
   useDraft(!!draft)
   const me = props.account.member.id
   const directory = props.account.permissions.includes('iam.members')
@@ -64,7 +64,7 @@ export default function GrantGroups(props: Context) {
     action.reset()
     flushSync(() => edit(undefined))
     if (path.creating) path.list()
-    else trigger.current?.focus()
+    else editButton.current?.focus()
   }
   function prepare() {
     if (!draft || !data || !selection?.role || busy || action.checking) return
@@ -87,7 +87,7 @@ export default function GrantGroups(props: Context) {
   </div>
   return <div className={s.stack}>
     <PageHeader title="授权组" description="同一角色批量授予多名成员。每个范围都是独立的具体资源，不含未来资源。"
-      actions={!draft && <Button type="primary" disabled={busy || action.checking || !canDelegate}
+      actions={!draft && <Button type="primary" data-list-row="new-group" disabled={busy || action.checking || !canDelegate}
         onClick={path.start}>新建授权组</Button>} />
     <div className={s.controls}>
       <Button disabled={busy} onClick={() => void recheck()}>刷新角色和范围</Button>
@@ -102,8 +102,7 @@ export default function GrantGroups(props: Context) {
     {draft && selection ? <GrantGroupEditor data={data} draft={draft} edit={edit} eligibility={eligibility} selection={selection}
       directory={directory} busy={busy} blocked={data.state !== 'ready' || invalid} canCreate={canCreate} prepare={prepare}
       create={() => { action.reset(); create([]); window.scrollTo(0, 0) }} cancel={cancel} /> :
-      group ? <GrantGroupDetail data={data} group={group} now={now} disabled={busy || action.checking} edit={() => {
-        trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      group ? <GrantGroupDetail data={data} group={group} now={now} editButton={editButton} disabled={busy || action.checking} edit={() => {
         action.reset()
         edit({ ...initial, original: group, name: group.name, role: { id: group.roleId, revision: group.roleRevision },
           memberIds: group.memberIds, scopes: group.scopes })

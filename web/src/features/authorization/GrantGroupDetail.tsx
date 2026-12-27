@@ -1,3 +1,4 @@
+import type { Ref } from 'react'
 import { Button } from 'antd'
 import type { GrantGroup } from '../../api/generated'
 import CopyableID from '../../patterns/CopyableID'
@@ -15,8 +16,8 @@ export function groupState(group: GrantGroup, now: number) {
   return group.startsAt > now ? '待生效' : '有效期内'
 }
 
-export default function GrantGroupDetail({ data, group, now, edit, disabled }: {
-  data: Directory; group: GrantGroup; now: number; edit: () => void; disabled: boolean
+export default function GrantGroupDetail({ data, group, now, editButton, edit, disabled }: {
+  data: Directory; group: GrantGroup; now: number; editButton: Ref<HTMLButtonElement>; edit: () => void; disabled: boolean
 }) {
   const role = data.roles.find(r => r.id === group.roleId)
   const members = new Map(data.members.map(m => [m.id, m]))
@@ -46,7 +47,7 @@ export default function GrantGroupDetail({ data, group, now, edit, disabled }: {
         <ScopeList data={data} roleId={group.roleId} scopes={group.scopes} />
       </details>
       <div className={s.controls}>
-        <Button disabled={disabled || !role} onClick={edit}>编辑授权组</Button>
+        <Button ref={editButton} disabled={disabled || !role} onClick={edit}>编辑授权组</Button>
         <PageLink to="grants" params={{ group: group.id }} label="查看组授权" />
         <PageLink to="audit" params={{ target: group.id }} label="组审计" />
       </div>

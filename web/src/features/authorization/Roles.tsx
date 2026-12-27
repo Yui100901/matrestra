@@ -26,7 +26,8 @@ export default function Roles(props: Context) {
   const [draft, edit] = useState<Draft | undefined>(() => path.creating ?
     { mode: 'create', name: '', state: 'active', permissions: [] } : undefined)
   const editor = useRef<HTMLDivElement>(null)
-  const trigger = useRef<HTMLElement | null>(null)
+  const editButton = useRef<HTMLButtonElement>(null)
+  const copyButton = useRef<HTMLButtonElement>(null)
   const discard = useDraft(!!draft)
   const now = useGrantClock(data, props.account.member.id, 0, reload)
   const role = data?.roles.find(r => r.id === path.id)
@@ -58,7 +59,6 @@ export default function Roles(props: Context) {
   }
   function start(mode: 'copy' | 'update', source: Role) {
     action.reset()
-    trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     edit({ mode, name: mode === 'update' ? source.name : '', state: mode === 'update' ? source.state : 'active',
       permissions: source.permissions, original: source })
     requestAnimationFrame(() => editor.current?.querySelector('input')?.focus())
@@ -67,7 +67,7 @@ export default function Roles(props: Context) {
     action.reset()
     flushSync(() => edit(undefined))
     if (path.creating) path.list()
-    else trigger.current?.focus()
+    else (draft?.mode === 'copy' ? copyButton : editButton).current?.focus()
   }
   function open(id: string) {
     const enter = () => {
@@ -93,7 +93,7 @@ export default function Roles(props: Context) {
     <PageHeader title="角色管理" description="选择角色查看权限和引用。新建或复制只保存角色定义，成员授权需单独办理。"
       actions={<div className={s.controls}>
         {path.targeted && !draft && <Button onClick={path.list}>全部角色</Button>}
-        <Button type="primary" icon={<PlusOutlined aria-hidden="true" />} disabled={!!draft || action.busy || action.checking}
+        <Button type="primary" data-list-row="new-role" icon={<PlusOutlined aria-hidden="true" />} disabled={!!draft || action.busy || action.checking}
           onClick={path.start}>新建角色</Button>
       </div>} />
     <ErrorPanel error={error} reload={reload} />
@@ -116,8 +116,8 @@ export default function Roles(props: Context) {
       {(role || draft) && <div ref={editor} className={s.stack}>
         <Panel title={draft ? labels[draft.mode] : role?.name} extra={!draft && role && role.state !== 'archived' && <div className={s.controls}>
           {role.builtin === 'installation_root' ? <span className={s.muted}>root 专属，随安装包更新</span> :
-            <Button disabled={action.busy || action.checking} icon={<CopyOutlined aria-hidden="true" />} onClick={() => start('copy', role)}>复制</Button>}
-          {!role.builtin && <Button disabled={action.busy || action.checking} icon={<EditOutlined aria-hidden="true" />} onClick={() => start('update', role)}>编辑</Button>}
+            <Button ref={copyButton} disabled={action.busy || action.checking} icon={<CopyOutlined aria-hidden="true" />} onClick={() => start('copy', role)}>复制</Button>}
+          {!role.builtin && <Button ref={editButton} disabled={action.busy || action.checking} icon={<EditOutlined aria-hidden="true" />} onClick={() => start('update', role)}>编辑</Button>}
         </div>}>
           <div className={s.stack} inert={action.busy}>
             {!draft && role && (hasRefs ? <RoleReferences data={data} role={role} references={references.get(role.id) ?? []} /> :

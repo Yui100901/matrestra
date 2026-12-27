@@ -104,6 +104,11 @@ try {
     assert.equal(new URL(admin.url()).searchParams.get('role'), operator.roleId)
     const grants = admin.getByRole('link', { name: '查看角色授权', exact: true })
     assert.equal(await grants.getAttribute('href'), '/console/grants?role=' + operator.roleId)
+    for (const label of ['编辑', '复制']) {
+      await button(admin, label).press('Enter')
+      await button(admin, '取消编辑').press('Enter')
+      assert.ok(await button(admin, label).evaluate(el => document.activeElement === el))
+    }
     await button(admin, '全部角色').click()
     await button(admin, '三灯维护').waitFor()
     assert.equal(await filter.inputValue(), '三灯维护')

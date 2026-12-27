@@ -214,7 +214,7 @@ export async function checkGroupDevice(browser) {
     await button(page, title).press('Enter')
     await click('编辑授权组')
     await click('取消编辑')
-    await button(page, '编辑授权组').waitFor()
+    assert.ok(await button(page, '编辑授权组').evaluate(el => document.activeElement === el))
     await page.goBack()
     await button(page, title).waitFor()
     assert.equal(await filter.inputValue(), '两人')
