@@ -2461,6 +2461,22 @@ export interface EventBoard {
   follows: Array<Follow>;
   fields: Array<string>;
 }
+export interface SubscriptionItem {
+  name: string;
+  follow: Follow;
+  state: string;
+}
+export interface SubscriptionPage {
+  items: Array<SubscriptionItem>;
+  active: number;
+  pending: number;
+  matched: number;
+  next: number;
+}
+export interface SubscriptionQuery {
+  offset: number;
+  keyword: string;
+}
 export interface DeviceEvent {
   id: string;
   cursor: number;
@@ -2478,6 +2494,7 @@ export interface DeviceEvent {
   policyRevision: number;
 }
 export interface EventPage {
+  otherEvents?: boolean;
   items: Array<DeviceEvent>;
   next: number;
 }
@@ -4340,6 +4357,7 @@ export interface Requests {
   productApply: ApplyProduct;
   eventRecovery: EventRecoveryQuery;
   eventBoard: NodeRef;
+  eventSubscriptions: SubscriptionQuery;
   eventFeed: FeedQuery;
   eventWindow: Window;
   eventFollow: Follow;
@@ -4670,6 +4688,7 @@ export interface Responses {
   productApply: Product;
   eventRecovery: EventRecoveryPage;
   eventBoard: EventBoard;
+  eventSubscriptions: SubscriptionPage;
   eventFeed: EventPage;
   eventWindow: WindowStatus;
   eventFollow: Follow;
@@ -5000,6 +5019,7 @@ export const endpoints = {
   productApply: { method: "POST", path: "/api/v1/products/apply" }, // Product
   eventRecovery: { method: "POST", path: "/api/v1/events/recovery" }, // EventRecoveryPage
   eventBoard: { method: "POST", path: "/api/v1/events/board" }, // EventBoard
+  eventSubscriptions: { method: "POST", path: "/api/v1/events/subscriptions" }, // SubscriptionPage
   eventFeed: { method: "POST", path: "/api/v1/events/feed" }, // EventPage
   eventWindow: { method: "POST", path: "/api/v1/events/window" }, // WindowStatus
   eventFollow: { method: "POST", path: "/api/v1/events/follow" }, // Follow

@@ -65,6 +65,25 @@ type Follow struct {
 	Enabled      bool   `json:"enabled"`
 }
 
+type SubscriptionQuery struct {
+	Offset  int    `json:"offset"`
+	Keyword string `json:"keyword"`
+}
+
+type SubscriptionItem struct {
+	Name   string `json:"name"`
+	Follow Follow `json:"follow"`
+	State  string `json:"state"`
+}
+
+type SubscriptionPage struct {
+	Items   []SubscriptionItem `json:"items"`
+	Active  int                `json:"active"`
+	Pending int                `json:"pending"`
+	Matched int                `json:"matched"`
+	Next    int                `json:"next"`
+}
+
 type EventBoard struct {
 	Windows []WindowStatus `json:"windows"`
 	Follows []Follow       `json:"follows"`
@@ -79,6 +98,7 @@ type FeedQuery struct {
 	Mine       bool   `json:"mine"`
 }
 type EventPage struct {
-	Items []DeviceEvent `json:"items"`
-	Next  int64         `json:"next"`
+	OtherEvents bool          `json:"otherEvents,omitempty"`
+	Items       []DeviceEvent `json:"items"`
+	Next        int64         `json:"next"`
 }

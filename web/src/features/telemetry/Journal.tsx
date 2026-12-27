@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Alert, Button, Checkbox, Select } from 'antd'
+import { ReviewFollow } from './Subscriptions'
 import WindowEditor from './WindowEditor'
 import { useNavigation } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
@@ -36,10 +37,11 @@ function Feed({ node, field }: { node: Selection; field: string }) {
   </Panel>
 }
 
-export default function Journal(node: Selection) {
+export default function Journal(node: Selection & { name?: string }) {
   const { data, error, reload } = useQuery(node.client, 'eventBoard', { id: node.id })
   const { params } = useNavigation()
   const [choice, choose] = useState(params.get('field') ?? '')
+  const [removing, remove] = useState(false)
   const [editing, edit] = useState<string>()
   const action = useAction()
   if (error) return <ErrorLine error={error} retry={reload} />
@@ -59,9 +61,13 @@ export default function Journal(node: Selection) {
   const sub = data.follows.find(v => v.field === field)
   function follow(selected: string) {
     void action.run(async () => {
-      await node.client.call('eventFollow', { nodeId: node.id, nodeRevision: node.revision, field: selected,
-        enabled: !sub?.enabled, revision: sub?.revision ?? 0 })
-      reload()
+      try {
+        await node.client.call('eventFollow', { nodeId: node.id, nodeRevision: node.revision, field: selected,
+          enabled: !sub?.enabled, revision: sub?.revision ?? 0 })
+      } finally {
+        remove(false)
+        reload()
+      }
     })
   }
   return <>
@@ -69,10 +75,12 @@ export default function Journal(node: Selection) {
       <div className={s.stack}>
         {picker}
         <div className={s.actions}>
-          {node.rights.includes('events.subscribe') && <Button loading={action.busy} onClick={() => follow(field)}>
+          {node.rights.includes('events.subscribe') && <Button loading={action.busy} onClick={() => sub?.enabled ? remove(true) : follow(field)}>
             {sub?.enabled ? '取消订阅' : '订阅此字段'}</Button>}
           <span className={s.muted}>订阅从保存后生效。已开启站内通知且具有相应权限时，可在收件箱查看。</span>
         </div>
+        {removing && sub?.enabled && <ReviewFollow item={{ name: node.name ?? node.id, follow: sub, state: 'active' }}
+          renew={false} busy={action.busy} close={() => remove(false)} confirm={() => follow(field)} />}
         {kind === 'property' && <div className={s.row}>
           <div className={s.grow}>
             <strong>告警窗口</strong> <Status tone={status?.active ? 'danger' : 'neutral'}>

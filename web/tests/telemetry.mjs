@@ -3,6 +3,7 @@ import { launch, recordBuild, withHost } from './runtime.mjs'
 import { api, assign, bootstrap, button, check, choose, enable, field, identifier, member, noOverflow, secret, settledDialog, text } from './live.mjs'
 import { checkDeviceModules, deviceAssembly, eventually, registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
 
+import { subscriptionLifecycle } from './subscription-lifecycle.mjs'
 import { subscriptionStart } from './subscription-start.mjs'
 import { checkWindows } from './alert-window.mjs'
 import { unreadDevice, pendingDevices } from './device-overview.mjs'
@@ -342,6 +343,7 @@ try {
     console.log(tag, 'event', notice.eventId, 'notice', notice.id)
     console.log('Sensor HTTPS, actual 35 and target 60, event-only role, expiry, threshold, retry, inbox, confirmation and 320px passed')
   }, run => run('setup-code'), tag, { devices: true })
+  await subscriptionLifecycle(browser, tag)
 } finally {
   await browser.close()
 }

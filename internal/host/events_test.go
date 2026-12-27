@@ -258,6 +258,10 @@ func TestHTTPSObservationVisiblePagination(t *testing.T) {
 	if _, err := box.Read(reader, api.MarkNotice{ID: before.Items[0].ID, NodeID: other.ID}); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("marked a revoked notification", err)
 	}
+	subscriptions, err := s.MySubscriptions(reader, api.SubscriptionQuery{})
+	if err != nil || subscriptions.Active != 1 || subscriptions.Pending != 0 || subscriptions.Matched != 1 || len(subscriptions.Items) != 1 || subscriptions.Items[0].Follow.NodeID != h.node.ID {
+		t.Fatal("revoked name or count", subscriptions, err)
+	}
 	subscribed := api.FeedQuery{All: true, Mine: true}
 	seen := map[string]bool{}
 	var first api.Notice
