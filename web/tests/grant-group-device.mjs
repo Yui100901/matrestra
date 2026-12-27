@@ -9,14 +9,11 @@ const desktop = { width: 1440, height: 900 }
 const mobile = { width: 320, height: 850 }
 const route = '/console/grant-groups'
 
-// Hold all directory reads, including a real SSE reconnect that might
-// overtake the requested refresh. No membership change should be sent.
-async function checkEditDuringRead(page, writes, remove) {
-  const path = '**/api/v1/iam/authorization'
-  const edit = button(page, '编辑授权组'), cancel = button(page, '取消编辑')
-  const preview = button(page, '预览组授权')
-  const focused = () => edit.evaluate(el => document.activeElement === el)
-  const before = writes.length
+const directoryPath = '**/api/v1/iam/authorization'
+
+// A reconnect can start another read before the first one finishes.
+// Keep every response behind the same barrier, without replacing any data.
+async function holdReads(page, path, check) {
   const gate = Promise.withResolvers()
   const pending = []
   const hold = route => {
@@ -24,15 +21,33 @@ async function checkEditDuringRead(page, writes, remove) {
     pending.push(response)
     return response
   }
-  await edit.hover()
-  await page.mouse.down()
   await page.route(path, hold)
   try {
-    const request = page.waitForRequest(path)
+    await check(gate.resolve)
+  } finally {
+    gate.resolve()
+    await Promise.all(pending)
+    await page.unroute(path, hold)
+  }
+}
+
+async function checkEditDuringRead(page, writes, remove) {
+  const edit = button(page, '编辑授权组'), cancel = button(page, '取消编辑')
+  const preview = button(page, '预览组授权')
+  const focused = () => edit.evaluate(el => document.activeElement === el)
+  const before = writes.length
+  await edit.hover()
+  const { x, y, width, height } = await edit.boundingBox()
+  await page.mouse.down()
+  await holdReads(page, directoryPath, async () => {
+    const request = page.waitForRequest(directoryPath)
     await recheck(page)
     await request
     const enabled = await edit.isEnabled()
+    const hit = await edit.evaluate((el, point) => el.contains(document.elementFromPoint(...point)),
+      [x + width / 2, y + height / 2])
     await page.mouse.up()
+    assert.ok(hit, 'hiding a name must not move the button out from under the pointer')
     assert.ok(enabled, 'directory reads must not disable local editing')
     await cancel.waitFor()
     await page.getByText(/正在核对权限目录/).waitFor()
@@ -43,11 +58,7 @@ async function checkEditDuringRead(page, writes, remove) {
     await edit.press('Enter')
     await cancel.waitFor()
     assert.ok(await preview.isDisabled())
-  } finally {
-    gate.resolve()
-    await Promise.all(pending)
-    await page.unroute(path, hold)
-  }
+  })
   await box(page, '组成员').waitFor()
   // Keep a local change through a failed read without showing stale
   // directory data or allowing the unverified draft to go to preview.
@@ -55,14 +66,14 @@ async function checkEditDuringRead(page, writes, remove) {
   await page.keyboard.press('Escape')
   assert.ok(await preview.isEnabled())
   const fail = route => route.fulfill({ status: 503, json: { code: 'unavailable' } })
-  await page.route(path, fail)
+  await page.route(directoryPath, fail)
   try {
     await button(page, '刷新角色和范围').click()
     await page.getByText(/权限目录读取失败，请重试或取消编辑/).waitFor()
     assert.ok(await preview.isDisabled())
     assert.equal(await box(page, '组成员').count(), 0)
   } finally {
-    await page.unroute(path, fail)
+    await page.unroute(directoryPath, fail)
   }
   await button(page, '重试').click()
   await box(page, '组成员').waitFor()
@@ -167,16 +178,20 @@ export async function checkGroupDevice(browser) {
     await options.first().click()
     assert.deepEqual(writes, [])
     const preview = async role => {
-      const request = page.waitForRequest('**/iam/changes/preview')
-      await click('预览组授权')
-      const { createGroup: intent } = (await request).postDataJSON()
+      const [request] = await Promise.all([
+        page.waitForRequest('**/iam/changes/preview'), click('预览组授权'),
+      ])
+      const { createGroup: intent } = request.postDataJSON()
       assert.deepEqual(intent.memberIds.toSorted(), ids)
       assert.deepEqual(intent.scopes, [sc])
       assert.equal(intent.roleId, role.id)
       assert.equal(intent.roleRevision, role.revision)
       assert.equal(intent.endsAt, await field(page, '结束时间').evaluate(input => Date.parse(input.value)))
       const review = await settledDialog(page, { name: '新建授权组 · 核对影响' })
-      for (const name of [...people, main.name]) assert.ok((await review.innerText()).includes(name))
+      // During a directory check the dialog is open but labels are masked.
+      await review.getByText(main.name, { exact: false }).first().waitFor()
+      const summary = await review.innerText()
+      for (const name of [...people, main.name]) assert.ok(summary.includes(name))
       await noOverflow(page)
       return review
     }
@@ -210,8 +225,28 @@ export async function checkGroupDevice(browser) {
     assert.deepEqual(writes.map(r => r.path), ['iam/changes/preview'])
     await cancel(await preview(existing))
     await toRole('仅查看主灯回执')
-    await click('保存角色')
-    await text(page, '新建资源角色已完成').waitFor()
+    // The role save returns to the draft and refreshes the directory.
+    // Its server event starts a second read after /me. Deliberately put
+    // that check between pointer down and up, before the actual preview.
+    await holdReads(page, '**/api/v1/me', async resume => {
+      await Promise.all([page.waitForRequest('**/api/v1/me'), click('保存角色')])
+      await text(page, '新建资源角色已完成').waitFor()
+      await intact()
+      await holdReads(page, directoryPath, async () => {
+        const submit = button(page, '预览组授权')
+        await submit.hover()
+        assert.ok(await submit.isEnabled())
+        await page.mouse.down()
+        const refresh = page.waitForRequest(directoryPath)
+        resume()
+        await refresh
+        await text(page, '正在核对权限目录，完成后可继续预览。').waitFor()
+        await candidates.waitFor({ state: 'hidden' })
+        assert.ok(await submit.isDisabled())
+        await page.mouse.up()
+        assert.equal(await page.getByRole('dialog').count(), 0)
+      })
+    })
     await intact()
     assert.deepEqual(writes.map(r => r.path), [
       'iam/changes/preview', 'iam/changes/preview', 'iam/changes/preview', 'iam/changes/apply',
@@ -290,7 +325,6 @@ export async function checkGroupDevice(browser) {
     await click('编辑授权组')
     await click('取消编辑')
     assert.ok(await button(page, '编辑授权组').evaluate(el => document.activeElement === el))
-    await checkEditDuringRead(page, writes, people[1])
     await page.goBack()
     await button(page, title).waitFor()
     assert.equal(await filter.inputValue(), '两人')
@@ -299,6 +333,15 @@ export async function checkGroupDevice(browser) {
       await page.goto(url + route + '?group=' + key)
       await page.getByText(/授权组不可用，请重新选择/).waitFor()
       assert.equal(await button(page, '编辑授权组').count(), 0)
+    }
+    // Repeat from a saved URL in a fresh document. The original create
+    // and immediate return to the filtered list are checked independently.
+    await page.goto(url + route + '?group=' + group.id)
+    // The owner's fallback ID wraps onto an additional line at 320 px.
+    const original = page.viewportSize()
+    for (const size of [{ width: 320, height: 760 }, desktop, original]) {
+      await page.setViewportSize(size)
+      await checkEditDuringRead(page, writes, people[1])
     }
     // Withdrawal remains possible after losing delegation, without
     // regenerating the remaining member's binding or adding a new scope.
