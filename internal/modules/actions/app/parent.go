@@ -7,13 +7,14 @@ import (
 
 	"github.com/Yui100901/matrestra/internal/modules/actions/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/store"
 )
 
 // Available includes deliveries awaiting an operator finding. A parent must
 // not create a new intent while the previous physical effect is uncertain.
 func (s *Service) Available(ctx context.Context, tx *sql.Tx, space, node string) (bool, error) {
 	var busy bool
-	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM action_targets WHERE space_id=? AND node_id=? AND
+	err := store.Repeated(tx).QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM action_targets WHERE space_id=? AND node_id=? AND
  (state IN ('queued','sent','received') OR (state='unknown' AND finding='')))`, space, node).Scan(&busy)
 	return !busy, err
 }

@@ -102,13 +102,20 @@ async function fixture(browser, url, code, tag, viewport, watch) {
       if (path.includes('/scenes/') || path.endsWith('/me/authenticator')) paths.push(path.split('/').at(-1))
     }
     page.on('request', watchSave)
-    const [saved] = await Promise.all([page.waitForRequest('**/api/v1/scenes/apply'), click('保存')])
-    page.off('request', watchSave)
-    const input = saved.postDataJSON()
-    assert.equal(input.change.action, action)
-    assert.ok(input.requestId && !input.token && !input.proof)
-    assert.deepEqual(paths.filter(p => p !== 'catalog'), ['apply'])
-    assert.equal((await saved.response())?.status(), 200)
+    try {
+      // A fast save can refresh both the catalog and the new instance's
+      // history before click() resolves. Observe that read deterministically.
+      const [saved] = await Promise.all([
+        page.waitForRequest('**/api/v1/scenes/apply'),
+        page.waitForRequest('**/api/v1/scenes/' + (action === 'bind' ? 'history' : 'catalog')),
+        click('保存'),
+      ])
+      const input = saved.postDataJSON()
+      assert.equal(input.change.action, action)
+      assert.ok(input.requestId && !input.token && !input.proof)
+      assert.equal((await saved.response())?.status(), 200)
+      assert.deepEqual(paths.filter(p => p !== 'catalog' && !(action === 'bind' && p === 'history')), ['apply'])
+    } finally { page.off('request', watchSave) }
   }
   const instance = async () => {
     await direct('template')

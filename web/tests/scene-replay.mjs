@@ -26,7 +26,7 @@ function trace() {
   function watch(page) {
     page.on('request', req => {
       const path = new URL(req.url()).pathname.replace(/^\/api\/v1\//, '')
-      if (!/^(scenes\/(preview|review|apply|catalog|invoke)|engine\/version|nodes(\/types)?|projects\/detail)$/.test(path)) return
+      if (!/^(scenes\/(preview|review|apply|catalog|history|invoke)|engine\/version|nodes(\/types)?|projects\/detail)$/.test(path)) return
       const event = { n: events.length + 1, path, width: page.viewportSize().width }
       if (path === 'scenes/preview') event.input = summary(req.postDataJSON())
       if (path === 'scenes/apply') event.input = summary(req.postDataJSON().change)
@@ -55,10 +55,13 @@ export async function exercise(browser, paths) {
   assert.ok(Number.isSafeInteger(rounds) && rounds >= 0)
   const tags = process.env.MATRESTRA_SCENE_PATH ? [process.env.MATRESTRA_SCENE_PATH] : Object.keys(paths)
   if (process.env.MATRESTRA_BIN) assert.equal(tags.length, 1, 'Select the matching MATRESTRA_SCENE_PATH')
+  const width = process.env.MATRESTRA_SCENE_WIDTH
+  const selected = width ? sizes.filter(v => v.width === Number(width)) : sizes
+  assert.ok(!width || (rounds > 0 && selected.length === 1), 'Choose a replay width from 320, 390 or 1440')
   let failures = 0
   for (const tag of tags) {
     assert.ok(Object.hasOwn(paths, tag))
-    for (const viewport of rounds ? sizes : [phone]) {
+    for (const viewport of rounds ? selected : [phone]) {
       for (let round = 1; round <= (rounds || 1); round++) {
         const log = rounds && trace()
         let failed

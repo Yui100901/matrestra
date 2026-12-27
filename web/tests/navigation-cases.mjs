@@ -53,8 +53,7 @@ export async function fixtures(admin, url, runtime) {
   } })
   const policy = { name: '独立监控', owner: '值班室', intervalSeconds: 30, failures: 2, enabled: false,
     addresses: [{ source: 'http', label: '本机', target: url + '/readyz', timeoutMs: 2000, expectedStatus: 200 }] }
-  const review = await api(admin, url, 'services/review', { policy, proof: { password } })
-  const service = await api(admin, url, 'services/apply', { policy, token: review.token })
+  const service = await api(admin, url, 'services/apply', { policy })
   const otherProject = await api(admin, url, 'projects/apply', { change: { action: 'create', name: 'A 其他项目' } })
   const project = await api(admin, url, 'projects/apply', { change: { action: 'create', name: '复测项目' } })
   const product = await commands(admin, url, password)('products', { action: 'create', name: '复测产品' })

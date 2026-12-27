@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -313,4 +314,54 @@ func TestWaveGrantReadsAreScopedToActorTimeAndWriter(t *testing.T) {
 	if !errors.Is(err, access.ErrDenied) {
 		t.Fatal("reused revoked grant in a later writer", err)
 	}
+}
+
+func TestWaveGrantReadsTrackStartBoundary(t *testing.T) {
+	h := featureFixture(t, engine.Bundle)
+	m, owner := h.account(t, "scheduler")
+	check := access.ObjectCheck{Point: "engine.read", Target: contract.Scope("one")}
+	h.bind(t, m, h.create(t, "early", "engine.read"), check.Target)
+	in := grant(m, h.create(t, "later", "engine.read", "engine.create", "engine.edit"), domain.Whole)
+	in.StartsAt = h.now.Add(time.Second).UnixMilli()
+	if _, err := h.s.Grant(h.admin, in); err != nil {
+		t.Fatal(err)
+	}
+	checkMenu := func(active bool) {
+		t.Helper()
+		current, err := h.s.Me(owner)
+		if err != nil || slices.Contains(current.Permissions, "engine.create") != active || slices.Contains(current.Scoped, "engine.edit") != active {
+			t.Fatal("scheduled menu permission", active, err)
+		}
+	}
+	checkMenu(false)
+	err := h.s.Run(owner, "engine.sample", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		wave := h.s.WithGrantReads(ctx, tx)
+		first, err := h.s.GrantStamp(wave, tx, a, check)
+		if err != nil {
+			return err
+		}
+		if err := h.s.BackgroundSpace(wave, tx, a, "engine.create"); !errors.Is(err, access.ErrDenied) {
+			t.Fatal("premature grant", err)
+		}
+		other := access.ObjectCheck{Point: check.Point, Target: contract.Scope("two")}
+		if _, err := h.s.GrantStamp(wave, tx, a, other); !errors.Is(err, access.ErrDenied) {
+			t.Fatal("premature object scope", err)
+		}
+		h.now = h.now.Add(time.Second)
+		if _, err := h.s.GrantStamp(wave, tx, a, other); err != nil {
+			t.Fatal("scheduled scope not active", err)
+		}
+		fresh, err := h.s.GrantStamp(ctx, tx, a, check)
+		if err != nil || first == fresh {
+			t.Fatal("new source not included in fresh check", err)
+		}
+		if got, err := h.s.GrantStamp(wave, tx, a, check); err != nil || got != fresh {
+			t.Fatal("source became active during admission", err)
+		}
+		return h.s.BackgroundSpace(wave, tx, a, "engine.create")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkMenu(true)
 }

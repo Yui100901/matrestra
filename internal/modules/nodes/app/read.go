@@ -10,6 +10,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/nodes/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/module"
+	"github.com/Yui100901/matrestra/internal/platform/store"
 )
 
 func each(ctx context.Context, tx *sql.Tx, space string, visit func(api.Node)) error {
@@ -74,7 +75,7 @@ func (s *Service) List(ctx context.Context) ([]api.Node, error) {
 func Resolve(ctx context.Context, tx *sql.Tx, space, id string) (api.NodeDetail, error) {
 	var v api.NodeDetail
 	var data []byte
-	err := tx.QueryRowContext(ctx, `SELECT r.detail FROM node_instances n JOIN node_revisions r
+	err := store.Repeated(tx).QueryRowContext(ctx, `SELECT r.detail FROM node_instances n JOIN node_revisions r
  ON r.space_id=n.space_id AND r.node_id=n.id AND r.revision=n.revision
  WHERE n.space_id=? AND n.id=? AND n.retired=0`, space, id).Scan(&data)
 	if errors.Is(err, sql.ErrNoRows) {
