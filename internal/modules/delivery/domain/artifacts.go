@@ -23,20 +23,6 @@ type Content struct {
 	Files  []File `json:"files"`
 }
 
-func Products(products []api.BuildProduct) bool {
-	if len(products) > 2 {
-		return false
-	}
-	for i, p := range products {
-		if !Alias(p.Name) || !Relative(p.Path) || (p.Kind != "file" && p.Kind != "directory") {
-			return false
-		}
-		if i == 1 && (products[0].Name == p.Name || Overlap(products[0].Path, p.Path)) {
-			return false
-		}
-	}
-	return true
-}
 func Platform(p string) bool {
 	switch p {
 	case "linux/amd64", "linux/arm64", "linux/arm", "linux/386", "linux/riscv64", "linux/ppc64le", "linux/s390x":

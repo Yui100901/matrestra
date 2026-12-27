@@ -1,3 +1,6 @@
+import { useQuery } from '../../patterns/useQuery'
+import { portName, productPort } from '../../api/productPorts'
+import { outputChoices, profilePin, referencedProfiles, shell } from './products'
 import CopyableID from '../../patterns/CopyableID'
 import { Button, Checkbox, Input, InputNumber, Select } from 'antd'
 import { features } from '@features'
@@ -56,30 +59,48 @@ export function Ports({ label, ports, set, entry }: {
   </Series>
 }
 
-export function Bindings({ n, ports, nodes, catalog, update }: {
+export function Bindings({ client, n, ports, nodes, catalog, update }: {
+  client: Client
   n: GraphNode; ports: GraphPort[]; nodes: GraphNode[]; catalog: StepSpec[]; update: (inputs: GraphInput[]) => void
 }) {
   const inputs = n.inputs ?? []
+  const profiles = referencedProfiles(nodes, catalog)
+  const active = features.some(item => item.id === 'delivery') && profiles.length > 0 && (shell(n) || ports.some(p => p.kind === 'artifact'))
+  const result = useQuery(client, 'deliveryBuildProducts', { profiles }, active)
+  const current = result.data?.find(row => row.profile === profilePin(n))
+  const dynamic = nodes.filter(v => shell(v) && v.id !== n.id && !profilePin(v) && specFor(v, catalog))
   return <>
+    {active && <div className={s.note}>
+      {result.error ? result.error : !result.data ? '正在读取可见产物…' :
+        current ? '配置产物 · ' + (current.products.map(p => p.name).join('、') || '不导出') :
+        result.data.length < profiles.length ? '部分配置版本不可用或没有读取权限，请核对构建步骤。' : '按名称选择已登记的构建产物。'}
+      <Button size="small" onClick={result.reload}>刷新可见产物</Button>
+    </div>}
     {ports.map((p, i) => {
       const binding = inputs.find(v => v.name === p.name)
       const set = (v?: GraphInput) => update([...inputs.filter(x => x.name !== p.name), ...(v ? [v] : [])])
-      const references = nodes.filter(v => v.id !== n.id).flatMap(v => {
-        const produced = v.type === 'engine.start' ? v.parameters : specFor(v, catalog)?.outputs
-        return (produced ?? []).filter(q => q.kind === p.kind && q.limit === p.limit && (!['select', 'multi'].includes(q.kind) || JSON.stringify(p.options) === JSON.stringify(q.options)))
-          .map(q => ({ value: v.id + '.' + q.name, label: v.id + ' → ' + q.name, from: v.id, port: q.name }))
-      })
-      const mode = binding ? binding.value != null ? 'literal' : binding.from + '.' + binding.port : 'absent'
+      const references = outputChoices(nodes.filter(v => v.id !== n.id), catalog, p, binding, result.data)
+      const isProduct = p.kind === 'artifact'
+      const parameter = isProduct && dynamic.find(v => v.id === binding?.from && binding.port?.startsWith('product_'))
+      const mode = parameter ? 'dynamic:' + parameter.id : binding ? binding.value != null ? 'literal' : binding.from + '.' + binding.port : 'absent'
+      const missing = isProduct && binding?.from && !parameter && !references.some(v => v.value === mode) && (!active || result.data || result.error)
       return <div className={s.field} key={i}>
         <span>{p.label || p.name} · {kinds[p.kind]}{p.required && ' · 必填'}</span>
-        <Select aria-label={'绑定 ' + p.name} value={mode} options={[
+        <Select aria-label={'绑定 ' + p.name} value={mode} showSearch={isProduct ? { optionFilterProp: 'label' } : false} options={[
           { value: 'absent', label: p.default == null ? '未填写' : '默认 · ' + explain(p.default) },
           { value: 'literal', label: '固定值' }, ...references,
+          ...(isProduct ? dynamic.map(v => ({ value: 'dynamic:' + v.id, label: v.id + ' → 按产物名称绑定' })) : []),
+          ...(missing ? [{ value: mode, label: '待修复 · ' + mode, disabled: true }] : []),
         ]} onChange={key => {
           if (key === 'absent') set()
           else if (key === 'literal') set({ name: p.name, value: first(p) })
+          else if (isProduct && dynamic.some(v => key === 'dynamic:' + v.id)) set({ name: p.name, from: key.slice(8), port: productPort('') })
           else { const ref = references.find(v => v.value === key); if (ref) set({ name: p.name, from: ref.from, port: ref.port }) }
         }} />
+        {missing && <span role="alert">产物 {portName(binding?.port) ?? binding?.port} 已失效或不可见，请核对配置并重新选择此输入。</span>}
+        {parameter && <label className={s.field}>运行时产物名称<Input aria-label={'绑定产物名称 ' + p.name} maxLength={40}
+          value={binding?.port?.slice(8, -3) ?? ''} onChange={e => set({ name: p.name, from: parameter.id, port: productPort(e.target.value) })} />
+          {!portName(binding?.port) && <span>请输入以小写字母开头的产物名称，可含数字和下划线。</span>}</label>}
         {binding?.value != null && <Value port={p} label={'固定值 ' + p.name} value={binding.value} set={value => set({ name: p.name, value })} />}
       </div>
     })}

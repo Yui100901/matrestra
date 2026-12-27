@@ -65,7 +65,7 @@ export function CapacityResult({ value }: { value: DeliveryCapacity }) {
 export function CapacityNotice() {
   return <div className={s.note}>
     <strong>源码归档和构建产物各限 16 MiB</strong>
-    <div>源码最多 4,096 个文件。产物最多两项，合计 16 MiB，每项最多 2,048 个条目，子目录也计数。</div>
+    <div>旧容量试算按 4,096 个源码文件、产物合计 16 MiB、每项 2,048 个条目计算。试算可留空。</div>
     <div>禁止写入明文秘密。仅用只读凭据检出仓库可导出产物，给构建步骤传入作业秘密（credential）则不能导出。</div>
   </div>
 }
@@ -97,7 +97,9 @@ export default function Capacity({ client, projectId, lock, declared, inventory 
   const [secret, setSecret] = useState(false)
   const [submitted, submit] = useState('')
   const initial = inventory?.value.estimate ?? local
-  const products = declared?.map((p, i) => p.kind === 'file' ? { ...initial.products?.[i], entries: 1 } : initial.products?.[i] ?? {}) ?? initial.products ?? []
+  const [order, track] = useState<BuildProduct[]>([])
+  const estimates = new Map(order.map((item, index) => [item, initial.products?.[index]]))
+  const products = declared?.map(p => p.kind === 'file' ? { ...estimates.get(p), entries: 1 } : estimates.get(p) ?? {}) ?? initial.products ?? []
   const estimate = { ...initial, products }
   const jobCredential = inventory ? inventory.value.facts.some(f => f.area === 'credentials' && f.note === 'delivery') : secret
   const input = { projectId, estimate, jobCredential }
@@ -105,6 +107,7 @@ export default function Capacity({ client, projectId, lock, declared, inventory 
   const result = useQuery(client, 'deliveryCapacity', input, key === submitted)
   const edit = (patch: Partial<DeliveryEstimate>) => {
     submit('')
+    if (declared) track(declared)
     const update = inventory?.change ?? change
     update({ ...estimate, ...patch })
   }
@@ -124,12 +127,13 @@ export default function Capacity({ client, projectId, lock, declared, inventory 
           <Count label="源码文件数" value={estimate.sourceFiles} edit={sourceFiles => edit({ sourceFiles })} />
         </div>
         {products.map((p, i) => <div key={i} className={s.fields}>
+          {declared?.[i]?.name && <strong className={s.code}>{declared[i]!.name}</strong>}
           <Count label={'产物 ' + (i + 1) + ' 字节数'} value={p.bytes} edit={bytes => edit({ products: products.with(i, { ...p, bytes }) })} />
           <Count label={'产物 ' + (i + 1) + ' 条目数'} fixed={declared?.[i]?.kind === 'file'} value={p.entries} edit={entries => edit({ products: products.with(i, { ...p, entries }) })} />
           {!declared && <Button onClick={() => edit({ products: products.filter((_, j) => j !== i) })}>移除试算产物 {i + 1}</Button>}
         </div>)}
         <div className={s.actions}>
-          {!declared && products.length < 2 && <Button onClick={() => edit({ products: [...products, {}] })}>添加试算产物</Button>}
+          {!declared && <Button onClick={() => edit({ products: [...products, {}] })}>添加试算产物</Button>}
           <span className={s.muted}>{declared ? '按下方配置的产物顺序填写。' : ''}单文件按 1 个条目计算。目录计入内部文件和子目录，不含根目录。</span>
         </div>
         {inventory ? <span>按盘点的凭据用途判断作业秘密。试算数据将随盘点保存。</span> :

@@ -85,6 +85,19 @@ func ValidSetting(p api.GraphPort) bool {
 		(p.Kind == "number" || p.Kind == "boolean" || p.Kind == "text")
 }
 
+// Dynamic product names belong only to the installed delivery handler.
+// Do not mutate the shared v1 spec: old plans pin its entire JSON digest.
+func productOutput(s api.StepSpec, port string) (api.GraphPort, bool) {
+	if s.Provider != "delivery" || s.Type != "delivery.shell" || s.Version != 1 {
+		return api.GraphPort{}, false
+	}
+	name, ok := api.PortProduct(port)
+	if !ok {
+		return api.GraphPort{}, false
+	}
+	return api.GraphPort{Name: port, Label: name, Kind: "artifact"}, true
+}
+
 func validPorts(ports []api.GraphPort) bool {
 	return checkPorts(ports, false)
 }
