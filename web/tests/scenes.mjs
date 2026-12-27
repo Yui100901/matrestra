@@ -4,6 +4,7 @@ import { acknowledge, api, assign, bootstrap, box, button, enable, field, member
 import { delayedPreview, pinnedEntry, requireSelection, selectSceneOption } from './scene-preview.mjs'
 import { cancelBinding, sceneDirectory } from './scene-directory.mjs'
 import { exercise, sizes } from './scene-replay.mjs'
+import './scene-trace.mjs'
 import { definitionSaves } from './definition-saves.mjs'
 import { commands } from './commerce.mjs'
 import { registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
@@ -76,6 +77,7 @@ async function fixture(browser, url, code, tag, viewport, watch) {
     ])
     assert.equal(r.status(),200,'scene preview')
     await settledDialog(page)
+    await watch.compare?.(page, r.request())
     await inspect()
     await noOverflow(page)
     const [review, applied] = await Promise.all([

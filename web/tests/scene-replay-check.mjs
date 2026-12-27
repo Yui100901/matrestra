@@ -6,6 +6,12 @@ import { createReadStream } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { sizes } from './scene-replay.mjs'
 
+// Keep the normal 20-round release check separate from shorter negative
+// control studies. Mixing evidence would make the 400/409 counts misleading.
+const files = process.argv.slice(2)
+const study = files[0]?.startsWith('--controls=')
+const expected = study ? Number(files.shift().slice('--controls='.length)) : 20
+ok(Number.isSafeInteger(expected) && expected > 0 && files.length > 0, 'supply replay logs and a positive round count')
 const groups = new Map()
 const ids = new Set()
 for (const tag of ['iot', 'flows']) for (const { width, height } of sizes) {
@@ -14,7 +20,14 @@ for (const tag of ['iot', 'flows']) for (const { width, height } of sizes) {
 
 function same(a, b, message) { ok(isDeepStrictEqual(a, b), message) }
 
-function check({ tag, viewport, events }) {
+function identify(e) {
+  ok(typeof e.requestId === 'string' && /^[A-Z2-7]{26}$/.test(e.requestId) && !ids.has(e.requestId), 'missing or repeated request ID')
+  ids.add(e.requestId)
+  if (study) ok(Number.isSafeInteger(e.sentMs) && e.sentMs >= 0 &&
+    Number.isSafeInteger(e.receivedMs) && e.receivedMs >= e.sentMs, 'invalid interval')
+}
+
+function check({ tag, viewport, events, controls }) {
   const iot = tag === 'iot'
   const calls = events.filter(e => /^scenes\/(preview|review|apply|invoke)$/.test(e.path))
   const confirm = ['preview', 'review', 'preview', 'apply']
@@ -28,8 +41,7 @@ function check({ tag, viewport, events }) {
   }
   for (const e of events) {
     ok(e.status === 200 && e.width === viewport.width, 'response or viewport')
-    ok(typeof e.requestId === 'string' && e.requestId.length && !ids.has(e.requestId), 'missing or repeated request ID')
-    ids.add(e.requestId)
+    identify(e)
   }
   for (const [i, e] of calls.entries()) {
     if (e.path !== 'scenes/review') continue
@@ -58,10 +70,28 @@ function check({ tag, viewport, events }) {
     ok(publish.graphVersion === 1 && chosen.version === publish.graphVersion, 'pinned version')
     same(calls[2].input, publish, 'delayed flow target')
   }
+  if (study) {
+    same(controls.map(c => [c.test, c.status, c.error]), [
+      ['missing', 400, 'invalid_input'], ['stale', 409, 'conflict'], ['valid', 200, undefined],
+    ], 'control response')
+    const change = iot ? replacement : publish
+    const missing = { ...change }
+    if (iot) missing.bindings = []
+    else delete missing.entry
+    const stale = { ...change }
+    stale[iot ? 'revision' : 'version']--
+    same(controls.map(c => c.input), [missing, stale, change], 'control input')
+    const before = calls.find(e => e.path === 'scenes/review' && e.input.action === change.action)
+    for (const [i, c] of controls.entries()) {
+      identify(c)
+      ok(c.after === before.n - 1, 'control must precede review')
+      ok(c.sentMs >= (i ? controls[i - 1] : events[c.after - 1]).receivedMs && c.receivedMs <= before.sentMs, 'control order')
+    }
+  } else ok(!controls, 'provide --controls=N for a separate control study')
   return calls.filter(e => e.path === 'scenes/preview').length
 }
 
-for (const file of process.argv.slice(2)) {
+for (const file of files) {
   const lines = createInterface({ input: createReadStream(file), crlfDelay: Infinity })
   let number = 0
   for await (const line of lines) {
@@ -90,5 +120,5 @@ for (const file of process.argv.slice(2)) {
 }
 for (const [key, { rounds, previews, failures }] of groups) {
   console.log(key, rounds - failures, 'passed of', rounds, 'rounds,', previews, 'verified previews')
-  if (failures || rounds !== 20) process.exitCode = 1
+  if (failures || rounds !== expected) process.exitCode = 1
 }
