@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from 'react'
 import { Alert, Button, Checkbox, Input, Select, Tag } from 'antd'
 import { BranchesOutlined, CodeOutlined, DeploymentUnitOutlined, HistoryOutlined, PlayCircleOutlined, PlusOutlined } from '@ant-design/icons'
-import type { GraphDraft, Project, StepSpec } from '../../api/generated'
+import type { BuildProfile, GraphDraft, Project, StepSpec } from '../../api/generated'
 import { productOptions } from '../../api/productPorts'
 import { newRequestId } from '../../api/requestId'
 import { LoadState, Panel } from '../../ui'
@@ -13,11 +13,14 @@ import { useQuery } from '../../patterns/useQuery'
 import { useDraft } from '../../patterns/useDraft'
 import type { Context } from '../account/Workspace'
 import { delay, title } from '../engine/model'
-import { ProjectScope, pin } from '../engine/ProjectScope'
+import { ProjectScope, pin, targetLabel } from '../engine/ProjectScope'
 import type { ChainScope } from '../engine/ProjectScope'
 import Runs from '../engine/Runs'
 import { ProjectLink } from './ProjectLink'
 import { ProjectChainsInputs } from './ProjectChainsInputs'
+import ProjectChainsProfile from './ProjectChainsProfile'
+import { ProjectChainsAttempt, ProjectChainsSelection } from './ProjectChainsAttempt'
+import { machines } from './machines'
 import { fragment, supported } from './templates'
 import { VariableContext } from './VariableContext'
 import s from '../../patterns/Fields.module.css'
@@ -27,8 +30,8 @@ const GraphEditor = lazy(() => import('../engine/GraphEditor'))
 const presets = {
   SIMPLE: { title: '普通执行链', desc: '手动开始 → 等待 1 秒 → 结束', icon: <BranchesOutlined /> },
   BUILD_ONLY: { title: '构建', desc: '可选仓库 → Shell 构建 → 输出产物', icon: <CodeOutlined /> },
-  BUILD_DISTRIBUTE: { title: '构建并部署', desc: '构建 → 传递产物 → 部署到测试服务', icon: <DeploymentUnitOutlined /> },
-  HISTORY_DEPLOY: { title: '部署已有产物', desc: '选择历史构建 → 部署到测试服务', icon: <HistoryOutlined /> },
+  BUILD_DISTRIBUTE: { title: '构建并部署', desc: '构建 → 传递产物 → 同机或跨机部署', icon: <DeploymentUnitOutlined /> },
+  HISTORY_DEPLOY: { title: '部署已有产物', desc: '选择历史产物 → 部署到指定服务', icon: <HistoryOutlined /> },
 }
 type Recipe = keyof typeof presets
 type Props = Context & { project: Project; canReadArtifacts: boolean }
@@ -39,7 +42,8 @@ type NewProps = Props & {
 
 function NewChain({ client, scope, project, steps, targetId, profileId, hasRepository, saved, cancel }: NewProps) {
   const { profiles, targets, canReadArtifacts } = scope
-  const initialRecipe = targetId ? 'BUILD_DISTRIBUTE' : profileId ? 'BUILD_ONLY' : 'SIMPLE'
+  const { params } = useNavigation()
+  const initialRecipe = targetId ? params.get('recipe') === 'HISTORY_DEPLOY' ? 'HISTORY_DEPLOY' : 'BUILD_DISTRIBUTE' : profileId ? 'BUILD_ONLY' : 'SIMPLE'
   const initialProfile = profileId ? profiles.find(v => v.id === profileId) : profiles.length === 1 ? profiles[0] : undefined
   const initialTarget = targetId ? targets.find(v => v.id === targetId) : targets.length === 1 ? targets[0] : undefined
   const [recipe, choose] = useState<Recipe>(initialRecipe)
@@ -85,30 +89,39 @@ function NewChain({ client, scope, project, steps, targetId, profileId, hasRepos
         <label className={s.field}>执行链名称<Input aria-label="执行链名称" maxLength={100} value={label} disabled={busy} onChange={e => rename(e.target.value)} /></label>
         {build && <div className={s.field}>构建配置<Select aria-label="执行链构建配置" value={profileItem ? profile : undefined}
           allowClear placeholder="可在画布中补充" disabled={busy} showSearch={{ optionFilterProp: 'label' }}
-          options={profiles.map(v => ({ value: pin(v), label: v.name + ' · 修订 ' + v.revision }))}
+          options={profiles.map(v => ({ value: pin(v), label: v.name + ' · ' + scope.machineName(v.machine) + ' · 修订 ' + v.revision }))}
           onChange={v => { buildWith(v || ''); output(undefined) }} /></div>}
         {build && <div className={s.field}>构建产物<Select aria-label="执行链构建产物" value={selected || undefined} disabled={!products.length || busy}
           placeholder={deploy ? '部署时必选' : '可选'} options={products} allowClear onChange={v => output(v || '')} /></div>}
         {deploy && <div className={s.field}>部署服务<Select aria-label="执行链部署服务" value={destination?.id}
           allowClear placeholder="可在画布中补充" disabled={busy} showSearch={{ optionFilterProp: 'label' }}
-          options={targets.map(v => ({ value: v.id, label: v.name + ' · ' + v.path }))} onChange={v => sendTo(v || '')} /></div>}
+          options={targets.map(v => ({ value: v.id, label: targetLabel(v, scope) }))} onChange={v => sendTo(v || '')} /></div>}
       </div>
       {build && <div className={s.actions}>
+        {scope.renderProfile?.(profileItem, v => { buildWith(v); output(undefined) })}
         <Checkbox checked={repo} disabled={busy} onChange={e => checkout(e.target.checked)}>运行时选择仓库提交</Checkbox>
         {!hasRepository && <ProjectLink project={project.id} panel="repos" label="登记项目仓库" />}
       </div>}
-      {build && profileItem && <VariableContext client={client} machine={profileItem.machine} />}
+      {build && profileItem && <>
+        <strong>构建服务器 · {scope.machineName(profileItem.machine)}</strong>
+        {profileItem.script && <details><summary>构建脚本 · 超时 {profileItem.timeout} 秒</summary><pre className={s.wrap}>{profileItem.script}</pre></details>}
+        <VariableContext client={client} machine={profileItem.machine} />
+      </>}
       {deploy && destination && <VariableContext client={client} machine={destination.machine} deploy />}
       <div className={s.note}>{draft.nodes.map(n => title(n, steps)).join(' → ')}
         {recipe === 'SIMPLE' && <div>无需仓库或服务器，可直接发布并手动运行。打开画布可插入更多步骤。</div>}
-        {deploy && <div>执行链只直接部署到测试服务，生产环境请使用生产审批。</div>}
+        {deploy && destination && <div>
+          {destination.stage === 'production' && <Tag color="orange">生产环境</Tag>}
+          {build && profileItem && (destination.machine.target === profileItem.machine.target ? '同机部署' : '跨机部署')}{' '}
+          {scope.machineName(destination.machine)} → {destination.path}
+        </div>}
       </div>
       {(needsBuild || needsTarget || needsProduct) && <div className={s.actions}>
         <span>可以先创建草稿。发布前请补齐{[needsBuild && '构建配置', needsProduct && '构建产物', needsTarget && '部署服务'].filter(Boolean).join('、')}。</span>
-        {(needsBuild || needsProduct) && <ProjectLink project={project.id} panel="builds" label="配置项目构建" />}
+        {(needsBuild || needsProduct) && !scope.renderProfile && <span>请联系有构建配置权限的项目管理员。</span>}
         {needsTarget && canReadArtifacts && <ProjectLink project={project.id} panel="services" label="管理项目服务" />}
       </div>}
-      {targetId && deploy && !initialTarget && !destination && <Alert type="warning" title="指定服务不在当前可用测试目标中，请重新选择。" />}
+      {targetId && deploy && !initialTarget && !destination && <Alert type="warning" title="指定服务不在当前可用目标中，请重新选择。" />}
       {profileId && build && !initialProfile && !profileItem && <Alert type="warning" title="指定构建配置已不可用，请重新选择。" />}
       {error && <Alert type="error" title={error} />}
       <div className={s.actions}>
@@ -142,11 +155,26 @@ export default function ProjectChains(props: Props) {
   const active = read && (!!id || newForm)
   const catalog = useRead(client, 'graphSteps', active && !modal)
   const builds = useQuery(client, 'deliveryBuilds', { id: project.id }, active)
+  const [profiles, update] = useState<BuildProfile[]>()
+  const detail = useQuery(client, 'projectDetail', { id: project.id }, active)
+  const servers = detail.data ? machines(detail.data) : []
   const targets = useQuery(client, 'deployTargets', { id: project.id }, active && canReadArtifacts)
   const repos = useQuery(client, 'repositories', { id: project.id }, newForm)
-  const scope: ChainScope = { id: project.id, profiles: builds.data?.profiles ?? [],
-    targets: targets.data?.targets.filter(t => t.stage === 'test') ?? [], canReadArtifacts,
-    refresh: () => { builds.reload(); targets.reload() },
+  const scope: ChainScope = { id: project.id, name: project.name, graphs: items ?? [], profiles: profiles ?? builds.data?.profiles ?? [],
+    targets: targets.data?.targets ?? [], canReadArtifacts,
+    canBuild: !!builds.data?.canBuild, canDeploy: !!targets.data?.canDeploy, canExecute: !!targets.data?.canExecute,
+    loading: !builds.data && !builds.error || canReadArtifacts && !targets.data && !targets.error,
+    renderAttempt: (attempt, run, build) => <ProjectChainsAttempt key={attempt.operation} client={client} projectId={project.id}
+      id={attempt.operation} run={run} build={build} iteration={attempt.iteration} />,
+    renderSelection: (kind, id) => <ProjectChainsSelection client={client} projectId={project.id} kind={kind} id={id} />,
+    machineName: machine => servers.find(v => v.value === machine.reference && v.use.target === machine.target)?.label ?? machine.target,
+    refresh: () => { update(undefined); builds.reload(); targets.reload(); detail.reload() },
+    renderProfile: builds.data?.canConfigure ? (profile, change) =>
+      <ProjectChainsProfile client={client} project={project} profile={profile} bind={saved => {
+        update([...scope.profiles.filter(v => v.id !== saved.id), saved])
+        detail.reload()
+        change(pin(saved))
+      }} /> : undefined,
     renderResource: (port, value, change, busy) => (port.kind === 'repository' || port.kind === 'artifact' && canReadArtifacts) &&
       <ProjectChainsInputs client={client} projectId={project.id} port={port} value={value} change={change} busy={busy} /> }
   const keys = ['chain', 'targetId', 'profileId'].filter(key => params.has(key))
@@ -158,10 +186,12 @@ export default function ProjectChains(props: Props) {
   function open(next: string) {
     start(false)
     show(undefined)
+    if (!next) update(undefined)
     replaceQuery(q => {
       q.set('project', project.id)
       q.delete('targetId')
       q.delete('profileId')
+      q.delete('recipe')
       if (next) q.set('chain', next)
       else q.delete('chain')
     })
@@ -198,6 +228,7 @@ export default function ProjectChains(props: Props) {
                 <Button type={v.latest ? 'default' : 'primary'} onClick={() => open(v.id)}>打开画布</Button>
                 {!!v.latest && <>
                   <Button type="primary" icon={<PlayCircleOutlined />} onClick={() => show({ id: v.id, tab: 'runs' })}>运行与记录</Button>
+                  <Button onClick={() => show({ id: v.id, tab: 'rules' })}>触发规则</Button>
                   <Button onClick={() => show({ id: v.id, tab: 'versions' })}>版本历史</Button>
                 </>}
               </div>

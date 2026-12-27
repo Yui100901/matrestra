@@ -1,6 +1,6 @@
 import { useContext } from 'react'
 import { useQuery } from '../../patterns/useQuery'
-import { pin, ProjectScope } from './ProjectScope'
+import { pin, ProjectScope, targetLabel } from './ProjectScope'
 import { portName, productPort } from '../../api/productPorts'
 import { outputChoices, profilePin, referencedProfiles, shell } from './products'
 import CopyableID from '../../patterns/CopyableID'
@@ -91,17 +91,23 @@ export function Bindings({ client, n, ports, nodes, catalog, update }: {
       const deploy = n.type === 'delivery.deploy' && p.name === 'target'
       if (project && (build || deploy) && !binding?.from) {
         const label = build ? '构建配置' : '部署服务'
-        const options = build ? project.profiles.map(v => ({ value: pin(v), label: v.name + ' · 修订 ' + v.revision })) :
-          project.targets.map(v => ({ value: pin(v), label: v.name + ' · ' + v.path + ' · 修订 ' + v.revision }))
+        const profile = project.profiles.find(v => pin(v) === binding?.value)
+        const options = build ? project.profiles.map(v => ({ value: pin(v), label: v.name + ' · ' + project.machineName(v.machine) + ' · 修订 ' + v.revision })) :
+          project.targets.map(v => ({ value: pin(v), label: targetLabel(v, project) + ' · 修订 ' + v.revision }))
         return <div className={s.field} key={p.name}>
           <span>{label} · 必填</span>
           <Select aria-label={'项目' + label} allowClear showSearch={{ optionFilterProp: 'label' }}
             value={binding?.value || undefined} options={options} placeholder={'选择当前项目的' + label}
             onChange={value => set(value ? { name: p.name, value } : undefined)} />
           {binding?.value && !options.some(v => v.value === binding.value) && <span role="alert">原绑定已过期或不可见，请重新选择。</span>}
+          {build && profile && <>
+            <div>{project.machineName(profile.machine)} · {profile.timeout} 秒</div>
+            {profile.script && <details><summary>查看构建脚本</summary><pre className={s.wrap}>{profile.script}</pre></details>}
+          </>}
           <div className={s.actions}>
-            <a href={'/console/projects?tab=delivery&project=' + encodeURIComponent(project.id) + '&panel=' + (build ? 'builds' : 'services')}
-              target="_blank" rel="noopener noreferrer">在新标签页管理{label}</a>
+            {build ? project.renderProfile?.(profile, value => set({ name: p.name, value })) :
+              <a href={'/console/projects?tab=delivery&project=' + encodeURIComponent(project.id) + '&panel=services'}
+                target="_blank" rel="noopener noreferrer">在新标签页管理部署服务</a>}
             <Button size="small" onClick={project.refresh}>刷新项目资源</Button>
           </div>
         </div>

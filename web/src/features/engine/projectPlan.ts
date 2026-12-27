@@ -1,0 +1,38 @@
+import type { BuildProfile, DeployTarget, GraphDraft, GraphNode } from '../../api/generated'
+import { portName } from '../../api/productPorts.ts'
+
+// A graph can contain several independent entries. Only review the part that
+// can run from the selected entry, including both sides of conditional paths.
+export function fromEntry(draft: GraphDraft, entry: string) {
+  const ids = new Set([entry])
+  for (const id of ids) for (const edge of draft.edges) if (edge.from === id) ids.add(edge.to)
+  return draft.nodes.filter(node => ids.has(node.id))
+}
+
+type Resources = {
+  profiles: BuildProfile[]; targets: DeployTarget[]
+  canBuild: boolean; canDeploy: boolean; canExecute: boolean
+}
+const origin = (n: GraphNode, name: string) => n.inputs?.find(i => i.name === name)
+const pin = (v: BuildProfile | DeployTarget) => v.id + '@' + v.revision
+
+export function projectPlan(nodes: GraphNode[], resources: Resources) {
+  return nodes.filter(n => n.type === 'delivery.shell' || n.type === 'delivery.deploy').map(node => {
+    const build = node.type === 'delivery.shell'
+    const input = origin(node, build ? 'profile' : 'target')
+    const profile = build ? resources.profiles.find(p => pin(p) === input?.value) : undefined
+    const target = build ? undefined : resources.targets.find(t => pin(t) === input?.value)
+    const artifact = origin(node, 'artifact')
+    const upstream = nodes.find(n => n.id === artifact?.from && n.type === 'delivery.shell')
+    const producer = upstream && resources.profiles.find(v => pin(v) === origin(upstream, 'profile')?.value)
+    const product = portName(artifact?.port)
+    const production = target?.stage === 'production'
+    let issue = ''
+    if (!input?.from && !profile && !target) issue = (build ? '构建配置' : '部署服务') + '不可见或修订已改变。请在画布中重新选择并发布。'
+    else if (profile && !resources.canBuild) issue = '缺少项目构建权限。'
+    else if (target && !(production ? resources.canExecute : resources.canDeploy)) issue = production ? '缺少生产执行权限。' : '缺少测试部署权限。'
+    else if (product && producer && !producer.products?.some(p => p.name === product)) issue = '上游产物已变更，请重新选择。'
+    return { node, build, input, profile, target, artifact, product, issue,
+      transfer: target && producer ? producer.machine.target === target.machine.target ? '同机部署' : '跨机部署' : '' }
+  })
+}
