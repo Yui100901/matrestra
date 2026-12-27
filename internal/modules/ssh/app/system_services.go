@@ -157,7 +157,7 @@ func (s *Service) ServiceControl(ctx context.Context, in api.UnitApply) (api.Don
 		if err = s.ConsumeImpact(ctx, tx, in.Token, "ssh.services.control", p); err != nil {
 			return err
 		}
-		return s.Audit(ctx, tx, a, "ssh.services."+in.Command.Action, in.Command.NodeID+"/"+in.Command.Unit)
+		return s.Audit(ctx, tx, a, "ssh.services."+in.Command.Action+".requested", in.Command.NodeID)
 	})
 	if err != nil {
 		return api.Done{}, err
