@@ -10,6 +10,7 @@ import ResourceRole from './ResourceRole'
 import { duration, times } from './GrantPeriod'
 import { groupEligibility } from './groupEligibility'
 import { initial, validateGroup, type GroupDraft } from './groupDraft'
+import { scopeKey } from './scopeLabels'
 import GrantGroupDetail, { groupState } from './GrantGroupDetail'
 import GrantGroupEditor from './GrantGroupEditor'
 import InstanceList from './InstanceList'
@@ -44,7 +45,7 @@ export default function GrantGroups(props: Context) {
       // A new definition has revision 1. Never substitute a concurrent edit.
       // Only the device-first flow has an independently chosen scope.
       edit(current => current && { ...current, role: { id, revision: 1 },
-        scopes: current.device ? [current.device.scope] : [], scope: initial.scope })
+        scopes: current.device ? [current.device.scope] : [], scope: initial.scope, pending: undefined, basis: {} })
       create(undefined)
     }
     window.scrollTo(0, 0)
@@ -104,7 +105,9 @@ export default function GrantGroups(props: Context) {
       create={() => { action.reset(); create([]); window.scrollTo(0, 0) }} cancel={cancel} /> :
       group ? <GrantGroupDetail data={data} group={group} now={now} editButton={editButton} disabled={busy || action.checking} edit={() => {
         action.reset()
-        edit({ ...initial, original: group, name: group.name, role: { id: group.roleId, revision: group.roleRevision },
+        const points = data.roles.find(r => r.id === group.roleId)?.permissions ?? []
+        const basis = Object.fromEntries(group.scopes.map(sc => [scopeKey(sc), eligibility.basis(sc, points)]))
+        edit({ ...initial, original: group, basis, name: group.name, role: { id: group.roleId, revision: group.roleRevision },
           memberIds: group.memberIds, scopes: group.scopes })
       }} /> :
       <>

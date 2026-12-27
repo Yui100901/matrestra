@@ -145,6 +145,8 @@ async function fromRole(browser) {
     for (const name of people) assert.ok((await review.innerText()).includes(name))
     await checkWhileReading(page, review, '确认提交', lamp.name, true)
     await changedTarget(page, review, lamp.id)
+    await page.getByText(/已选资源的来源或修订已变化/).waitFor()
+    assert.ok(await button(page, '预览组授权').isDisabled())
     assert.equal(await field(page, '组名称').inputValue(), '灯光值班')
     assert.equal(await field(page, '结束时间').inputValue(), end)
     assert.equal(grants.length, 0)
