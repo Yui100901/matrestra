@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Alert, Button, Select, Tag } from 'antd'
-import type { AssistantControls, ControlPolicy, ControlTarget } from '../../api/generated'
+import type { AssistantControls, ControlImpact, ControlPolicy, ControlTarget } from '../../api/generated'
 import type { Context } from '../account/Workspace'
 import { PageLink } from '../../patterns/Navigation'
 import Sensitive from '../../patterns/Sensitive'
 import { Details } from '../../patterns/Review'
+import { useAction } from '../../patterns/useAction'
 import { useRead } from '../../patterns/useRead'
 import { Panel } from '../../ui'
 import s from '../../patterns/Fields.module.css'
@@ -23,7 +24,7 @@ export const operation = (target: ControlTarget) => names[target.tool] + ' · ' 
 export const keyOf = (p: ControlPolicy) => [p.target.tool, p.memberId, p.target.id, p.target.option].join('.')
 
 type Props = Context & { config: AssistantControls; refresh: () => Promise<void> }
-type Plan = { policy: ControlPolicy; name: string; actor: string }
+type Plan = { policy: ControlPolicy; impact: ControlImpact; actor: string }
 
 export default function ControlPolicies({ client, account, config, refresh }: Props) {
   const [selected, select] = useState<string>()
@@ -32,6 +33,7 @@ export default function ControlPolicies({ client, account, config, refresh }: Pr
   const [member, actor] = useState<string>()
   const [plan, review] = useState<Plan>()
   const [notice, report] = useState('')
+  const { run, busy, error, clear } = useAction()
   const entry = config.tools.find(v => v.id === selected) ?? config.tools[0]
   const tool = entry?.id ?? ''
   const choices = options[tool] ?? []
@@ -48,15 +50,20 @@ export default function ControlPolicies({ client, account, config, refresh }: Pr
     p.target.tool === tool && p.target.option === command)
   function enable() {
     if (!resource || !person || !command) return
-    review({ name: resource.name, actor: person.displayName, policy: {
+    const policy = {
       memberId: person.id, memberRevision: person.revision, revision: current?.policy.revision ?? 0, enabled: true,
       target: { tool, option: command, id: resource.id, revision: resource.revision },
-    } })
+    }
+    void run(async () => {
+      const impact = await client.call('controlPolicyPreview', policy)
+      review({ policy, impact, actor: person.displayName })
+    })
   }
   return <Panel title="受限工具策略" extra={<Button onClick={() => { void refresh(); void graphs.reload(); void nodes.reload() }}>刷新可用工具</Button>}>
     <div className={s.stack}>
       <div>默认关闭。每条策略绑定一人、一个目标和一个动作。策略配置人、发起人、复核人必须为不同人员。</div>
       {notice && <Alert type="success" showIcon title={notice} />}
+      {error && <Alert type="error" showIcon title={error} />}
       {!entry ? <div className={s.note}>
         <p>没有已启用的工具提供方。请在模块管理核对执行图或运维模块。</p>
         <PageLink to="modules" label="核对已启用模块" />
@@ -93,7 +100,7 @@ export default function ControlPolicies({ client, account, config, refresh }: Pr
             <p>另一名成员需有独立复核权（ai.review）和相应的目标读取权。启用策略不会授予这些权限。</p>
           </details>
           <div className={s.actions}>
-            <Button type="primary" disabled={!person || !resource || !!current?.active} onClick={enable}>
+            <Button type="primary" disabled={busy || !person || !resource || !!current?.active} onClick={enable}>
               {current?.active ? '此项已启用' : '启用受限工具'}
             </Button>
             <PageLink to="grants" label="核对受限操作授权" />
@@ -111,7 +118,7 @@ export default function ControlPolicies({ client, account, config, refresh }: Pr
             <div>{who} · {impact.name} · 策略修订 {p.revision}</div>
             <div className={s.code}>{p.memberId} / {p.target.id}</div>
           </div>
-          {p.enabled && <Button danger onClick={() => review({ policy: { ...p, enabled: false }, name: impact.name, actor: who })}>关闭受限工具</Button>}
+          {p.enabled && <Button danger disabled={busy} onClick={() => { clear(); review({ policy: { ...p, enabled: false }, impact, actor: who }) }}>关闭受限工具</Button>}
         </div>
       })}
       <details>
@@ -120,9 +127,13 @@ export default function ControlPolicies({ client, account, config, refresh }: Pr
       </details>
     </div>
     {plan && <Sensitive client={client} title={plan.policy.enabled ? '确认启用受限工具' : '确认关闭受限工具'}
-      danger={plan.policy.enabled ? '仅允许提交指定动作。发起人仍需原业务权限和独立复核。' : '撤销尚未执行的提案。已受理作业继续由原业务模块处理。'}
+      danger={plan.policy.enabled ? '允许该成员申请指定操作。发起人仍需原业务权限和独立复核。更新策略将撤销尚未执行的关联提案。' :
+        '撤销尚未执行的提案及已有批准。已受理作业继续由原业务模块处理。'}
       close={() => review(undefined)}
-      verify={proof => client.call('controlPolicyReview', { policy: plan.policy, proof })}
+      {...(plan.policy.enabled ? {
+        unchanged: async () => JSON.stringify(await client.call('controlPolicyPreview', plan.policy)) === JSON.stringify(plan.impact),
+        verify: proof => client.call('controlPolicyReview', { policy: plan.policy, proof }),
+      } : { acknowledge: () => client.call('controlPolicyReview', { policy: plan.policy }) })}
       submit={async token => {
         const r = await client.call('controlPolicyApply', { policy: plan.policy, token })
         report(r.active ? '已启用受限工具' : '已关闭受限工具')
@@ -130,9 +141,11 @@ export default function ControlPolicies({ client, account, config, refresh }: Pr
       }}>
       <Details values={[
         ['成员', plan.actor + ' · ' + plan.policy.memberId], ['成员修订', String(plan.policy.memberRevision)],
-        ['目标', plan.name + ' · ' + plan.policy.target.id], ['目标修订', String(plan.policy.target.revision)],
+        ['目标', [plan.impact.name, plan.policy.target.id].filter(Boolean).join(' · ')], ['目标修订', String(plan.policy.target.revision)],
         ['动作', operation(plan.policy.target)], ['策略修订', String(plan.policy.revision)],
       ]} />
+      {plan.policy.enabled && <p>{plan.impact.published ? '发布版本 ' + plan.impact.published + '，共 ' + plan.impact.steps +
+        ' 步。只用默认输入计算，不触发下游。' : '执行时使用发起人的 SSH 身份，仅能在此主机执行指定的只读动作。'}</p>}
     </Sensitive>}
   </Panel>
 }

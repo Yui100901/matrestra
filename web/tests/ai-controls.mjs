@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, choose, enable, member, noOverflow, settledDialog, text } from './live.mjs'
+import { acknowledge, api, apply, assign, bootstrap, button, choose, enable, member, noOverflow, settledDialog, text } from './live.mjs'
 
 export async function checkControls(browser, tag) {
   await withHost('dist-' + tag, async (url, code) => {
@@ -47,11 +47,14 @@ export async function checkControls(browser, tag) {
     await noOverflow(manager)
     await owner.goto(url + '/console/ai')
     await button(owner, '提案与复核').click()
-    await button(owner, '预览受限操作').click()
-    const preview = await settledDialog(owner)
+    await text(owner, '预览受限操作').click()
     await noOverflow(owner)
-    await button(preview, '提交独立复核').click()
-    await preview.waitFor({ state: 'hidden' })
+    const [submission] = await Promise.all([
+      owner.waitForResponse(r => r.url().endsWith('/ai/controls/propose')),
+      button(owner, '提交独立复核').click(),
+    ])
+    assert.equal(submission.status(), 200)
+    assert.deepEqual(Object.keys(submission.request().postDataJSON()).sort(), ['key', 'policy'])
     await text(owner, '等待独立复核').waitFor()
     assert.equal(await button(owner, '通过独立复核').count(), 0)
     assert.equal((await api(owner, url, 'engine/history', { id: graph.id })).length, 0)
@@ -67,7 +70,12 @@ export async function checkControls(browser, tag) {
     assert.equal(await button(reviewer, '执行已复核操作').count(), 0)
     await button(owner, '刷新受限提案').click()
     await button(owner, '执行已复核操作').click()
-    await apply(owner, o.password)
+    const preview = await settledDialog(owner)
+    await button(preview, '取消').click()
+    await preview.waitFor({ state: 'hidden' })
+    assert.deepEqual(await api(owner, url, 'engine/history', { id: graph.id }), [])
+    await button(owner, '执行已复核操作').click()
+    await acknowledge(owner, '/ai/controls/review')
     await button(owner, '核对原回执').click()
     await text(owner, '已核对原回执 · 执行成功').waitFor()
     await noOverflow(owner)
@@ -79,8 +87,7 @@ export async function checkControls(browser, tag) {
     // still has the right to reject it. Neither page may offer approval.
     await owner.goto(url + '/console/ai')
     await button(owner, '提案与复核').click()
-    await button(owner, '预览受限操作').click()
-    await button(await settledDialog(owner), '提交独立复核').click()
+    await button(owner, '提交独立复核').click()
     await text(owner, '等待独立复核').waitFor()
     await api(admin, url, 'iam/bindings/revoke', { id: execution.id, revision: execution.revision })
     await reviewer.goto(url + '/console/tasks?view=reviews')
@@ -90,13 +97,13 @@ export async function checkControls(browser, tag) {
     await button(reviewer, '驳回受限提案').waitFor()
     assert.equal(await button(reviewer, '通过独立复核').count(), 0)
     await button(reviewer, '驳回受限提案').click()
-    await apply(reviewer, r.password)
+    await acknowledge(reviewer, '/ai/controls/review')
     await text(reviewer, '已驳回').waitFor()
     await button(reviewer, '返回任务中心').click()
     await text(reviewer, '当前没有待你处理的审批。').waitFor()
     assert.equal((await api(owner, url, 'engine/history', { id: graph.id })).length, 1)
     await button(manager, '关闭受限工具').click()
-    await apply(manager, m.password)
+    await acknowledge(manager, '/ai/controls/policy/review')
     await text(manager, '已关闭受限工具').waitFor()
     assert.deepEqual((await api(owner, url, 'ai/controls')).grants, [])
     assert.deepEqual(errors, [])
