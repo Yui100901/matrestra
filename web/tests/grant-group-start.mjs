@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { withHost } from './runtime.mjs'
+import { changedTarget, checkWhileReading, observeDirectory } from './authorization-checks.mjs'
 import { api, assign, bootstrap, box, button, check, choose, enable, field, member, noOverflow, settledDialog, text, whole } from './live.mjs'
 
 const narrow = { width: 390, height: 844 }
@@ -35,6 +36,7 @@ async function fromRole(browser) {
     const admin = await browser.newPage()
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
     const limited = await browser.newPage({ viewport: narrow })
+    await observeDirectory(page)
     const errors = [], grants = []
     for (const p of [page, limited]) {
       p.on('pageerror', e => errors.push(e.name))
@@ -141,6 +143,18 @@ async function fromRole(browser) {
     await click('预览组授权')
     const review = await settledDialog(page, { name: '新建授权组 · 核对影响' })
     for (const name of people) assert.ok((await review.innerText()).includes(name))
+    await checkWhileReading(page, review, '确认提交', lamp.name, true)
+    await changedTarget(page, review, lamp.id)
+    assert.equal(await field(page, '组名称').inputValue(), '灯光值班')
+    assert.equal(await field(page, '结束时间').inputValue(), end)
+    assert.equal(grants.length, 0)
+    const fresh = page.waitForResponse('**/iam/authorization')
+    await click('刷新角色和范围')
+    await fresh
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await click('预览组授权')
+    await settledDialog(page, { name: '新建授权组 · 核对影响' })
+    await checkWhileReading(page, review, '确认提交', lamp.name)
     await button(review, '确认提交').click()
     await text(page, '新建授权组已完成，已记录审计。').waitFor()
     const result = await api(page, url, 'iam/authorization')
