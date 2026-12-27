@@ -9,6 +9,7 @@ export async function observeSpaces(page) {
     const on = EventSource.prototype.addEventListener
     EventSource.prototype.addEventListener = function (type, callback, ...args) {
       if (type !== 'spaces' || !this.url.endsWith('/me/events')) return on.call(this, type, callback, ...args)
+      window.recheckSpaces = () => this.dispatchEvent(new Event(type))
       on.call(this, 'ready', () => { window.spaceConnection = true }, { once: true })
       return on.call(this, type, event => {
         if (!window.holdSpaces) return callback.call(this, event)
@@ -29,21 +30,28 @@ export async function switchAfterCheck(page, url, box) {
   function record(r) { if (match(r)) calls++ }
   page.on('request', record)
   try {
-    await box.press('Enter')
-    const menu = await settledMenu(page, box, '切换空间')
-    await page.keyboard.press('ArrowDown')
-    const selected = menu.locator('.ant-select-item-option-active').getByText('西侧空间 · west', { exact: true })
-    await selected.waitFor()
-    await page.waitForFunction(() => !!window.releaseSpaces)
-    await pauseResponse(page, '/api/v1/me')
-    await page.evaluate(() => window.releaseSpaces())
-    await page.waitForFunction(() => !!window.finishInspection && !!document.querySelector('[inert] input[aria-label="切换空间"]'))
-    await selected.waitFor({ state: 'hidden' })
-    await page.keyboard.press('Enter')
-    await resumeResponse(page)
-    await box.and(page.locator(':focus')).waitFor()
-    await selected.waitFor()
-    assert.equal(calls, 0)
+    // An explicit Escape during the first read must also survive a
+    // delayed response. Then repeat the notification on the same stream.
+    for (const cancel of [true, false]) {
+      await box.press('Enter')
+      const menu = await settledMenu(page, box, '切换空间')
+      await page.keyboard.press('ArrowDown')
+      const selected = menu.locator('.ant-select-item-option-active').getByText('西侧空间 · west', { exact: true })
+      await selected.waitFor()
+      await page.waitForFunction(() => !!window.releaseSpaces)
+      await pauseResponse(page, '/api/v1/me')
+      await page.evaluate(first => first ? window.releaseSpaces() : window.recheckSpaces(), cancel)
+      await page.waitForFunction(() => !!window.finishInspection && !!document.querySelector('[inert] input[aria-label="切换空间"]'))
+      await selected.waitFor({ state: 'hidden' })
+      await page.keyboard.press(cancel ? 'Escape' : 'Enter')
+      await resumeResponse(page)
+      if (cancel) await box.and(page.locator('[aria-expanded=false]')).waitFor()
+      else {
+        await box.and(page.locator(':focus')).waitFor()
+        await selected.waitFor()
+      }
+      assert.equal(calls, 0)
+    }
     const [response] = await Promise.all([
       page.waitForResponse(r => match(r.request())),
       page.keyboard.press('Enter'),
