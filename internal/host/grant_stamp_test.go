@@ -223,6 +223,13 @@ func TestWaveGrantReadsAreScopedToActorTimeAndWriter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	spaceRole := h.create(t, "designer", "engine.create")
+	create := grant(m, spaceRole, domain.Whole)
+	create.EndsAt = req.EndsAt
+	spaceBinding, err := h.s.Grant(h.admin, create)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var first, second access.Subject
 	for _, rec := range []struct {
 		session context.Context
@@ -241,10 +248,16 @@ func TestWaveGrantReadsAreScopedToActorTimeAndWriter(t *testing.T) {
 		if err != nil {
 			return err
 		}
+		if err := h.s.BackgroundSpace(ctx, tx, first, "engine.create"); err != nil {
+			return err
+		}
 		ctx = h.s.WithGrantReads(ctx, tx)
 		prior = context.WithoutCancel(ctx)
 		allowed := func() {
 			t.Helper()
+			if err := h.s.BackgroundSpace(ctx, tx, first, "engine.create"); err != nil {
+				t.Fatal("valid wave operator", err)
+			}
 			if got, err := h.s.GrantStamp(ctx, tx, first, check); err != nil || got != plain {
 				t.Fatal("unstable grant", err)
 			}
@@ -255,15 +268,28 @@ func TestWaveGrantReadsAreScopedToActorTimeAndWriter(t *testing.T) {
 				t.Fatal("reused grant", err)
 			}
 		}
+		noSpace := func(actor access.Subject, point string) {
+			t.Helper()
+			if err := h.s.BackgroundSpace(ctx, tx, actor, point); !errors.Is(err, access.ErrDenied) {
+				t.Fatal("reused space permission", point, err)
+			}
+		}
 		allowed()
+		noSpace(second, "engine.create")
+		noSpace(first, "engine.read")
+		wrong := first
+		wrong.Principal = second.Principal
+		noSpace(wrong, "engine.create")
 		denied(second, check)
 		other := first
 		other.MemberRevision++
+		noSpace(other, "engine.create")
 		denied(other, check)
 		denied(first, access.ObjectCheck{Point: check.Point, Target: contract.Scope("two")})
 		denied(first, access.ObjectCheck{Point: "engine.run", Target: target})
 		allowed()
 		h.now = h.now.Add(time.Minute)
+		noSpace(first, "engine.create")
 		denied(first, check)
 		h.now = h.now.Add(-time.Minute)
 		return nil
@@ -274,7 +300,13 @@ func TestWaveGrantReadsAreScopedToActorTimeAndWriter(t *testing.T) {
 	if err := h.s.Withdraw(h.admin, withdraw(binding)); err != nil {
 		t.Fatal(err)
 	}
+	if err := h.s.Withdraw(h.admin, withdraw(spaceBinding)); err != nil {
+		t.Fatal(err)
+	}
 	err = h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		if err := h.s.BackgroundSpace(prior, tx, first, "engine.create"); !errors.Is(err, access.ErrDenied) {
+			t.Fatal("reused revoked space permission in a later writer", err)
+		}
 		_, err := h.s.GrantStamp(prior, tx, first, check)
 		return err
 	})
