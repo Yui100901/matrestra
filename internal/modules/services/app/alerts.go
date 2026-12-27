@@ -12,40 +12,50 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
-func (s *Service) advance(ctx context.Context, tx *sql.Tx, space string, p api.ServicePolicy, id string, sample *api.ServiceObservation, now int64, removed bool) error {
+func currentIncident(ctx context.Context, tx *sql.Tx, space, service, id string) (api.ServiceIncident, error) {
 	var raw []byte
 	var current api.ServiceIncident
-	err := tx.QueryRowContext(ctx, "SELECT incident FROM service_incidents WHERE space_id=? AND service_id=? AND target=? AND closed_at=0", space, p.ID, id).Scan(&raw)
-	if err == nil {
-		if err = json.Unmarshal(raw, &current); err != nil {
-			return err
-		}
-	} else if !errors.Is(err, sql.ErrNoRows) {
+	err := tx.QueryRowContext(ctx, "SELECT incident FROM service_incidents WHERE space_id=? AND service_id=? AND target=? AND closed_at=0", space, service, id).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return current, nil
+	}
+	if err != nil {
+		return current, err
+	}
+	err = json.Unmarshal(raw, &current)
+	return current, err
+}
+
+// Use the same transition for policy previews and durable events. An edit
+// can close an incident or release a notification even in manual mode.
+func nextIncident(p api.ServicePolicy, current api.ServiceIncident, sample *api.ServiceObservation, now int64, removed bool) (api.ServiceIncident, string, bool) {
+	next, event := domain.Advance(p, current, sample, now)
+	if removed && next.Count != 0 {
+		next.ClosedAt, next.State, event = now, "retired", "retired"
+	}
+	notify := !domain.Muted(p, now) && (event == "open" && !next.Notified || (event == "recovered" || event == "retired") && next.Notified)
+	return next, event, notify
+}
+
+func (s *Service) advance(ctx context.Context, tx *sql.Tx, space string, p api.ServicePolicy, id string, sample *api.ServiceObservation, now int64, removed bool) error {
+	current, err := currentIncident(ctx, tx, space, p.ID, id)
+	if err != nil {
 		return err
 	}
-	next, event := domain.Advance(p, current, sample, now)
-	if next == current && !removed {
+	next, event, notify := nextIncident(p, current, sample, now, removed)
+	if next == current || next.Count == 0 {
 		return nil
-	}
-	if next.Count == 0 {
-		return nil
-	}
-	if removed {
-		next.ClosedAt, next.State, event = now, "retired", "retired"
 	}
 	if next.ID == "" {
 		next.ID = rand.Text()
 	}
 	if event != "" {
 		e := api.ServiceEvent{IncidentID: next.ID, Target: id, At: now, Kind: event, Cause: next.Cause, Muted: domain.Muted(p, now)}
-		notify := !e.Muted && (event == "open" && !next.Notified || (event == "recovered" || event == "retired") && next.Notified)
-		if notify {
-			if s.Notify != nil {
-				if err = s.Notify(ctx, tx, space, p.ID, e); err != nil && !errors.Is(err, work.ErrUnavailable) {
-					return err
-				}
-				next.Notified = err == nil
+		if notify && s.Notify != nil {
+			if err = s.Notify(ctx, tx, space, p.ID, e); err != nil && !errors.Is(err, work.ErrUnavailable) {
+				return err
 			}
+			next.Notified = err == nil
 		}
 		data, err := json.Marshal(e)
 		if err != nil {

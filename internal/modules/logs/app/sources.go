@@ -178,8 +178,42 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, v a
 			return d, access.ErrInvalid
 		}
 		d.Before = old
-		if !v.Enabled {
+		// A manager must still be able to stop a stale collector after
+		// its provider, credential or underlying resource was withdrawn.
+		if old.Source.Enabled && !v.Enabled {
 			return d, nil
+		}
+	}
+	p, err := s.provider(ctx, tx, v.Kind)
+	if err != nil {
+		return d, err
+	}
+	// Check visibility before reporting duplicates, including for manually
+	// entered task IDs. A missing target is indistinguishable from a hidden one.
+	check, err := p.Resource(ctx, tx, a.Space, v)
+	if err != nil || s.Demand(ctx, tx, check.Point, check.Target) != nil {
+		return d, access.ErrDenied
+	}
+	if v.Enabled {
+		scope := contract.Scope(v)
+		if v.ID == "" {
+			// A new source needs a grant covering a fresh object ID.
+			// Apply checks the actual ID again before inserting.
+			scope.Object = rand.Text()
+		}
+		if err = s.Demand(ctx, tx, "logs.collect", scope); err != nil {
+			return d, err
+		}
+	}
+	// Registration still validates the provider's own target requirements,
+	// including an SSH binding for a host. No reader is opened here.
+	if v.ID == "" || v.Enabled {
+		identity, err := p.Freeze(ctx, tx, a, v)
+		if err != nil || identity == "" {
+			return d, access.ErrDenied
+		}
+		if v.Enabled {
+			d.After.Identity = identity
 		}
 	}
 	var exists int
@@ -189,18 +223,10 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, v a
 	if exists > 0 {
 		return d, access.ErrConflict
 	}
-	p, err := s.provider(ctx, tx, v.Kind)
-	if err != nil {
-		return d, err
-	}
-	d.After.Identity, err = p.Freeze(ctx, tx, a, v)
-	if err != nil || d.After.Identity == "" {
-		return d, access.ErrDenied
-	}
 	return d, nil
 }
 func (s *Service) Review(ctx context.Context, in api.LogReview) (api.Ticket, error) {
-	return s.Confirm(ctx, in.Proof, "logs.save", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
+	return s.Acknowledge(ctx, "logs.save", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) (any, error) {
 		return s.inspect(ctx, tx, a, in.Source)
 	})
 }
@@ -212,8 +238,10 @@ func (s *Service) Apply(ctx context.Context, in api.LogApply) (api.LogSource, er
 		if err != nil {
 			return err
 		}
-		if err = s.Consume(ctx, tx, in.Token, "logs.save", d); err != nil {
-			return err
+		if d.Before.Source.Enabled || d.After.Source.Enabled || in.Token != "" {
+			if err = s.ConsumeImpact(ctx, tx, in.Token, "logs.save", d); err != nil {
+				return err
+			}
 		}
 		space = a.Space
 		out = d.After.Source
