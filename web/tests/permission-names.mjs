@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { delegationFilters } from './delegation-filters.mjs'
 import { revokeName } from './authorization-scopes.mjs'
 import { launch, withHost } from './runtime.mjs'
-import { api, assign, bootstrap, button, enable, field, member, noOverflow, text } from './live.mjs'
+import { api, assign, bootstrap, button, check, enable, field, member, noOverflow, text } from './live.mjs'
 
 const browser = await launch()
 try {
@@ -17,7 +17,7 @@ try {
     const who = await member(admin, page, url, 'operator', '灯光维护')
     const inspector = await member(admin, trial, url, 'inspector', '权限复核')
     const reads = ['nodes', 'identity', 'ssh', 'telemetry', 'events', 'ops', 'notices', 'actions', 'catalog'].map(k => k + '.read')
-    await assign(admin, url, who.id, '三灯维护', [...reads, 'nodes.types', 'nodes.define', 'nodes.create',
+    const operator = await assign(admin, url, who.id, '三灯维护', [...reads, 'nodes.types', 'nodes.define', 'nodes.create',
       'catalog.docs', 'catalog.docs_edit', 'catalog.edit', 'catalog.export'])
     await assign(admin, url, inspector.id, '试算人员', ['iam.members', 'iam.roles', 'iam.bindings'])
     const type = await api(page, url, 'nodes/types/publish', { definition: { name: '调光灯', kind: 'device',
@@ -89,6 +89,42 @@ try {
     await page.getByText(/资源授权 18 项/).waitFor()
     for (const v of [twin, left]) assert.equal(await text(page, v.id).count(), 9)
     console.log('Nine permission groups per lamp, source IDs, compact names, duplicate names and inspector revocation passed')
+    const roles = url + '/console/roles'
+    for (const value of ['missing', operator.roleId + '&role=' + operator.roleId]) {
+      await admin.goto(roles + '?role=' + value)
+      await admin.getByText(/角色不可用，请重新选择/).waitFor()
+      assert.equal(await field(admin, '搜索权限').count(), 0)
+      assert.equal(await button(admin, '编辑').count(), 0)
+    }
+    await admin.goto(roles)
+    const filter = field(admin, '搜索角色')
+    await filter.fill('三灯维护')
+    await button(admin, '三灯维护').press('Enter')
+    await field(admin, '搜索权限').waitFor()
+    assert.equal(new URL(admin.url()).searchParams.get('role'), operator.roleId)
+    const grants = admin.getByRole('link', { name: '查看角色授权', exact: true })
+    assert.equal(await grants.getAttribute('href'), '/console/grants?role=' + operator.roleId)
+    await button(admin, '全部角色').click()
+    await button(admin, '三灯维护').waitFor()
+    assert.equal(await filter.inputValue(), '三灯维护')
+    assert.ok(await button(admin, '三灯维护').evaluate(el => document.activeElement === el))
+    await button(admin, '新建角色').click()
+    const query = field(admin, '搜索权限')
+    const action = check(admin, '查看设备动作与业务回执')
+    for (const phrase of ['动作 回执', '  回执　动作  ', '预检 ACTIONS.read', 'actions.read']) {
+      await query.fill(phrase)
+      await action.waitFor()
+      assert.ok(!await action.isChecked())
+    }
+    assert.equal(await check(admin, '向单台设备发送动作').count(), 0)
+    await query.fill('回执 无此权限')
+    assert.equal(await action.count(), 0)
+    await query.fill('CATALOG.DOCS')
+    await check(admin, '查看资源资料及下载附件').waitFor()
+    assert.equal(await check(admin, '维护资源资料及版本引用').count(), 0)
+    assert.ok(!new URL(admin.url()).search.includes('CATALOG'))
+    await button(admin, '取消编辑').click()
+    console.log('Permission terms intersect across names, descriptions and IDs, with exact ID precedence')
     await delegationFilters(admin, trial, url, inspector, scope)
   }, run => run('setup-code'), 'complete')
 } finally {

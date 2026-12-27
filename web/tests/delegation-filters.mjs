@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { api, assign, button, check, choose, enable, field, member as register, noOverflow, text, whole } from './live.mjs'
+import { observeDirectory, checkWhileReading } from './authorization-checks.mjs'
 import { limitStatus, nextChange } from '../src/features/authorization/limitStatus.ts'
 
 // A catalog upgrade keeps historical versions in the same member's list.
@@ -15,6 +16,23 @@ assert.equal(nextChange([current], 9, 0), 10)
 assert.equal(nextChange([current], 10, 0), 30)
 assert.equal(nextChange([current], 10, 15), 15)
 assert.equal(nextChange([{ ...current, revoked: true }], 9, 0), Infinity)
+
+async function expand(page) {
+  const trigger = button(page, '更多筛选')
+  if (await trigger.isVisible()) await trigger.click()
+}
+
+async function firstScreen(page, locator) {
+  await locator.waitFor()
+  const sizes = await locator.evaluate(el => {
+    const box = el.getBoundingClientRect()
+    return { top: box.top, bottom: box.bottom, height: innerHeight, scroll: scrollY }
+  })
+  // Opening a status at the bottom of the expanded panel can move the
+  // viewport. Check both its current visibility and its absolute first-fold position.
+  assert.ok(sizes.top >= 0 && sizes.bottom + sizes.scroll <= sizes.height, JSON.stringify(sizes))
+  await noOverflow(page)
+}
 
 export async function delegationFilters(admin, trial, url, inspector, scope) {
   const create = (permission, range, term = {}) => api(admin, url, 'iam/delegation',
@@ -32,16 +50,44 @@ export async function delegationFilters(admin, trial, url, inspector, scope) {
   page.on('request', req => {
     if (req.method() === 'POST' && req.url().includes('/iam/')) writes.push(new URL(req.url()).pathname)
   })
+  await observeDirectory(page)
   await page.goto(url + '/console/delegation')
   const search = field(page, '搜索上限')
   const count = n => text(page, '委派记录 · ' + n).waitFor()
   const reset = () => button(page, '重置筛选').click()
   const member = '权限复核 · inspector'
+  const row = l => page.locator('[data-list-row="' + l.id + '"]')
+  const first = page.locator('[data-list-row] strong').first()
+  for (const viewport of [{ width: 320, height: 850 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport)
+    await firstScreen(page, first)
+    await search.fill('actions.read')
+    await count(3)
+    await expand(page)
+    await button(page, '已撤回 1').click()
+    await count(1)
+    await button(page, '收起筛选').click()
+    await firstScreen(page, row(original).locator('strong'))
+    assert.equal(new URL(page.url()).search, '')
+    await page.reload()
+    await count(1)
+    assert.equal(await search.inputValue(), 'actions.read')
+    await firstScreen(page, row(original).locator('strong'))
+    await button(page, '移除状态条件 已撤回').click()
+    await count(3)
+    await search.fill('没有匹配的成员')
+    await firstScreen(page, text(page, '没有符合筛选条件的上限。'))
+    await reset()
+    await page.reload()
+    await firstScreen(page, first)
+    assert.equal(await search.inputValue(), '')
+    assert.equal(await page.getByRole('group', { name: '生效条件' }).count(), 0)
+  }
   await search.fill('权限复核 actions.read 已撤回')
   await count(1)
-  const row = l => page.locator('[data-list-row="' + l.id + '"]')
   await row(original).waitFor()
   await search.fill('')
+  await expand(page)
   await choose(page, '筛选成员', member)
   await choose(page, '筛选权限', '查看设备动作与业务回执 · actions.read')
   await choose(page, '筛选来源', '手工')
@@ -55,6 +101,7 @@ export async function delegationFilters(admin, trial, url, inspector, scope) {
   await count(0)
   await noOverflow(page)
   await reset()
+  await expand(page)
   await choose(page, '筛选来源', '自动')
   await page.locator('.ant-pagination-next button').click()
   const ids = () => page.locator('[data-list-row]').evaluateAll(rows => rows.map(r => r.dataset.listRow))
@@ -65,12 +112,46 @@ export async function delegationFilters(admin, trial, url, inspector, scope) {
   await page.goBack()
   await page.locator('[data-list-row="' + pageTwo[0] + '"]').waitFor()
   assert.deepEqual(await ids(), pageTwo)
+  await page.reload()
+  await page.locator('[data-list-row="' + pageTwo[0] + '"]').waitFor()
+  assert.deepEqual(await ids(), pageTwo)
+  // Simulate a shrunken projection at refresh. Page two must clamp to
+  // page one, and must not silently reappear when the rows come back.
+  const route = '**/api/v1/iam/authorization'
+  const narrow = async handler => {
+    const response = await handler.fetch()
+    const json = await response.json()
+    json.limits = json.limits.filter(l => l.automatic).slice(0, 13)
+    await handler.fulfill({ response, json })
+  }
+  await page.route(route, narrow)
+  await page.reload()
+  await count(13)
+  assert.equal((await ids()).length, 13)
+  await page.unroute(route, narrow)
+  await page.reload()
+  await first.waitFor()
+  assert.equal((await ids()).length, 20)
+  assert.ok(!(await ids()).some(id => pageTwo.includes(id)))
   await reset()
   await search.fill('权限复核 actions.read')
   await count(2)
+  await row(original).getByRole('link', { name: '查看详情', exact: true }).click()
+  assert.equal(new URL(page.url()).searchParams.get('limit'), original.id)
+  await text(page, '委派详情').waitFor()
+  await row(original).waitFor()
+  assert.equal(await row(active).count(), 0)
+  await page.goBack()
+  await row(original).waitFor()
+  assert.equal(await search.inputValue(), '权限复核 actions.read')
+  assert.equal(await page.evaluate(() => document.activeElement?.dataset.listRow), original.id)
+  assert.ok(!(await page.evaluate(() => JSON.stringify(history.state))).includes('权限复核'))
 
   // A single-device limit does not cover an all-space draft.
   await button(page, '分配委派上限').click()
+  await page.getByRole('region', { name: '分配委派上限' }).waitFor()
+  assert.equal(new URL(page.url()).search, '?create=1')
+  assert.equal(await search.count(), 0)
   await choose(page, '目标成员', member)
   await choose(page, '业务权限点', '向单台设备发送动作 · actions.run v1')
   const all = check(page, '全空间范围（包括未来资源）')
@@ -85,7 +166,12 @@ export async function delegationFilters(admin, trial, url, inspector, scope) {
   await button(details, '返回委派草稿').click()
   assert.ok(await all.isChecked())
   assert.equal(await field(page, '结束时间').inputValue(), '2099-12-31T12:00')
-  assert.equal(await search.inputValue(), '权限复核 actions.read')
+  await button(page, '核对委派').click()
+  const review = page.getByRole('dialog', { name: '分配委派上限', exact: true })
+  await review.waitFor()
+  await checkWhileReading(page, review, '确认分配', member, true)
+  await button(review, '取消').click()
+  await review.waitFor({ state: 'hidden' })
   await all.uncheck()
   await check(page, '手工填写四维范围（* 包括该维度的未来资源）').check()
   for (const [label, key] of [['项目', 'project'], ['环境', 'environment'], ['节点', 'node'], ['资源', 'object']]) {
@@ -99,6 +185,10 @@ export async function delegationFilters(admin, trial, url, inspector, scope) {
   await button(details, '返回委派草稿').click()
   assert.equal(await field(page, '资源').inputValue(), scope.object)
   await button(page, '取消分配').click()
+  await button(page, '放弃分配').click()
+  await search.waitFor()
+  assert.equal(await search.inputValue(), '权限复核 actions.read')
+  await expand(page)
   await button(page, '已撤回 2').waitFor()
 
   // Other sessions can change a module without changing the IAM revision.
@@ -114,6 +204,7 @@ export async function delegationFilters(admin, trial, url, inspector, scope) {
   const startsAt = Date.now() + 8000
   const timed = await create('actions.high', whole, { startsAt, endsAt: startsAt + 5000 })
   for (const status of ['待生效', '有效', '已过期']) await text(row(timed), status).waitFor()
+  await expand(page)
   await button(page, '已过期 1').waitFor()
   assert.deepEqual(writes, [])
   assert.deepEqual(errors, [])
@@ -129,13 +220,53 @@ export async function delegationFilters(admin, trial, url, inspector, scope) {
   const requests = []
   limited.on('request', r => { if (r.url().endsWith('/iam/members')) requests.push(r.method()) })
   await limited.goto(url + '/console/delegation')
+  await field(limited, '搜索上限').waitFor()
+  await expand(limited)
   await choose(limited, '筛选成员', inspector.id)
   await field(limited, '搜索上限').fill('actions.read 已撤回')
   await text(limited, '委派记录 · 2').waitFor()
   assert.ok(!(await limited.locator('main').innerText()).includes('权限复核'))
   assert.deepEqual(requests, [])
   await noOverflow(limited)
+
+  // A manager keeps the right to see IDs after losing member lookup,
+  // but not the searched name or their previously displayed labels.
+  const access = await assign(admin, url, restricted.id, '核对时查看成员', ['iam.members'])
+  await limited.reload()
+  const typed = field(limited, '搜索上限')
+  await typed.fill('权限复核 actions.read')
+  await text(limited, '委派记录 · 2').waitFor()
+  await limited.reload()
+  await typed.waitFor()
+  assert.equal(await typed.inputValue(), '权限复核 actions.read')
+  await api(admin, url, 'iam/bindings/revoke', { id: access.id, revision: access.revision })
+  await limited.waitForFunction(() => document.querySelector('input[aria-label="搜索上限"]')?.value === '')
+  assert.ok(!(await limited.locator('main').innerText()).includes('权限复核'))
+  await limited.reload()
+  await typed.waitFor()
+  assert.equal(await typed.inputValue(), '')
+
+  const replacement = await admin.context().browser().newPage()
+  const other = await register(admin, replacement, url, 'limits-check', '其他上限核对员')
+  await assign(admin, url, other.id, '其他上限管理', ['iam.roles', 'iam.bindings', 'iam.delegation'])
+  await typed.fill('仅先前会话可见的筛选')
+  await api(limited, url, 'login', { space: 'east', handle: other.handle, password: other.password })
+  await limited.reload()
+  await typed.waitFor()
+  assert.equal((await api(limited, url, 'me')).member.id, other.id)
+  assert.equal(await typed.inputValue(), '')
+  await replacement.close()
   await limited.close()
+
+  await api(admin, url, 'spaces', { slug: 'west', name: '西侧' })
+  await page.reload()
+  await search.fill('仅东区可见的筛选')
+  await choose(page, '切换空间', '西侧 · west')
+  await page.getByRole('heading', { name: '工作台', exact: true }).waitFor()
+  await page.goto(url + '/console/delegation')
+  await search.waitFor()
+  assert.equal(await search.inputValue(), '')
+  assert.ok(!(await page.locator('main').innerText()).includes('权限复核'))
   await page.close()
   console.log('Delegation status, combined filters, pagination, read-only prerequisites, revocation, module changes and expiry passed')
 }
