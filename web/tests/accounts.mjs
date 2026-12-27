@@ -200,6 +200,12 @@ try {
     await text(selected, '刘同学').waitFor()
     const preview = ['/api/v1/iam/members/password/preview', ['id', 'revision']]
     const resetCalls = observeRequests(admin)
+    const memberId = new URL(admin.url()).searchParams.get('member')
+    assert.ok(memberId)
+    async function checkTarget() {
+      for (const label of ['东侧空间 · east', '刘同学', 'reader', memberId]) await text(dialog, label).waitFor()
+      await noOverflow(admin)
+    }
     // The directory can become stale after it is displayed. Hold the
     // preflight and then return a conflict without ever seeing a secret.
     const gate = Promise.withResolvers()
@@ -209,6 +215,7 @@ try {
     }, { times: 1 })
     await button(selected, '重置密码').click()
     await text(dialog, '正在核对当前权限和成员状态…').waitFor()
+    await checkTarget()
     assert.ok(await button(dialog, '重新核对').isDisabled())
     assert.equal(await dialog.locator('input').count(), 0)
     gate.resolve()
@@ -216,6 +223,7 @@ try {
     assert.equal(await dialog.locator('input').count(), 0)
     await button(dialog, '重新核对').click()
     await verify(admin, owner)
+    await checkTarget()
     const cancelled = await field(dialog, '一次性临时密码').inputValue()
     await button(dialog, '取消').click()
     await dialog.waitFor({ state: 'hidden' })

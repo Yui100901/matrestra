@@ -32,22 +32,29 @@ export function Rename({ client, refresh, close, target }: Props & { target: Mem
   </Review>
 }
 
-type ResetProps = Props & { target: Member }
+type ResetProps = Props & { target: Member; space: Space }
+
+function ResetTarget({ space, target }: Pick<ResetProps, 'space' | 'target'>) {
+  return <Details values={[
+    ['当前空间', space.name + ' · ' + space.slug],
+    ['成员', target.displayName], ['账号', target.handle], ['成员编号', target.id],
+  ]} />
+}
 
 export function ResetPassword(props: ResetProps) {
-  const { client, close, target } = props
+  const { client, close, target, space } = props
   const { id, revision } = target
   const preview = useQuery(client, 'memberPasswordPreview', { id, revision })
   if (preview.data?.ok) return <IssuePassword key={id + '/' + revision} {...props} />
   const error = preview.error || (preview.data ? '暂时无法重置该成员的密码' : '')
   return <Review open title="核对密码重置资格" action="重新核对" close={close}
     error={error} confirm={preview.reload} disabled={!error}>
-    <Details values={[[ '成员', target.displayName ], [ '账号', target.handle ]]} />
+    <ResetTarget space={space} target={target} />
     {!error && <span role="status">正在核对当前权限和成员状态…</span>}
   </Review>
 }
 
-function IssuePassword({ client, refresh, close, target }: ResetProps) {
+function IssuePassword({ client, refresh, close, target, space }: ResetProps) {
   // Generate once per dialog. Never put the value in a response, location,
   // persistent store, notification or clipboard.
   const [change] = useState(() => ({ id: target.id, revision: target.revision,
@@ -59,7 +66,7 @@ function IssuePassword({ client, refresh, close, target }: ResetProps) {
       await client.call('memberPasswordApply', { change, token })
       refresh('已签发临时密码，旧会话已撤销')
     }}>
-    <Details values={[[ '成员', target.displayName ], [ '账号', target.handle ]]} />
+    <ResetTarget space={space} target={target} />
     <label className={s.field}>一次性临时密码
       <Input.Password aria-label="一次性临时密码" readOnly autoComplete="off" value={change.temporary} />
     </label>
