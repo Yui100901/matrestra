@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"os"
 	"path"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -71,7 +72,7 @@ name="$root/app.log"
 test ! -L "$name"
 case "$action" in
     init) set -C; printf 'first\npassword=unsafe\n' >"$name" ;;
-    event1|event2)
+    event1|event2|burst)
         unit="${root##*/}.service"
         if [ "$journal_fixture" = 1 ]; then
             # Isolated container without a service manager. Import two
@@ -142,6 +143,32 @@ printf %s "$root"`
 			t.Fatal("journal event", event, count, len(p.Lines))
 		}
 		active = p.Cursor
+	}
+	if os.Getenv("MATRESTRA_TEST_SSH_JOURNAL_FIXTURE") == "1" {
+		if err := fixture("burst"); err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for range 5 {
+			r.now = r.now.Add(2 * time.Second)
+			page, err := s.Poll(r.actor, active)
+			if err != nil || page.Gap {
+				t.Fatal("journal backlog", n, err)
+			}
+			for _, line := range page.Lines {
+				if line.Text != "test-burst-"+strconv.Itoa(n) {
+					t.Fatal("missing or repeated journal row", n)
+				}
+				n++
+			}
+			active = page.Cursor
+		}
+		if n != 300 {
+			t.Fatal("wrong number of journal rows", n)
+		}
+		if _, err := r.readFixture(`test ! -e "$HOME/.matrestra-executors-v1"`); err != nil {
+			t.Fatal("native journal should not have downloaded an executor", err)
+		}
 	}
 	if err := s.Close(r.actor, active); err != nil {
 		t.Fatal(err)
