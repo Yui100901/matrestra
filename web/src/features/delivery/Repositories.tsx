@@ -38,7 +38,7 @@ function Repository({ value: r, index, page, edit, remove }: Row) {
       </>}
     </div>
     <div className={s.actions}>拉取 Git LFS<Switch aria-label={prefix + '启用 LFS'} checked={r.lfs} onChange={lfs => update({ lfs })} />
-      <Button disabled={r.submodules.length >= 8} onClick={() => update({ submodules: [...r.submodules, { path: '', origin: '' }] })}>添加子模块</Button>
+      <Button onClick={() => update({ submodules: [...r.submodules, { path: '', origin: '' }] })}>添加子模块</Button>
     </div>
     {r.submodules.map((m, i) => <div className={s.fields} key={i}>
       <Input aria-label={prefix + '子模块目录' + (i + 1)} placeholder="子模块相对目录" value={m.path} onChange={e => update({ submodules: r.submodules.with(i, { ...m, path: e.target.value }) })} />
@@ -119,7 +119,7 @@ export default function Repositories({ client, project, alias }: { client: Clien
           {draft.items.map((v, i) => <Repository key={i} value={v} index={i} page={page} edit={r => edit({ ...draft, items: draft.items.with(i, r) })}
             remove={() => edit({ ...draft, items: draft.items.filter((_, j) => i !== j) })} />)}
           <div className={s.actions}>
-            <Button disabled={busy || !page.origins.length || draft.items.length >= 8} onClick={() => edit({ ...draft, items: [...draft.items, empty(page.origins[0]?.name || '')] })}>添加仓库</Button>
+            <Button disabled={busy || !page.origins.length} onClick={() => edit({ ...draft, items: [...draft.items, empty(page.origins[0]?.name || '')] })}>添加仓库</Button>
             <Button type="primary" loading={busy} disabled={!valid} onClick={() => void prepare(draft)}>保存仓库</Button>
             <Button disabled={busy} onClick={() => { clear(); edit(undefined) }}>取消</Button>
           </div>
