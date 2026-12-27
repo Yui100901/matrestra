@@ -9,7 +9,7 @@ const options = { opsCommands: { clock: {
 } } }
 const modules = ['services', 'logs', 'ops']
 export async function checkHostCommands(browser, capture) {
-  await withConnectedServer(browser, 'ops', async ({ admin, page, guest, host, user, reader, url, call, target, link, change, config }) => {
+  await withConnectedServer(browser, 'ops', async ({ admin, page, guest, host, user, reader, url, call, target, link, change, config, detail }) => {
     const nodeId = target.nodeId
     const query = { nodeId, page: 1 }
     const history = () => call('ops/host', query)
@@ -21,6 +21,14 @@ export async function checkHostCommands(browser, capture) {
     await page.goto(link)
     await button(page, '获取服务器信息').waitFor()
     assert.equal(await button(page, '查看单机命令').count(), 0)
+    // Use the same registered endpoint from the first sample through command
+    // dispatch. Neither a refresh nor a command should start another collection.
+    await button(page, '获取服务器信息').click()
+    await text(page, 'Example OS 22.04').waitFor()
+    const observed = await detail()
+    assert.equal(observed.collection.status, 'ready')
+    assert.equal(observed.binding.trusted.fingerprint, host.pin)
+    await invoke(forged, 403)
     const right = await assign(admin, url, user.id, '当前服务器运维', ['ops.read', 'ops.command', 'ssh.read', 'ssh.use'])
     const offer = await history()
     assert.equal(offer.commands.length, 4)
@@ -73,6 +81,11 @@ export async function checkHostCommands(browser, capture) {
     assert.equal((await host.control()).commands, 1)
     assert.equal((await history()).runs[0].id, first)
     const firstData = await call('ops/detail', { id: first })
+    assert.equal(firstData.summary.hostNode, nodeId)
+    assert.equal(firstData.host.address, observed.binding.address)
+    assert.equal(firstData.host.user, observed.binding.user)
+    assert.equal(firstData.host.fingerprint, observed.binding.trusted.fingerprint)
+    assert.ok(firstData.results[0].output.includes(observed.sample.kernel))
     assert.equal(firstData.results[0].output, 'Linux 6.5.2-fixture\n[已脱敏]')
     assert.equal(firstData.results[0].stderr, 'fixture note\n[已脱敏]')
     assert.ok(!/fixture-hidden|not-public/.test(JSON.stringify(firstData)))
@@ -115,9 +128,14 @@ export async function checkHostCommands(browser, capture) {
     assert.equal((await host.control()).commands, 5)
     assert.equal((await call('ops/detail', { id: lost.runId })).results[0].retryable, false)
     await host.control('resume')
+    assert.equal((await host.control()).collections, 1)
+    assert.deepEqual((await detail()).collection, observed.collection)
     const ticket = await call('ops/host/review', write)
     await change('ssh', { ...target, action: 'configure', config: { ...config, user: 'replacement' } })
     await invoke(write, 409, ticket.token)
+    const replaced = await detail()
+    assert.ok(!replaced.sample && !replaced.collection)
+    assert.deepEqual((await call('ops/detail', { id: first })).host, firstData.host)
     await page.reload()
     await text(receipt, '这是之前的连接记录，当前主机或绑定已变化。').waitFor()
     assert.equal((await host.control()).commands, 5)
