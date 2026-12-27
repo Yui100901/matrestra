@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { projectSaves } from './project-saves.mjs'
+import { checkProjectScenes, projectSaves } from './project-saves.mjs'
 import { checkCollection } from './project-collection.mjs'
 import { launch, withHost } from './runtime.mjs'
 import { acknowledge, api, saveProject, assign, bootstrap, button, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
@@ -328,6 +328,7 @@ for (const tag of ['projects', 'complete']) {
       assert.equal(new URL(editor.url()).searchParams.has('create'), false)
       assert.equal(writes.length, count + 3)
       if (tag === 'projects') await checkCollection(editor, admin, browser, url)
+      else await checkProjectScenes(browser, admin, editor, url, saved)
       assert.deepEqual(errors, [])
       console.log(tag, 'workspace, revisions, reload, permissions, deletion and narrow layout passed')
     }, run => run('setup-code'), tag)

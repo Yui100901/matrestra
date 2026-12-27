@@ -12,7 +12,7 @@ const titles: Record<string, string> = { link: '建立资源引用', unlink: '�
 const effects: Record<string, string> = {
   link: '引用会改变项目可使用的资源范围，仍需单独授权才能读取或执行操作。',
   unlink: '解除后，依赖该引用的项目权限不再生效。共享资源和其他项目的引用会保留。',
-  delete: '项目和环境将不可用，项目内的引用会解除，对应授权将不再适用。共享资源会保留。',
+  delete: '项目和环境将不可用，依赖它们的业务将受影响。项目引用会解除，对应授权不再适用。共享资源会保留。',
 }
 
 export default function ProjectReview({ client, project, review: { change, impact }, close, saved }: Props) {
@@ -32,7 +32,10 @@ export default function ProjectReview({ client, project, review: { change, impac
       <div>{ref.entry} · {ref.fields.join('、')}</div>
     </div>)}
     {impact.hiddenReferences && <div>还有不可见的引用。变更也会解除这些引用。</div>}
-    {impact.scenes.map(id => <div key={id}>使用中的场景 <CopyableID value={id} label="复制场景编号" /></div>)}
+    {impact.scenes.length > 0 && <div>
+      {impact.blocked ? '仍在使用资源引用的可见场景' : '删除项目后，以下可见场景将不可用'}
+      {impact.scenes.map(id => <div key={id}><CopyableID value={id} label="复制场景编号" /></div>)}
+    </div>}
   </div>
   if (impact.blocked) return <Modal open title={title} onCancel={close} footer={<Button onClick={close}>关闭</Button>}>
     <Alert type="warning" showIcon title="仍有场景在使用资源引用，请先由有权限的成员改绑或停用对应场景。" />

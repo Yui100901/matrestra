@@ -27,6 +27,7 @@ type inspection struct {
 	GroupsDigest string
 	Remove       []link
 	Dependencies []api.Scope
+	ActiveScenes []contract.SceneUse `json:",omitempty"`
 }
 
 var entryID = regexp.MustCompile(`^[a-zA-Z0-9_.:-]{1,80}$`)
@@ -225,6 +226,14 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 		v.Impact.RequiresProof = true
 	}
 	if v.Impact.RequiresProof {
+		// Resource users still block removal. Once unblocked, deleting
+		// the whole project also makes standalone scenes unavailable.
+		if c.Action == "delete" && !v.Impact.Blocked && s.ProjectScenes != nil {
+			v.ActiveScenes, err = s.ProjectScenes(ctx, tx, a.Space, p.ID)
+			if err != nil {
+				return v, err
+			}
+		}
 		if err := s.visibleImpact(ctx, tx, a, &v, envs); err != nil {
 			return v, err
 		}
@@ -274,6 +283,9 @@ func (s *Service) visibleImpact(ctx context.Context, tx *sql.Tx, a access.Subjec
 			out.EnvironmentDetails = append(out.EnvironmentDetails, env)
 		}
 	}
+	if err := s.visibleScenes(ctx, tx, v); err != nil {
+		return err
+	}
 	if len(v.Remove) == 0 {
 		return nil
 	}
@@ -300,7 +312,12 @@ func (s *Service) visibleImpact(ctx context.Context, tx *sql.Tx, a access.Subjec
 		}
 		out.HiddenReferences = len(out.References) != len(v.Remove)
 	}
-	if !v.Impact.Blocked {
+	return nil
+}
+
+func (s *Service) visibleScenes(ctx context.Context, tx *sql.Tx, v *inspection) error {
+	out := &v.Impact
+	if len(v.Dependencies) == 0 && len(v.ActiveScenes) == 0 {
 		return nil
 	}
 	visible, err := s.ScopeFilter(ctx, tx, "scenes.read")
@@ -309,6 +326,11 @@ func (s *Service) visibleImpact(ctx context.Context, tx *sql.Tx, a access.Subjec
 	}
 	if err != nil {
 		return err
+	}
+	for _, scene := range v.ActiveScenes {
+		if visible(scene.Scope) {
+			out.Scenes = append(out.Scenes, scene.Scope.Object)
+		}
 	}
 	for _, dependency := range v.Dependencies {
 		if visible(dependency) {
