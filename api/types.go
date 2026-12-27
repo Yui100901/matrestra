@@ -23,6 +23,7 @@ var Endpoints = []Endpoint{
 	{"containerList", "POST", "/api/v1/containers", ContainerPage{}, ContainerQuery{}},
 	{"containerInventory", "POST", "/api/v1/containers/inventory", ContainerInventory{}, ContainerTarget{}},
 	{"containerPreview", "POST", "/api/v1/containers/preview", ContainerOperation{}, ContainerPreview{}},
+	{"containerDecisionPreview", "POST", "/api/v1/containers/decision-preview", ContainerImpact{}, ContainerDecision{}},
 	{"containerReview", "POST", "/api/v1/containers/review", Ticket{}, ContainerReview{}},
 	{"containerApply", "POST", "/api/v1/containers/apply", ContainerOperation{}, ContainerApply{}},
 	{"containerResolve", "POST", "/api/v1/containers/resolve", RegistryPin{}, RegistryQuery{}},
