@@ -187,6 +187,9 @@ func (s *Service) Receive(ctx context.Context, in Push) api.HookReply {
 		v, err = s.queue(ctx, tx, h, b, v, digest)
 		return err
 	})
+	if err != nil || v.LockID != b.Meta.ID {
+		_ = b.key().Remove(s.Bus.DB)
+	}
 	if errors.Is(err, access.ErrConflict) {
 		return reject("conflict")
 	}

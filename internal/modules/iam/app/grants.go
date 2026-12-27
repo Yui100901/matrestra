@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/Yui100901/matrestra/internal/modules/iam/domain"
 	"github.com/Yui100901/matrestra/internal/platform/lifecycle"
 )
 
@@ -136,6 +137,35 @@ func (s *Service) Authorize(ctx context.Context, tx *sql.Tx, permission, module 
 		return lifecycle.Identity{}, ErrDenied
 	}
 	return lifecycle.Identity{Space: a.space.ID, Actor: a.principal, Subject: a.member.ID, Revision: a.version()}, nil
+}
+
+// CanSummarize checks unrestricted object rights for a lifecycle aggregate.
+// A module operator with partial or no business access gets a redacted warning.
+func (s *Service) CanSummarize(ctx context.Context, tx *sql.Tx, points []string) (bool, error) {
+	a, err := s.current(ctx, tx)
+	if err != nil {
+		return false, err
+	}
+	for _, point := range points {
+		grants, err := s.grantsForObject(ctx, tx, a, point)
+		if errors.Is(err, ErrDenied) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		whole := false
+		for _, g := range grants {
+			if g.Scope == domain.Whole && domain.Active(s.bus.Now().UnixMilli(), g.StartsAt, g.EndsAt) {
+				whole = true
+				break
+			}
+		}
+		if !whole {
+			return false, nil
+		}
+	}
+	return len(points) > 0, nil
 }
 
 // Validate the POST-mutation state under the single writer. Expiring or

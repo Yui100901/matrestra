@@ -1,5 +1,24 @@
 package api
 
+type EventRecoveryQuery struct {
+	Offset int `json:"offset"`
+}
+
+// StoppedEvent contains one window or personal subscription. Revision on
+// that item is the current configuration revision. NodeRevision is its
+// original target; CurrentRevision is the live node's revision.
+type StoppedEvent struct {
+	Name            string  `json:"name"`
+	CurrentRevision int64   `json:"currentRevision"`
+	Window          *Window `json:"window,omitempty"`
+	Follow          *Follow `json:"follow,omitempty"`
+}
+
+type EventRecoveryPage struct {
+	Items []StoppedEvent `json:"items"`
+	More  bool           `json:"more"`
+}
+
 // Window is pinned to one node revision and a numeric property.
 type Window struct {
 	NodeID       string  `json:"nodeId"`

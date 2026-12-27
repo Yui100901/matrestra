@@ -27,6 +27,55 @@ func (w *limited) Write(p []byte) (int, error) {
 	return w.buf.Write(p)
 }
 
+// PythonStream transports an already framed input to one embedded helper.
+// The response parser owns the control-message budget. No envelope or
+// unbounded stdout buffer sits between the parser and the SSH window.
+func PythonStream(c *ssh.Client, program string, input io.Reader, receive func(io.Reader) error) error {
+	session, err := c.NewSession()
+	if err != nil {
+		return ErrRemote
+	}
+	defer session.Close()
+	stdin, err := session.StdinPipe()
+	if err != nil {
+		return ErrRemote
+	}
+	session.Stderr = io.Discard
+	out, err := session.StdoutPipe()
+	if err != nil {
+		return ErrRemote
+	}
+	command := "python3 -I -c '" + strings.ReplaceAll(program, "'", "'\"'\"'") + "'"
+	if err := session.Start(command); err != nil {
+		return ErrRemote
+	}
+	sent := make(chan error, 1)
+	go func() {
+		_, copyErr := io.Copy(stdin, input)
+		sent <- errors.Join(copyErr, stdin.Close())
+	}()
+	if err := receive(out); err != nil {
+		// A peer may still be writing. Release its SSH window and wait for
+		// the session's copy goroutine before the caller closes the source.
+		session.Close()
+		_ = session.Wait()
+		<-sent
+		return err
+	}
+	var trailing [1]byte
+	if _, err := io.ReadFull(out, trailing[:]); err != io.EOF {
+		session.Close()
+		_ = session.Wait()
+		<-sent
+		return ErrRemote
+	}
+	waitErr := session.Wait()
+	if writeErr := <-sent; waitErr != nil || writeErr != nil {
+		return ErrRemote
+	}
+	return nil
+}
+
 func Python(c *ssh.Client, program string, request, response any) error {
 	return PythonLimit(c, program, request, response, 1<<20)
 }
