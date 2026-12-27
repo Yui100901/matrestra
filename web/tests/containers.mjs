@@ -92,6 +92,34 @@ async function authorize(owner, execute) {
   assert.ok(!/private-volume-content|unprinted-value|PRIVATE=/.test(await owner.locator('body').innerText()))
 }
 
+async function standalone(page) {
+  const id = process.env.TEST_CONTAINER_NODE
+  assert.ok(id)
+  await page.route('**/api/v1/nodes/servers', route => route.fulfill({ json: [
+    {id, name:'Docker fixture', kind:'server', typeId:'builtin.server', revision:1, profile:{revision:1,tags:[]}, endpoints:[]},
+  ]}))
+  await page.goto(url + '/console/servers?server=' + id + '&tab=containers')
+  await page.getByLabel('镜像管理与部署').check()
+  await button(page,'检测并确认配置').click()
+  const modal = await settledDialog(page)
+  await modal.getByText('engine-' + id, {exact:true}).first().waitFor()
+  await button(modal,'保存配置').click()
+  await button(page,'app').waitFor()
+  await noOverflow(page)
+  await page.getByRole('tab',{name:'镜像 1'}).click()
+  await button(page,'创建容器').click()
+  const form = await settledDialog(page)
+  await form.getByPlaceholder('orders-web').fill('orders')
+  await form.getByPlaceholder('NODE_ENV=production').fill('REGION=west-2')
+  await button(form,'预览影响').click()
+  const check = await settledDialog(page,{name:'创建容器'})
+  await check.getByText('REGION',{exact:true}).first().waitFor()
+  assert.ok(!(await check.innerText()).includes('west-2'))
+  await acknowledge(page,'/containers/review')
+  await text(page,'核验通过').waitFor()
+  await noOverflow(page)
+}
+
 try {
   const owner = await login('integrator', 320)
   await inventory(owner)
@@ -114,5 +142,6 @@ try {
   await field(owner, '新容器名称').fill('new-app')
   await authorize(owner, '执行恢复')
   await text(owner, '容器健康状态 · healthy').waitFor()
+  if (production) await standalone(owner)
   assert.deepEqual(errors, [])
 } finally { await browser.close() }
