@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { groups, workspaceMenu } from '../src/features/account/menuLayout.ts'
+import { findMenu, groups, workspaceMenu } from '../src/features/account/menuLayout.ts'
 
 const rows = groups.flatMap(g => g.rows)
 assert.equal(groups.length, 7)
@@ -68,3 +68,20 @@ assert.equal(members.searchSection, '')
 assert.ok(members.keywords.includes('空间与权限'))
 assert.deepEqual(ids(verify([{ id: 'future', section: '其他', href: '/console/future' }])), ['future'])
 console.log('Fixed 26-entry menu, authorized groups, independent grants and exact destinations passed')
+
+for (const row of rows) {
+  for (const id of row) {
+    const current = workspaceMenu(entries.filter(v => v.id === id), '').links
+    const page = current[0]
+    const display = page.domain?.label ?? page.label
+    const [hit] = findMenu(current, display)
+    assert.equal(hit.title, display)
+    assert.equal(hit.href, page.domain ? page.href.split('?')[0] : page.href)
+    assert.equal(findMenu(current, page.label)[0].href, hit.href)
+  }
+}
+const named = workspaceMenu([{ id: 'nodes', section: '资源', label: '节点清单', href: '/console/nodes?node=selected' }], '').links
+for (const term of ['节点管理', '节 点 管 理', '节点清单']) {
+  assert.deepEqual(findMenu([...named, ...named], term).map(hit => hit.href), ['/console/nodes'])
+}
+assert.equal(findMenu(named, '角色与权限').length, 0)

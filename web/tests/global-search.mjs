@@ -4,7 +4,7 @@ import { api, assign, bootstrap, button, enable, field, member, noOverflow, text
 import { resourceTarget } from '../src/features/account/searchDestinations.ts'
 
 const cases = {
-  server: 'nodes?node=x', node: 'nodes?node=x', group: 'node-groups?group=x', device: 'devices?node=p',
+  server: 'servers?server=x', node: 'nodes?node=x', group: 'node-groups?group=x', device: 'devices?node=p',
   project: 'projects?project=x', environment: 'projects?project=p&tab=environments&environment=x',
   service: 'services?service=x', resource: 'catalog?resource=x', repository: 'projects?project=p&repository=x&tab=delivery',
   build: 'projects?project=p&build=x&tab=delivery', artifact: 'projects?project=p&artifact=x&tab=delivery',
@@ -180,8 +180,15 @@ try {
     await query.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
 
-    await page.goto(address + '?create=setup')
-    const draft = field(page, '项目名称')
+    // Resolve the actual group, not just a hyperlink to the group list.
+    const groups = []
+    for (const name of ['值守轮次一', '值守轮次二']) {
+      const group = { name, members: [{ id: host.id, revision: host.revision, sceneRole: '主机' }] }
+      const { token } = await post('nodes/groups/review', { group })
+      groups.push(await post('nodes/groups/save', { group, token }))
+    }
+    await page.goto(url + '/console/node-groups?group=' + groups[0].id + '&edit=1')
+    const draft = field(page, '组名')
     await draft.fill('草稿不会丢失')
     await open('Control+k')
     await query.fill(host.id)
@@ -195,15 +202,8 @@ try {
     await query.fill(host.id)
     await option(host.id).click()
     await button(guard, '放弃并离开').click()
-    await page.waitForURL(url + '/console/nodes?node=' + host.id)
+    await page.waitForURL(url + '/console/servers?server=' + host.id)
 
-    // Resolve the actual group, not just a hyperlink to the group list.
-    const groups = []
-    for (const name of ['值守轮次一', '值守轮次二']) {
-      const group = { name, members: [{ id: host.id, revision: host.revision, sceneRole: '主机' }] }
-      const { token } = await post('nodes/groups/review', { group })
-      groups.push(await post('nodes/groups/save', { group, token }))
-    }
     await page.setViewportSize({ width: 320, height: 740 })
     await open()
     await query.fill('值守轮次')
@@ -234,6 +234,33 @@ try {
     assert.equal(await button(page, '编辑分组').count(), 0)
     await page.setViewportSize({ width: 1360, height: 780 })
 
+    // Test the actual names and legal destinations of this account's menu.
+    // Menu-only searches do not depend on the order of similarly named objects.
+    await page.goto(url + '/console/home')
+    const nav = page.getByRole('navigation', { name: '功能导航' })
+    await nav.getByRole('link', { name: '节点管理', exact: true }).waitFor()
+    const rows = await nav.getByRole('link').evaluateAll(links => links.map(a => ({ name: a.getAttribute('aria-label'), href: a.href })))
+    for (const [index, row] of rows.entries()) {
+      assert.ok(row.name)
+      await open('Control+k')
+      await kind.selectOption('menu')
+      await query.fill(row.name)
+      await text(results.first(), row.name).waitFor()
+      if (index % 2) await results.first().click()
+      else {
+        await query.press('ArrowDown')
+        await query.press('ArrowUp')
+        await query.press('Enter')
+      }
+      await dialog.waitFor({ state: 'hidden' })
+      await page.waitForURL(row.href)
+    }
+    await open()
+    await kind.selectOption('menu')
+    await query.fill('节点清单')
+    await text(results.first(), '节点管理').waitFor()
+    await query.press('Enter')
+    await page.waitForURL(url + '/console/nodes')
     await open()
     await query.fill(project.name)
     await option(other.id).waitFor()

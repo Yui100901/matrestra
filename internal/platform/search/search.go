@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/Yui100901/matrestra/api"
@@ -126,6 +127,29 @@ type Collector struct {
 	top           best
 }
 
+// Match spacing inside one authorized display name. Do not normalize an
+// identifier, concatenate aliases, or join separate words in other scripts.
+func compactName(name string) string {
+	if strings.IndexFunc(name, unicode.IsSpace) < 0 {
+		return name
+	}
+	var b strings.Builder
+	var previous, gap bool
+	for _, r := range name {
+		if unicode.IsSpace(r) {
+			gap = true
+			continue
+		}
+		current := unicode.Is(unicode.Han, r) || unicode.IsDigit(r)
+		if gap && !(previous && current) {
+			b.WriteByte(' ')
+		}
+		b.WriteRune(r)
+		previous, gap = current, false
+	}
+	return b.String()
+}
+
 // Add accepts only safe display fields. Aliases (e.g. readable tag names)
 // may contribute matches but never become a response field or a route.
 func (c *Collector) Add(v api.ResourceHit, aliases ...string) {
@@ -143,10 +167,10 @@ func (c *Collector) Add(v api.ResourceHit, aliases ...string) {
 	switch {
 	case strings.EqualFold(v.ID, c.keyword):
 		rank = 0
-	case strings.EqualFold(v.Name, c.keyword):
+	case strings.EqualFold(v.Name, c.keyword) || strings.EqualFold(compactName(v.Name), compactName(c.keyword)):
 		rank = 1
 	default:
-		hay := strings.Join([]string{v.ID, v.Name, v.Kind, v.ParentID, v.Parent, strings.Join(aliases, " ")}, " ")
+		hay := strings.Join([]string{v.ID, v.Name, compactName(v.Name), v.Kind, v.ParentID, v.Parent, compactName(v.Parent), strings.Join(aliases, " ")}, " ")
 		if !Includes(hay, c.terms) {
 			return
 		}

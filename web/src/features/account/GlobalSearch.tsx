@@ -4,14 +4,15 @@ import { SearchOutlined } from '@ant-design/icons'
 import type { Client } from '../../api/client'
 import type { Destination } from '../../patterns/Navigation'
 import { resourceTarget, searchKinds, statusLabel } from './searchDestinations'
+import { findMenu } from './menuLayout'
 import { pageSize, useResourceSearch } from './useResourceSearch'
 import s from './GlobalSearch.module.css'
 
 type Page = Destination & { keywords?: string[] }
-type Props = { client: Client; links: Page[]; navigate: (href: string, originY: number) => void }
+type Props = { client: Client; links: Page[]; menu: (Page & { section: string; domain?: { label: string } })[]; navigate: (href: string, originY: number) => void }
 type Choice = { name: string; href: string; label: string; icon: ReactNode; context?: string; id?: string; status?: string }
 
-export default function GlobalSearch({ client, links, navigate }: Props) {
+export default function GlobalSearch({ client, links, menu, navigate }: Props) {
   const [open, show] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const origin = useRef<HTMLElement | null>(null)
@@ -56,12 +57,12 @@ export default function GlobalSearch({ client, links, navigate }: Props) {
         element?.focus({ preventScroll: true })
         if (href) queueMicrotask(() => { if (!client.signal.aborted && element?.isConnected) navigate(href, y) })
       }}>
-      {open && <Picker client={client} links={links} input={input} pick={href => { next.current = href; show(false) }} />}
+      {open && <Picker client={client} links={links} menu={menu} input={input} pick={href => { next.current = href; show(false) }} />}
     </Modal>
   </>
 }
 
-function Picker({ client, links, input, pick }: Omit<Props, 'navigate'> & {
+function Picker({ client, links, menu, input, pick }: Omit<Props, 'navigate'> & {
   input: React.RefObject<HTMLInputElement | null>; pick: (href: string) => void
 }) {
   const [text, change] = useState('')
@@ -74,19 +75,16 @@ function Picker({ client, links, input, pick }: Omit<Props, 'navigate'> & {
   const keyword = composing ? '' : text.trim()
   const remote = !!kinds.length && kind !== 'menu'
   const { data, error, loading, retry } = useResourceSearch(client, remote ? keyword : '', kind, offset)
-  const words = keyword.toLowerCase().split(/\s+/)
-  const menus: Choice[] = !keyword || kind && kind !== 'menu' || offset ? [] : links.filter(link => {
-    if (link.id === 'delivery') return false
-    const target = [link.id, link.label, ...(link.keywords ?? [])].join(' ').toLowerCase()
-    return words.every(word => target.includes(word))
-  }).map(link => ({ name: link.label, href: link.href, icon: link.icon, label: link.section ?? '功能' }))
+  const matches = !keyword || kind && kind !== 'menu' || offset ? [] : findMenu(menu, keyword)
+  const menuFirst = matches[0]?.rank === 0
+  const menus: Choice[] = matches.map(({ link, title, href }) => ({ name: title, href, icon: link.icon, label: link.section || '功能' }))
   const results: Choice[] = (data?.items ?? []).flatMap(hit => {
     const link = resourceTarget(hit, links)
     if (!link) return []
     const context = [hit.catalog ? '资源目录' : '', hit.parent, hit.parentId].filter(Boolean).join(' · ')
     return [{ ...link, name: hit.name, context, id: hit.id, status: statusLabel(hit.status) }]
   })
-  const choices = [...results, ...menus]
+  const choices = menuFirst ? [...menus, ...results] : [...results, ...menus]
   const selected = choices[index] && !loading ? list + '-' + index : undefined
   useEffect(() => {
     if (selected) document.getElementById(selected)?.scrollIntoView({ block: 'nearest' })
@@ -150,8 +148,9 @@ function Picker({ client, links, input, pick }: Omit<Props, 'navigate'> & {
           [data && '资源 ' + data.total + ' 项', !!menus.length && '功能 ' + menus.length + ' 项'].filter(Boolean).join(' · ')}
     </div>
     <div id={list} role="listbox" aria-label="搜索结果" aria-busy={loading} className={s.results}>
-      {group('资源实例', results, 0)}
-      {group('功能菜单', menus, results.length)}
+      {menuFirst && group('功能菜单', menus, 0)}
+      {group('资源实例', results, menuFirst ? menus.length : 0)}
+      {!menuFirst && group('功能菜单', menus, results.length)}
     </div>
     {data && (offset > 0 || data.total > pageSize) && <div className={s.pager}>
       <Button disabled={!offset} onClick={() => { reset(offset - pageSize); input.current?.focus() }}>上一页</Button>
