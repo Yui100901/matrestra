@@ -27,7 +27,7 @@ const usePolicyDraft = parkedForm(policyDraft, '不暂存目标、口令或审�
   })
 
 export default function Services({ account, client }: Context) {
-  const { params, navigate, memory } = useNavigation()
+  const { params, navigate, memory, replaceQuery } = useNavigation()
   const selected = params.get('service')
   const canRead = account.scoped.includes('services.read')
   const canCreate = account.permissions.includes('services.create')
@@ -35,7 +35,11 @@ export default function Services({ account, client }: Context) {
   const { run, busy, error, clear } = useAction()
   const [filter, search] = useState(memory.filters?.keyword ?? '')
   const [detail, show] = useState<ServiceDetail>()
-  const [draft, edit] = useState<ServicePolicy>()
+  // Policy edits always return a new object. The untouched registration
+  // form has nothing to park or discard when returning to the directory.
+  const [blank] = useState(createPolicy)
+  const [draft, edit] = useState<ServicePolicy | undefined>(() => canCreate && !params.has('service') &&
+    params.getAll('register').length === 1 && params.get('register') === '1' ? blank : undefined)
   const [review, confirm] = useState<ServicePolicy>()
   const [notice, report] = useState('')
   const target = selected ? list.data?.items.find(v => v.id === selected) : undefined
@@ -43,7 +47,7 @@ export default function Services({ account, client }: Context) {
     if (target) load(target)
   }, [target])
   useListPosition(memory, !canRead || !!list.data || !!list.error, draft ? undefined : { keyword: filter })
-  const parked = usePolicyDraft({ account, client, draft, locked: busy || !!review,
+  const parked = usePolicyDraft({ account, client, draft: draft === blank ? undefined : draft, locked: busy || !!review,
     close: () => start(undefined),
     check: async (me, saved) => {
       if (!saved.id) {
@@ -93,6 +97,7 @@ export default function Services({ account, client }: Context) {
     report('')
     if (!p?.id) show(undefined)
     if (p && selected && p.id !== selected) navigate('/console/services', true)
+    if (!p) replaceQuery(q => q.delete('register'))
     edit(p)
   }
   const valid = draft && draft.name.trim() && draft.owner.trim() && draft.addresses.length > 0 &&
@@ -100,7 +105,7 @@ export default function Services({ account, client }: Context) {
     ((!draft.windowStart && !draft.windowEnd) || (draft.windowStart > 0 && draft.windowEnd > draft.windowStart))
   return <div className={s.stack}>
     <PageHeader title="服务监控" description="逐个地址核对健康条件、证书和响应耗时。维护期间保留观测记录。"
-      actions={!draft && !parked.pending && canCreate && <Button type="primary" disabled={busy} onClick={() => start(createPolicy())}>登记服务</Button>} />
+      actions={!draft && !parked.pending && canCreate && <Button type="primary" disabled={busy} onClick={() => start(blank)}>登记服务</Button>} />
     {parked.prompt}
     {parked.panel}
     {error && <Alert showIcon type="error" title={error} />}
@@ -112,7 +117,7 @@ export default function Services({ account, client }: Context) {
         {parked.hint}
         <div className={s.actions}>
           <Button type="primary" disabled={!valid} onClick={() => confirm(draft)}>预览策略</Button>
-          {parked.button}
+          {draft !== blank && parked.button}
           <Button onClick={() => start(undefined)}>取消</Button>
         </div>
       </div>
@@ -149,6 +154,7 @@ export default function Services({ account, client }: Context) {
       submit={async token => {
         const p = await client.call('serviceApply', { token, policy: review })
         edit(undefined)
+        replaceQuery(q => q.delete('register'))
         show(undefined)
         report('已保存 ' + p.name + ' · 修订 ' + p.revision)
         if (!review.id) search('')

@@ -30,12 +30,15 @@ type VaultApply struct {
 	Token  string      `json:"token"`
 }
 type Credential struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Purpose  string `json:"purpose"`
-	Version  int64  `json:"version"`
-	Revision int64  `json:"revision"`
-	State    string `json:"state"`
+	// ReferenceCount is a management-list projection only. It counts
+	// non-withdrawn assignments on this version, including paused credentials.
+	ReferenceCount int    `json:"referenceCount,omitempty"`
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	Purpose        string `json:"purpose"`
+	Version        int64  `json:"version"`
+	Revision       int64  `json:"revision"`
+	State          string `json:"state"`
 }
 type VaultUse struct {
 	ReferenceID string `json:"referenceId"`

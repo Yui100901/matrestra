@@ -110,6 +110,22 @@ for (const tag of ['projects', 'complete']) {
         await acknowledge(editor, '/projects/review')
         await text(editor, '仅引用').waitFor()
         assert.equal(new URL(editor.url()).searchParams.has('create'), false)
+        // This account may see the catalog and project without node or document access.
+        const backLink = await context.newPage()
+        backLink.setDefaultTimeout(15000)
+        const catalogItem = (await api(editor, url, 'catalog/search', {})).items[0]
+        await backLink.goto(url + '/console/catalog?resource=' + encodeURIComponent(catalogItem.id))
+        const related = backLink.getByRole('link', { name: '查看项目资源' })
+        await related.waitFor()
+        assert.equal(await backLink.getByRole('link', { name: '节点详情' }).count(), 0)
+        assert.equal(await button(backLink, '文档与附件').count(), 0)
+        await noOverflow(backLink)
+        await related.click()
+        await button(backLink, '预览解绑').waitFor()
+        for (const key of ['project', 'environment', 'tab']) {
+          assert.equal(new URL(backLink.url()).searchParams.get(key), new URL(resourceHref).searchParams.get(key))
+        }
+        await backLink.close()
         await button(editor, '预览解绑').click()
         await dialog.getByText(/1 条引用/).waitFor()
         await acknowledge(editor, '/projects/review')
