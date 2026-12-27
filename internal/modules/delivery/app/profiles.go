@@ -85,6 +85,7 @@ func (s *Service) inspectBuild(ctx context.Context, tx *sql.Tx, a access.Subject
 	if err != nil {
 		return c, err
 	}
+	v.Aliases = nil // Never let a client redirect an existing alias.
 	if v.ID != "" {
 		old, err := currentProfile(ctx, tx, a.Space, v.ID)
 		if err != nil {
@@ -93,6 +94,14 @@ func (s *Service) inspectBuild(ctx context.Context, tx *sql.Tx, a access.Subject
 		if old.Definition.ProjectID != v.ProjectID || old.Definition.Revision != v.Revision {
 			return c, access.ErrConflict
 		}
+		previous := domain.OutputAliases(old.Definition)
+		v.Aliases = &previous
+	}
+	aliases := domain.OutputAliases(v)
+	if aliases.Artifact != "" {
+		v.Aliases = &aliases
+	} else {
+		v.Aliases = nil
 	}
 	t, err := s.builder(ctx, tx, a, v.Machine)
 	if err != nil {
