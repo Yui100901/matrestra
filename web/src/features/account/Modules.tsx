@@ -175,6 +175,14 @@ export default function Modules({ client, account, accessCheck, refreshAccess }:
         <Details values={[['模块', moduleName(plan.id)], ['修订', String(plan.revision)], ['端口', plan.ports.join('、') || '无'],
           ['配置', plan.settings.join('、') || '无'], ['依赖', plan.requires.map(moduleName).join('、') || '无'],
           ['在途', String(plan.outstanding)], ['等待处理', String(plan.waiting)]]} />
+        {plan.configurations?.length ? <Alert type="warning" showIcon title="将停用的配置 · 当前空间"
+          description={<>
+            {plan.configurations.map(item => <div key={item.code}>
+              {item.code === 'event_windows' ? '告警窗口' : item.code === 'event_subscriptions' ? '订阅' : item.code}
+              {' · '}{item.count === undefined ? '无权查看总数' : item.count}
+            </div>)}
+            <div>其他空间也会停用。重新启用后，管理员需逐项恢复窗口，订阅者需自行重新确认。停用期间不补发。</div>
+          </>} /> : null}
         {plan.blockedBy.length > 0
           ? <Alert type="warning" showIcon title={'阻塞项 · ' + plan.blockedBy.join('、')}
             description={plan.blockedBy.map(id => describe(id).title).join('、') + '。请先处理依赖并重新预检。'} />
