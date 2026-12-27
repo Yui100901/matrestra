@@ -79,10 +79,20 @@ export function useDirectory({ client, account, generation, reconnect, accessChe
 }
 
 export function DirectoryCheck({ data, reload }: { data: Directory; reload: () => void }) {
-  if (data.state === 'checking') return <Alert showIcon type="info" role="status" title="正在核对权限目录，请稍候再确认。" />
-  if (data.state === 'failed') return <Alert showIcon type="error" title="权限目录读取失败，请重试或取消。"
-    action={<Button onClick={reload}>重试核对</Button>} />
-  return null
+  const message = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    // Removing the focused summary or retry button can leave the keyboard
+    // outside the modal. Use the dialog itself, never a confirmation button.
+    if (document.activeElement === document.body) {
+      message.current?.closest<HTMLElement>('[role="dialog"]')?.focus({ preventScroll: true })
+    }
+  }, [data.state])
+  if (data.state === 'ready') return null
+  return <div ref={message}>
+    {data.state === 'checking' ? <Alert showIcon type="info" role="status" title="正在核对权限目录，请稍候再确认。" /> :
+      <Alert showIcon type="error" title="权限目录读取失败，请重试或取消。"
+        action={<Button onClick={reload}>重试核对</Button>} />}
+  </div>
 }
 
 type Change = { change: RoleChange; impact: ChangeImpact; label: string; basis: string }

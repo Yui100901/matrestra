@@ -77,16 +77,27 @@ export async function checkWhileReading(page, review, action, target, fail = fal
     await page.keyboard.press('Enter')
     await noOverflow(page)
     if (fail) {
-      // Fail the later check first, then release the earlier labelled result.
-      await page.route(path, route => route.fulfill({ status: 503, json: { code: 'unavailable' } }), { times: 1 })
-      await recheck(page)
+      // A write notification can trigger another read in the same interval.
+      // Keep the outage in effect until the older response has been discarded.
+      const unavailable = route => route.fulfill({ status: 503, json: { code: 'unavailable' } })
+      await page.route(path, unavailable)
       const retry = button(review, '重试核对')
-      await retry.waitFor()
-      await resumeResponse(page)
-      await masked()
-      await retry.click()
+      try {
+        await recheck(page)
+        await retry.waitFor()
+        await resumeResponse(page)
+        await masked()
+      } finally {
+        await page.unroute(path, unavailable)
+      }
+      await retry.press('Enter')
     } else await resumeResponse(page)
     await checkReviewLabels(review, action, names)
+    if (fail) {
+      assert.ok(await review.evaluate(el => el === document.activeElement))
+      await page.keyboard.press('Enter')
+      await checkReviewLabels(review, action, names)
+    }
     assert.deepEqual(writes, [])
   } finally {
     await page.evaluate(() => window.finishInspection?.())
