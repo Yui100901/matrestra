@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"testing"
 	"time"
@@ -97,6 +98,51 @@ func TestDeliveryDefinitionCreationAndRevision(t *testing.T) {
 	}
 	if _, err = s.ApplyBuild(h.actor, create); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("revoked", err)
+	}
+}
+
+func TestDeliveryAuditFailureAndLegacyClient(t *testing.T) {
+	h := newDelivery(t)
+	s := h.svc
+	value := h.set
+	value.Items = append(value.Items, api.RepoSpec{Alias: "lib", Origin: "local", Directory: "lib", Kind: "branch", Ref: "main"})
+	// A legacy client may request a ticket even for a pure addition. Never
+	// ignore an invalid ticket in the direct-save branch.
+	if _, err := s.Apply(h.actor, api.RepoApply{Set: value, Token: "invalid"}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("ignored ticket", err)
+	}
+	ticket, err := s.Review(h.actor, api.RepoReview{Set: value, Proof: operatorProof()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := api.RepoApply{Set: value, Token: ticket.Token}
+	sqlWrite := func(query string) {
+		t.Helper()
+		if err := h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, query)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sqlWrite(`CREATE TRIGGER reject_sources BEFORE INSERT ON audit_records
+ WHEN NEW.action='delivery.sources' AND NEW.outcome='ok' BEGIN SELECT RAISE(ABORT,'injected'); END;`)
+	for _, request := range []api.RepoApply{{Set: value}, legacy} {
+		if _, err = s.Apply(h.actor, request); err == nil {
+			t.Fatal("unaudited change")
+		}
+	}
+	page, err := s.Repositories(h.actor, api.ProjectRef{ID: h.set.ProjectID})
+	if err != nil || page.Set.Revision != 1 || len(page.Set.Items) != 1 {
+		t.Fatal("partial write", err)
+	}
+	sqlWrite("DROP TRIGGER reject_sources")
+	if out, err := s.Apply(h.actor, legacy); err != nil || out.Revision != 2 {
+		t.Fatal("ticket not rolled back", err)
+	}
+	var consumed int
+	if err = h.db.Read().QueryRow("SELECT count(*) FROM audit_records WHERE subject=? AND action='impact.consume' AND outcome='ok'", h.user.ID).Scan(&consumed); err != nil || consumed != 1 {
+		t.Fatal("audit", consumed, err)
 	}
 }
 
@@ -197,7 +243,15 @@ func TestDeliveryTargetConfirmationIncludesTestPlans(t *testing.T) {
 	if _, err = s.ApplyDeploy(h.actor, api.DeployApply{Ref: ref, Token: c.Token}); err == nil {
 		t.Fatal("target ticket used to deploy")
 	}
-	if v, err := s.ApplyTarget(h.actor, api.TargetApply{Config: cfg, Token: c.Token}); err != nil || v.Revision != 2 {
+	s.Hosts[0].Revision++
+	if _, err = s.ApplyTarget(h.actor, api.TargetApply{Config: cfg, Token: c.Token}); err == nil {
+		t.Fatal("host policy changed after review")
+	}
+	c, err = s.ReviewTarget(h.actor, api.TargetReview{Config: cfg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, err := s.ApplyTarget(h.actor, api.TargetApply{Config: cfg, Token: c.Token}); err != nil || v.Revision != 2 || v.PolicyRevision != s.Hosts[0].Revision {
 		t.Fatal("target revision", err)
 	}
 	if _, err = s.ReviewDeploy(h.actor, api.DeployReview{Ref: ref}); err == nil || h.sends+h.switches != 0 {
@@ -259,6 +313,10 @@ func TestDeliveryTriggerDraftAndAutomationAuthority(t *testing.T) {
 	review := api.RepoHookReview{Trigger: current, Proof: operatorProof()}
 	if _, err = s.HookReview(h.actor, review); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("missing second factor", err)
+	}
+	review.Proof.Code = code()
+	if _, err = s.HookReview(h.actor, review); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("reused enrollment code", err)
 	}
 	h.now = h.now.Add(30 * time.Second)
 	review.Proof.Code = code()
