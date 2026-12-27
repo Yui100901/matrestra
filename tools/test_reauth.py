@@ -1,4 +1,4 @@
-"""Report additions to the review inventory without freezing historical call counts."""
+"""Track the live review inventory separately from its historical baseline."""
 import re
 import unittest
 from collections import Counter, defaultdict
@@ -174,11 +174,14 @@ class ReauthInventoryTest(unittest.TestCase):
             ("file.go#Verify", "Verify"): 1,
         })
 
-    def test_new_sites_need_review(self):
-        additions = scan() - registrations(self.rows)
-        if additions:
-            lines = [f"{site}  {mark}  +{n}" for (site, mark), n in sorted(additions.items())]
-            self.fail("未登记的验证入口，请核对动作和风险并更新 docs/verification/reauth.md\n" + "\n".join(lines))
+    def test_sites_match_inventory(self):
+        # A stale allowance could hide a future addition at the same site.
+        changes = scan()
+        changes.subtract(registrations(self.rows))
+        lines = [f"{site}  {mark}  {n:+d}" for (site, mark), n in sorted(changes.items()) if n]
+        if lines:
+            self.fail("验证入口变动，请登记新增项（+）或标记已退出的位置（-），"
+                      "并复核 docs/verification/reauth.md 中的动作和风险\n" + "\n".join(lines))
 
     def test_web_detection(self):
         marks = Counter(web_marks("""

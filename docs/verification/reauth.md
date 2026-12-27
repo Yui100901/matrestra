@@ -11,18 +11,20 @@
 | #370 成员密码 | 1 | 0 | 0 | 0 | 1 | 0 | 1 |
 | 本轮合计 | 40 | 53 | 12 | 122 | 31 | 7 | 225 |
 
-一次确认和身份重验共用前端组件。第五批复核时，服务端仍有 20 处身份票据签发和 20 处消费，另有 40 处影响确认签发和 40 处消费。单个调用点可能处理多种动作。保留重验的具体条件和理由见各表的「现行交互和理由」列。登录、改密、验证器及其他独立入口见[账号专项](../auth-account.md)。
+第五批复核时，将下表的原始页面、复核接口、签发和消费函数逐一与 `761679a` 源码对照，40 组均能定位。当前代码中的 293 个调用和输入标记与有效登记逐项相符。重复出现的同一标记按出现次数计数，动作和条件另按上表统计。
+
+一次确认和身份重验共用前端组件。服务端仍有 20 处身份票据签发和 20 处消费，另有 40 处影响确认签发和 40 处消费。单个调用点可能处理多种动作。保留重验的具体条件和理由见各表的「现行交互和理由」列。登录、改密、验证器及其他独立入口见[账号专项](../auth-account.md)。
 
 ## 调用位置
 
 按复核接口关联下方动作、页面、服务端和工单。接口名是 [API 客户端](../../web/src/api/generated.ts) 中可直接查到请求方法与路径的 operationId。页面相对 `web/src/features/`，Go 位置相对 `internal/modules/`，`#` 后为调用者函数。预览栏的“—”指无独立预览接口，页面可能先取详情、做本地检查或展示已有计划。表内顺序不表示每个分支都调用全部接口。
 
-删除线保留原位置作历史对照，表示该位置已不再调用列出的记号。一个函数可能仍在原处处理影响确认。新调用位置在后面的增量表单独登记。例如部署核对迁至 `DeploymentDetail.tsx`，运维签发迁至 `ops/app/impact.go`，动态码校验集中到 `issueConfirmation` 的身份分支。
+删除线保留原位置作历史对照，表示该位置已不再调用列出的记号。一个函数可能仍在原处处理影响确认。新调用位置在后面的增量表单独登记。例如项目核对从 `Projects.tsx` 迁至 `ProjectReview.tsx`，部署核对迁至 `DeploymentDetail.tsx`，运维签发迁至 `ops/app/impact.go`，动态码校验集中到 `issueConfirmation` 的身份分支。
 
 | 工单 | 页面 | 预览 | 复核接口 | 提交 | Confirm | Consume |
 | --- | --- | --- | --- | --- | --- | --- |
 | #366 | products/Products.tsx | productPreview | productReview | productApply | products/app/change.go#Review | products/app/change.go#Apply |
-| #366 | projects/ProjectReview.tsx | projectPreview | projectReview | projectApply | ~~projects/app/change.go#Review~~ | ~~projects/app/change.go#Apply~~ |
+| #366 | ~~projects/Projects.tsx~~ | projectPreview | projectReview | projectApply | ~~projects/app/change.go#Review~~ | ~~projects/app/change.go#Apply~~ |
 | #366 | projects/Settings.tsx | settingPreview | settingReview | settingApply | ~~projects/app/setting_change.go#ReviewSetting~~ | ~~projects/app/setting_change.go#ApplySetting~~ |
 | #366 | clients/Editor.tsx | clientPreview | clientReview | clientApply | clients/app/change.go#Review | clients/app/apply.go#Apply |
 | #366 | licenses/Licenses.tsx | licensePreview | licenseReview | licenseApply | licenses/app/manage.go#Review | licenses/app/manage.go#Apply |
@@ -484,6 +486,7 @@
 
 | 文件或函数 | 记号 | 用途及工单 |
 | --- | --- | --- |
+| web/src/features/projects/ProjectReview.tsx | Sensitive projectReview | #366 项目和环境核对从 Projects.tsx 迁入，仅在实际影响需要时确认 |
 | internal/modules/projects/app/change.go#Review | Acknowledge | #366 限关联、解绑和删除，核对项目事实与预览 |
 | internal/modules/projects/app/change.go#Apply | ConsumeImpact | #366 同一事务复查目标、绑定、权限、版本与票据 |
 | internal/modules/projects/app/setting_change.go#ReviewSetting | Acknowledge | #366 生效配置确认继承关系和固定来源 |
@@ -584,7 +587,7 @@
 
 [成员建档](../../web/tests/member-saves.mjs)在仅有 `iam.members` 的普通成员和安装管理员各自启用动态码前后，分别添加人员和自动化账号。8 次均为一次保存、一次写入，返回原列表和筛选。只有人员带新成员临时密码，自动化账号无临时密码输入。未请求操作者密码、动态码或验证器状态。目录维护员不能重置他人密码，撤权和退出后再提交分别返回 403 和 401。
 
-[账号流程](../../web/tests/accounts.mjs)复验本人改密与会话撤销、禁用取消及一次写入。重置他人密码先按目标编号和修订预检。等待和冲突时不显示口令框，重查通过后才生成临时值。验证后取消撤销本次票据，重新打开生成新值。提交后旧会话失效，目标必须先改密。[主机用例](../../internal/host/account_verification_test.go)覆盖身份和会话绑定、过期和消费、验证器保留、跨空间及已受保护目标。预检不发票据，调用复核时再次校验权限、参数与修订，旧修订不记为密码失败。
+[账号流程](../../web/tests/accounts.mjs)复验本人改密与会话撤销、禁用取消及一次写入。重置他人密码先按目标编号和修订预检，预检和确认都展示当前空间、姓名、账号和成员编号。等待和冲突时不显示口令框，重查通过后才生成临时值。验证后取消撤销本次票据，重新打开生成新值。提交后旧会话失效，目标必须先改密。[主机用例](../../internal/host/account_verification_test.go)覆盖身份和会话绑定、过期和消费、验证器保留、跨空间及已受保护目标。预检不发票据，调用复核时再次校验权限、参数与修订，旧修订不记为密码失败。
 
 | 文件或函数 | 记号 | 用途及工单 |
 | --- | --- | --- |
@@ -599,5 +602,5 @@
 
 1. 在仓库根目录运行 `python3 -B -m unittest discover -s tools -p 'test_reauth.py'`。`tools/check.sh` 中现有的全量 unittest 发现也会执行它。
 2. 新复核链在首表登记一次页面、复核接口、签发和消费函数，在所属工单下为每个动作或不同效果的条件补一行。新分支沿用旧接口时仍要人工补行。写出明确的风险、交互、验证断言和结果，同步更新领域统计。完成后把“待测”替换为实测记录或证据链接。
-3. 拆函数、搬页面或改为普通影响确认时，在增量表按测试报告补充新位置、记号、动作与工单，例如同一业务的 `Acknowledge` 和 `ConsumeImpact` 分别按调用者登记。已退出的位置在首表给对应的页面或 Go 函数加删除线，增量表给退出的记号加删除线。原位置重新出现、移到别处或增加次数都将提示复查。
+3. 拆函数、搬页面或改为普通影响确认时，在增量表按测试报告补充新位置、记号、动作与工单，例如同一业务的 `Acknowledge` 和 `ConsumeImpact` 分别按调用者登记。已退出的位置在首表给对应的页面或 Go 函数加删除线，增量表给退出的记号加删除线。检查报告用 `+` 标出未登记的调用，用 `-` 标出已登记但实际减少的调用。移动位置时会同时列出两端。
 4. 静态检查按文件与记号计数，Go 另按调用者函数区分。它能发现直接调用和常见身份控件，不能推断任意动态调用、包装组件、旧接口中新加的动作，或证明服务端策略正确。每次变更仍须检查实际网络请求、权限、写入、审批、审计和派发结果。
