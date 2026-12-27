@@ -6,6 +6,7 @@ import { useNavigation, PageLink } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
 import { Panel } from '../../ui'
 import { bytes } from './ServerInfo'
+import Inspections from './Inspections'
 import s from '../../patterns/Fields.module.css'
 import css from './ServerMonitoring.module.css'
 
@@ -16,7 +17,7 @@ const keys: Metric[] = ['cpu', 'memory', 'disk']
 const labels = { cpu: 'CPU', memory: '内存', disk: '最高磁盘占用' }
 const when = (ms?: number) => ms ? new Date(ms).toLocaleString() : '尚无记录'
 const percent = (n?: number | null) => n == null ? '未知' : n.toFixed(1) + '%'
-const status: Record<string, string> = { ready: '采样有效', partial: '部分读数缺失', running: '正在采集', timeout: '采集超时',
+const status: Record<string, string> = { maintenance: '维护期间采样', ready: '采样有效', partial: '部分读数缺失', running: '正在采集', timeout: '采集超时',
   interrupted: '采集已中断', unsupported: '不支持当前系统', authentication_failed: '认证失败', unreachable: '无法连接' }
 
 function Chart({ points, metric, settings }: { points: SSHMetricPoint[]; metric: Metric; settings: SSHMetricsSettings }) {
@@ -220,6 +221,8 @@ export default function ServerMonitoring({ client, servers, initial }: Props) {
         </div>
       })}
     </Panel>}
+    {!!rows?.length && initial.length === selected.length && rows.every(v => v.data) &&
+      <Inspections client={client} key={key} refresh={refresh} rows={rows.map(v => ({ id: v.id, name: name(v.id), data: v.data! }))} />}
     {current?.error && <Alert type="warning" title="无法读取服务器监控" description={current.error}
       action={<PageLink to="servers" params={{ server: current.id, tab: 'ssh' }} label="核对 SSH 接入" />} />}
     {chosen && current?.data && <Detail key={chosen.id} client={client} server={chosen} data={current.data} refresh={refresh} />}

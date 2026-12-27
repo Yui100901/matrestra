@@ -19,6 +19,7 @@ const eventLimit = 100
 // History and timers never follow an endpoint or identity through a rebind.
 func clearMetrics(ctx context.Context, tx *sql.Tx, space, id string) error {
 	for _, query := range []string{
+		"DELETE FROM ssh_inspections WHERE space_id=? AND node_id=?",
 		"DELETE FROM ssh_metric_policies WHERE space_id=? AND node_id=?",
 		"DELETE FROM ssh_metric_samples WHERE space_id=? AND node_id=?",
 		"DELETE FROM ssh_metric_events WHERE space_id=? AND node_id=?",
@@ -109,6 +110,10 @@ func (s *Service) Metrics(ctx context.Context, in api.NodeRef) (api.SSHMetrics, 
 			return err
 		}
 		out.Collection, out.Sample = detail.Collection, detail.Sample
+		out.Inspections, err = readInspections(ctx, tx, a.Space, in.ID)
+		if err != nil {
+			return err
+		}
 		out.Points, err = metricPoints(ctx, tx, a.Space, in.ID, 0, pointLimit)
 		if err != nil {
 			return err
@@ -250,6 +255,13 @@ func (s *Service) recordMetric(ctx context.Context, tx *sql.Tx, task attempt, ou
 		return err
 	}
 	p := api.SSHMetricPoint{At: s.Bus.Now().UnixMilli(), Status: out.Status}
+	muted, err := s.scheduleInspection(ctx, tx, task, p.At, out, sample)
+	if err != nil {
+		return err
+	}
+	if muted && sample != nil {
+		p.Status = "maintenance"
+	}
 	if sample != nil {
 		p.Usage = usage(*sample)
 		for _, d := range sample.Disks {
@@ -270,7 +282,7 @@ func (s *Service) recordMetric(ctx context.Context, tx *sql.Tx, task attempt, ou
 	if _, err := tx.ExecContext(ctx, `DELETE FROM ssh_metric_samples WHERE seq IN (SELECT seq FROM ssh_metric_samples WHERE space_id=? AND node_id=? ORDER BY seq DESC LIMIT -1 OFFSET ?)`, space, id, pointLimit); err != nil {
 		return err
 	}
-	if !v.Enabled || sample == nil {
+	if !v.Enabled || sample == nil || muted {
 		return nil
 	}
 	points, err := metricPoints(ctx, tx, space, id, v.Revision, v.Consecutive)
@@ -355,7 +367,7 @@ func sustained(points []api.SSHMetricPoint, metric string, limit api.SSHMetricLi
 	}
 	for i, p := range points {
 		val := metricValue(p, metric)
-		if val == nil || *val <= float64(limit.High) || metric == "disk" && p.Mount != points[0].Mount {
+		if p.Status == "maintenance" || val == nil || *val <= float64(limit.High) || metric == "disk" && p.Mount != points[0].Mount {
 			return false
 		}
 		if i > 0 && points[i-1].At-p.At > int64(policy.IntervalSeconds)*2000 {

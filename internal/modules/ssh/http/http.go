@@ -19,6 +19,7 @@ func Mount(r chi.Router, s *app.Service) {
 	r.Post(api.Path("sshApply"), httpx.Post(s.Apply))
 	r.Post(api.Path("sshProbe"), httpx.Post(s.Probe))
 	r.Post(api.Path("sshMetrics"), httpx.Post(s.Metrics))
+	r.Post(api.Path("sshInspection"), httpx.Post(s.Inspection))
 	r.Post(api.Path("sshMetricsSettings"), httpx.Post(s.MetricsSettings))
 	r.Post(api.Path("sshCollect"), httpx.Post(s.Collect))
 }

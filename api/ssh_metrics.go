@@ -39,12 +39,13 @@ type SSHMetricEvent struct {
 }
 
 type SSHMetrics struct {
-	Settings   SSHMetricsSettings `json:"settings"`
-	NextAt     int64              `json:"nextAt,omitempty"`
-	CanManage  bool               `json:"canManage"`
-	CanCollect bool               `json:"canCollect"`
-	Collection *SSHCollection     `json:"collection,omitempty"`
-	Sample     *SSHServerSample   `json:"sample,omitempty"`
-	Points     []SSHMetricPoint   `json:"points"`
-	Events     []SSHMetricEvent   `json:"events"`
+	Inspections SSHInspections     `json:"inspections"`
+	Settings    SSHMetricsSettings `json:"settings"`
+	NextAt      int64              `json:"nextAt,omitempty"`
+	CanManage   bool               `json:"canManage"`
+	CanCollect  bool               `json:"canCollect"`
+	Collection  *SSHCollection     `json:"collection,omitempty"`
+	Sample      *SSHServerSample   `json:"sample,omitempty"`
+	Points      []SSHMetricPoint   `json:"points"`
+	Events      []SSHMetricEvent   `json:"events"`
 }
