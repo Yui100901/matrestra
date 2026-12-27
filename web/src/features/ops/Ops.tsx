@@ -193,16 +193,24 @@ export default function Ops({ account, client }: Context) {
     if (receipt.runId === initialRun) linked.reload()
     window.scrollTo(0, 0)
   }
-  function prepare(action: string) {
+  function prepare(action: string, restore?: OpsResult) {
     if (review || draft && !checked) return
     uncertain(false)
     failedCheck('')
-    const definition = draft ? { ...draft, batches } : action === 'retire' && detail ? detail.definition : fresh()
-    const input: OpsChange = { action, definition, requestId: action === 'run' || action === 'save' && !draft?.id ? requestId : undefined,
-      run: draft ? { id: '', revision: 0 } : { id: detail?.summary.id || '', revision: detail?.summary.revision || 0 },
+    const definition = restore && detail ? { ...fresh('write'), name: '恢复配置文件', path: detail.definition.path,
+      nodes: [restore.node], baseline: restore.after, restoreRun: detail.summary.id } :
+      draft ? { ...draft, batches } : action === 'retire' && detail ? detail.definition : fresh()
+    const input: OpsChange = { action, definition, requestId: restore ? newRequestId() :
+      action === 'run' || action === 'save' && !draft?.id ? requestId : undefined,
+      run: draft || restore ? { id: '', revision: 0 } : { id: detail?.summary.id || '', revision: detail?.summary.revision || 0 },
       ...(action === 'resolve' ? resolution : { node: '', outcome: '', evidence: action === 'retire' ? evidence : '' }) }
     void run(async () => {
       const plan = await client.call('opsPreview', input).catch(err => {
+        if (err instanceof Failure && err.code === 'conflict' && restore) {
+          failedCheck('文件、备份或服务器信息已变化，未执行恢复。请核对当前文件和最新分发记录。')
+          window.scrollTo(0, 0)
+          return undefined
+        }
         if (err instanceof Failure && err.code === 'conflict' && draft) {
           failedCheck('预检未通过。请核对目标修订、连接状态和文件基线，再重新检查。')
           check.reload()
@@ -216,7 +224,7 @@ export default function Ops({ account, client }: Context) {
         failedCheck('目标文件自上次对比后已变化，请重新读取和对比。未提交本次写入。')
         return
       }
-      if (plan.requiresConfirmation || plan.requiresProof) confirm(plan)
+      if (restore || plan.requiresConfirmation || plan.requiresProof) confirm(plan)
       else await submit(plan)
     })
   }
@@ -232,6 +240,11 @@ export default function Ops({ account, client }: Context) {
           v.exit >= 0 && <div>退出码 {v.exit} {retryable && ' · 可重试'}</div>}
         {v.before && <div className={s.code}>执行前　{v.before}</div>}
         {v.after && <div className={s.code}>执行后　{v.after} {v.changed && ' · 配置有差异'}</div>}
+        {!history && v.status === 'success' && v.backup && v.changed && detail?.definition.kind === 'write' &&
+          detail.summary.status !== 'running' && !detail.definition.restoreRun && kinds.includes('write') && <div className={s.actions}>
+            <Button disabled={busy} onClick={() => prepare('run', v)}>预检恢复上一版</Button>
+            <span className={s.muted}>{v.before === 'missing' ? '恢复将移除本次新建的文件。' : '每台服务器只保留该文件的上一版。'}</span>
+          </div>}
         {v.output && detail?.definition.kind !== 'command' && <pre className={s.wrap}>{v.output}</pre>}
         {v.evidence && <div className={s.code}>{stopped ? '处置工单' : '核对依据'}　{v.evidence}</div>}
       </div>
@@ -345,6 +358,10 @@ export default function Ops({ account, client }: Context) {
               <HostTarget data={detail} />
               <ServerLink id={detail.summary.hostNode} run={detail.summary.id} label="在服务器详情查看" />
             </>}
+            {detail.definition.restoreRun && <div className={s.actions}>
+              <PageLink to="ops" params={{ run: detail.definition.restoreRun }} label="查看原分发记录" />
+              <span className={s.code}>{detail.definition.path}</span>
+            </div>}
             {detail.definition.kind === 'read' && detail.summary.status !== 'running' && <FileComparison key={detail.summary.id + '/files'} data={detail}
               prepare={canSelect && kinds.includes('write') ? (ids, content, source) => start({ ...fresh('write'), nodes: ids, content,
                 name: '配置分发 · ' + source.path.slice(-30), path: source.path, batches: splitHosts(ids.length) }, source) : undefined} />}
@@ -392,7 +409,8 @@ export default function Ops({ account, client }: Context) {
         </Panel>
       </div>
     </>}
-    {review && <Sensitive client={client} title={review.action === 'save' ? saveLabel : verbs[review.action] || '复核运维'}
+    {review && <Sensitive client={client} title={review.definition.restoreRun && review.action === 'run' ? '恢复配置文件' :
+      review.action === 'save' ? saveLabel : verbs[review.action] || '复核运维'}
       danger={warning(review)}
       {...(review.requiresProof
         ? { verify: proof => client.call('opsReview', { proof, id: review.id }) }

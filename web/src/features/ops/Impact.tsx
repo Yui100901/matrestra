@@ -14,6 +14,9 @@ export function warning(review: OpsPreview) {
   if (review.action === 'retire') return '永久结束这次旧运行的未派发项。不能继续或重试，保留已执行结果和历史。此次不会连接主机或补发命令。'
   if (outdated(review)) return '原运行引用的方案已更新。继续提交会被调度器阻断，不会向旧目标重发操作。重叠保护解除后，新定时计划可以继续调度。'
   const { action, definition: d, previous } = review
+  if (d.restoreRun && action === 'run') return review.targets[0]?.restoreDigest === 'missing' ?
+    '将删除原分发任务在这台服务器上新建的文件。请确认没有服务依赖此文件。' :
+    '将使用目标机保留的上一版覆盖当前文件。请确认该版本可用于当前服务。'
   switch (action) {
     case 'save': return d.cron ? (previous ? '更新定时计划，替换原目标与执行规则。' : '启用定时计划，授权后台按固定清单执行。') :
       previous ? '停用原定时计划，保存为手动方案。已派发的操作不会自动撤销。' : '更新手动方案将阻断仍依赖当前修订的运行。'
@@ -27,7 +30,8 @@ export function warning(review: OpsPreview) {
 function effect({ definition: d }: OpsPreview) {
   switch (d.kind) {
     case 'read': return '读取受控目录内的普通文本，脱敏后记入运行结果。'
-    case 'write': return '替换受控目录内的文件，原内容不会自动恢复。预检后文件发生变化会阻断写入。'
+    case 'write': return d.restoreRun ? '提交后再次检查目标文件和备份的摘要。文件发生变化将阻断恢复。' :
+      '替换受控目录内的文件，每个文件在目标机只保留上一版。预检后文件发生变化会阻断写入。'
     case 'command': return Object.hasOwn(commands, d.command) ? commands[d.command] + '。' :
       '按管理员登记的固定参数执行，可能改变远端状态，无法自动撤销。请先核对命令用途。'
     case 'restart': return '重启整台主机，将中断服务和定时任务。受理后仍须核实主机是否重新就绪。'
@@ -73,11 +77,12 @@ export default function Impact({ review, actor }: { review: OpsPreview; actor: s
       <div>{effect(review)}</div>
       <div>本次涉及 {review.targets.length} 台 · 累计失败阈值 {d.threshold} · 结果未知时停批核对</div>
       {d.baseline && <div className={s.code}>基线 SHA-256　{d.baseline}</div>}
-      {d.kind === 'write' && <pre className={s.wrap}>{d.content || '将写入空文件'}</pre>}
+      {d.restoreRun && <div className={s.code}>原分发任务 {d.restoreRun}</div>}
+      {d.kind === 'write' && !d.restoreRun && <pre className={s.wrap}>{d.content || '将写入空文件'}</pre>}
     </>}
     {d.snapshotId && <div className={s.code}>冻结快照 {d.snapshotId}</div>}
     <Exclusions rows={review.excluded} />
-    {dispatch && d.kind === 'write' && <div className={s.note}>
+    {dispatch && d.kind === 'write' && !d.restoreRun && <div className={s.note}>
       预检结果 · 新建 {review.targets.filter(v => v.before === 'missing').length} 个文件，
       替换 {review.targets.filter(v => v.before !== 'missing' && v.changed).length} 个文件，
       无需修改 {review.targets.filter(v => v.before !== 'missing' && !v.changed).length} 个文件
@@ -88,6 +93,8 @@ export default function Impact({ review, actor }: { review: OpsPreview; actor: s
       {dispatch && v.sshUser && <div>SSH 用户 {v.sshUser}</div>}
       <div>主机修订 {v.nodeRevision} · 接入修订 {v.bindingRevision} · 凭据版本 {v.credentialVersion}</div>
       {dispatch && v.before && <div className={s.code}>预检摘要 {v.before} {v.changed && ' · 有差异'}</div>}
+      {dispatch && v.restoreDigest && <strong className={s.code}>{v.restoreDigest === 'missing' ?
+        '恢复结果 · 移除本次新建的文件' : '恢复至 SHA-256　' + v.restoreDigest}</strong>}
       {review.requiresProof && <>
         <div>影响服务　{v.services.join('、') || '无已关联服务'}</div>
         <div>影响计划　{v.plans.join('、') || '无已关联计划'}</div>

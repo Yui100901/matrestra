@@ -50,6 +50,25 @@ export async function compareFiles(page, url, first, second) {
     assert.equal(await field(page, '新文件内容').inputValue(), '{"ready":true}')
     assert.equal(submitted, 0)
     await button(page, '取消').click()
+
+    definition.kind = 'write'
+    Object.assign(results[0], { backup: true, changed: true, before: 'missing', output: '' })
+    await page.unroute(paths[2])
+    let preview
+    await page.route(paths[2], route => {
+      preview = route.request().postDataJSON()
+      return route.fulfill({ status: 409, json: { code: 'conflict' } })
+    })
+    await page.reload()
+    await text(page, '恢复将移除本次新建的文件。').waitFor()
+    await button(page, '预检恢复上一版').click()
+    await text(page, '文件、备份或服务器信息已变化，未执行恢复。请核对当前文件和最新分发记录。').waitFor()
+    assert.equal(preview.definition.restoreRun, id)
+    assert.deepEqual(preview.definition.nodes, [first.id])
+    assert.equal(preview.definition.baseline, results[0].after)
+    assert.equal(preview.definition.content, '')
+    assert.equal(submitted, 0)
+    await noOverflow(page)
   } finally {
     for (const path of paths) await page.unroute(path)
   }
