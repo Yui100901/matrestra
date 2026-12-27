@@ -14,6 +14,13 @@ type RenameSpace struct {
 	Name     string `json:"name"`
 }
 
+// A preview checks the account and member revision without credentials.
+// The result is informational and cannot authorize a password change.
+type MemberPasswordTarget struct {
+	ID       string `json:"id"`
+	Revision int64  `json:"revision"`
+}
+
 // Passwords are accepted in requests only. The browser generates a fresh
 // random value locally and holds it until the operation has finished.
 type MemberPassword struct {

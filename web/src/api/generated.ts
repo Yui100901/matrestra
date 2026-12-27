@@ -3897,6 +3897,10 @@ export interface RenameMember {
   previous: string;
   displayName: string;
 }
+export interface MemberPasswordTarget {
+  id: string;
+  revision: number;
+}
 export interface MemberPassword {
   id: string;
   revision: number;
@@ -4309,6 +4313,7 @@ export interface Requests {
   members: undefined;
   addMember: AddMember;
   renameMember: RenameMember;
+  memberPasswordPreview: MemberPasswordTarget;
   memberPasswordReview: MemberPasswordReview;
   memberPasswordApply: MemberPasswordApply;
   updateMember: UpdateMember;
@@ -4629,6 +4634,7 @@ export interface Responses {
   members: Array<Member>;
   addMember: Member;
   renameMember: Done;
+  memberPasswordPreview: Done;
   memberPasswordReview: Ticket;
   memberPasswordApply: Done;
   updateMember: Done;
@@ -4949,6 +4955,7 @@ export const endpoints = {
   members: { method: "GET", path: "/api/v1/iam/members" }, // Array<Member>
   addMember: { method: "POST", path: "/api/v1/iam/members" }, // Member
   renameMember: { method: "POST", path: "/api/v1/iam/members/rename" }, // Done
+  memberPasswordPreview: { method: "POST", path: "/api/v1/iam/members/password/preview" }, // Done
   memberPasswordReview: { method: "POST", path: "/api/v1/iam/members/password/review" }, // Ticket
   memberPasswordApply: { method: "POST", path: "/api/v1/iam/members/password/apply" }, // Done
   updateMember: { method: "POST", path: "/api/v1/iam/members/status" }, // Done
