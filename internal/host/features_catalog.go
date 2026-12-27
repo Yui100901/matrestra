@@ -12,7 +12,7 @@ import (
 )
 
 func mountCatalog(_ context.Context, r chi.Router, rt access.Runtime, init startup) error {
-	s := &catalog.Service{Runtime: rt}
+	s := &catalog.Service{Runtime: rt, Related: init.related}
 	init.search.Register("catalog", s.FindResources, "resource", "server", "node", "service")
 	cataloghttp.Mount(r, s)
 	return nil

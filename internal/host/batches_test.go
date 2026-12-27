@@ -138,13 +138,16 @@ func (b *batchLab) preview(t *testing.T) api.Batch {
 }
 func (b *batchLab) choice(t *testing.T, v api.Batch) api.BatchApply {
 	t.Helper()
+	var proof api.Proof
 	req := api.BatchApply{Choice: api.BatchChoice{PreviewID: v.Summary.ID}}
 	for _, m := range v.Items {
 		if m.State == "skipped" {
 			req.Choice.Exclude = append(req.Choice.Exclude, m.NodeID)
+		} else if m.Risk != "normal" {
+			proof = operatorProof()
 		}
 	}
-	ticket, err := b.svc.Review(b.actor, api.BatchReview{Choice: req.Choice, Proof: operatorProof()})
+	ticket, err := b.svc.Review(b.actor, api.BatchReview{Choice: req.Choice, Proof: proof})
 	if err != nil {
 		t.Fatal("review", err)
 	}
@@ -456,6 +459,19 @@ func TestBatchActionParametersApprovalAndStop(t *testing.T) {
 	}
 	b.request = original
 	p := b.preview(t)
+	if p.Items[0].Risk != "normal" {
+		t.Fatal("unexpected risk", p.Items[0].Risk)
+	}
+	if _, err := b.svc.Apply(b.actor, api.BatchApply{Choice: api.BatchChoice{PreviewID: p.Summary.ID}}); err == nil {
+		t.Fatal("missing impact consent")
+	}
+	ordinary := b.choice(t, p)
+	other := b.preview(t)
+	ordinary.Choice.PreviewID = other.Summary.ID
+	if _, err := b.svc.Apply(b.actor, ordinary); err == nil {
+		t.Fatal("consent applied to another preview")
+	}
+	b.pull(t, p.Items[0], false)
 	r := b.apply(t, p)
 	cmd := b.pull(t, r.Items[0], true)
 	r = b.change(t, r, "stop")
@@ -465,7 +481,19 @@ func TestBatchActionParametersApprovalAndStop(t *testing.T) {
 		t.Fatal("stop", v.Summary)
 	}
 	b.request.Action, b.request.InputsJSON = "reset", "{}"
-	r = b.apply(t, b.preview(t))
+	p = b.preview(t)
+	if p.Items[0].Risk != "high" {
+		t.Fatal("unexpected risk", p.Items[0].Risk)
+	}
+	choice := api.BatchChoice{PreviewID: p.Summary.ID}
+	if _, err := b.svc.Review(b.actor, api.BatchReview{Choice: choice}); err == nil {
+		t.Fatal("approved reset without identity")
+	}
+	if _, err := b.svc.Apply(b.actor, api.BatchApply{Choice: choice, Token: ordinary.Token}); err == nil {
+		t.Fatal("ordinary confirmation authorized a reset")
+	}
+	b.pull(t, p.Items[0], false)
+	r = b.apply(t, p)
 	cmd = b.pull(t, r.Items[0], true)
 	b.result(t, cmd, "failed")
 	if err := b.s.Withdraw(b.admin, withdraw(b.approval)); err != nil {

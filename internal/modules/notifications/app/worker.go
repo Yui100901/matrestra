@@ -113,16 +113,9 @@ func (s *Service) prepare(ctx context.Context, tx *sql.Tx, v item, c channel) (t
 	if latest.State != "sending" || latest.Attempts != v.Attempts {
 		return m, access.ErrConflict
 	}
-	p, err := readProfile(ctx, tx, v.Space, v.Member)
+	p, err := s.recipient(ctx, tx, v)
 	if err != nil {
 		return m, err
-	}
-	stamp, err := s.authorize(ctx, tx, p, v)
-	if err != nil {
-		return m, err
-	}
-	if stamp != v.Stamp {
-		return m, access.ErrDenied
 	}
 	m.ID, m.Kind = v.ID, v.Kind
 	if v.Kind == "verify" {

@@ -2,11 +2,12 @@ import { checkEntry } from './ai-entry.mjs'
 import { checkControls } from './ai-controls.mjs'
 import { checkApproval } from './ai-approval.mjs'
 import { checkProvider } from './ai-provider.mjs'
+import { checkSaves } from './ai-saves.mjs'
 import assert from 'node:assert/strict'
 import { copyFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { launch, recordBuild, withHost } from './runtime.mjs'
-import { api, assign, bootstrap, button, check as checkbox, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
+import { acknowledge, api, assign, bootstrap, button, check as checkbox, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
 
 const installed = resolve(process.env.MATRESTRA_TEST_AGENT || '../agent/dist/worker.js')
 const models = ['east', 'west'].map(id => ({
@@ -94,6 +95,42 @@ try {
       await dialog.waitFor({ state: 'hidden' })
       await text(page, '模型顺序已保存 · 修订 1').waitFor()
       assert.deepEqual((await api(page, url, 'ai/models')).order.ids, ['west', 'east'])
+      const sensitive = []
+      const monitor = request => {
+        const path = new URL(request.url()).pathname
+        if (/\/(authenticator|password|ask|confirmations|vault)\b/.test(path)) sensitive.push(path)
+      }
+      page.on('request', monitor)
+      for (const [label, revision, ids] of [
+        ['上移 east', 2, ['east', 'west']], ['移除 east', 3, ['west']], ['清空顺序', 4, []],
+      ]) {
+        await button(page, '调整顺序').click()
+        await button(page, label).click()
+        await button(page, '复核模型顺序').click()
+        if (!ids.length) {
+          const clearing = await settledDialog(page)
+          await text(clearing, 'west · west.example').waitFor()
+          await button(clearing, '取消').click()
+          await clearing.waitFor({ state: 'hidden' })
+          assert.deepEqual((await api(page, url, 'ai/models')).order.ids, ['west'])
+          await button(page, '复核模型顺序').click()
+        }
+        await acknowledge(page, '/ai/models/review')
+        await text(page, '模型顺序已保存 · 修订 ' + revision).waitFor()
+        assert.deepEqual((await api(page, url, 'ai/models')).order.ids, ids)
+      }
+      page.off('request', monitor)
+      assert.deepEqual(sensitive, [])
+      assert.equal((await api(page, url, 'ai/models')).state, 'disabled')
+      await button(page, '调整顺序').click()
+      await button(page, '选用 east').click()
+      await button(page, '复核模型顺序').click()
+      const again = await settledDialog(page)
+      await text(again, '新增主机').waitFor()
+      await field(again, '当前登录密码').waitFor()
+      await button(again, '取消').click()
+      await again.waitFor({ state: 'hidden' })
+      assert.equal((await api(page, url, 'ai/models')).state, 'disabled')
       await noOverflow(page)
       await page.setViewportSize({ width: 1280, height: 850 })
       await noOverflow(page)
@@ -115,6 +152,7 @@ try {
     await checkControls(browser, tag)
   }
 
+  await checkSaves(browser, models)
   await checkEntry(browser)
   await checkProvider(browser, installed)
   await withHost('dist-ai', async (url, code) => {

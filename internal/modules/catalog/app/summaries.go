@@ -21,6 +21,9 @@ func Summaries(ctx context.Context, tx *sql.Tx, space string, ids []string, allo
 	}
 	err := walk(ctx, tx, space, func(r api.Resource) {
 		if wanted[r.ID] && !r.Retired && allow(r.Scope) {
+			// Directory metadata edits do not change the referenced object or
+			// the project impact reviewed by the operator.
+			r.UpdatedAt = 0
 			out[r.ID] = r
 		}
 	})

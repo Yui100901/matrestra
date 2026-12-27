@@ -7,7 +7,8 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createHmac } from 'node:crypto'
 import { launch, recordBuild, withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, choose, enable, field, identifier, member, newProjectFrom, noOverflow, secret, text, verifyCopy } from './live.mjs'
+import { cancelImpact, saveOnce } from './delivery-save.mjs'
+import { acknowledge, api, apply, assign, bootstrap, button, choose, enable, field, identifier, member, newProjectFrom, noOverflow, secret, text, verifyCopy } from './live.mjs'
 
 import { areas, emptyInventory, jobDraft } from '../src/features/delivery/job.ts'
 import { fragment, supported } from '../src/features/delivery/templates.ts'
@@ -53,7 +54,7 @@ async function capacity(page) {
   await noOverflow(page)
 }
 
-async function migration(page, url, password) {
+async function migration(page, url) {
   await page.goto(url + '/console/delivery?panel=migrations')
   await text(page, '暂无作业盘点').waitFor()
   await button(page, '登记作业').click()
@@ -87,8 +88,7 @@ async function migration(page, url, password) {
   await page.getByText(/产物合计 · 16,777,217 .*超出 1 字节。.*独立构建产出/).waitFor()
   await page.getByText(/作业秘密与导出产物互斥/).waitFor()
   await noOverflow(page)
-  await button(page, '复核盘点').click()
-  await apply(page, password)
+  await saveOnce(page, '保存盘点', 'delivery/migrations/apply')
   await button(page, '查看盘点').click()
   await text(page, '交接受阻').waitFor()
   await text(page, '容量初筛发现阻断项').waitFor()
@@ -98,7 +98,7 @@ async function migration(page, url, password) {
   await button(page, '预览迁移草稿').click()
   await button(page, '仅保存草稿').waitFor()
   await noOverflow(page)
-  await button(page, '仅保存草稿').click()
+  await saveOnce(page, '仅保存草稿', 'engine/save', true)
   await text(page, '继续编辑执行图').waitFor()
   const graph = (await api(page, url, 'engine')).find(v => v.name === 'catalog-package')
   assert.equal(graph.latest, 0)
@@ -108,7 +108,7 @@ async function migration(page, url, password) {
   assert.ok(draft.nodes.every(n => !n.sources?.length && !n.inputs?.some(i => i.value)))
   assert.ok(!JSON.stringify(draft).includes('sample workspace'))
   await button(page, '登记双跑结果').click()
-  assert.ok(await button(page, '复核对照').isDisabled())
+  assert.ok(await button(page, '保存对照').isDisabled())
   await noOverflow(page)
   await button(page, '取消对照').click()
 }
@@ -147,10 +147,9 @@ async function wizard(page, url, project) {
   await button(page, '生成交付草稿').click()
   await field(page, '草稿名称').fill('两次构建')
   await page.getByRole('checkbox', { name: '启动时指定仓库锁定版本' }).check()
-  await button(page, '预览交付草稿').click()
   await button(page, '仅保存草稿').waitFor()
   await noOverflow(page)
-  await button(page, '仅保存草稿').click()
+  await saveOnce(page, '仅保存草稿', 'engine/save', true)
   await text(page, '继续编辑执行图').waitFor()
   await noOverflow(page)
   const [graph] = await api(page, url, 'engine')
@@ -158,9 +157,8 @@ async function wizard(page, url, project) {
   await page.reload()
   await button(page, '生成交付草稿').click()
   await choose(page, '草稿保存位置', '追加到 两次构建')
-  await button(page, '预览交付草稿').click()
   await page.getByText(/追加到修订 1/).waitFor()
-  await button(page, '仅保存草稿').click()
+  await saveOnce(page, '仅保存草稿', 'engine/save', true)
   await text(page, '继续编辑执行图').waitFor()
   const result = await api(page, url, 'engine/detail', { id: graph.id, version: 0 })
   assert.equal(result.revision, 2)
@@ -168,6 +166,29 @@ async function wizard(page, url, project) {
   assert.equal(result.draft.nodes.length, 6)
   assert.equal(result.draft.nodes[0].parameters[0].kind, 'repository')
   assert.ok(result.draft.nodes.every(n => !n.sources?.length))
+  // Deliver the POST once but drop its reply. A retry from this form must
+  // neither overwrite the original canvas nor register another draft.
+  await button(page, '生成交付草稿').click()
+  await field(page, '草稿名称').fill('丢失保存回执')
+  const path = '**/api/v1/engine/save'
+  let first
+  await page.route(path, async route => {
+    const response = await route.fetch()
+    assert.equal(response.status(), 200)
+    first = route.request().postDataJSON()
+    await route.abort('connectionreset')
+  }, { times: 1 })
+  await button(page, '仅保存草稿').click()
+  await page.getByText(/连接失败，请检查网络后重试/).waitFor()
+  assert.match(first.requestId, /^[0-9a-f-]{36}$/)
+  const [retry] = await Promise.all([page.waitForResponse(path), button(page, '仅保存草稿').click()])
+  assert.equal(retry.status(), 409)
+  assert.deepEqual(retry.request().postDataJSON(), first)
+  const copies = (await api(page, url, 'engine')).filter(v => v.name === first.name)
+  assert.equal(copies.length, 1)
+  assert.equal(copies[0].revision, 1)
+  assert.equal(copies[0].latest, 0)
+  await button(page, '取消向导').click()
   assert.equal((await api(page, url, 'delivery/builds', { id: project.id })).recent.length, 0)
 }
 const browser = await launch()
@@ -223,8 +244,7 @@ try {
         }
       }
       await noOverflow(page)
-      await button(page, '预览登记').click()
-      await apply(page, user.password)
+      await saveOnce(page, '保存仓库', 'delivery/repositories/apply', true)
       const [locked] = await Promise.all([page.waitForResponse(r => r.url().endsWith('/repositories/lock')), button(page, '锁定提交').click()])
       assert.equal(locked.status(), 200)
       await identifier(page, a.sha).waitFor()
@@ -240,10 +260,21 @@ try {
       await view.goto(url + '/console/delivery')
       await identifier(view, a.sha).waitFor()
       for (const label of ['配置仓库', '锁定提交']) assert.equal(await button(view, label).count(), 0)
+      const repoUrl = url + '/console/delivery?project=' + project.id + '&panel=repos&repository='
+      await view.goto(repoUrl + 'shared')
+      await view.getByText(/检出目录 src\/shared/).waitFor()
+      assert.ok(!(await view.locator('main').innerText()).includes('src/app'))
+      await button(view, '全部仓库').click()
+      await identifier(view, a.sha).waitFor()
+      await view.goto(repoUrl + 'missing')
+      await text(view, '当前仓库不可用，请重新选择仓库。').waitFor()
+      await view.goto(repoUrl + 'shared&repository=app')
+      await view.getByText(/编号不明确，请重新选择/).waitFor()
+      assert.equal(await button(view, '全部仓库').count(), 0)
       await api(view, url, 'delivery/releases', { projectId: project.id, offset: 0 }, 403)
       await api(view, url, 'delivery/repositories/lock', { projectId: project.id, revision: 1 }, 403)
       await wizard(page, url, project)
-      await migration(page, url, user.password)
+      await migration(page, url)
       await page.goto(url + '/console/delivery?panel=hooks')
       if (tag === 'delivery') {
         const proof = { password: user.password }
@@ -252,7 +283,9 @@ try {
           return api(page, url, base + '/apply', { change, value, token })
         }
         const key = secret()
-        const cred = await sensitive('vault', { action: 'create', name: '投递凭据', purpose: 'integration' }, key)
+        const cred = await api(page, url, 'vault/apply', {
+          change: { action: 'create', name: '投递凭据', purpose: 'integration' }, value: key,
+        })
         await sensitive('vault', { action: 'attach', id: cred.id, revision: cred.revision, kind: 'job', memberId: user.id, target: 'hook.' + project.id + '.app' }, '')
         const draft = { nodes: [{ id: 'start', type: 'engine.start', version: 1, sources: ['WEBHOOK'] },
           { id: 'end', type: 'engine.end', version: 1 }], edges: [{ from: 'start', to: 'end' }] }
@@ -267,7 +300,20 @@ try {
         await choose(page, '匹配规则', 'start · v1 · ' + rule.id)
         await field(page, '签名凭据标识').fill(cred.id)
         await noOverflow(page)
-        await button(page, '复核启用').click()
+        const saved = await saveOnce(page, '保存停用草稿', 'delivery/hooks/apply')
+        assert.equal(saved.enabled, false)
+        assert.equal(saved.revision, 1)
+        await text(page, '已暂停').waitFor()
+        assert.equal(await page.getByText(/^\/hooks\/gitea\//).count(), 0)
+        await button(page, '修改绑定').click()
+        await field(page, '签名凭据标识').fill('not-assigned')
+        const [invalid] = await Promise.all([
+          page.waitForResponse('**/delivery/hooks/preview'), button(page, '保存并启用').click(),
+        ])
+        assert.equal(invalid.status(), 403)
+        assert.equal(await page.getByRole('dialog').count(), 0, 'invalid binding prompted for identity')
+        await field(page, '签名凭据标识').fill(cred.id)
+        await button(page, '保存并启用').click()
         await apply(page, user.password)
         const hook = await page.getByText(/^\/hooks\/gitea\//).textContent()
         const raw = JSON.stringify({ repository: { id: 9, full_name: 'fixture/app' }, after: a.sha, ref: 'refs/heads/main' })
@@ -280,8 +326,34 @@ try {
         await page.getByText(/受理成功/).waitFor()
         await noOverflow(page)
         await button(page, '暂停').click()
-        await apply(page, user.password)
+        await cancelImpact(page, ['Gitea Hook', '尚未开始', rule.id, saved.id])
+        assert.equal((await send()).status, 200)
+        await button(page, '暂停').click()
+        await acknowledge(page, '/delivery/hooks/review')
         assert.equal((await send()).status, 409)
+        await button(page, '新建绑定').click()
+        await choose(page, '触发方式', '变更轮询')
+        await choose(page, '目标执行图', '签名入口')
+        await choose(page, '匹配规则', 'start · v1 · ' + rule.id)
+        await button(page, '保存并启用').click()
+        await apply(page, user.password)
+        await button(page, '立即轮询').click()
+        await cancelImpact(page, ['当前基线', '尚未建立', rule.id])
+        const poll = async expected => {
+          await button(page, '立即轮询').click()
+          const result = page.waitForResponse('**/delivery/hooks/poll')
+          await acknowledge(page, '/delivery/hooks/review')
+          assert.equal((await (await result).json()).decision, expected)
+        }
+        await poll('baseline')
+        await poll('unchanged')
+        writeFileSync(join(a.cwd, 'app.txt'), 'next isolated commit')
+        a.git('commit', '-qam', 'fixture polling')
+        a.sha = a.git('rev-parse', 'HEAD')
+        await poll('accepted')
+        await poll('unchanged')
+        await button(page, '暂停').click()
+        await acknowledge(page, '/delivery/hooks/review')
       }
       if (tag === 'complete') {
         // Keep both payloads under the source limit. Tar metadata pushes

@@ -66,8 +66,8 @@ func (s *Service) bindingView(ctx context.Context, tx *sql.Tx, space, id string,
 		if err != nil {
 			return nil, err
 		}
-		b.Online = d.State == "active" && d.SessionID != "" && d.IdleUntil > now
-		if l, ok := seats[b.ID]; ok && b.Online && d.Generation == l.session && d.KeyVersion == l.version {
+		b.Online = online(d, now)
+		if l, ok := seats[b.ID]; ok && currentSeat(d, l.session, l.version, now) {
 			b.SeatSince, b.LastHeartbeat, b.SeatUntil = l.since, l.last, l.until
 			if l.grace > now {
 				b.GraceUntil = l.grace
@@ -102,9 +102,9 @@ func end(ctx context.Context, tx *sql.Tx, space, id, reason string, now int64) e
 // Record the exact current targets for confirmation. A limit below the
 // existing bound count is previewable, but must be resolved explicitly.
 type bindingPlan struct {
-	Affected, OverLimit, Displaced []string
-	Destination                    *api.Installation
-	DeviceRevision                 int64
+	Affected, OverLimit, Occupied, Displaced []string
+	Destination                              *api.Installation
+	DeviceRevision                           int64
 }
 
 func (s *Service) planBindings(ctx context.Context, tx *sql.Tx, space string, o *operation) error {

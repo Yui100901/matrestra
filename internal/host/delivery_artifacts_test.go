@@ -25,7 +25,7 @@ func TestArtifactVerificationAndRetention(t *testing.T) {
 	}
 	seed := func(days int) api.ArtifactRef { return h.seedArtifact(t, me.Space.ID, days) }
 	preview := func(ref api.ArtifactRef) (api.Ticket, error) {
-		return h.svc.ReviewPrune(h.actor, api.ArtifactReview{Ref: ref, Proof: operatorProof()})
+		return h.svc.ReviewPrune(h.actor, api.ArtifactReview{Ref: ref})
 	}
 	young := seed(29)
 	if _, err = preview(young); !errors.Is(err, access.ErrConflict) {
@@ -44,10 +44,26 @@ func TestArtifactVerificationAndRetention(t *testing.T) {
 	if err = h.svc.Prune(h.actor, api.ArtifactApply{Ref: ref, Token: ticket.Token}); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("reference appeared after proof", err)
 	}
-	if v, err := h.svc.Verify(h.actor, ref); err != nil || !v.Valid || !v.Retained {
+	if v, err := h.svc.Verify(h.actor, ref); err != nil || !v.Valid || !v.Retained || v.Retention != "graph" {
 		t.Fatal(v, err)
 	}
 	free := seed(32)
+	if err = h.svc.Prune(h.actor, api.ArtifactApply{Ref: free}); err == nil {
+		t.Fatal("pruned silently")
+	}
+	if err = h.svc.Prune(h.actor, api.ArtifactApply{Ref: free, Token: ticket.Token}); err == nil {
+		t.Fatal("different original")
+	}
+	cancelled, err := preview(free)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = h.s.CancelConfirmation(h.actor, api.CancelTicket{Token: cancelled.Token}); err != nil {
+		t.Fatal(err)
+	}
+	if err = h.svc.Prune(h.actor, api.ArtifactApply{Ref: free, Token: cancelled.Token}); err == nil {
+		t.Fatal("cancelled deletion")
+	}
 	ok, err := preview(free)
 	if err != nil {
 		t.Fatal(err)
@@ -71,9 +87,13 @@ func TestArtifactVerificationAndRetention(t *testing.T) {
 
 func (h *deliveryLab) seedArtifact(t *testing.T, space string, days int) api.ArtifactRef {
 	t.Helper()
-	data := []byte("abc")
+	return h.seedArtifactData(t, space, days, []byte("abc"))
+}
+
+func (h *deliveryLab) seedArtifactData(t *testing.T, space string, days int, data []byte) api.ArtifactRef {
+	t.Helper()
 	at := h.bus.Now().Add(-time.Duration(days) * 24 * time.Hour).UnixMilli()
-	v := api.Artifact{Pins: []api.RepoPin{}, ProjectID: h.set.ProjectID, BuildID: rand.Text(), ID: rand.Text(), RunID: rand.Text(), Product: api.BuildProduct{Kind: "file", Name: "app", Path: "app"}, Digest: gitstore.Digest(data), Bytes: 3, Entries: 1, Platform: "linux/amd64", CreatedAt: at}
+	v := api.Artifact{Pins: []api.RepoPin{}, ProjectID: h.set.ProjectID, BuildID: rand.Text(), ID: rand.Text(), RunID: rand.Text(), Product: api.BuildProduct{Kind: "file", Name: "app", Path: "app"}, Digest: gitstore.Digest(data), Bytes: int64(len(data)), Entries: 1, Platform: "linux/amd64", CreatedAt: at}
 	v.Location = "delivery/" + v.ID
 	raw, _ := json.Marshal(v)
 	blob, _ := json.Marshal(domain.Content{Digest: v.Digest, Files: []domain.File{{Data: data}}})

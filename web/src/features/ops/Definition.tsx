@@ -3,7 +3,7 @@ import { Input, InputNumber, Select, Switch } from 'antd'
 import type { Node, OpsDefinition, OpsPage } from '../../api/generated'
 import s from '../../patterns/Fields.module.css'
 
-export const actions: Record<string, string> = { command: '登记命令', read: '读取文件', write: '写入文件', restart: '重启主机', offline: '下线主机' }
+export const actions: Record<string, string> = { command: '固定命令', read: '读取文件', write: '写入文件', restart: '重启主机', offline: '下线主机' }
 export const point: Record<string, string> = { command: 'ops.command', read: 'ops.file_read', write: 'ops.file_write', restart: 'ops.lifecycle', offline: 'ops.lifecycle' }
 export const fresh = (kind = 'command'): OpsDefinition => ({
   id: '', revision: 0, name: '', nodes: [], batches: [1], threshold: 1, kind,

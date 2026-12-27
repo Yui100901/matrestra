@@ -19,7 +19,7 @@ type ControlPolicy struct {
 
 type ControlPolicyReview struct {
 	Policy ControlPolicy `json:"policy"`
-	Proof  Proof         `json:"proof"`
+	Proof  Proof         `json:"proof,omitempty"`
 }
 
 type ControlPolicyApply struct {
@@ -41,6 +41,11 @@ type ControlGrant struct {
 	Policy ControlPolicy `json:"policy"`
 	Impact ControlImpact `json:"impact"`
 	Active bool          `json:"active"`
+}
+
+type ControlDecisionImpact struct {
+	Record        ControlRecord `json:"record"`
+	RequiresProof bool          `json:"requiresProof"`
 }
 
 type AssistantControls struct {

@@ -39,7 +39,7 @@ func TestOptInHostLogs(t *testing.T) {
 	test := func(kind, selector string) api.LogCursor {
 		t.Helper()
 		v := api.LogSource{Name: "fixture", Kind: kind, Target: r.binding.NodeID, Selector: selector, Enabled: true}
-		review, err := s.Review(r.actor, api.LogReview{Source: v, Proof: operatorProof()})
+		review, err := s.Review(r.actor, api.LogReview{Source: v})
 		if err != nil {
 			t.Fatal(err)
 		}

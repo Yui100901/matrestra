@@ -18,7 +18,7 @@ export default function Delivery(props: Context) {
   const { client, account } = props
   const { params, replaceQuery } = useNavigation()
   const canRead = account.scoped.includes('projects.read')
-  const record = ['deployment', 'build', 'release'].some(key => params.has(key))
+  const record = ['deployment', 'build', 'release', 'repository', 'artifact'].some(key => params.has(key))
   const [target, setTarget] = useProjectTarget(record || params.has('environment'))
   const exact = useQuery(client, 'projectDetail', { id: target ?? '' }, canRead && !!target)
   const verified = exact.data?.project

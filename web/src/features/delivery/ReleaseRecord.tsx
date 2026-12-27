@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Alert, Button, Input, Tag } from 'antd'
-import type { ProductionRelease, ReleaseCommand, ReleaseDetail } from '../../api/generated'
+import type { ProductionRelease, Proof, ReleaseCommand, ReleaseDetail } from '../../api/generated'
 import { Client } from '../../api/client'
 import { Panel } from '../../ui'
 import Sensitive from '../../patterns/Sensitive'
+import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import { PlanFacts, Progress } from './Plans'
 import s from '../../patterns/Fields.module.css'
@@ -16,10 +17,9 @@ const labels: Record<string, string> = {
   receive: '登记原件', verify: '复核原件', send: '传送前', deployed: '目标内容', reconciled: '核对回执',
 }
 const warnings: Record<string, string> = {
-  request: '将封存本次变更，交由其他人员审批。若需改动，请撤回后重新申请。',
-  approve: '请核对版本差异、目标范围、健康检查和恢复安排。批准后仅原申请人可执行一次。',
+  approve: '批准将授权原申请人按以下顺序切换生产服务一次。请核对原件、目标、健康检查和恢复安排。',
   reject: '驳回后本次申请结束，不能继续执行。',
-  execute: '将按以下次序逐台切换。检查失败时已生效的变更会保留，后续目标暂停。',
+  execute: '将逐台切换生产版本，可能中断服务。检查失败时已生效的变更会保留，后续目标暂停。文件回滚不会恢复数据。',
   withdraw: '撤回后本次申请终止，已签发的批准不能继续使用。',
 }
 export function ReleaseSummary({ item: v }: { item: ProductionRelease }) {
@@ -59,10 +59,23 @@ type Props = {
 export default function ReleaseRecord({ client, item: v, canRollback, restore, refresh, close }: Props) {
   const [comment, edit] = useState('')
   const [change, confirm] = useState<ReleaseCommand>()
+  const { run, error, busy } = useAction()
   useDraft(!!comment)
   const deciding = v.actions.some(a => a === 'approve' || a === 'reject')
   const ref = { id: v.id, revision: v.revision, projectId: v.projectId }
   const verified = ['success', 'paused'].includes(v.state) && v.targets.some(d => d.status === 'success' && d.healthy)
+  const submit = async (command: ReleaseCommand, token?: string) => {
+    const updated = await client.call('releaseApply', { change: command, token })
+    edit('')
+    refresh(updated)
+  }
+  const identity = (action: string) => action === 'approve' || action === 'execute'
+  const prepare = (action: string) => run(async () => {
+    const command = { ...ref, action, comment: deciding ? comment.trim() : '' }
+    if (action === 'request') return submit(command)
+    if (identity(action)) await client.call('releaseCheck', command)
+    confirm(command)
+  })
   return <Panel title="变更与审批记录" extra={<Button onClick={close}>返回发布列表</Button>}>
     <div className={s.stack}>
       <Facts v={v} />
@@ -85,22 +98,22 @@ export default function ReleaseRecord({ client, item: v, canRollback, restore, r
       </div>}
       {deciding && <label className={s.field}>审批意见<Input.TextArea aria-label="审批意见" maxLength={500} rows={3} value={comment}
         placeholder="请说明批准或驳回的依据" onChange={e => edit(e.target.value)} /></label>}
+      {error && <Alert type="error" title={error} />}
+      {v.state === 'preview' && <span className={s.muted}>提交后需其他人员独立审批，不会开始部署。申请人可在执行前撤回。</span>}
       {v.state === 'pending' && !deciding && <span>等待另一名有权限的人员审批。</span>}
       {v.state === 'approved' && !v.actions.includes('execute') && <span>只有原申请人通过实时资格复核后才能执行。</span>}
       <div className={s.actions}>
         {v.actions.map(action => <Button key={action} aria-label={labels[action]} type={action === 'withdraw' || action === 'reject' ? 'default' : 'primary'}
-          disabled={deciding && !comment.trim()} danger={action === 'execute' || action === 'reject'}
-          onClick={() => confirm({ ...ref, action, comment: deciding ? comment.trim() : '' })}>{labels[action]}</Button>)}
+          disabled={busy || deciding && !comment.trim()} danger={action === 'execute' || action === 'reject'}
+          onClick={() => void prepare(action)}>{labels[action]}</Button>)}
         {canRollback && verified && <Button onClick={restore}>用此原件申请回滚</Button>}
         <Button onClick={() => refresh(v)}>刷新状态</Button>
       </div>
       {change && <Sensitive client={client} title={labels[change.action] ?? '复核变更'} danger={warnings[change.action] ?? '请核对操作与范围。'}
-        verify={proof => client.call('releaseReview', { proof, change })}
-        submit={async token => {
-          const updated = await client.call('releaseApply', { change, token })
-          edit('')
-          refresh(updated)
-        }} close={() => confirm(undefined)}>
+        {...(identity(change.action)
+          ? { verify: (proof: Proof) => client.call('releaseReview', { proof, change }) }
+          : { acknowledge: () => client.call('releaseReview', { change }) })}
+        submit={token => submit(change, token)} close={() => confirm(undefined)}>
         <Facts v={v} />
         {change.comment && <div className={s.note}>审批意见　{change.comment}</div>}
       </Sensitive>}

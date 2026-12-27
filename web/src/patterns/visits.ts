@@ -13,18 +13,28 @@ export type Filters = {
   offset?: number
   suggest?: boolean
   nodeSelection?: { id: string; revision: number }[]
+  clientCursors?: string[]
   catalogExpanded?: boolean
   catalogView?: { id: string; revision: number; access: number }
+  licenseList?: { productId: string; archived: boolean; state: string; offset: number }
   conditions?: { field: string; value: string }[]
   reviews?: { source: string; cursors: { before: number; id: string }[] }
   cursors?: { before: number; id: string }[]
   inbox?: { before: number; unread: boolean; feedBefore: number; alertsOnly: boolean }
   audit?: { field: string; category: string; start: string; end: string; outcome: string; pages: string[]; expanded: boolean }
+  grants?: { member: string; role: string; group: string; module: string; target: string }
+  effective?: { member: string; module: string; target: string }
   delegation?: { member: string; permission: string; source: string; status: string }
   calendar?: { day: string; zone: string; inactive: boolean; conflicts: boolean; page: number }
 }
-export type ListMemory = { filters?: Filters; lastBatch?: string; y?: number; row?: string }
-type Visit = { id: string; position: number; path: string; from?: string; memory: ListMemory }
+export type ListMemory = {
+  filters?: Filters
+  lastBatch?: string
+  y?: number
+  row?: string
+  home?: { key: string; top: number }
+}
+type Visit = { id: string; position: number; path: string; from?: string; memory: ListMemory; searchY?: number }
 
 function visit(href: string, position: number, from?: string): Visit {
   return { position, id: crypto.getRandomValues(new Uint32Array(4)).join('-'), path: href.split('?')[0]!, from, memory: {} }
@@ -90,6 +100,36 @@ export function useVisits() {
     }
   }, [historyMap, entry, route])
 
+  // Lists already restore their own filters and focus. A long detail page
+  // needs its previous height to come back after lazy code and data load.
+  useLayoutEffect(() => {
+    const y = entry.searchY
+    if (!y) return
+    delete entry.searchY
+    const observer = new ResizeObserver(restore)
+    const events = ['pointerdown', 'wheel', 'keydown', 'touchstart']
+    const timeout = window.setTimeout(stop, 5000)
+    function stop() {
+      window.clearTimeout(timeout)
+      observer.disconnect()
+      for (const event of events) window.removeEventListener(event, stop, true)
+    }
+    function restore() {
+      window.scrollTo(0, y!)
+      if (window.scrollY >= y! - 1) stop()
+    }
+    for (const event of events) window.addEventListener(event, stop, { capture: true, passive: true })
+    observer.observe(document.body)
+    restore()
+    return stop
+  }, [entry])
+  function openSearchResult(href: string) {
+    if (href === route) return
+    requestLeave(() => {
+      if (!entry.memory.filters) entry.searchY = window.scrollY
+      go(href, false)
+    })
+  }
   function navigate(href: string, replace = false) {
     if (href !== route) requestLeave(() => go(href, replace))
   }
@@ -116,7 +156,7 @@ export function useVisits() {
     // Back. The previous listener would mistake it for a cancelled traversal.
     flushSync(() => set({ route: href, entry: next }))
   }
-  return { route, entry, navigate, openSection, replaceQuery, returnPath: previous?.path }
+  return { route, entry, navigate, openSection, openSearchResult, replaceQuery, returnPath: previous?.path }
 }
 
 function capture(memory: ListMemory) {
@@ -149,7 +189,8 @@ export function useListPosition(memory: ListMemory, ready: boolean, filters?: Fi
       .find(v => v.dataset.listRow === memory.row)
     stop()
     if (row) {
-      row.tabIndex = -1
+      // Keep inputs and links in the natural tab order after returning.
+      if (row.tabIndex < 0) row.tabIndex = -1
       row.focus({ preventScroll: true })
       row.scrollIntoView({ block: 'nearest' })
     }

@@ -1,9 +1,9 @@
 import { Button, Input, Select } from 'antd'
-import type { LicensePage, LicenseQuery } from '../../api/generated'
+import type { License, LicensePage, LicenseQuery } from '../../api/generated'
 import NextStep from '../../patterns/NextStep'
 import CopyableID from '../../patterns/CopyableID'
 import { LoadState, Panel, Status } from '../../ui'
-import { at, duration, states } from './policy'
+import { at, duration, limit, states } from './policy'
 import s from '../../patterns/Fields.module.css'
 
 type Props = {
@@ -13,10 +13,11 @@ type Props = {
   busy: boolean
   failed: boolean
   update: (value: Partial<LicenseQuery>) => void
-  open: (id: string) => void
+  labels: Map<string, string>
+  open: (item: License) => void
 }
 
-export default function Listing({ canIssue, query, data, busy, failed, update, open }: Props) {
+export default function Listing({ canIssue, query, data, busy, failed, update, open, labels }: Props) {
   return <Panel title={query.archived ? '已归档许可' : '许可清单'} extra={<Button disabled={busy}
     onClick={() => update({ archived: !query.archived, state: '', match: '' })}>{query.archived ? '返回当前许可' : '查看归档'}</Button>}>
     <div className={s.fields}>
@@ -29,16 +30,24 @@ export default function Listing({ canIssue, query, data, busy, failed, update, o
     {!data ? !failed && <LoadState state="loading" /> : <>
       {!data.items.length && (query.match || query.state || query.offset ?
         <NextStep kind="filtered" clear={() => update({ match: '', state: '', offset: 0 })} /> :
+        !query.productId ? <NextStep kind="empty" message={query.archived ? '获准产品中没有可见的归档许可。' : '获准产品中没有可见的当前许可。'} /> :
         query.archived ? <NextStep kind="empty" message="此产品没有可见的归档许可，可返回当前许可查看。" /> :
-        canIssue ? <NextStep kind="empty" message="该产品暂无当前许可。点击「签发许可」设置有效期和设备数量。" /> :
+        canIssue ? <NextStep kind="empty" message="该产品暂无当前许可。签发前请设置有效期和设备数量。" /> :
         <NextStep kind="readonly" message="该产品暂无当前许可。需要签发时，请联系有许可签发权限的成员。" />)}
-      {data.items.map(v => <div className={s.row} key={v.id}>
-        <div className={s.grow}><strong>…{v.hint}</strong><div><CopyableID value={v.id} label="复制许可编号" /></div>
+      {!!data.items.length && <div className={s.muted}>占用统计时间 {at(data.asOf)}</div>}
+      {data.items.map(v => <article className={s.row} key={v.id} data-list-row={v.id} aria-label={'许可 ' + v.id}>
+        <div className={s.grow}>
+          <strong>{labels.get(v.productId) ?? v.productId} · …{v.hint}</strong>
+          <div><CopyableID value={v.id} label="复制许可编号" /></div>
           <div className={s.muted}>{v.activatedAt ? '截止 ' + at(v.expiresAt) : '激活后 ' + duration(v.terms.durationSeconds)}</div>
         </div>
+        <div>
+          <div>绑定 {v.bound ?? 0} / {limit(v.terms.bindingLimit)}</div>
+          <div>席位 {v.occupied ?? 0} / {limit(v.terms.seatLimit)}</div>
+        </div>
         <Status tone={v.state === 'active' ? 'success' : 'neutral'}>{states[v.state]}</Status>
-        <Button disabled={busy} onClick={() => open(v.id)}>许可详情</Button>
-      </div>)}
+        <Button disabled={busy} onClick={() => open(v)}>许可详情</Button>
+      </article>)}
       <div className={s.row}>
         <span>共 {data.total} 份</span>
         <Button disabled={busy || !query.offset} onClick={() => update({ offset: Math.max(0, query.offset - query.limit) })}>上一页</Button>

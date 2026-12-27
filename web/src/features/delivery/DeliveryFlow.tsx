@@ -21,7 +21,7 @@ import css from './Delivery.module.css'
 const code = { repos: '项目仓库', builds: '构建配置', hooks: '变更触发' }
 const deploy = { artifacts: '产物台账', deploy: '跨机部署' }
 const panels = { ...code, ...deploy, releases: '生产审批', wizard: '项目向导', migrations: '作业迁移' }
-const records = { build: 'builds', deployment: 'deploy', release: 'releases' }
+const records = { build: 'builds', deployment: 'deploy', release: 'releases', artifact: 'artifacts', repository: 'repos' }
 
 export function deliveryPanel(params: URLSearchParams) {
   const explicit = params.getAll('panel')
@@ -82,14 +82,18 @@ export default function DeliveryFlow(props: Context & { project: Project; embedd
       }
       return <Releases client={client} project={project} canRollback={!!data?.canRollback} />
     }
+    if (panel === 'repos' && params.has('repository') && !matches('repository') ||
+        panel === 'artifacts' && params.has('artifact') && !matches('artifact')) {
+      return <Alert type="warning" title="链接中的仓库或产物编号不明确，请重新选择。" />
+    }
     const tabs = inCode ? code : deploy
     const views: Record<string, ReactNode> = {
-      repos: <Repositories client={client} project={project} />,
+      repos: <Repositories client={client} project={project} alias={params.get('repository') || ''} />,
       builds: params.has('build') && (!data?.canBuild || !matches('build')) ?
         <Alert type="warning" title="请通过有权查看的项目和构建编号打开详情。" /> :
         <Builds client={client} project={project} task={params.get('build') ?? ''} />,
       hooks: <Hooks client={client} project={project} />,
-      artifacts: <Artifacts client={client} project={project} />,
+      artifacts: <Artifacts key={params.get('artifact')} client={client} project={project} id={params.get('artifact') || ''} />,
       deploy: <Deployments client={client} project={project} />,
     }
     return <Tabs activeKey={panel} destroyOnHidden tabBarGutter={16} onChange={open}

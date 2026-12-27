@@ -10,6 +10,9 @@ type LicenseTerms struct {
 }
 
 type License struct {
+	// Search-only totals exclude ended bindings and stale sessions.
+	Bound       int          `json:"bound,omitempty"`
+	Occupied    int          `json:"occupied,omitempty"`
 	ID          string       `json:"id"`
 	ProductID   string       `json:"productId"`
 	Revision    int64        `json:"revision"`
@@ -37,14 +40,16 @@ type LicenseRef struct {
 	ProductID string `json:"productId"`
 }
 type LicenseQuery struct {
-	ProductID string `json:"productId"`
-	Archived  bool   `json:"archived"`
-	Match     string `json:"match"`
-	State     string `json:"state"`
-	Offset    int    `json:"offset"`
-	Limit     int    `json:"limit"`
+	AllProducts bool   `json:"allProducts,omitempty"`
+	ProductID   string `json:"productId"`
+	Archived    bool   `json:"archived"`
+	Match       string `json:"match"`
+	State       string `json:"state"`
+	Offset      int    `json:"offset"`
+	Limit       int    `json:"limit"`
 }
 type LicensePage struct {
+	AsOf  int64     `json:"asOf"`
 	Total int       `json:"total"`
 	Items []License `json:"items"`
 }
@@ -103,19 +108,22 @@ type LicenseChange struct {
 	Before      int64           `json:"before,omitempty"`
 }
 type LicenseImpact struct {
-	CutoverSeconds  int64    `json:"cutoverSeconds,omitempty"`
-	Affected        []string `json:"affected"`
-	OverLimit       []string `json:"overLimit"`
-	Displaced       []string `json:"displaced"`
-	Current         *License `json:"current"`
-	Next            *License `json:"next"`
-	ProductRevision int64    `json:"productRevision"`
-	AsOf            int64    `json:"asOf"`
-	Repeated        bool     `json:"repeated"`
+	Occupied            []string `json:"occupied"`
+	DestinationRevision int64    `json:"destinationRevision,omitempty"`
+	DeviceRevision      int64    `json:"deviceRevision,omitempty"`
+	CutoverSeconds      int64    `json:"cutoverSeconds,omitempty"`
+	Affected            []string `json:"affected"`
+	OverLimit           []string `json:"overLimit"`
+	Displaced           []string `json:"displaced"`
+	Current             *License `json:"current"`
+	Next                *License `json:"next"`
+	ProductRevision     int64    `json:"productRevision"`
+	AsOf                int64    `json:"asOf"`
+	Repeated            bool     `json:"repeated"`
 }
 type LicenseReview struct {
 	Change LicenseChange `json:"change"`
-	Proof  Proof         `json:"proof"`
+	Proof  Proof         `json:"proof,omitempty"`
 }
 type ApplyLicense struct {
 	Change LicenseChange `json:"change"`

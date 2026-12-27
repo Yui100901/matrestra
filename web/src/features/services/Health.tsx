@@ -10,7 +10,7 @@ const labels: Record<string, string> = {
   open: '告警中', pending: '未到阈值', muted: '维护静默', recovered: '已恢复', retired: '地址已移除',
   good: '有效', bad: '失败', unavailable: '不可用', valid: '已验证', expiring: '即将到期', expired: '已过期', invalid: '不可信',
 }
-const label = (s: string) => labels[s] || s
+export const label = (s: string) => labels[s] || s
 export const date = (t: number) => t ? new Date(t).toLocaleString() : '暂无记录'
 
 function Result({ data: o }: { data: ServiceObservation }) {

@@ -26,6 +26,7 @@ export function Policy({ value: p, change, sources, canProbe, restored }: {
       {number('连续异常次数', p.failures, 1, 100, failures => change({ ...p, failures }))}
     </div>
     <Checkbox disabled={!canProbe && !p.enabled} checked={p.enabled} onChange={e => change({ ...p, enabled: e.target.checked })}>按当前成员权限定时探测</Checkbox>
+    {!p.enabled && <div className={s.muted}>手动策略保存时不访问目标。在服务详情中选择「立即探测」执行一次。</div>}
     <Alert type="info" showIcon title="地址请填写完整 URL，不含账号、查询参数和片段。修改地址会结束原目标的事件。响应耗时阈值填 0 可关闭。" />
     <Series label="地址" items={p.addresses} change={addresses => change({ ...p, addresses })} template={newAddress} limit={8}>
       {(v, set, n) => <>

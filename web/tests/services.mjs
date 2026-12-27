@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { launch, withHost } from './runtime.mjs'
 import { policyDraft } from '../src/features/services/policyDraft.ts'
-import { api, apply, assign, bootstrap, box, button, check, choose, enable, field, identifier, member, noOverflow, opaqueDialog, text, verifyCopy } from './live.mjs'
+import { api, assign, bootstrap, box, button, check, choose, enable, field, identifier, member, noOverflow, opaqueDialog, settledDialog, settledMenu, text, verifyCopy } from './live.mjs'
 import { calendarDays, dateIn, moveDate, readCalendar, visibleDay } from '../src/features/account/week.ts'
 
 assert.equal(moveDate('2026-12-28', 7), '2027-01-04')
@@ -115,7 +115,7 @@ try {
     assert.equal(await field(user, '地址1目标').inputValue(), '')
     await text(user, '地址 1 的目标需要重新填写。').waitFor()
     assert.deepEqual(writes, [])
-    assert.ok(await button(user, '预览策略').isDisabled())
+    assert.ok(await button(user, '保存手动策略').isDisabled())
     for (const [i, server] of servers.entries()) {
       if (i) await button(user, '添加地址').click()
       const prefix = '地址' + (i + 1)
@@ -128,8 +128,9 @@ try {
       await field(user, prefix + '目标').fill('http://127.0.0.1:' + server.address().port + '/health')
     }
     await noOverflow(user)
-    await button(user, '预览策略').click()
-    await apply(user, editor.password)
+    await button(user, '保存手动策略').click()
+    await button(user, '立即探测').waitFor()
+    assert.deepEqual(writes, ['/api/v1/services/apply'])
     const probe = async () => {
       const [response] = await Promise.all([
         user.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/services/probe'),
@@ -143,6 +144,16 @@ try {
     const first = await probe()
     assert.deepEqual(first.latest.map(o => o.status), [200, 503])
     await text(user, '未到阈值').waitFor()
+    await button(user, '编辑策略').click()
+    await field(user, '连续异常次数').fill('1')
+    await button(user, '保存手动策略').click()
+    const incident = await settledDialog(user)
+    await incident.getByText(/未到阈值 → 告警中/).waitFor()
+    assert.equal(await field(incident, '当前登录密码').count(), 0)
+    await button(incident, '取消').click()
+    await incident.waitFor({ state: 'hidden' })
+    await button(user, '取消').click()
+    assert.deepEqual(writes, ['/api/v1/services/apply', '/api/v1/services/probe'])
     await probe()
     await text(user, '告警中').waitFor()
     await identifier(user, first.incidents[0].id).waitFor()
@@ -164,10 +175,10 @@ try {
     await text(user, '地址 1 的目标已按当前权限重新读取。').waitFor()
     await text(user, '地址 2 的目标需要重新填写。').waitFor()
     assert.equal(await field(user, '地址2目标').inputValue(), '')
-    assert.ok(await button(user, '预览策略').isDisabled())
+    assert.ok(await button(user, '保存手动策略').isDisabled())
     await noOverflow(user)
     await field(user, '地址2目标').fill('https://example.invalid')
-    assert.ok(await button(user, '预览策略').isEnabled())
+    assert.ok(await button(user, '保存手动策略').isEnabled())
     assert.equal(await text(user, '地址 2 的目标需要重新填写。').count(), 0)
     assert.deepEqual(writes, [])
     await button(user, '暂存并返回列表').click()
@@ -196,8 +207,7 @@ try {
     for (const name of ['登记服务', '编辑策略', '立即探测']) assert.equal(await button(viewer, name).count(), 0)
     assert.deepEqual((await api(viewer, url, 'services')).sources, ['http', 'https'])
     const policy = { ...recovered.policy, enabled: false, windowStart: Date.parse('2026-12-22T23:15Z'), windowEnd: Date.parse('2026-12-23T01:30Z') }
-    const windowReview = await api(user, url, 'services/review', { policy, proof: { password: editor.password } })
-    await api(user, url, 'services/apply', { policy, token: windowReview.token })
+    await api(user, url, 'services/apply', { policy })
     await viewer.setViewportSize({ width: 320, height: 850 })
     await viewer.goto(url + '/console/home')
     await text(viewer.locator('main'), '计划周历').click()
@@ -225,8 +235,7 @@ try {
     for (const name of ['甲区检修', '乙区检修']) {
       const another = { ...policy, id: '', revision: 0, name, windowStart: Date.parse('2026-12-28T15:15Z'),
         windowEnd: Date.parse('2026-12-28T17:30Z'), addresses: policy.addresses.map(v => ({ ...v, id: '' })) }
-      const proof = await api(user, url, 'services/review', { policy: another, proof: { password: editor.password } })
-      await api(user, url, 'services/apply', { policy: another, token: proof.token })
+      await api(user, url, 'services/apply', { policy: another })
     }
     await button(viewer, '刷新周历').click()
     await text(button(viewer, '2026-12-28'), '共 2 项').waitFor()
@@ -267,8 +276,7 @@ try {
     for (let i = 1; i <= 24; i++) {
       const another = { ...policy, id: '', revision: 0, name: '窗口' + i, windowStart: policy.windowStart + i * 60000,
         addresses: policy.addresses.map(v => ({ ...v, id: '' })) }
-      const proof = await api(user, url, 'services/review', { policy: another, proof: { password: editor.password } })
-      await api(user, url, 'services/apply', { policy: another, token: proof.token })
+      await api(user, url, 'services/apply', { policy: another })
     }
     await choose(viewer, '显示时区', 'UTC')
     await field(viewer, '选择日期').fill('2026-12-22')
@@ -319,12 +327,15 @@ try {
     await text(button(viewer, '2026-12-29'), '共 0 项').waitFor()
     const zone = box(viewer, '显示时区')
     await zone.press('Enter')
-    const rows = viewer.locator('.ant-select-dropdown .ant-select-item-option')
-    const active = viewer.locator('.ant-select-dropdown:visible .ant-select-item-option-active:visible')
+    const menu = await settledMenu(viewer, zone, '显示时区')
+    const rows = menu.locator('.ant-select-item-option')
+    const active = menu.locator('.ant-select-item-option-active:visible')
     const shanghai = text(rows, 'Asia/Shanghai')
     await shanghai.waitFor()
     await text(active, 'UTC').waitFor()
+    // Wait for the highlighted row before wrapping back to the virtual list's end.
     await zone.press('ArrowUp')
+    await text(active, 'Pacific/Apia').waitFor()
     await zone.press('ArrowUp')
     await text(active, 'Australia/Sydney').waitFor()
     await shanghai.waitFor({ state: 'detached' })

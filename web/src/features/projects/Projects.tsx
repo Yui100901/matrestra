@@ -213,7 +213,7 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
             env={env} changeEnvironment={v => switchTo(tab, v, true)} canLink={allowed('projects.link')} saved={changed} />}
           {tab === 'settings' && <div className={s.stack}>
             <div className={s.note}>普通配置按环境、项目、空间的顺序继承。请将密码和令牌存入凭据库。</div>
-            <Values key={env} client={client} scope={{ projectId: current.id, environment: env }}
+            <Values key={env} account={props.account} client={client} scope={{ projectId: current.id, environment: env }}
               label={current.name + ' / ' + (environment?.name ?? '项目默认')} />
           </div>}
           {(tab === 'delivery' || tab === 'containers') && environment && <div className={s.note}>

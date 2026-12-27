@@ -77,6 +77,23 @@ func (s *Service) authorize(ctx context.Context, tx *sql.Tx, p profile, v item) 
 	return stamp, nil
 }
 
+// A manual retry must satisfy the same original address, subscriptions and
+// grant checks as the worker. It cannot be redirected to a newer profile.
+func (s *Service) recipient(ctx context.Context, tx *sql.Tx, v item) (profile, error) {
+	p, err := readProfile(ctx, tx, v.Space, v.Member)
+	if err != nil {
+		return profile{}, err
+	}
+	stamp, err := s.authorize(ctx, tx, p, v)
+	if err != nil {
+		return profile{}, err
+	}
+	if stamp != v.Stamp {
+		return profile{}, access.ErrDenied
+	}
+	return p, nil
+}
+
 func (s *Service) enqueue(ctx context.Context, tx *sql.Tx, p profile, channel int64, kind, source, target string) (api.MailItem, error) {
 	now := s.Bus.Now().UnixMilli()
 	v := item{MailItem: api.MailItem{ID: rand.Text(), Kind: kind, State: "queued", At: now, NextAt: now},
@@ -97,26 +114,48 @@ func (s *Service) enqueue(ctx context.Context, tx *sql.Tx, p profile, channel in
 	return v.MailItem, s.Audit(ctx, tx, p.Actor, "notifications.queue."+kind, v.ID)
 }
 
-func (s *Service) Test(ctx context.Context) (api.MailItem, error) {
+type testMessage struct {
+	Recipient profile
+	Channel   int64
+}
+
+func (s *Service) inspectTest(ctx context.Context, tx *sql.Tx, a access.Subject, revision int64) (testMessage, error) {
+	c, err := s.liveChannel(ctx, tx, a.Space)
+	if err != nil {
+		return testMessage{}, err
+	}
+	p, err := personal(ctx, tx, a)
+	if err != nil {
+		return testMessage{}, err
+	}
+	if p.Revision != revision {
+		return testMessage{}, access.ErrConflict
+	}
+	if _, err = s.address(p, false); err != nil {
+		return testMessage{}, err
+	}
+	var recent bool
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM notification_mail WHERE space_id=? AND member_id=? AND kind='test' AND created_at>?)`,
+		a.Space, a.Member, s.Bus.Now().Add(-time.Minute).UnixMilli()).Scan(&recent); err != nil {
+		return testMessage{}, err
+	}
+	if recent {
+		return testMessage{}, access.ErrLimit
+	}
+	return testMessage{Recipient: p, Channel: c.Settings.Revision}, nil
+}
+
+func (s *Service) Test(ctx context.Context, in api.SMTPTest) (api.MailItem, error) {
 	var out api.MailItem
-	err := s.Run(ctx, "notifications.test", manage, func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		c, err := s.liveChannel(ctx, tx, a.Space)
+	err := s.Run(ctx, testEmail, manage, func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		msg, err := s.inspectTest(ctx, tx, a, in.Revision)
 		if err != nil {
 			return err
 		}
-		p, err := personal(ctx, tx, a)
-		if err != nil {
+		if err = s.ConsumeImpact(ctx, tx, in.Token, testEmail, msg); err != nil {
 			return err
 		}
-		var recent bool
-		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM notification_mail WHERE space_id=? AND member_id=? AND kind='test' AND created_at>?)`,
-			a.Space, a.Member, s.Bus.Now().Add(-time.Minute).UnixMilli()).Scan(&recent); err != nil {
-			return err
-		}
-		if recent {
-			return access.ErrLimit
-		}
-		out, err = s.enqueue(ctx, tx, p, c.Settings.Revision, "test", rand.Text(), "")
+		out, err = s.enqueue(ctx, tx, msg.Recipient, msg.Channel, "test", rand.Text(), "")
 		return err
 	})
 	if err != nil {

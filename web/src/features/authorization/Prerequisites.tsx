@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { Button } from 'antd'
 import type { AvailablePermission, Scope } from '../../api/generated'
 import { covers, duration } from './GrantPeriod'
@@ -9,11 +9,10 @@ import s from './access.module.css'
 
 // Only inspect what the authorization directory already returned. The target's
 // execution rights cannot be inferred from this list of delegation ceilings.
-export default function Prerequisites({ data, point, memberId, label, scope, start, end, now }: {
+export default function Prerequisites({ data, point, memberId, label, scope, start, end, now, open, expand }: {
   data: Directory; point: AvailablePermission; memberId: string; label: string; scope?: Scope
-  start: number; end: number; now: number
+  start: number; end: number; now: number; open: boolean; expand: (value: boolean) => void
 }) {
-  const [open, expand] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const points = new Map(data.permissions.map(p => [p.id, p]))
   const required = new Set(point.requires)
