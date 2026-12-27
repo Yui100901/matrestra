@@ -9,6 +9,8 @@ import { deliveryPanel } from '../projects/projectSections'
 
 const ProjectChains = lazy(() => import('./ProjectChains'))
 const ProjectServices = lazy(() => import('./ProjectServices'))
+const ProductDefinitions = lazy(() => import('./ProductDefinitions'))
+const ProjectProtection = lazy(() => import('./ProjectProtection'))
 const Artifacts = lazy(() => import('./Artifacts'))
 const BuildRecord = lazy(() => import('./BuildRecord'))
 const DeploymentDetail = lazy(() => import('./DeploymentDetail'))
@@ -30,11 +32,17 @@ export default function DeliveryFlow(props: Context & { project: Project; embedd
   const chain = { project: project.id, tab:'delivery', panel:'chains' }
   if (panel === 'chains') return <ProjectChains key={project.id} {...props} canReadArtifacts={artifacts} />
   if (panel === 'services' && artifacts) return <ProjectServices key={project.id} client={client} project={project}
+    canCreateChecks={props.account.permissions.includes('services.create')}
     canCreateLogs={props.account.permissions.includes('logs.create')} />
-  if (panel === 'artifacts' && artifacts && (!params.has('artifact') || matches('artifact')))
+  if (panel === 'artifacts' && artifacts && !params.has('artifact'))
+    return <ProductDefinitions client={client} projectId={project.id} />
+  if ((panel === 'outputs' || panel === 'artifacts' && matches('artifact')) && artifacts)
     return <Artifacts key={params.get('artifact')} client={client} project={project} id={params.get('artifact') || ''} />
   if (panel === 'repos' && (!params.has('repository') || matches('repository')))
     return <Repositories client={client} project={project} alias={params.get('repository') || ''} />
+  if (panel === 'protection' && artifacts && props.account.scoped.includes('delivery.protect') &&
+    (!params.has('service') || matches('service'))) return <ProjectProtection client={client} project={project}
+    account={props.account} service={params.get('service') || undefined} />
   if (panel === 'hooks') return <Hooks client={client} project={project} />
   if (panel === 'migrations' && artifacts) return <Migrations {...props} />
   if (panel === 'builds' && data.canBuild && matches('build'))

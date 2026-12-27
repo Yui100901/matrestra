@@ -9,6 +9,7 @@ import { PageLink } from '../../patterns/Navigation'
 import Sensitive from '../../patterns/Sensitive'
 import { Panel } from '../../ui'
 import { machines } from './machines'
+import { TargetPreview } from './ServiceEditor'
 import { VariableContext } from './VariableContext'
 import ProjectServerPicker from './ProjectServerPicker'
 import s from '../../patterns/Fields.module.css'
@@ -65,6 +66,8 @@ export default function ServiceTarget({ client, detail, service, before, refresh
             <span>服务目录　{service.service}</span>
             <PageLink to="servers" params={{ server:selected.use.target, tab:'delivery' }} label="查看服务器用途" newTab />
           </div>
+          <TargetPreview client={client} ready={!!name.trim()} config={{ projectId:detail.project.id, service:service.service, name:name.trim(),
+            machine:selected.use, id:before?.id ?? '', revision:before?.revision ?? 0 }} />
           <VariableContext client={client} machine={selected.use} deploy />
         </>}
         {afterBind && !before && <Checkbox checked={configureLogs} onChange={e => setConfigureLogs(e.target.checked)}>

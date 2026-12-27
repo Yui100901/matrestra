@@ -14,3 +14,8 @@
 .source header { display: flex; align-items: center; justify-content: space-between; gap: 5px; flex-wrap: wrap; margin-bottom: 8px; }
 .item { display: flex; gap: 8px 12px; flex-wrap: wrap; align-items: center; min-width: 0; padding-block: 5px; }
 .item time { font-size: 13px; color: var(--muted); margin-inline-end: auto; }
+
+.address { display: grid; align-items: end; gap: 10px; grid-template-columns: minmax(130px, 1fr) minmax(200px, 2fr) auto; }
+.address input { min-width: 0; }
+.shortcuts { display: flex; gap: 6px 16px; flex-wrap: wrap; overflow-wrap: anywhere; }
+@media (max-width: 830px) { .address { grid-template-columns: minmax(0, 1fr); } }
