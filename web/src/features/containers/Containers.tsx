@@ -105,7 +105,7 @@ export default function Containers({ client, generation, account }: Context) {
     {!project && (data || !canRead) && (!canRead || !account.permissions.includes('projects.create') ?
       <NextStep kind="readonly" message="请先申请可读项目、容器主机及项目服务器的访问权限。" /> :
       <NextStep kind="required" message="启用容器模块并配置容器主机后，请先准备项目环境、服务器引用、SSH 指纹核验和部署目标，再刷新清单。"
-        action={<><PageLink to="projects" label="前往项目工作台" /><PageLink to="ssh" label="核对 SSH 接入" /></>} />)}
+        action={<><PageLink to="projects" label="前往项目管理" /><PageLink to="ssh" label="核对 SSH 接入" /></>} />)}
     {project && <ProjectView key={project.id + ':' + generation} client={client} project={project} />}
   </div>
 }

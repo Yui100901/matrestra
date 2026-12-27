@@ -81,8 +81,8 @@ export function deploymentChecklist(module: string, check: ModuleCheck) {
   if (module === 'delivery') return [
     '交付配置 · ' + setting.name,
     '当前空间 · ' + status(check) + '。' + (check.ready ? setting.yes : setting.no),
-    check.code === 'git_sources' ? '进入项目工作台 → 仓库，添加 Git 仓库并保存。' :
-      '进入项目工作台 → 服务器，核验 SSH、关联项目并设置' + (check.code === 'build_hosts' ? '构建' : '部署') + '用途。',
+    check.code === 'git_sources' ? '进入项目管理 → 选择项目 → 仓库，添加 Git 仓库并保存。' :
+      '进入项目管理 → 选择项目 → 服务器，核验 SSH、关联项目并设置' + (check.code === 'build_hosts' ? '构建' : '部署') + '用途。',
     '保存后直接生效。请回到交付页面核对项目和使用权限。',
   ].join('\n')
   const step = linkedChecks.get(check.code)

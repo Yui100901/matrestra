@@ -1,3 +1,4 @@
+import { projectRoute } from '../../patterns/projectRoute.ts'
 import type { ResourceHit } from '../../api/generated'
 import type { Destination } from '../../patterns/Navigation'
 
@@ -44,7 +45,7 @@ export function resourceTarget(hit: ResourceHit, links: Destination[]) {
   if (parent) query.set(parent, hit.parentId!)
   if (field === 'environment') query.set('tab', 'environments')
   query.set(field, page === 'devices' ? hit.parentId! : hit.id)
-  return { href: link.href + '?' + query, label: source.label, icon: link.icon }
+  return { href: projectRoute(link.href + '?' + query), label: source.label, icon: link.icon }
 }
 
 const states: Record<string, string> = {

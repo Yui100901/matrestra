@@ -162,7 +162,7 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
   const envs = detail?.environments ?? []
   const visibleEnvs = overview ? environment ? [environment] : envs.slice(0, 3) : envs
   return <div className={s.stack}>
-    {(!current || !grants.data) && <PageHeader title="项目工作台" actions={returnButton} />}
+    {(!current || !grants.data) && <PageHeader title="项目管理" actions={returnButton} />}
     {notice && <Alert type="success" title={notice} closable={{ onClose: () => notify('') }} />}
     {back && <div className={s.actions}>
       {current && <span className={s.wrap}>已选择「{current.name}」</span>}

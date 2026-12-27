@@ -106,7 +106,7 @@ export default function Inventory({ client, page, capture, project }: { client: 
     message="当前项目没有可用的容器主机。请核对容器模块已启用、宿主已配置容器主机，再关联项目环境的服务器、核验 SSH 指纹并登记部署目标。返回后刷新主机清单。"
     action={<>
       <PageLink to="modules" label="查看模块自检" />
-      <PageLink to="projects" params={{ project }} label="前往项目工作台" />
+      <PageLink to="projects" params={{ project }} label="前往项目管理" />
       <PageLink to="ssh" label="核对 SSH 接入" />
       <PageLink to="delivery" params={{ project, panel: 'deploy' }} label="查看部署目标" />
     </>} />

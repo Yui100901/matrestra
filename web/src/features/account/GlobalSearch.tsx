@@ -71,6 +71,7 @@ function Picker({ client, links, input, pick }: Omit<Props, 'navigate'> & {
   const { data, error, loading, retry } = useResourceSearch(client, remote ? keyword : '', kind, offset)
   const words = keyword.toLowerCase().split(/\s+/)
   const menus: Choice[] = !keyword || kind && kind !== 'menu' || offset ? [] : links.filter(link => {
+    if (link.id === 'delivery') return false
     const target = [link.id, link.label, ...(link.keywords ?? [])].join(' ').toLowerCase()
     return words.every(word => target.includes(word))
   }).map(link => ({ name: link.label, href: link.href, icon: link.icon, label: link.section ?? '功能' }))
