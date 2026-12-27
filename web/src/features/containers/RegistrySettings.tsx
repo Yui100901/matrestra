@@ -23,6 +23,16 @@ type Props = {
 const validTag = /^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$/
 const validRepo = /^[a-z0-9]+(?:[._/-][a-z0-9]+)*$/
 
+function RegistryCheck({ client, config }: { client: Client; config: RegistryConfig }) {
+  const [requested, check] = useState(false)
+  const probe = useQuery(client, 'registryTags', { target: config.target, policyRevision: config.policyRevision, after: '' }, requested)
+  return <div className={s.actions}>
+    <Button loading={requested && !probe.error && !probe.data} onClick={() => requested ? probe.reload() : check(true)}>测试仓库连接</Button>
+    {probe.data && <Tag color="success">连接成功，已核验标签读取权限</Tag>}
+    {probe.error && <Alert type="warning" title="未能读取标签" description="请检查仓库权限、镜像路径、网络和证书。仅授予指定标签读取权限时，可在仓库列表中直接核验标签。" />}
+  </div>
+}
+
 function RegistryEditor({ client, host, initial, changed }: Pick<Props, 'client' | 'host' | 'changed'> & { initial: RegistryConfig }) {
   const { message } = App.useApp()
   const [draft, edit] = useState(initial)
@@ -40,7 +50,10 @@ function RegistryEditor({ client, host, initial, changed }: Pick<Props, 'client'
   function update(patch: Partial<RegistryConfig>) {
     edit(v => ({ ...v, ...patch, credential: '', version: 0 }))
   }
-  if (initial.readOnly) return <Alert type="info" title="此仓库由安装配置管理" description={host.registry + ' · v' + host.registryVersion} />
+  if (initial.readOnly) return <div className={s.stack}>
+    <Alert type="info" title="此仓库由安装配置管理" description={host.registry + ' · v' + host.registryVersion} />
+    <RegistryCheck client={client} config={initial} />
+  </div>
   return <div className={s.stack}>
     <div className={s.note}>将 HTTPS 仓库关联到 {host.name} 所在的 Docker 引擎。同一项目使用该引擎的测试目标共享配置。</div>
     <div className={s.fields}>
@@ -95,6 +108,7 @@ function RegistryEditor({ client, host, initial, changed }: Pick<Props, 'client'
       {dirty && <Button onClick={() => { authenticate(!!initial.username); edit(initial) }}>撤销修改</Button>}
       {initial.host && <Button danger onClick={() => confirm({ ...initial, host: '', repository: '', privateIp: '', username: '', credential: '', version: 0 })}>解除关联</Button>}
     </div>
+    {!!initial.host && !dirty && <RegistryCheck client={client} config={initial} />}
     {review && <Sensitive client={client} title={review.host ? '确认仓库配置' : '解除仓库关联'}
       danger="变更将使当前引擎的旧操作预览失效。现有仓库、镜像和凭据均会保留。"
       close={() => confirm(undefined)} acknowledge={() => client.call('registryReview', review)}
