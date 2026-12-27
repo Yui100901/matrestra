@@ -32,17 +32,20 @@ const presets = {
 type Recipe = keyof typeof presets
 type Props = Context & { project: Project; canReadArtifacts: boolean }
 type NewProps = Props & {
-  scope: ChainScope; steps: StepSpec[]; targetId: string; hasRepository: boolean
+  scope: ChainScope; steps: StepSpec[]; targetId: string; profileId: string; hasRepository: boolean
   saved: (id: string) => void; cancel: () => void
 }
 
-function NewChain({ client, scope, project, steps, targetId, hasRepository, saved, cancel }: NewProps) {
+function NewChain({ client, scope, project, steps, targetId, profileId, hasRepository, saved, cancel }: NewProps) {
   const { profiles, targets, canReadArtifacts } = scope
-  const [recipe, choose] = useState<Recipe>(targetId ? 'BUILD_DISTRIBUTE' : 'SIMPLE')
+  const initialRecipe = targetId ? 'BUILD_DISTRIBUTE' : profileId ? 'BUILD_ONLY' : 'SIMPLE'
+  const initialProfile = profileId ? profiles.find(v => v.id === profileId) : profiles.length === 1 ? profiles[0] : undefined
+  const initialTarget = targetId ? targets.find(v => v.id === targetId) : targets.length === 1 ? targets[0] : undefined
+  const [recipe, choose] = useState<Recipe>(initialRecipe)
   const [name, rename] = useState<string>()
   const [repo, checkout] = useState(hasRepository)
-  const [profile, buildWith] = useState(profiles.length === 1 ? pin(profiles[0]!) : '')
-  const [target, sendTo] = useState(targetId ? targets.find(v => v.id === targetId)?.id ?? '' : targets.length === 1 ? targets[0]!.id : '')
+  const [profile, buildWith] = useState(initialProfile ? pin(initialProfile) : '')
+  const [target, sendTo] = useState(initialTarget?.id ?? '')
   const [product, output] = useState<string>()
   const [requestId] = useState(newRequestId)
   const { run, error, busy } = useAction()
@@ -63,8 +66,8 @@ function NewChain({ client, scope, project, steps, targetId, hasRepository, save
     if (n.type === 'engine.start') { n.sources = ['MANUAL']; n.label = '手动开始' }
     if (n.type === 'engine.wait') n.inputs = [{ name: 'seconds', value: '1' }]
   }
-  const dirty = name != null || recipe !== (targetId ? 'BUILD_DISTRIBUTE' : 'SIMPLE') || !!product || hasRepository !== repo ||
-    !!profile && profiles.length !== 1 || !!target && target !== targetId && targets.length !== 1
+  const dirty = name != null || recipe !== initialRecipe || product != null || hasRepository !== repo ||
+    profileItem !== initialProfile || destination !== initialTarget
   const discard = useDraft(dirty)
   const needsBuild = build && !profileItem
   const needsTarget = deploy && !destination
@@ -102,7 +105,8 @@ function NewChain({ client, scope, project, steps, targetId, hasRepository, save
         {(needsBuild || needsProduct) && <ProjectLink project={project.id} panel="builds" label="配置项目构建" />}
         {needsTarget && canReadArtifacts && <ProjectLink project={project.id} panel="services" label="管理项目服务" />}
       </div>}
-      {targetId && deploy && !targets.some(t => t.id === targetId) && <Alert type="warning" title="指定服务不在当前可用测试目标中，请重新选择。" />}
+      {targetId && deploy && !initialTarget && !destination && <Alert type="warning" title="指定服务不在当前可用测试目标中，请重新选择。" />}
+      {profileId && build && !initialProfile && !profileItem && <Alert type="warning" title="指定构建配置已不可用，请重新选择。" />}
       {error && <Alert type="error" title={error} />}
       <div className={s.actions}>
         <Button type="primary" loading={busy} disabled={!label.trim() || !available[recipe]} onClick={() => void run(async () => {
@@ -123,7 +127,8 @@ export default function ProjectChains(props: Props) {
   const create = !!grants.data?.objects.some(o => o.module === 'projects' && o.id === project.id && o.actions.includes('projects.manage'))
   const list = useRead(client, 'graphList', read)
   const [modal, show] = useState<{ id: string; tab: string }>()
-  const [creating, start] = useState(params.has('targetId') && canReadArtifacts)
+  const [creating, start] = useState(params.has('profileId') || params.has('targetId') && canReadArtifacts)
+  const profileId = params.getAll('profileId').length === 1 ? params.get('profileId')! : ''
   const targetId = params.getAll('targetId').length === 1 ? params.get('targetId')! : ''
   const chain = params.getAll('chain').length === 1 ? params.get('chain')! : ''
   const id = modal?.id ?? chain
@@ -141,9 +146,10 @@ export default function ProjectChains(props: Props) {
     refresh: () => { builds.reload(); targets.reload() },
     renderResource: (port, value, change, busy) => (port.kind === 'repository' || port.kind === 'artifact' && canReadArtifacts) &&
       <ProjectChainsInputs client={client} projectId={project.id} port={port} value={value} change={change} busy={busy} /> }
-  const invalid = (params.has('chain') || params.has('targetId')) &&
-    (params.getAll('project').length !== 1 || params.get('project') !== project.id || params.has('chain') && params.has('targetId') ||
-      !/^[A-Z2-7]{26}$/.test(chain || targetId))
+  const keys = ['chain', 'targetId', 'profileId'].filter(key => params.has(key))
+  const invalid = keys.length > 0 && (params.getAll('project').length !== 1 || params.get('project') !== project.id ||
+    params.has('chain') && keys.length > 1 || params.has('targetId') && !canReadArtifacts ||
+    keys.some(key => params.getAll(key).length !== 1 || !/^[A-Z2-7]{26}$/.test(params.get(key)!)))
   const error = invalid ? '执行链或部署目标链接不明确。' : query.error || catalog.error || list.error
   const resourceError = builds.error || targets.error || repos.error
   function open(next: string) {
@@ -152,6 +158,7 @@ export default function ProjectChains(props: Props) {
     replaceQuery(q => {
       q.set('project', project.id)
       q.delete('targetId')
+      q.delete('profileId')
       if (next) q.set('chain', next)
       else q.delete('chain')
     })
@@ -195,7 +202,7 @@ export default function ProjectChains(props: Props) {
         </Panel>}
         {newForm && (ready && catalog.data && (repos.data || repos.error) ?
           <NewChain {...props} scope={scope} steps={catalog.data} hasRepository={!!repos.data?.set.items.length}
-            targetId={targetId} saved={open} cancel={() => open('')} /> : <LoadState state="loading" />)}
+            targetId={targetId} profileId={profileId} saved={open} cancel={() => open('')} /> : <LoadState state="loading" />)}
         {modal && (record ? <Runs context={props} base={record} tab={modal.tab} close={() => { show(undefined); void list.reload() }} /> : <LoadState state="loading" />)}
       </>}
     </div>
