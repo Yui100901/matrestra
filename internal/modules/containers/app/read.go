@@ -131,7 +131,7 @@ func projectInventory(host api.ContainerHost, v engine.Inventory) api.ContainerI
 		out.Containers = append(out.Containers, item)
 	}
 	for _, i := range v.Images {
-		out.Images = append(out.Images, api.ContainerImage{ID: i.ID, Platform: i.Platform, Tags: append([]string{}, i.Tags...), Digests: append([]string{}, i.Digests...)})
+		out.Images = append(out.Images, api.ContainerImage{ID: i.ID, Platform: i.Platform, Size: i.Size, CreatedAt: i.CreatedAt, Tags: append([]string{}, i.Tags...), Digests: append([]string{}, i.Digests...)})
 	}
 	for _, m := range v.Volumes {
 		out.Volumes = append(out.Volumes, api.ContainerVolume{Name: m.Name, Driver: m.Driver, Local: m.Local})

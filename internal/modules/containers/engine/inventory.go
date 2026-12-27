@@ -195,8 +195,9 @@ type Item struct {
 	Mounts                                                             []Attachment
 }
 type ImageItem struct {
-	ID, Platform  string
-	Tags, Digests []string
+	Size, CreatedAt int64
+	ID, Platform    string
+	Tags, Digests   []string
 }
 type VolumeItem struct {
 	Name, Driver string
@@ -284,7 +285,7 @@ func (c *Client) Inventory(ctx context.Context) (Inventory, error) {
 		if info.Variant != "" {
 			p += "/" + info.Variant
 		}
-		result.Images = append(result.Images, ImageItem{info.ID, p, info.RepoTags, info.RepoDigests})
+		result.Images = append(result.Images, ImageItem{ID: info.ID, Platform: p, Tags: info.RepoTags, Digests: info.RepoDigests, Size: info.Size, CreatedAt: at(info.Created)})
 	}
 	return result, nil
 }

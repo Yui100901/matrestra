@@ -66,7 +66,9 @@ func (s *Service) bind(ctx context.Context, tx *sql.Tx, a access.Subject, ref ap
 		points = append(points, point)
 	}
 	if v.Stage == "production" {
-		if g.ID != "" || registry || point == "containers.image" || !v.Probe {
+		// Local image operations join the existing approval workflow.
+		// Graph jobs and registry transfers are still test-only.
+		if g.ID != "" || registry || !v.Probe {
 			return b, p, access.ErrDenied
 		}
 		if point != "containers.read" {
