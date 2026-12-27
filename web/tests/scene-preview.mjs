@@ -1,27 +1,12 @@
 import assert from 'node:assert/strict'
-import { box, button, field, noOverflow, text } from './live.mjs'
+import { box, button, choose, field, noOverflow, text } from './live.mjs'
 
 export async function selectSceneOption(page, name, value) {
-  const el = box(page,name)
-  await el.scrollIntoViewIfNeeded()
-  if (await el.getAttribute('aria-expanded') !== 'true') await el.press('Enter')
-  const list = await el.getAttribute('aria-controls')
-  assert.ok(list, name)
-  const menu = page.locator('.ant-select-dropdown:visible').filter({ has: page.locator('[id=' + JSON.stringify(list) + ']') })
-  const item = menu.locator('.ant-select-item-option:visible').getByText(value, { exact: true })
-  await item.waitFor()
-  // A portal can already be hit-tested near the top of the viewport
-  // while it is moving to the field. A down/up across that move is a
-  // click on neither the item nor the field, even if both are visible.
-  await page.waitForFunction(id => {
-    const picker = document.querySelector('[aria-controls="' + CSS.escape(id) + '"]')?.closest('.ant-select')
-    const popup = document.getElementById(id)?.closest('.ant-select-dropdown')
-    if (!picker || !popup || popup.getAnimations().some(a => a.pending || a.playState === 'running')) return false
-    const a = picker.getBoundingClientRect(), b = popup.getBoundingClientRect()
-    return b.width > 0 && b.height > 0 && b.left < a.right && b.right > a.left &&
-      Math.min(Math.abs(a.bottom - b.top), Math.abs(a.top - b.bottom)) < 16
-  }, list)
-  await item.click()
+  const el = box(page, name)
+  // Wait for the anchored popup to settle and click its painted option
+  // without re-centering the page. Scene labels can include a version
+  // or node suffix that is not part of the searchable name.
+  await choose(page, name, value, '')
   // The popup can close before the form renders its new value. Verify
   // the selection in this control, never the virtual accessibility list.
   await page.locator('.ant-select').filter({ has: el }).getByText(value, { exact: true }).waitFor()
