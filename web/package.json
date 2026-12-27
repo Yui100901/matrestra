@@ -40,7 +40,7 @@
     "test:oauth": "node tests/oauth.mjs",
     "test:device-complete": "node tests/telemetry.mjs complete && node tests/actions.mjs complete && node tests/batches.mjs complete && node tests/graph-signals.mjs",
     "test:rooms": "node tests/rooms.mjs",
-    "test:scenes": "node tests/scenes.mjs",
+    "test:scenes": "node --test tests/scene-report.test.mjs && node tests/scenes.mjs",
     "test:batches": "node tests/batches.mjs",
     "test:actions": "node tests/actions.mjs",
     "test:telemetry": "node tests/telemetry.mjs",

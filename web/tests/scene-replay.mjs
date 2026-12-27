@@ -8,6 +8,8 @@ export const sizes = [phone, { width: 390, height: 844 }, { width: 1440, height:
 function trace() {
   const ids = new Map(), pending = new Map(), readings = [], events = []
   let received = 0
+  const start = performance.now()
+  const elapsed = () => Math.round(performance.now() - start)
   function alias(id) {
     if (!id) return undefined
     if (!ids.has(id)) ids.set(id, 'obj' + (ids.size + 1))
@@ -26,10 +28,10 @@ function trace() {
   function watch(page) {
     page.on('request', req => {
       const path = new URL(req.url()).pathname.replace(/^\/api\/v1\//, '')
-      if (!/^(scenes\/(preview|review|apply|catalog|history|invoke)|engine\/version|nodes(\/types)?|projects\/detail)$/.test(path)) return
-      const event = { n: events.length + 1, path, width: page.viewportSize().width }
+      if (!/^(scenes\/(preview|review|apply|catalog|history|invoke)|engine\/version|nodes(\/types)?|projects\/(detail|preview|review|save|apply))$/.test(path)) return
+      const event = { n: events.length + 1, sentMs: elapsed(), path, width: page.viewportSize().width }
       if (path === 'scenes/preview') event.input = summary(req.postDataJSON())
-      if (path === 'scenes/apply') event.input = summary(req.postDataJSON().change)
+      if (path === 'scenes/apply' || path === 'scenes/review') event.input = summary(req.postDataJSON().change)
       if (path === 'engine/version') {
         const { id, version } = req.postDataJSON()
         event.graph = alias(id)
@@ -38,10 +40,14 @@ function trace() {
       events.push(event)
       pending.set(req, event)
     })
+    page.on('requestfailed', req => {
+      const event = pending.get(req)
+      if (event) Object.assign(event, { failedMs: elapsed(), interrupted: true })
+    })
     page.on('response', r => {
       const event = pending.get(r.request())
       if (!event) return
-      Object.assign(event, { received: ++received, status: r.status(), requestId: r.headers()['x-request-id'] })
+      Object.assign(event, { received: ++received, receivedMs: elapsed(), status: r.status(), requestId: r.headers()['x-request-id'] })
       if (r.status() >= 400) readings.push(r.json().then(body => { event.error = body.code }).catch(() => {}))
     })
   }
@@ -73,7 +79,7 @@ export async function exercise(browser, paths) {
           failures++
           await Promise.all(browser.contexts().map(c => c.close()))
         }
-        if (log) console.log(JSON.stringify({ tag, viewport, round, failed, events: await log.result() }))
+        if (log) console.log(JSON.stringify({ schema: 2, tag, viewport, round, failed, events: await log.result() }))
       }
     }
   }
