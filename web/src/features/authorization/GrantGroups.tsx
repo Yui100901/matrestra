@@ -101,9 +101,11 @@ export default function GrantGroups(props: Context) {
     <ErrorPanel error={error} reload={recheck} />
     {action.feedback}
     {draft && selection ? <GrantGroupEditor data={data} draft={draft} edit={edit} eligibility={eligibility} selection={selection}
-      directory={directory} busy={busy} blocked={data.state !== 'ready' || invalid} canCreate={canCreate} prepare={prepare}
+      directory={directory} busy={old ? action.busy : busy} blocked={data.state !== 'ready' || invalid} canCreate={canCreate} prepare={prepare}
       create={() => { action.reset(); create([]); window.scrollTo(0, 0) }} cancel={cancel} /> :
-      group ? <GrantGroupDetail data={data} group={group} now={now} editButton={editButton} disabled={busy || action.checking} edit={() => {
+      group ? <GrantGroupDetail data={data} group={group} now={now} editButton={editButton} disabled={action.busy} edit={() => {
+        // Opening a local draft must not lose a click or focus when the
+        // directory refreshes. The editor masks it until the read finishes.
         action.reset()
         const points = data.roles.find(r => r.id === group.roleId)?.permissions ?? []
         const basis = Object.fromEntries(group.scopes.map(sc => [scopeKey(sc), eligibility.basis(sc, points)]))
