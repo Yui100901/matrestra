@@ -49,6 +49,7 @@ export default function GitSources({ client, changed }: Props) {
       {data.sources.map(v => <div key={v.name} className={s.row}>
         <div className={s.grow}><strong>{v.name}</strong> · {v.repository}
           {v.managed && <div className={s.code}>{v.url}</div>}</div>
+        <Button disabled={busy} onClick={() => void run(() => changed(v.name))}>选用此来源</Button>
         {v.managed ? <>
           <Button disabled={busy} onClick={() => { clear(); edit(true); set({ name: v.name, url: v.url, id: v.id, username: v.username }) }}>编辑来源</Button>
           <Popconfirm title="停用这个空间的仓库来源？" description="引用此来源的项目将无法再次检出，已保存的代码和记录保留。"
