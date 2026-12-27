@@ -121,8 +121,8 @@
 | projectReview | environment，已有 ID | 直交 | 改环境名 | 直接，仅改资料 | 项目和环境任一修订过时均拒绝 | 2A 通过，见[项目与配置证据](#项目与配置证据) |
 | projectReview | link | 重验 | 引用资源并限定能力、入口和字段 | 确认，改变项目可选目标 | 复查资源权限、分组和能力版本 | 2A 通过，见[项目与配置证据](#项目与配置证据) |
 | projectReview | unlink | 重验 | 删除单条引用，关联授权受影响 | 确认，影响使用方 | 列授权，保留源资源 | 2A 通过，见[项目与配置证据](#项目与配置证据) |
-| projectReview | delete | 重验 | 退役项目，删除环境和引用 | 确认，影响所有关联 | 逐项列范围，有引用时另查关联权限 | 2A 通过，见[项目与配置证据](#项目与配置证据) |
-| projectReview | unlink、delete 仍有场景 | 页面列出阻塞，服务端拒绝 | 阻塞依赖不能移除 | 阻止，先列场景 | 预览后零身份请求，直调也拒写 | 2A 通过，见[项目与配置证据](#项目与配置证据) |
+| projectReview | delete | 重验 | 退役项目，删除环境和引用 | 确认，影响所有关联 | 列可见场景，重查授权、引用、场景修订与生效操作 | 5A 通过，见[项目与配置证据](#项目与配置证据) |
+| projectReview | unlink、delete 仍有场景使用待移除的引用 | 页面列出阻塞，服务端拒绝 | 阻塞依赖不能移除 | 阻止，先列场景 | 预览后零身份请求，直调也拒写 | 2A 通过，见[项目与配置证据](#项目与配置证据) |
 | settingReview | 仅编辑草稿 | 表单本地，未单设草稿接口 | 不改变有效值 | 直接，保留草稿语义 | 无 settingApply，无继承变化 | 2A 通过，见[项目与配置证据](#项目与配置证据) |
 | settingReview | 新增、覆盖或更新有效值 | 重验 | 发布新版本，未覆盖的子级继承 | 确认，立即改变生效配置 | 复查 base 和影响 stamp，固定引用不变 | 2A 通过，见[项目与配置证据](#项目与配置证据) |
 | settingReview | 固定引用发布 | 重验 | 固定同范围源版本 | 确认，发布会改变取值 | 跨范围、过期源、循环均拒写 | 2A 通过，见[项目与配置证据](#项目与配置证据) |
@@ -514,8 +514,8 @@
 
 | 动作 | 通过的用例和观察 |
 | --- | --- |
-| 创建、改名、说明和环境 | [项目保存](../../web/tests/project-saves.mjs)以授权成员、安装管理员分别在绑定验证器前后新建项目和空环境。每次连点仅一条写请求，停留在新项目，无身份、复核请求或密码字段。取消删除后环境和修订不变，确认后列表清空。[项目集合](../../web/tests/project-collection.mjs)与[事务测试](../../internal/host/project_confirmation_test.go)覆盖重名选择、相同创建编号、旧会话、重复写入、撤权和审计回滚。 |
-| 业务引导和关联 | [从交付返回](../../web/tests/project-target.mjs)和[场景工作区](../../web/tests/scenes.mjs)核对项目定位和旧链接。[项目引用](../../internal/host/projects_test.go)和[场景依赖](../../internal/host/scenes_action_test.go)分别核对目标与授权变化、解绑及删除。不可见的在用场景仍阻止移除，依赖明细按读取范围过滤。仅有改名权限不能借保存替换引用。 |
+| 创建、改名、说明和环境 | [项目保存](../../web/tests/project-saves.mjs)以授权成员、安装管理员分别在绑定验证器前后新建项目和空环境。每次连点仅一条写请求，停留在新项目，无身份、复核请求或密码字段。取消删除后环境和修订不变，确认后列表清空。没有资源引用的活动场景会因删除失去所属环境。仅列出可读实例，提示影响并允许确认。[删除测试](../../internal/host/scenes_project_impact_test.go)中的 TestSceneProjectDeletionWithoutResourceLinks 和[发布测试](../../internal/host/scenes_flow_test.go)中的 TestSceneProjectDeletionFollowsPublishedOperations 校验新增、改绑、停用和发布后旧预览与票据失效。[项目集合](../../web/tests/project-collection.mjs)与[事务测试](../../internal/host/project_confirmation_test.go)覆盖重名选择、相同创建编号、旧会话、重复写入、撤权和审计回滚。 |
+| 业务引导和关联 | [从交付返回](../../web/tests/project-target.mjs)和[场景工作区](../../web/tests/scenes.mjs)核对项目定位和旧链接。[项目引用](../../internal/host/projects_test.go)和[场景依赖](../../internal/host/scenes_action_test.go)分别核对目标与授权变化、解绑及删除。场景仍使用该引用时，即使无权查看场景也不能移除引用。依赖明细按读取范围过滤。仅有改名权限不能借保存替换引用。 |
 | 草稿和发布 | [项目控制台](../../web/tests/projects.mjs)暂存和取回表单，取消发布后有效值不变。实际发布须一次影响确认。[配置服务](../../internal/host/project_settings_test.go)覆盖继承、覆盖、固定来源、循环引用和预览后修订变化，写入重查当前作用域。 |
 
 ### 应用与许可证据
