@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { checkAssignmentReturn } from './assignment-return.mjs'
+import { checkAssignmentReturn, checkBoundAssignment } from './assignment-return.mjs'
 import { api, assign, button, check, choose, enable, field, member as register, noOverflow, text, whole } from './live.mjs'
 import { observeDirectory, checkWhileReading } from './authorization-checks.mjs'
 import { limitStatus, nextChange } from '../src/features/authorization/limitStatus.ts'
@@ -97,8 +97,10 @@ export async function delegationFilters(admin, trial, url, inspector, scope) {
   await choose(parallel, '筛选权限', '查看设备动作与业务回执 · actions.read')
   await choose(parallel, '筛选来源', '手工')
   await text(parallel, '委派记录 · 2').waitFor()
+  await observeDirectory(parallel)
   await parallel.goto(url + '/console/delegation?member=' + inspector.id)
   await button(parallel, '移除成员条件 ' + member).waitFor()
+  await checkBoundAssignment(parallel, '分配委派上限')
   await parallel.goto(url + '/console/delegation?member=' + inspector.id + '&member=' + inspector.id)
   await text(parallel, '该成员不可用，请重新选择').waitFor()
   assert.equal(await parallel.locator('[data-list-row]').count(), 0)

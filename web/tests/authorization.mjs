@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { checkAssignmentReturn } from './assignment-return.mjs'
+import { checkAssignmentReturn, checkBoundAssignment } from './assignment-return.mjs'
 import { launch, withHost } from './runtime.mjs'
 import { auditMatches } from './audit-matches.mjs'
 import { whole, api, assign, bootstrap, member, enable, button, box, text, check, field, choose, noOverflow, settledDialog } from './live.mjs'
@@ -267,6 +267,7 @@ try {
     await admin.goBack()
     await text(admin, '授权明细 · 1').waitFor()
     await selectedRow.waitFor()
+    await checkBoundAssignment(admin, '分配角色')
     await button(admin, '分配角色').click()
     await text(assignment.locator('summary'), alpha).waitFor()
     const pinned = new URL(admin.url()).searchParams

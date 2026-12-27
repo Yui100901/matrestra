@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef } from 'react'
-import { Select } from 'antd'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Button, Select } from 'antd'
 import type { Account, PermissionTarget, Scope } from '../../api/generated'
 import { useNavigation } from '../../patterns/Navigation'
 import { businessWords } from '../../patterns/businessWords'
@@ -65,6 +65,21 @@ export function TargetFilter({ label, value, targets, disabled, select }: {
         select({ module: next?.module ?? '', target: next?.id ?? '' })
       }} />
   </label>
+}
+
+// Only an available, untargeted action on this list can stay active
+// during a check. A return from the editor mounts a new button, which
+// must wait for its own successful read before receiving focus.
+export function AssignmentButton({ state, blank, disabled, icon, onClick, children }: {
+  state: Directory['state']; blank: boolean; disabled: boolean; icon?: ReactNode; onClick: () => void; children: string
+}) {
+  const [available, setAvailable] = useState(false)
+  useLayoutEffect(() => {
+    if (state !== 'checking') setAvailable(state === 'ready' && blank && !disabled)
+  }, [state, blank, disabled])
+  const enabled = state === 'ready' || state === 'checking' && blank && available
+  return <Button id="start-assignment" type="primary" icon={icon} disabled={disabled || !enabled}
+    onClick={onClick}>{children}</Button>
 }
 
 // The form occupies this visit. Keep list controls in the existing memory,

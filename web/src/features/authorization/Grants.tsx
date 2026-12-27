@@ -99,7 +99,7 @@ function Records({ props, data, canWrite, error, reload }: {
   return <div className={s.stack}>
     <ErrorPanel error={error} reload={reload} />
     {!params.has('create') ? <GrantList key={owner} account={props.account} owner={owner} data={data} now={now}
-      busy={action.busy || checking} feedback={action.feedback}
+      busy={action.busy} feedback={action.feedback}
       assign={permitted ? criteria => {
         action.reset()
         focus(criteria)
@@ -123,12 +123,12 @@ function Records({ props, data, canWrite, error, reload }: {
             <div className={s.stack}>
               <div className={s.fields}>
                 <label className={s.label}>成员
-                  <Select aria-label="成员" disabled={!!context.member} placeholder="选择其他成员" showSearch={{ optionFilterProp: 'label' }}
+                  <Select aria-label="成员" disabled={checking || !!context.member} placeholder="选择其他成员" showSearch={{ optionFilterProp: 'label' }}
                     value={validMember ? draft.member : undefined} onChange={member => edit({ ...draft, member })}
                     options={members.map(m => ({ value: m.id, label: memberName(m) }))} />
                 </label>
                 <label className={s.label}>角色
-                  <Select aria-label="角色" placeholder="选择已启用的角色" showSearch={{ optionFilterProp: 'label' }} value={role?.id}
+                  <Select aria-label="角色" disabled={checking} placeholder="选择已启用的角色" showSearch={{ optionFilterProp: 'label' }} value={role?.id}
                     onChange={chooseRole} options={usable.map(r => ({ value: r.id, label: r.name }))} />
                 </label>
               </div>

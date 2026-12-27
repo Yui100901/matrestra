@@ -32,6 +32,26 @@ async function openDuringCheck(page, start, form, delegation, pointer) {
   assert.ok(await preview.isDisabled())
 }
 
+// A link or a selected resource carries directory identities. Always wait
+// for their new revisions, even if the action was focused before the read.
+export async function checkBoundAssignment(page, title) {
+  const url = page.url()
+  const start = button(page, title)
+  const enabled = page.getByRole('button', { name: title, exact: true, disabled: false })
+  await enabled.focus()
+  await holdDirectoryChecks(page)
+  try {
+    assert.ok(await start.isDisabled())
+    await page.keyboard.press('Enter')
+    await start.click({ force: true })
+    assert.equal(await page.getByRole('region', { name: title, exact: true }).count(), 0)
+  } finally {
+    await resumeResponse(page)
+  }
+  await enabled.waitFor()
+  assert.equal(page.url(), url)
+}
+
 // Returning to a masked list still waits for the current read before
 // enabling its trigger or restoring focus.
 export async function checkAssignmentReturn(page, title) {
