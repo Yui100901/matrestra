@@ -4,6 +4,9 @@
     {"id":"iam.members","label":"管理成员","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":["space_admin"],"requires":[]},
     {"id":"iam.roles","label":"管理角色","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":["space_admin"],"requires":[]},
     {"id":"iam.bindings","label":"管理授权","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":["space_admin"],"requires":["iam.roles"]},
+    {"id":"iam.grants_read","label":"查看授权记录","version":1,"risk":"normal","scope":"space","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"iam.limits_read","label":"查看委派上限","version":1,"risk":"normal","scope":"space","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"iam.effective_read","label":"试算有效权限","version":1,"risk":"normal","scope":"space","policy":"ordinary","duties":[],"requires":[]},
     {"id":"iam.delegation","label":"设置委派上限","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":["space_admin"],"requires":["iam.bindings"]}
   ],
   "requires": ["platform"],

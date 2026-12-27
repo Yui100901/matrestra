@@ -188,6 +188,7 @@ var Endpoints = []Endpoint{
 	{"productReview", "POST", "/api/v1/products/review", Ticket{}, ProductReview{}},
 	{"productApply", "POST", "/api/v1/products/apply", Product{}, ApplyProduct{}},
 
+	{"eventRecovery", "POST", "/api/v1/events/recovery", EventRecoveryPage{}, EventRecoveryQuery{}},
 	{"eventBoard", "POST", "/api/v1/events/board", EventBoard{}, NodeRef{}},
 	{"eventFeed", "POST", "/api/v1/events/feed", EventPage{}, FeedQuery{}},
 	{"eventWindow", "POST", "/api/v1/events/window", WindowStatus{}, Window{}},
@@ -314,6 +315,7 @@ var Endpoints = []Endpoint{
 	{"revoke", "POST", "/api/v1/me/sessions/revoke", Done{}, RevokeSession{}},
 	{"switchSpace", "POST", "/api/v1/me/switch", Done{}, SwitchSpace{}},
 	{"renameSpace", "POST", "/api/v1/spaces/rename", Done{}, RenameSpace{}},
+	{"spaceDetail", "POST", "/api/v1/spaces/detail", SpaceDetail{}, SpaceDetailQuery{}},
 	{"createSpace", "POST", "/api/v1/spaces", Space{}, CreateSpace{}},
 	{"audit", "GET", "/api/v1/iam/audit", []AuditEntry{}, nil},
 	{"auditSearch", "POST", "/api/v1/iam/audit/search", AuditPage{}, AuditQuery{}},
@@ -328,6 +330,7 @@ var Endpoints = []Endpoint{
 	{"operate", "POST", "/api/v1/objects/operate", Operation{}, ObjectRef{}},
 	{"capabilities", "GET", "/api/v1/me/capabilities", Capabilities{}, nil},
 	{"effectivePermissions", "POST", "/api/v1/iam/effective-permissions/preview", []Capabilities{}, PermissionQuery{}},
+	{"authorizationView", "POST", "/api/v1/iam/authorization/view", Authorization{}, AuthorizationViewQuery{}},
 	{"authorization", "GET", "/api/v1/iam/authorization", Authorization{}, nil},
 	{"previewChange", "POST", "/api/v1/iam/changes/preview", ChangeImpact{}, RoleChange{}},
 	{"authenticator", "GET", "/api/v1/me/authenticator", Authenticator{}, nil},

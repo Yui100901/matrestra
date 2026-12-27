@@ -25,6 +25,7 @@ const (
 )
 
 var (
+	ErrImpact       = errors.New("configuration impact unavailable")
 	ErrNotInstalled = errors.New("not installed: replace package and restart")
 	ErrDenied       = errors.New("denied")
 	ErrConflict     = errors.New("expired or stale impact confirmation")
@@ -38,6 +39,8 @@ type Manager struct {
 	defs      []module.Definition
 	compiled  map[string]module.Bundle
 	authorize Authorize
+	// CanSummarize is optional. Without a scope check all totals stay hidden.
+	CanSummarize func(context.Context, *sql.Tx, []string) (bool, error)
 }
 type Status = api.ModuleStatus
 type Impact = api.ModuleImpact
@@ -205,9 +208,30 @@ func (m *Manager) impact(ctx context.Context, tx *sql.Tx, who Identity, id strin
 			result.BlockedBy = append(result.BlockedBy, "pending_work")
 		}
 	}
+	var configurationStamp string
+	if inspect := m.compiled[id].DisableImpact; !enable && status.State == Enabled && inspect != nil {
+		changes, err := inspect(ctx, tx, who.Space)
+		if err != nil || changes.Fingerprint == "" {
+			return Impact{}, "", ErrImpact
+		}
+		configurationStamp = changes.Fingerprint
+		for _, item := range changes.Counts {
+			view := api.ModuleConfiguration{Code: item.Code}
+			if m.CanSummarize != nil && len(item.Require) > 0 {
+				visible, err := m.CanSummarize(ctx, tx, item.Require)
+				if err != nil {
+					return Impact{}, "", ErrImpact
+				}
+				if visible {
+					view.Count = &item.Count
+				}
+			}
+			result.Configurations = append(result.Configurations, view)
+		}
+	}
 	// Include every provider revision, even when a dependency has just been
 	// disabled and re-enabled, plus the membership and authorization revision.
-	data, err := json.Marshal([]any{who, result, states})
+	data, err := json.Marshal([]any{who, result, states, configurationStamp})
 	return result, digest(data), err
 }
 

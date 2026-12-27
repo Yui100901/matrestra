@@ -28,14 +28,15 @@ type PasswordChange struct {
 	Next    string `json:"next"`
 }
 type Member struct {
-	CanResetPassword bool   `json:"canResetPassword,omitempty"`
-	InstallationRoot bool   `json:"installationRoot"`
-	ID               string `json:"id"`
-	Handle           string `json:"handle"`
-	DisplayName      string `json:"displayName"`
-	Kind             string `json:"kind"`
-	Enabled          bool   `json:"enabled"`
-	Revision         int64  `json:"revision"`
+	PasswordChangeRequired bool   `json:"passwordChangeRequired,omitempty"`
+	CanResetPassword       bool   `json:"canResetPassword,omitempty"`
+	InstallationRoot       bool   `json:"installationRoot"`
+	ID                     string `json:"id"`
+	Handle                 string `json:"handle"`
+	DisplayName            string `json:"displayName"`
+	Kind                   string `json:"kind"`
+	Enabled                bool   `json:"enabled"`
+	Revision               int64  `json:"revision"`
 }
 type Space struct {
 	ID   string `json:"id"`
@@ -43,6 +44,9 @@ type Space struct {
 	Name string `json:"name"`
 }
 type Account struct {
+	// ViewKey partitions per-tab presentation state. It is neither a session
+	// credential nor an ID accepted by session management.
+	ViewKey                   string   `json:"viewKey"`
 	PasswordChangeRecommended bool     `json:"passwordChangeRecommended"`
 	Scoped                    []string `json:"scoped"`
 	Member                    Member   `json:"member"`
@@ -56,6 +60,17 @@ type Account struct {
 type SwitchSpace struct {
 	ID string `json:"id"`
 }
+type SpaceDetailQuery struct {
+	ID string `json:"id"`
+}
+
+type SpaceDetail struct {
+	Space          Space    `json:"space"`
+	CanRename      bool     `json:"canRename"`
+	CanListMembers bool     `json:"canListMembers"`
+	Members        []Member `json:"members"`
+}
+
 type CreateSpace struct {
 	Slug string `json:"slug"`
 	Name string `json:"name"`

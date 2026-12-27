@@ -1327,10 +1327,15 @@ export interface OpsDefinition {
   zone: string;
   missed: string;
 }
+export interface OpsRef {
+  id: string;
+  revision: number;
+}
 export interface OpsPlan {
   definition: OpsDefinition;
   member: string;
   nextAt: number;
+  earlierPause?: OpsRef | null;
 }
 export interface OpsSummary {
   id: string;
@@ -1344,6 +1349,7 @@ export interface OpsSummary {
   failed: number;
   unconfirmed: number;
   pending: number;
+  stopped?: number;
   planId: string;
   due: number;
 }
@@ -1417,10 +1423,6 @@ export interface OpsSchedule {
   zone: string;
   missed: string;
 }
-export interface OpsRef {
-  id: string;
-  revision: number;
-}
 export interface OpsTarget {
   node: string;
   name: string;
@@ -1440,6 +1442,7 @@ export interface OpsPreview {
   planRevision?: number;
   requiresProof: boolean;
   previous?: OpsSchedule | null;
+  replacement?: OpsPlan | null;
   run?: OpsRef | null;
   outcome?: string;
   evidence?: string;
@@ -2327,6 +2330,26 @@ export interface Window {
   seconds: number;
   enabled: boolean;
 }
+export interface Follow {
+  nodeId: string;
+  nodeRevision: number;
+  field: string;
+  revision: number;
+  enabled: boolean;
+}
+export interface StoppedEvent {
+  name: string;
+  currentRevision: number;
+  window?: Window | null;
+  follow?: Follow | null;
+}
+export interface EventRecoveryPage {
+  items: Array<StoppedEvent>;
+  more: boolean;
+}
+export interface EventRecoveryQuery {
+  offset: number;
+}
 export interface WindowStatus {
   policy: Window;
   state: string;
@@ -2334,13 +2357,6 @@ export interface WindowStatus {
   nextAt: number;
   active: boolean;
   cycle: string;
-}
-export interface Follow {
-  nodeId: string;
-  nodeRevision: number;
-  field: string;
-  revision: number;
-  enabled: boolean;
 }
 export interface EventBoard {
   windows: Array<WindowStatus>;
@@ -3515,7 +3531,12 @@ export interface ModuleStatus {
   settings: Array<string>;
   checks?: Array<ModuleCheck>;
 }
+export interface ModuleConfiguration {
+  code: string;
+  count?: number | null;
+}
 export interface ModuleImpact {
+  configurations?: Array<ModuleConfiguration>;
   id: string;
   state: string;
   revision: number;
@@ -3559,6 +3580,7 @@ export interface Login {
   password: string;
 }
 export interface Member {
+  passwordChangeRequired?: boolean;
   canResetPassword?: boolean;
   installationRoot: boolean;
   id: string;
@@ -3574,6 +3596,7 @@ export interface Space {
   name: string;
 }
 export interface Account {
+  viewKey: string;
   passwordChangeRecommended: boolean;
   scoped: Array<string>;
   member: Member;
@@ -3604,6 +3627,15 @@ export interface RenameSpace {
   id: string;
   previous: string;
   name: string;
+}
+export interface SpaceDetail {
+  space: Space;
+  canRename: boolean;
+  canListMembers: boolean;
+  members: Array<Member>;
+}
+export interface SpaceDetailQuery {
+  id: string;
 }
 export interface CreateSpace {
   slug: string;
@@ -3701,6 +3733,7 @@ export interface PermissionLabel {
   label: string;
 }
 export interface Capabilities {
+  spaceValidUntil?: number;
   memberId: string;
   revision: number;
   permissions: Array<string>;
@@ -3785,6 +3818,9 @@ export interface Authorization {
   roles: Array<Role>;
   bindings: Array<Binding>;
   limits: Array<Limit>;
+}
+export interface AuthorizationViewQuery {
+  page: string;
 }
 export interface ChangeImpact {
   added: Array<string>;
@@ -4176,6 +4212,7 @@ export interface Requests {
   productPreview: ProductChange;
   productReview: ProductReview;
   productApply: ApplyProduct;
+  eventRecovery: EventRecoveryQuery;
   eventBoard: NodeRef;
   eventFeed: FeedQuery;
   eventWindow: Window;
@@ -4291,6 +4328,7 @@ export interface Requests {
   revoke: RevokeSession;
   switchSpace: SwitchSpace;
   renameSpace: RenameSpace;
+  spaceDetail: SpaceDetailQuery;
   createSpace: CreateSpace;
   audit: undefined;
   auditSearch: AuditQuery;
@@ -4305,6 +4343,7 @@ export interface Requests {
   operate: ObjectRef;
   capabilities: undefined;
   effectivePermissions: PermissionQuery;
+  authorizationView: AuthorizationViewQuery;
   authorization: undefined;
   previewChange: RoleChange;
   authenticator: undefined;
@@ -4495,6 +4534,7 @@ export interface Responses {
   productPreview: ProductImpact;
   productReview: Ticket;
   productApply: Product;
+  eventRecovery: EventRecoveryPage;
   eventBoard: EventBoard;
   eventFeed: EventPage;
   eventWindow: WindowStatus;
@@ -4610,6 +4650,7 @@ export interface Responses {
   revoke: Done;
   switchSpace: Done;
   renameSpace: Done;
+  spaceDetail: SpaceDetail;
   createSpace: Space;
   audit: Array<AuditEntry>;
   auditSearch: AuditPage;
@@ -4624,6 +4665,7 @@ export interface Responses {
   operate: Operation;
   capabilities: Capabilities;
   effectivePermissions: Array<Capabilities>;
+  authorizationView: Authorization;
   authorization: Authorization;
   previewChange: ChangeImpact;
   authenticator: Authenticator;
@@ -4814,6 +4856,7 @@ export const endpoints = {
   productPreview: { method: "POST", path: "/api/v1/products/preview" }, // ProductImpact
   productReview: { method: "POST", path: "/api/v1/products/review" }, // Ticket
   productApply: { method: "POST", path: "/api/v1/products/apply" }, // Product
+  eventRecovery: { method: "POST", path: "/api/v1/events/recovery" }, // EventRecoveryPage
   eventBoard: { method: "POST", path: "/api/v1/events/board" }, // EventBoard
   eventFeed: { method: "POST", path: "/api/v1/events/feed" }, // EventPage
   eventWindow: { method: "POST", path: "/api/v1/events/window" }, // WindowStatus
@@ -4929,6 +4972,7 @@ export const endpoints = {
   revoke: { method: "POST", path: "/api/v1/me/sessions/revoke" }, // Done
   switchSpace: { method: "POST", path: "/api/v1/me/switch" }, // Done
   renameSpace: { method: "POST", path: "/api/v1/spaces/rename" }, // Done
+  spaceDetail: { method: "POST", path: "/api/v1/spaces/detail" }, // SpaceDetail
   createSpace: { method: "POST", path: "/api/v1/spaces" }, // Space
   audit: { method: "GET", path: "/api/v1/iam/audit" }, // Array<AuditEntry>
   auditSearch: { method: "POST", path: "/api/v1/iam/audit/search" }, // AuditPage
@@ -4943,6 +4987,7 @@ export const endpoints = {
   operate: { method: "POST", path: "/api/v1/objects/operate" }, // Operation
   capabilities: { method: "GET", path: "/api/v1/me/capabilities" }, // Capabilities
   effectivePermissions: { method: "POST", path: "/api/v1/iam/effective-permissions/preview" }, // Array<Capabilities>
+  authorizationView: { method: "POST", path: "/api/v1/iam/authorization/view" }, // Authorization
   authorization: { method: "GET", path: "/api/v1/iam/authorization" }, // Authorization
   previewChange: { method: "POST", path: "/api/v1/iam/changes/preview" }, // ChangeImpact
   authenticator: { method: "GET", path: "/api/v1/me/authenticator" }, // Authenticator

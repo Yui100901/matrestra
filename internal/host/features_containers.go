@@ -32,6 +32,9 @@ func mountContainers(ctx context.Context, r chi.Router, rt access.Runtime, init 
 	if err != nil {
 		return err
 	}
+	if err = s.RecoverImages(ctx); err != nil {
+		return err
+	}
 	s.Delivery, s.Project, s.Vault, s.Graph = d, d.Project, d.Vault, init.ports.engine
 	if err = containersteps.Install(init.ports.engine, s); err != nil {
 		return err

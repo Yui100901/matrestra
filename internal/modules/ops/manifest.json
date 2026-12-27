@@ -23,6 +23,7 @@
     {"id":"ops.file_write","label":"写入限定目录文件","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["ops.read"]},
     {"id":"ops.lifecycle","label":"重启或下线主机","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["ops.read"]},
     {"id":"ops.schedule","label":"维护定时运维方案","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["ops.read"]},
-    {"id":"ops.reconcile","label":"核对失联结果","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["ops.read"]}
+    {"id":"ops.reconcile","label":"核对失联结果","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["ops.read"]},
+    {"id":"ops.retire","label":"结束旧版运行的未派发项","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["ops.read"]}
   ]
 }

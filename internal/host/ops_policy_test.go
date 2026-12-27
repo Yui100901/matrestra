@@ -198,13 +198,13 @@ func TestOpsPlanEditCanBlockUnfinishedRuns(t *testing.T) {
 	if checked.Summary.Unconfirmed != 0 || len(r.calls) != 1 {
 		t.Fatal("resolution lost or repeated dispatch")
 	}
-	resume := api.OpsChange{Action: "resume", Run: checked.Summary.OpsRef}
-	if preview := r.preview(t, resume); preview.PlanRevision != 2 || preview.Definition.Revision != 1 {
-		t.Fatal("new plan revision not disclosed")
+	for _, action := range []string{"resume", "retry"} {
+		if _, err := r.svc.Preview(r.actor, api.OpsChange{Action: action, Run: checked.Summary.OpsRef}); !errors.Is(err, access.ErrConflict) {
+			t.Fatal("obsolete pause must be explicitly closed", action, err)
+		}
 	}
-	applyOps(t, r.svc, r.actor, resume)
-	if v := r.cycle(t, id); v.Summary.Status != "blocked" || len(r.calls) != 1 {
-		t.Fatal("stale plan reissued work", v.Summary)
+	if v := r.cycle(t, id); v.Summary.Status != "paused" || len(r.calls) != 1 {
+		t.Fatal("stale plan released without confirmation", v.Summary)
 	}
 }
 

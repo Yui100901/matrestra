@@ -25,6 +25,9 @@ function observeRequests(page) {
   const calls = []
   const record = request => {
     const path = new URL(request.url()).pathname
+    // The detail page also re-reads this member's effective permissions on
+    // directory changes. Keep the command trace specific to mutations.
+    if (path === '/api/v1/iam/effective-permissions/preview') return
     if (request.method() === 'POST' || path === '/api/v1/me/authenticator') {
       calls.push([path, Object.keys(request.postDataJSON() ?? {}).sort()])
     }
@@ -107,12 +110,30 @@ try {
     const reports = admin.getByRole('group', { name: 'reports' })
     await button(reports, '预检启用').click()
     await text(admin, '阻塞项 · notes').waitFor()
+    await admin.getByRole('dialog').getByText(/启用影响所有空间/).waitFor()
+    await admin.getByRole('dialog').getByText(/请先启用依赖模块/).waitFor()
     assert.ok(await button(admin, '确认启用').isDisabled())
     await button(admin, '取消').click()
-    await button(notes, '预检启用').click()
+    await button(notes, '查看自检').click()
+    const details = notes.getByRole('region', { name: '模块详情' })
+    await text(details, '启停影响所有空间').waitFor()
+    await admin.route('**/api/v1/modules/notes/preview', async route => {
+      const plan = await (await route.fetch()).json()
+      await route.fulfill({ json: { ...plan, expiresAt: Date.now() - 1000 } })
+    }, { times: 1 })
+    await button(details, '预检启用').click()
+    await text(admin, '预览已过期，请取消后重新预检。').waitFor()
+    assert.ok(await button(admin, '确认启用').isDisabled())
+    await button(admin, '取消').click()
+    await button(details, '预检启用').click()
+    await text(admin.getByRole('dialog'), '所有空间在途').waitFor()
+    await button(admin, '取消').click()
+    await text(notes, '已停用').waitFor()
+    await button(details, '预检启用').click()
     await button(admin, '确认启用').click()
     await text(notes, '已启用').waitFor()
-    await button(notes, '预检停用').click()
+    await button(details, '预检停用').click()
+    await admin.getByRole('dialog').getByText(/停用影响所有空间.*保留已有数据/).waitFor()
     await button(admin, '确认停用').click()
     await text(notes, '已停用').waitFor()
     console.log('Live module dependency and change confirmation passed')
@@ -169,6 +190,8 @@ try {
     await noOverflow(person)
     await admin.setViewportSize({ width: 390, height: 844 })
     const selected = admin.getByRole('group', { name: 'reader', exact: true })
+    await link(selected, '查看成员').click()
+    await heading(admin, '成员详情')
     await button(selected, '修改显示名称').click()
     await settledDialog(admin)
     await fill(dialog, '新名称', '刘同学')
@@ -197,6 +220,8 @@ try {
     ])
     assert.equal((await admin.content()).includes(recovery), false)
     assert.equal(await admin.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage)), '{}{}')
+    await text(admin, '待改密').waitFor()
+    assert.equal(await link(selected, '试算此成员').count(), 0)
     await login(person, 'reader', recovery)
     await heading(person, '首次登录，请修改密码')
     const renewed = password()
@@ -207,6 +232,10 @@ try {
     await login(person, 'reader', renewed)
     await text(person, '当前会话').waitFor()
     await admin.setViewportSize({ width: 1366, height: 900 })
+    // The password change invalidates the old directory snapshot. Act
+    // on the new member details, after the other session sees the update.
+    await text(admin, '已启用').waitFor()
+    await link(selected, '试算此成员').waitFor()
     const statusCalls = observeRequests(admin)
     await button(selected, '禁用').click()
     await button(dialog, '取消').click()
@@ -230,7 +259,9 @@ try {
     await admin.reload()
     await text(east, '东区办公室').waitFor()
     await text(top, '东区办公室 · east').waitFor()
-    const create = button(admin, '创建空间')
+    await button(admin, '新建空间').click()
+    await settledDialog(admin)
+    const create = button(dialog, '创建空间')
     assert.ok(await create.isDisabled())
     await fill(admin, '空间标识', 'west')
     await fill(admin, '空间名称', '   ')

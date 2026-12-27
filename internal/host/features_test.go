@@ -33,6 +33,7 @@ func featureFixture(t *testing.T, bundles ...module.Bundle) *roleLab {
 	if err != nil {
 		t.Fatal(err)
 	}
+	h.Manager.CanSummarize = s.CanSummarize
 	lab := &roleLab{h, s, actor, account.Member}
 	for _, b := range bundles {
 		def, err := module.Parse(b.Manifest)

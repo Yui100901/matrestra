@@ -106,6 +106,7 @@ func Mount(ctx context.Context, r chi.Router, s *app.Service) {
 	r.Post(paths["switchSpace"], issue(s.Switch))
 	r.Get(paths["sessions"], httpx.Get(s.Sessions))
 	r.Post(paths["revoke"], httpx.Change(s.Revoke))
+	r.Post(paths["spaceDetail"], httpx.Post(s.SpaceDetail))
 	r.Post(paths["renameSpace"], httpx.Change(s.RenameSpace))
 	r.Post(paths["createSpace"], httpx.Post(s.CreateSpace))
 	r.Get(paths["audit"], httpx.Get(s.Audit))
@@ -123,6 +124,7 @@ func Mount(ctx context.Context, r chi.Router, s *app.Service) {
 	}
 	r.Get(paths["capabilities"], httpx.Get(s.Capabilities))
 	r.Post(paths["effectivePermissions"], httpx.Post(s.EffectivePermissions))
+	r.Post(paths["authorizationView"], httpx.Post(s.AuthorizationView))
 	r.Get(paths["authorization"], httpx.Get(s.Authorization))
 	r.Post(paths["previewChange"], httpx.Post(s.PreviewChange))
 	r.Get(paths["authenticator"], httpx.Get(s.Authenticator))
@@ -193,12 +195,13 @@ func events(shutdown context.Context, s *app.Service) http.HandlerFunc {
 					send("changed")
 					return
 				}
-				if current.Modules != version.Modules {
-					if !send("modules") {
-						return
-					}
-					version = current
+				if current.Modules != version.Modules && !send("modules") {
+					return
 				}
+				if current.Spaces != version.Spaces && !send("spaces") {
+					return
+				}
+				version = current
 				if i%10 == 0 && !send("keepalive") {
 					return
 				}
