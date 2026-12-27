@@ -44,10 +44,14 @@ func TestCapacityEstimates(t *testing.T) {
 			t.Fatal("partial", v, result)
 		}
 	}
+	products := []api.OutputEstimate{{Bytes: n(1)}, {Bytes: n(2)}, {Bytes: n(3)}, {Bytes: n(4)}}
+	all, ok := Assess(api.DeliveryEstimate{Products: products}, false)
+	if !ok || *all.Checks[len(all.Checks)-1].Used != 10 {
+		t.Fatal("missing estimate", all)
+	}
 	for _, e := range []api.DeliveryEstimate{
 		{SourceFiles: n(-1)}, {ArchiveBytes: n(MaxEstimate + 1)},
 		{Products: []api.OutputEstimate{{Bytes: n(-1)}}}, {Products: []api.OutputEstimate{{Entries: n(-1)}}},
-		{Products: []api.OutputEstimate{{}, {}, {}}},
 	} {
 		if _, ok := Assess(e, false); ok {
 			t.Fatal("invalid estimate accepted", e)

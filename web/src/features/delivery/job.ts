@@ -41,7 +41,7 @@ export function emptyInventory(): JobInventory {
 // from free text. Target and profile bindings require a separate edit.
 export function jobDraft(v: JobInventory) {
   const recipe = v.recipe === 'BUILD_DISTRIBUTE' ? 'BUILD_DISTRIBUTE' : 'BUILD_ONLY'
-  const draft = fragment({ recipe, target: '', profile: '', repository: true, product: 'artifact' })
+  const draft = fragment({ recipe, target: '', profile: '', repository: true, product: '' })
   const entry = draft.nodes[0]!
   entry.parameters = [...(entry.parameters ?? []), ...v.parameters.map(p => ({ name: p.name, kind: p.kind, label: p.name, required: true }))]
   return draft

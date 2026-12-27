@@ -10,12 +10,13 @@ import { append, blank, title } from '../engine/model'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import { useRead } from '../../patterns/useRead'
+import { productOptions } from '../../api/productPorts'
 import { version } from './machines'
 import { fragment, recipes, supported } from './templates'
 import type { Recipe, Selection } from './templates'
 import s from '../../patterns/Fields.module.css'
 
-const initial: Selection = { recipe: 'BUILD_ONLY', profile: '', repository: false, target: '', product: 'artifact' }
+const initial: Selection = { recipe: 'BUILD_ONLY', profile: '', repository: false, target: '', product: '' }
 
 export default function Wizard({ client, account, project, canReadArtifacts }: Context & { project: Project; canReadArtifacts: boolean }) {
   const create = account.permissions.includes('engine.create')
@@ -57,10 +58,14 @@ export default function Wizard({ client, account, project, canReadArtifacts }: C
   const build = selection.recipe !== 'HISTORY_DEPLOY'
   const deploy = selection.recipe !== 'BUILD_ONLY'
   const edit = base?.actions.includes('engine.edit')
-  const next = fragment(selection)
+  const products = productOptions(profiles.find(v => version(v) === selection.profile)?.products)
+  const selected = products.find(v => v.value === selection.product)
+  const next = fragment({ ...selection, product: selected?.value ?? '' })
   const issues = [
     build && !selection.profile && '尚未绑定构建配置，请在执行图中补充。',
-    deploy && build && selection.profile && !profiles.find(v => version(v) === selection.profile)?.products?.[selection.product === 'artifact' ? 0 : 1] && '这份构建配置没有登记所选产物，部署前请更换或修订配置。',
+    deploy && build && !selected && (selection.profile && !products.length
+      ? '这份构建配置没有声明产物。请登记产物或更换配置，再指定分发内容。'
+      : '尚未选择分发产物。草稿会留空该输入，发布前请按名称选择。'),
     deploy && !selection.target && '尚未绑定部署目标，请先完成目标配置。',
   ].filter(Boolean)
   const review: SaveGraph | undefined = base && {
@@ -91,13 +96,16 @@ export default function Wizard({ client, account, project, canReadArtifacts }: C
           <div className={s.field}>保存位置<Select aria-label="草稿保存位置" disabled={busy} value={base?.id} options={destinations}
             onChange={id => void run(async () => load(id ? await client.call('graphDetail', { id, version: 0 }) : blank()))} /></div>
           {base?.id === '' && <label className={s.field}>执行图名称<Input aria-label="草稿名称" value={name} maxLength={100} onChange={e => rename(e.target.value)} /></label>}
-          {build && <div className={s.field}>构建配置<Select aria-label="选择构建配置" value={selection.profile} onChange={profile => change({ profile })}
+          {build && <div className={s.field}>构建配置<Select aria-label="选择构建配置" value={selection.profile} onChange={profile => change({ profile, product: '' })}
             options={[{ value: '', label: '稍后绑定' }, ...profiles.map(p => ({ value: version(p), label: p.name + ' · 修订 ' + p.revision }))]} /></div>}
           {deploy && <div className={s.field}>部署目标<Select aria-label="向导测试目标" value={selection.target} onChange={target => change({ target })}
             options={[{ value: '', label: '稍后绑定' }, ...targets.map(t => ({ value: version(t), label: t.name + ' · ' + t.path }))]} /></div>}
-          {build && <div className={s.field}>输出产物<Select aria-label="输出产物" value={selection.product} options={[{ value: 'artifact', label: '主产物（可选）' }, { value: 'secondary', label: '次产物（可选）' }]}
-            onChange={product => change({ product })} /></div>}
+          {build && <div className={s.field}>输出产物<Select aria-label="输出产物" showSearch={{ optionFilterProp: 'label' }}
+            disabled={!products.length} value={selected?.value ?? ''} options={[
+              { value: '', label: deploy ? '稍后指定分发产物' : '不指定流程输出' }, ...products,
+            ]} onChange={product => change({ product })} /></div>}
         </div>
+        {build && selected && <div className={s.code}>已选择 · {selected.label}</div>}
         {build && <Checkbox checked={selection.repository} onChange={e => change({ repository: e.target.checked })}>启动时指定仓库锁定版本</Checkbox>}
         {base && !edit && <Alert title="所选执行图没有编辑权限。" type="warning" />}
         <div className={s.note}>{next.nodes.map(n => title(n, steps)).join(' → ')}</div>

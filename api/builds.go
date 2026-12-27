@@ -7,6 +7,15 @@ type BuildAliases struct {
 	Secondary string `json:"secondary,omitempty"`
 }
 
+type BuildProductQuery struct {
+	Profiles []string `json:"profiles"`
+}
+type BuildProductSet struct {
+	Profile  string         `json:"profile"`
+	Aliases  BuildAliases   `json:"aliases"`
+	Products []BuildProduct `json:"products"`
+}
+
 type BuildProfile struct {
 	Aliases   *BuildAliases  `json:"aliases,omitempty"`
 	RetrySafe bool           `json:"retrySafe,omitempty"`

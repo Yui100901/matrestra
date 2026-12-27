@@ -1097,6 +1097,14 @@ export interface BuildPage {
   canConfigure: boolean;
   canBuild: boolean;
 }
+export interface BuildProductSet {
+  profile: string;
+  aliases: BuildAliases;
+  products: Array<BuildProduct>;
+}
+export interface BuildProductQuery {
+  profiles: Array<string>;
+}
 export interface BatchParameter {
   key: string;
   value: string;
@@ -4109,6 +4117,7 @@ export interface Requests {
   deliveryPruneReview: ArtifactReview;
   deliveryPrune: ArtifactApply;
   deliveryBuilds: ProjectRef;
+  deliveryBuildProducts: BuildProductQuery;
   releaseReviews: ReviewQuery;
   deliveryTasks: TaskQuery;
   deliveryBuildDetail: ProjectBuildRef;
@@ -4430,6 +4439,7 @@ export interface Responses {
   deliveryPruneReview: Ticket;
   deliveryPrune: Done;
   deliveryBuilds: BuildPage;
+  deliveryBuildProducts: Array<BuildProductSet>;
   releaseReviews: ReviewPage;
   deliveryTasks: TaskPage;
   deliveryBuildDetail: BuildResult;
@@ -4751,6 +4761,7 @@ export const endpoints = {
   deliveryPruneReview: { method: "POST", path: "/api/v1/delivery/artifacts/review" }, // Ticket
   deliveryPrune: { method: "POST", path: "/api/v1/delivery/artifacts/prune" }, // Done
   deliveryBuilds: { method: "POST", path: "/api/v1/delivery/builds" }, // BuildPage
+  deliveryBuildProducts: { method: "POST", path: "/api/v1/delivery/builds/products" }, // Array<BuildProductSet>
   releaseReviews: { method: "POST", path: "/api/v1/delivery/reviews" }, // ReviewPage
   deliveryTasks: { method: "POST", path: "/api/v1/delivery/tasks" }, // TaskPage
   deliveryBuildDetail: { method: "POST", path: "/api/v1/delivery/builds/detail" }, // BuildResult
