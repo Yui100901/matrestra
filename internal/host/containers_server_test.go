@@ -1,9 +1,11 @@
 package host
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"io"
 	"strings"
 	"testing"
 
@@ -53,7 +55,7 @@ func TestContainerServerWithoutProject(t *testing.T) {
 		t.Fatal("apply", err)
 	}
 	state, err := s.ServerDocker(h.actor, api.NodeRef{ID: id})
-	if err != nil || !state.Ready || state.CanImage || !state.CanControl || state.Target.ProjectID != "" || state.Config.Revision != 1 {
+	if err != nil || !state.Ready || state.CanImage || !state.CanControl || state.CanArchive || state.Target.ProjectID != "" || state.Config.Revision != 1 {
 		t.Fatal("state", err, state)
 	}
 	if _, err = s.Inventory(h.actor, state.Target); err != nil {
@@ -109,11 +111,46 @@ func TestContainerServerWithoutProject(t *testing.T) {
 		t.Fatal("stale server revision accepted")
 	}
 	page, err := s.List(h.actor, api.ContainerQuery{ProjectID: cfg.ProjectID})
-	if err != nil || len(page.Targets) != 1 || page.Targets[0].TargetID != state.Target.TargetID {
+	if err != nil || len(page.Targets) != 1 || page.Targets[0].TargetID != state.Target.TargetID || page.Targets[0].DisabledImages || !page.Targets[0].DisabledTransfer {
 		t.Fatal("project engines", err, page.Targets)
 	}
 	if _, err = s.Inventory(h.actor, page.Targets[0].ContainerTarget); err != nil {
 		t.Fatal("project inventory", err)
+	}
+	server, err := s.ServerDocker(h.actor, api.NodeRef{ID: id})
+	if err != nil || server.CanArchive || !server.CanImage {
+		t.Fatal("archive capability", err)
+	}
+	pin := fixtureImage().Pin(server.Platform)
+	plan, err := s.Preview(h.actor, api.ContainerPreview{Target: server.Target, Kind: "export", Image: pin.ID, Reason: "archive"})
+	if err != nil {
+		t.Fatal("standalone export", err)
+	}
+	h.apply(t, plan, h.actor, "execute")
+	h.worker.Cycle(t.Context())
+	records, err = s.ServerDockerRecords(h.actor, api.ServerDockerQuery{ServerID: id, ID: plan.ID})
+	if err != nil || len(records.Items) != 1 || records.Items[0].State != "success" {
+		t.Fatal("standalone export record", err, records)
+	}
+	out := records.Items[0]
+	var data bytes.Buffer
+	write := func(int64) io.Writer { return &data }
+	if err = s.DownloadArchive(h.actor, out.ContainerRef, write); err == nil || data.Len() != 0 {
+		t.Fatal("archive without grant")
+	}
+	h.bind(t, h.user, h.create(t, "download Docker", "containers.read", "containers.image", "containers.archive"), domain.Whole)
+	if err = s.DownloadArchive(h.actor, out.ContainerRef, write); err != nil || int64(data.Len()) != out.Bytes {
+		t.Fatal("download", err)
+	}
+	uploaded, err := s.UploadArchive(h.actor, server.Target, &data)
+	if err != nil {
+		t.Fatal("upload", err)
+	}
+	if _, err = s.Preview(h.actor, api.ContainerPreview{Target: server.Target, Kind: "import", PackageID: uploaded.ID, Reason: "load"}); err != nil {
+		t.Fatal("import", err)
+	}
+	if _, err = s.Preview(h.actor, api.ContainerPreview{Target: page.Targets[0].ContainerTarget, Kind: "import", PackageID: uploaded.ID, Reason: "load"}); err == nil {
+		t.Fatal("package crossed project boundary")
 	}
 	cfg.Revision++
 	cfg.Enabled = false

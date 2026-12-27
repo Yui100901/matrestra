@@ -68,9 +68,6 @@ func (s *Service) DownloadArchive(ctx context.Context, in api.ContainerRef, writ
 	var o operation
 	var sealed []byte
 	err := s.Run(ctx, "containers.download", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if _, err := s.read(ctx, tx, a, in.ProjectID); err != nil {
-			return err
-		}
 		v, err := load(ctx, tx, a.Space, in.ID)
 		if err != nil || v.ProjectID != in.ProjectID || v.Revision != in.Revision {
 			return access.ErrDenied

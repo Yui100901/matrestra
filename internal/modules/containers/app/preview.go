@@ -69,7 +69,7 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 	if !validPreview(in) {
 		return api.ContainerOperation{}, access.ErrInvalid
 	}
-	if in.Target.ProjectID == "" && !control(in.Kind) && in.Kind != "remove" && in.Kind != "tag" && in.Kind != "untag" && in.Kind != "deploy" {
+	if in.Target.ProjectID == "" && !control(in.Kind) && in.Kind != "remove" && in.Kind != "tag" && in.Kind != "untag" && in.Kind != "deploy" && in.Kind != "import" && in.Kind != "export" {
 		return api.ContainerOperation{}, access.ErrDenied
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)

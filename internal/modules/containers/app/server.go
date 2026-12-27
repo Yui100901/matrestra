@@ -92,6 +92,7 @@ func (s *Service) ServerDocker(ctx context.Context, in api.NodeRef) (api.ServerD
 			out.Ready = err == nil
 			out.CanControl = out.Ready && p.Config.Control && s.Demand(ctx, tx, "containers.control", serverScope(in.ID)) == nil
 			out.CanImage = out.Ready && p.Config.Images && s.Demand(ctx, tx, "containers.image", serverScope(in.ID)) == nil
+			out.CanArchive = out.CanImage && s.Demand(ctx, tx, "containers.archive", serverScope(in.ID)) == nil
 		}
 		return nil
 	})
@@ -285,7 +286,7 @@ func permitted(p Policy, point, user string) bool {
 		return true
 	case "containers.control":
 		return p.Server.Control
-	case "containers.image":
+	case "containers.image", "containers.archive":
 		return p.Server.Images
 	case "containers.restore", "containers.capture":
 		return p.Server.Transfer
@@ -305,7 +306,8 @@ func (s *Service) serverHost(ctx context.Context, tx *sql.Tx, space string, v se
 	}
 	p = Policy{Space: space, Project: ref.ProjectID, Fingerprint: v.Fingerprint, Engine: v.Engine, Socket: v.Config.Socket, Revision: v.Config.Revision, Platform: v.Platform, Server: &v.Config, serverUser: v.User, ssh: v.SSH}
 	h := api.ContainerHost{ContainerTarget: ref, Name: name, Stage: stage, Engine: v.Engine, Fingerprint: v.Fingerprint, CredentialVersion: cred, Platform: v.Platform}
-	if stage == "test" && ref.ProjectID != "" {
+	h.DisabledControl, h.DisabledImages, h.DisabledTransfer = !v.Config.Control, !v.Config.Images, !v.Config.Transfer
+	if stage == "test" && ref.ProjectID != "" && v.Config.Images {
 		if err := loadRegistry(ctx, tx, &p); err != nil {
 			return api.ContainerHost{}, Policy{}, err
 		}
@@ -328,7 +330,7 @@ func (s *Service) bindServer(ctx context.Context, tx *sql.Tx, a access.Subject, 
 	scope := serverScope(id)
 	checks := []access.ObjectCheck{{Point: "nodes.read", Target: scope}, {Point: "ssh.read", Target: scope}, {Point: "ssh.use", Target: scope}, {Point: "vault.use"}}
 	if ref.ProjectID == "" {
-		if useRegistry || g.ID != "" || point != "containers.read" && point != "containers.control" && point != "containers.image" {
+		if useRegistry || g.ID != "" || point != "containers.read" && point != "containers.control" && point != "containers.image" && point != "containers.archive" {
 			return b, p, access.ErrDenied
 		}
 		if err := s.serverRead(ctx, tx, a, id); err != nil {

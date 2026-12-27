@@ -16,6 +16,9 @@ type ContainerTarget struct {
 
 type ContainerHost struct {
 	ContainerTarget
+	DisabledControl   bool   `json:"disabledControl,omitempty"`
+	DisabledImages    bool   `json:"disabledImages,omitempty"`
+	DisabledTransfer  bool   `json:"disabledTransfer,omitempty"`
 	Name              string `json:"name"`
 	Stage             string `json:"stage"`
 	Fingerprint       string `json:"fingerprint"`
@@ -88,6 +91,7 @@ type ContainerRef struct {
 
 type ContainerOperation struct {
 	ContainerRef
+	Create        *ContainerCreate `json:"create,omitempty"`
 	BeforeState   string           `json:"beforeState,omitempty"`
 	AfterState    string           `json:"afterState,omitempty"`
 	OriginHost    string           `json:"originHost"`
@@ -136,16 +140,26 @@ type ContainerPage struct {
 	CanImage   bool                 `json:"canImage"`
 }
 
+// ContainerCreate is accepted for the create action only. Operation replies
+// contain environment variable names, never their values.
+type ContainerCreate struct {
+	Start       bool     `json:"start"`
+	Ports       []string `json:"ports"`
+	Volumes     []string `json:"volumes"`
+	Environment []string `json:"environment"`
+}
+
 type ContainerPreview struct {
-	Image       string          `json:"image,omitempty"`
-	Tag         string          `json:"tag,omitempty"`
-	Manifest    string          `json:"manifest,omitempty"`
-	Target      ContainerTarget `json:"target"`
-	Kind        string          `json:"kind"`
-	ContainerID string          `json:"containerId"`
-	PackageID   string          `json:"packageId"`
-	Name        string          `json:"name"`
-	Reason      string          `json:"reason"`
+	Create      *ContainerCreate `json:"create,omitempty"`
+	Image       string           `json:"image,omitempty"`
+	Tag         string           `json:"tag,omitempty"`
+	Manifest    string           `json:"manifest,omitempty"`
+	Target      ContainerTarget  `json:"target"`
+	Kind        string           `json:"kind"`
+	ContainerID string           `json:"containerId"`
+	PackageID   string           `json:"packageId"`
+	Name        string           `json:"name"`
+	Reason      string           `json:"reason"`
 }
 
 type ContainerDecision struct {

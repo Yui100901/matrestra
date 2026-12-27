@@ -133,6 +133,11 @@ func readPackage(ctx context.Context, tx *sql.Tx, b binding, id, kind string) (o
 		o.Host.Stage == "production" && b.Host.Stage != "production" {
 		return operation{}, nil, access.ErrConflict
 	}
+	// Standalone server packages have no project boundary, so they may
+	// only be opened on their original server, engine and SSH identity.
+	if o.ProjectID == "" && (o.Host.TargetID != b.Host.TargetID || o.Host.Engine != b.Host.Engine || o.Host.Fingerprint != b.Host.Fingerprint) {
+		return operation{}, nil, access.ErrDenied
+	}
 	var sealed []byte
 	err = tx.QueryRowContext(ctx, "SELECT ciphertext FROM containers_packages WHERE space_id=? AND project_id=? AND id=? AND digest=? AND kind=?",
 		b.Actor.Space, o.ProjectID, id, o.Digest, kind).Scan(&sealed)

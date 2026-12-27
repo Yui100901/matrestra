@@ -13,6 +13,7 @@ type ServerDockerConfig struct {
 }
 
 type ServerDocker struct {
+	CanArchive  bool               `json:"canArchive"`
 	Config      ServerDockerConfig `json:"config"`
 	Engine      string             `json:"engine"`
 	Platform    string             `json:"platform"`
