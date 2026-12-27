@@ -5,6 +5,7 @@ import type { Client } from '../../api/client'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import Sensitive from '../../patterns/Sensitive'
+import { ArchiveDownload } from './ImageTools'
 import { Panel } from '../../ui'
 import { active, Code, HostFacts, kind, Mounts, stamp, status, Summary } from './Common'
 import s from '../../patterns/Fields.module.css'
@@ -19,6 +20,7 @@ const warnings: Record<string, string> = {
   abandon: '解除主机操作锁。现场数据与容器将原样保留。请先通过独立渠道确认旧任务已经停止。',
 }
 const outcomes: Record<string, string> = {
+  image_changed: '镜像或标签已改变，请重新预览。',
   process_changed: '容器在预览后改变或已不可用，未发出启停指令。请重新读取清单。',
   stale_or_denied: '权限、目标、有效期或策略已变化，请重新预览。',
   invalid_package: '应用包完整性或来源核验失败，请检查备份。',
@@ -28,6 +30,14 @@ const outcomes: Record<string, string> = {
 }
 const needsComment = (action: string) => ['approve', 'reject', 'abandon'].includes(action)
 const runtimeImpact: Record<string, string> = {
+  untag: '仅移除指定本地标签。执行前会重新核对全部标签和引用的镜像。',
+  deploy: '使用镜像默认配置创建隔离测试容器并等待健康检查。根文件系统只读，无网络、端口映射和额外挂载。',
+  tag: '为选定的镜像添加新标签，保留原有标签。',
+  remove: '将删除所选镜像及其唯一标签。若容器仍在引用或镜像已变化，操作将停止。删除后无法撤销。',
+  export: '将镜像导出为项目内的加密镜像包，完成后可下载或导入其他服务器。',
+  import: '将核验过的镜像包加载到此服务器。导入不会自动创建或启动容器。',
+  pull: '按清单摘要从已配置的仓库拉取镜像并加载到服务器。',
+  push: '将选定镜像推送到所示仓库和标签。请确认覆盖标签的影响。',
   start: '将在目标主机启动已有容器，沿用原镜像、网络与挂载配置。',
   stop: '停止容器将中断服务。Docker 最多等待 15 秒，超时会强制终止进程。容器与挂载保留。',
   restart: '重启期间服务会短暂中断。Docker 最多等待 15 秒，超时会强制终止旧进程。',
@@ -46,7 +56,7 @@ function Facts({ item: v }: { item: ContainerOperation }) {
   return <div className={s.stack}>
     <div className={s.note}>
       <Summary item={v} />
-      <div>申请人 {v.applicant}{(transfer || !!runtimeImpact[v.kind]) && ' · 有效期至 ' + stamp(v.expiresAt)}</div>
+      <div>申请人 {v.applicant}{(transfer || !!runtimeImpact[v.kind]) && v.expiresAt > 0 && ['preview', 'approved', 'pending'].includes(v.state) && ' · 有效期至 ' + stamp(v.expiresAt)}</div>
       {v.reason && <div>理由与安排　{v.reason}</div>}
       {v.approver && <div>审批人 {v.approver} · {v.comment}</div>}
       {v.finishedAt > 0 && <div>结束时间　{stamp(v.finishedAt)}</div>}
@@ -70,7 +80,7 @@ function Facts({ item: v }: { item: ContainerOperation }) {
       <Code label={v.kind === 'build' ? '原件摘要' : '包摘要'} value={v.kind === 'deploy' ? '' : v.digest} />
       {v.bytes > 0 && <div className={s.muted}>包大小　{v.bytes.toLocaleString()} 字节</div>}
       <Code label="执行图运行" value={v.runId} />
-      <Code label="推送标签" value={v.registryTag} />
+      <Code label={['tag', 'untag'].includes(v.kind) ? '本地标签' : '仓库标签'} value={v.registryTag} />
     </div>
     {transfer && <div><strong>{v.kind === 'restore' ? '源卷 → 目标卷' : '打包范围'}</strong><Mounts items={v.mounts} /></div>}
   </div>
@@ -122,6 +132,7 @@ export default function RecordView({ client, item: v, back, reload, restore, qui
           onClick={() => prepare(action)}>
           {factsTitle(v, action)}
         </Button>)}
+        {v.kind === 'export' && v.state === 'success' && v.packageId && <ArchiveDownload client={client} item={v} />}
         {restore && <Button type="primary" onClick={restore}>恢复到新主机</Button>}
         <Button disabled={busy} onClick={reload}>刷新状态</Button>
       </div>

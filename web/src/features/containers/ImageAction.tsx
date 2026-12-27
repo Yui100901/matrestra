@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Button, Input, Modal } from 'antd'
+import { Alert, Button, Input, Modal, Select } from 'antd'
 import type { Client } from '../../api/client'
 import type { ContainerHost, ContainerImage, ContainerOperation } from '../../api/generated'
 import { useAction } from '../../patterns/useAction'
@@ -8,7 +8,7 @@ import { Code, Hosts, kind, stage, target } from './Common'
 import s from '../../patterns/Fields.module.css'
 
 export type ImagePlan =
-  | { kind: 'tag' | 'remove' | 'export' | 'push'; image: ContainerImage; host: ContainerHost }
+  | { kind: 'tag' | 'untag' | 'deploy' | 'remove' | 'export' | 'push'; image: ContainerImage; host: ContainerHost }
   | { kind: 'pull'; host: ContainerHost; tag: string; manifest: string }
   | { kind: 'import'; source: ContainerOperation }
 
@@ -36,7 +36,11 @@ export default function ImageAction({ client, plan, hosts, close, open }: {
   const title = kind[plan.kind]!
   const local = plan.kind === 'tag'
   const remote = plan.kind === 'push'
-  const valid = local ? localPattern.test(tag.trim()) && !/^sha256:[0-9a-f]{64}$/.test(tag.trim()) && !image?.tags.includes(tag.trim())
+  const untag = plan.kind === 'untag'
+  const deploy = plan.kind === 'deploy'
+  const valid = deploy ? /^[a-zA-Z0-9][a-zA-Z0-9_.-]{1,119}$/.test(tag.trim()) && !/^[a-f0-9]{64}$/.test(tag.trim())
+    : untag ? !!image && image.tags.length > 1 && image.tags.includes(tag)
+    : local ? localPattern.test(tag.trim()) && !/^sha256:[0-9a-f]{64}$/.test(tag.trim()) && !image?.tags.includes(tag.trim())
     : !remote || tagPattern.test(tag.trim())
 
   function preview() {
@@ -44,8 +48,8 @@ export default function ImageAction({ client, plan, hosts, close, open }: {
     void run(async () => {
       const v = await client.call('containerPreview', {
         kind: plan.kind, target: target(host), reason: reason.trim() || '控制台 · ' + title,
-        containerId: '', packageId: source?.packageId ?? '', name: '', image: image?.id,
-        tag: plan.kind === 'pull' ? plan.tag : local || remote ? tag.trim() : undefined,
+        containerId: '', packageId: source?.packageId ?? '', name: deploy ? tag.trim() : '', image: image?.id,
+        tag: plan.kind === 'pull' ? plan.tag : local || remote || untag ? tag.trim() : undefined,
         manifest: plan.kind === 'pull' ? plan.manifest : undefined,
       })
       if (live.current) { close(); open(v.id) }
@@ -72,6 +76,17 @@ export default function ImageAction({ client, plan, hosts, close, open }: {
         {(remote || plan.kind === 'pull') && <div>镜像仓库 · {host.registry}</div>}
         {plan.kind === 'pull' && <><div>标签 · {plan.tag}</div><Code label="清单摘要" value={plan.manifest} /></>}
       </div>}
+      {untag && <div className={s.field}>移除哪个标签
+        <Select aria-label="选择移除的标签" placeholder="选择已有标签" disabled={busy} options={image?.tags.map(value => ({ value, label:value }))}
+          value={tag || undefined} onChange={v => { edit(v); clear() }} />
+        <span className={s.muted}>将保留其他标签和镜像内容。</span>
+      </div>}
+      {deploy && <>
+        <label className={s.field}>测试容器名
+          <Input value={tag} maxLength={120} placeholder="orders-test" disabled={busy} onChange={e => { edit(e.target.value); clear() }} />
+        </label>
+        <Alert type="info" title="仅用于隔离试运行" description="使用镜像默认入口和健康检查，镜像不能声明数据卷。根文件系统只读，无网络、挂载和端口映射，启动后最多等待 60 秒。" />
+      </>}
       {(local || remote) && <div className={s.field}>
         <label>{local ? '新镜像名称' : '仓库标签'}</label>
         <Input aria-label={local ? '新镜像名称' : '仓库标签'} value={tag} maxLength={local ? 255 : 128} disabled={busy}

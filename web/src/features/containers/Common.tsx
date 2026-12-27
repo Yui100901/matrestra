@@ -14,7 +14,7 @@ export const status: Record<string, string> = {
 export const kind: Record<string, string> = {
   start: '启动容器', stop: '停止容器', restart: '重启容器',
   capture: '应用打包', restore: '应用恢复', build: '构建镜像', push: '推送镜像', pull: '拉取镜像',
-  export: '导出镜像', import: '导入镜像', deploy: '部署测试容器',
+  tag: '添加镜像标签', untag: '移除镜像标签', remove: '删除镜像', export: '导出镜像', import: '导入镜像', deploy: '部署测试容器',
 }
 const states: Record<string, string> = {
   preview: '待确认', pending: '待独立审批', approved: '待申请人执行', rejected: '已驳回', withdrawn: '已撤回',

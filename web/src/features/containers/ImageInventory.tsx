@@ -48,6 +48,8 @@ function Detail({ host, page, open, prepare, registry, item, containers }: Pick<
     {page.canImage && <>
       <div className={s.actions}>
         <Button type="primary" onClick={() => prepare({ host, image: item, kind: 'tag' })}>添加标签</Button>
+        {item.tags.length > 1 && <Button onClick={() => prepare({ host, image: item, kind: 'untag' })}>移除标签</Button>}
+        {host.stage === 'test' && <Button onClick={() => prepare({ host, image: item, kind: 'deploy' })}>创建测试容器</Button>}
         <Button onClick={() => prepare({ host, image: item, kind: 'export' })}>导出镜像</Button>
         {host.stage === 'test' && (host.registryVersion > 0
           ? <Button onClick={() => prepare({ host, image: item, kind: 'push' })}>推送到仓库</Button>
