@@ -2,6 +2,7 @@ import { checkEntry } from './ai-entry.mjs'
 import { checkControls } from './ai-controls.mjs'
 import { checkApproval } from './ai-approval.mjs'
 import { checkProvider } from './ai-provider.mjs'
+import { checkSaves } from './ai-saves.mjs'
 import assert from 'node:assert/strict'
 import { copyFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -151,6 +152,7 @@ try {
     await checkControls(browser, tag)
   }
 
+  await checkSaves(browser, models)
   await checkEntry(browser)
   await checkProvider(browser, installed)
   await withHost('dist-ai', async (url, code) => {
