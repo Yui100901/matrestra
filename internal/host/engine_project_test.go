@@ -1,6 +1,8 @@
 package host
 
 import (
+	"context"
+	"database/sql"
 	"errors"
 	"testing"
 
@@ -35,6 +37,19 @@ func TestGraphProjectDirectory(t *testing.T) {
 	in.ProjectID = ""
 	if _, err = g.Save(editor, in); err != nil {
 		t.Fatal("legacy edit", err)
+	}
+	account, err := h.s.Me(editor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = h.db.Write(editor, func(ctx context.Context, tx *sql.Tx) error {
+		if err := g.CheckProjectScope(ctx, tx, account.Space.ID, v.ID, "unrelated"); !errors.Is(err, access.ErrDenied) {
+			t.Error("cross-project delivery accepted", err)
+		}
+		return g.CheckProjectScope(ctx, tx, account.Space.ID, v.ID, project.ProjectID)
+	})
+	if err != nil {
+		t.Fatal("same project", err)
 	}
 	for _, c := range []struct {
 		visible bool

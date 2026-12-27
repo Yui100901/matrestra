@@ -180,6 +180,21 @@ func checked(err error) error {
 	return err
 }
 
+// CheckProjectScope limits delivery steps to the graph's originating project.
+// Unassigned graphs predate this directory and may refer to different projects.
+// The caller must still authorize the actor, task and referenced resource.
+func (s *Service) CheckProjectScope(ctx context.Context, tx *sql.Tx, space, graph, project string) error {
+	var assigned string
+	err := tx.QueryRowContext(ctx, "SELECT project_id FROM engine_graphs WHERE space_id=? AND id=?", space, graph).Scan(&assigned)
+	if err != nil {
+		return checked(err)
+	}
+	if project == "" || assigned != "" && assigned != project {
+		return access.ErrDenied
+	}
+	return nil
+}
+
 func draft(ctx context.Context, tx *sql.Tx, space, id string) (api.GraphRecord, error) {
 	var d api.GraphRecord
 	var raw []byte
