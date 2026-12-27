@@ -195,6 +195,20 @@ func TestOpenPropertiesAndStreamResumption(t *testing.T) {
 	if p := view(); p.Quality != "good" || string(p.Value) != "0" || p.SampledAt != now || p.Stale {
 		t.Fatal("lost zero reading", p)
 	}
+	if err := c.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if p := view(); p.Quality != "missing" || p.Value != nil || !p.Stale || p.SampledAt != 0 {
+		t.Fatal("reading from previous connection", p)
+	}
+	advance(time.Second)
+	now = h.now.UnixMilli()
+	if _, err := c.ReportProperty(t.Context(), device.Observation{ID: rand.Text(), Key: "brightness", Value: json.RawMessage("35"), SampledAt: now, Sequence: 1, Quality: "good"}); err != nil {
+		t.Fatal(err)
+	}
+	if p := view(); p.Quality != "good" || string(p.Value) != "35" || p.SampledAt != now || p.Stale {
+		t.Fatal("new connection reading", p)
+	}
 	advance(16 * time.Second)
 	if p := view(); !p.Stale || p.SampledAt != now {
 		t.Fatal("expiry")

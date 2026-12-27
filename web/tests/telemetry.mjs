@@ -5,6 +5,7 @@ import { checkDeviceModules, deviceAssembly, eventually, registrarPoints, sensor
 
 import { subscriptionLifecycle } from './subscription-lifecycle.mjs'
 import { subscriptionStart } from './subscription-start.mjs'
+import { deviceRebind } from './device-rebind.mjs'
 import { alertResume } from './alert-resume.mjs'
 import { checkWindows } from './alert-window.mjs'
 import { unreadDevice, pendingDevices } from './device-overview.mjs'
@@ -346,6 +347,7 @@ try {
   }, run => run('setup-code'), tag, { devices: true })
   await subscriptionLifecycle(browser, tag)
   await alertResume(browser, tag)
+  await deviceRebind(browser, tag)
 } finally {
   await browser.close()
 }

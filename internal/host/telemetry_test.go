@@ -81,6 +81,9 @@ func TestHTTPSObservations(t *testing.T) {
 	if r := h.report(t, first, "current"); !r.Duplicate || saved.RecordID != r.RecordID {
 		t.Fatal("cross-session duplicate", r)
 	}
+	if v := h.field(t, "temperature"); v.Actual != nil {
+		t.Fatal("a cross-session replay became current", v)
+	}
 	h.report(t, h.value("temperature", "28", 1), "current")
 	if items, err := h.svc.History(h.viewer, api.ObservationsQuery{NodeID: h.node.ID}); err != nil || len(items.Items) != 8 {
 		t.Fatal("history", len(items.Items), err)
@@ -143,6 +146,21 @@ func TestHTTPSObservationConfirmationAndScope(t *testing.T) {
 	h.report(t, h.value("brightness", "60", 2), "current")
 	if !h.field(t, "brightness").Desired.Confirmed {
 		t.Fatal("new confirmation")
+	}
+	previous := h.field(t, "brightness").Actual
+	if err := h.client.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if v := h.field(t, "brightness"); v.Actual != nil || v.Desired == nil || v.Desired.Confirmed || v.Desired.ValueJSON != "60" {
+		t.Fatal("old session confirmed the target", v)
+	}
+	if page, err := h.svc.History(h.viewer, q); err != nil || len(page.Items) != 3 || page.Items[0].ID != previous.ID {
+		t.Fatal("previous reading missing from history", err)
+	}
+	h.advance(time.Second)
+	h.report(t, h.value("brightness", "60", 1), "current")
+	if v := h.field(t, "brightness"); v.Actual == nil || v.Actual.Generation <= previous.Generation || !v.Desired.Confirmed {
+		t.Fatal("new session confirmation", v)
 	}
 	h.advance(15 * time.Second)
 	if v := h.field(t, "brightness"); !v.Actual.Stale || v.Desired.Confirmed {
