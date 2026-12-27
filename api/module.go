@@ -17,7 +17,16 @@ type ModuleStatus struct {
 	Settings []string      `json:"settings"`
 	Checks   []ModuleCheck `json:"checks,omitempty"`
 }
+
+// ModuleConfiguration omits the count when the caller cannot see a
+// space-wide aggregate. A visible zero is different from a hidden count.
+type ModuleConfiguration struct {
+	Code  string `json:"code"`
+	Count *int   `json:"count,omitempty"`
+}
+
 type ModuleImpact struct {
+	Configurations []ModuleConfiguration `json:"configurations,omitempty"`
 	ModuleStatus
 	Enable      bool     `json:"enable"`
 	BlockedBy   []string `json:"blockedBy"`

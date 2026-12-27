@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, App } from 'antd'
+import { features } from '@features'
 import { type Client, reason } from '../../api/client'
 import type { ModuleImpact, ModuleStatus } from '../../api/generated'
 import { Details, Review } from '../../patterns/Review'
@@ -21,6 +22,7 @@ export function useModuleChange(client: Client, list: ModuleStatus[] | undefined
   const { message } = App.useApp()
   const [reviewed, setReviewed] = useState<Preview>()
   const plan = reviewed?.plan
+  const impact = plan && features.find(v => v.stopImpact?.module === plan.id)?.stopImpact
   const [busy, setBusy] = useState(false)
   const [expired, expire] = useState(false)
   const reading = useRef<AbortController | undefined>(undefined)
@@ -94,6 +96,14 @@ export function useModuleChange(client: Client, list: ModuleStatus[] | undefined
         ['端口', plan.ports.join('、') || '无'], ['配置', plan.settings.join('、') || '无'],
         ['依赖', plan.requires.map(moduleName).join('、') || '无'],
         ['所有空间在途', String(plan.outstanding)], ['所有空间等待处理', String(plan.waiting)]]} />
+      {plan.configurations?.length ? <Alert type="warning" showIcon title="将停用的配置 · 当前空间"
+        description={<>
+          {plan.configurations.map(item => <div key={item.code}>
+            {impact?.labels[item.code] ?? item.code}
+            {' · '}{item.count === undefined ? '无权查看总数' : item.count}
+          </div>)}
+          {impact && <div>{impact.note}</div>}
+        </>} /> : null}
       {plan.blockedBy.length > 0
         ? <Alert type="warning" showIcon title={'阻塞项 · ' + plan.blockedBy.join('、')}
           description={plan.blockedBy.map(id => blocker(plan, id)).join('')} />
