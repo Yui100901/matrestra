@@ -11,7 +11,7 @@ const route = '/console/grant-groups'
 
 // Hold all directory reads, including a real SSE reconnect that might
 // overtake the requested refresh. No membership change should be sent.
-async function checkEditDuringRead(page, writes) {
+async function checkEditDuringRead(page, writes, remove) {
   const path = '**/api/v1/iam/authorization'
   const edit = button(page, '编辑授权组'), cancel = button(page, '取消编辑')
   const preview = button(page, '预览组授权')
@@ -49,6 +49,25 @@ async function checkEditDuringRead(page, writes) {
     await page.unroute(path, hold)
   }
   await box(page, '组成员').waitFor()
+  // Keep a local change through a failed read without showing stale
+  // directory data or allowing the unverified draft to go to preview.
+  await choose(page, '组成员', remove)
+  await page.keyboard.press('Escape')
+  assert.ok(await preview.isEnabled())
+  const fail = route => route.fulfill({ status: 503, json: { code: 'unavailable' } })
+  await page.route(path, fail)
+  try {
+    await button(page, '刷新角色和范围').click()
+    await page.getByText(/权限目录读取失败，请重试或取消编辑/).waitFor()
+    assert.ok(await preview.isDisabled())
+    assert.equal(await box(page, '组成员').count(), 0)
+  } finally {
+    await page.unroute(path, fail)
+  }
+  await button(page, '重试').click()
+  await box(page, '组成员').waitFor()
+  assert.ok(await preview.isEnabled(), 'the local member change survived the failed read')
+  await noOverflow(page)
   await cancel.click()
   assert.ok(await focused())
   assert.equal(writes.length, before)
@@ -271,7 +290,7 @@ export async function checkGroupDevice(browser) {
     await click('编辑授权组')
     await click('取消编辑')
     assert.ok(await button(page, '编辑授权组').evaluate(el => document.activeElement === el))
-    await checkEditDuringRead(page, writes)
+    await checkEditDuringRead(page, writes, people[1])
     await page.goBack()
     await button(page, title).waitFor()
     assert.equal(await filter.inputValue(), '两人')
