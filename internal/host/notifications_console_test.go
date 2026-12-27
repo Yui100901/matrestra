@@ -38,6 +38,11 @@ func (m consoleMailbox) Send(ctx context.Context, settings api.SMTP, secret []by
 		}
 	}
 	if msg.Kind == "test" {
+		// The first explicit test fails before acceptance. Only the operator's
+		// manual retry may send the same message again and lose its receipt.
+		if len(m.lab.sent) == 2 {
+			return transport.Rejected
+		}
 		return transport.Unknown
 	}
 	return result
@@ -101,8 +106,9 @@ func TestNotificationConsole(t *testing.T) {
 	if err != nil {
 		t.Fatalf("console %s: %v\n%s", tag, err, output)
 	}
-	if len(h.sent) != 2 || h.sent[0].Kind != "verify" || h.sent[0].To != "operator@example.org" || h.sent[1].Kind != "test" || h.sent[1].To != "operator@example.org" {
-		t.Fatal("expected one verification and one test message, no replay")
+	if len(h.sent) != 3 || h.sent[0].Kind != "verify" || h.sent[0].To != "operator@example.org" ||
+		h.sent[1].Kind != "test" || h.sent[1].To != "operator@example.org" || h.sent[1].ID == "" || h.sent[2] != h.sent[1] {
+		t.Fatal("expected one verification and one test with a single manual retry of the original message")
 	}
 	h.latest(t, h.sender, "confirmed")
 }

@@ -35,6 +35,8 @@ try {
   await acknowledge(page, '/email/verify-review')
   await text(page, '验证邮件已排队，请查收或查看投递记录').waitFor()
   await field(page, '邮箱验证码').waitFor()
+  await cancel('取消邮箱验证', 'o***@example.org')
+  assert.ok((await api(page, url, 'notifications/email')).pendingUntil > 0)
   await field(page, '邮箱验证码').fill(readFileSync(0, 'utf8'))
   await button(page, '验证邮箱').click()
   await text(page, '已验证邮箱，请选择通知偏好').waitFor()
@@ -43,11 +45,28 @@ try {
   await button(page, '向本人发送测试邮件').click()
   await acknowledge(page, '/email/verify-review')
   await text(page, '测试邮件已排队，请查看投递记录').waitFor()
-  for (let i = 0; i < 60; i++) {
-    if (!['queued', 'sending'].includes((await history())[0].state)) break
-    await delay(200)
+  async function result(expected) {
+    for (let i = 0; i < 60; i++) {
+      const [latest] = await history()
+      if (!['queued', 'sending'].includes(latest.state)) {
+        assert.equal(latest.state, expected)
+        return latest
+      }
+      await delay(200)
+    }
+    assert.fail('Timed out waiting for the local SMTP peer')
   }
-  assert.equal((await history())[0].state, 'unknown')
+  const failed = await result('failed')
+  assert.equal(failed.attempts, 1)
+  await button(page, '刷新投递').click()
+  await cancel('重试投递', '仅本人当时验证的邮箱')
+  assert.deepEqual((await history())[0], failed)
+  await button(page, '重试投递').click()
+  const retry = await settledDialog(page)
+  await text(retry, failed.id).waitFor()
+  await text(retry, '原邮件重新排队').waitFor()
+  await acknowledge(page, '/reconcile/review')
+  assert.equal((await result('unknown')).id, failed.id)
   await button(page, '刷新投递').click()
   await button(page, '核实已送达').waitFor()
   assert.equal(await button(page, '重试投递').count(), 0)
@@ -58,7 +77,7 @@ try {
   await acknowledge(page, '/reconcile/review')
   await text(page, '已核实送达').waitFor()
   const entries = await history()
-  assert.deepEqual(entries.map(v => [v.kind, v.state, v.attempts]), [['test', 'confirmed', 1], ['verify', 'sent', 1]])
+  assert.deepEqual(entries.map(v => [v.kind, v.state, v.attempts]), [['test', 'confirmed', 2], ['verify', 'sent', 1]])
   assert.equal(JSON.stringify(entries).includes('@'), false)
   assert.equal((await page.content()).includes('operator@example.org'), false)
   await cancel('解除绑定', 'o***@example.org')

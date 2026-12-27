@@ -185,6 +185,24 @@ func TestNotificationRecipientImpact(t *testing.T) {
 	if _, err = s.Preferences(actor, remove); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("unlink replay", err)
 	}
+	// With no verified destination, removal cancels only the pending request.
+	h.now = h.now.Add(time.Minute)
+	pendingCode := h.request(t, actor, "pending-only@example.org")
+	pending, err := s.Profile(actor)
+	if err != nil || pending.Verified || pending.PendingUntil == 0 {
+		t.Fatal("expected only a pending address", err)
+	}
+	ack, err = s.ReviewEmail(actor, api.EmailReview{Action: "remove", Revision: pending.Revision})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel := api.EmailPreferences{Revision: pending.Revision, Remove: true, Token: ack.Token}
+	if after, err := s.Preferences(actor, cancel); err != nil || after.Verified || after.PendingUntil != 0 {
+		t.Fatal("cancel pending address", err)
+	}
+	if _, err := s.VerifyEmail(actor, api.EmailVerify{Code: pendingCode}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("cancelled code accepted", err)
+	}
 	var count int
 	if err := h.db.Read().QueryRow(`SELECT count(*) FROM audit_records
  WHERE action='confirmation.issue' AND target LIKE 'notifications.%' AND outcome='ok'`).Scan(&count); err != nil || count != 1 {
