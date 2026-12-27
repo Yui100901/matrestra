@@ -52,7 +52,9 @@ export async function checkNodeDirectory(browser, capture) {
     for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: 844 })
       await page.goto(url + '/console/nodes')
-      await button(page, '机房 · 14').click()
+      if (width <= 680) await choose(page, '筛选分组', '机房 · 14', '机房')
+      else await button(page, '机房 · 14').click()
+      await text(page, '机房 · 14 个节点').waitFor()
       await noOverflow(page)
       await row(nodes[0]).waitFor()
       assert.ok((await row(nodes[0]).boundingBox()).y < 810, 'first node should be visible without scrolling')
@@ -141,6 +143,44 @@ export async function checkNodeDirectory(browser, capture) {
     await text(page, '已删除分组 预留组 · 修订 2').waitFor()
     assert.equal((await call('nodes/groups')).length, 1)
     assert.equal((await call('nodes')).length, 14)
+    const long = '直营店办公网络机房'.repeat(4)
+    const extras = []
+    for (let i = 0; i < 2; i++) {
+      const group = { name: long, members: [], retired: false }
+      extras.push(await call('nodes/groups/save', { group, requestId: crypto.randomUUID(), token: '' }))
+    }
+    await page.setViewportSize({ width: 320, height: 840 })
+    await page.goto(url + '/console/nodes')
+    const label = long + ' · 0 · ' + extras[1].id
+    await choose(page, '筛选分组', label, long)
+    await text(page, long + ' · 0 个节点').waitFor()
+    assert.equal(new URL(page.url()).searchParams.get('group'), extras[1].id)
+    for (const width of [390, 1440, 320]) {
+      await page.setViewportSize({ width, height: 844 })
+      await text(page, long + ' · 0 个节点').waitFor()
+      assert.equal(new URL(page.url()).searchParams.get('group'), extras[1].id)
+      await noOverflow(page)
+    }
+    await choose(page, '筛选分组', '全部 · 14', '')
+    await text(page, '匹配 14 台 · 第 1 / 2 页').waitFor()
+    await page.goto(url + '/console/nodes?group=missing')
+    await text(page, '分组已删除或不在当前可见范围内').waitFor()
+    assert.equal(await page.locator('[data-list-row]').count(), 0)
+    await noOverflow(page)
+    // Raw names are unique but the custom name overlaps a generated label.
+    const aliases = []
+    for (const name of ['服务器', '服务器（自定义）']) {
+      aliases.push(await call('nodes/types/publish', { definition: {
+        kind: 'device', name, schema: { properties: [], actions: [], events: [] },
+      } }))
+    }
+    await page.goto(url + '/console/nodes?register=1')
+    for (const t of aliases) {
+      const label = '服务器（自定义） · ' + t.id + ' · 版本 1'
+      await choose(page, '选择节点类型', label, '')
+      await text(page, '设备 · ' + label).waitFor()
+      await noOverflow(page)
+    }
     assert.deepEqual(errors, [])
     await Promise.all([admin.close(), page.close()])
     console.log('Node filters, page two, focus across reload, scoped history, groups, snapshots and retirement passed at 320/390/1440')

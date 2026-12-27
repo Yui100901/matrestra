@@ -13,6 +13,7 @@ import { has } from '../inventory/labels'
 import ServerCard, { addresses, type Sort } from './ServerCard'
 import ServerDetail from './ServerDetail'
 import ServerEditor from './ServerEditor'
+import GroupFilter from '../inventory/GroupFilter'
 import { GroupEditor, ServerGroups, type Membership } from './ServerGroups'
 import s from '../../patterns/Fields.module.css'
 import css from './Servers.module.css'
@@ -80,7 +81,8 @@ export default function Servers(context: Context) {
     return v && v.nodeRevision === n.revision ? v : undefined
   }
   const keyword = term.trim().toLocaleLowerCase()
-  const matches = list.filter(v => (!groupId || lookup.get(v.id)?.some(g => g.id === groupId)) &&
+  const ungrouped = groupId === 'none' && seeGroups && !!teams.data
+  const matches = list.filter(v => (!groupId || (ungrouped ? !lookup.has(v.id) : lookup.get(v.id)?.some(g => g.id === groupId))) &&
     (!access || keyOf(statusOf(v)) === access) &&
     [v.name, v.id, addresses(v), v.profile.description, ...v.profile.tags].join(' ').toLocaleLowerCase().includes(keyword))
   if (metric) matches.sort((a, b) => (statusOf(b)?.usage?.[metric] ?? -1) - (statusOf(a)?.usage?.[metric] ?? -1))
@@ -148,9 +150,9 @@ export default function Servers(context: Context) {
           <div className={css.toolbar}>
             <Input allowClear aria-label="搜索服务器" className={css.search} prefix={<SearchOutlined />} value={term}
               placeholder="名称、IP、标签或说明" onChange={e => search(e.target.value)} />
-            {seeGroups && <Select className={css.filter} aria-label="筛选服务器分组" allowClear showSearch={{ optionFilterProp:'label' }}
-              placeholder="全部分组" value={group?.id} onChange={v => filter('group', v)}
-              options={groups.map(g => ({ value:g.id, label:g.name + ' · ' + g.members.length }))} />}
+            {seeGroups && teams.data && <GroupFilter className={css.filter} label="筛选服务器分组"
+              count={list.length} ungrouped={list.filter(v => !lookup.has(v.id)).length}
+              groups={groups} selected={groupId} change={v => filter('group', v)} />}
             {seeSSH && <>
               <Select className={css.filter} aria-label="按 SSH 状态筛选" allowClear placeholder="全部接入状态" value={access || undefined}
                 onChange={v => filter('access', v)} options={[
@@ -185,7 +187,12 @@ export default function Servers(context: Context) {
             {picked.some(id => !matches.some(v => v.id === id)) && !blocked &&
               <div className={css.info}>含筛选范围外的服务器。所选目标为 {picked.map(id => list.find(v => v.id === id)?.name).join('、')}</div>}
           </div>}
-          {groupId && teams.data && !group && <Alert type="warning" title="此分组不可用，请重新选择。" />}
+          {group && <div className={css.info}>
+            <strong>{group.name} · {group.members.length} 台服务器</strong>
+            {groups.some(g => g.id !== group.id && g.name === group.name) && <div>分组编号 {group.id}</div>}
+          </div>}
+          {ungrouped && <div className={s.muted}>未分组只按当前可见的服务器分组判断。</div>}
+          {groupId && !ungrouped && (!seeGroups || teams.data) && !group && <Alert type="warning" title="此分组不可用，请重新选择。" />}
           {!matches.length && !failure && <Alert type="info" showIcon
             title={filtered ? '没有匹配的服务器' : '还没有服务器'}
             description={filtered ? '请检查搜索条件或分组成员。' : create ? '点击「接入服务器」，填写名称和主机地址。' : '请联系管理员分配可见的服务器。'} />}

@@ -10,7 +10,7 @@ import { useQuery } from '../../patterns/useQuery'
 import { Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
 import EndpointFields from './EndpointFields'
-import { has, kinds, typeTitle } from './labels'
+import { has, kinds, typeNames } from './labels'
 import { Contract } from './Schema'
 import TypeEditor, { blankType, mayDefine, useTypeEditor } from './TypeEditor'
 import s from '../../patterns/Fields.module.css'
@@ -22,7 +22,6 @@ function fresh(ref?: TypeRef): NodeChange {
   return { action: 'create', id: '', revision: 0, name: '', typeId: ref?.id ?? '', version: ref?.version ?? 0, endpoints: [] }
 }
 const versionKey = (t: TypeRef) => t.id + '/' + t.version
-const label = (t: NodeType) => typeTitle(t) + ' · 版本 ' + t.version
 
 export default function RegisterNode({ client, account, intake: { kind, same }, close, saved }: Pick<Context, 'client' | 'account'> & {
   intake: Intake; close: (refresh: boolean) => void; saved: (node: Node, more: boolean) => void
@@ -40,6 +39,8 @@ export default function RegisterNode({ client, account, intake: { kind, same }, 
   const [message, note] = useState('')
   const name = useRef<InputRef>(null)
   const nextEntry = useRef(false)
+  const title = typeNames(catalog)
+  const label = (t: NodeType) => title(t) + ' · 版本 ' + t.version
   const canDefine = mayDefine(account)
   const canRead = has(account, 'nodes.read')
   const latest = catalog?.find(t => t.id === draft.typeId)
@@ -146,7 +147,8 @@ export default function RegisterNode({ client, account, intake: { kind, same }, 
         <label className={s.field}>节点名称<Input ref={name} aria-label="节点名称" maxLength={80} value={draft.name}
           onChange={e => edit({ ...draft, name: e.target.value })} /></label>
         <label className={s.field}>节点类型<Select aria-label="选择节点类型" value={latest ? selectedKey : undefined}
-          loading={!catalog && busy} disabled={!catalog?.length}
+          loading={!catalog && busy} disabled={!catalog?.length} virtual={false}
+          optionRender={item => <span style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{item.label}</span>}
           placeholder={!catalog ? busy ? '正在读取类型' : '请刷新类型' : catalog.length ? '选择已发布的类型' : '请先发布类型'}
           options={[...(previous ? [{ value: selectedKey, label: type ? label(type) : '原选版本 ' + draft.version, disabled: true }] : []),
             ...(catalog ?? []).map(t => ({ value: versionKey(t), label: label(t) }))]}
