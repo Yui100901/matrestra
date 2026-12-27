@@ -27,6 +27,13 @@ export async function registeredRuns(page, url, selected, recent, additional, ch
       assert.equal(new URL(original.url()).searchParams.get('graph'), run.object)
       assert.equal(new URL(original.url()).searchParams.get('run'), run.id)
       await identifier(original, run.id).first().waitFor()
+      await original.getByRole('link', { name: '查看运行日志' }).click()
+      await original.getByRole('group', { name: '日志源 ' + name, exact: true }).waitFor()
+      assert.equal(new URL(original.url()).searchParams.get('run'), run.id)
+      assert.equal(await original.getByRole('group', { name: /^日志源 / }).count(), 1)
+      await original.goBack()
+      await text(original, '运行结果 · 成功').waitFor()
+      await identifier(original, run.id).first().waitFor()
     } finally { await original.close() }
   }
   await noOverflow(page)
