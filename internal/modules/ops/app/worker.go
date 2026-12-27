@@ -12,6 +12,7 @@ import (
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/ops/domain"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/remote/preflight"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
@@ -106,6 +107,15 @@ func (s *Service) perform(ctx context.Context, j work.Job, r run, i int) (api.Op
 	out, err := s.Invoke(call, Call{Actor: r.Frozen.Actor, Target: r.Frozen.Hosts[i], Definition: r.Frozen.Change.Definition, Before: r.Frozen.Targets[i].Before}, guard)
 	result.DurationMs = max(1, time.Since(started).Milliseconds())
 	switch {
+	case preflight.Code(err) != "":
+		// No job bytes were sent. A transport error after the handshake
+		// remains unknown and must be reconciled by a human.
+		result.Status, result.Exit, result.Retryable = "blocked", -1, false
+		if preflight.Code(err) == "executor_platform" {
+			result.Stderr = "未找到适用于目标机系统和架构的运维执行器，请核对安装包。"
+		} else {
+			result.Stderr = "运维执行器校验或启动失败，请检查基础命令和临时目录执行权限。"
+		}
 	case err != nil || call.Err() != nil:
 		result.Status = "unknown"
 	case out.Status == "blocked":

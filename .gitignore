@@ -35,3 +35,4 @@ web/dist-lab-*/
 web/test-results/
 *.tsbuildinfo
 /internal/modules/delivery/runner/payload/*.gz
+/internal/platform/remote/operations/payload/*.gz

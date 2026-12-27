@@ -12,32 +12,33 @@ import (
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/ssh/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
-	"github.com/Yui100901/matrestra/internal/platform/remote"
 	"golang.org/x/crypto/ssh"
 )
 
-func (r *sshLab) helper(program string, request, result any) error {
-	return r.withFixture(func(client *ssh.Client) error { return remote.Python(client, program, request, result) })
+func (r *sshLab) readFixture(program string, args ...string) (string, error) {
+	var result string
+	err := r.withFixture(func(client *ssh.Client) error {
+		var err error
+		result, err = fixtureOutput(client, program, args...)
+		return err
+	})
+	return result, err
 }
 
 // Fixed test commands only. Pass fixture names as data, never as shell source.
-func (r *sshLab) readFixture(program string, args ...string) (string, error) {
-	var data []byte
+func fixtureOutput(client *ssh.Client, program string, args ...string) (string, error) {
 	for _, arg := range args {
 		if strings.ContainsAny(arg, "\r\n") {
 			return "", errors.New("invalid fixture argument")
 		}
 	}
-	err := r.withFixture(func(client *ssh.Client) error {
-		session, err := client.NewSession()
-		if err != nil {
-			return err
-		}
-		defer session.Close()
-		session.Stdin = strings.NewReader(strings.Join(args, "\n") + "\n")
-		data, err = session.Output("set -eu\n" + program)
-		return err
-	})
+	session, err := client.NewSession()
+	if err != nil {
+		return "", err
+	}
+	defer session.Close()
+	session.Stdin = strings.NewReader(strings.Join(args, "\n") + "\n")
+	data, err := session.Output("set -eu\n" + program)
 	return string(data), err
 }
 

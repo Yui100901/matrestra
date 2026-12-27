@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bufio"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"io"
 	"strings"
 	"time"
@@ -55,4 +58,28 @@ func (f *fixture) operation(ch ssh.Channel) {
 	}
 	_ = json.NewEncoder(ch).Encode(result)
 	_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{0}))
+}
+
+// Consume and verify the program framing only. Never write or execute the
+// received bytes. The controller waits for this reply before sending JSON.
+func acceptProgram(ch ssh.Channel) bool {
+	if _, err := fmt.Fprintln(ch, "matrestra-v1 Linux x86_64"); err != nil {
+		return false
+	}
+	r := bufio.NewReader(ch)
+	header, err := r.ReadSlice('\n')
+	if err != nil {
+		return false
+	}
+	var size int64
+	var digest, arch, mode string
+	if _, err = fmt.Sscan(string(header), &size, &digest, &arch, &mode); err != nil || size <= 0 || size > 16<<20 || arch != "amd64" || mode != "ops" {
+		return false
+	}
+	sum := sha256.New()
+	if _, err = io.CopyN(sum, r, size); err != nil || fmt.Sprintf("%x", sum.Sum(nil)) != digest {
+		return false
+	}
+	_, err = fmt.Fprintln(ch, "matrestra-v1 amd64 ops")
+	return err == nil
 }

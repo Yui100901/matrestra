@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Yui100901/matrestra/internal/platform/remote"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -43,9 +44,11 @@ func (f *fixture) session(c ssh.NewChannel) {
 			_ = r.Reply(false, nil)
 			return
 		}
-		if strings.HasPrefix(req.Command, "python3 -I -c '") && strings.Contains(req.Command, "The management process supplies arguments.") {
+		if req.Command == remote.Bootstrap() {
 			_ = r.Reply(true, nil)
-			f.operation(ch)
+			if acceptProgram(ch) {
+				f.operation(ch)
+			}
 			return
 		}
 		if !strings.HasPrefix(req.Command, "# matrestra-linux-info-v1\n") {

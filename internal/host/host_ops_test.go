@@ -75,26 +75,28 @@ func TestOptInHostOps(t *testing.T) {
 	r := setupSSHFeatures(t, addr, os.Getenv("MATRESTRA_TEST_SSH_USER"), os.Getenv("MATRESTRA_TEST_SSH_PASSWORD"), []module.Bundle{services.Bundle, logs.Bundle, ops.Bundle}, "ssh.use", "ops.read", "ops.command", "ops.file_read", "ops.file_write")
 	r.observe(t, os.Getenv("MATRESTRA_TEST_SSH_PIN"))
 	r.applySSH(t, api.SSHChange{Action: "trust", Identity: r.binding.Observed})
-	const script = `import os, json, sys, tempfile, re
-root,action=json.load(sys.stdin)
-if action=="init":
-    root=tempfile.mkdtemp(dir="/tmp",prefix="matrestra-ops-")
-if not re.fullmatch(r"/tmp/matrestra-ops-[a-z0-9_]+",root) or os.path.realpath(root)!=root:
-    raise ValueError()
-if action=="init":
-    os.symlink("/dev/null",root+"/link")
-if action=="edit":
-    with open(root+"/demo.txt","w") as f:
-        f.write("external")
-if action=="remove":
-    for name in ("demo.txt","link"):
-        item=root+"/"+name
-        if os.path.lexists(item):
-            os.unlink(item)
-    os.rmdir(root)
-print(json.dumps(root))`
+	const script = `umask 077
+IFS= read -r root
+IFS= read -r action
+if [ "$action" = init ]; then root=$(mktemp -d /tmp/matrestra-ops-XXXXXXXXXX); fi
+case "$root" in /tmp/matrestra-ops-??????????) ;; *) exit 1 ;; esac
+case "${root##*/}" in *[!a-zA-Z0-9_-]*) exit 1 ;; esac
+test -d "$root" && test ! -L "$root" || exit 1
+case "$action" in
+    init) ln -s /dev/null "$root/link" ;;
+    edit) test ! -L "$root/demo.txt"; printf external >"$root/demo.txt" ;;
+    remove) rm -f "$root/demo.txt" "$root/link"; rmdir "$root" ;;
+    *) exit 1 ;;
+esac
+printf %s "$root"`
 	var root string
-	fixture := func(action string) error { return r.helper(script, []string{root, action}, &root) }
+	fixture := func(action string) error {
+		v, err := r.readFixture(script, root, action)
+		if err == nil {
+			root = v
+		}
+		return err
+	}
 	if err := fixture("init"); err != nil {
 		t.Fatal(err)
 	}
