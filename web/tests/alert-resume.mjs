@@ -28,20 +28,42 @@ export async function alertResume(browser, tag) {
     const subscription = () => api(reader, url, 'events/subscriptions', {})
     const all = async () => (await api(author, url, 'events/feed', { nodeId, field })).items
     const mine = async () => (await api(reader, url, 'events/feed', { all: true, mine: true })).items
-    const preview = () => api(admin, url, 'modules/events/preview', { enable: false })
+    const pending = async actor => {
+      const page = await api(actor, url, 'events/recovery', { offset: 0 })
+      assert.equal(page.more, false)
+      return page.items
+    }
+    const preview = async () => {
+      const plan = await api(admin, url, 'modules/events/preview', { enable: false })
+      // A module administrator without business grants must not learn counts.
+      assert.deepEqual(plan.configurations, [{ code: 'event_windows' }, { code: 'event_subscriptions' }])
+      assert.equal(JSON.stringify(plan).includes(owner.id), false)
+      assert.equal(JSON.stringify(plan).includes(nodeId), false)
+      return plan
+    }
+    const rejectStale = async plan => {
+      assert.ok(plan.token && !plan.outstanding && !plan.waiting)
+      await api(admin, url, 'modules/apply', { token: plan.token }, 409)
+    }
     const policy = { ...scope, key: 'brightness', enabled: true, seconds: 1, above: 90, below: 70, revision: 0 }
     await api(author, url, 'events/window', { ...policy, above: 100 }, 400)
     await api(author, url, 'events/window', { ...policy, below: 0 }, 400)
-    const { policy: original } = await api(author, url, 'events/window', policy)
-    const before = await api(reader, url, 'events/follow', { ...scope, field, enabled: true, revision: 0 })
     const other = await api(author, url, 'events/window', { ...policy, key: 'temperature' })
-    const manual = await api(author, url, 'events/window', { ...other.policy, enabled: false })
     const removed = await api(reader, url, 'events/follow', { ...scope, field: 'property.temperature', enabled: true, revision: 0 })
+
+    // Keep exactly one active policy and one subscription at each apply.
+    // Changing either target or just the threshold must invalidate the plan.
+    const oldWindow = await preview()
+    const manual = await api(author, url, 'events/window', { ...other.policy, enabled: false })
+    const lowerThreshold = await api(author, url, 'events/window', { ...policy, above: 89 })
+    await rejectStale(oldWindow)
+    const oldThreshold = await preview()
+    const { policy: original } = await api(author, url, 'events/window', { ...lowerThreshold.policy, above: 90 })
+    await rejectStale(oldThreshold)
+    const oldFollow = await preview()
     await api(reader, url, 'events/follow', { ...removed, enabled: false })
-    const plan = await preview()
-    assert.ok(plan.token)
-    assert.equal(JSON.stringify(plan).includes(owner.id), false)
-    assert.equal(JSON.stringify(plan).includes(nodeId), false)
+    const before = await api(reader, url, 'events/follow', { ...scope, field, enabled: true, revision: 0 })
+    await rejectStale(oldFollow)
     assert.deepEqual((await board()).policy, original)
     assert.equal((await subscription()).active, 1)
 
@@ -69,6 +91,10 @@ export async function alertResume(browser, tag) {
     assert.equal(links.active, 0)
     assert.equal(links.items[0].state, 'paused')
     assert.equal(links.items[0].follow.field, field)
+    const target = { name: lamp.node.name, currentRevision: lamp.node.revision }
+    const personal = [{ ...target, follow: links.items[0].follow }]
+    assert.deepEqual(await pending(author), [{ ...target, window: paused.policy }])
+    assert.deepEqual(await pending(reader), personal)
     assert.deepEqual(await mine(), [first])
     assert.equal(first.valueJson, '', 'the personal feed omits raw readings')
     assert.deepEqual(await all(), [{ ...first, valueJson: '95' }])
@@ -80,6 +106,8 @@ export async function alertResume(browser, tag) {
     await api(author, url, 'events/follow', { ...links.items[0].follow, enabled: true }, 403)
     const resumed = await api(author, url, 'events/window', { ...paused.policy, enabled: true })
     assert.equal(resumed.state, 'waiting')
+    assert.deepEqual(await pending(author), [])
+    assert.deepEqual(await pending(reader), personal)
     assert.equal((await subscription()).active, 0)
     await lamp.report('brightness', 98)
     const [skipped] = await eventually(all, list => list.length === 2, 'window alone should record the next alarm')
@@ -93,6 +121,7 @@ export async function alertResume(browser, tag) {
     await noOverflow(reader)
     await button(dialog, '恢复本人订阅').click()
     await text(reader, '1 项有效订阅').waitFor()
+    assert.deepEqual(await pending(reader), [])
     assert.deepEqual(await mine(), [first])
     await lamp.report('brightness', 70)
     assert.equal((await board()).active, true)
@@ -110,6 +139,6 @@ export async function alertResume(browser, tag) {
     await api(reader, url, 'events/subscriptions', {}, 403)
     await api(reader, url, 'events/feed', { all: true, mine: true }, 403)
     await Promise.all([admin.close(), author.close(), reader.close()])
-    console.log(tag, 'alarm stop, restart, separate policy and owner restoration, no backfill, revocation passed')
+    console.log(tag, 'stale stop plans, restart, independent recovery from policy and inbox, no backfill, revocation passed')
   }, run => run('setup-code'), tag, { devices: true })
 }
