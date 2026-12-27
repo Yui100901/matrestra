@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Yui100901/matrestra/internal/modules/ops/runner"
 	"github.com/Yui100901/matrestra/internal/platform/remote"
 	"golang.org/x/crypto/ssh"
 )
@@ -22,7 +23,7 @@ type fixture struct {
 	config                     atomic.Pointer[ssh.ServerConfig]
 	mode                       atomic.Value
 	collections                atomic.Int32
-	commands                   atomic.Int32
+	commands, uploads          atomic.Int32
 	deny, stall                atomic.Bool
 	attempts, channels, probes atomic.Int32
 }
@@ -44,7 +45,13 @@ func (f *fixture) session(c ssh.NewChannel) {
 			_ = r.Reply(false, nil)
 			return
 		}
+		if req.Command == runner.Diagnostic().Command() {
+			_ = r.Reply(true, nil)
+			f.diagnostic(ch)
+			return
+		}
 		if req.Command == remote.Bootstrap() {
+			f.uploads.Add(1)
 			_ = r.Reply(true, nil)
 			if acceptProgram(ch) {
 				f.operation(ch)
@@ -187,7 +194,7 @@ func main() {
 		}
 		if err := out.Encode(map[string]any{
 			"port": listener.Addr().(*net.TCPAddr).Port, "pin": pin, "attempts": f.attempts.Load(),
-			"channels": f.channels.Load(), "probes": f.probes.Load(), "collections": f.collections.Load(), "commands": f.commands.Load(),
+			"channels": f.channels.Load(), "probes": f.probes.Load(), "collections": f.collections.Load(), "commands": f.commands.Load(), "uploads": f.uploads.Load(),
 		}); err != nil {
 			return
 		}

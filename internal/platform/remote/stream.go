@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"strings"
 	"sync"
 
 	"github.com/Yui100901/matrestra/internal/platform/remote/preflight"
@@ -24,11 +23,9 @@ var ErrRemote = errors.New("remote helper unavailable")
 //go:embed bootstrap.sh
 var bootstrap string
 
-// Bootstrap returns the only program accepted by the entry point. The target
+// Bootstrap returns the fixed program for Go executors. The target
 // may use a non-POSIX login shell, so explicitly select /bin/sh.
-func Bootstrap() string {
-	return "/bin/sh -c '" + strings.ReplaceAll(bootstrap, "'", "'\"'\"'") + "'"
-}
+func Bootstrap() string { return shell(bootstrap) }
 
 func archFor(header string) string {
 	switch header {

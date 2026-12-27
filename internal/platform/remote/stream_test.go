@@ -24,6 +24,18 @@ import (
 // code. Both directions exceed an SSH window, forcing real backpressure.
 func echo(t *testing.T, status uint32, cached bool) Session {
 	t.Helper()
+	return loopback(t, Bootstrap(), func(ch ssh.Channel) {
+		if !fixtureHandshake(ch, cached) {
+			return
+		}
+		_, _ = io.Copy(ch, ch)
+		_ = ch.CloseWrite()
+		_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{status}))
+	})
+}
+
+func loopback(t *testing.T, command string, serve func(ssh.Channel)) Session {
+	t.Helper()
 	_, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -67,19 +79,14 @@ func echo(t *testing.T, status uint32, cached bool) Session {
 			return
 		}
 		var arg struct{ Command string }
-		if ssh.Unmarshal(exec.Payload, &arg) != nil || arg.Command != Bootstrap() {
+		if ssh.Unmarshal(exec.Payload, &arg) != nil || arg.Command != command {
 			_ = exec.Reply(false, nil)
 			return
 		}
 		if err := exec.Reply(true, nil); err != nil {
 			return
 		}
-		if !fixtureHandshake(ch, cached) {
-			return
-		}
-		_, _ = io.Copy(ch, ch)
-		_ = ch.CloseWrite()
-		_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{status}))
+		serve(ch)
 	}()
 	c, err := ssh.Dial("tcp", l.Addr().String(), &ssh.ClientConfig{User: "fixture", HostKeyCallback: ssh.FixedHostKey(key.PublicKey()), Timeout: 5 * time.Second})
 	if err != nil {
