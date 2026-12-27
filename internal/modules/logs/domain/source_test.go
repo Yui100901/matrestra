@@ -62,3 +62,16 @@ func TestTaskTargetAndCollectorConsent(t *testing.T) {
 		}
 	}
 }
+
+func TestContainerNameSelector(t *testing.T) {
+	src := api.LogSource{Name: "web", Kind: "container", Target: "deploy", Selector: "name:orders.front-1"}
+	if !Valid(src) {
+		t.Error("explicit name rejected")
+	}
+	for _, bad := range []string{"name:", "name:--all", "name:foo?args", "name:foo/../bar", "name:" + strings.Repeat("a", 121)} {
+		src.Selector = bad
+		if Valid(src) {
+			t.Error(bad)
+		}
+	}
+}

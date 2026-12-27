@@ -123,3 +123,68 @@ func TestLogIdentityAndGrant(t *testing.T) {
 		t.Fatal("read with missing grant or invalid id", read.Load())
 	}
 }
+
+func TestLogByNameFollowsRecreationOnlyBetweenReads(t *testing.T) {
+	const name = "web-prod"
+	first, second := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	var generation atomic.Int32
+	var churn, collision atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := first
+		if generation.Load() != 0 {
+			id = second
+		}
+		switch r.URL.Path {
+		case "/v1.48/info":
+			fmt.Fprint(w, `{"ID":"pinned","OSType":"linux","Architecture":"amd64"}`)
+		case "/v1.48/containers/" + name + "/json":
+			actual := "/" + name
+			if collision.Load() {
+				actual += "2"
+			}
+			fmt.Fprintf(w, `{"Id":%q,"Name":%q,"Config":{"Tty":true},"HostConfig":{"LogConfig":{"Type":"json-file"}}}`, id, actual)
+		case "/v1.48/containers/" + id + "/logs":
+			if r.URL.Query().Get("tail") != "64" {
+				t.Error("cursor crossed instances", r.URL.RawQuery)
+			}
+			if churn.Load() {
+				generation.Store(0)
+			}
+			fmt.Fprintln(w, logStamp, id)
+		default:
+			t.Error(r.URL.Path)
+			w.WriteHeader(500)
+		}
+	}))
+	defer server.Close()
+	c, err := Open(t.Context(), "/run/test.sock", func(ctx context.Context, network, path string) (net.Conn, error) {
+		return new(net.Dialer).DialContext(ctx, "tcp", server.Listener.Addr().String())
+	}, Identity{ID: "pinned", Platform: "linux/amd64"}, func(context.Context) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	for _, selector := range []string{"name:", "name:--all", "name:app/logs", "name:bad?query", "app"} {
+		if ValidLogSelector(selector) {
+			t.Fatal(selector)
+		}
+	}
+	var cursor LogPosition
+	for i, want := range []string{first, second} {
+		generation.Store(int32(i))
+		p, err := c.Logs(t.Context(), "name:"+name, cursor)
+		if err != nil || p.Next.Epoch != want || len(p.Lines) != 1 || p.Lines[0].Text != want {
+			t.Fatal("wrong instance", p, err)
+		}
+		cursor = p.Next
+	}
+	collision.Store(true)
+	if p, err := c.Logs(t.Context(), "name:"+name, LogPosition{}); err == nil || len(p.Lines) > 0 {
+		t.Fatal("prefix accepted")
+	}
+	collision.Store(false)
+	churn.Store(true)
+	if p, err := c.Logs(t.Context(), "name:"+name, LogPosition{}); err == nil || len(p.Lines) > 0 {
+		t.Fatal("unstable instance returned logs")
+	}
+}
