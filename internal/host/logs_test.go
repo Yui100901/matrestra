@@ -224,3 +224,98 @@ func TestLogSourceDraftAndCollectorImpact(t *testing.T) {
 	h.now = h.now.Add(24 * time.Hour)
 	denied(editor, v, "", access.ErrSession)
 }
+
+// Real source authorization, subscriptions and database. Only the upstream
+// reader is controlled. Never save upstream error strings or log contents.
+func TestLogSourceCollectionStatus(t *testing.T) {
+	h := featureFixture(t, catalog.Bundle, services.Bundle, logs.Bundle)
+	_, owner, ownerRole := h.operator(t, "collector", "services.read", "logs.read", "logs.create", "logs.collect", "logs.manage")
+	_, reader, _ := h.operator(t, "reader", "logs.read", "services.read")
+	_, limited, _ := h.operator(t, "limited", "logs.read")
+	var remoteErr error
+	reads := 0
+	s := &stream.Service{Runtime: h.runtime(), Providers: map[string]stream.Adapter{"service": stream.Stored(h.runtime(), "services",
+		func(_ context.Context, _ *sql.Tx, _ string, v api.LogSource) (access.ObjectCheck, error) {
+			return access.ObjectCheck{Point: "services.read", Target: service.Scope(v.Target)}, nil
+		},
+		func(context.Context, *sql.Tx, string, string, contract.Cursor) (contract.Batch, error) {
+			reads++
+			return contract.Batch{}, remoteErr
+		})}}
+	save := func(v api.LogSource) api.LogSource {
+		t.Helper()
+		review, err := s.Review(owner, api.LogReview{Source: v})
+		if err != nil {
+			t.Fatal(err)
+		}
+		updated, err := s.Apply(owner, api.LogApply{Source: v, Token: review.Token})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return updated
+	}
+	v := save(api.LogSource{Name: "sample", Target: "example", Kind: "service", Enabled: true})
+	state := func(want string, attempt, success int64) {
+		t.Helper()
+		list, err := s.List(reader)
+		if err != nil || len(list.Items) != 1 {
+			t.Fatal("source list", err)
+		}
+		item := list.Items[0]
+		if item.CollectionState != want || item.AttemptedAt != attempt || item.CollectedAt != success {
+			t.Fatal(want, item)
+		}
+		if hidden, err := s.List(limited); err != nil || len(hidden.Items) != 0 {
+			t.Fatal("missing target right", err)
+		}
+	}
+	state("pending", 0, 0)
+	cur, err := s.Open(reader, api.LogRequest{LogRef: v.LogRef, Position: "tail"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state("pending", 0, 0)
+	if reads != 0 {
+		t.Fatal("list or open triggered collection")
+	}
+	poll := func() {
+		t.Helper()
+		_, err := s.Poll(reader, cur)
+		if !errors.Is(err, remoteErr) {
+			t.Fatal("poll", err)
+		}
+	}
+	poll()
+	first := h.now.UnixMilli()
+	state("ok", first, first)
+	h.now = h.now.Add(100 * time.Millisecond)
+	poll()
+	if reads != 1 {
+		t.Fatal("cache missed")
+	}
+	state("ok", first, first)
+	for i, problem := range []error{stream.ErrOffline, errors.New("private provider response")} {
+		remoteErr = problem
+		h.now = h.now.Add(2 * time.Second)
+		poll()
+		state([]string{"offline", "failed"}[i], h.now.UnixMilli(), first)
+	}
+	remoteErr = nil
+	h.now = h.now.Add(2 * time.Second)
+	poll()
+	latest := h.now.UnixMilli()
+	if err := s.Close(reader, cur); err != nil {
+		t.Fatal(err)
+	}
+	state("ok", latest, latest)
+	v.Enabled = false
+	v = save(v)
+	state("disabled", 0, 0)
+	v.Enabled = true
+	save(v)
+	state("pending", 0, 0)
+	if err := h.s.Withdraw(h.admin, withdraw(ownerRole)); err != nil {
+		t.Fatal(err)
+	}
+	state("denied", 0, 0)
+}

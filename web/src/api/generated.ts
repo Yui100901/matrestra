@@ -1482,6 +1482,9 @@ export interface LogSummary {
   selector: string;
   enabled: boolean;
   notifyCollector?: boolean;
+  collectionState: string;
+  attemptedAt?: number;
+  collectedAt?: number;
   canFilter: boolean;
   canExport: boolean;
   canManage: boolean;

@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"golang.org/x/crypto/ssh"
 
 	"github.com/Yui100901/matrestra/api"
@@ -16,6 +17,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/logs/reader"
 	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/contract"
 	sshcontract "github.com/Yui100901/matrestra/internal/modules/ssh/contract"
+	"github.com/Yui100901/matrestra/internal/modules/ssh/transport"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
@@ -56,6 +58,9 @@ func attachHostLogs(ctx context.Context, s *logs.Service, init startup) error {
 				b, err = reader.Host(client, c.Source, cur)
 				return err
 			})
+			if errors.Is(err, transport.ErrNetwork) || errors.Is(err, context.DeadlineExceeded) {
+				return contract.Batch{}, logs.ErrOffline
+			}
 			return b, err
 		}}
 	s.Providers["file"], s.Providers["journal"] = p, p

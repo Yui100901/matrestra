@@ -13,6 +13,9 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
+// ErrOffline is set only when a provider could not reach its target.
+var ErrOffline = errors.New("log target unavailable")
+
 func (s *Service) live(ctx context.Context, tx *sql.Tx, space, id string) (Collection, error) {
 	c, err := get(ctx, tx, space, id)
 	if err != nil {
@@ -115,6 +118,8 @@ func (s *Service) read(ctx context.Context, in api.LogCursor, mode string) (api.
 	if export {
 		action = "logs.export"
 	}
+	var sampledAt int64
+	var outcome string
 	validate := func(deliver bool) error {
 		return s.Run(ctx, action, "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 			live := s.pool.find(s.Bus.Now(), in.Token, a)
@@ -129,6 +134,14 @@ func (s *Service) read(ctx context.Context, in api.LogCursor, mode string) (api.
 			stamp, err := s.viewer(ctx, tx, c, sub.filter != "", export)
 			if err != nil || stamp != sub.stamp {
 				return access.ErrDenied
+			}
+			if outcome != "" {
+				_, err = tx.ExecContext(ctx, `UPDATE log_sources SET attempted_at=?1,collection_state=?2,
+ collected_at=CASE WHEN ?2='ok' THEN ?1 ELSE collected_at END
+ WHERE space_id=?3 AND id=?4 AND revision=?5 AND attempted_at<=?1`, sampledAt, outcome, a.Space, c.Source.ID, c.Source.Revision)
+				if err != nil {
+					return err
+				}
 			}
 			if deliver {
 				page, err = s.pool.page(sub, in, export)
@@ -146,7 +159,10 @@ func (s *Service) read(ctx context.Context, in api.LogCursor, mode string) (api.
 	if err == nil {
 		w := sub.window
 		c := w.collection
-		err = s.pool.pull(ctx, s.Bus.Now(), w, func(ctx context.Context, cur contract.Cursor) (contract.Batch, error) {
+		started := s.Bus.Now()
+		attempted := false
+		err = s.pool.pull(ctx, started, w, func(ctx context.Context, cur contract.Cursor) (contract.Batch, error) {
+			attempted = true
 			return s.Providers[c.Source.Kind].Read(ctx, c, cur, func(ctx context.Context, tx *sql.Tx) error {
 				live, err := s.live(ctx, tx, c.Actor.Space, c.Source.ID)
 				if err != nil || c != live {
@@ -155,9 +171,26 @@ func (s *Service) read(ctx context.Context, in api.LogCursor, mode string) (api.
 				return s.collectible(ctx, tx, c)
 			})
 		})
+		// The pulling reader owns the measurement. Waiting subscribers and
+		// cached pages do not write. Recheck authority on failure as well.
+		if attempted && !errors.Is(err, access.ErrDenied) && !errors.Is(err, context.Canceled) {
+			sampledAt = started.UnixMilli()
+			switch {
+			case err == nil:
+				outcome = "ok"
+			case errors.Is(err, ErrOffline):
+				outcome = "offline"
+			default:
+				outcome = "failed"
+			}
+		}
 	}
 	if err == nil {
 		err = validate(true)
+	} else if outcome != "" {
+		if recheck := validate(false); recheck != nil {
+			err = recheck
+		}
 	}
 	if err != nil {
 		if sub != nil && errors.Is(err, access.ErrDenied) && !export {
