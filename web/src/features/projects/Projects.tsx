@@ -56,14 +56,15 @@ export default function Projects(props: Context) {
 
 function ProjectWorkspace(props: Context & { onDelete: () => void }) {
   const { client } = props
-  const { params, links, navigate, replaceQuery, returnPath, localReturn } = useNavigation()
+  const { params, links, navigate, replaceQuery, returnPath, returnFromProjectList, localReturn } = useNavigation()
   const source = params.getAll('from').length === 1 && params.get('from')
   const back = links.find(v => source === 'scenes' && v.id === source)
-  const fromList = returnPath === '/console/projects' && !back
+  const fromList = returnFromProjectList && !back
+  const internal = returnPath === '/console/projects' && !back
   useEffect(() => {
-    if (fromList) localReturn(true)
+    if (internal) localReturn(true)
     return () => localReturn(false)
-  }, [fromList, localReturn])
+  }, [internal, localReturn])
   const [pinned] = useProjectTarget()
   const grants = useRead(client, 'capabilities')
   const query = useQuery(client, 'projectDetail', { id: pinned ?? '' }, !!pinned)
@@ -207,7 +208,10 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
               aria-current={key === active ? 'page' : undefined} onClick={event => {
                 if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
                 event.preventDefault()
-                if (key !== active || invalid || (panel && panel !== key) || params.has('chain')) switchTo(key, invalid ? '' : env)
+                if (key !== active || invalid || (panel && panel !== key) || params.has('chain')) {
+                  if (tab === 'delivery' && Object.hasOwn(quick, key)) navigate(event.currentTarget.getAttribute('href')!)
+                  else switchTo(key, invalid ? '' : env)
+                }
               }}>{icons[key as keyof typeof icons]}<span>{label}</span></a>
           ))}
         </nav>

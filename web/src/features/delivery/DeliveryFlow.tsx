@@ -1,7 +1,6 @@
 import { lazy, type ReactNode } from 'react'
 import { Alert, Button, Tabs } from 'antd'
 import type { Project } from '../../api/generated'
-import { requestLeave } from '../../patterns/useDraft'
 import { useNavigation } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import { LoadState } from '../../ui'
@@ -24,7 +23,7 @@ const deploy = { artifacts: '产物台账', deploy: '跨机部署' }
 
 export default function DeliveryFlow(props: Context & { project: Project; embedded?: boolean }) {
   const { client, project } = props
-  const { params, replaceQuery } = useNavigation()
+  const { params, navigate } = useNavigation()
   const { data, error, reload } = useQuery(client, 'deliveryOverview', { projectId: project.id, accessOnly: true })
   const panel = deliveryPanel(params)
   if (error) return <Alert type="warning" title="当前项目的交付信息不可用，请核对项目和权限。"
@@ -37,12 +36,12 @@ export default function DeliveryFlow(props: Context & { project: Project; embedd
     (inDeploy || panel === 'migrations' || panel === 'services') && artifacts ||
     panel === 'releases' && data.canReadReleases
   function open(key: string) {
-    requestLeave(() => replaceQuery(q => {
-      for (const name of [...q.keys()]) {
-        if (!['project', 'tab', 'environment', 'from'].includes(name)) q.delete(name)
-      }
-      q.set('panel', key)
-    }))
+    const q = new URLSearchParams(params)
+    for (const name of [...q.keys()]) {
+      if (!['project', 'tab', 'environment', 'from'].includes(name)) q.delete(name)
+    }
+    q.set('panel', key)
+    navigate('/console/projects?' + q)
   }
   if (!available) return <Alert type="warning" title={!panel ? '交付链接不明确，请重新选择任务。' :
     '当前项目未授权此项交付任务，请核对项目和权限。'} />
