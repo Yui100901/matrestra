@@ -206,19 +206,16 @@ func (s *Service) Feed(ctx context.Context, q api.FeedQuery) (api.EventPage, err
 			return access.ErrInvalid
 		}
 		for _, id := range q.EventIDs {
-			if id == "" || len(id) > 80 {
+			if id == "" || len(id) > 80 || strings.ContainsAny(id, "\r\n") {
 				return access.ErrInvalid
 			}
 		}
-		ids, err := json.Marshal(q.EventIDs)
-		if err != nil {
-			return access.ErrInvalid
-		}
+		ids := "\n" + strings.Join(q.EventIDs, "\n") + "\n"
 		if q.All {
 			if !q.Mine || q.NodeID != "" || q.Field != "" {
 				return access.ErrInvalid
 			}
-			return s.subscribed(ctx, tx, a, q, &out)
+			return s.subscribed(ctx, tx, a, q, ids, &out)
 		}
 		n, err := s.Resolve(ctx, tx, a.Space, q.NodeID)
 		if err != nil {
@@ -230,8 +227,8 @@ func (s *Service) Feed(ctx context.Context, q api.FeedQuery) (api.EventPage, err
 		rows, err := tx.QueryContext(ctx, `SELECT f.seq,f.body FROM event_feed f
  WHERE f.space_id=? AND f.node_id=? AND f.field=? AND (?=0 OR f.seq<?)
  AND (?=0 OR EXISTS(SELECT 1 FROM event_deliveries d WHERE d.space_id=f.space_id AND d.event_id=f.id AND d.member_id=?))
- AND (?=0 OR f.id IN (SELECT value FROM json_each(?)))
- ORDER BY f.seq DESC LIMIT 51`, a.Space, n.ID, q.Field, q.Before, q.Before, q.Mine, a.Member, len(q.EventIDs), string(ids))
+ AND (?=0 OR instr(?,char(10)||f.id||char(10))>0)
+ ORDER BY f.seq DESC LIMIT 51`, a.Space, n.ID, q.Field, q.Before, q.Before, q.Mine, a.Member, len(q.EventIDs), ids)
 		if err != nil {
 			return err
 		}

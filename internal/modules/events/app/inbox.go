@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"math"
 	"strings"
@@ -99,12 +98,8 @@ func (s *Service) MySubscriptions(ctx context.Context, q api.SubscriptionQuery) 
 
 // The historical delivery itself grants no access. Recheck the field before
 // returning a cursor or even indicating that a filter excluded events.
-func (s *Service) subscribed(ctx context.Context, tx *sql.Tx, a access.Subject, q api.FeedQuery, out *api.EventPage) error {
+func (s *Service) subscribed(ctx context.Context, tx *sql.Tx, a access.Subject, q api.FeedQuery, ids string, out *api.EventPage) error {
 	visible, err := s.subscriptionScope(ctx, tx, a.Space)
-	if err != nil {
-		return err
-	}
-	ids, err := json.Marshal(q.EventIDs)
 	if err != nil {
 		return err
 	}
@@ -116,8 +111,8 @@ func (s *Service) subscribed(ctx context.Context, tx *sql.Tx, a access.Subject, 
  CASE WHEN ? AND f.kind='event' THEN NULL ELSE f.body END
  FROM event_deliveries d JOIN event_feed f ON f.seq=d.event_seq AND f.space_id=d.space_id AND f.id=d.event_id
  WHERE d.space_id=? AND d.member_id=? AND d.event_seq<=?
- AND (?=0 OR d.event_id IN (SELECT value FROM json_each(?)))
- ORDER BY d.event_seq DESC`, q.AlertsOnly, a.Space, a.Member, last, len(q.EventIDs), string(ids))
+ AND (?=0 OR instr(?,char(10)||d.event_id||char(10))>0)
+ ORDER BY d.event_seq DESC`, q.AlertsOnly, a.Space, a.Member, last, len(q.EventIDs), ids)
 	if err != nil {
 		return err
 	}

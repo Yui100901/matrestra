@@ -18,15 +18,17 @@ const eventLimit = 100
 
 // History and timers never follow an endpoint or identity through a rebind.
 func clearMetrics(ctx context.Context, tx *sql.Tx, space, id string) error {
-	for _, query := range []string{
-		"DELETE FROM ssh_inspections WHERE space_id=? AND node_id=?",
-		"DELETE FROM ssh_metric_policies WHERE space_id=? AND node_id=?",
-		"DELETE FROM ssh_metric_samples WHERE space_id=? AND node_id=?",
-		"DELETE FROM ssh_metric_events WHERE space_id=? AND node_id=?",
-	} {
-		if _, err := tx.ExecContext(ctx, query, space, id); err != nil {
-			return err
-		}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM ssh_inspections WHERE space_id=? AND node_id=?", space, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM ssh_metric_policies WHERE space_id=? AND node_id=?", space, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM ssh_metric_samples WHERE space_id=? AND node_id=?", space, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM ssh_metric_events WHERE space_id=? AND node_id=?", space, id); err != nil {
+		return err
 	}
 	return nil
 }
