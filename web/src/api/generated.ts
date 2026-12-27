@@ -2011,6 +2011,7 @@ export interface GraphRecord {
   versions: Array<GraphVersion>;
 }
 export interface SaveGraph {
+  requestId?: string;
   id: string;
   name: string;
   revision: number;
