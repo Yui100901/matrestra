@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -10,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/ops/domain/constraints"
 	"github.com/Yui100901/matrestra/internal/platform/calendar"
 	"github.com/Yui100901/matrestra/internal/platform/sanitize"
 )
@@ -20,20 +20,11 @@ const (
 	MaxConcurrent = 4
 )
 
-var ID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$`)
+var ID = constraints.ID
 var digest = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-func Relative(p string) bool {
-	if len(p) > 200 || path.IsAbs(p) || path.Clean(p) != p {
-		return false
-	}
-	for _, part := range strings.Split(p, "/") {
-		if !ID.MatchString(part) {
-			return false
-		}
-	}
-	return true
-}
+func Relative(p string) bool { return constraints.Relative(p) }
+
 func clean(body string) bool {
 	if len(body) > 16384 || !utf8.ValidString(body) {
 		return false

@@ -22,7 +22,8 @@ function docker(args, input) {
 }
 async function host() {
   const id = docker(['run', '--rm', '-d', '--pull=never', '--label', 'matrestra.pilot=ops', '-p', '127.0.0.1::22',
-    image, 'sh', '-ec', `install -d -o ci -g ci /var/lib/matrestra/ops
+    image, 'sh', '-ec', `for bin in python python3 go; do if command -v "$bin"; then exit 1; fi; done
+      install -d -o ci -g ci /var/lib/matrestra/ops
       ssh-keygen -q -t ed25519 -N '' -f /etc/ssh/ssh_host_ed25519_key
       exec /usr/sbin/sshd -D -e -o PermitRootLogin=no -o AllowUsers=ci -o DisableForwarding=yes \
         -o PasswordAuthentication=yes -o UsePAM=no -o HostKey=/etc/ssh/ssh_host_ed25519_key`])

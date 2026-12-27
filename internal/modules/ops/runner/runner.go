@@ -4,24 +4,19 @@ package runner
 
 import (
 	"crypto/sha256"
-	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"maps"
-	"path"
 	"slices"
-	"strings"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/ops/app"
-	"github.com/Yui100901/matrestra/internal/modules/ops/domain"
+	"github.com/Yui100901/matrestra/internal/modules/ops/domain/constraints"
+	"github.com/Yui100901/matrestra/internal/modules/ops/wire"
 	"github.com/Yui100901/matrestra/internal/platform/remote"
-	"golang.org/x/crypto/ssh"
+	"github.com/Yui100901/matrestra/internal/platform/remote/operations"
 )
-
-//go:embed invoke.py
-var program string
 
 type Config struct {
 	Root      string
@@ -38,7 +33,7 @@ func New(root, extra string, lifecycle bool) (Config, error) {
 		"uptime": {"/usr/bin/uptime"}, "kernel": {"/usr/bin/uname", "-sr"}, "disk": {"/usr/bin/df", "-Pk", "/"},
 	}}
 	invalid := errors.New("invalid operations policy")
-	if path.Clean(root) != root || !strings.HasPrefix(root, "/") || !domain.Relative(strings.TrimPrefix(root, "/")) || strings.Count(root, "/") < 2 {
+	if !constraints.ValidRoot(root) {
 		return c, invalid
 	}
 	if extra != "" && !c.extend(extra) {
@@ -52,17 +47,15 @@ func (c Config) Version() string {
 	digest := sha256.Sum256(raw)
 	return hex.EncodeToString(digest[:])
 }
-func (c Config) Invoke(client *ssh.Client, call app.Call) (api.OpsResult, error) {
+func (c Config) Invoke(client remote.Session, call app.Call) (api.OpsResult, error) {
 	d := call.Definition
-	request := struct {
-		Kind, Root, Path, Content, Expected, Baseline string
-		Check                                         bool
-		Args                                          []string
-		Timeout                                       int
-	}{d.Kind, c.Root, d.Path, d.Content, call.Before, d.Baseline, call.Check, nil, 8}
+	request := wire.Request{
+		Kind: d.Kind, Root: c.Root, Path: d.Path, Content: d.Content, Expected: call.Before,
+		Baseline: d.Baseline, Check: call.Check, Timeout: 8,
+	}
 	switch d.Kind {
 	case "read", "write":
-		if !domain.Relative(d.Path) {
+		if !constraints.Relative(d.Path) {
 			return api.OpsResult{}, remote.ErrRemote
 		}
 	case "command":
@@ -83,6 +76,6 @@ func (c Config) Invoke(client *ssh.Client, call app.Call) (api.OpsResult, error)
 		return api.OpsResult{}, remote.ErrRemote
 	}
 	var result api.OpsResult
-	err := remote.Python(client, program, request, &result)
+	err := operations.Invoke(client, "ops", request, &result)
 	return result, err
 }

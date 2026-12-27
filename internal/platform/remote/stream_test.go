@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
@@ -21,7 +22,7 @@ import (
 
 // A one-use loopback SSH subsystem echoes stdin instead of executing any
 // code. Both directions exceed an SSH window, forcing real backpressure.
-func echo(t *testing.T, status uint32) *ssh.Client {
+func echo(t *testing.T, status uint32) Session {
 	t.Helper()
 	_, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -85,7 +86,7 @@ func echo(t *testing.T, status uint32) *ssh.Client {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { c.Close() })
-	return c
+	return Session{Client: c, Recheck: func() error { return nil }}
 }
 
 func mockBundle() *Bundle {
@@ -148,6 +149,24 @@ func TestRunnerStream(t *testing.T) {
 		})
 		if !errors.Is(err, tc.want) {
 			t.Fatal(tc, err)
+		}
+	}
+}
+
+func TestRecheckBeforeSendingInput(t *testing.T) {
+	revoked := errors.New("permission changed")
+	for _, err := range []error{revoked, context.Canceled} {
+		c := echo(t, 0)
+		checked := 0
+		c.Recheck = func() error { checked++; return err }
+		input := strings.NewReader("confidential input")
+		before := input.Len()
+		got := mockBundle().Stream(c, "build", input, func(io.Reader) error {
+			t.Fatal("attempted to read a job response")
+			return nil
+		})
+		if !errors.Is(got, err) || checked != 1 || input.Len() != before {
+			t.Fatal("sent revoked input", got, checked)
 		}
 	}
 }

@@ -4,7 +4,7 @@
 
 ## 预备条件
 
-- 先按 [SSH 接入](ssh.md) 核对指纹。每一台目标都需要 `nodes.read`、`ssh.read`、`ssh.use`、`vault.use` 和本人名下绑定到连接端点的有效版本。使用最小权限的远端 Linux 账户并安装 Python 3。手选主机的公钥指纹冲突时拒绝预览。分组展开时先去重并显示保留项。
+- 先按 [SSH 接入](ssh.md) 核对指纹。每一台目标都需要 `nodes.read`、`ssh.read`、`ssh.use`、`vault.use` 和本人名下绑定到连接端点的有效版本。使用最小权限的远端 Linux 账户，按[执行器说明](executors.md)检查系统工具和临时目录。控制端包内已含运维执行器，目标机无需安装 Python 或 Go。手选主机的公钥指纹冲突时拒绝预览。分组展开时先去重并显示保留项。
 - 目标范围为节点权限坐标。查看历史用 `ops.read`。另按实际操作授予 `ops.command`、`ops.file_read`、`ops.file_write`、`ops.lifecycle`。定时计划需要 `ops.schedule`，核对未知结果需要 `ops.reconcile`，结束旧版暂停项需要 `ops.retire`。
 - 命令使用服务端固定参数列表。内置 `uptime`、`disk`、`kernel`。运维管理员可以通过 `MATRESTRA_OPS_COMMANDS` 增补从名称到固定参数数组的 JSON 映射，如 `{"clock":["/usr/bin/date","-u"]}`。可执行文件必须用绝对路径。不要配置交互解释器、凭据或长时间运行的命令。平台不接收任意追加参数。退出 75 表示明确的暂时失败。
 - 文件相对路径从 `/var/lib/matrestra/ops` 起算。可用 `MATRESTRA_OPS_ROOT` 设定专用目录，预先创建、限定系统权限。拒绝越界路径、符号和硬链接。只接受 16 KiB 以内的普通非敏感 UTF-8 文本。写入经目录互斥、摘要复查、同目录临时文件和原子替换，替换后的文件属于操作账户，权限为 0600。预检后的外部修改会阻断旧写入。可指定基线 SHA-256，读取时对比，写入时强制匹配。
@@ -107,9 +107,17 @@
 需要带本地 Docker 套接字的 Linux、Go、Node.js 24.13+ 和 Chromium。仅使用专为测试构建的镜像。在仓库根目录执行以下命令。
 
 ```sh
+go generate ./internal/host
 docker build -t matrestra-pilot:batch3 - < testdata/acceptance/p4/Dockerfile
 (cd web && npm ci && npm run build:ops && MATRESTRA_TEST_OPS_IMAGE=matrestra-pilot:batch3 node tests/pilot-ops.mjs)
 go test -race -tags ops ./internal/host -run '^TestOps' -count=1
+```
+
+可在本地隔离 SSH 容器中复验文件日志、journal 续读、运维及授权诊断。脚本从本机 Docker 套接字启动一次性容器，使用随机回环端口与一次性登录信息。测试容器用 `systemd-journal-remote` 写入合成记录，查询走真实 `journalctl`。实际主机无需安装该导入工具。
+
+```sh
+docker build --target journal -t matrestra-pilot:journal - < testdata/acceptance/p4/Dockerfile
+bash tools/pilot-host.sh
 ```
 
 [浏览器演练](../web/tests/pilot-ops.mjs)使用五个临时容器、独立 SSH 主机密钥与随机回环端口，结束后停止并清理容器。四台执行、一台模拟生产保护。10 个组成员中排除非服务器、无配置、未核验、凭据停用、受保护和重复别名各 1 个。实际调整顺序后按 `1 / 2 / 1`、阈值 2 保存和执行。四台均仅尝试一次，回读与容器内文件 SHA-256 均为 `793a1848a220def6b0cd5708f02870b39c80b50ec28b831977f19c279e8ffcc9`。直接预检生产写入返回 403，文件不存在。改组后旧方案返回 409，历史顺序不变。独立[故障注入测试](../internal/host/ops_group_test.go)覆盖超限、并发峰值、未知停批、撤销复核、清单篡改和过期计划。

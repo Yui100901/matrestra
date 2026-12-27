@@ -20,7 +20,6 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/ssh/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/module"
-	"github.com/Yui100901/matrestra/internal/platform/remote"
 )
 
 // Explicit opt-in. Only creates and removes files in a new private directory.
@@ -60,35 +59,33 @@ func TestOptInHostLogs(t *testing.T) {
 	if err := s.Close(r.actor, journal); err != nil {
 		t.Fatal(err)
 	}
-	const script = `import os, sys, json, tempfile, re
-root, action = json.load(sys.stdin)
-if action == "init":
-    root = tempfile.mkdtemp(prefix="matrestra-log-", dir="/var/log")
-if not re.fullmatch(r"/var/log/matrestra-log-[a-z0-9_]+",root) or os.path.realpath(root)!=root:
-    raise ValueError()
-name = os.path.join(root,"app.log")
-if action == "remove":
-    for entry in ("app.log","previous.log"):
-        path = os.path.join(root,entry)
-        if os.path.isfile(path):
-            os.unlink(path)
-    os.rmdir(root)
-elif action == "init":
-    with open(name,"x") as f:
-        f.write("first\npassword=unsafe\n")
-elif action in ("event1", "event2"):
-    import subprocess
-    subprocess.run(["systemd-run", "--quiet", "--wait", "--collect",
-                    "--unit", os.path.basename(root)+".service",
-                    "/usr/bin/printf", "test-"+action+"\\n"], check=True)
-elif action == "rotate":
-    os.rename(name,os.path.join(root,"previous.log"))
-    with open(name,"x") as f:
-        f.write("second\n")
-elif action == "truncate":
-    with open(name,"w") as f:
-        f.write("ok\n")
-print(json.dumps(root))`
+	const script = `umask 077
+IFS= read -r root
+IFS= read -r action
+IFS= read -r journal_fixture
+if [ "$action" = init ]; then root=$(mktemp -d /var/log/matrestra-log-XXXXXXXXXX); fi
+case "$root" in /var/log/matrestra-log-??????????) ;; *) exit 1 ;; esac
+case "${root##*/}" in *[!a-zA-Z0-9_-]*) exit 1 ;; esac
+test -d "$root" && test ! -L "$root" || exit 1
+name="$root/app.log"
+test ! -L "$name"
+case "$action" in
+    init) set -C; printf 'first\npassword=unsafe\n' >"$name" ;;
+    event1|event2)
+        unit="${root##*/}.service"
+        if [ "$journal_fixture" = 1 ]; then
+            # Isolated container without a service manager. Import two
+            # records for the real journalctl to read by unit and cursor.
+            /usr/local/bin/matrestra-test-journal "$unit" "$action"
+        else
+            systemd-run --quiet --wait --collect --unit "$unit" /usr/bin/printf "test-$action\n"
+        fi ;;
+    rotate) mv "$name" "$root/previous.log"; set -C; printf 'second\n' >"$name" ;;
+    truncate) printf 'ok\n' >"$name" ;;
+    remove) rm -f "$name" "$root/previous.log"; rmdir "$root" ;;
+    *) exit 1 ;;
+esac
+printf %s "$root"`
 	var root string
 	fixture := func(action string) error {
 		var target contract.Target
@@ -107,7 +104,11 @@ print(json.dumps(root))`
 		return r.svc.Connect(ctx, actor, target, func(ctx context.Context, tx *sql.Tx) error {
 			return s.Background(ctx, tx, actor, "logs.collect", api.Scope{Project: "logs", Environment: "file", Node: r.binding.NodeID, Object: "fixture"})
 		}, func(client *ssh.Client) error {
-			return remote.Python(client, script, []string{root, action}, &root)
+			value, err := fixtureOutput(client, script, root, action, os.Getenv("MATRESTRA_TEST_SSH_JOURNAL_FIXTURE"))
+			if err == nil {
+				root = value
+			}
+			return err
 		})
 	}
 	if err := fixture("init"); err != nil {

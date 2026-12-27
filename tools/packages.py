@@ -40,7 +40,8 @@ def check(package, tag, expected, archive=None):
         image = bin_path.read_bytes()
         if any(dep.endswith("/tools/executors/pack") for dep in linked):
             raise RuntimeError(f"{package}: linked a build tool into the controller")
-        for module, folder in (("delivery", "internal/modules/delivery/runner/payload"),):
+        for module, folder in (("delivery", "internal/modules/delivery/runner/payload"),
+                               ("ops", "internal/platform/remote/operations/payload")):
             payloads = sorted((ROOT / folder).glob("*.gz"))
             if module in expected and not payloads:
                 raise RuntimeError(f"{package}: run go generate ./internal/host before packaging")

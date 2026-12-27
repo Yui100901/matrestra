@@ -27,3 +27,10 @@ type Batch struct {
 	Notice string
 	More   bool
 }
+
+// HostRequest contains only an authorized host selector and a private
+// checkpoint. The SSH target never receives a browser cursor or identity.
+type HostRequest struct {
+	Kind, Selector string
+	Cursor         Cursor
+}

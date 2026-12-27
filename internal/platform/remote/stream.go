@@ -124,10 +124,21 @@ func (b *Bundle) start(action string, in io.Writer, out *bufio.Reader) error {
 	return nil
 }
 
+// Session couples the host-key-checked connection to the application's live
+// guard. Transferring a program may take time. A role, node binding, task or
+// credential may no longer be valid when the target announces readiness.
+type Session struct {
+	Client  *ssh.Client
+	Recheck func() error
+}
+
 // Stream releases a single job only after checksum verification and a
 // mode-specific ready message. An interrupted operation is never resent.
-func (b *Bundle) Stream(c *ssh.Client, action string, input io.Reader, receive func(io.Reader) error) error {
-	session, err := c.NewSession()
+func (b *Bundle) Stream(c Session, action string, input io.Reader, receive func(io.Reader) error) error {
+	if c.Client == nil || c.Recheck == nil {
+		return ErrRemote
+	}
+	session, err := c.Client.NewSession()
 	if err != nil {
 		return ErrRemote
 	}
@@ -145,7 +156,10 @@ func (b *Bundle) Stream(c *ssh.Client, action string, input io.Reader, receive f
 		return preflight.ErrBootstrap
 	}
 	out := bufio.NewReader(stdout)
-	if err = b.start(action, stdin, out); err != nil {
+	if err = b.start(action, stdin, out); err == nil {
+		err = c.Recheck()
+	}
+	if err != nil {
 		_ = stdin.Close()
 		_ = session.Close()
 		_ = session.Wait()

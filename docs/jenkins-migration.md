@@ -53,10 +53,11 @@
 
 在专用 Linux amd64 测试机准备本地 Docker、Bash、Python 3 与 requests、Git、curl、OpenSSL、ssh-keygen。Docker 仅用于建立一次性测试环境，文件交付模块不依赖 Docker 或 AI。须能使用脚本声明的镜像、构建 Debian SSH 测试镜像并访问内部桥接网络。不要在已有 Jenkins 主目录安装初始化脚本。
 
-从仓库根目录分别编译两个测试程序。只以管理员权限运行隔离环境脚本。
+Python 和 requests 仅用于测试驱动机的 Jenkins 与 Gitea 夹具。隔离 SSH 目标机无需安装 Python 或 Go。先准备[目标机执行器](executors.md)，从仓库根目录分别编译两个测试程序。只以管理员权限运行隔离环境脚本。
 
 ```bash
 mkdir -p out
+go generate ./internal/host
 for tag in delivery complete; do
   CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go test -c -trimpath -tags "$tag" \
     -ldflags="-s -w" -o "out/$tag.test" ./internal/host

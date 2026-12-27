@@ -7,13 +7,12 @@ import (
 
 	"github.com/Yui100901/matrestra/internal/modules/delivery/wire"
 	"github.com/Yui100901/matrestra/internal/platform/remote"
-	"golang.org/x/crypto/ssh"
 )
 
 type Transfer = wire.Transfer
 type Receipt = wire.Receipt
 
-func Deploy(c *ssh.Client, in Transfer) (Receipt, error) {
+func Deploy(c remote.Session, in Transfer) (Receipt, error) {
 	var out Receipt
 	raw, err := json.Marshal(in)
 	if err != nil {

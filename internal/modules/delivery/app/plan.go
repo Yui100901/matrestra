@@ -15,6 +15,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/engine/contract"
 	remote "github.com/Yui100901/matrestra/internal/modules/ssh/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	sshexec "github.com/Yui100901/matrestra/internal/platform/remote"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 	"golang.org/x/crypto/ssh"
 )
@@ -113,11 +114,12 @@ func (s *Service) exchange(ctx context.Context, d deployment, action string, v o
 			defer stream.Close()
 			request.Content = stream
 		}
+		session := sshexec.Session{Client: client, Recheck: func() error { return s.Bus.DB.Write(ctx, guard) }}
 		var err error
 		if s.Transfer != nil {
-			reply, err = s.Transfer(client, request)
+			reply, err = s.Transfer(session, request)
 		} else {
-			reply, err = runner.Deploy(client, request)
+			reply, err = runner.Deploy(session, request)
 		}
 		return err
 	})

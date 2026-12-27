@@ -16,6 +16,7 @@ import (
 
 var programs = []struct{ command, dir string }{
 	{"matrestra-delivery-exec", "internal/modules/delivery/runner/payload"},
+	{"matrestra-ops-exec", "internal/platform/remote/operations/payload"},
 }
 
 var supported = []string{"amd64", "arm64", "arm", "386", "riscv64", "ppc64le", "s390x"}

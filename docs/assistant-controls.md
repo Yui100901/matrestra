@@ -29,9 +29,10 @@
 
 ## 可选 SSH 验证
 
-另有一条独立的端到端用例 `TestOptInAssistantHostDiagnostics`。为它准备一台可回收的 Linux 测试主机，提供 Python 3、`uptime`、`uname` 和 `df`。按 [SSH 连接说明](ssh.md) 在临时环境注入测试地址、账号、密码和独立核对过的指纹，额外设置 `MATRESTRA_TEST_SSH_ASSISTANT=1`，执行下列命令。结束后清除测试环境和临时主机。
+另有一条独立的端到端用例 `TestOptInAssistantHostDiagnostics`。为它准备一台可回收的 Linux 测试主机，按[执行器说明](executors.md)准备基础命令，提供 `uptime`、`uname` 和 `df`。按 [SSH 连接说明](ssh.md) 在临时环境注入测试地址、账号、密码和独立核对过的指纹，额外设置 `MATRESTRA_TEST_SSH_ASSISTANT=1`，执行下列命令。结束后清除测试环境和临时主机。
 
 ```sh
+go generate ./internal/host
 go test -count=1 -tags complete ./internal/host -run '^TestOptInAssistantHostDiagnostics$'
 ```
 

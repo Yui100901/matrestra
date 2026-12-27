@@ -15,6 +15,7 @@ import (
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/ops/domain"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/remote/preflight"
 )
 
 func plans(ctx context.Context, tx *sql.Tx, space, node, except string) ([]string, error) {
@@ -314,6 +315,9 @@ func (s *Service) Preview(ctx context.Context, ch api.OpsChange) (api.OpsPreview
 					bounded, cancel := context.WithTimeout(gctx, 10*time.Second)
 					defer cancel()
 					v, err := s.Invoke(bounded, Call{Actor: f.Actor, Target: target, Definition: f.Change.Definition, Check: true}, func(ctx context.Context, tx *sql.Tx) error { return s.validate(ctx, tx, f) })
+					if preflight.Code(err) != "" {
+						return err
+					}
 					if err != nil || v.Status != "success" {
 						return access.ErrConflict
 					}

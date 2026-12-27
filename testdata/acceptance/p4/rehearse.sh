@@ -58,7 +58,7 @@ for name in Dockerfile jobs.groovy receive.sh site.sh catalog.sh pilot.py; do
   sed 's/\r$//' "$source_dir/$name" >"pilot/$name"
 done
 
-docker build --build-arg SSH_BASE=debian:bookworm-slim "${labels[@]}" -t "$image" - <pilot/Dockerfile
+docker build "${labels[@]}" -t "$image" - <pilot/Dockerfile
 docker network create --internal "${labels[@]}" "$LAB" >/dev/null
 targets=(build test prod1 prod2)
 for target in "${targets[@]}"; do

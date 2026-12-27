@@ -17,6 +17,7 @@ import (
 	opsrunner "github.com/Yui100901/matrestra/internal/modules/ops/runner"
 	services "github.com/Yui100901/matrestra/internal/modules/services/app"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	sshexec "github.com/Yui100901/matrestra/internal/platform/remote"
 	"github.com/go-chi/chi/v5"
 	"golang.org/x/crypto/ssh"
 )
@@ -49,7 +50,8 @@ func opsService(ctx context.Context, rt access.Runtime, init startup, c opsrunne
 		var result api.OpsResult
 		err := remote.Connect(ctx, v.Actor, v.Target, guard, func(client *ssh.Client) error {
 			var err error
-			result, err = c.Invoke(client, v)
+			session := sshexec.Session{Client: client, Recheck: func() error { return rt.Bus.DB.Write(ctx, guard) }}
+			result, err = c.Invoke(session, v)
 			return err
 		})
 		return result, err
