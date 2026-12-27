@@ -47,9 +47,9 @@ func deviceLogTarget(ctx context.Context, tx *sql.Tx, space string, src api.LogS
 // source. No running console, external file reader or SSH session is needed.
 func deviceLogs(rt access.Runtime) logs.Adapter {
 	return logs.Adapter{Module: "telemetry",
-		Resource: func(ctx context.Context, tx *sql.Tx, space string, v api.LogSource) (access.ObjectCheck, error) {
+		Resources: func(ctx context.Context, tx *sql.Tx, space string, v api.LogSource) ([]access.ObjectCheck, error) {
 			n, err := deviceLogTarget(ctx, tx, space, v)
-			return access.ObjectCheck{Point: "telemetry.events", Target: scope.Scope(n)}, err
+			return []access.ObjectCheck{{Point: "telemetry.events", Target: scope.Scope(n)}}, err
 		},
 		Freeze: func(ctx context.Context, tx *sql.Tx, a access.Subject, v api.LogSource) (string, error) {
 			n, err := deviceLogTarget(ctx, tx, a.Space, v)

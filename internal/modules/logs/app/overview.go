@@ -36,11 +36,11 @@ func (s *Service) Overview(ctx context.Context, tx *sql.Tx, a access.Subject, id
 	if p.local == nil {
 		return out, nil
 	}
-	resource, err := p.Resource(ctx, tx, a.Space, c.Source)
+	resources, err := p.checks(ctx, tx, a.Space, c.Source)
 	if err != nil {
 		return out, err
 	}
-	out.Checks = []access.ObjectCheck{{Point: "logs.read", Target: contract.Scope(c.Source)}, resource}
+	out.Checks = append([]access.ObjectCheck{{Point: "logs.read", Target: contract.Scope(c.Source)}}, resources...)
 	out.Revision = c.Source.Revision
 	b, err := p.local(ctx, tx, a.Space, c.Source.Target, contract.Cursor{})
 	if err != nil {

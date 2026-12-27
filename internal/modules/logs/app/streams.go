@@ -39,12 +39,12 @@ func (s *Service) viewer(ctx context.Context, tx *sql.Tx, c Collection, filtered
 	if err != nil {
 		return "", err
 	}
-	check, err := p.Resource(ctx, tx, c.Actor.Space, c.Source)
+	resources, err := p.checks(ctx, tx, c.Actor.Space, c.Source)
 	if err != nil {
 		return "", access.ErrDenied
 	}
 	sc := contract.Scope(c.Source)
-	checks := []access.ObjectCheck{{Point: "logs.read", Target: sc}, check}
+	checks := append([]access.ObjectCheck{{Point: "logs.read", Target: sc}}, resources...)
 	if filtered {
 		checks = append(checks, access.ObjectCheck{Point: "logs.filter", Target: sc})
 	}
