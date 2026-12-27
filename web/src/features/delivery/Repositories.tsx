@@ -1,3 +1,4 @@
+import GitSources from './GitSources'
 import Capacity, { checkoutFailure } from './Capacity'
 import { useNavigation } from '../../patterns/Navigation'
 import NextStep from '../../patterns/NextStep'
@@ -108,10 +109,18 @@ export default function Repositories({ client, project, alias }: { client: Clien
     })
   return <div className={s.stack}>
     {error && <Alert type="error" title={error} />}
-    <Panel title="代码来源" extra={!draft && page.canManage && <Button onClick={() => { clear(); edit(page.set) }}>配置仓库</Button>}>
+    <Panel title="代码来源" extra={!draft && page.canManage && (!!page.origins.length || !!page.set.items.length) && <Button onClick={() => { clear(); edit(page.set) }}>配置仓库</Button>}>
       <div className={s.stack}>
+        {page.canManage && <GitSources client={client} changed={async name => {
+          const next = await client.call('repositories', { id: project.id })
+          set(next)
+          if (name && next.origins.some(v => v.name === name)) {
+            const current = draft ?? page.set
+            edit({ ...current, items: [...current.items, { ...empty(name), alias: name, directory: name }] })
+          }
+        }} />}
         <Capacity client={client} projectId={project.id} lock={page.locks.find(m => m.revision === page.set.revision)} />
-        {!page.origins.length && <NextStep kind="required" message="暂无可用的代码来源。请联系部署管理员在服务端登记本空间可信的 Git 仓库，完成后重新打开项目仓库。"
+        {!page.origins.length && <NextStep kind="required" message="暂无可用的代码来源。空间管理员可在本页直接添加 Git 仓库。"
           action={<DeliveryCheck project={project.id} check="git_sources" />} />}
         {draft ? <>
           {!!page.origins.length && !page.set.items.length && !draft.items.length && <span className={s.muted}>请先添加仓库并填写别名、来源和检出目录。</span>}
@@ -119,7 +128,7 @@ export default function Repositories({ client, project, alias }: { client: Clien
           {draft.items.map((v, i) => <Repository key={i} value={v} index={i} page={page} edit={r => edit({ ...draft, items: draft.items.with(i, r) })}
             remove={() => edit({ ...draft, items: draft.items.filter((_, j) => i !== j) })} />)}
           <div className={s.actions}>
-            <Button disabled={busy || !page.origins.length} onClick={() => edit({ ...draft, items: [...draft.items, empty(page.origins[0]?.name || '')] })}>添加仓库</Button>
+            {!!page.origins.length && <Button disabled={busy} onClick={() => edit({ ...draft, items: [...draft.items, empty(page.origins[0]?.name || '')] })}>添加仓库</Button>}
             <Button type="primary" loading={busy} disabled={!valid} onClick={() => void prepare(draft)}>保存仓库</Button>
             <Button disabled={busy} onClick={() => { clear(); edit(undefined) }}>取消</Button>
           </div>
