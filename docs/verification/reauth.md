@@ -180,7 +180,7 @@
 | repoHookReview | hook，新建、修改或恢复启用 | 重验 | 外部推送可触发已发布版本 | 重验，允许外部事件借当前身份执行 | 绑定来源、签名凭据、规则版本，重复事件单次运行 | 待测 |
 | repoHookReview | poll，新建、修改或恢复启用 | 重验 | 周期拉取变化，可能触发执行 | 重验，允许无人值守触发远端作业 | 绑定间隔和版本，撤权后不运行 | 待测 |
 | repoHookReview | 停用 | 重验 | 阻止尚未开始的投递 | 确认，中止自动化 | 停用与投递并发不再新增运行 | 待测 |
-| repoHookReview | repoPoll | 无重验 | 立即轮询，变化时可能触发 | 确认，可能启动真实流程 | 匹配与不匹配各测一次，重试去重 | 待测 |
+| repoHookReview | repoPoll，action=poll | 无重验 | 立即轮询，变化时可能触发 | 确认，可能启动真实流程 | 匹配与不匹配各测一次，重试去重 | 待测 |
 | migrationReview | save，登记或编辑盘点 | 重验 | 写盘点版本 | 直接，仅登记作业资料 | 同名拒绝，未执行旧系统脚本 | 待测 |
 | migrationReview | save，已有对照 | 重验 | 清除本版比较与见证 | 确认，失去交接依据 | 重新比较前拒绝交接 | 待测 |
 | migrationReview | graphSave，生成迁移草稿 | 无重验 | 存可编辑节点和公开参数 | 直接，未发布 | 不复制旧秘密、自动授权或触发源 | 待测 |
@@ -223,7 +223,8 @@
 | logReview | notifyCollector | 随启用重验 | 同意接收设备事件站内通知 | 确认，合并展示通知去向 | 每次显式勾选，非设备来源拒绝 | 待测 |
 | logReview | 停用 | 重验 | 现有订阅失效 | 确认，中断读取 | 旧订阅不可续用 | 待测 |
 | opsReview | opsExpand、opsPreview | 无重验 | 展开分组，save 和 run 会只读预检主机 | 预览，未派发执行作业 | 核对排除原因、主机去重和批次 | 待测 |
-| opsReview | save，无新旧定时 | 重验 | 仅存手动方案 | 直接，不自动执行 | 检查角色和目标修订，未入执行队列 | 待测 |
+| opsReview | save，无新旧定时和受影响运行 | 重验 | 仅存手动方案 | 直接，不自动执行 | 检查角色和目标修订，未入执行队列 | 待测 |
+| opsReview | save，修改仍有关联运行的手动方案 | 重验 | 旧修订可能无法继续或重试 | 确认，核对受影响的运行及目标 | 无可见权限则拒绝，保留未决记录与调度阻断 | 待测 |
 | opsReview | save，新增或更改 cron | 重验 | 定时按冻结清单执行 | 确认，启用后台读、写或固定命令 | 另查计划权限，生命周期动作禁止定时 | 待测 |
 | opsReview | save，移除原 cron | 重验 | 关闭旧计划 | 确认，中止自动化 | 校验旧目标调度权，旧计划失效 | 待测 |
 | opsReview | run，read | 重验 | 读取受限目录普通文本 | 直接，只读检查 | 校验路径、范围和脱敏限制 | 待测 |
@@ -354,7 +355,7 @@
 | internal/modules/iam/app/confirmations.go#Confirm | Verify claimFactor | #365 基线共用入口，验证当前密码及已启用的因素 |
 | internal/modules/iam/app/confirmations.go#issueConfirmation | claimFactor | #365 1A 抽取后的核验位置，仅身份重验分支核查动态码 |
 
-## 3A 交付、容器、服务与日志增量登记
+## 3A 交付、容器、服务、日志与运维增量登记
 
 | 文件或函数 | 记号 | 用途及工单 |
 | --- | --- | --- |
@@ -381,6 +382,8 @@
 | internal/modules/delivery/app/targets.go#ReviewTarget | Acknowledge | #368 修改目标时展示实际绑定变化 |
 | internal/modules/logs/app/sources.go#Apply | ConsumeImpact | #368 保存采集范围并复核通知接收权 |
 | internal/modules/logs/app/sources.go#Review | Acknowledge | #368 启停及改变采集目标时核对来源和投递 |
+| internal/modules/ops/app/impact.go#Review | Acknowledge Confirm | #368 按冻结动作区分影响确认与整机重启、关机的身份重验 |
+| internal/modules/ops/app/run.go#Apply | ConsumeImpact | #368 匹配预览版本、真实目标、运行身份及本次处置 |
 | internal/modules/services/app/policy.go#Apply | ConsumeImpact | #368 复查策略、采集器版本和未闭合事件 |
 | internal/modules/services/app/policy.go#Review | Acknowledge | #368 确认调度与告警状态影响 |
 | web/src/features/containers/Record.tsx | containerReview | #368 只对需要确认而不重验的容器操作取票 |
@@ -388,6 +391,20 @@
 | web/src/features/delivery/DeploymentDetail.tsx | deployCheckReview | #368 展示原操作与本次核对结果 |
 | web/src/features/delivery/Hooks.tsx | repoHookReview | #368 停用和手工轮询使用各自的确认 |
 | web/src/features/delivery/ReleaseRecord.tsx | releaseReview | #368 驳回或撤回前核对发布对象与回滚原件 |
+| web/src/features/ops/Ops.tsx | opsReview | #368 仅影响确认使用免密码复核，整机启停核验身份 |
+
+### 交付证据
+
+- [配置复核](../../internal/host/delivery_confirmations_test.go)验证新建、换版、仅追加来源、引用变化、测试计划和触发器授权。[执行图创建](../../internal/host/engine_creation_test.go)核对过期重试、丢回执、并发建图、撤权、换人、切空间和兼容不带请求编号的旧版本。
+- [交付控制台](../../web/tests/delivery.mjs)核对仓库、触发器、交付向导、迁移和历史流程。[定义保存](../../web/tests/delivery-saves.mjs)对照角色和动态码状态，覆盖双击、构建响应丢失、详情取消、列表核对与产物清理。只保存不执行，向导和迁移新建同一草稿只写一次。
+- [生产流程](../../internal/host/production_release_test.go)核对独立批准、驳回、撤回、切换、恢复和回滚需另行授权。[端到端控制台](../../internal/host/release_console_test.go)使用本地模拟主机，不接生产网络。清理、核对及恢复保留原始编号和保护范围。
+
+### 容器和运维证据
+
+- [容器](../../internal/host/containers_test.go)核对独立生产审批、测试恢复、生产包隔离、结果不明和解除占用。[容器控制台](../../web/tests/containers.mjs)核对主机、卷、执行风险及取消。
+- [服务](../../internal/host/services_test.go)和[日志源](../../internal/host/logs_test.go)配合[浏览器矩阵](../../web/tests/monitor-saves.mjs)，验证手动与自动分界、事件和静默、采集者版本变化及停用。手动探测保持单次。
+- [运行编号格式](../../internal/modules/logs/domain/source_test.go)及[日志控制台](../../web/tests/logs.mjs)覆盖 #315 的 R06。非法值不能点击或回车提交。格式正确仍由服务端核验读取权，旧响应不能恢复错误目标。
+- [运维计划与运行](../../internal/host/ops_policy_test.go)和[运维控制台](../../web/tests/ops-saves.mjs)核对计划影响、调度权限、只读预检、命令、覆写、启停、重试、继续与结果核对。停机和重启在恢复入口仍需重验。
 
 ## 2A 节点和接入回归
 
