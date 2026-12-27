@@ -7,7 +7,7 @@ import { ScopeDetails } from './ScopeDetails'
 import { GrantPeriod, duration } from './GrantPeriod'
 import type { groupEligibility } from './groupEligibility'
 import { hasScope, type GroupDraft, type validateGroup } from './groupDraft'
-import { scopeKey } from './scopeLabels'
+import { scopeKey, scopeName } from './scopeLabels'
 import DevicePicker from './DevicePicker'
 import s from './access.module.css'
 
@@ -29,12 +29,13 @@ type Props = {
 export default function GrantGroupEditor({ data, eligibility, selection, draft, directory, busy, blocked, canCreate,
   edit, prepare, create, cancel }: Props) {
   const { original: old, deviceFirst } = draft
-  const { role, members, stale, staleMembers, match, choices, tooMany, unavailable } = selection
-  const { device } = eligibility
+  const { role, members, stale, staleMembers, match, choices, tooMany, unavailable, changedTargets, expands } = selection
+  const { device, basis } = eligibility
+  const changedScope = !!role && !!draft.pending && draft.pending !== basis(draft.scope, role.permissions)
   const options = eligibility.roles.filter(v => !deviceFirst || device && v.choices.length)
   function switchMode(first: boolean) {
     if (deviceFirst !== first) edit({ ...draft, deviceFirst: first, device: undefined, permissionQuery: '',
-      role: undefined, scopes: [], scope: emptyScope })
+      role: undefined, scopes: [], scope: emptyScope, pending: undefined, basis: {} })
   }
   const names = new Map(members.map(m => [m.id, memberName(m)]))
   return <Panel title={old ? '编辑授权组' : '新建授权组'}>
@@ -63,7 +64,7 @@ export default function GrantGroupEditor({ data, eligibility, selection, draft, 
         </div>
         {deviceFirst && data.state === 'ready' && <DevicePicker eligibility={eligibility} stale={!!draft.device && !device}
           query={draft.permissionQuery} search={permissionQuery => edit({ ...draft, permissionQuery })}
-          choose={device => edit({ ...draft, device, role: undefined, scopes: device ? [device.scope] : [], scope: emptyScope })} />}
+          choose={device => edit({ ...draft, device, role: undefined, scopes: device ? [device.scope] : [], scope: emptyScope, pending: undefined, basis: {} })} />}
         {(!deviceFirst || device) && <>
           <label className={s.label}>资源角色
             <Select aria-label="资源角色" showSearch={{ optionFilterProp: 'label' }}
@@ -72,7 +73,7 @@ export default function GrantGroupEditor({ data, eligibility, selection, draft, 
               options={options.map(v => ({ label: v.role.name, value: v.role.id }))}
               onChange={id => {
                 const chosen = options.find(v => v.role.id === id)?.role
-                if (chosen) edit({ ...draft, role: { id, revision: chosen.revision }, scopes: device ? [device.scope] : [], scope: emptyScope })
+                if (chosen) edit({ ...draft, role: { id, revision: chosen.revision }, scopes: device ? [device.scope] : [], scope: emptyScope, pending: undefined, basis: {} })
               }} />
           </label>
           {device && !options.length && <span>没有能覆盖此设备和有效期的已有角色。</span>}
@@ -87,15 +88,20 @@ export default function GrantGroupEditor({ data, eligibility, selection, draft, 
       {role && !deviceFirst && <>
         <strong>资源范围 · 已选 {draft.scopes.length} / 100</strong>
         {draft.scopes.map(sc => <div key={scopeKey(sc)} className={s.bar}>
-          <div className={s.grow}><ScopeDetails scope={sc} label={data.scopeLabels.text(sc, role.permissions)} /></div>
+          <div className={s.grow}><ScopeDetails scope={sc}
+            label={changedTargets.has(scopeKey(sc)) ? scopeName(sc) : data.scopeLabels.text(sc, role.permissions)} /></div>
           <Button onClick={() => edit({ ...draft, scopes: draft.scopes.filter(v => v !== sc) })}>移除范围</Button>
         </div>)}
+        {changedTargets.size > 0 && expands && data.state === 'ready' &&
+          <Alert type="warning" title="已选资源的来源或修订已变化，请移除后重新选择。" />}
         {choices.length ? <>
           <div className={s.muted}>{match?.summary}</div>
-          <ScopePicker value={draft.scope} targets={choices} change={scope => edit({ ...draft, scope })} />
-          <div><Button disabled={draft.scopes.length >= 100 || hasScope(draft.scopes, draft.scope) ||
+          <ScopePicker value={draft.scope} targets={choices} change={scope => edit({ ...draft, scope, pending: basis(scope, role.permissions) })} />
+          {changedScope && <Alert type="warning" title="待添加的资源已变化，请重新选择。" />}
+          <div><Button disabled={changedScope || !draft.pending || draft.scopes.length >= 100 || hasScope(draft.scopes, draft.scope) ||
             !choices.some(t => scopeKey(t.scope) === scopeKey(draft.scope))}
-            onClick={() => edit({ ...draft, scopes: [...draft.scopes, draft.scope], scope: emptyScope })}>添加范围</Button></div>
+            onClick={() => draft.pending && edit({ ...draft, scopes: [...draft.scopes, draft.scope], scope: emptyScope, pending: undefined,
+              basis: { ...draft.basis, [scopeKey(draft.scope)]: draft.pending } })}>添加范围</Button></div>
         </> : <Alert type="info" title={match?.summary ?? '角色已停用或不再适用，不能扩大组授权。'} />}
       </>}
       {tooMany && <Alert type="warning" title="成员数与范围数的乘积不能超过 1,000。" />}
