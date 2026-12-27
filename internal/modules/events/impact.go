@@ -20,31 +20,29 @@ func inspectStop(ctx context.Context, tx *sql.Tx, space string) (module.DisableI
 	}}
 	hash := sha256.New()
 	encoder := json.NewEncoder(hash)
-	for i, query := range []string{
-		`SELECT space_id,'',node_id,field,revision FROM event_windows WHERE enabled=1 ORDER BY space_id,node_id,field`,
-		`SELECT space_id,member_id,node_id,field,revision FROM event_subscriptions WHERE enabled=1 ORDER BY space_id,member_id,node_id,field`,
-	} {
-		rows, err := tx.QueryContext(ctx, query)
-		if err != nil {
+	rows, err := tx.QueryContext(ctx, `SELECT 0 AS kind,space_id,'' AS member_id,node_id,field,revision FROM event_windows WHERE enabled=1
+ UNION ALL SELECT 1,space_id,member_id,node_id,field,revision FROM event_subscriptions WHERE enabled=1
+ ORDER BY kind,space_id,member_id,node_id,field`)
+	if err != nil {
+		return module.DisableImpact{}, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var i int
+		var tenant, member, node, field string
+		var revision int64
+		if err := rows.Scan(&i, &tenant, &member, &node, &field, &revision); err != nil {
 			return module.DisableImpact{}, err
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var tenant, member, node, field string
-			var revision int64
-			if err := rows.Scan(&tenant, &member, &node, &field, &revision); err != nil {
-				return module.DisableImpact{}, err
-			}
-			if err := encoder.Encode([]any{out.Counts[i].Code, tenant, member, node, field, revision}); err != nil {
-				return module.DisableImpact{}, err
-			}
-			if tenant == space {
-				out.Counts[i].Count++
-			}
-		}
-		if err := rows.Err(); err != nil {
+		if err := encoder.Encode([]any{out.Counts[i].Code, tenant, member, node, field, revision}); err != nil {
 			return module.DisableImpact{}, err
 		}
+		if tenant == space {
+			out.Counts[i].Count++
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return module.DisableImpact{}, err
 	}
 	out.Fingerprint = hex.EncodeToString(hash.Sum(nil))
 	return out, nil
