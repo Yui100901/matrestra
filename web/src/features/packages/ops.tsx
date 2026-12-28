@@ -8,6 +8,8 @@ import { calendar } from './calendar'
 
 export const ops: Entry[] = [
   { id: 'ops', label: '分批运维', icon: <PartitionOutlined />, permission: ['ops.read'],
+    showOverview: account => account.scoped.includes('nodes.read'),
+    Overview: lazy(() => import('../ops/Overview')),
     ServerConfigFiles: lazy(() => import('../ops/ServerConfigFiles')),
     HostCommands: lazy(() => import('../ops/HostCommands')), Page: lazy(() => import('../ops/Ops')) },
 ]

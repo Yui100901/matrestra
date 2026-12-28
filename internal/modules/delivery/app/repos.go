@@ -24,6 +24,7 @@ type Vault interface {
 	WithConsumer(context.Context, access.Subject, string, api.VaultUse, func(context.Context, *sql.Tx) error, func([]byte) error) error
 }
 type Service struct {
+	CheckEnvironment func(context.Context, *sql.Tx, string, string, string) error
 	Machines
 	Graph Graphs
 	access.Runtime

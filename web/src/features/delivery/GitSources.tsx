@@ -25,9 +25,9 @@ function address(value: string) {
   } catch { return }
 }
 
-type Props = { client: Client; projectId: string; changed: (name?: string) => Promise<void> }
+type Props = { client: Client; projectId: string; changed: (name?: string) => Promise<void>; initial?: boolean }
 
-export default function GitSources({ client, projectId, changed }: Props) {
+export default function GitSources({ client, projectId, changed, initial }: Props) {
   const { data, error: readError, reload } = useQuery(client, 'deliverySettings', { projectId })
   const [draft, set] = useState<DeliverySourceInput>()
   const [existing, edit] = useState(false)
@@ -66,7 +66,7 @@ export default function GitSources({ client, projectId, changed }: Props) {
       <Button type="primary" icon={<PlusOutlined />} onClick={() => {
         clear(); probe.clear(); edit(false); customize(false); set({ url: '', name: '', projectId })
       }}>添加 Git 仓库</Button>
-      <GitNetworks client={client} />
+      {!initial && <GitNetworks client={client} />}
       <span className={s.muted}>粘贴 HTTPS 或 SSH 地址。已有来源可直接选用。</span>
     </div>
     {!!data.sources.length && <details>
@@ -76,7 +76,7 @@ export default function GitSources({ client, projectId, changed }: Props) {
           {v.managed && <div className={s.code}>{v.url}</div>}
           {v.fingerprint && <div className={s.code}>{v.address} · {v.algorithm} · {v.fingerprint}</div>}</div>
         <Button disabled={waiting} onClick={() => void run(() => changed(v.name))}>选用此来源</Button>
-        {v.managed ? <>
+        {!initial && (v.managed ? <>
           <Button disabled={waiting} onClick={() => {
             clear(); probe.clear(); edit(true); set({ name: v.name, url: v.url, id: v.id, projectId: v.projectId, username: v.fingerprint ? undefined : v.username })
           }}>编辑来源</Button>
@@ -84,7 +84,7 @@ export default function GitSources({ client, projectId, changed }: Props) {
             okText="停用" cancelText="取消" onConfirm={() => save({ name: v.name, url: '', projectId: v.projectId }, true)}>
             <Button danger disabled={waiting}>停用</Button>
           </Popconfirm>
-        </> : <Tag>安装预置</Tag>}
+        </> : <Tag>安装预置</Tag>)}
       </div>)}
     </details>}
     {!draft && error && <Alert type="error" title={error} action={<Button onClick={reload}>刷新来源</Button>} />}
@@ -104,8 +104,9 @@ export default function GitSources({ client, projectId, changed }: Props) {
           onChange={e => { customize(true); set({ ...draft, name: e.target.value }) }} /></label>
         {duplicate ? <span className={s.problem}>别名已登记。可以直接选用已有来源，或为新地址换一个别名。</span> :
           <span className={s.muted}>以小写字母开头，可含数字和下划线。别名始终对应同一地址和项目范围。</span>}
-        <Checkbox disabled={existing || !!ssh || waiting} checked={!!ssh || !!draft.projectId}
-          onChange={e => set({ ...draft, projectId: e.target.checked ? projectId : undefined })}>仅当前项目可选用</Checkbox>
+        {initial ? <span className={s.muted}>新来源仅当前项目可选用。</span> :
+          <Checkbox disabled={existing || !!ssh || waiting} checked={!!ssh || !!draft.projectId}
+            onChange={e => set({ ...draft, projectId: e.target.checked ? projectId : undefined })}>仅当前项目可选用</Checkbox>}
         {ssh ? <>
           <div className={s.actions}>
             <Button disabled={!valid || !!duplicate || busy} loading={probe.busy} onClick={() => void probe.run(async () => {
@@ -122,12 +123,12 @@ export default function GitSources({ client, projectId, changed }: Props) {
           {seen && <div className={s.code}>{seen.address} · {seen.algorithm} · {seen.fingerprint}</div>}
           {mismatch ? <Alert type="error" title="IP 或指纹与原登记不符。请核对主机身份，确认变更后使用新别名和新凭据引用。" /> :
             seen && <Checkbox checked={checked} onChange={e => check(e.target.checked)}>我已与仓库管理员核对指纹（两分钟内有效）</Checkbox>}
-          {probe.error && <Alert type="error" title={probe.error} action={<GitNetworks client={client} />} />}
+          {probe.error && <Alert type="error" title={probe.error} action={!initial && <GitNetworks client={client} />} />}
         </> : <label className={s.field}>私有仓库用户名（选填）<Input autoComplete="off" value={draft.username || ''} placeholder="公开仓库留空，勿粘贴令牌"
           onChange={e => set({ ...draft, username: e.target.value.trim() })} /></label>}
         {(ssh || draft.username) && <span>在凭据库中为{ssh ? '只读 SSH 私钥' : '访问令牌'}创建用途 delivery、类型 job、目标 git.{draft.name} 的引用，在下一步绑定版本。</span>}
-        <label className={s.field}>Gitea 仓库数字 ID（可选）<InputNumber precision={0} min={0} value={draft.id}
-          onChange={v => set({ ...draft, id: v ?? 0 })} /></label>
+        {!initial && <label className={s.field}>Gitea 仓库数字 ID（可选）<InputNumber precision={0} min={0} value={draft.id}
+          onChange={v => set({ ...draft, id: v ?? 0 })} /></label>}
         <div className={s.muted}>{existing ? '修改后需重新核对锁定提交。' : '将来源带入项目草稿，可先测试连接、选择分支，再保存仓库。'}</div>
         {error && <Alert type="error" title={error} action={<Button onClick={reload}>刷新来源</Button>} />}
       </div>

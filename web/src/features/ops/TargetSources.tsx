@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { Alert, Button, Checkbox, Select } from 'antd'
 import type { OpsPlan, OpsSavedTarget, Server } from '../../api/generated'
-import { resolveTarget } from './SavedTargets'
+import { resolveTarget, TargetDelta } from './SavedTargets'
 import s from '../../patterns/Fields.module.css'
 
 export default function TargetSources({ servers, plans, saved, apply }: {
-  servers: Server[]; plans: OpsPlan[]; saved: OpsSavedTarget[]; apply: (ids: string[]) => void
+  servers: Server[]; plans: OpsPlan[]; saved: OpsSavedTarget[]; apply: (ids: string[], rule?: OpsSavedTarget) => void
 }) {
   const [rule, setRule] = useState('')
   const [id, choose] = useState('')
@@ -28,6 +28,7 @@ export default function TargetSources({ servers, plans, saved, apply }: {
         placeholder="按最新标签和包含、排除条件匹配" onChange={v => { setRule(v ?? ''); choose(''); select([]); exclude([]) }}
         options={saved.map(v => ({ value: v.id, label: v.name }))} /></div>}
       {target && <span>当前匹配 {rows.length} 台 · 固定加入 {target.include.length} 台 · 排除 {target.exclude.length} 台</span>}
+      {target && <TargetDelta rule={target} servers={live} rows={rows} />}
       {!!plans.length && <div className={s.field}>常用方案<Select allowClear aria-label="复用方案目标" value={id || undefined}
         placeholder="按保存的顺序选取" onChange={v => { setRule(''); choose(v ?? ''); select([]); exclude([]) }}
         options={plans.map(({ definition: v }) => ({ value: v.id, label: v.name + ' · ' + v.nodes.length + ' 台' }))} /></div>}
@@ -43,7 +44,7 @@ export default function TargetSources({ servers, plans, saved, apply }: {
           </Checkbox>
         </div>)}
         <div><Button disabled={lost || selected.length === 0 || selected.length > 32}
-          onClick={() => apply(selected.map(v => v.id))}>替换当前清单（{selected.length}）</Button></div>
+          onClick={() => apply(selected.map(v => v.id), !skip.length ? target : undefined)}>替换当前清单（{selected.length}）</Button></div>
         <div className={s.muted}>仅复制当前选中的主机并重新检查授权。最多 32 台，后续标签变化不会自动调整方案。</div>
       </>}
     </div>

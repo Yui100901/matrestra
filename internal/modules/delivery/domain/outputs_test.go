@@ -45,3 +45,23 @@ func TestProductNamesStayBound(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestWorkspaceProducts(t *testing.T) {
+	p := api.BuildProduct{Name: "snapshot", Path: ".", Kind: "directory"}
+	if !Products([]api.BuildProduct{p}) {
+		t.Fatal("whole workspace")
+	}
+	if Products([]api.BuildProduct{p, {Name: "bundle", Kind: "file", Path: "dist/bundle"}}) {
+		t.Fatal("overlapping outputs")
+	}
+	p.Kind = "file"
+	if Products([]api.BuildProduct{p}) {
+		t.Fatal("root file")
+	}
+	for _, bad := range []string{"./", "..", "../work", "/", "a/../."} {
+		p.Path, p.Kind = bad, "directory"
+		if Products([]api.BuildProduct{p}) {
+			t.Fatal(bad)
+		}
+	}
+}

@@ -14,6 +14,7 @@ export const delivery: Entry[] = [
     ProjectPanel: lazy(() => import('../delivery/DeliveryFlow')),
     ExecutionSettings: lazy(() => import('../delivery/ExecutionSettings')),
     ProjectSummary: lazy(() => import('../delivery/ProjectSummary')),
+    InitialResources: lazy(() => import('../delivery/InitialResources')),
     Page: lazy(() => import('../projects/Projects')) },
 ]
 export const features: Entry[] = [...base, ...projects, ...engine, ...delivery]

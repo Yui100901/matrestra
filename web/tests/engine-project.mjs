@@ -5,7 +5,7 @@ import { deliveryInput, fromEntry, projectPlan, resolvedDelivery, resourceSelect
 import { append, addition, delay } from '../src/features/engine/model.ts'
 import { asTemplate, duplicateNode, extract } from '../src/features/engine/fragments.ts'
 import { compatibleVariables, pinVariables, runVariables } from '../src/features/engine/variables.ts'
-import { dockerInputs, imageFromArtifact, imagePlan, withImage } from '../src/features/engine/dockerSteps.ts'
+import { defaultDockerfile, dockerInputs, imageFromArtifact, imagePlan, validBuildPaths, withImage } from '../src/features/engine/dockerSteps.ts'
 import { batches, candidates, firstRelease, preferredProduct, runtimeChoices } from '../src/features/delivery/ProjectChainsBatches.ts'
 import { matchingRuns, runEvidence, stepReason } from '../src/features/engine/runEvidence.ts'
 import { deliveryPanel, projectScope } from '../src/features/projects/projectSections.ts'
@@ -209,6 +209,38 @@ test('variable sets pin revisions only and cannot overwrite fixed or restricted 
   assert.deepEqual(runVariables([], compatibleVariables(settings, ports, false)), [{ name: 'PORT', value: '8080' }])
 })
 
+test('Dockerfile builds pin directory sources, context and target for downstream image steps', () => {
+  const server = { projectId: 'project', targetId: 'server.direct', revision: 3, platform: 'linux/amd64' }
+  const project = { id: server.projectId, docker: [server], profiles: [{ ...profile, products: [
+    { name: 'web', kind: 'directory' }, { name: 'app', kind: 'file' },
+  ] }] }
+  const source = fragment({ recipe: 'BUILD_ONLY', profile: 'compile@3', product: 'product_web_id' })
+  const draft = withImage(source, project.id, 'product_web_id', server, defaultDockerfile)
+  const step = draft.nodes[2]
+  assert.equal(step.type, 'containers.dockerfile')
+  assert.deepEqual(step.inputs, dockerInputs(step.type, project, source.nodes[1]))
+  assert.equal(step.inputs.find(i => i.name === 'artifact').port, 'product_web_id')
+  assert.equal(draft.nodes.at(-1).inputs.at(-1).from, 'image')
+  for (const type of ['deploy', 'push', 'export']) {
+    const inputs = dockerInputs('containers.' + type, project, step)
+    assert.equal(inputs.find(i => i.name === 'target').value, 'server.direct@3')
+    assert.deepEqual(inputs.at(-1), { name: 'image', from: 'image', port: 'image' })
+  }
+  const historical = imageFromArtifact(project.id, server, { context: 'web', dockerfile: 'ci/Release' })
+  const artifact = 'A'.repeat(26)
+  const [selected] = resourceSelections(historical.nodes, historical.nodes[0], [{ name: 'artifact', value: artifact }])
+  assert.equal(selected.id, artifact)
+  assert.equal(selected.directory, true)
+  assert.equal(selected.executable, false)
+  assert.deepEqual(selected.platforms, ['linux/amd64'])
+  assert.equal(imagePlan(historical.nodes, project)[0].issue, '')
+  historical.nodes[1].inputs.find(i => i.name === 'dockerfile').value = '../escape'
+  assert.match(imagePlan(historical.nodes, project)[0].issue, /相对路径/)
+  for (const context of ['', 'a/..', '/root', 'app/.git', 'C:/Windows', 'x\\y', 'nested//dir']) {
+    assert.equal(validBuildPaths({ ...defaultDockerfile, context }), false)
+  }
+})
+
 test('executable artifacts feed Docker builds and never select a directory by accident', () => {
   const server = { projectId: 'project', targetId: 'server.direct', revision: 3, platform: 'linux/amd64' }
   const project = { id: server.projectId, docker: [server], profiles: [{ ...profile, products: [
@@ -268,4 +300,28 @@ test('batch plans keep the build before every wave, join before continuing and n
   assert.equal(batches(chain, [target], 1), chain)
   const history = batches(fragment({ recipe: 'HISTORY_DEPLOY', target: 'old@3' }), hosts, 3)
   assert.ok(history.nodes.filter(n => n.type === 'delivery.deploy').every(n => n.inputs.find(i => i.name === 'artifact').from === 'start'))
+})
+
+test('a build can restore exactly one historical directory or accept an upstream directory', () => {
+  const profile = 'archive@9'
+  const draft = fragment({ recipe: 'BUILD_ONLY', profile, workspace: true, repository: true })
+  const [entry, build] = draft.nodes
+  assert.deepEqual(entry.parameters.map(p => [p.name, p.kind, p.required]), [['workspace', 'artifact', true]])
+  assert.deepEqual(build.inputs.find(i => i.name === 'workspace'), { name: 'workspace', from: entry.id, port: 'workspace' })
+  assert.ok(!build.inputs.some(i => i.name === 'repository'))
+  entry.parameters[0].default = 'previous'
+  const [saved] = resourceSelections(draft.nodes, entry, [])
+  assert.equal(saved.directory, true)
+  assert.equal(saved.id, 'previous')
+  const [override] = resourceSelections(draft.nodes, entry, [{ name: 'workspace', value: 'different' }])
+  assert.equal(override.id, 'different')
+  assert.equal(override.directory, true)
+  entry.parameters = []
+  build.inputs[1] = { name: 'workspace', from: 'earlier', port: 'product_build_id' }
+  assert.deepEqual(resourceSelections(draft.nodes, entry, []), [])
+  build.inputs[1] = { name: 'workspace', value: 'pinned' }
+  assert.equal(resourceSelections(draft.nodes, entry, [])[0].directory, true)
+  const release = firstRelease({ profile, target: 'service@3', workspace: true }, [], 1)
+  const starts = release.nodes.filter(n => n.type === 'engine.start')
+  assert.deepEqual(starts.map(n => n.parameters[0].name), ['workspace', 'workspace', 'artifact'])
 })

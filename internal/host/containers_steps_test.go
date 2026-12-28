@@ -122,7 +122,7 @@ func TestContainerGraphScopeAndPins(t *testing.T) {
 		}
 		return n
 	}
-	if visible() != 6 {
+	if visible() != len(domain.Steps()) {
 		t.Fatal("missing optional steps")
 	}
 	h.activate(t, "containers", false)

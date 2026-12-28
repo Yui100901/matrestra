@@ -52,7 +52,7 @@ func newStagedContainerLab(t *testing.T, stage, destinationStage string, extras 
 	lab := newProjectLab(t, append(bundles, extras...)...)
 	project := lab.changeProject(t, api.ProjectChange{Action: "create", Name: "container project"}).ID
 	user, actor, role := lab.operator(t, "integrator", "projects.read", "projects.automate", "delivery.read", "delivery.artifacts", "delivery.deploy", "delivery.targets", "delivery.reconcile",
-		"delivery.sources", "delivery.checkout", "nodes.read", "ssh.read", "ssh.use", "vault.use", "delivery.execute",
+		"delivery.sources", "delivery.checkout", "delivery.build", "nodes.read", "ssh.read", "ssh.use", "vault.use", "delivery.execute",
 		"containers.read", "containers.image", "containers.capture", "containers.restore",
 		"engine.create", "engine.read", "engine.edit", "engine.publish", "engine.run")
 	h := prepareTransfers(t, localRepository(t, lab, project, user, actor, role), stage)

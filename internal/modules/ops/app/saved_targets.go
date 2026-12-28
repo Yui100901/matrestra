@@ -44,7 +44,7 @@ func validTarget(v api.OpsSavedTarget) bool {
 // rule if an explicit reference is no longer visible; silently dropping an
 // exclusion would accidentally broaden the next selection.
 func (s *Service) savedTargets(ctx context.Context, tx *sql.Tx, a access.Subject, ops access.Filter) ([]api.OpsSavedTarget, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT rule FROM ops_saved_targets WHERE space_id=? AND member=? ORDER BY id", a.Space, a.Member)
+	rows, err := tx.QueryContext(ctx, "SELECT rule,confirmed,confirmed_at FROM ops_saved_targets WHERE space_id=? AND member=? ORDER BY id", a.Space, a.Member)
 	if err != nil {
 		return nil, err
 	}
@@ -61,8 +61,9 @@ func (s *Service) savedTargets(ctx context.Context, tx *sql.Tx, a access.Subject
 				return nil, err
 			}
 		}
-		var b []byte
-		if err := rows.Scan(&b); err != nil {
+		var b, previous []byte
+		var at int64
+		if err := rows.Scan(&b, &previous, &at); err != nil {
 			return nil, err
 		}
 		var v api.OpsSavedTarget
@@ -71,6 +72,15 @@ func (s *Service) savedTargets(ctx context.Context, tx *sql.Tx, a access.Subject
 		}
 		blocked := slices.ContainsFunc(slices.Concat(v.Include, v.Exclude), func(id string) bool { return !nodes(scope(id)) || !ops(scope(id)) })
 		if !blocked {
+			if len(previous) > 0 {
+				if err := json.Unmarshal(previous, &v.Confirmed); err != nil {
+					return nil, err
+				}
+				v.ConfirmedAt = at
+				if slices.ContainsFunc(v.Confirmed, func(id string) bool { return !nodes(scope(id)) || !ops(scope(id)) }) {
+					v.Confirmed, v.ConfirmedAt, v.ComparisonUnavailable = nil, 0, true
+				}
+			}
 			result = append(result, v)
 		}
 	}
@@ -78,6 +88,7 @@ func (s *Service) savedTargets(ctx context.Context, tx *sql.Tx, a access.Subject
 }
 
 func (s *Service) SaveTarget(ctx context.Context, v api.OpsSavedTarget) (api.OpsSavedTarget, error) {
+	v.Confirmed, v.ConfirmedAt, v.ComparisonUnavailable = nil, 0, false
 	err := s.Run(ctx, "ops.target.save", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if err := s.Bus.Require(ctx, tx, "ops"); err != nil {
 			return access.ErrDenied

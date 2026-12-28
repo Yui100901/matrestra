@@ -20,13 +20,20 @@ func Steps() []api.StepSpec {
 	archive := text("package", "镜像导出记录")
 	var specs []api.StepSpec
 	add := func(kind, title string, out api.GraphPort, in ...api.GraphPort) {
+		permissions := []string{"containers.image", "delivery.artifacts", "projects.automate", "ssh.use", "vault.use"}
+		if kind == "dockerfile" {
+			permissions = append(permissions, "delivery.build")
+		}
 		specs = append(specs, api.StepSpec{
 			Type: "containers." + kind, Title: title, Provider: "containers", Version: 1, Timeout: 300, Recovery: "query",
-			Permissions: []string{"containers.image", "delivery.artifacts", "projects.automate", "ssh.use", "vault.use"},
+			Permissions: permissions,
 			Inputs:      append(location, in...), Outputs: []api.GraphPort{out},
 		})
 	}
 	add("build", "从可执行原件构建镜像", image, api.GraphPort{Name: "artifact", Label: "可执行文件", Kind: "artifact", Required: true})
+	add("dockerfile", "从目录原件构建 Dockerfile 镜像", image,
+		api.GraphPort{Name: "artifact", Label: "目录产物", Kind: "artifact", Required: true},
+		text("context", "上下文目录"), text("dockerfile", "Dockerfile 相对路径"))
 	add("push", "推送固定镜像到私库", manifest, image, text("tag", "发布标签"))
 	add("pull", "按摘要拉取私库镜像", image, manifest)
 	add("export", "导出镜像", archive, image)
@@ -55,7 +62,7 @@ func Outputs(o api.ContainerOperation) []api.GraphValue {
 		return []api.GraphValue{{Name: "package", Value: o.ID}}
 	case "deploy":
 		return []api.GraphValue{{Name: "container", Value: o.ContainerID}}
-	case "pull", "build", "import":
+	case "pull", "build", "dockerfile", "import":
 		return []api.GraphValue{{Name: "image", Value: o.Image}}
 	}
 	return nil

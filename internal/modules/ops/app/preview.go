@@ -191,6 +191,11 @@ func (s *Service) validate(ctx context.Context, tx *sql.Tx, f snapshot) error {
 
 func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, ch api.OpsChange) (confirmation, error) {
 	var p confirmation
+	if ch.SavedTarget != nil {
+		if err := s.matchTarget(ctx, tx, a, ch); err != nil {
+			return p, err
+		}
+	}
 	var previous *snapshot
 	if ch.RequestID != "" {
 		create := ch.Action == "save" && ch.Definition.ID == ""

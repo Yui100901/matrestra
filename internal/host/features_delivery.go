@@ -9,6 +9,7 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	delivery "github.com/Yui100901/matrestra/internal/modules/delivery/app"
+	"github.com/Yui100901/matrestra/internal/modules/delivery/blob"
 	"github.com/Yui100901/matrestra/internal/modules/delivery/gitstore"
 	deliveryhttp "github.com/Yui100901/matrestra/internal/modules/delivery/http"
 	projects "github.com/Yui100901/matrestra/internal/modules/projects/app"
@@ -30,10 +31,14 @@ func mountDelivery(ctx context.Context, r chi.Router, rt access.Runtime, init st
 	if err != nil {
 		return err
 	}
+	s.CheckEnvironment = projects.Environment
 	s.Variables = projectService(rt).DeliveryVariables
 	s.ResolveSetting = projectService(rt).ResolveSetting
 	if err := s.RecoverStreams(ctx); err != nil {
 		return err
+	}
+	if init.backups != nil {
+		init.backups.Sources = append(init.backups.Sources, blob.SnapshotFiles)
 	}
 	if err := attachDelivery(ctx, s, init); err != nil {
 		return err

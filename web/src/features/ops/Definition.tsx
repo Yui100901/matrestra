@@ -31,7 +31,7 @@ export default function Definition({ preview, catalog, source, value: d, change,
       <label className={s.field}>各批数量<Input placeholder="1,2,2" value={batch} onChange={e => size(e.target.value)} /></label>
       <div className={s.field}>暂停阈值<InputNumber aria-label="暂停阈值" min={1} max={32} precision={0} value={d.threshold} onChange={v => update({ threshold: v || 1 })} /></div>
       {d.kind === 'command' && <>
-        <div className={s.field}>命令名称<Select aria-label="命令名称" value={d.command}
+        <div className={s.field}>命令名称<Select aria-label="命令名称" value={d.command || undefined} placeholder="请选择授权命令"
           options={names.map(value => ({ value, label: value }))}
           onChange={command => update({ command, preset: undefined })} />
           {command && <span className={s.muted}>{command.description} · 超时 {command.timeoutSeconds} 秒</span>}

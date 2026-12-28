@@ -117,6 +117,7 @@ out/matrestra-containers modules
 | --- | --- |
 | images / DockerFleet | 项目内跨仓库同步、跨测试服务器分发、逐项回执和重试、多镜像 tar 与 gzip 归档、同平台多目标导入、按引用和保护筛选回收。 |
 | images / ImageRebuild、ImageArtifactLinks | 按镜像 ID 查看构建历史、同项目来源、产物版本和提交。重建时进入项目执行图，预选当前测试服务器和可核对的原产物。 |
+| execution-graph / ExecutionGraphPresets | 从构建或已有产物生成镜像，按需推送、按摘要拉取和部署。将受支持的 [Compose 清单](#compose-导入范围)转换为可编辑的测试部署节点。 |
 | images / DockerResourceReport、service-monitor / DockerMountInventory | 按引擎查询资源和挂载归属。显示卷名及容器内路径，宿主机私有挂载路径不下发。 |
 | service-monitor / ContainerConfigDialog、ContainerRecreation | 可查看配置、对比、下载脱敏模板、保留原实例并换镜像重建。原始敏感配置只在执行时于连接内读取。特殊网络、宿主路径、特权配置仍需在原部署来源维护。 |
 
@@ -204,11 +205,48 @@ docker --host=unix:///run/user/1000/docker.sock version --format '{{.Server.Vers
 
 ## 镜像步骤
 
+### 在项目执行链中编排镜像
+
+从项目的「执行链 → 新建执行链」进入，先选择预设，再明确选择当前项目授权的 Docker 测试服务器。不会在管理机启动 Docker，也不会尝试使用管理机的默认套接字。
+
+| 目标 | 选择 |
+| --- | --- |
+| 从构建输出或已有产物制作镜像 | 选「构建镜像」或「已有产物构建镜像」。在「构建镜像后」继续选择部署测试容器、推送到私库或 Docker Compose。 |
+| 试运行已有镜像 | 选「部署镜像」。可以按需读取目标机镜像并按标签查找，保存的是完整镜像 ID。也可从绑定私库按清单摘要拉取。 |
+| 导入多服务清单 | 选「Docker Compose」，粘贴 YAML、读取本地文件，或从当前项目本人已锁定的仓库提交中选择文件。核对别名、来源、完整提交、路径与服务顺序。 |
+| 扩展已有执行图 | 在项目画布选择节点，打开「Docker 预设」，核对要插入的连线。可引用同一目标上直接相邻的镜像步骤，保留原分支条件。 |
+
+创建或插入后可以编辑每个节点、撤销或另存为项目预设。创建草稿、预检和发布都不会启动执行链。运行时沿用镜像步骤的授权、目标修订、平台及引擎身份核验。请逐项核对目标和镜像，特别是会写入私库的发布标签。
+
+### Compose 导入范围
+
+以下清单会生成两个串行部署节点，共用所选镜像。先运行 `demo-worker-1`，健康检查通过后再运行 `demo-api-1`。
+
+```yaml
+name: demo
+services:
+  worker:
+    image: ${IMAGE}
+    network_mode: none
+  api:
+    image: ${IMAGE}
+    depends_on: [worker]
+    read_only: true
+```
+
+- 每份清单最多 32 KiB、16 个服务。支持 `name`、`services`、`image`、`container_name`、`platform` 和 `depends_on`。按依赖顺序逐个验证，新容器之间也无法通过网络通信。只接受符合既有隔离策略的网络、只读、能力、提权与重启设置。拒绝挂载、端口、命令、环境变量、锚点和其他不支持的配置。
+- `${IMAGE}` 和 `$VEYOPS_IMAGE` 绑定同一所选镜像。对 `$VEYOPS_IMAGE_API` 等镜像组变量，逐项填写指定服务器的完整镜像 ID 或绑定私库的 `仓库路径@sha256:摘要`。相同清单摘要只拉取一次。引用由编排器显式绑定，不会展开环境变量或读取 `.env`。
+- 仓库文件按授权和完整提交读取。若无法核对原提交，不会改用分支最新版本。二进制、截断或脱敏内容均不可导入。仓库预览会隐藏长摘要所在行，建议用镜像变量。手动修改后按手写清单处理。
+- 这里将清单展开为受控步骤，保存的是节点和连线。运行时不读取原清单，不执行 `docker compose up` 或自定义 Dockerfile。只创建全新的隔离测试容器，不会替换已有服务。遇到同名冲突、健康检查失败或失去授权，后续依赖步骤停止。请从运行记录和容器操作记录核对已创建的资源。
+
+### 节点输入与输出
+
 每个步骤都填 `project`（项目标识）、`target`（部署目标标识加 `@` 和修订号）、`platform`（目标平台）。从页面复制完整标识。单次步骤超时 300 秒。
 
 | 步骤 | 其他输入 | 输出 |
 | --- | --- | --- |
 | `containers.build` | `artifact`，同项目同平台的单个可执行文件原件，流式生成构建上下文 | `image`，本机镜像摘要 |
+| `containers.dockerfile` | `artifact`，同项目同平台的目录原件，`context` 为其子目录或 `.`，`dockerfile` 为相对上下文的文件路径 | `image`，指定引擎上已核验的镜像摘要 |
 | `containers.push` | `image` 和发布标签 `tag` | `manifest`，上传后核实的清单摘要 |
 | `containers.pull` | `manifest`，完整的 `sha256:` 摘要 | `image` |
 | `containers.export` | `image` | `package`，已加密的项目镜像导出记录 |
@@ -217,9 +255,21 @@ docker --host=unix:///run/user/1000/docker.sock version --format '{{.Server.Vers
 
 在[执行图](graph-compiler.md)中可把构建的 `image` 绑定到推送步骤，再把 `manifest` 绑定到拉取步骤，最后用拉取的 `image` 部署。无私库时使用导出和导入传递镜像。导出的镜像包不含卷，应用包另从清单生成。
 
-- 构建使用固定 `FROM scratch` 配方，原件须为可独立运行的 Linux 程序。入口 `/app`，每两秒执行 `/app health`，单次超时一秒，重试三次。构建过程中不执行项目命令。测试部署使用只读根目录、无外部网络、无挂载的健康检查配置。
+- `containers.build` 使用固定 `FROM scratch` 配方，原件须为可独立运行的 Linux 程序。入口 `/app`，每两秒执行 `/app health`，单次超时一秒，重试三次。构建过程中不执行项目命令。测试部署使用只读根目录、无外部网络、无挂载的健康检查配置。
 - 本机摘要随存储后端可能为配置摘要或清单摘要。平台同时校验两者及层的原始与解压后摘要。只处理单平台 OCI 或 Docker schema 2，支持普通和 gzip 层，最多 128 层。拒绝多平台索引。导入不修改同名标签。
 - 执行图的镜像构建、导出导入和私库推拉按流传递内容。清单、配置和控制响应仍需符合协议约束。按项目规模给构建机、主服务临时盘和数据盘、目标 Docker 引擎和私库预留空间。主服务暂存加密层，逐层复算传输摘要与解压后摘要，重新组装无标签归档。导入包在调用引擎前完成校验。传输中断后先核对目标机镜像及任务状态，再决定是否重试。
+
+### 用目录产物构建 Dockerfile 镜像
+
+在项目的“新建执行链”中选“构建镜像”或“已有产物构建镜像”，将“镜像构建方式”切换到“目录产物 · Dockerfile”。前者从 Shell 构建步骤选目录输出，后者可指定已核验的目录原件或在启动时选择。设置上下文目录和文件路径，并选定当前项目已授权的 Docker 服务器。产物登记本身不会执行构建。
+
+例如目录原件内有 `release/ci/Containerfile` 和 `release/bin/app`，填写上下文 `release` 与文件路径 `ci/Containerfile`，文件中可用 `COPY bin/app /app`。路径使用正斜杠，禁止绝对路径、上级路径和链接。建议在前置步骤生成只包含构建必需内容的目录，先移除凭据和私密配置。上下文内的 `.dockerignore` 会生效。同目录有 `ci/Containerfile.dockerignore` 时优先使用这份规则。目录和文件摘要均须通过复验。发送前按流加密暂存过滤后的上下文，预留相应的临时磁盘空间。
+
+Dockerfile 是由项目提供的可执行构建指令，仅使用可信原件。除现有镜像、原件、自动化与服务器权限外，还需要项目的 `delivery.build` 权限。管理端只通过 SSH 连接选定引擎的套接字。引擎使用经典构建器，`RUN` 不联网，不自动传入项目变量、构建参数或私库凭据。预先准备依赖并确保基础镜像在引擎可用。需要固定基础镜像时，在 `FROM` 中使用不可变摘要。镜像推送和部署在后续节点单独配置。
+
+从运行详情打开“Dockerfile 构建日志”可核对目录原件、相对路径、文件摘要、上下文摘要和最近 100 条阶段记录。保留指令名称和固定诊断，省略指令参数与命令输出。读取时重新核对原引擎和当前授权。引擎明确报错后可根据日志修复。提交后若未取得可信回执，请先在原引擎核对实际状态，平台不会自动重建。
+
+隔离验收随 `.github/workflows/containers.yml` 的 `capture` 作业运行。在专用、可丢弃的 Linux CI 环境由非 root 测试账户使用 `MATRESTRA_TEST_DOCKER=isolated go test -count=1 -race -run '^TestContainerDockerfileIsolated$' ./internal/modules/containers/acceptance`。夹具通过受限 SSH 使用测试引擎，只构建随机内容的 `FROM scratch` 与 `COPY`。普通本地桌面验证在 web 目录构建 containers 包后执行 `node tests/engine-dockerfile.mjs`，不需要 Docker 引擎。
 
 ## 停写与卷备份
 

@@ -43,6 +43,7 @@ export function ArtifactSummary({ artifact }: { artifact: Artifact }) {
   return <div className={s.note}>
     <strong>{productLabel(artifact.product)} · {artifact.platform}{artifact.executable && ' · 可执行'}</strong>
     <div>{artifact.bytes.toLocaleString()} 字节 · {new Date(artifact.createdAt).toLocaleString()}</div>
+    {artifact.workspaceArtifact && <div>工作目录来源 <CopyableID value={artifact.workspaceArtifact} label="复制工作目录原件编号" /></div>}
     <div>产物 <CopyableID value={artifact.id} label="复制产物编号" /></div>
     <div>摘要 <CopyableID value={artifact.digest} label="复制产物摘要" /></div>
     {(artifact.pins ?? []).map(p => <div key={p.alias} className={s.code}>{p.alias} · {p.ref} · {p.commit}</div>)}
@@ -54,19 +55,20 @@ export function ArtifactSummary({ artifact }: { artifact: Artifact }) {
 export async function verifySelections(client: Client, projectId: string, items: ResourceSelection[]) {
   const rows = []
   let blocked = false
-  for (const { kind, id, labels, executable, platforms } of items) {
+  for (const { kind, id, labels, executable, directory, platforms } of items) {
     const lock = kind === 'repository' ? (await client.call('repoHistory', { projectId, offset: 0, id, forRun: true }))
       .items.find(v => v.id === id && v.projectId === projectId) : undefined
     const artifact = kind === 'artifact' ? (await client.call('deliveryArtifacts', { projectId, offset: 0, id }))
       .items.find(v => v.id === id && v.projectId === projectId) : undefined
     let issue = ''
     if (kind === 'artifact' && !artifact) issue = '产物不可见或已清理，请返回重新选择。'
+    else if (artifact && directory && artifact.product.kind !== 'directory') issue = '需要目录产物。'
     else if (artifact && executable && (!artifact.executable || artifact.product.kind !== 'file')) issue = '构建镜像需要可执行文件。'
     else if (artifact && platforms.some(p => p !== artifact.platform)) issue = '产物与镜像构建服务器平台不符，请选择 ' + platforms.join('、') + ' 的产物。'
     else if (kind === 'repository' && !lock) issue = '仓库版本已变化或不属于当前操作人，请重新锁定提交。'
     if (issue) blocked = true
     rows.push(<div className={s.note} key={kind + '/' + id}>
-      <strong>{kind === 'artifact' ? '历史产物' : '锁定提交'} · {labels.join('、')}</strong>
+      <strong>{directory ? platforms.length ? '历史目录产物' : '历史工作目录' : kind === 'artifact' ? '历史产物' : '锁定提交'} · {labels.join('、')}</strong>
       {artifact && <ArtifactSummary artifact={artifact} />}
       {lock?.pins.map(p => <div key={p.alias} className={s.code}>{p.alias} · {p.ref} · {p.commit}</div>)}
       {issue && <Alert type="error" title={issue} />}

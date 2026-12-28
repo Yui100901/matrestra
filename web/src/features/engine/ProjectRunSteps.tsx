@@ -130,7 +130,8 @@ export default function ProjectRunSteps({ client, project, detail, base, draft }
         <div className={s.actions}>
           {(build || deploy) && attempts.map(a => project.renderAttempt(a, detail.run.id, build))}
           {image && attempts.map(a => <PageLink key={a.operation} to="images"
-            params={{ project: project.id, operation: a.operation, view: 'records' }} label={'镜像操作 · 第 ' + a.iteration + ' 次'} newTab />)}
+            params={{ project: project.id, operation: a.operation, view: 'records' }}
+            label={(step?.type === 'containers.dockerfile' ? 'Dockerfile 构建日志' : '镜像操作') + ' · 第 ' + a.iteration + ' 次'} newTab />)}
           {abnormal.has(v.status) && (build || deploy) && <PageLink to="projects" params={{ project: project.id, tab: 'delivery', panel: build ? 'repos' : 'services' }}
             label={build ? '核对项目仓库' : '核对部署服务'} newTab />}
           {base.draft.nodes?.some(n => n.id === v.node && n.type === step?.type) &&
