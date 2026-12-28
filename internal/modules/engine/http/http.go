@@ -17,6 +17,7 @@ func Mount(r chi.Router, s *app.Service) {
 	r.Post(api.Path("graphRuleApply"), httpx.Post(s.RuleApply))
 	r.Post(api.Path("graphInvoke"), httpx.Post(s.Invoke))
 	r.Post(api.Path("graphStart"), httpx.Post(s.Start))
+	r.Post(api.Path("graphArtifactInputs"), httpx.Post(s.ArtifactInputs))
 	r.Post(api.Path("graphHistory"), httpx.Post(s.History))
 	r.Post(api.Path("graphHistoryPage"), httpx.Post(s.HistoryPage))
 	r.Post(api.Path("graphServiceLinks"), httpx.Post(s.ServiceLinks))

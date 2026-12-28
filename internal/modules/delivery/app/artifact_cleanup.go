@@ -81,7 +81,7 @@ const cleanupPageSize = 50
 func (s *Service) CleanupPage(ctx context.Context, in api.ArtifactQuery) (api.ArtifactCleanupPage, error) {
 	out := api.ArtifactCleanupPage{Items: []api.ArtifactCandidate{}}
 	err := s.LocalRead(ctx, "delivery.cleanup_preview", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if in.ID != "" || in.Offset < 0 {
+		if in.ID != "" || in.Offset < 0 || in.Filter != nil {
 			return access.ErrInvalid
 		}
 		if err := s.cleanupAccess(ctx, tx, a, in.ProjectID); err != nil {
