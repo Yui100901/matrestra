@@ -1,4 +1,4 @@
-// Package notifications provides an opt-in mail transport.
+// Package notifications provides a personal inbox and opt-in mail transport.
 package notifications
 
 import (

@@ -41,4 +41,7 @@ func Mount(r chi.Router, s *app.Service) {
 	r.Post(api.Path("mailHistory"), httpx.Post(s.History))
 	r.Post(api.Path("mailReview"), httpx.Post(s.ReviewDecision))
 	r.Post(api.Path("mailApply"), httpx.Post(s.ApplyDecision))
+	r.Post(api.Path("notificationInbox"), httpx.Post(s.Inbox))
+	r.Post(api.Path("notificationRead"), httpx.Post(s.ReadNotifications))
+	r.Put(api.Path("notificationSubscription"), httpx.Post(s.Subscribe))
 }
