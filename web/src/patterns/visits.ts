@@ -15,6 +15,7 @@ export type Filters = {
   offset?: number
   suggest?: boolean
   devices?: { group: string; connection: string; expanded: boolean }
+  serverSelection?: string[]
   nodeSelection?: { id: string; revision: number }[]
   clientCursors?: string[]
   catalogExpanded?: boolean

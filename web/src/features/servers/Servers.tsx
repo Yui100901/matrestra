@@ -55,7 +55,7 @@ export default function Servers(context: Context) {
     return () => { active = false }
   }, [edit, navigate, savedPage])
   const [membership, amend] = useState<Membership>()
-  const [picked, select] = useState<string[]>([])
+  const [picked, select] = useState<string[]>(() => memory.filters?.serverSelection ?? [])
   const [notice, notify] = useState('')
   const [term, search] = useState(memory.filters?.keyword ?? '')
   const list = catalog.data ?? []
@@ -84,7 +84,7 @@ export default function Servers(context: Context) {
     (!access || keyOf(statusOf(v)) === access) &&
     [v.name, v.id, addresses(v), v.profile.description, ...v.profile.tags].join(' ').toLocaleLowerCase().includes(keyword))
   if (metric) matches.sort((a, b) => (statusOf(b)?.usage?.[metric] ?? -1) - (statusOf(a)?.usage?.[metric] ?? -1))
-  useListPosition(memory, !detail && !compare && !!catalog.data, { keyword: term })
+  useListPosition(memory, !detail && !compare && !!catalog.data, { keyword: term, serverSelection: picked })
   const checked = new Set(picked)
   const canGroup = editGroups && picked.every(id => manageable.has(id))
   const allOn = !!matches.length && matches.every(v => checked.has(v.id))
@@ -175,6 +175,7 @@ export default function Servers(context: Context) {
                 <strong>已选 {picked.length} 台</strong>
                 {Monitoring && !blocked && !overLimit && <PageLink to="servers" label="对比所选" params={{ view:'compare', nodes:picked.join(',') }} />}
                 {canGroup && <Button onClick={() => amend({ ids: picked })}>所选建组</Button>}
+                {canGroup && !!groups.length && <Button onClick={() => amend({ ids:picked, append:true })}>加入已有分组</Button>}
                 {canOperate && !overLimit && <PageLink to="ops" label="保存为常用目标" params={{ view:'targets', nodes:picked.join(',') }} />}
                 {!blocked && !overLimit && <PageLink to="ops" label="群体控制" params={{ nodes: picked.join(','), kind:'command' }} />}
                 <Button type="text" icon={<CloseOutlined />} onClick={() => select([])}>清空选择</Button>
