@@ -19,7 +19,7 @@ func (s *Service) HistoryPage(ctx context.Context, in api.GraphHistoryFilter) (a
 		if err := s.Demand(ctx, tx, "engine.read", contract.Scope(in.ID)); err != nil {
 			return err
 		}
-		if in.Version < 0 || len(in.Before) > 128 || len(in.Parent) > 128 || len(in.Search) > 512 ||
+		if in.Version < 0 || len(in.Before) > 128 || len(in.Parent) > 128 || len(in.Entry) > 64 || len(in.Search) > 512 ||
 			!slices.Contains([]string{"", "running", "success", "failed", "partial", "timeout", "cancelled", "review"}, in.Status) {
 			return access.ErrInvalid
 		}
@@ -37,10 +37,11 @@ func (s *Service) HistoryPage(ctx context.Context, in api.GraphHistoryFilter) (a
 		// cannot shift, duplicate or hide records while paging backwards.
 		rows, err := tx.QueryContext(ctx, `SELECT id,graph_id,version,entry,source,parent,cause,member,input_digest,status,started_at,finished_at
    FROM engine_runs WHERE space_id=? AND graph_id=? AND (?=0 OR version=?) AND (?='' OR status=?) AND (?='' OR parent=?)
+   AND (?='' OR entry=?)
    AND (?=0 OR started_at<? OR (started_at=? AND rowid<?))
    AND (?='' OR instr(lower(id||' '||entry||' '||source||' '||parent||' '||cause),lower(?))>0)
    ORDER BY started_at DESC,rowid DESC LIMIT 26`, a.Space, in.ID, in.Version, in.Version, in.Status, in.Status, in.Parent, in.Parent,
-			position, stamp, stamp, position, strings.TrimSpace(in.Search), strings.TrimSpace(in.Search))
+			in.Entry, in.Entry, position, stamp, stamp, position, strings.TrimSpace(in.Search), strings.TrimSpace(in.Search))
 		if err != nil {
 			return err
 		}
@@ -62,40 +63,6 @@ func (s *Service) HistoryPage(ctx context.Context, in api.GraphHistoryFilter) (a
 		return api.GraphHistoryPage{}, err
 	}
 	return out, nil
-}
-
-func servicePins(draft api.GraphDraft) map[string]bool {
-	pins := map[string]bool{}
-	for _, n := range draft.Nodes {
-		if n.Type != "delivery.deploy" {
-			continue
-		}
-		for _, input := range n.Inputs {
-			if input.Name != "target" {
-				continue
-			}
-			pin := input.Value
-			if pin == nil && input.From != "" {
-				for _, entry := range draft.Nodes {
-					if entry.Type != "engine.start" || entry.ID != input.From {
-						continue
-					}
-					for _, p := range entry.Parameters {
-						if p.Name == input.Port && p.Kind == "text" && p.Setting == nil {
-							pin = p.Default
-							break
-						}
-					}
-				}
-			}
-			if pin != nil {
-				if id, _, ok := strings.Cut(*pin, "@"); ok {
-					pins[id] = true
-				}
-			}
-		}
-	}
-	return pins
 }
 
 // Return links for the authorized draft and currently published version.
@@ -164,13 +131,15 @@ func (s *Service) ServiceLinks(ctx context.Context, in api.GraphServiceQuery) ([
 			}
 			working, active := servicePins(draft), servicePins(plan.Draft)
 			for _, id := range in.TargetIDs {
-				link := api.GraphServiceLink{GraphID: graph, Draft: working[id], Published: active[id]}
+				link := api.GraphServiceLink{GraphID: graph, Draft: len(working[id]) > 0, Published: len(active[id]) > 0}
 				if !link.Draft && !link.Published {
 					continue
 				}
 				if batch {
+					link.Entries = working[id]
 					link.TargetID, link.Name = id, name
 					if link.Published {
+						link.Entries = active[id]
 						link.Version, link.Name = version, released
 					}
 				}

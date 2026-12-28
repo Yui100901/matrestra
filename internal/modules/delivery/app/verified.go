@@ -53,6 +53,23 @@ func (s *Service) VerifiedTarget(ctx context.Context, tx *sql.Tx, a access.Subje
 	return v, machine, nil
 }
 
+// CheckServiceStart validates a manual service-card handoff before earlier
+// steps on the same path can start. Deployment still checks at execution.
+func (s *Service) CheckServiceStart(ctx context.Context, tx *sql.Tx, a access.Subject, g api.GraphRef, v api.GraphServiceStart) error {
+	target, _, err := s.VerifiedTarget(ctx, tx, a, v.ProjectID, v.TargetID, v.Revision, g)
+	if err != nil {
+		return err
+	}
+	point := "delivery.deploy"
+	if target.Stage == "production" && target.Probe {
+		point = "delivery.execute"
+	} else if target.Stage != "test" {
+		return access.ErrDenied
+	}
+	_, err = s.authorize(ctx, tx, a, v.ProjectID, point)
+	return err
+}
+
 // VerifiedExecutable defers IO until after the authorization transaction.
 // to an authorized in-process consumer. No workspace path or script escapes.
 func (s *Service) VerifiedExecutable(ctx context.Context, tx *sql.Tx, a access.Subject, ref api.ArtifactRef) (api.Artifact, func(context.Context, io.Writer) error, error) {

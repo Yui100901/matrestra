@@ -82,6 +82,7 @@ func serviceReleaseConsole(t *testing.T, tag string) {
 	}
 	g := graphService(t, h.roleLab)
 	g.CheckProject = h.service.CheckGraphProject
+	g.CheckServiceStart = h.svc.CheckServiceStart
 	h.svc.Graph = g
 	if err := g.Install(graphs.Provider{Spec: domain.Shell(), Handler: releaseBuild{buildStep{h.svc}, profile}}, graphs.Provider{Spec: domain.Deploy(), Handler: deployStep{h.svc}}); err != nil {
 		t.Fatal(err)
@@ -120,7 +121,14 @@ func serviceReleaseConsole(t *testing.T, tag string) {
 			h.worker.Cycle(ctx)
 		}
 	}
-	publish("部署", deploymentChain(h.target), api.GraphValue{Name: "file", Value: h.file.ID})
+	serviceGraph := deploymentChain(h.target)
+	serviceGraph.Nodes[0].Label = "验证服务发布"
+	serviceGraph.Nodes = append([]api.GraphNode{
+		{ID: "unrelated", Label: "另一路", Type: "engine.start", Version: 1, Sources: []string{"MANUAL"}},
+		{ID: "unrelated_end", Type: "engine.end", Version: 1},
+	}, serviceGraph.Nodes...)
+	serviceGraph.Edges = append(serviceGraph.Edges, api.GraphEdge{From: "unrelated", To: "unrelated_end"})
+	publish("部署", serviceGraph, api.GraphValue{Name: "file", Value: h.file.ID})
 	publish("编译", graphSequence(buildNode(profile, "compile")))
 	for _, name := range []string{"web_dist", "other_dist"} {
 		_, err := h.svc.ApplyProductDefinition(h.actor, api.ProductDefinition{ProjectID: project, Product: api.BuildProduct{Name: name, Kind: "directory", Path: "dist/" + name}})

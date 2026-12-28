@@ -3895,6 +3895,11 @@ export interface GraphRun {
   startedAt: number;
   finishedAt: number;
 }
+export interface GraphServiceStart {
+  projectId: string;
+  targetId: string;
+  revision: number;
+}
 export interface ArtifactStart {
   projectId: string;
   id: string;
@@ -3905,6 +3910,7 @@ export interface ArtifactStart {
 export interface StartGraph {
   id: string;
   version: number;
+  service?: GraphServiceStart | null;
   artifact?: ArtifactStart | null;
   entry: string;
   inputs: Array<GraphValue>;
@@ -3966,6 +3972,7 @@ export interface GraphHistoryPage {
   more: boolean;
 }
 export interface GraphHistoryFilter {
+  entry?: string;
   id: string;
   version?: number;
   before?: string;
@@ -3973,7 +3980,12 @@ export interface GraphHistoryFilter {
   search?: string;
   parent?: string;
 }
+export interface GraphServiceEntry {
+  id: string;
+  label?: string;
+}
 export interface GraphServiceLink {
+  entries?: Array<GraphServiceEntry>;
   targetId?: string;
   name?: string;
   version?: number;

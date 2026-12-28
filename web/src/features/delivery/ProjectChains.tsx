@@ -41,6 +41,7 @@ import { currentChoice, type ArtifactLaunch } from '../engine/artifactLaunch'
 import { ProjectLink } from './ProjectLink'
 import { ProjectChainsInputs } from './ProjectChainsInputs'
 import { useChainResources } from './useChainResources'
+import { serviceLaunch } from '../engine/serviceLaunch'
 import ProjectChainsProfile from './ProjectChainsProfile'
 import ProjectChainsVariables from './ProjectChainsVariables'
 import ProjectChainsHooks from './ProjectChainsHooks'
@@ -385,6 +386,7 @@ export default function ProjectChains(props: Props) {
   const chain = !invalidFirst && params.getAll('chain').length === 1 ? params.get('chain')! : ''
   const pinned = params.get('run')
   const history = params.get('view') === 'history'
+  const handoff = serviceLaunch(params, project.id)
   const serviceTarget = invalidFirst ? '' : params.get('serviceTarget') ?? ''
   const links = useQuery(client, 'graphServiceLinks', { projectId: project.id, targetId: serviceTarget },
     read && canReadArtifacts && /^[A-Z2-7]{26}$/.test(serviceTarget))
@@ -455,7 +457,8 @@ export default function ProjectChains(props: Props) {
     params.getAll('buildRecord').length !== 1 || !/^[A-Za-z0-9_.:-]{1,128}$/.test(rebuild) ||
     params.getAll('project').length !== 1 || params.get('project') !== project.id ||
     [...params.keys()].some(k => !['project', 'tab', 'panel', 'recipe', 'docker', 'artifact', 'buildRecord'].includes(k)))
-  const invalid = invalidRebuild || invalidFirst || invalidImage || params.has('attempt') && (!pinned || !params.has('version') || params.getAll('attempt').length !== 1 ||
+  const invalid = handoff === false || !!handoff && !canReadArtifacts ||
+    invalidRebuild || invalidFirst || invalidImage || params.has('attempt') && (!pinned || !params.has('version') || params.getAll('attempt').length !== 1 ||
     !/^[A-Z2-7]{26}$/.test(params.get('attempt')!)) ||
     params.has('serviceTarget') && (!canReadArtifacts || !!keys.length || params.getAll('serviceTarget').length !== 1 ||
     params.has('recipe') || !/^[A-Z2-7]{26}$/.test(serviceTarget)) ||
@@ -489,6 +492,8 @@ export default function ProjectChains(props: Props) {
       q.set('project', project.id)
       q.delete('targetId')
       q.delete('serviceTarget')
+      q.delete('serviceEntry')
+      q.delete('entryTarget')
       if (history) q.delete('view')
       q.delete('profileId')
       q.delete('recipe')
@@ -594,6 +599,7 @@ export default function ProjectChains(props: Props) {
             <LoadState state="loading" />}
         </EditorModal>}
         {modal?.tab !== 'compare' && (modal || pinned || history && chain) && (record ? <Runs context={props} base={record} tab={modal?.tab ?? 'runs'}
+          key={handoff ? params.toString() : record.id} service={handoff || undefined}
           compareVersion={modal && (version => show({ id: record.id, tab: 'compare', version }))} close={closeHistory} /> : <LoadState state="loading" />)}
       </>}
     </div>
