@@ -30,6 +30,8 @@ try {
     await text(metrics, '已启用模块').waitFor()
     await link(metrics, '查看全部待核对').waitFor()
     await link(metrics, '全部群控记录').waitFor()
+    await link(metrics, '全部运维任务').waitFor()
+    await noOverflow(page)
     const bottom = await button(page, '检查登录会话').boundingBox()
     assert.ok(bottom.y + bottom.height <= desktop.height)
     await page.setViewportSize(narrow)
