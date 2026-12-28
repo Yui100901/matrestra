@@ -3321,6 +3321,26 @@ export interface SSHListener {
   process?: string;
   unit?: string;
 }
+export interface SSHIncidentMapping {
+  protocol: string;
+  private: number;
+  public?: number;
+  address?: string;
+}
+export interface SSHIncidentContainer {
+  id: string;
+  name: string;
+  pids: Array<number>;
+  ports: Array<SSHIncidentMapping>;
+}
+export interface SSHIncidentDocker {
+  target: SSHRef;
+  revision: number;
+  observedAt: number;
+  status: string;
+  limited?: boolean;
+  items: Array<SSHIncidentContainer>;
+}
 export interface SSHIncident {
   id: string;
   createdAt: number;
@@ -3330,6 +3350,7 @@ export interface SSHIncident {
   memory: Array<SSHProcess>;
   ports: Array<SSHListener>;
   notes: Array<string>;
+  docker?: SSHIncidentDocker | null;
 }
 export interface SSHProbeRecord {
   at: number;

@@ -91,16 +91,28 @@ function Settings({client, connection: v, saved}: Scope & {saved: () => void}) {
 }
 
 function Resources({client, connection:v, open}:Scope & {open:(id:string)=>void}) {
-  const [current, select] = useState('')
+  const {params, replaceQuery} = useNavigation()
+  const requested = params.getAll('container')
+  const revisions = params.getAll('containerRevision')
+  const stale = !!(requested.length || revisions.length) && (requested.length !== 1 || !/^[a-f0-9]{64}$/.test(requested[0] ?? '') ||
+    revisions.length !== 1 || revisions[0] !== String(v.config.revision) || params.get('server') !== v.config.serverId)
+  const [local, choose] = useState('')
+  const current = requested[0] ?? local
+  function select(id: string) {
+    choose(id)
+    if (requested.length || revisions.length) replaceQuery(q => { q.delete('container'); q.delete('containerRevision') })
+  }
   const [plan, prepare] = useState<ImagePlan>()
-  const {data, error, reload} = useQuery(client, 'containerInventory', v.target)
+  const {data, error, reload} = useQuery(client, 'containerInventory', v.target, !stale)
+  if (stale) return <Alert type="warning" title="容器标识不完整或服务器接入已变化，请重新选择。"
+    action={<Button onClick={() => select('')}>查看当前容器</Button>} />
   if (error) return <Alert type="error" title="读取 Docker 清单失败" description={error} action={<Button onClick={reload}>重试</Button>} />
   if (!data) return <LoadState state="loading" />
   if (data.host.engine !== v.engine || data.host.revision !== v.config.revision) return <Alert type="warning" title="服务器设置已变化，请刷新页面。" />
   return <>
     <div className={s.actions}><DockerReport client={client} host={data.host} open={open} images={v.canImage} control={v.canControl} /></div>
     <Tabs tabBarExtraContent={<Button onClick={reload}>刷新清单</Button>} items={[
-      { key:'containers', label:'容器 ' + data.containers.length, children: data.containers.length ?
+      { key:'containers', label:'容器 ' + data.containers.length, children: current || data.containers.length ?
         <RuntimeList canImage={v.canImage} client={client} inventory={data} control={v.canControl} current={current} select={select} review={open} /> :
         <LoadState state="empty" /> },
       { key:'images', label:'镜像 ' + data.images.length, children:<div className={s.stack}>
