@@ -2661,6 +2661,8 @@ export interface SSHIncident {
 export interface SSHProbeRecord {
   at: number;
   status: string;
+  sampledAt?: number;
+  usage?: ServerUsage | null;
 }
 export interface SSHCollection {
   status: string;

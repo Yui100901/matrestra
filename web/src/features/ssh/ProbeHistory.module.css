@@ -1,0 +1,15 @@
+.list {
+  min-width: 0;
+  max-height: 370px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.list table { width: 100%; border-spacing: 0; text-align: start; }
+.list th, .list td { padding: 8px 12px; text-align: start; }
+.list th { position: sticky; top: 0; background: var(--subtle); z-index: 1; }
+.list td { border-top: 1px solid var(--line); }
+.list time { white-space: nowrap; }
+.usage { display: flex; gap: 4px 12px; flex-wrap: wrap; }
+.usage span { white-space: nowrap; }

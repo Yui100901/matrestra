@@ -53,10 +53,11 @@ export type ServerItem = {
 }
 export function ConnectionActions({ server, status, test }: Pick<ServerItem, 'server' | 'status' | 'test'>) {
   if (!status) return null
+  const history = status.state === 'trusted' && !!status.probedAt
   return <>
     {!!status.probeRevision && <Button onClick={test}>测试连接</Button>}
-    <PageLink to="servers" params={{ server: server.id, tab: 'ssh' }}
-      label={['pending','changed'].includes(status.state) ? '核验指纹' : status.state === 'trusted' && status.probedAt ? '测试记录' : 'SSH 接入'} />
+    <PageLink to="servers" params={{ server: server.id, tab: 'ssh', ...(history && { history:'probes' }) }}
+      label={['pending','changed'].includes(status.state) ? '核验指纹' : history ? '测试记录' : 'SSH 接入'} />
   </>
 }
 

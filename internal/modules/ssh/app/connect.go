@@ -185,25 +185,32 @@ func (s *Service) Connect(ctx context.Context, a access.Subject, t contract.Targ
 
 const probeLimit = 20
 
+// Keep the persisted schema independent from the optional measurements
+// joined into api.SSHProbeRecord under a separate read permission.
+type probeOutcome struct {
+	At     int64  `json:"at"`
+	Status string `json:"status"`
+}
+
 // The last result is also the existing, indexed-by-binding summary. Store
 // only its predecessors in probe_previous, newest first, for this revision.
-func probeRecords(ctx context.Context, tx *sql.Tx, space string, ref api.SSHRef) ([]api.SSHProbeRecord, error) {
-	var latest api.SSHProbeRecord
+func probeRecords(ctx context.Context, tx *sql.Tx, space string, ref api.SSHRef) ([]probeOutcome, error) {
+	var latest probeOutcome
 	var data []byte
 	if err := tx.QueryRowContext(ctx, `SELECT probe_status,probed_at,probe_previous FROM ssh_bindings
  WHERE space_id=? AND node_id=? AND revision=?`, space, ref.NodeID, ref.Revision).Scan(&latest.Status, &latest.At, &data); err != nil {
 		return nil, err
 	}
 	if latest.Status == "" {
-		return []api.SSHProbeRecord{}, nil
+		return nil, nil
 	}
-	var previous []api.SSHProbeRecord
+	var previous []probeOutcome
 	if len(data) != 0 {
 		if err := json.Unmarshal(data, &previous); err != nil {
 			return nil, err
 		}
 	}
-	return append([]api.SSHProbeRecord{latest}, previous...), nil
+	return append([]probeOutcome{latest}, previous[:min(len(previous), probeLimit-1)]...), nil
 }
 
 func (s *Service) Probe(ctx context.Context, in api.SSHRef) (api.SSHResult, error) {

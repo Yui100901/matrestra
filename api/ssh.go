@@ -33,8 +33,10 @@ type SSHVerification struct {
 	Revision int64       `json:"revision"`
 }
 type SSHProbeRecord struct {
-	At     int64  `json:"at"`
-	Status string `json:"status"`
+	At        int64        `json:"at"`
+	Status    string       `json:"status"`
+	SampledAt int64        `json:"sampledAt,omitempty"`
+	Usage     *ServerUsage `json:"usage,omitempty"`
 }
 type SSHDetail struct {
 	Probes          []SSHProbeRecord  `json:"probes"`

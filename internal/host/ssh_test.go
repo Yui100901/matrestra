@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 
@@ -403,7 +404,7 @@ func TestHostSSHAdmissionAndRotation(t *testing.T) {
 
 func TestHostSSHProbeHistory(t *testing.T) {
 	addr, password, pin := systemHost(t, historyFixture("6.8"))
-	r := setupSSH(t, addr, "operator", password)
+	r := setupSSHFeatures(t, addr, "operator", password, nil, "ssh.collect")
 	_, viewer, _ := r.operator(t, "viewer", "nodes.read", "ssh.read")
 	r.observe(t, pin)
 	if rows, err := r.svc.Statuses(r.actor); err != nil || len(rows) != 1 || rows[0].ProbeRevision != 0 {
@@ -437,6 +438,41 @@ func TestHostSSHProbeHistory(t *testing.T) {
 	if err != nil || bytes.Contains(raw, []byte(password)) || bytes.Contains(raw, []byte(pin)) ||
 		bytes.Contains(raw, []byte(r.credential.ID)) {
 		t.Fatal("exposed credential or host key in summary", err)
+	}
+	ref := api.NodeRef{ID: r.binding.NodeID}
+	r.now = r.now.Add(time.Minute)
+	c, err := r.svc.Collect(r.actor, r.binding.SSHRef)
+	if err != nil || c.Status != "partial" {
+		t.Fatal("collection", err)
+	}
+	r.now = r.now.Add(time.Minute)
+	r.probe(t, "connected")
+	d, err = r.svc.Detail(r.actor, ref)
+	if err != nil || len(d.Probes) != 20 || d.Probes[0].SampledAt != c.SampledAt || d.Probes[0].At <= c.SampledAt ||
+		d.Probes[0].Usage == nil || d.Probes[0].Usage.Disk == nil || *d.Probes[0].Usage.Disk != 60 ||
+		d.Probes[1].SampledAt != 0 || d.Probes[1].Usage != nil {
+		t.Fatal("test did not match the last prior sample", err, d.Probes)
+	}
+	d, err = r.svc.Detail(viewer, ref)
+	if err != nil || len(d.Probes) == 0 || d.Probes[0].Usage != nil || d.Probes[0].SampledAt != 0 {
+		t.Fatal("collection shown to a read-only member", err)
+	}
+	r.now = r.now.Add(4 * time.Minute)
+	r.probe(t, "connected")
+	d, err = r.svc.Detail(r.actor, ref)
+	if err != nil || len(d.Probes) < 2 || d.Probes[0].Usage != nil || d.Probes[1].SampledAt != c.SampledAt {
+		t.Fatal("matched stale sample", err)
+	}
+	// Retiring the historical measurement must also retire its association.
+	err = r.svc.Run(r.actor, "ssh.history", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		_, err := tx.ExecContext(ctx, "DELETE FROM ssh_metric_samples WHERE space_id=? AND node_id=?", a.Space, ref.ID)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, err = r.svc.Detail(r.actor, ref); err != nil || len(d.Probes) < 2 || d.Probes[1].Usage != nil || d.Probes[1].SampledAt != 0 {
+		t.Fatal("test log retained deleted resource history", err)
 	}
 }
 

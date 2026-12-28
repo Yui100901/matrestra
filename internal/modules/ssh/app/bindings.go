@@ -99,9 +99,12 @@ func (s *Service) Detail(ctx context.Context, in api.NodeRef) (api.SSHDetail, er
 			}
 		}
 		if b.Revision > 0 && b.State != "stale" && !out.StaleCredential {
-			out.Probes, err = probeRecords(ctx, tx, a.Space, b.SSHRef)
+			records, err := probeRecords(ctx, tx, a.Space, b.SSHRef)
 			if err != nil {
 				return err
+			}
+			for _, record := range records {
+				out.Probes = append(out.Probes, api.SSHProbeRecord{At: record.At, Status: record.Status})
 			}
 			if len(out.Probes) != 0 {
 				out.ProbeStatus, out.ProbedAt = out.Probes[0].Status, out.Probes[0].At
@@ -113,6 +116,9 @@ func (s *Service) Detail(ctx context.Context, in api.NodeRef) (api.SSHDetail, er
 				out.Actions = append(out.Actions, point)
 				if point == "ssh.collect" && b.State == "trusted" && !out.StaleCredential {
 					if err := s.readSample(ctx, tx, a, &out); err != nil {
+						return err
+					}
+					if err := s.probeSamples(ctx, tx, a.Space, &out); err != nil {
 						return err
 					}
 				}
