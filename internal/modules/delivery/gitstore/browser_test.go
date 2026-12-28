@@ -88,3 +88,21 @@ func TestBrowserRestrictions(t *testing.T) {
 		t.Fatal("authentication failed")
 	}
 }
+
+func TestMissingGitClient(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	sources := Registry{"app": {Space: "space", URL: "https://git.example.test/team/app.git", Repository: "team/app"}}
+	result, err := sources.Connect(t.Context(), "space", nil, api.GitConnect{ProjectID: "project", Origin: "app"})
+	if err != nil || result.Failure != "git_client" || len(result.Refs) > 0 {
+		t.Fatal("missing Git treated as remote failure", result.Failure, err)
+	}
+	w, err := NewWorkspace(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	_, err = sources.Export(t.Context(), "space", api.RepoSpec{Alias: "app", Directory: "src", Origin: "app", Kind: "branch", Ref: "main"}, nil, w)
+	if err != ErrGitClient {
+		t.Fatal("missing Git during checkout", err)
+	}
+}
