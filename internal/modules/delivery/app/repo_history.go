@@ -13,18 +13,19 @@ import (
 )
 
 // RepositoryHistory pages all project locks. A run picker can only offer the
-// current member's locks for the current sources and project revision.
+// current member's locks for the current sources, credentials and choices.
 func (s *Service) RepositoryHistory(ctx context.Context, in api.RepoHistoryQuery) (api.RepoHistoryPage, error) {
 	out := api.RepoHistoryPage{Items: []api.RepoLock{}}
 	if in.Offset < 0 || in.Offset%50 != 0 || in.ID != "" && (in.Offset != 0 || len(in.ID) != 26) {
 		return api.RepoHistoryPage{}, access.ErrInvalid
 	}
 	err := s.Run(ctx, "delivery.repositories", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		p, err := s.authorize(ctx, tx, a, in.ProjectID, "")
+		_, err := s.authorize(ctx, tx, a, in.ProjectID, "")
 		if err != nil {
 			return err
 		}
 		var revision int64
+		stamp, uses := "", "[]"
 		var allowSelection bool
 		if in.ForRun {
 			if err := s.Demand(ctx, tx, "delivery.checkout", contract.Scope(in.ProjectID)); err != nil {
@@ -34,14 +35,26 @@ func (s *Service) RepositoryHistory(ctx context.Context, in api.RepoHistoryQuery
 			if err != nil {
 				return err
 			}
-			revision = set.Revision
+			if len(set.Items) == 0 {
+				return nil
+			}
+			live, err := s.admit(ctx, tx, a, api.RepoRef{ProjectID: in.ProjectID, Revision: set.Revision})
+			if err != nil {
+				return err
+			}
+			encoded, err := json.Marshal(live.Uses)
+			if err != nil {
+				return err
+			}
+			revision, stamp, uses = set.Revision, live.Sources, string(encoded)
 			allowSelection = s.Demand(ctx, tx, "delivery.sources", contract.Scope(in.ProjectID)) == nil
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT metadata FROM delivery_locks WHERE space_id=? AND project_id=? AND (?='' OR id=?) AND
    (?=0 OR (json_extract(CAST(context AS TEXT),'$.Actor.Member')=? AND json_extract(CAST(context AS TEXT),'$.Actor.MemberRevision')=?
-   AND json_extract(CAST(context AS TEXT),'$.ProjectRevision')=? AND json_extract(CAST(metadata AS TEXT),'$.revision')=?
+   AND json_extract(CAST(metadata AS TEXT),'$.revision')=? AND json_extract(CAST(context AS TEXT),'$.Sources')=?
+   AND json_extract(CAST(context AS TEXT),'$.Uses')=json(?)
    AND (?=1 OR json_array_length(CAST(context AS TEXT),'$.Choices') IS NULL)))
-   ORDER BY created_at DESC,id LIMIT 51 OFFSET ?`, a.Space, in.ProjectID, in.ID, in.ID, in.ForRun, a.Member, a.MemberRevision, p.Revision, revision, allowSelection, in.Offset)
+   ORDER BY created_at DESC,id LIMIT 51 OFFSET ?`, a.Space, in.ProjectID, in.ID, in.ID, in.ForRun, a.Member, a.MemberRevision, revision, stamp, uses, allowSelection, in.Offset)
 		if err != nil {
 			return err
 		}

@@ -527,15 +527,25 @@ func (s *Service) Lock(ctx context.Context, in api.RepoRef) (api.RepoLock, error
 
 func (s *Service) workspace(ctx context.Context, tx *sql.Tx, a access.Subject, project, id string) (bundle, error) {
 	var b bundle
-	if _, err := s.authorize(ctx, tx, a, project, "delivery.checkout"); err != nil {
+	p, err := s.authorize(ctx, tx, a, project, "delivery.checkout")
+	if err != nil {
 		return b, err
 	}
 	var raw, f []byte
-	err := tx.QueryRowContext(ctx, "SELECT metadata,context,content FROM delivery_locks WHERE space_id=? AND project_id=? AND id=?", a.Space, project, id).Scan(&raw, &f, &b.Content)
+	err = tx.QueryRowContext(ctx, "SELECT metadata,context,content FROM delivery_locks WHERE space_id=? AND project_id=? AND id=?", a.Space, project, id).Scan(&raw, &f, &b.Content)
 	if err != nil || json.Unmarshal(raw, &b.Meta) != nil || json.Unmarshal(f, &b.Context) != nil || b.Meta.ID != id || b.Meta.ProjectID != project || b.Context.Actor != a {
 		return bundle{}, access.ErrDenied
 	}
-	if err = s.check(ctx, tx, b.Context); err != nil {
+	// The archive is immutable and contains only pinned Git sources. Adding a
+	// project environment or server cannot change it. Re-admit today's member,
+	// repository set, credentials and choices. Keep the original revision on
+	// disk for evidence and the stricter checks for in-flight fetches and hooks.
+	if b.Context.Set.ProjectID != project || b.Context.Set.Revision != b.Meta.Revision {
+		return bundle{}, access.ErrConflict
+	}
+	source := b.Context
+	source.ProjectRevision = p.Revision
+	if err = s.check(ctx, tx, source); err != nil {
 		return bundle{}, err
 	}
 	if blob.Inline(b.Content) {

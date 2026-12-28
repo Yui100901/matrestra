@@ -180,15 +180,9 @@ try {
     await query.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
 
-    // Resolve the actual group, not just a hyperlink to the group list.
-    const groups = []
-    for (const name of ['值守轮次一', '值守轮次二']) {
-      const group = { name, members: [{ id: host.id, revision: host.revision, sceneRole: '主机' }] }
-      const { token } = await post('nodes/groups/review', { group })
-      groups.push(await post('nodes/groups/save', { group, token }))
-    }
-    await page.goto(url + '/console/node-groups?group=' + groups[0].id + '&edit=1')
-    const draft = field(page, '组名')
+    await page.goto(address)
+    await button(page,'新建项目').click()
+    const draft = field(page, '项目名称')
     await draft.fill('草稿不会丢失')
     await open('Control+k')
     await query.fill(host.id)
@@ -204,6 +198,18 @@ try {
     await button(guard, '放弃并离开').click()
     await page.waitForURL(url + '/console/servers?server=' + host.id)
 
+    // Resolve the actual group, not just a hyperlink to the group list.
+    const deviceType = await post('nodes/types/publish', { definition: {
+      name: '照明', kind: 'device', schema: { properties: [], actions: [], events: [] },
+    } })
+    const memberNode = await post('nodes/save', { change: { action:'create', name:'庭院灯',
+      typeId:deviceType.id, version:1, endpoints:[] } })
+    const groups = []
+    for (const name of ['值守轮次一', '值守轮次二']) {
+      const group = { name, members: [{ id: memberNode.id, revision: memberNode.revision, sceneRole:'灯' }] }
+      const { token } = await post('nodes/groups/review', { group })
+      groups.push(await post('nodes/groups/save', { group, token }))
+    }
     await page.setViewportSize({ width: 320, height: 740 })
     await open()
     await query.fill('值守轮次')

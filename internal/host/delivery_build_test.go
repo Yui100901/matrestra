@@ -182,6 +182,13 @@ func TestOptInP4Build(t *testing.T) {
 		t.Fatal(err)
 	}
 	commitSource(t, b.dir, "second")
+	// A later environment registration must not silently force a fresh fetch
+	// of the second commit. Both branches below must still read "first".
+	detail, err := b.service.Detail(b.ctx, api.ProjectRef{ID: b.set.ProjectID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.changeProject(t, api.ProjectChange{Action: "environment", Name: "Canary", ProjectID: b.set.ProjectID, Revision: detail.Project.Revision})
 	p := b.profile(t, api.BuildProfile{Name: "两路", Script: `test "$(cat "$MATRESTRA_REPO_APP_DIR/demo.txt")" = first
 test "$MATRESTRA_WORKSPACE" = "$PWD"
 test -n "$MATRESTRA_TASK_ID"

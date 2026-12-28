@@ -12,10 +12,10 @@ import s from '../../patterns/Fields.module.css'
 
 type Props = {
   client: Client; projectId: string; port: GraphPort; value?: string
-  change: (v?: string) => void; busy: boolean; executable?: boolean
+  change: (v?: string) => void; busy: boolean; executable?: boolean; onlyRepository?: (id: string) => void
 }
 
-export function ProjectChainsInputs({ client, projectId, port, value, change, busy, executable }: Props) {
+export function ProjectChainsInputs({ client, projectId, port, value, change, busy, executable, onlyRepository }: Props) {
   const repo = port.kind === 'repository'
   const [offset, move] = useState(0)
   const [search, find] = useState('')
@@ -24,6 +24,15 @@ export function ProjectChainsInputs({ client, projectId, port, value, change, bu
   const checkout = repo && !!source.data?.canCheckout && !!source.data.set.items.length
   const history = useQuery(client, 'repoHistory', { projectId, id: exact, offset: exact ? 0 : offset, forRun: true }, checkout)
   const locks = history.data?.items ?? []
+  // Only the initial unfiltered page can provide an unambiguous suggestion.
+  // Clearing a choice or refreshing the list must never select it again.
+  const offered = useRef(false)
+  useEffect(() => {
+    if (!onlyRepository || offered.current || !history.data || busy) return
+    offered.current = true
+    const { items, more } = history.data
+    if (!value && !search && !offset && !more && items.length === 1) onlyRepository(items[0]!.id)
+  }, [onlyRepository, history.data, busy, value, search, offset])
   const found = locks.find(v => v.id === value)
   const pinned = useQuery(client, 'repoHistory', { projectId, id: value, offset: 0, forRun: true }, checkout && !!value && !!history.data && !found)
   const selection = found ?? pinned.data?.items.find(v => v.id === value)
@@ -55,7 +64,11 @@ export function ProjectChainsInputs({ client, projectId, port, value, change, bu
       placeholder={repo ? '选择已锁定提交或拉取当前版本' : '按名称、平台、提交搜索，或粘贴完整产物编号'}
       loading={!(repo ? checkout ? history.data : source.data : artifacts.data) && !error}
       value={value} options={options ?? []} allowClear onChange={change} disabled={disabled} />
-    <span className={s.muted}>{repo ? '仅列出本人当前项目版本的锁定记录。' : executable && '仅显示可执行文件。'}搜索当前批次，输入完整编号可跨批次查找。</span>
+    <span className={s.muted}>{repo ? '仅列出本人在当前仓库和授权下可用的提交。' : executable && '仅显示可执行文件。'}搜索当前批次，输入完整编号可跨批次查找。</span>
+    {onlyRepository && !search && !offset && !history.data?.more && locks.length === 1 && selection && found &&
+      <span className={s.note}>当前仅有一个可用提交，已选中。请核对下方版本，也可拉取新提交。</span>}
+    {onlyRepository && checkout && !search && !offset && history.data && !locks.length && !value &&
+      <span className={s.note}>还没有可用的提交。请拉取最新提交，或按分支、标签或提交号锁定版本。</span>}
     {selection?.pins.map(v => <span key={v.alias} className={s.code}>{v.alias} · {v.ref} · {v.commit}</span>)}
     {pinned.data && !selection && <Alert type="warning" title="该锁定版本已失效或不属于当前操作人，请重新选择。" />}
     {selected && <ArtifactSummary artifact={selected} />}

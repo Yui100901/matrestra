@@ -280,8 +280,8 @@ export default function ProjectChains(props: Props) {
         detail.reload()
         change(pin(saved))
       }} /> : undefined,
-    renderResource: (port, value, change, busy, executable) => (port.kind === 'repository' || port.kind === 'artifact' && canReadArtifacts) &&
-      <ProjectChainsInputs client={client} projectId={project.id} port={port} value={value} change={change} busy={busy} executable={executable} /> }
+    renderResource: (port, value, change, busy, executable, onlyRepository) => (port.kind === 'repository' || port.kind === 'artifact' && canReadArtifacts) &&
+      <ProjectChainsInputs client={client} projectId={project.id} port={port} value={value} change={change} busy={busy} executable={executable} onlyRepository={onlyRepository} /> }
   const keys = ['chain', 'targetId', 'profileId'].filter(key => params.has(key))
   const invalid = params.has('serviceTarget') && (!canReadArtifacts || !!keys.length || params.getAll('serviceTarget').length !== 1 ||
     params.has('recipe') || !/^[A-Z2-7]{26}$/.test(serviceTarget)) ||

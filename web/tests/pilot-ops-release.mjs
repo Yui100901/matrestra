@@ -1,0 +1,188 @@
+import { withHost } from './runtime.mjs'
+import { api, button, choose, enable, field, identifier, text } from './live.mjs'
+import { readFileSync, mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { tmpdir } from 'node:os'
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+
+// The caller owns the loopback-only SSH fixture. The console starts empty,
+// except for a trusted, temporary Git origin. No server role is injected.
+export async function sameServerRelease(browser, fixture) {
+  const { password: secret, pin } = fixture
+  const repo = mkdtempSync(join(tmpdir(), 'matrestra-deploy-'))
+  const git = (...args) =>
+    execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=ci@example.test', ...args], {
+      cwd: repo,
+      encoding: 'utf8',
+    }).trim()
+  try {
+    git('init', '-q', '--initial-branch=main')
+    mkdirSync(join(repo, 'www'))
+    writeFileSync(join(repo, 'www/index.html'), 'Matrestra release on one server\n')
+    git('add', '.')
+    git('commit', '-qm', 'First version')
+    const commit = git('rev-parse', 'HEAD')
+    const gitSources = { demo: { url: pathToFileURL(repo).href, repository: 'test/demo' } }
+    await withHost(
+      'dist-complete',
+      async (url, _, runtime) => {
+        const page = await browser.newPage({ viewport: { width: 1344, height: 870 } })
+        page.setDefaultTimeout(20000)
+        const errors = []
+        page.on('pageerror', (e) => errors.push(e.name))
+        const click = (name) => button(page, name).click()
+        const fill = (name, value) => field(page, name).fill(value)
+        const go = (name) => page.goto(url + '/console/' + name)
+        const call = (path, body) => api(page, url, path, body)
+        const password = readFileSync(join(runtime.root, 'db', 'initial-root-password.txt'), 'utf8').trim()
+        const host = '127.0.0.1'
+        try {
+          await call('login', { space: 'default', handle: 'root', password })
+          const me = await call('me')
+          await enable(page, url, 'catalog', 'nodes', 'vault', 'ssh', 'projects', 'engine', 'delivery')
+          await go('servers')
+          const create = page.getByRole('button', { name: /接入服务器$/ })
+          const skip = button(page, '跳过并进入工作台')
+          await skip.or(create).first().waitFor()
+          if (await skip.isVisible()) {
+            await skip.click()
+            await page.waitForURL('**/console/home')
+            await go('servers')
+          }
+          await create.click()
+          await fill('服务器名称', '交付一体机')
+          await fill('主机地址', host)
+          await fill('SSH 端口', String(fixture.port))
+          await field(page, 'SSH 端口').blur()
+          await click('保存服务器')
+          await button(page, '构建与部署').waitFor()
+          const server = new URL(page.url()).searchParams.get('server')
+          const detail = await call('nodes/detail', { id: server })
+          const endpointId = detail.endpoints[0].id
+          const ref = { nodeId: server, nodeRevision: detail.node?.revision ?? 1 }
+          assert.equal(detail.endpoints[0].port, fixture.port)
+          const cred = await call('vault/apply', {
+            change: { action: 'create', purpose: 'connection', name: '测试连接' },
+            value: secret,
+          })
+          const attach = {
+            change: {
+              action: 'attach',
+              id: cred.id,
+              revision: cred.revision,
+              kind: 'connection',
+              target: endpointId,
+              memberId: me.member.id,
+            },
+            value: '',
+          }
+          const grant = await call('vault/review', { ...attach, proof: { password } })
+          await call('vault/apply', { ...attach, token: grant.token })
+          const binding = await call('ssh/apply', {
+            change: {
+              ...ref,
+              action: 'configure',
+              config: { endpointId, user: 'ci', credentialId: cred.id, version: cred.version, method: 'password' },
+            },
+          })
+          const seen = await call('ssh/observe', { ...ref, revision: binding.revision })
+          assert.ok(seen.binding.observed.fingerprint === pin, 'host fingerprint mismatch')
+          const trust = {
+            change: { ...ref, revision: seen.binding.revision, action: 'trust', identity: seen.binding.observed },
+          }
+          const proof = await call('ssh/review', trust)
+          const access = await call('ssh/apply', { ...trust, token: proof.token })
+          assert.equal((await call('ssh/probe', { ...ref, revision: access.revision })).status, 'connected')
+          await page.reload()
+          await click('构建与部署')
+          await click('设置用途')
+          await click('保存用途')
+          await button(page, '编辑用途').waitFor()
+          console.log('Configured same-server build and release through the console')
+          await go('projects')
+          await click('新建项目')
+          await fill('项目名称', '发布演练')
+          await click('保存')
+          const tab = (name) =>
+            page.getByRole('navigation', { name: '项目分区' }).getByRole('link', { name, exact: true }).click()
+          await tab('仓库')
+          const project = new URL(page.url()).searchParams.get('project')
+          await click('配置仓库')
+          await click('添加仓库')
+          await fill('仓库1别名', 'app')
+          await fill('仓库1目录', 'src')
+          await click('保存仓库')
+          await click('锁定提交')
+          await identifier(page, commit).first().waitFor()
+          console.log('Created project and locked Git commit', commit.slice(0, 8))
+          await tab('产物')
+          await page.getByRole('button', { name: /登记产物$/ }).click()
+          await fill('产物名称', 'site')
+          await fill('产物路径', 'dist')
+          await click('保存产物')
+          await text(page, 'site').first().waitFor()
+          await tab('服务')
+          await page.getByRole('button', { name: /登记服务$/ }).click()
+          await fill('服务名称', '演练站点')
+          await fill('服务标识', 'sample')
+          await choose(page, '关联产物', 'site · dist', 'site')
+          await page.keyboard.press('Escape')
+          await click('保存服务')
+          await button(page, '绑定服务器').waitFor()
+          await click('选择服务器')
+          await fill('新环境名称', '演练')
+          await click('创建环境')
+          await page.getByText(/已创建环境「演练」/).waitFor()
+          await choose(page, '选择服务器', '交付一体机 · ' + host + ' · ' + server.slice(0, 6), '交付一体机')
+          await click('关联服务器')
+          await click('确认执行')
+          await page.getByRole('dialog').first().waitFor({ state: 'hidden' })
+          await page.reload()
+          await click('绑定服务器')
+          await text(page, '/srv/releases/sample').first().waitFor()
+          await click('保存实例')
+          console.log('Registered service, product and selected a server')
+          await page.getByRole('link', { name: '创建部署链', exact: true }).click()
+          await fill('执行链名称', '从仓库发布静态站点')
+          await page.getByRole('button', { name: /新建构建配置$/ }).click()
+          await click('填入静态站点示例')
+          await fill(
+            '构建脚本',
+            'set -eu\nmkdir -p dist\ncp "$MATRESTRA_REPO_APP_DIR/www/index.html" dist/index.html',
+          )
+          await click('保存并绑定')
+          await click('创建并编辑执行链')
+          await click('发布预检')
+          await click('确认发布')
+          await page.getByText(/当前仅有一个可用提交/).waitFor()
+          await text(page, 'app · main · ' + commit).waitFor()
+          await click('手动启动')
+          const [started] = await Promise.all([page.waitForResponse('**/engine/start'), click('确认启动')])
+          assert.equal(started.status(), 200)
+          const { id } = await started.json()
+          const locks = (await call('delivery/repositories', { id: project })).locks
+          assert.equal(locks.length, 1)
+          assert.equal(locks[0].pins[0].commit, commit)
+          console.log('Original lock reused, no second checkout')
+          await text(page, '运行结果 · 成功').waitFor({ timeout: 45000 })
+          const jobs = (await call('delivery/deployments', { projectId: project, offset: 0 })).items
+          assert.equal(jobs.length, 1)
+          assert.equal(jobs[0].status, 'success')
+          assert.equal(jobs[0].runId, id)
+          assert.equal(jobs[0].target.path, '/srv/releases/sample')
+          assert.deepEqual(errors, [])
+          console.log('Published and ran build+deploy graph', id, 'on same machine', jobs[0].target.path)
+        } finally {
+          await page.close()
+        }
+      },
+      undefined,
+      'complete',
+      { gitSources },
+    )
+  } finally {
+    rmSync(repo, { force: true, recursive: true })
+  }
+}

@@ -206,7 +206,8 @@
       "011_product_definitions.sql",
       "012_service_details.sql",
       "013_protection.sql",
-      "014_service_favorites.sql"
+      "014_service_favorites.sql",
+      "015_external_jobs.sql"
     ],
     "page": {
       "title": "项目交付",

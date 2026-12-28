@@ -59,7 +59,7 @@ export default function ServicePortal({ client, accessCheck }: Context) {
   }, [])
   if (list.denied || data && !data.projects.length && !query.projectId && !query.tag && !query.search && !starsOnly) return null
   return <Panel title="服务入口" extra={<div className={s.actions}>
-    <Button aria-pressed={starsOnly} icon={starsOnly ? <StarFilled /> : <StarOutlined />} size="small"
+    <Button aria-label={starsOnly ? '全部服务' : '常用服务'} aria-pressed={starsOnly} icon={starsOnly ? <StarFilled /> : <StarOutlined />} size="small"
       onClick={() => { starFilter(!starsOnly); filter({}) }}>{starsOnly ? '全部服务' : '常用服务'}</Button>
     <Button aria-label="刷新服务入口" title="刷新服务入口" size="small" icon={<ReloadOutlined />} onClick={reload} />
   </div>}>
