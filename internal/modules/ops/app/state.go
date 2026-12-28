@@ -247,6 +247,15 @@ func (s *Service) Detail(ctx context.Context, in api.OpsRef) (api.OpsDetail, err
 			return access.ErrDenied
 		}
 		out.Summary, out.Definition, out.Results, out.Targets = r.Summary, r.Frozen.Change.Definition, r.Results, r.Frozen.Targets
+		if r.Terminal != nil || r.Summary.Session != "" || r.Frozen.Change.Session != "" {
+			if _, _, err := s.sessionAccess(ctx, tx, a, in.ID, r); err != nil {
+				// Preserve execution status and reconciliation evidence.
+				out.OutputHidden = true
+				for i := range out.Results {
+					out.Results[i].Output, out.Results[i].Stderr = "", ""
+				}
+			}
+		}
 		if node := r.Summary.HostNode; node != "" {
 			if err := s.readHost(ctx, tx, a, node); err != nil {
 				return err
@@ -283,6 +292,9 @@ func (s *Service) Detail(ctx context.Context, in api.OpsRef) (api.OpsDetail, err
 			}
 			if err = json.Unmarshal(raw, &v); err != nil {
 				return err
+			}
+			if out.OutputHidden {
+				v.Output, v.Stderr = "", ""
 			}
 			out.History = append(out.History, v)
 		}

@@ -29,7 +29,7 @@ try {
       assert.equal((await host.control()).commands, 0)
       const [first] = await Promise.all([page.waitForResponse('**/ops/apply'), button(review, '确认执行').click()])
       const run = (await first.json()).runId
-      const session = page.getByRole('region', { name: '命令会话' })
+      const session = page.getByRole('region', { name: '命令会话', exact: true })
       await session.getByText(/live line one/).first().waitFor()
       await session.getByText(/live line two/).first().waitFor()
       assert.equal(await session.getByText(/fixture-hidden|not-public/).count(), 0)
@@ -39,6 +39,9 @@ try {
       assert.ok(!JSON.stringify(result).includes('not-public'))
       await button(session, '停止全部').click()
       await text(session, '已停止').first().waitFor()
+      await field(session, '广播命令').waitFor()
+      assert.equal(await session.count(), 1)
+      assert.equal(await button(session, '停止全部').count(), 0)
       assert.equal((await host.control()).commands, 1)
       assert.equal((await peer.control()).commands, 0)
       const final = await call('ops/command/session', { run, after: result.after })

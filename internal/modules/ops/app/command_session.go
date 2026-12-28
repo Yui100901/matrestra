@@ -108,6 +108,13 @@ func (s *Service) sessionRun(ctx context.Context, tx *sql.Tx, a access.Subject, 
 	if err != nil {
 		return run{}, d, err
 	}
+	return s.sessionAccess(ctx, tx, a, id, r)
+}
+
+// Final output and attempt history use the same grant checks as the live
+// stream, including every target in the original authorized broadcast.
+func (s *Service) sessionAccess(ctx context.Context, tx *sql.Tx, a access.Subject, id string, r run) (run, api.OpsDefinition, error) {
+	var d api.OpsDefinition
 	if r.Summary.ID != id || r.Frozen.Actor != a || r.Summary.Member != a.Member || r.Terminal == nil || r.Summary.Session == "" {
 		return run{}, d, access.ErrDenied
 	}

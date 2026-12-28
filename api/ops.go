@@ -203,12 +203,13 @@ type OpsSummary struct {
 	Due          int64  `json:"due"`
 }
 type OpsDetail struct {
-	Host       *OpsHostIdentity `json:"host,omitempty"`
-	Summary    OpsSummary       `json:"summary"`
-	Definition OpsDefinition    `json:"definition"`
-	Targets    []OpsTarget      `json:"targets"`
-	Results    []OpsResult      `json:"results"`
-	History    []OpsResult      `json:"history"`
+	OutputHidden bool             `json:"outputHidden,omitempty"`
+	Host         *OpsHostIdentity `json:"host,omitempty"`
+	Summary      OpsSummary       `json:"summary"`
+	Definition   OpsDefinition    `json:"definition"`
+	Targets      []OpsTarget      `json:"targets"`
+	Results      []OpsResult      `json:"results"`
+	History      []OpsResult      `json:"history"`
 }
 type OpsTick struct {
 	Revision int64  `json:"revision,omitempty"`

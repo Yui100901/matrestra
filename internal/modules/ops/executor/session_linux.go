@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io"
 	"os/exec"
+	"os/signal"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -57,7 +58,11 @@ func commandSession(reader *bufio.Reader, output io.Writer) error {
 	}
 	encode := json.NewEncoder(output)
 	result := api.OpsResult{Status: "success"}
-	ctx, cancel := context.WithCancel(context.Background())
+	// One uploaded helper serves one command. Cancel its detached child
+	// group on SSH hangup and keep signal handling until cleanup finishes.
+	signals, drop := signal.NotifyContext(context.Background(), unix.SIGHUP, unix.SIGTERM, unix.SIGPIPE)
+	defer drop()
+	ctx, cancel := context.WithCancel(signals)
 	defer cancel()
 	closed := make(chan struct{})
 	// Stdin belongs to the controller only. Any extra byte, malformed

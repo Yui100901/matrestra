@@ -49,10 +49,16 @@ func TestSessionLiveFramesAndGroupStop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, action := range []string{"output", "stop"} {
+	for _, action := range []string{"output", "stop", "disconnect", "timeout"} {
 		t.Run(action, func(t *testing.T) {
 			marker := filepath.Join(t.TempDir(), "child")
 			req := wire.Request{Kind: "command", Args: []string{exe, "-test.run=^TestSessionProducer$", "--", action, marker}, Timeout: 6}
+			if action != "output" {
+				req.Args[3] = "stop"
+			}
+			if action == "timeout" {
+				req.Timeout = 1
+			}
 			raw, _ := json.Marshal(req)
 			r, w := io.Pipe()
 			reader, writer := io.Pipe()
@@ -71,7 +77,7 @@ func TestSessionLiveFramesAndGroupStop(t *testing.T) {
 			}
 			decoder := json.NewDecoder(reader)
 			var output, stderr string
-			requested := false
+			var sibling *exec.Cmd
 			for {
 				var frame wire.SessionFrame
 				if err := decoder.Decode(&frame); err != nil {
@@ -79,8 +85,12 @@ func TestSessionLiveFramesAndGroupStop(t *testing.T) {
 				}
 				if frame.Result != nil {
 					_ = w.Close()
-					if action == "stop" {
-						if !requested || frame.Result.Status != "stopped" || frame.Result.Exit != -1 || frame.Result.DurationMs > 3500 {
+					if action != "output" {
+						want := "stopped"
+						if action == "timeout" {
+							want = "timeout"
+						}
+						if sibling == nil || frame.Result.Status != want || frame.Result.Exit != -1 || frame.Result.DurationMs > 3500 {
 							t.Fatal("not stopped", frame.Result)
 						}
 					} else if frame.Result.Status != "success" || !strings.HasPrefix(output, "line one\npassword=sample\nline two\n") || stderr != "warning\n" {
@@ -93,18 +103,32 @@ func TestSessionLiveFramesAndGroupStop(t *testing.T) {
 				}
 				output += frame.Output
 				stderr += frame.Stderr
-				if action == "stop" && !requested && strings.Contains(output, "started") {
-					if _, err := w.Write([]byte("!")); err != nil {
+				if action != "output" && sibling == nil && strings.Contains(output, "started") {
+					// A second job on this host must survive all three exits.
+					sibling = exec.Command(exe, "-test.run=^TestSessionProducer$", "--", "child", marker+".other")
+					if err := sibling.Start(); err != nil {
 						t.Fatal(err)
 					}
-					requested = true
+					switch action {
+					case "stop":
+						if _, err := w.Write([]byte("!")); err != nil {
+							t.Fatal(err)
+						}
+					case "disconnect":
+						_ = w.Close()
+					}
 				}
 			}
 			if err := <-done; err != nil {
 				t.Fatal(err)
 			}
-			if action == "stop" {
-				time.Sleep(1600 * time.Millisecond)
+			if sibling != nil {
+				if err := sibling.Wait(); err != nil {
+					t.Fatal("unrelated job interrupted", err)
+				}
+				if _, err := os.Stat(marker + ".other"); err != nil {
+					t.Fatal("unrelated job did not finish", err)
+				}
 				if _, err := os.Stat(marker); !os.IsNotExist(err) {
 					t.Fatal("child outlived stopped command")
 				}

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Yui100901/matrestra/api"
+	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/contract"
 	op "github.com/Yui100901/matrestra/internal/modules/ops/app"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
@@ -125,6 +126,59 @@ func TestOpsCommandSessionAuthorizationCursorAndStop(t *testing.T) {
 	}
 	if _, err := s.Preview(r.actor, second); err == nil {
 		t.Fatal("session survived credential change")
+	}
+	for _, run := range []string{id, id2} {
+		v, err := s.Detail(r.actor, api.OpsRef{ID: run})
+		if err != nil || !v.OutputHidden || v.Summary.ID != run || len(v.History) == 0 {
+			t.Fatal("old credentials did not hide transcripts", run, err)
+		}
+		for _, attempt := range append(v.Results, v.History...) {
+			if attempt.Output != "" || attempt.Stderr != "" {
+				t.Fatal("old command output was exposed")
+			}
+		}
+	}
+}
+
+func TestOpsCommandSessionHidesReceiptsAfterRevocation(t *testing.T) {
+	r := operations(t)
+	s := r.svc
+	command := sessionChange("new", "880b3eee-f501-4b0b-b38e-11b52a089ad6", "a")
+	id := applyOps(t, s, r.actor, command).RunID
+	original := s.Invoke
+	s.Invoke = func(ctx context.Context, c op.Call, g op.Guard) (api.OpsResult, error) {
+		if c.Check {
+			return original(ctx, c, g)
+		}
+		if !c.Progress("receipt-marker\n", "stderr-marker\n") {
+			t.Error("stream unavailable")
+		}
+		return api.OpsResult{Status: "success", Output: "receipt-marker", Stderr: "stderr-marker"}, nil
+	}
+	v := r.cycle(t, id)
+	if v.Summary.Status != "success" || v.OutputHidden || len(v.Results) != 1 || len(v.History) != 1 ||
+		v.Results[0].Output != "receipt-marker" || v.History[0].Stderr != "stderr-marker" {
+		t.Fatal("authorized receipt missing", v)
+	}
+	me, err := r.s.Me(r.actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = r.s.Withdraw(r.admin, withdraw(r.binding)); err != nil {
+		t.Fatal(err)
+	}
+	r.bind(t, me.Member, r.create(t, "receipt-reader", "ops.read"), nodes.Scope(api.Node{ID: "a", Kind: "server"}))
+	if _, err := s.CommandSession(r.actor, api.OpsSessionQuery{Run: id}); err == nil {
+		t.Fatal("read-only member saw live output")
+	}
+	if _, err := s.CommandStop(r.actor, api.OpsCommandStop{Run: id}); err == nil {
+		t.Fatal("read-only member could request stop")
+	}
+	v, err = s.Detail(r.actor, api.OpsRef{ID: id})
+	raw, _ := json.Marshal(v)
+	if err != nil || !v.OutputHidden || v.Summary.Status != "success" || len(v.Results) != 1 || len(v.History) != 1 ||
+		v.Results[0].Status != "success" || strings.Contains(string(raw), "-marker") {
+		t.Fatal("revoked receipt", string(raw), err)
 	}
 }
 

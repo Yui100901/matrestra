@@ -2607,6 +2607,7 @@ export interface OpsResult {
   evidence: string;
 }
 export interface OpsDetail {
+  outputHidden?: boolean;
   host?: OpsHostIdentity | null;
   summary: OpsSummary;
   definition: OpsDefinition;

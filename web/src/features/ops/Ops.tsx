@@ -279,7 +279,7 @@ export default function Ops({ account, client }: Context) {
         {!history && detail?.definition.kind === 'command' && <div className={s.code}>
           {detail.definition.command}{detail.definition.preset && ' ' + detail.definition.preset} · {v.node}
         </div>}
-        {!stopped && detail?.definition.kind === 'command' && !['pending', 'inflight'].includes(v.status) ?
+        {!stopped && detail?.definition.kind === 'command' && !detail.outputHidden && !['pending', 'inflight'].includes(v.status) ?
           <CommandOutput result={v} allowRetry={!!retryable} /> :
           v.exit >= 0 && <div>退出码 {v.exit} {retryable && ' · 可重试'}</div>}
         {v.before && <div className={s.code}>执行前　{v.before}</div>}
@@ -435,6 +435,7 @@ export default function Ops({ account, client }: Context) {
             </div>
             <Order definition={detail.definition} nodes={nodes.data ?? []} frozen={detail.targets} canReadLogs={canReadLogs} />
             <div>{runState(detail.summary)} · 失败 {detail.summary.failed} · 待核对 {detail.summary.unconfirmed} · 未开始 {detail.summary.pending}</div>
+            {detail.outputHidden && <Alert type="warning" title="当前授权或主机配置已变化，本轮和历史命令输出已隐藏。" />}
             <div>运行 <CopyableID value={detail.summary.id} label="复制运行编号" /> · 成员 <CopyableID value={detail.summary.member} label="复制成员标识" /></div>
             <div>固定批次 {detail.definition.batches.join(' / ')} · 累计失败阈值 {detail.definition.threshold}</div>
             {detail.summary.hostNode && <>
@@ -449,11 +450,11 @@ export default function Ops({ account, client }: Context) {
               <Button disabled={busy} onClick={() => start(manualCopy(detail.definition, ' 副本'))}>按本次任务新建方案</Button>
               <span className={s.muted}>保留原操作和执行顺序，重新预检当前主机。不会复制定时设置。</span>
             </div>}
-            {detail.summary.session && canSelect && kinds.includes('command') && detail.definition.kind === 'command' &&
-              <CommandSession key={detail.summary.id} client={client} detail={detail} servers={nodes.data ?? []}
+            {detail.summary.session && !detail.outputHidden && canSelect && kinds.includes('command') && detail.definition.kind === 'command' &&
+              <CommandSession key={detail.summary.id + '/session'} client={client} detail={detail} servers={nodes.data ?? []}
                 disabled={busy || !!review || missingReceipt} preview={v => prepare('run', undefined, v)} />}
             {!detail.summary.session && completed && canSelect && kinds.includes('command') && detail.definition.kind === 'command' &&
-              <Broadcast key={detail.summary.id} client={client} servers={nodes.data ?? []} value={manualCopy(detail.definition, ' 续发')}
+              <Broadcast key={detail.summary.id + '/broadcast'} client={client} servers={nodes.data ?? []} value={manualCopy(detail.definition, ' 续发')}
                 disabled={busy || !!review || missingReceipt} preview={v => prepare('run', undefined, v)} />}
             {detail.definition.kind === 'read' && detail.summary.status !== 'running' && <FileComparison key={detail.summary.id + '/files'} data={detail}
               prepare={canSelect && kinds.includes('write') ? (ids, content, source) => start({ ...fresh('write'), nodes: ids, content,
