@@ -21,6 +21,7 @@ export const serviceTypes: Record<string, string> = {
   WEB:'Web', API:'API', WORKER:'Worker', SCHEDULED_JOB:'定时任务',
   STATIC_SITE:'静态站点', DOCKER_SERVICE:'Docker 服务', CUSTOM:'自定义',
 }
+const serviceKey = /^[a-z][a-z0-9_]{0,39}$/
 
 function webAddress(raw: string) {
   try {
@@ -43,8 +44,9 @@ export function TargetPreview({ client, config, ready }: { client: Client; confi
   </div>
 }
 
-function AddressFields({ rows, set, detail, client }: {
+function AddressFields({ rows, set, detail, client, manualOnly }: {
   rows: ProjectServiceAddress[]; set: (next: ProjectServiceAddress[]) => void; detail: ProjectDetail; client: Client
+  manualOnly?: boolean
 }) {
   const [generate, select] = useState(false)
   const [selected, mark] = useState<string[]>([])
@@ -78,7 +80,7 @@ function AddressFields({ rows, set, detail, client }: {
     set(next)
   }
   return <Panel title="访问地址" extra={<div className={s.actions}>
-    <Button onClick={() => select(!generate)}>{generate ? '收起生成器' : '按服务器生成'}</Button>
+    {!manualOnly && <Button onClick={() => select(!generate)}>{generate ? '收起生成器' : '按服务器生成'}</Button>}
     <Button disabled={rows.length >= 100} onClick={() => set([...rows, { name:'', url:'' }])}>手动添加地址</Button>
   </div>}>
     <div className={s.stack}>
@@ -118,10 +120,12 @@ function AddressFields({ rows, set, detail, client }: {
   </Panel>
 }
 
-export default function ServiceEditor({ client, initial, detail, saved, close }: {
+export default function ServiceEditor({ client, initial, detail, saved, close, registrationOnly }: {
   client:Client; initial:ProjectService; detail:ProjectDetail; saved:() => void; close:() => void
+  registrationOnly?:boolean
 }) {
   const [edit, set] = useState<ProjectService>({ ...initial, serviceType:initial.serviceType || 'API' })
+  const [custom, customize] = useState(!!initial.service)
   const products = useQuery(client, 'deliveryProductDefinitions', { id:initial.projectId })
   const [machine, select] = useState<string>()
   const [requestId] = useState(newRequestId)
@@ -129,11 +133,11 @@ export default function ServiceEditor({ client, initial, detail, saved, close }:
   const { params } = useNavigation()
   const environment = params.get('environment')
   const options = machines(detail).filter(v => !environment || v.use.environment === environment)
-  const selected: ProjectUse | undefined = options.find(o => o.value === machine)?.use
+  const selected: ProjectUse | undefined = registrationOnly ? undefined : options.find(o => o.value === machine)?.use
   const addresses = edit.addresses ?? []
   const invalid = addresses.findIndex(row => !row.name.trim() || !webAddress(row.url.trim()))
   const duplicate = new Set(addresses.map(v => v.url.trim())).size < addresses.length
-  const keyOK = /^[a-z][a-z0-9_]{0,39}$/.test(edit.service)
+  const keyOK = serviceKey.test(edit.service)
   const valid = !edit.repositories?.some(v => !validServicePath(v.path)) && !!edit.name.trim() && keyOK && invalid < 0 && !duplicate && (!machine || selected)
   const save = () => action.run(async () => {
     await client.call('projectServiceApply', { ...edit, name:edit.name.trim(),
@@ -146,9 +150,13 @@ export default function ServiceEditor({ client, initial, detail, saved, close }:
       <div className={s.stack} inert={action.busy}>
         <div className={s.fields}>
           <label className={s.field}>服务名称<Input aria-label="服务名称" autoFocus value={edit.name} placeholder="例如 订单接口" maxLength={100}
-            onChange={e => set({ ...edit, name:e.target.value })} /></label>
+            onChange={e => {
+              const name = e.target.value
+              const alias = name.trim().toLowerCase().replace(/[\s-]+/g,'_')
+              set({ ...edit, name, ...(!custom && registrationOnly && { service:serviceKey.test(alias) ? alias : '' }) })
+            }} /></label>
           <label className={s.field}>服务标识<Input aria-label="服务标识" value={edit.service} placeholder="orders_api" maxLength={40}
-            disabled={!!edit.revision || !!initial.service} onChange={e => set({ ...edit, service:e.target.value })} /></label>
+            disabled={!!edit.revision || !!initial.service} onChange={e => {customize(true);set({ ...edit, service:e.target.value })}} /></label>
           <label className={s.field}>服务类型<Select aria-label="服务类型" value={edit.serviceType} onChange={serviceType => set({ ...edit, serviceType })}
             options={Object.entries(serviceTypes).map(([value,label]) => ({ value,label }))} /></label>
         </div>
@@ -164,7 +172,7 @@ export default function ServiceEditor({ client, initial, detail, saved, close }:
           onChange={products => set({ ...edit, products })} placeholder="可选，按部署优先顺序选择"
           options={products.data?.items.map(({product:p}) => ({ value:p.name, label:p.name + ' · ' + p.path }))} /></label>
         {products.error && <Alert type="warning" title={products.error} action={<Button onClick={products.reload}>重试</Button>} />}
-        {!initial.revision && !initial.service && <div className={s.stack}>
+        {!registrationOnly && !initial.revision && !initial.service && <div className={s.stack}>
           <label className={s.field}>首个实例<Select aria-label="首个部署服务器" allowClear showSearch={{ optionFilterProp:'label' }}
             placeholder="可选，保存后也可绑定多台服务器" options={options} value={machine} onChange={select} /></label>
           {!options.length && <div className={s.actions}><span className={s.muted}>此环境暂无可选服务器。可先保存服务，再选择服务器关联。</span>
@@ -174,7 +182,7 @@ export default function ServiceEditor({ client, initial, detail, saved, close }:
         </div>}
       </div>
     </Panel>
-    <AddressFields client={client} detail={detail} rows={addresses} set={addresses => set({ ...edit, addresses })} />
+    <AddressFields client={client} detail={detail} rows={addresses} set={addresses => set({ ...edit, addresses })} manualOnly={registrationOnly} />
     {invalid >= 0 && <Alert type="warning" title={'请补全第 ' + (invalid + 1) + ' 条地址的名称和 HTTP(S) 地址，移除登录凭据。'} />}
     {duplicate && <Alert type="warning" title="访问地址不能重复。" />}
     {action.error && <Alert type="error" title={action.error} description={machine ? '请核对服务器配置，或清除首个实例后先保存服务。' : undefined} />}

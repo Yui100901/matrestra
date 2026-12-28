@@ -36,6 +36,7 @@ func Shell() api.StepSpec {
 		Inputs: []api.GraphPort{
 			{Name: "profile", Kind: "text", Label: "构建配置标识@版本", Required: true},
 			{Name: "repository", Kind: "repository", Label: "已锁定仓库"},
+			{Name: "workspace", Kind: "artifact", Label: "工作目录原件（与仓库二选一）"},
 			{Name: "credential", Kind: "credential", Label: "构建凭据"},
 		},
 		Outputs: []api.GraphPort{

@@ -26,7 +26,7 @@ export type ChainScope = {
   verifySelections: (items: ResourceSelection[]) => Promise<{ blocked: boolean; rows: React.ReactNode }>
   renderVariables: (ports: GraphPort[], action: { bind: (ports: GraphPort[]) => void } |
     { inputs: GraphValue[]; fill: (inputs: GraphValue[]) => void; disabled: boolean }) => React.ReactNode
-  renderResource: (port: GraphPort, value: string | undefined, change: (v?: string) => void, busy: boolean, executable?: boolean, onlyRepository?: (id: string) => void) => React.ReactNode
+  renderResource: (port: GraphPort, value: string | undefined, change: (v?: string) => void, busy: boolean, executable?: boolean, onlyRepository?: (id: string) => void, directory?: boolean) => React.ReactNode
 }
 export const ProjectScope = createContext<ChainScope | undefined>(undefined)
 export const pin = (v: { id: string; revision: number }) => v.id + '@' + v.revision

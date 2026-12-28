@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
-import { Alert, Button, Checkbox, Input, Select, Tag } from 'antd'
+import { Alert, Button, Checkbox, Input, Radio, Select, Tag } from 'antd'
 import { BranchesOutlined, CodeOutlined, DeploymentUnitOutlined, HistoryOutlined, PlayCircleOutlined, PlusOutlined } from '@ant-design/icons'
 import type { BuildProfile, GraphDraft, Project, ProjectService, StepSpec } from '../../api/generated'
 import { productOptions } from '../../api/productPorts'
@@ -39,7 +39,7 @@ const GraphEditor = lazy(() => import('../engine/GraphEditor'))
 const presets = {
   SIMPLE: { title: '普通执行链', desc: '手动开始 → 等待 1 秒 → 结束', icon: <BranchesOutlined /> },
   FIRST_RELEASE: { title: '首发三入口', desc: '共用配置 · 构建并部署 / 仅构建 / 部署已有产物', icon: <BranchesOutlined /> },
-  BUILD_ONLY: { title: '构建', desc: '可选仓库 → Shell 构建 → 输出产物', icon: <CodeOutlined /> },
+  BUILD_ONLY: { title: '构建', desc: '仓库、历史目录或空目录 → Shell 构建 → 输出产物', icon: <CodeOutlined /> },
   BUILD_IMAGE: { title: '构建镜像', desc: 'Shell 构建 → 可执行产物 → 测试服务器镜像', icon: <CodeOutlined /> },
   HISTORY_IMAGE: { title: '已有产物构建镜像', desc: '可执行产物 → 测试服务器镜像', icon: <HistoryOutlined /> },
   BUILD_DISTRIBUTE: { title: '构建并部署', desc: '构建 → 传递产物 → 同机或跨机部署', icon: <DeploymentUnitOutlined /> },
@@ -56,13 +56,17 @@ type NewProps = Props & {
 function NewChain({ client, scope, project, account, steps, services, targetId, profileId, hasRepository, defaultParallel, saved, cancel }: NewProps) {
   const { profiles, targets, canReadArtifacts } = scope
   const { params } = useNavigation()
-  const initialRecipe = targetId ? params.get('recipe') === 'HISTORY_DEPLOY' ? 'HISTORY_DEPLOY' : 'BUILD_DISTRIBUTE' :
+  const initialRecipe = params.get('recipe') === 'FIRST_RELEASE' ? 'FIRST_RELEASE' :
+    targetId ? params.get('recipe') === 'HISTORY_DEPLOY' ? 'HISTORY_DEPLOY' : 'BUILD_DISTRIBUTE' :
     params.get('recipe') === 'BUILD_IMAGE' ? params.has('artifact') ? 'HISTORY_IMAGE' : 'BUILD_IMAGE' : profileId ? 'BUILD_ONLY' : 'SIMPLE'
   const initialProfile = profileId ? profiles.find(v => v.id === profileId) : profiles.length === 1 ? profiles[0] : undefined
   const initialTarget = targetId ? targets.find(v => v.id === targetId) : targets.length === 1 ? targets[0] : undefined
   const [recipe, choose] = useState<Recipe>(initialRecipe)
   const [name, rename] = useState<string>()
-  const [repo, checkout] = useState(hasRepository)
+  const [buildSource, selectSource] = useState<'repository' | 'workspace' | 'empty'>(hasRepository ? 'repository' : 'empty')
+  const repo = buildSource === 'repository'
+  const workspace = buildSource === 'workspace' && canReadArtifacts
+  const [directory, setDirectory] = useState<string>()
   const [lock, setLock] = useState<string>()
   const [history, setHistory] = useState<string | undefined>(params.get('artifact') ?? undefined)
   const [sources, allow] = useState<string[]>([])
@@ -95,7 +99,7 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
     BUILD_IMAGE: supported(steps).BUILD_ONLY && images, HISTORY_IMAGE: images }
   const selection: Selection = {
     recipe: recipe === 'HISTORY_DEPLOY' ? recipe : deploy ? 'BUILD_DISTRIBUTE' : 'BUILD_ONLY',
-    profile: profileItem ? pin(profileItem) : '', repository: repo,
+    profile: profileItem ? pin(profileItem) : '', repository: repo, workspace,
     product: products.find(v => v.value === selected)?.value ?? '', target: destination ? pin(destination) : '',
   }
   const other = destination && deploy ? candidates(destination, targets) : []
@@ -110,12 +114,12 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
       if (!first) n.label = sources.length ? '开始' : '手动开始'
       for (const p of n.parameters ?? []) {
         if (p.kind === 'repository') p.default = lock
-        if (p.kind === 'artifact') p.default = history
+        if (p.kind === 'artifact') p.default = p.name === 'workspace' ? directory : history
       }
     }
     if (n.type === 'engine.wait') n.inputs = [{ name: 'seconds', value: '1' }]
   }
-  const dirty = runtimeBuild || runtimeDeploy || name != null || recipe !== initialRecipe || product != null || hasRepository !== repo ||
+  const dirty = workspace || !!directory || runtimeBuild || runtimeDeploy || name != null || recipe !== initialRecipe || product != null || hasRepository !== repo ||
     profileItem !== initialProfile || destination !== initialTarget || !!lock || !!history || !!sources.length || !!host || !!extra.length
   const discard = useDraft(dirty)
   const needsBuild = build && !profileItem && !runtimeBuild
@@ -172,12 +176,17 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
         groups={has(account, 'nodes.read') && (has(account, 'nodes.groups') || has(account, 'nodes.approve'))} />}
       {build && <div className={s.actions}>
         {scope.renderProfile?.(profileItem, v => { buildWith(v); output(undefined) })}
-        <Checkbox checked={repo} disabled={busy} onChange={e => checkout(e.target.checked)}>运行时选择仓库提交</Checkbox>
+        <span>构建工作区</span>
+        <Radio.Group aria-label="构建工作区" value={buildSource} disabled={busy} onChange={e => selectSource(e.target.value)}>
+          <Radio value="repository">仓库提交</Radio>
+          {canReadArtifacts && <Radio value="workspace">历史工作目录</Radio>}
+          <Radio value="empty">空目录</Radio>
+        </Radio.Group>
         {!hasRepository && <ProjectLink project={project.id} panel="repos" label="登记项目仓库" />}
       </div>}
       {[...new Map(draft.nodes.flatMap(n => n.parameters ?? []).filter(p => ['repository', 'artifact'].includes(p.kind)).map(p => [p.name, p])).values()].map(p => <div className={s.field} key={p.name}>
-        默认{p.kind === 'repository' ? '仓库提交' : '部署产物'}（可留空，运行时选择）
-        {scope.renderResource(p, p.default ?? undefined, p.kind === 'repository' ? setLock : setHistory, busy, image)}
+        默认{p.kind === 'repository' ? '仓库提交' : p.name === 'workspace' ? '工作目录' : '部署产物'}（可留空，运行时选择）
+        {scope.renderResource(p, p.default ?? undefined, p.kind === 'repository' ? setLock : p.name === 'workspace' ? setDirectory : setHistory, busy, image && p.name !== 'workspace')}
       </div>)}
       {build && profileItem && <>
         <strong>构建服务器 · {scope.machineName(profileItem.machine)}</strong>
@@ -209,6 +218,7 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
       </div>}
       {targetId && deploy && !initialTarget && !destination && <Alert type="warning" title="指定服务不在当前可用目标中，请重新选择。" />}
       {image && !available[recipe] && <Alert type="warning" title="当前未安装镜像构建步骤。" />}
+      {first && !available[recipe] && <Alert type="warning" title="首次发布需要构建和部署步骤。请核对已启用的模块或选择其他预设。" />}
       {draft.nodes.length > 256 && <Alert type="warning" title="本次编排超过 256 个节点，请减少实例或拆分子流。" />}
       {image && params.has('docker') && !scope.dockerLoading && !docker && <Alert type="warning" title="指定 Docker 服务器当前不可用，请重新选择。" />}
       {profileId && build && !initialProfile && !profileItem && <Alert type="warning" title="指定构建配置已不可用，请重新选择。" />}
@@ -232,13 +242,18 @@ export default function ProjectChains(props: Props) {
   const list = useRead(client, 'graphList', read)
   const [modal, show] = useState<{ id: string; tab: string }>()
   const [firstRelease, preflight] = useState('')
-  const [creating, start] = useState(params.has('profileId') || (params.has('targetId') || params.get('recipe') === 'BUILD_IMAGE') && canReadArtifacts)
+  const firstRequested = params.getAll('recipe').includes('FIRST_RELEASE')
+  const invalidFirst = firstRequested && (!canReadArtifacts || params.getAll('recipe').length !== 1 ||
+    params.getAll('project').length !== 1 || params.get('project') !== project.id ||
+    [...params.keys()].some(k=>!['project','tab','panel','recipe'].includes(k)))
+  const [creating, start] = useState(!invalidFirst && (params.has('profileId') ||
+    (params.has('targetId') || params.get('recipe') === 'BUILD_IMAGE' || firstRequested) && canReadArtifacts))
   const profileId = params.getAll('profileId').length === 1 ? params.get('profileId')! : ''
   const targetId = params.getAll('targetId').length === 1 ? params.get('targetId')! : ''
-  const chain = params.getAll('chain').length === 1 ? params.get('chain')! : ''
+  const chain = !invalidFirst && params.getAll('chain').length === 1 ? params.get('chain')! : ''
   const pinned = params.get('run')
   const history = params.get('view') === 'history'
-  const serviceTarget = params.get('serviceTarget') ?? ''
+  const serviceTarget = invalidFirst ? '' : params.get('serviceTarget') ?? ''
   const links = useQuery(client, 'graphServiceLinks', { projectId: project.id, targetId: serviceTarget },
     read && canReadArtifacts && /^[A-Z2-7]{26}$/.test(serviceTarget))
   const linked = new Map(links.data?.map(v => [v.graphId, v]))
@@ -282,10 +297,11 @@ export default function ProjectChains(props: Props) {
         detail.reload()
         change(pin(saved))
       }} /> : undefined,
-    renderResource: (port, value, change, busy, executable, onlyRepository) => (port.kind === 'repository' || port.kind === 'artifact' && canReadArtifacts) &&
-      <ProjectChainsInputs client={client} projectId={project.id} port={port} value={value} change={change} busy={busy} executable={executable} onlyRepository={onlyRepository} /> }
+    renderResource: (port, value, change, busy, executable, onlyRepository, directory) => (port.kind === 'repository' || port.kind === 'artifact' && canReadArtifacts) &&
+      <ProjectChainsInputs client={client} projectId={project.id} port={port} value={value} change={change} busy={busy} executable={executable} onlyRepository={onlyRepository} directory={directory} /> }
   const keys = ['chain', 'targetId', 'profileId'].filter(key => params.has(key))
-  const invalid = params.has('serviceTarget') && (!canReadArtifacts || !!keys.length || params.getAll('serviceTarget').length !== 1 ||
+  const invalid = invalidFirst ||
+    params.has('serviceTarget') && (!canReadArtifacts || !!keys.length || params.getAll('serviceTarget').length !== 1 ||
     params.has('recipe') || !/^[A-Z2-7]{26}$/.test(serviceTarget)) ||
     history && (params.getAll('view').length !== 1 || !serviceTarget && !chain || params.has('run') || params.has('step')) ||
     params.has('run') && (!chain || params.getAll('run').length !== 1 || !/^[A-Z2-7]{26}$/.test(pinned ?? '') ||
@@ -298,7 +314,9 @@ export default function ProjectChains(props: Props) {
     keys.length > 0 && (params.getAll('project').length !== 1 || params.get('project') !== project.id ||
     params.has('chain') && keys.length > 1 || params.has('targetId') && !canReadArtifacts ||
     keys.some(key => params.getAll(key).length !== 1 || !/^[A-Z2-7]{26}$/.test(params.get(key)!)))
-  const error = invalid ? '执行链或部署目标链接不明确。' : query.error || catalog.error || list.error || links.error
+  const denied = firstRequested && (!account.permissions.includes('engine.create') || !!grants.data && !create)
+  const error = invalid ? '执行链或部署目标链接不明确。' : denied ? '请申请执行图创建和本项目管理权限。' :
+    query.error || catalog.error || list.error || links.error
   const resourceError = builds.error || targets.error || repos.error || runtime.error
   function open(next: string, review = false) {
     preflight(review ? next : '')
