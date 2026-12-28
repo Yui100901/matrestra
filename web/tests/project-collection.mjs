@@ -121,6 +121,7 @@ export async function checkCollection(editor, admin, browser, url) {
   await button(reader, last.name).click()
   await identifier(reader, last.id).waitFor()
   assert.deepEqual(inspected, [last.id])
+  assert.equal(await button(reader, '编辑项目信息').count(), 0)
   assert.equal(await button(reader, '预览删除').count(), 0)
   await reader.close()
   console.log('Collection: no implicit read, scoped filters, card actions, duplicate names, page and focus restoration passed')

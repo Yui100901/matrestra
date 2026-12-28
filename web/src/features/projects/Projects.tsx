@@ -19,6 +19,7 @@ import type { Context } from '../account/Workspace'
 import { deliveryPanel, mainSection } from './projectSections'
 import { VariableScope } from './VariableScope'
 import ProjectCollection from './ProjectCollection'
+import ProjectEditor from './ProjectEditor'
 import ProjectReview, { type Review } from './ProjectReview'
 import s from '../../patterns/Fields.module.css'
 import css from './Workspace.module.css'
@@ -30,7 +31,7 @@ const icons = {
   overview: <SettingOutlined />, chains: <ApartmentOutlined />, services: <AppstoreOutlined />, repos: <BranchesOutlined />,
   artifacts: <DeploymentUnitOutlined />, settings: <ControlOutlined />,
 }
-type Edit = { action: 'rename' | 'environment'; title: string; name: string; env?: ProjectEnvironment }
+type Edit = { action: 'environment'; title: string; name: string; env?: ProjectEnvironment }
 
 export default function Projects(props: Context) {
   const { params, replaceQuery, workspace } = useNavigation()
@@ -67,10 +68,11 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
   const error = query.error || (query.data && !detail ? '请重新核对项目编号。' : '')
   useProjectAddress(pinned, current, !!error)
   const action = useAction()
+  const [snapshot, editProject] = useState<Project>()
   const [edit, setEdit] = useState<Edit>()
   const [review, setReview] = useState<Review>()
   const [notice, notify] = useState('')
-  useDraft(!!edit && edit.name !== (edit.action === 'rename' ? current?.name : edit.env?.name ?? ''))
+  useDraft(!!edit && edit.name !== (edit.env?.name ?? ''))
 
   const allowed = (point: string) => !!grants.data?.objects.some(o =>
     o.module === point.split('.')[0] && o.id === pinned && o.actions.includes(point))
@@ -126,6 +128,7 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
     void grants.reload()
   }
   function changed(p: Project) {
+    editProject(undefined)
     setEdit(undefined)
     setReview(undefined)
     if (p.retired) { props.onDelete(); return }
@@ -168,10 +171,11 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
         <div className={css.top}>
           {returnButton}
           <div className={css.actions}>
-            {manage && overview && <>
-              <Button type="text" onClick={() => setEdit({ action: 'rename', title: '修改项目名称', name: current.name })}>重命名</Button>
-              <Button type="text" danger onClick={() => remove(current)}>预览删除</Button>
-            </>}
+            {manage && <Button type="text" onClick={() => requestLeave(() => {
+              action.clear()
+              editProject(current)
+            })}>编辑项目信息</Button>}
+            {manage && overview && <Button type="text" danger onClick={() => remove(current)}>预览删除</Button>}
             <Button type="text" aria-label="刷新项目" title="刷新项目" icon={<ReloadOutlined />} onClick={() => requestLeave(refresh)} />
           </div>
         </div>
@@ -254,7 +258,9 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
           </VariableScope.Provider>}
         </Suspense>}
     </>}
-    {edit && <NameEditor title={edit.title} label={edit.action === 'environment' ? '环境名称' : '项目名称'}
+    {manage && snapshot && snapshot.id === current?.id && <ProjectEditor client={client} project={snapshot}
+      canRead saved={changed} close={() => editProject(undefined)} reload={refresh} />}
+    {edit && <NameEditor title={edit.title} label="环境名称"
       value={edit.name} limit={100} change={name => { action.clear(); setEdit({ ...edit, name }) }}
       busy={action.busy} error={action.error} submit={save} close={() => { setEdit(undefined); action.clear() }} />}
     {review && current && <ProjectReview client={client} project={current} review={review}

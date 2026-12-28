@@ -11,7 +11,7 @@ const statuses: Record<string, string> = {
   paused: '已暂停', cancelled: '已取消', skipped: '已跳过', timeout: '超时',
 }
 
-export type ProjectAction = 'rename' | 'edit' | 'delete'
+export type ProjectAction = 'edit' | 'delete'
 
 export default function ProjectCard({ project, chains, manage, busy, open, action }: {
   project: Project; chains?: GraphSummary[]; manage: boolean; busy: boolean; open: () => void; action: (key: ProjectAction) => void
@@ -30,7 +30,7 @@ export default function ProjectCard({ project, chains, manage, busy, open, actio
       <span className={s.avatar} aria-hidden="true"><FolderOpenOutlined /></span>
       <button className={s.open} disabled={busy} onClick={open}>{name}</button>
       {manage && <Dropdown trigger={['click']} placement="bottomRight" menu={{
-        items: [{ key: 'rename', label: '重命名' }, { key: 'edit', label: '编辑项目信息' },
+        items: [{ key: 'edit', label: '编辑项目信息' },
           { key: 'delete', label: '预览删除', danger: true }],
         onClick: ({ key }) => action(key as ProjectAction),
       }}>
@@ -56,7 +56,7 @@ export default function ProjectCard({ project, chains, manage, busy, open, actio
     </div>}
     <div className={s.meta}>
       <CopyableID value={id} label="复制项目编号" />
-      <span>更新于 {updatedAt ? new Date(updatedAt).toLocaleDateString('zh-CN') : '暂无记录'}</span>
+      <span>{updatedAt ? '更新于 ' + new Date(updatedAt).toLocaleDateString('zh-CN') : '未记录更新时间'}</span>
     </div>
   </article>
 }
