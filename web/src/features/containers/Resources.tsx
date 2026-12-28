@@ -5,7 +5,8 @@ import type { ContainerHost, ContainerInventory, ContainerImage, ContainerVolume
 import { useAction } from '../../patterns/useAction'
 import { useQuery } from '../../patterns/useQuery'
 import { LoadState } from '../../ui'
-import { Code, kind, stamp, status, target } from './Common'
+import { Code, ContainerLogLink, kind, stamp, status, target } from './Common'
+import { sharedImageLayers } from './imageEvidence'
 import s from '../../patterns/Fields.module.css'
 
 type Scope = {client:Client;host:ContainerHost;open:(id:string)=>void}
@@ -39,13 +40,7 @@ function Report({client,host,open,data,images,control}:Scope & {data:ContainerIn
     return <Alert type="warning" title="引擎或授权范围已变化，请刷新主机清单。" />
   const needle = filter.trim().toLowerCase()
   const matches=(...keys:string[])=>keys.some(k=>k.toLowerCase().includes(needle))
-  const shared=new Map<string, string[]>()
-  for(const img of data.images) for(const layer of img.layers ?? []) {
-    const owners=shared.get(layer) ?? []
-    owners.push(img.tags[0] || img.id.slice(7,19))
-    shared.set(layer,owners)
-  }
-  const sharedLayers=[...shared.entries()].filter(([,owners])=>owners.length>1)
+  const sharedLayers=sharedImageLayers(data.images)
   const failures=data.containers.filter(c=>c.health==='unhealthy'||c.state==='restarting'||c.state==='dead'||c.exitCode!==0)
   const missing:Record<string,string>={usage:'磁盘占用',version:'引擎版本',networks:'网络'}
   return <div className={s.stack}>
@@ -67,7 +62,7 @@ function Report({client,host,open,data,images,control}:Scope & {data:ContainerIn
           {failures.includes(c) && <Tag color="warning">{c.health || '退出码 '+c.exitCode}</Tag>}
           {c.mounts.map(m=><div className={s.code} key={m.destination}>{m.name || m.type} → {m.destination} · {m.access}</div>)}
           {!c.mounts.length && <div className={s.muted}>无挂载</div>}
-        </div></div>
+        </div><ContainerLogLink host={host} name={c.name} /></div>
       })},
       {key:'volumes',label:'卷 '+data.volumes.length,children:data.volumes.map(v=>{
         const uses=data.containers.flatMap(c=>c.mounts.filter(m=>m.type==='volume'&&m.name===v.name).map(m=>c.name+' → '+m.destination+' · '+m.access))

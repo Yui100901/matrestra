@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import { Button, Input, Select, Tag } from 'antd'
-import type { ContainerItem } from '../../api/generated'
+import type { ContainerHost, ContainerItem } from '../../api/generated'
 import { PageLink } from '../../patterns/Navigation'
-import { Code, stamp, status } from './Common'
+import { Code, ContainerLogLink, runtimeIssue as unhealthy, stamp, status } from './Common'
 import { type Host, type Scan, resources, size } from './fleet'
+import { type Difference, imageDifferences, sharedImageLayers } from './imageEvidence'
 import s from '../../patterns/Fields.module.css'
 
 type Props = {
@@ -12,13 +13,29 @@ type Props = {
 }
 
 const unavailable: Record<string, string> = { version: '引擎版本', networks: '网络', usage: '磁盘占用与引用' }
-function unhealthy(c: ContainerItem) {
-  return c.health === 'unhealthy' || ['dead', 'restarting'].includes(c.state) || c.state === 'exited' && c.exitCode !== 0
+function Mismatch({ group }: { group: Difference }) {
+  return <div className={s.note}>
+    <strong>{group.tag} · {group.platform}</strong>
+    {group.locations.map(v => <div key={v.server.id + v.image.id} className={s.row}>
+      <div className={s.grow}>
+        <strong>{v.server.name}</strong>
+        <Code label="本地镜像 ID" value={v.image.id} />
+        {v.manifests.map(id => <Code key={id} label="仓库摘要" value={id} />)}
+        {!v.manifests.length && <span className={s.muted}>没有对应的仓库摘要</span>}
+        <div>引用容器 {v.containers.join('、') || '无'}</div>
+      </div>
+      <div className={s.actions}>
+        <PageLink to="servers" label="服务器容器" params={{ server: v.server.id, tab: 'containers' }} />
+        {v.containers.map(name => <ContainerLogLink key={name} host={v.host} name={name} label={name + ' 日志'} />)}
+      </div>
+    </div>)}
+  </div>
 }
 
 function Health({ v, retry }: { v: Scan; retry: () => void }) {
   const { server, data } = v
   const count = data?.containers.filter(unhealthy).length ?? 0
+  const layers = useMemo(() => sharedImageLayers(data?.images ?? []), [data])
   return <div className={s.row}>
     <div className={s.grow}>
       <strong>{server.name}</strong>
@@ -34,6 +51,14 @@ function Health({ v, retry }: { v: Scan; retry: () => void }) {
           <Code label="SSH 指纹" value={data.host.fingerprint} />
           {data.report.networks.map(net => <div key={net.name}>{net.name} · {net.driver} · {net.subnets.join('、')}</div>)}
         </details>
+        {!!data.images.length && <details>
+          <summary>镜像层与共享关系 · {layers.length} 个共享层</summary>
+          {data.images.some(v => !v.layers) && <div className={s.muted}>部分镜像没有层信息，仅统计已知层。</div>}
+          {data.images.map(img => <div className={s.code} key={img.id}>
+            {img.tags[0] || img.id} · {img.layers ? img.layers.length + ' 层' : '未知层数'} · {size(img.size)}
+          </div>)}
+          {layers.map(([id, owners]) => <Code key={id} label={owners.join('、')} value={id} />)}
+        </details>}
       </>}
     </div>
     <div className={s.actions}>
@@ -43,7 +68,7 @@ function Health({ v, retry }: { v: Scan; retry: () => void }) {
   </div>
 }
 
-function Runtime({ server, item: c }: { server: Host; item: ContainerItem }) {
+function Runtime({ server, host, item: c }: { server: Host; host: ContainerHost; item: ContainerItem }) {
   return <div className={s.row}>
     <div className={s.grow}>
       <strong>{server.name} · {c.name}</strong> <Tag color={unhealthy(c) ? 'red' : 'default'}>{status[c.state] ?? c.state}</Tag>
@@ -53,12 +78,12 @@ function Runtime({ server, item: c }: { server: Host; item: ContainerItem }) {
       {!!c.ports.length && <div>端口 {c.ports.join('、')}</div>}
       {c.mounts.map(m => <div key={m.destination} className={s.code}>{m.name || m.type} → {m.destination} · {m.access}</div>)}
     </div>
-    <PageLink to="logs" label="查看日志" params={{ server: server.id, container: c.name }} />
+    <ContainerLogLink host={host} name={c.name} />
   </div>
 }
 
 const views = [
-  ['servers', '服务器概览'], ['containers', '容器'], ['error', '异常容器'], ['image', '镜像'], ['volume', '卷'], ['unused', '可预检回收'],
+  ['servers', '服务器概览'], ['containers', '容器'], ['error', '异常容器'], ['image', '镜像'], ['diff', '同标签差异'], ['volume', '卷'], ['unused', '可预检回收'],
 ].map(([value, label]) => ({ value, label }))
 
 export default function FleetReport({ scans, retry }: Props) {
@@ -66,7 +91,9 @@ export default function FleetReport({ scans, retry }: Props) {
   const [view, choose] = useState('servers')
   const [offset, page] = useState(0)
   const rows = useMemo(() => scans.flatMap(resources), [scans])
-  const running = useMemo(() => scans.flatMap(v => (v.data?.containers ?? []).map(item => ({ server: v.server, item }))), [scans])
+  const comparisons = useMemo(() => imageDifferences(scans), [scans])
+  const running = useMemo(() => scans.flatMap(({ server, data }) => data ?
+    data.containers.map(item => ({ server, host: data.host, item })) : []), [scans])
   const needle = filter.trim().toLowerCase()
   const matches = (...values: string[]) => !needle || values.some(v => v?.toLowerCase().includes(needle))
   const failed = scans.filter(v => v.error)
@@ -77,12 +104,15 @@ export default function FleetReport({ scans, retry }: Props) {
       ...c.mounts.flatMap(m => [m.name, m.destination])))
   const objects = rows.filter(v => (view === 'unused' ? !v.blocked : v.type === view) &&
     matches(v.server.name, v.id, v.name, ...v.refs, ...v.labels))
-  const count = view === 'servers' ? servers.length : runtime ? containers.length : objects.length
+  const differences = comparisons.filter(v => matches(v.tag, v.platform) ||
+    v.locations.some(loc => matches(loc.server.name, loc.image.id, ...loc.manifests, ...loc.containers)))
+  const count = view === 'servers' ? servers.length : view === 'diff' ? differences.length : runtime ? containers.length : objects.length
   const end = offset + 20
   return <div className={s.stack}>
     <div className={s.actions}>
       <strong>已采集 {scans.length - failed.length} / {scans.length} 台</strong>
       <Button onClick={() => { choose('error'); page(0); search('') }}>异常容器 {running.filter(v => unhealthy(v.item)).length}</Button>
+      <Button onClick={() => { choose('diff'); page(0); search('') }}>同标签差异 {comparisons.length} 处</Button>
       <Button onClick={() => { choose('unused'); page(0); search('') }}>可预检回收 {rows.filter(v => !v.blocked).length} 项</Button>
       {!!failed.length && <Button onClick={() => retry(failed.map(v => v.server))}>重试失败的 {failed.length} 台</Button>}
     </div>
@@ -93,7 +123,11 @@ export default function FleetReport({ scans, retry }: Props) {
     </div>
     <div>
       {view === 'servers' && servers.slice(offset, end).map(v => <Health key={v.server.id} v={v} retry={() => retry([v.server])} />)}
-      {runtime && containers.slice(offset, end).map(({ server, item }) => <Runtime key={server.id + ':' + item.id} server={server} item={item} />)}
+      {runtime && containers.slice(offset, end).map(v => <Runtime key={v.server.id + ':' + v.item.id} {...v} />)}
+      {view === 'diff' && <div className={s.stack}>
+        <span className={s.muted}>比较同平台、同标签的镜像 ID 和对应仓库摘要。缺少摘要时只比较镜像 ID。</span>
+        {differences.slice(offset, end).map(v => <Mismatch key={v.tag + '/' + v.platform} group={v} />)}
+      </div>}
       {objects.slice(offset, end).map(v => <div className={s.row} key={v.key}>
         <div className={s.grow}>
           <strong>{v.server.name} · {v.type === 'image' ? '镜像' : '卷'} · {v.name}</strong>

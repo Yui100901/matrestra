@@ -6,8 +6,9 @@ import { api, assign, bootstrap, button, check, choose, enable, field, member, t
 // Only the in-browser Docker surface is simulated. The real local host owns
 // the account, server catalogue, revisions, group and permissions. No engine
 // or server is contacted. Unknown Docker requests fail closed.
-export async function checkDockerFleet(browser) {
-  await withHost('dist-containers', async (url, code) => {
+export async function checkDockerFleet(browser, tag = 'containers') {
+  const logs = tag === 'complete'
+  await withHost('dist-' + tag, async (url, code) => {
     assert.equal(new URL(url).hostname, '127.0.0.1')
     const admin = await browser.newPage()
     const page = await browser.newPage()
@@ -16,9 +17,10 @@ export async function checkDockerFleet(browser) {
     page.on('pageerror', e => errors.push(e.message))
     await bootstrap(admin, url, code)
     await enable(admin, url, 'catalog', 'nodes', 'vault', 'ssh', 'projects', 'engine', 'delivery', 'containers')
+    if (logs) await enable(admin, url, 'services', 'logs')
     const who = await member(admin, page, url, 'fleet-user', '跨机诊断')
     await assign(admin, url, who.id, '独立容器服务器', ['nodes.read', 'nodes.types', 'nodes.create', 'nodes.groups', 'nodes.manage',
-      'ssh.read', 'containers.read', 'containers.image', 'containers.control'])
+      'ssh.read', 'containers.read', 'containers.image', 'containers.control', ...(logs ? ['logs.read'] : [])])
     async function create(name) {
       return api(page, url, 'nodes/servers/save', { requestId: randomUUID(),
         change: { action: 'create', id: '', revision: 0, name, typeId: 'builtin.server', version: 1, endpoints: [] },
@@ -34,7 +36,10 @@ export async function checkDockerFleet(browser) {
     const home = url + '/console/servers?server=' + a.id + '&tab=containers'
     await page.goto(home)
     await button(page, '跨服务器诊断').waitFor()
-    const requests = []
+    const requests = [], follow = []
+    page.on('request', r => {
+      if (/\/logs\/(open|poll|apply|review)$/.test(r.url())) follow.push(new URL(r.url()).pathname)
+    })
     const collected = []
     const unexpected = []
     const digest = id => 'sha256:' + id.repeat(64)
@@ -56,13 +61,22 @@ export async function checkDockerFleet(browser) {
     const inventory = id => {
       const images = ['1', '2', '3', '4'].map((i, n) => ({
         id: digest(i), tags: ['web:' + i, ...(n === 3 ? ['web:latest'] : [])], protected: i === '3',
-        platform: 'linux/amd64', digests: [], size: 4194304, createdAt,
+        platform: 'linux/amd64', digests: [], layers: [digest(i), ...(n < 2 ? [digest('f')] : [])], size: 4194304, createdAt,
       }))
+      // Same architecture and tag, different config or repository digest.
+      // Missing digests and other platforms must not become false positives.
+      if (id === b.id) {
+        images[0].id = digest('5')
+        images[2].digests = ['web@' + digest('b')]
+        images[3].platform = 'linux/arm64'
+        images[3].id = digest('7')
+      }
+      images[1].digests = ['web@' + digest(id === a.id ? 'a' : 'b')]
       const volumes = ['loose', 'attached', 'matrestra-internal', 'protected-data', 'managed-app', 'unspecified'].map(name =>
         ({ name, local: true, driver: 'local', protected: name === 'protected-data', managed: name === 'managed-app',
           identity: digest(swapped ? 'b' : 'a') }))
       return { host: host(id), images, volumes,
-        containers: [{ name: id === a.id ? 'web-first' : 'web-second', id: digest('a').slice(7), image: digest('1'),
+        containers: [{ name: id === a.id ? 'web-first' : 'web-second', id: digest('a').slice(7), image: images[0].id,
           state: 'running', health: id === a.id ? 'unhealthy' : 'healthy', network: 'bridge', ports: [], restartCount: 2,
           mounts: [{ type: 'volume', name: 'attached', destination: '/data', access: 'rw' }] }],
         report: { version: 'fixture', observedAt: Date.now(), networks: [], unavailable: [],
@@ -129,6 +143,22 @@ export async function checkDockerFleet(browser) {
     await button(fleet, '重试失败的 2 台').click()
     await text(fleet, '已采集 2 / 3 台').waitFor()
     assert.deepEqual(collected, [a.id, b.id])
+    const layers = text(fleet, '镜像层与共享关系 · 1 个共享层')
+    await layers.first().click()
+    assert.equal(await layers.count(), 2)
+    await button(fleet, '同标签差异 2 处').click()
+    await text(fleet, 'web:1 · linux/amd64').waitFor()
+    await text(fleet, 'web:2 · linux/amd64').waitFor()
+    await field(fleet, '查找 Docker 资源').fill('web-first')
+    assert.equal(await text(fleet, 'web:2 · linux/amd64').count(), 0)
+    const link = fleet.getByRole('link', { name: 'web-first 日志' })
+    const href = logs ? await link.getAttribute('href') : undefined
+    if (logs) {
+      const to = new URL(href, url)
+      assert.equal(to.pathname, '/console/logs')
+      assert.equal(to.searchParams.get('server'), a.id)
+      assert.equal(to.searchParams.get('container'), 'web-first')
+    } else assert.equal(await link.count(), 0)
     await button(fleet, '异常容器 1').click()
     await text(fleet, '一号引擎 · web-first').waitFor()
     assert.equal(await text(fleet, '只读引擎 · web-second').count(), 0)
@@ -191,15 +221,20 @@ export async function checkDockerFleet(browser) {
     assert.deepEqual([...new Set(history)].sort(), [a.id, b.id, c.id].sort())
     assert.equal(plans.length, 2)
     assert.equal(writes.length, 1)
+    if (logs) {
+      await page.goto(new URL(href, url).href)
+      await page.getByText('容器日志 · web-first', { exact: false }).first().waitFor()
+    }
+    assert.deepEqual(follow, [])
     assert.deepEqual(unexpected, [])
     assert.deepEqual(errors, [])
     await admin.close()
     await page.close()
-    console.log('Docker fleet selection, scoped diagnostics, resource rechecks, per-item proof and batch history passed')
-  }, run => run('setup-code'), 'containers')
+    console.log(tag, 'Docker fleet diagnostics, tag differences, log links, scoped cleanup and history passed')
+  }, run => run('setup-code'), tag)
 }
 
 if (import.meta.main) {
   const browser = await launch()
-  try { await checkDockerFleet(browser) } finally { await browser.close() }
+  try { await checkDockerFleet(browser, process.argv[2] === 'complete' ? 'complete' : 'containers') } finally { await browser.close() }
 }
