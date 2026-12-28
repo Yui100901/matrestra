@@ -2680,6 +2680,10 @@ export interface OpsDetail {
   results: Array<OpsResult>;
   history: Array<OpsResult>;
 }
+export interface OpsSessionBusy {
+  node: string;
+  run: string;
+}
 export interface OpsSessionTarget {
   node: string;
   status: string;
@@ -2701,6 +2705,8 @@ export interface OpsEcho {
   stderr?: string;
 }
 export interface OpsCommandSession {
+  busy?: Array<OpsSessionBusy>;
+  hold?: string;
   session: string;
   run: string;
   status: string;
