@@ -116,7 +116,7 @@ func (s *Service) deliver(ctx context.Context, tx *sql.Tx, d delivery) (api.Rule
 			return empty, err
 		}
 		if previous.GraphID != v.Upstream.ID || previous.Version != v.Upstream.Version ||
-			d.source == "UPSTREAM" && (previous.Status != "success" || previous.FinishedAt < r.enabledAt) ||
+			d.source == "UPSTREAM" && (!domain.MatchesUpstream(v.Event, previous.Status) || previous.FinishedAt < r.enabledAt) ||
 			d.source == "FLOW_CALL" && (previous.Status != "running" || previous.ActorRecord != a) {
 			return finish("parent", "")
 		}

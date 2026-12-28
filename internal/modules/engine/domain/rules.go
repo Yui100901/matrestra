@@ -17,6 +17,20 @@ func NextTick(spec, zone string, after time.Time) (int64, error) {
 	return n, nil
 }
 
+// MatchesUpstream accepts only settled results. The empty event is the
+// original success-only rule. A pending receipt is not a failure.
+func MatchesUpstream(event, status string) bool {
+	switch status {
+	case "success":
+		return event == "" || event == "finished"
+	case "failed", "partial", "timeout":
+		return event == "failed" || event == "finished"
+	case "cancelled":
+		return event == "finished"
+	}
+	return false
+}
+
 // Static inputs are checked when publishing. Channels carrying authenticated
 // values can satisfy remaining required ports only at the actual dispatch.
 func ValidateBinding(plan api.GraphPlan, r api.RuleSpec) error {
@@ -25,6 +39,18 @@ func ValidateBinding(plan api.GraphPlan, r api.RuleSpec) error {
 			continue
 		}
 		ports := slices.Clone(n.Parameters)
+		if r.Source == "UPSTREAM" && r.Event != "" {
+			if (r.Event != "finished" && r.Event != "failed") || r.Artifact != nil || r.Artifacts != nil {
+				return ErrInput
+			}
+			// Never let a failure or cancellation select a stale default or
+			// literal artifact even when a successful run would produce one.
+			for _, p := range ports {
+				if p.Kind == "artifact" {
+					return ErrInput
+				}
+			}
+		}
 		for i := range ports {
 			if ports[i].Setting != nil {
 				ports[i].Required = false // supplied by the resolver, never by a rule

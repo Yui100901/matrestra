@@ -8,6 +8,7 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/engine/contract"
+	"github.com/Yui100901/matrestra/internal/modules/engine/domain"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
@@ -43,9 +44,10 @@ func (s *Service) registerRules(w *work.Worker) {
 	}
 }
 
-func downstreamRules(ctx context.Context, tx *sql.Tx, space, graphID string, version int64) ([]api.RuleRef, error) {
+// An empty status is used only for the pre-activation impact assessment.
+func downstreamRules(ctx context.Context, tx *sql.Tx, space, graphID string, version int64, status string) ([]api.RuleRef, error) {
 	var out []api.RuleRef
-	rows, err := tx.QueryContext(ctx, `SELECT id,revision FROM engine_rules WHERE space_id=? AND enabled=1 AND source='UPSTREAM'
+	rows, err := tx.QueryContext(ctx, `SELECT id,revision,coalesce(json_extract(CAST(spec AS TEXT),'$.event'),'') FROM engine_rules WHERE space_id=? AND enabled=1 AND source='UPSTREAM'
  AND upstream=? AND upstream_version=? ORDER BY id`, space, graphID, version)
 	if err != nil {
 		return nil, err
@@ -53,10 +55,13 @@ func downstreamRules(ctx context.Context, tx *sql.Tx, space, graphID string, ver
 	defer rows.Close()
 	for rows.Next() {
 		var ref api.RuleRef
-		if err := rows.Scan(&ref.ID, &ref.Revision); err != nil {
+		var event string
+		if err := rows.Scan(&ref.ID, &ref.Revision, &event); err != nil {
 			return nil, err
 		}
-		out = append(out, ref)
+		if status == "" || domain.MatchesUpstream(event, status) {
+			out = append(out, ref)
+		}
 	}
 	return out, rows.Err()
 }
@@ -64,7 +69,7 @@ func downstreamRules(ctx context.Context, tx *sql.Tx, space, graphID string, ver
 // Freeze the applicable rule revisions at completion, in the same transaction.
 // A new rule never consumes a completion from before it was enabled.
 func (s *Service) downstream(ctx context.Context, tx *sql.Tx, x *execution) error {
-	refs, err := downstreamRules(ctx, tx, x.ActorRecord.Space, x.GraphID, x.Version)
+	refs, err := downstreamRules(ctx, tx, x.ActorRecord.Space, x.GraphID, x.Version, x.Status)
 	if err != nil {
 		return err
 	}
