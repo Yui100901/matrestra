@@ -73,7 +73,7 @@ function Report({client,host,open,data,images,control}:Scope & {data:ContainerIn
         const uses=data.containers.flatMap(c=>c.mounts.filter(m=>m.type==='volume'&&m.name===v.name).map(m=>c.name+' → '+m.destination+' · '+m.access))
         const usage=report.volumes.find(x=>x.id===v.name)
         if (!matches(v.name,...uses))return null
-        const free = !uses.length && usage?.references===0 && v.local && !v.name.startsWith('matrestra-')
+        const free = !uses.length && usage?.references===0 && v.local && !v.managed && !v.name.startsWith('matrestra-')
         return <div key={v.name} className={s.row}>
           <div className={s.grow}><strong className={s.wrap}>{v.name}</strong> · {v.driver} · {size(usage?.bytes)}
             {v.protected && <Tag>受保护</Tag>}

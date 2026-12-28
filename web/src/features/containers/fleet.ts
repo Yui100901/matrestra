@@ -21,6 +21,7 @@ export type Resource = {
   bytes?: number
   shared?: number
   created?: number
+  identity?: string
   protected: boolean
   blocked: string
 }
@@ -86,9 +87,10 @@ export function resources(v: Scan): Resource[] {
     const refs = references.get('volume:' + vol.name) ?? []
     items.push({
       key: JSON.stringify([server.id, 'volume', vol.name]), server, id: vol.name, type: 'volume',
-      name: vol.name, labels: [vol.driver], bytes: u?.bytes, refs, protected: !!vol.protected,
+      name: vol.name, labels: [vol.driver], bytes: u?.bytes, refs, protected: !!vol.protected, identity: vol.identity,
       blocked: blocked(!!vol.protected, refs, u?.references) ||
-        (!vol.local || vol.driver !== 'local' || vol.name.startsWith('matrestra-') ? '系统管理或非本地卷' :
+        (!vol.local || vol.managed || vol.driver !== 'local' || vol.name.startsWith('matrestra-') ? '系统管理或非本地卷' :
+          !vol.identity ? '缺少卷身份' :
           !v.canControl || data.host.disabledControl ? '无容器控制权限' : ''),
     })
   }

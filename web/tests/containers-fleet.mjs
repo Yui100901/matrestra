@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { launch, withHost } from './runtime.mjs'
-import { api, assign, bootstrap, button, choose, enable, field, member, text } from './live.mjs'
+import { api, assign, bootstrap, button, check, choose, enable, field, member, text } from './live.mjs'
 
 // Only the in-browser Docker surface is simulated. The real local host owns
 // the account, server catalogue, revisions, group and permissions. No engine
@@ -48,20 +48,26 @@ export async function checkDockerFleet(browser) {
       const { engine, platform, fingerprint, target } = connection(id)
       return { ...target, engine, platform, fingerprint, stage: 'test', name: id === a.id ? a.name : b.name }
     }
+    const createdAt = Date.now() - 86400000 * 60
+    let claimed = false
+    let swapped = false
+    const plans = [], reviews = [], writes = [], history = []
+    const operations = []
     const inventory = id => {
       const images = ['1', '2', '3', '4'].map((i, n) => ({
         id: digest(i), tags: ['web:' + i, ...(n === 3 ? ['web:latest'] : [])], protected: i === '3',
-        platform: 'linux/amd64', digests: [], size: 4194304, createdAt: Date.now() - 86400000 * 60,
+        platform: 'linux/amd64', digests: [], size: 4194304, createdAt,
       }))
-      const volumes = ['loose', 'attached', 'matrestra-internal', 'protected-data'].map(name =>
-        ({ name, local: true, driver: 'local', protected: name === 'protected-data' }))
+      const volumes = ['loose', 'attached', 'matrestra-internal', 'protected-data', 'managed-app', 'unspecified'].map(name =>
+        ({ name, local: true, driver: 'local', protected: name === 'protected-data', managed: name === 'managed-app',
+          identity: digest(swapped ? 'b' : 'a') }))
       return { host: host(id), images, volumes,
         containers: [{ name: id === a.id ? 'web-first' : 'web-second', id: digest('a').slice(7), image: digest('1'),
           state: 'running', health: id === a.id ? 'unhealthy' : 'healthy', network: 'bridge', ports: [], restartCount: 2,
           mounts: [{ type: 'volume', name: 'attached', destination: '/data', access: 'rw' }] }],
         report: { version: 'fixture', observedAt: Date.now(), networks: [], unavailable: [],
           images: images.map(x => ({ id: x.id, bytes: x.size, shared: 1048576, references: 0 })),
-          volumes: volumes.map(v => ({ id: v.name, bytes: 100, references: 0 })) },
+          volumes: volumes.map(v => ({ id: v.name, bytes: 100, references: v.name === 'unspecified' ? -1 : claimed && v.name === 'loose' ? 1 : 0 })) },
       }
     }
     let blocked = true
@@ -77,6 +83,34 @@ export async function checkDockerFleet(browser) {
         const id = input.targetId.slice('server.'.length)
         collected.push(id)
         return route.fulfill({ json: inventory(id) })
+      }
+      if (path === 'preview' && input.target.targetId === 'server.' + a.id) {
+        plans.push(input)
+        const op = { id: randomUUID(), projectId: '', state: 'preview', revision: 1, batchId: 'SYNTHETICBATCH',
+          applicant: who.id, host: host(a.id), name: input.name || 'web:2', image: input.image, kind: input.kind,
+          configuration: input.volumeIdentity,
+          createdAt: Date.now(), expiresAt: Date.now() + 600000, actions: ['execute'], reason: input.reason }
+        operations.push(op)
+        return route.fulfill({ json: op })
+      }
+      if (path === 'server/records') {
+        history.push(input.serverId)
+        const items = operations.filter(v => v.host.targetId === 'server.' + input.serverId && (!input.id || v.id === input.id))
+        return route.fulfill({ json: { items, more: false, targets: [] } })
+      }
+      if (path === 'decision-preview') {
+        const op = operations.find(v => v.id === input.id)
+        return route.fulfill({ json: { requiresProof: op.kind === 'remove_volume', user: 'fixture' } })
+      }
+      if (path === 'review') {
+        reviews.push(input.change.id)
+        return route.fulfill({ json: { token: 'fixture-ticket' } })
+      }
+      if (path === 'apply' && input.token === 'fixture-ticket' && input.change.id === operations[0].id) {
+        const op = operations[0]
+        writes.push(op.id)
+        Object.assign(op, { state: 'success', revision: 2, actions: [], finishedAt: Date.now() })
+        return route.fulfill({ json: op })
       }
       unexpected.push(path)
       return route.fulfill({ status: 400, json: { error: 'invalid' } })
@@ -107,12 +141,61 @@ export async function checkDockerFleet(browser) {
     await button(fleet, '可预检回收 2 项').click()
     await text(fleet, '一号引擎 · 镜像 · web:2').waitFor()
     await text(fleet, '一号引擎 · 卷 · loose').waitFor()
-    assert.equal(await fleet.getByText(/matrestra-internal|protected-data|web:3|web:4/).count(), 0)
+    assert.equal(await fleet.getByText(/matrestra-internal|protected-data|managed-app|unspecified|web:3|web:4/).count(), 0)
+    await button(fleet, '闲置资源回收').click()
+    assert.equal(await fleet.getByRole('checkbox').count(), 2)
+    await choose(page, '镜像保留期', '保留最近 90 天和时间未知的镜像')
+    assert.equal(await fleet.getByRole('checkbox').count(), 1)
+    await choose(page, '镜像保留期', '保留最近 30 天和时间未知的镜像')
+    await check(fleet, '一号引擎 · 镜像 · web:2').check()
+    await check(fleet, '一号引擎 · 卷 · loose').check()
+    claimed = true
+    await button(fleet, '预检所选资源').click()
+    await text(fleet, '已有记录 1 项 · 预检失败 1 项').waitFor()
+    await text(fleet, '仍有引用').waitFor()
+    assert.deepEqual(plans.map(v => v.kind), ['remove'])
+    assert.equal(plans[0].image, digest('2'))
+    claimed = false
+    swapped = true
+    await button(fleet, '重新预检失败项').click()
+    await text(fleet, '资源标识或标签已变化，请重新诊断。').waitFor()
+    assert.equal(plans.length, 1)
+    swapped = false
+    await button(fleet, '重新预检失败项').click()
+    await text(fleet, '已有记录 2 项 · 预检失败 0 项').waitFor()
+    assert.deepEqual(plans.map(v => v.kind), ['remove', 'remove_volume'])
+    assert.ok(plans[0].batchId && plans[0].batchId === plans[1].batchId)
+    assert.equal(plans[1].name, 'loose')
+    assert.equal(plans[1].volumeIdentity, digest('a'))
+    assert.deepEqual(writes, [])
+    await button(fleet, '核对操作').last().click()
+    await button(fleet, '删除空闲卷').click()
+    const proof = page.getByRole('dialog', { name: '删除空闲卷', exact: true })
+    await field(proof, '当前登录密码').waitFor()
+    await button(proof, '取消').click()
+    await proof.waitFor({ state: 'hidden' })
+    await button(fleet, '返回批次').click()
+    await button(fleet, '核对操作').first().click()
+    await button(fleet, '删除镜像').click()
+    assert.deepEqual(writes, [])
+    await button(page.getByRole('dialog', { name: '删除镜像', exact: true }), '确认执行').click()
+    await text(fleet, '核验通过').waitFor()
+    assert.deepEqual(writes, [operations[0].id])
+    assert.deepEqual(reviews, [operations[0].id])
+    await button(fleet, '返回批次').click()
+    await text(fleet, '核验通过').waitFor()
+    await button(fleet, '查询回收记录').click()
+    await text(fleet, '核验通过').waitFor()
+    await field(fleet, '筛选回收记录').fill('loose')
+    assert.equal(await button(fleet, '核对操作').count(), 1)
+    assert.deepEqual([...new Set(history)].sort(), [a.id, b.id, c.id].sort())
+    assert.equal(plans.length, 2)
+    assert.equal(writes.length, 1)
     assert.deepEqual(unexpected, [])
     assert.deepEqual(errors, [])
     await admin.close()
     await page.close()
-    console.log('Docker fleet selection, permission failure, selective retry and cross-host diagnostics passed')
+    console.log('Docker fleet selection, scoped diagnostics, resource rechecks, per-item proof and batch history passed')
   }, run => run('setup-code'), 'containers')
 }
 

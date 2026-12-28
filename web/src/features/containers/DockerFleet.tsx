@@ -5,6 +5,8 @@ import type { Account } from '../../api/generated'
 import { useRead } from '../../patterns/useRead'
 import { has } from '../inventory/labels'
 import FleetReport from './FleetReport'
+import FleetCleanup from './FleetCleanup'
+import FleetRecords from './FleetRecords'
 import { type Host, type Scan, diagnose } from './fleet'
 import s from '../../patterns/Fields.module.css'
 
@@ -29,6 +31,7 @@ function Workspace({ client, server, account }: Props) {
   const available = useRead(client, 'serverList')
   const groups = useRead(client, 'nodeGroups', !!member && (has(member, 'nodes.groups') || has(member, 'nodes.approve')))
   const [source, choose] = useState<string>()
+  const [mode, display] = useState<'scan' | 'cleanup' | 'records'>('scan')
   const [picked, select] = useState<string[]>(server ? [server] : [])
   const [scans, set] = useState<Scan[]>([])
   const [progress, running] = useState('')
@@ -85,6 +88,14 @@ function Workspace({ client, server, account }: Props) {
     finally { if (!stopped()) running('') }
   }
 
+  if (mode !== 'scan') return <div className={s.stack}>
+    <div className={s.actions}>
+      <Button onClick={() => { set([]); display('scan') }}>返回诊断</Button>
+      <strong>{mode === 'records' ? '回收记录' : '闲置资源回收'} · {servers.length} 台服务器</strong>
+      {mode === 'cleanup' && <Button onClick={() => display('records')}>查询回收记录</Button>}
+    </div>
+    {mode === 'cleanup' ? <FleetCleanup client={client} scans={scans} /> : <FleetRecords client={client} servers={servers} />}
+  </div>
   return <div className={s.stack}>
     <div className={s.note}>按服务器授权读取独立接入的 Docker 引擎。选择分组后可以增减服务器，最多选择 {maxServers} 台。</div>
     {available.error && <Alert type="error" title={available.error} action={<Button onClick={() => void available.reload()}>重试</Button>} />}
@@ -103,11 +114,15 @@ function Workspace({ client, server, account }: Props) {
         value={servers.map(v => v.id)} onChange={reset}
         options={hosts.map(v => ({ value: v.id, label: [v.name, ...v.profile.tags].join(' · ') }))} />
       <Button type="primary" disabled={busy || !servers.length} onClick={() => void read(servers)}>开始诊断</Button>
+      <Button disabled={busy || !servers.length} onClick={() => display('records')}>查询回收记录</Button>
     </div>
     {busy && <div className={s.actions} role="status">{progress}
       <Button onClick={() => { pending.current?.abort(); running('') }}>停止后续采集</Button>
     </div>}
     {error && <Alert type="error" title={error} />}
+    {scans.some(v => v.canImage && v.data) && <div>
+      <Button onClick={() => display('cleanup')}>闲置资源回收</Button>
+    </div>}
     {!!scans.length && <FleetReport scans={scans} retry={values => void read(values, true)} />}
   </div>
 }
