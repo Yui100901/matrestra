@@ -15,6 +15,7 @@ import (
 type currentVersion struct {
 	target api.DeployTarget
 	active *api.ActivatedRelease
+	images imagePlan
 }
 
 type versionViews map[string]*currentVersion
@@ -41,28 +42,9 @@ func (s *Service) versionView(ctx context.Context, tx *sql.Tx, a access.Subject,
 	if err != nil {
 		return nil, err
 	}
-	v := &currentVersion{target: t, active: active}
+	v := &currentVersion{target: t, active: active, images: s.versionPlan(ctx, tx, a, t)}
 	cache[id] = v
 	return v, nil
-}
-
-func previousVersion(ctx context.Context, tx *sql.Tx, space string, seq int64, row api.VersionReportRow) (*api.VersionObservation, error) {
-	var raw []byte
-	err := tx.QueryRowContext(ctx, `SELECT e.snapshot FROM delivery_version_evidence e
- JOIN delivery_version_reports p ON p.space_id=e.space_id AND p.id=e.report_id
- WHERE e.space_id=? AND e.target_id=? AND e.revision=? AND p.removed_at=0 AND e.observed=1
- AND e.rowid<? AND e.checked_at<=? ORDER BY e.checked_at DESC,e.rowid DESC LIMIT 1`, space, row.TargetID, row.Revision, seq, row.File.CheckedAt).Scan(&raw)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var prior api.VersionReportRow
-	if json.Unmarshal(raw, &prior) != nil || prior.VersionSelection != row.VersionSelection || prior.File.Actual == nil {
-		return nil, access.ErrConflict
-	}
-	return &api.VersionObservation{CheckedAt: prior.File.CheckedAt, Actual: *prior.File.Actual}, nil
 }
 
 func fileState(v api.ServiceVersionResult) string {
@@ -71,7 +53,7 @@ func fileState(v api.ServiceVersionResult) string {
 		return v.State
 	case "different", "missing":
 		return "different"
-	case "empty", "untracked":
+	case "empty", "untracked", "not_checked":
 		return "empty"
 	default:
 		return "unknown"
@@ -82,6 +64,7 @@ func fileState(v api.ServiceVersionResult) string {
 // deployment slot IDs (a new slot is minted independently on every host).
 func summarizeVersions(report *api.ServiceVersionReport) {
 	var counts api.VersionCounts
+	report.Mixed = false
 	versions := map[string]string{}
 	for _, row := range report.Rows {
 		switch row.State {
@@ -105,6 +88,19 @@ func summarizeVersions(report *api.ServiceVersionReport) {
 			}
 			versions[key] = actual.Digest
 		}
+		for _, image := range row.Images {
+			if image.Actual == "" {
+				continue
+			}
+			key := "docker/" + image.Platform + "/" + image.Name
+			if image.Stack != "" {
+				key = "compose/" + image.Platform + "/" + image.Stack + "/" + image.Service
+			}
+			if prev := versions[key]; prev != "" && prev != image.Actual {
+				report.Mixed = true
+			}
+			versions[key] = image.Actual
+		}
 	}
 	report.Counts = counts
 }
@@ -115,7 +111,7 @@ func (s *Service) projectVersionRows(ctx context.Context, tx *sql.Tx, a access.S
   SELECT 1 FROM delivery_version_evidence newer
   JOIN delivery_version_reports p ON newer.space_id=p.space_id AND newer.report_id=p.id
   WHERE newer.space_id=e.space_id AND newer.target_id=e.target_id AND newer.rowid>e.rowid AND p.removed_at=0)
- FROM delivery_version_evidence e JOIN delivery_targets d ON d.space_id=e.space_id AND d.id=e.target_id AND d.revision=e.revision
+ FROM delivery_version_evidence e LEFT JOIN delivery_targets d ON d.space_id=e.space_id AND d.id=e.target_id AND d.revision=e.revision
  WHERE e.space_id=? AND e.report_id=? ORDER BY e.rowid`, a.Space, report.ID)
 	if err != nil {
 		return err
@@ -141,17 +137,24 @@ func (s *Service) projectVersionRows(ctx context.Context, tx *sql.Tx, a access.S
 			report.CanRemove = false
 			continue
 		}
-		var row api.VersionReportRow
-		if json.Unmarshal(raw, &row) != nil || row.TargetID != id || row.Revision != revision || row.ServerID != current.target.Machine.Target {
+		var saved versionEvidence
+		if json.Unmarshal(raw, &saved) != nil || saved.TargetID != id || saved.Revision != revision || saved.ServerID != current.target.Machine.Target {
 			return access.ErrConflict
 		}
-		row.State = fileState(row.File)
-		if newer || current.target.Revision != revision || !sameActivation(row.File.Expected, current.active) {
+		row := saved.VersionReportRow
+		if len(row.Images) > 0 && (saved.Engine == "" || saved.Engine != current.images.host.Engine) {
+			report.CanRemove = false
+			if row.File.State == "not_checked" {
+				continue
+			}
+			row.Images = nil
+		}
+		row.State = combinedState(row)
+		if newer || current.target.Revision != revision || !sameActivation(row.File.Expected, current.active) || !sameImages(row.Images, current.images.expected) {
 			row.State = "stale"
 		}
-		if detail && (row.File.State == "unknown" || row.File.State == "unreachable" || row.File.State == "stale") {
-			row.Previous, err = previousVersion(ctx, tx, a.Space, seq, row)
-			if err != nil {
+		if detail {
+			if err = previousVersions(ctx, tx, a.Space, seq, saved.Engine, &row); err != nil {
 				return err
 			}
 		}

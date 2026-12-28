@@ -1094,6 +1094,22 @@ export interface VersionCounts {
   unreachable: number;
   stale: number;
 }
+export interface VersionImageObservation {
+  checkedAt: number;
+  actual: string;
+}
+export interface VersionImage {
+  platform: string;
+  previous?: VersionImageObservation | null;
+  operation: string;
+  stack?: string;
+  service?: string;
+  name: string;
+  expected: string;
+  actual?: string;
+  state: string;
+  checkedAt: number;
+}
 export interface VersionObservation {
   checkedAt: number;
   actual: DeployBaseline;
@@ -1102,6 +1118,7 @@ export interface VersionReportRow {
   targetId: string;
   serverId: string;
   revision: number;
+  images?: Array<VersionImage>;
   state: string;
   file: ServiceVersionResult;
   previous?: VersionObservation | null;

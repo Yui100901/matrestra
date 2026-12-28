@@ -43,7 +43,7 @@ func TestServiceVersionReports(t *testing.T) {
 	h.svc.Transfer = func(_ sshexec.Session, r relay.Transfer) (relay.Receipt, error) {
 		calls++
 		if r.Action != "inspect" || r.Content != nil || len(r.Variables) != 0 {
-			t.Fatal("unexpected mutation")
+			t.Error("unexpected mutation")
 		}
 		return relay.Receipt{}, errors.New("remote text must never be stored")
 	}
@@ -164,6 +164,31 @@ func TestServiceVersionBatchMixedAndRevocation(t *testing.T) {
 	}
 	if _, err := h.svc.ServiceVersionReportRemove(h.actor, v.VersionReportRef); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("removed partly hidden report", err)
+	}
+}
+
+func TestServiceVersionBatchActivationChanged(t *testing.T) {
+	h := newTransfers(t, "test")
+	before := h.enqueue(t)
+	h.worker.Cycle(t.Context())
+	old := h.state
+	in := pinnedVersions(h.target)
+	report, err := h.svc.ServiceVersionCheckBatch(h.actor, in)
+	if err != nil || report.Counts.Match != 1 {
+		t.Fatal(report, err)
+	}
+	h.now = h.now.Add(time.Second)
+	h.file = h.seedArtifactData(t, h.space, 0, []byte("new release"))
+	after := h.enqueue(t)
+	h.worker.Cycle(t.Context())
+	archive, err := h.svc.ServiceVersionReport(h.actor, report.VersionReportRef)
+	if err != nil || archive.Counts.Stale != 1 || archive.Rows[0].File.State != "match" || archive.Rows[0].File.Actual.Slot != before.ID {
+		t.Fatal("last activation did not invalidate history", archive, err)
+	}
+	h.state = old
+	now, err := h.svc.ServiceVersionCheckBatch(h.actor, in)
+	if err != nil || now.Counts.Different != 1 || now.Rows[0].File.Expected == nil || now.Rows[0].File.Actual == nil || now.Rows[0].File.Expected.Slot != after.ID || now.Rows[0].File.Actual.Slot != before.ID {
+		t.Fatal("did not show expected and live release independently", now, err)
 	}
 }
 

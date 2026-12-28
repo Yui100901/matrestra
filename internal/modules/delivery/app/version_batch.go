@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -19,7 +20,8 @@ type versionRead struct {
 	scope    versionScope
 	deploy   deployment
 	observed *api.DeployBaseline
-	row      api.VersionReportRow
+	images   imagePlan
+	row      versionEvidence
 }
 
 type checkKey struct {
@@ -84,21 +86,35 @@ func (s *Service) prepareVersions(ctx context.Context, tx *sql.Tx, a access.Subj
 		}
 		r.deploy.ID = rand.Text()
 		r.row.VersionSelection = pin
+		r.images = s.versionPlan(ctx, tx, a, t)
 	}
 	return reads, min(len(reads), cap(versionSlots), max(1, settings.Effective.Parallel)), nil
 }
 
 func (s *Service) inspectVersion(ctx context.Context, r *versionRead) {
-	ctx, cancel := context.WithTimeout(ctx, 18*time.Second)
-	defer cancel()
-	defer func() { r.row.File.CheckedAt = s.Bus.Now().UnixMilli() }()
 	select {
 	case versionSlots <- struct{}{}:
 		defer func() { <-versionSlots }()
 	case <-ctx.Done():
-		r.row.File.State = "unreachable"
 		return
 	}
+	if len(r.images.expected) > 0 && r.scope.expected.Slot == "" {
+		r.row.File.State = "not_checked"
+		r.row.File.CheckedAt = s.Bus.Now().UnixMilli()
+	} else {
+		s.inspectFile(ctx, r)
+	}
+	if len(r.images.expected) > 0 {
+		ctx, cancel := context.WithTimeout(ctx, 18*time.Second)
+		defer cancel()
+		s.inspectImages(ctx, r)
+	}
+}
+
+func (s *Service) inspectFile(ctx context.Context, r *versionRead) {
+	ctx, cancel := context.WithTimeout(ctx, 18*time.Second)
+	defer cancel()
+	defer func() { r.row.File.CheckedAt = s.Bus.Now().UnixMilli() }()
 	guard := func(ctx context.Context, tx *sql.Tx) error {
 		fresh, current, err := s.versionScope(ctx, tx, r.deploy.Actor, r.ref)
 		if err != nil {
@@ -163,6 +179,12 @@ func (s *Service) persistVersions(ctx context.Context, tx *sql.Tx, a access.Subj
 		if fresh.target != r.scope.target || d.Machine != r.deploy.Machine {
 			return access.ErrConflict
 		}
+		if len(r.images.expected) > 0 {
+			plan := s.versionPlan(ctx, tx, a, d.Target)
+			if plan.host != r.images.host || !slices.Equal(plan.expected, r.images.expected) {
+				return access.ErrConflict
+			}
+		}
 		if fresh.expected != r.scope.expected {
 			r.observed = nil
 			r.row.File.State = "stale"
@@ -175,7 +197,7 @@ func (s *Service) persistVersions(ctx context.Context, tx *sql.Tx, a access.Subj
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO delivery_version_evidence(space_id,report_id,target_id,revision,checked_at,observed,snapshot)
-   VALUES(?,?,?,?,?,?,?)`, a.Space, ref.ID, r.ref.TargetID, r.ref.Revision, r.row.File.CheckedAt, r.row.File.Actual != nil, raw)
+   VALUES(?,?,?,?,?,?,?)`, a.Space, ref.ID, r.ref.TargetID, r.ref.Revision, r.row.File.CheckedAt, r.row.observed(), raw)
 		if err != nil {
 			return err
 		}

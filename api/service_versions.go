@@ -73,10 +73,31 @@ type VersionObservation struct {
 	Actual    DeployBaseline `json:"actual"`
 }
 
+type VersionImageObservation struct {
+	CheckedAt int64  `json:"checkedAt"`
+	Actual    string `json:"actual"`
+}
+
+// Expected comes from a managed deployment. Only the current inventory
+// may populate Actual. Container arguments and configuration are excluded.
+type VersionImage struct {
+	Platform  string                   `json:"platform"`
+	Previous  *VersionImageObservation `json:"previous,omitempty"`
+	Operation string                   `json:"operation"`
+	Stack     string                   `json:"stack,omitempty"`
+	Service   string                   `json:"service,omitempty"`
+	Name      string                   `json:"name"`
+	Expected  string                   `json:"expected"`
+	Actual    string                   `json:"actual,omitempty"`
+	State     string                   `json:"state"`
+	CheckedAt int64                    `json:"checkedAt"`
+}
+
 // A report contains only authorized release identifiers and measured
 // digests. Historical observations are never substituted for a live read.
 type VersionReportRow struct {
 	VersionSelection
+	Images   []VersionImage       `json:"images,omitempty"`
 	State    string               `json:"state"`
 	File     ServiceVersionResult `json:"file"`
 	Previous *VersionObservation  `json:"previous,omitempty"`
