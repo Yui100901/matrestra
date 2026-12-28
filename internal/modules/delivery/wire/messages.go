@@ -9,6 +9,7 @@ import (
 )
 
 type Build struct {
+	WorkspaceRoot string
 	Products      []api.BuildProduct
 	Env           map[string]string
 	Variables     map[string]string

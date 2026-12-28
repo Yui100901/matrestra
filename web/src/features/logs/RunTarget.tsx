@@ -50,7 +50,7 @@ export function RunSummary({ client, account, target }: Props) {
   return <RunCard run={result.run} />
 }
 
-function RunCard({ run }: { run: TaskSummary }) {
+export function RunCard({ run }: { run: TaskSummary }) {
   return <div role="group" aria-label="目标运行" className={s.note}>
     <div className={s.actions}>
       <div className={s.grow}><RunInfo run={run} /></div>

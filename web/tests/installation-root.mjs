@@ -60,7 +60,7 @@ async function inspectHost(page, url, project, panel, reorder = false) {
       '交付配置 · 可信 Git 来源',
       '当前空间 · 0 项。未登记可信仓库来源。',
       '进入项目管理 → 选择项目 → 仓库，添加 Git 仓库并保存。',
-      '保存后直接生效。请回到交付页面核对项目和使用权限。',
+      '保存后直接生效。请回到项目管理，核对仓库、执行图及服务器使用权限。',
     ].join('\n'), row)
     await page.keyboard.press('Shift+Tab')
     assert.ok(await button(row, '重新检查').evaluate(el => el === document.activeElement))

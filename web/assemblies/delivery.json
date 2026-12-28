@@ -133,7 +133,8 @@
       "012_service_details.sql",
       "013_protection.sql",
       "014_service_favorites.sql",
-      "015_external_jobs.sql"
+      "015_execution_settings.sql",
+      "016_external_jobs.sql"
     ],
     "page": {
       "title": "项目交付",

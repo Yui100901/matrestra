@@ -62,11 +62,20 @@ async function roleDraftDuringCheck(page, people, end) {
   page.on('request', record)
   try {
     await ready.waitFor()
-    await create.hover()
+    // A down/up pair spans two directory reads. A button on the very
+    // edge of the viewport is a poor pointer target after a desktop resize.
+    await create.hover({ trial: true })
+    await create.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    const pos = await create.boundingBox()
+    assert.ok(pos && pos.y >= 0 && pos.y + pos.height <= narrow.height)
+    await page.mouse.move(pos.x + pos.width / 2, pos.y + pos.height / 2)
     await page.mouse.down()
     await duringRead(async () => {
       assert.ok(await submit.isDisabled())
       assert.ok(await create.isEnabled())
+      // Keep the original press and verify its hit target before release.
+      assert.ok(await create.evaluate((el, { x, y, width, height }) =>
+        el.contains(document.elementFromPoint(x + width / 2, y + height / 2)), pos))
       await page.mouse.up()
       await name.fill('临时草稿')
     })
@@ -175,6 +184,7 @@ async function fromRole(browser) {
     await click('刷新角色和范围')
     await unavailable.waitFor({ state: 'hidden' })
     const addLamp = async () => {
+      await box(page, '项目').evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
       await choose(page, '项目', 'inventory')
       await choose(page, '环境', 'device')
       // There is one fixture lamp. The picker may also fill the final

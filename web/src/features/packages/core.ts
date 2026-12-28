@@ -44,6 +44,7 @@ export type Entry = {
   HostCommands?: ComponentType<{ client: Client; node: NodeDetail; detail: SSHDetail; disabled: boolean }>
   ServicePortal?: ComponentType<Context>
   ProjectPanel?: ComponentType<Context & { project: Project; embedded: boolean }>
+  ExecutionSettings?: ComponentType<{ client: Client; projectId?: string }>
   ProjectSummary?: ComponentType<{ client: Client; projectId: string; environment?: string }>
 }
 export const features: Entry[] = []

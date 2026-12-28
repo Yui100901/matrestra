@@ -56,7 +56,11 @@ func opsService(ctx context.Context, rt access.Runtime, init startup, c opsrunne
 					n++
 				}
 			}
-			return []api.ModuleCheck{configured("ops_host_policies", n)}, nil
+			policies, err := s.PolicyCount(ctx, tx, space)
+			if err != nil {
+				return nil, err
+			}
+			return []api.ModuleCheck{configured("ops_host_policies", n), configured("ops_server_policies", policies)}, nil
 		}
 	}
 	s.Protect = func(ctx context.Context, tx *sql.Tx, t contract.Target, kind string) error {

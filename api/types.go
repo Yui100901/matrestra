@@ -76,6 +76,8 @@ var Endpoints = []Endpoint{
 
 	{"deliveryFavorite", "POST", "/api/v1/delivery/services/favorite", PortalFavorite{}, PortalFavorite{}},
 	{"deliveryPortal", "POST", "/api/v1/delivery/services/portal", PortalPage{}, PortalQuery{}},
+	{"deliveryRuntime", "POST", "/api/v1/delivery/runtime", DeliveryRuntime{}, DeliveryRuntimeQuery{}},
+	{"deliveryRuntimeApply", "POST", "/api/v1/delivery/runtime/apply", DeliveryRuntime{}, DeliveryRuntimeChange{}},
 	{"deliverySettings", "POST", "/api/v1/delivery/settings", DeliverySettings{}, DeliverySettingsQuery{}},
 	{"serviceVersionCheck", "POST", "/api/v1/delivery/services/version", ServiceVersionResult{}, ServiceVersionTarget{}},
 	{"deliverySettingsApply", "POST", "/api/v1/delivery/settings/apply", DeliverySettings{}, DeliverySettingsChange{}},

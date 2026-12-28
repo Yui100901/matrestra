@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Alert, Button, Checkbox, Input, InputNumber, Select } from 'antd'
 import { CodeOutlined, CopyOutlined, PlusOutlined } from '@ant-design/icons'
 import type { Client } from '../../api/client'
-import type { BuildHost, BuildProfile, Project, ProjectService, ProjectUse } from '../../api/generated'
+import type { BuildHost, BuildProfile, DeliveryOptions, Project, ProjectService, ProjectUse } from '../../api/generated'
 import { copyProfile, productIssues, productLabel } from '../../api/productPorts'
 import { newRequestId } from '../../api/requestId'
 import EditorModal from '../../patterns/EditorModal'
@@ -11,7 +11,7 @@ import Sensitive from '../../patterns/Sensitive'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import { useQuery } from '../../patterns/useQuery'
-import { machines } from './machines'
+import { useProjectMachine } from './useProjectMachine'
 import ProductEditor from './ProductEditor'
 import ProjectBuildSources from './ProjectBuildSources'
 import ProjectServerPicker from './ProjectServerPicker'
@@ -19,14 +19,14 @@ import { VariableContext } from './VariableContext'
 import s from '../../patterns/Fields.module.css'
 
 type Draft = Omit<BuildProfile, 'machine'> & { machine?: ProjectUse }
-type Props = { client: Client; project: Project; services: ProjectService[]; profile?: BuildProfile; bind: (value: BuildProfile) => void }
+type Props = { client: Client; project: Project; defaults?: DeliveryOptions; services: ProjectService[]; profile?: BuildProfile; bind: (value: BuildProfile) => void }
 
 export default function ProjectChainsProfile(props: Props) {
   const { project, profile } = props
   const [initial, open] = useState<Draft>()
   return <>
-    <Button size="small" icon={<PlusOutlined />} onClick={() => open({
-      id: '', revision: 0, name: project.name + ' 构建', projectId: project.id, script: '', timeout: 300,
+    <Button size="small" disabled={!props.defaults} icon={<PlusOutlined />} onClick={() => open({
+      id: '', revision: 0, name: project.name + ' 构建', projectId: project.id, script: '', timeout: props.defaults!.buildTimeout,
     })}>新建构建配置</Button>
     {profile && <>
       <Button size="small" icon={<CodeOutlined />} onClick={() => open(profile)}>编辑构建配置</Button>
@@ -36,19 +36,16 @@ export default function ProjectChainsProfile(props: Props) {
   </>
 }
 
-function ProfileEditor({ client, project, services, initial, bind, close }: Props & { initial: Draft; close: () => void }) {
+function ProfileEditor({ client, project, services, initial, bind, close, defaults }: Props & { initial: Draft; close: () => void }) {
   const detail = useQuery(client, 'projectDetail', { id: project.id })
   const definitions = useQuery(client, 'deliveryProductDefinitions', { id: project.id })
   const [requestId] = useState(newRequestId)
   const [draft, edit] = useState(initial)
   const [preview, confirm] = useState<{ profile: BuildProfile; host: BuildHost }>()
-  const { run, error, busy } = useAction()
-  const discard = useDraft(draft !== initial)
-  const options = detail.data ? machines(detail.data) : []
-  const selected = draft.machine
-    ? options.find(o => o.value === draft.machine?.reference && o.use.target === draft.machine.target &&
-      o.use.targetRevision === draft.machine.targetRevision && o.use.environment === draft.machine.environment)
-    : options.length === 1 ? options[0] : undefined
+  const { run, error, clear, busy } = useAction()
+  const { options, selected, bind: assign, select, unavailable, changed } = useProjectMachine(detail.data, initial.machine)
+  const dirty = draft !== initial || changed
+  const discard = useDraft(dirty)
   const products = draft.products ?? []
   const issues = productIssues(products)
   const available = definitions.data?.items.map(({ product, description }) => ({
@@ -62,7 +59,7 @@ function ProfileEditor({ client, project, services, initial, bind, close }: Prop
     close()
   }
   return <EditorModal title={draft.id ? '编辑构建节点 · 更新共享配置' : '配置构建节点'} width={820}
-    confirmLoading={busy} onCancel={() => { if (!busy && !preview) draft === initial ? close() : discard(close, '放弃未保存的构建配置？') }}
+    confirmLoading={busy} onCancel={() => { if (!busy && !preview) !dirty ? close() : discard(close, '放弃未保存的构建配置？') }}
     okText={draft.id ? '预览配置变更' : '保存并绑定'} okButtonProps={{ disabled: !valid || !!preview }}
     onOk={() => {
       if (!valid || !selected) return
@@ -78,16 +75,17 @@ function ProfileEditor({ client, project, services, initial, bind, close }: Prop
         <label className={s.field}>配置名<Input aria-label="构建配置名" maxLength={100} value={draft.name} onChange={e => edit({ ...draft, name: e.target.value })} /></label>
         <div className={s.field}>构建服务器
           <Select aria-label="构建机" showSearch={{ optionFilterProp: 'label' }} options={options} value={selected?.value}
-            placeholder="选择项目服务器" loading={!detail.data && !detail.error} onChange={id => edit({ ...draft, machine: options.find(v => v.value === id)?.use })} />
+            placeholder="选择项目服务器" loading={!detail.data && !detail.error} onChange={id => { clear(); select(id) }} />
         </div>
         <div className={s.field}>超时秒数<InputNumber aria-label="构建超时" precision={0} min={1} max={1800} value={draft.timeout}
-          onChange={timeout => edit({ ...draft, timeout: timeout ?? 300 })} /></div>
+          onChange={timeout => edit({ ...draft, timeout: timeout ?? initial.timeout })} /></div>
       </div>
       <div className={s.actions}>
-        <ProjectServerPicker client={client} project={project} onBound={detail.reload} />
+        {defaults && <span className={s.wrap}>工作目录　{defaults.workspaceRoot} · 按项目和本次运行隔离</span>}
+        <ProjectServerPicker client={client} project={project} onBound={value => { clear(); assign(value); detail.reload() }} />
         <Button size="small" onClick={detail.reload}>刷新服务器</Button>
         {detail.data && !options.length && <span>先关联一台允许自动化的服务器。</span>}
-        {detail.data && draft.machine && !selected && <span role="alert">原服务器不可用或配置已变化，请重新选择。</span>}
+        {unavailable && <span role="alert">原服务器不可用或配置已变化，请重新选择。</span>}
       </div>
       {detail.error && <Alert type="error" title={detail.error} />}
       {selected && <HostCheck client={client} machine={selected.use} />}

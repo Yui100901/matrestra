@@ -4,8 +4,10 @@ package host
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net"
@@ -75,6 +77,24 @@ func TestConsoleGateways(t *testing.T) {
 	if err != nil || applied.Failure != "" || applied.Gateway.TrustID == "" || applied.Gateway.Revision != 1 {
 		t.Fatal("apply", applied, err)
 	}
+	ready := func(space string, want int) {
+		t.Helper()
+		if err := h.db.View(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+			count, valid, err := s.GatewayReadiness(ctx, tx, space)
+			if err != nil || count != want || valid != (want != 0) {
+				t.Fatal("gateway readiness", space, count, valid, err)
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	me, err := h.s.Me(owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ready(me.Space.ID, 1)
+	ready("other", 0)
 	var sealed []byte
 	if err = h.db.Read().QueryRowContext(t.Context(), "SELECT sealed FROM action_gateway_trusts WHERE id=?", applied.Gateway.TrustID).Scan(&sealed); err != nil || bytes.Contains(sealed, []byte("PRIVATE KEY")) {
 		t.Fatal("unsealed key", err)
@@ -146,6 +166,8 @@ func TestConsoleGateways(t *testing.T) {
 	if nodes, err := s.Nodes(sender); err != nil || len(nodes) != 1 || len(nodes[0].Routes) != 0 {
 		t.Fatal("revocation fell back to preset", err)
 	}
+	ready(me.Space.ID, 0)
+	ready("other", 1)
 	if out, err := s.GatewayApply(owner, api.GatewayChange{Action: "preset", Address: addr.String(), Protocol: "https", Revision: 4}); err != nil || out.Gateway.Source != "preset" || out.Gateway.Revision != 5 {
 		t.Fatal("restore preset", out, err)
 	}

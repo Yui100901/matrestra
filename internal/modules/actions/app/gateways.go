@@ -97,61 +97,92 @@ func (s *Service) route(ctx context.Context, tx *sql.Tx, space string, e api.Nod
 func (s *Service) Gateways(ctx context.Context) (api.GatewayPage, error) {
 	out := api.GatewayPage{Items: []api.ActionGateway{}, Trusts: []api.GatewayTrust{}}
 	err := s.Run(ctx, "actions.gateway.list", manageGateways, func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		all := map[string]api.ActionGateway{}
-		for _, v := range gateway.Presets(s.Gateway) {
-			all[v.Address] = v
-		}
-		rows, err := tx.QueryContext(ctx, `SELECT id,name,fingerprint,client_until,ca_until FROM action_gateway_trusts WHERE space_id=? ORDER BY name,id`, a.Space)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		trusts := map[string]api.GatewayTrust{}
-		for rows.Next() {
-			var v api.GatewayTrust
-			if err = rows.Scan(&v.ID, &v.Name, &v.Fingerprint, &v.ClientUntil, &v.CAUntil); err != nil {
-				return err
-			}
-			trusts[v.ID] = v
-			out.Trusts = append(out.Trusts, v)
-		}
-		if err = rows.Err(); err != nil {
-			return err
-		}
-		rows, err = tx.QueryContext(ctx, `SELECT address,source,revision,trust_id,updated_at FROM action_gateways WHERE space_id=?`, a.Space)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			v := api.ActionGateway{Protocol: "https"}
-			if err = rows.Scan(&v.Address, &v.Source, &v.Revision, &v.TrustID, &v.UpdatedAt); err != nil {
-				return err
-			}
-			preset, ok := all[v.Address]
-			v.Preset = ok
-			switch v.Source {
-			case "preset":
-				v.Enabled, v.CAUntil, v.ClientUntil = ok, preset.CAUntil, preset.ClientUntil
-			case "console":
-				trust, present := trusts[v.TrustID]
-				v.Enabled, v.CAUntil, v.ClientUntil = present, trust.CAUntil, trust.ClientUntil
-			}
-			all[v.Address] = v
-		}
-		if err = rows.Err(); err != nil {
-			return err
-		}
-		for _, v := range all {
-			out.Items = append(out.Items, v)
-		}
-		slices.SortFunc(out.Items, func(a, b api.ActionGateway) int { return strings.Compare(a.Address, b.Address) })
-		return nil
+		return s.listGateways(ctx, tx, a.Space, &out)
 	})
 	if err != nil {
 		return api.GatewayPage{}, err
 	}
 	return out, nil
+}
+
+func (s *Service) listGateways(ctx context.Context, tx *sql.Tx, space string, out *api.GatewayPage) error {
+	all := map[string]api.ActionGateway{}
+	for _, v := range gateway.Presets(s.Gateway) {
+		all[v.Address] = v
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id,name,fingerprint,client_until,ca_until FROM action_gateway_trusts WHERE space_id=? ORDER BY name,id`, space)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	trusts := map[string]api.GatewayTrust{}
+	for rows.Next() {
+		var v api.GatewayTrust
+		if err = rows.Scan(&v.ID, &v.Name, &v.Fingerprint, &v.ClientUntil, &v.CAUntil); err != nil {
+			return err
+		}
+		trusts[v.ID] = v
+		out.Trusts = append(out.Trusts, v)
+	}
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	rows, err = tx.QueryContext(ctx, `SELECT address,source,revision,trust_id,updated_at FROM action_gateways WHERE space_id=?`, space)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		v := api.ActionGateway{Protocol: "https"}
+		if err = rows.Scan(&v.Address, &v.Source, &v.Revision, &v.TrustID, &v.UpdatedAt); err != nil {
+			return err
+		}
+		preset, ok := all[v.Address]
+		v.Preset = ok
+		switch v.Source {
+		case "preset":
+			v.Enabled, v.CAUntil, v.ClientUntil = ok, preset.CAUntil, preset.ClientUntil
+		case "console":
+			trust, present := trusts[v.TrustID]
+			v.Enabled, v.CAUntil, v.ClientUntil = present, trust.CAUntil, trust.ClientUntil
+		}
+		all[v.Address] = v
+	}
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	for _, v := range all {
+		out.Items = append(out.Items, v)
+	}
+	slices.SortFunc(out.Items, func(a, b api.ActionGateway) int { return strings.Compare(a.Address, b.Address) })
+	return nil
+}
+
+// GatewayReadiness is limited to installation diagnostics in the authorized
+// space. Combine overrides and presets by endpoint without opening any key.
+func (s *Service) GatewayReadiness(ctx context.Context, tx *sql.Tx, space string) (int, bool, error) {
+	var page api.GatewayPage
+	if err := s.listGateways(ctx, tx, space, &page); err != nil {
+		return 0, false, err
+	}
+	now := s.Bus.Now()
+	_, presetValid := gateway.Readiness(s.Gateway, now)
+	total, valid := 0, true
+	for _, v := range page.Items {
+		if !v.Enabled {
+			continue
+		}
+		total++
+		switch v.Source {
+		case "preset":
+			valid = valid && presetValid
+		case "console":
+			valid = valid && v.ClientUntil > now.UnixMilli() && v.CAUntil > now.UnixMilli()
+		default:
+			valid = false
+		}
+	}
+	return total, total > 0 && valid, nil
 }
 
 type gatewayCandidate struct {

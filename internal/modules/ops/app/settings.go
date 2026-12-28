@@ -17,6 +17,14 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/sanitize"
 )
 
+// PolicyCount is independent from installed defaults. Never return the
+// stored command lines, root paths or individual servers to module checks.
+func (s *Service) PolicyCount(ctx context.Context, tx *sql.Tx, space string) (int, error) {
+	var n int
+	err := tx.QueryRowContext(ctx, "SELECT count(*) FROM ops_server_policies WHERE space_id=?", space).Scan(&n)
+	return n, err
+}
+
 func (s *Service) loadPolicy(ctx context.Context, tx *sql.Tx, space, id string) (api.OpsServerPolicy, error) {
 	var raw []byte
 	var revision int64
