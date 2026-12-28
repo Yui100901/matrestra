@@ -25,6 +25,7 @@ type Vault interface {
 	WithConsumer(context.Context, access.Subject, string, api.VaultUse, func(context.Context, *sql.Tx) error, func([]byte) error) error
 }
 type Service struct {
+	NotifyProtection func(context.Context, *sql.Tx, string, string, string, string) error
 	environmentFiles cipher.AEAD
 	ResolveSet       func(context.Context, *sql.Tx, access.Subject, string, string, int64) ([]api.Setting, error)
 	Versions         VersionRuntime

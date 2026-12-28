@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { shortID } from '../src/patterns/identifier.ts'
-import { button, noOverflow } from './live.mjs'
+import { button, noOverflow, settledDialog } from './live.mjs'
 
 // Keep the real connection and repeat its ready notification only on demand.
 // This exercises a normal identity recheck without changing the target itself.
@@ -91,8 +91,12 @@ export async function checkWhileReading(page, review, action, target, fail = fal
   }
   async function checkBlockedInput() {
     await masked()
+    // A forced click does not wait for animation. A moving footer can
+    // put Cancel at the disabled button's old coordinates. Exercise Enter
+    // on the dialog, not on whichever other action previously had focus.
+    await settledDialog(page)
     await submit.click({ force: true })
-    await page.keyboard.press('Enter')
+    await review.press('Enter')
     await noOverflow(page)
     assert.deepEqual(writes, [])
     await masked()

@@ -1,16 +1,39 @@
 package api
 
 // Incident snapshots exclude arguments, environment, peer addresses, file
-// names and process contents. Only local listening sockets are returned.
+// names and process contents. Published Docker ports are reported separately
+// from observed kernel sockets and have their own authorization boundary.
 type SSHIncident struct {
-	ID         string        `json:"id"`
-	CreatedAt  int64         `json:"createdAt"`
-	Status     string        `json:"status"`
-	IntervalMS int           `json:"intervalMs"`
-	CPU        []SSHProcess  `json:"cpu"`
-	Memory     []SSHProcess  `json:"memory"`
-	Ports      []SSHListener `json:"ports"`
-	Notes      []string      `json:"notes"`
+	ID         string             `json:"id"`
+	CreatedAt  int64              `json:"createdAt"`
+	Status     string             `json:"status"`
+	IntervalMS int                `json:"intervalMs"`
+	CPU        []SSHProcess       `json:"cpu"`
+	Memory     []SSHProcess       `json:"memory"`
+	Ports      []SSHListener      `json:"ports"`
+	Notes      []string           `json:"notes"`
+	Docker     *SSHIncidentDocker `json:"docker,omitempty"`
+}
+
+type SSHIncidentDocker struct {
+	Target     SSHRef                 `json:"target"`
+	Revision   int64                  `json:"revision"`
+	ObservedAt int64                  `json:"observedAt"`
+	Status     string                 `json:"status"`
+	Limited    bool                   `json:"limited,omitempty"`
+	Items      []SSHIncidentContainer `json:"items"`
+}
+type SSHIncidentContainer struct {
+	ID    string               `json:"id"`
+	Name  string               `json:"name"`
+	PIDs  []int                `json:"pids"`
+	Ports []SSHIncidentMapping `json:"ports"`
+}
+type SSHIncidentMapping struct {
+	Protocol string `json:"protocol"`
+	Private  int    `json:"private"`
+	Public   int    `json:"public,omitempty"`
+	Address  string `json:"address,omitempty"`
 }
 
 type SSHProcess struct {

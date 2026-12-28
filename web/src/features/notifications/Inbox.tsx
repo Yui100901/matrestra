@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Alert, Button, Checkbox, Select, Tag } from 'antd'
 import type { NotificationInboxQuery, NotificationItem, NotificationSubscription } from '../../api/generated'
-import { PageLink } from '../../patterns/Navigation'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
+import ProjectSubscriptions from './ProjectSubscriptions'
+import { projectResultHref, projectTitle } from './projectResults'
 import { useAction } from '../../patterns/useAction'
 import { Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
@@ -17,6 +19,7 @@ const levels = Object.entries(levelNames).map(([value, label]) => ({ value, labe
 const size = 8
 
 function title(v: NotificationItem) {
+  if (v.source === 'projects') return projectTitle(v)
   if (v.source === 'operations') return outcomes[v.kind] ?? '运维任务'
   if (v.source === 'incidents') return '服务故障已转交给我'
   if (v.source === 'externalJobs') return v.kind === 'recovered' ? '外部作业已恢复' : v.kind === 'failed' ? '外部作业执行失败' : '外部作业逾期未报'
@@ -31,6 +34,10 @@ function Summary({ item: v }: { item: NotificationItem }) {
     try { return <div className={s.muted}>计划时间 {at.toLocaleString('zh-CN', { timeZone: v.timeZone })} · {v.timeZone}</div> }
     catch { return <div className={s.muted}>计划时间 {at.toISOString()}</div> }
   }
+  if (v.source === 'projects') return <div className={s.muted}>
+    {v.stage === 'protection' ? '服务 ' + v.service + ' · 任务 ' + v.target.slice(0, 8) :
+      '执行链 v' + v.version + ' · 运行 ' + v.runId?.slice(0, 8) + (v.attemptId ? ' · 步骤记录 ' + v.attemptId.slice(0, 8) : '')}
+  </div>
   if (v.source === 'operations') return <div className={s.muted}>
     共 {v.targets} 台
     {!!v.failed && <> · 失败 {v.failed} 台</>}
@@ -55,6 +62,12 @@ function Destination({ item: v, onVisit }: { item: NotificationItem; onVisit?: (
 
 export default function Inbox(props: Context & { epoch: number }) {
   const { client } = props
+  const { links, navigate } = useNavigation()
+  const [search, find] = useState('')
+  // A late response to a click in a previous account or permission view
+  // must never navigate the replacement view.
+  const view = useRef(0)
+  useLayoutEffect(() => () => { view.current++ }, [client, props.account.viewKey, props.accessCheck, props.generation, props.interrupted, props.reconnect, props.epoch])
   const [query, filter] = useState<NotificationInboxQuery>({})
   const [page, jump] = useState(1)
   const [settings, toggle] = useState(false)
@@ -62,6 +75,8 @@ export default function Inbox(props: Context & { epoch: number }) {
   const action = useAction()
   const sources = Object.entries(sourceNames).filter(([key]) => data?.sources.includes(key))
     .map(([value, label]) => ({ value: value as keyof typeof sourceNames, label }))
+  const hasProjects = !!data?.sources.includes('projects')
+  const filters = hasProjects ? [...sources, { value: 'projects', label: '项目自动任务' }] : sources
   const pages = Math.max(1, Math.ceil((data?.items.length ?? 0) / size))
   const current = Math.min(pages, page)
   const shown = data?.items.slice((current - 1) * size, current * size) ?? []
@@ -77,6 +92,17 @@ export default function Inbox(props: Context & { epoch: number }) {
       finally { reload() }
     })
   }
+  function visit(v: NotificationItem) {
+    const at = view.current
+    void action.run(async () => {
+      try {
+        const current = await client.call('notificationRead', { ids: [v.id], query: {} })
+        const live = current.items.find(item => item.id === v.id && item.source === 'projects')
+        const href = live && projectResultHref(live)
+        if (href && at === view.current && !client.signal.aborted && !document.hidden) navigate(href)
+      } finally { reload() }
+    })
+  }
   function subscribe(p: NotificationSubscription) {
     void action.run(async () => {
       try {
@@ -86,7 +112,7 @@ export default function Inbox(props: Context & { epoch: number }) {
     })
   }
   const p = data?.subscription
-  if (data && !sources.length) return null
+  if (data && !filters.length) return null
   return <Panel title="站内消息" extra={<div className={s.actions}>
     {data && <Status tone={data.unread ? 'warning' : 'neutral'}>{data.unread} 条未读 · 共 {data.total} 条</Status>}
     <Button aria-expanded={settings} onClick={() => toggle(!settings)}>站内订阅</Button>
@@ -102,11 +128,12 @@ export default function Inbox(props: Context & { epoch: number }) {
           {sources.map(({ value, label }) => <Checkbox key={value} disabled={action.busy} checked={p[value]}
             onChange={e => subscribe({ ...p, [value]: e.target.checked })}>{label}</Checkbox>)}
         </div>
-        <div className={s.muted}>更改立即保存，只影响站内消息。重新订阅可查看来源仍保留的记录。</div>
+        <div className={s.muted}>更改立即保存。站内订阅不需要绑定邮箱。</div>
+        {hasProjects && <ProjectSubscriptions projects={data?.projects ?? []} prefs={p} busy={action.busy} search={search} find={find} save={subscribe} />}
       </div>}
       <div className={s.actions}>
         <Select aria-label="消息来源" disabled={action.busy} value={query.source ?? ''} onChange={source => change({ ...query, source })}
-          options={[{ value: '', label: '全部来源' }, ...sources]} />
+          options={[{ value: '', label: '全部来源' }, ...filters]} />
         <Select aria-label="消息级别" disabled={action.busy} value={query.level ?? ''} onChange={level => change({ ...query, level })}
           options={[{ value: '', label: '全部级别' }, ...levels]} />
         <Select aria-label="阅读状态" disabled={action.busy} value={query.state ?? ''} onChange={state => change({ ...query, state })}
@@ -129,7 +156,9 @@ export default function Inbox(props: Context & { epoch: number }) {
           <div className={s.actions}>
             {v.readAt ? <span className={s.muted}>已读</span> :
               <Button disabled={action.busy} onClick={() => mark([v.id])}>标为已读</Button>}
-            <Destination item={v} onVisit={v.readAt ? undefined : () => mark([v.id])} />
+            {v.source === 'projects' ? links.some(link => link.id === 'projects') &&
+              <Button disabled={action.busy} onClick={() => visit(v)}>{v.stage === 'protection' ? '查看数据保护' : '查看本次运行'}</Button> :
+              <Destination item={v} onVisit={v.readAt ? undefined : () => mark([v.id])} />}
           </div>
         </div>)}
       </div>
