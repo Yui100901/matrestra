@@ -21,6 +21,9 @@ func (s *Service) Overview(ctx context.Context, q api.DeliveryOverviewQuery) (ap
 		Deployments: []api.DeliveryActivity{},
 	}
 	err := s.LocalRead(ctx, "delivery.overview", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		if len(q.Environment) > 128 {
+			return access.ErrInvalid
+		}
 		if _, err := s.authorize(ctx, tx, a, q.ProjectID, ""); err != nil {
 			return err
 		}
@@ -31,12 +34,12 @@ func (s *Service) Overview(ctx context.Context, q api.DeliveryOverviewQuery) (ap
 			return nil
 		}
 		if out.CanBuild {
-			if err := s.recentBuilds(ctx, tx, a, &out); err != nil {
+			if err := s.recentBuilds(ctx, tx, a, q.Environment, &out); err != nil {
 				return err
 			}
 		}
 		if out.CanReadArtifacts {
-			if err := s.recentDeployments(ctx, tx, a, &out); err != nil {
+			if err := s.recentDeployments(ctx, tx, a, q.Environment, &out); err != nil {
 				return err
 			}
 		}
@@ -48,43 +51,54 @@ func (s *Service) Overview(ctx context.Context, q api.DeliveryOverviewQuery) (ap
 	return out, nil
 }
 
-func (s *Service) recentBuilds(ctx context.Context, tx *sql.Tx, a access.Subject, out *api.DeliveryOverview) error {
+func (s *Service) recentBuilds(ctx context.Context, tx *sql.Tx, a access.Subject, environment string, out *api.DeliveryOverview) error {
+	// Resolve the original profile revision before limiting. A later edit can
+	// assign the same builder to a different environment.
 	rows, err := tx.QueryContext(ctx, `SELECT id,status,started_at,
- json_extract(CAST(result AS TEXT),'$.profileId'),json_extract(CAST(result AS TEXT),'$.nodeId')
- FROM delivery_builds WHERE space_id=? AND project_id=?
+ json_extract(CAST(result AS TEXT),'$.profileId'),json_extract(CAST(result AS TEXT),'$.nodeId'),
+ coalesce(json_extract(CAST(result AS TEXT),'$.runId'),'')
+ FROM delivery_builds b WHERE space_id=?1 AND project_id=?2
  AND json_extract(CAST(result AS TEXT),'$.projectId')=project_id AND json_extract(CAST(result AS TEXT),'$.id')=id
- ORDER BY started_at DESC,id`, a.Space, out.ProjectID)
+ AND (?3='' OR EXISTS (SELECT 1 FROM delivery_profiles p
+ WHERE p.space_id=b.space_id AND p.project_id=b.project_id
+ AND p.id=json_extract(CAST(b.result AS TEXT),'$.profileId')
+ AND p.revision=json_extract(CAST(b.result AS TEXT),'$.profileRevision')
+ AND json_extract(CAST(p.snapshot AS TEXT),'$.Definition.machine.target')=json_extract(CAST(b.result AS TEXT),'$.nodeId')
+ AND json_extract(CAST(p.snapshot AS TEXT),'$.Definition.machine.environment')=?3))
+ ORDER BY started_at DESC,rowid DESC`, a.Space, out.ProjectID, environment)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
-	visible := map[buildKey]bool{}
+	visible := map[buildKey]string{}
 	for len(out.Builds) < recentLimit && rows.Next() {
 		var v api.DeliveryActivity
+		var run string
 		k := buildKey{project: out.ProjectID}
-		if err = rows.Scan(&v.ID, &v.Status, &v.At, &k.profile, &k.node); err != nil {
+		if err = rows.Scan(&v.ID, &v.Status, &v.At, &k.profile, &k.node, &run); err != nil {
 			return err
 		}
 		if _, ok := visible[k]; !ok {
-			_, err := s.buildName(ctx, tx, a, k)
+			name, err := s.buildName(ctx, tx, a, k)
 			if err != nil && !errors.Is(err, access.ErrDenied) && !errors.Is(err, access.ErrConflict) {
 				return err
 			}
-			visible[k] = err == nil
+			visible[k] = name
 		}
-		if visible[k] {
+		if v.Name = visible[k]; v.Name != "" {
+			v.Run = s.attemptLink(ctx, tx, a, out.ProjectID, v, run)
 			out.Builds = append(out.Builds, v)
 		}
 	}
 	return rows.Err()
 }
 
-func (s *Service) recentDeployments(ctx context.Context, tx *sql.Tx, a access.Subject, out *api.DeliveryOverview) error {
+func (s *Service) recentDeployments(ctx context.Context, tx *sql.Tx, a access.Subject, environment string, out *api.DeliveryOverview) error {
 	if s.Use == nil {
 		return nil
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT id,snapshot FROM delivery_deployments
- WHERE space_id=? AND project_id=? ORDER BY created_at DESC,id`, a.Space, out.ProjectID)
+ WHERE space_id=? AND project_id=? ORDER BY created_at DESC,rowid DESC`, a.Space, out.ProjectID)
 	if err != nil {
 		return err
 	}
@@ -101,11 +115,14 @@ func (s *Service) recentDeployments(ctx context.Context, tx *sql.Tx, a access.Su
 			return access.ErrConflict
 		}
 		machine := d.Target.Machine
+		if environment != "" && machine.Environment != environment {
+			continue
+		}
 		if _, ok := visible[machine]; !ok {
 			visible[machine] = s.Use(ctx, tx, a, machine) == nil
 		}
 		if visible[machine] {
-			out.Deployments = append(out.Deployments, api.DeliveryActivity{ID: d.ID, Status: d.Status, At: d.CreatedAt})
+			out.Deployments = append(out.Deployments, s.deploymentActivity(ctx, tx, a, d))
 		}
 	}
 	return rows.Err()

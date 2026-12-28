@@ -18,6 +18,7 @@ import (
 )
 
 type Graphs interface {
+	LinkedAttempt(context.Context, *sql.Tx, access.Subject, string, string, string) (api.GraphRef, error)
 	CheckProjectScope(context.Context, *sql.Tx, string, string, string) error
 	Evidence(context.Context, *sql.Tx, access.Subject, contract.Comparison) (contract.Observation, error)
 	Quiescent(context.Context, *sql.Tx, access.Subject, api.GraphRef, bool) error

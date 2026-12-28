@@ -97,6 +97,20 @@ func checkProjectDeployment(t *testing.T, stage string, allow, multi, fail bool)
 		if err != nil || detail.Run.Status == "success" || h.sends != 1 || h.switches != 0 {
 			t.Fatal("advanced past failed target", detail.Run.Status, h.sends, h.switches, err)
 		}
+		query := api.DeliveryOverviewQuery{ProjectID: h.target.ProjectID, Environment: h.target.Machine.Environment}
+		page, err := h.svc.Overview(h.actor, query)
+		if err != nil || len(page.Deployments) != 1 || page.Deployments[0].Run == nil {
+			t.Fatal("failed deployment handoff", page, err)
+		}
+		link := page.Deployments[0].Run
+		if link.RunID != run.ID || link.GraphID != saved.ID || link.Version != graph.Version {
+			t.Fatal("wrong published version", link)
+		}
+		_, viewer, _ := h.operator(t, "viewdeploy", "projects.read", "delivery.read", "delivery.artifacts")
+		page, err = h.svc.Overview(viewer, query)
+		if err != nil || len(page.Deployments) != 1 || page.Deployments[0].Run != nil {
+			t.Fatal("graph leaked to a deployment-only viewer", page, err)
+		}
 		return
 	}
 	if err != nil || detail.Run.Status != "success" || h.sends != len(targets) || h.switches != len(targets) {

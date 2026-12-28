@@ -69,6 +69,7 @@ type ProjectServiceChange struct {
 }
 
 type TargetPage struct {
+	Releases     []ServiceRelease `json:"releases,omitempty"`
 	Services     []ProjectService `json:"services"`
 	Targets      []DeployTarget   `json:"targets"`
 	CanConfigure bool             `json:"canConfigure"`
