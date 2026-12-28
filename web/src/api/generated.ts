@@ -2791,6 +2791,34 @@ export interface LogApply {
   source: LogSource;
   token?: string;
 }
+export interface LogTimelineItem {
+  sourceId: string;
+  sequence: number;
+  at: number;
+  text: string;
+  notice: string;
+}
+export interface LogTimelinePoint {
+  at: number;
+  sourceId: string;
+  sequence: number;
+}
+export interface LogTimelinePage {
+  items: Array<LogTimelineItem>;
+  before?: LogTimelinePoint | null;
+  unseen?: Array<string>;
+}
+export interface LogTimelineQuery {
+  projectId: string;
+  service: string;
+  sources: Array<LogRef>;
+  history: boolean;
+  before?: LogTimelinePoint | null;
+  from?: number;
+  until?: number;
+  filter?: string;
+  level?: string;
+}
 export interface LogLine {
   sequence: number;
   at: number;
@@ -6621,6 +6649,7 @@ export interface Requests {
   logSources: undefined;
   logReview: LogReview;
   logApply: LogApply;
+  logTimeline: LogTimelineQuery;
   logHistory: LogHistoryQuery;
   logOpen: LogRequest;
   logPoll: LogCursor;
@@ -7088,6 +7117,7 @@ export interface Responses {
   logSources: LogSources;
   logReview: Ticket;
   logApply: LogSource;
+  logTimeline: LogTimelinePage;
   logHistory: LogHistoryPage;
   logOpen: LogCursor;
   logPoll: LogPage;
@@ -7555,6 +7585,7 @@ export const endpoints = {
   logSources: { method: "GET", path: "/api/v1/logs" }, // LogSources
   logReview: { method: "POST", path: "/api/v1/logs/review" }, // Ticket
   logApply: { method: "POST", path: "/api/v1/logs/apply" }, // LogSource
+  logTimeline: { method: "POST", path: "/api/v1/logs/service-timeline" }, // LogTimelinePage
   logHistory: { method: "POST", path: "/api/v1/logs/history" }, // LogHistoryPage
   logOpen: { method: "POST", path: "/api/v1/logs/open" }, // LogCursor
   logPoll: { method: "POST", path: "/api/v1/logs/poll" }, // LogPage
