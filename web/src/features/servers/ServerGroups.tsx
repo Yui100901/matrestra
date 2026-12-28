@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { Alert, Button, Input, Modal, Select, Tag } from 'antd'
 import type { Client } from '../../api/client'
-import type { NodeGroup, Server } from '../../api/generated'
+import type { NodeGroup, Server, SSHStatus } from '../../api/generated'
 import { newRequestId } from '../../api/requestId'
-import { PageLink } from '../../patterns/Navigation'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
+import { TargetActions, type Tools } from './TargetActions'
+import { addresses } from './ServerCard'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import GroupChange, { type GroupPlan } from '../inventory/GroupChange'
@@ -75,26 +77,55 @@ export function GroupEditor({ client, servers, groups, manageable, draft, close,
   </Modal>
 }
 
-export function ServerGroups({ groups, manageable, manage, servers, edit, inspect }: Groups & { inspect?: boolean; edit: (m: Membership) => void }) {
+export function ServerGroups({ groups, manageable, manage, servers, edit, tools, statusOf }: Groups & {
+  tools: Tools; edit: (m: Membership) => void; statusOf: (v: Server) => SSHStatus | undefined
+}) {
+  const { navigate } = useNavigation()
+  const [term, search] = useState('')
+  const keyword = term.trim().toLowerCase()
   const byId = new Map(servers.map(v => [v.id, v]))
+  const matches = groups.filter(g => !keyword || [g.id, g.name].some(v => v.toLowerCase().includes(keyword)) ||
+    g.members.some(m => {
+      const v = byId.get(m.id)
+      return v && [v.name, addresses(v), ...v.profile.tags].join(' ').toLowerCase().includes(keyword)
+    }))
   return !groups.length ? <Alert type="info" showIcon title="暂无服务器分组"
     description={manage ? '可以先按环境或用途建组，也可以在清单勾选服务器后建组。' : '请向管理人员申请可见的服务器分组。'} /> :
-    <div className={css.rows}>{groups.map(g => <article className={css.card} key={g.id}>
+    <>
+    <div className={css.toolbar}>
+      <Input allowClear className={css.search} aria-label="搜索服务器分组" placeholder="分组名称、编号、成员、IP 或标签"
+        value={term} onChange={e => search(e.target.value)} />
+      <span className={s.muted}>{matches.length} 个分组</span>
+    </div>
+    {!matches.length && <Alert type="info" title="没有匹配的服务器分组" />}
+    <div className={css.rows}>{matches.map(g => {
+      const available = g.members.every(m => byId.get(m.id)?.revision === m.revision)
+      const visible = available ? g.members.map(m => statusOf(byId.get(m.id)!)).filter((v): v is SSHStatus => !!v) : []
+      const passed = visible.filter(v => v.state === 'trusted' && v.probeStatus === 'connected').length
+      const issues = visible.filter(v => ['stale', 'credential_expired', 'changed'].includes(v.state) ||
+        v.state === 'trusted' && v.probeStatus && v.probeStatus !== 'connected').length
+      return <article className={css.card} key={g.id} aria-label={g.name}>
       <div className={css.title}><strong>{g.name}</strong><span>{g.members.length} 台</span></div>
+      {groups.some(other => g.id !== other.id && g.name === other.name) && <div className={css.info}>分组编号 {g.id}</div>}
+      {!!visible.length && <div className={css.actions}>
+        <Tag color="green">上次测试通过 {passed}</Tag><Tag color={issues ? 'orange' : 'default'}>需检查 {issues}</Tag>
+        <span className={s.muted}>可见接入 {visible.length} 台</span>
+      </div>}
+      {!available && <span className={s.muted}>分组成员已变化，请刷新后操作。</span>}
       <div className={css.actions}>
-        {g.members.slice(0, 8).map(v => <Tag className={css.tag} key={v.id}>{byId.get(v.id)?.name ?? '待刷新'}</Tag>)}
+        {g.members.slice(0, 8).map(v => <Button key={v.id} size="small" className={css.member} disabled={!byId.has(v.id)}
+          onClick={() => navigate('/console/servers?' + new URLSearchParams({ server: v.id }))}>{byId.get(v.id)?.name ?? '待刷新'}</Button>)}
         {g.members.length > 8 && <span>另有 {g.members.length - 8} 台</span>}
         {!g.members.length && <span className={s.muted}>可在编辑分组时选择服务器</span>}
       </div>
       <footer className={css.actions}>
         <PageLink to="servers" params={{ group: g.id }} label="查看成员" />
-        {inspect && !!g.members.length && g.members.length <= 32 &&
-          <PageLink to="servers" params={{ group: g.id, view: 'compare' }} label="分组巡检" />}
-        {!!g.members.length && <PageLink to="ops" params={{ group: g.id, kind: 'command' }} label="群体控制" />}
+        {available && <TargetActions tools={tools} group={g} ids={g.members.map(m => m.id)} />}
         {manage && g.members.every(m => manageable.has(m.id)) && <>
           <Button onClick={() => edit({ group: g })}>编辑分组</Button>
           <Button danger type="text" onClick={() => edit({ group: g, remove: true })}>移除</Button>
         </>}
       </footer>
-    </article>)}</div>
+    </article>})}</div>
+    </>
 }

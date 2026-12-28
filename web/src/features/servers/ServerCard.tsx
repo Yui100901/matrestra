@@ -47,10 +47,20 @@ export function addresses(server: Server) {
     (e.host.includes(':') ? '[' + e.host + ']' : e.host) + ':' + e.port).join(' · ')
 }
 
-export default function ServerCard({ server, status, groups, selectable, selected, operate, toggle, manage, edit }: {
+export type ServerItem = {
   server: Server; status?: SSHStatus; groups: NodeGroup[]; selectable: boolean; selected: boolean; operate: boolean
-  toggle: (on: boolean) => void; manage: boolean; edit: () => void
-}) {
+  toggle: (on: boolean) => void; manage: boolean; edit: () => void; test: () => void
+}
+export function ConnectionActions({ server, status, test }: Pick<ServerItem, 'server' | 'status' | 'test'>) {
+  if (!status) return null
+  return <>
+    {!!status.probeRevision && <Button onClick={test}>测试连接</Button>}
+    <PageLink to="servers" params={{ server: server.id, tab: 'ssh' }}
+      label={['pending','changed'].includes(status.state) ? '核验指纹' : status.state === 'trusted' && status.probedAt ? '测试记录' : 'SSH 接入'} />
+  </>
+}
+
+export default function ServerCard({ server, status, groups, selectable, selected, operate, toggle, manage, edit, test }: ServerItem) {
   const { navigate } = useNavigation()
   const open = () => navigate('/console/servers?' + new URLSearchParams({ server: server.id }))
   return <article className={css.card} aria-label={server.name} data-selected={selected} data-list-row={server.id}
@@ -62,7 +72,7 @@ export default function ServerCard({ server, status, groups, selectable, selecte
       <button className={css.name} onClick={open}>{server.name}</button>
       <Access status={status} />
     </div>
-    <div className={css.endpoint}>{addresses(server) || '尚未登记地址'}</div>
+    <div className={css.endpoint}>{status?.login && status.address ? status.login + '@' + status.address : addresses(server) || '尚未登记地址'}</div>
     {(!!groups.length || !!server.profile.tags.length) && <div className={css.actions}>
       {groups.map(g => <Tag color="cyan" className={css.tag} key={g.id}>{g.name}</Tag>)}
       {server.profile.tags.map(t => <Tag className={css.tag} key={t}>{t}</Tag>)}
@@ -83,7 +93,7 @@ export default function ServerCard({ server, status, groups, selectable, selecte
     </span> : null}
     <footer className={css.actions}>
       <Button type="primary" onClick={open}>查看详情</Button>
-      {status && status.state !== 'trusted' && <PageLink to="servers" params={{ server: server.id, tab: 'ssh' }} label="SSH 接入" />}
+      <ConnectionActions server={server} status={status} test={test} />
       {operate && status?.state === 'trusted' && <PageLink to="servers" params={{ server: server.id, tab: 'ops' }} label="运行命令" />}
       {manage && <Button type="text" onClick={edit}>编辑</Button>}
     </footer>
