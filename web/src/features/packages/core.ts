@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { Context } from '../account/Workspace'
 import type { Client } from '../../api/client'
-import type { Account, GraphPort, NodeDetail, NodeEndpoint, NodeGroup, Project, Server, SSHDetail } from '../../api/generated'
+import type { Account, GraphPort, NodeDetail, NodeEndpoint, NodeGroup, Project, ProjectDetail, Server, SSHDetail } from '../../api/generated'
 
 export type SettingControl = {
   context: Context
@@ -47,5 +47,6 @@ export type Entry = {
   ProjectPanel?: ComponentType<Context & { project: Project; embedded: boolean }>
   ExecutionSettings?: ComponentType<{ client: Client; projectId?: string }>
   ProjectSummary?: ComponentType<{ client: Client; projectId: string; environment?: string }>
+  InitialResources?: ComponentType<{ client: Client; detail: ProjectDetail; section: 'repos' | 'products' | 'services' }>
 }
 export const features: Entry[] = []
