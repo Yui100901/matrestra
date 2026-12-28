@@ -305,6 +305,9 @@ func (s *Service) step(ctx context.Context, j work.Job) (work.Command, error) {
 		if err := s.advance(ctx, tx, &x, plan.Plan); err != nil {
 			return err
 		}
+		if err := s.notifyAttempt(ctx, tx, x, j.ID, p.op.Dispatch.Node.Type); err != nil {
+			return err
+		}
 		if status == "review" {
 			return work.ErrUnconfirmed
 		}

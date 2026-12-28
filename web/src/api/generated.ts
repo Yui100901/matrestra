@@ -1539,6 +1539,7 @@ export interface ProtectionPage {
   jobCount: number;
 }
 export interface ProtectionQuery {
+  jobId?: string;
   projectId: string;
   service: string;
   copyOffset: number;
@@ -6297,7 +6298,17 @@ export interface UpdateMember {
   revision: number;
   enabled: boolean;
 }
+export interface NotificationProject {
+  id: string;
+  name: string;
+  stages: Array<string>;
+}
 export interface NotificationItem {
+  stage?: string;
+  graphId?: string;
+  runId?: string;
+  version?: number;
+  attemptId?: string;
   id: string;
   source: string;
   kind: string;
@@ -6320,7 +6331,12 @@ export interface NotificationItem {
   pending?: number;
   stopped?: number;
 }
+export interface NotificationProjectStage {
+  projectId: string;
+  stage: string;
+}
 export interface NotificationSubscription {
+  projectStages?: Array<NotificationProjectStage>;
   revision: number;
   minimum: string;
   connection: boolean;
@@ -6330,6 +6346,7 @@ export interface NotificationSubscription {
   externalJobs: boolean;
 }
 export interface NotificationInboxPage {
+  projects?: Array<NotificationProject>;
   items: Array<NotificationItem>;
   subscription: NotificationSubscription;
   sources: Array<string>;
@@ -6385,6 +6402,7 @@ export interface SMTPTest {
   token: string;
 }
 export interface EmailProfile {
+  projectResults?: boolean;
   ready: boolean;
   channel: number;
   verified: boolean;
@@ -6396,6 +6414,7 @@ export interface EmailProfile {
   services: boolean;
 }
 export interface EmailPreferences {
+  projectResults?: boolean;
   revision: number;
   devices: boolean;
   services: boolean;
