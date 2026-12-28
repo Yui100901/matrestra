@@ -32,6 +32,7 @@ type Service struct {
 	Lifecycle      bool
 	ConfigVersion  string
 	BaseRoot       string
+	Servers        func(context.Context, *sql.Tx, string, access.Filter) ([]api.Server, error)
 	RequireTargets func(context.Context, *sql.Tx, access.Subject, string) (api.FrozenGroup, error)
 	CheckFrozen    func(context.Context, *sql.Tx, access.Subject, string) error
 	Candidate      func(context.Context, *sql.Tx, access.Subject, string) (contract.Target, string, error)
@@ -205,35 +206,20 @@ func (s *Service) List(ctx context.Context) (api.OpsPage, error) {
 				return err
 			}
 		}
-		rows, err = tx.QueryContext(ctx, `SELECT t.plan_id,t.name,t.due,t.at,t.status,t.run_id,r.snapshot
- FROM ops_ticks t LEFT JOIN ops_runs r ON r.space_id=t.space_id AND r.member=t.member AND r.plan_id=t.plan_id AND r.id=t.run_id
- WHERE t.space_id=? AND t.member=? ORDER BY t.at DESC,t.due DESC,t.plan_id LIMIT 100`, a.Space, a.Member)
+		const recentTicks = tickSelect + `
+ WHERE t.space_id=? AND t.member=? ORDER BY t.at DESC,t.due DESC,t.plan_id LIMIT 100`
+		rows, err = tx.QueryContext(ctx, recentTicks, a.Space, a.Member)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var v api.OpsTick
-			var raw []byte
-			if err := rows.Scan(&v.PlanID, &v.Name, &v.Due, &v.At, &v.Status, &v.RunID, &raw); err != nil {
+			v, ok, err := readTick(rows, a, allow)
+			if err != nil {
 				return err
 			}
-			if !plans[v.PlanID] {
+			if !ok || !plans[v.PlanID] {
 				continue
-			}
-			// A schedule entry must not disclose an old name or a deep link
-			// when the current plan is visible but the frozen batch is not.
-			if v.RunID != "" {
-				if len(raw) == 0 {
-					continue
-				}
-				summary, ok, err := planRun(raw, a, allow, v.PlanID)
-				if err != nil {
-					return err
-				}
-				if !ok || summary.ID != v.RunID {
-					continue
-				}
 			}
 			out.Ticks = append(out.Ticks, v)
 		}

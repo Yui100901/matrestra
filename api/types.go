@@ -161,6 +161,7 @@ var Endpoints = []Endpoint{
 	{"opsVersions", "POST", "/api/v1/ops/versions", OpsVersionPage{}, OpsRef{}},
 	{"opsSchedulePreview", "POST", "/api/v1/ops/schedule-preview", OpsOccurrences{}, OpsTiming{}},
 	{"opsList", "GET", "/api/v1/ops", OpsPage{}, nil},
+	{"opsTasks", "POST", "/api/v1/ops/tasks", TaskPage{}, TaskQuery{}},
 	{"opsTargetSave", "POST", "/api/v1/ops/targets/save", OpsSavedTarget{}, OpsSavedTarget{}},
 	{"opsHost", "POST", "/api/v1/ops/host", OpsHostPage{}, OpsHostQuery{}},
 	{"opsHostReview", "POST", "/api/v1/ops/host/review", Ticket{}, OpsHostCommand{}},
@@ -175,6 +176,7 @@ var Endpoints = []Endpoint{
 	{"opsApply", "POST", "/api/v1/ops/apply", OpsReceipt{}, OpsApply{}},
 	{"opsDetail", "POST", "/api/v1/ops/detail", OpsDetail{}, OpsRef{}},
 	{"opsPlanRuns", "POST", "/api/v1/ops/plan-runs", OpsPlanPage{}, OpsPlanQuery{}},
+	{"opsPlanTicks", "POST", "/api/v1/ops/plan-ticks", OpsTickPage{}, OpsTickQuery{}},
 
 	{"logRenew", "POST", "/api/v1/logs/renew", Done{}, LogCursor{}},
 

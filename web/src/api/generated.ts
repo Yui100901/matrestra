@@ -2094,6 +2094,9 @@ export interface OpsTiming {
 export interface OpsSavedTarget {
   id: string;
   revision: number;
+  confirmed?: Array<string>;
+  confirmedAt?: number;
+  comparisonUnavailable?: boolean;
   name: string;
   tags: Array<string>;
   include: Array<string>;
@@ -2125,6 +2128,7 @@ export interface OpsSummary {
   due: number;
 }
 export interface OpsTick {
+  revision?: number;
   planId: string;
   name: string;
   due: number;
@@ -2306,6 +2310,7 @@ export interface OpsPreview {
   expiresAt: number;
 }
 export interface OpsChange {
+  savedTarget?: OpsRef | null;
   requestId?: string;
   action: string;
   definition: OpsDefinition;
@@ -2360,6 +2365,14 @@ export interface OpsPlanQuery {
   plan: OpsRef;
   before: number;
   id: string;
+}
+export interface OpsTickPage {
+  items: Array<OpsTick>;
+  more: boolean;
+}
+export interface OpsTickQuery {
+  plan: OpsRef;
+  before: number;
 }
 export interface LogCursor {
   token: string;
@@ -5942,6 +5955,7 @@ export interface Requests {
   opsVersions: OpsRef;
   opsSchedulePreview: OpsTiming;
   opsList: undefined;
+  opsTasks: TaskQuery;
   opsTargetSave: OpsSavedTarget;
   opsHost: OpsHostQuery;
   opsHostReview: OpsHostCommand;
@@ -5956,6 +5970,7 @@ export interface Requests {
   opsApply: OpsApply;
   opsDetail: OpsRef;
   opsPlanRuns: OpsPlanQuery;
+  opsPlanTicks: OpsTickQuery;
   logRenew: LogCursor;
   logSources: undefined;
   logReview: LogReview;
@@ -6377,6 +6392,7 @@ export interface Responses {
   opsVersions: OpsVersionPage;
   opsSchedulePreview: OpsOccurrences;
   opsList: OpsPage;
+  opsTasks: TaskPage;
   opsTargetSave: OpsSavedTarget;
   opsHost: OpsHostPage;
   opsHostReview: Ticket;
@@ -6391,6 +6407,7 @@ export interface Responses {
   opsApply: OpsReceipt;
   opsDetail: OpsDetail;
   opsPlanRuns: OpsPlanPage;
+  opsPlanTicks: OpsTickPage;
   logRenew: Done;
   logSources: LogSources;
   logReview: Ticket;
@@ -6812,6 +6829,7 @@ export const endpoints = {
   opsVersions: { method: "POST", path: "/api/v1/ops/versions" }, // OpsVersionPage
   opsSchedulePreview: { method: "POST", path: "/api/v1/ops/schedule-preview" }, // OpsOccurrences
   opsList: { method: "GET", path: "/api/v1/ops" }, // OpsPage
+  opsTasks: { method: "POST", path: "/api/v1/ops/tasks" }, // TaskPage
   opsTargetSave: { method: "POST", path: "/api/v1/ops/targets/save" }, // OpsSavedTarget
   opsHost: { method: "POST", path: "/api/v1/ops/host" }, // OpsHostPage
   opsHostReview: { method: "POST", path: "/api/v1/ops/host/review" }, // Ticket
@@ -6826,6 +6844,7 @@ export const endpoints = {
   opsApply: { method: "POST", path: "/api/v1/ops/apply" }, // OpsReceipt
   opsDetail: { method: "POST", path: "/api/v1/ops/detail" }, // OpsDetail
   opsPlanRuns: { method: "POST", path: "/api/v1/ops/plan-runs" }, // OpsPlanPage
+  opsPlanTicks: { method: "POST", path: "/api/v1/ops/plan-ticks" }, // OpsTickPage
   logRenew: { method: "POST", path: "/api/v1/logs/renew" }, // Done
   logSources: { method: "GET", path: "/api/v1/logs" }, // LogSources
   logReview: { method: "POST", path: "/api/v1/logs/review" }, // Ticket

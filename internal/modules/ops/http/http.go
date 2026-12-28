@@ -10,6 +10,7 @@ import (
 
 func Mount(r chi.Router, s *app.Service) {
 	r.Get(api.Path("opsList"), httpx.Get(s.List))
+	r.Post(api.Path("opsTasks"), httpx.Post(s.Tasks))
 	r.Post(api.Path("opsTargetSave"), httpx.Post(s.SaveTarget))
 	r.Post(api.Path("opsSettings"), httpx.Post(s.Settings))
 	r.Post(api.Path("opsSettingsReview"), httpx.Post(s.SettingsReview))
@@ -25,6 +26,7 @@ func Mount(r chi.Router, s *app.Service) {
 	r.Post(api.Path("opsApply"), httpx.Post(s.Apply))
 	r.Post(api.Path("opsDetail"), httpx.Post(s.Detail))
 	r.Post(api.Path("opsPlanRuns"), httpx.Post(s.PlanRuns))
+	r.Post(api.Path("opsPlanTicks"), httpx.Post(s.PlanTicks))
 	r.Post(api.Path("opsVersions"), httpx.Post(s.Versions))
 	r.Post(api.Path("opsVersion"), httpx.Post(s.Version))
 }

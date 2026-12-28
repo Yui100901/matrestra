@@ -30,6 +30,7 @@ function destination(source: Source, task: TaskSummary): Record<string, string> 
   if (source.id === 'actions') return { node: task.object, operation: task.id }
   if (source.id === 'engine') return { graph: task.object, run: task.id }
   if (source.id === 'delivery') return { project: task.object, panel: 'builds', build: task.id }
+  if (source.id === 'ops') return { run: task.id }
   return { batch: task.id }
 }
 function useSource({ client, account }: Context, source: Source, input: TaskQuery, selected: string) {
@@ -72,8 +73,11 @@ export default function Tasks(props: Context) {
 function ExecutionTasks(props: Context) {
   const { memory, params } = useNavigation()
   const follow = params.get('source') === 'actions' && params.get('state') === 'pending'
-  const [state, filter] = useState(memory.filters?.filter ?? (follow ? 'pending' : ''))
-  const [selected, pick] = useState(memory.filters?.kind ?? (follow ? 'actions' : ''))
+  const showOps = available(props.account, sources[4])
+  const ops = showOps && params.get('source') === 'ops'
+  const requested = params.get('state') ?? ''
+  const [state, filter] = useState(memory.filters?.filter ?? (follow ? 'pending' : ops && Object.hasOwn(states, requested) ? requested : ''))
+  const [selected, pick] = useState(memory.filters?.kind ?? (follow ? 'actions' : ops ? 'ops' : ''))
   const [cursors, move] = useState(memory.filters?.cursors ?? [])
   const q = { state, ...(cursors.at(-1) ?? { before: 0, id: '' }) }
   const requests = [
@@ -81,6 +85,7 @@ function ExecutionTasks(props: Context) {
     useSource(props, sources[1], q, selected),
     useSource(props, sources[2], q, selected),
     useSource(props, sources[3], q, selected),
+    useSource(props, sources[4], q, selected),
   ]
   const members = useRead(props.client, 'members', props.account.permissions.includes('iam.members'))
   const names = new Map(members.data?.map(v => [v.id, v.displayName]))
@@ -113,6 +118,7 @@ function ExecutionTasks(props: Context) {
         <div className={s.actions}>{requests.filter(v => v.info).map(({ source, info }) =>
           <span className={s.muted} key={source.id}>{source.label} · {info}</span>)}</div>
         {selected === 'actions' && <span className={s.muted}>仅列出需要人工核对的单台动作。已登记的结论可在「完成」中查看，群控请到群组控制查阅。</span>}
+        {showOps && selected === 'ops' && <span className={s.muted}>仅列出我发起的单机命令、批量操作和定时任务。已暂停或需要核对回执的任务在「待处理」中。</span>}
         {!selected && <span className={s.muted}>每个来源最多显示最近 30 条匹配记录。选定一个来源可以翻页。</span>}
         {problems.map(v => <Alert type="warning" key={v.source.id} title={v.source.label + ' · ' + v.error}
           action={<Button onClick={v.reload}>重试读取</Button>} />)}
@@ -139,7 +145,8 @@ function ExecutionTasks(props: Context) {
           <div>创建人 {names.get(v.actor) || <CopyableID value={v.actor} label="复制创建人编号" />} · 更新于 {new Date(v.updatedAt).toLocaleString()}</div>
         </div>
         <span><Tag color={colors[v.state]}>{states[v.state]}</Tag>
-          {source.id === 'delivery' && v.status === 'review' ? '执行中或回执未确认' : status[v.status] ?? v.status}</span>
+          {source.id === 'delivery' && v.status === 'review' ? '执行中或回执未确认' :
+            source.id === 'ops' && v.status === 'blocked' ? '已阻断' : status[v.status] ?? v.status}</span>
         <PageLink to={source.id} params={destination(source, v)} label="查看原任务"
           onVisit={() => { memory.lastBatch = source.id === 'batches' ? v.id : undefined }} />
       </article>)}

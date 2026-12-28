@@ -78,7 +78,7 @@ func (s *Service) schedule(ctx context.Context, j work.Job) (work.Command, error
 			if _, err = tx.ExecContext(ctx, "UPDATE ops_plans SET next_at=? WHERE space_id=? AND id=? AND next_at=?", next, v.space, v.id, v.due); err != nil {
 				return err
 			}
-			res, err := tx.ExecContext(ctx, "INSERT INTO ops_ticks(space_id,plan_id,member,name,due,at,status,run_id) VALUES(?,?,?,?,?,?,'pending','') ON CONFLICT(space_id,plan_id,due) DO NOTHING", v.space, v.id, f.Actor.Member, d.Name, v.due, now.UnixMilli())
+			res, err := tx.ExecContext(ctx, "INSERT INTO ops_ticks(space_id,plan_id,member,name,due,at,status,run_id,plan_revision) VALUES(?,?,?,?,?,?,'pending','',?) ON CONFLICT(space_id,plan_id,due) DO NOTHING", v.space, v.id, f.Actor.Member, d.Name, v.due, now.UnixMilli(), d.Revision)
 			if err != nil {
 				return err
 			}
