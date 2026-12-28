@@ -29,27 +29,37 @@ func Verify(body, secret []byte, signature string) bool {
 
 // Parse only after authenticating the original bytes. No display strings,
 // checkout URLs, caller identity or arbitrary input overrides are forwarded.
-func Push(body []byte, id int64, name string, repo api.RepoSpec) (string, string) {
+func Push(body []byte, id int64, name string, repo api.RepoSpec, event, pattern string) (PushEvent, string) {
 	var p struct {
 		Ref        string `json:"ref"`
 		After      string `json:"after"`
+		RefType    string `json:"ref_type"`
+		SHA        string `json:"sha"`
 		Repository struct {
 			ID       int64  `json:"id"`
 			FullName string `json:"full_name"`
 		} `json:"repository"`
 	}
 	if json.Unmarshal(body, &p) != nil || p.Repository.ID != id || id < 1 || p.Repository.FullName != name || p.Ref == "" {
-		return "", "repository"
+		return PushEvent{}, "repository"
 	}
-	prefix := "refs/heads/"
-	if repo.Kind == "tag" {
-		prefix = "refs/tags/"
+	switch event {
+	case "push":
+	case "create":
+		if p.RefType != "tag" || !ValidRef("tag", p.Ref) {
+			return PushEvent{}, "ignored"
+		}
+		p.Ref, p.After = "refs/tags/"+p.Ref, p.SHA
+	default:
+		return PushEvent{}, "event"
 	}
-	if p.Ref != prefix+repo.Ref || len(p.After) == 40 && strings.Trim(p.After, "0") == "" {
-		return "", "ignored"
+	v, ok := selectRef(repo, pattern, p.Ref)
+	if !ok || (len(p.After) == 40 || len(p.After) == 64) && strings.Trim(p.After, "0") == "" {
+		return PushEvent{}, "ignored"
 	}
 	if !SHA(p.After) {
-		return "", "payload"
+		return PushEvent{}, "payload"
 	}
-	return p.After, ""
+	v.After = p.After
+	return v, ""
 }

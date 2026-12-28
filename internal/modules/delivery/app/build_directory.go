@@ -51,7 +51,14 @@ func (s *Service) VerifiedBuildDirectory(ctx context.Context, tx *sql.Tx, a acce
 			return err
 		}
 		defer stream.Close()
+		filter, err := domain.WorkspacePaths([]api.BuildProduct{v.Meta.Product}, v.Meta.ExcludePaths)
+		if err != nil {
+			return err
+		}
 		m, err := domain.InspectDirectory(stream, func(e domain.Entry, r io.Reader) error {
+			if filter.Excludes(e.Path) {
+				return domain.ErrWorkspaceExcluded
+			}
 			if err := call.Err(); err != nil {
 				return err
 			}

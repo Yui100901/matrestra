@@ -41,6 +41,10 @@ func Build(input io.Reader, output io.Writer) error {
 	if err := header(in, &r); err != nil {
 		return err
 	}
+	filter, err := domain.WorkspacePaths(r.Products, r.ExcludePaths)
+	if err != nil || r.SourceWorkspace && r.WorkspaceDigest == "" || !r.SourceWorkspace && len(r.SourceExcludes) > 0 {
+		return target.ErrUnsafe
+	}
 	if r.Timeout < 1 || r.Timeout > 1800 || len(r.Secret) != 0 && len(r.Products) != 0 {
 		return target.ErrUnsafe
 	}
@@ -70,7 +74,17 @@ func Build(input io.Reader, output io.Writer) error {
 		if r.ArchiveSize != 0 || r.ArchiveDigest != "" || len(r.Pins) != 0 {
 			return fail(target.ErrUnsafe)
 		}
-		if err = restoreWorkspace(d, in, r.WorkspaceDigest); err != nil {
+		var source domain.WorkspaceFilter
+		if r.SourceWorkspace {
+			source, err = domain.NewWorkspaceFilter(r.SourceExcludes)
+			if err != nil {
+				return fail(err)
+			}
+		}
+		if err = restoreWorkspace(d, in, r.WorkspaceDigest, source); err != nil {
+			if errors.Is(err, domain.ErrWorkspaceExcluded) {
+				return reject("workspace_excluded")
+			}
 			return fail(err)
 		}
 	}
@@ -99,7 +113,7 @@ func Build(input io.Reader, output io.Writer) error {
 		}
 	}
 	if err == nil {
-		err = capture(d, work, r, archive, &reply)
+		err = capture(d, work, r, archive, &reply, filter)
 	}
 	if err != nil {
 		reply.Status, reply.Failure, reply.Output = "failed", "product_capture", ""
@@ -118,7 +132,7 @@ func Build(input io.Reader, output io.Writer) error {
 	return err
 }
 
-func capture(base, root target.Dir, r wire.Build, archive *os.File, reply *wire.Reply) error {
+func capture(base, root target.Dir, r wire.Build, archive *os.File, reply *wire.Reply, filter domain.WorkspaceFilter) error {
 	// Private dotenv values may be printed or transformed by any command.
 	// Suppress both output channels but retain all declared artifact streams.
 	if !r.PrivateEnvironment {
@@ -140,10 +154,10 @@ func capture(base, root target.Dir, r wire.Build, archive *os.File, reply *wire.
 		// The workspace is the work child, never the parent containing
 		// parameters, captures or the executor's other control files.
 		at, path := root, p.Path
-		if p.Path == "." && p.Kind == "directory" && len(r.Products) == 1 {
+		if filter != nil {
 			at, path = base, "work"
 		}
-		m, err := scan(at, path, p.Kind, out)
+		m, err := scanFiltered(at, path, p.Kind, out, filter)
 		if err != nil {
 			return err
 		}

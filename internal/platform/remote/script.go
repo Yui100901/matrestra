@@ -40,7 +40,17 @@ func (p Script) Command() string { return shell(preamble + p.Source) }
 // Run requires a clean capability handshake, live authorization, a bounded
 // reader and an explicit SSH exit status. An interrupted read has no result.
 func (p Script) Run(c Session, request string, stderr io.Writer, receive func(io.Reader) error) (int, error) {
-	if c.Client == nil || c.Recheck == nil || p.Ready == "" || len(request) > 4096 || receive == nil {
+	return p.run(c, request, 4096, stderr, receive)
+}
+
+// RunCatalog sends a bounded server-generated list of authorized paths,
+// after the same capability handshake and recheck as a short request.
+func (p Script) RunCatalog(c Session, request string, stderr io.Writer, receive func(io.Reader) error) (int, error) {
+	return p.run(c, request, 64<<10, stderr, receive)
+}
+
+func (p Script) run(c Session, request string, limit int, stderr io.Writer, receive func(io.Reader) error) (int, error) {
+	if c.Client == nil || c.Recheck == nil || p.Ready == "" || len(request) > limit || receive == nil {
 		return -1, ErrRemote
 	}
 	s, err := c.Client.NewSession()

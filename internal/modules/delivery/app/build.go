@@ -175,6 +175,8 @@ func capture(r *api.BuildResult, reply runner.Reply, private bool) {
 			r.Log = "交付执行器启动或校验失败。请检查非 root 账号、基础命令和临时目录执行权限，未执行构建脚本。"
 		case "seal_unavailable":
 			r.Log = "构建机无法封存输入。请检查 Linux memfd、文件封存权限和 /proc，未执行构建脚本。"
+		case "workspace_excluded":
+			r.Log = "历史工作目录含有应排除的文件，请从原提交重新归档。未执行构建脚本。"
 		case "workspace_unavailable":
 			r.Log = "无法创建独立构建目录。请检查项目执行设置、SSH 用户的写入权限和目录是否包含符号链接，未执行构建脚本。"
 		case "source_full":
@@ -231,7 +233,8 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 		if err != nil {
 			return err
 		}
-		if live.WorkspaceRoot != b.WorkspaceRoot || live.Target != b.Target || live.Secret != b.Secret || live.Sources.Meta.Digest != b.Sources.Meta.Digest || live.Workspace.Meta.ID != b.Workspace.Meta.ID || live.Workspace.Meta.Digest != b.Workspace.Meta.Digest || live.Environment.stamp != b.Environment.stamp {
+		if live.WorkspaceRoot != b.WorkspaceRoot || live.Target != b.Target || live.Secret != b.Secret || live.Sources.Meta.Digest != b.Sources.Meta.Digest || live.Workspace.Meta.ID != b.Workspace.Meta.ID || live.Workspace.Meta.Digest != b.Workspace.Meta.Digest || live.Workspace.Meta.Product != b.Workspace.Meta.Product ||
+			!slices.Equal(live.Workspace.Meta.ExcludePaths, b.Workspace.Meta.ExcludePaths) || !slices.Equal(live.Definition.ExcludePaths, p.ExcludePaths) || live.Environment.stamp != b.Environment.stamp {
 			return access.ErrConflict
 		}
 		return nil
@@ -243,7 +246,7 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 			return err
 		}
 		r.StartedAt = s.Bus.Now().UnixMilli()
-		raw, err := json.Marshal(r)
+		raw, err := buildReceipt(r, b.WorkspaceRoot)
 		if err != nil {
 			return err
 		}
@@ -262,6 +265,17 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 				var rc io.ReadCloser
 				var err error
 				if b.Workspace.Meta.ID != "" {
+					// Older workspace snapshots may predate automatic exclusions.
+					// Reject those before sending any original bytes to another host.
+					if b.Workspace.Meta.Product.Path == "." {
+						if err := b.Workspace.check(ctx, s, t.Actor.Space, nil); err != nil {
+							reply = runner.Reply{Status: "failed", Exit: -1, Failure: "source_invalid"}
+							if errors.Is(err, domain.ErrWorkspaceExcluded) {
+								reply.Failure = "workspace_excluded"
+							}
+							return nil
+						}
+					}
 					rc, err = b.Workspace.open(ctx, s, t.Actor.Space)
 				} else {
 					rc, err = b.Sources.key().Open(ctx, s.Bus.DB, b.Sources.Content)
@@ -276,6 +290,8 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 			request := runner.New(t, p, b.Sources.Meta, source)
 			if b.Workspace.Meta.ID != "" {
 				request.WorkspaceDigest = b.Workspace.Meta.Digest
+				request.SourceWorkspace = b.Workspace.Meta.Product.Path == "."
+				request.SourceExcludes = b.Workspace.Meta.ExcludePaths
 				request.Env["MATRESTRA_WORKSPACE_ARTIFACT_ID"] = b.Workspace.Meta.ID
 			}
 			request.WorkspaceRoot = b.WorkspaceRoot
@@ -324,7 +340,7 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 			r.Aliases = &aliases
 		}
 		r.FinishedAt = s.Bus.Now().UnixMilli()
-		raw, err := json.Marshal(r)
+		raw, err := buildReceipt(r, b.WorkspaceRoot)
 		if err != nil {
 			return err
 		}

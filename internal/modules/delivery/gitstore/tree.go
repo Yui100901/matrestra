@@ -199,6 +199,20 @@ func (g repo) blobs(ctx context.Context, sha string, objects []object, prefix st
 }
 
 func (r Registry) Export(ctx context.Context, space string, d api.RepoSpec, secret []byte, w *Workspace) ([]api.RepoPin, error) {
+	return r.export(ctx, space, d, secret, w, "")
+}
+
+// ExportTag accepts only the commit currently selected by this concrete
+// remote tag. Checking FETCH_HEAD in this private repository also supports
+// annotated tags without an extra, race-prone ls-remote request.
+func (r Registry) ExportTag(ctx context.Context, space string, d api.RepoSpec, secret []byte, w *Workspace, after string) ([]api.RepoPin, error) {
+	if d.Kind != "tag" || !domain.SHA(after) {
+		return nil, ErrSource
+	}
+	return r.export(ctx, space, d, secret, w, after)
+}
+
+func (r Registry) export(ctx context.Context, space string, d api.RepoSpec, secret []byte, w *Workspace, after string) ([]api.RepoPin, error) {
 	origin, ok := r.Lookup(space, d.Origin)
 	if !ok || origin.Fingerprint != "" && d.LFS || (origin.Username == "") != (len(secret) == 0) || !domain.ValidSet(api.RepoSet{ProjectID: "project", Items: []api.RepoSpec{d}}) {
 		return nil, ErrSource
@@ -212,6 +226,12 @@ func (r Registry) Export(ctx context.Context, space string, d api.RepoSpec, secr
 	sha, err := g.fetch(ctx, d.Kind, d.Ref)
 	if err != nil {
 		return nil, err
+	}
+	if after != "" && after != sha {
+		raw, err := g.command(ctx, "", 256, "rev-parse", "--verify", "FETCH_HEAD")
+		if err != nil || strings.TrimSpace(string(raw)) != after {
+			return nil, ErrSource
+		}
 	}
 	files, links, err := g.tree(ctx, sha)
 	if err != nil || g.modules(ctx, sha, links, d.Submodules, r, space) != nil {

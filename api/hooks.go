@@ -1,17 +1,19 @@
 package api
 
 type RepoTrigger struct {
-	ID           string  `json:"id"`
-	Revision     int64   `json:"revision"`
-	ProjectID    string  `json:"projectId"`
-	Alias        string  `json:"alias"`
-	Method       string  `json:"method"`
-	Rule         RuleRef `json:"rule"`
-	Input        string  `json:"input"`
-	CredentialID string  `json:"credentialId"`
-	Version      int64   `json:"version"`
-	Seconds      int     `json:"seconds"`
-	Enabled      bool    `json:"enabled"`
+	TagPattern              string  `json:"tagPattern,omitempty"`
+	BuildOnFirstObservation bool    `json:"buildOnFirstObservation,omitempty"`
+	ID                      string  `json:"id"`
+	Revision                int64   `json:"revision"`
+	ProjectID               string  `json:"projectId"`
+	Alias                   string  `json:"alias"`
+	Method                  string  `json:"method"`
+	Rule                    RuleRef `json:"rule"`
+	Input                   string  `json:"input"`
+	CredentialID            string  `json:"credentialId"`
+	Version                 int64   `json:"version"`
+	Seconds                 int     `json:"seconds"`
+	Enabled                 bool    `json:"enabled"`
 }
 type RepoHookCommand struct {
 	Trigger RepoTrigger `json:"trigger"`
@@ -45,6 +47,7 @@ type RepoLookup struct {
 	Delivery  string `json:"delivery"`
 }
 type RepoReceipt struct {
+	Tag      string `json:"tag,omitempty"`
 	Tracking string `json:"tracking"`
 	Delivery string `json:"delivery"`
 	Alias    string `json:"alias"`
