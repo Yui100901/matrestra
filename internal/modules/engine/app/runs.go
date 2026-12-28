@@ -68,6 +68,9 @@ func (s *Service) Start(ctx context.Context, in api.StartGraph) (api.GraphRun, e
 		if err == nil {
 			var inputs []api.GraphValue
 			inputs, err = s.entryValues(ctx, tx, a, plan, in.Entry, "MANUAL", in.Inputs)
+			if err == nil && in.Service != nil {
+				err = s.checkServiceStart(ctx, tx, a, plan.Draft, in, inputs)
+			}
 			if err == nil && in.Artifact != nil {
 				err = s.checkArtifactStart(ctx, tx, a, plan, in, inputs)
 			}

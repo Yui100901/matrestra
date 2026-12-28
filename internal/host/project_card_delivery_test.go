@@ -34,6 +34,50 @@ func TestProjectCollectionMachineVisibility(t *testing.T) {
 	}
 }
 
+func TestProjectCollectionServiceMatch(t *testing.T) {
+	h := newTransfers(t, "test")
+	h.service.MatchServices = h.svc.MatchServices
+	id := h.target.ProjectID
+	for _, profile := range []api.ProjectService{
+		{ProjectID: id, Service: h.target.Service, Name: "运营查验", Tags: []string{"分拣站"}, Addresses: []api.ProjectServiceAddress{{Name: "交接台", URL: "https://example.test/status"}}},
+		{ProjectID: id, Service: "other", Name: "普通服务"},
+	} {
+		if _, err := h.svc.ApplyProjectService(h.actor, api.ProjectServiceChange{ProjectService: profile}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, reader, _ := h.operator(t, "reader", "projects.read", "delivery.read")
+	search := func(ctx context.Context, keyword, filter string, want int) *api.ProjectServiceMatch {
+		t.Helper()
+		page, err := h.service.Search(ctx, api.ProjectQuery{Cards: true, Keyword: keyword, Filter: filter})
+		if err != nil || page.Total != want || len(page.Items) != want {
+			t.Fatal(keyword, filter, page, err)
+		}
+		if want == 0 {
+			return nil
+		}
+		match := page.Items[0].Card.Match
+		if match == nil || match.Service != h.target.Service || match.Name != "运营查验" {
+			t.Fatal(keyword, match)
+		}
+		return match
+	}
+	for _, term := range []string{"运营查验", "分拣站", "交接台", "EXAMPLE.Test/status"} {
+		search(h.actor, term, "", 1)
+		search(reader, term, "", 0)
+	}
+	search(h.actor, "", "abnormal", 0)
+	h.loseReceipt(t, "activate")
+	if match := search(h.actor, "交接台", "abnormal", 1); match.Issue != "review" {
+		t.Fatal(match)
+	}
+	search(h.actor, "普通服务", "abnormal", 0)
+	search(reader, "", "abnormal", 0)
+	h.svc.Use = func(context.Context, *sql.Tx, access.Subject, api.ProjectUse) error { return access.ErrDenied }
+	search(h.actor, "", "abnormal", 0)
+	search(h.actor, "交接台", "", 1)
+}
+
 func TestProjectCollectionDelivery(t *testing.T) {
 	h := newTransfers(t, "test")
 	h.service.DeliveryCards = h.svc.ProjectCards

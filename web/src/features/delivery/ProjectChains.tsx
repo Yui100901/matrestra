@@ -41,6 +41,7 @@ import { currentChoice, type ArtifactLaunch } from '../engine/artifactLaunch'
 import { ProjectLink } from './ProjectLink'
 import { ProjectChainsInputs } from './ProjectChainsInputs'
 import { useChainResources } from './useChainResources'
+import { serviceLaunch } from '../engine/serviceLaunch'
 import ProjectChainsProfile from './ProjectChainsProfile'
 import ProjectChainsVariables from './ProjectChainsVariables'
 import ProjectChainsHooks from './ProjectChainsHooks'
@@ -52,6 +53,7 @@ import s from '../../patterns/Fields.module.css'
 import c from './ProjectChains.module.css'
 
 const GraphEditor = lazy(() => import('../engine/GraphEditor'))
+const FlowTemplateDialog = lazy(() => import('./FlowTemplateDialog'))
 const ChainResourcePage = lazy(() => import('./ChainResourcePage'))
 const presets = {
   SIMPLE: { title: '普通执行链', desc: '手动开始 → 等待 1 秒 → 结束', icon: <BranchesOutlined /> },
@@ -385,6 +387,7 @@ export default function ProjectChains(props: Props) {
   const chain = !invalidFirst && params.getAll('chain').length === 1 ? params.get('chain')! : ''
   const pinned = params.get('run')
   const history = params.get('view') === 'history'
+  const handoff = serviceLaunch(params, project.id)
   const serviceTarget = invalidFirst ? '' : params.get('serviceTarget') ?? ''
   const links = useQuery(client, 'graphServiceLinks', { projectId: project.id, targetId: serviceTarget },
     read && canReadArtifacts && /^[A-Z2-7]{26}$/.test(serviceTarget))
@@ -433,6 +436,9 @@ export default function ProjectChains(props: Props) {
     renderVariables: (ports, action) => <ProjectChainsVariables client={client} projectId={project.id} ports={ports} {...action} />,
     machineName: machine => servers.find(v => v.value === machine.reference && v.use.target === machine.target)?.label ?? machine.target,
     addRepository: resources.addRepository,
+    renderFlowTemplate: (draft, edit, examples, close) =>
+      <Suspense fallback={<LoadState state="loading" />}><FlowTemplateDialog client={client} scope={scope}
+        services={page?.services ?? []} draft={draft} edit={edit} examples={examples} close={close} /></Suspense>,
     addService: resources.addService && (choose => resources.addService?.(target => { detail.reload(); choose(target) })),
     refresh: () => { update(undefined); builds.reload(); targets.reload(); detail.reload(); docker.reload(); runtime.reload() },
     renderProfile: builds.data?.canConfigure ? (profile, change) =>
@@ -455,7 +461,8 @@ export default function ProjectChains(props: Props) {
     params.getAll('buildRecord').length !== 1 || !/^[A-Za-z0-9_.:-]{1,128}$/.test(rebuild) ||
     params.getAll('project').length !== 1 || params.get('project') !== project.id ||
     [...params.keys()].some(k => !['project', 'tab', 'panel', 'recipe', 'docker', 'artifact', 'buildRecord'].includes(k)))
-  const invalid = invalidRebuild || invalidFirst || invalidImage || params.has('attempt') && (!pinned || !params.has('version') || params.getAll('attempt').length !== 1 ||
+  const invalid = handoff === false || !!handoff && !canReadArtifacts ||
+    invalidRebuild || invalidFirst || invalidImage || params.has('attempt') && (!pinned || !params.has('version') || params.getAll('attempt').length !== 1 ||
     !/^[A-Z2-7]{26}$/.test(params.get('attempt')!)) ||
     params.has('serviceTarget') && (!canReadArtifacts || !!keys.length || params.getAll('serviceTarget').length !== 1 ||
     params.has('recipe') || !/^[A-Z2-7]{26}$/.test(serviceTarget)) ||
@@ -489,6 +496,8 @@ export default function ProjectChains(props: Props) {
       q.set('project', project.id)
       q.delete('targetId')
       q.delete('serviceTarget')
+      q.delete('serviceEntry')
+      q.delete('entryTarget')
       if (history) q.delete('view')
       q.delete('profileId')
       q.delete('recipe')
@@ -594,6 +603,7 @@ export default function ProjectChains(props: Props) {
             <LoadState state="loading" />}
         </EditorModal>}
         {modal?.tab !== 'compare' && (modal || pinned || history && chain) && (record ? <Runs context={props} base={record} tab={modal?.tab ?? 'runs'}
+          key={handoff ? params.toString() : record.id} service={handoff || undefined}
           compareVersion={modal && (version => show({ id: record.id, tab: 'compare', version }))} close={closeHistory} /> : <LoadState state="loading" />)}
       </>}
     </div>

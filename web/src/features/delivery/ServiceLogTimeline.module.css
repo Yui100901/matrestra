@@ -1,0 +1,10 @@
+.filters, .controls { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px; }
+.filters label { display: grid; min-width: 0; gap: 6px; flex: 1 1 180px; }
+.filters label:nth-child(2) { flex: 2 1 260px; }
+.controls > :first-child { flex: 1 1 170px; min-width: 100px; }
+.controls > :nth-child(2) { flex: 0 1 120px; }
+.controls input[type="datetime-local"] { flex: 1 1 204px; min-width: 190px; }
+.row.row { grid-template-columns: max-content minmax(130px, 26%) minmax(0, 1fr); padding-block: 3px; }
+.origin { color: #85dbc7; font: inherit; cursor: pointer; overflow-wrap: anywhere; text-align: left;
+  border: 0; background: transparent; padding: 0; }
+.origin:hover, .origin:focus-visible { text-decoration: underline; }

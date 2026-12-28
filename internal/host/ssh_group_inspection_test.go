@@ -84,12 +84,35 @@ func TestSSHGroupBaseline(t *testing.T) {
 	member, limited, _ := a.operator(t, "limited", "nodes.approve", "nodes.read")
 	a.bind(t, member, a.create(t, "only-one", "ssh.read", "ssh.collect"), nodes.Scope(api.Node{Kind: "server", ID: a.binding.NodeID}))
 	call(limited, view, access.ErrDenied)
+	export := view
+	export.Action = "export"
+	call(reader, export, access.ErrInvalid)
+	export.ReportID = "missing"
+	call(reader, export, access.ErrConflict)
+	export.ReportID = v.Reports[0].ID
+	malformed := export
+	malformed.Fields = []string{"kernel"}
+	call(reader, malformed, access.ErrInvalid)
+	call(limited, export, access.ErrDenied)
+	export.ExpectedVersion = 1
+	call(reader, export, access.ErrConflict)
+	export.ExpectedVersion = 0
+	if result := call(reader, export, nil); result.CanManage || len(result.Reports) != 1 || len(result.Baselines) != 0 {
+		t.Fatal("first report used a later baseline", result)
+	}
 	in.ExpectedVersion, in.Targets = 1, collect()
 	v = call(a.actor, in, nil)
 	confirm.ReferenceID, confirm.Fields, confirm.ReportID = b.binding.NodeID, []string{"kernel"}, v.Reports[0].ID
 	v = call(a.actor, confirm, nil)
 	if v.Version != 2 || len(v.Baselines) != 2 || v.Baselines[0].Sample.Kernel != "5.5" || v.Baselines[1].Sample.Kernel != "6.8" || v.Reports[0].Version != 1 {
 		t.Fatal("replaced history", v)
+	}
+	if result := call(reader, export, nil); len(result.Reports) != 1 || result.Reports[0].ID != export.ReportID || len(result.Baselines) != 0 {
+		t.Fatal("old report included newer records", result)
+	}
+	export.ReportID, export.ExpectedVersion = v.Reports[0].ID, 1
+	if result := call(reader, export, nil); len(result.Reports) != 2 || len(result.Baselines) != 1 || result.Baselines[0].Version != 1 {
+		t.Fatal("missing historical comparison", result)
 	}
 	schedule := view
 	schedule.Action, schedule.ExpectedVersion, schedule.IntervalMinutes = "schedule", 2, 1
@@ -151,7 +174,9 @@ func TestSSHGroupBaseline(t *testing.T) {
 	}
 	b.changeSecret(t, api.VaultChange{Action: "rotate"}, password)
 	call(reader, view, access.ErrConflict)
+	call(reader, export, access.ErrConflict)
 	b.attach(t)
+	call(reader, export, access.ErrConflict)
 	v = call(reader, view, nil)
 	if !v.Stale || v.NextAt != 0 || len(v.Baselines) != 0 || len(v.Reports) != 0 {
 		t.Fatal("old binding inherited group data", v)
@@ -166,6 +191,9 @@ func TestSSHGroupBaseline(t *testing.T) {
 		t.Fatal("changed maintenance scope", err)
 	}
 	call(a.actor, view, access.ErrConflict)
+	call(reader, export, access.ErrConflict)
+	export.GroupRevision = g.Revision
+	call(reader, export, access.ErrConflict)
 	view.GroupRevision = g.Revision
 	if v = call(a.actor, view, nil); !v.Stale || len(v.Baselines) != 0 || len(v.Reports) != 0 {
 		t.Fatal("membership inherited group data", v)

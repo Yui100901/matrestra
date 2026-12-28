@@ -48,6 +48,14 @@ func TestGraphHistoryPageStableCursor(t *testing.T) {
 		t.Fatal("parent scope", err)
 	}
 	filter.Parent = ""
+	filter.Entry = "star"
+	if page, err = s.HistoryPage(ctx, filter); err != nil || len(page.Items) != 0 {
+		t.Fatal("entry must be exact", err)
+	}
+	filter.Entry = "start"
+	if page, err = s.HistoryPage(ctx, filter); err != nil || len(page.Items) != 2 {
+		t.Fatal("entry pagination", page, err)
+	}
 	filter.ID = publishGraph(t, s, ctx, graphExample()).ID
 	if _, err = s.HistoryPage(ctx, filter); !errors.Is(err, access.ErrInvalid) {
 		t.Fatal("cross graph cursor", err)

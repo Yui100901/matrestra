@@ -41,20 +41,21 @@ type ContainerMount struct {
 
 // ContainerConfig exposes configuration keys and display-safe metadata only.
 type ContainerConfig struct {
-	ImageRef     string   `json:"imageRef"`
-	Project      string   `json:"project"`
-	Service      string   `json:"service"`
-	Entry        string   `json:"entry"`
-	PortBindings []string `json:"portBindings"`
-	Networks     []string `json:"networks"`
-	Environment  []string `json:"environment"`
-	Labels       []string `json:"labels"`
-	TTY          bool     `json:"tty"`
-	OpenStdin    bool     `json:"openStdin"`
-	Memory       int64    `json:"memory"`
-	NanoCPUs     int64    `json:"nanoCpus"`
-	Healthcheck  bool     `json:"healthcheck"`
-	Blocked      string   `json:"blocked"`
+	ImageRef        string   `json:"imageRef"`
+	Project         string   `json:"project"`
+	Service         string   `json:"service"`
+	Entry           string   `json:"entry"`
+	PortBindings    []string `json:"portBindings"`
+	Networks        []string `json:"networks"`
+	Environment     []string `json:"environment"`
+	Labels          []string `json:"labels"`
+	TTY             bool     `json:"tty"`
+	OpenStdin       bool     `json:"openStdin"`
+	Memory          int64    `json:"memory"`
+	NanoCPUs        int64    `json:"nanoCpus"`
+	Healthcheck     bool     `json:"healthcheck"`
+	RestartMaxRetry int      `json:"restartMaxRetry,omitempty"`
+	Blocked         string   `json:"blocked"`
 }
 
 type ContainerItem struct {

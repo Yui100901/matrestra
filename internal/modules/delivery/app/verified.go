@@ -20,7 +20,7 @@ func TargetScope(ctx context.Context, tx *sql.Tx, space, id string) (api.DeployC
 		return api.DeployConfig{}, access.ErrDenied
 	}
 	v := dst.Target
-	return api.DeployConfig{ID: v.ID, Revision: v.Revision, ProjectID: v.ProjectID, Machine: api.ProjectUse{Target: v.Machine.Target}}, nil
+	return api.DeployConfig{ID: v.ID, Revision: v.Revision, ProjectID: v.ProjectID, Service: v.Service, Machine: api.ProjectUse{Target: v.Machine.Target}}, nil
 }
 
 // VerifiedTarget is for trusted host adapters. Resolve an existing target
@@ -51,6 +51,23 @@ func (s *Service) VerifiedTarget(ctx context.Context, tx *sql.Tx, a access.Subje
 		return api.DeployTarget{}, remote.Target{}, err
 	}
 	return v, machine, nil
+}
+
+// CheckServiceStart validates a manual service-card handoff before earlier
+// steps on the same path can start. Deployment still checks at execution.
+func (s *Service) CheckServiceStart(ctx context.Context, tx *sql.Tx, a access.Subject, g api.GraphRef, v api.GraphServiceStart) error {
+	target, _, err := s.VerifiedTarget(ctx, tx, a, v.ProjectID, v.TargetID, v.Revision, g)
+	if err != nil {
+		return err
+	}
+	point := "delivery.deploy"
+	if target.Stage == "production" && target.Probe {
+		point = "delivery.execute"
+	} else if target.Stage != "test" {
+		return access.ErrDenied
+	}
+	_, err = s.authorize(ctx, tx, a, v.ProjectID, point)
+	return err
 }
 
 // VerifiedExecutable defers IO until after the authorization transaction.

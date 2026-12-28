@@ -43,6 +43,8 @@ type Service struct {
 	Device, Monitoring             Source
 	Servers, Operations, Incidents InboxFeed
 	ExternalJobs                   InboxFeed
+	ProjectChoices                 func(context.Context, *sql.Tx, access.Subject) ([]api.NotificationProject, error)
+	ProjectTask                    func(context.Context, *sql.Tx, access.Subject, string, string, string, string) (api.NotificationItem, string, error)
 	box                            cipher.AEAD
 	codeKey                        []byte
 }
@@ -182,7 +184,7 @@ func (s *Service) inspectChange(ctx context.Context, tx *sql.Tx, a access.Subjec
 	if err != nil {
 		return d, err
 	}
-	err = tx.QueryRowContext(ctx, `SELECT count(CASE WHEN verified IS NOT NULL AND (devices OR services) THEN 1 END),
+	err = tx.QueryRowContext(ctx, `SELECT count(CASE WHEN verified IS NOT NULL AND (devices OR services OR project_results) THEN 1 END),
  count(CASE WHEN pending IS NOT NULL AND expires_at>? THEN 1 END) FROM notification_email WHERE space_id=?`,
 		s.Bus.Now().UnixMilli(), a.Space).Scan(&d.Impact.Subscribers, &d.Impact.Pending)
 	return d, err
@@ -270,7 +272,7 @@ func Suspend(ctx context.Context, tx *sql.Tx) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE notification_smtp SET enabled=0,revision=revision+1 WHERE enabled=1`); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE notification_email SET pending=NULL,nonce='',expires_at=0,devices=0,services=0,revision=revision+1`); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE notification_email SET pending=NULL,nonce='',expires_at=0,devices=0,services=0,project_results=0,revision=revision+1`); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE notification_mail SET state=CASE WHEN state='sending' THEN 'unknown' ELSE 'cancelled' END,reason='suspended',next_at=0 WHERE state IN ('queued','sending')`)

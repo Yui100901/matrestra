@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Alert, Button, Modal, Popconfirm, Tag } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import type { Client } from '../../api/client'
@@ -27,6 +27,7 @@ import css from './Delivery.module.css'
 
 // The complete console is the only assembly combining project delivery and logs.
 const withLogs = import.meta.env.MODE === 'complete'
+const Timeline = import.meta.env.MODE === 'complete' ? lazy(() => import('./ServiceLogTimeline')) : undefined
 
 export default function ProjectServices({ client, project, canCreateLogs, canCreateChecks, canReadChains, canCreateChains }: {
   client: Client; project: Project; canCreateLogs: boolean; canCreateChecks: boolean; canReadChains: boolean; canCreateChains: boolean
@@ -37,6 +38,7 @@ export default function ProjectServices({ client, project, canCreateLogs, canCre
   const context = useQuery(client, 'projectDetail', { id: project.id })
   const [edit, set] = useState<ProjectService>()
   const [addresses, showAddresses] = useState(false)
+  const [timeline, showTimeline] = useState<string>()
   const logs = useRead(client, 'logSources', withLogs && links.some(v=>v.id==='logs') && !!list.data?.targets.length)
   const permissions = useRead(client, 'capabilities')
   const protection = permissions.data?.objects.some(o => o.id === project.id && o.module === 'delivery' && o.actions.includes('delivery.protect'))
@@ -113,9 +115,15 @@ export default function ProjectServices({ client, project, canCreateLogs, canCre
         const link = { project: project.id, service: v.service }
         const all = data.targets.filter(t => t.service === v.service)
         const targets = all.filter(t => !environment || t.machine.environment === environment)
+        const feeds = logs.data?.items.filter(source => source.follow && targets.some(t => serviceLocation(t, source))) ?? []
         return <article key={v.service} className={css.service} aria-label={v.name}>
           <div className={s.actions}><strong className={s.grow}>{v.name}</strong><Tag>{v.service}</Tag>
             <Tag color="blue">{serviceTypes[v.serviceType || 'API']}</Tag>
+            {Timeline && !!feeds.length && <Button size="small" onClick={() => showTimeline(v.service)}>合并日志</Button>}
+            {Timeline && timeline === v.service && !!feeds.length && <Suspense fallback={<span>正在加载…</span>}>
+              <Timeline client={client} projectId={project.id} service={v.service} name={v.name} targets={targets}
+                sources={feeds} close={() => showTimeline(undefined)} />
+            </Suspense>}
           </div>
           {!!v.tags?.length && <div>{v.tags.map(tag => <Tag key={tag}>{tag}</Tag>)}</div>}
           {v.description && <div className={s.muted}>{v.description}</div>}

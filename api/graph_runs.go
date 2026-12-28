@@ -7,10 +7,11 @@ type GraphValue struct {
 
 type StartGraph struct {
 	GraphRef
-	Artifact *ArtifactStart `json:"artifact,omitempty"`
-	Entry    string         `json:"entry"`
-	Inputs   []GraphValue   `json:"inputs"`
-	Key      string         `json:"key"`
+	Service  *GraphServiceStart `json:"service,omitempty"`
+	Artifact *ArtifactStart     `json:"artifact,omitempty"`
+	Entry    string             `json:"entry"`
+	Inputs   []GraphValue       `json:"inputs"`
+	Key      string             `json:"key"`
 }
 
 type RunRef struct {

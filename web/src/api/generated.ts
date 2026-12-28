@@ -280,6 +280,7 @@ export interface ContainerConfig {
   memory: number;
   nanoCpus: number;
   healthcheck: boolean;
+  restartMaxRetry?: number;
   blocked: string;
 }
 export interface ContainerItem {
@@ -1539,6 +1540,7 @@ export interface ProtectionPage {
   jobCount: number;
 }
 export interface ProtectionQuery {
+  jobId?: string;
   projectId: string;
   service: string;
   copyOffset: number;
@@ -2678,6 +2680,10 @@ export interface OpsDetail {
   results: Array<OpsResult>;
   history: Array<OpsResult>;
 }
+export interface OpsSessionBusy {
+  node: string;
+  run: string;
+}
 export interface OpsSessionTarget {
   node: string;
   status: string;
@@ -2699,6 +2705,8 @@ export interface OpsEcho {
   stderr?: string;
 }
 export interface OpsCommandSession {
+  busy?: Array<OpsSessionBusy>;
+  hold?: string;
   session: string;
   run: string;
   status: string;
@@ -2789,6 +2797,34 @@ export interface LogReview {
 export interface LogApply {
   source: LogSource;
   token?: string;
+}
+export interface LogTimelineItem {
+  sourceId: string;
+  sequence: number;
+  at: number;
+  text: string;
+  notice: string;
+}
+export interface LogTimelinePoint {
+  at: number;
+  sourceId: string;
+  sequence: number;
+}
+export interface LogTimelinePage {
+  items: Array<LogTimelineItem>;
+  before?: LogTimelinePoint | null;
+  unseen?: Array<string>;
+}
+export interface LogTimelineQuery {
+  projectId: string;
+  service: string;
+  sources: Array<LogRef>;
+  history: boolean;
+  before?: LogTimelinePoint | null;
+  from?: number;
+  until?: number;
+  filter?: string;
+  level?: string;
 }
 export interface LogLine {
   sequence: number;
@@ -3615,6 +3651,11 @@ export interface UnitApply {
   command: UnitCommand;
   token: string;
 }
+export interface ProjectServiceMatch {
+  service: string;
+  name: string;
+  issue?: string;
+}
 export interface ProjectDeliveryCard {
   repositories: number;
   latestKind?: string;
@@ -3622,6 +3663,7 @@ export interface ProjectDeliveryCard {
   latestAt?: number;
 }
 export interface ProjectCard {
+  match?: ProjectServiceMatch | null;
   environments: number;
   delivery?: ProjectDeliveryCard | null;
 }
@@ -3916,6 +3958,11 @@ export interface GraphRun {
   startedAt: number;
   finishedAt: number;
 }
+export interface GraphServiceStart {
+  projectId: string;
+  targetId: string;
+  revision: number;
+}
 export interface ArtifactStart {
   projectId: string;
   id: string;
@@ -3926,6 +3973,7 @@ export interface ArtifactStart {
 export interface StartGraph {
   id: string;
   version: number;
+  service?: GraphServiceStart | null;
   artifact?: ArtifactStart | null;
   entry: string;
   inputs: Array<GraphValue>;
@@ -3987,6 +4035,7 @@ export interface GraphHistoryPage {
   more: boolean;
 }
 export interface GraphHistoryFilter {
+  entry?: string;
   id: string;
   version?: number;
   before?: string;
@@ -3994,7 +4043,12 @@ export interface GraphHistoryFilter {
   search?: string;
   parent?: string;
 }
+export interface GraphServiceEntry {
+  id: string;
+  label?: string;
+}
 export interface GraphServiceLink {
+  entries?: Array<GraphServiceEntry>;
   targetId?: string;
   name?: string;
   version?: number;
@@ -6355,7 +6409,17 @@ export interface UpdateMember {
   revision: number;
   enabled: boolean;
 }
+export interface NotificationProject {
+  id: string;
+  name: string;
+  stages: Array<string>;
+}
 export interface NotificationItem {
+  stage?: string;
+  graphId?: string;
+  runId?: string;
+  version?: number;
+  attemptId?: string;
   id: string;
   source: string;
   kind: string;
@@ -6378,7 +6442,12 @@ export interface NotificationItem {
   pending?: number;
   stopped?: number;
 }
+export interface NotificationProjectStage {
+  projectId: string;
+  stage: string;
+}
 export interface NotificationSubscription {
+  projectStages?: Array<NotificationProjectStage>;
   revision: number;
   minimum: string;
   connection: boolean;
@@ -6388,6 +6457,7 @@ export interface NotificationSubscription {
   externalJobs: boolean;
 }
 export interface NotificationInboxPage {
+  projects?: Array<NotificationProject>;
   items: Array<NotificationItem>;
   subscription: NotificationSubscription;
   sources: Array<string>;
@@ -6443,6 +6513,7 @@ export interface SMTPTest {
   token: string;
 }
 export interface EmailProfile {
+  projectResults?: boolean;
   ready: boolean;
   channel: number;
   verified: boolean;
@@ -6454,6 +6525,7 @@ export interface EmailProfile {
   services: boolean;
 }
 export interface EmailPreferences {
+  projectResults?: boolean;
   revision: number;
   devices: boolean;
   services: boolean;
@@ -6660,6 +6732,7 @@ export interface Requests {
   logSources: undefined;
   logReview: LogReview;
   logApply: LogApply;
+  logTimeline: LogTimelineQuery;
   logHistory: LogHistoryQuery;
   logOpen: LogRequest;
   logPoll: LogCursor;
@@ -7129,6 +7202,7 @@ export interface Responses {
   logSources: LogSources;
   logReview: Ticket;
   logApply: LogSource;
+  logTimeline: LogTimelinePage;
   logHistory: LogHistoryPage;
   logOpen: LogCursor;
   logPoll: LogPage;
@@ -7598,6 +7672,7 @@ export const endpoints = {
   logSources: { method: "GET", path: "/api/v1/logs" }, // LogSources
   logReview: { method: "POST", path: "/api/v1/logs/review" }, // Ticket
   logApply: { method: "POST", path: "/api/v1/logs/apply" }, // LogSource
+  logTimeline: { method: "POST", path: "/api/v1/logs/service-timeline" }, // LogTimelinePage
   logHistory: { method: "POST", path: "/api/v1/logs/history" }, // LogHistoryPage
   logOpen: { method: "POST", path: "/api/v1/logs/open" }, // LogCursor
   logPoll: { method: "POST", path: "/api/v1/logs/poll" }, // LogPage

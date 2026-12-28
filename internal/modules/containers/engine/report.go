@@ -34,6 +34,9 @@ func (x container) metadata() *api.ContainerConfig {
 		Healthcheck: x.Config.Healthcheck != nil && len(x.Config.Healthcheck.Test) > 0 && x.Config.Healthcheck.Test[0] != "NONE",
 		Blocked:     x.recreationBlock(),
 	}
+	if restart := x.HostConfig.RestartPolicy; restart.Name == "on-failure" && restart.MaximumRetryCount > 0 {
+		cfg.RestartMaxRetry = restart.MaximumRetryCount
+	}
 	if displayImage.MatchString(x.Config.Image) {
 		cfg.ImageRef = x.Config.Image
 	}
