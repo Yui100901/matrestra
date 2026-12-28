@@ -82,7 +82,7 @@ func (s *Service) prepareBuild(ctx context.Context, tx *sql.Tx, t contract.Task)
 	if b.Target.Binding != p.Binding {
 		return b, access.ErrConflict
 	}
-	b.Environment, err = s.environment(ctx, tx, t.Actor, p.Definition.Machine)
+	b.Environment, err = s.environment(ctx, tx, t.Actor, p.Definition.Machine, pinnedVariables(t.Ports)...)
 	if err != nil {
 		return b, err
 	}

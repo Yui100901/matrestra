@@ -89,6 +89,9 @@ func (s *Service) ApplyVariables(ctx context.Context, in api.VariableApply) (api
 		if err := s.ConsumeImpact(ctx, tx, in.Token, "projects.variables_publish", plan.Stamp); err != nil {
 			return err
 		}
+		if err := advanceSet(ctx, tx, a.Space, in.Batch.SettingScope, plan.Impacts[0].SetRevision); err != nil {
+			return err
+		}
 		for i, v := range in.Batch.Items {
 			if !v.Remove {
 				if err := s.storeSetting(ctx, tx, a, variableChange(in.Batch, v), plan.Impacts[i], new(api.Setting)); err != nil {

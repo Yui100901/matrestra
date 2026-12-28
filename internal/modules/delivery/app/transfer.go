@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/delivery/domain"
@@ -32,7 +33,7 @@ func (s *Service) currentDispatch(ctx context.Context, tx *sql.Tx, j work.Job, i
 }
 func (s *Service) routeGuard(ctx context.Context, tx *sql.Tx, d deployment, t *contract.Task) (original, error) {
 	if t != nil {
-		if d.RunID != t.Run.ID || d.ID != t.Job.ID {
+		if d.RunID != t.Run.ID || d.ID != t.Job.ID || !slices.Equal(pinnedVariables(t.Ports), d.Pins) {
 			return original{}, work.ErrLease
 		}
 		if err := s.Graph.GuardTask(ctx, tx, *t); err != nil {
@@ -241,7 +242,7 @@ func (s *Service) graphPlan(ctx context.Context, tx *sql.Tx, t contract.Task) (d
 	if dst.Policy.Stage == "production" {
 		point = "delivery.execute"
 	}
-	d, _, err := s.resolvePlan(ctx, tx, t.Actor, api.DeployInput{ProjectID: dst.Target.ProjectID, TargetID: id, Revision: rev, ArtifactID: artifact}, point)
+	d, _, err := s.resolvePlan(ctx, tx, t.Actor, api.DeployInput{ProjectID: dst.Target.ProjectID, TargetID: id, Revision: rev, ArtifactID: artifact}, point, pinnedVariables(t.Ports)...)
 	if err != nil {
 		return deployment{}, err
 	}

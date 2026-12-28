@@ -91,6 +91,15 @@ function ProfileEditor({ client, project, services, initial, bind, close, defaul
       {selected && <HostCheck client={client} machine={selected.use} />}
       {selected && <VariableContext client={client} machine={selected.use} />}
       <ProjectBuildSources client={client} services={services} projectId={project.id} script={draft.script} change={script => edit({ ...draft, script })} />
+      <details>
+        <summary>脚本可用变量</summary>
+        <dl className={s.stack}>
+          <div><dt>本次运行</dt><dd><code>$MATRESTRA_PROJECT_ID</code> 项目编号，<code>$MATRESTRA_RUN_ID</code> 运行编号</dd></div>
+          <div><dt>目录和文件</dt><dd><code>$MATRESTRA_WORKSPACE</code> 工作目录，<code>$MATRESTRA_MANIFEST</code> 输入清单，<code>$MATRESTRA_OUTPUT</code> 步骤返回值文件</dd></div>
+          <div><dt>执行链参数</dt><dd>例如入口参数 REGION 可用 <code>"$MATRESTRA_PARAM_REGION"</code> 读取。凭据不会转为普通变量。</dd></div>
+          <div><dt>应用变量</dt><dd>直接使用 <code>"$APP_PORT"</code> 等原名。同名时依次优先使用执行链绑定的集合、环境、项目、全局变量。</dd></div>
+        </dl>
+      </details>
       <label className={s.field}>构建脚本
         <Input.TextArea rows={7} aria-label="构建脚本" spellCheck={false} value={draft.script} maxLength={32768}
           placeholder="填写工作目录内的构建命令，例如 ./build.sh。不要填入明文凭据。" onChange={e => edit({ ...draft, script: e.target.value })} />

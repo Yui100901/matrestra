@@ -3058,7 +3058,29 @@ export interface ProjectDetail {
   environments: Array<ProjectEnvironment>;
   references: Array<ProjectLink>;
 }
+export interface VariableSet {
+  id: string;
+  projectId: string;
+  name: string;
+  description: string;
+  revision: number;
+  archived: boolean;
+  count: number;
+}
+export interface VariableSets {
+  items: Array<VariableSet>;
+  editable: boolean;
+}
+export interface VariableSetChange {
+  action: string;
+  projectId: string;
+  id: string;
+  revision: number;
+  name: string;
+  description: string;
+}
 export interface Setting {
+  setId?: string;
   projectId: string;
   environment: string;
   id: string;
@@ -3072,10 +3094,12 @@ export interface Setting {
   at: number;
 }
 export interface SettingsPage {
+  set?: VariableSet | null;
   values: Array<Setting>;
   editable: boolean;
 }
 export interface SettingScope {
+  setId?: string;
   projectId: string;
   environment: string;
 }
@@ -3087,6 +3111,7 @@ export interface SettingUse {
   pinned: number;
 }
 export interface SettingImpact {
+  setRevision?: number;
   fallback?: Setting | null;
   before?: Setting | null;
   value: string;
@@ -3108,6 +3133,7 @@ export interface VariableEdit {
   remove?: boolean;
 }
 export interface VariableBatch {
+  setId?: string;
   projectId: string;
   environment: string;
   items: Array<VariableEdit>;
@@ -3143,6 +3169,7 @@ export interface SettingHistory {
   users: Array<SettingUse>;
 }
 export interface SettingChange {
+  setId?: string;
   projectId: string;
   environment: string;
   base: SettingRef;
@@ -5793,6 +5820,8 @@ export interface Requests {
   sshCollect: SSHRef;
   projectSearch: ProjectQuery;
   projectDetail: ProjectRef;
+  variableSets: ProjectRef;
+  variableSetChange: VariableSetChange;
   projectSettings: SettingScope;
   variablePreview: VariableBatch;
   variableReview: VariableReview;
@@ -6212,6 +6241,8 @@ export interface Responses {
   sshCollect: SSHCollection;
   projectSearch: ProjectPage;
   projectDetail: ProjectDetail;
+  variableSets: VariableSets;
+  variableSetChange: VariableSet;
   projectSettings: SettingsPage;
   variablePreview: VariablePreview;
   variableReview: Ticket;
@@ -6631,6 +6662,8 @@ export const endpoints = {
   sshCollect: { method: "POST", path: "/api/v1/ssh/collect" }, // SSHCollection
   projectSearch: { method: "POST", path: "/api/v1/projects/search" }, // ProjectPage
   projectDetail: { method: "POST", path: "/api/v1/projects/detail" }, // ProjectDetail
+  variableSets: { method: "POST", path: "/api/v1/projects/variable-sets" }, // VariableSets
+  variableSetChange: { method: "POST", path: "/api/v1/projects/variable-sets/change" }, // VariableSet
   projectSettings: { method: "POST", path: "/api/v1/projects/settings" }, // SettingsPage
   variablePreview: { method: "POST", path: "/api/v1/projects/variables/preview" }, // VariablePreview
   variableReview: { method: "POST", path: "/api/v1/projects/variables/review" }, // Ticket
