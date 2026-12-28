@@ -36,15 +36,17 @@ function Deployment({ row, item }: { row: ServerProject; item: ServerServiceRele
         <PageLink to="projects" label={'已激活版本 · ' + active.id.slice(-8)}
           params={{ ...base, panel: 'deploy', deployment: active.id }} />
         <span className={active.health === 'failed' ? s.problem : s.muted}>{health[active.health]}</span>
-        <span>{when(active.at)}</span>
+        <time dateTime={new Date(active.at).toISOString()}>{when(active.at)}</time>
         {same && <AttemptStatus value={latest.status} />}
         {same && latest.run && open(latest)}
       </div> : !images?.length && <span className={s.muted}>暂无可见的激活记录</span>}
       {latest && !same && <div className={s.actions}>
-        最近部署尝试 <AttemptStatus value={latest.status} /> {when(latest.at)} {open(latest)}
+        <span>最近部署尝试</span><AttemptStatus value={latest.status} />
+        <time dateTime={new Date(latest.at).toISOString()}>{when(latest.at)}</time>{open(latest)}
       </div>}
       {lastFailure && <div className={s.actions}>
-        最近失败 <AttemptStatus value={lastFailure.status} /> {when(lastFailure.at)} {open(lastFailure)}
+        <span>最近失败</span><AttemptStatus value={lastFailure.status} />
+        <time dateTime={new Date(lastFailure.at).toISOString()}>{when(lastFailure.at)}</time>{open(lastFailure)}
       </div>}
       {!!images?.length && <details>
         <summary>发布镜像记录 · {images.length} 个容器</summary>

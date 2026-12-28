@@ -11,6 +11,7 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	relay "github.com/Yui100901/matrestra/internal/modules/delivery/runner"
+	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/contract"
 	projectapp "github.com/Yui100901/matrestra/internal/modules/projects/app"
 	projects "github.com/Yui100901/matrestra/internal/modules/projects/contract"
 	remote "github.com/Yui100901/matrestra/internal/modules/ssh/contract"
@@ -147,4 +148,56 @@ func TestServerProjectsAuthorizedEnvironmentAndAttempts(t *testing.T) {
 	if len(only(one).Services) != 0 {
 		t.Fatal("no delivery adapter")
 	}
+}
+
+func TestServerProjectsEnvironmentAndPartialGroup(t *testing.T) {
+	h := newTransfers(t, "test", "projects.automate", "catalog.read", "nodes.read", "nodes.groups")
+	id := h.target.ProjectID
+	h.changeProject(t, api.ProjectChange{Action: "environment", ProjectID: id, Revision: 1, Name: "A"})
+	h.changeProject(t, api.ProjectChange{Action: "environment", ProjectID: id, Revision: 2, Name: "B"})
+	detail, err := h.service.Detail(h.actor, api.ProjectRef{ID: id})
+	if err != nil || len(detail.Environments) != 2 {
+		t.Fatal("environment fixture", err)
+	}
+	envA, envB := detail.Environments[0], detail.Environments[1]
+	m, g := referenceMachine(t, h, envA.ID)
+	h.changeProject(t, api.ProjectChange{Action: "link", ProjectID: id, Revision: 4, Environment: envB.ID, EnvironmentRevision: envB.Revision, Target: m.Target, TargetRevision: m.TargetRevision, Entry: "delivery", Fields: []string{"summary"}})
+	if _, err = h.svc.ApplyTarget(h.actor, api.TargetApply{Config: api.DeployConfig{ProjectID: id, Machine: m, Service: "app", Name: "环境专属实例"}}); err != nil {
+		t.Fatal("target", err)
+	}
+	_, owner, _ := h.operator(t, "groupowner", "nodes.types", "nodes.create", "nodes.read", "nodes.groups", "nodes.manage")
+	s := nodeService(h.roleLab)
+	n, err := s.SaveServer(owner, api.SaveServer{SaveNode: api.SaveNode{Change: api.NodeChange{Action: "create", Name: "另一台主机", TypeID: "builtin.server", Version: 1, Endpoints: []api.NodeEndpoint{}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.Members = append(g.Members, api.NodePlacement{ID: n.ID, Revision: n.Revision})
+	g = saveGroup(t, s, owner, g)
+	member, reader, _ := h.operator(t, "partialreader", "nodes.approve", "catalog.read", "projects.read", "delivery.read", "delivery.artifacts")
+	role := h.create(t, "one server only", "nodes.read")
+	h.bind(t, member, role, nodes.Scope(api.Node{Kind: "server", ID: m.Target}))
+	h.bind(t, member, h.create(t, "environment only", "projects.automate"), projects.Reference(id, m.Environment, m.Target, m.Reference))
+	team := api.ServerProjectQuery{GroupID: g.ID, Revision: g.Revision}
+	if page, err := h.service.ServerProjects(reader, team); err == nil || len(page.Items) != 0 {
+		t.Fatal("partial group leaked", err)
+	}
+	check := func(in api.ServerProjectQuery) {
+		t.Helper()
+		page, err := h.service.ServerProjects(reader, in)
+		if err != nil || len(page.Items) != 2 {
+			t.Fatal("visible references", page, err)
+		}
+		for _, row := range page.Items {
+			if row.EnvironmentID == envA.ID {
+				if len(row.Services) != 1 || row.Services[0].TargetName != "环境专属实例" {
+					t.Fatal("missing authorized service", row)
+				}
+			} else if row.EnvironmentID != envB.ID || len(row.Services) != 0 {
+				t.Fatal("cross-environment leak", row)
+			}
+		}
+	}
+	check(api.ServerProjectQuery{ServerID: m.Target, Revision: m.TargetRevision})
+	h.bind(t, member, role, nodes.Scope(api.Node{Kind: "server", ID: n.ID}))
+	check(team)
 }
