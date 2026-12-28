@@ -19,6 +19,7 @@ import (
 )
 
 func (p *featurePorts) shareContainerLogs(s *containers.Service) {
+	p.containers = s
 	if p.logs == nil {
 		return
 	}

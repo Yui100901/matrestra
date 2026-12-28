@@ -15,7 +15,11 @@ import (
 func (s *Service) registerRules(w *work.Worker) {
 	w.Timers = append(w.Timers, work.Schedule{ID: "engine.cron", Spec: work.Spec{Module: "engine", Kind: "cron", Recovery: work.Retry}, Every: 10 * time.Second, Due: func(ctx context.Context, tx *sql.Tx, now time.Time) (bool, error) {
 		var due bool
-		err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM engine_rules WHERE enabled=1 AND next_at BETWEEN 1 AND ?)", now.UnixMilli()).Scan(&due)
+		stopped, maskErr := s.Bus.ScheduleExclusions(ctx, tx)
+		if maskErr != nil {
+			return false, maskErr
+		}
+		err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM engine_rules WHERE instr(?, '|'||space_id||'|')=0 AND (enabled=1 AND next_at BETWEEN 1 AND ?))", stopped, now.UnixMilli()).Scan(&due)
 		return due, err
 	}})
 	w.Handlers[work.Route{Module: "engine", Name: "cron"}] = func(context.Context, work.Job) (work.Command, error) { return s.clock, nil }

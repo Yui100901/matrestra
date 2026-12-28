@@ -4,11 +4,12 @@ import type { ServiceDetail, ServiceObservation } from '../../api/generated'
 import type { Filters } from '../../patterns/visits'
 import type { Context } from '../account/Workspace'
 import { useRead } from '../../patterns/useRead'
-import { PageLink } from '../../patterns/Navigation'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
 import CopyableID from '../../patterns/CopyableID'
 import s from '../../patterns/Fields.module.css'
 import css from './Monitor.module.css'
 import Trend from './Trend'
+import IncidentPanel from './IncidentPanel'
 
 const labels: Record<string, string> = {
   status: '状态码异常', timeout: '探测超时', certificate: '证书校验失败', certificate_expiring: '证书即将到期',
@@ -45,6 +46,18 @@ export default function Health({ detail: d, client, account, filter, change, bus
   const [focus, select] = useState('')
   const target = p.addresses.some(a => a.id === focus) ? focus : ''
   const name = (id: string) => p.addresses.find(v => v.id === id)?.label ?? id
+  const { params, replaceQuery } = useNavigation()
+  const incident = params.getAll('incident').length === 1 ? params.get('incident') : null
+  const active = d.incidents.find(v => v.id === incident)
+  const event = d.events.find(v => v.incidentId === incident && String(v.at) === params.get('incidentAt'))
+  function openIncident(id?: string, at?: number) {
+    replaceQuery(q => {
+      if (id) q.set('incident', id)
+      else q.delete('incident')
+      if (at) q.set('incidentAt', String(at))
+      else q.delete('incidentAt')
+    })
+  }
   const hosts = p.addresses.some(v => v.source === 'ssh')
     && account.scoped.includes('nodes.read') && account.scoped.includes('ssh.read')
   const nodes = useRead(client, 'nodeList', hosts)
@@ -125,11 +138,15 @@ export default function Health({ detail: d, client, account, filter, change, bus
           <div className={s.muted}>{i.notified ? '通知已受理' : '无已受理通知'} · {i.closedAt ? '持续 ' + Math.ceil((i.closedAt - i.openedAt) / 1000) + ' 秒' : '尚未关闭'}</div>
           <div><CopyableID value={i.id} label="复制告警编号" /></div><div>{date(i.openedAt)}{i.closedAt > 0 && ' 至 ' + date(i.closedAt)}</div>
         </div>
+        <Button disabled={busy} onClick={() => openIncident(i.id)}>故障协作与附近变更</Button>
       </div>)}
       <details open={filter.events} onToggle={e => {
         if (e.currentTarget.open !== filter.events) change({ ...filter, events: e.currentTarget.open })
       }}><summary>事件时间线 · 最近 {d.events.length} 条{(filter.from || filter.to || target) && '，匹配 ' + events.length + ' 条'}</summary>
-        {events.map((e, n) => <div key={n} className={s.row}>{date(e.at)} · {name(e.target)} · {label(e.kind)} · {label(e.cause)}{e.muted && ' · 已静默'}</div>)}
+        {events.map((e, n) => <div key={n} className={s.row}>
+          <span className={s.grow}>{date(e.at)} · {name(e.target)} · {label(e.kind)} · {label(e.cause)}{e.muted && ' · 已静默'}</span>
+          {e.incidentId && <Button size="small" disabled={busy} onClick={() => openIncident(e.incidentId, e.at)}>查看事件附近变更</Button>}
+        </div>)}
       </details>
       <details open={filter.history} onToggle={e => {
         if (e.currentTarget.open !== filter.history) change({ ...filter, history: e.currentTarget.open })
@@ -137,5 +154,10 @@ export default function Health({ detail: d, client, account, filter, change, bus
         {observations.map(o => <div key={o.id} className={s.row}><strong>{name(o.target)} · {o.source.toUpperCase()}</strong><div className={s.grow}><Result data={o} /></div></div>)}
       </details>
     </>}
+    {incident && /^[a-zA-Z0-9_.:-]{1,128}$/.test(incident) && <IncidentPanel key={incident}
+      client={client} incident={{ serviceId: p.id, incidentId: incident }} eventAt={event?.at}
+      title={p.name + (event ? ' · ' + name(event.target) + ' · ' + label(event.kind) + ' · ' + date(event.at) :
+        active ? ' · ' + name(active.target) + ' · ' + date(active.openedAt) : '')}
+      close={() => openIncident()} />}
   </>
 }

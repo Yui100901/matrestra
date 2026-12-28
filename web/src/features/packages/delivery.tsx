@@ -12,6 +12,7 @@ export const delivery: Entry[] = [
     ModuleSettings: lazy(() => import('../delivery/GitNetworks')),
     ServicePortal: lazy(() => import('../delivery/ServicePortal')),
     ProjectPanel: lazy(() => import('../delivery/DeliveryFlow')),
+    ExecutionSettings: lazy(() => import('../delivery/ExecutionSettings')),
     ProjectSummary: lazy(() => import('../delivery/ProjectSummary')),
     Page: lazy(() => import('../projects/Projects')) },
 ]

@@ -7,7 +7,8 @@
       "003_lifecycle.sql",
       "004_archives.sql",
       "005_audit_page.sql",
-      "006_host_roles.sql"
+      "006_host_roles.sql",
+      "007_space_states.sql"
     ]
   },
   {
@@ -23,7 +24,8 @@
       "008_authenticator.sql",
       "009_installation.sql",
       "010_recovery.sql",
-      "011_session_source.sql"
+      "011_session_source.sql",
+      "012_primary_space.sql"
     ]
   },
   {
@@ -46,7 +48,8 @@
       "001_nodes.sql",
       "002_groups.sql",
       "003_imports.sql",
-      "004_servers.sql"
+      "004_servers.sql",
+      "005_space_drain.sql"
     ],
     "page": {
       "title": "节点与类型",

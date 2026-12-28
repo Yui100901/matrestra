@@ -294,4 +294,53 @@ func TestSSHInspectionMaintenance(t *testing.T) {
 	if err != nil || len(windows) != 1 || windows[0].EndedAt == 0 || windows[0].ServiceCount != 1 {
 		t.Fatal("missing history", windows, err)
 	}
+	req.Targets[0].Revision = data.Inspections.Revision
+	req.Targets[0].Services = []api.ServiceRef{match}
+	if _, err = lab.svc.Inspection(lab.actor, req); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("overlap without explicit confirmation", err)
+	}
+	req.AllowOverlap = true
+	first, err := lab.svc.Inspection(lab.actor, req)
+	if err != nil {
+		t.Fatal("confirmed overlap", err)
+	}
+	req.Targets[0].Revision++
+	second, err := lab.svc.Inspection(lab.actor, req)
+	if err != nil {
+		t.Fatal("second overlapping silence", err)
+	}
+	verify(true)
+	entries, err := lab.svc.MaintenanceWindows(reader)
+	if err != nil || len(entries) != 1 || len(entries[0].Windows) != 4 || entries[0].CanManage ||
+		entries[0].Windows[0].ID != second.ID || entries[0].Windows[1].ID != first.ID {
+		t.Fatal("read-only window list", entries, err)
+	}
+	_, hidden, _ := lab.operator(t, "windowsreader", "nodes.read", "ssh.read")
+	if entries, err := lab.svc.MaintenanceWindows(hidden); err != nil || len(entries) != 0 {
+		t.Fatal("windows visible without resource grant", entries, err)
+	}
+	req.Action, req.AllowOverlap = "end", false
+	req.Targets[0].Revision++
+	req.Targets[0].Services = nil
+	req.Targets[0].WindowID = first.ID
+	if _, err = lab.svc.Inspection(reader, req); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("read-only end permitted", err)
+	}
+	if _, err = lab.svc.Inspection(lab.actor, req); err != nil {
+		t.Fatal("end older window", err)
+	}
+	verify(true)
+	req.Targets[0].Revision++
+	req.Targets[0].WindowID = second.ID
+	if _, err = lab.svc.Inspection(lab.actor, req); err != nil {
+		t.Fatal("end newer window", err)
+	}
+	verify(false)
+	cfg := lab.config
+	cfg.User = "newuser"
+	lab.applySSH(t, api.SSHChange{Action: "configure", Config: cfg})
+	entries, err = lab.svc.MaintenanceWindows(reader)
+	if err != nil || len(entries) != 1 || len(entries[0].Windows) != 0 {
+		t.Fatal("window followed a replacement identity", entries, err)
+	}
 }

@@ -30,7 +30,7 @@ func loadMigration(ctx context.Context, tx *sql.Tx, space string, ref api.Migrat
 
 func (s *Service) Migrations(ctx context.Context, q api.MigrationQuery) (api.MigrationPage, error) {
 	out := api.MigrationPage{Items: []api.JobMigration{}}
-	err := s.Run(ctx, "delivery.migrations", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "delivery.migrations", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if q.Offset < 0 {
 			return access.ErrInvalid
 		}
@@ -72,7 +72,7 @@ func (s *Service) Migrations(ctx context.Context, q api.MigrationQuery) (api.Mig
 
 func (s *Service) MigrationDetail(ctx context.Context, ref api.MigrationRef) (api.JobMigration, error) {
 	var out api.JobMigration
-	err := s.Run(ctx, "delivery.migration_detail", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "delivery.migration_detail", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if _, err := s.authorize(ctx, tx, a, ref.ProjectID, "delivery.artifacts"); err != nil {
 			return err
 		}

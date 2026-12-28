@@ -41,6 +41,16 @@ func (s *Service) catalog(ctx context.Context, tx *sql.Tx, space string) (catalo
 	return data, err
 }
 
+// ModelCount uses the same conflict resolution and scope as model selection.
+// Neither credential references nor remote model responses are consulted.
+func (s *Service) ModelCount(ctx context.Context, tx *sql.Tx, space string) (int, error) {
+	c, err := s.catalog(ctx, tx, space)
+	if err != nil {
+		return 0, err
+	}
+	return len(c.models.Models()), nil
+}
+
 func (s *Service) catalogView(ctx context.Context, tx *sql.Tx, a access.Subject) (api.AssistantCatalog, error) {
 	data, err := s.catalog(ctx, tx, a.Space)
 	if err != nil {

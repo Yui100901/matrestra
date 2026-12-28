@@ -9,6 +9,7 @@ import { useAction } from '../../patterns/useAction'
 import { useQuery } from '../../patterns/useQuery'
 import type { CreateSpace, Space } from '../../api/generated'
 import { Rename } from './Maintenance'
+import SpaceControls from './SpaceLifecycle'
 import { useDirectoryContext, useDirectoryPage } from './directoryPage'
 import MemberState from './MemberState'
 import { matchesMember } from './member'
@@ -47,11 +48,12 @@ function SpaceList(props: Context) {
   const { account, client, refresh } = props
   const [create, open] = useState(false)
   const [target, rename] = useState<Space>()
+  const writable = !account.spaceState || account.spaceState === 'active'
   const { rows, total, input, pages } = useDirectoryPage(account.spaces, '空间', '名称、标识或完整编号',
     (v, q) => (v.name + ' ' + v.slug).toLowerCase().includes(q.trim().toLowerCase()) || v.id === q.trim())
   return <>
     <PageHeader title="空间管理" description="仅列出你可以进入的空间。查看详情不会切换当前空间。"
-      actions={<Button type="primary" icon={<PlusOutlined aria-hidden="true" />} onClick={() => open(true)}>新建空间</Button>} />
+      actions={writable && <Button type="primary" icon={<PlusOutlined aria-hidden="true" />} onClick={() => open(true)}>新建空间</Button>} />
     <Panel title={'我的空间 · ' + total} extra={input}>
       {!rows?.length ? <LoadState state="empty" /> : rows.map(space =>
         <div key={space.id} role="group" aria-label={space.slug} className={s.item} data-list-row={space.id}>
@@ -59,7 +61,7 @@ function SpaceList(props: Context) {
           {space.id === account.space.id ? <Status tone="success">当前空间</Status> : <Status>可切换</Status>}
           <div className={s.memberLinks}>
             <PageLink to="spaces" label="查看空间" params={{ space: space.id }} />
-            {space.id === account.space.id && <Button onClick={() => rename(space)}>重命名</Button>}
+            {writable && space.id === account.space.id && <Button onClick={() => rename(space)}>重命名</Button>}
           </div>
         </div>)}
       {pages}
@@ -74,6 +76,9 @@ function SpaceView({ client, account, refresh, space, accessCheck, reconnect }: 
   const { switchSpace } = useNavigation()
   const scope = [account.viewKey, account.revision, accessCheck, reconnect].join('/')
   const { data, error, denied, reload } = useQuery(client, 'spaceDetail', { id: space.id }, true, scope)
+  const lifecycle = useQuery(client, 'spaceLifecycle', { id: space.id }, !!data?.canRename, scope)
+  const writable = (!account.spaceState || account.spaceState === 'active') &&
+    (lifecycle.data?.state === 'active' || lifecycle.denied)
   const active = account.space.id === space.id
   const { rows, total, input, pages } = useDirectoryPage(data?.members, '空间成员', '姓名、账号或完整编号', matchesMember)
   if (denied) return <Alert type="warning" title="该空间不可用，请重新选择" />
@@ -86,13 +91,15 @@ function SpaceView({ client, account, refresh, space, accessCheck, reconnect }: 
         <div>当前空间为 {account.space.name} · {account.space.slug}。
           {!active && '这里只查看目标空间。切换后将回到工作台，成员和权限按新空间重新载入。'}</div>
         <div className={s.memberLinks}>
-          {data.canRename && <Button onClick={() => rename(true)}>重命名</Button>}
+          {data.canRename && writable && <Button onClick={() => rename(true)}>重命名</Button>}
           {active ? <PageLink to="members" label="管理成员" /> : switchSpace &&
             <Button type="primary" onClick={() => switchSpace(space.id)}>切换到此空间</Button>}
-          <Button onClick={reload}>刷新详情</Button>
+          <Button onClick={() => { reload(); lifecycle.reload() }}>刷新详情</Button>
         </div>
       </div>
     </Panel>
+    {data.canRename && !lifecycle.denied && <SpaceControls key={space.id + scope} client={client} refresh={refresh}
+      space={data.space} value={lifecycle.data} error={lifecycle.error} reload={lifecycle.reload} />}
     {data.canListMembers ? <Panel title={'空间成员 · ' + total} extra={input}>
       {!rows?.length ? <LoadState state="empty" /> : rows.map(m =>
         <div key={m.id} role="group" aria-label={m.handle} data-list-row={m.id} className={s.item}>
@@ -102,7 +109,7 @@ function SpaceView({ client, account, refresh, space, accessCheck, reconnect }: 
         </div>)}
       {pages}
     </Panel> : <Alert type="info" title="当前权限不能查看此空间的成员目录" />}
-    {editing && data.canRename && <Rename client={client} refresh={refresh} target={data.space} close={() => rename(false)} />}
+    {editing && data.canRename && writable && <Rename client={client} refresh={refresh} target={data.space} close={() => rename(false)} />}
   </>
 }
 

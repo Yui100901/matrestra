@@ -14,9 +14,16 @@ import (
 )
 
 func (s *Service) RegisterMetrics(w *work.Worker) {
+	s.registerHistoryCleanup(w)
+	s.registerGroupSchedule(w)
 	w.Timers = append(w.Timers, work.Schedule{ID: "ssh.metrics_tick", Spec: work.Spec{Module: "ssh", Kind: "metrics_tick", Recovery: work.Retry}, Every: 5 * time.Second, Due: func(ctx context.Context, tx *sql.Tx, now time.Time) (bool, error) {
 		var due bool
-		err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM ssh_metric_policies WHERE next_at>0 AND next_at<=?)", now.UnixMilli()).Scan(&due)
+		stopped, maskErr := s.Bus.ScheduleExclusions(ctx, tx)
+		if maskErr != nil {
+			return false, maskErr
+		}
+		err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM ssh_metric_policies p WHERE instr(?, '|'||space_id||'|')=0 AND next_at>0 AND next_at<=?
+ AND NOT EXISTS(SELECT 1 FROM ssh_monitor_policies m WHERE m.space_id=p.space_id AND m.enabled=0))`, stopped, now.UnixMilli()).Scan(&due)
 		return due, err
 	}})
 	w.Handlers[work.Route{Module: "ssh", Name: "metrics_tick"}] = func(context.Context, work.Job) (work.Command, error) { return s.metricsSweep, nil }
@@ -26,7 +33,12 @@ func (s *Service) RegisterMetrics(w *work.Worker) {
 
 func (s *Service) metricsSweep(ctx context.Context, tx *sql.Tx) error {
 	now := s.Bus.Now()
-	rows, err := tx.QueryContext(ctx, `SELECT space_id,node_id,actor FROM ssh_metric_policies WHERE next_at>0 AND next_at<=? ORDER BY next_at,node_id LIMIT 32`, now.UnixMilli())
+	stopped, maskErr := s.Bus.ScheduleExclusions(ctx, tx)
+	if maskErr != nil {
+		return maskErr
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT space_id,node_id,actor FROM ssh_metric_policies p WHERE instr(?, '|'||space_id||'|')=0 AND next_at>0 AND next_at<=?
+ AND NOT EXISTS(SELECT 1 FROM ssh_monitor_policies m WHERE m.space_id=p.space_id AND m.enabled=0) ORDER BY next_at,node_id LIMIT 32`, stopped, now.UnixMilli())
 	if err != nil {
 		return err
 	}
@@ -126,6 +138,11 @@ func (s *Service) collectScheduled(ctx context.Context, j work.Job) (work.Comman
 		task.job = &j
 		return s.beginSample(ctx, tx, a, cfg.Target, &task, &out)
 	})
+	if errors.Is(err, access.ErrLimit) {
+		return func(ctx context.Context, tx *sql.Tx) error {
+			return release(ctx, tx, s.Bus.Now().Add(5*time.Second).UnixMilli())
+		}, nil
+	}
 	if metricBlocked(err) {
 		return stop, nil
 	}

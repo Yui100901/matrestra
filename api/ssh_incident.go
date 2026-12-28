@@ -43,6 +43,7 @@ type SSHMountReport struct {
 // A named mount selects that filesystem throughout the series. An empty
 // mount retains the peak-disk semantics of the server alert policy.
 type SSHHistoryRequest struct {
+	Until     int64  `json:"until,omitempty"`
 	Target    SSHRef `json:"target"`
 	Hours     int    `json:"hours"`
 	Mount     string `json:"mount,omitempty"`

@@ -50,7 +50,7 @@ func (s *Service) readFindings(ctx context.Context, tx *sql.Tx, h *header) error
 
 func (s *Service) List(ctx context.Context, in api.BatchQuery) (api.BatchPage, error) {
 	out := api.BatchPage{Items: []api.BatchSummary{}}
-	err := s.Run(ctx, "batches.list", "batches.read", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "batches.list", "batches.read", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		switch in.State {
 		case "", "running", "paused", "draining", "stopping", "finished":
 		default:

@@ -11,8 +11,11 @@
     "ssh_bindings",
     "ssh_verifications",
     "ssh_metric_policies",
+    "ssh_monitor_policies",
     "ssh_metric_samples",
     "ssh_metric_events",
+    "ssh_group_baselines",
+    "ssh_group_reports",
     "ssh_inspections"
   ],
   "permissions": [
@@ -22,6 +25,7 @@
     {"id":"ssh.trust","label":"核验主机身份","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["ssh.read"]},
     {"id":"ssh.use","label":"允许已授权的模块连接节点","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["ssh.read"]},
     {"id":"ssh.collect","label":"采集与查看服务器信息","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":["ssh.read"]},
+    {"id":"ssh.monitor","label":"管理空间采样与历史保留","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":[],"requires":[]},
     {"id":"ssh.services","label":"启停服务器 systemd 服务","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["ssh.read","ssh.use"]},
     {"id":"ssh.probe","label":"只读 SSH 连通测试","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":["ssh.read"]}
   ]

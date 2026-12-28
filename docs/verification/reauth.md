@@ -637,6 +637,15 @@
 
 | 文件或函数 | 记号 | 用途及工单 |
 | --- | --- | --- |
+| web/src/features/account/SpaceLifecycle.tsx | Sensitive spaceReview | #308 停止接收任务、归档或恢复空间前显示影响并重新验证身份 |
+| internal/modules/iam/app/space_lifecycle.go#SpaceReview | Confirm | #308 核对管理员身份、目标空间和排空状态，受保护空间不可停用 |
+| internal/modules/iam/app/space_lifecycle.go#SpaceApply | Consume | #308 限本次转换使用，过期或排空条件变化后重新检查 |
+| web/src/features/ssh/MonitorPolicy.tsx | Sensitive sshMonitorReview | #509 核对采样频率、历史保留与清理影响，免输登录密码 |
+| internal/modules/ssh/app/monitor_policy.go#MonitorReview | Acknowledge | #509 按当前空间预览采样策略修订与影响 |
+| internal/modules/ssh/app/monitor_policy.go#MonitorApply | ConsumeImpact | #509 保存前重新验证采样管理权限和原修订 |
+| web/src/features/delivery/ExternalJobEditor.tsx | Sensitive externalJobReview | #507 核对服务任务的上报周期与凭据变化，免输登录密码 |
+| internal/modules/delivery/app/external_controls.go#ExternalJobReview | Acknowledge | #507 按服务与动作绑定回执任务计划 |
+| internal/modules/delivery/app/external_controls.go#ExternalJobApply | ConsumeImpact | #507 校验目标修订，变更前消费一次性确认票据 |
 | web/src/features/containers/ServerDocker.tsx | serverDockerReview | #509 在服务器详情核对 Docker 身份和接入范围 |
 | web/src/features/servers/ServerEditor.tsx | Sensitive nodeReview | #505 核对端点或退役影响。登记和仅更新标签无需重复认证 |
 | web/src/features/ops/Settings.tsx | Sensitive opsSettingsReview | #510 核对服务器运维权限、命令和文件目录变化 |

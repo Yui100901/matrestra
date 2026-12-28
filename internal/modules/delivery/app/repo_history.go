@@ -19,7 +19,7 @@ func (s *Service) RepositoryHistory(ctx context.Context, in api.RepoHistoryQuery
 	if in.Offset < 0 || in.Offset%50 != 0 || in.ID != "" && (in.Offset != 0 || len(in.ID) != 26) {
 		return api.RepoHistoryPage{}, access.ErrInvalid
 	}
-	err := s.Run(ctx, "delivery.repositories", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "delivery.repositories", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		_, err := s.authorize(ctx, tx, a, in.ProjectID, "")
 		if err != nil {
 			return err

@@ -78,11 +78,18 @@ func loadDispatch(ctx context.Context, tx *sql.Tx, space, id string) (deployment
 }
 
 func (s *Service) journal(ctx context.Context, tx *sql.Tx, d *deployment, actor access.Subject) error {
+	if err := writeDispatch(ctx, tx, d, s.Bus.Now().UnixMilli()); err != nil {
+		return err
+	}
+	return s.Audit(ctx, tx, actor, "delivery."+d.Phase, d.ID+"."+d.Status)
+}
+
+func writeDispatch(ctx context.Context, tx *sql.Tx, d *deployment, now int64) error {
 	if err := owned(ctx, tx, *d); err != nil {
 		return err
 	}
 	if d.Status != "review" && d.Status != "running" {
-		d.FinishedAt = s.Bus.Now().UnixMilli()
+		d.FinishedAt = now
 		if d.After.Slot == d.ID {
 			if d.After != domain.Expected(d.ID, d.Artifact) {
 				return access.ErrConflict
@@ -111,12 +118,12 @@ func (s *Service) journal(ctx context.Context, tx *sql.Tx, d *deployment, actor 
 	if n, err := r.RowsAffected(); err != nil || n != 1 {
 		return work.ErrLease
 	}
-	return s.Audit(ctx, tx, actor, "delivery."+d.Phase, d.ID+"."+d.Status)
+	return nil
 }
 
 func (s *Service) Deployments(ctx context.Context, in api.DeploymentQuery) (api.DeploymentPage, error) {
 	out := api.DeploymentPage{Items: []api.Deployment{}}
-	err := s.Run(ctx, "delivery.history", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "delivery.history", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if in.Offset < 0 {
 			return access.ErrInvalid
 		}
@@ -154,7 +161,7 @@ func (s *Service) Deployments(ctx context.Context, in api.DeploymentQuery) (api.
 }
 func (s *Service) InspectDeployment(ctx context.Context, in api.DeployRef) (api.Deployment, error) {
 	var out api.Deployment
-	err := s.Run(ctx, "delivery.inspect", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "delivery.inspect", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if _, err := s.authorize(ctx, tx, a, in.ProjectID, "delivery.artifacts"); err != nil {
 			return err
 		}

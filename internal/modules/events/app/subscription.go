@@ -108,7 +108,7 @@ func (s *Service) readable(ctx context.Context, tx *sql.Tx, n api.NodeDetail, fi
 
 func (s *Service) Board(ctx context.Context, in api.NodeRef) (api.EventBoard, error) {
 	out := api.EventBoard{Fields: []string{}, Follows: []api.Follow{}, Windows: []api.WindowStatus{}}
-	err := s.Run(ctx, "events.board", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "events.board", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		n, err := s.Resolve(ctx, tx, a.Space, in.ID)
 		if err != nil {
 			return err
@@ -201,7 +201,7 @@ func eventAt(cursor int64, raw []byte) (api.DeviceEvent, error) {
 }
 func (s *Service) Feed(ctx context.Context, q api.FeedQuery) (api.EventPage, error) {
 	out := api.EventPage{Items: []api.DeviceEvent{}}
-	err := s.Run(ctx, "events.feed", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "events.feed", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if q.Before < 0 || q.AlertsOnly && !q.All || len(q.EventIDs) > 50 || len(q.EventIDs) > 0 && q.Before != 0 {
 			return access.ErrInvalid
 		}

@@ -42,6 +42,9 @@ func eventKey(id, issuer, subject, source, key string) string {
 
 func (s *Service) deliver(ctx context.Context, tx *sql.Tx, d delivery) (api.RuleOutcome, error) {
 	var empty api.RuleOutcome
+	if err := s.Bus.RequireSpace(ctx, tx, d.Space); err != nil {
+		return empty, err
+	}
 	if err := s.Bus.Require(ctx, tx, "engine"); err != nil {
 		return empty, err
 	}
@@ -216,7 +219,11 @@ func (s *Service) Call(ctx context.Context, tx *sql.Tx, op Operation, ref api.Ru
 
 func (s *Service) clock(ctx context.Context, tx *sql.Tx) error {
 	now := s.Bus.Now()
-	rows, err := tx.QueryContext(ctx, `SELECT space_id,id FROM engine_rules WHERE enabled=1 AND next_at BETWEEN 1 AND ? ORDER BY next_at,id LIMIT 64`, now.UnixMilli())
+	stopped, maskErr := s.Bus.ScheduleExclusions(ctx, tx)
+	if maskErr != nil {
+		return maskErr
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT space_id,id FROM engine_rules WHERE instr(?, '|'||space_id||'|')=0 AND (enabled=1 AND next_at BETWEEN 1 AND ?) ORDER BY next_at,id LIMIT 64`, stopped, now.UnixMilli())
 	if err != nil {
 		return err
 	}

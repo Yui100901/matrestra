@@ -21,10 +21,13 @@ type Vault interface {
 	WithConsumer(context.Context, access.Subject, string, api.VaultUse, func(context.Context, *sql.Tx) error, func([]byte) error) error
 }
 type Service struct {
-	MaintenanceOptions func(context.Context, *sql.Tx, access.Subject, map[string]api.SSHRef) ([]api.SSHMaintenanceMatch, error)
-	MaintenanceTarget  func(context.Context, *sql.Tx, access.Subject, api.SSHRef, api.ServiceRef) error
-	OpsRoot            func(context.Context, *sql.Tx, access.Subject, string) (string, error)
-	Protected          []hostpolicy.Host
+	InspectionGroup     func(context.Context, *sql.Tx, access.Subject, string) (api.NodeGroup, error)
+	MaintenanceTasks    func(context.Context, *sql.Tx, access.Subject, map[string]api.SSHRef, int64, int64) ([]api.SSHMaintenanceTask, error)
+	MaintenanceDelivery func(context.Context, *sql.Tx, access.Subject, map[string]api.SSHBinding, int64, int64) ([]api.SSHMaintenanceWork, error)
+	MaintenanceOptions  func(context.Context, *sql.Tx, access.Subject, map[string]api.SSHRef) ([]api.SSHMaintenanceMatch, error)
+	MaintenanceTarget   func(context.Context, *sql.Tx, access.Subject, api.SSHRef, api.ServiceRef) error
+	OpsRoot             func(context.Context, *sql.Tx, access.Subject, string) (string, error)
+	Protected           []hostpolicy.Host
 	access.Runtime
 	Resolve   func(context.Context, *sql.Tx, string, string) (api.NodeDetail, error)
 	Inventory func(context.Context, *sql.Tx, string) ([]api.Node, error)
@@ -150,7 +153,8 @@ func (s *Service) persist(ctx context.Context, tx *sql.Tx, a access.Subject, act
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO ssh_bindings(space_id,node_id,revision,binding) VALUES(?,?,?,?)
  ON CONFLICT(space_id,node_id) DO UPDATE SET revision=excluded.revision,binding=excluded.binding,
- probe_status='',probed_at=0,collection_id='',collection_status='',attempted_at=0,sampled_at=0,sample=NULL
+ probe_status='',probed_at=0,collection_id='',collection_status='',attempted_at=0,sampled_at=0,sample=NULL,
+ metric_interface='',metric_interface_revision=0
  WHERE ssh_bindings.revision=excluded.revision-1`, a.Space, b.NodeID, b.Revision, raw)
 	if err != nil {
 		return err

@@ -19,7 +19,7 @@ func (s *Service) FreezeReviews(ctx context.Context, q api.ReviewQuery) (api.Rev
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT s.id,s.group_id,s.frozen,s.requester FROM node_snapshots s JOIN node_groups g
  ON g.space_id=s.space_id AND g.id=s.group_id AND g.revision=s.revision
- WHERE s.space_id=? AND g.retired=0 AND s.reviewer IS NULL
+ WHERE s.space_id=? AND g.retired=0 AND s.reviewer IS NULL AND s.cancelled_at IS NULL
  ORDER BY s.created_at DESC,s.id DESC`, a.Space)
 		if err != nil {
 			return err

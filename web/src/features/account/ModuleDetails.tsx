@@ -42,6 +42,8 @@ export default function ModuleDetails({ client, account, item, list, locate, tar
   const guide = describe(item.id)
   const checks = checksByModule.get(item.id)
   const enabled = item.state === 'enabled'
+  const ExecutionSettings = enabled && item.id === 'delivery' && account.permissions.includes('platform.modules') ?
+    features.find(v => v.id === item.id)?.ExecutionSettings : undefined
   const required = item.id === 'platform' || item.id === 'iam'
   const active = (id: string) => list.some(m => m.id === id && m.state === 'enabled')
   const has = (point: string) => account.permissions.includes(point) || account.scoped.includes(point)
@@ -86,6 +88,7 @@ export default function ModuleDetails({ client, account, item, list, locate, tar
           <Targets client={client} /> : <div>查看目标还需服务读取权限。</div>)}
         {!item.checks?.length && item.id !== 'identity' && <div>此模块仅核对安装、启停和依赖，未验证外部资源。</div>}
       </div>
+      {ExecutionSettings && <ExecutionSettings client={client} />}
       {item.id === 'platform' ? <HostOverview item={item} list={list} locate={locate} /> : <HostChecks item={item} target={target} read={read} />}
       {ModuleSettings && <div className={s.actions}><ModuleSettings client={client} /></div>}
       {checks && <FeatureReadiness client={client} account={account} list={list} item={item} checks={checks} />}

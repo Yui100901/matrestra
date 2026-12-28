@@ -10,6 +10,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/remote/preflight"
 	"github.com/Yui100901/matrestra/internal/platform/store"
+	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
 func Reply(w http.ResponseWriter, result any, err error) {
@@ -26,6 +27,8 @@ func Reply(w http.ResponseWriter, result any, err error) {
 		Fail(w, 404, "setup_unavailable")
 	case errors.Is(err, access.ErrConflict):
 		Fail(w, 409, "conflict")
+	case errors.Is(err, work.ErrSpaceStopped):
+		Fail(w, 409, "space_stopped")
 	case errors.Is(err, access.ErrLastAdmin):
 		Fail(w, 409, "last_administrator")
 	case errors.Is(err, access.ErrLimit):

@@ -58,6 +58,20 @@ func TestOpsSettingsAndManualPreflight(t *testing.T) {
 	if err != nil || current.Policy.Revision != 1 {
 		t.Fatal("apply settings", err)
 	}
+	me, err := r.s.Me(manager)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.db.View(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		for space, want := range map[string]int{me.Space.ID: 1, "other": 0} {
+			if count, err := s.PolicyCount(ctx, tx, space); err != nil || count != want {
+				t.Fatal("diagnostic count", space, count, err)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := save(p); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("replay", err)
 	}

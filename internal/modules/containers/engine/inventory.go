@@ -210,8 +210,8 @@ type ImageItem struct {
 	Tags, Digests   []string
 }
 type VolumeItem struct {
-	Name, Driver string
-	Local        bool
+	Name, Driver, Identity string
+	Local, Managed         bool
 }
 type Inventory struct {
 	Containers []Item
@@ -279,7 +279,13 @@ func (c *Client) Inventory(ctx context.Context) (Inventory, error) {
 		result.Containers = append(result.Containers, item)
 	}
 	for _, vol := range v.volumes {
-		result.Volumes = append(result.Volumes, VolumeItem{vol.Name, vol.Driver, vol.local()})
+		item := VolumeItem{Name: vol.Name, Driver: vol.Driver, Local: vol.local(), Managed: len(vol.Labels) > 0 || strings.HasPrefix(vol.Name, "matrestra-")}
+		// Expose no mountpoint, options or labels. An eligible volume's
+		// generation can be checked against PlanVolume before recording a plan.
+		if item.Local && !item.Managed {
+			item.Identity = fingerprint(vol.normalized())
+		}
+		result.Volumes = append(result.Volumes, item)
 	}
 	slices.SortFunc(result.Volumes, func(a, b VolumeItem) int { return strings.Compare(a.Name, b.Name) })
 	var images []struct{ ID string }

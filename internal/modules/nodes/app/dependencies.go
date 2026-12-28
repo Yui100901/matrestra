@@ -38,7 +38,7 @@ func (s *Service) dependencies(ctx context.Context, tx *sql.Tx, space, id string
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT s.id,s.group_id,s.frozen FROM node_members m
  JOIN node_groups g ON g.space_id=m.space_id AND g.id=m.group_id AND g.retired=0
- JOIN node_snapshots s ON s.space_id=g.space_id AND s.group_id=g.id AND s.revision=g.revision
+ JOIN node_snapshots s ON s.space_id=g.space_id AND s.group_id=g.id AND s.revision=g.revision AND s.cancelled_at IS NULL
  WHERE m.space_id=? AND m.node_id=? ORDER BY s.id`, space, id)
 	if err != nil {
 		return d, err
@@ -82,7 +82,7 @@ func snapshotGroups(ctx context.Context, tx *sql.Tx, space, id string) (map[stri
  JOIN node_members p ON p.space_id=g.space_id AND p.group_id=g.id
  LEFT JOIN node_instances n ON n.space_id=p.space_id AND n.id=p.node_id AND n.retired=0
  WHERE m.space_id=? AND m.node_id=? AND EXISTS (
- SELECT 1 FROM node_snapshots s WHERE s.space_id=g.space_id AND s.group_id=g.id AND s.revision=g.revision
+ SELECT 1 FROM node_snapshots s WHERE s.space_id=g.space_id AND s.group_id=g.id AND s.revision=g.revision AND s.cancelled_at IS NULL
  ) ORDER BY g.id,p.node_id`, space, id)
 	if err != nil {
 		return nil, err

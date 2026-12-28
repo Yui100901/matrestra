@@ -8,7 +8,7 @@ import { api, assign, button, enable, field, member, noOverflow, text } from './
 const browser = await launch()
 const errors = []
 const nav = page => page.getByRole('navigation', { name: '功能导航' })
-const mail = scope => scope.getByRole('link', { name: '邮件通知', exact: true })
+const mail = scope => scope.getByRole('link', { name: '通知中心', exact: true })
 const group = page => page.getByRole('group', { name: 'notifications', exact: true })
 const visit = (page, url, path) => page.goto(url + '/console/' + path)
 async function root(page, url, runtime) {
@@ -104,7 +104,7 @@ try {
       await mail(nav(admin)).waitFor({ state: on ? 'visible' : 'detached' })
       await button(admin, '账号菜单').click()
       await admin.getByRole('menuitem', { name: '我的权限' }).waitFor()
-      assert.equal(await admin.getByRole('menuitem', { name: '邮件通知' }).count(), Number(on))
+      assert.equal(await admin.getByRole('menuitem', { name: '通知中心' }).count(), Number(on))
       await admin.keyboard.press('Escape')
       await count(baseline + Number(on))
       await permission('notifications.receive').waitFor({ state: on ? 'attached' : 'detached' })

@@ -18,6 +18,7 @@ import s from '../../patterns/Fields.module.css'
 
 const labels: Record<string, string> = { ok: '成功', denied: '拒绝', failed: '失败', unknown: '结果不明' }
 const names = new Map([
+  ['notifications.inbox.read', '标记站内通知已读'], ['notifications.inbox.subscribe', '更新站内订阅'],
   ['notifications.configure', '配置邮件发信通道'], ['notifications.verify.request', '申请邮箱验证'],
   ['notifications.verify.confirm', '确认邮箱验证码'], ['notifications.preferences', '更新邮件偏好'],
   ['notifications.queue.verify', '验证邮件入队'], ['notifications.queue.test', '测试邮件入队'],

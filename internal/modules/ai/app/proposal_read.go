@@ -82,7 +82,7 @@ func (s *Service) receipt(ctx context.Context, tx *sql.Tx, space string, p *prop
 
 func (s *Service) Proposals(ctx context.Context) (api.AssistantProposals, error) {
 	out := api.AssistantProposals{Items: []api.AssistantProposal{}}
-	err := s.Run(ctx, "ai.proposal.list", "ai.use", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "ai.proposal.list", "ai.use", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		review := s.Authority.Check(ctx, tx, "ai.approve") == nil
 		if !review && s.Authority.Check(ctx, tx, "ai.propose") != nil {
 			return access.ErrDenied
@@ -132,7 +132,7 @@ func (s *Service) Proposals(ctx context.Context) (api.AssistantProposals, error)
 
 func (s *Service) Proposal(ctx context.Context, in api.AssistantOperation) (api.AssistantProposalDetail, error) {
 	var out api.AssistantProposalDetail
-	err := s.Run(ctx, "ai.proposal.detail", "ai.use", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "ai.proposal.detail", "ai.use", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		p, err := s.loadProposal(ctx, tx, a, in.ID)
 		if err != nil {
 			return err

@@ -17,6 +17,9 @@ import (
 var ErrOffline = errors.New("log target unavailable")
 
 func (s *Service) live(ctx context.Context, tx *sql.Tx, space, id string) (Collection, error) {
+	if err := s.Bus.RequireSpace(ctx, tx, space); err != nil {
+		return Collection{}, err
+	}
 	c, err := get(ctx, tx, space, id)
 	if err != nil {
 		return c, err
@@ -64,6 +67,7 @@ func (s *Service) Open(ctx context.Context, in api.LogRequest) (api.LogCursor, e
 	var c Collection
 	var actor access.Subject
 	var stamp string
+	var cursor api.LogCursor
 	err := s.Run(ctx, "logs.open", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		var err error
 		c, err = s.live(ctx, tx, a.Space, in.ID)
@@ -81,12 +85,21 @@ func (s *Service) Open(ctx context.Context, in api.LogRequest) (api.LogCursor, e
 		if len(in.Filter) > 128 || strings.IndexFunc(in.Filter, unicode.IsControl) >= 0 || (in.Position != "start" && in.Position != "tail") {
 			return access.ErrInvalid
 		}
-		return s.Audit(ctx, tx, a, "logs.open", c.Source.ID)
+		if err = s.Audit(ctx, tx, a, "logs.open", c.Source.ID); err != nil {
+			return err
+		}
+		cursor, err = s.pool.open(s.Bus.Now(), c, actor, stamp, in)
+		return err
 	})
 	if err != nil {
+		if cursor.Token != "" {
+			s.pool.Lock()
+			s.pool.remove(cursor.Token)
+			s.pool.Unlock()
+		}
 		return api.LogCursor{}, err
 	}
-	return s.pool.open(s.Bus.Now(), c, actor, stamp, in)
+	return cursor, nil
 }
 
 func (s *Service) Close(ctx context.Context, in api.LogCursor) error {

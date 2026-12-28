@@ -65,7 +65,7 @@ export async function checkLayout(page, url) {
   const before = await calendar.boundingBox()
   await link(page, '系统设置').scrollIntoViewIfNeeded()
   assert.equal((await calendar.boundingBox()).y, before.y)
-  await checkAccountMenu(page, ['我的凭据引用', '个人安全', '我的权限', '邮件通知'])
+  await checkAccountMenu(page, ['我的凭据引用', '个人安全', '我的权限', '通知中心'])
   await page.setViewportSize({ width: 390, height: 844 })
   await button(page, '打开导航').press('Enter')
   await link(page, '节点管理').press('Enter')

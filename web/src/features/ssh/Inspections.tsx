@@ -3,31 +3,31 @@ import { Alert, Button, Checkbox, Input, InputNumber, Modal, Select, Tag } from 
 import type { SSHInspectionRequest, SSHInspectionSnapshot, SSHMetrics, SSHServerSample } from '../../api/generated'
 import type { Client } from '../../api/client'
 import { useAction } from '../../patterns/useAction'
-import { useQuery } from '../../patterns/useQuery'
-import { useRead } from '../../patterns/useRead'
-import { useNavigation } from '../../patterns/Navigation'
+import { PageLink } from '../../patterns/Navigation'
 import { Panel } from '../../ui'
 import { bytes } from './ServerInfo'
+import MaintenanceEditor from './MaintenanceEditor'
 import s from '../../patterns/Fields.module.css'
 
 type Row = { id: string; name: string; data: SSHMetrics }
 type Props = { client: Client; rows: Row[]; refresh: () => void; referenceId?: string }
 type Dialog = { action: string; rows: Row[]; title: string; snapshotId?: string }
 const time = (n?: number) => n ? new Date(n).toLocaleString() : '未知'
-const fieldTime = (t: number) => new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 const status: Record<string, string> = { running: '采集中', ready: '采样完成', partial: '部分缺失', timeout: '超时', unreachable: '连接失败', authentication_failed: '认证失败' }
-const fieldNames: Record<string, string> = { system: '系统', kernel: '内核', arch: '架构', cpuModel: '处理器', cpus: '核数', memoryBytes: '内存', disks: '挂载容量' }
+export const fieldNames: Record<string, string> = { system: '系统', kernel: '内核', arch: '架构', cpuModel: '处理器', cpus: '核数', memoryBytes: '内存',
+  swapBytes: '交换空间', cgroup: 'cgroup', docker: 'Docker 软件包', compose: 'Compose 软件包', disks: '挂载容量' }
 const approved = (key: string, fields?: string[]) => !fields?.length || fields.some(v => v === 'disks' ? key.startsWith('挂载 ') : key === fieldNames[v])
 
-function facts(sample?: SSHServerSample | null): Record<string, string | undefined> {
+export function facts(sample?: SSHServerSample | null): Record<string, string | undefined> {
   return {
     系统: sample?.system, 内核: sample?.kernel, 架构: sample?.arch, 处理器: sample?.cpuModel,
     核数: sample?.cpus?.toString(), 内存: sample?.memoryBytes?.toString(),
+    交换空间: sample?.swapBytes?.toString(), cgroup: sample?.cgroup, 'Docker 软件包': sample?.docker, 'Compose 软件包': sample?.compose,
     ...Object.fromEntries((sample?.disks ?? []).map(d => ['挂载 ' + d.mount, d.totalBytes.toString()])),
   }
 }
 
-function differences(current: SSHInspectionSnapshot, earlier: SSHInspectionSnapshot[], reference?: SSHInspectionSnapshot) {
+export function differences(current: SSHInspectionSnapshot, earlier: SSHInspectionSnapshot[], reference?: SSHInspectionSnapshot) {
   const value = facts(current.sample), prior = facts(), expected = current.baseline ?? reference?.sample
   const baseline = facts(expected)
   const driftSince: Record<string, number> = {}
@@ -50,7 +50,7 @@ function differences(current: SSHInspectionSnapshot, earlier: SSHInspectionSnaps
       else driftSince[key] = row.collection.sampledAt ?? row.createdAt
     }
   }
-  const format = (k: string, text?: string) => text == null ? '未知' : k === '内存' || k.startsWith('挂载 ') ? bytes(Number(text)) : text
+  const format = (k: string, text?: string) => text == null ? '未知' : k === '内存' || k === '交换空间' || k.startsWith('挂载 ') ? bytes(Number(text)) : text
   return [...new Set([...Object.keys(value), ...Object.keys(prior), ...Object.keys(baseline)])].map(k => ({
     key: k, value: format(k, value[k]), previous: format(k, prior[k]), baseline: approved(k, current.baselineFields) ? format(k, baseline[k]) : '未纳入',
     unknown: approved(k, current.baselineFields) && (!value[k] || !!expected && !baseline[k]),
@@ -71,37 +71,23 @@ function exportReport(results: { server: string; nodeId: string; fields: ReturnT
 
 function TargetDialog({ client, dialog: d, close, refresh }: Pick<Props,'client'|'refresh'> & { dialog: Dialog; close: () => void }) {
   const { run, error, busy } = useAction()
-  const [from, start] = useState(() => fieldTime(Date.now()))
-  const [to, end] = useState(() => fieldTime(Date.now() + 3600000))
-  const [description, explain] = useState('')
   const initial = d.rows[0]!.data.inspections
   const [minutes, unit] = useState(!!initial.intervalMinutes)
   const [interval, cadence] = useState(initial.intervalMinutes || initial.intervalHours || 24)
-  const [services, pick] = useState<string[]>([])
   const [reference, select] = useState('')
   const [fields, include] = useState(Object.keys(fieldNames))
-  const startsAt = new Date(from).getTime(), endsAt = new Date(to).getTime()
-  const maintenance = d.action === 'maintenance'
   const schedule = d.action === 'schedule'
-  const targets = d.rows.map(r => ({ target: r.data.settings.target, revision: r.data.inspections.revision, snapshotId: d.snapshotId }))
-  const impact = useQuery(client, 'sshMaintenanceImpact', { action: 'maintenance', targets }, maintenance)
-  const { links } = useNavigation()
-  const plans = useRead(client, 'opsList', maintenance && links.some(v => v.id === 'ops'))
-  const scheduled = plans.data?.plans.filter(({ definition: v }) => v.cron && d.rows.some(r => v.nodes.includes(r.id)))
-  const overlap = scheduled?.filter(v => v.nextAt >= startsAt && v.nextAt < endsAt)
+  const targets = d.rows.map(r => ({ target: r.data.settings.target, revision: r.data.inspections.revision, snapshotId: d.snapshotId,
+    windowId: d.action === 'end' ? r.data.inspections.maintenance?.id : undefined }))
   const references = d.rows.filter(r => r.data.inspections.history.some(v => v.id === d.snapshotId && v.sample))
-  const available = impact.data?.items ?? []
-  const selected = available.filter(v => services.includes(JSON.stringify(v.target)))
   const tooFrequent = schedule && interval > 0 && d.rows.some(r => r.data.settings.intervalSeconds > interval * (minutes ? 60 : 3600))
-  const invalid = maintenance && (!(startsAt > 0 && endsAt > startsAt && endsAt > Date.now()) || !description.trim()) ||
-    schedule && interval > 0 && (tooFrequent || d.rows.some(r => !r.data.settings.enabled || !r.data.nextAt)) ||
+  const invalid = schedule && interval > 0 && (tooFrequent || d.rows.some(r => !r.data.settings.enabled || !r.data.nextAt)) ||
     d.action === 'baseline' && (!fields.length || !reference && references.length < targets.length)
   return <Modal open title={d.title} onCancel={close} cancelText="取消" okText="确认" confirmLoading={busy}
     okButtonProps={{ disabled: invalid }} onOk={() => void run(async () => {
       const input: SSHInspectionRequest = {
         action: d.action,
-        targets: targets.map(t => ({ ...t, services: selected.filter(v => v.serverId === t.target.nodeId).map(v => v.target) })),
-        ...(maintenance ? { startsAt, endsAt, reason: description.trim() } : {}),
+        targets,
         ...(schedule ? minutes ? { intervalMinutes: interval } : { intervalHours: interval } : {}),
         ...(d.action === 'baseline' ? { referenceId: reference, fields } : {}),
       }
@@ -111,37 +97,10 @@ function TargetDialog({ client, dialog: d, close, refresh }: Pick<Props,'client'
     })}>
     <div className={s.stack}>
       <div>涉及 {d.rows.length} 台服务器 · {d.rows.map(r => r.name).join('、')}</div>
-      {maintenance && <>
-        <label>开始时间<Input type="datetime-local" value={from} onChange={e => start(e.target.value)} /></label>
-        <label>结束时间<Input type="datetime-local" value={to} onChange={e => end(e.target.value)} /></label>
-        <label>维护原因<Input value={description} onChange={e => explain(e.target.value)} maxLength={160} /></label>
-        <Alert type="info" title="暂停所选服务器的资源告警及恢复判定。采集、服务探测和运维任务照常运行。" />
-        {!!overlap?.length && <Alert type="warning" title={overlap.length + ' 个运维方案的下次执行时间落在维护窗口内。'} />}
-        {!!scheduled?.length && <details><summary>关联的定时运维方案 · {scheduled.length}</summary>
-          <div className={s.muted}>仅核对当前记录的下次执行时间，窗口内后续的重复执行需另行核对。</div>
-          {scheduled.map(({ definition: v, nextAt }) => <div className={s.row} key={v.id}>
-            <div className={s.grow}>{v.name} · {v.cron} · {v.zone}
-              <div className={nextAt >= startsAt && nextAt < endsAt ? s.problem : s.muted}>下次执行 {time(nextAt)}</div>
-            </div>
-          </div>)}
-        </details>}
-        {plans.error && <span className={s.problem}>无法核对关联运维计划。</span>}
-        <div><strong>同时静默关联服务通知 · 已选 {selected.length}</strong>
-          <div className={s.muted}>仅限当前 SSH 接入关联的指定探测地址。服务、接入或授权变化后不再沿用。</div>
-          {impact.error ? <span className={s.problem}>{impact.error} 本次仅维护服务器资源。</span> :
-            !impact.data ? '正在核对关联服务…' : !available.length ? '未找到可见的 SSH 探测地址。' :
-              available.map(v => {
-                const key = JSON.stringify(v.target)
-                return <div className={s.row} key={key}>
-                  <Checkbox disabled={!v.canManage} checked={services.includes(key)}
-                    onChange={e => pick(e.target.checked ? [...services, key] : services.filter(k => k !== key))}>
-                    {v.name} · {v.address} · {d.rows.find(r => r.id === v.serverId)?.name}{!v.canManage && '（只读）'}
-                  </Checkbox>
-                </div>
-              })}
-        </div>
-        {invalid && <span className={s.problem}>请填写原因，结束时间需晚于当前时间及开始时间。</span>}
-      </>}
+      {d.action === 'end' && d.rows.map(({ id, name, data }) => {
+        const w = data.inspections.maintenance
+        return w && <div key={id}>{name} · {w.reason} · {time(w.startsAt)} 至 {time(w.endsAt)}</div>
+      })}
       {schedule && <>
         <div className={s.actions}>
           <label>自动盘点间隔 <InputNumber min={0} max={minutes ? 10080 : 8760} precision={0} value={interval} onChange={v => cadence(v ?? 0)} /></label>
@@ -208,8 +167,9 @@ export default function Inspections({ client, rows, refresh, referenceId }: Prop
     const targets: SSHInspectionRequest['targets'] = []
     update(0)
     try {
-      for (let i = 0; i < rows.length; i += 3) {
-        const batch = await Promise.all(rows.slice(i, i + 3).map(async r => {
+      const limit = Math.max(1, Math.min(...rows.map(r => r.data.monitor?.concurrency ?? 3)))
+      for (let i = 0; i < rows.length; i += limit) {
+        const batch = await Promise.all(rows.slice(i, i + limit).map(async r => {
           const target = r.data.settings.target
           const { attemptedAt } = await client.call('sshCollect', target)
           return { target, revision: r.data.inspections.revision, attemptedAt }
@@ -229,25 +189,32 @@ export default function Inspections({ client, rows, refresh, referenceId }: Prop
         </Button>
         {manage && <>
           <Button onClick={() => edit({ action: 'schedule', rows, title: '定时盘点' })}>定时盘点</Button>
-          <Button disabled={!!pending.length} onClick={() => edit({ action: 'maintenance', rows, title: '安排维护窗口' })}>安排维护窗口</Button>
+          <Button onClick={() => edit({ action: 'maintenance', rows, title: '安排维护窗口' })}>安排维护窗口</Button>
           {!!pending.length && <Button onClick={() => edit({ action: 'end', rows: pending, title: '结束或取消维护窗口' })}>结束维护</Button>}
         </>}
       </div>
       {error && <Alert type="error" title={error} description="未生成本次报告，请刷新后核对目标状态。" />}
       {rows.map(r => {
         const v = r.data.inspections, m = v.maintenance
+        const other = v.windows?.filter(w => !w.endedAt && w.endsAt > now) ?? []
+        const previous = v.windows?.filter(w => w.endedAt || w.endsAt <= now) ?? []
         return <div key={r.id} className={s.row}>
           <div className={s.grow}>
             <strong>{r.name}</strong> · {v.intervalHours || v.intervalMinutes ? '每 ' +
               (v.intervalMinutes ? v.intervalMinutes + ' 分钟' : v.intervalHours + ' 小时') + '盘点' +
-              (r.data.nextAt ? ' · 下次自 ' + time(v.nextAt) + ' 起' : ' · 定时采集已暂停') : '手动盘点'}
+              (r.data.monitor?.enabled === false ? ' · 空间定时盘点已暂停' : r.data.nextAt ? ' · 下次自 ' + time(v.nextAt) + ' 起' : ' · 定时采集已暂停') : '手动盘点'}
             <div className={s.muted}>{v.baseline ? '基线快照 ' + time(v.baseline.collection.sampledAt) + ' · ' +
               (v.baseline.baselineFields?.map(k => fieldNames[k]).join('、') || '全部配置项') : '尚未设置基线'}</div>
             {m && <div><Tag>{m.endedAt || m.endsAt <= now ? '维护已结束' : m.startsAt <= now ? '维护中' : '计划维护'}</Tag>
               {time(m.startsAt)} 至 {time(m.endsAt)} · {m.reason} · 关联 {m.serviceCount ?? 0} 个服务地址
               {!!m.endedAt && <div className={s.muted}>已于 {time(m.endedAt)} 提前结束或取消</div>}</div>}
-            {!!v.windows?.length && <details><summary>以往维护记录 · {v.windows.length}</summary>
-              {v.windows.map(w => <div key={w.id} className={s.row}>
+            {!!other.length && <div>
+              {other.map(w => <div key={w.id}><Tag>{w.startsAt <= now ? '维护中' : '已计划'}</Tag>
+                {time(w.startsAt)} 至 {time(w.endsAt)} · {w.reason}</div>)}
+              <PageLink to="servers" params={{ view: 'maintenance' }} label="管理重叠或其他维护窗口" />
+            </div>}
+            {!!previous.length && <details><summary>以往维护记录 · {previous.length}</summary>
+              {previous.map(w => <div key={w.id} className={s.row}>
                 {time(w.startsAt)} 至 {time(w.endsAt)} · {w.reason} · 关联 {w.serviceCount ?? 0} 个服务地址
                 {w.endedAt ? ' · 已于 ' + time(w.endedAt) + ' 提前结束或取消' : ' · 到期结束'}
               </div>)}
@@ -303,7 +270,10 @@ export default function Inspections({ client, rows, refresh, referenceId }: Prop
           </details>
         })}
       </>}
-      {dialog && <TargetDialog dialog={dialog} close={() => edit(undefined)} client={client} refresh={refresh} />}
+      {dialog?.action === 'maintenance' ? <MaintenanceEditor client={client} close={() => edit(undefined)} refresh={refresh}
+        rows={dialog.rows.map(({ id, name, data }) => ({ id, name, target: data.settings.target, revision: data.inspections.revision,
+          canManage: data.canManage, windows: [...data.inspections.maintenance ? [data.inspections.maintenance] : [], ...data.inspections.windows ?? []] }))} />
+        : dialog && <TargetDialog dialog={dialog} close={() => edit(undefined)} client={client} refresh={refresh} />}
     </div>
   </Panel>
 }

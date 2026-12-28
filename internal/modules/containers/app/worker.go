@@ -278,7 +278,27 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 			status, reason = "failed", "process_changed"
 		}
 	}
-	err = s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+	err = s.Bus.RecordResult(ctx, j, func(ctx context.Context, tx *sql.Tx, stopped bool) error {
+		if stopped {
+			// The pause moved this exact operation into review. Preserve a
+			// verified receipt, but never publish a package from a stopped run.
+			live, err := load(ctx, tx, j.Space, j.Target)
+			if err != nil {
+				return err
+			}
+			if live.Job != j.ID || live.ID != o.ID || b.Actor.Space != j.Space || b.Actor.Principal != j.Actor ||
+				b.Actor.Member != j.Subject || live.Revision != o.Revision+1 || live.State != "review" || live.Outcome != "space_paused" {
+				return work.ErrLease
+			}
+			if ciphertext != nil {
+				status, reason = "review", "postcheck_failed"
+			}
+			if status != "success" {
+				o = live
+			}
+			o.Revision = live.Revision
+			return s.finish(ctx, tx, b.Actor, &o, status, reason, nil)
+		}
 		live, err := s.leased(ctx, tx, j)
 		if err != nil {
 			return err

@@ -5,9 +5,8 @@ import type { Client } from '../../api/client'
 import type { ContainerHost, ContainerInventory, ContainerItem } from '../../api/generated'
 import Recreate from './Recreate'
 import Config from './Config'
-import { PageLink } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
-import { Code, kind, Mounts, stamp, status, target } from './Common'
+import { Code, ContainerLogLink, kind, Mounts, runtimeIssue as affected, stamp, status, target } from './Common'
 import s from '../../patterns/Fields.module.css'
 import c from './RuntimeList.module.css'
 
@@ -16,8 +15,6 @@ type Props = {
   review: (record: string) => void; capture?: (item: ContainerItem) => void
   current: string; select: (id: string) => void
 }
-const affected = (v: ContainerItem) => v.health === 'unhealthy' || ['dead', 'restarting'].includes(v.state) ||
-  v.state === 'exited' && v.exitCode !== 0
 
 export default function RuntimeList({ client, hosts, inventory, control, canImage, review, capture, current, select }: Props) {
   const [query, search] = useState('')
@@ -79,9 +76,7 @@ export default function RuntimeList({ client, hosts, inventory, control, canImag
       <div className={s.actions}>
         {control && canImage && <Recreate client={client} inventory={inventory} item={v} open={review}/>}
         <Config client={client} item={v} hosts={hosts} inventory={inventory} />
-        <PageLink to="logs" label="查看日志" params={host.targetId.startsWith('server.') ?
-          { server: host.targetId.slice('server.'.length), container: v.name } :
-          { project: host.projectId, target: host.targetId, container: v.name }} />
+        <ContainerLogLink host={host} name={v.name} />
         {control && !v.autoRemove && <>
           {v.state === 'running' && <>
             <Button aria-label="重启" icon={<RedoOutlined />} disabled={busy} onClick={() => prepare(v, 'restart')}>重启</Button>

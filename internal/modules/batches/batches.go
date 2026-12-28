@@ -28,4 +28,4 @@ func stop(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
-var Bundle = module.Bundle{Manifest: manifest, Page: page, Migrations: files, OnDisable: stop, BeforeResume: stop}
+var Bundle = module.Bundle{Space: &spaceHooks, Manifest: manifest, Page: page, Migrations: files, OnDisable: stop, BeforeResume: stop}

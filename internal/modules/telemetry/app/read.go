@@ -72,7 +72,7 @@ func (s *Service) authorized(ctx context.Context, tx *sql.Tx, a access.Subject, 
 // inventory administration permissions are implied.
 func (s *Service) Nodes(ctx context.Context) ([]api.Node, error) {
 	out := []api.Node{}
-	err := s.Run(ctx, "telemetry.nodes", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "telemetry.nodes", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		var filters []access.Filter
 		for _, point := range []string{"telemetry.read", "telemetry.events"} {
 			filter, err := s.ScopeFilter(ctx, tx, point)
@@ -113,7 +113,7 @@ func (s *Service) Nodes(ctx context.Context) ([]api.Node, error) {
 
 func (s *Service) Properties(ctx context.Context, in api.NodeRef) (api.PropertyView, error) {
 	var out api.PropertyView
-	err := s.Run(ctx, "telemetry.properties", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "telemetry.properties", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		n, err := s.authorized(ctx, tx, a, in.ID, "telemetry.read")
 		if err != nil {
 			return err

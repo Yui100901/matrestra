@@ -94,7 +94,7 @@ func decodeSnapshot(raw, owner, reviewer []byte, at int64) (snapshot, error) {
 // the execution boundary always reloads the exact snapshot by ID.
 func (s *Service) Snapshots(ctx context.Context, ref api.NodeRef) ([]api.FrozenGroup, error) {
 	out := []api.FrozenGroup{}
-	err := s.Run(ctx, "nodes.groups.snapshots", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "nodes.groups.snapshots", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		canReview := s.Check(ctx, tx, "nodes.approve")
 		if canReview != nil {
 			if !errors.Is(canReview, access.ErrDenied) {
@@ -113,7 +113,7 @@ func (s *Service) Snapshots(ctx context.Context, ref api.NodeRef) ([]api.FrozenG
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT frozen,requester,reviewer,coalesce(approved_at,0) FROM node_snapshots
- WHERE space_id=? AND group_id=? AND revision=? ORDER BY created_at DESC,id LIMIT 100`, a.Space, ref.ID, current.Revision)
+ WHERE space_id=? AND group_id=? AND revision=? AND cancelled_at IS NULL ORDER BY created_at DESC,id LIMIT 100`, a.Space, ref.ID, current.Revision)
 		if err != nil {
 			return err
 		}
@@ -149,7 +149,7 @@ func (x snapshot) eligible(a access.Subject, id string, review bool) bool {
 
 func (s *Service) inspectSnapshot(ctx context.Context, tx *sql.Tx, a access.Subject, id string, review bool) (snapshot, error) {
 	x, err := loadSnapshot(tx.QueryRowContext(ctx, `SELECT frozen,requester,reviewer,coalesce(approved_at,0)
- FROM node_snapshots WHERE space_id=? AND id=?`, a.Space, id))
+ FROM node_snapshots WHERE space_id=? AND id=? AND cancelled_at IS NULL`, a.Space, id))
 	if err != nil {
 		return x, err
 	}
@@ -218,7 +218,7 @@ func (s *Service) Approve(ctx context.Context, in api.ApproveGroup) error {
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, "UPDATE node_snapshots SET reviewer=?,approved_at=? WHERE space_id=? AND id=? AND reviewer IS NULL", reviewer, s.Bus.Now().UnixMilli(), a.Space, in.ID)
+		_, err = tx.ExecContext(ctx, "UPDATE node_snapshots SET reviewer=?,approved_at=? WHERE space_id=? AND id=? AND reviewer IS NULL AND cancelled_at IS NULL", reviewer, s.Bus.Now().UnixMilli(), a.Space, in.ID)
 		if err != nil {
 			return err
 		}

@@ -14,7 +14,7 @@ import (
 // or advance its dispatch. Report overdue work until its owner reconciles it.
 func (s *Service) Receipts(ctx context.Context, in api.NodeRef) (api.ActionReceipts, error) {
 	out := api.ActionReceipts{NodeID: in.ID, Items: []api.ActionReceipt{}}
-	err := s.Run(ctx, "actions.receipts", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "actions.receipts", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if err := s.access(ctx, tx, a, in.ID, "actions.read"); err != nil {
 			return err
 		}

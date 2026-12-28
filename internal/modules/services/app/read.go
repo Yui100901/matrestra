@@ -141,7 +141,7 @@ func (s *Service) Matches(ctx context.Context, input api.ServiceAddressFilter) (
 
 func (s *Service) list(ctx context.Context, target string) (api.ServicesPage, error) {
 	out := api.ServicesPage{Items: []api.ServiceSummary{}, Sources: []string{"http", "https"}}
-	err := s.Run(ctx, "services.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "services.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		allow, err := s.ScopeFilter(ctx, tx, "services.read")
 		if err != nil {
 			return err
@@ -240,7 +240,7 @@ func history[T any](rows *sql.Rows, err error) ([]T, error) {
 
 func (s *Service) Detail(ctx context.Context, in api.ServiceRef) (api.ServiceDetail, error) {
 	out := api.ServiceDetail{Latest: []api.ServiceObservation{}}
-	err := s.Run(ctx, "services.detail", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "services.detail", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		sc := contract.Scope(in.ID)
 		if err := s.Demand(ctx, tx, "services.read", sc); err != nil {
 			return err

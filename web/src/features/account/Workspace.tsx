@@ -163,6 +163,10 @@ export default function Workspace(props: Context & { checking: boolean }) {
       <Button icon={<LogoutOutlined aria-hidden="true" />} onClick={() => requestLeave(() => void leave(), false)}>退出</Button>
     </>}>
     <NavigationContext.Provider value={{ workspace, links, recent, navigate, replaceQuery, params, node, selectNode, switchSpace, memory: entry.memory, hasReturn, returnPath, returnFromProjectList, localReturn }}>
+      {account.spaceState && account.spaceState !== 'active' && <Alert showIcon type="warning"
+        title={account.space.name + (account.spaceState === 'archived' ? ' 已归档' : ' 正在排空')}
+        description="业务写入、调度与新派发已暂停。可切换到其他空间继续工作。"
+        action={links.some(v => v.id === 'spaces') && <PageLink to="spaces" label="查看空间状态" params={{ space: account.space.id }} />} />}
       {previous && hasReturn && !local && <div className={s.back}>
         <Button type="link" onClick={() => history.back()}>返回{previous.label}</Button>
       </div>}

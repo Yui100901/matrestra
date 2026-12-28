@@ -53,7 +53,7 @@ func object(v api.Node) api.Object {
 
 func (s *Service) List(ctx context.Context) ([]api.Node, error) {
 	out := []api.Node{}
-	err := s.Run(ctx, "nodes.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "nodes.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		allow, err := s.ScopeFilter(ctx, tx, "nodes.read")
 		if err != nil {
 			return err
@@ -95,7 +95,7 @@ func Resolve(ctx context.Context, tx *sql.Tx, space, id string) (api.NodeDetail,
 
 func (s *Service) Detail(ctx context.Context, ref api.NodeRef) (api.NodeDetail, error) {
 	var out api.NodeDetail
-	err := s.Run(ctx, "nodes.detail", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "nodes.detail", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		v, err := Resolve(ctx, tx, a.Space, ref.ID)
 		if err != nil {
 			return err
