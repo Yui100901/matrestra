@@ -28,6 +28,10 @@ try {
     const missing = await call(route, { ...input, mount: '/etc' })
     assert.equal(missing.items.length, 0)
     assert.equal(missing.status, 'unknown')
+    // The new grant invalidates the previous workspace. Open the dialog
+    // only after the re-authorized metrics page is mounted.
+    await page.reload()
+    await text(page, '/srv/build area').first().waitFor()
     const disk = text(page, '/run').and(page.locator('strong')).locator('../..')
     await button(disk, '占用归因').click()
     const modal = await settledDialog(page)
