@@ -10,6 +10,7 @@ import (
 
 func Mount(r chi.Router, s *app.Service) {
 	r.Get(api.Path("serviceList"), httpx.Get(s.List))
+	r.Post(api.Path("serviceMatches"), httpx.Post(s.Matches))
 	r.Get(api.Path("serviceNetworks"), httpx.Get(s.Networks))
 	r.Post(api.Path("serviceNetworksPreview"), httpx.Post(s.PreviewNetworks))
 	r.Post(api.Path("serviceNetworksApply"), httpx.Post(s.ApplyNetworks))

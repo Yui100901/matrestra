@@ -21,12 +21,14 @@ npm ci --no-audit --no-fund
 # Management flows have an isolated runner, database and executable cache.
 check_graph_release() {
   local tag
+  python3 -B ../internal/modules/delivery/protection/postgres_test.py
+  go test -tags complete -count=1 -run '^Test(Delivery(HostCheck|ServiceRegistration|ProjectGraph|Settings|Variables|RepositoryLocks)|VariableBatch|ServerInventory|ProjectProtection|ServiceVersion|AssistantCatalog|DeviceConsoleListener|ContainerServer|RepositoryHistory)' ../internal/host
   for tag in delivery complete; do
     MATRESTRA_TEST_RELEASE_WEB="$tag" go test -tags "$tag" -count=1 -run '^TestReleaseConsole$' ../internal/host
   done
 }
 if [[ $suite == web-management ]]; then
-  for tag in ssh sensors mqtt delivery complete; do
+  for tag in ssh sensors mqtt delivery complete projects ops; do
     npm run "build:$tag"
   done
   npm run test:management

@@ -2114,7 +2114,6 @@ export interface ServiceObservation {
   expiresAt: number;
 }
 export interface ServiceAddressSummary {
-  target?: string;
   id: string;
   label: string;
   source: string;
@@ -2139,6 +2138,9 @@ export interface ServiceSummary {
 export interface ServicesPage {
   items: Array<ServiceSummary>;
   sources: Array<string>;
+}
+export interface ServiceAddressFilter {
+  target: string;
 }
 export interface ServiceNetworks {
   revision: number;
@@ -5104,6 +5106,7 @@ export interface Requests {
   graphRuleApply: RuleApply;
   graphInvoke: RuleInvoke;
   serviceList: undefined;
+  serviceMatches: ServiceAddressFilter;
   serviceNetworks: undefined;
   serviceNetworksPreview: ServiceNetworkChange;
   serviceNetworksApply: ServiceNetworkChange;
@@ -5482,6 +5485,7 @@ export interface Responses {
   graphRuleApply: GraphRule;
   graphInvoke: RuleOutcome;
   serviceList: ServicesPage;
+  serviceMatches: ServicesPage;
   serviceNetworks: ServiceNetworks;
   serviceNetworksPreview: ServiceNetworkImpact;
   serviceNetworksApply: ServiceNetworks;
@@ -5860,6 +5864,7 @@ export const endpoints = {
   graphRuleApply: { method: "POST", path: "/api/v1/engine/rules/apply" }, // GraphRule
   graphInvoke: { method: "POST", path: "/api/v1/engine/invoke" }, // RuleOutcome
   serviceList: { method: "GET", path: "/api/v1/services" }, // ServicesPage
+  serviceMatches: { method: "POST", path: "/api/v1/services/matches" }, // ServicesPage
   serviceNetworks: { method: "GET", path: "/api/v1/services/networks" }, // ServiceNetworks
   serviceNetworksPreview: { method: "POST", path: "/api/v1/services/networks/preview" }, // ServiceNetworkImpact
   serviceNetworksApply: { method: "POST", path: "/api/v1/services/networks/apply" }, // ServiceNetworks

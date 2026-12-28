@@ -9,6 +9,7 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/services/contract"
+	"github.com/Yui100901/matrestra/internal/modules/services/domain"
 	"github.com/Yui100901/matrestra/internal/modules/services/probe"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/module"
@@ -113,11 +114,6 @@ func locations(addresses []api.ServiceAddress, latest []api.ServiceObservation) 
 	out := make([]api.ServiceAddressSummary, len(addresses))
 	for i, a := range addresses {
 		row := api.ServiceAddressSummary{ID: a.ID, Label: a.Label, Source: a.Source, Health: "pending"}
-		// Exact matches only, within the same services.read scope as Detail.
-		// Remote identifiers are not project web addresses.
-		if a.Source == "http" || a.Source == "https" {
-			row.Target = a.Target
-		}
 		for j, sample := range latest {
 			if sample.Target == a.ID {
 				row.Health, _ = health(1, latest[j:j+1])
@@ -131,6 +127,19 @@ func locations(addresses []api.ServiceAddress, latest []api.ServiceObservation) 
 }
 
 func (s *Service) List(ctx context.Context) (api.ServicesPage, error) {
+	return s.list(ctx, "")
+}
+
+// Matches looks up one URL the caller already knows. Matching a project
+// address never requires sending every monitor's URL to the browser.
+func (s *Service) Matches(ctx context.Context, input api.ServiceAddressFilter) (api.ServicesPage, error) {
+	if !domain.ValidURL(input.Target, "http") && !domain.ValidURL(input.Target, "https") {
+		return api.ServicesPage{}, access.ErrInvalid
+	}
+	return s.list(ctx, input.Target)
+}
+
+func (s *Service) list(ctx context.Context, target string) (api.ServicesPage, error) {
 	out := api.ServicesPage{Items: []api.ServiceSummary{}, Sources: []string{"http", "https"}}
 	err := s.Run(ctx, "services.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		allow, err := s.ScopeFilter(ctx, tx, "services.read")
@@ -174,6 +183,14 @@ func (s *Service) List(ctx context.Context) (api.ServicesPage, error) {
 			}
 			if !allow(contract.Scope(v.ID)) {
 				continue
+			}
+			if target != "" {
+				v.Addresses = slices.DeleteFunc(v.Addresses, func(addr api.ServiceAddress) bool {
+					return (addr.Source != "http" && addr.Source != "https") || addr.Target != target
+				})
+				if len(v.Addresses) == 0 {
+					continue
+				}
 			}
 			var latest []api.ServiceObservation
 			if err := json.Unmarshal(samples, &latest); err != nil {

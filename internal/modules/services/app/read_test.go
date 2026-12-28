@@ -40,7 +40,7 @@ func TestLocationSummary(t *testing.T) {
 		{Target: "removed", Quality: "bad", Cause: "timeout"},
 		{Target: "a", Quality: "good", Status: 200},
 	})
-	if len(items) != 3 || items[0].Target != addresses[0].Target || items[2].Target != "" || items[0].Health != "healthy" || items[0].Latest.Status != 200 ||
+	if len(items) != 3 || items[0].ID != "a" || items[2].ID != "c" || items[0].Health != "healthy" || items[0].Latest.Status != 200 ||
 		items[1].Health != "unhealthy" || items[1].Latest.Status != 503 ||
 		items[2].Health != "pending" || items[2].Latest != nil {
 		t.Fatal(items)
