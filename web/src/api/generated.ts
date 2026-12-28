@@ -275,6 +275,8 @@ export interface ContainerImage {
   digests: Array<string>;
 }
 export interface ContainerVolume {
+  managed?: boolean;
+  identity?: string;
   protected?: boolean;
   name: string;
   driver: string;
@@ -288,6 +290,7 @@ export interface ContainerInventory {
   volumes: Array<ContainerVolume>;
 }
 export interface ContainerPreview {
+  volumeIdentity?: string;
   batchId?: string;
   create?: ContainerCreate | null;
   image?: string;
@@ -2573,6 +2576,23 @@ export interface SSHMaintenanceEntry {
   canManage: boolean;
   windows: Array<SSHMaintenance>;
 }
+export interface SSHMonitorPolicy {
+  revision: number;
+  enabled: boolean;
+  concurrency: number;
+  retentionDays: number;
+}
+export interface SSHMonitorImpact {
+  policy: SSHMonitorPolicy;
+  servers: number;
+  samples: number;
+  stamp?: string;
+  cutoff: number;
+}
+export interface SSHMonitorApply {
+  policy: SSHMonitorPolicy;
+  token?: string;
+}
 export interface ServerUsage {
   cpu?: number | null;
   memory?: number | null;
@@ -2607,6 +2627,7 @@ export interface SSHHistory {
   partial?: boolean;
 }
 export interface SSHHistoryRequest {
+  until?: number;
   target: SSHRef;
   hours: number;
   mount?: string;
@@ -2764,6 +2785,7 @@ export interface SSHMetricEvent {
   recovered?: number | null;
 }
 export interface SSHMetrics {
+  monitor?: SSHMonitorPolicy | null;
   preferred?: SSHMetricInterface | null;
   mountAlerts?: Array<SSHMountAlert>;
   inspections: SSHInspections;
@@ -5659,6 +5681,10 @@ export interface Requests {
   sshMountUsage: SSHRef;
   sshMaintenanceImpact: SSHInspectionRequest;
   sshMaintenanceWindows: undefined;
+  sshMonitorPolicy: undefined;
+  sshMonitorPreview: SSHMonitorPolicy;
+  sshMonitorReview: SSHMonitorImpact;
+  sshMonitorApply: SSHMonitorApply;
   sshHistory: SSHHistoryRequest;
   sshIncident: SSHRef;
   sshDetail: NodeRef;
@@ -6066,6 +6092,10 @@ export interface Responses {
   sshMountUsage: SSHMountReport;
   sshMaintenanceImpact: SSHMaintenanceImpact;
   sshMaintenanceWindows: Array<SSHMaintenanceEntry>;
+  sshMonitorPolicy: SSHMonitorPolicy;
+  sshMonitorPreview: SSHMonitorImpact;
+  sshMonitorReview: Ticket;
+  sshMonitorApply: SSHMonitorPolicy;
   sshHistory: SSHHistory;
   sshIncident: SSHIncident;
   sshDetail: SSHDetail;
@@ -6473,6 +6503,10 @@ export const endpoints = {
   sshMountUsage: { method: "POST", path: "/api/v1/ssh/metrics/directories" }, // SSHMountReport
   sshMaintenanceImpact: { method: "POST", path: "/api/v1/ssh/inspection/impact" }, // SSHMaintenanceImpact
   sshMaintenanceWindows: { method: "GET", path: "/api/v1/ssh/maintenance/windows" }, // Array<SSHMaintenanceEntry>
+  sshMonitorPolicy: { method: "GET", path: "/api/v1/ssh/monitor/policy" }, // SSHMonitorPolicy
+  sshMonitorPreview: { method: "POST", path: "/api/v1/ssh/monitor/preview" }, // SSHMonitorImpact
+  sshMonitorReview: { method: "POST", path: "/api/v1/ssh/monitor/review" }, // Ticket
+  sshMonitorApply: { method: "POST", path: "/api/v1/ssh/monitor/apply" }, // SSHMonitorPolicy
   sshHistory: { method: "POST", path: "/api/v1/ssh/metrics/history" }, // SSHHistory
   sshIncident: { method: "POST", path: "/api/v1/ssh/incident" }, // SSHIncident
   sshDetail: { method: "POST", path: "/api/v1/ssh/detail" }, // SSHDetail

@@ -186,7 +186,8 @@
       "007_metric_history.sql",
       "008_mount_alerts.sql",
       "009_group_inspections.sql",
-      "010_metric_interface.sql"
+      "010_metric_interface.sql",
+      "011_monitor_policy.sql"
     ],
     "page": {
       "title": "SSH 接入",
