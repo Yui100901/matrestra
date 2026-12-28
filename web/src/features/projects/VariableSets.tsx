@@ -12,11 +12,11 @@ import { Panel, LoadState } from '../../ui'
 import { Values } from './Settings'
 import s from '../../patterns/Fields.module.css'
 
-type Props = Pick<Context, 'account' | 'client'> & { projectId: string }
+type Props = Pick<Context, 'account' | 'client'> & { projectId: string; initial?: boolean }
 
-export default function VariableSets({ client, account, projectId }: Props) {
+export default function VariableSets({ client, account, projectId, initial }: Props) {
   const { params, replaceQuery } = useNavigation()
-  const selected = params.get('variableSet') ?? ''
+  const selected = params.get('variableSet') ?? 'all'
   const query = useQuery(client, 'variableSets', { id: projectId })
   const [editing, edit] = useState<VariableSet | 'create'>()
   const { busy, error, run, clear } = useAction()
@@ -26,7 +26,8 @@ export default function VariableSets({ client, account, projectId }: Props) {
   })
   const data = query.data
   const bar = <div className={s.actions}>
-    <Button onClick={() => choose('')}>返回项目与环境变量</Button>
+    {!initial && <Button onClick={() => choose('')}>返回项目与环境变量</Button>}
+    {initial && selected !== 'all' && <Button onClick={() => choose('')}>全部集合</Button>}
     {data?.editable && <Button type="primary" onClick={() => edit('create')} icon={<PlusOutlined />}>新建变量集合</Button>}
   </div>
   if (!data) return <>{bar}<LoadState state={query.error ? 'error' : 'loading'} retry={query.reload} /></>

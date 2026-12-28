@@ -80,6 +80,7 @@ func deliverySavesConsole(t *testing.T, tag string) {
 	h.bus.Now = time.Now
 	h.set.ProjectID = ids[1]
 	old := h.seedArtifact(t, h.space, 31)
+	batch := h.seedArtifact(t, h.space, 44)
 	fresh := h.seedArtifactData(t, h.space, 0, []byte("release"))
 	r := router(func() bool { return true })
 	mountIdentity(ctx, r, h.s, h.Manager, nil)
@@ -104,7 +105,7 @@ func deliverySavesConsole(t *testing.T, tag string) {
 	defer srv.Close()
 	cmd := exec.CommandContext(ctx, "node", "tests/delivery-saves.mjs")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "TEST_DELIVERY_URL="+srv.URL, "TEST_DELIVERY_LOGIN="+operatorProof().Password, "TEST_DELIVERY_PROJECTS="+strings.Join(ids, ","), "TEST_DELIVERY_OLD="+old.ID, "TEST_DELIVERY_FRESH="+fresh.ID, "TEST_DELIVERY_INTERRUPTED="+interrupted.ID)
+	cmd.Env = append(os.Environ(), "TEST_DELIVERY_URL="+srv.URL, "TEST_DELIVERY_LOGIN="+operatorProof().Password, "TEST_DELIVERY_PROJECTS="+strings.Join(ids, ","), "TEST_DELIVERY_OLD="+old.ID, "TEST_DELIVERY_BATCH="+batch.ID, "TEST_DELIVERY_FRESH="+fresh.ID, "TEST_DELIVERY_INTERRUPTED="+interrupted.ID)
 	if data, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("delivery saves %s: %v\n%s", tag, err, data)
 	}

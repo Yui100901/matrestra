@@ -65,6 +65,7 @@ export default function ProductDefinitions({ client, projectId }: { client: Clie
           onChange={kind => edit({ ...draft, product:{ ...p, kind } })} /></div>
         <label className={s.field}>工作区相对路径<Input aria-label="产物路径" value={p.path} placeholder={p.kind === 'directory' ? 'dist' : 'bin/app'}
           onChange={e => edit({ ...draft, product:{ ...p, path:e.target.value } })} />
+          {p.kind === 'directory' && <span className={s.muted}>填 . 可归档整个工作区供后续构建使用，包含源码。请先排除密钥等敏感文件。</span>}
           {p.path && issue?.path && <span className={s.problem}>{issue.path}</span>}
         </label>
         <label className={s.field}>说明<Input maxLength={100} aria-label="产物说明" value={draft.description} placeholder="可选"

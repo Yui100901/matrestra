@@ -7,7 +7,7 @@ import { authenticatorCode } from './totp.mjs'
 import { areas } from '../src/features/delivery/job.ts'
 
 const { TEST_DELIVERY_URL: url, TEST_DELIVERY_LOGIN: password, TEST_DELIVERY_PROJECTS: projects,
-  TEST_DELIVERY_OLD: old, TEST_DELIVERY_FRESH: fresh, TEST_DELIVERY_INTERRUPTED: interrupted } = process.env
+  TEST_DELIVERY_OLD: old, TEST_DELIVERY_BATCH: batch, TEST_DELIVERY_FRESH: fresh, TEST_DELIVERY_INTERRUPTED: interrupted } = process.env
 assert.ok(url && new URL(url).hostname === '127.0.0.1' && password)
 const ids = projects.split(',')
 const browser = await launch()
@@ -159,9 +159,32 @@ async function deployAndPrune(page, project) {
   const base = url + '/console/delivery?project=' + project + '&panel='
   await page.goto(base + 'artifacts&artifact=' + fresh)
   await button(page, '核验原件').click()
-  await page.getByText(/30 天保留期/).waitFor()
+  await page.getByText(/原件仍在保留策略范围内/).waitFor()
   assert.equal(await button(page, '清理原件').count(), 0)
+  await button(page, '保留策略').click()
+  const policy = await settledDialog(page)
+  assert.equal(await field(policy, '保留天数').inputValue(), '30')
+  await field(policy, '保留成功构建数').fill('5')
+  const updated = await saveOnce(page, '保存策略', 'delivery/artifacts/retention/save')
+  assert.equal(updated.effective.maxBuilds, 5)
+  await policy.waitFor({ state: 'hidden' })
+  await page.getByText(/已保存保留策略/).waitFor()
   await page.goto(base + 'artifacts&artifact=' + old)
+  await button(page, '固定原件').click()
+  await button(page, '取消固定').waitFor()
+  await page.goto(base + 'outputs')
+  await button(page, '清理预览').click()
+  const cleanup = await settledDialog(page)
+  await cleanup.getByText('本页可清理 1 项，已保护 2 项').waitFor()
+  await cleanup.getByRole('checkbox', { name: '清理原件 ' + batch, exact: true }).check()
+  await button(cleanup, '清理所选（1）').click()
+  await acknowledge(page, '/delivery/artifacts/cleanup/review', { name: '确认清理所选原件' })
+  await page.getByText(/已清理 1 个原件/).waitFor()
+  await page.goto(base + 'artifacts&artifact=' + old)
+  await button(page, '取消固定').click()
+  await page.getByText('取消固定此原件？').waitFor()
+  await page.locator('.ant-popconfirm').getByRole('button', { name: '取消固定' }).click()
+  await button(page, '固定原件').waitFor()
   await button(page, '核验原件').click()
   await button(page, '清理原件').click()
   await cancelImpact(page, [old, 'SHA-256', '永久删除'])
@@ -202,7 +225,7 @@ async function deployAndPrune(page, project) {
 
 try {
   for (const [i, handle] of ['integrator', 'root'].entries()) {
-    const page = await browser.newPage({ viewport: { width: i ? 1366 : 320, height: 880 } })
+    const page = await browser.newPage({ viewport: { width: i ? 1366 : 1440, height: 900 } })
     page.setDefaultTimeout(20000)
     page.on('pageerror', err => errors.push(err.name))
     await api(page, url, 'login', { space: 'east', handle, password })

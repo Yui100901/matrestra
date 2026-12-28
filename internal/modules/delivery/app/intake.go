@@ -103,8 +103,8 @@ func (in *intake) receiver(ctx context.Context) runner.ProductReceiver {
 		if err := in.checkpoint(ctx, index == 0); err != nil {
 			return err
 		}
-		v := api.Artifact{ID: rand.Text(), ProjectID: r.ProjectID, BuildID: r.ID, Product: p, NodeID: r.NodeID, GraphID: r.GraphID, Version: r.Version, RunID: r.RunID, Step: r.Step,
-			Repository: r.Repository, Pins: b.Sources.Meta.Pins, InputDigest: r.InputDigest, Platform: platform}
+		v := api.Artifact{ID: rand.Text(), ProjectID: r.ProjectID, BuildID: r.ID, Product: p, Environment: b.Definition.Machine.Environment, NodeID: r.NodeID, GraphID: r.GraphID, Version: r.Version, RunID: r.RunID, Step: r.Step,
+			Repository: r.Repository, WorkspaceArtifact: r.WorkspaceArtifact, Pins: b.Sources.Meta.Pins, InputDigest: r.InputDigest, Platform: platform}
 		if v.Pins == nil {
 			v.Pins = []api.RepoPin{}
 		}

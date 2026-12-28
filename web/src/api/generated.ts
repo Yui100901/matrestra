@@ -1535,6 +1535,8 @@ export interface RepoPin {
   credentialVersion: number;
 }
 export interface Artifact {
+  workspaceArtifact?: string;
+  environment?: string;
   id: string;
   projectId: string;
   buildId: string;
@@ -1596,6 +1598,7 @@ export interface DeployApply {
   token: string;
 }
 export interface ArtifactPage {
+  kept?: Array<string>;
   items: Array<Artifact>;
   canPrune: boolean;
   more: boolean;
@@ -1614,6 +1617,8 @@ export interface ArtifactCheck {
 }
 export interface ArtifactEntry {
   valid: boolean;
+  workspaceArtifact?: string;
+  environment?: string;
   id: string;
   projectId: string;
   buildId: string;
@@ -1649,6 +1654,65 @@ export interface ArtifactApply {
   ref: ArtifactRef;
   token: string;
 }
+export interface RetentionValues {
+  maxBuilds: number;
+  maxDays: number;
+}
+export interface ArtifactRetentionPolicy {
+  projectId: string;
+  service: string;
+  environment: string;
+  values: RetentionValues;
+  inherited: RetentionValues;
+  effective: RetentionValues;
+  stamp: string;
+  editable: boolean;
+}
+export interface ArtifactRetentionScope {
+  projectId: string;
+  service: string;
+  environment: string;
+}
+export interface ArtifactRetentionChange {
+  projectId: string;
+  service: string;
+  environment: string;
+  values: RetentionValues;
+  stamp: string;
+}
+export interface ArtifactKeep {
+  projectId: string;
+  id: string;
+  keep: boolean;
+}
+export interface ArtifactCandidate {
+  id: string;
+  product: string;
+  buildId: string;
+  digest: string;
+  bytes: number;
+  createdAt: number;
+  rank: number;
+  reason: string;
+}
+export interface ArtifactCleanupPage {
+  items: Array<ArtifactCandidate>;
+  protected: number;
+  more: boolean;
+  next: number;
+}
+export interface ArtifactCleanupItem {
+  id: string;
+  digest: string;
+}
+export interface ArtifactSelection {
+  projectId: string;
+  items: Array<ArtifactCleanupItem>;
+}
+export interface ArtifactCleanupApply {
+  selection: ArtifactSelection;
+  token: string;
+}
 export interface BuildAliases {
   artifact?: string;
   secondary?: string;
@@ -1672,6 +1736,7 @@ export interface ProductProgress {
   product: string;
 }
 export interface BuildResult {
+  workspaceArtifact?: string;
   productNames?: Array<string>;
   aliases?: BuildAliases | null;
   progress?: ProductProgress | null;
@@ -2029,6 +2094,9 @@ export interface OpsTiming {
 export interface OpsSavedTarget {
   id: string;
   revision: number;
+  confirmed?: Array<string>;
+  confirmedAt?: number;
+  comparisonUnavailable?: boolean;
   name: string;
   tags: Array<string>;
   include: Array<string>;
@@ -2060,6 +2128,7 @@ export interface OpsSummary {
   due: number;
 }
 export interface OpsTick {
+  revision?: number;
   planId: string;
   name: string;
   due: number;
@@ -2241,6 +2310,7 @@ export interface OpsPreview {
   expiresAt: number;
 }
 export interface OpsChange {
+  savedTarget?: OpsRef | null;
   requestId?: string;
   action: string;
   definition: OpsDefinition;
@@ -2295,6 +2365,14 @@ export interface OpsPlanQuery {
   plan: OpsRef;
   before: number;
   id: string;
+}
+export interface OpsTickPage {
+  items: Array<OpsTick>;
+  more: boolean;
+}
+export interface OpsTickQuery {
+  plan: OpsRef;
+  before: number;
 }
 export interface LogCursor {
   token: string;
@@ -5115,6 +5193,32 @@ export interface ModuleStatus {
   settings: Array<string>;
   checks?: Array<ModuleCheck>;
 }
+export interface InstanceBackup {
+  id: string;
+  createdAt: number;
+  bytes: number;
+  files: number;
+  modules: number;
+}
+export interface InstanceBackups {
+  items: Array<InstanceBackup>;
+  skipped: number;
+}
+export interface InstanceBackupReview {
+  operation: string;
+  id?: string;
+  proof: Proof;
+}
+export interface InstanceBackupCreate {
+  ticket: string;
+}
+export interface InstanceBackupRef {
+  id: string;
+}
+export interface InstanceBackupDownload {
+  id: string;
+  ticket: string;
+}
 export interface ModuleConfiguration {
   code: string;
   count?: number | null;
@@ -5846,6 +5950,12 @@ export interface Requests {
   deliveryVerify: ArtifactRef;
   deliveryPruneReview: ArtifactReview;
   deliveryPrune: ArtifactApply;
+  artifactRetention: ArtifactRetentionScope;
+  artifactRetentionSave: ArtifactRetentionChange;
+  artifactKeep: ArtifactKeep;
+  artifactCleanup: ArtifactQuery;
+  artifactCleanupReview: ArtifactSelection;
+  artifactCleanupApply: ArtifactCleanupApply;
   deliveryBuilds: ProjectRef;
   deliveryBuildProducts: BuildProductQuery;
   deliveryTasks: TaskQuery;
@@ -5871,6 +5981,7 @@ export interface Requests {
   opsVersions: OpsRef;
   opsSchedulePreview: OpsTiming;
   opsList: undefined;
+  opsTasks: TaskQuery;
   opsTargetSave: OpsSavedTarget;
   opsHost: OpsHostQuery;
   opsHostReview: OpsHostCommand;
@@ -5885,6 +5996,7 @@ export interface Requests {
   opsApply: OpsApply;
   opsDetail: OpsRef;
   opsPlanRuns: OpsPlanQuery;
+  opsPlanTicks: OpsTickQuery;
   logRenew: LogCursor;
   logSources: undefined;
   logReview: LogReview;
@@ -6096,6 +6208,11 @@ export interface Requests {
   health: undefined;
   ready: undefined;
   modules: undefined;
+  instanceBackups: undefined;
+  instanceBackupReview: InstanceBackupReview;
+  instanceBackupCreate: InstanceBackupCreate;
+  instanceBackupVerify: InstanceBackupRef;
+  instanceBackupDownload: InstanceBackupDownload;
   previewModule: ModulePreview;
   applyModule: ModuleConfirm;
   setup: undefined;
@@ -6275,6 +6392,12 @@ export interface Responses {
   deliveryVerify: ArtifactEntry;
   deliveryPruneReview: Ticket;
   deliveryPrune: Done;
+  artifactRetention: ArtifactRetentionPolicy;
+  artifactRetentionSave: ArtifactRetentionPolicy;
+  artifactKeep: Done;
+  artifactCleanup: ArtifactCleanupPage;
+  artifactCleanupReview: Ticket;
+  artifactCleanupApply: Done;
   deliveryBuilds: BuildPage;
   deliveryBuildProducts: Array<BuildProductSet>;
   deliveryTasks: TaskPage;
@@ -6300,6 +6423,7 @@ export interface Responses {
   opsVersions: OpsVersionPage;
   opsSchedulePreview: OpsOccurrences;
   opsList: OpsPage;
+  opsTasks: TaskPage;
   opsTargetSave: OpsSavedTarget;
   opsHost: OpsHostPage;
   opsHostReview: Ticket;
@@ -6314,6 +6438,7 @@ export interface Responses {
   opsApply: OpsReceipt;
   opsDetail: OpsDetail;
   opsPlanRuns: OpsPlanPage;
+  opsPlanTicks: OpsTickPage;
   logRenew: Done;
   logSources: LogSources;
   logReview: Ticket;
@@ -6525,6 +6650,11 @@ export interface Responses {
   health: Health;
   ready: Health;
   modules: Array<ModuleStatus>;
+  instanceBackups: InstanceBackups;
+  instanceBackupReview: Ticket;
+  instanceBackupCreate: InstanceBackup;
+  instanceBackupVerify: InstanceBackup;
+  instanceBackupDownload: Blob;
   previewModule: ModuleImpact;
   applyModule: ModuleState;
   setup: SetupStatus;
@@ -6704,6 +6834,12 @@ export const endpoints = {
   deliveryVerify: { method: "POST", path: "/api/v1/delivery/artifacts/verify" }, // ArtifactEntry
   deliveryPruneReview: { method: "POST", path: "/api/v1/delivery/artifacts/review" }, // Ticket
   deliveryPrune: { method: "POST", path: "/api/v1/delivery/artifacts/prune" }, // Done
+  artifactRetention: { method: "POST", path: "/api/v1/delivery/artifacts/retention" }, // ArtifactRetentionPolicy
+  artifactRetentionSave: { method: "POST", path: "/api/v1/delivery/artifacts/retention/save" }, // ArtifactRetentionPolicy
+  artifactKeep: { method: "POST", path: "/api/v1/delivery/artifacts/keep" }, // Done
+  artifactCleanup: { method: "POST", path: "/api/v1/delivery/artifacts/cleanup" }, // ArtifactCleanupPage
+  artifactCleanupReview: { method: "POST", path: "/api/v1/delivery/artifacts/cleanup/review" }, // Ticket
+  artifactCleanupApply: { method: "POST", path: "/api/v1/delivery/artifacts/cleanup/apply" }, // Done
   deliveryBuilds: { method: "POST", path: "/api/v1/delivery/builds" }, // BuildPage
   deliveryBuildProducts: { method: "POST", path: "/api/v1/delivery/builds/products" }, // Array<BuildProductSet>
   deliveryTasks: { method: "POST", path: "/api/v1/delivery/tasks" }, // TaskPage
@@ -6729,6 +6865,7 @@ export const endpoints = {
   opsVersions: { method: "POST", path: "/api/v1/ops/versions" }, // OpsVersionPage
   opsSchedulePreview: { method: "POST", path: "/api/v1/ops/schedule-preview" }, // OpsOccurrences
   opsList: { method: "GET", path: "/api/v1/ops" }, // OpsPage
+  opsTasks: { method: "POST", path: "/api/v1/ops/tasks" }, // TaskPage
   opsTargetSave: { method: "POST", path: "/api/v1/ops/targets/save" }, // OpsSavedTarget
   opsHost: { method: "POST", path: "/api/v1/ops/host" }, // OpsHostPage
   opsHostReview: { method: "POST", path: "/api/v1/ops/host/review" }, // Ticket
@@ -6743,6 +6880,7 @@ export const endpoints = {
   opsApply: { method: "POST", path: "/api/v1/ops/apply" }, // OpsReceipt
   opsDetail: { method: "POST", path: "/api/v1/ops/detail" }, // OpsDetail
   opsPlanRuns: { method: "POST", path: "/api/v1/ops/plan-runs" }, // OpsPlanPage
+  opsPlanTicks: { method: "POST", path: "/api/v1/ops/plan-ticks" }, // OpsTickPage
   logRenew: { method: "POST", path: "/api/v1/logs/renew" }, // Done
   logSources: { method: "GET", path: "/api/v1/logs" }, // LogSources
   logReview: { method: "POST", path: "/api/v1/logs/review" }, // Ticket
@@ -6954,6 +7092,11 @@ export const endpoints = {
   health: { method: "GET", path: "/healthz" }, // Health
   ready: { method: "GET", path: "/readyz" }, // Health
   modules: { method: "GET", path: "/api/v1/modules" }, // Array<ModuleStatus>
+  instanceBackups: { method: "GET", path: "/api/v1/instance/backups" }, // InstanceBackups
+  instanceBackupReview: { method: "POST", path: "/api/v1/instance/backups/review" }, // Ticket
+  instanceBackupCreate: { method: "POST", path: "/api/v1/instance/backups/create" }, // InstanceBackup
+  instanceBackupVerify: { method: "POST", path: "/api/v1/instance/backups/verify" }, // InstanceBackup
+  instanceBackupDownload: { method: "POST", path: "/api/v1/instance/backups/download" }, // Blob
   previewModule: { method: "POST", path: "/api/v1/modules/{id}/preview" }, // ModuleImpact
   applyModule: { method: "POST", path: "/api/v1/modules/apply" }, // ModuleState
   setup: { method: "GET", path: "/api/v1/setup" }, // SetupStatus

@@ -1,0 +1,37 @@
+.layout {
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--gap);
+}
+.sections {
+  display: grid;
+  gap: 4px;
+  padding: 6px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.sections button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  text-align: left;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  cursor: pointer;
+}
+.sections button:hover { background: var(--subtle); }
+.sections button[aria-current] { background: var(--accent-soft); color: var(--accent); }
+.sections button > :first-child { font-size: 19px; }
+.sections small { display: block; color: var(--muted); margin-top: 3px; }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .sections { display: flex; flex-wrap: wrap; }
+  .sections button { gap: 6px; padding: 8px; }
+  .sections small { display: none; }
+}

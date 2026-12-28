@@ -5,6 +5,7 @@ import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import type { Project } from '../../api/generated'
 import { LoadState, PageHeader } from '../../ui'
 import ProjectEditor from './ProjectEditor'
+import { initialSections } from './initialSections'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import NextStep from '../../patterns/NextStep'
 import { useAction } from '../../patterns/useAction'
@@ -34,6 +35,8 @@ export default function ProjectCollection({ client, account, deleted = false }: 
   const canCreate = account.permissions.includes('projects.create')
   const starting = canCreate && !!back && params.getAll('create').length === 1 && params.get('create') === '1'
   const section = requestedSection(params)
+  const allowSetup = canRead && !back && !section &&
+    initialSections(links.some(v => v.id === 'delivery'), point => account.scoped.includes(point)).length > 0
   const invalid = !deleted && (params.has('project') || section === '')
   const [layout, display] = useState(preferred)
   const [edit, setEdit] = useState<Project | 'create' | undefined>(() => starting ? 'create' : undefined)
@@ -66,9 +69,10 @@ export default function ProjectCollection({ client, account, deleted = false }: 
 
   function refresh() { action.clear(); list.reload(); void grants.reload() }
   function filter(next: Partial<typeof query>) { search(q => ({ ...q, offset: 0, ...next })) }
-  function open(p: Project) {
+  function open(p: Project, setup = false) {
     const q = new URLSearchParams({ project: p.id })
-    if (section) { q.set('tab', 'delivery'); q.set('panel', section) }
+    if (setup) q.set('tab', 'initial')
+    else if (section) { q.set('tab', 'delivery'); q.set('panel', section) }
     if (back) q.set('from', back.id)
     navigate('/console/projects?' + q)
   }
@@ -76,12 +80,12 @@ export default function ProjectCollection({ client, account, deleted = false }: 
     action.clear()
     setEdit(next)
   }
-  function saved(p: Project) {
+  function saved(p: Project, setup = false) {
     // Release the modal's leave guard before opening the newly saved project.
     flushSync(() => setEdit(undefined))
     setReview(undefined)
     if (p.retired && workspace.project === p.id) workspace.project = null
-    if (edit === 'create' && canRead) { open(p); return }
+    if (edit === 'create' && canRead) { open(p, setup && allowSetup); return }
     announce(p.retired ? '已删除项目，共享资源已保留' : p.name + ' 已保存 · 修订 ' + p.revision)
     refresh()
   }
@@ -135,7 +139,7 @@ export default function ProjectCollection({ client, account, deleted = false }: 
           <NextStep kind="readonly" message="请联系管理员分配可读项目，或申请创建项目权限。" />)}
     </>}
     {edit && <ProjectEditor client={client} project={edit === 'create' ? undefined : edit}
-      canRead={canRead} saved={saved} close={() => setEdit(undefined)} reload={refresh} />}
+      allowSetup={allowSetup} canRead={canRead} saved={saved} close={() => setEdit(undefined)} reload={refresh} />}
     {review && <ProjectReview client={client} project={review.project} review={review}
       close={() => setReview(undefined)} saved={saved} />}
   </div>

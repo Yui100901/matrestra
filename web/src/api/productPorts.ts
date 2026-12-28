@@ -25,11 +25,15 @@ export function productIssues(products: BuildProduct[]): Conflict[] {
     issues[a]![field] ??= '与第 ' + (b + 1) + ' 项' + reason
     issues[b]![field] ??= '与第 ' + (a + 1) + ' 项' + reason
   }
-  for (const [i, { name, path }] of products.entries()) {
+  for (const [i, { name, path, kind }] of products.entries()) {
     const prev = names.get(name)
     if (!/^[a-z][a-z0-9_]{0,39}$/.test(name)) issues[i]!.name = '以小写字母开头，只能使用小写字母、数字和下划线，最多 40 个字符。'
     else if (prev != null) pair(prev, i, 'name', '重名，请使用不同名称。')
     else names.set(name, i)
+    if (path === '.' && kind === 'directory') {
+      if (products.length !== 1) issues[i]!.path = '归档整个工作区时，只能配置这一项目录。'
+      continue
+    }
     if (!relative(path)) issues[i]!.path = '请填写工作区内的相对路径，使用 / 分隔，不可包含上级目录或 Git 内部目录。'
     else paths.push({ path: path.toLowerCase() + '/', row: i })
   }
