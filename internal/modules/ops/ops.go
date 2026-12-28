@@ -16,6 +16,6 @@ var files embed.FS
 //go:embed page.json
 var page []byte
 
-var Bundle = module.Bundle{Manifest: manifest, Migrations: files, Page: page,
+var Bundle = module.Bundle{Space: &spaceHooks, Manifest: manifest, Migrations: files, Page: page,
 	Objects: &module.ObjectProvider{ScopeOnly: true, Read: "ops.read", Source: "nodes"},
 }

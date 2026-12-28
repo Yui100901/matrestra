@@ -182,7 +182,10 @@ func (s *Service) execute(ctx context.Context, j work.Job) (work.Command, error)
 			if err != nil {
 				return err
 			}
-			return s.Bus.Admit(gctx, j, func(ctx context.Context, tx *sql.Tx) error {
+			return s.Bus.RecordResult(gctx, j, func(ctx context.Context, tx *sql.Tx, stopped bool) error {
+				if stopped {
+					return s.stoppedResult(ctx, tx, j, i, v)
+				}
 				live, err := current(ctx, tx, j)
 				if err != nil {
 					return err
@@ -207,6 +210,13 @@ func (s *Service) execute(ctx context.Context, j work.Job) (work.Command, error)
 		return nil, err
 	}
 	return func(ctx context.Context, tx *sql.Tx) error {
+		if stopped, err := s.Bus.ReceiptOnly(ctx, tx, j); stopped {
+			// Finish already holds the exact original lease. Its stopped
+			// generation can only acknowledge the results saved above.
+			return nil
+		} else if err != nil {
+			return err
+		}
 		live, err := current(ctx, tx, j)
 		if err != nil {
 			return err

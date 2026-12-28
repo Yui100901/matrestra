@@ -218,6 +218,11 @@ func (s *Service) step(ctx context.Context, j work.Job) (work.Command, error) {
 		if err != nil {
 			return err
 		}
+		if stopped, err := s.Bus.ReceiptOnly(ctx, tx, j); err != nil {
+			return err
+		} else if stopped {
+			return s.stoppedResult(ctx, tx, j, &x, p, result)
+		}
 		if x.Status != "running" && x.Status != "review" {
 			return nil
 		}
