@@ -121,6 +121,9 @@ func (b *Bus) Change(ctx context.Context, t Trace, action string, apply Command,
 		if err := b.running(ctx, tx); err != nil {
 			return err
 		}
+		if err := b.RequireSpace(ctx, tx, t.Space); err != nil {
+			return err
+		}
 		if err := apply(ctx, tx); err != nil {
 			return err
 		}

@@ -103,7 +103,8 @@ func (b *Bus) Reconcile(ctx context.Context, item Pending, confirmed bool) error
 				return ErrReview
 			}
 			err := tx.QueryRowContext(ctx, `SELECT space_id,id,cause FROM module_requests r
-    JOIN module_states s ON r.module=s.module WHERE r.id=? AND s.state='draining'
+    JOIN module_states s ON r.module=s.module WHERE r.id=? AND (s.state='draining'
+     OR EXISTS (SELECT 1 FROM platform_space_states x WHERE x.space_id=r.space_id AND x.state='draining'))
      AND r.received_at IS NULL AND r.abandoned_at IS NULL`, item.ID).Scan(&t.Space, &t.Target, &t.Cause)
 			if err != nil {
 				return ErrReview

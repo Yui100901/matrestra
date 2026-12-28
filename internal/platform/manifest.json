@@ -2,12 +2,12 @@
   "id": "platform",
   "permissions": [
     {"id":"platform.modules","label":"管理模块","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":["platform_admin"],"requires":[]},
-    {"id":"platform.spaces","label":"创建与重命名空间","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":["platform_admin"],"requires":[]},
+    {"id":"platform.spaces","label":"管理空间与归档恢复","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":["platform_admin"],"requires":[]},
     {"id":"platform.audit","label":"查看本空间审计","version":1,"risk":"normal","scope":"space","policy":"ordinary","duties":["audit_viewer"],"requires":[]}
   ],
   "requires": [],
   "provides": ["health", "lifecycle"],
-  "tables": ["platform_instance", "platform_migrations", "module_states", "jobs", "outbox", "inbox", "audit_records", "schedules", "module_plans", "module_requests", "module_archives", "platform_host_roles"],
+  "tables": ["platform_instance", "platform_migrations", "module_states", "jobs", "outbox", "inbox", "audit_records", "schedules", "module_plans", "module_requests", "module_archives", "platform_host_roles", "platform_space_states"],
   "ports": ["http"],
   "settings": ["data", "listen", "key_file"]
 }

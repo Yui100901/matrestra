@@ -99,6 +99,9 @@ func (s *Service) initializeSpace(ctx context.Context, tx *sql.Tx, a identity, g
 	if n, err := res.RowsAffected(); err != nil || n != 1 {
 		return ErrConflict
 	}
+	if _, err = tx.ExecContext(ctx, "UPDATE iam_setup SET primary_space=? WHERE singleton=1 AND primary_space IS NULL", space.ID); err != nil {
+		return err
+	}
 	if err := insertMember(ctx, tx, a.space.ID, a.principal, a.member); err != nil {
 		return err
 	}

@@ -35,6 +35,7 @@ type Job struct {
 	ID, Holder string
 	Generation int64
 	Attempts   int
+	stopped    bool
 }
 
 func (b *Bus) Enqueue(ctx context.Context, tx *sql.Tx, t Trace, s Spec, due time.Time) (string, error) {
@@ -45,6 +46,9 @@ func (b *Bus) Enqueue(ctx context.Context, tx *sql.Tx, t Trace, s Spec, due time
 		return "", err
 	}
 	if err := b.gate(ctx, tx, s.Module); err != nil {
+		return "", err
+	}
+	if err := b.RequireSpace(ctx, tx, t.Space); err != nil {
 		return "", err
 	}
 	var n int
@@ -80,13 +84,13 @@ func (b *Bus) Submit(ctx context.Context, t Trace, s Spec) (string, error) {
 	return id, nil
 }
 
-const jobFields = `id,module,kind,space_id,actor,subject,target,cause,priority,recovery,holder,generation,attempts`
+const jobFields = `id,module,kind,space_id,actor,subject,target,cause,priority,recovery,holder,generation,attempts,stopped`
 
 type scanner interface{ Scan(...any) error }
 
 func readJob(row scanner) (Job, error) {
 	var j Job
-	err := row.Scan(&j.ID, &j.Module, &j.Kind, &j.Space, &j.Actor, &j.Subject, &j.Target, &j.Cause, &j.Priority, &j.Recovery, &j.Holder, &j.Generation, &j.Attempts)
+	err := row.Scan(&j.ID, &j.Module, &j.Kind, &j.Space, &j.Actor, &j.Subject, &j.Target, &j.Cause, &j.Priority, &j.Recovery, &j.Holder, &j.Generation, &j.Attempts, &j.stopped)
 	return j, err
 }
 
@@ -121,7 +125,7 @@ func (b *Bus) fail(ctx context.Context, tx *sql.Tx, j Job, now time.Time, lost b
 	if j.Recovery == Query {
 		next = "verify"
 	}
-	if j.Recovery == Retry && j.Attempts < b.MaxAttempts {
+	if !j.stopped && j.Recovery == Retry && j.Attempts < b.MaxAttempts {
 		// Losing an in-flight lease during drain cannot open a new admission.
 		if err := b.gate(ctx, tx, j.Module); err == nil {
 			next = "queued"
@@ -157,7 +161,9 @@ func (b *Bus) Claim(ctx context.Context, holder string, ttl time.Duration) (Job,
 			return err
 		}
 		j, err := readJob(tx.QueryRowContext(ctx, "SELECT "+jobFields+` FROM jobs
-   WHERE state='queued' AND due_at<=? AND NOT EXISTS
+   WHERE state='queued' AND stopped=0 AND due_at<=?
+   AND NOT EXISTS (SELECT 1 FROM platform_space_states x WHERE x.space_id=jobs.space_id AND x.state!='active')
+   AND NOT EXISTS
    (SELECT 1 FROM module_states s WHERE s.module=jobs.module AND s.state!='enabled')
    ORDER BY priority DESC,due_at,created_at,id LIMIT 1`, now.UnixMilli()))
 		if errors.Is(err, sql.ErrNoRows) {
@@ -201,6 +207,9 @@ func (b *Bus) withLease(ctx context.Context, lease Job, fn func(context.Context,
 		if err != nil {
 			return err
 		}
+		if j.Trace != lease.Trace || j.Spec != lease.Spec {
+			return ErrLease
+		}
 		return fn(ctx, tx, j)
 	})
 }
@@ -224,6 +233,9 @@ func (b *Bus) Renew(ctx context.Context, j Job, ttl time.Duration) error {
 		return ErrInvalid
 	}
 	return b.withLease(ctx, j, func(ctx context.Context, tx *sql.Tx, current Job) error {
+		if current.stopped {
+			return ErrLease
+		}
 		now := b.Now()
 		return updated(tx.ExecContext(ctx, "UPDATE jobs SET lease_until=? WHERE id=? AND lease_until>?", now.Add(ttl).UnixMilli(), current.ID, now.UnixMilli()))
 	})

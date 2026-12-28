@@ -10,7 +10,7 @@ import (
 // Both checks are required: a lease can expire during the call.
 func (b *Bus) Admit(ctx context.Context, lease Job, prepare Command) error {
 	return b.withLease(ctx, lease, func(ctx context.Context, tx *sql.Tx, j Job) error {
-		if j.Module != lease.Module || j.Kind != lease.Kind || j.Space != lease.Space || j.Target != lease.Target || j.Subject != lease.Subject || j.Actor != lease.Actor || j.Cause != lease.Cause {
+		if j.stopped {
 			return ErrLease
 		}
 		if err := b.Require(ctx, tx, j.Module); err != nil {
