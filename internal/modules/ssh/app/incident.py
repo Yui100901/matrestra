@@ -34,17 +34,39 @@ def processes():
     return result
 
 
-def unit(pid):
+def identify(cgroup):
+    # Accept complete Docker IDs only. Neither "docker.service" nor a
+    # process name or a published port identifies a container.
+    ids = set(re.findall(r"/(?:docker/|docker-)([a-f0-9]{64})(?:\.scope)?(?=/|\n|$)", cgroup))
+    if ids:
+        return "", next(iter(ids)) if len(ids) == 1 else ""
+    units = re.findall(r"/([\w.@-]{1,100}\.service)(?=/|\n|$)", cgroup, re.ASCII)
+    return (units[-1] if units else ""), ""
+
+
+def runtime(pid, stamp, owners):
+    root = "/proc/" + str(pid)
     try:
-        with open("/proc/" + str(pid) + "/cgroup", "rb") as f:
+        with open(root + "/cgroup", "rb") as f:
             cgroup = f.read(8192).decode(errors="replace")
-        units = re.findall(r"/([\w.@-]{1,100}\.service)(?=/|\n|$)", cgroup, re.ASCII)
-        return units[-1] if units else ""
     except OSError:
-        return ""
+        cgroup = ""
+    # A process may have exited and its PID may have been reused between
+    # the CPU sample, fd scan and cgroup read.
+    try:
+        with open(root + "/stat", "rb") as f:
+            raw = f.read(8192)
+        if raw[raw.rfind(b")") + 2:].split()[19] != stamp:
+            return None
+    except (OSError, IndexError):
+        return None
+    unit, container = identify(cgroup)
+    if owners is not None and container:
+        owners[pid] = container
+    return unit
 
 
-def sockets(sample):
+def sockets(sample, containers):
     rows = []
     for protocol in ("tcp", "tcp6", "udp", "udp6"):
         try:
@@ -80,8 +102,10 @@ def sockets(sample):
                     name = os.readlink(fd.path)
                     if name.startswith("socket:[") and name[8:-1] in missing:
                         inode = name[8:-1]
-                        missing.remove(inode)
-                        owners[inode] = dict(pid=pid, process=proc[2], unit=unit(pid))
+                        unit = runtime(pid, proc[0], containers)
+                        if unit is not None:
+                            missing.remove(inode)
+                            owners[inode] = dict(pid=pid, process=proc[2], unit=unit)
         except OSError:
             pass
     if missing:
@@ -90,7 +114,7 @@ def sockets(sample):
                   key=lambda row: (row["port"], row["protocol"]))
 
 
-def snapshot():
+def snapshot(docker=False):
     ticks = os.sysconf("SC_CLK_TCK")
     start = time.monotonic()
     before = processes()
@@ -104,13 +128,18 @@ def snapshot():
             continue
         items.append(dict(pid=pid, name=name, rss=rss, cpu=round((used-prev[1])*100/ticks/elapsed, 2)))
 
+    owners = {} if docker else None
     def top(key):
-        return [dict(proc, unit=unit(proc["pid"])) for proc in
-                sorted(items, key=lambda v: v[key], reverse=True)[:20]]
+        records = []
+        for proc in sorted(items, key=lambda v: v[key], reverse=True)[:20]:
+            pid = proc["pid"]
+            unit = runtime(pid, after[pid][0], owners)
+            records.append(dict(proc, unit=unit or ""))
+        return records
 
-    ports = sockets(after)
+    ports = sockets(after, owners)
     return dict(cpu=top("cpu"), memory=top("rss"), ports=ports, intervalMs=round(elapsed*1000),
-                notes=sorted(notes))
+                owners=owners, notes=sorted(notes))
 
 
 def measure(root):
@@ -137,4 +166,7 @@ def measure(root):
 
 if __name__ == "__main__":
     roots = json.loads(sys.stdin.buffer.readline(4096))
-    print(json.dumps([measure(path) for path in roots] if roots else snapshot()))
+    if roots == {"containers": True}:
+        print(json.dumps(snapshot(True)))
+    else:
+        print(json.dumps([measure(path) for path in roots] if roots else snapshot()))
