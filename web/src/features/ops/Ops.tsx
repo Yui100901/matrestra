@@ -183,7 +183,8 @@ export default function Ops({ account, client }: Context) {
   const split = draft && batches.every(n => Number.isInteger(n) && n > 0 && n <= 8) && batches.reduce((a, b) => a + b, 0) === draft.nodes.length
   const samePath = !baseline || draft?.kind === 'write' && draft.path === baseline.path && draft.nodes.every(id => baseline.hashes.has(id))
   const valid = samePath && (draft?.kind !== 'write' || validContent(draft.content)) && draft?.name.trim() && split && draft.nodes.length <= 32 && (!draft.snapshotId || matches) &&
-    draft.threshold <= draft.nodes.length && (!['read', 'write'].includes(draft.kind) || draft.path) && (!draft.missed || !!timing.data?.starts.length)
+    draft.threshold <= draft.nodes.length && (draft.kind !== 'command' || !!draft.command) &&
+    (!['read', 'write'].includes(draft.kind) || draft.path) && (!draft.missed || !!timing.data?.starts.length)
   const scheduled = draft?.id && list.data?.plans.find(p => p.definition.id === draft.id)?.definition.cron
   const saveLabel = draft?.missed ? (scheduled ? '更新定时计划' : '保存并启用定时计划') : scheduled ? '保存并停用定时计划' : '保存方案'
   async function submit(plan: OpsPreview, token?: string) {
@@ -315,6 +316,7 @@ export default function Ops({ account, client }: Context) {
     {preflight && <Alert type="warning" title={preflight} closable={{onClose: () => failedCheck('')}} />}
     {notice && <Alert type="success" showIcon title={notice} />}
     {draft && list.data ? <Panel title="目标与批次">
+      {initialRun && <PageLink to="ops" params={{ run: initialRun }} label="查看来源任务" newTab />}
       {choosing && canGroup ? <div className={s.stack}>
         <strong>{actions[draft.kind]} · {draft.missed ? '定时' : '手动'}</strong>
         <GroupSource servers={nodes.data ?? []} initialGroup={group || undefined} client={client} draft={draft} adopt={(snapshotId, value) => {
@@ -421,7 +423,10 @@ export default function Ops({ account, client }: Context) {
             {detail.definition.kind === 'read' && detail.summary.status !== 'running' && <FileComparison key={detail.summary.id + '/files'} data={detail}
               prepare={canSelect && kinds.includes('write') ? (ids, content, source) => start({ ...fresh('write'), nodes: ids, content,
                 name: '配置分发 · ' + source.path.slice(-30), path: source.path, batches: splitHosts(ids.length) }, source) : undefined} />}
-            <BatchResults key={detail.summary.id} data={detail} render={result} />
+            <BatchResults key={detail.summary.id} data={detail} render={result} client={client}
+              servers={nodes.data ?? []} disabled={busy || !!review || missingReceipt}
+              begin={canSelect && kinds.includes('command') ? ids => start({ ...fresh(), nodes: ids, command: '',
+                name: '核对异常 · ' + ids.length + ' 台服务器', batches: splitHosts(ids.length) }) : undefined} />
             {paused && list.data && !current && <div className={s.note}>当前方案不可见。请刷新进度并核对权限，旧运行仍会保持暂停。</div>}
             {stalePause && !detail.summary.unconfirmed && !detail.results.some(v => v.status === 'inflight' || v.status === 'unknown') && <div className={s.stack} inert={busy}>
               <div className={s.note}>方案已换版，本次运行无法继续或重试。{current.cron && '旧运行结束前，同一方案的定时任务仍会跳过。'}</div>
