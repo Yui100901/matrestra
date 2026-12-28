@@ -37,6 +37,17 @@ try {
       assert.ok(result.echo.length > 0)
       assert.ok(!JSON.stringify(result).includes('fixture-hidden'))
       assert.ok(!JSON.stringify(result).includes('not-public'))
+      assert.deepEqual(result.busy.map(v => v.node), ids)
+      // Stop only the queued peer. The active machine keeps running and the
+      // peer becomes available for an independent reviewed command.
+      const peerPane = text(session, '异地机房').locator('..')
+      await button(peerPane, '停止本机').click()
+      await session.getByText(/1 台可单独续发/).waitFor()
+      assert.equal(await field(session, '广播命令').count(), 0)
+      await button(session, '异地机房 · ' + second.slice(0, 6)).click()
+      await field(session, '单台命令输入').fill('kernel')
+      assert.equal(await button(session,'预检单台命令').isEnabled(), true)
+      await button(session, '全部目标（2）').click()
       await button(session, '停止全部').click()
       await text(session, '已停止').first().waitFor()
       await field(session, '广播命令').waitFor()
