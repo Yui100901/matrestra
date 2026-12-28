@@ -14,6 +14,7 @@ import { PageLink } from '../../patterns/Navigation'
 import { Review } from '../../patterns/Review'
 import { acceptable, channels, requestKey } from './model'
 import { Parameters, PinnedInputs } from './Ports'
+import PresetRuleImport from './PresetRuleImport'
 import s from '../../patterns/Fields.module.css'
 
 const emptyProject = (): ProjectUse => ({
@@ -138,6 +139,8 @@ export default function Rules({ client, base, entries, data, reload, editing, ma
       </div>
       {!!allowed.length && <span>只显示已发布入口允许的触发方式。要增加来源，请修改开始节点并重新发布。</span>}
     </div>}
+    {project && !draft && manage && base.actions.includes('engine.run') && allowed.some(v => v.source === 'UPSTREAM') &&
+      <PresetRuleImport client={client} project={project} base={base} reload={reload} />}
     {!allowed.length && <span className={s.muted}>当前版本没有开放自动化来源。请在画布的开始节点选择定时、上游完成或执行图调用等来源，保存并发布。</span>}
     {error && <Alert type="error" showIcon title={error} />}
     {draft && v && <div className={s.note} inert={busy}><div className={s.stack}>

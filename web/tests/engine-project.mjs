@@ -4,7 +4,7 @@ import { fragment } from '../src/features/delivery/templates.ts'
 import { flowTemplate, initialFlow } from '../src/features/delivery/flowTemplate.ts'
 import { deliveryInput, fromEntry, projectPlan, resolvedDelivery, resourceSelections } from '../src/features/engine/projectPlan.ts'
 import { append, addition, delay } from '../src/features/engine/model.ts'
-import { asTemplate, duplicateNode, extract } from '../src/features/engine/fragments.ts'
+import { asTemplate, duplicateNode, extract, presetSelection } from '../src/features/engine/fragments.ts'
 import { selectBinding, templatePlan, templateReady } from '../src/features/engine/templatePlan.ts'
 import { compatibleVariables, pinVariables, runVariables } from '../src/features/engine/variables.ts'
 import { defaultDockerfile, dockerInputs, imageFromArtifact, imagePlan, validBuildPaths, withImage } from '../src/features/engine/dockerSteps.ts'
@@ -414,6 +414,36 @@ test('copying an entry or a project preset keeps activation and revisions isolat
   assert.equal(copy.draft.nodes.length, original.nodes.length + 1)
   assert.notEqual(copy.id, original.nodes[0].id)
   assert.deepEqual(copy.draft.edges, original.edges)
+})
+
+test('a library selection follows complete paths, preserving pins and rejecting external inputs and private bindings', () => {
+  const original = addition()
+  original.nodes[0].sources = ['MANUAL']
+  const draft = append(original, delay())
+  const catalog = draft.nodes.map(({ type, version }) => ({ type, version }))
+  const inspect = () => presetSelection(draft, ['start'], catalog)
+  const { draft: path } = inspect()
+  assert.deepEqual(path, asTemplate(original))
+  assert.deepEqual(draft.nodes[0].sources, ['MANUAL'])
+  assert.ok(presetSelection(draft, [], catalog).error)
+  assert.ok(presetSelection(draft, ['start', 'start'], catalog).error)
+  draft.edges.push({ from: 'delay', to: 'end' })
+  assert.match(inspect().error, /共享/)
+  draft.edges.pop()
+  draft.nodes[1].inputs.push({ name: 'invalid', from: 'delay', port: 'x' })
+  assert.match(inspect().error, /共享/)
+  draft.nodes[1].inputs.pop()
+  draft.nodes[0].environment = [{ kind: 'set' }]
+  assert.match(inspect().error, /环境来源/)
+  delete draft.nodes[0].environment
+  draft.nodes[1].buildArgs = [{ name: 'a' }]
+  assert.match(inspect().error, /构建参数/)
+  delete draft.nodes[1].buildArgs
+  draft.nodes[0].parameters[0].setting = { id: 'locked' }
+  assert.match(inspect().error, /变量集合/)
+  delete draft.nodes[0].parameters[0].setting
+  catalog[1].inputs = [{ name: 'right', kind: 'credential' }]
+  assert.match(inspect().error, /凭据/)
 })
 
 test('extract a continuous selection with typed inputs and named outputs intact', () => {

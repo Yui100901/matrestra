@@ -100,10 +100,14 @@ export default function CrossProjectTemplate({ client, project, catalog, name, d
   const [preview, display] = useState<{ plan: GraphTemplatePlan; result: GraphTemplatePreview }>()
   const projects = useQuery(client, 'projectSearch', { keyword, offset: 0, limit: 100 }, !unavailable)
   const all = useRead(client, 'graphList', !unavailable)
-  const graphs = source && source.id !== target.projectId ? all.data?.filter(v => v.projectId === source.id) ?? [] : []
-  const selected = graphs.find(g => g.id === chain)
+  const presets = useQuery(client, 'flowPresets', { id: source?.id ?? '' }, !!source && !unavailable)
+  const graphs = source && source.id !== target.projectId ? [
+    ...(all.data?.filter(v => v.projectId === source.id) ?? []).map(g => ({ ...g, key: g.id, preset: false })),
+    ...(presets.data ?? []).map(p => ({ ...p, key: 'preset:' + p.id, latest: 0, preset: true })),
+  ] : []
+  const selected = graphs.find(g => g.key === chain)
   const query = { source: { projectId: source?.id ?? '', id: selected?.id ?? '', revision: selected?.revision ?? 0,
-    latest: selected?.latest ?? 0 }, target }
+    latest: selected?.latest ?? 0, ...(selected?.preset && { preset: true }) }, target }
   const entries = useQuery(client, 'graphTemplateEntries', query, !!selected && !unavailable)
   const current = entries.data?.find(v => v.index === entry)
   const plan = templatePlan(query, current, values)
@@ -111,7 +115,7 @@ export default function CrossProjectTemplate({ client, project, catalog, name, d
   const ready = !!result && templateReady(draft, result)
   const pending = busy || action.busy
   const disabled = !plan || unavailable || pending || !!result && (!ready || !!action.error)
-  const error = action.error || entries.error || projects.error || all.error
+  const error = action.error || entries.error || projects.error || all.error || presets.error
 
   function reset(index?: number) {
     action.clear()
@@ -169,9 +173,9 @@ export default function CrossProjectTemplate({ client, project, catalog, name, d
                 <span className={s.muted}>目前仅筛选前 {projects.data.items.length} 个项目，请输入名称缩小范围。</span>}
             </div>
             <div className={s.field}>来源执行链或预设
-              <Select aria-label="来源执行链或预设" disabled={!source || pending} placeholder="选择已保存草稿"
-                showSearch={{ optionFilterProp: 'label' }} options={graphs.map(g => ({ value: g.id, label: g.name + ' · 草稿修订 ' + g.revision }))}
-                value={selected?.id} onChange={id => { choose(id); reset() }} />
+              <Select aria-label="来源执行链或预设" disabled={!source || pending} placeholder="选择已保存的草稿或预设"
+                showSearch={{ optionFilterProp: 'label' }} options={graphs.map(g => ({ value: g.key, label: g.name + (g.preset ? ' · 预设修订 ' : ' · 草稿修订 ') + g.revision }))}
+                value={selected?.key} onChange={id => { choose(id); reset() }} />
             </div>
           </div>
           {selected && <div className={s.field}>来源入口

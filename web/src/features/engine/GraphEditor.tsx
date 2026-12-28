@@ -244,6 +244,7 @@ export default function GraphEditor({ context, initialRecord, catalog, create, f
           addFlow={!empty ? addFlow : undefined}
           target={{ projectId: project.id, id: base.id, revision: base.revision, latest: base.latest }}
           unavailable={dirty || !!conflict || !base.id}
+          ruleSource={base.actions.includes('engine.rules') && !!base.latest && base.versions[0]?.revision === base.revision}
           appended={(summary, added) => {
             const updated = { ...base, ...summary, replaced: undefined, draft: {
               nodes: [...draft.nodes, ...added.nodes], edges: [...draft.edges, ...added.edges],
