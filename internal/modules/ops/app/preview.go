@@ -121,6 +121,9 @@ func (s *Service) freeze(ctx context.Context, tx *sql.Tx, a access.Subject, ch a
 		f.Targets = append(f.Targets, v)
 		f.Hosts = append(f.Hosts, t)
 	}
+	if err := s.bindFileSource(ctx, tx, grants, &f); err != nil {
+		return f, err
+	}
 	return f, nil
 }
 
@@ -152,6 +155,7 @@ func same(f, live snapshot) bool {
 		live.Targets[i].Changed = f.Targets[i].Changed
 		if live.Change.Action == "resolve" {
 			live.Targets[i].RestoreDigest = f.Targets[i].RestoreDigest
+			live.Targets[i].SourceDigest = f.Targets[i].SourceDigest
 		}
 	}
 	return reflect.DeepEqual(f, live)
@@ -191,6 +195,9 @@ func (s *Service) validate(ctx context.Context, tx *sql.Tx, f snapshot) error {
 
 func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, ch api.OpsChange) (confirmation, error) {
 	var p confirmation
+	if ch.FileSource != nil && ch.Action != "run" && ch.Action != "resume" && ch.Action != "retry" {
+		return p, access.ErrInvalid
+	}
 	if ch.SavedTarget != nil {
 		if err := s.matchTarget(ctx, tx, a, ch); err != nil {
 			return p, err
@@ -269,6 +276,11 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, ch 
 		case "retire":
 			return s.retirement(ctx, tx, a, r, ch)
 		case "resume", "retry":
+			if ch.Action == "retry" && r.Frozen.Change.Definition.Kind == "write" ||
+				ch.FileSource != nil && !reflect.DeepEqual(ch.FileSource, r.Frozen.Change.FileSource) {
+				return p, access.ErrConflict
+			}
+			ch.FileSource = r.Frozen.Change.FileSource
 			if ch.Node != "" || ch.Outcome != "" || ch.Evidence != "" || r.Summary.Unconfirmed != 0 {
 				return p, access.ErrConflict
 			}
@@ -335,6 +347,9 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, ch 
 	if ch.Definition.Cron != "" {
 		points = append(points, "ops.schedule")
 	}
+	if ch.FileSource != nil && sourceKind(ch.FileSource.Mode) != ch.Definition.Kind {
+		points = append(points, domain.Point(sourceKind(ch.FileSource.Mode)))
+	}
 	if ch.Action == "resolve" {
 		points = append(points, "ops.reconcile")
 	}
@@ -369,18 +384,18 @@ func (s *Service) Preview(ctx context.Context, ch api.OpsChange) (api.OpsPreview
 			limit := min(base+domain.MaxConcurrent, len(f.Hosts))
 			group, gctx := errgroup.WithContext(ctx)
 			for i := base; i < limit; i++ {
-				target := f.Hosts[i]
 				group.Go(func() error {
 					bounded, cancel := context.WithTimeout(gctx, 10*time.Second)
 					defer cancel()
-					v, err := s.Invoke(bounded, Call{Actor: f.Actor, Target: target, Definition: f.Change.Definition, Policy: f.Policies[target.Binding.NodeID], Check: true, RestoreDigest: f.Targets[i].RestoreDigest}, func(ctx context.Context, tx *sql.Tx) error { return s.validate(ctx, tx, f) })
+					request := f.call(i, "")
+					v, err := s.Invoke(bounded, request, func(ctx context.Context, tx *sql.Tx) error { return s.validate(ctx, tx, f) })
 					if preflight.Code(err) != "" {
 						return err
 					}
-					if err != nil || v.Status != "success" {
+					if err != nil || v.Status != "success" || request.Before != "" && request.Before != v.Before {
 						return access.ErrConflict
 					}
-					if d := f.Change.Definition; d.RestoreRun != "" && (v.Before != d.Baseline || !v.Changed) {
+					if d := f.Change.Definition; d.Kind == "write" && !writeReceipt(d, f.Targets[i], v, true) {
 						return access.ErrConflict
 					}
 					checks[i] = v

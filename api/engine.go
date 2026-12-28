@@ -35,6 +35,7 @@ type StepSpec struct {
 }
 
 type GraphNode struct {
+	BuildArgs   []BuildArgument          `json:"buildArgs,omitempty"`
 	ID          string                   `json:"id"`
 	Type        string                   `json:"type"`
 	Version     int64                    `json:"version"`

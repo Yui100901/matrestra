@@ -71,6 +71,11 @@ func (s *Service) entryValues(ctx context.Context, tx *sql.Tx, a access.Subject,
 
 func indexSettings(ctx context.Context, tx *sql.Tx, space, id string, version int64, d api.GraphDraft) error {
 	for _, n := range d.Nodes {
+		for _, arg := range n.BuildArgs {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO engine_setting_uses(space_id,graph_id,version,entry,parameter,setting_id,setting_version) VALUES(?,?,?,?,?,?,?)", space, id, version, n.ID, arg.Name, arg.Setting.ID, arg.Setting.Version); err != nil {
+				return err
+			}
+		}
 		for _, p := range n.Parameters {
 			if p.Setting == nil {
 				continue

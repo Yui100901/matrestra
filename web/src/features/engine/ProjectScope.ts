@@ -22,6 +22,8 @@ export type ChainScope = {
   refresh: () => void
   renderHook: (rule: RuleSpec, entry?: GraphNode, patch?: (value: Partial<RuleSpec>) => void) => React.ReactNode
   machineName: (machine: ProjectUse) => string
+  addRepository?: (select: (lock: string) => void, later?: () => void) => void
+  addService?: (select: (target: DeployTarget) => void) => void
   renderProfile?: (profile: BuildProfile | undefined, change: (value: string) => void) => React.ReactNode
   renderDockerPreset?: (draft: GraphDraft, selected: GraphNode | undefined, busy: boolean,
     edit: (next: GraphDraft, id: string) => void, close: () => void) => React.ReactNode

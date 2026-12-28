@@ -68,6 +68,14 @@ type ProjectServiceChange struct {
 	RequestID string      `json:"requestId,omitempty"`
 }
 
+// ProjectServiceResult identifies the instance created by this registration,
+// if any. The caller must re-read it with current project permissions before
+// binding it to an execution graph. It is never a service input.
+type ProjectServiceResult struct {
+	ProjectService
+	FirstTargetID string `json:"firstTargetId,omitempty"`
+}
+
 type TargetPage struct {
 	Releases     []ServiceRelease `json:"releases,omitempty"`
 	Services     []ProjectService `json:"services"`

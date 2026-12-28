@@ -109,7 +109,7 @@ var Endpoints = []Endpoint{
 
 	{"deliveryProductDefinitions", "POST", "/api/v1/delivery/products", ProductDefinitions{}, ProjectRef{}},
 	{"deliveryProductApply", "POST", "/api/v1/delivery/products/apply", ProductDefinition{}, ProductDefinition{}},
-	{"projectServiceApply", "POST", "/api/v1/delivery/services/apply", ProjectService{}, ProjectServiceChange{}},
+	{"projectServiceApply", "POST", "/api/v1/delivery/services/apply", ProjectServiceResult{}, ProjectServiceChange{}},
 	{"protectionPage", "POST", "/api/v1/delivery/protection", ProtectionPage{}, ProtectionQuery{}},
 	{"protectionSave", "POST", "/api/v1/delivery/protection/save", ProtectionConfig{}, ProtectionConfig{}},
 	{"protectionStart", "POST", "/api/v1/delivery/protection/start", ProtectionJob{}, ProtectionCommand{}},
@@ -281,6 +281,7 @@ var Endpoints = []Endpoint{
 	{"graphList", "GET", "/api/v1/engine", []GraphSummary{}, nil},
 	{"graphDetail", "POST", "/api/v1/engine/detail", GraphRecord{}, GraphRef{}},
 	{"graphSave", "POST", "/api/v1/engine/save", GraphSummary{}, SaveGraph{}},
+	{"graphRestore", "POST", "/api/v1/engine/restore", GraphSummary{}, RestoreGraph{}},
 	{"graphTemplateEntries", "POST", "/api/v1/engine/templates/entries", []GraphTemplateEntry{}, GraphTemplateQuery{}},
 	{"graphTemplatePreview", "POST", "/api/v1/engine/templates/preview", GraphTemplatePreview{}, GraphTemplatePlan{}},
 	{"graphTemplateAppend", "POST", "/api/v1/engine/templates/append", GraphSummary{}, GraphTemplateApply{}},

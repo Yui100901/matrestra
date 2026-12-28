@@ -154,6 +154,7 @@ type ContainerRecreation struct {
 // DockerfileReceipt contains only relative paths, digests and structured
 // progress. No command, context bytes or raw daemon output are returned.
 type DockerfileReceipt struct {
+	Arguments     []string `json:"arguments,omitempty"`
 	Context       string   `json:"context"`
 	Dockerfile    string   `json:"dockerfile"`
 	ContextDigest string   `json:"contextDigest"`
