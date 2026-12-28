@@ -179,7 +179,7 @@ func TestTemplateProjection(t *testing.T) {
 }
 
 func TestTemplateRejectsUnsafeProjection(t *testing.T) {
-	for _, kind := range []string{"credential", "inline credential", "unmapped parameter", "unknown field", "cross-entry edge", "subflow", "stale permission", "unknown key", "wrong product", "same physical target", "duplicate binding"} {
+	for _, kind := range []string{"credential", "inline credential", "git environment", "unmapped parameter", "unknown field", "cross-entry edge", "subflow", "stale permission", "unknown key", "wrong product", "same physical target", "duplicate binding"} {
 		t.Run(kind, func(t *testing.T) {
 			x, resolver := portableFixture(t)
 			b := templateChoices(t, x)
@@ -190,6 +190,8 @@ func TestTemplateRejectsUnsafeProjection(t *testing.T) {
 			case "inline credential":
 				id := "opaque@2"
 				src.Nodes[1].Inputs = append(src.Nodes[1].Inputs, api.GraphInput{Name: "credential", Value: &id})
+			case "git environment":
+				src.Nodes[0].Environment = []api.GraphEnvironmentSource{{Kind: "file", LockID: "old-lock", Alias: "app", Path: ".env"}}
 			case "unmapped parameter":
 				src.Nodes[0].Parameters = append(src.Nodes[0].Parameters, api.GraphPort{Name: "unused", Kind: "text"})
 			case "unknown field":
