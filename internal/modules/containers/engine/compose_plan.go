@@ -91,6 +91,7 @@ func (p ComposePlan) Valid() bool {
 		return false
 	}
 	names, keys, ports := map[string]bool{}, map[string]string{}, map[string]bool{}
+	aliases := map[string]string{}
 	bytes := 0
 	for _, s := range p.Services {
 		name := s.name(p.Stack)
@@ -102,6 +103,17 @@ func (p ComposePlan) Valid() bool {
 		for dep, condition := range s.Depends {
 			if keys[dep] == "" || condition != "service_started" && condition != "service_healthy" {
 				return false
+			}
+		}
+		// A custom container name is also visible through Docker DNS. It
+		// cannot shadow another service alias on the shared stack network.
+		if s.NetworkMode != "none" {
+			for _, alias := range []string{s.Name, name} {
+				key := strings.TrimSuffix(strings.ToLower(alias), ".")
+				if aliases[key] != "" && aliases[key] != s.Name {
+					return false
+				}
+				aliases[key] = s.Name
 			}
 		}
 		for _, line := range s.Ports {
