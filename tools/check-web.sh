@@ -81,6 +81,7 @@ case $suite in
   web-integration) npm run test:integration ;;
 esac
 if [[ $suite != web-integration ]]; then
+  node --test tests/read-recovery.test.mjs
   node tests/scene-roles.mjs
   node tests/installation-root.mjs
   node tests/module-sync.mjs
