@@ -256,6 +256,33 @@ func (c *Client) quiet(ctx context.Context, begin time.Time, exited map[string]b
 	}
 }
 
+// A successful stop acknowledges the container, but Docker may still
+// publish its old running state in /containers/json. Wait only for the
+// exact container we stopped. A missing or unexpected state, a failed read,
+// or any mismatch in the subsequent full scan is still a hard failure.
+func (c *Client) waitStoppedListing(ctx context.Context, id string) error {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	for {
+		states, err := c.ids(ctx)
+		if err != nil {
+			return err
+		}
+		switch states[id] {
+		case "exited":
+			return nil
+		case "running":
+		default:
+			return ErrUnsafe
+		}
+		select {
+		case <-ctx.Done():
+			return ErrUnsafe
+		case <-time.After(40 * time.Millisecond):
+		}
+	}
+}
+
 func (c *Client) Capture(ctx context.Context, expected Preview) (domain.Bundle, error) {
 	now, err := c.Preview(ctx, expected.ID)
 	if err != nil {
@@ -266,7 +293,7 @@ func (c *Client) Capture(ctx context.Context, expected Preview) (domain.Bundle, 
 	}
 	img, err := c.downloadImage(ctx, now.Image, true)
 	if err != nil {
-		return domain.Bundle{}, err
+		return domain.Bundle{}, fmt.Errorf("image export: %w", err)
 	}
 	// Export the immutable image before downtime, then recheck every writer.
 	live, err := c.Preview(ctx, expected.ID)
@@ -283,11 +310,18 @@ func (c *Client) Capture(ctx context.Context, expected Preview) (domain.Bundle, 
 	}
 	begin, err := c.clock(ctx)
 	if err != nil {
-		return domain.Bundle{}, err
+		return domain.Bundle{}, fmt.Errorf("capture clock: %w", err)
+	}
+	// Begin event monitoring before waiting so even a temporary writer in
+	// the interval is accounted for by quiet.
+	if now.Running {
+		if err := c.waitStoppedListing(ctx, now.ID); err != nil {
+			return domain.Bundle{}, fmt.Errorf("stop listing: %w", err)
+		}
 	}
 	v, err := c.scan(ctx)
 	if err != nil {
-		return domain.Bundle{}, err
+		return domain.Bundle{}, fmt.Errorf("inventory after stop: %w", err)
 	}
 	stopped, r, err := v.preview(now.ID, c.host.Platform)
 	if now.Running {
@@ -317,7 +351,7 @@ func (c *Client) Capture(ctx context.Context, expected Preview) (domain.Bundle, 
 	}
 	final, err := c.scan(ctx)
 	if err != nil {
-		return domain.Bundle{}, err
+		return domain.Bundle{}, fmt.Errorf("inventory after copy: %w", err)
 	}
 	after, _, err := final.preview(now.ID, c.host.Platform)
 	if err != nil {
