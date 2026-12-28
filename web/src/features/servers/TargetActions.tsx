@@ -7,7 +7,7 @@ export type Tools = {
   account: Account
   operate: boolean
   inspect: boolean
-  test?: (ids: string[]) => void
+  test?: (ids: string[], group?: NodeGroup) => void
   ready: (id: string) => boolean
 }
 
@@ -20,7 +20,7 @@ export function TargetActions({ tools, group, ids, command = '群体控制' }: {
   const params: Record<string, string> = group ? { group: group.id } : { nodes: ids.join(',') }
   const control = operate && (!group || has(account, 'nodes.groups') && has(account, 'nodes.manage'))
   return <>
-    {test && withinLimit && <Button disabled={!ids.some(ready)} onClick={() => test(ids)}>
+    {test && withinLimit && <Button disabled={!ids.some(ready)} onClick={() => test(ids, group)}>
       {group ? '测试整组连接' : '测试所选连接'}
     </Button>}
     {inspect && withinLimit && <>

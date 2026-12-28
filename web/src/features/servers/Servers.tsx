@@ -2,7 +2,7 @@ import { Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { features } from '@features'
 import { Alert, Button, Checkbox, Input, Select } from 'antd'
 import { AppstoreOutlined, CloseOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, TableOutlined } from '@ant-design/icons'
-import type { NodeEndpoint, Server, SSHStatus } from '../../api/generated'
+import type { NodeEndpoint, NodeGroup, Server, SSHStatus } from '../../api/generated'
 import { endpoints } from '../../api/routes'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { useRead } from '../../patterns/useRead'
@@ -46,7 +46,7 @@ export default function Servers(context: Context) {
   const canOperate = links.some(link => link.id === 'ops')
   const catalog = useRead(client, 'serverList', read)
   const ssh = useRead(client, 'sshStatuses', seeSSH)
-  const { startTests, results } = useConnectionTests(client, ssh.reload)
+  const { startTests, results } = useConnectionTests(client, changed => changed ? refresh() : void ssh.reload())
   const teams = useRead(client, 'nodeGroups', seeGroups)
   const capabilities = useRead(client, 'capabilities', read && has(account, 'nodes.manage'))
   const manageable = new Set(capabilities.data?.objects.filter(v => v.module === 'nodes' && v.actions.includes('nodes.manage')).map(v => v.id))
@@ -135,9 +135,9 @@ export default function Servers(context: Context) {
   const byId = new Map(list.map(v => [v.id, v]))
   const tools: Tools = { account, operate: canOperate, inspect: !!Monitoring, test: canTest ? test : undefined,
     ready: id => !!status.get(id)?.probeRevision && status.get(id)?.nodeRevision === byId.get(id)?.revision }
-  function test(ids: string[]) {
+  function test(ids: string[], source?: NodeGroup) {
     const targets = ids.map(id => byId.get(id)).filter((v): v is Server => !!v)
-    if (ids.length === targets.length) startTests(targets.map(server => ({ server, status: statusOf(server) })))
+    if (ids.length === targets.length) startTests(targets.map(server => ({ server, status: statusOf(server) })), source)
   }
   const rows: ServerItem[] = detail || compare || maintenance || settings || inGroups ? [] : matches.map(server => ({
     server, status: statusOf(server), groups: lookup.get(server.id) ?? [], manage: manageable.has(server.id),

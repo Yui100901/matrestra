@@ -1,11 +1,13 @@
 import { Tag } from 'antd'
 import type { SSHProbeRecord } from '../../api/generated'
-import { states } from './Progress'
 import s from '../../patterns/Fields.module.css'
 import css from './ProbeHistory.module.css'
 
 const timestamp = new Intl.DateTimeFormat('zh-CN', { year:'numeric', month:'2-digit', day:'2-digit',
   hour:'2-digit', minute:'2-digit', second:'2-digit', fractionalSecondDigits:3, hourCycle:'h23' })
+const results: Record<string, string> = {
+  connected: '连接通过', authentication_failed: '认证失败', changed: '指纹变化', unreachable: '无法连通',
+}
 function clock(at: number) {
   const date = new Date(at)
   return <time dateTime={date.toISOString()}>{timestamp.format(date)}</time>
@@ -30,7 +32,7 @@ export default function ProbeHistory({ records, metrics, expand }: {
         </tr></thead>
         <tbody>{records.map(({ at, status, sampledAt, usage }, index) => <tr key={index}>
           <td>{clock(at)}</td>
-          <td><Tag color={status === 'connected' ? 'green' : 'orange'}>{states[status] ?? '需检查接入'}</Tag></td>
+          <td><Tag color={status === 'connected' ? 'green' : 'orange'}>{results[status] ?? '需检查接入'}</Tag></td>
           {metrics && <>
             <td>{sampledAt && usage ? clock(sampledAt) : '—'}</td>
             <td>{sampledAt && usage ? <div className={css.usage}>
