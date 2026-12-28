@@ -64,7 +64,7 @@ func (s *Service) Search(ctx context.Context, q api.ProjectQuery) (api.ProjectPa
 		!slices.Contains([]string{"", "configured", "empty"}, q.Filter) {
 		return out, access.ErrInvalid
 	}
-	err := s.Run(ctx, "projects.search", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "projects.search", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		allow, err := s.ScopeFilter(ctx, tx, "projects.read")
 		if err != nil {
 			return err
@@ -234,7 +234,7 @@ func point(purpose string) string {
 
 func (s *Service) Detail(ctx context.Context, ref api.ProjectRef) (api.ProjectDetail, error) {
 	v := api.ProjectDetail{References: []api.ProjectLink{}}
-	err := s.Run(ctx, "projects.detail", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "projects.detail", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if err := s.Demand(ctx, tx, "projects.read", contract.Scope(ref.ID)); err != nil {
 			return err
 		}

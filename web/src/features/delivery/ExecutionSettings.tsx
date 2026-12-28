@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import ArtifactRetention from './ArtifactRetention'
 import { Alert, Button, Input, InputNumber } from 'antd'
 import { Failure, type Client } from '../../api/client'
 import type { DeliveryOptions, DeliveryRuntime } from '../../api/generated'
@@ -93,7 +94,10 @@ export default function ExecutionSettings({ client, projectId = '' }: { client: 
     <div className={s.row}><span className={s.grow}>新建多机部署</span>每批 {data.effective.parallel} 台{source('parallel')}</div>
     <div className={s.row}><span className={s.grow}>新建构建配置</span>超时 {data.effective.buildTimeout} 秒{source('buildTimeout')}</div>
     <div className={s.row}><span className={s.grow}>构建工作目录</span><span className={s.wrap}>{data.effective.workspaceRoot}{source('workspaceRoot')}</span></div>
-    {!projectId && <div className={s.muted}>适用于当前空间内未单独设置这些选项的项目。</div>}
+    {!projectId && <div className={s.row}>
+      <span className={s.grow}>适用于当前空间内未单独设置这些选项的项目。</span>
+      <ArtifactRetention client={client} />
+    </div>}
     {edit && edit.projectId === projectId && <Editor client={client} initial={edit} close={() => open(undefined)}
       saved={() => { open(undefined); reload() }} />}
   </Panel>

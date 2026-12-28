@@ -11,6 +11,7 @@ const descriptions: Record<string, string> = {
   secure_transport_required: '请通过 HTTPS 安全连接访问',
   action_pending_check: '该设备有结果不明的动作，请先到操作记录核对原操作',
   conflict: '标识已占用或内容已被修改，请重新核对',
+  space_stopped: '空间已停写，请刷新查看当前状态。已发出的操作请先核对回执。',
   last_administrator: '须保留至少一位长期有效的管理员',
   executor_platform: '未找到匹配的执行器，请核对目标机系统、CPU 架构和控制端安装包。',
   executor_start: '执行器校验或启动失败，请检查目标机基础命令和临时目录执行权限。',
@@ -50,7 +51,7 @@ export class Client {
     const headers = new Headers()
     if (this.space) headers.set('X-Matrestra-Space', this.space)
     let body: Blob | string | undefined
-    if (key === 'imageArchiveUpload') {
+    if (key === 'imageArchiveUpload' || key === 'imageBundleUpload') {
       const upload = input as Requests['imageArchiveUpload']
       headers.set('X-Matrestra-Target', JSON.stringify(upload.target))
       headers.set('Content-Type', 'application/x-tar')
@@ -64,9 +65,9 @@ export class Client {
       method: endpoint.method, credentials: 'same-origin', cache: 'no-store', redirect: 'error',
       signal, headers, body,
     })
-    if ((key === 'imageArchiveDownload' || key === 'instanceBackupDownload') && response.ok) {
-      const expected = key === 'imageArchiveDownload' ? 'application/x-tar' : 'application/gzip'
-      if (response.headers.get('Content-Type') !== expected) throw new Error('archive type')
+    if ((key === 'imageArchiveDownload' || key === 'imageBundleDownload' || key === 'instanceBackupDownload') && response.ok) {
+      const gzip = key === 'instanceBackupDownload' || key === 'imageBundleDownload' && (input as Requests['imageBundleDownload']).gzip
+      if (response.headers.get('Content-Type') !== (gzip ? 'application/gzip' : 'application/x-tar')) throw new Error('archive type')
       const archive = await response.blob()
       signal.throwIfAborted()
       return archive as Responses[K]

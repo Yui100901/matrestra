@@ -88,28 +88,32 @@ ORDER BY attempted_at,space_id,id`)
 
 func (s *Service) followOne(ctx context.Context, ref followRef, token string) string {
 	var c Collection
+	var sub *subscription
 	if s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
 		live, err := s.live(ctx, tx, ref.space, ref.id)
 		if err != nil || !live.Source.Follow || (live.Source.Kind != "journal" && live.Source.Kind != "container") {
 			return access.ErrDenied
 		}
 		c = live
-		return s.collectible(ctx, tx, c)
+		if err := s.collectible(ctx, tx, c); err != nil {
+			return err
+		}
+		now := s.Bus.Now()
+		sub = s.pool.find(now, token, c.Actor)
+		if sub == nil || sub.window.collection != c {
+			cursor, err := s.pool.open(now, c, c.Actor, "", api.LogRequest{})
+			if err != nil {
+				return err
+			}
+			token = cursor.Token
+			sub = s.pool.find(now, token, c.Actor)
+		}
+		return nil
 	}) != nil {
 		return ""
 	}
-	now := s.Bus.Now()
-	sub := s.pool.find(now, token, c.Actor)
-	if sub == nil || sub.window.collection != c {
-		cursor, err := s.pool.open(now, c, c.Actor, "", api.LogRequest{})
-		if err != nil {
-			return ""
-		}
-		token = cursor.Token
-		sub = s.pool.find(now, token, c.Actor)
-		if sub == nil {
-			return ""
-		}
+	if sub == nil {
+		return ""
 	}
 	at, state, _ := s.pullSource(ctx, sub.window, c)
 	if state == "" {

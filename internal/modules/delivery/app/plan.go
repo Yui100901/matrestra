@@ -28,12 +28,13 @@ type deployment struct {
 	Actor           access.Subject
 	Machine         remote.Target
 	Policy          domain.Host
+	Pins            []variablePin
 	Variables       variableStamp
 	ProjectRevision int64
 	Permission      string
 }
 
-func (s *Service) resolvePlan(ctx context.Context, tx *sql.Tx, a access.Subject, in api.DeployInput, point string) (deployment, original, error) {
+func (s *Service) resolvePlan(ctx context.Context, tx *sql.Tx, a access.Subject, in api.DeployInput, point string, pins ...variablePin) (deployment, original, error) {
 	var d deployment
 	var v original
 	p, err := s.authorize(ctx, tx, a, in.ProjectID, point)
@@ -62,11 +63,11 @@ func (s *Service) resolvePlan(ctx context.Context, tx *sql.Tx, a access.Subject,
 	if live != dst {
 		return d, v, access.ErrConflict
 	}
-	variables, err := s.environment(ctx, tx, a, dst.Target.Machine)
+	variables, err := s.environment(ctx, tx, a, dst.Target.Machine, pins...)
 	if err != nil {
 		return d, v, err
 	}
-	d.Variables = variables.stamp
+	d.Variables, d.Pins = variables.stamp, pins
 	v, err = s.readOriginal(ctx, tx, a.Space, api.ArtifactRef{ProjectID: in.ProjectID, ID: in.ArtifactID})
 	if err != nil {
 		return d, v, err
@@ -77,7 +78,7 @@ func (s *Service) resolvePlan(ctx context.Context, tx *sql.Tx, a access.Subject,
 	return d, v, nil
 }
 func (s *Service) validatePlan(ctx context.Context, tx *sql.Tx, d deployment) (original, error) {
-	live, v, err := s.resolvePlan(ctx, tx, d.Actor, d.Input, d.Permission)
+	live, v, err := s.resolvePlan(ctx, tx, d.Actor, d.Input, d.Permission, d.Pins...)
 	if err != nil {
 		return original{}, err
 	}
@@ -114,7 +115,7 @@ func (s *Service) exchange(ctx context.Context, d deployment, action string, v o
 	err := s.Connect(ctx, d.Actor, d.Machine, guard, func(client *ssh.Client) error {
 		if action == "stage" {
 			err := s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
-				env, err := s.environment(ctx, tx, d.Actor, d.Target.Machine)
+				env, err := s.environment(ctx, tx, d.Actor, d.Target.Machine, d.Pins...)
 				if err != nil {
 					return err
 				}

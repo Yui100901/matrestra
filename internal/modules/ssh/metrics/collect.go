@@ -35,6 +35,26 @@ awk '/^(model name|Hardware|cpu model)[[:space:]]*:/ {sub(/^[^:]*:[[:space:]]*/,
 awk 'NR==1 {print "uptime", $1}' /proc/uptime
 awk 'NR==1 {print "load", $1, $2, $3}' /proc/loadavg
 awk '/^(Mem(Total|Available)|Swap(Total|Free)):/ && $3=="kB" {print $1, $2}' /proc/meminfo
+stat -f -c %T /sys/fs/cgroup 2>/dev/null | awk 'NR==1 {print "cgroup", $1}'
+# Only inspect installed packages. Do not load CLI plugins, contact a
+# registry or open the privileged Docker socket during an SSH sample.
+package_version() {
+  field=$1; shift
+  for package_name in "$@"; do
+    if command -v dpkg-query >/dev/null 2>&1; then
+      value=$(dpkg-query -W -f='${db:Status-Abbrev} ${Version}' "$package_name" 2>/dev/null) || continue
+      case "$value" in 'ii '*) value=${value##* };; *) continue;; esac
+    elif command -v rpm >/dev/null 2>&1; then
+      value=$(rpm -q --qf '%{VERSION}-%{RELEASE}' "$package_name" 2>/dev/null) || continue
+    else
+      return
+    fi
+    printf '%s %s\n' "$field" "$value"
+    return
+  done
+}
+package_version docker docker-ce docker.io moby-engine
+package_version compose docker-compose-plugin docker-compose-v2 docker-compose
 if sleep 1; then
   awk 'NR==1 && $1=="cpu" {print "after", $0; exit}' /proc/stat
   network after

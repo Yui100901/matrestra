@@ -19,8 +19,12 @@ func (s *Service) Register(w *work.Worker) {
 		Spec: work.Spec{Module: moduleID, Kind: advance, Recovery: work.Retry},
 		Due: func(ctx context.Context, tx *sql.Tx, now time.Time) (bool, error) {
 			var due bool
-			err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM notification_mail WHERE state='queued' AND next_at<=?)
- OR EXISTS(SELECT 1 FROM notification_mail WHERE state='sending' AND updated_at<=?)`, now.UnixMilli(), now.Add(-time.Minute).UnixMilli()).Scan(&due)
+			stopped, maskErr := s.Bus.ScheduleExclusions(ctx, tx)
+			if maskErr != nil {
+				return false, maskErr
+			}
+			err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM notification_mail WHERE instr(?, '|'||space_id||'|')=0 AND (state='queued' AND next_at<=?))
+ OR EXISTS(SELECT 1 FROM notification_mail WHERE state='sending' AND updated_at<=?)`, stopped, now.UnixMilli(), now.Add(-time.Minute).UnixMilli()).Scan(&due)
 			return due, err
 		}})
 	w.Handlers[work.Route{Module: moduleID, Name: advance}] = s.AdvanceNotificationMail
@@ -28,6 +32,13 @@ func (s *Service) Register(w *work.Worker) {
 }
 
 func (s *Service) outcome(ctx context.Context, tx *sql.Tx, v item, state, reason string, next int64) error {
+	if state == "queued" {
+		if err := s.Bus.RequireSpace(ctx, tx, v.Space); errors.Is(err, work.ErrUnavailable) {
+			state, reason, next = "cancelled", "suspended", 0
+		} else if err != nil {
+			return err
+		}
+	}
 	res, err := tx.ExecContext(ctx, `UPDATE notification_mail SET state=?,reason=?,updated_at=?,next_at=?
  WHERE space_id=? AND id=? AND state='sending' AND attempts=?`, state, reason, s.Bus.Now().UnixMilli(), next, v.Space, v.ID, v.Attempts)
 	if err != nil {
@@ -70,10 +81,14 @@ func (s *Service) claim(ctx context.Context, tx *sql.Tx, job string) (item, chan
 	}
 	// Rate-limited verification codes expire in ten minutes. Seek the
 	// oldest eligible code first, without sorting a backlog of alerts.
-	err = tx.QueryRowContext(ctx, `SELECT space_id,id FROM notification_mail WHERE state='queued' AND kind='verify'
- AND next_at<=? ORDER BY next_at,seq LIMIT 1`, now.UnixMilli()).Scan(&space, &id)
+	stopped, maskErr := s.Bus.ScheduleExclusions(ctx, tx)
+	if maskErr != nil {
+		return v, c, maskErr
+	}
+	err = tx.QueryRowContext(ctx, `SELECT space_id,id FROM notification_mail WHERE instr(?, '|'||space_id||'|')=0 AND (state='queued' AND kind='verify'
+ AND next_at<=?) ORDER BY next_at,seq LIMIT 1`, stopped, now.UnixMilli()).Scan(&space, &id)
 	if errors.Is(err, sql.ErrNoRows) {
-		err = tx.QueryRowContext(ctx, `SELECT space_id,id FROM notification_mail WHERE state='queued' AND next_at<=? ORDER BY next_at,seq LIMIT 1`, now.UnixMilli()).Scan(&space, &id)
+		err = tx.QueryRowContext(ctx, `SELECT space_id,id FROM notification_mail WHERE instr(?, '|'||space_id||'|')=0 AND (state='queued' AND next_at<=?) ORDER BY next_at,seq LIMIT 1`, stopped, now.UnixMilli()).Scan(&space, &id)
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return v, c, nil
@@ -96,6 +111,9 @@ func (s *Service) claim(ctx context.Context, tx *sql.Tx, job string) (item, chan
 
 func (s *Service) prepare(ctx context.Context, tx *sql.Tx, v item, c channel) (transport.Message, error) {
 	var m transport.Message
+	if err := s.Bus.RequireSpace(ctx, tx, v.Space); err != nil {
+		return m, err
+	}
 	if err := s.Bus.Require(ctx, tx, moduleID); err != nil {
 		return m, err
 	}

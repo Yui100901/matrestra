@@ -12,7 +12,7 @@ import (
 )
 
 func (s *Service) SchedulePreview(ctx context.Context, in api.OpsTiming) (api.OpsOccurrences, error) {
-	err := s.Run(ctx, "ops.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "ops.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		_, err := s.ScopeFilter(ctx, tx, "ops.schedule")
 		return err
 	})
@@ -41,7 +41,11 @@ func (s *Service) SchedulePreview(ctx context.Context, in api.OpsTiming) (api.Op
 func (s *Service) schedule(ctx context.Context, j work.Job) (work.Command, error) {
 	return func(ctx context.Context, tx *sql.Tx) error {
 		now := s.Bus.Now()
-		rows, err := tx.QueryContext(ctx, "SELECT space_id,id,next_at FROM ops_plans WHERE next_at>0 AND next_at<=? ORDER BY next_at,id LIMIT 24", now.UnixMilli())
+		stopped, maskErr := s.Bus.ScheduleExclusions(ctx, tx)
+		if maskErr != nil {
+			return maskErr
+		}
+		rows, err := tx.QueryContext(ctx, "SELECT space_id,id,next_at FROM ops_plans WHERE instr(?, '|'||space_id||'|')=0 AND (next_at>0 AND next_at<=?) ORDER BY next_at,id LIMIT 24", stopped, now.UnixMilli())
 		if err != nil {
 			return err
 		}
@@ -74,7 +78,7 @@ func (s *Service) schedule(ctx context.Context, j work.Job) (work.Command, error
 			if _, err = tx.ExecContext(ctx, "UPDATE ops_plans SET next_at=? WHERE space_id=? AND id=? AND next_at=?", next, v.space, v.id, v.due); err != nil {
 				return err
 			}
-			res, err := tx.ExecContext(ctx, "INSERT INTO ops_ticks(space_id,plan_id,member,name,due,at,status,run_id) VALUES(?,?,?,?,?,?,'pending','') ON CONFLICT(space_id,plan_id,due) DO NOTHING", v.space, v.id, f.Actor.Member, d.Name, v.due, now.UnixMilli())
+			res, err := tx.ExecContext(ctx, "INSERT INTO ops_ticks(space_id,plan_id,member,name,due,at,status,run_id,plan_revision) VALUES(?,?,?,?,?,?,'pending','',?) ON CONFLICT(space_id,plan_id,due) DO NOTHING", v.space, v.id, f.Actor.Member, d.Name, v.due, now.UnixMilli(), d.Revision)
 			if err != nil {
 				return err
 			}

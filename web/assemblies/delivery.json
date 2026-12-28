@@ -7,7 +7,8 @@
       "003_lifecycle.sql",
       "004_archives.sql",
       "005_audit_page.sql",
-      "006_host_roles.sql"
+      "006_host_roles.sql",
+      "007_space_states.sql"
     ]
   },
   {
@@ -23,7 +24,8 @@
       "008_authenticator.sql",
       "009_installation.sql",
       "010_recovery.sql",
-      "011_session_source.sql"
+      "011_session_source.sql",
+      "012_primary_space.sql"
     ]
   },
   {
@@ -46,7 +48,8 @@
       "001_projects.sql",
       "002_settings.sql",
       "003_project_cards.sql",
-      "004_variables.sql"
+      "004_variables.sql",
+      "005_variable_sets.sql"
     ],
     "page": {
       "title": "项目工作台",
@@ -76,7 +79,9 @@
       "001_nodes.sql",
       "002_groups.sql",
       "003_imports.sql",
-      "004_servers.sql"
+      "004_servers.sql",
+      "005_space_drain.sql",
+      "006_group_description.sql"
     ],
     "page": {
       "title": "节点与类型",
@@ -102,7 +107,12 @@
       "004_metrics.sql",
       "005_inspection.sql",
       "006_maintenance_links.sql",
-      "007_metric_history.sql"
+      "007_metric_history.sql",
+      "008_mount_alerts.sql",
+      "009_group_inspections.sql",
+      "010_metric_interface.sql",
+      "011_monitor_policy.sql",
+      "012_probe_history.sql"
     ],
     "page": {
       "title": "SSH 接入",
@@ -126,7 +136,10 @@
       "012_service_details.sql",
       "013_protection.sql",
       "014_service_favorites.sql",
-      "015_execution_settings.sql"
+      "015_execution_settings.sql",
+      "016_external_jobs.sql",
+      "017_git_identity.sql",
+      "018_artifact_retention.sql"
     ],
     "page": {
       "title": "项目交付",

@@ -17,6 +17,7 @@ import NextStep from '../../patterns/NextStep'
 import CopyableID from '../../patterns/CopyableID'
 import type { Context } from '../account/Workspace'
 import { deliveryPanel, mainSection } from './projectSections'
+import { initialSections } from './initialSections'
 import { VariableScope } from './VariableScope'
 import ProjectCollection from './ProjectCollection'
 import ProjectEditor from './ProjectEditor'
@@ -25,8 +26,10 @@ import s from '../../patterns/Fields.module.css'
 import css from './Workspace.module.css'
 
 const Resources = lazy(() => import('./ProjectResources'))
+const InitialProject = lazy(() => import('./InitialProject'))
+const VariableSets = lazy(() => import('./VariableSets'))
 const Values = lazy(() => import('./Settings').then(m => ({ default: m.Values })))
-const sections = ['overview', 'environments', 'resources', 'settings', 'delivery']
+const sections = ['overview', 'environments', 'resources', 'settings', 'delivery', 'initial']
 const icons = {
   overview: <SettingOutlined />, chains: <ApartmentOutlined />, services: <AppstoreOutlined />, repos: <BranchesOutlined />,
   artifacts: <DeploymentUnitOutlined />, settings: <ControlOutlined />,
@@ -94,6 +97,7 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
   const Delivery = deliveryModule?.ProjectPanel
 
   const artifacts = delivery && allowed('delivery.artifacts')
+  const setup = initialSections(!!deliveryModule?.InitialResources, allowed)
   const quick = delivery ? {
     ...(graph && { chains: '执行图' }),
     ...(artifacts && { services: '服务', artifacts: '产物' }),
@@ -152,6 +156,12 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
   const returnButton = <Button type="text" aria-label="返回项目列表" title="返回项目列表" icon={<ArrowLeftOutlined />}
     onClick={() => fromList ? history.back() : navigate('/console/projects')}>返回项目列表</Button>
   const overview = tab === 'overview'
+  if (tab === 'initial' && current && detail && grants.data) {
+    return <Suspense fallback={<LoadState state="loading" />}>
+      <InitialProject client={client} account={props.account} back={returnButton} detail={detail} sections={setup}
+        release={graph && manage && artifacts && props.account.permissions.includes('engine.create')} />
+    </Suspense>
+  }
   const refs = detail?.references.filter(r => !env || r.environment === env) ?? []
   const envs = detail?.environments ?? []
   const visibleEnvs = envs
@@ -217,6 +227,7 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
           {overview && <>
             {current.description && <p className={css.description}>{current.description}</p>}
             <div className={s.actions}>
+              {!back && !!setup.length && <Button onClick={() => switchTo('initial','')}>配置初始资源</Button>}
               <Button onClick={() => switchTo('resources')}>关联资源 · {refs.length}</Button>
               <PageLink to="servers" label="服务器管理" newTab />
               {ExecutionSettings && props.account.permissions.includes('platform.modules') &&
@@ -243,11 +254,13 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
           </div>}
           {tab === 'resources' && <Resources key={JSON.stringify([env, params.get('create')])} client={client} account={props.account} detail={detail}
             env={env} changeEnvironment={v => switchTo(tab, v, true)} canLink={allowed('projects.link')} saved={changed} />}
-          {tab === 'settings' && <div className={s.stack}>
+          {tab === 'settings' && params.has('variableSet') && <VariableSets key={current.id} projectId={current.id} account={props.account} client={client} />}
+          {tab === 'settings' && !params.has('variableSet') && <div className={s.stack}>
             <div className={css.variableScope}>
               <strong>{environment ? '环境变量 · ' + environment.name : '项目变量'}</strong>
               <span className={s.muted}>{environment ? '此环境的同名变量优先于项目默认值。' :
                 '当前值对项目各环境生效。切换上方环境可单独覆盖。'}</span>
+              <Button onClick={() => requestLeave(() => replaceQuery(q => q.set('variableSet', 'all')))}>变量集合</Button>
               {environment && <Button onClick={() => switchTo('settings', '')}>项目变量</Button>}
               {manage && !envs.length && <Button onClick={() => setEdit({ action: 'environment', title: '新增环境', name: '' })}>新增环境</Button>}
             </div>

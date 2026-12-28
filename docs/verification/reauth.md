@@ -518,7 +518,7 @@
 | internal/modules/containers/app/server.go#ServerDockerApply | ConsumeImpact | #509 在服务器授权和核验结果未变时接入 |
 | internal/modules/ssh/app/system_services.go#ServiceReview | Acknowledge | #510 核对服务器、单元和动作，并排除生产主机 |
 | internal/modules/ssh/app/system_services.go#ServiceControl | ConsumeImpact | #510 核对 SSH、服务授权和单次确认票据 |
-| web/src/features/ssh/SystemServices.tsx | Sensitive sshServiceReview | #510 仅对明确选择的单个 systemd 服务执行一次启动、停止或重启 |
+| web/src/features/ssh/UnitControl.tsx | Sensitive sshServiceReview | #510、#507 服务器与项目服务共用单个 systemd 单元的启停确认，项目入口附带来源和部署修订 |
 | web/src/features/projects/VariableBatch.tsx | Sensitive variableReview | #519 批量导入、编辑与移除会影响继承值。预览新增、覆盖和恢复继承后确认一次，无需重复登录 |
 | internal/modules/projects/app/variables.go#ReviewVariables | Acknowledge | #519 复查变量范围、版本、有效值和继承影响，将确认票据绑定到整批变更 |
 | internal/modules/projects/app/variables.go#ApplyVariables | ConsumeImpact | #519 在写入事务中复核权限和预览，消费一次性票据，出现冲突时整批回滚 |
@@ -637,6 +637,23 @@
 
 | 文件或函数 | 记号 | 用途及工单 |
 | --- | --- | --- |
+| web/src/features/delivery/ArtifactCleanup.tsx | Sensitive artifactCleanupReview | 本次勾选的构建原件和不可撤销影响，确认一次后提交 |
+| internal/modules/delivery/app/artifact_cleanup.go#ReviewCleanup | Acknowledge | 仅对有清理权限且已过策略、无活动引用的原件生成确认票据 |
+| internal/modules/delivery/app/artifact_cleanup.go#Cleanup | ConsumeImpact | 写入前逐项复核权限、原件、关联、固定状态和保留条件，整批提交后才回收文件 |
+| internal/modules/delivery/app/git_networks.go#PreviewGitNetworks | Acknowledge | #504 预览本空间允许访问的 Git 内网范围与受影响仓库，不重输登录密码 |
+| internal/modules/delivery/app/git_networks.go#ApplyGitNetworks | ConsumeImpact | #504 核对授权、网段与来源修订后保存 |
+| internal/modules/delivery/app/git_setup.go#ObserveGit | Acknowledge | #504 仅读取 SSH 主机指纹与连接地址，确认前不授信、不发送仓库凭据 |
+| internal/modules/delivery/app/settings.go#changeSource | ConsumeImpact | #504 按已核对的主机身份、地址和项目范围登记来源 |
+| web/src/features/account/SpaceLifecycle.tsx | Sensitive spaceReview | #308 停止接收任务、归档或恢复空间前显示影响并重新验证身份 |
+| internal/modules/iam/app/space_lifecycle.go#SpaceReview | Confirm | #308 核对管理员身份、目标空间和排空状态，受保护空间不可停用 |
+| internal/modules/iam/app/space_lifecycle.go#SpaceApply | Consume | #308 限本次转换使用，过期或排空条件变化后重新检查 |
+| web/src/features/ssh/MonitorPolicy.tsx | Sensitive sshMonitorReview | #509 核对采样频率、历史保留与清理影响，免输登录密码 |
+| internal/modules/ssh/app/monitor_policy.go#MonitorReview | Acknowledge | #509 按当前空间预览采样策略修订与影响 |
+| internal/modules/ssh/app/monitor_policy.go#MonitorApply | ConsumeImpact | #509 保存前重新验证采样管理权限和原修订 |
+| web/src/features/delivery/ExternalJobEditor.tsx | Sensitive externalJobReview | #507 核对服务任务的上报周期与凭据变化，免输登录密码 |
+| internal/modules/delivery/app/external_controls.go#ExternalJobReview | Acknowledge | #507 按服务与动作绑定回执任务计划 |
+| internal/modules/delivery/app/external_controls.go#ExternalJobApply | ConsumeImpact | #507 校验目标修订，变更前消费一次性确认票据 |
+| web/src/features/containers/imageTransferActions.ts | containerReview | #509 逐项核对选定的源和目标镜像、执行状态、审批时效与转移权限 |
 | web/src/features/containers/ServerDocker.tsx | serverDockerReview | #509 在服务器详情核对 Docker 身份和接入范围 |
 | web/src/features/servers/ServerEditor.tsx | Sensitive nodeReview | #505 核对端点或退役影响。登记和仅更新标签无需重复认证 |
 | web/src/features/ops/Settings.tsx | Sensitive opsSettingsReview | #510 核对服务器运维权限、命令和文件目录变化 |

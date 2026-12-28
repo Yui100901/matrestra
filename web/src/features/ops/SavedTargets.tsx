@@ -27,10 +27,30 @@ export function resolveTarget(v: OpsSavedTarget, servers: Server[]) {
   return { rows, lost }
 }
 
+export function TargetDelta({ rule, servers, rows }: { rule: OpsSavedTarget; servers: Server[]; rows: Server[] }) {
+  const live = new Map(servers.filter(v => !v.retired).map(v => [v.id, v]))
+  if (rule.comparisonUnavailable || rule.confirmed?.some(id => !live.has(id))) {
+    return <div className={s.note}>上次确认的名单已无法完整核验，请核对当前目标。</div>
+  }
+  if (!rule.confirmed) return <div className={s.muted}>首次完整提交运行或定时方案后，将以该次名单为比较基准。</div>
+  const previous = new Set(rule.confirmed)
+  const current = new Set(rows.map(v => v.id))
+  const added = rows.filter(v => !previous.has(v.id))
+  const removed = rule.confirmed.filter(id => !current.has(id)).map(id => live.get(id)!)
+  const names = (items: Server[]) => items.map(v => v.name + ' · ' + v.id.slice(0, 6)).join('、')
+  return <div className={s.note}>
+    <div>与上次确认相比 · 新增 {added.length} 台 · 移除 {removed.length} 台</div>
+    {!!rule.confirmedAt && <div className={s.muted}>上次确认于 {new Date(rule.confirmedAt).toLocaleString()}</div>}
+    {!!added.length && <div>新增　{names(added)}</div>}
+    {!!removed.length && <div>移除　{names(removed)}</div>}
+  </div>
+}
+
 function Preview({ value, servers }: { value: OpsSavedTarget; servers: Server[] }) {
   const { rows, lost } = resolveTarget(value, servers)
   return <div className={s.stack}>
     <strong>当前匹配 {rows.length} 台</strong>
+    {value.id && !value.remove && <TargetDelta rule={value} servers={servers} rows={rows} />}
     {!!rows.length && <div className={s.code}>{rows.map(n => n.name + ' · ' + n.id.slice(0, 6)).join('、')}</div>}
     {lost && <Alert type="warning" title="固定包含或排除的服务器已不可用，请编辑并重新核对名单。" />}
     {rows.length > 32 && <Alert type="warning" title="当前超过单次 32 台上限。请在新建方案中从常用目标分批选取。" />}
@@ -84,7 +104,7 @@ export default function SavedTargets({ client, rules, servers, initial, kinds, r
           <Preview value={v} servers={live} />
           <div className={s.actions}>
             {!lost && rows.length > 0 && rows.length <= 32 && kinds.filter(k => ['command', 'read', 'write'].includes(k)).map(kind =>
-              <PageLink key={kind} to="ops" params={{ nodes: rows.map(n => n.id).join(','), kind }}
+              <PageLink key={kind} to="ops" params={{ saved: v.id, savedRevision: String(v.revision), kind }}
                 label={kind === 'command' ? '批量命令' : kind === 'read' ? '读取配置' : '分发配置'} />)}
             <Button onClick={() => open(v)}>编辑</Button>
             <Button danger onClick={() => open({ ...v, remove: true })}>移除</Button>

@@ -253,6 +253,9 @@ func (m *Manager) Preview(ctx context.Context, id string, enable bool) (Impact, 
 		if err != nil {
 			return err
 		}
+		if err = m.bus.RequireSpace(ctx, tx, who.Space); err != nil {
+			return err
+		}
 		view, hash, err := m.impact(ctx, tx, who, id, enable)
 		if err != nil {
 			return err
@@ -291,6 +294,9 @@ func (m *Manager) Apply(ctx context.Context, token string) (string, error) {
 		}
 		who, err := m.identity(ctx, tx, "platform.modules", id)
 		if err != nil {
+			return err
+		}
+		if err = m.bus.RequireSpace(ctx, tx, who.Space); err != nil {
 			return err
 		}
 		view, hash, err := m.impact(ctx, tx, who, id, enable)

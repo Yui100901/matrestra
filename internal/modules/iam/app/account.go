@@ -17,6 +17,11 @@ func (s *Service) Me(ctx context.Context) (api.Account, error) {
 		if a.mustChange {
 			return nil
 		}
+		state, _, err := s.bus.SpaceState(ctx, tx, a.space.ID)
+		if err != nil {
+			return err
+		}
+		out.SpaceState = state
 		// The session's internal row ID rotates on sign-in and space change,
 		// including a switch back to the original membership. Use a separate
 		// display namespace. The client never supplies it as authority.

@@ -16,9 +16,16 @@ const actions: Record<string, string> = {
   inspect: '只读核对', abandon: '结束跟踪',
 }
 const warnings: Record<string, string> = {
-  abandon: '解除主机操作锁。现场数据与容器将原样保留。请先通过独立渠道确认旧任务已经停止。',
+  abandon: '解除目标操作锁。现场数据与容器将原样保留。请先通过独立渠道确认旧任务已经停止。',
 }
-const outcomes: Record<string, string> = {
+export const outcomes: Record<string, string> = {
+  transfer_source_unavailable: '无法读取来源标签或核验镜像，请检查来源仓库及访问授权。',
+  transfer_source_changed: '来源标签已更换摘要。请核对版本并创建新批次。',
+  transfer_target_unavailable: '无法核验目标或目标镜像仍被引用，请检查目标状态和授权。',
+  transfer_target_changed: '预检后目标标签已改变，请重新核对目标。',
+  transfer_platform: '来源镜像与目标服务器架构不一致。',
+  transfer_occupied: '目标标签已指向其他镜像，本次未允许替换。',
+  transfer_present: '目标已包含同一镜像，无需重复写入。',
   image_changed: '镜像或标签已改变，请重新预览。',
   process_changed: '容器在预览后改变或已不可用，未发出更改指令。请重新读取清单。',
   restored_original: '新容器未通过核验，已恢复原容器及其运行状态。候选容器保留在本机。',
@@ -26,10 +33,12 @@ const outcomes: Record<string, string> = {
   invalid_package: '应用包完整性或来源核验失败，请检查备份。',
   postcheck_failed: '完成时的授权核验未通过，请核对现场。',
   export_failed: '未生成可用的导出包，请核对固定摘要和镜像大小。',
-  lost_receipt: '未取得可信的完成回执，操作可能已部分生效。请先核对主机，避免重复写入。',
+  lost_receipt: '未取得可信的完成回执，操作可能已部分生效。请先核对目标，避免重复写入。',
 }
 const needsComment = (action: string) => action === 'abandon'
 const runtimeImpact: Record<string, string> = {
+  registry_copy: '将来源镜像按已核验的摘要写入目标仓库，并核验目标标签。',
+  image_distribution: '将按已核验的摘要导入镜像并设置本地标签。不会创建或启动容器。',
   untag: '仅移除指定本地标签。执行前会重新核对全部标签和引用的镜像。',
   protect_image:'为此引擎中的镜像设置保留保护。保护生效后无法在平台删除该镜像。',
   unprotect_image:'允许再次发起删除预览，镜像内容保持不变。',
@@ -65,6 +74,7 @@ function Facts({ item: v }: { item: ContainerOperation }) {
   return <div className={s.stack}>
     <div className={s.note}>
       <Summary item={v} />
+      {v.batchId && <Code label={v.transfer ? '传输批次' : '回收批次'} value={v.batchId} />}
       <div>操作人 {v.applicant}{(transfer || !!runtimeImpact[v.kind]) && v.expiresAt > 0 && v.state === 'preview' && ' · 有效期至 ' + stamp(v.expiresAt)}</div>
       {v.reason && <div>理由与安排　{v.reason}</div>}
       {v.finishedAt > 0 && <div>结束时间　{stamp(v.finishedAt)}</div>}
@@ -72,7 +82,14 @@ function Facts({ item: v }: { item: ContainerOperation }) {
     {v.originEngine && <div className={s.note}>来源 · {v.originHost} / {v.originName}
       <Code label="源引擎" value={v.originEngine} />
     </div>}
-    <HostFacts host={v.host} />
+    {v.transfer && <div className={s.note}>
+      <div>第 {v.transfer.attempt} 次预检 · {v.transfer.platform || '平台未核验'} · {v.transfer.replace ? '允许替换已核验的目标标签' : '保留目标已有标签'}</div>
+      <Code label="来源镜像" value={v.transfer.sourceRepository + ':' + v.registryTag} />
+      <Code label="目标镜像" value={v.name} />
+      <Code label="原目标摘要" value={v.transfer.previous} />
+      <Code label="上次记录" value={v.transfer.retryOf ?? ''} />
+    </div>}
+    {(!v.transfer || v.host.targetId) && <HostFacts host={v.host} />}
     {v.kind==='build' && v.artifactId && <>
       <Code label="来源产物" value={v.artifactId}/>
       <Code label="产物摘要" value={v.digest}/>
@@ -101,7 +118,7 @@ function Facts({ item: v }: { item: ContainerOperation }) {
     {(transfer || !!runtimeImpact[v.kind]) && v.state === 'preview' && <Alert type="warning" title={impact(v)} />}
     {v.kind === 'capture' && v.state === 'success' && <Alert type="info" title="应用包已加密保存，源容器保持停止。" />}
     {v.health && <Alert type={v.health === 'healthy' ? 'success' : 'warning'} title={'容器健康状态 · ' + v.health} />}
-    {v.outcome && v.outcome !== 'verified' && <Alert type={v.state === 'abandoned' ? 'info' : 'warning'}
+    {v.outcome && v.outcome !== 'verified' && <Alert type={v.state === 'abandoned' || v.state === 'success' ? 'info' : 'warning'}
       title={v.state === 'abandoned' ? '处置说明 · ' + v.outcome : outcomes[v.outcome] ?? v.outcome} />}
     <div>
       <Code label="容器" value={v.containerId} />
@@ -118,7 +135,8 @@ function Facts({ item: v }: { item: ContainerOperation }) {
   </div>
 }
 
-export default function RecordView({ client, item: v, back, reload, restore, quick, consumed, hosts, open }: {
+export default function RecordView({ client, item: v, back, backLabel, reload, restore, quick, consumed, hosts, open }: {
+  backLabel?: string
   client: Client, item: ContainerOperation, quick: boolean, consumed: () => void, back: () => void, reload: () => void, restore?: () => void, hosts:ContainerHost[], open:(id:string)=>void
 }) {
   const [comment, edit] = useState('')
@@ -150,7 +168,7 @@ export default function RecordView({ client, item: v, back, reload, restore, qui
       else confirm({ change, impact: await client.call('containerDecisionPreview', change) })
     })
   }
-  return <Panel title="操作详情" extra={<Button disabled={busy} onClick={back}>{v.projectId ? '返回项目记录' : '返回服务器清单'}</Button>}>
+  return <Panel title="操作详情" extra={<Button disabled={busy} onClick={back}>{backLabel ?? (v.projectId ? '返回项目记录' : '返回服务器清单')}</Button>}>
     <div className={s.stack}>
       <Facts item={v} />
       {v.actions.includes('inspect') && <div>只读核对会查询容器状态并更新记录，不会再次部署或恢复。</div>}

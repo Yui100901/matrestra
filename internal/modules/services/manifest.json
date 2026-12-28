@@ -10,6 +10,7 @@
     "service_records",
     "service_observations",
     "service_incidents",
+    "service_case_history",
     "service_events",
     "service_networks"
   ],

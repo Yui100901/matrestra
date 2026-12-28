@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { Alert, Button, Checkbox, Input, Modal, Select, Tag } from 'antd'
 import { DownloadOutlined, UploadOutlined } from '@ant-design/icons'
 import { reason, type Client } from '../../api/client'
-import type { ContainerHost, ContainerInventory, ContainerOperation, ContainerPreview } from '../../api/generated'
-import { useQuery } from '../../patterns/useQuery'
-import { useRead } from '../../patterns/useRead'
+import type { ContainerHost, ContainerInventory, ContainerOperation, ContainerPreview, ImageArchivePreview } from '../../api/generated'
+import { BundleContents, BundleDownload, bundleLimit, saveArchive, shortImage as short, useArchiveGrant } from './ArchiveBundle'
+import { heldBy } from './assetReferences'
 import { useAction } from '../../patterns/useAction'
 import { active, Code, kind, stage, target } from './Common'
 import s from '../../patterns/Fields.module.css'
@@ -16,23 +16,16 @@ type Props = {
 
 type Mode = 'import' | 'export' | 'remove' | 'protect_image' | 'unprotect_image' | 'pull'
 type Row = { label: string; op?: ContainerOperation; status: string }
-const short = (v:string) => v.replace(/^sha256:/, '').slice(0,12)
 
 export function ArchiveDownload({ client, item }: { client: Client; item: ContainerOperation }) {
-  const grants = useRead(client, 'capabilities', !!item.projectId)
-  const server = useQuery(client,'serverDocker',{id:item.host.targetId.slice('server.'.length)}, !item.projectId)
+  const allowed = useArchiveGrant(client, item)
   const { run, busy, error } = useAction()
-  if (item.projectId ? !grants.data?.objects.some(v => v.module === 'containers' && v.id === item.projectId && v.actions.includes('containers.archive')) : !server.data?.canArchive) return null
+  if (!allowed) return null
   return <>
     <Button icon={<DownloadOutlined aria-hidden />} loading={busy} onClick={() => void run(async () => {
       const blob = await client.call('imageArchiveDownload', { projectId:item.projectId, id:item.id, revision:item.revision })
       if (blob.size !== item.bytes) throw new Error('archive size')
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = 'image-' + short(item.image) + '.tar'
-      link.click()
-      window.setTimeout(() => URL.revokeObjectURL(url), 60000)
+      saveArchive(blob, 'image-' + short(item.image) + '.tar')
     })}>下载镜像归档</Button>
     {error && <Alert type="error" title={error} />}
   </>
@@ -61,6 +54,9 @@ function Batch({client,host,hosts,inventory,open,changed,initial,close,existing}
   const [mode, change] = useState(initial)
   const [picked, select] = useState<string[]>(initial === 'pull' || initial === 'import' && !existing ? [host.targetId] : [])
   const [file, attach] = useState<File>()
+  const [multiple, bundle] = useState(false)
+  const [contents, inspect] = useState<ImageArchivePreview>()
+  const [packages, pick] = useState<string[]>([])
   const [source, save] = useState<ContainerOperation | undefined>(existing)
   const [refs, edit] = useState('')
   const [age, retain] = useState(0)
@@ -81,6 +77,7 @@ function Batch({client,host,hosts,inventory,open,changed,initial,close,existing}
     if (mode === 'protect_image' && v.protected) return '已保护'
     if (mode === 'unprotect_image' && !v.protected) return '未保护'
     if (mode !== 'remove') return ''
+    if (heldBy(v)) return heldBy(v)
     if (v.protected) return '保留保护'
     if (used.has(v.id)) return '容器引用中'
     if (v.tags.length > 1) return '多个标签'
@@ -90,18 +87,26 @@ function Batch({client,host,hosts,inventory,open,changed,initial,close,existing}
   const available = images.filter(v=>!excluded(v))
   const toggle = (id: string) => select(old => old.includes(id) ? old.filter(v => v !== id) : [...old, id])
   const prepared = rows.some(row => row.op?.host.stage === 'test')
-  const exit = () => { close(); if (source || rows.length) changed() }
+  const exit = () => { close(); if (source || contents || rows.length) changed() }
   const preview = () => void run(async () => {
     let pkg = source
-    if (importing && !pkg) {
+    if (importing && multiple && !contents) {
+      if (!file || file.size > bundleLimit) return
+      const value = await client.call('imageBundleUpload', { target: target(host), file })
+      if (value.bytes !== file.size) throw new Error('archive size')
+      inspect(value)
+      pick(value.items.flatMap(v => v.packageId ? [v.packageId] : []))
+      return
+    }
+    if (importing && !pkg && !multiple) {
       if (!file) return
       pkg = await client.call('imageArchiveUpload', { target: target(host), file })
       save(pkg)
     }
     const list: Row[] = []
-    async function add(location: ContainerHost, label: string, image = '', tag = '', manifest = '') {
+    async function add(location: ContainerHost, label: string, image = '', tag = '', manifest = '', packageId = pkg?.packageId || '') {
       client.signal.throwIfAborted()
-      const req: ContainerPreview = { target:target(location), kind:mode, image, tag, manifest, packageId:pkg?.packageId || '',
+      const req: ContainerPreview = { target:target(location), kind:mode, image, tag, manifest, packageId,
         name:'', containerId:'', reason:importing ? '导入已核验的离线镜像' : '批量' + kind[mode] }
       try {
         const op = await client.call('containerPreview', req)
@@ -119,6 +124,11 @@ function Batch({client,host,hosts,inventory,open,changed,initial,close,existing}
           const pin = await client.call('containerResolve', { target:target(host), policyRevision:host.policyRevision, tag })
           for (const v of selected) await add(v, v.name+' · '+tag,'',tag,pin.digest)
         } catch (e) { list.push({label:tag, status:reason(e)}) }
+      }
+    } else if (importing && contents) {
+      for (const item of contents.items) {
+        if (!item.packageId || !packages.includes(item.packageId)) continue
+        for (const v of selected) await add(v, v.name + ' · ' + short(item.image), '', '', '', item.packageId)
       }
     } else if (importing) {
       for (const v of selected) await add(v,v.name)
@@ -157,7 +167,8 @@ function Batch({client,host,hosts,inventory,open,changed,initial,close,existing}
           if (!page.items[0]) throw new Error('operation unavailable')
           v = page.items[0]
         }
-        status(v.state === 'success' ? '已完成' : active(v) ? '执行中，请查看记录' : '请核对结果')
+        results[index] = { ...row, op: v, status: v.state === 'success' ? '已完成' : active(v) ? '执行中，请查看记录' : '请核对结果' }
+        update(results.slice())
         if (active(v) || v.state === 'review') pending.add(op.host.engine)
       } catch (e) { pending.add(op.host.engine); status(reason(e)) }
     }
@@ -165,8 +176,9 @@ function Batch({client,host,hosts,inventory,open,changed,initial,close,existing}
 
   return <Modal open width={620} title={pulling ? '批量同步仓库镜像' : existing ? '分发镜像包' : importing ? '导入镜像归档' : '批量导出与回收'} onCancel={exit}
     closable={!busy} keyboard={!busy} mask={{closable:false}} footer={<div className={s.actions}>
-      {!rows.length && <Button type="primary" loading={busy} disabled={!picked.length || importing && !source && !file || pulling && !valid || distributing && !selected.length}
-        onClick={preview}>{pulling || existing ? '预览分发' : importing ? '上传并预览' : '预览所选镜像'}</Button>}
+      {!rows.length && <Button type="primary" loading={busy} disabled={!picked.length || importing && !source && !file || pulling && !valid || distributing && !selected.length ||
+        multiple && (!!file && file.size > bundleLimit || !!contents && !packages.length)}
+        onClick={preview}>{pulling || existing || contents ? '预览分发' : multiple ? '校验归档清单' : importing ? '上传并预览' : '预览所选镜像'}</Button>}
       {!!rows.length && prepared && !complete && <Button type="primary" danger={mode === 'remove' || mode === 'unprotect_image'} loading={busy} onClick={execute}>
         确认{kind[mode]}</Button>}
       <Button disabled={busy} onClick={exit}>{complete || rows.length ? '关闭' : '取消'}</Button>
@@ -177,6 +189,8 @@ function Batch({client,host,hosts,inventory,open,changed,initial,close,existing}
         <Alert type={mode === 'remove' ? 'warning' : 'info'} title={kind[mode] + ' · ' + rows.length + ' 项'}
           description={complete ? '可到操作记录查看每项结果。' : '确认后按顺序提交已通过预览的测试目标。生产目标需逐项打开详情确认执行。'} />
         {source && <Code label="镜像摘要" value={source.image} />}
+        {contents && <Code label="文件 SHA-256" value={contents.digest} />}
+        {mode === 'export' && complete && !busy && <BundleDownload client={client} items={rows.flatMap(v => v.op ? [v.op] : [])} />}
         {rows.map((row, i) => <div key={i} className={s.row}>
           <div className={s.grow}><strong className={s.wrap}>{row.label}</strong>{pulling && row.op && <Code label="清单摘要" value={row.op.manifest}/>}<div>{row.status}</div></div>
           {row.op && <Button disabled={busy} onClick={() => {close();open(row.op!.id)}}>操作详情</Button>}
@@ -194,9 +208,17 @@ function Batch({client,host,hosts,inventory,open,changed,initial,close,existing}
           <Code label="镜像摘要" value={existing.image}/>
           <div className={s.note}>将已有归档导入所选同平台服务器。保留目标已有标签，不会启动容器。</div>
         </> : <>
-        <div className={s.note}>选择 docker save 生成的单镜像 tar 文件。先核验配置和镜像层，再按摘要导入。原归档标签不会覆盖已有镜像，导入后可添加新标签。</div>
+        <div className={s.note}>支持 docker save 生成的 .tar 和 .tar.gz 文件。可先核验归档清单，再选择要导入的镜像。原归档标签不会覆盖已有镜像。</div>
+        <Checkbox disabled={busy || !!contents || /\.(tgz|gz)$/i.test(file?.name ?? '')} checked={multiple}
+          onChange={e => { bundle(e.target.checked); clear(); save(undefined) }}>多镜像或 gzip 归档 · 最大 2 GiB</Checkbox>
         <label className={s.field}>镜像归档<input type="file" aria-label="镜像归档" style={{maxWidth:'100%'}} disabled={busy}
-          onChange={e => { clear(); save(undefined); attach(e.target.files?.[0]) }} /></label>
+          onChange={e => {
+            const file = e.target.files?.[0]
+            clear(); save(undefined); inspect(undefined); pick([]); attach(file)
+            if (/\.(tgz|gz)$/i.test(file?.name ?? '')) bundle(true)
+          }} /></label>
+        {multiple && file && file.size > bundleLimit && <Alert type="error" title="多镜像或压缩归档不得超过 2 GiB。" />}
+        {contents && <BundleContents value={contents} checked={packages} change={pick} busy={busy} />}
         </>}
         <strong>目标服务器 · 已选 {selected.length} 台</strong>
         {!locations.length && <Alert type="warning" title="没有同项目、同平台并有镜像权限的可用服务器。"/>}
@@ -208,7 +230,7 @@ function Batch({client,host,hosts,inventory,open,changed,initial,close,existing}
         <Select aria-label="批量镜像操作" value={mode} disabled={busy} onChange={v => { change(v); select([]); retain(0); clear() }}
           options={[{value:'export',label:'导出为独立镜像包'},{value:'remove',label:'回收未使用镜像'},{value:'protect_image',label:'启用保留保护'},{value:'unprotect_image',label:'解除保留保护'}]} />
         <div className={s.muted}>{mode === 'remove' ? '仅可选择无保护、无容器引用且至多有一个标签的镜像。删除后无法撤销。' :
-          mode==='export' ? '导出后可以下载归档，或导入项目内的其他服务器。' : '保留保护生效后无法在平台回收所选镜像。'}</div>
+          mode==='export' ? '每项独立核验。完成后可合并下载、分别下载或导入其他服务器。' : '保留保护生效后无法在平台回收所选镜像。'}</div>
         {mode==='remove' && <Select aria-label="保留近期镜像" disabled={busy} value={age} onChange={v=>{retain(v);select([])}}
           options={[0,7,30,90].map(value=>({value,label:value?'保留最近 '+value+' 天内创建的镜像':'不限镜像创建时间'}))}/>}
         <Checkbox disabled={busy || !available.length} checked={!!available.length && available.length===picked.length}

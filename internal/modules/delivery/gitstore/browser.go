@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path"
@@ -60,10 +61,41 @@ func browserFailure(message string) string {
 	return "connection"
 }
 
+func remoteFailure(err error, diagnostic *buffer) string {
+	switch {
+	case errors.Is(err, ErrSSHIdentity):
+		return "host_key"
+	case errors.Is(err, ErrSSHAuth):
+		return "authentication"
+	default:
+		return browserFailure(diagnostic.b.String())
+	}
+}
+
 func (r Registry) Browse(ctx context.Context, space string, d api.RepoSpec, secret []byte, q api.RepoBrowse) (api.RepoBrowser, error) {
+	if !ValidBrowse(q) || q.Alias != d.Alias {
+		return api.RepoBrowser{}, ErrSource
+	}
+	return r.browse(ctx, space, d, secret, q)
+}
+
+func (r Registry) Connect(ctx context.Context, space string, secret []byte, in api.GitConnect) (api.RepoBrowser, error) {
+	if !ValidConnect(in) {
+		return api.RepoBrowser{}, ErrSource
+	}
+	q := api.RepoBrowse{ProjectID: in.ProjectID, Action: "refs", Query: in.Query, RefType: in.RefType, Offset: in.Offset}
+	return r.browse(ctx, space, api.RepoSpec{Origin: in.Origin}, secret, q)
+}
+
+func ValidConnect(in api.GitConnect) bool {
+	return in.ProjectID != "" && domain.Alias(in.Origin) && in.Version >= 0 && (in.CredentialID == "") == (in.Version == 0) &&
+		in.Offset >= 0 && in.Offset <= 1000000 && in.Offset%browserPage == 0 && len(in.Query) <= 160 && (in.RefType == "" || in.RefType == "branch" || in.RefType == "tag")
+}
+
+func (r Registry) browse(ctx context.Context, space string, d api.RepoSpec, secret []byte, q api.RepoBrowse) (api.RepoBrowser, error) {
 	out := api.RepoBrowser{Refs: []api.RepoBrowserRef{}, Entries: []api.RepoBrowserFile{}, Commits: []api.RepoCommit{}}
 	origin, ok := r.Lookup(space, d.Origin)
-	if !ok || !ValidBrowse(q) || q.Alias != d.Alias || (origin.Username == "") != (len(secret) == 0) {
+	if !ok || origin.ProjectID != "" && origin.ProjectID != q.ProjectID || (origin.Username == "") != (len(secret) == 0) {
 		return out, ErrSource
 	}
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
@@ -76,7 +108,7 @@ func (r Registry) Browse(ctx context.Context, space string, d api.RepoSpec, secr
 	g := repo{root: root, origin: origin, secret: secret, diagnostic: &buffer{limit: 16 << 10}}
 	if q.Action == "refs" {
 		if err := g.refs(ctx, d, q, &out); err != nil {
-			out.Refs, out.Commit, out.More, out.Failure = []api.RepoBrowserRef{}, "", false, browserFailure(g.diagnostic.b.String())
+			out.Refs, out.Commit, out.More, out.Failure = []api.RepoBrowserRef{}, "", false, remoteFailure(err, g.diagnostic)
 			out.DefaultBranch, out.Branches, out.Tags = "", 0, 0
 		}
 		return out, nil
@@ -90,7 +122,7 @@ func (r Registry) Browse(ctx context.Context, space string, d api.RepoSpec, secr
 	}
 	sha, err := g.fetchDepth(ctx, d.Kind, d.Ref, depth)
 	if err != nil {
-		out.Failure = browserFailure(g.diagnostic.b.String())
+		out.Failure = remoteFailure(err, g.diagnostic)
 		return out, nil
 	}
 	if q.Commit != "" && q.Commit != sha {
@@ -118,7 +150,7 @@ func (g repo) refs(ctx context.Context, d api.RepoSpec, q api.RepoBrowse, out *a
 	}
 	offset := q.Offset
 	query := strings.ToLower(q.Query)
-	err := g.stream(ctx, nil, func(r *bufio.Reader) error {
+	read := func(r *bufio.Reader) error {
 		for {
 			line, err := r.ReadSlice('\n')
 			if err == io.EOF && len(line) == 0 {
@@ -178,8 +210,11 @@ func (g repo) refs(ctx context.Context, d api.RepoSpec, q api.RepoBrowse, out *a
 			}
 			out.Refs = append(out.Refs, api.RepoBrowserRef{Kind: kind, Name: name, Commit: sha})
 		}
-	}, "ls-remote", "--sort=refname", "--symref", "--", g.origin.URL, "HEAD", "refs/heads/*", "refs/tags/*")
-	if err == nil && d.Kind != "sha" && out.Commit == "" {
+	}
+	err := g.remote(ctx, func(ctx context.Context, remote repo, origin string) error {
+		return remote.stream(ctx, nil, read, "ls-remote", "--sort=refname", "--symref", "--", origin, "HEAD", "refs/heads/*", "refs/tags/*")
+	})
+	if err == nil && d.Kind != "" && d.Kind != "sha" && out.Commit == "" {
 		out.Failure = "reference"
 	}
 	return err

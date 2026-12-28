@@ -12,6 +12,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/httpx"
 	"github.com/Yui100901/matrestra/internal/platform/lifecycle"
+	"github.com/Yui100901/matrestra/internal/platform/module"
 	"github.com/Yui100901/matrestra/internal/platform/search"
 	"github.com/Yui100901/matrestra/internal/platform/store"
 	"github.com/Yui100901/matrestra/internal/platform/work"
@@ -29,6 +30,7 @@ type startup struct {
 	ports       *featurePorts
 	checks      moduleChecks
 	spaceChecks lifecycle.SpaceChecks
+	spaceHooks  func(module.SpaceHooks)
 	search      *search.Registry
 	related     map[string]catalogSource
 }
@@ -38,6 +40,7 @@ type featureMount func(context.Context, chi.Router, access.Runtime, startup) err
 
 func mountFeatures(ctx context.Context, r chi.Router, accounts *app.Service, init startup) error {
 	init.public = r
+	init.spaceHooks = accounts.RegisterSpaceHooks
 	init.ports = &featurePorts{}
 	rt := access.Runtime{Bus: init.worker.Bus, Authority: accounts}
 	init.related = make(map[string]catalogSource)

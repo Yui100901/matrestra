@@ -32,7 +32,14 @@ type SSHVerification struct {
 	Prior    SSHIdentity `json:"prior"`
 	Revision int64       `json:"revision"`
 }
+type SSHProbeRecord struct {
+	At        int64        `json:"at"`
+	Status    string       `json:"status"`
+	SampledAt int64        `json:"sampledAt,omitempty"`
+	Usage     *ServerUsage `json:"usage,omitempty"`
+}
 type SSHDetail struct {
+	Probes          []SSHProbeRecord  `json:"probes"`
 	Collection      *SSHCollection    `json:"collection,omitempty"`
 	Sample          *SSHServerSample  `json:"sample,omitempty"`
 	StaleCredential bool              `json:"staleCredential,omitempty"`
@@ -44,13 +51,21 @@ type SSHDetail struct {
 	History         []SSHVerification `json:"history"`
 }
 type SSHStatus struct {
-	Usage        *ServerUsage   `json:"usage,omitempty"`
-	Collection   *SSHCollection `json:"collection,omitempty"`
-	NodeID       string         `json:"nodeId"`
-	NodeRevision int64          `json:"nodeRevision"`
-	State        string         `json:"state"`
-	ProbeStatus  string         `json:"probeStatus,omitempty"`
-	ProbedAt     int64          `json:"probedAt,omitempty"`
+	Login         string         `json:"login,omitempty"`
+	Address       string         `json:"address,omitempty"`
+	ProbeRevision int64          `json:"probeRevision,omitempty"`
+	Monitor       string         `json:"monitor,omitempty"`
+	Interface     string         `json:"interface,omitempty"`
+	RX            *float64       `json:"rx,omitempty"`
+	TX            *float64       `json:"tx,omitempty"`
+	RootDisk      *float64       `json:"rootDisk,omitempty"`
+	Usage         *ServerUsage   `json:"usage,omitempty"`
+	Collection    *SSHCollection `json:"collection,omitempty"`
+	NodeID        string         `json:"nodeId"`
+	NodeRevision  int64          `json:"nodeRevision"`
+	State         string         `json:"state"`
+	ProbeStatus   string         `json:"probeStatus,omitempty"`
+	ProbedAt      int64          `json:"probedAt,omitempty"`
 }
 type SSHChange struct {
 	SSHRef
@@ -80,6 +95,10 @@ type SSHCollection struct {
 }
 
 type SSHServerSample struct {
+	SwapBytes      *int64    `json:"swapBytes,omitempty"`
+	Cgroup         string    `json:"cgroup,omitempty"`
+	Docker         string    `json:"docker,omitempty"`
+	Compose        string    `json:"compose,omitempty"`
 	System         string    `json:"system,omitempty"`
 	Kernel         string    `json:"kernel,omitempty"`
 	Arch           string    `json:"arch,omitempty"`

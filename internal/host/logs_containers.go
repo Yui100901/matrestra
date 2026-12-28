@@ -19,9 +19,12 @@ import (
 )
 
 func (p *featurePorts) shareContainerLogs(s *containers.Service) {
+	p.containers = s
 	if p.logs == nil {
 		return
 	}
+	s.CheckLogSource = p.logs.ContainerLogCheck
+	s.CheckLocation = p.logs.CheckLocation
 	targetScope := func(ctx context.Context, tx *sql.Tx, space, id string) (api.DeployConfig, error) {
 		if strings.HasPrefix(id, "server.") {
 			return containers.ServerLogTarget(ctx, tx, space, id)

@@ -139,7 +139,7 @@ func (s *Service) visibleControl(ctx context.Context, tx *sql.Tx, a access.Subje
 // history read even for a reviewer with access to a small part of a space.
 func (s *Service) ControlHistory(ctx context.Context, in api.ControlQuery) (api.ControlHistory, error) {
 	out := api.ControlHistory{Items: []api.ControlRecord{}}
-	err := s.Run(ctx, "ai.control.history", "ai.use", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "ai.control.history", "ai.use", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		canReview := s.Authority.Check(ctx, tx, review) == nil
 		if !canReview && s.Authority.Check(ctx, tx, request) != nil {
 			return access.ErrDenied

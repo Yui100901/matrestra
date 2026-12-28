@@ -76,3 +76,24 @@ func checkout(root target.Dir, source io.Reader, size int64, digest string) erro
 	}
 	return domain.EndOfStream(source)
 }
+
+// The immutable directory stream has a different framing from a Git tar.
+// Materialize below the fresh job directory first, then verify the actual
+// filesystem tree (including empty directories and executable flags) before
+// the user's script or any output capture can start.
+func restoreWorkspace(base target.Dir, in io.Reader, digest string) error {
+	if len(digest) != 64 {
+		return target.ErrUnsafe
+	}
+	if err := unpack(base, "directory", in); err != nil {
+		return err
+	}
+	actual, err := scan(base, ".incoming", "directory", nil)
+	if err != nil {
+		return err
+	}
+	if actual.Digest != digest {
+		return target.ErrUnsafe
+	}
+	return unix.Renameat2(base.FD(), ".incoming", base.FD(), "work", unix.RENAME_NOREPLACE)
+}

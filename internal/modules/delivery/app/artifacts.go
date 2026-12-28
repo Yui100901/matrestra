@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
-	"time"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/delivery/blob"
@@ -76,7 +75,7 @@ func (s *Service) readOriginal(ctx context.Context, tx *sql.Tx, space string, re
 
 func (s *Service) Artifacts(ctx context.Context, in api.ArtifactQuery) (api.ArtifactPage, error) {
 	out := api.ArtifactPage{Items: []api.Artifact{}}
-	err := s.Run(ctx, "delivery.artifacts", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "delivery.artifacts", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if in.Offset < 0 || len(in.ID) > 128 || (in.ID != "" && in.Offset != 0) {
 			return access.ErrInvalid
 		}
@@ -84,7 +83,7 @@ func (s *Service) Artifacts(ctx context.Context, in api.ArtifactQuery) (api.Arti
 			return err
 		}
 		out.CanPrune = s.Demand(ctx, tx, "delivery.prune", projects.Scope(in.ProjectID)) == nil
-		rows, err := tx.QueryContext(ctx, "SELECT metadata FROM delivery_artifacts WHERE space_id=? AND project_id=? AND (?='' OR id=?) ORDER BY created_at DESC,id LIMIT 51 OFFSET ?", a.Space, in.ProjectID, in.ID, in.ID, in.Offset)
+		rows, err := tx.QueryContext(ctx, "SELECT metadata, EXISTS (SELECT 1 FROM delivery_holds h WHERE h.space_id=delivery_artifacts.space_id AND h.artifact_id=delivery_artifacts.id AND h.consumer='manual') FROM delivery_artifacts WHERE space_id=? AND project_id=? AND (?='' OR id=?) ORDER BY created_at DESC,id LIMIT 51 OFFSET ?", a.Space, in.ProjectID, in.ID, in.ID, in.Offset)
 		if err != nil {
 			return err
 		}
@@ -96,11 +95,15 @@ func (s *Service) Artifacts(ctx context.Context, in api.ArtifactQuery) (api.Arti
 			}
 			var raw []byte
 			var v api.Artifact
-			if err := rows.Scan(&raw); err != nil {
+			var manual bool
+			if err := rows.Scan(&raw, &manual); err != nil {
 				return err
 			}
 			if err := json.Unmarshal(raw, &v); err != nil || v.ProjectID != in.ProjectID || (in.ID != "" && v.ID != in.ID) {
 				return access.ErrConflict
+			}
+			if manual {
+				out.Kept = append(out.Kept, v.ID)
 			}
 			out.Items = append(out.Items, v)
 		}
@@ -112,14 +115,12 @@ func (s *Service) Artifacts(ctx context.Context, in api.ArtifactQuery) (api.Arti
 	return out, nil
 }
 
-func (s *Service) retention(ctx context.Context, tx *sql.Tx, space string, v api.Artifact) (string, error) {
+func (s *Service) retentionReference(ctx context.Context, tx *sql.Tx, space string, v api.Artifact) (string, error) {
 	now := s.Bus.Now()
-	if v.CreatedAt > now.Add(-30*24*time.Hour).UnixMilli() {
-		return "age", nil
-	}
 	var reason string
 	err := tx.QueryRowContext(ctx, `SELECT CASE
- WHEN EXISTS(SELECT 1 FROM delivery_holds WHERE space_id=? AND artifact_id=?) THEN 'held'
+ WHEN EXISTS(SELECT 1 FROM delivery_holds WHERE space_id=?1 AND artifact_id=?2 AND consumer='manual') THEN 'manual'
+ WHEN EXISTS(SELECT 1 FROM delivery_holds WHERE space_id=?1 AND artifact_id=?2) THEN 'held'
  WHEN EXISTS(SELECT 1 FROM delivery_plans WHERE space_id=? AND artifact_id=? AND expires_at>?) THEN 'plan'
  ELSE '' END`, space, v.ID, space, v.ID, now.UnixMilli()).Scan(&reason)
 	if err != nil || reason != "" {
@@ -228,11 +229,8 @@ func (s *Service) Prune(ctx context.Context, in api.ArtifactApply) error {
 		if err = s.ConsumeImpact(ctx, tx, in.Token, "delivery.prune", v); err != nil {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, "DELETE FROM delivery_artifacts WHERE space_id=? AND project_id=? AND id=? AND digest=?", a.Space, v.ProjectID, v.ID, v.Digest); err != nil {
-			return err
-		}
-		key = blob.Key{Space: a.Space, ID: v.ID, Artifact: true}
-		return s.Audit(ctx, tx, a, "delivery.prune", v.ID)
+		key, err = s.removeOriginal(ctx, tx, a, v)
+		return err
 	})
 	if err == nil {
 		// The owner is gone. A locked file is collected on the next startup.

@@ -174,6 +174,10 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 		if !d.lookup {
 			status = "failed"
 		}
+	} else if o.transferKind() {
+		call, cancel := context.WithTimeout(ctx, 30*time.Minute)
+		defer cancel()
+		status, reason = s.runTransfer(call, &o, guard)
 	} else if o.Kind == "archive" {
 		call, cancel := context.WithTimeout(ctx, 30*time.Minute)
 		defer cancel()
@@ -278,7 +282,27 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 			status, reason = "failed", "process_changed"
 		}
 	}
-	err = s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+	err = s.Bus.RecordResult(ctx, j, func(ctx context.Context, tx *sql.Tx, stopped bool) error {
+		if stopped {
+			// The pause moved this exact operation into review. Preserve a
+			// verified receipt, but never publish a package from a stopped run.
+			live, err := load(ctx, tx, j.Space, j.Target)
+			if err != nil {
+				return err
+			}
+			if live.Job != j.ID || live.ID != o.ID || b.Actor.Space != j.Space || b.Actor.Principal != j.Actor ||
+				b.Actor.Member != j.Subject || live.Revision != o.Revision+1 || live.State != "review" || live.Outcome != "space_paused" {
+				return work.ErrLease
+			}
+			if ciphertext != nil {
+				status, reason = "review", "postcheck_failed"
+			}
+			if status != "success" {
+				o = live
+			}
+			o.Revision = live.Revision
+			return s.finish(ctx, tx, b.Actor, &o, status, reason, nil)
+		}
 		live, err := s.leased(ctx, tx, j)
 		if err != nil {
 			return err
@@ -287,7 +311,11 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 			return work.ErrLease
 		}
 		if _, err = s.workerAccess(ctx, tx, live); err != nil {
-			status, reason = "review", "postcheck_failed"
+			if o.transferKind() && status == "failed" {
+				reason = "stale_or_denied"
+			} else {
+				status, reason = "review", "postcheck_failed"
+			}
 		}
 		if status != "success" && reason != "restored_original" {
 			o = live

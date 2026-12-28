@@ -32,6 +32,9 @@ func (s *Service) reply(ctx context.Context, h hook, id, tracking, kind string) 
 	bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
 	_ = s.Bus.DB.Write(bounded, func(ctx context.Context, tx *sql.Tx) error {
+		if err := s.Bus.RequireSpace(ctx, tx, a.Space); err != nil {
+			return err
+		}
 		_, err := tx.ExecContext(ctx, "INSERT INTO delivery_replies(space_id,project_id,alias,delivery,at,decision,tracking) VALUES(?,?,?,?,?,?,?)", a.Space, h.Config.ProjectID, h.Config.Alias, id, s.Bus.Now().UnixMilli(), kind, tracking)
 		if err != nil {
 			return err
@@ -127,7 +130,10 @@ func (s *Service) Receive(ctx context.Context, in Push) api.HookReply {
 		}
 		var err error
 		h, err = loadHook(ctx, tx, in.ID)
-		return err
+		if err != nil {
+			return err
+		}
+		return s.Bus.RequireSpace(ctx, tx, h.Sources.Actor.Space)
 	})
 	if err != nil || h.Config.Method != "hook" {
 		return reject("unavailable")
@@ -157,7 +163,7 @@ func (s *Service) Receive(ctx context.Context, in Push) api.HookReply {
 			return err
 		}
 		var err error
-		registry, err = s.registry(ctx, tx, h.Sources.Actor.Space)
+		registry, err = s.registry(ctx, tx, h.Sources.Actor.Space, h.Sources.Set.ProjectID)
 		if err != nil {
 			return err
 		}

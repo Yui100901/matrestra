@@ -8,10 +8,14 @@ import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { LoadState, Panel } from '../../ui'
 import { Code, kind, Summary } from './Common'
 import { ImageTools } from './ImageTools'
+import { BundleDownload } from './ArchiveBundle'
+import ImageHistory from './ImageHistory'
+import { heldBy } from './assetReferences'
 import ImageAction, { type ImagePlan } from './ImageAction'
 import RuntimeList from './RuntimeList'
 import DockerReport, {Retention} from './Resources'
 import RecordView from './Record'
+import DockerFleet from './DockerFleet'
 import s from '../../patterns/Fields.module.css'
 
 type Props = { client: Client, server: string }
@@ -106,15 +110,17 @@ function Resources({client, connection:v, open}:Scope & {open:(id:string)=>void}
         <div className={s.row} key={image.id}>
           <div className={s.grow}>
             <strong>{image.tags.join('、') || '无标签'}</strong> · {image.platform}
+            {heldBy(image) && <Tag color="warning">{heldBy(image)}</Tag>}
             <Code label="镜像 ID" value={image.id} />
             {image.digests.map(d => <Code label="仓库摘要" key={d} value={d} />)}
           </div>
+          <ImageHistory client={client} host={data.host} image={image} />
           {v.canImage && <div className={s.actions}>
             <Retention client={client} host={data.host} open={open} item={image}/>
             <Button type="primary" onClick={() => prepare({kind:'create',image,host:data.host,canControl:v.canControl})}>创建容器</Button>
             {(['deploy','tag','untag','export','remove'] as const).map(action =>
             (action === 'untag' ? image.tags.length > 1 : action !== 'remove' || image.tags.length <= 1) &&
-            <Button key={action} disabled={action==='remove' && (!!image.protected || data.containers.some(c=>c.image===image.id))} danger={action==='remove' || action==='untag'}
+            <Button key={action} disabled={action==='remove' && (!!image.protected || !!heldBy(image) || data.containers.some(c=>c.image===image.id))} danger={action==='remove' || action==='untag'}
               onClick={() => prepare({kind:action, image, host:data.host})}>{kind[action]}</Button>)}</div>}
         </div>) : <LoadState state="empty" />}</div> },
       { key:'volumes', label:'卷 ' + data.volumes.length, children:data.volumes.length ? data.volumes.map(m =>
@@ -139,6 +145,7 @@ function Connected({client, connection:v, saved}:Scope & {saved:()=>void}) {
   return <div className={s.stack}>
     <Panel title="Docker 接入" extra={<Tag color={v.ready?'success':'default'}>{v.ready?'已配置':v.config.enabled?'需重新检测':'未启用'}</Tag>}>
       <div className={s.stack}>
+        <div className={s.actions}><DockerFleet client={client} server={server} /></div>
         {!v.user ? <Alert type="warning" title="请先完成 SSH 接入，核对主机指纹和凭据授权。"
           action={<PageLink to="servers" params={{server, tab:'ssh'}} label="设置 SSH" />} /> :
           <div className={s.actions}>SSH · {v.user}{v.user==='root' && <Tag color="warning">管理员权限</Tag>}
@@ -156,6 +163,7 @@ function Connected({client, connection:v, saved}:Scope & {saved:()=>void}) {
     {v.ready && <Resources client={client} connection={v} open={id => {confirm(true);select(id)}} />}
     {!!v.config.revision && <Panel title="服务器操作记录" extra={<Button onClick={records.reload}>刷新记录</Button>}>
       {records.error && <Alert type="error" title={records.error} />}
+      {v.canArchive && records.data && <BundleDownload client={client} items={records.data.items} />}
       {records.data?.items.map(op => <div className={s.row} key={op.id}><Summary item={op} /><Button onClick={() => select(op.id)}>查看详情</Button></div>)}
       {records.data && !records.data.items.length && <span className={s.muted}>暂无独立服务器操作记录。</span>}
       {(!!offset || records.data?.more) && <div className={s.actions}>

@@ -44,6 +44,7 @@ type Space struct {
 	Name string `json:"name"`
 }
 type Account struct {
+	SpaceState string `json:"spaceState,omitempty"`
 	// ViewKey partitions per-tab presentation state. It is neither a session
 	// credential nor an ID accepted by session management.
 	ViewKey                   string   `json:"viewKey"`

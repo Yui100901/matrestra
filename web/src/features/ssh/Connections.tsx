@@ -15,6 +15,7 @@ import type { ComponentProps } from 'react'
 import s from '../../patterns/Fields.module.css'
 import EndpointForm from './EndpointForm'
 import Progress, { states } from './Progress'
+import ProbeHistory from './ProbeHistory'
 import ServerInfo from './ServerInfo'
 import type { ListMemory } from '../../patterns/visits'
 
@@ -162,6 +163,7 @@ export default function Connection({ account, client, node, checking, editEndpoi
     {(error || refs.error) && <Alert showIcon type="error" title={error || refs.error} />}
     {notice === 'unreachable' && <Alert showIcon type="error" title={states[notice]} />}
     {expanded && <>
+      <ProbeHistory records={detail.probes} metrics={can('collect')} expand={params.get('history') === 'probes'} />
       <div className={s.actions}>
         {can('observe') && b.address && b.state !== 'stale' && <Button disabled={busy || !!editing}
           onClick={() => connect('sshObserve')}>观测主机指纹</Button>}

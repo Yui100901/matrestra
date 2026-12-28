@@ -64,6 +64,9 @@ type Authority interface {
 	Background(context.Context, *sql.Tx, Subject, string, api.Scope) error
 	ScopeFilter(context.Context, *sql.Tx, string) (Filter, error)
 	Run(ctx context.Context, action, permission string, do Command) error
+	// LocalRead is only for stored views. Do not use its result as authority
+	// to start a stream, dispatch a job, or call an external service.
+	LocalRead(ctx context.Context, action, permission string, do Command) error
 	AffectedBindings(context.Context, *sql.Tx, string, string, []api.Scope) ([]string, error)
 	Holders(ctx context.Context, tx *sql.Tx, point string) ([]api.Recipient, error)
 	Check(ctx context.Context, tx *sql.Tx, point string) error

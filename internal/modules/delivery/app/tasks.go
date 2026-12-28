@@ -39,7 +39,7 @@ func (s *Service) buildName(ctx context.Context, tx *sql.Tx, a access.Subject, k
 
 func (s *Service) Tasks(ctx context.Context, q api.TaskQuery) (api.TaskPage, error) {
 	var out api.TaskPage
-	err := s.Run(ctx, "delivery.tasks", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "delivery.tasks", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		for _, p := range []string{"delivery.read", "delivery.build", "projects.read"} {
 			if _, err := s.ScopeFilter(ctx, tx, p); err != nil {
 				return err
@@ -100,7 +100,7 @@ func (s *Service) Tasks(ctx context.Context, q api.TaskQuery) (api.TaskPage, err
 // BuildDetail resolves a specific id even after it leaves the latest 50.
 func (s *Service) BuildDetail(ctx context.Context, in api.ProjectBuildRef) (api.BuildResult, error) {
 	var out api.BuildResult
-	err := s.Run(ctx, "delivery.build_detail", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "delivery.build_detail", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		var raw []byte
 		err := tx.QueryRowContext(ctx, "SELECT result FROM delivery_builds WHERE space_id=? AND project_id=? AND id=?", a.Space, in.ProjectID, in.ID).Scan(&raw)
 		if errors.Is(err, sql.ErrNoRows) {

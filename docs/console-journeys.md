@@ -47,7 +47,7 @@
 | grant-groups | 授权组 | 角色与权限 · 授权组 | group 指定的范围 | 成员和范围整页 | 原组或角色草稿 | iam.roles iam.bindings | #384 | 通过 | 设备反查与范围核对、返回草稿 `grant-groups.mjs` |
 | delegation | 委派上限 | 角色与权限 · 委派 | 委派来源与范围 | 分配整页，撤回确认 | 原筛选与成员 | iam.roles iam.bindings iam.delegation | #384 | 通过 | 首屏、筛选恢复、前置权限与边界 `delegation-filters.mjs` |
 | inbox | 通知与告警 | 收件箱 | 消息、告警与订阅 | 查看和退订确认 | 原事件与筛选 | notices.read | #356 | 通过 | 收件箱入口已验，订阅与事件区分待 #356 |
-| notifications | 邮件通知 | 账号菜单 · 邮件 | 本人地址与偏好 | 当前页验证邮箱 | 原偏好 | notifications.receive | #385 | 通过 | 个人邮箱验证和停用 `notifications.mjs` |
+| notifications | 通知中心 | 账号菜单 · 通知中心 | 运维消息、本人地址与偏好 | 当前页查看消息或验证邮箱 | 消息与原偏好 | notifications.receive | #385 | 通过 | 个人邮箱验证和停用 `notifications.mjs`，消息分流 `notifications-inbox.mjs` |
 | device-overview | 设备总览 | 设备管理 · 总览 | 状态摘要与设备 | 按设备进入接入 | 原状态与设备行 | identity.read | #380 | 通过 | 可见统计与撤权已验，实例联动待 #380 |
 
 ## 表单选择与返回

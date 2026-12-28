@@ -1,7 +1,9 @@
 import { useNavigation } from '../../patterns/Navigation'
 import { ProjectLink } from './ProjectLink'
 import { useEffect, useState } from 'react'
-import { Alert, Button, Tag } from 'antd'
+import { Alert, Button, Popconfirm, Tag } from 'antd'
+import ArtifactRetention from './ArtifactRetention'
+import ArtifactCleanup from './ArtifactCleanup'
 import type { ArtifactEntry, ArtifactPage, Project } from '../../api/generated'
 import { Client, reason } from '../../api/client'
 import { LoadState, Panel } from '../../ui'
@@ -14,7 +16,7 @@ const stamp = (n: number) => new Date(n).toLocaleString()
 const labels: Record<string, string> = { file: '文件', directory: '目录', receive: '登记', verify: '复核', send: '发送前', deployed: '部署后' }
 
 const retention: Record<string, string> = {
-  age: '原件尚在 30 天保留期内', held: '原件已有部署或迁移记录引用', plan: '有效的测试部署计划正在使用原件',
+  age: '原件仍在保留策略范围内', manual: '原件已手动固定', held: '原件已有部署或迁移记录引用', plan: '有效的测试部署计划正在使用原件',
   graph: '执行图、规则或运行记录仍在引用原件',
 }
 
@@ -26,6 +28,7 @@ export default function Artifacts({ client, project, id }: { client: Client, pro
   const [selected, choose] = useState<ArtifactEntry>()
   const [review, confirm] = useState<ArtifactEntry>()
   const [failure, fail] = useState('')
+  const [notice, notify] = useState('')
   const [revision, refresh] = useState(0)
   const { busy, run, error } = useAction()
   const projectId = project.id
@@ -43,25 +46,43 @@ export default function Artifacts({ client, project, id }: { client: Client, pro
     return () => { active = false }
   }, [client, projectId, offset, revision, id])
   const reload = () => { move(0); refresh(v => v + 1) }
+  const keep = (id: string, value: boolean) => void run(async () => {
+    await client.call('artifactKeep', { projectId, id, keep: value })
+    notify(value ? '已固定原件，清理时将跳过。' : '已取消固定，仍受保留策略和现有引用保护。')
+    refresh(v => v + 1)
+  })
   const ref = review && { projectId, id: review.id }
   return <div className={s.stack}>
     <div className={s.actions}><ProjectLink project={projectId} panel="chains" label="返回执行图" /></div>
     {id && <div className={s.actions}><strong>指定产物</strong>
       <Button onClick={() => showOutputs()}>全部产物</Button>
     </div>}
-    <Panel title="构建产物记录" extra={<Button disabled={busy} onClick={reload}>刷新台账</Button>}>
+    <Panel title="构建产物记录" extra={<div className={s.actions}>
+      {page && <ArtifactRetention client={client} projectId={projectId} saved={() => { notify('已保存保留策略，未删除任何原件。'); reload() }} />}
+      {page?.canPrune && <ArtifactCleanup client={client} projectId={projectId} name={project.name} done={message => {
+        notify(message)
+        if (id) showOutputs()
+        reload()
+      }} />}
+      <Button disabled={busy} onClick={reload}>刷新台账</Button>
+    </div>}>
+      {notice && <Alert type="success" title={notice} closable={{ afterClose: () => notify('') }} />}
       {(failure || error) && <Alert type="error" title={failure || error} />}
       {!page && !failure && <LoadState state="loading" />}
       {page && <>
         {!page.items.length && !offset && <span className={s.muted}>暂无执行图输出的文件或目录。</span>}
         {page.items.map(v => <div key={v.id} className={s.row}>
           <div className={s.grow}>
-            <strong>{v.product.name}</strong>　<Tag>{labels[v.product.kind]}</Tag>{v.platform}
+            <strong>{v.product.name}</strong>　{page.kept?.includes(v.id) && <Tag color="blue">已固定</Tag>}<Tag>{labels[v.product.kind]}</Tag>{v.platform}
             <div className={s.code}>{v.product.path}</div>
             <div>{v.bytes} 字节 · {stamp(v.createdAt)}</div>
             <div>产物 <CopyableID value={v.id} label="复制产物编号" /></div>
             <div>SHA-256 <CopyableID value={v.digest} label="复制产物摘要" /></div>
           </div>
+          {page.canPrune && (page.kept?.includes(v.id)
+            ? <Popconfirm title="取消固定此原件？" description="不会删除文件，仍需另行确认清理。" okText="取消固定" cancelText="返回"
+              disabled={busy} onConfirm={() => keep(v.id, false)}><Button disabled={busy}>取消固定</Button></Popconfirm>
+            : <Button disabled={busy} onClick={() => keep(v.id, true)}>固定原件</Button>)}
           <Button disabled={busy} onClick={() => void run(async () => {
             choose(undefined)
             choose(await client.call('deliveryVerify', { projectId, id: v.id }))

@@ -14,14 +14,17 @@ import { stage, Summary } from './Common'
 import CopyableID from '../../patterns/CopyableID'
 import { DockerAccess } from './DockerAccess'
 import ImageAction, { type ImagePlan } from './ImageAction'
+import DockerFleet from './DockerFleet'
 import { ArchiveDistribution } from './ImageTools'
+import { BundleDownload } from './ArchiveBundle'
 import ImageInventory from './ImageInventory'
+import ImageTransfers from './ImageTransfers'
 import RecordView from './Record'
 import RegistrySettings, { ProjectRegistry } from './RegistrySettings'
 import s from '../../patterns/Fields.module.css'
 import css from './Images.module.css'
 
-const imageKinds = new Set(['export', 'import', 'pull', 'push', 'tag', 'untag', 'remove', 'build', 'deploy', 'archive', 'create', 'protect_image','unprotect_image','protect_volume','unprotect_volume','remove_volume','recreate','recover'])
+const imageKinds = new Set(['registry_copy', 'image_distribution', 'export', 'import', 'pull', 'push', 'tag', 'untag', 'remove', 'build', 'deploy', 'archive', 'create', 'protect_image','unprotect_image','protect_volume','unprotect_volume','remove_volume','recreate','recover'])
 const canImport = (item: ContainerOperation) => item.kind === 'export' && item.state === 'success' && !!item.packageId
 const views = ['local', 'registry', 'settings', 'records', 'project-registry', 'project-settings']
 const identifier = /^[A-Za-z0-9_.:-]{1,128}$/
@@ -31,7 +34,9 @@ function Records({ page, offset, move, open, client, reload }: {
   open: (id: string) => void; client: Client; reload: () => void
 }) {
   const rows = page.items.filter(item => imageKinds.has(item.kind))
-  return <Panel title="镜像操作记录" extra={<Button onClick={reload}>刷新记录</Button>}>
+  return <Panel title="镜像操作记录" extra={<div className={s.actions}>
+    <BundleDownload client={client} items={rows} /><Button onClick={reload}>刷新记录</Button>
+  </div>}>
     <div className={s.stack}>
       {!rows.length && <span className={s.muted}>{offset || page.more ? '这一批项目记录中没有镜像操作。' : '此项目还没有镜像操作。'}</span>}
       <div>{rows.map(item => <div className={s.row} key={item.id}>
@@ -48,7 +53,7 @@ function Records({ page, offset, move, open, client, reload }: {
   </Panel>
 }
 
-function Main({ client, project, picker }: { client: Client; project: Project; picker: React.ReactNode }) {
+function Main({ client, project, picker, fleet }: { client: Client; project: Project; picker: React.ReactNode; fleet: React.ReactNode }) {
   const { params, replaceQuery } = useNavigation()
   const [offset, move] = useState(0)
   const [plan, prepare] = useState<ImagePlan>()
@@ -105,6 +110,8 @@ function Main({ client, project, picker }: { client: Client; project: Project; p
 
   return <>
     <PageHeader title="镜像管理" actions={<>
+      {fleet}
+      {page?.canImage && <ImageTransfers key={project.id} projectId={project.id} client={client} hosts={hosts} open={open} changed={reload} />}
       <PageLink to="containers" label="容器与应用迁移" params={{ project: project.id, ...(host ? { target: host.targetId } : {}) }} />
       {!records && !projectSource && page?.canImage && <Button onClick={() => show('project-registry')}>项目镜像仓库</Button>}
       {records || projectSource ? <Button icon={<ArrowLeftOutlined />} onClick={() => show('local', host)}>返回镜像管理</Button> :
@@ -196,6 +203,7 @@ export default function Images({ client, account, generation }: Context) {
   }, [target, keyword, data])
   const project = target === undefined ? initial : detail.data?.project
   const options = data?.items ?? []
+  const fleet = <DockerFleet key={generation} client={client} account={account} />
   const picker = <div className={s.field}>所属项目
     <Select aria-label="选择项目" placeholder="查找已授权的项目" value={project?.id}
       loading={canRead && !data && !error} showSearch={{ filterOption: false, onSearch: search }}
@@ -209,9 +217,9 @@ export default function Images({ client, account, generation }: Context) {
     {error && <NextStep kind="error" message={error} retry={reload} />}
   </div>
   return <div className={s.stack}>
-    {project && !project.retired ? <Main key={project.id + ':' + generation} client={client} project={project} picker={picker} /> :
+    {project && !project.retired ? <Main key={project.id + ':' + generation} client={client} project={project} picker={picker} fleet={fleet} /> :
       <>
-        <PageHeader title="镜像管理" />
+        <PageHeader title="镜像管理" actions={fleet} />
         <Panel>{picker}</Panel>
         {!canRead || target === null || detail.error || project?.retired ?
           <NextStep kind="readonly" message="项目不可用，请重新选择并核对项目与容器权限。" /> :

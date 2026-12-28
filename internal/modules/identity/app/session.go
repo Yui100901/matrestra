@@ -15,17 +15,18 @@ import (
 )
 
 type operation struct {
-	link    Link
-	s       *Service
-	ctx     context.Context
-	tx      *sql.Tx
-	now     int64
-	r       record
-	req     device.Request
-	body    json.RawMessage
-	session string
-	idle    int64
-	drop    contract.Invalidation
+	draining bool
+	link     Link
+	s        *Service
+	ctx      context.Context
+	tx       *sql.Tx
+	now      int64
+	r        record
+	req      device.Request
+	body     json.RawMessage
+	session  string
+	idle     int64
+	drop     contract.Invalidation
 }
 
 func (o *operation) run(kid string, effect Effect) (device.Code, error) {
@@ -95,6 +96,10 @@ func (o *operation) run(kid string, effect Effect) (device.Code, error) {
 		o.body = body
 	}
 	o.session = ref
+	if o.draining {
+		o.idle = r.IdleUntil
+		return device.OK, nil
+	}
 	o.idle = o.now + device.SessionIdle.Milliseconds()
 	res, err := o.tx.ExecContext(o.ctx, `UPDATE device_sessions SET last_seen=?,idle_until=?
  WHERE id=? AND generation=? AND ended_at IS NULL AND idle_until>?`, o.now, o.idle, ref, r.Generation, o.now)

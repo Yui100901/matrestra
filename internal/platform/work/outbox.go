@@ -24,6 +24,9 @@ func (b *Bus) Publish(ctx context.Context, tx *sql.Tx, t Trace, e Event) error {
 	if err := b.gate(ctx, tx, e.Module); err != nil {
 		return err
 	}
+	if err := b.RequireSpace(ctx, tx, t.Space); err != nil {
+		return err
+	}
 	var n int
 	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM outbox WHERE state='pending'").Scan(&n); err != nil {
 		return err
@@ -63,6 +66,7 @@ func (b *Bus) Deliver(ctx context.Context, module, consumer string, handle Consu
 		msg := Message{Event: Event{Module: module, Consumer: consumer}}
 		err := tx.QueryRowContext(ctx, `SELECT id,topic,space_id,target,cause,attempts FROM outbox
  WHERE consumer=? AND module=? AND state='pending' AND available_at<=?
+ AND NOT EXISTS (SELECT 1 FROM platform_space_states x WHERE x.space_id=outbox.space_id AND x.state!='active')
  ORDER BY available_at,created_at,id LIMIT 1`, consumer, module, now.UnixMilli()).Scan(
 			&msg.ID, &msg.Topic, &msg.Space, &msg.Target, &msg.Cause, &msg.Attempts)
 		if errors.Is(err, sql.ErrNoRows) {

@@ -17,15 +17,23 @@ import (
 
 // The installation can supply read-only defaults. Never mutate that map
 // or cache console grants outside the transaction that authorized them.
-func (s *Service) registry(ctx context.Context, tx *sql.Tx, space string) (gitstore.Registry, error) {
+func (s *Service) registry(ctx context.Context, tx *sql.Tx, space, project string) (gitstore.Registry, error) {
+	return s.gitOrigins(ctx, tx, space, project, false)
+}
+
+func (s *Service) gitOrigins(ctx context.Context, tx *sql.Tx, space, project string, countAll bool) (gitstore.Registry, error) {
 	out := gitstore.Registry{}
 	for key := range s.Origins {
-		if o, ok := s.Origins.Lookup(space, key); ok {
+		if o, ok := s.Origins.Lookup(space, key); ok && (countAll || o.ProjectID == "" || o.ProjectID == project) {
 			out[key] = o
 		}
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT name,url,repository,username,repo_id FROM delivery_origins
- WHERE space_id=? AND enabled=1`, space)
+	policy, err := s.gitPolicy(ctx, tx, space)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT name,url,repository,username,repo_id,project_id,algorithm,fingerprint,address FROM delivery_origins
+ WHERE space_id=? AND enabled=1 AND (? OR project_id='' OR project_id=?)`, space, countAll, project)
 	if err != nil {
 		return nil, err
 	}
@@ -33,10 +41,14 @@ func (s *Service) registry(ctx context.Context, tx *sql.Tx, space string) (gitst
 	for rows.Next() {
 		var name string
 		o := gitstore.Origin{Space: space}
-		if err = rows.Scan(&name, &o.URL, &o.Repository, &o.Username, &o.ID); err != nil {
+		if err = rows.Scan(&name, &o.URL, &o.Repository, &o.Username, &o.ID, &o.ProjectID, &o.Algorithm, &o.Fingerprint, &o.Address); err != nil {
 			return nil, err
 		}
-		if _, reserved := out[name]; !reserved {
+		if o.Fingerprint != "" {
+			o.Transport = s.GitSSH
+			o.Policy = policy
+		}
+		if _, reserved := s.Origins.Lookup(space, name); !reserved {
 			out[name] = o
 		}
 	}
@@ -57,7 +69,7 @@ func (s *Service) installedRoles() []hostpolicy.Role {
 // SettingsCounts is used by the already authorized module diagnostic view,
 // including when delivery is disabled. Do not preview or probe any host.
 func (s *Service) SettingsCounts(ctx context.Context, tx *sql.Tx, space string) (git, build, deploy int, err error) {
-	registry, err := s.registry(ctx, tx, space)
+	registry, err := s.gitOrigins(ctx, tx, space, "", true)
 	if err != nil {
 		return 0, 0, 0, err
 	}
@@ -78,7 +90,8 @@ func (s *Service) SettingsCounts(ctx context.Context, tx *sql.Tx, space string) 
 	return len(registry), build, deploy, nil
 }
 
-func (s *Service) settings(ctx context.Context, tx *sql.Tx, space string) (api.DeliverySettings, error) {
+func (s *Service) settings(ctx context.Context, tx *sql.Tx, a access.Subject, project string) (api.DeliverySettings, error) {
+	space := a.Space
 	out := api.DeliverySettings{Sources: []api.DeliverySource{}, Hosts: []api.DeliveryHost{}}
 	if err := s.Bus.Require(ctx, tx, "delivery"); err != nil {
 		return out, access.ErrDenied
@@ -89,17 +102,22 @@ func (s *Service) settings(ctx context.Context, tx *sql.Tx, space string) (api.D
 		}
 		return out, err
 	}
+	if project != "" {
+		if _, err := s.authorize(ctx, tx, a, project, "delivery.sources"); err != nil {
+			return out, err
+		}
+	}
 	out.CanManage = true
 	if err := tx.QueryRowContext(ctx, "SELECT COALESCE((SELECT revision FROM delivery_settings WHERE space_id=?),0)", space).Scan(&out.Revision); err != nil {
 		return out, err
 	}
-	registry, err := s.registry(ctx, tx, space)
+	registry, err := s.registry(ctx, tx, space, project)
 	if err != nil {
 		return out, err
 	}
 	for _, opt := range registry.Options(space) {
 		o := registry[opt.Name]
-		v := api.DeliverySource{Name: opt.Name, Repository: o.Repository}
+		v := api.DeliverySource{Name: opt.Name, Repository: o.Repository, ProjectID: o.ProjectID, Algorithm: o.Algorithm, Fingerprint: o.Fingerprint, Address: o.Address}
 		if _, env := s.Origins.Lookup(space, opt.Name); !env {
 			v.URL, v.Username, v.ID, v.Managed = o.URL, o.Username, o.ID, true
 		}
@@ -122,11 +140,11 @@ func (s *Service) settings(ctx context.Context, tx *sql.Tx, space string) (api.D
 	return out, nil
 }
 
-func (s *Service) Settings(ctx context.Context, _ api.DeliverySettingsQuery) (api.DeliverySettings, error) {
+func (s *Service) Settings(ctx context.Context, in api.DeliverySettingsQuery) (api.DeliverySettings, error) {
 	var out api.DeliverySettings
 	err := s.Run(ctx, "delivery.settings", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		var err error
-		out, err = s.settings(ctx, tx, a.Space)
+		out, err = s.settings(ctx, tx, a, in.ProjectID)
 		return err
 	})
 	return out, err
@@ -135,7 +153,7 @@ func (s *Service) Settings(ctx context.Context, _ api.DeliverySettingsQuery) (ap
 var gitLogin = regexp.MustCompile(`^[A-Za-z0-9_.@+-]{1,128}$`)
 var tokenPrefix = regexp.MustCompile(`(?i)^(gh[pousr]_|github_pat_|glpat-|gitea_|bearer |[0-9a-f]{40,}$)`)
 
-// A console source accepts only a clean HTTPS clone URL. In particular,
+// HTTPS sources accept only clean clone URLs. In particular,
 // administrators cannot register a path on the control host as a repository.
 func cloneRepository(v api.DeliverySourceInput) (string, error) {
 	u, err := url.Parse(v.URL)
@@ -152,25 +170,56 @@ func cloneRepository(v api.DeliverySourceInput) (string, error) {
 	return strings.Join(parts[len(parts)-2:], "/"), nil
 }
 
-func (s *Service) changeSource(ctx context.Context, tx *sql.Tx, space string, v api.DeliverySourceInput, remove bool) error {
+func (s *Service) changeSource(ctx context.Context, tx *sql.Tx, a access.Subject, v api.DeliverySourceInput, remove bool, revision int64) error {
+	space := a.Space
 	if !domain.Alias(v.Name) {
 		return access.ErrInvalid
 	}
 	if _, reserved := s.Origins.Lookup(space, v.Name); reserved {
 		return access.ErrConflict
 	}
-	if remove {
-		return insertedRevision(tx.ExecContext(ctx, `UPDATE delivery_origins SET enabled=0 WHERE space_id=? AND name=? AND enabled=1`, space, v.Name))
+	var project api.Project
+	var err error
+	if v.ProjectID != "" {
+		project, err = s.authorize(ctx, tx, a, v.ProjectID, "delivery.sources")
+		if err != nil {
+			return err
+		}
 	}
-	repo, err := cloneRepository(v)
-	if err != nil {
-		return err
+	if remove {
+		return insertedRevision(tx.ExecContext(ctx, `UPDATE delivery_origins SET enabled=0 WHERE space_id=? AND name=? AND enabled=1 AND project_id=?`, space, v.Name, v.ProjectID))
+	}
+	var repo string
+	if strings.HasPrefix(v.URL, "https://") {
+		if v.Fingerprint != "" || v.Algorithm != "" || v.Observation != "" || v.Address != "" {
+			return access.ErrInvalid
+		}
+		repo, err = cloneRepository(v)
+		if err != nil {
+			return err
+		}
+	} else {
+		in := api.GitObserve{ProjectID: v.ProjectID, Name: v.Name, URL: v.URL, Revision: revision}
+		addr, err := gitAddress(in)
+		if err != nil || v.Username != "" || v.ID < 0 || v.ID > 1<<53-1 || v.Fingerprint == "" || v.Algorithm == "" {
+			return access.ErrInvalid
+		}
+		policy, err := s.gitPolicy(ctx, tx, a.Space)
+		if err != nil {
+			return err
+		}
+		identity := gitstore.SSHIdentity{Algorithm: v.Algorithm, Fingerprint: v.Fingerprint, Address: v.Address}
+		if err = s.ConsumeImpact(ctx, tx, v.Observation, gitObservationAction, observedGit{in, project.Revision, identity, policy}); err != nil {
+			return err
+		}
+		repo, v.Username = addr.Repository, addr.User
 	}
 	// Vault use is granted for git.<name>. Never redirect an old grant to a
 	// different endpoint, even after an alias has been removed and re-added.
-	return insertedRevision(tx.ExecContext(ctx, `INSERT INTO delivery_origins(space_id,name,url,repository,username,repo_id,enabled)
- VALUES(?,?,?,?,?,?,1) ON CONFLICT(space_id,name) DO UPDATE SET enabled=1,username=excluded.username,repo_id=excluded.repo_id
- WHERE delivery_origins.url=excluded.url`, space, v.Name, v.URL, repo, v.Username, v.ID))
+	return insertedRevision(tx.ExecContext(ctx, `INSERT INTO delivery_origins(space_id,name,url,repository,username,repo_id,enabled,project_id,algorithm,fingerprint,address)
+ VALUES(?,?,?,?,?,?,1,?,?,?,?) ON CONFLICT(space_id,name) DO UPDATE SET enabled=1,username=excluded.username,repo_id=excluded.repo_id
+ WHERE delivery_origins.url=excluded.url AND delivery_origins.project_id=excluded.project_id
+ AND delivery_origins.algorithm=excluded.algorithm AND delivery_origins.fingerprint=excluded.fingerprint AND delivery_origins.address=excluded.address`, space, v.Name, v.URL, repo, v.Username, v.ID, v.ProjectID, v.Algorithm, v.Fingerprint, v.Address))
 }
 
 func (s *Service) changeRole(ctx context.Context, tx *sql.Tx, a access.Subject, v api.DeliveryHostInput, remove bool, revision int64) error {
@@ -226,10 +275,11 @@ func (s *Service) ApplySettings(ctx context.Context, in api.DeliverySettingsChan
 			return err
 		}
 		var err error
-		var action, target string
+		var action, target, project string
 		if in.Source != nil {
 			action, target = "delivery.git_source", in.Source.Name
-			err = s.changeSource(ctx, tx, a.Space, *in.Source, in.Remove)
+			project = in.Source.ProjectID
+			err = s.changeSource(ctx, tx, a, *in.Source, in.Remove, current)
 		} else {
 			action, target = "delivery.host_role", in.Host.NodeID
 			err = s.changeRole(ctx, tx, a, *in.Host, in.Remove, current+1)
@@ -243,7 +293,7 @@ func (s *Service) ApplySettings(ctx context.Context, in api.DeliverySettingsChan
 		if err = s.Audit(ctx, tx, a, action, target); err != nil {
 			return err
 		}
-		out, err = s.settings(ctx, tx, a.Space)
+		out, err = s.settings(ctx, tx, a, project)
 		return err
 	})
 	if err != nil {

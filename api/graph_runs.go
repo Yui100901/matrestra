@@ -41,6 +41,7 @@ type RunStep struct {
 }
 
 type StepAttempt struct {
+	Checked     bool   `json:"checked,omitempty"`
 	Operation   string `json:"operation"`
 	Node        string `json:"node"`
 	Iteration   int    `json:"iteration"`
@@ -53,7 +54,8 @@ type StepAttempt struct {
 }
 
 type RunDetail struct {
-	Run      GraphRun      `json:"run"`
-	Steps    []RunStep     `json:"steps"`
-	Attempts []StepAttempt `json:"attempts"`
+	CanAbandon bool          `json:"canAbandon,omitempty"`
+	Run        GraphRun      `json:"run"`
+	Steps      []RunStep     `json:"steps"`
+	Attempts   []StepAttempt `json:"attempts"`
 }

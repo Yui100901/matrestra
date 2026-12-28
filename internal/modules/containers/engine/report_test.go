@@ -38,7 +38,12 @@ func TestDockerSafeConfigAndReport(t *testing.T) {
 		case "/v1.48/system/df?type=image&type=volume":
 			w.Write([]byte(`{"Images":[{"Id":"` + image + `","Size":1024,"SharedSize":100}],"Volumes":[{"Name":"data","UsageData":{"Size":301}}]}`))
 		case "/v1.48/volumes":
-			w.Write([]byte(`{"Volumes":[{"Name":"data","Driver":"local","Scope":"local","Mountpoint":"/local/data","CreatedAt":"t"}]}`))
+			w.Write([]byte(`{"Volumes":[
+				{"Name":"data","Driver":"local","Scope":"local","Mountpoint":"/local/data","CreatedAt":"t"},
+				{"Name":"owned","Driver":"local","Scope":"local","Mountpoint":"/local/owned","CreatedAt":"t","Labels":{"owner":"app"}}
+			]}`))
+		case "/v1.48/images/json":
+			w.Write([]byte("[]"))
 		case "/v1.48/containers/json?all=1":
 			if attached.Load() {
 				reply.Encode([]map[string]string{{"Id": strings.Repeat("a", 64), "State": "exited"}})
@@ -78,6 +83,14 @@ func TestDockerSafeConfigAndReport(t *testing.T) {
 	stamp, err := c.PlanVolume(t.Context(), "data")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if r.Images[0].References != -1 || r.Volumes[0].References != -1 {
+		t.Fatal("omitted references treated as unused")
+	}
+	list, err := c.Inventory(t.Context())
+	if err != nil || len(list.Volumes) != 2 || list.Volumes[0].Identity != stamp ||
+		!list.Volumes[1].Managed || list.Volumes[1].Identity != "" {
+		t.Fatal("volume eligibility", err)
 	}
 	attached.Store(true)
 	if c.RemoveVolume(t.Context(), "data", stamp) == nil || removed.Load() {

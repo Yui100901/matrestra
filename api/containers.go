@@ -82,21 +82,25 @@ type ContainerItem struct {
 }
 
 type ContainerImage struct {
-	Protected bool     `json:"protected,omitempty"`
-	Layers    []string `json:"layers,omitempty"`
-	Size      int64    `json:"size"`
-	CreatedAt int64    `json:"createdAt"`
-	ID        string   `json:"id"`
-	Platform  string   `json:"platform"`
-	Tags      []string `json:"tags"`
-	Digests   []string `json:"digests"`
+	References []string `json:"references,omitempty"`
+	Protected  bool     `json:"protected,omitempty"`
+	Layers     []string `json:"layers,omitempty"`
+	Size       int64    `json:"size"`
+	CreatedAt  int64    `json:"createdAt"`
+	ID         string   `json:"id"`
+	Platform   string   `json:"platform"`
+	Tags       []string `json:"tags"`
+	Digests    []string `json:"digests"`
 }
 
 type ContainerVolume struct {
-	Protected bool   `json:"protected,omitempty"`
-	Name      string `json:"name"`
-	Driver    string `json:"driver"`
-	Local     bool   `json:"local"`
+	References []string `json:"references,omitempty"`
+	Managed    bool     `json:"managed,omitempty"`
+	Identity   string   `json:"identity,omitempty"`
+	Protected  bool     `json:"protected,omitempty"`
+	Name       string   `json:"name"`
+	Driver     string   `json:"driver"`
+	Local      bool     `json:"local"`
 }
 
 type DockerNetwork struct {
@@ -149,39 +153,41 @@ type ContainerRecreation struct {
 
 type ContainerOperation struct {
 	ContainerRef
-	Recreation    *ContainerRecreation `json:"recreation,omitempty"`
-	ArtifactID    string               `json:"artifactId,omitempty"`
-	Create        *ContainerCreate     `json:"create,omitempty"`
-	BeforeState   string               `json:"beforeState,omitempty"`
-	AfterState    string               `json:"afterState,omitempty"`
-	OriginHost    string               `json:"originHost"`
-	OriginEngine  string               `json:"originEngine"`
-	OriginName    string               `json:"originName"`
-	Host          ContainerHost        `json:"host"`
-	Kind          string               `json:"kind"`
-	State         string               `json:"state"`
-	Reason        string               `json:"reason"`
-	Comment       string               `json:"comment"`
-	Applicant     string               `json:"applicant"`
-	Approver      string               `json:"approver"`
-	ContainerID   string               `json:"containerId"`
-	Name          string               `json:"name"`
-	Image         string               `json:"image"`
-	Manifest      string               `json:"manifest"`
-	RegistryTag   string               `json:"registryTag"`
-	Stop          bool                 `json:"stop"`
-	Configuration string               `json:"configuration"`
-	Health        string               `json:"health"`
-	Mounts        []ContainerMount     `json:"mounts"`
-	PackageID     string               `json:"packageId"`
-	Digest        string               `json:"digest"`
-	Bytes         int64                `json:"bytes"`
-	RunID         string               `json:"runId"`
-	CreatedAt     int64                `json:"createdAt"`
-	ExpiresAt     int64                `json:"expiresAt"`
-	FinishedAt    int64                `json:"finishedAt"`
-	Outcome       string               `json:"outcome"`
-	Actions       []string             `json:"actions"`
+	Transfer      *ImageTransferReceipt `json:"transfer,omitempty"`
+	BatchID       string                `json:"batchId,omitempty"`
+	Recreation    *ContainerRecreation  `json:"recreation,omitempty"`
+	ArtifactID    string                `json:"artifactId,omitempty"`
+	Create        *ContainerCreate      `json:"create,omitempty"`
+	BeforeState   string                `json:"beforeState,omitempty"`
+	AfterState    string                `json:"afterState,omitempty"`
+	OriginHost    string                `json:"originHost"`
+	OriginEngine  string                `json:"originEngine"`
+	OriginName    string                `json:"originName"`
+	Host          ContainerHost         `json:"host"`
+	Kind          string                `json:"kind"`
+	State         string                `json:"state"`
+	Reason        string                `json:"reason"`
+	Comment       string                `json:"comment"`
+	Applicant     string                `json:"applicant"`
+	Approver      string                `json:"approver"`
+	ContainerID   string                `json:"containerId"`
+	Name          string                `json:"name"`
+	Image         string                `json:"image"`
+	Manifest      string                `json:"manifest"`
+	RegistryTag   string                `json:"registryTag"`
+	Stop          bool                  `json:"stop"`
+	Configuration string                `json:"configuration"`
+	Health        string                `json:"health"`
+	Mounts        []ContainerMount      `json:"mounts"`
+	PackageID     string                `json:"packageId"`
+	Digest        string                `json:"digest"`
+	Bytes         int64                 `json:"bytes"`
+	RunID         string                `json:"runId"`
+	CreatedAt     int64                 `json:"createdAt"`
+	ExpiresAt     int64                 `json:"expiresAt"`
+	FinishedAt    int64                 `json:"finishedAt"`
+	Outcome       string                `json:"outcome"`
+	Actions       []string              `json:"actions"`
 }
 
 type ContainerQuery struct {
@@ -210,16 +216,19 @@ type ContainerCreate struct {
 }
 
 type ContainerPreview struct {
-	Create      *ContainerCreate `json:"create,omitempty"`
-	Image       string           `json:"image,omitempty"`
-	Tag         string           `json:"tag,omitempty"`
-	Manifest    string           `json:"manifest,omitempty"`
-	Target      ContainerTarget  `json:"target"`
-	Kind        string           `json:"kind"`
-	ContainerID string           `json:"containerId"`
-	PackageID   string           `json:"packageId"`
-	Name        string           `json:"name"`
-	Reason      string           `json:"reason"`
+	Location       *RuntimeLocation `json:"location,omitempty"`
+	VolumeIdentity string           `json:"volumeIdentity,omitempty"`
+	BatchID        string           `json:"batchId,omitempty"`
+	Create         *ContainerCreate `json:"create,omitempty"`
+	Image          string           `json:"image,omitempty"`
+	Tag            string           `json:"tag,omitempty"`
+	Manifest       string           `json:"manifest,omitempty"`
+	Target         ContainerTarget  `json:"target"`
+	Kind           string           `json:"kind"`
+	ContainerID    string           `json:"containerId"`
+	PackageID      string           `json:"packageId"`
+	Name           string           `json:"name"`
+	Reason         string           `json:"reason"`
 }
 
 type ContainerDecision struct {

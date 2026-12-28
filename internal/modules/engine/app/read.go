@@ -77,7 +77,7 @@ func (s *Service) current(ctx context.Context, tx *sql.Tx) (*domain.Registry, er
 
 func (s *Service) Catalog(ctx context.Context) ([]api.StepSpec, error) {
 	var out []api.StepSpec
-	err := s.Run(ctx, "engine.steps", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "engine.steps", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if err := s.Check(ctx, tx, "engine.create"); err != nil {
 			if !errors.Is(err, access.ErrDenied) {
 				return err
@@ -121,7 +121,7 @@ func Targets(ctx context.Context, tx *sql.Tx, space string) ([]module.Target, er
 
 func (s *Service) List(ctx context.Context) ([]api.GraphSummary, error) {
 	out := []api.GraphSummary{}
-	err := s.Run(ctx, "engine.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "engine.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		allow, err := s.ScopeFilter(ctx, tx, "engine.read")
 		if err != nil {
 			return err
@@ -208,7 +208,7 @@ func draft(ctx context.Context, tx *sql.Tx, space, id string) (api.GraphRecord, 
 
 func (s *Service) Detail(ctx context.Context, in api.GraphRef) (api.GraphRecord, error) {
 	var d api.GraphRecord
-	err := s.Run(ctx, "engine.detail", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "engine.detail", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if err := s.Demand(ctx, tx, "engine.read", contract.Scope(in.ID)); err != nil {
 			return err
 		}
@@ -282,7 +282,7 @@ func (s *Service) version(ctx context.Context, tx *sql.Tx, space string, in api.
 
 func (s *Service) Version(ctx context.Context, in api.GraphRef) (api.PublishedGraph, error) {
 	var p api.PublishedGraph
-	err := s.Run(ctx, "engine.version", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "engine.version", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if err := s.Demand(ctx, tx, "engine.read", contract.Scope(in.ID)); err != nil {
 			return err
 		}

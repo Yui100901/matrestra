@@ -83,9 +83,14 @@ func (b *Bus) Reconcile(ctx context.Context, item Pending, confirmed bool) error
 		}
 		switch item.Kind {
 		case "job":
-			var state string
-			err := tx.QueryRowContext(ctx, "SELECT space_id,target,cause,state FROM jobs WHERE id=?", item.ID).Scan(&t.Space, &t.Target, &t.Cause, &state)
+			var state, recovery string
+			err := tx.QueryRowContext(ctx, "SELECT space_id,target,cause,state,recovery FROM jobs WHERE id=?", item.ID).Scan(&t.Space, &t.Target, &t.Cause, &state, &recovery)
 			if err != nil || !(state == "review" || state == "verify" || inst.Frozen != 0 && (state == "queued" || state == "leased")) {
+				return ErrReview
+			}
+			// The owner explicitly retained an uncertain external result. A
+			// generic abandonment supplies no independent evidence of its fate.
+			if state == "verify" && recovery == Retry && !confirmed {
 				return ErrReview
 			}
 			result := "failed"
@@ -96,6 +101,13 @@ func (b *Bus) Reconcile(ctx context.Context, item Pending, confirmed bool) error
 			if err != nil {
 				return err
 			}
+			if confirmed {
+				check := t
+				check.Target = item.ID
+				if err := b.Audit(ctx, tx, check, "reconcile.job.checked", "ok"); err != nil {
+					return err
+				}
+			}
 		case "request":
 			// A lost receipt can only be abandoned explicitly. Acknowledging a
 			// successful operation must go through its owning module's adapter.
@@ -103,7 +115,8 @@ func (b *Bus) Reconcile(ctx context.Context, item Pending, confirmed bool) error
 				return ErrReview
 			}
 			err := tx.QueryRowContext(ctx, `SELECT space_id,id,cause FROM module_requests r
-    JOIN module_states s ON r.module=s.module WHERE r.id=? AND s.state='draining'
+    JOIN module_states s ON r.module=s.module WHERE r.id=? AND (s.state='draining'
+     OR EXISTS (SELECT 1 FROM platform_space_states x WHERE x.space_id=r.space_id AND x.state='draining'))
      AND r.received_at IS NULL AND r.abandoned_at IS NULL`, item.ID).Scan(&t.Space, &t.Target, &t.Cause)
 			if err != nil {
 				return ErrReview

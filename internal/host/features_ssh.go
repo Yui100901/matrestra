@@ -20,7 +20,8 @@ func sshService(ctx context.Context, rt access.Runtime, master []byte) (*sshapp.
 	if err != nil {
 		return nil, err
 	}
-	return &sshapp.Service{Runtime: rt, Resolve: nodes.Resolve, Inventory: nodes.Inventory, Vault: vault}, nil
+	registry := &nodes.Service{Runtime: rt}
+	return &sshapp.Service{Runtime: rt, Resolve: nodes.Resolve, Inventory: nodes.Inventory, Vault: vault, InspectionGroup: registry.InspectionGroup}, nil
 }
 func mountSSH(ctx context.Context, r chi.Router, rt access.Runtime, init startup) error {
 	master := init.master
@@ -33,6 +34,10 @@ func mountSSH(ctx context.Context, r chi.Router, rt access.Runtime, init startup
 		return err
 	}
 	attachSSHMaintenance(svc)
+	attachSSHDelivery(svc)
+	if p, ok := any(init.ports).(interface{ bindUnitLocation(*sshapp.Service) }); ok {
+		p.bindUnitLocation(svc)
+	}
 	svc.RegisterMetrics(init.worker)
 	sshhttp.Mount(r, svc)
 	return nil

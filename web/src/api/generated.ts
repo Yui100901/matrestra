@@ -124,6 +124,17 @@ export interface ContainerHost {
   registry: string;
   registryVersion: number;
 }
+export interface ImageTransferReceipt {
+  source: ContainerTarget;
+  sourceRepository: string;
+  targetRepository: string;
+  targetTag: string;
+  platform: string;
+  previous: string;
+  replace: boolean;
+  attempt: number;
+  retryOf?: string;
+}
 export interface ContainerRecreation {
   original: string;
   previousImage: string;
@@ -152,6 +163,8 @@ export interface ContainerOperation {
   projectId: string;
   id: string;
   revision: number;
+  transfer?: ImageTransferReceipt | null;
+  batchId?: string;
   recreation?: ContainerRecreation | null;
   artifactId?: string;
   create?: ContainerCreate | null;
@@ -264,6 +277,7 @@ export interface ContainerItem {
   mounts: Array<ContainerMount>;
 }
 export interface ContainerImage {
+  references?: Array<string>;
   protected?: boolean;
   layers?: Array<string>;
   size: number;
@@ -274,6 +288,9 @@ export interface ContainerImage {
   digests: Array<string>;
 }
 export interface ContainerVolume {
+  references?: Array<string>;
+  managed?: boolean;
+  identity?: string;
   protected?: boolean;
   name: string;
   driver: string;
@@ -286,7 +303,67 @@ export interface ContainerInventory {
   images: Array<ContainerImage>;
   volumes: Array<ContainerVolume>;
 }
+export interface ContainerLogCheck {
+  observedAt: number;
+  lines: number;
+  matched: number;
+  warnings: number;
+  errors: number;
+  partial: boolean;
+}
+export interface LogRef {
+  id: string;
+  revision: number;
+}
+export interface ContainerLogQuery {
+  target: ContainerTarget;
+  containerId: string;
+  source: LogRef;
+}
+export interface ImageLayerHistory {
+  id?: string;
+  createdAt?: number;
+  bytes?: number | null;
+}
+export interface ImageHistory {
+  layers: Array<ImageLayerHistory>;
+  more: boolean;
+}
+export interface ImageHistoryQuery {
+  target: ContainerTarget;
+  image: string;
+  offset: number;
+}
+export interface GraphRef {
+  id: string;
+  version: number;
+}
+export interface ImageBuildOrigin {
+  operationId: string;
+  artifactId: string;
+  digest: string;
+  host: string;
+  platform: string;
+  graph: GraphRef;
+  runId: string;
+  createdAt: number;
+}
+export interface ImageBuildOrigins {
+  items: Array<ImageBuildOrigin>;
+  more: boolean;
+}
+export interface RuntimeLocation {
+  sourceId: string;
+  sourceRevision: number;
+  projectId: string;
+  deploymentId: string;
+  deploymentRevision: number;
+  name: string;
+}
 export interface ContainerPreview {
+  location?: RuntimeLocation | null;
+  volumeIdentity?: string;
+  batchId?: string;
   create?: ContainerCreate | null;
   image?: string;
   tag?: string;
@@ -297,6 +374,26 @@ export interface ContainerPreview {
   packageId: string;
   name: string;
   reason: string;
+}
+export interface ImageTransferPlan {
+  requestId: string;
+  source: ContainerTarget;
+  sourcePolicy: number;
+  target: ContainerTarget;
+  targetPolicy: number;
+  tag: string;
+  targetTag: string;
+  toRegistry: boolean;
+  replace: boolean;
+}
+export interface ContainerRef {
+  projectId: string;
+  id: string;
+  revision: number;
+}
+export interface ImageTransferHistory {
+  items: Array<ContainerOperation>;
+  more: boolean;
 }
 export interface ContainerImpact {
   requiresProof: boolean;
@@ -357,10 +454,22 @@ export interface ImageArchiveInput {
   target: ContainerTarget;
   file: Blob;
 }
-export interface ContainerRef {
-  projectId: string;
-  id: string;
-  revision: number;
+export interface ImageArchiveMember {
+  image: string;
+  manifest: string;
+  platform: string;
+  tags: Array<string>;
+  packageId?: string;
+}
+export interface ImageArchivePreview {
+  items: Array<ImageArchiveMember>;
+  bytes: number;
+  digest: string;
+  gzip: boolean;
+}
+export interface ImageArchiveSelection {
+  items: Array<ContainerRef>;
+  gzip: boolean;
 }
 export interface RegistryPin {
   digest: string;
@@ -839,6 +948,10 @@ export interface DeliveryRuntimeChange {
   values: DeliveryOptions;
 }
 export interface DeliverySource {
+  address?: string;
+  projectId?: string;
+  algorithm?: string;
+  fingerprint?: string;
   name: string;
   url: string;
   username: string;
@@ -864,6 +977,43 @@ export interface DeliverySettings {
   hosts: Array<DeliveryHost>;
 }
 export interface DeliverySettingsQuery {
+  projectId?: string;
+}
+export interface GitObservation {
+  address: string;
+  algorithm: string;
+  fingerprint: string;
+  ticket: Ticket;
+}
+export interface GitObserve {
+  projectId: string;
+  name: string;
+  url: string;
+  revision: number;
+}
+export interface GitNetworks {
+  revision: number;
+  networks: Array<string>;
+  installed: Array<string>;
+}
+export interface GitNetworkSource {
+  name: string;
+  project: string;
+  address: string;
+  effect: string;
+}
+export interface GitNetworkImpact {
+  networks: Array<string>;
+  added: Array<string>;
+  removed: Array<string>;
+  overlaps: Array<string>;
+  sources: Array<GitNetworkSource>;
+  token: string;
+}
+export interface GitNetworkChange {
+  revision: number;
+  networks: Array<string>;
+  token?: string;
 }
 export interface DeployBaseline {
   platform: string;
@@ -888,6 +1038,11 @@ export interface ServiceVersionTarget {
   revision: number;
 }
 export interface DeliverySourceInput {
+  address?: string;
+  projectId?: string;
+  algorithm?: string;
+  fingerprint?: string;
+  observation?: string;
   name: string;
   url: string;
   username?: string;
@@ -1231,6 +1386,111 @@ export interface TargetPage {
   canDeploy: boolean;
   canReconcile: boolean;
 }
+export interface ExternalJob {
+  projectId: string;
+  service: string;
+  serviceRevision: number;
+  id: string;
+  revision: number;
+  name: string;
+  cron: string;
+  timeZone: string;
+  graceMinutes: number;
+  enabled: boolean;
+  hasToken: boolean;
+  subscribed: boolean;
+  status: string;
+  nextDue: number;
+  pendingDeadline: number;
+  lastReceived: number;
+  lastSuccess: number;
+}
+export interface ExternalJobNotice {
+  jobId: string;
+  due: number;
+  kind: string;
+  at: number;
+}
+export interface ExternalJobPage {
+  items: Array<ExternalJob>;
+  notices: Array<ExternalJobNotice>;
+  canManage: boolean;
+}
+export interface ExternalJobScope {
+  projectId: string;
+  service: string;
+  serviceRevision: number;
+}
+export interface ExternalJobTimes {
+  slots: Array<number>;
+}
+export interface ExternalJobDraft {
+  projectId: string;
+  service: string;
+  serviceRevision: number;
+  cron: string;
+  timeZone: string;
+  graceMinutes: number;
+}
+export interface ExternalJobCycle {
+  due: number;
+  deadline: number;
+  state: string;
+  abnormalAt: number;
+  recoveredAt: number;
+}
+export interface ExternalJobReceipt {
+  id: string;
+  runId: string;
+  result: string;
+  plannedAt: number;
+  due: number;
+  summary: string;
+  receivedAt: number;
+}
+export interface ExternalJobHistory {
+  cycles: Array<ExternalJobCycle>;
+  receipts: Array<ExternalJobReceipt>;
+}
+export interface ExternalJobRef {
+  projectId: string;
+  service: string;
+  serviceRevision: number;
+  id: string;
+  revision: number;
+}
+export interface ExternalJobSubscription {
+  projectId: string;
+  service: string;
+  serviceRevision: number;
+  id: string;
+  revision: number;
+  enabled: boolean;
+}
+export interface ExternalJobChange {
+  projectId: string;
+  service: string;
+  serviceRevision: number;
+  id: string;
+  revision: number;
+  action: string;
+  requestId?: string;
+  name?: string;
+  cron?: string;
+  timeZone?: string;
+  graceMinutes?: number;
+  subscribe?: boolean;
+  receiptId?: string;
+  plannedAt?: number;
+}
+export interface ExternalJobResult {
+  job: ExternalJob;
+  token?: string;
+}
+export interface ExternalJobApply {
+  change: ExternalJobChange;
+  token: string;
+}
 export interface TargetImpact {
   target: DeployTarget;
   user: string;
@@ -1275,6 +1535,8 @@ export interface RepoPin {
   credentialVersion: number;
 }
 export interface Artifact {
+  workspaceArtifact?: string;
+  environment?: string;
   id: string;
   projectId: string;
   buildId: string;
@@ -1336,6 +1598,7 @@ export interface DeployApply {
   token: string;
 }
 export interface ArtifactPage {
+  kept?: Array<string>;
   items: Array<Artifact>;
   canPrune: boolean;
   more: boolean;
@@ -1354,6 +1617,8 @@ export interface ArtifactCheck {
 }
 export interface ArtifactEntry {
   valid: boolean;
+  workspaceArtifact?: string;
+  environment?: string;
   id: string;
   projectId: string;
   buildId: string;
@@ -1389,6 +1654,65 @@ export interface ArtifactApply {
   ref: ArtifactRef;
   token: string;
 }
+export interface RetentionValues {
+  maxBuilds: number;
+  maxDays: number;
+}
+export interface ArtifactRetentionPolicy {
+  projectId: string;
+  service: string;
+  environment: string;
+  values: RetentionValues;
+  inherited: RetentionValues;
+  effective: RetentionValues;
+  stamp: string;
+  editable: boolean;
+}
+export interface ArtifactRetentionScope {
+  projectId: string;
+  service: string;
+  environment: string;
+}
+export interface ArtifactRetentionChange {
+  projectId: string;
+  service: string;
+  environment: string;
+  values: RetentionValues;
+  stamp: string;
+}
+export interface ArtifactKeep {
+  projectId: string;
+  id: string;
+  keep: boolean;
+}
+export interface ArtifactCandidate {
+  id: string;
+  product: string;
+  buildId: string;
+  digest: string;
+  bytes: number;
+  createdAt: number;
+  rank: number;
+  reason: string;
+}
+export interface ArtifactCleanupPage {
+  items: Array<ArtifactCandidate>;
+  protected: number;
+  more: boolean;
+  next: number;
+}
+export interface ArtifactCleanupItem {
+  id: string;
+  digest: string;
+}
+export interface ArtifactSelection {
+  projectId: string;
+  items: Array<ArtifactCleanupItem>;
+}
+export interface ArtifactCleanupApply {
+  selection: ArtifactSelection;
+  token: string;
+}
 export interface BuildAliases {
   artifact?: string;
   secondary?: string;
@@ -1412,6 +1736,7 @@ export interface ProductProgress {
   product: string;
 }
 export interface BuildResult {
+  workspaceArtifact?: string;
   productNames?: Array<string>;
   aliases?: BuildAliases | null;
   progress?: ProductProgress | null;
@@ -1624,6 +1949,15 @@ export interface RepoBrowse {
   offset?: number;
   query?: string;
 }
+export interface GitConnect {
+  projectId: string;
+  origin: string;
+  credentialId?: string;
+  version?: number;
+  query?: string;
+  refType?: string;
+  offset?: number;
+}
 export interface RepoLock {
   id: string;
   projectId: string;
@@ -1669,6 +2003,8 @@ export interface RepoSet {
   items: Array<RepoSpec>;
 }
 export interface RepoOrigin {
+  ssh?: boolean;
+  projectId?: string;
   name: string;
   repository: string;
   private: boolean;
@@ -1758,6 +2094,9 @@ export interface OpsTiming {
 export interface OpsSavedTarget {
   id: string;
   revision: number;
+  confirmed?: Array<string>;
+  confirmedAt?: number;
+  comparisonUnavailable?: boolean;
   name: string;
   tags: Array<string>;
   include: Array<string>;
@@ -1789,6 +2128,7 @@ export interface OpsSummary {
   due: number;
 }
 export interface OpsTick {
+  revision?: number;
   planId: string;
   name: string;
   due: number;
@@ -1970,6 +2310,7 @@ export interface OpsPreview {
   expiresAt: number;
 }
 export interface OpsChange {
+  savedTarget?: OpsRef | null;
   requestId?: string;
   action: string;
   definition: OpsDefinition;
@@ -2024,6 +2365,14 @@ export interface OpsPlanQuery {
   plan: OpsRef;
   before: number;
   id: string;
+}
+export interface OpsTickPage {
+  items: Array<OpsTick>;
+  more: boolean;
+}
+export interface OpsTickQuery {
+  plan: OpsRef;
+  before: number;
 }
 export interface LogCursor {
   token: string;
@@ -2098,10 +2447,6 @@ export interface ArtifactBinding {
   end: string;
   output: string;
   parameter: string;
-}
-export interface GraphRef {
-  id: string;
-  version: number;
 }
 export interface RuleSpec {
   artifact?: ArtifactBinding | null;
@@ -2302,6 +2647,84 @@ export interface ServiceRef {
   revision: number;
   addressId?: string;
 }
+export interface ServiceIncidentEvidence {
+  at: number;
+  action: string;
+  outcome: string;
+}
+export interface ServiceIncidentActivity {
+  source: string;
+  id: string;
+  object?: string;
+  service?: string;
+  kind: string;
+  relation: string;
+  origin: string;
+  name: string;
+  status: string;
+  actor?: string;
+  at: number;
+  startedAt: number;
+  finishedAt?: number;
+  evidence: Array<ServiceIncidentEvidence>;
+}
+export interface ServiceIncidentRecord {
+  revision: number;
+  at: number;
+  action: string;
+  actor: string;
+  previous?: string;
+  owner?: string;
+  note?: string;
+  task?: ServiceIncidentActivity | null;
+}
+export interface ServiceIncidentCase {
+  serviceId: string;
+  incidentId: string;
+  revision: number;
+  state: string;
+  owner?: string;
+  recoveredAt?: number;
+  reviewedAt?: number;
+  canClaim: boolean;
+  canManage: boolean;
+  canHost: boolean;
+  candidates: Array<Recipient>;
+  taskSources: Array<string>;
+  history: Array<ServiceIncidentRecord>;
+}
+export interface ServiceIncidentRef {
+  serviceId: string;
+  incidentId: string;
+}
+export interface ServiceIncidentTask {
+  source: string;
+  id: string;
+}
+export interface ServiceIncidentApply {
+  serviceId: string;
+  incidentId: string;
+  revision: number;
+  action: string;
+  ownerId?: string;
+  ownerRevision?: number;
+  note?: string;
+  task?: ServiceIncidentTask | null;
+}
+export interface ServiceIncidentChanges {
+  from: number;
+  to: number;
+  next?: string;
+  items: Array<ServiceIncidentActivity>;
+}
+export interface ServiceIncidentQuery {
+  serviceId: string;
+  incidentId: string;
+  minutes: number;
+  host: boolean;
+  eventAt?: number;
+  cursor?: string;
+}
 export interface ServiceIncidentChange {
   current: ServiceIncident;
   next: string;
@@ -2335,17 +2758,48 @@ export interface SSHMountReport {
   observedAt: number;
   directories: Array<SSHDirectoryUsage>;
 }
+export interface SSHMaintenanceWork {
+  serverId: string;
+  projectId: string;
+  project: string;
+  service: string;
+  kind: string;
+  role: string;
+  status: string;
+  id?: string;
+  at?: number;
+  windowAt?: number;
+}
+export interface SSHMaintenanceAlternative {
+  label: string;
+  source: string;
+  health: string;
+  checkedAt?: number;
+}
 export interface SSHMaintenanceMatch {
+  alternatives?: Array<SSHMaintenanceAlternative>;
   serverId: string;
   name: string;
   address: string;
   target: ServiceRef;
   canManage: boolean;
 }
+export interface SSHMaintenanceTask {
+  id: string;
+  name: string;
+  servers: Array<string>;
+  status: string;
+  at: number;
+  windowAt?: number;
+}
 export interface SSHMaintenanceImpact {
+  delivery?: Array<SSHMaintenanceWork>;
   items: Array<SSHMaintenanceMatch>;
+  opsChecked?: boolean;
+  tasks?: Array<SSHMaintenanceTask>;
 }
 export interface SSHInspectionTarget {
+  windowId?: string;
   services?: Array<ServiceRef>;
   target: SSHRef;
   revision: number;
@@ -2353,6 +2807,9 @@ export interface SSHInspectionTarget {
   snapshotId?: string;
 }
 export interface SSHInspectionRequest {
+  groupId?: string;
+  groupRevision?: number;
+  allowOverlap?: boolean;
   fields?: Array<string>;
   referenceId?: string;
   intervalMinutes?: number;
@@ -2362,6 +2819,37 @@ export interface SSHInspectionRequest {
   endsAt?: number;
   reason?: string;
   intervalHours?: number;
+}
+export interface SSHMaintenance {
+  serviceCount?: number;
+  id: string;
+  startsAt: number;
+  endsAt: number;
+  reason: string;
+  endedAt?: number;
+}
+export interface SSHMaintenanceEntry {
+  target: SSHRef;
+  revision: number;
+  canManage: boolean;
+  windows: Array<SSHMaintenance>;
+}
+export interface SSHMonitorPolicy {
+  revision: number;
+  enabled: boolean;
+  concurrency: number;
+  retentionDays: number;
+}
+export interface SSHMonitorImpact {
+  policy: SSHMonitorPolicy;
+  servers: number;
+  samples: number;
+  stamp?: string;
+  cutoff: number;
+}
+export interface SSHMonitorApply {
+  policy: SSHMonitorPolicy;
+  token?: string;
 }
 export interface ServerUsage {
   cpu?: number | null;
@@ -2397,6 +2885,7 @@ export interface SSHHistory {
   partial?: boolean;
 }
 export interface SSHHistoryRequest {
+  until?: number;
   target: SSHRef;
   hours: number;
   mount?: string;
@@ -2427,6 +2916,12 @@ export interface SSHIncident {
   ports: Array<SSHListener>;
   notes: Array<string>;
 }
+export interface SSHProbeRecord {
+  at: number;
+  status: string;
+  sampledAt?: number;
+  usage?: ServerUsage | null;
+}
 export interface SSHCollection {
   status: string;
   attemptedAt: number;
@@ -2434,6 +2929,10 @@ export interface SSHCollection {
   expiresAt?: number;
 }
 export interface SSHServerSample {
+  swapBytes?: number | null;
+  cgroup?: string;
+  docker?: string;
+  compose?: string;
   system?: string;
   kernel?: string;
   arch?: string;
@@ -2474,6 +2973,7 @@ export interface SSHVerification {
   revision: number;
 }
 export interface SSHDetail {
+  probes: Array<SSHProbeRecord>;
   collection?: SSHCollection | null;
   sample?: SSHServerSample | null;
   staleCredential?: boolean;
@@ -2484,13 +2984,14 @@ export interface SSHDetail {
   binding: SSHBinding;
   history: Array<SSHVerification>;
 }
-export interface SSHMaintenance {
-  serviceCount?: number;
-  id: string;
-  startsAt: number;
-  endsAt: number;
-  reason: string;
-  endedAt?: number;
+export interface SSHMetricInterface {
+  name: string;
+  revision: number;
+}
+export interface SSHMountAlert {
+  mount: string;
+  status: string;
+  count?: number;
 }
 export interface SSHInspectionSnapshot {
   baselineFields?: Array<string>;
@@ -2536,6 +3037,7 @@ export interface SSHMetricPoint {
   mount?: string;
 }
 export interface SSHMetricEvent {
+  endReason?: string;
   id: string;
   revision: number;
   metric: string;
@@ -2548,6 +3050,9 @@ export interface SSHMetricEvent {
   recovered?: number | null;
 }
 export interface SSHMetrics {
+  monitor?: SSHMonitorPolicy | null;
+  preferred?: SSHMetricInterface | null;
+  mountAlerts?: Array<SSHMountAlert>;
   inspections: SSHInspections;
   settings: SSHMetricsSettings;
   nextAt?: number;
@@ -2558,11 +3063,67 @@ export interface SSHMetrics {
   points: Array<SSHMetricPoint>;
   events: Array<SSHMetricEvent>;
 }
+export interface SSHMetricInterfaceChange {
+  target: SSHRef;
+  name: string;
+  revision: number;
+}
+export interface SSHGroupBaseline {
+  version: number;
+  referenceId: string;
+  reportId: string;
+  fields: Array<string>;
+  confirmedAt: number;
+  sample: SSHServerSample;
+}
+export interface SSHGroupObservation {
+  serverId: string;
+  collection: SSHCollection;
+  sample?: SSHServerSample | null;
+}
+export interface SSHGroupReport {
+  id: string;
+  version: number;
+  createdAt: number;
+  scheduled: boolean;
+  items: Array<SSHGroupObservation>;
+}
+export interface SSHGroupInspection {
+  groupId: string;
+  groupRevision: number;
+  version: number;
+  canManage: boolean;
+  stale: boolean;
+  intervalMinutes: number;
+  nextAt?: number;
+  baselines: Array<SSHGroupBaseline>;
+  reports: Array<SSHGroupReport>;
+}
+export interface SSHGroupInspectionRequest {
+  action: string;
+  groupId: string;
+  groupRevision: number;
+  expectedVersion?: number;
+  expectedIntervalMinutes?: number;
+  intervalMinutes?: number;
+  referenceId?: string;
+  reportId?: string;
+  fields?: Array<string>;
+  targets?: Array<SSHInspectionTarget>;
+}
 export interface SSHInspectionResult {
   id: string;
   count: number;
 }
 export interface SSHStatus {
+  login?: string;
+  address?: string;
+  probeRevision?: number;
+  monitor?: string;
+  interface?: string;
+  rx?: number | null;
+  tx?: number | null;
+  rootDisk?: number | null;
   usage?: ServerUsage | null;
   collection?: SSHCollection | null;
   nodeId: string;
@@ -2609,6 +3170,7 @@ export interface SystemUnits {
   canControl: boolean;
 }
 export interface UnitCommand {
+  location?: RuntimeLocation | null;
   nodeId: string;
   unit: string;
   action: string;
@@ -2685,7 +3247,29 @@ export interface ProjectDetail {
   environments: Array<ProjectEnvironment>;
   references: Array<ProjectLink>;
 }
+export interface VariableSet {
+  id: string;
+  projectId: string;
+  name: string;
+  description: string;
+  revision: number;
+  archived: boolean;
+  count: number;
+}
+export interface VariableSets {
+  items: Array<VariableSet>;
+  editable: boolean;
+}
+export interface VariableSetChange {
+  action: string;
+  projectId: string;
+  id: string;
+  revision: number;
+  name: string;
+  description: string;
+}
 export interface Setting {
+  setId?: string;
   projectId: string;
   environment: string;
   id: string;
@@ -2699,10 +3283,12 @@ export interface Setting {
   at: number;
 }
 export interface SettingsPage {
+  set?: VariableSet | null;
   values: Array<Setting>;
   editable: boolean;
 }
 export interface SettingScope {
+  setId?: string;
   projectId: string;
   environment: string;
 }
@@ -2714,6 +3300,7 @@ export interface SettingUse {
   pinned: number;
 }
 export interface SettingImpact {
+  setRevision?: number;
   fallback?: Setting | null;
   before?: Setting | null;
   value: string;
@@ -2735,6 +3322,7 @@ export interface VariableEdit {
   remove?: boolean;
 }
 export interface VariableBatch {
+  setId?: string;
   projectId: string;
   environment: string;
   items: Array<VariableEdit>;
@@ -2770,6 +3358,7 @@ export interface SettingHistory {
   users: Array<SettingUse>;
 }
 export interface SettingChange {
+  setId?: string;
   projectId: string;
   environment: string;
   base: SettingRef;
@@ -2899,6 +3488,7 @@ export interface RunStep {
   reason: string;
 }
 export interface StepAttempt {
+  checked?: boolean;
   operation: string;
   node: string;
   iteration: number;
@@ -2910,6 +3500,7 @@ export interface StepAttempt {
   finishedAt: number;
 }
 export interface RunDetail {
+  canAbandon?: boolean;
   run: GraphRun;
   steps: Array<RunStep>;
   attempts: Array<StepAttempt>;
@@ -4169,6 +4760,7 @@ export interface NodePlacement {
   sceneRole: string;
 }
 export interface NodeGroup {
+  description?: string | null;
   servers?: boolean;
   id: string;
   revision: number;
@@ -4692,6 +5284,7 @@ export interface Space {
   name: string;
 }
 export interface Account {
+  spaceState?: string;
   viewKey: string;
   passwordChangeRecommended: boolean;
   scoped: Array<string>;
@@ -4735,6 +5328,48 @@ export interface SpaceDetail {
 }
 export interface SpaceDetailQuery {
   id: string;
+}
+export interface SpaceWork {
+  queued: number;
+  leased: number;
+  events: number;
+  receipts: number;
+  review: number;
+  running: number;
+  approvals: number;
+  subscriptions: number;
+  plans: number;
+  devices: number;
+}
+export interface SpaceLifecycle {
+  id: string;
+  state: string;
+  revision: number;
+  changedAt: number;
+  primary: boolean;
+  canPause: boolean;
+  canArchive: boolean;
+  canResume: boolean;
+  work: SpaceWork;
+  stamp: string;
+}
+export interface SpaceImpact {
+  before: SpaceLifecycle;
+  after: string;
+  action: string;
+}
+export interface SpaceTransition {
+  id: string;
+  action: string;
+  stamp: string;
+}
+export interface SpaceTransitionReview {
+  change: SpaceTransition;
+  proof: Proof;
+}
+export interface SpaceTransitionApply {
+  change: SpaceTransition;
+  token: string;
 }
 export interface CreateSpace {
   slug: string;
@@ -5072,6 +5707,54 @@ export interface UpdateMember {
   revision: number;
   enabled: boolean;
 }
+export interface NotificationItem {
+  id: string;
+  source: string;
+  kind: string;
+  level: string;
+  target: string;
+  incidentId?: string;
+  projectId?: string;
+  service?: string;
+  due?: number;
+  timeZone?: string;
+  name: string;
+  at: number;
+  readAt: number;
+  mount?: string;
+  usage?: number;
+  threshold?: number;
+  targets?: number;
+  failed?: number;
+  unconfirmed?: number;
+  pending?: number;
+  stopped?: number;
+}
+export interface NotificationSubscription {
+  revision: number;
+  minimum: string;
+  connection: boolean;
+  mounts: boolean;
+  operations: boolean;
+  incidents: boolean;
+  externalJobs: boolean;
+}
+export interface NotificationInboxPage {
+  items: Array<NotificationItem>;
+  subscription: NotificationSubscription;
+  sources: Array<string>;
+  unread: number;
+  total: number;
+}
+export interface NotificationInboxQuery {
+  source?: string;
+  level?: string;
+  state?: string;
+}
+export interface NotificationRead {
+  ids: Array<string>;
+  query: NotificationInboxQuery;
+}
 export interface SMTP {
   host: string;
   port: number;
@@ -5172,7 +5855,13 @@ export interface Requests {
   containerList: ContainerQuery;
   containerInventory: ContainerTarget;
   containerReport: ContainerTarget;
+  containerLogCheck: ContainerLogQuery;
+  imageHistory: ImageHistoryQuery;
+  imageBuildOrigins: ImageHistoryQuery;
   containerPreview: ContainerPreview;
+  imageTransferPreview: ImageTransferPlan;
+  imageTransferRetry: ContainerRef;
+  imageTransferHistory: ContainerQuery;
   containerDecisionPreview: ContainerDecision;
   containerReview: ContainerReview;
   containerApply: ContainerApply;
@@ -5183,6 +5872,8 @@ export interface Requests {
   registryTags: RegistryTagQuery;
   imageArchiveUpload: ImageArchiveInput;
   imageArchiveDownload: ContainerRef;
+  imageBundleUpload: ImageArchiveInput;
+  imageBundleDownload: ImageArchiveSelection;
   containerResolve: RegistryQuery;
   assistantControls: undefined;
   controlPolicyPreview: ControlPolicy;
@@ -5222,6 +5913,10 @@ export interface Requests {
   deliveryRuntime: DeliveryRuntimeQuery;
   deliveryRuntimeApply: DeliveryRuntimeChange;
   deliverySettings: DeliverySettingsQuery;
+  gitObserve: GitObserve;
+  gitNetworks: undefined;
+  gitNetworksPreview: GitNetworkChange;
+  gitNetworksApply: GitNetworkChange;
   serviceVersionCheck: ServiceVersionTarget;
   deliverySettingsApply: DeliverySettingsChange;
   deliveryOverview: DeliveryOverviewQuery;
@@ -5238,6 +5933,12 @@ export interface Requests {
   protectionStart: ProtectionCommand;
   protectionPin: ProtectionPin;
   deployTargets: ProjectRef;
+  externalJobs: ExternalJobScope;
+  externalJobPreview: ExternalJobDraft;
+  externalJobHistory: ExternalJobRef;
+  externalJobSubscribe: ExternalJobSubscription;
+  externalJobReview: ExternalJobChange;
+  externalJobApply: ExternalJobApply;
   targetPreview: DeployConfig;
   targetReview: TargetReview;
   targetApply: TargetApply;
@@ -5249,6 +5950,12 @@ export interface Requests {
   deliveryVerify: ArtifactRef;
   deliveryPruneReview: ArtifactReview;
   deliveryPrune: ArtifactApply;
+  artifactRetention: ArtifactRetentionScope;
+  artifactRetentionSave: ArtifactRetentionChange;
+  artifactKeep: ArtifactKeep;
+  artifactCleanup: ArtifactQuery;
+  artifactCleanupReview: ArtifactSelection;
+  artifactCleanupApply: ArtifactCleanupApply;
   deliveryBuilds: ProjectRef;
   deliveryBuildProducts: BuildProductQuery;
   deliveryTasks: TaskQuery;
@@ -5262,6 +5969,7 @@ export interface Requests {
   repoHookApply: RepoHookApply;
   repoPoll: RepoHookRef;
   repoBrowse: RepoBrowse;
+  gitConnect: GitConnect;
   repoHistory: RepoHistoryQuery;
   deliveryHostCheck: ProjectUse;
   repositories: ProjectRef;
@@ -5273,6 +5981,7 @@ export interface Requests {
   opsVersions: OpsRef;
   opsSchedulePreview: OpsTiming;
   opsList: undefined;
+  opsTasks: TaskQuery;
   opsTargetSave: OpsSavedTarget;
   opsHost: OpsHostQuery;
   opsHostReview: OpsHostCommand;
@@ -5287,6 +5996,7 @@ export interface Requests {
   opsApply: OpsApply;
   opsDetail: OpsRef;
   opsPlanRuns: OpsPlanQuery;
+  opsPlanTicks: OpsTickQuery;
   logRenew: LogCursor;
   logSources: undefined;
   logReview: LogReview;
@@ -5309,16 +6019,26 @@ export interface Requests {
   serviceNetworksApply: ServiceNetworkChange;
   serviceWeek: WeekQuery;
   serviceDetail: ServiceRef;
+  serviceIncident: ServiceIncidentRef;
+  serviceIncidentApply: ServiceIncidentApply;
+  serviceIncidentChanges: ServiceIncidentQuery;
   servicePreview: ServicePolicy;
   serviceReview: ServiceReview;
   serviceApply: ServiceApply;
   serviceProbe: ServiceRef;
   sshMountUsage: SSHRef;
   sshMaintenanceImpact: SSHInspectionRequest;
+  sshMaintenanceWindows: undefined;
+  sshMonitorPolicy: undefined;
+  sshMonitorPreview: SSHMonitorPolicy;
+  sshMonitorReview: SSHMonitorImpact;
+  sshMonitorApply: SSHMonitorApply;
   sshHistory: SSHHistoryRequest;
   sshIncident: SSHRef;
   sshDetail: NodeRef;
   sshMetrics: NodeRef;
+  sshMetricInterface: SSHMetricInterfaceChange;
+  sshGroupInspection: SSHGroupInspectionRequest;
   sshMetricsSettings: SSHMetricsSettings;
   sshInspection: SSHInspectionRequest;
   sshStatuses: undefined;
@@ -5332,6 +6052,8 @@ export interface Requests {
   sshCollect: SSHRef;
   projectSearch: ProjectQuery;
   projectDetail: ProjectRef;
+  variableSets: ProjectRef;
+  variableSetChange: VariableSetChange;
   projectSettings: SettingScope;
   variablePreview: VariableBatch;
   variableReview: VariableReview;
@@ -5352,6 +6074,7 @@ export interface Requests {
   graphTasks: GraphTaskQuery;
   graphProgress: RunRef;
   graphCancel: RunRef;
+  graphAbandon: RunRef;
   graphSteps: undefined;
   graphList: undefined;
   graphDetail: GraphRef;
@@ -5504,6 +6227,10 @@ export interface Requests {
   switchSpace: SwitchSpace;
   renameSpace: RenameSpace;
   spaceDetail: SpaceDetailQuery;
+  spaceLifecycle: SpaceDetailQuery;
+  spacePreview: SpaceTransition;
+  spaceReview: SpaceTransitionReview;
+  spaceApply: SpaceTransitionApply;
   createSpace: CreateSpace;
   audit: undefined;
   auditSearch: AuditQuery;
@@ -5544,6 +6271,9 @@ export interface Requests {
   memberPasswordReview: MemberPasswordReview;
   memberPasswordApply: MemberPasswordApply;
   updateMember: UpdateMember;
+  notificationInbox: NotificationInboxQuery;
+  notificationRead: NotificationRead;
+  notificationSubscription: NotificationSubscription;
   smtpSettings: undefined;
   smtpPreview: SMTP;
   smtpReview: SMTPReview;
@@ -5567,7 +6297,13 @@ export interface Responses {
   containerList: ContainerPage;
   containerInventory: ContainerInventory;
   containerReport: ContainerInventory;
+  containerLogCheck: ContainerLogCheck;
+  imageHistory: ImageHistory;
+  imageBuildOrigins: ImageBuildOrigins;
   containerPreview: ContainerOperation;
+  imageTransferPreview: ContainerOperation;
+  imageTransferRetry: ContainerOperation;
+  imageTransferHistory: ImageTransferHistory;
   containerDecisionPreview: ContainerImpact;
   containerReview: Ticket;
   containerApply: ContainerOperation;
@@ -5578,6 +6314,8 @@ export interface Responses {
   registryTags: RegistryTags;
   imageArchiveUpload: ContainerOperation;
   imageArchiveDownload: Blob;
+  imageBundleUpload: ImageArchivePreview;
+  imageBundleDownload: Blob;
   containerResolve: RegistryPin;
   assistantControls: AssistantControls;
   controlPolicyPreview: ControlImpact;
@@ -5617,6 +6355,10 @@ export interface Responses {
   deliveryRuntime: DeliveryRuntime;
   deliveryRuntimeApply: DeliveryRuntime;
   deliverySettings: DeliverySettings;
+  gitObserve: GitObservation;
+  gitNetworks: GitNetworks;
+  gitNetworksPreview: GitNetworkImpact;
+  gitNetworksApply: GitNetworks;
   serviceVersionCheck: ServiceVersionResult;
   deliverySettingsApply: DeliverySettings;
   deliveryOverview: DeliveryOverview;
@@ -5633,6 +6375,12 @@ export interface Responses {
   protectionStart: ProtectionJob;
   protectionPin: ProtectionCopy;
   deployTargets: TargetPage;
+  externalJobs: ExternalJobPage;
+  externalJobPreview: ExternalJobTimes;
+  externalJobHistory: ExternalJobHistory;
+  externalJobSubscribe: ExternalJob;
+  externalJobReview: Ticket;
+  externalJobApply: ExternalJobResult;
   targetPreview: TargetImpact;
   targetReview: Ticket;
   targetApply: DeployTarget;
@@ -5644,6 +6392,12 @@ export interface Responses {
   deliveryVerify: ArtifactEntry;
   deliveryPruneReview: Ticket;
   deliveryPrune: Done;
+  artifactRetention: ArtifactRetentionPolicy;
+  artifactRetentionSave: ArtifactRetentionPolicy;
+  artifactKeep: Done;
+  artifactCleanup: ArtifactCleanupPage;
+  artifactCleanupReview: Ticket;
+  artifactCleanupApply: Done;
   deliveryBuilds: BuildPage;
   deliveryBuildProducts: Array<BuildProductSet>;
   deliveryTasks: TaskPage;
@@ -5657,6 +6411,7 @@ export interface Responses {
   repoHookApply: RepoTrigger;
   repoPoll: RepoReceipt;
   repoBrowse: RepoBrowser;
+  gitConnect: RepoBrowser;
   repoHistory: RepoHistoryPage;
   deliveryHostCheck: DeliveryHostCheck;
   repositories: RepoPage;
@@ -5668,6 +6423,7 @@ export interface Responses {
   opsVersions: OpsVersionPage;
   opsSchedulePreview: OpsOccurrences;
   opsList: OpsPage;
+  opsTasks: TaskPage;
   opsTargetSave: OpsSavedTarget;
   opsHost: OpsHostPage;
   opsHostReview: Ticket;
@@ -5682,6 +6438,7 @@ export interface Responses {
   opsApply: OpsReceipt;
   opsDetail: OpsDetail;
   opsPlanRuns: OpsPlanPage;
+  opsPlanTicks: OpsTickPage;
   logRenew: Done;
   logSources: LogSources;
   logReview: Ticket;
@@ -5704,16 +6461,26 @@ export interface Responses {
   serviceNetworksApply: ServiceNetworks;
   serviceWeek: ScheduleWeek;
   serviceDetail: ServiceDetail;
+  serviceIncident: ServiceIncidentCase;
+  serviceIncidentApply: ServiceIncidentCase;
+  serviceIncidentChanges: ServiceIncidentChanges;
   servicePreview: ServiceImpact;
   serviceReview: Ticket;
   serviceApply: ServicePolicy;
   serviceProbe: ServiceDetail;
   sshMountUsage: SSHMountReport;
   sshMaintenanceImpact: SSHMaintenanceImpact;
+  sshMaintenanceWindows: Array<SSHMaintenanceEntry>;
+  sshMonitorPolicy: SSHMonitorPolicy;
+  sshMonitorPreview: SSHMonitorImpact;
+  sshMonitorReview: Ticket;
+  sshMonitorApply: SSHMonitorPolicy;
   sshHistory: SSHHistory;
   sshIncident: SSHIncident;
   sshDetail: SSHDetail;
   sshMetrics: SSHMetrics;
+  sshMetricInterface: SSHMetricInterface;
+  sshGroupInspection: SSHGroupInspection;
   sshMetricsSettings: SSHMetrics;
   sshInspection: SSHInspectionResult;
   sshStatuses: Array<SSHStatus>;
@@ -5727,6 +6494,8 @@ export interface Responses {
   sshCollect: SSHCollection;
   projectSearch: ProjectPage;
   projectDetail: ProjectDetail;
+  variableSets: VariableSets;
+  variableSetChange: VariableSet;
   projectSettings: SettingsPage;
   variablePreview: VariablePreview;
   variableReview: Ticket;
@@ -5747,6 +6516,7 @@ export interface Responses {
   graphTasks: TaskPage;
   graphProgress: RunDetail;
   graphCancel: Done;
+  graphAbandon: Done;
   graphSteps: Array<StepSpec>;
   graphList: Array<GraphSummary>;
   graphDetail: GraphRecord;
@@ -5899,6 +6669,10 @@ export interface Responses {
   switchSpace: Done;
   renameSpace: Done;
   spaceDetail: SpaceDetail;
+  spaceLifecycle: SpaceLifecycle;
+  spacePreview: SpaceImpact;
+  spaceReview: Ticket;
+  spaceApply: SpaceLifecycle;
   createSpace: Space;
   audit: Array<AuditEntry>;
   auditSearch: AuditPage;
@@ -5939,6 +6713,9 @@ export interface Responses {
   memberPasswordReview: Ticket;
   memberPasswordApply: Done;
   updateMember: Done;
+  notificationInbox: NotificationInboxPage;
+  notificationRead: NotificationInboxPage;
+  notificationSubscription: NotificationInboxPage;
   smtpSettings: SMTP;
   smtpPreview: SMTPImpact;
   smtpReview: Ticket;
@@ -5962,7 +6739,13 @@ export const endpoints = {
   containerList: { method: "POST", path: "/api/v1/containers" }, // ContainerPage
   containerInventory: { method: "POST", path: "/api/v1/containers/inventory" }, // ContainerInventory
   containerReport: { method: "POST", path: "/api/v1/containers/report" }, // ContainerInventory
+  containerLogCheck: { method: "POST", path: "/api/v1/containers/report/log-check" }, // ContainerLogCheck
+  imageHistory: { method: "POST", path: "/api/v1/containers/images/history" }, // ImageHistory
+  imageBuildOrigins: { method: "POST", path: "/api/v1/containers/images/origins" }, // ImageBuildOrigins
   containerPreview: { method: "POST", path: "/api/v1/containers/preview" }, // ContainerOperation
+  imageTransferPreview: { method: "POST", path: "/api/v1/containers/image-transfers/preview" }, // ContainerOperation
+  imageTransferRetry: { method: "POST", path: "/api/v1/containers/image-transfers/retry" }, // ContainerOperation
+  imageTransferHistory: { method: "POST", path: "/api/v1/containers/image-transfers" }, // ImageTransferHistory
   containerDecisionPreview: { method: "POST", path: "/api/v1/containers/decision-preview" }, // ContainerImpact
   containerReview: { method: "POST", path: "/api/v1/containers/review" }, // Ticket
   containerApply: { method: "POST", path: "/api/v1/containers/apply" }, // ContainerOperation
@@ -5973,6 +6756,8 @@ export const endpoints = {
   registryTags: { method: "POST", path: "/api/v1/containers/registry/tags" }, // RegistryTags
   imageArchiveUpload: { method: "POST", path: "/api/v1/containers/archive/upload" }, // ContainerOperation
   imageArchiveDownload: { method: "POST", path: "/api/v1/containers/archive/download" }, // Blob
+  imageBundleUpload: { method: "POST", path: "/api/v1/containers/archive/bundle/upload" }, // ImageArchivePreview
+  imageBundleDownload: { method: "POST", path: "/api/v1/containers/archive/bundle/download" }, // Blob
   containerResolve: { method: "POST", path: "/api/v1/containers/resolve" }, // RegistryPin
   assistantControls: { method: "GET", path: "/api/v1/ai/controls" }, // AssistantControls
   controlPolicyPreview: { method: "POST", path: "/api/v1/ai/controls/policy/preview" }, // ControlImpact
@@ -6012,6 +6797,10 @@ export const endpoints = {
   deliveryRuntime: { method: "POST", path: "/api/v1/delivery/runtime" }, // DeliveryRuntime
   deliveryRuntimeApply: { method: "POST", path: "/api/v1/delivery/runtime/apply" }, // DeliveryRuntime
   deliverySettings: { method: "POST", path: "/api/v1/delivery/settings" }, // DeliverySettings
+  gitObserve: { method: "POST", path: "/api/v1/delivery/settings/git/observe" }, // GitObservation
+  gitNetworks: { method: "GET", path: "/api/v1/delivery/settings/git/networks" }, // GitNetworks
+  gitNetworksPreview: { method: "POST", path: "/api/v1/delivery/settings/git/networks/preview" }, // GitNetworkImpact
+  gitNetworksApply: { method: "POST", path: "/api/v1/delivery/settings/git/networks/apply" }, // GitNetworks
   serviceVersionCheck: { method: "POST", path: "/api/v1/delivery/services/version" }, // ServiceVersionResult
   deliverySettingsApply: { method: "POST", path: "/api/v1/delivery/settings/apply" }, // DeliverySettings
   deliveryOverview: { method: "POST", path: "/api/v1/delivery/overview" }, // DeliveryOverview
@@ -6028,6 +6817,12 @@ export const endpoints = {
   protectionStart: { method: "POST", path: "/api/v1/delivery/protection/start" }, // ProtectionJob
   protectionPin: { method: "POST", path: "/api/v1/delivery/protection/pin" }, // ProtectionCopy
   deployTargets: { method: "POST", path: "/api/v1/delivery/targets" }, // TargetPage
+  externalJobs: { method: "POST", path: "/api/v1/delivery/external-jobs" }, // ExternalJobPage
+  externalJobPreview: { method: "POST", path: "/api/v1/delivery/external-jobs/preview" }, // ExternalJobTimes
+  externalJobHistory: { method: "POST", path: "/api/v1/delivery/external-jobs/history" }, // ExternalJobHistory
+  externalJobSubscribe: { method: "POST", path: "/api/v1/delivery/external-jobs/subscribe" }, // ExternalJob
+  externalJobReview: { method: "POST", path: "/api/v1/delivery/external-jobs/review" }, // Ticket
+  externalJobApply: { method: "POST", path: "/api/v1/delivery/external-jobs/apply" }, // ExternalJobResult
   targetPreview: { method: "POST", path: "/api/v1/delivery/targets/preview" }, // TargetImpact
   targetReview: { method: "POST", path: "/api/v1/delivery/targets/review" }, // Ticket
   targetApply: { method: "POST", path: "/api/v1/delivery/targets/apply" }, // DeployTarget
@@ -6039,6 +6834,12 @@ export const endpoints = {
   deliveryVerify: { method: "POST", path: "/api/v1/delivery/artifacts/verify" }, // ArtifactEntry
   deliveryPruneReview: { method: "POST", path: "/api/v1/delivery/artifacts/review" }, // Ticket
   deliveryPrune: { method: "POST", path: "/api/v1/delivery/artifacts/prune" }, // Done
+  artifactRetention: { method: "POST", path: "/api/v1/delivery/artifacts/retention" }, // ArtifactRetentionPolicy
+  artifactRetentionSave: { method: "POST", path: "/api/v1/delivery/artifacts/retention/save" }, // ArtifactRetentionPolicy
+  artifactKeep: { method: "POST", path: "/api/v1/delivery/artifacts/keep" }, // Done
+  artifactCleanup: { method: "POST", path: "/api/v1/delivery/artifacts/cleanup" }, // ArtifactCleanupPage
+  artifactCleanupReview: { method: "POST", path: "/api/v1/delivery/artifacts/cleanup/review" }, // Ticket
+  artifactCleanupApply: { method: "POST", path: "/api/v1/delivery/artifacts/cleanup/apply" }, // Done
   deliveryBuilds: { method: "POST", path: "/api/v1/delivery/builds" }, // BuildPage
   deliveryBuildProducts: { method: "POST", path: "/api/v1/delivery/builds/products" }, // Array<BuildProductSet>
   deliveryTasks: { method: "POST", path: "/api/v1/delivery/tasks" }, // TaskPage
@@ -6052,6 +6853,7 @@ export const endpoints = {
   repoHookApply: { method: "POST", path: "/api/v1/delivery/hooks/apply" }, // RepoTrigger
   repoPoll: { method: "POST", path: "/api/v1/delivery/hooks/poll" }, // RepoReceipt
   repoBrowse: { method: "POST", path: "/api/v1/delivery/repositories/browse" }, // RepoBrowser
+  gitConnect: { method: "POST", path: "/api/v1/delivery/repositories/connect" }, // RepoBrowser
   repoHistory: { method: "POST", path: "/api/v1/delivery/repositories/history" }, // RepoHistoryPage
   deliveryHostCheck: { method: "POST", path: "/api/v1/delivery/host-check" }, // DeliveryHostCheck
   repositories: { method: "POST", path: "/api/v1/delivery/repositories" }, // RepoPage
@@ -6063,6 +6865,7 @@ export const endpoints = {
   opsVersions: { method: "POST", path: "/api/v1/ops/versions" }, // OpsVersionPage
   opsSchedulePreview: { method: "POST", path: "/api/v1/ops/schedule-preview" }, // OpsOccurrences
   opsList: { method: "GET", path: "/api/v1/ops" }, // OpsPage
+  opsTasks: { method: "POST", path: "/api/v1/ops/tasks" }, // TaskPage
   opsTargetSave: { method: "POST", path: "/api/v1/ops/targets/save" }, // OpsSavedTarget
   opsHost: { method: "POST", path: "/api/v1/ops/host" }, // OpsHostPage
   opsHostReview: { method: "POST", path: "/api/v1/ops/host/review" }, // Ticket
@@ -6077,6 +6880,7 @@ export const endpoints = {
   opsApply: { method: "POST", path: "/api/v1/ops/apply" }, // OpsReceipt
   opsDetail: { method: "POST", path: "/api/v1/ops/detail" }, // OpsDetail
   opsPlanRuns: { method: "POST", path: "/api/v1/ops/plan-runs" }, // OpsPlanPage
+  opsPlanTicks: { method: "POST", path: "/api/v1/ops/plan-ticks" }, // OpsTickPage
   logRenew: { method: "POST", path: "/api/v1/logs/renew" }, // Done
   logSources: { method: "GET", path: "/api/v1/logs" }, // LogSources
   logReview: { method: "POST", path: "/api/v1/logs/review" }, // Ticket
@@ -6099,16 +6903,26 @@ export const endpoints = {
   serviceNetworksApply: { method: "POST", path: "/api/v1/services/networks/apply" }, // ServiceNetworks
   serviceWeek: { method: "POST", path: "/api/v1/services/week" }, // ScheduleWeek
   serviceDetail: { method: "POST", path: "/api/v1/services/detail" }, // ServiceDetail
+  serviceIncident: { method: "POST", path: "/api/v1/services/incidents/detail" }, // ServiceIncidentCase
+  serviceIncidentApply: { method: "POST", path: "/api/v1/services/incidents/apply" }, // ServiceIncidentCase
+  serviceIncidentChanges: { method: "POST", path: "/api/v1/services/incidents/changes" }, // ServiceIncidentChanges
   servicePreview: { method: "POST", path: "/api/v1/services/preview" }, // ServiceImpact
   serviceReview: { method: "POST", path: "/api/v1/services/review" }, // Ticket
   serviceApply: { method: "POST", path: "/api/v1/services/apply" }, // ServicePolicy
   serviceProbe: { method: "POST", path: "/api/v1/services/probe" }, // ServiceDetail
   sshMountUsage: { method: "POST", path: "/api/v1/ssh/metrics/directories" }, // SSHMountReport
   sshMaintenanceImpact: { method: "POST", path: "/api/v1/ssh/inspection/impact" }, // SSHMaintenanceImpact
+  sshMaintenanceWindows: { method: "GET", path: "/api/v1/ssh/maintenance/windows" }, // Array<SSHMaintenanceEntry>
+  sshMonitorPolicy: { method: "GET", path: "/api/v1/ssh/monitor/policy" }, // SSHMonitorPolicy
+  sshMonitorPreview: { method: "POST", path: "/api/v1/ssh/monitor/preview" }, // SSHMonitorImpact
+  sshMonitorReview: { method: "POST", path: "/api/v1/ssh/monitor/review" }, // Ticket
+  sshMonitorApply: { method: "POST", path: "/api/v1/ssh/monitor/apply" }, // SSHMonitorPolicy
   sshHistory: { method: "POST", path: "/api/v1/ssh/metrics/history" }, // SSHHistory
   sshIncident: { method: "POST", path: "/api/v1/ssh/incident" }, // SSHIncident
   sshDetail: { method: "POST", path: "/api/v1/ssh/detail" }, // SSHDetail
   sshMetrics: { method: "POST", path: "/api/v1/ssh/metrics" }, // SSHMetrics
+  sshMetricInterface: { method: "POST", path: "/api/v1/ssh/metrics/interface" }, // SSHMetricInterface
+  sshGroupInspection: { method: "POST", path: "/api/v1/ssh/inspection/group" }, // SSHGroupInspection
   sshMetricsSettings: { method: "POST", path: "/api/v1/ssh/metrics/settings" }, // SSHMetrics
   sshInspection: { method: "POST", path: "/api/v1/ssh/inspection" }, // SSHInspectionResult
   sshStatuses: { method: "GET", path: "/api/v1/ssh/statuses" }, // Array<SSHStatus>
@@ -6122,6 +6936,8 @@ export const endpoints = {
   sshCollect: { method: "POST", path: "/api/v1/ssh/collect" }, // SSHCollection
   projectSearch: { method: "POST", path: "/api/v1/projects/search" }, // ProjectPage
   projectDetail: { method: "POST", path: "/api/v1/projects/detail" }, // ProjectDetail
+  variableSets: { method: "POST", path: "/api/v1/projects/variable-sets" }, // VariableSets
+  variableSetChange: { method: "POST", path: "/api/v1/projects/variable-sets/change" }, // VariableSet
   projectSettings: { method: "POST", path: "/api/v1/projects/settings" }, // SettingsPage
   variablePreview: { method: "POST", path: "/api/v1/projects/variables/preview" }, // VariablePreview
   variableReview: { method: "POST", path: "/api/v1/projects/variables/review" }, // Ticket
@@ -6142,6 +6958,7 @@ export const endpoints = {
   graphTasks: { method: "POST", path: "/api/v1/engine/tasks" }, // TaskPage
   graphProgress: { method: "POST", path: "/api/v1/engine/progress" }, // RunDetail
   graphCancel: { method: "POST", path: "/api/v1/engine/cancel" }, // Done
+  graphAbandon: { method: "POST", path: "/api/v1/engine/abandon" }, // Done
   graphSteps: { method: "GET", path: "/api/v1/engine/steps" }, // Array<StepSpec>
   graphList: { method: "GET", path: "/api/v1/engine" }, // Array<GraphSummary>
   graphDetail: { method: "POST", path: "/api/v1/engine/detail" }, // GraphRecord
@@ -6294,6 +7111,10 @@ export const endpoints = {
   switchSpace: { method: "POST", path: "/api/v1/me/switch" }, // Done
   renameSpace: { method: "POST", path: "/api/v1/spaces/rename" }, // Done
   spaceDetail: { method: "POST", path: "/api/v1/spaces/detail" }, // SpaceDetail
+  spaceLifecycle: { method: "POST", path: "/api/v1/spaces/lifecycle" }, // SpaceLifecycle
+  spacePreview: { method: "POST", path: "/api/v1/spaces/lifecycle/preview" }, // SpaceImpact
+  spaceReview: { method: "POST", path: "/api/v1/spaces/lifecycle/review" }, // Ticket
+  spaceApply: { method: "POST", path: "/api/v1/spaces/lifecycle/apply" }, // SpaceLifecycle
   createSpace: { method: "POST", path: "/api/v1/spaces" }, // Space
   audit: { method: "GET", path: "/api/v1/iam/audit" }, // Array<AuditEntry>
   auditSearch: { method: "POST", path: "/api/v1/iam/audit/search" }, // AuditPage
@@ -6334,6 +7155,9 @@ export const endpoints = {
   memberPasswordReview: { method: "POST", path: "/api/v1/iam/members/password/review" }, // Ticket
   memberPasswordApply: { method: "POST", path: "/api/v1/iam/members/password/apply" }, // Done
   updateMember: { method: "POST", path: "/api/v1/iam/members/status" }, // Done
+  notificationInbox: { method: "POST", path: "/api/v1/notifications/inbox" }, // NotificationInboxPage
+  notificationRead: { method: "POST", path: "/api/v1/notifications/inbox/read" }, // NotificationInboxPage
+  notificationSubscription: { method: "PUT", path: "/api/v1/notifications/inbox/subscription" }, // NotificationInboxPage
   smtpSettings: { method: "GET", path: "/api/v1/notifications/smtp" }, // SMTP
   smtpPreview: { method: "POST", path: "/api/v1/notifications/smtp/preview" }, // SMTPImpact
   smtpReview: { method: "POST", path: "/api/v1/notifications/smtp/review" }, // Ticket

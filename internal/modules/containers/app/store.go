@@ -13,7 +13,10 @@ import (
 )
 
 type operation struct {
-	Swap              *engine.RecreatePlan `json:",omitempty"`
+	TransferSource    *binding               `json:",omitempty"`
+	TransferPlan      *api.ImageTransferPlan `json:",omitempty"`
+	Swap              *engine.RecreatePlan   `json:",omitempty"`
+	Location          *api.RuntimeLocation   `json:",omitempty"`
 	RetentionRevision int64
 	Options           []byte
 	api.ContainerOperation
@@ -44,6 +47,13 @@ func load(ctx context.Context, tx *sql.Tx, space, id string) (operation, error) 
 }
 
 func (s *Service) save(ctx context.Context, tx *sql.Tx, a access.Subject, o *operation) error {
+	if err := storeOperation(ctx, tx, a, o); err != nil {
+		return err
+	}
+	return s.Audit(ctx, tx, a, "containers."+o.State, o.ID)
+}
+
+func storeOperation(ctx context.Context, tx *sql.Tx, a access.Subject, o *operation) error {
 	o.Revision++
 	raw, err := json.Marshal(o)
 	if err != nil {
@@ -62,14 +72,11 @@ func (s *Service) save(ctx context.Context, tx *sql.Tx, a access.Subject, o *ope
 			}
 		}
 	}
-	if err != nil {
-		return err
-	}
-	return s.Audit(ctx, tx, a, "containers."+o.State, o.ID)
+	return err
 }
 
 func reserve(ctx context.Context, tx *sql.Tx, o operation) error {
-	res, err := tx.ExecContext(ctx, "INSERT INTO containers_locks(engine,space_id,operation) VALUES(?,?,?) ON CONFLICT DO NOTHING", o.Host.Engine, o.Binding.Actor.Space, o.ID)
+	res, err := tx.ExecContext(ctx, "INSERT INTO containers_locks(engine,space_id,operation) VALUES(?,?,?) ON CONFLICT DO NOTHING", o.lockKey(), o.Binding.Actor.Space, o.ID)
 	if err != nil {
 		return err
 	}
@@ -81,14 +88,14 @@ func reserve(ctx context.Context, tx *sql.Tx, o operation) error {
 
 func owns(ctx context.Context, tx *sql.Tx, o operation) error {
 	var one int
-	if tx.QueryRowContext(ctx, "SELECT 1 FROM containers_locks WHERE engine=? AND space_id=? AND operation=?", o.Host.Engine, o.Binding.Actor.Space, o.ID).Scan(&one) != nil {
+	if tx.QueryRowContext(ctx, "SELECT 1 FROM containers_locks WHERE engine=? AND space_id=? AND operation=?", o.lockKey(), o.Binding.Actor.Space, o.ID).Scan(&one) != nil {
 		return access.ErrConflict
 	}
 	return nil
 }
 
 func release(ctx context.Context, tx *sql.Tx, o operation) error {
-	res, err := tx.ExecContext(ctx, "DELETE FROM containers_locks WHERE engine=? AND space_id=? AND operation=?", o.Host.Engine, o.Binding.Actor.Space, o.ID)
+	res, err := tx.ExecContext(ctx, "DELETE FROM containers_locks WHERE engine=? AND space_id=? AND operation=?", o.lockKey(), o.Binding.Actor.Space, o.ID)
 	if err != nil {
 		return err
 	}

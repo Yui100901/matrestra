@@ -14,7 +14,7 @@ import (
 // DeliveryVariables resolves the machine's environment under the worker's
 // actual actor, not the project owner, editor or deployment approver.
 func (s *Service) DeliveryVariables(ctx context.Context, tx *sql.Tx, a access.Subject, scope api.SettingScope) ([]api.Setting, error) {
-	if scope.ProjectID == "" || scope.Environment == "" {
+	if scope.ProjectID == "" || scope.Environment == "" || scope.SetID != "" {
 		return nil, access.ErrInvalid
 	}
 	if err := s.Bus.Require(ctx, tx, "projects"); err != nil {

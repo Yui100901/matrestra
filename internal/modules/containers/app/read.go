@@ -24,7 +24,7 @@ func (s *Service) List(ctx context.Context, in api.ContainerQuery) (api.Containe
 	if err != nil {
 		return out, err
 	}
-	err = s.Run(ctx, "containers.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err = s.LocalRead(ctx, "containers.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if _, err := s.read(ctx, tx, a, in.ProjectID); err != nil {
 			return err
 		}
@@ -55,9 +55,15 @@ func (s *Service) List(ctx context.Context, in api.ContainerQuery) (api.Containe
 }
 
 func (s *Service) records(ctx context.Context, tx *sql.Tx, a access.Subject, in api.ContainerQuery, target string, out *api.ContainerPage) error {
+	// A transfer is personal, except when a project reconciler needs to
+	// resolve an uncertain remote receipt. Exclude other users' receipts
+	// before pagination so they also cannot affect the visible counts.
+	manage := in.ProjectID != "" && s.reconcile(ctx, tx, api.ContainerHost{ContainerTarget: api.ContainerTarget{ProjectID: in.ProjectID}}) == nil
+	images := in.ProjectID != "" && s.Demand(ctx, tx, "containers.image", projects.Scope(in.ProjectID)) == nil
 	rows, err := tx.QueryContext(ctx, `SELECT snapshot FROM containers_operations
  WHERE space_id=? AND project_id=? AND (?='' OR json_extract(CAST(snapshot AS TEXT),'$.host.targetId')=?) AND (state!='preview' OR applicant=?) AND (?='' OR id=?)
- ORDER BY created_at DESC,id DESC LIMIT 51 OFFSET ?`, a.Space, in.ProjectID, target, target, a.Member, in.ID, in.ID, in.Offset)
+ AND (json_type(CAST(snapshot AS TEXT),'$.transfer') IS NULL OR (? AND applicant=?) OR (? AND state IN ('review','running','queued')))
+ ORDER BY created_at DESC,id DESC LIMIT 51 OFFSET ?`, a.Space, in.ProjectID, target, target, a.Member, in.ID, in.ID, images, a.Member, manage, in.Offset)
 	if err != nil {
 		return err
 	}
@@ -137,7 +143,8 @@ func projectInventory(host api.ContainerHost, v engine.Inventory) api.ContainerI
 		out.Images = append(out.Images, api.ContainerImage{Layers: i.Layers, ID: i.ID, Platform: i.Platform, Size: i.Size, CreatedAt: i.CreatedAt, Tags: append([]string{}, i.Tags...), Digests: append([]string{}, i.Digests...)})
 	}
 	for _, m := range v.Volumes {
-		out.Volumes = append(out.Volumes, api.ContainerVolume{Name: m.Name, Driver: m.Driver, Local: m.Local})
+		out.Volumes = append(out.Volumes, api.ContainerVolume{Name: m.Name, Driver: m.Driver, Local: m.Local,
+			Managed: m.Managed, Identity: m.Identity})
 	}
 	return out
 }

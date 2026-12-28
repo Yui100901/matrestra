@@ -324,4 +324,5 @@ chmod +x dist/index`
 	if err != nil || len(page.Items) != 3 {
 		t.Fatal("partial registration", err, len(page.Items))
 	}
+	b.reuseDirectory(t, tree[0], files[0])
 }

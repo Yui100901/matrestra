@@ -1,6 +1,8 @@
 package api
 
 type RepoOrigin struct {
+	SSH        bool   `json:"ssh,omitempty"`
+	ProjectID  string `json:"projectId,omitempty"`
 	Name       string `json:"name"`
 	Repository string `json:"repository"`
 	Private    bool   `json:"private"`

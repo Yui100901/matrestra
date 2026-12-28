@@ -30,6 +30,8 @@ export function capacityMessage(c: DeliveryCheck) {
 }
 
 const checkoutErrors: Record<string, string> = {
+  source_host_key: 'Git 服务器指纹已变化，已中止连接。请先与仓库管理员核对主机密钥。',
+  source_auth: 'Git 凭据无效，请核对本人凭据版本与仓库只读权限。',
   source_fetch: '平台拉取仓库失败。请检查来源与只读凭据、提交、网络及平台临时盘空间后重新锁定。',
   source_tree: '源码树或子模块校验失败。请检查相对路径、链接、子模块来源和提交后重新锁定。',
   source_object: '读取 Git 或 LFS 对象失败。请检查对象完整性、LFS 可用性和临时盘空间后重新锁定。',
