@@ -52,12 +52,16 @@ func graphResourcesConsole(t *testing.T, tag string) {
 	id := h.changeProject(t, c).ID
 	g := graphService(t, h.roleLab)
 	g.CheckProject = h.service.CheckGraphProject
+	g.CheckArtifact = h.svc.CheckGraphArtifact
+	g.ArtifactSource = h.svc.ArtifactSource
 	if err := g.Install(graphs.Provider{Spec: domain.Shell(), Handler: buildStep{h.svc}}, graphs.Provider{Spec: domain.Deploy(), Handler: deployStep{h.svc}}); err != nil {
 		t.Fatal(err)
 	}
 	h.svc.Graph = g
 	h.svc.Use = h.service.RequireUse
 	h.bus.Now = time.Now
+	h.set.ProjectID = id
+	artifact := h.seedArtifact(t, h.space, 0)
 
 	r := router(func() bool { return true })
 	mountIdentity(ctx, r, h.s, h.Manager, nil)
@@ -75,7 +79,8 @@ func graphResourcesConsole(t *testing.T, tag string) {
 	defer srv.Close()
 	cmd := exec.CommandContext(ctx, "node", "tests/graph-resources-live.mjs")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "TEST_GRAPH_URL="+srv.URL, "TEST_GRAPH_LOGIN="+operatorProof().Password, "TEST_GRAPH_PROJECT="+id)
+	cmd.Env = append(os.Environ(), "TEST_GRAPH_URL="+srv.URL, "TEST_GRAPH_LOGIN="+operatorProof().Password, "TEST_GRAPH_PROJECT="+id,
+		"TEST_GRAPH_ARTIFACT="+artifact.ID)
 	data, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("graph resources %s: %v\n%s", tag, err, data)

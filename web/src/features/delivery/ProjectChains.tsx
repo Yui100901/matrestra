@@ -35,6 +35,7 @@ import { has } from '../inventory/labels'
 import { ProjectScope, pin, targetLabel } from '../engine/ProjectScope'
 import type { ChainScope } from '../engine/ProjectScope'
 import Runs from '../engine/Runs'
+import { currentChoice, type ArtifactLaunch } from '../engine/artifactLaunch'
 import { ProjectLink } from './ProjectLink'
 import { ProjectChainsInputs } from './ProjectChainsInputs'
 import { useChainResources } from './useChainResources'
@@ -62,7 +63,7 @@ const presets = {
   HISTORY_DEPLOY: { title: '部署已有产物', desc: '选择历史产物 → 部署到指定服务', icon: <HistoryOutlined /> },
 }
 type Recipe = keyof typeof presets
-type Props = Context & { project: Project; canReadArtifacts: boolean }
+type Props = Context & { project: Project; canReadArtifacts: boolean; launch?: ArtifactLaunch & { close: () => void } }
 type NewProps = Props & {
   rebuild?: DockerfileSettings
   scope: ChainScope; steps: StepSpec[]; targetId: string; profileId: string; hasRepository: boolean
@@ -377,7 +378,7 @@ export default function ProjectChains(props: Props) {
   const links = useQuery(client, 'graphServiceLinks', { projectId: project.id, targetId: serviceTarget },
     read && canReadArtifacts && /^[A-Z2-7]{26}$/.test(serviceTarget))
   const linked = new Map(links.data?.map(v => [v.graphId, v]))
-  const id = modal?.id ?? chain
+  const id = props.launch?.choice.id ?? modal?.id ?? chain
   const query = useQuery(client, 'graphDetail', { id, version: 0 }, !!id && read)
   const flow = useRestoration(() => { query.reload(); void list.reload() })
   const record = query.data
@@ -492,6 +493,14 @@ export default function ProjectChains(props: Props) {
       else q.delete('chain')
     })
     void list.reload()
+  }
+  if (props.launch) {
+    const launch = props.launch
+    const stale = !read || !canReadArtifacts || launch.artifact.projectId !== project.id || query.error || record && !currentChoice(launch, record)
+    if (stale || !record) return <EditorModal title="使用指定产物" onCancel={launch.close} footer={<Button onClick={launch.close}>返回产物</Button>}>
+      {stale ? <Alert type="warning" title="发布版本或权限已变化，请刷新入口后重新选择。" /> : <LoadState state="loading" />}
+    </EditorModal>
+    return <ProjectScope.Provider value={scope}><Runs context={props} base={record} launch={launch} close={launch.close} /></ProjectScope.Provider>
   }
   if (!read) return <Alert type="info" title="需要执行图查看权限才能进入项目执行链。" />
   if (error || record && record.projectId !== project.id) return <Alert type="warning" title={error || '此执行链不属于当前项目或已失去权限。'}
