@@ -301,6 +301,38 @@ export interface ContainerInventory {
   images: Array<ContainerImage>;
   volumes: Array<ContainerVolume>;
 }
+export interface ImageLayerHistory {
+  id?: string;
+  createdAt?: number;
+  bytes?: number | null;
+}
+export interface ImageHistory {
+  layers: Array<ImageLayerHistory>;
+  more: boolean;
+}
+export interface ImageHistoryQuery {
+  target: ContainerTarget;
+  image: string;
+  offset: number;
+}
+export interface GraphRef {
+  id: string;
+  version: number;
+}
+export interface ImageBuildOrigin {
+  operationId: string;
+  artifactId: string;
+  digest: string;
+  host: string;
+  platform: string;
+  graph: GraphRef;
+  runId: string;
+  createdAt: number;
+}
+export interface ImageBuildOrigins {
+  items: Array<ImageBuildOrigin>;
+  more: boolean;
+}
 export interface ContainerPreview {
   volumeIdentity?: string;
   batchId?: string;
@@ -2229,10 +2261,6 @@ export interface ArtifactBinding {
   end: string;
   output: string;
   parameter: string;
-}
-export interface GraphRef {
-  id: string;
-  version: number;
 }
 export interface RuleSpec {
   artifact?: ArtifactBinding | null;
@@ -5574,6 +5602,8 @@ export interface Requests {
   containerList: ContainerQuery;
   containerInventory: ContainerTarget;
   containerReport: ContainerTarget;
+  imageHistory: ImageHistoryQuery;
+  imageBuildOrigins: ImageHistoryQuery;
   containerPreview: ContainerPreview;
   imageTransferPreview: ImageTransferPlan;
   imageTransferRetry: ContainerRef;
@@ -5990,6 +6020,8 @@ export interface Responses {
   containerList: ContainerPage;
   containerInventory: ContainerInventory;
   containerReport: ContainerInventory;
+  imageHistory: ImageHistory;
+  imageBuildOrigins: ImageBuildOrigins;
   containerPreview: ContainerOperation;
   imageTransferPreview: ContainerOperation;
   imageTransferRetry: ContainerOperation;
@@ -6406,6 +6438,8 @@ export const endpoints = {
   containerList: { method: "POST", path: "/api/v1/containers" }, // ContainerPage
   containerInventory: { method: "POST", path: "/api/v1/containers/inventory" }, // ContainerInventory
   containerReport: { method: "POST", path: "/api/v1/containers/report" }, // ContainerInventory
+  imageHistory: { method: "POST", path: "/api/v1/containers/images/history" }, // ImageHistory
+  imageBuildOrigins: { method: "POST", path: "/api/v1/containers/images/origins" }, // ImageBuildOrigins
   containerPreview: { method: "POST", path: "/api/v1/containers/preview" }, // ContainerOperation
   imageTransferPreview: { method: "POST", path: "/api/v1/containers/image-transfers/preview" }, // ContainerOperation
   imageTransferRetry: { method: "POST", path: "/api/v1/containers/image-transfers/retry" }, // ContainerOperation

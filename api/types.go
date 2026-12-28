@@ -26,6 +26,8 @@ var Endpoints = []Endpoint{
 	{"containerList", "POST", "/api/v1/containers", ContainerPage{}, ContainerQuery{}},
 	{"containerInventory", "POST", "/api/v1/containers/inventory", ContainerInventory{}, ContainerTarget{}},
 	{"containerReport", "POST", "/api/v1/containers/report", ContainerInventory{}, ContainerTarget{}},
+	{"imageHistory", "POST", "/api/v1/containers/images/history", ImageHistory{}, ImageHistoryQuery{}},
+	{"imageBuildOrigins", "POST", "/api/v1/containers/images/origins", ImageBuildOrigins{}, ImageHistoryQuery{}},
 	{"containerPreview", "POST", "/api/v1/containers/preview", ContainerOperation{}, ContainerPreview{}},
 	{"imageTransferPreview", "POST", "/api/v1/containers/image-transfers/preview", ContainerOperation{}, ImageTransferPlan{}},
 	{"imageTransferRetry", "POST", "/api/v1/containers/image-transfers/retry", ContainerOperation{}, ContainerRef{}},

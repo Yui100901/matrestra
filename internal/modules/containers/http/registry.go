@@ -9,6 +9,8 @@ import (
 )
 
 func mountRegistry(r chi.Router, s *app.Service) {
+	r.Post(api.Path("imageHistory"), httpx.Post(s.ImageHistory))
+	r.Post(api.Path("imageBuildOrigins"), httpx.Post(s.ImageBuildOrigins))
 	r.Post(api.Path("imageTransferPreview"), httpx.Post(s.ImageTransferPreview))
 	r.Post(api.Path("imageTransferRetry"), httpx.Post(s.ImageTransferRetry))
 	r.Post(api.Path("imageTransferHistory"), httpx.Post(s.ImageTransferHistory))
