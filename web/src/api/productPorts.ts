@@ -6,7 +6,26 @@ export const productLabel = (item: BuildProduct) => item.name + ' · ' + (item.k
 export const productOptions = (products: BuildProduct[] = []) => products.map(p => ({ value: productPort(p.name), label: productLabel(p) }))
 
 export function copyProfile(profile: BuildProfile): BuildProfile {
-  return { ...profile, id: '', revision: 0, aliases: undefined, name: [...profile.name].slice(0, 95).join('') + '（副本）', products: profile.products?.map(item => ({ ...item })) }
+  return { ...profile, id: '', revision: 0, aliases: undefined, excludePaths: profile.excludePaths?.slice(), name: [...profile.name].slice(0, 95).join('') + '（副本）', products: profile.products?.map(item => ({ ...item })) }
+}
+
+export function wholeWorkspace(products: BuildProduct[] = []) {
+  return products.length === 1 && products[0]?.kind === 'directory' && products[0].path === '.'
+}
+
+export const workspaceDefaults = '自动排除各层目录中的 .git、.lfsconfig、.env、.env.*、.matrestra 和 .veyops。'
+
+export function workspaceExclusions(text: string) {
+  const seen = new Set<string>()
+  for (const [line, value] of text.split(/\r?\n/).entries()) {
+    const path = value.trim()
+    if (!path) continue
+    const prefix = '第 ' + (line + 1) + ' 行'
+    if (!relative(path) || /[*?]/.test(path)) return { error: prefix + '请填写相对路径，不支持通配符、上级目录或 Git 内部路径。', paths: [] }
+    if (seen.has(path)) return { error: prefix + '与已填写的路径重复。', paths: [] }
+    seen.add(path)
+  }
+  return { error: '', paths: [...seen] }
 }
 
 type Conflict = { name?: string; path?: string }

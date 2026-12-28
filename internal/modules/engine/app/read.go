@@ -17,6 +17,7 @@ import (
 )
 
 type Service struct {
+	ArtifactSource          func(context.Context, *sql.Tx, access.Subject, api.ArtifactRef) (contract.ArtifactSource, error)
 	CheckEnvironmentSources func(context.Context, *sql.Tx, access.Subject, string, []api.GraphEnvironmentSource) error
 	access.Runtime
 	CheckArtifact  func(context.Context, *sql.Tx, access.Subject, api.ArtifactRef, string, *api.BuildProduct) error
@@ -219,20 +220,19 @@ func (s *Service) Detail(ctx context.Context, in api.GraphRef) (api.GraphRecord,
 		if err != nil {
 			return err
 		}
-		if s.CheckProject != nil {
-			var project string
-			if err = tx.QueryRowContext(ctx, "SELECT project_id FROM engine_graphs WHERE space_id=? AND id=?", a.Space, in.ID).Scan(&project); err != nil {
-				return err
-			}
-			if project != "" && s.CheckProject(ctx, tx, a, project, false) == nil {
-				d.ProjectID = project
-			}
+		var project string
+		if err = tx.QueryRowContext(ctx, "SELECT project_id FROM engine_graphs WHERE space_id=? AND id=?", a.Space, in.ID).Scan(&project); err != nil {
+			return err
+		}
+		if project != "" && s.CheckProject != nil && s.CheckProject(ctx, tx, a, project, false) == nil {
+			d.ProjectID = project
 		}
 		d.Actions = []string{}
 		for _, point := range []string{"engine.edit", "engine.publish", "engine.run", "engine.rules", "engine.invoke"} {
 			if err := s.Demand(ctx, tx, point, contract.Scope(d.ID)); err == nil {
 				d.Actions = append(d.Actions, point)
 				if point == "engine.edit" {
+					d.CanRestore = d.Latest > 0 && project == d.ProjectID
 					previous, err := replacedDraft(ctx, tx, a.Space, d.GraphSummary)
 					if err != nil {
 						return err

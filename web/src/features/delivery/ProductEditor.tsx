@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import { Alert, Button, Input, Select } from 'antd'
 import type { BuildProduct } from '../../api/generated'
-import { moveProduct, type productIssues } from '../../api/productPorts'
+import { moveProduct, type productIssues, wholeWorkspace } from '../../api/productPorts'
 import s from '../../patterns/Fields.module.css'
 
 type Props = {
@@ -13,6 +13,7 @@ type Props = {
 
 export default function ProductEditor({ products, previous, issues, update }: Props) {
   const prefix = useId()
+  const whole = wholeWorkspace(products)
   const current = new Set(products.map(p => p.name))
   const missing = previous?.filter(p => !current.has(p.name)).map(p => p.name) ?? []
   const change = (i: number, value: BuildProduct) => update(products.with(i, value))
@@ -40,7 +41,7 @@ export default function ProductEditor({ products, previous, issues, update }: Pr
             onChange={e => change(i, { ...p, name: e.target.value })} />
             <span id={id + '-name'} aria-live="polite">{p.name && issue.name}</span></label>
           <div className={s.field}>类型<Select aria-label={'产物类型 ' + (i + 1)} options={[{ value: 'file', label: '文件' }, { value: 'directory', label: '目录' }]}
-            value={p.kind} onChange={kind => change(i, { ...p, kind })} /></div>
+            value={p.kind} onChange={kind => change(i, { ...p, kind, path: whole && kind === 'file' ? '' : p.path })} /></div>
           <label className={s.field}>工作区相对路径<Input aria-label={'产物路径 ' + (i + 1)} value={p.path} placeholder="out/app"
             status={p.path && issue.path ? 'error' : undefined} aria-describedby={id + '-path'} aria-invalid={!!issue.path}
             onChange={e => change(i, { ...p, path: e.target.value })} />
@@ -49,8 +50,12 @@ export default function ProductEditor({ products, previous, issues, update }: Pr
       </div>
     })}
     <div className={s.actions}>
-      {products.some(v => v.kind === 'directory') && <span className={s.muted}>目录填 . 可归档整个工作区，包含源码。请先移除敏感文件。</span>}
-      <Button onClick={() => update([...products, { kind: 'file', path: '', name: '' }])}>登记构建产物</Button>
+      {whole ? <Button onClick={() => update([{ ...products[0]!, path: '' }])}>仅保存指定路径</Button> : <>
+        <Button onClick={() => update([...products, { kind: 'file', path: '', name: '' }])}>登记构建产物</Button>
+        {(!products.length || products.length === 1 && !products[0]?.path) &&
+          <Button onClick={() => update([{ name: products[0]?.name || 'workspace', kind: 'directory', path: '.' }])}>保存工作目录</Button>}
+        {products.some(v => v.kind === 'directory') && <span className={s.muted}>目录填 . 可归档整个工作区，只能配置这一项。</span>}
+      </>}
       {products.some(v => !v.name || !v.path) && <span className={s.muted}>请补全每项名称和路径，或移除空行。</span>}
     </div>
   </section>

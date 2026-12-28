@@ -17,16 +17,17 @@ type BuildProductSet struct {
 }
 
 type BuildProfile struct {
-	Aliases   *BuildAliases  `json:"aliases,omitempty"`
-	RetrySafe bool           `json:"retrySafe,omitempty"`
-	Products  []BuildProduct `json:"products,omitempty"`
-	ID        string         `json:"id"`
-	Revision  int64          `json:"revision"`
-	ProjectID string         `json:"projectId"`
-	Name      string         `json:"name"`
-	Script    string         `json:"script"`
-	Timeout   int            `json:"timeout"`
-	Machine   ProjectUse     `json:"machine"`
+	ExcludePaths []string       `json:"excludePaths,omitempty"`
+	Aliases      *BuildAliases  `json:"aliases,omitempty"`
+	RetrySafe    bool           `json:"retrySafe,omitempty"`
+	Products     []BuildProduct `json:"products,omitempty"`
+	ID           string         `json:"id"`
+	Revision     int64          `json:"revision"`
+	ProjectID    string         `json:"projectId"`
+	Name         string         `json:"name"`
+	Script       string         `json:"script"`
+	Timeout      int            `json:"timeout"`
+	Machine      ProjectUse     `json:"machine"`
 }
 type BuildHost struct {
 	User              string `json:"user"`

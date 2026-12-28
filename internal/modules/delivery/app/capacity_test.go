@@ -25,7 +25,7 @@ func TestReadProductBoundaries(t *testing.T) {
 	packet := raw.Bytes()
 	var stored bytes.Buffer
 	combined := io.MultiReader(&raw, bytes.NewReader([]byte("next")))
-	m, err := readProduct(combined, "file", &stored)
+	m, err := readProduct(combined, api.BuildProduct{Kind: "file"}, nil, &stored)
 	if err != nil || fmt.Sprintf("%x", h) != m.Digest || m.Bytes != int64(len(body)) || !bytes.Equal(stored.Bytes(), frames) {
 		t.Fatal("wire mismatch", err, m)
 	}
@@ -33,14 +33,14 @@ func TestReadProductBoundaries(t *testing.T) {
 		t.Fatal("read past an output")
 	}
 	for i := range len(packet) {
-		if _, err := readProduct(bytes.NewReader(packet[:i]), "file", io.Discard); err == nil {
+		if _, err := readProduct(bytes.NewReader(packet[:i]), api.BuildProduct{Kind: "file"}, nil, io.Discard); err == nil {
 			t.Fatalf("accepted %d", i)
 		}
 	}
 	for _, i := range []int{len(frames) - 2, len(packet) - 1} {
 		data := bytes.Clone(packet)
 		data[i] ^= 1
-		if _, err := readProduct(bytes.NewReader(data), "file", io.Discard); err == nil {
+		if _, err := readProduct(bytes.NewReader(data), api.BuildProduct{Kind: "file"}, nil, io.Discard); err == nil {
 			t.Fatalf("undetected change %d", i)
 		}
 	}

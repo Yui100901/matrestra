@@ -50,6 +50,22 @@ func (f *fixture) session(c ssh.NewChannel) {
 			f.diagnostic(ch)
 			return
 		}
+		if strings.Contains(req.Command, "echo matrestra-mount-v1") && !strings.Contains(req.Command, "/run/ops") {
+			_ = r.Reply(true, nil)
+			_, _ = ch.Write([]byte("matrestra-mount-v1\n"))
+			var q struct {
+				Boot, Identity, Mount string
+				Total                 int64
+				Rows                  []struct{ Paths []string }
+			}
+			if json.NewDecoder(ch).Decode(&q) != nil || q.Boot != "9d629f29-86e1-4d66-a42c-ed730a1e8546" || q.Identity != "22 8:2" ||
+				q.Mount != "/run" || q.Total != 1048576 || len(q.Rows) != 1 || len(q.Rows[0].Paths) != 1 || q.Rows[0].Paths[0] != "/run/ops" {
+				return
+			}
+			_, _ = ch.Write([]byte(`{"boot":"9d629f29-86e1-4d66-a42c-ed730a1e8546","identity":"22 8:2","total":1048576,"used":983040,"rows":[{"state":"measured","bytes":655360}]}`))
+			_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{0}))
+			return
+		}
 		if req.Command == remote.Bootstrap() {
 			f.uploads.Add(1)
 			_ = r.Reply(true, nil)

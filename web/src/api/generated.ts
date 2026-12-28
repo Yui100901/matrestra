@@ -1440,7 +1440,7 @@ export interface ServiceRepository {
   alias: string;
   path: string;
 }
-export interface ProjectService {
+export interface ProjectServiceResult {
   tags?: Array<string>;
   repositories?: Array<ServiceRepository>;
   serviceType?: string;
@@ -1452,6 +1452,7 @@ export interface ProjectService {
   service: string;
   name: string;
   revision: number;
+  firstTargetId?: string;
 }
 export interface ProjectUse {
   projectId: string;
@@ -1568,6 +1569,19 @@ export interface ServiceRelease {
   revision: number;
   active?: ActivatedRelease | null;
   latest?: DeliveryActivity | null;
+}
+export interface ProjectService {
+  tags?: Array<string>;
+  repositories?: Array<ServiceRepository>;
+  serviceType?: string;
+  description?: string;
+  addresses?: Array<ProjectServiceAddress>;
+  products?: Array<string>;
+  remove?: boolean;
+  projectId: string;
+  service: string;
+  name: string;
+  revision: number;
 }
 export interface DeployTarget {
   remove?: boolean;
@@ -1747,6 +1761,7 @@ export interface RepoPin {
   credentialVersion: number;
 }
 export interface Artifact {
+  excludePaths?: Array<string>;
   workspaceArtifact?: string;
   environment?: string;
   id: string;
@@ -1827,13 +1842,31 @@ export interface ArtifactBuildQuery {
   before?: string;
   runId?: string;
 }
+export interface ArtifactStatus {
+  id: string;
+  state: string;
+}
 export interface ArtifactPage {
+  checks?: Array<ArtifactStatus>;
   kept?: Array<string>;
   items: Array<Artifact>;
   canPrune: boolean;
   more: boolean;
 }
+export interface ArtifactFilter {
+  product?: string;
+  kind?: string;
+  repository?: string;
+  ref?: string;
+  commit?: string;
+  setId?: string;
+  verification?: string;
+  nodeId?: string;
+  environment?: string;
+  runId?: string;
+}
 export interface ArtifactQuery {
+  filter?: ArtifactFilter | null;
   id?: string;
   projectId: string;
   offset: number;
@@ -1846,7 +1879,9 @@ export interface ArtifactCheck {
   valid: boolean;
 }
 export interface ArtifactEntry {
+  invalidReason?: string;
   valid: boolean;
+  excludePaths?: Array<string>;
   workspaceArtifact?: string;
   environment?: string;
   id: string;
@@ -1948,6 +1983,7 @@ export interface BuildAliases {
   secondary?: string;
 }
 export interface BuildProfile {
+  excludePaths?: Array<string>;
   aliases?: BuildAliases | null;
   retrySafe?: boolean;
   products?: Array<BuildProduct>;
@@ -3057,6 +3093,39 @@ export interface SSHMountReport {
   observedAt: number;
   directories: Array<SSHDirectoryUsage>;
 }
+export interface SSHMountObject {
+  kind: string;
+  name: string;
+  state: string;
+  bytes: number | null;
+  logicalBytes?: number | null;
+  referenced?: boolean;
+  projectId?: string;
+  project?: string;
+  environment?: string;
+  service?: string;
+  buildId?: string;
+  deployment?: string;
+  artifact?: string;
+  engineId?: string;
+  sharedBy?: Array<string>;
+}
+export interface SSHMountAttribution {
+  mount: string;
+  sampledAt: number;
+  observedAt: number;
+  status: string;
+  usedBytes: number | null;
+  attributedBytes: number | null;
+  unattributedBytes: number | null;
+  items: Array<SSHMountObject>;
+  notes: Array<string>;
+}
+export interface SSHMountQuery {
+  target: SSHRef;
+  mount: string;
+  sampledAt: number;
+}
 export interface SSHMaintenanceWork {
   serverId: string;
   projectId: string;
@@ -3779,12 +3848,36 @@ export interface GraphRun {
   startedAt: number;
   finishedAt: number;
 }
+export interface ArtifactStart {
+  projectId: string;
+  id: string;
+  parameter: string;
+  digest: string;
+  plan: string;
+}
 export interface StartGraph {
   id: string;
   version: number;
+  artifact?: ArtifactStart | null;
   entry: string;
   inputs: Array<GraphValue>;
   key: string;
+}
+export interface ArtifactInput {
+  id: string;
+  version: number;
+  digest: string;
+  name: string;
+  entry: string;
+  entryLabel: string;
+  parameter: string;
+  label: string;
+  uses: Array<string>;
+}
+export interface ArtifactInputs {
+  artifact: Artifact;
+  items: Array<ArtifactInput>;
+  origin?: string;
 }
 export interface GraphHistoryPage {
   items: Array<GraphRun>;
@@ -3891,6 +3984,7 @@ export interface GraphVersion {
   name: string;
 }
 export interface GraphRecord {
+  canRestore?: boolean;
   replaced?: ReplacedDraft | null;
   actions: Array<string>;
   projectId?: string;
@@ -3910,6 +4004,14 @@ export interface SaveGraph {
   name: string;
   revision: number;
   draft: GraphDraft;
+}
+export interface RestoreGraph {
+  id: string;
+  version: number;
+  projectId?: string;
+  revision: number;
+  latest: number;
+  digest: string;
 }
 export interface GraphTemplateOption {
   value: string;
@@ -6443,6 +6545,7 @@ export interface Requests {
   serviceApply: ServiceApply;
   serviceProbe: ServiceRef;
   sshMountUsage: SSHRef;
+  sshMountAttribution: SSHMountQuery;
   sshMaintenanceImpact: SSHInspectionRequest;
   sshMaintenanceWindows: undefined;
   sshMonitorPolicy: undefined;
@@ -6485,6 +6588,7 @@ export interface Requests {
   projectApply: ApplyProject;
   projectCheck: ProjectUse;
   graphStart: StartGraph;
+  graphArtifactInputs: ArtifactRef;
   graphHistory: GraphRef;
   graphHistoryPage: GraphHistoryFilter;
   graphServiceLinks: GraphServiceQuery;
@@ -6499,6 +6603,7 @@ export interface Requests {
   graphList: undefined;
   graphDetail: GraphRef;
   graphSave: SaveGraph;
+  graphRestore: RestoreGraph;
   graphTemplateEntries: GraphTemplateQuery;
   graphTemplatePreview: GraphTemplatePlan;
   graphTemplateAppend: GraphTemplateApply;
@@ -6799,7 +6904,7 @@ export interface Responses {
   migrationApply: JobMigration;
   deliveryProductDefinitions: ProductDefinitions;
   deliveryProductApply: ProductDefinition;
-  projectServiceApply: ProjectService;
+  projectServiceApply: ProjectServiceResult;
   protectionPage: ProtectionPage;
   protectionSave: ProtectionConfig;
   protectionStart: ProtectionJob;
@@ -6902,6 +7007,7 @@ export interface Responses {
   serviceApply: ServicePolicy;
   serviceProbe: ServiceDetail;
   sshMountUsage: SSHMountReport;
+  sshMountAttribution: SSHMountAttribution;
   sshMaintenanceImpact: SSHMaintenanceImpact;
   sshMaintenanceWindows: Array<SSHMaintenanceEntry>;
   sshMonitorPolicy: SSHMonitorPolicy;
@@ -6944,6 +7050,7 @@ export interface Responses {
   projectApply: Project;
   projectCheck: Done;
   graphStart: GraphRun;
+  graphArtifactInputs: ArtifactInputs;
   graphHistory: Array<GraphRun>;
   graphHistoryPage: GraphHistoryPage;
   graphServiceLinks: Array<GraphServiceLink>;
@@ -6958,6 +7065,7 @@ export interface Responses {
   graphList: Array<GraphSummary>;
   graphDetail: GraphRecord;
   graphSave: GraphSummary;
+  graphRestore: GraphSummary;
   graphTemplateEntries: Array<GraphTemplateEntry>;
   graphTemplatePreview: GraphTemplatePreview;
   graphTemplateAppend: GraphSummary;
@@ -7258,7 +7366,7 @@ export const endpoints = {
   migrationApply: { method: "POST", path: "/api/v1/delivery/migrations/apply" }, // JobMigration
   deliveryProductDefinitions: { method: "POST", path: "/api/v1/delivery/products" }, // ProductDefinitions
   deliveryProductApply: { method: "POST", path: "/api/v1/delivery/products/apply" }, // ProductDefinition
-  projectServiceApply: { method: "POST", path: "/api/v1/delivery/services/apply" }, // ProjectService
+  projectServiceApply: { method: "POST", path: "/api/v1/delivery/services/apply" }, // ProjectServiceResult
   protectionPage: { method: "POST", path: "/api/v1/delivery/protection" }, // ProtectionPage
   protectionSave: { method: "POST", path: "/api/v1/delivery/protection/save" }, // ProtectionConfig
   protectionStart: { method: "POST", path: "/api/v1/delivery/protection/start" }, // ProtectionJob
@@ -7361,6 +7469,7 @@ export const endpoints = {
   serviceApply: { method: "POST", path: "/api/v1/services/apply" }, // ServicePolicy
   serviceProbe: { method: "POST", path: "/api/v1/services/probe" }, // ServiceDetail
   sshMountUsage: { method: "POST", path: "/api/v1/ssh/metrics/directories" }, // SSHMountReport
+  sshMountAttribution: { method: "POST", path: "/api/v1/ssh/metrics/mount-attribution" }, // SSHMountAttribution
   sshMaintenanceImpact: { method: "POST", path: "/api/v1/ssh/inspection/impact" }, // SSHMaintenanceImpact
   sshMaintenanceWindows: { method: "GET", path: "/api/v1/ssh/maintenance/windows" }, // Array<SSHMaintenanceEntry>
   sshMonitorPolicy: { method: "GET", path: "/api/v1/ssh/monitor/policy" }, // SSHMonitorPolicy
@@ -7403,6 +7512,7 @@ export const endpoints = {
   projectApply: { method: "POST", path: "/api/v1/projects/apply" }, // Project
   projectCheck: { method: "POST", path: "/api/v1/projects/check" }, // Done
   graphStart: { method: "POST", path: "/api/v1/engine/start" }, // GraphRun
+  graphArtifactInputs: { method: "POST", path: "/api/v1/engine/artifact-inputs" }, // ArtifactInputs
   graphHistory: { method: "POST", path: "/api/v1/engine/history" }, // Array<GraphRun>
   graphHistoryPage: { method: "POST", path: "/api/v1/engine/history/page" }, // GraphHistoryPage
   graphServiceLinks: { method: "POST", path: "/api/v1/engine/service-links" }, // Array<GraphServiceLink>
@@ -7417,6 +7527,7 @@ export const endpoints = {
   graphList: { method: "GET", path: "/api/v1/engine" }, // Array<GraphSummary>
   graphDetail: { method: "POST", path: "/api/v1/engine/detail" }, // GraphRecord
   graphSave: { method: "POST", path: "/api/v1/engine/save" }, // GraphSummary
+  graphRestore: { method: "POST", path: "/api/v1/engine/restore" }, // GraphSummary
   graphTemplateEntries: { method: "POST", path: "/api/v1/engine/templates/entries" }, // Array<GraphTemplateEntry>
   graphTemplatePreview: { method: "POST", path: "/api/v1/engine/templates/preview" }, // GraphTemplatePreview
   graphTemplateAppend: { method: "POST", path: "/api/v1/engine/templates/append" }, // GraphSummary

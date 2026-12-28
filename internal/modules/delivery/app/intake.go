@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
@@ -41,7 +40,7 @@ func (in *intake) checkpoint(ctx context.Context, force bool) error {
 			in.reason = "product_access"
 			return err
 		}
-		raw, err := json.Marshal(in.result)
+		raw, err := buildReceipt(*in.result, in.b.WorkspaceRoot)
 		if err != nil {
 			return err
 		}
@@ -77,8 +76,8 @@ func (c counted) Write(p []byte) (int, error) {
 	return n, c.in.checkpoint(c.ctx, false)
 }
 
-func readProduct(body io.Reader, kind string, w io.Writer) (domain.Measurement, error) {
-	m, err := domain.Inspect(io.TeeReader(body, w), kind, nil)
+func readProduct(body io.Reader, product api.BuildProduct, exclude []string, w io.Writer) (domain.Measurement, error) {
+	m, err := domain.InspectProduct(io.TeeReader(body, w), product, exclude, nil)
 	if err != nil {
 		return domain.Measurement{}, err
 	}
@@ -103,7 +102,7 @@ func (in *intake) receiver(ctx context.Context) runner.ProductReceiver {
 		if err := in.checkpoint(ctx, index == 0); err != nil {
 			return err
 		}
-		v := api.Artifact{ID: rand.Text(), ProjectID: r.ProjectID, BuildID: r.ID, Product: p, Environment: b.Definition.Machine.Environment, NodeID: r.NodeID, GraphID: r.GraphID, Version: r.Version, RunID: r.RunID, Step: r.Step,
+		v := api.Artifact{ID: rand.Text(), ProjectID: r.ProjectID, BuildID: r.ID, Product: p, ExcludePaths: b.Definition.ExcludePaths, Environment: b.Definition.Machine.Environment, NodeID: r.NodeID, GraphID: r.GraphID, Version: r.Version, RunID: r.RunID, Step: r.Step,
 			Repository: r.Repository, WorkspaceArtifact: r.WorkspaceArtifact, Pins: b.Sources.Meta.Pins, InputDigest: r.InputDigest, Platform: platform}
 		if v.Pins == nil {
 			v.Pins = []api.RepoPin{}
@@ -111,7 +110,7 @@ func (in *intake) receiver(ctx context.Context) runner.ProductReceiver {
 		v.Location = "delivery/" + v.ID
 		item := original{Meta: v}
 		ref, err := item.key(in.space).Put(ctx, in.s.Bus.DB, func(w io.Writer) error {
-			m, err := readProduct(body, p.Kind, counted{w, in, ctx})
+			m, err := readProduct(body, p, b.Definition.ExcludePaths, counted{w, in, ctx})
 			if err != nil {
 				return err
 			}

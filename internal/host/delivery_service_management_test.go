@@ -40,7 +40,7 @@ func TestDeliveryServiceRegistration(t *testing.T) {
 	machine := h.target.Machine
 	req := api.ProjectServiceChange{ProjectService: v, Machine: &machine, RequestID: "8482afba-6834-423f-aeac-ba926dcf41e1"}
 	req.Products = []string{"unknown"}
-	if _, err := s.ApplyProjectService(c, req); !errors.Is(err, access.ErrConflict) {
+	if v, err := s.SaveProjectService(c, req); !errors.Is(err, access.ErrConflict) || v.FirstTargetID != "" {
 		t.Fatal("missing product", err)
 	}
 	initial, err := s.Targets(c, ref)
@@ -48,7 +48,7 @@ func TestDeliveryServiceRegistration(t *testing.T) {
 		t.Fatal("instance was not rolled back", err)
 	}
 	req.Products = v.Products
-	registered, err := s.ApplyProjectService(c, req)
+	registered, err := s.SaveProjectService(c, req)
 	if err != nil || registered.Revision != 1 {
 		t.Fatal("first save", err)
 	}
@@ -71,7 +71,7 @@ func TestDeliveryServiceRegistration(t *testing.T) {
 	if instance.Service != "db" {
 		instance = page.Targets[1]
 	}
-	if instance.Service != "db" || instance.Path != "/srv/releases/db" || instance.Machine != machine {
+	if instance.Service != "db" || instance.Path != "/srv/releases/db" || instance.Machine != machine || registered.FirstTargetID != instance.ID {
 		t.Fatal("machine mismatch")
 	}
 	product.Remove = true
@@ -108,7 +108,7 @@ func TestDeliveryServiceRegistration(t *testing.T) {
 	if err != nil || recreated.Revision <= service.Revision+1 {
 		t.Fatal("monotone revision", err)
 	}
-	if _, err = save(registered); !errors.Is(err, access.ErrConflict) {
+	if _, err = save(registered.ProjectService); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("stale revision", err)
 	}
 	if h.sends != 0 || h.switches != 0 {
