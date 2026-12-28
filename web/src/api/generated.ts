@@ -3030,6 +3030,39 @@ export interface SSHMountReport {
   observedAt: number;
   directories: Array<SSHDirectoryUsage>;
 }
+export interface SSHMountObject {
+  kind: string;
+  name: string;
+  state: string;
+  bytes: number | null;
+  logicalBytes?: number | null;
+  referenced?: boolean;
+  projectId?: string;
+  project?: string;
+  environment?: string;
+  service?: string;
+  buildId?: string;
+  deployment?: string;
+  artifact?: string;
+  engineId?: string;
+  sharedBy?: Array<string>;
+}
+export interface SSHMountAttribution {
+  mount: string;
+  sampledAt: number;
+  observedAt: number;
+  status: string;
+  usedBytes: number | null;
+  attributedBytes: number | null;
+  unattributedBytes: number | null;
+  items: Array<SSHMountObject>;
+  notes: Array<string>;
+}
+export interface SSHMountQuery {
+  target: SSHRef;
+  mount: string;
+  sampledAt: number;
+}
 export interface SSHMaintenanceWork {
   serverId: string;
   projectId: string;
@@ -6416,6 +6449,7 @@ export interface Requests {
   serviceApply: ServiceApply;
   serviceProbe: ServiceRef;
   sshMountUsage: SSHRef;
+  sshMountAttribution: SSHMountQuery;
   sshMaintenanceImpact: SSHInspectionRequest;
   sshMaintenanceWindows: undefined;
   sshMonitorPolicy: undefined;
@@ -6875,6 +6909,7 @@ export interface Responses {
   serviceApply: ServicePolicy;
   serviceProbe: ServiceDetail;
   sshMountUsage: SSHMountReport;
+  sshMountAttribution: SSHMountAttribution;
   sshMaintenanceImpact: SSHMaintenanceImpact;
   sshMaintenanceWindows: Array<SSHMaintenanceEntry>;
   sshMonitorPolicy: SSHMonitorPolicy;
@@ -7334,6 +7369,7 @@ export const endpoints = {
   serviceApply: { method: "POST", path: "/api/v1/services/apply" }, // ServicePolicy
   serviceProbe: { method: "POST", path: "/api/v1/services/probe" }, // ServiceDetail
   sshMountUsage: { method: "POST", path: "/api/v1/ssh/metrics/directories" }, // SSHMountReport
+  sshMountAttribution: { method: "POST", path: "/api/v1/ssh/metrics/mount-attribution" }, // SSHMountAttribution
   sshMaintenanceImpact: { method: "POST", path: "/api/v1/ssh/inspection/impact" }, // SSHMaintenanceImpact
   sshMaintenanceWindows: { method: "GET", path: "/api/v1/ssh/maintenance/windows" }, // Array<SSHMaintenanceEntry>
   sshMonitorPolicy: { method: "GET", path: "/api/v1/ssh/monitor/policy" }, // SSHMonitorPolicy

@@ -222,6 +222,7 @@ var Endpoints = []Endpoint{
 	{"serviceProbe", "POST", "/api/v1/services/probe", ServiceDetail{}, ServiceRef{}},
 
 	{"sshMountUsage", "POST", "/api/v1/ssh/metrics/directories", SSHMountReport{}, SSHRef{}},
+	{"sshMountAttribution", "POST", "/api/v1/ssh/metrics/mount-attribution", SSHMountAttribution{}, SSHMountQuery{}},
 	{"sshMaintenanceImpact", "POST", "/api/v1/ssh/inspection/impact", SSHMaintenanceImpact{}, SSHInspectionRequest{}},
 	{"sshMaintenanceWindows", "GET", "/api/v1/ssh/maintenance/windows", []SSHMaintenanceEntry{}, nil},
 	{"sshMonitorPolicy", "GET", "/api/v1/ssh/monitor/policy", SSHMonitorPolicy{}, nil},
