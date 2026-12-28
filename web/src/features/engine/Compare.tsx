@@ -1,5 +1,6 @@
 import CopyableID from '../../patterns/CopyableID'
 import type { GraphDraft, GraphNode } from '../../api/generated'
+import { displayNode } from './environmentPlan'
 import { channels } from './model'
 import s from '../../patterns/Fields.module.css'
 import c from './Editor.module.css'
@@ -11,7 +12,7 @@ export default function Compare({ before, draft }: { before?: GraphDraft; draft:
   const deleted = Array.from(previous.values()).filter(n => !next.has(n.id))
   const edges = (v?: GraphDraft) => (v?.edges ?? []).map(e => e.from + ' → ' + e.to + (e.when ? ' · ' + e.when : ''))
   const a = edges(before), b = edges(draft)
-  const node = (n: GraphNode) => <pre className={c.code}>{JSON.stringify(n, null, 2)}</pre>
+  const node = (n: GraphNode) => <pre className={c.code}>{displayNode(n)}</pre>
   return <div className={s.stack}>
     <strong>{draft.nodes.length} 个节点 · {draft.edges.length} 条连线</strong>
     {draft.nodes.filter(n => n.type === 'engine.start').map(n =>
