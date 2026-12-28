@@ -28,7 +28,7 @@
 
 - 单击整行或按 Enter 打开该领域第一个有权页面。切换页内导航，侧栏的入口、名称和选中状态不变。页内链接可用键盘激活或在新标签页中打开。栏目标题仍可折叠。
 - 按当前空间、安装包及成员授权决定候选页。只有一页时省略页内导航，整组不可见时隐藏入口。业务权限和对象范围仍由服务端校验。
-- 在账号菜单打开个人安全、我的权限、我的凭据引用或邮件通知。查找菜单支持「我的引用」「我的凭据引用」、新领域名称、原页面与分组名。输入「设备观测」可直达观测页。仅能管理成员的账号搜「空间管理」不会误入成员页。
+- 在账号菜单打开个人安全、我的权限、我的凭据引用或通知中心。通知中心汇总可见的运维消息和邮件设置。查找菜单支持「我的引用」「我的凭据引用」、新领域名称、原页面与分组名。输入「设备观测」可直达观测页。仅能管理成员的账号搜「空间管理」不会误入成员页。
 - “我的引用”支持按目标、用途、版本、状态和编号在已有授权结果中筛选。复制按钮只复制引用编号。轮换、暂停或撤回的引用仍可核对历史状态，不能继续检查。
 - 通过领域入口回到列表时不携带之前的节点参数。设备观测与设备动作之间的页内链接沿用已选择的节点，并由目标页重新校验读权。浏览器后退恢复上个访问记录。未保存时取消跳转保留编辑内容和焦点。
 - 顶栏全局搜索支持 Ctrl / ⌘ K。相同名称按类型、编号和所属对象区分。关闭搜索后焦点回到原控件。进入结果并返回时恢复来源页的筛选与位置，切换空间会清空之前的结果和筛选。
@@ -83,7 +83,7 @@
 | 36 | 授权组 | `grant-groups` | group | ✓ | ✓ | ✓ | ✓ `iam.roles` `iam.bindings` | `GET iam/authorization` | 内置 / 403 | ✓ |
 | 37 | 委派上限 | `delegation` | bookmark | ✓ | ✓ | ✓ | ✓ `iam.roles` `iam.bindings` `iam.delegation` | `GET iam/authorization` | 内置 / 403 | ✓ |
 | 38 | 通知与告警 | `inbox` | bookmark | ✓ | ✓ | ✓ | ✓ `notices.read` | `POST notices/list` | 403 / 403 | ✓ |
-| 39 | 邮件通知 | `notifications` | bookmark | ✓ | ✓ | ✓ | ✓ `notifications.receive` | `GET notifications/email` | 404 / 403 | ✓ |
+| 39 | 通知中心 | `notifications` | bookmark | ✓ | ✓ | ✓ | ✓ `notifications.receive` | `GET notifications/email` | 404 / 403 | ✓ |
 | 40 | 设备总览 | `device-overview` | bookmark | ✓ | ✓ | ✓ | ✓ `identity.read` | `POST devices/overview` | 403 / 403 | ✓ |
 | 41 | 镜像管理 | `images` | project | ✓ | ✓ | ✓ | ✓ `containers.read` `projects.read` `delivery.read` `delivery.artifacts` | `POST containers` | 403 / 403 | ✓ |
 
