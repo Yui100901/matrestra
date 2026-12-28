@@ -6,33 +6,49 @@ type OpsRef struct {
 }
 type OpsDefinition struct {
 	OpsRef
-	RestoreRun string   `json:"restoreRun,omitempty"`
-	SnapshotID string   `json:"snapshotId,omitempty"`
-	Name       string   `json:"name"`
-	Nodes      []string `json:"nodes"`
-	Batches    []int    `json:"batches"`
-	Threshold  int      `json:"threshold"`
-	Kind       string   `json:"kind"`
-	Command    string   `json:"command"`
-	Preset     string   `json:"preset,omitempty"`
-	Path       string   `json:"path"`
-	Content    string   `json:"content"`
-	Baseline   string   `json:"baseline"`
-	Cron       string   `json:"cron"`
-	Zone       string   `json:"zone"`
-	Missed     string   `json:"missed"`
+	RestoreRun string           `json:"restoreRun,omitempty"`
+	SnapshotID string           `json:"snapshotId,omitempty"`
+	Segment    *OpsGroupSegment `json:"segment,omitempty"`
+	Name       string           `json:"name"`
+	Nodes      []string         `json:"nodes"`
+	Batches    []int            `json:"batches"`
+	Threshold  int              `json:"threshold"`
+	Kind       string           `json:"kind"`
+	Command    string           `json:"command"`
+	Preset     string           `json:"preset,omitempty"`
+	Path       string           `json:"path"`
+	Content    string           `json:"content"`
+	Validation string           `json:"validation,omitempty"`
+	Baseline   string           `json:"baseline"`
+	Cron       string           `json:"cron"`
+	Zone       string           `json:"zone"`
+	Missed     string           `json:"missed"`
+}
+type OpsFileSource struct {
+	Mode      string `json:"mode"`
+	Run       OpsRef `json:"run"`
+	Path      string `json:"path"`
+	Reference string `json:"reference,omitempty"`
+}
+type OpsFileAction struct {
+	Node   string `json:"node"`
+	Mode   string `json:"mode"`
+	Reason string `json:"reason"`
 }
 type OpsChange struct {
-	SavedTarget *OpsRef       `json:"savedTarget,omitempty"`
-	RequestID   string        `json:"requestId,omitempty"`
-	Action      string        `json:"action"`
-	Definition  OpsDefinition `json:"definition"`
-	Run         OpsRef        `json:"run"`
-	Node        string        `json:"node"`
-	Outcome     string        `json:"outcome"`
-	Evidence    string        `json:"evidence"`
+	Session     string         `json:"session,omitempty"`
+	FileSource  *OpsFileSource `json:"fileSource,omitempty"`
+	SavedTarget *OpsRef        `json:"savedTarget,omitempty"`
+	RequestID   string         `json:"requestId,omitempty"`
+	Action      string         `json:"action"`
+	Definition  OpsDefinition  `json:"definition"`
+	Run         OpsRef         `json:"run"`
+	Node        string         `json:"node"`
+	Outcome     string         `json:"outcome"`
+	Evidence    string         `json:"evidence"`
 }
 type OpsTarget struct {
+	SourceDigest      string   `json:"sourceDigest,omitempty"`
 	RestoreDigest     string   `json:"restoreDigest,omitempty"`
 	Node              string   `json:"node"`
 	Name              string   `json:"name"`
@@ -47,6 +63,7 @@ type OpsTarget struct {
 	Changed           bool     `json:"changed"`
 }
 type OpsGroupRequest struct {
+	RoundID    string   `json:"roundId,omitempty"`
 	Nodes      []string `json:"nodes,omitempty"`
 	Command    string   `json:"command,omitempty"`
 	Preset     string   `json:"preset,omitempty"`
@@ -61,13 +78,31 @@ type OpsCandidate struct {
 	Reason       string `json:"reason,omitempty"`
 	DuplicateOf  string `json:"duplicateOf,omitempty"`
 }
+
+// A segment is a complete slice of a single authorized expansion. RoundID
+// is the first manual run ID when explicitly continuing its other segments.
+type OpsGroupSegment struct {
+	GroupID  string `json:"groupId"`
+	RoundID  string `json:"roundId,omitempty"`
+	Index    int    `json:"index"`
+	Count    int    `json:"count"`
+	Size     int    `json:"size"`
+	Eligible int    `json:"eligible"`
+	Stamp    string `json:"stamp"`
+}
+type OpsGroupSubmission struct {
+	Index int        `json:"index"`
+	Run   OpsSummary `json:"run"`
+}
 type OpsExpansion struct {
-	Commands []OpsCommand   `json:"commands,omitempty"`
-	Group    string         `json:"group"`
-	Revision int64          `json:"revision"`
-	Targets  []OpsCandidate `json:"targets"`
-	Excluded []OpsCandidate `json:"excluded"`
-	TooMany  bool           `json:"tooMany"`
+	Segments  []OpsGroupSegment    `json:"segments,omitempty"`
+	Submitted []OpsGroupSubmission `json:"submitted,omitempty"`
+	Commands  []OpsCommand         `json:"commands,omitempty"`
+	Group     string               `json:"group"`
+	Revision  int64                `json:"revision"`
+	Targets   []OpsCandidate       `json:"targets"`
+	Excluded  []OpsCandidate       `json:"excluded"`
+	TooMany   bool                 `json:"tooMany"`
 }
 type OpsSchedule struct {
 	Name   string   `json:"name"`
@@ -113,6 +148,7 @@ type OpsAffectedRun struct {
 	Nodes        []string `json:"nodes"`
 }
 type OpsPreview struct {
+	FileSource           *OpsFileSource   `json:"fileSource,omitempty"`
 	RequiresConfirmation bool             `json:"requiresConfirmation"`
 	Affected             []OpsAffectedRun `json:"affected,omitempty"`
 	PlanRevision         int64            `json:"planRevision,omitempty"`
@@ -165,27 +201,32 @@ type OpsResult struct {
 }
 type OpsSummary struct {
 	OpsRef
-	HostNode    string `json:"hostNode,omitempty"`
-	Name        string `json:"name"`
-	Kind        string `json:"kind"`
-	Status      string `json:"status"`
-	StartedAt   int64  `json:"startedAt"`
-	UpdatedAt   int64  `json:"updatedAt"`
-	Member      string `json:"member"`
-	Failed      int    `json:"failed"`
-	Unconfirmed int    `json:"unconfirmed"`
-	Pending     int    `json:"pending"`
-	Stopped     int    `json:"stopped,omitempty"`
-	PlanID      string `json:"planId"`
-	Due         int64  `json:"due"`
+	CommandStops int    `json:"commandStops,omitempty"`
+	Session      string `json:"session,omitempty"`
+	HostNode     string `json:"hostNode,omitempty"`
+	Name         string `json:"name"`
+	Kind         string `json:"kind"`
+	Status       string `json:"status"`
+	StartedAt    int64  `json:"startedAt"`
+	UpdatedAt    int64  `json:"updatedAt"`
+	Member       string `json:"member"`
+	Failed       int    `json:"failed"`
+	Unconfirmed  int    `json:"unconfirmed"`
+	Pending      int    `json:"pending"`
+	Stopped      int    `json:"stopped,omitempty"`
+	PlanID       string `json:"planId"`
+	Due          int64  `json:"due"`
 }
 type OpsDetail struct {
-	Host       *OpsHostIdentity `json:"host,omitempty"`
-	Summary    OpsSummary       `json:"summary"`
-	Definition OpsDefinition    `json:"definition"`
-	Targets    []OpsTarget      `json:"targets"`
-	Results    []OpsResult      `json:"results"`
-	History    []OpsResult      `json:"history"`
+	OutputHidden bool             `json:"outputHidden,omitempty"`
+	FileActions  []OpsFileAction  `json:"fileActions,omitempty"`
+	FileSource   *OpsFileSource   `json:"fileSource,omitempty"`
+	Host         *OpsHostIdentity `json:"host,omitempty"`
+	Summary      OpsSummary       `json:"summary"`
+	Definition   OpsDefinition    `json:"definition"`
+	Targets      []OpsTarget      `json:"targets"`
+	Results      []OpsResult      `json:"results"`
+	History      []OpsResult      `json:"history"`
 }
 type OpsTick struct {
 	Revision int64  `json:"revision,omitempty"`

@@ -12,6 +12,147 @@ import { matchingRuns, runEvidence, stepReason } from '../src/features/engine/ru
 import { matchesRetry, retryFailure } from '../src/features/engine/retry.ts'
 import { deliveryPanel, projectScope } from '../src/features/projects/projectSections.ts'
 import { chainList, initialFilter } from '../src/features/delivery/ProjectChainList.ts'
+import { registeredLock, registeredTarget } from '../src/features/delivery/chainResources.ts'
+import { entryResource } from '../src/features/engine/resourceBinding.ts'
+import { restoreRequest, sameDraft } from '../src/features/engine/versionRestore.ts'
+import { currentChoice, sourceInputs, sourceRequest } from '../src/features/engine/artifactLaunch.ts'
+import { distribution, eligibleTargets, samePreview } from '../src/features/delivery/fanoutDraft.ts'
+
+test('fanout fixes the actual product, project, instance revision, environment, stage and batch', () => {
+  const app = { name: 'app', path: 'app', kind: 'file' }, web = { name: 'site', path: 'dist', kind: 'directory' }
+  const profile = { projectId: 'p', id: 'profile', revision: 4, products: [app, web] }
+  const a = { projectId: 'p', service: 'api', stage: 'test', id: 'a', revision: 1, machine: { environment: 'east' } }
+  const b = { ...a, id: 'b', service: 'web' }, c = { ...a, id: 'c' }
+  const scope = { id: 'p', canBuild: true, canDeploy: true, canExecute: true, canReadArtifacts: true, targets: [a, b, c,
+    { ...a, id: 'foreign', projectId: 'q' }, { ...a, id: 'prod', stage: 'production', probe: true },
+    { ...a, id: 'unsafe', stage: 'production' }, { ...a, id: 'west', machine: { environment: 'west' } }] }
+  const services = [{ projectId: 'p', service: 'api', products: ['app'] }, { projectId: 'p', service: 'web', products: ['site'] }]
+  const routes = [{ product: app, first: 'a@1', more: ['c@1'], batch: 4 }, { product: web, first: 'b@1', more: [], batch: 1 }]
+  const prepare = (changes, rows = routes, build = profile) => distribution({ ...scope, ...changes }, services, 'build', build, rows, true, 'lock')
+  assert.deepEqual(eligibleTargets(scope, services, routes, 0).map(v => v.id), ['a', 'c', 'prod', 'west'])
+  assert.deepEqual(eligibleTargets({ ...scope, canExecute: false }, services, routes, 0).map(v => v.id), ['a', 'c', 'west'])
+  assert.deepEqual(eligibleTargets(scope, services, routes, 1).map(v => v.id), ['b'])
+  const { spec } = prepare()
+  assert.equal(spec.profile, 'profile@4')
+  assert.equal(spec.lockId, 'lock')
+  assert.equal(spec.routes[0].batch, 2)
+  assert.deepEqual(spec.routes[0].targets, ['a@1', 'c@1'])
+  assert.deepEqual(spec.routes[1].product, web)
+  for (const patch of [{ canBuild: false }, { canReadArtifacts: false }, { id: 'other' }, { targets: [{ ...a, revision: 2 }, b, c] }])
+    assert.equal(prepare(patch).spec, undefined)
+  for (const more of [['c@2'], ['west@1'], ['b@1'], ['prod@1'], ['foreign@1'], ['a@1']])
+    assert.equal(prepare({}, [{ ...routes[0], more }, routes[1]]).spec, undefined)
+  assert.equal(prepare({}, routes, { ...profile, products: [app, { ...web, path: 'other' }] }).spec, undefined)
+  assert.equal(prepare({}, routes.slice(1)).spec, undefined)
+  const preview = { digest: 'a'.repeat(64),
+    build: { nodes: [{ type: 'engine.start', sources: ['MANUAL'], parameters: [{ kind: 'repository', default: 'lock' }] },
+      { type: 'delivery.shell', id: 'build', inputs: [{ name: 'profile', value: 'profile@4' }] },
+      { type: 'engine.end', inputs: [app, web].map(p => ({ from: 'build', port: 'product_' + p.name + '_id' })) }] },
+    deploy: spec.routes.map(r => ({ nodes: [
+      { type: 'engine.start', id: 'start', sources: ['MANUAL', 'UPSTREAM'], parameters: [{ name: 'artifact', product: r.product }] },
+      ...r.targets.map(value => ({ type: 'delivery.deploy', inputs: [{ name: 'target', value }, { name: 'artifact', from: 'start', port: 'artifact' }] })),
+    ] })),
+  }
+  assert.equal(samePreview(spec, preview), true)
+  assert.equal(samePreview({ ...spec, lockId: 'different' }, preview), false)
+  assert.equal(samePreview({ ...spec, profile: 'profile@5' }, preview), false)
+  assert.equal(samePreview({ ...spec, routes: spec.routes.toReversed() }, preview), false)
+  preview.deploy[1].nodes[1].inputs[0].value = 'a@1'
+  assert.equal(samePreview(spec, preview), false)
+})
+
+test('catalog launch pins one manual product field without silently changing release, project or sibling inputs', () => {
+  const product = { name: 'bundle', kind: 'directory', path: 'dist' }
+  const launch = { choice: { id: 'chain', version: 3, entry: 'start', digest: 'plan', parameter: 'artifact' },
+    artifact: { id: 'origin', digest: 'source', projectId: 'p', product } }
+  const graph = { id: 'chain', latest: 3, projectId: 'p', versions: [{ version: 3, digest: 'plan' }], actions: ['engine.run'] }
+  assert.equal(currentChoice(launch, graph), true)
+  for (const patch of [{ latest: 4 }, { id: 'copy' }, { actions: ['engine.read'] }, { projectId: 'q' }, { versions: [{ version: 3, digest: 'new' }] }])
+    assert.equal(currentChoice(launch, { ...graph, ...patch }), false)
+  const artifact = { name: 'artifact', value: 'origin' }, sibling = { name: 'other', value: 'field' }
+  const inputs = sourceInputs(launch, [sibling, { ...artifact, value: 'changed' }])
+  assert.deepEqual(inputs, [artifact, sibling])
+  const draft = fragment({ recipe: 'HISTORY_DEPLOY', target: 'service@1' })
+  draft.nodes[0].sources = ['MANUAL']
+  draft.nodes[0].parameters[0].product = { ...product }
+  const version = { available: true, release: graph.versions[0], plan: { draft, digest: 'plan' } }
+  assert.deepEqual(sourceRequest(launch, version, 'start', inputs),
+    { projectId: 'p', id: 'origin', parameter: 'artifact', plan: 'plan', digest: 'source' })
+  assert.equal(sourceRequest(launch, version, 'another', inputs), undefined)
+  for (const list of [[], [artifact, artifact], [sibling], [{ ...artifact, value: 'other' }]])
+    assert.equal(sourceRequest(launch, version, 'start', list), undefined)
+  assert.equal(sourceRequest(launch, { ...version, available: false }, 'start', inputs), undefined)
+  draft.nodes[0].parameters[0].product.path = 'other'
+  assert.equal(sourceRequest(launch, version, 'start', inputs), undefined)
+  draft.nodes[0].parameters[0].product = product
+  draft.nodes[0].sources = ['UPSTREAM']
+  assert.equal(sourceRequest(launch, version, 'start', inputs), undefined)
+})
+
+test('restore confirmation pins the original graph, release digest, latest publication and current revision', () => {
+  const source = { available: true, release: { version: 1, digest: 'v1' }, plan: { draft: addition(), digest: 'v1' } }
+  const graph = { id: 'g', projectId: 'p', revision: 8, latest: 4, actions: ['engine.edit'], canRestore: true,
+    versions: [source.release], draft: delay() }
+  assert.deepEqual(restoreRequest(graph, source, graph), {
+    id: 'g', projectId: 'p', revision: 8, latest: 4, version: 1, digest: 'v1',
+  })
+  assert.equal(restoreRequest(graph, source), undefined)
+  assert.equal(restoreRequest(graph, { ...source, available: false }, graph), undefined)
+  for (const patch of [{ id: 'g2' }, { projectId: 'q' }, { revision: 9 }, { latest: 5 }, { canRestore: false },
+    { actions: ['engine.read'] }, { draft: addition() }, { versions: [{ version: 1, digest: 'other' }] }])
+    assert.equal(restoreRequest(graph, source, { ...graph, ...patch }), undefined)
+  assert.equal(sameDraft(graph.draft, { ...graph.draft, nodes: graph.draft.nodes.toReversed() }), true)
+  assert.equal(sameDraft(graph.draft, { ...graph.draft, edges: graph.draft.edges.toReversed() }), false)
+})
+
+test('inline registration pins the returned first target only while its grant and revision still match', () => {
+  const machine = { projectId: 'p', environment: 'qa', reference: 'link', target: 'node', targetRevision: 3,
+    purpose: 'AUTOMATE', capability: 2, entry: 'delivery', field: 'summary' }
+  const service = { projectId: 'p', service: 'orders', name: 'Orders', revision: 4, firstTargetId: 'new' }
+  const target = { projectId: 'p', service: 'orders', name: 'Orders', revision: 1, id: 'new', machine }
+  const page = { canConfigure: true, services: [service], targets: [target] }
+  const selected = (patch = {}, scope = {}) => registeredTarget('p', { service, machine }, { ...page, targets: [{ ...target, ...patch }], ...scope })
+  assert.equal(selected().id, 'new')
+  for (const patch of [{ id: 'recreated' }, { revision: 2 }, { remove: true }, { projectId: 'other' }, { service: 'other' }])
+    assert.equal(selected(patch), undefined)
+  for (const key of Object.keys(machine)) assert.equal(selected({ machine: { ...machine, [key]: 'changed' } }), undefined, key)
+  assert.equal(selected({}, { canConfigure: false }), undefined)
+  assert.equal(selected({}, { services: [{ ...service, revision: 5 }] }), undefined)
+  assert.equal(registeredTarget('p', { service: { ...service, firstTargetId: '' }, machine }, page), undefined)
+})
+
+test('inline checkout rechecks the complete revision in runnable history, including submodules', () => {
+  const main = { alias: 'app', origin: 'git', directory: 'src', ref: 'main' }
+  const set = { projectId: 'p', revision: 3, items: [{ ...main, submodules: [{ path: 'sub', origin: 'vendor' }] }] }
+  const lock = { projectId: 'p', revision: 3, id: 'lock', digest: 'set', pins: [
+    { ...main, commit: 'a' }, { alias: 'app/sub', origin: 'vendor', commit: 'b' },
+  ] }
+  assert.equal(registeredLock('p', set, lock, [lock]), 'lock')
+  for (const row of [{ id: 'other' }, { revision: 4 }, { projectId: 'other' }, { digest: 'other' },
+    { pins: [lock.pins[0]] }, { pins: [lock.pins[0], { ...lock.pins[1], origin: 'other' }] }])
+    assert.equal(registeredLock('p', set, lock, [{ ...lock, ...row }]), undefined)
+  assert.equal(registeredLock('p', set, lock, []), undefined)
+})
+
+test('node resource creation updates only the linked entry default and never replaces a setting', () => {
+  const graph = runtimeChoices(fragment({ recipe: 'BUILD_DISTRIBUTE', repository: true, target: 'old@2' }), false, true)
+  const [start, shell, deploy] = graph.nodes
+  const bound = entryResource(graph, deploy)
+  assert.equal(bound.key, 'target')
+  const next = bound.apply('new@1')
+  assert.equal(next.nodes[0].parameters.find(p => p.name === 'target').default, 'new@1')
+  assert.equal(start.parameters.find(p => p.name === 'target').default, 'old@2')
+  assert.equal(next.nodes[2], deploy)
+  assert.equal(next.edges, graph.edges)
+  assert.equal(entryResource(graph, shell).apply('lock').nodes[0].parameters[0].default, 'lock')
+  assert.equal(entryResource({ ...graph, edges: [] }, shell), undefined)
+  const unsafe = { ...shell, inputs: [...shell.inputs, { name: 'workspace', value: 'tree' }] }
+  assert.equal(entryResource(graph, unsafe), undefined)
+  const extra = { ...shell, inputs: [{ name: 'profile', from: start.id, port: 'target' }] }
+  assert.equal(entryResource({ ...graph, nodes: [...graph.nodes, extra] }, deploy), undefined)
+  start.parameters[0].setting = { id: 'fixed' }
+  assert.equal(entryResource(graph, shell), undefined)
+})
 
 test('cross-project bindings isolate the selected entry and invalidate product choices on a profile change', () => {
   const source = { projectId: 'alpha', id: 'origin', revision: 5, latest: 1 }

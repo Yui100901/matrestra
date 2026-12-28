@@ -45,8 +45,14 @@ type RulesProps = {
   editing: (dirty: boolean) => void; client: Client; base: GraphRecord; entries: GraphNode[]; data: GraphRules; reload: () => Promise<void>
 }
 const triggerNames: Record<string, string> = {
-  CRON: '计划运行', WEBHOOK: 'Git 推送与轮询', UPSTREAM: '上游成功后运行', FLOW_CALL: '由父图调用', API: '认证 API',
+  CRON: '计划运行', WEBHOOK: 'Git 推送与轮询', UPSTREAM: '按上游结果运行', FLOW_CALL: '由父图调用', API: '认证 API',
 }
+const upstreamResults = [
+  { label: '仅成功', value: '' },
+  { label: '失败、部分失败或超时', value: 'failed' },
+  { label: '任意结束（含主动取消）', value: 'finished' },
+]
+const resultName = (value: string) => upstreamResults.find(v => v.value === value)?.label ?? '未识别的结果条件'
 const schedules = [
   { label: '每小时整点', value: '0 * * * *' }, { label: '每日 02:00', value: '0 2 * * *' },
   { label: '工作日 09:00', value: '0 9 * * 1-5' }, { label: '每周一 09:00', value: '0 9 * * 1' },
@@ -72,6 +78,7 @@ export default function Rules({ client, base, entries, data, reload, editing, ma
       label: (n.label || n.id) + ' → ' + (p.label || p.name), value: n.id + '.' + p.name }))) ?? []
   const chosen = entries.find(n => n.id === v?.entry)
   const artifacts = (chosen?.parameters ?? []).filter(p => p.kind === 'artifact' && (!p.overrides?.length || p.overrides.includes('UPSTREAM')))
+  const needsSuccess = chosen?.parameters?.some(p => p.kind === 'artifact') ?? false
   const mapped = v ? mappings(v) : []
   const unbound = artifacts.filter(p => !mapped.some(m => m.parameter === p.name) && !v?.inputs.some(i => i.name === p.name) && p.default == null)
   const canInvoke = base.actions.includes('engine.invoke') && base.actions.includes('engine.run')
@@ -144,7 +151,13 @@ export default function Rules({ client, base, entries, data, reload, editing, ma
             options={schedules} placeholder="自定义表达式" onChange={cron => patch({ cron })} />
           <span>按所选时区触发。使用固定仓库提交会重复构建同一版本，跟踪最新代码请配置 Git 变更轮询。</span>
         </div>}
-        {project && v.source === 'UPSTREAM' && <span>仅上游成功完成时触发，可将上游结束节点的命名产物交给本次运行。</span>}
+        {v.source === 'UPSTREAM' && <div className={s.field}>
+          <label>上游运行结果<Select aria-label="上游运行结果" value={v.event} options={upstreamResults}
+            disabled={needsSuccess} onChange={event => patch({ event })} /></label>
+          <span className={s.muted}>{needsSuccess
+            ? '该入口接收产物，仅在上游成功时运行。处理失败请另选不接收产物的入口。'
+            : '待核对、强制停用或授权失效不会触发。处理失败时不会传递上游产物。'}</span>
+        </div>}
         {project && v.source === 'FLOW_CALL' && <span>在父图中添加“调用子流”步骤。启用时请核对父图版本和运行账号，同一入口只启用一条匹配规则。</span>}
         <div className={s.fields}>
           {formNumber('冷却时间（秒）', v.cooldownSeconds, cooldownSeconds => patch({ cooldownSeconds }), 0, 604800)}
@@ -239,6 +252,7 @@ export default function Rules({ client, base, entries, data, reload, editing, ma
       <div className={s.grow}>
         <strong>{r.spec.entry} · {channels[r.spec.source]} · v{r.spec.version}</strong>
         <Tag color={r.enabled && r.spec.version === base.latest ? 'green' : 'default'}>{r.spec.version !== base.latest ? '版本过期' : r.enabled ? '启用中' : '已停用'}</Tag>
+        {r.spec.source === 'UPSTREAM' && <div>上游运行结果 · {resultName(r.spec.event)}</div>}
         {mappings(r.spec).map(b => <div key={b.parameter}>上游产物 {b.end}.{b.output} → {b.parameter}</div>)}
         <div>规则 <CopyableID value={r.id} label="复制规则编号" /> · 修订 {r.revision}</div>
         <div>最近触发 {time(r.lastAt)}{r.nextAt ? ' · 下次 ' + time(r.nextAt) : ''}</div>
@@ -279,7 +293,7 @@ export default function Rules({ client, base, entries, data, reload, editing, ma
       {pending.impact.verification && <div>自动投递可能调用其他执行图或触发外部操作，请核对授权范围。</div>}
       <strong>{effective.entry} · {channels[effective.source]} · v{effective.version}</strong>
       {mappings(effective).map(b => <div key={b.parameter} className={s.note}>上游产物 {b.end}.{b.output} → {b.parameter}</div>)}
-      <div className={s.note}>{effective.cron} {effective.zone} {effective.issuer} {effective.event} {effective.upstream.id && effective.upstream.id + ' v' + effective.upstream.version} · 冷却 {effective.cooldownSeconds} 秒
+      <div className={s.note}>{effective.cron} {effective.zone} {effective.issuer} {effective.source === 'UPSTREAM' ? resultName(effective.event) : effective.event} {effective.upstream.id && effective.upstream.id + ' v' + effective.upstream.version} · 冷却 {effective.cooldownSeconds} 秒
         {effective.project.reference && <div>资源引用　{effective.project.reference} · {effective.project.field}</div>}
         {effective.inputs?.map(v => <div key={v.name}>{v.name} = {JSON.stringify(v.value)}</div>)}
       </div>

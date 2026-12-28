@@ -26,6 +26,7 @@ check_graph_release() {
   for tag in delivery complete; do
     MATRESTRA_TEST_RELEASE_WEB="$tag" go test -tags "$tag" -count=1 -run '^TestReleaseConsole$' ../internal/host
   done
+  MATRESTRA_TEST_OPS_WEB=complete go test -tags complete -count=1 -run '^TestOps(GroupSegmentsAndReceipts|GroupSegmentScheduleAndApproval|SegmentsConsole)$' ../internal/host
 }
 if [[ $suite == web-management ]]; then
   for tag in ssh sensors mqtt delivery complete projects ops; do
@@ -80,6 +81,7 @@ case $suite in
   web-integration) npm run test:integration ;;
 esac
 if [[ $suite != web-integration ]]; then
+  node --test tests/read-recovery.test.mjs
   node tests/scene-roles.mjs
   node tests/installation-root.mjs
   node tests/module-sync.mjs

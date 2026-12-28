@@ -17,7 +17,8 @@
     "ops_ticks",
     "ops_server_policies",
     "ops_saved_targets",
-    "ops_plan_versions"
+    "ops_plan_versions",
+    "ops_group_runs"
   ],
   "permissions": [
     {"id":"ops.read","label":"查看运维方案与历史","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},

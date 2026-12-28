@@ -246,7 +246,7 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 			return err
 		}
 		r.StartedAt = s.Bus.Now().UnixMilli()
-		raw, err := json.Marshal(r)
+		raw, err := buildReceipt(r, b.WorkspaceRoot)
 		if err != nil {
 			return err
 		}
@@ -340,7 +340,7 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 			r.Aliases = &aliases
 		}
 		r.FinishedAt = s.Bus.Now().UnixMilli()
-		raw, err := json.Marshal(r)
+		raw, err := buildReceipt(r, b.WorkspaceRoot)
 		if err != nil {
 			return err
 		}

@@ -1179,6 +1179,7 @@ export interface ServiceVersionReport {
   projectId: string;
   service: string;
   environment: string;
+  targetId?: string;
   id: string;
   startedAt: number;
   finishedAt: number;
@@ -1202,6 +1203,7 @@ export interface VersionReportSummary {
   projectId: string;
   service: string;
   environment: string;
+  targetId?: string;
   id: string;
   startedAt: number;
   finishedAt: number;
@@ -1216,12 +1218,14 @@ export interface VersionReportQuery {
   projectId: string;
   service: string;
   environment: string;
+  targetId?: string;
   offset: number;
 }
 export interface VersionReportRef {
   projectId: string;
   service: string;
   environment: string;
+  targetId?: string;
   id: string;
 }
 export interface DeliverySourceInput {
@@ -1436,7 +1440,7 @@ export interface ServiceRepository {
   alias: string;
   path: string;
 }
-export interface ProjectService {
+export interface ProjectServiceResult {
   tags?: Array<string>;
   repositories?: Array<ServiceRepository>;
   serviceType?: string;
@@ -1448,6 +1452,7 @@ export interface ProjectService {
   service: string;
   name: string;
   revision: number;
+  firstTargetId?: string;
 }
 export interface ProjectUse {
   projectId: string;
@@ -1565,6 +1570,19 @@ export interface ServiceRelease {
   revision: number;
   active?: ActivatedRelease | null;
   latest?: DeliveryActivity | null;
+}
+export interface ProjectService {
+  tags?: Array<string>;
+  repositories?: Array<ServiceRepository>;
+  serviceType?: string;
+  description?: string;
+  addresses?: Array<ProjectServiceAddress>;
+  products?: Array<string>;
+  remove?: boolean;
+  projectId: string;
+  service: string;
+  name: string;
+  revision: number;
 }
 export interface DeployTarget {
   remove?: boolean;
@@ -1825,13 +1843,31 @@ export interface ArtifactBuildQuery {
   before?: string;
   runId?: string;
 }
+export interface ArtifactStatus {
+  id: string;
+  state: string;
+}
 export interface ArtifactPage {
+  checks?: Array<ArtifactStatus>;
   kept?: Array<string>;
   items: Array<Artifact>;
   canPrune: boolean;
   more: boolean;
 }
+export interface ArtifactFilter {
+  product?: string;
+  kind?: string;
+  repository?: string;
+  ref?: string;
+  commit?: string;
+  setId?: string;
+  verification?: string;
+  nodeId?: string;
+  environment?: string;
+  runId?: string;
+}
 export interface ArtifactQuery {
+  filter?: ArtifactFilter | null;
   id?: string;
   projectId: string;
   offset: number;
@@ -2077,6 +2113,8 @@ export interface RuleRef {
   revision: number;
 }
 export interface RepoTrigger {
+  tagPattern?: string;
+  buildOnFirstObservation?: boolean;
   id: string;
   revision: number;
   projectId: string;
@@ -2090,6 +2128,7 @@ export interface RepoTrigger {
   enabled: boolean;
 }
 export interface RepoReceipt {
+  tag?: string;
   tracking: string;
   delivery: string;
   alias: string;
@@ -2293,11 +2332,21 @@ export interface RepoRef {
   revision: number;
   choices?: Array<RepoChoice>;
 }
+export interface OpsGroupSegment {
+  groupId: string;
+  roundId?: string;
+  index: number;
+  count: number;
+  size: number;
+  eligible: number;
+  stamp: string;
+}
 export interface OpsDefinition {
   id: string;
   revision: number;
   restoreRun?: string;
   snapshotId?: string;
+  segment?: OpsGroupSegment | null;
   name: string;
   nodes: Array<string>;
   batches: Array<number>;
@@ -2307,6 +2356,7 @@ export interface OpsDefinition {
   preset?: string;
   path: string;
   content: string;
+  validation?: string;
   baseline: string;
   cron: string;
   zone: string;
@@ -2358,6 +2408,8 @@ export interface OpsPlan {
 export interface OpsSummary {
   id: string;
   revision: number;
+  commandStops?: number;
+  session?: string;
   hostNode?: string;
   name: string;
   kind: string;
@@ -2454,6 +2506,10 @@ export interface WeekQuery {
   day: string;
   zone: string;
 }
+export interface OpsGroupSubmission {
+  index: number;
+  run: OpsSummary;
+}
 export interface OpsCandidate {
   node: string;
   name: string;
@@ -2462,6 +2518,8 @@ export interface OpsCandidate {
   duplicateOf?: string;
 }
 export interface OpsExpansion {
+  segments?: Array<OpsGroupSegment>;
+  submitted?: Array<OpsGroupSubmission>;
   commands?: Array<OpsCommand>;
   group: string;
   revision: number;
@@ -2470,6 +2528,7 @@ export interface OpsExpansion {
   tooMany: boolean;
 }
 export interface OpsGroupRequest {
+  roundId?: string;
   nodes?: Array<string>;
   command?: string;
   preset?: string;
@@ -2508,6 +2567,12 @@ export interface OpsSettingsApply {
   policy: OpsServerPolicy;
   token: string;
 }
+export interface OpsFileSource {
+  mode: string;
+  run: OpsRef;
+  path: string;
+  reference?: string;
+}
 export interface OpsAffectedRun {
   id: string;
   revision: number;
@@ -2524,6 +2589,7 @@ export interface OpsSchedule {
   missed: string;
 }
 export interface OpsTarget {
+  sourceDigest?: string;
   restoreDigest?: string;
   node: string;
   name: string;
@@ -2538,6 +2604,7 @@ export interface OpsTarget {
   changed: boolean;
 }
 export interface OpsPreview {
+  fileSource?: OpsFileSource | null;
   requiresConfirmation: boolean;
   affected?: Array<OpsAffectedRun>;
   planRevision?: number;
@@ -2555,6 +2622,8 @@ export interface OpsPreview {
   expiresAt: number;
 }
 export interface OpsChange {
+  session?: string;
+  fileSource?: OpsFileSource | null;
   savedTarget?: OpsRef | null;
   requestId?: string;
   action: string;
@@ -2571,6 +2640,11 @@ export interface OpsReview {
 export interface OpsApply {
   id: string;
   token?: string;
+}
+export interface OpsFileAction {
+  node: string;
+  mode: string;
+  reason: string;
 }
 export interface OpsHostIdentity {
   user: string;
@@ -2595,12 +2669,57 @@ export interface OpsResult {
   evidence: string;
 }
 export interface OpsDetail {
+  outputHidden?: boolean;
+  fileActions?: Array<OpsFileAction>;
+  fileSource?: OpsFileSource | null;
   host?: OpsHostIdentity | null;
   summary: OpsSummary;
   definition: OpsDefinition;
   targets: Array<OpsTarget>;
   results: Array<OpsResult>;
   history: Array<OpsResult>;
+}
+export interface OpsSessionTarget {
+  node: string;
+  status: string;
+  stopping: boolean;
+  exit: number;
+}
+export interface OpsSessionRound {
+  id: string;
+  command: string;
+  preset?: string;
+  count: number;
+  status: string;
+  at: number;
+}
+export interface OpsEcho {
+  node: string;
+  at: number;
+  output?: string;
+  stderr?: string;
+}
+export interface OpsCommandSession {
+  session: string;
+  run: string;
+  status: string;
+  definition: OpsDefinition;
+  targets: Array<OpsSessionTarget>;
+  rounds: Array<OpsSessionRound>;
+  after: number;
+  echo: Array<OpsEcho>;
+  limited: boolean;
+}
+export interface OpsSessionQuery {
+  run: string;
+  after: number;
+}
+export interface OpsStopReceipt {
+  accepted: number;
+}
+export interface OpsCommandStop {
+  run: string;
+  node?: string;
 }
 export interface OpsPlanPage {
   items: Array<OpsSummary>;
@@ -2769,6 +2888,7 @@ export interface RuleReview {
   proof?: Proof;
 }
 export interface RuleApply {
+  fanout?: boolean;
   change: RuleChange;
   token?: string;
   requestId?: string;
@@ -3020,6 +3140,39 @@ export interface SSHDirectoryUsage {
 export interface SSHMountReport {
   observedAt: number;
   directories: Array<SSHDirectoryUsage>;
+}
+export interface SSHMountObject {
+  kind: string;
+  name: string;
+  state: string;
+  bytes: number | null;
+  logicalBytes?: number | null;
+  referenced?: boolean;
+  projectId?: string;
+  project?: string;
+  environment?: string;
+  service?: string;
+  buildId?: string;
+  deployment?: string;
+  artifact?: string;
+  engineId?: string;
+  sharedBy?: Array<string>;
+}
+export interface SSHMountAttribution {
+  mount: string;
+  sampledAt: number;
+  observedAt: number;
+  status: string;
+  usedBytes: number | null;
+  attributedBytes: number | null;
+  unattributedBytes: number | null;
+  items: Array<SSHMountObject>;
+  notes: Array<string>;
+}
+export interface SSHMountQuery {
+  target: SSHRef;
+  mount: string;
+  sampledAt: number;
 }
 export interface SSHMaintenanceWork {
   serverId: string;
@@ -3510,6 +3663,43 @@ export interface ProjectDetail {
   environments: Array<ProjectEnvironment>;
   references: Array<ProjectLink>;
 }
+export interface ServerReleaseImage {
+  stack?: string;
+  service?: string;
+  name: string;
+  digest: string;
+}
+export interface ServerServiceRelease {
+  targetId: string;
+  revision: number;
+  active?: ActivatedRelease | null;
+  latest?: DeliveryActivity | null;
+  lastFailure?: DeliveryActivity | null;
+  service: string;
+  name: string;
+  targetName: string;
+  images?: Array<ServerReleaseImage>;
+}
+export interface ServerProject {
+  projectId: string;
+  project: string;
+  environmentId: string;
+  environment: string;
+  serverId: string;
+  server: string;
+  services?: Array<ServerServiceRelease>;
+}
+export interface ServerProjectPage {
+  items: Array<ServerProject>;
+  more: boolean;
+}
+export interface ServerProjectQuery {
+  serverId?: string;
+  groupId?: string;
+  revision: number;
+  offset: number;
+  keyword?: string;
+}
 export interface VariableSet {
   id: string;
   projectId: string;
@@ -3706,12 +3896,71 @@ export interface GraphRun {
   startedAt: number;
   finishedAt: number;
 }
+export interface ArtifactStart {
+  projectId: string;
+  id: string;
+  parameter: string;
+  digest: string;
+  plan: string;
+}
 export interface StartGraph {
   id: string;
   version: number;
+  artifact?: ArtifactStart | null;
   entry: string;
   inputs: Array<GraphValue>;
   key: string;
+}
+export interface ArtifactInput {
+  id: string;
+  version: number;
+  digest: string;
+  name: string;
+  entry: string;
+  entryLabel: string;
+  parameter: string;
+  label: string;
+  uses: Array<string>;
+}
+export interface ArtifactInputs {
+  artifact: Artifact;
+  items: Array<ArtifactInput>;
+  origin?: string;
+}
+export interface FanoutPreview {
+  digest: string;
+  build: GraphDraft;
+  deploy: Array<GraphDraft>;
+}
+export interface FanoutRoute {
+  name: string;
+  product: BuildProduct;
+  targets: Array<string>;
+  batch: number;
+}
+export interface FanoutSpec {
+  projectId: string;
+  name: string;
+  profile: string;
+  repository: boolean;
+  lockId?: string;
+  routes: Array<FanoutRoute>;
+}
+export interface FanoutCreated {
+  build: string;
+  deploy: Array<string>;
+}
+export interface FanoutCreate {
+  spec: FanoutSpec;
+  digest: string;
+  requestId: string;
+}
+export interface FanoutLink {
+  build: GraphRef;
+  deploy: GraphRef;
+  product: BuildProduct;
+  state: string;
+  rule?: RuleSpec | null;
 }
 export interface GraphHistoryPage {
   items: Array<GraphRun>;
@@ -3818,6 +4067,7 @@ export interface GraphVersion {
   name: string;
 }
 export interface GraphRecord {
+  canRestore?: boolean;
   replaced?: ReplacedDraft | null;
   actions: Array<string>;
   projectId?: string;
@@ -3837,6 +4087,14 @@ export interface SaveGraph {
   name: string;
   revision: number;
   draft: GraphDraft;
+}
+export interface RestoreGraph {
+  id: string;
+  version: number;
+  projectId?: string;
+  revision: number;
+  latest: number;
+  digest: string;
 }
 export interface GraphTemplateOption {
   value: string;
@@ -6355,6 +6613,8 @@ export interface Requests {
   opsReview: OpsReview;
   opsApply: OpsApply;
   opsDetail: OpsRef;
+  opsCommandSession: OpsSessionQuery;
+  opsCommandStop: OpsCommandStop;
   opsPlanRuns: OpsPlanQuery;
   opsPlanTicks: OpsTickQuery;
   logRenew: LogCursor;
@@ -6388,6 +6648,7 @@ export interface Requests {
   serviceApply: ServiceApply;
   serviceProbe: ServiceRef;
   sshMountUsage: SSHRef;
+  sshMountAttribution: SSHMountQuery;
   sshMaintenanceImpact: SSHInspectionRequest;
   sshMaintenanceWindows: undefined;
   sshMonitorPolicy: undefined;
@@ -6413,6 +6674,7 @@ export interface Requests {
   sshCollect: SSHRef;
   projectSearch: ProjectQuery;
   projectDetail: ProjectRef;
+  serverProjects: ServerProjectQuery;
   variableSets: ProjectRef;
   variableSetChange: VariableSetChange;
   projectSettings: SettingScope;
@@ -6429,6 +6691,10 @@ export interface Requests {
   projectApply: ApplyProject;
   projectCheck: ProjectUse;
   graphStart: StartGraph;
+  graphArtifactInputs: ArtifactRef;
+  graphFanoutPreview: FanoutSpec;
+  graphFanoutCreate: FanoutCreate;
+  graphFanoutLinks: ProjectRef;
   graphHistory: GraphRef;
   graphHistoryPage: GraphHistoryFilter;
   graphServiceLinks: GraphServiceQuery;
@@ -6443,6 +6709,7 @@ export interface Requests {
   graphList: undefined;
   graphDetail: GraphRef;
   graphSave: SaveGraph;
+  graphRestore: RestoreGraph;
   graphTemplateEntries: GraphTemplateQuery;
   graphTemplatePreview: GraphTemplatePlan;
   graphTemplateAppend: GraphTemplateApply;
@@ -6743,7 +7010,7 @@ export interface Responses {
   migrationApply: JobMigration;
   deliveryProductDefinitions: ProductDefinitions;
   deliveryProductApply: ProductDefinition;
-  projectServiceApply: ProjectService;
+  projectServiceApply: ProjectServiceResult;
   protectionPage: ProtectionPage;
   protectionSave: ProtectionConfig;
   protectionStart: ProtectionJob;
@@ -6813,6 +7080,8 @@ export interface Responses {
   opsReview: Ticket;
   opsApply: OpsReceipt;
   opsDetail: OpsDetail;
+  opsCommandSession: OpsCommandSession;
+  opsCommandStop: OpsStopReceipt;
   opsPlanRuns: OpsPlanPage;
   opsPlanTicks: OpsTickPage;
   logRenew: Done;
@@ -6846,6 +7115,7 @@ export interface Responses {
   serviceApply: ServicePolicy;
   serviceProbe: ServiceDetail;
   sshMountUsage: SSHMountReport;
+  sshMountAttribution: SSHMountAttribution;
   sshMaintenanceImpact: SSHMaintenanceImpact;
   sshMaintenanceWindows: Array<SSHMaintenanceEntry>;
   sshMonitorPolicy: SSHMonitorPolicy;
@@ -6871,6 +7141,7 @@ export interface Responses {
   sshCollect: SSHCollection;
   projectSearch: ProjectPage;
   projectDetail: ProjectDetail;
+  serverProjects: ServerProjectPage;
   variableSets: VariableSets;
   variableSetChange: VariableSet;
   projectSettings: SettingsPage;
@@ -6887,6 +7158,10 @@ export interface Responses {
   projectApply: Project;
   projectCheck: Done;
   graphStart: GraphRun;
+  graphArtifactInputs: ArtifactInputs;
+  graphFanoutPreview: FanoutPreview;
+  graphFanoutCreate: FanoutCreated;
+  graphFanoutLinks: Array<FanoutLink>;
   graphHistory: Array<GraphRun>;
   graphHistoryPage: GraphHistoryPage;
   graphServiceLinks: Array<GraphServiceLink>;
@@ -6901,6 +7176,7 @@ export interface Responses {
   graphList: Array<GraphSummary>;
   graphDetail: GraphRecord;
   graphSave: GraphSummary;
+  graphRestore: GraphSummary;
   graphTemplateEntries: Array<GraphTemplateEntry>;
   graphTemplatePreview: GraphTemplatePreview;
   graphTemplateAppend: GraphSummary;
@@ -7201,7 +7477,7 @@ export const endpoints = {
   migrationApply: { method: "POST", path: "/api/v1/delivery/migrations/apply" }, // JobMigration
   deliveryProductDefinitions: { method: "POST", path: "/api/v1/delivery/products" }, // ProductDefinitions
   deliveryProductApply: { method: "POST", path: "/api/v1/delivery/products/apply" }, // ProductDefinition
-  projectServiceApply: { method: "POST", path: "/api/v1/delivery/services/apply" }, // ProjectService
+  projectServiceApply: { method: "POST", path: "/api/v1/delivery/services/apply" }, // ProjectServiceResult
   protectionPage: { method: "POST", path: "/api/v1/delivery/protection" }, // ProtectionPage
   protectionSave: { method: "POST", path: "/api/v1/delivery/protection/save" }, // ProtectionConfig
   protectionStart: { method: "POST", path: "/api/v1/delivery/protection/start" }, // ProtectionJob
@@ -7271,6 +7547,8 @@ export const endpoints = {
   opsReview: { method: "POST", path: "/api/v1/ops/review" }, // Ticket
   opsApply: { method: "POST", path: "/api/v1/ops/apply" }, // OpsReceipt
   opsDetail: { method: "POST", path: "/api/v1/ops/detail" }, // OpsDetail
+  opsCommandSession: { method: "POST", path: "/api/v1/ops/command/session" }, // OpsCommandSession
+  opsCommandStop: { method: "POST", path: "/api/v1/ops/command/stop" }, // OpsStopReceipt
   opsPlanRuns: { method: "POST", path: "/api/v1/ops/plan-runs" }, // OpsPlanPage
   opsPlanTicks: { method: "POST", path: "/api/v1/ops/plan-ticks" }, // OpsTickPage
   logRenew: { method: "POST", path: "/api/v1/logs/renew" }, // Done
@@ -7304,6 +7582,7 @@ export const endpoints = {
   serviceApply: { method: "POST", path: "/api/v1/services/apply" }, // ServicePolicy
   serviceProbe: { method: "POST", path: "/api/v1/services/probe" }, // ServiceDetail
   sshMountUsage: { method: "POST", path: "/api/v1/ssh/metrics/directories" }, // SSHMountReport
+  sshMountAttribution: { method: "POST", path: "/api/v1/ssh/metrics/mount-attribution" }, // SSHMountAttribution
   sshMaintenanceImpact: { method: "POST", path: "/api/v1/ssh/inspection/impact" }, // SSHMaintenanceImpact
   sshMaintenanceWindows: { method: "GET", path: "/api/v1/ssh/maintenance/windows" }, // Array<SSHMaintenanceEntry>
   sshMonitorPolicy: { method: "GET", path: "/api/v1/ssh/monitor/policy" }, // SSHMonitorPolicy
@@ -7329,6 +7608,7 @@ export const endpoints = {
   sshCollect: { method: "POST", path: "/api/v1/ssh/collect" }, // SSHCollection
   projectSearch: { method: "POST", path: "/api/v1/projects/search" }, // ProjectPage
   projectDetail: { method: "POST", path: "/api/v1/projects/detail" }, // ProjectDetail
+  serverProjects: { method: "POST", path: "/api/v1/projects/servers" }, // ServerProjectPage
   variableSets: { method: "POST", path: "/api/v1/projects/variable-sets" }, // VariableSets
   variableSetChange: { method: "POST", path: "/api/v1/projects/variable-sets/change" }, // VariableSet
   projectSettings: { method: "POST", path: "/api/v1/projects/settings" }, // SettingsPage
@@ -7345,6 +7625,10 @@ export const endpoints = {
   projectApply: { method: "POST", path: "/api/v1/projects/apply" }, // Project
   projectCheck: { method: "POST", path: "/api/v1/projects/check" }, // Done
   graphStart: { method: "POST", path: "/api/v1/engine/start" }, // GraphRun
+  graphArtifactInputs: { method: "POST", path: "/api/v1/engine/artifact-inputs" }, // ArtifactInputs
+  graphFanoutPreview: { method: "POST", path: "/api/v1/engine/fanout/preview" }, // FanoutPreview
+  graphFanoutCreate: { method: "POST", path: "/api/v1/engine/fanout/create" }, // FanoutCreated
+  graphFanoutLinks: { method: "POST", path: "/api/v1/engine/fanout/links" }, // Array<FanoutLink>
   graphHistory: { method: "POST", path: "/api/v1/engine/history" }, // Array<GraphRun>
   graphHistoryPage: { method: "POST", path: "/api/v1/engine/history/page" }, // GraphHistoryPage
   graphServiceLinks: { method: "POST", path: "/api/v1/engine/service-links" }, // Array<GraphServiceLink>
@@ -7359,6 +7643,7 @@ export const endpoints = {
   graphList: { method: "GET", path: "/api/v1/engine" }, // Array<GraphSummary>
   graphDetail: { method: "POST", path: "/api/v1/engine/detail" }, // GraphRecord
   graphSave: { method: "POST", path: "/api/v1/engine/save" }, // GraphSummary
+  graphRestore: { method: "POST", path: "/api/v1/engine/restore" }, // GraphSummary
   graphTemplateEntries: { method: "POST", path: "/api/v1/engine/templates/entries" }, // Array<GraphTemplateEntry>
   graphTemplatePreview: { method: "POST", path: "/api/v1/engine/templates/preview" }, // GraphTemplatePreview
   graphTemplateAppend: { method: "POST", path: "/api/v1/engine/templates/append" }, // GraphSummary

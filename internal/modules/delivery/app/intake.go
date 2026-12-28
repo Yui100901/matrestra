@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
@@ -41,7 +40,7 @@ func (in *intake) checkpoint(ctx context.Context, force bool) error {
 			in.reason = "product_access"
 			return err
 		}
-		raw, err := json.Marshal(in.result)
+		raw, err := buildReceipt(*in.result, in.b.WorkspaceRoot)
 		if err != nil {
 			return err
 		}

@@ -5,7 +5,7 @@ import terminal from './Terminal.module.css'
 
 export const results: Record<string, string> = {
   pending: '排队中', inflight: '运行中', running: '执行中', review: '待核对', unknown: '结果未知',
-  blocked: '已阻断', success: '执行成功', failed: '执行失败', timeout: '已超时',
+  blocked: '已阻断', success: '执行成功', failed: '执行失败', timeout: '已超时', stopped: '已停止',
 }
 
 export default function CommandOutput({ result: v, allowRetry = true }: { result: OpsResult; allowRetry?: boolean }) {
@@ -18,6 +18,7 @@ export default function CommandOutput({ result: v, allowRetry = true }: { result
     </div>
     {v.status === 'unknown' && <div className={s.problem}>派发后未收到有效回执。请通过独立渠道核对，在分批运维登记结果。系统不会自动重发。</div>}
     {v.status === 'timeout' && <div className={s.problem}>主机已终止超时命令。请核对已发生的影响。</div>}
+    {v.status === 'stopped' && <div className={s.muted}>{v.attempt ? '主机已确认停止，已产生的影响仍需核对。' : '派发前已停止。'}</div>}
     {v.status === 'blocked' && <div className={s.problem}>未通过运行前核对，请检查目标、授权、主机身份和命令配置。</div>}
     <div className={terminal.terminal}>
       <div className={terminal.bar}>

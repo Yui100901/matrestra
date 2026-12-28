@@ -127,6 +127,12 @@ func (s *Service) projectVersionRows(ctx context.Context, tx *sql.Tx, a access.S
 		if err = rows.Scan(&seq, &id, &revision, &raw, &original, &newer); err != nil {
 			return err
 		}
+		// A link from a server opens a single-target view. Never offer
+		// removal of a larger report from that narrowed view.
+		if report.TargetID != "" && report.TargetID != id {
+			report.CanRemove = false
+			continue
+		}
 		current, err := s.versionView(ctx, tx, a, report.VersionScope, id, cache)
 		if err != nil {
 			return err
@@ -176,7 +182,7 @@ func sameActivation(expected *api.DeployBaseline, active *api.ActivatedRelease) 
 
 func (s *Service) versionReport(ctx context.Context, tx *sql.Tx, a access.Subject, ref api.VersionReportRef) (api.ServiceVersionReport, error) {
 	var out api.ServiceVersionReport
-	if ref.ID == "" {
+	if ref.ID == "" || len(ref.TargetID) > 128 {
 		return out, access.ErrInvalid
 	}
 	if err := s.versionAccess(ctx, tx, a, ref.VersionScope); err != nil {
@@ -217,15 +223,16 @@ func (s *Service) ServiceVersionReport(ctx context.Context, in api.VersionReport
 func (s *Service) ServiceVersionReports(ctx context.Context, in api.VersionReportQuery) (api.VersionReportPage, error) {
 	out := api.VersionReportPage{Items: []api.VersionReportSummary{}}
 	err := s.LocalRead(ctx, "delivery.version_reports", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if in.Offset < 0 {
+		if in.Offset < 0 || len(in.TargetID) > 128 {
 			return access.ErrInvalid
 		}
 		if err := s.versionAccess(ctx, tx, a, in.VersionScope); err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT id,started_at,finished_at FROM delivery_version_reports
- WHERE space_id=? AND project_id=? AND service=? AND environment=? AND removed_at=0 ORDER BY finished_at DESC,rowid DESC`,
-			a.Space, in.ProjectID, in.Service, in.Environment)
+		rows, err := tx.QueryContext(ctx, `SELECT id,started_at,finished_at FROM delivery_version_reports p
+ WHERE space_id=? AND project_id=? AND service=? AND environment=? AND removed_at=0
+ AND (?='' OR EXISTS(SELECT 1 FROM delivery_version_evidence e WHERE e.space_id=p.space_id AND e.report_id=p.id AND e.target_id=?))
+ ORDER BY finished_at DESC,rowid DESC`, a.Space, in.ProjectID, in.Service, in.Environment, in.TargetID, in.TargetID)
 		if err != nil {
 			return err
 		}
@@ -234,6 +241,7 @@ func (s *Service) ServiceVersionReports(ctx context.Context, in api.VersionRepor
 		for rows.Next() {
 			var report api.ServiceVersionReport
 			report.VersionScope = in.VersionScope
+			report.TargetID = in.TargetID
 			if err = rows.Scan(&report.ID, &report.StartedAt, &report.FinishedAt); err != nil {
 				return err
 			}

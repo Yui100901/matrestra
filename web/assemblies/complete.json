@@ -171,7 +171,8 @@
       "006_tasks.sql",
       "007_settings.sql",
       "008_project.sql",
-      "009_single_retry.sql"
+      "009_single_retry.sql",
+      "010_fanout.sql"
     ],
     "page": {
       "title": "执行图",
@@ -221,7 +222,8 @@
       "017_git_identity.sql",
       "018_artifact_retention.sql",
       "019_service_version_reports.sql",
-      "020_image_products.sql"
+      "020_image_products.sql",
+      "021_trigger_tags.sql"
     ],
     "page": {
       "title": "项目交付",
@@ -366,7 +368,8 @@
       "005_plan_versions.sql",
       "006_task_history.sql",
       "007_tick_revision.sql",
-      "008_target_comparison.sql"
+      "008_target_comparison.sql",
+      "009_group_runs.sql"
     ],
     "page": {
       "title": "分批运维",

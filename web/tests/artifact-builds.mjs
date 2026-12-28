@@ -113,7 +113,9 @@ try {
     assert.equal(await button(review, '确认启动').isEnabled(), true)
     await button(review, '取消').click()
     await page.getByRole('tab', { name: '触发规则' }).click()
-    await click('上游成功后运行')
+    await click('按上游结果运行')
+    await page.getByText(/该入口接收产物，仅在上游成功时运行/).waitFor()
+    assert.equal(await page.getByRole('combobox', { name: '上游运行结果' }).isDisabled(), true)
     const response = page.waitForResponse(r => r.url().endsWith('/engine/version') && r.request().postDataJSON().id === id)
     await choose(page, '选择项目父图', name + ' · v1')
     await response

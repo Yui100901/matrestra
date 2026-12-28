@@ -24,7 +24,7 @@ const kinds: Record<string, string> = { branch: '分支', tag: 'Tag', sha: '完�
 function empty(origin: string): RepoSpec {
   return { alias: '', origin, kind: 'branch', ref: 'main', directory: '', submodules: [], version: 0, credentialId: '', lfs: false }
 }
-type Row = { client: Client, value: RepoSpec, index: number, page: RepoPage, edit: (v: RepoSpec) => void, remove: () => void, initial?: boolean }
+type Row = { client: Client, value: RepoSpec, index: number, page: RepoPage, edit: (v: RepoSpec) => void, remove?: () => void, initial?: boolean }
 function Repository({ client, value: r, index, page, edit, remove, initial }: Row) {
   const prefix = '仓库' + (index + 1)
   const update = (v: Partial<RepoSpec>) => edit({ ...r, ...v })
@@ -36,7 +36,7 @@ function Repository({ client, value: r, index, page, edit, remove, initial }: Ro
     <div className={s.actions}><strong>{prefix}</strong>
       <GitConnection client={client} page={page} item={r} choose={update} />
       {!initial && saved && <RepositoryBrowser client={client} compact page={page} item={saved} use={update} />}
-      <Button danger onClick={remove}>移除仓库</Button></div>
+      {remove && <Button danger onClick={remove}>移除仓库</Button>}</div>
     <div className={s.fields}>
       <label className={s.field}>稳定别名<Input aria-label={prefix + '别名'} placeholder="app" maxLength={40} value={r.alias} onChange={e => update({ alias: e.target.value })} /></label>
       <div className={s.field}>仓库来源<Select aria-label={prefix + '来源'} options={origins} value={r.origin || undefined} onChange={origin => update({ origin, credentialId: '', version: 0, lfs: false })} /></div>
@@ -74,7 +74,22 @@ function SourceFacts({ item: v, label }: { item: RepoSpec, label: string }) {
   </div>
 }
 
-export default function Repositories({ client, project, alias, initial }: { client: Client, project: Project, alias: string, initial?: boolean }) {
+// A chain adds one repository to the existing set. All other entries remain
+// unchanged and participate in the same revision and impact checks.
+function appendTo(page: RepoPage, name = ''): RepoSet {
+  const item = empty(name || (page.origins.length === 1 ? page.origins[0]!.name : ''))
+  if (item.origin) {
+    let alias = item.origin
+    for (let suffix = 2; page.set.items.some(v => v.alias === alias || v.directory.toLowerCase().split('/')[0] === alias); suffix++)
+      alias = item.origin.slice(0, 32) + '_' + suffix
+    item.alias = item.directory = alias
+  }
+  return { ...page.set, items: [...page.set.items, item] }
+}
+
+export default function Repositories({ client, project, alias, initial, append, cancel }: {
+  client: Client; project: Project; alias: string; initial?: boolean; append?: (page: RepoPage) => void; cancel?: () => void
+}) {
   const { replaceQuery } = useNavigation()
   const [page, set] = useState<RepoPage>()
   const [offset, move] = useState(0)
@@ -91,16 +106,26 @@ export default function Repositories({ client, project, alias, initial }: { clie
   useDraft(!!draft)
   useEffect(() => {
     let active = true
-    void client.call('repositories', { id: project.id }).then(v => { if (active) set(v) }, err => { if (active) fail(reason(err)) })
+    void client.call('repositories', { id: project.id }).then(v => {
+      if (active) {
+        set(v)
+        if (append && v.canManage) edit(appendTo(v))
+      }
+    }, err => { if (active) fail(reason(err)) })
     return () => { active = false }
-  }, [client, project.id])
+  }, [client, project.id, append])
   const reload = async () => {
     const next = await client.call('repositories', { id: project.id })
     move(0); search(''); set(next); history.reload()
+    if (append && next.canManage) edit(appendTo(next))
   }
   const save = async (value: RepoSet, token?: string) => {
     const updated = await client.call('repoApply', { set: value, token })
     edit(undefined)
+    if (append && page) {
+      append({ ...page, set: updated, locks: [] })
+      return
+    }
     if (initial) report(true)
     set(current => current && { ...current, set: updated })
   }
@@ -114,10 +139,11 @@ export default function Repositories({ client, project, alias, initial }: { clie
     }
     await save(value)
   })
+  const back = cancel && <Button disabled={busy} onClick={cancel}>取消</Button>
   if (failure) return <Alert type="error" title={error || failure}
-    action={<Button loading={busy} onClick={() => void run(async () => { await reload(); fail('') })}>重试</Button>} />
-  if (!page) return <LoadState state="loading" />
-  if (initial && !page.canManage) return <Alert type="warning" title="当前项目的仓库配置权限已变更，请刷新项目。" />
+    action={<div className={s.actions}><Button loading={busy} onClick={() => void run(async () => { await reload(); fail('') })}>重试</Button>{back}</div>} />
+  if (!page) return <><LoadState state="loading" />{back}</>
+  if (initial && !page.canManage) return <Alert type="warning" title="当前项目的仓库配置权限已变更，请刷新项目。" action={back} />
   function selectReference(item: RepoSpec, value: Pick<RepoSpec, 'kind' | 'ref'>) {
     if (!page?.canManage) return
     clear()
@@ -151,31 +177,32 @@ export default function Repositories({ client, project, alias, initial }: { clie
     {error && <Alert type="error" title={error} />}
     {registered && !draft && <Alert type="success" title="仓库配置已保存" closable={{onClose:()=>report(false)}}/>}
     {!initial && <div className={s.actions}><ProjectLink project={project.id} panel="hooks" label="变更触发" /></div>}
-    <Panel title="代码来源" extra={!draft && page.canManage && (!!page.origins.length || !!page.set.items.length) && <Button onClick={() => { clear(); edit(page.set) }}>配置仓库</Button>}>
+    <Panel title={append ? '添加项目仓库' : '代码来源'} extra={!draft && page.canManage && (!!page.origins.length || !!page.set.items.length) && <Button onClick={() => { clear(); edit(page.set) }}>配置仓库</Button>}>
       <div className={s.stack}>
         {page.canManage && <GitSources client={client} initial={initial} projectId={project.id} changed={async name => {
           const next = await client.call('repositories', { id: project.id })
           set(next)
+          if (append && next.set.revision !== page.set.revision) return
           if (name && next.origins.some(v => v.name === name)) {
-            const current = draft ?? page.set
-            let nextAlias = name
-            for (let suffix = 2; current.items.some(v => v.alias === nextAlias || v.directory.toLowerCase().split('/')[0] === nextAlias); suffix++)
-              nextAlias = name.slice(0, 32) + '_' + suffix
-            edit({ ...current, items: [...current.items, { ...empty(name), alias: nextAlias, directory: nextAlias }] })
+            edit(appendTo({ ...page, set: append ? page.set : draft ?? page.set }, name))
           }
         }} />}
         {!initial && <Capacity client={client} projectId={project.id} lock={page.locks.find(m => m.revision === page.set.revision)} />}
         {!initial && !page.origins.length && <NextStep kind="required" message="暂无可用的代码来源。空间管理员可在本页直接添加 Git 仓库。"
           action={<DeliveryCheck project={project.id} check="git_sources" />} />}
         {draft ? <>
+          {append && !!page.set.items.length && <span className={s.muted}>保留原有仓库 {page.set.items.map(v => v.alias).join('、')}。保存会更新整个项目的仓库修订，旧锁定记录不能继续构建。</span>}
+          {append && draft.revision !== page.set.revision && <Alert type="warning" title="仓库配置已变化，请取消后重新添加。" />}
+          {append && !page.origins.length && <span>请先添加 Git 仓库，或联系项目管理员配置代码来源。</span>}
           {!!page.origins.length && !page.set.items.length && !draft.items.length && <span className={s.muted}>请先添加仓库并填写别名、来源和检出目录。</span>}
           <span className={s.muted}>保存只登记来源。锁定提交会另外拉取代码，两项操作都不会启动构建。</span>
-          {draft.items.map((v, i) => <Repository key={i} initial={initial} client={client} value={v} index={i} page={page} edit={r => edit({ ...draft, items: draft.items.with(i, r) })}
-            remove={() => edit({ ...draft, items: draft.items.filter((_, j) => i !== j) })} />)}
+          {draft.items.map((v, i) => (!append || i === draft.items.length - 1 && !!page.origins.length) &&
+            <Repository key={i} initial={initial} client={client} value={v} index={i} page={page} edit={r => edit({ ...draft, items: draft.items.with(i, r) })}
+              remove={append ? undefined : () => edit({ ...draft, items: draft.items.filter((_, j) => i !== j) })} />)}
           <div className={s.actions}>
-            {!!page.origins.length && <Button disabled={busy} onClick={() => edit({ ...draft, items: [...draft.items, empty(page.origins[0]?.name || '')] })}>添加仓库</Button>}
-            <Button type="primary" loading={busy} disabled={!valid} onClick={() => void prepare(draft)}>保存仓库</Button>
-            <Button disabled={busy} onClick={() => { clear(); edit(undefined) }}>取消</Button>
+            {!append && !!page.origins.length && <Button disabled={busy} onClick={() => edit({ ...draft, items: [...draft.items, empty(page.origins[0]?.name || '')] })}>添加仓库</Button>}
+            <Button type="primary" loading={busy} disabled={!valid || draft.revision !== page.set.revision} onClick={() => void prepare(draft)}>保存仓库</Button>
+            {append ? back : <Button disabled={busy} onClick={() => { clear(); edit(undefined) }}>取消</Button>}
           </div>
         </> : <>
           {page.set.items.map(v => <div className={s.row} key={v.alias}>

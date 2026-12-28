@@ -79,36 +79,48 @@ func (s *Service) readOriginal(ctx context.Context, tx *sql.Tx, space string, re
 func (s *Service) Artifacts(ctx context.Context, in api.ArtifactQuery) (api.ArtifactPage, error) {
 	out := api.ArtifactPage{Items: []api.Artifact{}}
 	err := s.LocalRead(ctx, "delivery.artifacts", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if in.Offset < 0 || len(in.ID) > 128 || (in.ID != "" && in.Offset != 0) {
+		if in.Offset < 0 || len(in.ID) > 128 || (in.ID != "" && (in.Offset != 0 || in.Filter != nil)) {
 			return access.ErrInvalid
 		}
 		if _, err := s.authorize(ctx, tx, a, in.ProjectID, "delivery.artifacts"); err != nil {
 			return err
 		}
 		out.CanPrune = s.Demand(ctx, tx, "delivery.prune", projects.Scope(in.ProjectID)) == nil
-		rows, err := tx.QueryContext(ctx, "SELECT metadata, EXISTS (SELECT 1 FROM delivery_holds h WHERE h.space_id=delivery_artifacts.space_id AND h.artifact_id=delivery_artifacts.id AND h.consumer='manual') FROM delivery_artifacts WHERE space_id=? AND project_id=? AND (?='' OR id=?) ORDER BY created_at DESC,id LIMIT 51 OFFSET ?", a.Space, in.ProjectID, in.ID, in.ID, in.Offset)
+		rows, match, err := s.artifactRows(ctx, tx, a, in)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
+		skip := in.Offset
 		for rows.Next() {
-			if len(out.Items) == 50 {
-				out.More = true
-				break
-			}
 			var raw []byte
 			var v api.Artifact
 			var manual bool
-			if err := rows.Scan(&raw, &manual); err != nil {
+			var id, state string
+			if err := rows.Scan(&id, &raw, &manual, &state); err != nil {
 				return err
 			}
-			if err := json.Unmarshal(raw, &v); err != nil || v.ProjectID != in.ProjectID || (in.ID != "" && v.ID != in.ID) {
+			if err := json.Unmarshal(raw, &v); err != nil || v.ProjectID != in.ProjectID || v.ID != id || (in.ID != "" && v.ID != in.ID) {
 				return access.ErrConflict
+			}
+			if match != nil {
+				if !match(v) {
+					continue
+				}
+				if skip > 0 {
+					skip--
+					continue
+				}
+			}
+			if len(out.Items) == 50 {
+				out.More = true
+				break
 			}
 			if manual {
 				out.Kept = append(out.Kept, v.ID)
 			}
 			out.Items = append(out.Items, v)
+			out.Checks = append(out.Checks, api.ArtifactStatus{ID: id, State: state})
 		}
 		return rows.Err()
 	})

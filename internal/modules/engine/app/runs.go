@@ -68,6 +68,9 @@ func (s *Service) Start(ctx context.Context, in api.StartGraph) (api.GraphRun, e
 		if err == nil {
 			var inputs []api.GraphValue
 			inputs, err = s.entryValues(ctx, tx, a, plan, in.Entry, "MANUAL", in.Inputs)
+			if err == nil && in.Artifact != nil {
+				err = s.checkArtifactStart(ctx, tx, a, plan, in, inputs)
+			}
 			if err == nil {
 				err = s.checkProducts(ctx, tx, a, plan, in.ID, in.Entry, inputs, "", nil)
 			}
@@ -213,6 +216,10 @@ func (s *Service) enqueueStep(ctx context.Context, tx *sql.Tx, x *execution, d d
 }
 
 func (s *Service) persist(ctx context.Context, tx *sql.Tx, x *execution) error {
+	return s.persistResult(ctx, tx, x, x.Status != "cancelled")
+}
+
+func (s *Service) persistResult(ctx context.Context, tx *sql.Tx, x *execution, allowDownstream bool) error {
 	snapshot, err := json.Marshal(x.State)
 	if err != nil {
 		return err
@@ -226,14 +233,15 @@ func (s *Service) persist(ctx context.Context, tx *sql.Tx, x *execution) error {
 	if x.Status == "running" {
 		return nil
 	}
+	// Revocation, forced stops, closing an unresolved review, retries and
+	// isolated computations must never launch unrelated automations.
+	if allowDownstream && x.Status != "review" && x.State.Invocation == "" && x.Source != retrySource && x.State.RetryOf == nil {
+		if err := s.downstream(ctx, tx, x); err != nil {
+			return err
+		}
+	}
 	outcome := "failed"
 	if x.Status == "success" {
-		// Pinned computations cannot fan out through unrelated upstream rules.
-		if x.State.Invocation == "" && x.Source != retrySource && x.State.RetryOf == nil {
-			if err := s.downstream(ctx, tx, x); err != nil {
-				return err
-			}
-		}
 		outcome = "ok"
 	} else if x.Status == "review" {
 		outcome = "unknown"
@@ -370,5 +378,14 @@ func (s *Service) stop(ctx context.Context, tx *sql.Tx, x *execution, reason str
 		}
 	}
 	x.Status = "cancelled"
-	return s.persist(ctx, tx, x)
+	allow := reason == "cancelled"
+	if allow {
+		// Stopping an in-flight external step can leave an unknown receipt.
+		var pending bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM engine_attempts WHERE space_id=? AND run_id=? AND status='review')", x.ActorRecord.Space, x.ID).Scan(&pending); err != nil {
+			return err
+		}
+		allow = !pending
+	}
+	return s.persistResult(ctx, tx, x, allow)
 }

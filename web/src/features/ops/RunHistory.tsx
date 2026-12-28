@@ -20,7 +20,7 @@ export default function RunHistory({ items, servers, state }: {
     if (status === 'active' && v.status !== 'running') return false
     if (status === 'attention' && (v.stopped || !(v.failed || v.unconfirmed || ['paused', 'review', 'blocked'].includes(v.status)))) return false
     if (status === 'done' && (v.status !== 'success' || !!v.stopped)) return false
-    if (status === 'stopped' && !v.stopped) return false
+    if (status === 'stopped' && !v.stopped && v.status !== 'stopped') return false
     return !key || [v.id, v.name, v.planId, actions[v.kind], state(v), v.hostNode, names.get(v.hostNode ?? '')]
       .some(x => x?.toLowerCase().includes(key))
   })

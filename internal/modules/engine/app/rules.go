@@ -146,6 +146,7 @@ func (s *Service) validateRule(ctx context.Context, tx *sql.Tx, a access.Subject
 					return empty, access.ErrInvalid
 				}
 			}
+			expected.Event = v.Event
 			expected.Artifact, expected.Artifacts = v.Artifact, v.Artifacts
 		}
 		expected.Upstream = v.Upstream
@@ -297,9 +298,9 @@ func (s *Service) inspectRule(ctx context.Context, tx *sql.Tx, a access.Subject,
 	if c.Action != "enable" || d.Spec.Source == "API" {
 		return d, nil
 	}
-	// Successful runs also emit UPSTREAM deliveries. Bind the actual
+	// Settled runs can emit UPSTREAM deliveries. Bind all applicable
 	// enabled revisions without disclosing other graphs to this operator.
-	d.Downstream, err = downstreamRules(ctx, tx, a.Space, d.Spec.GraphID, d.Spec.Version)
+	d.Downstream, err = downstreamRules(ctx, tx, a.Space, d.Spec.GraphID, d.Spec.Version, "")
 	if err != nil {
 		return d, err
 	}
@@ -347,6 +348,11 @@ func (s *Service) RuleApply(ctx context.Context, in api.RuleApply) (api.GraphRul
 	var out api.GraphRule
 	err := s.Run(ctx, "engine.rule", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		c := in.Change
+		if in.Fanout {
+			if err := s.guardFanoutRule(ctx, tx, a, c); err != nil {
+				return err
+			}
+		}
 		d, err := s.inspectRule(ctx, tx, a, c)
 		if err != nil {
 			return err

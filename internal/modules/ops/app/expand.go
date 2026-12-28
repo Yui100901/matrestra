@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"slices"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/ops/domain"
@@ -15,6 +14,9 @@ import (
 // changes the user's selection. The same checks run again on confirmation.
 func (s *Service) Expand(ctx context.Context, in api.OpsGroupRequest) (api.OpsExpansion, error) {
 	var out api.OpsExpansion
+	if in.RoundID != "" && (!domain.ID.MatchString(in.RoundID) || len(in.Nodes) > 0 || in.Scheduled) {
+		return out, access.ErrInvalid
+	}
 	point := "nodes.groups"
 	if len(in.Nodes) > 0 {
 		if in.SnapshotID != "" || len(in.Nodes) > domain.MaxHosts {
@@ -25,9 +27,15 @@ func (s *Service) Expand(ctx context.Context, in api.OpsGroupRequest) (api.OpsEx
 	err := s.Run(ctx, "ops.expand", point, func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		var err error
 		out, err = s.expand(ctx, tx, a, in)
+		if err == nil && in.RoundID != "" {
+			out.Submitted, err = segmentRuns(ctx, tx, a, out, in.RoundID, nil)
+		}
 		return err
 	})
-	return out, err
+	if err != nil {
+		return api.OpsExpansion{}, err
+	}
+	return out, nil
 }
 
 // Resolve grant sources once per writer, never across requests or effects.
@@ -176,6 +184,12 @@ func (s *Service) expand(ctx context.Context, tx *sql.Tx, a access.Subject, in a
 		}
 	}
 	out.TooMany = len(out.Targets) > domain.MaxHosts
+	if out.TooMany {
+		out.Segments, err = groupSegments(f.Group.ID, in, out, hosts)
+		if err != nil {
+			return api.OpsExpansion{}, err
+		}
+	}
 	return out, nil
 }
 
@@ -199,17 +213,30 @@ func commonCommands(previous, current []api.OpsCommand) []api.OpsCommand {
 
 // Reordering is explicit. Neither an omitted nor an extra host may slip
 // into a group-derived plan, including when an exclusion changes.
-func (s *Service) exclusions(ctx context.Context, tx *sql.Tx, a access.Subject, d api.OpsDefinition) ([]api.OpsCandidate, error) {
-	v, err := s.expand(ctx, tx, a, api.OpsGroupRequest{SnapshotID: d.SnapshotID, Kind: d.Kind, Scheduled: d.Cron != ""})
+func (s *Service) exclusions(ctx context.Context, tx *sql.Tx, a access.Subject, f snapshot) ([]api.OpsCandidate, error) {
+	ch := f.Change
+	d := ch.Definition
+	in := api.OpsGroupRequest{SnapshotID: d.SnapshotID, Kind: d.Kind, Scheduled: d.Cron != ""}
+	if d.Segment != nil {
+		in.RoundID = d.Segment.RoundID
+	}
+	v, err := s.expand(ctx, tx, a, in)
 	if err != nil {
 		return nil, err
 	}
-	if v.TooMany || len(v.Targets) != len(d.Nodes) {
+	if !matchesSegment(v, d) {
 		return nil, access.ErrConflict
 	}
-	for _, t := range v.Targets {
-		if !slices.Contains(d.Nodes, t.Node) {
-			return nil, access.ErrConflict
+	if in.RoundID != "" {
+		if ch.Action == "save" {
+			return nil, access.ErrInvalid
+		}
+		// Recovery must remain attached to its own original run. Only
+		// the explicit dispatch of another segment consumes a new slot.
+		if ch.Action == "run" {
+			if _, err := segmentRuns(ctx, tx, a, v, in.RoundID, &f); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return v.Excluded, nil

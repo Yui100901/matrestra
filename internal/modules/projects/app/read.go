@@ -19,13 +19,15 @@ import (
 )
 
 type Providers struct {
-	DeliveryCards func(context.Context, *sql.Tx, access.Subject, []string) (map[string]*api.ProjectDeliveryCard, error)
-	SettingUsers  func(context.Context, *sql.Tx, access.Subject, string) ([]api.SettingUse, error)
-	Summaries     func(context.Context, *sql.Tx, string, []string, access.Filter) (map[string]api.Resource, error)
-	Link, Unlink  func(context.Context, *sql.Tx, catalog.Link) error
-	Facts         func(context.Context, *sql.Tx, string, api.Resource) (contract.Facts, error)
-	Scenes        func(context.Context, *sql.Tx, string, []string) ([]contract.SceneUse, error)
-	ProjectScenes func(context.Context, *sql.Tx, string, string) ([]contract.SceneUse, error)
+	ServerMembers  func(context.Context, *sql.Tx, access.Subject, api.ServerProjectQuery) ([]api.NodePlacement, error)
+	ServerReleases func(context.Context, *sql.Tx, access.Subject, []api.ServerProject) error
+	DeliveryCards  func(context.Context, *sql.Tx, access.Subject, []string) (map[string]*api.ProjectDeliveryCard, error)
+	SettingUsers   func(context.Context, *sql.Tx, access.Subject, string) ([]api.SettingUse, error)
+	Summaries      func(context.Context, *sql.Tx, string, []string, access.Filter) (map[string]api.Resource, error)
+	Link, Unlink   func(context.Context, *sql.Tx, catalog.Link) error
+	Facts          func(context.Context, *sql.Tx, string, api.Resource) (contract.Facts, error)
+	Scenes         func(context.Context, *sql.Tx, string, []string) ([]contract.SceneUse, error)
+	ProjectScenes  func(context.Context, *sql.Tx, string, string) ([]contract.SceneUse, error)
 }
 
 type Service struct {

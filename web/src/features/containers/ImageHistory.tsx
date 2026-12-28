@@ -56,7 +56,13 @@ function Origin({ client, host, origin: v, canImage }: Props & { origin: ImageBu
           {a.graphId && a.runId && <PageLink to="engine" newTab params={{ graph: a.graphId, run: a.runId, version: String(a.version) }}
             label={'查看产物来源运行 · v' + a.version} />}
         </div>
-        {canImage && a.executable && host.stage === 'test' && !host.disabledImages && host.platform === a.platform &&
+        {canImage && a.product.kind === 'directory' && host.stage === 'test' && !host.disabledImages && host.platform === a.platform &&
+          <div className={s.note}>
+            使用原目录产物和 Dockerfile 配置，在执行链中核对服务器与参数后再构建。
+            <div><PageLink to="projects" params={{ project: host.projectId, tab: 'delivery', panel: 'chains', recipe: 'BUILD_IMAGE',
+              docker: host.targetId, artifact: a.id, buildRecord: v.operationId }} label="从原目录重建镜像" /></div>
+          </div>}
+        {canImage && a.product.kind !== 'directory' && a.executable && host.stage === 'test' && !host.disabledImages && host.platform === a.platform &&
           <div className={s.note}>
             当前配方以 scratch 为基础，将可执行产物复制到 /app，以 /app 为入口，使用 /app health 检查健康状态。
             在项目执行图中确认原产物与目标服务器后再运行构建。

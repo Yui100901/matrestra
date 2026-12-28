@@ -128,6 +128,40 @@ try {
       assert.equal(binding(service, 'image').from, built.id)
       assert.equal(binding(service, 'image').port, 'image')
     }
+    // Rebuild links hold only identifiers. A fresh receipt, exact artifact
+    // and the corresponding immutable version supply the approved recipe.
+    const previous = { projectId, id: 'op.2026-image', artifactId: workspace, digest: 'sha256:' + 'b'.repeat(64),
+      runId: 'D'.repeat(26), state: 'success', host, kind: 'dockerfile', dockerfile: {
+        context: 'release', dockerfile: 'ci/Containerfile', arguments: ['APP_CHANNEL'],
+      } }
+    await fixture('containers', { canImage: true, targets: [host], items: [previous] })
+    const priorRun = { id: previous.runId, graphId: 'E'.repeat(26), version: 9 }
+    await fixture('engine/progress', { run: priorRun, attempts: [{ operation: previous.id, node: image.id }] })
+    await fixture('engine/version', { release: { version: priorRun.version }, plan: { draft } })
+    const rebuild = route + '&artifact=' + workspace + '&docker=' + host.targetId + '&buildRecord=' + previous.id
+    await page.goto(rebuild)
+    await page.getByText('已核对原目录产物和 Dockerfile 路径', { exact: true }).waitFor()
+    await field(page, '构建参数名称 1').waitFor()
+    assert.equal(await field(page, '构建参数名称 1').inputValue(), 'APP_CHANNEL')
+    assert.equal(await root.inputValue(), 'release')
+    assert.equal(await file.inputValue(), 'ci/Containerfile')
+    const again = page.waitForRequest(r => r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/engine/save'))
+    await button(page, '创建并编辑执行链').click()
+    const recreated = (await again).postDataJSON().draft
+    assert.equal(recreated.nodes.length, 3)
+    const restored = recreated.nodes.find(n => n.type === 'containers.dockerfile')
+    assert.equal(binding(restored, 'target').value, 'server.demo@3')
+    assert.deepEqual(restored.buildArgs, image.buildArgs)
+    assert.equal(recreated.nodes.find(n => n.type === 'engine.start').parameters.find(v => v.kind === 'artifact').default, workspace)
+    await button(page, '节点 image').waitFor()
+    await fixture('engine/progress', { run: priorRun, attempts: [] })
+    await page.goto(rebuild)
+    await page.getByText(/无法读取原执行链的参数绑定/).waitFor()
+    assert.ok(await button(page, '创建并编辑执行链').isDisabled())
+    await fixture('containers', { canImage: true, targets: [host], items: [{ ...previous, digest: 'sha256:' + '5'.repeat(64) }] })
+    await page.goto(rebuild)
+    await page.getByText(/无法核对原构建、目录摘要或目标服务器/).waitFor()
+    assert.equal(await button(page, '创建并编辑执行链').count(), 0)
     assert.deepEqual(errors, [])
     console.log('Dockerfile wizard, workspace, directory output, explicit server selection and Compose chaining passed')
   }, undefined, 'containers')

@@ -109,7 +109,7 @@ var Endpoints = []Endpoint{
 
 	{"deliveryProductDefinitions", "POST", "/api/v1/delivery/products", ProductDefinitions{}, ProjectRef{}},
 	{"deliveryProductApply", "POST", "/api/v1/delivery/products/apply", ProductDefinition{}, ProductDefinition{}},
-	{"projectServiceApply", "POST", "/api/v1/delivery/services/apply", ProjectService{}, ProjectServiceChange{}},
+	{"projectServiceApply", "POST", "/api/v1/delivery/services/apply", ProjectServiceResult{}, ProjectServiceChange{}},
 	{"protectionPage", "POST", "/api/v1/delivery/protection", ProtectionPage{}, ProtectionQuery{}},
 	{"protectionSave", "POST", "/api/v1/delivery/protection/save", ProtectionConfig{}, ProtectionConfig{}},
 	{"protectionStart", "POST", "/api/v1/delivery/protection/start", ProtectionJob{}, ProtectionCommand{}},
@@ -184,6 +184,8 @@ var Endpoints = []Endpoint{
 	{"opsReview", "POST", "/api/v1/ops/review", Ticket{}, OpsReview{}},
 	{"opsApply", "POST", "/api/v1/ops/apply", OpsReceipt{}, OpsApply{}},
 	{"opsDetail", "POST", "/api/v1/ops/detail", OpsDetail{}, OpsRef{}},
+	{"opsCommandSession", "POST", "/api/v1/ops/command/session", OpsCommandSession{}, OpsSessionQuery{}},
+	{"opsCommandStop", "POST", "/api/v1/ops/command/stop", OpsStopReceipt{}, OpsCommandStop{}},
 	{"opsPlanRuns", "POST", "/api/v1/ops/plan-runs", OpsPlanPage{}, OpsPlanQuery{}},
 	{"opsPlanTicks", "POST", "/api/v1/ops/plan-ticks", OpsTickPage{}, OpsTickQuery{}},
 
@@ -222,6 +224,7 @@ var Endpoints = []Endpoint{
 	{"serviceProbe", "POST", "/api/v1/services/probe", ServiceDetail{}, ServiceRef{}},
 
 	{"sshMountUsage", "POST", "/api/v1/ssh/metrics/directories", SSHMountReport{}, SSHRef{}},
+	{"sshMountAttribution", "POST", "/api/v1/ssh/metrics/mount-attribution", SSHMountAttribution{}, SSHMountQuery{}},
 	{"sshMaintenanceImpact", "POST", "/api/v1/ssh/inspection/impact", SSHMaintenanceImpact{}, SSHInspectionRequest{}},
 	{"sshMaintenanceWindows", "GET", "/api/v1/ssh/maintenance/windows", []SSHMaintenanceEntry{}, nil},
 	{"sshMonitorPolicy", "GET", "/api/v1/ssh/monitor/policy", SSHMonitorPolicy{}, nil},
@@ -248,6 +251,7 @@ var Endpoints = []Endpoint{
 
 	{"projectSearch", "POST", "/api/v1/projects/search", ProjectPage{}, ProjectQuery{}},
 	{"projectDetail", "POST", "/api/v1/projects/detail", ProjectDetail{}, ProjectRef{}},
+	{"serverProjects", "POST", "/api/v1/projects/servers", ServerProjectPage{}, ServerProjectQuery{}},
 	{"variableSets", "POST", "/api/v1/projects/variable-sets", VariableSets{}, ProjectRef{}},
 	{"variableSetChange", "POST", "/api/v1/projects/variable-sets/change", VariableSet{}, VariableSetChange{}},
 	{"projectSettings", "POST", "/api/v1/projects/settings", SettingsPage{}, SettingScope{}},
@@ -265,6 +269,10 @@ var Endpoints = []Endpoint{
 	{"projectCheck", "POST", "/api/v1/projects/check", Done{}, ProjectUse{}},
 
 	{"graphStart", "POST", "/api/v1/engine/start", GraphRun{}, StartGraph{}},
+	{"graphArtifactInputs", "POST", "/api/v1/engine/artifact-inputs", ArtifactInputs{}, ArtifactRef{}},
+	{"graphFanoutPreview", "POST", "/api/v1/engine/fanout/preview", FanoutPreview{}, FanoutSpec{}},
+	{"graphFanoutCreate", "POST", "/api/v1/engine/fanout/create", FanoutCreated{}, FanoutCreate{}},
+	{"graphFanoutLinks", "POST", "/api/v1/engine/fanout/links", []FanoutLink{}, ProjectRef{}},
 	{"graphHistory", "POST", "/api/v1/engine/history", []GraphRun{}, GraphRef{}},
 	{"graphHistoryPage", "POST", "/api/v1/engine/history/page", GraphHistoryPage{}, GraphHistoryFilter{}},
 	{"graphServiceLinks", "POST", "/api/v1/engine/service-links", []GraphServiceLink{}, GraphServiceQuery{}},
@@ -279,6 +287,7 @@ var Endpoints = []Endpoint{
 	{"graphList", "GET", "/api/v1/engine", []GraphSummary{}, nil},
 	{"graphDetail", "POST", "/api/v1/engine/detail", GraphRecord{}, GraphRef{}},
 	{"graphSave", "POST", "/api/v1/engine/save", GraphSummary{}, SaveGraph{}},
+	{"graphRestore", "POST", "/api/v1/engine/restore", GraphSummary{}, RestoreGraph{}},
 	{"graphTemplateEntries", "POST", "/api/v1/engine/templates/entries", []GraphTemplateEntry{}, GraphTemplateQuery{}},
 	{"graphTemplatePreview", "POST", "/api/v1/engine/templates/preview", GraphTemplatePreview{}, GraphTemplatePlan{}},
 	{"graphTemplateAppend", "POST", "/api/v1/engine/templates/append", GraphSummary{}, GraphTemplateApply{}},

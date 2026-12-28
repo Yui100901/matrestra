@@ -2,6 +2,7 @@ import CopyableID from '../../patterns/CopyableID'
 import { useContext, useEffect, useState } from 'react'
 import ArtifactBuildPicker from './ArtifactBuildPicker'
 import { deployInputs } from './artifactBuilds'
+import { sourceInputs, sourceRequest, type ArtifactLaunch } from './artifactLaunch'
 import { pin, ProjectScope, targetLabel } from './ProjectScope'
 import { deliveryInput, fromEntry, projectPlan, resolvedDelivery, resourceSelections } from './projectPlan'
 import { useEnvironmentReview } from './EnvironmentReview'
@@ -28,12 +29,13 @@ import Rules from './Rules'
 import RelatedLogs from '../../patterns/RelatedLogs'
 import s from '../../patterns/Fields.module.css'
 
-export default function Runs({ context: { client }, base, close, tab }: {
-  context: Context; base: GraphRecord; close: () => void; tab?: string
+export default function Runs({ context: { client }, base, close, tab, compareVersion, launch }: {
+  launch?: ArtifactLaunch
+  context: Context; base: GraphRecord; close: () => void; tab?: string; compareVersion?: (version: number) => void
 }) {
   const { params } = useNavigation()
   const project = useContext(ProjectScope)
-  const pinned = params.get('run')
+  const pinned = launch ? null : params.get('run')
   const { run, busy, error, clear } = useAction()
   const [confirm, review] = useState(false)
   const [verified, verify] = useState<{ blocked: boolean; rows: React.ReactNode }>()
@@ -65,8 +67,8 @@ export default function Runs({ context: { client }, base, close, tab }: {
     { id: base.id, version: revision, status, search: query, before: before.at(-1) }, paged)
   const [detail, show] = useState<RunDetail>()
   const [invalid, mismatch] = useState(false)
-  const [entry, select] = useState('')
-  const [inputs, change] = useState<GraphValue[]>([])
+  const [entry, select] = useState(launch?.choice.entry ?? '')
+  const [inputs, change] = useState<GraphValue[]>(() => sourceInputs(launch, []))
   const [key, reset] = useState(requestKey)
   const [cancel, stop] = useState('')
   const [closing, closeReview] = useState<RunDetail>()
@@ -74,14 +76,16 @@ export default function Runs({ context: { client }, base, close, tab }: {
   const canRun = base.actions.includes('engine.run')
   const entries = version?.plan.draft.nodes.filter(n => n.type === 'engine.start') ?? []
   const manual = entries.filter(n => n.sources?.includes('MANUAL'))
-  const current = manual.find(n => n.id === entry) ?? manual[0]
+  const current = manual.find(n => n.id === entry) ?? (launch ? undefined : manual[0])
+  const source = launch && current && version && sourceRequest(launch, version, current.id, inputs)
+  const mismatchSource = !!launch && !source
   const selectedNodes = version && current ? fromEntry(version.plan.draft, current.id) : []
-  const products = current ? deployInputs(current, selectedNodes) : []
+  const products = current ? deployInputs(current, selectedNodes).filter(p => p.name !== launch?.choice.parameter) : []
   const plan = project && current ? projectPlan(resolvedDelivery(selectedNodes, current, inputs), project) : []
   const images = project ? imagePlan(selectedNodes, project) : []
   const layers = useEnvironmentReview(client, environmentReviewPlan(confirm ? version?.plan.draft : undefined,
     project?.id ?? base.projectId ?? '', project, current, inputs))
-  const blocked = layers.blocked || !!verified?.blocked || !!plan.length && (project?.loading || plan.some(v => v.issue)) ||
+  const blocked = mismatchSource || layers.blocked || !!verified?.blocked || !!plan.length && (project?.loading || plan.some(v => v.issue)) ||
     !!images.length && (project?.dockerLoading || images.some(v => v.issue))
   const historic = useQuery(client, 'graphVersion', { id: base.id, version: detail?.run.version ?? 0 },
     !!project && !!detail && detail.run.version !== base.latest)
@@ -122,7 +126,7 @@ export default function Runs({ context: { client }, base, close, tab }: {
   function start() {
     if (!current || pinned || !confirm || blocked) return
     void run(async () => {
-      const result = await client.call('graphStart', { ...graph, key, entry: current.id, inputs })
+      const result = await client.call('graphStart', { ...graph, key, entry: current.id, inputs, ...(source && { artifact: source }) })
       review(false); update(false); reset(requestKey())
       await Promise.all([reload(), progress(result.id)])
     })
@@ -135,21 +139,27 @@ export default function Runs({ context: { client }, base, close, tab }: {
     if (!busy && /^[A-Z2-7]{26}$/.test(id)) void run(() => progress(id))
   }
   const summary = <div className={s.stack}>
+    {version && mismatchSource && <Alert type="error" title="产物与所选入口或发布版本不匹配，请返回产物重新选择。" />}
     {invalid && <Alert type="warning" title="运行与指定的执行图或版本不匹配。" />}
     {!pinned && (canRun && current && version?.available ? <>
       <strong>启动发布版 v{version.release.version} · 草稿修订 {version.release.revision}</strong>
-      <label className={s.field}>手动入口<Select aria-label="手动入口" options={manual.map(n => ({ value: n.id, label: n.label || n.id }))}
+      <label className={s.field}>手动入口<Select aria-label="手动入口" disabled={!!launch || busy || confirm} options={manual.map(n => ({ value: n.id, label: n.label || n.id }))}
         value={current.id} onChange={id => { if (!busy) { select(id); change([]); update(false); reset(requestKey()) } }} /></label>
       <PinnedInputs client={client} nodes={[current]} />
       {!!current.environment?.length && <div className={s.note}>此入口将合并 {current.environment.length} 个环境变量来源，启动前可核对顺序与键名。</div>}
       {project?.renderVariables(current.parameters ?? [], { inputs, disabled: busy || confirm,
-        fill: values => { change(values); update(true); reset(requestKey()) } })}
+        fill: values => { change(sourceInputs(launch, values)); update(true); reset(requestKey()) } })}
       {project?.canReadArtifacts && !!products.length && <ArtifactBuildPicker key={project.id + current.id + base.latest}
         client={client} projectId={project.id} ports={products} inputs={inputs} disabled={busy || confirm}
-        fill={values => { if (!busy && !confirm) { change(values); update(true); reset(requestKey()) } }} />}
+        fill={values => { if (!busy && !confirm) { change(sourceInputs(launch, values)); update(true); reset(requestKey()) } }} />}
       <Parameters key={current.id} source="MANUAL" ports={current.parameters ?? []} inputs={inputs}
         renderResource={(p, v, update) => {
           if (!project) return null
+          if (launch && p.name === launch.choice.parameter) return <div className={s.note}>
+            <strong>已锁定原件 · {productLabel(launch.artifact.product)}</strong>
+            <div>产物 <CopyableID value={launch.artifact.id} label="复制锁定产物编号" /></div>
+            <div>SHA-256 <CopyableID value={launch.artifact.digest} label="复制锁定产物摘要" /></div>
+          </div>
           const binding = p.kind === 'text' && deliveryInput(selectedNodes, current.id, p.name)
           const value = v ?? p.default ?? undefined
           if (!binding) {
@@ -178,8 +188,8 @@ export default function Runs({ context: { client }, base, close, tab }: {
             <div><Button size="small" onClick={project.refresh} disabled={busy || confirm}>刷新项目资源</Button></div>
           </>
         }}
-        set={v => { if (!busy && !confirm) { change(v); update(!!v.length); reset(requestKey()) } }} />
-      <div><Button type="primary" loading={busy && !confirm} disabled={busy || !acceptable(current.parameters ?? [], inputs, 'MANUAL')} onClick={() => void run(async () => {
+        set={v => { if (!busy && !confirm) { change(sourceInputs(launch, v)); update(!!v.length); reset(requestKey()) } }} />
+      <div><Button type="primary" loading={busy && !confirm} disabled={busy || mismatchSource || !acceptable(current.parameters ?? [], inputs, 'MANUAL')} onClick={() => void run(async () => {
         if (plan.length || images.length) project?.refresh()
         verify(await project?.verifySelections(resourceSelections(selectedNodes, current, inputs)))
         review(true)
@@ -283,12 +293,20 @@ export default function Runs({ context: { client }, base, close, tab }: {
         <div className={s.grow}><strong>v{v.version} · {v.name}</strong> · 草稿修订 {v.revision} · {new Date(v.publishedAt).toLocaleString()}
           <div>版本摘要 <CopyableID value={v.digest} label="复制版本摘要" /></div>
         </div>
+        {compareVersion && !pinned && <Button disabled={busy || editing || changed} onClick={() => compareVersion(v.version)}>
+          {base.canRestore ? '比较与恢复' : '比较版本'} v{v.version}
+        </Button>}
       </div>) },
     ]} />
     {current && version && <Review open={confirm} title="核对手动运行" action="确认启动" disabled={busy || blocked}
       close={() => { if (!busy) { review(false); clear() } }} confirm={start} error={error}
       danger="确认后立即运行，可能触发设备动作或外部服务。已发生的操作无法自动撤回。">
       <strong>{version.release.name} · v{version.release.version} · 草稿修订 {version.release.revision}</strong>
+      {source && launch && <div className={s.note}>
+        <strong>已核验原件 · {productLabel(launch.artifact.product)} → {current.id}.{source.parameter}</strong>
+        <div className={s.code}>SHA-256 {source.digest}</div>
+        {launch.artifact.pins?.map(pin => <div key={pin.alias} className={s.code}>{pin.alias} · {pin.ref} · {pin.commit}</div>)}
+      </div>}
       <div>{project && '项目 ' + project.name + ' · '}入口 {current.id} · 手动 · {selectedNodes.length} 个流程节点</div>
       {project && (project.loading && plan.length ? '正在核对项目配置…' :
         plan.map(({ node, build, input, profile, target, issue, product, transfer }) =>

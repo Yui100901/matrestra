@@ -152,6 +152,22 @@ func TestServiceVersionBatchMixedAndRevocation(t *testing.T) {
 	if err != nil || len(v.Rows) != 2 || v.Counts.Match != 2 || !v.Mixed {
 		t.Fatal("mixed content", v, err)
 	}
+	ref := v.VersionReportRef
+	ref.TargetID = one.ID
+	page, err := h.svc.ServiceVersionReports(h.actor, api.VersionReportQuery{VersionScope: in.VersionScope, TargetID: one.ID})
+	if err != nil || len(page.Items) != 1 || page.Items[0].Mixed || page.Items[0].Counts.Match != 1 || page.Items[0].VersionReportRef != ref {
+		t.Fatal("target-scoped summary leaked other machine", page, err)
+	}
+	if single, err := h.svc.ServiceVersionReport(h.actor, ref); err != nil || len(single.Rows) != 1 || single.Rows[0].TargetID != one.ID || single.CanRemove || single.Mixed {
+		t.Fatal("target-scoped report", single, err)
+	}
+	if _, err := h.svc.ServiceVersionReportRemove(h.actor, ref); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("removed from narrowed report", err)
+	}
+	ref.TargetID = "unknown"
+	if hidden, err := h.svc.ServiceVersionReport(h.actor, ref); !errors.Is(err, access.ErrDenied) || len(hidden.Rows) > 0 {
+		t.Fatal("unknown target", hidden, err)
+	}
 	h.svc.Use = func(_ context.Context, _ *sql.Tx, _ access.Subject, use api.ProjectUse) error {
 		if use.Target == "second" {
 			return access.ErrDenied
