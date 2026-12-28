@@ -27,14 +27,14 @@ export default function Settings({ client, account }: Context) {
   </div>
 }
 
-const settingScope = ({ projectId, environment }: SettingScope) => ({ projectId, environment })
+const settingScope = ({ projectId, environment, setId }: SettingScope) => ({ projectId, environment, setId })
 const useSettingDraft = parkedForm<SettingChange>(change => ({ ...change }),
   '暂存不发布，也不保留预览或确认结果。请勿填写密码、令牌或密钥。',
   async (_, saved, client) => (await client.call('projectSettings', settingScope(saved))).editable)
 
-type ScopeProps = Pick<Context, 'account' | 'client'> & { scope: SettingScope; label: string }
+type ScopeProps = Pick<Context, 'account' | 'client'> & { scope: SettingScope; label: string; onSaved?: () => void }
 
-export function Values({ account, client, scope, label }: ScopeProps) {
+export function Values({ account, client, scope, label, onSaved }: ScopeProps) {
   const { data, error, reload } = useQuery(client, 'projectSettings', scope)
   const [filter, search] = useState('')
   const [edit, start] = useState<SettingChange>()
@@ -47,7 +47,7 @@ export function Values({ account, client, scope, label }: ScopeProps) {
     start(undefined)
     preview(undefined)
     action.clear()
-    if (v) { notify('已发布 ' + v.name + ' v' + v.version); search(''); reload() }
+    if (v) { notify('已发布 ' + v.name + ' v' + v.version); search(''); reload(); onSaved?.() }
   }
   const parked = useSettingDraft({ account, client, draft: edit, locked: action.busy || !!impact, close,
     resumeHint: saved => sameScope(saved, scope) ? undefined : '请切回暂存时的配置范围后继续编辑。',
@@ -84,7 +84,7 @@ export function Values({ account, client, scope, label }: ScopeProps) {
   </div>}>
     <div className={s.stack}>
       <div className={s.actions}>
-        <span className={s.muted}>构建和部署会自动注入普通变量，值以明文显示。密码、密钥和令牌请存入凭据库。</span>
+        <span className={s.muted}>{scope.setId ? '在执行图入口选用这个集合。已固定版本的执行图不会自动变更。' : '构建和部署会自动注入普通变量，值以明文显示。'}密码、密钥和令牌请存入凭据库。</span>
         <PageLink to="vault" label="管理凭据" />
       </div>
       {parked.prompt}
@@ -111,7 +111,7 @@ export function Values({ account, client, scope, label }: ScopeProps) {
     {batch && editable && <VariableBatch mode={batch} client={client} values={values} scope={scope} label={label}
       close={message => {
         setBatch(undefined)
-        if (message) { notify(message); search(''); reload() }
+        if (message) { notify(message); search(''); reload(); onSaved?.() }
       }} />}
     {history && <History client={client} item={history} close={() => show(undefined)} />}
   </Panel>
