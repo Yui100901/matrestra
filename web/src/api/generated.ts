@@ -2886,7 +2886,13 @@ export interface RuleReview {
   change: RuleChange;
   proof?: Proof;
 }
+export interface FlowPresetRef {
+  projectId: string;
+  id: string;
+  revision: number;
+}
 export interface RuleApply {
+  preset?: FlowPresetRef | null;
   fanout?: boolean;
   change: RuleChange;
   token?: string;
@@ -4133,6 +4139,7 @@ export interface GraphTemplateEntry {
   issues: Array<string>;
 }
 export interface GraphTemplatePoint {
+  preset?: boolean;
   projectId: string;
   id: string;
   revision: number;
@@ -4141,6 +4148,45 @@ export interface GraphTemplatePoint {
 export interface GraphTemplateQuery {
   source: GraphTemplatePoint;
   target: GraphTemplatePoint;
+}
+export interface FlowPresetInfo {
+  projectId: string;
+  id: string;
+  revision: number;
+  name: string;
+  description: string;
+  sourceId: string;
+  entries: number;
+  dependencies: number;
+  writable: boolean;
+}
+export interface FlowPreset {
+  projectId: string;
+  id: string;
+  revision: number;
+  name: string;
+  description: string;
+  sourceId: string;
+  entries: number;
+  dependencies: number;
+  writable: boolean;
+  draft: GraphDraft;
+  rules: Array<RuleSpec>;
+}
+export interface SaveFlowPreset {
+  projectId: string;
+  id: string;
+  revision: number;
+  name: string;
+  description: string;
+  source?: GraphTemplatePoint | null;
+  entries?: Array<string>;
+  rules?: Array<RuleRef>;
+  requestId?: string;
+}
+export interface FlowPresetRules {
+  preset: FlowPresetRef;
+  target: GraphRef;
 }
 export interface GraphTemplatePreview {
   fragment?: GraphDraft | null;
@@ -6710,6 +6756,11 @@ export interface Requests {
   graphSave: SaveGraph;
   graphRestore: RestoreGraph;
   graphTemplateEntries: GraphTemplateQuery;
+  flowPresets: ProjectRef;
+  flowPreset: FlowPresetRef;
+  flowPresetSave: SaveFlowPreset;
+  flowPresetRemove: FlowPresetRef;
+  flowPresetRules: FlowPresetRules;
   graphTemplatePreview: GraphTemplatePlan;
   graphTemplateAppend: GraphTemplateApply;
   graphPreview: SaveGraph;
@@ -7177,6 +7228,11 @@ export interface Responses {
   graphSave: GraphSummary;
   graphRestore: GraphSummary;
   graphTemplateEntries: Array<GraphTemplateEntry>;
+  flowPresets: Array<FlowPresetInfo>;
+  flowPreset: FlowPreset;
+  flowPresetSave: FlowPresetInfo;
+  flowPresetRemove: FlowPresetRef;
+  flowPresetRules: Array<RuleSpec>;
   graphTemplatePreview: GraphTemplatePreview;
   graphTemplateAppend: GraphSummary;
   graphPreview: GraphPreview;
@@ -7644,6 +7700,11 @@ export const endpoints = {
   graphSave: { method: "POST", path: "/api/v1/engine/save" }, // GraphSummary
   graphRestore: { method: "POST", path: "/api/v1/engine/restore" }, // GraphSummary
   graphTemplateEntries: { method: "POST", path: "/api/v1/engine/templates/entries" }, // Array<GraphTemplateEntry>
+  flowPresets: { method: "POST", path: "/api/v1/engine/presets/list" }, // Array<FlowPresetInfo>
+  flowPreset: { method: "POST", path: "/api/v1/engine/presets/detail" }, // FlowPreset
+  flowPresetSave: { method: "POST", path: "/api/v1/engine/presets/save" }, // FlowPresetInfo
+  flowPresetRemove: { method: "POST", path: "/api/v1/engine/presets/remove" }, // FlowPresetRef
+  flowPresetRules: { method: "POST", path: "/api/v1/engine/presets/rules" }, // Array<RuleSpec>
   graphTemplatePreview: { method: "POST", path: "/api/v1/engine/templates/preview" }, // GraphTemplatePreview
   graphTemplateAppend: { method: "POST", path: "/api/v1/engine/templates/append" }, // GraphSummary
   graphPreview: { method: "POST", path: "/api/v1/engine/preview" }, // GraphPreview

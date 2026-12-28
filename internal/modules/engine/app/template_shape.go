@@ -102,6 +102,10 @@ func supportedTemplateNode(n api.GraphNode) (string, string) {
 // Isolate a complete entry. An input, join or edge crossing the boundary
 // would silently change its behavior, so reject it rather than trimming it.
 func selectTemplate(d api.GraphDraft, entry string) (api.GraphDraft, bool) {
+	return selectTemplateEntries(d, []string{entry})
+}
+
+func selectTemplateEntries(d api.GraphDraft, entries []string) (api.GraphDraft, bool) {
 	nodes := map[string]api.GraphNode{}
 	next := map[string][]string{}
 	for _, n := range d.Nodes {
@@ -113,8 +117,14 @@ func selectTemplate(d api.GraphDraft, entry string) (api.GraphDraft, bool) {
 	for _, e := range d.Edges {
 		next[e.From] = append(next[e.From], e.To)
 	}
-	order := []string{entry}
-	included := map[string]bool{entry: true}
+	order := slices.Clone(entries)
+	included := map[string]bool{}
+	for _, id := range entries {
+		if included[id] || nodes[id].Type != "engine.start" {
+			return api.GraphDraft{}, false
+		}
+		included[id] = true
+	}
 	for i := 0; i < len(order); i++ {
 		for _, id := range next[order[i]] {
 			if !included[id] {
