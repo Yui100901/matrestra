@@ -32,15 +32,16 @@ type SMTPTest struct {
 	Token    string `json:"token"`
 }
 type EmailProfile struct {
-	Ready         bool   `json:"ready"`
-	Channel       int64  `json:"channel"`
-	Verified      bool   `json:"verified"`
-	Masked        string `json:"masked"`
-	PendingMasked string `json:"pendingMasked"`
-	PendingUntil  int64  `json:"pendingUntil"`
-	Revision      int64  `json:"revision"`
-	Devices       bool   `json:"devices"`
-	Services      bool   `json:"services"`
+	ProjectResults bool   `json:"projectResults,omitempty"`
+	Ready          bool   `json:"ready"`
+	Channel        int64  `json:"channel"`
+	Verified       bool   `json:"verified"`
+	Masked         string `json:"masked"`
+	PendingMasked  string `json:"pendingMasked"`
+	PendingUntil   int64  `json:"pendingUntil"`
+	Revision       int64  `json:"revision"`
+	Devices        bool   `json:"devices"`
+	Services       bool   `json:"services"`
 }
 type EmailReview struct {
 	Action   string `json:"action,omitempty"`
@@ -56,11 +57,12 @@ type EmailVerify struct {
 	Code string `json:"code"`
 }
 type EmailPreferences struct {
-	Revision int64  `json:"revision"`
-	Devices  bool   `json:"devices"`
-	Services bool   `json:"services"`
-	Remove   bool   `json:"remove"`
-	Token    string `json:"token,omitempty"`
+	ProjectResults bool   `json:"projectResults,omitempty"`
+	Revision       int64  `json:"revision"`
+	Devices        bool   `json:"devices"`
+	Services       bool   `json:"services"`
+	Remove         bool   `json:"remove"`
+	Token          string `json:"token,omitempty"`
 }
 type MailQuery struct {
 	Before   int64 `json:"before"`

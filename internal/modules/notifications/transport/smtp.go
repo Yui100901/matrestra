@@ -87,6 +87,8 @@ func content(v api.SMTP, m Message) []byte {
 		subject, body = "Matrestra 邮箱验证", "邮箱验证码为 "+m.Code+"，10 分钟内有效。请勿转发。如非本人申请，请忽略此邮件。"
 	case "device":
 		subject, body = "Matrestra 设备告警", "设备告警状态发生变化。请登录控制台查看本人有权访问的通知。"
+	case "project":
+		subject, body = "Matrestra 项目自动任务", "有新的项目自动任务结果。请登录控制台的通知中心查看本人有权访问的记录。"
 	case "service":
 		subject, body = "Matrestra 服务告警", "服务告警状态发生变化。请登录控制台查看本人有权访问的服务。"
 	}
@@ -129,7 +131,7 @@ func (s SMTP) Send(ctx context.Context, v api.SMTP, secret []byte, m Message) st
 		if !verificationCode.MatchString(m.Code) {
 			return Rejected
 		}
-	case "service", "device", "test":
+	case "service", "device", "project", "test":
 	default:
 		return Rejected
 	}
