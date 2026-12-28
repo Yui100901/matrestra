@@ -394,6 +394,23 @@ export interface ImageArchiveInput {
   target: ContainerTarget;
   file: Blob;
 }
+export interface ImageArchiveMember {
+  image: string;
+  manifest: string;
+  platform: string;
+  tags: Array<string>;
+  packageId?: string;
+}
+export interface ImageArchivePreview {
+  items: Array<ImageArchiveMember>;
+  bytes: number;
+  digest: string;
+  gzip: boolean;
+}
+export interface ImageArchiveSelection {
+  items: Array<ContainerRef>;
+  gzip: boolean;
+}
 export interface RegistryPin {
   digest: string;
   platform: string;
@@ -5571,6 +5588,8 @@ export interface Requests {
   registryTags: RegistryTagQuery;
   imageArchiveUpload: ImageArchiveInput;
   imageArchiveDownload: ContainerRef;
+  imageBundleUpload: ImageArchiveInput;
+  imageBundleDownload: ImageArchiveSelection;
   containerResolve: RegistryQuery;
   assistantControls: undefined;
   controlPolicyPreview: ControlPolicy;
@@ -5985,6 +6004,8 @@ export interface Responses {
   registryTags: RegistryTags;
   imageArchiveUpload: ContainerOperation;
   imageArchiveDownload: Blob;
+  imageBundleUpload: ImageArchivePreview;
+  imageBundleDownload: Blob;
   containerResolve: RegistryPin;
   assistantControls: AssistantControls;
   controlPolicyPreview: ControlImpact;
@@ -6399,6 +6420,8 @@ export const endpoints = {
   registryTags: { method: "POST", path: "/api/v1/containers/registry/tags" }, // RegistryTags
   imageArchiveUpload: { method: "POST", path: "/api/v1/containers/archive/upload" }, // ContainerOperation
   imageArchiveDownload: { method: "POST", path: "/api/v1/containers/archive/download" }, // Blob
+  imageBundleUpload: { method: "POST", path: "/api/v1/containers/archive/bundle/upload" }, // ImageArchivePreview
+  imageBundleDownload: { method: "POST", path: "/api/v1/containers/archive/bundle/download" }, // Blob
   containerResolve: { method: "POST", path: "/api/v1/containers/resolve" }, // RegistryPin
   assistantControls: { method: "GET", path: "/api/v1/ai/controls" }, // AssistantControls
   controlPolicyPreview: { method: "POST", path: "/api/v1/ai/controls/policy/preview" }, // ControlImpact

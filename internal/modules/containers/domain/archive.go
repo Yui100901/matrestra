@@ -107,31 +107,76 @@ func (i Image) Archive(p Pin) ([]byte, error) {
 }
 
 func (i Image) WriteArchive(ctx context.Context, w io.Writer, p Pin) error {
-	if err := i.VerifyContext(ctx, p); err != nil {
-		return err
+	return WriteArchiveBundle(ctx, w, []ArchiveEntry{{Image: i, Pin: p}})
+}
+
+// WriteArchiveBundle preserves the single-image byte layout, strips
+// untrusted tags and emits each content-addressed blob exactly once.
+func WriteArchiveBundle(ctx context.Context, w io.Writer, images []ArchiveEntry) error {
+	if len(images) < 1 || len(images) > MaxArchiveEntries {
+		return ErrImage
 	}
-	m, err := ParseManifest(i.Manifest, p.Manifest)
-	if err != nil {
-		return err
+	seen := map[string]bool{}
+	descriptors := make([]Descriptor, 0, len(images))
+	for _, v := range images {
+		if seen[v.Pin.ID] || v.Image.VerifyContext(ctx, v.Pin) != nil {
+			return ErrImage
+		}
+		seen[v.Pin.ID] = true
+		m, err := ParseManifest(v.Image.Manifest, v.Pin.Manifest)
+		if err != nil {
+			return err
+		}
+		descriptors = append(descriptors, Describe(m.MediaType, v.Image.Manifest))
 	}
 	tw := tar.NewWriter(w)
-	entry := row{Config: blobName(p.ID), RepoTags: []string{}}
 	index, _ := json.Marshal(struct {
 		Version   int          `json:"schemaVersion"`
 		Manifests []Descriptor `json:"manifests"`
-	}{2, []Descriptor{Describe(m.MediaType, i.Manifest)}})
+	}{2, descriptors})
 	for _, file := range []struct {
 		name string
 		body []byte
 	}{
 		{"oci-layout", []byte(`{"imageLayoutVersion":"1.0.0"}`)}, {"index.json", index},
-		{blobName(p.Manifest), i.Manifest}, {entry.Config, i.Config},
 	} {
 		if err := WriteFile(tw, file.name, file.body, 0600); err != nil {
 			return err
 		}
 	}
-	written := map[string]bool{p.ID: true, p.Manifest: true}
+	written := map[string]bool{}
+	entries := make([]row, 0, len(images))
+	for _, v := range images {
+		entry := row{Config: blobName(v.Pin.ID), RepoTags: []string{}}
+		for _, b := range [][]byte{v.Image.Manifest, v.Image.Config} {
+			d := Sum(b)
+			if !written[d] {
+				if err := WriteFile(tw, blobName(d), b, 0600); err != nil {
+					return err
+				}
+				written[d] = true
+			}
+		}
+		if err := v.Image.writeLayers(ctx, tw, v.Pin, &entry, written); err != nil {
+			return err
+		}
+		entries = append(entries, entry)
+	}
+	data, _ := json.Marshal(entries)
+	if len(data) > MaxMeta {
+		return ErrImage
+	}
+	if err := WriteFile(tw, "manifest.json", data, 0600); err != nil {
+		return err
+	}
+	return tw.Close()
+}
+
+func (i Image) writeLayers(ctx context.Context, tw *tar.Writer, p Pin, entry *row, written map[string]bool) error {
+	m, err := ParseManifest(i.Manifest, p.Manifest)
+	if err != nil {
+		return err
+	}
 	for k, d := range m.Layers {
 		name := blobName(d.Digest)
 		if !written[d.Digest] {
@@ -151,9 +196,5 @@ func (i Image) WriteArchive(ctx context.Context, w io.Writer, p Pin) error {
 		}
 		entry.Layers = append(entry.Layers, name)
 	}
-	data, _ := json.Marshal([]row{entry})
-	if err := WriteFile(tw, "manifest.json", data, 0600); err != nil {
-		return err
-	}
-	return tw.Close()
+	return nil
 }

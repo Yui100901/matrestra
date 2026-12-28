@@ -48,7 +48,7 @@ export class Client {
     const headers = new Headers()
     if (this.space) headers.set('X-Matrestra-Space', this.space)
     let body: Blob | string | undefined
-    if (key === 'imageArchiveUpload') {
+    if (key === 'imageArchiveUpload' || key === 'imageBundleUpload') {
       const upload = input as Requests['imageArchiveUpload']
       headers.set('X-Matrestra-Target', JSON.stringify(upload.target))
       headers.set('Content-Type', 'application/x-tar')
@@ -62,8 +62,9 @@ export class Client {
       method: endpoint.method, credentials: 'same-origin', cache: 'no-store', redirect: 'error',
       signal, headers, body,
     })
-    if (key === 'imageArchiveDownload' && response.ok) {
-      if (response.headers.get('Content-Type') !== 'application/x-tar') throw new Error('archive type')
+    if ((key === 'imageArchiveDownload' || key === 'imageBundleDownload') && response.ok) {
+      const gzip = key === 'imageBundleDownload' && (input as Requests['imageBundleDownload']).gzip
+      if (response.headers.get('Content-Type') !== (gzip ? 'application/gzip' : 'application/x-tar')) throw new Error('archive type')
       const archive = await response.blob()
       signal.throwIfAborted()
       return archive as Responses[K]
