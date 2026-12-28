@@ -8,7 +8,7 @@ import type { Context } from '../account/Workspace'
 import { useInbox } from './useInbox'
 import s from '../../patterns/Fields.module.css'
 
-const sourceNames = { connection: '服务器离线与恢复', mounts: '挂载容量', operations: '运维任务', incidents: '故障待办' }
+const sourceNames = { connection: '服务器离线与恢复', mounts: '挂载容量', operations: '运维任务', incidents: '故障待办', externalJobs: '外部作业' }
 const levelNames: Record<string, string> = { normal: '一般', warning: '警告', failure: '故障' }
 const outcomes: Record<string, string> = {
   success: '运维任务成功', failed: '运维任务失败', blocked: '运维任务已阻止', review: '运维结果待核对', paused: '运维任务已暂停',
@@ -19,12 +19,18 @@ const size = 8
 function title(v: NotificationItem) {
   if (v.source === 'operations') return outcomes[v.kind] ?? '运维任务'
   if (v.source === 'incidents') return '服务故障已转交给我'
+  if (v.source === 'externalJobs') return v.kind === 'recovered' ? '外部作业已恢复' : v.kind === 'failed' ? '外部作业执行失败' : '外部作业逾期未报'
   if (v.source === 'mounts') return v.kind === 'high' ? '挂载容量告警' : '挂载容量恢复'
   if (v.kind === 'recovered') return '服务器连接已恢复'
   return v.kind === 'timeout' ? '服务器采集超时' : '服务器离线'
 }
 
 function Summary({ item: v }: { item: NotificationItem }) {
+  if (v.source === 'externalJobs' && v.due) {
+    const at = new Date(v.due)
+    try { return <div className={s.muted}>计划时间 {at.toLocaleString('zh-CN', { timeZone: v.timeZone })} · {v.timeZone}</div> }
+    catch { return <div className={s.muted}>计划时间 {at.toISOString()}</div> }
+  }
   if (v.source === 'operations') return <div className={s.muted}>
     共 {v.targets} 台
     {!!v.failed && <> · 失败 {v.failed} 台</>}
@@ -39,6 +45,8 @@ function Summary({ item: v }: { item: NotificationItem }) {
 }
 
 function Destination({ item: v, onVisit }: { item: NotificationItem; onVisit?: () => void }) {
+  if (v.source === 'externalJobs' && v.projectId && v.service) return <PageLink to="projects" label="查看外部作业"
+    params={{ project: v.projectId, tab: 'delivery', panel: 'services', focusService: v.service, externalJob: v.target }} onVisit={onVisit} />
   if (v.source === 'operations') return <PageLink to="ops" label="查看任务" params={{ run: v.target }} onVisit={onVisit} />
   if (v.source === 'incidents') return <PageLink to="services" label="处理故障"
     params={{ service: v.target, incident: v.incidentId ?? '' }} onVisit={onVisit} />

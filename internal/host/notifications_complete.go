@@ -27,6 +27,9 @@ func (p *featurePorts) attachNotifications(s *mail.Service) {
 	if p.ops != nil {
 		s.Operations = p.ops.NotificationFeed
 	}
+	if p.delivery != nil {
+		s.ExternalJobs = p.delivery.ExternalInbox
+	}
 	if p.events != nil {
 		s.Device = p.events.DeliveryStamp
 		local := p.events.Notify

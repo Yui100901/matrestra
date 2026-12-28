@@ -42,6 +42,7 @@ type Service struct {
 	Sender                         transport.Sender
 	Device, Monitoring             Source
 	Servers, Operations, Incidents InboxFeed
+	ExternalJobs                   InboxFeed
 	box                            cipher.AEAD
 	codeKey                        []byte
 }

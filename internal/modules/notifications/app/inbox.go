@@ -41,17 +41,19 @@ func subscribed(p api.NotificationSubscription, source string) bool {
 		return p.Operations
 	case "incidents":
 		return p.Incidents
+	case "externalJobs":
+		return p.ExternalJobs
 	}
 	return false
 }
 
 func subscription(ctx context.Context, tx *sql.Tx, a access.Subject) (api.NotificationSubscription, error) {
 	var p api.NotificationSubscription
-	err := tx.QueryRowContext(ctx, `SELECT revision,minimum,connection,mounts,operations,incidents
+	err := tx.QueryRowContext(ctx, `SELECT revision,minimum,connection,mounts,operations,incidents,external_jobs
  FROM notification_subscriptions WHERE space_id=? AND member_id=?`, a.Space, a.Member).
-		Scan(&p.Revision, &p.Minimum, &p.Connection, &p.Mounts, &p.Operations, &p.Incidents)
+		Scan(&p.Revision, &p.Minimum, &p.Connection, &p.Mounts, &p.Operations, &p.Incidents, &p.ExternalJobs)
 	if errors.Is(err, sql.ErrNoRows) {
-		return api.NotificationSubscription{Minimum: "normal", Connection: true, Mounts: true, Operations: true, Incidents: true}, nil
+		return api.NotificationSubscription{Minimum: "normal", Connection: true, Mounts: true, Operations: true, Incidents: true, ExternalJobs: true}, nil
 	}
 	return p, err
 }
@@ -88,6 +90,7 @@ func (s *Service) gather(ctx context.Context, tx *sql.Tx, a access.Subject, page
 		{"ssh", s.Servers, []string{"connection", "mounts"}},
 		{"ops", s.Operations, []string{"operations"}},
 		{"services", s.Incidents, []string{"incidents"}},
+		{"delivery", s.ExternalJobs, []string{"externalJobs"}},
 	} {
 		if source.feed == nil {
 			continue
@@ -175,7 +178,7 @@ func (s *Service) Subscribe(ctx context.Context, in api.NotificationSubscription
 func (s *Service) inbox(ctx context.Context, action string, q api.NotificationInboxQuery, ids []string, change *api.NotificationSubscription) (api.NotificationInboxPage, error) {
 	out := api.NotificationInboxPage{Items: []api.NotificationItem{}, Sources: []string{}}
 	err := s.Run(ctx, action, receive, func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if !slices.Contains([]string{"", "connection", "mounts", "operations", "incidents"}, q.Source) ||
+		if !slices.Contains([]string{"", "connection", "mounts", "operations", "incidents", "externalJobs"}, q.Source) ||
 			!slices.Contains([]string{"", "read", "unread"}, q.State) || q.Level != "" && severity(q.Level) == 0 {
 			return access.ErrInvalid
 		}
@@ -189,10 +192,10 @@ func (s *Service) inbox(ctx context.Context, action string, q api.NotificationIn
 			}
 			p = *change
 			p.Revision++
-			_, err = tx.ExecContext(ctx, `INSERT INTO notification_subscriptions(space_id,member_id,revision,minimum,connection,mounts,operations,incidents)
- VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(space_id,member_id) DO UPDATE SET revision=excluded.revision,minimum=excluded.minimum,
- connection=excluded.connection,mounts=excluded.mounts,operations=excluded.operations,incidents=excluded.incidents`,
-				a.Space, a.Member, p.Revision, p.Minimum, p.Connection, p.Mounts, p.Operations, p.Incidents)
+			_, err = tx.ExecContext(ctx, `INSERT INTO notification_subscriptions(space_id,member_id,revision,minimum,connection,mounts,operations,incidents,external_jobs)
+ VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(space_id,member_id) DO UPDATE SET revision=excluded.revision,minimum=excluded.minimum,
+ connection=excluded.connection,mounts=excluded.mounts,operations=excluded.operations,incidents=excluded.incidents,external_jobs=excluded.external_jobs`,
+				a.Space, a.Member, p.Revision, p.Minimum, p.Connection, p.Mounts, p.Operations, p.Incidents, p.ExternalJobs)
 			if err != nil {
 				return err
 			}

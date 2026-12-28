@@ -9,6 +9,10 @@ type NotificationItem struct {
 	Level       string  `json:"level"`
 	Target      string  `json:"target"`
 	IncidentID  string  `json:"incidentId,omitempty"`
+	ProjectID   string  `json:"projectId,omitempty"`
+	Service     string  `json:"service,omitempty"`
+	Due         int64   `json:"due,omitempty"`
+	TimeZone    string  `json:"timeZone,omitempty"`
 	Name        string  `json:"name"`
 	At          int64   `json:"at"`
 	ReadAt      int64   `json:"readAt"`
@@ -34,12 +38,13 @@ type NotificationRead struct {
 }
 
 type NotificationSubscription struct {
-	Revision   int64  `json:"revision"`
-	Minimum    string `json:"minimum"`
-	Connection bool   `json:"connection"`
-	Mounts     bool   `json:"mounts"`
-	Operations bool   `json:"operations"`
-	Incidents  bool   `json:"incidents"`
+	Revision     int64  `json:"revision"`
+	Minimum      string `json:"minimum"`
+	Connection   bool   `json:"connection"`
+	Mounts       bool   `json:"mounts"`
+	Operations   bool   `json:"operations"`
+	Incidents    bool   `json:"incidents"`
+	ExternalJobs bool   `json:"externalJobs"`
 }
 
 type NotificationInboxPage struct {

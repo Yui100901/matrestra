@@ -36,6 +36,7 @@ export default function Notifications(props: Context) {
   const device = has(account, 'notices.read') && has(account, 'events.subscribe')
   const service = has(account, 'services.read')
   const inbox = has(account, 'ops.read') || (service && has(account, 'services.manage')) ||
+    (has(account, 'projects.read') && has(account, 'delivery.read') && has(account, 'delivery.artifacts')) ||
     (has(account, 'nodes.read') && has(account, 'ssh.read') && has(account, 'ssh.collect'))
   function updated(message = '') {
     report(message)

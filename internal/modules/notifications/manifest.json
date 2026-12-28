@@ -1,7 +1,7 @@
 {
   "id":"notifications",
   "requires":["iam","vault"],
-  "optional":["notices","events","services","ssh","ops"],
+  "optional":["notices","events","services","ssh","ops","delivery"],
   "provides":["notification_mail"],
   "tables":["notification_smtp","notification_email","notification_mail","notification_subscriptions","notification_inbox_reads"],
   "permissions":[
