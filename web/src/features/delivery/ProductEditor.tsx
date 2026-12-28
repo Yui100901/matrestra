@@ -49,6 +49,7 @@ export default function ProductEditor({ products, previous, issues, update }: Pr
       </div>
     })}
     <div className={s.actions}>
+      {products.some(v => v.kind === 'directory') && <span className={s.muted}>目录填 . 可归档整个工作区，包含源码。请先移除敏感文件。</span>}
       <Button onClick={() => update([...products, { kind: 'file', path: '', name: '' }])}>登记构建产物</Button>
       {products.some(v => !v.name || !v.path) && <span className={s.muted}>请补全每项名称和路径，或移除空行。</span>}
     </div>
