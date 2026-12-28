@@ -13,6 +13,7 @@ import (
 )
 
 type operation struct {
+	Location          *api.RuntimeLocation `json:",omitempty"`
 	Swap              *engine.RecreatePlan `json:",omitempty"`
 	RetentionRevision int64
 	Options           []byte

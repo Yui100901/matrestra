@@ -518,7 +518,7 @@
 | internal/modules/containers/app/server.go#ServerDockerApply | ConsumeImpact | #509 在服务器授权和核验结果未变时接入 |
 | internal/modules/ssh/app/system_services.go#ServiceReview | Acknowledge | #510 核对服务器、单元和动作，并排除生产主机 |
 | internal/modules/ssh/app/system_services.go#ServiceControl | ConsumeImpact | #510 核对 SSH、服务授权和单次确认票据 |
-| web/src/features/ssh/SystemServices.tsx | Sensitive sshServiceReview | #510 仅对明确选择的单个 systemd 服务执行一次启动、停止或重启 |
+| web/src/features/ssh/UnitControl.tsx | Sensitive sshServiceReview | #510、#507 服务器与项目服务共用单个 systemd 单元的启停确认，项目入口附带来源和部署修订 |
 | web/src/features/projects/VariableBatch.tsx | Sensitive variableReview | #519 批量导入、编辑与移除会影响继承值。预览新增、覆盖和恢复继承后确认一次，无需重复登录 |
 | internal/modules/projects/app/variables.go#ReviewVariables | Acknowledge | #519 复查变量范围、版本、有效值和继承影响，将确认票据绑定到整批变更 |
 | internal/modules/projects/app/variables.go#ApplyVariables | ConsumeImpact | #519 在写入事务中复核权限和预览，消费一次性票据，出现冲突时整批回滚 |

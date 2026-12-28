@@ -289,7 +289,16 @@ export interface ContainerInventory {
   images: Array<ContainerImage>;
   volumes: Array<ContainerVolume>;
 }
+export interface RuntimeLocation {
+  sourceId: string;
+  sourceRevision: number;
+  projectId: string;
+  deploymentId: string;
+  deploymentRevision: number;
+  name: string;
+}
 export interface ContainerPreview {
+  location?: RuntimeLocation | null;
   volumeIdentity?: string;
   batchId?: string;
   create?: ContainerCreate | null;
@@ -2982,6 +2991,7 @@ export interface SystemUnits {
   canControl: boolean;
 }
 export interface UnitCommand {
+  location?: RuntimeLocation | null;
   nodeId: string;
   unit: string;
   action: string;
