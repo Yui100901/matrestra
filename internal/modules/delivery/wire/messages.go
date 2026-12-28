@@ -9,19 +9,20 @@ import (
 )
 
 type Build struct {
-	WorkspaceRoot   string
-	Products        []api.BuildProduct
-	Env             map[string]string
-	Variables       map[string]string
-	Parameters      map[string]any
-	Pins            []api.RepoPin
-	Script          string
-	Timeout         int
-	Archive         io.Reader `json:"-"`
-	WorkspaceDigest string    `json:",omitempty"`
-	ArchiveSize     int64
-	ArchiveDigest   string
-	Secret          []byte
+	PrivateEnvironment bool `json:",omitempty"`
+	WorkspaceRoot      string
+	Products           []api.BuildProduct
+	Env                map[string]string
+	Variables          map[string]string
+	Parameters         map[string]any
+	Pins               []api.RepoPin
+	Script             string
+	Timeout            int
+	Archive            io.Reader `json:"-"`
+	WorkspaceDigest    string    `json:",omitempty"`
+	ArchiveSize        int64
+	ArchiveDigest      string
+	Secret             []byte
 }
 
 type Reply struct {

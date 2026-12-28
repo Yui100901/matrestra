@@ -744,6 +744,16 @@ export interface GraphPort {
   overrides?: Array<string>;
   setting?: SettingRef | null;
 }
+export interface GraphEnvironmentSource {
+  kind: string;
+  setId?: string;
+  revision?: number;
+  lockId?: string;
+  alias?: string;
+  commit?: string;
+  path?: string;
+  reference?: string;
+}
 export interface GraphInput {
   name: string;
   value?: string | null;
@@ -759,6 +769,7 @@ export interface GraphNode {
   y: number;
   sources: Array<string>;
   parameters?: Array<GraphPort>;
+  environment?: Array<GraphEnvironmentSource>;
   inputs?: Array<GraphInput>;
   outputs?: Array<GraphPort>;
   repeat?: number;
@@ -2165,6 +2176,20 @@ export interface GitConnect {
   query?: string;
   refType?: string;
   offset?: number;
+}
+export interface GraphEnvironmentLayer {
+  kind: string;
+  keys: Array<string>;
+}
+export interface GraphEnvironmentPreview {
+  sources: Array<GraphEnvironmentSource>;
+  layers: Array<GraphEnvironmentLayer>;
+}
+export interface GraphEnvironmentQuery {
+  projectId: string;
+  environment?: string;
+  sources: Array<GraphEnvironmentSource>;
+  parameters?: Array<GraphPort>;
 }
 export interface RepoLock {
   id: string;
@@ -3800,6 +3825,54 @@ export interface SaveGraph {
   name: string;
   revision: number;
   draft: GraphDraft;
+}
+export interface GraphTemplateOption {
+  value: string;
+  label: string;
+}
+export interface GraphTemplateField {
+  key: string;
+  kind: string;
+  step: number;
+  parent?: string;
+  productKind?: string;
+  count?: number;
+  options?: Array<GraphTemplateOption>;
+}
+export interface GraphTemplateEntry {
+  index: number;
+  steps: Array<string>;
+  fields: Array<GraphTemplateField>;
+  issues: Array<string>;
+}
+export interface GraphTemplatePoint {
+  projectId: string;
+  id: string;
+  revision: number;
+  latest: number;
+}
+export interface GraphTemplateQuery {
+  source: GraphTemplatePoint;
+  target: GraphTemplatePoint;
+}
+export interface GraphTemplatePreview {
+  fragment?: GraphDraft | null;
+  changes: Array<string>;
+  issues: Array<string>;
+  digest: string;
+}
+export interface GraphTemplateBinding {
+  key: string;
+  value: string;
+}
+export interface GraphTemplatePlan {
+  query: GraphTemplateQuery;
+  entry: number;
+  bindings: Array<GraphTemplateBinding>;
+}
+export interface GraphTemplateApply {
+  plan: GraphTemplatePlan;
+  digest: string;
 }
 export interface GraphPlan {
   draft: GraphDraft;
@@ -6226,6 +6299,7 @@ export interface Requests {
   repoPoll: RepoHookRef;
   repoBrowse: RepoBrowse;
   gitConnect: GitConnect;
+  deliveryEnvironmentPreview: GraphEnvironmentQuery;
   repoHistory: RepoHistoryQuery;
   deliveryHostCheck: ProjectUse;
   repositories: ProjectRef;
@@ -6339,6 +6413,9 @@ export interface Requests {
   graphList: undefined;
   graphDetail: GraphRef;
   graphSave: SaveGraph;
+  graphTemplateEntries: GraphTemplateQuery;
+  graphTemplatePreview: GraphTemplatePlan;
+  graphTemplateAppend: GraphTemplateApply;
   graphPreview: SaveGraph;
   graphPublish: PublishGraph;
   graphVersion: GraphRef;
@@ -6680,6 +6757,7 @@ export interface Responses {
   repoPoll: RepoReceipt;
   repoBrowse: RepoBrowser;
   gitConnect: RepoBrowser;
+  deliveryEnvironmentPreview: GraphEnvironmentPreview;
   repoHistory: RepoHistoryPage;
   deliveryHostCheck: DeliveryHostCheck;
   repositories: RepoPage;
@@ -6793,6 +6871,9 @@ export interface Responses {
   graphList: Array<GraphSummary>;
   graphDetail: GraphRecord;
   graphSave: GraphSummary;
+  graphTemplateEntries: Array<GraphTemplateEntry>;
+  graphTemplatePreview: GraphTemplatePreview;
+  graphTemplateAppend: GraphSummary;
   graphPreview: GraphPreview;
   graphPublish: GraphVersion;
   graphVersion: PublishedGraph;
@@ -7134,6 +7215,7 @@ export const endpoints = {
   repoPoll: { method: "POST", path: "/api/v1/delivery/hooks/poll" }, // RepoReceipt
   repoBrowse: { method: "POST", path: "/api/v1/delivery/repositories/browse" }, // RepoBrowser
   gitConnect: { method: "POST", path: "/api/v1/delivery/repositories/connect" }, // RepoBrowser
+  deliveryEnvironmentPreview: { method: "POST", path: "/api/v1/delivery/environment/preview" }, // GraphEnvironmentPreview
   repoHistory: { method: "POST", path: "/api/v1/delivery/repositories/history" }, // RepoHistoryPage
   deliveryHostCheck: { method: "POST", path: "/api/v1/delivery/host-check" }, // DeliveryHostCheck
   repositories: { method: "POST", path: "/api/v1/delivery/repositories" }, // RepoPage
@@ -7247,6 +7329,9 @@ export const endpoints = {
   graphList: { method: "GET", path: "/api/v1/engine" }, // Array<GraphSummary>
   graphDetail: { method: "POST", path: "/api/v1/engine/detail" }, // GraphRecord
   graphSave: { method: "POST", path: "/api/v1/engine/save" }, // GraphSummary
+  graphTemplateEntries: { method: "POST", path: "/api/v1/engine/templates/entries" }, // Array<GraphTemplateEntry>
+  graphTemplatePreview: { method: "POST", path: "/api/v1/engine/templates/preview" }, // GraphTemplatePreview
+  graphTemplateAppend: { method: "POST", path: "/api/v1/engine/templates/append" }, // GraphSummary
   graphPreview: { method: "POST", path: "/api/v1/engine/preview" }, // GraphPreview
   graphPublish: { method: "POST", path: "/api/v1/engine/publish" }, // GraphVersion
   graphVersion: { method: "POST", path: "/api/v1/engine/version" }, // PublishedGraph
