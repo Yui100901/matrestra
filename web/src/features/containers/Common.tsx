@@ -21,11 +21,12 @@ export function ContainerLogLink({ host, name, label = '查看日志' }: { host:
     { project: host.projectId, target: host.targetId, container: name }} />
 }
 export const status: Record<string, string> = {
-  running: '运行中', created: '已创建', exited: '已退出', paused: '已暂停', restarting: '重启中',
+  removed: '已删除', running: '运行中', created: '已创建', exited: '已退出', paused: '已暂停', restarting: '重启中',
   healthy: '健康', unhealthy: '异常', starting: '启动中', dead: '已终止',
 }
 export const kind: Record<string, string> = {
   registry_copy: '仓库同步', image_distribution: '镜像分发',
+  rename: '重命名容器', remove_container: '删除已停止容器',
   recreate:'重建容器', recover:'恢复旧容器',
   protect_image:'保护镜像', unprotect_image:'解除镜像保护', protect_volume:'保护卷', unprotect_volume:'解除卷保护', remove_volume:'删除空闲卷',
   archive: '保存到服务器目录', create: '创建容器', start: '启动容器', stop: '停止容器', restart: '重启容器',

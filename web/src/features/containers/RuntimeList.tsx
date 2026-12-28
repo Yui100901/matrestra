@@ -11,6 +11,7 @@ import { useAction } from '../../patterns/useAction'
 import { Code, ContainerLogLink, kind, Mounts, runtimeIssue as affected, stamp, status, target } from './Common'
 import s from '../../patterns/Fields.module.css'
 import c from './RuntimeList.module.css'
+import Standalone from './Standalone'
 
 type Props = {
   client: Client; hosts?: ContainerHost[]; inventory: ContainerInventory; control: boolean; canImage:boolean
@@ -81,6 +82,7 @@ export default function RuntimeList({ client, hosts, inventory, control, canImag
         <Config client={client} item={v} hosts={hosts} inventory={inventory} />
         <ContainerLogLink host={host} name={v.name} />
         {control && <ContainerControls item={v} busy={busy} prepare={prepare}/>}
+        {control && canImage && <Standalone client={client} host={host} item={v} review={review} />}
         {capture && <Button disabled={busy} onClick={() => capture(v)}>预览打包</Button>}
       </div>
       <details key={current} className={c.details} open={!!current}>

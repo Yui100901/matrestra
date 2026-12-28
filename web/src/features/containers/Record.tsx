@@ -27,6 +27,7 @@ export const outcomes: Record<string, string> = {
   transfer_occupied: '目标标签已指向其他镜像，本次未允许替换。',
   transfer_present: '目标已包含同一镜像，无需重复写入。',
   image_changed: '镜像或标签已改变，请重新预览。',
+  observed: '本次仅核对现场，已确认目标状态，没有重复执行操作。',
   process_changed: '容器在预览后改变或已不可用，未发出更改指令。请重新读取清单。',
   image_not_recorded: '镜像版本未登记。请核对构建结果、产物定义修订与服务器权限。',
   compose_refused: '服务栈未发布。请核对目标状态、健康检查、端口占用及命名卷归属。',
@@ -50,6 +51,8 @@ const runtimeImpact: Record<string, string> = {
   unprotect_volume:'允许再次发起删除预览，卷数据保持不变。',
   recreate:'原容器改名保留。将把原配置、环境变量和命名卷交给所选镜像。可写层不会复制。服务会短暂中断，卷内写入的变化无法回滚。',
   recover:'将停用替换后的容器并恢复旧容器的名称及原运行状态。两份容器均保留。共用卷不会回滚。',
+  rename: '只更改此容器的名称，不停止容器。按旧名称连接的外部程序可能中断。请核对新旧名称和完整容器编号。',
+  remove_container: '本次仅删除已退出的指定独立容器。可写层将永久丢失，镜像和卷保留。实例重新运行或出现引用时会中止操作。',
   remove_volume:'将永久删除所选卷和其中的全部文件。仅允许没有容器引用、没有管理标签的本地卷，删除后无法撤销。',
   archive: '将镜像归档写入所选服务器的运维文件根目录。不会覆盖已有文件，也不会启动容器。',
   create: '将按所列配置在当前服务器新建容器，使用镜像入口及桥接网络。写入现有卷会影响其中的数据。',
@@ -84,6 +87,7 @@ function Facts({ item: v }: { item: ContainerOperation }) {
       {v.reason && <div>理由与安排　{v.reason}</div>}
       {v.finishedAt > 0 && <div>结束时间　{stamp(v.finishedAt)}</div>}
     </div>
+    {v.kind === 'rename' && <div className={s.note}>原名 {v.originName} → 新名 {v.name}</div>}
     {v.originEngine && <div className={s.note}>来源 · {v.originHost} / {v.originName}
       <Code label="源引擎" value={v.originEngine} />
     </div>}
@@ -205,7 +209,7 @@ export default function RecordView({ client, item: v, back, backLabel, reload, r
   return <Panel title="操作详情" extra={<Button disabled={busy} onClick={back}>{backLabel ?? (v.projectId ? '返回项目记录' : '返回服务器清单')}</Button>}>
     <div className={s.stack}>
       <Facts item={v} />
-      {v.actions.includes('inspect') && <div>只读核对会查询容器状态并更新记录，不会再次部署或恢复。</div>}
+      {v.actions.includes('inspect') && <div>只读核对会查询容器状态并更新记录，不会再次执行原操作。</div>}
       {error && <Alert type="error" showIcon title={error} description="请先刷新状态核对操作记录，避免重复提交。" />}
       {needsInput && <label className={s.field}>{label}<Input.TextArea disabled={busy} aria-label={label} rows={3} value={comment}
         maxLength={500} onChange={e => edit(e.target.value)} placeholder="请填写依据，避免包含敏感信息。" /></label>}
