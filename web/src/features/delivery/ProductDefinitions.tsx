@@ -7,11 +7,15 @@ import { productIssues } from '../../api/productPorts'
 import { useQuery } from '../../patterns/useQuery'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
+import { useNavigation } from '../../patterns/Navigation'
 import { LoadState, Panel } from '../../ui'
 import s from '../../patterns/Fields.module.css'
 
 export default function ProductDefinitions({ client, projectId }: { client: Client; projectId: string }) {
   const { data, error, reload } = useQuery(client, 'deliveryProductDefinitions', { id: projectId })
+  const { params, replaceQuery } = useNavigation()
+  const focus = params.getAll('focusProduct').length === 1 && params.get('project') === projectId ? params.get('focusProduct') : null
+  const items = data?.items.filter(v => !focus || v.product.name === focus)
   const [draft, edit] = useState<ProductDefinition>()
   const [notice, notify] = useState('')
   const action = useAction()
@@ -37,14 +41,18 @@ export default function ProductDefinitions({ client, projectId }: { client: Clie
       {(error || !draft && action.error) && <Alert type="error" title={error || action.error}
         action={<Button onClick={() => { action.clear(); reload() }}>重新读取</Button>} />}
       {!data && !error && <LoadState state="loading" />}
-      {!data?.items.length && data && <div className={s.muted}>登记文件或目录的相对路径后，可以在执行图的构建节点中选用。登记不会执行脚本。</div>}
-      {data?.items.map(v => <div className={s.row} key={v.product.name}>
+      {focus && data && <div className={s.actions}>
+        {!items?.length && <span role="alert">该产物已移除或不可见。</span>}
+        <Button size="small" onClick={() => replaceQuery(q => q.delete('focusProduct'))}>显示全部产物</Button>
+      </div>}
+      {!focus && !data?.items.length && data && <div className={s.muted}>登记文件或目录的相对路径后，可以在执行图的构建节点中选用。登记不会执行脚本。</div>}
+      {items?.map(v => <div className={s.row} key={v.product.name}>
         <div className={s.grow}>
           <strong>{v.product.name}</strong>　<Tag>{v.product.kind === 'directory' ? '目录' : '文件'}</Tag>
           <div className={s.code}>{v.product.path}</div>
           {v.description && <span className={s.muted}>{v.description}</span>}
         </div>
-        {data.canManage && <div className={s.actions}>
+        {data?.canManage && <div className={s.actions}>
           <Button disabled={action.busy} onClick={() => start(v)}>编辑</Button>
           <Popconfirm title={'移除「' + v.product.name + '」的登记？'} description="原有执行图和历史文件都会保留。"
             okText="移除" cancelText="取消" onConfirm={() => apply(v, true)}>

@@ -117,6 +117,19 @@ func serviceReleaseConsole(t *testing.T, tag string) {
 	}
 	publish("部署", deploymentChain(h.target), api.GraphValue{Name: "file", Value: h.file.ID})
 	publish("编译", graphSequence(buildNode(profile, "compile")))
+	for _, name := range []string{"web_dist", "other_dist"} {
+		_, err := h.svc.ApplyProductDefinition(h.actor, api.ProductDefinition{ProjectID: project, Product: api.BuildProduct{Name: name, Kind: "directory", Path: "dist/" + name}})
+		if err != nil {
+			t.Fatal("product", err)
+		}
+	}
+	_, err = h.svc.ApplyProjectService(h.actor, api.ProjectServiceChange{ProjectService: api.ProjectService{
+		ProjectID: project, Name: c.Name, Service: c.Service, Products: []string{"web_dist"},
+		Addresses: []api.ProjectServiceAddress{{Name: "站点", URL: "https://portal.example.test/"}},
+	}})
+	if err != nil {
+		t.Fatal("project service", err)
+	}
 	page, err := h.svc.Overview(h.actor, api.DeliveryOverviewQuery{ProjectID: project, Environment: env})
 	if err != nil || len(page.Builds) != 1 || page.Builds[0].Run == nil || len(page.Deployments) != 2 || page.Deployments[0].Run == nil {
 		t.Fatal("handoff", page, err)

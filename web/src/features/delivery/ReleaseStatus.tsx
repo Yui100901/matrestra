@@ -20,14 +20,14 @@ export function AttemptStatus({ value }: { value: string }) {
   return <Tag color={color}>{states[value] ?? value}</Tag>
 }
 
-export function AttemptLink({ project, item, build }: { project: string; item: DeliveryActivity; build: boolean }) {
+export function AttemptLink({ project, item, build, service }: { project: string; item: DeliveryActivity; build: boolean; service?: string }) {
   if (!item.run) return null
-  return <ProjectLink project={project} panel="chains" label={build ? '定位构建步骤和日志' : '定位部署步骤'}
+  return <ProjectLink project={project} service={service} panel="chains" label={build ? '定位构建步骤和日志' : '定位部署步骤'}
     extra={{ chain: item.run.graphId, version: String(item.run.version), run: item.run.runId, attempt: item.id }} />
 }
 
-export default function ReleaseStatus({ client, project, release }: {
-  client: Client; project: string; release: ServiceRelease
+export default function ReleaseStatus({ client, project, release, service }: {
+  client: Client; project: string; release: ServiceRelease; service: string
 }) {
   const [record, inspect] = useState('')
   const { active, latest } = release
@@ -39,14 +39,14 @@ export default function ReleaseStatus({ client, project, release }: {
         <span className={active.health === 'failed' ? s.problem : s.muted}>{health[active.health]}</span>
         <time dateTime={new Date(active.at).toISOString()}>{new Date(active.at).toLocaleString()}</time>
         {same && <AttemptStatus value={latest.status} />}
-        {same && latest.run ? <AttemptLink project={project} item={latest} build={false} /> :
+        {same && latest.run ? <AttemptLink project={project} service={service} item={latest} build={false} /> :
           <Button type="link" size="small" title={'产物 ' + active.artifactId} onClick={() => inspect(active.id)}>查看部署</Button>}
       </> : <span className={s.muted}>暂无可见的激活记录</span>}
     </div>
     {latest && !same && <div className={s.actions}>
       <span>最近部署尝试</span><AttemptStatus value={latest.status} />
       <time dateTime={new Date(latest.at).toISOString()}>{new Date(latest.at).toLocaleString()}</time>
-      {latest.run ? <AttemptLink project={project} item={latest} build={false} /> :
+      {latest.run ? <AttemptLink project={project} service={service} item={latest} build={false} /> :
         <Button type="link" size="small" onClick={() => inspect(latest.id)}>查看尝试</Button>}
     </div>}
     {!!record && <DeploymentDetail client={client} target={{ projectId: project, id: record }} close={() => inspect('')} />}

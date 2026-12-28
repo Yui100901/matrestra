@@ -1,7 +1,7 @@
 // Run only through TestReleaseConsole/service_release with an isolated host.
 import assert from 'node:assert/strict'
 import { launch } from './runtime.mjs'
-import { api, button, choose, noOverflow } from './live.mjs'
+import { api, button, choose, noOverflow, verifyCopy } from './live.mjs'
 
 const { TEST_RELEASE_URL: url, TEST_RELEASE_LOGIN: password, TEST_RELEASE_PROJECT: project,
   TEST_RELEASE_ENV: env, TEST_RELEASE_ACTIVE: active, TEST_RELEASE_BUILD: build, TEST_RELEASE_DEPLOY: deploy } = process.env
@@ -52,16 +52,35 @@ try {
   await page.getByText('已激活版本 · ' + active.slice(-8), { exact: true }).waitFor()
   await page.getByText('发布时健康检查通过', { exact: true }).waitFor()
   await page.getByText('最近部署尝试', { exact: true }).waitFor()
+  await verifyCopy(page, '复制访问地址 · 站点', 'https://portal.example.test/')
+  await link('部署 · v1').click()
+  await button(page, '关闭面板').waitFor()
+  assert.equal(query().get('view'), 'history')
+  assert.equal(query().get('focusService'), 'verify')
+  assert.equal(query().get('environment'), env)
+  await button(page, '关闭面板').click()
+  await button(page, '显示全部服务').waitFor()
+  await link('web_dist').click()
+  await page.getByText('dist/web_dist', { exact: true }).waitFor()
+  assert.equal(await page.getByText('dist/other_dist', { exact: true }).count(), 0)
+  await button(page, '显示全部产物').click()
+  await page.getByText('dist/other_dist', { exact: true }).waitFor()
+  await link('服务').click()
+  await button(page, '显示全部服务').waitFor()
+  assert.equal(query().get('environment'), env)
   await noOverflow(page)
   await link('定位部署步骤').click()
   await page.getByText('部署前基线', { exact: true }).waitFor()
   await inspect(deploy, 'deploy1')
   await button(page, '关闭详情').click()
   await page.waitForURL(u => !u.searchParams.has('attempt'))
+  await button(page, '关闭面板').click()
+  await button(page, '显示全部服务').waitFor()
+  assert.equal(query().get('focusService'), 'verify')
+  await button(page, '显示全部服务').click()
+  await page.waitForURL(u => !u.searchParams.has('focusService'))
+  assert.equal(query().get('environment'), env)
   assert.deepEqual(errors, [])
-} catch (error) {
-  console.error(await page.locator('body').innerText({ timeout: 2000 }).then(s => s.slice(-1100), () => 'page unavailable'))
-  throw error
 } finally {
   await browser.close()
 }

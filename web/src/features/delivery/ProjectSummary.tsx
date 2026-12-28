@@ -1,9 +1,9 @@
 import { Alert, Button } from 'antd'
 import type { Client } from '../../api/client'
-import { PageLink } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import { LoadState, Panel } from '../../ui'
 import { AttemptLink, AttemptStatus } from './ReleaseStatus'
+import { ProjectLink } from './ProjectLink'
 import s from '../../patterns/Fields.module.css'
 
 export default function ProjectSummary({ client, projectId, environment }: { client: Client; projectId: string; environment?: string }) {
@@ -20,7 +20,7 @@ export default function ProjectSummary({ client, projectId, environment }: { cli
         <time dateTime={new Date(v.at).toISOString()}>{new Date(v.at).toLocaleString()}</time>
       </div>
       {v.run ? <AttemptLink project={projectId} item={v} build={v.key === 'build'} /> :
-        <PageLink to="projects" params={{ project:projectId, tab:'delivery', [v.key]:v.id, ...(environment && { environment }) }}
+        <ProjectLink project={projectId} panel={v.key === 'build' ? 'builds' : 'deploy'} extra={{ [v.key]: v.id }}
           label={'查看' + v.kind + ' · ' + v.id.slice(-6)} />}
     </div>)}
   </Panel>

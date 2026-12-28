@@ -8,8 +8,21 @@ import { compatibleVariables, pinVariables, runVariables } from '../src/features
 import { dockerInputs, imageFromArtifact, imagePlan, withImage } from '../src/features/engine/dockerSteps.ts'
 import { batches, candidates, firstRelease, preferredProduct, runtimeChoices } from '../src/features/delivery/ProjectChainsBatches.ts'
 import { matchingRuns, runEvidence, stepReason } from '../src/features/engine/runEvidence.ts'
-import { deliveryPanel } from '../src/features/projects/projectSections.ts'
+import { deliveryPanel, projectScope } from '../src/features/projects/projectSections.ts'
 import { chainList, initialFilter } from '../src/features/delivery/ProjectChainList.ts'
+
+test('project links preserve only stable context for the same project', () => {
+  const input = new URLSearchParams('project=app&from=scenes&environment=prod&focusService=api_v2&service=edit&run=run&attempt=job')
+  assert.deepEqual(projectScope(input, 'app'), { from: 'scenes', environment: 'prod', focusService: 'api_v2' })
+  assert.deepEqual(projectScope(input, 'other'), {})
+  input.append('focusService', 'other')
+  input.append('environment', 'test')
+  input.set('from', 'https://example.invalid/')
+  assert.deepEqual(projectScope(input, 'app'), {})
+  input.append('project', 'app')
+  input.set('environment', 'prod')
+  assert.deepEqual(projectScope(input, 'app'), {})
+})
 
 test('project chains search revisions and latest activities without mutating source order', () => {
   const a = { id: 'a', name: 'API', latest: 1, revision: 3, publishedRevision: 2, recent: { id: 'RunA', startedAt: 10, status: 'partial' } }

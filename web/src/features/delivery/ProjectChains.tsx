@@ -14,6 +14,7 @@ import { useDraft } from '../../patterns/useDraft'
 import EditorModal from '../../patterns/EditorModal'
 import { Versions } from '../engine/GraphOverview'
 import { chainList, initialFilter } from './ProjectChainList'
+import { projectScope } from '../projects/projectSections'
 import type { Context } from '../account/Workspace'
 import { channels, delay, named, title } from '../engine/model'
 import { hostLabel, hostPin, imageFromArtifact, withImage } from '../engine/dockerSteps'
@@ -225,7 +226,7 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
 
 export default function ProjectChains(props: Props) {
   const { project, client, account, canReadArtifacts } = props
-  const { params, replaceQuery } = useNavigation()
+  const { params, replaceQuery, navigate } = useNavigation()
   const read = account.scoped.includes('engine.read')
   const grants = useRead(client, 'capabilities', account.permissions.includes('engine.create'))
   const create = !!grants.data?.objects.some(o => o.module === 'projects' && o.id === project.id && o.actions.includes('projects.manage'))
@@ -302,6 +303,12 @@ export default function ProjectChains(props: Props) {
     keys.some(key => params.getAll(key).length !== 1 || !/^[A-Z2-7]{26}$/.test(params.get(key)!)))
   const error = invalid ? '执行链或部署目标链接不明确。' : query.error || catalog.error || list.error || links.error
   const resourceError = builds.error || targets.error || repos.error || runtime.error
+  function closeHistory() {
+    if (!pinned && !(history && chain)) { show(undefined); void list.reload(); return }
+    const origin = projectScope(params, project.id)
+    if (!origin.focusService || !canReadArtifacts) { open(''); return }
+    navigate('/console/projects?' + new URLSearchParams({ ...origin, project: project.id, tab: 'delivery', panel: 'services' }), true)
+  }
   function open(next: string, review = false) {
     preflight(review ? next : '')
     start(false)
@@ -397,7 +404,7 @@ export default function ProjectChains(props: Props) {
             <LoadState state="loading" />}
         </EditorModal>}
         {modal?.tab !== 'compare' && (modal || pinned || history && chain) && (record ? <Runs context={props} base={record} tab={modal?.tab ?? 'runs'}
-          close={() => { if (pinned || history && chain) open(''); else { show(undefined); void list.reload() } }} /> : <LoadState state="loading" />)}
+          close={closeHistory} /> : <LoadState state="loading" />)}
       </>}
     </div>
   </ProjectScope.Provider>

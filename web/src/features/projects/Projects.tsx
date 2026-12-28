@@ -16,7 +16,7 @@ import NameEditor from '../../patterns/NameEditor'
 import NextStep from '../../patterns/NextStep'
 import CopyableID from '../../patterns/CopyableID'
 import type { Context } from '../account/Workspace'
-import { deliveryPanel, mainSection } from './projectSections'
+import { deliveryPanel, mainSection, projectScope } from './projectSections'
 import { VariableScope } from './VariableScope'
 import ProjectCollection from './ProjectCollection'
 import ProjectEditor from './ProjectEditor'
@@ -107,10 +107,12 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
   const active = panel === 'artifacts' && params.has('artifact') ? 'chains' : mainSection(panel || tab)
   function address(next: string, value: string) {
     const q = new URLSearchParams({ project: pinned ?? '' })
+    const scope = projectScope(params, pinned ?? undefined)
     if (!sections.includes(next)) { q.set('panel', next); next = 'delivery' }
     q.set('tab', next)
     if (value) q.set('environment', value)
-    if (back) q.set('from', back.id)
+    if (scope.from) q.set('from', scope.from)
+    if (scope.focusService) q.set('focusService', scope.focusService)
     return q
   }
   function switchTo(next: string, value = env, adding = false) {
