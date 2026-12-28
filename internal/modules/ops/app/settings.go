@@ -230,7 +230,7 @@ func (s *Service) settings(ctx context.Context, tx *sql.Tx, a access.Subject, id
 
 func (s *Service) Settings(ctx context.Context, in api.NodeRef) (api.OpsSettings, error) {
 	var out api.OpsSettings
-	err := s.Run(ctx, "ops.settings_read", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "ops.settings_read", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		var err error
 		out, err = s.settings(ctx, tx, a, in.ID)
 		return err

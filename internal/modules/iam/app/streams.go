@@ -60,7 +60,7 @@ func (s *Service) ObjectStamp(ctx context.Context, tx *sql.Tx, space, member, ki
 	if tx == nil || (kind != "person" && kind != "application") {
 		return "", ErrDenied
 	}
-	if err := s.bus.RequireSpace(ctx, tx, space); err != nil {
+	if err := s.requireDispatchSpace(ctx, tx, space); err != nil {
 		return "", err
 	}
 	a, err := liveMember(ctx, tx, space, member)
@@ -132,7 +132,7 @@ func (s *Service) GrantLookup(ctx context.Context, tx *sql.Tx, record access.Sub
 	if tx == nil || record.Person == "" || record.MemberRevision < 1 {
 		return nil, ErrDenied
 	}
-	if err := s.bus.RequireSpace(ctx, tx, record.Space); err != nil {
+	if err := s.requireDispatchSpace(ctx, tx, record.Space); err != nil {
 		return nil, err
 	}
 	a, err := liveMember(ctx, tx, record.Space, record.Member)

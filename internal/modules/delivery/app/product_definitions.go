@@ -15,7 +15,7 @@ import (
 
 func (s *Service) ProductDefinitions(ctx context.Context, in api.ProjectRef) (api.ProductDefinitions, error) {
 	out := api.ProductDefinitions{Items: []api.ProductDefinition{}}
-	err := s.Run(ctx, "delivery.artifacts", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "delivery.artifacts", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if _, err := s.authorize(ctx, tx, a, in.ID, "delivery.artifacts"); err != nil {
 			return err
 		}

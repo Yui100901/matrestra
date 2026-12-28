@@ -91,7 +91,7 @@ func (s *Service) visibleBuild(ctx context.Context, tx *sql.Tx, a access.Subject
 // bindings, run data or a distinction between missing and invisible pins.
 func (s *Service) BuildProducts(ctx context.Context, q api.BuildProductQuery) ([]api.BuildProductSet, error) {
 	out := []api.BuildProductSet{}
-	err := s.Run(ctx, "delivery.builds", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "delivery.builds", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if len(q.Profiles) > 256 {
 			return access.ErrInvalid
 		}

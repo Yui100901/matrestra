@@ -122,7 +122,7 @@ func load(ctx context.Context, tx *sql.Tx, space string, n api.Node, now int64) 
 
 func (s *Service) List(ctx context.Context) ([]api.Device, error) {
 	out := []api.Device{}
-	err := s.Run(ctx, "identity.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "identity.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		allow, err := s.ScopeFilter(ctx, tx, "identity.read")
 		if err != nil {
 			return err

@@ -228,7 +228,7 @@ func (s *Service) persist(ctx context.Context, tx *sql.Tx, x *execution) error {
 
 func (s *Service) History(ctx context.Context, ref api.GraphRef) ([]api.GraphRun, error) {
 	out := []api.GraphRun{}
-	err := s.Run(ctx, "engine.history", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "engine.history", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if err := s.Demand(ctx, tx, "engine.read", contract.Scope(ref.ID)); err != nil {
 			return err
 		}
@@ -252,7 +252,7 @@ func (s *Service) History(ctx context.Context, ref api.GraphRef) ([]api.GraphRun
 
 func (s *Service) Progress(ctx context.Context, ref api.RunRef) (api.RunDetail, error) {
 	var out api.RunDetail
-	err := s.Run(ctx, "engine.progress", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "engine.progress", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		x, err := load(ctx, tx, a.Space, ref.ID)
 		if err != nil {
 			return err

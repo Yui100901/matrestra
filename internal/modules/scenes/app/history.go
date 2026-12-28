@@ -57,7 +57,7 @@ func (s *Service) visible(ctx context.Context, tx *sql.Tx, r *invocation) (api.S
 
 func (s *Service) Get(ctx context.Context, in api.RunRef) (api.SceneInvocation, error) {
 	var out api.SceneInvocation
-	err := s.Run(ctx, "scenes.get", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "scenes.get", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		r, err := loadRun(ctx, tx, a.Space, in.ID)
 		if err != nil {
 			return err
@@ -93,7 +93,7 @@ func (s *Service) refresh(ctx context.Context, tx *sql.Tx, r *invocation) error 
 
 func (s *Service) History(ctx context.Context, q api.SceneHistory) (api.ScenePage, error) {
 	out := api.ScenePage{Items: []api.SceneInvocation{}}
-	err := s.Run(ctx, "scenes.history", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "scenes.history", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		inst, err := loadInstance(ctx, tx, a.Space, q.InstanceID)
 		if err != nil {
 			return err

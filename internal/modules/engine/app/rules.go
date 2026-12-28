@@ -44,7 +44,7 @@ func readRule(ctx context.Context, tx *sql.Tx, space, id string) (rule, error) {
 
 func (s *Service) Rules(ctx context.Context, ref api.GraphRef) (api.GraphRules, error) {
 	out := api.GraphRules{Rules: []api.GraphRule{}, History: []api.RuleLog{}}
-	err := s.Run(ctx, "engine.rules", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "engine.rules", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if err := s.Demand(ctx, tx, "engine.read", contract.Scope(ref.ID)); err != nil {
 			return err
 		}

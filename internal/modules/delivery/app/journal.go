@@ -116,7 +116,7 @@ func (s *Service) journal(ctx context.Context, tx *sql.Tx, d *deployment, actor 
 
 func (s *Service) Deployments(ctx context.Context, in api.DeploymentQuery) (api.DeploymentPage, error) {
 	out := api.DeploymentPage{Items: []api.Deployment{}}
-	err := s.Run(ctx, "delivery.history", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "delivery.history", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if in.Offset < 0 {
 			return access.ErrInvalid
 		}

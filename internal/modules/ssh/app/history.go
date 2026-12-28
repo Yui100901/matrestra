@@ -50,7 +50,7 @@ func historyDetails(sample *api.SSHServerSample, extra metrics.Resources) resour
 
 func (s *Service) History(ctx context.Context, in api.SSHHistoryRequest) (api.SSHHistory, error) {
 	var out api.SSHHistory
-	err := s.Run(ctx, "ssh.history", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "ssh.history", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if !slices.Contains([]int{0, 1, 6, 24}, in.Hours) || in.Until < 0 || in.Until > 253402300799999 || len(in.Mount) > 512 ||
 			in.Mount != "" && !strings.HasPrefix(in.Mount, "/") || len(in.Interface) > 15 ||
 			strings.IndexFunc(in.Mount+in.Interface, unicode.IsControl) >= 0 {

@@ -223,7 +223,7 @@ func (s *Incidents) project(ctx context.Context, tx *sql.Tx, a access.Subject, e
 
 func (s *Incidents) Detail(ctx context.Context, ref api.ServiceIncidentRef) (api.ServiceIncidentCase, error) {
 	var out api.ServiceIncidentCase
-	err := s.Run(ctx, "services.incident_detail", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "services.incident_detail", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		e, err := s.episode(ctx, tx, a, ref)
 		if err != nil {
 			return err

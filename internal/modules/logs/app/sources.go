@@ -162,7 +162,7 @@ func (s *Service) collectible(ctx context.Context, tx *sql.Tx, c Collection) err
 
 func (s *Service) List(ctx context.Context) (api.LogSources, error) {
 	out := api.LogSources{Items: []api.LogSummary{}, Kinds: []string{}}
-	err := s.Run(ctx, "logs.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "logs.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		allow, err := s.ScopeFilter(ctx, tx, "logs.read")
 		if err != nil {
 			return err

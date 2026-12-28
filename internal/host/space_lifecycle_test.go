@@ -9,6 +9,7 @@ import (
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/iam/app"
 	"github.com/Yui100901/matrestra/internal/modules/iam/domain"
+	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/lifecycle"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
@@ -110,6 +111,25 @@ func TestSpaceLifecycleReceiptAndIndependentAdmissions(t *testing.T) {
 	}
 	if _, err := h.Start(a, "notes"); !errors.Is(err, work.ErrUnavailable) {
 		t.Fatal(err)
+	}
+	var readCtx context.Context
+	var reader access.Subject
+	if err := h.s.LocalRead(wa, "notes.read", "notes.read", func(ctx context.Context, tx *sql.Tx, actor access.Subject) error {
+		readCtx, reader = ctx, actor
+		if err := h.s.BackgroundSpace(ctx, tx, actor, "notes.read"); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE memberships SET enabled=enabled WHERE id=?", actor.Member); err == nil {
+			t.Fatal("local reader could write")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.db.Write(readCtx, func(ctx context.Context, tx *sql.Tx) error {
+		return h.s.BackgroundSpace(ctx, tx, reader, "notes.read")
+	}); !errors.Is(err, work.ErrUnavailable) {
+		t.Fatal("reader exemption survived transaction", err)
 	}
 	if _, err := h.s.AddMember(wa, api.AddMember{Handle: "blocked", Kind: "device", DisplayName: "停写"}); !errors.Is(err, work.ErrUnavailable) {
 		t.Fatal(err)
