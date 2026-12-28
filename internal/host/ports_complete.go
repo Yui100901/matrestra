@@ -4,6 +4,7 @@ package host
 
 import (
 	assistant "github.com/Yui100901/matrestra/internal/modules/ai/app"
+	containers "github.com/Yui100901/matrestra/internal/modules/containers/app"
 	delivery "github.com/Yui100901/matrestra/internal/modules/delivery/app"
 	graphs "github.com/Yui100901/matrestra/internal/modules/engine/app"
 	events "github.com/Yui100901/matrestra/internal/modules/events/app"
@@ -14,13 +15,14 @@ import (
 )
 
 type featurePorts struct {
-	events   *events.Service
-	services *services.Service
-	delivery *delivery.Service
-	scenes   *scenes.Service
-	engine   *graphs.Service
-	logs     *logs.Service
-	ops      *ops.Service
+	containers *containers.Service
+	events     *events.Service
+	services   *services.Service
+	delivery   *delivery.Service
+	scenes     *scenes.Service
+	engine     *graphs.Service
+	logs       *logs.Service
+	ops        *ops.Service
 }
 
 func (p *featurePorts) shareOps(s *ops.Service) { p.ops = s }

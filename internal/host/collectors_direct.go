@@ -7,4 +7,6 @@ import (
 	services "github.com/Yui100901/matrestra/internal/modules/services/app"
 )
 
-func attachCollectors(context.Context, *services.Service, startup) error { return nil }
+func attachCollectors(context.Context, *services.Service, *services.Incidents, startup) error {
+	return nil
+}
