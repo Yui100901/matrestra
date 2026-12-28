@@ -113,13 +113,26 @@ func (r *registry) liveTimeline(sources map[string]Collection, in api.LogTimelin
 	}
 }
 
+type timelineStream struct {
+	rows   *sql.Rows
+	point  api.LogTimelinePoint
+	expiry int64
+	sealed []byte
+}
+
+func (v *timelineStream) advance() (bool, error) {
+	if !v.rows.Next() {
+		return false, v.rows.Err()
+	}
+	return true, v.rows.Scan(&v.point.Sequence, &v.point.At, &v.expiry, &v.sealed)
+}
+
 // Scan more than one page only to skip non-matching encrypted text. The
 // cursor follows the last checked row even when no line matched this page.
 func (s *Service) retainedTimeline(ctx context.Context, tx *sql.Tx, space string, sources map[string]Collection, in api.LogTimelineQuery, out *api.LogTimelinePage) error {
 	const scanLimit = 640
-	// One ordered index scan per source lets SQLite merge already-sorted
-	// streams. Joining all rows with json_each would sort even years of
-	// history before the LIMIT. Only the number of streams affects the SQL.
+	// Keep one head per authorized source. Each static query walks the time
+	// index in order, without sorting or materializing the entire history.
 	end := in.Until
 	if end == 0 {
 		end = math.MaxInt64
@@ -129,39 +142,44 @@ func (s *Service) retainedTimeline(ctx context.Context, tx *sql.Tx, space string
 		before = *in.Before
 		end = min(end, before.At)
 	}
-	args := []any{space, s.Bus.Now().UnixMilli(), in.From, end, before.Sequence, before.At, before.SourceID}
-	const stream = `SELECT source_id,sequence,event_at,expires_at,sealed FROM log_history
- WHERE space_id=?1 AND expires_at>?2 AND event_at BETWEEN ?3 AND ?4
- AND (?5=0 OR (event_at,source_id,sequence)<(?6,?7,?5))
- AND source_id=? AND revision=?`
-	parts := make([]string, len(in.Sources))
-	for i, ref := range in.Sources {
-		parts[i] = stream
-		args = append(args, ref.ID, ref.Revision)
+	now := s.Bus.Now().UnixMilli()
+	streams := make([]timelineStream, 0, len(in.Sources))
+	for _, ref := range in.Sources {
+		rows, err := tx.QueryContext(ctx, `SELECT sequence,event_at,expires_at,sealed FROM log_history
+ WHERE space_id=?1 AND source_id=?2 AND revision=?3 AND expires_at>?4 AND event_at BETWEEN ?5 AND ?6
+ AND (?7=0 OR (event_at,source_id,sequence)<(?8,?9,?7))
+ ORDER BY event_at DESC,sequence DESC LIMIT ?10`,
+			space, ref.ID, ref.Revision, now, in.From, end, before.Sequence, before.At, before.SourceID, scanLimit+1)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		v := timelineStream{rows: rows, point: api.LogTimelinePoint{SourceID: ref.ID}}
+		if ok, err := v.advance(); err != nil {
+			return err
+		} else if ok {
+			streams = append(streams, v)
+		}
 	}
-	args = append(args, scanLimit+1)
-	rows, err := tx.QueryContext(ctx, strings.Join(parts, " UNION ALL ")+
-		" ORDER BY event_at DESC,source_id DESC,sequence DESC LIMIT ?", args...)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
 	var last api.LogTimelinePoint
-	for n := 0; rows.Next(); n++ {
+	for n := 0; len(streams) > 0; n++ {
 		if n == scanLimit || len(out.Items) == pageSize {
 			out.Before = &last
 			break
 		}
-		var expiry int64
-		var sealed []byte
-		if err = rows.Scan(&last.SourceID, &last.Sequence, &last.At, &expiry, &sealed); err != nil {
-			return err
+		newest := 0
+		for i := 1; i < len(streams); i++ {
+			if comparePoint(streams[i].point, streams[newest].point) > 0 {
+				newest = i
+			}
 		}
+		v := &streams[newest]
+		last = v.point
 		c, ok := sources[last.SourceID]
 		if !ok {
 			return access.ErrDenied
 		}
-		raw, err := s.history.Open(nil, nil, sealed, historyBinding(c, "line", last.Sequence, last.At, expiry))
+		raw, err := s.history.Open(nil, nil, v.sealed, historyBinding(c, "line", last.Sequence, last.At, v.expiry))
 		var line api.LogLine
 		if err != nil || json.Unmarshal(raw, &line) != nil || line.Sequence != last.Sequence || line.At != last.At {
 			return access.ErrDenied
@@ -169,6 +187,11 @@ func (s *Service) retainedTimeline(ctx context.Context, tx *sql.Tx, space string
 		if matchesHistory(line, in.Level, in.Filter) {
 			out.Items = append(out.Items, api.LogTimelineItem{SourceID: last.SourceID, LogLine: line})
 		}
+		if more, err := v.advance(); err != nil {
+			return err
+		} else if !more {
+			streams = slices.Delete(streams, newest, newest+1)
+		}
 	}
-	return rows.Err()
+	return nil
 }

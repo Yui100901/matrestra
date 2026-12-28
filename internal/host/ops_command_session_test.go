@@ -61,6 +61,8 @@ func TestOpsCommandSessionAuthorizationCursorAndStop(t *testing.T) {
 	}
 	if v, err := read(0); err != nil || len(v.Targets) != 2 || v.Session != id || len(v.Echo) != 0 {
 		t.Fatal(v, err)
+	} else if len(v.Busy) != 2 || v.Busy[0].Node != "a" || v.Busy[1].Node != "b" || v.Busy[0].Run != id || v.Busy[1].Run != id {
+		t.Fatal("reservations must follow the original target order", v.Busy)
 	}
 	original := s.Invoke
 	s.Invoke = func(ctx context.Context, c op.Call, guard op.Guard) (api.OpsResult, error) {

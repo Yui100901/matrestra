@@ -138,6 +138,27 @@ func TestLogTimeline(t *testing.T) {
 	if calls != 3 {
 		t.Fatal("timeline connected to provider", calls)
 	}
+	// Six streams have 672 lines. The oldest match in each source falls
+	// beyond the 640-row scan limit. Resume from an empty page, including
+	// ties in the middle of a timestamp, even if the source order changes.
+	large := q
+	large.History, large.Filter = true, "line 0"
+	large.Sources = append(large.Sources, add("server3"), add("server4"), add("server5"), add("server6"))
+	page, err := s.Timeline(owner, large)
+	if err != nil || len(page.Items) != 0 || page.Before == nil {
+		t.Fatal("missing scan cursor", page.Before, len(page.Items), err)
+	}
+	large.Before = page.Before
+	large.Sources[0], large.Sources[5] = large.Sources[5], large.Sources[0]
+	page, err = s.Timeline(owner, large)
+	if err != nil || len(page.Items) != len(large.Sources) || page.Before != nil {
+		t.Fatal("resume filtered timeline", page.Before, len(page.Items), err)
+	}
+	for i, line := range page.Items {
+		if line.Text != "line 0" || line.Sequence != 1 || i > 0 && page.Items[i-1].SourceID <= line.SourceID {
+			t.Fatal("wrong source order or duplicate after cursor", i)
+		}
+	}
 	if err := h.s.Withdraw(h.admin, withdraw(grant)); err != nil {
 		t.Fatal(err)
 	}

@@ -84,11 +84,11 @@ func startSession(r *run) {
 // reserved by one. Inspect all rounds, even ones outside the history window.
 // An unknown receipt or a paused plan still requires an explicit decision.
 func sessionReservations(ctx context.Context, tx *sql.Tx, actor access.Subject, session, skip string) ([]api.OpsSessionBusy, string, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT r.id, r.status, json_extract(v.value,'$.node'), json_extract(v.value,'$.status')
- FROM ops_runs r JOIN json_each(CAST(r.snapshot AS TEXT),'$.Results') v
- WHERE r.space_id=? AND r.member=? AND r.id<>? AND r.status IN ('running','review','paused')
- AND json_extract(CAST(r.snapshot AS TEXT),'$.Summary.session')=?
- ORDER BY r.started_at,r.id,v.key`, actor.Space, actor.Member, skip, session)
+	rows, err := tx.QueryContext(ctx, `SELECT id,status,json_extract(CAST(snapshot AS TEXT),'$.Results')
+ FROM ops_runs
+ WHERE space_id=? AND member=? AND id<>? AND status IN ('running','review','paused')
+ AND json_extract(CAST(snapshot AS TEXT),'$.Summary.session')=?
+ ORDER BY started_at,id`, actor.Space, actor.Member, skip, session)
 	if err != nil {
 		return nil, "", err
 	}
@@ -96,17 +96,27 @@ func sessionReservations(ctx context.Context, tx *sql.Tx, actor access.Subject, 
 	var busy []api.OpsSessionBusy
 	var hold string
 	for rows.Next() {
-		var id, status, node, state string
-		if err := rows.Scan(&id, &status, &node, &state); err != nil {
+		var id, status string
+		var raw []byte
+		if err := rows.Scan(&id, &status, &raw); err != nil {
 			return nil, "", err
 		}
-		if status != "running" || state == "unknown" {
-			hold = id
+		var results []struct{ Node, Status string }
+		if err := json.Unmarshal(raw, &results); err != nil {
+			return nil, "", err
 		}
-		// A failed target might belong to a retry that has just been
-		// enqueued. Only release a definitive success or a confirmed stop.
-		if state != "success" && state != "stopped" {
-			busy = append(busy, api.OpsSessionBusy{Node: node, Run: id})
+		for _, result := range results {
+			if result.Node == "" || result.Status == "" {
+				return nil, "", access.ErrConflict
+			}
+			if status != "running" || result.Status == "unknown" {
+				hold = id
+			}
+			// A failed target might belong to a retry that has just been
+			// enqueued. Only release a definitive success or a confirmed stop.
+			if result.Status != "success" && result.Status != "stopped" {
+				busy = append(busy, api.OpsSessionBusy{Node: result.Node, Run: id})
+			}
 		}
 	}
 	return busy, hold, rows.Err()
