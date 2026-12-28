@@ -28,6 +28,17 @@ func (m Measurement) Matches(a api.Artifact) bool {
 // end-of-stream or continues with the next declared product. An optional
 // sink receives only a single executable's body, never the frame bytes.
 func Inspect(r io.Reader, kind string, sink io.Writer) (Measurement, error) {
+	return inspect(r, kind, sink, nil)
+}
+
+// InspectDirectory authenticates the complete tree, including entries the
+// visitor chooses to skip. Consumers must wait for a successful result and
+// verify the measurement before publishing any data derived from the tree.
+func InspectDirectory(r io.Reader, visit func(Entry, io.Reader) error) (Measurement, error) {
+	return inspect(r, "directory", nil, visit)
+}
+
+func inspect(r io.Reader, kind string, sink io.Writer, visit func(Entry, io.Reader) error) (Measurement, error) {
 	var m Measurement
 	if kind != "file" && kind != "directory" || sink != nil && kind != "file" {
 		return m, ErrFrame
@@ -53,6 +64,9 @@ func Inspect(r io.Reader, kind string, sink io.Writer) (Measurement, error) {
 		if e.Directory {
 			dirs[e.Path] = true
 			fmt.Fprintf(tree, "D\x00%s\x00", e.Path)
+			if visit != nil {
+				return visit(e, body)
+			}
 			return nil
 		}
 		if e.Size > math.MaxInt64-m.Bytes {
@@ -64,11 +78,19 @@ func Inspect(r io.Reader, kind string, sink io.Writer) (Measurement, error) {
 		if sink != nil {
 			dst = io.MultiWriter(h, sink)
 		}
-		n, err := io.CopyBuffer(dst, body, buf)
+		entry := &io.LimitedReader{R: body, N: e.Size}
+		if visit != nil {
+			entry.R = io.TeeReader(body, dst)
+			if err := visit(e, entry); err != nil {
+				return err
+			}
+			dst = io.Discard
+		}
+		_, err := io.CopyBuffer(dst, entry, buf)
 		if err != nil {
 			return err
 		}
-		if n != e.Size {
+		if entry.N != 0 {
 			return ErrFrame
 		}
 		if kind == "file" {

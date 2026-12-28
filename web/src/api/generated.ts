@@ -136,6 +136,14 @@ export interface ComposeRelease {
   previous?: string;
   services: Array<ComposeStatus>;
 }
+export interface DockerfileReceipt {
+  context: string;
+  dockerfile: string;
+  contextDigest: string;
+  fileDigest: string;
+  entries: number;
+  log: Array<string>;
+}
 export interface ImageTransferReceipt {
   source: ContainerTarget;
   sourceRepository: string;
@@ -176,6 +184,7 @@ export interface ContainerOperation {
   projectId: string;
   id: string;
   revision: number;
+  dockerfile?: DockerfileReceipt | null;
   transfer?: ImageTransferReceipt | null;
   batchId?: string;
   recreation?: ContainerRecreation | null;
@@ -1102,7 +1111,14 @@ export interface DeliverySettingsChange {
   host?: DeliveryHostInput | null;
   remove?: boolean;
 }
+export interface DeliveryRun {
+  graphId: string;
+  runId: string;
+  version: number;
+}
 export interface DeliveryActivity {
+  name?: string;
+  run?: DeliveryRun | null;
   id: string;
   status: string;
   at: number;
@@ -1116,6 +1132,7 @@ export interface DeliveryOverview {
 }
 export interface DeliveryOverviewQuery {
   projectId: string;
+  environment?: string;
   accessOnly: boolean;
 }
 export interface DeliveryCheck {
@@ -1403,6 +1420,18 @@ export interface ProtectionPin {
   copyId: string;
   pinned: boolean;
 }
+export interface ActivatedRelease {
+  id: string;
+  artifactId: string;
+  at: number;
+  health: string;
+}
+export interface ServiceRelease {
+  targetId: string;
+  revision: number;
+  active?: ActivatedRelease | null;
+  latest?: DeliveryActivity | null;
+}
 export interface DeployTarget {
   remove?: boolean;
   id: string;
@@ -1419,12 +1448,18 @@ export interface DeployTarget {
   probe: boolean;
 }
 export interface TargetPage {
+  releases?: Array<ServiceRelease>;
   services: Array<ProjectService>;
   targets: Array<DeployTarget>;
   canConfigure: boolean;
   canExecute: boolean;
   canDeploy: boolean;
   canReconcile: boolean;
+}
+export interface DeployTargetsQuery {
+  id: string;
+  releases?: boolean;
+  environment?: string;
 }
 export interface ExternalJob {
   projectId: string;
@@ -2577,6 +2612,7 @@ export interface ServiceObservation {
   expiresAt: number;
 }
 export interface ServiceAddressSummary {
+  matchIndex?: number | null;
   id: string;
   label: string;
   source: string;
@@ -2603,7 +2639,8 @@ export interface ServicesPage {
   sources: Array<string>;
 }
 export interface ServiceAddressFilter {
-  target: string;
+  target?: string;
+  targets?: Array<string>;
 }
 export interface ServiceNetworks {
   revision: number;
@@ -3503,13 +3540,17 @@ export interface GraphHistoryFilter {
   parent?: string;
 }
 export interface GraphServiceLink {
+  targetId?: string;
+  name?: string;
+  version?: number;
   graphId: string;
   draft: boolean;
   published: boolean;
 }
 export interface GraphServiceQuery {
   projectId: string;
-  targetId: string;
+  targetId?: string;
+  targetIds?: Array<string>;
 }
 export interface GraphTaskQuery {
   state: string;
@@ -5974,7 +6015,7 @@ export interface Requests {
   protectionSave: ProtectionConfig;
   protectionStart: ProtectionCommand;
   protectionPin: ProtectionPin;
-  deployTargets: ProjectRef;
+  deployTargets: DeployTargetsQuery;
   externalJobs: ExternalJobScope;
   externalJobPreview: ExternalJobDraft;
   externalJobHistory: ExternalJobRef;

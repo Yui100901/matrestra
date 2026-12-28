@@ -109,7 +109,7 @@ var Endpoints = []Endpoint{
 	{"protectionSave", "POST", "/api/v1/delivery/protection/save", ProtectionConfig{}, ProtectionConfig{}},
 	{"protectionStart", "POST", "/api/v1/delivery/protection/start", ProtectionJob{}, ProtectionCommand{}},
 	{"protectionPin", "POST", "/api/v1/delivery/protection/pin", ProtectionCopy{}, ProtectionPin{}},
-	{"deployTargets", "POST", "/api/v1/delivery/targets", TargetPage{}, ProjectRef{}},
+	{"deployTargets", "POST", "/api/v1/delivery/targets", TargetPage{}, DeployTargetsQuery{}},
 	{"externalJobs", "POST", "/api/v1/delivery/external-jobs", ExternalJobPage{}, ExternalJobScope{}},
 	{"externalJobPreview", "POST", "/api/v1/delivery/external-jobs/preview", ExternalJobTimes{}, ExternalJobDraft{}},
 	{"externalJobHistory", "POST", "/api/v1/delivery/external-jobs/history", ExternalJobHistory{}, ExternalJobRef{}},

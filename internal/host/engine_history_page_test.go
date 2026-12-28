@@ -80,6 +80,21 @@ func TestGraphServiceLinks(t *testing.T) {
 	if err != nil || len(links) != 1 || links[0].GraphID != v.ID || !links[0].Draft || links[0].Published {
 		t.Fatal("constant target", links, err)
 	}
+	batch := api.GraphServiceQuery{ProjectID: project.ProjectID, TargetIDs: []string{"other", "target"}}
+	if links, err := s.ServiceLinks(editor, batch); err != nil || len(links) != 1 || links[0].TargetID != "target" || links[0].Name != save.Name || links[0].Version != 0 || !links[0].Draft {
+		t.Fatal("editor suggestion", links, err)
+	}
+	if links, err := s.ServiceLinks(viewer, batch); err != nil || len(links) != 0 {
+		t.Fatal("draft suggestion for reader", links, err)
+	}
+	if links, err := s.ServiceLinks(hidden, batch); !errors.Is(err, access.ErrDenied) || len(links) != 0 {
+		t.Fatal("hidden project", links, err)
+	}
+	for _, bad := range []api.GraphServiceQuery{{ProjectID: project.ProjectID}, {ProjectID: project.ProjectID, TargetID: "target", TargetIDs: batch.TargetIDs}, {ProjectID: project.ProjectID, TargetIDs: []string{"target", "target"}}, {ProjectID: project.ProjectID, TargetIDs: []string{"target@7"}}} {
+		if _, err := s.ServiceLinks(viewer, bad); !errors.Is(err, access.ErrInvalid) {
+			t.Fatal("invalid graph query", err)
+		}
+	}
 	d.Nodes[0].Parameters = []api.GraphPort{{Name: "choice", Kind: "text", Default: &pin}}
 	d.Nodes[1].Inputs = []api.GraphInput{{Name: "target", From: "entry", Port: "choice"}}
 	if _, err = s.Save(editor, api.SaveGraph{ID: v.ID, Revision: v.Revision, Name: "optional", Draft: d}); err != nil {

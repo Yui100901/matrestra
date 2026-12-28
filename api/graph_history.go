@@ -17,11 +17,17 @@ type GraphHistoryPage struct {
 }
 
 type GraphServiceQuery struct {
-	ProjectID string `json:"projectId"`
-	TargetID  string `json:"targetId"`
+	ProjectID string   `json:"projectId"`
+	TargetID  string   `json:"targetId,omitempty"`
+	TargetIDs []string `json:"targetIds,omitempty"`
 }
 
 type GraphServiceLink struct {
+	// Batch results identify only the supplied targets. Version and name
+	// describe the published definition, or an editable draft if unpublished.
+	TargetID  string `json:"targetId,omitempty"`
+	Name      string `json:"name,omitempty"`
+	Version   int64  `json:"version,omitempty"`
 	GraphID   string `json:"graphId"`
 	Draft     bool   `json:"draft"`
 	Published bool   `json:"published"`

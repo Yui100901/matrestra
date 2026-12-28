@@ -3,7 +3,7 @@ import { Button, Select, Tag } from 'antd'
 import type { GraphDraft, GraphNode, GraphRecord, GraphRun, RunDetail } from '../../api/generated'
 import type { Client } from '../../api/client'
 import { portName } from '../../api/productPorts'
-import { PageLink } from '../../patterns/Navigation'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { runStatus } from '../../patterns/runStatus'
 import { useQuery } from '../../patterns/useQuery'
 import type { ChainScope } from './ProjectScope'
@@ -67,7 +67,10 @@ export default function ProjectRunSteps({ client, project, detail, base, draft }
   client: Client; project: ChainScope; detail: RunDetail; base: GraphRecord; draft?: GraphDraft
 }) {
   const [map, display] = useState(false)
-  const [selection, choose] = useState<string>()
+  const { params } = useNavigation()
+  const requested = params.get('run') === detail.run.id ? params.get('attempt') : null
+  const attempt = requested ? detail.attempts.find(a => a.operation === requested) : undefined
+  const [selection, choose] = useState<string | undefined>(attempt?.node)
   const [failures, only] = useState(false)
   const states = new Map(detail.steps.map(v => [v.node, v.status]))
   const affected = detail.steps.filter(v => abnormal.has(v.status))
@@ -86,6 +89,9 @@ export default function ProjectRunSteps({ client, project, detail, base, draft }
   }
   function focus(id?: string) { only(false); choose(id) }
   return <section className={s.stack} aria-label="运行步骤">
+    {requested && (!attempt || !states.has(attempt.node)) && <div role="alert" className={s.problem}>
+      本次运行没有对应的执行尝试，请核对运行和步骤。
+    </div>}
     {[...children].map(id => <ChildRuns key={id} client={client} graph={id} project={project} parent={detail.run.id} />)}
     <div className={s.actions}>
       <strong className={s.grow}>节点执行 · 成功 {detail.steps.filter(v => v.status === 'success').length} / {detail.steps.length}</strong>
@@ -124,7 +130,8 @@ export default function ProjectRunSteps({ client, project, detail, base, draft }
         <div className={s.actions}>
           {(build || deploy) && attempts.map(a => project.renderAttempt(a, detail.run.id, build))}
           {image && attempts.map(a => <PageLink key={a.operation} to="images"
-            params={{ project: project.id, operation: a.operation, view: 'records' }} label={'镜像操作 · 第 ' + a.iteration + ' 次'} newTab />)}
+            params={{ project: project.id, operation: a.operation, view: 'records' }}
+            label={(step?.type === 'containers.dockerfile' ? 'Dockerfile 构建日志' : '镜像操作') + ' · 第 ' + a.iteration + ' 次'} newTab />)}
           {abnormal.has(v.status) && (build || deploy) && <PageLink to="projects" params={{ project: project.id, tab: 'delivery', panel: build ? 'repos' : 'services' }}
             label={build ? '核对项目仓库' : '核对部署服务'} newTab />}
           {base.draft.nodes?.some(n => n.id === v.node && n.type === step?.type) &&

@@ -35,6 +35,8 @@ export const outcomes: Record<string, string> = {
   postcheck_failed: '完成时的授权核验未通过，请核对现场。',
   export_failed: '未生成可用的导出包，请核对固定摘要和镜像大小。',
   lost_receipt: '未取得可信的完成回执，操作可能已部分生效。请先核对目标，避免重复写入。',
+  build_preparation_failed: '未提交构建，请检查原件、上下文和服务器授权。',
+  build_failed: '引擎报告构建失败。请检查构建日志。',
 }
 const needsComment = (action: string) => action === 'abandon'
 const runtimeImpact: Record<string, string> = {
@@ -92,6 +94,17 @@ function Facts({ item: v }: { item: ContainerOperation }) {
       <Code label="上次记录" value={v.transfer.retryOf ?? ''} />
     </div>}
     {(!v.transfer || v.host.targetId) && <HostFacts host={v.host} />}
+    {v.kind === 'dockerfile' && (v.dockerfile ? <div className={s.note}>
+      <strong>Dockerfile 构建记录</strong>
+      <Code label="目录产物" value={v.artifactId ?? ''} />
+      <Code label="上下文目录" value={v.dockerfile.context} />
+      <Code label="Dockerfile" value={v.dockerfile.dockerfile} />
+      <Code label="文件摘要" value={v.dockerfile.fileDigest} />
+      <Code label="上下文摘要" value={v.dockerfile.contextDigest} />
+      {!!v.dockerfile.entries && <div>过滤后 {v.dockerfile.entries.toLocaleString()} 项</div>}
+      <strong>构建日志 · 最近 100 条</strong>
+      <pre className={s.wrap}>{v.dockerfile.log.join('\n')}</pre>
+    </div> : <span className={s.muted}>原件或构建日志当前不可见，请检查项目权限与服务器绑定。</span>)}
     {v.kind==='build' && v.artifactId && <>
       <Code label="来源产物" value={v.artifactId}/>
       <Code label="产物摘要" value={v.digest}/>
@@ -140,8 +153,8 @@ function Facts({ item: v }: { item: ContainerOperation }) {
       <Code label="清单摘要" value={v.manifest} />
       <Code label="配置摘要" value={v.configuration} />
       <Code label={v.kind==='recover' ? '原重建记录' : transfer ? '应用包' : '镜像包'} value={v.packageId} />
-      <Code label={v.kind === 'build' ? '原件摘要' : '包摘要'} value={v.kind === 'deploy' || v.compose ? '' : v.digest} />
-      {v.bytes > 0 && <div className={s.muted}>包大小　{v.bytes.toLocaleString()} 字节</div>}
+      <Code label={v.kind === 'build' || v.kind === 'dockerfile' ? '原件摘要' : '包摘要'} value={v.kind === 'deploy' || v.compose ? '' : v.digest} />
+      {v.bytes > 0 && <div className={s.muted}>{v.dockerfile ? '上下文大小' : '包大小'}　{v.bytes.toLocaleString()} 字节</div>}
       <Code label="执行图运行" value={v.runId} />
       <Code label={['tag', 'untag'].includes(v.kind) ? '本地标签' : '仓库标签'} value={v.registryTag} />
     </div>

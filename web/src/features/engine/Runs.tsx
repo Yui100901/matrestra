@@ -106,7 +106,7 @@ export default function Runs({ context: { client }, base, close, tab }: {
   async function progress(id: string) {
     show(undefined)
     const result = await client.call('graphProgress', { id })
-    if (result.run.graphId !== base.id || !base.versions.some(v => v.version === result.run.version) ||
+    if (result.run.id !== id || result.run.graphId !== base.id || !base.versions.some(v => v.version === result.run.version) ||
       pinned && params.has('version') && result.run.version !== Number(params.get('version'))) { mismatch(true); return }
     mismatch(false)
     show(result)
@@ -143,8 +143,9 @@ export default function Runs({ context: { client }, base, close, tab }: {
           if (!binding) {
             const image = selectedNodes.some(n => n.type === 'containers.build' &&
               n.inputs?.some(i => i.name === 'artifact' && i.from === current.id && i.port === p.name))
-            const directory = selectedNodes.some(n => n.type === 'delivery.shell' &&
-              n.inputs?.some(i => i.name === 'workspace' && i.from === current.id && i.port === p.name))
+            const directory = selectedNodes.some(n => n.inputs?.some(i =>
+              i.from === current.id && i.port === p.name &&
+              (n.type === 'containers.dockerfile' && i.name === 'artifact' || n.type === 'delivery.shell' && i.name === 'workspace')))
             // Suggest an immutable version only for a required manual input.
             // Never change the saved graph, triggers, or a user's selection.
             const onlyRepository = p.kind === 'repository' && p.required && p.default == null ? (id: string) => {

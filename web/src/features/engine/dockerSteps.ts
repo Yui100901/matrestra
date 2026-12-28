@@ -4,11 +4,26 @@ import { productOptions } from '../../api/productPorts.ts'
 import type { ChainScope } from './ProjectScope'
 
 export const imageSteps = [
-  ['containers.build', '构建镜像'], ['containers.deploy', '部署测试容器'],
+  ['containers.build', '构建镜像'], ['containers.dockerfile', 'Dockerfile 构建镜像'], ['containers.deploy', '部署测试容器'],
   ['containers.push', '推送镜像'], ['containers.pull', '拉取镜像'],
   ['containers.compose', '发布服务栈'],
   ['containers.export', '导出镜像'], ['containers.import', '导入镜像'],
 ] as const
+
+export type DockerfileSettings = { context: string; dockerfile: string }
+export const defaultDockerfile: DockerfileSettings = { context: '.', dockerfile: 'Dockerfile' }
+
+export function validBuildPaths({ context, dockerfile }: DockerfileSettings) {
+  function valid(value: string) {
+    return !!value && !/[\\:\x00-\x1f\x7f-\x9f]/.test(value) && value.split('/').every(part =>
+      !!part && !part.endsWith('.') && part.trim() === part && !['.git', '.lfsconfig'].includes(part.toLowerCase()))
+  }
+  return (context === '.' || valid(context)) && valid(dockerfile) && dockerfile !== '.dockerignore'
+}
+
+function recipe(values?: DockerfileSettings): GraphInput[] {
+  return values ? [{ name: 'context', value: values.context }, { name: 'dockerfile', value: values.dockerfile }] : []
+}
 
 type Project = Pick<ChainScope, 'id' | 'profiles' | 'docker' | 'stackTargets'>
 export const hostPin = (host: ContainerHost) => host.targetId + '@' + host.revision
@@ -24,18 +39,19 @@ export function dockerBinding(project: string, host?: ContainerHost): GraphInput
 
 export function dockerInputs(type: string, project: Project, left?: GraphNode): GraphInput[] {
   const host = project.docker.length === 1 ? project.docker[0] : undefined
-  const inputs = dockerBinding(project.id, host)
+  const directory = type === 'containers.dockerfile'
+  const inputs = [...dockerBinding(project.id, host), ...recipe(directory ? defaultDockerfile : undefined)]
   if (!left) return inputs
   const connect = (name: string, port = name) => inputs.push({ name, from: left.id, port })
-  if (type === 'containers.build') {
+  if (type === 'containers.build' || directory) {
     const profile = left.type === 'delivery.shell' && project.profiles.find(p => p.id + '@' + p.revision === left.inputs?.find(i => i.name === 'profile')?.value)
-    const products = profile ? productOptions(profile.products?.filter(p => p.kind === 'file')) : []
+    const products = profile ? productOptions(profile.products?.filter(p => p.kind === (directory ? 'directory' : 'file'))) : []
     if (products.length === 1) connect('artifact', products[0]!.value)
     const parameters = left.parameters?.filter(p => p.kind === 'artifact')
     if (parameters?.length === 1) connect('artifact', parameters[0]!.name)
   }
   if (['containers.deploy', 'containers.export', 'containers.push'].includes(type) &&
-      ['containers.build', 'containers.pull', 'containers.import'].includes(left.type)) {
+      ['containers.build', 'containers.dockerfile', 'containers.pull', 'containers.import'].includes(left.type)) {
     const source = project.docker.find(h => hostPin(h) === left.inputs?.find(i => i.name === 'target')?.value)
     if (source) return [...dockerBinding(project.id, source), { name: 'image', from: left.id, port: 'image' }]
     connect('image')
@@ -47,10 +63,10 @@ export function dockerInputs(type: string, project: Project, left?: GraphNode): 
 
 // The build-only recipe already exposes the chosen artifact. Insert the
 // image step before its end and expose the resulting digest by name as well.
-export function withImage(draft: GraphDraft, projectId: string, product: string, host?: ContainerHost): GraphDraft {
+export function withImage(draft: GraphDraft, projectId: string, product: string, host?: ContainerHost, settings?: DockerfileSettings): GraphDraft {
   const [start, build, end] = draft.nodes as [GraphNode, GraphNode, GraphNode]
-  const image = { ...nodeOf('image', 'containers.build', 490, 0), inputs: [
-    ...dockerBinding(projectId, host), ...(product ? [{ name: 'artifact', from: build.id, port: product }] : []),
+  const image = { ...nodeOf('image', settings ? 'containers.dockerfile' : 'containers.build', 490, 0), inputs: [
+    ...dockerBinding(projectId, host), ...recipe(settings), ...(product ? [{ name: 'artifact', from: build.id, port: product }] : []),
   ] }
   return {
     nodes: [start, build, image, { ...end, x: 735,
@@ -61,11 +77,11 @@ export function withImage(draft: GraphDraft, projectId: string, product: string,
   }
 }
 
-export function imageFromArtifact(projectId: string, host?: ContainerHost): GraphDraft {
+export function imageFromArtifact(projectId: string, host?: ContainerHost, settings?: DockerfileSettings): GraphDraft {
   const start = { ...nodeOf('start', 'engine.start', 0, 0),
-    parameters: [{ name: 'artifact', label: '可执行产物', kind: 'artifact', required: true }] }
-  const image = { ...nodeOf('image', 'containers.build', 245, 0), inputs: [
-    ...dockerBinding(projectId, host), { name: 'artifact', from: start.id, port: 'artifact' },
+    parameters: [{ name: 'artifact', label: settings ? '目录产物' : '可执行产物', kind: 'artifact', required: true }] }
+  const image = { ...nodeOf('image', settings ? 'containers.dockerfile' : 'containers.build', 245, 0), inputs: [
+    ...dockerBinding(projectId, host), ...recipe(settings), { name: 'artifact', from: start.id, port: 'artifact' },
   ] }
   const end = { ...nodeOf('end', 'engine.end', 490, 0),
     inputs: [{ name: 'image', from: image.id, port: 'image' }],
@@ -86,6 +102,10 @@ export function imagePlan(nodes: GraphNode[], project: Project) {
       issue = '请核对项目服务、服务器修订与固定清单。可通过 Docker 预设重新导入。'
     if (host && n.type === 'containers.push' && !host.registryVersion) issue = '推送镜像需要先配置仓库凭据。'
     if (host && n.type === 'containers.pull' && !host.registry) issue = '拉取镜像需要先配置镜像仓库。'
+    if (n.type === 'containers.dockerfile' && !n.inputs?.some(i => (i.name === 'context' || i.name === 'dockerfile') && i.from) &&
+        !validBuildPaths({ context: value('context') ?? '', dockerfile: value('dockerfile') ?? '' })) {
+      issue = '请填写目录内的相对路径。上下文根目录用 . 表示。'
+    }
     return { node: n, host, title: imageSteps.find(([key]) => key === n.type)?.[1],
       issue }
   })

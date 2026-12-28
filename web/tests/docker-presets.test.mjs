@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import * as reader from 'yaml'
 import { composeExample, composeLimit, composePlan, imageToken } from '../src/features/engine/composePlan.ts'
 import { browseProblem, composeSources } from '../src/features/engine/composeRepository.ts'
-import { imageFromArtifact, imagePlan, withImage } from '../src/features/engine/dockerSteps.ts'
+import { defaultDockerfile, imageFromArtifact, imagePlan, withImage } from '../src/features/engine/dockerSteps.ts'
 import { dockerEntry, dockerPreset, imagesFor, settings } from '../src/features/engine/dockerPresets.ts'
 import { fragment } from '../src/features/delivery/templates.ts'
 
@@ -128,15 +128,39 @@ test('edge insertion retains branch conditions, unrelated links and output contr
 })
 
 test('an optional Dockerfile step must be installed and pinned to the same host before reusing its output', () => {
-  const draft = imageFromArtifact(project, host)
+  const draft = imageFromArtifact(project, host, defaultDockerfile)
   const built = at(draft, 'image')
-  built.type = 'containers.dockerfile'
+  assert.equal(built.type, 'containers.dockerfile')
   const insert = types => preset({ source: 'previous' }, { index: 1, draft, catalog: types })
   assert.equal(insert(catalog).draft, undefined)
   const types = [...catalog, { type: built.type, version: 1 }]
   assert.equal(input(ordered(insert(types).draft).at(-2), 'image').from, built.id)
   input(built, 'platform').value = 'linux/amd64'
   assert.equal(insert(types).draft, undefined)
+})
+
+test('workspace, directory output and Dockerfile context stay pinned across Compose or push expansion', () => {
+  const product = 'product_bundle_id'
+  const base = fragment({ recipe: 'BUILD_ONLY', profile: 'prepare@2', product, workspace: true })
+  const draft = withImage(base, project, product, host, { context: 'release', dockerfile: 'ci/Custom' })
+  const types = [...catalog, { type: 'containers.dockerfile', version: 1 }]
+  const insert = form => preset({ source: 'previous', ...form }, { index: draft.edges.length - 1, draft, catalog: types })
+  for (const form of [{ action: 'push', tag: 'build-123' }, { action: 'compose' }]) {
+    const result = insert(form)
+    assert.equal(result.error, undefined)
+    const [start, shell, build, downstream, end] = ordered(result.draft)
+    assert.deepEqual(start.parameters.map(p => p.name), ['workspace'])
+    assert.equal(input(shell, 'workspace').port, 'workspace')
+    assert.equal(input(shell, 'repository'), undefined)
+    assert.equal(input(build, 'artifact').from, shell.id)
+    assert.equal(input(build, 'artifact').port, product)
+    assert.equal(input(build, 'context').value, 'release')
+    assert.equal(input(build, 'dockerfile').value, 'ci/Custom')
+    assert.equal(input(downstream, 'target').value, input(build, 'target').value)
+    assert.equal(input(downstream, 'image').from, build.id)
+    assert.equal(input(end, 'image').from, build.id)
+    assert.equal(input(end, form.action === 'push' ? 'manifest' : 'container').from, downstream.id)
+  }
 })
 
 test('no host, stale revision, missing step, invalid name, production, anonymous push and cross-project input fail closed', () => {

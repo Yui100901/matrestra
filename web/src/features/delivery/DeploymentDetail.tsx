@@ -44,11 +44,12 @@ export function validDeploymentId(value: string) {
   return /^[A-Za-z0-9_.:-]{1,128}$/.test(value)
 }
 
-export default function DeploymentDetail({ client, target, close }: { client: Client; target: DeployRef; close: () => void }) {
+export default function DeploymentDetail({ client, target, expectedRun, close }: { client: Client; target: DeployRef; expectedRun?: string; close: () => void }) {
   const scope = useDeliveryScope(target.projectId)
   const valid = !!target.projectId && validDeploymentId(target.id)
   const { data, error, reload } = useQuery(client, 'deployInspect', target, valid)
-  const v = data?.id === target.id && data.input.projectId === target.projectId ? data : undefined
+  const v = data?.id === target.id && data.input.projectId === target.projectId &&
+    (!expectedRun || data.runId === expectedRun) ? data : undefined
   const unavailable = !valid || !!error || !!data && !v
   return <Modal open title="部署详情" width={760} onCancel={close}
     footer={<div className={s.actions}><Button disabled={!valid} onClick={reload}>刷新详情</Button><Button onClick={close}>关闭详情</Button></div>}>

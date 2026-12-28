@@ -127,19 +127,33 @@ func locations(addresses []api.ServiceAddress, latest []api.ServiceObservation) 
 }
 
 func (s *Service) List(ctx context.Context) (api.ServicesPage, error) {
-	return s.list(ctx, "")
+	return s.list(ctx, nil)
 }
 
-// Matches looks up one URL the caller already knows. Matching a project
-// address never requires sending every monitor's URL to the browser.
+// Matches resolves only caller-supplied URLs. Batch matches report the
+// position in this request without returning monitor URLs to the browser.
 func (s *Service) Matches(ctx context.Context, input api.ServiceAddressFilter) (api.ServicesPage, error) {
-	if !domain.ValidURL(input.Target, "http") && !domain.ValidURL(input.Target, "https") {
+	batch := input.Target == ""
+	if batch && len(input.Targets) == 0 || !batch && len(input.Targets) > 0 || len(input.Targets) > 128 {
 		return api.ServicesPage{}, access.ErrInvalid
 	}
-	return s.list(ctx, input.Target)
+	if !batch {
+		input.Targets = []string{input.Target}
+	}
+	targets := make(map[string]*int, len(input.Targets))
+	for i, target := range input.Targets {
+		if _, duplicate := targets[target]; duplicate || !domain.ValidURL(target, "http") && !domain.ValidURL(target, "https") {
+			return api.ServicesPage{}, access.ErrInvalid
+		}
+		targets[target] = nil
+		if batch {
+			targets[target] = &i
+		}
+	}
+	return s.list(ctx, targets)
 }
 
-func (s *Service) list(ctx context.Context, target string) (api.ServicesPage, error) {
+func (s *Service) list(ctx context.Context, targets map[string]*int) (api.ServicesPage, error) {
 	out := api.ServicesPage{Items: []api.ServiceSummary{}, Sources: []string{"http", "https"}}
 	err := s.LocalRead(ctx, "services.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		allow, err := s.ScopeFilter(ctx, tx, "services.read")
@@ -184,9 +198,10 @@ func (s *Service) list(ctx context.Context, target string) (api.ServicesPage, er
 			if !allow(contract.Scope(v.ID)) {
 				continue
 			}
-			if target != "" {
+			if targets != nil {
 				v.Addresses = slices.DeleteFunc(v.Addresses, func(addr api.ServiceAddress) bool {
-					return (addr.Source != "http" && addr.Source != "https") || addr.Target != target
+					_, match := targets[addr.Target]
+					return (addr.Source != "http" && addr.Source != "https") || !match
 				})
 				if len(v.Addresses) == 0 {
 					continue
@@ -203,6 +218,9 @@ func (s *Service) list(ctx context.Context, target string) (api.ServicesPage, er
 			})
 			summary.Health, summary.LastAt = health(len(v.Addresses), current)
 			summary.Locations = locations(v.Addresses, current)
+			for i, address := range v.Addresses {
+				summary.Locations[i].MatchIndex = targets[address.Target]
+			}
 			summary.IntervalSeconds = v.IntervalSeconds
 			summary.CanProbe = canProbe != nil && canProbe(contract.Scope(v.ID))
 			summary.CanManage = canManage != nil && canManage(contract.Scope(v.ID))

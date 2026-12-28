@@ -52,7 +52,10 @@ func newLayers() (*stagedLayers, error) {
 }
 
 func (i Image) Close() error {
-	s := i.staged
+	return i.staged.close()
+}
+
+func (s *stagedLayers) close() error {
 	if s == nil || s.file == nil {
 		return nil
 	}

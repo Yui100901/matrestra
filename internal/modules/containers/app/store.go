@@ -13,6 +13,7 @@ import (
 )
 
 type operation struct {
+	BuildGrant        string                   `json:",omitempty"`
 	ComposeRevision   string                   `json:",omitempty"`
 	ComposeInstances  []engine.ComposeInstance `json:",omitempty"`
 	TransferSource    *binding                 `json:",omitempty"`

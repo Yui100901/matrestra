@@ -5,11 +5,24 @@ import { deliveryInput, fromEntry, projectPlan, resolvedDelivery, resourceSelect
 import { append, addition, delay } from '../src/features/engine/model.ts'
 import { asTemplate, duplicateNode, extract } from '../src/features/engine/fragments.ts'
 import { compatibleVariables, pinVariables, runVariables } from '../src/features/engine/variables.ts'
-import { dockerInputs, imageFromArtifact, imagePlan, withImage } from '../src/features/engine/dockerSteps.ts'
+import { defaultDockerfile, dockerInputs, imageFromArtifact, imagePlan, validBuildPaths, withImage } from '../src/features/engine/dockerSteps.ts'
 import { batches, candidates, firstRelease, preferredProduct, runtimeChoices } from '../src/features/delivery/ProjectChainsBatches.ts'
 import { matchingRuns, runEvidence, stepReason } from '../src/features/engine/runEvidence.ts'
-import { deliveryPanel } from '../src/features/projects/projectSections.ts'
+import { deliveryPanel, projectScope } from '../src/features/projects/projectSections.ts'
 import { chainList, initialFilter } from '../src/features/delivery/ProjectChainList.ts'
+
+test('project links preserve only stable context for the same project', () => {
+  const input = new URLSearchParams('project=app&from=scenes&environment=prod&focusService=api_v2&service=edit&run=run&attempt=job')
+  assert.deepEqual(projectScope(input, 'app'), { from: 'scenes', environment: 'prod', focusService: 'api_v2' })
+  assert.deepEqual(projectScope(input, 'other'), {})
+  input.append('focusService', 'other')
+  input.append('environment', 'test')
+  input.set('from', 'https://example.invalid/')
+  assert.deepEqual(projectScope(input, 'app'), {})
+  input.append('project', 'app')
+  input.set('environment', 'prod')
+  assert.deepEqual(projectScope(input, 'app'), {})
+})
 
 test('project chains search revisions and latest activities without mutating source order', () => {
   const a = { id: 'a', name: 'API', latest: 1, revision: 3, publishedRevision: 2, recent: { id: 'RunA', startedAt: 10, status: 'partial' } }
@@ -194,6 +207,38 @@ test('variable sets pin revisions only and cannot overwrite fixed or restricted 
   assert.equal(pinned[2].overrides, undefined)
   assert.equal(JSON.stringify(pinned).includes('8080'), false)
   assert.deepEqual(runVariables([], compatibleVariables(settings, ports, false)), [{ name: 'PORT', value: '8080' }])
+})
+
+test('Dockerfile builds pin directory sources, context and target for downstream image steps', () => {
+  const server = { projectId: 'project', targetId: 'server.direct', revision: 3, platform: 'linux/amd64' }
+  const project = { id: server.projectId, docker: [server], profiles: [{ ...profile, products: [
+    { name: 'web', kind: 'directory' }, { name: 'app', kind: 'file' },
+  ] }] }
+  const source = fragment({ recipe: 'BUILD_ONLY', profile: 'compile@3', product: 'product_web_id' })
+  const draft = withImage(source, project.id, 'product_web_id', server, defaultDockerfile)
+  const step = draft.nodes[2]
+  assert.equal(step.type, 'containers.dockerfile')
+  assert.deepEqual(step.inputs, dockerInputs(step.type, project, source.nodes[1]))
+  assert.equal(step.inputs.find(i => i.name === 'artifact').port, 'product_web_id')
+  assert.equal(draft.nodes.at(-1).inputs.at(-1).from, 'image')
+  for (const type of ['deploy', 'push', 'export']) {
+    const inputs = dockerInputs('containers.' + type, project, step)
+    assert.equal(inputs.find(i => i.name === 'target').value, 'server.direct@3')
+    assert.deepEqual(inputs.at(-1), { name: 'image', from: 'image', port: 'image' })
+  }
+  const historical = imageFromArtifact(project.id, server, { context: 'web', dockerfile: 'ci/Release' })
+  const artifact = 'A'.repeat(26)
+  const [selected] = resourceSelections(historical.nodes, historical.nodes[0], [{ name: 'artifact', value: artifact }])
+  assert.equal(selected.id, artifact)
+  assert.equal(selected.directory, true)
+  assert.equal(selected.executable, false)
+  assert.deepEqual(selected.platforms, ['linux/amd64'])
+  assert.equal(imagePlan(historical.nodes, project)[0].issue, '')
+  historical.nodes[1].inputs.find(i => i.name === 'dockerfile').value = '../escape'
+  assert.match(imagePlan(historical.nodes, project)[0].issue, /相对路径/)
+  for (const context of ['', 'a/..', '/root', 'app/.git', 'C:/Windows', 'x\\y', 'nested//dir']) {
+    assert.equal(validBuildPaths({ ...defaultDockerfile, context }), false)
+  }
 })
 
 test('executable artifacts feed Docker builds and never select a directory by accident', () => {

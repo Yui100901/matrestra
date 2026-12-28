@@ -151,9 +151,21 @@ type ContainerRecreation struct {
 	Networks      []string `json:"networks"`
 }
 
+// DockerfileReceipt contains only relative paths, digests and structured
+// progress. No command, context bytes or raw daemon output are returned.
+type DockerfileReceipt struct {
+	Context       string   `json:"context"`
+	Dockerfile    string   `json:"dockerfile"`
+	ContextDigest string   `json:"contextDigest"`
+	FileDigest    string   `json:"fileDigest"`
+	Entries       int      `json:"entries"`
+	Log           []string `json:"log"`
+}
+
 type ContainerOperation struct {
 	Compose *ComposeRelease `json:"compose,omitempty"`
 	ContainerRef
+	Dockerfile    *DockerfileReceipt    `json:"dockerfile,omitempty"`
 	Transfer      *ImageTransferReceipt `json:"transfer,omitempty"`
 	BatchID       string                `json:"batchId,omitempty"`
 	Recreation    *ContainerRecreation  `json:"recreation,omitempty"`
