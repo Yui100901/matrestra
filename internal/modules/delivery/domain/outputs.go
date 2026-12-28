@@ -51,7 +51,10 @@ func Products(products []api.BuildProduct) bool {
 	names := make(map[string]bool, len(products))
 	paths := make([]string, 0, len(products))
 	for _, p := range products {
-		if !Alias(p.Name) || names[p.Name] || !Relative(p.Path) || p.Kind != "file" && p.Kind != "directory" {
+		// A root snapshot contains all other paths. Keep the non-overlap
+		// invariant and do not relax the relative path validator elsewhere.
+		root := p.Path == "." && p.Kind == "directory" && len(products) == 1
+		if !Alias(p.Name) || names[p.Name] || (!root && !Relative(p.Path)) || p.Kind != "file" && p.Kind != "directory" {
 			return false
 		}
 		names[p.Name] = true

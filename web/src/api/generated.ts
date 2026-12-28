@@ -1535,6 +1535,7 @@ export interface RepoPin {
   credentialVersion: number;
 }
 export interface Artifact {
+  workspaceArtifact?: string;
   environment?: string;
   id: string;
   projectId: string;
@@ -1616,6 +1617,7 @@ export interface ArtifactCheck {
 }
 export interface ArtifactEntry {
   valid: boolean;
+  workspaceArtifact?: string;
   environment?: string;
   id: string;
   projectId: string;
@@ -1734,6 +1736,7 @@ export interface ProductProgress {
   product: string;
 }
 export interface BuildResult {
+  workspaceArtifact?: string;
   productNames?: Array<string>;
   aliases?: BuildAliases | null;
   progress?: ProductProgress | null;

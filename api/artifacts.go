@@ -6,26 +6,27 @@ type BuildProduct struct {
 	Path string `json:"path"`
 }
 type Artifact struct {
-	Environment string       `json:"environment,omitempty"`
-	ID          string       `json:"id"`
-	ProjectID   string       `json:"projectId"`
-	BuildID     string       `json:"buildId"`
-	Product     BuildProduct `json:"product"`
-	NodeID      string       `json:"nodeId"`
-	GraphID     string       `json:"graphId"`
-	Version     int64        `json:"version"`
-	RunID       string       `json:"runId"`
-	Step        string       `json:"step"`
-	Repository  string       `json:"repository"`
-	Pins        []RepoPin    `json:"pins"`
-	InputDigest string       `json:"inputDigest"`
-	Platform    string       `json:"platform"`
-	Location    string       `json:"location"`
-	Digest      string       `json:"digest"`
-	Bytes       int64        `json:"bytes"`
-	Entries     int          `json:"entries"`
-	CreatedAt   int64        `json:"createdAt"`
-	Executable  bool         `json:"executable"`
+	WorkspaceArtifact string       `json:"workspaceArtifact,omitempty"`
+	Environment       string       `json:"environment,omitempty"`
+	ID                string       `json:"id"`
+	ProjectID         string       `json:"projectId"`
+	BuildID           string       `json:"buildId"`
+	Product           BuildProduct `json:"product"`
+	NodeID            string       `json:"nodeId"`
+	GraphID           string       `json:"graphId"`
+	Version           int64        `json:"version"`
+	RunID             string       `json:"runId"`
+	Step              string       `json:"step"`
+	Repository        string       `json:"repository"`
+	Pins              []RepoPin    `json:"pins"`
+	InputDigest       string       `json:"inputDigest"`
+	Platform          string       `json:"platform"`
+	Location          string       `json:"location"`
+	Digest            string       `json:"digest"`
+	Bytes             int64        `json:"bytes"`
+	Entries           int          `json:"entries"`
+	CreatedAt         int64        `json:"createdAt"`
+	Executable        bool         `json:"executable"`
 }
 type ArtifactCheck struct {
 	ID     string `json:"id"`
