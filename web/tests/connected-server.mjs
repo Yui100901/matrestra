@@ -8,7 +8,7 @@ import { withHost } from './runtime.mjs'
 export async function withConnectedServer(browser, tag, test, modules = [], options = {}) {
   await withHost('dist-' + tag, (url, code, runtime) => withSSHFixture(runtime.root, async host => {
     const admin = await browser.newPage()
-    const page = await browser.newPage({ viewport: { width: 320, height: 844 } })
+    const page = await browser.newPage({ viewport: options.viewport ?? { width: 320, height: 844 } })
     const guest = await browser.newPage()
     try {
       page.setDefaultTimeout(20000)

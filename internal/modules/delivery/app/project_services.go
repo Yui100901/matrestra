@@ -45,11 +45,17 @@ func projectServices(ctx context.Context, tx *sql.Tx, space, project string) ([]
 	return out, rows.Err()
 }
 
+func (s *Service) ApplyProjectService(ctx context.Context, input api.ProjectServiceChange) (api.ProjectService, error) {
+	out, err := s.SaveProjectService(ctx, input)
+	return out.ProjectService, err
+}
+
 // A service is addressable by its immutable directory key. Deleting it
 // requires detaching its current instances first. Historic graph snapshots
 // never move to another host when the key is registered again.
-func (s *Service) ApplyProjectService(ctx context.Context, input api.ProjectServiceChange) (api.ProjectService, error) {
+func (s *Service) SaveProjectService(ctx context.Context, input api.ProjectServiceChange) (api.ProjectServiceResult, error) {
 	in := input.ProjectService
+	var created string
 	err := s.Run(ctx, "delivery.targets", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if _, err := s.authorize(ctx, tx, a, in.ProjectID, "delivery.targets"); err != nil {
 			return err
@@ -92,6 +98,7 @@ func (s *Service) ApplyProjectService(ctx context.Context, input api.ProjectServ
 			if err = s.saveTarget(ctx, tx, a, change.Destination); err != nil {
 				return err
 			}
+			created = change.Destination.Target.ID
 		} else if input.RequestID != "" {
 			return access.ErrInvalid
 		}
@@ -156,7 +163,7 @@ func (s *Service) ApplyProjectService(ctx context.Context, input api.ProjectServ
 		return s.Audit(ctx, tx, a, event, in.ProjectID+"."+in.Service)
 	})
 	if err != nil {
-		return api.ProjectService{}, err
+		return api.ProjectServiceResult{}, err
 	}
-	return in, nil
+	return api.ProjectServiceResult{ProjectService: in, FirstTargetID: created}, nil
 }

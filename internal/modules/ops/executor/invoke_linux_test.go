@@ -58,6 +58,7 @@ func TestConfinedReadEditAndDrift(t *testing.T) {
 	}
 	name := filepath.Join(dir, "config")
 	req := wire.Request{Kind: "write", Check: true, Root: root, Path: "local/config", Content: "abc\n"}
+	req.ContentDigest = digest([]byte(req.Content))
 	r := run(t, req, false)
 	if r.Status != "success" || r.Before != "missing" || !r.Changed || r.Output != "" {
 		t.Fatal(r)
@@ -87,6 +88,7 @@ func TestConfinedReadEditAndDrift(t *testing.T) {
 		t.Fatal("file unnecessarily replaced")
 	}
 	req.Content, req.Baseline = "next", strings.Repeat("a", 64)
+	req.ContentDigest = digest([]byte(req.Content))
 	if r = run(t, req, false); r.Status != "blocked" {
 		t.Fatal("ignored baseline")
 	}
@@ -94,7 +96,7 @@ func TestConfinedReadEditAndDrift(t *testing.T) {
 	if r = run(t, req, false); r.Status != "success" || r.After == sum || !r.Changed {
 		t.Fatal("update", r)
 	}
-	req.Kind, req.Content, req.Check = "read", "", true
+	req.Kind, req.Content, req.ContentDigest, req.Check = "read", "", "", true
 	if r = run(t, req, false); r.Output != "" || !r.Changed || r.After != r.Before {
 		t.Fatal("preflight", r)
 	}
@@ -116,6 +118,7 @@ func TestFileGuards(t *testing.T) {
 	}
 	defer dir.Close()
 	req := wire.Request{Kind: "write", Root: root, Path: "safe", Content: "value", Expected: "missing"}
+	req.ContentDigest = digest([]byte(req.Content))
 	if err := unix.Flock(int(dir.Fd()), unix.LOCK_EX); err != nil {
 		t.Fatal(err)
 	}
@@ -129,6 +132,7 @@ func TestFileGuards(t *testing.T) {
 	}
 	req.Path = "safe"
 	req.Content = strings.Repeat("x", target.LogLimit+1)
+	req.ContentDigest = digest([]byte(req.Content))
 	run(t, req, true)
 	write := func(name, body string) {
 		t.Helper()
@@ -152,11 +156,12 @@ func TestFileGuards(t *testing.T) {
 		t.Fatal(err)
 	}
 	req.Content = ""
+	req.ContentDigest = digest(nil)
 	for _, path := range []string{"nested/safe", "link", "private", "other", "long", "pipe"} {
 		req.Path = path
 		run(t, req, true)
 	}
-	req.Kind = "read"
+	req.Kind, req.ContentDigest = "read", ""
 	for _, path := range []string{"binary", "safe", "link", "private", "long", "pipe"} {
 		req.Path = path
 		run(t, req, true)

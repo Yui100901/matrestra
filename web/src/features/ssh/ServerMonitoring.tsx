@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Alert, Button, Input, InputNumber, Modal, Progress, Select, Switch, Tag } from 'antd'
-import type { NodeGroup, Server, SSHMetrics, SSHMetricsSettings, SSHHistoryPoint } from '../../api/generated'
+import type { NodeGroup, Server, SSHMetrics, SSHMetricsSettings, SSHHistoryPoint, SSHMountQuery } from '../../api/generated'
 import { type Client, reason } from '../../api/client'
 import { useNavigation, PageLink } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
@@ -13,6 +13,7 @@ import MaintenanceWindows from './MaintenanceWindows'
 import MonitorPolicy from './MonitorPolicy'
 import IncidentSnapshots from './IncidentSnapshots'
 import DirectoryOwnership, { CapacityChange, type Sources } from './DirectoryOwnership'
+import MountAttribution from './MountAttribution'
 import s from '../../patterns/Fields.module.css'
 import css from './ServerMonitoring.module.css'
 
@@ -137,6 +138,7 @@ function Detail({ client, server, data, refresh, sources }: { sources: Sources; 
   const [at, setAt] = useState('')
   const requestedEnd = new Date(at).getTime() + 59999
   const [mount, selectMount] = useState('')
+  const [attribution, inspect] = useState<SSHMountQuery>()
   const [draft, selectNetwork] = useState<{ name: string; revision: number }>()
   const saveInterface = useAction()
   const preferred = data.preferred?.name ?? ''
@@ -151,6 +153,13 @@ function Detail({ client, server, data, refresh, sources }: { sources: Sources; 
   const disks = [...new Set([mount, ...detail?.mounts ?? []])].filter(Boolean)
   const interfaces = [...new Set([network, preferred, ...detail?.interfaces ?? []])].filter(Boolean)
   const stale = !!last?.expiresAt && Date.now() >= last.expiresAt
+  const inspectButton = (name: string) => {
+    if (!data.inspections.canInspect) return null
+    const sampledAt = last?.sampledAt
+    const available = !stale && !!sampledAt && ['ready', 'partial'].includes(last?.status ?? '')
+    return <Button size="small" disabled={!available} title={available ? '核对可见目录的实际占用' : '请先重新采样'}
+      onClick={() => sampledAt && inspect({ target: v.target, mount: name, sampledAt })}>占用归因</Button>
+  }
   const active = data.events.filter(e => !e.closedAt)
   const alerts = new Map(data.mountAlerts?.map(a => [a.mount, a]))
   return <>
@@ -232,6 +241,7 @@ function Detail({ client, server, data, refresh, sources }: { sources: Sources; 
           {e.closedAt && <div>{when(e.closedAt)} · {e.recovered == null ? ended[e.endReason ?? ''] ?? '策略已结束' : '恢复至 ' + percent(e.recovered) + '，低于 ' + e.limit.low + '%'}</div>}
         </div>
         <Tag color={!e.closedAt ? 'red' : e.recovered == null ? 'default' : 'green'}>{!e.closedAt ? '告警中' : e.recovered == null ? '已结束' : '已恢复'}</Tag>
+        {!e.closedAt && e.metric === 'disk' && e.mount && sample?.disks.some(d => d.mount === e.mount) && inspectButton(e.mount)}
       </div>)}
     </Panel>
     <IncidentSnapshots key={v.target.revision} client={client} data={data} refresh={refresh} />
@@ -252,10 +262,13 @@ function Detail({ client, server, data, refresh, sources }: { sources: Sources; 
             <Progress percent={Math.round((ratio ?? 0) * 10) / 10} format={() => percent(ratio)}
               status={v.enabled && ratio != null && ratio > v.disk.high ? 'exception' : 'normal'} />
           </div>
+          {inspectButton(d.mount)}
         </div>
       })}
       <DirectoryOwnership client={client} data={data} sources={sources} />
     </Panel>
+    {attribution && data.inspections.canInspect && <MountAttribution query={attribution} client={client} server={server.name}
+      sources={sources} close={() => inspect(undefined)} />}
     {edit && <Editor client={client} data={data} name={server.name} close={() => open(false)} refresh={refresh} />}
   </>
 }

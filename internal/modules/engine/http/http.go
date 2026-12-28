@@ -31,6 +31,7 @@ func Mount(r chi.Router, s *app.Service) {
 	r.Get(api.Path("graphList"), httpx.Get(s.List))
 	r.Post(api.Path("graphDetail"), httpx.Post(s.Detail))
 	r.Post(api.Path("graphSave"), httpx.Post(s.Save))
+	r.Post(api.Path("graphRestore"), httpx.Post(s.Restore))
 	r.Post(api.Path("graphTemplateEntries"), httpx.Post(s.TemplateEntries))
 	r.Post(api.Path("graphTemplatePreview"), httpx.Post(s.TemplatePreview))
 	r.Post(api.Path("graphTemplateAppend"), httpx.Post(s.TemplateAppend))
