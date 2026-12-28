@@ -25,7 +25,8 @@ func layerKey(v api.SettingScope) string {
 
 const variableSetSelect = `SELECT s.id,s.project_id,s.name,s.description,s.revision,s.archived,
  (SELECT count(*) FROM project_settings v WHERE v.space_id=s.space_id AND v.project_id=s.project_id AND v.environment='set:'||s.id AND v.active=1)
- FROM project_variable_sets s WHERE s.space_id=? AND s.project_id=?`
+ FROM project_variable_sets s WHERE s.space_id=?1 AND s.project_id=?2 AND (?3='' OR s.id=?3)
+ ORDER BY s.archived,s.name COLLATE NOCASE,s.id`
 
 func readVariableSet(row interface{ Scan(...any) error }) (api.VariableSet, error) {
 	var v api.VariableSet
@@ -34,12 +35,15 @@ func readVariableSet(row interface{ Scan(...any) error }) (api.VariableSet, erro
 }
 
 func lookupSet(ctx context.Context, tx *sql.Tx, space, project, id string) (api.VariableSet, error) {
-	return readVariableSet(tx.QueryRowContext(ctx, variableSetSelect+" AND s.id=?", space, project, id))
+	if id == "" {
+		return api.VariableSet{}, access.ErrInvalid
+	}
+	return readVariableSet(tx.QueryRowContext(ctx, variableSetSelect, space, project, id))
 }
 
 func (s *Service) VariableSets(ctx context.Context, ref api.ProjectRef) (api.VariableSets, error) {
 	out := api.VariableSets{Items: []api.VariableSet{}}
-	err := s.Run(ctx, "projects.variable_sets", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "projects.variable_sets", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if ref.ID == "" {
 			return access.ErrInvalid
 		}
@@ -52,7 +56,7 @@ func (s *Service) VariableSets(ctx context.Context, ref api.ProjectRef) (api.Var
 		} else if !errors.Is(err, access.ErrDenied) {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, variableSetSelect+" ORDER BY s.archived,s.name COLLATE NOCASE,s.id", a.Space, ref.ID)
+		rows, err := tx.QueryContext(ctx, variableSetSelect, a.Space, ref.ID, "")
 		if err != nil {
 			return err
 		}

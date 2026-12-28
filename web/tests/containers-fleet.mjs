@@ -40,7 +40,7 @@ export async function checkDockerFleet(browser, tag = 'containers') {
     page.on('request', r => {
       if (/\/logs\/(open|poll|apply|review)$/.test(r.url())) follow.push(new URL(r.url()).pathname)
     })
-    const collected = []
+    const collected = [], checks = []
     const unexpected = []
     const digest = id => 'sha256:' + id.repeat(64)
     const connection = id => ({
@@ -72,12 +72,13 @@ export async function checkDockerFleet(browser, tag = 'containers') {
         images[3].id = digest('7')
       }
       images[1].digests = ['web@' + digest(id === a.id ? 'a' : 'b')]
-      const volumes = ['loose', 'attached', 'matrestra-internal', 'protected-data', 'managed-app', 'unspecified'].map(name =>
+      const volumes = ['loose', 'attached', 'matrestra-internal', 'protected-data', 'managed-app', 'unspecified', 'backup-only'].map(name =>
         ({ name, local: true, driver: 'local', protected: name === 'protected-data', managed: name === 'managed-app',
+          references: name === 'backup-only' ? ['backup'] : [],
           identity: digest(swapped ? 'b' : 'a') }))
       return { host: host(id), images, volumes,
         containers: [{ name: id === a.id ? 'web-first' : 'web-second', id: digest('a').slice(7), image: images[0].id,
-          state: 'running', health: id === a.id ? 'unhealthy' : 'healthy', network: 'bridge', ports: [], restartCount: 2,
+          state: 'running', health: id === a.id ? 'unhealthy' : 'healthy', network: 'bridge', ports: [], restartCount: id === a.id ? 3 : 2,
           mounts: [{ type: 'volume', name: 'attached', destination: '/data', access: 'rw' }] }],
         report: { version: 'fixture', observedAt: Date.now(), networks: [], unavailable: [],
           images: images.map(x => ({ id: x.id, bytes: x.size, shared: 1048576, references: 0 })),
@@ -85,6 +86,10 @@ export async function checkDockerFleet(browser, tag = 'containers') {
       }
     }
     let blocked = true
+    if (logs) await page.route('**/api/v1/logs', route => route.fulfill({ json: {
+      items: [{ id: 'source', revision: 1, enabled: true, available: true, canFilter: true,
+        kind: 'container', selector: digest('a').slice(7), target: 'server.' + a.id }],
+    } }))
     await page.route('**/api/v1/containers/**', async route => {
       const path = new URL(route.request().url()).pathname.split('/containers/')[1]
       const input = route.request().postDataJSON()
@@ -97,6 +102,11 @@ export async function checkDockerFleet(browser, tag = 'containers') {
         const id = input.targetId.slice('server.'.length)
         collected.push(id)
         return route.fulfill({ json: inventory(id) })
+      }
+      if (logs && path === 'report/log-check') {
+        checks.push(input)
+        if (checks.length > 1) return route.fulfill({ status: 403, json: { code: 'forbidden' } })
+        return route.fulfill({ json: { observedAt: Date.now(), lines: 20, matched: 3, warnings: 1, errors: 2, partial: true } })
       }
       if (path === 'preview' && input.target.targetId === 'server.' + a.id) {
         plans.push(input)
@@ -143,6 +153,18 @@ export async function checkDockerFleet(browser, tag = 'containers') {
     await button(fleet, '重试失败的 2 台').click()
     await text(fleet, '已采集 2 / 3 台').waitFor()
     assert.deepEqual(collected, [a.id, b.id])
+    await text(fleet, 'Engine 诊断 · 需检查 1 个容器').click()
+    await text(fleet, '累计重启至少 3 次 1 个 · 上限 0').waitFor()
+    await text(fleet, '健康检查失败 1 个 · 上限 0').waitFor()
+    assert.equal(checks.length, 0)
+    if (logs) {
+      await button(fleet, '检查最近日志').click()
+      await fleet.getByText('样本 20 行 · 错误 2 行 · 警告 1 行', { exact: false }).waitFor()
+      assert.equal(checks[0].target.targetId, 'server.' + a.id)
+      await button(fleet, '检查最近日志').click()
+      await text(fleet, '无法核验日志，请检查来源和授权。').waitFor()
+      assert.equal(await fleet.getByText('样本 20 行', { exact: false }).count(), 0)
+    } else assert.equal(await button(fleet, '检查最近日志').count(), 0)
     const layers = text(fleet, '镜像层与共享关系 · 1 个共享层')
     await layers.first().click()
     assert.equal(await layers.count(), 2)
@@ -168,10 +190,14 @@ export async function checkDockerFleet(browser, tag = 'containers') {
     assert.equal(await text(fleet, '仍有引用').count(), 2)
     await field(fleet, '查找 Docker 资源').fill('web:2')
     await text(fleet, '无镜像管理权限').waitFor()
+    await choose(page, '诊断范围', '卷')
+    await field(fleet, '查找 Docker 资源').fill('backup-only')
+    await text(fleet, '应用备份占用').first().waitFor()
+    assert.equal(await text(fleet, '应用备份占用').count(), 2)
     await button(fleet, '可预检回收 2 项').click()
     await text(fleet, '一号引擎 · 镜像 · web:2').waitFor()
     await text(fleet, '一号引擎 · 卷 · loose').waitFor()
-    assert.equal(await fleet.getByText(/matrestra-internal|protected-data|managed-app|unspecified|web:3|web:4/).count(), 0)
+    assert.equal(await fleet.getByText(/matrestra-internal|protected-data|managed-app|unspecified|backup-only|web:3|web:4/).count(), 0)
     await button(fleet, '闲置资源回收').click()
     assert.equal(await fleet.getByRole('checkbox').count(), 2)
     await choose(page, '镜像保留期', '保留最近 90 天和时间未知的镜像')
@@ -222,6 +248,8 @@ export async function checkDockerFleet(browser, tag = 'containers') {
     assert.equal(plans.length, 2)
     assert.equal(writes.length, 1)
     if (logs) {
+      // Use the real source catalogue again when following the normal link.
+      await page.unroute('**/api/v1/logs')
       await page.goto(new URL(href, url).href)
       await page.getByText('容器日志 · web-first', { exact: false }).first().waitFor()
     }

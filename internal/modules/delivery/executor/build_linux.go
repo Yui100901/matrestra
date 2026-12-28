@@ -66,13 +66,23 @@ func Build(input io.Reader, output io.Writer) error {
 		return fail(err)
 	}
 	defer d.Close()
-	work, err := d.Walk([]string{"work"}, true)
+	if r.WorkspaceDigest != "" {
+		if r.ArchiveSize != 0 || r.ArchiveDigest != "" || len(r.Pins) != 0 {
+			return fail(target.ErrUnsafe)
+		}
+		if err = restoreWorkspace(d, in, r.WorkspaceDigest); err != nil {
+			return fail(err)
+		}
+	}
+	work, err := d.Walk([]string{"work"}, r.WorkspaceDigest == "")
 	if err != nil {
 		return fail(err)
 	}
 	defer work.Close()
-	if err = checkout(work, in, r.ArchiveSize, r.ArchiveDigest); err != nil {
-		return fail(err)
+	if r.WorkspaceDigest == "" {
+		if err = checkout(work, in, r.ArchiveSize, r.ArchiveDigest); err != nil {
+			return fail(err)
+		}
 	}
 	reply := execute(r, base, seal)
 	if reply.Status != "success" || len(r.Secret) > 0 {
@@ -123,7 +133,13 @@ func capture(base, root target.Dir, r wire.Build, archive *os.File, reply *wire.
 	out := bufio.NewWriterSize(archive, 128<<10)
 	for i, p := range r.Products {
 		reply.FailedProduct = i + 1
-		m, err := scan(root, p.Path, p.Kind, out)
+		// The workspace is the work child, never the parent containing
+		// parameters, captures or the executor's other control files.
+		at, path := root, p.Path
+		if p.Path == "." && p.Kind == "directory" && len(r.Products) == 1 {
+			at, path = base, "work"
+		}
+		m, err := scan(at, path, p.Kind, out)
 		if err != nil {
 			return err
 		}

@@ -4,7 +4,7 @@ import type { Client } from '../../api/client'
 import type { NodeGroup, Server, SSHMaintenance } from '../../api/generated'
 import { useRead } from '../../patterns/useRead'
 import { useAction } from '../../patterns/useAction'
-import { PageLink } from '../../patterns/Navigation'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { Panel } from '../../ui'
 import MaintenanceEditor, { type MaintenanceRow } from './MaintenanceEditor'
 import s from '../../patterns/Fields.module.css'
@@ -29,8 +29,13 @@ function coverage(rows: MaintenanceRow[], now: number) {
 }
 
 export default function MaintenanceWindows({ client, servers, groups }: Props) {
+  const { params } = useNavigation()
+  const ids = params.get('nodes')?.split(',') ?? []
+  const incomingGroup = params.get('group')
+  const invalid = params.getAll('nodes').length > 1 || params.getAll('group').length > 1 ||
+    ids.length > 0 && params.has('group') || ids.some(id => !id) || new Set(ids).size !== ids.length
   const { data, reload, error } = useRead(client, 'sshMaintenanceWindows')
-  const [selection, select] = useState('')
+  const [selection, select] = useState(() => invalid ? '' : ids.length ? 'picked' : incomingGroup ? 'group.' + incomingGroup : '')
   const [draft, edit] = useState<{ rows: MaintenanceRow[]; group?: NodeGroup }>()
   const [ending, end] = useState<Coverage>()
   const [filter, show] = useState('all')
@@ -48,27 +53,31 @@ export default function MaintenanceWindows({ client, servers, groups }: Props) {
   })
   const writable = new Map(rows.filter(v => v.canManage).map(v => [v.id, v]))
   const group = groups.find(v => 'group.' + v.id === selection)
-  const selected = group ? group.members.map(m => writable.get(m.id)).filter((v): v is MaintenanceRow => !!v)
+  const targets = group ? group.members.map(m => m.id) : selection === 'picked' ? ids : undefined
+  const selected = targets ? targets.map(id => writable.get(id)).filter((v): v is MaintenanceRow => !!v)
     : rows.filter(v => v.canManage && 'server.' + v.id === selection)
-  const complete = group ? group.members.length === selected.length && selected.length <= 32 &&
-    group.members.every(m => writable.get(m.id)?.target.nodeRevision === m.revision) : true
+  const complete = targets ? targets.length === selected.length && selected.length <= 32 &&
+    (!group || group.members.every(m => writable.get(m.id)?.target.nodeRevision === m.revision)) : !selection.startsWith('group.')
   const items = coverage(rows, Date.now())
   const matches = items.filter(v => (filter === 'all' || v.status === filter) &&
     [v.window.reason, ...v.rows.map(r => r.name)].join(' ').toLowerCase().includes(search.trim().toLowerCase()))
   return <Panel title="维护窗口" extra={<Button onClick={() => void reload()}>刷新窗口</Button>}>
     <div className={s.stack}>
       {error && <Alert type="error" title={error} />}
+      {invalid && <Alert type="warning" title="维护入口参数不完整，请重新选择范围。" />}
       <div className={s.muted}>按当前可见且 SSH 接入有效的服务器汇总。每台保留最近 12 个已结束窗口，重叠窗口分别生效。</div>
       {!!writable.size && <div className={s.actions}>
         <Select aria-label="维护范围" className={s.grow} placeholder="选择服务器或分组" showSearch={{ optionFilterProp: 'label' }}
           value={selection || undefined} onChange={select} options={[
+            ...(!invalid && ids.length ? [{ value: 'picked', label: '所选服务器 · ' + ids.length + ' 台' }] : []),
             ...groups.map(g => ({ value: 'group.' + g.id, label: '分组 · ' + g.name + ' · ' + g.members.length + ' 台' })),
             ...rows.filter(v => v.canManage).map(v => ({ value: 'server.' + v.id, label: '服务器 · ' + v.name + ' · ' + v.id.slice(0, 6) })),
           ]} />
         <Button type="primary" disabled={!complete || !selected.length}
           onClick={() => edit({ rows: selected, group })}>新建窗口</Button>
       </div>}
-      {group && (!complete || !selected.length) && <Alert type="warning" title="请检查分组成员、服务器授权及 SSH 接入。每次可维护 1 至 32 台服务器。" />}
+      {data && selection && (!complete || !selected.length) && <Alert type="warning" title="请检查分组成员、服务器授权及 SSH 接入。每次可维护 1 至 32 台服务器。" />}
+      {targets && complete && !!selected.length && <span className={s.muted}>将维护 {selected.map(v => v.name).join('、')}</span>}
       <div className={s.actions}>
         <Input className={s.grow} placeholder="按服务器或原因搜索" aria-label="搜索维护窗口" allowClear value={search} onChange={e => find(e.target.value)} />
         <Select aria-label="维护状态" value={filter} onChange={show} options={[{ value: 'all', label: '全部状态' },

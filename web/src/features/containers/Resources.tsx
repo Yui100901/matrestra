@@ -7,6 +7,8 @@ import { useQuery } from '../../patterns/useQuery'
 import { LoadState } from '../../ui'
 import { Code, ContainerLogLink, kind, stamp, status, target } from './Common'
 import { sharedImageLayers } from './imageEvidence'
+import { heldBy } from './assetReferences'
+import EngineAdvice from './EngineAdvice'
 import s from '../../patterns/Fields.module.css'
 
 type Scope = {client:Client;host:ContainerHost;open:(id:string)=>void}
@@ -28,7 +30,7 @@ export function Retention({client,host,open,item,remove}:Scope & {
   }
   return <>
     <Button disabled={busy} onClick={() => preview(action)}>{item.protected?'解除保护':'保留保护'}</Button>
-    {!image && remove && <Button danger disabled={busy || !!item.protected} onClick={() => preview('remove_volume')}>删除空闲卷</Button>}
+    {!image && remove && <Button danger disabled={busy || !!item.protected || !!heldBy(item)} onClick={() => preview('remove_volume')}>删除空闲卷</Button>}
     {error && <Alert type="error" title={error} description="请刷新清单。有关联容器、管理标签或恢复记录的卷不会被删除。" />}
   </>
 }
@@ -45,6 +47,7 @@ function Report({client,host,open,data,images,control}:Scope & {data:ContainerIn
   const missing:Record<string,string>={usage:'磁盘占用',version:'引擎版本',networks:'网络'}
   return <div className={s.stack}>
     <div className={s.muted}>{host.name} · Docker {report.version || '版本未知'} · {stamp(report.observedAt)}</div>
+    <EngineAdvice client={client} data={data} />
     {!!report.unavailable.length && <Alert type="warning" title={'以下数据未取得 · '+report.unavailable.map(e=>missing[e] ?? e).join('、')} />}
     <div className={s.actions}>
       <Tag color={failures.length?'warning':'success'}>异常容器 {failures.length}</Tag>
@@ -68,12 +71,13 @@ function Report({client,host,open,data,images,control}:Scope & {data:ContainerIn
         const uses=data.containers.flatMap(c=>c.mounts.filter(m=>m.type==='volume'&&m.name===v.name).map(m=>c.name+' → '+m.destination+' · '+m.access))
         const usage=report.volumes.find(x=>x.id===v.name)
         if (!matches(v.name,...uses))return null
-        const free = !uses.length && usage?.references===0 && v.local && !v.managed && !v.name.startsWith('matrestra-')
+        const free = !uses.length && !heldBy(v) && usage?.references===0 && v.local && !v.managed && !v.name.startsWith('matrestra-')
         return <div key={v.name} className={s.row}>
           <div className={s.grow}><strong className={s.wrap}>{v.name}</strong> · {v.driver} · {size(usage?.bytes)}
             {v.protected && <Tag>受保护</Tag>}
+            {heldBy(v) && <Tag color="warning">{heldBy(v)}</Tag>}
             {uses.map(u=><div className={s.code} key={u}>{u}</div>)}
-            {!uses.length && <div className={s.muted}>{free?'当前未引用，删除前会重新核对。':'占用信息不足或系统管理的卷，仅供查看。'}</div>}
+            {!uses.length && !heldBy(v) && <div className={s.muted}>{free?'当前未引用，删除前会重新核对。':'占用信息不足或系统管理的卷，仅供查看。'}</div>}
           </div>
           {images && <Retention client={client} host={host} item={v} open={open} remove={control&&free}/>}
         </div>
@@ -86,6 +90,7 @@ function Report({client,host,open,data,images,control}:Scope & {data:ContainerIn
           return <div className={s.row} key={img.id}>
             <div className={s.grow}><strong className={s.wrap}>{img.tags[0] || img.id.slice(7,19)}</strong>
               {img.protected && <Tag>受保护</Tag>}
+              {heldBy(img) && <Tag color="warning">{heldBy(img)}</Tag>}
               <div>镜像大小 {size(usage?.bytes ?? img.size)} · 共享 {size(usage?.shared)}</div>
               <div>引用容器 · {users.join('、') || '无'}</div>
             </div>

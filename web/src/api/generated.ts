@@ -124,6 +124,17 @@ export interface ContainerHost {
   registry: string;
   registryVersion: number;
 }
+export interface ImageTransferReceipt {
+  source: ContainerTarget;
+  sourceRepository: string;
+  targetRepository: string;
+  targetTag: string;
+  platform: string;
+  previous: string;
+  replace: boolean;
+  attempt: number;
+  retryOf?: string;
+}
 export interface ContainerRecreation {
   original: string;
   previousImage: string;
@@ -152,6 +163,7 @@ export interface ContainerOperation {
   projectId: string;
   id: string;
   revision: number;
+  transfer?: ImageTransferReceipt | null;
   batchId?: string;
   recreation?: ContainerRecreation | null;
   artifactId?: string;
@@ -265,6 +277,7 @@ export interface ContainerItem {
   mounts: Array<ContainerMount>;
 }
 export interface ContainerImage {
+  references?: Array<string>;
   protected?: boolean;
   layers?: Array<string>;
   size: number;
@@ -275,6 +288,7 @@ export interface ContainerImage {
   digests: Array<string>;
 }
 export interface ContainerVolume {
+  references?: Array<string>;
   managed?: boolean;
   identity?: string;
   protected?: boolean;
@@ -289,7 +303,65 @@ export interface ContainerInventory {
   images: Array<ContainerImage>;
   volumes: Array<ContainerVolume>;
 }
+export interface ContainerLogCheck {
+  observedAt: number;
+  lines: number;
+  matched: number;
+  warnings: number;
+  errors: number;
+  partial: boolean;
+}
+export interface LogRef {
+  id: string;
+  revision: number;
+}
+export interface ContainerLogQuery {
+  target: ContainerTarget;
+  containerId: string;
+  source: LogRef;
+}
+export interface ImageLayerHistory {
+  id?: string;
+  createdAt?: number;
+  bytes?: number | null;
+}
+export interface ImageHistory {
+  layers: Array<ImageLayerHistory>;
+  more: boolean;
+}
+export interface ImageHistoryQuery {
+  target: ContainerTarget;
+  image: string;
+  offset: number;
+}
+export interface GraphRef {
+  id: string;
+  version: number;
+}
+export interface ImageBuildOrigin {
+  operationId: string;
+  artifactId: string;
+  digest: string;
+  host: string;
+  platform: string;
+  graph: GraphRef;
+  runId: string;
+  createdAt: number;
+}
+export interface ImageBuildOrigins {
+  items: Array<ImageBuildOrigin>;
+  more: boolean;
+}
+export interface RuntimeLocation {
+  sourceId: string;
+  sourceRevision: number;
+  projectId: string;
+  deploymentId: string;
+  deploymentRevision: number;
+  name: string;
+}
 export interface ContainerPreview {
+  location?: RuntimeLocation | null;
   volumeIdentity?: string;
   batchId?: string;
   create?: ContainerCreate | null;
@@ -302,6 +374,26 @@ export interface ContainerPreview {
   packageId: string;
   name: string;
   reason: string;
+}
+export interface ImageTransferPlan {
+  requestId: string;
+  source: ContainerTarget;
+  sourcePolicy: number;
+  target: ContainerTarget;
+  targetPolicy: number;
+  tag: string;
+  targetTag: string;
+  toRegistry: boolean;
+  replace: boolean;
+}
+export interface ContainerRef {
+  projectId: string;
+  id: string;
+  revision: number;
+}
+export interface ImageTransferHistory {
+  items: Array<ContainerOperation>;
+  more: boolean;
 }
 export interface ContainerImpact {
   requiresProof: boolean;
@@ -362,10 +454,22 @@ export interface ImageArchiveInput {
   target: ContainerTarget;
   file: Blob;
 }
-export interface ContainerRef {
-  projectId: string;
-  id: string;
-  revision: number;
+export interface ImageArchiveMember {
+  image: string;
+  manifest: string;
+  platform: string;
+  tags: Array<string>;
+  packageId?: string;
+}
+export interface ImageArchivePreview {
+  items: Array<ImageArchiveMember>;
+  bytes: number;
+  digest: string;
+  gzip: boolean;
+}
+export interface ImageArchiveSelection {
+  items: Array<ContainerRef>;
+  gzip: boolean;
 }
 export interface RegistryPin {
   digest: string;
@@ -1431,6 +1535,8 @@ export interface RepoPin {
   credentialVersion: number;
 }
 export interface Artifact {
+  workspaceArtifact?: string;
+  environment?: string;
   id: string;
   projectId: string;
   buildId: string;
@@ -1492,6 +1598,7 @@ export interface DeployApply {
   token: string;
 }
 export interface ArtifactPage {
+  kept?: Array<string>;
   items: Array<Artifact>;
   canPrune: boolean;
   more: boolean;
@@ -1510,6 +1617,8 @@ export interface ArtifactCheck {
 }
 export interface ArtifactEntry {
   valid: boolean;
+  workspaceArtifact?: string;
+  environment?: string;
   id: string;
   projectId: string;
   buildId: string;
@@ -1545,6 +1654,65 @@ export interface ArtifactApply {
   ref: ArtifactRef;
   token: string;
 }
+export interface RetentionValues {
+  maxBuilds: number;
+  maxDays: number;
+}
+export interface ArtifactRetentionPolicy {
+  projectId: string;
+  service: string;
+  environment: string;
+  values: RetentionValues;
+  inherited: RetentionValues;
+  effective: RetentionValues;
+  stamp: string;
+  editable: boolean;
+}
+export interface ArtifactRetentionScope {
+  projectId: string;
+  service: string;
+  environment: string;
+}
+export interface ArtifactRetentionChange {
+  projectId: string;
+  service: string;
+  environment: string;
+  values: RetentionValues;
+  stamp: string;
+}
+export interface ArtifactKeep {
+  projectId: string;
+  id: string;
+  keep: boolean;
+}
+export interface ArtifactCandidate {
+  id: string;
+  product: string;
+  buildId: string;
+  digest: string;
+  bytes: number;
+  createdAt: number;
+  rank: number;
+  reason: string;
+}
+export interface ArtifactCleanupPage {
+  items: Array<ArtifactCandidate>;
+  protected: number;
+  more: boolean;
+  next: number;
+}
+export interface ArtifactCleanupItem {
+  id: string;
+  digest: string;
+}
+export interface ArtifactSelection {
+  projectId: string;
+  items: Array<ArtifactCleanupItem>;
+}
+export interface ArtifactCleanupApply {
+  selection: ArtifactSelection;
+  token: string;
+}
 export interface BuildAliases {
   artifact?: string;
   secondary?: string;
@@ -1568,6 +1736,7 @@ export interface ProductProgress {
   product: string;
 }
 export interface BuildResult {
+  workspaceArtifact?: string;
   productNames?: Array<string>;
   aliases?: BuildAliases | null;
   progress?: ProductProgress | null;
@@ -2266,10 +2435,6 @@ export interface ArtifactBinding {
   output: string;
   parameter: string;
 }
-export interface GraphRef {
-  id: string;
-  version: number;
-}
 export interface RuleSpec {
   artifact?: ArtifactBinding | null;
   graphId: string;
@@ -2738,6 +2903,12 @@ export interface SSHIncident {
   ports: Array<SSHListener>;
   notes: Array<string>;
 }
+export interface SSHProbeRecord {
+  at: number;
+  status: string;
+  sampledAt?: number;
+  usage?: ServerUsage | null;
+}
 export interface SSHCollection {
   status: string;
   attemptedAt: number;
@@ -2789,6 +2960,7 @@ export interface SSHVerification {
   revision: number;
 }
 export interface SSHDetail {
+  probes: Array<SSHProbeRecord>;
   collection?: SSHCollection | null;
   sample?: SSHServerSample | null;
   staleCredential?: boolean;
@@ -2931,6 +3103,9 @@ export interface SSHInspectionResult {
   count: number;
 }
 export interface SSHStatus {
+  login?: string;
+  address?: string;
+  probeRevision?: number;
   monitor?: string;
   interface?: string;
   rx?: number | null;
@@ -2982,6 +3157,7 @@ export interface SystemUnits {
   canControl: boolean;
 }
 export interface UnitCommand {
+  location?: RuntimeLocation | null;
   nodeId: string;
   unit: string;
   action: string;
@@ -4571,6 +4747,7 @@ export interface NodePlacement {
   sceneRole: string;
 }
 export interface NodeGroup {
+  description?: string | null;
   servers?: boolean;
   id: string;
   revision: number;
@@ -5639,7 +5816,13 @@ export interface Requests {
   containerList: ContainerQuery;
   containerInventory: ContainerTarget;
   containerReport: ContainerTarget;
+  containerLogCheck: ContainerLogQuery;
+  imageHistory: ImageHistoryQuery;
+  imageBuildOrigins: ImageHistoryQuery;
   containerPreview: ContainerPreview;
+  imageTransferPreview: ImageTransferPlan;
+  imageTransferRetry: ContainerRef;
+  imageTransferHistory: ContainerQuery;
   containerDecisionPreview: ContainerDecision;
   containerReview: ContainerReview;
   containerApply: ContainerApply;
@@ -5650,6 +5833,8 @@ export interface Requests {
   registryTags: RegistryTagQuery;
   imageArchiveUpload: ImageArchiveInput;
   imageArchiveDownload: ContainerRef;
+  imageBundleUpload: ImageArchiveInput;
+  imageBundleDownload: ImageArchiveSelection;
   containerResolve: RegistryQuery;
   assistantControls: undefined;
   controlPolicyPreview: ControlPolicy;
@@ -5726,6 +5911,12 @@ export interface Requests {
   deliveryVerify: ArtifactRef;
   deliveryPruneReview: ArtifactReview;
   deliveryPrune: ArtifactApply;
+  artifactRetention: ArtifactRetentionScope;
+  artifactRetentionSave: ArtifactRetentionChange;
+  artifactKeep: ArtifactKeep;
+  artifactCleanup: ArtifactQuery;
+  artifactCleanupReview: ArtifactSelection;
+  artifactCleanupApply: ArtifactCleanupApply;
   deliveryBuilds: ProjectRef;
   deliveryBuildProducts: BuildProductQuery;
   deliveryTasks: TaskQuery;
@@ -6060,7 +6251,13 @@ export interface Responses {
   containerList: ContainerPage;
   containerInventory: ContainerInventory;
   containerReport: ContainerInventory;
+  containerLogCheck: ContainerLogCheck;
+  imageHistory: ImageHistory;
+  imageBuildOrigins: ImageBuildOrigins;
   containerPreview: ContainerOperation;
+  imageTransferPreview: ContainerOperation;
+  imageTransferRetry: ContainerOperation;
+  imageTransferHistory: ImageTransferHistory;
   containerDecisionPreview: ContainerImpact;
   containerReview: Ticket;
   containerApply: ContainerOperation;
@@ -6071,6 +6268,8 @@ export interface Responses {
   registryTags: RegistryTags;
   imageArchiveUpload: ContainerOperation;
   imageArchiveDownload: Blob;
+  imageBundleUpload: ImageArchivePreview;
+  imageBundleDownload: Blob;
   containerResolve: RegistryPin;
   assistantControls: AssistantControls;
   controlPolicyPreview: ControlImpact;
@@ -6147,6 +6346,12 @@ export interface Responses {
   deliveryVerify: ArtifactEntry;
   deliveryPruneReview: Ticket;
   deliveryPrune: Done;
+  artifactRetention: ArtifactRetentionPolicy;
+  artifactRetentionSave: ArtifactRetentionPolicy;
+  artifactKeep: Done;
+  artifactCleanup: ArtifactCleanupPage;
+  artifactCleanupReview: Ticket;
+  artifactCleanupApply: Done;
   deliveryBuilds: BuildPage;
   deliveryBuildProducts: Array<BuildProductSet>;
   deliveryTasks: TaskPage;
@@ -6481,7 +6686,13 @@ export const endpoints = {
   containerList: { method: "POST", path: "/api/v1/containers" }, // ContainerPage
   containerInventory: { method: "POST", path: "/api/v1/containers/inventory" }, // ContainerInventory
   containerReport: { method: "POST", path: "/api/v1/containers/report" }, // ContainerInventory
+  containerLogCheck: { method: "POST", path: "/api/v1/containers/report/log-check" }, // ContainerLogCheck
+  imageHistory: { method: "POST", path: "/api/v1/containers/images/history" }, // ImageHistory
+  imageBuildOrigins: { method: "POST", path: "/api/v1/containers/images/origins" }, // ImageBuildOrigins
   containerPreview: { method: "POST", path: "/api/v1/containers/preview" }, // ContainerOperation
+  imageTransferPreview: { method: "POST", path: "/api/v1/containers/image-transfers/preview" }, // ContainerOperation
+  imageTransferRetry: { method: "POST", path: "/api/v1/containers/image-transfers/retry" }, // ContainerOperation
+  imageTransferHistory: { method: "POST", path: "/api/v1/containers/image-transfers" }, // ImageTransferHistory
   containerDecisionPreview: { method: "POST", path: "/api/v1/containers/decision-preview" }, // ContainerImpact
   containerReview: { method: "POST", path: "/api/v1/containers/review" }, // Ticket
   containerApply: { method: "POST", path: "/api/v1/containers/apply" }, // ContainerOperation
@@ -6492,6 +6703,8 @@ export const endpoints = {
   registryTags: { method: "POST", path: "/api/v1/containers/registry/tags" }, // RegistryTags
   imageArchiveUpload: { method: "POST", path: "/api/v1/containers/archive/upload" }, // ContainerOperation
   imageArchiveDownload: { method: "POST", path: "/api/v1/containers/archive/download" }, // Blob
+  imageBundleUpload: { method: "POST", path: "/api/v1/containers/archive/bundle/upload" }, // ImageArchivePreview
+  imageBundleDownload: { method: "POST", path: "/api/v1/containers/archive/bundle/download" }, // Blob
   containerResolve: { method: "POST", path: "/api/v1/containers/resolve" }, // RegistryPin
   assistantControls: { method: "GET", path: "/api/v1/ai/controls" }, // AssistantControls
   controlPolicyPreview: { method: "POST", path: "/api/v1/ai/controls/policy/preview" }, // ControlImpact
@@ -6568,6 +6781,12 @@ export const endpoints = {
   deliveryVerify: { method: "POST", path: "/api/v1/delivery/artifacts/verify" }, // ArtifactEntry
   deliveryPruneReview: { method: "POST", path: "/api/v1/delivery/artifacts/review" }, // Ticket
   deliveryPrune: { method: "POST", path: "/api/v1/delivery/artifacts/prune" }, // Done
+  artifactRetention: { method: "POST", path: "/api/v1/delivery/artifacts/retention" }, // ArtifactRetentionPolicy
+  artifactRetentionSave: { method: "POST", path: "/api/v1/delivery/artifacts/retention/save" }, // ArtifactRetentionPolicy
+  artifactKeep: { method: "POST", path: "/api/v1/delivery/artifacts/keep" }, // Done
+  artifactCleanup: { method: "POST", path: "/api/v1/delivery/artifacts/cleanup" }, // ArtifactCleanupPage
+  artifactCleanupReview: { method: "POST", path: "/api/v1/delivery/artifacts/cleanup/review" }, // Ticket
+  artifactCleanupApply: { method: "POST", path: "/api/v1/delivery/artifacts/cleanup/apply" }, // Done
   deliveryBuilds: { method: "POST", path: "/api/v1/delivery/builds" }, // BuildPage
   deliveryBuildProducts: { method: "POST", path: "/api/v1/delivery/builds/products" }, // Array<BuildProductSet>
   deliveryTasks: { method: "POST", path: "/api/v1/delivery/tasks" }, // TaskPage

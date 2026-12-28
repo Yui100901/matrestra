@@ -28,6 +28,7 @@ type build struct {
 	Definition    api.BuildProfile
 	Target        remote.Target
 	Sources       bundle
+	Workspace     original
 	Credential    string
 	Secret        api.VaultUse
 }
@@ -86,7 +87,27 @@ func (s *Service) prepareBuild(ctx context.Context, tx *sql.Tx, t contract.Task)
 	if err != nil {
 		return b, err
 	}
-	if repo := argument(t, "repository"); repo != "" {
+	if id := argument(t, "workspace"); id != "" {
+		if argument(t, "repository") != "" {
+			return b, access.ErrInvalid
+		}
+		if _, err = s.authorize(ctx, tx, t.Actor, p.Definition.ProjectID, "delivery.artifacts"); err != nil {
+			return b, err
+		}
+		if err = s.Graph.GuardArtifact(ctx, tx, t, id); err != nil {
+			return b, err
+		}
+		b.Workspace, err = s.readOriginal(ctx, tx, t.Actor.Space, api.ArtifactRef{ProjectID: p.Definition.ProjectID, ID: id})
+		if err != nil {
+			return b, err
+		}
+		if t.Run.Source == "UPSTREAM" && b.Workspace.Meta.RunID != t.Run.Parent {
+			return b, access.ErrDenied
+		}
+		if b.Workspace.Meta.Product.Kind != "directory" || len(b.Workspace.Meta.Digest) != 64 {
+			return b, access.ErrInvalid
+		}
+	} else if repo := argument(t, "repository"); repo != "" {
 		b.Sources, err = s.workspace(ctx, tx, t.Actor, p.Definition.ProjectID, repo)
 		if err != nil {
 			return b, err
@@ -161,7 +182,11 @@ func capture(r *api.BuildResult, reply runner.Reply, private bool) {
 		case "source_io":
 			r.Log = "构建机无法解包源码。请检查临时目录权限和文件系统路径支持后重试，未执行构建脚本。"
 		case "source_invalid":
-			r.Log = "源码归档传输或校验失败。请核对锁定记录并重新传输，未执行构建脚本。"
+			if r.WorkspaceArtifact != "" {
+				r.Log = "历史工作目录传输或校验失败。请核验所选目录原件，未执行构建脚本。"
+			} else {
+				r.Log = "源码归档传输或校验失败。请核对锁定记录并重新传输，未执行构建脚本。"
+			}
 		}
 		if r.Log != "" {
 			return
@@ -197,7 +222,7 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 		return failed, nil
 	}
 	p := b.Definition
-	r := api.BuildResult{ID: t.Job.ID, ProjectID: p.ProjectID, ProfileID: p.ID, ProfileRevision: p.Revision, NodeID: p.Machine.Target, GraphID: t.Run.GraphID, Version: t.Run.Version, RunID: t.Run.ID, Step: t.Step, Iteration: t.Iteration, Actor: t.Actor.Member, Repository: b.Sources.Meta.ID, InputDigest: t.Run.InputDigest, Source: t.Run.Source, Status: "review", Exit: -1}
+	r := api.BuildResult{ID: t.Job.ID, ProjectID: p.ProjectID, ProfileID: p.ID, ProfileRevision: p.Revision, NodeID: p.Machine.Target, GraphID: t.Run.GraphID, Version: t.Run.Version, RunID: t.Run.ID, Step: t.Step, Iteration: t.Iteration, Actor: t.Actor.Member, Repository: b.Sources.Meta.ID, WorkspaceArtifact: b.Workspace.Meta.ID, InputDigest: t.Run.InputDigest, Source: t.Run.Source, Status: "review", Exit: -1}
 	guard := func(ctx context.Context, tx *sql.Tx) error {
 		if err := s.Graph.GuardTask(ctx, tx, t); err != nil {
 			return err
@@ -206,7 +231,7 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 		if err != nil {
 			return err
 		}
-		if live.WorkspaceRoot != b.WorkspaceRoot || live.Target != b.Target || live.Secret != b.Secret || live.Sources.Meta.Digest != b.Sources.Meta.Digest || live.Environment.stamp != b.Environment.stamp {
+		if live.WorkspaceRoot != b.WorkspaceRoot || live.Target != b.Target || live.Secret != b.Secret || live.Sources.Meta.Digest != b.Sources.Meta.Digest || live.Workspace.Meta.ID != b.Workspace.Meta.ID || live.Workspace.Meta.Digest != b.Workspace.Meta.Digest || live.Environment.stamp != b.Environment.stamp {
 			return access.ErrConflict
 		}
 		return nil
@@ -233,8 +258,14 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 	err := s.Connect(ctx, t.Actor, b.Target, guard, func(client *ssh.Client) error {
 		send := func(secret []byte) error {
 			var source io.Reader
-			if b.Sources.Meta.ID != "" {
-				rc, err := b.Sources.key().Open(ctx, s.Bus.DB, b.Sources.Content)
+			if b.Workspace.Meta.ID != "" || b.Sources.Meta.ID != "" {
+				var rc io.ReadCloser
+				var err error
+				if b.Workspace.Meta.ID != "" {
+					rc, err = b.Workspace.open(ctx, s, t.Actor.Space)
+				} else {
+					rc, err = b.Sources.key().Open(ctx, s.Bus.DB, b.Sources.Content)
+				}
 				if err != nil {
 					reply = runner.Reply{Status: "failed", Exit: -1, Failure: "source_invalid"}
 					return nil
@@ -243,6 +274,10 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 				source = rc
 			}
 			request := runner.New(t, p, b.Sources.Meta, source)
+			if b.Workspace.Meta.ID != "" {
+				request.WorkspaceDigest = b.Workspace.Meta.Digest
+				request.Env["MATRESTRA_WORKSPACE_ARTIFACT_ID"] = b.Workspace.Meta.ID
+			}
 			request.WorkspaceRoot = b.WorkspaceRoot
 			request.Variables = b.Environment.values
 			request.Secret = secret

@@ -174,6 +174,10 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 		if !d.lookup {
 			status = "failed"
 		}
+	} else if o.transferKind() {
+		call, cancel := context.WithTimeout(ctx, 30*time.Minute)
+		defer cancel()
+		status, reason = s.runTransfer(call, &o, guard)
 	} else if o.Kind == "archive" {
 		call, cancel := context.WithTimeout(ctx, 30*time.Minute)
 		defer cancel()
@@ -307,7 +311,11 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 			return work.ErrLease
 		}
 		if _, err = s.workerAccess(ctx, tx, live); err != nil {
-			status, reason = "review", "postcheck_failed"
+			if o.transferKind() && status == "failed" {
+				reason = "stale_or_denied"
+			} else {
+				status, reason = "review", "postcheck_failed"
+			}
 		}
 		if status != "success" && reason != "restored_original" {
 			o = live

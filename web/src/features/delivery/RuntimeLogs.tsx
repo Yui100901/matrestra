@@ -1,10 +1,13 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Alert, Button, Input, Modal, Select, Tag } from 'antd'
 import type { Client } from '../../api/client'
 import type { DeployTarget, LogSource, LogSources, LogSummary } from '../../api/generated'
-import { PageLink } from '../../patterns/Navigation'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
+import { serviceLocation } from './runtimeBinding'
 import Sensitive from '../../patterns/Sensitive'
 import s from '../../patterns/Fields.module.css'
+
+const Runtime = import.meta.env.MODE==='complete' ? lazy(()=>import('./ServiceRuntime')) : undefined
 
 const states: Record<string,string> = {ok:'采集正常',failed:'采集失败',offline:'主机离线',pending:'等待首次采集',denied:'需重新授权',disabled:'已停用',unavailable:'来源不可用'}
 
@@ -14,6 +17,8 @@ export default function RuntimeLogs({client,target:t,logs,changed,start,close,ca
   const [value, type] = useState(t.service)
   const [edit, show] = useState(false)
   const [confirmed, review] = useState<LogSource>()
+  const [opened, open] = useState('')
+  const { links: pages } = useNavigation()
   const links = logs.items.filter(v=>v.deploymentId===t.id && v.projectId===t.projectId)
   const active = kind === 'container'
   const name = value.trim()
@@ -33,15 +38,23 @@ export default function RuntimeLogs({client,target:t,logs,changed,start,close,ca
   function finish() { review(undefined);show(false);close() }
   const kinds=[{value:'journal',label:'systemd 服务'},{value:'container',label:'Docker 容器'}].filter(v=>logs.kinds.includes(v.value))
   return <>
-    {links.map(v=><div key={v.id} className={s.actions}>
+    {links.map(v=>{
+      const location = serviceLocation(t,v)
+      const key = [v.id,v.revision,t.revision].join('/')
+      const available = Runtime && location && pages.some(p=>p.id===(v.kind==='container'?'containers':'servers'))
+      return <div key={v.id} className={s.actions}>
       <Tag>{v.kind==='journal'?'systemd':'Docker'}</Tag>
       <code className={s.wrap}>{v.selector.replace(/^name:/,'')}</code>
       <span className={s.muted}>{v.enabled && v.follow ? states[v.collectionState] || '自动采集' : '未自动采集'}</span>
       {v.available && <PageLink to="logs" params={{source:v.id,open:'1'}} label="查看日志"/>}
+      {available && <Button size="small" onClick={()=>open(key)}>状态与操作</Button>}
+      {available && Runtime && location && opened===key && <Suspense fallback={<span>正在加载操作…</span>}>
+        <Runtime key={key} client={client} target={t} location={location} kind={v.kind} close={()=>open('')} />
+      </Suspense>}
       {v.canManage && (v.follow && v.enabled ? <Button size="small" onClick={()=>review(source(v,false))}>停用采集</Button> :
         <Button size="small" onClick={()=>review(source(v))}>开启自动采集</Button>)}
       {v.canManage && v.enabled && !v.available && <Button size="small" onClick={()=>review(source(v))}>重新授权</Button>}
-    </div>)}
+    </div>})}
     {canCreate && !!kinds.length && <Button type="link" size="small" onClick={()=>show(true)}>{links.length?'添加日志位置':'设置自动日志'}</Button>}
     {(edit || start) && !confirmed && canCreate && kinds.length>0 && <Modal open title={'自动采集日志 · '+t.name}
       okText="预览采集设置" cancelText="取消" onCancel={finish} okButtonProps={{disabled:!valid || !!conflict}}

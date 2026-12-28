@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"slices"
+	"strings"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/nodes/contract"
@@ -15,7 +16,7 @@ import (
 // A group is a single target. Never present a filtered subset as the whole
 // group or let an editor overwrite memberships they cannot manage.
 func groups(ctx context.Context, tx *sql.Tx, space, id string, allow access.Filter) ([]api.NodeGroup, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT g.id,g.name,g.revision,g.servers,
+	rows, err := tx.QueryContext(ctx, `SELECT g.id,g.name,g.revision,g.servers,g.description,
  coalesce(m.node_id,''),coalesce(m.scene_role,''),coalesce(n.revision,0),coalesce(t.kind,'')
  FROM node_groups g LEFT JOIN node_members m ON m.space_id=g.space_id AND m.group_id=g.id
  LEFT JOIN node_instances n ON n.space_id=m.space_id AND n.id=m.node_id AND n.retired=0
@@ -32,7 +33,7 @@ func groups(ctx context.Context, tx *sql.Tx, space, id string, allow access.Filt
 		var g api.NodeGroup
 		var m api.NodePlacement
 		var kind string
-		if err := rows.Scan(&g.ID, &g.Name, &g.Revision, &g.Servers, &m.ID, &m.SceneRole, &m.Revision, &kind); err != nil {
+		if err := rows.Scan(&g.ID, &g.Name, &g.Revision, &g.Servers, &g.Description, &m.ID, &m.SceneRole, &m.Revision, &kind); err != nil {
 			return nil, err
 		}
 		if g.ID != prev.ID {
@@ -97,12 +98,25 @@ func group(ctx context.Context, tx *sql.Tx, space, id string, allow access.Filte
 }
 
 func canonical(g api.NodeGroup) api.NodeGroup {
+	if g.Description != nil {
+		d := strings.TrimSpace(*g.Description)
+		g.Description = nil
+		if d != "" {
+			g.Description = &d
+		}
+	}
 	g.Members = slices.Clone(g.Members)
 	slices.SortFunc(g.Members, func(a, b api.NodePlacement) int { return cmp.Compare(a.ID, b.ID) })
 	return g
 }
+
+func sameDescription(a, b api.NodeGroup) bool {
+	return a.Description == b.Description || a.Description != nil && b.Description != nil && *a.Description == *b.Description
+}
+
 func sameGroup(a, b api.NodeGroup) bool {
-	return a.ID == b.ID && a.Revision == b.Revision && a.Name == b.Name && a.Retired == b.Retired && slices.Equal(a.Members, b.Members)
+	return a.ID == b.ID && a.Revision == b.Revision && a.Name == b.Name && a.Retired == b.Retired &&
+		sameDescription(a, b) && slices.Equal(a.Members, b.Members)
 }
 
 func targets(ctx context.Context, tx *sql.Tx, space string, g api.NodeGroup, allow access.Filter) ([]string, error) {
@@ -141,7 +155,8 @@ func checkTargets(g api.NodeGroup, allow access.Filter, resolve func(string) (ap
 
 func (s *Service) impact(ctx context.Context, tx *sql.Tx, a access.Subject, g api.NodeGroup) (api.NodeGroupImpact, error) {
 	v := api.NodeGroupImpact{Added: []string{}, Removed: []string{}, Reassigned: []string{}, Next: canonical(g)}
-	if !domain.Name(g.Name) || g.Members == nil || len(g.Members) > 500 || g.Retired && len(g.Members) > 0 {
+	if !domain.Name(g.Name) || g.Description != nil && !validDescription(*g.Description) ||
+		g.Members == nil || len(g.Members) > 500 || g.Retired && len(g.Members) > 0 {
 		return v, access.ErrInvalid
 	}
 	allow, err := s.ScopeFilter(ctx, tx, "nodes.manage")
@@ -158,7 +173,13 @@ func (s *Service) impact(ctx context.Context, tx *sql.Tx, a access.Subject, g ap
 		if err != nil {
 			return v, err
 		}
-		if current.Servers != g.Servers || current.Revision != g.Revision || g.Retired && current.Name != g.Name || sameGroup(current, v.Next) {
+		// Older clients can update memberships without knowing this field.
+		// Pass an explicit empty string to clear an existing description.
+		if g.Description == nil {
+			v.Next.Description = current.Description
+		}
+		if current.Servers != g.Servers || current.Revision != g.Revision ||
+			g.Retired && (current.Name != g.Name || !sameDescription(current, v.Next)) || sameGroup(current, v.Next) {
 			return v, access.ErrConflict
 		}
 		v.Current = &current
@@ -239,11 +260,11 @@ func (s *Service) GroupSave(ctx context.Context, in api.SaveNodeGroup) (api.Node
 					return err
 				}
 			}
-			res, err = tx.ExecContext(ctx, `INSERT INTO node_groups(space_id,id,name,revision,retired,servers)
- VALUES(?,?,?,1,0,?) ON CONFLICT(space_id,id) DO NOTHING`, a.Space, g.ID, g.Name, g.Servers)
+			res, err = tx.ExecContext(ctx, `INSERT INTO node_groups(space_id,id,name,revision,retired,servers,description)
+ VALUES(?,?,?,1,0,?,?) ON CONFLICT(space_id,id) DO NOTHING`, a.Space, g.ID, g.Name, g.Servers, g.Description)
 		} else {
-			res, err = tx.ExecContext(ctx, `UPDATE node_groups SET name=?,revision=?,retired=?
- WHERE space_id=? AND id=? AND revision=? AND retired=0`, g.Name, g.Revision, g.Retired, a.Space, g.ID, x.Current.Revision)
+			res, err = tx.ExecContext(ctx, `UPDATE node_groups SET name=?,revision=?,retired=?,description=?
+ WHERE space_id=? AND id=? AND revision=? AND retired=0`, g.Name, g.Revision, g.Retired, g.Description, a.Space, g.ID, x.Current.Revision)
 		}
 		if err != nil {
 			return err

@@ -57,6 +57,15 @@ func protection(ctx context.Context, tx *sql.Tx, o *operation, preview bool) err
 	if protected != strings.HasPrefix(o.Kind, "unprotect_") {
 		return access.ErrConflict
 	}
+	if o.Kind == "remove" || o.Kind == "remove_volume" {
+		refs, err := engineReferences(ctx, tx, o.Binding.Actor.Space, o.Host.Engine)
+		if err != nil {
+			return err
+		}
+		if len(refs[retentionKey(*o)]) != 0 {
+			return access.ErrConflict
+		}
+	}
 	if preview {
 		o.RetentionRevision = revision
 	} else if revision != o.RetentionRevision {
@@ -88,11 +97,20 @@ func loadRetention(ctx context.Context, tx *sql.Tx, space string, out *api.Conta
 	if err = rows.Err(); err != nil {
 		return err
 	}
+	if err = rows.Close(); err != nil {
+		return err
+	}
+	refs, err := engineReferences(ctx, tx, space, out.Host.Engine)
+	if err != nil {
+		return err
+	}
 	for i, v := range out.Images {
 		out.Images[i].Protected = keys["image:"+v.ID]
+		out.Images[i].References = refs["image:"+v.ID]
 	}
 	for i, v := range out.Volumes {
 		out.Volumes[i].Protected = keys["volume:"+v.Name]
+		out.Volumes[i].References = refs["volume:"+v.Name]
 	}
 	return nil
 }
