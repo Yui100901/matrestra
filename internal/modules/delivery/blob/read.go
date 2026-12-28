@@ -61,6 +61,21 @@ func (r *reader) finish() error {
 	return nil
 }
 
+func readChunk(file io.Reader, data []byte) error {
+	var prefix [4 + sha256.Size]byte
+	if _, err := io.ReadFull(file, prefix[:]); err != nil || int64(binary.BigEndian.Uint32(prefix[:4])) != int64(len(data)) {
+		return ErrIntegrity
+	}
+	if _, err := io.ReadFull(file, data); err != nil {
+		return ErrIntegrity
+	}
+	digest := sha256.Sum256(data)
+	if !bytes.Equal(digest[:], prefix[4:]) {
+		return ErrIntegrity
+	}
+	return nil
+}
+
 func (r *reader) next() error {
 	if r.remaining == 0 {
 		return io.EOF
@@ -68,24 +83,12 @@ func (r *reader) next() error {
 	if err := r.ctx.Err(); err != nil {
 		return err
 	}
-	var prefix [4 + sha256.Size]byte
-	if _, err := io.ReadFull(r.file, prefix[:]); err != nil {
-		return ErrIntegrity
-	}
-	size := int64(binary.BigEndian.Uint32(prefix[:4]))
-	if size != min(chunkSize, r.remaining) {
-		return ErrIntegrity
-	}
-	data := r.chunk[:size]
-	if _, err := io.ReadFull(r.file, data); err != nil {
-		return ErrIntegrity
-	}
-	digest := sha256.Sum256(data)
-	if !bytes.Equal(digest[:], prefix[4:]) {
-		return ErrIntegrity
+	data := r.chunk[:min(chunkSize, r.remaining)]
+	if err := readChunk(r.file, data); err != nil {
+		return err
 	}
 	r.sum.Write(data)
-	r.remaining -= size
+	r.remaining -= int64(len(data))
 	if r.remaining == 0 {
 		if err := r.finish(); err != nil {
 			return err
