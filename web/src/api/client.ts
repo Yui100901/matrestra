@@ -1,5 +1,6 @@
 import type { Requests, Responses, Problem } from './generated'
 import { endpoints } from './routes'
+import { requestWithReadRecovery } from './readRecovery'
 
 const descriptions: Record<string, string> = {
   not_installed: '本安装包未提供该功能',
@@ -59,7 +60,7 @@ export class Client {
       body = JSON.stringify(input)
     }
     const signal = cancel ? AbortSignal.any([this.signal, cancel]) : this.signal
-    const response = await fetch(path, {
+    const response = await requestWithReadRecovery(path, {
       method: endpoint.method, credentials: 'same-origin', cache: 'no-store', redirect: 'error',
       signal, headers, body,
     })

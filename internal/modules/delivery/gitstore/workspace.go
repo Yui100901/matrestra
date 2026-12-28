@@ -16,10 +16,11 @@ import (
 // Only the failure stage crosses the interactive checkout boundary. Keep
 // Git stderr, filesystem paths, credential details and ref names private.
 var (
-	ErrScratch = errors.New("source scratch space unavailable")
-	ErrTree    = errors.New("invalid source tree or submodule mapping")
-	ErrObject  = errors.New("source or LFS object unavailable")
-	ErrArchive = errors.New("source archive storage unavailable")
+	ErrGitClient = errors.New("git executable unavailable")
+	ErrScratch   = errors.New("source scratch space unavailable")
+	ErrTree      = errors.New("invalid source tree or submodule mapping")
+	ErrObject    = errors.New("source or LFS object unavailable")
+	ErrArchive   = errors.New("source archive storage unavailable")
 )
 
 type file struct {
