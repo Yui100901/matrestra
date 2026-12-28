@@ -236,6 +236,7 @@ var Endpoints = []Endpoint{
 	{"graphTasks", "POST", "/api/v1/engine/tasks", TaskPage{}, GraphTaskQuery{}},
 	{"graphProgress", "POST", "/api/v1/engine/progress", RunDetail{}, RunRef{}},
 	{"graphCancel", "POST", "/api/v1/engine/cancel", Done{}, RunRef{}},
+	{"graphAbandon", "POST", "/api/v1/engine/abandon", Done{}, RunRef{}},
 	{"graphSteps", "GET", "/api/v1/engine/steps", []StepSpec{}, nil},
 	{"graphList", "GET", "/api/v1/engine", []GraphSummary{}, nil},
 	{"graphDetail", "POST", "/api/v1/engine/detail", GraphRecord{}, GraphRef{}},

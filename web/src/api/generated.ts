@@ -5724,6 +5724,7 @@ export interface Requests {
   graphTasks: GraphTaskQuery;
   graphProgress: RunRef;
   graphCancel: RunRef;
+  graphAbandon: RunRef;
   graphSteps: undefined;
   graphList: undefined;
   graphDetail: GraphRef;
@@ -6135,6 +6136,7 @@ export interface Responses {
   graphTasks: TaskPage;
   graphProgress: RunDetail;
   graphCancel: Done;
+  graphAbandon: Done;
   graphSteps: Array<StepSpec>;
   graphList: Array<GraphSummary>;
   graphDetail: GraphRecord;
@@ -6546,6 +6548,7 @@ export const endpoints = {
   graphTasks: { method: "POST", path: "/api/v1/engine/tasks" }, // TaskPage
   graphProgress: { method: "POST", path: "/api/v1/engine/progress" }, // RunDetail
   graphCancel: { method: "POST", path: "/api/v1/engine/cancel" }, // Done
+  graphAbandon: { method: "POST", path: "/api/v1/engine/abandon" }, // Done
   graphSteps: { method: "GET", path: "/api/v1/engine/steps" }, // Array<StepSpec>
   graphList: { method: "GET", path: "/api/v1/engine" }, // Array<GraphSummary>
   graphDetail: { method: "POST", path: "/api/v1/engine/detail" }, // GraphRecord
