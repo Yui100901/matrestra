@@ -4,6 +4,7 @@ package ssh
 import (
 	"embed"
 
+	"github.com/Yui100901/matrestra/internal/modules/ssh/app"
 	"github.com/Yui100901/matrestra/internal/platform/module"
 )
 
@@ -17,5 +18,6 @@ var files embed.FS
 var page []byte
 
 var Bundle = module.Bundle{Manifest: manifest, Migrations: files, Page: page,
+	Space:   &app.SpaceHooks,
 	Objects: &module.ObjectProvider{ScopeOnly: true, Read: "ssh.read", Source: "nodes"},
 }
