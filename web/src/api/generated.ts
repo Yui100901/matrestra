@@ -1743,6 +1743,7 @@ export interface RepoPin {
   credentialVersion: number;
 }
 export interface Artifact {
+  excludePaths?: Array<string>;
   workspaceArtifact?: string;
   environment?: string;
   id: string;
@@ -1842,7 +1843,9 @@ export interface ArtifactCheck {
   valid: boolean;
 }
 export interface ArtifactEntry {
+  invalidReason?: string;
   valid: boolean;
+  excludePaths?: Array<string>;
   workspaceArtifact?: string;
   environment?: string;
   id: string;
@@ -1944,6 +1947,7 @@ export interface BuildAliases {
   secondary?: string;
 }
 export interface BuildProfile {
+  excludePaths?: Array<string>;
   aliases?: BuildAliases | null;
   retrySafe?: boolean;
   products?: Array<BuildProduct>;

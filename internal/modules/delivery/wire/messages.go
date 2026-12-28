@@ -9,7 +9,10 @@ import (
 )
 
 type Build struct {
-	PrivateEnvironment bool `json:",omitempty"`
+	ExcludePaths       []string `json:",omitempty"`
+	SourceWorkspace    bool     `json:",omitempty"`
+	SourceExcludes     []string `json:",omitempty"`
+	PrivateEnvironment bool     `json:",omitempty"`
 	WorkspaceRoot      string
 	Products           []api.BuildProduct
 	Env                map[string]string
