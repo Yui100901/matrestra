@@ -5,6 +5,7 @@ import type { Client } from '../../api/client'
 import type { ContainerHost, ContainerImage, ContainerInventory, ContainerItem, ContainerPage } from '../../api/generated'
 import Resources, { Retention } from './Resources'
 import ImageHistory from './ImageHistory'
+import { heldBy } from './assetReferences'
 import { PageLink } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import { LoadState, Panel } from '../../ui'
@@ -34,13 +35,14 @@ type Props = {
 function Detail({ client, host, page, open, prepare, registry, item, containers }: Pick<Props, 'client' | 'host' | 'page' | 'open' | 'prepare' | 'registry'> & {
   item: ContainerImage; containers: ContainerItem[]
 }) {
-  const blocked = item.protected ? '该镜像已启用保留保护。' : containers.length > 0 ? '请先处理引用该镜像的容器，包括已停止的容器。'
-    : item.tags.length > 1 ? '多个标签指向该镜像，无法直接删除。' : ''
+  const blocked = heldBy(item) || (item.protected ? '该镜像已启用保留保护。' : containers.length > 0 ? '请先处理引用该镜像的容器，包括已停止的容器。'
+    : item.tags.length > 1 ? '多个标签指向该镜像，无法直接删除。' : '')
   const records = page.items.filter(v => v.image === item.id && v.host.engine === host.engine)
   return <div className={s.stack}>
     <div className={css.detail}>
       <div className={s.actions}><strong className={s.grow}>{item.tags[0] || '无标签镜像'}</strong>
         <Tag color={containers.length ? 'success' : undefined}>{usage(containers)}</Tag>
+        {heldBy(item) && <Tag color="warning">{heldBy(item)}</Tag>}
         <ImageHistory client={client} host={host} image={item} canImage={page.canImage} />
       </div>
       <div className={s.muted}>{item.platform} · {size(item.size)} · 创建时间 {created(item)}</div>
