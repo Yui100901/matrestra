@@ -80,9 +80,10 @@ type hostConfig struct {
 	CpusetCpus                            string
 }
 type container struct {
-	ID, Name, Image string
-	RestartCount    int
-	NetworkSettings struct {
+	ownershipKnown, dependenciesKnown bool
+	ID, Name, Image                   string
+	RestartCount                      int
+	NetworkSettings                   struct {
 		Networks map[string]json.RawMessage
 		Ports    map[string][]struct{ HostIP, HostPort string }
 	}
@@ -120,7 +121,7 @@ func (c *Client) inspect(ctx context.Context, id string) (container, error) {
 	if !domain.ContainerID.MatchString(id) && !domain.Name.MatchString(id) {
 		return x, ErrUnsafe
 	}
-	if err := c.read(ctx, "/containers/"+id+"/json", &x); err != nil {
+	if err := c.read(ctx, "/containers/"+id+"/json", (*inspectedContainer)(&x)); err != nil {
 		return container{}, err
 	}
 	x.Name = strings.TrimPrefix(x.Name, "/")
@@ -196,6 +197,7 @@ type Attachment struct {
 	Type, Name, Destination, Access string
 }
 type Item struct {
+	Standalone                                                         bool
 	Config                                                             *api.ContainerConfig
 	Ports                                                              []string
 	RestartCount, ExitCode                                             int
@@ -261,8 +263,9 @@ func (c *Client) Inventory(ctx context.Context) (Inventory, error) {
 	if err != nil {
 		return result, err
 	}
+	links := v.containerLinks()
 	for _, x := range v.all {
-		item := Item{Config: x.metadata(), ID: x.ID, Name: x.Name, Image: x.Image, State: x.State.Status, Health: x.State.Health.Status,
+		item := Item{Standalone: links.free(x), Config: x.metadata(), ID: x.ID, Name: x.Name, Image: x.Image, State: x.State.Status, Health: x.State.Health.Status,
 			Ports: x.published(), RestartCount: x.RestartCount, StartedAt: at(x.State.StartedAt), FinishedAt: at(x.State.FinishedAt), AutoRemove: x.HostConfig.AutoRemove,
 			User: x.Config.User, WorkingDir: x.Config.WorkingDir, Network: x.HostConfig.NetworkMode, Restart: x.HostConfig.RestartPolicy.Name,
 			ReadOnly: x.HostConfig.ReadonlyRootfs, Privileged: x.HostConfig.Privileged, Arguments: len(x.Config.Cmd) + len(x.Config.Entrypoint), Environment: len(x.Config.Env)}
