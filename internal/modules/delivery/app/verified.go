@@ -20,7 +20,7 @@ func TargetScope(ctx context.Context, tx *sql.Tx, space, id string) (api.DeployC
 		return api.DeployConfig{}, access.ErrDenied
 	}
 	v := dst.Target
-	return api.DeployConfig{ID: v.ID, Revision: v.Revision, ProjectID: v.ProjectID, Machine: api.ProjectUse{Target: v.Machine.Target}}, nil
+	return api.DeployConfig{ID: v.ID, Revision: v.Revision, ProjectID: v.ProjectID, Service: v.Service, Machine: api.ProjectUse{Target: v.Machine.Target}}, nil
 }
 
 // VerifiedTarget is for trusted host adapters. Resolve an existing target

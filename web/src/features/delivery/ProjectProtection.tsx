@@ -60,7 +60,16 @@ function Volumes({ client, project }: { client: Client; project: Project }) {
 export default function ProjectProtection({ client, project, service, account }: Props) {
   const { params, replaceQuery } = useNavigation()
   const enabled = has(account, 'delivery.protect')
-  const list = useQuery(client, 'deployTargets', { id: project.id }, enabled)
+  const focused = params.has('protectionJob')
+  const list = useQuery(client, 'deployTargets', { id: project.id }, enabled && !focused)
+  if (focused) {
+    const jobId = params.get('protectionJob') ?? ''
+    if (!enabled || !service || params.getAll('service').length !== 1 || params.getAll('project').length !== 1 ||
+      params.get('project') !== project.id || params.getAll('protectionJob').length !== 1 || !/^[A-Z2-7]{26}$/.test(jobId)) {
+      return <Alert type="warning" title="保护任务链接不明确或当前不可用。" />
+    }
+    return <ProtectionReceipt client={client} projectId={project.id} service={service} jobId={jobId} />
+  }
   const services = list.data?.services ?? []
   const key = params.get('service') || service || services[0]?.service
   const selected = services.find(v => v.service === key)
@@ -82,6 +91,19 @@ export default function ProjectProtection({ client, project, service, account }:
     {selected && <Database key={project.id + '.' + selected.service} client={client} project={project} service={selected.service} />}
     <Volumes client={client} project={project} />
   </div>
+}
+
+function ProtectionReceipt({ client, projectId, service, jobId }: { client: Client; projectId: string; service: string; jobId: string }) {
+  const query = useQuery(client, 'protectionPage', { projectId, service, copyOffset: 0, jobOffset: 0, jobId })
+  const job = query.data?.jobs.find(v => v.id === jobId)
+  return <Panel title={'数据保护任务 · ' + service} extra={<div className={s.actions}>
+    <Button onClick={query.reload}>刷新记录</Button>
+    <ProjectLink project={projectId} panel="protection" extra={{ service }} label="返回全部记录" />
+  </div>}>
+    {query.error ? <Alert type="warning" title={query.error} /> : !query.data ? <LoadState state="loading" /> :
+      !job ? <Alert type="warning" title="指定任务不可见或已清理。" /> :
+        <><div className={s.code}>任务编号 {job.id}</div><Job job={job} /></>}
+  </Panel>
 }
 
 function Database({ client, project, service }: { client: Client; project: Project; service: string }) {
