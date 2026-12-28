@@ -142,7 +142,8 @@
       "017_git_identity.sql",
       "018_artifact_retention.sql",
       "019_service_version_reports.sql",
-      "020_image_products.sql"
+      "020_image_products.sql",
+      "021_trigger_tags.sql"
     ],
     "page": {
       "title": "项目交付",

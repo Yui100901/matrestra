@@ -83,6 +83,14 @@ func (s *Service) ready(ctx context.Context, tx *sql.Tx, h hook) error {
 	if err := s.Background(ctx, tx, a, "delivery.trigger", projects.Scope(v.ProjectID)); err != nil {
 		return err
 	}
+	if v.TagPattern != "" {
+		if v.Method != "hook" || !domain.ValidTagPattern(v.TagPattern) {
+			return access.ErrInvalid
+		}
+		if err := s.Background(ctx, tx, a, "delivery.sources", projects.Scope(v.ProjectID)); err != nil {
+			return err
+		}
+	}
 	if err := s.check(ctx, tx, h.Sources); err != nil {
 		return err
 	}
@@ -141,8 +149,14 @@ func (s *Service) hookChange(ctx context.Context, tx *sql.Tx, a access.Subject, 
 	} else if v.Revision != 0 {
 		return u, access.ErrInvalid
 	}
-	if !domain.Alias(v.Alias) || len(v.Input) > 64 {
+	if !domain.Alias(v.Alias) || len(v.Input) > 64 || v.BuildOnFirstObservation && v.Method != "poll" ||
+		v.TagPattern != "" && (v.Method != "hook" || !domain.ValidTagPattern(v.TagPattern)) {
 		return u, access.ErrInvalid
+	}
+	if v.TagPattern != "" {
+		if _, err := s.authorize(ctx, tx, a, v.ProjectID, "delivery.sources"); err != nil {
+			return u, err
+		}
 	}
 	var n int
 	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM delivery_hooks WHERE space_id=? AND project_id=? AND alias=? AND method=? AND id<>?", a.Space, v.ProjectID, v.Alias, v.Method, v.ID).Scan(&n); err != nil {
@@ -354,9 +368,9 @@ func (s *Service) Hooks(ctx context.Context, in api.RepoLookup) (api.RepoHooks, 
 		if err = rows.Err(); err != nil {
 			return err
 		}
-		rows, err = tx.QueryContext(ctx, `SELECT tracking,delivery,alias,at,method,decision,result,commit_id,lock_id,run_id FROM delivery_receipts
+		rows, err = tx.QueryContext(ctx, `SELECT tracking,delivery,alias,at,method,decision,result,commit_id,lock_id,run_id,tag_name FROM delivery_receipts
  WHERE space_id=? AND project_id=? AND (?='' OR delivery=? OR tracking=? OR tracking IN (SELECT tracking FROM delivery_aliases WHERE space_id=? AND project_id=? AND delivery=?))
- UNION ALL SELECT tracking,delivery,alias,at,'hook',decision,'','','','' FROM delivery_replies
+ UNION ALL SELECT tracking,delivery,alias,at,'hook',decision,'','','','','' FROM delivery_replies
  WHERE space_id=? AND project_id=? AND (?='' OR delivery=? OR tracking=?)
  ORDER BY at DESC LIMIT 100`, a.Space, in.ProjectID, in.Delivery, in.Delivery, in.Delivery, a.Space, in.ProjectID, in.Delivery, a.Space, in.ProjectID, in.Delivery, in.Delivery, in.Delivery)
 		if err != nil {
@@ -365,7 +379,7 @@ func (s *Service) Hooks(ctx context.Context, in api.RepoLookup) (api.RepoHooks, 
 		defer rows.Close()
 		for rows.Next() {
 			var v api.RepoReceipt
-			if err = rows.Scan(&v.Tracking, &v.Delivery, &v.Alias, &v.At, &v.Method, &v.Decision, &v.Result, &v.Commit, &v.LockID, &v.RunID); err != nil {
+			if err = rows.Scan(&v.Tracking, &v.Delivery, &v.Alias, &v.At, &v.Method, &v.Decision, &v.Result, &v.Commit, &v.LockID, &v.RunID, &v.Tag); err != nil {
 				return err
 			}
 			if v.RunID != "" {

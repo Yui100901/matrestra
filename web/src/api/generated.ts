@@ -2076,6 +2076,8 @@ export interface RuleRef {
   revision: number;
 }
 export interface RepoTrigger {
+  tagPattern?: string;
+  buildOnFirstObservation?: boolean;
   id: string;
   revision: number;
   projectId: string;
@@ -2089,6 +2091,7 @@ export interface RepoTrigger {
   enabled: boolean;
 }
 export interface RepoReceipt {
+  tag?: string;
   tracking: string;
   delivery: string;
   alias: string;

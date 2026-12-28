@@ -93,6 +93,22 @@ func (s *Service) queue(ctx context.Context, tx *sql.Tx, h hook, b bundle, v api
 	if v.Commit == "" || pin(b, v.Alias) != v.Commit {
 		return v, access.ErrConflict
 	}
+	// A tag creation and a push notification can describe the same release
+	// with different delivery IDs and payloads. Coalesce them while holding
+	// the write transaction, but keep distinct tags at the same commit.
+	if v.Tag != "" {
+		var previous, commit string
+		err = tx.QueryRowContext(ctx, `SELECT tracking,commit_id FROM delivery_receipts
+ WHERE hook_id=? AND revision=? AND tag_name=? AND tag_name<>'' ORDER BY rowid DESC LIMIT 1`,
+			h.Config.ID, h.Config.Revision, v.Tag).Scan(&previous, &commit)
+		if err == nil && commit == v.Commit {
+			v.Decision, v.Tracking = "duplicate", previous
+			return v, aliasDelivery(ctx, tx, h, v.Delivery, digest, previous)
+		}
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return v, err
+		}
+	}
 	if err = s.store(ctx, tx, b); err != nil {
 		return v, err
 	}
@@ -104,8 +120,8 @@ func (s *Service) queue(ctx context.Context, tx *sql.Tx, h hook, b bundle, v api
 		return v, err
 	}
 	v.Decision, v.Result, v.LockID = "accepted", "queued", b.Meta.ID
-	_, err = tx.ExecContext(ctx, `INSERT INTO delivery_receipts(tracking,space_id,project_id,alias,hook_id,revision,method,delivery,digest,at,decision,result,commit_id,lock_id,job,run_id)
- VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'')`, v.Tracking, a.Space, h.Config.ProjectID, v.Alias, h.Config.ID, h.Config.Revision, v.Method, v.Delivery, digest, v.At, v.Decision, v.Result, v.Commit, v.LockID, job)
+	_, err = tx.ExecContext(ctx, `INSERT INTO delivery_receipts(tracking,space_id,project_id,alias,hook_id,revision,method,delivery,digest,at,decision,result,commit_id,lock_id,job,run_id,tag_name)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'',?)`, v.Tracking, a.Space, h.Config.ProjectID, v.Alias, h.Config.ID, h.Config.Revision, v.Method, v.Delivery, digest, v.At, v.Decision, v.Result, v.Commit, v.LockID, job, v.Tag)
 	if err != nil {
 		return v, err
 	}
@@ -152,7 +168,7 @@ func (s *Service) Receive(ctx context.Context, in Push) api.HookReply {
 	if !valid {
 		return reject("signature")
 	}
-	if in.Event != "push" {
+	if in.Event != "push" && in.Event != "create" {
 		return reject("event")
 	}
 	digest := gitstore.Digest(in.Body)
@@ -184,15 +200,15 @@ func (s *Service) Receive(ctx context.Context, in Push) api.HookReply {
 	if !ok {
 		return reject("repository")
 	}
-	sha, reason := domain.Push(in.Body, src.ID, src.Repository, spec)
+	event, reason := domain.Push(in.Body, src.ID, src.Repository, spec, in.Event, h.Config.TagPattern)
 	if reason != "" {
 		return reject(reason)
 	}
-	b, err := s.collect(ctx, h.Sources, spec.Alias, sha)
+	b, err := s.collect(ctx, h.Sources, &event)
 	if err != nil {
 		return reject("checkout")
 	}
-	v := api.RepoReceipt{Delivery: in.Delivery, At: s.Bus.Now().UnixMilli(), Tracking: track, Alias: spec.Alias, Commit: sha, Method: "hook"}
+	v := api.RepoReceipt{Delivery: in.Delivery, At: s.Bus.Now().UnixMilli(), Tracking: track, Alias: spec.Alias, Tag: event.Tag, Commit: pin(b, spec.Alias), Method: "hook"}
 	err = s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
 		var err error
 		v, err = s.queue(ctx, tx, h, b, v, digest)
