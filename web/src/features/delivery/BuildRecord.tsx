@@ -29,6 +29,7 @@ export function BuildRecord({ v, expand = false }: { v: BuildResult; expand?: bo
       {v.capacity && <Alert type="info" title="历史构建记录" description={capacityMessage(v.capacity)} />}
       {v.artifacts?.map((id, i) => <div key={id}>{v.productNames?.[i] ?? (i ? '次产物' : '主产物')} <CopyableID value={id} label="复制产物编号" />
         <PageLink to="projects" params={{ project: v.projectId, tab: 'delivery', panel: 'artifacts', artifact: id }} label="查看产物" newTab /></div>)}
+      {v.workspaceArtifact && <div>工作目录来源 <CopyableID value={v.workspaceArtifact} label="复制工作目录原件编号" /></div>}
       {v.repository && <div>仓库锁 <CopyableID value={v.repository} label="复制仓库锁定编号" /></div>}
       {v.status === 'review' && <span>执行中或回执未确认，核对实际副作用后再操作。</span>}
       {v.output && <div className={s.code}>输出 {v.output}</div>}
