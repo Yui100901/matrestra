@@ -38,7 +38,7 @@ export default function Broadcast({ client, value: d, servers, disabled, preview
           options={[{ value: '', label: '全部目标（' + d.nodes.length + ' 台）' },
             ...d.nodes.map(id => ({ value: id, label: (names.get(id) || '原服务器') + ' · ' + id.slice(0, 6) }))]} />
       </div>}
-      {d.snapshotId && <div>按冻结清单整体广播。需要单独操作时，请打开对应服务器。</div>}
+      {d.snapshotId && <div>{d.segment ? '另开一轮，仅向第 ' + d.segment.index + ' 段广播。' : '按冻结清单整体广播。'}需要单独操作时，请打开对应服务器。</div>}
       <span className={s.muted}>仅接受已授权的命令和预设。每次预检后单独确认，按批次执行，不会保存方案或开启计划。</span>
       {check.error && <Alert type="warning" title={check.error} />}
       {!!check.data?.excluded.length && <div className={s.problem}>有 {check.data.excluded.length} 台未通过检查，请检查授权和接入设置。</div>}

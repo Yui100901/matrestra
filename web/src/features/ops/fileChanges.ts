@@ -1,3 +1,20 @@
+import type { OpsChange, OpsPreview } from '../../api/generated'
+
+const fileDigest = (value?: string) => value === 'missing' || !!value && /^[0-9a-f]{64}$/.test(value)
+
+export function matchesFilePreview(request: OpsChange, plan: OpsPreview) {
+  const source = request.fileSource, confirmed = plan.fileSource
+  const d = request.definition, next = plan.definition
+  return !!source && !!confirmed && plan.requiresConfirmation && plan.action === 'run' &&
+    confirmed.mode === source.mode && confirmed.run?.id === source.run.id && confirmed.run.revision === source.run.revision &&
+    confirmed.path === source.path && confirmed.reference === source.reference &&
+    !!next && !next.restoreRun && !next.id && !next.snapshotId && !next.cron && next.kind === d.kind &&
+    next.content === d.content && next.path === d.path && next.baseline === d.baseline && next.validation === d.validation &&
+    next.command === d.command && next.preset === d.preset && plan.targets?.length === d.nodes.length &&
+    plan.targets.every((v, i) => v.node === d.nodes[i] && fileDigest(v.before) && fileDigest(v.sourceDigest) &&
+      (source.mode === 'retry' || v.before === v.sourceDigest))
+}
+
 export function iniError(value: string) {
   let section = ''
   const keys = new Map<string, number>()
@@ -18,6 +35,29 @@ export function iniError(value: string) {
     keys.set(id, i + 1)
   }
   return keys.size ? '' : '未找到有效键值。'
+}
+
+export function fileProblem(value: string, format = '') {
+  if (format === 'INI') return iniError(value)
+  if (format === 'JSON') {
+    try { JSON.parse(value) } catch { return '请先修正参考文件的 JSON 语法。' }
+  } else if (format) return '暂不支持此校验方式。'
+  return ''
+}
+
+export const fileExclusions: Record<string, string> = {
+  unknown: '未确认实际结果，请先核对服务器',
+  pending: '尚未派发',
+  reconciled: '已人工登记，无可复用的执行回执',
+  receipt: '缺少可验证的文件摘要',
+  inactive: '原任务仍在执行或已经结束未派发项',
+  unchanged: '内容未变，无需重载',
+  restore: '恢复未成功，请重新核对原备份',
+  permission: '缺少所需的文件、命令或 SSH 权限',
+  identity: '服务器身份、接入或凭据已变化',
+  protected: '当前服务器受保护',
+  policy: '运维策略已变化，请重新读取文件',
+  command_disabled: '没有可用的授权命令',
 }
 
 export function validRelativePath(path: string) {

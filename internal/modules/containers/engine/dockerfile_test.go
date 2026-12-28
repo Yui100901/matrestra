@@ -24,8 +24,14 @@ func TestDockerfilePinnedTransport(t *testing.T) {
 		case "/v1.48/info":
 			fmt.Fprint(w, `{"ID":"expected","OSType":"linux","Architecture":"amd64"}`)
 		case "/v1.48/build":
-			calls.Add(1)
+			call := calls.Add(1)
 			q := r.URL.Query()
+			if call == 2 {
+				if q.Get("buildargs") != `{"APP_CHANNEL":"release + 2"}` {
+					t.Error("expected explicit build argument")
+				}
+				q.Del("buildargs")
+			}
 			if r.Method != "POST" || r.Header.Get("Content-Type") != "application/x-tar" || q.Get("dockerfile") != "assembly/Custom file" ||
 				q.Get("platform") != "linux/amd64" || q.Get("networkmode") != "none" || q.Get("version") != "1" || len(q) != 6 {
 				t.Error("unexpected Docker API request")
@@ -82,6 +88,11 @@ func TestDockerfilePinnedTransport(t *testing.T) {
 	if got, err := build(); err != nil || got != id || len(log) != 1 || log[0] != "步骤 1/2 · RUN" {
 		t.Fatal("build or log mismatch", got, err, log)
 	}
+	input.Arguments = map[string]string{"DOCKER_HOST": "invalid"}
+	if _, err := build(); err == nil || calls.Load() != 1 {
+		t.Fatal("forwarded a reserved build arg")
+	}
+	input.Arguments = map[string]string{"APP_CHANNEL": "release + 2"}
 	wrongImage.Store(true)
 	if got, err := build(); got != "" || err == nil {
 		t.Fatal("accepted wrong inspected ID")

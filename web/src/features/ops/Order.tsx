@@ -4,6 +4,7 @@ import ServerLink from './ServerLink'
 import RelatedLogs from '../../patterns/RelatedLogs'
 import CopyableID from '../../patterns/CopyableID'
 import { actions } from './Definition'
+import { SegmentLabel } from './GroupSegments'
 import s from '../../patterns/Fields.module.css'
 
 type Props = {
@@ -25,6 +26,7 @@ export default function Order({ definition: d, nodes, frozen, edit, canReadLogs 
   let last = 0
   return <div className={s.note} role="group" aria-label={frozen ? '执行时的目标' : '派发顺序'}>
     <strong>{frozen ? '执行时的目标' : '派发顺序'} · {d.nodes.length} 台 · {actions[d.kind]}</strong>
+    <SegmentLabel part={d.segment} />
     {(d.command || d.path) && <div className={s.code}>{d.command || d.path}</div>}
     <div>按批次顺序执行，批内最多 4 台并发。批末累计失败达到 {d.threshold} 台或结果未知时暂停。</div>
     {d.batches.map((count, batch) => {

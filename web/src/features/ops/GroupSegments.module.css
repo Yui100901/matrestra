@@ -1,0 +1,18 @@
+.parts, .receipt {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.receipt {
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.targets {
+  overflow: auto;
+  max-height: 20rem;
+  scrollbar-gutter: stable;
+}

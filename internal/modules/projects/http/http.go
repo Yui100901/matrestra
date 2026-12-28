@@ -11,6 +11,7 @@ import (
 func Mount(r chi.Router, s *app.Service) {
 	r.Post(api.Path("projectSearch"), httpx.Post(s.Search))
 	r.Post(api.Path("projectDetail"), httpx.Post(s.Detail))
+	r.Post(api.Path("serverProjects"), httpx.Post(s.ServerProjects))
 	r.Post(api.Path("variableSets"), httpx.Post(s.VariableSets))
 	r.Post(api.Path("variableSetChange"), httpx.Post(s.ChangeVariableSet))
 	r.Post(api.Path("projectSettings"), httpx.Post(s.Settings))

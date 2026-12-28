@@ -38,12 +38,14 @@ type ServiceVersionBatch struct {
 
 type VersionReportQuery struct {
 	VersionScope
-	Offset int `json:"offset"`
+	TargetID string `json:"targetId,omitempty"`
+	Offset   int    `json:"offset"`
 }
 
 type VersionReportRef struct {
 	VersionScope
-	ID string `json:"id"`
+	TargetID string `json:"targetId,omitempty"`
+	ID       string `json:"id"`
 }
 
 type VersionCounts struct {

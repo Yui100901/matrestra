@@ -1,5 +1,6 @@
 import type { OpsPreview, OpsSchedule } from '../../api/generated'
 import { Exclusions } from './GroupSource'
+import { SegmentLabel } from './GroupSegments'
 import { actions } from './Definition'
 import { timingLabel, zoned } from './Timing'
 import s from '../../patterns/Fields.module.css'
@@ -15,6 +16,8 @@ export function warning(review: OpsPreview) {
   if (review.action === 'retire') return '永久结束这次旧运行的未派发项。不能继续或重试，保留已执行结果和历史。此次不会连接主机或补发命令。'
   if (outdated(review)) return '原运行引用的方案已更新。继续提交会被调度器阻断，不会向旧目标重发操作。重叠保护解除后，新定时计划可以继续调度。'
   const { action, definition: d, previous } = review
+  if (action === 'run' && review.fileSource?.mode === 'reload') return '仅在文件仍与写后摘要一致时执行所选命令。请核对命令用途、参数和目标服务器。'
+  if (action === 'run' && review.fileSource?.mode === 'retry') return '仅向勾选的失败服务器重新分发。请核对原预期摘要和本次预检摘要。'
   if (d.restoreRun && action === 'run') return review.targets[0]?.restoreDigest === 'missing' ?
     '将删除原分发任务在这台服务器上新建的文件。请确认没有服务依赖此文件。' :
     '将使用目标机保留的上一版覆盖当前文件。请确认该版本可用于当前服务。'
@@ -46,6 +49,8 @@ export default function Impact({ review, actor }: { review: OpsPreview; actor: s
   const dispatch = !outdated(review) && action !== 'resolve' && action !== 'retire' && (action !== 'save' || !!d.cron)
   return <div className={s.stack}>
     <div>{d.name} · {actions[d.kind]} · {actor}</div>
+    <SegmentLabel part={d.segment} />
+    {d.segment && action === 'save' && <div>仅保存这一段，其他段需另建方案。</div>}
     {d.id && <div className={s.code}>方案 {d.id} · 修订 {d.revision}</div>}
     {outdated(review) && <div>当前方案修订 {review.planRevision}，与本次运行不一致。</div>}
     {review.run && <div className={s.code}>运行 {review.run.id} · 修订 {review.run.revision}</div>}
@@ -73,6 +78,8 @@ export default function Impact({ review, actor }: { review: OpsPreview; actor: s
     </div>}
     {action === 'save' && d.cron && <div>保存后定时执行　{schedule(d)}</div>}
     {action === 'resolve' && <div className={s.note}>核对结论　{review.outcome === 'success' ? '已成功' : '确认失败'} · 依据 {review.evidence}</div>}
+    {review.fileSource && <div className={s.code}>来源任务　{review.fileSource.run.id} · 修订 {review.fileSource.run.revision} · {review.fileSource.path}</div>}
+    {d.validation && <div>写入前检查 {d.validation} 语法</div>}
     {(d.command || d.path) && <div className={s.code}>{d.command ? '固定命令　' + d.command + (d.preset ? ' · 参数组 ' + d.preset : '') : '相对路径　' + d.path}</div>}
     {dispatch && <>
       <div>{effect(review)}</div>
@@ -93,6 +100,8 @@ export default function Impact({ review, actor }: { review: OpsPreview; actor: s
       <div className={s.code}>{v.node}</div>
       {dispatch && v.sshUser && <div>SSH 用户 {v.sshUser}</div>}
       <div>主机修订 {v.nodeRevision} · 接入修订 {v.bindingRevision} · 凭据版本 {v.credentialVersion}</div>
+      {dispatch && review.fileSource?.mode === 'retry' && v.sourceDigest &&
+        <div className={s.code}>原预期摘要 {v.sourceDigest}{v.sourceDigest !== v.before && ' · 文件已变化'}</div>}
       {dispatch && v.before && <div className={s.code}>预检摘要 {v.before} {v.changed && ' · 有差异'}</div>}
       {dispatch && v.restoreDigest && <strong className={s.code}>{v.restoreDigest === 'missing' ?
         '恢复结果 · 移除本次新建的文件' : '恢复至 SHA-256　' + v.restoreDigest}</strong>}

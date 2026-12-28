@@ -21,9 +21,23 @@ func Invoke(input io.Reader, output io.Writer) error {
 	if err := target.Request(input, &req); err != nil {
 		return err
 	}
+	if req.Kind == "write" && req.RestoreRun == "" {
+		if !constraints.ValidFile(req.Content, req.Validation) || req.ContentDigest != constraints.FileDigest(req.Content) {
+			return target.ErrUnsafe
+		}
+	} else if req.Validation != "" || req.ContentDigest != "" {
+		return target.ErrUnsafe
+	}
+	if req.ReloadPath != "" && (req.Kind != "command" || !constraints.ValidRoot(req.Root) || !constraints.Relative(req.ReloadPath) ||
+		req.Path != "" || req.Expected != "missing" && !constraints.ValidDigest(req.Expected)) {
+		return target.ErrUnsafe
+	}
 	result := api.OpsResult{Status: "success"}
 	switch req.Kind {
 	case "read", "write":
+		if req.Baseline != "" && !constraints.ValidDigest(req.Baseline) {
+			return target.ErrUnsafe
+		}
 		if !constraints.ValidRoot(req.Root) || !constraints.Relative(req.Path) || len(req.Content) > target.LogLimit || len(req.Args) != 0 {
 			return target.ErrUnsafe
 		}
@@ -43,7 +57,12 @@ func Invoke(input io.Reader, output io.Writer) error {
 				return target.ErrUnsafe
 			}
 		}
-		if err := command(req, &result); err != nil {
+		if req.ReloadPath != "" {
+			req.Path = req.ReloadPath
+			if err := files(req, &result); err != nil {
+				return err
+			}
+		} else if err := command(req, &result); err != nil {
 			return err
 		}
 	default:
