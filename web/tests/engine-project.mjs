@@ -8,8 +8,53 @@ import { compatibleVariables, pinVariables, runVariables } from '../src/features
 import { defaultDockerfile, dockerInputs, imageFromArtifact, imagePlan, validBuildPaths, withImage } from '../src/features/engine/dockerSteps.ts'
 import { batches, candidates, firstRelease, preferredProduct, runtimeChoices } from '../src/features/delivery/ProjectChainsBatches.ts'
 import { matchingRuns, runEvidence, stepReason } from '../src/features/engine/runEvidence.ts'
-import { deliveryPanel } from '../src/features/projects/projectSections.ts'
+import { matchesRetry, retryFailure } from '../src/features/engine/retry.ts'
+import { deliveryPanel, projectScope } from '../src/features/projects/projectSections.ts'
 import { chainList, initialFilter } from '../src/features/delivery/ProjectChainList.ts'
+
+test('single-machine retries require the failed batch and its exact target, artifact and receipt', () => {
+  const run = { id: 'batch', graphId: 'chain', version: 4, status: 'partial', source: 'MANUAL' }
+  const attempt = { node: 'deploy_2', operation: 'job', status: 'failed', retryCandidate: true }
+  const previous = { id: 'job', jobId: 'job', runId: run.id, status: 'failed', phase: 'aborted',
+    target: { projectId: 'p', id: 'two', revision: 3 }, artifact: { projectId: 'p', id: 'web' },
+    input: { projectId: 'p', targetId: 'two', revision: 3, artifactId: 'web' } }
+  const p = { previous, batch: run.id, graphId: run.graphId, version: run.version, node: attempt.node }
+  const matches = (change = {}) => matchesRetry({ ...p, previous: { ...previous, ...change } }, 'p', run, attempt)
+  assert.equal(matches(), true)
+  assert.equal(matches({ phase: 'confirmed', reason: 'health_failed' }), true)
+  for (const change of [{ phase: 'unknown' }, { phase: 'confirmed' }, { reason: 'source_corrupt' }, { runId: 'other' }, { id: 'wrong' },
+    { jobId: 'other' }, { target: { ...previous.target, revision: 4 } }, { target: { ...previous.target, id: 'one' } },
+    { artifact: { ...previous.artifact, projectId: 'other' } }, { artifact: { ...previous.artifact, id: 'other' } }])
+    assert.equal(matches(change), false)
+  assert.equal(matchesRetry({ ...p, version: 5 }, 'p', run, attempt), false)
+  assert.equal(retryFailure({ ...run, source: 'UPSTREAM' }, attempt), false)
+  assert.equal(retryFailure({ ...run, status: 'running' }, attempt), false)
+  assert.equal(retryFailure(run, { ...attempt, retryRunId: 'child' }), false)
+  const checked = { ...run, status: 'cancelled' }
+  const review = { ...attempt, status: 'review' }
+  assert.equal(retryFailure(checked, review), false)
+  assert.equal(retryFailure(checked, { ...review, checked: true }), true)
+  const retryOf = { operation: 'job', runId: run.id }
+  const evidence = runEvidence({ run, retryOf: { ...retryOf, secret: 'no' }, steps: [],
+    attempts: [{ ...attempt, retryRunId: 'child', raw: 'sensitive' }] })
+  assert.deepEqual(evidence.retryOf, retryOf)
+  assert.equal(evidence.attempts[0].retryRunId, 'child')
+  assert.ok(!JSON.stringify(evidence).includes('sensitive'))
+})
+
+
+test('project links preserve only stable context for the same project', () => {
+  const input = new URLSearchParams('project=app&from=scenes&environment=prod&focusService=api_v2&service=edit&run=run&attempt=job')
+  assert.deepEqual(projectScope(input, 'app'), { from: 'scenes', environment: 'prod', focusService: 'api_v2' })
+  assert.deepEqual(projectScope(input, 'other'), {})
+  input.append('focusService', 'other')
+  input.append('environment', 'test')
+  input.set('from', 'https://example.invalid/')
+  assert.deepEqual(projectScope(input, 'app'), {})
+  input.append('project', 'app')
+  input.set('environment', 'prod')
+  assert.deepEqual(projectScope(input, 'app'), {})
+})
 
 test('project chains search revisions and latest activities without mutating source order', () => {
   const a = { id: 'a', name: 'API', latest: 1, revision: 3, publishedRevision: 2, recent: { id: 'RunA', startedAt: 10, status: 'partial' } }

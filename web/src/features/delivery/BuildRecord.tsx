@@ -44,6 +44,6 @@ export default function RecordDetail({ client, project, task }: { client: Client
   return <Panel title="构建记录" extra={<ProjectLink project={project.id} panel="chains" label="返回执行图" />}>
     {exact.error ? <Alert type="error" title={exact.error} action={<Button onClick={exact.reload}>重新读取</Button>} /> :
       !exact.data ? <LoadState state="loading" /> : exact.data.id === task && exact.data.projectId === project.id ?
-        <BuildRecord v={exact.data} /> : <Alert type="warning" title="记录不可用，请核对项目和任务编号。" />}
+        <BuildRecord v={exact.data} expand={['failed','timeout','review'].includes(exact.data.status)} /> : <Alert type="warning" title="记录不可用，请核对项目和任务编号。" />}
   </Panel>
 }

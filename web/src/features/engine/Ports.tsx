@@ -5,6 +5,7 @@ import { PageLink } from '../../patterns/Navigation'
 import { pin, ProjectScope, targetLabel } from './ProjectScope'
 import { portName, productPort } from '../../api/productPorts'
 import { outputChoices, profilePin, referencedProfiles, shell } from './products'
+import { ComposeDetails, useStackDefinition } from './ComposeDetails'
 import { dockerBinding, hostLabel, hostPin, imageSteps, locationFields } from './dockerSteps'
 import CopyableID from '../../patterns/CopyableID'
 import { Button, Checkbox, Input, InputNumber, Select } from 'antd'
@@ -75,7 +76,10 @@ export function Bindings({ client, n, ports, nodes, catalog, update }: {
   const inputs = n.inputs ?? []
   const docker = project && imageSteps.some(([key]) => key === n.type) &&
     !inputs.some(i => locationFields.includes(i.name) && i.from)
-  const host = docker && project?.docker.find(h => inputs.some(i => i.name === 'target' && i.value === hostPin(h)) &&
+  const managed = n.type === 'containers.compose'
+  const candidates = (managed ? project?.stackTargets : project?.docker) ?? []
+  const stack = useStackDefinition(client, n, project?.id)
+  const host = docker && project && candidates.find(h => inputs.some(i => i.name === 'target' && i.value === hostPin(h)) &&
     inputs.some(i => i.name === 'project' && i.value === project.id) && inputs.some(i => i.name === 'platform' && i.value === h.platform))
   const profiles = referencedProfiles(nodes, catalog)
   const active = features.some(item => item.id === 'delivery') && profiles.length > 0 && (shell(n) || ports.some(p => p.kind === 'artifact'))
@@ -92,12 +96,12 @@ export function Bindings({ client, n, ports, nodes, catalog, update }: {
     {docker && project && <div className={s.field}>
       <span>项目 Docker 服务器</span>
       <Select aria-label="项目 Docker 服务器" value={host ? hostPin(host) : undefined}
-        showSearch={{ optionFilterProp: 'label' }} placeholder="选择测试服务器" loading={project.dockerLoading}
-        options={project.docker.map(h => ({ value: hostPin(h), label: hostLabel(h) }))}
-        onChange={v => update([...dockerBinding(project.id, project.docker.find(h => hostPin(h) === v)),
+        showSearch={{ optionFilterProp: 'label' }} placeholder={managed ? "选择项目服务" : "选择测试服务器"} loading={project.dockerLoading}
+        options={candidates.map(h => ({ value: hostPin(h), label: hostLabel(h) }))}
+        onChange={v => update([...dockerBinding(project.id, candidates.find(h => hostPin(h) === v)),
           ...inputs.filter(i => !locationFields.includes(i.name))])} />
       {host && <div>{host.registry ? '镜像仓库 · ' + host.registry : '未配置镜像仓库'}</div>}
-      {!host && !project.dockerLoading && <span role="alert">请绑定当前项目中支持镜像操作的测试服务器。换机或修订变化后请重新选择。</span>}
+      {!host && !project.dockerLoading && <span role="alert">{managed ? "请选择有发布权限的项目服务。" : "请绑定当前项目中支持镜像操作的测试服务器。"}换机或修订变化后请重新选择。</span>}
       {n.type === 'containers.build' && <div>镜像构建需要与所选平台匹配的可执行文件产物。</div>}
       {n.type === 'containers.dockerfile' && <div>选择与目标平台匹配的目录产物。上下文填 . 或产物内子目录，Dockerfile 路径相对上下文。经典构建器的 RUN 指令无网络。</div>}
       <div className={s.actions}>
@@ -106,9 +110,17 @@ export function Bindings({ client, n, ports, nodes, catalog, update }: {
           <PageLink to="servers" label="管理服务器" newTab />}
       </div>
     </div>}
+    {managed && project && <div className={s.note}>
+      {stack.data ? <ComposeDetails value={stack.data} /> : stack.error || '使用 Docker 预设导入清单，或填写现有清单编号。'}
+    </div>}
     {ports.map((p, i) => {
       if (docker && locationFields.includes(p.name)) return null
       const binding = inputs.find(v => v.name === p.name)
+      if (managed && project && /^image[0-9]+$/.test(p.name)) {
+        const service = stack.data?.services[Number(p.name.slice(5)) - 1]
+        if (!service && !binding) return null
+        if (service) p = { ...p, label: service.name + ' 镜像摘要', required: true }
+      }
       const set = (v?: GraphInput) => update([...inputs.filter(x => x.name !== p.name), ...(v ? [v] : [])])
       const image = n.type === 'containers.build'
       const directory = n.type === 'containers.dockerfile' || n.type === 'delivery.shell' && p.name === 'workspace'

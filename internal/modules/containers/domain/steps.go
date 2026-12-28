@@ -39,6 +39,12 @@ func Steps() []api.StepSpec {
 	add("export", "导出镜像", archive, image)
 	add("import", "导入项目镜像", image, archive)
 	add("deploy", "部署隔离测试容器", text("container", "已核验的容器标识"), image, text("name", "新容器名称"))
+	compose := []api.GraphPort{text("definition", "固定清单编号")}
+	for n := 1; n <= 16; n++ {
+		compose = append(compose, api.GraphPort{Name: "image" + strconv.Itoa(n), Label: "服务 " + strconv.Itoa(n) + " 镜像摘要", Kind: "text", Required: n == 1})
+	}
+	add("compose", "发布 Compose 服务栈", text("release", "服务栈发布记录"), compose...)
+	specs[len(specs)-1].Permissions = append(specs[len(specs)-1].Permissions, "containers.control")
 	return specs
 }
 
@@ -60,6 +66,8 @@ func Outputs(o api.ContainerOperation) []api.GraphValue {
 		return []api.GraphValue{{Name: "manifest", Value: o.Manifest}}
 	case "export":
 		return []api.GraphValue{{Name: "package", Value: o.ID}}
+	case "compose":
+		return []api.GraphValue{{Name: "release", Value: o.ID}}
 	case "deploy":
 		return []api.GraphValue{{Name: "container", Value: o.ContainerID}}
 	case "pull", "build", "dockerfile", "import":

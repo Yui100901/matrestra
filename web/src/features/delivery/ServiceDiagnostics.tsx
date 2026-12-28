@@ -5,6 +5,7 @@ import type { DeployTarget, Project, ProjectService, ServiceVersionResult } from
 import CopyableID from '../../patterns/CopyableID'
 import { useAction } from '../../patterns/useAction'
 import { LoadState } from '../../ui'
+import AddressShortcut, { safeLink, type Readings } from './AddressShortcut'
 import s from '../../patterns/Fields.module.css'
 
 const AddressProbe = import.meta.env.MODE === 'complete' ? lazy(() => import('./AddressProbe')) : undefined
@@ -17,17 +18,14 @@ type Props = {
   targets: DeployTarget[]
   canCreate: boolean
   canMonitor: boolean
+  refresh: () => void
   canDeploy?: boolean
   canExecute?: boolean
 }
 
-function safeLink(value: string) {
-  const url = URL.parse(value)
-  return url && !url.username && !url.password && ['https:', 'http:'].includes(url.protocol)
-}
-
-export function ProjectAccessLinks({ services, projectNames }: {
+export function ProjectAccessLinks({ services, projectNames, readings }: {
   services: ProjectService[]
+  readings?: Readings
   projectNames?: ReadonlyMap<string, string>
 }) {
   const [term, search] = useState('')
@@ -43,7 +41,7 @@ export function ProjectAccessLinks({ services, projectNames }: {
     {visible.map(v => <div key={v.id} className={s.row}>
       <div className={s.grow}>
         <div className={s.wrap}>{v.project} · {v.serviceName} <Tag>{v.service}</Tag></div>
-        <a className={s.wrap} href={v.url} target="_blank" rel="noopener noreferrer">{v.name} ↗</a>
+        <AddressShortcut item={v} readings={readings} />
         <div className={s.code}>{v.url}</div>
       </div>
     </div>)}
@@ -94,7 +92,7 @@ function VersionCheck({ client, target, allowed }: { client: Client; target: Dep
   </div>
 }
 
-export default function ServiceDiagnostics({ client, project, service, targets, canCreate, canMonitor, canDeploy = false, canExecute = false }: Props) {
+export default function ServiceDiagnostics({ client, project, service, targets, canCreate, canMonitor, refresh, canDeploy = false, canExecute = false }: Props) {
   const [view, open] = useState<'probe' | 'versions'>()
   if (service.projectId !== project.id) return null
   const instances = targets.filter(t => t.projectId === project.id && t.service === service.service)
@@ -103,7 +101,7 @@ export default function ServiceDiagnostics({ client, project, service, targets, 
     {!!instances.length && <Button onClick={() => open('versions')}>实机版本核对</Button>}
     {AddressProbe && canMonitor && view === 'probe' && <Suspense fallback={<LoadState state="loading" />}>
       <AddressProbe key={service.service + '/' + service.revision} client={client} service={service}
-        project={project} canCreate={canCreate} close={() => open(undefined)} />
+        project={project} canCreate={canCreate} close={() => { open(undefined); refresh() }} />
     </Suspense>}
     {view === 'versions' && <Modal open width={680} title={service.name + ' · 实机版本核对'} onCancel={() => open(undefined)} footer={null}>
       <div className={s.stack}>

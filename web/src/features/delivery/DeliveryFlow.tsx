@@ -5,7 +5,7 @@ import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import { LoadState } from '../../ui'
 import type { Context } from '../account/Workspace'
-import { deliveryPanel } from '../projects/projectSections'
+import { deliveryPanel, projectScope } from '../projects/projectSections'
 
 const ProjectChains = lazy(() => import('./ProjectChains'))
 const ProjectServices = lazy(() => import('./ProjectServices'))
@@ -29,9 +29,11 @@ export default function DeliveryFlow(props: Context & { project: Project; embedd
   const artifacts = data.canReadArtifacts
   const matches = (key: string) => params.getAll(key).length === 1 && params.get('project') === project.id &&
     /^[A-Za-z0-9_.:-]{1,128}$/.test(params.get(key) ?? '')
-  const chain = { project: project.id, tab:'delivery', panel:'chains' }
+  const scope = projectScope(params, project.id)
+  const back = { ...scope, project: project.id, tab:'delivery', panel: scope.focusService && artifacts ? 'services' : 'chains' }
   if (panel === 'chains') return <ProjectChains key={project.id} {...props} canReadArtifacts={artifacts} />
   if (panel === 'services' && artifacts) return <ProjectServices key={project.id} client={client} project={project}
+    canReadChains={props.account.scoped.includes('engine.read')} canCreateChains={props.account.permissions.includes('engine.create')}
     canCreateChecks={props.account.permissions.includes('services.create')}
     canCreateLogs={props.account.permissions.includes('logs.create')} />
   if (panel === 'artifacts' && artifacts && !params.has('artifact'))
@@ -49,7 +51,7 @@ export default function DeliveryFlow(props: Context & { project: Project; embedd
     return <BuildRecord client={client} project={project} task={params.get('build')!} />
   if (panel === 'deploy' && artifacts && matches('deployment')) return <DeploymentDetail client={client}
     target={{ projectId:project.id, id:params.get('deployment')! }}
-    close={() => navigate('/console/projects?' + new URLSearchParams(chain), true)} />
+    close={() => navigate('/console/projects?' + new URLSearchParams(back), true)} />
   return <Alert type="warning" title="此项目链接已失效或当前账号未获授权。"
-    action={<PageLink to="projects" params={chain} label="返回执行图" />} />
+    action={<PageLink to="projects" params={back} label={back.panel === 'services' ? '返回服务' : '返回执行图'} />} />
 }

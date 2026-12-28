@@ -81,3 +81,24 @@ func (s *Service) VerifiedExecutable(ctx context.Context, tx *sql.Tx, a access.S
 		return v.check(call, s, a.Space, dst)
 	}, nil
 }
+
+// ResolveComposeEnvironment gets exactly the variable layer of the service
+// machine. The caller selects declared names in memory. No values are
+// returned by a route or stored as plaintext in the graph or its receipts.
+func (s *Service) ResolveComposeEnvironment(ctx context.Context, tx *sql.Tx, a access.Subject, ref api.ContainerTarget, g api.GraphRef, ports []api.GraphPort) (map[string]string, string, error) {
+	if g.ID == "" || s.Graph == nil {
+		return nil, "", access.ErrDenied
+	}
+	if err := s.Graph.CheckProjectScope(ctx, tx, a.Space, g.ID, ref.ProjectID); err != nil {
+		return nil, "", err
+	}
+	dst, _, err := s.VerifiedTarget(ctx, tx, a, ref.ProjectID, ref.TargetID, ref.Revision, g)
+	if err != nil {
+		return nil, "", err
+	}
+	env, err := s.environment(ctx, tx, a, dst.Machine, pinnedVariables(ports)...)
+	if err != nil {
+		return nil, "", err
+	}
+	return env.values, env.stamp.Revisions, nil
+}

@@ -117,7 +117,7 @@ out/matrestra-containers modules
 | --- | --- |
 | images / DockerFleet | 项目内跨仓库同步、跨测试服务器分发、逐项回执和重试、多镜像 tar 与 gzip 归档、同平台多目标导入、按引用和保护筛选回收。 |
 | images / ImageRebuild、ImageArtifactLinks | 按镜像 ID 查看构建历史、同项目来源、产物版本和提交。重建时进入项目执行图，预选当前测试服务器和可核对的原产物。 |
-| execution-graph / ExecutionGraphPresets | 从构建或已有产物生成镜像，按需推送、按摘要拉取和部署。将受支持的 [Compose 清单](#compose-导入范围)转换为可编辑的测试部署节点。 |
+| execution-graph / ExecutionGraphPresets | 从构建或已有产物生成镜像，按需推送、按摘要拉取和部署。将受支持的 [Compose 清单](#compose-导入范围)转换为可编辑的测试部署节点，也可[托管发布服务栈](#托管发布服务栈)。 |
 | images / DockerResourceReport、service-monitor / DockerMountInventory | 按引擎查询资源和挂载归属。显示卷名及容器内路径，宿主机私有挂载路径不下发。 |
 | service-monitor / ContainerConfigDialog、ContainerRecreation | 可查看配置、对比、下载脱敏模板、保留原实例并换镜像重建。原始敏感配置只在执行时于连接内读取。特殊网络、宿主路径、特权配置仍需在原部署来源维护。 |
 
@@ -207,7 +207,7 @@ docker --host=unix:///run/user/1000/docker.sock version --format '{{.Server.Vers
 
 ### 在项目执行链中编排镜像
 
-从项目的「执行链 → 新建执行链」进入，先选择预设，再明确选择当前项目授权的 Docker 测试服务器。不会在管理机启动 Docker，也不会尝试使用管理机的默认套接字。
+从项目的「执行链 → 新建执行链」进入，先选择预设，再选择当前项目授权的 Docker 服务器。构建、推拉和独立测试部署使用测试服务器。不会在管理机启动 Docker，也不会尝试使用管理机的默认套接字。
 
 | 目标 | 选择 |
 | --- | --- |
@@ -219,6 +219,8 @@ docker --host=unix:///run/user/1000/docker.sock version --format '{{.Server.Vers
 创建或插入后可以编辑每个节点、撤销或另存为项目预设。创建草稿、预检和发布都不会启动执行链。运行时沿用镜像步骤的授权、目标修订、平台及引擎身份核验。请逐项核对目标和镜像，特别是会写入私库的发布标签。
 
 ### Compose 导入范围
+
+默认将清单展开为多个隔离测试节点。需要端口、命名卷、环境变量或原位更新时，选择[托管发布服务栈](#托管发布服务栈)。
 
 以下清单会生成两个串行部署节点，共用所选镜像。先运行 `demo-worker-1`，健康检查通过后再运行 `demo-api-1`。
 
@@ -239,6 +241,38 @@ services:
 - 仓库文件按授权和完整提交读取。若无法核对原提交，不会改用分支最新版本。二进制、截断或脱敏内容均不可导入。仓库预览会隐藏长摘要所在行，建议用镜像变量。手动修改后按手写清单处理。
 - 这里将清单展开为受控步骤，保存的是节点和连线。运行时不读取原清单，不执行 `docker compose up` 或自定义 Dockerfile。只创建全新的隔离测试容器，不会替换已有服务。遇到同名冲突、健康检查失败或失去授权，后续依赖步骤停止。请从运行记录和容器操作记录核对已创建的资源。
 
+### 托管发布服务栈
+
+需要把多个服务作为一个版本更新时，进入「项目管理 → 选择项目 → 执行链 → 新建执行链 → Docker Compose」，勾选「托管发布整个服务栈」。生产服务需要已核验的探测配置、生产执行权限和目标机上已有的固定镜像。测试服务也可以直接接收同机 Dockerfile 构建或导入、拉取步骤的输出。
+
+1. 在「服务器管理」选定服务器，启用 Docker 并授权镜像和容器控制。在项目内登记使用此服务器的服务和环境。
+2. 在项目或目标环境中设置示例所用的 `APP_CHANNEL`。只有明确列出的变量才传入容器。可先导入 `.env`，变量集合按开始节点固定的版本生效。不要把密码或令牌写进清单。
+3. 选择项目服务，导入清单，核对依赖、容器名称、对外端口、卷和变量名。下例中 `api` 使用主镜像，`worker` 的镜像另选。两者通过栈内的服务名通信。
+4. 点击「固定发布清单」，指定各镜像后创建并编辑执行链。草稿保存的是清单编号与镜像绑定。清单修改后需重新固定。运行时按实际项目、目标环境和固定变量版本取值。
+5. 发布预检后启动，打开对应的容器操作记录，核对本次和上次生效记录、每个实例的镜像、容器 ID 与健康状态。遇到「待核对」先只读查回。
+
+```yaml
+name: storefront
+services:
+  api:
+    image: ${IMAGE}
+    ports: ["8080:80"]
+    environment:
+      CHANNEL: ${APP_CHANNEL}
+    volumes: ["storefront-data:/data:rw"]
+  worker:
+    image: $VEYOPS_IMAGE_WORKER
+    depends_on:
+      api:
+        condition: service_healthy
+volumes:
+  storefront-data: {}
+```
+
+- `name` 为栈名。同一个引擎上以相同项目、服务目标和栈名更新。新建或切换时检查前次容器 ID、配置、进程代次和网络成员，拒绝同名的外来容器、网络和卷。已有服务不能直接从清单删除或改容器名。
+- `service_healthy` 依赖镜像内的健康检查。使用 `depends_on: [api]` 可以等待启动。已有健康检查时会验证其结果。默认独立桥接网络，`network_mode: none` 禁用网络和端口。端口只写两段时绑定本机，使用 `0.0.0.0:8080:80` 会在所有网卡发布。
+- 首次发布按需创建本地命名卷，禁用主机路径挂载、特权、自定义命令和宿主网络。卷名在目标引擎上需唯一，建议加项目或栈名前缀。发布失败会尝试恢复原实例，持久卷中的数据变化保留。中断或回退无法验证时保留待核对状态，不重新发送发布请求。
+
 ### 节点输入与输出
 
 每个步骤都填 `project`（项目标识）、`target`（部署目标标识加 `@` 和修订号）、`platform`（目标平台）。从页面复制完整标识。单次步骤超时 300 秒。
@@ -251,6 +285,7 @@ services:
 | `containers.pull` | `manifest`，完整的 `sha256:` 摘要 | `image` |
 | `containers.export` | `image` | `package`，已加密的项目镜像导出记录 |
 | `containers.import` | `package` | `image` |
+| `containers.compose` | `definition` 固定清单与 `image1` 至 `image16` 按服务顺序绑定的镜像 ID | `release`，经核验的发布记录 ID |
 | `containers.deploy` | `image`、未使用的名称 `name` | `container`，通过健康检查的隔离测试容器 ID |
 
 在[执行图](graph-compiler.md)中可把构建的 `image` 绑定到推送步骤，再把 `manifest` 绑定到拉取步骤，最后用拉取的 `image` 部署。无私库时使用导出和导入传递镜像。导出的镜像包不含卷，应用包另从清单生成。

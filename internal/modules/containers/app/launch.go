@@ -17,7 +17,11 @@ type launcher interface {
 }
 
 func (s *Service) withControl(ctx context.Context, tx *sql.Tx, b *binding) error {
-	live, _, err := s.bind(ctx, tx, b.Actor, b.Host.ContainerTarget, "containers.control", api.GraphRef{}, false)
+	g := api.GraphRef{}
+	if b.Compose {
+		g = b.Graph
+	}
+	live, _, err := s.bindGraph(ctx, tx, b.Actor, b.Host.ContainerTarget, "containers.control", g, false, b.Compose)
 	if err != nil || live.Host != b.Host || live.Machine != b.Machine || live.Grant == "" {
 		return access.ErrDenied
 	}

@@ -58,6 +58,11 @@ func (s *Service) finish(ctx context.Context, tx *sql.Tx, a access.Subject, o *o
 	if err := owns(ctx, tx, *o); err != nil {
 		return err
 	}
+	if o.Kind == "compose" && (status == "success" || status == "failed" && reason == "restored_original") {
+		if err := s.recordStack(ctx, tx, *o, status != "success"); err != nil {
+			return err
+		}
+	}
 	if status == "success" && ciphertext != nil {
 		if err := storePackage(ctx, tx, *o, ciphertext); err != nil {
 			return err
@@ -103,7 +108,7 @@ func (s *Service) begin(ctx context.Context, tx *sql.Tx, j work.Job) (dispatch, 
 		}
 		return dispatch{}, s.finish(ctx, tx, a, &o, status, reason, nil)
 	}
-	if d.lookup && o.Kind != "restore" && o.Kind != "deploy" && o.Kind != "create" {
+	if d.lookup && o.Kind != "restore" && o.Kind != "deploy" && o.Kind != "create" && o.Kind != "compose" {
 		return blocked("lost_receipt")
 	}
 	if d.policy, err = s.workerAccess(ctx, tx, o); err != nil {
@@ -195,6 +200,11 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 				return err
 			}
 			switch o.Kind {
+			case "compose":
+				if !d.lookup {
+					return access.ErrDenied
+				}
+				return s.dispatchCompose(call, c, &o, true)
 			case "recreate", "recover":
 				if d.lookup {
 					return access.ErrDenied

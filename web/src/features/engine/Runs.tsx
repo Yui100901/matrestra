@@ -4,8 +4,10 @@ import ArtifactBuildPicker from './ArtifactBuildPicker'
 import { deployInputs } from './artifactBuilds'
 import { pin, ProjectScope, targetLabel } from './ProjectScope'
 import { deliveryInput, fromEntry, projectPlan, resolvedDelivery, resourceSelections } from './projectPlan'
+import { StackReview } from './ComposeDetails'
 import { hostLabel, imagePlan } from './dockerSteps'
 import ProjectRunSteps, { ProjectRunLinks } from './ProjectRunSteps'
+import { retrySource } from './retry'
 import { useQuery } from '../../patterns/useQuery'
 import { productLabel } from '../../api/productPorts'
 import EditorModal from '../../patterns/EditorModal'
@@ -108,7 +110,7 @@ export default function Runs({ context: { client }, base, close, tab }: {
   async function progress(id: string) {
     show(undefined)
     const result = await client.call('graphProgress', { id })
-    if (result.run.graphId !== base.id || !base.versions.some(v => v.version === result.run.version) ||
+    if (result.run.id !== id || result.run.graphId !== base.id || !base.versions.some(v => v.version === result.run.version) ||
       pinned && params.has('version') && result.run.version !== Number(params.get('version'))) { mismatch(true); return }
     mismatch(false)
     show(result)
@@ -182,13 +184,13 @@ export default function Runs({ context: { client }, base, close, tab }: {
       <strong>运行结果 · {runStatus(detail.run.status)}</strong>
       {actual && <>
         <div>实际运行 v{actual.version} · 草稿修订 {actual.revision} · {actual.name}</div>
-        <div>入口 {detail.run.entry} · {channels[detail.run.source] ?? detail.run.source} · {new Date(detail.run.startedAt).toLocaleString('zh-CN')}</div>
+        <div>入口 {detail.run.entry} · {detail.run.source === retrySource ? '单机补发' : channels[detail.run.source] ?? detail.run.source} · {new Date(detail.run.startedAt).toLocaleString('zh-CN')}</div>
         <div>版本摘要 <CopyableID value={actual.digest} label="复制实际版本摘要" /></div>
         <PageLink to="engine" params={{ graph: base.id, version: String(actual.version) }} label="查看对应版本" />
       </>}
       <div>运行编号 <CopyableID value={detail.run.id} label="复制运行编号" /></div>
       {project && <div className={s.actions}>
-        <ProjectRunLinks project={project} current={detail.run} client={client} />
+        <ProjectRunLinks project={project} current={detail.run} client={client} previous={detail.retryOf?.runId} />
         <Button size="small" onClick={() => downloadEvidence(detail)}>导出运行记录</Button>
         <span className={s.muted}>仅包含本次运行的状态、时间、摘要与操作编号，不包含参数、输出和日志。</span>
       </div>}
@@ -196,12 +198,21 @@ export default function Runs({ context: { client }, base, close, tab }: {
         <span className={s.muted}> 在空间审计中查找同一业务过程的操作。</span>
       </div>
       <RelatedLogs kind="run" id={detail.run.id} label="查看运行日志" />
-      {detail.run.parent && <div>上级运行 <CopyableID value={detail.run.parent} label="复制上级运行编号" /></div>}
-      {project && ['failed', 'partial', 'review', 'timeout'].includes(detail.run.status) && <Alert type="warning" showIcon
+      {detail.run.parent && <div>{detail.retryOf ? '原批次' : '上级运行'} <CopyableID value={detail.run.parent} label="复制上级运行编号" /></div>}
+      {detail.retryOf && <div className={s.muted}>本次只补发一台服务器。原批次的其他机器与后续步骤保持原状。</div>}
+      {project && detail.attempts.some(a => a.retryCandidate || a.retryRunId) ? <Alert type="info" showIcon
+        title="从失败的部署节点核对单机补发"
+        description="补发只使用原产物。若要换机或更换产物，请重新配置部署。已跳过的批次需另行安排。" /> :
+        project && ['failed', 'partial', 'review', 'timeout'].includes(detail.run.status) && <Alert type="warning" showIcon
         title="先核对执行尝试和外部操作结果。重新启动会从入口执行，已完成的步骤也可能再次运行。"
         description="定位到草稿后请核对版本，修复后重新保存并发布。草稿可能已与本次运行不同。" />}
       {project && historic.error && <Alert type="warning" title="实际图版本暂不可见，以下仅显示运行记录。" action={<Button onClick={historic.reload}>重试</Button>} />}
-      {project ? <ProjectRunSteps key={detail.run.id} client={client} project={project} detail={detail} base={base} draft={executed} /> : detail.steps.map(v => {
+      {project ? <ProjectRunSteps key={detail.run.id} client={client} project={project} detail={detail} base={base} draft={executed}
+        started={(op, next) => {
+          show(d => d?.run.id === detail.run.id ? { ...d, attempts: d.attempts.map(a => a.operation === op ?
+            { ...a, retryRunId: next.id, retryCandidate: false } : a) } : d)
+          if (paged) archive.reload()
+        }} /> : detail.steps.map(v => {
         const step = executed?.nodes.find(n => n.id === v.node)
         return <div key={v.node} className={s.row}>
           <strong>{step?.label || v.node}</strong><span>{runStatus(v.status)} {v.reason && stepReason(v.reason, v.iteration)}</span>
@@ -242,7 +253,7 @@ export default function Runs({ context: { client }, base, close, tab }: {
     {match.map(v => <div className={s.row} key={v.id}>
       <div className={s.grow}>
         <Tag color={v.status === 'success' ? 'green' : 'default'}>{runStatus(v.status)}</Tag>
-        v{v.version} · {v.entry} · {channels[v.source]} · {new Date(v.startedAt).toLocaleString()}
+        v{v.version} · {v.entry} · {v.source === retrySource ? '单机补发' : channels[v.source]} · {new Date(v.startedAt).toLocaleString()}
         <div><CopyableID value={v.id} label="复制运行编号" /></div>
       </div>
       {tab && !project ? <PageLink to="engine" params={{ graph: base.id, run: v.id }} label="运行详情" /> :
@@ -295,6 +306,7 @@ export default function Runs({ context: { client }, base, close, tab }: {
         images.map(({ node, host, title, issue }) => <div key={node.id} className={s.note}>
           <strong>{title} · {node.label || node.id}</strong>
           <div>{host ? hostLabel(host) : '运行时指定服务器'}</div>
+          {node.type === 'containers.compose' && <StackReview client={client} node={node} projectId={project.id} />}
           {node.inputs?.filter(i => !['project', 'target', 'platform'].includes(i.name)).map(i =>
             <div key={i.name} className={s.code}>{i.name} · {i.from ? i.from + '.' + i.port : i.value}</div>)}
           {issue && <Alert type="error" title={issue} />}

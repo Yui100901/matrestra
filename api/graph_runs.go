@@ -41,21 +41,43 @@ type RunStep struct {
 }
 
 type StepAttempt struct {
-	Checked     bool   `json:"checked,omitempty"`
-	Operation   string `json:"operation"`
-	Node        string `json:"node"`
-	Iteration   int    `json:"iteration"`
-	Generation  int64  `json:"generation"`
-	Recovery    string `json:"recovery"`
-	Status      string `json:"status"`
-	InputDigest string `json:"inputDigest"`
-	StartedAt   int64  `json:"startedAt"`
-	FinishedAt  int64  `json:"finishedAt"`
+	RetryRunID     string `json:"retryRunId,omitempty"`
+	RetryCandidate bool   `json:"retryCandidate,omitempty"`
+	Checked        bool   `json:"checked,omitempty"`
+	Operation      string `json:"operation"`
+	Node           string `json:"node"`
+	Iteration      int    `json:"iteration"`
+	Generation     int64  `json:"generation"`
+	Recovery       string `json:"recovery"`
+	Status         string `json:"status"`
+	InputDigest    string `json:"inputDigest"`
+	StartedAt      int64  `json:"startedAt"`
+	FinishedAt     int64  `json:"finishedAt"`
 }
 
 type RunDetail struct {
-	CanAbandon bool          `json:"canAbandon,omitempty"`
-	Run        GraphRun      `json:"run"`
-	Steps      []RunStep     `json:"steps"`
-	Attempts   []StepAttempt `json:"attempts"`
+	RetryOf    *DeployRetryRef `json:"retryOf,omitempty"`
+	CanAbandon bool            `json:"canAbandon,omitempty"`
+	Run        GraphRun        `json:"run"`
+	Steps      []RunStep       `json:"steps"`
+	Attempts   []StepAttempt   `json:"attempts"`
+}
+
+// The client selects an attempt, never a graph version, target, or artifact.
+type DeployRetryRef struct {
+	RunID     string `json:"runId"`
+	Operation string `json:"operation"`
+}
+
+type DeployRetryPreview struct {
+	Batch    string     `json:"batch"`
+	GraphID  string     `json:"graphId"`
+	Version  int64      `json:"version"`
+	Node     string     `json:"node"`
+	Previous Deployment `json:"previous"`
+}
+
+type DeployRetryApply struct {
+	Ref   DeployRetryRef `json:"ref"`
+	Token string         `json:"token"`
 }

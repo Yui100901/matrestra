@@ -124,6 +124,18 @@ export interface ContainerHost {
   registry: string;
   registryVersion: number;
 }
+export interface ComposeStatus {
+  service: string;
+  name: string;
+  containerId?: string;
+  image: string;
+  health?: string;
+}
+export interface ComposeRelease {
+  manifestId: string;
+  previous?: string;
+  services: Array<ComposeStatus>;
+}
 export interface DockerfileReceipt {
   context: string;
   dockerfile: string;
@@ -168,6 +180,7 @@ export interface ContainerMount {
   access: string;
 }
 export interface ContainerOperation {
+  compose?: ComposeRelease | null;
   projectId: string;
   id: string;
   revision: number;
@@ -462,6 +475,33 @@ export interface RegistryTagQuery {
 export interface ImageArchiveInput {
   target: ContainerTarget;
   file: Blob;
+}
+export interface ComposeRef {
+  projectId: string;
+  id: string;
+}
+export interface ComposeDependency {
+  name: string;
+  healthy: boolean;
+}
+export interface ComposeVariable {
+  name: string;
+  variable: string;
+}
+export interface ComposeService {
+  name: string;
+  container: string;
+  depends: Array<ComposeDependency>;
+  ports: Array<string>;
+  volumes: Array<string>;
+  environment: Array<ComposeVariable>;
+  readOnly: boolean;
+  networkMode: string;
+}
+export interface ComposeManifest {
+  projectId: string;
+  name: string;
+  services: Array<ComposeService>;
 }
 export interface ImageArchiveMember {
   image: string;
@@ -1077,7 +1117,14 @@ export interface DeliverySettingsChange {
   host?: DeliveryHostInput | null;
   remove?: boolean;
 }
+export interface DeliveryRun {
+  graphId: string;
+  runId: string;
+  version: number;
+}
 export interface DeliveryActivity {
+  name?: string;
+  run?: DeliveryRun | null;
   id: string;
   status: string;
   at: number;
@@ -1091,6 +1138,7 @@ export interface DeliveryOverview {
 }
 export interface DeliveryOverviewQuery {
   projectId: string;
+  environment?: string;
   accessOnly: boolean;
 }
 export interface DeliveryCheck {
@@ -1373,6 +1421,18 @@ export interface ProtectionPin {
   copyId: string;
   pinned: boolean;
 }
+export interface ActivatedRelease {
+  id: string;
+  artifactId: string;
+  at: number;
+  health: string;
+}
+export interface ServiceRelease {
+  targetId: string;
+  revision: number;
+  active?: ActivatedRelease | null;
+  latest?: DeliveryActivity | null;
+}
 export interface DeployTarget {
   remove?: boolean;
   id: string;
@@ -1389,12 +1449,18 @@ export interface DeployTarget {
   probe: boolean;
 }
 export interface TargetPage {
+  releases?: Array<ServiceRelease>;
   services: Array<ProjectService>;
   targets: Array<DeployTarget>;
   canConfigure: boolean;
   canExecute: boolean;
   canDeploy: boolean;
   canReconcile: boolean;
+}
+export interface DeployTargetsQuery {
+  id: string;
+  releases?: boolean;
+  environment?: string;
 }
 export interface ExternalJob {
   projectId: string;
@@ -2566,6 +2632,7 @@ export interface ServiceObservation {
   expiresAt: number;
 }
 export interface ServiceAddressSummary {
+  matchIndex?: number | null;
   id: string;
   label: string;
   source: string;
@@ -2592,7 +2659,8 @@ export interface ServicesPage {
   sources: Array<string>;
 }
 export interface ServiceAddressFilter {
-  target: string;
+  target?: string;
+  targets?: Array<string>;
 }
 export interface ServiceNetworks {
   revision: number;
@@ -3492,13 +3560,17 @@ export interface GraphHistoryFilter {
   parent?: string;
 }
 export interface GraphServiceLink {
+  targetId?: string;
+  name?: string;
+  version?: number;
   graphId: string;
   draft: boolean;
   published: boolean;
 }
 export interface GraphServiceQuery {
   projectId: string;
-  targetId: string;
+  targetId?: string;
+  targetIds?: Array<string>;
 }
 export interface GraphTaskQuery {
   state: string;
@@ -3506,6 +3578,10 @@ export interface GraphTaskQuery {
   id: string;
   runId?: string;
   runIds?: Array<string>;
+}
+export interface DeployRetryRef {
+  runId: string;
+  operation: string;
 }
 export interface RunStep {
   node: string;
@@ -3517,6 +3593,8 @@ export interface RunStep {
   reason: string;
 }
 export interface StepAttempt {
+  retryRunId?: string;
+  retryCandidate?: boolean;
   checked?: boolean;
   operation: string;
   node: string;
@@ -3529,6 +3607,7 @@ export interface StepAttempt {
   finishedAt: number;
 }
 export interface RunDetail {
+  retryOf?: DeployRetryRef | null;
   canAbandon?: boolean;
   run: GraphRun;
   steps: Array<RunStep>;
@@ -3536,6 +3615,17 @@ export interface RunDetail {
 }
 export interface RunRef {
   id: string;
+}
+export interface DeployRetryPreview {
+  batch: string;
+  graphId: string;
+  version: number;
+  node: string;
+  previous: Deployment;
+}
+export interface DeployRetryApply {
+  ref: DeployRetryRef;
+  token: string;
 }
 export interface StepSpec {
   provider: string;
@@ -5901,6 +5991,8 @@ export interface Requests {
   registryTags: RegistryTagQuery;
   imageArchiveUpload: ImageArchiveInput;
   imageArchiveDownload: ContainerRef;
+  composeFreeze: ComposeManifest;
+  composeManifest: ComposeRef;
   imageBundleUpload: ImageArchiveInput;
   imageBundleDownload: ImageArchiveSelection;
   containerResolve: RegistryQuery;
@@ -5961,7 +6053,7 @@ export interface Requests {
   protectionSave: ProtectionConfig;
   protectionStart: ProtectionCommand;
   protectionPin: ProtectionPin;
-  deployTargets: ProjectRef;
+  deployTargets: DeployTargetsQuery;
   externalJobs: ExternalJobScope;
   externalJobPreview: ExternalJobDraft;
   externalJobHistory: ExternalJobRef;
@@ -6105,6 +6197,9 @@ export interface Requests {
   graphProgress: RunRef;
   graphCancel: RunRef;
   graphAbandon: RunRef;
+  graphRetryPreview: DeployRetryRef;
+  graphRetryReview: DeployRetryRef;
+  graphRetryDeploy: DeployRetryApply;
   graphSteps: undefined;
   graphList: undefined;
   graphDetail: GraphRef;
@@ -6344,6 +6439,8 @@ export interface Responses {
   registryTags: RegistryTags;
   imageArchiveUpload: ContainerOperation;
   imageArchiveDownload: Blob;
+  composeFreeze: ComposeRef;
+  composeManifest: ComposeManifest;
   imageBundleUpload: ImageArchivePreview;
   imageBundleDownload: Blob;
   containerResolve: RegistryPin;
@@ -6548,6 +6645,9 @@ export interface Responses {
   graphProgress: RunDetail;
   graphCancel: Done;
   graphAbandon: Done;
+  graphRetryPreview: DeployRetryPreview;
+  graphRetryReview: Ticket;
+  graphRetryDeploy: GraphRun;
   graphSteps: Array<StepSpec>;
   graphList: Array<GraphSummary>;
   graphDetail: GraphRecord;
@@ -6787,6 +6887,8 @@ export const endpoints = {
   registryTags: { method: "POST", path: "/api/v1/containers/registry/tags" }, // RegistryTags
   imageArchiveUpload: { method: "POST", path: "/api/v1/containers/archive/upload" }, // ContainerOperation
   imageArchiveDownload: { method: "POST", path: "/api/v1/containers/archive/download" }, // Blob
+  composeFreeze: { method: "POST", path: "/api/v1/containers/compose/freeze" }, // ComposeRef
+  composeManifest: { method: "POST", path: "/api/v1/containers/compose/manifest" }, // ComposeManifest
   imageBundleUpload: { method: "POST", path: "/api/v1/containers/archive/bundle/upload" }, // ImageArchivePreview
   imageBundleDownload: { method: "POST", path: "/api/v1/containers/archive/bundle/download" }, // Blob
   containerResolve: { method: "POST", path: "/api/v1/containers/resolve" }, // RegistryPin
@@ -6991,6 +7093,9 @@ export const endpoints = {
   graphProgress: { method: "POST", path: "/api/v1/engine/progress" }, // RunDetail
   graphCancel: { method: "POST", path: "/api/v1/engine/cancel" }, // Done
   graphAbandon: { method: "POST", path: "/api/v1/engine/abandon" }, // Done
+  graphRetryPreview: { method: "POST", path: "/api/v1/engine/deploy-retry/preview" }, // DeployRetryPreview
+  graphRetryReview: { method: "POST", path: "/api/v1/engine/deploy-retry/review" }, // Ticket
+  graphRetryDeploy: { method: "POST", path: "/api/v1/engine/deploy-retry/apply" }, // GraphRun
   graphSteps: { method: "GET", path: "/api/v1/engine/steps" }, // Array<StepSpec>
   graphList: { method: "GET", path: "/api/v1/engine" }, // Array<GraphSummary>
   graphDetail: { method: "POST", path: "/api/v1/engine/detail" }, // GraphRecord

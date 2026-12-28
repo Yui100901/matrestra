@@ -13,6 +13,7 @@ import (
 )
 
 type binding struct {
+	Compose                   bool
 	ArchivePath, ArchiveRoot  string
 	ArchiveRevision           int64
 	ControlStamp              string
@@ -47,8 +48,18 @@ func projectChecks(id string, points ...string) []access.ObjectCheck {
 }
 
 func (s *Service) bind(ctx context.Context, tx *sql.Tx, a access.Subject, ref api.ContainerTarget, point string, g api.GraphRef, registry bool) (binding, Policy, error) {
+	return s.bindGraph(ctx, tx, a, ref, point, g, registry, false)
+}
+
+func (s *Service) bindGraph(ctx context.Context, tx *sql.Tx, a access.Subject, ref api.ContainerTarget, point string, g api.GraphRef, registry, compose bool) (binding, Policy, error) {
 	var b binding
+	if compose && (ref.ProjectID == "" || g.ID == "" || g.Version < 1 || registry || point != "containers.image" && point != "containers.control") {
+		return b, Policy{}, access.ErrDenied
+	}
 	if strings.HasPrefix(ref.TargetID, serverPrefix) {
+		if compose {
+			return b, Policy{}, access.ErrDenied
+		}
 		return s.bindServer(ctx, tx, a, ref, point, g, registry)
 	}
 	// Do not reveal whether an inaccessible target or revision exists.
@@ -80,8 +91,9 @@ func (s *Service) bind(ctx context.Context, tx *sql.Tx, a access.Subject, ref ap
 		points = append(points, point)
 	}
 	if v.Stage == "production" {
-		// Automatic graph jobs and registry transfers are still test-only.
-		if g.ID != "" || registry || !v.Probe {
+		// Only a managed stack may release to a verified production
+		// service. Independent engine targets cannot satisfy that scope.
+		if (g.ID != "" && !compose) || registry || !v.Probe {
 			return b, p, access.ErrDenied
 		}
 		if point != "containers.read" {
@@ -90,6 +102,9 @@ func (s *Service) bind(ctx context.Context, tx *sql.Tx, a access.Subject, ref ap
 			}
 			points = append(points, "delivery.execute")
 		}
+	}
+	if compose && v.Stage == "test" {
+		points = append(points, "delivery.deploy")
 	}
 	checks := projectChecks(v.ProjectID, points...)
 	node := nodes.Scope(api.Node{ID: machine.Binding.NodeID, Kind: "server"})
@@ -102,7 +117,7 @@ func (s *Service) bind(ctx context.Context, tx *sql.Tx, a access.Subject, ref ap
 	if err != nil {
 		return b, p, err
 	}
-	b = binding{Host: host, Actor: a, Machine: machine, ProjectRevision: project.Revision, Grant: stamp, Policy: p.stamp(), Permission: point, Graph: g}
+	b = binding{Compose: compose, Host: host, Actor: a, Machine: machine, ProjectRevision: project.Revision, Grant: stamp, Policy: p.stamp(), Permission: point, Graph: g}
 	if p.Server != nil {
 		b.RuntimeUser = p.Server.RuntimeUser
 	}
@@ -123,7 +138,7 @@ func (s *Service) recheck(ctx context.Context, tx *sql.Tx, b binding) (Policy, e
 		}
 		return p, nil
 	}
-	live, p, err := s.bind(ctx, tx, b.Actor, b.Host.ContainerTarget, b.Permission, b.Graph, b.Registry.Target != "")
+	live, p, err := s.bindGraph(ctx, tx, b.Actor, b.Host.ContainerTarget, b.Permission, b.Graph, b.Registry.Target != "", b.Compose)
 	if err != nil {
 		return Policy{}, err
 	}
