@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Alert, Button, Checkbox, Input } from 'antd'
 import type { EmailProfile } from '../../api/generated'
 import { PageHeader, Panel, Status } from '../../ui'
+import { PageLink } from '../../patterns/Navigation'
 import { useRead } from '../../patterns/useRead'
 import { useAction } from '../../patterns/useAction'
 import Sensitive from '../../patterns/Sensitive'
@@ -52,9 +53,9 @@ export default function Notifications(props: Context) {
     })
   }
   return <div className={s.stack}>
-    <PageHeader title="通知中心" description={inbox ? '站内消息根据当前权限显示。接收设备与服务告警邮件需单独验证本人邮箱。' :
+    <PageHeader title="通知中心" description={inbox ? '查看服务器、运维任务和项目服务的消息。接收告警邮件前请验证本人邮箱。' :
       '先验证本人邮箱，再选择需要的告警。邮件只提示状态变化，详情请登录控制台查看。'}
-      actions={<Button onClick={() => updated()}>刷新状态</Button>} />
+      actions={<><PageLink to="inbox" label="设备通知与告警" /><Button onClick={() => updated()}>刷新状态</Button></>} />
     {inbox && <Inbox {...props} epoch={epoch} />}
     {notice && <Alert type="success" showIcon title={notice} />}
     {(error || profile.error) && <Alert type="error" showIcon title={error || profile.error} />}
