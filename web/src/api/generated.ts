@@ -815,6 +815,29 @@ export interface PortalQuery {
   favorites: boolean;
   offset: number;
 }
+export interface DeliveryOptions {
+  parallel: number;
+  workspaceRoot: string;
+  buildTimeout: number;
+}
+export interface DeliveryRuntime {
+  projectId: string;
+  revision: number;
+  defaultRevision: number;
+  values: DeliveryOptions;
+  defaults: DeliveryOptions;
+  effective: DeliveryOptions;
+  editable: boolean;
+}
+export interface DeliveryRuntimeQuery {
+  projectId: string;
+}
+export interface DeliveryRuntimeChange {
+  projectId: string;
+  revision: number;
+  defaultRevision: number;
+  values: DeliveryOptions;
+}
 export interface DeliverySource {
   name: string;
   url: string;
@@ -5170,6 +5193,8 @@ export interface Requests {
   assistantCheck: AssistantCheck;
   deliveryFavorite: PortalFavorite;
   deliveryPortal: PortalQuery;
+  deliveryRuntime: DeliveryRuntimeQuery;
+  deliveryRuntimeApply: DeliveryRuntimeChange;
   deliverySettings: DeliverySettingsQuery;
   serviceVersionCheck: ServiceVersionTarget;
   deliverySettingsApply: DeliverySettingsChange;
@@ -5558,6 +5583,8 @@ export interface Responses {
   assistantCheck: AssistantStatus;
   deliveryFavorite: PortalFavorite;
   deliveryPortal: PortalPage;
+  deliveryRuntime: DeliveryRuntime;
+  deliveryRuntimeApply: DeliveryRuntime;
   deliverySettings: DeliverySettings;
   serviceVersionCheck: ServiceVersionResult;
   deliverySettingsApply: DeliverySettings;
@@ -5946,6 +5973,8 @@ export const endpoints = {
   assistantCheck: { method: "POST", path: "/api/v1/ai/check" }, // AssistantStatus
   deliveryFavorite: { method: "POST", path: "/api/v1/delivery/services/favorite" }, // PortalFavorite
   deliveryPortal: { method: "POST", path: "/api/v1/delivery/services/portal" }, // PortalPage
+  deliveryRuntime: { method: "POST", path: "/api/v1/delivery/runtime" }, // DeliveryRuntime
+  deliveryRuntimeApply: { method: "POST", path: "/api/v1/delivery/runtime/apply" }, // DeliveryRuntime
   deliverySettings: { method: "POST", path: "/api/v1/delivery/settings" }, // DeliverySettings
   serviceVersionCheck: { method: "POST", path: "/api/v1/delivery/services/version" }, // ServiceVersionResult
   deliverySettingsApply: { method: "POST", path: "/api/v1/delivery/settings/apply" }, // DeliverySettings

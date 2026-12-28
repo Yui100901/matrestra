@@ -11,7 +11,7 @@
     "project_delivery"
   ],
   "tables": [
-    "delivery_service_favorites",
+    "delivery_service_favorites", "delivery_execution_settings",
     "delivery_protection", "delivery_protection_copies", "delivery_protection_jobs",
     "delivery_sources",
     "delivery_locks", "delivery_hooks", "delivery_receipts", "delivery_replies", "delivery_aliases",

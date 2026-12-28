@@ -40,13 +40,21 @@ type Props = { item: ModuleStatus; target?: CheckTarget; read: CheckRead }
 export function HostChecks({ item, target, read }: Props) {
   const { hasReturn, workspace } = useNavigation()
   const delivery = item.id === 'delivery'
-  const managed = item.id === 'containers' || item.id === 'services'
+  const managed = ['containers', 'services', 'ops', 'actions'].includes(item.id)
+  const ai = item.id === 'ai'
   const rows = item.checks?.filter(c => hostSetting(item.id, c))
   if (!rows?.length) return null
   return <section aria-label="宿主环境配置">
     {delivery ? <>
       <strong>交付配置 · 当前空间</strong>
       <div className={s.muted}>包含控制台登记和适用的安装预置。在项目中添加仓库，到服务器管理中设置主机用途，保存后生效。计数不代表已连通。</div>
+    </> : ai ? <>
+      <strong>模型设置与运行组件</strong>
+      <div className={s.muted}>模型可在 AI 助手中在线登记。Node.js、适配器程序和安装预置由部署人员维护。</div>
+    </> : item.id === 'ops' ? <>
+      <strong>服务器运维策略</strong>
+      <div className={s.muted}>默认配置用于没有单独策略的服务器。请在服务器管理中选择服务器，从「运维设置」查看实际生效的命令、目录和启停开关。</div>
+      <PageLink to="servers" label="选择服务器" />
     </> : managed ? <>
       <strong>在线配置 · 当前空间与系统预设</strong>
       <div className={s.muted}>可在控制台直接配置，保存后生效。这里只统计已登记的配置，不测试连接。</div>
@@ -64,7 +72,9 @@ export function HostChecks({ item, target, read }: Props) {
         className={current ? s.row + ' ' + styles.current : s.row} tabIndex={current ? -1 : undefined}>
         <div className={s.grow}>
           <Summary id={item.id} check={c} />
-          <div className={s.code}>{setting.variables}</div>
+          {setting.variables && <div className={s.code}>{setting.variables}</div>}
+          {c.code === 'model_catalog' && <PageLink to="ai" params={{ section: 'models' }} label="管理模型目录" />}
+          {c.code === 'gateways' && <PageLink to="devices" label="管理设备网关" />}
           {c.code === 'extra_networks' && <PageLink to="services" params={{networks:'1'}} label="内网放行" />}
           {c.code === 'container_hosts' && <PageLink to="servers" label="管理 Docker 主机" />}
           {delivery && (c.code === 'git_sources' ? <PageLink to="delivery" params={{ panel:'repos',
@@ -72,7 +82,8 @@ export function HostChecks({ item, target, read }: Props) {
             <PageLink to="servers" label={c.code === 'build_hosts' ? '设置构建主机' : '设置部署主机'} />)}
         </div>
         <div className={s.grow}>{c.ready ? setting.yes : setting.no}</div>
-        {current && !delivery && !managed && <div className={styles.steps}>
+        {current && (delivery || managed || c.code === 'model_catalog') && <div className={styles.steps}>{target.instruction}。</div>}
+        {current && !delivery && !managed && c.code !== 'model_catalog' && <div className={styles.steps}>
           <span>请由部署管理员在宿主进程环境中{target.instruction}。如有修改，重启服务后点击「重新检查」复核加载状态，再回到业务页核对可用性。</span>
         </div>}
         <div className={styles.result} role={current || pending || compared ? 'status' : undefined} aria-atomic="true">
