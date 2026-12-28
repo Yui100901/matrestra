@@ -82,23 +82,25 @@ type ContainerItem struct {
 }
 
 type ContainerImage struct {
-	Protected bool     `json:"protected,omitempty"`
-	Layers    []string `json:"layers,omitempty"`
-	Size      int64    `json:"size"`
-	CreatedAt int64    `json:"createdAt"`
-	ID        string   `json:"id"`
-	Platform  string   `json:"platform"`
-	Tags      []string `json:"tags"`
-	Digests   []string `json:"digests"`
+	References []string `json:"references,omitempty"`
+	Protected  bool     `json:"protected,omitempty"`
+	Layers     []string `json:"layers,omitempty"`
+	Size       int64    `json:"size"`
+	CreatedAt  int64    `json:"createdAt"`
+	ID         string   `json:"id"`
+	Platform   string   `json:"platform"`
+	Tags       []string `json:"tags"`
+	Digests    []string `json:"digests"`
 }
 
 type ContainerVolume struct {
-	Managed   bool   `json:"managed,omitempty"`
-	Identity  string `json:"identity,omitempty"`
-	Protected bool   `json:"protected,omitempty"`
-	Name      string `json:"name"`
-	Driver    string `json:"driver"`
-	Local     bool   `json:"local"`
+	References []string `json:"references,omitempty"`
+	Managed    bool     `json:"managed,omitempty"`
+	Identity   string   `json:"identity,omitempty"`
+	Protected  bool     `json:"protected,omitempty"`
+	Name       string   `json:"name"`
+	Driver     string   `json:"driver"`
+	Local      bool     `json:"local"`
 }
 
 type DockerNetwork struct {

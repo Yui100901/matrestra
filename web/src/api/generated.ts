@@ -277,6 +277,7 @@ export interface ContainerItem {
   mounts: Array<ContainerMount>;
 }
 export interface ContainerImage {
+  references?: Array<string>;
   protected?: boolean;
   layers?: Array<string>;
   size: number;
@@ -287,6 +288,7 @@ export interface ContainerImage {
   digests: Array<string>;
 }
 export interface ContainerVolume {
+  references?: Array<string>;
   managed?: boolean;
   identity?: string;
   protected?: boolean;
@@ -300,6 +302,23 @@ export interface ContainerInventory {
   containers: Array<ContainerItem>;
   images: Array<ContainerImage>;
   volumes: Array<ContainerVolume>;
+}
+export interface ContainerLogCheck {
+  observedAt: number;
+  lines: number;
+  matched: number;
+  warnings: number;
+  errors: number;
+  partial: boolean;
+}
+export interface LogRef {
+  id: string;
+  revision: number;
+}
+export interface ContainerLogQuery {
+  target: ContainerTarget;
+  containerId: string;
+  source: LogRef;
 }
 export interface ImageLayerHistory {
   id?: string;
@@ -5602,6 +5621,7 @@ export interface Requests {
   containerList: ContainerQuery;
   containerInventory: ContainerTarget;
   containerReport: ContainerTarget;
+  containerLogCheck: ContainerLogQuery;
   imageHistory: ImageHistoryQuery;
   imageBuildOrigins: ImageHistoryQuery;
   containerPreview: ContainerPreview;
@@ -6020,6 +6040,7 @@ export interface Responses {
   containerList: ContainerPage;
   containerInventory: ContainerInventory;
   containerReport: ContainerInventory;
+  containerLogCheck: ContainerLogCheck;
   imageHistory: ImageHistory;
   imageBuildOrigins: ImageBuildOrigins;
   containerPreview: ContainerOperation;
@@ -6438,6 +6459,7 @@ export const endpoints = {
   containerList: { method: "POST", path: "/api/v1/containers" }, // ContainerPage
   containerInventory: { method: "POST", path: "/api/v1/containers/inventory" }, // ContainerInventory
   containerReport: { method: "POST", path: "/api/v1/containers/report" }, // ContainerInventory
+  containerLogCheck: { method: "POST", path: "/api/v1/containers/report/log-check" }, // ContainerLogCheck
   imageHistory: { method: "POST", path: "/api/v1/containers/images/history" }, // ImageHistory
   imageBuildOrigins: { method: "POST", path: "/api/v1/containers/images/origins" }, // ImageBuildOrigins
   containerPreview: { method: "POST", path: "/api/v1/containers/preview" }, // ContainerOperation
