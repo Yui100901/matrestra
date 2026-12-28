@@ -18,6 +18,7 @@ import { CredentialDetail, CredentialList, vaultPath } from './Credentials'
 import Targets, { ConnectionReturn } from './Targets'
 import CredentialFile, { maxBytes } from './CredentialFile'
 import { kinds, options, purposes, states } from './labels'
+import CredentialUsage from './CredentialUsage'
 import s from '../../patterns/Fields.module.css'
 
 function initialKind(purpose?: string) {
@@ -273,7 +274,7 @@ export default function Vault({ client, account, interrupted = false }: Context)
           </div>
         </div>
       </Panel> : <Alert type="warning" title="已暂停的凭据不能分配引用。" /> :
-      info.data ? <CredentialDetail detail={info.data} owner={owner} blocked={blocked}
+      info.data ? <CredentialDetail client={client} detail={info.data} owner={owner} blocked={blocked}
         rotateFile={() => start(command('rotate', info.data!.credential))}
         act={(action, referenceId = '') => void preview({ ...command(action, info.data!.credential), referenceId })} /> :
       !info.error && <LoadState state="loading" />}
@@ -309,6 +310,8 @@ export default function Vault({ client, account, interrupted = false }: Context)
         ['版本', 'v' + current.version + (c.action === 'rotate' ? ' → v' + (current.version + 1) : '')],
         ...(c.action === 'attach' ? [['使用人', owner(c.memberId) + ' · ' + c.memberId], ['使用方', kinds[c.kind] + ' · ' + c.target]] as [string, string][] : []),
       ]} />
+      {(c.action === 'rotate' || c.action === 'pause') && ['connection', 'delivery', 'integration'].includes(current.purpose) &&
+        <CredentialUsage compact client={client} item={current} key={current.id + '/' + current.revision} />}
       {plan.impact.consumers.filter(r => c.action === 'withdraw' ? r.referenceId === c.referenceId : r.version === current.version && r.state !== 'revoked')
         .map(r => <div key={r.referenceId} className={s.note}>{kinds[r.kind]} · {r.target} · {owner(r.memberId)} · v{r.version} · {states[r.state]}
           <div className={s.code}>成员　{r.memberId}</div><div className={s.code}>引用　{r.referenceId}</div></div>)}

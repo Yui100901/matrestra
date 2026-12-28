@@ -47,7 +47,7 @@ try {
   assert.equal(await field(page, '方案名称').count(), 0)
   await page.unroute('**/ops/detail')
   await page.goto(url + '/console/home')
-  const overview = page.getByRole('region', { name: '近期运维异常与待处理' })
+  const overview = page.getByRole('region', { name: '待跟进运维' })
   await overview.getByText('异常与待处理', { exact: true }).click()
   assert.equal(await overview.getByRole('link', { name: detail.summary.name, exact: true }).count(), 1)
   await overview.getByRole('link', { name: '待处理运维' }).click()

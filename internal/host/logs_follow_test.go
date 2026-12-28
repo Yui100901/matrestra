@@ -90,9 +90,16 @@ func TestFollowProjectLogsWithoutAnOpenViewer(t *testing.T) {
 	if err != nil || len(page.Lines) < 2 || page.Lines[0].Text != "orders ready" || page.Lines[1].Text != "[已脱敏]" {
 		t.Fatal("redaction", page, err)
 	}
+	q := api.LogTimelineQuery{ProjectID: v.ProjectID, Service: h.target.Service, Sources: []api.LogRef{v.LogRef}}
+	if timeline, err := s.Timeline(h.actor, q); err != nil || len(timeline.Items) < 2 || timeline.Items[0].SourceID != v.ID {
+		t.Fatal("real service binding", err, len(timeline.Items))
+	}
 	v.Enabled = false
 	v.Follow = false
 	save(v)
+	if timeline, err := s.Timeline(h.actor, q); err == nil || len(timeline.Items) != 0 {
+		t.Fatal("disabled timeline")
+	}
 	if _, err = s.Poll(h.actor, cursor); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("stale stream", err)
 	}

@@ -15,4 +15,6 @@ func Mount(r chi.Router, s *vaultapp.Service) {
 	r.Post(api.Path("vaultApply"), httpx.Post(s.Apply))
 	r.Get(api.Path("vaultReferences"), httpx.Get(s.References))
 	r.Post(api.Path("vaultProbe"), httpx.Change(s.Probe))
+	r.Post(api.Path("vaultUsage"), httpx.Post(s.Usage))
+	r.Post(api.Path("vaultVerifyConsumer"), httpx.Post(s.VerifyConsumer))
 }

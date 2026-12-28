@@ -280,6 +280,7 @@ export interface ContainerConfig {
   memory: number;
   nanoCpus: number;
   healthcheck: boolean;
+  restartMaxRetry?: number;
   blocked: string;
 }
 export interface ContainerItem {
@@ -1539,6 +1540,7 @@ export interface ProtectionPage {
   jobCount: number;
 }
 export interface ProtectionQuery {
+  jobId?: string;
   projectId: string;
   service: string;
   copyOffset: number;
@@ -2678,6 +2680,10 @@ export interface OpsDetail {
   results: Array<OpsResult>;
   history: Array<OpsResult>;
 }
+export interface OpsSessionBusy {
+  node: string;
+  run: string;
+}
 export interface OpsSessionTarget {
   node: string;
   status: string;
@@ -2699,6 +2705,8 @@ export interface OpsEcho {
   stderr?: string;
 }
 export interface OpsCommandSession {
+  busy?: Array<OpsSessionBusy>;
+  hold?: string;
   session: string;
   run: string;
   status: string;
@@ -2789,6 +2797,34 @@ export interface LogReview {
 export interface LogApply {
   source: LogSource;
   token?: string;
+}
+export interface LogTimelineItem {
+  sourceId: string;
+  sequence: number;
+  at: number;
+  text: string;
+  notice: string;
+}
+export interface LogTimelinePoint {
+  at: number;
+  sourceId: string;
+  sequence: number;
+}
+export interface LogTimelinePage {
+  items: Array<LogTimelineItem>;
+  before?: LogTimelinePoint | null;
+  unseen?: Array<string>;
+}
+export interface LogTimelineQuery {
+  projectId: string;
+  service: string;
+  sources: Array<LogRef>;
+  history: boolean;
+  before?: LogTimelinePoint | null;
+  from?: number;
+  until?: number;
+  filter?: string;
+  level?: string;
 }
 export interface LogLine {
   sequence: number;
@@ -3327,6 +3363,26 @@ export interface SSHListener {
   process?: string;
   unit?: string;
 }
+export interface SSHIncidentMapping {
+  protocol: string;
+  private: number;
+  public?: number;
+  address?: string;
+}
+export interface SSHIncidentContainer {
+  id: string;
+  name: string;
+  pids: Array<number>;
+  ports: Array<SSHIncidentMapping>;
+}
+export interface SSHIncidentDocker {
+  target: SSHRef;
+  revision: number;
+  observedAt: number;
+  status: string;
+  limited?: boolean;
+  items: Array<SSHIncidentContainer>;
+}
 export interface SSHIncident {
   id: string;
   createdAt: number;
@@ -3336,6 +3392,7 @@ export interface SSHIncident {
   memory: Array<SSHProcess>;
   ports: Array<SSHListener>;
   notes: Array<string>;
+  docker?: SSHIncidentDocker | null;
 }
 export interface SSHProbeRecord {
   at: number;
@@ -5830,6 +5887,43 @@ export interface VaultUse {
   kind: string;
   target: string;
 }
+export interface VaultConsumer {
+  kind: string;
+  id: string;
+  revision: number;
+  nodeRevision?: number;
+  alias?: string;
+  recordId?: string;
+  name: string;
+  version: number;
+  state: string;
+  at?: number;
+  canVerify?: boolean;
+}
+export interface VaultUsage {
+  sources: Array<string>;
+  current: Array<VaultConsumer>;
+  history: Array<VaultConsumer>;
+}
+export interface VaultUsageQuery {
+  id: string;
+  revision: number;
+}
+export interface VaultConsumerResult {
+  checkedAt: number;
+  status: string;
+}
+export interface VaultLocation {
+  kind: string;
+  id: string;
+  revision: number;
+  nodeRevision?: number;
+  alias?: string;
+}
+export interface VaultConsumerCheck {
+  credential: VaultUsageQuery;
+  location: VaultLocation;
+}
 export interface Health {
   status: string;
 }
@@ -6361,7 +6455,17 @@ export interface UpdateMember {
   revision: number;
   enabled: boolean;
 }
+export interface NotificationProject {
+  id: string;
+  name: string;
+  stages: Array<string>;
+}
 export interface NotificationItem {
+  stage?: string;
+  graphId?: string;
+  runId?: string;
+  version?: number;
+  attemptId?: string;
   id: string;
   source: string;
   kind: string;
@@ -6384,7 +6488,12 @@ export interface NotificationItem {
   pending?: number;
   stopped?: number;
 }
+export interface NotificationProjectStage {
+  projectId: string;
+  stage: string;
+}
 export interface NotificationSubscription {
+  projectStages?: Array<NotificationProjectStage>;
   revision: number;
   minimum: string;
   connection: boolean;
@@ -6394,6 +6503,7 @@ export interface NotificationSubscription {
   externalJobs: boolean;
 }
 export interface NotificationInboxPage {
+  projects?: Array<NotificationProject>;
   items: Array<NotificationItem>;
   subscription: NotificationSubscription;
   sources: Array<string>;
@@ -6449,6 +6559,7 @@ export interface SMTPTest {
   token: string;
 }
 export interface EmailProfile {
+  projectResults?: boolean;
   ready: boolean;
   channel: number;
   verified: boolean;
@@ -6460,6 +6571,7 @@ export interface EmailProfile {
   services: boolean;
 }
 export interface EmailPreferences {
+  projectResults?: boolean;
   revision: number;
   devices: boolean;
   services: boolean;
@@ -6666,6 +6778,7 @@ export interface Requests {
   logSources: undefined;
   logReview: LogReview;
   logApply: LogApply;
+  logTimeline: LogTimelineQuery;
   logHistory: LogHistoryQuery;
   logOpen: LogRequest;
   logPoll: LogCursor;
@@ -6889,6 +7002,8 @@ export interface Requests {
   vaultApply: VaultApply;
   vaultReferences: undefined;
   vaultProbe: VaultUse;
+  vaultUsage: VaultUsageQuery;
+  vaultVerifyConsumer: VaultConsumerCheck;
   health: undefined;
   ready: undefined;
   modules: undefined;
@@ -7138,6 +7253,7 @@ export interface Responses {
   logSources: LogSources;
   logReview: Ticket;
   logApply: LogSource;
+  logTimeline: LogTimelinePage;
   logHistory: LogHistoryPage;
   logOpen: LogCursor;
   logPoll: LogPage;
@@ -7361,6 +7477,8 @@ export interface Responses {
   vaultApply: Credential;
   vaultReferences: Array<VaultReference>;
   vaultProbe: Done;
+  vaultUsage: VaultUsage;
+  vaultVerifyConsumer: VaultConsumerResult;
   health: Health;
   ready: Health;
   modules: Array<ModuleStatus>;
@@ -7610,6 +7728,7 @@ export const endpoints = {
   logSources: { method: "GET", path: "/api/v1/logs" }, // LogSources
   logReview: { method: "POST", path: "/api/v1/logs/review" }, // Ticket
   logApply: { method: "POST", path: "/api/v1/logs/apply" }, // LogSource
+  logTimeline: { method: "POST", path: "/api/v1/logs/service-timeline" }, // LogTimelinePage
   logHistory: { method: "POST", path: "/api/v1/logs/history" }, // LogHistoryPage
   logOpen: { method: "POST", path: "/api/v1/logs/open" }, // LogCursor
   logPoll: { method: "POST", path: "/api/v1/logs/poll" }, // LogPage
@@ -7833,6 +7952,8 @@ export const endpoints = {
   vaultApply: { method: "POST", path: "/api/v1/vault/apply" }, // Credential
   vaultReferences: { method: "GET", path: "/api/v1/vault/references" }, // Array<VaultReference>
   vaultProbe: { method: "POST", path: "/api/v1/vault/probe" }, // Done
+  vaultUsage: { method: "POST", path: "/api/v1/vault/usage" }, // VaultUsage
+  vaultVerifyConsumer: { method: "POST", path: "/api/v1/vault/usage/check" }, // VaultConsumerResult
   health: { method: "GET", path: "/healthz" }, // Health
   ready: { method: "GET", path: "/readyz" }, // Health
   modules: { method: "GET", path: "/api/v1/modules" }, // Array<ModuleStatus>

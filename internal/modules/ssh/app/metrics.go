@@ -155,6 +155,8 @@ func (s *Service) Metrics(ctx context.Context, in api.NodeRef) (api.SSHMetrics, 
 		out.Inspections.CanInspect = out.CanCollect && s.Background(ctx, tx, a, "ssh.use", nodes.Scope(n.Node)) == nil
 		if !out.Inspections.CanInspect {
 			out.Inspections.Incidents = nil
+		} else {
+			s.projectIncidents(ctx, tx, a, b, out.Inspections.Incidents)
 		}
 		out.Points, err = metricPoints(ctx, tx, a.Space, in.ID, 0, pointLimit)
 		if err != nil {

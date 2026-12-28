@@ -194,6 +194,7 @@ var Endpoints = []Endpoint{
 	{"logSources", "GET", "/api/v1/logs", LogSources{}, nil},
 	{"logReview", "POST", "/api/v1/logs/review", Ticket{}, LogReview{}},
 	{"logApply", "POST", "/api/v1/logs/apply", LogSource{}, LogApply{}},
+	{"logTimeline", "POST", "/api/v1/logs/service-timeline", LogTimelinePage{}, LogTimelineQuery{}},
 	{"logHistory", "POST", "/api/v1/logs/history", LogHistoryPage{}, LogHistoryQuery{}},
 	{"logOpen", "POST", "/api/v1/logs/open", LogCursor{}, LogRequest{}},
 	{"logPoll", "POST", "/api/v1/logs/poll", LogPage{}, LogCursor{}},
@@ -435,6 +436,8 @@ var Endpoints = []Endpoint{
 	{"vaultApply", "POST", "/api/v1/vault/apply", Credential{}, VaultApply{}},
 	{"vaultReferences", "GET", "/api/v1/vault/references", []VaultReference{}, nil},
 	{"vaultProbe", "POST", "/api/v1/vault/probe", Done{}, VaultUse{}},
+	{"vaultUsage", "POST", "/api/v1/vault/usage", VaultUsage{}, VaultUsageQuery{}},
+	{"vaultVerifyConsumer", "POST", "/api/v1/vault/usage/check", VaultConsumerResult{}, VaultConsumerCheck{}},
 
 	{"health", "GET", "/healthz", Health{}, nil},
 	{"ready", "GET", "/readyz", Health{}, nil},

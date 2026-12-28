@@ -237,3 +237,97 @@ func TestOpsCommandSessionStopBeforeDispatch(t *testing.T) {
 		t.Fatal(v.Summary, r.calls)
 	}
 }
+
+func TestOpsCommandSessionContinueOnReadyServer(t *testing.T) {
+	r := operations(t)
+	s := r.svc
+	ch := sessionChange("new", "880b3eee-f501-4b0b-b38e-11b52a089a01", "a", "b")
+	ch.Definition.Batches = []int{1, 1}
+	root := applyOps(t, s, r.actor, ch).RunID
+	first := r.cycle(t, root)
+	if first.Summary.Status != "running" || first.Results[0].Status != "success" || first.Results[1].Status != "pending" {
+		t.Fatal(first.Summary)
+	}
+	read := func(id string) api.OpsCommandSession {
+		t.Helper()
+		v, err := s.CommandSession(r.actor, api.OpsSessionQuery{Run: id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	review := func(next api.OpsChange) api.OpsApply {
+		t.Helper()
+		proposal, err := s.Preview(r.actor, next)
+		if err != nil {
+			t.Fatal(err)
+		}
+		grant, err := s.Review(r.actor, api.OpsReview{ID: proposal.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return api.OpsApply{ID: proposal.ID, Token: grant.Token}
+	}
+	conflict := func(q api.OpsApply) {
+		t.Helper()
+		if _, err := s.Apply(r.actor, q); !errors.Is(err, access.ErrConflict) {
+			t.Fatal("reservation was bypassed", err)
+		}
+	}
+	if v := read(root); len(v.Busy) != 1 || v.Busy[0].Node != "b" || v.Busy[0].Run != root || v.Hold != "" {
+		t.Fatal(v.Busy, v.Hold)
+	}
+	conflict(review(sessionChange(root, "880b3eee-f501-4b0b-b38e-11b52a089a02", "b")))
+	broadcast := sessionChange(root, "880b3eee-f501-4b0b-b38e-11b52a089a03", "a", "b")
+	conflict(review(broadcast))
+	// Another tab already reviewed a command while a was still ready.
+	stale := review(sessionChange(root, "880b3eee-f501-4b0b-b38e-11b52a089a04", "a"))
+	single := applyOps(t, s, r.actor, sessionChange(root, "880b3eee-f501-4b0b-b38e-11b52a089a05", "a")).RunID
+	conflict(stale)
+	for _, id := range []string{root, single} {
+		if v := read(id); len(v.Busy) != 2 || v.Session != root {
+			t.Fatal(id, v.Busy)
+		}
+	}
+	// Stopping one round cannot cancel a command in the other.
+	if v, err := s.CommandStop(r.actor, api.OpsCommandStop{Run: root}); err != nil || v.Accepted != 1 {
+		t.Fatal(v, err)
+	}
+	if v := read(single); len(v.Busy) != 1 || v.Busy[0].Run != single || v.Busy[0].Node != "a" {
+		t.Fatal(v.Busy)
+	}
+	for range 3 {
+		if len(read(single).Busy) == 0 {
+			break
+		}
+		r.cycle(t, single)
+	}
+	if v := read(single); v.Status != "success" || len(v.Busy) != 0 || len(r.calls) != 2 || r.calls[0] != "a" || r.calls[1] != "a" {
+		t.Fatal(v.Status, v.Busy, r.calls)
+	}
+}
+func TestOpsCommandSessionUncertainReceiptBlocksSiblings(t *testing.T) {
+	r := operations(t)
+	r.unknown = "b"
+	root := applyOps(t, r.svc, r.actor, sessionChange("new", "880b3eee-f501-4b0b-b38e-11b52a089a11", "a", "b")).RunID
+	current := r.cycle(t, root)
+	if current.Summary.Status != "review" {
+		t.Fatal(current.Summary)
+	}
+	lookup, err := r.svc.CommandSession(r.actor, api.OpsSessionQuery{Run: root})
+	if err != nil || lookup.Hold != root {
+		t.Fatal("missing hold", lookup.Hold, err)
+	}
+	cmd := sessionChange(root, "880b3eee-f501-4b0b-b38e-11b52a089a12", "a")
+	p, err := r.svc.Preview(r.actor, cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ticket, err := r.svc.Review(r.actor, api.OpsReview{ID: p.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.svc.Apply(r.actor, api.OpsApply{ID: p.ID, Token: ticket.Token}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("unresolved sibling did not block", err)
+	}
+}

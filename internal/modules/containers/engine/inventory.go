@@ -69,12 +69,15 @@ type hostConfig struct {
 	Privileged, AutoRemove, ReadonlyRootfs                                 bool
 	CapAdd, CapDrop, SecurityOpt, VolumesFrom, GroupAdd, DeviceCgroupRules []string
 	Devices, DeviceRequests                                                []json.RawMessage
-	RestartPolicy                                                          struct{ Name string }
-	Mounts                                                                 []mountRequest
-	Tmpfs                                                                  map[string]string
-	Memory, NanoCpus, CPUQuota, CPUShares                                  int64
-	PidsLimit                                                              *int64
-	CpusetCpus                                                             string
+	RestartPolicy                                                          struct {
+		Name              string
+		MaximumRetryCount int `json:",omitempty"`
+	}
+	Mounts                                []mountRequest
+	Tmpfs                                 map[string]string
+	Memory, NanoCpus, CPUQuota, CPUShares int64
+	PidsLimit                             *int64
+	CpusetCpus                            string
 }
 type container struct {
 	ID, Name, Image string

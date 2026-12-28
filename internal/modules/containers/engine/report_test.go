@@ -16,10 +16,20 @@ import (
 
 func TestDockerSafeConfigAndReport(t *testing.T) {
 	var x container
+	if err := json.Unmarshal([]byte(`{"HostConfig":{"RestartPolicy":{"Name":"on-failure","MaximumRetryCount":5}}}`), &x); err != nil {
+		t.Fatal(err)
+	}
 	x.Config.Env = []string{"MODE=never-project-this-value"}
 	x.Config.Cmd = []string{"never-project-this-value"}
 	x.Config.Labels = map[string]string{"com.docker.compose.project": "orders", "token": "never-project-this-value"}
 	x.HostConfig.PortBindings = map[string][]portBinding{"80/tcp": {{"127.0.0.1", "8080"}}}
+	if x.metadata().RestartMaxRetry != 5 {
+		t.Fatal("restart retry count missing")
+	}
+	x.HostConfig.RestartPolicy.Name = "unless-stopped"
+	if x.metadata().RestartMaxRetry != 0 {
+		t.Fatal("unexpected retry count for unrelated restart policy")
+	}
 	visible, _ := json.Marshal(x.metadata())
 	if bytes.Contains(visible, []byte("never-project-this-value")) || !bytes.Contains(visible, []byte("orders")) || !bytes.Contains(visible, []byte("MODE")) || !bytes.Contains(visible, []byte("8080:80/tcp")) {
 		t.Fatal("unsafe or incomplete projection")

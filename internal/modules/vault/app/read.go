@@ -21,7 +21,9 @@ const (
 
 type Service struct {
 	access.Runtime
-	box cipher.AEAD
+	box       cipher.AEAD
+	Consumers map[string]func(context.Context, *sql.Tx, access.Subject, api.Credential, bool, *api.VaultUsage) error
+	Checks    map[string]func(context.Context, api.VaultLocation) (string, error)
 }
 
 func New(rt access.Runtime, key []byte) (*Service, error) {
@@ -36,7 +38,7 @@ func New(rt access.Runtime, key []byte) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Service{rt, box}, nil
+	return &Service{Runtime: rt, box: box}, nil
 }
 
 func (s *Service) List(ctx context.Context) ([]api.Credential, error) {
