@@ -2,9 +2,12 @@
 package delivery
 
 import (
+	"context"
+	"database/sql"
 	"embed"
 
 	"github.com/Yui100901/matrestra/internal/platform/module"
+	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
 //go:embed manifest.json
@@ -16,6 +19,21 @@ var files embed.FS
 //go:embed page.json
 var page []byte
 
+// A restore must not revive a previously revoked external reporting token.
+// Keep historical evidence, and require explicit rotation and resumption.
+func suspendExternalJobs(ctx context.Context, tx *sql.Tx) error {
+	if err := work.RemoveSchedule(ctx, tx, "delivery", "delivery.external"); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE delivery_external_cycles SET state='paused' WHERE state='waiting'`); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE delivery_external_jobs SET enabled=0,digest=NULL,next_due=0,wake_at=0,revision=revision+1
+ WHERE enabled=1 OR digest IS NOT NULL`)
+	return err
+}
+
 var Bundle = module.Bundle{Manifest: manifest, Migrations: files, Page: page,
+	OnDisable: suspendExternalJobs, BeforeResume: suspendExternalJobs,
 	Objects: &module.ObjectProvider{ScopeOnly: true, Read: "delivery.read", Source: "projects"},
 }

@@ -23,6 +23,7 @@ func (s *Service) Register(w *work.Worker) {
 		err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM delivery_hooks WHERE next_at>0 AND next_at<=?)", now.UnixMilli()).Scan(&exists)
 		return exists != 0, err
 	}})
+	s.registerExternalJobs(w)
 }
 func (s *Service) fire(ctx context.Context, j work.Job) (work.Command, error) {
 	// Starting the graph and recording its ID are a single fenced local write.
