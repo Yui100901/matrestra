@@ -152,6 +152,7 @@ export interface ContainerOperation {
   projectId: string;
   id: string;
   revision: number;
+  batchId?: string;
   recreation?: ContainerRecreation | null;
   artifactId?: string;
   create?: ContainerCreate | null;
@@ -287,6 +288,7 @@ export interface ContainerInventory {
   volumes: Array<ContainerVolume>;
 }
 export interface ContainerPreview {
+  batchId?: string;
   create?: ContainerCreate | null;
   image?: string;
   tag?: string;
@@ -2536,6 +2538,7 @@ export interface SSHMaintenanceImpact {
   tasks?: Array<SSHMaintenanceTask>;
 }
 export interface SSHInspectionTarget {
+  windowId?: string;
   services?: Array<ServiceRef>;
   target: SSHRef;
   revision: number;
@@ -2543,6 +2546,9 @@ export interface SSHInspectionTarget {
   snapshotId?: string;
 }
 export interface SSHInspectionRequest {
+  groupId?: string;
+  groupRevision?: number;
+  allowOverlap?: boolean;
   fields?: Array<string>;
   referenceId?: string;
   intervalMinutes?: number;
@@ -2552,6 +2558,20 @@ export interface SSHInspectionRequest {
   endsAt?: number;
   reason?: string;
   intervalHours?: number;
+}
+export interface SSHMaintenance {
+  serviceCount?: number;
+  id: string;
+  startsAt: number;
+  endsAt: number;
+  reason: string;
+  endedAt?: number;
+}
+export interface SSHMaintenanceEntry {
+  target: SSHRef;
+  revision: number;
+  canManage: boolean;
+  windows: Array<SSHMaintenance>;
 }
 export interface ServerUsage {
   cpu?: number | null;
@@ -2686,14 +2706,6 @@ export interface SSHMountAlert {
   mount: string;
   status: string;
   count?: number;
-}
-export interface SSHMaintenance {
-  serviceCount?: number;
-  id: string;
-  startsAt: number;
-  endsAt: number;
-  reason: string;
-  endedAt?: number;
 }
 export interface SSHInspectionSnapshot {
   baselineFields?: Array<string>;
@@ -5646,6 +5658,7 @@ export interface Requests {
   serviceProbe: ServiceRef;
   sshMountUsage: SSHRef;
   sshMaintenanceImpact: SSHInspectionRequest;
+  sshMaintenanceWindows: undefined;
   sshHistory: SSHHistoryRequest;
   sshIncident: SSHRef;
   sshDetail: NodeRef;
@@ -6052,6 +6065,7 @@ export interface Responses {
   serviceProbe: ServiceDetail;
   sshMountUsage: SSHMountReport;
   sshMaintenanceImpact: SSHMaintenanceImpact;
+  sshMaintenanceWindows: Array<SSHMaintenanceEntry>;
   sshHistory: SSHHistory;
   sshIncident: SSHIncident;
   sshDetail: SSHDetail;
@@ -6458,6 +6472,7 @@ export const endpoints = {
   serviceProbe: { method: "POST", path: "/api/v1/services/probe" }, // ServiceDetail
   sshMountUsage: { method: "POST", path: "/api/v1/ssh/metrics/directories" }, // SSHMountReport
   sshMaintenanceImpact: { method: "POST", path: "/api/v1/ssh/inspection/impact" }, // SSHMaintenanceImpact
+  sshMaintenanceWindows: { method: "GET", path: "/api/v1/ssh/maintenance/windows" }, // Array<SSHMaintenanceEntry>
   sshHistory: { method: "POST", path: "/api/v1/ssh/metrics/history" }, // SSHHistory
   sshIncident: { method: "POST", path: "/api/v1/ssh/incident" }, // SSHIncident
   sshDetail: { method: "POST", path: "/api/v1/ssh/detail" }, // SSHDetail

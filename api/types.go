@@ -190,6 +190,7 @@ var Endpoints = []Endpoint{
 
 	{"sshMountUsage", "POST", "/api/v1/ssh/metrics/directories", SSHMountReport{}, SSHRef{}},
 	{"sshMaintenanceImpact", "POST", "/api/v1/ssh/inspection/impact", SSHMaintenanceImpact{}, SSHInspectionRequest{}},
+	{"sshMaintenanceWindows", "GET", "/api/v1/ssh/maintenance/windows", []SSHMaintenanceEntry{}, nil},
 	{"sshHistory", "POST", "/api/v1/ssh/metrics/history", SSHHistory{}, SSHHistoryRequest{}},
 	{"sshIncident", "POST", "/api/v1/ssh/incident", SSHIncident{}, SSHRef{}},
 	{"sshDetail", "POST", "/api/v1/ssh/detail", SSHDetail{}, NodeRef{}},
