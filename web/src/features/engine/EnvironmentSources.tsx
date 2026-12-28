@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { endpoints } from '../../api/routes'
 import { Alert, Button, Input, Select } from 'antd'
 import type { GraphEnvironmentSource, GraphNode } from '../../api/generated'
 import type { Context } from '../account/Workspace'
@@ -13,6 +14,7 @@ type Props = { context: Context; projectId: string; node: GraphNode; apply: (lay
 
 export default function EnvironmentSources(props: Props) {
   const [open, show] = useState(false)
+  if (!endpoints.deliveryEnvironmentPreview) return null
   const sources = props.node.environment ?? []
   const manual = props.node.sources?.length === 1 && props.node.sources[0] === 'MANUAL'
   return <>
@@ -68,7 +70,7 @@ function Layers({ context: { client, account }, projectId, node, apply, close }:
       </div>
       <div className={s.muted}>UTF-8 普通文件，最多 64 KiB。使用 NAME=value，每行一项。禁止凭据、解释器及加载器变量。</div>
       {(repos.error || history.error || !can('delivery.checkout') || repos.data && !available || history.data && !options.length) &&
-        <div className={s.muted}>{repos.error || history.error || '请先确认项目仓库的检出权限并锁定提交。'}</div>}
+        <div className={s.muted}>{repos.error || history.error || '请先确认仓库检出权限，再到项目仓库选择并锁定一个版本。'}</div>}
       <div className={s.field}>项目变量集合
         <div className={s.actions}>
           <Select className={s.grow} aria-label="环境变量集合" value={setId} onChange={choose} placeholder="选择非空的项目变量集合"
