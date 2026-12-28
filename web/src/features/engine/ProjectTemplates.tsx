@@ -15,6 +15,7 @@ import CrossProjectTemplate from './CrossProjectTemplate'
 import s from '../../patterns/Fields.module.css'
 
 type Props = {
+  addFlow?: () => void
   client: Client; project: ChainScope; draft: GraphDraft; name: string; catalog: StepSpec[]; selected?: GraphNode
   busy: boolean; create: boolean; edit: (next: GraphDraft, id: string) => void; saved: (notice: string) => void
   target: GraphTemplatePoint; unavailable: boolean
@@ -25,6 +26,7 @@ export default function ProjectTemplates(props: Props) {
   const [mode, show] = useState<'extract' | 'append' | 'save' | 'cross'>()
   const [docker, openDocker] = useState(false)
   return <div className={s.actions}>
+    {props.addFlow && <Button size="small" disabled={props.busy} onClick={props.addFlow}>添加执行流</Button>}
     {props.project.renderDockerPreset && (props.project.docker.length > 0 || !!props.project.stackTargets?.length) &&
       <Button size="small" disabled={props.busy || !props.draft.edges.length} onClick={() => openDocker(true)}>Docker 预设</Button>}
     {docker && props.project.renderDockerPreset?.(props.draft, props.selected, props.busy, props.edit, () => openDocker(false))}

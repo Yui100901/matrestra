@@ -25,6 +25,8 @@ export type ChainScope = {
   addRepository?: (select: (lock: string) => void, later?: () => void) => void
   addService?: (select: (target: DeployTarget) => void) => void
   renderProfile?: (profile: BuildProfile | undefined, change: (value: string) => void) => React.ReactNode
+  renderFlowTemplate?: (draft: GraphDraft, edit: (next: GraphDraft, id: string) => void,
+    examples: () => void, close: () => void) => React.ReactNode
   renderDockerPreset?: (draft: GraphDraft, selected: GraphNode | undefined, busy: boolean,
     edit: (next: GraphDraft, id: string) => void, close: () => void) => React.ReactNode
   renderAttempt: (attempt: StepAttempt, run: string, build: boolean) => React.ReactNode

@@ -53,6 +53,7 @@ import s from '../../patterns/Fields.module.css'
 import c from './ProjectChains.module.css'
 
 const GraphEditor = lazy(() => import('../engine/GraphEditor'))
+const FlowTemplateDialog = lazy(() => import('./FlowTemplateDialog'))
 const ChainResourcePage = lazy(() => import('./ChainResourcePage'))
 const presets = {
   SIMPLE: { title: '普通执行链', desc: '手动开始 → 等待 1 秒 → 结束', icon: <BranchesOutlined /> },
@@ -435,6 +436,9 @@ export default function ProjectChains(props: Props) {
     renderVariables: (ports, action) => <ProjectChainsVariables client={client} projectId={project.id} ports={ports} {...action} />,
     machineName: machine => servers.find(v => v.value === machine.reference && v.use.target === machine.target)?.label ?? machine.target,
     addRepository: resources.addRepository,
+    renderFlowTemplate: (draft, edit, examples, close) =>
+      <Suspense fallback={<LoadState state="loading" />}><FlowTemplateDialog client={client} scope={scope}
+        services={page?.services ?? []} draft={draft} edit={edit} examples={examples} close={close} /></Suspense>,
     addService: resources.addService && (choose => resources.addService?.(target => { detail.reload(); choose(target) })),
     refresh: () => { update(undefined); builds.reload(); targets.reload(); detail.reload(); docker.reload(); runtime.reload() },
     renderProfile: builds.data?.canConfigure ? (profile, change) =>
