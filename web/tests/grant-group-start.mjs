@@ -208,6 +208,9 @@ async function fromRole(browser) {
     await text(page, '资源范围 · 已选 0 / 100').waitFor()
     assert.ok(await button(page, '预览组授权').isDisabled())
     assert.equal(grants.length, 0)
+    // Return to the normal desktop before opening the resource pickers.
+    // The role form and its pointer/keyboard checks have finished here.
+    await page.setViewportSize({ width: 1440, height: 900 })
     await addLamp()
     await noOverflow(page)
     await click('预览组授权')
@@ -222,7 +225,6 @@ async function fromRole(browser) {
     const fresh = page.waitForResponse('**/iam/authorization')
     await click('刷新角色和范围')
     await fresh
-    await page.setViewportSize({ width: 1440, height: 900 })
     await click('预览组授权')
     await settledDialog(page, { name: '新建授权组 · 核对影响' })
     await checkWhileReading(page, review, '确认提交', [...people, lamp.name])
