@@ -138,8 +138,16 @@ export default function Runs({ context: { client }, base, close, tab }: {
           if (!project) return null
           const binding = p.kind === 'text' && deliveryInput(selectedNodes, current.id, p.name)
           const value = v ?? p.default ?? undefined
-          if (!binding) return project.renderResource(p, value, update, busy || confirm, selectedNodes.some(n =>
-            n.type === 'containers.build' && n.inputs?.some(i => i.name === 'artifact' && i.from === current.id && i.port === p.name)))
+          if (!binding) {
+            const image = selectedNodes.some(n => n.type === 'containers.build' &&
+              n.inputs?.some(i => i.name === 'artifact' && i.from === current.id && i.port === p.name))
+            // Suggest an immutable version only for a required manual input.
+            // Never change the saved graph, triggers, or a user's selection.
+            const onlyRepository = p.kind === 'repository' && p.required && p.default == null ? (id: string) => {
+              change(items => items.some(v => v.name === p.name) ? items : [...items, { name: p.name, value: id }])
+            } : undefined
+            return project.renderResource(p, value, update, busy || confirm, image, onlyRepository)
+          }
           const build = binding === 'profile'
           const options = build ? project.profiles.map(profile => ({ value: pin(profile),
             label: profile.name + ' · ' + project.machineName(profile.machine) + ' · 修订 ' + profile.revision })) :
