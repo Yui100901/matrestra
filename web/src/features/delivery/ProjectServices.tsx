@@ -11,6 +11,7 @@ import ServiceEditor, { serviceTypes } from './ServiceEditor'
 import { useQuery } from '../../patterns/useQuery'
 import { useRead } from '../../patterns/useRead'
 import RuntimeLogs from './RuntimeLogs'
+import { serviceLocation } from './runtimeBinding'
 import { ProjectLink } from './ProjectLink'
 import { machines } from './machines'
 import ServiceTarget from './ServiceTarget'
@@ -115,7 +116,9 @@ export default function ProjectServices({ client, project, canCreateLogs, canCre
           {!!v.products?.length && <div>关联产物　{v.products.map(p => <Tag key={p}>{p}</Tag>)}</div>}
           {!!v.addresses?.length && <div className={css.shortcuts}>{v.addresses.map(a =>
             <a key={a.url} href={a.url} title={a.url} target="_blank" rel="noopener noreferrer">{a.name} ↗</a>)}</div>}
-          {targets.map(t => <div key={t.id} className={css.instance}>
+          {targets.map(t => {
+            const located = (kind:string) => logs.data?.items.some(source => source.kind===kind && serviceLocation(t,source))
+            return <div key={t.id} className={css.instance}>
             <div><Tag color={t.stage === 'production' ? 'orange' : 'green'}>{t.stage === 'production' ? '生产' : '测试'}</Tag>{t.name}</div>
             <div className={s.muted}>{options.find(o => o.value === t.machine.reference)?.label}</div>
             <code>{t.path}</code>
@@ -130,14 +133,14 @@ export default function ProjectServices({ client, project, canCreateLogs, canCre
               </>
               }
               <PageLink to="servers" params={{ server:t.machine.target }} label="查看服务器" newTab />
-              <PageLink to="servers" params={{ server:t.machine.target, tab:'systemd' }} label="系统服务" newTab />
-              {links.some(v => v.id === 'containers') && <PageLink to="servers" params={{ server:t.machine.target, tab:'containers' }} label="容器" newTab />}
+              {!located('journal') && <PageLink to="servers" params={{ server:t.machine.target, tab:'systemd' }} label="系统服务" newTab />}
+              {!located('container') && links.some(v => v.id === 'containers') && <PageLink to="servers" params={{ server:t.machine.target, tab:'containers' }} label="容器" newTab />}
               {data.canConfigure && <>
                 <Button onClick={() => bind(v.service, t.id)}>修改实例</Button>
                 <Button type="text" danger onClick={() => { clear(); detach(t) }}>解绑实例</Button>
               </>}
             </div>
-          </div>)}
+          </div>})}
           {!targets.length && <span className={s.muted}>{all.length ? '此环境没有绑定实例' : '尚未绑定服务器'}</span>}
           <div className={s.actions}>
             {data.canConfigure && <Button onClick={() => bind(v.service)}>绑定服务器</Button>}
