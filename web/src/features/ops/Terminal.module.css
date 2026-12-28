@@ -33,6 +33,7 @@
 .bar > strong { flex: 1 1 auto; }
 .bar > button { color: inherit; }
 .bar.error { color: #ffbc9e; }
+.stderr { color: #ffbc9e; }
 .output {
   color: inherit;
   margin: 0;

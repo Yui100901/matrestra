@@ -19,7 +19,7 @@ func taskState(v api.OpsSummary) (string, string) {
 		return "pending", "review"
 	case v.Status == "paused":
 		return "pending", "paused"
-	case v.Stopped > 0:
+	case v.Stopped > 0 || v.Status == "stopped":
 		return "finished", "stopped"
 	case v.Status == "success":
 		return "finished", "success"
@@ -48,7 +48,7 @@ func (s *Service) Tasks(ctx context.Context, q api.TaskQuery) (api.TaskPage, err
  WHERE space_id=?1 AND member=?2
  AND (?3=0 OR (COALESCE(NULLIF(json_extract(CAST(snapshot AS TEXT),'$.Summary.updatedAt'),0),started_at),id)<(?3,?4))
  AND (?5='' OR (?5='running' AND status='running') OR (?5='pending' AND status IN ('paused','review'))
- OR (?5='failed' AND status IN ('failed','blocked')) OR (?5='finished' AND status IN ('success','blocked')))
+ OR (?5='failed' AND status IN ('failed','blocked')) OR (?5='finished' AND status IN ('success','blocked','stopped')))
  ORDER BY COALESCE(NULLIF(json_extract(CAST(snapshot AS TEXT),'$.Summary.updatedAt'),0),started_at) DESC,id DESC`,
 			a.Space, a.Member, q.Before, q.ID, q.State)
 		if err != nil {

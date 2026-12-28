@@ -17,6 +17,7 @@ import (
 
 type Guard func(context.Context, *sql.Tx) error
 type Call struct {
+	Progress             func(stdout, stderr string) bool
 	RunID, RestoreDigest string
 	Actor                access.Subject
 	Target               contract.Target
@@ -64,6 +65,7 @@ type confirmation struct {
 	Excluded     []api.OpsCandidate   `json:",omitempty"`
 }
 type run struct {
+	Terminal             *terminalState `json:",omitempty"`
 	Frozen               snapshot
 	Summary              api.OpsSummary
 	Results              []api.OpsResult

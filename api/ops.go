@@ -24,6 +24,7 @@ type OpsDefinition struct {
 	Missed     string           `json:"missed"`
 }
 type OpsChange struct {
+	Session     string        `json:"session,omitempty"`
 	SavedTarget *OpsRef       `json:"savedTarget,omitempty"`
 	RequestID   string        `json:"requestId,omitempty"`
 	Action      string        `json:"action"`
@@ -185,19 +186,21 @@ type OpsResult struct {
 }
 type OpsSummary struct {
 	OpsRef
-	HostNode    string `json:"hostNode,omitempty"`
-	Name        string `json:"name"`
-	Kind        string `json:"kind"`
-	Status      string `json:"status"`
-	StartedAt   int64  `json:"startedAt"`
-	UpdatedAt   int64  `json:"updatedAt"`
-	Member      string `json:"member"`
-	Failed      int    `json:"failed"`
-	Unconfirmed int    `json:"unconfirmed"`
-	Pending     int    `json:"pending"`
-	Stopped     int    `json:"stopped,omitempty"`
-	PlanID      string `json:"planId"`
-	Due         int64  `json:"due"`
+	CommandStops int    `json:"commandStops,omitempty"`
+	Session      string `json:"session,omitempty"`
+	HostNode     string `json:"hostNode,omitempty"`
+	Name         string `json:"name"`
+	Kind         string `json:"kind"`
+	Status       string `json:"status"`
+	StartedAt    int64  `json:"startedAt"`
+	UpdatedAt    int64  `json:"updatedAt"`
+	Member       string `json:"member"`
+	Failed       int    `json:"failed"`
+	Unconfirmed  int    `json:"unconfirmed"`
+	Pending      int    `json:"pending"`
+	Stopped      int    `json:"stopped,omitempty"`
+	PlanID       string `json:"planId"`
+	Due          int64  `json:"due"`
 }
 type OpsDetail struct {
 	Host       *OpsHostIdentity `json:"host,omitempty"`

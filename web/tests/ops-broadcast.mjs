@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { button, choose, field, noOverflow, settledDialog, text } from './live.mjs'
 import { withSSHFixture } from './local-ssh.mjs'
 
-async function peerServer({ call, change, user }, peer) {
+export async function peerServer({ call, change, user }, peer) {
   const node = await call('nodes/save', { change: { action: 'create', typeId: 'builtin.server', version: 1,
     name: '异地机房', endpoints: [{ label: '本地端点', host: '127.0.0.1', port: peer.port, transport: 'ssh', capabilities: [] }] } })
   const endpointId = (await call('nodes/detail', { id: node.id })).endpoints[0].id

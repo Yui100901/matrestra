@@ -3,6 +3,7 @@
 package executor
 
 import (
+	"bufio"
 	"encoding/json"
 	"io"
 	"os/exec"
@@ -17,8 +18,12 @@ import (
 )
 
 func Invoke(input io.Reader, output io.Writer) error {
+	reader := bufio.NewReaderSize(input, (64<<10)+2)
+	if b, err := reader.Peek(1); err == nil && b[0] == '!' {
+		return commandSession(reader, output)
+	}
 	var req wire.Request
-	if err := target.Request(input, &req); err != nil {
+	if err := target.Request(reader, &req); err != nil {
 		return err
 	}
 	result := api.OpsResult{Status: "success"}

@@ -82,6 +82,9 @@ func (c Config) Invoke(client remote.Session, call app.Call) (api.OpsResult, err
 		if !constraints.ValidArgs(request.Args) || request.Timeout < 1 || request.Timeout > 8 {
 			return api.OpsResult{}, remote.ErrRemote
 		}
+		if call.Progress != nil && !call.Check {
+			return streamCommand(client, request, call.Progress)
+		}
 		if simple(d.Command, d.Preset, request.Args, request.Timeout) {
 			result, err := diagnose(client, d.Command, call.Check)
 			if err != remote.ErrUnavailable {

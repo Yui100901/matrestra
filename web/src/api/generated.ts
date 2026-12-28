@@ -2360,6 +2360,8 @@ export interface OpsPlan {
 export interface OpsSummary {
   id: string;
   revision: number;
+  commandStops?: number;
+  session?: string;
   hostNode?: string;
   name: string;
   kind: string;
@@ -2564,6 +2566,7 @@ export interface OpsPreview {
   expiresAt: number;
 }
 export interface OpsChange {
+  session?: string;
   savedTarget?: OpsRef | null;
   requestId?: string;
   action: string;
@@ -2610,6 +2613,48 @@ export interface OpsDetail {
   targets: Array<OpsTarget>;
   results: Array<OpsResult>;
   history: Array<OpsResult>;
+}
+export interface OpsSessionTarget {
+  node: string;
+  status: string;
+  stopping: boolean;
+  exit: number;
+}
+export interface OpsSessionRound {
+  id: string;
+  command: string;
+  preset?: string;
+  count: number;
+  status: string;
+  at: number;
+}
+export interface OpsEcho {
+  node: string;
+  at: number;
+  output?: string;
+  stderr?: string;
+}
+export interface OpsCommandSession {
+  session: string;
+  run: string;
+  status: string;
+  definition: OpsDefinition;
+  targets: Array<OpsSessionTarget>;
+  rounds: Array<OpsSessionRound>;
+  after: number;
+  echo: Array<OpsEcho>;
+  limited: boolean;
+}
+export interface OpsSessionQuery {
+  run: string;
+  after: number;
+}
+export interface OpsStopReceipt {
+  accepted: number;
+}
+export interface OpsCommandStop {
+  run: string;
+  node?: string;
 }
 export interface OpsPlanPage {
   items: Array<OpsSummary>;
@@ -6416,6 +6461,8 @@ export interface Requests {
   opsReview: OpsReview;
   opsApply: OpsApply;
   opsDetail: OpsRef;
+  opsCommandSession: OpsSessionQuery;
+  opsCommandStop: OpsCommandStop;
   opsPlanRuns: OpsPlanQuery;
   opsPlanTicks: OpsTickQuery;
   logRenew: LogCursor;
@@ -6876,6 +6923,8 @@ export interface Responses {
   opsReview: Ticket;
   opsApply: OpsReceipt;
   opsDetail: OpsDetail;
+  opsCommandSession: OpsCommandSession;
+  opsCommandStop: OpsStopReceipt;
   opsPlanRuns: OpsPlanPage;
   opsPlanTicks: OpsTickPage;
   logRenew: Done;
@@ -7336,6 +7385,8 @@ export const endpoints = {
   opsReview: { method: "POST", path: "/api/v1/ops/review" }, // Ticket
   opsApply: { method: "POST", path: "/api/v1/ops/apply" }, // OpsReceipt
   opsDetail: { method: "POST", path: "/api/v1/ops/detail" }, // OpsDetail
+  opsCommandSession: { method: "POST", path: "/api/v1/ops/command/session" }, // OpsCommandSession
+  opsCommandStop: { method: "POST", path: "/api/v1/ops/command/stop" }, // OpsStopReceipt
   opsPlanRuns: { method: "POST", path: "/api/v1/ops/plan-runs" }, // OpsPlanPage
   opsPlanTicks: { method: "POST", path: "/api/v1/ops/plan-ticks" }, // OpsTickPage
   logRenew: { method: "POST", path: "/api/v1/logs/renew" }, // Done

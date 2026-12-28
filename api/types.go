@@ -184,6 +184,8 @@ var Endpoints = []Endpoint{
 	{"opsReview", "POST", "/api/v1/ops/review", Ticket{}, OpsReview{}},
 	{"opsApply", "POST", "/api/v1/ops/apply", OpsReceipt{}, OpsApply{}},
 	{"opsDetail", "POST", "/api/v1/ops/detail", OpsDetail{}, OpsRef{}},
+	{"opsCommandSession", "POST", "/api/v1/ops/command/session", OpsCommandSession{}, OpsSessionQuery{}},
+	{"opsCommandStop", "POST", "/api/v1/ops/command/stop", OpsStopReceipt{}, OpsCommandStop{}},
 	{"opsPlanRuns", "POST", "/api/v1/ops/plan-runs", OpsPlanPage{}, OpsPlanQuery{}},
 	{"opsPlanTicks", "POST", "/api/v1/ops/plan-ticks", OpsTickPage{}, OpsTickQuery{}},
 
