@@ -1,5 +1,6 @@
 import type { OpsPreview, OpsSchedule } from '../../api/generated'
 import { Exclusions } from './GroupSource'
+import { SegmentLabel } from './GroupSegments'
 import { actions } from './Definition'
 import { timingLabel, zoned } from './Timing'
 import s from '../../patterns/Fields.module.css'
@@ -46,6 +47,8 @@ export default function Impact({ review, actor }: { review: OpsPreview; actor: s
   const dispatch = !outdated(review) && action !== 'resolve' && action !== 'retire' && (action !== 'save' || !!d.cron)
   return <div className={s.stack}>
     <div>{d.name} · {actions[d.kind]} · {actor}</div>
+    <SegmentLabel part={d.segment} />
+    {d.segment && action === 'save' && <div>仅保存这一段，其他段需另建方案。</div>}
     {d.id && <div className={s.code}>方案 {d.id} · 修订 {d.revision}</div>}
     {outdated(review) && <div>当前方案修订 {review.planRevision}，与本次运行不一致。</div>}
     {review.run && <div className={s.code}>运行 {review.run.id} · 修订 {review.run.revision}</div>}

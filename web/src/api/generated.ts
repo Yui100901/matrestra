@@ -2260,11 +2260,21 @@ export interface RepoRef {
   revision: number;
   choices?: Array<RepoChoice>;
 }
+export interface OpsGroupSegment {
+  groupId: string;
+  roundId?: string;
+  index: number;
+  count: number;
+  size: number;
+  eligible: number;
+  stamp: string;
+}
 export interface OpsDefinition {
   id: string;
   revision: number;
   restoreRun?: string;
   snapshotId?: string;
+  segment?: OpsGroupSegment | null;
   name: string;
   nodes: Array<string>;
   batches: Array<number>;
@@ -2421,6 +2431,10 @@ export interface WeekQuery {
   day: string;
   zone: string;
 }
+export interface OpsGroupSubmission {
+  index: number;
+  run: OpsSummary;
+}
 export interface OpsCandidate {
   node: string;
   name: string;
@@ -2429,6 +2443,8 @@ export interface OpsCandidate {
   duplicateOf?: string;
 }
 export interface OpsExpansion {
+  segments?: Array<OpsGroupSegment>;
+  submitted?: Array<OpsGroupSubmission>;
   commands?: Array<OpsCommand>;
   group: string;
   revision: number;
@@ -2437,6 +2453,7 @@ export interface OpsExpansion {
   tooMany: boolean;
 }
 export interface OpsGroupRequest {
+  roundId?: string;
   nodes?: Array<string>;
   command?: string;
   preset?: string;

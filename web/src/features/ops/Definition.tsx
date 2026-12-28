@@ -16,10 +16,11 @@ export default function Definition({ preview, catalog, source, value: d, change,
   const command = catalog?.find(v => v.id === d.command)
   const names = catalog?.map(v => v.id) ?? page.commands
   const update = (v: Partial<OpsDefinition>) => change({ ...d, ...v })
+  const continuing = !!d.segment?.roundId
   return <div className={s.stack}>
     <div className={s.fields}>
       <label className={s.field}>方案名称<Input value={d.name} maxLength={48} onChange={e => update({ name: e.target.value })} /></label>
-      <div className={s.field}>操作类型<Select aria-label="操作类型" value={d.kind}
+      <div className={s.field}>操作类型<Select aria-label="操作类型" value={d.kind} disabled={continuing}
         options={Object.entries(actions).filter(([key]) => allowed.includes(point[key] || '') && (point[key] !== 'ops.lifecycle' || page.lifecycle)).map(([value, label]) => ({ value, label }))}
         onChange={kind => update({ kind, preset: undefined, path: '', content: '', baseline: '', command: kind === 'command' ? 'uptime' : '', cron: '', zone: '', missed: '' })} /></div>
     </div>
@@ -31,23 +32,24 @@ export default function Definition({ preview, catalog, source, value: d, change,
       <label className={s.field}>各批数量<Input placeholder="1,2,2" value={batch} onChange={e => size(e.target.value)} /></label>
       <div className={s.field}>暂停阈值<InputNumber aria-label="暂停阈值" min={1} max={32} precision={0} value={d.threshold} onChange={v => update({ threshold: v || 1 })} /></div>
       {d.kind === 'command' && <>
-        <div className={s.field}>命令名称<Select aria-label="命令名称" value={d.command || undefined} placeholder="请选择授权命令"
+        <div className={s.field}>命令名称<Select aria-label="命令名称" disabled={continuing} value={d.command || undefined} placeholder="请选择授权命令"
           options={names.map(value => ({ value, label: value }))}
           onChange={command => update({ command, preset: undefined })} />
           {command && <span className={s.muted}>{command.description} · 超时 {command.timeoutSeconds} 秒</span>}
           {!!catalog && !names.length && <span className={s.note}>所选服务器没有共同可用的命令。</span>}
         </div>
-        {(!!command?.presets.length || !!d.preset) && <div className={s.field}>命令参数<Select aria-label="命令参数" allowClear
+        {(!!command?.presets.length || !!d.preset) && <div className={s.field}>命令参数<Select aria-label="命令参数" allowClear disabled={continuing}
           value={d.preset} placeholder="默认参数" options={command?.presets.map(v => ({ value: v.id, label: v.label }))}
           onChange={preset => update({ preset })} /></div>}
       </>}
       {['read', 'write'].includes(d.kind) && <>
-        <label className={s.field}>相对文件路径<Input placeholder="app/settings.conf" value={d.path} onChange={e => update({ path: e.target.value })} /></label>
-        <label className={s.field}>基线 SHA-256<Input placeholder="可选" value={d.baseline} onChange={e => update({ baseline: e.target.value })} /></label>
+        <label className={s.field}>相对文件路径<Input readOnly={continuing} placeholder="app/settings.conf" value={d.path} onChange={e => update({ path: e.target.value })} /></label>
+        <label className={s.field}>基线 SHA-256<Input readOnly={continuing} placeholder="可选" value={d.baseline} onChange={e => update({ baseline: e.target.value })} /></label>
       </>}
     </div>
-    {d.kind === 'write' && <LocalFile content={d.content} update={content => update({ content })} />}
-    {allowed.includes('ops.schedule') && point[d.kind] !== 'ops.lifecycle' && <div className={s.actions}>
+    {d.kind === 'write' && (continuing ? <div>本轮分发内容<pre className={s.wrap}>{d.content || '将写入空文件'}</pre></div> :
+      <LocalFile content={d.content} update={content => update({ content })} />)}
+    {!continuing && allowed.includes('ops.schedule') && point[d.kind] !== 'ops.lifecycle' && <div className={s.actions}>
       启用定时计划<Switch aria-label="启用定时计划" checked={!!d.missed} onChange={on => update(on ? { cron: '0 9 * * *', zone: 'Asia/Shanghai', missed: 'skip' } : { cron: '', zone: '', missed: '' })} />
     </div>}
     {d.missed && <Timing value={d} update={update} preview={preview} />}

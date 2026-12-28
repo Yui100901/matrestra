@@ -12,6 +12,7 @@ import s from '../../patterns/Fields.module.css'
 
 export function manualCopy(d: OpsDefinition, suffix: string): OpsDefinition {
   return { ...d, id: '', revision: 0, name: Array.from(d.name).slice(0, 36).join('') + suffix,
+    segment: d.segment && { ...d.segment, roundId: undefined },
     cron: '', zone: '', missed: '' }
 }
 
