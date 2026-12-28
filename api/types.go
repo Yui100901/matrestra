@@ -44,6 +44,8 @@ var Endpoints = []Endpoint{
 	// The tar stream is the body of the upload request or download response.
 	{"imageArchiveUpload", "POST", "/api/v1/containers/archive/upload", ContainerOperation{}, ImageArchiveInput{}},
 	{"imageArchiveDownload", "POST", "/api/v1/containers/archive/download", BinaryFile{}, ContainerRef{}},
+	{"composeFreeze", "POST", "/api/v1/containers/compose/freeze", ComposeRef{}, ComposeManifest{}},
+	{"composeManifest", "POST", "/api/v1/containers/compose/manifest", ComposeManifest{}, ComposeRef{}},
 	{"imageBundleUpload", "POST", "/api/v1/containers/archive/bundle/upload", ImageArchivePreview{}, ImageArchiveInput{}},
 	{"imageBundleDownload", "POST", "/api/v1/containers/archive/bundle/download", BinaryFile{}, ImageArchiveSelection{}},
 	{"containerResolve", "POST", "/api/v1/containers/resolve", RegistryPin{}, RegistryQuery{}},

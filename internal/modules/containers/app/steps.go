@@ -33,17 +33,21 @@ func (s *Service) planStep(ctx context.Context, tx *sql.Tx, t contract.Task, kin
 		return d, access.ErrDenied
 	}
 	g := api.GraphRef{ID: t.Run.GraphID, Version: t.Run.Version}
-	b, p, err := s.bind(ctx, tx, t.Actor, ref, "containers.image", g, kind == "pull" || kind == "push")
+	b, p, err := s.bindGraph(ctx, tx, t.Actor, ref, "containers.image", g, kind == "pull" || kind == "push", kind == "compose")
 	if err != nil {
 		return d, err
 	}
-	if b.Host.Stage != "test" || b.Host.Platform != args["platform"] {
+	if (b.Host.Stage != "test" && kind != "compose") || b.Host.Platform != args["platform"] {
 		return d, access.ErrDenied
 	}
 	d.policy = p
 	o := newOperation(b, t.Job.ID, kind, s.Bus.Now())
 	o.Job, o.RunID, o.State = t.Job.ID, t.Run.ID, "running"
 	switch kind {
+	case "compose":
+		if err = s.prepareCompose(ctx, tx, t, &o, args); err != nil {
+			return d, err
+		}
 	case "build":
 		id := args["artifact"]
 		o.ArtifactID = id
@@ -95,6 +99,9 @@ func (s *Service) planStep(ctx context.Context, tx *sql.Tx, t contract.Task, kin
 func (s *Service) AuthorizeStep(ctx context.Context, tx *sql.Tx, t contract.Task, kind string) error {
 	d, err := s.planStep(ctx, tx, t, kind)
 	clear(d.data)
+	if kind == "compose" && errors.Is(err, access.ErrInvalid) {
+		return access.ErrDenied
+	}
 	return err
 }
 
@@ -116,6 +123,9 @@ func (s *Service) stepGuard(t contract.Task, o operation) Guard {
 		if _, err = s.authorized(ctx, tx, live); err != nil {
 			return err
 		}
+		if o.Kind == "compose" {
+			return s.guardCompose(ctx, tx, t, live)
+		}
 		if o.Kind == "build" {
 			for _, in := range t.Inputs {
 				if in.Name == "artifact" {
@@ -134,6 +144,8 @@ func (s *Service) executeImage(ctx context.Context, c Engine, d *step, guard Gua
 	platform := o.Host.Platform
 	var err error
 	switch o.Kind {
+	case "compose":
+		return nil, s.dispatchCompose(ctx, c, o, false)
 	case "build":
 		o.Image, err = c.Build(ctx, d.input, o.Digest, platform)
 	case "deploy":
@@ -226,16 +238,28 @@ func (s *Service) RunStep(ctx context.Context, t contract.Task, kind string) (ap
 	}
 	guard := s.stepGuard(t, d.op)
 	var ciphertext []byte
+	var effectErr error
+	invoked := false
 	callErr := s.Connect(ctx, t.Actor, d.op.Binding.Machine, d.policy, guard, func(c Engine) error {
-		var e error
-		ciphertext, e = s.executeImage(ctx, c, &d, guard)
-		return e
+		invoked = true
+		ciphertext, effectErr = s.executeImage(ctx, c, &d, guard)
+		return effectErr
 	})
 	err = s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
 		if err := s.Bus.CheckLease(ctx, tx, t.Job); err != nil {
 			return err
 		}
-		if callErr != nil || guard(ctx, tx) != nil {
+		check := guard(ctx, tx)
+		// A lost transport acknowledgement after a successful remote switch
+		// is ambiguous. A verified refusal or rollback is terminal.
+		if kind == "compose" && callErr != nil && check == nil && (!invoked || effectErr != nil) &&
+			!errors.Is(callErr, engine.ErrComposeUncertain) && !errors.Is(effectErr, engine.ErrComposeUncertain) {
+			if errors.Is(effectErr, engine.ErrRestored) && len(d.op.ComposeInstances) > 0 {
+				return s.finish(ctx, tx, t.Actor, &d.op, "failed", "restored_original", nil)
+			}
+			return s.finish(ctx, tx, t.Actor, &d.op, "failed", "compose_refused", nil)
+		}
+		if callErr != nil || check != nil {
 			live, err := load(ctx, tx, t.Actor.Space, d.op.ID)
 			if err != nil {
 				return err

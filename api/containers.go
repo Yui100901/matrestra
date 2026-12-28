@@ -152,6 +152,7 @@ type ContainerRecreation struct {
 }
 
 type ContainerOperation struct {
+	Compose *ComposeRelease `json:"compose,omitempty"`
 	ContainerRef
 	Transfer      *ImageTransferReceipt `json:"transfer,omitempty"`
 	BatchID       string                `json:"batchId,omitempty"`

@@ -2,7 +2,7 @@
   "id": "containers",
   "requires": ["projects", "engine", "ssh", "nodes", "vault", "delivery"],
   "provides": ["container_delivery", "application_transfer"],
-  "tables": ["containers_operations", "containers_packages", "containers_locks", "containers_hosts", "containers_registries", "containers_servers", "containers_retention"],
+  "tables": ["containers_operations", "containers_packages", "containers_locks", "containers_hosts", "containers_registries", "containers_servers", "containers_retention", "containers_manifests", "containers_stacks"],
   "permissions": [
     {"id":"containers.read","label":"查看容器与镜像清单","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
     {"id":"containers.bind","label":"接入服务器 Docker 引擎","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["containers.read"]},

@@ -233,7 +233,8 @@
       "003_registries.sql",
       "004_servers.sql",
       "005_retention.sql",
-      "006_asset_references.sql"
+      "006_asset_references.sql",
+      "007_compose.sql"
     ],
     "page": {
       "title": "容器与应用迁移",
@@ -358,7 +359,10 @@
       "002_host.sql",
       "003_policies.sql",
       "004_saved_targets.sql",
-      "005_plan_versions.sql"
+      "005_plan_versions.sql",
+      "006_task_history.sql",
+      "007_tick_revision.sql",
+      "008_target_comparison.sql"
     ],
     "page": {
       "title": "分批运维",

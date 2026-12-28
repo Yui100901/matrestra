@@ -124,6 +124,18 @@ export interface ContainerHost {
   registry: string;
   registryVersion: number;
 }
+export interface ComposeStatus {
+  service: string;
+  name: string;
+  containerId?: string;
+  image: string;
+  health?: string;
+}
+export interface ComposeRelease {
+  manifestId: string;
+  previous?: string;
+  services: Array<ComposeStatus>;
+}
 export interface ImageTransferReceipt {
   source: ContainerTarget;
   sourceRepository: string;
@@ -160,6 +172,7 @@ export interface ContainerMount {
   access: string;
 }
 export interface ContainerOperation {
+  compose?: ComposeRelease | null;
   projectId: string;
   id: string;
   revision: number;
@@ -453,6 +466,33 @@ export interface RegistryTagQuery {
 export interface ImageArchiveInput {
   target: ContainerTarget;
   file: Blob;
+}
+export interface ComposeRef {
+  projectId: string;
+  id: string;
+}
+export interface ComposeDependency {
+  name: string;
+  healthy: boolean;
+}
+export interface ComposeVariable {
+  name: string;
+  variable: string;
+}
+export interface ComposeService {
+  name: string;
+  container: string;
+  depends: Array<ComposeDependency>;
+  ports: Array<string>;
+  volumes: Array<string>;
+  environment: Array<ComposeVariable>;
+  readOnly: boolean;
+  networkMode: string;
+}
+export interface ComposeManifest {
+  projectId: string;
+  name: string;
+  services: Array<ComposeService>;
 }
 export interface ImageArchiveMember {
   image: string;
@@ -5872,6 +5912,8 @@ export interface Requests {
   registryTags: RegistryTagQuery;
   imageArchiveUpload: ImageArchiveInput;
   imageArchiveDownload: ContainerRef;
+  composeFreeze: ComposeManifest;
+  composeManifest: ComposeRef;
   imageBundleUpload: ImageArchiveInput;
   imageBundleDownload: ImageArchiveSelection;
   containerResolve: RegistryQuery;
@@ -6314,6 +6356,8 @@ export interface Responses {
   registryTags: RegistryTags;
   imageArchiveUpload: ContainerOperation;
   imageArchiveDownload: Blob;
+  composeFreeze: ComposeRef;
+  composeManifest: ComposeManifest;
   imageBundleUpload: ImageArchivePreview;
   imageBundleDownload: Blob;
   containerResolve: RegistryPin;
@@ -6756,6 +6800,8 @@ export const endpoints = {
   registryTags: { method: "POST", path: "/api/v1/containers/registry/tags" }, // RegistryTags
   imageArchiveUpload: { method: "POST", path: "/api/v1/containers/archive/upload" }, // ContainerOperation
   imageArchiveDownload: { method: "POST", path: "/api/v1/containers/archive/download" }, // Blob
+  composeFreeze: { method: "POST", path: "/api/v1/containers/compose/freeze" }, // ComposeRef
+  composeManifest: { method: "POST", path: "/api/v1/containers/compose/manifest" }, // ComposeManifest
   imageBundleUpload: { method: "POST", path: "/api/v1/containers/archive/bundle/upload" }, // ImageArchivePreview
   imageBundleDownload: { method: "POST", path: "/api/v1/containers/archive/bundle/download" }, // Blob
   containerResolve: { method: "POST", path: "/api/v1/containers/resolve" }, // RegistryPin
