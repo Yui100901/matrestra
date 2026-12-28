@@ -1,4 +1,5 @@
 import { searchSources } from './log-source-search.mjs'
+import { logOrigins } from './log-origin.mjs'
 import { scope } from '../src/features/logs/sources.ts'
 import { registeredRuns } from './log-registered-runs.mjs'
 import { monitorSaves } from './monitor-saves.mjs'
@@ -378,6 +379,7 @@ try {
     console.log('Standalone logs, pause, reconnect, filtered export, revoke, narrow layout passed')
   }, run => run('setup-code'), 'logs', { monitorLoopback: true })
   await monitorSaves(browser)
+  await logOrigins(browser, graphRun, server.address().port)
   await withHost('dist-complete', targetLists, run => run('setup-code'), 'complete')
 } finally {
   server.close()
