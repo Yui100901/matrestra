@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, Popconfirm, Tag } from 'antd'
+import { Alert, Button, Modal, Popconfirm, Tag } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import type { Client } from '../../api/client'
 import type { DeployConfig, DeployTarget, Project, ProjectService } from '../../api/generated'
@@ -14,7 +14,7 @@ import RuntimeLogs from './RuntimeLogs'
 import { ProjectLink } from './ProjectLink'
 import { machines } from './machines'
 import ServiceTarget from './ServiceTarget'
-import ServiceDiagnostics from './ServiceDiagnostics'
+import ServiceDiagnostics, { ProjectAccessLinks } from './ServiceDiagnostics'
 import ProjectServerPicker from './ProjectServerPicker'
 import s from '../../patterns/Fields.module.css'
 import css from './Delivery.module.css'
@@ -28,6 +28,7 @@ export default function ProjectServices({ client, project, canCreateLogs, canCre
   const list = useQuery(client, 'deployTargets', { id: project.id })
   const context = useQuery(client, 'projectDetail', { id: project.id })
   const [edit, set] = useState<ProjectService>()
+  const [addresses, showAddresses] = useState(false)
   const { params, replaceQuery, links } = useNavigation()
   const logs = useRead(client, 'logSources', withLogs && links.some(v=>v.id==='logs') && !!list.data?.targets.length)
   const permissions = useRead(client, 'capabilities')
@@ -77,24 +78,34 @@ export default function ProjectServices({ client, project, canCreateLogs, canCre
     await client.call('targetApply', { config,token })
     detach(undefined); reload()
   })
+  const focus = params.get('focusService')
   const graph = links.some(v => v.id === 'engine')
   return <div className={s.stack}>
     <Panel title="项目服务" extra={<div className={s.actions}>
+      {!selected && data.services.some(v => v.addresses?.length) && <Button onClick={() => showAddresses(true)}>全部访问地址</Button>}
       {!selected && data.canConfigure && <ProjectServerPicker client={client} project={project} onBound={reload} />}
       {!selected && data.canConfigure && <Button type="primary" icon={<PlusOutlined />} onClick={() => {
         clear(); set({ projectId: project.id, name: '', service: '', revision: 0 })
       }}>登记服务</Button>}
     </div>}>
+      {addresses && <Modal open width={710} title="服务访问地址" onCancel={() => showAddresses(false)} footer={null}>
+        <ProjectAccessLinks services={data.services} projectNames={new Map([[project.id,project.name]])} />
+      </Modal>}
+      {focus && !selected && <div className={s.actions}>
+        {entries.has(focus) ? <span>已定位到 {entries.get(focus)?.name}</span> : <span role="alert">此服务已移除或不可见。</span>}
+        <Button size="small" onClick={() => replaceQuery(p => p.delete('focusService'))}>显示全部服务</Button>
+      </div>}
       {!detaching && error && <Alert type="error" title={error} description="如有实例仍在使用，请先核对环境与运行状态。" />}
       {!edit && !entries.size && <p className={s.muted}>{data.canConfigure ?
         '先登记要部署的服务，例如管理前端或 API。服务器可以稍后绑定。' : '当前没有可见服务。请联系有部署目标配置权限的成员登记。'}</p>}
-      {!selected && <div className={css.cards}>{[...entries.values()].map(v => {
+      {!selected && <div className={css.cards}>{[...entries.values()].filter(v => !focus || focus === v.service).map(v => {
         const all = data.targets.filter(t => t.service === v.service)
         const targets = all.filter(t => !environment || t.machine.environment === environment)
         return <article key={v.service} className={css.service} aria-label={v.name}>
           <div className={s.actions}><strong className={s.grow}>{v.name}</strong><Tag>{v.service}</Tag>
             <Tag color="blue">{serviceTypes[v.serviceType || 'API']}</Tag>
           </div>
+          {!!v.tags?.length && <div>{v.tags.map(tag => <Tag key={tag}>{tag}</Tag>)}</div>}
           {v.description && <div className={s.muted}>{v.description}</div>}
           {v.repositories?.map((r,i) => <div className={s.actions} key={r.alias}>
             <span>{i ? '依赖' : '主仓库'}</span><ProjectLink {...link} panel="repos" extra={{ repository:r.alias }} label={r.alias} />

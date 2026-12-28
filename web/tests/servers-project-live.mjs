@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { launch, withHost } from './runtime.mjs'
-import { api, button, check, choose, enable, field, noOverflow, text } from './live.mjs'
+import { api, box, button, check, choose, enable, field, noOverflow, text } from './live.mjs'
 
 const browser = await launch()
 try {
@@ -94,6 +94,10 @@ try {
       await fill('服务标识', 'web_app')
       await choose(page,'服务类型','Web')
       await fill('服务说明','发布站点与管理台')
+      const tags = box(page, '服务标签')
+      await tags.fill('内测')
+      await tags.press('Enter')
+      await page.keyboard.press('Escape')
       await choose(page,'关联产物','web_app · dist/web','web_app')
       await page.keyboard.press('Escape')
       await click('手动添加地址')
@@ -117,6 +121,27 @@ try {
       const state = await api(page,url,'delivery/targets',{ id:new URL(page.url()).searchParams.get('project') })
       assert.deepEqual(state.services[0].products,['web_app'])
       assert.equal(state.services[0].serviceType,'WEB')
+      assert.deepEqual(state.services[0].tags, ['内测'])
+      await go('home')
+      const shortcut = page.getByRole('article',{ name:'站点交付 · 西区应用' })
+      await shortcut.waitFor()
+      await button(shortcut, '收藏「西区应用」').click()
+      await button(shortcut, '取消收藏「西区应用」').waitFor()
+      await page.reload()
+      await click('常用服务')
+      await button(shortcut, '取消收藏「西区应用」').waitFor()
+      await choose(page, '服务标签筛选', '内测')
+      await narrow()
+      assert.equal(await shortcut.locator('a[href="https://example.test/admin"]').getAttribute('rel'), 'noopener noreferrer')
+      await field(page, '搜索服务入口').fill('missing')
+      await field(page, '搜索服务入口').press('Enter')
+      await page.getByText(/暂无匹配的收藏/).waitFor()
+      await field(page, '搜索服务入口').fill('EXAMPLE.test')
+      await field(page, '搜索服务入口').press('Enter')
+      await shortcut.getByRole('link',{ name:'站点交付',exact:true }).click()
+      await text(page,'已定位到 西区应用').waitFor()
+      await click('显示全部服务')
+      await card.waitFor()
       await narrow()
       await click('选择服务器')
       await fill('新环境名称', '测试')

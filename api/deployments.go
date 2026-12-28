@@ -48,6 +48,7 @@ type ServiceRepository struct {
 }
 
 type ProjectService struct {
+	Tags         []string                `json:"tags,omitempty"`
 	Repositories []ServiceRepository     `json:"repositories,omitempty"`
 	ServiceType  string                  `json:"serviceType,omitempty"`
 	Description  string                  `json:"description,omitempty"`

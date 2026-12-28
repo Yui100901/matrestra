@@ -26,6 +26,8 @@ func Mount(r chi.Router, s *app.Service) {
 	r.Post(api.Path("deliveryProductApply"), httpx.Post(s.ApplyProductDefinition))
 	r.Post(api.Path("projectServiceApply"), httpx.Post(s.ApplyProjectService))
 	r.Post(api.Path("deployTargets"), httpx.Post(s.Targets))
+	r.Post(api.Path("deliveryPortal"), httpx.Post(s.Portal))
+	r.Post(api.Path("deliveryFavorite"), httpx.Post(s.Favorite))
 	r.Post(api.Path("targetPreview"), httpx.Post(s.PreviewTarget))
 	r.Post(api.Path("targetReview"), httpx.Post(s.ReviewTarget))
 	r.Post(api.Path("targetApply"), httpx.Post(s.ApplyTarget))
