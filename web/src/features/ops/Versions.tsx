@@ -12,6 +12,7 @@ import s from '../../patterns/Fields.module.css'
 
 export function manualCopy(d: OpsDefinition, suffix: string): OpsDefinition {
   return { ...d, id: '', revision: 0, name: Array.from(d.name).slice(0, 36).join('') + suffix,
+    segment: d.segment && { ...d.segment, roundId: undefined },
     cron: '', zone: '', missed: '' }
 }
 
@@ -56,6 +57,7 @@ export default function Versions({ client, current, nodes, kinds, edit }: Props)
       {d.preset && <span>参数组 {d.preset}</span>}
       {d.cron && <span>原计划 {timingLabel(d.cron)} · {d.zone} · {d.missed === 'once' ? '合并补跑一次' : '记录并跳过'}</span>}
       {d.baseline && <span className={s.code}>基线 SHA-256　{d.baseline}</span>}
+      {d.validation && <span>写入前检查 {d.validation} 语法</span>}
       {d.kind === 'write' && <pre className={s.wrap}>{d.content || '空文件'}</pre>}
       <Order definition={d} nodes={nodes} />
       {edit && kinds.includes(d.kind) && <>

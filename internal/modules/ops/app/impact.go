@@ -70,7 +70,7 @@ func (p confirmation) requiresProof() bool {
 func (p confirmation) preview() api.OpsPreview {
 	f := p.Frozen
 	ch := f.Change
-	out := api.OpsPreview{ID: p.ID, Action: ch.Action, Definition: ch.Definition, Excluded: p.Excluded, Affected: p.Affected, PlanRevision: p.PlanRevision,
+	out := api.OpsPreview{ID: p.ID, Action: ch.Action, FileSource: ch.FileSource, Definition: ch.Definition, Excluded: p.Excluded, Affected: p.Affected, PlanRevision: p.PlanRevision,
 		ExpiresAt: p.Expires, Previous: p.Previous, Replacement: p.Replacement, RequiresConfirmation: !p.direct(), RequiresProof: p.requiresProof()}
 	if ch.Run.ID != "" {
 		out.Run, out.Outcome, out.Evidence = &ch.Run, ch.Outcome, ch.Evidence

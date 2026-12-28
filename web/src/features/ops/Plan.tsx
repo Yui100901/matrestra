@@ -74,6 +74,7 @@ export default function Plan({ client, page, plan, nodes, kinds, edit, canReadLo
       <div className={s.stack}>
         <div>方案 <CopyableID value={d.id} label="复制方案编号" /> · 修订 {d.revision} · {d.snapshotId ? '分组固定清单' : '手选主机'}</div>
         <Schedule plan={plan} />
+        {d.validation && <span>写入前检查 {d.validation} 语法</span>}
         <div className={s.code}>{actions[d.kind]} · {d.command || d.path || '主机操作'}{d.preset && ' · 参数组 ' + d.preset}</div>
         <div>每批 {d.batches.join(' / ')} 台 · 累计失败 {d.threshold} 台后暂停</div>
         {d.cron && <span>漏跑策略 · {d.missed === 'once' ? '合并补跑一次' : '记录并跳过'}</span>}

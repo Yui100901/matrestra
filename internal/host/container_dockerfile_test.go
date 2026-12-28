@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"io"
+	"maps"
 	"strings"
 	"testing"
 
@@ -56,6 +57,7 @@ func (f *dockerFixture) BuildDockerfile(ctx context.Context, input *domain.Build
 	if platform != "linux/amd64" || input.Dockerfile != "Custom" || input.Entries != 3 {
 		return "", domain.ErrImage
 	}
+	f.args = maps.Clone(input.Arguments)
 	r, err := input.Open(ctx)
 	if err != nil {
 		return "", err

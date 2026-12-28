@@ -51,6 +51,9 @@ func (r *Registry) Compile(d api.GraphDraft) (api.GraphPlan, []api.GraphIssue) {
 		if !Text(n.Label, 120) || n.X < -100000 || n.X > 100000 || n.Y < -100000 || n.Y > 100000 {
 			c.issue(n.ID, "label", "节点名称或位置无效")
 		}
+		if !ValidBuildArguments(n) {
+			c.issue(n.ID, "buildArgs", "Dockerfile 构建参数需要唯一名称和已固定的项目变量")
+		}
 		if !ValidEnvironmentSources(n) {
 			c.issue(n.ID, "environment", "变量来源仅限手动开始节点，最多 40 项")
 		}

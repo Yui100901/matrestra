@@ -61,9 +61,13 @@ func (s *Service) activeRelease(ctx context.Context, tx *sql.Tx, a access.Subjec
 	return &api.ActivatedRelease{ID: current.ID, ArtifactID: current.Artifact.ID, At: current.FinishedAt, Health: health}, nil
 }
 
-// Called only for the project service panel, after Targets has resolved the
-// current machine grants. Never perform SSH checks or expose retired targets.
+// Both callers resolve current machine grants first. Only the inverse
+// server view needs an older failure when the latest attempt succeeded.
 func (s *Service) serviceReleases(ctx context.Context, tx *sql.Tx, a access.Subject, in api.DeployTargetsQuery, visible []api.DeployTarget) ([]api.ServiceRelease, error) {
+	return s.releaseActivity(ctx, tx, a, in, visible, nil)
+}
+
+func (s *Service) releaseActivity(ctx context.Context, tx *sql.Tx, a access.Subject, in api.DeployTargetsQuery, visible []api.DeployTarget, failures map[string]*api.DeliveryActivity) ([]api.ServiceRelease, error) {
 	var out []api.ServiceRelease
 	type slot struct {
 		index  int
@@ -87,19 +91,19 @@ func (s *Service) serviceReleases(ctx context.Context, tx *sql.Tx, a access.Subj
 
 	// The newest attempt may have failed before activation. Preserve the
 	// confirmed release independently, including a failed health check.
-	rows, err := tx.QueryContext(ctx, `SELECT id,json_extract(CAST(snapshot AS TEXT),'$.input.targetId')
+	rows, err := tx.QueryContext(ctx, `SELECT id,json_extract(CAST(snapshot AS TEXT),'$.input.targetId'),status
  FROM delivery_deployments WHERE space_id=? AND project_id=? ORDER BY created_at DESC,rowid DESC`, a.Space, in.ID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for len(pending) > 0 && rows.Next() {
-		var id, targetID string
-		if err := rows.Scan(&id, &targetID); err != nil {
+		var id, targetID, status string
+		if err := rows.Scan(&id, &targetID, &status); err != nil {
 			return nil, err
 		}
 		p, ok := pending[targetID]
-		if !ok {
+		if !ok || out[p.index].Latest != nil && status != "failed" && status != "timeout" {
 			continue
 		}
 		d, err := loadDispatch(ctx, tx, a.Space, id)
@@ -108,11 +112,21 @@ func (s *Service) serviceReleases(ctx context.Context, tx *sql.Tx, a access.Subj
 		}
 		target := p.target
 		if d.Input.ProjectID != in.ID || d.Target.ProjectID != in.ID || d.Target.ID != target.ID ||
-			d.Target.Machine != target.Machine || domain.Physical(d.Target) != domain.Physical(target) {
+			d.Target.Service != target.Service || d.Target.Machine != target.Machine || domain.Physical(d.Target) != domain.Physical(target) {
 			continue
 		}
 		item := s.deploymentActivity(ctx, tx, a, d)
-		out[p.index].Latest = &item
+		if out[p.index].Latest == nil {
+			out[p.index].Latest = &item
+		}
+		if failures != nil {
+			if item.Status != "failed" && item.Status != "timeout" {
+				continue
+			}
+			if out[p.index].Latest.ID != item.ID {
+				failures[targetID] = &item
+			}
+		}
 		delete(pending, targetID)
 	}
 	return out, rows.Err()

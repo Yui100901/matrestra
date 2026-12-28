@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { iniError, lineChanges, validRelativePath } from '../src/features/ops/fileChanges.ts'
+import { fileProblem, iniError, lineChanges, matchesFilePreview, validRelativePath } from '../src/features/ops/fileChanges.ts'
 
 test('server file paths follow the controlled relative path policy', () => {
   assert.ok(validRelativePath('settings/default.ini'))
@@ -17,6 +17,26 @@ test('INI checks sections and duplicate keys without copying contents to errors'
   assert.match(iniError('[x\nport=abc'), /第 1 行/)
   assert.doesNotMatch(iniError('private-value'), /private-value/)
   assert.ok(iniError('# comment\n\n'))
+})
+
+test('write validation and confirmation remain bound to the chosen receipt and targets', () => {
+  assert.equal(fileProblem('{"enabled":true}', 'JSON'), '')
+  assert.ok(fileProblem('{"enabled":}', 'JSON'))
+  assert.ok(fileProblem('a=1\na:2', 'INI'))
+  assert.ok(fileProblem('x', 'unknown'))
+  const fileSource = { mode: 'retry', path: 'app/config', run: { id: 'origin', revision: 4 } }
+  const definition = { kind: 'write', content: 'mode=yes', path: fileSource.path, nodes: ['a'], validation: 'INI' }
+  const request = { fileSource, definition }
+  const preview = { action: 'run', definition, fileSource, requiresConfirmation: true, targets: [{ node: 'a', before: 'a'.repeat(64), sourceDigest: 'b'.repeat(64) }] }
+  assert.ok(matchesFilePreview(request, preview))
+  for (const changed of [{ requiresConfirmation: false }, { fileSource: undefined },
+    { fileSource: { ...fileSource, run: { id: 'origin', revision: 5 } } },
+    { definition: { ...definition, validation: undefined } }, { targets: [] },
+    { targets: [{ ...preview.targets[0], before: 'invalid' }] }, { targets: [{ ...preview.targets[0], node: 'other' }] }]) {
+    assert.ok(!matchesFilePreview(request, { ...preview, ...changed }))
+  }
+  const reload = { ...fileSource, mode: 'reload' }
+  assert.ok(!matchesFilePreview({ ...request, fileSource: reload }, { ...preview, fileSource: reload }))
 })
 
 test('configuration line numbers do not cascade after insertion or removal', () => {

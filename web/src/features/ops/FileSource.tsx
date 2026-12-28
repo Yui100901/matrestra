@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Checkbox, Input, Select } from 'antd'
 import type { OpsDetail } from '../../api/generated'
 import CopyValue from '../../patterns/CopyValue'
-import { iniError, lineChanges } from './fileChanges'
+import { fileExclusions, fileProblem, lineChanges } from './fileChanges'
 import s from '../../patterns/Fields.module.css'
 
 const limit = 16384
@@ -52,7 +52,7 @@ export function LocalFile({ content, update }: { content: string; update: (conte
   </>
 }
 
-export type FileBaseline = { path: string; source: string; hashes: Map<string, string> }
+export type FileBaseline = { path: string; source: string; reference?: string; validation: string; hashes: Map<string, string> }
 
 async function fileDigest(value: string) {
   if (!crypto.subtle || !validContent(value)) return ''
@@ -60,8 +60,18 @@ async function fileDigest(value: string) {
   return Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('')
 }
 
-function validJSON(value: string) {
-  try { JSON.parse(value); return true } catch { return false }
+export function FileChecks({ value, change }: { value?: string; change: (format: string) => void }) {
+  return <>{['JSON', 'INI'].map(format => <Checkbox key={format} checked={value === format}
+    onChange={e => change(e.target.checked ? format : '')}>检查 {format} 语法</Checkbox>)}</>
+}
+
+export function FileCheckResult({ value, format }: { value: string; format?: string }) {
+  if (!format) return null
+  const problem = fileProblem(value, format)
+  return <>
+    <span className={problem ? s.problem : s.muted}>{problem || format + ' 语法通过'}</span>
+    {format === 'INI' && <span className={s.muted}>基础格式检查支持键值、节名和以 # 或分号开头的注释，每节内键名唯一。</span>}
+  </>
 }
 
 function Difference({ source, other }: { source: string; other: string }) {
@@ -96,30 +106,31 @@ export function FileComparison({ data, prepare }: {
   const digest = verified?.value === value ? verified.digest : ''
   const source = local ? { node: '', output: value, after: digest } : remote
   const path = data.definition.path
-  const targets = files.filter(v => v.after !== source.after && selected.includes(v.node))
+  const eligible = (id: string) => data.fileActions?.find(v => v.node === id)
+  const targets = files.filter(v => v.after !== source.after && selected.includes(v.node) && eligible(v.node)?.mode === 'compare')
   const canUse = !!digest && source.after === digest && !!value
-  const problem = validate === 'INI' ? iniError(value) : validate === 'JSON' && !validJSON(value) ? '请先修正参考文件的 JSON 语法。' : ''
+  const problem = fileProblem(value, validate)
   return <section className={s.note} aria-label="配置文件对比">
     <div className={s.stack}>
       <strong>配置文件对比 · {path}</strong>
       <div className={s.actions}>
         <Checkbox checked={local} onChange={e => { toggle(e.target.checked); pick([]) }}>使用本地参考文件</Checkbox>
-        {['JSON', 'INI'].map(format => <Checkbox key={format} checked={validate === format}
-          onChange={e => check(e.target.checked ? format : '')}>检查 {format} 语法</Checkbox>)}
+        <FileChecks value={validate} change={check} />
       </div>
       {local ? <LocalFile content={content} update={v => { change(v); pick([]) }} /> :
       <div className={s.field}>参考服务器<Select aria-label="参考服务器" value={source.node} onChange={v => { choose(v); pick([]) }}
         options={files.map(v => ({ value: v.node, label: name(v.node) + ' · ' + v.node.slice(0, 6) }))} /></div>}
-      {validate && <span className={problem ? s.problem : s.muted}>{problem || validate + ' 语法通过'}</span>}
-      {validate === 'INI' && <span className={s.muted}>基础格式检查支持键值、节名和以 # 或分号开头的注释，每节内键名唯一。</span>}
+      <FileCheckResult value={value} format={validate} />
       <div className={s.code}>参考摘要 {source.after}</div>
       <div>已读取 {files.length} 台 · 与参考文件不同 {files.filter(v => v.after !== source.after).length} 台 · 未读取 {data.results.length - files.length} 台</div>
       {!canUse && <div className={s.muted}>空文件或无法验证原文完整性，仅供对照，不能作为下发内容。</div>}
       {files.filter(v => v.node !== source.node).map(v => <div key={v.node}>
         <div className={s.actions}>
-          {prepare && canUse && v.after !== source.after && <Checkbox aria-label={'选择 ' + name(v.node)} checked={selected.includes(v.node)}
+          {prepare && canUse && v.after !== source.after && eligible(v.node)?.mode === 'compare' && <Checkbox aria-label={'选择 ' + name(v.node)} checked={selected.includes(v.node)}
             onChange={e => pick(e.target.checked ? [...selected, v.node] : selected.filter(id => id !== v.node))} />}
           <strong>{name(v.node)}</strong>
+          {prepare && v.after !== source.after && eligible(v.node)?.mode !== 'compare' &&
+            <span className={s.muted}>已排除 · {fileExclusions[eligible(v.node)?.reason ?? ''] || '请重新读取并核对权限'}</span>}
           <span>{v.after === source.after ? '相同' : '有差异'}</span>
           <CopyValue compact label="复制文件摘要" value={v.after} />
         </div>
@@ -127,7 +138,7 @@ export function FileComparison({ data, prepare }: {
       </div>)}
       {prepare && <div className={s.actions}>
         <Button disabled={!!problem || !canUse || !targets.length} onClick={() => prepare(targets.map(v => v.node), source.output,
-          { path, source: local ? '本地参考文件' : name(source.node), hashes: new Map(targets.map(v => [v.node, v.after])) })}>向所选服务器分发（{targets.length}）</Button>
+          { path, source: local ? '本地参考文件' : name(source.node), reference: local ? undefined : source.node, validation: validate, hashes: new Map(targets.map(v => [v.node, v.after])) })}>向所选服务器分发（{targets.length}）</Button>
         <span className={s.muted}>先生成写入草稿，重新预检目标文件后再确认。</span>
       </div>}
     </div>

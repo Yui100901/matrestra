@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 
 	"github.com/Yui100901/matrestra/internal/modules/containers/domain"
+	"github.com/Yui100901/matrestra/internal/platform/runtimeenv"
 )
 
 // Only a definite negative response can release an in-flight build's lock.
@@ -114,19 +115,36 @@ func (u *contextUpload) Read(p []byte) (int, error) {
 }
 
 // BuildDockerfile uses only the SSH-backed Engine client. Do not pass any
-// implicit credentials, manager environment, local paths, tags or build args.
+// implicit credentials, manager environment, local paths or tags. Each build
+// argument must have been explicitly bound to a reviewed ordinary setting.
 func (c *Client) BuildDockerfile(ctx context.Context, input *domain.BuildContext, platform string, emit func(string) error) (string, error) {
 	if platform != c.host.Platform || input == nil || emit == nil || !domain.BuildPaths(".", input.Dockerfile) {
 		return "", domain.ErrBuildPath
+	}
+	query := url.Values{"version": {"1"}, "networkmode": {"none"}, "rm": {"1"}, "forcerm": {"1"}, "platform": {platform}, "dockerfile": {input.Dockerfile}}
+	if len(input.Arguments) > 0 {
+		for name, value := range input.Arguments {
+			if !runtimeenv.BuildName(name) || !runtimeenv.ValidValue(value) {
+				return "", domain.ErrBuildPath
+			}
+		}
+		encoded, err := json.Marshal(input.Arguments)
+		if err != nil {
+			return "", domain.ErrBuildPath
+		}
+		query.Set("buildargs", string(encoded))
 	}
 	body, err := input.Open(ctx)
 	if err != nil {
 		return "", err
 	}
-	query := url.Values{"version": {"1"}, "networkmode": {"none"}, "rm": {"1"}, "forcerm": {"1"}, "platform": {platform}, "dockerfile": {input.Dockerfile}}
 	upload := &contextUpload{src: body, hash: sha256.New(), digest: input.Digest}
 	resp, err := c.requestBody(ctx, "POST", "/build?"+query.Encode(), "application/x-tar", upload)
 	if err != nil {
+		// Transport errors may contain the request URL including buildargs.
+		if len(input.Arguments) > 0 {
+			return "", ErrReply
+		}
 		return "", err
 	}
 	defer resp.Body.Close()
