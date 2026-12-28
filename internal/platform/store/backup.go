@@ -31,6 +31,7 @@ type manifest struct {
 	Modules []string                  `json:"modules"`
 	Ledger  []dbgen.PlatformMigration `json:"ledger"`
 	Digests map[string]string         `json:"sha256"`
+	Online  *BackupRecord             `json:"online,omitempty"`
 }
 
 const (
@@ -201,7 +202,7 @@ func (db *DB) Backup(ctx context.Context, dest string, key []byte, schemas []Sch
 				return err
 			}
 		}
-		data, err = json.MarshalIndent(manifest{1, moduleIDs(schemas), rows, sums}, "", "  ")
+		data, err = json.MarshalIndent(manifest{Format: 1, Modules: moduleIDs(schemas), Ledger: rows, Digests: sums}, "", "  ")
 		if err != nil {
 			return err
 		}

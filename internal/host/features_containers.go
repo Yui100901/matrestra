@@ -51,6 +51,9 @@ func mountContainers(ctx context.Context, r chi.Router, rt access.Runtime, init 
 	if err = s.RecoverImages(ctx); err != nil {
 		return err
 	}
+	if init.backups != nil {
+		init.backups.Sources = append(init.backups.Sources, s.SnapshotFiles)
+	}
 	s.Delivery, s.Project, s.Vault, s.Graph = d, d.Project, d.Vault, init.ports.engine
 	s.Freeze = d.Freeze
 	if ports, ok := any(init.ports).(interface{ shareArchiveDestination(*app.Service) }); ok {
