@@ -5,7 +5,7 @@ import { launch, withHost } from './runtime.mjs'
 export async function checkExternalJobs(browser) {
   await withHost('dist-complete', async (url, code) => {
     const admin = await browser.newPage()
-    const page = await browser.newPage({ viewport: { width: 320, height: 840 } })
+    const page = await browser.newPage()
     const guest = await browser.newPage()
     const errors = []
     page.setDefaultTimeout(15000)

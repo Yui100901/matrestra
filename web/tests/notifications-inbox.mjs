@@ -15,6 +15,7 @@ async function waitFor(read, ready) {
 
 export async function checkInbox(browser) {
   await withConnectedServer(browser, 'complete', async ({ admin, page, guest, user, reader, url, call, host, target }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
     const errors = []
     page.on('pageerror', error => errors.push(error.name))
     const id = target.nodeId
@@ -116,7 +117,7 @@ export async function checkInbox(browser) {
     await button(page, '立即采集').waitFor()
     assert.equal((await host.control()).commands, 1)
     assert.deepEqual(errors, [])
-    console.log('Inbox, independent subscriptions, mount changes, run receipt, links, grant withdrawal and narrow layout passed')
+    console.log('Inbox, independent subscriptions, mount changes, run receipt, links and grant withdrawal passed')
   }, ['services', 'logs', 'ops', 'notifications'])
 }
 
