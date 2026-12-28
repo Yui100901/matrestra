@@ -2495,6 +2495,18 @@ export interface SSHMountReport {
   observedAt: number;
   directories: Array<SSHDirectoryUsage>;
 }
+export interface SSHMaintenanceWork {
+  serverId: string;
+  projectId: string;
+  project: string;
+  service: string;
+  kind: string;
+  role: string;
+  status: string;
+  id?: string;
+  at?: number;
+  windowAt?: number;
+}
 export interface SSHMaintenanceAlternative {
   label: string;
   source: string;
@@ -2518,6 +2530,7 @@ export interface SSHMaintenanceTask {
   windowAt?: number;
 }
 export interface SSHMaintenanceImpact {
+  delivery?: Array<SSHMaintenanceWork>;
   items: Array<SSHMaintenanceMatch>;
   opsChecked?: boolean;
   tasks?: Array<SSHMaintenanceTask>;
@@ -5284,6 +5297,10 @@ export interface NotificationItem {
   level: string;
   target: string;
   incidentId?: string;
+  projectId?: string;
+  service?: string;
+  due?: number;
+  timeZone?: string;
   name: string;
   at: number;
   readAt: number;
@@ -5303,6 +5320,7 @@ export interface NotificationSubscription {
   mounts: boolean;
   operations: boolean;
   incidents: boolean;
+  externalJobs: boolean;
 }
 export interface NotificationInboxPage {
   items: Array<NotificationItem>;
@@ -5484,8 +5502,6 @@ export interface Requests {
   protectionStart: ProtectionCommand;
   protectionPin: ProtectionPin;
   deployTargets: ProjectRef;
-  deliveryPortal: PortalQuery;
-  deliveryFavorite: PortalFavorite;
   externalJobs: ExternalJobScope;
   externalJobPreview: ExternalJobDraft;
   externalJobHistory: ExternalJobRef;
@@ -5537,9 +5553,6 @@ export interface Requests {
   opsSettingsReview: OpsServerPolicy;
   opsSettingsApply: OpsSettingsApply;
   opsPreview: OpsChange;
-  opsSchedulePreview: OpsTiming;
-  opsVersions: OpsRef;
-  opsVersion: OpsRef;
   opsReview: OpsReview;
   opsApply: OpsApply;
   opsDetail: OpsRef;
@@ -5579,11 +5592,7 @@ export interface Requests {
   sshIncident: SSHRef;
   sshDetail: NodeRef;
   sshMetrics: NodeRef;
-  sshIncident: SSHRef;
-  sshHistory: SSHHistoryRequest;
-  sshMaintenanceImpact: SSHInspectionRequest;
   sshGroupInspection: SSHGroupInspectionRequest;
-  sshMountUsage: SSHRef;
   sshMetricsSettings: SSHMetricsSettings;
   sshInspection: SSHInspectionRequest;
   sshStatuses: undefined;
@@ -5894,8 +5903,6 @@ export interface Responses {
   protectionStart: ProtectionJob;
   protectionPin: ProtectionCopy;
   deployTargets: TargetPage;
-  deliveryPortal: PortalPage;
-  deliveryFavorite: PortalFavorite;
   externalJobs: ExternalJobPage;
   externalJobPreview: ExternalJobTimes;
   externalJobHistory: ExternalJobHistory;
@@ -5947,9 +5954,6 @@ export interface Responses {
   opsSettingsReview: Ticket;
   opsSettingsApply: OpsSettings;
   opsPreview: OpsPreview;
-  opsSchedulePreview: OpsOccurrences;
-  opsVersions: OpsVersionPage;
-  opsVersion: OpsDefinition;
   opsReview: Ticket;
   opsApply: OpsReceipt;
   opsDetail: OpsDetail;
@@ -5989,11 +5993,7 @@ export interface Responses {
   sshIncident: SSHIncident;
   sshDetail: SSHDetail;
   sshMetrics: SSHMetrics;
-  sshIncident: SSHIncident;
-  sshHistory: SSHHistory;
-  sshMaintenanceImpact: SSHMaintenanceImpact;
   sshGroupInspection: SSHGroupInspection;
-  sshMountUsage: SSHMountReport;
   sshMetricsSettings: SSHMetrics;
   sshInspection: SSHInspectionResult;
   sshStatuses: Array<SSHStatus>;
@@ -6304,8 +6304,6 @@ export const endpoints = {
   protectionStart: { method: "POST", path: "/api/v1/delivery/protection/start" }, // ProtectionJob
   protectionPin: { method: "POST", path: "/api/v1/delivery/protection/pin" }, // ProtectionCopy
   deployTargets: { method: "POST", path: "/api/v1/delivery/targets" }, // TargetPage
-  deliveryPortal: { method: "POST", path: "/api/v1/delivery/services/portal" }, // PortalPage
-  deliveryFavorite: { method: "POST", path: "/api/v1/delivery/services/favorite" }, // PortalFavorite
   externalJobs: { method: "POST", path: "/api/v1/delivery/external-jobs" }, // ExternalJobPage
   externalJobPreview: { method: "POST", path: "/api/v1/delivery/external-jobs/preview" }, // ExternalJobTimes
   externalJobHistory: { method: "POST", path: "/api/v1/delivery/external-jobs/history" }, // ExternalJobHistory
@@ -6357,9 +6355,6 @@ export const endpoints = {
   opsSettingsReview: { method: "POST", path: "/api/v1/ops/settings/review" }, // Ticket
   opsSettingsApply: { method: "POST", path: "/api/v1/ops/settings/apply" }, // OpsSettings
   opsPreview: { method: "POST", path: "/api/v1/ops/preview" }, // OpsPreview
-  opsSchedulePreview: { method: "POST", path: "/api/v1/ops/schedule-preview" }, // OpsOccurrences
-  opsVersions: { method: "POST", path: "/api/v1/ops/versions" }, // OpsVersionPage
-  opsVersion: { method: "POST", path: "/api/v1/ops/version" }, // OpsDefinition
   opsReview: { method: "POST", path: "/api/v1/ops/review" }, // Ticket
   opsApply: { method: "POST", path: "/api/v1/ops/apply" }, // OpsReceipt
   opsDetail: { method: "POST", path: "/api/v1/ops/detail" }, // OpsDetail
@@ -6399,11 +6394,7 @@ export const endpoints = {
   sshIncident: { method: "POST", path: "/api/v1/ssh/incident" }, // SSHIncident
   sshDetail: { method: "POST", path: "/api/v1/ssh/detail" }, // SSHDetail
   sshMetrics: { method: "POST", path: "/api/v1/ssh/metrics" }, // SSHMetrics
-  sshIncident: { method: "POST", path: "/api/v1/ssh/incident" }, // SSHIncident
-  sshHistory: { method: "POST", path: "/api/v1/ssh/metrics/history" }, // SSHHistory
-  sshMaintenanceImpact: { method: "POST", path: "/api/v1/ssh/inspection/impact" }, // SSHMaintenanceImpact
   sshGroupInspection: { method: "POST", path: "/api/v1/ssh/inspection/group" }, // SSHGroupInspection
-  sshMountUsage: { method: "POST", path: "/api/v1/ssh/metrics/directories" }, // SSHMountReport
   sshMetricsSettings: { method: "POST", path: "/api/v1/ssh/metrics/settings" }, // SSHMetrics
   sshInspection: { method: "POST", path: "/api/v1/ssh/inspection" }, // SSHInspectionResult
   sshStatuses: { method: "GET", path: "/api/v1/ssh/statuses" }, // Array<SSHStatus>
