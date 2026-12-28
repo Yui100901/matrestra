@@ -1,9 +1,10 @@
 package app
 
 import (
+	"testing"
+
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/ops/domain/constraints"
-	"testing"
 )
 
 func TestWriteReceiptIncludesActualContentAndVersion(t *testing.T) {

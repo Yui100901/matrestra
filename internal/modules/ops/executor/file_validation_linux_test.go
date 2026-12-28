@@ -7,6 +7,52 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/ops/wire"
 )
 
+func TestReloadRequiresReviewedFileAtPreviewAndDispatch(t *testing.T) {
+	root := workspace(t)
+	req := wire.Request{Kind: "command", Root: root, ReloadPath: "settings", Expected: digest([]byte("approved")), Args: []string{"/bin/echo", "ran"}, Timeout: 2, Check: true}
+	write := func(text string) {
+		if err := os.WriteFile(root+"/settings", []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("approved")
+	if v := run(t, req, false); v.Status != "success" || v.Before != req.Expected || v.Output != "" {
+		t.Fatal(v)
+	}
+	for _, alter := range []func(*wire.Request){
+		func(v *wire.Request) { v.Expected = "" },
+		func(v *wire.Request) { v.Kind = "restart" },
+		func(v *wire.Request) { v.ReloadPath = "../settings" },
+		func(v *wire.Request) { v.Path = "another" },
+		func(v *wire.Request) { v.Root = "/" },
+	} {
+		bad := req
+		alter(&bad)
+		run(t, bad, true)
+	}
+	write("other")
+	for _, check := range []bool{true, false} {
+		req.Check = check
+		if v := run(t, req, false); v.Status != "blocked" || v.Exit != -1 || v.Output != "" {
+			t.Fatal(v)
+		}
+	}
+	write("approved")
+	if v := run(t, req, false); v.Status != "success" || v.Before != req.Expected || v.Output != "ran\n" {
+		t.Fatal(v)
+	}
+	if err := os.Remove(root + "/settings"); err != nil {
+		t.Fatal(err)
+	}
+	if v := run(t, req, false); v.Status != "blocked" || v.Output != "" {
+		t.Fatal(v)
+	}
+	req.Expected = "missing"
+	if v := run(t, req, false); v.Status != "success" || v.Before != "missing" || v.Output != "ran\n" {
+		t.Fatal(v)
+	}
+}
+
 func TestFileSyntaxDigestAndPreflightBaseline(t *testing.T) {
 	root := workspace(t)
 	path := root + "/settings"

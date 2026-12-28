@@ -23,17 +23,30 @@ type OpsDefinition struct {
 	Zone       string   `json:"zone"`
 	Missed     string   `json:"missed"`
 }
+type OpsFileSource struct {
+	Mode      string `json:"mode"`
+	Run       OpsRef `json:"run"`
+	Path      string `json:"path"`
+	Reference string `json:"reference,omitempty"`
+}
+type OpsFileAction struct {
+	Node   string `json:"node"`
+	Mode   string `json:"mode"`
+	Reason string `json:"reason"`
+}
 type OpsChange struct {
-	SavedTarget *OpsRef       `json:"savedTarget,omitempty"`
-	RequestID   string        `json:"requestId,omitempty"`
-	Action      string        `json:"action"`
-	Definition  OpsDefinition `json:"definition"`
-	Run         OpsRef        `json:"run"`
-	Node        string        `json:"node"`
-	Outcome     string        `json:"outcome"`
-	Evidence    string        `json:"evidence"`
+	FileSource  *OpsFileSource `json:"fileSource,omitempty"`
+	SavedTarget *OpsRef        `json:"savedTarget,omitempty"`
+	RequestID   string         `json:"requestId,omitempty"`
+	Action      string         `json:"action"`
+	Definition  OpsDefinition  `json:"definition"`
+	Run         OpsRef         `json:"run"`
+	Node        string         `json:"node"`
+	Outcome     string         `json:"outcome"`
+	Evidence    string         `json:"evidence"`
 }
 type OpsTarget struct {
+	SourceDigest      string   `json:"sourceDigest,omitempty"`
 	RestoreDigest     string   `json:"restoreDigest,omitempty"`
 	Node              string   `json:"node"`
 	Name              string   `json:"name"`
@@ -114,6 +127,7 @@ type OpsAffectedRun struct {
 	Nodes        []string `json:"nodes"`
 }
 type OpsPreview struct {
+	FileSource           *OpsFileSource   `json:"fileSource,omitempty"`
 	RequiresConfirmation bool             `json:"requiresConfirmation"`
 	Affected             []OpsAffectedRun `json:"affected,omitempty"`
 	PlanRevision         int64            `json:"planRevision,omitempty"`
@@ -181,12 +195,14 @@ type OpsSummary struct {
 	Due         int64  `json:"due"`
 }
 type OpsDetail struct {
-	Host       *OpsHostIdentity `json:"host,omitempty"`
-	Summary    OpsSummary       `json:"summary"`
-	Definition OpsDefinition    `json:"definition"`
-	Targets    []OpsTarget      `json:"targets"`
-	Results    []OpsResult      `json:"results"`
-	History    []OpsResult      `json:"history"`
+	FileActions []OpsFileAction  `json:"fileActions,omitempty"`
+	FileSource  *OpsFileSource   `json:"fileSource,omitempty"`
+	Host        *OpsHostIdentity `json:"host,omitempty"`
+	Summary     OpsSummary       `json:"summary"`
+	Definition  OpsDefinition    `json:"definition"`
+	Targets     []OpsTarget      `json:"targets"`
+	Results     []OpsResult      `json:"results"`
+	History     []OpsResult      `json:"history"`
 }
 type OpsTick struct {
 	Revision int64  `json:"revision,omitempty"`

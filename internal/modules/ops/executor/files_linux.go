@@ -70,6 +70,16 @@ func files(req wire.Request, result *api.OpsResult) error {
 	if err != nil {
 		return err
 	}
+	if req.Kind == "command" {
+		// Keep our parent-directory lock through the reviewed command. Other
+		// Matrestra writers must not replace the file between check and use.
+		result.Before = before
+		if req.ReloadPath == "" || req.Expected != before {
+			result.Status, result.Exit = "blocked", -1
+			return nil
+		}
+		return command(req, result)
+	}
 	result.Before, result.After = before, before
 	if req.Kind == "read" {
 		if before == "missing" {

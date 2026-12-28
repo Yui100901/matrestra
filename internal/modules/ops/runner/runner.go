@@ -88,7 +88,12 @@ func (c Config) Invoke(client remote.Session, call app.Call) (api.OpsResult, err
 		if !constraints.ValidArgs(request.Args) || request.Timeout < 1 || request.Timeout > 8 {
 			return api.OpsResult{}, remote.ErrRemote
 		}
-		if simple(d.Command, d.Preset, request.Args, request.Timeout) {
+		if call.ReloadPath != "" {
+			if !constraints.Relative(call.ReloadPath) || call.Before != "missing" && !constraints.ValidDigest(call.Before) {
+				return api.OpsResult{}, remote.ErrRemote
+			}
+			request.ReloadPath = call.ReloadPath
+		} else if simple(d.Command, d.Preset, request.Args, request.Timeout) {
 			result, err := diagnose(client, d.Command, call.Check)
 			if err != remote.ErrUnavailable {
 				return result, err

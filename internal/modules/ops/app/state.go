@@ -17,13 +17,13 @@ import (
 
 type Guard func(context.Context, *sql.Tx) error
 type Call struct {
-	RunID, RestoreDigest string
-	Actor                access.Subject
-	Target               contract.Target
-	Definition           api.OpsDefinition
-	Before               string
-	Check                bool
-	Policy               InvocationPolicy
+	RunID, RestoreDigest, ReloadPath string
+	Actor                            access.Subject
+	Target                           contract.Target
+	Definition                       api.OpsDefinition
+	Before                           string
+	Check                            bool
+	Policy                           InvocationPolicy
 }
 type Service struct {
 	access.Runtime
@@ -255,9 +255,9 @@ func (s *Service) Detail(ctx context.Context, in api.OpsRef) (api.OpsDetail, err
 			b := r.Frozen.Hosts[0].Binding
 			out.Host = &api.OpsHostIdentity{User: b.User, Address: b.Address, Fingerprint: b.Trusted.Fingerprint, Cause: r.Cause}
 		}
-		if r.Summary.Stopped > 0 {
+		if r.Summary.Stopped > 0 || out.Definition.Kind == "write" {
 			// Preserve the original receipts in history, but even older
-			// clients must not offer to retry a closed run.
+			// clients must not offer to retry a closed run or replay stale file versions.
 			for i := range out.Results {
 				out.Results[i].Retryable = false
 			}
@@ -267,6 +267,10 @@ func (s *Service) Detail(ctx context.Context, in api.OpsRef) (api.OpsDetail, err
 			if err != nil || !visible(canRead, out.Definition) {
 				return access.ErrDenied
 			}
+		}
+		out.FileSource = s.visibleFileSource(ctx, tx, a, allow, r.Frozen.Change.FileSource)
+		if (out.Definition.Kind == "write" || out.Definition.Kind == "read") && r.Summary.Status != "running" {
+			out.FileActions = s.fileActions(ctx, tx, a, r)
 		}
 		rows, err := tx.QueryContext(ctx, "SELECT result FROM ops_events WHERE space_id=? AND run_id=? ORDER BY seq DESC LIMIT 200", a.Space, in.ID)
 		if err != nil {

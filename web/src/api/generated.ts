@@ -2472,6 +2472,12 @@ export interface OpsSettingsApply {
   policy: OpsServerPolicy;
   token: string;
 }
+export interface OpsFileSource {
+  mode: string;
+  run: OpsRef;
+  path: string;
+  reference?: string;
+}
 export interface OpsAffectedRun {
   id: string;
   revision: number;
@@ -2488,6 +2494,7 @@ export interface OpsSchedule {
   missed: string;
 }
 export interface OpsTarget {
+  sourceDigest?: string;
   restoreDigest?: string;
   node: string;
   name: string;
@@ -2502,6 +2509,7 @@ export interface OpsTarget {
   changed: boolean;
 }
 export interface OpsPreview {
+  fileSource?: OpsFileSource | null;
   requiresConfirmation: boolean;
   affected?: Array<OpsAffectedRun>;
   planRevision?: number;
@@ -2519,6 +2527,7 @@ export interface OpsPreview {
   expiresAt: number;
 }
 export interface OpsChange {
+  fileSource?: OpsFileSource | null;
   savedTarget?: OpsRef | null;
   requestId?: string;
   action: string;
@@ -2535,6 +2544,11 @@ export interface OpsReview {
 export interface OpsApply {
   id: string;
   token?: string;
+}
+export interface OpsFileAction {
+  node: string;
+  mode: string;
+  reason: string;
 }
 export interface OpsHostIdentity {
   user: string;
@@ -2559,6 +2573,8 @@ export interface OpsResult {
   evidence: string;
 }
 export interface OpsDetail {
+  fileActions?: Array<OpsFileAction>;
+  fileSource?: OpsFileSource | null;
   host?: OpsHostIdentity | null;
   summary: OpsSummary;
   definition: OpsDefinition;

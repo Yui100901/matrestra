@@ -28,6 +28,10 @@ func Invoke(input io.Reader, output io.Writer) error {
 	} else if req.Validation != "" || req.ContentDigest != "" {
 		return target.ErrUnsafe
 	}
+	if req.ReloadPath != "" && (req.Kind != "command" || !constraints.ValidRoot(req.Root) || !constraints.Relative(req.ReloadPath) ||
+		req.Path != "" || req.Expected != "missing" && !constraints.ValidDigest(req.Expected)) {
+		return target.ErrUnsafe
+	}
 	result := api.OpsResult{Status: "success"}
 	switch req.Kind {
 	case "read", "write":
@@ -53,7 +57,12 @@ func Invoke(input io.Reader, output io.Writer) error {
 				return target.ErrUnsafe
 			}
 		}
-		if err := command(req, &result); err != nil {
+		if req.ReloadPath != "" {
+			req.Path = req.ReloadPath
+			if err := files(req, &result); err != nil {
+				return err
+			}
+		} else if err := command(req, &result); err != nil {
 			return err
 		}
 	default:

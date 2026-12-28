@@ -65,6 +65,9 @@ func TestOpsRestoreBindsWriteReceiptThroughApply(t *testing.T) {
 	r.version--
 	receipt := applyOps(t, r.svc, r.actor, undo)
 	out = r.cycle(t, receipt.RunID)
+	if len(out.FileActions) != 1 || out.FileActions[0].Mode != "reload" {
+		t.Fatal("missing post-restore command draft", out.FileActions)
+	}
 	if out.Summary.Status != "success" || out.Results[0].Backup || out.Targets[0].RestoreDigest != before || out.Results[0].After != before || revision != before {
 		t.Fatal("restore receipt", out.Results, out.Targets)
 	}

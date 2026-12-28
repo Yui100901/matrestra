@@ -3,6 +3,7 @@
 package wire
 
 type Request struct {
+	ReloadPath                                    string `json:",omitempty"`
 	Validation                                    string `json:",omitempty"`
 	ContentDigest                                 string `json:",omitempty"`
 	BackupRun                                     string `json:",omitempty"`

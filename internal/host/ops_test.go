@@ -10,6 +10,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/nodes"
 	"github.com/Yui100901/matrestra/internal/modules/ops"
 	op "github.com/Yui100901/matrestra/internal/modules/ops/app"
+	"github.com/Yui100901/matrestra/internal/modules/ops/domain/constraints"
 	"github.com/Yui100901/matrestra/internal/modules/services"
 	"github.com/Yui100901/matrestra/internal/modules/ssh"
 	"github.com/Yui100901/matrestra/internal/modules/ssh/contract"
@@ -72,6 +73,13 @@ func operationsWithManifest(t *testing.T, installed module.Bundle, optional ...m
 				if id == r.unknown {
 					return api.OpsResult{}, context.DeadlineExceeded
 				}
+			}
+			if c.Definition.Kind == "write" {
+				v := api.OpsResult{Status: "success", Before: "missing", After: "missing", Changed: true}
+				if !c.Check {
+					v.After = constraints.FileDigest(c.Definition.Content)
+				}
+				return v, nil
 			}
 			return api.OpsResult{Status: "success", Before: "before", After: "after", Output: "uptime\ntoken=private"}, nil
 		}}
