@@ -280,6 +280,7 @@ export interface ContainerConfig {
   memory: number;
   nanoCpus: number;
   healthcheck: boolean;
+  restartMaxRetry?: number;
   blocked: string;
 }
 export interface ContainerItem {
